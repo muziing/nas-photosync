@@ -1,0 +1,415 @@
+# SnapSync
+
+相机SD卡照片自动同步到NAS的工具。
+
+## 功能特性
+
+- **自动触发**：通过 udev 规则自动检测特定 USB 读卡器插入，无需手动运行
+- **智能识别**：通过文件哈希精确识别新增照片，避免重复上传
+- **动态挂载点检测**：自动查找 SD 卡的实际挂载点，无需配置固定挂载点
+- **EXIF 时间提取**：从照片 EXIF 数据中读取真实拍摄时间，而非文件修改时间
+- **GPS 时区推断**：根据照片 GPS 坐标自动推断拍摄时区，支持"同一天同一时区"推断规则
+- **本地缓存加速**：先将 SD 卡照片批量复制到本地 SSD，再并行上传到 NAS，显著提升速度
+- **自动重命名**：根据拍摄时间生成唯一文件名（格式：`YYYYMMDD_HHMMSS_mmm_原文件名`）
+- **安全上传**：使用临时文件策略，避免上传途中断导致文件损坏
+- **断点续传**：支持上传中断后继续
+- **音频提示**：通过蜂鸣器播放不同音调提示上传状态
+- **日志记录**：完整的操作日志，支持日志轮转
+
+## 安装
+
+### 依赖要求
+
+- Python 3.11+
+- uv（Python包管理工具）
+- systemd（用于自动触发服务）
+
+### 安装步骤
+
+```bash
+# 克隆项目
+cd /path/to/SnapSync
+
+# 安装依赖
+uv sync
+
+# 激活虚拟环境
+source .venv/bin/activate
+```
+
+## 配置
+
+### 1. 基础配置
+
+首次运行会自动生成配置文件到 `~/.config/snapsync/config.yaml`：
+
+```yaml
+# NAS配置
+nas:
+  host: "YOUR_NAS_HOST"        # NAS IP地址或主机名
+  port: 22                      # SSH端口（建议使用非标准端口）
+  username: "YOUR_NAS_USER"     # SSH用户名
+  key_path: "~/.ssh/id_rsa"     # SSH密钥路径
+  remote_path: "/volume1/Photos/CAMERA_PHOTOS_OLD"  # NAS上的存储目录
+
+# SD卡配置
+sd_card:
+  mount_point: "/media/SD_CARD"  # 备用挂载点（仅在自动检测失败时使用）
+  photo_pattern: "DSC_*.JPG"           # 照片文件名匹配模式
+  min_size_gb: 30                       # SD卡最小容量
+  max_size_gb: 256                      # SD卡最大容量
+
+# 数据库配置
+database:
+  path: "~/.local/share/snapsync/photos.db"      # 数据库文件路径
+  backup_path: "~/.local/share/snapsync/backup"  # 备份目录
+  backup_to_nas: true                            # 是否备份到NAS
+
+# 日志配置
+logging:
+  level: "INFO"                                  # 日志级别
+  file: "~/.local/share/snapsync/logs/snapsync.log"  # 日志文件路径
+  max_size_mb: 10                                # 单个日志文件最大大小
+  backup_count: 5                                # 保留的历史日志文件数
+
+# 音频配置
+audio:
+  use_pc_speaker: true                           # 是否使用主板蜂鸣器
+  success_pattern: "rising"                      # 成功提示音模式
+  failure_pattern: "falling"                     # 失败提示音模式
+
+# 时区配置
+timezone: "Asia/Shanghai"                        # 默认时区（当无法从GPS推断时使用）
+
+# 性能配置
+performance:
+  use_local_cache: true                          # 是否使用本地缓存加速上传
+  cache_dir: "~/.cache/snapsync"                 # 本地缓存目录
+  parallel_uploads: 4                            # 并行上传数量
+  cleanup_on_success: true                       # 上传成功后自动清理缓存
+```
+
+### 时区处理说明
+
+SnapSync 支持智能时区处理，确保照片重命名使用正确的"拍摄时当地时间"：
+
+1. **GPS 时区推断**：如果照片包含 GPS 坐标，程序会根据坐标自动推断拍摄时区
+2. **同一天推断**：如果同一天的其他照片有 GPS 信息，没有 GPS 的照片会继承该时区
+3. **默认时区**：如果无法推断，使用配置文件中的 `timezone` 设置
+
+这意味着即使你在不同时区旅行（如从北京到东京），每张照片都会使用正确的当地时间重命名。
+
+### 性能优化说明
+
+SnapSync 采用多项优化技术，显著提升照片同步速度：
+
+#### 核心优化：先筛选，再缓存
+
+**设计理念**：大多数情况下，SD 卡中的照片已经上传过，只有少量新照片需要上传。因此采用"先筛选，再缓存"策略，避免无效的 SSD I/O。
+
+**工作流程**：
+1. **扫描阶段**：仅读取 SD 卡文件列表（不读取文件内容）
+2. **筛选阶段**：在 SD 卡上计算 MD5 哈希，检查数据库，筛选出新照片
+3. **缓存阶段**：仅将新照片批量复制到本地 SSD（一次读取完成）
+4. **处理阶段**：在 SSD 上读取 EXIF 信息（快速、不损耗 SD 卡）
+5. **上传阶段**：使用 SFTP 批量传输 + SSH 连接复用（减少网络开销）
+
+**性能提升**：
+- **0 张新照片**：避免 13.9GB 的无效 SSD 写入 + 读取 + 删除，节省约 50 秒
+- **少量新照片**：仅复制新照片，SSD I/O 减少 99%
+- **全量上传**：多花约 1 分钟（可接受的代价）
+- **SD 卡读取**：2 次（扫描 + 批量复制新照片），比旧方案减少 1 次
+
+**对比旧方案**：
+- 旧方案：先缓存全部照片到 SSD，再筛选 → 0 张新照片时浪费 41.7GB SSD I/O
+- 新方案：先筛选新照片，再仅缓存新照片 → 0 张新照片时 SSD I/O 为 0
+
+#### 网络传输优化
+
+**SFTP 批量传输**：
+- 单个连接传输多个文件（减少连接建立开销）
+- 失败时自动回退到 SCP 逐个上传（保证可靠性）
+
+**SSH 连接复用**：
+- 首次连接后保持 60 秒
+- 后续命令复用同一连接（减少握手时间）
+
+#### 智能缓存管理
+
+**配置选项**：
+- `use_local_cache`: 是否启用本地缓存（默认开启）
+- `max_cache_size_gb`: 缓存目录最大使用空间（默认 20GB）
+  - 如果 SD 卡照片总量超过此限制，会自动分批处理
+  - 实际可用空间取此值与分区剩余空间的较小值，避免磁盘空间耗尽
+- `parallel_uploads`: 并行上传数量（默认 4，可根据网络调整 2-8）
+- `cache_dir`: 缓存目录位置（默认 `~/.cache/snapsync`）
+- `cleanup_on_success`: 上传成功后自动清理缓存（默认开启）
+
+**智能检测**：
+- **SSD 检测**：自动检测缓存目录是否位于 SSD，如果位于 HDD 会给出警告
+- **空间检测**：自动检测分区剩余空间，如果小于配置值会自动调整缓存大小
+- **分批处理**：当照片总量超过缓存限制时，自动分批处理，每批独立缓存和上传
+
+**注意事项**：
+- 建议将 `cache_dir` 配置为 SSD 路径以获得最佳性能
+- 如果上传失败，缓存会保留以便重试
+- 对于少量照片（<10张），性能提升不明显
+
+### 2. 配置 udev 自动触发
+
+安装 udev 规则和 systemd 服务，实现插入读卡器时自动运行：
+
+```bash
+# 安装 udev 规则和 systemd 服务
+sudo scripts/install-udev.sh
+
+# 验证安装
+sudo scripts/quick-test.sh
+```
+
+**当前 udev 规则配置**：
+- 匹配特定读卡器：Genesys Logic SD Card Reader (Vendor: 05e3, Product: 0749)
+- 只在特定读卡器插入时触发，不会在 U 盘、移动硬盘等设备插入时误触发
+- 如果更换读卡器，需要修改 `scripts/99-snapsync.rules` 中的设备 ID
+
+**查看当前读卡器的设备 ID**：
+```bash
+udevadm info -a -n /dev/sda1 | grep -E "(idVendor|idProduct)"
+```
+
+#### udev 设计决策
+
+**为什么使用动态挂载点检测？**
+
+Ubuntu 桌面版使用 udisks2 自动挂载，挂载点名称是 UUID 格式（如 `/media/user/DA0C-005E`），每次插入设备可能不同。配置固定挂载点需要修改 fstab 或 udisks 规则，增加系统配置复杂度。因此采用动态检测方案：systemd 服务传递设备名称给程序，程序通过 `findmnt` 命令自动查找实际挂载点。
+
+**为什么精确匹配特定读卡器？**
+
+宽松规则（匹配所有 exFAT USB 设备）会在插入普通 U 盘、exFAT 格式移动硬盘时误触发。精确匹配只在特定读卡器插入时触发，避免误触发和失败提示音困扰。
+
+## 使用方法
+
+### 自动模式（推荐）
+
+配置好 udev 规则后，只需：
+1. 插入 USB 读卡器（含相机 SD 卡）
+2. 程序自动运行，完成照片上传
+3. 听到提示音表示完成
+
+**查看运行日志**：
+```bash
+sudo journalctl -u snapsync-trigger@* -f
+```
+
+### 手动模式
+
+```bash
+# 激活虚拟环境
+source .venv/bin/activate
+
+# 运行程序（自动检测挂载点）
+snapsync
+
+# 或指定设备名称
+snapsync sda1
+```
+
+### 工作流程
+
+1. 插入 USB 读卡器（含相机 SD 卡）
+2. udev 检测到特定读卡器插入
+3. systemd 触发 SnapSync 服务
+4. 程序自动查找 SD 卡挂载点
+5. 验证是否为相机 SD 卡（DCIM 目录、DSC_*.JPG 文件）
+6. 扫描 SD 卡中的照片（仅读取文件列表，不读取内容）
+7. 在 SD 卡上计算 MD5 哈希（第一次读取 SD 卡）
+8. 检查数据库，筛选新照片
+9. 仅将新照片批量复制到本地 SSD（第二次读取 SD 卡，仅新照片）
+10. 在 SSD 上读取 EXIF 信息（拍摄时间、GPS 等）
+11. 根据 GPS 坐标推断时区，支持"同一天同一时区"推断规则
+12. 使用 SFTP 批量上传到 NAS（SSH 连接复用）
+13. 更新数据库
+14. 清理本地缓存
+15. 使用 udisksctl 卸载 SD 卡（无需 sudo）
+16. 播放提示音
+
+### 音频提示
+
+- **成功**：上升音调（800Hz → 1000Hz → 1200Hz → 1500Hz）
+- **失败**：下降音调（1200Hz → 1000Hz → 800Hz → 600Hz）
+
+## 触发条件
+
+### 会触发的设备
+- ✅ 配置的特定 USB 读卡器（当前：Genesys Logic 05e3:0749）
+
+### 不会触发的设备
+- ❌ USB 键鼠（不是 block 设备）
+- ❌ 普通 U 盘（不是特定读卡器）
+- ❌ 移动硬盘（不是特定读卡器）
+- ❌ 其他 USB 存储设备（不是特定读卡器）
+
+### 程序内部验证
+
+即使 udev 规则触发，程序还会验证：
+1. DCIM 目录是否存在
+2. 是否有 DSC_*.JPG 文件
+3. 容量是否在合理范围内（30-256GB）
+
+只有同时满足所有条件，才会执行上传操作。
+
+## 项目结构
+
+```
+SnapSync/
+├── src/
+│   └── snapsync/
+│       ├── __init__.py              # 包初始化
+│       ├── main.py                  # 主程序入口
+│       ├── config.py                # 配置管理
+│       ├── detector.py              # SD卡检测和挂载点查找
+│       ├── scanner.py               # 文件扫描和哈希计算
+│       ├── database.py              # SQLite数据库操作
+│       ├── renamer.py               # 文件重命名
+│       ├── cache.py                 # 本地缓存管理
+│       ├── timezone_resolver.py     # GPS时区推断
+│       ├── uploader.py              # NAS上传
+│       └── audio.py                 # 音频提示
+├── tests/                           # 测试代码
+├── scripts/                         # 管理脚本
+│   ├── 99-snapsync.rules            # udev 规则
+│   ├── snapsync-trigger@.service    # systemd 服务模板
+│   ├── install-udev.sh              # 安装脚本
+│   ├── uninstall-udev.sh            # 卸载脚本
+│   ├── test-udev.sh                 # 测试脚本
+│   ├── quick-test.sh                # 快速测试脚本
+│   └── e2e-test.sh                  # 端到端测试脚本
+├── pyproject.toml                   # 项目配置
+└── README.md                        # 项目说明
+```
+
+## 开发
+
+### 常用命令
+
+```bash
+# 激活虚拟环境
+source .venv/bin/activate
+
+# 运行测试
+python -m pytest tests/ -v
+
+# 运行测试并显示覆盖率
+python -m pytest tests/ -v --cov=snapsync --cov-report=term-missing
+
+# 运行类型检查
+mypy src/
+
+# 运行代码检查
+ruff check src/ tests/
+
+# 格式化代码
+ruff format src/ tests/
+
+# 运行所有 pre-commit 检查（需先 git add）
+git add -A && pre-commit run --all-files
+
+# 安装 udev 规则
+sudo scripts/install-udev.sh
+
+# 查看自动触发日志
+sudo journalctl -u snapsync-trigger@* -f
+```
+
+### 开发计划
+
+- [x] udev 规则自动触发
+- [x] systemd 服务集成
+- [x] 动态挂载点检测
+- [x] 本地缓存加速
+- [x] GPS 时区推断
+- [ ] 数据库备份到 NAS
+- [ ] 支持多张 SD 卡
+- [ ] Web 界面查看上传历史
+- [ ] 支持 RAW 格式照片
+
+## 常见问题
+
+### Q: 如何更换读卡器？
+
+A: 需要修改 udev 规则中的设备 ID：
+
+```bash
+# 1. 查看新读卡器的设备 ID
+udevadm info -a -n /dev/sda1 | grep -E "(idVendor|idProduct)"
+
+# 2. 编辑规则文件
+sudo nano scripts/99-snapsync.rules
+
+# 3. 修改 ATTRS{idVendor} 和 ATTRS{idProduct}
+
+# 4. 重新安装规则
+sudo scripts/install-udev.sh
+```
+
+### Q: 挂载点名称每次都不同，怎么办？
+
+A: 程序会自动检测设备的实际挂载点，无需关心挂载点名称。只有在自动检测失败时，才会使用配置文件中的备用挂载点。
+
+### Q: 如何查看运行日志？
+
+A: 使用 journalctl 查看：
+
+```bash
+# 实时查看
+sudo journalctl -u snapsync-trigger@* -f
+
+# 查看最近 50 行
+sudo journalctl -u snapsync-trigger@* -n 50
+```
+
+### Q: 服务没有触发怎么办？
+
+A: 按以下步骤排查：
+
+1. 确认 udev 规则已安装：
+   ```bash
+   ls -l /etc/udev/rules.d/99-snapsync.rules
+   ```
+
+2. 确认读卡器 ID 匹配：
+   ```bash
+   udevadm info -a -n /dev/sda1 | grep -E "(idVendor|idProduct)"
+   ```
+
+3. 重新加载 udev 规则：
+   ```bash
+   sudo udevadm control --reload-rules
+   ```
+
+4. 手动测试 udev 规则：
+   ```bash
+   sudo udevadm test /sys/block/sda/sda1 2>&1 | grep -A5 "99-snapsync"
+   ```
+
+### Q: 挂载点查找失败？
+
+A: 日志显示 "无法找到设备 sda1 的挂载点"，说明设备未被自动挂载：
+
+1. 检查 udisks2 是否正常运行：
+   ```bash
+   systemctl status udisks2
+   ```
+
+2. 手动挂载测试：
+   ```bash
+   udisksctl mount -b /dev/sda1
+   ```
+
+### Q: 插入普通 U 盘会触发吗？
+
+A: 不会。当前 udev 规则只匹配特定的读卡器。插入普通 U 盘、移动硬盘、USB 键鼠等设备不会触发 SnapSync。
+
+## 许可证
+
+MIT License

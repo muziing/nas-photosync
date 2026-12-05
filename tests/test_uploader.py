@@ -1,0 +1,585 @@
+"""
+上传模块测试
+"""
+
+from unittest.mock import MagicMock, patch
+
+import pytest
+from snapsync.scanner import PhotoFile
+from snapsync.uploader import NASUploader
+
+
+class TestNASUploader:
+    """NAS上传器测试"""
+
+    @pytest.fixture
+    def uploader(self, tmp_path):
+        """创建上传器实例"""
+        key_path = tmp_path / "test_key"
+        key_path.write_text("fake_key")
+
+        return NASUploader(
+            host="192.168.1.100",
+            port=2222,
+            username="testuser",
+            key_path=str(key_path),
+            remote_path="/vol1/photos",
+        )
+
+    @pytest.fixture
+    def sample_photo(self, tmp_path):
+        """创建示例照片文件"""
+        photo_path = tmp_path / "DSC_0001.JPG"
+        photo_path.write_bytes(b"fake_photo_data" * 100)
+
+        return PhotoFile(
+            path=photo_path,
+            filename="DSC_0001.JPG",
+            size=photo_path.stat().st_size,
+            modification_time=1794496597.81,
+            md5_hash="abc123def456",
+        )
+
+    def test_build_ssh_base_cmd(self, uploader):
+        """测试构建SSH基础命令"""
+        cmd = uploader._ssh_base_cmd
+
+        assert "ssh" in cmd
+        assert "-p" in cmd
+        assert "2222" in cmd
+        assert "testuser@192.168.1.100" in cmd
+
+        # 验证 SSH 连接复用配置
+        assert "ControlMaster=auto" in cmd
+        assert any("ControlPath=" in c for c in cmd)
+        assert any("ControlPersist=" in c for c in cmd)
+
+    def test_test_connection_success(self, uploader):
+        """测试SSH连接成功"""
+        mock_result = MagicMock()
+        mock_result.returncode = 0
+
+        with patch("subprocess.run", return_value=mock_result):
+            result = uploader.test_connection()
+            assert result is True
+
+    def test_test_connection_failure(self, uploader):
+        """测试SSH连接失败"""
+        mock_result = MagicMock()
+        mock_result.returncode = 1
+
+        with patch("subprocess.run", return_value=mock_result):
+            result = uploader.test_connection()
+            assert result is False
+
+    def test_test_connection_timeout(self, uploader):
+        """测试SSH连接超时"""
+        import subprocess
+
+        with patch("subprocess.run", side_effect=subprocess.TimeoutExpired("ssh", 10)):
+            result = uploader.test_connection()
+            assert result is False
+
+    def test_ensure_remote_dir_success(self, uploader):
+        """测试创建远程目录成功"""
+        mock_result = MagicMock()
+        mock_result.returncode = 0
+
+        with patch("subprocess.run", return_value=mock_result):
+            result = uploader._ensure_remote_dir("/test/dir")
+            assert result is True
+
+    def test_ensure_remote_dir_failure(self, uploader):
+        """测试创建远程目录失败"""
+        mock_result = MagicMock()
+        mock_result.returncode = 1
+
+        with patch("subprocess.run", return_value=mock_result):
+            result = uploader._ensure_remote_dir("/test/dir")
+            assert result is False
+
+    def test_upload_file_success(self, uploader, sample_photo):
+        """测试上传文件成功"""
+        # 模拟scp和ssh命令成功
+        mock_result = MagicMock()
+        mock_result.returncode = 0
+
+        with patch("subprocess.run", return_value=mock_result):
+            result = uploader.upload_file(
+                sample_photo.path, "20261112_231637_810_DSC_0001.JPG"
+            )
+            assert result is True
+
+    def test_upload_file_scp_failure(self, uploader, sample_photo):
+        """测试scp上传失败"""
+        mock_result = MagicMock()
+        mock_result.returncode = 1
+        mock_result.stderr = b"scp failed"
+
+        with patch("subprocess.run", return_value=mock_result):
+            result = uploader.upload_file(
+                sample_photo.path, "20261112_231637_810_DSC_0001.JPG"
+            )
+            assert result is False
+
+    def test_upload_file_timeout(self, uploader, sample_photo):
+        """测试上传超时"""
+        import subprocess
+
+        with patch("subprocess.run", side_effect=subprocess.TimeoutExpired("scp", 300)):
+            result = uploader.upload_file(
+                sample_photo.path, "20261112_231637_810_DSC_0001.JPG"
+            )
+            assert result is False
+
+    def test_upload_files_batch(self, uploader, tmp_path):
+        """测试批量上传"""
+        # 创建多个示例照片
+        photos = []
+        for i in range(5):
+            photo_path = tmp_path / f"DSC_{i:04d}.JPG"
+            photo_path.write_bytes(b"fake_data")
+            photos.append(
+                PhotoFile(
+                    path=photo_path,
+                    filename=f"DSC_{i:04d}.JPG",
+                    size=100,
+                    modification_time=1794496597.81 + i,
+                    md5_hash=f"hash{i}",
+                )
+            )
+
+        # 模拟上传成功
+        mock_result = MagicMock()
+        mock_result.returncode = 0
+
+        def rename_func(filename, mtime):
+            return f"renamed_{filename}"
+
+        with patch("subprocess.run", return_value=mock_result):
+            success, fail = uploader.upload_files(photos, rename_func)
+            assert success == 5
+            assert fail == 0
+
+    def test_upload_files_partial_failure(self, uploader, tmp_path):
+        """测试批量上传部分失败（SFTP 批量上传回退到逐个上传）"""
+        # 创建多个示例照片
+        photos = []
+        for i in range(5):
+            photo_path = tmp_path / f"DSC_{i:04d}.JPG"
+            photo_path.write_bytes(b"fake_data")
+            photos.append(
+                PhotoFile(
+                    path=photo_path,
+                    filename=f"DSC_{i:04d}.JPG",
+                    size=100,
+                    modification_time=1794496597.81 + i,
+                    md5_hash=f"hash{i}",
+                )
+            )
+
+        # 模拟 SFTP 批量上传失败，回退到逐个上传
+        # 让第2个和第4个文件的scp失败
+        def mock_run_side_effect(*args, **kwargs):
+            cmd = args[0] if args else kwargs.get("args", [])
+            mock_result = MagicMock()
+
+            # SFTP 批量上传失败
+            if "sftp" in cmd:
+                mock_result.returncode = 1
+                mock_result.stderr = b"sftp failed"
+                return mock_result
+
+            # 回退到 SCP 逐个上传
+            if "scp" in cmd:
+                cmd_str = " ".join(str(c) for c in cmd)
+                if "DSC_0001.JPG" in cmd_str or "DSC_0003.JPG" in cmd_str:
+                    mock_result.returncode = 1
+                    mock_result.stderr = b"scp failed"
+                    return mock_result
+
+            mock_result.returncode = 0
+            return mock_result
+
+        def rename_func(filename, mtime):
+            return f"renamed_{filename}"
+
+        with patch("subprocess.run", side_effect=mock_run_side_effect):
+            success, fail = uploader.upload_files(photos, rename_func)
+            assert success == 3
+            assert fail == 2
+
+    def test_upload_files_parallel(self, uploader, tmp_path):
+        """测试 SFTP 批量上传"""
+        # 创建多个示例照片
+        photos = []
+        for i in range(8):
+            photo_path = tmp_path / f"DSC_{i:04d}.JPG"
+            photo_path.write_bytes(b"fake_data")
+            photos.append(
+                PhotoFile(
+                    path=photo_path,
+                    filename=f"DSC_{i:04d}.JPG",
+                    size=100,
+                    modification_time=1794496597.81 + i,
+                    md5_hash=f"hash{i}",
+                )
+            )
+
+        # 模拟上传成功
+        mock_result = MagicMock()
+        mock_result.returncode = 0
+
+        def rename_func(filename, mtime):
+            return f"renamed_{filename}"
+
+        with patch("subprocess.run", return_value=mock_result):
+            success, fail = uploader.upload_files(photos, rename_func)
+            assert success == 8
+            assert fail == 0
+
+    def test_upload_files_parallel_partial_failure(self, uploader, tmp_path):
+        """测试 SFTP 批量上传部分失败（回退到逐个上传）"""
+        # 创建多个示例照片
+        photos = []
+        for i in range(6):
+            photo_path = tmp_path / f"DSC_{i:04d}.JPG"
+            photo_path.write_bytes(b"fake_data")
+            photos.append(
+                PhotoFile(
+                    path=photo_path,
+                    filename=f"DSC_{i:04d}.JPG",
+                    size=100,
+                    modification_time=1794496597.81 + i,
+                    md5_hash=f"hash{i}",
+                )
+            )
+
+        # 模拟 SFTP 批量上传失败，回退到逐个上传
+        def mock_run_side_effect(*args, **kwargs):
+            cmd = args[0] if args else kwargs.get("args", [])
+            mock_result = MagicMock()
+
+            # SFTP 批量上传失败
+            if "sftp" in cmd:
+                mock_result.returncode = 1
+                mock_result.stderr = b"sftp failed"
+                return mock_result
+
+            # 回退到 SCP 逐个上传，让 DSC_0002.JPG 失败
+            if "scp" in cmd:
+                cmd_str = " ".join(str(c) for c in cmd)
+                if "DSC_0002.JPG" in cmd_str:
+                    mock_result.returncode = 1
+                    mock_result.stderr = b"scp failed"
+                    return mock_result
+
+            mock_result.returncode = 0
+            return mock_result
+
+        def rename_func(filename, mtime):
+            return f"renamed_{filename}"
+
+        with patch("subprocess.run", side_effect=mock_run_side_effect):
+            success, fail = uploader.upload_files(photos, rename_func)
+            assert success == 5
+            assert fail == 1
+
+    def test_upload_files_sequential_mode(self, uploader, tmp_path):
+        """测试串行上传模式（parallel=1）"""
+        photos = []
+        for i in range(3):
+            photo_path = tmp_path / f"DSC_{i:04d}.JPG"
+            photo_path.write_bytes(b"fake_data")
+            photos.append(
+                PhotoFile(
+                    path=photo_path,
+                    filename=f"DSC_{i:04d}.JPG",
+                    size=100,
+                    modification_time=1794496597.81 + i,
+                    md5_hash=f"hash{i}",
+                )
+            )
+
+        mock_result = MagicMock()
+        mock_result.returncode = 0
+
+        def rename_func(filename, mtime):
+            return f"renamed_{filename}"
+
+        with patch("subprocess.run", return_value=mock_result):
+            # parallel=1 应该使用串行模式
+            success, fail = uploader.upload_files(photos, rename_func, parallel=1)
+            assert success == 3
+            assert fail == 0
+
+    def test_upload_files_batch_sftp(self, uploader, tmp_path):
+        """测试 SFTP 批量上传"""
+        # 创建多个示例照片
+        files = []
+        for i in range(5):
+            photo_path = tmp_path / f"DSC_{i:04d}.JPG"
+            photo_path.write_bytes(b"fake_data")
+            files.append((photo_path, f"renamed_DSC_{i:04d}.JPG"))
+
+        # 模拟 SFTP 上传成功
+        mock_result = MagicMock()
+        mock_result.returncode = 0
+
+        with patch("subprocess.run", return_value=mock_result):
+            success, fail = uploader.upload_files_batch(files)
+            assert success == 5
+            assert fail == 0
+
+    def test_sftp_batch_fallback_to_scp(self, uploader, tmp_path):
+        """测试 SFTP 批量上传失败时回退到 SCP 逐个上传"""
+        # 创建示例照片
+        files = [
+            (tmp_path / "DSC_0001.JPG", "renamed_0001.JPG"),
+            (tmp_path / "DSC_0002.JPG", "renamed_0002.JPG"),
+        ]
+        for path, _ in files:
+            path.write_bytes(b"fake_data")
+
+        # 模拟 SFTP 失败，SCP 成功
+        def mock_run_side_effect(*args, **kwargs):
+            cmd = args[0] if args else kwargs.get("args", [])
+            mock_result = MagicMock()
+
+            if "sftp" in cmd:
+                mock_result.returncode = 1
+                mock_result.stderr = b"sftp failed"
+                return mock_result
+
+            mock_result.returncode = 0
+            return mock_result
+
+        with patch("subprocess.run", side_effect=mock_run_side_effect):
+            success, fail = uploader.upload_files_batch(files)
+            assert success == 2
+            assert fail == 0
+
+    def test_upload_file_rename_failure(self, uploader, sample_photo):
+        """测试上传后远程重命名失败"""
+
+        def mock_run_side_effect(*args, **kwargs):
+            cmd = args[0] if args else kwargs.get("args", [])
+            mock_result = MagicMock()
+
+            # scp 上传成功
+            if "scp" in cmd:
+                mock_result.returncode = 0
+                return mock_result
+
+            # mv 重命名失败
+            if "mv" in cmd:
+                mock_result.returncode = 1
+                mock_result.stderr = b"rename failed"
+                return mock_result
+
+            mock_result.returncode = 0
+            return mock_result
+
+        with patch("subprocess.run", side_effect=mock_run_side_effect):
+            result = uploader.upload_file(
+                sample_photo.path, "20261112_231637_810_DSC_0001.JPG"
+            )
+            assert result is False
+
+    def test_upload_files_batch_rename_failure(self, uploader, tmp_path):
+        """测试 SFTP 批量上传后重命名失败"""
+        files = [
+            (tmp_path / "DSC_0001.JPG", "renamed_0001.JPG"),
+            (tmp_path / "DSC_0002.JPG", "renamed_0002.JPG"),
+        ]
+        for path, _ in files:
+            path.write_bytes(b"fake_data")
+
+        call_count = [0]
+
+        def mock_run_side_effect(*args, **kwargs):
+            cmd = args[0] if args else kwargs.get("args", [])
+            mock_result = MagicMock()
+
+            # SFTP 批量上传成功
+            if "sftp" in cmd:
+                mock_result.returncode = 0
+                return mock_result
+
+            # 第一个 mv 成功，第二个失败
+            if "mv" in cmd:
+                call_count[0] += 1
+                if call_count[0] == 1:
+                    mock_result.returncode = 0
+                else:
+                    mock_result.returncode = 1
+                    mock_result.stderr = b"rename failed"
+                return mock_result
+
+            mock_result.returncode = 0
+            return mock_result
+
+        with patch("subprocess.run", side_effect=mock_run_side_effect):
+            success, fail = uploader.upload_files_batch(files)
+            assert success == 1
+            assert fail == 1
+
+    def test_upload_files_batch_exception_fallback(self, uploader, tmp_path):
+        """测试 SFTP 批量上传时出现异常回退到逐个上传"""
+        files = [
+            (tmp_path / "DSC_0001.JPG", "renamed_0001.JPG"),
+        ]
+        for path, _ in files:
+            path.write_bytes(b"fake_data")
+
+        def mock_run_side_effect(*args, **kwargs):
+            cmd = args[0] if args else kwargs.get("args", [])
+            mock_result = MagicMock()
+
+            # SFTP 抛出异常
+            if "sftp" in cmd:
+                raise RuntimeError("unexpected sftp error")
+
+            # SCP 回退成功
+            mock_result.returncode = 0
+            return mock_result
+
+        with patch("subprocess.run", side_effect=mock_run_side_effect):
+            success, fail = uploader.upload_files_batch(files)
+            assert success == 1
+            assert fail == 0
+
+    def test_fallback_upload_with_exception(self, uploader, tmp_path):
+        """测试回退上传时出现异常"""
+        files = [
+            (tmp_path / "DSC_0001.JPG", "renamed_0001.JPG"),
+        ]
+        for path, _ in files:
+            path.write_bytes(b"fake_data")
+
+        with patch("subprocess.run", side_effect=RuntimeError("unexpected error")):
+            success, fail = uploader._upload_files_fallback(files, "/tmp/test")
+            assert fail == 1
+            assert success == 0
+
+    def test_fallback_upload_rename_failure(self, uploader, tmp_path):
+        """测试回退上传时重命名失败"""
+        files = [
+            (tmp_path / "DSC_0001.JPG", "renamed_0001.JPG"),
+        ]
+        for path, _ in files:
+            path.write_bytes(b"fake_data")
+
+        def mock_run_side_effect(*args, **kwargs):
+            cmd = args[0] if args else kwargs.get("args", [])
+            mock_result = MagicMock()
+
+            if "scp" in cmd:
+                mock_result.returncode = 0
+                return mock_result
+
+            if "mv" in cmd:
+                mock_result.returncode = 1
+                mock_result.stderr = b"rename failed"
+                return mock_result
+
+            mock_result.returncode = 0
+            return mock_result
+
+        with patch("subprocess.run", side_effect=mock_run_side_effect):
+            success, fail = uploader._upload_files_fallback(files, "/tmp/test")
+            assert success == 0
+            assert fail == 1
+
+    def test_upload_files_with_timezone_info(self, uploader, tmp_path):
+        """测试带时区信息的上传"""
+        from datetime import datetime
+
+        photo_path = tmp_path / "DSC_0001.JPG"
+        photo_path.write_bytes(b"fake_data")
+
+        photo = PhotoFile(
+            path=photo_path,
+            filename="DSC_0001.JPG",
+            size=100,
+            modification_time=1794496597.81,
+            md5_hash="hash1",
+            exif_datetime=datetime(2024, 6, 15, 14, 30, 0),
+        )
+
+        mock_result = MagicMock()
+        mock_result.returncode = 0
+
+        def rename_func(filename, mtime):
+            return f"renamed_{filename}"
+
+        # 提供时区信息
+        photo_timezones = {id(photo): "Asia/Tokyo"}
+
+        with patch("subprocess.run", return_value=mock_result):
+            success, fail = uploader.upload_files(
+                [photo], rename_func, photo_timezones=photo_timezones
+            )
+            assert success == 1
+            assert fail == 0
+
+    def test_upload_files_with_timestamp_timezone(self, uploader, tmp_path):
+        """测试时间戳类型的时区处理"""
+        photo_path = tmp_path / "DSC_0001.JPG"
+        photo_path.write_bytes(b"fake_data")
+
+        photo = PhotoFile(
+            path=photo_path,
+            filename="DSC_0001.JPG",
+            size=100,
+            modification_time=1794496597.81,
+            md5_hash="hash1",
+        )
+
+        mock_result = MagicMock()
+        mock_result.returncode = 0
+
+        def rename_func(filename, mtime):
+            return f"renamed_{filename}"
+
+        # 提供时区信息（modification_time 是 float 类型）
+        photo_timezones = {id(photo): "America/New_York"}
+
+        with patch("subprocess.run", return_value=mock_result):
+            success, fail = uploader.upload_files(
+                [photo], rename_func, photo_timezones=photo_timezones
+            )
+            assert success == 1
+            assert fail == 0
+
+    def test_upload_files_with_datetime_timezone(self, uploader, tmp_path):
+        """测试 datetime 类型带时区的处理"""
+        from datetime import datetime
+
+        photo_path = tmp_path / "DSC_0001.JPG"
+        photo_path.write_bytes(b"fake_data")
+
+        # 无时区的 datetime
+        photo = PhotoFile(
+            path=photo_path,
+            filename="DSC_0001.JPG",
+            size=100,
+            modification_time=1794496597.81,
+            md5_hash="hash1",
+            exif_datetime=datetime(2024, 6, 15, 14, 30, 0),  # naive datetime
+        )
+
+        mock_result = MagicMock()
+        mock_result.returncode = 0
+
+        def rename_func(filename, mtime):
+            return f"renamed_{filename}"
+
+        photo_timezones = {id(photo): "Europe/London"}
+
+        with patch("subprocess.run", return_value=mock_result):
+            success, fail = uploader.upload_files(
+                [photo], rename_func, photo_timezones=photo_timezones
+            )
+            assert success == 1
+            assert fail == 0

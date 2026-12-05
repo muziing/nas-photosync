@@ -1,0 +1,20 @@
+# SnapSync udev 规则
+# 当检测到特定 USB 读卡器插入时触发 SnapSync 服务
+
+# 方案 A：匹配特定读卡器（推荐）
+# Genesys Logic SD Card Reader (Vendor: 05e3, Product: 0749)
+# 注意：添加 ENV{DEVTYPE}=="partition" 只匹配分区设备，避免整块磁盘触发
+ACTION=="add", SUBSYSTEM=="block", ENV{DEVTYPE}=="partition", ATTRS{idVendor}=="05e3", ATTRS{idProduct}=="0749", \
+    TAG+="systemd", ENV{SYSTEMD_WANTS}="snapsync-trigger@%k.service"
+
+# 方案 B：匹配所有 exFAT/vfat USB 存储设备（宽松模式，不推荐）
+# 会在插入 U 盘时误触发，但程序内部会验证 SD 卡特征
+# ACTION=="add", SUBSYSTEM=="block", SUBSYSTEMS=="usb", ENV{ID_FS_TYPE}=="exfat|vfat|fat32", \
+#     TAG+="systemd", ENV{SYSTEMD_WANTS}="snapsync-trigger@%k.service"
+
+# 说明：
+# - 方案 A 只在特定读卡器插入时触发，更精确
+# - 方案 B 会在所有 exFAT USB 设备插入时触发，可能误触发
+# - 即使使用方案 B，程序内部也会验证 SD 卡特征（DCIM 目录、DSC_*.JPG 文件）
+# - 如果更换读卡器，需要修改方案 A 中的 idVendor 和 idProduct
+# - 查看设备信息：udevadm info -a -n /dev/sda1 | grep -E "(idVendor|idProduct)"

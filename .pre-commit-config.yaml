@@ -1,0 +1,50 @@
+# Pre-commit 配置文件
+# 文档: https://pre-commit.com/
+
+repos:
+  # 通用的 pre-commit hooks
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v4.5.0
+    hooks:
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-added-large-files
+        args: ['--maxkb=1000']
+      - id: check-merge-conflict
+      - id: check-case-conflict
+      - id: detect-private-key
+
+  # Ruff 代码格式化和检查
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.3.0
+    hooks:
+      # 运行 ruff 检查
+      - id: ruff
+        args: [--fix, --exit-non-zero-on-fix]
+      # 运行 ruff 格式化
+      - id: ruff-format
+
+  # MyPy 类型检查
+  - repo: https://github.com/pre-commit/mirrors-mypy
+    rev: v1.8.0
+    hooks:
+      - id: mypy
+        args: [--strict, --config-file=pyproject.toml]
+        additional_dependencies:
+          - types-pyyaml>=6.0.0
+          - exifread>=3.5.0
+          - timezonefinder>=9.0.0
+        files: ^src/
+
+  # Pytest 单元测试
+  - repo: local
+    hooks:
+      - id: pytest
+        name: pytest
+        entry: .venv/bin/python -m pytest tests/ -q --no-header
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit]

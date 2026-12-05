@@ -1,0 +1,362 @@
+"""
+文件扫描模块
+
+负责扫描SD卡中的照片文件，计算文件哈希，读取EXIF信息
+"""
+
+import hashlib
+import logging
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import exifread
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class PhotoFile:
+    """照片文件信息"""
+
+    path: Path
+    filename: str
+    size: int
+    modification_time: float
+    md5_hash: str | None = None
+    exif_datetime: datetime | None = None  # EXIF 拍摄时间
+    gps_latitude: float | None = None  # GPS 纬度
+    gps_longitude: float | None = None  # GPS 经度
+    gps_datetime: datetime | None = None  # GPS 时间（UTC）
+
+
+class PhotoScanner:
+    """照片扫描器"""
+
+    def __init__(self, photo_pattern: str = "DSC_*.JPG") -> None:
+        """
+        初始化扫描器
+
+        Args:
+            photo_pattern: 照片文件名匹配模式
+        """
+        self.photo_pattern = photo_pattern
+
+    def scan_directory(self, directory: Path) -> list[PhotoFile]:
+        """
+        扫描目录中的照片文件（仅获取文件列表，不读取内容）
+
+        为了最小化 SD 卡读取次数，此方法只获取文件元数据，
+        不读取文件内容或 EXIF 信息。EXIF 信息将在文件复制到 SSD 后读取。
+
+        Args:
+            directory: 要扫描的目录
+
+        Returns:
+            照片文件列表（不含 EXIF 信息）
+        """
+        photos = []
+
+        # 查找所有匹配的JPG文件
+        for jpg_file in directory.rglob(self.photo_pattern):
+            if jpg_file.is_file():
+                try:
+                    stat = jpg_file.stat()
+
+                    photo = PhotoFile(
+                        path=jpg_file,
+                        filename=jpg_file.name,
+                        size=stat.st_size,
+                        modification_time=stat.st_mtime,
+                    )
+                    photos.append(photo)
+                    logger.debug(f"发现照片: {jpg_file}")
+                except Exception as e:
+                    logger.error(f"无法读取文件 {jpg_file}: {e}")
+
+        logger.info(f"扫描完成，发现 {len(photos)} 张照片")
+        return photos
+
+    def read_exif_from_photos(self, photos: list[PhotoFile]) -> list[PhotoFile]:
+        """
+        从照片文件中读取 EXIF 信息（在 SSD 上执行）
+
+        此方法应在文件复制到 SSD 后调用，避免在 SD 卡上读取 EXIF。
+
+        Args:
+            photos: 照片文件列表
+
+        Returns:
+            包含 EXIF 信息的照片文件列表
+        """
+        total = len(photos)
+
+        for i, photo in enumerate(photos, 1):
+            try:
+                # 读取 EXIF 信息
+                exif_datetime, gps_latitude, gps_longitude, gps_datetime = (
+                    self._read_exif_info(photo.path)
+                )
+                photo.exif_datetime = exif_datetime
+                photo.gps_latitude = gps_latitude
+                photo.gps_longitude = gps_longitude
+                photo.gps_datetime = gps_datetime
+
+                if exif_datetime:
+                    logger.debug(f"照片 {i}/{total}: EXIF拍摄时间: {exif_datetime}")
+                if gps_latitude is not None and gps_longitude is not None:
+                    logger.debug(
+                        f"照片 {i}/{total}: GPS坐标: "
+                        f"({gps_latitude:.4f}, {gps_longitude:.4f})"
+                    )
+
+                if i % 100 == 0 or i == total:
+                    logger.info(f"读取EXIF进度: {i}/{total}")
+            except Exception as e:
+                logger.error(f"读取EXIF失败 {photo.path}: {e}")
+
+        return photos
+
+    def _read_exif_info(
+        self, file_path: Path
+    ) -> tuple[datetime | None, float | None, float | None, datetime | None]:
+        """
+        从照片文件中读取EXIF信息
+
+        Args:
+            file_path: 照片文件路径
+
+        Returns:
+            (拍摄时间, GPS纬度, GPS经度, GPS时间) 元组
+        """
+        exif_datetime = None
+        gps_latitude = None
+        gps_longitude = None
+        gps_datetime = None
+
+        try:
+            with open(file_path, "rb") as f:
+                tags = exifread.process_file(f, details=False)
+
+            # 读取拍摄时间
+            exif_datetime = self._read_exif_datetime_from_tags(tags)
+
+            # 读取 GPS 信息
+            gps_latitude, gps_longitude = self._read_gps_coordinates(tags)
+            gps_datetime = self._read_gps_datetime(tags)
+
+            return exif_datetime, gps_latitude, gps_longitude, gps_datetime
+
+        except Exception as e:
+            logger.warning(f"读取EXIF失败 {file_path}: {e}")
+            return None, None, None, None
+
+    def _read_exif_datetime_from_tags(self, tags: dict[str, Any]) -> datetime | None:
+        """
+        从EXIF标签中读取拍摄时间
+
+        优先读取 DateTimeOriginal（拍摄时间），
+        如果不存在则尝试 DateTimeDigitized（数字化时间），
+        最后回退到 DateTime（文件修改时间）。
+
+        Args:
+            tags: EXIF标签字典
+
+        Returns:
+            拍摄时间的datetime对象，如果无法读取则返回None
+        """
+        # 按优先级尝试不同的时间标签
+        time_tags = [
+            "EXIF DateTimeOriginal",  # 拍摄时间（最优先）
+            "EXIF DateTimeDigitized",  # 数字化时间
+            "Image DateTime",  # 文件修改时间
+        ]
+
+        for tag_name in time_tags:
+            if tag_name in tags:
+                time_str = str(tags[tag_name])
+                dt = self._parse_exif_datetime(time_str)
+                if dt is not None:
+                    return dt
+
+        logger.debug("未找到EXIF时间信息")
+        return None
+
+    def _read_gps_coordinates(
+        self, tags: dict[str, Any]
+    ) -> tuple[float | None, float | None]:
+        """
+        从EXIF标签中读取GPS坐标
+
+        Args:
+            tags: EXIF标签字典
+
+        Returns:
+            (纬度, 经度) 元组，无法读取时返回 (None, None)
+        """
+        try:
+            # 读取纬度
+            if "GPS GPSLatitude" not in tags or "GPS GPSLatitudeRef" not in tags:
+                return None, None
+
+            lat_values = tags["GPS GPSLatitude"].values
+            lat_ref = str(tags["GPS GPSLatitudeRef"])
+
+            latitude = self._convert_gps_coordinate(lat_values, lat_ref)
+
+            # 读取经度
+            if "GPS GPSLongitude" not in tags or "GPS GPSLongitudeRef" not in tags:
+                return latitude, None
+
+            lon_values = tags["GPS GPSLongitude"].values
+            lon_ref = str(tags["GPS GPSLongitudeRef"])
+
+            longitude = self._convert_gps_coordinate(lon_values, lon_ref)
+
+            return latitude, longitude
+
+        except Exception as e:
+            logger.warning(f"读取GPS坐标失败: {e}")
+            return None, None
+
+    def _convert_gps_coordinate(self, values: list[Any], ref: str) -> float | None:
+        """
+        将GPS坐标从度分秒格式转换为十进制度数
+
+        Args:
+            values: [度, 分, 秒] 列表，每个元素可能是分数
+            ref: 方向参考 ('N', 'S', 'E', 'W')
+
+        Returns:
+            十进制度数，转换失败返回 None
+        """
+        try:
+            # 提取度、分、秒
+            degrees = float(values[0].num) / float(values[0].den)
+            minutes = float(values[1].num) / float(values[1].den)
+            seconds = float(values[2].num) / float(values[2].den)
+
+            # 转换为十进制
+            decimal = degrees + minutes / 60 + seconds / 3600
+
+            # 根据方向调整符号
+            if ref in ["S", "W"]:
+                decimal = -decimal
+
+            return decimal
+
+        except Exception as e:
+            logger.warning(f"GPS坐标转换失败: {e}")
+            return None
+
+    def _read_gps_datetime(self, tags: dict[str, Any]) -> datetime | None:
+        """
+        从EXIF标签中读取GPS时间
+
+        Args:
+            tags: EXIF标签字典
+
+        Returns:
+            GPS时间的datetime对象（UTC），无法读取时返回 None
+        """
+        try:
+            if "GPS GPSDate" not in tags or "GPS GPSTimeStamp" not in tags:
+                return None
+
+            # 读取日期
+            date_str = str(tags["GPS GPSDate"])
+            # 格式: "2024:01:15"
+            date_parts = date_str.split(":")
+            if len(date_parts) != 3:
+                return None
+
+            year, month, day = (
+                int(date_parts[0]),
+                int(date_parts[1]),
+                int(date_parts[2]),
+            )
+
+            # 读取时间
+            time_values = tags["GPS GPSTimeStamp"].values
+            hour = int(float(time_values[0].num) / float(time_values[0].den))
+            minute = int(float(time_values[1].num) / float(time_values[1].den))
+            second = int(float(time_values[2].num) / float(time_values[2].den))
+
+            # 构建datetime（GPS时间是UTC）
+            gps_time = datetime(year, month, day, hour, minute, second, tzinfo=UTC)
+
+            return gps_time
+
+        except Exception as e:
+            logger.warning(f"读取GPS时间失败: {e}")
+            return None
+
+    def _parse_exif_datetime(self, time_str: str) -> datetime | None:
+        """
+        解析EXIF时间字符串
+
+        EXIF时间格式通常为: "2024:01:15 10:30:01"
+
+        Args:
+            time_str: EXIF时间字符串
+
+        Returns:
+            datetime对象，解析失败返回None
+        """
+        # EXIF标准格式
+        formats = [
+            "%Y:%m:%d %H:%M:%S",  # 标准格式: 2024:01:15 10:30:01
+            "%Y-%m-%d %H:%M:%S",  # 备选格式: 2024-01-15 10:30:01
+            "%Y:%m:%d %H:%M",  # 无秒格式
+        ]
+
+        for fmt in formats:
+            try:
+                return datetime.strptime(time_str.strip(), fmt)
+            except ValueError:
+                continue
+
+        logger.warning(f"无法解析EXIF时间: {time_str}")
+        return None
+
+    def calculate_md5(self, file_path: Path, chunk_size: int = 8192) -> str:
+        """
+        计算文件的MD5哈希值
+
+        Args:
+            file_path: 文件路径
+            chunk_size: 读取块大小
+
+        Returns:
+            MD5哈希字符串
+        """
+        md5 = hashlib.md5()
+
+        with open(file_path, "rb") as f:
+            while chunk := f.read(chunk_size):
+                md5.update(chunk)
+
+        return md5.hexdigest()
+
+    def calculate_hashes(self, photos: list[PhotoFile]) -> list[PhotoFile]:
+        """
+        批量计算照片的MD5哈希
+
+        Args:
+            photos: 照片文件列表
+
+        Returns:
+            包含哈希值的照片文件列表
+        """
+        total = len(photos)
+
+        for i, photo in enumerate(photos, 1):
+            try:
+                photo.md5_hash = self.calculate_md5(photo.path)
+                if i % 100 == 0 or i == total:
+                    logger.info(f"计算哈希进度: {i}/{total}")
+            except Exception as e:
+                logger.error(f"计算哈希失败 {photo.path}: {e}")
+
+        return photos

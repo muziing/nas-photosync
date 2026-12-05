@@ -1,0 +1,30 @@
+# SnapSync 触发服务模板
+# 由 udev 规则触发，用于处理 SD 卡照片上传
+
+[Unit]
+Description=SnapSync - 处理 SD 卡照片上传 (%i)
+After=systemd-udevd.service
+BindsTo=dev-%i.device
+
+[Service]
+Type=oneshot
+# 等待设备完全就绪
+ExecStartPre=/bin/sleep 2
+# 运行 SnapSync 主程序，传递设备名称参数
+ExecStart=@PROJECT_DIR@/.venv/bin/python -m snapsync.main %i
+# 工作目录
+WorkingDirectory=@PROJECT_DIR@
+# 用户和组
+User=@RUN_USER@
+Group=@RUN_GROUP@
+# 环境变量
+Environment=HOME=@RUN_HOME@
+Environment=PATH=@PROJECT_DIR@/.venv/bin:/usr/local/bin:/usr/bin:/bin
+Environment=TZ=Asia/Shanghai
+# 日志输出
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=snapsync
+
+[Install]
+WantedBy=multi-user.target

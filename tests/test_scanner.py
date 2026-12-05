@@ -1,0 +1,651 @@
+"""
+文件扫描模块测试
+"""
+
+from datetime import UTC, datetime
+from unittest.mock import MagicMock, patch
+
+import pytest
+from snapsync.scanner import PhotoFile, PhotoScanner
+
+
+class TestPhotoScanner:
+    """照片扫描器测试"""
+
+    @pytest.fixture
+    def scanner(self):
+        """创建扫描器实例"""
+        return PhotoScanner(photo_pattern="DSC_*.JPG")
+
+    @pytest.fixture
+    def sample_photos(self, tmp_path):
+        """创建示例照片文件"""
+        dcim_dir = tmp_path / "DCIM" / "100NZ502"
+        dcim_dir.mkdir(parents=True)
+
+        # 创建示例照片
+        photos = []
+        for i in range(5):
+            photo_path = dcim_dir / f"DSC_{i:04d}.JPG"
+            photo_path.write_bytes(b"fake_photo_data_" * 100)
+            photos.append(photo_path)
+
+        return tmp_path, photos
+
+    def test_scan_directory(self, scanner, sample_photos):
+        """测试扫描目录"""
+        mount_point, expected_photos = sample_photos
+
+        # 扫描目录
+        photos = scanner.scan_directory(mount_point)
+
+        # 验证找到的照片数量
+        assert len(photos) == 5
+
+        # 验证照片信息
+        for photo in photos:
+            assert isinstance(photo, PhotoFile)
+            assert photo.path.exists()
+            assert photo.filename.startswith("DSC_")
+            assert photo.filename.endswith(".JPG")
+            assert photo.size > 0
+            assert photo.modification_time > 0
+
+    def test_scan_empty_directory(self, scanner, tmp_path):
+        """测试扫描空目录"""
+        photos = scanner.scan_directory(tmp_path)
+        assert len(photos) == 0
+
+    def test_scan_with_wrong_pattern(self, tmp_path):
+        """测试使用错误的文件名模式"""
+        # 创建不匹配的文件
+        (tmp_path / "IMG_0001.JPG").write_bytes(b"data")
+        (tmp_path / "DSC_0001.CR2").write_bytes(b"data")
+
+        scanner = PhotoScanner(photo_pattern="DSC_*.JPG")
+        photos = scanner.scan_directory(tmp_path)
+
+        assert len(photos) == 0
+
+    def test_calculate_md5(self, scanner, tmp_path):
+        """测试MD5计算"""
+        # 创建测试文件
+        test_file = tmp_path / "test.jpg"
+        test_content = b"test_content_for_md5"
+        test_file.write_bytes(test_content)
+
+        # 计算MD5
+        md5_hash = scanner.calculate_md5(test_file)
+
+        # 验证MD5格式
+        assert len(md5_hash) == 32
+        assert all(c in "0123456789abcdef" for c in md5_hash)
+
+        # 验证相同内容产生相同哈希
+        md5_hash2 = scanner.calculate_md5(test_file)
+        assert md5_hash == md5_hash2
+
+    def test_calculate_md5_different_content(self, scanner, tmp_path):
+        """测试不同内容产生不同MD5"""
+        file1 = tmp_path / "file1.jpg"
+        file2 = tmp_path / "file2.jpg"
+
+        file1.write_bytes(b"content1")
+        file2.write_bytes(b"content2")
+
+        hash1 = scanner.calculate_md5(file1)
+        hash2 = scanner.calculate_md5(file2)
+
+        assert hash1 != hash2
+
+    def test_calculate_hashes(self, scanner, sample_photos):
+        """测试批量计算哈希"""
+        mount_point, _ = sample_photos
+
+        # 扫描照片
+        photos = scanner.scan_directory(mount_point)
+
+        # 计算哈希
+        photos_with_hash = scanner.calculate_hashes(photos)
+
+        # 验证所有照片都有哈希值
+        for photo in photos_with_hash:
+            assert photo.md5_hash is not None
+            assert len(photo.md5_hash) == 32
+
+    def test_scan_nested_directories(self, scanner, tmp_path):
+        """测试扫描嵌套目录"""
+        # 创建多层目录结构
+        for i in range(3):
+            dcim_dir = tmp_path / "DCIM" / f"{100 + i}NZ502"
+            dcim_dir.mkdir(parents=True)
+
+            # 在每个目录创建照片
+            for j in range(2):
+                photo_path = dcim_dir / f"DSC_{i * 10 + j:04d}.JPG"
+                photo_path.write_bytes(b"photo_data")
+
+        # 扫描
+        photos = scanner.scan_directory(tmp_path)
+
+        # 应该找到所有照片
+        assert len(photos) == 6
+
+    def test_read_exif_datetime_no_exif(self, scanner, tmp_path):
+        """测试读取EXIF时间 - 无EXIF数据的情况"""
+        # 创建一个没有EXIF数据的假照片文件
+        test_file = tmp_path / "DSC_0001.JPG"
+        test_file.write_bytes(b"fake_photo_data")
+
+        # 读取EXIF信息
+        exif_dt, gps_lat, gps_lon, gps_time = scanner._read_exif_info(test_file)
+
+        # 应该返回None
+        assert exif_dt is None
+        assert gps_lat is None
+        assert gps_lon is None
+        assert gps_time is None
+
+    def test_parse_exif_datetime_standard_format(self, scanner):
+        """测试解析EXIF时间字符串 - 标准格式"""
+        # 标准EXIF格式: YYYY:MM:DD HH:MM:SS
+        dt = scanner._parse_exif_datetime("2024:01:15 10:30:01")
+
+        assert dt is not None
+        assert dt.year == 2024
+        assert dt.month == 1
+        assert dt.day == 15
+        assert dt.hour == 10
+        assert dt.minute == 30
+        assert dt.second == 1
+
+    def test_parse_exif_datetime_alternative_format(self, scanner):
+        """测试解析EXIF时间字符串 - 备选格式"""
+        # 备选格式: YYYY-MM-DD HH:MM:SS
+        dt = scanner._parse_exif_datetime("2024-01-15 10:30:01")
+
+        assert dt is not None
+        assert dt.year == 2024
+        assert dt.month == 1
+        assert dt.day == 15
+
+    def test_parse_exif_datetime_invalid(self, scanner):
+        """测试解析EXIF时间字符串 - 无效格式"""
+        # 无效格式
+        dt = scanner._parse_exif_datetime("invalid_date")
+        assert dt is None
+
+        dt = scanner._parse_exif_datetime("2024/01/15")
+        assert dt is None
+
+    def test_scan_directory_exif_fallback(self, scanner, tmp_path):
+        """测试扫描目录时EXIF回退到文件修改时间"""
+        # 创建假照片文件（无EXIF数据）
+        photo_path = tmp_path / "DSC_0001.JPG"
+        photo_path.write_bytes(b"fake_photo_data")
+
+        # 扫描目录
+        photos = scanner.scan_directory(tmp_path)
+
+        # 应该找到照片
+        assert len(photos) == 1
+        photo = photos[0]
+
+        # EXIF时间应该为None（因为假照片没有EXIF）
+        assert photo.exif_datetime is None
+
+        # 但文件修改时间应该有值
+        assert photo.modification_time > 0
+
+
+class TestReadExifFromPhotos:
+    """批量读取 EXIF 信息测试"""
+
+    @pytest.fixture
+    def scanner(self):
+        """创建扫描器实例"""
+        return PhotoScanner(photo_pattern="DSC_*.JPG")
+
+    def test_read_exif_from_photos_basic(self, scanner, tmp_path):
+        """测试批量读取 EXIF 信息（无 EXIF 的假文件）"""
+        # 创建假照片文件
+        photos = []
+        for i in range(3):
+            photo_path = tmp_path / f"DSC_{i:04d}.JPG"
+            photo_path.write_bytes(b"fake_photo_data")
+            photos.append(
+                PhotoFile(
+                    path=photo_path,
+                    filename=f"DSC_{i:04d}.JPG",
+                    size=100,
+                    modification_time=1000.0 + i,
+                )
+            )
+
+        result = scanner.read_exif_from_photos(photos)
+
+        assert len(result) == 3
+        for photo in result:
+            # 假文件没有 EXIF，所有字段应为 None
+            assert photo.exif_datetime is None
+            assert photo.gps_latitude is None
+            assert photo.gps_longitude is None
+            assert photo.gps_datetime is None
+
+    def test_read_exif_from_photos_with_mock(self, scanner, tmp_path):
+        """测试批量读取 EXIF 信息（使用 mock 模拟 EXIF 数据）"""
+        photo_path = tmp_path / "DSC_0001.JPG"
+        photo_path.write_bytes(b"fake_photo_data")
+
+        photos = [
+            PhotoFile(
+                path=photo_path,
+                filename="DSC_0001.JPG",
+                size=100,
+                modification_time=1000.0,
+            )
+        ]
+
+        # Mock _read_exif_info 返回模拟数据
+        mock_datetime = datetime(2024, 6, 15, 14, 30, 0)
+        with patch.object(
+            scanner,
+            "_read_exif_info",
+            return_value=(mock_datetime, 39.9042, 116.4074, None),
+        ):
+            result = scanner.read_exif_from_photos(photos)
+
+        assert result[0].exif_datetime == mock_datetime
+        assert result[0].gps_latitude == 39.9042
+        assert result[0].gps_longitude == 116.4074
+
+    def test_read_exif_from_photos_with_exception(self, scanner, tmp_path):
+        """测试批量读取 EXIF 信息时异常处理"""
+        photo_path = tmp_path / "DSC_0001.JPG"
+        photo_path.write_bytes(b"fake_photo_data")
+
+        photos = [
+            PhotoFile(
+                path=photo_path,
+                filename="DSC_0001.JPG",
+                size=100,
+                modification_time=1000.0,
+            )
+        ]
+
+        # Mock _read_exif_info 抛出异常
+        with patch.object(
+            scanner, "_read_exif_info", side_effect=Exception("read error")
+        ):
+            result = scanner.read_exif_from_photos(photos)
+
+        # 异常应该被捕获，照片仍返回但 EXIF 为 None
+        assert len(result) == 1
+        assert result[0].exif_datetime is None
+
+
+class TestReadExifInfo:
+    """EXIF 信息读取测试"""
+
+    @pytest.fixture
+    def scanner(self):
+        """创建扫描器实例"""
+        return PhotoScanner()
+
+    def test_read_exif_info_with_file_error(self, scanner, tmp_path):
+        """测试读取不存在的文件的 EXIF"""
+        nonexistent = tmp_path / "nonexistent.JPG"
+        exif_dt, gps_lat, gps_lon, gps_time = scanner._read_exif_info(nonexistent)
+
+        assert exif_dt is None
+        assert gps_lat is None
+        assert gps_lon is None
+        assert gps_time is None
+
+    def test_read_exif_datetime_from_tags_original(self, scanner):
+        """测试从 EXIF 标签读取 DateTimeOriginal"""
+        mock_tag = MagicMock()
+        mock_tag.__str__ = lambda self: "2024:06:15 14:30:00"
+        tags = {"EXIF DateTimeOriginal": mock_tag}
+
+        result = scanner._read_exif_datetime_from_tags(tags)
+        assert result is not None
+        assert result.year == 2024
+        assert result.month == 6
+        assert result.day == 15
+
+    def test_read_exif_datetime_from_tags_digitized(self, scanner):
+        """测试从 EXIF 标签读取 DateTimeDigitized（回退）"""
+        mock_tag = MagicMock()
+        mock_tag.__str__ = lambda self: "2024:06:15 14:30:00"
+        tags = {"EXIF DateTimeDigitized": mock_tag}
+
+        result = scanner._read_exif_datetime_from_tags(tags)
+        assert result is not None
+        assert result.year == 2024
+
+    def test_read_exif_datetime_from_tags_image_datetime(self, scanner):
+        """测试从 EXIF 标签读取 Image DateTime（最终回退）"""
+        mock_tag = MagicMock()
+        mock_tag.__str__ = lambda self: "2024:06:15 14:30:00"
+        tags = {"Image DateTime": mock_tag}
+
+        result = scanner._read_exif_datetime_from_tags(tags)
+        assert result is not None
+
+    def test_read_exif_datetime_from_tags_no_time(self, scanner):
+        """测试没有时间的 EXIF 标签"""
+        tags = {"SomeOtherTag": "value"}
+        result = scanner._read_exif_datetime_from_tags(tags)
+        assert result is None
+
+    def test_read_exif_datetime_priority(self, scanner):
+        """测试 EXIF 时间标签优先级"""
+        original_tag = MagicMock()
+        original_tag.__str__ = lambda self: "2024:01:01 10:00:00"
+        digitized_tag = MagicMock()
+        digitized_tag.__str__ = lambda self: "2024:02:02 10:00:00"
+        image_tag = MagicMock()
+        image_tag.__str__ = lambda self: "2024:03:03 10:00:00"
+
+        tags = {
+            "EXIF DateTimeOriginal": original_tag,
+            "EXIF DateTimeDigitized": digitized_tag,
+            "Image DateTime": image_tag,
+        }
+
+        result = scanner._read_exif_datetime_from_tags(tags)
+        # 应该使用 DateTimeOriginal
+        assert result.month == 1
+
+
+class TestGPSCoordinates:
+    """GPS 坐标读取和转换测试"""
+
+    @pytest.fixture
+    def scanner(self):
+        """创建扫描器实例"""
+        return PhotoScanner()
+
+    def test_read_gps_coordinates_full(self, scanner):
+        """测试读取完整 GPS 坐标"""
+
+        # 模拟 EXIF GPS 标签 - 使用具有 .num 和 .den 属性的对象
+        def make_frac(num, den):
+            obj = MagicMock()
+            obj.num = num
+            obj.den = den
+            return obj
+
+        lat_tag = MagicMock()
+        lat_tag.values = [
+            make_frac(39, 1),  # 39度
+            make_frac(54, 1),  # 54分
+            make_frac(1512, 100),  # 15.12秒
+        ]
+        lat_ref_tag = MagicMock()
+        lat_ref_tag.__str__ = lambda self: "N"
+
+        lon_tag = MagicMock()
+        lon_tag.values = [
+            make_frac(116, 1),  # 116度
+            make_frac(23, 1),  # 23分
+            make_frac(1800, 100),  # 18.00秒
+        ]
+        lon_ref_tag = MagicMock()
+        lon_ref_tag.__str__ = lambda self: "E"
+
+        tags = {
+            "GPS GPSLatitude": lat_tag,
+            "GPS GPSLatitudeRef": lat_ref_tag,
+            "GPS GPSLongitude": lon_tag,
+            "GPS GPSLongitudeRef": lon_ref_tag,
+        }
+
+        lat, lon = scanner._read_gps_coordinates(tags)
+        assert lat is not None
+        assert lon is not None
+        assert abs(lat - 39.9042) < 0.01
+        assert abs(lon - 116.3883) < 0.01
+
+    def test_read_gps_coordinates_no_gps(self, scanner):
+        """测试没有 GPS 信息的 EXIF"""
+        tags = {"SomeOtherTag": "value"}
+        lat, lon = scanner._read_gps_coordinates(tags)
+        assert lat is None
+        assert lon is None
+
+    def test_read_gps_coordinates_south_west(self, scanner):
+        """测试南半球和西半球的 GPS 坐标"""
+
+        def make_frac(num, den):
+            obj = MagicMock()
+            obj.num = num
+            obj.den = den
+            return obj
+
+        lat_tag = MagicMock()
+        lat_tag.values = [
+            make_frac(33, 1),
+            make_frac(51, 1),
+            make_frac(5400, 100),
+        ]
+        lat_ref_tag = MagicMock()
+        lat_ref_tag.__str__ = lambda self: "S"
+
+        lon_tag = MagicMock()
+        lon_tag.values = [
+            make_frac(151, 1),
+            make_frac(12, 1),
+            make_frac(3600, 100),
+        ]
+        lon_ref_tag = MagicMock()
+        lon_ref_tag.__str__ = lambda self: "W"
+
+        tags = {
+            "GPS GPSLatitude": lat_tag,
+            "GPS GPSLatitudeRef": lat_ref_tag,
+            "GPS GPSLongitude": lon_tag,
+            "GPS GPSLongitudeRef": lon_ref_tag,
+        }
+
+        lat, lon = scanner._read_gps_coordinates(tags)
+        assert lat is not None and lat < 0  # 南半球为负
+        assert lon is not None and lon < 0  # 西半球为负
+
+    def test_read_gps_coordinates_latitude_only(self, scanner):
+        """测试只有纬度没有经度"""
+
+        def make_frac(num, den):
+            obj = MagicMock()
+            obj.num = num
+            obj.den = den
+            return obj
+
+        lat_tag = MagicMock()
+        lat_tag.values = [
+            make_frac(39, 1),
+            make_frac(54, 1),
+            make_frac(0, 1),
+        ]
+        lat_ref_tag = MagicMock()
+        lat_ref_tag.__str__ = lambda self: "N"
+
+        tags = {
+            "GPS GPSLatitude": lat_tag,
+            "GPS GPSLatitudeRef": lat_ref_tag,
+            # 没有经度信息
+        }
+
+        lat, lon = scanner._read_gps_coordinates(tags)
+        assert lat is not None
+        assert lon is None
+
+    def test_convert_gps_coordinate_north(self, scanner):
+        """测试 GPS 坐标转换 - 北纬"""
+
+        def make_frac(num, den):
+            obj = MagicMock()
+            obj.num = num
+            obj.den = den
+            return obj
+
+        values = [
+            make_frac(39, 1),
+            make_frac(54, 1),
+            make_frac(1512, 100),
+        ]
+        result = scanner._convert_gps_coordinate(values, "N")
+        assert result is not None
+        assert result > 0
+
+    def test_convert_gps_coordinate_south(self, scanner):
+        """测试 GPS 坐标转换 - 南纬"""
+
+        def make_frac(num, den):
+            obj = MagicMock()
+            obj.num = num
+            obj.den = den
+            return obj
+
+        values = [
+            make_frac(33, 1),
+            make_frac(51, 1),
+            make_frac(5400, 100),
+        ]
+        result = scanner._convert_gps_coordinate(values, "S")
+        assert result is not None
+        assert result < 0
+
+    def test_convert_gps_coordinate_west(self, scanner):
+        """测试 GPS 坐标转换 - 西经"""
+
+        def make_frac(num, den):
+            obj = MagicMock()
+            obj.num = num
+            obj.den = den
+            return obj
+
+        values = [
+            make_frac(74, 1),
+            make_frac(0, 1),
+            make_frac(2160, 100),
+        ]
+        result = scanner._convert_gps_coordinate(values, "W")
+        assert result is not None
+        assert result < 0
+
+    def test_convert_gps_coordinate_invalid(self, scanner):
+        """测试 GPS 坐标转换 - 无效数据"""
+        values = ["invalid", "data", "here"]
+        result = scanner._convert_gps_coordinate(values, "N")
+        assert result is None
+
+
+class TestGPSDatetime:
+    """GPS 时间读取测试"""
+
+    @pytest.fixture
+    def scanner(self):
+        """创建扫描器实例"""
+        return PhotoScanner()
+
+    def test_read_gps_datetime_full(self, scanner):
+        """测试读取完整的 GPS 时间"""
+        date_tag = MagicMock()
+        date_tag.__str__ = lambda self: "2024:06:15"
+
+        def make_frac(num, den):
+            obj = MagicMock()
+            obj.num = num
+            obj.den = den
+            return obj
+
+        time_tag = MagicMock()
+        time_tag.values = [
+            make_frac(6, 1),  # 6时
+            make_frac(30, 1),  # 30分
+            make_frac(0, 1),  # 0秒
+        ]
+
+        tags = {
+            "GPS GPSDate": date_tag,
+            "GPS GPSTimeStamp": time_tag,
+        }
+
+        result = scanner._read_gps_datetime(tags)
+        assert result is not None
+        assert result.year == 2024
+        assert result.month == 6
+        assert result.day == 15
+        assert result.hour == 6
+        assert result.minute == 30
+        assert result.tzinfo == UTC
+
+    def test_read_gps_datetime_no_date(self, scanner):
+        """测试没有 GPS 日期"""
+        tags = {"GPS GPSTimeStamp": MagicMock()}
+        result = scanner._read_gps_datetime(tags)
+        assert result is None
+
+    def test_read_gps_datetime_no_time(self, scanner):
+        """测试没有 GPS 时间"""
+        tags = {"GPS GPSDate": MagicMock()}
+        result = scanner._read_gps_datetime(tags)
+        assert result is None
+
+    def test_read_gps_datetime_invalid_date_format(self, scanner):
+        """测试无效的 GPS 日期格式"""
+        date_tag = MagicMock()
+        date_tag.__str__ = lambda self: "2024-06-15"  # 错误格式
+
+        def make_frac(num, den):
+            obj = MagicMock()
+            obj.num = num
+            obj.den = den
+            return obj
+
+        time_tag = MagicMock()
+        time_tag.values = [
+            make_frac(6, 1),
+            make_frac(30, 1),
+            make_frac(0, 1),
+        ]
+
+        tags = {
+            "GPS GPSDate": date_tag,
+            "GPS GPSTimeStamp": time_tag,
+        }
+
+        result = scanner._read_gps_datetime(tags)
+        assert result is None
+
+    def test_read_gps_datetime_no_tags(self, scanner):
+        """测试完全没有 GPS 时间标签"""
+        tags = {}
+        result = scanner._read_gps_datetime(tags)
+        assert result is None
+
+
+class TestScanDirectoryError:
+    """扫描目录错误处理测试"""
+
+    def test_scan_directory_with_stat_error(self, tmp_path):
+        """测试扫描时文件 stat 失败的情况"""
+        scanner = PhotoScanner(photo_pattern="DSC_*.JPG")
+
+        # 创建一个正常文件
+        photo_path = tmp_path / "DSC_0001.JPG"
+        photo_path.write_bytes(b"data")
+
+        # 创建一个 mock 对象模拟 stat 失败
+        bad_file = MagicMock()
+        bad_file.is_file.return_value = True
+        bad_file.stat.side_effect = OSError("Permission denied")
+        bad_file.name = "DSC_0002.JPG"
+
+        # 使用 patch 在 snapsync.scanner 模块级别 patch Path.rglob
+        with patch("snapsync.scanner.Path.rglob", return_value=[bad_file]):
+            photos = scanner.scan_directory(tmp_path)
+            # 应该跳过 stat 失败的文件，返回空列表
+            assert len(photos) == 0
