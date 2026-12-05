@@ -2,6 +2,7 @@
 SD卡检测模块测试
 """
 
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -101,6 +102,11 @@ class TestSDCardDetector:
             assert is_valid is False
             assert size == pytest.approx(512.0)
 
+    def test_check_capacity_handles_error(self, detector, tmp_path):
+        """容量读取异常时返回 (False, 0.0)"""
+        with patch("shutil.disk_usage", side_effect=OSError("denied")):
+            assert detector._check_capacity(tmp_path) == (False, 0.0)
+
     def test_mount_sd_card_success(self, detector, tmp_path):
         """测试成功挂载SD卡"""
         mount_point = tmp_path / "sd_card"
@@ -132,6 +138,12 @@ class TestSDCardDetector:
             ),
         ):
             result = detector.mount_sd_card("/dev/sda1", mount_point)
+            assert result is False
+
+    def test_mount_sd_card_command_missing(self, detector, tmp_path):
+        """mount 或 sudo 不可用时返回 False，不抛出异常"""
+        with patch("subprocess.run", side_effect=FileNotFoundError("mount")):
+            result = detector.mount_sd_card("/dev/sda1", tmp_path / "sd_card")
             assert result is False
 
     def test_unmount_sd_card_success(self, detector, tmp_path):
@@ -198,6 +210,81 @@ class TestSDCardDetector:
             result = detector.unmount_sd_card(tmp_path / "sd_card")
             assert result is False
 
+    def test_unmount_sd_card_without_sudo_fallback(self, detector, tmp_path):
+        """allow_sudo=False 时 udisksctl 失败后直接返回"""
+        with patch("subprocess.run", side_effect=FileNotFoundError) as mock_run:
+            result = detector.unmount_sd_card(
+                tmp_path / "sd_card",
+                allow_sudo=False,
+            )
+
+        assert result is False
+        # 只尝试了一次 udisksctl，没有调用 sudo umount
+        assert mock_run.call_count == 1
+
+
+class TestRequirePhotosSemantics:
+    """detect_camera_sd_card 的 require_photos 两种语义"""
+
+    @pytest.fixture
+    def detector(self):
+        """创建检测器实例"""
+        return SDCardDetector(min_size_gb=30, max_size_gb=256)
+
+    def test_empty_card_accepted_when_photos_not_required(self, detector, tmp_path):
+        """require_photos=False 时，空卡只要 DCIM 与容量有效即通过"""
+        (tmp_path / "DCIM" / "100NZ502").mkdir(parents=True)
+        with patch.object(detector, "_check_capacity", return_value=(True, 60.0)):
+            assert (
+                detector.detect_camera_sd_card(tmp_path, require_photos=False) is True
+            )
+
+    def test_empty_card_rejected_by_default(self, detector, tmp_path):
+        """默认 require_photos=True 时，空卡不通过（udev 语义不变）"""
+        (tmp_path / "DCIM" / "100NZ502").mkdir(parents=True)
+        with patch.object(detector, "_check_capacity", return_value=(True, 60.0)):
+            assert detector.detect_camera_sd_card(tmp_path) is False
+
+    def test_photos_not_required_still_needs_dcim(self, detector, tmp_path):
+        """require_photos=False 仍要求 DCIM 目录"""
+        with patch.object(detector, "_check_capacity", return_value=(True, 60.0)):
+            assert (
+                detector.detect_camera_sd_card(tmp_path, require_photos=False) is False
+            )
+
+    def test_photos_not_required_still_checks_capacity(self, detector, tmp_path):
+        """require_photos=False 仍检查容量"""
+        (tmp_path / "DCIM" / "100NZ502").mkdir(parents=True)
+        with patch.object(detector, "_check_capacity", return_value=(False, 10.0)):
+            assert (
+                detector.detect_camera_sd_card(tmp_path, require_photos=False) is False
+            )
+
+    def test_photo_check_short_circuits(self, detector, tmp_path, monkeypatch):
+        """找到第一张匹配照片即返回，不再遍历整张卡"""
+        (tmp_path / "DCIM" / "100NZ502").mkdir(parents=True)
+
+        def fake_rglob(self, pattern, **kwargs):
+            yield self / "DSC_0001.JPG"
+            raise AssertionError("照片检查未短路，继续遍历了整张卡")
+
+        monkeypatch.setattr(Path, "rglob", fake_rglob)
+        with patch.object(detector, "_check_capacity", return_value=(True, 60.0)):
+            assert detector.detect_camera_sd_card(tmp_path) is True
+
+    def test_no_photo_scan_when_not_required(self, detector, tmp_path, monkeypatch):
+        """require_photos=False 时完全不遍历照片"""
+
+        def fail_rglob(self, pattern, **kwargs):
+            raise AssertionError("require_photos=False 不应扫描照片")
+
+        monkeypatch.setattr(Path, "rglob", fail_rglob)
+        (tmp_path / "DCIM" / "100NZ502").mkdir(parents=True)
+        with patch.object(detector, "_check_capacity", return_value=(True, 60.0)):
+            assert (
+                detector.detect_camera_sd_card(tmp_path, require_photos=False) is True
+            )
+
 
 class TestFindMountPoint:
     """find_mount_point 方法测试"""
@@ -245,6 +332,11 @@ class TestFindMountPoint:
         ):
             result = detector.find_mount_point("sda1")
             assert result is None
+
+    def test_find_mount_point_command_missing(self, detector):
+        """findmnt 不存在时返回 None，不抛出异常"""
+        with patch("subprocess.run", side_effect=FileNotFoundError("findmnt")):
+            assert detector.find_mount_point("sda1") is None
 
     def test_find_mount_point_with_different_devices(self, detector):
         """测试不同设备名称"""

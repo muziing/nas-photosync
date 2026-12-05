@@ -37,18 +37,30 @@ class SDCardDetector:
         self.min_size_gb = min_size_gb
         self.max_size_gb = max_size_gb
 
-    def detect_camera_sd_card(self, mount_point: Path) -> bool:
+    def detect_camera_sd_card(
+        self,
+        mount_point: Path,
+        require_photos: bool = True,
+    ) -> bool:
         """
         检测挂载点是否为相机SD卡
 
         检测条件：
         1. 挂载点存在
         2. 包含DCIM目录
-        3. DCIM目录下有DSC_*.JPG文件
-        4. 容量在合理范围内
+        3. 容量在合理范围内
+        4. ``require_photos=True`` 时，DCIM 目录下还需存在 ``DSC_*.JPG``
+
+        ``require_photos`` 用于区分两种语义：
+
+        - ``True``（默认）：保留 udev / systemd 模式原有行为，必须至少
+          有一张匹配照片；
+        - ``False``：watch 模式使用，只要求 ``DCIM`` 与容量，空卡也会被
+          识别并进入同步流程，由扫描阶段报告“无照片”。
 
         Args:
             mount_point: 挂载点路径
+            require_photos: 是否要求卡内至少有一张匹配照片
 
         Returns:
             是否为相机SD卡
@@ -63,21 +75,28 @@ class SDCardDetector:
             logger.debug(f"未找到DCIM目录: {dcim_dir}")
             return False
 
-        # 检查是否有DSC_*.JPG文件
-        jpg_files = list(dcim_dir.rglob("DSC_*.JPG"))
-        if not jpg_files:
-            logger.debug("未找到相机照片文件")
-            return False
-
         # 检查容量
         is_valid_size, size_gb = self._check_capacity(mount_point)
         if not is_valid_size:
             logger.debug(f"SD卡容量不符合要求: {size_gb:.1f}GB")
             return False
 
+        # watch 语义下不要求照片，避免完整遍历空卡
+        if require_photos:
+            # 短路：只要找到第一张匹配照片即可，不再遍历整张卡
+            first_photo = next(dcim_dir.rglob("DSC_*.JPG"), None)
+            if first_photo is None:
+                logger.debug("未找到相机照片文件")
+                return False
+
+            logger.info(
+                f"检测到相机SD卡: {mount_point}, 容量: {size_gb:.1f}GB, "
+                f"照片: {first_photo.name}"
+            )
+            return True
+
         logger.info(
-            f"检测到相机SD卡: {mount_point}, 容量: {size_gb:.1f}GB, "
-            f"照片数: {len(jpg_files)}"
+            f"检测到相机SD卡: {mount_point}, 容量: {size_gb:.1f}GB（不要求照片）"
         )
         return True
 
@@ -144,18 +163,23 @@ class SDCardDetector:
             logger.error(f"挂载失败（命令不可用）: {e}")
             return False
 
-    def unmount_sd_card(self, mount_point: Path) -> bool:
+    def unmount_sd_card(self, mount_point: Path, *, allow_sudo: bool = True) -> bool:
         """
         卸载SD卡
 
-        POSIX 下优先使用 udisksctl（无需 sudo），失败时回退到 sudo umount。
-        Windows 不支持自动卸载，只记录提示并返回 False，不抛出异常。
+        POSIX 下优先使用 udisksctl（无需 sudo）。``allow_sudo`` 为 ``True``
+        时，udisksctl 失败会回退到 ``sudo umount``；为 ``False`` 时只尝试
+        udisksctl，适合 watch 的 ``auto`` 策略，避免在普通用户会话里触发
+        sudo 交互。Windows 不支持自动卸载，只记录提示并返回 False，不抛出
+        异常。
 
         Args:
             mount_point: 挂载点
+            allow_sudo: 是否允许回退到 ``sudo umount``
 
         Returns:
-            是否成功；Windows 或命令缺失时返回 False
+            是否成功；Windows、命令缺失或不允许 sudo 且 udisksctl 失败时
+            返回 False
         """
         if IS_WINDOWS:
             logger.info("Windows 不支持自动卸载 SD 卡: %s", mount_point)
@@ -176,6 +200,10 @@ class SDCardDetector:
             logger.debug(f"udisksctl 卸载失败: {e.stderr.decode()}，尝试 sudo umount")
         except (FileNotFoundError, OSError) as e:
             logger.debug(f"udisksctl 不可用: {e}，尝试 sudo umount")
+
+        if not allow_sudo:
+            logger.info("未启用 sudo 回退，跳过卸载: %s", mount_point)
+            return False
 
         # 回退到 sudo umount
         try:

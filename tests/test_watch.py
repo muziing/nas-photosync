@@ -1,0 +1,467 @@
+"""
+``watch`` 单次流程测试
+
+所有时间相关逻辑通过替换 ``snapsync.watch._monotonic`` 与
+``snapsync.watch._sleep`` 注入假时钟，测试中不会真实休眠。
+"""
+
+from __future__ import annotations
+
+import logging
+from contextlib import contextmanager
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+import snapsync.watch as watch
+from snapsync.config import Config
+from snapsync.locking import LockBusyError, operation_lock
+from snapsync.results import SyncResult, SyncStatus
+
+
+class FakeClock:
+    """可手动推进的单调时钟"""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+        self.sleeps: list[float] = []
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.sleeps.append(seconds)
+        self.now += seconds
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    """替换 watch 模块的时钟与休眠"""
+    fake = FakeClock()
+    monkeypatch.setattr(watch, "_monotonic", fake.monotonic)
+    monkeypatch.setattr(watch, "_sleep", fake.sleep)
+    return fake
+
+
+@pytest.fixture
+def watch_config(tmp_path, monkeypatch):
+    """创建 watch 测试配置，并模拟 OpenSSH 命令可用"""
+    config = Config(config_path=str(tmp_path / "config.yaml"))
+    config._config["ledger"]["local_dir"] = str(tmp_path / "state" / "ledger")
+    config._config["ledger"]["outbox_dir"] = str(tmp_path / "state" / "outbox")
+    config._config["logging"]["file"] = str(tmp_path / "logs" / "snapsync.log")
+    config._config["logging"]["level"] = "INFO"
+    config._config["audio"]["use_pc_speaker"] = False
+    config._config["sd_card"]["min_size_gb"] = 1
+    config._config["sd_card"]["max_size_gb"] = 1000
+    config._config["watch"]["settle_sec"] = 0
+    config._config["watch"]["poll_interval_sec"] = 1.0
+    config._config["watch"]["timeout_sec"] = 0
+
+    key_path = tmp_path / "key"
+    key_path.write_text("fake-key", encoding="utf-8")
+    known_hosts = tmp_path / "known_hosts"
+    known_hosts.write_text("fake-host-key", encoding="utf-8")
+    config._config["nas"]["key_path"] = str(key_path)
+    config._config["nas"]["known_hosts"] = str(known_hosts)
+
+    monkeypatch.setattr(watch, "_check_openssh_commands", lambda: [])
+    return config
+
+
+@pytest.fixture
+def card(tmp_path):
+    """创建一个模拟相机卡目录"""
+    path = tmp_path / "SD_CARD"
+    path.mkdir()
+    return path
+
+
+def success_result(mount_point: Path | None = None) -> SyncResult:
+    """构造成功结果"""
+    return SyncResult(
+        status=SyncStatus.SUCCESS,
+        uploaded=1,
+        message="同步完成",
+        mount_point=mount_point,
+    )
+
+
+class TestWatchHelpers:
+    """watch 内部辅助函数测试"""
+
+    def test_monotonic_and_sleep_delegate(self, monkeypatch):
+        """时钟与休眠封装委托给 time 模块"""
+        monkeypatch.setattr(watch.time, "monotonic", lambda: 12.5)
+        slept: list[float] = []
+        monkeypatch.setattr(watch.time, "sleep", slept.append)
+
+        assert watch._monotonic() == 12.5
+        watch._sleep(0.25)
+        assert slept == [0.25]
+
+    def test_check_openssh_commands_reports_missing(self, monkeypatch):
+        """只返回缺失的 OpenSSH 命令"""
+        monkeypatch.setattr(
+            watch.shutil,
+            "which",
+            lambda command: None if command == "sftp" else f"/usr/bin/{command}",
+        )
+        assert watch._check_openssh_commands() == ["sftp"]
+
+    def test_is_file_handles_oserror(self, tmp_path, monkeypatch):
+        """文件检查遇到 OSError 时返回 False"""
+
+        def broken(_self) -> bool:
+            raise OSError("denied")
+
+        monkeypatch.setattr(Path, "is_file", broken)
+        assert watch._is_file(tmp_path) is False
+
+    def test_is_valid_card_uses_watch_semantics(self):
+        """watch 识别不要求照片"""
+        detector = MagicMock()
+        detector.detect_camera_sd_card.return_value = True
+        card = Path("/mnt/card")
+
+        assert watch._is_valid_card(detector, card) is True
+        detector.detect_camera_sd_card.assert_called_once_with(
+            card,
+            require_photos=False,
+        )
+
+    def test_scan_candidates_invalid_mount_point(self):
+        """显式挂载点无效时返回空候选"""
+        detector = MagicMock()
+        with patch("snapsync.watch._is_valid_card", return_value=False):
+            assert (
+                watch._scan_candidates(MagicMock(), detector, Path("/mnt/card")) == []
+            )
+
+
+class TestWatchTimeoutAndPolling:
+    """等待、轮询与超时测试"""
+
+    def test_timeout_returns_3(self, watch_config, clock):
+        """无卡且超时返回 3，不调用同步"""
+        with (
+            patch("snapsync.watch.list_candidate_mounts", return_value=[]),
+            patch("snapsync.watch.run") as run_mock,
+        ):
+            assert watch.watch_once(watch_config, timeout=5, interval=1) == 3
+        run_mock.assert_not_called()
+
+    def test_waiting_logged_once(self, watch_config, clock, caplog):
+        """空闲轮询只记录一次等待日志，避免刷屏"""
+        with caplog.at_level(logging.INFO):
+            with patch("snapsync.watch.list_candidate_mounts", return_value=[]):
+                assert watch.watch_once(watch_config, timeout=5, interval=1) == 3
+
+        waiting = [
+            record
+            for record in caplog.records
+            if "等待 SD 卡插入" in record.getMessage()
+        ]
+        assert len(waiting) == 1
+
+    def test_detail_mount_point_invalid_falls_back_to_polling(
+        self, watch_config, clock, card, caplog
+    ):
+        """卡在稳定等待期间拔出时回到轮询，而不是直接退出"""
+        watch_config._config["watch"]["settle_sec"] = 2
+        with (
+            patch("snapsync.watch.list_candidate_mounts", return_value=[card]),
+            patch(
+                "snapsync.watch._is_valid_card",
+                side_effect=[True, False, True, True],
+            ),
+            patch(
+                "snapsync.watch.run",
+                return_value=success_result(card),
+            ),
+            caplog.at_level(logging.INFO),
+        ):
+            assert watch.watch_once(watch_config) == 0
+
+        assert "稳定等待期间卡已拔出或无效" in caplog.text
+
+
+class TestWatchDetection:
+    """卡识别、多卡与空卡测试"""
+
+    def test_existing_card_syncs_once(self, watch_config, clock, card):
+        """启动时卡已插入，立即同步一次并退出 0"""
+        with (
+            patch("snapsync.watch.list_candidate_mounts", return_value=[card]),
+            patch("snapsync.watch._is_valid_card", return_value=True),
+            patch(
+                "snapsync.watch.run",
+                return_value=success_result(card),
+            ) as run_mock,
+        ):
+            assert watch.watch_once(watch_config) == 0
+
+        run_mock.assert_called_once_with(
+            mount_point=card,
+            config=watch_config,
+            require_photos=False,
+        )
+
+    def test_card_inserted_after_start(self, watch_config, clock, card):
+        """启动时无卡，插入后识别并同步"""
+        with (
+            patch(
+                "snapsync.watch.list_candidate_mounts",
+                side_effect=[[], [card]],
+            ),
+            patch("snapsync.watch._is_valid_card", return_value=True),
+            patch(
+                "snapsync.watch.run",
+                return_value=success_result(card),
+            ),
+        ):
+            assert watch.watch_once(watch_config) == 0
+
+    def test_normal_usb_is_ignored(self, watch_config, clock, tmp_path):
+        """普通 U 盘被识别为无效卡，继续等待直到超时"""
+        usb = tmp_path / "USB"
+        usb.mkdir()
+        with (
+            patch("snapsync.watch.list_candidate_mounts", return_value=[usb]),
+            patch("snapsync.watch._is_valid_card", return_value=False),
+            patch("snapsync.watch.run") as run_mock,
+        ):
+            assert watch.watch_once(watch_config, timeout=3, interval=1) == 3
+        run_mock.assert_not_called()
+
+    def test_empty_card_returns_zero(self, watch_config, clock, card):
+        """空卡进入同步流程，NO_PHOTOS 返回 0"""
+        with (
+            patch("snapsync.watch.list_candidate_mounts", return_value=[card]),
+            patch("snapsync.watch._is_valid_card", return_value=True),
+            patch(
+                "snapsync.watch.run",
+                return_value=SyncResult(
+                    status=SyncStatus.NO_PHOTOS,
+                    message="SD 卡中没有照片",
+                    mount_point=card,
+                ),
+            ),
+        ):
+            assert watch.watch_once(watch_config) == 0
+
+    def test_multiple_cards_use_first_and_ignore_others(
+        self, watch_config, clock, tmp_path, caplog
+    ):
+        """多张有效卡只处理排序第一张，其余记录忽略"""
+        first = tmp_path / "SD_A"
+        second = tmp_path / "SD_B"
+        first.mkdir()
+        second.mkdir()
+
+        with (
+            patch(
+                "snapsync.watch.list_candidate_mounts",
+                return_value=[first, second],
+            ),
+            patch("snapsync.watch._is_valid_card", return_value=True),
+            patch(
+                "snapsync.watch.run",
+                return_value=success_result(first),
+            ) as run_mock,
+            caplog.at_level(logging.INFO),
+        ):
+            assert watch.watch_once(watch_config) == 0
+
+        assert run_mock.call_args.kwargs["mount_point"] == first
+        assert f"忽略其他候选卡: {second}" in caplog.text
+
+    def test_mount_point_mode_does_not_enumerate(self, watch_config, clock, card):
+        """--mount-point 模式只检查指定路径，不做平台枚举"""
+        with (
+            patch("snapsync.watch.list_candidate_mounts") as list_mock,
+            patch("snapsync.watch._is_valid_card", return_value=True),
+            patch(
+                "snapsync.watch.run",
+                return_value=success_result(card),
+            ),
+        ):
+            assert watch.watch_once(watch_config, mount_point=card) == 0
+
+        list_mock.assert_not_called()
+
+
+class TestWatchLockAndResults:
+    """操作锁与同步结果测试"""
+
+    def test_waiting_does_not_hold_operation_lock(self, watch_config, clock, card):
+        """空闲等待期间可以获取操作锁，status 不会被阻塞"""
+        acquired: list[bool] = []
+
+        def fake_wait(*args, **kwargs):
+            # 等待期间若能非阻塞获取锁，说明 watch 没有持有操作锁
+            with operation_lock(watch_config, blocking=False):
+                acquired.append(True)
+            return card
+
+        with (
+            patch("snapsync.watch._wait_for_card", side_effect=fake_wait),
+            patch(
+                "snapsync.watch.run",
+                return_value=success_result(card),
+            ),
+        ):
+            assert watch.watch_once(watch_config) == 0
+
+        assert acquired == [True]
+
+    def test_lock_busy_waits_then_syncs(
+        self, watch_config, clock, card, monkeypatch, caplog
+    ):
+        """锁被占用时记录等待，阻塞获取后继续同步"""
+        blocking_calls: list[bool] = []
+
+        @contextmanager
+        def fake_lock(config, *, blocking=True):
+            blocking_calls.append(blocking)
+            if not blocking:
+                raise LockBusyError("另一个操作正在运行")
+            yield
+
+        monkeypatch.setattr(watch, "operation_lock", fake_lock)
+        with (
+            patch("snapsync.watch.list_candidate_mounts", return_value=[card]),
+            patch("snapsync.watch._is_valid_card", return_value=True),
+            patch(
+                "snapsync.watch.run",
+                return_value=success_result(card),
+            ),
+            caplog.at_level(logging.INFO),
+        ):
+            assert watch.watch_once(watch_config) == 0
+
+        assert blocking_calls == [False, True]
+        assert "等待其结束" in caplog.text
+
+    def test_sync_failure_returns_1(self, watch_config, clock, card):
+        """同步失败返回 1"""
+        with (
+            patch("snapsync.watch.list_candidate_mounts", return_value=[card]),
+            patch("snapsync.watch._is_valid_card", return_value=True),
+            patch(
+                "snapsync.watch.run",
+                return_value=SyncResult(
+                    status=SyncStatus.UPLOAD_FAILED,
+                    failed=1,
+                    message="上传失败",
+                ),
+            ),
+        ):
+            assert watch.watch_once(watch_config) == 1
+
+    def test_ctrl_c_while_waiting_returns_130(self, watch_config, clock):
+        """等待期间 Ctrl+C 返回 130"""
+        with patch(
+            "snapsync.watch._wait_for_card",
+            side_effect=KeyboardInterrupt,
+        ):
+            assert watch.watch_once(watch_config) == 130
+
+    def test_ctrl_c_during_sync_returns_130(self, watch_config, clock, card):
+        """同步期间 Ctrl+C 返回 130"""
+        with (
+            patch("snapsync.watch.list_candidate_mounts", return_value=[card]),
+            patch("snapsync.watch._is_valid_card", return_value=True),
+            patch(
+                "snapsync.watch.run",
+                side_effect=KeyboardInterrupt,
+            ),
+        ):
+            assert watch.watch_once(watch_config) == 130
+
+
+class TestWatchPreflightAndOverrides:
+    """启动预检、参数校验与卸载覆盖测试"""
+
+    def test_missing_openssh_returns_2(self, watch_config, monkeypatch):
+        """缺少 OpenSSH 命令时退出 2"""
+        monkeypatch.setattr(watch, "_check_openssh_commands", lambda: ["ssh"])
+        with patch("snapsync.watch.run") as run_mock:
+            assert watch.watch_once(watch_config) == 2
+        run_mock.assert_not_called()
+
+    def test_missing_key_only_warns(self, watch_config, clock, tmp_path, caplog):
+        """私钥缺失只在启动时告警，不阻止继续等待"""
+        watch_config._config["nas"]["key_path"] = str(tmp_path / "missing-key")
+        with (
+            patch("snapsync.watch.list_candidate_mounts", return_value=[]),
+            caplog.at_level(logging.INFO),
+        ):
+            assert watch.watch_once(watch_config, timeout=2, interval=1) == 3
+
+        assert "SSH 私钥不存在" in caplog.text
+
+    def test_missing_known_hosts_warns(self, watch_config, clock, tmp_path, caplog):
+        """known_hosts 缺失只在启动时告警"""
+        watch_config._config["nas"]["known_hosts"] = str(
+            tmp_path / "missing-known-hosts"
+        )
+        with (
+            patch("snapsync.watch.list_candidate_mounts", return_value=[]),
+            caplog.at_level(logging.INFO),
+        ):
+            assert watch.watch_once(watch_config, timeout=2, interval=1) == 3
+
+        assert "known_hosts 不存在" in caplog.text
+
+    def test_invalid_interval_returns_2(self, watch_config):
+        """轮询间隔非法时退出 2"""
+        assert watch.watch_once(watch_config, interval=0) == 2
+        assert watch.watch_once(watch_config, interval=-1) == 2
+
+    def test_invalid_timeout_returns_2(self, watch_config):
+        """超时为负时退出 2"""
+        assert watch.watch_once(watch_config, timeout=-1) == 2
+
+    def test_invalid_watch_config_returns_2(self, watch_config):
+        """watch 配置非法时退出 2"""
+        watch_config._config["watch"]["poll_interval_sec"] = 0
+        assert watch.watch_once(watch_config) == 2
+
+    def test_no_eject_overrides_config(self, watch_config, clock, card):
+        """--no-eject 把配置临时覆盖为 never"""
+        with (
+            patch("snapsync.watch.list_candidate_mounts", return_value=[card]),
+            patch("snapsync.watch._is_valid_card", return_value=True),
+            patch(
+                "snapsync.watch.run",
+                return_value=success_result(card),
+            ),
+        ):
+            assert watch.watch_once(watch_config, eject=False) == 0
+
+        assert watch_config.eject_after_sync == "never"
+
+    def test_force_eject_overrides_config(self, watch_config, clock, card):
+        """eject=True 把配置临时覆盖为 always"""
+        with (
+            patch("snapsync.watch.list_candidate_mounts", return_value=[card]),
+            patch("snapsync.watch._is_valid_card", return_value=True),
+            patch(
+                "snapsync.watch.run",
+                return_value=success_result(card),
+            ),
+        ):
+            assert watch.watch_once(watch_config, eject=True) == 0
+
+        assert watch_config.eject_after_sync == "always"
+
+    def test_eject_override_failure_returns_2(self, watch_config, monkeypatch):
+        """卸载覆盖失败时按配置错误退出 2"""
+
+        def broken(_policy: str) -> None:
+            raise ValueError("bad policy")
+
+        monkeypatch.setattr(watch_config, "override_eject_after_sync", broken)
+        assert watch.watch_once(watch_config, eject=False) == 2

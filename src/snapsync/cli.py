@@ -25,11 +25,13 @@ from snapsync.ledger import import_from_nas
 from snapsync.locking import LockBusyError, operation_lock
 from snapsync.main import run, setup_logging
 from snapsync.runtime import Runtime, build_runtime
+from snapsync.watch import watch_once
 
 logger = logging.getLogger(__name__)
 
 COMMANDS = {
     "sync",
+    "watch",
     "status",
     "ledger",
     "rebuild",
@@ -114,9 +116,40 @@ def _print_status(runtime: Runtime) -> None:
 
 @_locked(blocking=False)
 def cmd_sync(args: argparse.Namespace) -> int:
-    """执行同步（已有任务运行时快速失败）"""
-    run(device_name=args.device, config_path=args.config)
-    return 0
+    """
+    执行同步（已有任务运行时快速失败）
+
+    使用 :func:`snapsync.main.run` 返回的结构化结果决定退出码：成功、
+    无新照片、空卡返回 0，其余情况返回 1。
+    """
+    result = run(device_name=args.device, config_path=args.config)
+    if result.exit_code != 0:
+        logger.error("同步失败: %s", result.message or result.status.value)
+    return result.exit_code
+
+
+def cmd_watch(args: argparse.Namespace) -> int:
+    """
+    等待 SD 卡并同步一次
+
+    该命令不在外层持有操作锁：空闲等待期间必须允许 ``status`` 等命令
+    正常运行，锁只在真正同步时由 :func:`snapsync.watch.watch_once` 获取。
+    """
+    try:
+        config = Config(args.config)
+        setup_logging(config)
+    except Exception as exc:
+        print(f"错误: 加载配置失败: {exc}")
+        return 2
+
+    mount_point = Path(args.mount_point).expanduser() if args.mount_point else None
+    return watch_once(
+        config,
+        mount_point=mount_point,
+        timeout=args.timeout,
+        interval=args.interval,
+        eject=False if args.no_eject else None,
+    )
 
 
 @_locked(blocking=True)
@@ -401,6 +434,39 @@ def build_parser() -> argparse.ArgumentParser:
     sync_parser = subparsers.add_parser("sync", help="同步 SD 卡照片")
     sync_parser.add_argument("device", nargs="?", help="设备名称，如 sda1")
     sync_parser.set_defaults(func=cmd_sync)
+
+    watch_parser = subparsers.add_parser(
+        "watch",
+        help="等待 SD 卡插入并同步一次",
+    )
+    watch_parser.add_argument(
+        "--timeout",
+        type=float,
+        default=None,
+        help="等待有效卡的超时秒数，0 表示无限（默认使用配置）",
+    )
+    watch_parser.add_argument(
+        "--interval",
+        type=float,
+        default=None,
+        help="轮询间隔秒数（默认使用配置）",
+    )
+    watch_parser.add_argument(
+        "--mount-point",
+        default=None,
+        help="只检查指定挂载点，如 /media/user/SD_CARD 或 E:\\",
+    )
+    watch_parser.add_argument(
+        "--no-eject",
+        action="store_true",
+        help="本次运行不卸载 SD 卡（覆盖配置）",
+    )
+    watch_parser.add_argument(
+        "--config",
+        default=argparse.SUPPRESS,
+        help="配置文件路径，可放在 watch 子命令之前或之后",
+    )
+    watch_parser.set_defaults(func=cmd_watch)
 
     status_parser = subparsers.add_parser("status", help="查看账本状态")
     status_parser.set_defaults(func=cmd_status)

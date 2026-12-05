@@ -1,0 +1,77 @@
+"""
+同步结果模块
+
+定义同步流程的结构化结果，供命令行入口、``watch`` 等调用方统一判断
+同步是否完成，并把结果映射为进程退出码。
+
+退出码约定（与需求规格保持一致）：
+
+- ``0``：同步完成，包括上传成功、没有新照片、空卡等情况；
+- ``1``：已识别到相机卡但同步失败，或未找到相机卡。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from enum import Enum
+from pathlib import Path
+
+
+class SyncStatus(Enum):
+    """同步结果状态枚举"""
+
+    # 上传成功，或没有新照片需要上传
+    SUCCESS = "success"
+    # 卡内没有匹配的照片（空卡），按成功处理
+    NO_PHOTOS = "no_photos"
+    # 挂载点不是相机卡（缺 DCIM、容量不符或没有照片）
+    NOT_CAMERA_CARD = "not_camera_card"
+    # 无法根据设备名找到挂载点
+    MOUNT_NOT_FOUND = "mount_not_found"
+    # NAS 不可达或账本拉取失败
+    NAS_UNREACHABLE = "nas_unreachable"
+    # known_hosts 中缺少主机密钥
+    HOST_KEY_MISSING = "host_key_missing"
+    # 部分或全部照片上传失败
+    UPLOAD_FAILED = "upload_failed"
+    # 未预期的异常
+    ERROR = "error"
+
+
+# 视为“同步完成”的状态：这些状态对应退出码 0
+_SUCCESS_STATUSES = frozenset({SyncStatus.SUCCESS, SyncStatus.NO_PHOTOS})
+
+
+@dataclass
+class SyncResult:
+    """
+    同步结果
+
+    Attributes:
+        status: 结果状态
+        uploaded: 成功上传的照片数量
+        failed: 上传失败的照片数量
+        message: 便于日志或用户阅读的说明
+        mount_point: 本次处理的挂载点；未识别到相机卡时为 ``None``
+    """
+
+    status: SyncStatus
+    uploaded: int = 0
+    failed: int = 0
+    message: str = ""
+    mount_point: Path | None = None
+
+    @property
+    def exit_code(self) -> int:
+        """
+        进程退出码
+
+        Returns:
+            ``0`` 表示同步完成（含无照片、空卡），``1`` 表示失败
+        """
+        return 0 if self.status in _SUCCESS_STATUSES else 1
+
+    @property
+    def ok(self) -> bool:
+        """同步是否按成功处理"""
+        return self.exit_code == 0

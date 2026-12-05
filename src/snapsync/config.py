@@ -8,10 +8,62 @@
 from __future__ import annotations
 
 import copy
+import logging
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import yaml
+
+logger = logging.getLogger(__name__)
+
+# 同步后卸载 SD 卡的合法策略
+EJECT_POLICIES = frozenset({"auto", "always", "never"})
+
+
+@dataclass(frozen=True)
+class WatchSettings:
+    """``watch`` 模式的已校验配置"""
+
+    poll_interval_sec: float
+    settle_sec: float
+    timeout_sec: float
+    mount_roots: tuple[str, ...]
+    include_fixed_drives: bool
+
+
+def _parse_watch_number(
+    value: Any,
+    name: str,
+    *,
+    minimum: float,
+    exclusive: bool,
+) -> float:
+    """
+    解析并校验 watch 数值配置
+
+    Args:
+        value: 原始配置值
+        name: 配置项名称，用于错误信息
+        minimum: 允许的最小值
+        exclusive: 为 ``True`` 时要求严格大于 ``minimum``
+
+    Returns:
+        校验通过的浮点数
+
+    Raises:
+        ValueError: 不是数字或超出允许范围
+    """
+    try:
+        number = float(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{name} 必须是数字，当前值: {value!r}") from exc
+
+    valid = number > minimum if exclusive else number >= minimum
+    if not valid:
+        comparator = ">" if exclusive else ">="
+        raise ValueError(f"{name} 必须 {comparator} {minimum}，当前值: {number}")
+    return number
 
 
 def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
@@ -101,6 +153,7 @@ class Config:
                 "photo_pattern": "DSC_*.JPG",
                 "min_size_gb": 30,
                 "max_size_gb": 256,
+                "eject_after_sync": "auto",
             },
             "database": {
                 "path": "~/.local/share/snapsync/cache.db",
@@ -110,6 +163,13 @@ class Config:
                 "file": "~/.local/share/snapsync/logs/snapsync.log",
                 "max_size_mb": 10,
                 "backup_count": 5,
+            },
+            "watch": {
+                "poll_interval_sec": 1.0,
+                "settle_sec": 2.0,
+                "timeout_sec": 0,
+                "mount_roots": [],
+                "include_fixed_drives": False,
             },
             "audio": {
                 "use_pc_speaker": True,
@@ -149,6 +209,25 @@ class Config:
         return value if isinstance(value, dict) else {}
 
     @property
+    def eject_after_sync(self) -> str:
+        """
+        获取同步后卸载策略
+
+        Returns:
+            ``auto`` / ``always`` / ``never`` 之一；配置缺省或取值非法时
+            回退到 ``auto``
+        """
+        raw = self.sd_card.get("eject_after_sync", "auto")
+        value = str(raw).strip().lower()
+        if value not in EJECT_POLICIES:
+            logger.warning(
+                "sd_card.eject_after_sync 取值非法: %r，已回退为 auto",
+                raw,
+            )
+            return "auto"
+        return value
+
+    @property
     def database(self) -> dict[str, Any]:
         """获取本地缓存配置"""
         value = self._config.get("database", {})
@@ -159,6 +238,90 @@ class Config:
         """获取日志配置"""
         value = self._config.get("logging", {})
         return value if isinstance(value, dict) else {}
+
+    @property
+    def watch(self) -> dict[str, Any]:
+        """获取 watch 模式配置"""
+        value = self._config.get("watch", {})
+        return value if isinstance(value, dict) else {}
+
+    def watch_settings(self) -> WatchSettings:
+        """
+        读取并校验 watch 模式配置
+
+        Returns:
+            已校验的 :class:`WatchSettings`
+
+        Raises:
+            ValueError: 数值越界、类型错误或 ``mount_roots`` 不是字符串列表
+        """
+        watch = self.watch
+
+        poll_interval = _parse_watch_number(
+            watch.get("poll_interval_sec", 1.0),
+            "watch.poll_interval_sec",
+            minimum=0.0,
+            exclusive=True,
+        )
+        settle = _parse_watch_number(
+            watch.get("settle_sec", 2.0),
+            "watch.settle_sec",
+            minimum=0.0,
+            exclusive=False,
+        )
+        timeout = _parse_watch_number(
+            watch.get("timeout_sec", 0),
+            "watch.timeout_sec",
+            minimum=0.0,
+            exclusive=False,
+        )
+
+        raw_roots = watch.get("mount_roots", [])
+        if raw_roots is None:
+            raw_roots = []
+        if not isinstance(raw_roots, list):
+            raise ValueError("watch.mount_roots 必须是列表")
+        roots: list[str] = []
+        for item in raw_roots:
+            if not isinstance(item, str):
+                raise ValueError(
+                    f"watch.mount_roots 中的路径必须是字符串，当前值: {item!r}"
+                )
+            text = item.strip()
+            if text:
+                roots.append(text)
+
+        raw_fixed = watch.get("include_fixed_drives", False)
+        if not isinstance(raw_fixed, bool):
+            raise ValueError(
+                f"watch.include_fixed_drives 必须是布尔值，当前值: {raw_fixed!r}"
+            )
+
+        return WatchSettings(
+            poll_interval_sec=poll_interval,
+            settle_sec=settle,
+            timeout_sec=timeout,
+            mount_roots=tuple(roots),
+            include_fixed_drives=raw_fixed,
+        )
+
+    def override_eject_after_sync(self, policy: str) -> None:
+        """
+        临时覆盖本次运行的卸载策略
+
+        供 ``watch --no-eject`` 等命令行参数使用，只修改内存中的配置，
+        不写回配置文件。
+
+        Args:
+            policy: ``auto`` / ``always`` / ``never``
+
+        Raises:
+            ValueError: 取值非法
+        """
+        value = str(policy).strip().lower()
+        if value not in EJECT_POLICIES:
+            raise ValueError(f"非法卸载策略: {policy!r}")
+        self._config.setdefault("sd_card", {})["eject_after_sync"] = value
 
     @property
     def audio(self) -> dict[str, Any]:

@@ -67,6 +67,15 @@ sd_card:
   photo_pattern: "DSC_*.JPG"           # 照片文件名匹配模式
   min_size_gb: 30                       # SD卡最小容量
   max_size_gb: 256                      # SD卡最大容量
+  eject_after_sync: "auto"              # 同步后卸载策略：auto / always / never
+
+# 本地 watch 模式配置
+watch:
+  poll_interval_sec: 1.0        # 轮询间隔（秒）
+  settle_sec: 2.0               # 识别后等待挂载稳定的时间（秒）
+  timeout_sec: 0                # 等待有效卡的超时，0 表示无限
+  mount_roots: []               # 额外挂载根目录，空则使用平台默认值
+  include_fixed_drives: false   # 仅 Windows：是否接受固定盘
 
 # 账本配置（NAS 上的只追加账本）
 ledger:
@@ -236,6 +245,55 @@ snapsync
 snapsync sda1
 ```
 
+### 本地 `watch` 模式（推荐桌面用户）
+
+不依赖 udev / systemd，先在终端启动程序，再插入相机 SD 卡，同步完成后
+程序自动退出。适合普通 Linux 桌面与 Windows 电脑。
+
+```bash
+# 等待任意相机卡，同步一次后退出
+snapsync watch
+
+# 最多等待 600 秒；超时仍未插卡则退出码为 3
+snapsync watch --timeout 600
+
+# 只检查指定挂载点（不做平台枚举）
+snapsync watch --mount-point /media/user/SD_CARD
+
+# Windows 盘符
+snapsync watch --mount-point E:\
+
+# 本次运行不卸载 SD 卡
+snapsync watch --no-eject
+
+# 配置文件可放在子命令之前或之后
+snapsync --config ~/snapsync.yaml watch
+snapsync watch --config ~/snapsync.yaml
+```
+
+行为说明：
+
+- **只同步一次**：等待 → 识别 → 同步 → 退出，不会常驻，也不会继续等待下一张卡；
+- 启动时卡已插入会立即处理；
+- 普通 U 盘会被忽略并继续等待；空相机卡会进入同步流程并报告“无照片”；
+- 同时插入多张有效卡时，按路径排序只处理第一张，其余记录日志后忽略；
+- 空闲等待不持有操作锁，因此不会阻塞 `snapsync status`；
+- 真正同步时使用与 udev 模式相同的本地操作锁，若锁被其他任务占用会等待其结束；
+- 卸载策略由 `sd_card.eject_after_sync` 控制，`--no-eject` 可强制本次不卸载：
+  - `auto`：Linux 只尝试 `udisksctl unmount`，Windows 不操作；
+  - `always`：按平台能力尝试，Linux 可回退到 `sudo umount`；
+  - `never`：不卸载。
+
+退出码：
+
+| 退出码 | 含义 |
+|---|---|
+| 0 | 同步完成；包括没有新照片、空卡 |
+| 1 | 检测到卡但同步失败（NAS 不可达、认证失败、上传失败等） |
+| 2 | 参数、配置错误，或缺少 OpenSSH 命令 |
+| 3 | `--timeout` 到期仍未检测到有效卡 |
+| 130 | 用户按下 Ctrl+C 中断 |
+
 ### 工作流程
 
 1. 插入 USB 读卡器（含相机 SD 卡）
@@ -351,10 +409,13 @@ SnapSync/
 │   └── snapsync/
 │       ├── __init__.py              # 包初始化
 │       ├── main.py                  # 同步主流程
+│       ├── watch.py                 # 本地 watch 单次流程
+│       ├── results.py               # 同步结果与退出码
 │       ├── cli.py                   # 命令行子命令
 │       ├── runtime.py               # 运行时组件构建
 │       ├── config.py                # 配置管理
 │       ├── detector.py              # SD卡检测和挂载点查找
+│       ├── mounts.py                # Linux/Windows 候选挂载点发现
 │       ├── scanner.py               # 文件扫描和 SHA-256
 │       ├── events.py                # 账本事件模型
 │       ├── ledger.py                # 账本拉取/推送/迁移

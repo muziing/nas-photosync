@@ -27,6 +27,7 @@ from snapsync.ledger import (
 )
 from snapsync.remote import SSHBackend, SSHConfig
 from snapsync.renamer import PhotoRenamer
+from snapsync.results import SyncResult, SyncStatus
 from snapsync.scanner import PhotoFile, PhotoScanner
 from snapsync.timezone_resolver import TimezoneResolver
 from snapsync.uploader import NASUploader, UploadResult
@@ -203,15 +204,70 @@ def _process_batch(
     return success, fail
 
 
-def run(device_name: str | None = None, config_path: str | None = None) -> None:
+def _maybe_eject_card(
+    config: Config,
+    detector: SDCardDetector,
+    mount_point: Path,
+) -> None:
+    """
+    按配置尝试卸载 SD 卡
+
+    卸载失败只记录日志，不影响同步结果。策略语义：
+
+    - ``never``：不执行任何卸载；
+    - ``auto``：只尝试无需 root 的 udisksctl（Windows 不支持）；
+    - ``always``：按平台能力尝试，POSIX 允许回退到 ``sudo umount``。
+
+    Args:
+        config: 配置对象
+        detector: SD 卡检测器
+        mount_point: 需要卸载的挂载点
+    """
+    policy = config.eject_after_sync
+    if policy == "never":
+        logger.info("配置禁止同步后卸载 SD 卡: %s", mount_point)
+        return
+
+    logger.info("按 %s 策略卸载 SD 卡: %s", policy, mount_point)
+    if not detector.unmount_sd_card(mount_point, allow_sudo=policy == "always"):
+        logger.warning("卸载 SD 卡失败（策略: %s）: %s", policy, mount_point)
+
+
+def run(
+    device_name: str | None = None,
+    config_path: str | None = None,
+    *,
+    mount_point: Path | None = None,
+    require_photos: bool = True,
+    config: Config | None = None,
+) -> SyncResult:
     """
     主程序入口
 
     Args:
-        device_name: 设备名称（如 ``sda1``）
+        device_name: 设备名称（如 ``sda1``），与 ``mount_point`` 互斥
         config_path: 配置文件路径
+        mount_point: 显式挂载点；传入时不再调用 :meth:`find_mount_point`
+        require_photos: 是否要求卡内至少有一张匹配照片；``False`` 供
+            ``watch`` 使用，空卡也会进入同步流程
+        config: 已加载的配置对象；传入时不再读取 ``config_path``，便于
+            ``watch`` 等调用方保留内存内的临时覆盖（如 ``--no-eject``）
+
+    Returns:
+        :class:`SyncResult`：结构化同步结果，``exit_code`` 可直接作为进程
+        退出码
+
+    Raises:
+        ValueError: 同时指定了 ``device_name`` 与 ``mount_point``，或同时
+            指定了 ``config`` 与 ``config_path``
     """
-    config = Config(config_path)
+    if device_name and mount_point is not None:
+        raise ValueError("device_name 与 mount_point 不能同时指定")
+    if config is not None and config_path is not None:
+        raise ValueError("config 与 config_path 不能同时指定")
+
+    if config is None:
+        config = Config(config_path)
     setup_logging(config)
 
     logger.info("=" * 60)
@@ -273,6 +329,9 @@ def run(device_name: str | None = None, config_path: str | None = None) -> None:
     audio_config = config.audio
     notifier = AudioNotifier(use_pc_speaker=bool(audio_config["use_pc_speaker"]))
 
+    # 已成功识别为相机卡的挂载点，用于在统一出口按策略卸载
+    detected_mount: Path | None = None
+
     try:
         # 先检查主机密钥，避免使用不安全的 StrictHostKeyChecking=no
         if not ssh_config.check_known_host():
@@ -282,7 +341,10 @@ def run(device_name: str | None = None, config_path: str | None = None) -> None:
                 ssh_config.port,
             )
             notifier.play_failure()
-            return
+            return SyncResult(
+                status=SyncStatus.HOST_KEY_MISSING,
+                message="known_hosts 中缺少 NAS 主机密钥",
+            )
 
         # 先重试上次遗留的 outbox，再拉取远端账本
         pushed = ledger.flush_outbox()
@@ -293,34 +355,58 @@ def run(device_name: str | None = None, config_path: str | None = None) -> None:
         except Exception as exc:
             logger.error("账本拉取失败: %s", exc)
             notifier.play_failure()
-            return
+            return SyncResult(
+                status=SyncStatus.NAS_UNREACHABLE,
+                message=f"账本拉取失败: {exc}",
+            )
         if fetched:
             logger.info("账本同步完成: %s 个新段", fetched)
 
         processed = store.processed_hashes()
         logger.info("本地账本已处理 %s 个哈希", len(processed))
 
-        # 确定挂载点
+        # 确定挂载点：显式挂载点优先，其次按设备名查找，最后使用配置
         if device_name:
             logger.info("设备名称: %s", device_name)
-            mount_point = detector.find_mount_point(device_name)
-            if mount_point is None:
+            found = detector.find_mount_point(device_name)
+            if found is None:
                 logger.error("无法找到设备 %s 的挂载点", device_name)
                 notifier.play_failure()
-                return
+                return SyncResult(
+                    status=SyncStatus.MOUNT_NOT_FOUND,
+                    message=f"无法找到设备 {device_name} 的挂载点",
+                )
+            resolved_mount = found
+        elif mount_point is not None:
+            resolved_mount = mount_point
+            logger.info("使用显式挂载点: %s", resolved_mount)
         else:
-            mount_point = Path(sd_config["mount_point"])
+            resolved_mount = Path(sd_config["mount_point"])
 
-        if not detector.detect_camera_sd_card(mount_point):
+        if not detector.detect_camera_sd_card(
+            resolved_mount,
+            require_photos=require_photos,
+        ):
             logger.error("未检测到相机 SD 卡")
             notifier.play_failure()
-            return
+            return SyncResult(
+                status=SyncStatus.NOT_CAMERA_CARD,
+                message="未检测到相机 SD 卡",
+                mount_point=resolved_mount,
+            )
+
+        # 从这里开始视为已识别到相机卡，退出时统一按策略卸载
+        detected_mount = resolved_mount
 
         logger.info("开始扫描 SD 卡照片...")
-        photos = scanner.scan_directory(mount_point)
+        photos = scanner.scan_directory(resolved_mount)
         if not photos:
             logger.info("SD 卡中没有照片")
-            return
+            return SyncResult(
+                status=SyncStatus.NO_PHOTOS,
+                message="SD 卡中没有照片",
+                mount_point=detected_mount,
+            )
 
         logger.info("计算照片 SHA-256（在 SD 卡上）...")
         photos = scanner.calculate_hashes(photos)
@@ -337,7 +423,11 @@ def run(device_name: str | None = None, config_path: str | None = None) -> None:
         if not new_photos:
             logger.info("没有新照片需要上传")
             notifier.play_success()
-            return
+            return SyncResult(
+                status=SyncStatus.SUCCESS,
+                message="没有新照片需要上传",
+                mount_point=detected_mount,
+            )
 
         use_local_cache = bool(perf_config.get("use_local_cache", True))
         parallel_uploads = int(perf_config.get("parallel_uploads", 4))
@@ -352,7 +442,11 @@ def run(device_name: str | None = None, config_path: str | None = None) -> None:
         if not uploader.test_connection():
             logger.error("无法连接到 NAS")
             notifier.play_failure()
-            return
+            return SyncResult(
+                status=SyncStatus.NAS_UNREACHABLE,
+                message="无法连接到 NAS",
+                mount_point=detected_mount,
+            )
 
         try:
             if use_local_cache:
@@ -445,11 +539,34 @@ def run(device_name: str | None = None, config_path: str | None = None) -> None:
 
         if fail_count == 0:
             notifier.play_success()
-        else:
-            notifier.play_failure()
+            return SyncResult(
+                status=SyncStatus.SUCCESS,
+                uploaded=success_count,
+                message="同步完成",
+                mount_point=detected_mount,
+            )
 
-        detector.unmount_sd_card(mount_point)
+        notifier.play_failure()
+        return SyncResult(
+            status=SyncStatus.UPLOAD_FAILED,
+            uploaded=success_count,
+            failed=fail_count,
+            message=f"上传失败 {fail_count} 张照片",
+            mount_point=detected_mount,
+        )
+    except Exception as exc:
+        # 未预期异常必须转成结构化结果，避免调用方拿到不明确的退出码
+        logger.exception("同步过程中发生未预期异常")
+        notifier.play_failure()
+        return SyncResult(
+            status=SyncStatus.ERROR,
+            message=str(exc),
+            mount_point=detected_mount,
+        )
     finally:
+        # 无论从哪个分支退出，只要已识别到相机卡就按策略卸载
+        if detected_mount is not None:
+            _maybe_eject_card(config, detector, detected_mount)
         store.close()
 
 
