@@ -1,10 +1,10 @@
 # SnapSync 本地 `watch` 模式 — AI Agent 实施跟踪文档
 
 > 文档类型：实施跟踪 / 任务清单
-> 状态：Phase 1、Phase 2、Phase 3、Phase 4、Phase 5 已完成，待执行 Phase 6
+> 状态：Phase 1、Phase 2、Phase 3、Phase 4、Phase 5、Phase 6 已完成，待执行 Phase 7
 > 创建日期：2026-12-05
 > 最后更新：2026-12-05
-> 当前阶段：**Phase 5 — `watch` 单次流程与 CLI（DONE）**
+> 当前阶段：**Phase 6 — Windows SSH 加固（DONE）**
 > 最终产物：`docs/watch-mode-design.md`（所有阶段完成后生成）
 
 ---
@@ -888,25 +888,25 @@ def watch_once(
 
 **任务清单**：
 
-- [ ] `src/snapsync/remote.py`：
-  - [ ] Windows 下不添加 `ControlMaster` / `ControlPath` / `ControlPersist`；
-  - [ ] POSIX 保持现有连接复用；
-  - [ ] `ControlPath` 使用可移植临时目录或平台分支；
-  - [ ] `check_known_host()` 在 `ssh-keygen` 缺失时给出明确错误；
-  - [ ] 不影响远程 POSIX 路径；
-- [ ] `src/snapsync/uploader.py`：
-  - [ ] Windows 下单文件回退使用 `sftp put`；
-  - [ ] 避免 `scp` 将 `C:\...` 解释为远程主机；
-  - [ ] sftp 批处理中的本地路径使用 `Path.as_posix()`；
-  - [ ] 远程路径继续使用 POSIX 字符串；
-  - [ ] 批量 SFTP 逻辑保持；
-- [ ] 测试：
-  - [ ] `tests/test_remote.py` 增加 Windows 平台分支测试（mock `sys.platform`）；
-  - [ ] `tests/test_uploader.py` 增加 Windows 单文件回退测试；
-  - [ ] 路径含空格测试；
-  - [ ] Linux 现有 SSH 测试不回归；
-- [ ] 更新 Windows OpenSSH 文档（可与 Phase 7 合并，但本阶段至少写清前置条件）；
-- [ ] 更新本跟踪文档。
+- [x] `src/snapsync/remote.py`：
+  - [x] Windows 下不添加 `ControlMaster` / `ControlPath` / `ControlPersist`；
+  - [x] POSIX 保持现有连接复用；
+  - [x] `ControlPath` 使用可移植临时目录或平台分支；
+  - [x] `check_known_host()` 在 `ssh-keygen` 缺失时给出明确错误；
+  - [x] 不影响远程 POSIX 路径；
+- [x] `src/snapsync/uploader.py`：
+  - [x] Windows 下单文件回退使用 `sftp put`；
+  - [x] 避免 `scp` 将 `C:\...` 解释为远程主机；
+  - [x] sftp 批处理中的本地路径使用 `Path.as_posix()`；
+  - [x] 远程路径继续使用 POSIX 字符串；
+  - [x] 批量 SFTP 逻辑保持；
+- [x] 测试：
+  - [x] `tests/test_remote.py` 增加 Windows 平台分支测试（mock `sys.platform`）；
+  - [x] `tests/test_uploader.py` 增加 Windows 单文件回退测试；
+  - [x] 路径含空格测试；
+  - [x] Linux 现有 SSH 测试不回归；
+- [x] 更新 Windows OpenSSH 文档（可与 Phase 7 合并，但本阶段至少写清前置条件）；
+- [x] 更新本跟踪文档。
 
 **涉及文件**：
 
@@ -1062,7 +1062,7 @@ def watch_once(
 | Phase 3 | 同步核心结果化 | DONE | opencode-agent | 2026-12-05 | 2026-12-05 | 依赖 Phase 2 |
 | Phase 4 | 挂载发现与识别拆分 | DONE | opencode-agent | 2026-12-05 | 2026-12-05 | 依赖 Phase 3 |
 | Phase 5 | `watch` 单次流程与 CLI | DONE | opencode-agent | 2026-12-05 | 2026-12-05 | 依赖 Phase 4 |
-| Phase 6 | Windows SSH 加固 | TODO | - | - | - | 依赖 Phase 5 |
+| Phase 6 | Windows SSH 加固 | DONE | opencode-agent | 2026-12-05 | 2026-12-05 | Windows 实机待验证 |
 | Phase 7 | 集成测试、用户文档、启动脚本 | TODO | - | - | - | 依赖 Phase 6 |
 | Phase 8 | Windows 实机验证与最终设计文档 | TODO | - | - | - | 依赖 Phase 7 + Windows |
 
@@ -1079,6 +1079,7 @@ def watch_once(
 | 2026-12-05 | Phase 4 | opencode-agent | DONE | 完成 Linux/Windows 候选挂载点发现、watch 配置与识别短路 | 301 passed, 3 skipped；ruff/mypy 通过 | Phase 5 |
 | 2026-12-05 | Phase 5 | opencode-agent | DONE | 完成 watch 单次流程、CLI 参数、配置校验与 README 文档 | 336 passed, 3 skipped；ruff/mypy 通过 | Phase 6 |
 | 2026-12-05 | 测试补强 | opencode-agent | DONE | 补充 watch、mounts、main、cli、detector、config 边界与异常分支测试 | 403 passed, 3 skipped；覆盖率 93%；ruff/mypy 通过 | Phase 6 |
+| 2026-12-05 | Phase 6 | opencode-agent | DONE | 完成 Windows SSH 连接复用禁用、ControlPath 可移植化与 sftp 单文件回退 | 410 passed, 3 skipped；ruff/mypy 通过 | Phase 7 |
 
 #### Session 2026-12-05 / 规划
 
@@ -1180,6 +1181,21 @@ def watch_once(
 - 遗留问题：无新增功能问题；Windows 实机验证仍按计划留待 Phase 8。
 - 下一阶段建议：完成提交准备后进入 Phase 6。
 
+#### Session 2026-12-05 / Phase 6
+
+- 完成内容：
+  - `remote.py` 增加模块级 `IS_WINDOWS = sys.platform == "win32"`，`_common_options()` 仅在非 Windows 平台追加 `ControlMaster=auto`、`ControlPath=...`、`ControlPersist=...`，Windows 下保留 `StrictHostKeyChecking`、`UserKnownHostsFile`、`ConnectTimeout` 与 `BatchMode`；
+  - `ControlPath` 默认值改为 `field(default_factory=...)`，由 `_default_control_path()` 基于 `tempfile.gettempdir()` 生成，不再硬编码 `/tmp`；显式传入 `control_path` 仍可覆盖；
+  - `check_known_host()` 单独捕获 `FileNotFoundError`，记录包含“ssh-keygen / OpenSSH Client / 可选功能”的错误提示后返回 `False`，其他异常仍保持警告并返回 `False`；
+  - `uploader.py` 增加模块级 `IS_WINDOWS`；Windows 下 `_upload_one()` 改走新的 `_upload_one_sftp()`，使用 `sftp put` 上传到 `.temp` 后再远程 `mv`，避免 `scp` 把 `C:\...` 的盘符冒号当作远程主机分隔符；
+  - 新增 `_run_sftp_batch()` 统一封装临时批处理文件的创建、执行与清理，批量上传与单文件回退共用；所有 sftp 批处理中的本地路径统一使用 `Path.as_posix()`，远程路径保持 POSIX 字符串；
+  - `tests/test_remote.py` 增加 Windows 禁用连接复用、`ControlPath` 临时目录、`ssh-keygen` 缺失提示测试；`tests/test_uploader.py` 增加 Windows 单文件 sftp 回退、失败 stderr、含空格路径、超时测试；
+  - `README.md` 增加 Windows OpenSSH Client 前置条件、`sftp put` 回退原因与不自动卸载说明。
+- 修改文件：`src/snapsync/remote.py`、`src/snapsync/uploader.py`、`tests/test_remote.py`、`tests/test_uploader.py`、`README.md`、`docs/watch-mode-tracking.md`。
+- 测试结果：`uv sync` 通过；`uv run pytest -q` 为 410 passed, 3 skipped；`uv run ruff check src tests` 通过；`uv run ruff format --check src tests` 通过；`uv run mypy src` 通过。
+- 遗留问题：当前环境无 Windows 实机，Windows 下“无 Control 选项”的 ssh/scp/sftp 命令与 sftp 单文件上传仅由 monkeypatch 平台标记的单元测试覆盖，真实 OpenSSH Client 行为待 Phase 8 实机验证。
+- 下一阶段建议：Phase 7（集成测试、用户文档、启动脚本）。
+
 ### 6.3 决策记录
 
 | 编号 | 日期 | 决策 | 原因 |
@@ -1200,14 +1216,14 @@ def watch_once(
 
 | 编号 | 风险 | 影响 | 缓解 |
 |---|---|---|---|
-| R-01 | Windows OpenSSH 的 `scp` 盘符路径解析 | 上传失败 | Phase 6 改用 sftp 单文件回退 |
+| R-01 | Windows OpenSSH 的 `scp` 盘符路径解析 | 上传失败 | Phase 6 已改为 sftp 单文件回退，实机待验证 |
 | R-02 | `msvcrt.locking` 语义与 POSIX 不同 | 锁行为不一致 | 独立实现 + Windows 实机测试 |
 | R-03 | Windows 缺少 IANA 时区数据 | `ZoneInfo` 异常 | Phase 1 增加 `tzdata` |
 | R-04 | 空卡语义变化影响 udev | 回归 | `require_photos` 默认保持 True |
 | R-05 | 轮询完整遍历 SD 卡 | I/O 浪费 | 检测短路、只检查 DCIM |
 | R-06 | 当前环境无 Windows 实机 | 无法验证 | Phase 8 标记 BLOCKED 或人工验证 |
 | R-07 | Windows 长路径限制 | 极端路径失败 | 文档说明；必要时后续处理 |
-| R-08 | OpenSSH Client 未安装 | 无法上传 | 启动预检 + 明确安装提示 |
+| R-08 | OpenSSH Client 未安装 | 无法上传 | 启动预检 + Phase 6 `ssh-keygen` 明确提示 |
 
 ### 6.5 文件变更索引
 
@@ -1263,6 +1279,12 @@ def watch_once(
 | 测试补强 | `tests/test_mounts.py` | 补充用户回退、权限异常、非法配置与 Windows 盘符异常测试 |
 | 测试补强 | `tests/test_watch.py` | 补充辅助函数、无效挂载点、known_hosts 缺失与卸载覆盖失败测试 |
 | 测试补强 | `docs/watch-mode-tracking.md` | 追加测试补强会话记录与文件索引 |
+| Phase 6 | `src/snapsync/remote.py` | Windows 禁用 SSH 连接复用、`ControlPath` 改用临时目录、`ssh-keygen` 缺失明确报错 |
+| Phase 6 | `src/snapsync/uploader.py` | Windows 单文件改用 `sftp put`，本地路径统一 `Path.as_posix()`，批量 SFTP 逻辑复用批处理封装 |
+| Phase 6 | `tests/test_remote.py` | 增加 Windows 连接复用禁用、可移植 ControlPath 与 ssh-keygen 缺失测试 |
+| Phase 6 | `tests/test_uploader.py` | 增加 Windows sftp 单文件回退、失败/超时与含空格路径测试 |
+| Phase 6 | `README.md` | 增加 Windows OpenSSH Client 前置条件与 sftp 回退说明 |
+| Phase 6 | `docs/watch-mode-tracking.md` | 更新 Phase 6 任务、状态、日志与文件索引 |
 
 后续每个阶段完成后，在此表追加文件与摘要。
 

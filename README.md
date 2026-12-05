@@ -284,6 +284,19 @@ snapsync watch --config ~/snapsync.yaml
   - `always`：按平台能力尝试，Linux 可回退到 `sudo umount`；
   - `never`：不卸载。
 
+**Windows 前置条件**：
+
+- 安装 Python 3.11+ 与 uv；
+- 启用系统 OpenSSH Client：打开“设置 → 应用 → 可选功能 → 添加可选功能”，安装
+  “OpenSSH Client”，并确认 `ssh`、`sftp`、`ssh-keygen` 在 `PATH` 中可用；
+- 准备好 SSH 私钥与 `known_hosts`，配置中使用 Windows 路径
+  （例如 `C:/Users/you/.ssh/id_ed25519`）；
+- Windows 下不启用 SSH 连接复用（`ControlMaster` / `ControlPath` /
+  `ControlPersist`），单文件上传使用 `sftp put`，避免 `scp` 把 `C:\...` 的盘符
+  误判为远程主机；
+- Windows 下不会自动卸载或弹出 SD 卡；
+- 不支持 PTP/MTP 相机协议，仅支持以磁盘形式挂载的读卡器。
+
 退出码：
 
 | 退出码 | 含义 |
