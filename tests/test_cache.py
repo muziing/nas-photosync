@@ -5,6 +5,7 @@
 from unittest.mock import MagicMock, patch
 
 import pytest
+
 from snapsync.cache import CachedPhoto, LocalCache, StorageInfo
 from snapsync.scanner import PhotoFile
 
@@ -114,9 +115,9 @@ class TestLocalCache:
         assert cache.get_cache_file_count() == 0
 
     def test_cached_photo_preserves_metadata(self, cache, sample_photos):
-        """测试缓存照片保留元数据并在复制时计算 MD5"""
+        """测试缓存照片保留元数据并在复制时计算 SHA-256"""
         # 添加一些元数据
-        sample_photos[0].md5_hash = "test_hash"  # 这个会被覆盖
+        sample_photos[0].content_hash = "test_hash"  # 这个会被覆盖
         sample_photos[0].gps_latitude = 39.9042
         sample_photos[0].gps_longitude = 116.4074
 
@@ -124,10 +125,10 @@ class TestLocalCache:
         cached_photos = cache.cache_photos(sample_photos)
 
         cached = cached_photos[0]
-        # MD5 应该是复制时计算的实际值，而不是原始的 "test_hash"
-        assert cached.md5_hash is not None
-        assert cached.md5_hash != "test_hash"
-        assert len(cached.md5_hash) == 32  # MD5 哈希长度
+        # SHA-256 应该是复制时计算的实际值，而不是原始的 "test_hash"
+        assert cached.content_hash is not None
+        assert cached.content_hash != "test_hash"
+        assert len(cached.content_hash) == 64  # SHA-256 哈希长度
         # GPS 坐标应该被保留
         assert cached.gps_latitude == 39.9042
         assert cached.gps_longitude == 116.4074

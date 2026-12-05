@@ -5,6 +5,7 @@ SD卡检测模块测试
 from unittest.mock import MagicMock, patch
 
 import pytest
+
 from snapsync.detector import SDCardDetector
 
 

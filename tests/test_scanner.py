@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
 import pytest
+
 from snapsync.scanner import PhotoFile, PhotoScanner
 
 
@@ -67,34 +68,34 @@ class TestPhotoScanner:
 
         assert len(photos) == 0
 
-    def test_calculate_md5(self, scanner, tmp_path):
-        """测试MD5计算"""
+    def test_calculate_sha256(self, scanner, tmp_path):
+        """测试SHA-256计算"""
         # 创建测试文件
         test_file = tmp_path / "test.jpg"
-        test_content = b"test_content_for_md5"
+        test_content = b"test_content_for_sha256"
         test_file.write_bytes(test_content)
 
-        # 计算MD5
-        md5_hash = scanner.calculate_md5(test_file)
+        # 计算SHA-256
+        content_hash = scanner.calculate_sha256(test_file)
 
-        # 验证MD5格式
-        assert len(md5_hash) == 32
-        assert all(c in "0123456789abcdef" for c in md5_hash)
+        # 验证SHA-256格式
+        assert len(content_hash) == 64
+        assert all(c in "0123456789abcdef" for c in content_hash)
 
         # 验证相同内容产生相同哈希
-        md5_hash2 = scanner.calculate_md5(test_file)
-        assert md5_hash == md5_hash2
+        content_hash2 = scanner.calculate_sha256(test_file)
+        assert content_hash == content_hash2
 
-    def test_calculate_md5_different_content(self, scanner, tmp_path):
-        """测试不同内容产生不同MD5"""
+    def test_calculate_sha256_different_content(self, scanner, tmp_path):
+        """测试不同内容产生不同SHA-256"""
         file1 = tmp_path / "file1.jpg"
         file2 = tmp_path / "file2.jpg"
 
         file1.write_bytes(b"content1")
         file2.write_bytes(b"content2")
 
-        hash1 = scanner.calculate_md5(file1)
-        hash2 = scanner.calculate_md5(file2)
+        hash1 = scanner.calculate_sha256(file1)
+        hash2 = scanner.calculate_sha256(file2)
 
         assert hash1 != hash2
 
@@ -110,8 +111,8 @@ class TestPhotoScanner:
 
         # 验证所有照片都有哈希值
         for photo in photos_with_hash:
-            assert photo.md5_hash is not None
-            assert len(photo.md5_hash) == 32
+            assert photo.content_hash is not None
+            assert len(photo.content_hash) == 64
 
     def test_scan_nested_directories(self, scanner, tmp_path):
         """测试扫描嵌套目录"""

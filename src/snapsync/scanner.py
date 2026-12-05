@@ -24,7 +24,7 @@ class PhotoFile:
     filename: str
     size: int
     modification_time: float
-    md5_hash: str | None = None
+    content_hash: str | None = None  # SHA-256
     exif_datetime: datetime | None = None  # EXIF 拍摄时间
     gps_latitude: float | None = None  # GPS 纬度
     gps_longitude: float | None = None  # GPS 经度
@@ -106,10 +106,8 @@ class PhotoScanner:
                 if exif_datetime:
                     logger.debug(f"照片 {i}/{total}: EXIF拍摄时间: {exif_datetime}")
                 if gps_latitude is not None and gps_longitude is not None:
-                    logger.debug(
-                        f"照片 {i}/{total}: GPS坐标: "
-                        f"({gps_latitude:.4f}, {gps_longitude:.4f})"
-                    )
+                    # 不记录坐标，避免日志泄露精确位置
+                    logger.debug(f"照片 {i}/{total}: 已读取 GPS 信息")
 
                 if i % 100 == 0 or i == total:
                     logger.info(f"读取EXIF进度: {i}/{total}")
@@ -320,28 +318,28 @@ class PhotoScanner:
         logger.warning(f"无法解析EXIF时间: {time_str}")
         return None
 
-    def calculate_md5(self, file_path: Path, chunk_size: int = 8192) -> str:
+    def calculate_sha256(self, file_path: Path, chunk_size: int = 1024 * 1024) -> str:
         """
-        计算文件的MD5哈希值
+        计算文件的 SHA-256 哈希值
 
         Args:
             file_path: 文件路径
-            chunk_size: 读取块大小
+            chunk_size: 读取块大小（默认 1 MiB）
 
         Returns:
-            MD5哈希字符串
+            64 位小写 hex 哈希字符串
         """
-        md5 = hashlib.md5()
+        digest = hashlib.sha256()
 
-        with open(file_path, "rb") as f:
-            while chunk := f.read(chunk_size):
-                md5.update(chunk)
+        with open(file_path, "rb") as handle:
+            while chunk := handle.read(chunk_size):
+                digest.update(chunk)
 
-        return md5.hexdigest()
+        return digest.hexdigest()
 
     def calculate_hashes(self, photos: list[PhotoFile]) -> list[PhotoFile]:
         """
-        批量计算照片的MD5哈希
+        批量计算照片的 SHA-256 哈希
 
         Args:
             photos: 照片文件列表
@@ -353,7 +351,7 @@ class PhotoScanner:
 
         for i, photo in enumerate(photos, 1):
             try:
-                photo.md5_hash = self.calculate_md5(photo.path)
+                photo.content_hash = self.calculate_sha256(photo.path)
                 if i % 100 == 0 or i == total:
                     logger.info(f"计算哈希进度: {i}/{total}")
             except Exception as e:

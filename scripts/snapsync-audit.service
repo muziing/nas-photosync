@@ -1,0 +1,25 @@
+[Unit]
+Description=SnapSync - 每周全量哈希审计
+Documentation=file://@PROJECT_DIR@/docs/ledger-design.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=@RUN_USER@
+Group=@RUN_GROUP@
+WorkingDirectory=@PROJECT_DIR@
+Environment=HOME=@RUN_HOME@
+Environment=TZ=Asia/Shanghai
+Environment=PATH=@PROJECT_DIR@/.venv/bin:/usr/local/bin:/usr/bin:/bin
+# 在 NAS 上计算 SHA-256，低优先级运行，避免影响照片应用
+ExecStart=@PROJECT_DIR@/.venv/bin/python -m snapsync.main audit --hash
+Nice=19
+IOSchedulingClass=idle
+TimeoutStartSec=3h
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=snapsync-audit
+
+[Install]
+WantedBy=multi-user.target

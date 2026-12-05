@@ -48,12 +48,11 @@ class TimezoneResolver:
         try:
             timezone = self._tf.timezone_at(lat=latitude, lng=longitude)
             if timezone:
-                logger.debug(
-                    f"GPS ({latitude:.4f}, {longitude:.4f}) -> 时区: {timezone}"
-                )
+                # 只记录解析结果，不记录精确坐标
+                logger.debug("GPS 时区推断成功: %s", timezone)
                 return timezone
             else:
-                logger.warning(f"GPS ({latitude:.4f}, {longitude:.4f}) 无法推断时区")
+                logger.warning("GPS 时区推断失败（坐标已隐藏）")
                 return None
         except Exception as e:
             logger.error(f"GPS 时区推断失败: {e}")

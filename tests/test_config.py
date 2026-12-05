@@ -3,6 +3,7 @@
 """
 
 import yaml
+
 from snapsync.config import Config
 
 
@@ -20,9 +21,16 @@ class TestConfig:
         # 验证默认配置项
         assert config.nas["host"] == "YOUR_NAS_HOST"
         assert config.nas["port"] == 22
+        assert config.nas["remote_path"] == "/volume1/Photos"
+        assert config.nas["known_hosts"] == "~/.ssh/known_hosts"
+        assert config.nas["strict_host_key_checking"] is True
         assert config.sd_card["min_size_gb"] == 30
         assert config.sd_card["max_size_gb"] == 256
         assert config.logging["level"] == "INFO"
+        assert config.database["path"].endswith("cache.db")
+        assert config.ledger["remote_path"] == "/volume1/.snapsync/ledger"
+        assert config.audit["nice"] == 19
+        assert config.audit["ionice_class"] == 3
 
     def test_load_existing_config(self, tmp_path):
         """测试加载已存在的配置文件"""
@@ -86,6 +94,17 @@ class TestConfig:
         # 测试默认值
         assert config.get("nonexistent.key", "default") == "default"
         assert config.get("nas.nonexistent", 123) == 123
+
+    def test_partial_config_gets_new_defaults(self, tmp_path):
+        """旧配置缺少的新字段会被默认配置补齐"""
+        config_path = tmp_path / "config.yaml"
+        config_path.write_text("nas:\n  host: test.host\n", encoding="utf-8")
+
+        config = Config(config_path=str(config_path))
+        assert config.nas["host"] == "test.host"
+        assert config.nas["known_hosts"] == "~/.ssh/known_hosts"
+        assert config.ledger["segment_max_events"] == 500
+        assert config.database["path"].endswith("cache.db")
 
     def test_config_properties(self, tmp_path):
         """测试配置属性访问"""

@@ -1,52 +1,52 @@
 """
 主程序模块
 
-SnapSync的主入口，协调整个上传流程
+SnapSync 的主入口，协调账本同步、SD 卡扫描、照片上传和事件记录。
 """
+
+from __future__ import annotations
 
 import logging
 import sys
 from datetime import datetime
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
+from typing import Any
 
 from snapsync.audio import AudioNotifier
 from snapsync.cache import LocalCache
 from snapsync.config import Config
-from snapsync.database import PhotoDatabase
+from snapsync.database import LedgerStore
 from snapsync.detector import SDCardDetector
+from snapsync.events import EVENT_UPLOADED, LedgerEvent, utc_now_iso
+from snapsync.ledger import (
+    LedgerClient,
+    LedgerPaths,
+    LedgerPushError,
+    load_or_create_host_id,
+)
+from snapsync.remote import SSHBackend, SSHConfig
 from snapsync.renamer import PhotoRenamer
 from snapsync.scanner import PhotoFile, PhotoScanner
 from snapsync.timezone_resolver import TimezoneResolver
-from snapsync.uploader import NASUploader
+from snapsync.uploader import NASUploader, UploadResult
 
 logger = logging.getLogger(__name__)
 
 
 def setup_logging(config: Config) -> None:
-    """
-    配置日志系统
-
-    Args:
-        config: 配置对象
-    """
+    """配置日志系统"""
     log_config = config.logging
 
-    # 日志文件路径
     log_file = Path(log_config["file"]).expanduser()
     log_file.parent.mkdir(parents=True, exist_ok=True)
 
-    # 日志级别
-    level = getattr(logging, log_config["level"].upper(), logging.INFO)
+    level = getattr(logging, str(log_config["level"]).upper(), logging.INFO)
 
-    # 根日志配置
     root_logger = logging.getLogger()
     root_logger.setLevel(level)
-
-    # 清除现有处理器
     root_logger.handlers.clear()
 
-    # 控制台处理器
     console_handler = logging.StreamHandler(sys.stdout)
     console_handler.setLevel(level)
     console_format = logging.Formatter(
@@ -55,340 +55,406 @@ def setup_logging(config: Config) -> None:
     console_handler.setFormatter(console_format)
     root_logger.addHandler(console_handler)
 
-    # 文件处理器（轮转）
     file_handler = RotatingFileHandler(
         log_file,
-        maxBytes=log_config["max_size_mb"] * 1024 * 1024,
-        backupCount=log_config["backup_count"],
+        maxBytes=int(log_config["max_size_mb"]) * 1024 * 1024,
+        backupCount=int(log_config["backup_count"]),
         encoding="utf-8",
     )
     file_handler.setLevel(level)
-    file_format = logging.Formatter(
-        "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
-    )
-    file_handler.setFormatter(file_format)
+    file_handler.setFormatter(console_format)
     root_logger.addHandler(file_handler)
 
 
-def run(device_name: str | None = None) -> None:
+def _dedupe_by_hash(photos: list[PhotoFile]) -> list[PhotoFile]:
+    """按内容哈希去重，保留第一次出现的照片"""
+    result: list[PhotoFile] = []
+    seen: set[str] = set()
+    for photo in photos:
+        if not photo.content_hash:
+            continue
+        if photo.content_hash in seen:
+            logger.info("跳过内容重复的照片: %s", photo.filename)
+            continue
+        seen.add(photo.content_hash)
+        result.append(photo)
+    return result
+
+
+def _compute_timezones(
+    photos: list[PhotoFile],
+    resolver: TimezoneResolver,
+) -> dict[int, str]:
+    """为一批照片解析时区
+
+    使用批量解析：先处理有 GPS 的照片，再让同一天没有 GPS 的照片继承时区。
+    """
+    entries: list[dict[str, Any]] = []
+    for index, photo in enumerate(photos):
+        photo_date = (
+            photo.exif_datetime
+            if photo.exif_datetime
+            else datetime.fromtimestamp(photo.modification_time)
+        )
+        entries.append(
+            {
+                "index": index,
+                "date": photo_date,
+                "latitude": photo.gps_latitude,
+                "longitude": photo.gps_longitude,
+            }
+        )
+
+    timezone_by_index = resolver.batch_resolve_timezones(entries)
+    photo_timezones = {
+        id(photo): timezone_by_index[index] for index, photo in enumerate(photos)
+    }
+
+    stats: dict[str, int] = {}
+    for timezone in photo_timezones.values():
+        stats[timezone] = stats.get(timezone, 0) + 1
+    logger.info("时区分布: %s", stats)
+    return photo_timezones
+
+
+def _events_from_results(
+    results: list[UploadResult],
+    store: LedgerStore,
+    host_id: str,
+) -> list[LedgerEvent]:
+    """把成功的上传结果转换成账本事件"""
+    events: list[LedgerEvent] = []
+    for result in results:
+        if not result.success:
+            continue
+
+        photo = result.photo
+        if not photo.content_hash:
+            logger.error("照片缺少哈希，无法记录账本: %s", photo.filename)
+            continue
+        if not result.remote_name:
+            logger.error("照片缺少远程文件名，无法记录账本: %s", photo.filename)
+            continue
+        if not result.tz or not result.taken_at:
+            logger.error("照片缺少时区/拍摄时间，无法记录账本: %s", photo.filename)
+            continue
+
+        exif_datetime = photo.exif_datetime
+        if exif_datetime is not None and exif_datetime.tzinfo is not None:
+            exif_datetime = exif_datetime.replace(tzinfo=None)
+
+        events.append(
+            LedgerEvent(
+                event=EVENT_UPLOADED,
+                hash=photo.content_hash,
+                rev=store.next_rev(photo.content_hash),
+                host=host_id,
+                ts=utc_now_iso(),
+                name=result.remote_name,
+                size=photo.size,
+                src=photo.filename,
+                exif_time=(exif_datetime.isoformat() if exif_datetime else None),
+                tz=result.tz,
+                taken_at=result.taken_at.isoformat(timespec="seconds").replace(
+                    "+00:00", "Z"
+                ),
+                time_source=result.time_source,
+            )
+        )
+    return events
+
+
+def _process_batch(
+    photos: list[PhotoFile],
+    uploader: NASUploader,
+    renamer: PhotoRenamer,
+    resolver: TimezoneResolver,
+    store: LedgerStore,
+    ledger: LedgerClient,
+    host_id: str,
+    parallel_uploads: int,
+) -> tuple[int, int]:
+    """上传一批照片并记录账本事件"""
+    photo_timezones = _compute_timezones(photos, resolver)
+
+    results = uploader.upload_files_detailed(
+        photos,
+        renamer.rename_photo,
+        photo_timezones=photo_timezones,
+        parallel=parallel_uploads,
+    )
+
+    success = 0
+    fail = 0
+    for result in results:
+        if result.success:
+            success += 1
+        else:
+            fail += 1
+            logger.error("上传失败: %s (%s)", result.photo.filename, result.error)
+
+    events = _events_from_results(results, store, host_id)
+    if events:
+        try:
+            ledger.append(events)
+        except LedgerPushError as exc:
+            logger.error("账本推送失败，事件已保留在本地 outbox: %s", exc)
+
+    return success, fail
+
+
+def run(device_name: str | None = None, config_path: str | None = None) -> None:
     """
     主程序入口
 
     Args:
-        device_name: 设备名称（如 sda1），如果提供则自动查找挂载点
+        device_name: 设备名称（如 ``sda1``）
+        config_path: 配置文件路径
     """
-    # 加载配置
-    config = Config()
-
-    # 配置日志
+    config = Config(config_path)
     setup_logging(config)
 
     logger.info("=" * 60)
     logger.info("SnapSync 启动")
     logger.info("=" * 60)
 
-    # 初始化组件
     sd_config = config.sd_card
+    nas_config = config.nas
+    ledger_config = config.ledger
+    perf_config = config.performance
+
     detector = SDCardDetector(
-        min_size_gb=sd_config["min_size_gb"], max_size_gb=sd_config["max_size_gb"]
+        min_size_gb=sd_config["min_size_gb"],
+        max_size_gb=sd_config["max_size_gb"],
     )
-
     scanner = PhotoScanner(photo_pattern=sd_config["photo_pattern"])
-
-    db_config = config.database
-    db = PhotoDatabase(db_config["path"])
-
-    # 初始化时区解析器（用于GPS推断时区）
+    renamer = PhotoRenamer(timezone=config.timezone)
     timezone_resolver = TimezoneResolver(default_timezone=config.timezone)
 
-    # 注意：renamer 现在不再需要固定时区，因为每张照片会单独解析时区
-    # 但为了向后兼容，我们仍然传入默认时区
-    renamer = PhotoRenamer(timezone=config.timezone)
+    local_dir = Path(ledger_config["local_dir"]).expanduser()
+    outbox_dir = Path(ledger_config["outbox_dir"]).expanduser()
+    host_id = load_or_create_host_id(
+        local_dir,
+        str(ledger_config.get("host_id", "")),
+    )
 
-    nas_config = config.nas
+    ssh_config = SSHConfig(
+        host=str(nas_config["host"]),
+        port=int(nas_config["port"]),
+        username=str(nas_config["username"]),
+        key_path=str(nas_config["key_path"]),
+        known_hosts=str(nas_config.get("known_hosts", "~/.ssh/known_hosts")),
+        strict_host_key_checking=bool(nas_config.get("strict_host_key_checking", True)),
+        batch_mode=bool(nas_config.get("batch_mode", True)),
+    )
+    backend = SSHBackend(ssh_config)
+    paths = LedgerPaths(
+        remote_root=str(ledger_config["remote_path"]),
+        local_root=local_dir,
+        outbox_dir=outbox_dir,
+        host_id=host_id,
+        verify_segments=bool(ledger_config.get("verify_segments", True)),
+        segment_max_events=int(ledger_config.get("segment_max_events", 500)),
+    )
+    store = LedgerStore(config.database["path"])
+    ledger = LedgerClient(backend, paths, store)
+
     uploader = NASUploader(
-        host=nas_config["host"],
-        port=nas_config["port"],
-        username=nas_config["username"],
-        key_path=nas_config["key_path"],
-        remote_path=nas_config["remote_path"],
+        host=ssh_config.host,
+        port=ssh_config.port,
+        username=ssh_config.username,
+        key_path=ssh_config.key_path,
+        remote_path=str(nas_config["remote_path"]),
+        known_hosts=ssh_config.known_hosts,
+        strict_host_key_checking=ssh_config.strict_host_key_checking,
+        batch_mode=ssh_config.batch_mode,
     )
 
     audio_config = config.audio
-    notifier = AudioNotifier(use_pc_speaker=audio_config["use_pc_speaker"])
-
-    # 确定挂载点
-    if device_name:
-        # 从命令行参数获取设备名称，自动查找挂载点
-        logger.info(f"设备名称: {device_name}")
-        mount_point = detector.find_mount_point(device_name)
-        if mount_point is None:
-            logger.error(f"无法找到设备 {device_name} 的挂载点")
-            notifier.play_failure()
-            return
-    else:
-        # 使用配置文件中的挂载点
-        mount_point = Path(sd_config["mount_point"])
-
-    # 检查SD卡
-    if not detector.detect_camera_sd_card(mount_point):
-        logger.error("未检测到相机SD卡")
-        notifier.play_failure()
-        return
-
-    # 扫描照片（仅读取元数据，不读取文件内容）
-    logger.info("开始扫描SD卡照片...")
-    photos = scanner.scan_directory(mount_point)
-
-    if not photos:
-        logger.info("SD卡中没有照片")
-        return
-
-    # 在 SD 卡上计算 MD5 哈希（第一次读取 SD 卡）
-    logger.info("计算照片哈希值（在 SD 卡上）...")
-    photos = scanner.calculate_hashes(photos)
-
-    # 筛选新照片（检查数据库）
-    new_photos = []
-    for photo in photos:
-        if photo.md5_hash is not None and not db.is_photo_exists(photo.md5_hash):
-            new_photos.append(photo)
-
-    logger.info(f"发现 {len(new_photos)} 张新照片（共 {len(photos)} 张）")
-
-    if not new_photos:
-        logger.info("没有新照片需要上传")
-        notifier.play_success()
-        return
-
-    # 读取性能配置
-    perf_config = config.performance
-    use_local_cache = perf_config.get("use_local_cache", True)
-    parallel_uploads = perf_config.get("parallel_uploads", 4)
-    cleanup_on_success = perf_config.get("cleanup_on_success", True)
-    max_cache_size_gb = perf_config.get("max_cache_size_gb", 20.0)
-
-    cache: LocalCache | None = None
-    success_count = 0
-    fail_count = 0
+    notifier = AudioNotifier(use_pc_speaker=bool(audio_config["use_pc_speaker"]))
 
     try:
-        if use_local_cache:
-            # 使用本地缓存模式：先筛选，再仅缓存新照片到 SSD
-            cache_dir = perf_config.get("cache_dir", "~/.cache/snapsync")
-            cache = LocalCache(
-                cache_dir=cache_dir,
-                max_cache_size_gb=max_cache_size_gb,
-                check_ssd=True,
+        # 先检查主机密钥，避免使用不安全的 StrictHostKeyChecking=no
+        if not ssh_config.check_known_host():
+            logger.error(
+                "known_hosts 中找不到 %s:%s 的主机密钥。请先确认并添加 NAS 主机密钥。",
+                ssh_config.host,
+                ssh_config.port,
             )
+            notifier.play_failure()
+            return
 
-            # 检查存储设备
-            storage_info = cache.check_storage()
-            logger.info(
-                f"缓存目录: {cache_dir}, "
-                f"可用空间: {storage_info.available_gb:.1f}GB, "
-                f"设备类型: {'SSD' if storage_info.is_ssd else 'HDD'}"
-            )
+        # 先重试上次遗留的 outbox，再拉取远端账本
+        pushed = ledger.flush_outbox()
+        if pushed:
+            logger.info("已重试推送 %s 个 outbox 段", pushed)
+        try:
+            fetched = ledger.pull()
+        except Exception as exc:
+            logger.error("账本拉取失败: %s", exc)
+            notifier.play_failure()
+            return
+        if fetched:
+            logger.info("账本同步完成: %s 个新段", fetched)
 
-            # 计算分批策略（仅针对新照片）
-            batches = cache.calculate_batches(new_photos)
+        processed = store.processed_hashes()
+        logger.info("本地账本已处理 %s 个哈希", len(processed))
 
-            # 逐批处理
-            for batch_idx, batch_photos in enumerate(batches, 1):
-                logger.info(
-                    f"处理第 {batch_idx}/{len(batches)} 批，"
-                    f"共 {len(batch_photos)} 张新照片"
-                )
-
-                # 创建会话目录
-                session_id = datetime.now().strftime("%Y%m%d_%H%M%S")
-                cache.create_session(session_id)
-
-                # 仅复制新照片到本地缓存（从 SD 卡读取，同时计算 MD5）
-                logger.info("复制新照片到本地缓存（同时计算 MD5）...")
-                cached_photos = cache.cache_photos(batch_photos)
-
-                # 将 CachedPhoto 转换为 PhotoFile（包含 MD5）
-                local_photos = [
-                    PhotoFile(
-                        path=cached.cached_path,
-                        filename=cached.filename,
-                        size=cached.size,
-                        modification_time=cached.modification_time,
-                        md5_hash=cached.md5_hash,  # 复制时已计算
-                        exif_datetime=None,  # 稍后在 SSD 上读取
-                        gps_latitude=None,
-                        gps_longitude=None,
-                        gps_datetime=None,
-                    )
-                    for cached in cached_photos
-                ]
-
-                # 在本地 SSD 上读取 EXIF 信息（快速）
-                logger.info("在本地 SSD 上读取 EXIF 信息...")
-                local_photos = scanner.read_exif_from_photos(local_photos)
-
-                # 测试NAS连接（只在第一批时测试）
-                if batch_idx == 1:
-                    if not uploader.test_connection():
-                        logger.error("无法连接到NAS")
-                        notifier.play_failure()
-                        return
-
-                # 为每张照片解析时区（使用GPS信息和同一天推断规则）
-                logger.info("解析照片时区...")
-                photo_timezones = {}
-                for photo in local_photos:
-                    # 确定照片日期（优先使用EXIF时间）
-                    photo_date = (
-                        photo.exif_datetime
-                        if photo.exif_datetime
-                        else datetime.fromtimestamp(photo.modification_time)
-                    )
-
-                    # 解析时区
-                    timezone = timezone_resolver.resolve_timezone_for_photo(
-                        photo_date=photo_date,
-                        gps_latitude=photo.gps_latitude,
-                        gps_longitude=photo.gps_longitude,
-                    )
-                    photo_timezones[id(photo)] = timezone
-
-                # 统计时区分布
-                timezone_stats: dict[str, int] = {}
-                for tz in photo_timezones.values():
-                    timezone_stats[tz] = timezone_stats.get(tz, 0) + 1
-                logger.info(f"时区分布: {timezone_stats}")
-
-                logger.info("开始上传（SFTP 批量传输）...")
-
-                # 上传照片
-                batch_success, batch_fail = uploader.upload_files(
-                    local_photos,
-                    renamer.rename_photo,
-                    photo_timezones,
-                    parallel_uploads,
-                )
-
-                success_count += batch_success
-                fail_count += batch_fail
-
-                # 记录到数据库
-                for _i, photo in enumerate(local_photos[:batch_success]):
-                    # 优先使用EXIF拍摄时间，如果没有则使用文件修改时间
-                    photo_time = (
-                        photo.exif_datetime
-                        if photo.exif_datetime
-                        else photo.modification_time
-                    )
-                    new_filename = renamer.generate_new_filename(
-                        photo.filename, photo_time
-                    )
-
-                    if photo.md5_hash is not None:
-                        db.add_photo(
-                            original_path=str(photo.path),
-                            renamed_filename=new_filename,
-                            file_size=photo.size,
-                            md5_hash=photo.md5_hash,
-                            modification_time=photo.modification_time,
-                        )
-
-                # 清理当前批次缓存
-                if cleanup_on_success and batch_fail == 0:
-                    cache.cleanup()
-                elif cache.session_dir is not None:
-                    logger.info(f"保留缓存目录: {cache.session_dir}")
-
-        else:
-            # 不使用缓存，直接在 SD 卡上读取 EXIF
-            logger.info("直接上传模式（不使用本地缓存）")
-
-            # 在 SD 卡上读取 EXIF 信息（第二次读取 SD 卡）
-            logger.info("读取照片 EXIF 信息（在 SD 卡上）...")
-            new_photos = scanner.read_exif_from_photos(new_photos)
-
-            # 测试NAS连接
-            if not uploader.test_connection():
-                logger.error("无法连接到NAS")
+        # 确定挂载点
+        if device_name:
+            logger.info("设备名称: %s", device_name)
+            mount_point = detector.find_mount_point(device_name)
+            if mount_point is None:
+                logger.error("无法找到设备 %s 的挂载点", device_name)
                 notifier.play_failure()
                 return
+        else:
+            mount_point = Path(sd_config["mount_point"])
 
-            # 为每张照片解析时区（使用GPS信息和同一天推断规则）
-            logger.info("解析照片时区...")
-            photo_timezones = {}
-            for photo in new_photos:
-                # 确定照片日期（优先使用EXIF时间）
-                photo_date = (
-                    photo.exif_datetime
-                    if photo.exif_datetime
-                    else datetime.fromtimestamp(photo.modification_time)
+        if not detector.detect_camera_sd_card(mount_point):
+            logger.error("未检测到相机 SD 卡")
+            notifier.play_failure()
+            return
+
+        logger.info("开始扫描 SD 卡照片...")
+        photos = scanner.scan_directory(mount_point)
+        if not photos:
+            logger.info("SD 卡中没有照片")
+            return
+
+        logger.info("计算照片 SHA-256（在 SD 卡上）...")
+        photos = scanner.calculate_hashes(photos)
+
+        new_photos = _dedupe_by_hash(
+            [
+                photo
+                for photo in photos
+                if photo.content_hash and photo.content_hash not in processed
+            ]
+        )
+        logger.info("发现 %s 张新照片（共 %s 张）", len(new_photos), len(photos))
+
+        if not new_photos:
+            logger.info("没有新照片需要上传")
+            notifier.play_success()
+            return
+
+        use_local_cache = bool(perf_config.get("use_local_cache", True))
+        parallel_uploads = int(perf_config.get("parallel_uploads", 4))
+        cleanup_on_success = bool(perf_config.get("cleanup_on_success", True))
+        max_cache_size_gb = float(perf_config.get("max_cache_size_gb", 20.0))
+
+        success_count = 0
+        fail_count = 0
+        cache: LocalCache | None = None
+
+        # 账本拉取已经验证了 SSH 连接，这里再测一次以便尽早失败
+        if not uploader.test_connection():
+            logger.error("无法连接到 NAS")
+            notifier.play_failure()
+            return
+
+        try:
+            if use_local_cache:
+                cache_dir = perf_config.get("cache_dir", "~/.cache/snapsync")
+                cache = LocalCache(
+                    cache_dir=cache_dir,
+                    max_cache_size_gb=max_cache_size_gb,
+                    check_ssd=True,
+                )
+                storage_info = cache.check_storage()
+                logger.info(
+                    "缓存目录: %s, 可用空间: %.1fGB, 设备类型: %s",
+                    cache_dir,
+                    storage_info.available_gb,
+                    "SSD" if storage_info.is_ssd else "HDD",
                 )
 
-                # 解析时区
-                timezone = timezone_resolver.resolve_timezone_for_photo(
-                    photo_date=photo_date,
-                    gps_latitude=photo.gps_latitude,
-                    gps_longitude=photo.gps_longitude,
-                )
-                photo_timezones[id(photo)] = timezone
-
-            # 统计时区分布
-            timezone_stats = {}
-            for tz in photo_timezones.values():
-                timezone_stats[tz] = timezone_stats.get(tz, 0) + 1
-            logger.info(f"时区分布: {timezone_stats}")
-
-            # 上传照片
-            success_count, fail_count = uploader.upload_files(
-                new_photos, renamer.rename_photo, photo_timezones, parallel_uploads
-            )
-
-            # 记录到数据库
-            for _i, photo in enumerate(new_photos[:success_count]):
-                # 优先使用EXIF拍摄时间，如果没有则使用文件修改时间
-                photo_time = (
-                    photo.exif_datetime
-                    if photo.exif_datetime
-                    else photo.modification_time
-                )
-                new_filename = renamer.generate_new_filename(photo.filename, photo_time)
-
-                if photo.md5_hash is not None:
-                    db.add_photo(
-                        original_path=str(photo.path),
-                        renamed_filename=new_filename,
-                        file_size=photo.size,
-                        md5_hash=photo.md5_hash,
-                        modification_time=photo.modification_time,
+                batches = cache.calculate_batches(new_photos)
+                for batch_idx, batch_photos in enumerate(batches, 1):
+                    logger.info(
+                        "处理第 %s/%s 批，共 %s 张新照片",
+                        batch_idx,
+                        len(batches),
+                        len(batch_photos),
                     )
 
-    finally:
-        # 确保缓存被清理（如果还有未清理的）
-        if cache is not None and cache.session_dir is not None:
-            if cleanup_on_success and fail_count == 0:
-                cache.cleanup()
+                    session_id = datetime.now().strftime("%Y%m%d_%H%M%S")
+                    cache.create_session(session_id)
+
+                    logger.info("复制新照片到本地缓存（同时计算 SHA-256）...")
+                    cached_photos = cache.cache_photos(batch_photos)
+
+                    local_photos = [
+                        PhotoFile(
+                            path=cached.cached_path,
+                            filename=cached.filename,
+                            size=cached.size,
+                            modification_time=cached.modification_time,
+                            content_hash=cached.content_hash,
+                        )
+                        for cached in cached_photos
+                    ]
+
+                    logger.info("在本地 SSD 上读取 EXIF 信息...")
+                    local_photos = scanner.read_exif_from_photos(local_photos)
+
+                    batch_success, batch_fail = _process_batch(
+                        local_photos,
+                        uploader,
+                        renamer,
+                        timezone_resolver,
+                        store,
+                        ledger,
+                        host_id,
+                        parallel_uploads,
+                    )
+                    success_count += batch_success
+                    fail_count += batch_fail
+
+                    if cleanup_on_success and batch_fail == 0:
+                        cache.cleanup()
+                    elif cache.session_dir is not None:
+                        logger.info("保留缓存目录: %s", cache.session_dir)
             else:
-                logger.info(f"保留缓存目录: {cache.session_dir}")
+                logger.info("直接上传模式（不使用本地缓存）")
+                logger.info("读取照片 EXIF 信息（在 SD 卡上）...")
+                new_photos = scanner.read_exif_from_photos(new_photos)
+                success_count, fail_count = _process_batch(
+                    new_photos,
+                    uploader,
+                    renamer,
+                    timezone_resolver,
+                    store,
+                    ledger,
+                    host_id,
+                    parallel_uploads,
+                )
+        finally:
+            if (
+                cache is not None
+                and cache.session_dir is not None
+                and cleanup_on_success
+                and fail_count == 0
+            ):
+                cache.cleanup()
 
-    # 结果统计
-    logger.info("=" * 60)
-    logger.info(f"上传完成: 成功 {success_count}, 失败 {fail_count}")
-    logger.info("=" * 60)
+        logger.info("=" * 60)
+        logger.info("上传完成: 成功 %s, 失败 %s", success_count, fail_count)
+        logger.info("=" * 60)
 
-    # 播放提示音
-    if fail_count == 0:
-        notifier.play_success()
-    else:
-        notifier.play_failure()
+        if fail_count == 0:
+            notifier.play_success()
+        else:
+            notifier.play_failure()
 
-    # 卸载SD卡
-    detector.unmount_sd_card(mount_point)
+        detector.unmount_sd_card(mount_point)
+    finally:
+        store.close()
 
 
 if __name__ == "__main__":
-    # 支持命令行参数传递设备名称
-    # 用法: python -m snapsync.main [device_name]
-    # 例如: python -m snapsync.main sda1
-    device = sys.argv[1] if len(sys.argv) > 1 else None
-    run(device_name=device)
+    from snapsync.cli import main as cli_main
+
+    # 把 CLI 的返回码传给 systemd/udev，失败时不能伪装成成功
+    raise SystemExit(cli_main())

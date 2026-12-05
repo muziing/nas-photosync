@@ -5,6 +5,7 @@
 from unittest.mock import MagicMock, patch
 
 import pytest
+
 from snapsync.scanner import PhotoFile
 from snapsync.uploader import NASUploader
 
@@ -37,7 +38,7 @@ class TestNASUploader:
             filename="DSC_0001.JPG",
             size=photo_path.stat().st_size,
             modification_time=1794496597.81,
-            md5_hash="abc123def456",
+            content_hash="abc123def456",
         )
 
     def test_build_ssh_base_cmd(self, uploader):
@@ -145,7 +146,7 @@ class TestNASUploader:
                     filename=f"DSC_{i:04d}.JPG",
                     size=100,
                     modification_time=1794496597.81 + i,
-                    md5_hash=f"hash{i}",
+                    content_hash=f"hash{i}",
                 )
             )
 
@@ -174,7 +175,7 @@ class TestNASUploader:
                     filename=f"DSC_{i:04d}.JPG",
                     size=100,
                     modification_time=1794496597.81 + i,
-                    md5_hash=f"hash{i}",
+                    content_hash=f"hash{i}",
                 )
             )
 
@@ -222,7 +223,7 @@ class TestNASUploader:
                     filename=f"DSC_{i:04d}.JPG",
                     size=100,
                     modification_time=1794496597.81 + i,
-                    md5_hash=f"hash{i}",
+                    content_hash=f"hash{i}",
                 )
             )
 
@@ -251,7 +252,7 @@ class TestNASUploader:
                     filename=f"DSC_{i:04d}.JPG",
                     size=100,
                     modification_time=1794496597.81 + i,
-                    md5_hash=f"hash{i}",
+                    content_hash=f"hash{i}",
                 )
             )
 
@@ -297,7 +298,7 @@ class TestNASUploader:
                     filename=f"DSC_{i:04d}.JPG",
                     size=100,
                     modification_time=1794496597.81 + i,
-                    md5_hash=f"hash{i}",
+                    content_hash=f"hash{i}",
                 )
             )
 
@@ -503,7 +504,7 @@ class TestNASUploader:
             filename="DSC_0001.JPG",
             size=100,
             modification_time=1794496597.81,
-            md5_hash="hash1",
+            content_hash="hash1",
             exif_datetime=datetime(2024, 6, 15, 14, 30, 0),
         )
 
@@ -533,7 +534,7 @@ class TestNASUploader:
             filename="DSC_0001.JPG",
             size=100,
             modification_time=1794496597.81,
-            md5_hash="hash1",
+            content_hash="hash1",
         )
 
         mock_result = MagicMock()
@@ -565,7 +566,7 @@ class TestNASUploader:
             filename="DSC_0001.JPG",
             size=100,
             modification_time=1794496597.81,
-            md5_hash="hash1",
+            content_hash="hash1",
             exif_datetime=datetime(2024, 6, 15, 14, 30, 0),  # naive datetime
         )
 
@@ -583,3 +584,84 @@ class TestNASUploader:
             )
             assert success == 1
             assert fail == 0
+
+
+class TestUploaderDetailedResults:
+    """逐文件上传结果测试"""
+
+    @pytest.fixture
+    def uploader(self, tmp_path):
+        key_path = tmp_path / "test_key"
+        key_path.write_text("fake_key")
+        return NASUploader(
+            host="192.168.1.100",
+            port=2222,
+            username="testuser",
+            key_path=str(key_path),
+            remote_path="/vol1/photos",
+        )
+
+    def test_exif_timezone_metadata(self, uploader, tmp_path):
+        """返回 EXIF 时间/时区/UTC 归一化时间"""
+        from datetime import UTC, datetime
+
+        photo_path = tmp_path / "DSC_0001.JPG"
+        photo_path.write_bytes(b"fake_data")
+        photo = PhotoFile(
+            path=photo_path,
+            filename="DSC_0001.JPG",
+            size=100,
+            modification_time=1000.0,
+            content_hash="a" * 64,
+            exif_datetime=datetime(2026, 12, 1, 17, 12, 30),
+        )
+
+        mock_result = MagicMock()
+        mock_result.returncode = 0
+
+        def rename_func(filename, photo_time):
+            return f"renamed_{filename}"
+
+        with patch("subprocess.run", return_value=mock_result):
+            results = uploader.upload_files_detailed(
+                [photo],
+                rename_func,
+                photo_timezones={id(photo): "Asia/Shanghai"},
+            )
+
+        assert len(results) == 1
+        result = results[0]
+        assert result.success is True
+        assert result.remote_name == "renamed_DSC_0001.JPG"
+        assert result.tz == "Asia/Shanghai"
+        assert result.time_source == "exif"
+        assert result.taken_at == datetime(2026, 12, 1, 9, 12, 30, tzinfo=UTC)
+
+    def test_mtime_fallback(self, uploader, tmp_path):
+        """没有 EXIF 时使用 mtime"""
+        photo_path = tmp_path / "DSC_0002.JPG"
+        photo_path.write_bytes(b"fake_data")
+        photo = PhotoFile(
+            path=photo_path,
+            filename="DSC_0002.JPG",
+            size=100,
+            modification_time=1000.0,
+            content_hash="b" * 64,
+        )
+
+        mock_result = MagicMock()
+        mock_result.returncode = 0
+
+        def rename_func(filename, photo_time):
+            return f"renamed_{filename}"
+
+        with patch("subprocess.run", return_value=mock_result):
+            results = uploader.upload_files_detailed(
+                [photo],
+                rename_func,
+                photo_timezones={id(photo): "Asia/Shanghai"},
+            )
+
+        result = results[0]
+        assert result.time_source == "mtime"
+        assert result.taken_at is not None

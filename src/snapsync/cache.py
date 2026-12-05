@@ -27,7 +27,7 @@ class CachedPhoto:
     filename: str
     size: int
     modification_time: float
-    md5_hash: str | None = None
+    content_hash: str | None = None
     exif_datetime: datetime | None = None
     gps_latitude: float | None = None
     gps_longitude: float | None = None
@@ -240,16 +240,16 @@ class LocalCache:
 
     def cache_photos(self, photos: list[PhotoFile]) -> list[CachedPhoto]:
         """
-        批量复制照片到本地缓存，同时计算 MD5 哈希
+        批量复制照片到本地缓存，同时计算 SHA-256 哈希
 
-        在复制文件的过程中同时计算 MD5，避免在 SSD 上再次读取文件。
+        在复制文件的过程中同时计算 SHA-256，避免在 SSD 上再次读取文件。
         这样可以最小化 SSD 的读取次数，延长 SSD 寿命。
 
         Args:
             photos: 照片文件列表
 
         Returns:
-            缓存后的照片列表（包含 MD5 哈希）
+            缓存后的照片列表（包含 SHA-256 哈希）
         """
         if self._session_dir is None:
             raise RuntimeError("未创建缓存会话，请先调用 create_session()")
@@ -257,15 +257,15 @@ class LocalCache:
         cached_photos: list[CachedPhoto] = []
         total = len(photos)
 
-        logger.info(f"开始缓存 {total} 张照片到本地（同时计算 MD5）...")
+        logger.info(f"开始缓存 {total} 张照片到本地（同时计算 SHA-256）...")
 
         for i, photo in enumerate(photos, 1):
             try:
                 # 生成缓存文件路径
                 cached_path = self._session_dir / photo.filename
 
-                # 复制文件并同时计算 MD5
-                md5_hash = self._copy_and_hash(photo.path, cached_path)
+                # 复制文件并同时计算 SHA-256
+                content_hash = self._copy_and_hash(photo.path, cached_path)
 
                 # 创建缓存照片对象
                 cached_photo = CachedPhoto(
@@ -274,7 +274,7 @@ class LocalCache:
                     filename=photo.filename,
                     size=photo.size,
                     modification_time=photo.modification_time,
-                    md5_hash=md5_hash,  # 复制时计算的 MD5
+                    content_hash=content_hash,  # 复制时计算的 SHA-256
                     exif_datetime=photo.exif_datetime,
                     gps_latitude=photo.gps_latitude,
                     gps_longitude=photo.gps_longitude,
@@ -293,10 +293,10 @@ class LocalCache:
         return cached_photos
 
     def _copy_and_hash(
-        self, src_path: Path, dst_path: Path, chunk_size: int = 8192
+        self, src_path: Path, dst_path: Path, chunk_size: int = 1024 * 1024
     ) -> str:
         """
-        复制文件并计算 MD5 哈希
+        复制文件并计算 SHA-256 哈希
 
         在一次读取过程中同时完成复制和哈希计算，
         避免多次读取文件，提高效率。
@@ -307,16 +307,16 @@ class LocalCache:
             chunk_size: 读取块大小
 
         Returns:
-            MD5 哈希字符串
+            SHA-256 哈希字符串
         """
-        md5 = hashlib.md5()
+        digest = hashlib.sha256()
 
         with open(src_path, "rb") as src, open(dst_path, "wb") as dst:
             while chunk := src.read(chunk_size):
                 dst.write(chunk)
-                md5.update(chunk)
+                digest.update(chunk)
 
-        return md5.hexdigest()
+        return digest.hexdigest()
 
     def cleanup(self) -> bool:
         """

@@ -5,6 +5,7 @@
 from datetime import datetime
 
 import pytest
+
 from snapsync.renamer import PhotoRenamer
 
 

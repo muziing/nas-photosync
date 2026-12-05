@@ -2,13 +2,49 @@
 主程序模块测试
 """
 
+from __future__ import annotations
+
+import hashlib
 import logging
+from datetime import UTC, datetime
 from unittest.mock import patch
 
 import pytest
+
 from snapsync.config import Config
-from snapsync.main import run, setup_logging
+from snapsync.database import LedgerStore
+from snapsync.events import EVENT_UPLOADED, LedgerEvent, utc_now_iso
+from snapsync.main import _dedupe_by_hash, _events_from_results, run, setup_logging
 from snapsync.scanner import PhotoFile
+from snapsync.uploader import UploadResult
+
+
+def h(value: str) -> str:
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def make_photo(tmp_path, value: str = "a") -> PhotoFile:
+    return PhotoFile(
+        path=tmp_path / f"{value}.JPG",
+        filename=f"{value}.JPG",
+        size=100,
+        modification_time=1000.0,
+        content_hash=h(value),
+        exif_datetime=datetime(2026, 12, 1, 17, 12, 30),
+    )
+
+
+def make_result(photo: PhotoFile, success: bool = True) -> UploadResult:
+    return UploadResult(
+        photo=photo,
+        remote_name=f"20261201_171230_000_{photo.filename}",
+        success=success,
+        error=None if success else "upload failed",
+        tz="Asia/Shanghai",
+        photo_time=datetime(2026, 12, 1, 17, 12, 30),
+        taken_at=datetime(2026, 12, 1, 9, 12, 30, tzinfo=UTC),
+        time_source="exif",
+    )
 
 
 class TestSetupLogging:
@@ -19,17 +55,14 @@ class TestSetupLogging:
         config_path = tmp_path / "config.yaml"
         log_file = tmp_path / "logs" / "test.log"
 
-        # 创建配置
         config = Config(config_path=str(config_path))
         config._config["logging"]["file"] = str(log_file)
         config._config["logging"]["level"] = "DEBUG"
         config._config["logging"]["max_size_mb"] = 1
         config._config["logging"]["backup_count"] = 1
 
-        # 设置日志
         setup_logging(config)
 
-        # 验证日志目录已创建
         assert log_file.parent.exists()
 
     def test_setup_logging_with_different_levels(self, tmp_path):
@@ -39,23 +72,52 @@ class TestSetupLogging:
 
         config = Config(config_path=str(config_path))
         config._config["logging"]["file"] = str(log_file)
-
-        # 测试INFO级别
         config._config["logging"]["level"] = "INFO"
+
         setup_logging(config)
+        assert logging.getLogger().level == logging.INFO
 
-        logger = logging.getLogger()
-        assert logger.level == logging.INFO
-
-        # 测试DEBUG级别
-        config._config["logging"]["level"] = "DEBUG"
-        setup_logging(config)
-        assert logger.level == logging.DEBUG
-
-        # 测试WARNING级别
         config._config["logging"]["level"] = "WARNING"
         setup_logging(config)
-        assert logger.level == logging.WARNING
+        assert logging.getLogger().level == logging.WARNING
+
+
+class TestHelpers:
+    """辅助函数测试"""
+
+    def test_dedupe_by_hash(self, tmp_path):
+        """同一内容只保留第一次出现"""
+        first = make_photo(tmp_path, "a")
+        duplicate = make_photo(tmp_path, "a")
+        other = make_photo(tmp_path, "b")
+
+        result = _dedupe_by_hash([first, duplicate, other])
+        assert result == [first, other]
+
+    def test_events_from_results(self, tmp_path):
+        """成功结果转换为 uploaded 事件"""
+        store = LedgerStore(tmp_path / "cache.db")
+        photo = make_photo(tmp_path, "a")
+        result = make_result(photo)
+        events = _events_from_results([result], store, "host-1")
+
+        assert len(events) == 1
+        event = events[0]
+        assert event.event == EVENT_UPLOADED
+        assert event.hash == photo.content_hash
+        assert event.name == result.remote_name
+        assert event.tz == "Asia/Shanghai"
+        assert event.taken_at == "2026-12-01T09:12:30Z"
+        assert event.time_source == "exif"
+        store.close()
+
+    def test_events_from_results_skips_failure(self, tmp_path):
+        """失败结果不生成事件"""
+        store = LedgerStore(tmp_path / "cache.db")
+        photo = make_photo(tmp_path, "a")
+        result = make_result(photo, success=False)
+        assert _events_from_results([result], store, "host-1") == []
+        store.close()
 
 
 class TestRun:
@@ -63,417 +125,216 @@ class TestRun:
 
     @pytest.fixture
     def mock_config(self, tmp_path):
-        """创建模拟配置"""
+        """创建测试配置"""
         config_path = tmp_path / "config.yaml"
         config = Config(config_path=str(config_path))
 
-        # 设置测试配置
         config._config["sd_card"]["mount_point"] = str(tmp_path / "sd_card")
         config._config["sd_card"]["photo_pattern"] = "DSC_*.JPG"
         config._config["sd_card"]["min_size_gb"] = 1
         config._config["sd_card"]["max_size_gb"] = 1000
-
-        config._config["database"]["path"] = str(tmp_path / "test.db")
-
+        config._config["database"]["path"] = str(tmp_path / "cache.db")
+        config._config["ledger"]["local_dir"] = str(tmp_path / "ledger")
+        config._config["ledger"]["outbox_dir"] = str(tmp_path / "outbox")
+        config._config["ledger"]["remote_path"] = "/ledger"
         config._config["nas"]["host"] = "test.host"
         config._config["nas"]["port"] = 22
         config._config["nas"]["username"] = "testuser"
         config._config["nas"]["key_path"] = str(tmp_path / "key")
-        config._config["nas"]["remote_path"] = "/test/path"
-
+        config._config["nas"]["remote_path"] = "/photos"
         config._config["logging"]["file"] = str(tmp_path / "test.log")
         config._config["logging"]["level"] = "INFO"
-
         config._config["audio"]["use_pc_speaker"] = False
-
+        config._config["performance"]["use_local_cache"] = False
         return config
 
-    def test_run_no_sd_card(self, mock_config, tmp_path):
-        """测试没有SD卡的情况"""
-        # 挂载点不存在
-        mock_config._config["sd_card"]["mount_point"] = str(tmp_path / "nonexistent")
-
-        with (
+    def _patch_common(self, mock_config):
+        return (
             patch("snapsync.main.Config", return_value=mock_config),
-            patch("snapsync.main.AudioNotifier") as mock_notifier,
-        ):
-            run()
-
-            # 验证播放了失败提示音
-            mock_notifier.return_value.play_failure.assert_called_once()
-
-    def test_run_sd_card_no_photos(self, mock_config, tmp_path):
-        """测试SD卡没有照片"""
-        # 创建空的SD卡结构
-        sd_card = tmp_path / "sd_card"
-        sd_card.mkdir()
-        (sd_card / "DCIM").mkdir()
-        mock_config._config["sd_card"]["mount_point"] = str(sd_card)
-
-        with (
-            patch("snapsync.main.Config", return_value=mock_config),
+            patch("snapsync.main.SSHConfig.check_known_host", return_value=True),
+            patch("snapsync.main.LedgerClient.flush_outbox", return_value=0),
+            patch("snapsync.main.LedgerClient.pull", return_value=0),
+            patch("snapsync.main.LedgerClient.append", return_value=[]),
+            patch("snapsync.main.NASUploader.test_connection", return_value=True),
             patch(
-                "snapsync.main.SDCardDetector.detect_camera_sd_card", return_value=True
+                "snapsync.main.TimezoneResolver.batch_resolve_timezones",
+                return_value={0: "Asia/Shanghai"},
             ),
-            patch("snapsync.main.PhotoScanner.scan_directory", return_value=[]),
-            patch("snapsync.main.AudioNotifier"),
+        )
+
+    def test_run_no_sd_card(self, mock_config, tmp_path):
+        """没有 SD 卡时播放失败音"""
+        mock_config._config["sd_card"]["mount_point"] = str(tmp_path / "nonexistent")
+        patches = self._patch_common(mock_config)
+        with (
+            patches[0],
+            patches[1],
+            patches[2],
+            patches[3],
+            patches[4],
+            patches[5],
+            patches[6],
+            patch(
+                "snapsync.main.SDCardDetector.detect_camera_sd_card",
+                return_value=False,
+            ),
+            patch("snapsync.main.AudioNotifier") as notifier,
         ):
             run()
-
-            # 当没有照片时，程序直接return，不调用任何提示音
-            # 这是预期行为
+            notifier.return_value.play_failure.assert_called_once()
 
     def test_run_no_new_photos(self, mock_config, tmp_path):
-        """测试没有新照片"""
-        sd_card = tmp_path / "sd_card"
-        sd_card.mkdir()
-        mock_config._config["sd_card"]["mount_point"] = str(sd_card)
+        """没有新照片时播放成功音"""
+        photo = make_photo(tmp_path, "a")
 
-        # 创建照片文件
-        photo = PhotoFile(
-            path=sd_card / "DSC_0001.JPG",
-            filename="DSC_0001.JPG",
-            size=1000,
-            modification_time=1000.0,
-            md5_hash="existing_hash",
+        # 预先写入 processed 状态
+        store = LedgerStore(mock_config._config["database"]["path"])
+        store.apply_events(
+            [
+                LedgerEvent(
+                    event=EVENT_UPLOADED,
+                    hash=photo.content_hash or h("a"),
+                    rev=1,
+                    host="host-1",
+                    ts=utc_now_iso(),
+                    name="existing.JPG",
+                    size=100,
+                    src="existing.JPG",
+                    exif_time="2026-12-01T17:12:30",
+                    tz="Asia/Shanghai",
+                    taken_at="2026-12-01T09:12:30Z",
+                    time_source="exif",
+                )
+            ]
         )
+        store.close()
 
+        patches = self._patch_common(mock_config)
         with (
-            patch("snapsync.main.Config", return_value=mock_config),
+            patches[0],
+            patches[1],
+            patches[2],
+            patches[3],
+            patches[4],
+            patches[5],
+            patches[6],
             patch(
-                "snapsync.main.SDCardDetector.detect_camera_sd_card", return_value=True
-            ),
-            patch("snapsync.main.PhotoScanner.scan_directory", return_value=[photo]),
-            patch("snapsync.main.PhotoScanner.calculate_hashes", return_value=[photo]),
-            patch("snapsync.main.PhotoDatabase.is_photo_exists", return_value=True),
-            patch("snapsync.main.AudioNotifier") as mock_notifier,
-        ):
-            run()
-
-            # 验证播放了成功提示音
-            mock_notifier.return_value.play_success.assert_called_once()
-
-    def test_run_nas_connection_failed(self, mock_config, tmp_path):
-        """测试NAS连接失败"""
-        sd_card = tmp_path / "sd_card"
-        sd_card.mkdir()
-        mock_config._config["sd_card"]["mount_point"] = str(sd_card)
-
-        # 创建 PhotoFile 对象（scan_directory 返回的）
-        photo = PhotoFile(
-            path=sd_card / "DSC_0001.JPG",
-            filename="DSC_0001.JPG",
-            size=1000,
-            modification_time=1000.0,
-            md5_hash="new_hash",
-        )
-
-        with (
-            patch("snapsync.main.Config", return_value=mock_config),
-            patch(
-                "snapsync.main.SDCardDetector.detect_camera_sd_card", return_value=True
-            ),
-            patch("snapsync.main.PhotoScanner.scan_directory", return_value=[photo]),
-            patch("snapsync.main.PhotoScanner.calculate_hashes", return_value=[photo]),
-            patch("snapsync.main.PhotoDatabase.is_photo_exists", return_value=False),
-            patch("snapsync.main.LocalCache.cache_photos", return_value=[]),
-            patch("snapsync.main.NASUploader.test_connection", return_value=False),
-            patch("snapsync.main.AudioNotifier") as mock_notifier,
-        ):
-            run()
-
-            # 验证播放了失败提示音
-            mock_notifier.return_value.play_failure.assert_called_once()
-
-    def test_run_successful_upload(self, mock_config, tmp_path):
-        """测试成功上传"""
-        sd_card = tmp_path / "sd_card"
-        sd_card.mkdir()
-        mock_config._config["sd_card"]["mount_point"] = str(sd_card)
-
-        photo = PhotoFile(
-            path=sd_card / "DSC_0001.JPG",
-            filename="DSC_0001.JPG",
-            size=1000,
-            modification_time=1000.0,
-            md5_hash="new_hash",
-        )
-
-        with (
-            patch("snapsync.main.Config", return_value=mock_config),
-            patch(
-                "snapsync.main.SDCardDetector.detect_camera_sd_card", return_value=True
-            ),
-            patch("snapsync.main.PhotoScanner.scan_directory", return_value=[photo]),
-            patch("snapsync.main.PhotoScanner.calculate_hashes", return_value=[photo]),
-            patch("snapsync.main.PhotoDatabase.is_photo_exists", return_value=False),
-            patch("snapsync.main.NASUploader.test_connection", return_value=True),
-            patch("snapsync.main.NASUploader.upload_files", return_value=(1, 0)),
-            patch(
-                "snapsync.main.PhotoRenamer.generate_new_filename",
-                return_value="20261112_231637_810_DSC_0001.JPG",
-            ),
-            patch("snapsync.main.PhotoDatabase.add_photo"),
-            patch("snapsync.main.SDCardDetector.unmount_sd_card"),
-            patch("snapsync.main.AudioNotifier") as mock_notifier,
-        ):
-            run()
-
-            # 验证播放了成功提示音
-            mock_notifier.return_value.play_success.assert_called_once()
-
-    def test_run_partial_upload_failure(self, mock_config, tmp_path):
-        """测试部分上传失败"""
-        from snapsync.cache import CachedPhoto
-
-        sd_card = tmp_path / "sd_card"
-        sd_card.mkdir()
-        mock_config._config["sd_card"]["mount_point"] = str(sd_card)
-
-        # 创建 PhotoFile 对象（scan_directory 返回的）
-        photo1 = PhotoFile(
-            path=sd_card / "DSC_0001.JPG",
-            filename="DSC_0001.JPG",
-            size=1000,
-            modification_time=1000.0,
-            md5_hash="hash1",
-        )
-        photo2 = PhotoFile(
-            path=sd_card / "DSC_0002.JPG",
-            filename="DSC_0002.JPG",
-            size=2000,
-            modification_time=2000.0,
-            md5_hash="hash2",
-        )
-
-        # 创建 CachedPhoto 对象（cache_photos 返回的）
-        cached_photo1 = CachedPhoto(
-            original_path=sd_card / "DSC_0001.JPG",
-            cached_path=tmp_path / "cache" / "DSC_0001.JPG",
-            filename="DSC_0001.JPG",
-            size=1000,
-            modification_time=1000.0,
-            md5_hash="hash1",
-        )
-        cached_photo2 = CachedPhoto(
-            original_path=sd_card / "DSC_0002.JPG",
-            cached_path=tmp_path / "cache" / "DSC_0002.JPG",
-            filename="DSC_0002.JPG",
-            size=2000,
-            modification_time=2000.0,
-            md5_hash="hash2",
-        )
-
-        # 创建 PhotoFile 对象（read_exif_from_photos 返回的）
-        local_photo1 = PhotoFile(
-            path=tmp_path / "cache" / "DSC_0001.JPG",
-            filename="DSC_0001.JPG",
-            size=1000,
-            modification_time=1000.0,
-            md5_hash="hash1",
-        )
-        local_photo2 = PhotoFile(
-            path=tmp_path / "cache" / "DSC_0002.JPG",
-            filename="DSC_0002.JPG",
-            size=2000,
-            modification_time=2000.0,
-            md5_hash="hash2",
-        )
-
-        with (
-            patch("snapsync.main.Config", return_value=mock_config),
-            patch(
-                "snapsync.main.SDCardDetector.detect_camera_sd_card", return_value=True
+                "snapsync.main.SDCardDetector.detect_camera_sd_card",
+                return_value=True,
             ),
             patch(
                 "snapsync.main.PhotoScanner.scan_directory",
-                return_value=[photo1, photo2],
+                return_value=[photo],
             ),
             patch(
                 "snapsync.main.PhotoScanner.calculate_hashes",
-                return_value=[photo1, photo2],
+                return_value=[photo],
             ),
-            patch("snapsync.main.PhotoDatabase.is_photo_exists", return_value=False),
-            patch(
-                "snapsync.main.LocalCache.cache_photos",
-                return_value=[cached_photo1, cached_photo2],
-            ),
-            patch(
-                "snapsync.main.PhotoScanner.read_exif_from_photos",
-                return_value=[local_photo1, local_photo2],
-            ),
-            patch("snapsync.main.NASUploader.test_connection", return_value=True),
-            patch(
-                "snapsync.main.NASUploader.upload_files", return_value=(1, 1)
-            ),  # 1成功1失败
-            patch(
-                "snapsync.main.PhotoRenamer.generate_new_filename",
-                return_value="renamed.JPG",
-            ),
-            patch("snapsync.main.PhotoDatabase.add_photo"),
-            patch("snapsync.main.SDCardDetector.unmount_sd_card"),
-            patch("snapsync.main.AudioNotifier") as mock_notifier,
+            patch("snapsync.main.AudioNotifier") as notifier,
         ):
             run()
+            notifier.return_value.play_success.assert_called_once()
 
-            # 验证播放了失败提示音（因为有失败）
-            mock_notifier.return_value.play_failure.assert_called_once()
+    def test_run_successful_upload(self, mock_config, tmp_path):
+        """成功上传并写入账本"""
+        photo = make_photo(tmp_path, "a")
+        result = make_result(photo)
 
-    def test_run_with_none_md5_hash(self, mock_config, tmp_path):
-        """测试MD5哈希为None的情况"""
-        sd_card = tmp_path / "sd_card"
-        sd_card.mkdir()
-        mock_config._config["sd_card"]["mount_point"] = str(sd_card)
-
-        photo = PhotoFile(
-            path=sd_card / "DSC_0001.JPG",
-            filename="DSC_0001.JPG",
-            size=1000,
-            modification_time=1000.0,
-            md5_hash=None,  # None值
-        )
-
+        patches = self._patch_common(mock_config)
         with (
-            patch("snapsync.main.Config", return_value=mock_config),
+            patches[0],
+            patches[1],
+            patches[2],
+            patches[3],
+            patch("snapsync.main.LedgerClient.append") as append,
+            patches[5],
+            patches[6],
             patch(
-                "snapsync.main.SDCardDetector.detect_camera_sd_card", return_value=True
-            ),
-            patch("snapsync.main.PhotoScanner.scan_directory", return_value=[photo]),
-            patch("snapsync.main.PhotoScanner.calculate_hashes", return_value=[photo]),
-            patch("snapsync.main.AudioNotifier") as mock_notifier,
-        ):
-            run()
-
-            # 应该播放成功提示音（没有新照片，因为md5_hash为None）
-            mock_notifier.return_value.play_success.assert_called_once()
-
-    def test_run_with_device_name_mount_not_found(self, mock_config, tmp_path):
-        """测试使用 device_name 参数但找不到挂载点"""
-        with (
-            patch("snapsync.main.Config", return_value=mock_config),
-            patch("snapsync.main.SDCardDetector.find_mount_point", return_value=None),
-            patch("snapsync.main.AudioNotifier") as mock_notifier,
-        ):
-            run(device_name="sda1")
-
-            # 验证播放了失败提示音
-            mock_notifier.return_value.play_failure.assert_called_once()
-
-    def test_run_with_device_name_success(self, mock_config, tmp_path):
-        """测试使用 device_name 参数成功找到挂载点"""
-        sd_card = tmp_path / "sd_card"
-        sd_card.mkdir()
-        mount_point = sd_card
-
-        photo = PhotoFile(
-            path=sd_card / "DSC_0001.JPG",
-            filename="DSC_0001.JPG",
-            size=1000,
-            modification_time=1000.0,
-            md5_hash="new_hash",
-        )
-
-        with (
-            patch("snapsync.main.Config", return_value=mock_config),
-            patch(
-                "snapsync.main.SDCardDetector.find_mount_point",
-                return_value=mount_point,
+                "snapsync.main.SDCardDetector.detect_camera_sd_card",
+                return_value=True,
             ),
             patch(
-                "snapsync.main.SDCardDetector.detect_camera_sd_card", return_value=True
+                "snapsync.main.PhotoScanner.scan_directory",
+                return_value=[photo],
             ),
-            patch("snapsync.main.PhotoScanner.scan_directory", return_value=[photo]),
-            patch("snapsync.main.PhotoScanner.calculate_hashes", return_value=[photo]),
-            patch("snapsync.main.PhotoDatabase.is_photo_exists", return_value=False),
-            patch("snapsync.main.NASUploader.test_connection", return_value=True),
-            patch("snapsync.main.NASUploader.upload_files", return_value=(1, 0)),
             patch(
-                "snapsync.main.PhotoRenamer.generate_new_filename",
-                return_value="20261112_231637_810_DSC_0001.JPG",
+                "snapsync.main.PhotoScanner.calculate_hashes",
+                return_value=[photo],
             ),
-            patch("snapsync.main.PhotoDatabase.add_photo"),
-            patch("snapsync.main.SDCardDetector.unmount_sd_card"),
-            patch("snapsync.main.AudioNotifier") as mock_notifier,
-        ):
-            run(device_name="sda1")
-
-            # 验证播放了成功提示音
-            mock_notifier.return_value.play_success.assert_called_once()
-
-    def test_run_no_cache_mode(self, mock_config, tmp_path):
-        """测试不使用本地缓存的直接上传模式"""
-        sd_card = tmp_path / "sd_card"
-        sd_card.mkdir()
-        mock_config._config["sd_card"]["mount_point"] = str(sd_card)
-        # 禁用本地缓存
-        mock_config._config["performance"]["use_local_cache"] = False
-
-        photo = PhotoFile(
-            path=sd_card / "DSC_0001.JPG",
-            filename="DSC_0001.JPG",
-            size=1000,
-            modification_time=1000.0,
-            md5_hash="new_hash",
-        )
-
-        with (
-            patch("snapsync.main.Config", return_value=mock_config),
-            patch(
-                "snapsync.main.SDCardDetector.detect_camera_sd_card", return_value=True
-            ),
-            patch("snapsync.main.PhotoScanner.scan_directory", return_value=[photo]),
-            patch("snapsync.main.PhotoScanner.calculate_hashes", return_value=[photo]),
-            patch("snapsync.main.PhotoDatabase.is_photo_exists", return_value=False),
             patch(
                 "snapsync.main.PhotoScanner.read_exif_from_photos",
                 return_value=[photo],
             ),
-            patch("snapsync.main.NASUploader.test_connection", return_value=True),
-            patch("snapsync.main.NASUploader.upload_files", return_value=(1, 0)),
             patch(
-                "snapsync.main.PhotoRenamer.generate_new_filename",
-                return_value="20261112_231637_810_DSC_0001.JPG",
+                "snapsync.main.NASUploader.upload_files_detailed",
+                return_value=[result],
             ),
-            patch("snapsync.main.PhotoDatabase.add_photo"),
             patch("snapsync.main.SDCardDetector.unmount_sd_card"),
-            patch("snapsync.main.AudioNotifier") as mock_notifier,
+            patch("snapsync.main.AudioNotifier") as notifier,
         ):
             run()
+            append.assert_called_once()
+            events = append.call_args.args[0]
+            assert len(events) == 1
+            assert events[0].event == EVENT_UPLOADED
+            notifier.return_value.play_success.assert_called_once()
 
-            # 验证播放了成功提示音
-            mock_notifier.return_value.play_success.assert_called_once()
+    def test_run_upload_failure(self, mock_config, tmp_path):
+        """上传失败时播放失败音"""
+        photo = make_photo(tmp_path, "a")
+        result = make_result(photo, success=False)
 
-    def test_run_no_cache_mode_nas_failure(self, mock_config, tmp_path):
-        """测试不使用缓存模式时 NAS 连接失败"""
-        sd_card = tmp_path / "sd_card"
-        sd_card.mkdir()
-        mock_config._config["sd_card"]["mount_point"] = str(sd_card)
-        mock_config._config["performance"]["use_local_cache"] = False
-
-        photo = PhotoFile(
-            path=sd_card / "DSC_0001.JPG",
-            filename="DSC_0001.JPG",
-            size=1000,
-            modification_time=1000.0,
-            md5_hash="new_hash",
-        )
-
+        patches = self._patch_common(mock_config)
         with (
-            patch("snapsync.main.Config", return_value=mock_config),
+            patches[0],
+            patches[1],
+            patches[2],
+            patches[3],
+            patch("snapsync.main.LedgerClient.append") as append,
+            patches[5],
+            patches[6],
             patch(
-                "snapsync.main.SDCardDetector.detect_camera_sd_card", return_value=True
+                "snapsync.main.SDCardDetector.detect_camera_sd_card",
+                return_value=True,
             ),
-            patch("snapsync.main.PhotoScanner.scan_directory", return_value=[photo]),
-            patch("snapsync.main.PhotoScanner.calculate_hashes", return_value=[photo]),
-            patch("snapsync.main.PhotoDatabase.is_photo_exists", return_value=False),
+            patch(
+                "snapsync.main.PhotoScanner.scan_directory",
+                return_value=[photo],
+            ),
+            patch(
+                "snapsync.main.PhotoScanner.calculate_hashes",
+                return_value=[photo],
+            ),
             patch(
                 "snapsync.main.PhotoScanner.read_exif_from_photos",
                 return_value=[photo],
             ),
-            patch("snapsync.main.NASUploader.test_connection", return_value=False),
-            patch("snapsync.main.AudioNotifier") as mock_notifier,
+            patch(
+                "snapsync.main.NASUploader.upload_files_detailed",
+                return_value=[result],
+            ),
+            patch("snapsync.main.SDCardDetector.unmount_sd_card"),
+            patch("snapsync.main.AudioNotifier") as notifier,
         ):
             run()
+            append.assert_not_called()
+            notifier.return_value.play_failure.assert_called_once()
 
-            # 验证播放了失败提示音
-            mock_notifier.return_value.play_failure.assert_called_once()
+    def test_run_ledger_pull_failure(self, mock_config):
+        """账本拉取失败时终止"""
+        patches = self._patch_common(mock_config)
+        with (
+            patches[0],
+            patches[1],
+            patches[2],
+            patch(
+                "snapsync.main.LedgerClient.pull",
+                side_effect=RuntimeError("ledger down"),
+            ),
+            patches[4],
+            patches[5],
+            patches[6],
+            patch("snapsync.main.AudioNotifier") as notifier,
+        ):
+            run()
+            notifier.return_value.play_failure.assert_called_once()

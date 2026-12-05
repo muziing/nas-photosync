@@ -2,18 +2,24 @@
 
 相机SD卡照片自动同步到NAS的工具。
 
+> 账本、恢复与定时维护的设计说明见
+> [`docs/ledger-design.md`](docs/ledger-design.md)。
+
 ## 功能特性
 
 - **自动触发**：通过 udev 规则自动检测特定 USB 读卡器插入，无需手动运行
-- **智能识别**：通过文件哈希精确识别新增照片，避免重复上传
+- **SHA-256 内容识别**：通过文件内容哈希精确识别新增照片，避免重复上传
+- **NAS 只追加账本**：在 NAS 上记录“已处理”的内容哈希，删除 NAS 文件不会导致下次重传
+- **可重建缓存**：本地 SQLite 只是缓存，可随时从 NAS 账本重建
 - **动态挂载点检测**：自动查找 SD 卡的实际挂载点，无需配置固定挂载点
 - **EXIF 时间提取**：从照片 EXIF 数据中读取真实拍摄时间，而非文件修改时间
-- **GPS 时区推断**：根据照片 GPS 坐标自动推断拍摄时区，支持"同一天同一时区"推断规则
+- **GPS 时区推断**：根据照片 GPS 坐标自动推断拍摄时区，支持"同一天同一时区"推断规则（GPS 只在内存中使用，不写入账本和日志）
 - **本地缓存加速**：先将 SD 卡照片批量复制到本地 SSD，再并行上传到 NAS，显著提升速度
 - **自动重命名**：根据拍摄时间生成唯一文件名（格式：`YYYYMMDD_HHMMSS_mmm_原文件名`）
 - **安全上传**：使用临时文件策略，避免上传途中断导致文件损坏
 - **断点续传**：支持上传中断后继续
 - **音频提示**：通过蜂鸣器播放不同音调提示上传状态
+- **定时维护**：每日对账、每周全量哈希审计，与插卡同步通过本地锁串行化
 - **日志记录**：完整的操作日志，支持日志轮转
 
 ## 安装
@@ -49,8 +55,11 @@ nas:
   host: "YOUR_NAS_HOST"        # NAS IP地址或主机名
   port: 22                      # SSH端口（建议使用非标准端口）
   username: "YOUR_NAS_USER"     # SSH用户名
-  key_path: "~/.ssh/id_rsa"     # SSH密钥路径
-  remote_path: "/volume1/Photos/CAMERA_PHOTOS_OLD"  # NAS上的存储目录
+  key_path: "~/.ssh/id_ed25519" # SSH密钥路径
+  remote_path: "/volume1/Photos"  # 唯一上传目录
+  known_hosts: "~/.ssh/known_hosts"  # 固定主机密钥
+  strict_host_key_checking: true     # 主机密钥不匹配时直接失败
+  batch_mode: true                   # 禁止交互式密码提示
 
 # SD卡配置
 sd_card:
@@ -59,11 +68,18 @@ sd_card:
   min_size_gb: 30                       # SD卡最小容量
   max_size_gb: 256                      # SD卡最大容量
 
-# 数据库配置
+# 账本配置（NAS 上的只追加账本）
+ledger:
+  remote_path: "/volume1/.snapsync/ledger"     # NAS 账本根目录
+  local_dir: "~/.local/share/snapsync/ledger"    # 本地账本镜像
+  outbox_dir: "~/.local/share/snapsync/outbox"   # 待推送段
+  host_id: ""                                    # 空则自动生成
+  verify_segments: true                           # 校验段的 .sha256
+  segment_max_events: 500                         # 单个段最大事件数
+
+# 本地 SQLite 缓存（可删除重建，不是真相来源）
 database:
-  path: "~/.local/share/snapsync/photos.db"      # 数据库文件路径
-  backup_path: "~/.local/share/snapsync/backup"  # 备份目录
-  backup_to_nas: true                            # 是否备份到NAS
+  path: "~/.local/share/snapsync/cache.db"
 
 # 日志配置
 logging:
@@ -85,8 +101,14 @@ timezone: "Asia/Shanghai"                        # 默认时区（当无法从GP
 performance:
   use_local_cache: true                          # 是否使用本地缓存加速上传
   cache_dir: "~/.cache/snapsync"                 # 本地缓存目录
+  max_cache_size_gb: 20                          # 本地缓存上限
   parallel_uploads: 4                            # 并行上传数量
   cleanup_on_success: true                       # 上传成功后自动清理缓存
+
+# 审计配置
+audit:
+  nice: 19                                      # NAS 端哈希的 nice 值
+  ionice_class: 3                               # NAS 端哈希的 ionice 等级
 ```
 
 ### 时区处理说明
@@ -109,7 +131,7 @@ SnapSync 采用多项优化技术，显著提升照片同步速度：
 
 **工作流程**：
 1. **扫描阶段**：仅读取 SD 卡文件列表（不读取文件内容）
-2. **筛选阶段**：在 SD 卡上计算 MD5 哈希，检查数据库，筛选出新照片
+2. **筛选阶段**：在 SD 卡上计算 SHA-256，检查本地账本缓存，筛选出新照片
 3. **缓存阶段**：仅将新照片批量复制到本地 SSD（一次读取完成）
 4. **处理阶段**：在 SSD 上读取 EXIF 信息（快速、不损耗 SD 卡）
 5. **上传阶段**：使用 SFTP 批量传输 + SSH 连接复用（减少网络开销）
@@ -219,19 +241,82 @@ snapsync sda1
 1. 插入 USB 读卡器（含相机 SD 卡）
 2. udev 检测到特定读卡器插入
 3. systemd 触发 SnapSync 服务
-4. 程序自动查找 SD 卡挂载点
-5. 验证是否为相机 SD 卡（DCIM 目录、DSC_*.JPG 文件）
-6. 扫描 SD 卡中的照片（仅读取文件列表，不读取内容）
-7. 在 SD 卡上计算 MD5 哈希（第一次读取 SD 卡）
-8. 检查数据库，筛选新照片
-9. 仅将新照片批量复制到本地 SSD（第二次读取 SD 卡，仅新照片）
-10. 在 SSD 上读取 EXIF 信息（拍摄时间、GPS 等）
-11. 根据 GPS 坐标推断时区，支持"同一天同一时区"推断规则
-12. 使用 SFTP 批量上传到 NAS（SSH 连接复用）
-13. 更新数据库
-14. 清理本地缓存
-15. 使用 udisksctl 卸载 SD 卡（无需 sudo）
-16. 播放提示音
+4. 程序从 NAS 拉取账本，合并到本地缓存
+5. 程序自动查找 SD 卡挂载点
+6. 验证是否为相机 SD 卡（DCIM 目录、DSC_*.JPG 文件）
+7. 扫描 SD 卡中的照片（仅读取文件列表，不读取内容）
+8. 在 SD 卡上计算 SHA-256（第一次读取 SD 卡）
+9. 检查账本缓存，筛选新照片
+10. 仅将新照片批量复制到本地 SSD（第二次读取 SD 卡，仅新照片）
+11. 在 SSD 上读取 EXIF 信息（拍摄时间、GPS 等）
+12. 根据 GPS 坐标推断时区，支持"同一天同一时区"推断规则（GPS 不落盘）
+13. 使用 SFTP 批量上传到 NAS（SSH 连接复用）
+14. 为每张成功照片生成 `uploaded` 账本事件，推送回 NAS
+15. 清理本地缓存
+16. 使用 udisksctl 卸载 SD 卡（无需 sudo）
+17. 播放提示音
+
+### 账本、缓存与恢复
+
+- NAS 上的 `/.snapsync/ledger` 是唯一真相；本地 `~/.local/share/snapsync/cache.db` 只是缓存，可删除重建。
+- 在 NAS 照片应用里删除照片不会导致下次插卡重传；需要恢复时使用 `snapsync restore <hash>`。
+- 账本使用 SHA-256 记录已处理内容；EXIF 时间/时区会写入账本，GPS 不会落盘。
+- 常用命令：
+
+```bash
+snapsync status                 # 查看缓存状态
+snapsync ledger pull            # 拉取 NAS 账本
+snapsync rebuild                # 从本地账本镜像重建缓存
+snapsync reconcile              # 扫描 NAS 目录，更新 present
+snapsync audit --hash           # 在 NAS 上做全量 SHA-256 校验
+snapsync restore <hash>         # 允许某张照片重新上传
+snapsync ignore --path FILE     # 忽略某张照片
+snapsync ledger import --from-nas  # 从 NAS 已有照片初始化账本
+```
+
+详细设计见 [`docs/ledger-design.md`](docs/ledger-design.md)。
+
+### 定时维护（每日对账 / 每周审计）
+
+Ubuntu Server 上可以安装两个 systemd timer：
+
+- `snapsync-reconcile.timer`：每天 03:00 扫描 NAS 照片目录，更新 `present`
+  状态，不读取文件内容；
+- `snapsync-audit.timer`：每周一 04:00 在 NAS 上计算全部照片的 SHA-256，
+  检查缺失、内容变化和未登记文件。
+
+安装并启用：
+
+```bash
+sudo scripts/install-timers.sh
+```
+
+查看定时器和最近运行结果：
+
+```bash
+systemctl list-timers --all 'snapsync-*'
+sudo journalctl -u snapsync-reconcile -n 100 --no-pager
+sudo journalctl -u snapsync-audit -n 100 --no-pager
+```
+
+手动触发一次（不等待定时器）：
+
+```bash
+sudo systemctl start snapsync-reconcile.service
+sudo systemctl start snapsync-audit.service
+```
+
+定时任务与插卡同步共用本地 `flock`：
+
+- 插卡同步遇到其他任务正在运行时，立即退出并记录日志，避免 udev 任务堆积；
+- 对账、审计等维护任务会等待同步结束后再执行，避免与上传争抢 I/O；
+- 机器关机错过执行时间时，`Persistent=true` 会在下次开机后补跑。
+
+卸载定时器（不会删除账本、照片、缓存或日志）：
+
+```bash
+sudo scripts/uninstall-timers.sh
+```
 
 ### 音频提示
 
@@ -265,25 +350,39 @@ SnapSync/
 ├── src/
 │   └── snapsync/
 │       ├── __init__.py              # 包初始化
-│       ├── main.py                  # 主程序入口
+│       ├── main.py                  # 同步主流程
+│       ├── cli.py                   # 命令行子命令
+│       ├── runtime.py               # 运行时组件构建
 │       ├── config.py                # 配置管理
 │       ├── detector.py              # SD卡检测和挂载点查找
-│       ├── scanner.py               # 文件扫描和哈希计算
-│       ├── database.py              # SQLite数据库操作
+│       ├── scanner.py               # 文件扫描和 SHA-256
+│       ├── events.py                # 账本事件模型
+│       ├── ledger.py                # 账本拉取/推送/迁移
+│       ├── remote.py                # SSH/SFTP 远程后端
+│       ├── database.py              # 本地 SQLite 缓存
+│       ├── locking.py               # 本地操作锁（flock）
 │       ├── renamer.py               # 文件重命名
-│       ├── cache.py                 # 本地缓存管理
-│       ├── timezone_resolver.py     # GPS时区推断
-│       ├── uploader.py              # NAS上传
+│       ├── cache.py                 # 本地 SSD 缓存
+│       ├── timezone_resolver.py     # GPS时区推断（不落盘）
+│       ├── uploader.py              # NAS上传（逐文件结果）
 │       └── audio.py                 # 音频提示
 ├── tests/                           # 测试代码
 ├── scripts/                         # 管理脚本
 │   ├── 99-snapsync.rules            # udev 规则
-│   ├── snapsync-trigger@.service    # systemd 服务模板
-│   ├── install-udev.sh              # 安装脚本
-│   ├── uninstall-udev.sh            # 卸载脚本
+│   ├── snapsync-trigger@.service    # udev 触发的 systemd 服务模板
+│   ├── snapsync-reconcile.service   # 每日对账服务
+│   ├── snapsync-reconcile.timer     # 每日对账定时器
+│   ├── snapsync-audit.service       # 每周全量审计服务
+│   ├── snapsync-audit.timer         # 每周全量审计定时器
+│   ├── install-udev.sh              # udev 规则安装脚本
+│   ├── uninstall-udev.sh            # udev 规则卸载脚本
+│   ├── install-timers.sh            # 定时维护任务安装脚本
+│   ├── uninstall-timers.sh          # 定时维护任务卸载脚本
 │   ├── test-udev.sh                 # 测试脚本
 │   ├── quick-test.sh                # 快速测试脚本
 │   └── e2e-test.sh                  # 端到端测试脚本
+├── docs/
+│   └── ledger-design.md             # 账本、恢复与定时维护设计
 ├── pyproject.toml                   # 项目配置
 └── README.md                        # 项目说明
 ```
@@ -327,8 +426,12 @@ sudo journalctl -u snapsync-trigger@* -f
 - [x] systemd 服务集成
 - [x] 动态挂载点检测
 - [x] 本地缓存加速
-- [x] GPS 时区推断
-- [ ] 数据库备份到 NAS
+- [x] GPS 时区推断（GPS 不落盘）
+- [x] SHA-256 内容识别
+- [x] NAS 只追加账本
+- [x] 本地缓存可重建
+- [x] 删除 NAS 照片不会重传
+- [x] 每日对账 / 每周全量哈希审计定时器
 - [ ] 支持多张 SD 卡
 - [ ] Web 界面查看上传历史
 - [ ] 支持 RAW 格式照片

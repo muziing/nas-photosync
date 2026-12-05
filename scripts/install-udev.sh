@@ -49,3 +49,6 @@ echo
 echo "或者运行测试脚本验证："
 echo "  sudo $SCRIPT_DIR/test-udev.sh"
 echo
+echo "如需每日对账和每周全量审计，另行安装定时器："
+echo "  sudo $SCRIPT_DIR/install-timers.sh"
+echo

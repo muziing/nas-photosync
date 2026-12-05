@@ -1,0 +1,991 @@
+# SnapSync 账本与恢复设计
+
+> 状态：已实现并用于生产
+> 日期：2026-12-05
+> 适用范围：NAS 端账本、本地缓存、删除语义、重建/审计、多机扩展、一次性迁移
+>
+> 本文从问题出发说明 SnapSync 的数据模型和运行流程。阅读本文不需要先读代码；
+> 涉及代码时只给出模块名和职责，便于继续查找实现。
+
+---
+
+## 0. 一句话理解
+
+照片文件保存在 NAS 照片目录里；NAS 上的只追加账本记录“每个内容哈希是否处理过”；
+本地 SQLite 只是可删除重建的缓存。删除 NAS 照片不会删除账本事件，因此不会重传；
+需要重传时，必须显式执行 `restore`。
+
+---
+
+## 1. 要解决的问题
+
+SnapSync 的目标是：相机 SD 卡插入后，把新照片自动上传到 NAS，并且始终满足下面几件事。
+
+### 1.1 不重复上传
+
+同一张 SD 卡会反复插入。判断“这张照片是否已经上传过”不能只看文件名，因为：
+
+- 文件名可能重复；
+- 照片可能在 NAS 上被重命名；
+- 同一内容可能以不同文件名出现。
+
+因此 SnapSync 使用文件内容的 SHA-256 作为照片身份。
+
+### 1.2 删除废片后不重传
+
+用户在 NAS 照片应用里删除一张废片后，文件会从照片目录消失，但 SD 卡上的原文件还在。下一次插卡时，SnapSync 不能因为“NAS 上找不到这个文件”就重新上传。
+
+### 1.3 本地数据库损坏后可以重建
+
+本地 SQLite 只是加速查询的缓存。它可能损坏、被误删，或者换一台电脑后不存在。重建缓存不能导致已上传照片再次上传。
+
+### 1.4 多台电脑不各自为政
+
+未来可能有多台电脑运行 SnapSync。每台电脑都应该知道其他电脑已经处理过哪些照片，而不是只依赖自己的本地数据库。
+
+### 1.5 不在账本中保存 GPS
+
+账本是明文、只追加、会被复制到多处的文件。照片的拍摄地点属于敏感信息，不应该因为同步功能而永久留在账本里。
+
+### 1.6 设计目标与非目标
+
+**目标：**
+
+- “是否处理过”是独立、长期保存的历史事实；
+- NAS 上的账本是跨机器共享的唯一真相；
+- 本地缓存可以随时删除并从账本重建；
+- 删除 NAS 照片不会自动触发重传；
+- 支持显式恢复和显式忽略；
+- 能对 NAS 照片做目录对账和全量内容校验；
+- NAS 不需要运行 Python，只需要 SSH 和少量命令行工具。
+
+**非目标：**
+
+- 不负责照片数据集的快照或异地备份，这部分由 NAS 系统管理；
+- 不做 NAS → 本地的照片反向同步；
+- 当前不管理多个照片根目录；
+- 不在账本中保存 GPS 或地图数据；
+- 不提供 NAS 端 Web 界面。
+
+---
+
+## 2. 核心模型
+
+### 2.1 三个职责必须分开
+
+一个容易想到但会出问题的做法，是把下面三件事都放进本地 SQLite 的一张 `photos` 表：
+
+| 职责 | 内容 | 能否从其他数据重建 | 要求 |
+|---|---|---|---|
+| **幂等账本** | 这个内容哈希是否处理过 | 不能 | 长期保存、跨机器共享、只追加 |
+| **照片目录现状** | NAS 上现在有哪些文件 | 能 | 每次扫描目录即可得到 |
+| **历史与元数据** | 上传时间、原文件名、EXIF | 部分能 | 方便查询，但不是决策依据 |
+
+如果这三件事混在一起，会同时遇到两个问题：
+
+- 本地数据库损坏后，“处理过”的事实丢失，无法可靠恢复；
+- 如果重建时改用“扫描 NAS 目录”来恢复，那么已经从 NAS 删除的废片不在目录里，下次插卡必然重传。
+
+SnapSync 因此把三者拆开：
+
+- **账本**：NAS 上的只追加 JSONL 段，是“处理过”的唯一真相；
+- **目录现状**：每次 `reconcile` / `audit` 现场扫描 NAS 得到，不长期保存；
+- **历史与元数据**：作为账本事件的附带字段记录，不单独维护。
+
+照片文件本身仍然是 NAS 上的内容真源。账本只回答“这个内容是否处理过”，不复制照片，也不替代照片目录。
+
+### 2.2 核心不变量
+
+> **“处理过”是历史事实，不能从 NAS 目录现状推导。**
+
+这条不变量直接决定了两件事：
+
+1. **删除 NAS 照片不删除账本事件。**
+   用户在照片应用里删掉废片后，文件消失，但 `uploaded` 事件仍然存在。插卡时 SnapSync 看到该哈希已经是 `processed`，因此跳过，不重传。
+
+2. **账本丢失后只能恢复“现存照片”，不能恢复已删除照片的记录。**
+   用 NAS 目录重建账本时，只能为当前还在目录里的照片生成事件；已经删除的照片没有文件可供扫描，其“处理过”的记录无法恢复。这是本方案唯一的硬边界，详见 §9.6。
+
+### 2.3 照片字节只做单向同步
+
+- SD 卡 → NAS：上传，单向。
+- NAS → 本地：只同步账本和索引，不反向下载照片。
+- 如果以后需要把 NAS 照片同步回多台电脑，交给 Syncthing、rsync 等工具，不放进 SnapSync。
+
+### 2.4 术语
+
+| 术语 | 含义 |
+|---|---|
+| 内容哈希 | 文件字节的 SHA-256，64 位小写十六进制 |
+| 已处理（`processed`） | 该哈希已经上传、已采纳或已被用户忽略，不再上传 |
+| 已忘记（`forgotten`） | 用户显式要求重新处理，下一次同步允许上传 |
+| 位置（location） | 某个哈希在照片根目录下出现过的文件名 |
+| 段（segment） | 一个只追加 JSONL 文件，包含若干账本事件 |
+| outbox | 本地尚未成功推送到 NAS 的段 |
+| 本地镜像 | 已推送到 NAS 的段的本地副本 |
+| `present` | 对账结果：已知位置当前是否存在于 NAS，仅用于报告 |
+
+---
+
+## 3. 总体架构
+
+```text
+                    ┌──────────────────────────────┐
+                    │ udev / systemd timer / 手动   │
+                    └──────────────┬───────────────┘
+                                   │
+                                   ▼
+                    ┌──────────────────────────────┐
+                    │ CLI + 本地 flock             │
+                    │ cli.py / locking.py          │
+                    └──────────────┬───────────────┘
+                                   │
+              ┌────────────────────┼────────────────────┐
+              │                    │                    │
+              ▼                    ▼                    ▼
+      ┌──────────────┐    ┌──────────────┐    ┌──────────────┐
+      │ 扫描与元数据 │    │ 照片上传     │    │ 账本客户端   │
+      │ detector.py  │    │ uploader.py  │    │ ledger.py    │
+      │ scanner.py   │    │ cache.py     │    │ events.py    │
+      │ renamer.py   │    │              │    │ database.py  │
+      │ timezone.py  │    │              │    │ remote.py    │
+      └──────┬───────┘    └──────┬───────┘    └──────┬───────┘
+             │                   │                   │
+             ▼                   ▼                   ▼
+          SD 卡              NAS 照片目录        NAS 账本目录
+                                                + 本地镜像/outbox
+```
+
+### 3.1 主要模块
+
+| 模块 | 职责 |
+|---|---|
+| `main.py` | 同步主流程：拉账本、扫描 SD 卡、筛选、上传、写事件、卸载和提示音 |
+| `cli.py` | 命令行解析和子命令分发 |
+| `locking.py` | 使用 POSIX `flock` 串行化同步和维护命令 |
+| `detector.py` | 根据设备名查找挂载点，校验 DCIM、照片和容量 |
+| `scanner.py` | 扫描照片、计算 SHA-256、读取 EXIF |
+| `timezone_resolver.py` | 根据 GPS 或同一天照片推断时区；坐标只在内存中使用 |
+| `renamer.py` | 根据拍摄时间生成确定性的远程文件名 |
+| `uploader.py` | 通过 SFTP 批量上传，使用临时文件 + 改名保证幂等 |
+| `cache.py` | 可选的本地 SSD 缓存和分批处理 |
+| `events.py` | 账本事件模型、字段校验、JSON 序列化 |
+| `ledger.py` | 段拉取、推送、outbox 重试、本地镜像、从 NAS 导入 |
+| `database.py` | `LedgerStore`：可删除重建的 SQLite 缓存 |
+| `remote.py` | `SSHBackend` 和测试用 `LocalBackend` |
+| `runtime.py` | 根据配置组装账本、缓存、上传器等运行时组件 |
+| `audio.py` | 成功/失败提示音 |
+
+### 3.2 运行时数据流
+
+一次上传的核心数据流是：
+
+```text
+SD 卡文件
+  → SHA-256（内容身份）
+  → 与本地 processed 集合比较
+  → 新照片
+  → EXIF 时间 + 时区
+  → 确定性远程文件名
+  → 上传到 NAS 照片目录
+  → 追加 uploaded 事件到账本
+  → 本地缓存更新
+```
+
+账本同步和照片上传是两条独立的远程访问路径：
+
+- 照片通过 SFTP 上传到 `nas.remote_path`；
+- 账本通过 SSH 写入 `ledger.remote_path`，照片应用不会索引账本目录。
+
+### 3.3 NAS 端依赖
+
+SnapSync 不在 NAS 上运行 Python，但需要的命令必须存在：
+
+| 场景 | 依赖 |
+|---|---|
+| 正常同步 | `ssh`、`sftp`、`find`、`mkdir`、`cat`、`mv` |
+| `reconcile` / `audit --hash` | `find`、`sha256sum`；可选 `nice`、`ionice` |
+| `ledger import --from-nas` / `audit --adopt` | 额外需要 `exiftool` |
+
+`list_files` 使用 `find -printf`，因此 NAS 需要 GNU find。账本目录和照片目录都必须是执行 SSH 的用户可读写的路径。
+
+---
+
+## 4. 存储布局
+
+### 4.1 NAS
+
+```text
+/volume1/
+├── .snapsync/                         # 账本根，位于照片目录之外
+│   └── ledger/
+│       ├── host-a/
+│       │   ├── 20261205T100552Z-3f9a2c1b.jsonl
+│       │   └── 20261205T100552Z-3f9a2c1b.jsonl.sha256
+│       └── host-b/
+│           └── ...
+└── Photos/
+    └── CAMERA_PHOTOS/                   # 唯一管理的上传目录
+        ├── 20261201_171230_000_DSC_1607.JPG
+        └── ...
+```
+
+规则：
+
+- 账本放在 `/volume1/.snapsync/`，**不要**放进照片应用管理的 `Photos/` 里；
+- 每个主机只写自己的 `ledger/<host_id>/`，读取时合并所有主机目录；
+- 段文件一旦推送成功就不再修改；
+- 每个段附带一个 `.sha256` 边车文件，内容是该段文本的 SHA-256；
+- 单段建议不超过约 1000 个事件；上传或迁移可以按 `segment_max_events` 分片；
+- 账本目录建议权限 `700`，属主为执行 SSH 的用户；
+- `CAMERA_PHOTOS_OLD` 是此前人工上传的副本，**不扫描、不采纳、不校验**，不属于 SnapSync 管理范围。
+
+### 4.2 本地
+
+```text
+~/.local/share/snapsync/
+├── cache.db                 # SQLite 缓存，可删除重建
+├── ledger/                  # 已推送段的本地镜像
+│   ├── host-a/
+│   └── host-b/
+├── outbox/                  # 尚未成功推送到 NAS 的段
+│   └── <host_id>/
+├── host_id                  # 本机稳定 ID
+├── snapsync.lock            # 本地操作锁
+└── logs/                    # 日志（实际日志路径由配置决定）
+```
+
+本地镜像不是装饰：NAS 暂时不可用时，它可以支撑 `rebuild` 和部分审计；同时它也是账本的第二份副本。
+
+`host_id` 在配置为空时首次生成，格式为 `<主机名>-<8位随机十六进制>`，并写入 `host_id` 文件供后续复用。
+
+### 4.3 段的命名和原子写入
+
+段文件名形如：
+
+```text
+<UTC时间>-<随机后缀>.jsonl
+```
+
+推送过程：
+
+```text
+本地生成 outbox/<host_id>/<name>.jsonl
+  → SSH 写入远端 <name>.jsonl.tmp.<pid>
+  → mv 到 <name>.jsonl
+  → 写入 <name>.jsonl.sha256
+  → 移入本地镜像 ledger/<host_id>/
+  → 记录 ledger_segments
+  → 删除 outbox 文件
+```
+
+读取方只匹配 `*.jsonl`，因此 `.tmp` 文件不会被当成完整段。段先落临时文件再改名，避免读到半个段。
+
+---
+
+## 5. 账本数据模型
+
+### 5.1 事件类型
+
+账本只追加事件，不修改历史。
+
+| 事件 | 含义 | 带文件名 | 对状态的影响 |
+|---|---|---|---|
+| `uploaded` | 本机成功上传并确认 | 是 | `processed` |
+| `adopted` | 发现 NAS 上已有照片，补登记 | 是 | `processed` |
+| `ignored` | 用户明确不想上传 | 可选 | `processed` |
+| `forgotten` | 用户明确要求“当作没处理过” | 否 | `forgotten` |
+
+删除照片**不需要事件**。`uploaded` 事件本身就是“处理过”的记录，文件被删除后事件仍然保留。
+
+只有 `uploaded` 和 `adopted` 会向 `photo_locations` 增加位置。`ignored` 即使带有文件名，也不会成为“已知位置”；因此被忽略的照片在 `reconcile` 中通常保持 `present = NULL`。
+
+### 5.2 事件格式
+
+一行一个 JSON 对象，例如：
+
+```json
+{
+  "v": 1,
+  "event": "uploaded",
+  "hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "algo": "sha256",
+  "rev": 1,
+  "host": "host-a",
+  "ts": "2026-12-05T10:05:52Z",
+  "name": "20261201_171230_000_DSC_1607.JPG",
+  "size": 7915202,
+  "src": "DSC_1607.JPG",
+  "exif_time": "2026-12-01T17:12:30",
+  "tz": "Asia/Shanghai",
+  "taken_at": "2026-12-01T09:12:30Z",
+  "time_source": "exif"
+}
+```
+
+字段说明：
+
+| 字段 | 必填 | 说明 |
+|---|---|---|
+| `v` | 是 | schema 版本，当前为 1 |
+| `event` | 是 | `uploaded` / `adopted` / `ignored` / `forgotten` |
+| `hash` | 是 | SHA-256，64 位小写十六进制 |
+| `algo` | 是 | 当前只能是 `sha256` |
+| `rev` | 是 | 该哈希的状态版本号，规则见 §5.4 |
+| `host` | 是 | 产生事件的主机 ID |
+| `ts` | 是 | 事件时间，UTC ISO8601 |
+| `name` | `uploaded`/`adopted` 必填 | 相对 `nas.remote_path` 的文件名 |
+| `size` | 否 | 文件大小 |
+| `src` | 否 | 原始文件名，例如 `DSC_1607.JPG` |
+| `exif_time` | 否 | 原始 EXIF 本地时间（naive ISO）；无 EXIF 时为空 |
+| `tz` | `uploaded`/`adopted` 必填 | 解析出的 IANA 时区 |
+| `taken_at` | `uploaded`/`adopted` 必填 | 按 `tz` 归一化后的 UTC 时间 |
+| `time_source` | `uploaded`/`adopted` 必填 | `exif` 或 `mtime` |
+| `note` | 否 | 备注或原因 |
+
+### 5.3 状态只有两种
+
+对上传决策来说，不需要区分“本机上传的”和“NAS 上本来就有的”。所有事件归并为两种状态：
+
+```text
+processed：已经处理过，不再上传
+forgotten：用户明确要求重新处理，允许上传
+```
+
+- `uploaded`、`adopted`、`ignored` → `processed`；
+- `forgotten` → `forgotten`；
+- 没有任何记录的哈希 → 未处理，允许上传。
+
+### 5.4 rev 规则
+
+`rev` 表示“状态版本”，不是每条事件都递增：
+
+- 新哈希第一次写入：`rev = 1`；
+- 同一状态下的多个位置事件可以共用同一个 `rev`，只增加位置；
+- 状态发生变化（`processed` ↔ `forgotten`）：`rev = 当前最大 rev + 1`；
+- 合并时取 `rev` 最大的事件决定状态；
+- `rev` 相同但状态不同，按 `(ts, host)` 的字典序决定，较晚的事件胜出；
+- 位置信息独立合并：所有 `uploaded` / `adopted` 事件的 `(hash, name)` 都会进入位置表，即使该事件不是最终状态事件。
+
+这使多机时钟有偏差时，也不会因为事件到达顺序不同而把 `forgotten` 和 `uploaded` 的先后关系搞反。
+
+### 5.5 一个哈希可以有多个位置
+
+当前只管理 `CAMERA_PHOTOS` 一个目录。如果同一内容在目录下出现两次（例如不同文件名），账本仍然按哈希去重：
+
+- `photos` 按哈希记录状态；
+- `photo_locations` 记录该哈希出现过的所有 `(hash, name)`。
+
+因此删除其中一个文件时，`reconcile` 仍可能把该哈希标为 `present = 1`，只要另一个位置还存在。
+
+`CAMERA_PHOTOS_OLD` 是人工副本，不进入账本，也不参与 `reconcile`。
+
+### 5.6 EXIF 时间、时区与 GPS
+
+账本记录：
+
+- `exif_time`：相机写入的本地时间（不带时区）；
+- `tz`：解析出的 IANA 时区；
+- `taken_at`：按 `tz` 归一化后的 UTC 时间；
+- `time_source`：`exif` 或 `mtime`。
+
+时区解析按以下顺序进行：
+
+1. 如果照片有 GPS，根据坐标推断 IANA 时区；
+2. 如果照片没有 GPS，但同一天的其他照片已经推断出时区，则继承该时区；
+3. 如果仍无法推断，使用配置中的默认 `timezone`。
+
+没有 EXIF 时间时，使用文件修改时间，并把 `time_source` 设为 `mtime`。
+
+**不记录 GPS 坐标。** GPS 只在推断时区时于内存中使用。原因是账本是明文、只追加、会在 NAS、本地镜像、多台机器和备份中复制的文件；坐标一旦写入就很难真正删除。日志同样不打印精确坐标，只记录“已读取 GPS”或“推断失败”。
+
+---
+
+## 6. 本地 SQLite 缓存
+
+### 6.1 定位
+
+`cache.db` 只是可删除、可重建的缓存，不是真相来源。所有状态都能从账本恢复。
+
+### 6.2 表结构
+
+```sql
+-- 已应用的段，避免重复回放
+CREATE TABLE ledger_segments (
+    path        TEXT PRIMARY KEY,   -- 相对本地账本根的路径
+    size        INTEGER NOT NULL,
+    sha256      TEXT,               -- 段文件校验和
+    fetched_at  TEXT NOT NULL       -- 最近拉取时间
+);
+
+CREATE TABLE photos (
+    hash         TEXT PRIMARY KEY,
+    algo         TEXT NOT NULL DEFAULT 'sha256',
+    state        TEXT NOT NULL,     -- processed | forgotten
+    rev          INTEGER NOT NULL,
+    last_event   TEXT NOT NULL,     -- uploaded | adopted | ignored | forgotten
+    size         INTEGER,
+    src_name     TEXT,
+    exif_time    TEXT,
+    tz           TEXT,
+    taken_at     TEXT,
+    time_source  TEXT,              -- exif | mtime
+    host         TEXT,
+    event_ts     TEXT NOT NULL,     -- 胜出事件的 ts
+    present      INTEGER,           -- 1 / 0 / NULL
+    checked_ts   TEXT
+);
+
+CREATE TABLE photo_locations (
+    hash    TEXT NOT NULL,
+    name    TEXT NOT NULL,
+    source  TEXT NOT NULL,          -- uploaded | adopted
+    PRIMARY KEY (hash, name)
+);
+
+CREATE INDEX idx_photos_state ON photos(state);
+CREATE INDEX idx_locations_name ON photo_locations(name);
+```
+
+### 6.3 热路径
+
+判断是否需要上传时，只需要：
+
+```sql
+SELECT hash FROM photos WHERE state = 'processed';
+```
+
+结果加载为 Python `set`，扫描 SD 卡时直接查集合。
+
+### 6.4 present 的含义
+
+`present` 表示已知位置当前是否存在，不是账本状态：
+
+- `1`：至少一个已知位置当前存在；
+- `0`：所有已知位置都不存在；
+- `NULL`：没有位置信息（例如只被 `ignored` 的照片）。
+
+它主要由 `reconcile` 更新；上传成功后新写入的 `uploaded` 事件会先把 `present` 置为 `1`，因为文件刚刚确认写入。`present` 只用于报告和 `restore --missing`，不参与“是否上传”的判断。上传决策始终只看 `state`。
+
+### 6.5 缓存损坏后的处理
+
+```text
+删除 cache.db
+  → snapsync rebuild
+```
+
+`rebuild` 会从本地账本镜像回放，并在 NAS 可达时强制拉取远端段、扫描照片目录更新 `present`。
+
+---
+
+## 7. 一次插卡的完整流程
+
+```text
+1. CLI 获取本地 flock
+2. 读取配置、host_id
+3. 校验 known_hosts
+4. flush 上次遗留的 outbox
+5. 从 NAS 拉取新段并应用到本地缓存
+6. 计算 processed 集合
+7. 查找 SD 卡挂载点，校验 DCIM、DSC_*.JPG 和容量范围
+8. 扫描照片列表，在 SD 卡上计算 SHA-256
+9. 筛选新照片
+10. 可选：复制到本地 SSD 缓存，读取 EXIF，推断时区
+11. 生成确定性远程文件名，上传到 NAS 照片目录
+12. 为每张真正成功的照片生成 uploaded 事件
+13. 写本地 outbox → 应用缓存 → 推送 NAS → 移入本地镜像
+14. 卸载 SD 卡（如果流程执行到该步骤），播放提示音
+```
+
+### 7.1 顺序保证
+
+- **先拉账本，再判断新照片。** 否则可能漏看其他机器或上次运行的事件。
+- **先上传成功，再写账本。** 不能提前记录“已上传”。
+- **先写本地 outbox，再推送 NAS。** 即使推送失败、SD 卡已经拔掉，下次启动也会先重试 outbox。
+- **上传成功但事件尚未写入时崩溃。** 下次会重新上传同一张照片；确定性文件名和临时文件 + `mv` 使重复上传结果幂等。
+
+### 7.2 锁的行为
+
+- `sync` 使用非阻塞锁：已有任务正在运行时立即失败，避免 udev 服务堆积；
+- `status`、`ledger pull/import`、`rebuild`、`reconcile`、`audit`、`restore`、`ignore` 使用阻塞锁：等待同步结束后再执行；
+- 锁文件默认是 `~/.local/share/snapsync/snapsync.lock`，权限 `600`；
+- 进程退出或崩溃时内核自动释放锁，不需要手工清理“死锁”。
+
+### 7.3 幂等性
+
+- 远程文件名由“拍摄时间 + 原文件名”确定，格式为
+  `YYYYMMDD_HHMMSS_mmm_原文件名`；
+- 同一毫秒内出现多个同名文件时，会插入三位计数器：
+  `YYYYMMDD_HHMMSS_mmm_001_原文件名`；
+- 上传先写临时文件，再 `mv` 到最终名；重复执行只是覆盖相同内容；
+- 账本事件按 `(hash, rev)` 合并，重复应用不会产生重复状态；
+- 重复推送同一个段也是安全的，因为事件合并是幂等的。
+
+### 7.4 一个实现细节
+
+当前实现中，如果扫描后没有新照片，流程会直接返回并播放成功提示音，不会执行卸载步骤；如果确实上传了照片，上传结束后会尝试卸载 SD 卡。依赖自动卸载的调用方需要了解这一行为。
+
+---
+
+## 8. 删除、忽略、恢复
+
+### 8.1 在 NAS 照片应用里删除废片
+
+照片应用通常是原地索引，删除就是删文件：
+
+```text
+照片应用删除文件
+  → 文件从目录消失
+  → 下一次 reconcile 把对应位置标为不存在（present=0）
+  → photos.state 仍然是 processed
+  → 下次插卡仍然跳过，不重传
+```
+
+不需要“删除事件”，也不需要把删除同步到其他机器。其他机器拉取账本后看到 `processed`，同样跳过。
+
+### 8.2 reconcile 的判断
+
+`reconcile` 只扫描文件名，不读取内容：
+
+- 扫描 `nas.remote_path`（即 `CAMERA_PHOTOS`）得到当前文件名集合；
+- 对每个哈希：
+  - 任意一个已知位置存在 → `present = 1`；
+  - 所有已知位置都不存在 → `present = 0`；
+  - 没有任何位置（例如只被忽略的照片） → `present = NULL`。
+
+它只更新 `present`，不改变 `state`。
+
+### 8.3 显式恢复
+
+```bash
+snapsync restore <hash>
+```
+
+流程：
+
+```text
+追加 forgotten 事件（rev = 当前最大 rev + 1；没有记录时为 1）
+  → 下一次插卡时允许上传
+  → 上传成功后追加 uploaded 事件（rev = 当前最大 rev + 1）
+```
+
+批量恢复 `present=0` 的照片：
+
+```bash
+snapsync restore --missing --yes
+```
+
+必须加 `--yes`，避免误操作。
+
+### 8.4 显式忽略
+
+```bash
+snapsync ignore <hash>
+snapsync ignore --path /path/to/DSC_1234.JPG
+```
+
+写入 `ignored` 事件，状态为 `processed`，以后不再上传。带 `--path` 时会在本地计算 SHA-256，并把文件名写入事件的 `name` 字段；但被忽略的照片不会成为已知位置。
+
+### 8.5 删除与恢复的区别
+
+| 操作 | 是否改变状态 | 是否允许重传 | 典型用途 |
+|---|---|---|---|
+| 在 NAS 照片应用删除文件 | 否 | 否 | 删除废片 |
+| `ignore` | 改为 `processed` | 否 | 明确不想上传 |
+| `restore` | 改为 `forgotten` | 是 | 删除后想重新上传 |
+
+---
+
+## 9. 重建、对账与审计
+
+### 9.1 三种操作的成本
+
+| 操作 | 做什么 | 成本 | 是否改变 state |
+|---|---|---|---|
+| `rebuild` | 清空本地缓存，回放本地账本镜像 | 秒级 | 否 |
+| `reconcile` | 扫 NAS 目录，更新 `present` | 只读目录，秒级 | 否 |
+| `audit --hash` | 在 NAS 上读文件算 SHA-256 | 14 GB 约 0.5–2 分钟 | 否；`--adopt` 会追加事件 |
+
+### 9.2 rebuild
+
+```text
+snapsync rebuild
+  → 清空 photos / photo_locations / ledger_segments
+  → 扫描本地 ledger/ 下所有 *.jsonl
+  → 回放事件，重建缓存
+  → 如果 NAS 可达：强制拉取远端段，扫描照片目录更新 present
+```
+
+`rebuild` 不改变账本状态，只是从账本重建本地视图。如果本地镜像不完整，可以先运行 `snapsync ledger pull --force`。
+
+### 9.3 reconcile
+
+```text
+snapsync reconcile
+  → 从 NAS 拉取账本
+  → 列出 nas.remote_path 下的文件名
+  → 与 photo_locations 比对
+  → 更新 photos.present
+  → 报告 present / missing 数量
+```
+
+不读文件内容，不做哈希，适合每天定时运行。
+
+### 9.4 audit
+
+快速审计：
+
+```bash
+snapsync audit
+```
+
+当前实现会拉取账本、列出段、显示缓存状态。坏行在回放时跳过并告警，坏段会因边车校验失败而跳过；它不读取照片内容，也不会做完整的结构化孤儿检查。
+
+全量审计：
+
+```bash
+snapsync audit --hash
+```
+
+在 NAS 本地计算照片的 SHA-256，避免把 14 GB 照片拉回 PC。检查结果：
+
+- 已知位置文件缺失 → `missing`；
+- 已知位置存在但哈希不同 → `content changed`；
+- NAS 上存在但账本没有 → `unknown`；
+- 账本有、NAS 全部位置都没有 → 内容已删除（正常，仍然跳过）。
+
+全量审计不改变状态，也不更新 `present`。需要更新目录现状时运行 `reconcile`。
+
+### 9.5 adopt
+
+```bash
+snapsync audit --hash --adopt
+```
+
+在发现 `unknown` 文件后，可以扫描 NAS 照片目录、计算哈希、生成 `adopted` 事件，把未登记文件补入账本。这个操作会追加事件，不会删除或改写已有事件。
+
+### 9.6 账本丢失后的恢复边界
+
+```bash
+snapsync ledger import --from-nas
+```
+
+可以从 NAS 现存照片重建账本：
+
+- 扫描照片根目录；
+- 计算 SHA-256；
+- 读取 EXIF；
+- 生成 `adopted` 事件；
+- 推送新段；
+- 更新本地缓存。
+
+但它**无法恢复已经删除的照片记录**。因此：
+
+- 账本在 NAS 和本地各保留一份，互为副本；
+- 照片数据集的 ZFS 快照、异地备份等由 NAS 系统管理，**不在 SnapSync 范围**；
+- 如果 NAS 和本地镜像同时丢失，只能重建“现存照片”的账本，已删除照片可能被重新上传。
+
+这是本方案唯一的硬边界。
+
+---
+
+## 10. 单照片根与多机扩展
+
+### 10.1 单照片根
+
+当前只管理一个目录：
+
+| 路径 | 角色 |
+|---|---|
+| `/volume1/Photos` | 唯一上传目标 |
+
+规则：
+
+- `nas.remote_path` 固定为这个目录；
+- 不引入 `photo_roots` 多根配置；
+- 账本事件只记录相对 `nas.remote_path` 的 `name`，不记录 `root`；
+- 如果未来确实需要多个照片库，再在 schema v2 中引入 `root` 字段。
+
+`CAMERA_PHOTOS_OLD` 是此前人工上传的副本，**不扫描、不采纳、不校验**。
+
+### 10.2 多机
+
+当前先按单机运行，但格式和目录结构已经为多机留好：
+
+- 每台机器有稳定的 `host_id`，只写自己的 `ledger/<host_id>/`；
+- 启动时拉取所有主机的段，合并到本地缓存；
+- 上传使用确定性文件名、临时文件和 `mv`，重复传输最多覆盖同名文件；
+- `rev` 按状态版本合并，多机并发修改同一哈希时按 `(rev, ts, host)` 确定性合并；
+- 两台机器同时插同一张卡时，最多重复传输一次，不会产生两条不同状态；
+- 如果两台机器的 `timezone` 配置不同，同一张照片可能生成不同文件名，产生两份内容相同的文件。多机部署时应统一时区配置；必要时可以以后用 `claim` 目录做原子占位。
+
+`claim` 原子占位目前尚未实现，属于后续可选增强。
+
+---
+
+## 11. CLI、配置与运维
+
+### 11.1 命令
+
+```bash
+snapsync sync [device]          # 默认行为；udev 调用 sync %i
+snapsync status                 # 重试 outbox、拉取账本并显示缓存状态
+snapsync ledger pull            # 重试 outbox 并拉取账本
+snapsync ledger pull --force    # 重新下载所有远端段，修复本地镜像
+snapsync ledger import --from-nas
+snapsync ledger export --out FILE
+snapsync rebuild                # 从本地镜像重建缓存
+snapsync reconcile              # 扫描 NAS 目录，更新 present
+snapsync audit                  # 快速审计
+snapsync audit --hash           # 全量 SHA-256 审计
+snapsync audit --hash --adopt   # 采纳 NAS 上未登记的文件
+snapsync restore <hash>         # 允许某个哈希重新上传
+snapsync restore --missing --yes
+snapsync ignore <hash>          # 忽略某个哈希
+snapsync ignore --path FILE     # 按本地文件路径计算哈希并忽略
+```
+
+`python -m snapsync.main <device>` 的旧用法仍然可用；新部署应使用显式 `sync`：
+
+```ini
+ExecStart=@PROJECT_DIR@/.venv/bin/python -m snapsync.main sync %i
+```
+
+`python -m snapsync.main` 会把 CLI 返回码通过 `SystemExit` 传给 systemd/udev，失败不会被伪装成成功。
+
+### 11.2 配置示例
+
+下面是与当前配置字段对应的示例。实际默认值以 `src/snapsync/config.py` 为准。
+
+```yaml
+nas:
+  host: "YOUR_NAS_HOST"
+  port: 22
+  username: "YOUR_NAS_USER"
+  key_path: "~/.ssh/id_ed25519"
+  remote_path: "/volume1/Photos"
+  known_hosts: "~/.ssh/known_hosts"
+  strict_host_key_checking: true
+  batch_mode: true
+
+ledger:
+  remote_path: "/volume1/.snapsync/ledger"
+  local_dir: "~/.local/share/snapsync/ledger"
+  outbox_dir: "~/.local/share/snapsync/outbox"
+  host_id: ""                  # 空则自动生成
+  verify_segments: true
+  segment_max_events: 500
+
+database:
+  path: "~/.local/share/snapsync/cache.db"
+
+sd_card:
+  mount_point: "/media/SD_CARD"  # 自动检测失败时的备用挂载点
+  photo_pattern: "DSC_*.JPG"
+  min_size_gb: 30
+  max_size_gb: 256
+
+logging:
+  level: "INFO"
+  file: "~/.local/share/snapsync/logs/snapsync.log"
+  max_size_mb: 10
+  backup_count: 5
+
+audio:
+  use_pc_speaker: true
+  success_pattern: "rising"
+  failure_pattern: "falling"
+
+timezone: "Asia/Shanghai"
+
+performance:
+  use_local_cache: true
+  cache_dir: "~/.cache/snapsync"
+  max_cache_size_gb: 20
+  parallel_uploads: 4          # 保留字段；当前批量 SFTP 路径未使用
+  cleanup_on_success: true
+
+audit:
+  nice: 19
+  ionice_class: 3
+```
+
+说明：
+
+- `nas.remote_path` 是唯一照片根；
+- `known_hosts` 指向固定的 known_hosts 文件；
+- `strict_host_key_checking: true` 表示主机密钥不匹配时直接失败；
+- `batch_mode: true` 禁止交互式密码提示；
+- `sd_card.mount_point` 只是自动检测失败时的备用值，正常使用 `findmnt` 动态查找挂载点。
+
+### 11.3 安全约定
+
+- SSH 使用固定 `known_hosts`，不使用 `StrictHostKeyChecking=no`；
+- 本地数据目录建议 `700`，数据库、账本段、锁文件建议 `600`；
+- 账本不记录 GPS，日志不打印坐标；
+- 账本目录放在照片应用管理的目录之外，避免被照片应用索引或误删。
+
+### 11.4 定时维护
+
+定时任务放在 Ubuntu Server 上，NAS 不需要 cron 或 Python。
+
+| 单元 | 时间 | 命令 |
+|---|---|---|
+| `snapsync-reconcile.timer` | 每天 03:00 | `snapsync reconcile` |
+| `snapsync-audit.timer` | 每周一 04:00 | `snapsync audit --hash` |
+
+两个 timer 都使用 `Persistent=true`，机器关机错过时间后会在开机后补跑；同时设置随机延迟，避免与其他任务同时启动。
+
+安装和卸载：
+
+```bash
+sudo scripts/install-timers.sh
+sudo scripts/uninstall-timers.sh
+```
+
+查看状态和日志：
+
+```bash
+systemctl list-timers --all 'snapsync-*'
+sudo journalctl -u snapsync-reconcile -n 100 --no-pager
+sudo journalctl -u snapsync-audit -n 100 --no-pager
+```
+
+手动触发一次：
+
+```bash
+sudo systemctl start snapsync-reconcile.service
+sudo systemctl start snapsync-audit.service
+```
+
+定时任务和插卡同步共用本地 `flock`：同步遇到其他任务快速失败，维护任务等待同步结束。
+
+---
+
+## 12. 失败模式与保证
+
+| 故障点 | 结果 |
+|---|---|
+| 上传前崩溃 | 没有事件，下次重新上传 |
+| 上传成功、写事件前崩溃 | 下次重新上传同一文件，确定性文件名 + `mv` 覆盖，结果幂等 |
+| 写 outbox 后、推送 NAS 前崩溃 | outbox 保留，下次启动先 flush |
+| 推送成功、移入本地镜像前崩溃 | 下次从 NAS 拉到该段，重复应用事件是幂等的 |
+| NAS 暂时不可达 | 同步在拉账本阶段失败，不扫描、不上传，播放失败提示音 |
+| 某个段损坏 | 边车校验失败时跳过该段；坏行跳过并告警 |
+| 本地缓存损坏 | 删除 `cache.db`，运行 `rebuild` |
+| 本地镜像损坏 | 运行 `ledger pull --force` 从 NAS 重新拉取 |
+| NAS 和本地镜像同时丢失 | 只能 `ledger import --from-nas` 重建现存照片，已删除记录丢失 |
+| 照片应用改名文件 | `reconcile` 报告 missing；`audit --hash` 可按内容识别并通过 `--adopt` 补登记新名字 |
+| 两台机器同时上传同一张 | 确定性文件名 + `mv` 覆盖，最多重复传输一次 |
+
+---
+
+## 13. 测试与验证
+
+### 13.1 单元和集成测试
+
+覆盖重点：
+
+- 事件序列化、必填字段、哈希格式、`rev` 和状态合并；
+- 同一哈希多个位置；
+- 坏行跳过；
+- SHA-256 计算和 EXIF 时间回退；
+- `processed` / `forgotten` 状态机；
+- `LocalBackend` 模拟 NAS 的集成流程；
+- 重复同步、删除后同步、`restore`、`ignore`、`audit --hash`、`rebuild`；
+- 本地锁的非阻塞和阻塞行为；
+- `python -m snapsync.main` 的退出码透传。
+
+运行：
+
+```bash
+.venv/bin/python -m pytest -q
+.venv/bin/ruff check src tests
+.venv/bin/mypy src
+.venv/bin/pre-commit run --all-files
+```
+
+### 13.2 端到端测试
+
+`scripts/e2e-test.sh` 使用：
+
+- 临时配置、临时数据库、临时本地账本；
+- NAS 上的隔离测试目录 `/volume1/.snapsync/e2e-test`；
+- 模拟 SD 卡目录（不触碰生产照片）。
+
+测试流程包括首次上传、删除后不重传、`reconcile`、`restore` 后重传、`ignore` 后不上传，并在结束时清理。
+
+### 13.3 真实环境验证
+
+已在真实 SD 卡上验证：
+
+- 真实卡插入后 udev 自动触发；
+- 1564 张照片全部扫描，0 张重传；
+- 真实卡隔离目录中完成上传、`ignore`、删除后不重传、`restore`、`restore --missing`；
+- `audit --hash`、`audit --hash --adopt`、`rebuild`、`ledger pull/export/import`；
+- 本地锁在真实进程间生效；
+- 测试结束后生产照片数量和测试目录均未受影响。
+
+### 13.4 当前部署基线（截至 2026-12-05）
+
+| 项目 | 数值 |
+|---|---:|
+| 生产照片 | 1564 张，约 14 GB |
+| 账本段 | 4 个 |
+| 已处理哈希 | 1564 |
+| `present=1` | 1564 |
+| `missing` | 0 |
+| 未登记 | 0 |
+
+照片数量会随着后续拍摄增长，这些数字只用于说明当前基线。
+
+---
+
+## 14. 关键设计决策
+
+| 决策 | 原因 |
+|---|---|
+| 使用 SHA-256 | 内容身份需要长期稳定；SHA-256 比 MD5 更适合去重和完整性校验 |
+| 账本放 NAS、只追加 | NAS 是跨机器共享点；只追加避免并发改写历史 |
+| 本地 SQLite 只做缓存 | 数据库可删除重建，降低损坏和迁移成本 |
+| 删除照片不删除事件 | “处理过”是历史事实，删除文件不应触发重传 |
+| 恢复必须显式执行 | 避免误删或临时不可见导致自动重传 |
+| 单照片根 `CAMERA_PHOTOS` | 当前范围简单明确；多根留给 schema v2 |
+| 账本不记录 GPS | 账本会被复制和长期保存，坐标泄露风险高 |
+| 定时任务放 Ubuntu | NAS 不需要 Python/cron；systemd timer 便于查看日志和补跑 |
+| 同步快速失败、维护任务等待 | 避免 udev 任务堆积，同时保证审计不与上传抢 I/O |
+| 上传使用临时文件 + `mv` | 中断不会留下半个目标文件，重复执行幂等 |
+| 照片字节只做单向同步 | 反向同步交给 Syncthing/rsync，避免 SnapSync 职责膨胀 |
+
+---
+
+## 附录 A：首次迁移到账本
+
+从旧的 MD5 数据库迁移时，不复用旧哈希，也不逐条转换旧记录。迁移策略是：
+
+```text
+扫描 CAMERA_PHOTOS
+  → 计算 SHA-256
+  → 读取 EXIF 和时间/时区信息
+  → 生成 adopted 事件
+  → 按 segment_max_events 分段推送
+  → rebuild / reconcile / audit --hash 验证
+```
+
+典型命令：
+
+```bash
+snapsync ledger import --from-nas
+snapsync rebuild
+snapsync reconcile
+snapsync audit --hash
+```
+
+迁移注意：
+
+- 旧数据库的 MD5 与新账本不兼容，只作为归档保留；
+- 旧数据库的 `original_path` 不可靠，不作为迁移依据；
+- 旧数据库中的测试记录不会被采纳；
+- `CAMERA_PHOTOS_OLD` 是人工副本，不扫描、不采纳；
+- 迁移扫描会使用 NAS 上的 `sha256sum` 和 `exiftool`，Ubuntu 端只负责时区解析和事件生成；
+- 迁移完成后，账本记录的是“现存照片”的集合；已删除的历史照片无法通过扫描恢复。

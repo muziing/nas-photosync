@@ -10,9 +10,9 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 import yaml
+
 from snapsync.audio import AudioNotifier
 from snapsync.config import Config
-from snapsync.database import PhotoDatabase
 from snapsync.detector import SDCardDetector
 from snapsync.renamer import PhotoRenamer
 from snapsync.scanner import PhotoFile, PhotoScanner
@@ -20,70 +20,86 @@ from snapsync.uploader import NASUploader
 
 
 class TestDatabaseEdgeCases:
-    """数据库边缘情况测试"""
+    """账本缓存边缘情况测试"""
 
-    def test_add_photo_with_zero_size(self, tmp_path):
-        """测试添加大小为0的照片"""
-        db = PhotoDatabase(str(tmp_path / "test.db"))
-        photo_id = db.add_photo(
-            original_path="/sd/DSC_0001.JPG",
-            renamed_filename="20261112_231637_810_DSC_0001.JPG",
-            file_size=0,
-            md5_hash="hash_zero",
-            modification_time=1000.0,
+    @staticmethod
+    def _hash(value: str) -> str:
+        import hashlib
+
+        return hashlib.sha256(value.encode()).hexdigest()
+
+    def _event(self, value: str, *, size: int = 1000):
+        from snapsync.events import EVENT_UPLOADED, LedgerEvent, utc_now_iso
+
+        return LedgerEvent(
+            event=EVENT_UPLOADED,
+            hash=self._hash(value),
+            rev=1,
+            host="test-host",
+            ts=utc_now_iso(),
+            name=f"{value}.JPG",
+            size=size,
+            src=f"{value}.JPG",
+            exif_time="2026-12-01T17:12:30",
+            tz="Asia/Shanghai",
+            taken_at="2026-12-01T09:12:30Z",
+            time_source="exif",
         )
-        assert photo_id > 0
-        assert db.is_photo_exists("hash_zero")
 
-    def test_add_photo_with_special_characters_in_path(self, tmp_path):
-        """测试路径包含特殊字符"""
-        db = PhotoDatabase(str(tmp_path / "test.db"))
-        special_path = "/sd/DCIM/特殊字符_测试/DSC_0001.JPG"
-        photo_id = db.add_photo(
-            original_path=special_path,
-            renamed_filename="20261112_231637_810_DSC_0001.JPG",
-            file_size=1000,
-            md5_hash="hash_special",
-            modification_time=1000.0,
+    def test_zero_size(self, tmp_path):
+        """大小为 0 的照片也能记录"""
+        from snapsync.database import LedgerStore
+
+        db = LedgerStore(tmp_path / "test.db")
+        event = self._event("zero", size=0)
+        db.apply_events([event])
+        assert event.hash in db.processed_hashes()
+        assert db.get_photo(event.hash)["size"] == 0  # type: ignore[index]
+        db.close()
+
+    def test_special_characters_in_name(self, tmp_path):
+        """文件名包含中文/特殊字符"""
+        from dataclasses import replace
+
+        from snapsync.database import LedgerStore
+
+        db = LedgerStore(tmp_path / "test.db")
+        event = replace(
+            self._event("special"),
+            name="20261112_特殊字符_DSC_0001.JPG",
         )
-        assert photo_id > 0
+        db.apply_events([event])
+        assert db.all_locations()[0]["name"] == ("20261112_特殊字符_DSC_0001.JPG")
+        db.close()
 
-    def test_get_recent_photos_with_zero_limit(self, tmp_path):
-        """测试获取0条最近照片"""
-        db = PhotoDatabase(str(tmp_path / "test.db"))
-        db.add_photo(
-            original_path="/sd/DSC_0001.JPG",
-            renamed_filename="renamed.JPG",
-            file_size=1000,
-            md5_hash="hash1",
-            modification_time=1000.0,
-        )
-        photos = db.get_recent_photos(limit=0)
-        assert len(photos) == 0
+    def test_recent_with_zero_limit(self, tmp_path):
+        """获取 0 条最近记录"""
+        from snapsync.database import LedgerStore
 
-    def test_get_recent_photos_with_large_limit(self, tmp_path):
-        """测试获取超过实际数量的照片"""
-        db = PhotoDatabase(str(tmp_path / "test.db"))
+        db = LedgerStore(tmp_path / "test.db")
+        db.apply_events([self._event("a")])
+        assert db.get_recent_photos(limit=0) == []
+        db.close()
+
+    def test_recent_with_large_limit(self, tmp_path):
+        """limit 超过实际数量"""
+        from snapsync.database import LedgerStore
+
+        db = LedgerStore(tmp_path / "test.db")
         for i in range(3):
-            db.add_photo(
-                original_path=f"/sd/DSC_{i:04d}.JPG",
-                renamed_filename=f"renamed_{i}.JPG",
-                file_size=1000,
-                md5_hash=f"hash{i}",
-                modification_time=1000.0 + i,
-            )
-        photos = db.get_recent_photos(limit=100)
-        assert len(photos) == 3
+            db.apply_events([self._event(f"v{i}")])
+        assert len(db.get_recent_photos(limit=100)) == 3
+        db.close()
 
-    def test_database_with_corrupted_file(self, tmp_path):
-        """测试数据库文件损坏的情况"""
+    def test_corrupted_file(self, tmp_path):
+        """损坏的 SQLite 文件抛出异常"""
+        from snapsync.database import LedgerStore
+
         db_path = tmp_path / "test.db"
-        # 写入无效内容
         db_path.write_bytes(b"not a valid sqlite database")
 
-        # 应该抛出异常
         with pytest.raises(sqlite3.DatabaseError):
-            PhotoDatabase(str(db_path))
+            LedgerStore(str(db_path))
 
 
 class TestRenamerEdgeCases:
@@ -146,25 +162,26 @@ class TestScannerEdgeCases:
         photos = scanner.scan_directory(tmp_path)
         assert len(photos) >= 1
 
-    def test_calculate_md5_with_empty_file(self, tmp_path):
-        """测试计算空文件的MD5"""
+    def test_calculate_sha256_with_empty_file(self, tmp_path):
+        """测试计算空文件的 SHA-256"""
         scanner = PhotoScanner()
         empty_file = tmp_path / "empty.JPG"
         empty_file.write_bytes(b"")
 
-        md5_hash = scanner.calculate_md5(empty_file)
-        # 空文件的MD5应该是已知的值
-        assert md5_hash == "d41d8cd98f00b204e9800998ecf8427e"
+        content_hash = scanner.calculate_sha256(empty_file)
+        # 空文件的 SHA-256 是固定值
+        assert content_hash == (
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        )
 
-    def test_calculate_md5_with_large_file(self, tmp_path):
-        """测试计算大文件的MD5"""
+    def test_calculate_sha256_with_large_file(self, tmp_path):
+        """测试计算大文件的 SHA-256"""
         scanner = PhotoScanner()
         large_file = tmp_path / "large.JPG"
-        # 创建一个1MB的文件
         large_file.write_bytes(b"x" * (1024 * 1024))
 
-        md5_hash = scanner.calculate_md5(large_file, chunk_size=1024)
-        assert len(md5_hash) == 32
+        content_hash = scanner.calculate_sha256(large_file, chunk_size=1024)
+        assert len(content_hash) == 64
 
     def test_calculate_hashes_with_error(self, tmp_path):
         """测试批量计算哈希时出现错误"""
@@ -188,8 +205,8 @@ class TestScannerEdgeCases:
 
         photos = scanner.calculate_hashes([photo1, photo2])
         # 第一个应该有哈希值，第二个应该没有
-        assert photos[0].md5_hash is not None
-        assert photos[1].md5_hash is None
+        assert photos[0].content_hash is not None
+        assert photos[1].content_hash is None
 
 
 class TestDetectorEdgeCases:

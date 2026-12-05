@@ -6,6 +6,7 @@ import subprocess
 from unittest.mock import MagicMock, patch
 
 import pytest
+
 from snapsync.audio import AudioNotifier
 
 

@@ -2,9 +2,11 @@
 时区解析模块测试
 """
 
+import logging
 from datetime import datetime
 
 import pytest
+
 from snapsync.timezone_resolver import TimezoneResolver
 
 
@@ -37,6 +39,16 @@ class TestTimezoneResolver:
         # 纽约坐标
         timezone = resolver.resolve_timezone_from_gps(40.7128, -74.0060)
         assert timezone == "America/New_York"
+
+    def test_logs_do_not_contain_coordinates(self, resolver, caplog):
+        """日志只记录时区，不打印精确坐标"""
+        with caplog.at_level(logging.DEBUG):
+            timezone = resolver.resolve_timezone_from_gps(39.9042, 116.4074)
+
+        assert timezone == "Asia/Shanghai"
+        assert "39.904" not in caplog.text
+        assert "116.407" not in caplog.text
+        assert "Asia/Shanghai" in caplog.text
 
     def test_resolve_timezone_from_gps_none_coordinates(self, resolver):
         """测试空坐标返回None"""

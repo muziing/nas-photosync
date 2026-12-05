@@ -11,7 +11,7 @@ Type=oneshot
 # 等待设备完全就绪
 ExecStartPre=/bin/sleep 2
 # 运行 SnapSync 主程序，传递设备名称参数
-ExecStart=@PROJECT_DIR@/.venv/bin/python -m snapsync.main %i
+ExecStart=@PROJECT_DIR@/.venv/bin/python -m snapsync.main sync %i
 # 工作目录
 WorkingDirectory=@PROJECT_DIR@
 # 用户和组
