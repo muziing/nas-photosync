@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+import snapsync.cache as cache_module
 from snapsync.cache import CachedPhoto, LocalCache, StorageInfo
 from snapsync.scanner import PhotoFile
 
@@ -350,6 +351,27 @@ class TestSSDDetection:
         with patch("subprocess.run", side_effect=Exception("unexpected error")):
             result = cache._detect_ssd()
             assert result is True  # 异常时默认 SSD
+
+    def test_detect_ssd_windows_returns_true(self, cache_dir, monkeypatch):
+        """Windows 下保守假设为 SSD，且不调用 findmnt"""
+        monkeypatch.setattr(cache_module, "IS_WINDOWS", True)
+        cache = LocalCache(str(cache_dir), max_cache_size_gb=10.0, check_ssd=True)
+
+        with patch("subprocess.run") as mock_run:
+            assert cache._detect_ssd() is True
+            mock_run.assert_not_called()
+
+    def test_detect_ssd_findmnt_missing(self, cache_dir, caplog):
+        """findmnt 不存在时默认 SSD，且不产生误导性警告"""
+        import logging
+
+        cache = LocalCache(str(cache_dir), max_cache_size_gb=10.0, check_ssd=False)
+
+        with caplog.at_level(logging.DEBUG):
+            with patch("subprocess.run", side_effect=FileNotFoundError("findmnt")):
+                assert cache._detect_ssd() is True
+
+        assert all(record.levelno < logging.WARNING for record in caplog.records)
 
     def test_cleanup_with_error(self, cache_dir):
         """测试清理缓存时出现错误"""

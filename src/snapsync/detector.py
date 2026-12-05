@@ -1,14 +1,26 @@
 """
 SD卡检测模块
 
-负责检测和识别相机SD卡
+负责检测和识别相机SD卡。
+
+平台差异：
+
+- POSIX：容量通过 :func:`shutil.disk_usage` 读取；卸载优先 ``udisksctl``，
+  再回退到 ``sudo umount``；挂载点查找使用 ``findmnt``；
+- Windows：不支持 ``mount`` / ``umount`` / ``findmnt``，相关方法只记录
+  明确提示并返回失败，不抛出异常。
 """
 
 import logging
+import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
+
+# 运行平台标识，便于测试替换
+IS_WINDOWS = sys.platform == "win32"
 
 
 class SDCardDetector:
@@ -73,32 +85,18 @@ class SDCardDetector:
         """
         检查挂载点容量
 
+        使用跨平台的 :func:`shutil.disk_usage` 读取总容量，避免依赖
+        POSIX 专属的 ``df`` 命令。
+
         Args:
             mount_point: 挂载点路径
 
         Returns:
-            (是否符合要求, 容量GB)
+            (是否符合要求, 容量GB)；读取失败时返回 ``(False, 0.0)``
         """
         try:
-            result = subprocess.run(
-                ["df", "-BG", str(mount_point)],
-                capture_output=True,
-                text=True,
-                check=True,
-            )
-
-            # 解析df输出
-            lines = result.stdout.strip().split("\n")
-            if len(lines) < 2:
-                return False, 0.0
-
-            # 获取总容量（第二列）
-            parts = lines[1].split()
-            if len(parts) < 2:
-                return False, 0.0
-
-            size_str = parts[1].rstrip("G")
-            size_gb = float(size_str)
+            total_bytes = shutil.disk_usage(mount_point).total
+            size_gb = total_bytes / (1024**3)
 
             is_valid = self.min_size_gb <= size_gb <= self.max_size_gb
             return is_valid, size_gb
@@ -109,15 +107,22 @@ class SDCardDetector:
 
     def mount_sd_card(self, device: str, mount_point: Path) -> bool:
         """
-        挂载SD卡
+        挂载SD卡（仅 POSIX）
 
         Args:
             device: 设备路径，如 /dev/sda1
             mount_point: 挂载点
 
         Returns:
-            是否成功
+            是否成功；Windows 或命令缺失时返回 False
         """
+        if IS_WINDOWS:
+            logger.warning(
+                "Windows 不支持通过 mount 命令挂载，请依赖系统自动挂载: %s",
+                device,
+            )
+            return False
+
         try:
             # 创建挂载点
             mount_point.mkdir(parents=True, exist_ok=True)
@@ -135,19 +140,27 @@ class SDCardDetector:
         except subprocess.CalledProcessError as e:
             logger.error(f"挂载失败: {e.stderr.decode()}")
             return False
+        except (FileNotFoundError, OSError) as e:
+            logger.error(f"挂载失败（命令不可用）: {e}")
+            return False
 
     def unmount_sd_card(self, mount_point: Path) -> bool:
         """
         卸载SD卡
 
-        优先使用 udisksctl（无需 sudo），失败时回退到 sudo umount
+        POSIX 下优先使用 udisksctl（无需 sudo），失败时回退到 sudo umount。
+        Windows 不支持自动卸载，只记录提示并返回 False，不抛出异常。
 
         Args:
             mount_point: 挂载点
 
         Returns:
-            是否成功
+            是否成功；Windows 或命令缺失时返回 False
         """
+        if IS_WINDOWS:
+            logger.info("Windows 不支持自动卸载 SD 卡: %s", mount_point)
+            return False
+
         # 优先尝试 udisksctl（无需 sudo）
         try:
             subprocess.run(
@@ -161,8 +174,8 @@ class SDCardDetector:
 
         except subprocess.CalledProcessError as e:
             logger.debug(f"udisksctl 卸载失败: {e.stderr.decode()}，尝试 sudo umount")
-        except FileNotFoundError:
-            logger.debug("udisksctl 未找到，尝试 sudo umount")
+        except (FileNotFoundError, OSError) as e:
+            logger.debug(f"udisksctl 不可用: {e}，尝试 sudo umount")
 
         # 回退到 sudo umount
         try:
@@ -176,17 +189,27 @@ class SDCardDetector:
         except subprocess.CalledProcessError as e:
             logger.error(f"卸载失败: {e.stderr.decode()}")
             return False
+        except (FileNotFoundError, OSError) as e:
+            logger.error(f"卸载失败（命令不可用）: {e}")
+            return False
 
     def find_mount_point(self, device_name: str) -> Path | None:
         """
-        根据设备名称查找挂载点
+        根据设备名称查找挂载点（仅 POSIX）
 
         Args:
             device_name: 设备名称，如 sda1
 
         Returns:
-            挂载点路径，如果未找到则返回 None
+            挂载点路径，如果未找到或平台不支持则返回 None
         """
+        if IS_WINDOWS:
+            logger.warning(
+                "Windows 不支持通过 findmnt 查找挂载点: %s",
+                device_name,
+            )
+            return None
+
         try:
             # 使用 findmnt 命令查找挂载点
             result = subprocess.run(
@@ -206,4 +229,7 @@ class SDCardDetector:
 
         except subprocess.CalledProcessError as e:
             logger.error(f"查找挂载点失败: {e}")
+            return None
+        except (FileNotFoundError, OSError) as e:
+            logger.error(f"查找挂载点失败（命令不可用）: {e}")
             return None

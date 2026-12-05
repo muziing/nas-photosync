@@ -2,11 +2,13 @@
 音频提示模块测试
 """
 
+import logging
 import subprocess
 from unittest.mock import MagicMock, patch
 
 import pytest
 
+import snapsync.audio as audio_module
 from snapsync.audio import AudioNotifier
 
 
@@ -118,3 +120,36 @@ class TestAudioNotifier:
         with patch.object(notifier, "_beep", side_effect=Exception("beep error")):
             # 不应该抛出异常，应该捕获并记录错误
             notifier._play_tones(tones)
+
+
+class TestWindowsAudio:
+    """Windows 提示音平台分支测试（mock）"""
+
+    def test_beep_uses_winsound_branch(self, monkeypatch):
+        """Windows 下调用 winsound 分支"""
+        notifier = AudioNotifier(use_pc_speaker=True)
+        monkeypatch.setattr(audio_module, "IS_WINDOWS", True)
+
+        with patch.object(notifier, "_beep_windows") as mock_beep:
+            notifier._beep(1000, 200)
+            mock_beep.assert_called_once_with(1000, 200)
+
+    def test_winsound_failure_is_silent(self, monkeypatch, caplog):
+        """winsound 失败时静默降级，不抛出异常"""
+        notifier = AudioNotifier(use_pc_speaker=True)
+        monkeypatch.setattr(audio_module, "IS_WINDOWS", True)
+
+        with patch.object(notifier, "_beep_windows", side_effect=OSError("no sound")):
+            with caplog.at_level(logging.DEBUG):
+                notifier._beep(1000, 200)
+
+        # 只记录 debug，不应产生 warning/error
+        assert all(record.levelno < logging.WARNING for record in caplog.records)
+
+    def test_play_success_does_not_raise_when_winsound_fails(self, monkeypatch):
+        """整段成功提示音在 winsound 失败时不影响主流程"""
+        notifier = AudioNotifier(use_pc_speaker=True)
+        monkeypatch.setattr(audio_module, "IS_WINDOWS", True)
+
+        with patch.object(notifier, "_beep_windows", side_effect=OSError("no sound")):
+            notifier.play_success()

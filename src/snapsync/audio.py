@@ -1,14 +1,26 @@
 """
 音频提示模块
 
-负责播放提示音，通知用户上传状态
+负责播放提示音，通知用户上传状态。
+
+平台差异：
+
+- Windows：使用 :mod:`winsound` 的 ``Beep``；不可用时静默降级；
+- POSIX：保留 ``beep`` 命令，失败时回退到向 ``/dev/console`` 写响铃字符。
+
+任何音频失败都只记录日志，不得影响同步主流程。
 """
 
+import importlib
 import logging
 import subprocess
+import sys
 import time
 
 logger = logging.getLogger(__name__)
+
+# 运行平台标识，便于测试替换
+IS_WINDOWS = sys.platform == "win32"
 
 
 class AudioNotifier:
@@ -68,7 +80,8 @@ class AudioNotifier:
                 self._beep(freq, int(duration * 1000))
                 time.sleep(0.05)  # 间隔50ms
             except Exception as e:
-                logger.error(f"播放音调失败: {e}")
+                # _beep 内部已处理平台差异，这里仅是最后的安全网
+                logger.debug(f"播放音调失败: {e}")
 
     def _beep(self, frequency: int, duration_ms: int) -> None:
         """
@@ -78,6 +91,14 @@ class AudioNotifier:
             frequency: 频率（Hz）
             duration_ms: 持续时间（毫秒）
         """
+        if IS_WINDOWS:
+            try:
+                self._beep_windows(frequency, duration_ms)
+            except Exception as e:
+                # Windows 无可用提示音时静默降级，只记录一次 debug
+                logger.debug(f"Windows 提示音播放失败: {e}")
+            return
+
         try:
             # 尝试使用beep命令（需要安装beep包）
             subprocess.run(
@@ -91,6 +112,19 @@ class AudioNotifier:
         except subprocess.CalledProcessError as e:
             logger.warning(f"beep命令失败: {e}")
             self._beep_fallback(frequency, duration_ms)
+
+    def _beep_windows(self, frequency: int, duration_ms: int) -> None:
+        """
+        Windows 下使用 ``winsound.Beep`` 播放提示音
+
+        延迟导入 ``winsound``，避免 POSIX 环境因缺少该模块而导入失败。
+
+        Args:
+            frequency: 频率（Hz）
+            duration_ms: 持续时间（毫秒）
+        """
+        winsound = importlib.import_module("winsound")
+        winsound.Beep(frequency, duration_ms)
 
     def _beep_fallback(self, frequency: int, duration_ms: int) -> None:
         """

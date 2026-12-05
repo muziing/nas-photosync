@@ -212,27 +212,20 @@ class TestScannerEdgeCases:
 class TestDetectorEdgeCases:
     """检测器边缘情况测试"""
 
-    def test_check_capacity_with_invalid_df_output(self, tmp_path):
-        """测试df命令输出无效"""
+    def test_check_capacity_with_disk_usage_error(self, tmp_path):
+        """测试 shutil.disk_usage 读取失败"""
         detector = SDCardDetector()
 
-        mock_result = MagicMock()
-        mock_result.stdout = "invalid output"
-        mock_result.returncode = 0
-
-        with patch("subprocess.run", return_value=mock_result):
+        with patch("shutil.disk_usage", side_effect=OSError("mount not found")):
             is_valid, size = detector._check_capacity(tmp_path)
             assert is_valid is False
             assert size == 0.0
 
-    def test_check_capacity_with_df_failure(self, tmp_path):
-        """测试df命令执行失败"""
+    def test_check_capacity_with_unexpected_error(self, tmp_path):
+        """测试容量检查出现未预期异常"""
         detector = SDCardDetector()
 
-        with patch(
-            "subprocess.run",
-            side_effect=subprocess.CalledProcessError(1, "df", stderr=b"error"),
-        ):
+        with patch("shutil.disk_usage", side_effect=RuntimeError("unexpected")):
             is_valid, size = detector._check_capacity(tmp_path)
             assert is_valid is False
             assert size == 0.0

@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+import snapsync.detector as detector_module
 from snapsync.detector import SDCardDetector
 
 
@@ -66,47 +67,39 @@ class TestSDCardDetector:
         assert result is False
 
     def test_check_capacity_valid(self, detector, tmp_path):
-        """测试容量检查 - 有效情况"""
-        # 模拟df命令输出
-        mock_result = MagicMock()
-        mock_result.stdout = (
-            "Filesystem      Size  Used Avail Use% Mounted on\n"
-            "/dev/sda1        60G   15G   46G  24% /mnt/sd"
-        )
-        mock_result.returncode = 0
+        """测试容量检查 - 有效情况（使用 shutil.disk_usage）"""
+        usage = MagicMock()
+        usage.total = 60 * 1024**3
 
-        with patch("subprocess.run", return_value=mock_result):
+        with (
+            patch("shutil.disk_usage", return_value=usage),
+            patch("subprocess.run") as mock_run,
+        ):
             is_valid, size = detector._check_capacity(tmp_path)
             assert is_valid is True
-            assert size == 60.0
+            assert size == pytest.approx(60.0)
+            # 容量检测不应再依赖 df 命令
+            mock_run.assert_not_called()
 
     def test_check_capacity_too_small(self, detector, tmp_path):
         """测试容量检查 - 太小"""
-        mock_result = MagicMock()
-        mock_result.stdout = (
-            "Filesystem      Size  Used Avail Use% Mounted on\n"
-            "/dev/sda1        16G   10G    6G  62% /mnt/sd"
-        )
-        mock_result.returncode = 0
+        usage = MagicMock()
+        usage.total = 16 * 1024**3
 
-        with patch("subprocess.run", return_value=mock_result):
+        with patch("shutil.disk_usage", return_value=usage):
             is_valid, size = detector._check_capacity(tmp_path)
             assert is_valid is False
-            assert size == 16.0
+            assert size == pytest.approx(16.0)
 
     def test_check_capacity_too_large(self, detector, tmp_path):
         """测试容量检查 - 太大"""
-        mock_result = MagicMock()
-        mock_result.stdout = (
-            "Filesystem      Size  Used Avail Use% Mounted on\n"
-            "/dev/sda1       512G  100G  412G  19% /mnt/sd"
-        )
-        mock_result.returncode = 0
+        usage = MagicMock()
+        usage.total = 512 * 1024**3
 
-        with patch("subprocess.run", return_value=mock_result):
+        with patch("shutil.disk_usage", return_value=usage):
             is_valid, size = detector._check_capacity(tmp_path)
             assert is_valid is False
-            assert size == 512.0
+            assert size == pytest.approx(512.0)
 
     def test_mount_sd_card_success(self, detector, tmp_path):
         """测试成功挂载SD卡"""
@@ -199,6 +192,12 @@ class TestSDCardDetector:
             assert second_call[0] == "sudo"
             assert "umount" in second_call
 
+    def test_unmount_sd_card_missing_commands(self, detector, tmp_path):
+        """udisksctl 与 sudo 都不存在时不抛出异常"""
+        with patch("subprocess.run", side_effect=FileNotFoundError):
+            result = detector.unmount_sd_card(tmp_path / "sd_card")
+            assert result is False
+
 
 class TestFindMountPoint:
     """find_mount_point 方法测试"""
@@ -262,3 +261,33 @@ class TestFindMountPoint:
             # 验证使用了正确的设备路径
             call_args = mock_run.call_args[0][0]
             assert "/dev/sdb2" in call_args
+
+
+class TestWindowsPlatformBranches:
+    """Windows 平台分支测试（在非 Windows 环境通过 mock 验证）"""
+
+    @pytest.fixture
+    def detector(self):
+        """创建检测器实例"""
+        return SDCardDetector(min_size_gb=30, max_size_gb=256)
+
+    def test_unmount_sd_card_unsupported(self, detector, tmp_path, monkeypatch):
+        """Windows 卸载返回 False 且不调用外部命令"""
+        monkeypatch.setattr(detector_module, "IS_WINDOWS", True)
+        with patch("subprocess.run") as mock_run:
+            assert detector.unmount_sd_card(tmp_path / "E") is False
+            mock_run.assert_not_called()
+
+    def test_mount_sd_card_unsupported(self, detector, tmp_path, monkeypatch):
+        """Windows 挂载返回 False 且不调用外部命令"""
+        monkeypatch.setattr(detector_module, "IS_WINDOWS", True)
+        with patch("subprocess.run") as mock_run:
+            assert detector.mount_sd_card("E:", tmp_path / "E") is False
+            mock_run.assert_not_called()
+
+    def test_find_mount_point_unsupported(self, detector, monkeypatch):
+        """Windows 查找挂载点返回 None 且不调用外部命令"""
+        monkeypatch.setattr(detector_module, "IS_WINDOWS", True)
+        with patch("subprocess.run") as mock_run:
+            assert detector.find_mount_point("E:") is None
+            mock_run.assert_not_called()
