@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 import shlex
 import subprocess
+import sys
 import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -21,6 +22,9 @@ from snapsync.remote import SSHConfig
 from snapsync.scanner import PhotoFile
 
 logger = logging.getLogger(__name__)
+
+# 运行平台标识，便于测试替换
+IS_WINDOWS = sys.platform == "win32"
 
 
 @dataclass
@@ -153,6 +157,68 @@ class NASUploader:
     # 单文件上传
     # ------------------------------------------------------------------
 
+    def _run_sftp_batch(
+        self, commands: list[str], timeout: int
+    ) -> subprocess.CompletedProcess[bytes]:
+        """
+        通过临时批处理文件执行 SFTP 命令
+
+        Args:
+            commands: SFTP 批处理命令列表（每行一条）
+            timeout: 超时时间（秒）
+
+        Returns:
+            ``subprocess.run`` 的执行结果
+        """
+        with tempfile.NamedTemporaryFile(
+            mode="w", suffix=".sftp", delete=False, encoding="utf-8"
+        ) as handle:
+            handle.write("\n".join(commands))
+            batch_file = handle.name
+
+        try:
+            return subprocess.run(
+                self._sftp_base_cmd
+                + ["-b", batch_file, f"{self.username}@{self.host}:"],
+                capture_output=True,
+                timeout=timeout,
+            )
+        finally:
+            Path(batch_file).unlink(missing_ok=True)
+
+    def _upload_one_sftp(
+        self, local_path: Path, remote_path: str
+    ) -> tuple[bool, str | None]:
+        """
+        使用 SFTP ``put`` 上传单个文件
+
+        Windows 下 ``scp`` 会把 ``C:\\...`` 中的冒号误认为远程主机分隔符，
+        因此单文件回退改用 SFTP 批处理，并把本地路径转换为 POSIX 形式。
+
+        Args:
+            local_path: 本地文件路径
+            remote_path: 远程目标路径（POSIX 风格）
+
+        Returns:
+            ``(是否成功, 错误信息)``
+        """
+        command = f'put "{local_path.as_posix()}" "{remote_path}"'
+        try:
+            result = self._run_sftp_batch([command], timeout=300)
+        except subprocess.TimeoutExpired:
+            return False, "上传超时"
+        except Exception as exc:
+            return False, str(exc)
+
+        if result.returncode != 0:
+            stderr = (
+                result.stderr.decode(errors="replace")
+                if isinstance(result.stderr, bytes)
+                else str(result.stderr)
+            )
+            return False, stderr
+        return True, None
+
     def _upload_one(
         self, local_path: Path, remote_filename: str
     ) -> tuple[bool, str | None]:
@@ -165,18 +231,24 @@ class NASUploader:
             self._ensure_remote_dir(self.remote_path)
             self._ensure_remote_dir(temp_dir)
 
-            scp_cmd = self._scp_base_cmd + [
-                str(local_path),
-                f"{self.username}@{self.host}:{temp_path}",
-            ]
-            result = subprocess.run(scp_cmd, capture_output=True, timeout=300)
-            if result.returncode != 0:
-                stderr = (
-                    result.stderr.decode(errors="replace")
-                    if isinstance(result.stderr, bytes)
-                    else str(result.stderr)
-                )
-                return False, stderr
+            if IS_WINDOWS:
+                # Windows 下禁用 scp，避免盘符冒号被解释为 host:path
+                ok, error = self._upload_one_sftp(local_path, temp_path)
+                if not ok:
+                    return False, error
+            else:
+                scp_cmd = self._scp_base_cmd + [
+                    str(local_path),
+                    f"{self.username}@{self.host}:{temp_path}",
+                ]
+                result = subprocess.run(scp_cmd, capture_output=True, timeout=300)
+                if result.returncode != 0:
+                    stderr = (
+                        result.stderr.decode(errors="replace")
+                        if isinstance(result.stderr, bytes)
+                        else str(result.stderr)
+                    )
+                    return False, stderr
 
             ok, error = self._move_temp_to_final(temp_path, final_path)
             if not ok:
@@ -221,25 +293,12 @@ class NASUploader:
 
         try:
             sftp_commands = [
-                f'put "{local_path}" "{temp_dir}/{remote_filename}"'
+                f'put "{local_path.as_posix()}" "{temp_dir}/{remote_filename}"'
                 for local_path, remote_filename in files
             ]
 
-            with tempfile.NamedTemporaryFile(
-                mode="w", suffix=".sftp", delete=False, encoding="utf-8"
-            ) as handle:
-                handle.write("\n".join(sftp_commands))
-                batch_file = handle.name
-
-            try:
-                result = subprocess.run(
-                    self._sftp_base_cmd
-                    + ["-b", batch_file, f"{self.username}@{self.host}:"],
-                    capture_output=True,
-                    timeout=600,
-                )
-            finally:
-                Path(batch_file).unlink(missing_ok=True)
+            # 本地路径统一使用 POSIX 分隔符，远程路径本身已是 POSIX 风格。
+            result = self._run_sftp_batch(sftp_commands, timeout=600)
 
             if result.returncode != 0:
                 stderr = (

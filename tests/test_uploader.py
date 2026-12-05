@@ -2,10 +2,12 @@
 上传模块测试
 """
 
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
 
+import snapsync.uploader as uploader_module
 from snapsync.scanner import PhotoFile
 from snapsync.uploader import NASUploader
 
@@ -132,6 +134,100 @@ class TestNASUploader:
                 sample_photo.path, "20261112_231637_810_DSC_0001.JPG"
             )
             assert result is False
+
+    def test_windows_upload_uses_sftp_instead_of_scp(
+        self, uploader, sample_photo, monkeypatch
+    ):
+        """Windows 单文件回退使用 sftp put，不调用 scp"""
+        monkeypatch.setattr(uploader_module, "IS_WINDOWS", True)
+        calls: list[list[str]] = []
+        batches: list[str] = []
+
+        def fake_run(cmd, **kwargs):
+            calls.append([str(part) for part in cmd])
+            result = MagicMock()
+            result.returncode = 0
+            result.stderr = b""
+            if "sftp" in cmd:
+                batch_path = Path(cmd[cmd.index("-b") + 1])
+                batches.append(batch_path.read_text(encoding="utf-8"))
+            return result
+
+        with patch("subprocess.run", side_effect=fake_run):
+            result = uploader.upload_file(
+                sample_photo.path, "20261112_231637_810_DSC_0001.JPG"
+            )
+
+        assert result is True
+        assert all(call[0] != "scp" for call in calls)
+        assert batches
+        batch = batches[0]
+        assert batch.startswith("put ")
+        assert sample_photo.path.as_posix() in batch
+        assert "20261112_231637_810_DSC_0001.JPG" in batch
+
+    def test_windows_sftp_upload_failure(self, uploader, sample_photo, monkeypatch):
+        """Windows sftp 上传失败时返回 stderr"""
+        monkeypatch.setattr(uploader_module, "IS_WINDOWS", True)
+
+        def fake_run(cmd, **kwargs):
+            result = MagicMock()
+            if "sftp" in cmd:
+                result.returncode = 1
+                result.stderr = b"sftp put failed"
+            else:
+                result.returncode = 0
+                result.stderr = b""
+            return result
+
+        with patch("subprocess.run", side_effect=fake_run):
+            ok, error = uploader._upload_one(
+                sample_photo.path, "20261112_231637_810_DSC_0001.JPG"
+            )
+
+        assert ok is False
+        assert error is not None
+        assert "sftp put failed" in error
+
+    def test_windows_sftp_path_with_spaces(self, uploader, tmp_path, monkeypatch):
+        """含空格的本地路径在 sftp 批处理中被正确引用且使用 POSIX 分隔符"""
+        monkeypatch.setattr(uploader_module, "IS_WINDOWS", True)
+        spaced_dir = tmp_path / "SD Card"
+        spaced_dir.mkdir()
+        local_path = spaced_dir / "DSC 0001.JPG"
+        local_path.write_bytes(b"fake_data")
+        batches: list[str] = []
+
+        def fake_run(cmd, **kwargs):
+            result = MagicMock()
+            result.returncode = 0
+            result.stderr = b""
+            if "sftp" in cmd:
+                batch_path = Path(cmd[cmd.index("-b") + 1])
+                batches.append(batch_path.read_text(encoding="utf-8"))
+            return result
+
+        with patch("subprocess.run", side_effect=fake_run):
+            assert uploader.upload_file(local_path, "renamed with space.JPG") is True
+
+        assert batches
+        batch = batches[0]
+        assert f'"{local_path.as_posix()}"' in batch
+        assert "\\" not in batch
+
+    def test_windows_sftp_upload_timeout(self, uploader, sample_photo, monkeypatch):
+        """Windows sftp 上传超时返回失败而不是抛异常"""
+        import subprocess
+
+        monkeypatch.setattr(uploader_module, "IS_WINDOWS", True)
+
+        with patch(
+            "subprocess.run", side_effect=subprocess.TimeoutExpired("sftp", 300)
+        ):
+            ok, error = uploader._upload_one(sample_photo.path, "renamed.JPG")
+
+        assert ok is False
+        assert error == "上传超时"
 
     def test_upload_files_batch(self, uploader, tmp_path):
         """测试批量上传"""

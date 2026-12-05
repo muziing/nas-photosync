@@ -16,11 +16,29 @@ import os
 import posixpath
 import shlex
 import subprocess
-from dataclasses import dataclass
+import sys
+import tempfile
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
 
 logger = logging.getLogger(__name__)
+
+# 运行平台标识，便于测试替换
+IS_WINDOWS = sys.platform == "win32"
+
+
+def _default_control_path() -> str:
+    """
+    计算 SSH 连接复用的控制套接字路径
+
+    使用跨平台临时目录，避免在非 Linux 系统上硬编码 ``/tmp``。
+    Windows 不会使用该路径（连接复用已禁用）。
+
+    Returns:
+        形如 ``<临时目录>/snapsync-ssh-%r@%h:%p`` 的字符串
+    """
+    return str(Path(tempfile.gettempdir()) / "snapsync-ssh-%r@%h:%p")
 
 
 @dataclass(frozen=True)
@@ -49,7 +67,7 @@ class SSHConfig:
     strict_host_key_checking: bool = True
     batch_mode: bool = True
     connect_timeout: int = 10
-    control_path: str = "/tmp/snapsync-ssh-%r@%h:%p"
+    control_path: str = field(default_factory=_default_control_path)
     control_persist: int = 60
 
     @property
@@ -72,13 +90,20 @@ class SSHConfig:
             "-o",
             "StrictHostKeyChecking="
             + ("yes" if self.strict_host_key_checking else "no"),
-            "-o",
-            "ControlMaster=auto",
-            "-o",
-            f"ControlPath={self.control_path}",
-            "-o",
-            f"ControlPersist={self.control_persist}",
         ]
+        # Windows 上的 OpenSSH 对 ControlMaster/ControlPath 支持不稳定，
+        # 且盘符路径与套接字路径容易产生歧义，因此只在 POSIX 平台启用连接复用。
+        if not IS_WINDOWS:
+            options.extend(
+                [
+                    "-o",
+                    "ControlMaster=auto",
+                    "-o",
+                    f"ControlPath={self.control_path}",
+                    "-o",
+                    f"ControlPersist={self.control_persist}",
+                ]
+            )
         if self.batch_mode:
             options.extend(["-o", "BatchMode=yes"])
         return options
@@ -140,6 +165,16 @@ class SSHConfig:
                 text=True,
                 timeout=10,
             )
+        except FileNotFoundError:
+            # ssh-keygen 通常随 OpenSSH Client 一起安装；此处给出可操作提示，
+            # 而不是笼统的“检查失败”。
+            logger.error(
+                "未找到 ssh-keygen，无法校验 known_hosts。"
+                "请安装 OpenSSH Client（Windows 可在“设置 → 应用 → 可选功能”中启用）。"
+                "目标主机: %s",
+                host_key,
+            )
+            return False
         except Exception as exc:  # pragma: no cover - 防御性分支
             logger.warning("检查 known_hosts 失败: %s", exc)
             return False

@@ -5,8 +5,10 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 from unittest.mock import patch
 
+import snapsync.remote as remote_module
 from snapsync.remote import LocalBackend, SSHConfig
 
 
@@ -76,6 +78,52 @@ class TestSSHConfig:
             strict_host_key_checking=False,
         )
         assert config.check_known_host() is True
+
+    def test_windows_disables_connection_multiplexing(self, monkeypatch):
+        """Windows 平台不生成 ControlMaster/ControlPath/ControlPersist"""
+        monkeypatch.setattr(remote_module, "IS_WINDOWS", True)
+        config = SSHConfig(
+            host="nas.local",
+            port=2222,
+            username="user",
+            key_path="~/.ssh/id_ed25519",
+        )
+
+        for cmd in (
+            config.ssh_base_cmd(),
+            config.scp_base_cmd(),
+            config.sftp_base_cmd(),
+        ):
+            assert not any("Control" in part for part in cmd)
+            # 安全相关选项必须保留
+            assert "StrictHostKeyChecking=yes" in cmd
+            assert "BatchMode=yes" in cmd
+
+    def test_control_path_uses_temp_directory(self, monkeypatch):
+        """ControlPath 默认基于跨平台临时目录，而非硬编码 /tmp"""
+        monkeypatch.setattr(remote_module.tempfile, "gettempdir", lambda: "/custom/tmp")
+        config = SSHConfig(
+            host="nas.local",
+            port=2222,
+            username="user",
+            key_path="~/.ssh/id_ed25519",
+        )
+        assert config.control_path == "/custom/tmp/snapsync-ssh-%r@%h:%p"
+
+    def test_check_known_host_ssh_keygen_missing(self, caplog):
+        """ssh-keygen 缺失时返回 False 并给出明确安装提示"""
+        config = SSHConfig(
+            host="nas.local",
+            port=2222,
+            username="user",
+            key_path="~/.ssh/id_ed25519",
+        )
+        with patch("subprocess.run", side_effect=FileNotFoundError("ssh-keygen")):
+            with caplog.at_level(logging.ERROR):
+                assert config.check_known_host() is False
+
+        assert "ssh-keygen" in caplog.text
+        assert "OpenSSH" in caplog.text
 
 
 class TestLocalBackend:
