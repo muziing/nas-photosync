@@ -1,0 +1,1278 @@
+# SnapSync 本地 `watch` 模式 — AI Agent 实施跟踪文档
+
+> 文档类型：实施跟踪 / 任务清单
+> 状态：Phase 1、Phase 2 已完成，待执行 Phase 3
+> 创建日期：2026-12-05
+> 最后更新：2026-12-05
+> 当前阶段：**Phase 2 — 已完成（DONE）**
+> 最终产物：`docs/watch-mode-design.md`（所有阶段完成后生成）
+
+---
+
+## 0. 给 AI Agent 的使用说明（必读）
+
+### 0.1 工作规则
+
+1. **每个 session 只执行一个阶段。** 不要在同一 session 中跨阶段实现，避免上下文过长。
+2. 开始工作前必须完整阅读本文件，尤其是“需求规格”“阶段详细任务”和“阶段状态”。
+3. 只修改当前阶段“涉及文件”中列出的文件。若确实需要跨阶段修改，先在本文件“决策记录”中说明原因，再动手。
+4. 不删除、不重写已完成阶段的历史记录，只追加和更新状态。
+5. 保持现有 udev / systemd / 手动 `sync` 行为兼容；新增功能不得破坏既有流程。
+6. 所有代码注释、文档、日志说明使用中文。
+7. 代码风格遵循项目现有配置：`ruff`（格式化与检查）、`mypy --strict`、`pytest`。
+8. 不允许使用 `StrictHostKeyChecking=no` 绕过主机密钥校验。
+9. Windows 相关行为必须通过平台分支实现，不能在模块顶层直接导入 Windows 专属模块。
+10. 没有真实 Windows 环境时，不得声称 Windows 功能“已验证”；只能标记为“单元测试已覆盖 / 实机待验证”。
+
+### 0.2 每个 session 的开始流程
+
+1. 阅读本文件。
+2. 找到用户指定的阶段；若用户没有指定，默认执行“阶段状态”中第一个 `TODO` 且依赖已 `DONE` 的阶段。
+3. 在“阶段状态”表中把该阶段改为 `IN_PROGRESS`，填写开始日期和执行者。
+4. 在“会话日志”中新增一行，状态先写 `IN_PROGRESS`。
+5. 只针对该阶段列出的任务开始实现。
+
+### 0.3 每个 session 的结束流程
+
+完成或阻塞后，必须执行以下操作：
+
+1. 运行该阶段的验收命令：
+   ```bash
+   uv sync
+   uv run pytest -q
+   uv run ruff check src tests
+   uv run ruff format --check src tests
+   uv run mypy src
+   ```
+   如有针对性测试，也一并运行并在日志中记录。
+2. 勾选已完成的任务。
+3. 更新“阶段状态”表：
+   - 全部完成且验收通过：`DONE`
+   - 有未完成项或环境限制：`BLOCKED`
+   - 仍在进行：`IN_PROGRESS`
+4. 更新“会话日志”：填写完成内容、修改文件、测试结果、遗留问题、下一阶段。
+5. 更新“文件变更索引”。
+6. 更新文首的“最后更新”和“当前阶段”。
+7. **停止工作，不要自动进入下一阶段。**
+
+### 0.4 会话日志模板
+
+在“会话日志”表中追加一行：
+
+```text
+| YYYY-MM-DD | Phase N | <agent/session> | DONE/BLOCKED/IN_PROGRESS | <一句话摘要> | <测试命令与结果> | <下一阶段或阻塞原因> |
+```
+
+如需补充细节，在该表下方追加：
+
+```markdown
+#### Session YYYY-MM-DD / Phase N
+
+- 完成内容：
+- 修改文件：
+- 测试结果：
+- 遗留问题：
+- 下一阶段建议：
+```
+
+### 0.5 推荐给 Agent 的启动提示
+
+```text
+请阅读 docs/watch-mode-tracking.md，只执行 Phase N。
+开始前更新阶段状态为 IN_PROGRESS；
+完成后运行该阶段验收命令，更新任务清单、阶段状态、会话日志和文件变更索引；
+不要开始下一阶段。
+```
+
+### 0.6 基线状态
+
+本文档创建时的项目基线：
+
+- 日期：2026-12-05
+- Python：3.12.3
+- 测试：`242 passed`
+- `uv run ruff check src tests`：通过
+- `uv run ruff format --check src tests`：通过
+- `uv run mypy src`：通过
+- 当前代码尚未包含任何 `watch` 功能。
+
+后续阶段若发现基线本身有问题，记录到“已知问题与风险”，不要静默忽略。
+
+---
+
+## 1. 目标与范围
+
+### 1.1 背景
+
+SnapSync 目前面向无头 Ubuntu 系统：
+
+- 由 udev 规则监听特定 USB 读卡器；
+- systemd 触发一次性同步服务；
+- 程序通过设备名查找挂载点，同步完成后卸载 SD 卡。
+
+这要求用户预先配置 udev 规则和 systemd 服务，不适合 Windows 电脑或普通桌面 Linux 电脑。
+
+### 1.2 目标
+
+新增一种**本地先启动、等待读卡器插入、同步一次、然后退出**的运行方式：
+
+```bash
+snapsync watch
+```
+
+要求：
+
+- Linux 与 Windows 同一版本交付；
+- Linux 普通用户无需 root；
+- Windows 普通用户无需安装 Windows 服务；
+- 复用现有同步、账本、扫描、缓存、上传逻辑；
+- 不破坏现有 udev / systemd 模式。
+
+### 1.3 非目标
+
+- 不做常驻循环、托盘 GUI、开机自启；
+- 不做 exe / 单文件打包；
+- 不做多张 SD 卡并行同步；
+- 不支持 PTP/MTP 相机协议，只支持挂载为磁盘的读卡器；
+- 不改 NAS 端账本格式；
+- 不做 NAS → 本地反向同步；
+- 不因本功能引入密码认证或关闭 SSH 主机密钥校验。
+
+### 1.4 已确认决策（需求基线 v1.0）
+
+| 编号 | 决策 |
+|---|---|
+| D-01 | 平台范围：Linux 与 Windows 同版交付 |
+| D-02 | 新入口：`snapsync watch` |
+| D-03 | 生命周期：只做单次，等待 → 同步 → 退出 |
+| D-04 | 启动时已插卡：默认立即处理 |
+| D-05 | 触发判定：`DCIM` 存在 + 容量在配置范围内即可 |
+| D-06 | 空卡：进入同步流程，报告“无照片”，退出 0 |
+| D-07 | Windows NAS 访问：依赖系统 OpenSSH Client |
+| D-08 | 操作锁被占用：阻塞等待释放后再同步 |
+| D-09 | 同步失败：不自动重试，退出 1 |
+| D-10 | 同步后卸载：`auto`（Linux 尝试，Windows 不操作） |
+| D-11 | 多张有效卡：处理排序第一张，其余记录忽略 |
+| D-12 | 超时：可选，默认无限等待 |
+| D-13 | 不提供 `--continuous`、`--skip-existing` |
+| D-14 | 不依赖 `psutil`、`pyudev`、`paramiko` 等新运行时依赖 |
+
+---
+
+## 2. 需求规格
+
+### 2.1 用户场景
+
+1. Linux 桌面用户打开终端，运行 `snapsync watch`，插入相机 SD 卡，程序同步后退出。
+2. Windows 用户打开 PowerShell 或双击启动脚本，运行 `snapsync watch`，插入读卡器，程序同步后退出。
+3. 用户启动程序时卡已经插好，程序立即处理。
+4. 用户插入普通 U 盘，程序忽略并继续等待。
+5. 用户插入空相机卡，程序识别为相机卡，报告无照片并退出 0。
+6. 用户不希望程序永久等待，使用 `--timeout` 在指定时间后退出。
+7. 用户已经有 udev/systemd 环境，继续使用原方式，不受影响。
+
+### 2.2 CLI 规格
+
+```bash
+snapsync watch
+snapsync watch --timeout 600
+snapsync watch --mount-point /media/user/SD_CARD
+snapsync watch --mount-point E:\
+snapsync watch --no-eject
+snapsync --config ~/snapsync.yaml watch
+snapsync watch --config ~/snapsync.yaml
+```
+
+参数：
+
+| 参数 | 默认 | 说明 |
+|---|---|---|
+| `--timeout SECONDS` | `0` | 等待有效卡的超时；`0` 表示无限 |
+| `--interval SECONDS` | 配置值 | 轮询间隔，覆盖 `watch.poll_interval_sec` |
+| `--mount-point PATH` | 无 | 只检查指定路径，不做平台枚举 |
+| `--no-eject` | 无 | 本次运行强制不卸载 |
+| `--config PATH` | 默认配置 | 建议同时支持放在子命令前后 |
+
+不提供 `--continuous`、`--skip-existing`、`--retry`。
+
+### 2.3 退出码
+
+| 退出码 | 含义 |
+|---|---|
+| 0 | 同步完成；包括没有新照片、空卡 |
+| 1 | 检测到卡但同步失败 |
+| 2 | 参数、配置或 OpenSSH 环境错误 |
+| 3 | `--timeout` 到期仍未检测到有效卡 |
+| 130 | 用户 Ctrl+C 中断 |
+
+### 2.4 配置规格
+
+新增/扩展配置：
+
+```yaml
+watch:
+  poll_interval_sec: 1.0        # 轮询间隔
+  settle_sec: 2.0               # 识别后等待挂载稳定的时间
+  timeout_sec: 0                # 0 = 无限等待
+  mount_roots: []               # 空 = 使用平台默认挂载根目录
+  include_fixed_drives: false   # 仅 Windows：是否接受固定盘
+
+sd_card:
+  eject_after_sync: auto        # auto / always / never
+```
+
+约定：
+
+- `watch.mount_roots` 为空时由平台代码计算默认根目录；
+- `watch.include_fixed_drives` 只影响 Windows；
+- `eject_after_sync: auto`：Linux 尝试 `udisksctl unmount`，Windows 不操作；
+- 配置加载继续使用现有深度合并机制，旧配置自动补齐新字段。
+
+### 2.5 行为规格
+
+#### FR-01 启动预检
+
+- 检查 `ssh`、`sftp`、`ssh-keygen` 是否存在；
+- 检查配置的 SSH 私钥是否存在；
+- 检查 `known_hosts` 是否存在；
+- 命令缺失：退出 2，并给出安装提示；
+- 私钥或 `known_hosts` 缺失：启动时警告，真正同步时失败退出 1；
+- 预检不得访问网络，不得要求 NAS 在线。
+
+#### FR-02 启动扫描
+
+- 启动后立即扫描候选卷；
+- 不区分“启动前已插卡”和“启动后插卡”；
+- 发现有效卡后进入稳定等待，然后同步。
+
+#### FR-03 轮询
+
+- 未发现有效卡时，每隔 `poll_interval_sec` 重新扫描；
+- 空闲时只记录一次“等待 SD 卡”日志，避免刷屏；
+- 轮询实现不得依赖 systemd、udev、`findmnt` 或 Windows 服务。
+
+#### FR-04 候选卷发现
+
+Linux：
+
+- 默认根目录：当前用户的 `/media/<user>`、`/run/media/<user>`、`/mnt`；
+- 同时考虑 `watch.mount_roots`、`sd_card.mount_point`；
+- 只检查根目录的直接子目录；
+- 目录不存在或权限不足时跳过；
+- 不执行 `mount` / `sudo`。
+
+Windows：
+
+- 使用 `ctypes` 调用 `GetLogicalDrives()` 和 `GetDriveTypeW()`；
+- 默认只接受 `DRIVE_REMOVABLE`；
+- `watch.include_fixed_drives: true` 时也接受固定盘；
+- 盘符形式为 `E:\`；
+- 不依赖 `findmnt`、`df`、`udisksctl`、`sudo`。
+
+#### FR-05 触发判定
+
+- 存在 `DCIM` 目录；
+- 卷容量在 `sd_card.min_size_gb` 与 `sd_card.max_size_gb` 之间；
+- **不要求**至少有一张匹配照片；
+- 空卡进入同步流程，由扫描阶段报告“无照片”。
+
+为兼容 udev 模式：
+
+- `detect_camera_sd_card(mount_point, require_photos=True)` 保持默认行为；
+- `watch` 使用 `require_photos=False`；
+- 现有 udev 流程仍要求有照片。
+
+#### FR-06 稳定等待
+
+- 首次识别到有效卡后等待 `settle_sec`；
+- 再次确认 `DCIM`、容量仍有效；
+- 确认后开始同步；
+- 若等待期间卡被拔出，回到轮询状态，不退出。
+
+#### FR-07 单次同步
+
+- 只处理一张卡；
+- 多张有效卡时按路径排序取第一张；
+- 其余卡记录 `info` 日志后忽略；
+- 同步完成后退出，不继续等待下一张。
+
+#### FR-08 操作锁
+
+- 空闲等待时不持有操作锁；
+- 同步期间使用现有 `operation_lock`；
+- 锁被占用时阻塞等待，并记录“等待其他任务结束”；
+- Ctrl+C 可中断等待；
+- 锁机制必须跨平台。
+
+#### FR-09 同步结果与退出
+
+- 调用重构后的 `run()`，使用明确挂载点；
+- `run()` 返回结构化结果；
+- 上传全部成功、无新照片、空卡：退出 0；
+- NAS 不可达、认证失败、上传失败、读卡失败：退出 1；
+- 配置/参数/OpenSSH 命令缺失：退出 2；
+- 超时无卡：退出 3。
+
+#### FR-10 卸载策略
+
+- `eject_after_sync: auto`：
+  - Linux 尝试 `udisksctl unmount -p <mount_point>`；
+  - 失败只记录日志，不调用 `sudo umount`；
+  - Windows 不执行卸载/弹出。
+- `always`：按平台能力尝试，失败记录日志。
+- `never`：不卸载。
+- CLI `--no-eject` 覆盖配置。
+
+#### FR-11 日志与提示
+
+- 启动、预检、等待、识别、稳定等待、同步、退出均有明确日志；
+- 轮询未发现卡时不得每秒打印 INFO；
+- 成功/失败提示音保持现有语义；
+- Windows 使用 `winsound` 或静默降级；
+- 音频失败不得影响同步结果。
+
+#### FR-12 Ctrl+C
+
+- 捕获 `KeyboardInterrupt`；
+- 记录“用户中断”；
+- 返回 130；
+- 不留下损坏的锁文件或临时状态。
+
+### 2.6 平台适配需求
+
+#### Linux
+
+- 无 root 运行；
+- 不依赖 systemd/udev；
+- 桌面自动挂载（udisks2）场景可直接工作；
+- 保留现有 udev/systemd 脚本和行为。
+
+#### Windows
+
+- 不因 `fcntl`、`os.uname`、`df`、`findmnt`、`udisksctl`、`sudo`、`beep`、`/dev/console` 崩溃；
+- `ZoneInfo` 必须有 IANA 时区数据；
+- 文件锁可用；
+- OpenSSH Client 可用时能完成 NAS 访问；
+- 盘符路径、含空格路径正确传递；
+- 不自动卸载/弹出 SD 卡。
+
+### 2.7 兼容性需求
+
+- `snapsync` 无参数仍默认 `sync`；
+- `snapsync sync`、`snapsync sync sda1` 行为保持；
+- udev 模板服务继续可安装、可运行；
+- 现有账本、数据库、日志位置不变；
+- 现有测试必须继续通过。
+
+### 2.8 非功能需求
+
+- 空闲轮询 CPU 占用低；
+- 每次轮询不得完整遍历整张 SD 卡；
+- 检测实现应短路；
+- 日志中文、可读；
+- 代码通过 `ruff`、`mypy --strict`、`pytest`；
+- 不引入新的强制系统级依赖（Windows OpenSSH 是文档化前置条件）。
+
+### 2.9 验收矩阵
+
+| 编号 | 场景 | 期望 |
+|---|---|---|
+| AC-01 | 无卡启动，随后插入有效卡 | 检测、同步、退出 0 |
+| AC-02 | 启动时卡已插入 | 直接同步，退出 0 |
+| AC-03 | 插入普通 U 盘 | 忽略，继续等待 |
+| AC-04 | 插入空相机卡 | 进入同步，报告无照片，退出 0 |
+| AC-05 | 同时插入两张有效卡 | 处理第一张，记录忽略另一张 |
+| AC-06 | NAS 不可达 | 退出 1，日志明确 |
+| AC-07 | 同步中卡被拔出 | 退出 1，日志明确 |
+| AC-08 | `--timeout` 到期无卡 | 退出 3 |
+| AC-09 | 等待期间执行 `status` | 不被阻塞 |
+| AC-10 | 锁被审计任务占用 | 等待释放后同步 |
+| AC-11 | `--mount-point` 指定目录 | 只检查该目录 |
+| AC-12 | Windows 盘符 `E:\` | 识别、同步正常 |
+| AC-13 | Windows 含空格路径 | 上传命令路径正确 |
+| AC-14 | Windows 无 OpenSSH | 启动退出 2，提示安装 |
+| AC-15 | 现有 udev/systemd 流程 | 回归通过 |
+
+---
+
+## 3. 设计约束与模块规划
+
+### 3.1 目标模块
+
+新增：
+
+- `src/snapsync/results.py`：同步结果与状态枚举；
+- `src/snapsync/mounts.py`：Linux/Windows 候选卷发现；
+- `src/snapsync/watch.py`：单次等待、稳定判断、锁等待、调用同步；
+- `tests/test_results.py`、`tests/test_mounts.py`、`tests/test_watch.py`。
+
+改造：
+
+- `src/snapsync/locking.py`：跨平台文件锁；
+- `src/snapsync/ledger.py`：跨平台主机 ID；
+- `src/snapsync/detector.py`：容量检测、识别参数、平台卸载；
+- `src/snapsync/audio.py`：跨平台提示音；
+- `src/snapsync/cache.py`：SSD 检测平台化（低优先级）；
+- `src/snapsync/main.py`：`run()` 参数、返回值、退出语义；
+- `src/snapsync/cli.py`：`watch` 子命令、退出码；
+- `src/snapsync/config.py`：`watch` 配置、`eject_after_sync`；
+- `src/snapsync/remote.py`：Windows SSH 选项；
+- `src/snapsync/uploader.py`：Windows 单文件回退；
+- `pyproject.toml` / `uv.lock`：`tzdata`；
+- `README.md`：用户文档；
+- `scripts/`：可选 Windows 启动脚本。
+
+### 3.2 关键接口草案
+
+`results.py`：
+
+```python
+class SyncStatus(Enum):
+    SUCCESS = "success"                  # 上传成功或无新照片
+    NO_PHOTOS = "no_photos"              # 卡内没有匹配照片
+    NOT_CAMERA_CARD = "not_camera_card"
+    MOUNT_NOT_FOUND = "mount_not_found"
+    NAS_UNREACHABLE = "nas_unreachable"
+    HOST_KEY_MISSING = "host_key_missing"
+    UPLOAD_FAILED = "upload_failed"
+    ERROR = "error"
+
+
+@dataclass
+class SyncResult:
+    status: SyncStatus
+    uploaded: int = 0
+    failed: int = 0
+    message: str = ""
+    mount_point: Path | None = None
+
+    @property
+    def exit_code(self) -> int:
+        """0 表示同步完成（含无照片），1 表示失败"""
+```
+
+`main.run()` 草案：
+
+```python
+def run(
+    device_name: str | None = None,
+    config_path: str | None = None,
+    *,
+    mount_point: Path | None = None,
+    require_photos: bool = True,
+) -> SyncResult:
+    ...
+```
+
+约束：
+
+- 新增的 `mount_point` 与 `require_photos` 使用 keyword-only 参数，保持现有位置参数兼容；
+- `device_name` 与 `mount_point` 互斥；
+- 显式 `mount_point` 时不再调用 `find_mount_point()`；
+- 现有调用方不传新参数时行为不变；
+- `cmd_sync` 根据 `result.exit_code` 返回；
+- `watch` 根据 `result.exit_code` 决定退出码。
+
+`mounts.py` 草案：
+
+```python
+def list_candidate_mounts(config: Config) -> list[Path]:
+    """返回当前平台的候选挂载点，已排序、去重。"""
+```
+
+`watch.py` 草案：
+
+```python
+def watch_once(
+    config: Config,
+    *,
+    mount_point: Path | None = None,
+    timeout: float | None = None,
+    interval: float | None = None,
+    eject: bool | None = None,
+) -> int:
+    """单次等待并同步，返回进程退出码。"""
+```
+
+### 3.3 识别语义拆分
+
+- `detect_camera_sd_card(mount_point, require_photos=True)`：
+  - `require_photos=True`：现有 udev 语义，必须至少有一张照片；
+  - `require_photos=False`：watch 语义，只要求 `DCIM` + 容量；
+  - 实现内部先检查 `DCIM` 和容量，再按需检查照片；
+  - 检查照片时使用短路，不要完整 `list()` 全部文件。
+
+### 3.4 锁策略
+
+- 保留 `operation_lock(config, blocking=True/False)` API；
+- POSIX 使用 `fcntl.flock`；
+- Windows 使用 `msvcrt.locking`；
+- Windows 阻塞模式由代码循环重试实现，避免依赖平台默认重试次数；
+- 锁文件内容中的 PID 写入属于辅助信息，Windows 下失败可忽略；
+- 锁文件权限测试在 Windows 上应跳过。
+
+### 3.5 卸载策略
+
+- `auto`、`always`、`never` 三值；
+- 平台能力由 `detector` 提供；
+- Windows 平台函数返回“不支持”，不抛异常；
+- Linux 只尝试 `udisksctl`，watch 模式不使用 `sudo`；
+- 原 udev 模式的卸载行为在 Phase 3 中明确并测试。
+
+### 3.6 SSH 策略
+
+- 继续使用系统 `ssh` / `sftp` / `ssh-keygen`；
+- Windows 下关闭 `ControlMaster` / `ControlPath`；
+- Windows 下单文件回退使用 `sftp put`，避免 `scp` 盘符冒号歧义；
+- 远程路径始终使用 POSIX 风格；
+- 本地路径在 sftp 命令中使用 `Path.as_posix()`；
+- 保持 `StrictHostKeyChecking=yes` 和 `BatchMode=yes` 默认。
+
+---
+
+## 4. 阶段总览
+
+| 阶段 | 名称 | 依赖 | 主要范围 | 预计规模 |
+|---|---|---|---|---|
+| Phase 1 | 跨平台基础：文件锁、主机 ID、时区数据 | 无 | `locking.py`、`ledger.py`、`pyproject.toml` | 小 |
+| Phase 2 | 设备与提示适配：容量、卸载、音频、SSD 检测 | Phase 1 | `detector.py`、`audio.py`、`cache.py` | 中 |
+| Phase 3 | 同步核心结果化：`run()` 返回结果、退出码、卸载策略 | Phase 2 | `results.py`、`main.py`、`cli.py`、`config.py` | 中 |
+| Phase 4 | 挂载发现与识别拆分 | Phase 3 | `mounts.py`、`detector.py`、`config.py` | 中 |
+| Phase 5 | `watch` 单次流程与 CLI | Phase 4 | `watch.py`、`cli.py`、`config.py`、`README.md` | 大 |
+| Phase 6 | Windows SSH 加固 | Phase 5 | `remote.py`、`uploader.py` | 中 |
+| Phase 7 | 集成测试、用户文档、启动脚本 | Phase 6 | `tests/`、`README.md`、`scripts/` | 中 |
+| Phase 8 | Windows 实机验证与最终设计文档 | Phase 7 + Windows 环境 | `docs/watch-mode-design.md`、`README.md` | 文档为主 |
+
+> 一个 session 只做一个阶段。Phase 8 若无 Windows 实机环境，应标记为 `BLOCKED`，不得伪造验证结果。
+
+---
+
+## 5. 阶段详细任务
+
+### Phase 1 — 跨平台基础：文件锁、主机 ID、时区数据
+
+**目标**：让 SnapSync 在 Windows 上至少能导入、启动，并具备可用的跨平台文件锁和时区数据。
+
+**依赖**：无。
+
+**任务清单**：
+
+- [x] 重构 `src/snapsync/locking.py`：
+  - [x] 保留 `lock_path()`、`operation_lock()`、`LockBusyError` 公共 API；
+  - [x] POSIX 分支保持 `fcntl.flock` 行为；
+  - [x] Windows 分支使用 `msvcrt.locking`；
+  - [x] Windows 非阻塞冲突转为 `LockBusyError`；
+  - [x] Windows 阻塞模式循环重试，允许 Ctrl+C；
+  - [x] 锁文件权限调整失败时只记录 debug；
+- [x] 修改 `src/snapsync/ledger.py`：
+  - [x] `os.uname().nodename` 改为 `platform.node()`；
+  - [x] 空主机名使用 `socket.gethostname()` 或 `"unknown"` 兜底；
+- [x] 修改 `pyproject.toml`：
+  - [x] 增加 `tzdata`（建议 marker：`sys_platform == 'win32'`）；
+  - [x] 更新 `uv.lock`；
+- [x] 测试：
+  - [x] 保留并更新 `tests/test_locking.py`；
+  - [x] Windows 专属测试使用 `pytest.mark.skipif`，非 Windows 跳过；
+  - [x] 增加主机 ID 跨平台测试；
+  - [x] 增加 `ZoneInfo("Asia/Shanghai")` 可用性测试或环境检查；
+- [x] 更新本跟踪文档。
+
+**涉及文件**：
+
+- `src/snapsync/locking.py`
+- `src/snapsync/ledger.py`
+- `pyproject.toml`
+- `uv.lock`
+- `tests/test_locking.py`
+- `tests/test_ledger.py`
+- `docs/watch-mode-tracking.md`
+
+**验收标准**：
+
+- Linux 上 242+ 测试全部通过；
+- `ruff`、`mypy` 通过；
+- 现有锁行为不变；
+- Windows 上 `python -c "import snapsync.cli"` 不因 `fcntl` 失败；
+- Windows 文件锁测试在真实 Windows 或 Windows CI 上通过。
+
+**本阶段不做**：
+
+- 不改 `detector.py`、`audio.py`、`cache.py`；
+- 不新增 `watch`；
+- 不改 CLI。
+
+---
+
+### Phase 2 — 设备与提示适配：容量、卸载、音频、SSD 检测
+
+**目标**：清除设备检测、卸载、提示音和 SSD 检测中的 POSIX 硬依赖。
+
+**依赖**：Phase 1 `DONE`。
+
+**任务清单**：
+
+- [x] `src/snapsync/detector.py`：
+  - [x] `_check_capacity()` 改用 `shutil.disk_usage(mount_point).total`；
+  - [x] 保持 GB 计算和 `min_size_gb` / `max_size_gb` 语义；
+  - [x] 保留异常兜底，失败返回 `(False, 0.0)`；
+  - [x] `unmount_sd_card()` 平台化：
+    - [x] POSIX 优先 `udisksctl`；
+    - [x] 通过参数或独立平台函数保留 `sudo umount` 回退能力，具体策略在 Phase 3 接入；
+    - [x] Windows 返回“不支持”，不抛异常；
+    - [x] 任何命令不存在都不得产生未捕获异常；
+  - [x] `mount_sd_card()` / `find_mount_point()` 在 Windows 上给出明确不支持信息，不崩溃；
+- [x] `src/snapsync/audio.py`：
+  - [x] Windows 使用 `winsound.Beep`；
+  - [x] Windows 不可用时静默降级；
+  - [x] Linux 保留 `beep` 和现有回退；
+  - [x] 音频失败只记录一次 warning/debug，不影响主流程；
+  - [x] 对外方法签名不变；
+- [x] `src/snapsync/cache.py`：
+  - [x] `_detect_ssd()` 平台化；
+  - [x] Windows 无可检测信息时保守返回 `True`；
+  - [x] 不因 `findmnt` 不存在产生误导性 warning；
+- [x] 测试：
+  - [x] 更新 `tests/test_detector.py` 中 `df` mock 为 `shutil.disk_usage` mock；
+  - [x] 更新 `tests/test_edge_cases.py` 相关容量测试；
+  - [x] 增加 Windows 平台分支 mock 测试；
+  - [x] 更新 `tests/test_audio.py`；
+  - [x] 更新 `tests/test_cache.py`；
+- [x] 更新本跟踪文档。
+
+**涉及文件**：
+
+- `src/snapsync/detector.py`
+- `src/snapsync/audio.py`
+- `src/snapsync/cache.py`
+- `tests/test_detector.py`
+- `tests/test_edge_cases.py`
+- `tests/test_audio.py`
+- `tests/test_cache.py`
+- `docs/watch-mode-tracking.md`
+
+**验收标准**：
+
+- Linux 全部测试通过；
+- 容量检测不再调用 `df`；
+- Windows 上卸载路径不抛未捕获异常；
+- 音频模块在无 `beep` 环境下不导致同步失败；
+- `ruff`、`mypy` 通过。
+
+**本阶段不做**：
+
+- 不实现 `eject_after_sync` 配置策略（Phase 3）；
+- 不实现 watch 识别拆分（Phase 4）；
+- 不新增 `mounts.py`。
+
+---
+
+### Phase 3 — 同步核心结果化：`run()` 返回结果、退出码、卸载策略
+
+**目标**：让同步主流程可以被程序化调用，并向上返回明确结果；同时落地 `eject_after_sync` 配置。
+
+**依赖**：Phase 2 `DONE`。
+
+**任务清单**：
+
+- [ ] 新增 `src/snapsync/results.py`：
+  - [ ] `SyncStatus` 枚举；
+  - [ ] `SyncResult` dataclass；
+  - [ ] `exit_code` 属性；
+  - [ ] 单元测试；
+- [ ] 修改 `src/snapsync/main.py`：
+  - [ ] `run()` 增加 keyword-only 参数 `mount_point: Path | None = None`；
+  - [ ] `run()` 增加 keyword-only 参数 `require_photos: bool = True`；
+  - [ ] `device_name` 与 `mount_point` 互斥校验；
+  - [ ] 显式挂载点时跳过 `find_mount_point()`；
+  - [ ] 每个返回路径映射到 `SyncResult`；
+  - [ ] 保留日志、提示音、账本、缓存逻辑；
+  - [ ] 同步完成后按配置执行卸载；
+  - [ ] 卸载移入受控的 `finally` 或统一出口，避免早退跳过；
+  - [ ] 未预期异常记录日志并返回 `ERROR`；
+- [ ] 修改 `src/snapsync/detector.py`：
+  - [ ] `detect_camera_sd_card(mount_point, require_photos=True)`；
+  - [ ] `require_photos=False` 时只检查 `DCIM` + 容量；
+  - [ ] 保留 udev 默认语义；
+- [ ] 修改 `src/snapsync/cli.py`：
+  - [ ] `cmd_sync` 使用 `run()` 返回值决定退出码；
+  - [ ] 失败时返回值非 0；
+- [ ] 修改 `src/snapsync/config.py`：
+  - [ ] `sd_card.eject_after_sync` 默认 `auto`；
+  - [ ] 校验合法值 `auto/always/never`；
+- [ ] 测试：
+  - [ ] 新增 `tests/test_results.py`；
+  - [ ] 更新 `tests/test_main.py`：成功、无新照片、无卡、NAS 失败、账本失败、上传失败、显式挂载点、卸载策略；
+  - [ ] 更新 `tests/test_cli.py`：`sync` 失败返回 1；
+  - [ ] 更新 `tests/test_detector.py`：`require_photos` 两种语义；
+  - [ ] 更新 `tests/test_config.py`：新配置默认值；
+- [ ] 更新本跟踪文档。
+
+**涉及文件**：
+
+- `src/snapsync/results.py`（新增）
+- `src/snapsync/main.py`
+- `src/snapsync/detector.py`
+- `src/snapsync/cli.py`
+- `src/snapsync/config.py`
+- `tests/test_results.py`（新增）
+- `tests/test_main.py`
+- `tests/test_cli.py`
+- `tests/test_detector.py`
+- `tests/test_config.py`
+- `docs/watch-mode-tracking.md`
+
+**验收标准**：
+
+- `snapsync sync` 在 NAS 不可达、上传失败时返回 1；
+- 无新照片、空卡返回 0；
+- 显式 `mount_point` 不调用 `find_mount_point()`；
+- udev 默认 `require_photos=True` 行为不变；
+- `eject_after_sync` 三值行为有测试；
+- Linux 全部测试通过；`ruff`、`mypy` 通过。
+
+**本阶段不做**：
+
+- 不新增 `watch` 子命令；
+- 不新增 `mounts.py`；
+- 不做 Windows SSH 加固。
+
+---
+
+### Phase 4 — 挂载发现与识别拆分
+
+**目标**：实现 Linux/Windows 候选挂载点发现，并让 watch 使用“DCIM + 容量”识别语义。
+
+**依赖**：Phase 3 `DONE`。
+
+**任务清单**：
+
+- [ ] 新增 `src/snapsync/mounts.py`：
+  - [ ] `list_candidate_mounts(config) -> list[Path]`；
+  - [ ] Linux 默认根目录：
+    - [ ] `/media/<current_user>`；
+    - [ ] `/run/media/<current_user>`；
+    - [ ] `/mnt`；
+  - [ ] 合并 `watch.mount_roots`；
+  - [ ] 合并 `sd_card.mount_point`；
+  - [ ] 只扫描直接子目录；
+  - [ ] 去重、排序、忽略不存在/无权限目录；
+  - [ ] Windows 使用 `ctypes`：
+    - [ ] `GetLogicalDrives()`；
+    - [ ] `GetDriveTypeW()`；
+    - [ ] 默认 `DRIVE_REMOVABLE`；
+    - [ ] `include_fixed_drives` 时包含 `DRIVE_FIXED`；
+    - [ ] 返回 `Path("E:\\")` 形式；
+  - [ ] 平台分支不得在 Linux 导入 Windows 专属模块；
+- [ ] 修改 `src/snapsync/config.py`：
+  - [ ] 增加 `watch.poll_interval_sec`、`settle_sec`、`timeout_sec`、`mount_roots`、`include_fixed_drives` 默认值；
+- [ ] 修改 `src/snapsync/detector.py`：
+  - [ ] 确认 `require_photos=False` 可用于 watch；
+  - [ ] 照片检查短路，避免完整遍历；
+- [ ] 测试：
+  - [ ] 新增 `tests/test_mounts.py`；
+  - [ ] Linux 临时目录模拟挂载根；
+  - [ ] Windows 盘符枚举通过 monkeypatch `ctypes` 测试；
+  - [ ] 无权限/不存在目录；
+  - [ ] 多根目录去重排序；
+  - [ ] 更新 `tests/test_config.py`；
+  - [ ] 更新 `tests/test_detector.py` 的短路测试；
+- [ ] 更新本跟踪文档。
+
+**涉及文件**：
+
+- `src/snapsync/mounts.py`（新增）
+- `src/snapsync/detector.py`
+- `src/snapsync/config.py`
+- `tests/test_mounts.py`（新增）
+- `tests/test_detector.py`
+- `tests/test_config.py`
+- `docs/watch-mode-tracking.md`
+
+**验收标准**：
+
+- Linux 临时根目录能被发现并排序；
+- Windows 枚举逻辑可在非 Windows 上用 mock 测试；
+- watch 所需识别不要求照片；
+- 现有 udev 识别不变；
+- `ruff`、`mypy`、测试通过。
+
+**本阶段不做**：
+
+- 不实现 watch 主循环；
+- 不新增 CLI；
+- 不改 SSH。
+
+---
+
+### Phase 5 — `watch` 单次流程与 CLI
+
+**目标**：交付可用的 `snapsync watch`：等待、识别、稳定、锁定、同步、退出。
+
+**依赖**：Phase 4 `DONE`。
+
+**任务清单**：
+
+- [ ] 新增 `src/snapsync/watch.py`：
+  - [ ] `watch_once(...) -> int`；
+  - [ ] 启动预检（OpenSSH 命令、密钥、known_hosts）；
+  - [ ] 启动立即扫描候选卷；
+  - [ ] `--mount-point` 模式只检查指定路径；
+  - [ ] 轮询间隔、超时、Ctrl+C；
+  - [ ] 首次识别后 `settle_sec` 二次确认；
+  - [ ] 多卡排序取第一张并记录忽略；
+  - [ ] 空闲等待不持锁；
+  - [ ] 同步期间 `operation_lock(blocking=True)`；
+  - [ ] 调用 `run(mount_point=..., require_photos=False)`；
+  - [ ] 根据 `SyncResult.exit_code` 返回；
+  - [ ] 按 `--no-eject` / 配置执行卸载；
+  - [ ] 不刷屏日志；
+- [ ] 修改 `src/snapsync/cli.py`：
+  - [ ] 增加 `watch` 子命令；
+  - [ ] `--timeout`、`--interval`、`--mount-point`、`--no-eject`；
+  - [ ] 支持 `snapsync watch --config ...` 或文档明确写法；
+- [ ] 修改 `src/snapsync/config.py`：
+  - [ ] `watch` 配置读取；
+  - [ ] 配置值校验与默认值；
+- [ ] 修改 `README.md`：
+  - [ ] 增加 `watch` 使用说明；
+  - [ ] 说明单次语义；
+  - [ ] 说明退出码；
+- [ ] 测试：
+  - [ ] 新增 `tests/test_watch.py`；
+  - [ ] 无卡 → 超时退出 3；
+  - [ ] 启动已有卡 → 同步一次退出 0；
+  - [ ] 插入后识别 → 同步；
+  - [ ] 普通 U 盘忽略；
+  - [ ] 空卡进入同步并退出 0；
+  - [ ] 多卡只处理第一张；
+  - [ ] 锁被占用 → 等待后同步；
+  - [ ] 同步失败 → 退出 1；
+  - [ ] `--mount-point` 只检查指定路径；
+  - [ ] Ctrl+C → 130；
+  - [ ] 不要真实 sleep，注入/ mock 时间与 sleep；
+- [ ] 更新本跟踪文档。
+
+**涉及文件**：
+
+- `src/snapsync/watch.py`（新增）
+- `src/snapsync/cli.py`
+- `src/snapsync/config.py`
+- `README.md`
+- `tests/test_watch.py`（新增）
+- `tests/test_cli.py`
+- `tests/test_config.py`
+- `docs/watch-mode-tracking.md`
+
+**验收标准**：
+
+- Linux 上可使用 `snapsync watch --mount-point <临时DCIM目录>` 完成一次同步（NAS 可 mock 或用现有 e2e 环境）；
+- 等待期间 `snapsync status` 不被阻塞；
+- 单次退出码符合规格；
+- 单元测试覆盖 AC-01、AC-02、AC-03、AC-04、AC-05、AC-06、AC-07、AC-08、AC-09、AC-10、AC-11、AC-15；
+- `ruff`、`mypy`、测试通过。
+
+**本阶段不做**：
+
+- 不做 Windows SSH 加固；
+- 不做真实 Windows 验证；
+- 不做最终设计文档。
+
+---
+
+### Phase 6 — Windows SSH 加固
+
+**目标**：让 Windows 上的 NAS 访问在 OpenSSH 可用时稳定工作，避免连接复用和盘符路径问题。
+
+**依赖**：Phase 5 `DONE`。
+
+**任务清单**：
+
+- [ ] `src/snapsync/remote.py`：
+  - [ ] Windows 下不添加 `ControlMaster` / `ControlPath` / `ControlPersist`；
+  - [ ] POSIX 保持现有连接复用；
+  - [ ] `ControlPath` 使用可移植临时目录或平台分支；
+  - [ ] `check_known_host()` 在 `ssh-keygen` 缺失时给出明确错误；
+  - [ ] 不影响远程 POSIX 路径；
+- [ ] `src/snapsync/uploader.py`：
+  - [ ] Windows 下单文件回退使用 `sftp put`；
+  - [ ] 避免 `scp` 将 `C:\...` 解释为远程主机；
+  - [ ] sftp 批处理中的本地路径使用 `Path.as_posix()`；
+  - [ ] 远程路径继续使用 POSIX 字符串；
+  - [ ] 批量 SFTP 逻辑保持；
+- [ ] 测试：
+  - [ ] `tests/test_remote.py` 增加 Windows 平台分支测试（mock `sys.platform`）；
+  - [ ] `tests/test_uploader.py` 增加 Windows 单文件回退测试；
+  - [ ] 路径含空格测试；
+  - [ ] Linux 现有 SSH 测试不回归；
+- [ ] 更新 Windows OpenSSH 文档（可与 Phase 7 合并，但本阶段至少写清前置条件）；
+- [ ] 更新本跟踪文档。
+
+**涉及文件**：
+
+- `src/snapsync/remote.py`
+- `src/snapsync/uploader.py`
+- `tests/test_remote.py`
+- `tests/test_uploader.py`
+- `README.md`
+- `docs/watch-mode-tracking.md`
+
+**验收标准**：
+
+- Linux 全部测试通过；
+- Windows 平台分支测试覆盖连接复用禁用和 sftp 回退；
+- 本地路径含空格、盘符时命令构造正确；
+- 不改变 NAS 端命令和账本格式；
+- `ruff`、`mypy` 通过。
+
+**本阶段不做**：
+
+- 不引入 paramiko；
+- 不改账本协议；
+- 不做最终设计文档。
+
+---
+
+### Phase 7 — 集成测试、用户文档、启动脚本
+
+**目标**：把功能整理成普通用户可用的形态，并完成 Linux 侧集成验收。
+
+**依赖**：Phase 6 `DONE`。
+
+**任务清单**：
+
+- [ ] 集成测试：
+  - [ ] 增加 watch 的端到端/集成测试（可用临时挂载目录 + mock NAS 或现有 e2e 环境）；
+  - [ ] 验证 `--mount-point`、`--timeout`、`--no-eject`；
+  - [ ] 验证等待期间 `status` 不被阻塞；
+  - [ ] 验证退出码；
+- [ ] 用户文档：
+  - [ ] README 增加 Linux 桌面使用方式；
+  - [ ] README 增加 Windows 安装步骤：
+    - [ ] Python 3.11+；
+    - [ ] uv；
+    - [ ] OpenSSH Client 可选功能；
+    - [ ] SSH 密钥和 known_hosts；
+    - [ ] 配置文件位置与路径写法；
+    - [ ] `snapsync watch` 使用方式；
+  - [ ] 说明不支持 PTP/MTP；
+  - [ ] 说明单次模式，不会常驻；
+  - [ ] 说明退出码；
+- [ ] 启动脚本：
+  - [ ] 可选新增 `scripts/snapsync-watch.cmd`（Windows）；
+  - [ ] 可选新增 `scripts/snapsync-watch.sh`（Linux 桌面）；
+  - [ ] 脚本只做 `uv run snapsync watch` 和错误提示，不硬编码用户路径；
+- [ ] 更新本跟踪文档；
+- [ ] 准备 Phase 8 的 Windows 冒烟测试清单。
+
+**涉及文件**：
+
+- `tests/`（新增/更新集成测试）
+- `README.md`
+- `scripts/snapsync-watch.cmd`（可选新增）
+- `scripts/snapsync-watch.sh`（可选新增）
+- `docs/watch-mode-tracking.md`
+
+**验收标准**：
+
+- Linux 集成测试通过；
+- 文档中的命令可直接执行；
+- Windows 冒烟测试清单完整；
+- 现有 udev/systemd 文档不回归；
+- `ruff`、`mypy`、测试通过。
+
+**本阶段不做**：
+
+- 不做最终设计文档（Phase 8）；
+- 不声称 Windows 已实机验证。
+
+---
+
+### Phase 8 — Windows 实机验证与最终设计文档
+
+**目标**：完成真实 Windows 验证，并把所有阶段成果合并成最终功能设计文档。
+
+**依赖**：Phase 7 `DONE` + 可用的 Windows 实机环境。
+
+**任务清单**：
+
+- [ ] Windows 实机冒烟测试（见附录 B）：
+  - [ ] 安装 Python、uv、OpenSSH Client；
+  - [ ] `uv sync`；
+  - [ ] 配置 NAS、SSH 密钥、known_hosts；
+  - [ ] `snapsync watch --mount-point E:\` 识别真实 SD 卡；
+  - [ ] 完成一次真实上传；
+  - [ ] 验证退出码、日志、提示音；
+  - [ ] 验证空卡、普通 U 盘、超时；
+  - [ ] 验证含空格路径；
+  - [ ] 验证锁等待；
+  - [ ] 确认无 `fcntl`、`os.uname`、`df`、`findmnt`、`udisksctl`、`sudo`、`beep` 相关崩溃；
+- [ ] 修复实机发现的问题：
+  - [ ] 若修改代码，重新运行相关阶段验收；
+  - [ ] 在本文件追加会话记录；
+- [ ] 生成 `docs/watch-mode-design.md`：
+  - [ ] 背景与目标；
+  - [ ] 用户场景；
+  - [ ] CLI 与配置；
+  - [ ] 行为流程（单次状态机）；
+  - [ ] 模块架构；
+  - [ ] Linux/Windows 平台差异；
+  - [ ] 挂载发现与识别；
+  - [ ] 同步结果与退出码；
+  - [ ] 锁与并发；
+  - [ ] 卸载策略；
+  - [ ] SSH 安全策略与 Windows 前置条件；
+  - [ ] 失败处理与边界情况；
+  - [ ] 测试与验收记录；
+  - [ ] 已知限制与未来扩展；
+- [ ] 更新 `README.md` 链接到最终设计文档；
+- [ ] 将本文档状态改为 `DONE`，保留历史记录；
+- [ ] 更新本跟踪文档。
+
+**涉及文件**：
+
+- `docs/watch-mode-design.md`（新增）
+- `README.md`
+- `docs/watch-mode-tracking.md`
+- 可能回改前面阶段涉及的文件
+
+**验收标准**：
+
+- 附录 B 全部通过，或在最终文档中明确标注未验证项和原因；
+- 最终设计文档可独立阅读，不依赖本跟踪文档；
+- README 链接正确；
+- 所有阶段状态为 `DONE` 或明确 `BLOCKED` 并附原因；
+- `ruff`、`mypy`、测试通过。
+
+**本阶段不做**：
+
+- 不引入新功能；
+- 不扩大到托盘 GUI、打包、常驻模式。
+
+---
+
+## 6. 当前进度
+
+### 6.1 阶段状态
+
+| 阶段 | 名称 | 状态 | 执行者 | 开始日期 | 完成日期 | 备注 |
+|---|---|---|---|---|---|---|
+| Phase 1 | 跨平台基础：文件锁、主机 ID、时区数据 | DONE | opencode-agent | 2026-12-05 | 2026-12-05 | Windows 实机待验证 |
+| Phase 2 | 设备与提示适配 | DONE | opencode-agent | 2026-12-05 | 2026-12-05 | Windows 实机待验证 |
+| Phase 3 | 同步核心结果化 | TODO | - | - | - | 依赖 Phase 2 |
+| Phase 4 | 挂载发现与识别拆分 | TODO | - | - | - | 依赖 Phase 3 |
+| Phase 5 | `watch` 单次流程与 CLI | TODO | - | - | - | 依赖 Phase 4 |
+| Phase 6 | Windows SSH 加固 | TODO | - | - | - | 依赖 Phase 5 |
+| Phase 7 | 集成测试、用户文档、启动脚本 | TODO | - | - | - | 依赖 Phase 6 |
+| Phase 8 | Windows 实机验证与最终设计文档 | TODO | - | - | - | 依赖 Phase 7 + Windows |
+
+状态取值：`TODO` / `IN_PROGRESS` / `DONE` / `BLOCKED` / `SKIPPED`。
+
+### 6.2 会话日志
+
+| 日期 | 阶段 | 执行者 | 状态 | 摘要 | 测试结果 | 下一阶段/阻塞 |
+|---|---|---|---|---|---|---|
+| 2026-12-05 | 规划 | - | DONE | 创建跟踪文档，完成需求细化与阶段划分 | 基线 242 passed；ruff/mypy 通过 | Phase 1 |
+| 2026-12-05 | Phase 1 | opencode-agent | DONE | 完成跨平台文件锁、主机 ID 与时区数据基础改造 | 248 passed, 3 skipped；ruff/mypy 通过 | Phase 2 |
+| 2026-12-05 | Phase 2 | opencode-agent | DONE | 完成容量检测、卸载/挂载、音频与 SSD 检测的平台化改造 | 257 passed, 3 skipped；ruff/mypy 通过 | Phase 3 |
+
+#### Session 2026-12-05 / 规划
+
+- 完成内容：确认 watch 单次模式、平台范围、触发条件、锁策略、卸载策略；拆分 8 个执行阶段；建立跟踪与更新规则。
+- 修改文件：`docs/watch-mode-tracking.md`。
+- 测试结果：未改代码；记录基线。
+- 遗留问题：Phase 8 需要真实 Windows 环境。
+- 下一阶段建议：Phase 1。
+
+#### Session 2026-12-05 / Phase 1
+
+- 完成内容：
+  - `locking.py` 按平台拆分为 POSIX `fcntl.flock` 与 Windows `msvcrt.locking` 两套实现，公共 API 与 POSIX 行为保持不变；
+  - Windows 非阻塞冲突转换为 `LockBusyError`，阻塞模式使用 0.1s 间隔循环重试并允许 Ctrl+C 中断；
+  - 锁文件权限调整失败仅记录 debug，PID 写入失败同样降级；
+  - `ledger.py` 的主机名获取从 `os.uname().nodename` 改为 `platform.node()`，并以 `socket.gethostname()`、`"unknown"` 逐级兜底；
+  - `pyproject.toml` 增加 `tzdata>=2024.1`，marker 为 `sys_platform == 'win32'`，并更新 `uv.lock`；
+  - 新增主机 ID 兜底、ZoneInfo 可用性与 Windows 专属文件锁测试。
+- 修改文件：`src/snapsync/locking.py`、`src/snapsync/ledger.py`、`pyproject.toml`、`uv.lock`、`tests/test_locking.py`、`tests/test_ledger.py`、`docs/watch-mode-tracking.md`。
+- 测试结果：`uv sync` 通过；`uv run pytest -q` 为 248 passed, 3 skipped（Windows 专属测试在 Linux 跳过）；`uv run ruff check src tests` 通过；`uv run ruff format --check src tests` 通过；`uv run mypy src` 通过。
+- 遗留问题：当前环境无 Windows 实机，`msvcrt` 锁实现仅由 Windows 专属单元测试覆盖，需在 Phase 8 实机验证；Windows 导入 `snapsync.cli` 不因 `fcntl` 失败亦待在实机/CI 确认。
+- 下一阶段建议：Phase 2（设备与提示适配）。
+
+#### Session 2026-12-05 / Phase 2
+
+- 完成内容：
+  - `detector.py` 的 `_check_capacity()` 改用 `shutil.disk_usage(mount_point).total`，保留 1024 进制 GB 换算，读取失败统一返回 `(False, 0.0)`，不再调用 `df`；
+  - `unmount_sd_card()` POSIX 分支保持 `udisksctl` 优先、`sudo umount` 回退，并补充命令缺失（`FileNotFoundError` / `OSError`）处理；Windows 分支记录提示后返回 `False`；
+  - `mount_sd_card()` 与 `find_mount_point()` 在 Windows 上记录明确“不支持”信息并返回 `False` / `None`，不再依赖 POSIX 命令；
+  - `audio.py` 增加 Windows `winsound.Beep` 分支（延迟导入），失败时仅记录 debug 并静默降级；POSIX 保留 `beep` 与 `/dev/console` 回退，对外方法签名不变；
+  - `cache.py` 的 `_detect_ssd()` 平台化：Windows 保守返回 `True`；`findmnt` 不存在时记录 debug 而非误导性警告；
+  - 更新检测器、边缘情况、音频与缓存测试，增加 Windows 平台分支 mock 测试。
+- 修改文件：`src/snapsync/detector.py`、`src/snapsync/audio.py`、`src/snapsync/cache.py`、`tests/test_detector.py`、`tests/test_edge_cases.py`、`tests/test_audio.py`、`tests/test_cache.py`、`docs/watch-mode-tracking.md`。
+- 测试结果：`uv sync` 通过；`uv run pytest -q` 为 257 passed, 3 skipped；`uv run ruff check src tests` 通过；`uv run ruff format --check src tests` 通过；`uv run mypy src` 通过。
+- 遗留问题：当前环境无 Windows 实机，Windows 卸载 / 提示音 / SSD 检测分支仅由 mock 测试覆盖，实机行为待在 Phase 8 验证。
+- 下一阶段建议：Phase 3（同步核心结果化）。
+
+### 6.3 决策记录
+
+| 编号 | 日期 | 决策 | 原因 |
+|---|---|---|---|
+| D-01 | 2026-12-05 | Linux + Windows 同版交付 | 避免先做 Linux 后返工跨平台基础 |
+| D-02 | 2026-12-05 | 只做单次 watch | 用户明确要求同步完成后退出 |
+| D-03 | 2026-12-05 | 启动时已插卡立即处理 | 支持程序重启后补跑，避免必须重新插拔 |
+| D-04 | 2026-12-05 | 触发判定用 `DCIM` + 容量 | 空卡也能进入流程并正常退出，避免永久等待 |
+| D-05 | 2026-12-05 | Windows 依赖系统 OpenSSH | 最小改动，避免引入 paramiko |
+| D-06 | 2026-12-05 | 锁被占用时阻塞等待 | 单次模式更符合用户预期 |
+| D-07 | 2026-12-05 | 同步失败不自动重试 | 保持单次语义清晰 |
+| D-08 | 2026-12-05 | 卸载策略 `auto` | Linux 保持原有体验，Windows 避免不安全弹出 |
+| D-09 | 2026-12-05 | 暂不引入 psutil/pyudev | 控制依赖，使用 stdlib + 平台命令 |
+| D-10 | 2026-12-05 | 不做常驻、GUI、打包 | 控制首版范围 |
+
+### 6.4 已知问题与风险
+
+| 编号 | 风险 | 影响 | 缓解 |
+|---|---|---|---|
+| R-01 | Windows OpenSSH 的 `scp` 盘符路径解析 | 上传失败 | Phase 6 改用 sftp 单文件回退 |
+| R-02 | `msvcrt.locking` 语义与 POSIX 不同 | 锁行为不一致 | 独立实现 + Windows 实机测试 |
+| R-03 | Windows 缺少 IANA 时区数据 | `ZoneInfo` 异常 | Phase 1 增加 `tzdata` |
+| R-04 | 空卡语义变化影响 udev | 回归 | `require_photos` 默认保持 True |
+| R-05 | 轮询完整遍历 SD 卡 | I/O 浪费 | 检测短路、只检查 DCIM |
+| R-06 | 当前环境无 Windows 实机 | 无法验证 | Phase 8 标记 BLOCKED 或人工验证 |
+| R-07 | Windows 长路径限制 | 极端路径失败 | 文档说明；必要时后续处理 |
+| R-08 | OpenSSH Client 未安装 | 无法上传 | 启动预检 + 明确安装提示 |
+
+### 6.5 文件变更索引
+
+| 阶段 | 文件 | 变更摘要 |
+|---|---|---|
+| 规划 | `docs/watch-mode-tracking.md` | 新建跟踪文档 |
+| Phase 1 | `src/snapsync/locking.py` | 按平台拆分文件锁：POSIX `flock` / Windows `msvcrt.locking`，保留公共 API |
+| Phase 1 | `src/snapsync/ledger.py` | 主机名改用 `platform.node()` 并增加 `socket.gethostname()` / `"unknown"` 兜底 |
+| Phase 1 | `pyproject.toml` | 增加 Windows 平台 `tzdata` 依赖 |
+| Phase 1 | `uv.lock` | 锁定 `tzdata` 包 |
+| Phase 1 | `tests/test_locking.py` | 增加跨平台锁测试与 Windows 专属测试（非 Windows 跳过） |
+| Phase 1 | `tests/test_ledger.py` | 增加主机 ID 兜底与 `ZoneInfo("Asia/Shanghai")` 测试 |
+| Phase 1 | `docs/watch-mode-tracking.md` | 更新 Phase 1 任务、状态、日志与文件索引 |
+| Phase 2 | `src/snapsync/detector.py` | 容量改用 `shutil.disk_usage`；挂载/卸载/查找挂载点平台化与异常兜底 |
+| Phase 2 | `src/snapsync/audio.py` | Windows 使用 `winsound.Beep`，失败静默降级；POSIX 行为保留 |
+| Phase 2 | `src/snapsync/cache.py` | SSD 检测平台化，Windows 保守返回 True，命令缺失不告警 |
+| Phase 2 | `tests/test_detector.py` | 容量测试改用 `shutil.disk_usage` mock，增加 Windows 平台分支与命令缺失测试 |
+| Phase 2 | `tests/test_edge_cases.py` | 容量异常测试改用 `shutil.disk_usage` |
+| Phase 2 | `tests/test_audio.py` | 增加 Windows `winsound` 分支与静默降级测试 |
+| Phase 2 | `tests/test_cache.py` | 增加 Windows 与 `findmnt` 缺失测试 |
+| Phase 2 | `docs/watch-mode-tracking.md` | 更新 Phase 2 任务、状态、日志与文件索引 |
+
+后续每个阶段完成后，在此表追加文件与摘要。
+
+---
+
+## 7. 最终设计文档合并要求
+
+所有阶段完成后，Phase 8 必须生成 `docs/watch-mode-design.md`。该文档面向使用者和维护者，不应包含“当前进行到第几阶段”这类过程信息。
+
+建议章节：
+
+1. 背景与目标
+2. 非目标与限制
+3. 用户场景
+4. CLI 与配置
+5. 单次 watch 行为流程
+6. 模块架构
+7. Linux/Windows 平台适配
+8. 挂载发现与相机卡识别
+9. 同步结果与退出码
+10. 锁、并发与维护任务
+11. 卸载策略
+12. SSH 安全与 Windows 前置条件
+13. 失败处理与边界情况
+14. 测试与验收
+15. 已知限制与未来扩展
+
+跟踪文档保留为实施历史，不删除。
+
+---
+
+## 8. 附录
+
+### 附录 A：常用命令
+
+```bash
+# 安装依赖
+uv sync
+
+# 全量测试
+uv run pytest -q
+
+# 代码检查
+uv run ruff check src tests
+uv run ruff format --check src tests
+
+# 类型检查
+uv run mypy src
+
+# 针对性测试示例
+uv run pytest tests/test_locking.py -q
+uv run pytest tests/test_watch.py -q
+
+# 手动运行
+uv run snapsync watch
+uv run snapsync watch --mount-point /media/user/SD_CARD
+uv run snapsync watch --timeout 600
+```
+
+Windows PowerShell 使用同样的 `uv run ...` 命令。
+
+### 附录 B：Windows 实机冒烟测试清单
+
+> 仅在真实 Windows 环境执行；结果记录到“会话日志”。
+
+- [ ] 安装 Python 3.11+；
+- [ ] 安装 uv；
+- [ ] 启用 OpenSSH Client；
+- [ ] `uv sync` 成功；
+- [ ] `uv run python -c "import snapsync.cli"` 成功；
+- [ ] `uv run python -c "from zoneinfo import ZoneInfo; ZoneInfo('Asia/Shanghai')"` 成功；
+- [ ] 配置 `config.yaml`：NAS、密钥、known_hosts；
+- [ ] `uv run snapsync status` 成功；
+- [ ] 插入真实 SD 卡，确认盘符（如 `E:\`）；
+- [ ] `uv run snapsync watch --mount-point E:\` 识别并同步；
+- [ ] 上传后 NAS 文件存在且账本新增事件；
+- [ ] 退出码为 0；
+- [ ] 再次运行同一张卡：无新照片，退出 0；
+- [ ] 空卡：报告无照片，退出 0；
+- [ ] 普通 U 盘：忽略并等待；
+- [ ] `--timeout 10` 无卡：退出 3；
+- [ ] 含空格路径的本地缓存/临时目录：上传成功；
+- [ ] 等待期间运行 `snapsync status`：不被阻塞；
+- [ ] 另一任务持锁时：等待后同步；
+- [ ] 日志无 `fcntl`、`os.uname`、`df`、`findmnt`、`udisksctl`、`sudo`、`beep` 崩溃；
+- [ ] 同步完成后卡仍挂载（Windows 不自动卸载）；
+- [ ] Ctrl+C 返回 130。
+
+### 附录 C：需求追踪矩阵
+
+| 需求 | 阶段 |
+|---|---|
+| FR-01 启动预检 | Phase 5 |
+| FR-02 启动扫描 | Phase 5 |
+| FR-03 轮询 | Phase 4、Phase 5 |
+| FR-04 候选卷发现 | Phase 4 |
+| FR-05 触发判定 | Phase 3、Phase 4 |
+| FR-06 稳定等待 | Phase 5 |
+| FR-07 单次同步 | Phase 5 |
+| FR-08 操作锁 | Phase 1、Phase 5 |
+| FR-09 同步结果与退出 | Phase 3、Phase 5 |
+| FR-10 卸载策略 | Phase 2、Phase 3 |
+| FR-11 日志与提示 | Phase 2、Phase 5 |
+| FR-12 Ctrl+C | Phase 5 |
+| 平台适配 | Phase 1、Phase 2、Phase 4、Phase 6 |
+| 兼容性 | 全部阶段 |
+| 验收矩阵 | Phase 5、Phase 7、Phase 8 |
+
+---
+
+## 9. 文档维护约定
+
+- 本文档是实施期间唯一任务清单；
+- 阶段完成后只追加记录，不删除历史；
+- 需求变化必须更新“需求规格”和“决策记录”；
+- 最终设计文档生成后，本文档保留为实施审计记录；
+- 如果某阶段被跳过，必须在“阶段状态”和“决策记录”中说明原因。
