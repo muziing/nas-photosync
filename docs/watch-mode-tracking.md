@@ -1,10 +1,10 @@
 # SnapSync 本地 `watch` 模式 — AI Agent 实施跟踪文档
 
 > 文档类型：实施跟踪 / 任务清单
-> 状态：Phase 1、Phase 2 已完成，待执行 Phase 3
+> 状态：Phase 1、Phase 2、Phase 3、Phase 4、Phase 5 已完成，待执行 Phase 6
 > 创建日期：2026-12-05
 > 最后更新：2026-12-05
-> 当前阶段：**Phase 2 — 已完成（DONE）**
+> 当前阶段：**Phase 5 — `watch` 单次流程与 CLI（DONE）**
 > 最终产物：`docs/watch-mode-design.md`（所有阶段完成后生成）
 
 ---
@@ -674,38 +674,38 @@ def watch_once(
 
 **任务清单**：
 
-- [ ] 新增 `src/snapsync/results.py`：
-  - [ ] `SyncStatus` 枚举；
-  - [ ] `SyncResult` dataclass；
-  - [ ] `exit_code` 属性；
-  - [ ] 单元测试；
-- [ ] 修改 `src/snapsync/main.py`：
-  - [ ] `run()` 增加 keyword-only 参数 `mount_point: Path | None = None`；
-  - [ ] `run()` 增加 keyword-only 参数 `require_photos: bool = True`；
-  - [ ] `device_name` 与 `mount_point` 互斥校验；
-  - [ ] 显式挂载点时跳过 `find_mount_point()`；
-  - [ ] 每个返回路径映射到 `SyncResult`；
-  - [ ] 保留日志、提示音、账本、缓存逻辑；
-  - [ ] 同步完成后按配置执行卸载；
-  - [ ] 卸载移入受控的 `finally` 或统一出口，避免早退跳过；
-  - [ ] 未预期异常记录日志并返回 `ERROR`；
-- [ ] 修改 `src/snapsync/detector.py`：
-  - [ ] `detect_camera_sd_card(mount_point, require_photos=True)`；
-  - [ ] `require_photos=False` 时只检查 `DCIM` + 容量；
-  - [ ] 保留 udev 默认语义；
-- [ ] 修改 `src/snapsync/cli.py`：
-  - [ ] `cmd_sync` 使用 `run()` 返回值决定退出码；
-  - [ ] 失败时返回值非 0；
-- [ ] 修改 `src/snapsync/config.py`：
-  - [ ] `sd_card.eject_after_sync` 默认 `auto`；
-  - [ ] 校验合法值 `auto/always/never`；
-- [ ] 测试：
-  - [ ] 新增 `tests/test_results.py`；
-  - [ ] 更新 `tests/test_main.py`：成功、无新照片、无卡、NAS 失败、账本失败、上传失败、显式挂载点、卸载策略；
-  - [ ] 更新 `tests/test_cli.py`：`sync` 失败返回 1；
-  - [ ] 更新 `tests/test_detector.py`：`require_photos` 两种语义；
-  - [ ] 更新 `tests/test_config.py`：新配置默认值；
-- [ ] 更新本跟踪文档。
+- [x] 新增 `src/snapsync/results.py`：
+  - [x] `SyncStatus` 枚举；
+  - [x] `SyncResult` dataclass；
+  - [x] `exit_code` 属性；
+  - [x] 单元测试；
+- [x] 修改 `src/snapsync/main.py`：
+  - [x] `run()` 增加 keyword-only 参数 `mount_point: Path | None = None`；
+  - [x] `run()` 增加 keyword-only 参数 `require_photos: bool = True`；
+  - [x] `device_name` 与 `mount_point` 互斥校验；
+  - [x] 显式挂载点时跳过 `find_mount_point()`；
+  - [x] 每个返回路径映射到 `SyncResult`；
+  - [x] 保留日志、提示音、账本、缓存逻辑；
+  - [x] 同步完成后按配置执行卸载；
+  - [x] 卸载移入受控的 `finally` 或统一出口，避免早退跳过；
+  - [x] 未预期异常记录日志并返回 `ERROR`；
+- [x] 修改 `src/snapsync/detector.py`：
+  - [x] `detect_camera_sd_card(mount_point, require_photos=True)`；
+  - [x] `require_photos=False` 时只检查 `DCIM` + 容量；
+  - [x] 保留 udev 默认语义；
+- [x] 修改 `src/snapsync/cli.py`：
+  - [x] `cmd_sync` 使用 `run()` 返回值决定退出码；
+  - [x] 失败时返回值非 0；
+- [x] 修改 `src/snapsync/config.py`：
+  - [x] `sd_card.eject_after_sync` 默认 `auto`；
+  - [x] 校验合法值 `auto/always/never`；
+- [x] 测试：
+  - [x] 新增 `tests/test_results.py`；
+  - [x] 更新 `tests/test_main.py`：成功、无新照片、无卡、NAS 失败、账本失败、上传失败、显式挂载点、卸载策略；
+  - [x] 更新 `tests/test_cli.py`：`sync` 失败返回 1；
+  - [x] 更新 `tests/test_detector.py`：`require_photos` 两种语义；
+  - [x] 更新 `tests/test_config.py`：新配置默认值；
+- [x] 更新本跟踪文档。
 
 **涉及文件**：
 
@@ -746,37 +746,37 @@ def watch_once(
 
 **任务清单**：
 
-- [ ] 新增 `src/snapsync/mounts.py`：
-  - [ ] `list_candidate_mounts(config) -> list[Path]`；
-  - [ ] Linux 默认根目录：
-    - [ ] `/media/<current_user>`；
-    - [ ] `/run/media/<current_user>`；
-    - [ ] `/mnt`；
-  - [ ] 合并 `watch.mount_roots`；
-  - [ ] 合并 `sd_card.mount_point`；
-  - [ ] 只扫描直接子目录；
-  - [ ] 去重、排序、忽略不存在/无权限目录；
-  - [ ] Windows 使用 `ctypes`：
-    - [ ] `GetLogicalDrives()`；
-    - [ ] `GetDriveTypeW()`；
-    - [ ] 默认 `DRIVE_REMOVABLE`；
-    - [ ] `include_fixed_drives` 时包含 `DRIVE_FIXED`；
-    - [ ] 返回 `Path("E:\\")` 形式；
-  - [ ] 平台分支不得在 Linux 导入 Windows 专属模块；
-- [ ] 修改 `src/snapsync/config.py`：
-  - [ ] 增加 `watch.poll_interval_sec`、`settle_sec`、`timeout_sec`、`mount_roots`、`include_fixed_drives` 默认值；
-- [ ] 修改 `src/snapsync/detector.py`：
-  - [ ] 确认 `require_photos=False` 可用于 watch；
-  - [ ] 照片检查短路，避免完整遍历；
-- [ ] 测试：
-  - [ ] 新增 `tests/test_mounts.py`；
-  - [ ] Linux 临时目录模拟挂载根；
-  - [ ] Windows 盘符枚举通过 monkeypatch `ctypes` 测试；
-  - [ ] 无权限/不存在目录；
-  - [ ] 多根目录去重排序；
-  - [ ] 更新 `tests/test_config.py`；
-  - [ ] 更新 `tests/test_detector.py` 的短路测试；
-- [ ] 更新本跟踪文档。
+- [x] 新增 `src/snapsync/mounts.py`：
+  - [x] `list_candidate_mounts(config) -> list[Path]`；
+  - [x] Linux 默认根目录：
+    - [x] `/media/<current_user>`；
+    - [x] `/run/media/<current_user>`；
+    - [x] `/mnt`；
+  - [x] 合并 `watch.mount_roots`；
+  - [x] 合并 `sd_card.mount_point`；
+  - [x] 只扫描直接子目录；
+  - [x] 去重、排序、忽略不存在/无权限目录；
+  - [x] Windows 使用 `ctypes`：
+    - [x] `GetLogicalDrives()`；
+    - [x] `GetDriveTypeW()`；
+    - [x] 默认 `DRIVE_REMOVABLE`；
+    - [x] `include_fixed_drives` 时包含 `DRIVE_FIXED`；
+    - [x] 返回 `Path("E:\\")` 形式；
+  - [x] 平台分支不得在 Linux 导入 Windows 专属模块；
+- [x] 修改 `src/snapsync/config.py`：
+  - [x] 增加 `watch.poll_interval_sec`、`settle_sec`、`timeout_sec`、`mount_roots`、`include_fixed_drives` 默认值；
+- [x] 修改 `src/snapsync/detector.py`：
+  - [x] 确认 `require_photos=False` 可用于 watch；
+  - [x] 照片检查短路，避免完整遍历；
+- [x] 测试：
+  - [x] 新增 `tests/test_mounts.py`；
+  - [x] Linux 临时目录模拟挂载根；
+  - [x] Windows 盘符枚举通过 monkeypatch `ctypes` 测试；
+  - [x] 无权限/不存在目录；
+  - [x] 多根目录去重排序；
+  - [x] 更新 `tests/test_config.py`；
+  - [x] 更新 `tests/test_detector.py` 的短路测试；
+- [x] 更新本跟踪文档。
 
 **涉及文件**：
 
@@ -812,51 +812,52 @@ def watch_once(
 
 **任务清单**：
 
-- [ ] 新增 `src/snapsync/watch.py`：
-  - [ ] `watch_once(...) -> int`；
-  - [ ] 启动预检（OpenSSH 命令、密钥、known_hosts）；
-  - [ ] 启动立即扫描候选卷；
-  - [ ] `--mount-point` 模式只检查指定路径；
-  - [ ] 轮询间隔、超时、Ctrl+C；
-  - [ ] 首次识别后 `settle_sec` 二次确认；
-  - [ ] 多卡排序取第一张并记录忽略；
-  - [ ] 空闲等待不持锁；
-  - [ ] 同步期间 `operation_lock(blocking=True)`；
-  - [ ] 调用 `run(mount_point=..., require_photos=False)`；
-  - [ ] 根据 `SyncResult.exit_code` 返回；
-  - [ ] 按 `--no-eject` / 配置执行卸载；
-  - [ ] 不刷屏日志；
-- [ ] 修改 `src/snapsync/cli.py`：
-  - [ ] 增加 `watch` 子命令；
-  - [ ] `--timeout`、`--interval`、`--mount-point`、`--no-eject`；
-  - [ ] 支持 `snapsync watch --config ...` 或文档明确写法；
-- [ ] 修改 `src/snapsync/config.py`：
-  - [ ] `watch` 配置读取；
-  - [ ] 配置值校验与默认值；
-- [ ] 修改 `README.md`：
-  - [ ] 增加 `watch` 使用说明；
-  - [ ] 说明单次语义；
-  - [ ] 说明退出码；
-- [ ] 测试：
-  - [ ] 新增 `tests/test_watch.py`；
-  - [ ] 无卡 → 超时退出 3；
-  - [ ] 启动已有卡 → 同步一次退出 0；
-  - [ ] 插入后识别 → 同步；
-  - [ ] 普通 U 盘忽略；
-  - [ ] 空卡进入同步并退出 0；
-  - [ ] 多卡只处理第一张；
-  - [ ] 锁被占用 → 等待后同步；
-  - [ ] 同步失败 → 退出 1；
-  - [ ] `--mount-point` 只检查指定路径；
-  - [ ] Ctrl+C → 130；
-  - [ ] 不要真实 sleep，注入/ mock 时间与 sleep；
-- [ ] 更新本跟踪文档。
+- [x] 新增 `src/snapsync/watch.py`：
+  - [x] `watch_once(...) -> int`；
+  - [x] 启动预检（OpenSSH 命令、密钥、known_hosts）；
+  - [x] 启动立即扫描候选卷；
+  - [x] `--mount-point` 模式只检查指定路径；
+  - [x] 轮询间隔、超时、Ctrl+C；
+  - [x] 首次识别后 `settle_sec` 二次确认；
+  - [x] 多卡排序取第一张并记录忽略；
+  - [x] 空闲等待不持锁；
+  - [x] 同步期间 `operation_lock(blocking=True)`；
+  - [x] 调用 `run(mount_point=..., require_photos=False)`；
+  - [x] 根据 `SyncResult.exit_code` 返回；
+  - [x] 按 `--no-eject` / 配置执行卸载；
+  - [x] 不刷屏日志；
+- [x] 修改 `src/snapsync/cli.py`：
+  - [x] 增加 `watch` 子命令；
+  - [x] `--timeout`、`--interval`、`--mount-point`、`--no-eject`；
+  - [x] 支持 `snapsync watch --config ...` 或文档明确写法；
+- [x] 修改 `src/snapsync/config.py`：
+  - [x] `watch` 配置读取；
+  - [x] 配置值校验与默认值；
+- [x] 修改 `README.md`：
+  - [x] 增加 `watch` 使用说明；
+  - [x] 说明单次语义；
+  - [x] 说明退出码；
+- [x] 测试：
+  - [x] 新增 `tests/test_watch.py`；
+  - [x] 无卡 → 超时退出 3；
+  - [x] 启动已有卡 → 同步一次退出 0；
+  - [x] 插入后识别 → 同步；
+  - [x] 普通 U 盘忽略；
+  - [x] 空卡进入同步并退出 0；
+  - [x] 多卡只处理第一张；
+  - [x] 锁被占用 → 等待后同步；
+  - [x] 同步失败 → 退出 1；
+  - [x] `--mount-point` 只检查指定路径；
+  - [x] Ctrl+C → 130；
+  - [x] 不要真实 sleep，注入/ mock 时间与 sleep；
+- [x] 更新本跟踪文档。
 
 **涉及文件**：
 
 - `src/snapsync/watch.py`（新增）
 - `src/snapsync/cli.py`
 - `src/snapsync/config.py`
+- `src/snapsync/main.py`（跨阶段：`run()` 支持传入已加载配置，见 D-11）
 - `README.md`
 - `tests/test_watch.py`（新增）
 - `tests/test_cli.py`
@@ -1058,9 +1059,9 @@ def watch_once(
 |---|---|---|---|---|---|---|
 | Phase 1 | 跨平台基础：文件锁、主机 ID、时区数据 | DONE | opencode-agent | 2026-12-05 | 2026-12-05 | Windows 实机待验证 |
 | Phase 2 | 设备与提示适配 | DONE | opencode-agent | 2026-12-05 | 2026-12-05 | Windows 实机待验证 |
-| Phase 3 | 同步核心结果化 | TODO | - | - | - | 依赖 Phase 2 |
-| Phase 4 | 挂载发现与识别拆分 | TODO | - | - | - | 依赖 Phase 3 |
-| Phase 5 | `watch` 单次流程与 CLI | TODO | - | - | - | 依赖 Phase 4 |
+| Phase 3 | 同步核心结果化 | DONE | opencode-agent | 2026-12-05 | 2026-12-05 | 依赖 Phase 2 |
+| Phase 4 | 挂载发现与识别拆分 | DONE | opencode-agent | 2026-12-05 | 2026-12-05 | 依赖 Phase 3 |
+| Phase 5 | `watch` 单次流程与 CLI | DONE | opencode-agent | 2026-12-05 | 2026-12-05 | 依赖 Phase 4 |
 | Phase 6 | Windows SSH 加固 | TODO | - | - | - | 依赖 Phase 5 |
 | Phase 7 | 集成测试、用户文档、启动脚本 | TODO | - | - | - | 依赖 Phase 6 |
 | Phase 8 | Windows 实机验证与最终设计文档 | TODO | - | - | - | 依赖 Phase 7 + Windows |
@@ -1074,6 +1075,10 @@ def watch_once(
 | 2026-12-05 | 规划 | - | DONE | 创建跟踪文档，完成需求细化与阶段划分 | 基线 242 passed；ruff/mypy 通过 | Phase 1 |
 | 2026-12-05 | Phase 1 | opencode-agent | DONE | 完成跨平台文件锁、主机 ID 与时区数据基础改造 | 248 passed, 3 skipped；ruff/mypy 通过 | Phase 2 |
 | 2026-12-05 | Phase 2 | opencode-agent | DONE | 完成容量检测、卸载/挂载、音频与 SSD 检测的平台化改造 | 257 passed, 3 skipped；ruff/mypy 通过 | Phase 3 |
+| 2026-12-05 | Phase 3 | opencode-agent | DONE | 完成同步结果化、退出码、require_photos 拆分与 eject_after_sync 策略 | 287 passed, 3 skipped；ruff/mypy 通过 | Phase 4 |
+| 2026-12-05 | Phase 4 | opencode-agent | DONE | 完成 Linux/Windows 候选挂载点发现、watch 配置与识别短路 | 301 passed, 3 skipped；ruff/mypy 通过 | Phase 5 |
+| 2026-12-05 | Phase 5 | opencode-agent | DONE | 完成 watch 单次流程、CLI 参数、配置校验与 README 文档 | 336 passed, 3 skipped；ruff/mypy 通过 | Phase 6 |
+| 2026-12-05 | 测试补强 | opencode-agent | DONE | 补充 watch、mounts、main、cli、detector、config 边界与异常分支测试 | 403 passed, 3 skipped；覆盖率 93%；ruff/mypy 通过 | Phase 6 |
 
 #### Session 2026-12-05 / 规划
 
@@ -1111,6 +1116,70 @@ def watch_once(
 - 遗留问题：当前环境无 Windows 实机，Windows 卸载 / 提示音 / SSD 检测分支仅由 mock 测试覆盖，实机行为待在 Phase 8 验证。
 - 下一阶段建议：Phase 3（同步核心结果化）。
 
+#### Session 2026-12-05 / Phase 3
+
+- 完成内容：
+  - 新增 `results.py`：`SyncStatus` 覆盖成功、无照片、非相机卡、挂载点缺失、NAS 不可达、主机密钥缺失、上传失败与未预期错误；`SyncResult` 保存上传/失败计数、消息与挂载点，`exit_code` 将 `SUCCESS` / `NO_PHOTOS` 映射为 0，其余映射为 1；
+  - `main.run()` 改为返回 `SyncResult`，新增 keyword-only 参数 `mount_point` 与 `require_photos`，并校验 `device_name` 与 `mount_point` 互斥；显式挂载点不再调用 `find_mount_point()`；
+  - 同步主流程所有返回路径（主机密钥缺失、账本拉取失败、挂载点缺失、非相机卡、空卡、无新照片、NAS 不可达、上传失败、成功）均映射为明确状态；未预期异常记录日志并返回 `ERROR`；
+  - 卸载改为统一在 `finally` 中执行，只要已识别为相机卡就按 `sd_card.eject_after_sync` 策略处理，避免早退跳过；新增 `_maybe_eject_card()`，`auto` 仅尝试 udisksctl，`always` 允许 `sudo umount` 回退，`never` 不操作；
+  - `detector.detect_camera_sd_card()` 增加 `require_photos` 参数，默认保持 udev 语义；`False` 时只检查 `DCIM` 与容量，空卡可进入后续流程；
+  - `detector.unmount_sd_card()` 增加 keyword-only `allow_sudo` 参数，使卸载策略可由调用方控制；
+  - `cli.cmd_sync` 使用 `run()` 返回值决定退出码，失败时返回 1；
+  - `config` 增加 `sd_card.eject_after_sync` 默认值 `auto`，并新增 `eject_after_sync` 属性做合法值校验，非法值回退 `auto` 并告警。
+- 修改文件：`src/snapsync/results.py`（新增）、`src/snapsync/main.py`、`src/snapsync/detector.py`、`src/snapsync/cli.py`、`src/snapsync/config.py`、`tests/test_results.py`（新增）、`tests/test_main.py`、`tests/test_cli.py`、`tests/test_detector.py`、`tests/test_config.py`、`docs/watch-mode-tracking.md`。
+- 测试结果：`uv sync` 通过；`uv run pytest -q` 为 287 passed, 3 skipped；`uv run ruff check src tests` 通过；`uv run ruff format --check src tests` 通过；`uv run mypy src` 通过。
+- 遗留问题：卸载策略的 Windows 分支仍由 mock 测试覆盖，需在 Phase 8 实机确认；`auto` 策略不再回退 `sudo umount`，与原 udev 同步行为存在差异，已按需求 FR-10 明确。
+- 下一阶段建议：Phase 4（挂载发现与识别拆分）。
+
+#### Session 2026-12-05 / Phase 4
+
+- 完成内容：
+  - 新增 `mounts.py`：`list_candidate_mounts(config)` 统一返回当前平台候选挂载点，结果去重并按字符串排序；
+  - Linux 默认根目录为 `/media/<current_user>`、`/run/media/<current_user>` 与 `/mnt`，用户名通过 `getpass.getuser()` 获取，失败时回退环境变量；
+  - Linux 合并 `watch.mount_roots` 的直接子目录，并把存在的 `sd_card.mount_point` 直接加入候选；只扫描一层，不递归；
+  - 使用 `os.scandir` 遍历，根目录不存在、不是目录或权限不足时跳过并记录 debug，单个目录项失败不影响其他候选；
+  - Windows 分支通过 `ctypes` 调用 `GetLogicalDrives()` 与 `GetDriveTypeW()`，默认只接受 `DRIVE_REMOVABLE`，`watch.include_fixed_drives=true` 时加入 `DRIVE_FIXED`，返回 `Path("E:\\")` 形式；`windll` 缺失或枚举异常时安全返回空列表；
+  - Windows 专属调用通过 `getattr(ctypes, "windll", None)` 延迟访问，Linux 上不导入 Windows 专属模块；
+  - `config.py` 增加 `watch` 配置节默认值：`poll_interval_sec=1.0`、`settle_sec=2.0`、`timeout_sec=0`、`mount_roots=[]`、`include_fixed_drives=False`，并新增 `watch` 属性；
+  - `detector.py` 照片检查改为 `next(dcim_dir.rglob("DSC_*.JPG"), None)` 短路，找到第一张即返回，避免完整遍历整张卡。
+- 修改文件：`src/snapsync/mounts.py`（新增）、`src/snapsync/config.py`、`src/snapsync/detector.py`、`tests/test_mounts.py`（新增）、`tests/test_config.py`、`tests/test_detector.py`、`docs/watch-mode-tracking.md`。
+- 测试结果：`uv sync` 通过；`uv run pytest -q` 为 301 passed, 3 skipped；`uv run ruff check src tests` 通过；`uv run ruff format --check src tests` 通过；`uv run mypy src` 通过。
+- 遗留问题：Windows 盘符枚举仅通过 monkeypatch `ctypes` 的单元测试覆盖，真实盘符与固定盘语义待在 Phase 8 实机确认。
+- 下一阶段建议：Phase 5（`watch` 单次流程与 CLI）。
+
+#### Session 2026-12-05 / Phase 5
+
+- 完成内容：
+  - 新增 `watch.py`：`watch_once()` 实现“启动预检 → 立即扫描 → 轮询 → 稳定确认 → 取第一张卡 → 持锁同步 → 返回退出码”的单次流程；
+  - 启动预检检查 `ssh` / `sftp` / `ssh-keygen` 是否存在，缺失时退出 2；私钥或 `known_hosts` 缺失只告警，真正同步时由 `run()` 返回失败；
+  - 空闲等待不持有操作锁，同步阶段先非阻塞试锁，锁被占用时记录“等待其结束”并切换为阻塞等待；等待与同步均支持 Ctrl+C 返回 130；
+  - 首次识别后按 `watch.settle_sec` 等待并二次确认，卡被拔出时回到轮询；多张有效卡只处理排序第一张，其余记录忽略日志；
+  - 轮询未发现卡时只记录一次“等待 SD 卡插入...”，避免刷屏；时间通过 `_monotonic()` / `_sleep()` 封装，便于测试注入假时钟；
+  - `cli.py` 增加 `watch` 子命令与 `--timeout`、`--interval`、`--mount-point`、`--no-eject`，并支持 `--config` 放在子命令前后；
+  - `config.py` 增加 `WatchSettings` 与 `watch_settings()`，校验轮询间隔、稳定等待、超时和 `mount_roots`；新增 `override_eject_after_sync()` 供 `--no-eject` 使用；
+  - `main.run()` 增加 keyword-only 参数 `config: Config | None`，使 watch 传入已加载配置，避免重新读取文件导致内存内的卸载覆盖丢失（见决策 D-11）；
+  - `README.md` 增加 watch 模式配置、命令示例、单次语义与退出码表，并更新项目结构。
+- 修改文件：`src/snapsync/watch.py`（新增）、`src/snapsync/cli.py`、`src/snapsync/config.py`、`src/snapsync/main.py`、`README.md`、`tests/test_watch.py`（新增）、`tests/test_cli.py`、`tests/test_config.py`、`docs/watch-mode-tracking.md`。
+- 测试结果：`uv sync` 通过；`uv run pytest -q` 为 336 passed, 3 skipped；`uv run ruff check src tests` 通过；`uv run ruff format --check src tests` 通过；`uv run mypy src` 通过。
+- 遗留问题：watch 的端到端实机同步与等待期间 `status` 并发验证留在 Phase 7；Windows 实机行为仍待 Phase 8。
+- 下一阶段建议：Phase 6（Windows SSH 加固）。
+
+#### Session 2026-12-05 / 测试补强
+
+- 完成内容：
+  - 为 `run(config=...)`、`config` / `config_path` 互斥、设备名挂载点查找补直接单元测试；
+  - 补 `_events_from_results` 缺哈希/远程名/时区/拍摄时间、EXIF 带时区、账本推送失败、卸载失败告警、本地缓存分批与清理等分支；
+  - 补 `watch` 时钟封装、OpenSSH 命令检查、文件检查异常、watch 语义识别、无效挂载点、known_hosts 缺失与卸载覆盖失败等分支；
+  - 补 `mounts` 默认根目录、用户名回退、权限/目录项异常、非法配置与 Windows 盘符类型异常分支；
+  - 补 `config` 默认路径、`mount_roots=None`、非映射配置与点号路径兜底；
+  - 补 `detector` 容量异常、挂载/查找命令缺失、无 sudo 卸载分支；
+  - 补 CLI 的 status、ledger pull/import/export、rebuild、reconcile、audit、restore、ignore 等命令的成功与失败分支。
+- 修改文件：`tests/test_main.py`、`tests/test_cli.py`、`tests/test_config.py`、`tests/test_detector.py`、`tests/test_mounts.py`、`tests/test_watch.py`、`docs/watch-mode-tracking.md`。
+- 测试结果：`uv run pytest -q` 为 403 passed, 3 skipped，总覆盖率 93%；`config`、`detector`、`mounts`、`results`、`watch` 覆盖率 100%，`main` 与 `cli` 为 99%（仅剩 `__main__` 入口）；`ruff check`、`ruff format --check`、`mypy` 均通过。
+- 遗留问题：无新增功能问题；Windows 实机验证仍按计划留待 Phase 8。
+- 下一阶段建议：完成提交准备后进入 Phase 6。
+
 ### 6.3 决策记录
 
 | 编号 | 日期 | 决策 | 原因 |
@@ -1125,6 +1194,7 @@ def watch_once(
 | D-08 | 2026-12-05 | 卸载策略 `auto` | Linux 保持原有体验，Windows 避免不安全弹出 |
 | D-09 | 2026-12-05 | 暂不引入 psutil/pyudev | 控制依赖，使用 stdlib + 平台命令 |
 | D-10 | 2026-12-05 | 不做常驻、GUI、打包 | 控制首版范围 |
+| D-11 | 2026-12-05 | `run()` 增加 keyword-only 参数 `config: Config \| None`，允许直接传入已加载配置 | watch 需要在内存中应用 `--no-eject` 覆盖；若 `run()` 重新读取配置文件，覆盖会丢失。该改动保持原有 `config_path` 调用兼容 |
 
 ### 6.4 已知问题与风险
 
@@ -1159,6 +1229,40 @@ def watch_once(
 | Phase 2 | `tests/test_audio.py` | 增加 Windows `winsound` 分支与静默降级测试 |
 | Phase 2 | `tests/test_cache.py` | 增加 Windows 与 `findmnt` 缺失测试 |
 | Phase 2 | `docs/watch-mode-tracking.md` | 更新 Phase 2 任务、状态、日志与文件索引 |
+| Phase 3 | `src/snapsync/results.py` | 新增 `SyncStatus` 枚举与 `SyncResult` 结果对象，提供退出码映射 |
+| Phase 3 | `src/snapsync/main.py` | `run()` 返回 `SyncResult`，支持显式挂载点与 `require_photos`，统一卸载出口与异常兜底 |
+| Phase 3 | `src/snapsync/detector.py` | `detect_camera_sd_card` 增加 `require_photos` 语义；`unmount_sd_card` 增加 `allow_sudo` 控制 |
+| Phase 3 | `src/snapsync/cli.py` | `cmd_sync` 按 `run()` 结果返回退出码 |
+| Phase 3 | `src/snapsync/config.py` | 增加 `sd_card.eject_after_sync` 默认值与合法值校验 |
+| Phase 3 | `tests/test_results.py` | 新增结果对象与退出码测试 |
+| Phase 3 | `tests/test_main.py` | 覆盖成功、空卡、无新照片、NAS/账本失败、显式挂载点、异常与卸载策略 |
+| Phase 3 | `tests/test_cli.py` | 覆盖 `sync` 成功返回 0、失败返回 1 |
+| Phase 3 | `tests/test_detector.py` | 覆盖 `require_photos` 两种识别语义 |
+| Phase 3 | `tests/test_config.py` | 覆盖 `eject_after_sync` 默认值与非法值回退 |
+| Phase 3 | `docs/watch-mode-tracking.md` | 更新 Phase 3 任务、状态、日志与文件索引 |
+| Phase 4 | `src/snapsync/mounts.py` | 新增 Linux/Windows 候选挂载点发现，去重排序并安全跳过不可访问目录 |
+| Phase 4 | `src/snapsync/config.py` | 增加 `watch` 配置节默认值与 `watch` 属性 |
+| Phase 4 | `src/snapsync/detector.py` | 照片检查改为短路，找到第一张匹配照片即返回 |
+| Phase 4 | `tests/test_mounts.py` | 新增 Linux 根目录发现、去重排序及 Windows ctypes 盘符枚举测试 |
+| Phase 4 | `tests/test_config.py` | 覆盖 `watch` 默认配置与旧配置补齐 |
+| Phase 4 | `tests/test_detector.py` | 覆盖照片检查短路与 `require_photos=False` 不扫描照片 |
+| Phase 4 | `docs/watch-mode-tracking.md` | 更新 Phase 4 任务、状态、日志与文件索引 |
+| Phase 5 | `src/snapsync/watch.py` | 新增 watch 单次流程：预检、轮询、稳定确认、持锁同步与退出码 |
+| Phase 5 | `src/snapsync/cli.py` | 增加 `watch` 子命令及 `--timeout` / `--interval` / `--mount-point` / `--no-eject` |
+| Phase 5 | `src/snapsync/config.py` | 增加 `WatchSettings`、`watch_settings()` 校验与卸载策略覆盖方法 |
+| Phase 5 | `src/snapsync/main.py` | `run()` 支持传入已加载配置对象，保留 watch 的临时覆盖（D-11） |
+| Phase 5 | `README.md` | 增加 watch 模式配置、命令、单次语义与退出码文档 |
+| Phase 5 | `tests/test_watch.py` | 新增超时、插卡、U 盘、空卡、多卡、锁等待、失败、Ctrl+C、挂载点与卸载覆盖测试 |
+| Phase 5 | `tests/test_cli.py` | 覆盖 watch 参数解析、子命令前后 `--config` 与退出码透传 |
+| Phase 5 | `tests/test_config.py` | 覆盖 watch 配置默认值、非法值与卸载策略覆盖 |
+| Phase 5 | `docs/watch-mode-tracking.md` | 更新 Phase 5 任务、状态、日志、决策与文件索引 |
+| 测试补强 | `tests/test_main.py` | 补充结果映射、异常、设备名、配置对象、日志与本地缓存分支测试 |
+| 测试补强 | `tests/test_cli.py` | 补充 status、ledger、rebuild、reconcile、audit、restore、ignore 命令测试 |
+| 测试补强 | `tests/test_config.py` | 补充默认路径、配置类型兜底与 `watch_settings` 边界测试 |
+| 测试补强 | `tests/test_detector.py` | 补充容量异常、命令缺失与无 sudo 卸载分支测试 |
+| 测试补强 | `tests/test_mounts.py` | 补充用户回退、权限异常、非法配置与 Windows 盘符异常测试 |
+| 测试补强 | `tests/test_watch.py` | 补充辅助函数、无效挂载点、known_hosts 缺失与卸载覆盖失败测试 |
+| 测试补强 | `docs/watch-mode-tracking.md` | 追加测试补强会话记录与文件索引 |
 
 后续每个阶段完成后，在此表追加文件与摘要。
 
