@@ -1,10 +1,10 @@
 # SnapSync 本地 `watch` 模式 — AI Agent 实施跟踪文档
 
 > 文档类型：实施跟踪 / 任务清单
-> 状态：Phase 1、Phase 2、Phase 3、Phase 4、Phase 5、Phase 6 已完成，待执行 Phase 7
+> 状态：Phase 1 至 Phase 7 已完成，Phase 8 进行中（测试模板已准备，待实机验证）
 > 创建日期：2026-12-05
 > 最后更新：2026-12-05
-> 当前阶段：**Phase 6 — Windows SSH 加固（DONE）**
+> 当前阶段：**Phase 8 — Windows 实机验证与最终设计文档（IN_PROGRESS）**
 > 最终产物：`docs/watch-mode-design.md`（所有阶段完成后生成）
 
 ---
@@ -941,36 +941,36 @@ def watch_once(
 
 **任务清单**：
 
-- [ ] 集成测试：
-  - [ ] 增加 watch 的端到端/集成测试（可用临时挂载目录 + mock NAS 或现有 e2e 环境）；
-  - [ ] 验证 `--mount-point`、`--timeout`、`--no-eject`；
-  - [ ] 验证等待期间 `status` 不被阻塞；
-  - [ ] 验证退出码；
-- [ ] 用户文档：
-  - [ ] README 增加 Linux 桌面使用方式；
-  - [ ] README 增加 Windows 安装步骤：
-    - [ ] Python 3.11+；
-    - [ ] uv；
-    - [ ] OpenSSH Client 可选功能；
-    - [ ] SSH 密钥和 known_hosts；
-    - [ ] 配置文件位置与路径写法；
-    - [ ] `snapsync watch` 使用方式；
-  - [ ] 说明不支持 PTP/MTP；
-  - [ ] 说明单次模式，不会常驻；
-  - [ ] 说明退出码；
-- [ ] 启动脚本：
-  - [ ] 可选新增 `scripts/snapsync-watch.cmd`（Windows）；
-  - [ ] 可选新增 `scripts/snapsync-watch.sh`（Linux 桌面）；
-  - [ ] 脚本只做 `uv run snapsync watch` 和错误提示，不硬编码用户路径；
-- [ ] 更新本跟踪文档；
-- [ ] 准备 Phase 8 的 Windows 冒烟测试清单。
+- [x] 集成测试：
+  - [x] 增加 watch 的端到端/集成测试（可用临时挂载目录 + mock NAS 或现有 e2e 环境）；
+  - [x] 验证 `--mount-point`、`--timeout`、`--no-eject`；
+  - [x] 验证等待期间 `status` 不被阻塞；
+  - [x] 验证退出码；
+- [x] 用户文档：
+  - [x] README 增加 Linux 桌面使用方式；
+  - [x] README 增加 Windows 安装步骤：
+    - [x] Python 3.11+；
+    - [x] uv；
+    - [x] OpenSSH Client 可选功能；
+    - [x] SSH 密钥和 known_hosts；
+    - [x] 配置文件位置与路径写法；
+    - [x] `snapsync watch` 使用方式；
+  - [x] 说明不支持 PTP/MTP；
+  - [x] 说明单次模式，不会常驻；
+  - [x] 说明退出码；
+- [x] 启动脚本：
+  - [x] 可选新增 `scripts/snapsync-watch.cmd`（Windows）；
+  - [x] 可选新增 `scripts/snapsync-watch.sh`（Linux 桌面）；
+  - [x] 脚本只做 `uv run snapsync watch` 和错误提示，不硬编码用户路径；
+- [x] 更新本跟踪文档；
+- [x] 准备 Phase 8 的 Windows 冒烟测试清单。
 
 **涉及文件**：
 
-- `tests/`（新增/更新集成测试）
+- `tests/test_integration_watch.py`（新增）
 - `README.md`
-- `scripts/snapsync-watch.cmd`（可选新增）
-- `scripts/snapsync-watch.sh`（可选新增）
+- `scripts/snapsync-watch.cmd`（新增）
+- `scripts/snapsync-watch.sh`（新增）
 - `docs/watch-mode-tracking.md`
 
 **验收标准**：
@@ -996,6 +996,12 @@ def watch_once(
 
 **任务清单**：
 
+- [x] 准备 Windows 实机验证材料：
+  - [x] 设计隔离测试配置模板 `scripts/windows/config.win-e2e.example.yaml`；
+  - [x] 编写测试环境初始化脚本 `scripts/windows/setup-win-e2e.ps1`；
+  - [x] 编写自动化冒烟脚本 `scripts/windows/run-win-smoke.ps1`；
+  - [x] 编写逐项验收指南 `docs/windows-test-plan.md`；
+  - [x] 生成 Windows 工作副本交付 bundle / zip。
 - [ ] Windows 实机冒烟测试（见附录 B）：
   - [ ] 安装 Python、uv、OpenSSH Client；
   - [ ] `uv sync`；
@@ -1031,6 +1037,10 @@ def watch_once(
 
 **涉及文件**：
 
+- `docs/windows-test-plan.md`（新增）
+- `scripts/windows/config.win-e2e.example.yaml`（新增）
+- `scripts/windows/setup-win-e2e.ps1`（新增）
+- `scripts/windows/run-win-smoke.ps1`（新增）
 - `docs/watch-mode-design.md`（新增）
 - `README.md`
 - `docs/watch-mode-tracking.md`
@@ -1063,8 +1073,8 @@ def watch_once(
 | Phase 4 | 挂载发现与识别拆分 | DONE | opencode-agent | 2026-12-05 | 2026-12-05 | 依赖 Phase 3 |
 | Phase 5 | `watch` 单次流程与 CLI | DONE | opencode-agent | 2026-12-05 | 2026-12-05 | 依赖 Phase 4 |
 | Phase 6 | Windows SSH 加固 | DONE | opencode-agent | 2026-12-05 | 2026-12-05 | Windows 实机待验证 |
-| Phase 7 | 集成测试、用户文档、启动脚本 | TODO | - | - | - | 依赖 Phase 6 |
-| Phase 8 | Windows 实机验证与最终设计文档 | TODO | - | - | - | 依赖 Phase 7 + Windows |
+| Phase 7 | 集成测试、用户文档、启动脚本 | DONE | opencode-agent | 2026-12-05 | 2026-12-05 | Linux 集成测试通过；Windows 实机待 Phase 8 |
+| Phase 8 | Windows 实机验证与最终设计文档 | IN_PROGRESS | opencode-agent | 2026-12-05 | - | 测试模板与交付包已准备，待 Windows 实机验证 |
 
 状态取值：`TODO` / `IN_PROGRESS` / `DONE` / `BLOCKED` / `SKIPPED`。
 
@@ -1080,6 +1090,8 @@ def watch_once(
 | 2026-12-05 | Phase 5 | opencode-agent | DONE | 完成 watch 单次流程、CLI 参数、配置校验与 README 文档 | 336 passed, 3 skipped；ruff/mypy 通过 | Phase 6 |
 | 2026-12-05 | 测试补强 | opencode-agent | DONE | 补充 watch、mounts、main、cli、detector、config 边界与异常分支测试 | 403 passed, 3 skipped；覆盖率 93%；ruff/mypy 通过 | Phase 6 |
 | 2026-12-05 | Phase 6 | opencode-agent | DONE | 完成 Windows SSH 连接复用禁用、ControlPath 可移植化与 sftp 单文件回退 | 410 passed, 3 skipped；ruff/mypy 通过 | Phase 7 |
+| 2026-12-05 | Phase 7 | opencode-agent | DONE | 完成 watch 集成测试、Linux/Windows 用户文档与桌面启动脚本 | 420 passed, 3 skipped；ruff/mypy 通过 | Phase 8（需 Windows 实机） |
+| 2026-12-05 | Phase 8 | opencode-agent | IN_PROGRESS | 准备 Windows 测试配置模板、初始化/冒烟脚本、逐项验收指南与交付包 | Linux 验收 420 passed, 3 skipped；Windows 实机待执行 | Windows 实机验证 |
 
 #### Session 2026-12-05 / 规划
 
@@ -1196,6 +1208,36 @@ def watch_once(
 - 遗留问题：当前环境无 Windows 实机，Windows 下“无 Control 选项”的 ssh/scp/sftp 命令与 sftp 单文件上传仅由 monkeypatch 平台标记的单元测试覆盖，真实 OpenSSH Client 行为待 Phase 8 实机验证。
 - 下一阶段建议：Phase 7（集成测试、用户文档、启动脚本）。
 
+#### Session 2026-12-05 / Phase 7
+
+- 完成内容：
+  - 新增 `tests/test_integration_watch.py`，使用真实临时目录模拟 SD 卡（真实 `DCIM`、照片文件、容量检测、扫描、SHA-256 与 EXIF 读取）和本地模拟 NAS；
+  - 集成测试通过 `LocalBackend` 替代 `SSHBackend`，并在上传边界把文件复制到临时 NAS 目录，既保留真实扫描、重命名、时区与账本流程，又不访问网络；
+  - 覆盖 `--mount-point` 指定路径同步、`--mount-point` 不枚举其他候选卡、`--timeout` 无卡退出 3、`--no-eject` 不调用卸载、`auto` 策略调用平台卸载且不允许 sudo、上传失败退出 1、缺少 OpenSSH 命令退出 2；
+  - 新增等待期间 `status` 并发测试：watch 线程空闲轮询时，主线程执行真实 `cmd_status`（真实操作锁 + 替代运行时），确认不被阻塞，并可正常中断 watch 返回 130；
+  - CLI 集成测试直接调用 `snapsync.cli.main`，验证 `watch --mount-point ... --no-eject` 返回 0、`watch --timeout` 无卡返回 3；
+  - `README.md` 增加 Linux 桌面快速开始、常用命令、行为说明、Windows 完整安装步骤（Python、uv、OpenSSH Client、密钥与 known_hosts、配置位置与路径写法）、Windows 平台行为与退出码，并补充项目结构中的启动脚本；
+  - 新增 `scripts/snapsync-watch.sh`（Linux 桌面）与 `scripts/snapsync-watch.cmd`（Windows），只负责定位项目根目录、检查 `uv`、执行 `uv run snapsync watch "$@"` 并透传退出码，不硬编码用户路径；
+  - 更新附录 B 的 Windows 实机冒烟测试清单，补充 OpenSSH 命令检查、含空格配置文件、Windows 启动脚本、缺少 OpenSSH 退出 2 等检查项。
+- 修改文件：`tests/test_integration_watch.py`（新增）、`README.md`、`scripts/snapsync-watch.sh`（新增）、`scripts/snapsync-watch.cmd`（新增）、`docs/watch-mode-tracking.md`。
+- 测试结果：`uv sync` 通过；`uv run pytest -q` 为 420 passed, 3 skipped（总数 423，覆盖率 93%）；`uv run ruff check src tests` 通过；`uv run ruff format --check src tests` 通过；`uv run mypy src` 通过。
+- 遗留问题：Windows 启动脚本、盘符路径、真实 OpenSSH 与自动挂载行为仍无实机验证，统一留待 Phase 8；集成测试中的 NAS 为本地模拟，真实 NAS 端到端仍以 `scripts/e2e-test.sh` 为准。
+- 下一阶段建议：Phase 8（Windows 实机验证与最终设计文档；无 Windows 环境时标记 `BLOCKED`）。
+
+#### Session 2026-12-05 / Phase 8（准备）
+
+- 完成内容：
+  - 设计 `scripts/windows/config.win-e2e.example.yaml`：使用隔离的 NAS 测试目录、独立本地状态目录、含空格的本地缓存路径，默认关闭自动卸载并启用严格主机密钥校验；
+  - 编写 `scripts/windows/setup-win-e2e.ps1`：按参数替换模板占位符，创建模拟相机卡、空卡、普通 U 盘和隔离日志/账本/缓存目录，不写入生产配置；
+  - 编写 `scripts/windows/run-win-smoke.ps1`：执行 `uv sync`、导入检查、ZoneInfo、CLI 帮助与 Windows `pytest`，可选运行 ruff/mypy，并统一写入日志；
+  - 编写 `docs/windows-test-plan.md`：覆盖代码获取、bundle/zip 校验、测试环境创建、SSH/known_hosts 预检、自动化冒烟、逐项手工验收、退出码、结果记录模板、判定标准与清理步骤；
+  - 约定 Windows 工作副本为 `D:\SnapSync\SnapSync-win`，测试数据为 `D:\SnapSync\snapsync-win-test`，交付包为 `D:\SnapSync\SnapSync-win-phase8.bundle` 与 `.zip`；
+  - README 增加 Windows 实机验收指南入口与项目结构说明。
+- 修改文件：`docs/windows-test-plan.md`（新增）、`scripts/windows/config.win-e2e.example.yaml`（新增）、`scripts/windows/setup-win-e2e.ps1`（新增）、`scripts/windows/run-win-smoke.ps1`（新增）、`README.md`、`docs/watch-mode-tracking.md`。
+- 测试结果：Linux 侧 `uv sync`、`uv run pytest -q`（420 passed, 3 skipped）、`ruff`、`ruff format --check`、`mypy` 均通过；Windows 脚本与实机行为尚未在 Windows 上执行。
+- 遗留问题：PowerShell 脚本、真实盘符、Windows OpenSSH、含空格路径与 `msvcrt` 锁等待仍需在 Windows 实机验证；Phase 8 不得在实机通过前标记 `DONE`。
+- 下一阶段建议：在 Windows 上按 `docs/windows-test-plan.md` 执行实机验收，并回填本会话日志。
+
 ### 6.3 决策记录
 
 | 编号 | 日期 | 决策 | 原因 |
@@ -1211,6 +1253,7 @@ def watch_once(
 | D-09 | 2026-12-05 | 暂不引入 psutil/pyudev | 控制依赖，使用 stdlib + 平台命令 |
 | D-10 | 2026-12-05 | 不做常驻、GUI、打包 | 控制首版范围 |
 | D-11 | 2026-12-05 | `run()` 增加 keyword-only 参数 `config: Config \| None`，允许直接传入已加载配置 | watch 需要在内存中应用 `--no-eject` 覆盖；若 `run()` 重新读取配置文件，覆盖会丢失。该改动保持原有 `config_path` 调用兼容 |
+| D-12 | 2026-12-05 | Windows 实机验证使用 `D:\SnapSync\SnapSync-win` 工作副本，测试数据放 `D:\SnapSync\snapsync-win-test`，Ubuntu 侧通过 bundle/zip 交付 | 双系统不能共用 Linux `.venv` 与测试缓存；独立目录避免 Windows/Linux 环境互相覆盖，bundle 保留历史，zip 便于无 Git 环境使用 |
 
 ### 6.4 已知问题与风险
 
@@ -1285,6 +1328,17 @@ def watch_once(
 | Phase 6 | `tests/test_uploader.py` | 增加 Windows sftp 单文件回退、失败/超时与含空格路径测试 |
 | Phase 6 | `README.md` | 增加 Windows OpenSSH Client 前置条件与 sftp 回退说明 |
 | Phase 6 | `docs/watch-mode-tracking.md` | 更新 Phase 6 任务、状态、日志与文件索引 |
+| Phase 7 | `tests/test_integration_watch.py` | 新增真实临时 SD 卡 + 本地模拟 NAS 的 watch 集成测试，覆盖挂载点、超时、卸载、失败退出码与 status 并发 |
+| Phase 7 | `README.md` | 增加 Linux 桌面快速开始、Windows 安装步骤、平台行为与启动脚本说明 |
+| Phase 7 | `scripts/snapsync-watch.sh` | 新增 Linux 桌面 watch 启动脚本，检查 uv 并透传参数与退出码 |
+| Phase 7 | `scripts/snapsync-watch.cmd` | 新增 Windows watch 启动脚本，检查 uv、透传参数与退出码 |
+| Phase 7 | `docs/watch-mode-tracking.md` | 更新 Phase 7 任务、状态、日志、冒烟清单与文件索引 |
+| Phase 8 | `docs/windows-test-plan.md` | 新增 Windows 实机验收指南：环境、配置、逐项命令、通过标准与记录模板 |
+| Phase 8 | `scripts/windows/config.win-e2e.example.yaml` | 新增隔离测试配置模板，覆盖 NAS、账本、本地缓存与日志路径 |
+| Phase 8 | `scripts/windows/setup-win-e2e.ps1` | 新增测试环境初始化脚本，生成配置、模拟卡与隔离目录 |
+| Phase 8 | `scripts/windows/run-win-smoke.ps1` | 新增 Windows 自动化冒烟脚本，运行导入、ZoneInfo、CLI 与 pytest |
+| Phase 8 | `README.md` | 增加 Windows 实机验收指南入口与 Windows 工具目录说明 |
+| Phase 8 | `docs/watch-mode-tracking.md` | 更新 Phase 8 准备任务、状态、会话日志、决策与文件索引 |
 
 后续每个阶段完成后，在此表追加文件与摘要。
 
@@ -1349,23 +1403,29 @@ Windows PowerShell 使用同样的 `uv run ...` 命令。
 ### 附录 B：Windows 实机冒烟测试清单
 
 > 仅在真实 Windows 环境执行；结果记录到“会话日志”。
+> 详细命令、测试配置模板、通过标准与结果记录表见
+> [`docs/windows-test-plan.md`](windows-test-plan.md)。
 
 - [ ] 安装 Python 3.11+；
 - [ ] 安装 uv；
 - [ ] 启用 OpenSSH Client；
+- [ ] 确认 `ssh`、`sftp`、`ssh-keygen` 均在 `PATH` 中；
 - [ ] `uv sync` 成功；
 - [ ] `uv run python -c "import snapsync.cli"` 成功；
 - [ ] `uv run python -c "from zoneinfo import ZoneInfo; ZoneInfo('Asia/Shanghai')"` 成功；
-- [ ] 配置 `config.yaml`：NAS、密钥、known_hosts；
+- [ ] 配置 `%USERPROFILE%\.config\snapsync\config.yaml`：NAS、密钥、known_hosts；
+- [ ] 使用 `--config` 指向包含空格的配置文件路径时仍能启动；
 - [ ] `uv run snapsync status` 成功；
 - [ ] 插入真实 SD 卡，确认盘符（如 `E:\`）；
 - [ ] `uv run snapsync watch --mount-point E:\` 识别并同步；
+- [ ] `scripts\snapsync-watch.cmd --mount-point E:\` 可启动并透传退出码；
 - [ ] 上传后 NAS 文件存在且账本新增事件；
 - [ ] 退出码为 0；
 - [ ] 再次运行同一张卡：无新照片，退出 0；
 - [ ] 空卡：报告无照片，退出 0；
 - [ ] 普通 U 盘：忽略并等待；
 - [ ] `--timeout 10` 无卡：退出 3；
+- [ ] 缺少 OpenSSH 或命令不在 `PATH`：启动退出 2，并有安装提示；
 - [ ] 含空格路径的本地缓存/临时目录：上传成功；
 - [ ] 等待期间运行 `snapsync status`：不被阻塞；
 - [ ] 另一任务持锁时：等待后同步；

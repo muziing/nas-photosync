@@ -28,7 +28,8 @@
 
 - Python 3.11+
 - uv（Python包管理工具）
-- systemd（用于自动触发服务）
+- systemd（仅 udev 自动触发模式需要；`snapsync watch` 不需要）
+- Windows 本地 `watch` 模式需要系统 OpenSSH Client（见下文）
 
 ### 安装步骤
 
@@ -250,6 +251,29 @@ snapsync sda1
 不依赖 udev / systemd，先在终端启动程序，再插入相机 SD 卡，同步完成后
 程序自动退出。适合普通 Linux 桌面与 Windows 电脑。
 
+#### Linux 桌面快速开始
+
+Linux 桌面使用 udisks2 等机制自动挂载读卡器即可，程序会扫描
+`/media/<当前用户>`、`/run/media/<当前用户>` 与 `/mnt` 的直接子目录。
+普通用户直接运行，不需要 root，也不需要安装 udev 规则：
+
+```bash
+cd /path/to/SnapSync
+uv sync
+
+# 方式一：直接运行
+uv run snapsync watch
+
+# 方式二：使用启动脚本（参数会原样传给 snapsync watch）
+./scripts/snapsync-watch.sh
+./scripts/snapsync-watch.sh --timeout 600
+./scripts/snapsync-watch.sh --mount-point /media/user/SD_CARD --no-eject
+```
+
+如果已经配置了 udev / systemd，可以继续使用原有自动触发方式，两者互不影响。
+
+#### 常用命令
+
 ```bash
 # 等待任意相机卡，同步一次后退出
 snapsync watch
@@ -271,10 +295,10 @@ snapsync --config ~/snapsync.yaml watch
 snapsync watch --config ~/snapsync.yaml
 ```
 
-行为说明：
+#### 行为说明
 
 - **只同步一次**：等待 → 识别 → 同步 → 退出，不会常驻，也不会继续等待下一张卡；
-- 启动时卡已插入会立即处理；
+- **不区分启动前后插卡**：启动时卡已插入会立即处理，启动后插入会轮询发现；
 - 普通 U 盘会被忽略并继续等待；空相机卡会进入同步流程并报告“无照片”；
 - 同时插入多张有效卡时，按路径排序只处理第一张，其余记录日志后忽略；
 - 空闲等待不持有操作锁，因此不会阻塞 `snapsync status`；
@@ -284,20 +308,78 @@ snapsync watch --config ~/snapsync.yaml
   - `always`：按平台能力尝试，Linux 可回退到 `sudo umount`；
   - `never`：不卸载。
 
-**Windows 前置条件**：
+#### Windows 安装步骤
 
-- 安装 Python 3.11+ 与 uv；
-- 启用系统 OpenSSH Client：打开“设置 → 应用 → 可选功能 → 添加可选功能”，安装
-  “OpenSSH Client”，并确认 `ssh`、`sftp`、`ssh-keygen` 在 `PATH` 中可用；
-- 准备好 SSH 私钥与 `known_hosts`，配置中使用 Windows 路径
-  （例如 `C:/Users/you/.ssh/id_ed25519`）；
+1. 安装 Python 3.11 或更高版本：从
+   <https://www.python.org/downloads/windows/> 下载安装，安装时勾选
+   “Add python.exe to PATH”，然后在 PowerShell 中确认：
+   ```powershell
+   python --version
+   ```
+2. 安装 uv。在 PowerShell 中执行官方安装命令，然后重新打开终端确认：
+   ```powershell
+   powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+   uv --version
+   ```
+3. 启用系统 OpenSSH Client：打开“设置 → 应用 → 可选功能 → 添加可选功能”，
+   搜索并安装“OpenSSH Client”，然后确认三个命令都可用：
+   ```powershell
+   ssh -V
+   where ssh sftp ssh-keygen
+   ```
+4. 准备 SSH 密钥与 `known_hosts`：
+   ```powershell
+   # 生成密钥（已有可跳过）
+   ssh-keygen -t ed25519 -f "$env:USERPROFILE\.ssh\id_ed25519"
+
+   # 将生成的 .pub 文件内容加入 NAS 的 ~/.ssh/authorized_keys
+
+   # 首次手动连接，核对 NAS 主机指纹后输入 yes，写入 known_hosts
+   ssh -p 22 YOUR_NAS_USER@YOUR_NAS_HOST
+
+   # 确认主机密钥已写入
+   ssh-keygen -F "[YOUR_NAS_HOST]:22"
+   ```
+   SnapSync 始终使用 `StrictHostKeyChecking=yes` 与 `BatchMode=yes`，
+   不会关闭主机密钥校验，也不会交互式询问密码。
+5. 配置文件位置：默认是
+   `C:\Users\<用户名>\.config\snapsync\config.yaml`，首次运行会自动生成；
+   也可以通过 `--config` 指定其他路径。YAML 中建议使用正斜杠或单引号路径：
+   ```yaml
+   nas:
+     key_path: 'C:/Users/you/.ssh/id_ed25519'
+     known_hosts: 'C:/Users/you/.ssh/known_hosts'
+
+   sd_card:
+     mount_point: 'E:\'
+   ```
+6. 在项目目录运行：
+   ```powershell
+   cd C:\path\to\SnapSync
+   uv sync
+   uv run snapsync watch
+
+   # 只处理指定盘符
+   uv run snapsync watch --mount-point E:\
+
+   # 或使用 Windows 启动脚本（参数会原样传给 snapsync watch）
+   scripts\snapsync-watch.cmd --timeout 600
+   ```
+
+#### Windows 平台行为
+
 - Windows 下不启用 SSH 连接复用（`ControlMaster` / `ControlPath` /
   `ControlPersist`），单文件上传使用 `sftp put`，避免 `scp` 把 `C:\...` 的盘符
   误判为远程主机；
-- Windows 下不会自动卸载或弹出 SD 卡；
-- 不支持 PTP/MTP 相机协议，仅支持以磁盘形式挂载的读卡器。
+- Windows 下不会自动卸载或弹出 SD 卡，同步完成后卡仍保持挂载；
+- 支持含空格的本地路径与配置路径；
+- 不支持 PTP/MTP 相机协议，仅支持以磁盘形式挂载的读卡器；
+- `watch` 是单次模式，不会常驻，也不会开机自启。
 
-退出码：
+Windows 实机验收的完整步骤、测试配置模板与逐项判定标准见
+[`docs/windows-test-plan.md`](docs/windows-test-plan.md)。
+
+#### 退出码
 
 | 退出码 | 含义 |
 |---|---|
@@ -454,9 +536,16 @@ SnapSync/
 │   ├── uninstall-timers.sh          # 定时维护任务卸载脚本
 │   ├── test-udev.sh                 # 测试脚本
 │   ├── quick-test.sh                # 快速测试脚本
-│   └── e2e-test.sh                  # 端到端测试脚本
+│   ├── e2e-test.sh                  # 端到端测试脚本
+│   ├── snapsync-watch.sh            # Linux 桌面 watch 启动脚本
+│   ├── snapsync-watch.cmd           # Windows watch 启动脚本
+│   └── windows/                     # Windows 实机验收工具
+│       ├── config.win-e2e.example.yaml  # 测试配置模板
+│       ├── setup-win-e2e.ps1        # 创建隔离测试环境
+│       └── run-win-smoke.ps1        # 运行 Windows 自动化冒烟检查
 ├── docs/
-│   └── ledger-design.md             # 账本、恢复与定时维护设计
+│   ├── ledger-design.md             # 账本、恢复与定时维护设计
+│   └── windows-test-plan.md         # Windows 实机验收指南
 ├── pyproject.toml                   # 项目配置
 └── README.md                        # 项目说明
 ```

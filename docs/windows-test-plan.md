@@ -1,0 +1,518 @@
+# SnapSync Windows 实机验收指南（Phase 8）
+
+> 适用范围：Windows 10/11，Python 3.11+，uv，系统 OpenSSH Client。
+> 目标：在不影响生产照片和账本的前提下，完成 `snapsync watch` 的 Windows
+> 实机验证，并给出可回填到 `docs/watch-mode-tracking.md` 的结果记录。
+> 相关模板：`scripts/windows/config.win-e2e.example.yaml`、
+> `scripts/windows/setup-win-e2e.ps1`、`scripts/windows/run-win-smoke.ps1`。
+
+---
+
+## 1. 推荐目录与交付物
+
+| 用途 | Windows 路径 |
+|---|---|
+| 代码工作副本 | `D:\SnapSync\SnapSync-win` |
+| 测试配置与测试数据 | `D:\SnapSync\snapsync-win-test` |
+| 默认测试配置 | `D:\SnapSync\snapsync-win-test\config.yaml` |
+| 测试日志 | `D:\SnapSync\snapsync-win-test\logs\snapsync.log` |
+| 冒烟检查日志 | `D:\SnapSync\snapsync-win-test\logs\smoke-*.log` |
+| NAS 隔离测试目录 | `/volume1/.snapsync/win-e2e` |
+
+交付包位于共享盘 `D:\SnapSync`（Ubuntu 下为 `/mnt/data/SnapSync`）：
+
+- `SnapSync-win-phase8.bundle`：完整 Git 历史，推荐用 `git clone`；
+- `SnapSync-win-phase8.zip`：无 Git 历史的源码快照，适合直接解压；
+- 两个文件旁的 `.sha256` 为校验值。
+
+Windows 与 Linux 不要共用同一个 `.venv`。Windows 上必须重新执行
+`uv sync`，不要从 Linux 复制 `.venv`、`__pycache__`、`.pytest_cache`、
+`.mypy_cache`、`htmlcov` 或 `.coverage`。
+
+---
+
+## 2. 获取代码
+
+### 方式 A：使用 bundle（推荐，保留 Git）
+
+```powershell
+cd D:\SnapSync
+git clone D:\SnapSync\SnapSync-win-phase8.bundle SnapSync-win
+cd D:\SnapSync\SnapSync-win
+uv sync
+```
+
+如果 `D:\SnapSync\SnapSync-win` 已存在，先确认里面没有需要保留的修改，再改名或
+删除后重新克隆。
+
+### 方式 B：使用 zip（无 Git）
+
+```powershell
+cd D:\SnapSync
+Expand-Archive -Path D:\SnapSync\SnapSync-win-phase8.zip -DestinationPath SnapSync-win
+cd D:\SnapSync\SnapSync-win
+uv sync
+```
+
+### 校验交付包（可选）
+
+```powershell
+Get-FileHash D:\SnapSync\SnapSync-win-phase8.bundle -Algorithm SHA256
+Get-FileHash D:\SnapSync\SnapSync-win-phase8.zip -Algorithm SHA256
+Get-Content D:\SnapSync\SnapSync-win-phase8.bundle.sha256
+Get-Content D:\SnapSync\SnapSync-win-phase8.zip.sha256
+```
+
+---
+
+## 3. 创建隔离测试环境
+
+在代码工作副本中执行：
+
+```powershell
+cd D:\SnapSync\SnapSync-win
+powershell -ExecutionPolicy Bypass -File scripts\windows\setup-win-e2e.ps1 `
+    -NasHost 192.168.1.10 `
+    -NasPort 22 `
+    -NasUser YOUR_NAS_USER
+```
+
+如需测试含空格路径：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\windows\setup-win-e2e.ps1 `
+    -TestRoot "D:\SnapSync\SnapSync Win Test" `
+    -NasHost 192.168.1.10 `
+    -NasPort 22 `
+    -NasUser YOUR_NAS_USER `
+    -Force
+```
+
+脚本会：
+
+- 从模板生成 `config.yaml`；
+- 创建模拟卡 `SD_CARD`（3 张假 JPG）、空卡 `EMPTY_CARD`、普通 U 盘
+  `USB_DRIVE`；
+- 创建隔离的账本、数据库、日志和本地缓存目录；
+- 不会写入 `%USERPROFILE%\.config\snapsync\config.yaml`。
+
+生成后请检查：
+
+```powershell
+Get-Content D:\SnapSync\snapsync-win-test\config.yaml
+```
+
+确认 `nas.host`、`nas.username`、`nas.key_path`、`nas.known_hosts` 和
+`nas.remote_path` 正确。模板默认：
+
+- 使用 `StrictHostKeyChecking=yes` 和 `BatchMode=yes`；
+- 远程照片目录为 `/volume1/.snapsync/win-e2e/photos`；
+- 远程账本目录为 `/volume1/.snapsync/win-e2e/ledger`；
+- 本地测试数据全部位于 `D:\SnapSync\snapsync-win-test`；
+- 本地缓存目录为 `D:\SnapSync\snapsync-win-test\local cache`，用于验证含空格路径。
+
+---
+
+## 4. 先确认 SSH 与主机密钥
+
+在运行 SnapSync 之前，先用系统 OpenSSH 验证网络、密钥和主机密钥：
+
+```powershell
+ssh -p 22 -i C:\Users\YOUR_USER\.ssh\id_ed25519 YOUR_NAS_USER@YOUR_NAS_HOST echo ok
+ssh-keygen -F "[YOUR_NAS_HOST]:22" -f C:\Users\YOUR_USER\.ssh\known_hosts
+```
+
+通过标准：
+
+- 第一条输出 `ok`，退出码 0；
+- 第二条能列出已知主机记录。
+
+如果失败，先解决 Windows 到 NAS 的网络、用户名、端口、私钥或
+`known_hosts` 问题。SnapSync 不会使用 `StrictHostKeyChecking=no`，也不会
+交互式询问密码。
+
+---
+
+## 5. 自动化冒烟检查
+
+```powershell
+cd D:\SnapSync\SnapSync-win
+powershell -ExecutionPolicy Bypass -File scripts\windows\run-win-smoke.ps1
+```
+
+该脚本会执行：
+
+1. `uv --version`；
+2. `uv sync`；
+3. `import snapsync.cli`；
+4. `ZoneInfo("Asia/Shanghai")`；
+5. `snapsync watch --help`；
+6. `uv run pytest -q`。
+
+需要同时检查代码风格和类型时可加 `-IncludeLint`：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\windows\run-win-smoke.ps1 -IncludeLint
+```
+
+通过标准：
+
+- 脚本最后输出“自动化冒烟检查全部通过”；
+- `pytest` 没有 failed、没有 error；
+- 允许 skipped，但要在 Phase 8 会话日志中记录数量与原因；
+- 日志保存在 `D:\SnapSync\snapsync-win-test\logs\smoke-*.log`。
+
+> Windows 上部分 POSIX 专属测试会跳过，部分 Windows 专属测试会开始执行，
+> 因此跳过数量与 Linux 的 `3 skipped` 不一定相同。以“无失败、无错误”为准。
+
+---
+
+## 6. 手工验收项目
+
+以下命令默认在代码工作副本根目录执行，并使用测试配置：
+
+```powershell
+cd D:\SnapSync\SnapSync-win
+$Cfg = "D:\SnapSync\snapsync-win-test\config.yaml"
+$TestRoot = "D:\SnapSync\snapsync-win-test"
+```
+
+每条命令执行后都用 `$LASTEXITCODE` 查看退出码：
+
+```powershell
+uv run snapsync --config $Cfg watch ...
+$LASTEXITCODE
+```
+
+### 6.1 无卡超时
+
+确保没有插入任何相机卡或 U 盘，然后运行：
+
+```powershell
+uv run snapsync --config $Cfg watch --timeout 5
+$LASTEXITCODE
+```
+
+通过标准：
+
+- 约 5 秒后退出；
+- 退出码为 `3`；
+- 日志出现“等待 SD 卡插入”和“等待超时”；
+- 没有 Python Traceback。
+
+### 6.2 缺少 OpenSSH Client
+
+只在当前 PowerShell 会话中临时移除 OpenSSH 路径：
+
+```powershell
+$env:PATH = (($env:PATH -split ';') | Where-Object { $_ -notmatch 'OpenSSH' }) -join ';'
+where ssh
+uv run snapsync --config $Cfg watch --timeout 5
+$LASTEXITCODE
+```
+
+通过标准：
+
+- `where ssh` 找不到 `ssh`；
+- SnapSync 退出码为 `2`；
+- 日志提示缺少 OpenSSH 命令并给出安装方向。
+
+检查完成后重开一个 PowerShell 窗口恢复 PATH，或重新设置 `$env:PATH`。
+
+### 6.3 Ctrl+C 中断
+
+```powershell
+uv run snapsync --config $Cfg watch
+# 等待出现“等待 SD 卡插入”后按 Ctrl+C
+$LASTEXITCODE
+```
+
+通过标准：
+
+- 退出码为 `130`；
+- 日志出现“用户中断”；
+- 再次运行命令可以正常获取操作锁，没有残留锁导致的阻塞。
+
+> 如果 PowerShell 把 Ctrl+C 显示成其他终端退出码，请在日志中确认
+> “用户中断，退出 watch”，并记录实际 `$LASTEXITCODE`，不要直接判定通过。
+
+### 6.4 等待期间 `status` 不被阻塞
+
+准备两个 PowerShell 窗口，都使用同一个 `$Cfg`。
+
+窗口 A：
+
+```powershell
+cd D:\SnapSync\SnapSync-win
+uv run snapsync --config D:\SnapSync\snapsync-win-test\config.yaml watch --timeout 60
+```
+
+窗口 B，在 A 仍在等待时执行：
+
+```powershell
+cd D:\SnapSync\SnapSync-win
+uv run snapsync --config D:\SnapSync\snapsync-win-test\config.yaml status
+$LASTEXITCODE
+```
+
+通过标准：
+
+- 窗口 B 在几秒内返回，不会等到窗口 A 超时；
+- 窗口 B 退出码为 `0`；
+- 窗口 A 仍在等待，没有被 `status` 阻塞。
+
+### 6.5 模拟 SD 卡：识别、上传、账本
+
+使用 `setup-win-e2e.ps1` 创建的模拟卡，不需要真实读卡器：
+
+```powershell
+uv run snapsync --config $Cfg watch --mount-point "$TestRoot\SD_CARD" --no-eject
+$LASTEXITCODE
+```
+
+通过标准：
+
+- 退出码为 `0`；
+- 日志出现“检测到相机卡”；
+- 日志出现“上传完成: 成功 3, 失败 0”；
+- NAS 测试目录 `/volume1/.snapsync/win-e2e/photos` 出现 3 个文件；
+- NAS 测试账本目录出现新的 `.jsonl` 段；
+- 本地 `status` 的 `processed` 数量增加。
+
+### 6.6 空卡：无照片退出 0
+
+```powershell
+uv run snapsync --config $Cfg watch --mount-point "$TestRoot\EMPTY_CARD" --no-eject
+$LASTEXITCODE
+```
+
+通过标准：
+
+- 退出码为 `0`；
+- 日志出现“SD 卡中没有照片”；
+- 不产生上传，不新增账本事件。
+
+### 6.7 普通 U 盘：忽略并继续等待
+
+```powershell
+uv run snapsync --config $Cfg watch --mount-point "$TestRoot\USB_DRIVE" --timeout 10
+$LASTEXITCODE
+```
+
+通过标准：
+
+- 退出码为 `3`；
+- 日志不出现“检测到相机卡”；
+- 不上传任何文件。
+
+### 6.8 真实 SD 卡：盘符识别与真实上传
+
+插入相机 SD 卡，在资源管理器或 PowerShell 确认盘符：
+
+```powershell
+Get-Volume | Where-Object DriveType -eq 'Removable' | Format-Table DriveLetter, FileSystemLabel, Size
+```
+
+假设盘符为 `E:`，执行：
+
+```powershell
+uv run snapsync --config $Cfg watch --mount-point E:\ --no-eject
+$LASTEXITCODE
+```
+
+通过标准：
+
+- 退出码为 `0`；
+- 日志出现“检测到相机 SD 卡”；
+- 照片上传到 NAS 测试目录；
+- 账本新增事件；
+- 同步完成后 `E:` 仍然存在，Windows 不会自动卸载或弹出。
+
+如果读卡器被 Windows 识别为固定盘，使用 `--mount-point E:\` 仍然可以工作；
+如果要验证自动枚举，可在配置中临时设置：
+
+```yaml
+watch:
+  include_fixed_drives: true
+```
+
+然后运行不带 `--mount-point` 的 `watch`，但要注意固定盘也会被扫描，必须
+确认 `E:` 是目标卡。
+
+### 6.9 第二次运行：无新照片
+
+保持同一张卡和同一个测试配置，再次运行：
+
+```powershell
+uv run snapsync --config $Cfg watch --mount-point E:\ --no-eject
+$LASTEXITCODE
+```
+
+通过标准：
+
+- 退出码为 `0`；
+- 日志出现“没有新照片需要上传”；
+- NAS 照片数量不增加；
+- 不重复生成上传事件。
+
+### 6.10 含空格路径
+
+使用带空格测试根目录重新生成配置：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\windows\setup-win-e2e.ps1 `
+    -TestRoot "D:\SnapSync\SnapSync Win Test" `
+    -NasHost 192.168.1.10 `
+    -NasPort 22 `
+    -NasUser YOUR_NAS_USER `
+    -Force
+
+uv run snapsync --config "D:\SnapSync\SnapSync Win Test\config.yaml" `
+    watch --mount-point "D:\SnapSync\SnapSync Win Test\SD_CARD" --no-eject
+$LASTEXITCODE
+```
+
+通过标准：
+
+- 退出码为 `0`；
+- 配置路径、SD 卡路径、本地缓存路径和日志路径都包含空格时仍能完成上传；
+- 日志中没有路径解析或引号错误。
+
+### 6.11 操作锁等待
+
+在窗口 A 中先持有锁 20 秒：
+
+```powershell
+cd D:\SnapSync\SnapSync-win
+uv run python -c "import time; from snapsync.config import Config; from snapsync.locking import operation_lock; c=Config(r'D:\SnapSync\snapsync-win-test\config.yaml'); ctx=operation_lock(c); ctx.__enter__(); print('locked'); time.sleep(20); ctx.__exit__(None,None,None)"
+```
+
+看到 `locked` 后，在窗口 B 中立即运行：
+
+```powershell
+uv run snapsync --config $Cfg watch --mount-point "$TestRoot\SD_CARD" --no-eject
+$LASTEXITCODE
+```
+
+通过标准：
+
+- 窗口 B 日志出现“另一个 SnapSync 任务正在运行，等待其结束”；
+- 窗口 A 释放锁后，窗口 B 继续同步；
+- 最终退出码为 `0`；
+- 没有因 `msvcrt` 锁语义直接失败。
+
+### 6.12 提示音
+
+测试配置默认 `audio.use_pc_speaker: true`：
+
+- 同步成功时听到上升音调；
+- 同步失败时听到下降音调。
+
+如果机器没有蜂鸣器或 `winsound.Beep` 不可用，允许静默降级，但**不得影响
+同步退出码**。若不想反复听到提示音，可在测试配置中改成 `false`，并在记录中
+注明“提示音未验证”。
+
+### 6.13 日志检查
+
+```powershell
+Select-String -Path "$TestRoot\logs\snapsync.log" `
+    -Pattern 'Traceback|fcntl|os\.uname|findmnt|udisksctl|\bsudo\b|\bbeep\b'
+```
+
+通过标准：
+
+- 没有 `Traceback`；
+- 没有因缺少 `fcntl`、`os.uname`、`findmnt`、`udisksctl`、`sudo`、`beep`
+  导致的异常或失败日志；
+- 允许出现“Windows 不支持自动卸载”等预期提示。
+
+---
+
+## 7. 退出码速查
+
+| 退出码 | 含义 | 典型场景 |
+|---|---|---|
+| 0 | 成功 | 上传完成、无新照片、空卡 |
+| 1 | 同步失败 | NAS 不可达、认证失败、上传失败、卡被拔出 |
+| 2 | 配置/环境错误 | 参数非法、缺少 OpenSSH 命令 |
+| 3 | 等待超时 | `--timeout` 到期仍无有效卡 |
+| 130 | 用户中断 | Ctrl+C |
+
+---
+
+## 8. 结果记录模板
+
+建议在 Phase 8 会话日志中逐项记录：
+
+| 编号 | 场景 | 实际命令 | 预期 | 实际结果 | 结论 |
+|---|---|---|---|---|---|
+| W-01 | 自动化冒烟 | `run-win-smoke.ps1` | 全通过 |  |  |
+| W-02 | 无卡超时 | `watch --timeout 5` | 退出 3 |  |  |
+| W-03 | 缺少 OpenSSH | 临时移除 PATH | 退出 2 |  |  |
+| W-04 | Ctrl+C | 等待中 Ctrl+C | 退出 130 |  |  |
+| W-05 | status 并发 | 两窗口 | status 不阻塞 |  |  |
+| W-06 | 模拟卡上传 | `--mount-point SD_CARD` | 退出 0，上传 3 张 |  |  |
+| W-07 | 空卡 | `--mount-point EMPTY_CARD` | 退出 0，无照片 |  |  |
+| W-08 | 普通 U 盘 | `--mount-point USB_DRIVE` | 退出 3 |  |  |
+| W-09 | 真实 SD 卡 | `--mount-point E:\` | 退出 0 |  |  |
+| W-10 | 第二次运行 | 同一张卡 | 退出 0，无新照片 |  |  |
+| W-11 | 含空格路径 | 空格测试根目录 | 退出 0 |  |  |
+| W-12 | 锁等待 | 两窗口持锁 | 等待后退出 0 |  |  |
+| W-13 | 不自动卸载 | 成功后看盘符 | 卡仍挂载 |  |  |
+| W-14 | 日志检查 | `Select-String` | 无平台异常 |  |  |
+
+同时记录：
+
+- Windows 版本（`winver`）；
+- Python 版本（`python --version`）；
+- uv 版本（`uv --version`）；
+- OpenSSH 版本（`ssh -V`）；
+- 实际盘符与读卡器类型；
+- `pytest` 的 passed / skipped / failed 数量；
+- 失败项的完整 Traceback 或日志片段。
+
+---
+
+## 9. 判定标准与 BLOCKED 条件
+
+Phase 8 可判定为 `DONE` 的最低条件：
+
+1. `run-win-smoke.ps1` 全部通过，`pytest` 无失败；
+2. 无卡超时、缺少 OpenSSH、Ctrl+C、status 并发、含空格路径全部符合预期；
+3. 至少完成一次真实 SD 卡上传；
+4. 第二次运行无新照片；
+5. 空卡、普通 U 盘、锁等待、不自动卸载符合预期；
+6. 日志无平台相关 Traceback；
+7. 结果已写入 `docs/watch-mode-tracking.md` 会话日志。
+
+如果 Windows 无法访问 NAS，则上传、账本、空卡完整同步、锁等待等依赖 NAS 的
+项目必须标记为 `BLOCKED`，不能把 Phase 8 标成 `DONE`。可以先用模拟卡和
+`pytest` 验证与 NAS 无关的 Windows 平台行为，并把结果保留在会话日志中。
+
+---
+
+## 10. 清理测试环境
+
+确认测试完成后，只删除隔离测试目录：
+
+```powershell
+# 删除本地测试配置、缓存、日志和模拟卡
+Remove-Item -Recurse -Force "D:\SnapSync\snapsync-win-test"
+
+# 删除 NAS 上的隔离测试目录（请确认路径无误）
+ssh -p 22 -i C:\Users\YOUR_USER\.ssh\id_ed25519 YOUR_NAS_USER@YOUR_NAS_HOST `
+    "rm -rf /volume1/.snapsync/win-e2e"
+```
+
+不要删除生产照片目录、生产账本目录或 `D:\SnapSync\SnapSync-win` 代码仓库。
+
+---
+
+## 11. 安全与范围说明
+
+- 不修改 `StrictHostKeyChecking=yes`，不使用 `StrictHostKeyChecking=no`；
+- 不使用密码认证，不使用 `BatchMode=no`；
+- Windows 不自动卸载/弹出 SD 卡；
+- 不支持 PTP/MTP 相机，仅支持以磁盘形式挂载的读卡器；
+- `watch` 是单次模式，不会常驻或开机自启；
+- 测试配置只指向 NAS 隔离目录，不得把 `remote_path` 改成生产照片目录。

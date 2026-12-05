@@ -1,0 +1,65 @@
+# SnapSync Windows 实机验收配置模板
+#
+# 本文件由 scripts/windows/setup-win-e2e.ps1 读取并替换占位符，
+# 生成正式的测试配置。不要直接用于生产环境。
+#
+# 所有远程路径都指向 NAS 上的隔离测试目录，避免影响生产照片和账本。
+
+nas:
+  host: "__NAS_HOST__"
+  port: __NAS_PORT__
+  username: "__NAS_USER__"
+  key_path: "__KEY_PATH__"
+  remote_path: "__REMOTE_ROOT__/photos"
+  known_hosts: "__KNOWN_HOSTS__"
+  strict_host_key_checking: true
+  batch_mode: true
+
+sd_card:
+  mount_point: "__TEST_ROOT__/SD_CARD"
+  photo_pattern: "DSC_*.JPG"
+  min_size_gb: 0
+  max_size_gb: 100000
+  eject_after_sync: "never"
+
+watch:
+  poll_interval_sec: 0.5
+  settle_sec: 1.0
+  timeout_sec: 0
+  mount_roots: []
+  include_fixed_drives: false
+
+ledger:
+  remote_path: "__REMOTE_ROOT__/ledger"
+  local_dir: "__TEST_ROOT__/state/ledger"
+  outbox_dir: "__TEST_ROOT__/state/outbox"
+  host_id: "win-e2e"
+  verify_segments: true
+  segment_max_events: 100
+
+database:
+  path: "__TEST_ROOT__/cache.db"
+
+logging:
+  level: "DEBUG"
+  file: "__TEST_ROOT__/logs/snapsync.log"
+  max_size_mb: 10
+  backup_count: 3
+
+audio:
+  use_pc_speaker: true
+  success_pattern: "rising"
+  failure_pattern: "falling"
+
+timezone: "Asia/Shanghai"
+
+performance:
+  use_local_cache: true
+  cache_dir: "__TEST_ROOT__/local cache"
+  max_cache_size_gb: 5
+  parallel_uploads: 1
+  cleanup_on_success: true
+
+audit:
+  nice: 19
+  ionice_class: 3
