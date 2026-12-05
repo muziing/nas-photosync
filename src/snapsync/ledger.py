@@ -15,7 +15,9 @@ import hashlib
 import json
 import logging
 import os
+import platform
 import posixpath
+import socket
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -52,6 +54,29 @@ class LedgerPaths:
     segment_max_events: int = 500
 
 
+def _resolve_host_name() -> str:
+    """
+    获取当前主机名（跨平台）
+
+    优先使用 :func:`platform.node`，它在 Linux 与 Windows 上都可用；
+    若返回空字符串，则回退到 :func:`socket.gethostname`；仍无法获取时
+    使用 ``"unknown"``，保证主机 ID 始终可生成。
+
+    Returns:
+        非空主机名
+    """
+    name = platform.node().strip()
+    if name:
+        return name
+
+    try:
+        name = socket.gethostname().strip()
+    except OSError:
+        logger.debug("获取主机名失败", exc_info=True)
+        name = ""
+    return name or "unknown"
+
+
 def load_or_create_host_id(local_root: Path, configured: str = "") -> str:
     """
     读取或生成稳定的主机 ID
@@ -72,7 +97,7 @@ def load_or_create_host_id(local_root: Path, configured: str = "") -> str:
         if value:
             return value
 
-    value = f"{os.uname().nodename}-{uuid.uuid4().hex[:8]}"
+    value = f"{_resolve_host_name()}-{uuid.uuid4().hex[:8]}"
     host_id_file.parent.mkdir(parents=True, exist_ok=True)
     host_id_file.write_text(value + "\n", encoding="utf-8")
     return value

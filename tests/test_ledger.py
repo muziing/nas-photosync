@@ -6,10 +6,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+from datetime import datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 
+import snapsync.ledger as ledger_module
 from snapsync.database import LedgerStore
 from snapsync.events import EVENT_UPLOADED, LedgerEvent, utc_now_iso
 from snapsync.ledger import (
@@ -251,6 +254,59 @@ class TestHostId:
 
     def test_configured_host_id_wins(self, tmp_path):
         assert load_or_create_host_id(tmp_path / "ledger", "my-host") == "my-host"
+
+    def test_fallback_to_socket_hostname(self, tmp_path, monkeypatch):
+        """platform.node 为空时回退到 socket.gethostname"""
+        monkeypatch.setattr(ledger_module.platform, "node", lambda: "")
+        monkeypatch.setattr(
+            ledger_module.socket,
+            "gethostname",
+            lambda: "fallback-host",
+        )
+        value = load_or_create_host_id(tmp_path / "ledger")
+        assert value.startswith("fallback-host-")
+        # 写入磁盘后再次读取应保持稳定
+        assert load_or_create_host_id(tmp_path / "ledger") == value
+
+    def test_unknown_when_all_hostnames_empty(self, tmp_path, monkeypatch):
+        """主机名完全不可用时使用 unknown 兜底"""
+        monkeypatch.setattr(ledger_module.platform, "node", lambda: "")
+        monkeypatch.setattr(ledger_module.socket, "gethostname", lambda: "")
+        value = load_or_create_host_id(tmp_path / "ledger")
+        assert value.startswith("unknown-")
+
+    def test_socket_failure_falls_back_to_unknown(self, tmp_path, monkeypatch):
+        """socket.gethostname 抛错时仍能生成主机 ID"""
+
+        def broken_gethostname() -> str:
+            raise OSError("主机名不可用")
+
+        monkeypatch.setattr(ledger_module.platform, "node", lambda: "")
+        monkeypatch.setattr(
+            ledger_module.socket,
+            "gethostname",
+            broken_gethostname,
+        )
+        value = load_or_create_host_id(tmp_path / "ledger")
+        assert value.startswith("unknown-")
+
+
+class TestTimezoneData:
+    """IANA 时区数据可用性测试
+
+    Windows 不带系统 tz 数据库，依赖 ``tzdata`` 包；Linux 使用系统数据。
+    这里同时验证 ``Asia/Shanghai`` 可加载且偏移正确。
+    """
+
+    def test_asia_shanghai_available(self):
+        """ZoneInfo 能加载 Asia/Shanghai"""
+        assert ZoneInfo("Asia/Shanghai") is not None
+
+    def test_asia_shanghai_offset(self):
+        """Asia/Shanghai 在 2026 年冬季偏移应为 +08:00"""
+        tz = ZoneInfo("Asia/Shanghai")
+        moment = datetime(2026, 12, 5, 12, 0, tzinfo=tz)
+        assert moment.utcoffset() == timedelta(hours=8)
 
 
 class TestMigrationHelpers:
