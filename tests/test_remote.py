@@ -6,7 +6,10 @@ from __future__ import annotations
 
 import hashlib
 import logging
+from pathlib import Path
 from unittest.mock import patch
+
+import pytest
 
 import snapsync.remote as remote_module
 from snapsync.remote import LocalBackend, SSHConfig
@@ -14,6 +17,11 @@ from snapsync.remote import LocalBackend, SSHConfig
 
 class TestSSHConfig:
     """SSH 配置测试"""
+
+    @pytest.fixture(autouse=True)
+    def posix_platform(self, monkeypatch):
+        """默认显式测试 POSIX 连接复用分支"""
+        monkeypatch.setattr(remote_module, "IS_WINDOWS", False)
 
     def test_secure_defaults(self):
         """默认启用主机密钥校验和 BatchMode"""
@@ -54,6 +62,23 @@ class TestSSHConfig:
             run.return_value.returncode = 0
             run.return_value.stdout = "host key"
             assert config.check_known_host() is True
+            # 非默认端口必须使用 [host]:port 形式
+            assert "[nas.local]:2222" in run.call_args.args[0]
+
+    def test_check_known_host_default_port_uses_plain_host(self):
+        """22 端口使用 OpenSSH 的纯主机名 known_hosts 记录"""
+        config = SSHConfig(
+            host="nas.local",
+            port=22,
+            username="user",
+            key_path="~/.ssh/id_ed25519",
+        )
+        with patch("subprocess.run") as run:
+            run.return_value.returncode = 0
+            run.return_value.stdout = "host key"
+            assert config.check_known_host() is True
+            assert "nas.local" in run.call_args.args[0]
+            assert "[nas.local]:22" not in run.call_args.args[0]
 
     def test_check_known_host_missing(self):
         """known_hosts 中缺少主机密钥"""
@@ -108,7 +133,8 @@ class TestSSHConfig:
             username="user",
             key_path="~/.ssh/id_ed25519",
         )
-        assert config.control_path == "/custom/tmp/snapsync-ssh-%r@%h:%p"
+        expected = str(Path("/custom/tmp") / "snapsync-ssh-%r@%h:%p")
+        assert config.control_path == expected
 
     def test_check_known_host_ssh_keygen_missing(self, caplog):
         """ssh-keygen 缺失时返回 False 并给出明确安装提示"""

@@ -241,6 +241,11 @@ class TestCacheStorageCheck:
 class TestSSDDetection:
     """SSD 检测测试"""
 
+    @pytest.fixture(autouse=True)
+    def posix_platform(self, monkeypatch):
+        """在任意平台上显式测试 POSIX findmnt/sysfs 分支"""
+        monkeypatch.setattr(cache_module, "IS_WINDOWS", False)
+
     @pytest.fixture
     def cache_dir(self, tmp_path):
         """创建临时缓存目录"""

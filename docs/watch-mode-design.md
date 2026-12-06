@@ -1,0 +1,601 @@
+# SnapSync 本地 `watch` 模式设计
+
+> 文档类型：功能设计
+> 状态：已实现；Linux 自动化测试与 Windows 实机验收完成
+> 最后更新：2026-12-06
+> 适用平台：普通 Linux 桌面、Windows 10/11
+> 相关文档：
+> [`README.md`](../README.md)、
+> [`docs/windows-test-plan.md`](windows-test-plan.md)、
+> [`docs/watch-mode-tracking.md`](watch-mode-tracking.md)、
+> [`docs/ledger-design.md`](ledger-design.md)
+
+---
+
+## 1. 背景与目标
+
+SnapSync 原有运行方式面向无头 Ubuntu 系统：
+
+- udev 监听特定 USB 读卡器；
+- systemd 触发一次性同步服务；
+- 程序按设备名查找挂载点，同步后卸载 SD 卡。
+
+这种方式稳定，但要求用户预先安装 udev 规则和 systemd 服务，不适合普通
+Linux 桌面，也无法直接用于 Windows。
+
+`watch` 模式提供一种更简单的使用方式：
+
+```bash
+snapsync watch
+```
+
+用户先在终端启动程序，再插入相机 SD 卡；程序发现有效卡后同步一次，
+然后退出。核心目标：
+
+- Linux 与 Windows 同版交付；
+- Linux 普通用户无需 root，不依赖 udev / systemd；
+- Windows 普通用户无需安装系统服务，只依赖系统 OpenSSH Client；
+- 复用现有扫描、哈希、缓存、上传、账本与数据库逻辑；
+- 不破坏既有 udev / systemd / 手动 `sync` 行为。
+
+## 2. 非目标与限制
+
+首版明确不做：
+
+- 常驻循环、托盘 GUI、开机自启；
+- exe / 单文件打包；
+- 多张 SD 卡并行同步；
+- PTP/MTP 相机协议，仅支持以磁盘形式挂载的读卡器；
+- NAS → 本地反向同步；
+- 修改 NAS 端账本格式；
+- 密码认证，或关闭 SSH 主机密钥校验；
+- 引入 `psutil`、`pyudev`、`paramiko` 等新运行时依赖。
+
+`watch` 是单次模式：等待 → 识别 → 同步 → 退出，不会继续等待下一张卡。
+
+## 3. 用户场景
+
+1. Linux 桌面用户运行 `snapsync watch`，插入相机 SD 卡，程序同步后退出。
+2. Windows 用户运行 `snapsync watch`，插入读卡器，程序同步后退出。
+3. 启动程序时卡已插好，程序立即处理，无需重新插拔。
+4. 插入普通 U 盘，程序忽略并继续等待。
+5. 插入空相机卡，程序识别为相机卡，报告“无照片”，退出码 0。
+6. 用户使用 `--timeout`，超时仍无有效卡时退出码 3。
+7. 用户已有 udev / systemd 环境，继续使用原方式，不受影响。
+8. 用户只关心某个固定盘符或目录，使用 `--mount-point` 跳过自动枚举。
+
+## 4. CLI 与配置
+
+### 4.1 命令形式
+
+```bash
+snapsync watch
+snapsync watch --timeout 600
+snapsync watch --mount-point /media/user/SD_CARD
+snapsync watch --mount-point E:\
+snapsync watch --no-eject
+snapsync --config ~/snapsync.yaml watch
+snapsync watch --config ~/snapsync.yaml
+```
+
+`--config` 既支持放在子命令之前，也支持放在 `watch` 之后。
+
+### 4.2 参数
+
+| 参数 | 默认 | 说明 |
+|---|---|---|
+| `--timeout SECONDS` | 配置值，默认 `0` | 等待有效卡的超时；`0` 表示无限 |
+| `--interval SECONDS` | 配置值，默认 `1.0` | 轮询间隔，必须大于 0 |
+| `--mount-point PATH` | 无 | 只检查指定路径，不做平台枚举 |
+| `--no-eject` | 无 | 本次运行强制不卸载 |
+| `--config PATH` | 默认配置 | 可放在子命令前后 |
+
+不提供 `--continuous`、`--skip-existing`、`--retry`。
+
+### 4.3 配置
+
+```yaml
+watch:
+  poll_interval_sec: 1.0        # 轮询间隔，必须 > 0
+  settle_sec: 2.0               # 首次识别后等待挂载稳定的时间
+  timeout_sec: 0                # 0 = 无限等待
+  mount_roots: []               # 空 = 使用平台默认挂载根目录
+  include_fixed_drives: false   # 仅 Windows：是否接受固定盘
+
+sd_card:
+  eject_after_sync: auto        # auto / always / never
+```
+
+约定：
+
+- `watch.mount_roots` 只影响 Linux 的目录扫描；
+- `watch.include_fixed_drives` 只影响 Windows 盘符枚举；
+- `sd_card.eject_after_sync` 缺省或非法值回退为 `auto`；
+- 配置仍使用深度合并，旧配置文件缺少的新字段会自动补齐；
+- `watch` 配置在运行前统一校验，数值越界、类型错误或
+  `mount_roots` 不是字符串列表时退出码为 2。
+
+### 4.4 退出码
+
+| 退出码 | 含义 |
+|---|---|
+| 0 | 同步完成；包括没有新照片、空卡 |
+| 1 | 检测到卡但同步失败 |
+| 2 | 参数、配置或 OpenSSH 环境错误 |
+| 3 | `--timeout` 到期仍未检测到有效卡 |
+| 130 | 用户 Ctrl+C 中断 |
+
+## 5. 单次 `watch` 行为流程
+
+`watch` 的状态流程如下：
+
+```text
+启动
+  │
+  ├─ 校验 watch 配置
+  ├─ 应用 --no-eject 覆盖
+  ├─ 启动预检（OpenSSH 命令、私钥、known_hosts）
+  │
+  ▼
+扫描候选卷 ──发现有效卡──┐
+  │                     │
+  │ 未发现              ▼
+  │                 等待 settle_sec
+  │                     │
+  │                二次确认有效
+  │                     │
+  ├─ 按 interval 轮询 ◄──┘（卡被拔出则回到轮询）
+  │
+  ├─ 超时 → 退出 3
+  │
+  ▼
+获取操作锁（被占用则阻塞等待）
+  │
+  ▼
+调用 run(mount_point=..., require_photos=False)
+  │
+  ▼
+按策略卸载（Windows 不操作）
+  │
+  ▼
+退出 0 / 1
+```
+
+### 5.1 启动预检
+
+- 检查 `ssh`、`sftp`、`ssh-keygen` 是否存在；
+- 缺失任一命令：记录安装提示，退出码 2；
+- 检查配置的 SSH 私钥和 `known_hosts`；
+- 私钥或 `known_hosts` 缺失只告警，真正同步时由 `run()` 返回失败；
+- 预检不访问网络，不要求 NAS 在线。
+
+### 5.2 启动扫描与轮询
+
+- 启动后立即扫描一次，因此“启动前已插卡”和“启动后插卡”行为一致；
+- 未发现有效卡时按 `poll_interval_sec` 重新扫描；
+- 空闲时只记录一次“等待 SD 卡插入...”，避免刷屏；
+- 轮询不依赖 udev、systemd、`findmnt` 或 Windows 服务；
+- 每次轮询只做目录/盘符级检测，不遍历整张 SD 卡。
+
+### 5.3 稳定等待
+
+- 首次识别有效卡后等待 `settle_sec`；
+- 再次确认 `DCIM`、容量仍有效；
+- 确认成功才进入同步；
+- 等待期间卡被拔出或变得无效时回到轮询，不退出。
+
+### 5.4 多卡处理
+
+- 所有候选卷已排序、去重；
+- 只处理排序第一张；
+- 其余有效卡记录 info 日志后忽略；
+- 同步完成后退出，不处理第二张。
+
+### 5.5 锁与同步
+
+- 空闲等待期间不持有操作锁，因此 `snapsync status` 不会被阻塞；
+- 进入同步前先尝试非阻塞加锁，以区分“锁空闲”和“锁被占用”；
+- 锁被占用时记录“另一个 SnapSync 任务正在运行，等待其结束...”，
+  然后切换为阻塞等待；
+- 获取锁后调用 `run(mount_point=..., config=config, require_photos=False)`；
+- `run()` 返回结构化 `SyncResult`，`watch` 使用其 `exit_code` 作为退出码；
+- `--no-eject` 通过修改内存中的配置生效，因此必须把已加载的 `Config`
+  直接传给 `run()`，不能让它重新读取配置文件。
+
+### 5.6 Ctrl+C
+
+- 等待阶段和同步阶段都捕获 `KeyboardInterrupt`；
+- 记录“用户中断，退出 watch”；
+- 返回 130；
+- 锁由上下文管理器释放，不留下需要手工清理的死锁文件。
+
+## 6. 模块架构
+
+| 模块 | 职责 |
+|---|---|
+| `snapsync/watch.py` | 单次等待、稳定确认、锁等待、调用同步、返回退出码 |
+| `snapsync/mounts.py` | Linux / Windows 候选挂载点发现 |
+| `snapsync/detector.py` | 相机卡识别、容量检查、平台挂载/卸载能力 |
+| `snapsync/results.py` | `SyncStatus` 与 `SyncResult`，统一结果和退出码 |
+| `snapsync/main.py` | 同步主流程，返回 `SyncResult`，统一卸载出口 |
+| `snapsync/cli.py` | `watch` 子命令与参数解析 |
+| `snapsync/config.py` | `watch` 配置默认值、校验与临时覆盖 |
+| `snapsync/locking.py` | 跨平台操作锁 |
+| `snapsync/remote.py` | SSH/SFTP 命令构造、主机密钥检查、平台差异 |
+| `snapsync/uploader.py` | 批量上传、Windows 单文件回退、远端 `mv` 超时处理 |
+| `snapsync/audio.py` | 成功/失败提示音，Windows 使用 `winsound` |
+| `snapsync/cache.py` | 本地缓存与 SSD 检测，Windows 保守判断 |
+
+调用关系：
+
+```text
+cli.cmd_watch
+  └─ watch.watch_once
+       ├─ config.watch_settings
+       ├─ mounts.list_candidate_mounts
+       ├─ detector.SDCardDetector
+       ├─ locking.operation_lock
+       └─ main.run
+            ├─ remote / uploader
+            ├─ scanner / renamer / timezone_resolver
+            ├─ ledger / database
+            └─ cache / audio
+```
+
+`run()` 的公开签名保持向后兼容，新参数均为 keyword-only：
+
+```python
+def run(
+    device_name: str | None = None,
+    config_path: str | None = None,
+    *,
+    mount_point: Path | None = None,
+    require_photos: bool = True,
+    config: Config | None = None,
+) -> SyncResult: ...
+```
+
+约束：
+
+- `device_name` 与 `mount_point` 互斥；
+- `config` 与 `config_path` 互斥；
+- 显式 `mount_point` 时不再调用 `find_mount_point()`；
+- 现有调用方不传新参数时行为不变。
+
+## 7. Linux / Windows 平台适配
+
+| 能力 | Linux | Windows |
+|---|---|---|
+| 文件锁 | `fcntl.flock` | `msvcrt.locking` 字节范围锁 |
+| 主机 ID | `platform.node()`，逐级兜底 | 同左 |
+| IANA 时区 | 系统 tzdata | 依赖 `tzdata` 包 |
+| 容量检测 | `shutil.disk_usage` | 同左 |
+| 挂载点发现 | 扫描 `/media/<user>`、`/run/media/<user>`、`/mnt` 与配置根目录 | `ctypes` 枚举盘符 |
+| 相机卡识别 | `DCIM` + 容量 | 同左 |
+| 卸载 | `udisksctl`；`always` 可回退 `sudo umount` | 不支持，记录提示，不弹出 |
+| 提示音 | `beep`，失败写 `/dev/console` | `winsound.Beep`，不可用时静默降级 |
+| SSD 检测 | `findmnt` / sysfs | 无可靠信息时保守返回 `True` |
+| SSH 连接复用 | 启用 `ControlMaster` / `ControlPath` / `ControlPersist` | 禁用，避免套接字路径与盘符歧义 |
+| 单文件上传 | `scp` | `sftp put`，避免 `C:\...` 冒号歧义 |
+| 同步后卸载 | 按策略尝试 | 不操作 |
+
+Windows 相关模块通过平台分支或延迟导入实现，不在模块顶层导入
+Windows 专属模块；Linux 上导入 `snapsync.cli` 不依赖 `fcntl`、`os.uname`、
+`df`、`findmnt`、`udisksctl`、`sudo`、`beep` 或 `/dev/console`。
+
+## 8. 挂载发现与相机卡识别
+
+### 8.1 Linux 候选卷
+
+默认根目录：
+
+- `/media/<当前用户>`；
+- `/run/media/<当前用户>`；
+- `/mnt`。
+
+再合并：
+
+- `watch.mount_roots`；
+- `sd_card.mount_point`。
+
+规则：
+
+- 只扫描根目录的直接子目录，不递归；
+- 根目录不存在、不是目录或权限不足时跳过；
+- 单个目录项读取失败不影响其他候选；
+- 结果去重并按字符串排序；
+- 不执行 `mount`、`sudo` 或 `findmnt`。
+
+### 8.2 Windows 候选卷
+
+通过 `ctypes` 调用：
+
+- `GetLogicalDrives()` 获取盘符位掩码；
+- `GetDriveTypeW()` 获取盘符类型。
+
+规则：
+
+- 默认只接受 `DRIVE_REMOVABLE`；
+- `watch.include_fixed_drives: true` 时也接受 `DRIVE_FIXED`；
+- 盘符形式为 `E:\`；
+- 枚举失败、`windll` 不可用或单个盘符读取失败时安全跳过；
+- 不依赖 `findmnt`、`df`、`udisksctl` 或 `sudo`。
+
+启用固定盘后，所有满足 `DCIM` + 容量条件的固定盘都可能成为候选。用户
+应确认目标盘符，或改用 `--mount-point` 限定范围。
+
+### 8.3 触发判定
+
+有效相机卡必须满足：
+
+1. 路径存在；
+2. 存在 `DCIM` 目录；
+3. 容量在 `sd_card.min_size_gb` 与 `sd_card.max_size_gb` 之间。
+
+`watch` 使用 `require_photos=False`，不要求卡内至少有一张匹配照片，因此
+空卡也会进入同步流程，由扫描阶段报告“无照片”。
+
+为保持 udev 兼容，`detect_camera_sd_card(mount_point, require_photos=True)`
+仍保留默认语义：必须至少有一张匹配照片。检查照片时使用短路，找到第一张
+即返回，避免完整遍历整张卡。
+
+## 9. 同步结果与退出码
+
+`SyncStatus` 与 `SyncResult` 把同步主流程的结果结构化：
+
+| 状态 | 含义 | `exit_code` |
+|---|---|---|
+| `SUCCESS` | 上传成功，或没有新照片 | 0 |
+| `NO_PHOTOS` | 卡内没有匹配照片 | 0 |
+| `NOT_CAMERA_CARD` | 缺 `DCIM`、容量不符或没有照片 | 1 |
+| `MOUNT_NOT_FOUND` | 无法根据设备名找到挂载点 | 1 |
+| `NAS_UNREACHABLE` | NAS 不可达或账本拉取失败 | 1 |
+| `HOST_KEY_MISSING` | `known_hosts` 缺少主机密钥 | 1 |
+| `UPLOAD_FAILED` | 部分或全部照片上传失败 | 1 |
+| `ERROR` | 未预期异常 | 1 |
+
+`watch` 在此之上增加等待阶段的退出码：
+
+- 配置或环境错误：2；
+- 等待超时：3；
+- Ctrl+C：130；
+- 其余使用 `SyncResult.exit_code`。
+
+同步主流程的关键顺序：
+
+1. 校验 `known_hosts` 主机密钥；
+2. 推送上次遗留 outbox，拉取远端账本；
+3. 确定挂载点并识别相机卡；
+4. 扫描照片并在 SD 卡上计算 SHA-256；
+5. 按内容哈希去重，过滤已处理照片；
+6. 没有新照片：播放成功提示音，返回 `SUCCESS`；
+7. 测试 NAS 连接；
+8. 使用本地缓存或直接上传，按批处理；
+9. 计算 EXIF、解析时区、重命名、上传；
+10. 写入账本事件与本地数据库；
+11. 返回 `SUCCESS` 或 `UPLOAD_FAILED`；
+12. 在统一 `finally` 中按策略卸载。
+
+## 10. 锁、并发与维护任务
+
+操作锁把同步、对账、审计、重建和维护命令串行化。锁文件默认位于
+`~/.local/share/snapsync/snapsync.lock`，即账本本地目录的父目录。
+
+公共 API：
+
+```python
+with operation_lock(config) as lock:       # 默认阻塞
+    ...
+
+with operation_lock(config, blocking=False):
+    ...
+```
+
+平台实现：
+
+- POSIX：`fcntl.flock`；
+- Windows：`msvcrt.locking` 锁定 1 个字节。
+
+Windows 细节：
+
+- 统一使用非阻塞标志 `LK_NBLCK`，阻塞语义由 Python 层循环实现；
+- 重试间隔 0.1 秒，允许 Ctrl+C 及时中断；
+- 不能通过 `read()` 判断锁文件是否为空：另一个句柄持有字节范围锁时，
+  读取会抛 `PermissionError`，从而掩盖真正的锁冲突；
+- 改用 `os.fstat(...).st_size` 判断是否需要初始化锁文件；
+- 锁文件 PID 写入属于辅助信息，Windows 下失败可忽略；
+- 锁文件权限设置失败只记录 debug。
+
+并发语义：
+
+- udev 同步使用非阻塞锁，遇忙立即失败，避免服务堆积；
+- `watch` 空闲等待不持锁，因此 `status` 不被阻塞；
+- `watch` 同步阶段遇忙阻塞等待，符合单次模式“等待其他任务结束”的预期；
+- 维护任务默认阻塞等待；
+- 进程退出或崩溃时由操作系统释放锁，不产生“死锁文件”。
+
+## 11. 卸载策略
+
+`sd_card.eject_after_sync` 支持三个值：
+
+| 策略 | Linux | Windows |
+|---|---|---|
+| `auto` | 只尝试 `udisksctl unmount -p <mount_point>`；失败只记录日志 | 不操作 |
+| `always` | 按平台能力尝试；Linux 可回退到 `sudo umount` | 不操作 |
+| `never` | 不卸载 | 不卸载 |
+
+`--no-eject` 覆盖配置，等价于本次运行使用 `never`。
+
+实现要点：
+
+- 卸载在 `run()` 的统一 `finally` 中执行；
+- 只有已成功识别为相机卡的挂载点才会触发卸载；
+- 卸载失败不影响同步结果，只记录 warning；
+- Windows 返回“不支持”，不抛异常，不自动弹出 SD 卡；
+- 原 udev 模式仍可使用 `always` 获得 `sudo umount` 回退能力。
+
+## 12. SSH 安全策略与 Windows 前置条件
+
+### 12.1 前置条件
+
+Windows 需要：
+
+- Python 3.11+；
+- uv；
+- 系统 OpenSSH Client：`ssh`、`sftp`、`ssh-keygen`；
+- SSH 私钥，默认 `C:\Users\<用户>\.ssh\id_ed25519`；
+- `known_hosts`，默认 `C:\Users\<用户>\.ssh\known_hosts`；
+- 可达的 NAS，且 NAS 已加入本机公钥。
+
+缺少 OpenSSH 命令时 `watch` 启动即退出 2，并提示安装方向；私钥或
+`known_hosts` 缺失时只告警，真正同步时失败并退出 1。
+
+### 12.2 安全约束
+
+- 始终使用 `StrictHostKeyChecking=yes`；
+- 始终使用 `BatchMode=yes`，不交互式询问密码；
+- 不使用 `StrictHostKeyChecking=no`；
+- 不引入密码认证；
+- 远程路径始终使用 POSIX 风格；
+- 本地路径在 sftp 批处理中使用 `Path.as_posix()`。
+
+### 12.3 `known_hosts` 查找规则
+
+OpenSSH 对默认端口 22 使用纯主机名记录，只有非默认端口才使用
+`[host]:port`：
+
+```text
+22 端口：host
+非 22 端口：[host]:port
+```
+
+`check_known_host()` 必须按同样规则调用 `ssh-keygen -F`，否则会出现
+`ssh` 可以连接、但 SnapSync 误报主机密钥缺失的问题。
+
+### 12.4 Windows 连接与上传差异
+
+- Windows 下禁用 `ControlMaster` / `ControlPath` / `ControlPersist`；
+- POSIX 保持连接复用；
+- `ControlPath` 默认基于临时目录生成，不硬编码 `/tmp`；
+- Windows 单文件上传使用 `sftp put`，避免 `scp` 把 `C:\...` 的盘符冒号
+  解释为远程主机分隔符；
+- 批量上传仍使用一个 SFTP 批处理文件，本地路径统一转换为 POSIX 形式；
+- 远端 `mv` 超时为 60 秒；超时后通过 `ssh test -e` 检查最终文件，
+  已存在则记录 warning 并按成功处理，避免慢 NAS 上“文件已到但误报失败”。
+
+## 13. 失败处理与边界情况
+
+| 场景 | 行为 |
+|---|---|
+| 启动时无卡 | 打印一次等待日志，按间隔轮询 |
+| `--timeout` 到期无卡 | 退出 3 |
+| 启动时已插卡 | 立即扫描并处理 |
+| 普通 U 盘 | 无 `DCIM` 或容量不符，忽略并继续等待 |
+| 空相机卡 | 进入同步，报告“SD 卡中没有照片”，退出 0 |
+| 同时多张有效卡 | 排序取第一张，其余记录忽略 |
+| 稳定等待期间拔卡 | 回到轮询，不退出 |
+| 同步期间拔卡 | 上传/读取失败，返回 `UPLOAD_FAILED` 或 `ERROR`，退出 1 |
+| NAS 不可达 | 账本拉取或连接测试失败，退出 1 |
+| `known_hosts` 缺少主机密钥 | 同步前失败，退出 1 |
+| 部分照片上传失败 | 返回 `UPLOAD_FAILED`，退出 1，失败计数写入结果 |
+| 操作锁被占用 | 记录等待日志，释放后继续同步 |
+| 空闲等待时执行 `status` | 不被阻塞 |
+| Ctrl+C | 记录“用户中断”，退出 130 |
+| 路径含空格 | 配置、卡路径、缓存路径均按参数传递，不拼接 shell 字符串 |
+| 读卡器被识别为固定盘 | 使用 `--mount-point`，或启用 `include_fixed_drives` |
+| 远端 `mv` 超时但文件已存在 | 检查最终文件后按成功处理 |
+| 提示音不可用 | 静默降级，不影响退出码 |
+
+## 14. 测试与验收
+
+### 14.1 自动化测试
+
+测试覆盖：
+
+- `results`：状态与退出码映射；
+- `mounts`：Linux 根目录扫描、去重排序、权限异常、Windows 盘符枚举；
+- `detector`：容量检查、两种 `require_photos` 语义、平台挂载/卸载；
+- `watch`：超时、启动已插卡、插卡后发现、U 盘忽略、空卡、多卡、锁等待、
+  同步失败、`--mount-point`、`--no-eject`、Ctrl+C；
+- `locking`：POSIX 与 Windows 分支、阻塞/非阻塞、权限与锁文件初始化；
+- `remote` / `uploader`：Windows 禁用连接复用、`sftp put` 回退、含空格路径、
+  远端 `mv` 超时后的存在性检查；
+- `test_integration_watch`：真实临时目录模拟 SD 卡与本地模拟 NAS，覆盖
+  watch 端到端流程、`status` 并发和退出码。
+
+Windows 实机全量结果：
+
+```text
+426 passed, 1 skipped
+ruff check / ruff format --check / mypy: 通过
+```
+
+跳过项为 Windows 不适用的 POSIX 锁文件权限位测试。Linux 上运行同一套
+测试时，POSIX 分支测试执行，Windows 专属测试跳过。
+
+### 14.2 Windows 实机验收
+
+| 编号 | 场景 | 结果 |
+|---|---|---|
+| W-01 | 自动化冒烟与全量 pytest | 通过 |
+| W-02 | 无卡超时 | 退出 3，通过 |
+| W-03 | 缺少 OpenSSH | 退出 2，通过 |
+| W-04 | Ctrl+C | 退出 130，日志“用户中断，退出 watch” |
+| W-05 | 等待期间 `status` | 约 1.2 秒返回 0，不阻塞 |
+| W-06 | 模拟卡上传 | 退出 0，成功 3 / 失败 0 |
+| W-07 | 空卡 | 退出 0，报告无照片 |
+| W-08 | 普通 U 盘 | 退出 3，未识别为相机卡 |
+| W-09 | 真实 SD 卡（`--mount-point E:\`） | 重测退出 0，1564 张全部入账 |
+| W-10 | 同一张卡第二次运行 | 退出 0，无新照片 |
+| W-11 | 含空格路径 | 退出 0，上传成功 |
+| W-12 | 操作锁等待 | 等待约 17 秒后退出 0 |
+| W-13 | 不自动卸载 | 同步后 `E:` 仍存在 |
+| W-14 | 日志检查 | 无平台相关 Traceback |
+| W-15 | 不传 `--mount-point` 自动枚举 | 自动发现 `E:\`，扫描 1564 张，无新照片，退出 0 |
+
+W-15 补充确认：
+
+- `list_candidate_mounts()` 在真实 Windows 上返回 `['E:\\']`；
+- `include_fixed_drives: true` 时返回 `['C:\\', 'D:\\', 'E:\\']`；
+- `SDCardDetector.detect_camera_sd_card(E:\, require_photos=False)` 为 `True`；
+- 真实 `watch` 运行约 3 分钟完成 1564 张照片的扫描与哈希，未产生上传，
+  退出 0，`E:` 仍保持挂载。
+
+### 14.3 验收环境
+
+- Windows 10/11，Python 3.12.10，uv 0.13.13；
+- OpenSSH_for_Windows_9.5p2；
+- NAS 通过局域网 SSH 访问，测试目录与生产目录隔离；
+- 真实 SD 卡 59.6GB，1564 张 JPG；
+- 测试配置、缓存、日志、账本均位于独立测试目录。
+
+详细命令与记录见 [`docs/windows-test-plan.md`](windows-test-plan.md) 和
+[`docs/watch-mode-tracking.md`](watch-mode-tracking.md)。
+
+## 15. 已知限制与未来扩展
+
+已知限制：
+
+- Windows 不自动卸载/弹出 SD 卡；
+- 不支持 PTP/MTP 相机，只支持磁盘形式挂载的读卡器；
+- 只处理一张卡，不做并行；
+- 不做常驻、托盘、开机自启或 exe 打包；
+- Windows 长路径仍受系统策略限制；
+- `include_fixed_drives` 会扩大候选范围，需要用户确认目标盘符；
+- 默认 22 端口的 `known_hosts` 规则由单元测试覆盖，实机验收环境使用
+  非默认端口；规则与 OpenSSH 行为一致；
+- 提示音依赖硬件/系统能力，不可用时静默降级。
+
+未来可考虑：
+
+- 常驻监听模式与托盘 GUI；
+- 多卡队列；
+- Windows 安装包/单文件分发；
+- 可配置的远端 `mv` 超时与重试策略；
+- PTP/MTP 支持；
+- NAS → 本地恢复或反向同步。
+
+---
+
+`watch` 模式的实施过程、逐阶段决策与完整验证日志保留在
+[`docs/watch-mode-tracking.md`](watch-mode-tracking.md)。

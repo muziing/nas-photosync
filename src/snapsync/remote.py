@@ -151,7 +151,9 @@ class SSHConfig:
         if not self.strict_host_key_checking:
             return True
 
-        host_key = f"[{self.host}]:{self.port}"
+        # OpenSSH 对默认端口 22 使用纯主机名记录，只有非默认端口才使用
+        # ``[host]:port`` 形式；这里必须与 known_hosts 的实际写法一致。
+        host_key = self.host if self.port == 22 else f"[{self.host}]:{self.port}"
         try:
             result = subprocess.run(
                 [
@@ -360,7 +362,10 @@ class LocalBackend:
             return []
         pattern = f"*{suffix}" if suffix else "*"
         return [
-            RemoteFile(path=str(path.relative_to(base)), size=path.stat().st_size)
+            RemoteFile(
+                path=path.relative_to(base).as_posix(),
+                size=path.stat().st_size,
+            )
             for path in sorted(base.rglob(pattern))
             if path.is_file()
         ]

@@ -337,8 +337,10 @@ snapsync watch --config ~/snapsync.yaml
    # 首次手动连接，核对 NAS 主机指纹后输入 yes，写入 known_hosts
    ssh -p 22 YOUR_NAS_USER@YOUR_NAS_HOST
 
-   # 确认主机密钥已写入
-   ssh-keygen -F "[YOUR_NAS_HOST]:22"
+   # 确认主机密钥已写入（22 端口用纯主机名；非 22 端口用 [host]:port）
+   ssh-keygen -F "YOUR_NAS_HOST"
+
+   # 非默认端口示例：ssh-keygen -F "[YOUR_NAS_HOST]:2222"
    ```
    SnapSync 始终使用 `StrictHostKeyChecking=yes` 与 `BatchMode=yes`，
    不会关闭主机密钥校验，也不会交互式询问密码。
@@ -375,6 +377,9 @@ snapsync watch --config ~/snapsync.yaml
 - 支持含空格的本地路径与配置路径；
 - 不支持 PTP/MTP 相机协议，仅支持以磁盘形式挂载的读卡器；
 - `watch` 是单次模式，不会常驻，也不会开机自启。
+
+`watch` 模式的功能设计、平台差异、失败处理与验收记录见
+[`docs/watch-mode-design.md`](docs/watch-mode-design.md)。
 
 Windows 实机验收的完整步骤、测试配置模板与逐项判定标准见
 [`docs/windows-test-plan.md`](docs/windows-test-plan.md)。
@@ -545,6 +550,8 @@ SnapSync/
 │       └── run-win-smoke.ps1        # 运行 Windows 自动化冒烟检查
 ├── docs/
 │   ├── ledger-design.md             # 账本、恢复与定时维护设计
+│   ├── watch-mode-design.md         # 本地 watch 模式功能设计
+│   ├── watch-mode-tracking.md       # watch 模式实施跟踪与验收记录
 │   └── windows-test-plan.md         # Windows 实机验收指南
 ├── pyproject.toml                   # 项目配置
 └── README.md                        # 项目说明

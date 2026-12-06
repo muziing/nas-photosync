@@ -81,7 +81,7 @@ try {
     Write-Host "日志文件: $script:LogPath"
 
     Invoke-Step 'uv 版本' { uv --version }
-    Invoke-Step 'uv sync' { uv sync }
+    Invoke-Step 'uv sync' { uv sync --quiet }
     Invoke-Step '导入 snapsync.cli' {
         uv run python -c "import snapsync.cli"
     }

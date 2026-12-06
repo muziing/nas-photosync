@@ -15,6 +15,11 @@ from snapsync.audio import AudioNotifier
 class TestAudioNotifier:
     """音频通知器测试"""
 
+    @pytest.fixture(autouse=True)
+    def posix_platform(self, monkeypatch):
+        """在任意平台上显式测试 POSIX beep 分支"""
+        monkeypatch.setattr(audio_module, "IS_WINDOWS", False)
+
     @pytest.fixture
     def notifier(self):
         """创建通知器实例"""

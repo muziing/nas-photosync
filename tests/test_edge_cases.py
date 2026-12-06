@@ -11,6 +11,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 import yaml
 
+import snapsync.detector as detector_module
 from snapsync.audio import AudioNotifier
 from snapsync.config import Config
 from snapsync.detector import SDCardDetector
@@ -211,6 +212,11 @@ class TestScannerEdgeCases:
 
 class TestDetectorEdgeCases:
     """检测器边缘情况测试"""
+
+    @pytest.fixture(autouse=True)
+    def posix_platform(self, monkeypatch):
+        """在任意平台上显式测试 POSIX mount 分支"""
+        monkeypatch.setattr(detector_module, "IS_WINDOWS", False)
 
     def test_check_capacity_with_disk_usage_error(self, tmp_path):
         """测试 shutil.disk_usage 读取失败"""

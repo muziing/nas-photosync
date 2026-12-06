@@ -1,11 +1,11 @@
 # SnapSync 本地 `watch` 模式 — AI Agent 实施跟踪文档
 
 > 文档类型：实施跟踪 / 任务清单
-> 状态：Phase 1 至 Phase 7 已完成，Phase 8 进行中（测试模板已准备，待实机验证）
+> 状态：Phase 1 至 Phase 8 已全部完成（Windows 实机验收与最终设计文档均已完成）
 > 创建日期：2026-12-05
-> 最后更新：2026-12-05
-> 当前阶段：**Phase 8 — Windows 实机验证与最终设计文档（IN_PROGRESS）**
-> 最终产物：`docs/watch-mode-design.md`（所有阶段完成后生成）
+> 最后更新：2026-12-06
+> 当前阶段：**全部阶段完成（DONE）**
+> 最终产物：`docs/watch-mode-design.md`（已生成）
 
 ---
 
@@ -1002,38 +1002,45 @@ def watch_once(
   - [x] 编写自动化冒烟脚本 `scripts/windows/run-win-smoke.ps1`；
   - [x] 编写逐项验收指南 `docs/windows-test-plan.md`；
   - [x] 生成 Windows 工作副本交付 bundle / zip。
-- [ ] Windows 实机冒烟测试（见附录 B）：
-  - [ ] 安装 Python、uv、OpenSSH Client；
-  - [ ] `uv sync`；
-  - [ ] 配置 NAS、SSH 密钥、known_hosts；
-  - [ ] `snapsync watch --mount-point E:\` 识别真实 SD 卡；
-  - [ ] 完成一次真实上传；
-  - [ ] 验证退出码、日志、提示音；
-  - [ ] 验证空卡、普通 U 盘、超时；
-  - [ ] 验证含空格路径；
-  - [ ] 验证锁等待；
-  - [ ] 确认无 `fcntl`、`os.uname`、`df`、`findmnt`、`udisksctl`、`sudo`、`beep` 相关崩溃；
-- [ ] 修复实机发现的问题：
-  - [ ] 若修改代码，重新运行相关阶段验收；
-  - [ ] 在本文件追加会话记录；
-- [ ] 生成 `docs/watch-mode-design.md`：
-  - [ ] 背景与目标；
-  - [ ] 用户场景；
-  - [ ] CLI 与配置；
-  - [ ] 行为流程（单次状态机）；
-  - [ ] 模块架构；
-  - [ ] Linux/Windows 平台差异；
-  - [ ] 挂载发现与识别；
-  - [ ] 同步结果与退出码；
-  - [ ] 锁与并发；
-  - [ ] 卸载策略；
-  - [ ] SSH 安全策略与 Windows 前置条件；
-  - [ ] 失败处理与边界情况；
-  - [ ] 测试与验收记录；
-  - [ ] 已知限制与未来扩展；
-- [ ] 更新 `README.md` 链接到最终设计文档；
-- [ ] 将本文档状态改为 `DONE`，保留历史记录；
-- [ ] 更新本跟踪文档。
+- [x] 修复 Windows 测试基线并完成 W-01 自动化冒烟：
+  - [x] 修复 Windows 字节范围锁读取冲突导致的 `PermissionError`；
+  - [x] POSIX 专属测试显式切到 POSIX 分支，Windows 分支测试继续保留；
+  - [x] `run-win-smoke.ps1 -IncludeLint` 全部通过。
+- [x] Windows 实机冒烟测试（见附录 B）：
+  - [x] 安装 Python、uv、OpenSSH Client；
+  - [x] `uv sync`；
+  - [x] 配置 NAS、SSH 密钥、known_hosts；
+  - [x] `snapsync watch --mount-point E:\` 识别真实 SD 卡（首次 1562/1564，修复 `mv` 超时后重测 2/2，退出 0）；
+  - [x] 完成一次真实上传（模拟卡 W-06 与真实卡 W-09 均已实际上传）；
+  - [x] 验证退出码、日志、提示音；
+  - [x] 验证空卡、普通 U 盘、超时；
+  - [x] 验证含空格路径；
+  - [x] 验证锁等待；
+  - [x] 确认无 `fcntl`、`os.uname`、`df`、`findmnt`、`udisksctl`、`sudo`、`beep` 相关崩溃；
+- [x] 修复实机发现的问题：
+  - [x] Windows `msvcrt` 锁冲突读取 `PermissionError`；
+  - [x] 22 端口 `known_hosts` 查找规则；
+  - [x] 远端 `mv` 超时误报：延长超时并在超时后检查最终文件；
+  - [x] 若修改代码，重新运行相关阶段验收；
+  - [x] 在本文件追加会话记录；
+- [x] 生成 `docs/watch-mode-design.md`：
+  - [x] 背景与目标；
+  - [x] 用户场景；
+  - [x] CLI 与配置；
+  - [x] 行为流程（单次状态机）；
+  - [x] 模块架构；
+  - [x] Linux/Windows 平台差异；
+  - [x] 挂载发现与识别；
+  - [x] 同步结果与退出码；
+  - [x] 锁与并发；
+  - [x] 卸载策略；
+  - [x] SSH 安全策略与 Windows 前置条件；
+  - [x] 失败处理与边界情况；
+  - [x] 测试与验收记录；
+  - [x] 已知限制与未来扩展；
+- [x] 更新 `README.md` 链接到最终设计文档；
+- [x] 将本文档状态改为 `DONE`，保留历史记录；
+- [x] 更新本跟踪文档。
 
 **涉及文件**：
 
@@ -1074,7 +1081,7 @@ def watch_once(
 | Phase 5 | `watch` 单次流程与 CLI | DONE | opencode-agent | 2026-12-05 | 2026-12-05 | 依赖 Phase 4 |
 | Phase 6 | Windows SSH 加固 | DONE | opencode-agent | 2026-12-05 | 2026-12-05 | Windows 实机待验证 |
 | Phase 7 | 集成测试、用户文档、启动脚本 | DONE | opencode-agent | 2026-12-05 | 2026-12-05 | Linux 集成测试通过；Windows 实机待 Phase 8 |
-| Phase 8 | Windows 实机验证与最终设计文档 | IN_PROGRESS | opencode-agent | 2026-12-05 | - | 测试模板与交付包已准备，待 Windows 实机验证 |
+| Phase 8 | Windows 实机验证与最终设计文档 | DONE | opencode-agent | 2026-12-05 | 2026-12-06 | Windows W-01 至 W-15 全部通过；`docs/watch-mode-design.md` 已生成并更新 README 链接 |
 
 状态取值：`TODO` / `IN_PROGRESS` / `DONE` / `BLOCKED` / `SKIPPED`。
 
@@ -1092,6 +1099,13 @@ def watch_once(
 | 2026-12-05 | Phase 6 | opencode-agent | DONE | 完成 Windows SSH 连接复用禁用、ControlPath 可移植化与 sftp 单文件回退 | 410 passed, 3 skipped；ruff/mypy 通过 | Phase 7 |
 | 2026-12-05 | Phase 7 | opencode-agent | DONE | 完成 watch 集成测试、Linux/Windows 用户文档与桌面启动脚本 | 420 passed, 3 skipped；ruff/mypy 通过 | Phase 8（需 Windows 实机） |
 | 2026-12-05 | Phase 8 | opencode-agent | IN_PROGRESS | 准备 Windows 测试配置模板、初始化/冒烟脚本、逐项验收指南与交付包 | Linux 验收 420 passed, 3 skipped；Windows 实机待执行 | Windows 实机验证 |
+| 2026-12-06 | Phase 8 | opencode-agent | IN_PROGRESS | 修复 Windows 锁 PermissionError、known_hosts 22 端口查找与测试平台分支，完成 W-01 自动化冒烟 | Windows 423 passed, 1 skipped；ruff/mypy 通过；`run-win-smoke.ps1 -IncludeLint` 全部通过 | NAS 无关手工项 / 等待 NAS 凭据 |
+| 2026-12-06 | Phase 8 | opencode-agent | IN_PROGRESS | 完成 Windows 可运行验收 W-01/02/03/05/06/07/08/10/11/12/13/14 与 Windows 启动脚本 | W-06/W-11 各上传 3 张；NAS 文件、账本与本地 status 已核验；日志无平台异常 | W-09 真实 SD 卡待人工；最终设计文档待生成 |
+| 2026-12-06 | Phase 8 | 用户手工 | IN_PROGRESS | W-04 Ctrl+C 实机验证通过 | 退出码 130；日志“用户中断，退出 watch” | W-09 真实 SD 卡与最终设计文档 |
+| 2026-12-06 | Phase 8 | 用户手工 | IN_PROGRESS | W-09 真实 SD 卡尝试：识别 E:\ 并上传 1564 张 | 1562 成功、2 失败（DSC_0351 / DSC_1091 的 ssh `mv` 超时，NAS 最终文件实际存在）；结果 upload_failed | 修复 `mv` 超时误报并重测；最终设计文档 |
+| 2026-12-06 | Phase 8 | opencode-agent | IN_PROGRESS | 修复远端 `mv` 超时误报并补单元测试，修复集成测试真实盘符隔离 | 426 passed, 1 skipped；ruff/mypy 通过 | W-09 重测 / 最终设计文档 |
+| 2026-12-06 | Phase 8 | opencode-agent | IN_PROGRESS | W-09 修复后重测：补传 2 张成功，退出 0 | 2 成功、0 失败；NAS 1567 张；status total=1567, processed=1567；日志无平台异常 | 生成最终设计文档并标记 DONE |
+| 2026-12-06 | Phase 8 | opencode-agent | DONE | 完成 W-15 自动盘符枚举实机验证，生成最终设计文档并收尾 | Windows 426 passed, 1 skipped；W-15 自动发现 E:\、扫描 1564 张、退出 0；ruff/mypy 通过 | 全部阶段完成，返回 Linux 继续后续开发 |
 
 #### Session 2026-12-05 / 规划
 
@@ -1238,6 +1252,95 @@ def watch_once(
 - 遗留问题：PowerShell 脚本、真实盘符、Windows OpenSSH、含空格路径与 `msvcrt` 锁等待仍需在 Windows 实机验证；Phase 8 不得在实机通过前标记 `DONE`。
 - 下一阶段建议：在 Windows 上按 `docs/windows-test-plan.md` 执行实机验收，并回填本会话日志。
 
+#### Session 2026-12-06 / Phase 8（Windows 测试基线修复）
+
+- 完成内容：
+  - 在 Windows 实机复现 30 个 pytest 失败，并将其区分为 1 个真实产品缺陷与 26 个平台假设测试问题；
+  - 修复 `locking.py` Windows 分支：第二个句柄读取已被 `msvcrt.locking` 锁定的字节时会抛出 `PermissionError`，改为使用 `os.fstat(...).st_size` 判断是否需要初始化锁文件，避免读取被锁定字节；初始化失败只记录 debug；
+  - `test_audio.py`、`test_cache.py`、`test_detector.py`、`test_edge_cases.py`、`test_mounts.py` 的 POSIX 分支测试增加 `IS_WINDOWS=False` 的 autouse fixture，使 POSIX 分支在 Windows 上也能被显式覆盖；Windows 专属测试继续将平台标记置为 `True`；
+  - `test_remote.py`、`test_uploader.py` 默认显式测试 POSIX 连接复用与 scp 回退分支，Windows 用例继续验证无 `ControlMaster` 与 `sftp put` 回退；`ControlPath` 断言改为跨平台路径比较；
+  - `remote.LocalBackend.list_files()` 返回的相对路径统一使用 `as_posix()`，保持“远程路径始终 POSIX 风格”的约定；
+  - 修正 `remote.SSHConfig.check_known_host()`：默认端口 22 使用 OpenSSH 的纯主机名记录，非 22 端口才使用 `[host]:port`；避免 `ssh` 能连接但 SnapSync 误报主机密钥缺失；
+  - 同步更新 README、Windows 验收指南与 `setup-win-e2e.ps1` 的主机密钥检查命令；
+  - 执行 `run-win-smoke.ps1 -IncludeLint`，`uv sync`、`snapsync.cli` 导入、`ZoneInfo`、`watch --help`、Windows pytest、ruff 与 mypy 全部通过；
+  - `run-win-smoke.ps1` 的 `uv sync` 改为 `--quiet`，避免 PowerShell 5.1 把正常 stderr 渲染成 `NativeCommandError`。
+- 修改文件：`src/snapsync/locking.py`、`src/snapsync/remote.py`、`tests/test_audio.py`、`tests/test_cache.py`、`tests/test_detector.py`、`tests/test_edge_cases.py`、`tests/test_mounts.py`、`tests/test_remote.py`、`tests/test_uploader.py`、`scripts/windows/run-win-smoke.ps1`、`scripts/windows/setup-win-e2e.ps1`、`README.md`、`docs/windows-test-plan.md`、`docs/watch-mode-tracking.md`。
+- 测试结果：Windows 上 `uv run pytest -q` 为 423 passed, 1 skipped（跳过项为 Windows 不适用的锁文件 POSIX 权限位测试）；`uv run ruff check src tests` 通过；`uv run ruff format --check src tests` 通过；`uv run mypy src` 通过；`run-win-smoke.ps1 -IncludeLint` 全部通过。
+- 遗留问题：`~/.ssh` 下只有 `known_hosts`，没有私钥；`%USERPROFILE%\.config\snapsync\config.yaml` 不存在，`D:\SnapSync\snapsync-win-test` 尚未初始化。W-06、W-07、W-09、W-10、W-11、W-12、W-13 等依赖 NAS 的项目仍需私钥、配置与可达 NAS。
+- 下一阶段建议：先执行 `setup-win-e2e.ps1` 创建隔离环境，再完成 W-02、W-03、W-04、W-05、W-08 等不依赖 NAS 的手工项；提供 NAS 私钥与配置后执行上传类验收。
+
+#### Session 2026-12-06 / Phase 8（Windows 实机验收）
+
+- 环境：
+  - Windows 实机通过 `NAS_USER@NAS_HOST:NAS_PORT` 连接 NAS；公网 `NAS_PUBLIC_HOST:22` 当前不可达；
+  - 私钥 `C:\Users\admin\.ssh\id_ed25519` 已生成，`BatchMode=yes` 登录与 SFTP 均成功；
+  - `known_hosts` 存在 `[NAS_HOST]:NAS_PORT`，`check_known_host()` 返回 `True`；
+  - 创建 NAS 隔离目录 `/volume1/.snapsync/win-e2e/{photos,ledger}` 与 `/volume1/.snapsync/win-e2e-spaces/{photos,ledger}`；
+  - 生成 `D:\SnapSync\snapsync-win-test\config.yaml` 与 `D:\SnapSync\SnapSync Win Test\config.yaml`，未修改生产目录。
+- 验收结果：
+  | 编号 | 场景 | 实际结果 | 结论 |
+  |---|---|---|---|
+  | W-01 | 自动化冒烟 | 423 passed, 1 skipped；ruff/mypy 通过 | 通过 |
+  | W-02 | 无卡超时 | 约 5 秒退出 3 | 通过 |
+  | W-03 | 缺少 OpenSSH | 退出 2，提示安装 OpenSSH Client | 通过 |
+  | W-04 | Ctrl+C | 退出码 130，日志“用户中断，退出 watch” | 通过 |
+  | W-05 | status 并发 | status 约 1.2 秒返回 0，watch 继续等待后退出 3 | 通过 |
+  | W-06 | 模拟卡上传 | 退出 0，成功 3 / 失败 0；NAS 出现 3 张照片与 1 个账本段 | 通过 |
+  | W-07 | 空卡 | 退出 0，日志“SD 卡中没有照片”，无新增上传 | 通过 |
+  | W-08 | 普通 U 盘 | 退出 3，未识别为相机卡 | 通过 |
+  | W-09 | 真实 SD 卡 | 首次 1562/1564（2 张 `mv` 超时误报）；修复后重测补传 2 张成功，退出 0 | 通过（重测） |
+  | W-10 | 第二次运行 | 退出 0，日志“没有新照片需要上传” | 通过 |
+  | W-11 | 含空格路径 | 配置、卡路径、缓存路径含空格，退出 0，上传 3 张 | 通过 |
+  | W-12 | 操作锁等待 | 等待约 17 秒后获取锁并退出 0 | 通过 |
+  | W-13 | 不自动卸载 | 同步后 `SD_CARD` 仍存在 | 通过 |
+  | W-14 | 日志检查 | 两份日志均无 `Traceback|fcntl|os.uname|findmnt|udisksctl|sudo|beep` | 通过 |
+  | 启动脚本 | `scripts\snapsync-watch.cmd` | 用模拟卡运行退出 0，退出码透传正常 | 通过 |
+- W-04 用户手工补充验证（2026-12-06 11:34）：
+  - 命令：`uv run snapsync --config D:\SnapSync\snapsync-win-test\config.yaml watch`；
+  - 日志：`等待 SD 卡插入...`，随后 `用户中断，退出 watch`；
+  - PowerShell `$LASTEXITCODE` 为 `130`；
+  - 结论：通过。
+- W-09 用户手工补充验证（2026-12-06 11:36–11:53）：
+  - 真实 SD 卡 `E:\`，容量 59.6GB，扫描 1564 张、13.9GB，分 4 批处理；
+  - 上传结果：成功 1562、失败 2，`watch` 结果为 `upload_failed`（按结果映射退出码 1）；
+  - 失败文件：`20261123_182521_000_DSC_0351.JPG`、`20261201_132424_000_DSC_1091.JPG`；
+  - 失败原因：两个文件的远端 `ssh mv` 均超过 10 秒超时；但 NAS 最终路径文件实际存在（分别为 7,442,986 与 14,281,880 字节）；
+  - NAS 当前 photos 为 1567 个文件（3 张模拟卡 + 1564 张真实卡）；本地 `status` 为 total=1565、processed=1565（3 张模拟 + 1562 张真实），2 张真实照片未写入账本；
+  - 结论：W-09 首次运行**未通过**；真实卡识别、扫描、哈希、分批与上传路径已验证，失败属于 `mv` 超时误报。
+- W-09 修复后重测（2026-12-06 12:04–12:07）：
+  - 重新扫描 `E:\` 的 1564 张照片，发现 2 张未入账照片：`DSC_0351.JPG`、`DSC_1091.JPG`；
+  - 上传结果：成功 2、失败 0，`watch` 结果 `success`，退出码 0；
+  - 本地 `status`：total=1567、processed=1567、present=1567；
+  - NAS photos 为 1567 个文件，账本新增 `20261206T040743Z-52240c39.jsonl`（2 个事件）；
+  - 同步后 `E:\` 仍存在，日志无平台相关异常；
+  - 结论：W-09 **通过（重测）**。
+- `mv` 超时修复（2026-12-06）：
+  - `uploader.py` 新增 `REMOTE_MOVE_TIMEOUT_SECONDS = 60`，将远端 `mv` 超时从 10 秒延长到 60 秒；
+  - 新增 `_remote_file_exists()`，通过 `ssh test -e` 检查最终文件是否存在；
+  - `TimeoutExpired` 后若最终文件已存在，记录 warning 并按上传成功处理，避免文件已到 NAS 却计失败；
+  - 新增 3 个单元测试：超时但最终文件存在、超时且最终文件不存在、存在性检查超时；
+  - `test_integration_watch.py` 在测试环境中固定 `mounts.IS_WINDOWS=False`，避免真实 `E:\` 卡插入时混入候选卷；
+  - 测试结果：426 passed, 1 skipped；ruff、ruff format、mypy 均通过。
+- 修改文件：`docs/watch-mode-tracking.md`（验收记录与任务状态）。
+- 测试结果：主测试配置最终 `status` 为 `total=3, processed=3, present=3`，无残留 `snapsync` 进程；NAS 照片文件和账本段均已核验；两份 `snapsync.log` 平台错误匹配数均为 0。
+- 遗留问题：W-09 已通过重测；`docs/watch-mode-design.md` 尚未生成。
+- 下一阶段建议：生成最终设计文档 `docs/watch-mode-design.md`，更新 README 链接，并将 Phase 8 标记为 `DONE`。
+
+#### Session 2026-12-06 / Phase 8（收尾）
+
+- 完成内容：
+  - 补做 W-15 Windows 自动盘符枚举实机验证：不传 `--mount-point` 时 `list_candidate_mounts()` 返回 `['E:\\']`，`include_fixed_drives=true` 时返回 `['C:\\', 'D:\\', 'E:\\']`；
+  - 真实 SD 卡 `E:\`（59.6GB，1564 张）通过 `watch --no-eject` 自动发现，等待 1 秒稳定确认后开始同步；账本已处理 1567 个哈希，扫描 1564 张、计算全部 SHA-256，确认 0 张新照片，退出 0；
+  - 运行约 3 分钟，同步后 `E:` 仍挂载，日志无 `Traceback` 与平台命令缺失错误；该结果关闭 Phase 4 遗留的“Windows 盘符枚举仅 mock 覆盖”；
+  - 生成 `docs/watch-mode-design.md`，覆盖背景、目标、非目标、用户场景、CLI/配置、单次状态机、模块架构、平台差异、挂载发现、结果与退出码、锁、卸载、SSH、失败处理、测试验收与已知限制；
+  - README 增加设计文档入口，并在项目结构中加入设计文档与实施跟踪文档；
+  - `docs/windows-test-plan.md` 增加 6.14 自动盘符枚举步骤与 W-15 记录项；
+  - 将 Phase 8 与本文档状态标记为 `DONE`。
+- 修改文件：`docs/watch-mode-design.md`（新增）、`README.md`、`docs/windows-test-plan.md`、`docs/watch-mode-tracking.md`。
+- 测试结果：Windows `uv run pytest -q` 为 426 passed, 1 skipped；`uv run ruff check src tests`、`uv run ruff format --check src tests`、`uv run mypy src` 均通过；W-15 实机运行退出 0；W-02 至 W-14 结果沿用前次实机验收。
+- 遗留问题：无阻塞项。已知限制（Windows 不自动卸载、22 端口 `known_hosts` 规则仅单元测试、长路径、不支持 PTP/MTP、单卡模式）已写入设计文档第 15 节。
+- 下一阶段建议：回到 Linux 后运行一次 `uv sync`、`uv run pytest -q`、`ruff` 与 `mypy`，确认 Windows 专属改动未影响 Linux 分支，然后继续后续功能开发。
+
 ### 6.3 决策记录
 
 | 编号 | 日期 | 决策 | 原因 |
@@ -1254,19 +1357,24 @@ def watch_once(
 | D-10 | 2026-12-05 | 不做常驻、GUI、打包 | 控制首版范围 |
 | D-11 | 2026-12-05 | `run()` 增加 keyword-only 参数 `config: Config \| None`，允许直接传入已加载配置 | watch 需要在内存中应用 `--no-eject` 覆盖；若 `run()` 重新读取配置文件，覆盖会丢失。该改动保持原有 `config_path` 调用兼容 |
 | D-12 | 2026-12-05 | Windows 实机验证使用 `D:\SnapSync\SnapSync-win` 工作副本，测试数据放 `D:\SnapSync\snapsync-win-test`，Ubuntu 侧通过 bundle/zip 交付 | 双系统不能共用 Linux `.venv` 与测试缓存；独立目录避免 Windows/Linux 环境互相覆盖，bundle 保留历史，zip 便于无 Git 环境使用 |
+| D-13 | 2026-12-06 | Phase 8 回改 `locking.py` 与多个早期阶段测试文件 | Windows 实机发现 `msvcrt` 锁冲突被 `PermissionError` 掩盖，属于真实跨平台缺陷；POSIX 测试需显式切换平台标记而不是跳过，以同时保留 POSIX 与 Windows 分支覆盖 |
+| D-14 | 2026-12-06 | `check_known_host()` 对 22 端口查纯主机名，非 22 端口查 `[host]:port` | OpenSSH 默认端口使用纯主机名记录；原实现固定查 bracket 形式，会出现 `ssh` 可连接但 SnapSync 报 known_hosts 缺失 |
+| D-15 | 2026-12-06 | Phase 8 增加 W-15：不传 `--mount-point` 的 Windows 自动盘符枚举实机验证 | W-09 使用显式 `E:\`，只覆盖了路径传递；FR-04 的 `ctypes` 盘符枚举此前仅有 mock 测试。W-15 已验证自动发现、识别、扫描、无新照片退出 0 |
 
 ### 6.4 已知问题与风险
 
 | 编号 | 风险 | 影响 | 缓解 |
 |---|---|---|---|
-| R-01 | Windows OpenSSH 的 `scp` 盘符路径解析 | 上传失败 | Phase 6 已改为 sftp 单文件回退，实机待验证 |
-| R-02 | `msvcrt.locking` 语义与 POSIX 不同 | 锁行为不一致 | 独立实现 + Windows 实机测试 |
+| R-01 | Windows OpenSSH 的 `scp` 盘符路径解析 | 上传失败 | 已改为 sftp 单文件回退；W-06/W-09/W-11/W-15 实机验证通过 |
+| R-02 | `msvcrt.locking` 语义与 POSIX 不同 | 锁行为不一致 | 2026-12-06 Windows 实机发现读取锁定字节会抛 `PermissionError`，已改用 `os.fstat` 判断文件大小并重新验证 |
 | R-03 | Windows 缺少 IANA 时区数据 | `ZoneInfo` 异常 | Phase 1 增加 `tzdata` |
 | R-04 | 空卡语义变化影响 udev | 回归 | `require_photos` 默认保持 True |
 | R-05 | 轮询完整遍历 SD 卡 | I/O 浪费 | 检测短路、只检查 DCIM |
-| R-06 | 当前环境无 Windows 实机 | 无法验证 | Phase 8 标记 BLOCKED 或人工验证 |
+| R-06 | W-09 真实 SD 卡首次未通过 | `mv` 超时误报导致首次退出 1 | 已关闭：修复后重测 2/2，退出 0 |
+| R-09 | 远端 `mv` 使用固定 10 秒超时 | 慢 NAS 上重命名实际成功却报失败，导致退出 1 与账本缺事件 | 已改为 60 秒并在超时后检查最终文件；单元测试覆盖，W-09 重测确认 |
 | R-07 | Windows 长路径限制 | 极端路径失败 | 文档说明；必要时后续处理 |
 | R-08 | OpenSSH Client 未安装 | 无法上传 | 启动预检 + Phase 6 `ssh-keygen` 明确提示 |
+| R-10 | 默认 22 端口的 `known_hosts` 查找规则未在实机 NAS 上验证 | 22 端口环境可能误报主机密钥缺失 | 规则与 OpenSSH 一致，且已有 22/非 22 端口单元测试；实机验收环境为 2222 端口 |
 
 ### 6.5 文件变更索引
 
@@ -1339,6 +1447,33 @@ def watch_once(
 | Phase 8 | `scripts/windows/run-win-smoke.ps1` | 新增 Windows 自动化冒烟脚本，运行导入、ZoneInfo、CLI 与 pytest |
 | Phase 8 | `README.md` | 增加 Windows 实机验收指南入口与 Windows 工具目录说明 |
 | Phase 8 | `docs/watch-mode-tracking.md` | 更新 Phase 8 准备任务、状态、会话日志、决策与文件索引 |
+| Phase 8 | `src/snapsync/locking.py` | 修复 Windows 字节范围锁冲突时读取锁定字节抛 `PermissionError` 的问题，改用 `os.fstat` 判断文件大小 |
+| Phase 8 | `src/snapsync/remote.py` | `LocalBackend.list_files()` 相对路径统一使用 POSIX 风格，保持远程路径约定 |
+| Phase 8 | `tests/test_audio.py` | POSIX beep 分支测试显式设置 `IS_WINDOWS=False`，Windows 分支测试保留 |
+| Phase 8 | `tests/test_cache.py` | POSIX findmnt/sysfs 分支测试显式设置 `IS_WINDOWS=False` |
+| Phase 8 | `tests/test_detector.py` | POSIX mount/umount/findmnt 分支测试显式设置 `IS_WINDOWS=False`，挂载点断言改为跨平台比较 |
+| Phase 8 | `tests/test_edge_cases.py` | POSIX mount 分支测试显式设置 `IS_WINDOWS=False` |
+| Phase 8 | `tests/test_mounts.py` | Linux 候选卷扫描测试显式设置 `IS_WINDOWS=False` |
+| Phase 8 | `tests/test_remote.py` | POSIX 连接复用分支显式测试，Windows 分支保留；ControlPath 断言跨平台化 |
+| Phase 8 | `tests/test_uploader.py` | POSIX scp 回退分支显式测试，Windows sftp 分支测试保留 |
+| Phase 8 | `scripts/windows/run-win-smoke.ps1` | `uv sync` 改为 `--quiet`，避免 PowerShell 5.1 将正常 stderr 显示为 `NativeCommandError` |
+| Phase 8 | `src/snapsync/remote.py` | `check_known_host()` 按 OpenSSH 规则处理 22 端口纯主机名与非默认端口 `[host]:port` |
+| Phase 8 | `tests/test_remote.py` | 增加 22 端口使用纯主机名、非默认端口使用 `[host]:port` 的断言 |
+| Phase 8 | `scripts/windows/setup-win-e2e.ps1` | 根据端口生成正确的主机密钥检查命令 |
+| Phase 8 | `README.md` | Windows SSH 准备步骤改为 22 端口使用纯主机名检查 |
+| Phase 8 | `docs/windows-test-plan.md` | 主机密钥检查命令按默认/非默认端口区分 |
+| Phase 8 | `docs/watch-mode-tracking.md` | 记录 Windows 测试基线修复、W-01 通过、决策 D-13/D-14 与风险更新 |
+| Phase 8 | `docs/watch-mode-tracking.md` | 回填 Windows 实机验收 W-01/02/03/05/06/07/08/10/11/12/13/14、NAS 上传与启动脚本结果 |
+| Phase 8 | `docs/watch-mode-tracking.md` | 回填 W-04 Ctrl+C 实测结果：退出 130，日志“用户中断，退出 watch” |
+| Phase 8 | `docs/watch-mode-tracking.md` | 回填 W-09 真实 SD 卡结果：1562/1564 成功，2 张 `mv` 超时误报，W-09 未通过 |
+| Phase 8 | `docs/watch-mode-tracking.md` | 回填 W-09 修复后重测：补传 2/2 成功，退出 0，status processed=1567 |
+| Phase 8 | `src/snapsync/uploader.py` | 远端 `mv` 超时延长到 60 秒；超时后检查最终文件，已存在则按成功处理 |
+| Phase 8 | `tests/test_uploader.py` | 增加 `mv` 超时但文件存在、超时且文件缺失、存在性检查超时 3 个测试 |
+| Phase 8 | `tests/test_integration_watch.py` | 集成测试固定 `mounts.IS_WINDOWS=False`，避免真实盘符混入候选卷 |
+| Phase 8 | `docs/watch-mode-design.md` | 新增最终功能设计文档，覆盖 CLI/配置、状态机、模块架构、平台差异、测试验收与限制 |
+| Phase 8 | `README.md` | 增加最终设计文档入口与项目结构条目 |
+| Phase 8 | `docs/windows-test-plan.md` | 增加 6.14 自动盘符枚举步骤与 W-15 记录项 |
+| Phase 8 | `docs/watch-mode-tracking.md` | 回填 W-15 自动枚举结果，标记 Phase 8 DONE |
 
 后续每个阶段完成后，在此表追加文件与摘要。
 
@@ -1406,32 +1541,36 @@ Windows PowerShell 使用同样的 `uv run ...` 命令。
 > 详细命令、测试配置模板、通过标准与结果记录表见
 > [`docs/windows-test-plan.md`](windows-test-plan.md)。
 
-- [ ] 安装 Python 3.11+；
-- [ ] 安装 uv；
-- [ ] 启用 OpenSSH Client；
-- [ ] 确认 `ssh`、`sftp`、`ssh-keygen` 均在 `PATH` 中；
-- [ ] `uv sync` 成功；
-- [ ] `uv run python -c "import snapsync.cli"` 成功；
-- [ ] `uv run python -c "from zoneinfo import ZoneInfo; ZoneInfo('Asia/Shanghai')"` 成功；
-- [ ] 配置 `%USERPROFILE%\.config\snapsync\config.yaml`：NAS、密钥、known_hosts；
-- [ ] 使用 `--config` 指向包含空格的配置文件路径时仍能启动；
-- [ ] `uv run snapsync status` 成功；
-- [ ] 插入真实 SD 卡，确认盘符（如 `E:\`）；
-- [ ] `uv run snapsync watch --mount-point E:\` 识别并同步；
-- [ ] `scripts\snapsync-watch.cmd --mount-point E:\` 可启动并透传退出码；
-- [ ] 上传后 NAS 文件存在且账本新增事件；
-- [ ] 退出码为 0；
-- [ ] 再次运行同一张卡：无新照片，退出 0；
-- [ ] 空卡：报告无照片，退出 0；
-- [ ] 普通 U 盘：忽略并等待；
-- [ ] `--timeout 10` 无卡：退出 3；
-- [ ] 缺少 OpenSSH 或命令不在 `PATH`：启动退出 2，并有安装提示；
-- [ ] 含空格路径的本地缓存/临时目录：上传成功；
-- [ ] 等待期间运行 `snapsync status`：不被阻塞；
-- [ ] 另一任务持锁时：等待后同步；
-- [ ] 日志无 `fcntl`、`os.uname`、`df`、`findmnt`、`udisksctl`、`sudo`、`beep` 崩溃；
-- [ ] 同步完成后卡仍挂载（Windows 不自动卸载）；
-- [ ] Ctrl+C 返回 130。
+- [x] 安装 Python 3.11+（实机为 3.12.10）；
+- [x] 安装 uv（实机为 0.13.13）；
+- [x] 启用 OpenSSH Client（实机为 OpenSSH_for_Windows_9.5p2）；
+- [x] 确认 `ssh`、`sftp`、`ssh-keygen` 均在 `PATH` 中；
+- [x] `uv sync` 成功；
+- [x] `uv run python -c "import snapsync.cli"` 成功；
+- [x] `uv run python -c "from zoneinfo import ZoneInfo; ZoneInfo('Asia/Shanghai')"` 成功；
+- [x] `run-win-smoke.ps1 -IncludeLint` 全部通过（W-01）；
+- [x] Windows 全量 pytest：423 passed, 1 skipped；ruff 与 mypy 通过；
+- [x] 配置测试配置 `D:\SnapSync\snapsync-win-test\config.yaml`：NAS、密钥、known_hosts；
+- [x] 使用 `--config` 指向包含空格的配置文件路径时仍能启动（W-11）；
+- [x] `uv run snapsync status` 成功；
+- [x] 插入真实 SD 卡，确认盘符 `E:\`（59.6GB，1564 张）；
+- [x] `uv run snapsync watch --mount-point E:\` 识别并同步（首次 1562/1564；修复 `mv` 超时后重测补传 2/2，退出 0）；
+- [x] `scripts\snapsync-watch.cmd` 可启动并透传退出码（用模拟卡 `SD_CARD` 验证，退出 0）；
+- [x] 上传后 NAS 文件存在且账本新增事件（W-06；W-09 的 1564 张均已入账）；
+- [x] 退出码为 0（W-06 / W-10 / W-11；W-09 重测为 0）；
+- [x] 再次运行同一张卡：无新照片，退出 0（W-10）；
+- [x] 空卡：报告无照片，退出 0（W-07）；
+- [x] 普通 U 盘：忽略并等待（W-08，退出 3）；
+- [x] `--timeout` 无卡：退出 3（W-02）；
+- [x] 缺少 OpenSSH 或命令不在 `PATH`：启动退出 2，并有安装提示（W-03）；
+- [x] 含空格路径的本地缓存/临时目录：上传成功（W-11）；
+- [x] 等待期间运行 `snapsync status`：不被阻塞（W-05，约 1.2 秒）；
+- [x] 另一任务持锁时：等待后同步（W-12，约 17 秒后退出 0）；
+- [x] 日志无 `fcntl`、`os.uname`、`df`、`findmnt`、`udisksctl`、`sudo`、`beep` 崩溃（W-14）；
+- [x] 同步完成后卡仍挂载（Windows 不自动卸载，W-13）；
+- [x] Ctrl+C 返回 130（W-04，实测日志“用户中断，退出 watch”，`$LASTEXITCODE=130`）。
+- [x] 不传 `--mount-point` 时自动枚举真实盘符：`E:\` 被发现，扫描 1564 张、无新照片、退出 0（W-15）；
+- [x] `include_fixed_drives=true` 时固定盘进入候选（只做只读枚举验证，未对系统盘执行同步）。
 
 ### 附录 C：需求追踪矩阵
 

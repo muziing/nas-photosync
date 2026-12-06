@@ -68,11 +68,18 @@ if sys.platform == "win32":
         Raises:
             LockBusyError: 非阻塞模式下锁已被其他进程占用
         """
-        # 确保锁文件中至少存在一个字节可供加锁
+        # 确保锁文件中至少存在一个字节可供加锁。
+        # 不能通过 read() 判断文件是否为空：Windows 下如果另一个句柄已锁定
+        # 该字节范围，读取会直接抛出 PermissionError，掩盖真正的锁冲突。
         handle.seek(0)
-        if handle.read(1) == "":
-            handle.write("\0")
-            handle.flush()
+        if os.fstat(handle.fileno()).st_size == 0:
+            try:
+                handle.write("\0")
+                handle.flush()
+            except OSError:
+                # 初始化失败时仍继续尝试加锁，由后面的 msvcrt.locking
+                # 决定是锁冲突还是其他错误。
+                logger.debug("无法初始化锁文件: %s", path, exc_info=True)
 
         handle.seek(0)
         if blocking:

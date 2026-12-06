@@ -31,6 +31,11 @@ def _make_dirs(root: Path, *names: str) -> None:
 class TestLinuxMounts:
     """Linux 候选挂载点发现测试"""
 
+    @pytest.fixture(autouse=True)
+    def posix_platform(self, monkeypatch):
+        """在任意平台上显式测试 Linux 候选卷扫描分支"""
+        monkeypatch.setattr(mounts, "IS_WINDOWS", False)
+
     def test_discovers_direct_subdirectories(self, config, tmp_path, monkeypatch):
         """只扫描根目录的直接子目录，忽略普通文件"""
         root = tmp_path / "media"

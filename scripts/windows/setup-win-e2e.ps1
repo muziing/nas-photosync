@@ -158,7 +158,12 @@ Write-Host "  测试数据: $TestRoot"
 Write-Host ''
 Write-Host '下一步：'
 Write-Host "  1. 确认 SSH: ssh -p $NasPort -i `"$KeyPath`" $NasUser@$NasHost echo ok"
-Write-Host "  2. 确认主机密钥: ssh-keygen -F `"[$NasHost]:$NasPort`" -f `"$KnownHosts`""
+$HostKeyPattern = if ($NasPort -eq 22) {
+    $NasHost
+} else {
+    "[$NasHost]:$NasPort"
+}
+Write-Host "  2. 确认主机密钥: ssh-keygen -F `"$HostKeyPattern`" -f `"$KnownHosts`""
 Write-Host "  3. 运行自动化检查: powershell -ExecutionPolicy Bypass -File scripts\windows\run-win-smoke.ps1 -TestRoot `"$TestRoot`""
 Write-Host "  4. 按 docs\windows-test-plan.md 逐项执行实机验收"
 Write-Host ''

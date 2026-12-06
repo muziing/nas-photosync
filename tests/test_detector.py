@@ -14,6 +14,11 @@ from snapsync.detector import SDCardDetector
 class TestSDCardDetector:
     """SD卡检测器测试"""
 
+    @pytest.fixture(autouse=True)
+    def posix_platform(self, monkeypatch):
+        """在任意平台上显式测试 POSIX mount/umount/findmnt 分支"""
+        monkeypatch.setattr(detector_module, "IS_WINDOWS", False)
+
     @pytest.fixture
     def detector(self):
         """创建检测器实例"""
@@ -289,6 +294,11 @@ class TestRequirePhotosSemantics:
 class TestFindMountPoint:
     """find_mount_point 方法测试"""
 
+    @pytest.fixture(autouse=True)
+    def posix_platform(self, monkeypatch):
+        """在任意平台上显式测试 POSIX findmnt 分支"""
+        monkeypatch.setattr(detector_module, "IS_WINDOWS", False)
+
     @pytest.fixture
     def detector(self):
         """创建检测器实例"""
@@ -304,7 +314,7 @@ class TestFindMountPoint:
             result = detector.find_mount_point("sda1")
 
             assert result is not None
-            assert str(result) == "/media/user/DA0C-005E"
+            assert result == Path("/media/user/DA0C-005E")
 
             # 验证调用了 findmnt 命令
             mock_run.assert_called_once()
@@ -348,7 +358,7 @@ class TestFindMountPoint:
             result = detector.find_mount_point("sdb2")
 
             assert result is not None
-            assert str(result) == "/mnt/usb"
+            assert result == Path("/mnt/usb")
 
             # 验证使用了正确的设备路径
             call_args = mock_run.call_args[0][0]

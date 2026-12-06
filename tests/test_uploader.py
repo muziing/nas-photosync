@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+import snapsync.remote as remote_module
 import snapsync.uploader as uploader_module
 from snapsync.scanner import PhotoFile
 from snapsync.uploader import NASUploader
@@ -14,6 +15,12 @@ from snapsync.uploader import NASUploader
 
 class TestNASUploader:
     """NAS上传器测试"""
+
+    @pytest.fixture(autouse=True)
+    def posix_platform(self, monkeypatch):
+        """默认显式测试 POSIX scp 分支；Windows 测试自行覆盖为 True"""
+        monkeypatch.setattr(uploader_module, "IS_WINDOWS", False)
+        monkeypatch.setattr(remote_module, "IS_WINDOWS", False)
 
     @pytest.fixture
     def uploader(self, tmp_path):
@@ -455,6 +462,61 @@ class TestNASUploader:
             success, fail = uploader.upload_files_batch(files)
             assert success == 2
             assert fail == 0
+
+    def test_move_timeout_but_final_exists_is_success(self, uploader):
+        """远端 mv 超时但最终文件已存在时按成功处理"""
+        import subprocess
+
+        def mock_run_side_effect(cmd, **kwargs):
+            if "mv" in cmd:
+                assert (
+                    kwargs.get("timeout") == uploader_module.REMOTE_MOVE_TIMEOUT_SECONDS
+                )
+                raise subprocess.TimeoutExpired(cmd, kwargs.get("timeout", 60))
+            result = MagicMock()
+            result.returncode = 0
+            return result
+
+        with patch("subprocess.run", side_effect=mock_run_side_effect):
+            ok, error = uploader._move_temp_to_final(
+                "/vol1/photos/.temp/a.JPG",
+                "/vol1/photos/a.JPG",
+            )
+
+        assert ok is True
+        assert error is None
+
+    def test_move_timeout_and_final_missing_fails(self, uploader):
+        """远端 mv 超时且最终文件不存在时返回失败"""
+        import subprocess
+
+        def mock_run_side_effect(cmd, **kwargs):
+            if "mv" in cmd:
+                raise subprocess.TimeoutExpired(cmd, kwargs.get("timeout", 60))
+            result = MagicMock()
+            # test -e 返回非 0，表示最终文件不存在
+            result.returncode = 1
+            return result
+
+        with patch("subprocess.run", side_effect=mock_run_side_effect):
+            ok, error = uploader._move_temp_to_final(
+                "/vol1/photos/.temp/a.JPG",
+                "/vol1/photos/a.JPG",
+            )
+
+        assert ok is False
+        assert error is not None
+        assert "超时" in error
+
+    def test_remote_file_exists_timeout_returns_false(self, uploader):
+        """检查最终文件超时时保守返回不存在"""
+        import subprocess
+
+        with patch(
+            "subprocess.run",
+            side_effect=subprocess.TimeoutExpired("ssh", 10),
+        ):
+            assert uploader._remote_file_exists("/vol1/photos/a.JPG") is False
 
     def test_upload_file_rename_failure(self, uploader, sample_photo):
         """测试上传后远程重命名失败"""

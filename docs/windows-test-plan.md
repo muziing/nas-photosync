@@ -119,13 +119,17 @@ Get-Content D:\SnapSync\snapsync-win-test\config.yaml
 
 ```powershell
 ssh -p 22 -i C:\Users\YOUR_USER\.ssh\id_ed25519 YOUR_NAS_USER@YOUR_NAS_HOST echo ok
-ssh-keygen -F "[YOUR_NAS_HOST]:22" -f C:\Users\YOUR_USER\.ssh\known_hosts
+ssh-keygen -F "YOUR_NAS_HOST" -f C:\Users\YOUR_USER\.ssh\known_hosts
+# 如果 NAS SSH 不是 22 端口，改用：ssh-keygen -F "[YOUR_NAS_HOST]:PORT" -f ...
 ```
 
 通过标准：
 
 - 第一条输出 `ok`，退出码 0；
 - 第二条能列出已知主机记录。
+
+> OpenSSH 对默认端口 22 使用纯主机名记录，非默认端口才使用
+> `[host]:port`。SnapSync 已按同样规则查找。
 
 如果失败，先解决 Windows 到 NAS 的网络、用户名、端口、私钥或
 `known_hosts` 问题。SnapSync 不会使用 `StrictHostKeyChecking=no`，也不会
@@ -426,6 +430,43 @@ Select-String -Path "$TestRoot\logs\snapsync.log" `
   导致的异常或失败日志；
 - 允许出现“Windows 不支持自动卸载”等预期提示。
 
+### 6.14 不传 `--mount-point`：自动盘符枚举
+
+确保只有目标相机卡是可移动盘；如果还有其他可移动盘，先记录盘符，避免
+误选。查看可移动盘：
+
+```powershell
+Get-Volume | Where-Object DriveType -eq 'Removable' |
+    Format-Table DriveLetter, FileSystemLabel, Size
+```
+
+然后直接运行，不指定挂载点：
+
+```powershell
+uv run snapsync --config $Cfg watch --no-eject
+$LASTEXITCODE
+```
+
+通过标准：
+
+- 日志出现“检测到相机 SD 卡: <盘符>”和“检测到相机卡: <盘符>”；
+- 未指定 `--mount-point` 时也能通过 `ctypes` 自动枚举到真实盘符；
+- 如果卡内照片已全部同步过，日志出现“没有新照片需要上传”，退出码为 `0`；
+- 如果同时存在多张有效卡，按路径排序只处理第一张，其余记录忽略；
+- 同步结束后该盘符仍然存在（Windows 不自动卸载）。
+
+> 首次对 1564 张真实照片执行本项时，需要扫描并计算全部 SHA-256，约 3 分钟；
+> 之后再次运行仍会重新扫描，但不会重复上传。
+
+如需验证固定盘读卡器，可临时在测试配置中设置：
+
+```yaml
+watch:
+  include_fixed_drives: true
+```
+
+确认固定盘也进入候选后，务必改回 `false`，避免日常运行时扫描系统盘。
+
 ---
 
 ## 7. 退出码速查
@@ -460,6 +501,7 @@ Select-String -Path "$TestRoot\logs\snapsync.log" `
 | W-12 | 锁等待 | 两窗口持锁 | 等待后退出 0 |  |  |
 | W-13 | 不自动卸载 | 成功后看盘符 | 卡仍挂载 |  |  |
 | W-14 | 日志检查 | `Select-String` | 无平台异常 |  |  |
+| W-15 | 自动盘符枚举 | 不传 `--mount-point` | 自动发现真实盘符，退出 0 |  |  |
 
 同时记录：
 
@@ -481,7 +523,7 @@ Phase 8 可判定为 `DONE` 的最低条件：
 2. 无卡超时、缺少 OpenSSH、Ctrl+C、status 并发、含空格路径全部符合预期；
 3. 至少完成一次真实 SD 卡上传；
 4. 第二次运行无新照片；
-5. 空卡、普通 U 盘、锁等待、不自动卸载符合预期；
+5. 空卡、普通 U 盘、锁等待、不自动卸载、自动盘符枚举符合预期；
 6. 日志无平台相关 Traceback；
 7. 结果已写入 `docs/watch-mode-tracking.md` 会话日志。
 

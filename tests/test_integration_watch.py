@@ -26,6 +26,7 @@ import pytest
 
 import snapsync.cli as cli
 import snapsync.main as main
+import snapsync.mounts as mounts
 import snapsync.watch as watch
 from snapsync.config import Config
 from snapsync.database import LedgerStore
@@ -175,6 +176,10 @@ def integration_env(tmp_path, monkeypatch):
 
     # 启动预检不依赖当前机器是否安装 OpenSSH
     monkeypatch.setattr(watch, "_check_openssh_commands", lambda: [])
+
+    # Windows 实机上如果插着真实 SD 卡，盘符枚举会混入 E:\ 等真实卷；
+    # 集成测试必须只扫描临时 mount_root，避免访问真实卡。
+    monkeypatch.setattr(mounts, "IS_WINDOWS", False)
 
     # 账本走本地后端，避免真实 SSH
     monkeypatch.setattr(main, "SSHBackend", lambda _config: LocalBackend(nas_root))

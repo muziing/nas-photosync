@@ -26,6 +26,13 @@ logger = logging.getLogger(__name__)
 # 运行平台标识，便于测试替换
 IS_WINDOWS = sys.platform == "win32"
 
+# 远端 mv 是元数据操作，正常情况下很快；慢 NAS 或网络抖动时 10 秒过短，
+# 会导致文件已重命名成功但命令超时，从而误报上传失败。
+REMOTE_MOVE_TIMEOUT_SECONDS = 60
+
+# 超时后检查最终文件是否存在时使用的较短超时
+REMOTE_EXISTS_TIMEOUT_SECONDS = 10
+
 
 @dataclass
 class UploadResult:
@@ -131,6 +138,27 @@ class NASUploader:
             logger.error("创建远程目录失败: %s", exc)
             return False
 
+    def _remote_file_exists(self, remote_path: str) -> bool:
+        """
+        检查远端文件是否存在
+
+        Args:
+            remote_path: 远端 POSIX 路径
+
+        Returns:
+            文件存在返回 ``True``；命令失败或超时返回 ``False``
+        """
+        cmd = self._ssh_base_cmd + ["test", "-e", shlex.quote(remote_path)]
+        try:
+            result = subprocess.run(
+                cmd,
+                capture_output=True,
+                timeout=REMOTE_EXISTS_TIMEOUT_SECONDS,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+        return result.returncode == 0
+
     def _move_temp_to_final(
         self, temp_path: str, final_path: str
     ) -> tuple[bool, str | None]:
@@ -141,7 +169,21 @@ class NASUploader:
             shlex.quote(final_path),
         ]
         try:
-            result = subprocess.run(cmd, capture_output=True, timeout=10)
+            result = subprocess.run(
+                cmd,
+                capture_output=True,
+                timeout=REMOTE_MOVE_TIMEOUT_SECONDS,
+            )
+        except subprocess.TimeoutExpired:
+            # NAS 较慢时 mv 可能已经完成，只是 SSH 命令迟迟没有返回。
+            # 此时以最终文件是否存在为准，避免把成功上传误报为失败。
+            if self._remote_file_exists(final_path):
+                logger.warning(
+                    "远端 mv 超时，但最终文件已存在，按成功处理: %s",
+                    final_path,
+                )
+                return True, None
+            return False, f"远端 mv 超时（{REMOTE_MOVE_TIMEOUT_SECONDS} 秒）"
         except Exception as exc:
             return False, str(exc)
         if result.returncode != 0:
