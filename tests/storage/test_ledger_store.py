@@ -1,0 +1,227 @@
+"""
+本地账本缓存测试
+"""
+
+from __future__ import annotations
+
+import hashlib
+
+from snapsync.core.events import (
+    EVENT_ADOPTED,
+    EVENT_FORGOTTEN,
+    EVENT_IGNORED,
+    EVENT_UPLOADED,
+    LedgerEvent,
+    utc_now_iso,
+)
+from snapsync.storage.ledger_store import LedgerStore
+
+
+def h(value: str) -> str:
+    """生成测试用的 64 位 SHA-256"""
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def make_event(
+    value: str,
+    *,
+    event: str = EVENT_UPLOADED,
+    rev: int = 1,
+    name: str | None = None,
+    tz: str | None = "Asia/Shanghai",
+    taken_at: str | None = "2026-12-01T09:12:30Z",
+    time_source: str | None = "exif",
+) -> LedgerEvent:
+    """构造测试事件"""
+    return LedgerEvent(
+        event=event,
+        hash=h(value),
+        rev=rev,
+        host="test-host",
+        ts=utc_now_iso(),
+        name=name if name is not None else f"{value}.JPG",
+        size=1234,
+        src=f"{value}.JPG",
+        exif_time="2026-12-01T17:12:30",
+        tz=tz,
+        taken_at=taken_at,
+        time_source=time_source,
+    )
+
+
+class TestLedgerStore:
+    """LedgerStore 测试"""
+
+    def test_initialization_creates_schema(self, tmp_path):
+        """初始化创建表和索引"""
+        import sqlite3
+
+        db = LedgerStore(tmp_path / "cache.db")
+        with sqlite3.connect(db.db_path) as conn:
+            tables = {
+                row[0]
+                for row in conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                )
+            }
+        db.close()
+        assert {"photos", "photo_locations", "ledger_segments"} <= tables
+
+    def test_apply_uploaded_event(self, tmp_path):
+        """上传事件进入 processed 集合"""
+        store = LedgerStore(tmp_path / "cache.db")
+        event = make_event("a")
+        assert store.apply_events([event]) == 1
+
+        assert event.hash in store.processed_hashes()
+        photo = store.get_photo(event.hash)
+        assert photo is not None
+        assert photo["state"] == "processed"
+        assert photo["tz"] == "Asia/Shanghai"
+        assert photo["taken_at"] == "2026-12-01T09:12:30Z"
+        assert photo["present"] == 1
+        assert store.all_locations() == [
+            {"hash": event.hash, "name": "a.JPG", "source": EVENT_UPLOADED}
+        ]
+        store.close()
+
+    def test_forgotten_event_overrides_processed(self, tmp_path):
+        """forgotten 事件让哈希重新可上传"""
+        store = LedgerStore(tmp_path / "cache.db")
+        uploaded = make_event("a", rev=1)
+        forgotten = LedgerEvent(
+            event=EVENT_FORGOTTEN,
+            hash=uploaded.hash,
+            rev=2,
+            host="test-host",
+            ts=utc_now_iso(),
+        )
+        store.apply_events([uploaded, forgotten])
+
+        assert uploaded.hash not in store.processed_hashes()
+        photo = store.get_photo(uploaded.hash)
+        assert photo is not None
+        assert photo["state"] == "forgotten"
+        # 位置信息仍然保留
+        assert store.all_locations()[0]["name"] == "a.JPG"
+        store.close()
+
+    def test_higher_rev_wins(self, tmp_path):
+        """rev 更大的事件决定状态"""
+        store = LedgerStore(tmp_path / "cache.db")
+        first = make_event("a", rev=1)
+        second = make_event("a", rev=2, event=EVENT_ADOPTED, name="b.JPG")
+        store.apply_events([first, second])
+
+        photo = store.get_photo(first.hash)
+        assert photo is not None
+        assert photo["rev"] == 2
+        assert photo["last_event"] == EVENT_ADOPTED
+        names = {item["name"] for item in store.all_locations()}
+        assert names == {"a.JPG", "b.JPG"}
+        store.close()
+
+    def test_same_rev_same_state_adds_location(self, tmp_path):
+        """相同 rev 的同状态事件只增加位置"""
+        store = LedgerStore(tmp_path / "cache.db")
+        first = make_event("a", rev=1, name="a.JPG")
+        second = make_event("a", rev=1, name="b.JPG")
+        store.apply_events([first, second])
+
+        photo = store.get_photo(first.hash)
+        assert photo is not None
+        assert photo["rev"] == 1
+        assert {item["name"] for item in store.all_locations()} == {
+            "a.JPG",
+            "b.JPG",
+        }
+        store.close()
+
+    def test_ignored_event_is_processed(self, tmp_path):
+        """ignored 事件同样阻止上传"""
+        store = LedgerStore(tmp_path / "cache.db")
+        event = LedgerEvent(
+            event=EVENT_IGNORED,
+            hash=h("ignored"),
+            rev=1,
+            host="test-host",
+            ts=utc_now_iso(),
+            name="ignored.JPG",
+            note="manual-ignore",
+        )
+        store.apply_events([event])
+        assert event.hash in store.processed_hashes()
+        store.close()
+
+    def test_apply_segment_skips_bad_lines(self, tmp_path):
+        """坏行被跳过，好行生效"""
+        store = LedgerStore(tmp_path / "cache.db")
+        event = make_event("a")
+        segment = tmp_path / "segment.jsonl"
+        segment.write_text(
+            event.to_json() + "\nnot-json\n" + '{"event":"bad"}\n',
+            encoding="utf-8",
+        )
+
+        applied = store.apply_segment_file(segment)
+        assert applied == 1
+        assert event.hash in store.processed_hashes()
+        store.close()
+
+    def test_next_rev(self, tmp_path):
+        """next_rev 从 1 开始并递增"""
+        store = LedgerStore(tmp_path / "cache.db")
+        event = make_event("a", rev=1)
+        assert store.next_rev(event.hash) == 1
+        store.apply_events([event])
+        assert store.next_rev(event.hash) == 2
+        store.close()
+
+    def test_mark_present(self, tmp_path):
+        """对账更新 present"""
+        store = LedgerStore(tmp_path / "cache.db")
+        first = make_event("a", name="a.JPG")
+        second = make_event("b", name="b.JPG")
+        store.apply_events([first, second])
+
+        store.mark_present({"a.JPG"})
+        assert store.get_photo(first.hash)["present"] == 1  # type: ignore[index]
+        assert store.get_photo(second.hash)["present"] == 0  # type: ignore[index]
+        assert len(store.get_missing()) == 1
+        store.close()
+
+    def test_status_counts(self, tmp_path):
+        """状态统计"""
+        store = LedgerStore(tmp_path / "cache.db")
+        store.apply_events([make_event("a"), make_event("b")])
+        counts = store.status_counts()
+        assert counts["total"] == 2
+        assert counts["processed"] == 2
+        assert counts["present"] == 2
+        store.close()
+
+    def test_rebuild_from_mirror(self, tmp_path):
+        """从本地镜像重建缓存"""
+        store = LedgerStore(tmp_path / "cache.db")
+        mirror = tmp_path / "ledger"
+        host_dir = mirror / "test-host"
+        host_dir.mkdir(parents=True)
+        event = make_event("a")
+        (host_dir / "segment.jsonl").write_text(
+            event.to_json() + "\n", encoding="utf-8"
+        )
+
+        segments = store.rebuild_from_mirror(mirror)
+        assert segments == 1
+        assert event.hash in store.processed_hashes()
+        assert len(store.list_segments()) == 1
+        store.close()
+
+    def test_get_recent_photos(self, tmp_path):
+        """最近记录"""
+        store = LedgerStore(tmp_path / "cache.db")
+        store.apply_events([make_event("a"), make_event("b")])
+        recent = store.get_recent_photos(1)
+        assert len(recent) == 1
+        assert recent[0]["hash"] in {h("a"), h("b")}
+        store.close()

@@ -116,7 +116,7 @@ echo
 echo -e "${GREEN}[3/7] 第一次同步...${NC}"
 echo "----------------------------------------"
 cd "$PROJECT_DIR"
-"$VENV_PY" -m snapsync.main --config "$TEST_CONFIG" sync --mount-point "$MOCK_SD_DIR" 2>&1 | tee "$TMP_DIR/sync1.log" || true
+"$VENV_PY" -m snapsync --config "$TEST_CONFIG" sync --mount-point "$MOCK_SD_DIR" 2>&1 | tee "$TMP_DIR/sync1.log" || true
 grep -q "上传完成: 成功 3, 失败 0" "$TMP_DIR/sync1.log"
 echo "----------------------------------------"
 echo
@@ -130,13 +130,13 @@ fi
 echo "删除: $FIRST_REMOTE_FILE"
 ssh_test "rm -f '$FIRST_REMOTE_FILE'"
 
-"$VENV_PY" -m snapsync.main --config "$TEST_CONFIG" sync --mount-point "$MOCK_SD_DIR" 2>&1 | tee "$TMP_DIR/sync2.log" || true
+"$VENV_PY" -m snapsync --config "$TEST_CONFIG" sync --mount-point "$MOCK_SD_DIR" 2>&1 | tee "$TMP_DIR/sync2.log" || true
 grep -q "没有新照片需要上传" "$TMP_DIR/sync2.log"
 echo "删除后再次同步没有重传，符合预期"
 echo
 
 echo -e "${GREEN}[5/7] 对账...${NC}"
-"$VENV_PY" -m snapsync.main --config "$TEST_CONFIG" reconcile 2>&1 | tee "$TMP_DIR/reconcile1.log" || true
+"$VENV_PY" -m snapsync --config "$TEST_CONFIG" reconcile 2>&1 | tee "$TMP_DIR/reconcile1.log" || true
 grep -q "missing=1" "$TMP_DIR/reconcile1.log"
 echo "删除后 present=2, missing=1，符合预期"
 echo
@@ -145,8 +145,8 @@ echo -e "${GREEN}[6/7] restore 后重新上传...${NC}"
 MISSING_HASH="$("$VENV_PY" - "$TEST_CONFIG" <<'PY'
 import sys
 
-from snapsync.config import Config
-from snapsync.database import LedgerStore
+from snapsync.app.config import Config
+from snapsync.storage.ledger_store import LedgerStore
 
 config = Config(sys.argv[1])
 store = LedgerStore(config.database["path"])
@@ -161,14 +161,14 @@ if [ -z "$MISSING_HASH" ]; then
     exit 1
 fi
 echo "恢复哈希: $MISSING_HASH"
-"$VENV_PY" -m snapsync.main --config "$TEST_CONFIG" restore "$MISSING_HASH" 2>&1 | tee "$TMP_DIR/restore.log" || true
+"$VENV_PY" -m snapsync --config "$TEST_CONFIG" restore "$MISSING_HASH" 2>&1 | tee "$TMP_DIR/restore.log" || true
 grep -q "已写入 1 个 forgotten 事件" "$TMP_DIR/restore.log"
 
-"$VENV_PY" -m snapsync.main --config "$TEST_CONFIG" sync --mount-point "$MOCK_SD_DIR" 2>&1 | tee "$TMP_DIR/sync3.log" || true
+"$VENV_PY" -m snapsync --config "$TEST_CONFIG" sync --mount-point "$MOCK_SD_DIR" 2>&1 | tee "$TMP_DIR/sync3.log" || true
 grep -q "上传完成: 成功 1, 失败 0" "$TMP_DIR/sync3.log"
 echo "restore 后重新上传 1 张，符合预期"
 
-"$VENV_PY" -m snapsync.main --config "$TEST_CONFIG" reconcile 2>&1 | tee "$TMP_DIR/reconcile2.log" || true
+"$VENV_PY" -m snapsync --config "$TEST_CONFIG" reconcile 2>&1 | tee "$TMP_DIR/reconcile2.log" || true
 grep -q "missing=0" "$TMP_DIR/reconcile2.log"
 echo
 
@@ -177,12 +177,12 @@ echo -e "${GREEN}[7/7] ignore 与最终结果检查...${NC}"
 dd if=/dev/urandom of="$MOCK_SD_DIR/DCIM/100NIKON/DSC_0004.JPG" \
     bs=1024 count=100 2>/dev/null
 touch -d "2024-01-15 10:30:04" "$MOCK_SD_DIR/DCIM/100NIKON/DSC_0004.JPG"
-"$VENV_PY" -m snapsync.main --config "$TEST_CONFIG" \
+"$VENV_PY" -m snapsync --config "$TEST_CONFIG" \
     ignore --path "$MOCK_SD_DIR/DCIM/100NIKON/DSC_0004.JPG" \
     2>&1 | tee "$TMP_DIR/ignore.log" || true
 grep -q "已忽略:" "$TMP_DIR/ignore.log"
 
-"$VENV_PY" -m snapsync.main --config "$TEST_CONFIG" sync --mount-point "$MOCK_SD_DIR" 2>&1 | tee "$TMP_DIR/sync4.log" || true
+"$VENV_PY" -m snapsync --config "$TEST_CONFIG" sync --mount-point "$MOCK_SD_DIR" 2>&1 | tee "$TMP_DIR/sync4.log" || true
 grep -q "没有新照片需要上传" "$TMP_DIR/sync4.log"
 echo "ignore 后未上传，符合预期"
 
@@ -190,8 +190,8 @@ echo "测试日志: $TMP_DIR/snapsync.log"
 "$VENV_PY" - "$TEST_CONFIG" <<'PY'
 import sys
 
-from snapsync.config import Config
-from snapsync.database import LedgerStore
+from snapsync.app.config import Config
+from snapsync.storage.ledger_store import LedgerStore
 
 config = Config(sys.argv[1])
 store = LedgerStore(config.database["path"])

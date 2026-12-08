@@ -13,7 +13,7 @@ Environment=HOME=@RUN_HOME@
 Environment=TZ=Asia/Shanghai
 Environment=PATH=@PROJECT_DIR@/.venv/bin:/usr/local/bin:/usr/bin:/bin
 # reconcile 只列目录、不读取照片内容，适合每天运行
-ExecStart=@PROJECT_DIR@/.venv/bin/python -m snapsync.main reconcile
+ExecStart=@PROJECT_DIR@/.venv/bin/python -m snapsync reconcile
 Nice=10
 IOSchedulingClass=best-effort
 IOSchedulingPriority=6

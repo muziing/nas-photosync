@@ -1,0 +1,389 @@
+"""
+本地缓存模块测试
+"""
+
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+import snapsync.sync.cache as cache_module
+from snapsync.media.scanner import PhotoFile
+from snapsync.sync.cache import CachedPhoto, LocalCache, StorageInfo
+
+
+class TestLocalCache:
+    """本地缓存管理器测试"""
+
+    @pytest.fixture
+    def cache_dir(self, tmp_path):
+        """创建临时缓存目录"""
+        return tmp_path / "cache"
+
+    @pytest.fixture
+    def cache(self, cache_dir):
+        """创建缓存管理器实例"""
+        return LocalCache(str(cache_dir), max_cache_size_gb=10.0, check_ssd=False)
+
+    @pytest.fixture
+    def sample_photos(self, tmp_path):
+        """创建示例照片文件"""
+        photo_dir = tmp_path / "photos"
+        photo_dir.mkdir()
+
+        photos = []
+        for i in range(5):
+            photo_path = photo_dir / f"DSC_{i:04d}.JPG"
+            photo_path.write_bytes(b"fake_photo_data_" * 100)
+            photos.append(
+                PhotoFile(
+                    path=photo_path,
+                    filename=f"DSC_{i:04d}.JPG",
+                    size=photo_path.stat().st_size,
+                    modification_time=photo_path.stat().st_mtime,
+                )
+            )
+        return photos
+
+    def test_init(self, cache, cache_dir):
+        """测试初始化"""
+        assert cache.cache_dir == cache_dir
+        assert cache.session_dir is None
+        assert cache.max_cache_size_gb == 10.0
+
+    def test_create_session(self, cache, cache_dir):
+        """测试创建会话"""
+        session_dir = cache.create_session("test_session")
+        assert session_dir.exists()
+        assert session_dir == cache_dir / "test_session"
+        assert cache.session_dir == session_dir
+
+    def test_cache_photos(self, cache, sample_photos):
+        """测试缓存照片"""
+        cache.create_session("test_session")
+        cached_photos = cache.cache_photos(sample_photos)
+
+        assert len(cached_photos) == 5
+        for i, cached in enumerate(cached_photos):
+            assert isinstance(cached, CachedPhoto)
+            assert cached.filename == f"DSC_{i:04d}.JPG"
+            assert cached.cached_path.exists()
+            assert cached.size > 0
+
+    def test_cache_photos_without_session(self, cache, sample_photos):
+        """测试未创建会话时缓存照片"""
+        with pytest.raises(RuntimeError, match="未创建缓存会话"):
+            cache.cache_photos(sample_photos)
+
+    def test_cleanup(self, cache, sample_photos):
+        """测试清理缓存"""
+        cache.create_session("test_session")
+        cache.cache_photos(sample_photos)
+
+        assert cache.session_dir is not None
+        assert cache.session_dir.exists()
+
+        result = cache.cleanup()
+        assert result is True
+        assert cache.session_dir is None
+
+    def test_cleanup_without_session(self, cache):
+        """测试未创建会话时清理"""
+        result = cache.cleanup()
+        assert result is True
+
+    def test_get_cache_size(self, cache, sample_photos):
+        """测试获取缓存大小"""
+        cache.create_session("test_session")
+        cache.cache_photos(sample_photos)
+
+        size = cache.get_cache_size()
+        assert size > 0
+
+    def test_get_cache_size_empty(self, cache):
+        """测试空缓存大小"""
+        assert cache.get_cache_size() == 0
+
+    def test_get_cache_file_count(self, cache, sample_photos):
+        """测试获取缓存文件数量"""
+        cache.create_session("test_session")
+        cache.cache_photos(sample_photos)
+
+        count = cache.get_cache_file_count()
+        assert count == 5
+
+    def test_get_cache_file_count_empty(self, cache):
+        """测试空缓存文件数量"""
+        assert cache.get_cache_file_count() == 0
+
+    def test_cached_photo_preserves_metadata(self, cache, sample_photos):
+        """测试缓存照片保留元数据并在复制时计算 SHA-256"""
+        # 添加一些元数据
+        sample_photos[0].content_hash = "test_hash"  # 这个会被覆盖
+        sample_photos[0].gps_latitude = 39.9042
+        sample_photos[0].gps_longitude = 116.4074
+
+        cache.create_session("test_session")
+        cached_photos = cache.cache_photos(sample_photos)
+
+        cached = cached_photos[0]
+        # SHA-256 应该是复制时计算的实际值，而不是原始的 "test_hash"
+        assert cached.content_hash is not None
+        assert cached.content_hash != "test_hash"
+        assert len(cached.content_hash) == 64  # SHA-256 哈希长度
+        # GPS 坐标应该被保留
+        assert cached.gps_latitude == 39.9042
+        assert cached.gps_longitude == 116.4074
+
+
+class TestStorageInfo:
+    """存储信息测试"""
+
+    def test_storage_info_properties(self, tmp_path):
+        """测试 StorageInfo 属性"""
+        info = StorageInfo(
+            path=tmp_path,
+            is_ssd=True,
+            available_bytes=50 * 1024**3,  # 50GB
+            total_bytes=500 * 1024**3,  # 500GB
+        )
+
+        assert info.available_gb == pytest.approx(50.0, rel=0.01)
+        assert info.total_gb == pytest.approx(500.0, rel=0.01)
+        assert info.is_ssd is True
+
+
+class TestCacheStorageCheck:
+    """缓存存储检查测试"""
+
+    @pytest.fixture
+    def cache_dir(self, tmp_path):
+        """创建临时缓存目录"""
+        return tmp_path / "cache"
+
+    def test_check_storage(self, cache_dir):
+        """测试检查存储信息"""
+        cache = LocalCache(str(cache_dir), max_cache_size_gb=10.0, check_ssd=False)
+        storage_info = cache.check_storage()
+
+        assert storage_info.path == cache_dir
+        assert storage_info.available_bytes > 0
+        assert storage_info.total_bytes > 0
+
+    def test_effective_cache_size_within_limit(self, cache_dir):
+        """测试有效缓存大小在限制内"""
+        cache = LocalCache(str(cache_dir), max_cache_size_gb=1.0, check_ssd=False)
+        cache.check_storage()
+
+        # 假设可用空间大于 1GB
+        effective_size = cache.get_effective_cache_size_gb()
+        assert effective_size <= 1.0
+
+    def test_calculate_batches_single_batch(self, cache_dir, tmp_path):
+        """测试单批处理（数据量小于缓存限制）"""
+        cache = LocalCache(str(cache_dir), max_cache_size_gb=10.0, check_ssd=False)
+        cache.check_storage()
+
+        # 创建小文件
+        photos = []
+        for i in range(3):
+            photo_path = tmp_path / f"DSC_{i:04d}.JPG"
+            photo_path.write_bytes(b"x" * 1024)  # 1KB
+            photos.append(
+                PhotoFile(
+                    path=photo_path,
+                    filename=f"DSC_{i:04d}.JPG",
+                    size=1024,
+                    modification_time=1000.0,
+                )
+            )
+
+        batches = cache.calculate_batches(photos)
+        assert len(batches) == 1
+        assert len(batches[0]) == 3
+
+    def test_calculate_batches_multiple_batches(self, cache_dir, tmp_path):
+        """测试多批处理（数据量大于缓存限制）"""
+        # 设置很小的缓存限制
+        cache = LocalCache(
+            str(cache_dir), max_cache_size_gb=0.00001, check_ssd=False
+        )  # ~10KB
+        cache.check_storage()
+
+        # 创建较大文件
+        photos = []
+        for i in range(5):
+            photo_path = tmp_path / f"DSC_{i:04d}.JPG"
+            photo_path.write_bytes(b"x" * 5000)  # 5KB
+            photos.append(
+                PhotoFile(
+                    path=photo_path,
+                    filename=f"DSC_{i:04d}.JPG",
+                    size=5000,
+                    modification_time=1000.0,
+                )
+            )
+
+        batches = cache.calculate_batches(photos)
+        assert len(batches) > 1
+        # 所有照片都应该被分配到某个批次
+        total_photos = sum(len(batch) for batch in batches)
+        assert total_photos == 5
+
+    def test_calculate_batches_empty_list(self, cache_dir):
+        """测试空列表"""
+        cache = LocalCache(str(cache_dir), max_cache_size_gb=10.0, check_ssd=False)
+        cache.check_storage()
+
+        batches = cache.calculate_batches([])
+        assert len(batches) == 0
+
+
+class TestSSDDetection:
+    """SSD 检测测试"""
+
+    @pytest.fixture(autouse=True)
+    def posix_platform(self, monkeypatch):
+        """在任意平台上显式测试 POSIX findmnt/sysfs 分支"""
+        monkeypatch.setattr(cache_module, "IS_WINDOWS", False)
+
+    @pytest.fixture
+    def cache_dir(self, tmp_path):
+        """创建临时缓存目录"""
+        return tmp_path / "cache"
+
+    def test_detect_ssd_default_true(self, cache_dir):
+        """测试默认假设为 SSD"""
+        cache = LocalCache(str(cache_dir), max_cache_size_gb=10.0, check_ssd=True)
+        # 由于测试环境可能无法正确检测，应该默认为 True
+        is_ssd = cache._detect_ssd()
+        assert isinstance(is_ssd, bool)
+
+    def test_check_storage_with_ssd_warning(self, cache_dir, caplog):
+        """测试 HDD 警告"""
+        import logging
+
+        cache = LocalCache(str(cache_dir), max_cache_size_gb=10.0, check_ssd=True)
+
+        # Mock _detect_ssd 返回 False
+        with patch.object(cache, "_detect_ssd", return_value=False):
+            with caplog.at_level(logging.WARNING):
+                cache.check_storage()
+
+        # 应该记录警告
+        assert any("HDD" in record.message for record in caplog.records)
+
+    def test_check_storage_low_disk_space_warning(self, cache_dir, caplog):
+        """测试磁盘空间不足时的警告"""
+        import logging
+
+        # 设置很大的缓存上限
+        cache = LocalCache(str(cache_dir), max_cache_size_gb=99999.0, check_ssd=False)
+
+        with caplog.at_level(logging.WARNING):
+            cache.check_storage()
+
+        # 应该记录磁盘空间不足的警告
+        assert any("剩余空间" in record.message for record in caplog.records)
+
+    def test_get_effective_cache_size_auto_check(self, cache_dir):
+        """测试 get_effective_cache_size_gb 自动触发 check_storage"""
+        cache = LocalCache(str(cache_dir), max_cache_size_gb=1.0, check_ssd=False)
+
+        # 不调用 check_storage，直接调用 get_effective_cache_size_gb
+        # 应该自动触发 check_storage
+        effective_size = cache.get_effective_cache_size_gb()
+        assert effective_size > 0
+        assert cache._storage_info is not None
+
+    def test_detect_ssd_with_findmnt_failure(self, cache_dir):
+        """测试 findmnt 命令失败时的 SSD 检测"""
+        cache = LocalCache(str(cache_dir), max_cache_size_gb=10.0, check_ssd=False)
+
+        mock_result = MagicMock()
+        mock_result.returncode = 1
+        mock_result.stdout = ""
+
+        with patch("subprocess.run", return_value=mock_result):
+            result = cache._detect_ssd()
+            # 无法检测时应该默认为 SSD
+            assert result is True
+
+    def test_detect_ssd_with_rotational_file(self, cache_dir):
+        """测试通过 /sys/block 检测 SSD"""
+        cache = LocalCache(str(cache_dir), max_cache_size_gb=10.0, check_ssd=False)
+
+        mock_result = MagicMock()
+        mock_result.returncode = 0
+        mock_result.stdout = "/dev/sda1\n"
+
+        with patch("subprocess.run", return_value=mock_result):
+            with patch("pathlib.Path.exists", return_value=True):
+                with patch("pathlib.Path.read_text", return_value="0\n"):
+                    result = cache._detect_ssd()
+                    assert result is True  # 0 = SSD
+
+    def test_detect_ssd_with_rotational_hdd(self, cache_dir):
+        """测试通过 /sys/block 检测 HDD"""
+        cache = LocalCache(str(cache_dir), max_cache_size_gb=10.0, check_ssd=False)
+
+        mock_result = MagicMock()
+        mock_result.returncode = 0
+        mock_result.stdout = "/dev/sda1\n"
+
+        with patch("subprocess.run", return_value=mock_result):
+            with patch("pathlib.Path.exists", return_value=True):
+                with patch("pathlib.Path.read_text", return_value="1\n"):
+                    result = cache._detect_ssd()
+                    assert result is False  # 1 = HDD
+
+    def test_detect_ssd_with_no_rotational_file(self, cache_dir):
+        """测试 /sys/block 无 rotational 文件时默认 SSD"""
+        cache = LocalCache(str(cache_dir), max_cache_size_gb=10.0, check_ssd=False)
+
+        mock_result = MagicMock()
+        mock_result.returncode = 0
+        mock_result.stdout = "/dev/nvme0n1\n"
+
+        with patch("subprocess.run", return_value=mock_result):
+            with patch("pathlib.Path.exists", return_value=False):
+                result = cache._detect_ssd()
+                assert result is True  # 无法读取时默认 SSD
+
+    def test_detect_ssd_with_exception(self, cache_dir):
+        """测试 SSD 检测时出现异常"""
+        cache = LocalCache(str(cache_dir), max_cache_size_gb=10.0, check_ssd=False)
+
+        with patch("subprocess.run", side_effect=Exception("unexpected error")):
+            result = cache._detect_ssd()
+            assert result is True  # 异常时默认 SSD
+
+    def test_detect_ssd_windows_returns_true(self, cache_dir, monkeypatch):
+        """Windows 下保守假设为 SSD，且不调用 findmnt"""
+        monkeypatch.setattr(cache_module, "IS_WINDOWS", True)
+        cache = LocalCache(str(cache_dir), max_cache_size_gb=10.0, check_ssd=True)
+
+        with patch("subprocess.run") as mock_run:
+            assert cache._detect_ssd() is True
+            mock_run.assert_not_called()
+
+    def test_detect_ssd_findmnt_missing(self, cache_dir, caplog):
+        """findmnt 不存在时默认 SSD，且不产生误导性警告"""
+        import logging
+
+        cache = LocalCache(str(cache_dir), max_cache_size_gb=10.0, check_ssd=False)
+
+        with caplog.at_level(logging.DEBUG):
+            with patch("subprocess.run", side_effect=FileNotFoundError("findmnt")):
+                assert cache._detect_ssd() is True
+
+        assert all(record.levelno < logging.WARNING for record in caplog.records)
+
+    def test_cleanup_with_error(self, cache_dir):
+        """测试清理缓存时出现错误"""
+        cache = LocalCache(str(cache_dir), max_cache_size_gb=10.0, check_ssd=False)
+        cache.create_session("test_session")
+
+        # Mock shutil.rmtree 抛出异常
+        with patch("shutil.rmtree", side_effect=OSError("Permission denied")):
+            result = cache.cleanup()
+            assert result is False

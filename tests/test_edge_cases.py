@@ -11,13 +11,13 @@ from unittest.mock import MagicMock, patch
 import pytest
 import yaml
 
-import snapsync.detector as detector_module
-from snapsync.audio import AudioNotifier
-from snapsync.config import Config
-from snapsync.detector import SDCardDetector
-from snapsync.renamer import PhotoRenamer
-from snapsync.scanner import PhotoFile, PhotoScanner
-from snapsync.uploader import NASUploader
+import snapsync.device.detector as detector_module
+from snapsync.app.config import Config
+from snapsync.device.detector import SDCardDetector
+from snapsync.media.renamer import PhotoRenamer
+from snapsync.media.scanner import PhotoFile, PhotoScanner
+from snapsync.platforms.audio import AudioNotifier
+from snapsync.remote.uploader import NASUploader
 
 
 class TestDatabaseEdgeCases:
@@ -30,7 +30,7 @@ class TestDatabaseEdgeCases:
         return hashlib.sha256(value.encode()).hexdigest()
 
     def _event(self, value: str, *, size: int = 1000):
-        from snapsync.events import EVENT_UPLOADED, LedgerEvent, utc_now_iso
+        from snapsync.core.events import EVENT_UPLOADED, LedgerEvent, utc_now_iso
 
         return LedgerEvent(
             event=EVENT_UPLOADED,
@@ -49,7 +49,7 @@ class TestDatabaseEdgeCases:
 
     def test_zero_size(self, tmp_path):
         """大小为 0 的照片也能记录"""
-        from snapsync.database import LedgerStore
+        from snapsync.storage.ledger_store import LedgerStore
 
         db = LedgerStore(tmp_path / "test.db")
         event = self._event("zero", size=0)
@@ -62,7 +62,7 @@ class TestDatabaseEdgeCases:
         """文件名包含中文/特殊字符"""
         from dataclasses import replace
 
-        from snapsync.database import LedgerStore
+        from snapsync.storage.ledger_store import LedgerStore
 
         db = LedgerStore(tmp_path / "test.db")
         event = replace(
@@ -75,7 +75,7 @@ class TestDatabaseEdgeCases:
 
     def test_recent_with_zero_limit(self, tmp_path):
         """获取 0 条最近记录"""
-        from snapsync.database import LedgerStore
+        from snapsync.storage.ledger_store import LedgerStore
 
         db = LedgerStore(tmp_path / "test.db")
         db.apply_events([self._event("a")])
@@ -84,7 +84,7 @@ class TestDatabaseEdgeCases:
 
     def test_recent_with_large_limit(self, tmp_path):
         """limit 超过实际数量"""
-        from snapsync.database import LedgerStore
+        from snapsync.storage.ledger_store import LedgerStore
 
         db = LedgerStore(tmp_path / "test.db")
         for i in range(3):
@@ -94,7 +94,7 @@ class TestDatabaseEdgeCases:
 
     def test_corrupted_file(self, tmp_path):
         """损坏的 SQLite 文件抛出异常"""
-        from snapsync.database import LedgerStore
+        from snapsync.storage.ledger_store import LedgerStore
 
         db_path = tmp_path / "test.db"
         db_path.write_bytes(b"not a valid sqlite database")
@@ -435,7 +435,7 @@ class TestInitEntryPoint:
         import snapsync
 
         # main 函数应该在 snapsync 包中定义
-        # 注意：snapsync.main 可能解析为模块而非函数
+        # 注意：snapsync.sync.pipeline 可能解析为模块而非函数
         # 所以我们检查 __init__ 中定义的 main 函数
         assert hasattr(snapsync, "__version__")
         assert snapsync.__version__ == "0.1.0"

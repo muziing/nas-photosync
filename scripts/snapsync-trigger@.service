@@ -11,7 +11,7 @@ Type=oneshot
 # 等待设备完全就绪
 ExecStartPre=/bin/sleep 2
 # 运行 SnapSync 主程序，传递设备名称参数
-ExecStart=@PROJECT_DIR@/.venv/bin/python -m snapsync.main sync --udev %i
+ExecStart=@PROJECT_DIR@/.venv/bin/python -m snapsync sync --udev %i
 # 同步可能耗时较长；不要用 systemd 默认 90 秒超时杀死持锁进程
 TimeoutStartSec=infinity
 # 工作目录

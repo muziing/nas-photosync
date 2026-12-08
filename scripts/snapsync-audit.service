@@ -13,7 +13,7 @@ Environment=HOME=@RUN_HOME@
 Environment=TZ=Asia/Shanghai
 Environment=PATH=@PROJECT_DIR@/.venv/bin:/usr/local/bin:/usr/bin:/bin
 # 在 NAS 上计算 SHA-256，低优先级运行，避免影响照片应用
-ExecStart=@PROJECT_DIR@/.venv/bin/python -m snapsync.main audit --hash
+ExecStart=@PROJECT_DIR@/.venv/bin/python -m snapsync audit --hash
 Nice=19
 IOSchedulingClass=idle
 TimeoutStartSec=3h
