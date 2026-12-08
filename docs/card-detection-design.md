@@ -2,7 +2,7 @@
 
 > 文档类型：功能设计
 > 状态：已实现（Linux 识别、udev、U 盘、卸载已验收；Windows、RAW-only、多卡告警待验收）
-> 最后更新：2026-12-08
+> 最后更新：2026-12-09
 > 适用平台：Linux（udev 自动触发 + `watch`）、Windows（仅 `watch`）
 > 相关文档：
 > [`README.md`](../README.md)、
@@ -522,7 +522,7 @@ watch:
 
 理由：
 
-- Linux 通过 `lsblk` / `/proc/self/mountinfo` 枚举真实挂载卷，不再需要
+- Linux 通过 `lsblk` 枚举真实挂载卷，失败时回退目录扫描，不再需要
   手工搜索根目录；
 - Windows 通过 `GetDriveTypeW` + `BusType` 判断 SD/MMC/USB，不再需要
   “接受所有固定盘”；
@@ -884,7 +884,7 @@ Windows 只保留 `watch`，不设计服务或自动触发。
 | 自动触发 | udev + systemd | 不支持 |
 | `watch` | 支持 | 支持 |
 | 自动卸载 | `udisksctl` / 可选 sudo | 不操作 |
-| 卷枚举 | `lsblk` / mountinfo / sysfs | `GetLogicalDrives` + BusType |
+| 卷枚举 | `lsblk`；失败回退目录扫描 | `GetLogicalDrives` + BusType |
 | 内置读卡器 | mmc/SD 或 USB | 可移动盘或 BusType SD/MMC |
 | U 盘过滤 | 内容识别 | 内容识别 |
 | 固定盘策略 | 默认排除 SATA/NVMe | 默认排除 SATA/NVMe |
@@ -901,16 +901,15 @@ Windows 只保留 `watch`，不设计服务或自动触发。
    - 读取 `NAME`、`PATH`、`FSTYPE`、`MOUNTPOINT`、`TRAN`、`HOTPLUG`、
      `RM`、`TYPE`、`LABEL`、`UUID`；
    - 只保留已挂载、文件系统为 exFAT/vfat/NTFS 的卷；
-   - 接受 `TRAN=mmc`、`TRAN=usb`、`RM=1`、`ID_DRIVE_FLASH_SD=1`。
-2. `/proc/self/mountinfo` + sysfs 兜底：
-   - 解析挂载点、设备号、文件系统类型；
-   - 通过 `/sys/dev/block/<major>:<minor>` 找到底层块设备；
-   - 通过 `/sys/block/<dev>/device` 判断 mmc/USB；
-   - 通过 `/sys/block/<dev>/removable` 判断可移动。
-3. 最后才回退到目录扫描：
+   - 接受 `TRAN=mmc`、`TRAN=usb`、`RM=1`、`HOTPLUG=1`。
+2. `lsblk` 失败或没有匹配卷时，回退到目录扫描：
    - `/media/<user>`；
    - `/run/media/<user>`；
    - `/mnt` 的直接子目录。
+
+`ID_DRIVE_FLASH_SD` 由 udev 规则使用，不参与 `lsblk` 卷枚举。
+当前实现没有单独的 `/proc/self/mountinfo` / sysfs 枚举分支；如果后续需要
+支持非标准挂载位置，可再增加。
 
 排除：
 
@@ -944,7 +943,8 @@ Windows 只保留 `watch`，不设计服务或自动触发。
 任何平台枚举失败时：
 
 - 如果用户传入 `--mount-point`，直接使用该路径；
-- 否则记录 WARNING，并回退到平台默认目录扫描；
+- Linux 上记录 WARNING，并回退到默认目录扫描；
+- Windows 上返回空候选，用户使用 `--mount-point` 指定；
 - 自动触发模式（udev）不使用目录扫描，只使用设备名查找挂载点。
 
 ---
@@ -1060,7 +1060,8 @@ found.000
 - 插 U 盘不访问 NAS；
 - 空卡不访问 NAS；
 - 自动触发失败时不会因为 NAS 不可达而误报；
-- `dry-run` 可以完全不依赖 NAS。
+- `dry-run` 不计算哈希、不上传，但当前实现仍会读取/拉取账本缓存；
+  “完全离线 dry-run”是后续可优化项。
 
 ### 10.2 自动流程
 
@@ -1476,12 +1477,12 @@ Windows：
 - 改造 `scanner.py`：DCIM 扫描、JPG+RAW、大小写不敏感、目录过滤；
 - 删除 `sd_card` 配置，迁移到 `storage.eject_after_sync`；
 - 删除 `watch.mount_roots` / `include_fixed_drives`；
-- 增加旧配置废弃警告；
+- 不提供旧配置兼容；
 - 更新相关测试。
 
 ### Phase 3：卷枚举
 
-- Linux：`lsblk` / mountinfo / sysfs；
+- Linux：`lsblk`；失败时回退目录扫描；
 - Windows：`GetDriveTypeW` + BusType；
 - 排除系统盘、网络盘、loop；
 - 保留 `--mount-point` 兜底；
@@ -1565,8 +1566,8 @@ Windows：
 
 已完成的技术验证：
 
-1. Linux 内置 mmc 读卡器：`lsblk` / sysfs / `inspect` 能稳定得到
-   mmc、exfat、UUID、挂载点；
+1. Linux 内置/USB 读卡器：`lsblk` / `inspect` 能稳定得到
+   mmc/usb、exfat、UUID、挂载点；
 2. 同一张 Nikon 卡通过 USB 读卡器：strict 通过；
 3. 普通 U 盘（两个分区）：`no_dcim` 拒绝，udev 服务退出 0，无 NAS 请求；
 4. udev 规则已安装；U 盘触发 `sda1/sda2` 服务并静默退出；
@@ -1595,8 +1596,8 @@ Windows：
 ### 16.1 当前实测卡信息
 
 ```text
-设备：/dev/mmcblk0p1
-传输：mmc
+内置读卡器：/dev/mmcblk0p1（mmc）
+USB 读卡器：/dev/sda1（usb）
 文件系统：exfat
 UUID：ABCD-1234
 容量：119.2G
@@ -1604,7 +1605,8 @@ UUID：ABCD-1234
 DCIM：DCIM/100NZ502
 媒体：559 个 JPG
 EXIF：NIKON CORPORATION / NIKON Z50_2
-udev：MMC_TYPE=SD, ID_DRIVE_FLASH_SD=1
+内置 udev：MMC_TYPE=SD, ID_DRIVE_FLASH_SD=1
+USB udev：ID_BUS=usb, ID_FS_TYPE=exfat
 ```
 
 ### 16.2 关键文件影响范围
