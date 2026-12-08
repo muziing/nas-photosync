@@ -12,7 +12,8 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from snapsync.app.config import Config
-from snapsync.cli import _ensure_known_host, _print_status, build_parser, main
+from snapsync.cli import build_parser, main
+from snapsync.cli.output import _ensure_known_host, _print_status
 from snapsync.core.results import SyncResult, SyncStatus
 from snapsync.platforms.locking import operation_lock
 
@@ -40,14 +41,14 @@ class TestCLI:
 
     def test_default_sync_with_config_before_command(self):
         """--config 在子命令之前"""
-        with patch("snapsync.cli.cmd_sync", return_value=7) as command:
+        with patch("snapsync.cli.parser.cmd_sync", return_value=7) as command:
             assert main(["--config", "/tmp/test.yaml", "sync"]) == 7
             parsed = command.call_args.args[0]
             assert parsed.config == "/tmp/test.yaml"
 
     def test_default_sync_without_command(self):
         """只有 --config 时默认执行 sync"""
-        with patch("snapsync.cli.cmd_sync", return_value=0) as command:
+        with patch("snapsync.cli.parser.cmd_sync", return_value=0) as command:
             assert main(["--config", "/tmp/test.yaml"]) == 0
             parsed = command.call_args.args[0]
             assert parsed.device is None
@@ -66,7 +67,7 @@ class TestCLI:
 
         with (
             operation_lock(config, blocking=False),
-            patch("snapsync.cli.run") as run_mock,
+            patch("snapsync.cli.commands.sync.run") as run_mock,
         ):
             result = main(["--config", str(config.config_path), "sync"])
 
@@ -82,7 +83,7 @@ class TestCLI:
 
         with (
             operation_lock(config, blocking=False),
-            patch("snapsync.cli.run") as run_mock,
+            patch("snapsync.cli.commands.sync.run") as run_mock,
         ):
             result = main(
                 [
@@ -101,7 +102,7 @@ class TestCLI:
         """udev 模式显式使用 strict 识别"""
         config = self._make_config(tmp_path)
         with patch(
-            "snapsync.cli.run",
+            "snapsync.cli.commands.sync.run",
             return_value=SyncResult(status=SyncStatus.NOT_CAMERA_CARD, benign=True),
         ) as run_mock:
             assert (
@@ -141,7 +142,7 @@ class TestCLI:
         """同步成功时 sync 子命令返回 0"""
         config = self._make_config(tmp_path)
         with patch(
-            "snapsync.cli.run",
+            "snapsync.cli.commands.sync.run",
             return_value=SyncResult(status=SyncStatus.SUCCESS, uploaded=1),
         ):
             assert main(["--config", str(config.config_path), "sync"]) == 0
@@ -150,7 +151,7 @@ class TestCLI:
         """同步失败时 sync 子命令返回 1"""
         config = self._make_config(tmp_path)
         with patch(
-            "snapsync.cli.run",
+            "snapsync.cli.commands.sync.run",
             return_value=SyncResult(
                 status=SyncStatus.UPLOAD_FAILED,
                 failed=1,
@@ -210,7 +211,9 @@ class TestCLI:
         """cmd_watch 把 CLI 参数转换为 watch_once 参数"""
         config = self._make_config(tmp_path)
         mount_point = tmp_path / "sd"
-        with patch("snapsync.cli.watch_once", return_value=3) as watch_mock:
+        with patch(
+            "snapsync.cli.commands.sync.watch_once", return_value=3
+        ) as watch_mock:
             result = main(
                 [
                     "--config",
@@ -236,7 +239,9 @@ class TestCLI:
     def test_watch_config_after_subcommand(self, tmp_path):
         """--config 可以放在 watch 子命令之后"""
         config = self._make_config(tmp_path)
-        with patch("snapsync.cli.watch_once", return_value=0) as watch_mock:
+        with patch(
+            "snapsync.cli.commands.sync.watch_once", return_value=0
+        ) as watch_mock:
             assert main(["watch", "--config", str(config.config_path)]) == 0
 
         passed_config = watch_mock.call_args.args[0]
@@ -245,7 +250,9 @@ class TestCLI:
 
     def test_watch_config_load_failure_returns_2(self):
         """watch 加载配置失败时返回 2"""
-        with patch("snapsync.cli.Config", side_effect=RuntimeError("bad config")):
+        with patch(
+            "snapsync.cli.commands.sync.Config", side_effect=RuntimeError("bad config")
+        ):
             assert main(["watch"]) == 2
 
     def test_ensure_known_host_failure(self, capsys):
@@ -304,7 +311,7 @@ class TestCLI:
         runtime = _fake_runtime()
         runtime.ssh_config.check_known_host.return_value = True
 
-        with patch("snapsync.cli.build_runtime", return_value=runtime):
+        with patch("snapsync.cli.commands.ledger.build_runtime", return_value=runtime):
             assert main(["--config", str(config.config_path), "status"]) == 0
 
         runtime.ledger.flush_outbox.assert_called_once()
@@ -318,7 +325,7 @@ class TestCLI:
         runtime.ledger.flush_outbox.return_value = 1
         runtime.ledger.pull.return_value = 2
 
-        with patch("snapsync.cli.build_runtime", return_value=runtime):
+        with patch("snapsync.cli.commands.ledger.build_runtime", return_value=runtime):
             assert (
                 main(
                     [
@@ -339,7 +346,7 @@ class TestCLI:
         runtime = _fake_runtime()
         runtime.ssh_config.check_known_host.return_value = False
 
-        with patch("snapsync.cli.build_runtime", return_value=runtime):
+        with patch("snapsync.cli.commands.ledger.build_runtime", return_value=runtime):
             assert main(["--config", str(config.config_path), "status"]) == 1
 
     def test_ledger_pull_returns_1_when_host_key_missing(self, tmp_path):
@@ -348,7 +355,7 @@ class TestCLI:
         runtime = _fake_runtime()
         runtime.ssh_config.check_known_host.return_value = False
 
-        with patch("snapsync.cli.build_runtime", return_value=runtime):
+        with patch("snapsync.cli.commands.ledger.build_runtime", return_value=runtime):
             assert main(["--config", str(config.config_path), "ledger", "pull"]) == 1
 
     def test_ledger_import_requires_from_nas(self, tmp_path):
@@ -360,14 +367,18 @@ class TestCLI:
         """restore 未提供 hash 或 --missing 时返回 2"""
         config = self._make_config(tmp_path)
         runtime = _fake_runtime()
-        with patch("snapsync.cli.build_runtime", return_value=runtime):
+        with patch(
+            "snapsync.cli.commands.maintenance.build_runtime", return_value=runtime
+        ):
             assert main(["--config", str(config.config_path), "restore"]) == 2
 
     def test_ignore_requires_hash_or_path(self, tmp_path):
         """ignore 未提供 hash 或 --path 时返回 2"""
         config = self._make_config(tmp_path)
         runtime = _fake_runtime()
-        with patch("snapsync.cli.build_runtime", return_value=runtime):
+        with patch(
+            "snapsync.cli.commands.maintenance.build_runtime", return_value=runtime
+        ):
             assert main(["--config", str(config.config_path), "ignore"]) == 2
 
     def test_ledger_export_writes_jsonl(self, tmp_path):
@@ -382,7 +393,7 @@ class TestCLI:
         runtime.paths.local_root = local_root
         output = tmp_path / "export.jsonl"
 
-        with patch("snapsync.cli.build_runtime", return_value=runtime):
+        with patch("snapsync.cli.commands.ledger.build_runtime", return_value=runtime):
             assert (
                 main(
                     [
@@ -407,9 +418,9 @@ class TestCLI:
         runtime.host_id = "host-1"
 
         with (
-            patch("snapsync.cli.build_runtime", return_value=runtime),
+            patch("snapsync.cli.commands.ledger.build_runtime", return_value=runtime),
             patch(
-                "snapsync.cli.import_from_nas",
+                "snapsync.cli.commands.ledger.import_from_nas",
                 return_value={"hashes": 1, "events": 2, "segments": 3},
             ) as import_mock,
         ):
@@ -438,7 +449,7 @@ class TestCLI:
         runtime.ledger.pull.return_value = 2
         runtime.backend.list_files.return_value = [MagicMock(path="a.jpg")]
 
-        with patch("snapsync.cli.build_runtime", return_value=runtime):
+        with patch("snapsync.cli.commands.ledger.build_runtime", return_value=runtime):
             assert main(["--config", str(config.config_path), "rebuild"]) == 0
 
         runtime.store.rebuild_from_mirror.assert_called_once()
@@ -452,7 +463,7 @@ class TestCLI:
         runtime.ssh_config.check_known_host.return_value = False
         runtime.store.rebuild_from_mirror.return_value = 3
 
-        with patch("snapsync.cli.build_runtime", return_value=runtime):
+        with patch("snapsync.cli.commands.ledger.build_runtime", return_value=runtime):
             assert main(["--config", str(config.config_path), "rebuild"]) == 0
 
         runtime.ledger.pull.assert_not_called()
@@ -465,7 +476,7 @@ class TestCLI:
         runtime.store.rebuild_from_mirror.return_value = 2
         runtime.ledger.pull.side_effect = RuntimeError("remote down")
 
-        with patch("snapsync.cli.build_runtime", return_value=runtime):
+        with patch("snapsync.cli.commands.ledger.build_runtime", return_value=runtime):
             assert main(["--config", str(config.config_path), "rebuild"]) == 0
 
     def test_reconcile_updates_present_and_lists_missing(self, tmp_path):
@@ -482,7 +493,9 @@ class TestCLI:
             {"name": f"m{i}.jpg", "src_name": None, "hash": f"h{i}"} for i in range(21)
         ]
 
-        with patch("snapsync.cli.build_runtime", return_value=runtime):
+        with patch(
+            "snapsync.cli.commands.maintenance.build_runtime", return_value=runtime
+        ):
             assert main(["--config", str(config.config_path), "reconcile"]) == 0
 
         runtime.store.mark_present.assert_called_once_with({"a.jpg", "b.jpg"})
@@ -494,7 +507,9 @@ class TestCLI:
         runtime.ssh_config.check_known_host.return_value = True
         runtime.store.list_segments.return_value = [{"path": "a.jsonl", "size": 10}]
 
-        with patch("snapsync.cli.build_runtime", return_value=runtime):
+        with patch(
+            "snapsync.cli.commands.maintenance.build_runtime", return_value=runtime
+        ):
             assert main(["--config", str(config.config_path), "audit"]) == 0
 
         runtime.backend.hash_files.assert_not_called()
@@ -518,9 +533,11 @@ class TestCLI:
         runtime.host_id = "host-1"
 
         with (
-            patch("snapsync.cli.build_runtime", return_value=runtime),
             patch(
-                "snapsync.cli.import_from_nas",
+                "snapsync.cli.commands.maintenance.build_runtime", return_value=runtime
+            ),
+            patch(
+                "snapsync.cli.commands.maintenance.import_from_nas",
                 return_value={"hashes": 1, "events": 1, "segments": 1},
             ) as import_mock,
         ):
@@ -546,7 +563,9 @@ class TestCLI:
         runtime.host_id = "host-1"
         runtime.store.next_rev.return_value = 2
 
-        with patch("snapsync.cli.build_runtime", return_value=runtime):
+        with patch(
+            "snapsync.cli.commands.maintenance.build_runtime", return_value=runtime
+        ):
             assert main(["--config", str(config.config_path), "restore", "a" * 64]) == 0
 
         events = runtime.ledger.append.call_args.args[0]
@@ -557,7 +576,9 @@ class TestCLI:
         config = self._make_config(tmp_path)
         runtime = _fake_runtime()
 
-        with patch("snapsync.cli.build_runtime", return_value=runtime):
+        with patch(
+            "snapsync.cli.commands.maintenance.build_runtime", return_value=runtime
+        ):
             assert (
                 main(
                     [
@@ -581,7 +602,9 @@ class TestCLI:
             {"hash": "b" * 64},
         ]
 
-        with patch("snapsync.cli.build_runtime", return_value=runtime):
+        with patch(
+            "snapsync.cli.commands.maintenance.build_runtime", return_value=runtime
+        ):
             assert (
                 main(
                     [
@@ -603,7 +626,9 @@ class TestCLI:
         runtime = _fake_runtime()
         runtime.store.get_missing.return_value = []
 
-        with patch("snapsync.cli.build_runtime", return_value=runtime):
+        with patch(
+            "snapsync.cli.commands.maintenance.build_runtime", return_value=runtime
+        ):
             assert (
                 main(
                     [
@@ -631,7 +656,9 @@ class TestCLI:
         runtime.host_id = "host-1"
         runtime.store.next_rev.return_value = 1
 
-        with patch("snapsync.cli.build_runtime", return_value=runtime):
+        with patch(
+            "snapsync.cli.commands.maintenance.build_runtime", return_value=runtime
+        ):
             assert (
                 main(
                     [
@@ -657,7 +684,9 @@ class TestCLI:
         runtime.host_id = "host-1"
         runtime.store.next_rev.return_value = 1
 
-        with patch("snapsync.cli.build_runtime", return_value=runtime):
+        with patch(
+            "snapsync.cli.commands.maintenance.build_runtime", return_value=runtime
+        ):
             assert main(["--config", str(config.config_path), "ignore", "a" * 64]) == 0
 
         event = runtime.ledger.append.call_args.args[0][0]
@@ -677,7 +706,16 @@ class TestCLI:
         runtime = _fake_runtime()
         runtime.ssh_config.check_known_host.return_value = False
 
-        with patch("snapsync.cli.build_runtime", return_value=runtime):
+        with (
+            patch(
+                "snapsync.cli.commands.ledger.build_runtime",
+                return_value=runtime,
+            ),
+            patch(
+                "snapsync.cli.commands.maintenance.build_runtime",
+                return_value=runtime,
+            ),
+        ):
             assert main(["--config", str(config.config_path), *command]) == 1
 
     def test_module_entrypoint_propagates_exit_code(self):

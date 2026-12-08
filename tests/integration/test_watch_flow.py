@@ -29,6 +29,7 @@ import snapsync.cli as cli
 import snapsync.platforms.mounts as mounts
 import snapsync.sync.watch as watch
 from snapsync.app.config import Config
+from snapsync.cli.commands.ledger import cmd_status
 from snapsync.device.detector import SDCardDetector
 from snapsync.remote import LocalBackend
 from snapsync.storage.ledger_store import LedgerStore
@@ -415,9 +416,12 @@ class TestWatchIntegration:
         thread.start()
         assert started.wait(2.0), "watch 未进入等待状态"
 
-        monkeypatch.setattr(cli, "build_runtime", lambda _config: _FakeRuntime())
+        monkeypatch.setattr(
+            "snapsync.cli.commands.ledger.build_runtime",
+            lambda _config: _FakeRuntime(),
+        )
         status_started = time.monotonic()
-        status_code = cli.cmd_status(
+        status_code = cmd_status(
             argparse.Namespace(config=integration_env["config_path"])
         )
         status_elapsed = time.monotonic() - status_started
