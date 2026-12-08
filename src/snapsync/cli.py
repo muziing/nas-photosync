@@ -122,7 +122,14 @@ def cmd_sync(args: argparse.Namespace) -> int:
     使用 :func:`snapsync.main.run` 返回的结构化结果决定退出码：成功、
     无新照片、空卡返回 0，其余情况返回 1。
     """
-    result = run(device_name=args.device, config_path=args.config)
+    full_hash = bool(args.full_hash or args.no_fast_path)
+    result = run(
+        device_name=args.device,
+        config_path=args.config,
+        full_hash=full_hash,
+        verify_sample=args.verify_sample,
+        dry_run=args.dry_run,
+    )
     if result.exit_code != 0:
         logger.error("同步失败: %s", result.message or result.status.value)
     return result.exit_code
@@ -149,6 +156,9 @@ def cmd_watch(args: argparse.Namespace) -> int:
         timeout=args.timeout,
         interval=args.interval,
         eject=False if args.no_eject else None,
+        full_hash=bool(args.full_hash or args.no_fast_path),
+        verify_sample=args.verify_sample,
+        dry_run=args.dry_run,
     )
 
 
@@ -417,6 +427,31 @@ def cmd_ignore(args: argparse.Namespace) -> int:
     return 0
 
 
+def _add_fast_skip_options(parser: argparse.ArgumentParser) -> None:
+    """为 sync / watch 添加快速跳过相关参数"""
+    parser.add_argument(
+        "--full-hash",
+        action="store_true",
+        help="强制对所有照片计算完整 SHA-256",
+    )
+    parser.add_argument(
+        "--no-fast-path",
+        action="store_true",
+        help="本次禁用快速跳过（等价于 --full-hash）",
+    )
+    parser.add_argument(
+        "--verify-sample",
+        type=int,
+        default=None,
+        help="本次滚动校验数量，0 表示关闭（默认使用配置）",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="只扫描和分类，不哈希、不上传、不写清单",
+    )
+
+
 def build_parser() -> argparse.ArgumentParser:
     """构建命令行解析器"""
     parser = argparse.ArgumentParser(
@@ -433,6 +468,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     sync_parser = subparsers.add_parser("sync", help="同步 SD 卡照片")
     sync_parser.add_argument("device", nargs="?", help="设备名称，如 sda1")
+    _add_fast_skip_options(sync_parser)
     sync_parser.set_defaults(func=cmd_sync)
 
     watch_parser = subparsers.add_parser(
@@ -461,6 +497,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="本次运行不卸载 SD 卡（覆盖配置）",
     )
+    _add_fast_skip_options(watch_parser)
     watch_parser.add_argument(
         "--config",
         default=argparse.SUPPRESS,

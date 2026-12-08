@@ -4,11 +4,15 @@
 
 > 账本、恢复与定时维护的设计说明见
 > [`docs/ledger-design.md`](docs/ledger-design.md)。
+>
+> 已知照片快速跳过的设计说明见
+> [`docs/fast-skip-design.md`](docs/fast-skip-design.md)。
 
 ## 功能特性
 
 - **自动触发**：通过 udev 规则自动检测特定 USB 读卡器插入，无需手动运行
 - **SHA-256 内容识别**：通过文件内容哈希精确识别新增照片，避免重复上传
+- **已知照片快速跳过**：基于本地卡片清单和账本元数据跳过已上传照片，避免重复完整读取 SD 卡
 - **NAS 只追加账本**：在 NAS 上记录“已处理”的内容哈希，删除 NAS 文件不会导致下次重传
 - **可重建缓存**：本地 SQLite 只是缓存，可随时从 NAS 账本重建
 - **动态挂载点检测**：自动查找 SD 卡的实际挂载点，无需配置固定挂载点
@@ -90,6 +94,7 @@ ledger:
 # 本地 SQLite 缓存（可删除重建，不是真相来源）
 database:
   path: "~/.local/share/snapsync/cache.db"
+  manifest_path: "~/.local/share/snapsync/manifest.db"  # 本地卡片清单
 
 # 日志配置
 logging:
@@ -114,6 +119,9 @@ performance:
   max_cache_size_gb: 20                          # 本地缓存上限
   parallel_uploads: 4                            # 并行上传数量
   cleanup_on_success: true                       # 上传成功后自动清理缓存
+  fast_skip_known: "auto"                        # 已知照片快速跳过：auto / off
+  verify_sample: 50                              # 每次滚动校验的 trusted 照片数量
+  full_hash_interval_days: 0                     # 超过多少天未全量时提示，0 表示关闭
 
 # 审计配置
 audit:
@@ -150,11 +158,17 @@ SnapSync 采用多项优化技术，显著提升照片同步速度：
 - **0 张新照片**：避免 13.9GB 的无效 SSD 写入 + 读取 + 删除，节省约 50 秒
 - **少量新照片**：仅复制新照片，SSD I/O 减少 99%
 - **全量上传**：多花约 1 分钟（可接受的代价）
-- **SD 卡读取**：2 次（扫描 + 批量复制新照片），比旧方案减少 1 次
+- **SD 卡读取**：已处理照片 0 次内容读取；新照片 2 次（哈希 + 批量复制）
 
 **对比旧方案**：
 - 旧方案：先缓存全部照片到 SSD，再筛选 → 0 张新照片时浪费 41.7GB SSD I/O
 - 新方案：先筛选新照片，再仅缓存新照片 → 0 张新照片时 SSD I/O 为 0
+
+> **已知照片快速跳过**：基于本地卡片清单和账本元数据，已处理照片可以跳过
+> 完整 SHA-256 读取，只对候选文件计算哈希。Linux 实卡上 559 张已处理照片、
+> 0 张新照片时，分类 + 50 张滚动校验约 3 秒；此前哈希阶段约 63 秒（两次
+> 测试的页缓存状态不同，数值仅作量级参考）。设计说明见
+> [`docs/fast-skip-design.md`](docs/fast-skip-design.md)。
 
 #### 网络传输优化
 
@@ -245,6 +259,30 @@ snapsync
 # 或指定设备名称
 snapsync sda1
 ```
+
+#### 快速跳过与全量校验
+
+默认 `performance.fast_skip_known: auto` 会使用本地卡片清单跳过已处理照片。
+需要更严格检查时：
+
+```bash
+# 强制对所有照片计算完整 SHA-256
+snapsync sync --full-hash
+
+# 等价别名
+snapsync sync --no-fast-path
+
+# 本次额外滚动校验 200 张 trusted 照片
+snapsync sync --verify-sample 200
+
+# 只分类，不哈希、不上传
+snapsync sync --dry-run
+```
+
+`watch` 模式同样支持 `--full-hash`、`--no-fast-path`、`--verify-sample`
+和 `--dry-run`。首次使用、换电脑或删除本地清单后，会全量哈希一次并建立
+清单；之后同一张卡重复插入时走快速跳过。建议在同步后准备格式化 SD 卡前
+运行一次全量模式。
 
 ### 本地 `watch` 模式（推荐桌面用户）
 
@@ -403,7 +441,7 @@ Windows 实机验收的完整步骤、测试配置模板与逐项判定标准见
 5. 程序自动查找 SD 卡挂载点
 6. 验证是否为相机 SD 卡（DCIM 目录、DSC_*.JPG 文件）
 7. 扫描 SD 卡中的照片（仅读取文件列表，不读取内容）
-8. 在 SD 卡上计算 SHA-256（第一次读取 SD 卡）
+8. 使用本地清单/账本元数据分类，仅对候选照片计算 SHA-256
 9. 检查账本缓存，筛选新照片
 10. 仅将新照片批量复制到本地 SSD（第二次读取 SD 卡，仅新照片）
 11. 在 SSD 上读取 EXIF 信息（拍摄时间、GPS 等）
@@ -516,6 +554,9 @@ SnapSync/
 │       ├── config.py                # 配置管理
 │       ├── detector.py              # SD卡检测和挂载点查找
 │       ├── mounts.py                # Linux/Windows 候选挂载点发现
+│       ├── cardid.py                # SD 卡稳定标识（UUID/卷序列号）
+│       ├── manifest.py              # 本地卡片清单与滚动校验状态
+│       ├── fastskip.py              # 已知照片快速跳过分类器
 │       ├── scanner.py               # 文件扫描和 SHA-256
 │       ├── events.py                # 账本事件模型
 │       ├── ledger.py                # 账本拉取/推送/迁移
@@ -550,6 +591,7 @@ SnapSync/
 │       └── run-win-smoke.ps1        # 运行 Windows 自动化冒烟检查
 ├── docs/
 │   ├── ledger-design.md             # 账本、恢复与定时维护设计
+│   ├── fast-skip-design.md          # 已知照片快速跳过设计
 │   ├── watch-mode-design.md         # 本地 watch 模式功能设计
 │   ├── watch-mode-tracking.md       # watch 模式实施跟踪与验收记录
 │   └── windows-test-plan.md         # Windows 实机验收指南
@@ -602,7 +644,8 @@ sudo journalctl -u snapsync-trigger@* -f
 - [x] 本地缓存可重建
 - [x] 删除 NAS 照片不会重传
 - [x] 每日对账 / 每周全量哈希审计定时器
-- [ ] 支持多张 SD 卡
+- [x] 已知照片快速跳过（本地清单 + 账本元数据）
+- [ ] 支持多张 SD 卡（快速跳过已按卡片隔离，界面仍为单卡流程）
 - [ ] Web 界面查看上传历史
 - [ ] 支持 RAW 格式照片
 

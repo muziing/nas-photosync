@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 import sqlite3
 from collections.abc import Iterable
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -27,6 +28,19 @@ logger = logging.getLogger(__name__)
 def _utc_now_iso() -> str:
     """当前 UTC 时间"""
     return datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+@dataclass(frozen=True)
+class ProcessedMetadata:
+    """已处理照片的元数据
+
+    用于快速跳过中的 L1 匹配：原文件名 + 大小唯一，再用 EXIF 时间确认。
+    """
+
+    content_hash: str
+    src_name: str
+    size: int
+    exif_time: str | None
 
 
 class LedgerStore:
@@ -90,6 +104,8 @@ class LedgerStore:
             );
 
             CREATE INDEX IF NOT EXISTS idx_photos_state ON photos(state);
+            CREATE INDEX IF NOT EXISTS idx_photos_src_size
+                ON photos(src_name, size);
             CREATE INDEX IF NOT EXISTS idx_locations_name
                 ON photo_locations(name);
             """
@@ -249,6 +265,33 @@ class LedgerStore:
             "SELECT hash FROM photos WHERE state = ?", (STATE_PROCESSED,)
         ).fetchall()
         return {str(row["hash"]) for row in rows}
+
+    def processed_metadata(self) -> list[ProcessedMetadata]:
+        """获取已处理照片的元数据
+
+        只返回原文件名和大小都存在的记录，供快速跳过 L1 使用。
+        """
+        rows = self._conn.execute(
+            """
+            SELECT hash, src_name, size, exif_time
+            FROM photos
+            WHERE state = ?
+              AND src_name IS NOT NULL
+              AND size IS NOT NULL
+            """,
+            (STATE_PROCESSED,),
+        ).fetchall()
+        return [
+            ProcessedMetadata(
+                content_hash=str(row["hash"]),
+                src_name=str(row["src_name"]),
+                size=int(row["size"]),
+                exif_time=str(row["exif_time"])
+                if row["exif_time"] is not None
+                else None,
+            )
+            for row in rows
+        ]
 
     def get_photo(self, content_hash: str) -> dict[str, Any] | None:
         """获取单个哈希的记录"""

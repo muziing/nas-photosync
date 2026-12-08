@@ -279,6 +279,9 @@ def watch_once(
     timeout: float | None = None,
     interval: float | None = None,
     eject: bool | None = None,
+    full_hash: bool = False,
+    verify_sample: int | None = None,
+    dry_run: bool = False,
 ) -> int:
     """
     等待一张相机卡并同步一次
@@ -290,6 +293,9 @@ def watch_once(
         interval: 轮询间隔秒数；``None`` 使用配置值
         eject: 卸载覆盖；``None`` 使用配置，``False`` 不卸载，
             ``True`` 强制尝试卸载
+        full_hash: 强制对所有照片计算完整 SHA-256
+        verify_sample: 本次滚动校验数量；``None`` 使用配置
+        dry_run: 只扫描和分类，不哈希、不上传
 
     Returns:
         进程退出码：0 成功、1 同步失败、2 配置/环境错误、3 等待超时、
@@ -346,6 +352,9 @@ def watch_once(
                 mount_point=candidate,
                 config=config,
                 require_photos=False,
+                full_hash=full_hash,
+                verify_sample=verify_sample,
+                dry_run=dry_run,
             )
     except KeyboardInterrupt:
         logger.info("用户中断，退出 watch")

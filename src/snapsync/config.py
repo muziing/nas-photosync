@@ -66,6 +66,34 @@ def _parse_watch_number(
     return number
 
 
+def _parse_non_negative_int(
+    value: Any,
+    name: str,
+    *,
+    default: int,
+) -> int:
+    """
+    解析非负整数配置
+
+    Args:
+        value: 原始配置值
+        name: 配置项名称，用于错误信息
+        default: 非法值回退值
+
+    Returns:
+        非负整数；非法值回退到 ``default`` 并记录警告
+    """
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        logger.warning("%s 不是整数: %r，回退为 %s", name, value, default)
+        return default
+    if number < 0:
+        logger.warning("%s 不能为负数: %s，回退为 %s", name, number, default)
+        return default
+    return number
+
+
 def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
     """递归合并配置，override 优先"""
     result = copy.deepcopy(base)
@@ -157,6 +185,7 @@ class Config:
             },
             "database": {
                 "path": "~/.local/share/snapsync/cache.db",
+                "manifest_path": "",
             },
             "logging": {
                 "level": "INFO",
@@ -183,6 +212,9 @@ class Config:
                 "max_cache_size_gb": 20,
                 "parallel_uploads": 4,
                 "cleanup_on_success": True,
+                "fast_skip_known": "auto",
+                "verify_sample": 50,
+                "full_hash_interval_days": 0,
             },
             "audit": {
                 "nice": 19,
@@ -232,6 +264,21 @@ class Config:
         """获取本地缓存配置"""
         value = self._config.get("database", {})
         return value if isinstance(value, dict) else {}
+
+    @property
+    def manifest_path(self) -> Path:
+        """本地卡片清单路径
+
+        未显式配置时，使用 ``database.path`` 同目录下的 ``manifest.db``，
+        这样测试或自定义缓存目录不会写到默认用户目录。
+        """
+        raw = str(self.database.get("manifest_path", "") or "").strip()
+        if raw:
+            return Path(raw).expanduser()
+        cache_path = Path(
+            str(self.database.get("path", "~/.local/share/snapsync/cache.db"))
+        ).expanduser()
+        return cache_path.with_name("manifest.db")
 
     @property
     def logging(self) -> dict[str, Any]:
@@ -340,6 +387,41 @@ class Config:
         """获取性能配置"""
         value = self._config.get("performance", {})
         return value if isinstance(value, dict) else {}
+
+    @property
+    def fast_skip_known(self) -> str:
+        """已知照片快速跳过策略
+
+        Returns:
+            ``auto`` 或 ``off``；非法值回退 ``auto``
+        """
+        raw = self.performance.get("fast_skip_known", "auto")
+        value = str(raw).strip().lower()
+        if value not in {"auto", "off"}:
+            logger.warning(
+                "performance.fast_skip_known 取值非法: %r，已回退为 auto",
+                raw,
+            )
+            return "auto"
+        return value
+
+    @property
+    def verify_sample(self) -> int:
+        """每次滚动校验的照片数量"""
+        return _parse_non_negative_int(
+            self.performance.get("verify_sample", 50),
+            "performance.verify_sample",
+            default=50,
+        )
+
+    @property
+    def full_hash_interval_days(self) -> int:
+        """全量哈希提醒间隔天数，0 表示关闭"""
+        return _parse_non_negative_int(
+            self.performance.get("full_hash_interval_days", 0),
+            "performance.full_hash_interval_days",
+            default=0,
+        )
 
     @property
     def audit(self) -> dict[str, Any]:

@@ -111,6 +111,32 @@ class TestCLI:
         ):
             assert main(["--config", str(config.config_path), "sync"]) == 1
 
+    def test_sync_fast_skip_options(self):
+        """sync 解析快速跳过参数"""
+        parser = build_parser()
+        args = parser.parse_args(
+            [
+                "sync",
+                "sda1",
+                "--full-hash",
+                "--verify-sample",
+                "0",
+                "--dry-run",
+            ]
+        )
+        assert args.device == "sda1"
+        assert args.full_hash is True
+        assert args.no_fast_path is False
+        assert args.verify_sample == 0
+        assert args.dry_run is True
+
+    def test_watch_fast_skip_options(self):
+        """watch 解析快速跳过参数"""
+        parser = build_parser()
+        args = parser.parse_args(["watch", "--no-fast-path", "--verify-sample", "100"])
+        assert args.no_fast_path is True
+        assert args.verify_sample == 100
+
     def test_watch_parser_options(self):
         """watch 子命令解析全部参数"""
         parser = build_parser()

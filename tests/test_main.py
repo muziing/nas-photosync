@@ -9,23 +9,28 @@ import logging
 from contextlib import ExitStack
 from dataclasses import replace
 from datetime import UTC, datetime
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 from snapsync.cache import CachedPhoto
+from snapsync.cardid import CardIdentity
 from snapsync.config import Config
 from snapsync.database import LedgerStore
 from snapsync.events import EVENT_UPLOADED, LedgerEvent, utc_now_iso
 from snapsync.ledger import LedgerPushError
 from snapsync.main import (
+    _card_capacity_mismatch,
     _dedupe_by_hash,
     _events_from_results,
+    _is_full_hash_overdue,
     _maybe_eject_card,
     _process_batch,
     run,
     setup_logging,
 )
+from snapsync.manifest import CardRecord, ManifestEntry, ManifestStore
 from snapsync.results import SyncStatus
 from snapsync.scanner import PhotoFile
 from snapsync.uploader import UploadResult
@@ -130,6 +135,40 @@ class TestHelpers:
         result = make_result(photo, success=False)
         assert _events_from_results([result], store, "host-1") == []
         store.close()
+
+    def test_card_capacity_mismatch(self):
+        """同一卡片标识容量明显不同视为克隆/异常卡"""
+        record = CardRecord(
+            card_id="linux-uuid:test-card",
+            identity_source="linux_uuid",
+            reliable=True,
+            label="SD",
+            total_bytes=1000,
+            initialized=True,
+            first_seen_ts="2026-12-01T00:00:00Z",
+            last_seen_ts="2026-12-01T00:00:00Z",
+        )
+        same = CardIdentity(
+            card_id="linux-uuid:test-card",
+            source="linux_uuid",
+            reliable=True,
+            total_bytes=1000,
+        )
+        different = CardIdentity(
+            card_id="linux-uuid:test-card",
+            source="linux_uuid",
+            reliable=True,
+            total_bytes=2000,
+        )
+        assert _card_capacity_mismatch(record, same) is False
+        assert _card_capacity_mismatch(record, different) is True
+
+    def test_full_hash_overdue(self):
+        """全量哈希提醒间隔判断"""
+        assert _is_full_hash_overdue(None, 0) is False
+        assert _is_full_hash_overdue(None, 30) is True
+        assert _is_full_hash_overdue("2026-12-08T00:00:00Z", 30) is False
+        assert _is_full_hash_overdue("2020-01-01T00:00:00Z", 30) is True
 
     def test_dedupe_skips_photo_without_hash(self, tmp_path):
         """缺少内容哈希的照片在去重阶段被跳过"""
@@ -317,6 +356,352 @@ class TestRun:
             assert result.status is SyncStatus.SUCCESS
             assert result.exit_code == 0
             assert result.uploaded == 0
+
+    def _prepare_fast_skip_card(self, mock_config, tmp_path):
+        """构造一张已建立清单的模拟 SD 卡"""
+        card_root = Path(mock_config.sd_card["mount_point"])
+        dcim = card_root / "DCIM" / "100NZ502"
+        dcim.mkdir(parents=True)
+        photo_path = dcim / "DSC_0001.JPG"
+        content = b"fast-skip-photo-content"
+        photo_path.write_bytes(content)
+        stat = photo_path.stat()
+        content_hash = hashlib.sha256(content).hexdigest()
+
+        store = LedgerStore(mock_config.database["path"])
+        store.apply_events(
+            [
+                LedgerEvent(
+                    event=EVENT_UPLOADED,
+                    hash=content_hash,
+                    rev=1,
+                    host="host-1",
+                    ts=utc_now_iso(),
+                    name="20261201_171230_000_DSC_0001.JPG",
+                    size=stat.st_size,
+                    src="DSC_0001.JPG",
+                    exif_time="2026-12-01T17:12:30",
+                    tz="Asia/Shanghai",
+                    taken_at="2026-12-01T09:12:30Z",
+                    time_source="exif",
+                )
+            ]
+        )
+        store.close()
+
+        manifest = ManifestStore(mock_config.manifest_path)
+        manifest.upsert_card(
+            CardRecord(
+                card_id="linux-uuid:test-card",
+                identity_source="linux_uuid",
+                reliable=True,
+                label="SD",
+                total_bytes=1024,
+                initialized=True,
+                first_seen_ts="2026-12-01T00:00:00Z",
+                last_seen_ts="2026-12-01T00:00:00Z",
+            )
+        )
+        manifest.upsert_entry(
+            ManifestEntry(
+                card_id="linux-uuid:test-card",
+                relpath="DCIM/100NZ502/DSC_0001.JPG",
+                size=stat.st_size,
+                mtime_ns=stat.st_mtime_ns,
+                content_hash=content_hash,
+                source="full_hash",
+                verified_ts="2026-12-01T00:00:00Z",
+                first_seen_ts="2026-12-01T00:00:00Z",
+                last_seen_ts="2026-12-01T00:00:00Z",
+            )
+        )
+        manifest.close()
+        return card_root, content_hash
+
+    def test_run_uses_l0_manifest_match(self, mock_config, tmp_path):
+        """L0 命中时不计算候选照片哈希"""
+        card_root, _ = self._prepare_fast_skip_card(mock_config, tmp_path)
+        mock_config._config["performance"]["verify_sample"] = 0
+        patches = self._patch_common(mock_config)
+        with (
+            patches[0],
+            patches[1],
+            patches[2],
+            patches[3],
+            patches[4],
+            patches[5],
+            patches[6],
+            patch(
+                "snapsync.main.identify_card",
+                return_value=CardIdentity(
+                    card_id="linux-uuid:test-card",
+                    source="linux_uuid",
+                    reliable=True,
+                ),
+            ),
+            patch(
+                "snapsync.main.PhotoScanner.calculate_hashes",
+                return_value=[],
+            ) as calculate,
+            patch("snapsync.main.SDCardDetector.unmount_sd_card", return_value=True),
+            patch("snapsync.main.AudioNotifier") as notifier,
+        ):
+            result = run(mount_point=card_root)
+
+        assert result.status is SyncStatus.SUCCESS
+        assert result.uploaded == 0
+        calculate.assert_called_once_with([])
+        notifier.return_value.play_success.assert_called_once()
+
+    def test_run_uses_l1_ledger_metadata(self, mock_config, tmp_path):
+        """L1 命中时只读取 EXIF 头，不计算完整哈希"""
+        card_root = Path(mock_config.sd_card["mount_point"])
+        dcim = card_root / "DCIM" / "101NZ502"
+        dcim.mkdir(parents=True)
+        photo_path = dcim / "DSC_0001.JPG"
+        content = b"l1-photo-content"
+        photo_path.write_bytes(content)
+        stat = photo_path.stat()
+        content_hash = hashlib.sha256(content).hexdigest()
+
+        store = LedgerStore(mock_config.database["path"])
+        store.apply_events(
+            [
+                LedgerEvent(
+                    event=EVENT_UPLOADED,
+                    hash=content_hash,
+                    rev=1,
+                    host="host-1",
+                    ts=utc_now_iso(),
+                    name="20261201_171230_000_DSC_0001.JPG",
+                    size=stat.st_size,
+                    src="DSC_0001.JPG",
+                    exif_time="2026-12-01T17:12:30",
+                    tz="Asia/Shanghai",
+                    taken_at="2026-12-01T09:12:30Z",
+                    time_source="exif",
+                )
+            ]
+        )
+        store.close()
+
+        manifest = ManifestStore(mock_config.manifest_path)
+        manifest.upsert_card(
+            CardRecord(
+                card_id="linux-uuid:test-card",
+                identity_source="linux_uuid",
+                reliable=True,
+                label="SD",
+                total_bytes=1024,
+                initialized=True,
+                first_seen_ts="2026-12-01T00:00:00Z",
+                last_seen_ts="2026-12-01T00:00:00Z",
+            )
+        )
+        manifest.upsert_entry(
+            ManifestEntry(
+                card_id="linux-uuid:test-card",
+                relpath="DCIM/100NZ502/DSC_0001.JPG",
+                size=stat.st_size,
+                mtime_ns=1,
+                content_hash=content_hash,
+                source="full_hash",
+                verified_ts="2026-12-01T00:00:00Z",
+                first_seen_ts="2026-12-01T00:00:00Z",
+                last_seen_ts="2026-12-01T00:00:00Z",
+            )
+        )
+        manifest.close()
+
+        mock_config._config["performance"]["verify_sample"] = 0
+        patches = self._patch_common(mock_config)
+        with (
+            patches[0],
+            patches[1],
+            patches[2],
+            patches[3],
+            patches[4],
+            patches[5],
+            patches[6],
+            patch(
+                "snapsync.main.identify_card",
+                return_value=CardIdentity(
+                    card_id="linux-uuid:test-card",
+                    source="linux_uuid",
+                    reliable=True,
+                ),
+            ),
+            patch(
+                "snapsync.main.PhotoScanner.read_exif_datetime",
+                return_value=datetime(2026, 12, 1, 17, 12, 30),
+            ),
+            patch(
+                "snapsync.main.PhotoScanner.calculate_hashes",
+                return_value=[],
+            ) as calculate,
+            patch("snapsync.main.SDCardDetector.unmount_sd_card", return_value=True),
+            patch("snapsync.main.AudioNotifier"),
+        ):
+            result = run(mount_point=card_root)
+
+        assert result.status is SyncStatus.SUCCESS
+        calculate.assert_called_once_with([])
+
+        manifest = ManifestStore(mock_config.manifest_path)
+        entry = manifest.get_entry(
+            "linux-uuid:test-card",
+            "DCIM/101NZ502/DSC_0001.JPG",
+        )
+        assert entry is not None
+        assert entry.content_hash == content_hash
+        assert entry.source == "ledger_metadata"
+        assert entry.verified_ts is None
+        manifest.close()
+
+    def test_run_full_hash_forces_candidate_hash(self, mock_config, tmp_path):
+        """--full-hash 会忽略 L0 并哈希所有照片"""
+        card_root, _ = self._prepare_fast_skip_card(mock_config, tmp_path)
+        patches = self._patch_common(mock_config)
+
+        def fake_hash(photos):
+            digest = hashlib.sha256(b"fast-skip-photo-content").hexdigest()
+            for photo in photos:
+                photo.content_hash = digest
+            return photos
+
+        with (
+            patches[0],
+            patches[1],
+            patches[2],
+            patches[3],
+            patches[4],
+            patches[5],
+            patches[6],
+            patch(
+                "snapsync.main.identify_card",
+                return_value=CardIdentity(
+                    card_id="linux-uuid:test-card",
+                    source="linux_uuid",
+                    reliable=True,
+                ),
+            ),
+            patch(
+                "snapsync.main.PhotoScanner.calculate_hashes",
+                side_effect=fake_hash,
+            ) as calculate,
+            patch("snapsync.main.SDCardDetector.unmount_sd_card", return_value=True),
+            patch("snapsync.main.AudioNotifier"),
+        ):
+            result = run(mount_point=card_root, full_hash=True)
+
+        assert result.status is SyncStatus.SUCCESS
+        assert calculate.call_count == 1
+        assert len(calculate.call_args.args[0]) == 1
+
+    def test_run_fast_skip_off_forces_candidate_hash(self, mock_config, tmp_path):
+        """配置 fast_skip_known=off 时忽略 L0 并哈希所有照片"""
+        card_root, content_hash = self._prepare_fast_skip_card(mock_config, tmp_path)
+        mock_config._config["performance"]["fast_skip_known"] = "off"
+        patches = self._patch_common(mock_config)
+
+        def fake_hash(photos):
+            for photo in photos:
+                photo.content_hash = content_hash
+            return photos
+
+        with (
+            patches[0],
+            patches[1],
+            patches[2],
+            patches[3],
+            patches[4],
+            patches[5],
+            patches[6],
+            patch(
+                "snapsync.main.identify_card",
+                return_value=CardIdentity(
+                    card_id="linux-uuid:test-card",
+                    source="linux_uuid",
+                    reliable=True,
+                ),
+            ),
+            patch(
+                "snapsync.main.PhotoScanner.calculate_hashes",
+                side_effect=fake_hash,
+            ) as calculate,
+            patch("snapsync.main.SDCardDetector.unmount_sd_card", return_value=True),
+            patch("snapsync.main.AudioNotifier"),
+        ):
+            result = run(mount_point=card_root)
+
+        assert result.status is SyncStatus.SUCCESS
+        assert calculate.call_count == 1
+        assert len(calculate.call_args.args[0]) == 1
+
+    def test_run_dry_run_does_not_create_manifest(self, mock_config, tmp_path):
+        """清单不存在时，dry-run 不创建空清单文件"""
+        card_root = Path(mock_config.sd_card["mount_point"])
+        dcim = card_root / "DCIM" / "100NZ502"
+        dcim.mkdir(parents=True)
+        (dcim / "DSC_0001.JPG").write_bytes(b"dry-run-photo")
+        patches = self._patch_common(mock_config)
+
+        with (
+            patches[0],
+            patches[1],
+            patches[2],
+            patches[3],
+            patches[4],
+            patches[5],
+            patches[6],
+            patch(
+                "snapsync.main.identify_card",
+                return_value=CardIdentity(
+                    card_id="linux-uuid:test-card",
+                    source="linux_uuid",
+                    reliable=True,
+                ),
+            ),
+            patch("snapsync.main.PhotoScanner.calculate_hashes") as calculate,
+            patch("snapsync.main.SDCardDetector.unmount_sd_card"),
+            patch("snapsync.main.AudioNotifier"),
+        ):
+            result = run(mount_point=card_root, dry_run=True)
+
+        assert result.status is SyncStatus.SUCCESS
+        calculate.assert_not_called()
+        assert not mock_config.manifest_path.exists()
+
+    def test_run_dry_run_does_not_hash(self, mock_config, tmp_path):
+        """--dry-run 只分类，不计算哈希"""
+        card_root, _ = self._prepare_fast_skip_card(mock_config, tmp_path)
+        patches = self._patch_common(mock_config)
+        with (
+            patches[0],
+            patches[1],
+            patches[2],
+            patches[3],
+            patches[4],
+            patches[5],
+            patches[6],
+            patch(
+                "snapsync.main.identify_card",
+                return_value=CardIdentity(
+                    card_id="linux-uuid:test-card",
+                    source="linux_uuid",
+                    reliable=True,
+                ),
+            ),
+            patch("snapsync.main.PhotoScanner.calculate_hashes") as calculate,
+            patch("snapsync.main.SDCardDetector.unmount_sd_card") as unmount,
+            patch("snapsync.main.AudioNotifier") as notifier,
+        ):
+            result = run(mount_point=card_root, dry_run=True)
+
+        assert result.status is SyncStatus.SUCCESS
+        calculate.assert_not_called()
+        unmount.assert_not_called()
+        notifier.return_value.play_success.assert_called_once()
 
     def test_run_successful_upload(self, mock_config, tmp_path):
         """成功上传并写入账本"""

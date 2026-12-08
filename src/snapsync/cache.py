@@ -36,6 +36,7 @@ class CachedPhoto:
     gps_latitude: float | None = None
     gps_longitude: float | None = None
     gps_datetime: datetime | None = None
+    modification_time_ns: int | None = None
 
 
 @dataclass
@@ -295,6 +296,7 @@ class LocalCache:
                     gps_latitude=photo.gps_latitude,
                     gps_longitude=photo.gps_longitude,
                     gps_datetime=photo.gps_datetime,
+                    modification_time_ns=photo.modification_time_ns,
                 )
                 cached_photos.append(cached_photo)
 

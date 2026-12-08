@@ -239,3 +239,33 @@ class TestConfig:
         """点号路径中间节点不是字典时返回默认值"""
         config = Config(config_path=str(tmp_path / "config.yaml"))
         assert config.get("nas.host.extra", "fallback") == "fallback"
+
+    def test_fast_skip_defaults(self, tmp_path):
+        """快速跳过默认配置"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        assert config.fast_skip_known == "auto"
+        assert config.verify_sample == 50
+        assert config.full_hash_interval_days == 0
+
+    def test_manifest_path_defaults_to_cache_sibling(self, tmp_path):
+        """未配置 manifest_path 时使用 cache.db 同目录"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        config._config["database"]["path"] = str(tmp_path / "state" / "cache.db")
+        assert config.manifest_path == tmp_path / "state" / "manifest.db"
+
+    def test_manifest_path_explicit(self, tmp_path):
+        """可以显式配置清单路径"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        config._config["database"]["manifest_path"] = str(tmp_path / "m.db")
+        assert config.manifest_path == tmp_path / "m.db"
+
+    def test_fast_skip_invalid_values_fall_back(self, tmp_path):
+        """非法快速跳过配置回退默认值"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        config._config["performance"]["fast_skip_known"] = "sometimes"
+        config._config["performance"]["verify_sample"] = -1
+        config._config["performance"]["full_hash_interval_days"] = "soon"
+
+        assert config.fast_skip_known == "auto"
+        assert config.verify_sample == 50
+        assert config.full_hash_interval_days == 0

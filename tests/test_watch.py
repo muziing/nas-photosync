@@ -206,6 +206,9 @@ class TestWatchDetection:
             mount_point=card,
             config=watch_config,
             require_photos=False,
+            full_hash=False,
+            verify_sample=None,
+            dry_run=False,
         )
 
     def test_card_inserted_after_start(self, watch_config, clock, card):

@@ -8,23 +8,34 @@ from __future__ import annotations
 
 import logging
 import sys
-from datetime import datetime
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Any
 
 from snapsync.audio import AudioNotifier
 from snapsync.cache import LocalCache
+from snapsync.cardid import CardIdentity, identify_card
 from snapsync.config import Config
 from snapsync.database import LedgerStore
 from snapsync.detector import SDCardDetector
 from snapsync.events import EVENT_UPLOADED, LedgerEvent, utc_now_iso
+from snapsync.fastskip import (
+    FastSkipPlan,
+    FastSkipSettings,
+    TrustedMatch,
+    classify_photos,
+    normalize_relpath,
+    photo_mtime_ns,
+)
 from snapsync.ledger import (
     LedgerClient,
     LedgerPaths,
     LedgerPushError,
     load_or_create_host_id,
 )
+from snapsync.manifest import CardRecord, ManifestEntry, ManifestStore
 from snapsync.remote import SSHBackend, SSHConfig
 from snapsync.renamer import PhotoRenamer
 from snapsync.results import SyncResult, SyncStatus
@@ -233,6 +244,247 @@ def _maybe_eject_card(
         logger.warning("卸载 SD 卡失败（策略: %s）: %s", policy, mount_point)
 
 
+def _open_manifest(
+    config: Config,
+    *,
+    create: bool = True,
+) -> ManifestStore | None:
+    """
+    打开本地卡片清单
+
+    清单不可用时只记录错误并返回 ``None``，调用方自动退回全量哈希。
+
+    Args:
+        config: 配置对象
+        create: 为 ``False`` 时，清单不存在则不创建（供 dry-run 使用）
+
+    Returns:
+        :class:`ManifestStore` 或 ``None``
+    """
+    if not create and not config.manifest_path.exists():
+        logger.info("dry-run: 清单不存在，按未知卡分类")
+        return None
+
+    try:
+        return ManifestStore(config.manifest_path)
+    except Exception as exc:  # noqa: BLE001 - 清单损坏/权限问题不应阻塞同步
+        logger.error("清单初始化失败，本次回退全量哈希: %s", exc)
+        return None
+
+
+def _is_full_hash_overdue(last_ts: str | None, days: int) -> bool:
+    """
+    判断是否超过全量哈希提醒间隔
+
+    Args:
+        last_ts: 最近一次全量哈希的 UTC ISO 时间；``None`` 表示从未全量
+        days: 提醒间隔天数；``0`` 表示关闭
+
+    Returns:
+        是否应该提醒用户运行 ``--full-hash``
+    """
+    if days <= 0:
+        return False
+    if not last_ts:
+        return True
+    try:
+        last = datetime.fromisoformat(last_ts.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    if last.tzinfo is None:
+        last = last.replace(tzinfo=UTC)
+    return datetime.now(UTC) - last > timedelta(days=days)
+
+
+def _card_capacity_mismatch(
+    record: CardRecord,
+    card: CardIdentity,
+) -> bool:
+    """
+    判断同一卡片标识是否出现明显容量差异
+
+    用于识别克隆卡或异常卡：UUID 相同但容量明显不同，不能信任旧清单。
+
+    Args:
+        record: 清单中的卡片记录
+        card: 本次识别到的卡片
+
+    Returns:
+        是否应视为克隆/异常卡
+    """
+    if record.total_bytes is None or card.total_bytes is None:
+        return False
+    difference = abs(record.total_bytes - card.total_bytes)
+    tolerance = max(1, int(record.total_bytes * 0.01))
+    return difference > tolerance
+
+
+def _ensure_card_record(
+    manifest: ManifestStore,
+    card: CardIdentity,
+    now: str,
+) -> None:
+    """确保卡片记录存在并刷新最近出现时间"""
+    if not card.reliable or card.card_id is None:
+        return
+
+    existing = manifest.get_card(card.card_id)
+    if existing is None:
+        manifest.upsert_card(
+            CardRecord(
+                card_id=card.card_id,
+                identity_source=card.source,
+                reliable=True,
+                label=card.label,
+                total_bytes=card.total_bytes,
+                initialized=False,
+                first_seen_ts=now,
+                last_seen_ts=now,
+            )
+        )
+        return
+
+    manifest.upsert_card(
+        replace(
+            existing,
+            identity_source=card.source,
+            reliable=True,
+            label=card.label or existing.label,
+            total_bytes=card.total_bytes or existing.total_bytes,
+            last_seen_ts=now,
+        )
+    )
+
+
+def _upsert_manifest_entry(
+    manifest: ManifestStore,
+    *,
+    card: CardIdentity,
+    mount_point: Path,
+    photo: PhotoFile,
+    content_hash: str,
+    source: str,
+    verified_ts: str | None,
+    now: str,
+) -> None:
+    """写入一条清单记录"""
+    if card.card_id is None:
+        return
+
+    original_path = photo.source_path or photo.path
+    relpath = normalize_relpath(original_path, mount_point)
+    existing = manifest.get_entry(card.card_id, relpath)
+    first_seen = existing.first_seen_ts if existing is not None else now
+
+    # L1 是元数据推断，必须清除旧验证时间；其他来源则保留更新的验证时间，
+    # 避免本轮滚动校验刚写入的 verified_ts 被 trusted 更新覆盖。
+    clear_verification = source == "ledger_metadata"
+    if clear_verification:
+        effective_verified = None
+    elif (
+        existing is not None
+        and existing.verified_ts is not None
+        and (verified_ts is None or existing.verified_ts > verified_ts)
+    ):
+        effective_verified = existing.verified_ts
+    else:
+        effective_verified = verified_ts
+
+    manifest.upsert_entry(
+        ManifestEntry(
+            card_id=card.card_id,
+            relpath=relpath,
+            size=photo.size,
+            mtime_ns=photo_mtime_ns(photo),
+            content_hash=content_hash,
+            source=source,
+            verified_ts=effective_verified,
+            first_seen_ts=first_seen,
+            last_seen_ts=now,
+        )
+    )
+
+
+def _update_manifest_trusted(
+    manifest: ManifestStore,
+    *,
+    card: CardIdentity,
+    mount_point: Path,
+    trusted: list[TrustedMatch],
+    now: str,
+) -> None:
+    """更新 trusted 照片的清单记录"""
+    for match in trusted:
+        _upsert_manifest_entry(
+            manifest,
+            card=card,
+            mount_point=mount_point,
+            photo=match.photo,
+            content_hash=match.content_hash,
+            source=match.source,
+            verified_ts=match.verified_ts,
+            now=now,
+        )
+
+
+def _update_manifest_hashed(
+    manifest: ManifestStore,
+    *,
+    card: CardIdentity,
+    mount_point: Path,
+    photos: list[PhotoFile],
+    now: str,
+) -> None:
+    """写入本次真实计算过哈希的照片"""
+    for photo in photos:
+        if not photo.content_hash:
+            continue
+        _upsert_manifest_entry(
+            manifest,
+            card=card,
+            mount_point=mount_point,
+            photo=photo,
+            content_hash=photo.content_hash,
+            source="full_hash",
+            verified_ts=now,
+            now=now,
+        )
+
+
+def _update_manifest_after_scan(
+    manifest: ManifestStore | None,
+    *,
+    card: CardIdentity,
+    mount_point: Path,
+    plan: FastSkipPlan,
+    hashed_photos: list[PhotoFile],
+    now: str,
+    full_hash: bool,
+) -> None:
+    """一次扫描结束后统一更新清单"""
+    if manifest is None or not card.reliable or card.card_id is None:
+        return
+
+    _ensure_card_record(manifest, card, now)
+    _update_manifest_trusted(
+        manifest,
+        card=card,
+        mount_point=mount_point,
+        trusted=plan.trusted,
+        now=now,
+    )
+    _update_manifest_hashed(
+        manifest,
+        card=card,
+        mount_point=mount_point,
+        photos=hashed_photos,
+        now=now,
+    )
+    manifest.mark_initialized(card.card_id, now)
+    if full_hash:
+        manifest.mark_full_hash(card.card_id, now)
+
+
 def run(
     device_name: str | None = None,
     config_path: str | None = None,
@@ -240,6 +492,9 @@ def run(
     mount_point: Path | None = None,
     require_photos: bool = True,
     config: Config | None = None,
+    full_hash: bool = False,
+    verify_sample: int | None = None,
+    dry_run: bool = False,
 ) -> SyncResult:
     """
     主程序入口
@@ -252,6 +507,9 @@ def run(
             ``watch`` 使用，空卡也会进入同步流程
         config: 已加载的配置对象；传入时不再读取 ``config_path``，便于
             ``watch`` 等调用方保留内存内的临时覆盖（如 ``--no-eject``）
+        full_hash: 强制对所有照片计算完整 SHA-256
+        verify_sample: 本次滚动校验数量；``None`` 使用配置值
+        dry_run: 只扫描和分类，不哈希、不上传、不写清单
 
     Returns:
         :class:`SyncResult`：结构化同步结果，``exit_code`` 可直接作为进程
@@ -329,6 +587,10 @@ def run(
     audio_config = config.audio
     notifier = AudioNotifier(use_pc_speaker=bool(audio_config["use_pc_speaker"]))
 
+    manifest: ManifestStore | None = None
+    if config.fast_skip_known == "auto" or full_hash:
+        manifest = _open_manifest(config, create=not dry_run)
+
     # 已成功识别为相机卡的挂载点，用于在统一出口按策略卸载
     detected_mount: Path | None = None
 
@@ -363,6 +625,7 @@ def run(
             logger.info("账本同步完成: %s 个新段", fetched)
 
         processed = store.processed_hashes()
+        processed_metadata = store.processed_metadata()
         logger.info("本地账本已处理 %s 个哈希", len(processed))
 
         # 确定挂载点：显式挂载点优先，其次按设备名查找，最后使用配置
@@ -408,18 +671,186 @@ def run(
                 mount_point=detected_mount,
             )
 
-        logger.info("计算照片 SHA-256（在 SD 卡上）...")
-        photos = scanner.calculate_hashes(photos)
+        card = identify_card(resolved_mount)
+        logger.info(
+            "卡片标识: %s (%s)",
+            card.card_id or "unknown",
+            "reliable" if card.reliable else "unreliable",
+        )
+
+        if manifest is not None and card.card_id is not None:
+            card_record = manifest.get_card(card.card_id)
+            if card_record is not None and _card_capacity_mismatch(
+                card_record,
+                card,
+            ):
+                logger.error(
+                    "卡片容量与历史记录不一致（%s -> %s），"
+                    "视为克隆/异常卡，本次全量哈希",
+                    card_record.total_bytes,
+                    card.total_bytes,
+                )
+                card = CardIdentity(
+                    card_id=None,
+                    source="unknown",
+                    reliable=False,
+                    label=card.label,
+                    total_bytes=card.total_bytes,
+                )
+                card_record = None
+            elif card_record is not None and _is_full_hash_overdue(
+                card_record.last_full_hash_ts,
+                config.full_hash_interval_days,
+            ):
+                logger.warning(
+                    "距离上次全量哈希已超过 %s 天，建议在空闲时运行 "
+                    "`snapsync sync --full-hash`",
+                    config.full_hash_interval_days,
+                )
+
+        effective_verify_sample = (
+            config.verify_sample if verify_sample is None else max(0, verify_sample)
+        )
+        settings = FastSkipSettings(
+            enabled=config.fast_skip_known == "auto",
+            full_hash=full_hash,
+            verify_sample=effective_verify_sample,
+        )
+        if manifest is None:
+            plan = FastSkipPlan.candidates_only(
+                photos,
+                reason="manifest_unavailable",
+                card=card,
+            )
+        else:
+            plan = classify_photos(
+                photos,
+                mount_point=resolved_mount,
+                card=card,
+                manifest=manifest,
+                processed_metadata=processed_metadata,
+                processed_hashes=processed,
+                settings=settings,
+                exif_reader=scanner.read_exif_datetime,
+            )
+
+        trusted_bytes = sum(match.photo.size for match in plan.trusted)
+        total_bytes = sum(photo.size for photo in photos)
+        logger.info(
+            "快速跳过分类: trusted=%s (L0=%s, L1=%s), candidate=%s, "
+            "总计 %.2f GiB，跳过内容读取约 %.2f GiB",
+            len(plan.trusted),
+            plan.reasons.get("l0", 0),
+            plan.reasons.get("l1", 0),
+            len(plan.candidates),
+            total_bytes / (1024**3),
+            trusted_bytes / (1024**3),
+        )
+        if any(reason != "ok" for reason in plan.degraded.values()):
+            logger.info(
+                "元数据健康: mtime=%s, exif=%s, size=%s",
+                plan.degraded.get("mtime", "ok"),
+                plan.degraded.get("exif", "ok"),
+                plan.degraded.get("size", "ok"),
+            )
+        if plan.reasons:
+            logger.debug("快速跳过原因统计: %s", plan.reasons)
+
+        if dry_run:
+            logger.info("dry-run: 不计算哈希、不上传、不写清单")
+            notifier.play_success()
+            return SyncResult(
+                status=SyncStatus.SUCCESS,
+                message=(
+                    f"dry-run: trusted={len(plan.trusted)}, "
+                    f"candidate={len(plan.candidates)}"
+                ),
+                mount_point=detected_mount,
+            )
+
+        full_hash_effective = full_hash or not plan.trusted
+        if plan.verification:
+            logger.info("滚动校验 %s 张照片...", len(plan.verification))
+            verification_photos = [match.photo for match in plan.verification]
+            scanner.calculate_hashes(verification_photos)
+            mismatches = [
+                match
+                for match in plan.verification
+                if match.photo.content_hash != match.expected_hash
+            ]
+            if mismatches:
+                logger.error(
+                    "滚动校验发现 %s 个不一致，整卡回退全量哈希",
+                    len(mismatches),
+                )
+                for match in mismatches[:5]:
+                    logger.error(
+                        "  不一致: %s 期望 %s 实际 %s",
+                        match.relpath,
+                        match.expected_hash,
+                        match.photo.content_hash,
+                    )
+                if manifest is not None and card.card_id is not None:
+                    try:
+                        manifest.mark_card_unverified(card.card_id)
+                    except Exception as exc:  # noqa: BLE001 - 清单失败不应阻塞同步
+                        logger.warning("清单标记未验证失败: %s", exc)
+                plan = FastSkipPlan.candidates_only(
+                    photos,
+                    reason="verification_mismatch",
+                    card=card,
+                )
+                full_hash_effective = True
+            else:
+                logger.info("滚动校验全部一致")
+                if manifest is not None and card.card_id is not None:
+                    for match in plan.verification:
+                        if not match.photo.content_hash:
+                            continue
+                        try:
+                            manifest.mark_verified(
+                                card.card_id,
+                                match.relpath,
+                                match.photo.content_hash,
+                            )
+                        except Exception as exc:  # noqa: BLE001
+                            logger.warning("清单写入验证状态失败: %s", exc)
+
+        logger.info("计算候选照片 SHA-256（在 SD 卡上）...")
+        candidate_bytes = sum(photo.size for photo in plan.candidates)
+        logger.info(
+            "候选照片读取约 %.2f GiB",
+            candidate_bytes / (1024**3),
+        )
+        candidates = scanner.calculate_hashes(plan.candidates)
 
         new_photos = _dedupe_by_hash(
             [
                 photo
-                for photo in photos
+                for photo in candidates
                 if photo.content_hash and photo.content_hash not in processed
             ]
         )
-        logger.info("发现 %s 张新照片（共 %s 张）", len(new_photos), len(photos))
+        logger.info(
+            "发现 %s 张新照片（候选 %s 张，共扫描 %s 张）",
+            len(new_photos),
+            len(candidates),
+            len(photos),
+        )
 
+        now = utc_now_iso()
+        try:
+            _update_manifest_after_scan(
+                manifest,
+                card=card,
+                mount_point=resolved_mount,
+                plan=plan,
+                hashed_photos=candidates,
+                now=now,
+                full_hash=full_hash_effective,
+            )
+        except Exception as exc:  # noqa: BLE001 - 清单是缓存，不能阻塞同步
+            logger.warning("更新清单失败，下次将回退全量哈希: %s", exc)
         if not new_photos:
             logger.info("没有新照片需要上传")
             notifier.play_success()
@@ -486,6 +917,8 @@ def run(
                             size=cached.size,
                             modification_time=cached.modification_time,
                             content_hash=cached.content_hash,
+                            modification_time_ns=cached.modification_time_ns,
+                            source_path=cached.original_path,
                         )
                         for cached in cached_photos
                     ]
@@ -565,8 +998,13 @@ def run(
         )
     finally:
         # 无论从哪个分支退出，只要已识别到相机卡就按策略卸载
-        if detected_mount is not None:
+        if detected_mount is not None and not dry_run:
             _maybe_eject_card(config, detector, detected_mount)
+        if manifest is not None:
+            try:
+                manifest.close()
+            except Exception as exc:  # noqa: BLE001 - 关闭失败不应掩盖主结果
+                logger.warning("关闭清单失败: %s", exc)
         store.close()
 
 

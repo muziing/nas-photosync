@@ -340,6 +340,8 @@ class TestWatchIntegration:
         clock = FakeClock()
         monkeypatch.setattr(watch, "_monotonic", clock.monotonic)
         monkeypatch.setattr(watch, "_sleep", clock.sleep)
+        # 测试机可能插着真实 SD 卡；显式隔离候选挂载点，避免依赖宿主机状态
+        monkeypatch.setattr(watch, "list_candidate_mounts", lambda _config: [])
         with patch("snapsync.watch.run") as run_mock:
             assert watch.watch_once(integration_env["config"], timeout=5) == 3
         run_mock.assert_not_called()
@@ -391,11 +393,11 @@ class TestWatchIntegration:
 
         started = threading.Event()
         stop = threading.Event()
-        real_list_candidates = watch.list_candidate_mounts
 
-        def list_candidates_then_signal(cfg):
+        def list_candidates_then_signal(_cfg):
             started.set()
-            return real_list_candidates(cfg)
+            # 只返回空候选集，避免测试机真实 SD 卡进入同步流程
+            return []
 
         def fake_sleep(seconds):
             # 等待主线程完成 status 后再中断 watch
@@ -461,6 +463,7 @@ class TestWatchCliIntegration:
         clock = FakeClock()
         monkeypatch.setattr(watch, "_monotonic", clock.monotonic)
         monkeypatch.setattr(watch, "_sleep", clock.sleep)
+        monkeypatch.setattr(watch, "list_candidate_mounts", lambda _config: [])
 
         code = cli.main(
             [

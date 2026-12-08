@@ -29,6 +29,8 @@ class PhotoFile:
     gps_latitude: float | None = None  # GPS 纬度
     gps_longitude: float | None = None  # GPS 经度
     gps_datetime: datetime | None = None  # GPS 时间（UTC）
+    modification_time_ns: int | None = None  # 纳秒级修改时间（清单匹配用）
+    source_path: Path | None = None  # 缓存照片对应的原始 SD 卡路径
 
 
 class PhotoScanner:
@@ -69,6 +71,7 @@ class PhotoScanner:
                         filename=jpg_file.name,
                         size=stat.st_size,
                         modification_time=stat.st_mtime,
+                        modification_time_ns=stat.st_mtime_ns,
                     )
                     photos.append(photo)
                     logger.debug(f"发现照片: {jpg_file}")
@@ -115,6 +118,31 @@ class PhotoScanner:
                 logger.error(f"读取EXIF失败 {photo.path}: {e}")
 
         return photos
+
+    def read_exif_datetime(self, file_path: Path) -> datetime | None:
+        """
+        只读取 EXIF 拍摄时间
+
+        用于快速跳过 L1：只解析 JPEG 头部 EXIF，不读取 GPS，不提取缩略图，
+        避免完整读取大文件。读取失败时返回 ``None``，调用方应回退全量哈希。
+
+        Args:
+            file_path: 照片路径
+
+        Returns:
+            EXIF 拍摄时间；无法读取时返回 ``None``
+        """
+        try:
+            with open(file_path, "rb") as handle:
+                tags = exifread.process_file(
+                    handle,
+                    details=False,
+                    extract_thumbnail=False,
+                )
+            return self._read_exif_datetime_from_tags(tags)
+        except Exception as exc:  # noqa: BLE001 - 第三方解析异常类型较多
+            logger.debug("快速读取 EXIF 时间失败 %s: %s", file_path, exc)
+            return None
 
     def _read_exif_info(
         self, file_path: Path
