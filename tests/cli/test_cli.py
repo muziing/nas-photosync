@@ -681,9 +681,9 @@ class TestCLI:
             assert main(["--config", str(config.config_path), *command]) == 1
 
     def test_module_entrypoint_propagates_exit_code(self):
-        """python -m snapsync.sync.pipeline 应透传 CLI 返回码"""
+        """python -m snapsync 应透传 CLI 返回码"""
         result = subprocess.run(
-            [sys.executable, "-m", "snapsync.sync.pipeline", "ledger"],
+            [sys.executable, "-m", "snapsync", "ledger"],
             capture_output=True,
             text=True,
             check=False,

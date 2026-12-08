@@ -18,6 +18,8 @@ from pathlib import Path
 from typing import Any
 
 from snapsync.app.config import Config
+from snapsync.app.logging import setup_logging
+from snapsync.app.runner import run
 from snapsync.app.runtime import Runtime, build_runtime
 from snapsync.core.events import (
     EVENT_FORGOTTEN,
@@ -30,7 +32,6 @@ from snapsync.ledger.client import import_from_nas
 from snapsync.platforms.cardid import identify_card
 from snapsync.platforms.locking import LockBusyError, operation_lock
 from snapsync.platforms.mounts import list_candidate_mounts
-from snapsync.sync.pipeline import run, setup_logging
 from snapsync.sync.watch import watch_once
 
 logger = logging.getLogger(__name__)

@@ -8,7 +8,7 @@
 3. 未发现有效卡时按轮询间隔重复扫描，空闲期间不持有操作锁；
 4. 首次识别有效卡后等待 ``settle_sec`` 再确认一次，避免挂载尚未稳定；
 5. 多张有效卡按路径排序取第一张，其余记录日志后忽略；
-6. 在持有操作锁的情况下调用 :func:`snapsync.sync.pipeline.run` 同步一次；
+6. 在持有操作锁的情况下调用 :func:`snapsync.app.runner.run` 同步一次；
 7. 按 ``--no-eject`` 或配置执行卸载，随后退出，不继续等待下一张卡。
 
 退出码：成功 0、同步失败 1、配置/环境错误 2、等待超时 3、Ctrl+C 130。
@@ -24,11 +24,11 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from snapsync.app.config import Config
+from snapsync.app.runner import run
 from snapsync.core.results import SyncResult
 from snapsync.device.detector import SDCardDetector
 from snapsync.platforms.locking import LockBusyError, operation_lock
 from snapsync.platforms.mounts import list_candidate_mounts
-from snapsync.sync.pipeline import run
 
 logger = logging.getLogger(__name__)
 
@@ -74,7 +74,7 @@ def _preflight(config: Config) -> bool:
 
     只检查本地环境，不访问网络，也不要求 NAS 在线。OpenSSH 命令缺失
     直接判定为环境错误；私钥或 ``known_hosts`` 缺失只告警，真正同步时
-    由 :func:`snapsync.sync.pipeline.run` 返回失败。
+    由 :func:`snapsync.app.runner.run` 返回失败。
 
     Args:
         config: 配置对象

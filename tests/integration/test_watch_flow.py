@@ -24,9 +24,9 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+import snapsync.app.runtime as runtime_module
 import snapsync.cli as cli
 import snapsync.platforms.mounts as mounts
-import snapsync.sync.pipeline as main
 import snapsync.sync.watch as watch
 from snapsync.app.config import Config
 from snapsync.device.detector import SDCardDetector
@@ -174,8 +174,14 @@ def integration_env(tmp_path, monkeypatch):
     monkeypatch.setattr(mounts, "_default_linux_roots", lambda: [mount_root.parent])
 
     # 账本走本地后端，避免真实 SSH
-    monkeypatch.setattr(main, "SSHBackend", lambda _config: LocalBackend(nas_root))
-    monkeypatch.setattr(main.NASUploader, "test_connection", lambda self: True)
+    monkeypatch.setattr(
+        runtime_module,
+        "SSHBackend",
+        lambda _config: LocalBackend(nas_root),
+    )
+    monkeypatch.setattr(
+        runtime_module.NASUploader, "test_connection", lambda self: True
+    )
 
     def fake_upload_batch(self, files):
         """模拟 NAS 上传：把文件复制到临时 NAS 目录"""
@@ -188,7 +194,7 @@ def integration_env(tmp_path, monkeypatch):
         return results
 
     monkeypatch.setattr(
-        main.NASUploader,
+        runtime_module.NASUploader,
         "upload_files_batch_detailed",
         fake_upload_batch,
     )
@@ -346,7 +352,7 @@ class TestWatchIntegration:
             return [(local, remote, False, "模拟上传失败") for local, remote in files]
 
         monkeypatch.setattr(
-            main.NASUploader,
+            runtime_module.NASUploader,
             "upload_files_batch_detailed",
             failing_batch,
         )

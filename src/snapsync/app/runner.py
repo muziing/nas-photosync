@@ -1,0 +1,81 @@
+"""
+同步入口门面
+
+负责参数校验、配置加载、日志初始化和依赖装配，然后交给
+:class:`snapsync.sync.pipeline.SyncPipeline` 执行。
+"""
+
+from __future__ import annotations
+
+import logging
+from pathlib import Path
+
+from snapsync.app.config import Config
+from snapsync.app.logging import setup_logging
+from snapsync.app.runtime import build_sync_deps
+from snapsync.core.results import SyncResult
+from snapsync.sync.pipeline import SyncPipeline, SyncRequest
+
+logger = logging.getLogger(__name__)
+
+
+def run(
+    device_name: str | None = None,
+    config_path: str | None = None,
+    *,
+    mount_point: Path | None = None,
+    config: Config | None = None,
+    policy: str | None = None,
+    udev_mode: bool = False,
+    full_hash: bool = False,
+    verify_sample: int | None = None,
+    dry_run: bool = False,
+) -> SyncResult:
+    """
+    执行一次同步
+
+    Args:
+        device_name: 设备名称（如 ``sda1``），与 ``mount_point`` 互斥
+        config_path: 配置文件路径
+        mount_point: 显式挂载点；传入时不再枚举候选卷
+        config: 已加载的配置对象；传入时不再读取 ``config_path``，便于
+            ``watch`` 等调用方保留内存内的临时覆盖（如 ``--no-eject``）
+        policy: 显式识别策略（strict/balanced/manual）
+        udev_mode: udev 自动触发模式；非相机卡和挂载点消失按良性跳过，
+            并抑制“无新照片”的成功提示音
+        full_hash: 强制对所有照片计算完整 SHA-256
+        verify_sample: 本次滚动校验数量；``None`` 使用配置值
+        dry_run: 只扫描和分类，不哈希、不上传、不写清单
+
+    Returns:
+        :class:`SyncResult`：结构化同步结果，``exit_code`` 可直接作为进程
+        退出码
+
+    Raises:
+        ValueError: 同时指定了 ``device_name`` 与 ``mount_point``，或同时
+            指定了 ``config`` 与 ``config_path``
+    """
+    if device_name and mount_point is not None:
+        raise ValueError("device_name 与 mount_point 不能同时指定")
+    if config is not None and config_path is not None:
+        raise ValueError("config 与 config_path 不能同时指定")
+
+    if config is None:
+        config = Config(config_path)
+    setup_logging(config)
+
+    logger.info("=" * 60)
+    logger.info("SnapSync 启动")
+    logger.info("=" * 60)
+
+    deps = build_sync_deps(config)
+    request = SyncRequest(
+        device_name=device_name,
+        mount_point=mount_point,
+        policy=policy,
+        udev_mode=udev_mode,
+        full_hash=full_hash,
+        verify_sample=verify_sample,
+        dry_run=dry_run,
+    )
+    return SyncPipeline(deps).run(request)

@@ -1,7 +1,8 @@
 """
 运行时组件构建
 
-把配置转换为账本、缓存、远程后端和上传器实例，供 CLI 和主流程复用。
+把配置转换为账本、缓存、远程后端和上传器实例，供 CLI 和同步流水线复用。
+所有配置到组件的映射集中在本模块，避免主流程与命令入口各自装配。
 """
 
 from __future__ import annotations
@@ -10,14 +11,22 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from snapsync.app.config import Config
+from snapsync.device.detector import SDCardDetector
 from snapsync.ledger.client import (
     LedgerClient,
     LedgerPaths,
     load_or_create_host_id,
 )
+from snapsync.media.renamer import PhotoRenamer
+from snapsync.media.scanner import PhotoScanner
+from snapsync.media.timezone import TimezoneResolver
+from snapsync.platforms.audio import AudioNotifier
 from snapsync.remote import SSHBackend, SSHConfig
 from snapsync.remote.uploader import NASUploader
 from snapsync.storage.ledger_store import LedgerStore
+from snapsync.storage.manifest import ManifestStore
+from snapsync.sync.manifest_sync import _open_manifest
+from snapsync.sync.pipeline import SyncDeps
 
 
 @dataclass
@@ -44,27 +53,10 @@ class Runtime:
         self.close()
 
 
-def build_runtime(config: Config) -> Runtime:
-    """
-    根据配置构建运行时组件
-
-    Args:
-        config: 配置对象
-
-    Returns:
-        Runtime
-    """
+def build_ssh_config(config: Config) -> SSHConfig:
+    """根据配置构建 SSH 连接参数"""
     nas_config = config.nas
-    ledger_config = config.ledger
-
-    local_dir = Path(ledger_config["local_dir"]).expanduser()
-    outbox_dir = Path(ledger_config["outbox_dir"]).expanduser()
-    host_id = load_or_create_host_id(
-        local_dir,
-        str(ledger_config.get("host_id", "")),
-    )
-
-    ssh_config = SSHConfig(
+    return SSHConfig(
         host=str(nas_config["host"]),
         port=int(nas_config["port"]),
         username=str(nas_config["username"]),
@@ -73,7 +65,17 @@ def build_runtime(config: Config) -> Runtime:
         strict_host_key_checking=bool(nas_config.get("strict_host_key_checking", True)),
         batch_mode=bool(nas_config.get("batch_mode", True)),
     )
-    backend = SSHBackend(ssh_config)
+
+
+def build_ledger_paths(config: Config) -> tuple[LedgerPaths, str]:
+    """根据配置构建账本路径与主机 ID"""
+    ledger_config = config.ledger
+    local_dir = Path(ledger_config["local_dir"]).expanduser()
+    outbox_dir = Path(ledger_config["outbox_dir"]).expanduser()
+    host_id = load_or_create_host_id(
+        local_dir,
+        str(ledger_config.get("host_id", "")),
+    )
     paths = LedgerPaths(
         remote_root=str(ledger_config["remote_path"]),
         local_root=local_dir,
@@ -82,19 +84,78 @@ def build_runtime(config: Config) -> Runtime:
         verify_segments=bool(ledger_config.get("verify_segments", True)),
         segment_max_events=int(ledger_config.get("segment_max_events", 500)),
     )
-    store = LedgerStore(config.database["path"])
-    ledger = LedgerClient(backend, paths, store)
+    return paths, host_id
 
-    uploader = NASUploader(
+
+def build_uploader(config: Config, ssh_config: SSHConfig) -> NASUploader:
+    """根据配置和 SSH 参数构建上传器"""
+    return NASUploader(
         host=ssh_config.host,
         port=ssh_config.port,
         username=ssh_config.username,
         key_path=ssh_config.key_path,
-        remote_path=str(nas_config["remote_path"]),
+        remote_path=str(config.nas["remote_path"]),
         known_hosts=ssh_config.known_hosts,
         strict_host_key_checking=ssh_config.strict_host_key_checking,
         batch_mode=ssh_config.batch_mode,
     )
+
+
+def build_sync_deps(config: Config) -> SyncDeps:
+    """
+    构建同步流水线依赖
+
+    存储、账本与清单通过工厂延迟创建，保持非相机卡场景不访问 NAS 的行为。
+    """
+    ssh_config = build_ssh_config(config)
+    paths, host_id = build_ledger_paths(config)
+    backend = SSHBackend(ssh_config)
+    audio_config = config.audio
+
+    def make_store() -> LedgerStore:
+        return LedgerStore(config.database["path"])
+
+    def make_ledger(store: LedgerStore) -> LedgerClient:
+        return LedgerClient(backend, paths, store)
+
+    def make_manifest(create: bool) -> ManifestStore | None:
+        return _open_manifest(config, create=create)
+
+    return SyncDeps(
+        config=config,
+        detector=SDCardDetector(),
+        scanner=PhotoScanner(),
+        uploader=build_uploader(config, ssh_config),
+        notifier=AudioNotifier(
+            use_pc_speaker=bool(audio_config["use_pc_speaker"]),
+        ),
+        renamer=PhotoRenamer(timezone=config.timezone),
+        resolver=TimezoneResolver(default_timezone=config.timezone),
+        ssh_config=ssh_config,
+        paths=paths,
+        host_id=host_id,
+        store_factory=make_store,
+        ledger_factory=make_ledger,
+        manifest_factory=make_manifest,
+    )
+
+
+def build_runtime(config: Config) -> Runtime:
+    """
+    根据配置构建维护命令使用的运行时组件
+
+    Args:
+        config: 配置对象
+
+    Returns:
+        Runtime
+    """
+    ssh_config = build_ssh_config(config)
+    paths, host_id = build_ledger_paths(config)
+    backend = SSHBackend(ssh_config)
+    store = LedgerStore(config.database["path"])
+    ledger = LedgerClient(backend, paths, store)
+    uploader = build_uploader(config, ssh_config)
 
     return Runtime(
         config=config,

@@ -15,24 +15,22 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from snapsync.app.config import Config
+from snapsync.app.logging import setup_logging
+from snapsync.app.runner import run
 from snapsync.core.events import EVENT_UPLOADED, LedgerEvent, utc_now_iso
 from snapsync.core.results import SyncStatus
+from snapsync.device.lifecycle import _maybe_eject_card
 from snapsync.ledger.client import LedgerPushError
 from snapsync.media.scanner import PhotoFile
 from snapsync.platforms.cardid import CardIdentity
 from snapsync.remote.uploader import UploadResult
 from snapsync.storage.ledger_store import LedgerStore
 from snapsync.storage.manifest import CardRecord, ManifestEntry, ManifestStore
+from snapsync.sync.batch import _dedupe_by_hash, _events_from_results, _process_batch
 from snapsync.sync.cache import CachedPhoto
-from snapsync.sync.pipeline import (
+from snapsync.sync.manifest_sync import (
     _card_capacity_mismatch,
-    _dedupe_by_hash,
-    _events_from_results,
     _is_full_hash_overdue,
-    _maybe_eject_card,
-    _process_batch,
-    run,
-    setup_logging,
 )
 
 
@@ -268,18 +266,16 @@ class TestRun:
 
     def _patch_common(self, mock_config):
         return (
-            patch("snapsync.sync.pipeline.Config", return_value=mock_config),
+            patch("snapsync.app.runner.Config", return_value=mock_config),
+            patch("snapsync.app.runtime.SSHConfig.check_known_host", return_value=True),
+            patch("snapsync.app.runtime.LedgerClient.flush_outbox", return_value=0),
+            patch("snapsync.app.runtime.LedgerClient.pull", return_value=0),
+            patch("snapsync.app.runtime.LedgerClient.append", return_value=[]),
             patch(
-                "snapsync.sync.pipeline.SSHConfig.check_known_host", return_value=True
-            ),
-            patch("snapsync.sync.pipeline.LedgerClient.flush_outbox", return_value=0),
-            patch("snapsync.sync.pipeline.LedgerClient.pull", return_value=0),
-            patch("snapsync.sync.pipeline.LedgerClient.append", return_value=[]),
-            patch(
-                "snapsync.sync.pipeline.NASUploader.test_connection", return_value=True
+                "snapsync.app.runtime.NASUploader.test_connection", return_value=True
             ),
             patch(
-                "snapsync.sync.pipeline.TimezoneResolver.batch_resolve_timezones",
+                "snapsync.app.runtime.TimezoneResolver.batch_resolve_timezones",
                 return_value={0: "Asia/Shanghai"},
             ),
         )
@@ -297,10 +293,10 @@ class TestRun:
             patches[5],
             patches[6],
             patch(
-                "snapsync.sync.pipeline.SDCardDetector.detect_camera_sd_card",
+                "snapsync.app.runtime.SDCardDetector.detect_camera_sd_card",
                 return_value=False,
             ),
-            patch("snapsync.sync.pipeline.AudioNotifier") as notifier,
+            patch("snapsync.app.runtime.AudioNotifier") as notifier,
         ):
             result = run()
             notifier.return_value.play_failure.assert_called_once()
@@ -343,22 +339,22 @@ class TestRun:
             patches[5],
             patches[6],
             patch(
-                "snapsync.sync.pipeline.SDCardDetector.detect_camera_sd_card",
+                "snapsync.app.runtime.SDCardDetector.detect_camera_sd_card",
                 return_value=True,
             ),
             patch(
-                "snapsync.sync.pipeline.PhotoScanner.scan_directory",
+                "snapsync.app.runtime.PhotoScanner.scan_directory",
                 return_value=[photo],
             ),
             patch(
-                "snapsync.sync.pipeline.PhotoScanner.calculate_hashes",
+                "snapsync.app.runtime.PhotoScanner.calculate_hashes",
                 return_value=[photo],
             ),
             patch(
-                "snapsync.sync.pipeline.SDCardDetector.unmount_sd_card",
+                "snapsync.app.runtime.SDCardDetector.unmount_sd_card",
                 return_value=True,
             ),
-            patch("snapsync.sync.pipeline.AudioNotifier") as notifier,
+            patch("snapsync.app.runtime.AudioNotifier") as notifier,
         ):
             result = run()
             notifier.return_value.play_success.assert_called_once()
@@ -449,14 +445,14 @@ class TestRun:
                 ),
             ),
             patch(
-                "snapsync.sync.pipeline.PhotoScanner.calculate_hashes",
+                "snapsync.app.runtime.PhotoScanner.calculate_hashes",
                 return_value=[],
             ) as calculate,
             patch(
-                "snapsync.sync.pipeline.SDCardDetector.unmount_sd_card",
+                "snapsync.app.runtime.SDCardDetector.unmount_sd_card",
                 return_value=True,
             ),
-            patch("snapsync.sync.pipeline.AudioNotifier") as notifier,
+            patch("snapsync.app.runtime.AudioNotifier") as notifier,
         ):
             result = run(mount_point=card_root)
 
@@ -544,18 +540,18 @@ class TestRun:
                 ),
             ),
             patch(
-                "snapsync.sync.pipeline.PhotoScanner.read_exif_datetime",
+                "snapsync.app.runtime.PhotoScanner.read_exif_datetime",
                 return_value=datetime(2026, 12, 1, 17, 12, 30),
             ),
             patch(
-                "snapsync.sync.pipeline.PhotoScanner.calculate_hashes",
+                "snapsync.app.runtime.PhotoScanner.calculate_hashes",
                 return_value=[],
             ) as calculate,
             patch(
-                "snapsync.sync.pipeline.SDCardDetector.unmount_sd_card",
+                "snapsync.app.runtime.SDCardDetector.unmount_sd_card",
                 return_value=True,
             ),
-            patch("snapsync.sync.pipeline.AudioNotifier"),
+            patch("snapsync.app.runtime.AudioNotifier"),
         ):
             result = run(mount_point=card_root)
 
@@ -601,14 +597,14 @@ class TestRun:
                 ),
             ),
             patch(
-                "snapsync.sync.pipeline.PhotoScanner.calculate_hashes",
+                "snapsync.app.runtime.PhotoScanner.calculate_hashes",
                 side_effect=fake_hash,
             ) as calculate,
             patch(
-                "snapsync.sync.pipeline.SDCardDetector.unmount_sd_card",
+                "snapsync.app.runtime.SDCardDetector.unmount_sd_card",
                 return_value=True,
             ),
-            patch("snapsync.sync.pipeline.AudioNotifier"),
+            patch("snapsync.app.runtime.AudioNotifier"),
         ):
             result = run(mount_point=card_root, full_hash=True)
 
@@ -644,14 +640,14 @@ class TestRun:
                 ),
             ),
             patch(
-                "snapsync.sync.pipeline.PhotoScanner.calculate_hashes",
+                "snapsync.app.runtime.PhotoScanner.calculate_hashes",
                 side_effect=fake_hash,
             ) as calculate,
             patch(
-                "snapsync.sync.pipeline.SDCardDetector.unmount_sd_card",
+                "snapsync.app.runtime.SDCardDetector.unmount_sd_card",
                 return_value=True,
             ),
-            patch("snapsync.sync.pipeline.AudioNotifier"),
+            patch("snapsync.app.runtime.AudioNotifier"),
         ):
             result = run(mount_point=card_root)
 
@@ -683,9 +679,9 @@ class TestRun:
                     reliable=True,
                 ),
             ),
-            patch("snapsync.sync.pipeline.PhotoScanner.calculate_hashes") as calculate,
-            patch("snapsync.sync.pipeline.SDCardDetector.unmount_sd_card"),
-            patch("snapsync.sync.pipeline.AudioNotifier"),
+            patch("snapsync.app.runtime.PhotoScanner.calculate_hashes") as calculate,
+            patch("snapsync.app.runtime.SDCardDetector.unmount_sd_card"),
+            patch("snapsync.app.runtime.AudioNotifier"),
         ):
             result = run(mount_point=card_root, dry_run=True)
 
@@ -713,9 +709,9 @@ class TestRun:
                     reliable=True,
                 ),
             ),
-            patch("snapsync.sync.pipeline.PhotoScanner.calculate_hashes") as calculate,
-            patch("snapsync.sync.pipeline.SDCardDetector.unmount_sd_card") as unmount,
-            patch("snapsync.sync.pipeline.AudioNotifier") as notifier,
+            patch("snapsync.app.runtime.PhotoScanner.calculate_hashes") as calculate,
+            patch("snapsync.app.runtime.SDCardDetector.unmount_sd_card") as unmount,
+            patch("snapsync.app.runtime.AudioNotifier") as notifier,
         ):
             result = run(mount_point=card_root, dry_run=True)
 
@@ -735,31 +731,31 @@ class TestRun:
             patches[1],
             patches[2],
             patches[3],
-            patch("snapsync.sync.pipeline.LedgerClient.append") as append,
+            patch("snapsync.app.runtime.LedgerClient.append") as append,
             patches[5],
             patches[6],
             patch(
-                "snapsync.sync.pipeline.SDCardDetector.detect_camera_sd_card",
+                "snapsync.app.runtime.SDCardDetector.detect_camera_sd_card",
                 return_value=True,
             ),
             patch(
-                "snapsync.sync.pipeline.PhotoScanner.scan_directory",
+                "snapsync.app.runtime.PhotoScanner.scan_directory",
                 return_value=[photo],
             ),
             patch(
-                "snapsync.sync.pipeline.PhotoScanner.calculate_hashes",
+                "snapsync.app.runtime.PhotoScanner.calculate_hashes",
                 return_value=[photo],
             ),
             patch(
-                "snapsync.sync.pipeline.PhotoScanner.read_exif_from_photos",
+                "snapsync.app.runtime.PhotoScanner.read_exif_from_photos",
                 return_value=[photo],
             ),
             patch(
-                "snapsync.sync.pipeline.NASUploader.upload_files_detailed",
+                "snapsync.app.runtime.NASUploader.upload_files_detailed",
                 return_value=[result],
             ),
-            patch("snapsync.sync.pipeline.SDCardDetector.unmount_sd_card"),
-            patch("snapsync.sync.pipeline.AudioNotifier") as notifier,
+            patch("snapsync.app.runtime.SDCardDetector.unmount_sd_card"),
+            patch("snapsync.app.runtime.AudioNotifier") as notifier,
         ):
             result = run()
             append.assert_called_once()
@@ -782,31 +778,31 @@ class TestRun:
             patches[1],
             patches[2],
             patches[3],
-            patch("snapsync.sync.pipeline.LedgerClient.append") as append,
+            patch("snapsync.app.runtime.LedgerClient.append") as append,
             patches[5],
             patches[6],
             patch(
-                "snapsync.sync.pipeline.SDCardDetector.detect_camera_sd_card",
+                "snapsync.app.runtime.SDCardDetector.detect_camera_sd_card",
                 return_value=True,
             ),
             patch(
-                "snapsync.sync.pipeline.PhotoScanner.scan_directory",
+                "snapsync.app.runtime.PhotoScanner.scan_directory",
                 return_value=[photo],
             ),
             patch(
-                "snapsync.sync.pipeline.PhotoScanner.calculate_hashes",
+                "snapsync.app.runtime.PhotoScanner.calculate_hashes",
                 return_value=[photo],
             ),
             patch(
-                "snapsync.sync.pipeline.PhotoScanner.read_exif_from_photos",
+                "snapsync.app.runtime.PhotoScanner.read_exif_from_photos",
                 return_value=[photo],
             ),
             patch(
-                "snapsync.sync.pipeline.NASUploader.upload_files_detailed",
+                "snapsync.app.runtime.NASUploader.upload_files_detailed",
                 return_value=[result],
             ),
-            patch("snapsync.sync.pipeline.SDCardDetector.unmount_sd_card"),
-            patch("snapsync.sync.pipeline.AudioNotifier") as notifier,
+            patch("snapsync.app.runtime.SDCardDetector.unmount_sd_card"),
+            patch("snapsync.app.runtime.AudioNotifier") as notifier,
         ):
             result = run()
             append.assert_not_called()
@@ -824,21 +820,21 @@ class TestRun:
             patches[1],
             patches[2],
             patch(
-                "snapsync.sync.pipeline.LedgerClient.pull",
+                "snapsync.app.runtime.LedgerClient.pull",
                 side_effect=RuntimeError("ledger down"),
             ),
             patches[4],
             patches[5],
             patches[6],
             patch(
-                "snapsync.sync.pipeline.SDCardDetector.detect_camera_sd_card",
+                "snapsync.app.runtime.SDCardDetector.detect_camera_sd_card",
                 return_value=True,
             ),
             patch(
-                "snapsync.sync.pipeline.PhotoScanner.scan_directory",
+                "snapsync.app.runtime.PhotoScanner.scan_directory",
                 return_value=[photo],
             ),
-            patch("snapsync.sync.pipeline.AudioNotifier") as notifier,
+            patch("snapsync.app.runtime.AudioNotifier") as notifier,
         ):
             result = run()
             notifier.return_value.play_failure.assert_called_once()
@@ -848,25 +844,23 @@ class TestRun:
 
 def _enter_common_patches(stack: ExitStack, config: Config) -> None:
     """把与具体场景无关的补丁统一压入 ExitStack"""
-    stack.enter_context(patch("snapsync.sync.pipeline.Config", return_value=config))
+    stack.enter_context(patch("snapsync.app.runner.Config", return_value=config))
     stack.enter_context(
-        patch("snapsync.sync.pipeline.SSHConfig.check_known_host", return_value=True)
+        patch("snapsync.app.runtime.SSHConfig.check_known_host", return_value=True)
     )
     stack.enter_context(
-        patch("snapsync.sync.pipeline.LedgerClient.flush_outbox", return_value=0)
+        patch("snapsync.app.runtime.LedgerClient.flush_outbox", return_value=0)
+    )
+    stack.enter_context(patch("snapsync.app.runtime.LedgerClient.pull", return_value=0))
+    stack.enter_context(
+        patch("snapsync.app.runtime.LedgerClient.append", return_value=[])
     )
     stack.enter_context(
-        patch("snapsync.sync.pipeline.LedgerClient.pull", return_value=0)
-    )
-    stack.enter_context(
-        patch("snapsync.sync.pipeline.LedgerClient.append", return_value=[])
-    )
-    stack.enter_context(
-        patch("snapsync.sync.pipeline.NASUploader.test_connection", return_value=True)
+        patch("snapsync.app.runtime.NASUploader.test_connection", return_value=True)
     )
     stack.enter_context(
         patch(
-            "snapsync.sync.pipeline.TimezoneResolver.batch_resolve_timezones",
+            "snapsync.app.runtime.TimezoneResolver.batch_resolve_timezones",
             return_value={0: "Asia/Shanghai"},
         )
     )
@@ -881,20 +875,20 @@ class TestRunResults:
             _enter_common_patches(stack, mock_config)
             stack.enter_context(
                 patch(
-                    "snapsync.sync.pipeline.SDCardDetector.detect_camera_sd_card",
+                    "snapsync.app.runtime.SDCardDetector.detect_camera_sd_card",
                     return_value=True,
                 )
             )
             stack.enter_context(
                 patch(
-                    "snapsync.sync.pipeline.PhotoScanner.scan_directory",
+                    "snapsync.app.runtime.PhotoScanner.scan_directory",
                     return_value=[],
                 )
             )
-            stack.enter_context(patch("snapsync.sync.pipeline.AudioNotifier"))
+            stack.enter_context(patch("snapsync.app.runtime.AudioNotifier"))
             unmount = stack.enter_context(
                 patch(
-                    "snapsync.sync.pipeline.SDCardDetector.unmount_sd_card",
+                    "snapsync.app.runtime.SDCardDetector.unmount_sd_card",
                     return_value=True,
                 )
             )
@@ -911,24 +905,24 @@ class TestRunResults:
         with ExitStack() as stack:
             _enter_common_patches(stack, mock_config)
             find_mount = stack.enter_context(
-                patch("snapsync.sync.pipeline.SDCardDetector.find_mount_point")
+                patch("snapsync.app.runtime.SDCardDetector.find_mount_point")
             )
             detect = stack.enter_context(
                 patch(
-                    "snapsync.sync.pipeline.SDCardDetector.detect_camera_sd_card",
+                    "snapsync.app.runtime.SDCardDetector.detect_camera_sd_card",
                     return_value=True,
                 )
             )
             stack.enter_context(
                 patch(
-                    "snapsync.sync.pipeline.PhotoScanner.scan_directory",
+                    "snapsync.app.runtime.PhotoScanner.scan_directory",
                     return_value=[],
                 )
             )
-            stack.enter_context(patch("snapsync.sync.pipeline.AudioNotifier"))
+            stack.enter_context(patch("snapsync.app.runtime.AudioNotifier"))
             stack.enter_context(
                 patch(
-                    "snapsync.sync.pipeline.SDCardDetector.unmount_sd_card",
+                    "snapsync.app.runtime.SDCardDetector.unmount_sd_card",
                     return_value=True,
                 )
             )
@@ -950,11 +944,11 @@ class TestRunResults:
             _enter_common_patches(stack, mock_config)
             detect = stack.enter_context(
                 patch(
-                    "snapsync.sync.pipeline.SDCardDetector.detect_camera_sd_card",
+                    "snapsync.app.runtime.SDCardDetector.detect_camera_sd_card",
                     return_value=False,
                 )
             )
-            stack.enter_context(patch("snapsync.sync.pipeline.AudioNotifier"))
+            stack.enter_context(patch("snapsync.app.runtime.AudioNotifier"))
 
             result = run(
                 mount_point=tmp_path / "sd",
@@ -972,32 +966,32 @@ class TestRunResults:
             _enter_common_patches(stack, mock_config)
             stack.enter_context(
                 patch(
-                    "snapsync.sync.pipeline.NASUploader.test_connection",
+                    "snapsync.app.runtime.NASUploader.test_connection",
                     return_value=False,
                 )
             )
             stack.enter_context(
                 patch(
-                    "snapsync.sync.pipeline.SDCardDetector.detect_camera_sd_card",
+                    "snapsync.app.runtime.SDCardDetector.detect_camera_sd_card",
                     return_value=True,
                 )
             )
             stack.enter_context(
                 patch(
-                    "snapsync.sync.pipeline.PhotoScanner.scan_directory",
+                    "snapsync.app.runtime.PhotoScanner.scan_directory",
                     return_value=[photo],
                 )
             )
             stack.enter_context(
                 patch(
-                    "snapsync.sync.pipeline.PhotoScanner.calculate_hashes",
+                    "snapsync.app.runtime.PhotoScanner.calculate_hashes",
                     return_value=[photo],
                 )
             )
-            stack.enter_context(patch("snapsync.sync.pipeline.AudioNotifier"))
+            stack.enter_context(patch("snapsync.app.runtime.AudioNotifier"))
             unmount = stack.enter_context(
                 patch(
-                    "snapsync.sync.pipeline.SDCardDetector.unmount_sd_card",
+                    "snapsync.app.runtime.SDCardDetector.unmount_sd_card",
                     return_value=True,
                 )
             )
@@ -1015,23 +1009,23 @@ class TestRunResults:
             _enter_common_patches(stack, mock_config)
             stack.enter_context(
                 patch(
-                    "snapsync.sync.pipeline.SSHConfig.check_known_host",
+                    "snapsync.app.runtime.SSHConfig.check_known_host",
                     return_value=False,
                 )
             )
             stack.enter_context(
                 patch(
-                    "snapsync.sync.pipeline.SDCardDetector.detect_camera_sd_card",
+                    "snapsync.app.runtime.SDCardDetector.detect_camera_sd_card",
                     return_value=True,
                 )
             )
             stack.enter_context(
                 patch(
-                    "snapsync.sync.pipeline.PhotoScanner.scan_directory",
+                    "snapsync.app.runtime.PhotoScanner.scan_directory",
                     return_value=[photo],
                 )
             )
-            stack.enter_context(patch("snapsync.sync.pipeline.AudioNotifier"))
+            stack.enter_context(patch("snapsync.app.runtime.AudioNotifier"))
 
             result = run()
 
@@ -1044,20 +1038,20 @@ class TestRunResults:
             _enter_common_patches(stack, mock_config)
             stack.enter_context(
                 patch(
-                    "snapsync.sync.pipeline.SDCardDetector.detect_camera_sd_card",
+                    "snapsync.app.runtime.SDCardDetector.detect_camera_sd_card",
                     return_value=True,
                 )
             )
             stack.enter_context(
                 patch(
-                    "snapsync.sync.pipeline.PhotoScanner.scan_directory",
+                    "snapsync.app.runtime.PhotoScanner.scan_directory",
                     side_effect=RuntimeError("boom"),
                 )
             )
-            stack.enter_context(patch("snapsync.sync.pipeline.AudioNotifier"))
+            stack.enter_context(patch("snapsync.app.runtime.AudioNotifier"))
             stack.enter_context(
                 patch(
-                    "snapsync.sync.pipeline.SDCardDetector.unmount_sd_card",
+                    "snapsync.app.runtime.SDCardDetector.unmount_sd_card",
                     return_value=True,
                 )
             )
@@ -1075,20 +1069,20 @@ class TestRunResults:
             _enter_common_patches(stack, config)
             stack.enter_context(
                 patch(
-                    "snapsync.sync.pipeline.SDCardDetector.detect_camera_sd_card",
+                    "snapsync.app.runtime.SDCardDetector.detect_camera_sd_card",
                     return_value=True,
                 )
             )
             stack.enter_context(
                 patch(
-                    "snapsync.sync.pipeline.PhotoScanner.scan_directory",
+                    "snapsync.app.runtime.PhotoScanner.scan_directory",
                     return_value=[],
                 )
             )
-            stack.enter_context(patch("snapsync.sync.pipeline.AudioNotifier"))
+            stack.enter_context(patch("snapsync.app.runtime.AudioNotifier"))
             unmount = stack.enter_context(
                 patch(
-                    "snapsync.sync.pipeline.SDCardDetector.unmount_sd_card",
+                    "snapsync.app.runtime.SDCardDetector.unmount_sd_card",
                     return_value=True,
                 )
             )
@@ -1130,26 +1124,26 @@ class TestRunResults:
             _enter_common_patches(stack, mock_config)
             find = stack.enter_context(
                 patch(
-                    "snapsync.sync.pipeline.SDCardDetector.find_mount_point",
+                    "snapsync.app.runtime.SDCardDetector.find_mount_point",
                     return_value=card,
                 )
             )
             stack.enter_context(
                 patch(
-                    "snapsync.sync.pipeline.SDCardDetector.detect_camera_sd_card",
+                    "snapsync.app.runtime.SDCardDetector.detect_camera_sd_card",
                     return_value=True,
                 )
             )
             stack.enter_context(
                 patch(
-                    "snapsync.sync.pipeline.PhotoScanner.scan_directory",
+                    "snapsync.app.runtime.PhotoScanner.scan_directory",
                     return_value=[],
                 )
             )
-            stack.enter_context(patch("snapsync.sync.pipeline.AudioNotifier"))
+            stack.enter_context(patch("snapsync.app.runtime.AudioNotifier"))
             stack.enter_context(
                 patch(
-                    "snapsync.sync.pipeline.SDCardDetector.unmount_sd_card",
+                    "snapsync.app.runtime.SDCardDetector.unmount_sd_card",
                     return_value=True,
                 )
             )
@@ -1166,14 +1160,14 @@ class TestRunResults:
             _enter_common_patches(stack, mock_config)
             stack.enter_context(
                 patch(
-                    "snapsync.sync.pipeline.SDCardDetector.find_mount_point",
+                    "snapsync.app.runtime.SDCardDetector.find_mount_point",
                     return_value=None,
                 )
             )
             stack.enter_context(
                 patch("snapsync.sync.pipeline.UDEV_MOUNT_RETRY_TIMEOUT", 0.0)
             )
-            stack.enter_context(patch("snapsync.sync.pipeline.AudioNotifier"))
+            stack.enter_context(patch("snapsync.app.runtime.AudioNotifier"))
 
             result = run(device_name="sda1")
 
@@ -1184,19 +1178,19 @@ class TestRunResults:
         """传入 config 时不再重新读取配置文件"""
         photo = make_photo(tmp_path, "a")
         with (
-            patch("snapsync.sync.pipeline.Config") as config_cls,
+            patch("snapsync.app.runner.Config") as config_cls,
             patch(
-                "snapsync.sync.pipeline.SSHConfig.check_known_host", return_value=False
+                "snapsync.app.runtime.SSHConfig.check_known_host", return_value=False
             ),
             patch(
-                "snapsync.sync.pipeline.SDCardDetector.detect_camera_sd_card",
+                "snapsync.app.runtime.SDCardDetector.detect_camera_sd_card",
                 return_value=True,
             ),
             patch(
-                "snapsync.sync.pipeline.PhotoScanner.scan_directory",
+                "snapsync.app.runtime.PhotoScanner.scan_directory",
                 return_value=[photo],
             ),
-            patch("snapsync.sync.pipeline.AudioNotifier"),
+            patch("snapsync.app.runtime.AudioNotifier"),
         ):
             result = run(config=mock_config)
 
@@ -1209,19 +1203,15 @@ class TestRunResults:
             _enter_common_patches(stack, mock_config)
             detect = stack.enter_context(
                 patch(
-                    "snapsync.sync.pipeline.SDCardDetector.detect_camera_sd_card",
+                    "snapsync.app.runtime.SDCardDetector.detect_camera_sd_card",
                     return_value=False,
                 )
             )
             check_host = stack.enter_context(
-                patch("snapsync.sync.pipeline.SSHConfig.check_known_host")
+                patch("snapsync.app.runtime.SSHConfig.check_known_host")
             )
-            pull = stack.enter_context(
-                patch("snapsync.sync.pipeline.LedgerClient.pull")
-            )
-            notifier = stack.enter_context(
-                patch("snapsync.sync.pipeline.AudioNotifier")
-            )
+            pull = stack.enter_context(patch("snapsync.app.runtime.LedgerClient.pull"))
+            notifier = stack.enter_context(patch("snapsync.app.runtime.AudioNotifier"))
 
             result = run(mount_point=tmp_path / "usb")
 
@@ -1238,13 +1228,11 @@ class TestRunResults:
             _enter_common_patches(stack, mock_config)
             stack.enter_context(
                 patch(
-                    "snapsync.sync.pipeline.SDCardDetector.detect_camera_sd_card",
+                    "snapsync.app.runtime.SDCardDetector.detect_camera_sd_card",
                     return_value=False,
                 )
             )
-            notifier = stack.enter_context(
-                patch("snapsync.sync.pipeline.AudioNotifier")
-            )
+            notifier = stack.enter_context(patch("snapsync.app.runtime.AudioNotifier"))
 
             result = run(mount_point=tmp_path / "usb", udev_mode=True)
 
@@ -1258,16 +1246,14 @@ class TestRunResults:
             _enter_common_patches(stack, mock_config)
             stack.enter_context(
                 patch(
-                    "snapsync.sync.pipeline.SDCardDetector.find_mount_point",
+                    "snapsync.app.runtime.SDCardDetector.find_mount_point",
                     return_value=None,
                 )
             )
             stack.enter_context(
                 patch("snapsync.sync.pipeline.UDEV_MOUNT_RETRY_TIMEOUT", 0.0)
             )
-            notifier = stack.enter_context(
-                patch("snapsync.sync.pipeline.AudioNotifier")
-            )
+            notifier = stack.enter_context(patch("snapsync.app.runtime.AudioNotifier"))
 
             result = run(device_name="sda1", udev_mode=True)
 
@@ -1284,36 +1270,34 @@ class TestRunResults:
         """outbox 重试与账本拉取有进展时记录日志"""
         with ExitStack() as stack:
             # 避免 setup_logging 清空 caplog 依赖的根日志 handler
-            stack.enter_context(patch("snapsync.sync.pipeline.setup_logging"))
+            stack.enter_context(patch("snapsync.app.runner.setup_logging"))
             _enter_common_patches(stack, mock_config)
             stack.enter_context(
-                patch(
-                    "snapsync.sync.pipeline.LedgerClient.flush_outbox", return_value=2
-                )
+                patch("snapsync.app.runtime.LedgerClient.flush_outbox", return_value=2)
             )
             stack.enter_context(
-                patch("snapsync.sync.pipeline.LedgerClient.pull", return_value=3)
+                patch("snapsync.app.runtime.LedgerClient.pull", return_value=3)
             )
             photo = make_photo(tmp_path, "a")
             stack.enter_context(
                 patch(
-                    "snapsync.sync.pipeline.SDCardDetector.detect_camera_sd_card",
+                    "snapsync.app.runtime.SDCardDetector.detect_camera_sd_card",
                     return_value=True,
                 )
             )
             stack.enter_context(
                 patch(
-                    "snapsync.sync.pipeline.PhotoScanner.scan_directory",
+                    "snapsync.app.runtime.PhotoScanner.scan_directory",
                     return_value=[photo],
                 )
             )
             stack.enter_context(
                 patch(
-                    "snapsync.sync.pipeline.PhotoScanner.calculate_hashes",
+                    "snapsync.app.runtime.PhotoScanner.calculate_hashes",
                     return_value=[photo],
                 )
             )
-            stack.enter_context(patch("snapsync.sync.pipeline.AudioNotifier"))
+            stack.enter_context(patch("snapsync.app.runtime.AudioNotifier"))
 
             with caplog.at_level(logging.INFO):
                 run()
@@ -1343,29 +1327,29 @@ class TestRunResults:
 
         with ExitStack() as stack:
             # 避免 setup_logging 清空 caplog 依赖的根日志 handler
-            stack.enter_context(patch("snapsync.sync.pipeline.setup_logging"))
+            stack.enter_context(patch("snapsync.app.runner.setup_logging"))
             _enter_common_patches(stack, mock_config)
             stack.enter_context(
                 patch(
-                    "snapsync.sync.pipeline.SDCardDetector.detect_camera_sd_card",
+                    "snapsync.app.runtime.SDCardDetector.detect_camera_sd_card",
                     return_value=True,
                 )
             )
             stack.enter_context(
                 patch(
-                    "snapsync.sync.pipeline.PhotoScanner.scan_directory",
+                    "snapsync.app.runtime.PhotoScanner.scan_directory",
                     return_value=[photo],
                 )
             )
             stack.enter_context(
                 patch(
-                    "snapsync.sync.pipeline.PhotoScanner.calculate_hashes",
+                    "snapsync.app.runtime.PhotoScanner.calculate_hashes",
                     return_value=[photo],
                 )
             )
             stack.enter_context(
                 patch(
-                    "snapsync.sync.pipeline.PhotoScanner.read_exif_from_photos",
+                    "snapsync.app.runtime.PhotoScanner.read_exif_from_photos",
                     return_value=[photo],
                 )
             )
@@ -1379,11 +1363,11 @@ class TestRunResults:
             )
             stack.enter_context(
                 patch(
-                    "snapsync.sync.pipeline.SDCardDetector.unmount_sd_card",
+                    "snapsync.app.runtime.SDCardDetector.unmount_sd_card",
                     return_value=True,
                 )
             )
-            stack.enter_context(patch("snapsync.sync.pipeline.AudioNotifier"))
+            stack.enter_context(patch("snapsync.app.runtime.AudioNotifier"))
 
             result = run()
 
