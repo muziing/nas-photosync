@@ -1,0 +1,149 @@
+"""
+同步批次处理测试
+"""
+
+from __future__ import annotations
+
+import hashlib
+from dataclasses import replace
+from datetime import UTC, datetime
+from unittest.mock import MagicMock
+
+import pytest
+
+from snapsync.core.events import EVENT_UPLOADED
+from snapsync.ledger.client import LedgerPushError
+from snapsync.media.scanner import PhotoFile
+from snapsync.remote.uploader import UploadResult
+from snapsync.storage.ledger_store import LedgerStore
+from snapsync.sync.batch import _dedupe_by_hash, _events_from_results, _process_batch
+
+
+def h(value: str) -> str:
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def make_photo(tmp_path, value: str = "a") -> PhotoFile:
+    return PhotoFile(
+        path=tmp_path / f"{value}.JPG",
+        filename=f"{value}.JPG",
+        size=100,
+        modification_time=1000.0,
+        content_hash=h(value),
+        exif_datetime=datetime(2026, 12, 1, 17, 12, 30),
+    )
+
+
+def make_result(photo: PhotoFile, success: bool = True) -> UploadResult:
+    return UploadResult(
+        photo=photo,
+        remote_name=f"20261201_171230_000_{photo.filename}",
+        success=success,
+        error=None if success else "upload failed",
+        tz="Asia/Shanghai",
+        photo_time=datetime(2026, 12, 1, 17, 12, 30),
+        taken_at=datetime(2026, 12, 1, 9, 12, 30, tzinfo=UTC),
+        time_source="exif",
+    )
+
+
+class TestBatchHelpers:
+    """批次辅助函数测试"""
+
+    def test_dedupe_by_hash(self, tmp_path):
+        """同一内容只保留第一次出现"""
+        first = make_photo(tmp_path, "a")
+        duplicate = make_photo(tmp_path, "a")
+        other = make_photo(tmp_path, "b")
+
+        result = _dedupe_by_hash([first, duplicate, other])
+        assert result == [first, other]
+
+    def test_events_from_results(self, tmp_path):
+        """成功结果转换为 uploaded 事件"""
+        store = LedgerStore(tmp_path / "cache.db")
+        photo = make_photo(tmp_path, "a")
+        result = make_result(photo)
+        events = _events_from_results([result], store, "host-1")
+
+        assert len(events) == 1
+        event = events[0]
+        assert event.event == EVENT_UPLOADED
+        assert event.hash == photo.content_hash
+        assert event.name == result.remote_name
+        assert event.tz == "Asia/Shanghai"
+        assert event.taken_at == "2026-12-01T09:12:30Z"
+        assert event.time_source == "exif"
+        store.close()
+
+    def test_events_from_results_skips_failure(self, tmp_path):
+        """失败结果不生成事件"""
+        store = LedgerStore(tmp_path / "cache.db")
+        photo = make_photo(tmp_path, "a")
+        result = make_result(photo, success=False)
+        assert _events_from_results([result], store, "host-1") == []
+        store.close()
+
+    def test_dedupe_skips_photo_without_hash(self, tmp_path):
+        """缺少内容哈希的照片在去重阶段被跳过"""
+        photo = make_photo(tmp_path, "a")
+        photo.content_hash = None
+        assert _dedupe_by_hash([photo]) == []
+
+    def test_events_from_results_skips_missing_hash(self, tmp_path):
+        """成功结果缺少哈希时不生成事件"""
+        store = LedgerStore(tmp_path / "cache.db")
+        photo = make_photo(tmp_path, "a")
+        photo.content_hash = None
+        assert _events_from_results([make_result(photo)], store, "host-1") == []
+        store.close()
+
+    @pytest.mark.parametrize(
+        "overrides",
+        [
+            {"remote_name": None},
+            {"tz": None},
+            {"taken_at": None},
+        ],
+    )
+    def test_events_from_results_skips_incomplete_metadata(self, tmp_path, overrides):
+        """远程名、时区或拍摄时间缺失时不生成事件"""
+        store = LedgerStore(tmp_path / "cache.db")
+        photo = make_photo(tmp_path, "a")
+        result = replace(make_result(photo), **overrides)
+        assert _events_from_results([result], store, "host-1") == []
+        store.close()
+
+    def test_events_from_results_strips_aware_exif_timezone(self, tmp_path):
+        """带时区的 EXIF 时间写入账本前去掉 tzinfo"""
+        store = LedgerStore(tmp_path / "cache.db")
+        photo = make_photo(tmp_path, "a")
+        photo.exif_datetime = datetime(2026, 12, 1, 17, 12, 30, tzinfo=UTC)
+        events = _events_from_results([make_result(photo)], store, "host-1")
+        assert events[0].exif_time == "2026-12-01T17:12:30"
+        store.close()
+
+    def test_process_batch_handles_ledger_push_error(self, tmp_path):
+        """账本推送失败时仍返回上传统计"""
+        photo = make_photo(tmp_path, "a")
+        uploader = MagicMock()
+        uploader.upload_files_detailed.return_value = [make_result(photo)]
+        resolver = MagicMock()
+        resolver.batch_resolve_timezones.return_value = {0: "Asia/Shanghai"}
+        store = LedgerStore(tmp_path / "cache.db")
+        ledger = MagicMock()
+        ledger.append.side_effect = LedgerPushError("ledger down")
+
+        success, fail = _process_batch(
+            [photo],
+            uploader,
+            MagicMock(),
+            resolver,
+            store,
+            ledger,
+            "host-1",
+            1,
+        )
+
+        assert (success, fail) == (1, 0)
+        store.close()

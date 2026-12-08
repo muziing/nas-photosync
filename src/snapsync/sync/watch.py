@@ -19,9 +19,10 @@ from __future__ import annotations
 import logging
 import shutil
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from typing import cast
 
 from snapsync.app.config import Config
 from snapsync.app.runner import run
@@ -292,6 +293,7 @@ def watch_once(
     full_hash: bool = False,
     verify_sample: int | None = None,
     dry_run: bool = False,
+    sync_func: Callable[..., SyncResult] | None = None,
 ) -> int:
     """
     等待一张相机卡并同步一次
@@ -306,6 +308,8 @@ def watch_once(
         full_hash: 强制对所有照片计算完整 SHA-256
         verify_sample: 本次滚动校验数量；``None`` 使用配置
         dry_run: 只扫描和分类，不哈希、不上传
+        sync_func: 同步函数注入点；``None`` 使用默认的
+            :func:`snapsync.app.runner.run`，便于测试替换
 
     Returns:
         进程退出码：0 成功、1 同步失败、2 配置/环境错误、3 等待超时、
@@ -355,9 +359,10 @@ def watch_once(
 
     logger.info("开始同步: %s", candidate)
     result: SyncResult
+    sync = sync_func if sync_func is not None else cast(Callable[..., SyncResult], run)
     try:
         with _sync_lock(config):
-            result = run(
+            result = sync(
                 mount_point=candidate,
                 config=config,
                 policy=policy,

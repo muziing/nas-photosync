@@ -209,6 +209,18 @@ class TestWatchDetection:
             dry_run=False,
         )
 
+    def test_sync_func_injection_avoids_patch(self, watch_config, clock, card):
+        """通过 sync_func 注入同步函数，避免 patch 模块全局变量"""
+        sync_mock = MagicMock(return_value=success_result(card))
+        with (
+            patch("snapsync.sync.watch.list_candidate_mounts", return_value=[card]),
+            patch("snapsync.sync.watch._is_valid_card", return_value=True),
+        ):
+            assert watch.watch_once(watch_config, sync_func=sync_mock) == 0
+
+        sync_mock.assert_called_once()
+        assert sync_mock.call_args.kwargs["mount_point"] == card
+
     def test_card_inserted_after_start(self, watch_config, clock, card):
         """启动时无卡，插入后识别并同步"""
         with (

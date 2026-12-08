@@ -7,7 +7,6 @@ from __future__ import annotations
 import hashlib
 import logging
 from contextlib import ExitStack
-from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -15,23 +14,16 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from snapsync.app.config import Config
-from snapsync.app.logging import setup_logging
 from snapsync.app.runner import run
 from snapsync.core.events import EVENT_UPLOADED, LedgerEvent, utc_now_iso
 from snapsync.core.results import SyncStatus
 from snapsync.device.lifecycle import _maybe_eject_card
-from snapsync.ledger.client import LedgerPushError
 from snapsync.media.scanner import PhotoFile
 from snapsync.platforms.cardid import CardIdentity
 from snapsync.remote.uploader import UploadResult
 from snapsync.storage.ledger_store import LedgerStore
 from snapsync.storage.manifest import CardRecord, ManifestEntry, ManifestStore
-from snapsync.sync.batch import _dedupe_by_hash, _events_from_results, _process_batch
 from snapsync.sync.cache import CachedPhoto
-from snapsync.sync.manifest_sync import (
-    _card_capacity_mismatch,
-    _is_full_hash_overdue,
-)
 
 
 def h(value: str) -> str:
@@ -60,177 +52,6 @@ def make_result(photo: PhotoFile, success: bool = True) -> UploadResult:
         taken_at=datetime(2026, 12, 1, 9, 12, 30, tzinfo=UTC),
         time_source="exif",
     )
-
-
-class TestSetupLogging:
-    """日志设置测试"""
-
-    def test_setup_logging_creates_log_file(self, tmp_path):
-        """测试日志设置创建日志文件"""
-        config_path = tmp_path / "config.yaml"
-        log_file = tmp_path / "logs" / "test.log"
-
-        config = Config(config_path=str(config_path))
-        config._config["logging"]["file"] = str(log_file)
-        config._config["logging"]["level"] = "DEBUG"
-        config._config["logging"]["max_size_mb"] = 1
-        config._config["logging"]["backup_count"] = 1
-
-        setup_logging(config)
-
-        assert log_file.parent.exists()
-
-    def test_setup_logging_with_different_levels(self, tmp_path):
-        """测试不同日志级别"""
-        config_path = tmp_path / "config.yaml"
-        log_file = tmp_path / "logs" / "test.log"
-
-        config = Config(config_path=str(config_path))
-        config._config["logging"]["file"] = str(log_file)
-        config._config["logging"]["level"] = "INFO"
-
-        setup_logging(config)
-        assert logging.getLogger().level == logging.INFO
-
-        config._config["logging"]["level"] = "WARNING"
-        setup_logging(config)
-        assert logging.getLogger().level == logging.WARNING
-
-
-class TestHelpers:
-    """辅助函数测试"""
-
-    def test_dedupe_by_hash(self, tmp_path):
-        """同一内容只保留第一次出现"""
-        first = make_photo(tmp_path, "a")
-        duplicate = make_photo(tmp_path, "a")
-        other = make_photo(tmp_path, "b")
-
-        result = _dedupe_by_hash([first, duplicate, other])
-        assert result == [first, other]
-
-    def test_events_from_results(self, tmp_path):
-        """成功结果转换为 uploaded 事件"""
-        store = LedgerStore(tmp_path / "cache.db")
-        photo = make_photo(tmp_path, "a")
-        result = make_result(photo)
-        events = _events_from_results([result], store, "host-1")
-
-        assert len(events) == 1
-        event = events[0]
-        assert event.event == EVENT_UPLOADED
-        assert event.hash == photo.content_hash
-        assert event.name == result.remote_name
-        assert event.tz == "Asia/Shanghai"
-        assert event.taken_at == "2026-12-01T09:12:30Z"
-        assert event.time_source == "exif"
-        store.close()
-
-    def test_events_from_results_skips_failure(self, tmp_path):
-        """失败结果不生成事件"""
-        store = LedgerStore(tmp_path / "cache.db")
-        photo = make_photo(tmp_path, "a")
-        result = make_result(photo, success=False)
-        assert _events_from_results([result], store, "host-1") == []
-        store.close()
-
-    def test_card_capacity_mismatch(self):
-        """同一卡片标识容量明显不同视为克隆/异常卡"""
-        record = CardRecord(
-            card_id="linux-uuid:test-card",
-            identity_source="linux_uuid",
-            reliable=True,
-            label="SD",
-            total_bytes=1000,
-            initialized=True,
-            first_seen_ts="2026-12-01T00:00:00Z",
-            last_seen_ts="2026-12-01T00:00:00Z",
-        )
-        same = CardIdentity(
-            card_id="linux-uuid:test-card",
-            source="linux_uuid",
-            reliable=True,
-            total_bytes=1000,
-        )
-        different = CardIdentity(
-            card_id="linux-uuid:test-card",
-            source="linux_uuid",
-            reliable=True,
-            total_bytes=2000,
-        )
-        assert _card_capacity_mismatch(record, same) is False
-        assert _card_capacity_mismatch(record, different) is True
-
-    def test_full_hash_overdue(self):
-        """全量哈希提醒间隔判断"""
-        assert _is_full_hash_overdue(None, 0) is False
-        assert _is_full_hash_overdue(None, 30) is True
-        assert _is_full_hash_overdue("2026-12-08T00:00:00Z", 30) is False
-        assert _is_full_hash_overdue("2020-01-01T00:00:00Z", 30) is True
-
-    def test_dedupe_skips_photo_without_hash(self, tmp_path):
-        """缺少内容哈希的照片在去重阶段被跳过"""
-        photo = make_photo(tmp_path, "a")
-        photo.content_hash = None
-        assert _dedupe_by_hash([photo]) == []
-
-    def test_events_from_results_skips_missing_hash(self, tmp_path):
-        """成功结果缺少哈希时不生成事件"""
-        store = LedgerStore(tmp_path / "cache.db")
-        photo = make_photo(tmp_path, "a")
-        photo.content_hash = None
-        assert _events_from_results([make_result(photo)], store, "host-1") == []
-        store.close()
-
-    @pytest.mark.parametrize(
-        "overrides",
-        [
-            {"remote_name": None},
-            {"tz": None},
-            {"taken_at": None},
-        ],
-    )
-    def test_events_from_results_skips_incomplete_metadata(self, tmp_path, overrides):
-        """远程名、时区或拍摄时间缺失时不生成事件"""
-        store = LedgerStore(tmp_path / "cache.db")
-        photo = make_photo(tmp_path, "a")
-        result = replace(make_result(photo), **overrides)
-        assert _events_from_results([result], store, "host-1") == []
-        store.close()
-
-    def test_events_from_results_strips_aware_exif_timezone(self, tmp_path):
-        """带时区的 EXIF 时间写入账本前去掉 tzinfo"""
-        store = LedgerStore(tmp_path / "cache.db")
-        photo = make_photo(tmp_path, "a")
-        photo.exif_datetime = datetime(2026, 12, 1, 17, 12, 30, tzinfo=UTC)
-        events = _events_from_results([make_result(photo)], store, "host-1")
-        assert events[0].exif_time == "2026-12-01T17:12:30"
-        store.close()
-
-    def test_process_batch_handles_ledger_push_error(self, tmp_path):
-        """账本推送失败时仍返回上传统计"""
-        photo = make_photo(tmp_path, "a")
-        uploader = MagicMock()
-        uploader.upload_files_detailed.return_value = [make_result(photo)]
-        resolver = MagicMock()
-        resolver.batch_resolve_timezones.return_value = {0: "Asia/Shanghai"}
-        store = LedgerStore(tmp_path / "cache.db")
-        ledger = MagicMock()
-        ledger.append.side_effect = LedgerPushError("ledger down")
-
-        success, fail = _process_batch(
-            [photo],
-            uploader,
-            MagicMock(),
-            resolver,
-            store,
-            ledger,
-            "host-1",
-            1,
-        )
-
-        assert (success, fail) == (1, 0)
-        store.close()
 
 
 @pytest.fixture
