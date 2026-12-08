@@ -1,0 +1,262 @@
+# SnapSync 架构说明
+
+> 文档类型：架构说明
+> 状态：重构后当前实现
+> 适用平台：Linux / Windows
+> 相关文档：
+> [`README.md`](../README.md)、
+> [`docs/ledger-design.md`](ledger-design.md)、
+> [`docs/card-detection-design.md`](card-detection-design.md)、
+> [`docs/watch-mode-design.md`](watch-mode-design.md)、
+> [`docs/fast-skip-design.md`](fast-skip-design.md)
+
+---
+
+## 1. 重构目标
+
+SnapSync 早期将所有模块平铺在 `src/snapsync/` 顶层，随着功能增加出现：
+
+- `main.py` 同时承担装配、编排、清单策略、卸载和异常映射；
+- `cli.py` 同时承担参数解析、命令实现、输出格式化和运行时装配；
+- EXIF 解析、SQLite 连接参数、大小写不敏感路径查找等逻辑重复；
+- 测试通过大量 patch 模块全局变量与实现强绑定；
+- 设备识别与媒体处理之间的依赖方向不清晰。
+
+重构按“变化原因”划分包，目标是：
+
+- 单文件职责单一，主流程可读；
+- 依赖方向清晰，平台差异集中在 `platforms/`；
+- 同步流程可注入依赖，测试不再依赖模块全局变量；
+- 测试目录与源码包镜像，文件、类、函数命名对齐；
+- CLI、配置文件、账本格式、清单格式和退出码保持兼容。
+
+---
+
+## 2. 当前目录结构
+
+```text
+src/snapsync/
+├── __init__.py                 # 版本号与 console_scripts 入口
+├── __main__.py                 # python -m snapsync
+│
+├── app/                        # 进程级装配
+│   ├── config.py               # 配置加载、默认值、校验与路径派生
+│   ├── logging.py              # 日志初始化
+│   ├── runtime.py              # 唯一组件装配点：build_runtime / build_sync_deps
+│   └── runner.py               # run() 公共门面：配置→日志→依赖→流水线
+│
+├── cli/                        # 用户接口层
+│   ├── __init__.py             # main() 与命令分发
+│   ├── parser.py               # 参数解析
+│   ├── decorators.py           # 操作锁装饰器
+│   ├── output.py               # status/inspect 输出
+│   └── commands/
+│       ├── sync.py             # sync / watch / inspect
+│       ├── ledger.py           # status / ledger pull,import,export / rebuild
+│       └── maintenance.py      # reconcile / audit / restore / ignore
+│
+├── core/                       # 无 I/O 的模型与常量
+│   ├── events.py               # 账本事件模型、事件常量、UTC 时间
+│   └── results.py              # SyncResult / SyncStatus
+│
+├── platforms/                  # 操作系统差异
+│   ├── audio.py                # 提示音
+│   ├── locking.py              # 操作锁（接收锁文件 Path）
+│   ├── disk.py                 # SSD/介质类型检测
+│   ├── cardid.py               # 卡片稳定标识
+│   └── mounts.py               # 候选挂载点枚举
+│
+├── device/                     # 相机卡与设备生命周期
+│   ├── cardcheck.py            # CardVerdict / inspect_card / 识别策略
+│   ├── detector.py             # 挂载、卸载、挂载点查找
+│   └── lifecycle.py            # udev 挂载点重试、按策略卸载
+│
+├── media/                      # 照片内容与元数据
+│   ├── exif.py                 # 统一 EXIF 时间/型号/GPS 解析
+│   ├── paths.py                # 大小写不敏感路径查找
+│   ├── scanner.py              # 扫描、哈希、EXIF enrich
+│   ├── renamer.py              # 重命名与原始文件名提取
+│   └── timezone.py             # 时区推断
+│
+├── storage/                    # 本地 SQLite
+│   ├── sqlite.py               # 统一连接、PRAGMA、损坏备份
+│   ├── ledger_store.py         # 账本缓存（原 database.py）
+│   └── manifest.py             # 卡片清单
+│
+├── ledger/                     # NAS 只追加账本
+│   └── client.py               # LedgerClient / 路径 / 迁移导入
+│
+├── remote/                     # 远程传输
+│   ├── __init__.py             # RemoteBackend / SSHConfig / SSHBackend / LocalBackend
+│   └── uploader.py             # NASUploader（接收 SSHConfig）
+│
+└── sync/                       # 同步编排
+    ├── pipeline.py             # SyncRequest / SyncDeps / SyncPipeline
+    ├── batch.py                # 去重、时区、事件、批次上传
+    ├── manifest_sync.py        # 扫描结果→清单写入策略
+    ├── fastskip.py             # 已知照片快速跳过分类
+    ├── cache.py                # 本地 SSD 缓存
+    └── watch.py                # watch 单次流程
+```
+
+---
+
+## 3. 依赖方向
+
+```text
+core
+  ↑
+platforms
+  ↑
+media ──→ core, platforms
+device ─→ core, media, platforms
+storage → core
+remote ─→ core
+ledger ─→ core, storage, remote
+sync ───→ core, platforms, media, device, storage, remote, ledger
+app ────→ 以上全部（组合根）
+cli ────→ app, sync
+```
+
+约束：
+
+- `core/` 不导入任何 `snapsync.*` 模块。
+- `storage/` 不导入 `ledger/`、`sync/`、`cli/`。
+- `media/` 不导入 `device/`；设备识别通过 `media/exif.py`、`media/paths.py`
+  使用媒体能力。
+- `sync/pipeline.py` 不创建配置、不初始化日志、不装配真实组件；这些由
+  `app/runner.py` 与 `app/runtime.py` 完成。
+- `sync/watch.py` 提供 `sync_func` 注入点，测试和未来的多卡队列可替换同步函数。
+- 只有 `app/runtime.py` 可以同时依赖所有组件。
+
+---
+
+## 4. 关键设计决策
+
+### 4.1 同步流水线
+
+`SyncPipeline` 按阶段拆分：
+
+```text
+_resolve_mount
+_prepare_ledger
+_identify_card
+_build_plan
+_verify_samples
+_hash_candidates
+_upload
+```
+
+统一出口负责：
+
+- 未预期异常转换为 `SyncStatus.ERROR`；
+- 已识别相机卡时按策略卸载；
+- 关闭清单与本地缓存。
+
+`SyncDeps` 通过工厂延迟创建 `LedgerStore`、`LedgerClient` 和
+`ManifestStore`，保持非相机卡场景不访问 NAS 的行为。
+
+### 4.2 运行时装配
+
+`app/runtime.py` 是唯一的配置到组件映射点：
+
+- `build_ssh_config`
+- `build_ledger_paths`
+- `build_uploader`
+- `build_sync_deps`
+- `build_runtime`
+
+`app/runner.py` 只做参数校验、配置加载、日志初始化、依赖装配和流水线调用。
+
+### 4.3 CLI
+
+`cli/__init__.py` 只保留 `main()` 和命令分发；参数、输出、锁装饰器和命令实现
+分别位于独立模块。命令按业务域分组，避免单文件继续膨胀。
+
+### 4.4 去重与收敛
+
+- EXIF 时间、型号与 GPS 解析统一在 `media/exif.py`。
+- SQLite 连接、PRAGMA 与损坏备份统一在 `storage/sqlite.py`。
+- 大小写不敏感路径查找统一在 `media/paths.py`。
+- SSD 检测从缓存模块移到 `platforms/disk.py`。
+- `NASUploader` 直接接收 `SSHConfig`，不再重复构造连接参数。
+- `operation_lock` 接收锁文件路径，平台锁不再依赖 `Config`。
+- `list_candidate_mounts()` 不再接收未使用的配置参数。
+
+### 4.5 平台模块边界
+
+`platforms/mounts.py` 与 `platforms/cardid.py` 仍在一个文件内包含 Linux/Windows
+分支。当前两处逻辑规模有限、共享常量与辅助函数，继续拆分带来的测试 patch
+成本高于收益，因此保留为单一平台适配模块；`platforms/disk.py` 已独立。
+
+---
+
+## 5. 测试结构
+
+测试目录镜像源码包：
+
+```text
+tests/
+├── conftest.py
+├── test_entrypoint.py
+├── app/
+├── cli/
+├── core/
+├── device/
+├── integration/
+├── ledger/
+├── media/
+├── platforms/
+├── remote/
+├── storage/
+└── sync/
+```
+
+约定：
+
+- 一个源码模块对应一个 `test_<module>.py`；边缘用例放在同目录的
+  `test_<module>_edge.py`，不再使用全局 `test_edge_cases.py`。
+- 类名对应被测类或函数组，例如 `TestLedgerStore`、`TestSyncPipelineDeps`。
+- 集成测试放在 `tests/integration/`。
+- 测试使用 `--import-mode=importlib` 与 `pythonpath = ["src"]`，不再修改
+  `sys.path`。
+- `SyncPipeline` 支持通过 `SyncDeps` 注入替身，新增 `tests/sync/test_pipeline_deps.py`。
+- `watch_once` 支持 `sync_func` 注入，减少对模块全局变量的 patch。
+
+---
+
+## 6. 重构阶段记录
+
+| 阶段 | 内容 | 提交 |
+|---|---|---|
+| 0 | 基线、pytest 配置、移除 `sys.path` hack | `666e209` |
+| 1 | 源码包拆分、测试目录镜像、`python -m snapsync` | `666e209` |
+| 2 | 同步流水线、批次/清单/生命周期拆分、运行时统一装配 | `955f861` |
+| 3 | CLI 参数、输出、装饰器和命令模块拆分 | `d00772e` |
+| 4 | 测试拆分、依赖注入覆盖、watch 注入点 | `acd3968` |
+| 5 | EXIF/SQLite/路径去重、SSD 检测、上传器与锁解耦 | `0ab2cba` |
+| 6 | 架构文档、文档路径同步、覆盖率门禁 | 当前阶段 |
+
+---
+
+## 7. 开发约定
+
+- 新增同步阶段时优先在 `SyncPipeline` 中增加私有方法，不在 `app/runner.py`
+  写业务逻辑。
+- 新增平台能力放到 `platforms/`，不要在 `sync/` 中直接判断 `sys.platform`。
+- 新增本地 SQLite 存储使用 `storage/sqlite.connect()`，不要重复 PRAGMA。
+- 新增 EXIF/GPS 解析放到 `media/exif.py`。
+- 新增 CLI 子命令在 `cli/commands/` 对应域模块实现，并在 `cli/parser.py` 注册。
+- 修改模块位置时同步更新 `tests/` 的镜像路径与 patch 目标。
+
+## 8. 验证命令
+
+```bash
+uv run pytest
+uv run ruff check .
+uv run ruff format --check src tests
+uv run mypy src
+uv build
+```
+
+当前覆盖率门禁为 85%，实际覆盖率约 89%。

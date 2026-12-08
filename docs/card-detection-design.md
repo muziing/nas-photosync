@@ -707,7 +707,7 @@ ACTION=="add", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", \
 [Service]
 Type=oneshot
 ExecStartPre=/bin/sleep 2
-ExecStart=/path/to/snapsync/.venv/bin/python -m snapsync.main sync --udev %i
+ExecStart=/path/to/snapsync/.venv/bin/python -m snapsync sync --udev %i
 User=@RUN_USER@
 Group=@RUN_GROUP@
 ```
@@ -1019,7 +1019,7 @@ found.000
 
 ### 10.1 本地识别提前
 
-当前 `main.run()` 的顺序是：
+当前 `app.runner.run()` 的顺序是：
 
 ```text
 检查 known_hosts

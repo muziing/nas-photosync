@@ -46,6 +46,9 @@ addopts = [
     "--cov-report=html",
 ]
 
+[tool.coverage.report]
+fail_under = 85
+
 [tool.mypy]
 python_version = "3.12"
 strict = true

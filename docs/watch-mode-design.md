@@ -237,7 +237,7 @@ cli.cmd_watch
        ├─ mounts.list_candidate_mounts
        ├─ detector.SDCardDetector
        ├─ locking.operation_lock
-       └─ main.run
+       └─ app.runner.run
             ├─ remote / uploader
             ├─ scanner / renamer / timezone_resolver
             ├─ ledger / database

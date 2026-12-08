@@ -386,7 +386,7 @@ $LASTEXITCODE
 
 ```powershell
 cd D:\SnapSync\SnapSync-win
-uv run python -c "import time; from snapsync.config import Config; from snapsync.locking import operation_lock; c=Config(r'D:\SnapSync\snapsync-win-test\config.yaml'); ctx=operation_lock(c); ctx.__enter__(); print('locked'); time.sleep(20); ctx.__exit__(None,None,None)"
+uv run python -c "import time; from snapsync.app.config import Config; from snapsync.platforms.locking import operation_lock; c=Config(r'D:\SnapSync\snapsync-win-test\config.yaml'); ctx=operation_lock(c.lock_path); ctx.__enter__(); print('locked'); time.sleep(20); ctx.__exit__(None,None,None)"
 ```
 
 看到 `locked` 后，在窗口 B 中立即运行：

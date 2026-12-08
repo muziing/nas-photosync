@@ -455,7 +455,7 @@ class SyncResult:
         """0 表示同步完成（含无照片），1 表示失败"""
 ```
 
-`main.run()` 草案：
+`app.runner.run()` 草案：
 
 ```python
 def run(
@@ -1151,7 +1151,7 @@ def watch_once(
 
 - 完成内容：
   - 新增 `results.py`：`SyncStatus` 覆盖成功、无照片、非相机卡、挂载点缺失、NAS 不可达、主机密钥缺失、上传失败与未预期错误；`SyncResult` 保存上传/失败计数、消息与挂载点，`exit_code` 将 `SUCCESS` / `NO_PHOTOS` 映射为 0，其余映射为 1；
-  - `main.run()` 改为返回 `SyncResult`，新增 keyword-only 参数 `mount_point` 与 `require_photos`，并校验 `device_name` 与 `mount_point` 互斥；显式挂载点不再调用 `find_mount_point()`；
+  - `app.runner.run()` 改为返回 `SyncResult`，新增 keyword-only 参数 `mount_point` 与 `require_photos`，并校验 `device_name` 与 `mount_point` 互斥；显式挂载点不再调用 `find_mount_point()`；
   - 同步主流程所有返回路径（主机密钥缺失、账本拉取失败、挂载点缺失、非相机卡、空卡、无新照片、NAS 不可达、上传失败、成功）均映射为明确状态；未预期异常记录日志并返回 `ERROR`；
   - 卸载改为统一在 `finally` 中执行，只要已识别为相机卡就按 `sd_card.eject_after_sync` 策略处理，避免早退跳过；新增 `_maybe_eject_card()`，`auto` 仅尝试 udisksctl，`always` 允许 `sudo umount` 回退，`never` 不操作；
   - `detector.detect_camera_sd_card()` 增加 `require_photos` 参数，默认保持 udev 语义；`False` 时只检查 `DCIM` 与容量，空卡可进入后续流程；
@@ -1189,7 +1189,7 @@ def watch_once(
   - 轮询未发现卡时只记录一次“等待 SD 卡插入...”，避免刷屏；时间通过 `_monotonic()` / `_sleep()` 封装，便于测试注入假时钟；
   - `cli.py` 增加 `watch` 子命令与 `--timeout`、`--interval`、`--mount-point`、`--no-eject`，并支持 `--config` 放在子命令前后；
   - `config.py` 增加 `WatchSettings` 与 `watch_settings()`，校验轮询间隔、稳定等待、超时和 `mount_roots`；新增 `override_eject_after_sync()` 供 `--no-eject` 使用；
-  - `main.run()` 增加 keyword-only 参数 `config: Config | None`，使 watch 传入已加载配置，避免重新读取文件导致内存内的卸载覆盖丢失（见决策 D-11）；
+  - `app.runner.run()` 增加 keyword-only 参数 `config: Config | None`，使 watch 传入已加载配置，避免重新读取文件导致内存内的卸载覆盖丢失（见决策 D-11）；
   - `README.md` 增加 watch 模式配置、命令示例、单次语义与退出码表，并更新项目结构。
 - 修改文件：`src/snapsync/watch.py`（新增）、`src/snapsync/cli.py`、`src/snapsync/config.py`、`src/snapsync/main.py`、`README.md`、`tests/test_watch.py`（新增）、`tests/test_cli.py`、`tests/test_config.py`、`docs/watch-mode-tracking.md`。
 - 测试结果：`uv sync` 通过；`uv run pytest -q` 为 336 passed, 3 skipped；`uv run ruff check src tests` 通过；`uv run ruff format --check src tests` 通过；`uv run mypy src` 通过。

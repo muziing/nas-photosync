@@ -745,13 +745,13 @@ snapsync ignore <hash>          # 忽略某个哈希
 snapsync ignore --path FILE     # 按本地文件路径计算哈希并忽略
 ```
 
-`python -m snapsync.main <device>` 的旧用法仍然可用；新部署应使用显式 `sync`：
+`python -m snapsync <device>` 的旧用法仍然可用；新部署应使用显式 `sync`：
 
 ```ini
-ExecStart=@PROJECT_DIR@/.venv/bin/python -m snapsync.main sync %i
+ExecStart=@PROJECT_DIR@/.venv/bin/python -m snapsync sync %i
 ```
 
-`python -m snapsync.main` 会把 CLI 返回码通过 `SystemExit` 传给 systemd/udev，失败不会被伪装成成功。
+`python -m snapsync` 会把 CLI 返回码通过 `SystemExit` 传给 systemd/udev，失败不会被伪装成成功。
 
 ### 11.2 配置示例
 
@@ -891,7 +891,7 @@ sudo systemctl start snapsync-audit.service
 - `LocalBackend` 模拟 NAS 的集成流程；
 - 重复同步、删除后同步、`restore`、`ignore`、`audit --hash`、`rebuild`；
 - 本地锁的非阻塞和阻塞行为；
-- `python -m snapsync.main` 的退出码透传。
+- `python -m snapsync` 的退出码透传。
 
 运行：
 

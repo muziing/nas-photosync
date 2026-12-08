@@ -593,35 +593,26 @@ sudo scripts/uninstall-timers.sh
 
 ## 项目结构
 
+完整的包职责、依赖方向和测试约定见
+[`docs/architecture.md`](docs/architecture.md)。
+
 ```
 SnapSync/
 ├── src/
 │   └── snapsync/
-│       ├── __init__.py              # 包初始化
-│       ├── main.py                  # 同步主流程
-│       ├── watch.py                 # 本地 watch 单次流程
-│       ├── results.py               # 同步结果与退出码
-│       ├── cli.py                   # 命令行子命令
-│       ├── runtime.py               # 运行时组件构建
-│       ├── config.py                # 配置管理
-│       ├── detector.py              # SD卡检测入口和挂载点查找
-│       ├── cardcheck.py             # DCF/JPG/RAW/EXIF 内容识别
-│       ├── mounts.py                # Linux/Windows 候选挂载点发现
-│       ├── cardid.py                # SD 卡稳定标识（UUID/卷序列号）
-│       ├── manifest.py              # 本地卡片清单与滚动校验状态
-│       ├── fastskip.py              # 已知照片快速跳过分类器
-│       ├── scanner.py               # 文件扫描和 SHA-256
-│       ├── events.py                # 账本事件模型
-│       ├── ledger.py                # 账本拉取/推送/迁移
-│       ├── remote.py                # SSH/SFTP 远程后端
-│       ├── database.py              # 本地 SQLite 缓存
-│       ├── locking.py               # 本地操作锁（flock）
-│       ├── renamer.py               # 文件重命名
-│       ├── cache.py                 # 本地 SSD 缓存
-│       ├── timezone_resolver.py     # GPS时区推断（不落盘）
-│       ├── uploader.py              # NAS上传（逐文件结果）
-│       └── audio.py                 # 音频提示
-├── tests/                           # 测试代码
+│       ├── __init__.py              # 包初始化与 console_scripts 入口
+│       ├── __main__.py              # python -m snapsync
+│       ├── app/                     # 配置、日志、运行时装配、同步门面
+│       ├── cli/                     # 参数解析、输出、命令实现
+│       ├── core/                    # 事件模型与同步结果
+│       ├── platforms/               # 平台差异：音频、锁、磁盘、卡标识、挂载点
+│       ├── device/                  # 相机卡识别、检测与设备生命周期
+│       ├── media/                   # EXIF、扫描、路径、重命名、时区
+│       ├── storage/                 # SQLite 连接、账本缓存、卡片清单
+│       ├── ledger/                  # NAS 只追加账本客户端
+│       ├── remote/                  # SSH/SFTP 远程后端与上传器
+│       └── sync/                    # 同步流水线、快速跳过、缓存、watch
+├── tests/                           # 与源码包镜像的测试目录
 ├── scripts/                         # 管理脚本
 │   ├── 99-snapsync.rules            # udev 规则
 │   ├── snapsync-trigger@.service    # udev 触发的 systemd 服务模板
@@ -643,6 +634,7 @@ SnapSync/
 │       ├── setup-win-e2e.ps1        # 创建隔离测试环境
 │       └── run-win-smoke.ps1        # 运行 Windows 自动化冒烟检查
 ├── docs/
+│   ├── architecture.md              # 当前包结构、依赖方向与测试约定
 │   ├── ledger-design.md             # 账本、恢复与定时维护设计
 │   ├── fast-skip-design.md          # 已知照片快速跳过设计
 │   ├── watch-mode-design.md         # 本地 watch 模式功能设计
