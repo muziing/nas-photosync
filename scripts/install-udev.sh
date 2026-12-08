@@ -41,9 +41,9 @@ echo "安装完成！"
 echo "=========================================="
 echo
 echo "下一步操作："
-echo "1. 拔出当前插入的 USB 读卡器"
+echo "1. 拔出当前插入的相机 SD 卡或读卡器"
 echo "2. 等待 3 秒"
-echo "3. 重新插入 USB 读卡器"
+echo "3. 重新插入相机 SD 卡或读卡器"
 echo "4. 观察日志：sudo journalctl -u snapsync-trigger@* -f"
 echo
 echo "或者运行测试脚本验证："

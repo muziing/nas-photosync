@@ -15,19 +15,13 @@ nas:
   strict_host_key_checking: true
   batch_mode: true
 
-sd_card:
-  mount_point: "__TEST_ROOT__/SD_CARD"
-  photo_pattern: "DSC_*.JPG"
-  min_size_gb: 0
-  max_size_gb: 100000
+storage:
   eject_after_sync: "never"
 
 watch:
   poll_interval_sec: 0.5
   settle_sec: 1.0
   timeout_sec: 0
-  mount_roots: []
-  include_fixed_drives: false
 
 ledger:
   remote_path: "__REMOTE_ROOT__/ledger"

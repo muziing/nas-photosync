@@ -76,4 +76,4 @@ echo "现在开始监控 udev 事件（按 Ctrl+C 停止）..."
 echo "请拔出并重新插入 USB 读卡器..."
 echo
 echo "----------------------------------------"
-udevadm monitor --environment --udev | grep --line-buffered -E "(ID_FS_TYPE=exfat|ID_FS_TYPE=vfat|ID_VENDOR=Genesys|ID_MODEL=SD_Card)" || true
+udevadm monitor --environment --udev | grep --line-buffered -E "(ID_FS_TYPE=exfat|ID_FS_TYPE=vfat|ID_FS_TYPE=ntfs|ID_DRIVE_FLASH_SD=1|KERNEL=mmcblk)" || true

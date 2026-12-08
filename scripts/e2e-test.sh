@@ -80,10 +80,8 @@ real_path, test_path, sd_path, tmp_dir, remote_root = sys.argv[1:]
 with open(real_path, encoding="utf-8") as handle:
     config = yaml.safe_load(handle)
 
-config.setdefault("sd_card", {})
-config["sd_card"]["mount_point"] = sd_path
-config["sd_card"]["min_size_gb"] = 0
-config["sd_card"]["max_size_gb"] = 100000
+config.setdefault("storage", {})
+config["storage"]["eject_after_sync"] = "auto"
 
 config.setdefault("nas", {})
 config["nas"]["remote_path"] = f"{remote_root}/photos"
@@ -118,7 +116,7 @@ echo
 echo -e "${GREEN}[3/7] 第一次同步...${NC}"
 echo "----------------------------------------"
 cd "$PROJECT_DIR"
-"$VENV_PY" -m snapsync.main --config "$TEST_CONFIG" sync 2>&1 | tee "$TMP_DIR/sync1.log" || true
+"$VENV_PY" -m snapsync.main --config "$TEST_CONFIG" sync --mount-point "$MOCK_SD_DIR" 2>&1 | tee "$TMP_DIR/sync1.log" || true
 grep -q "上传完成: 成功 3, 失败 0" "$TMP_DIR/sync1.log"
 echo "----------------------------------------"
 echo
@@ -132,7 +130,7 @@ fi
 echo "删除: $FIRST_REMOTE_FILE"
 ssh_test "rm -f '$FIRST_REMOTE_FILE'"
 
-"$VENV_PY" -m snapsync.main --config "$TEST_CONFIG" sync 2>&1 | tee "$TMP_DIR/sync2.log" || true
+"$VENV_PY" -m snapsync.main --config "$TEST_CONFIG" sync --mount-point "$MOCK_SD_DIR" 2>&1 | tee "$TMP_DIR/sync2.log" || true
 grep -q "没有新照片需要上传" "$TMP_DIR/sync2.log"
 echo "删除后再次同步没有重传，符合预期"
 echo
@@ -166,7 +164,7 @@ echo "恢复哈希: $MISSING_HASH"
 "$VENV_PY" -m snapsync.main --config "$TEST_CONFIG" restore "$MISSING_HASH" 2>&1 | tee "$TMP_DIR/restore.log" || true
 grep -q "已写入 1 个 forgotten 事件" "$TMP_DIR/restore.log"
 
-"$VENV_PY" -m snapsync.main --config "$TEST_CONFIG" sync 2>&1 | tee "$TMP_DIR/sync3.log" || true
+"$VENV_PY" -m snapsync.main --config "$TEST_CONFIG" sync --mount-point "$MOCK_SD_DIR" 2>&1 | tee "$TMP_DIR/sync3.log" || true
 grep -q "上传完成: 成功 1, 失败 0" "$TMP_DIR/sync3.log"
 echo "restore 后重新上传 1 张，符合预期"
 
@@ -184,7 +182,7 @@ touch -d "2024-01-15 10:30:04" "$MOCK_SD_DIR/DCIM/100NIKON/DSC_0004.JPG"
     2>&1 | tee "$TMP_DIR/ignore.log" || true
 grep -q "已忽略:" "$TMP_DIR/ignore.log"
 
-"$VENV_PY" -m snapsync.main --config "$TEST_CONFIG" sync 2>&1 | tee "$TMP_DIR/sync4.log" || true
+"$VENV_PY" -m snapsync.main --config "$TEST_CONFIG" sync --mount-point "$MOCK_SD_DIR" 2>&1 | tee "$TMP_DIR/sync4.log" || true
 grep -q "没有新照片需要上传" "$TMP_DIR/sync4.log"
 echo "ignore 后未上传，符合预期"
 

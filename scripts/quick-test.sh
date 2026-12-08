@@ -36,23 +36,26 @@ else
     exit 1
 fi
 
-# 3. 检查当前 USB 存储设备
-echo "[3/5] 检查 USB 存储设备..."
-DEVICE_COUNT=$(lsblk -d -n -o NAME,TRAN | grep usb | wc -l)
+# 3. 检查当前 USB / mmc 存储设备
+echo "[3/5] 检查 USB / 内置 mmc 存储设备..."
+DEVICE_COUNT=$(lsblk -d -n -o NAME,TRAN | grep -E "(usb|mmc)" | wc -l)
 if [ "$DEVICE_COUNT" -gt 0 ]; then
-    echo "  ✓ 发现 $DEVICE_COUNT 个 USB 存储设备"
-    lsblk -d -n -o NAME,SIZE,MODEL,TRAN | grep usb | sed 's/^/    /'
+    echo "  ✓ 发现 $DEVICE_COUNT 个候选存储设备"
+    lsblk -d -n -o NAME,SIZE,MODEL,TRAN | grep -E "(usb|mmc)" | sed 's/^/    /'
 else
-    echo "  ✗ 未发现 USB 存储设备"
-    echo "  请插入 USB 读卡器后重试"
+    echo "  ✗ 未发现 USB 或 mmc 存储设备"
+    echo "  请插入相机 SD 卡后重试"
     exit 1
 fi
 
 # 4. 检查设备详情
 echo "[4/5] 检查设备详情..."
-DEVICE=$(lsblk -d -n -o NAME,TRAN | grep usb | head -1 | awk '{print $1}')
+DEVICE=$(lsblk -d -n -o NAME,TRAN | grep -E "(usb|mmc)" | head -1 | awk '{print $1}')
 if [ -n "$DEVICE" ]; then
-    PARTITION="${DEVICE}1"
+    case "$DEVICE" in
+        mmcblk*) PARTITION="${DEVICE}p1" ;;
+        *) PARTITION="${DEVICE}1" ;;
+    esac
     if [ -b "/dev/$PARTITION" ]; then
         echo "  ✓ 设备分区: /dev/$PARTITION"
         FSTYPE=$(lsblk -n -o FSTYPE /dev/$PARTITION | head -1)
@@ -105,9 +108,9 @@ echo
 echo "1. 打开日志监控（新终端窗口）："
 echo "   sudo journalctl -u snapsync-trigger@* -f"
 echo
-echo "2. 拔出 USB 读卡器，等待 3 秒"
+echo "2. 拔出相机 SD 卡或读卡器，等待 3 秒"
 echo
-echo "3. 重新插入 USB 读卡器"
+echo "3. 重新插入相机 SD 卡或读卡器"
 echo
 echo "4. 观察日志输出，确认 SnapSync 自动运行"
 echo
