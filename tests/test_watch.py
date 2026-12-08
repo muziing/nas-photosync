@@ -286,11 +286,12 @@ class TestWatchDetection:
             patch(
                 "snapsync.watch.run",
                 return_value=success_result(card),
-            ),
+            ) as run_mock,
         ):
             assert watch.watch_once(watch_config, mount_point=card) == 0
 
         list_mock.assert_not_called()
+        assert run_mock.call_args.kwargs["policy"] == "manual"
 
 
 class TestWatchLockAndResults:

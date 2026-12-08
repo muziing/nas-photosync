@@ -105,26 +105,29 @@ def _preflight(config: Config) -> bool:
 def _is_valid_card(
     detector: SDCardDetector,
     mount_point: Path,
+    *,
+    policy: str = "balanced",
 ) -> bool:
     """
     使用 watch 语义判断路径是否为相机卡
 
-    不要求卡内已有照片，只检查 ``DCIM`` 与容量。
-
     Args:
         detector: SD 卡检测器
         mount_point: 待检查路径
+        policy: ``balanced``（自动枚举）或 ``manual``（显式路径）
 
     Returns:
         是否为有效相机卡
     """
-    return detector.detect_camera_sd_card(mount_point, policy="balanced")
+    return detector.detect_camera_sd_card(mount_point, policy=policy)
 
 
 def _scan_candidates(
     config: Config,
     detector: SDCardDetector,
     mount_point: Path | None,
+    *,
+    policy: str = "balanced",
 ) -> list[Path]:
     """
     扫描当前有效候选卡
@@ -133,23 +136,28 @@ def _scan_candidates(
         config: 配置对象
         detector: SD 卡检测器
         mount_point: 显式挂载点；非 ``None`` 时只检查该路径
+        policy: 识别策略
 
     Returns:
         已排序的有效挂载点列表；显式挂载点无效时为空
     """
     if mount_point is not None:
-        if _is_valid_card(detector, mount_point):
+        if _is_valid_card(detector, mount_point, policy=policy):
             return [mount_point]
         return []
 
     candidates = list_candidate_mounts(config)
-    return [path for path in candidates if _is_valid_card(detector, path)]
+    return [
+        path for path in candidates if _is_valid_card(detector, path, policy=policy)
+    ]
 
 
 def _confirm_settle(
     detector: SDCardDetector,
     mount_point: Path,
     settle_sec: float,
+    *,
+    policy: str = "balanced",
 ) -> bool:
     """
     等待挂载稳定后再次确认候选卡
@@ -158,6 +166,7 @@ def _confirm_settle(
         detector: SD 卡检测器
         mount_point: 候选挂载点
         settle_sec: 稳定等待秒数
+        policy: 识别策略
 
     Returns:
         二次确认是否仍为有效相机卡
@@ -165,7 +174,7 @@ def _confirm_settle(
     if settle_sec > 0:
         logger.info("等待 %.1f 秒确认挂载稳定: %s", settle_sec, mount_point)
         _sleep(settle_sec)
-    return _is_valid_card(detector, mount_point)
+    return _is_valid_card(detector, mount_point, policy=policy)
 
 
 def _wait_for_card(
@@ -176,6 +185,7 @@ def _wait_for_card(
     timeout: float,
     interval: float,
     settle_sec: float,
+    policy: str = "balanced",
 ) -> Path | None:
     """
     轮询等待有效相机卡
@@ -187,6 +197,7 @@ def _wait_for_card(
         timeout: 超时秒数；``0`` 表示无限等待
         interval: 轮询间隔秒数
         settle_sec: 首次识别后的稳定等待秒数
+        policy: 识别策略
 
     Returns:
         已通过稳定确认的挂载点；超时未找到时返回 ``None``
@@ -198,13 +209,18 @@ def _wait_for_card(
     waiting_logged = False
 
     while True:
-        candidates = _scan_candidates(config, detector, mount_point)
+        candidates = _scan_candidates(
+            config,
+            detector,
+            mount_point,
+            policy=policy,
+        )
         if candidates:
             chosen = candidates[0]
             for ignored in candidates[1:]:
                 logger.info("忽略其他候选卡: %s", ignored)
             logger.info("检测到相机卡: %s", chosen)
-            if _confirm_settle(detector, chosen, settle_sec):
+            if _confirm_settle(detector, chosen, settle_sec, policy=policy):
                 return chosen
             logger.info("稳定等待期间卡已拔出或无效，继续等待")
             waiting_logged = False
@@ -317,6 +333,7 @@ def watch_once(
         return 2
 
     detector = SDCardDetector()
+    policy = "manual" if mount_point is not None else "balanced"
 
     try:
         candidate = _wait_for_card(
@@ -326,6 +343,7 @@ def watch_once(
             timeout=wait_timeout,
             interval=poll_interval,
             settle_sec=settings.settle_sec,
+            policy=policy,
         )
     except KeyboardInterrupt:
         logger.info("用户中断，退出 watch")
@@ -342,7 +360,7 @@ def watch_once(
             result = run(
                 mount_point=candidate,
                 config=config,
-                policy="balanced",
+                policy=policy,
                 full_hash=full_hash,
                 verify_sample=verify_sample,
                 dry_run=dry_run,
