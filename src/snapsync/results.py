@@ -53,6 +53,7 @@ class SyncResult:
         failed: 上传失败的照片数量
         message: 便于日志或用户阅读的说明
         mount_point: 本次处理的挂载点；未识别到相机卡时为 ``None``
+        benign: 是否按“良性跳过”处理；为 ``True`` 时退出码为 0
     """
 
     status: SyncStatus
@@ -60,6 +61,7 @@ class SyncResult:
     failed: int = 0
     message: str = ""
     mount_point: Path | None = None
+    benign: bool = False
 
     @property
     def exit_code(self) -> int:
@@ -69,6 +71,8 @@ class SyncResult:
         Returns:
             ``0`` 表示同步完成（含无照片、空卡），``1`` 表示失败
         """
+        if self.benign:
+            return 0
         return 0 if self.status in _SUCCESS_STATUSES else 1
 
     @property

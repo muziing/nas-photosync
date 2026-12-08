@@ -141,15 +141,7 @@ def integration_env(tmp_path, monkeypatch):
             "segment_max_events": 100,
         }
     )
-    config._config["sd_card"].update(
-        {
-            "mount_point": str(mount_root),
-            "photo_pattern": "DSC_*.JPG",
-            "min_size_gb": 0,
-            "max_size_gb": 100000,
-            "eject_after_sync": "auto",
-        }
-    )
+    config._config["storage"] = {"eject_after_sync": "auto"}
     config._config["database"]["path"] = str(tmp_path / "cache.db")
     config._config["logging"]["file"] = str(tmp_path / "logs" / "snapsync.log")
     config._config["logging"]["level"] = "INFO"
@@ -165,8 +157,6 @@ def integration_env(tmp_path, monkeypatch):
             "poll_interval_sec": 0.01,
             "settle_sec": 0,
             "timeout_sec": 0,
-            "mount_roots": [str(mount_root)],
-            "include_fixed_drives": False,
         }
     )
     config.save()
@@ -180,6 +170,8 @@ def integration_env(tmp_path, monkeypatch):
     # Windows 实机上如果插着真实 SD 卡，盘符枚举会混入 E:\ 等真实卷；
     # 集成测试必须只扫描临时 mount_root，避免访问真实卡。
     monkeypatch.setattr(mounts, "IS_WINDOWS", False)
+    monkeypatch.setattr(mounts, "_list_linux_volumes", lambda: [])
+    monkeypatch.setattr(mounts, "_default_linux_roots", lambda: [mount_root.parent])
 
     # 账本走本地后端，避免真实 SSH
     monkeypatch.setattr(main, "SSHBackend", lambda _config: LocalBackend(nas_root))
@@ -385,11 +377,7 @@ class TestWatchIntegration:
 
     def test_status_not_blocked_while_watch_waits(self, integration_env, monkeypatch):
         """watch 空闲等待时不持有操作锁，``status`` 可立即执行"""
-        empty_root = integration_env["mount_root"] / "empty"
-        empty_root.mkdir()
         config = integration_env["config"]
-        config._config["watch"]["mount_roots"] = [str(empty_root)]
-        config.save()
 
         started = threading.Event()
         stop = threading.Event()

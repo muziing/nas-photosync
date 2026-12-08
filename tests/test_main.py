@@ -236,15 +236,17 @@ class TestHelpers:
 
 
 @pytest.fixture
-def mock_config(tmp_path):
+def mock_config(tmp_path, monkeypatch):
     """创建测试配置"""
     config_path = tmp_path / "config.yaml"
     config = Config(config_path=str(config_path))
 
-    config._config["sd_card"]["mount_point"] = str(tmp_path / "sd_card")
-    config._config["sd_card"]["photo_pattern"] = "DSC_*.JPG"
-    config._config["sd_card"]["min_size_gb"] = 1
-    config._config["sd_card"]["max_size_gb"] = 1000
+    card_root = tmp_path / "sd_card"
+    config.card_root = card_root
+    monkeypatch.setattr(
+        "snapsync.main.list_candidate_mounts",
+        lambda _config: [config.card_root],
+    )
     config._config["database"]["path"] = str(tmp_path / "cache.db")
     config._config["ledger"]["local_dir"] = str(tmp_path / "ledger")
     config._config["ledger"]["outbox_dir"] = str(tmp_path / "outbox")
@@ -280,7 +282,7 @@ class TestRun:
 
     def test_run_no_sd_card(self, mock_config, tmp_path):
         """没有 SD 卡时播放失败音"""
-        mock_config._config["sd_card"]["mount_point"] = str(tmp_path / "nonexistent")
+        mock_config.card_root = tmp_path / "nonexistent"
         patches = self._patch_common(mock_config)
         with (
             patches[0],
@@ -359,7 +361,7 @@ class TestRun:
 
     def _prepare_fast_skip_card(self, mock_config, tmp_path):
         """构造一张已建立清单的模拟 SD 卡"""
-        card_root = Path(mock_config.sd_card["mount_point"])
+        card_root = Path(mock_config.card_root)
         dcim = card_root / "DCIM" / "100NZ502"
         dcim.mkdir(parents=True)
         photo_path = dcim / "DSC_0001.JPG"
@@ -455,7 +457,7 @@ class TestRun:
 
     def test_run_uses_l1_ledger_metadata(self, mock_config, tmp_path):
         """L1 命中时只读取 EXIF 头，不计算完整哈希"""
-        card_root = Path(mock_config.sd_card["mount_point"])
+        card_root = Path(mock_config.card_root)
         dcim = card_root / "DCIM" / "101NZ502"
         dcim.mkdir(parents=True)
         photo_path = dcim / "DSC_0001.JPG"
@@ -640,7 +642,7 @@ class TestRun:
 
     def test_run_dry_run_does_not_create_manifest(self, mock_config, tmp_path):
         """清单不存在时，dry-run 不创建空清单文件"""
-        card_root = Path(mock_config.sd_card["mount_point"])
+        card_root = Path(mock_config.card_root)
         dcim = card_root / "DCIM" / "100NZ502"
         dcim.mkdir(parents=True)
         (dcim / "DSC_0001.JPG").write_bytes(b"dry-run-photo")
@@ -794,8 +796,9 @@ class TestRun:
             assert result.failed == 1
             assert result.exit_code == 1
 
-    def test_run_ledger_pull_failure(self, mock_config):
+    def test_run_ledger_pull_failure(self, mock_config, tmp_path):
         """账本拉取失败时终止"""
+        photo = make_photo(tmp_path, "a")
         patches = self._patch_common(mock_config)
         with (
             patches[0],
@@ -808,6 +811,11 @@ class TestRun:
             patches[4],
             patches[5],
             patches[6],
+            patch(
+                "snapsync.main.SDCardDetector.detect_camera_sd_card",
+                return_value=True,
+            ),
+            patch("snapsync.main.PhotoScanner.scan_directory", return_value=[photo]),
             patch("snapsync.main.AudioNotifier") as notifier,
         ):
             result = run()
@@ -898,8 +906,8 @@ class TestRunResults:
         with pytest.raises(ValueError):
             run(device_name="sda1", mount_point=tmp_path / "sd")
 
-    def test_require_photos_flag_forwarded_to_detector(self, mock_config, tmp_path):
-        """run(require_photos=False) 会传给检测器"""
+    def test_policy_forwarded_to_detector(self, mock_config, tmp_path):
+        """run(policy=...) 会传给检测器"""
         with ExitStack() as stack:
             _enter_common_patches(stack, mock_config)
             detect = stack.enter_context(
@@ -910,9 +918,13 @@ class TestRunResults:
             )
             stack.enter_context(patch("snapsync.main.AudioNotifier"))
 
-            result = run(mount_point=tmp_path / "sd", require_photos=False)
+            result = run(
+                mount_point=tmp_path / "sd",
+                policy="strict",
+            )
 
-        assert detect.call_args.kwargs["require_photos"] is False
+        assert detect.call_args.kwargs["policy"] == "strict"
+        assert result.status is SyncStatus.NOT_CAMERA_CARD
         assert result.status is SyncStatus.NOT_CAMERA_CARD
 
     def test_nas_connection_failure_returns_error_result(self, mock_config, tmp_path):
@@ -952,12 +964,22 @@ class TestRunResults:
         assert result.exit_code == 1
         unmount.assert_called_once()
 
-    def test_host_key_missing_returns_error_result(self, mock_config):
+    def test_host_key_missing_returns_error_result(self, mock_config, tmp_path):
         """known_hosts 缺少主机密钥时返回 HOST_KEY_MISSING"""
+        photo = make_photo(tmp_path, "a")
         with ExitStack() as stack:
             _enter_common_patches(stack, mock_config)
             stack.enter_context(
                 patch("snapsync.main.SSHConfig.check_known_host", return_value=False)
+            )
+            stack.enter_context(
+                patch(
+                    "snapsync.main.SDCardDetector.detect_camera_sd_card",
+                    return_value=True,
+                )
+            )
+            stack.enter_context(
+                patch("snapsync.main.PhotoScanner.scan_directory", return_value=[photo])
             )
             stack.enter_context(patch("snapsync.main.AudioNotifier"))
 
@@ -995,7 +1017,7 @@ class TestRunResults:
 
     def _run_with_eject_policy(self, config: Config, policy: str):
         """在无照片路径上运行一次同步，返回卸载 mock"""
-        config._config["sd_card"]["eject_after_sync"] = policy
+        config._config["storage"]["eject_after_sync"] = policy
         with ExitStack() as stack:
             _enter_common_patches(stack, config)
             stack.enter_context(
@@ -1035,7 +1057,7 @@ class TestRunResults:
         """卸载失败只记录 warning，不抛出异常"""
         detector = MagicMock()
         detector.unmount_sd_card.return_value = False
-        mock_config._config["sd_card"]["eject_after_sync"] = "auto"
+        mock_config._config["storage"]["eject_after_sync"] = "auto"
 
         with caplog.at_level(logging.WARNING):
             _maybe_eject_card(mock_config, detector, tmp_path)
@@ -1083,6 +1105,7 @@ class TestRunResults:
                     return_value=None,
                 )
             )
+            stack.enter_context(patch("snapsync.main.UDEV_MOUNT_RETRY_TIMEOUT", 0.0))
             stack.enter_context(patch("snapsync.main.AudioNotifier"))
 
             result = run(device_name="sda1")
@@ -1090,11 +1113,17 @@ class TestRunResults:
         assert result.status is SyncStatus.MOUNT_NOT_FOUND
         assert result.exit_code == 1
 
-    def test_run_accepts_loaded_config(self, mock_config):
+    def test_run_accepts_loaded_config(self, mock_config, tmp_path):
         """传入 config 时不再重新读取配置文件"""
+        photo = make_photo(tmp_path, "a")
         with (
             patch("snapsync.main.Config") as config_cls,
             patch("snapsync.main.SSHConfig.check_known_host", return_value=False),
+            patch(
+                "snapsync.main.SDCardDetector.detect_camera_sd_card",
+                return_value=True,
+            ),
+            patch("snapsync.main.PhotoScanner.scan_directory", return_value=[photo]),
             patch("snapsync.main.AudioNotifier"),
         ):
             result = run(config=mock_config)
@@ -1102,12 +1131,74 @@ class TestRunResults:
         config_cls.assert_not_called()
         assert result.status is SyncStatus.HOST_KEY_MISSING
 
+    def test_non_camera_does_not_touch_nas(self, mock_config, tmp_path):
+        """本地识别失败时不得访问 NAS"""
+        with ExitStack() as stack:
+            _enter_common_patches(stack, mock_config)
+            detect = stack.enter_context(
+                patch(
+                    "snapsync.main.SDCardDetector.detect_camera_sd_card",
+                    return_value=False,
+                )
+            )
+            check_host = stack.enter_context(
+                patch("snapsync.main.SSHConfig.check_known_host")
+            )
+            pull = stack.enter_context(patch("snapsync.main.LedgerClient.pull"))
+            notifier = stack.enter_context(patch("snapsync.main.AudioNotifier"))
+
+            result = run(mount_point=tmp_path / "usb")
+
+        assert result.status is SyncStatus.NOT_CAMERA_CARD
+        assert result.exit_code == 1
+        detect.assert_called_once()
+        check_host.assert_not_called()
+        pull.assert_not_called()
+        notifier.return_value.play_failure.assert_called_once()
+
+    def test_udev_non_camera_is_benign_and_silent(self, mock_config, tmp_path):
+        """udev 模式非相机卡退出 0 且不响铃"""
+        with ExitStack() as stack:
+            _enter_common_patches(stack, mock_config)
+            stack.enter_context(
+                patch(
+                    "snapsync.main.SDCardDetector.detect_camera_sd_card",
+                    return_value=False,
+                )
+            )
+            notifier = stack.enter_context(patch("snapsync.main.AudioNotifier"))
+
+            result = run(mount_point=tmp_path / "usb", udev_mode=True)
+
+        assert result.status is SyncStatus.NOT_CAMERA_CARD
+        assert result.exit_code == 0
+        notifier.return_value.play_failure.assert_not_called()
+
+    def test_udev_mount_not_found_is_benign(self, mock_config):
+        """udev 模式挂载点消失退出 0 且不响铃"""
+        with ExitStack() as stack:
+            _enter_common_patches(stack, mock_config)
+            stack.enter_context(
+                patch(
+                    "snapsync.main.SDCardDetector.find_mount_point",
+                    return_value=None,
+                )
+            )
+            stack.enter_context(patch("snapsync.main.UDEV_MOUNT_RETRY_TIMEOUT", 0.0))
+            notifier = stack.enter_context(patch("snapsync.main.AudioNotifier"))
+
+            result = run(device_name="sda1", udev_mode=True)
+
+        assert result.status is SyncStatus.MOUNT_NOT_FOUND
+        assert result.exit_code == 0
+        notifier.return_value.play_failure.assert_not_called()
+
     def test_run_rejects_config_and_config_path(self, mock_config):
         """config 与 config_path 不能同时指定"""
         with pytest.raises(ValueError):
             run(config=mock_config, config_path="/tmp/other.yaml")
 
-    def test_run_logs_outbox_and_ledger_progress(self, mock_config, caplog):
+    def test_run_logs_outbox_and_ledger_progress(self, mock_config, tmp_path, caplog):
         """outbox 重试与账本拉取有进展时记录日志"""
         with ExitStack() as stack:
             # 避免 setup_logging 清空 caplog 依赖的根日志 handler
@@ -1119,10 +1210,20 @@ class TestRunResults:
             stack.enter_context(
                 patch("snapsync.main.LedgerClient.pull", return_value=3)
             )
+            photo = make_photo(tmp_path, "a")
             stack.enter_context(
                 patch(
                     "snapsync.main.SDCardDetector.detect_camera_sd_card",
-                    return_value=False,
+                    return_value=True,
+                )
+            )
+            stack.enter_context(
+                patch("snapsync.main.PhotoScanner.scan_directory", return_value=[photo])
+            )
+            stack.enter_context(
+                patch(
+                    "snapsync.main.PhotoScanner.calculate_hashes",
+                    return_value=[photo],
                 )
             )
             stack.enter_context(patch("snapsync.main.AudioNotifier"))

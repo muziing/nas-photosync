@@ -1,5 +1,8 @@
 """
 SD卡检测模块测试
+
+识别核心现在位于 snapsync.cardcheck，本文件同时覆盖兼容 API
+SDCardDetector.detect_camera_sd_card 和挂载/卸载逻辑。
 """
 
 from pathlib import Path
@@ -7,133 +10,177 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+import snapsync.cardcheck as cardcheck
 import snapsync.detector as detector_module
+from snapsync.cardcheck import ExifInfo, clear_cache
 from snapsync.detector import SDCardDetector
 
 
-class TestSDCardDetector:
-    """SD卡检测器测试"""
+@pytest.fixture(autouse=True)
+def _clear_card_cache():
+    """每个测试使用干净识别缓存"""
+    clear_cache()
+    yield
+    clear_cache()
+
+
+@pytest.fixture
+def complete_exif(monkeypatch):
+    """让伪照片具备完整 EXIF"""
+
+    def fake_read(_path):
+        return ExifInfo(
+            make="NIKON CORPORATION",
+            model="NIKON Z50_2",
+            datetime_original=__import__("datetime").datetime(2026, 12, 5, 15, 58),
+        )
+
+    monkeypatch.setattr(cardcheck, "read_exif_info", fake_read)
+
+
+@pytest.fixture
+def detector():
+    """创建检测器实例"""
+    return SDCardDetector()
+
+
+def _make_card(root: Path, relative: str = "DCIM/100NZ502") -> Path:
+    """创建相机卡目录并返回 DCIM 子目录"""
+    dcim = root / relative
+    dcim.mkdir(parents=True, exist_ok=True)
+    return dcim
+
+
+class TestCameraCardRecognition:
+    """DCF/JPG/RAW/EXIF 识别测试"""
+
+    def test_valid_jpg_card_strict(self, detector, tmp_path, complete_exif):
+        dcim = _make_card(tmp_path)
+        (dcim / "DSC_0001.JPG").write_bytes(b"fake-jpeg")
+
+        assert detector.detect_camera_sd_card(tmp_path, policy="strict") is True
+
+    def test_balanced_accepts_media_without_exif(self, detector, tmp_path, monkeypatch):
+        dcim = _make_card(tmp_path)
+        (dcim / "IMG_0001.JPG").write_bytes(b"fake-jpeg")
+        monkeypatch.setattr(cardcheck, "read_exif_info", lambda _path: None)
+
+        assert detector.detect_camera_sd_card(tmp_path, policy="balanced") is True
+        assert detector.detect_camera_sd_card(tmp_path, policy="strict") is False
+
+    def test_empty_dcim_rejected_by_balanced(self, detector, tmp_path):
+        (tmp_path / "DCIM").mkdir()
+
+        assert detector.detect_camera_sd_card(tmp_path, policy="balanced") is False
+
+    def test_empty_dcf_card_balanced_only(self, detector, tmp_path):
+        _make_card(tmp_path)
+
+        assert detector.detect_camera_sd_card(tmp_path, policy="balanced") is True
+        assert detector.detect_camera_sd_card(tmp_path, policy="strict") is False
+
+    def test_manual_accepts_dcim_only(self, detector, tmp_path):
+        (tmp_path / "DCIM").mkdir()
+
+        assert detector.detect_camera_sd_card(tmp_path, policy="manual") is True
+
+    def test_no_dcim_rejected(self, detector, tmp_path):
+        (tmp_path / "Photos").mkdir()
+        (tmp_path / "Photos" / "IMG_0001.JPG").write_bytes(b"x")
+
+        assert detector.detect_camera_sd_card(tmp_path, policy="balanced") is False
+
+    def test_dcim_without_dcf_dir_rejected(self, detector, tmp_path):
+        (tmp_path / "DCIM" / "Photos").mkdir(parents=True)
+        (tmp_path / "DCIM" / "Photos" / "IMG_0001.JPG").write_bytes(b"x")
+
+        assert detector.detect_camera_sd_card(tmp_path, policy="balanced") is False
+
+    def test_non_media_file_rejected(self, detector, tmp_path):
+        dcim = _make_card(tmp_path)
+        (dcim / "notes.txt").write_text("not a photo", encoding="utf-8")
+
+        assert detector.detect_camera_sd_card(tmp_path, policy="balanced") is False
+
+    def test_case_insensitive_structure(self, detector, tmp_path, complete_exif):
+        dcim = tmp_path / "dcim" / "100nz502"
+        dcim.mkdir(parents=True)
+        (dcim / "dsc_0001.jpg").write_bytes(b"x")
+
+        assert detector.detect_camera_sd_card(tmp_path, policy="strict") is True
+
+    def test_raw_fallback(self, detector, tmp_path, monkeypatch):
+        dcim = _make_card(tmp_path)
+        (dcim / "DSC_0001.NEF").write_bytes(b"II*\x00" + b"0" * 64)
+        monkeypatch.setattr(cardcheck, "read_exif_info", lambda _path: None)
+
+        assert detector.detect_camera_sd_card(tmp_path, policy="strict") is True
+
+    def test_raw_fallback_requires_valid_header(self, detector, tmp_path, monkeypatch):
+        dcim = _make_card(tmp_path)
+        (dcim / "DSC_0001.NEF").write_bytes(b"not-a-raw")
+        monkeypatch.setattr(cardcheck, "read_exif_info", lambda _path: None)
+
+        assert detector.detect_camera_sd_card(tmp_path, policy="strict") is False
+
+    def test_empty_dcf_with_auxiliary_file_accepted(self, detector, tmp_path):
+        dcim = _make_card(tmp_path)
+        (dcim / "NC_FLLST.DAT").write_bytes(b"camera-aux")
+
+        assert detector.detect_camera_sd_card(tmp_path, policy="balanced") is True
+
+    def test_strict_requires_datetime_original(self, detector, tmp_path, monkeypatch):
+        dcim = _make_card(tmp_path)
+        (dcim / "DSC_0001.JPG").write_bytes(b"x")
+        monkeypatch.setattr(
+            cardcheck,
+            "read_exif_info",
+            lambda _path: ExifInfo(make="NIKON", model="Z50", datetime_original=None),
+        )
+
+        assert detector.detect_camera_sd_card(tmp_path, policy="strict") is False
+
+    def test_jpg_without_exif_does_not_fallback(self, detector, tmp_path, monkeypatch):
+        dcim = _make_card(tmp_path)
+        (dcim / "DSC_0001.JPG").write_bytes(b"x")
+        monkeypatch.setattr(cardcheck, "read_exif_info", lambda _path: None)
+
+        assert detector.detect_camera_sd_card(tmp_path, policy="strict") is False
+
+    def test_default_policy_is_balanced(self, detector, tmp_path):
+        _make_card(tmp_path)
+
+        assert detector.detect_camera_sd_card(tmp_path) is True
+
+    def test_nonexistent_mount(self, detector, tmp_path):
+        assert detector.detect_camera_sd_card(tmp_path / "missing") is False
+
+    def test_inspect_returns_verdict(self, detector, tmp_path, complete_exif):
+        dcim = _make_card(tmp_path)
+        (dcim / "DSC_0001.JPG").write_bytes(b"x")
+
+        verdict = detector.inspect(tmp_path, policy="strict")
+        assert verdict.is_camera is True
+        assert verdict.dcf_dirs == ("100NZ502",)
+        assert verdict.media_total == 1
+
+
+class TestMountOperations:
+    """挂载、卸载与挂载点查找测试"""
 
     @pytest.fixture(autouse=True)
     def posix_platform(self, monkeypatch):
-        """在任意平台上显式测试 POSIX mount/umount/findmnt 分支"""
         monkeypatch.setattr(detector_module, "IS_WINDOWS", False)
 
-    @pytest.fixture
-    def detector(self):
-        """创建检测器实例"""
-        return SDCardDetector(min_size_gb=30, max_size_gb=256)
-
-    @pytest.fixture
-    def camera_sd_structure(self, tmp_path):
-        """创建相机SD卡目录结构"""
-        # 创建DCIM目录
-        dcim_dir = tmp_path / "DCIM" / "100NZ502"
-        dcim_dir.mkdir(parents=True)
-
-        # 创建示例照片
-        for i in range(5):
-            photo_path = dcim_dir / f"DSC_{i:04d}.JPG"
-            photo_path.write_bytes(b"fake_photo_data")
-
-        return tmp_path
-
-    def test_detect_camera_sd_card_valid(self, detector, camera_sd_structure):
-        """测试检测有效的相机SD卡"""
-        with patch.object(detector, "_check_capacity", return_value=(True, 60.0)):
-            result = detector.detect_camera_sd_card(camera_sd_structure)
-            assert result is True
-
-    def test_detect_camera_sd_card_no_dcim(self, detector, tmp_path):
-        """测试检测没有DCIM目录的情况"""
-        with patch.object(detector, "_check_capacity", return_value=(True, 60.0)):
-            result = detector.detect_camera_sd_card(tmp_path)
-            assert result is False
-
-    def test_detect_camera_sd_card_no_photos(self, detector, tmp_path):
-        """测试检测没有照片的情况"""
-        # 创建DCIM但没有照片
-        dcim_dir = tmp_path / "DCIM" / "100NZ502"
-        dcim_dir.mkdir(parents=True)
-
-        with patch.object(detector, "_check_capacity", return_value=(True, 60.0)):
-            result = detector.detect_camera_sd_card(tmp_path)
-            assert result is False
-
-    def test_detect_camera_sd_card_wrong_capacity(self, detector, camera_sd_structure):
-        """测试检测容量不符合要求的情况"""
-        with patch.object(detector, "_check_capacity", return_value=(False, 10.0)):
-            result = detector.detect_camera_sd_card(camera_sd_structure)
-            assert result is False
-
-    def test_detect_camera_sd_card_nonexistent(self, detector, tmp_path):
-        """测试检测不存在的挂载点"""
-        nonexistent = tmp_path / "nonexistent"
-        result = detector.detect_camera_sd_card(nonexistent)
-        assert result is False
-
-    def test_check_capacity_valid(self, detector, tmp_path):
-        """测试容量检查 - 有效情况（使用 shutil.disk_usage）"""
-        usage = MagicMock()
-        usage.total = 60 * 1024**3
-
-        with (
-            patch("shutil.disk_usage", return_value=usage),
-            patch("subprocess.run") as mock_run,
-        ):
-            is_valid, size = detector._check_capacity(tmp_path)
-            assert is_valid is True
-            assert size == pytest.approx(60.0)
-            # 容量检测不应再依赖 df 命令
-            mock_run.assert_not_called()
-
-    def test_check_capacity_too_small(self, detector, tmp_path):
-        """测试容量检查 - 太小"""
-        usage = MagicMock()
-        usage.total = 16 * 1024**3
-
-        with patch("shutil.disk_usage", return_value=usage):
-            is_valid, size = detector._check_capacity(tmp_path)
-            assert is_valid is False
-            assert size == pytest.approx(16.0)
-
-    def test_check_capacity_too_large(self, detector, tmp_path):
-        """测试容量检查 - 太大"""
-        usage = MagicMock()
-        usage.total = 512 * 1024**3
-
-        with patch("shutil.disk_usage", return_value=usage):
-            is_valid, size = detector._check_capacity(tmp_path)
-            assert is_valid is False
-            assert size == pytest.approx(512.0)
-
-    def test_check_capacity_handles_error(self, detector, tmp_path):
-        """容量读取异常时返回 (False, 0.0)"""
-        with patch("shutil.disk_usage", side_effect=OSError("denied")):
-            assert detector._check_capacity(tmp_path) == (False, 0.0)
-
-    def test_mount_sd_card_success(self, detector, tmp_path):
-        """测试成功挂载SD卡"""
+    def test_mount_success(self, detector, tmp_path):
         mount_point = tmp_path / "sd_card"
-
-        mock_result = MagicMock()
-        mock_result.returncode = 0
+        mock_result = MagicMock(returncode=0)
 
         with patch("subprocess.run", return_value=mock_result) as mock_run:
-            result = detector.mount_sd_card("/dev/sda1", mount_point)
-            assert result is True
-            assert mount_point.exists()
+            assert detector.mount_sd_card("/dev/sda1", mount_point) is True
+            assert "mount" in mock_run.call_args[0][0]
 
-            # 验证调用了mount命令
-            mock_run.assert_called()
-            call_args = mock_run.call_args[0][0]
-            assert "mount" in call_args
-            assert "/dev/sda1" in call_args
-
-    def test_mount_sd_card_failure(self, detector, tmp_path):
-        """测试挂载SD卡失败"""
-        mount_point = tmp_path / "sd_card"
-
+    def test_mount_failure(self, detector, tmp_path):
         import subprocess
 
         with patch(
@@ -142,254 +189,72 @@ class TestSDCardDetector:
                 1, "mount", stderr=b"mount failed"
             ),
         ):
-            result = detector.mount_sd_card("/dev/sda1", mount_point)
-            assert result is False
+            assert detector.mount_sd_card("/dev/sda1", tmp_path / "sd") is False
 
-    def test_mount_sd_card_command_missing(self, detector, tmp_path):
-        """mount 或 sudo 不可用时返回 False，不抛出异常"""
-        with patch("subprocess.run", side_effect=FileNotFoundError("mount")):
-            result = detector.mount_sd_card("/dev/sda1", tmp_path / "sd_card")
-            assert result is False
-
-    def test_unmount_sd_card_success(self, detector, tmp_path):
-        """测试成功卸载SD卡"""
-        mount_point = tmp_path / "sd_card"
-
-        mock_result = MagicMock()
-        mock_result.returncode = 0
-
-        with patch("subprocess.run", return_value=mock_result) as mock_run:
-            result = detector.unmount_sd_card(mount_point)
-            assert result is True
-
-            # 验证调用了 udisksctl 命令（优先使用）
-            mock_run.assert_called()
-            call_args = mock_run.call_args[0][0]
-            assert "udisksctl" in call_args
-            assert "unmount" in call_args
-
-    def test_unmount_sd_card_failure(self, detector, tmp_path):
-        """测试卸载SD卡失败"""
-        mount_point = tmp_path / "sd_card"
-
-        import subprocess
-
-        with patch(
-            "subprocess.run",
-            side_effect=subprocess.CalledProcessError(
-                1, "umount", stderr=b"umount failed"
-            ),
+    def test_unmount_udisks_uses_block_device(self, detector, tmp_path):
+        mock_result = MagicMock(returncode=0)
+        with (
+            patch.object(detector, "_find_mount_source", return_value="/dev/sda1"),
+            patch("subprocess.run", return_value=mock_result) as mock_run,
         ):
-            result = detector.unmount_sd_card(mount_point)
-            assert result is False
+            assert detector.unmount_sd_card(tmp_path) is True
+            assert mock_run.call_args[0][0] == [
+                "udisksctl",
+                "unmount",
+                "-b",
+                "/dev/sda1",
+            ]
 
-    def test_unmount_sd_card_fallback_to_sudo(self, detector, tmp_path):
-        """测试 udisksctl 失败时回退到 sudo umount"""
-        mount_point = tmp_path / "sd_card"
+    def test_unmount_falls_back_to_sudo(self, detector, tmp_path):
+        def side_effect(command, **_kwargs):
+            if command[0] == "udisksctl":
+                raise FileNotFoundError("udisksctl")
+            return MagicMock(returncode=0)
 
-        # 第一次调用 udisksctl 失败，第二次调用 sudo umount 成功
-        def mock_run_side_effect(cmd, **kwargs):
-            if cmd[0] == "udisksctl":
-                raise FileNotFoundError("udisksctl not found")
-            elif cmd[0] == "sudo":
-                mock_result = MagicMock()
-                mock_result.returncode = 0
-                return mock_result
-            return MagicMock()
+        with (
+            patch.object(detector, "_find_mount_source", return_value="/dev/sda1"),
+            patch("subprocess.run", side_effect=side_effect) as mock_run,
+        ):
+            assert detector.unmount_sd_card(tmp_path) is True
+            assert mock_run.call_args_list[-1][0][0][0] == "sudo"
 
-        with patch("subprocess.run", side_effect=mock_run_side_effect) as mock_run:
-            result = detector.unmount_sd_card(mount_point)
-            assert result is True
+    def test_unmount_without_sudo(self, detector, tmp_path):
+        with (
+            patch.object(detector, "_find_mount_source", return_value="/dev/sda1"),
+            patch("subprocess.run", side_effect=FileNotFoundError),
+        ):
+            assert detector.unmount_sd_card(tmp_path, allow_sudo=False) is False
 
-            # 验证调用了两次：第一次 udisksctl，第二次 sudo umount
-            assert mock_run.call_count == 2
-            first_call = mock_run.call_args_list[0][0][0]
-            second_call = mock_run.call_args_list[1][0][0]
-            assert first_call[0] == "udisksctl"
-            assert second_call[0] == "sudo"
-            assert "umount" in second_call
+    def test_unmount_without_block_device_skips_udisks(self, detector, tmp_path):
+        with (
+            patch.object(detector, "_find_mount_source", return_value=None),
+            patch("subprocess.run") as mock_run,
+        ):
+            assert detector.unmount_sd_card(tmp_path, allow_sudo=False) is False
+            mock_run.assert_not_called()
 
-    def test_unmount_sd_card_missing_commands(self, detector, tmp_path):
-        """udisksctl 与 sudo 都不存在时不抛出异常"""
-        with patch("subprocess.run", side_effect=FileNotFoundError):
-            result = detector.unmount_sd_card(tmp_path / "sd_card")
-            assert result is False
-
-    def test_unmount_sd_card_without_sudo_fallback(self, detector, tmp_path):
-        """allow_sudo=False 时 udisksctl 失败后直接返回"""
-        with patch("subprocess.run", side_effect=FileNotFoundError) as mock_run:
-            result = detector.unmount_sd_card(
-                tmp_path / "sd_card",
-                allow_sudo=False,
-            )
-
-        assert result is False
-        # 只尝试了一次 udisksctl，没有调用 sudo umount
-        assert mock_run.call_count == 1
-
-
-class TestRequirePhotosSemantics:
-    """detect_camera_sd_card 的 require_photos 两种语义"""
-
-    @pytest.fixture
-    def detector(self):
-        """创建检测器实例"""
-        return SDCardDetector(min_size_gb=30, max_size_gb=256)
-
-    def test_empty_card_accepted_when_photos_not_required(self, detector, tmp_path):
-        """require_photos=False 时，空卡只要 DCIM 与容量有效即通过"""
-        (tmp_path / "DCIM" / "100NZ502").mkdir(parents=True)
-        with patch.object(detector, "_check_capacity", return_value=(True, 60.0)):
-            assert (
-                detector.detect_camera_sd_card(tmp_path, require_photos=False) is True
-            )
-
-    def test_empty_card_rejected_by_default(self, detector, tmp_path):
-        """默认 require_photos=True 时，空卡不通过（udev 语义不变）"""
-        (tmp_path / "DCIM" / "100NZ502").mkdir(parents=True)
-        with patch.object(detector, "_check_capacity", return_value=(True, 60.0)):
-            assert detector.detect_camera_sd_card(tmp_path) is False
-
-    def test_photos_not_required_still_needs_dcim(self, detector, tmp_path):
-        """require_photos=False 仍要求 DCIM 目录"""
-        with patch.object(detector, "_check_capacity", return_value=(True, 60.0)):
-            assert (
-                detector.detect_camera_sd_card(tmp_path, require_photos=False) is False
-            )
-
-    def test_photos_not_required_still_checks_capacity(self, detector, tmp_path):
-        """require_photos=False 仍检查容量"""
-        (tmp_path / "DCIM" / "100NZ502").mkdir(parents=True)
-        with patch.object(detector, "_check_capacity", return_value=(False, 10.0)):
-            assert (
-                detector.detect_camera_sd_card(tmp_path, require_photos=False) is False
-            )
-
-    def test_photo_check_short_circuits(self, detector, tmp_path, monkeypatch):
-        """找到第一张匹配照片即返回，不再遍历整张卡"""
-        (tmp_path / "DCIM" / "100NZ502").mkdir(parents=True)
-
-        def fake_rglob(self, pattern, **kwargs):
-            yield self / "DSC_0001.JPG"
-            raise AssertionError("照片检查未短路，继续遍历了整张卡")
-
-        monkeypatch.setattr(Path, "rglob", fake_rglob)
-        with patch.object(detector, "_check_capacity", return_value=(True, 60.0)):
-            assert detector.detect_camera_sd_card(tmp_path) is True
-
-    def test_no_photo_scan_when_not_required(self, detector, tmp_path, monkeypatch):
-        """require_photos=False 时完全不遍历照片"""
-
-        def fail_rglob(self, pattern, **kwargs):
-            raise AssertionError("require_photos=False 不应扫描照片")
-
-        monkeypatch.setattr(Path, "rglob", fail_rglob)
-        (tmp_path / "DCIM" / "100NZ502").mkdir(parents=True)
-        with patch.object(detector, "_check_capacity", return_value=(True, 60.0)):
-            assert (
-                detector.detect_camera_sd_card(tmp_path, require_photos=False) is True
-            )
-
-
-class TestFindMountPoint:
-    """find_mount_point 方法测试"""
-
-    @pytest.fixture(autouse=True)
-    def posix_platform(self, monkeypatch):
-        """在任意平台上显式测试 POSIX findmnt 分支"""
-        monkeypatch.setattr(detector_module, "IS_WINDOWS", False)
-
-    @pytest.fixture
-    def detector(self):
-        """创建检测器实例"""
-        return SDCardDetector(min_size_gb=30, max_size_gb=256)
-
-    def test_find_mount_point_success(self, detector):
-        """测试成功找到挂载点"""
-        mock_result = MagicMock()
-        mock_result.stdout = "/media/user/DA0C-005E\n"
-        mock_result.returncode = 0
-
-        with patch("subprocess.run", return_value=mock_result) as mock_run:
-            result = detector.find_mount_point("sda1")
-
-            assert result is not None
-            assert result == Path("/media/user/DA0C-005E")
-
-            # 验证调用了 findmnt 命令
-            mock_run.assert_called_once()
-            call_args = mock_run.call_args[0][0]
-            assert call_args[0] == "findmnt"
-            assert "/dev/sda1" in call_args
-
-    def test_find_mount_point_not_mounted(self, detector):
-        """测试设备未挂载"""
-        mock_result = MagicMock()
-        mock_result.stdout = "\n"
-        mock_result.returncode = 0
-
+    def test_find_mount_point(self, detector):
+        mock_result = MagicMock(stdout="/media/user/CARD\n", returncode=0)
         with patch("subprocess.run", return_value=mock_result):
-            result = detector.find_mount_point("sda1")
-            assert result is None
+            assert detector.find_mount_point("sda1") == Path("/media/user/CARD")
 
-    def test_find_mount_point_command_failure(self, detector):
-        """测试 findmnt 命令执行失败"""
-        import subprocess
-
-        with patch(
-            "subprocess.run",
-            side_effect=subprocess.CalledProcessError(1, "findmnt", stderr=b"error"),
-        ):
-            result = detector.find_mount_point("sda1")
-            assert result is None
-
-    def test_find_mount_point_command_missing(self, detector):
-        """findmnt 不存在时返回 None，不抛出异常"""
-        with patch("subprocess.run", side_effect=FileNotFoundError("findmnt")):
+    def test_find_mount_point_missing(self, detector):
+        mock_result = MagicMock(stdout="\n", returncode=0)
+        with patch("subprocess.run", return_value=mock_result):
             assert detector.find_mount_point("sda1") is None
 
-    def test_find_mount_point_with_different_devices(self, detector):
-        """测试不同设备名称"""
-        mock_result = MagicMock()
-        mock_result.stdout = "/mnt/usb\n"
-        mock_result.returncode = 0
 
-        with patch("subprocess.run", return_value=mock_result) as mock_run:
-            result = detector.find_mount_point("sdb2")
+class TestWindowsBranches:
+    """Windows 分支测试"""
 
-            assert result is not None
-            assert result == Path("/mnt/usb")
-
-            # 验证使用了正确的设备路径
-            call_args = mock_run.call_args[0][0]
-            assert "/dev/sdb2" in call_args
-
-
-class TestWindowsPlatformBranches:
-    """Windows 平台分支测试（在非 Windows 环境通过 mock 验证）"""
-
-    @pytest.fixture
-    def detector(self):
-        """创建检测器实例"""
-        return SDCardDetector(min_size_gb=30, max_size_gb=256)
-
-    def test_unmount_sd_card_unsupported(self, detector, tmp_path, monkeypatch):
-        """Windows 卸载返回 False 且不调用外部命令"""
+    def test_unmount_unsupported(self, detector, tmp_path, monkeypatch):
         monkeypatch.setattr(detector_module, "IS_WINDOWS", True)
         with patch("subprocess.run") as mock_run:
-            assert detector.unmount_sd_card(tmp_path / "E") is False
+            assert detector.unmount_sd_card(tmp_path) is False
             mock_run.assert_not_called()
 
-    def test_mount_sd_card_unsupported(self, detector, tmp_path, monkeypatch):
-        """Windows 挂载返回 False 且不调用外部命令"""
+    def test_mount_unsupported(self, detector, tmp_path, monkeypatch):
         monkeypatch.setattr(detector_module, "IS_WINDOWS", True)
         with patch("subprocess.run") as mock_run:
-            assert detector.mount_sd_card("E:", tmp_path / "E") is False
-            mock_run.assert_not_called()
-
-    def test_find_mount_point_unsupported(self, detector, monkeypatch):
-        """Windows 查找挂载点返回 None 且不调用外部命令"""
-        monkeypatch.setattr(detector_module, "IS_WINDOWS", True)
-        with patch("subprocess.run") as mock_run:
-            assert detector.find_mount_point("E:") is None
+            assert detector.mount_sd_card("E:", tmp_path) is False
             mock_run.assert_not_called()

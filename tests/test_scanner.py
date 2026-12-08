@@ -16,7 +16,7 @@ class TestPhotoScanner:
     @pytest.fixture
     def scanner(self):
         """创建扫描器实例"""
-        return PhotoScanner(photo_pattern="DSC_*.JPG")
+        return PhotoScanner()
 
     @pytest.fixture
     def sample_photos(self, tmp_path):
@@ -57,16 +57,52 @@ class TestPhotoScanner:
         photos = scanner.scan_directory(tmp_path)
         assert len(photos) == 0
 
-    def test_scan_with_wrong_pattern(self, tmp_path):
-        """测试使用错误的文件名模式"""
-        # 创建不匹配的文件
+    def test_scan_ignores_unknown_extensions(self, tmp_path):
+        """只扫描 JPG/RAW，忽略其他扩展名"""
         (tmp_path / "IMG_0001.JPG").write_bytes(b"data")
         (tmp_path / "DSC_0001.CR2").write_bytes(b"data")
+        (tmp_path / "notes.txt").write_text("not a photo", encoding="utf-8")
+        (tmp_path / "thumb.png").write_bytes(b"png")
 
-        scanner = PhotoScanner(photo_pattern="DSC_*.JPG")
-        photos = scanner.scan_directory(tmp_path)
+        photos = PhotoScanner().scan_directory(tmp_path)
 
-        assert len(photos) == 0
+        assert [item.filename for item in photos] == ["DSC_0001.CR2", "IMG_0001.JPG"]
+
+    def test_scan_raw_files_by_default(self, tmp_path):
+        """默认扫描 JPG + RAW"""
+        dcim = tmp_path / "DCIM" / "100NZ502"
+        dcim.mkdir(parents=True)
+        (dcim / "DSC_0001.JPG").write_bytes(b"jpg")
+        (dcim / "DSC_0001.NEF").write_bytes(b"raw")
+
+        photos = PhotoScanner().scan_directory(tmp_path)
+        assert [item.filename for item in photos] == ["DSC_0001.JPG", "DSC_0001.NEF"]
+
+    def test_scan_is_case_insensitive(self, tmp_path):
+        dcim = tmp_path / "DCIM" / "100NZ502"
+        dcim.mkdir(parents=True)
+        (dcim / "DSC_0001.jpg").write_bytes(b"jpg")
+
+        photos = PhotoScanner().scan_directory(tmp_path)
+        assert len(photos) == 1
+
+    def test_scan_skips_junk_directories(self, tmp_path):
+        dcim = tmp_path / "DCIM"
+        dcim.mkdir()
+        junk = dcim / "System Volume Information"
+        junk.mkdir()
+        (junk / "DSC_0001.JPG").write_bytes(b"junk")
+        (dcim / "keep.JPG").write_bytes(b"keep")
+
+        photos = PhotoScanner().scan_directory(tmp_path)
+        assert [item.filename for item in photos] == ["keep.JPG"]
+
+    def test_scan_zero_byte_file_is_ignored(self, tmp_path):
+        dcim = tmp_path / "DCIM"
+        dcim.mkdir()
+        (dcim / "DSC_0001.JPG").write_bytes(b"")
+
+        assert PhotoScanner().scan_directory(tmp_path) == []
 
     def test_calculate_sha256(self, scanner, tmp_path):
         """测试SHA-256计算"""
@@ -205,7 +241,7 @@ class TestReadExifFromPhotos:
     @pytest.fixture
     def scanner(self):
         """创建扫描器实例"""
-        return PhotoScanner(photo_pattern="DSC_*.JPG")
+        return PhotoScanner()
 
     def test_read_exif_from_photos_basic(self, scanner, tmp_path):
         """测试批量读取 EXIF 信息（无 EXIF 的假文件）"""
@@ -631,22 +667,9 @@ class TestGPSDatetime:
 class TestScanDirectoryError:
     """扫描目录错误处理测试"""
 
-    def test_scan_directory_with_stat_error(self, tmp_path):
-        """测试扫描时文件 stat 失败的情况"""
-        scanner = PhotoScanner(photo_pattern="DSC_*.JPG")
+    def test_scan_directory_with_scandir_error(self, tmp_path):
+        """目录读取失败时返回空列表，不抛出异常"""
+        scanner = PhotoScanner()
 
-        # 创建一个正常文件
-        photo_path = tmp_path / "DSC_0001.JPG"
-        photo_path.write_bytes(b"data")
-
-        # 创建一个 mock 对象模拟 stat 失败
-        bad_file = MagicMock()
-        bad_file.is_file.return_value = True
-        bad_file.stat.side_effect = OSError("Permission denied")
-        bad_file.name = "DSC_0002.JPG"
-
-        # 使用 patch 在 snapsync.scanner 模块级别 patch Path.rglob
-        with patch("snapsync.scanner.Path.rglob", return_value=[bad_file]):
-            photos = scanner.scan_directory(tmp_path)
-            # 应该跳过 stat 失败的文件，返回空列表
-            assert len(photos) == 0
+        with patch("snapsync.scanner.os.scandir", side_effect=OSError("denied")):
+            assert scanner.scan_directory(tmp_path) == []

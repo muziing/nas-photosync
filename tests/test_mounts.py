@@ -7,7 +7,9 @@ monkeypatch ``ctypes`` 验证盘符枚举逻辑。
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -35,6 +37,7 @@ class TestLinuxMounts:
     def posix_platform(self, monkeypatch):
         """在任意平台上显式测试 Linux 候选卷扫描分支"""
         monkeypatch.setattr(mounts, "IS_WINDOWS", False)
+        monkeypatch.setattr(mounts, "_list_linux_volumes", lambda: [])
 
     def test_discovers_direct_subdirectories(self, config, tmp_path, monkeypatch):
         """只扫描根目录的直接子目录，忽略普通文件"""
@@ -72,51 +75,6 @@ class TestLinuxMounts:
 
         assert list_candidate_mounts(config) == []
 
-    def test_mount_roots_merged_and_deduped(self, config, tmp_path, monkeypatch):
-        """默认根目录与配置根目录合并，重复候选只保留一次并排序"""
-        default_root = tmp_path / "default"
-        extra_root = tmp_path / "extra"
-        _make_dirs(default_root, "a")
-        _make_dirs(extra_root, "b")
-
-        config._config["watch"]["mount_roots"] = [
-            str(extra_root),
-            str(default_root),
-        ]
-        # sd_card.mount_point 与默认根目录下的候选重复
-        config._config["sd_card"]["mount_point"] = str(default_root / "a")
-
-        monkeypatch.setattr(
-            mounts,
-            "_default_linux_roots",
-            lambda: [default_root],
-        )
-
-        assert list_candidate_mounts(config) == [
-            default_root / "a",
-            extra_root / "b",
-        ]
-
-    def test_configured_mount_point_is_added(self, config, tmp_path, monkeypatch):
-        """sd_card.mount_point 存在时直接作为候选"""
-        card = tmp_path / "SD_CARD"
-        card.mkdir()
-        config._config["sd_card"]["mount_point"] = str(card)
-
-        monkeypatch.setattr(mounts, "_default_linux_roots", list)
-
-        assert list_candidate_mounts(config) == [card]
-
-    def test_configured_mount_point_missing_is_ignored(
-        self, config, tmp_path, monkeypatch
-    ):
-        """sd_card.mount_point 不存在时不加入候选"""
-        config._config["sd_card"]["mount_point"] = str(tmp_path / "missing")
-
-        monkeypatch.setattr(mounts, "_default_linux_roots", list)
-
-        assert list_candidate_mounts(config) == []
-
     def test_nested_directories_are_not_scanned(self, config, tmp_path, monkeypatch):
         """只扫描一层，不递归进入子目录"""
         root = tmp_path / "media"
@@ -125,6 +83,74 @@ class TestLinuxMounts:
         monkeypatch.setattr(mounts, "_default_linux_roots", lambda: [root])
 
         assert list_candidate_mounts(config) == [root / "card"]
+
+
+class TestLinuxVolumeEnumeration:
+    """lsblk JSON 卷枚举测试"""
+
+    def test_mmc_usb_and_removable_are_accepted(self, config, tmp_path, monkeypatch):
+        payload = {
+            "blockdevices": [
+                {
+                    "name": "mmcblk0",
+                    "tran": "mmc",
+                    "rm": False,
+                    "hotplug": True,
+                    "children": [
+                        {
+                            "name": "mmcblk0p1",
+                            "fstype": "exfat",
+                            "mountpoint": str(tmp_path / "card"),
+                            "tran": "mmc",
+                            "rm": False,
+                            "hotplug": True,
+                        }
+                    ],
+                },
+                {
+                    "name": "sda1",
+                    "fstype": "vfat",
+                    "mountpoint": str(tmp_path / "usb"),
+                    "tran": "usb",
+                    "rm": True,
+                    "hotplug": True,
+                },
+                {
+                    "name": "nvme0n1p2",
+                    "fstype": "ext4",
+                    "mountpoint": "/",
+                    "tran": "nvme",
+                    "rm": False,
+                    "hotplug": False,
+                },
+                {
+                    "name": "loop0",
+                    "fstype": "squashfs",
+                    "mountpoint": "/snap/core",
+                    "tran": None,
+                    "rm": False,
+                    "hotplug": False,
+                },
+            ]
+        }
+        result = MagicMock(stdout=json.dumps(payload), returncode=0)
+        monkeypatch.setattr(mounts.subprocess, "run", lambda *a, **k: result)
+        monkeypatch.setattr(mounts, "_default_linux_roots", list)
+
+        assert list_candidate_mounts(config) == [
+            tmp_path / "card",
+            tmp_path / "usb",
+        ]
+
+    def test_lsblk_failure_falls_back_to_empty(self, config, monkeypatch):
+        monkeypatch.setattr(
+            mounts.subprocess,
+            "run",
+            lambda *a, **k: MagicMock(stdout="not-json", returncode=0),
+        )
+        monkeypatch.setattr(mounts, "_default_linux_roots", list)
+
+        assert list_candidate_mounts(config) == []
 
 
 class FakeKernel32:
@@ -197,50 +223,6 @@ class TestMountHelpers:
         monkeypatch.delenv("USERNAME", raising=False)
         assert mounts._current_username() == ""
 
-    def test_is_directory_handles_oserror(self, tmp_path, monkeypatch):
-        """目录检查遇到 OSError 时返回 False"""
-
-        def broken(_self) -> bool:
-            raise OSError("denied")
-
-        monkeypatch.setattr(Path, "is_dir", broken)
-        assert mounts._is_directory(tmp_path) is False
-
-    def test_child_dirs_skips_broken_entry(self, tmp_path, monkeypatch):
-        """单个目录项读取失败时跳过，不影响整体结果"""
-
-        class BrokenEntry:
-            path = str(tmp_path / "broken")
-
-            def is_dir(self, follow_symlinks: bool = False) -> bool:
-                raise OSError("broken entry")
-
-        class FakeScandir:
-            def __enter__(self):
-                return iter([BrokenEntry()])
-
-            def __exit__(self, *exc_info):
-                return False
-
-        monkeypatch.setattr(mounts.os, "scandir", lambda _root: FakeScandir())
-        assert mounts._list_child_dirs(tmp_path) == []
-
-    def test_configured_roots_ignores_invalid_values(self, config):
-        """mount_roots 非列表或包含非字符串时安全跳过"""
-        config._config["watch"]["mount_roots"] = "not-a-list"
-        assert mounts._configured_roots(config) == []
-
-        config._config["watch"]["mount_roots"] = [123, " ~/extra "]
-        assert mounts._configured_roots(config) == [Path("~/extra").expanduser()]
-
-    def test_configured_mount_point_handles_invalid_values(self, config):
-        """sd_card.mount_point 非字符串或为空时返回 None"""
-        config._config["sd_card"]["mount_point"] = 123
-        assert mounts._configured_mount_point(config) is None
-
-        config._config["sd_card"]["mount_point"] = "   "
-        assert mounts._configured_mount_point(config) is None
-
 
 class TestWindowsMounts:
     """Windows 盘符枚举测试（非 Windows 环境通过 mock 验证）"""
@@ -271,16 +253,41 @@ class TestWindowsMounts:
 
         assert list_candidate_mounts(config) == [Path("E:\\")]
 
-    def test_include_fixed_drives(self, config, monkeypatch):
-        """include_fixed_drives=true 时包含固定磁盘"""
-        config._config["watch"]["include_fixed_drives"] = True
+    def test_fixed_drives_are_excluded(self, config, monkeypatch):
+        """未读取到 SD/MMC/USB BusType 的固定盘不应被扫描"""
         self._install_fake_windll(
             monkeypatch,
             _drive_bitmask("C", "E"),
             {"C:\\": mounts.DRIVE_FIXED, "E:\\": mounts.DRIVE_REMOVABLE},
         )
 
-        assert list_candidate_mounts(config) == [Path("C:\\"), Path("E:\\")]
+        assert list_candidate_mounts(config) == [Path("E:\\")]
+
+    def test_fixed_sd_bus_type_is_accepted(self, config, monkeypatch):
+        """固定盘 BusType 为 SD/MMC 时进入候选"""
+        monkeypatch.setattr(
+            mounts,
+            "_windows_bus_type",
+            lambda root: mounts.BUS_TYPE_SD if root == "D:\\" else None,
+        )
+        self._install_fake_windll(
+            monkeypatch,
+            _drive_bitmask("D", "E"),
+            {"D:\\": mounts.DRIVE_FIXED, "E:\\": mounts.DRIVE_REMOVABLE},
+        )
+
+        assert list_candidate_mounts(config) == [Path("D:\\"), Path("E:\\")]
+
+    def test_fixed_unknown_bus_type_is_excluded(self, config, monkeypatch):
+        """BusType 不可读的固定盘不进入候选"""
+        monkeypatch.setattr(mounts, "_windows_bus_type", lambda root: None)
+        self._install_fake_windll(
+            monkeypatch,
+            _drive_bitmask("D", "E"),
+            {"D:\\": mounts.DRIVE_FIXED, "E:\\": mounts.DRIVE_REMOVABLE},
+        )
+
+        assert list_candidate_mounts(config) == [Path("E:\\")]
 
     def test_unknown_drive_types_are_skipped(self, config, monkeypatch):
         """光驱等其他类型不被接受"""

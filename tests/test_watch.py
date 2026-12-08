@@ -53,8 +53,6 @@ def watch_config(tmp_path, monkeypatch):
     config._config["logging"]["file"] = str(tmp_path / "logs" / "snapsync.log")
     config._config["logging"]["level"] = "INFO"
     config._config["audio"]["use_pc_speaker"] = False
-    config._config["sd_card"]["min_size_gb"] = 1
-    config._config["sd_card"]["max_size_gb"] = 1000
     config._config["watch"]["settle_sec"] = 0
     config._config["watch"]["poll_interval_sec"] = 1.0
     config._config["watch"]["timeout_sec"] = 0
@@ -128,7 +126,7 @@ class TestWatchHelpers:
         assert watch._is_valid_card(detector, card) is True
         detector.detect_camera_sd_card.assert_called_once_with(
             card,
-            require_photos=False,
+            policy="balanced",
         )
 
     def test_scan_candidates_invalid_mount_point(self):
@@ -205,7 +203,7 @@ class TestWatchDetection:
         run_mock.assert_called_once_with(
             mount_point=card,
             config=watch_config,
-            require_photos=False,
+            policy="balanced",
             full_hash=False,
             verify_sample=None,
             dry_run=False,
@@ -319,33 +317,29 @@ class TestWatchLockAndResults:
 
         assert acquired == [True]
 
-    def test_lock_busy_waits_then_syncs(
+    def test_lock_busy_returns_1_without_queue(
         self, watch_config, clock, card, monkeypatch, caplog
     ):
-        """锁被占用时记录等待，阻塞获取后继续同步"""
+        """锁被占用时直接警告退出，不排队等待"""
         blocking_calls: list[bool] = []
 
         @contextmanager
         def fake_lock(config, *, blocking=True):
             blocking_calls.append(blocking)
-            if not blocking:
-                raise LockBusyError("另一个操作正在运行")
-            yield
+            raise LockBusyError("另一个操作正在运行")
 
         monkeypatch.setattr(watch, "operation_lock", fake_lock)
         with (
             patch("snapsync.watch.list_candidate_mounts", return_value=[card]),
             patch("snapsync.watch._is_valid_card", return_value=True),
-            patch(
-                "snapsync.watch.run",
-                return_value=success_result(card),
-            ),
+            patch("snapsync.watch.run") as run_mock,
             caplog.at_level(logging.INFO),
         ):
-            assert watch.watch_once(watch_config) == 0
+            assert watch.watch_once(watch_config) == 1
 
-        assert blocking_calls == [False, True]
-        assert "等待其结束" in caplog.text
+        assert blocking_calls == [False]
+        run_mock.assert_not_called()
+        assert "不支持多卡/并发" in caplog.text
 
     def test_sync_failure_returns_1(self, watch_config, clock, card):
         """同步失败返回 1"""

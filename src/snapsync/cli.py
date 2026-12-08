@@ -8,12 +8,17 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import logging
+import shutil
 import sys
 from collections.abc import Callable
 from functools import wraps
 from pathlib import Path
+from typing import Any
 
+from snapsync.cardcheck import inspect_card
+from snapsync.cardid import identify_card
 from snapsync.config import Config
 from snapsync.events import (
     EVENT_FORGOTTEN,
@@ -24,22 +29,11 @@ from snapsync.events import (
 from snapsync.ledger import import_from_nas
 from snapsync.locking import LockBusyError, operation_lock
 from snapsync.main import run, setup_logging
+from snapsync.mounts import list_candidate_mounts
 from snapsync.runtime import Runtime, build_runtime
 from snapsync.watch import watch_once
 
 logger = logging.getLogger(__name__)
-
-COMMANDS = {
-    "sync",
-    "watch",
-    "status",
-    "ledger",
-    "rebuild",
-    "reconcile",
-    "audit",
-    "restore",
-    "ignore",
-}
 
 CommandFunc = Callable[[argparse.Namespace], int]
 
@@ -114,22 +108,55 @@ def _print_status(runtime: Runtime) -> None:
             )
 
 
-@_locked(blocking=False)
 def cmd_sync(args: argparse.Namespace) -> int:
     """
-    执行同步（已有任务运行时快速失败）
+    执行同步（单卡）
 
-    使用 :func:`snapsync.main.run` 返回的结构化结果决定退出码：成功、
-    无新照片、空卡返回 0，其余情况返回 1。
+    本阶段只支持单卡处理：操作锁被占用时立即退出，不排队。udev 模式把
+    锁冲突视为良性跳过并返回 0；手动模式返回 1。
     """
+    config = Config(args.config)
+    if args.device and args.mount_point:
+        logger.error("device 与 --mount-point 不能同时指定")
+        return 2
+
+    if args.udev:
+        policy = "strict"
+        mount_point = None
+    elif args.mount_point:
+        policy = "manual"
+        mount_point = Path(args.mount_point).expanduser()
+    elif args.device:
+        policy = "balanced"
+        mount_point = None
+    else:
+        policy = "strict"
+        mount_point = None
+
     full_hash = bool(args.full_hash or args.no_fast_path)
-    result = run(
-        device_name=args.device,
-        config_path=args.config,
-        full_hash=full_hash,
-        verify_sample=args.verify_sample,
-        dry_run=args.dry_run,
-    )
+    try:
+        with operation_lock(config, blocking=False):
+            result = run(
+                device_name=args.device,
+                mount_point=mount_point,
+                config=config,
+                policy=policy,
+                udev_mode=bool(args.udev),
+                full_hash=full_hash,
+                verify_sample=args.verify_sample,
+                dry_run=args.dry_run,
+            )
+    except LockBusyError:
+        if args.udev:
+            logger.warning(
+                "已有 SnapSync 任务正在处理另一张卡，当前版本不支持多卡并发，"
+                "已跳过本次插入: %s",
+                args.device,
+            )
+            return 0
+        logger.error("另一个 SnapSync 任务正在运行，当前版本不支持并发")
+        return 1
+
     if result.exit_code != 0:
         logger.error("同步失败: %s", result.message or result.status.value)
     return result.exit_code
@@ -160,6 +187,124 @@ def cmd_watch(args: argparse.Namespace) -> int:
         verify_sample=args.verify_sample,
         dry_run=args.dry_run,
     )
+
+
+def _verdict_payload(path: Path, policy: str) -> dict[str, Any]:
+    """构造 inspect 的 JSON 片段"""
+    verdict = inspect_card(path, policy=policy, use_cache=False)
+    card = identify_card(path)
+    try:
+        usage = shutil.disk_usage(path)
+        total_bytes: int | None = usage.total
+        free_bytes: int | None = usage.free
+    except OSError:
+        total_bytes = None
+        free_bytes = None
+    return {
+        "mount_point": str(path),
+        "policy": policy,
+        "is_camera": verdict.is_camera,
+        "reason": verdict.reason,
+        "has_dcim": verdict.has_dcim,
+        "dcf_dirs": list(verdict.dcf_dirs),
+        "media_total": verdict.media_total,
+        "jpg_count": verdict.jpg_count,
+        "raw_count": verdict.raw_count,
+        "raw_fallback": verdict.raw_fallback,
+        "exif": (
+            {
+                "make": verdict.exif.make,
+                "model": verdict.exif.model,
+                "datetime_original": (
+                    verdict.exif.datetime_original.isoformat()
+                    if verdict.exif and verdict.exif.datetime_original
+                    else None
+                ),
+            }
+            if verdict.exif is not None
+            else None
+        ),
+        "card_id": card.card_id,
+        "card_id_source": card.source,
+        "card_id_reliable": card.reliable,
+        "total_bytes": total_bytes,
+        "free_bytes": free_bytes,
+    }
+
+
+def cmd_inspect(args: argparse.Namespace) -> int:
+    """
+    只读诊断相机卡识别结果
+
+    不扫描全部照片、不计算哈希、不访问 NAS、不写数据库。
+    """
+    try:
+        config = Config(args.config)
+    except Exception as exc:
+        print(f"错误: 加载配置失败: {exc}")
+        return 2
+
+    if args.path:
+        path = Path(args.path).expanduser()
+        if not path.exists():
+            print(f"错误: 路径不存在: {path}")
+            return 2
+        paths = [path]
+    else:
+        paths = list_candidate_mounts(config)
+        if not paths:
+            print("没有找到候选卷")
+            return 1
+
+    payloads: list[dict[str, Any]] = []
+    any_camera = False
+    for path in paths:
+        strict = _verdict_payload(path, "strict")
+        balanced = _verdict_payload(path, "balanced")
+        manual = _verdict_payload(path, "manual")
+        any_camera = any_camera or bool(balanced["is_camera"])
+        item = {
+            "mount_point": str(path),
+            "strict": strict,
+            "balanced": balanced,
+            "manual": manual,
+        }
+        payloads.append(item)
+
+        if not args.json:
+            exif = balanced.get("exif") or {}
+            print(f"卷: {path}")
+            print(f"  DCIM: {'是' if balanced['has_dcim'] else '否'}")
+            print(f"  DCF 目录: {', '.join(balanced['dcf_dirs']) or '-'}")
+            print(
+                "  媒体文件: {total} (jpg={jpg}, raw={raw})".format(
+                    total=balanced["media_total"],
+                    jpg=balanced["jpg_count"],
+                    raw=balanced["raw_count"],
+                )
+            )
+            print(
+                "  EXIF: {make} / {model} / {dt}".format(
+                    make=exif.get("make") or "-",
+                    model=exif.get("model") or "-",
+                    dt=exif.get("datetime_original") or "-",
+                )
+            )
+            print(
+                "  判定: strict={strict} balanced={balanced} manual={manual}".format(
+                    strict="接受" if strict["is_camera"] else "拒绝",
+                    balanced="接受" if balanced["is_camera"] else "拒绝",
+                    manual="接受" if manual["is_camera"] else "拒绝",
+                )
+            )
+            print(f"  原因: {balanced['reason']}")
+            if args.verbose:
+                print(f"  卡片标识: {balanced['card_id'] or '-'}")
+            print()
+
+    if args.json:
+        print(json.dumps({"volumes": payloads}, ensure_ascii=False, indent=2))
+    return 0 if any_camera else 1
 
 
 @_locked(blocking=True)
@@ -468,6 +613,16 @@ def build_parser() -> argparse.ArgumentParser:
 
     sync_parser = subparsers.add_parser("sync", help="同步 SD 卡照片")
     sync_parser.add_argument("device", nargs="?", help="设备名称，如 sda1")
+    sync_parser.add_argument(
+        "--mount-point",
+        default=None,
+        help="显式指定挂载点，跳过卷枚举",
+    )
+    sync_parser.add_argument(
+        "--udev",
+        action="store_true",
+        help=argparse.SUPPRESS,
+    )
     _add_fast_skip_options(sync_parser)
     sync_parser.set_defaults(func=cmd_sync)
 
@@ -504,6 +659,23 @@ def build_parser() -> argparse.ArgumentParser:
         help="配置文件路径，可放在 watch 子命令之前或之后",
     )
     watch_parser.set_defaults(func=cmd_watch)
+
+    inspect_parser = subparsers.add_parser(
+        "inspect",
+        help="诊断相机卡识别结果（只读，不访问 NAS）",
+    )
+    inspect_parser.add_argument("path", nargs="?", help="挂载点或盘符")
+    inspect_parser.add_argument(
+        "--json",
+        action="store_true",
+        help="输出 JSON",
+    )
+    inspect_parser.add_argument(
+        "--verbose",
+        action="store_true",
+        help="输出更多诊断信息",
+    )
+    inspect_parser.set_defaults(func=cmd_inspect)
 
     status_parser = subparsers.add_parser("status", help="查看账本状态")
     status_parser.set_defaults(func=cmd_status)
@@ -577,10 +749,6 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     """CLI 入口"""
     args_list = list(sys.argv[1:] if argv is None else argv)
-
-    # 兼容旧用法: snapsync sda1 / python -m snapsync.main sda1
-    if args_list and not args_list[0].startswith("-") and args_list[0] not in COMMANDS:
-        args_list = ["sync"] + args_list
 
     parser = build_parser()
     args = parser.parse_args(args_list)

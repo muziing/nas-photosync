@@ -218,24 +218,6 @@ class TestDetectorEdgeCases:
         """在任意平台上显式测试 POSIX mount 分支"""
         monkeypatch.setattr(detector_module, "IS_WINDOWS", False)
 
-    def test_check_capacity_with_disk_usage_error(self, tmp_path):
-        """测试 shutil.disk_usage 读取失败"""
-        detector = SDCardDetector()
-
-        with patch("shutil.disk_usage", side_effect=OSError("mount not found")):
-            is_valid, size = detector._check_capacity(tmp_path)
-            assert is_valid is False
-            assert size == 0.0
-
-    def test_check_capacity_with_unexpected_error(self, tmp_path):
-        """测试容量检查出现未预期异常"""
-        detector = SDCardDetector()
-
-        with patch("shutil.disk_usage", side_effect=RuntimeError("unexpected")):
-            is_valid, size = detector._check_capacity(tmp_path)
-            assert is_valid is False
-            assert size == 0.0
-
     def test_mount_with_existing_mount_point(self, tmp_path):
         """测试挂载到已存在的目录"""
         detector = SDCardDetector()
@@ -257,9 +239,8 @@ class TestDetectorEdgeCases:
         dcim_dir = tmp_path / "DCIM"
         dcim_dir.mkdir()
 
-        with patch.object(detector, "_check_capacity", return_value=(True, 60.0)):
-            result = detector.detect_camera_sd_card(tmp_path)
-            assert result is False
+        result = detector.detect_camera_sd_card(tmp_path)
+        assert result is False
 
 
 class TestUploaderEdgeCases:
@@ -443,7 +424,7 @@ class TestConfigEdgeCases:
         config = Config(config_path=str(config_path))
         assert config.nas["host"] == "test.host"
         # 其他配置应该使用默认值或空字典
-        assert isinstance(config.sd_card, dict)
+        assert isinstance(config.storage, dict)
 
 
 class TestInitEntryPoint:
@@ -464,14 +445,14 @@ class TestInitEntryPoint:
         config_path = tmp_path / "config.yaml"
         # 写入非预期类型的值
         config_path.write_text(
-            "nas: 'not_a_dict'\nsd_card: 123\ndatabase: true\n"
+            "nas: 'not_a_dict'\nstorage: 123\ndatabase: true\n"
             "logging: []\naudio: null\ntimezone: 42\nperformance: 'string'\n"
         )
 
         config = Config(config_path=str(config_path))
         # 所有属性应该返回空字典或默认值
         assert config.nas == {}
-        assert config.sd_card == {}
+        assert config.storage == {}
         assert config.database == {}
         assert config.logging == {}
         assert config.audio == {}

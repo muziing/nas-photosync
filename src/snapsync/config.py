@@ -28,8 +28,6 @@ class WatchSettings:
     poll_interval_sec: float
     settle_sec: float
     timeout_sec: float
-    mount_roots: tuple[str, ...]
-    include_fixed_drives: bool
 
 
 def _parse_watch_number(
@@ -137,6 +135,7 @@ class Config:
             loaded = yaml.safe_load(handle)
         if not isinstance(loaded, dict):
             loaded = {}
+
         self._config = _deep_merge(defaults, loaded)
 
     def _save_config(self) -> None:
@@ -176,11 +175,7 @@ class Config:
                 "verify_segments": True,
                 "segment_max_events": 500,
             },
-            "sd_card": {
-                "mount_point": "/media/SD_CARD",
-                "photo_pattern": "DSC_*.JPG",
-                "min_size_gb": 30,
-                "max_size_gb": 256,
+            "storage": {
                 "eject_after_sync": "auto",
             },
             "database": {
@@ -197,8 +192,6 @@ class Config:
                 "poll_interval_sec": 1.0,
                 "settle_sec": 2.0,
                 "timeout_sec": 0,
-                "mount_roots": [],
-                "include_fixed_drives": False,
             },
             "audio": {
                 "use_pc_speaker": True,
@@ -235,9 +228,9 @@ class Config:
         return value if isinstance(value, dict) else {}
 
     @property
-    def sd_card(self) -> dict[str, Any]:
-        """获取 SD 卡配置"""
-        value = self._config.get("sd_card", {})
+    def storage(self) -> dict[str, Any]:
+        """获取存储/卡片策略配置"""
+        value = self._config.get("storage", {})
         return value if isinstance(value, dict) else {}
 
     @property
@@ -245,15 +238,16 @@ class Config:
         """
         获取同步后卸载策略
 
+        读取新的 ``storage.eject_after_sync``。
+
         Returns:
-            ``auto`` / ``always`` / ``never`` 之一；配置缺省或取值非法时
-            回退到 ``auto``
+            ``auto`` / ``always`` / ``never`` 之一；缺省或非法时回退 ``auto``
         """
-        raw = self.sd_card.get("eject_after_sync", "auto")
-        value = str(raw).strip().lower()
+        raw = self.storage.get("eject_after_sync")
+        value = str(raw if raw is not None else "auto").strip().lower()
         if value not in EJECT_POLICIES:
             logger.warning(
-                "sd_card.eject_after_sync 取值非法: %r，已回退为 auto",
+                "storage.eject_after_sync 取值非法: %r，已回退为 auto",
                 raw,
             )
             return "auto"
@@ -300,7 +294,7 @@ class Config:
             已校验的 :class:`WatchSettings`
 
         Raises:
-            ValueError: 数值越界、类型错误或 ``mount_roots`` 不是字符串列表
+            ValueError: 数值越界或类型错误
         """
         watch = self.watch
 
@@ -323,33 +317,10 @@ class Config:
             exclusive=False,
         )
 
-        raw_roots = watch.get("mount_roots", [])
-        if raw_roots is None:
-            raw_roots = []
-        if not isinstance(raw_roots, list):
-            raise ValueError("watch.mount_roots 必须是列表")
-        roots: list[str] = []
-        for item in raw_roots:
-            if not isinstance(item, str):
-                raise ValueError(
-                    f"watch.mount_roots 中的路径必须是字符串，当前值: {item!r}"
-                )
-            text = item.strip()
-            if text:
-                roots.append(text)
-
-        raw_fixed = watch.get("include_fixed_drives", False)
-        if not isinstance(raw_fixed, bool):
-            raise ValueError(
-                f"watch.include_fixed_drives 必须是布尔值，当前值: {raw_fixed!r}"
-            )
-
         return WatchSettings(
             poll_interval_sec=poll_interval,
             settle_sec=settle,
             timeout_sec=timeout,
-            mount_roots=tuple(roots),
-            include_fixed_drives=raw_fixed,
         )
 
     def override_eject_after_sync(self, policy: str) -> None:
@@ -368,7 +339,7 @@ class Config:
         value = str(policy).strip().lower()
         if value not in EJECT_POLICIES:
             raise ValueError(f"非法卸载策略: {policy!r}")
-        self._config.setdefault("sd_card", {})["eject_after_sync"] = value
+        self._config.setdefault("storage", {})["eject_after_sync"] = value
 
     @property
     def audio(self) -> dict[str, Any]:

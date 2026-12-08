@@ -118,7 +118,7 @@ def _is_valid_card(
     Returns:
         是否为有效相机卡
     """
-    return detector.detect_camera_sd_card(mount_point, require_photos=False)
+    return detector.detect_camera_sd_card(mount_point, policy="balanced")
 
 
 def _scan_candidates(
@@ -226,27 +226,21 @@ def _wait_for_card(
 @contextmanager
 def _sync_lock(config: Config) -> Iterator[None]:
     """
-    为同步阶段获取操作锁
+    为同步阶段获取非阻塞操作锁
 
-    先尝试非阻塞加锁，以便区分“锁空闲”和“锁被占用”；被占用时记录
-    “等待其他任务结束”并切换为阻塞等待。等待期间不持有锁，Ctrl+C 可
-    中断。
+    本阶段只支持单卡处理：如果已有 SnapSync 任务在运行，立即抛出
+    :class:`LockBusyError`，由调用方输出警告并退出，不排队等待。
 
     Args:
         config: 配置对象
 
     Yields:
         ``None``
-    """
-    try:
-        with operation_lock(config, blocking=False):
-            yield
-        return
-    except LockBusyError:
-        pass
 
-    logger.info("另一个 SnapSync 任务正在运行，等待其结束...")
-    with operation_lock(config, blocking=True):
+    Raises:
+        LockBusyError: 已有其他 SnapSync 任务持有锁
+    """
+    with operation_lock(config, blocking=False):
         yield
 
 
@@ -322,10 +316,7 @@ def watch_once(
     if not _preflight(config):
         return 2
 
-    detector = SDCardDetector(
-        min_size_gb=float(config.sd_card.get("min_size_gb", 30)),
-        max_size_gb=float(config.sd_card.get("max_size_gb", 256)),
-    )
+    detector = SDCardDetector()
 
     try:
         candidate = _wait_for_card(
@@ -351,11 +342,16 @@ def watch_once(
             result = run(
                 mount_point=candidate,
                 config=config,
-                require_photos=False,
+                policy="balanced",
                 full_hash=full_hash,
                 verify_sample=verify_sample,
                 dry_run=dry_run,
             )
+    except LockBusyError:
+        logger.warning(
+            "已有 SnapSync 任务正在运行，当前版本不支持多卡/并发，跳过本次插入"
+        )
+        return 1
     except KeyboardInterrupt:
         logger.info("用户中断，退出 watch")
         return 130

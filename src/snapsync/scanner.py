@@ -6,6 +6,7 @@
 
 import hashlib
 import logging
+import os
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -13,7 +14,24 @@ from typing import Any
 
 import exifread
 
+from snapsync.cardcheck import MEDIA_EXTENSIONS
+
 logger = logging.getLogger(__name__)
+
+# 扫描时跳过的系统/回收站目录（大小写不敏感）
+SKIP_DIR_NAMES = frozenset(
+    {
+        "system volume information",
+        "$recycle.bin",
+        ".trashes",
+        ".trash",
+        "lost.dir",
+        "found.000",
+    }
+)
+
+# 从 DCIM 起最多递归层数
+DEFAULT_MAX_DEPTH = 3
 
 
 @dataclass
@@ -33,53 +51,125 @@ class PhotoFile:
     source_path: Path | None = None  # 缓存照片对应的原始 SD 卡路径
 
 
+def _find_casefold_child(parent: Path, name: str) -> Path | None:
+    """
+    按大小写不敏感方式查找直接子项
+
+    Args:
+        parent: 父目录
+        name: 目标名称
+
+    Returns:
+        匹配路径；不存在或读取失败时返回 ``None``
+    """
+    target = name.casefold()
+    try:
+        with os.scandir(parent) as entries:
+            for entry in entries:
+                if entry.name.casefold() == target:
+                    return Path(entry.path)
+    except OSError:
+        return None
+    return None
+
+
 class PhotoScanner:
     """照片扫描器"""
 
-    def __init__(self, photo_pattern: str = "DSC_*.JPG") -> None:
+    def __init__(self, *, max_depth: int = DEFAULT_MAX_DEPTH) -> None:
         """
         初始化扫描器
 
         Args:
-            photo_pattern: 照片文件名匹配模式
+            max_depth: 从扫描根目录起最大递归层数
         """
-        self.photo_pattern = photo_pattern
+        self.max_depth = max(0, int(max_depth))
 
     def scan_directory(self, directory: Path) -> list[PhotoFile]:
         """
-        扫描目录中的照片文件（仅获取文件列表，不读取内容）
+        扫描目录中的 JPG/RAW 照片文件（仅获取文件列表，不读取内容）
 
-        为了最小化 SD 卡读取次数，此方法只获取文件元数据，
-        不读取文件内容或 EXIF 信息。EXIF 信息将在文件复制到 SSD 后读取。
+        如果传入的目录下存在 ``DCIM``，生产语义会从 ``DCIM`` 开始扫描；
+        否则按传入目录本身扫描，保留测试/内部 API 的兼容行为。
+
+        为了最小化 SD 卡读取次数，此方法只获取文件元数据，不读取文件内容
+        或 EXIF 信息。EXIF 信息将在文件复制到 SSD 后读取。
 
         Args:
-            directory: 要扫描的目录
+            directory: 挂载点或照片目录
 
         Returns:
             照片文件列表（不含 EXIF 信息）
         """
-        photos = []
+        scan_root = directory
+        dcim = _find_casefold_child(directory, "DCIM")
+        if dcim is not None and dcim.is_dir() and not dcim.is_symlink():
+            scan_root = dcim
 
-        # 查找所有匹配的JPG文件
-        for jpg_file in directory.rglob(self.photo_pattern):
-            if jpg_file.is_file():
-                try:
-                    stat = jpg_file.stat()
-
-                    photo = PhotoFile(
-                        path=jpg_file,
-                        filename=jpg_file.name,
-                        size=stat.st_size,
-                        modification_time=stat.st_mtime,
-                        modification_time_ns=stat.st_mtime_ns,
-                    )
-                    photos.append(photo)
-                    logger.debug(f"发现照片: {jpg_file}")
-                except Exception as e:
-                    logger.error(f"无法读取文件 {jpg_file}: {e}")
-
+        photos: list[PhotoFile] = []
+        self._scan_dir(scan_root, photos, depth=0)
+        photos.sort(key=lambda item: str(item.path))
         logger.info(f"扫描完成，发现 {len(photos)} 张照片")
         return photos
+
+    def _scan_dir(
+        self,
+        directory: Path,
+        photos: list[PhotoFile],
+        *,
+        depth: int,
+    ) -> None:
+        """
+        递归扫描一个目录
+
+        Args:
+            directory: 当前目录
+            photos: 输出列表
+            depth: 当前相对扫描根的深度
+        """
+        try:
+            with os.scandir(directory) as entries:
+                for entry in entries:
+                    try:
+                        if entry.is_dir(follow_symlinks=False):
+                            if depth >= self.max_depth:
+                                continue
+                            if entry.name.casefold() in SKIP_DIR_NAMES:
+                                continue
+                            self._scan_dir(
+                                Path(entry.path),
+                                photos,
+                                depth=depth + 1,
+                            )
+                            continue
+                        if not entry.is_file(follow_symlinks=False):
+                            continue
+                    except OSError:
+                        continue
+
+                    ext = os.path.splitext(entry.name)[1].lower()
+                    if ext not in MEDIA_EXTENSIONS:
+                        continue
+
+                    path = Path(entry.path)
+                    try:
+                        stat = entry.stat(follow_symlinks=False)
+                        if stat.st_size <= 0:
+                            continue
+                        photos.append(
+                            PhotoFile(
+                                path=path,
+                                filename=entry.name,
+                                size=stat.st_size,
+                                modification_time=stat.st_mtime,
+                                modification_time_ns=stat.st_mtime_ns,
+                            )
+                        )
+                        logger.debug(f"发现照片: {path}")
+                    except OSError as exc:
+                        logger.error(f"无法读取文件 {path}: {exc}")
+        except OSError as exc:
+            logger.error(f"无法读取目录 {directory}: {exc}")
 
     def read_exif_from_photos(self, photos: list[PhotoFile]) -> list[PhotoFile]:
         """

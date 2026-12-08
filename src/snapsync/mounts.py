@@ -1,10 +1,11 @@
 """
 候选挂载点发现模块
 
-为 ``watch`` 模式枚举当前系统上可能挂载了 SD 卡的目录：
+为 ``watch`` 模式枚举当前系统上可能挂载了 SD 卡的卷：
 
-- Linux：扫描当前用户的 ``/media/<user>``、``/run/media/<user>``、``/mnt``，
-  以及配置中的 ``watch.mount_roots`` 和 ``sd_card.mount_point``；
+- Linux：优先通过 ``lsblk --json`` 枚举真实块设备，接受 mmc/USB/可移动卷；
+  命令不可用时回退到 ``/media/<user>``、``/run/media/<user>``、``/mnt``
+  的直接子目录；
 - Windows：通过 ``ctypes`` 调用 ``GetLogicalDrives`` 与 ``GetDriveTypeW``
   枚举盘符，默认只接受可移动磁盘。
 
@@ -16,8 +17,10 @@ from __future__ import annotations
 
 import ctypes
 import getpass
+import json
 import logging
 import os
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -32,6 +35,11 @@ IS_WINDOWS = sys.platform == "win32"
 # Windows GetDriveTypeW 返回的驱动器类型
 DRIVE_REMOVABLE = 2
 DRIVE_FIXED = 3
+
+# STORAGE_BUS_TYPE 中与相机卡相关的值
+BUS_TYPE_USB = 5
+BUS_TYPE_SD = 11
+BUS_TYPE_MMC = 12
 
 
 def _current_username() -> str:
@@ -64,22 +72,6 @@ def _default_linux_roots() -> list[Path]:
         roots.append(Path("/run/media") / username)
     roots.append(Path("/mnt"))
     return roots
-
-
-def _is_directory(path: Path) -> bool:
-    """
-    判断路径是否为目录，权限不足或读取失败时返回 ``False``
-
-    Args:
-        path: 待检查路径
-
-    Returns:
-        是否为可访问目录
-    """
-    try:
-        return path.is_dir()
-    except OSError:
-        return False
 
 
 def _list_child_dirs(root: Path) -> list[Path]:
@@ -127,19 +119,121 @@ def _windows_kernel32() -> Any | None:
     return windll.kernel32
 
 
-def _list_windows_drives(*, include_fixed: bool) -> list[Path]:
+class _StoragePropertyQuery(ctypes.Structure):
+    """Windows STORAGE_PROPERTY_QUERY 结构"""
+
+    _fields_ = [
+        ("property_id", ctypes.c_uint32),
+        ("query_type", ctypes.c_uint32),
+        ("additional_parameters", ctypes.c_ubyte * 1),
+    ]
+
+
+class _StorageDeviceDescriptor(ctypes.Structure):
+    """Windows STORAGE_DEVICE_DESCRIPTOR 的公共前缀"""
+
+    _fields_ = [
+        ("version", ctypes.c_uint32),
+        ("size", ctypes.c_uint32),
+        ("device_type", ctypes.c_ubyte),
+        ("device_type_modifier", ctypes.c_ubyte),
+        ("removable_media", ctypes.c_ubyte),
+        ("command_queueing", ctypes.c_ubyte),
+        ("vendor_id_offset", ctypes.c_uint32),
+        ("product_id_offset", ctypes.c_uint32),
+        ("product_revision_offset", ctypes.c_uint32),
+        ("serial_number_offset", ctypes.c_uint32),
+        ("bus_type", ctypes.c_uint32),
+        ("raw_properties_length", ctypes.c_uint32),
+        ("raw_properties", ctypes.c_ubyte * 1),
+    ]
+
+
+def _windows_bus_type(root: str) -> int | None:
+    """
+    读取 Windows 盘符的 BusType
+
+    通过 ``DeviceIoControl(IOCTL_STORAGE_QUERY_PROPERTY)`` 获取
+    ``STORAGE_DEVICE_DESCRIPTOR.BusType``。调用失败、API 不可用或测试环境
+    缺少相关函数时返回 ``None``。
+
+    Args:
+        root: 盘符根路径，如 ``E:\\``
+
+    Returns:
+        BusType 数值；无法读取时返回 ``None``
+    """
+    kernel32 = _windows_kernel32()
+    if kernel32 is None:
+        return None
+
+    create_file = getattr(kernel32, "CreateFileW", None)
+    device_io = getattr(kernel32, "DeviceIoControl", None)
+    close_handle = getattr(kernel32, "CloseHandle", None)
+    if create_file is None or device_io is None:
+        return None
+
+    volume = "\\\\.\\" + root.rstrip("\\")
+    handle = None
+    try:
+        create_file.restype = ctypes.c_void_p
+        handle = create_file(
+            ctypes.c_wchar_p(volume),
+            0,
+            0x00000001 | 0x00000002,
+            None,
+            3,
+            0,
+            None,
+        )
+        if handle in (None, ctypes.c_void_p(-1).value):
+            return None
+
+        query = _StoragePropertyQuery(0, 0)
+        # 512 字节足够容纳常见 STORAGE_DEVICE_DESCRIPTOR
+        output = ctypes.create_string_buffer(512)
+        returned = ctypes.c_uint32(0)
+        ok = device_io(
+            ctypes.c_void_p(handle),
+            0x002D1400,
+            ctypes.byref(query),
+            ctypes.sizeof(query),
+            output,
+            ctypes.sizeof(output),
+            ctypes.byref(returned),
+            None,
+        )
+        if not ok:
+            return None
+        descriptor = ctypes.cast(
+            output,
+            ctypes.POINTER(_StorageDeviceDescriptor),
+        ).contents
+        return int(descriptor.bus_type)
+    except (AttributeError, OSError, TypeError, ValueError):
+        return None
+    finally:
+        if handle not in (None, ctypes.c_void_p(-1).value) and close_handle:
+            try:
+                close_handle(ctypes.c_void_p(handle))
+            except (OSError, TypeError):
+                pass
+
+
+def _list_windows_drives() -> list[Path]:
     """
     枚举 Windows 盘符
 
     使用 ``GetLogicalDrives()`` 获取盘符位掩码，再用 ``GetDriveTypeW()``
-    过滤类型：默认只接受可移动磁盘，``include_fixed`` 为 ``True`` 时同时
-    接受固定磁盘。
+    过滤类型：
 
-    Args:
-        include_fixed: 是否接受固定磁盘
+    - 可移动盘直接接受；
+    - 固定盘通过 BusType 判断：SD/MMC/USB 接受，SATA/NVMe 等拒绝；
+    - 系统盘永远排除；
+    - 无媒体或无法读取卷信息的盘符跳过。
 
     Returns:
-        形如 ``Path("E:\\\\")`` 的盘符根路径列表
+        形如 ``Path("E:\\")`` 的盘符根路径列表
     """
     kernel32 = _windows_kernel32()
     if kernel32 is None:
@@ -151,65 +245,88 @@ def _list_windows_drives(*, include_fixed: bool) -> list[Path]:
         logger.warning("无法枚举 Windows 盘符: %s", exc)
         return []
 
-    accepted = {DRIVE_REMOVABLE}
-    if include_fixed:
-        accepted.add(DRIVE_FIXED)
-
+    system_drive = os.environ.get("SystemDrive", "C:").upper().rstrip("\\")
     drives: list[Path] = []
     for index in range(26):
         if not bitmask & (1 << index):
             continue
         root = f"{chr(ord('A') + index)}:\\"
+        drive_letter = root.rstrip("\\").upper()
+        if drive_letter == system_drive:
+            continue
         try:
             drive_type = int(kernel32.GetDriveTypeW(root))
         except (AttributeError, OSError, TypeError, ValueError) as exc:
             logger.debug("无法读取盘符 %s 的类型: %s", root, exc)
             continue
-        if drive_type in accepted:
+
+        if drive_type == DRIVE_REMOVABLE:
             drives.append(Path(root))
+            continue
+        if drive_type == DRIVE_FIXED:
+            bus_type = _windows_bus_type(root)
+            if bus_type in {BUS_TYPE_SD, BUS_TYPE_MMC, BUS_TYPE_USB}:
+                drives.append(Path(root))
+            continue
+        # 网络盘、光驱、RAM disk、无效盘符等直接跳过
     return drives
 
 
-def _configured_roots(config: Config) -> list[Path]:
+def _list_linux_volumes() -> list[Path]:
     """
-    读取配置中的额外挂载根目录
+    通过 ``lsblk --json`` 枚举 Linux 上适合作为相机卡候选的卷
 
-    Args:
-        config: 配置对象
+    只接受已挂载、文件系统为 exFAT/vfat/NTFS 且传输类型为 mmc/usb 或
+    可移动/热插拔的卷。命令不可用、JSON 解析失败或没有匹配卷时返回空列表。
 
     Returns:
-        ``watch.mount_roots`` 中已展开 ``~`` 的有效路径列表
+        候选挂载点列表
     """
-    roots: list[Path] = []
-    raw_roots = config.watch.get("mount_roots", [])
-    if not isinstance(raw_roots, list):
-        return roots
-    for raw in raw_roots:
-        if not isinstance(raw, str):
-            continue
-        text = raw.strip()
-        if text:
-            roots.append(Path(text).expanduser())
-    return roots
+    command = [
+        "lsblk",
+        "-J",
+        "-o",
+        "NAME,PATH,FSTYPE,MOUNTPOINT,TRAN,HOTPLUG,RM,TYPE,LABEL,UUID",
+    ]
+    try:
+        result = subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=True,
+        )
+        payload = json.loads(result.stdout)
+    except (OSError, subprocess.SubprocessError, json.JSONDecodeError) as exc:
+        logger.debug("lsblk 卷枚举失败: %s", exc)
+        return []
 
+    allowed_fs = {"exfat", "vfat", "fat", "ntfs", "ntfs3"}
+    system_mounts = {"/", "/boot", "/boot/efi", "/home"}
 
-def _configured_mount_point(config: Config) -> Path | None:
-    """
-    读取 ``sd_card.mount_point`` 配置
+    def walk(node: dict[str, Any]) -> None:
+        mountpoint = node.get("mountpoint")
+        fstype = str(node.get("fstype") or "").lower()
+        tran = str(node.get("tran") or "").lower()
+        removable = bool(node.get("rm"))
+        hotplug = bool(node.get("hotplug"))
+        if (
+            isinstance(mountpoint, str)
+            and mountpoint
+            and mountpoint not in system_mounts
+            and fstype in allowed_fs
+            and (tran in {"mmc", "usb"} or removable or hotplug)
+        ):
+            candidates.append(Path(mountpoint))
+        for child in node.get("children", []) or []:
+            if isinstance(child, dict):
+                walk(child)
 
-    Args:
-        config: 配置对象
-
-    Returns:
-        已展开 ``~`` 的路径；未配置时返回 ``None``
-    """
-    raw = config.sd_card.get("mount_point", "")
-    if not isinstance(raw, str):
-        return None
-    text = raw.strip()
-    if not text:
-        return None
-    return Path(text).expanduser()
+    candidates: list[Path] = []
+    for device in payload.get("blockdevices", []) or []:
+        if isinstance(device, dict):
+            walk(device)
+    return _dedupe_sorted(candidates)
 
 
 def _dedupe_sorted(paths: list[Path]) -> list[Path]:
@@ -230,8 +347,8 @@ def list_candidate_mounts(config: Config) -> list[Path]:
     """
     返回当前平台的候选挂载点
 
-    Linux 会扫描默认根目录、``watch.mount_roots`` 的直接子目录，并把存在
-    的 ``sd_card.mount_point`` 直接作为候选。Windows 只枚举盘符。
+    Linux 优先使用 ``lsblk`` 枚举真实卷，再合并默认目录扫描和旧配置中的
+    显式挂载点作为兜底。Windows 只枚举可移动盘符。
 
     Args:
         config: 配置对象
@@ -240,19 +357,14 @@ def list_candidate_mounts(config: Config) -> list[Path]:
         已排序、去重的候选挂载点列表
     """
     if IS_WINDOWS:
-        include_fixed = bool(config.watch.get("include_fixed_drives", False))
-        return _dedupe_sorted(_list_windows_drives(include_fixed=include_fixed))
+        return _dedupe_sorted(_list_windows_drives())
 
-    roots = _default_linux_roots()
-    roots.extend(_configured_roots(config))
+    volumes = _list_linux_volumes()
+    if volumes:
+        # 真实块设备优先，避免把 /media 下的普通目录误当候选卷。
+        return _dedupe_sorted(volumes)
 
     candidates: list[Path] = []
-    for root in roots:
+    for root in _default_linux_roots():
         candidates.extend(_list_child_dirs(root))
-
-    # sd_card.mount_point 可能是用户显式指定的卡挂载点，直接加入候选
-    configured_mount = _configured_mount_point(config)
-    if configured_mount is not None and _is_directory(configured_mount):
-        candidates.append(configured_mount)
-
     return _dedupe_sorted(candidates)

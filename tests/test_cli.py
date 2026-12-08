@@ -38,13 +38,6 @@ class TestCLI:
         assert args.command == "sync"
         assert args.device == "sda1"
 
-    def test_legacy_device_argument(self):
-        """旧用法 snapsync sda1 仍然可用"""
-        with patch("snapsync.cli.cmd_sync", return_value=42) as command:
-            assert main(["sda1"]) == 42
-            parsed = command.call_args.args[0]
-            assert parsed.device == "sda1"
-
     def test_default_sync_with_config_before_command(self):
         """--config 在子命令之前"""
         with patch("snapsync.cli.cmd_sync", return_value=7) as command:
@@ -79,6 +72,61 @@ class TestCLI:
 
         assert result == 1
         run_mock.assert_not_called()
+
+    def test_sync_udev_lock_busy_is_benign(self, tmp_path):
+        """udev 模式锁冲突返回 0，不执行同步"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        config._config["ledger"]["local_dir"] = str(tmp_path / "state" / "ledger")
+        config._config["ledger"]["outbox_dir"] = str(tmp_path / "state" / "outbox")
+        config.save()
+
+        with (
+            operation_lock(config, blocking=False),
+            patch("snapsync.cli.run") as run_mock,
+        ):
+            result = main(
+                [
+                    "--config",
+                    str(config.config_path),
+                    "sync",
+                    "--udev",
+                    "sda1",
+                ]
+            )
+
+        assert result == 0
+        run_mock.assert_not_called()
+
+    def test_udev_sync_uses_strict_policy(self, tmp_path):
+        """udev 模式显式使用 strict 识别"""
+        config = self._make_config(tmp_path)
+        with patch(
+            "snapsync.cli.run",
+            return_value=SyncResult(status=SyncStatus.NOT_CAMERA_CARD, benign=True),
+        ) as run_mock:
+            assert (
+                main(
+                    [
+                        "--config",
+                        str(config.config_path),
+                        "sync",
+                        "--udev",
+                        "sda1",
+                    ]
+                )
+                == 0
+            )
+
+        assert run_mock.call_args.kwargs["policy"] == "strict"
+        assert run_mock.call_args.kwargs["udev_mode"] is True
+
+    def test_inspect_specific_path(self, tmp_path):
+        """inspect 指定路径时只读输出判定"""
+        dcim = tmp_path / "DCIM" / "100NZ502"
+        dcim.mkdir(parents=True)
+        (dcim / "DSC_0001.JPG").write_bytes(b"x")
+
+        assert main(["inspect", str(tmp_path)]) == 0
 
     def _make_config(self, tmp_path) -> Config:
         """创建带隔离数据目录的配置"""

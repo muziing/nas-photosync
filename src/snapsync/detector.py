@@ -1,21 +1,23 @@
 """
 SD卡检测模块
 
-负责检测和识别相机SD卡。
+负责检测和识别相机SD卡。识别核心位于 :mod:`snapsync.cardcheck`：
+本模块只保留平台相关的挂载/卸载/挂载点查找逻辑。
 
 平台差异：
 
-- POSIX：容量通过 :func:`shutil.disk_usage` 读取；卸载优先 ``udisksctl``，
-  再回退到 ``sudo umount``；挂载点查找使用 ``findmnt``；
+- POSIX：卸载优先 ``udisksctl``，再回退到 ``sudo umount``；
+  挂载点查找使用 ``findmnt``；
 - Windows：不支持 ``mount`` / ``umount`` / ``findmnt``，相关方法只记录
   明确提示并返回失败，不抛出异常。
 """
 
 import logging
-import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+from snapsync.cardcheck import POLICY_BALANCED, CardVerdict, inspect_card
 
 logger = logging.getLogger(__name__)
 
@@ -26,103 +28,59 @@ IS_WINDOWS = sys.platform == "win32"
 class SDCardDetector:
     """SD卡检测器"""
 
-    def __init__(self, min_size_gb: float = 30, max_size_gb: float = 256) -> None:
-        """
-        初始化检测器
-
-        Args:
-            min_size_gb: SD卡最小容量（GB）
-            max_size_gb: SD卡最大容量（GB）
-        """
-        self.min_size_gb = min_size_gb
-        self.max_size_gb = max_size_gb
-
     def detect_camera_sd_card(
         self,
         mount_point: Path,
-        require_photos: bool = True,
+        *,
+        policy: str = POLICY_BALANCED,
     ) -> bool:
         """
         检测挂载点是否为相机SD卡
 
-        检测条件：
-        1. 挂载点存在
-        2. 包含DCIM目录
-        3. 容量在合理范围内
-        4. ``require_photos=True`` 时，DCIM 目录下还需存在 ``DSC_*.JPG``
+        识别基于卡内容，不再检查容量或固定文件名模式：
 
-        ``require_photos`` 用于区分两种语义：
-
-        - ``True``（默认）：保留 udev / systemd 模式原有行为，必须至少
-          有一张匹配照片；
-        - ``False``：watch 模式使用，只要求 ``DCIM`` 与容量，空卡也会被
-          识别并进入同步流程，由扫描阶段报告“无照片”。
+        1. 挂载点存在；
+        2. 根目录存在 ``DCIM``；
+        3. ``DCIM`` 下存在 DCF 子目录和 JPG/RAW 媒体文件；
+        4. ``strict`` 模式还要求媒体文件具备完整相机 EXIF。
 
         Args:
             mount_point: 挂载点路径
-            require_photos: 是否要求卡内至少有一张匹配照片
+            policy: 识别策略（strict/balanced/manual）
 
         Returns:
             是否为相机SD卡
         """
-        if not mount_point.exists():
-            logger.warning(f"挂载点不存在: {mount_point}")
-            return False
-
-        # 检查DCIM目录
-        dcim_dir = mount_point / "DCIM"
-        if not dcim_dir.exists():
-            logger.debug(f"未找到DCIM目录: {dcim_dir}")
-            return False
-
-        # 检查容量
-        is_valid_size, size_gb = self._check_capacity(mount_point)
-        if not is_valid_size:
-            logger.debug(f"SD卡容量不符合要求: {size_gb:.1f}GB")
-            return False
-
-        # watch 语义下不要求照片，避免完整遍历空卡
-        if require_photos:
-            # 短路：只要找到第一张匹配照片即可，不再遍历整张卡
-            first_photo = next(dcim_dir.rglob("DSC_*.JPG"), None)
-            if first_photo is None:
-                logger.debug("未找到相机照片文件")
-                return False
-
-            logger.info(
-                f"检测到相机SD卡: {mount_point}, 容量: {size_gb:.1f}GB, "
-                f"照片: {first_photo.name}"
-            )
-            return True
-
-        logger.info(
-            f"检测到相机SD卡: {mount_point}, 容量: {size_gb:.1f}GB（不要求照片）"
+        verdict: CardVerdict = inspect_card(
+            mount_point,
+            policy=policy,
         )
-        return True
+        if verdict.is_camera:
+            logger.info(
+                "检测到相机SD卡: %s (%s, %s, 媒体文件=%s)",
+                mount_point,
+                verdict.policy,
+                verdict.reason,
+                verdict.media_total,
+            )
+        else:
+            logger.debug("不是相机SD卡: %s (%s)", mount_point, verdict.reason)
+        return verdict.is_camera
 
-    def _check_capacity(self, mount_point: Path) -> tuple[bool, float]:
+    def inspect(
+        self, mount_point: Path, *, policy: str = POLICY_BALANCED
+    ) -> CardVerdict:
         """
-        检查挂载点容量
-
-        使用跨平台的 :func:`shutil.disk_usage` 读取总容量，避免依赖
-        POSIX 专属的 ``df`` 命令。
+        返回完整识别结果，供诊断命令使用
 
         Args:
             mount_point: 挂载点路径
+            policy: 识别策略
 
         Returns:
-            (是否符合要求, 容量GB)；读取失败时返回 ``(False, 0.0)``
+            :class:`CardVerdict` 识别结果
         """
-        try:
-            total_bytes = shutil.disk_usage(mount_point).total
-            size_gb = total_bytes / (1024**3)
-
-            is_valid = self.min_size_gb <= size_gb <= self.max_size_gb
-            return is_valid, size_gb
-
-        except Exception as e:
-            logger.error(f"检查容量失败: {e}")
-            return False, 0.0
+        return inspect_card(mount_point, policy=policy)
 
     def mount_sd_card(self, device: str, mount_point: Path) -> bool:
         """
@@ -163,6 +121,38 @@ class SDCardDetector:
             logger.error(f"挂载失败（命令不可用）: {e}")
             return False
 
+    def _find_mount_source(self, mount_point: Path) -> str | None:
+        """
+        查找挂载点对应的块设备路径
+
+        Args:
+            mount_point: 挂载点
+
+        Returns:
+            ``/dev/...`` 路径；无法确定时返回 ``None``
+        """
+        try:
+            result = subprocess.run(
+                [
+                    "findmnt",
+                    "-n",
+                    "-o",
+                    "SOURCE",
+                    "-T",
+                    str(mount_point),
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+        except (subprocess.CalledProcessError, FileNotFoundError, OSError):
+            return None
+        source = result.stdout.strip().splitlines()
+        if not source:
+            return None
+        device = source[0].strip()
+        return device if device.startswith("/dev/") else None
+
     def unmount_sd_card(self, mount_point: Path, *, allow_sudo: bool = True) -> bool:
         """
         卸载SD卡
@@ -185,21 +175,28 @@ class SDCardDetector:
             logger.info("Windows 不支持自动卸载 SD 卡: %s", mount_point)
             return False
 
-        # 优先尝试 udisksctl（无需 sudo）
-        try:
-            subprocess.run(
-                ["udisksctl", "unmount", "-p", str(mount_point)],
-                check=True,
-                capture_output=True,
-            )
+        # 优先尝试 udisksctl（无需 sudo）。注意 udisksctl unmount -p
+        # 接收的是 D-Bus object path，不是挂载点；这里使用 -b 块设备。
+        device = self._find_mount_source(mount_point)
+        if device is not None:
+            try:
+                subprocess.run(
+                    ["udisksctl", "unmount", "-b", device],
+                    check=True,
+                    capture_output=True,
+                )
 
-            logger.info(f"已卸载 {mount_point}（使用 udisksctl）")
-            return True
+                logger.info(f"已卸载 {mount_point}（使用 udisksctl）")
+                return True
 
-        except subprocess.CalledProcessError as e:
-            logger.debug(f"udisksctl 卸载失败: {e.stderr.decode()}，尝试 sudo umount")
-        except (FileNotFoundError, OSError) as e:
-            logger.debug(f"udisksctl 不可用: {e}，尝试 sudo umount")
+            except subprocess.CalledProcessError as e:
+                logger.debug(
+                    f"udisksctl 卸载失败: {e.stderr.decode()}，尝试 sudo umount"
+                )
+            except (FileNotFoundError, OSError) as e:
+                logger.debug(f"udisksctl 不可用: {e}，尝试 sudo umount")
+        else:
+            logger.debug("无法确定 %s 的块设备，跳过 udisksctl", mount_point)
 
         if not allow_sudo:
             logger.info("未启用 sudo 回退，跳过卸载: %s", mount_point)
