@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-import snapsync.sync.cache as cache_module
+import snapsync.platforms.disk as disk_module
 from snapsync.media.scanner import PhotoFile
 from snapsync.sync.cache import CachedPhoto, LocalCache, StorageInfo
 
@@ -244,7 +244,7 @@ class TestSSDDetection:
     @pytest.fixture(autouse=True)
     def posix_platform(self, monkeypatch):
         """在任意平台上显式测试 POSIX findmnt/sysfs 分支"""
-        monkeypatch.setattr(cache_module, "IS_WINDOWS", False)
+        monkeypatch.setattr(disk_module, "IS_WINDOWS", False)
 
     @pytest.fixture
     def cache_dir(self, tmp_path):
@@ -359,7 +359,7 @@ class TestSSDDetection:
 
     def test_detect_ssd_windows_returns_true(self, cache_dir, monkeypatch):
         """Windows 下保守假设为 SSD，且不调用 findmnt"""
-        monkeypatch.setattr(cache_module, "IS_WINDOWS", True)
+        monkeypatch.setattr(disk_module, "IS_WINDOWS", True)
         cache = LocalCache(str(cache_dir), max_cache_size_gb=10.0, check_ssd=True)
 
         with patch("subprocess.run") as mock_run:

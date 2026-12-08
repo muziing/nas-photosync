@@ -48,7 +48,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
 
     full_hash = bool(args.full_hash or args.no_fast_path)
     try:
-        with operation_lock(config, blocking=False):
+        with operation_lock(config.lock_path, blocking=False):
             result = run(
                 device_name=args.device,
                 mount_point=mount_point,
@@ -109,7 +109,8 @@ def cmd_inspect(args: argparse.Namespace) -> int:
     不扫描全部照片、不计算哈希、不访问 NAS、不写数据库。
     """
     try:
-        config = Config(args.config)
+        # 保留配置加载校验：配置损坏时应返回 2，而不是继续诊断
+        Config(args.config)
     except Exception as exc:
         print(f"错误: 加载配置失败: {exc}")
         return 2
@@ -121,7 +122,7 @@ def cmd_inspect(args: argparse.Namespace) -> int:
             return 2
         paths = [path]
     else:
-        paths = list_candidate_mounts(config)
+        paths = list_candidate_mounts()
         if not paths:
             print("没有找到候选卷")
             return 1

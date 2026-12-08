@@ -10,6 +10,7 @@ import pytest
 import snapsync.remote as remote_module
 import snapsync.remote.uploader as uploader_module
 from snapsync.media.scanner import PhotoFile
+from snapsync.remote import SSHConfig
 from snapsync.remote.uploader import NASUploader
 
 
@@ -29,10 +30,12 @@ class TestNASUploader:
         key_path.write_text("fake_key")
 
         return NASUploader(
-            host="192.168.1.100",
-            port=2222,
-            username="testuser",
-            key_path=str(key_path),
+            SSHConfig(
+                host="192.168.1.100",
+                port=2222,
+                username="testuser",
+                key_path=str(key_path),
+            ),
             remote_path="/vol1/photos",
         )
 
@@ -752,10 +755,12 @@ class TestUploaderDetailedResults:
         key_path = tmp_path / "test_key"
         key_path.write_text("fake_key")
         return NASUploader(
-            host="192.168.1.100",
-            port=2222,
-            username="testuser",
-            key_path=str(key_path),
+            SSHConfig(
+                host="192.168.1.100",
+                port=2222,
+                username="testuser",
+                key_path=str(key_path),
+            ),
             remote_path="/vol1/photos",
         )
 

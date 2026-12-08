@@ -228,7 +228,7 @@ class SyncPipeline:
             resolved_mount = request.mount_point
             logger.info("使用显式挂载点: %s", resolved_mount)
         else:
-            volume_candidates = list_candidate_mounts(self.deps.config)
+            volume_candidates = list_candidate_mounts()
             if not volume_candidates:
                 logger.error("未找到可用的候选挂载点")
                 if not request.udev_mode:

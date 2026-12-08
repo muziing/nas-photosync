@@ -17,6 +17,7 @@ import logging
 import os
 import platform
 import posixpath
+import shlex
 import socket
 import uuid
 from dataclasses import dataclass
@@ -31,6 +32,7 @@ from snapsync.core.events import (
     LedgerEvent,
     utc_now_iso,
 )
+from snapsync.media.renamer import original_filename
 from snapsync.media.timezone import TimezoneResolver
 from snapsync.remote import RemoteBackend
 from snapsync.storage.ledger_store import LedgerStore
@@ -376,28 +378,6 @@ def _parse_file_modify_date(value: str | None) -> datetime | None:
     return None
 
 
-def _original_filename(renamed: str) -> str:
-    """从重命名后的文件名中提取原始文件名
-
-    支持两种格式：
-
-    - ``YYYYMMDD_HHMMSS_mmm_原名.JPG``
-    - ``YYYYMMDD_HHMMSS_mmm_001_原名.JPG``（带冲突计数器）
-    """
-    parts = renamed.split("_")
-    if len(parts) < 4:
-        return renamed
-
-    # 前三段是日期、时间、毫秒
-    prefix = parts[:3]
-    remainder = parts[3:]
-    if len(remainder) >= 2 and remainder[0].isdigit() and len(remainder[0]) == 3:
-        remainder = remainder[1:]
-    if not prefix or not remainder:
-        return renamed
-    return "_".join(remainder)
-
-
 def import_from_nas(
     backend: RemoteBackend,
     client: LedgerClient,
@@ -430,7 +410,7 @@ def import_from_nas(
         "exiftool -j -n "
         "-DateTimeOriginal -CreateDate -ModifyDate -FileModifyDate "
         "-GPSLatitude -GPSLongitude -FileSize -r "
-        f"{_shell_quote(photo_root)}"
+        f"{shlex.quote(photo_root)}"
     )
     logger.info("读取 EXIF: %s", photo_root)
     exif_output = backend.run_shell(exiftool_cmd, timeout=1800)
@@ -530,7 +510,7 @@ def import_from_nas(
                 ts=now,
                 name=relative,
                 size=int(item["size"]),
-                src=_original_filename(posixpath.basename(relative)),
+                src=original_filename(posixpath.basename(relative)),
                 exif_time=exif_time,
                 tz=timezone,
                 taken_at=taken_at,
@@ -554,10 +534,3 @@ def import_from_nas(
         "segments": (len(events) + client.paths.segment_max_events - 1)
         // client.paths.segment_max_events,
     }
-
-
-def _shell_quote(value: str) -> str:
-    """为远程 shell 命令引用路径"""
-    import shlex
-
-    return shlex.quote(value)

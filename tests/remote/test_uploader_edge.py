@@ -7,6 +7,7 @@ from __future__ import annotations
 import subprocess
 from unittest.mock import MagicMock, patch
 
+from snapsync.remote import SSHConfig
 from snapsync.remote.uploader import NASUploader
 
 
@@ -19,10 +20,12 @@ class TestUploaderEdgeCases:
         key_path.write_text("fake_key")
 
         uploader = NASUploader(
-            host="test.host",
-            port=22,
-            username="testuser",
-            key_path=str(key_path),
+            SSHConfig(
+                host="test.host",
+                port=22,
+                username="testuser",
+                key_path=str(key_path),
+            ),
             remote_path="/test/path",
         )
 
@@ -44,10 +47,12 @@ class TestUploaderEdgeCases:
         key_path.write_text("fake_key")
 
         uploader = NASUploader(
-            host="test.host",
-            port=22,
-            username="testuser",
-            key_path=str(key_path),
+            SSHConfig(
+                host="test.host",
+                port=22,
+                username="testuser",
+                key_path=str(key_path),
+            ),
             remote_path="/test/path",
         )
 
@@ -64,10 +69,12 @@ class TestUploaderEdgeCases:
         key_path.write_text("fake_key")
 
         uploader = NASUploader(
-            host="test.host",
-            port=22,
-            username="testuser",
-            key_path=str(key_path),
+            SSHConfig(
+                host="test.host",
+                port=22,
+                username="testuser",
+                key_path=str(key_path),
+            ),
             remote_path="/test/path",
         )
 
@@ -84,10 +91,12 @@ class TestUploaderEdgeCases:
         key_path.write_text("fake_key")
 
         uploader = NASUploader(
-            host="test.host",
-            port=22,
-            username="testuser",
-            key_path=str(key_path),
+            SSHConfig(
+                host="test.host",
+                port=22,
+                username="testuser",
+                key_path=str(key_path),
+            ),
             remote_path="/test/path",
         )
 
@@ -101,10 +110,12 @@ class TestUploaderEdgeCases:
         key_path.write_text("fake_key")
 
         uploader = NASUploader(
-            host="test.host",
-            port=22,
-            username="testuser",
-            key_path=str(key_path),
+            SSHConfig(
+                host="test.host",
+                port=22,
+                username="testuser",
+                key_path=str(key_path),
+            ),
             remote_path="/test/path",
         )
 

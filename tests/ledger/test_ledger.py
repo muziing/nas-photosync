@@ -18,12 +18,12 @@ from snapsync.ledger.client import (
     LedgerClient,
     LedgerPaths,
     LedgerPushError,
-    _original_filename,
     _parse_exif_datetime,
     _parse_file_modify_date,
     import_from_nas,
     load_or_create_host_id,
 )
+from snapsync.media.renamer import original_filename
 from snapsync.remote import LocalBackend
 from snapsync.storage.ledger_store import LedgerStore
 
@@ -313,9 +313,9 @@ class TestMigrationHelpers:
     """迁移辅助函数测试"""
 
     def test_original_filename(self):
-        assert _original_filename("20261121_152740_000_DSC_0100.JPG") == "DSC_0100.JPG"
+        assert original_filename("20261121_152740_000_DSC_0100.JPG") == "DSC_0100.JPG"
         assert (
-            _original_filename("20261121_152740_000_001_DSC_0100.JPG") == "DSC_0100.JPG"
+            original_filename("20261121_152740_000_001_DSC_0100.JPG") == "DSC_0100.JPG"
         )
 
     def test_parse_exif_datetime(self):

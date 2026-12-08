@@ -14,10 +14,10 @@ from __future__ import annotations
 import logging
 import sqlite3
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from pathlib import Path
 
 from snapsync.core.events import utc_now_iso
+from snapsync.storage.sqlite import backup_corrupt, connect
 
 logger = logging.getLogger(__name__)
 
@@ -73,52 +73,19 @@ class ManifestStore:
         self.db_path = Path(db_path).expanduser()
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         try:
-            self._conn = self._open_connection()
+            self._conn = connect(self.db_path)
             self._init_schema()
         except sqlite3.DatabaseError as exc:
             logger.error("清单数据库损坏，尝试备份并重建: %s", exc)
-            self._backup_corrupt_file()
-            self._conn = self._open_connection()
+            conn = getattr(self, "_conn", None)
+            if conn is not None:
+                try:
+                    conn.close()
+                except sqlite3.Error:
+                    pass
+            backup_corrupt(self.db_path)
+            self._conn = connect(self.db_path)
             self._init_schema()
-
-    def _open_connection(self) -> sqlite3.Connection:
-        """打开数据库连接并设置常用 PRAGMA"""
-        conn = sqlite3.connect(self.db_path)
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA journal_mode=WAL")
-        conn.execute("PRAGMA synchronous=NORMAL")
-        conn.execute("PRAGMA busy_timeout=5000")
-        conn.execute("PRAGMA foreign_keys=ON")
-        return conn
-
-    def _backup_corrupt_file(self) -> None:
-        """关闭连接、备份并移除损坏的清单文件"""
-        conn = getattr(self, "_conn", None)
-        if conn is not None:
-            try:
-                conn.close()
-            except sqlite3.Error:
-                pass
-
-        suffix = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-        backup = self.db_path.with_name(f"{self.db_path.name}.corrupt.{suffix}")
-        try:
-            self.db_path.replace(backup)
-            logger.error("已备份损坏清单到 %s", backup)
-        except OSError as exc:
-            logger.error("备份损坏清单失败: %s", exc)
-            try:
-                self.db_path.unlink(missing_ok=True)
-            except OSError:
-                pass
-
-        # 旧 WAL/SHM 文件不能留给新数据库，否则可能再次触发损坏
-        for suffix in ("-wal", "-shm"):
-            sidecar = self.db_path.with_name(f"{self.db_path.name}{suffix}")
-            try:
-                sidecar.unlink(missing_ok=True)
-            except OSError:
-                pass
 
     def _init_schema(self) -> None:
         """初始化表结构"""

@@ -47,7 +47,7 @@ class TestLinuxMounts:
 
         monkeypatch.setattr(mounts, "_default_linux_roots", lambda: [root])
 
-        assert list_candidate_mounts(config) == [
+        assert list_candidate_mounts() == [
             root / "card_a",
             root / "card_b",
         ]
@@ -60,7 +60,7 @@ class TestLinuxMounts:
             lambda: [tmp_path / "missing"],
         )
 
-        assert list_candidate_mounts(config) == []
+        assert list_candidate_mounts() == []
 
     def test_permission_error_root_is_ignored(self, config, tmp_path, monkeypatch):
         """权限不足的根目录被跳过，不抛异常"""
@@ -73,7 +73,7 @@ class TestLinuxMounts:
         monkeypatch.setattr(mounts, "_default_linux_roots", lambda: [root])
         monkeypatch.setattr(mounts.os, "scandir", deny)
 
-        assert list_candidate_mounts(config) == []
+        assert list_candidate_mounts() == []
 
     def test_nested_directories_are_not_scanned(self, config, tmp_path, monkeypatch):
         """只扫描一层，不递归进入子目录"""
@@ -82,7 +82,7 @@ class TestLinuxMounts:
 
         monkeypatch.setattr(mounts, "_default_linux_roots", lambda: [root])
 
-        assert list_candidate_mounts(config) == [root / "card"]
+        assert list_candidate_mounts() == [root / "card"]
 
 
 class TestLinuxVolumeEnumeration:
@@ -137,7 +137,7 @@ class TestLinuxVolumeEnumeration:
         monkeypatch.setattr(mounts.subprocess, "run", lambda *a, **k: result)
         monkeypatch.setattr(mounts, "_default_linux_roots", list)
 
-        assert list_candidate_mounts(config) == [
+        assert list_candidate_mounts() == [
             tmp_path / "card",
             tmp_path / "usb",
         ]
@@ -150,7 +150,7 @@ class TestLinuxVolumeEnumeration:
         )
         monkeypatch.setattr(mounts, "_default_linux_roots", list)
 
-        assert list_candidate_mounts(config) == []
+        assert list_candidate_mounts() == []
 
 
 class FakeKernel32:
@@ -251,7 +251,7 @@ class TestWindowsMounts:
             {"C:\\": mounts.DRIVE_FIXED, "E:\\": mounts.DRIVE_REMOVABLE},
         )
 
-        assert list_candidate_mounts(config) == [Path("E:\\")]
+        assert list_candidate_mounts() == [Path("E:\\")]
 
     def test_fixed_drives_are_excluded(self, config, monkeypatch):
         """未读取到 SD/MMC/USB BusType 的固定盘不应被扫描"""
@@ -261,7 +261,7 @@ class TestWindowsMounts:
             {"C:\\": mounts.DRIVE_FIXED, "E:\\": mounts.DRIVE_REMOVABLE},
         )
 
-        assert list_candidate_mounts(config) == [Path("E:\\")]
+        assert list_candidate_mounts() == [Path("E:\\")]
 
     def test_fixed_sd_bus_type_is_accepted(self, config, monkeypatch):
         """固定盘 BusType 为 SD/MMC 时进入候选"""
@@ -276,7 +276,7 @@ class TestWindowsMounts:
             {"D:\\": mounts.DRIVE_FIXED, "E:\\": mounts.DRIVE_REMOVABLE},
         )
 
-        assert list_candidate_mounts(config) == [Path("D:\\"), Path("E:\\")]
+        assert list_candidate_mounts() == [Path("D:\\"), Path("E:\\")]
 
     def test_fixed_unknown_bus_type_is_excluded(self, config, monkeypatch):
         """BusType 不可读的固定盘不进入候选"""
@@ -287,7 +287,7 @@ class TestWindowsMounts:
             {"D:\\": mounts.DRIVE_FIXED, "E:\\": mounts.DRIVE_REMOVABLE},
         )
 
-        assert list_candidate_mounts(config) == [Path("E:\\")]
+        assert list_candidate_mounts() == [Path("E:\\")]
 
     def test_unknown_drive_types_are_skipped(self, config, monkeypatch):
         """光驱等其他类型不被接受"""
@@ -297,7 +297,7 @@ class TestWindowsMounts:
             {"E:\\": mounts.DRIVE_REMOVABLE, "F:\\": 5},
         )
 
-        assert list_candidate_mounts(config) == [Path("E:\\")]
+        assert list_candidate_mounts() == [Path("E:\\")]
 
     def test_enumerate_error_returns_empty(self, config, monkeypatch):
         """GetLogicalDrives 异常时返回空列表"""
@@ -314,14 +314,14 @@ class TestWindowsMounts:
             raising=False,
         )
 
-        assert list_candidate_mounts(config) == []
+        assert list_candidate_mounts() == []
 
     def test_missing_windll_returns_empty(self, config, monkeypatch):
         """ctypes 不提供 windll 时安全返回空列表"""
         monkeypatch.setattr(mounts, "IS_WINDOWS", True)
         monkeypatch.delattr(mounts.ctypes, "windll", raising=False)
 
-        assert list_candidate_mounts(config) == []
+        assert list_candidate_mounts() == []
 
     def test_drive_type_error_is_skipped(self, config, monkeypatch):
         """单个盘符类型读取失败时跳过该盘符"""
@@ -341,4 +341,4 @@ class TestWindowsMounts:
             raising=False,
         )
 
-        assert list_candidate_mounts(config) == []
+        assert list_candidate_mounts() == []

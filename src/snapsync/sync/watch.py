@@ -147,7 +147,7 @@ def _scan_candidates(
             return [mount_point]
         return []
 
-    candidates = list_candidate_mounts(config)
+    candidates = list_candidate_mounts()
     return [
         path for path in candidates if _is_valid_card(detector, path, policy=policy)
     ]
@@ -257,7 +257,7 @@ def _sync_lock(config: Config) -> Iterator[None]:
     Raises:
         LockBusyError: 已有其他 SnapSync 任务持有锁
     """
-    with operation_lock(config, blocking=False):
+    with operation_lock(config.lock_path, blocking=False):
         yield
 
 

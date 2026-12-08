@@ -20,16 +20,15 @@
 
 from __future__ import annotations
 
-import io
 import logging
 import os
 import re
 import time
 from dataclasses import dataclass
-from datetime import datetime
 from pathlib import Path
 
-import exifread
+from snapsync.media.exif import ExifInfo, read_exif_info
+from snapsync.media.paths import find_casefold_child
 
 logger = logging.getLogger(__name__)
 
@@ -83,16 +82,6 @@ AUXILIARY_EXTENSIONS = frozenset(
 # 但 FAT/exFAT 大小写不敏感，这里容忍小写。
 DCF_DIR_RE = re.compile(r"^[0-9]{3}[A-Za-z0-9_]{5}$")
 
-# EXIF 时间解析格式，与 scanner.py 保持一致
-EXIF_TIME_FORMATS = (
-    "%Y:%m:%d %H:%M:%S",
-    "%Y-%m-%d %H:%M:%S",
-    "%Y:%m:%d %H:%M",
-)
-
-# 只读取文件头附近的数据，避免为了识别而完整读取大文件
-MAX_EXIF_BYTES = 2 * 1024 * 1024
-
 # 常见 RAW/TIFF 文件头
 _RAW_HEADER_SIGNATURES = (
     b"II*\x00",
@@ -108,26 +97,6 @@ _RAW_HEADER_SIGNATURES = (
 _CACHE_MAX_ENTRIES = 64
 _CACHE_TTL_SECONDS = 2.0
 _VERDICT_CACHE: dict[tuple[str, str, int, int], tuple[float, CardVerdict]] = {}
-
-
-@dataclass(frozen=True)
-class ExifInfo:
-    """从媒体文件读取到的 EXIF 摘要
-
-    Attributes:
-        make: 相机厂商；无法读取时为 ``None``
-        model: 相机型号；无法读取时为 ``None``
-        datetime_original: 拍摄时间；无法解析时为 ``None``
-    """
-
-    make: str | None = None
-    model: str | None = None
-    datetime_original: datetime | None = None
-
-    @property
-    def complete(self) -> bool:
-        """是否具备严格模式要求的三个字段"""
-        return bool(self.make and self.model and self.datetime_original)
 
 
 @dataclass(frozen=True)
@@ -166,28 +135,6 @@ class CardVerdict:
 def clear_cache() -> None:
     """清空识别缓存，主要供测试和卡片变更后使用"""
     _VERDICT_CACHE.clear()
-
-
-def _find_casefold_child(parent: Path, name: str) -> Path | None:
-    """
-    在目录中按大小写不敏感方式查找直接子项
-
-    Args:
-        parent: 父目录
-        name: 目标名称
-
-    Returns:
-        匹配的路径；不存在或读取失败时返回 ``None``
-    """
-    target = name.casefold()
-    try:
-        with os.scandir(parent) as entries:
-            for entry in entries:
-                if entry.name.casefold() == target:
-                    return Path(entry.path)
-    except OSError as exc:
-        logger.debug("无法读取目录 %s: %s", parent, exc)
-    return None
 
 
 def _is_directory(path: Path) -> bool:
@@ -302,63 +249,6 @@ def _has_unknown_files(dcf_dirs: list[Path]) -> bool:
     return False
 
 
-def _parse_exif_datetime(value: str) -> datetime | None:
-    """
-    解析 EXIF 时间字符串
-
-    Args:
-        value: EXIF DateTimeOriginal 字符串
-
-    Returns:
-        datetime；无法按支持格式解析时返回 ``None``
-    """
-    text = value.strip()
-    candidates = [text]
-    if len(text) > 19:
-        candidates.append(text[:19])
-    for candidate in candidates:
-        for fmt in EXIF_TIME_FORMATS:
-            try:
-                return datetime.strptime(candidate, fmt)
-            except ValueError:
-                continue
-    return None
-
-
-def read_exif_info(path: Path) -> ExifInfo | None:
-    """
-    读取媒体文件的 EXIF 摘要
-
-    只读取文件头附近的数据，避免完整读取 RAW/JPG。读取失败或没有 EXIF
-    时返回 ``None``；部分字段存在时返回带空字段的 :class:`ExifInfo`。
-
-    Args:
-        path: 媒体文件路径
-
-    Returns:
-        EXIF 摘要；文件不可读时返回 ``None``
-    """
-    try:
-        with open(path, "rb") as handle:
-            data = handle.read(MAX_EXIF_BYTES)
-        if not data:
-            return None
-        tags = exifread.process_file(
-            io.BytesIO(data),
-            details=False,
-            extract_thumbnail=False,
-        )
-    except Exception as exc:  # noqa: BLE001 - 第三方解析异常类型较多
-        logger.debug("读取 EXIF 失败 %s: %s", path, exc)
-        return None
-
-    make = str(tags.get("Image Make", "")).strip() or None
-    model = str(tags.get("Image Model", "")).strip() or None
-    raw_time = tags.get("EXIF DateTimeOriginal")
-    dt = _parse_exif_datetime(str(raw_time)) if raw_time is not None else None
-    return ExifInfo(make=make, model=model, datetime_original=dt)
-
-
 def _valid_media_header(path: Path, ext: str) -> bool:
     """
     检查媒体文件头是否有效
@@ -449,7 +339,7 @@ def inspect_card(
             mount_point=mount_point,
         )
 
-    dcim = _find_casefold_child(mount_point, "DCIM")
+    dcim = find_casefold_child(mount_point, "DCIM")
     if dcim is None or not _is_directory(dcim):
         return CardVerdict(
             is_camera=False,

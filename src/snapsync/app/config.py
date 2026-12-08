@@ -260,6 +260,16 @@ class Config:
         return value if isinstance(value, dict) else {}
 
     @property
+    def lock_path(self) -> Path:
+        """本地操作锁文件路径
+
+        锁文件与账本本地镜像放在同一个数据目录下，便于测试或 e2e 使用临时
+        ``ledger.local_dir`` 时自动隔离。
+        """
+        local_dir = Path(self.ledger["local_dir"]).expanduser()
+        return local_dir.parent / "snapsync.lock"
+
+    @property
     def manifest_path(self) -> Path:
         """本地卡片清单路径
 

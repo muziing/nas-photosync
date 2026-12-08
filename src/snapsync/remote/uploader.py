@@ -66,42 +66,22 @@ class NASUploader:
 
     def __init__(
         self,
-        host: str,
-        port: int,
-        username: str,
-        key_path: str,
+        ssh_config: SSHConfig,
         remote_path: str,
-        known_hosts: str = "~/.ssh/known_hosts",
-        strict_host_key_checking: bool = True,
-        batch_mode: bool = True,
     ) -> None:
         """
         初始化上传器
 
         Args:
-            host: NAS 主机地址
-            port: SSH 端口
-            username: SSH 用户名
-            key_path: SSH 密钥路径
+            ssh_config: SSH 连接参数
             remote_path: NAS 上的照片目录
-            known_hosts: known_hosts 路径
-            strict_host_key_checking: 是否严格校验主机密钥
-            batch_mode: 是否使用 BatchMode（禁止交互式密码提示）
         """
-        self.host = host
-        self.port = port
-        self.username = username
+        self.host = ssh_config.host
+        self.port = ssh_config.port
+        self.username = ssh_config.username
         self.remote_path = remote_path
 
-        self._ssh_config = SSHConfig(
-            host=host,
-            port=port,
-            username=username,
-            key_path=key_path,
-            known_hosts=known_hosts,
-            strict_host_key_checking=strict_host_key_checking,
-            batch_mode=batch_mode,
-        )
+        self._ssh_config = ssh_config
         self._ssh_base_cmd = self._ssh_config.ssh_base_cmd()
         self._scp_base_cmd = self._ssh_config.scp_base_cmd()
         self._sftp_base_cmd = self._ssh_config.sftp_base_cmd()

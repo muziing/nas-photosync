@@ -64,7 +64,7 @@ def mock_config(tmp_path, monkeypatch):
     config.card_root = card_root
     monkeypatch.setattr(
         "snapsync.sync.pipeline.list_candidate_mounts",
-        lambda _config: [config.card_root],
+        lambda: [config.card_root],
     )
     config._config["database"]["path"] = str(tmp_path / "cache.db")
     config._config["ledger"]["local_dir"] = str(tmp_path / "ledger")

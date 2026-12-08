@@ -104,3 +104,25 @@ class PhotoRenamer:
     def reset(self) -> None:
         """重置已使用文件名记录"""
         self._used_names.clear()
+
+
+def original_filename(renamed: str) -> str:
+    """从重命名后的文件名中提取原始文件名
+
+    支持两种格式：
+
+    - ``YYYYMMDD_HHMMSS_mmm_原名.JPG``
+    - ``YYYYMMDD_HHMMSS_mmm_001_原名.JPG``（带冲突计数器）
+    """
+    parts = renamed.split("_")
+    if len(parts) < 4:
+        return renamed
+
+    # 前三段是日期、时间、毫秒
+    prefix = parts[:3]
+    remainder = parts[3:]
+    if len(remainder) >= 2 and remainder[0].isdigit() and len(remainder[0]) == 3:
+        remainder = remainder[1:]
+    if not prefix or not remainder:
+        return renamed
+    return "_".join(remainder)

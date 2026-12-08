@@ -315,7 +315,7 @@ class TestWatchLockAndResults:
 
         def fake_wait(*args, **kwargs):
             # 等待期间若能非阻塞获取锁，说明 watch 没有持有操作锁
-            with operation_lock(watch_config, blocking=False):
+            with operation_lock(watch_config.lock_path, blocking=False):
                 acquired.append(True)
             return card
 

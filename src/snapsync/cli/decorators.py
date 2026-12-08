@@ -36,7 +36,7 @@ def _locked(blocking: bool) -> Callable[[CommandFunc], CommandFunc]:
         def wrapper(args: argparse.Namespace) -> int:
             config = Config(args.config)
             try:
-                with operation_lock(config, blocking=blocking):
+                with operation_lock(config.lock_path, blocking=blocking):
                     return func(args)
             except LockBusyError as exc:
                 logger.error("%s", exc)

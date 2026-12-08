@@ -8,18 +8,14 @@
 import hashlib
 import logging
 import shutil
-import subprocess
-import sys
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
 from snapsync.media.scanner import PhotoFile
+from snapsync.platforms import disk
 
 logger = logging.getLogger(__name__)
-
-# 运行平台标识，便于测试替换
-IS_WINDOWS = sys.platform == "win32"
 
 
 @dataclass
@@ -129,53 +125,8 @@ class LocalCache:
         return self._storage_info
 
     def _detect_ssd(self) -> bool:
-        """
-        检测缓存目录是否位于 SSD
-
-        Windows 暂不提供无依赖的物理介质类型检测，保守返回 ``True``，
-        避免误报 HDD 警告。POSIX 通过 ``findmnt`` 与
-        ``/sys/block/<dev>/queue/rotational`` 判断。
-
-        Returns:
-            True 如果是 SSD 或无法检测，False 如果是 HDD
-        """
-        if IS_WINDOWS:
-            logger.debug("Windows 暂不支持 SSD 检测，假设为 SSD")
-            return True
-
-        try:
-            # 查找缓存目录所在的块设备
-            result = subprocess.run(
-                ["findmnt", "-n", "-o", "SOURCE", str(self.cache_dir)],
-                capture_output=True,
-                text=True,
-                timeout=5,
-            )
-
-            if result.returncode != 0:
-                logger.debug("无法检测存储设备类型，假设为 SSD")
-                return True
-
-            device = result.stdout.strip()
-            # 提取设备名（如 /dev/sda1 -> sda）
-            device_name = Path(device).name.rstrip("0123456789")
-
-            # 检查 rotational 属性
-            rotational_path = Path(f"/sys/block/{device_name}/queue/rotational")
-            if rotational_path.exists():
-                rotational = rotational_path.read_text().strip()
-                return rotational == "0"  # 0 = SSD, 1 = HDD
-
-            logger.debug("无法读取 rotational 属性，假设为 SSD")
-            return True
-
-        except FileNotFoundError:
-            # findmnt 不存在时不应产生误导性警告
-            logger.debug("findmnt 不可用，假设为 SSD")
-            return True
-        except Exception as e:
-            logger.debug(f"SSD 检测失败: {e}，假设为 SSD")
-            return True
+        """检测缓存目录是否位于 SSD（兼容旧测试接口）"""
+        return disk.is_ssd(self.cache_dir)
 
     def get_effective_cache_size_gb(self) -> float:
         """

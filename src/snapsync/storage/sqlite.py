@@ -1,0 +1,68 @@
+"""
+SQLite 连接与损坏恢复
+
+统一本地缓存和卡片清单的连接参数，避免两个存储模块各自维护 PRAGMA。
+"""
+
+from __future__ import annotations
+
+import logging
+import sqlite3
+from datetime import UTC, datetime
+from pathlib import Path
+
+logger = logging.getLogger(__name__)
+
+SQLITE_PRAGMAS = (
+    "PRAGMA journal_mode=WAL",
+    "PRAGMA synchronous=NORMAL",
+    "PRAGMA busy_timeout=5000",
+    "PRAGMA foreign_keys=ON",
+)
+
+
+def connect(db_path: Path) -> sqlite3.Connection:
+    """
+    打开 SQLite 连接并应用统一 PRAGMA
+
+    Args:
+        db_path: 数据库文件路径
+
+    Returns:
+        已配置 ``row_factory`` 和 PRAGMA 的连接
+    """
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    for pragma in SQLITE_PRAGMAS:
+        conn.execute(pragma)
+    return conn
+
+
+def backup_corrupt(db_path: Path) -> None:
+    """
+    备份损坏的数据库文件并清理 WAL/SHM 边车文件
+
+    调用方应先关闭旧连接。备份失败时尽力删除原文件，保证后续可以重建。
+
+    Args:
+        db_path: 损坏的数据库路径
+    """
+    suffix = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    backup = db_path.with_name(f"{db_path.name}.corrupt.{suffix}")
+    try:
+        db_path.replace(backup)
+        logger.error("已备份损坏数据库到 %s", backup)
+    except OSError as exc:
+        logger.error("备份损坏数据库失败: %s", exc)
+        try:
+            db_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+    # 旧 WAL/SHM 文件不能留给新数据库，否则可能再次触发损坏
+    for sidecar_suffix in ("-wal", "-shm"):
+        sidecar = db_path.with_name(f"{db_path.name}{sidecar_suffix}")
+        try:
+            sidecar.unlink(missing_ok=True)
+        except OSError:
+            pass

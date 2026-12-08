@@ -90,14 +90,8 @@ def build_ledger_paths(config: Config) -> tuple[LedgerPaths, str]:
 def build_uploader(config: Config, ssh_config: SSHConfig) -> NASUploader:
     """根据配置和 SSH 参数构建上传器"""
     return NASUploader(
-        host=ssh_config.host,
-        port=ssh_config.port,
-        username=ssh_config.username,
-        key_path=ssh_config.key_path,
+        ssh_config=ssh_config,
         remote_path=str(config.nas["remote_path"]),
-        known_hosts=ssh_config.known_hosts,
-        strict_host_key_checking=ssh_config.strict_host_key_checking,
-        batch_mode=ssh_config.batch_mode,
     )
 
 

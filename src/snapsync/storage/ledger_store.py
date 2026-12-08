@@ -8,10 +8,8 @@ SQLite 只作为可重建的缓存，不作为真相来源。
 from __future__ import annotations
 
 import logging
-import sqlite3
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -20,14 +18,11 @@ from snapsync.core.events import (
     EVENT_UPLOADED,
     STATE_PROCESSED,
     LedgerEvent,
+    utc_now_iso,
 )
+from snapsync.storage.sqlite import connect
 
 logger = logging.getLogger(__name__)
-
-
-def _utc_now_iso() -> str:
-    """当前 UTC 时间"""
-    return datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
 @dataclass(frozen=True)
@@ -59,12 +54,7 @@ class LedgerStore:
         """
         self.db_path = Path(db_path).expanduser()
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        self._conn = sqlite3.connect(self.db_path)
-        self._conn.row_factory = sqlite3.Row
-        self._conn.execute("PRAGMA journal_mode=WAL")
-        self._conn.execute("PRAGMA synchronous=NORMAL")
-        self._conn.execute("PRAGMA busy_timeout=5000")
-        self._conn.execute("PRAGMA foreign_keys=ON")
+        self._conn = connect(self.db_path)
         self._init_schema()
 
     def _init_schema(self) -> None:
@@ -400,7 +390,7 @@ class LedgerStore:
                     sha256 = COALESCE(excluded.sha256, ledger_segments.sha256),
                     fetched_at = excluded.fetched_at
                 """,
-                (path, size, sha256, _utc_now_iso()),
+                (path, size, sha256, utc_now_iso()),
             )
 
     def list_segments(self) -> list[dict[str, Any]]:
@@ -425,7 +415,7 @@ class LedgerStore:
         Args:
             present_names: 当前目录中存在的文件名集合
         """
-        checked_ts = _utc_now_iso()
+        checked_ts = utc_now_iso()
         with self._conn:
             self._conn.execute(
                 """

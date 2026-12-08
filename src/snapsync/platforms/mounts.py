@@ -25,8 +25,6 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from snapsync.app.config import Config
-
 logger = logging.getLogger(__name__)
 
 # 运行平台标识，便于测试替换
@@ -343,15 +341,12 @@ def _dedupe_sorted(paths: list[Path]) -> list[Path]:
     return [unique[key] for key in sorted(unique)]
 
 
-def list_candidate_mounts(config: Config) -> list[Path]:
+def list_candidate_mounts() -> list[Path]:
     """
     返回当前平台的候选挂载点
 
-    Linux 优先使用 ``lsblk`` 枚举真实卷，再合并默认目录扫描和旧配置中的
-    显式挂载点作为兜底。Windows 只枚举可移动盘符。
-
-    Args:
-        config: 配置对象
+    Linux 优先使用 ``lsblk`` 枚举真实卷，再合并默认目录扫描作为兜底。
+    Windows 只枚举可移动盘符。
 
     Returns:
         已排序、去重的候选挂载点列表

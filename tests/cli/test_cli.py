@@ -66,7 +66,7 @@ class TestCLI:
         config.save()
 
         with (
-            operation_lock(config, blocking=False),
+            operation_lock(config.lock_path, blocking=False),
             patch("snapsync.cli.commands.sync.run") as run_mock,
         ):
             result = main(["--config", str(config.config_path), "sync"])
@@ -82,7 +82,7 @@ class TestCLI:
         config.save()
 
         with (
-            operation_lock(config, blocking=False),
+            operation_lock(config.lock_path, blocking=False),
             patch("snapsync.cli.commands.sync.run") as run_mock,
         ):
             result = main(

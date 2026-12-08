@@ -29,8 +29,6 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import IO
 
-from snapsync.app.config import Config
-
 logger = logging.getLogger(__name__)
 
 # 锁文件权限：仅当前用户可读写（Windows 下 chmod 语义有限）
@@ -155,23 +153,6 @@ else:
         fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
 
-def lock_path(config: Config) -> Path:
-    """
-    计算本地锁文件路径
-
-    锁文件与账本本地镜像放在同一个数据目录下，因此测试或 e2e 使用
-    临时 ``ledger.local_dir`` 时会自动获得隔离的锁文件。
-
-    Args:
-        config: 配置对象
-
-    Returns:
-        锁文件路径
-    """
-    local_dir = Path(config.ledger["local_dir"]).expanduser()
-    return local_dir.parent / "snapsync.lock"
-
-
 def _write_holder_pid(handle: IO[str], path: Path) -> None:
     """
     将当前进程 PID 写入锁文件，便于排查问题
@@ -193,7 +174,7 @@ def _write_holder_pid(handle: IO[str], path: Path) -> None:
 
 @contextmanager
 def operation_lock(
-    config: Config,
+    path: Path,
     *,
     blocking: bool = True,
 ) -> Iterator[None]:
@@ -201,7 +182,7 @@ def operation_lock(
     获取本地操作锁
 
     Args:
-        config: 配置对象，用于计算锁文件路径
+        path: 锁文件路径
         blocking: 为 ``True`` 时等待其他操作结束；为 ``False`` 时
             如果锁已被占用，立即抛出 :class:`LockBusyError`
 
@@ -211,7 +192,6 @@ def operation_lock(
     Raises:
         LockBusyError: 非阻塞模式下锁已被其他进程占用
     """
-    path = lock_path(config)
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
 
     # 使用 os.open 创建文件，确保新文件权限为 600

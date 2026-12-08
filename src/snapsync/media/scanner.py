@@ -8,13 +8,13 @@ import hashlib
 import logging
 import os
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-import exifread
-
 from snapsync.device.cardcheck import MEDIA_EXTENSIONS
+from snapsync.media import exif
+from snapsync.media.paths import find_casefold_child
 
 logger = logging.getLogger(__name__)
 
@@ -51,28 +51,6 @@ class PhotoFile:
     source_path: Path | None = None  # 缓存照片对应的原始 SD 卡路径
 
 
-def _find_casefold_child(parent: Path, name: str) -> Path | None:
-    """
-    按大小写不敏感方式查找直接子项
-
-    Args:
-        parent: 父目录
-        name: 目标名称
-
-    Returns:
-        匹配路径；不存在或读取失败时返回 ``None``
-    """
-    target = name.casefold()
-    try:
-        with os.scandir(parent) as entries:
-            for entry in entries:
-                if entry.name.casefold() == target:
-                    return Path(entry.path)
-    except OSError:
-        return None
-    return None
-
-
 class PhotoScanner:
     """照片扫描器"""
 
@@ -102,7 +80,7 @@ class PhotoScanner:
             照片文件列表（不含 EXIF 信息）
         """
         scan_root = directory
-        dcim = _find_casefold_child(directory, "DCIM")
+        dcim = find_casefold_child(directory, "DCIM")
         if dcim is not None and dcim.is_dir() and not dcim.is_symlink():
             scan_root = dcim
 
@@ -222,219 +200,35 @@ class PhotoScanner:
         Returns:
             EXIF 拍摄时间；无法读取时返回 ``None``
         """
-        try:
-            with open(file_path, "rb") as handle:
-                tags = exifread.process_file(
-                    handle,
-                    details=False,
-                    extract_thumbnail=False,
-                )
-            return self._read_exif_datetime_from_tags(tags)
-        except Exception as exc:  # noqa: BLE001 - 第三方解析异常类型较多
-            logger.debug("快速读取 EXIF 时间失败 %s: %s", file_path, exc)
-            return None
+        return exif.read_exif_datetime(file_path)
 
     def _read_exif_info(
         self, file_path: Path
     ) -> tuple[datetime | None, float | None, float | None, datetime | None]:
-        """
-        从照片文件中读取EXIF信息
-
-        Args:
-            file_path: 照片文件路径
-
-        Returns:
-            (拍摄时间, GPS纬度, GPS经度, GPS时间) 元组
-        """
-        exif_datetime = None
-        gps_latitude = None
-        gps_longitude = None
-        gps_datetime = None
-
-        try:
-            with open(file_path, "rb") as f:
-                tags = exifread.process_file(f, details=False)
-
-            # 读取拍摄时间
-            exif_datetime = self._read_exif_datetime_from_tags(tags)
-
-            # 读取 GPS 信息
-            gps_latitude, gps_longitude = self._read_gps_coordinates(tags)
-            gps_datetime = self._read_gps_datetime(tags)
-
-            return exif_datetime, gps_latitude, gps_longitude, gps_datetime
-
-        except Exception as e:
-            logger.warning(f"读取EXIF失败 {file_path}: {e}")
-            return None, None, None, None
+        """读取照片的拍摄时间与 GPS 信息"""
+        return exif.read_photo_exif(file_path)
 
     def _read_exif_datetime_from_tags(self, tags: dict[str, Any]) -> datetime | None:
-        """
-        从EXIF标签中读取拍摄时间
-
-        优先读取 DateTimeOriginal（拍摄时间），
-        如果不存在则尝试 DateTimeDigitized（数字化时间），
-        最后回退到 DateTime（文件修改时间）。
-
-        Args:
-            tags: EXIF标签字典
-
-        Returns:
-            拍摄时间的datetime对象，如果无法读取则返回None
-        """
-        # 按优先级尝试不同的时间标签
-        time_tags = [
-            "EXIF DateTimeOriginal",  # 拍摄时间（最优先）
-            "EXIF DateTimeDigitized",  # 数字化时间
-            "Image DateTime",  # 文件修改时间
-        ]
-
-        for tag_name in time_tags:
-            if tag_name in tags:
-                time_str = str(tags[tag_name])
-                dt = self._parse_exif_datetime(time_str)
-                if dt is not None:
-                    return dt
-
-        logger.debug("未找到EXIF时间信息")
-        return None
+        """从 EXIF 标签中读取拍摄时间"""
+        return exif.read_exif_datetime_from_tags(tags)
 
     def _read_gps_coordinates(
         self, tags: dict[str, Any]
     ) -> tuple[float | None, float | None]:
-        """
-        从EXIF标签中读取GPS坐标
-
-        Args:
-            tags: EXIF标签字典
-
-        Returns:
-            (纬度, 经度) 元组，无法读取时返回 (None, None)
-        """
-        try:
-            # 读取纬度
-            if "GPS GPSLatitude" not in tags or "GPS GPSLatitudeRef" not in tags:
-                return None, None
-
-            lat_values = tags["GPS GPSLatitude"].values
-            lat_ref = str(tags["GPS GPSLatitudeRef"])
-
-            latitude = self._convert_gps_coordinate(lat_values, lat_ref)
-
-            # 读取经度
-            if "GPS GPSLongitude" not in tags or "GPS GPSLongitudeRef" not in tags:
-                return latitude, None
-
-            lon_values = tags["GPS GPSLongitude"].values
-            lon_ref = str(tags["GPS GPSLongitudeRef"])
-
-            longitude = self._convert_gps_coordinate(lon_values, lon_ref)
-
-            return latitude, longitude
-
-        except Exception as e:
-            logger.warning(f"读取GPS坐标失败: {e}")
-            return None, None
+        """从 EXIF 标签中读取 GPS 坐标"""
+        return exif.read_gps_coordinates(tags)
 
     def _convert_gps_coordinate(self, values: list[Any], ref: str) -> float | None:
-        """
-        将GPS坐标从度分秒格式转换为十进制度数
-
-        Args:
-            values: [度, 分, 秒] 列表，每个元素可能是分数
-            ref: 方向参考 ('N', 'S', 'E', 'W')
-
-        Returns:
-            十进制度数，转换失败返回 None
-        """
-        try:
-            # 提取度、分、秒
-            degrees = float(values[0].num) / float(values[0].den)
-            minutes = float(values[1].num) / float(values[1].den)
-            seconds = float(values[2].num) / float(values[2].den)
-
-            # 转换为十进制
-            decimal = degrees + minutes / 60 + seconds / 3600
-
-            # 根据方向调整符号
-            if ref in ["S", "W"]:
-                decimal = -decimal
-
-            return decimal
-
-        except Exception as e:
-            logger.warning(f"GPS坐标转换失败: {e}")
-            return None
+        """将 GPS 度分秒转换为十进制度数"""
+        return exif.convert_gps_coordinate(values, ref)
 
     def _read_gps_datetime(self, tags: dict[str, Any]) -> datetime | None:
-        """
-        从EXIF标签中读取GPS时间
-
-        Args:
-            tags: EXIF标签字典
-
-        Returns:
-            GPS时间的datetime对象（UTC），无法读取时返回 None
-        """
-        try:
-            if "GPS GPSDate" not in tags or "GPS GPSTimeStamp" not in tags:
-                return None
-
-            # 读取日期
-            date_str = str(tags["GPS GPSDate"])
-            # 格式: "2024:01:15"
-            date_parts = date_str.split(":")
-            if len(date_parts) != 3:
-                return None
-
-            year, month, day = (
-                int(date_parts[0]),
-                int(date_parts[1]),
-                int(date_parts[2]),
-            )
-
-            # 读取时间
-            time_values = tags["GPS GPSTimeStamp"].values
-            hour = int(float(time_values[0].num) / float(time_values[0].den))
-            minute = int(float(time_values[1].num) / float(time_values[1].den))
-            second = int(float(time_values[2].num) / float(time_values[2].den))
-
-            # 构建datetime（GPS时间是UTC）
-            gps_time = datetime(year, month, day, hour, minute, second, tzinfo=UTC)
-
-            return gps_time
-
-        except Exception as e:
-            logger.warning(f"读取GPS时间失败: {e}")
-            return None
+        """从 EXIF 标签中读取 GPS 时间"""
+        return exif.read_gps_datetime(tags)
 
     def _parse_exif_datetime(self, time_str: str) -> datetime | None:
-        """
-        解析EXIF时间字符串
-
-        EXIF时间格式通常为: "2024:01:15 10:30:01"
-
-        Args:
-            time_str: EXIF时间字符串
-
-        Returns:
-            datetime对象，解析失败返回None
-        """
-        # EXIF标准格式
-        formats = [
-            "%Y:%m:%d %H:%M:%S",  # 标准格式: 2024:01:15 10:30:01
-            "%Y-%m-%d %H:%M:%S",  # 备选格式: 2024-01-15 10:30:01
-            "%Y:%m:%d %H:%M",  # 无秒格式
-        ]
-
-        for fmt in formats:
-            try:
-                return datetime.strptime(time_str.strip(), fmt)
-            except ValueError:
-                continue
-
-        logger.warning(f"无法解析EXIF时间: {time_str}")
-        return None
+        """解析 EXIF 时间字符串"""
+        return exif.parse_exif_datetime(time_str)
 
     def calculate_sha256(self, file_path: Path, chunk_size: int = 1024 * 1024) -> str:
         """
