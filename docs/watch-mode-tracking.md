@@ -1,5 +1,9 @@
 # SnapSync 本地 `watch` 模式 — AI Agent 实施跟踪文档
 
+> 历史跟踪文档：其中 `sd_card`、`watch.mount_roots`、`watch.include_fixed_drives`、
+> `require_photos`、容量检查等内容已被 `docs/card-detection-design.md` 取代。
+> 当前实现以该设计文档和 README 为准。
+
 > 文档类型：实施跟踪 / 任务清单
 > 状态：Phase 1 至 Phase 8 已全部完成（Windows 实机验收与最终设计文档均已完成）
 > 创建日期：2026-12-05

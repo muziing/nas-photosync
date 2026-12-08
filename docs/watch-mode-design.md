@@ -1,11 +1,17 @@
 # SnapSync 本地 `watch` 模式设计
 
 > 文档类型：功能设计
-> 状态：已实现；Linux 自动化测试与 Windows 实机验收完成
+> 状态：历史设计；当前识别与验证状态以
+> [`docs/card-detection-design.md`](card-detection-design.md) 为准
 > 最后更新：2026-12-06
 > 适用平台：普通 Linux 桌面、Windows 10/11
+> **注意：本文档中的相机卡识别规则、容量检查、`sd_card` 配置、
+> `watch.mount_roots` / `watch.include_fixed_drives` 等内容已过时。**
+> 当前实现以 [`docs/card-detection-design.md`](card-detection-design.md)
+> 为准；本文档仅保留 `watch` 流程与历史设计记录。
 > 相关文档：
 > [`README.md`](../README.md)、
+> [`docs/card-detection-design.md`](card-detection-design.md)、
 > [`docs/windows-test-plan.md`](windows-test-plan.md)、
 > [`docs/watch-mode-tracking.md`](watch-mode-tracking.md)、
 > [`docs/ledger-design.md`](ledger-design.md)
@@ -99,21 +105,17 @@ watch:
   poll_interval_sec: 1.0        # 轮询间隔，必须 > 0
   settle_sec: 2.0               # 首次识别后等待挂载稳定的时间
   timeout_sec: 0                # 0 = 无限等待
-  mount_roots: []               # 空 = 使用平台默认挂载根目录
-  include_fixed_drives: false   # 仅 Windows：是否接受固定盘
 
-sd_card:
+storage:
   eject_after_sync: auto        # auto / always / never
 ```
 
 约定：
 
-- `watch.mount_roots` 只影响 Linux 的目录扫描；
-- `watch.include_fixed_drives` 只影响 Windows 盘符枚举；
-- `sd_card.eject_after_sync` 缺省或非法值回退为 `auto`；
+- 相机卡识别使用 DCF + JPG/RAW + EXIF，不再检查容量或固定文件名模式；
+- `storage.eject_after_sync` 缺省或非法值回退为 `auto`；
 - 配置仍使用深度合并，旧配置文件缺少的新字段会自动补齐；
-- `watch` 配置在运行前统一校验，数值越界、类型错误或
-  `mount_roots` 不是字符串列表时退出码为 2。
+- `watch` 配置在运行前统一校验，数值越界或类型错误时退出码为 2。
 
 ### 4.4 退出码
 
@@ -180,7 +182,7 @@ sd_card:
 ### 5.3 稳定等待
 
 - 首次识别有效卡后等待 `settle_sec`；
-- 再次确认 `DCIM`、容量仍有效；
+- 再次确认 `DCIM`、DCF 子目录和媒体文件仍有效；
 - 确认成功才进入同步；
 - 等待期间卡被拔出或变得无效时回到轮询，不退出。
 
@@ -269,9 +271,9 @@ def run(
 | 文件锁 | `fcntl.flock` | `msvcrt.locking` 字节范围锁 |
 | 主机 ID | `platform.node()`，逐级兜底 | 同左 |
 | IANA 时区 | 系统 tzdata | 依赖 `tzdata` 包 |
-| 容量检测 | `shutil.disk_usage` | 同左 |
+| 容量检测 | 已删除（仅卡片标识记录容量） | 同左 |
 | 挂载点发现 | 扫描 `/media/<user>`、`/run/media/<user>`、`/mnt` 与配置根目录 | `ctypes` 枚举盘符 |
-| 相机卡识别 | `DCIM` + 容量 | 同左 |
+| 相机卡识别 | DCF + JPG/RAW + EXIF | 同左 |
 | 卸载 | `udisksctl`；`always` 可回退 `sudo umount` | 不支持，记录提示，不弹出 |
 | 提示音 | `beep`，失败写 `/dev/console` | `winsound.Beep`，不可用时静默降级 |
 | SSD 检测 | `findmnt` / sysfs | 无可靠信息时保守返回 `True` |
@@ -295,8 +297,8 @@ Windows 专属模块；Linux 上导入 `snapsync.cli` 不依赖 `fcntl`、`os.un
 
 再合并：
 
-- `watch.mount_roots`；
-- `sd_card.mount_point`。
+- `--mount-point` 显式路径；
+- 没有真实块设备时，才回退到默认目录扫描。
 
 规则：
 
@@ -315,14 +317,14 @@ Windows 专属模块；Linux 上导入 `snapsync.cli` 不依赖 `fcntl`、`os.un
 
 规则：
 
-- 默认只接受 `DRIVE_REMOVABLE`；
-- `watch.include_fixed_drives: true` 时也接受 `DRIVE_FIXED`；
+- 默认接受 `DRIVE_REMOVABLE`；
+- 固定盘通过 BusType 判断，SD/MMC/USB 接受，SATA/NVMe 拒绝；
 - 盘符形式为 `E:\`；
 - 枚举失败、`windll` 不可用或单个盘符读取失败时安全跳过；
 - 不依赖 `findmnt`、`df`、`udisksctl` 或 `sudo`。
 
-启用固定盘后，所有满足 `DCIM` + 容量条件的固定盘都可能成为候选。用户
-应确认目标盘符，或改用 `--mount-point` 限定范围。
+BusType 读取失败时，固定盘不进入候选；用户可改用 `--mount-point`
+显式指定盘符。
 
 ### 8.3 触发判定
 
@@ -330,14 +332,13 @@ Windows 专属模块；Linux 上导入 `snapsync.cli` 不依赖 `fcntl`、`os.un
 
 1. 路径存在；
 2. 存在 `DCIM` 目录；
-3. 容量在 `sd_card.min_size_gb` 与 `sd_card.max_size_gb` 之间。
+3. `DCIM` 下存在 DCF 子目录和 JPG/RAW 媒体文件。
 
 `watch` 使用 `require_photos=False`，不要求卡内至少有一张匹配照片，因此
 空卡也会进入同步流程，由扫描阶段报告“无照片”。
 
-为保持 udev 兼容，`detect_camera_sd_card(mount_point, require_photos=True)`
-仍保留默认语义：必须至少有一张匹配照片。检查照片时使用短路，找到第一张
-即返回，避免完整遍历整张卡。
+`strict` 模式还要求样本具备 `Make` / `Model` / `DateTimeOriginal`；
+RAW EXIF 不可读时允许降级为 `balanced`。
 
 ## 9. 同步结果与退出码
 
@@ -416,11 +417,11 @@ Windows 细节：
 
 ## 11. 卸载策略
 
-`sd_card.eject_after_sync` 支持三个值：
+`storage.eject_after_sync` 支持三个值：
 
 | 策略 | Linux | Windows |
 |---|---|---|
-| `auto` | 只尝试 `udisksctl unmount -p <mount_point>`；失败只记录日志 | 不操作 |
+| `auto` | 只尝试 `udisksctl unmount -b <block_device>`；失败只记录日志 | 不操作 |
 | `always` | 按平台能力尝试；Linux 可回退到 `sudo umount` | 不操作 |
 | `never` | 不卸载 | 不卸载 |
 
@@ -490,7 +491,7 @@ OpenSSH 对默认端口 22 使用纯主机名记录，只有非默认端口才�
 | 启动时无卡 | 打印一次等待日志，按间隔轮询 |
 | `--timeout` 到期无卡 | 退出 3 |
 | 启动时已插卡 | 立即扫描并处理 |
-| 普通 U 盘 | 无 `DCIM` 或容量不符，忽略并继续等待 |
+| 普通 U 盘 | 无 `DCIM`、无 DCF 子目录或无媒体文件，忽略并继续等待 |
 | 空相机卡 | 进入同步，报告“SD 卡中没有照片”，退出 0 |
 | 同时多张有效卡 | 排序取第一张，其余记录忽略 |
 | 稳定等待期间拔卡 | 回到轮询，不退出 |
@@ -502,7 +503,7 @@ OpenSSH 对默认端口 22 使用纯主机名记录，只有非默认端口才�
 | 空闲等待时执行 `status` | 不被阻塞 |
 | Ctrl+C | 记录“用户中断”，退出 130 |
 | 路径含空格 | 配置、卡路径、缓存路径均按参数传递，不拼接 shell 字符串 |
-| 读卡器被识别为固定盘 | 使用 `--mount-point`，或启用 `include_fixed_drives` |
+| 读卡器被识别为固定盘 | 通过 BusType 判断；失败时使用 `--mount-point` |
 | 远端 `mv` 超时但文件已存在 | 检查最终文件后按成功处理 |
 | 提示音不可用 | 静默降级，不影响退出码 |
 
@@ -556,8 +557,8 @@ ruff check / ruff format --check / mypy: 通过
 W-15 补充确认：
 
 - `list_candidate_mounts()` 在真实 Windows 上返回 `['E:\\']`；
-- `include_fixed_drives: true` 时返回 `['C:\\', 'D:\\', 'E:\\']`；
-- `SDCardDetector.detect_camera_sd_card(E:\, require_photos=False)` 为 `True`；
+- BusType 为 SD/MMC/USB 的固定盘进入候选；
+- `SDCardDetector.detect_camera_sd_card(E:\, policy="balanced")` 为 `True`；
 - 真实 `watch` 运行约 3 分钟完成 1564 张照片的扫描与哈希，未产生上传，
   退出 0，`E:` 仍保持挂载。
 
@@ -581,7 +582,7 @@ W-15 补充确认：
 - 只处理一张卡，不做并行；
 - 不做常驻、托盘、开机自启或 exe 打包；
 - Windows 长路径仍受系统策略限制；
-- `include_fixed_drives` 会扩大候选范围，需要用户确认目标盘符；
+- 固定盘通过 BusType 判断，不再由用户开关扩大候选范围；
 - 默认 22 端口的 `known_hosts` 规则由单元测试覆盖，实机验收环境使用
   非默认端口；规则与 OpenSSH 行为一致；
 - 提示音依赖硬件/系统能力，不可用时静默降级。

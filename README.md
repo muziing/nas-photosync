@@ -10,12 +10,13 @@
 
 ## 功能特性
 
-- **自动触发**：通过 udev 规则自动检测特定 USB 读卡器插入，无需手动运行
+- **自动触发**：通过 udev 规则检测候选存储卷，程序内根据卡内容识别相机卡
 - **SHA-256 内容识别**：通过文件内容哈希精确识别新增照片，避免重复上传
 - **已知照片快速跳过**：基于本地卡片清单和账本元数据跳过已上传照片，避免重复完整读取 SD 卡
 - **NAS 只追加账本**：在 NAS 上记录“已处理”的内容哈希，删除 NAS 文件不会导致下次重传
 - **可重建缓存**：本地 SQLite 只是缓存，可随时从 NAS 账本重建
-- **动态挂载点检测**：自动查找 SD 卡的实际挂载点，无需配置固定挂载点
+- **任意读卡器识别**：不依赖 USB 读卡器型号，内置 SD 卡槽与任意 USB 读卡器均可
+- **动态挂载点检测**：自动枚举真实挂载卷，无需配置固定挂载点
 - **EXIF 时间提取**：从照片 EXIF 数据中读取真实拍摄时间，而非文件修改时间
 - **GPS 时区推断**：根据照片 GPS 坐标自动推断拍摄时区，支持"同一天同一时区"推断规则（GPS 只在内存中使用，不写入账本和日志）
 - **本地缓存加速**：先将 SD 卡照片批量复制到本地 SSD，再并行上传到 NAS，显著提升速度
@@ -25,6 +26,29 @@
 - **音频提示**：通过蜂鸣器播放不同音调提示上传状态
 - **定时维护**：每日对账、每周全量哈希审计，与插卡同步通过本地锁串行化
 - **日志记录**：完整的操作日志，支持日志轮转
+
+## 验证状态
+
+当前验证截至 2026-12-08：
+
+| 项目 | 状态 |
+|---|---|
+| Linux 内置 mmc 读卡器识别 | ✅ 已实机验证 |
+| Linux USB 读卡器识别 | ✅ 已实机验证 |
+| 同一张卡在内置/USB 读卡器之间保持一致标识 | ✅ 已实机验证 |
+| 普通 U 盘拒绝 | ✅ 已实机验证（两个分区） |
+| U 盘 udev 静默退出、不访问 NAS、不响铃 | ✅ 已实机验证 |
+| 相机卡 udev 自动触发 | ✅ 已实机验证 |
+| 快速跳过与滚动校验 | ✅ 已实机验证（559 张 trusted，0 新建） |
+| 自动卸载 | ✅ 已实机验证（`udisksctl -b`） |
+| 操作锁冲突警告 | ✅ 已实机验证 |
+| Windows 内置/USB 读卡器 | ⏳ 待实机验证 |
+| 真实 RAW-only 卡 | ⏳ 待实机验证 |
+| 多张相机卡同时插入告警 | ⏳ 待实机验证 |
+| 多卡队列 | ⏳ 下一阶段 |
+
+> 详细验收记录见
+> [`docs/card-detection-design.md`](docs/card-detection-design.md) 第 18 节。
 
 ## 安装
 
@@ -66,21 +90,15 @@ nas:
   strict_host_key_checking: true     # 主机密钥不匹配时直接失败
   batch_mode: true                   # 禁止交互式密码提示
 
-# SD卡配置
-sd_card:
-  mount_point: "/media/SD_CARD"  # 备用挂载点（仅在自动检测失败时使用）
-  photo_pattern: "DSC_*.JPG"           # 照片文件名匹配模式
-  min_size_gb: 30                       # SD卡最小容量
-  max_size_gb: 256                      # SD卡最大容量
-  eject_after_sync: "auto"              # 同步后卸载策略：auto / always / never
+# 存储/卸载配置
+storage:
+  eject_after_sync: "auto"      # 同步后卸载策略：auto / always / never
 
 # 本地 watch 模式配置
 watch:
   poll_interval_sec: 1.0        # 轮询间隔（秒）
   settle_sec: 2.0               # 识别后等待挂载稳定的时间（秒）
   timeout_sec: 0                # 等待有效卡的超时，0 表示无限
-  mount_roots: []               # 额外挂载根目录，空则使用平台默认值
-  include_fixed_drives: false   # 仅 Windows：是否接受固定盘
 
 # 账本配置（NAS 上的只追加账本）
 ledger:
@@ -214,13 +232,15 @@ sudo scripts/quick-test.sh
 ```
 
 **当前 udev 规则配置**：
-- 匹配特定读卡器：Genesys Logic SD Card Reader (Vendor: 05e3, Product: 0749)
-- 只在特定读卡器插入时触发，不会在 U 盘、移动硬盘等设备插入时误触发
-- 如果更换读卡器，需要修改 `scripts/99-snapsync.rules` 中的设备 ID
+- 宽匹配内置 mmc/SD、USB 存储和 `ID_DRIVE_FLASH_SD` 卷；
+- 不再依赖特定 USB 读卡器的 VID/PID；
+- 普通 U 盘也会触发服务，但程序内识别会静默拒绝，不响铃、不访问 NAS；
+- 已有 SnapSync 任务运行时，新进程输出 WARNING 后退出，不排队。
 
-**查看当前读卡器的设备 ID**：
+**查看设备信息**：
 ```bash
-udevadm info -a -n /dev/sda1 | grep -E "(idVendor|idProduct)"
+udevadm info --query=property --name=/dev/mmcblk0p1
+udevadm info --query=property --name=/dev/sda1
 ```
 
 #### udev 设计决策
@@ -229,9 +249,11 @@ udevadm info -a -n /dev/sda1 | grep -E "(idVendor|idProduct)"
 
 Ubuntu 桌面版使用 udisks2 自动挂载，挂载点名称是 UUID 格式（如 `/media/user/DA0C-005E`），每次插入设备可能不同。配置固定挂载点需要修改 fstab 或 udisks 规则，增加系统配置复杂度。因此采用动态检测方案：systemd 服务传递设备名称给程序，程序通过 `findmnt` 命令自动查找实际挂载点。
 
-**为什么精确匹配特定读卡器？**
+**为什么不再匹配特定读卡器？**
 
-宽松规则（匹配所有 exFAT USB 设备）会在插入普通 U 盘、exFAT 格式移动硬盘时误触发。精确匹配只在特定读卡器插入时触发，避免误触发和失败提示音困扰。
+内置读卡器通常是 mmc 设备，没有 `idVendor` / `idProduct`；不同 USB 读卡器的
+VID/PID 也各不相同。当前方案改为“udev 宽匹配候选卷，程序内根据 DCF
+结构、JPG/RAW 和 EXIF 识别相机卡”。普通 U 盘会被内容识别拒绝，不会上传。
 
 ## 使用方法
 
@@ -257,7 +279,21 @@ source .venv/bin/activate
 snapsync
 
 # 或指定设备名称
-snapsync sda1
+snapsync sync sda1
+```
+
+#### 识别诊断
+
+```bash
+# 只读检查当前候选卷，不访问 NAS、不上传
+snapsync inspect
+
+# 检查指定挂载点/盘符
+snapsync inspect /media/user/ABCD-1234
+snapsync inspect E:\
+
+# 机器可读输出
+snapsync inspect --json
 ```
 
 #### 快速跳过与全量校验
@@ -337,11 +373,13 @@ snapsync watch --config ~/snapsync.yaml
 
 - **只同步一次**：等待 → 识别 → 同步 → 退出，不会常驻，也不会继续等待下一张卡；
 - **不区分启动前后插卡**：启动时卡已插入会立即处理，启动后插入会轮询发现；
-- 普通 U 盘会被忽略并继续等待；空相机卡会进入同步流程并报告“无照片”；
-- 同时插入多张有效卡时，按路径排序只处理第一张，其余记录日志后忽略；
+- 普通 U 盘会被忽略并继续等待；“有 DCF 子目录的空相机卡”会进入同步流程
+  并报告“无照片”；
+- 同时插入多张有效卡时，按路径顺序识别并处理第一张相机卡，其余记录警告后忽略；
 - 空闲等待不持有操作锁，因此不会阻塞 `snapsync status`；
-- 真正同步时使用与 udev 模式相同的本地操作锁，若锁被其他任务占用会等待其结束；
-- 卸载策略由 `sd_card.eject_after_sync` 控制，`--no-eject` 可强制本次不卸载：
+- 真正同步时使用与 udev 模式相同的本地操作锁；若锁被其他任务占用，
+  当前版本不支持并发，`watch` 会输出警告并退出；
+- 卸载策略由 `storage.eject_after_sync` 控制，`--no-eject` 可强制本次不卸载：
   - `auto`：Linux 只尝试 `udisksctl unmount`，Windows 不操作；
   - `always`：按平台能力尝试，Linux 可回退到 `sudo umount`；
   - `never`：不卸载。
@@ -390,8 +428,8 @@ snapsync watch --config ~/snapsync.yaml
      key_path: 'C:/Users/you/.ssh/id_ed25519'
      known_hosts: 'C:/Users/you/.ssh/known_hosts'
 
-   sd_card:
-     mount_point: 'E:\'
+   # 若 Windows 内置读卡器被识别为固定盘，可显式指定盘符：
+   # uv run snapsync watch --mount-point E:\
    ```
 6. 在项目目录运行：
    ```powershell
@@ -434,13 +472,13 @@ Windows 实机验收的完整步骤、测试配置模板与逐项判定标准见
 
 ### 工作流程
 
-1. 插入 USB 读卡器（含相机 SD 卡）
-2. udev 检测到特定读卡器插入
+1. 插入相机 SD 卡（内置读卡器或任意 USB 读卡器）
+2. udev 检测到候选存储卷
 3. systemd 触发 SnapSync 服务
-4. 程序从 NAS 拉取账本，合并到本地缓存
-5. 程序自动查找 SD 卡挂载点
-6. 验证是否为相机 SD 卡（DCIM 目录、DSC_*.JPG 文件）
-7. 扫描 SD 卡中的照片（仅读取文件列表，不读取内容）
+4. 程序本地识别相机卡（DCIM、DCF 目录、JPG/RAW、EXIF）
+5. 不是相机卡则静默退出，不访问 NAS
+6. 相机卡则查找挂载点并从 NAS 拉取账本，合并到本地缓存
+7. 扫描 DCIM 中的 JPG/RAW（仅读取文件列表，不读取内容）
 8. 使用本地清单/账本元数据分类，仅对候选照片计算 SHA-256
 9. 检查账本缓存，筛选新照片
 10. 仅将新照片批量复制到本地 SSD（第二次读取 SD 卡，仅新照片）
@@ -521,23 +559,37 @@ sudo scripts/uninstall-timers.sh
 
 ## 触发条件
 
-### 会触发的设备
-- ✅ 配置的特定 USB 读卡器（当前：Genesys Logic 05e3:0749）
+### 会识别的设备
 
-### 不会触发的设备
-- ❌ USB 键鼠（不是 block 设备）
-- ❌ 普通 U 盘（不是特定读卡器）
-- ❌ 移动硬盘（不是特定读卡器）
-- ❌ 其他 USB 存储设备（不是特定读卡器）
+- 内置 mmc/SD 读卡器中的相机卡；
+- 任意 USB 读卡器中的相机卡；
+- 满足 DCF 结构、JPG/RAW 媒体文件和 EXIF 条件的相机卡。
+
+### 不会识别的设备
+
+- 普通 U 盘（没有 `DCIM` 或没有 DCF 子目录）；
+- 只有空 `DCIM` 的 U 盘；
+- DCF 目录中只有 `notes.txt` 等非媒体文件的 U 盘；
+- 移动硬盘、网络盘、系统盘；
+- 手机 `DCIM/Camera` 等非 DCF 结构目录。
 
 ### 程序内部验证
 
-即使 udev 规则触发，程序还会验证：
-1. DCIM 目录是否存在
-2. 是否有 DSC_*.JPG 文件
-3. 容量是否在合理范围内（30-256GB）
+1. 根目录存在 `DCIM`；
+2. `DCIM` 下存在 DCF 子目录（3 位数字 + 5 位字符）；
+3. 子目录中存在 JPG/RAW 媒体文件；
+4. `strict` 模式还要求媒体文件具备 `Make` / `Model` / `DateTimeOriginal`；
+5. RAW EXIF 不可读时允许降级为 `balanced`；
+6. 不再检查容量范围，不再依赖固定文件名模式。
 
-只有同时满足所有条件，才会执行上传操作。
+### 单卡限制
+
+当前版本不支持多卡队列或并发处理：
+
+- 已有 SnapSync 任务运行时，新插入卡触发的进程输出 WARNING 后退出；
+- `watch` 发现多张有效卡时只处理路径第一张，其余警告忽略；
+- 多卡顺序队列设计见
+  [`docs/multi-card-queue-design.md`](docs/multi-card-queue-design.md)，下一阶段实现。
 
 ## 项目结构
 
@@ -552,7 +604,8 @@ SnapSync/
 │       ├── cli.py                   # 命令行子命令
 │       ├── runtime.py               # 运行时组件构建
 │       ├── config.py                # 配置管理
-│       ├── detector.py              # SD卡检测和挂载点查找
+│       ├── detector.py              # SD卡检测入口和挂载点查找
+│       ├── cardcheck.py             # DCF/JPG/RAW/EXIF 内容识别
 │       ├── mounts.py                # Linux/Windows 候选挂载点发现
 │       ├── cardid.py                # SD 卡稳定标识（UUID/卷序列号）
 │       ├── manifest.py              # 本地卡片清单与滚动校验状态
@@ -594,6 +647,8 @@ SnapSync/
 │   ├── fast-skip-design.md          # 已知照片快速跳过设计
 │   ├── watch-mode-design.md         # 本地 watch 模式功能设计
 │   ├── watch-mode-tracking.md       # watch 模式实施跟踪与验收记录
+│   ├── card-detection-design.md     # 相机卡识别与自动触发设计
+│   ├── multi-card-queue-design.md   # 多卡队列下一阶段设计
 │   └── windows-test-plan.md         # Windows 实机验收指南
 ├── pyproject.toml                   # 项目配置
 └── README.md                        # 项目说明
@@ -645,32 +700,22 @@ sudo journalctl -u snapsync-trigger@* -f
 - [x] 删除 NAS 照片不会重传
 - [x] 每日对账 / 每周全量哈希审计定时器
 - [x] 已知照片快速跳过（本地清单 + 账本元数据）
-- [ ] 支持多张 SD 卡（快速跳过已按卡片隔离，界面仍为单卡流程）
+- [x] 任意读卡器 / 内置 SD 卡槽识别（DCF + JPG/RAW + EXIF）
+- [x] 支持 JPG + RAW 扫描上传
+- [ ] 支持多张 SD 卡队列（当前单卡；见 docs/multi-card-queue-design.md）
 - [ ] Web 界面查看上传历史
-- [ ] 支持 RAW 格式照片
 
 ## 常见问题
 
 ### Q: 如何更换读卡器？
 
-A: 需要修改 udev 规则中的设备 ID：
-
-```bash
-# 1. 查看新读卡器的设备 ID
-udevadm info -a -n /dev/sda1 | grep -E "(idVendor|idProduct)"
-
-# 2. 编辑规则文件
-sudo nano scripts/99-snapsync.rules
-
-# 3. 修改 ATTRS{idVendor} 和 ATTRS{idProduct}
-
-# 4. 重新安装规则
-sudo scripts/install-udev.sh
-```
+A: 不需要修改 udev 规则。当前规则不依赖读卡器型号；更换内置或 USB
+读卡器后，插入相机卡即可。若新设备挂载位置特殊，可使用
+`snapsync watch --mount-point PATH` 验证。
 
 ### Q: 挂载点名称每次都不同，怎么办？
 
-A: 程序会自动检测设备的实际挂载点，无需关心挂载点名称。只有在自动检测失败时，才会使用配置文件中的备用挂载点。
+A: 程序会通过真实卷枚举和 `findmnt` 自动查找挂载点，无需关心挂载点名称。若设备挂载位置特殊，可使用 `snapsync inspect` 或 `snapsync watch --mount-point PATH` 排查。
 
 ### Q: 如何查看运行日志？
 
@@ -693,9 +738,10 @@ A: 按以下步骤排查：
    ls -l /etc/udev/rules.d/99-snapsync.rules
    ```
 
-2. 确认读卡器 ID 匹配：
+2. 确认候选卷被 udev 看到：
    ```bash
-   udevadm info -a -n /dev/sda1 | grep -E "(idVendor|idProduct)"
+   udevadm info --query=property --name=/dev/sda1
+   udevadm info --query=property --name=/dev/mmcblk0p1
    ```
 
 3. 重新加载 udev 规则：
@@ -724,7 +770,9 @@ A: 日志显示 "无法找到设备 sda1 的挂载点"，说明设备未被自�
 
 ### Q: 插入普通 U 盘会触发吗？
 
-A: 不会。当前 udev 规则只匹配特定的读卡器。插入普通 U 盘、移动硬盘、USB 键鼠等设备不会触发 SnapSync。
+A: udev 可能启动一次服务，但程序内的内容识别会拒绝普通 U 盘，
+不响铃、不访问 NAS，并立即退出。若同时已有同步任务在运行，新进程会输出
+WARNING 后退出，不会排队。
 
 ## 许可证
 

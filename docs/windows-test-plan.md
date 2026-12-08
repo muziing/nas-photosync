@@ -1,5 +1,10 @@
 # SnapSync Windows 实机验收指南（Phase 8）
 
+> **验证状态（2026-12-08）：未执行。** 当前构建已实现 Windows BusType
+> 判断，但尚未在 Windows 实机验证内置读卡器、USB 读卡器和 U 盘拒绝行为。
+> Linux 侧验证结果见
+> [`docs/card-detection-design.md`](card-detection-design.md) 第 18 节。
+
 > 适用范围：Windows 10/11，Python 3.11+，uv，系统 OpenSSH Client。
 > 目标：在不影响生产照片和账本的前提下，完成 `snapsync watch` 的 Windows
 > 实机验证，并给出可回填到 `docs/watch-mode-tracking.md` 的结果记录。
@@ -332,16 +337,9 @@ $LASTEXITCODE
 - 账本新增事件；
 - 同步完成后 `E:` 仍然存在，Windows 不会自动卸载或弹出。
 
-如果读卡器被 Windows 识别为固定盘，使用 `--mount-point E:\` 仍然可以工作；
-如果要验证自动枚举，可在配置中临时设置：
-
-```yaml
-watch:
-  include_fixed_drives: true
-```
-
-然后运行不带 `--mount-point` 的 `watch`，但要注意固定盘也会被扫描，必须
-确认 `E:` 是目标卡。
+如果读卡器被 Windows 识别为固定盘，程序会尝试读取 BusType；BusType 为
+SD/MMC/USB 时仍会进入候选。若 BusType 读取失败，使用
+`--mount-point E:\` 显式指定盘符。
 
 ### 6.9 第二次运行：无新照片
 
@@ -458,14 +456,8 @@ $LASTEXITCODE
 > 首次对 1564 张真实照片执行本项时，需要扫描并计算全部 SHA-256，约 3 分钟；
 > 之后再次运行仍会重新扫描，但不会重复上传。
 
-如需验证固定盘读卡器，可临时在测试配置中设置：
-
-```yaml
-watch:
-  include_fixed_drives: true
-```
-
-确认固定盘也进入候选后，务必改回 `false`，避免日常运行时扫描系统盘。
+如需验证固定盘读卡器，确认程序能读取 BusType；BusType 不可用时使用
+`--mount-point E:\`。程序不会扫描所有固定盘。
 
 ---
 

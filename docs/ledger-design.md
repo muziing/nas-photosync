@@ -779,11 +779,8 @@ ledger:
 database:
   path: "~/.local/share/snapsync/cache.db"
 
-sd_card:
-  mount_point: "/media/SD_CARD"  # 自动检测失败时的备用挂载点
-  photo_pattern: "DSC_*.JPG"
-  min_size_gb: 30
-  max_size_gb: 256
+storage:
+  eject_after_sync: auto
 
 logging:
   level: "INFO"
@@ -816,7 +813,7 @@ audit:
 - `known_hosts` 指向固定的 known_hosts 文件；
 - `strict_host_key_checking: true` 表示主机密钥不匹配时直接失败；
 - `batch_mode: true` 禁止交互式密码提示；
-- `sd_card.mount_point` 只是自动检测失败时的备用值，正常使用 `findmnt` 动态查找挂载点。
+- 相机卡识别与挂载点由内容识别和真实卷枚举完成，不再要求配置固定挂载点。
 
 ### 11.3 安全约定
 
