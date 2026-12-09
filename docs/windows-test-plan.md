@@ -5,7 +5,7 @@
 > Linux 侧验证结果见
 > [`docs/card-detection-design.md`](card-detection-design.md) 第 18 节。
 
-> 适用范围：Windows 10/11，Python 3.11+，uv，系统 OpenSSH Client。
+> 适用范围：Windows 10/11，Python 3.14+，uv，系统 OpenSSH Client。
 > 目标：在不影响生产照片和账本的前提下，完成 `snapsync watch` 的 Windows
 > 实机验证，并给出可回填到 `docs/watch-mode-tracking.md` 的结果记录。
 > 相关模板：`scripts/windows/config.win-e2e.example.yaml`、

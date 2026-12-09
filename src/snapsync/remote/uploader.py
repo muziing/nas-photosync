@@ -135,7 +135,7 @@ class NASUploader:
                 capture_output=True,
                 timeout=REMOTE_EXISTS_TIMEOUT_SECONDS,
             )
-        except (OSError, subprocess.TimeoutExpired):
+        except OSError, subprocess.TimeoutExpired:
             return False
         return result.returncode == 0
 

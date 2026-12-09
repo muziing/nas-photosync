@@ -54,7 +54,7 @@
 
 ### 依赖要求
 
-- Python 3.11+
+- Python 3.14+
 - uv（Python包管理工具）
 - systemd（仅 udev 自动触发模式需要；`snapsync watch` 不需要）
 - Windows 本地 `watch` 模式需要系统 OpenSSH Client（见下文）
@@ -386,7 +386,7 @@ snapsync watch --config ~/snapsync.yaml
 
 #### Windows 安装步骤
 
-1. 安装 Python 3.11 或更高版本：从
+1. 安装 Python 3.14 或更高版本：从
    <https://www.python.org/downloads/windows/> 下载安装，安装时勾选
    “Add python.exe to PATH”，然后在 PowerShell 中确认：
    ```powershell

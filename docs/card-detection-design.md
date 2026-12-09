@@ -401,12 +401,13 @@ def classify(mount, policy):
     if is_system_or_network_volume(mount):
         return NOT_CARD
 
-    dcim = find_root_entry(mount, "DCIM")          # 大小写不敏感
+    dcim = find_root_entry(mount, "DCIM")  # 大小写不敏感
     if dcim is None:
         return NOT_CARD
 
     dcf_dirs = [
-        entry for entry in scandir(dcim)
+        entry
+        for entry in scandir(dcim)
         if entry.is_dir() and DCF_DIR_RE.match(entry.name)
     ]
 
@@ -426,7 +427,7 @@ def classify(mount, policy):
 
         # RAW 降级：结构完整，但 RAW EXIF 不可读
         if has_raw_media(samples) and all(valid_media_header(path) for path in samples):
-            return CAMERA_CARD_RAW_FALLBACK   # 本次按 balanced 处理，记录 WARNING
+            return CAMERA_CARD_RAW_FALLBACK  # 本次按 balanced 处理，记录 WARNING
 
         return NOT_CARD
 

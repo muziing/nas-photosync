@@ -432,8 +432,8 @@ Windows：
 
 ```python
 class SyncStatus(Enum):
-    SUCCESS = "success"                  # 上传成功或无新照片
-    NO_PHOTOS = "no_photos"              # 卡内没有匹配照片
+    SUCCESS = "success"  # 上传成功或无新照片
+    NO_PHOTOS = "no_photos"  # 卡内没有匹配照片
     NOT_CAMERA_CARD = "not_camera_card"
     MOUNT_NOT_FOUND = "mount_not_found"
     NAS_UNREACHABLE = "nas_unreachable"
@@ -464,8 +464,7 @@ def run(
     *,
     mount_point: Path | None = None,
     require_photos: bool = True,
-) -> SyncResult:
-    ...
+) -> SyncResult: ...
 ```
 
 约束：

@@ -18,7 +18,7 @@ repos:
 
   # Ruff 代码格式化和检查
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.3.0
+    rev: v0.17.6
     hooks:
       # 运行 ruff 检查
       - id: ruff
@@ -28,7 +28,7 @@ repos:
 
   # MyPy 类型检查
   - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: v1.8.0
+    rev: v2.4.1
     hooks:
       - id: mypy
         args: [--strict, --config-file=pyproject.toml]

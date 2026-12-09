@@ -145,7 +145,7 @@ class SDCardDetector:
                 text=True,
                 check=True,
             )
-        except (subprocess.CalledProcessError, FileNotFoundError, OSError):
+        except subprocess.CalledProcessError, FileNotFoundError, OSError:
             return None
         source = result.stdout.strip().splitlines()
         if not source:

@@ -385,7 +385,7 @@ RAW EXIF 不可读时允许降级为 `balanced`。
 公共 API：
 
 ```python
-with operation_lock(config) as lock:       # 默认阻塞
+with operation_lock(config) as lock:  # 默认阻塞
     ...
 
 with operation_lock(config, blocking=False):
