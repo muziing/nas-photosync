@@ -11,6 +11,9 @@ from snapsync.storage.ledger_store import ProcessedMetadata
 from snapsync.storage.manifest import CardRecord, ManifestEntry, ManifestStore
 from snapsync.sync.fastskip import (
     FastSkipSettings,
+    _check_exif_health,
+    _check_mtime_health,
+    _parse_ledger_exif,
     classify_photos,
     normalize_relpath,
     photo_mtime_ns,
@@ -480,4 +483,344 @@ class TestClassify:
 
         assert len(plan.verification) == 1
         assert plan.verification[0].expected_hash == HASH_A
+        store.close()
+
+
+class TestHealthHelpers:
+    """健康检查辅助函数正常路径"""
+
+    def test_mtime_healthy(self, tmp_path):
+        """mtime 分布合理时健康检查通过"""
+        photos = [
+            make_photo(tmp_path / "sd", f"DSC_{index:04d}.JPG", mtime_ns=1000 + index)
+            for index in range(4)
+        ]
+
+        ok, reason = _check_mtime_health(photos)
+
+        assert ok is True
+        assert reason == "ok"
+
+    def test_exif_top_ratio_at_threshold_is_healthy(self):
+        """EXIF 最高占比未超过阈值时健康检查通过"""
+        values = [f"2026-12-{day:02d}T17:12:30" for day in range(1, 11)]
+        metadata_items = [
+            metadata(content_hash=HASH_A, exif_time=value)
+            for value in values
+            for _ in range(5)
+        ]
+
+        ok, reason = _check_exif_health({HASH_A}, metadata_items)
+
+        assert ok is True
+        assert reason == "ok"
+
+
+class TestDegradedHealth:
+    """mtime/size/EXIF 健康检查分支"""
+
+    def test_mtime_top_ratio_disables_l0(self, tmp_path):
+        """单个 mtime 覆盖比例过高时禁用 L0"""
+        mount = tmp_path / "sd"
+        photos = [
+            make_photo(mount, f"DSC_{index:04d}.JPG", mtime_ns=mtime)
+            for index, mtime in enumerate([1000, 1000, 1000, 2000])
+        ]
+        store = make_store(tmp_path)
+
+        plan = classify_photos(
+            photos,
+            mount_point=mount,
+            card=make_card(),
+            manifest=store,
+            processed_metadata=[],
+            processed_hashes=set(),
+            settings=settings(),
+            exif_reader=exif_reader(),
+        )
+
+        assert "单个 mtime 覆盖" in plan.degraded["mtime"]
+        assert plan.reasons.get("mtime_degenerate") == 1
+        store.close()
+
+    def test_empty_card_hashes_disables_l1(self, tmp_path):
+        """清单中没有可用哈希时禁用 L1"""
+        mount = tmp_path / "sd"
+        photo = make_photo(mount, "DSC_0001.JPG")
+        store = make_store(tmp_path)
+
+        plan = classify_photos(
+            [photo],
+            mount_point=mount,
+            card=make_card(),
+            manifest=store,
+            processed_metadata=[],
+            processed_hashes=set(),
+            settings=settings(),
+            exif_reader=exif_reader(),
+        )
+
+        assert plan.degraded["exif"] == "本卡没有可用账本元数据"
+        assert plan.reasons.get("exif_or_size_degenerate") == 1
+        store.close()
+
+    def test_high_missing_exif_ratio_disables_l1(self, tmp_path):
+        """EXIF 缺失比例过高时禁用 L1"""
+        mount = tmp_path / "sd"
+        photo = make_photo(mount, "DSC_0001.JPG")
+        store = make_store(tmp_path)
+        add_entry(store, "DCIM/100NZ502/OTHER.JPG")
+
+        plan = classify_photos(
+            [photo],
+            mount_point=mount,
+            card=make_card(),
+            manifest=store,
+            processed_metadata=[metadata(exif_time=None)],
+            processed_hashes={HASH_A},
+            settings=settings(),
+            exif_reader=exif_reader(),
+        )
+
+        assert "EXIF 缺失比例" in plan.degraded["exif"]
+        store.close()
+
+    def test_exif_top_ratio_disables_l1(self, tmp_path):
+        """大量样本使用同一 EXIF 时间时禁用 L1"""
+        mount = tmp_path / "sd"
+        photo = make_photo(mount, "DSC_0001.JPG")
+        store = make_store(tmp_path)
+        add_entry(store, "DCIM/100NZ502/OTHER.JPG")
+        processed = [metadata() for _ in range(50)]
+
+        plan = classify_photos(
+            [photo],
+            mount_point=mount,
+            card=make_card(),
+            manifest=store,
+            processed_metadata=processed,
+            processed_hashes={HASH_A},
+            settings=settings(),
+            exif_reader=exif_reader(),
+        )
+
+        assert "单个 EXIF 时间覆盖" in plan.degraded["exif"]
+        store.close()
+
+    def test_default_exif_time_disables_l1(self, tmp_path):
+        """异常默认 EXIF 时间禁用 L1"""
+        mount = tmp_path / "sd"
+        photo = make_photo(mount, "DSC_0001.JPG")
+        store = make_store(tmp_path)
+        add_entry(store, "DCIM/100NZ502/OTHER.JPG")
+
+        plan = classify_photos(
+            [photo],
+            mount_point=mount,
+            card=make_card(),
+            manifest=store,
+            processed_metadata=[metadata(exif_time="1999-01-01T00:00:00")],
+            processed_hashes={HASH_A},
+            settings=settings(),
+            exif_reader=exif_reader(),
+        )
+
+        assert "异常默认 EXIF 时间" in plan.degraded["exif"]
+        store.close()
+
+
+class TestClassifyEdgeBranches:
+    """分类器边缘分支测试"""
+
+    def test_normalize_relpath_outside_mount(self, tmp_path):
+        """照片不在挂载点下时只保留文件名"""
+        assert (
+            normalize_relpath(tmp_path / "other" / "a.JPG", tmp_path / "sd") == "a.JPG"
+        )
+
+    def test_parse_ledger_exif_invalid(self):
+        assert _parse_ledger_exif("invalid") is None
+
+    def test_trusted_photos_property(self, tmp_path):
+        """trusted_photos 返回照片列表"""
+        mount = tmp_path / "sd"
+        photo = make_photo(mount, "DSC_0001.JPG")
+        store = make_store(tmp_path)
+        add_entry(
+            store,
+            "DCIM/100NZ502/DSC_0001.JPG",
+            size=photo.size,
+            mtime_ns=photo_mtime_ns(photo),
+        )
+
+        plan = classify_photos(
+            [photo],
+            mount_point=mount,
+            card=make_card(),
+            manifest=store,
+            processed_metadata=[],
+            processed_hashes={HASH_A},
+            settings=settings(),
+            exif_reader=exif_reader(),
+        )
+
+        assert plan.trusted_photos == [photo]
+        store.close()
+
+    def test_disabled_settings_skip_manifest(self, tmp_path):
+        """禁用快速跳过时直接全部走 L2"""
+        mount = tmp_path / "sd"
+        photo = make_photo(mount, "DSC_0001.JPG")
+        store = make_store(tmp_path)
+
+        plan = classify_photos(
+            [photo],
+            mount_point=mount,
+            card=make_card(),
+            manifest=store,
+            processed_metadata=[],
+            processed_hashes=set(),
+            settings=settings(enabled=False),
+            exif_reader=exif_reader(),
+        )
+
+        assert plan.candidates == [photo]
+        assert plan.reasons.get("disabled") == 1
+        store.close()
+
+    def test_manifest_changed_falls_back(self, tmp_path):
+        """清单 size 变化时回退全量哈希"""
+        mount = tmp_path / "sd"
+        photo = make_photo(mount, "DSC_0001.JPG", size=200)
+        store = make_store(tmp_path)
+        add_entry(
+            store,
+            "DCIM/100NZ502/DSC_0001.JPG",
+            size=100,
+            mtime_ns=photo_mtime_ns(photo),
+        )
+
+        plan = classify_photos(
+            [photo],
+            mount_point=mount,
+            card=make_card(),
+            manifest=store,
+            processed_metadata=[],
+            processed_hashes={HASH_A},
+            settings=settings(),
+            exif_reader=exif_reader(),
+        )
+
+        assert plan.candidates == [photo]
+        assert plan.reasons.get("manifest_changed") == 1
+        store.close()
+
+    def test_l1_unreadable_exif_falls_back(self, tmp_path):
+        """L1 读取 EXIF 失败时回退"""
+        mount = tmp_path / "sd"
+        photo = make_photo(mount, "DSC_0001.JPG", subdir="DCIM/101NZ502")
+        store = make_store(tmp_path)
+        add_entry(store, "DCIM/100NZ502/DSC_0001.JPG", mtime_ns=9999)
+
+        plan = classify_photos(
+            [photo],
+            mount_point=mount,
+            card=make_card(),
+            manifest=store,
+            processed_metadata=[metadata()],
+            processed_hashes={HASH_A},
+            settings=settings(),
+            exif_reader=lambda _path: None,
+        )
+
+        assert plan.candidates == [photo]
+        assert plan.reasons.get("exif_unreadable") == 1
+        store.close()
+
+    def test_l1_invalid_ledger_exif_falls_back(self, tmp_path):
+        """账本 EXIF 时间非法时回退"""
+        mount = tmp_path / "sd"
+        photo = make_photo(mount, "DSC_0001.JPG", subdir="DCIM/101NZ502")
+        store = make_store(tmp_path)
+        add_entry(store, "DCIM/100NZ502/DSC_0001.JPG", mtime_ns=9999)
+
+        plan = classify_photos(
+            [photo],
+            mount_point=mount,
+            card=make_card(),
+            manifest=store,
+            processed_metadata=[metadata(exif_time="invalid")],
+            processed_hashes={HASH_A},
+            settings=settings(),
+            exif_reader=exif_reader(),
+        )
+
+        assert plan.candidates == [photo]
+        assert plan.reasons.get("ledger_exif_invalid") == 1
+        store.close()
+
+    def test_l1_default_photo_exif_falls_back(self, tmp_path):
+        """照片 EXIF 为异常默认时间时回退"""
+        mount = tmp_path / "sd"
+        photo = make_photo(mount, "DSC_0001.JPG", subdir="DCIM/101NZ502")
+        store = make_store(tmp_path)
+        add_entry(store, "DCIM/100NZ502/DSC_0001.JPG", mtime_ns=9999)
+
+        plan = classify_photos(
+            [photo],
+            mount_point=mount,
+            card=make_card(),
+            manifest=store,
+            processed_metadata=[metadata()],
+            processed_hashes={HASH_A},
+            settings=settings(),
+            exif_reader=exif_reader(datetime(1999, 1, 1, 0, 0, 0)),
+        )
+
+        assert plan.candidates == [photo]
+        assert plan.reasons.get("exif_default") == 1
+        store.close()
+
+    def test_verification_skips_missing_trusted_match(self, tmp_path, monkeypatch):
+        """校验批次中无法匹配 trusted 的条目会被跳过"""
+        mount = tmp_path / "sd"
+        photo = make_photo(mount, "DSC_0001.JPG")
+        store = make_store(tmp_path)
+        add_entry(
+            store,
+            "DCIM/100NZ502/DSC_0001.JPG",
+            size=photo.size,
+            mtime_ns=photo_mtime_ns(photo),
+            verified_ts=None,
+        )
+        monkeypatch.setattr(
+            store,
+            "select_verification_batch",
+            lambda *_args, **_kwargs: [
+                ManifestEntry(
+                    card_id=CARD_ID,
+                    relpath="DCIM/100NZ502/OTHER.JPG",
+                    size=100,
+                    mtime_ns=1000,
+                    content_hash=None,
+                    source="full_hash",
+                    verified_ts=None,
+                    first_seen_ts="2026-12-01T00:00:00Z",
+                    last_seen_ts="2026-12-01T00:00:00Z",
+                )
+            ],
+        )
+
+        plan = classify_photos(
+            [photo],
+            mount_point=mount,
+            card=make_card(),
+            manifest=store,
+            processed_metadata=[],
+            processed_hashes={HASH_A},
+            settings=settings(verify_sample=10),
+            exif_reader=exif_reader(),
+        )
+
+        assert plan.verification == []
         store.close()

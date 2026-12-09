@@ -196,8 +196,8 @@ class LocalCache:
             current_batch.append(photo)
             current_batch_size += photo.size
 
-        if current_batch:
-            batches.append(current_batch)
+        # 输入非空时 current_batch 必然包含至少一张照片
+        batches.append(current_batch)
 
         logger.info(
             f"照片总大小 {total_size_gb:.1f}GB > 缓存限制 {effective_size_gb:.1f}GB，"

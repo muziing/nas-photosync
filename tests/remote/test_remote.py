@@ -151,6 +151,18 @@ class TestSSHConfig:
         assert "ssh-keygen" in caplog.text
         assert "OpenSSH" in caplog.text
 
+    def test_batch_mode_can_be_disabled(self):
+        """batch_mode=False 时不添加 BatchMode 选项"""
+        config = SSHConfig(
+            host="nas.local",
+            port=22,
+            username="user",
+            key_path="~/.ssh/id_ed25519",
+            batch_mode=False,
+        )
+
+        assert not any("BatchMode" in part for part in config.ssh_base_cmd())
+
 
 class TestLocalBackend:
     """本地后端测试"""
@@ -182,3 +194,27 @@ class TestLocalBackend:
 
         hashes = backend.hash_files("/photos")
         assert hashes == {"a.JPG": hashlib.sha256(b"hello").hexdigest()}
+
+
+class TestLocalBackendEdges:
+    """本地后端边界行为测试"""
+
+    def test_list_missing_directory_returns_empty(self, tmp_path):
+        backend = LocalBackend(tmp_path / "nas")
+        assert backend.list_files("/missing") == []
+
+    def test_run_shell_success_and_failure(self, tmp_path):
+        backend = LocalBackend(tmp_path / "nas")
+        assert backend.run_shell("printf hello") == "hello"
+
+        with pytest.raises(RuntimeError, match="本地命令失败"):
+            backend.run_shell("exit 3")
+
+    def test_hash_files_ignores_directories(self, tmp_path):
+        backend = LocalBackend(tmp_path / "nas")
+        backend.ensure_dir("/photos/subdir")
+        (backend.root / "photos" / "a.JPG").write_bytes(b"a")
+
+        hashes = backend.hash_files("/photos")
+
+        assert set(hashes) == {"a.JPG"}

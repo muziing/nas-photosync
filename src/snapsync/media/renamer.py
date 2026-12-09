@@ -119,10 +119,7 @@ def original_filename(renamed: str) -> str:
         return renamed
 
     # 前三段是日期、时间、毫秒
-    prefix = parts[:3]
     remainder = parts[3:]
     if len(remainder) >= 2 and remainder[0].isdigit() and len(remainder[0]) == 3:
         remainder = remainder[1:]
-    if not prefix or not remainder:
-        return renamed
     return "_".join(remainder)

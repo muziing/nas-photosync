@@ -1,0 +1,201 @@
+"""
+SSH 远程后端测试
+
+通过模拟 ``subprocess.run`` 验证命令构造与输出解析，不依赖真实 SSH 服务。
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+from pathlib import Path
+from unittest.mock import patch
+
+import pytest
+
+import snapsync.remote as remote_module
+from snapsync.remote import SSHBackend, SSHConfig
+
+
+def make_config(tmp_path: Path) -> SSHConfig:
+    """构造指向测试主机的 SSH 配置"""
+    return SSHConfig(
+        host="nas.local",
+        port=2222,
+        username="user",
+        key_path=str(tmp_path / "id_test"),
+        known_hosts=str(tmp_path / "known_hosts"),
+    )
+
+
+def completed(
+    stdout: str = "",
+    returncode: int = 0,
+    stderr: str = "",
+) -> subprocess.CompletedProcess[str]:
+    """构造 subprocess.CompletedProcess 测试对象"""
+    return subprocess.CompletedProcess(
+        args=[],
+        returncode=returncode,
+        stdout=stdout,
+        stderr=stderr,
+    )
+
+
+class TestSSHBackendCommands:
+    """SSHBackend 命令构造测试"""
+
+    @pytest.fixture(autouse=True)
+    def posix_platform(self, monkeypatch):
+        """固定为 POSIX，确保命令包含连接复用选项"""
+        monkeypatch.setattr(remote_module, "IS_WINDOWS", False)
+
+    @pytest.fixture
+    def backend(self, tmp_path):
+        return SSHBackend(make_config(tmp_path))
+
+    def test_run_success(self, backend):
+        """_run 成功时返回完整结果"""
+        with patch("snapsync.remote.subprocess.run", return_value=completed("ok\n")):
+            assert backend.run_shell("echo ok") == "ok\n"
+
+    def test_run_failure_raises_with_stderr(self, backend):
+        """远程命令非零退出时抛出包含 stderr 的 RuntimeError"""
+        with patch(
+            "snapsync.remote.subprocess.run",
+            return_value=completed(returncode=255, stderr="permission denied\n"),
+        ):
+            with pytest.raises(RuntimeError) as exc_info:
+                backend.run_shell("cat /secret")
+
+        assert "255" in str(exc_info.value)
+        assert "permission denied" in str(exc_info.value)
+
+    def test_run_check_false_returns_result(self, backend):
+        """check=False 时非零退出也返回结果"""
+        with patch(
+            "snapsync.remote.subprocess.run",
+            return_value=completed(returncode=1),
+        ):
+            result = backend._run("test -e /missing", check=False)
+
+        assert result.returncode == 1
+
+    def test_ensure_dir_quotes_path(self, backend):
+        """目录路径会被 shlex 引用"""
+        with patch("snapsync.remote.subprocess.run", return_value=completed()) as run:
+            backend.ensure_dir("/photos/My Card")
+
+        command = run.call_args.args[0][-1]
+        assert command == "mkdir -p '/photos/My Card'"
+
+    def test_list_files_without_suffix(self, backend):
+        """未指定后缀时只使用 find -type f"""
+        with patch(
+            "snapsync.remote.subprocess.run",
+            return_value=completed("a.JPG\t10\nb.JPG\t20\n"),
+        ) as run:
+            files = backend.list_files("/photos")
+
+        command = run.call_args.args[0][-1]
+        assert "-name" not in command
+        assert [(item.path, item.size) for item in files] == [
+            ("a.JPG", 10),
+            ("b.JPG", 20),
+        ]
+
+    def test_list_files_with_suffix_parses_edge_lines(self, backend):
+        """后缀过滤与空行、非数字大小、空路径等异常行"""
+        stdout = "\n\t5\nno-size\tnot-a-number\n.limit\t3\n"
+        with patch("snapsync.remote.subprocess.run", return_value=completed(stdout)):
+            files = backend.list_files("/photos", suffix=".JPG")
+
+        assert [(item.path, item.size) for item in files] == [
+            ("no-size", 0),
+            (".limit", 3),
+        ]
+
+    def test_read_text(self, backend):
+        """读取远程文本文件"""
+        with patch(
+            "snapsync.remote.subprocess.run",
+            return_value=completed("content"),
+        ):
+            assert backend.read_text("/ledger/a.jsonl") == "content"
+
+    def test_write_text_atomic_creates_parent(self, backend):
+        """写入带父目录的远程文件时先创建目录"""
+        with patch("snapsync.remote.subprocess.run", return_value=completed()) as run:
+            backend.write_text_atomic("/ledger/host/a.jsonl", "line\n")
+
+        commands = [call.args[0][-1] for call in run.call_args_list]
+        tmp_path = f"/ledger/host/a.jsonl.tmp.{os.getpid()}"
+        assert commands == [
+            "mkdir -p /ledger/host",
+            f"cat > {tmp_path}",
+            f"mv -f {tmp_path} /ledger/host/a.jsonl",
+        ]
+        assert run.call_args_list[1].kwargs["input"] == "line\n"
+
+    def test_write_text_atomic_without_parent(self, backend):
+        """相对路径没有父目录时不调用 mkdir"""
+        with patch("snapsync.remote.subprocess.run", return_value=completed()) as run:
+            backend.write_text_atomic("a.jsonl", "line\n")
+
+        commands = [call.args[0][-1] for call in run.call_args_list]
+        assert len(commands) == 2
+        assert commands[0].startswith("cat > a.jsonl.tmp.")
+
+    def test_delete_file(self, backend):
+        """删除远程文件"""
+        with patch("snapsync.remote.subprocess.run", return_value=completed()) as run:
+            backend.delete_file("/photos/a.JPG")
+
+        assert run.call_args.args[0][-1] == "rm -f /photos/a.JPG"
+
+    def test_exists(self, backend):
+        """test -e 返回码映射为布尔值"""
+        with patch(
+            "snapsync.remote.subprocess.run",
+            return_value=completed(returncode=0),
+        ):
+            assert backend.exists("/photos/a.JPG") is True
+
+        with patch(
+            "snapsync.remote.subprocess.run",
+            return_value=completed(returncode=1),
+        ):
+            assert backend.exists("/photos/missing.JPG") is False
+
+    def test_hash_files_without_nice(self, backend):
+        """默认不添加 nice/ionice 前缀"""
+        stdout = "abc  /photos/a.JPG\0def  /photos/sub/b.JPG\0"
+        with patch(
+            "snapsync.remote.subprocess.run",
+            return_value=completed(stdout),
+        ) as run:
+            hashes = backend.hash_files("/photos")
+
+        command = run.call_args.args[0][-1]
+        assert not command.startswith("nice")
+        assert hashes == {
+            "a.JPG": "abc",
+            "sub/b.JPG": "def",
+        }
+
+    def test_hash_files_with_priority_and_bad_entries(self, backend):
+        """nice/ionice 前缀、无分隔符与空条目都会被正确处理"""
+        stdout = "abc  /photos/a.JPG\0garbage\0\n\0def  /photos/b.JPG\n\0"
+        with patch(
+            "snapsync.remote.subprocess.run",
+            return_value=completed(stdout),
+        ) as run:
+            hashes = backend.hash_files(
+                "/photos",
+                nice=10,
+                ionice_class=3,
+            )
+
+        command = run.call_args.args[0][-1]
+        assert command.startswith("ionice -c 3 nice -n 10 find ")
+        assert hashes == {"a.JPG": "abc", "b.JPG": "def"}

@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import subprocess
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -43,3 +44,112 @@ class TestDetectorEdgeCases:
 
         result = detector.detect_camera_sd_card(tmp_path)
         assert result is False
+
+
+class TestDetectorCommandBranches:
+    """挂载/卸载/查找命令的异常分支"""
+
+    @pytest.fixture(autouse=True)
+    def posix_platform(self, monkeypatch):
+        monkeypatch.setattr(detector_module, "IS_WINDOWS", False)
+
+    def test_mount_missing_command_returns_false(self, tmp_path):
+        """sudo 不存在时返回 False"""
+        with patch("subprocess.run", side_effect=FileNotFoundError("sudo")):
+            assert SDCardDetector().mount_sd_card("/dev/sda1", tmp_path / "sd") is False
+
+    def test_find_mount_source_success(self):
+        """findmnt 返回块设备路径"""
+        result = MagicMock(stdout="/dev/sda1\n", returncode=0)
+        with patch("subprocess.run", return_value=result):
+            assert (
+                SDCardDetector()._find_mount_source(detector_module.Path("/media/card"))
+                == "/dev/sda1"
+            )
+
+    def test_find_mount_source_rejects_non_device(self):
+        """返回非 /dev 路径时视为无法确定"""
+        result = MagicMock(stdout="overlay\n", returncode=0)
+        with patch("subprocess.run", return_value=result):
+            assert (
+                SDCardDetector()._find_mount_source(detector_module.Path("/media/card"))
+                is None
+            )
+
+    def test_find_mount_source_empty_output(self):
+        """findmnt 输出为空时返回 None"""
+        result = MagicMock(stdout="\n", returncode=0)
+        with patch("subprocess.run", return_value=result):
+            assert (
+                SDCardDetector()._find_mount_source(detector_module.Path("/media/card"))
+                is None
+            )
+
+    def test_find_mount_source_command_error(self):
+        """findmnt 失败时返回 None"""
+        with patch(
+            "subprocess.run",
+            side_effect=subprocess.CalledProcessError(1, "findmnt"),
+        ):
+            assert (
+                SDCardDetector()._find_mount_source(detector_module.Path("/media/card"))
+                is None
+            )
+
+    def test_unmount_udisks_failure_falls_back_to_sudo(self, tmp_path):
+        """udisksctl 失败后回退 sudo 并成功"""
+
+        def run(command, **_kwargs):
+            if command[0] == "udisksctl":
+                raise subprocess.CalledProcessError(1, "udisksctl", stderr=b"busy")
+            return MagicMock(returncode=0)
+
+        detector = SDCardDetector()
+        with (
+            patch.object(detector, "_find_mount_source", return_value="/dev/sda1"),
+            patch("subprocess.run", side_effect=run),
+        ):
+            assert detector.unmount_sd_card(tmp_path) is True
+
+    def test_unmount_sudo_failure_returns_false(self, tmp_path):
+        """sudo umount 非零退出时返回 False"""
+        detector = SDCardDetector()
+        with (
+            patch.object(detector, "_find_mount_source", return_value=None),
+            patch(
+                "subprocess.run",
+                side_effect=subprocess.CalledProcessError(
+                    1, "umount", stderr=b"target busy"
+                ),
+            ),
+        ):
+            assert detector.unmount_sd_card(tmp_path) is False
+
+    def test_unmount_sudo_missing_returns_false(self, tmp_path):
+        """sudo 不存在时返回 False"""
+        detector = SDCardDetector()
+        with (
+            patch.object(detector, "_find_mount_source", return_value=None),
+            patch("subprocess.run", side_effect=FileNotFoundError("sudo")),
+        ):
+            assert detector.unmount_sd_card(tmp_path) is False
+
+    def test_find_mount_point_command_failure(self):
+        """findmnt 失败时返回 None"""
+        with patch(
+            "subprocess.run",
+            side_effect=subprocess.CalledProcessError(1, "findmnt"),
+        ):
+            assert SDCardDetector().find_mount_point("sda1") is None
+
+    def test_find_mount_point_missing_command(self):
+        """findmnt 不存在时返回 None"""
+        with patch("subprocess.run", side_effect=FileNotFoundError("findmnt")):
+            assert SDCardDetector().find_mount_point("sda1") is None
+
+    def test_find_mount_point_windows_unsupported(self, monkeypatch):
+        """Windows 不支持 findmnt"""
+        monkeypatch.setattr(detector_module, "IS_WINDOWS", True)
+        with patch("subprocess.run") as run:
+            assert SDCardDetector().find_mount_point("E:") is None
+        run.assert_not_called()

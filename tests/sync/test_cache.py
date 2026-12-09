@@ -387,3 +387,50 @@ class TestSSDDetection:
         with patch("shutil.rmtree", side_effect=OSError("Permission denied")):
             result = cache.cleanup()
             assert result is False
+
+
+class TestCacheEdgeBranches:
+    """缓存复制失败与属性测试"""
+
+    @pytest.fixture
+    def cache_dir(self, tmp_path):
+        return tmp_path / "cache"
+
+    def test_cache_photos_skips_unreadable_source(self, cache_dir, tmp_path):
+        """源文件不可读时跳过并继续处理其他照片"""
+        cache = LocalCache(str(cache_dir), check_ssd=False)
+        cache.create_session("session")
+        good_path = tmp_path / "good.JPG"
+        good_path.write_bytes(b"data")
+        good = PhotoFile(
+            path=good_path,
+            filename="good.JPG",
+            size=4,
+            modification_time=1.0,
+        )
+        missing = PhotoFile(
+            path=tmp_path / "missing.JPG",
+            filename="missing.JPG",
+            size=4,
+            modification_time=1.0,
+        )
+
+        cached = cache.cache_photos([missing, good])
+
+        assert [item.filename for item in cached] == ["good.JPG"]
+
+    def test_storage_info_property_returns_none_before_check(self, cache_dir):
+        """未调用 check_storage 时 storage_info 为 None"""
+        cache = LocalCache(str(cache_dir), check_ssd=False)
+        assert cache.storage_info is None
+
+        cache.check_storage()
+        assert cache.storage_info is not None
+
+    def test_get_cache_size_ignores_subdirectories(self, cache_dir):
+        """会话目录中的子目录不计入缓存大小"""
+        cache = LocalCache(str(cache_dir), check_ssd=False)
+        session = cache.create_session("session")
+        (session / "subdir").mkdir()
+
+        assert cache.get_cache_size() == 0

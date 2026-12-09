@@ -266,13 +266,6 @@ class SyncPipeline:
                     benign=request.udev_mode,
                 )
 
-        if resolved_mount is None:
-            return None, SyncResult(
-                status=SyncStatus.NOT_CAMERA_CARD,
-                message="未检测到相机 SD 卡",
-                benign=request.udev_mode,
-            )
-
         if not already_detected and not self.deps.detector.detect_camera_sd_card(
             resolved_mount,
             policy=policy,
@@ -631,7 +624,7 @@ class SyncPipeline:
 
                     if cleanup_on_success and batch_fail == 0:
                         cache.cleanup()
-                    elif cache.session_dir is not None:
+                    else:
                         logger.info("保留缓存目录: %s", cache.session_dir)
             else:
                 logger.info("直接上传模式（不使用本地缓存）")

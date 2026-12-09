@@ -1,0 +1,58 @@
+"""
+运行时组件构建测试
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from snapsync.app.config import Config
+from snapsync.app.runtime import Runtime, build_runtime
+from snapsync.device.detector import SDCardDetector
+from snapsync.ledger.client import LedgerClient
+from snapsync.remote import SSHBackend
+from snapsync.remote.uploader import NASUploader
+from snapsync.storage.ledger_store import LedgerStore
+
+
+def make_config(tmp_path: Path) -> Config:
+    """创建使用临时数据目录的配置"""
+    config = Config(config_path=str(tmp_path / "config.yaml"))
+    config._config["database"]["path"] = str(tmp_path / "state" / "cache.db")
+    config._config["ledger"]["local_dir"] = str(tmp_path / "state" / "ledger")
+    config._config["ledger"]["outbox_dir"] = str(tmp_path / "state" / "outbox")
+    config._config["nas"]["host"] = "nas.local"
+    config._config["nas"]["username"] = "user"
+    config._config["nas"]["key_path"] = str(tmp_path / "key")
+    return config
+
+
+class TestBuildRuntime:
+    """build_runtime 装配测试"""
+
+    def test_builds_and_releases_components(self, tmp_path):
+        """构建运行时并可通过上下文管理器释放"""
+        config = make_config(tmp_path)
+
+        runtime = build_runtime(config)
+
+        assert isinstance(runtime, Runtime)
+        assert isinstance(runtime.store, LedgerStore)
+        assert isinstance(runtime.backend, SSHBackend)
+        assert isinstance(runtime.ledger, LedgerClient)
+        assert isinstance(runtime.uploader, NASUploader)
+        assert runtime.host_id
+        assert runtime.paths.local_root == tmp_path / "state" / "ledger"
+
+        with runtime as entered:
+            assert entered is runtime
+
+    def test_detector_is_available_to_sync_deps(self, tmp_path):
+        """同步依赖使用真实 SDCardDetector 装配"""
+        from snapsync.app.runtime import build_sync_deps
+
+        deps = build_sync_deps(make_config(tmp_path))
+
+        assert isinstance(deps.detector, SDCardDetector)
+        assert deps.host_id
+        deps.store_factory().close()

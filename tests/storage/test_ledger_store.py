@@ -225,3 +225,100 @@ class TestLedgerStore:
         assert len(recent) == 1
         assert recent[0]["hash"] in {h("a"), h("b")}
         store.close()
+
+
+class TestLedgerStoreEdges:
+    """事件合并与状态统计边缘分支"""
+
+    def test_context_manager_closes_connection(self, tmp_path):
+        """上下文管理器退出时关闭连接"""
+        with LedgerStore(tmp_path / "cache.db") as store:
+            store.apply_events([make_event("a")])
+            assert store.count() == 1
+
+    def test_lower_rev_is_ignored(self, tmp_path):
+        """低版本事件不会覆盖较新状态"""
+        store = LedgerStore(tmp_path / "cache.db")
+        newer = make_event("a", rev=2)
+        older = make_event("a", rev=1, event=EVENT_FORGOTTEN)
+        store.apply_events([newer, older])
+
+        photo = store.get_photo(newer.hash)
+        assert photo is not None
+        assert photo["rev"] == 2
+        assert photo["state"] == "processed"
+        store.close()
+
+    def test_same_rev_earlier_different_state_is_ignored(self, tmp_path):
+        """同 rev 不同状态时按事件时间先后决定"""
+        store = LedgerStore(tmp_path / "cache.db")
+        current = make_event("a", rev=2)
+        earlier = LedgerEvent(
+            event=EVENT_FORGOTTEN,
+            hash=current.hash,
+            rev=2,
+            host="test-host",
+            ts="2020-01-01T00:00:00Z",
+        )
+        store.apply_events([current, earlier])
+
+        photo = store.get_photo(current.hash)
+        assert photo is not None
+        assert photo["state"] == "processed"
+        store.close()
+
+    def test_same_rev_newer_different_state_updates(self, tmp_path):
+        """同 rev 不同状态且事件更新时覆盖旧状态"""
+        store = LedgerStore(tmp_path / "cache.db")
+        current = make_event("a", rev=2)
+        newer = LedgerEvent(
+            event=EVENT_FORGOTTEN,
+            hash=current.hash,
+            rev=2,
+            host="test-host",
+            ts="2030-01-01T00:00:00Z",
+        )
+        store.apply_events([current, newer])
+
+        photo = store.get_photo(current.hash)
+        assert photo is not None
+        assert photo["state"] == "forgotten"
+        store.close()
+
+    def test_apply_segment_skips_blank_lines(self, tmp_path):
+        """段文件中的空行被忽略"""
+        store = LedgerStore(tmp_path / "cache.db")
+        event = make_event("a")
+        segment = tmp_path / "segment.jsonl"
+        segment.write_text(
+            "\n\n" + event.to_json() + "\n\n",
+            encoding="utf-8",
+        )
+
+        assert store.apply_segment_file(segment) == 1
+        store.close()
+
+    def test_status_counts_missing_and_unknown(self, tmp_path):
+        """present=0 统计为 missing，NULL 统计为 unknown"""
+        store = LedgerStore(tmp_path / "cache.db")
+        uploaded = make_event("a", name="a.JPG")
+        ignored = make_event("b", event=EVENT_IGNORED, name="b.JPG")
+        store.apply_events([uploaded, ignored])
+        store.mark_present(set())
+
+        counts = store.status_counts()
+        assert counts["missing"] == 1
+        assert counts["unknown_presence"] == 1
+        store.close()
+
+    def test_mark_present_empty_keeps_unknown(self, tmp_path):
+        """空扫描结果只更新有位置记录的照片"""
+        store = LedgerStore(tmp_path / "cache.db")
+        ignored = make_event("a", event=EVENT_IGNORED, name="a.JPG")
+        store.apply_events([ignored])
+        store.mark_present(set())
+
+        photo = store.get_photo(ignored.hash)
+        assert photo is not None
+        assert photo["present"] is None
+        store.close()

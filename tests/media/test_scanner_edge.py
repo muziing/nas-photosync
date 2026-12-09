@@ -4,7 +4,56 @@
 
 from __future__ import annotations
 
+from unittest.mock import MagicMock, patch
+
+import snapsync.media.scanner as scanner_module
 from snapsync.media.scanner import PhotoFile, PhotoScanner
+
+
+class _FakeScandir:
+    """模拟 os.scandir 的上下文管理器"""
+
+    def __init__(self, entries):
+        self._entries = entries
+
+    def __enter__(self):
+        return iter(self._entries)
+
+    def __exit__(self, *exc_info):
+        return False
+
+
+class _FakeEntry:
+    """模拟 os.DirEntry"""
+
+    def __init__(
+        self,
+        name: str,
+        *,
+        is_dir: bool = False,
+        is_file: bool = True,
+        is_file_error: Exception | None = None,
+        stat_error: Exception | None = None,
+    ) -> None:
+        self.name = name
+        self.path = f"/fake/{name}"
+        self._is_dir = is_dir
+        self._is_file = is_file
+        self._is_file_error = is_file_error
+        self._stat_error = stat_error
+
+    def is_dir(self, follow_symlinks: bool = False) -> bool:
+        return self._is_dir
+
+    def is_file(self, follow_symlinks: bool = False) -> bool:
+        if self._is_file_error is not None:
+            raise self._is_file_error
+        return self._is_file
+
+    def stat(self, follow_symlinks: bool = False):
+        if self._stat_error is not None:
+            raise self._stat_error
+        return MagicMock(st_size=10, st_mtime=1000.0, st_mtime_ns=1000_000_000_000)
 
 
 class TestScannerEdgeCases:
@@ -67,3 +116,62 @@ class TestScannerEdgeCases:
         # 第一个应该有哈希值，第二个应该没有
         assert photos[0].content_hash is not None
         assert photos[1].content_hash is None
+
+
+class TestScannerEdgeBranches:
+    """扫描器异常与深度分支测试"""
+
+    def test_max_depth_zero_skips_subdirectories(self, tmp_path):
+        """max_depth=0 时不进入任何子目录"""
+        dcim = tmp_path / "DCIM"
+        nested = dcim / "100NZ502"
+        nested.mkdir(parents=True)
+        (nested / "DSC_0001.JPG").write_bytes(b"data")
+        (dcim / "ROOT.JPG").write_bytes(b"data")
+
+        assert [
+            photo.filename
+            for photo in PhotoScanner(max_depth=0).scan_directory(tmp_path)
+        ] == ["ROOT.JPG"]
+
+    def test_entry_os_error_is_skipped(self, monkeypatch):
+        """目录项读取异常时跳过该条目"""
+        bad = _FakeEntry("bad.JPG", is_file_error=OSError("denied"))
+        not_a_file = _FakeEntry("not-file.JPG", is_file=False)
+        good = _FakeEntry("good.JPG")
+        monkeypatch.setattr(
+            scanner_module.os,
+            "scandir",
+            lambda _p: _FakeScandir([bad, not_a_file, good]),
+        )
+
+        photos = PhotoScanner().scan_directory(scanner_module.Path("/fake"))
+
+        assert [photo.filename for photo in photos] == ["good.JPG"]
+
+    def test_stat_error_is_logged_and_skipped(self, monkeypatch, caplog):
+        """stat 失败时记录错误但继续扫描"""
+        import logging
+
+        bad = _FakeEntry("bad.JPG", stat_error=OSError("busy"))
+        good = _FakeEntry("good.JPG")
+        monkeypatch.setattr(
+            scanner_module.os, "scandir", lambda _p: _FakeScandir([bad, good])
+        )
+
+        with caplog.at_level(logging.ERROR):
+            photos = PhotoScanner().scan_directory(scanner_module.Path("/fake"))
+
+        assert [photo.filename for photo in photos] == ["good.JPG"]
+        assert "无法读取文件" in caplog.text
+
+    def test_read_exif_datetime_delegates_to_exif_module(self, tmp_path):
+        """read_exif_datetime 委托给 exif 模块"""
+        path = tmp_path / "a.JPG"
+        with patch(
+            "snapsync.media.scanner.exif.read_exif_datetime",
+            return_value="sentinel",
+        ) as read:
+            assert PhotoScanner().read_exif_datetime(path) == "sentinel"
+
+        read.assert_called_once_with(path)

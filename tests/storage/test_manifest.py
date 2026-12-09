@@ -2,7 +2,14 @@
 
 from __future__ import annotations
 
+import sqlite3
+from unittest.mock import patch
+
+import pytest
+
+import snapsync.storage.manifest as manifest_module
 from snapsync.storage.manifest import CardRecord, ManifestEntry, ManifestStore
+from snapsync.storage.sqlite import connect as real_connect
 
 
 def make_card(card_id: str = "card-1", initialized: bool = True) -> CardRecord:
@@ -147,4 +154,70 @@ class TestManifestStore:
         assert store.count_cards() == 0
         backups = list(tmp_path.glob("manifest.db.corrupt.*"))
         assert backups
+        store.close()
+
+    def test_context_manager_closes_store(self, tmp_path):
+        """上下文管理器退出时关闭连接"""
+        path = tmp_path / "manifest.db"
+        with ManifestStore(path) as store:
+            store.upsert_card(make_card())
+            assert store.count_cards() == 1
+
+    def test_rejects_newer_schema_version(self, tmp_path):
+        """schema 版本过新时拒绝打开，避免错误写入"""
+        path = tmp_path / "manifest.db"
+        conn = sqlite3.connect(path)
+        conn.execute("PRAGMA user_version = 2")
+        conn.commit()
+        conn.close()
+
+        with pytest.raises(RuntimeError, match="schema 版本过新"):
+            ManifestStore(path)
+
+    def test_corrupt_database_close_error_is_ignored(self, tmp_path):
+        """损坏数据库关闭失败不影响重建"""
+
+        class FakeConnection:
+            def executescript(self, _script: str) -> None:
+                raise sqlite3.DatabaseError("corrupt")
+
+            def close(self) -> None:
+                raise sqlite3.Error("close failed")
+
+        calls = 0
+
+        def fake_connect(path):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                return FakeConnection()
+            return real_connect(path)
+
+        with patch.object(manifest_module, "connect", side_effect=fake_connect):
+            store = ManifestStore(tmp_path / "manifest.db")
+
+        assert store.count_cards() == 0
+        store.close()
+
+    def test_timestamp_helpers_default_to_now(self, tmp_path):
+        """未显式传入时间时使用当前 UTC 时间"""
+        store = ManifestStore(tmp_path / "manifest.db")
+        store.upsert_card(make_card())
+        store.upsert_entry(make_entry("a.JPG"))
+
+        store.mark_initialized("card-1")
+        store.mark_full_hash("card-1", "2026-12-01T00:00:00Z")
+        store.touch_card("card-1")
+        store.touch_entry("card-1", "a.JPG")
+
+        card = store.get_card("card-1")
+        entry = store.get_entry("card-1", "a.JPG")
+        assert card is not None and card.last_seen_ts
+        assert entry is not None and entry.last_seen_ts
+        store.close()
+
+    def test_select_verification_batch_zero_limit(self, tmp_path):
+        """limit=0 时返回空批次"""
+        store = ManifestStore(tmp_path / "manifest.db")
+        assert store.select_verification_batch("card-1", 0) == []
         store.close()
