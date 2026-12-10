@@ -14,6 +14,21 @@ from pathlib import Path
 from snapsync.app.config import Config
 
 
+def _close_handlers(logger: logging.Logger) -> None:
+    """
+    移除并关闭 logger 现有的全部 handler
+
+    仅调用 ``handlers.clear()`` 会丢失 handler 引用，文件句柄要等到 GC
+    才释放，可能触发 ``ResourceWarning``。这里先关闭再移除。
+
+    Args:
+        logger: 需要清理 handler 的 logger
+    """
+    for handler in list(logger.handlers):
+        logger.removeHandler(handler)
+        handler.close()
+
+
 def setup_logging(config: Config) -> None:
     """配置日志系统"""
     log_config = config.logging
@@ -25,7 +40,7 @@ def setup_logging(config: Config) -> None:
 
     root_logger = logging.getLogger()
     root_logger.setLevel(level)
-    root_logger.handlers.clear()
+    _close_handlers(root_logger)
 
     console_handler = logging.StreamHandler(sys.stdout)
     console_handler.setLevel(level)

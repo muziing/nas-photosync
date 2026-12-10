@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import logging
+from logging.handlers import RotatingFileHandler
 
 from snapsync.app.config import Config
 from snapsync.app.logging import setup_logging
@@ -43,3 +44,22 @@ class TestSetupLogging:
         config._config["logging"]["level"] = "WARNING"
         setup_logging(config)
         assert logging.getLogger().level == logging.WARNING
+
+    def test_setup_logging_closes_previous_file_handler(self, tmp_path):
+        """重复初始化时关闭旧的日志文件句柄"""
+        config_path = tmp_path / "config.yaml"
+        log_file = tmp_path / "logs" / "test.log"
+
+        config = Config(config_path=str(config_path))
+        config._config["logging"]["file"] = str(log_file)
+
+        setup_logging(config)
+        logger = logging.getLogger()
+        old_handlers = list(logger.handlers)
+
+        setup_logging(config)
+
+        for handler in old_handlers:
+            assert handler not in logger.handlers
+            if isinstance(handler, RotatingFileHandler):
+                assert handler.stream is None
