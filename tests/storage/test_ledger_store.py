@@ -57,13 +57,16 @@ class TestLedgerStore:
         import sqlite3
 
         db = LedgerStore(tmp_path / "cache.db")
-        with sqlite3.connect(db.db_path) as conn:
+        conn = sqlite3.connect(db.db_path)
+        try:
             tables = {
                 row[0]
                 for row in conn.execute(
                     "SELECT name FROM sqlite_master WHERE type='table'"
                 )
             }
+        finally:
+            conn.close()
         db.close()
         assert {"photos", "photo_locations", "ledger_segments"} <= tables
 

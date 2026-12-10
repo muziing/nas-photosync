@@ -32,10 +32,31 @@ def connect(db_path: Path) -> sqlite3.Connection:
         已配置 ``row_factory`` 和 PRAGMA 的连接
     """
     conn = sqlite3.connect(db_path)
-    conn.row_factory = sqlite3.Row
-    for pragma in SQLITE_PRAGMAS:
-        conn.execute(pragma)
+    try:
+        conn.row_factory = sqlite3.Row
+        for pragma in SQLITE_PRAGMAS:
+            conn.execute(pragma)
+    except BaseException:
+        # PRAGMA 失败通常意味着文件损坏；此时连接尚未交给调用方，
+        # 必须在这里关闭，否则只能等 GC，可能触发 ResourceWarning。
+        conn.close()
+        raise
     return conn
+
+
+def close_quietly(conn: sqlite3.Connection | None) -> None:
+    """
+    尽力关闭连接，忽略关闭阶段的错误
+
+    Args:
+        conn: 待关闭的连接；``None`` 时直接返回
+    """
+    if conn is None:
+        return
+    try:
+        conn.close()
+    except sqlite3.Error:
+        pass
 
 
 def backup_corrupt(db_path: Path) -> None:

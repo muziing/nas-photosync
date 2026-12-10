@@ -5,9 +5,11 @@
 from __future__ import annotations
 
 import sqlite3
+from unittest.mock import MagicMock
 
 import pytest
 
+import snapsync.storage.ledger_store as ledger_store_module
 from snapsync.storage.ledger_store import LedgerStore
 
 
@@ -86,3 +88,19 @@ class TestDatabaseEdgeCases:
 
         with pytest.raises(sqlite3.DatabaseError):
             LedgerStore(str(db_path))
+
+    def test_init_failure_closes_connection(self, tmp_path, monkeypatch):
+        """schema 初始化失败时关闭连接再抛出"""
+
+        conn = MagicMock()
+
+        def fail_init(_self: LedgerStore) -> None:
+            raise RuntimeError("boom")
+
+        monkeypatch.setattr(ledger_store_module, "connect", lambda _path: conn)
+        monkeypatch.setattr(LedgerStore, "_init_schema", fail_init)
+
+        with pytest.raises(RuntimeError, match="boom"):
+            LedgerStore(tmp_path / "test.db")
+
+        conn.close.assert_called_once_with()

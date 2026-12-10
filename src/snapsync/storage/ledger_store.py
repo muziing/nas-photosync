@@ -20,7 +20,7 @@ from snapsync.core.events import (
     LedgerEvent,
     utc_now_iso,
 )
-from snapsync.storage.sqlite import connect
+from snapsync.storage.sqlite import close_quietly, connect
 
 logger = logging.getLogger(__name__)
 
@@ -55,7 +55,12 @@ class LedgerStore:
         self.db_path = Path(db_path).expanduser()
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._conn = connect(self.db_path)
-        self._init_schema()
+        try:
+            self._init_schema()
+        except Exception:
+            # 初始化失败时关闭连接后再抛出，避免连接泄漏到 GC
+            close_quietly(self._conn)
+            raise
 
     def _init_schema(self) -> None:
         """初始化表结构"""

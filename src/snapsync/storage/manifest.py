@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from snapsync.core.events import utc_now_iso
-from snapsync.storage.sqlite import backup_corrupt, connect
+from snapsync.storage.sqlite import backup_corrupt, close_quietly, connect
 
 logger = logging.getLogger(__name__)
 
@@ -77,15 +77,14 @@ class ManifestStore:
             self._init_schema()
         except sqlite3.DatabaseError as exc:
             logger.error("清单数据库损坏，尝试备份并重建: %s", exc)
-            conn = getattr(self, "_conn", None)
-            if conn is not None:
-                try:
-                    conn.close()
-                except sqlite3.Error:
-                    pass
+            close_quietly(getattr(self, "_conn", None))
             backup_corrupt(self.db_path)
             self._conn = connect(self.db_path)
             self._init_schema()
+        except Exception:
+            # schema 版本过新等非损坏错误也必须关闭连接后再抛出
+            close_quietly(getattr(self, "_conn", None))
+            raise
 
     def _init_schema(self) -> None:
         """初始化表结构"""
