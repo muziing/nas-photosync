@@ -1,11 +1,19 @@
 # SnapSync 账本与恢复设计
 
+> 文档类型：功能设计 / 数据模型
 > 状态：已实现并用于生产
-> 日期：2026-12-05
+> 最后更新：2026-12-10
 > 适用范围：NAS 端账本、本地缓存、删除语义、重建/审计、多机扩展、一次性迁移
 >
+> 相关文档：
+> [`README.md`](../README.md)（用户命令与配置）、
+> [`docs/README.md`](README.md)（文档索引）、
+> [`docs/development.md`](development.md)（开发手册）、
+> [`docs/fast-skip-design.md`](fast-skip-design.md)
+>
 > 本文从问题出发说明 SnapSync 的数据模型和运行流程。阅读本文不需要先读代码；
-> 涉及代码时只给出模块名和职责，便于继续查找实现。
+> 涉及代码时只给出模块名和职责，便于继续查找实现。实现路径以当前
+> `src/snapsync/` 包结构为准。
 
 ---
 
@@ -137,7 +145,7 @@ SnapSync 因此把三者拆开：
                                    ▼
                     ┌──────────────────────────────┐
                     │ CLI + 本地 flock             │
-                    │ cli.py / locking.py          │
+                    │ cli/ / platforms/locking.py  │
                     └──────────────┬───────────────┘
                                    │
               ┌────────────────────┼────────────────────┐
@@ -145,10 +153,9 @@ SnapSync 因此把三者拆开：
               ▼                    ▼                    ▼
       ┌──────────────┐    ┌──────────────┐    ┌──────────────┐
       │ 扫描与元数据 │    │ 照片上传     │    │ 账本客户端   │
-      │ detector.py  │    │ uploader.py  │    │ ledger.py    │
-      │ scanner.py   │    │ cache.py     │    │ events.py    │
-      │ renamer.py   │    │              │    │ database.py  │
-      │ timezone.py  │    │              │    │ remote.py    │
+      │ device/      │    │ remote/      │    │ ledger/      │
+      │ media/       │    │ sync/cache.py│    │ core/events  │
+      │              │    │              │    │ storage/     │
       └──────┬───────┘    └──────┬───────┘    └──────┬───────┘
              │                   │                   │
              ▼                   ▼                   ▼
@@ -160,21 +167,21 @@ SnapSync 因此把三者拆开：
 
 | 模块 | 职责 |
 |---|---|
-| `main.py` | 同步主流程：拉账本、扫描 SD 卡、筛选、上传、写事件、卸载和提示音 |
-| `cli.py` | 命令行解析和子命令分发 |
-| `locking.py` | 使用 POSIX `flock` 串行化同步和维护命令 |
-| `detector.py` | 根据设备名查找挂载点，校验 DCIM、照片和容量 |
-| `scanner.py` | 扫描照片、计算 SHA-256、读取 EXIF |
-| `timezone_resolver.py` | 根据 GPS 或同一天照片推断时区；坐标只在内存中使用 |
-| `renamer.py` | 根据拍摄时间生成确定性的远程文件名 |
-| `uploader.py` | 通过 SFTP 批量上传，使用临时文件 + 改名保证幂等 |
-| `cache.py` | 可选的本地 SSD 缓存和分批处理 |
-| `events.py` | 账本事件模型、字段校验、JSON 序列化 |
-| `ledger.py` | 段拉取、推送、outbox 重试、本地镜像、从 NAS 导入 |
-| `database.py` | `LedgerStore`：可删除重建的 SQLite 缓存 |
-| `remote.py` | `SSHBackend` 和测试用 `LocalBackend` |
-| `runtime.py` | 根据配置组装账本、缓存、上传器等运行时组件 |
-| `audio.py` | 成功/失败提示音 |
+| `app/runner.py` + `sync/pipeline.py` | 同步主流程：解析挂载点、拉账本、扫描、筛选、上传、写事件、卸载和提示音 |
+| `cli/` | 命令行解析、命令分发和输出 |
+| `platforms/locking.py` | 跨平台操作锁，串行化同步和维护命令 |
+| `device/cardcheck.py` + `device/detector.py` | 相机卡识别、挂载点查找、挂载/卸载 |
+| `media/scanner.py` | 扫描照片、计算 SHA-256、读取 EXIF |
+| `media/timezone.py` | 根据 GPS 或同一天照片推断时区；坐标只在内存中使用 |
+| `media/renamer.py` | 根据拍摄时间生成确定性的远程文件名 |
+| `remote/uploader.py` | 通过 SFTP 批量上传，使用临时文件 + 改名保证幂等 |
+| `sync/cache.py` | 可选的本地 SSD 缓存和分批处理 |
+| `core/events.py` | 账本事件模型、字段校验、JSON 序列化 |
+| `ledger/client.py` | 段拉取、推送、outbox 重试、本地镜像、从 NAS 导入 |
+| `storage/ledger_store.py` | `LedgerStore`：可删除重建的 SQLite 缓存 |
+| `remote/__init__.py` | `SSHBackend`、`SSHConfig` 和测试用 `LocalBackend` |
+| `app/runtime.py` | 根据配置组装账本、缓存、上传器等运行时组件 |
+| `platforms/audio.py` | 成功/失败提示音 |
 
 ### 3.2 运行时数据流
 
@@ -727,93 +734,48 @@ snapsync ledger import --from-nas
 
 ### 11.1 命令
 
-```bash
-snapsync sync [device]          # 默认行为；udev 调用 sync %i
-snapsync status                 # 重试 outbox、拉取账本并显示缓存状态
-snapsync ledger pull            # 重试 outbox 并拉取账本
-snapsync ledger pull --force    # 重新下载所有远端段，修复本地镜像
-snapsync ledger import --from-nas
-snapsync ledger export --out FILE
-snapsync rebuild                # 从本地镜像重建缓存
-snapsync reconcile              # 扫描 NAS 目录，更新 present
-snapsync audit                  # 快速审计
-snapsync audit --hash           # 全量 SHA-256 审计
-snapsync audit --hash --adopt   # 采纳 NAS 上未登记的文件
-snapsync restore <hash>         # 允许某个哈希重新上传
-snapsync restore --missing --yes
-snapsync ignore <hash>          # 忽略某个哈希
-snapsync ignore --path FILE     # 按本地文件路径计算哈希并忽略
-```
+用户命令、参数和退出码以
+[`README.md`](../README.md) 的“使用方法”和“账本、缓存与恢复”为准。
+与账本直接相关的命令包括：
+
+- `snapsync status`：推送 outbox、拉取账本并显示缓存状态；
+- `snapsync ledger pull` / `--force`：拉取账本，`--force` 重新下载所有段；
+- `snapsync ledger import --from-nas`：从 NAS 已有照片生成 `adopted` 事件；
+- `snapsync ledger export --out FILE`：导出本地账本镜像；
+- `snapsync rebuild`：从本地镜像重建缓存；
+- `snapsync reconcile`：扫描 NAS 目录，更新 `present`；
+- `snapsync audit` / `--hash` / `--adopt`：快速审计、全量哈希审计、采纳未登记文件；
+- `snapsync restore` / `ignore`：写入 `forgotten` / `ignored` 事件。
 
 `python -m snapsync <device>` 的旧用法仍然可用；新部署应使用显式 `sync`：
 
 ```ini
-ExecStart=@PROJECT_DIR@/.venv/bin/python -m snapsync sync %i
+ExecStart=/path/to/SnapSync/.venv/bin/python -m snapsync sync %i
 ```
 
-`python -m snapsync` 会把 CLI 返回码通过 `SystemExit` 传给 systemd/udev，失败不会被伪装成成功。
+`python -m snapsync` 会把 CLI 返回码通过 `SystemExit` 传给 systemd/udev，
+失败不会被伪装成成功。命令实现位置和新增命令步骤见
+[`docs/development.md`](development.md) 第 6 节。
 
-### 11.2 配置示例
+### 11.2 配置
 
-下面是与当前配置字段对应的示例。实际默认值以 `src/snapsync/config.py` 为准。
+字段的完整示例、默认值和用户说明以
+[`README.md`](../README.md) 的“配置”一节为准；实现侧的默认值、深度合并、
+路径派生和校验规则见
+[`docs/development.md`](development.md) 第 5 节。
 
-```yaml
-nas:
-  host: "YOUR_NAS_HOST"
-  port: 22
-  username: "YOUR_NAS_USER"
-  key_path: "~/.ssh/id_ed25519"
-  remote_path: "/volume1/Photos"
-  known_hosts: "~/.ssh/known_hosts"
-  strict_host_key_checking: true
-  batch_mode: true
+与账本语义直接相关的字段：
 
-ledger:
-  remote_path: "/volume1/.snapsync/ledger"
-  local_dir: "~/.local/share/snapsync/ledger"
-  outbox_dir: "~/.local/share/snapsync/outbox"
-  host_id: ""                  # 空则自动生成
-  verify_segments: true
-  segment_max_events: 500
+- `nas.remote_path`：唯一照片根；
+- `ledger.remote_path`：NAS 账本根，必须位于照片应用管理的目录之外；
+- `ledger.local_dir` / `ledger.outbox_dir`：本地镜像与待推送段；
+- `ledger.host_id`：为空时自动生成稳定主机 ID；
+- `ledger.verify_segments`：是否校验段的 `.sha256`；
+- `ledger.segment_max_events`：单个段的事件上限；
+- `database.path`：可删除重建的 SQLite 缓存；
+- `audit.nice` / `audit.ionice_class`：NAS 端哈希的资源优先级。
 
-database:
-  path: "~/.local/share/snapsync/cache.db"
-
-storage:
-  eject_after_sync: auto
-
-logging:
-  level: "INFO"
-  file: "~/.local/share/snapsync/logs/snapsync.log"
-  max_size_mb: 10
-  backup_count: 5
-
-audio:
-  use_pc_speaker: true
-  success_pattern: "rising"
-  failure_pattern: "falling"
-
-timezone: "Asia/Shanghai"
-
-performance:
-  use_local_cache: true
-  cache_dir: "~/.cache/snapsync"
-  max_cache_size_gb: 20
-  parallel_uploads: 4          # 保留字段；当前批量 SFTP 路径未使用
-  cleanup_on_success: true
-
-audit:
-  nice: 19
-  ionice_class: 3
-```
-
-说明：
-
-- `nas.remote_path` 是唯一照片根；
-- `known_hosts` 指向固定的 known_hosts 文件；
-- `strict_host_key_checking: true` 表示主机密钥不匹配时直接失败；
-- `batch_mode: true` 禁止交互式密码提示；
-- 相机卡识别与挂载点由内容识别和真实卷枚举完成，不再要求配置固定挂载点。
+相机卡识别与挂载点由内容识别和真实卷枚举完成，不再要求配置固定挂载点。
 
 ### 11.3 安全约定
 
@@ -833,29 +795,11 @@ audit:
 
 两个 timer 都使用 `Persistent=true`，机器关机错过时间后会在开机后补跑；同时设置随机延迟，避免与其他任务同时启动。
 
-安装和卸载：
+安装、卸载、查看日志和手动触发的具体命令见
+[`README.md`](../README.md) 的“定时维护”一节。
 
-```bash
-sudo scripts/install-timers.sh
-sudo scripts/uninstall-timers.sh
-```
-
-查看状态和日志：
-
-```bash
-systemctl list-timers --all 'snapsync-*'
-sudo journalctl -u snapsync-reconcile -n 100 --no-pager
-sudo journalctl -u snapsync-audit -n 100 --no-pager
-```
-
-手动触发一次：
-
-```bash
-sudo systemctl start snapsync-reconcile.service
-sudo systemctl start snapsync-audit.service
-```
-
-定时任务和插卡同步共用本地 `flock`：同步遇到其他任务快速失败，维护任务等待同步结束。
+设计上的关键点：定时任务和插卡同步共用本地 `flock`。同步遇到其他任务时
+快速失败，维护任务等待同步结束，避免与上传争抢 I/O。
 
 ---
 

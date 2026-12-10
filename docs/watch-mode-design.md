@@ -1,19 +1,25 @@
 # SnapSync 本地 `watch` 模式设计
 
 > 文档类型：功能设计
-> 状态：历史设计；当前识别与验证状态以
-> [`docs/card-detection-design.md`](card-detection-design.md) 为准
-> 最后更新：2026-12-06
+> 状态：当前 `watch` 设计；相机卡识别细节以
+> [`docs/card-detection-design.md`](card-detection-design.md) 为准。
+> Windows 为 2026-12-06 重构前验收，重构后待回归。
+> 最后更新：2026-12-10
 > 适用平台：普通 Linux 桌面、Windows 10/11
-> **注意：本文档中的相机卡识别规则、容量检查、`sd_card` 配置、
-> `watch.mount_roots` / `watch.include_fixed_drives` 等内容已过时。**
-> 当前实现以 [`docs/card-detection-design.md`](card-detection-design.md)
-> 为准；本文档仅保留 `watch` 流程与历史设计记录。
+>
+> 本文只描述 `watch` 的生命周期、CLI、锁、卸载和平台差异。DCF/EXIF 识别
+> 规则、容量检查、`sd_card`、`watch.mount_roots`、
+> `watch.include_fixed_drives` 等已由
+> [`docs/card-detection-design.md`](card-detection-design.md) 取代，本文
+> 不再重复。
+>
 > 相关文档：
-> [`README.md`](../README.md)、
+> [`README.md`](../README.md)（用户安装与使用）、
+> [`docs/README.md`](README.md)（文档索引）、
+> [`docs/development.md`](development.md)（开发手册）、
 > [`docs/card-detection-design.md`](card-detection-design.md)、
 > [`docs/windows-test-plan.md`](windows-test-plan.md)、
-> [`docs/watch-mode-tracking.md`](watch-mode-tracking.md)、
+> [`docs/archive/watch-mode-tracking.md`](archive/watch-mode-tracking.md)、
 > [`docs/ledger-design.md`](ledger-design.md)
 
 ---
@@ -151,10 +157,10 @@ storage:
   ├─ 超时 → 退出 3
   │
   ▼
-获取操作锁（被占用则阻塞等待）
+获取操作锁（被占用则退出 1）
   │
   ▼
-调用 run(mount_point=..., require_photos=False)
+调用 run(mount_point=..., config=config, policy=...)
   │
   ▼
 按策略卸载（Windows 不操作）
@@ -196,10 +202,11 @@ storage:
 ### 5.5 锁与同步
 
 - 空闲等待期间不持有操作锁，因此 `snapsync status` 不会被阻塞；
-- 进入同步前先尝试非阻塞加锁，以区分“锁空闲”和“锁被占用”；
-- 锁被占用时记录“另一个 SnapSync 任务正在运行，等待其结束...”，
-  然后切换为阻塞等待；
-- 获取锁后调用 `run(mount_point=..., config=config, require_photos=False)`；
+- 进入同步前尝试非阻塞加锁；
+- 当前版本只支持单卡：锁被占用时记录“已有 SnapSync 任务正在运行，
+  当前版本不支持多卡/并发，跳过本次插入”，然后退出 1，不排队等待；
+- 获取锁后调用
+  `run(mount_point=..., config=config, policy=..., full_hash=..., verify_sample=..., dry_run=...)`；
 - `run()` 返回结构化 `SyncResult`，`watch` 使用其 `exit_code` 作为退出码；
 - `--no-eject` 通过修改内存中的配置生效，因此必须把已加载的 `Config`
   直接传给 `run()`，不能让它重新读取配置文件。
@@ -215,36 +222,38 @@ storage:
 
 | 模块 | 职责 |
 |---|---|
-| `snapsync/watch.py` | 单次等待、稳定确认、锁等待、调用同步、返回退出码 |
-| `snapsync/mounts.py` | Linux / Windows 候选挂载点发现 |
-| `snapsync/detector.py` | 相机卡识别、容量检查、平台挂载/卸载能力 |
-| `snapsync/results.py` | `SyncStatus` 与 `SyncResult`，统一结果和退出码 |
-| `snapsync/main.py` | 同步主流程，返回 `SyncResult`，统一卸载出口 |
-| `snapsync/cli.py` | `watch` 子命令与参数解析 |
-| `snapsync/config.py` | `watch` 配置默认值、校验与临时覆盖 |
-| `snapsync/locking.py` | 跨平台操作锁 |
-| `snapsync/remote.py` | SSH/SFTP 命令构造、主机密钥检查、平台差异 |
-| `snapsync/uploader.py` | 批量上传、Windows 单文件回退、远端 `mv` 超时处理 |
-| `snapsync/audio.py` | 成功/失败提示音，Windows 使用 `winsound` |
-| `snapsync/cache.py` | 本地缓存与 SSD 检测，Windows 保守判断 |
+| `src/snapsync/sync/watch.py` | 单次等待、稳定确认、锁获取、调用同步、返回退出码 |
+| `src/snapsync/platforms/mounts.py` | Linux / Windows 候选挂载点发现 |
+| `src/snapsync/device/detector.py` + `device/cardcheck.py` | 相机卡识别、平台挂载/卸载能力 |
+| `src/snapsync/core/results.py` | `SyncStatus` 与 `SyncResult`，统一结果和退出码 |
+| `src/snapsync/sync/pipeline.py` | 同步主流程，返回 `SyncResult`，统一卸载出口 |
+| `src/snapsync/cli/commands/sync.py` | `watch` 子命令实现与参数解析 |
+| `src/snapsync/app/config.py` | `watch` 配置默认值、校验与临时覆盖 |
+| `src/snapsync/platforms/locking.py` | 跨平台操作锁 |
+| `src/snapsync/remote/__init__.py` | SSH/SFTP 命令构造、主机密钥检查、平台差异 |
+| `src/snapsync/remote/uploader.py` | 批量上传、Windows 单文件回退、远端 `mv` 超时处理 |
+| `src/snapsync/platforms/audio.py` | 成功/失败提示音，Windows 使用 `winsound` |
+| `src/snapsync/sync/cache.py` | 本地缓存与 SSD 检测，Windows 保守判断 |
 
 调用关系：
 
 ```text
-cli.cmd_watch
-  └─ watch.watch_once
-       ├─ config.watch_settings
-       ├─ mounts.list_candidate_mounts
-       ├─ detector.SDCardDetector
-       ├─ locking.operation_lock
-       └─ app.runner.run
-            ├─ remote / uploader
-            ├─ scanner / renamer / timezone_resolver
-            ├─ ledger / database
-            └─ cache / audio
+cli/commands/sync.cmd_watch
+  └─ sync/watch.watch_once
+       ├─ app/config.Config.watch_settings
+       ├─ platforms/mounts.list_candidate_mounts
+       ├─ device/detector.SDCardDetector
+       ├─ platforms/locking.operation_lock
+       └─ app/runner.run
+            ├─ app/runtime.build_sync_deps
+            ├─ sync/pipeline.SyncPipeline
+            ├─ remote/uploader
+            ├─ media/scanner / renamer / timezone
+            ├─ ledger/client / storage/ledger_store
+            └─ sync/cache / platforms/audio
 ```
 
-`run()` 的公开签名保持向后兼容，新参数均为 keyword-only：
+`run()` 的公开签名：
 
 ```python
 def run(
@@ -252,8 +261,12 @@ def run(
     config_path: str | None = None,
     *,
     mount_point: Path | None = None,
-    require_photos: bool = True,
     config: Config | None = None,
+    policy: str | None = None,
+    udev_mode: bool = False,
+    full_hash: bool = False,
+    verify_sample: int | None = None,
+    dry_run: bool = False,
 ) -> SyncResult: ...
 ```
 
@@ -261,8 +274,8 @@ def run(
 
 - `device_name` 与 `mount_point` 互斥；
 - `config` 与 `config_path` 互斥；
-- 显式 `mount_point` 时不再调用 `find_mount_point()`；
-- 现有调用方不传新参数时行为不变。
+- 显式 `mount_point` 时不再枚举候选卷；
+- `watch` 把自己的内存配置传给 `run()`，保证 `--no-eject` 等临时覆盖生效。
 
 ## 7. Linux / Windows 平台适配
 
@@ -328,14 +341,18 @@ BusType 读取失败时，固定盘不进入候选；用户可改用 `--mount-po
 
 ### 8.3 触发判定
 
+本节只保留 `watch` 的触发摘要，完整规则见
+[`docs/card-detection-design.md`](card-detection-design.md) 第 4 节。
+
 有效相机卡必须满足：
 
 1. 路径存在；
 2. 存在 `DCIM` 目录；
 3. `DCIM` 下存在 DCF 子目录和 JPG/RAW 媒体文件。
 
-`watch` 使用 `require_photos=False`，不要求卡内至少有一张匹配照片，因此
-空卡也会进入同步流程，由扫描阶段报告“无照片”。
+`watch` 自动枚举时使用 `balanced` 策略，`--mount-point` 时使用 `manual`
+策略；空卡（有 DCF 子目录但没有照片）会进入同步流程，由扫描阶段报告
+“无照片”并返回 0。
 
 `strict` 模式还要求样本具备 `Make` / `Model` / `DateTimeOriginal`；
 RAW EXIF 不可读时允许降级为 `balanced`。
@@ -348,7 +365,7 @@ RAW EXIF 不可读时允许降级为 `balanced`。
 |---|---|---|
 | `SUCCESS` | 上传成功，或没有新照片 | 0 |
 | `NO_PHOTOS` | 卡内没有匹配照片 | 0 |
-| `NOT_CAMERA_CARD` | 缺 `DCIM`、容量不符或没有照片 | 1 |
+| `NOT_CAMERA_CARD` | 未识别到相机卡或未找到候选卷 | 1（udev 为 0） |
 | `MOUNT_NOT_FOUND` | 无法根据设备名找到挂载点 | 1 |
 | `NAS_UNREACHABLE` | NAS 不可达或账本拉取失败 | 1 |
 | `HOST_KEY_MISSING` | `known_hosts` 缺少主机密钥 | 1 |
@@ -362,20 +379,21 @@ RAW EXIF 不可读时允许降级为 `balanced`。
 - Ctrl+C：130；
 - 其余使用 `SyncResult.exit_code`。
 
-同步主流程的关键顺序：
+同步主流程的关键顺序（与当前 `SyncPipeline` 一致）：
 
-1. 校验 `known_hosts` 主机密钥；
-2. 推送上次遗留 outbox，拉取远端账本；
-3. 确定挂载点并识别相机卡；
-4. 扫描照片并在 SD 卡上计算 SHA-256；
-5. 按内容哈希去重，过滤已处理照片；
-6. 没有新照片：播放成功提示音，返回 `SUCCESS`；
-7. 测试 NAS 连接；
-8. 使用本地缓存或直接上传，按批处理；
-9. 计算 EXIF、解析时区、重命名、上传；
-10. 写入账本事件与本地数据库；
-11. 返回 `SUCCESS` 或 `UPLOAD_FAILED`；
-12. 在统一 `finally` 中按策略卸载。
+1. 解析设备名/显式挂载点/候选卷，识别相机卡；
+2. 扫描 DCIM 下的 JPG/RAW；
+3. 校验 `known_hosts` 主机密钥，推送遗留 outbox，拉取远端账本；
+4. 读取卡片稳定标识，检查克隆卡和全量哈希提醒；
+5. 用清单与账本元数据做 L0/L1 分类；
+6. 滚动校验 trusted 照片，必要时整卡回退全量哈希；
+7. 对候选照片计算 SHA-256，按内容哈希去重；
+8. 没有新照片：播放成功提示音，返回 `SUCCESS`；
+9. 测试 NAS 连接，使用本地缓存或直接上传，按批处理；
+10. 读取 EXIF、解析时区、重命名、上传；
+11. 写入账本事件与本地数据库；
+12. 返回 `SUCCESS` 或 `UPLOAD_FAILED`；
+13. 在统一 `finally` 中按策略卸载，并关闭清单/缓存。
 
 ## 10. 锁、并发与维护任务
 
@@ -385,10 +403,10 @@ RAW EXIF 不可读时允许降级为 `balanced`。
 公共 API：
 
 ```python
-with operation_lock(config) as lock:  # 默认阻塞
+with operation_lock(config.lock_path, blocking=True):
     ...
 
-with operation_lock(config, blocking=False):
+with operation_lock(config.lock_path, blocking=False):
     ...
 ```
 
@@ -411,7 +429,7 @@ Windows 细节：
 
 - udev 同步使用非阻塞锁，遇忙立即失败，避免服务堆积；
 - `watch` 空闲等待不持锁，因此 `status` 不被阻塞；
-- `watch` 同步阶段遇忙阻塞等待，符合单次模式“等待其他任务结束”的预期；
+- `watch` 同步阶段遇忙立即退出 1，不排队、不等待；当前版本只支持单卡；
 - 维护任务默认阻塞等待；
 - 进程退出或崩溃时由操作系统释放锁，不产生“死锁文件”。
 
@@ -499,7 +517,7 @@ OpenSSH 对默认端口 22 使用纯主机名记录，只有非默认端口才�
 | NAS 不可达 | 账本拉取或连接测试失败，退出 1 |
 | `known_hosts` 缺少主机密钥 | 同步前失败，退出 1 |
 | 部分照片上传失败 | 返回 `UPLOAD_FAILED`，退出 1，失败计数写入结果 |
-| 操作锁被占用 | 记录等待日志，释放后继续同步 |
+| 操作锁被占用 | 记录警告并退出 1，不排队等待（当前单卡语义） |
 | 空闲等待时执行 `status` | 不被阻塞 |
 | Ctrl+C | 记录“用户中断”，退出 130 |
 | 路径含空格 | 配置、卡路径、缓存路径均按参数传递，不拼接 shell 字符串 |
@@ -515,16 +533,16 @@ OpenSSH 对默认端口 22 使用纯主机名记录，只有非默认端口才�
 
 - `results`：状态与退出码映射；
 - `mounts`：Linux 根目录扫描、去重排序、权限异常、Windows 盘符枚举；
-- `detector`：容量检查、两种 `require_photos` 语义、平台挂载/卸载；
-- `watch`：超时、启动已插卡、插卡后发现、U 盘忽略、空卡、多卡、锁等待、
+- `detector`：DCF/EXIF 识别策略、平台挂载/卸载；
+- `watch`：超时、启动已插卡、插卡后发现、U 盘忽略、空卡、多卡、锁冲突、
   同步失败、`--mount-point`、`--no-eject`、Ctrl+C；
 - `locking`：POSIX 与 Windows 分支、阻塞/非阻塞、权限与锁文件初始化；
 - `remote` / `uploader`：Windows 禁用连接复用、`sftp put` 回退、含空格路径、
   远端 `mv` 超时后的存在性检查；
-- `test_integration_watch`：真实临时目录模拟 SD 卡与本地模拟 NAS，覆盖
-  watch 端到端流程、`status` 并发和退出码。
+- `tests/integration/test_watch_flow.py`：真实临时目录模拟 SD 卡与本地
+  模拟 NAS，覆盖 watch 端到端流程、`status` 并发和退出码。
 
-Windows 实机全量结果：
+Windows 实机全量结果（2026-12-06 重构前基线）：
 
 ```text
 426 passed, 1 skipped
@@ -532,9 +550,14 @@ ruff check / ruff format --check / mypy: 通过
 ```
 
 跳过项为 Windows 不适用的 POSIX 锁文件权限位测试。Linux 上运行同一套
-测试时，POSIX 分支测试执行，Windows 专属测试跳过。
+测试时，POSIX 分支测试执行，Windows 专属测试跳过。重构后测试数量会变化，
+以实际运行为准。
 
-### 14.2 Windows 实机验收
+### 14.2 Windows 实机验收（2026-12-06，重构前）
+
+> 本节记录重构前的 Windows 实机验收结果，仍有参考价值；2026-12-09 重构后
+> 尚未在 Windows 实机回归，不能据此认为当前版本已在 Windows 通过。
+> 回归时请按 [`docs/windows-test-plan.md`](windows-test-plan.md) 重新执行。
 
 | 编号 | 场景 | 结果 |
 |---|---|---|
@@ -549,7 +572,7 @@ ruff check / ruff format --check / mypy: 通过
 | W-09 | 真实 SD 卡（`--mount-point E:\`） | 重测退出 0，1564 张全部入账 |
 | W-10 | 同一张卡第二次运行 | 退出 0，无新照片 |
 | W-11 | 含空格路径 | 退出 0，上传成功 |
-| W-12 | 操作锁等待 | 等待约 17 秒后退出 0 |
+| W-12 | 操作锁等待 | 等待约 17 秒后退出 0（重构前行为；当前单卡语义为退出 1） |
 | W-13 | 不自动卸载 | 同步后 `E:` 仍存在 |
 | W-14 | 日志检查 | 无平台相关 Traceback |
 | W-15 | 不传 `--mount-point` 自动枚举 | 自动发现 `E:\`，扫描 1564 张，无新照片，退出 0 |
@@ -571,7 +594,7 @@ W-15 补充确认：
 - 测试配置、缓存、日志、账本均位于独立测试目录。
 
 详细命令与记录见 [`docs/windows-test-plan.md`](windows-test-plan.md) 和
-[`docs/watch-mode-tracking.md`](watch-mode-tracking.md)。
+[`docs/archive/watch-mode-tracking.md`](archive/watch-mode-tracking.md)。
 
 ## 15. 已知限制与未来扩展
 
@@ -599,4 +622,5 @@ W-15 补充确认：
 ---
 
 `watch` 模式的实施过程、逐阶段决策与完整验证日志保留在
-[`docs/watch-mode-tracking.md`](watch-mode-tracking.md)。
+[`docs/archive/watch-mode-tracking.md`](archive/watch-mode-tracking.md)
+（历史归档，不代表当前实现）。

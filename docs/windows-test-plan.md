@@ -1,13 +1,23 @@
-# SnapSync Windows 实机验收指南（Phase 8）
+# SnapSync Windows 实机验收指南
 
-> **验证状态（2026-12-08）：未执行。** 当前构建已实现 Windows BusType
-> 判断，但尚未在 Windows 实机验证内置读卡器、USB 读卡器和 U 盘拒绝行为。
+> 文档类型：实机验收指南
+> 状态：2026-12-06 已执行 W-01–W-15（重构前）；2026-12-09 重构后待回归
+> 最后更新：2026-12-10
+>
+> **验证状态说明：** Windows `watch` 在 2026-12-06 完成过一轮实机验收，
+> 结果见 [`docs/watch-mode-design.md`](watch-mode-design.md) 第 14.2 节。
+> 2026-12-09 的大规模重构之后尚未在 Windows 实机回归，因此当前版本不能
+> 直接沿用旧结论。本指南用于重构后的回归验收。
+>
 > Linux 侧验证结果见
 > [`docs/card-detection-design.md`](card-detection-design.md) 第 18 节。
-
+>
 > 适用范围：Windows 10/11，Python 3.14+，uv，系统 OpenSSH Client。
 > 目标：在不影响生产照片和账本的前提下，完成 `snapsync watch` 的 Windows
-> 实机验证，并给出可回填到 `docs/watch-mode-tracking.md` 的结果记录。
+> 实机回归，并把结果记录到本文第 8 节和
+> [`docs/watch-mode-design.md`](watch-mode-design.md) 第 14.2 节。
+> 历史实施过程见
+> [`docs/archive/watch-mode-tracking.md`](archive/watch-mode-tracking.md)。
 > 相关模板：`scripts/windows/config.win-e2e.example.yaml`、
 > `scripts/windows/setup-win-e2e.ps1`、`scripts/windows/run-win-smoke.ps1`。
 
@@ -168,7 +178,7 @@ powershell -ExecutionPolicy Bypass -File scripts\windows\run-win-smoke.ps1 -Incl
 
 - 脚本最后输出“自动化冒烟检查全部通过”；
 - `pytest` 没有 failed、没有 error；
-- 允许 skipped，但要在 Phase 8 会话日志中记录数量与原因；
+- 允许 skipped，但要在本文第 8 节记录数量与原因；
 - 日志保存在 `D:\SnapSync\snapsync-win-test\logs\smoke-*.log`。
 
 > Windows 上部分 POSIX 专属测试会跳过，部分 Windows 专属测试会开始执行，
@@ -475,7 +485,8 @@ $LASTEXITCODE
 
 ## 8. 结果记录模板
 
-建议在 Phase 8 会话日志中逐项记录：
+在本文逐项记录，并把结论同步到
+[`docs/watch-mode-design.md`](watch-mode-design.md) 第 14.2 节：
 
 | 编号 | 场景 | 实际命令 | 预期 | 实际结果 | 结论 |
 |---|---|---|---|---|---|
@@ -490,7 +501,7 @@ $LASTEXITCODE
 | W-09 | 真实 SD 卡 | `--mount-point E:\` | 退出 0 |  |  |
 | W-10 | 第二次运行 | 同一张卡 | 退出 0，无新照片 |  |  |
 | W-11 | 含空格路径 | 空格测试根目录 | 退出 0 |  |  |
-| W-12 | 锁等待 | 两窗口持锁 | 等待后退出 0 |  |  |
+| W-12 | 锁冲突 | 两窗口持锁 | 输出警告并退出 1（当前单卡语义） |  |  |
 | W-13 | 不自动卸载 | 成功后看盘符 | 卡仍挂载 |  |  |
 | W-14 | 日志检查 | `Select-String` | 无平台异常 |  |  |
 | W-15 | 自动盘符枚举 | 不传 `--mount-point` | 自动发现真实盘符，退出 0 |  |  |
@@ -509,19 +520,20 @@ $LASTEXITCODE
 
 ## 9. 判定标准与 BLOCKED 条件
 
-Phase 8 可判定为 `DONE` 的最低条件：
+重构后回归可判定为 `DONE` 的最低条件：
 
 1. `run-win-smoke.ps1` 全部通过，`pytest` 无失败；
 2. 无卡超时、缺少 OpenSSH、Ctrl+C、status 并发、含空格路径全部符合预期；
 3. 至少完成一次真实 SD 卡上传；
 4. 第二次运行无新照片；
-5. 空卡、普通 U 盘、锁等待、不自动卸载、自动盘符枚举符合预期；
+5. 空卡、普通 U 盘、锁冲突、不自动卸载、自动盘符枚举符合预期；
 6. 日志无平台相关 Traceback；
-7. 结果已写入 `docs/watch-mode-tracking.md` 会话日志。
+7. 结果已写入本文第 8 节，并同步到
+   [`docs/watch-mode-design.md`](watch-mode-design.md) 第 14.2 节。
 
-如果 Windows 无法访问 NAS，则上传、账本、空卡完整同步、锁等待等依赖 NAS 的
-项目必须标记为 `BLOCKED`，不能把 Phase 8 标成 `DONE`。可以先用模拟卡和
-`pytest` 验证与 NAS 无关的 Windows 平台行为，并把结果保留在会话日志中。
+如果 Windows 无法访问 NAS，则上传、账本、空卡完整同步、锁冲突等依赖 NAS 的
+项目必须标记为 `BLOCKED`，不能把回归验收标成 `DONE`。可以先用模拟卡和
+`pytest` 验证与 NAS 无关的 Windows 平台行为，并把结果记录在本文第 8 节。
 
 ---
 

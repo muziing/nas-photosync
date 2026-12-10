@@ -1,9 +1,13 @@
 # SnapSync 已知照片快速跳过设计
 
 > 文档类型：功能设计
-> 状态：已实现（Linux 实卡验证；Windows 待验收）
-> 最后更新：2026-12-08
-> 相关文档：[`README.md`](../README.md)、[`docs/ledger-design.md`](ledger-design.md)
+> 状态：已实现（Linux 实卡验证；Windows 历史已验证，重构后待回归）
+> 最后更新：2026-12-10
+> 相关文档：
+> [`README.md`](../README.md)（用户命令与配置）、
+> [`docs/README.md`](README.md)（文档索引）、
+> [`docs/development.md`](development.md)（开发手册）、
+> [`docs/ledger-design.md`](ledger-design.md)
 
 ---
 
@@ -360,15 +364,15 @@ P_miss ≈ p_name × p_size × p_time
 
 | 模块 | 职责 |
 |---|---|
-| `src/snapsync/cardid.py` | 读取卡片稳定标识；无法识别时安全降级 |
-| `src/snapsync/manifest.py` | 本地卡片清单、验证状态、滚动校验选择 |
-| `src/snapsync/fastskip.py` | L0/L1 分类、退化检测、统计 |
-| `src/snapsync/scanner.py` | 扫描文件、轻量 EXIF 时间读取、完整 SHA-256 |
-| `src/snapsync/main.py` | 同步主流程：分类、候选哈希、滚动校验、清单更新、全量兜底 |
-| `src/snapsync/cli.py` / `watch.py` | 提供 `--full-hash`、`--verify-sample`、`--dry-run` 等入口 |
+| `src/snapsync/platforms/cardid.py` | 读取卡片稳定标识；无法识别时安全降级 |
+| `src/snapsync/storage/manifest.py` | 本地卡片清单、验证状态、滚动校验选择 |
+| `src/snapsync/sync/fastskip.py` | L0/L1 分类、退化检测、统计 |
+| `src/snapsync/media/scanner.py` | 扫描文件、轻量 EXIF 时间读取、完整 SHA-256 |
+| `src/snapsync/sync/pipeline.py` | 同步主流程：分类、候选哈希、滚动校验、清单更新、全量兜底 |
+| `src/snapsync/cli/parser.py` + `sync/watch.py` | 提供 `--full-hash`、`--verify-sample`、`--dry-run` 等入口 |
 
-本设计不改变 `events.py`、`ledger.py` 的账本格式和恢复语义，也不改变
-`uploader.py` 的上传方式。
+本设计不改变 `core/events.py`、`ledger/client.py` 的账本格式和恢复语义，
+也不改变 `remote/uploader.py` 的上传方式。
 
 ---
 
@@ -382,7 +386,8 @@ P_miss ≈ p_name × p_size × p_time
 
 仍待补充：
 
-- Windows 实机验收；
+- Windows 重构后回归验收（2026-12-06 的历史验收结果见
+  [`docs/watch-mode-design.md`](watch-mode-design.md) 第 14.2 节）；
 - RAW 或固定大小格式的专门策略；
 - 更细的阶段计时和长期性能基线；
 - 如果未来多机共享清单，需要重新评估 mtime/快速指纹的取舍。

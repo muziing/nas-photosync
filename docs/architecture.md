@@ -1,10 +1,15 @@
 # SnapSync 架构说明
 
-> 文档类型：架构说明
-> 状态：重构后当前实现
+> 文档类型：架构分册
+> 状态：当前实现
 > 适用平台：Linux / Windows
+> 最后更新：2026-12-10
+> 读者：需要理解包结构、依赖方向或运行时装配的开发者
+>
 > 相关文档：
-> [`README.md`](../README.md)、
+> [`README.md`](../README.md)（用户手册）、
+> [`docs/README.md`](README.md)（文档索引）、
+> [`docs/development.md`](development.md)（开发文档与技术手册）、
 > [`docs/ledger-design.md`](ledger-design.md)、
 > [`docs/card-detection-design.md`](card-detection-design.md)、
 > [`docs/watch-mode-design.md`](watch-mode-design.md)、
@@ -12,7 +17,11 @@
 
 ---
 
-## 1. 重构目标
+## 1. 架构背景（历史）
+
+以下内容是 2026-12-09 重构前的背景记录，用于解释当前分层为什么存在。
+当前开发约定以本文第 3、4、7 节和
+[`docs/development.md`](development.md) 为准。
 
 SnapSync 早期将所有模块平铺在 `src/snapsync/` 顶层，随着功能增加出现：
 
@@ -225,7 +234,7 @@ tests/
 
 ---
 
-## 6. 重构阶段记录
+## 6. 架构演进记录（历史）
 
 | 阶段 | 内容 | 提交 |
 |---|---|---|
@@ -235,7 +244,9 @@ tests/
 | 3 | CLI 参数、输出、装饰器和命令模块拆分 | `d00772e` |
 | 4 | 测试拆分、依赖注入覆盖、watch 注入点 | `acd3968` |
 | 5 | EXIF/SQLite/路径去重、SSD 检测、上传器与锁解耦 | `0ab2cba` |
-| 6 | 架构文档、文档路径同步、覆盖率门禁 | 当前阶段 |
+| 6 | 架构文档、文档路径同步、覆盖率门禁 | `baec211` 及后续文档整理 |
+
+本节只用于追溯，不代表当前任务清单。
 
 ---
 
@@ -248,6 +259,8 @@ tests/
 - 新增 EXIF/GPS 解析放到 `media/exif.py`。
 - 新增 CLI 子命令在 `cli/commands/` 对应域模块实现，并在 `cli/parser.py` 注册。
 - 修改模块位置时同步更新 `tests/` 的镜像路径与 patch 目标。
+- 用户可见行为变化更新 README；开发流程和扩展方式更新
+  [`docs/development.md`](development.md)；设计语义变化更新对应设计文档。
 
 ## 8. 验证命令
 
@@ -259,4 +272,4 @@ uv run mypy src
 uv build
 ```
 
-当前覆盖率门禁为 85%，实际覆盖率约 89%。
+当前覆盖率门禁为 85%；实际覆盖率以本地或 CI 输出为准。

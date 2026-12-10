@@ -1,26 +1,40 @@
 # SnapSync 相机卡识别与自动触发设计
 
 > 文档类型：功能设计
-> 状态：已实现（Linux 识别、udev、U 盘、卸载已验收；Windows、RAW-only、多卡告警待验收）
-> 最后更新：2026-12-09
+> 状态：已实现（Linux 识别、udev、U 盘、卸载、快速跳过已验收；Windows
+> `watch` 历史已验证，重构后待回归；RAW-only、多卡告警待验收）
+> 最后更新：2026-12-10
 > 适用平台：Linux（udev 自动触发 + `watch`）、Windows（仅 `watch`）
 > 相关文档：
-> [`README.md`](../README.md)、
+> [`README.md`](../README.md)（用户安装与使用）、
+> [`docs/README.md`](README.md)（文档索引）、
+> [`docs/development.md`](development.md)（开发手册）、
 > [`docs/watch-mode-design.md`](watch-mode-design.md)、
 > [`docs/fast-skip-design.md`](fast-skip-design.md)、
 > [`docs/ledger-design.md`](ledger-design.md)、
 > [`docs/multi-card-queue-design.md`](multi-card-queue-design.md)（下一阶段）
 
+> **阅读提示**
+>
+> 第 4、6–9、11–13、16.2、18 节描述当前识别、路径与验收；第 5、10、14、
+> 15、17 节是迁移、实施和评审历史，保留用于追溯，不代表当前任务清单。
+> 当前代码路径以第 16.2 节的“当前路径”表和
+> [`docs/development.md`](development.md) 为准。
+
 ---
 
-> **实现记录（2026-12-08）**
+> **实现记录（2026-12-08，路径已按当前包结构更新）**
 >
-> - 已新增 `src/snapsync/cardcheck.py`，实现 DCF/JPG/RAW/EXIF 识别；
-> - `detector.py`、`scanner.py`、`config.py`、`mounts.py`、`main.py`、`watch.py`、`cli.py` 已完成对应改造；
+> - 已新增 `src/snapsync/device/cardcheck.py`，实现 DCF/JPG/RAW/EXIF 识别；
+> - `device/detector.py`、`media/scanner.py`、`app/config.py`、
+>   `platforms/mounts.py`、`app/runner.py`、`sync/watch.py`、`cli/`
+>   已完成对应改造；
 > - Linux 内置 mmc 读卡器已用当前 Nikon 卡验证：strict 通过，扫描 559 张 JPG；
 > - 普通 U 盘、空 `DCIM`、只有 `notes.txt` 的 DCF 目录已在单元测试中验证拒绝；
 > - USB 读卡器已实机验证（同一张 Nikon 卡，sda1/usb，strict 通过）；
-> - Windows BusType 代码已实现，但尚未在 Windows 实机验证；
+> - Windows BusType 代码已实现；Windows `watch` 于 2026-12-06 历史验收，
+>   重构后待回归，详见
+>   [`docs/watch-mode-design.md`](watch-mode-design.md) 第 14.2 节；
 > - 普通 U 盘已实机验收：两个分区均 no_dcim 拒绝，udev 服务退出 0；
 > - USB 读卡器重新插入后 udev 自动触发成功，strict 识别、快速跳过、
 >   `udisksctl -b` 卸载均正常。
@@ -290,7 +304,7 @@ DCF（Design rule for Camera File system）是数码相机普遍遵循的目录�
 3. 先校验文件头：JPEG 应为 `FF D8 FF`，RAW 应为 TIFF/厂商容器头；
 4. 使用现有 `exifread` 读取 `Make` / `Model` / `DateTimeOriginal`；
 5. 任意一个样本同时具备有效 `Make`、`Model`、`DateTimeOriginal` 即可；
-6. `DateTimeOriginal` 解析格式与现有 `scanner.py` 保持一致：
+6. `DateTimeOriginal` 解析格式与现有 `media/scanner.py` 保持一致：
    - `%Y:%m:%d %H:%M:%S`
    - `%Y-%m-%d %H:%M:%S`
    - `%Y:%m:%d %H:%M`
@@ -461,7 +475,10 @@ def classify(mount, policy):
 
 ---
 
-## 5. 配置变更
+## 5. 配置变更（历史迁移记录）
+
+> 本节记录 2026-12 的配置迁移过程。当前配置字段、默认值和示例以
+> [`README.md`](../README.md) 的“配置”一节为准。
 
 ### 5.1 删除 `sd_card` 整段
 
@@ -648,7 +665,7 @@ snapsync inspect /media/user/SD_CARD
    后忽略。普通 U 盘会在识别阶段跳过，不会被当成“第一张”。
 
 `watch` 枚举到多张有效相机卡时行为相同：只处理路径排序第一张，其余记录
-WARNING 后忽略。
+日志后忽略。
 
 `watch --mount-point` 和 `sync --mount-point` 使用 `manual` 策略，只处理
 指定路径。
@@ -824,7 +841,7 @@ snapsync watch
 | U 盘插入 | 启动程序但静默退出 | 忽略并继续等待 |
 | 空卡 | 不触发 | 识别并报告无照片 |
 | 显式路径 | 设备名 `%i` | `--mount-point` |
-| 多张卡 | 已有任务时新服务警告退出 | 只处理第一张，其余警告忽略 |
+| 多张卡 | 已有任务时新服务警告退出 | 只处理第一张，其余记录日志后忽略 |
 | 推荐场景 | 无头 Linux、长期自动同步 | 桌面 Linux、Windows、排障 |
 
 ---
@@ -1009,14 +1026,14 @@ found.000
 - `PhotoRenamer` 不关心扩展名，RAW 原文件名会保留在重命名结果中；
 - `PhotoScanner.read_exif_from_photos()` 对 RAW 可用时读取 EXIF，失败时
   回退文件修改时间；
-- 快速跳过（`fastskip.py`）仍按路径、大小、mtime、EXIF 时间工作，RAW
+- 快速跳过（`sync/fastskip.py`）仍按路径、大小、mtime、EXIF 时间工作，RAW
   不需要特殊分支；
 - 上传器按文件传输，不关心扩展名；
 - 账本只记录 SHA-256、文件名、大小、EXIF 时间/时区，不记录扩展名语义。
 
 ---
 
-## 10. 主流程改造
+## 10. 主流程改造（历史）
 
 ### 10.1 本地识别提前
 
@@ -1083,7 +1100,7 @@ udev
 snapsync watch
   → 预检 OpenSSH
   → 枚举候选卷
-  → 多张有效卡只取第一张，其余警告
+  → 多张有效卡只取第一张，其余记录日志
   → 轻量探测
   → balanced 识别
   → settle 二次确认
@@ -1102,7 +1119,7 @@ snapsync watch
 | `watch`：忽略 U 盘，继续等待 | 不退出 | 无 |
 | `watch`：超时未发现相机卡 | 3 | 可选失败音（按现有行为） |
 | `watch`：空相机卡（有 DCF 子目录） | 0 | 成功音或静音（按现有行为） |
-| `watch` / `sync`：多张有效卡 | 0 或 1 | 只处理第一张，其余警告；按第一张结果提示 |
+| `watch` / `sync`：多张有效卡 | 0 或 1 | 只处理第一张，其余记录日志；按第一张结果提示 |
 | 已有任务运行，新进程锁冲突 | 0（udev）/ 1（watch、手动） | 默认只写 WARNING，不响铃 |
 | NAS 不可达/认证失败 | 1 | 失败音 |
 | 手动显式指定路径：不是相机卡 | 1 | 失败音 |
@@ -1116,8 +1133,7 @@ snapsync watch
 
 - 已有 SnapSync 任务正在运行时，udev 触发的新进程使用非阻塞锁，立即
   输出 WARNING 并退出；
-- `watch` 枚举到多张有效卡时，只处理路径排序第一张，其余记录 WARNING
-  后忽略；
+- `watch` 枚举到多张有效卡时，只处理路径排序第一张，其余记录日志后忽略；
 - 不排队、不等待、不并行；
 - 多卡顺序队列的设计移到
   [`docs/multi-card-queue-design.md`](multi-card-queue-design.md)，作为
@@ -1455,7 +1471,7 @@ Windows：
 - 普通 U 盘自动模式无提示音、无 NAS 请求；
 - JPG 和 RAW 都能扫描；
 - 已有任务运行时，新插入卡触发的进程输出 WARNING 并退出，不进入队列；
-- 同时插入两张卡时只处理第一张，第二张警告忽略；
+- 同时插入两张卡时只处理第一张，第二张记录日志后忽略；
 - `snapsync inspect` 能解释 strict/balanced 判定及拒绝原因；
 - 旧 `sd_card` 配置字段不会影响运行；
 - 现有账本、快速跳过、缓存、上传测试全部通过；
@@ -1463,7 +1479,7 @@ Windows：
 
 ---
 
-## 14. 实施阶段（本次不写代码）
+## 14. 实施阶段（历史记录）
 
 ### Phase 1：识别核心
 
@@ -1512,7 +1528,7 @@ Windows：
 
 ---
 
-## 15. 评审结论
+## 15. 评审结论（历史记录）
 
 以下问题已在评审中确定：
 
@@ -1610,43 +1626,37 @@ EXIF：NIKON CORPORATION / NIKON Z50_2
 USB udev：ID_BUS=usb, ID_FS_TYPE=exfat
 ```
 
-### 16.2 关键文件影响范围
+### 16.2 关键文件影响范围（当前路径）
 
-```text
-src/snapsync/detector.py       识别入口，改为调用 DCF/EXIF 分类器
-src/snapsync/cardcheck.py      新增：DCF 结构、JPG/RAW 扩展名、EXIF 判定
-src/snapsync/scanner.py        DCIM 扫描、JPG+RAW、大小写不敏感
-src/snapsync/mounts.py         卷枚举，Linux/Windows 平台分支
-src/snapsync/config.py         删除 sd_card，新增 storage.eject_after_sync
-src/snapsync/main.py           本地识别提前，非相机卡静默处理
-src/snapsync/watch.py          balanced 识别、缓存、U 盘忽略、单卡处理
-src/snapsync/cli.py            sync --mount-point、inspect、--udev
-scripts/99-snapsync.rules      宽匹配 mmc/USB/ID_DRIVE_FLASH_SD
-scripts/snapsync-trigger@.service  增加 --udev
-scripts/install-udev.sh        安装提示更新
-scripts/test-udev.sh           U 盘静默、内置读卡器测试
-README.md                      触发条件、配置、FAQ 更新
-docs/watch-mode-design.md      同步更新识别语义
-docs/card-detection-design.md  本文档
-```
+| 当前路径 | 职责 |
+|---|---|
+| `src/snapsync/device/detector.py` | 识别入口；调用 DCF/EXIF 分类器 |
+| `src/snapsync/device/cardcheck.py` | DCF 结构、JPG/RAW 扩展名、EXIF 判定 |
+| `src/snapsync/media/scanner.py` | DCIM 扫描、JPG+RAW、大小写不敏感 |
+| `src/snapsync/platforms/mounts.py` | 卷枚举，Linux/Windows 平台分支 |
+| `src/snapsync/app/config.py` | 配置默认值、`storage.eject_after_sync` 等校验 |
+| `src/snapsync/sync/pipeline.py` | 本地识别提前、非相机卡静默处理 |
+| `src/snapsync/sync/watch.py` | balanced 识别、缓存、U 盘忽略、单卡处理 |
+| `src/snapsync/cli/` | `sync --mount-point`、`inspect`、`--udev` |
+| `scripts/99-snapsync.rules` | 宽匹配 mmc/USB/ID_DRIVE_FLASH_SD |
+| `scripts/snapsync-trigger@.service` | udev 触发服务模板 |
+| `scripts/install-udev.sh` | 安装 udev 规则与服务 |
+| `scripts/test-udev.sh` | U 盘静默、内置读卡器测试 |
 
-### 16.3 新配置速查
+> 早期版本的扁平模块路径（如 `src/snapsync/detector.py`、`main.py`、
+> `scanner.py`）已迁移到上表对应的子包；历史记录中的旧路径不再代表当前
+> 代码位置。
 
-```yaml
-watch:
-  poll_interval_sec: 1.0
-  settle_sec: 2.0
-  timeout_sec: 0
+### 16.3 相关配置
 
-storage:
-  eject_after_sync: auto
-```
-
-除此之外不需要配置相机卡容量、文件名模式或挂载点。
+当前只需要配置 `watch` 的轮询/稳定等待/超时和
+`storage.eject_after_sync`；完整字段与示例见
+[`README.md`](../README.md) 的“配置”一节。除此之外不需要配置相机卡容量、
+文件名模式或固定挂载点。
 
 ---
 
-## 17. 结论
+## 17. 结论（历史记录）
 
 本设计把“读卡器识别”改为“相机卡内容识别”：
 
@@ -1704,19 +1714,19 @@ U 盘：
 | V-11 | 操作锁冲突 | 通过 | `sync --udev sda1` 输出 WARNING，退出 0，不处理 |
 | V-12 | 空 `DCIM` / `notes.txt` 负例 | 通过 | 单元测试拒绝 |
 | V-13 | JPG + RAW 扫描与大小写 | 通过 | 单元测试覆盖 |
-| V-14 | 自动化测试 | 通过 | `459 passed, 3 skipped` |
+| V-14 | 自动化测试 | 通过 | `459 passed, 3 skipped`（2026-12-08 基线，当前数量以实际运行为准） |
 | V-15 | 静态检查 | 通过 | `ruff check`、`ruff format --check`、`mypy src/` |
 
-### 18.3 尚未完成的验证
+### 18.3 尚未完成或待回归的验证
 
 | 编号 | 待验证项 | 当前状态 | 备注 |
 |---|---|---|---|
-| P-01 | Windows 内置读卡器 | 未实机验证 | BusType 代码已实现，未在 Windows 运行 |
-| P-02 | Windows USB 读卡器 | 未实机验证 | `watch` 路径待验证 |
-| P-03 | Windows U 盘拒绝 | 未实机验证 | 需确认 BusType/可移动盘逻辑 |
+| P-01 | Windows 内置读卡器 | 历史已验证，重构后待回归 | 2026-12-06 Windows `watch` 验收；见 [`watch-mode-design.md`](watch-mode-design.md) 第 14.2 节 |
+| P-02 | Windows USB 读卡器 | 历史已验证，重构后待回归 | 同上 |
+| P-03 | Windows U 盘拒绝 | 历史已验证，重构后待回归 | 同上 |
 | P-04 | 真实 RAW-only 卡 | 未实机验证 | 单元测试覆盖 NEF/RAW 降级，但无真实 RAW 卡 |
 | P-05 | 多张相机卡同时插入 | 未实机验证 | 当前单卡；需第二张卡验证“只处理第一张 + WARNING” |
-| P-06 | 多卡队列 | 未实现 | 见 `docs/multi-card-queue-design.md` |
+| P-06 | 多卡队列 | 未实现 | 见 [`multi-card-queue-design.md`](multi-card-queue-design.md) |
 
 ### 18.4 已知限制
 
@@ -1724,7 +1734,8 @@ U 盘：
 - 手机卡如果使用 DCF 结构且带 EXIF，可能被识别；
 - 普通 U 盘也会触发 udev 服务，但会被静默拒绝；
 - `storage.eject_after_sync: auto` 成功后卡片会卸载，继续使用需重新插拔或 `udisksctl mount`；
-- Windows 的 BusType 逻辑尚未经过真实硬件验证。
+- Windows 的 BusType 逻辑在 2026-12-06 做过历史实机验收，但 2026-12-09
+  重构后尚未回归，不能据此认为当前版本已在 Windows 实机通过。
 
 ### 18.5 当前机器状态
 

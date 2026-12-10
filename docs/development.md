@@ -1,0 +1,745 @@
+# SnapSync 开发文档与技术手册
+
+> 文档类型：开发文档 / 技术手册
+> 状态：当前实现
+> 适用平台：Linux / Windows
+> 最后更新：2026-12-10
+> 读者：维护者、贡献者、需要在本地调试或扩展 SnapSync 的开发者
+>
+> 相关文档：
+> [`README.md`](../README.md)（用户手册）、
+> [`docs/README.md`](README.md)（文档索引）、
+> [`architecture.md`](architecture.md)（架构分册）、
+> [`ledger-design.md`](ledger-design.md)、
+> [`fast-skip-design.md`](fast-skip-design.md)、
+> [`card-detection-design.md`](card-detection-design.md)、
+> [`watch-mode-design.md`](watch-mode-design.md)
+
+---
+
+## 1. 文档定位
+
+本文面向要修改 SnapSync 代码的人，回答“怎么开发、代码在哪、改哪里、
+怎么验证”。它不重复用户安装步骤，也不替代深度设计文档：
+
+- 安装、配置字段、日常命令、退出码：看 [`README.md`](../README.md)。
+- 包结构与依赖方向：看 [`architecture.md`](architecture.md)。
+- 账本、快速跳过、相机卡识别的原理：看对应的 `*-design.md`。
+- 本文只保留开发所需的摘要、入口和扩展步骤。
+
+推荐阅读顺序：
+
+```text
+README.md（知道工具做什么）
+  → development.md（本文，能跑起来并找到代码）
+  → architecture.md（理解分层与装配）
+  → 按任务阅读 ledger / fast-skip / card-detection / watch-mode 设计文档
+```
+
+---
+
+## 2. 开发环境与常用命令
+
+### 2.1 环境要求
+
+- Python 3.14 或更高版本（`pyproject.toml` 中 `requires-python = ">=3.14"`）。
+- [uv](https://docs.astral.sh/uv/) 管理虚拟环境和依赖。
+- Linux 开发 udev 自动触发时需要 systemd；只开发 `watch` 模式不需要 root。
+- Windows 开发 `watch` 模式需要系统 OpenSSH Client（`ssh`、`sftp`、
+  `ssh-keygen`）。
+
+### 2.2 初始化
+
+```bash
+cd /path/to/SnapSync
+uv sync
+source .venv/bin/activate   # 可选；后续命令也可以统一使用 uv run
+pre-commit install
+```
+
+`uv sync` 会按 `uv.lock` 安装运行与开发依赖。项目使用清华 PyPI 镜像，
+配置在 `pyproject.toml` 的 `[[tool.uv.index]]`。
+
+### 2.3 常用命令
+
+```bash
+# 全量测试（pyproject 已默认开启 coverage）
+uv run pytest
+
+# 只跑某个模块
+uv run pytest tests/sync/test_pipeline.py -q
+
+# 并行测试（pytest-xdist）
+uv run pytest -n auto
+
+# 只跑受改动影响的测试（pytest-testmon）
+uv run pytest --testmon
+
+# 类型检查（strict）
+uv run mypy src
+
+# 代码检查与格式化
+uv run ruff check .
+uv run ruff format --check src tests
+
+# 自动修复/格式化
+uv run ruff check --fix .
+uv run ruff format src tests
+
+# 全部 pre-commit 检查
+uv run pre-commit run --all-files
+
+# 构建 wheel 与 sdist
+uv build
+```
+
+质量门禁：
+
+- `pytest` 默认带 `--cov=snapsync --cov-report=term-missing --cov-report=html`。
+- `pyproject.toml` 中 `[tool.coverage.report] fail_under = 85`，覆盖率低于
+  85% 会失败。
+- `mypy` 使用 `strict = true`；测试代码通过 overrides 放宽为允许无类型
+  def。
+- `ruff` 选择 `E/W/F/I/N/UP/B/C4`，行宽 88，双引号。
+
+### 2.4 本地运行与调试
+
+```bash
+# 自动同步（无参数时等价于 sync；会枚举候选卷）
+uv run snapsync
+
+# 指定设备或挂载点
+uv run snapsync sync sda1
+uv run snapsync sync --mount-point /media/user/SD_CARD
+
+# 本地 watch：等待一张卡，同步一次后退出
+uv run snapsync watch
+uv run snapsync watch --timeout 600
+uv run snapsync watch --mount-point /media/user/SD_CARD --no-eject
+
+# 只做识别诊断，不访问 NAS、不上传、不写数据库
+uv run snapsync inspect
+uv run snapsync inspect /media/user/SD_CARD --json --verbose
+
+# 只分类，不哈希、不上传、不写清单
+uv run snapsync sync --dry-run
+```
+
+日志默认写入 `~/.local/share/snapsync/logs/snapsync.log`，同时输出到
+stdout。排查 udev 触发问题时使用：
+
+```bash
+sudo journalctl -u snapsync-trigger@* -f
+```
+
+调试锁冲突时注意：`sync` 使用非阻塞锁；`status`、`reconcile`、`audit` 等
+维护命令使用阻塞锁。`watch` 空闲等待不持锁，只在真正同步时获取非阻塞锁。
+
+---
+
+## 3. 代码结构
+
+### 3.1 包结构
+
+```text
+src/snapsync/
+├── __init__.py                 # 版本号与 console_scripts 入口
+├── __main__.py                 # python -m snapsync
+│
+├── app/                        # 进程级装配
+│   ├── config.py               # 配置加载、默认值、校验与路径派生
+│   ├── logging.py              # 控制台与滚动文件日志
+│   ├── runtime.py              # 唯一组件装配点
+│   └── runner.py               # run() 公共门面
+│
+├── cli/                        # 用户接口层
+│   ├── __init__.py             # main() 与命令分发
+│   ├── parser.py               # argparse 子命令与参数
+│   ├── decorators.py           # 维护命令的操作锁装饰器
+│   ├── output.py               # status/inspect 输出
+│   └── commands/
+│       ├── sync.py             # sync / watch / inspect
+│       ├── ledger.py           # status / ledger / rebuild
+│       └── maintenance.py      # reconcile / audit / restore / ignore
+│
+├── core/                       # 无 I/O 的模型与常量
+│   ├── events.py               # 账本事件模型与 UTC 时间
+│   └── results.py              # SyncResult / SyncStatus / 退出码
+│
+├── platforms/                  # 操作系统差异
+│   ├── audio.py                # 提示音
+│   ├── locking.py              # 跨平台操作锁
+│   ├── disk.py                 # SSD/介质类型检测
+│   ├── cardid.py               # 卡片稳定标识
+│   └── mounts.py               # 候选挂载点枚举
+│
+├── device/                     # 相机卡与设备生命周期
+│   ├── cardcheck.py            # DCF/JPG/RAW/EXIF 识别
+│   ├── detector.py             # 挂载、卸载、挂载点查找
+│   └── lifecycle.py            # udev 挂载点重试、按策略卸载
+│
+├── media/                      # 照片内容与元数据
+│   ├── exif.py                 # EXIF 时间/型号/GPS 解析
+│   ├── paths.py                # 大小写不敏感路径查找
+│   ├── scanner.py              # 扫描、哈希、EXIF enrich
+│   ├── renamer.py              # 重命名与原始文件名提取
+│   └── timezone.py             # 时区推断
+│
+├── storage/                    # 本地 SQLite
+│   ├── sqlite.py               # 统一连接、PRAGMA、损坏备份
+│   ├── ledger_store.py         # 账本缓存
+│   └── manifest.py             # 卡片清单
+│
+├── ledger/                     # NAS 只追加账本
+│   └── client.py               # LedgerClient / 路径 / 迁移导入
+│
+├── remote/                     # 远程传输
+│   ├── __init__.py             # RemoteBackend / SSHConfig / SSHBackend
+│   └── uploader.py             # NASUploader
+│
+└── sync/                       # 同步编排
+    ├── pipeline.py             # SyncRequest / SyncDeps / SyncPipeline
+    ├── batch.py                # 去重、时区、事件、批次上传
+    ├── manifest_sync.py        # 扫描结果→清单写入策略
+    ├── fastskip.py             # 已知照片快速跳过分类
+    ├── cache.py                # 本地 SSD 缓存
+    └── watch.py                # watch 单次流程
+```
+
+完整的模块职责和依赖约束见 [`architecture.md`](architecture.md)。
+
+### 3.2 依赖方向
+
+```text
+core
+  ↑
+platforms
+  ↑
+media ──→ core, platforms
+device ─→ core, media, platforms
+storage → core
+remote ─→ core
+ledger ─→ core, storage, remote
+sync ───→ core, platforms, media, device, storage, remote, ledger
+app ────→ 以上全部（组合根）
+cli ────→ app, sync
+```
+
+必须遵守：
+
+- `core/` 不导入任何 `snapsync.*` 模块。
+- `storage/` 不导入 `ledger/`、`sync/`、`cli/`。
+- `media/` 不导入 `device/`。
+- `sync/pipeline.py` 不创建配置、不初始化日志、不装配真实组件。
+- 只有 `app/runtime.py` 可以同时依赖所有组件。
+- 新增平台差异放到 `platforms/`，不要在 `sync/` 里直接判断 `sys.platform`。
+- 新增 EXIF/GPS 解析放到 `media/exif.py`。
+- 新增本地 SQLite 存储使用 `storage/sqlite.connect()`，不要重复 PRAGMA。
+
+---
+
+## 4. 运行时装配与同步流水线
+
+### 4.1 调用入口
+
+```text
+snapsync / python -m snapsync
+  → snapsync.cli.main
+  → argparse 子命令
+  → cmd_sync / cmd_watch / cmd_inspect / ...
+```
+
+- `src/snapsync/__init__.py` 的 `main()` 只负责调用 `cli.main()` 并抛出
+  `SystemExit`。
+- `cli/__init__.py` 只保留参数解析和命令分发；无子命令时默认补 `sync`。
+- `cli/commands/sync.py` 负责策略映射、操作锁和调用 `run()`。
+- `app/runner.run()` 负责参数校验、配置加载、日志初始化、依赖装配，然后
+  交给 `SyncPipeline`。
+- `app/runtime.py` 是唯一的“配置 → 组件”映射点：
+  `build_ssh_config`、`build_ledger_paths`、`build_uploader`、
+  `build_sync_deps`、`build_runtime`。
+
+### 4.2 同步阶段
+
+`SyncPipeline.run()` 先打开本地缓存、清单（按快速跳过开关）和账本客户端，
+然后由 `_run()` 按顺序执行：
+
+| 阶段 | 方法 | 职责 |
+|---|---|---|
+| 1 | `_resolve_mount` | 解析设备名/显式挂载点/候选卷，识别相机卡；udev 模式把非相机卡和挂载点消失视为良性跳过 |
+| 2 | `scan_directory` | 扫描 DCIM 下的 JPG/RAW，仅读文件列表和大小 |
+| 3 | `_prepare_ledger` | 检查 NAS 主机密钥、推送 outbox、拉取账本、读取已处理哈希与元数据 |
+| 4 | `_identify_card` | 读取卡片稳定标识；容量与历史不一致时视为克隆卡并全量哈希；全量哈希过期时告警 |
+| 5 | `_build_plan` | 调用 `classify_photos` 做 L0/L1 分类；清单不可用时全部作为候选 |
+| 6 | dry-run 出口 | 不哈希、不上传、不写清单，直接返回统计 |
+| 7 | `_verify_samples` | 滚动校验 trusted 照片；发现不一致时整卡回退全量哈希 |
+| 8 | `_hash_candidates` | 对候选照片计算 SHA-256、按哈希去重、更新清单；无新照片直接成功 |
+| 9 | `_upload` | 测试 NAS 连接、按缓存分批、在 SSD 上读 EXIF、上传、写账本事件、清理缓存 |
+
+统一出口负责：
+
+- 未预期异常转换为 `SyncStatus.ERROR`；
+- 已识别到相机卡且不是 dry-run 时，按 `storage.eject_after_sync` 卸载；
+- 关闭清单和本地缓存。
+
+`SyncDeps` 通过工厂延迟创建 `LedgerStore`、`LedgerClient` 和
+`ManifestStore`，保证非相机卡场景不访问 NAS。
+
+### 4.3 结果与退出码
+
+`core/results.py` 定义 `SyncStatus` 与 `SyncResult`：
+
+| 状态 | 含义 | 退出码 |
+|---|---|---|
+| `SUCCESS` | 上传成功，或没有新照片 | 0 |
+| `NO_PHOTOS` | 卡内没有匹配照片 | 0 |
+| `NOT_CAMERA_CARD` | 不是相机卡、未找到候选卷 | 1（udev 为 0） |
+| `MOUNT_NOT_FOUND` | 找不到设备挂载点 | 1（udev 为 0） |
+| `NAS_UNREACHABLE` | NAS 不可达或账本拉取失败 | 1 |
+| `HOST_KEY_MISSING` | known_hosts 缺少主机密钥 | 1 |
+| `UPLOAD_FAILED` | 部分或全部照片上传失败 | 1 |
+| `ERROR` | 未预期异常 | 1 |
+
+`SyncResult.benign=True` 时退出码强制为 0，用于 udev 的非相机卡、挂载点
+消失和锁冲突等良性跳过场景。`watch` 还使用 2（配置/环境错误）、3（等待
+超时）、130（Ctrl+C）；详见 README 的退出码表和
+[`watch-mode-design.md`](watch-mode-design.md)。
+
+---
+
+## 5. 配置系统
+
+### 5.1 加载与合并
+
+`app/config.py` 的 `Config`：
+
+1. 默认路径 `~/.config/snapsync/config.yaml`；也可通过 `--config` 指定。
+2. 文件不存在时，写入完整默认配置。
+3. 文件存在时，与 `_get_default_config()` 深度合并；旧配置缺少的新字段会
+   自动补齐。
+4. 非字典 YAML 内容按空配置处理。
+
+字段的完整示例和用户说明以 [`README.md`](../README.md) 为准，本文不复制
+第二份配置清单。
+
+### 5.2 关键派生与校验
+
+- `config.manifest_path`：`database.manifest_path` 为空时，使用
+  `database.path` 同目录下的 `manifest.db`；这样测试或自定义缓存目录不会
+  写到默认用户目录。
+- `config.lock_path`：`ledger.local_dir` 的父目录下的 `snapsync.lock`。
+- `watch_settings()`：`poll_interval_sec > 0`、`settle_sec >= 0`、
+  `timeout_sec >= 0`；非法值抛出 `ValueError`，`watch` 返回 2。
+- `storage.eject_after_sync`：只接受 `auto` / `always` / `never`；非法值
+  告警并回退 `auto`。
+- `performance.fast_skip_known`：只接受 `auto` / `off`；非法值回退 `auto`。
+- `performance.verify_sample`、`full_hash_interval_days`：非负整数；非法值
+  告警并回退默认值。
+- `watch --no-eject` 通过 `Config.override_eject_after_sync()` 只修改内存
+  配置，不写回文件。
+
+### 5.3 新增配置项
+
+1. 在 `app/config.py::_get_default_config()` 增加默认值。
+2. 需要校验时增加 property 或解析函数，明确非法值的回退/异常策略。
+3. 在 `app/runtime.py` 或 `sync/pipeline.py` 消费该配置；不要在业务模块
+   直接读 YAML。
+4. 更新 README 的配置示例和说明。
+5. 在 `tests/app/test_config.py` 增加默认值、非法值、旧配置合并测试。
+
+---
+
+## 6. CLI 与扩展
+
+### 6.1 命令树
+
+| 命令 | 作用 | 锁 |
+|---|---|---|
+| `snapsync sync [device]` | 同步一张卡；无参数时枚举候选卷 | 非阻塞 |
+| `snapsync watch` | 等待一张卡并同步一次 | 空闲不持锁，同步时非阻塞 |
+| `snapsync inspect [path]` | 只读识别诊断 | 不持锁 |
+| `snapsync status` | 推送 outbox、拉取账本、显示缓存状态 | 阻塞 |
+| `snapsync ledger pull [--force]` | 拉取账本并显示状态 | 阻塞 |
+| `snapsync ledger import --from-nas` | 从 NAS 已有照片生成 adopted 事件 | 阻塞 |
+| `snapsync ledger export --out FILE` | 导出本地账本镜像 | 无锁 |
+| `snapsync rebuild` | 从本地镜像重建缓存 | 阻塞 |
+| `snapsync reconcile` | 扫描 NAS 目录，更新 present | 阻塞 |
+| `snapsync audit [--hash] [--adopt]` | 快速审计或全量 SHA-256 审计 | 阻塞 |
+| `snapsync restore <hash>` | 允许某个哈希重新上传 | 阻塞 |
+| `snapsync ignore <hash>` / `--path FILE` | 忽略某个哈希或文件 | 阻塞 |
+
+`sync` / `watch` 共享参数：`--full-hash`、`--no-fast-path`、
+`--verify-sample N`、`--dry-run`。`--config` 可放在子命令之前或之后
+（`watch` 两种位置都支持）。
+
+### 6.2 代码分工
+
+- `cli/parser.py`：只定义子命令和参数，不做 I/O。
+- `cli/commands/`：按业务域实现命令；不要在 `cli/__init__.py` 堆业务逻辑。
+- `cli/output.py`：状态、识别结果的输出格式化。
+- `cli/decorators.py`：维护命令的阻塞锁装饰器。
+- `cmd_sync` 自己管理非阻塞锁，因为 udev 锁冲突要按良性跳过返回 0。
+
+### 6.3 新增子命令
+
+1. 在 `cli/parser.py` 注册子命令和参数，设置 `func`。
+2. 在 `cli/commands/` 对应域模块实现 `cmd_xxx(args)`，返回整数退出码。
+3. 需要串行化时使用 `@_locked(blocking=True/False)` 或显式
+   `operation_lock`。
+4. 需要配置时通过 `Config(args.config)` 加载，再调用 `app.runtime` 的
+   构建函数；不要在命令里手工拼装 SSH/账本对象。
+5. 在 `tests/cli/` 增加参数与退出码测试；必要时加集成测试。
+6. 更新 README 的命令说明。
+
+---
+
+## 7. 数据与持久化
+
+### 7.1 账本
+
+- NAS 上的 `ledger.remote_path` 是唯一真相来源，只追加 JSONL 段。
+- 每台主机只写 `ledger/<host_id>/`，读取时合并所有主机目录。
+- 事件类型：`uploaded`、`adopted`、`ignored`、`forgotten`；状态只有
+  `processed` / `forgotten` 两种。
+- 本地 `ledger.local_dir` 保存已推送段的镜像，`outbox_dir` 保存尚未推送
+  的段；NAS 不可用时靠本地镜像支撑 `rebuild` 和部分审计。
+- 账本不记录 GPS；EXIF 时间、时区和归一化 UTC 时间会落盘。
+
+完整数据模型、段格式、rev 规则、删除/恢复语义见
+[`ledger-design.md`](ledger-design.md)。
+
+### 7.2 本地 SQLite 缓存
+
+`storage/ledger_store.py` 的 `LedgerStore` 是可删除重建的缓存，主要表：
+
+- `ledger_segments`：已拉取段的路径、大小、SHA-256、拉取时间；
+- `photos`：内容哈希、状态、rev、EXIF 元数据；
+- `photo_locations`：哈希对应的远端文件名/路径。
+
+缓存损坏时，`storage/sqlite.py` 会备份损坏文件并清掉 WAL/SHM，再重建。
+
+### 7.3 卡片清单
+
+`storage/manifest.py` 的 `ManifestStore` 记录“某张卡上某个相对路径对应哪个
+内容哈希”，用于 L0 快速跳过：
+
+- `cards`：卡片标识、容量、首次/最近出现、最近全量哈希时间；
+- `card_files`：相对路径、大小、mtime、内容哈希、验证状态。
+
+清单是本地缓存，不是真相来源；删除或损坏只会导致下一次全量哈希。清单中
+的哈希必须与账本 `processed` 集合交叉验证后才会被信任。
+
+### 7.4 快速跳过
+
+`sync/fastskip.py` 按三级判定：
+
+- L0：本地清单精确命中（路径、大小、mtime、哈希一致）；
+- L1：账本元数据 + 轻量 EXIF 时间匹配；
+- L2：完整 SHA-256。
+
+滚动校验发现不一致时整卡回退全量哈希；`--full-hash` /
+`--no-fast-path` 强制所有照片走 L2。算法细节、漏传概率和边界见
+[`fast-skip-design.md`](fast-skip-design.md)。
+
+### 7.5 性能与缓存设计
+
+同步性能的核心原则是“先筛选，再缓存”：
+
+1. **扫描**：只读取 SD 卡文件列表，不读文件内容；
+2. **筛选**：用本地清单/账本元数据分类，只对候选照片计算 SHA-256；
+3. **缓存**：只把新照片复制到本地 SSD，避免对已处理照片做无效 I/O；
+4. **处理**：在 SSD 上读取 EXIF，减少 SD 卡随机读取；
+5. **上传**：使用 SFTP 批量传输和 SSH 连接复用，减少连接建立开销。
+
+由此带来的行为：
+
+- 没有新照片时，不产生缓存写入和删除；
+- 只有少量新照片时，SD 卡内容读取量接近“新照片大小”；
+- 全量上传时多一次本地缓存写入，但换来更稳定的上传吞吐；
+- SFTP 批量失败时回退到单文件 `scp`，保证可靠性；
+- Windows 禁用 SSH 连接复用，单文件使用 `sftp put`，避免盘符冒号歧义。
+
+缓存管理：
+
+- `use_local_cache` 控制是否启用；
+- `max_cache_size_gb` 与分区剩余空间取较小值，超过时自动分批；
+- `cache_dir` 建议放在 SSD；检测到 HDD 会告警；
+- `cleanup_on_success` 控制成功后是否清理，失败时保留以便重试；
+- `parallel_uploads` 是保留字段，当前 SFTP 批量模式会忽略。
+
+快速跳过的判定与漏传边界见
+[`fast-skip-design.md`](fast-skip-design.md)；上传器的平台差异见
+[`watch-mode-design.md`](watch-mode-design.md) 第 7 节（平台适配）。
+
+---
+
+## 8. 设备与平台适配
+
+### 8.1 相机卡识别
+
+`device/cardcheck.py` 使用内容识别，不依赖读卡器型号：
+
+- 硬门槛：根目录有 `DCIM`，且存在 DCF 子目录（3 位数字 + 5 位字符）；
+- 媒体文件：JPG + RAW 扩展名集合；
+- EXIF 证据：`Make` / `Model` / `DateTimeOriginal`；
+- 三种策略：`strict`、`balanced`、`manual`；RAW EXIF 不可读时允许从
+  `strict` 降级为 `balanced`。
+
+策略映射：
+
+| 入口 | 策略 |
+|---|---|
+| 无参数 `snapsync sync` | `strict` |
+| `snapsync sync sda1` / 显式设备 | `balanced` |
+| `snapsync sync --mount-point PATH` | `manual` |
+| `snapsync watch` | `balanced` |
+| `snapsync watch --mount-point PATH` | `manual` |
+| udev `sync --udev %i` | `strict` |
+
+完整的判定表、DCF 正则、EXIF 规则、误识别边界和验收记录见
+[`card-detection-design.md`](card-detection-design.md)。
+
+### 8.2 挂载点与卷枚举
+
+- Linux：`platforms/mounts.py` 枚举真实挂载卷，失败时回退到
+  `/media/<user>`、`/run/media/<user>`、`/mnt` 的直接子目录。
+- Windows：通过 `ctypes` 枚举盘符，结合 `GetDriveTypeW` 与 BusType 判断
+  可移动盘/SD/MMC。
+- udev 模式按设备名查找挂载点，最多重试 10 秒；
+- `--mount-point` 跳过枚举，直接处理指定路径。
+
+### 8.3 Linux 自动触发
+
+- `scripts/99-snapsync.rules` 宽匹配 mmc、USB 存储和 `ID_DRIVE_FLASH_SD`；
+- udev 触发 `snapsync-trigger@<device>.service`；
+- 服务执行 `python -m snapsync sync --udev %i`；
+- 程序内识别相机卡，普通 U 盘静默退出，不访问 NAS、不响铃；
+- 已有任务持锁时，新进程输出 WARNING 后退出 0，不排队。
+
+### 8.4 Windows watch 与平台差异
+
+| 能力 | Linux | Windows |
+|---|---|---|
+| 文件锁 | `fcntl.flock` | `msvcrt.locking` 字节范围锁 |
+| 挂载点发现 | 真实卷枚举 + 目录回退 | 盘符枚举 + BusType |
+| 卸载 | `udisksctl`；`always` 可回退 `sudo umount` | 不操作 |
+| 提示音 | `beep`，失败写 `/dev/console` | `winsound.Beep`，不可用静默降级 |
+| SSD 检测 | `findmnt` / sysfs | 无可靠信息时保守返回 `True` |
+| SSH 连接复用 | `ControlMaster` / `ControlPath` / `ControlPersist` | 禁用 |
+| 单文件上传 | `scp` | `sftp put`，避免 `C:\...` 冒号歧义 |
+
+`watch` 的单次流程、稳定等待、锁、卸载策略、Ctrl+C 和 Windows 前置条件见
+[`watch-mode-design.md`](watch-mode-design.md)。
+
+---
+
+## 9. 测试与质量
+
+### 9.1 目录与命名
+
+测试目录镜像源码包：
+
+```text
+tests/
+├── conftest.py
+├── test_entrypoint.py
+├── app/
+├── cli/
+├── core/
+├── device/
+├── integration/
+├── ledger/
+├── media/
+├── platforms/
+├── remote/
+├── storage/
+└── sync/
+```
+
+约定：
+
+- 一个源码模块对应一个 `test_<module>.py`；
+- 边缘用例放在同目录的 `test_<module>_edge.py`，不再使用全局
+  `test_edge_cases.py`；
+- 类名对应被测类或函数组；
+- 集成测试放在 `tests/integration/`；
+- pytest 使用 `--import-mode=importlib` 与 `pythonpath = ["src"]`，不要修改
+  `sys.path`。
+
+### 9.2 依赖注入与替身
+
+- `SyncPipeline` 通过 `SyncDeps` 注入 detector、scanner、uploader、notifier、
+  renamer、resolver、存储/账本/清单工厂；测试不需要 patch 模块全局变量。
+- `watch_once` 提供 `sync_func` 注入点，测试可替换同步函数。
+- `tests/integration/test_watch_flow.py` 使用临时目录模拟 SD 卡和本地模拟
+  NAS，覆盖 watch 端到端流程、status 并发和退出码。
+
+### 9.3 测试分层
+
+| 层级 | 位置 | 重点 |
+|---|---|---|
+| 单元测试 | `tests/<package>/` | 纯函数、边界、异常分支、平台分支 |
+| 集成测试 | `tests/integration/` | watch 流程、锁、退出码、模拟 NAS |
+| 实机测试 | 手工 / 脚本 | udev、真实读卡器、真实 NAS、Windows |
+
+平台分支测试要显式设置 `IS_WINDOWS` 或使用平台专属文件，避免在 Linux 上
+误跑 Windows 分支；涉及真实盘符的测试要隔离候选卷。
+
+### 9.4 脚本与实机验收
+
+```bash
+# Linux udev 安装与快速验证
+sudo scripts/install-udev.sh
+sudo scripts/quick-test.sh
+sudo scripts/test-udev.sh
+
+# 端到端测试：使用临时配置/缓存和 NAS 测试目录
+sudo scripts/e2e-test.sh
+```
+
+Windows 验收工具：
+
+```text
+scripts/windows/config.win-e2e.example.yaml   # 隔离测试配置模板
+scripts/windows/setup-win-e2e.ps1             # 创建隔离测试环境
+scripts/windows/run-win-smoke.ps1             # 自动化冒烟检查
+```
+
+完整步骤、逐项命令和判定标准见
+[`windows-test-plan.md`](windows-test-plan.md)。
+
+### 9.5 验收状态
+
+| 项目 | 状态 |
+|---|---|
+| Linux 内置 mmc / USB 读卡器识别 | 已实机验证 |
+| 普通 U 盘拒绝、udev 静默退出 | 已实机验证 |
+| 相机卡 udev 自动触发 | 已实机验证 |
+| 快速跳过与滚动校验 | 已实机验证 |
+| 自动卸载、操作锁冲突 | 已实机验证 |
+| Windows `watch` | 历史已验证（2026-12-06，重构前），重构后待回归 |
+| 真实 RAW-only 卡 | 待实机验证 |
+| 多张相机卡同时插入告警 | 待实机验证 |
+| 多卡队列 | 未实现，见下一阶段草案 |
+
+识别验收明细见
+[`card-detection-design.md`](card-detection-design.md) 第 18 节；Windows
+`watch` 明细见
+[`watch-mode-design.md`](watch-mode-design.md) 第 14.2 节。
+
+---
+
+## 10. 构建、发布与部署
+
+### 10.1 构建
+
+```bash
+uv build
+```
+
+产物在 `dist/`：wheel 与 sdist。项目使用 `uv_build` 后端；
+`[project.scripts]` 注册 `snapsync = "snapsync:main"`。
+
+### 10.2 版本号
+
+- `pyproject.toml` 的 `version`；
+- `src/snapsync/__init__.py` 的 `__version__`。
+
+发布前保持两者一致，并更新 README 中受影响的安装/兼容性说明。
+
+### 10.3 部署脚本
+
+| 脚本 | 作用 |
+|---|---|
+| `scripts/install-udev.sh` | 安装 udev 规则与 systemd 服务模板 |
+| `scripts/uninstall-udev.sh` | 移除 udev 规则与服务 |
+| `scripts/install-timers.sh` | 安装每日对账/每周审计 timer |
+| `scripts/uninstall-timers.sh` | 移除 timer，不删除数据 |
+| `scripts/snapsync-watch.sh` | Linux 桌面 watch 启动脚本 |
+| `scripts/snapsync-watch.cmd` | Windows watch 启动脚本 |
+
+注意：`scripts/snapsync-trigger@.service` 当前包含开发机的项目路径、用户和
+`HOME`。部署到其他机器或用户前需要先按实际路径修改，或改用
+`install-timers.sh` 中的 `sed` 方式生成。`install-udev.sh` 目前只复制
+模板，不做路径替换。
+
+---
+
+## 11. 开发约定
+
+### 11.1 代码
+
+- 注释和 docstring 使用中文；公开接口写清参数、返回值和异常。
+- 使用 `ruff format`，不要手工对齐；行宽 88，双引号。
+- 类型注解按 `mypy --strict` 编写；确实无法标注时使用 `Any` 并说明原因。
+- 异常在流水线边界转换为 `SyncResult`，不要让未预期异常直接冒泡到
+  systemd/udev。
+- 平台差异集中在 `platforms/`；路径处理统一用 `pathlib`，远端路径使用
+  POSIX 风格。
+- 日志使用中文、可操作的信息；不要记录 GPS 坐标、照片内容或完整 EXIF
+  字典。
+- 新增同步阶段优先在 `SyncPipeline` 增加私有方法，不在 `app/runner.py`
+  写业务逻辑。
+
+### 11.2 测试
+
+- 修改模块位置时同步更新 `tests/` 的镜像路径与 patch 目标。
+- 新增分支要有对应测试；异常路径和平台分支不能只靠手工验证。
+- 覆盖率不得低于 85%；不要用无意义的测试堆覆盖率。
+- 涉及真实硬件的测试放到手工验收文档，不放进单元测试。
+
+### 11.3 文档
+
+- 用户可见行为变化：更新 README。
+- 开发流程、模块职责、扩展方式变化：更新本文。
+- 数据格式、算法、恢复语义变化：更新对应设计文档。
+- 验收结论变化：更新 card-detection 第 18 节或 watch-mode 第 14.2 节，
+  其他文档只链接，不复制。
+- 每篇文档头部保留“文档类型 / 状态 / 最后更新 / 相关文档”。
+- 不把阶段计划、会话日志写进当前设计文档；过程记录放
+  `docs/archive/`。
+
+---
+
+## 12. 路线图
+
+已完成：
+
+- udev 自动触发、systemd 集成、动态挂载点检测；
+- 本地缓存加速、GPS 时区推断（GPS 不落盘）；
+- SHA-256 内容识别、NAS 只追加账本、缓存可重建；
+- 每日对账 / 每周全量哈希审计；
+- 已知照片快速跳过；
+- 任意读卡器 / 内置 SD 卡槽识别（DCF + JPG/RAW + EXIF）；
+- JPG + RAW 扫描上传；
+- 本地 `watch` 模式（Linux / Windows）。
+
+待办：
+
+- Windows 重构后回归验收；
+- 真实 RAW-only 卡验收；
+- 多张相机卡同时插入告警验收；
+- 多卡顺序队列，见
+  [`multi-card-queue-design.md`](multi-card-queue-design.md)；
+- Web 界面查看上传历史；
+- 常驻监听/托盘 GUI、Windows 安装包、PTP/MTP 支持等长期方向。
+
+路线图是方向性说明，不代表已承诺的版本时间。
+
+---
+
+## 13. 参考文档
+
+- [`README.md`](../README.md)：用户安装、配置、使用、FAQ。
+- [`docs/README.md`](README.md)：文档索引与单一事实来源。
+- [`architecture.md`](architecture.md)：包结构、依赖方向、装配、测试结构。
+- [`ledger-design.md`](ledger-design.md)：账本、缓存、恢复、对账、审计。
+- [`fast-skip-design.md`](fast-skip-design.md)：快速跳过与漏传边界。
+- [`card-detection-design.md`](card-detection-design.md)：相机卡识别、
+  udev、卷枚举、`inspect`、验收记录。
+- [`watch-mode-design.md`](watch-mode-design.md)：`watch` 流程、平台差异、
+  Windows 验收。
+- [`multi-card-queue-design.md`](multi-card-queue-design.md)：多卡队列草案。
+- [`windows-test-plan.md`](windows-test-plan.md)：Windows 实机验收指南。
+- [`archive/watch-mode-tracking.md`](archive/watch-mode-tracking.md)：历史
+  实施记录（归档，不代表当前实现）。

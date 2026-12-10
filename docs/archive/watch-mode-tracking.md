@@ -1,15 +1,22 @@
-# SnapSync 本地 `watch` 模式 — AI Agent 实施跟踪文档
+# SnapSync 本地 `watch` 模式 — AI Agent 实施跟踪文档（归档）
 
-> 历史跟踪文档：其中 `sd_card`、`watch.mount_roots`、`watch.include_fixed_drives`、
-> `require_photos`、容量检查等内容已被 `docs/card-detection-design.md` 取代。
-> 当前实现以该设计文档和 README 为准。
+> **历史文档，不代表当前实现。** 本文记录 2026-12-05 至 2026-12-06 的
+> `watch` 模式实施过程、阶段任务和会话日志，仅用于追溯决策历史。
+>
+> 其中 `sd_card`、`watch.mount_roots`、`watch.include_fixed_drives`、
+> `require_photos`、容量检查等内容已被
+> [`docs/card-detection-design.md`](../card-detection-design.md) 取代；
+> 当前 `watch` 行为以
+> [`docs/watch-mode-design.md`](../watch-mode-design.md) 为准；
+> 开发与测试入口见
+> [`docs/development.md`](../development.md)。
 
-> 文档类型：实施跟踪 / 任务清单
-> 状态：Phase 1 至 Phase 8 已全部完成（Windows 实机验收与最终设计文档均已完成）
+> 文档类型：历史实施跟踪 / 任务清单
+> 状态：Phase 1 至 Phase 8 已全部完成（重构前）；保留为历史记录
 > 创建日期：2026-12-05
 > 最后更新：2026-12-06
-> 当前阶段：**全部阶段完成（DONE）**
-> 最终产物：`docs/watch-mode-design.md`（已生成）
+> 归档日期：2026-12-10
+> 最终产物：[`docs/watch-mode-design.md`](../watch-mode-design.md)
 
 ---
 
@@ -82,7 +89,7 @@
 ### 0.5 推荐给 Agent 的启动提示
 
 ```text
-请阅读 docs/watch-mode-tracking.md，只执行 Phase N。
+请阅读 docs/archive/watch-mode-tracking.md，只执行 Phase N。
 开始前更新阶段状态为 IN_PROGRESS；
 完成后运行该阶段验收命令，更新任务清单、阶段状态、会话日志和文件变更索引；
 不要开始下一阶段。
@@ -1542,7 +1549,7 @@ Windows PowerShell 使用同样的 `uv run ...` 命令。
 
 > 仅在真实 Windows 环境执行；结果记录到“会话日志”。
 > 详细命令、测试配置模板、通过标准与结果记录表见
-> [`docs/windows-test-plan.md`](windows-test-plan.md)。
+> [`docs/windows-test-plan.md`](../windows-test-plan.md)。
 
 - [x] 安装 Python 3.11+（实机为 3.12.10）；
 - [x] 安装 uv（实机为 0.13.13）；

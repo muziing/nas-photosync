@@ -2,10 +2,12 @@
 
 > 文档类型：功能设计（暂缓实现）
 > 状态：下一阶段设计草案；当前版本只支持单卡，未实现、未验证
-> 最后更新：2026-12-08
+> 最后更新：2026-12-10
 > 适用平台：Linux（udev 自动触发 + `watch`）、Windows（`watch`）
 > 相关文档：
-> [`README.md`](../README.md)、
+> [`README.md`](../README.md)（用户限制说明）、
+> [`docs/README.md`](README.md)（文档索引）、
+> [`docs/development.md`](development.md)（开发手册与路线图）、
 > [`docs/card-detection-design.md`](card-detection-design.md)、
 > [`docs/watch-mode-design.md`](watch-mode-design.md)、
 > [`docs/fast-skip-design.md`](fast-skip-design.md)
@@ -31,7 +33,7 @@
 - 已有 SnapSync 任务在运行时，udev 触发的新进程会因本地操作锁被占用而
   立即退出；
 - 退出前输出 WARNING，提示“当前版本不支持多卡并发”；
-- `watch` 枚举到多张有效卡时，只处理路径排序第一张，其余记录 WARNING
+- `watch` 枚举到多张有效卡时，只处理路径排序第一张，其余记录日志
   后忽略；
 - 不排队、不等待、不并行。
 
@@ -295,5 +297,5 @@ udev 每张卡会独立触发一个 systemd 服务。多卡时有两种可选模
 
 - 当前版本只做单卡广泛识别；
 - 同时插入多张卡时，已有任务运行中的新进程直接退出并警告；
-- `watch` 只处理第一张有效卡，其余警告忽略；
+- `watch` 只处理第一张有效卡，其余记录日志后忽略；
 - 多卡顺序队列设计保留在本文档，下一阶段再实现。
