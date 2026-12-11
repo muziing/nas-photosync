@@ -88,6 +88,11 @@ class TestLinuxMounts:
 class TestLinuxVolumeEnumeration:
     """lsblk JSON 卷枚举测试"""
 
+    @pytest.fixture(autouse=True)
+    def linux_platform(self, monkeypatch):
+        """在任意平台上显式测试 Linux 卷枚举分支"""
+        monkeypatch.setattr(mounts, "IS_WINDOWS", False)
+
     def test_mmc_usb_and_removable_are_accepted(self, config, tmp_path, monkeypatch):
         payload = {
             "blockdevices": [

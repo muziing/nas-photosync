@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import ctypes
 import subprocess
+import sys
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -20,6 +22,13 @@ from snapsync.platforms.cardid import (
     _run_command,
     identify_card,
 )
+
+
+def volume_dir(tmp_path: Path) -> Path:
+    """构造模拟卷根目录；Windows 上不能使用以盘符冒号结尾的名字"""
+    mount = tmp_path / "sd"
+    mount.mkdir()
+    return mount
 
 
 class TestRunCommand:
@@ -132,8 +141,7 @@ class TestWindowsIdentify:
 
     def test_reads_volume_serial_and_label(self, tmp_path, monkeypatch):
         """成功读取卷序列号与卷标"""
-        mount = tmp_path / "E:"
-        mount.mkdir()
+        mount = volume_dir(tmp_path)
         kernel32 = FakeKernel32()
         monkeypatch.setattr(
             ctypes,
@@ -158,8 +166,7 @@ class TestWindowsIdentify:
         """GetVolumeInformationW 失败时返回不可靠标识"""
         import logging
 
-        mount = tmp_path / "E:"
-        mount.mkdir()
+        mount = volume_dir(tmp_path)
         monkeypatch.setattr(
             ctypes,
             "windll",
@@ -177,8 +184,7 @@ class TestWindowsIdentify:
 
     def test_missing_windll_returns_unknown(self, tmp_path, monkeypatch):
         """ctypes 不提供 windll 时安全降级"""
-        mount = tmp_path / "E:"
-        mount.mkdir()
+        mount = volume_dir(tmp_path)
         monkeypatch.setattr(ctypes, "windll", None, raising=False)
 
         card = identify_card(mount)
@@ -189,8 +195,12 @@ class TestWindowsIdentify:
 
     def test_volume_root_with_trailing_backslash(self, tmp_path, monkeypatch):
         """卷根路径已带反斜杠时不会重复追加"""
-        mount = tmp_path / "E:\\"
-        mount.mkdir()
+        if sys.platform == "win32":
+            # 盘符根目录本身以反斜杠结尾，可覆盖“不重复追加”分支
+            mount = Path(f"{tmp_path.drive}\\")
+        else:
+            mount = tmp_path / "E:\\"
+            mount.mkdir()
         kernel32 = FakeKernel32()
         monkeypatch.setattr(
             ctypes,

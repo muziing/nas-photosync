@@ -1,14 +1,13 @@
 # SnapSync Windows 实机验收指南
 
 > 文档类型：实机验收指南
-> 状态：2026-12-06 历史验收（W-01–W-15）；2026-12-11 重构与通知功能待回归（见第 0 节）
+> 状态：2026-12-11 Windows 全量回归完成（R-01–R-36）
 > 最后更新：2026-12-11
 >
-> **验证状态说明：** Windows `watch` 在 2026-12-06 完成过一轮实机验收，
-> 结果见 [`docs/watch-mode-design.md`](watch-mode-design.md) 第 14.2 节。
-> 2026-12-09 的大规模重构、以及 2026-12-11 新增的声音/通知功能，之后尚未在
-> Windows 实机回归，因此当前版本不能直接沿用旧结论。第 0 节是当前批量回归
-> 清单，本指南其余章节提供具体操作步骤。
+> **验证状态说明：** 2026-12-11 已在 Windows 11（10.0.26300）+ Python 3.14.10
+> 上按第 0 节完成 R-01–R-36 回归。`watch`、真实读卡器上传、账本、声音与
+> 通知均已实机验证；R-06（固定盘读卡器）因缺少硬件标为 BLOCKED。
+> 结果见第 8 节。2026-12-06 的历史验收仅作参考，不再代表当前版本。
 >
 > Linux 侧验证结果见
 > [`docs/card-detection-design.md`](card-detection-design.md) 第 18 节。
@@ -16,7 +15,7 @@
 > 适用范围：Windows 10/11，Python 3.14+，uv，系统 OpenSSH Client。
 > 目标：在不影响生产照片和账本的前提下，完成 `snapsync watch` 的 Windows
 > 实机回归，并把结果记录到本文第 8 节和
-> [`docs/watch-mode-design.md`](watch-mode-design.md) 第 14.2 节。
+> [`docs/watch-mode-design.md`](watch-mode-design.md) 第 14.2.1 节。
 > 历史实施过程见
 > [`docs/archive/watch-mode-tracking.md`](archive/watch-mode-tracking.md)。
 > 相关模板：`scripts/windows/config.win-e2e.example.yaml`、
@@ -24,80 +23,79 @@
 
 ---
 
-## 0. 重构后待回归清单（2026-12-11）
+## 0. 重构后回归清单（2026-12-11 制定并执行）
 
-> 这是当前版本切换 Windows 后的**批量执行清单**。第 8 节的历史记录只作参考，
-> 不能代替本节。完成一项后在“状态”列勾选，并记录日期与结论。
+> 这是当前版本的**批量回归清单**，2026-12-11 已全部执行。第 8 节的历史
+> 记录只作参考，不能代替本节。
 >
-> 本轮新增且尚未在 Windows 实机验证的重点：
-> 桌面通知（PowerShell Toast / 气泡回退）、`watch` 预检失败/超时通知、
-> `sound` / `notifications` 新配置段。
+> 本轮重点：桌面通知（PowerShell Toast / 气泡回退）、`watch` 预检失败/超时
+> 通知、`sound` / `notifications` 配置段；均已完成实机验证。
 
 ### 0.1 环境与启动
 
 | ID | 项目 | 判定标准 | 详细步骤 | 状态 |
 |---|---|---|---|---|
-| R-01 | Python 3.14 + `uv sync` | 独立 `.venv`，不复制 Linux 环境 | §2、§3 | [ ] |
-| R-02 | OpenSSH Client | `ssh` / `sftp` / `ssh-keygen` 均可用，`watch` 预检通过 | §4 | [ ] |
-| R-03 | PowerShell 通知前置 | `powershell` 可执行；Toast 失败时能回退气泡 | §6.12 | [ ] |
+| R-01 | Python 3.14 + `uv sync` | 独立 `.venv`，不复制 Linux 环境 | §2、§3 | [x] 通过（12-11）：Python 3.14.10，`uv sync` 成功 |
+| R-02 | OpenSSH Client | `ssh` / `sftp` / `ssh-keygen` 均可用，`watch` 预检通过 | §4 | [x] 通过（12-11）：OpenSSH 9.5p2，`ssh echo ok`、`ssh-keygen -F` 正常 |
+| R-03 | PowerShell 通知前置 | `powershell` 可执行；Toast 失败时能回退气泡 | §6.12 | [x] 通过（12-11）：AUMID 未注册时自动回退气泡，用户确认可见 |
 
 ### 0.2 盘符、识别与路径
 
 | ID | 项目 | 判定标准 | 详细步骤 | 状态 |
 |---|---|---|---|---|
-| R-04 | 内置读卡器 | BusType SD/MMC 可识别，真实上传成功 | §6.8 | [ ] |
-| R-05 | USB 读卡器 | 盘符枚举与上传正常 | §6.8 | [ ] |
-| R-06 | 固定盘读卡器 | BusType 不可用时 `--mount-point E:\` 可处理 | §6.8 | [ ] |
-| R-07 | 普通 U 盘 | 忽略并继续等待，无声音/无通知、不访问 NAS | §6.7 | [ ] |
-| R-08 | 卡片标识一致性 | 同一张卡在内置/USB 读卡器间标识一致 | §6.8 | [ ] |
-| R-09 | 含空格路径 | 项目、配置、缓存路径含空格均可运行 | §6.10 | [ ] |
+| R-04 | 内置读卡器 | BusType SD/MMC 可识别，真实上传成功 | §6.8 | [x] 通过（12-11）：SDXC / BusType SD，自动枚举 `E:\`，临时测试照片上传成功 |
+| R-05 | USB 读卡器 | 盘符枚举与上传正常 | §6.8 | [x] 通过（12-11）：USB MassStorage，1790 张 / 15.9 GiB 全部上传 |
+| R-06 | 固定盘读卡器 | BusType 不可用时 `--mount-point E:\` 可处理 | §6.8 | [!] BLOCKED：无固定盘读卡器硬件，未验证 BusType 失败场景 |
+| R-07 | 普通 U 盘 | 忽略并继续等待，无声音/无通知、不访问 NAS | §6.7 | [x] 通过（12-11）：退出 3，日志 `no_dcim`，无上传 |
+| R-08 | 卡片标识一致性 | 同一张卡在内置/USB 读卡器间标识一致 | §6.8 | [x] 通过（12-11）：两种读卡器均为 `win-volume:da0c005e:63958941696` |
+| R-09 | 含空格路径 | 项目、配置、缓存路径含空格均可运行 | §6.10 | [x] 通过（12-11）：`D:\SnapSync\SnapSync Win Test` 上传 2 张成功 |
 
 ### 0.3 `watch` 生命周期
 
 | ID | 项目 | 判定标准 | 详细步骤 | 状态 |
 |---|---|---|---|---|
-| R-10 | 启动前已插卡 | 立即识别并同步一次，退出 0 | §6.8 | [ ] |
-| R-11 | 启动后插卡 | 轮询发现并同步，退出 0 | §6.8 | [ ] |
-| R-12 | 无卡超时 | 退出 3，收到“等待超时”通知 | §6.1、§6.12 | [ ] |
-| R-13 | Ctrl+C | 退出 130，不发送通知 | §6.3 | [ ] |
-| R-14 | 操作锁冲突 | 非阻塞场景退出 1，输出 WARNING | §6.11 | [ ] |
-| R-15 | 不自动卸载 | 同步结束后盘符仍存在 | §6.8 | [ ] |
-| R-16 | 退出码 | 0/1/2/3/130 与 README 一致 | §7 | [ ] |
+| R-10 | 启动前已插卡 | 立即识别并同步一次，退出 0 | §6.8 | [x] 通过（12-11）：模拟卡与真实卡均在启动时识别并完成同步 |
+| R-11 | 启动后插卡 | 轮询发现并同步，退出 0 | §6.8 | [x] 通过（12-11）：启动 6 秒后出现卡目录，识别并上传 2 张 |
+| R-12 | 无卡超时 | 退出 3，收到“等待超时”通知 | §6.1、§6.12 | [x] 通过（12-11）：退出 3，超时通知用户确认可见 |
+| R-13 | Ctrl+C | 退出 130，不发送通知 | §6.3 | [x] 通过（12-11）：用户手动按键，退出 130，日志“用户中断”，无通知 |
+| R-14 | 操作锁冲突 | 非阻塞场景退出 1，输出 WARNING | §6.11 | [x] 通过（12-11）：WARNING + 退出 1 |
+| R-15 | 不自动卸载 | 同步结束后盘符仍存在 | §6.8 | [x] 通过（12-11）：真实卡同步后 `E:` 仍存在，日志记录“配置禁止同步后卸载” |
+| R-16 | 退出码 | 0/1/2/3/130 与 README 一致 | §7 | [x] 通过（12-11）：0/1/2/3/130 均实测 |
 
 ### 0.4 同步、账本与缓存
 
 | ID | 项目 | 判定标准 | 详细步骤 | 状态 |
 |---|---|---|---|---|
-| R-17 | 新照片上传 | 重命名、EXIF 时间、账本事件正确 | §6.5、§6.8 | [ ] |
-| R-18 | 无新照片/快速跳过 | 第二次运行不重传，滚动校验正常 | §6.9 | [ ] |
-| R-19 | `--dry-run` | 只分类、不哈希、不上传 | §6.5 | [ ] |
-| R-20 | 全量/校验参数 | `--full-hash`、`--no-fast-path`、`--verify-sample` 生效 | §6.5 | [ ] |
-| R-21 | NAS 失败 | 退出 1，失败音 + `critical` 通知含原因 | §6.12 | [ ] |
-| R-22 | 本地缓存 | 缓存路径、清理、SSD 检测保守判断正常 | §6.5 | [ ] |
-| R-23 | `status` / 账本 | `status`、`ledger pull` 等只读命令正常 | §6.4、§6.5 | [ ] |
+| R-17 | 新照片上传 | 重命名、EXIF 时间、账本事件正确 | §6.5、§6.8 | [x] 通过（12-11）：1790 张按 EXIF 时间重命名，账本 1797 条 processed/present |
+| R-18 | 无新照片/快速跳过 | 第二次运行不重传，滚动校验正常 | §6.9 | [x] 通过（12-11）：L0 trusted=1790，候选 0，滚动校验 50/50 一致 |
+| R-19 | `--dry-run` | 只分类、不哈希、不上传 | §6.5 | [x] 通过（12-11）：日志“不计算哈希、不上传、不写清单”，NAS 文件数不变 |
+| R-20 | 全量/校验参数 | `--full-hash`、`--no-fast-path`、`--verify-sample` 生效 | §6.5 | [x] 通过（12-11）：前两者候选 1790；`--verify-sample 1` 校验 1 张 |
+| R-21 | NAS 失败 | 退出 1，失败音 + `critical` 通知含原因 | §6.12 | [x] 通过（12-11）：`nas_unreachable`，退出 1，失败通知用户确认可见 |
+| R-22 | 本地缓存 | 缓存路径、清理、SSD 检测保守判断正常 | §6.5 | [x] 通过（12-11）：含空格缓存路径、创建/清理、Windows 保守假设 SSD |
+| R-23 | `status` / 账本 | `status`、`ledger pull` 等只读命令正常 | §6.4、§6.5 | [x] 通过（12-11）：`status` 与 `ledger pull` 退出 0，1797 条记录 |
 
 ### 0.5 声音与通知（本轮新增重点）
 
 | ID | 项目 | 判定标准 | 详细步骤 | 状态 |
 |---|---|---|---|---|
-| R-24 | 成功/失败声音 | `winsound.Beep` 上升/下降音可听 | §6.12 | [ ] |
-| R-25 | 声音模式 | `auto`/`buzzer` 发声；`desktop`/`off` 静音；`volume` 被忽略 | §6.12 | [ ] |
-| R-26 | 三类结果通知 | 开始、同步完成、无新照片、失败通知均出现 | §6.12 | [ ] |
-| R-27 | Toast 回退 | Toast 不可用时出现 `NotifyIcon` 气泡 | §6.12 | [ ] |
-| R-28 | 通知开关 | `mode`、`notify_started`、`notify_no_photos`、`show_mount_point` 生效 | §6.12 | [ ] |
-| R-29 | 预检失败通知 | 非法参数/缺少 OpenSSH 时退出 2 且收到错误通知 | §6.2、§6.12 | [ ] |
-| R-30 | 中文、多行与特殊字符 | 标题/正文中文、换行、`&<>` 不乱码不破坏脚本 | §6.12 | [ ] |
-| R-31 | PowerShell 缺失 | 跳过通知、记录一次警告，同步不受影响 | §6.12 | [ ] |
-| R-32 | 卸载通知不出现 | Windows 不卸载，`notify_ejected` 不触发 | §6.12 | [ ] |
+| R-24 | 成功/失败声音 | `winsound.Beep` 上升/下降音可听 | §6.12 | [x] 通过（12-11）：两声均由用户确认可听 |
+| R-25 | 声音模式 | `auto`/`buzzer` 发声；`desktop`/`off` 静音；`volume` 被忽略 | §6.12 | [x] 通过（12-11）：探针记录 Beep 调用，`volume` 0.1/0.9 频率时长一致 |
+| R-26 | 三类结果通知 | 开始、同步完成、无新照片、失败通知均出现 | §6.12 | [x] 通过（12-11）：开始/无新照片/失败由用户逐条确认可见 |
+| R-27 | Toast 回退 | Toast 不可用时出现 `NotifyIcon` 气泡 | §6.12 | [x] 通过（12-11）：未注册 AUMID 检测失败后自动回退，气泡可见 |
+| R-28 | 通知开关 | `mode`、`notify_started`、`notify_no_photos`、`show_mount_point` 生效 | §6.12 | [x] 通过（12-11）：探针显示开启 3 条 / 关闭 0 条，`mode=off` 不发命令 |
+| R-29 | 预检失败通知 | 非法参数/缺少 OpenSSH 时退出 2 且收到错误通知 | §6.2、§6.12 | [x] 通过（12-11）：两种场景退出 2，错误通知用户确认可见 |
+| R-30 | 中文、多行与特殊字符 | 标题/正文中文、换行、`&<>` 不乱码不破坏脚本 | §6.12 | [x] 通过（12-11）：截图中中文、三行正文、`&<>` 均正常 |
+| R-31 | PowerShell 缺失 | 跳过通知、记录一次警告，同步不受影响 | §6.12 | [x] 通过（12-11）：两次通知仅 1 条警告；dry-run 同步仍退出 0 |
+| R-32 | 卸载通知不出现 | Windows 不卸载，`notify_ejected` 不触发 | §6.12 | [x] 通过（12-11）：日志无“SD 卡已自动卸载”通知记录 |
 
 ### 0.6 自动化与回归
 
 | ID | 项目 | 判定标准 | 详细步骤 | 状态 |
 |---|---|---|---|---|
-| R-33 | `uv run pytest` | 无 POSIX 导入错误，Windows 专属分支执行 | §5 | [ ] |
-| R-34 | 启动脚本 | `scripts\snapsync-watch.cmd` 参数透传正常 | §5 | [ ] |
-| R-35 | 测试配置模板 | `scripts/windows/config.win-e2e.example.yaml` 的 `sound`/`notifications` 生效 | §3 | [ ] |
-| R-36 | 日志干净 | 无 `Traceback`、`fcntl`、`os.uname`、`findmnt`、`udisksctl`、`sudo`、`beep` 相关错误 | §6.13 | [ ] |
+| R-33 | `uv run pytest` | 无 POSIX 导入错误，Windows 专属分支执行 | §5 | [x] 通过（12-11）：778 passed，2 skipped；ruff/mypy 通过（修复 20 项 Windows 测试适配问题） |
+| R-34 | 启动脚本 | `scripts\snapsync-watch.cmd` 参数透传正常 | §5 | [x] 通过（12-11）：`--help` 正常透传，退出 0 |
+| R-35 | 测试配置模板 | `scripts/windows/config.win-e2e.example.yaml` 的 `sound`/`notifications` 生效 | §3 | [x] 通过（12-11）：配置被解析并驱动声音/通知行为 |
+| R-36 | 日志干净 | 无 `Traceback`、`fcntl`、`os.uname`、`findmnt`、`udisksctl`、`sudo`、`beep` 相关错误 | §6.13 | [x] 通过（12-11）：全量日志扫描 0 命中 |
 
 > 说明：Windows 不设计 udev 自动触发、自动卸载、MTP/PTP、开机自启；
 > 这些是范围限制，不是回归失败项。
@@ -108,7 +106,7 @@
 
 | 用途 | Windows 路径 |
 |---|---|
-| 代码工作副本 | `D:\SnapSync\SnapSync-win` |
+| 代码工作副本 | `D:\SnapSync\SnapSync-win-20261211` |
 | 测试配置与测试数据 | `D:\SnapSync\snapsync-win-test` |
 | 默认测试配置 | `D:\SnapSync\snapsync-win-test\config.yaml` |
 | 测试日志 | `D:\SnapSync\snapsync-win-test\logs\snapsync.log` |
@@ -117,9 +115,10 @@
 
 交付包位于共享盘 `D:\SnapSync`（Ubuntu 下为 `/mnt/data/SnapSync`）：
 
-- `SnapSync-win-phase8.bundle`：完整 Git 历史，推荐用 `git clone`；
-- `SnapSync-win-phase8.zip`：无 Git 历史的源码快照，适合直接解压；
-- 两个文件旁的 `.sha256` 为校验值。
+- `SnapSync-20261211-da1a09e.bundle`：完整 Git 历史，推荐用 `git clone`；
+- `SnapSync-20261211-da1a09e.zip`：无 Git 历史的源码快照，适合直接解压；
+- 两个文件旁的 `.sha256` 为校验值；
+- 2026-12-11 回传包：`SnapSync-return-20261211.bundle` / `.zip` / `.sha256.txt`。
 
 Windows 与 Linux 不要共用同一个 `.venv`。Windows 上必须重新执行
 `uv sync`，不要从 Linux 复制 `.venv`、`__pycache__`、`.pytest_cache`、
@@ -133,30 +132,29 @@ Windows 与 Linux 不要共用同一个 `.venv`。Windows 上必须重新执行
 
 ```powershell
 cd D:\SnapSync
-git clone D:\SnapSync\SnapSync-win-phase8.bundle SnapSync-win
-cd D:\SnapSync\SnapSync-win
+git clone D:\SnapSync\SnapSync-20261211-da1a09e.bundle SnapSync-win-20261211
+cd D:\SnapSync\SnapSync-win-20261211
 uv sync
 ```
 
-如果 `D:\SnapSync\SnapSync-win` 已存在，先确认里面没有需要保留的修改，再改名或
+如果 `D:\SnapSync\SnapSync-win-20261211` 已存在，先确认里面没有需要保留的修改，再改名或
 删除后重新克隆。
 
 ### 方式 B：使用 zip（无 Git）
 
 ```powershell
 cd D:\SnapSync
-Expand-Archive -Path D:\SnapSync\SnapSync-win-phase8.zip -DestinationPath SnapSync-win
-cd D:\SnapSync\SnapSync-win
+Expand-Archive -Path D:\SnapSync\SnapSync-20261211-da1a09e.zip -DestinationPath SnapSync-win-20261211
+cd D:\SnapSync\SnapSync-win-20261211
 uv sync
 ```
 
 ### 校验交付包（可选）
 
 ```powershell
-Get-FileHash D:\SnapSync\SnapSync-win-phase8.bundle -Algorithm SHA256
-Get-FileHash D:\SnapSync\SnapSync-win-phase8.zip -Algorithm SHA256
-Get-Content D:\SnapSync\SnapSync-win-phase8.bundle.sha256
-Get-Content D:\SnapSync\SnapSync-win-phase8.zip.sha256
+Get-FileHash D:\SnapSync\SnapSync-20261211-da1a09e.bundle -Algorithm SHA256
+Get-FileHash D:\SnapSync\SnapSync-20261211-da1a09e.zip -Algorithm SHA256
+Get-Content D:\SnapSync\SnapSync-20261211-da1a09e.sha256
 ```
 
 ---
@@ -504,6 +502,13 @@ $LASTEXITCODE
 - Toast 不可用时允许回退为 `NotifyIcon` 气泡通知；
 - Windows 不自动卸载 SD 卡，因此不会出现“SD 卡已自动卸载”通知。
 
+> **2026-12-11 实机补充：** Windows 11 对**未注册 AUMID** 的 Toast 会静默
+> 丢弃——`Show()` 与 PowerShell 退出码都是成功，但横幅和通知中心都不出现。
+> 因此 `notify.py` 在发送前先确认 `SnapSync` 已出现在开始菜单应用列表，
+> 否则以非零退出触发 `NotifyIcon` 气泡回退。本机实测：气泡可见，且中文、
+> 多行与 `&<>` 均正常；回退通知在系统里显示为“Windows PowerShell 5.1”。
+> 判定通知是否可见时，请以屏幕/通知中心实际显示为准，不能只看退出码。
+
 如果机器没有蜂鸣器或 `winsound.Beep` 不可用，允许静默降级，但**不得影响
 同步退出码**。若不想反复听到提示音，可在测试配置中改成 `sound.mode: "off"`；
 不需要通知时改为 `notifications.mode: "off"`，或单独关闭
@@ -583,7 +588,7 @@ $LASTEXITCODE
 ## 8. 结果记录模板
 
 在本文逐项记录，并把结论同步到
-[`docs/watch-mode-design.md`](watch-mode-design.md) 第 14.2 节：
+[`docs/watch-mode-design.md`](watch-mode-design.md) 第 14.2.1 节：
 
 | 编号 | 场景 | 实际命令 | 预期 | 实际结果 | 结论 |
 |---|---|---|---|---|---|
@@ -613,6 +618,64 @@ $LASTEXITCODE
 - `pytest` 的 passed / skipped / failed 数量；
 - 失败项的完整 Traceback 或日志片段。
 
+### 2026-12-11 实机回归结果（R-01–R-36）
+
+环境：Windows 11 专业版 10.0.26300（1920×1080，125% 缩放）、Python 3.14.10、
+uv 0.13.13、OpenSSH_for_Windows_9.5p2、PowerShell 5.1.26100.9818。
+读卡器：内置 `SDXC`（BayHubTech，BusType SD）+ USB `Generic MassStorageClass`
+（BusType USB）；SD 卡 64 GB exFAT，1790 个媒体文件 / 15.9 GiB。
+NAS：`NAS_HOST:NAS_PORT`（局域网 SSH），隔离目录
+`/volume1/.snapsync/win-e2e`。
+
+| 编号 | 场景 | 实际命令 | 预期 | 实际结果 | 结论 |
+|---|---|---|---|---|---|
+| R-01 | 环境重建 | `uv sync` | 独立 `.venv` | 成功，Python 3.14.10 | 通过 |
+| R-02 | OpenSSH | `ssh … echo ok`、`ssh-keygen -F` | 均可用 | 退出 0 | 通过 |
+| R-03 | PowerShell 前置 | `notify_probe.py` | Toast 失败回退 | 自动回退气泡，用户确认可见 | 通过 |
+| R-04 | 内置读卡器 | `watch --no-eject`（无 `--mount-point`） | 识别并上传 | SDXC/BusType SD，自动枚举 `E:\`，上传 1 张临时照片 | 通过 |
+| R-05 | USB 读卡器 | `watch --mount-point E:\ --no-eject` | 上传正常 | 1790 张 / 15.9 GiB，退出 0，耗时 1126 s | 通过 |
+| R-06 | 固定盘读卡器 | — | BusType 失败可用显式盘符 | 无硬件 | BLOCKED |
+| R-07 | 普通 U 盘 | `--mount-point USB_DRIVE --timeout 10` | 退出 3 | 退出 3，`no_dcim`，无上传 | 通过 |
+| R-08 | 卡标识一致性 | `identify_card` 两种读卡器 | 一致 | 均为 `win-volume:da0c005e:63958941696` | 通过 |
+| R-09 | 含空格路径 | `config.yaml` 位于 `SnapSync Win Test` | 退出 0 | 上传 2 张，缓存/日志路径含空格 | 通过 |
+| R-10 | 启动前已插卡 | `watch --mount-point SD_CARD` | 退出 0 | 立即识别并上传 3 张 | 通过 |
+| R-11 | 启动后插卡 | 后台启动后创建卡目录 | 退出 0 | 6 秒后识别，上传 2 张 | 通过 |
+| R-12 | 无卡超时 | `--mount-point USB_DRIVE --timeout 6` | 退出 3 + 通知 | 退出 3，“等待超时”通知可见 | 通过 |
+| R-13 | Ctrl+C | 用户手动按键 | 退出 130 | 退出 130，日志“用户中断”，无通知 | 通过 |
+| R-14 | 操作锁冲突 | 持锁 + 第二次 `watch` | 退出 1 + WARNING | 符合 | 通过 |
+| R-15 | 不自动卸载 | 同步后检查 `E:` | 仍存在 | 存在，日志“配置禁止同步后卸载” | 通过 |
+| R-16 | 退出码 | 多场景 | 0/1/2/3/130 | 0/1/2/3/130 均实测 | 通过 |
+| R-17 | 真实上传 | 真实卡 USB 读卡器 | 重命名/账本正确 | 1790 张按 EXIF 重命名，账本 1797 条 | 通过 |
+| R-18 | 二次运行 | 同一张卡 | 不重传 | L0 trusted=1790，候选 0，滚动校验 50/50 | 通过 |
+| R-19 | `--dry-run` | `FRESH_CARD` | 不哈希/上传 | 日志确认，NAS 文件数不变 | 通过 |
+| R-20 | 全量/校验参数 | `--full-hash`、`--no-fast-path`、`--verify-sample 1` | 生效 | 候选 1790 / 1790；校验 1 张 | 通过 |
+| R-21 | NAS 失败 | `host: NAS_PUBLIC_HOST` | 退出 1 + 通知 | `nas_unreachable`，退出 1，通知可见 | 通过 |
+| R-22 | 本地缓存 | 真实上传日志 | 创建/清理正常 | 含空格路径，SSD 保守假设，清理成功 | 通过 |
+| R-23 | `status`/账本 | `status`、`ledger pull` | 退出 0 | total/processed/present 1797 | 通过 |
+| R-24 | 成功/失败音 | `sound_probe.py` | 上升/下降可听 | 用户确认两声都听到 | 通过 |
+| R-25 | 声音模式 | 探针记录 `winsound.Beep` | 门控正确 | `auto`/`buzzer` 发声，`desktop`/`off` 静音，`volume` 无影响 | 通过 |
+| R-26 | 三类结果通知 | `feedback_probe.py` + 实际 watch | 均可见 | 开始/无新照片/失败逐条确认可见 | 通过 |
+| R-27 | Toast 回退 | 未注册 AUMID | 气泡可见 | 自动回退，用户确认可见 | 通过 |
+| R-28 | 通知开关 | `notify_switch_probe.py` | 门控正确 | 开启 3 条 / 关闭 0 条，`mode=off` 不执行命令 | 通过 |
+| R-29 | 预检失败 | 缺 OpenSSH / 非法参数 | 退出 2 + 通知 | 两种场景退出 2，错误通知可见 | 通过 |
+| R-30 | 中文/多行/特殊字符 | 三行正文 + `&<>` | 不乱码 | 截图中显示正常 | 通过 |
+| R-31 | PowerShell 缺失 | PATH 过滤后 dry-run | 警告一次、同步不受影响 | 1 条警告，退出 0 | 通过 |
+| R-32 | 卸载通知不出现 | 日志扫描 | 不触发 | 0 命中 | 通过 |
+| R-33 | 自动化测试 | `uv run pytest -q` | 无失败 | 778 passed，2 skipped；ruff/mypy 通过 | 通过 |
+| R-34 | 启动脚本 | `scripts\snapsync-watch.cmd --help` | 参数透传 | 退出 0 | 通过 |
+| R-35 | 配置模板 | 生成配置 + 行为 | `sound`/`notifications` 生效 | 配置解析并驱动通知/声音 | 通过 |
+| R-36 | 日志检查 | `Select-String` 平台关键字 | 0 命中 | 0 命中 | 通过 |
+
+本轮同时修复：
+
+- 20 项测试在 Windows 上未适配平台语义（`os.getuid`、`printf`、`tmp_path / "E:"`、
+  清单相对路径大小写），已按平台条件修正，`pytest` 从 20 failed 变为全通过；
+- `notify.py` 的 Windows Toast 在 AUMID 未注册时会被系统静默丢弃，现发送前
+  通过开始菜单应用列表确认注册状态，否则回退 `NotifyIcon` 气泡。
+
+证据文件位于 `D:\SnapSync\snapsync-win-test\logs\`（`R-*.log`、`R-*.png`、
+`R-05-real-card.out`）以及 `D:\SnapSync\SnapSync-return-20261211-RESULTS.md`。
+
 ---
 
 ## 9. 判定标准与 BLOCKED 条件
@@ -626,7 +689,10 @@ $LASTEXITCODE
 5. 空卡、普通 U 盘、锁冲突、不自动卸载、自动盘符枚举符合预期；
 6. 日志无平台相关 Traceback；
 7. 结果已写入本文第 8 节，并同步到
-   [`docs/watch-mode-design.md`](watch-mode-design.md) 第 14.2 节。
+   [`docs/watch-mode-design.md`](watch-mode-design.md) 第 14.2.1 节。
+
+2026-12-11 判定：1–7 项均满足（R-06 固定盘读卡器不在最低条件内，标为
+BLOCKED）；本轮回归结论为 `DONE`。
 
 如果 Windows 无法访问 NAS，则上传、账本、空卡完整同步、锁冲突等依赖 NAS 的
 项目必须标记为 `BLOCKED`，不能把回归验收标成 `DONE`。可以先用模拟卡和

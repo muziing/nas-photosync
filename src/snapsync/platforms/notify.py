@@ -275,6 +275,11 @@ class DesktopNotifier:
         return "\n".join(
             [
                 "$ErrorActionPreference = 'Stop'",
+                # Windows 11 对未注册 AUMID 的 Toast 会静默丢弃（Show 仍返回成功），
+                # 先确认 AUMID 已出现在开始菜单应用列表，否则以非零退出触发气泡回退。
+                "$appId = 'SnapSync'",
+                "$registered = Get-StartApps | Where-Object { $_.AppID -eq $appId }",
+                "if (-not $registered) { exit 3 }",
                 (
                     "[Windows.UI.Notifications.ToastNotificationManager, "
                     "Windows.UI.Notifications, ContentType = WindowsRuntime] "

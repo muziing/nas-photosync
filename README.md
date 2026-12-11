@@ -54,9 +54,9 @@ SD 卡槽和任意 USB 读卡器都可以使用。
 | 操作锁冲突警告 | ✅ 已实机验证 |
 | Linux 桌面声音与系统通知 | ✅ 实机验证（watch 与 udev 登录态） |
 | udev 服务下的声音与通知 | ✅ 已实机验证（用户登录状态） |
-| Windows `watch` | ⚠️ 历史已验证（2026-12-06，重构前），重构后待回归 |
-| Windows 桌面通知 | ⏳ 待实机验证（PowerShell Toast / 气泡回退） |
-| 真实 RAW-only 卡 | ⏳ 待实机验证 |
+| Windows `watch` | ✅ 已实机验证（2026-12-11，Python 3.14；内置与 USB 读卡器，1790 张真实上传） |
+| Windows 桌面通知 | ✅ 已实机验证（2026-12-11；未注册 AUMID 时自动回退气泡，中文/多行/特殊字符正常） |
+| 真实 RAW-only 卡 | ⏳ 待实机验证（本轮真实卡含 18 个 NEF，随 JPG 一并上传成功） |
 | 多张相机卡同时插入告警 | ⏳ 待实机验证 |
 | 多卡队列 | ⏳ 下一阶段，未实现 |
 
@@ -455,8 +455,8 @@ snapsync watch --config ~/snapsync.yaml
 `watch` 模式的功能设计、平台差异、失败处理与验收记录见
 [`docs/watch-mode-design.md`](docs/watch-mode-design.md)。
 
-Windows 实机验收的完整步骤、测试配置模板、逐项判定标准与**当前批量回归
-清单**见 [`docs/windows-test-plan.md`](docs/windows-test-plan.md) 第 0 节。
+Windows 实机验收的完整步骤、测试配置模板、逐项判定标准与**2026-12-11
+回归结果**见 [`docs/windows-test-plan.md`](docs/windows-test-plan.md) 第 0、8 节。
 
 #### 退出码
 
@@ -569,9 +569,10 @@ sudo scripts/uninstall-timers.sh
 - 成功、失败、无新照片会显示不同文案；失败使用 `critical` 紧急度并带原因；
 - `notify_ejected`：同步结束且实际卸载 SD 卡后通知，并提示可通过
   `storage.eject_after_sync: "never"` 或 `--no-eject` 保留卡片；
-- Windows `watch` 同样使用这些开关，通过 PowerShell Toast（失败时回退
-  气泡通知）发送，不依赖 Linux 的 D-Bus；Windows 不会自动卸载卡片，
-  因此不会出现卸载通知；
+- Windows `watch` 同样使用这些开关，通过 PowerShell Toast 发送；若 SnapSync
+  的 AUMID 未注册（未创建开始菜单快捷方式），Windows 11 会静默丢弃 Toast，
+  程序会自动回退为气泡通知（系统里显示为“Windows PowerShell 5.1”），
+  不依赖 Linux 的 D-Bus；Windows 不会自动卸载卡片，因此不会出现卸载通知；
 - `watch` 预检失败（缺少 OpenSSH、配置/参数错误）和等待超时会额外发送
   通知，同样受 `notifications.mode` 控制；Ctrl+C 不发送。
 - 普通 U 盘等良性跳过不会发送通知。

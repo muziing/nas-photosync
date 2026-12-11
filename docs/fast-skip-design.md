@@ -1,8 +1,8 @@
 # SnapSync 已知照片快速跳过设计
 
 > 文档类型：功能设计
-> 状态：已实现（Linux 实卡验证；Windows 历史已验证，重构后待回归）
-> 最后更新：2026-12-10
+> 状态：已实现（Linux、Windows 均已实机验证）
+> 最后更新：2026-12-11
 > 相关文档：
 > [`README.md`](../README.md)（用户命令与配置）、
 > [`docs/README.md`](README.md)（文档索引）、
@@ -384,10 +384,12 @@ P_miss ≈ p_name × p_size × p_time
 - 滚动校验 50 张，全部一致；
 - 全量模式、dry-run、跨卡隔离、退化回退、清单损坏恢复均有测试。
 
+- Windows 实机验证（2026-12-11）：真实卡 1790 张，二次运行 L0 命中 1790，
+  候选 0，滚动校验 50 张一致；见
+  [`docs/watch-mode-design.md`](watch-mode-design.md) 第 14.2.1 节。
+
 仍待补充：
 
-- Windows 重构后回归验收（2026-12-06 的历史验收结果见
-  [`docs/watch-mode-design.md`](watch-mode-design.md) 第 14.2 节）；
 - RAW 或固定大小格式的专门策略；
 - 更细的阶段计时和长期性能基线；
 - 如果未来多机共享清单，需要重新评估 mtime/快速指纹的取舍。

@@ -209,6 +209,10 @@ class TestWindowsNotify:
         assert "powershell.exe" in argv[0]
         script = decode_powershell(argv)
         assert "CreateToastNotifier('SnapSync')" in script
+        # 未注册 AUMID 的 Toast 会被 Windows 静默丢弃，发送前必须先检查
+        assert "Get-StartApps" in script
+        assert "$appId" in script
+        assert "exit 3" in script
 
         xml = embedded_base64(script)[0]
         assert "同步完成" in xml

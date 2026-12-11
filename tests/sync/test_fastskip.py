@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from datetime import datetime
 from pathlib import Path
 
@@ -23,6 +24,11 @@ CARD_ID = "linux-uuid:test-card"
 HASH_A = "a" * 64
 HASH_B = "b" * 64
 EXIF = "2026-12-01T17:12:30"
+
+
+def relkey(relpath: str) -> str:
+    """返回当前平台的清单相对路径键（Windows 统一小写）"""
+    return relpath.lower() if sys.platform == "win32" else relpath
 
 
 def make_photo(
@@ -160,7 +166,8 @@ class TestHelpers:
         """相对路径使用 POSIX 风格"""
         mount = tmp_path / "sd"
         photo = make_photo(mount, "DSC_0001.JPG")
-        assert normalize_relpath(photo.path, mount) == "DCIM/100NZ502/DSC_0001.JPG"
+        expected = relkey("DCIM/100NZ502/DSC_0001.JPG")
+        assert normalize_relpath(photo.path, mount) == expected
 
     def test_photo_mtime_ns_fallback(self, tmp_path):
         """缺少纳秒字段时从浮点时间回退"""
@@ -183,7 +190,7 @@ class TestClassify:
         store = make_store(tmp_path)
         add_entry(
             store,
-            "DCIM/100NZ502/DSC_0001.JPG",
+            relkey("DCIM/100NZ502/DSC_0001.JPG"),
             size=photo.size,
             mtime_ns=photo_mtime_ns(photo),
         )
@@ -211,7 +218,7 @@ class TestClassify:
         store = make_store(tmp_path)
         add_entry(
             store,
-            "DCIM/100NZ502/DSC_0001.JPG",
+            relkey("DCIM/100NZ502/DSC_0001.JPG"),
             size=photo.size,
             mtime_ns=photo_mtime_ns(photo),
         )
@@ -243,7 +250,7 @@ class TestClassify:
         store = make_store(tmp_path)
         add_entry(
             store,
-            "DCIM/100NZ502/DSC_0001.JPG",
+            relkey("DCIM/100NZ502/DSC_0001.JPG"),
             size=photo.size,
             mtime_ns=9999,
         )
@@ -273,7 +280,7 @@ class TestClassify:
         store = make_store(tmp_path)
         add_card(store, card_b)
         # 卡 A 上有同一 basename 的旧内容
-        add_entry(store, "DCIM/100NZ502/DSC_0001.JPG", content_hash=HASH_A)
+        add_entry(store, relkey("DCIM/100NZ502/DSC_0001.JPG"), content_hash=HASH_A)
         # 卡 B 上只有一个无关文件，保证 EXIF 健康检查可用
         add_entry(
             store,
@@ -308,7 +315,7 @@ class TestClassify:
         mount = tmp_path / "sd"
         photo = make_photo(mount, "DSC_0001.JPG", subdir="DCIM/101NZ502")
         store = make_store(tmp_path)
-        add_entry(store, "DCIM/100NZ502/DSC_0001.JPG", mtime_ns=9999)
+        add_entry(store, relkey("DCIM/100NZ502/DSC_0001.JPG"), mtime_ns=9999)
 
         plan = classify_photos(
             [photo],
@@ -337,7 +344,7 @@ class TestClassify:
             mtime_ns=1001,
         )
         store = make_store(tmp_path)
-        add_entry(store, "DCIM/100NZ502/DSC_0001.JPG", mtime_ns=9999)
+        add_entry(store, relkey("DCIM/100NZ502/DSC_0001.JPG"), mtime_ns=9999)
 
         plan = classify_photos(
             [photo_a, photo_b],
@@ -405,7 +412,7 @@ class TestClassify:
         store = make_store(tmp_path)
         add_entry(
             store,
-            "DCIM/100NZ502/DSC_0001.JPG",
+            relkey("DCIM/100NZ502/DSC_0001.JPG"),
             size=photo.size,
             mtime_ns=photo_mtime_ns(photo),
         )
@@ -464,7 +471,7 @@ class TestClassify:
         store = make_store(tmp_path)
         add_entry(
             store,
-            "DCIM/100NZ502/DSC_0001.JPG",
+            relkey("DCIM/100NZ502/DSC_0001.JPG"),
             size=photo.size,
             mtime_ns=photo_mtime_ns(photo),
             verified_ts=None,
@@ -634,9 +641,9 @@ class TestClassifyEdgeBranches:
 
     def test_normalize_relpath_outside_mount(self, tmp_path):
         """照片不在挂载点下时只保留文件名"""
-        assert (
-            normalize_relpath(tmp_path / "other" / "a.JPG", tmp_path / "sd") == "a.JPG"
-        )
+        assert normalize_relpath(
+            tmp_path / "other" / "a.JPG", tmp_path / "sd"
+        ) == relkey("a.JPG")
 
     def test_parse_ledger_exif_invalid(self):
         assert _parse_ledger_exif("invalid") is None
@@ -648,7 +655,7 @@ class TestClassifyEdgeBranches:
         store = make_store(tmp_path)
         add_entry(
             store,
-            "DCIM/100NZ502/DSC_0001.JPG",
+            relkey("DCIM/100NZ502/DSC_0001.JPG"),
             size=photo.size,
             mtime_ns=photo_mtime_ns(photo),
         )
@@ -695,7 +702,7 @@ class TestClassifyEdgeBranches:
         store = make_store(tmp_path)
         add_entry(
             store,
-            "DCIM/100NZ502/DSC_0001.JPG",
+            relkey("DCIM/100NZ502/DSC_0001.JPG"),
             size=100,
             mtime_ns=photo_mtime_ns(photo),
         )
@@ -720,7 +727,7 @@ class TestClassifyEdgeBranches:
         mount = tmp_path / "sd"
         photo = make_photo(mount, "DSC_0001.JPG", subdir="DCIM/101NZ502")
         store = make_store(tmp_path)
-        add_entry(store, "DCIM/100NZ502/DSC_0001.JPG", mtime_ns=9999)
+        add_entry(store, relkey("DCIM/100NZ502/DSC_0001.JPG"), mtime_ns=9999)
 
         plan = classify_photos(
             [photo],
@@ -742,7 +749,7 @@ class TestClassifyEdgeBranches:
         mount = tmp_path / "sd"
         photo = make_photo(mount, "DSC_0001.JPG", subdir="DCIM/101NZ502")
         store = make_store(tmp_path)
-        add_entry(store, "DCIM/100NZ502/DSC_0001.JPG", mtime_ns=9999)
+        add_entry(store, relkey("DCIM/100NZ502/DSC_0001.JPG"), mtime_ns=9999)
 
         plan = classify_photos(
             [photo],
@@ -764,7 +771,7 @@ class TestClassifyEdgeBranches:
         mount = tmp_path / "sd"
         photo = make_photo(mount, "DSC_0001.JPG", subdir="DCIM/101NZ502")
         store = make_store(tmp_path)
-        add_entry(store, "DCIM/100NZ502/DSC_0001.JPG", mtime_ns=9999)
+        add_entry(store, relkey("DCIM/100NZ502/DSC_0001.JPG"), mtime_ns=9999)
 
         plan = classify_photos(
             [photo],
@@ -788,7 +795,7 @@ class TestClassifyEdgeBranches:
         store = make_store(tmp_path)
         add_entry(
             store,
-            "DCIM/100NZ502/DSC_0001.JPG",
+            relkey("DCIM/100NZ502/DSC_0001.JPG"),
             size=photo.size,
             mtime_ns=photo_mtime_ns(photo),
             verified_ts=None,

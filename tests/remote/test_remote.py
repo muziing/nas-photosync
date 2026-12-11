@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import sys
 from pathlib import Path
 from unittest.mock import patch
 
@@ -205,7 +206,8 @@ class TestLocalBackendEdges:
 
     def test_run_shell_success_and_failure(self, tmp_path):
         backend = LocalBackend(tmp_path / "nas")
-        assert backend.run_shell("printf hello") == "hello"
+        probe = "echo hello" if sys.platform == "win32" else "printf hello"
+        assert backend.run_shell(probe).strip() == "hello"
 
         with pytest.raises(RuntimeError, match="本地命令失败"):
             backend.run_shell("exit 3")

@@ -2,7 +2,7 @@
 
 > 文档类型：功能设计
 > 状态：已实现（Linux 识别、udev、U 盘、卸载、快速跳过已验收；Windows
-> `watch` 历史已验证，重构后待回归；RAW-only、多卡告警待验收）
+> `watch` 与两种读卡器已于 2026-12-11 回归；RAW-only、多卡告警待验收）
 > 最后更新：2026-12-11
 > 适用平台：Linux（udev 自动触发 + `watch`）、Windows（仅 `watch`）
 > 相关文档：
@@ -32,9 +32,9 @@
 > - Linux 内置 mmc 读卡器已用当前 Nikon 卡验证：strict 通过，扫描 559 张 JPG；
 > - 普通 U 盘、空 `DCIM`、只有 `notes.txt` 的 DCF 目录已在单元测试中验证拒绝；
 > - USB 读卡器已实机验证（同一张 Nikon 卡，sda1/usb，strict 通过）；
-> - Windows BusType 代码已实现；Windows `watch` 于 2026-12-06 历史验收，
->   重构后待回归，详见
->   [`docs/watch-mode-design.md`](watch-mode-design.md) 第 14.2 节；
+> - Windows BusType 代码已实现；Windows `watch` 于 2026-12-11 完成当前版本回归，
+>   详见
+>   [`docs/watch-mode-design.md`](watch-mode-design.md) 第 14.2.1 节；
 > - 普通 U 盘已实机验收：两个分区均 no_dcim 拒绝，udev 服务退出 0；
 > - USB 读卡器重新插入后 udev 自动触发成功，strict 识别、快速跳过、
 >   `udisksctl -b` 卸载均正常。
@@ -1733,10 +1733,10 @@ U 盘：
 
 | 编号 | 待验证项 | 当前状态 | 备注 |
 |---|---|---|---|
-| P-01 | Windows 内置读卡器 | 历史已验证，重构后待回归 | 2026-12-06 Windows `watch` 验收；见 [`watch-mode-design.md`](watch-mode-design.md) 第 14.2 节 |
-| P-02 | Windows USB 读卡器 | 历史已验证，重构后待回归 | 同上 |
-| P-03 | Windows U 盘拒绝 | 历史已验证，重构后待回归 | 同上 |
-| P-04 | 真实 RAW-only 卡 | 未实机验证 | 单元测试覆盖 NEF/RAW 降级，但无真实 RAW 卡 |
+| P-01 | Windows 内置读卡器 | 已实机验证（2026-12-11） | SDXC / BusType SD，自动枚举 `E:\`，真实上传成功；见 [`watch-mode-design.md`](watch-mode-design.md) 14.2.1 |
+| P-02 | Windows USB 读卡器 | 已实机验证（2026-12-11） | 1790 张 / 15.9 GiB 上传成功 |
+| P-03 | Windows U 盘拒绝 | 已实机验证（2026-12-11） | 模拟 U 盘目录退出 3，未识别为相机卡 |
+| P-04 | 真实 RAW-only 卡 | 未实机验证 | 本轮真实卡含 18 个 NEF，随 JPG 上传成功；仍无 RAW-only 卡 |
 | P-05 | 多张相机卡同时插入 | 未实机验证 | 当前单卡；需第二张卡验证“只处理第一张 + WARNING” |
 | P-06 | 多卡队列 | 未实现 | 见 [`multi-card-queue-design.md`](multi-card-queue-design.md) |
 
@@ -1746,13 +1746,15 @@ U 盘：
 - 手机卡如果使用 DCF 结构且带 EXIF，可能被识别；
 - 普通 U 盘也会触发 udev 服务，但会被静默拒绝；
 - `storage.eject_after_sync: auto` 成功后卡片会卸载，继续使用需重新插拔或 `udisksctl mount`；
-- Windows 的 BusType 逻辑在 2026-12-06 做过历史实机验收，但 2026-12-09
-  重构后尚未回归，不能据此认为当前版本已在 Windows 实机通过。
+- Windows 的 BusType 逻辑已在 2026-12-11 用内置 SDXC 与 USB 读卡器实机验证；
+  固定盘读卡器（BusType 读取失败）仍无硬件验证。
 
 ### 18.5 当前机器状态
 
 ```text
-USB 读卡器：已插入
-sda1：已由 SnapSync 自动卸载
-U 盘：已拔出
+内置读卡器：SDXC（BayHubTech，BusType SD），E:\ 已挂载
+测试卡：64GB exFAT，1790 个媒体文件（1772 JPG + 18 NEF），15.9 GiB
+USB 读卡器：已拔出
+U 盘：未插入
+NAS 测试目录：/volume1/.snapsync/win-e2e（1797 条照片/账本）
 ```

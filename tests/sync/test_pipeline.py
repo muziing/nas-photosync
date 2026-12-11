@@ -24,6 +24,7 @@ from snapsync.remote.uploader import UploadResult
 from snapsync.storage.ledger_store import LedgerStore
 from snapsync.storage.manifest import CardRecord, ManifestEntry, ManifestStore
 from snapsync.sync.cache import CachedPhoto
+from snapsync.sync.fastskip import normalize_relpath
 
 
 def h(value: str) -> str:
@@ -232,7 +233,7 @@ class TestRun:
         manifest.upsert_entry(
             ManifestEntry(
                 card_id="linux-uuid:test-card",
-                relpath="DCIM/100NZ502/DSC_0001.JPG",
+                relpath=normalize_relpath(photo_path, card_root),
                 size=stat.st_size,
                 mtime_ns=stat.st_mtime_ns,
                 content_hash=content_hash,
@@ -383,7 +384,7 @@ class TestRun:
         manifest = ManifestStore(mock_config.manifest_path)
         entry = manifest.get_entry(
             "linux-uuid:test-card",
-            "DCIM/101NZ502/DSC_0001.JPG",
+            normalize_relpath(photo_path, card_root),
         )
         assert entry is not None
         assert entry.content_hash == content_hash

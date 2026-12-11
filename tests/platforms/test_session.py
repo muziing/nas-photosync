@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 import snapsync.platforms.session as session_module
 from snapsync.platforms.session import detect_desktop_session, session_environment
 
@@ -156,6 +158,8 @@ class TestCurrentUid:
 
     def test_returns_none_when_getuid_raises(self, monkeypatch):
         """getuid 抛出 OSError 时返回 None"""
+        if not hasattr(session_module.os, "getuid"):
+            pytest.skip("当前平台没有 os.getuid")
 
         def broken_getuid() -> int:
             raise OSError("no uid")

@@ -4,11 +4,18 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from snapsync.platforms.cardid import CardIdentity, identify_card
 
 
 class TestIdentifyCard:
     """identify_card 行为测试"""
+
+    @pytest.fixture(autouse=True)
+    def posix_platform(self, monkeypatch):
+        """默认显式测试 Linux 分支；Windows 用例在测试内覆盖"""
+        monkeypatch.setattr("snapsync.platforms.cardid.IS_WINDOWS", False)
 
     def test_missing_mount_point_is_unreliable(self, tmp_path):
         """挂载点不存在时返回不可靠标识"""
@@ -85,7 +92,8 @@ class TestIdentifyCard:
 
     def test_windows_branch_is_selected(self, tmp_path):
         """Windows 平台走卷序列号分支"""
-        mount = tmp_path / "E:"
+        # 任意可存在目录即可；Windows 上不能使用 "E:" 形式的名字
+        mount = tmp_path / "sd"
         mount.mkdir()
         expected = CardIdentity(
             card_id="win-volume:12345678:1024",

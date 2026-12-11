@@ -30,12 +30,12 @@
 | [`development.md`](development.md) | 当前 | 开发流程、代码结构、测试、构建、开发约定 |
 | [`architecture.md`](architecture.md) | 当前 | 包结构、依赖规则、运行时装配 |
 | [`ledger-design.md`](ledger-design.md) | 当前 | 账本数据模型与恢复语义 |
-| [`fast-skip-design.md`](fast-skip-design.md) | 当前（Linux 已实测，Windows 历史已验证、重构后待回归） | 快速跳过算法与边界 |
-| [`card-detection-design.md`](card-detection-design.md) | 当前（含历史迁移记录） | 相机卡识别与自动触发 |
-| [`watch-mode-design.md`](watch-mode-design.md) | 当前 `watch` 流程；Windows 为重构前验收、待回归 | `watch` 生命周期与平台差异 |
-| [`audio-notification-design.md`](audio-notification-design.md) | 当前（Linux 实测通过；Windows 通知待回归；未登录受挂载限制） | 声音与桌面通知设计 |
+| [`fast-skip-design.md`](fast-skip-design.md) | 当前（Linux、Windows 均已实测） | 快速跳过算法与边界 |
+| [`card-detection-design.md`](card-detection-design.md) | 当前（含历史迁移记录；Windows P-01～P-03 已回归） | 相机卡识别与自动触发 |
+| [`watch-mode-design.md`](watch-mode-design.md) | 当前 `watch` 流程；Windows 2026-12-11 已实测 | `watch` 生命周期与平台差异 |
+| [`audio-notification-design.md`](audio-notification-design.md) | 当前（Linux/Windows 均已实测；Windows 通知回退气泡） | 声音与桌面通知设计 |
 | [`multi-card-queue-design.md`](multi-card-queue-design.md) | 草案 | 多卡队列未来设计 |
-| [`windows-test-plan.md`](windows-test-plan.md) | 已执行（重构前），待回归 | 第 0 节批量回归清单、历史验收步骤与记录 |
+| [`windows-test-plan.md`](windows-test-plan.md) | 已执行（2026-12-11 全量回归，R-06 BLOCKED） | 第 0 节清单、第 8 节结果与验收步骤 |
 
 ## 单一事实来源
 
@@ -62,6 +62,8 @@
 - **草案**：尚未实现，不得据此判断当前行为。
 - **历史已验证，重构后待回归**：验收发生在 2026-12-09 重构之前，结论仍
   有参考价值，但重构后需要在目标平台重新确认。
+- **已执行（2026-12-11 全量回归）**：Windows 侧 R-01–R-36 已按当前版本重新
+  执行，结果见 [`windows-test-plan.md`](windows-test-plan.md) 第 8 节。
 - **归档**：过程记录或已被取代的文档，仅用于追溯，不进入主阅读路径。
 
 ## 归档

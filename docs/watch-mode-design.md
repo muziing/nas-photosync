@@ -3,7 +3,7 @@
 > 文档类型：功能设计
 > 状态：当前 `watch` 设计；相机卡识别细节以
 > [`docs/card-detection-design.md`](card-detection-design.md) 为准。
-> Windows 为 2026-12-06 重构前验收，重构后待回归。
+> Windows 已于 2026-12-11 完成当前版本实机回归（见 14.2.1）。
 > 最后更新：2026-12-11
 > 适用平台：普通 Linux 桌面、Windows 10/11
 >
@@ -564,9 +564,8 @@ ruff check / ruff format --check / mypy: 通过
 
 ### 14.2 Windows 实机验收（2026-12-06，重构前）
 
-> 本节记录重构前的 Windows 实机验收结果，仍有参考价值；2026-12-09 重构后
-> 尚未在 Windows 实机回归，不能据此认为当前版本已在 Windows 通过。
-> 回归时请按 [`docs/windows-test-plan.md`](windows-test-plan.md) 重新执行。
+> 本节记录重构前的 Windows 实机验收结果，仅作历史参考；当前版本已在
+> 2026-12-11 重新回归，见 14.2.1。
 
 | 编号 | 场景 | 结果 |
 |---|---|---|
@@ -594,13 +593,42 @@ W-15 补充确认：
 - 真实 `watch` 运行约 3 分钟完成 1564 张照片的扫描与哈希，未产生上传，
   退出 0，`E:` 仍保持挂载。
 
+### 14.2.1 Windows 实机回归（2026-12-11，当前版本）
+
+按 [`docs/windows-test-plan.md`](windows-test-plan.md) 第 0 节 R-01–R-36 执行。
+结论：除 R-06（固定盘读卡器，无硬件，BLOCKED）外全部通过。逐项命令与
+证据见该文档第 8 节。
+
+| 场景 | 结果 |
+|---|---|
+| 自动化测试 | `778 passed, 2 skipped`；ruff check/format、mypy 通过 |
+| 内置读卡器（SDXC，BusType SD） | 自动枚举 `E:\`，上传 1 张临时测试照片，退出 0 |
+| USB 读卡器真实上传 | 1790 张 / 15.9 GiB，1126 秒，成功 1790 / 失败 0 |
+| 同一张卡第二次运行 | L0 trusted=1790，候选 0，滚动校验 50 张一致 |
+| 卡片标识 | `win-volume:da0c005e:63958941696`，内置与 USB 读卡器一致 |
+| 无卡超时 / 预检失败 | 退出 3 / 2，通知均可见 |
+| 操作锁冲突 | WARNING + 退出 1 |
+| NAS 不可达 | 退出 1，`nas_unreachable`，critical 通知可见 |
+| 不自动卸载 | 同步后 `E:` 仍存在 |
+| 声音 | 成功/失败音可听；`auto`/`buzzer` 发声，`desktop`/`off` 静音 |
+| 通知 | 开始/没有新照片/失败/超时/预检均可见 |
+
+本轮发现并修复：
+
+- 20 项测试未适配 Windows 平台语义（`os.getuid`、`printf`、`tmp_path / "E:"`、
+  清单相对路径大小写），已按平台条件修正；
+- 未注册 AUMID 的 Toast 在 Windows 11 上被静默丢弃（PowerShell 退出码仍为 0），
+  现发送前检查开始菜单应用列表，未注册时回退 `NotifyIcon` 气泡。
+
 ### 14.3 验收环境
 
-- Windows 10/11，Python 3.12.10，uv 0.13.13；
-- OpenSSH_for_Windows_9.5p2；
-- NAS 通过局域网 SSH 访问，测试目录与生产目录隔离；
-- 真实 SD 卡 59.6GB，1564 张 JPG；
-- 测试配置、缓存、日志、账本均位于独立测试目录。
+- 2026-12-06：Windows 11，Python 3.12.10，uv 0.13.13，OpenSSH 9.5p2；
+  SD 卡 59.6GB / 1564 张 JPG；
+- 2026-12-11：Windows 11 专业版 10.0.26300，Python 3.14.10，uv 0.13.13，
+  OpenSSH_for_Windows_9.5p2；内置 BayHubTech SDXC（BusType SD）+
+  USB Generic MassStorageClass；SD 卡 64GB exFAT / 1790 个媒体文件
+  （1772 JPG + 18 NEF）/ 15.9 GiB；NAS 为局域网 SSH（非默认端口）；
+- 测试配置、缓存、日志、账本均位于独立测试目录，NAS 使用隔离目录。
 
 详细命令与记录见 [`docs/windows-test-plan.md`](windows-test-plan.md) 和
 [`docs/archive/watch-mode-tracking.md`](archive/watch-mode-tracking.md)。

@@ -1,7 +1,7 @@
 # SnapSync 声音与桌面通知设计
 
 > 文档类型：功能设计
-> 状态：当前（Linux 桌面与 udev 登录态实测通过；Windows 通知待实机验证）
+> 状态：当前（Linux 桌面与 udev 登录态实测通过；Windows 声音与通知 2026-12-11 实机验证）
 > 最后更新：2026-12-11
 > 适用平台：Linux 桌面、无头 Linux、Windows（声音与 watch 通知）
 > 相关文档：
@@ -485,7 +485,7 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 | 插入普通 U 盘 | 不响铃、不通知、不访问 NAS |
 | `udev` 服务、用户已登录 | 声音完整、通知正常、退出码不变 |
 | `udev` 服务、用户未登录且卡未挂载 | 等待约 10 秒后良性退出，无声音/通知 |
-| Windows `watch` 同步成功 | 开始通知 + “同步完成”Toast（失败时回退气泡） |
+| Windows `watch` 同步成功 | 开始通知 + “同步完成”通知（Toast 不可用时回退气泡） |
 | Windows `watch` 无新照片 | 开始通知 + “没有新照片”通知 |
 | Windows 无 PowerShell | 跳过通知并记录一次警告，同步不受影响 |
 | Windows 通知关闭 | 无通知；若 `notify_ejected` 为真也不会有卸载通知（不自动卸载） |
@@ -514,17 +514,25 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 - 未登录桌面插卡：系统未自动挂载，udev 服务等待约 10 秒后良性退出，
   无声音/通知，无 Traceback；这是 Ubuntu 桌面挂载限制，不是反馈模块故障。
 
+2026-12-11 Windows 11（10.0.26300）实机结果：
+
+- `winsound.Beep` 成功/失败音均由现场人员确认可听；
+- `sound.mode` 为 `auto`/`buzzer` 时调用 Beep，`desktop`/`off` 静音；
+  `volume` 0.1 与 0.9 的频率/时长完全一致（Windows Beep 不受该音量影响）；
+- 三类结果通知（开始同步 / 没有新照片 / 同步失败）逐条确认可见；
+- **关键发现：** 未注册 AUMID 的 Toast 会被 Windows 11 静默丢弃，PowerShell
+  退出码仍为 0，导致原回退逻辑不触发。现改为发送前用开始菜单应用列表确认
+  `SnapSync` AUMID 是否注册，未注册时以非零退出触发 `NotifyIcon` 气泡；
+- 回退气泡在系统中显示为“Windows PowerShell 5.1”，中文、多行与 `&<>`
+  均正常显示（截图与人工确认）；
+- 无 PowerShell 时只警告一次，`watch --dry-run` 仍退出 0；
+- 等待超时与预检失败（缺 OpenSSH）通知均可见，退出码分别为 3 与 2。
+
 尚未验证：
 
-- 有蜂鸣器硬件的 `sound.mode: buzzer`；
-- Windows 声音与 Toast 通知的实机回归（`winsound.Beep`、PowerShell）。
-
-Windows 现场验证时还需确认：
-
-- 有蜂鸣器/`winsound.Beep` 时正常发声；
-- `watch` 成功/无新照片时出现开始通知与结果通知；
-- Toast 不可用时能看到气泡回退；
-- 不可用时静默降级，不产生 Traceback，不影响退出码。
+- 有独立蜂鸣器硬件的 `sound.mode: buzzer`（本机 `winsound.Beep` 可听，
+  但未单独确认硬件蜂鸣器路径）；
+- 已注册 AUMID 的 SnapSync Toast（本机未注册，走气泡回退）。
 
 ---
 
@@ -539,6 +547,8 @@ Windows 现场验证时还需确认：
 - [x] 修改 `scripts/snapsync-trigger@.service` 注入会话环境；
 - [x] 增加同步开始与自动卸载通知，支持独立开关；
 - [x] 增加 Windows PowerShell Toast 与气泡通知回退；
+- [x] 2026-12-11 增加 AUMID 注册检测，修复 Toast 静默失败不回退的问题；
+- [x] 2026-12-11 完成 Windows 声音、通知、超时/预检通知实机回归；
 - [x] 增加 `watch` 预检失败与等待超时通知；
 - [x] 更新 `README.md` 配置示例与 FAQ；
 - [x] 更新 `docs/development.md`、`docs/watch-mode-design.md` 平台表；
@@ -563,7 +573,9 @@ Windows 现场验证时还需确认：
 ## 10. 待决问题与后续扩展
 
 - `notifications.timeout_sec` 在 Linux 与 Windows 上都只能近似控制停留时间；
-- Windows Toast 在未注册 AUMID 时可能不可用，因此保留气泡通知回退；
+- Windows Toast 在未注册 AUMID 时会被系统静默丢弃（`Show()` 仍成功），
+  因此发送前检查注册状态并回退气泡；回退气泡在系统中显示为
+  “Windows PowerShell 5.1”，不带 SnapSync 图标；
 - 是否增加 `snapsync feedback-test` 诊断命令，用于现场确认声音/通知是否
   可用；
 - 远距离/无头场景的 ntfy、Webhook 等推送，留待后续设计。
