@@ -12,6 +12,7 @@ SD 卡槽和任意 USB 读卡器都可以使用。
 |---|---|
 | 本文件 | 安装、配置、使用、FAQ |
 | [`docs/development.md`](docs/development.md) | 开发文档与技术手册：开发环境、流水线、扩展、测试、构建 |
+| [`docs/progress.md`](docs/progress.md) | 当前开发进度、待验收/未实现清单与质量指标 |
 | [`docs/README.md`](docs/README.md) | 文档索引与各文档的权威范围 |
 | [`docs/ledger-design.md`](docs/ledger-design.md) | 账本、恢复与定时维护设计 |
 | [`docs/fast-skip-design.md`](docs/fast-skip-design.md) | 已知照片快速跳过设计 |

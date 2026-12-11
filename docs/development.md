@@ -640,6 +640,8 @@ scripts/windows/run-win-smoke.ps1             # 自动化冒烟检查
 [`card-detection-design.md`](card-detection-design.md) 第 18 节；Windows
 `watch` 明细见
 [`watch-mode-design.md`](watch-mode-design.md) 第 14.2 节。
+进度总览、待验收/未实现清单与质量指标见
+[`progress.md`](progress.md)。
 
 ---
 

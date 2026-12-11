@@ -115,6 +115,8 @@ src/snapsync/
 
 ## 3. 依赖方向
 
+### 3.1 目标依赖
+
 ```text
 core
   ↑
@@ -130,7 +132,7 @@ app ────→ 以上全部（组合根）
 cli ────→ app, sync
 ```
 
-约束：
+目标约束：
 
 - `core/` 不导入任何 `snapsync.*` 模块。
 - `storage/` 不导入 `ledger/`、`sync/`、`cli/`。
@@ -140,6 +142,36 @@ cli ────→ app, sync
   `app/runner.py` 与 `app/runtime.py` 完成。
 - `sync/watch.py` 提供 `sync_func` 注入点，测试和未来的多卡队列可替换同步函数。
 - 只有 `app/runtime.py` 可以同时依赖所有组件。
+
+### 3.2 实际依赖审计（2026-12-11）
+
+下表按源码中的实际导入统计，列出与目标方向的偏差。`⚠` 表示待收敛，
+不代表当前不可运行。
+
+| 包 | 实际依赖 | 与目标的偏差 |
+|---|---|---|
+| `core` | 无 | 无，符合目标 |
+| `platforms` | `core` | 无 |
+| `storage` | `core` | 无 |
+| `media` | `device` | ⚠ `media.scanner` 引用 `device.cardcheck.MEDIA_EXTENSIONS` |
+| `device` | `app`、`media` | ⚠ `device.lifecycle` 引用 `app.config.Config`；实际无 `platforms` 依赖 |
+| `remote` | `media` | ⚠ `remote.uploader` 引用 `media.scanner.PhotoFile` |
+| `ledger` | `core`、`media`、`remote`、`storage` | ⚠ 导入功能引用 `media.renamer` / `media.timezone` |
+| `sync` | `app`、`core`、`device`、`ledger`、`media`、`platforms`、`remote`、`storage` | ⚠ `sync.watch` 引用 `app.runner` / `app.runtime`；`sync.pipeline` 等引用 `app.config` |
+| `app` | 以上全部 | 组合根，符合目标 |
+| `cli` | `app`、`core`、`device`、`ledger`、`platforms`、`sync` | ⚠ 部分命令直接依赖 `device` / `ledger` / `platforms`，未完全走 `app` 门面 |
+
+包级互相引用（模块级无导入环）：
+
+- `app ↔ sync`：`app.runner` 调用 `sync.pipeline`，`sync.watch` 又调用
+  `app.runner` / `app.runtime`；
+- `app ↔ device`：`app.runtime` 装配 `SDCardDetector`，`device.lifecycle`
+  引用 `app.config`；
+- `device ↔ media`：`device.cardcheck` 使用 `media.exif` / `media.paths`，
+  `media.scanner` 反向引用 `device.cardcheck`。
+
+这些偏差已登记到 [`progress.md`](progress.md) 第 4.3 节，按“先消除包级环、
+再拆大文件”的顺序处理。
 
 ---
 

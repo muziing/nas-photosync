@@ -173,12 +173,15 @@ def build_sync_deps(config: Config) -> SyncDeps:
     backend = SSHBackend(ssh_config)
 
     def make_store() -> LedgerStore:
+        """延迟创建本地账本缓存"""
         return LedgerStore(config.database["path"])
 
     def make_ledger(store: LedgerStore) -> LedgerClient:
+        """延迟创建 NAS 账本客户端"""
         return LedgerClient(backend, paths, store)
 
     def make_manifest(create: bool) -> ManifestStore | None:
+        """延迟打开卡片清单；``create=False`` 时不存在返回 ``None``"""
         return _open_manifest(config, create=create)
 
     return SyncDeps(

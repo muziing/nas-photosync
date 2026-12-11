@@ -13,6 +13,7 @@
 |---|---|---|
 | 软件用户 | [`../README.md`](../README.md) | 安装、配置、使用、FAQ、退出码 |
 | 开发者 / 维护者 | [`development.md`](development.md) | 开发环境、流水线、扩展方式、测试、构建、约定 |
+| 进度与质量 | [`progress.md`](progress.md) | 当前进度、待验收/未实现清单、覆盖率与架构评估 |
 | 架构与模块 | [`architecture.md`](architecture.md) | 包结构、依赖方向、运行时装配、测试结构 |
 | 数据与恢复设计 | [`ledger-design.md`](ledger-design.md) | 账本、缓存、删除/恢复、对账/审计、多机扩展 |
 | 快速跳过设计 | [`fast-skip-design.md`](fast-skip-design.md) | L0/L1 分类、滚动校验、漏传边界 |
@@ -28,6 +29,7 @@
 |---|---|---|
 | [`../README.md`](../README.md) | 当前 | 用户安装、配置字段、日常命令、FAQ |
 | [`development.md`](development.md) | 当前 | 开发流程、代码结构、测试、构建、开发约定 |
+| [`progress.md`](progress.md) | 当前快照（2026-12-11） | 进度总览、待验收/未实现清单、质量指标、架构评估 |
 | [`architecture.md`](architecture.md) | 当前 | 包结构、依赖规则、运行时装配 |
 | [`ledger-design.md`](ledger-design.md) | 当前 | 账本数据模型与恢复语义 |
 | [`fast-skip-design.md`](fast-skip-design.md) | 当前（Linux、Windows 均已实测） | 快速跳过算法与边界 |
@@ -43,6 +45,7 @@
 |---|---|
 | 安装步骤、配置字段、用户命令、退出码 | [`../README.md`](../README.md) |
 | 开发环境、常用开发命令、扩展步骤 | [`development.md`](development.md) |
+| 当前进度、待验收/未实现清单、质量指标 | [`progress.md`](progress.md) |
 | 包结构与依赖方向 | [`architecture.md`](architecture.md) |
 | 账本事件、状态、恢复与审计语义 | [`ledger-design.md`](ledger-design.md) |
 | 快速跳过判定与校验策略 | [`fast-skip-design.md`](fast-skip-design.md) |
