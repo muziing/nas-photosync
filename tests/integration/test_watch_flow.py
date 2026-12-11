@@ -25,9 +25,9 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 import snapsync.app.runtime as runtime_module
+import snapsync.app.watch as watch
 import snapsync.cli as cli
 import snapsync.platforms.mounts as mounts
-import snapsync.sync.watch as watch
 from snapsync.app.config import Config
 from snapsync.cli.commands.ledger import cmd_status
 from snapsync.device.detector import SDCardDetector
@@ -342,7 +342,7 @@ class TestWatchIntegration:
         monkeypatch.setattr(watch, "_sleep", clock.sleep)
         # 测试机可能插着真实 SD 卡；显式隔离候选挂载点，避免依赖宿主机状态
         monkeypatch.setattr(watch, "list_candidate_mounts", lambda: [])
-        with patch("snapsync.sync.watch.run") as run_mock:
+        with patch("snapsync.app.watch.run") as run_mock:
             assert watch.watch_once(integration_env["config"], timeout=5) == 3
         run_mock.assert_not_called()
         assert clock.sleeps

@@ -12,7 +12,6 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from snapsync.app.config import Config
 from snapsync.media.scanner import PhotoFile
 from snapsync.platforms.cardid import CardIdentity
 from snapsync.storage.manifest import CardRecord, ManifestEntry, ManifestStore
@@ -27,7 +26,7 @@ logger = logging.getLogger(__name__)
 
 
 def _open_manifest(
-    config: Config,
+    manifest_path: Path,
     *,
     create: bool = True,
 ) -> ManifestStore | None:
@@ -37,18 +36,18 @@ def _open_manifest(
     清单不可用时只记录错误并返回 ``None``，调用方自动退回全量哈希。
 
     Args:
-        config: 配置对象
+        manifest_path: 清单数据库路径
         create: 为 ``False`` 时，清单不存在则不创建（供 dry-run 使用）
 
     Returns:
         :class:`ManifestStore` 或 ``None``
     """
-    if not create and not config.manifest_path.exists():
+    if not create and not manifest_path.exists():
         logger.info("dry-run: 清单不存在，按未知卡分类")
         return None
 
     try:
-        return ManifestStore(config.manifest_path)
+        return ManifestStore(manifest_path)
     except Exception as exc:  # noqa: BLE001 - 清单损坏/权限问题不应阻塞同步
         logger.error("清单初始化失败，本次回退全量哈希: %s", exc)
         return None

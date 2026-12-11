@@ -13,8 +13,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from typing import Any, Protocol
 
-from snapsync.app.config import Config
 from snapsync.core.events import utc_now_iso
 from snapsync.core.results import SyncResult, SyncStatus
 from snapsync.device.cardcheck import POLICY_BALANCED
@@ -66,6 +66,40 @@ class SyncRequest:
     dry_run: bool = False
 
 
+class PipelineConfig(Protocol):
+    """
+    同步流水线所需的配置视图
+
+    流水线只读取少量字段；用 Protocol 声明消费方接口，避免 ``sync`` 包
+    反向依赖 ``app.config``。
+    """
+
+    @property
+    def fast_skip_known(self) -> str:
+        """快速跳过模式，``auto`` 表示启用"""
+        ...
+
+    @property
+    def full_hash_interval_days(self) -> int:
+        """全量哈希提醒间隔天数"""
+        ...
+
+    @property
+    def verify_sample(self) -> int:
+        """默认滚动校验数量"""
+        ...
+
+    @property
+    def performance(self) -> dict[str, Any]:
+        """性能与缓存配置"""
+        ...
+
+    @property
+    def eject_after_sync(self) -> str:
+        """同步后卸载策略"""
+        ...
+
+
 @dataclass(frozen=True)
 class SyncDeps:
     """同步流水线依赖
@@ -74,7 +108,7 @@ class SyncDeps:
     通过工厂延迟创建，保持 udev 非相机卡的快速退出行为。
     """
 
-    config: Config
+    config: PipelineConfig
     detector: SDCardDetector
     scanner: PhotoScanner
     uploader: NASUploader
@@ -93,6 +127,7 @@ class SyncPipeline:
     """单张相机卡的同步流水线"""
 
     def __init__(self, deps: SyncDeps) -> None:
+        """保存注入依赖并初始化每次运行的状态"""
         self.deps = deps
         self._request: SyncRequest | None = None
         self._detected_mount: Path | None = None
@@ -134,7 +169,7 @@ class SyncPipeline:
             # 无论从哪个分支退出，只要已识别到相机卡就按策略卸载
             if self._detected_mount is not None and not request.dry_run:
                 ejected = _maybe_eject_card(
-                    self.deps.config,
+                    self.deps.config.eject_after_sync,
                     self.deps.detector,
                     self._detected_mount,
                 )

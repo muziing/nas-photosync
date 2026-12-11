@@ -343,7 +343,7 @@ class Feedback:
   return result
   ```
 
-- `sync/watch.py`：
+- `app/watch.py`：
   - 预检失败（退出码 2）与等待超时（退出码 3）发送通知，受
     `notifications.mode` 控制；
   - 通过 `notify_func` 注入点保持可测试，与现有 `sync_func` 风格一致；

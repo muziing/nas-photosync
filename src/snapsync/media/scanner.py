@@ -12,8 +12,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from snapsync.device.cardcheck import MEDIA_EXTENSIONS
 from snapsync.media import exif
+from snapsync.media.formats import MEDIA_EXTENSIONS
 from snapsync.media.paths import find_casefold_child
 
 logger = logging.getLogger(__name__)

@@ -151,7 +151,8 @@ src/snapsync/
 │   ├── config.py               # 配置加载、默认值、校验与路径派生
 │   ├── logging.py              # 控制台与滚动文件日志
 │   ├── runtime.py              # 唯一组件装配点
-│   └── runner.py               # run() 公共门面
+│   ├── runner.py               # run() 公共门面
+│   └── watch.py                # watch 单次流程（等待、锁、通知）
 │
 ├── cli/                        # 用户接口层
 │   ├── __init__.py             # main() 与命令分发
@@ -186,6 +187,7 @@ src/snapsync/
 │   ├── exif.py                 # EXIF 时间/型号/GPS 解析
 │   ├── paths.py                # 大小写不敏感路径查找
 │   ├── scanner.py              # 扫描、哈希、EXIF enrich
+│   ├── formats.py              # JPG/RAW/辅助扩展名常量
 │   ├── renamer.py              # 重命名与原始文件名提取
 │   └── timezone.py             # 时区推断
 │
@@ -206,8 +208,7 @@ src/snapsync/
     ├── batch.py                # 去重、时区、事件、批次上传
     ├── manifest_sync.py        # 扫描结果→清单写入策略
     ├── fastskip.py             # 已知照片快速跳过分类
-    ├── cache.py                # 本地 SSD 缓存
-    └── watch.py                # watch 单次流程
+    └── cache.py                # 本地 SSD 缓存
 ```
 
 完整的模块职责和依赖约束见 [`architecture.md`](architecture.md)。
@@ -226,16 +227,18 @@ remote ─→ core
 ledger ─→ core, storage, remote
 sync ───→ core, platforms, media, device, storage, remote, ledger
 app ────→ 以上全部（组合根）
-cli ────→ app, sync
+cli ────→ app
 ```
 
 必须遵守：
 
 - `core/` 不导入任何 `snapsync.*` 模块。
 - `storage/` 不导入 `ledger/`、`sync/`、`cli/`。
-- `media/` 不导入 `device/`。
+- `media/` 不导入 `device/`；扩展名常量统一放在 `media/formats.py`。
+- `sync/` 不导入 `app/`；`watch` 编排属于 `app/watch.py`。
+- `device/` 不导入 `app/`；卸载策略由调用方以字符串传入。
 - `sync/pipeline.py` 不创建配置、不初始化日志、不装配真实组件。
-- 只有 `app/runtime.py` 可以同时依赖所有组件。
+- `app/runtime.py` 是唯一同时依赖所有组件的装配点。
 - 新增平台差异放到 `platforms/`，不要在 `sync/` 里直接判断 `sys.platform`。
 - 新增 EXIF/GPS 解析放到 `media/exif.py`。
 - 新增本地 SQLite 存储使用 `storage/sqlite.connect()`，不要重复 PRAGMA。

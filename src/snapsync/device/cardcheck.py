@@ -28,6 +28,12 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from snapsync.media.exif import ExifInfo, read_exif_info
+from snapsync.media.formats import (
+    AUXILIARY_EXTENSIONS,
+    JPG_EXTENSIONS,
+    MEDIA_EXTENSIONS,
+    RAW_EXTENSIONS,
+)
 from snapsync.media.paths import find_casefold_child
 
 logger = logging.getLogger(__name__)
@@ -36,47 +42,6 @@ logger = logging.getLogger(__name__)
 POLICY_STRICT = "strict"
 POLICY_BALANCED = "balanced"
 POLICY_MANUAL = "manual"
-
-# JPG 与 RAW 扩展名，全部使用小写比较
-JPG_EXTENSIONS = frozenset({".jpg", ".jpeg", ".jpe"})
-RAW_EXTENSIONS = frozenset(
-    {
-        ".nef",
-        ".nrw",
-        ".cr2",
-        ".cr3",
-        ".crw",
-        ".arw",
-        ".srf",
-        ".sr2",
-        ".orf",
-        ".rw2",
-        ".raw",
-        ".raf",
-        ".pef",
-        ".dng",
-        ".srw",
-        ".x3f",
-        ".3fr",
-        ".fff",
-        ".iiq",
-        ".mrw",
-        ".rwl",
-        ".erf",
-        ".mef",
-        ".mos",
-        ".kdc",
-        ".dcr",
-        ".bay",
-    }
-)
-MEDIA_EXTENSIONS = JPG_EXTENSIONS | RAW_EXTENSIONS
-
-# 相机在 DCF 目录中可能生成的辅助文件；空卡识别时允许这些文件存在，
-# 避免把只有 notes.txt 等任意文件的普通 U 盘当成空相机卡。
-AUXILIARY_EXTENSIONS = frozenset(
-    {".dat", ".bin", ".log", ".mrk", ".idx", ".db", ".xml", ".thm"}
-)
 
 # DCF 目录名：3 位数字 + 5 位字母/数字/下划线。实际相机通常使用大写，
 # 但 FAT/exFAT 大小写不敏感，这里容忍小写。

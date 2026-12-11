@@ -182,7 +182,7 @@ def build_sync_deps(config: Config) -> SyncDeps:
 
     def make_manifest(create: bool) -> ManifestStore | None:
         """延迟打开卡片清单；``create=False`` 时不存在返回 ``None``"""
-        return _open_manifest(config, create=create)
+        return _open_manifest(config.manifest_path, create=create)
 
     return SyncDeps(
         config=config,

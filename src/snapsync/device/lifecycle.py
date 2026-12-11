@@ -10,7 +10,6 @@ import logging
 import time
 from pathlib import Path
 
-from snapsync.app.config import Config
 from snapsync.device.detector import SDCardDetector
 
 logger = logging.getLogger(__name__)
@@ -47,12 +46,12 @@ def _find_mount_point_with_retry(
 
 
 def _maybe_eject_card(
-    config: Config,
+    policy: str,
     detector: SDCardDetector,
     mount_point: Path,
 ) -> bool:
     """
-    按配置尝试卸载 SD 卡
+    按策略尝试卸载 SD 卡
 
     卸载失败只记录日志，不影响同步结果。策略语义：
 
@@ -61,14 +60,13 @@ def _maybe_eject_card(
     - ``always``：按平台能力尝试，POSIX 允许回退到 ``sudo umount``。
 
     Args:
-        config: 配置对象
+        policy: 卸载策略；由调用方从配置或命令行覆盖中解析
         detector: SD 卡检测器
         mount_point: 需要卸载的挂载点
 
     Returns:
         ``True`` 表示实际执行了卸载；``False`` 表示未卸载或卸载失败
     """
-    policy = config.eject_after_sync
     if policy == "never":
         logger.info("配置禁止同步后卸载 SD 卡: %s", mount_point)
         return False

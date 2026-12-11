@@ -7,7 +7,6 @@ from __future__ import annotations
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from snapsync.app.config import Config
 from snapsync.media.scanner import PhotoFile
 from snapsync.platforms.cardid import CardIdentity
 from snapsync.storage.manifest import CardRecord, ManifestEntry
@@ -84,17 +83,16 @@ class TestManifestWriters:
         """dry-run 不创建清单；损坏清单回退 None"""
         import logging
 
-        config = Config(config_path=str(tmp_path / "config.yaml"))
-        config._config["database"]["manifest_path"] = str(tmp_path / "manifest.db")
+        manifest_path = tmp_path / "manifest.db"
 
-        assert _open_manifest(config, create=False) is None
+        assert _open_manifest(manifest_path, create=False) is None
 
         with patch(
             "snapsync.sync.manifest_sync.ManifestStore",
             side_effect=RuntimeError("cannot open"),
         ):
             with caplog.at_level(logging.ERROR):
-                assert _open_manifest(config, create=True) is None
+                assert _open_manifest(manifest_path, create=True) is None
 
         assert "清单初始化失败" in caplog.text
 

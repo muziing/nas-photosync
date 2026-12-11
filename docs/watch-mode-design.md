@@ -226,7 +226,7 @@ storage:
 
 | 模块 | 职责 |
 |---|---|
-| `src/snapsync/sync/watch.py` | 单次等待、稳定确认、锁获取、调用同步、返回退出码 |
+| `src/snapsync/app/watch.py` | 单次等待、稳定确认、锁获取、调用同步、返回退出码 |
 | `src/snapsync/platforms/mounts.py` | Linux / Windows 候选挂载点发现 |
 | `src/snapsync/device/detector.py` + `device/cardcheck.py` | 相机卡识别、平台挂载/卸载能力 |
 | `src/snapsync/core/results.py` | `SyncStatus` 与 `SyncResult`，统一结果和退出码 |
@@ -243,7 +243,7 @@ storage:
 
 ```text
 cli/commands/sync.cmd_watch
-  └─ sync/watch.watch_once
+  └─ app/watch.watch_once
        ├─ app/config.Config.watch_settings
        ├─ platforms/mounts.list_candidate_mounts
        ├─ device/detector.SDCardDetector

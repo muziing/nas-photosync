@@ -27,7 +27,7 @@
 >
 > - 已新增 `src/snapsync/device/cardcheck.py`，实现 DCF/JPG/RAW/EXIF 识别；
 > - `device/detector.py`、`media/scanner.py`、`app/config.py`、
->   `platforms/mounts.py`、`app/runner.py`、`sync/watch.py`、`cli/`
+>   `platforms/mounts.py`、`app/runner.py`、`app/watch.py`、`cli/`
 >   已完成对应改造；
 > - Linux 内置 mmc 读卡器已用当前 Nikon 卡验证：strict 通过，扫描 559 张 JPG；
 > - 普通 U 盘、空 `DCIM`、只有 `notes.txt` 的 DCF 目录已在单元测试中验证拒绝；
@@ -1648,7 +1648,7 @@ USB udev：ID_BUS=usb, ID_FS_TYPE=exfat
 | `src/snapsync/platforms/mounts.py` | 卷枚举，Linux/Windows 平台分支 |
 | `src/snapsync/app/config.py` | 配置默认值、`storage.eject_after_sync` 等校验 |
 | `src/snapsync/sync/pipeline.py` | 本地识别提前、非相机卡静默处理 |
-| `src/snapsync/sync/watch.py` | balanced 识别、缓存、U 盘忽略、单卡处理 |
+| `src/snapsync/app/watch.py` | balanced 识别、缓存、U 盘忽略、单卡处理 |
 | `src/snapsync/cli/` | `sync --mount-point`、`inspect`、`--udev` |
 | `scripts/99-snapsync.rules` | 宽匹配 mmc/USB/ID_DRIVE_FLASH_SD |
 | `scripts/snapsync-trigger@.service` | udev 触发服务模板 |

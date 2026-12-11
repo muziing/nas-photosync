@@ -86,7 +86,7 @@ Linux 与 Windows 均已完成真实相机卡上传验证；当前剩余工作�
 
 | 指标 | Linux | Windows |
 |---|---|---|
-| pytest | 786 passed，3 skipped | 778 passed，2 skipped |
+| pytest | 788 passed，3 skipped | 778 passed，2 skipped（回归基线） |
 | 行覆盖率 | 99.98% | 以 Windows 回归记录为准 |
 | 分支覆盖率 | 99.87% | 未单独统计 |
 | 跳过原因 | 3 项 `msvcrt` 字节范围锁，仅 Windows 可跑 | 2 项 POSIX 专属用例 |
@@ -123,13 +123,13 @@ Windows 可用独立任务跑仅 Windows 用例。
 | `core` | 3 | 270 | 无 |
 | `platforms` | 9 | 1973 | `core` |
 | `storage` | 4 | 1076 | `core` |
-| `media` | 6 | 862 | `device` |
-| `device` | 4 | 857 | `app`、`media` |
+| `media` | 7 | 911 | 无 |
+| `device` | 4 | 820 | `media` |
 | `remote` | 2 | 901 | `media` |
 | `ledger` | 2 | 541 | `core`、`media`、`remote`、`storage` |
-| `sync` | 7 | 2362 | `app`、`core`、`device`、`ledger`、`media`、`platforms`、`remote`、`storage` |
-| `app` | 5 | 1021 | 以上全部（组合根） |
-| `cli` | 8 | 873 | `app`、`core`、`device`、`ledger`、`platforms`、`sync` |
+| `sync` | 6 | 1940 | `core`、`device`、`ledger`、`media`、`platforms`、`remote`、`storage` |
+| `app` | 6 | 1480 | 以上全部（组合根） |
+| `cli` | 8 | 873 | `app`、`core`、`device`、`ledger`、`platforms` |
 
 ### 4.2 做得好的地方
 
@@ -137,24 +137,32 @@ Windows 可用独立任务跑仅 Windows 用例。
 - `SyncDeps` 工厂注入、`watch_once(sync_func=...)` 注入点、`RemoteBackend`
   抽象，使主流程可替换、可测试；
 - 测试目录与源码包镜像，单元测试与 10 个集成测试分层清楚；
-- 52 个源码模块全部有模块级中文 docstring；
+- 53 个源码模块全部有模块级中文 docstring；
 - 所有函数参数与返回值都有类型注解，`mypy --strict` 通过。
 
 ### 4.3 需要收敛的耦合
 
+2026-12-11 已消除三个包级环：
+
+- `app ↔ sync`：`watch` 编排上移到 `app/watch.py`；`sync` 通过
+  `PipelineConfig` Protocol 读取配置，不再引用 `app`；
+- `app ↔ device`：`device.lifecycle._maybe_eject_card()` 改为接收卸载
+  策略字符串，不再引用 `app.config`；
+- `device ↔ media`：扩展名常量集中到 `media/formats.py`，`media` 不再
+  引用 `device`。
+
+当前仍存在的单向跨层依赖：
+
 | 问题 | 影响 | 建议 |
 |---|---|---|
-| `app ↔ sync` 包级互相引用（`sync.watch` → `app.runner/runtime`，`sync.pipeline` → `app.config`） | 同步引擎无法脱离应用层复用；多卡编排会加深耦合 | 把 `watch` 编排上移到 `app/`，或引入独立 orchestration 层 |
-| `app ↔ device`（`device.lifecycle` → `app.config`） | 设备层反向依赖组合根 | 传入 `eject_after_sync` 等小参数，或定义协议 |
-| `device ↔ media`（`media.scanner` → `device.cardcheck.MEDIA_EXTENSIONS`） | 媒体层依赖设备层，形成包级环 | 把扩展名常量移到 `media/` |
 | `remote → media`（`uploader` 使用 `PhotoFile`） | 远程层依赖媒体模型 | 把共享数据模型移到 `core/` 或使用协议 |
 | `ledger → media`（导入功能使用重命名/时区） | 账本层承担了导入编排 | 把导入编排移到 `sync/` 或 `app/` |
 | `cli` 直接依赖 `device`/`ledger`/`platforms` | CLI 绕过应用门面，替换实现成本高 | 继续收敛到 `app` 门面 |
 | `pipeline.py` 675 行、`config.py` 645 行 | 单文件偏大，修改面集中 | 按阶段/配置域拆分，先拆上传与哈希阶段 |
 
-结论：**模块内聚性较好，分层方向尚未完全守住**。核心流程易测，但
-“同步引擎独立复用”和“多卡扩展”会受上述包级环影响。没有发现模块级
-导入环，当前代码可以正常运行。
+结论：**三个包级环已消除，当前无包级循环依赖，模块级也无导入环**。
+分层方向基本守住，剩余问题是单向跨层引用和大文件拆分；不影响当前的
+测试与运行。
 
 ---
 
@@ -170,20 +178,20 @@ Windows 可用独立任务跑仅 Windows 用例。
   18.3、`watch-mode-design.md` 14.2.1、`windows-test-plan.md` 第 8 节，
   当前内容一致，但存在多点维护的漂移风险；
 - `architecture.md` 原先的依赖图与代码实际引用不一致，已在 2026-12-11
-  补充“实际依赖审计”。
+  按重构结果更新“实际依赖审计”。
 
 ### 5.2 代码文档化指标
 
 | 指标 | 结果 |
 |---|---|
-| 模块 docstring | 52 / 52（100%） |
-| 类 docstring | 50 / 50（100%） |
-| 函数 docstring | 367 / 381（96.3%） |
+| 模块 docstring | 53 / 53（100%） |
+| 类 docstring | 51 / 51（100%） |
+| 函数 docstring | 373 / 386（96.6%） |
 | 参数类型注解 | 524 / 524（100%） |
-| 返回值类型注解 | 381 / 381（100%） |
+| 返回值类型注解 | 386 / 386（100%） |
 | `mypy --strict` | 通过 |
 
-未写 docstring 的 14 个函数主要是 `__enter__`/`__exit__`、`__init__` 和
+未写 docstring 的 13 个函数主要是 `__enter__`/`__exit__`、`__init__` 和
 嵌套装饰器/闭包；3 个运行时工厂已在本轮补齐。
 
 建议：在 ruff 中启用 `D`（pydocstyle）规则，至少要求模块、类、公开函数
@@ -195,7 +203,8 @@ Windows 可用独立任务跑仅 Windows 用例。
 
 1. **P0 验收**：RAW-only 卡、多卡同时插入、固定盘读卡器（R-06）、专用蜂鸣器；
 2. **P1 能力**：按草案实现多卡顺序队列，并借此收敛 `sync` 与 `app` 的边界；
-3. **P2 架构**：消除 `app ↔ sync`、`app ↔ device`、`device ↔ media` 三个包级环；
+3. **P2 架构**：三个包级环已消除；后续处理 `remote → media`、`ledger → media`
+   单向依赖与 `pipeline.py`/`config.py` 拆分；
 4. **P3 质量**：增加 CI、分支覆盖率门禁、脚本语法/冒烟检查与 docstring 规则；
 5. **P4 外围**：Web 历史界面、托盘 GUI、Windows 安装包（按优先级再排期）。
 

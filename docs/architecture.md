@@ -52,7 +52,8 @@ src/snapsync/
 │   ├── config.py               # 配置加载、默认值、校验与路径派生
 │   ├── logging.py              # 日志初始化
 │   ├── runtime.py              # 唯一组件装配点：build_runtime / build_sync_deps
-│   └── runner.py               # run() 公共门面：配置→日志→依赖→流水线
+│   ├── runner.py               # run() 公共门面：配置→日志→依赖→流水线
+│   └── watch.py                # watch 单次流程（等待、锁、通知、调用 run）
 │
 ├── cli/                        # 用户接口层
 │   ├── __init__.py             # main() 与命令分发
@@ -87,6 +88,7 @@ src/snapsync/
 │   ├── exif.py                 # 统一 EXIF 时间/型号/GPS 解析
 │   ├── paths.py                # 大小写不敏感路径查找
 │   ├── scanner.py              # 扫描、哈希、EXIF enrich
+│   ├── formats.py              # JPG/RAW/辅助文件扩展名常量
 │   ├── renamer.py              # 重命名与原始文件名提取
 │   └── timezone.py             # 时区推断
 │
@@ -107,8 +109,7 @@ src/snapsync/
     ├── batch.py                # 去重、时区、事件、批次上传
     ├── manifest_sync.py        # 扫描结果→清单写入策略
     ├── fastskip.py             # 已知照片快速跳过分类
-    ├── cache.py                # 本地 SSD 缓存
-    └── watch.py                # watch 单次流程
+    └── cache.py                # 本地 SSD 缓存
 ```
 
 ---
@@ -129,7 +130,7 @@ remote ─→ core
 ledger ─→ core, storage, remote
 sync ───→ core, platforms, media, device, storage, remote, ledger
 app ────→ 以上全部（组合根）
-cli ────→ app, sync
+cli ────→ app
 ```
 
 目标约束：
@@ -140,7 +141,7 @@ cli ────→ app, sync
   使用媒体能力。
 - `sync/pipeline.py` 不创建配置、不初始化日志、不装配真实组件；这些由
   `app/runner.py` 与 `app/runtime.py` 完成。
-- `sync/watch.py` 提供 `sync_func` 注入点，测试和未来的多卡队列可替换同步函数。
+- `app/watch.py` 提供 `sync_func` 注入点，测试和未来的多卡队列可替换同步函数。
 - 只有 `app/runtime.py` 可以同时依赖所有组件。
 
 ### 3.2 实际依赖审计（2026-12-11）
@@ -153,25 +154,25 @@ cli ────→ app, sync
 | `core` | 无 | 无，符合目标 |
 | `platforms` | `core` | 无 |
 | `storage` | `core` | 无 |
-| `media` | `device` | ⚠ `media.scanner` 引用 `device.cardcheck.MEDIA_EXTENSIONS` |
-| `device` | `app`、`media` | ⚠ `device.lifecycle` 引用 `app.config.Config`；实际无 `platforms` 依赖 |
-| `remote` | `media` | ⚠ `remote.uploader` 引用 `media.scanner.PhotoFile` |
-| `ledger` | `core`、`media`、`remote`、`storage` | ⚠ 导入功能引用 `media.renamer` / `media.timezone` |
-| `sync` | `app`、`core`、`device`、`ledger`、`media`、`platforms`、`remote`、`storage` | ⚠ `sync.watch` 引用 `app.runner` / `app.runtime`；`sync.pipeline` 等引用 `app.config` |
+| `media` | 无 | 无，扩展名常量已集中到 `media/formats.py` |
+| `device` | `media` | 无反向依赖；未直接使用 `platforms`，不影响分层 |
+| `remote` | `media` | ⚠ `remote.uploader` 使用 `media.scanner.PhotoFile`（单向） |
+| `ledger` | `core`、`media`、`remote`、`storage` | ⚠ 导入功能使用 `media.renamer` / `media.timezone`（单向） |
+| `sync` | `core`、`device`、`ledger`、`media`、`platforms`、`remote`、`storage` | 符合目标，不再依赖 `app` |
 | `app` | 以上全部 | 组合根，符合目标 |
-| `cli` | `app`、`core`、`device`、`ledger`、`platforms`、`sync` | ⚠ 部分命令直接依赖 `device` / `ledger` / `platforms`，未完全走 `app` 门面 |
+| `cli` | `app`、`core`、`device`、`ledger`、`platforms` | ⚠ 部分命令直接依赖 `device` / `ledger` / `platforms`，未完全走 `app` 门面 |
 
-包级互相引用（模块级无导入环）：
+包级环检查：**当前无包级循环依赖**。2026-12-11 已消除：
 
-- `app ↔ sync`：`app.runner` 调用 `sync.pipeline`，`sync.watch` 又调用
-  `app.runner` / `app.runtime`；
-- `app ↔ device`：`app.runtime` 装配 `SDCardDetector`，`device.lifecycle`
-  引用 `app.config`；
-- `device ↔ media`：`device.cardcheck` 使用 `media.exif` / `media.paths`，
-  `media.scanner` 反向引用 `device.cardcheck`。
+- `app ↔ sync`：`watch` 编排上移到 `app/watch.py`，`sync` 不再引用 `app`；
+- `app ↔ device`：`device.lifecycle` 改为接收卸载策略字符串，不再引用
+  `app.config`；
+- `device ↔ media`：JPG/RAW/辅助扩展名集中到 `media/formats.py`，`media`
+  不再引用 `device`。
 
-这些偏差已登记到 [`progress.md`](progress.md) 第 4.3 节，按“先消除包级环、
-再拆大文件”的顺序处理。
+剩余的是单向跨层引用（`remote → media`、`ledger → media`、`cli` 直接依赖
+部分下层模块），不构成环。登记与后续建议见
+[`progress.md`](progress.md) 第 4.3 节。
 
 ---
 

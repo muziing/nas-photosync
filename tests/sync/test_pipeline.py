@@ -936,7 +936,7 @@ class TestRunResults:
         mock_config._config["storage"]["eject_after_sync"] = "auto"
 
         with caplog.at_level(logging.WARNING):
-            _maybe_eject_card(mock_config, detector, tmp_path)
+            _maybe_eject_card(mock_config.eject_after_sync, detector, tmp_path)
 
         assert "卸载 SD 卡失败" in caplog.text
 

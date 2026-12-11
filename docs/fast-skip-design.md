@@ -388,7 +388,7 @@ P_miss ≈ p_name × p_size × p_time
 | `src/snapsync/sync/fastskip.py` | L0/L1 分类、退化检测、统计 |
 | `src/snapsync/media/scanner.py` | 扫描文件、轻量 EXIF 时间读取、完整 SHA-256 |
 | `src/snapsync/sync/pipeline.py` | 同步主流程：分类、候选哈希、滚动校验、清单更新、全量兜底 |
-| `src/snapsync/cli/parser.py` + `sync/watch.py` | 提供 `--full-hash`、`--verify-sample`、`--dry-run` 等入口 |
+| `src/snapsync/cli/parser.py` + `app/watch.py` | 提供 `--full-hash`、`--verify-sample`、`--dry-run` 等入口 |
 
 本设计不改变 `core/events.py`、`ledger/client.py` 的账本格式和恢复语义，
 也不改变 `remote/uploader.py` 的上传方式。

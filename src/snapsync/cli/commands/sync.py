@@ -13,10 +13,10 @@ from typing import Any
 from snapsync.app.config import Config
 from snapsync.app.logging import setup_logging
 from snapsync.app.runner import run
+from snapsync.app.watch import watch_once
 from snapsync.cli.output import _verdict_payload
 from snapsync.platforms.locking import LockBusyError, operation_lock
 from snapsync.platforms.mounts import list_candidate_mounts
-from snapsync.sync.watch import watch_once
 
 logger = logging.getLogger(__name__)
 
@@ -80,7 +80,7 @@ def cmd_watch(args: argparse.Namespace) -> int:
     等待 SD 卡并同步一次
 
     该命令不在外层持有操作锁：空闲等待期间必须允许 ``status`` 等命令
-    正常运行，锁只在真正同步时由 :func:`snapsync.sync.watch.watch_once` 获取。
+    正常运行，锁只在真正同步时由 :func:`snapsync.app.watch.watch_once` 获取。
     """
     try:
         config = Config(args.config)
