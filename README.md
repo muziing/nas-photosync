@@ -55,6 +55,7 @@ SD 卡槽和任意 USB 读卡器都可以使用。
 | Linux 桌面声音与系统通知 | ✅ 实机验证（watch 与 udev 登录态） |
 | udev 服务下的声音与通知 | ✅ 已实机验证（用户登录状态） |
 | Windows `watch` | ⚠️ 历史已验证（2026-12-06，重构前），重构后待回归 |
+| Windows 桌面通知 | ⏳ 待实机验证（PowerShell Toast / 气泡回退） |
 | 真实 RAW-only 卡 | ⏳ 待实机验证 |
 | 多张相机卡同时插入告警 | ⏳ 待实机验证 |
 | 多卡队列 | ⏳ 下一阶段，未实现 |
@@ -445,6 +446,8 @@ snapsync watch --config ~/snapsync.yaml
   `ControlPersist`），单文件上传使用 `sftp put`，避免 `scp` 把 `C:\...` 的盘符
   误判为远程主机；
 - Windows 下不会自动卸载或弹出 SD 卡，同步完成后卡仍保持挂载；
+- `watch` 通过 PowerShell Toast 发送开始/结果通知，Toast 不可用时回退气泡；
+  `notifications` 下的开关与 Linux 语义一致，但不会出现“自动卸载”通知；
 - 支持含空格的本地路径与配置路径；
 - 不支持 PTP/MTP 相机协议，仅支持以磁盘形式挂载的读卡器；
 - `watch` 是单次模式，不会常驻，也不会开机自启。
@@ -566,6 +569,9 @@ sudo scripts/uninstall-timers.sh
 - 成功、失败、无新照片会显示不同文案；失败使用 `critical` 紧急度并带原因；
 - `notify_ejected`：同步结束且实际卸载 SD 卡后通知，并提示可通过
   `storage.eject_after_sync: "never"` 或 `--no-eject` 保留卡片；
+- Windows `watch` 同样使用这些开关，通过 PowerShell Toast（失败时回退
+  气泡通知）发送，不依赖 Linux 的 D-Bus；Windows 不会自动卸载卡片，
+  因此不会出现卸载通知；
 - 普通 U 盘等良性跳过不会发送通知。
 
 如果不想每次插卡看到三条通知，可关闭其中任意一项：

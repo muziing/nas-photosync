@@ -290,6 +290,7 @@ def run(
 | 相机卡识别 | DCF + JPG/RAW + EXIF | 同左 |
 | 卸载 | `udisksctl`；`always` 可回退 `sudo umount` | 不支持，记录提示，不弹出 |
 | 提示音 | 桌面音频（`pw-play`/`paplay`/`aplay`）优先，蜂鸣器回退；通知使用 `notify-send`/`gdbus` | `winsound.Beep`，不可用时静默降级 |
+| 桌面通知 | `notify-send`，缺失时 `gdbus` | PowerShell WinRT Toast，失败回退 `NotifyIcon` 气泡 |
 | SSD 检测 | `findmnt` / sysfs | 无可靠信息时保守返回 `True` |
 | SSH 连接复用 | 启用 `ControlMaster` / `ControlPath` / `ControlPersist` | 禁用，避免套接字路径与盘符歧义 |
 | 单文件上传 | `scp` | `sftp put`，避免 `C:\...` 冒号歧义 |

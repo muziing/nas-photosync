@@ -1,9 +1,9 @@
 # SnapSync 声音与桌面通知设计
 
 > 文档类型：功能设计
-> 状态：当前（Linux 桌面与 udev 登录态实测通过；未登录受自动挂载限制）
+> 状态：当前（Linux 桌面与 udev 登录态实测通过；Windows 通知待实机验证）
 > 最后更新：2026-12-11
-> 适用平台：Linux 桌面、无头 Linux、Windows（声音部分）
+> 适用平台：Linux 桌面、无头 Linux、Windows（声音与 watch 通知）
 > 相关文档：
 > [`README.md`](../README.md)（用户安装、配置与使用）、
 > [`docs/README.md`](README.md)（文档索引）、
@@ -72,7 +72,8 @@ audio:
 ### 1.4 非目标
 
 - 不做托盘图标、常驻 GUI、开机自启；
-- 不做 Windows 桌面通知（Windows 只保留声音）；
+- 不做 Windows Toast 的 AUMID 注册与自定义应用图标，使用系统默认样式，
+  不可用时回退气泡通知；
 - 不做 TTS 语音播报；
 - 不修改系统蜂鸣器黑名单、`/dev/console` 权限等系统级配置；
 - 不引入新的 Python 运行时依赖。
@@ -163,14 +164,14 @@ notifications:
 
 | 值 | 行为 |
 |---|---|
-| `auto` | 探测到桌面会话与通知工具才发送，否则静默跳过 |
+| `auto` | Linux 探测到桌面会话与通知工具才发送；Windows 直接尝试 PowerShell，不可用时降级 |
 | `always` | 强制尝试，失败只记日志；用于验收与调试 |
 | `off` | 不发送 |
 
 ### 3.6 其他通知字段
 
-- `timeout_sec`：传给 `notify-send --expire-time`（秒转毫秒）；`0` 表示不
-  指定，交给桌面环境；部分桌面（GNOME）可能忽略该值。
+- `timeout_sec`：Linux 传给 `notify-send --expire-time`；Windows 用于选择
+  Toast `short/long` 或气泡停留时间，属于近似值；`0` 表示使用平台默认。
 - `notify_started`：识别到相机卡并开始同步时通知，避免用户不知道程序已启动。
 - `notify_no_photos`：空卡、无新照片时是否提示“没有新照片”。
 - `notify_ejected`：同步结束且实际卸载 SD 卡后通知，并在正文提示
@@ -291,9 +292,15 @@ def detect_desktop_session() -> DesktopSession | None: ...
 
 - `notify-send` 缺失时回退 `gdbus call --session`，调用
   `org.freedesktop.Notifications.Notify`；
+- Windows 不需要 Linux 的 D-Bus 会话：直接使用 PowerShell 的 WinRT
+  `ToastNotificationManager` 发送 Toast；失败时回退
+  `System.Windows.Forms.NotifyIcon` 气泡通知；
+- Windows Toast 通过 `-EncodedCommand` 传递，标题/正文以 UTF-8 Base64 嵌入，
+  避免引号与多行文本破坏 PowerShell 语法；
+- Windows `mode: auto` 与 `always` 都会尝试通知；`off` 关闭；
 - 不发送 sound hint，避免通知守护再播放一次声音，造成双重提示；
 - 标题、正文截断，避免超长；不写入 GPS、完整照片路径等敏感信息；
-- `notify-send` 只是把消息交给通知守护，进程很快退出，不受 oneshot 回收
+- `notify-send` / Toast 都是把消息交给系统通知中心后退出，不受 oneshot 回收
   影响。
 
 ### 4.5 组合门面 `feedback.py`
@@ -302,11 +309,15 @@ def detect_desktop_session() -> DesktopSession | None: ...
 class Feedback:
     def play_success(self) -> None: ...
     def play_failure(self) -> None: ...
+    def notify_started(self, mount_point: Path) -> None: ...
     def notify_result(self, result: SyncResult, *, dry_run: bool = False) -> None: ...
+    def notify_ejected(self, mount_point: Path) -> None: ...
 ```
 
 - `play_success` / `play_failure`：只负责声音，由 `pipeline.py` 调用；
+- `notify_started`：识别到相机卡后、扫描前调用；
 - `notify_result`：只负责文本通知，由 `app/runner.py` 在流水线结束后调用一次；
+- `notify_ejected`：在 `_maybe_eject_card()` 返回成功卸载后调用；
 - 通知不在 `pipeline.py` 的十几个失败分支里重复发送。
 
 ### 4.6 装配与调用
@@ -418,6 +429,8 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 | 音频命令缺失 | 按链回退；`auto` 最终回退蜂鸣器 |
 | 音频播放超时/非零退出 | 记录 WARNING（同一后端只记一次），尝试下一后端 |
 | 通知命令缺失 | 尝试 `gdbus`；都不可用则静默跳过并记日志 |
+| Windows PowerShell 缺失 | 跳过通知并记录警告 |
+| Windows Toast 失败 | 回退 `NotifyIcon` 气泡通知；仍失败则记录警告 |
 | 通知守护拒绝 | 记录日志，不影响退出码 |
 | WAV 生成失败 | 记录 WARNING，回退蜂鸣器 |
 | 所有后端失败 | 只影响提示，不影响同步结果与退出码 |
@@ -426,7 +439,8 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 
 - `Feedback` 的公开方法不得抛出异常；
 - 同一进程内重复失败只记录一次，避免日志刷屏；
-- 同步主流程不得等待超过 3 秒的提示操作；
+- 同步主流程不得因提示操作长时间阻塞；Linux 通知超时 3 秒，Windows Toast
+  超时 5 秒，气泡通知异步启动；
 - 通知与声音的失败不改变 `SyncResult` 和 `exit_code`。
 
 ---
@@ -439,7 +453,7 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 |---|---|
 | `tests/platforms/test_session.py` | 环境变量优先、`/run/user` 探测、无会话返回 `None` |
 | `tests/platforms/test_sound.py` | WAV 头/时长/音量、缓存复用、命令链顺序、超时与回退 |
-| `tests/platforms/test_notify.py` | `notify-send` 参数、`gdbus` 回退、文本截断、命令缺失 |
+| `tests/platforms/test_notify.py` | `notify-send` 参数、`gdbus` 回退、Windows Toast/气泡回退、文本截断、命令缺失 |
 | `tests/platforms/test_feedback.py` | 模式选择、`pattern: none`、通知抑制、异常不外抛 |
 | `tests/app/test_config.py` | 新字段默认值、非法枚举回退、旧 `audio` 段被忽略 |
 | `tests/sync/test_pipeline.py` | 用假 `Feedback` 断言成功/失败调用 |
@@ -459,6 +473,10 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 | 插入普通 U 盘 | 不响铃、不通知、不访问 NAS |
 | `udev` 服务、用户已登录 | 声音完整、通知正常、退出码不变 |
 | `udev` 服务、用户未登录且卡未挂载 | 等待约 10 秒后良性退出，无声音/通知 |
+| Windows `watch` 同步成功 | 开始通知 + “同步完成”Toast（失败时回退气泡） |
+| Windows `watch` 无新照片 | 开始通知 + “没有新照片”通知 |
+| Windows 无 PowerShell | 跳过通知并记录一次警告，同步不受影响 |
+| Windows 通知关闭 | 无通知；若 `notify_ejected` 为真也不会有卸载通知（不自动卸载） |
 | `sound.mode: off` | 无声音，通知仍可独立工作 |
 | `success_pattern: none` | 成功静音，失败仍响 |
 | `notifications.mode: off` | 无通知，声音保留 |
@@ -483,11 +501,13 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 尚未验证：
 
 - 有蜂鸣器硬件的 `sound.mode: buzzer`；
-- Windows 声音回归（`winsound.Beep`）。
+- Windows 声音与 Toast 通知的实机回归（`winsound.Beep`、PowerShell）。
 
 Windows 现场验证时还需确认：
 
 - 有蜂鸣器/`winsound.Beep` 时正常发声；
+- `watch` 成功/无新照片时出现开始通知与结果通知；
+- Toast 不可用时能看到气泡回退；
 - 不可用时静默降级，不产生 Traceback，不影响退出码。
 
 ---
@@ -502,6 +522,7 @@ Windows 现场验证时还需确认：
 - [x] 修改 `app/runtime.py`、`app/runner.py`、`sync/pipeline.py`；
 - [x] 修改 `scripts/snapsync-trigger@.service` 注入会话环境；
 - [x] 增加同步开始与自动卸载通知，支持独立开关；
+- [x] 增加 Windows PowerShell Toast 与气泡通知回退；
 - [ ] 可选：`watch` 预检失败/超时通知；
 - [x] 更新 `README.md` 配置示例与 FAQ；
 - [x] 更新 `docs/development.md`、`docs/watch-mode-design.md` 平台表；
@@ -525,8 +546,8 @@ Windows 现场验证时还需确认：
 
 ## 10. 待决问题与后续扩展
 
-- `notifications.timeout_sec` 在 GNOME 上可能被忽略，README 已注明“停留
-  时间”，但不承诺所有桌面生效；
+- `notifications.timeout_sec` 在 Linux 与 Windows 上都只能近似控制停留时间；
+- Windows Toast 在未注册 AUMID 时可能不可用，因此保留气泡通知回退；
 - `watch` 预检失败/等待超时是否默认通知，或只在 `notifications.mode:
   always` 下通知；
 - 是否增加 `snapsync feedback-test` 诊断命令，用于现场确认声音/通知是否

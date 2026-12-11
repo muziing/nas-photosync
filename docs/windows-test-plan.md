@@ -413,16 +413,24 @@ $LASTEXITCODE
 - 最终退出码为 `0`；
 - 没有因 `msvcrt` 锁语义直接失败。
 
-### 6.12 提示音
+### 6.12 提示音与桌面通知
 
-测试配置默认 `sound.mode: "auto"`：
+测试配置默认 `sound.mode: "auto"`、`notifications.mode: "auto"`：
 
-- 同步成功时听到上升音调；
-- 同步失败时听到下降音调。
+- 同步成功时听到上升音调，并看到“开始同步”与“同步完成”通知；
+- 无新照片时看到“开始同步”与“没有新照片”通知；
+- 同步失败时听到下降音调，并看到“开始同步”与“同步失败”通知；
+- Toast 不可用时允许回退为 `NotifyIcon` 气泡通知；
+- Windows 不自动卸载 SD 卡，因此不会出现“SD 卡已自动卸载”通知。
 
 如果机器没有蜂鸣器或 `winsound.Beep` 不可用，允许静默降级，但**不得影响
-同步退出码**。若不想反复听到提示音，可在测试配置中改成 `"off"`，并在记录中
-注明“提示音未验证”。Windows 不发送桌面通知，`notifications` 配置可保持默认。
+同步退出码**。若不想反复听到提示音，可在测试配置中改成 `sound.mode: "off"`；
+不需要通知时改为 `notifications.mode: "off"`，或单独关闭
+`notify_started` / `notify_no_photos`。
+
+`notifications.timeout_sec` 在 Windows 上只近似生效：Toast 使用短/长持续时间，
+气泡通知按毫秒显示。记录中注明“通知未验证”时，应同时说明是找不到
+PowerShell、Toast 失败还是系统通知被关闭。
 
 ### 6.13 日志检查
 

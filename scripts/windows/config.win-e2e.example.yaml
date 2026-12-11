@@ -47,8 +47,8 @@ sound:
   failure_pattern: "falling"
 
 notifications:
-  # Windows 当前只验证声音，不发送桌面通知
-  mode: "off"
+  # Windows 使用 PowerShell Toast；失败时回退气泡通知
+  mode: "auto"
   timeout_sec: 6
   notify_started: true
   notify_no_photos: true

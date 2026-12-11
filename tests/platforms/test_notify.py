@@ -4,7 +4,9 @@
 
 from __future__ import annotations
 
+import base64
 import logging
+import re
 import subprocess
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -28,9 +30,24 @@ def make_session(tmp_path: Path) -> DesktopSession:
 
 def make_notifier(tmp_path: Path, **kwargs) -> DesktopNotifier:
     """构造使用临时会话的通知器"""
-    options = {"mode": "auto", "session": make_session(tmp_path)}
+    options = {"mode": "auto", "session": make_session(tmp_path), "platform": "linux"}
     options.update(kwargs)
     return DesktopNotifier(**options)
+
+
+def decode_powershell(argv: list[str]) -> str:
+    """解码 -EncodedCommand 的 PowerShell 脚本"""
+    index = argv.index("-EncodedCommand")
+    encoded = argv[index + 1]
+    return base64.b64decode(encoded).decode("utf-16-le")
+
+
+def embedded_base64(script: str) -> list[str]:
+    """提取脚本中 FromBase64String 的明文内容"""
+    return [
+        base64.b64decode(value).decode("utf-8")
+        for value in re.findall(r"FromBase64String\('([^']+)'\)", script)
+    ]
 
 
 class TestNotifySelection:
@@ -171,6 +188,131 @@ class TestNotifySelection:
                 side_effect=subprocess.TimeoutExpired("notify-send", 3),
             ):
                 notifier.notify(Notification("标题", "正文"))
+
+
+class TestWindowsNotify:
+    """Windows 通知后端测试"""
+
+    def test_auto_without_session_sends_toast(self, tmp_path):
+        """Windows 的 auto 模式不依赖 Linux 会话总线"""
+        notifier = make_notifier(tmp_path, session=None, platform="win32")
+
+        with patch(
+            "snapsync.platforms.notify.shutil.which",
+            return_value=r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe",
+        ):
+            with patch("snapsync.platforms.notify.subprocess.run") as run:
+                notifier.notify(Notification("同步完成", "已上传 2 张照片"))
+
+        run.assert_called_once()
+        argv = run.call_args.args[0]
+        assert "powershell.exe" in argv[0]
+        script = decode_powershell(argv)
+        assert "CreateToastNotifier('SnapSync')" in script
+
+        xml = embedded_base64(script)[0]
+        assert "同步完成" in xml
+        assert "已上传 2 张照片" in xml
+
+    def test_off_mode_does_not_run_powershell(self, tmp_path):
+        """Windows 下 off 模式不执行命令"""
+        notifier = make_notifier(tmp_path, session=None, platform="win32", mode="off")
+
+        with patch("snapsync.platforms.notify.subprocess.run") as run:
+            notifier.notify(Notification("标题", "正文"))
+
+        run.assert_not_called()
+
+    def test_critical_uses_long_duration(self, tmp_path):
+        """critical 通知使用长持续时间"""
+        notifier = make_notifier(tmp_path, session=None, platform="win32")
+
+        with patch(
+            "snapsync.platforms.notify.shutil.which",
+            return_value="powershell",
+        ):
+            with patch("snapsync.platforms.notify.subprocess.run") as run:
+                notifier.notify(
+                    Notification("同步失败", "NAS 不可达", urgency="critical")
+                )
+
+        script = decode_powershell(run.call_args.args[0])
+        xml = embedded_base64(script)[0]
+        assert 'duration="long"' in xml
+
+    def test_xml_text_is_escaped(self, tmp_path):
+        """标题与正文中的 XML 特殊字符被转义"""
+        notifier = make_notifier(tmp_path, session=None, platform="win32")
+
+        with patch(
+            "snapsync.platforms.notify.shutil.which",
+            return_value="powershell",
+        ):
+            with patch("snapsync.platforms.notify.subprocess.run") as run:
+                notifier.notify(Notification("A&B<C", "第一行\n第二行"))
+
+        script = decode_powershell(run.call_args.args[0])
+        xml = embedded_base64(script)[0]
+        assert "A&amp;B&lt;C" in xml
+        assert "第一行&#10;第二行" in xml
+
+    def test_toast_failure_falls_back_to_balloon(self, tmp_path):
+        """Toast 失败时异步回退气泡通知"""
+        notifier = make_notifier(tmp_path, session=None, platform="win32")
+
+        with patch(
+            "snapsync.platforms.notify.shutil.which",
+            return_value="powershell",
+        ):
+            with patch(
+                "snapsync.platforms.notify.subprocess.run",
+                side_effect=subprocess.CalledProcessError(1, "powershell"),
+            ):
+                with patch("snapsync.platforms.notify.subprocess.Popen") as popen:
+                    notifier.notify(Notification("标题", "正文"))
+
+        popen.assert_called_once()
+        script = decode_powershell(popen.call_args.args[0])
+        assert "System.Windows.Forms.NotifyIcon" in script
+        payloads = embedded_base64(script)
+        assert payloads[:2] == ["标题", "正文"]
+
+    def test_missing_powershell_warns_once(self, tmp_path, caplog):
+        """找不到 PowerShell 时只警告一次"""
+        notifier = make_notifier(tmp_path, session=None, platform="win32")
+
+        with patch("snapsync.platforms.notify.shutil.which", return_value=None):
+            with caplog.at_level(logging.WARNING):
+                notifier.notify(Notification("标题", "正文"))
+                notifier.notify(Notification("标题", "正文"))
+
+        warnings = [
+            record for record in caplog.records if "未找到 PowerShell" in record.message
+        ]
+        assert len(warnings) == 1
+
+    def test_toast_and_balloon_failure_warns(self, tmp_path, caplog):
+        """Toast 与气泡都失败时记录一次警告"""
+        notifier = make_notifier(tmp_path, session=None, platform="win32")
+
+        with patch(
+            "snapsync.platforms.notify.shutil.which",
+            return_value="powershell",
+        ):
+            with patch(
+                "snapsync.platforms.notify.subprocess.run",
+                side_effect=subprocess.CalledProcessError(1, "powershell"),
+            ):
+                with patch(
+                    "snapsync.platforms.notify.subprocess.Popen",
+                    side_effect=OSError("cannot start"),
+                ):
+                    with caplog.at_level(logging.WARNING):
+                        notifier.notify(Notification("标题", "正文"))
+
+        assert any(
+            "Windows 通知发送失败" in record.message for record in caplog.records
+        )
 
 
 class TestNotificationContent:

@@ -531,6 +531,7 @@ snapsync / python -m snapsync
 | 挂载点发现 | 真实卷枚举 + 目录回退 | 盘符枚举 + BusType |
 | 卸载 | `udisksctl`；`always` 可回退 `sudo umount` | 不操作 |
 | 提示音 | 桌面音频（`pw-play`/`paplay`/`aplay`）优先，蜂鸣器回退；通知使用 `notify-send`/`gdbus` | `winsound.Beep`，不可用静默降级 |
+| 桌面通知 | `notify-send`，缺失时 `gdbus` | PowerShell WinRT Toast，失败回退 `NotifyIcon` 气泡 |
 | SSD 检测 | `findmnt` / sysfs | 无可靠信息时保守返回 `True` |
 | SSH 连接复用 | `ControlMaster` / `ControlPath` / `ControlPersist` | 禁用 |
 | 单文件上传 | `scp` | `sftp put`，避免 `C:\...` 冒号歧义 |
@@ -626,6 +627,7 @@ scripts/windows/run-win-smoke.ps1             # 自动化冒烟检查
 | 普通 U 盘拒绝、udev 静默退出 | 已实机验证 |
 | 相机卡 udev 自动触发 | 已实机验证 |
 | Linux 桌面声音与系统通知 | 已实机验证（watch 与 udev 登录态；未登录受挂载限制） |
+| Windows 声音与桌面通知 | 待 Windows 实机回归 |
 | 蜂鸣器 / Windows 提示音 | 待硬件或 Windows 设备验证 |
 | 快速跳过与滚动校验 | 已实机验证 |
 | 自动卸载、操作锁冲突 | 已实机验证 |
