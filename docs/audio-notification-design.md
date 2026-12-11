@@ -509,6 +509,8 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 - `sound.mode: off`：无声音，通知正常；
 - `notifications.mode: off`：无通知，声音正常；
 - 系统静音：无声音，通知正常；
+- `watch` 超时与配置错误：Linux 实际触发，分别看到“等待超时”和
+  “watch 配置错误”通知；
 - 未登录桌面插卡：系统未自动挂载，udev 服务等待约 10 秒后良性退出，
   无声音/通知，无 Traceback；这是 Ubuntu 桌面挂载限制，不是反馈模块故障。
 

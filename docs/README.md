@@ -20,7 +20,7 @@
 | `watch` 模式设计 | [`watch-mode-design.md`](watch-mode-design.md) | 单次等待、锁、卸载、平台差异、Windows 验收 |
 | 声音与通知设计 | [`audio-notification-design.md`](audio-notification-design.md) | 桌面音频、系统通知、蜂鸣器回退、配置模型 |
 | 多卡队列草案 | [`multi-card-queue-design.md`](multi-card-queue-design.md) | 下一阶段设计，未实现、未验证 |
-| Windows 实机验收 | [`windows-test-plan.md`](windows-test-plan.md) | 验收步骤、配置模板、判定标准 |
+| Windows 实机验收 | [`windows-test-plan.md`](windows-test-plan.md) | 批量回归清单、验收步骤、配置模板、判定标准 |
 
 ## 文档状态
 
@@ -35,7 +35,7 @@
 | [`watch-mode-design.md`](watch-mode-design.md) | 当前 `watch` 流程；Windows 为重构前验收、待回归 | `watch` 生命周期与平台差异 |
 | [`audio-notification-design.md`](audio-notification-design.md) | 当前（Linux 实测通过；Windows 通知待回归；未登录受挂载限制） | 声音与桌面通知设计 |
 | [`multi-card-queue-design.md`](multi-card-queue-design.md) | 草案 | 多卡队列未来设计 |
-| [`windows-test-plan.md`](windows-test-plan.md) | 已执行（重构前），待回归 | Windows 实机验收步骤与记录 |
+| [`windows-test-plan.md`](windows-test-plan.md) | 已执行（重构前），待回归 | 第 0 节批量回归清单、历史验收步骤与记录 |
 
 ## 单一事实来源
 

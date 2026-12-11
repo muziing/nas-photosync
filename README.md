@@ -455,8 +455,8 @@ snapsync watch --config ~/snapsync.yaml
 `watch` 模式的功能设计、平台差异、失败处理与验收记录见
 [`docs/watch-mode-design.md`](docs/watch-mode-design.md)。
 
-Windows 实机验收的完整步骤、测试配置模板与逐项判定标准见
-[`docs/windows-test-plan.md`](docs/windows-test-plan.md)。
+Windows 实机验收的完整步骤、测试配置模板、逐项判定标准与**当前批量回归
+清单**见 [`docs/windows-test-plan.md`](docs/windows-test-plan.md) 第 0 节。
 
 #### 退出码
 
