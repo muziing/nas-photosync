@@ -12,7 +12,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from snapsync.media.scanner import PhotoFile
+from snapsync.core.photo import PhotoFile
 from snapsync.platforms.cardid import CardIdentity
 from snapsync.storage.manifest import CardRecord, ManifestEntry, ManifestStore
 from snapsync.sync.fastskip import (

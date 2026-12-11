@@ -48,6 +48,9 @@ def test_no_upward_package_imports() -> None:
     assert "app" not in graph["sync"]
     assert "app" not in graph["device"]
     assert "device" not in graph["media"]
+    assert "media" not in graph["remote"]
+    assert "media" not in graph["ledger"]
+    assert graph["cli"] <= {"app", "core"}
 
 
 def test_package_dependencies_are_acyclic() -> None:

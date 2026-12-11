@@ -18,7 +18,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from snapsync.media.scanner import PhotoFile
+from snapsync.core.photo import PhotoFile
 from snapsync.remote import SSHConfig
 
 logger = logging.getLogger(__name__)

@@ -13,10 +13,9 @@ from typing import Any
 from snapsync.app.config import Config
 from snapsync.app.logging import setup_logging
 from snapsync.app.runner import run
+from snapsync.app.services import LockBusyError, list_candidate_mounts, operation_lock
 from snapsync.app.watch import watch_once
 from snapsync.cli.output import _verdict_payload
-from snapsync.platforms.locking import LockBusyError, operation_lock
-from snapsync.platforms.mounts import list_candidate_mounts
 
 logger = logging.getLogger(__name__)
 

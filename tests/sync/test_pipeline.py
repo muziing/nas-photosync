@@ -1177,12 +1177,10 @@ class TestRunResults:
                 )
             )
             stack.enter_context(
-                patch("snapsync.sync.pipeline.LocalCache", return_value=cache)
+                patch("snapsync.sync.upload.LocalCache", return_value=cache)
             )
             stack.enter_context(
-                patch(
-                    "snapsync.sync.pipeline._process_batch", return_value=batch_result
-                )
+                patch("snapsync.sync.upload._process_batch", return_value=batch_result)
             )
             stack.enter_context(
                 patch(

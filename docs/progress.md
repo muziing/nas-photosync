@@ -120,49 +120,50 @@ Windows 可用独立任务跑仅 Windows 用例。
 
 | 包 | 文件 | 行数 | 实际依赖 |
 |---|---:|---:|---|
-| `core` | 3 | 270 | 无 |
+| `core` | 4 | 299 | 无 |
 | `platforms` | 9 | 1973 | `core` |
 | `storage` | 4 | 1076 | `core` |
-| `media` | 7 | 911 | 无 |
+| `media` | 7 | 894 | `core` |
 | `device` | 4 | 820 | `media` |
-| `remote` | 2 | 901 | `media` |
-| `ledger` | 2 | 541 | `core`、`media`、`remote`、`storage` |
-| `sync` | 6 | 1940 | `core`、`device`、`ledger`、`media`、`platforms`、`remote`、`storage` |
-| `app` | 6 | 1480 | 以上全部（组合根） |
-| `cli` | 8 | 873 | `app`、`core`、`device`、`ledger`、`platforms` |
+| `remote` | 2 | 901 | `core` |
+| `ledger` | 2 | 337 | `core`、`remote`、`storage` |
+| `sync` | 10 | 2354 | `core`、`device`、`ledger`、`media`、`platforms`、`remote`、`storage` |
+| `app` | 10 | 1555 | 以上全部（组合根） |
+| `cli` | 8 | 871 | `app`、`core` |
 
 ### 4.2 做得好的地方
 
 - `core`、`storage`、`platforms` 依赖干净，平台差异基本集中在 `platforms/`；
 - `SyncDeps` 工厂注入、`watch_once(sync_func=...)` 注入点、`RemoteBackend`
   抽象，使主流程可替换、可测试；
-- 测试目录与源码包镜像，单元测试与 10 个集成测试分层清楚；
-- 53 个源码模块全部有模块级中文 docstring；
+- 测试目录基本与源码包镜像，单元测试与 10 个集成测试分层清楚；
+- 62 个源码模块全部有模块级中文 docstring；
 - 所有函数参数与返回值都有类型注解，`mypy --strict` 通过。
 
-### 4.3 需要收敛的耦合
+### 4.3 耦合治理结果
 
-2026-12-11 已消除三个包级环：
+2026-12-11 已完成：
 
 - `app ↔ sync`：`watch` 编排上移到 `app/watch.py`；`sync` 通过
   `PipelineConfig` Protocol 读取配置，不再引用 `app`；
 - `app ↔ device`：`device.lifecycle._maybe_eject_card()` 改为接收卸载
   策略字符串，不再引用 `app.config`；
 - `device ↔ media`：扩展名常量集中到 `media/formats.py`，`media` 不再
-  引用 `device`。
+  引用 `device`；
+- `remote/ledger → media`：`PhotoFile` 移到 `core/photo.py`，NAS 导入编排
+  移到 `sync/import_nas.py`；
+- `cli → device/ledger/platforms/sync`：CLI 统一通过 `app/services.py`
+  访问锁、挂载点、诊断和导入服务。
 
-当前仍存在的单向跨层依赖：
+大文件拆分：
 
-| 问题 | 影响 | 建议 |
-|---|---|---|
-| `remote → media`（`uploader` 使用 `PhotoFile`） | 远程层依赖媒体模型 | 把共享数据模型移到 `core/` 或使用协议 |
-| `ledger → media`（导入功能使用重命名/时区） | 账本层承担了导入编排 | 把导入编排移到 `sync/` 或 `app/` |
-| `cli` 直接依赖 `device`/`ledger`/`platforms` | CLI 绕过应用门面，替换实现成本高 | 继续收敛到 `app` 门面 |
-| `pipeline.py` 675 行、`config.py` 645 行 | 单文件偏大，修改面集中 | 按阶段/配置域拆分，先拆上传与哈希阶段 |
+- `sync/pipeline.py` 675 → 约 517 行；`verify/hashing/upload` 阶段分别
+  拆到 `sync/verify.py`、`sync/hashing.py`、`sync/upload.py`；
+- `app/config.py` 645 → 约 396 行；默认值、设置模型和解析器分别拆到
+  `app/config_defaults.py`、`config_models.py`、`config_parsers.py`。
 
-结论：**三个包级环已消除，当前无包级循环依赖，模块级也无导入环**。
-分层方向基本守住，剩余问题是单向跨层引用和大文件拆分；不影响当前的
-测试与运行。
+结论：**当前无包级循环依赖、无反向跨层导入，模块级也无导入环**。
+剩余工作主要是继续降低单文件复杂度，不再是包边界问题。
 
 ---
 
@@ -170,7 +171,7 @@ Windows 可用独立任务跑仅 Windows 用例。
 
 ### 5.1 文档现状
 
-- 当前文档 11 篇 + 归档 1 篇，约 9100 行；`README.md` 面向用户，
+- 当前文档 11 篇 + 归档 1 篇，约 9200 行；`README.md` 面向用户，
   `docs/` 面向开发与设计；
 - `docs/README.md` 提供按角色入口、文档状态和“单一事实来源”表；
 - 近 200 个站内相对链接检查通过，0 个失效；
@@ -184,11 +185,11 @@ Windows 可用独立任务跑仅 Windows 用例。
 
 | 指标 | 结果 |
 |---|---|
-| 模块 docstring | 53 / 53（100%） |
+| 模块 docstring | 62 / 62（100%） |
 | 类 docstring | 51 / 51（100%） |
-| 函数 docstring | 373 / 386（96.6%） |
-| 参数类型注解 | 524 / 524（100%） |
-| 返回值类型注解 | 386 / 386（100%） |
+| 函数 docstring | 377 / 390（96.7%） |
+| 参数类型注解 | 552 / 552（100%） |
+| 返回值类型注解 | 390 / 390（100%） |
 | `mypy --strict` | 通过 |
 
 未写 docstring 的 13 个函数主要是 `__enter__`/`__exit__`、`__init__` 和
@@ -203,8 +204,8 @@ Windows 可用独立任务跑仅 Windows 用例。
 
 1. **P0 验收**：RAW-only 卡、多卡同时插入、固定盘读卡器（R-06）、专用蜂鸣器；
 2. **P1 能力**：按草案实现多卡顺序队列，并借此收敛 `sync` 与 `app` 的边界；
-3. **P2 架构**：三个包级环已消除；后续处理 `remote → media`、`ledger → media`
-   单向依赖与 `pipeline.py`/`config.py` 拆分；
+3. **P2 架构**：包级环、反向跨层依赖与大文件拆分均已完成；后续按需继续
+   拆分 `sync` 内的批次/导入逻辑；
 4. **P3 质量**：增加 CI、分支覆盖率门禁、脚本语法/冒烟检查与 docstring 规则；
 5. **P4 外围**：Web 历史界面、托盘 GUI、Windows 安装包（按优先级再排期）。
 

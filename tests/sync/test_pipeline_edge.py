@@ -347,7 +347,7 @@ class TestBuildPlanAndHash:
         pipeline.deps.scanner.calculate_hashes.return_value = [photo]
 
         with patch(
-            "snapsync.sync.pipeline._update_manifest_after_scan",
+            "snapsync.sync.hashing._update_manifest_after_scan",
             side_effect=RuntimeError("manifest broken"),
         ):
             new_photos, result = pipeline._hash_candidates(

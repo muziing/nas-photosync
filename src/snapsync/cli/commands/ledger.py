@@ -13,9 +13,9 @@ from pathlib import Path
 from snapsync.app.config import Config
 from snapsync.app.logging import setup_logging
 from snapsync.app.runtime import build_runtime
+from snapsync.app.services import import_from_nas
 from snapsync.cli.decorators import _locked
 from snapsync.cli.output import _ensure_known_host, _print_status
-from snapsync.ledger.client import import_from_nas
 
 logger = logging.getLogger(__name__)
 

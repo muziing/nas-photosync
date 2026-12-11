@@ -1,0 +1,179 @@
+"""
+配置值解析辅助
+
+负责把 YAML 中的原始值转换成受控类型；非法值回退默认值并记录警告。
+"""
+
+from __future__ import annotations
+
+import copy
+import logging
+from typing import Any
+
+logger = logging.getLogger(__name__)
+
+
+def _parse_watch_number(
+    value: Any,
+    name: str,
+    *,
+    minimum: float,
+    exclusive: bool,
+) -> float:
+    """
+    解析并校验 watch 数值配置
+
+    Args:
+        value: 原始配置值
+        name: 配置项名称，用于错误信息
+        minimum: 允许的最小值
+        exclusive: 为 ``True`` 时要求严格大于 ``minimum``
+
+    Returns:
+        校验通过的浮点数
+
+    Raises:
+        ValueError: 不是数字或超出允许范围
+    """
+    try:
+        number = float(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{name} 必须是数字，当前值: {value!r}") from exc
+
+    valid = number > minimum if exclusive else number >= minimum
+    if not valid:
+        comparator = ">" if exclusive else ">="
+        raise ValueError(f"{name} 必须 {comparator} {minimum}，当前值: {number}")
+    return number
+
+
+def _parse_non_negative_int(
+    value: Any,
+    name: str,
+    *,
+    default: int,
+) -> int:
+    """
+    解析非负整数配置
+
+    Args:
+        value: 原始配置值
+        name: 配置项名称，用于错误信息
+        default: 非法值回退值
+
+    Returns:
+        非负整数；非法值回退到 ``default`` 并记录警告
+    """
+    try:
+        number = int(value)
+    except TypeError, ValueError:
+        logger.warning("%s 不是整数: %r，回退为 %s", name, value, default)
+        return default
+    if number < 0:
+        logger.warning("%s 不能为负数: %s，回退为 %s", name, number, default)
+        return default
+    return number
+
+
+def _parse_choice(
+    value: Any,
+    name: str,
+    choices: frozenset[str],
+    default: str,
+) -> str:
+    """
+    解析枚举字符串配置
+
+    Args:
+        value: 原始配置值
+        name: 配置项名称，用于错误信息
+        choices: 合法取值集合
+        default: 非法值回退值
+
+    Returns:
+        规范化后的枚举值；非法值回退到 ``default`` 并记录警告
+    """
+    if isinstance(value, bool):
+        # PyYAML 会把未加引号的 off 解析为布尔 False，这里按字面量处理
+        normalized = "off" if value is False else "on"
+    else:
+        normalized = str(value if value is not None else default).strip().lower()
+    if normalized not in choices:
+        logger.warning("%s 取值非法: %r，已回退为 %s", name, value, default)
+        return default
+    return normalized
+
+
+def _parse_bool(value: Any, name: str, default: bool) -> bool:
+    """
+    解析布尔配置
+
+    Args:
+        value: 原始配置值
+        name: 配置项名称，用于错误信息
+        default: 非布尔值回退值
+
+    Returns:
+        布尔值；类型不正确时回退到 ``default`` 并记录警告
+    """
+    if isinstance(value, bool):
+        return value
+    logger.warning("%s 必须是布尔值: %r，已回退为 %s", name, value, default)
+    return default
+
+
+def _parse_volume(value: Any, name: str, default: float) -> float:
+    """
+    解析 0.0–1.0 的音量配置
+
+    Args:
+        value: 原始配置值
+        name: 配置项名称，用于错误信息
+        default: 非法值回退值
+
+    Returns:
+        合法音量；越界或非数字时回退到 ``default`` 并记录警告
+    """
+    try:
+        volume = float(value)
+    except TypeError, ValueError:
+        logger.warning("%s 不是数字: %r，已回退为 %s", name, value, default)
+        return default
+    if not 0.0 <= volume <= 1.0:
+        logger.warning("%s 必须在 0.0–1.0 之间: %s，已回退为 %s", name, volume, default)
+        return default
+    return volume
+
+
+def _parse_non_negative_seconds(value: Any, name: str, default: float) -> float:
+    """
+    解析非负秒数配置
+
+    Args:
+        value: 原始配置值
+        name: 配置项名称，用于错误信息
+        default: 非法值回退值
+
+    Returns:
+        非负秒数；非法值回退到 ``default`` 并记录警告
+    """
+    try:
+        seconds = float(value)
+    except TypeError, ValueError:
+        logger.warning("%s 不是数字: %r，已回退为 %s", name, value, default)
+        return default
+    if seconds < 0:
+        logger.warning("%s 不能为负数: %s，已回退为 %s", name, seconds, default)
+        return default
+    return seconds
+
+
+def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+    """递归合并配置，override 优先"""
+    result = copy.deepcopy(base)
+    for key, value in override.items():
+        if key in result and isinstance(result[key], dict) and isinstance(value, dict):
+            result[key] = _deep_merge(result[key], value)
+        else:
+            result[key] = value
+    return result

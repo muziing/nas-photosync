@@ -49,10 +49,14 @@ src/snapsync/
 ├── __main__.py                 # python -m snapsync
 │
 ├── app/                        # 进程级装配
-│   ├── config.py               # 配置加载、默认值、校验与路径派生
+│   ├── config.py               # 配置加载、校验与路径派生
+│   ├── config_defaults.py      # 默认配置字典
+│   ├── config_models.py        # Watch/Sound/Notification 设置模型
+│   ├── config_parsers.py       # 配置值解析与回退
 │   ├── logging.py              # 日志初始化
 │   ├── runtime.py              # 唯一组件装配点：build_runtime / build_sync_deps
 │   ├── runner.py               # run() 公共门面：配置→日志→依赖→流水线
+│   ├── services.py             # CLI 服务门面（锁、挂载点、诊断、导入）
 │   └── watch.py                # watch 单次流程（等待、锁、通知、调用 run）
 │
 ├── cli/                        # 用户接口层
@@ -67,6 +71,7 @@ src/snapsync/
 │
 ├── core/                       # 无 I/O 的模型与常量
 │   ├── events.py               # 账本事件模型、事件常量、UTC 时间
+│   ├── photo.py                # PhotoFile 共享数据模型
 │   └── results.py              # SyncResult / SyncStatus
 │
 ├── platforms/                  # 操作系统差异
@@ -98,7 +103,7 @@ src/snapsync/
 │   └── manifest.py             # 卡片清单
 │
 ├── ledger/                     # NAS 只追加账本
-│   └── client.py               # LedgerClient / 路径 / 迁移导入
+│   └── client.py               # LedgerClient / 账本路径
 │
 ├── remote/                     # 远程传输
 │   ├── __init__.py             # RemoteBackend / SSHConfig / SSHBackend / LocalBackend
@@ -106,6 +111,10 @@ src/snapsync/
 │
 └── sync/                       # 同步编排
     ├── pipeline.py             # SyncRequest / SyncDeps / SyncPipeline
+    ├── verify.py               # 滚动校验阶段
+    ├── hashing.py              # 候选哈希、去重、清单更新阶段
+    ├── upload.py               # 缓存、EXIF 补读、批次上传阶段
+    ├── import_nas.py           # 从 NAS 已有照片生成账本
     ├── batch.py                # 去重、时区、事件、批次上传
     ├── manifest_sync.py        # 扫描结果→清单写入策略
     ├── fastskip.py             # 已知照片快速跳过分类
@@ -121,16 +130,15 @@ src/snapsync/
 ```text
 core
   ↑
-platforms
-  ↑
-media ──→ core, platforms
-device ─→ core, media, platforms
-storage → core
-remote ─→ core
-ledger ─→ core, storage, remote
-sync ───→ core, platforms, media, device, storage, remote, ledger
-app ────→ 以上全部（组合根）
-cli ────→ app
+platforms → core
+storage   → core
+remote    → core
+media     → core
+device    → media
+ledger    → core, remote, storage
+sync      → core, platforms, media, device, storage, remote, ledger
+app       → 以上全部（组合根）
+cli       → app, core
 ```
 
 目标约束：
@@ -139,6 +147,9 @@ cli ────→ app
 - `storage/` 不导入 `ledger/`、`sync/`、`cli/`。
 - `media/` 不导入 `device/`；设备识别通过 `media/exif.py`、`media/paths.py`
   使用媒体能力。
+- `remote/`、`ledger/` 不导入 `media/`；共享模型放在 `core/photo.py`。
+- `cli/` 只依赖 `app/` 与 `core/`，不直接依赖 `device/`、`ledger/`、
+  `platforms/` 或 `sync/`。
 - `sync/pipeline.py` 不创建配置、不初始化日志、不装配真实组件；这些由
   `app/runner.py` 与 `app/runtime.py` 完成。
 - `app/watch.py` 提供 `sync_func` 注入点，测试和未来的多卡队列可替换同步函数。
@@ -154,25 +165,28 @@ cli ────→ app
 | `core` | 无 | 无，符合目标 |
 | `platforms` | `core` | 无 |
 | `storage` | `core` | 无 |
-| `media` | 无 | 无，扩展名常量已集中到 `media/formats.py` |
+| `media` | `core` | 扩展名常量集中在 `media/formats.py`，`PhotoFile` 在 `core` |
 | `device` | `media` | 无反向依赖；未直接使用 `platforms`，不影响分层 |
-| `remote` | `media` | ⚠ `remote.uploader` 使用 `media.scanner.PhotoFile`（单向） |
-| `ledger` | `core`、`media`、`remote`、`storage` | ⚠ 导入功能使用 `media.renamer` / `media.timezone`（单向） |
-| `sync` | `core`、`device`、`ledger`、`media`、`platforms`、`remote`、`storage` | 符合目标，不再依赖 `app` |
+| `remote` | `core` | 使用 `core/photo.PhotoFile`，不再依赖 `media` |
+| `ledger` | `core`、`remote`、`storage` | 导入编排已移到 `sync/import_nas.py` |
+| `sync` | `core`、`device`、`ledger`、`media`、`platforms`、`remote`、`storage` | 符合目标，不依赖 `app` |
 | `app` | 以上全部 | 组合根，符合目标 |
-| `cli` | `app`、`core`、`device`、`ledger`、`platforms` | ⚠ 部分命令直接依赖 `device` / `ledger` / `platforms`，未完全走 `app` 门面 |
+| `cli` | `app`、`core` | 通过 `app/services.py` 访问锁、挂载点、诊断与导入服务 |
 
-包级环检查：**当前无包级循环依赖**。2026-12-11 已消除：
+包级环检查：**当前无包级循环依赖，也没有反向跨层导入**。2026-12-11 已完成：
 
 - `app ↔ sync`：`watch` 编排上移到 `app/watch.py`，`sync` 不再引用 `app`；
 - `app ↔ device`：`device.lifecycle` 改为接收卸载策略字符串，不再引用
   `app.config`；
-- `device ↔ media`：JPG/RAW/辅助扩展名集中到 `media/formats.py`，`media`
-  不再引用 `device`。
+- `device ↔ media`：扩展名常量集中到 `media/formats.py`，`media` 不再引用
+  `device`；
+- `remote/ledger → media`：`PhotoFile` 移到 `core`，NAS 导入编排移到
+  `sync/import_nas.py`；
+- `cli → device/ledger/platforms/sync`：统一改走 `app/services.py` 门面。
 
-剩余的是单向跨层引用（`remote → media`、`ledger → media`、`cli` 直接依赖
-部分下层模块），不构成环。登记与后续建议见
-[`progress.md`](progress.md) 第 4.3 节。
+大文件也已拆分：`pipeline.py` 约 517 行、`config.py` 约 396 行，阶段逻辑
+分别位于 `sync/verify.py`、`hashing.py`、`upload.py`，配置默认值与解析器
+位于 `app/config_*.py`。
 
 ---
 
@@ -191,6 +205,9 @@ _verify_samples
 _hash_candidates
 _upload
 ```
+
+`_verify_samples`、`_hash_candidates`、`_upload` 只保留薄委托，具体阶段实现
+分别在 `sync/verify.py`、`sync/hashing.py`、`sync/upload.py`。
 
 统一出口负责：
 

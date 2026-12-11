@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from snapsync.media.scanner import PhotoFile
+from snapsync.core.photo import PhotoFile
 from snapsync.platforms import disk
 
 logger = logging.getLogger(__name__)

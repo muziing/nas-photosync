@@ -11,8 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from snapsync.app.runtime import Runtime
-from snapsync.device.cardcheck import inspect_card
-from snapsync.platforms.cardid import identify_card
+from snapsync.app.services import identify_card, inspect_card
 
 
 def _ensure_known_host(runtime: Runtime) -> bool:

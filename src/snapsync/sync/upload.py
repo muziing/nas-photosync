@@ -1,0 +1,189 @@
+"""
+上传阶段
+
+负责本地缓存、EXIF 补读、批次上传与结果汇总。流水线只传入已装配好的
+依赖，本模块不创建配置或日志。
+"""
+
+from __future__ import annotations
+
+import logging
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from snapsync.core.photo import PhotoFile
+from snapsync.core.results import SyncResult, SyncStatus
+from snapsync.ledger.client import LedgerClient
+from snapsync.media.renamer import PhotoRenamer
+from snapsync.media.scanner import PhotoScanner
+from snapsync.media.timezone import TimezoneResolver
+from snapsync.platforms.feedback import Feedback
+from snapsync.remote.uploader import NASUploader
+from snapsync.storage.ledger_store import LedgerStore
+from snapsync.sync.batch import _process_batch
+from snapsync.sync.cache import LocalCache
+
+logger = logging.getLogger(__name__)
+
+
+def upload_photos(
+    new_photos: list[PhotoFile],
+    *,
+    uploader: NASUploader,
+    renamer: PhotoRenamer,
+    resolver: TimezoneResolver,
+    store: LedgerStore,
+    ledger: LedgerClient,
+    host_id: str,
+    scanner: PhotoScanner,
+    feedback: Feedback,
+    performance: dict[str, Any],
+    detected_mount: Path | None,
+) -> SyncResult:
+    """
+    上传新照片并返回结构化结果
+
+    Args:
+        new_photos: 待上传的新照片
+        uploader: NAS 上传器
+        renamer: 照片重命名器
+        resolver: 时区解析器
+        store: 本地账本缓存
+        ledger: NAS 账本客户端
+        host_id: 本机标识
+        scanner: 照片扫描器，用于补读 EXIF
+        feedback: 声音/通知门面
+        performance: 性能与缓存配置
+        detected_mount: 已识别的挂载点，用于结果对象
+
+    Returns:
+        上传结果；成功或上传失败
+    """
+    use_local_cache = bool(performance.get("use_local_cache", True))
+    parallel_uploads = int(performance.get("parallel_uploads", 4))
+    cleanup_on_success = bool(performance.get("cleanup_on_success", True))
+    max_cache_size_gb = float(performance.get("max_cache_size_gb", 20.0))
+
+    success_count = 0
+    fail_count = 0
+    cache: LocalCache | None = None
+
+    # 账本拉取已经验证了 SSH 连接，这里再测一次以便尽早失败
+    if not uploader.test_connection():
+        logger.error("无法连接到 NAS")
+        feedback.play_failure()
+        return SyncResult(
+            status=SyncStatus.NAS_UNREACHABLE,
+            message="无法连接到 NAS",
+            mount_point=detected_mount,
+        )
+
+    try:
+        if use_local_cache:
+            cache_dir = performance.get("cache_dir", "~/.cache/snapsync")
+            cache = LocalCache(
+                cache_dir=cache_dir,
+                max_cache_size_gb=max_cache_size_gb,
+                check_ssd=True,
+            )
+            storage_info = cache.check_storage()
+            logger.info(
+                "缓存目录: %s, 可用空间: %.1fGB, 设备类型: %s",
+                cache_dir,
+                storage_info.available_gb,
+                "SSD" if storage_info.is_ssd else "HDD",
+            )
+
+            batches = cache.calculate_batches(new_photos)
+            for batch_idx, batch_photos in enumerate(batches, 1):
+                logger.info(
+                    "处理第 %s/%s 批，共 %s 张新照片",
+                    batch_idx,
+                    len(batches),
+                    len(batch_photos),
+                )
+
+                session_id = datetime.now().strftime("%Y%m%d_%H%M%S")
+                cache.create_session(session_id)
+
+                logger.info("复制新照片到本地缓存（同时计算 SHA-256）...")
+                cached_photos = cache.cache_photos(batch_photos)
+
+                local_photos = [
+                    PhotoFile(
+                        path=cached.cached_path,
+                        filename=cached.filename,
+                        size=cached.size,
+                        modification_time=cached.modification_time,
+                        content_hash=cached.content_hash,
+                        modification_time_ns=cached.modification_time_ns,
+                        source_path=cached.original_path,
+                    )
+                    for cached in cached_photos
+                ]
+
+                logger.info("在本地 SSD 上读取 EXIF 信息...")
+                local_photos = scanner.read_exif_from_photos(local_photos)
+
+                batch_success, batch_fail = _process_batch(
+                    local_photos,
+                    uploader,
+                    renamer,
+                    resolver,
+                    store,
+                    ledger,
+                    host_id,
+                    parallel_uploads,
+                )
+                success_count += batch_success
+                fail_count += batch_fail
+
+                if cleanup_on_success and batch_fail == 0:
+                    cache.cleanup()
+                else:
+                    logger.info("保留缓存目录: %s", cache.session_dir)
+        else:
+            logger.info("直接上传模式（不使用本地缓存）")
+            logger.info("读取照片 EXIF 信息（在 SD 卡上）...")
+            new_photos = scanner.read_exif_from_photos(new_photos)
+            success_count, fail_count = _process_batch(
+                new_photos,
+                uploader,
+                renamer,
+                resolver,
+                store,
+                ledger,
+                host_id,
+                parallel_uploads,
+            )
+    finally:
+        if (
+            cache is not None
+            and cache.session_dir is not None
+            and cleanup_on_success
+            and fail_count == 0
+        ):
+            cache.cleanup()
+
+    logger.info("=" * 60)
+    logger.info("上传完成: 成功 %s, 失败 %s", success_count, fail_count)
+    logger.info("=" * 60)
+
+    if fail_count == 0:
+        feedback.play_success()
+        return SyncResult(
+            status=SyncStatus.SUCCESS,
+            uploaded=success_count,
+            message="同步完成",
+            mount_point=detected_mount,
+        )
+
+    feedback.play_failure()
+    return SyncResult(
+        status=SyncStatus.UPLOAD_FAILED,
+        uploaded=success_count,
+        failed=fail_count,
+        message=f"上传失败 {fail_count} 张照片",
+        mount_point=detected_mount,
+    )

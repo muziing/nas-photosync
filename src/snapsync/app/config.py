@@ -7,13 +7,27 @@
 
 from __future__ import annotations
 
-import copy
 import logging
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import yaml
+
+from snapsync.app.config_defaults import default_config
+from snapsync.app.config_models import (
+    NotificationSettings,
+    SoundSettings,
+    WatchSettings,
+)
+from snapsync.app.config_parsers import (
+    _deep_merge,
+    _parse_bool,
+    _parse_choice,
+    _parse_non_negative_int,
+    _parse_non_negative_seconds,
+    _parse_volume,
+    _parse_watch_number,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -28,203 +42,6 @@ SOUND_PATTERNS = frozenset({"rising", "falling", "double", "none"})
 
 # 桌面通知发送策略
 NOTIFICATION_MODES = frozenset({"auto", "always", "off"})
-
-
-@dataclass(frozen=True)
-class WatchSettings:
-    """``watch`` 模式的已校验配置"""
-
-    poll_interval_sec: float
-    settle_sec: float
-    timeout_sec: float
-
-
-@dataclass(frozen=True)
-class SoundSettings:
-    """声音提示的已校验配置"""
-
-    mode: str
-    volume: float
-    success_pattern: str
-    failure_pattern: str
-
-
-@dataclass(frozen=True)
-class NotificationSettings:
-    """桌面通知的已校验配置"""
-
-    mode: str
-    timeout_sec: float
-    notify_no_photos: bool
-    notify_started: bool
-    notify_ejected: bool
-    show_mount_point: bool
-
-
-def _parse_watch_number(
-    value: Any,
-    name: str,
-    *,
-    minimum: float,
-    exclusive: bool,
-) -> float:
-    """
-    解析并校验 watch 数值配置
-
-    Args:
-        value: 原始配置值
-        name: 配置项名称，用于错误信息
-        minimum: 允许的最小值
-        exclusive: 为 ``True`` 时要求严格大于 ``minimum``
-
-    Returns:
-        校验通过的浮点数
-
-    Raises:
-        ValueError: 不是数字或超出允许范围
-    """
-    try:
-        number = float(value)
-    except (TypeError, ValueError) as exc:
-        raise ValueError(f"{name} 必须是数字，当前值: {value!r}") from exc
-
-    valid = number > minimum if exclusive else number >= minimum
-    if not valid:
-        comparator = ">" if exclusive else ">="
-        raise ValueError(f"{name} 必须 {comparator} {minimum}，当前值: {number}")
-    return number
-
-
-def _parse_non_negative_int(
-    value: Any,
-    name: str,
-    *,
-    default: int,
-) -> int:
-    """
-    解析非负整数配置
-
-    Args:
-        value: 原始配置值
-        name: 配置项名称，用于错误信息
-        default: 非法值回退值
-
-    Returns:
-        非负整数；非法值回退到 ``default`` 并记录警告
-    """
-    try:
-        number = int(value)
-    except TypeError, ValueError:
-        logger.warning("%s 不是整数: %r，回退为 %s", name, value, default)
-        return default
-    if number < 0:
-        logger.warning("%s 不能为负数: %s，回退为 %s", name, number, default)
-        return default
-    return number
-
-
-def _parse_choice(
-    value: Any,
-    name: str,
-    choices: frozenset[str],
-    default: str,
-) -> str:
-    """
-    解析枚举字符串配置
-
-    Args:
-        value: 原始配置值
-        name: 配置项名称，用于错误信息
-        choices: 合法取值集合
-        default: 非法值回退值
-
-    Returns:
-        规范化后的枚举值；非法值回退到 ``default`` 并记录警告
-    """
-    if isinstance(value, bool):
-        # PyYAML 会把未加引号的 off 解析为布尔 False，这里按字面量处理
-        normalized = "off" if value is False else "on"
-    else:
-        normalized = str(value if value is not None else default).strip().lower()
-    if normalized not in choices:
-        logger.warning("%s 取值非法: %r，已回退为 %s", name, value, default)
-        return default
-    return normalized
-
-
-def _parse_bool(value: Any, name: str, default: bool) -> bool:
-    """
-    解析布尔配置
-
-    Args:
-        value: 原始配置值
-        name: 配置项名称，用于错误信息
-        default: 非布尔值回退值
-
-    Returns:
-        布尔值；类型不正确时回退到 ``default`` 并记录警告
-    """
-    if isinstance(value, bool):
-        return value
-    logger.warning("%s 必须是布尔值: %r，已回退为 %s", name, value, default)
-    return default
-
-
-def _parse_volume(value: Any, name: str, default: float) -> float:
-    """
-    解析 0.0–1.0 的音量配置
-
-    Args:
-        value: 原始配置值
-        name: 配置项名称，用于错误信息
-        default: 非法值回退值
-
-    Returns:
-        合法音量；越界或非数字时回退到 ``default`` 并记录警告
-    """
-    try:
-        volume = float(value)
-    except TypeError, ValueError:
-        logger.warning("%s 不是数字: %r，已回退为 %s", name, value, default)
-        return default
-    if not 0.0 <= volume <= 1.0:
-        logger.warning("%s 必须在 0.0–1.0 之间: %s，已回退为 %s", name, volume, default)
-        return default
-    return volume
-
-
-def _parse_non_negative_seconds(value: Any, name: str, default: float) -> float:
-    """
-    解析非负秒数配置
-
-    Args:
-        value: 原始配置值
-        name: 配置项名称，用于错误信息
-        default: 非法值回退值
-
-    Returns:
-        非负秒数；非法值回退到 ``default`` 并记录警告
-    """
-    try:
-        seconds = float(value)
-    except TypeError, ValueError:
-        logger.warning("%s 不是数字: %r，已回退为 %s", name, value, default)
-        return default
-    if seconds < 0:
-        logger.warning("%s 不能为负数: %s，已回退为 %s", name, seconds, default)
-        return default
-    return seconds
-
-
-def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
-    """递归合并配置，override 优先"""
-    result = copy.deepcopy(base)
-    for key, value in override.items():
-        if key in result and isinstance(result[key], dict) and isinstance(value, dict):
-            result[key] = _deep_merge(result[key], value)
-        else:
-            result[key] = value
-    return result
 
 
 class Config:
@@ -286,73 +103,7 @@ class Config:
 
     def _get_default_config(self) -> dict[str, Any]:
         """获取默认配置"""
-        return {
-            "nas": {
-                "host": "YOUR_NAS_HOST",
-                "port": 22,
-                "username": "YOUR_NAS_USER",
-                "key_path": "~/.ssh/id_ed25519",
-                "remote_path": "/volume1/Photos",
-                "known_hosts": "~/.ssh/known_hosts",
-                "strict_host_key_checking": True,
-                "batch_mode": True,
-            },
-            "ledger": {
-                "remote_path": "/volume1/.snapsync/ledger",
-                "local_dir": "~/.local/share/snapsync/ledger",
-                "outbox_dir": "~/.local/share/snapsync/outbox",
-                "host_id": "",
-                "verify_segments": True,
-                "segment_max_events": 500,
-            },
-            "storage": {
-                "eject_after_sync": "auto",
-            },
-            "database": {
-                "path": "~/.local/share/snapsync/cache.db",
-                "manifest_path": "",
-            },
-            "logging": {
-                "level": "INFO",
-                "file": "~/.local/share/snapsync/logs/snapsync.log",
-                "max_size_mb": 10,
-                "backup_count": 5,
-            },
-            "watch": {
-                "poll_interval_sec": 1.0,
-                "settle_sec": 2.0,
-                "timeout_sec": 0,
-            },
-            "sound": {
-                "mode": "auto",
-                "volume": 0.8,
-                "success_pattern": "rising",
-                "failure_pattern": "falling",
-            },
-            "notifications": {
-                "mode": "auto",
-                "timeout_sec": 6,
-                "notify_no_photos": True,
-                "notify_started": True,
-                "notify_ejected": True,
-                "show_mount_point": True,
-            },
-            "timezone": "Asia/Shanghai",
-            "performance": {
-                "use_local_cache": True,
-                "cache_dir": "~/.cache/snapsync",
-                "max_cache_size_gb": 20,
-                "parallel_uploads": 4,
-                "cleanup_on_success": True,
-                "fast_skip_known": "auto",
-                "verify_sample": 50,
-                "full_hash_interval_days": 0,
-            },
-            "audit": {
-                "nice": 19,
-                "ionice_class": 3,
-            },
-        }
+        return default_config()
 
     @property
     def nas(self) -> dict[str, Any]:

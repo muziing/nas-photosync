@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from snapsync.media.scanner import PhotoFile
+from snapsync.core.photo import PhotoFile
 from snapsync.platforms.cardid import IS_WINDOWS, CardIdentity
 from snapsync.storage.ledger_store import ProcessedMetadata
 from snapsync.storage.manifest import ManifestEntry, ManifestStore

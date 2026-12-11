@@ -11,9 +11,9 @@ from datetime import datetime
 from typing import Any
 
 from snapsync.core.events import EVENT_UPLOADED, LedgerEvent, utc_now_iso
+from snapsync.core.photo import PhotoFile
 from snapsync.ledger.client import LedgerClient, LedgerPushError
 from snapsync.media.renamer import PhotoRenamer
-from snapsync.media.scanner import PhotoFile
 from snapsync.media.timezone import TimezoneResolver
 from snapsync.remote.uploader import NASUploader, UploadResult
 from snapsync.storage.ledger_store import LedgerStore

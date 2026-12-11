@@ -7,11 +7,11 @@
 import hashlib
 import logging
 import os
-from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from snapsync.core.photo import PhotoFile
 from snapsync.media import exif
 from snapsync.media.formats import MEDIA_EXTENSIONS
 from snapsync.media.paths import find_casefold_child
@@ -32,23 +32,6 @@ SKIP_DIR_NAMES = frozenset(
 
 # 从 DCIM 起最多递归层数
 DEFAULT_MAX_DEPTH = 3
-
-
-@dataclass
-class PhotoFile:
-    """照片文件信息"""
-
-    path: Path
-    filename: str
-    size: int
-    modification_time: float
-    content_hash: str | None = None  # SHA-256
-    exif_datetime: datetime | None = None  # EXIF 拍摄时间
-    gps_latitude: float | None = None  # GPS 纬度
-    gps_longitude: float | None = None  # GPS 经度
-    gps_datetime: datetime | None = None  # GPS 时间（UTC）
-    modification_time_ns: int | None = None  # 纳秒级修改时间（清单匹配用）
-    source_path: Path | None = None  # 缓存照片对应的原始 SD 卡路径
 
 
 class PhotoScanner:

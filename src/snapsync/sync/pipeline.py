@@ -11,11 +11,10 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
 from pathlib import Path
 from typing import Any, Protocol
 
-from snapsync.core.events import utc_now_iso
+from snapsync.core.photo import PhotoFile
 from snapsync.core.results import SyncResult, SyncStatus
 from snapsync.device.cardcheck import POLICY_BALANCED
 from snapsync.device.detector import SDCardDetector
@@ -25,7 +24,7 @@ from snapsync.device.lifecycle import (
 )
 from snapsync.ledger.client import LedgerClient, LedgerPaths
 from snapsync.media.renamer import PhotoRenamer
-from snapsync.media.scanner import PhotoFile, PhotoScanner
+from snapsync.media.scanner import PhotoScanner
 from snapsync.media.timezone import TimezoneResolver
 from snapsync.platforms.cardid import CardIdentity, identify_card
 from snapsync.platforms.feedback import Feedback
@@ -34,14 +33,14 @@ from snapsync.remote import SSHConfig
 from snapsync.remote.uploader import NASUploader
 from snapsync.storage.ledger_store import LedgerStore, ProcessedMetadata
 from snapsync.storage.manifest import ManifestStore
-from snapsync.sync.batch import _dedupe_by_hash, _process_batch
-from snapsync.sync.cache import LocalCache
 from snapsync.sync.fastskip import FastSkipPlan, FastSkipSettings, classify_photos
+from snapsync.sync.hashing import hash_candidates
 from snapsync.sync.manifest_sync import (
     _card_capacity_mismatch,
     _is_full_hash_overdue,
-    _update_manifest_after_scan,
 )
+from snapsync.sync.upload import upload_photos
+from snapsync.sync.verify import verify_samples
 
 logger = logging.getLogger(__name__)
 
@@ -467,56 +466,14 @@ class SyncPipeline:
     ) -> tuple[FastSkipPlan, bool]:
         """执行滚动校验，必要时整卡回退全量哈希"""
         assert self._request is not None
-        full_hash_effective = self._request.full_hash or not plan.trusted
-        if not plan.verification:
-            return plan, full_hash_effective
-
-        logger.info("滚动校验 %s 张照片...", len(plan.verification))
-        verification_photos = [match.photo for match in plan.verification]
-        self.deps.scanner.calculate_hashes(verification_photos)
-        mismatches = [
-            match
-            for match in plan.verification
-            if match.photo.content_hash != match.expected_hash
-        ]
-        if mismatches:
-            logger.error(
-                "滚动校验发现 %s 个不一致，整卡回退全量哈希",
-                len(mismatches),
-            )
-            for match in mismatches[:5]:
-                logger.error(
-                    "  不一致: %s 期望 %s 实际 %s",
-                    match.relpath,
-                    match.expected_hash,
-                    match.photo.content_hash,
-                )
-            if self._manifest is not None and card.card_id is not None:
-                try:
-                    self._manifest.mark_card_unverified(card.card_id)
-                except Exception as exc:  # noqa: BLE001 - 清单失败不应阻塞同步
-                    logger.warning("清单标记未验证失败: %s", exc)
-            plan = FastSkipPlan.candidates_only(
-                photos,
-                reason="verification_mismatch",
-                card=card,
-            )
-            return plan, True
-
-        logger.info("滚动校验全部一致")
-        if self._manifest is not None and card.card_id is not None:
-            for match in plan.verification:
-                if not match.photo.content_hash:
-                    continue
-                try:
-                    self._manifest.mark_verified(
-                        card.card_id,
-                        match.relpath,
-                        match.photo.content_hash,
-                    )
-                except Exception as exc:  # noqa: BLE001
-                    logger.warning("清单写入验证状态失败: %s", exc)
-        return plan, full_hash_effective
+        return verify_samples(
+            plan,
+            card,
+            photos,
+            scanner=self.deps.scanner,
+            manifest=self._manifest,
+            force_full_hash=self._request.full_hash,
+        )
 
     def _hash_candidates(
         self,
@@ -528,183 +485,33 @@ class SyncPipeline:
     ) -> tuple[list[PhotoFile], SyncResult | None]:
         """计算候选照片哈希、去重并更新清单"""
         assert self._request is not None
-        logger.info("计算候选照片 SHA-256（在 SD 卡上）...")
-        candidate_bytes = sum(photo.size for photo in plan.candidates)
-        logger.info(
-            "候选照片读取约 %.2f GiB",
-            candidate_bytes / (1024**3),
+        return hash_candidates(
+            plan,
+            photos,
+            card=card,
+            mount_point=mount_point,
+            scanner=self.deps.scanner,
+            manifest=self._manifest,
+            processed=self._processed,
+            udev_mode=self._request.udev_mode,
+            feedback=self.deps.feedback,
+            detected_mount=self._detected_mount,
+            full_hash_effective=full_hash_effective,
         )
-        candidates = self.deps.scanner.calculate_hashes(plan.candidates)
-
-        new_photos = _dedupe_by_hash(
-            [
-                photo
-                for photo in candidates
-                if photo.content_hash and photo.content_hash not in self._processed
-            ]
-        )
-        logger.info(
-            "发现 %s 张新照片（候选 %s 张，共扫描 %s 张）",
-            len(new_photos),
-            len(candidates),
-            len(photos),
-        )
-
-        now = utc_now_iso()
-        try:
-            _update_manifest_after_scan(
-                self._manifest,
-                card=card,
-                mount_point=mount_point,
-                plan=plan,
-                hashed_photos=candidates,
-                now=now,
-                full_hash=full_hash_effective,
-            )
-        except Exception as exc:  # noqa: BLE001 - 清单是缓存，不能阻塞同步
-            logger.warning("更新清单失败，下次将回退全量哈希: %s", exc)
-
-        if not new_photos:
-            logger.info("没有新照片需要上传")
-            if not self._request.udev_mode:
-                self.deps.feedback.play_success()
-            return [], SyncResult(
-                status=SyncStatus.SUCCESS,
-                message="没有新照片需要上传",
-                mount_point=self._detected_mount,
-            )
-        return new_photos, None
 
     def _upload(self, new_photos: list[PhotoFile]) -> SyncResult:
         """上传新照片并返回结构化结果"""
         assert self._store is not None and self._ledger is not None
-        assert self._request is not None
-        perf_config = self.deps.config.performance
-
-        use_local_cache = bool(perf_config.get("use_local_cache", True))
-        parallel_uploads = int(perf_config.get("parallel_uploads", 4))
-        cleanup_on_success = bool(perf_config.get("cleanup_on_success", True))
-        max_cache_size_gb = float(perf_config.get("max_cache_size_gb", 20.0))
-
-        success_count = 0
-        fail_count = 0
-        cache: LocalCache | None = None
-
-        # 账本拉取已经验证了 SSH 连接，这里再测一次以便尽早失败
-        if not self.deps.uploader.test_connection():
-            logger.error("无法连接到 NAS")
-            self.deps.feedback.play_failure()
-            return SyncResult(
-                status=SyncStatus.NAS_UNREACHABLE,
-                message="无法连接到 NAS",
-                mount_point=self._detected_mount,
-            )
-
-        try:
-            if use_local_cache:
-                cache_dir = perf_config.get("cache_dir", "~/.cache/snapsync")
-                cache = LocalCache(
-                    cache_dir=cache_dir,
-                    max_cache_size_gb=max_cache_size_gb,
-                    check_ssd=True,
-                )
-                storage_info = cache.check_storage()
-                logger.info(
-                    "缓存目录: %s, 可用空间: %.1fGB, 设备类型: %s",
-                    cache_dir,
-                    storage_info.available_gb,
-                    "SSD" if storage_info.is_ssd else "HDD",
-                )
-
-                batches = cache.calculate_batches(new_photos)
-                for batch_idx, batch_photos in enumerate(batches, 1):
-                    logger.info(
-                        "处理第 %s/%s 批，共 %s 张新照片",
-                        batch_idx,
-                        len(batches),
-                        len(batch_photos),
-                    )
-
-                    session_id = datetime.now().strftime("%Y%m%d_%H%M%S")
-                    cache.create_session(session_id)
-
-                    logger.info("复制新照片到本地缓存（同时计算 SHA-256）...")
-                    cached_photos = cache.cache_photos(batch_photos)
-
-                    local_photos = [
-                        PhotoFile(
-                            path=cached.cached_path,
-                            filename=cached.filename,
-                            size=cached.size,
-                            modification_time=cached.modification_time,
-                            content_hash=cached.content_hash,
-                            modification_time_ns=cached.modification_time_ns,
-                            source_path=cached.original_path,
-                        )
-                        for cached in cached_photos
-                    ]
-
-                    logger.info("在本地 SSD 上读取 EXIF 信息...")
-                    local_photos = self.deps.scanner.read_exif_from_photos(local_photos)
-
-                    batch_success, batch_fail = _process_batch(
-                        local_photos,
-                        self.deps.uploader,
-                        self.deps.renamer,
-                        self.deps.resolver,
-                        self._store,
-                        self._ledger,
-                        self.deps.host_id,
-                        parallel_uploads,
-                    )
-                    success_count += batch_success
-                    fail_count += batch_fail
-
-                    if cleanup_on_success and batch_fail == 0:
-                        cache.cleanup()
-                    else:
-                        logger.info("保留缓存目录: %s", cache.session_dir)
-            else:
-                logger.info("直接上传模式（不使用本地缓存）")
-                logger.info("读取照片 EXIF 信息（在 SD 卡上）...")
-                new_photos = self.deps.scanner.read_exif_from_photos(new_photos)
-                success_count, fail_count = _process_batch(
-                    new_photos,
-                    self.deps.uploader,
-                    self.deps.renamer,
-                    self.deps.resolver,
-                    self._store,
-                    self._ledger,
-                    self.deps.host_id,
-                    parallel_uploads,
-                )
-        finally:
-            if (
-                cache is not None
-                and cache.session_dir is not None
-                and cleanup_on_success
-                and fail_count == 0
-            ):
-                cache.cleanup()
-
-        logger.info("=" * 60)
-        logger.info("上传完成: 成功 %s, 失败 %s", success_count, fail_count)
-        logger.info("=" * 60)
-
-        if fail_count == 0:
-            self.deps.feedback.play_success()
-            return SyncResult(
-                status=SyncStatus.SUCCESS,
-                uploaded=success_count,
-                message="同步完成",
-                mount_point=self._detected_mount,
-            )
-
-        self.deps.feedback.play_failure()
-        return SyncResult(
-            status=SyncStatus.UPLOAD_FAILED,
-            uploaded=success_count,
-            failed=fail_count,
-            message=f"上传失败 {fail_count} 张照片",
-            mount_point=self._detected_mount,
+        return upload_photos(
+            new_photos,
+            uploader=self.deps.uploader,
+            renamer=self.deps.renamer,
+            resolver=self.deps.resolver,
+            store=self._store,
+            ledger=self._ledger,
+            host_id=self.deps.host_id,
+            scanner=self.deps.scanner,
+            feedback=self.deps.feedback,
+            performance=self.deps.config.performance,
+            detected_mount=self._detected_mount,
         )

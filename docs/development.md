@@ -148,10 +148,14 @@ src/snapsync/
 ├── __main__.py                 # python -m snapsync
 │
 ├── app/                        # 进程级装配
-│   ├── config.py               # 配置加载、默认值、校验与路径派生
+│   ├── config.py               # 配置加载、校验与路径派生
+│   ├── config_defaults.py      # 默认配置字典
+│   ├── config_models.py        # Watch/Sound/Notification 设置模型
+│   ├── config_parsers.py       # 配置值解析与回退
 │   ├── logging.py              # 控制台与滚动文件日志
 │   ├── runtime.py              # 唯一组件装配点
 │   ├── runner.py               # run() 公共门面
+│   ├── services.py             # CLI 服务门面
 │   └── watch.py                # watch 单次流程（等待、锁、通知）
 │
 ├── cli/                        # 用户接口层
@@ -166,6 +170,7 @@ src/snapsync/
 │
 ├── core/                       # 无 I/O 的模型与常量
 │   ├── events.py               # 账本事件模型与 UTC 时间
+│   ├── photo.py                # PhotoFile 共享数据模型
 │   └── results.py              # SyncResult / SyncStatus / 退出码
 │
 ├── platforms/                  # 操作系统差异
@@ -197,7 +202,7 @@ src/snapsync/
 │   └── manifest.py             # 卡片清单
 │
 ├── ledger/                     # NAS 只追加账本
-│   └── client.py               # LedgerClient / 路径 / 迁移导入
+│   └── client.py               # LedgerClient / 账本路径
 │
 ├── remote/                     # 远程传输
 │   ├── __init__.py             # RemoteBackend / SSHConfig / SSHBackend
@@ -205,6 +210,10 @@ src/snapsync/
 │
 └── sync/                       # 同步编排
     ├── pipeline.py             # SyncRequest / SyncDeps / SyncPipeline
+    ├── verify.py               # 滚动校验阶段
+    ├── hashing.py              # 候选哈希、去重、清单更新阶段
+    ├── upload.py               # 缓存、EXIF 补读、批次上传阶段
+    ├── import_nas.py           # 从 NAS 已有照片生成账本
     ├── batch.py                # 去重、时区、事件、批次上传
     ├── manifest_sync.py        # 扫描结果→清单写入策略
     ├── fastskip.py             # 已知照片快速跳过分类
@@ -218,16 +227,15 @@ src/snapsync/
 ```text
 core
   ↑
-platforms
-  ↑
-media ──→ core, platforms
-device ─→ core, media, platforms
-storage → core
-remote ─→ core
-ledger ─→ core, storage, remote
-sync ───→ core, platforms, media, device, storage, remote, ledger
-app ────→ 以上全部（组合根）
-cli ────→ app
+platforms → core
+storage   → core
+remote    → core
+media     → core
+device    → media
+ledger    → core, remote, storage
+sync      → core, platforms, media, device, storage, remote, ledger
+app       → 以上全部（组合根）
+cli       → app, core
 ```
 
 必须遵守：
@@ -235,8 +243,11 @@ cli ────→ app
 - `core/` 不导入任何 `snapsync.*` 模块。
 - `storage/` 不导入 `ledger/`、`sync/`、`cli/`。
 - `media/` 不导入 `device/`；扩展名常量统一放在 `media/formats.py`。
+- `remote/`、`ledger/` 不导入 `media/`；共享模型放在 `core/photo.py`。
 - `sync/` 不导入 `app/`；`watch` 编排属于 `app/watch.py`。
 - `device/` 不导入 `app/`；卸载策略由调用方以字符串传入。
+- `cli/` 只依赖 `app/` 与 `core/`；设备、账本、平台服务通过
+  `app/services.py` 访问。
 - `sync/pipeline.py` 不创建配置、不初始化日志、不装配真实组件。
 - `app/runtime.py` 是唯一同时依赖所有组件的装配点。
 - 新增平台差异放到 `platforms/`，不要在 `sync/` 里直接判断 `sys.platform`。
@@ -282,6 +293,9 @@ snapsync / python -m snapsync
 | 7 | `_verify_samples` | 滚动校验 trusted 照片；发现不一致时整卡回退全量哈希 |
 | 8 | `_hash_candidates` | 对候选照片计算 SHA-256、按哈希去重、更新清单；无新照片直接成功 |
 | 9 | `_upload` | 测试 NAS 连接、按缓存分批、在 SSD 上读 EXIF、上传、写账本事件、清理缓存 |
+
+第 7–9 阶段的具体实现分别在 `sync/verify.py`、`sync/hashing.py`、
+`sync/upload.py`；`SyncPipeline` 中的同名方法只保留薄委托。
 
 统一出口负责：
 

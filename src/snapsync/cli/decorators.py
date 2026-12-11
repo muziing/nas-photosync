@@ -12,7 +12,7 @@ from collections.abc import Callable
 from functools import wraps
 
 from snapsync.app.config import Config
-from snapsync.platforms.locking import LockBusyError, operation_lock
+from snapsync.app.services import LockBusyError, operation_lock
 
 logger = logging.getLogger(__name__)
 
