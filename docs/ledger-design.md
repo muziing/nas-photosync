@@ -851,8 +851,12 @@ ExecStart=/path/to/SnapSync/.venv/bin/python -m snapsync sync %i
 `scripts/e2e-test.sh` 使用：
 
 - 临时配置、临时数据库、临时本地账本；
-- NAS 上的隔离测试目录 `/volume1/.snapsync/e2e-test`；
+- NAS 上的隔离测试目录 `/volume1/.snapsync/e2e-test`，可用
+  `SNAPSYNC_E2E_REMOTE_ROOT` 覆盖；
 - 模拟 SD 卡目录（不触碰生产照片）。
+
+脚本必须以普通登录用户运行，不要使用 `sudo`；它会读取
+`~/.config/snapsync/config.yaml` 中的 NAS 连接信息和 `known_hosts`。
 
 测试流程包括首次上传、删除后不重传、`reconcile`、`restore` 后重传、`ignore` 后不上传，并在结束时清理。
 

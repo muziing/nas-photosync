@@ -6,6 +6,7 @@
 
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 UNIT_DIR="/etc/systemd/system"
 
 RECONCILE_SERVICE="snapsync-reconcile.service"
@@ -13,16 +14,15 @@ RECONCILE_TIMER="snapsync-reconcile.timer"
 AUDIT_SERVICE="snapsync-audit.service"
 AUDIT_TIMER="snapsync-audit.timer"
 
+# shellcheck source=scripts/_install-common.sh
+source "$SCRIPT_DIR/_install-common.sh"
+
 echo "=========================================="
 echo "SnapSync 定时维护任务卸载程序"
 echo "=========================================="
 echo
 
-if [ "$EUID" -ne 0 ]; then
-    echo "错误：此脚本需要 root 权限运行"
-    echo "请使用 sudo 运行：sudo $0"
-    exit 1
-fi
+snapsync_require_root
 
 echo "[1/3] 停止并禁用定时器..."
 systemctl disable --now "$RECONCILE_TIMER" "$AUDIT_TIMER" 2>/dev/null || true

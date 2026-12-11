@@ -617,6 +617,7 @@ tests/
 |---|---|---|
 | 单元测试 | `tests/<package>/` | 纯函数、边界、异常分支、平台分支 |
 | 集成测试 | `tests/integration/` | watch 流程、锁、退出码、模拟 NAS |
+| 脚本/部署 | `tests/integration/test_scripts.py` | shell、systemd、udev、Windows 配置、安装/卸载冒烟 |
 | 实机测试 | 手工 / 脚本 | udev、真实读卡器、真实 NAS、Windows |
 
 平台分支测试要显式设置 `IS_WINDOWS` 或使用平台专属文件，避免在 Linux 上
@@ -625,13 +626,16 @@ tests/
 ### 9.4 脚本与实机验收
 
 ```bash
-# Linux udev 安装与快速验证
+# Linux udev 安装与诊断
 sudo scripts/install-udev.sh
-sudo scripts/quick-test.sh
-sudo scripts/test-udev.sh
+sudo scripts/diagnose-udev.sh
 
 # 端到端测试：使用临时配置/缓存和 NAS 测试目录
-sudo scripts/e2e-test.sh
+# 注意：必须以普通登录用户运行，不要加 sudo
+scripts/e2e-test.sh
+
+# 脚本静态检查（bash/systemd/udev/PowerShell 配置）
+uv run pytest tests/integration/test_scripts.py -q --no-cov
 ```
 
 Windows 验收工具：
@@ -695,15 +699,16 @@ uv build
 |---|---|
 | `scripts/install-udev.sh` | 安装 udev 规则与 systemd 服务模板 |
 | `scripts/uninstall-udev.sh` | 移除 udev 规则与服务 |
+| `scripts/diagnose-udev.sh` | 静态检查 udev 安装状态，或实时监控设备事件 |
 | `scripts/install-timers.sh` | 安装每日对账/每周审计 timer |
 | `scripts/uninstall-timers.sh` | 移除 timer，不删除数据 |
 | `scripts/snapsync-watch.sh` | Linux 桌面 watch 启动脚本 |
 | `scripts/snapsync-watch.cmd` | Windows watch 启动脚本 |
 
-注意：`scripts/snapsync-trigger@.service` 当前包含开发机的项目路径、用户和
-`HOME`。部署到其他机器或用户前需要先按实际路径修改，或改用
-`install-timers.sh` 中的 `sed` 方式生成。`install-udev.sh` 目前只复制
-模板，不做路径替换。
+`install-udev.sh` 与 `install-timers.sh` 都会按当前项目路径、`SUDO_USER`
+及其主目录/主组渲染单元模板，不再把开发机路径原样复制到 `/etc`。
+两者共用 `scripts/_install-common.sh` 中的 root 检查、用户解析和单元渲染
+函数。安装后仍建议运行 `sudo scripts/diagnose-udev.sh` 确认规则命中。
 
 ---
 

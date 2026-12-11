@@ -1652,8 +1652,8 @@ USB udev：ID_BUS=usb, ID_FS_TYPE=exfat
 | `src/snapsync/cli/` | `sync --mount-point`、`inspect`、`--udev` |
 | `scripts/99-snapsync.rules` | 宽匹配 mmc/USB/ID_DRIVE_FLASH_SD |
 | `scripts/snapsync-trigger@.service` | udev 触发服务模板 |
-| `scripts/install-udev.sh` | 安装 udev 规则与服务 |
-| `scripts/test-udev.sh` | U 盘静默、内置读卡器测试 |
+| `scripts/install-udev.sh` | 安装 udev 规则与服务，并按当前环境渲染路径/用户 |
+| `scripts/diagnose-udev.sh` | 规则静态检查、U 盘静默/内置读卡器事件监控 |
 
 > 早期版本的扁平模块路径（如 `src/snapsync/detector.py`、`main.py`、
 > `scanner.py`）已迁移到上表对应的子包；历史记录中的旧路径不再代表当前

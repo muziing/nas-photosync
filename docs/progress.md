@@ -55,7 +55,7 @@ Linux 与 Windows 均已完成真实相机卡上传验证；当前剩余工作�
 | 已注册 AUMID 的 Toast | AUMID 检测 + Toast 发送已实现 | 测试机未注册 AUMID，只验证了气泡回退 | 如未来做注册，再验原生 Toast 名称/图标 |
 | PowerShell 7 原生 Toast | 已知 PS7 不支持 `ContentType=WindowsRuntime` | 仅验证“自动回退气泡”，原生 Toast 不可用 | 保持现状即可，属于平台限制 |
 | Windows 超长路径/策略 | 依赖系统长路径策略 | 未做长路径、只读卡等边界实测 | 纳入后续 Windows 回归清单 |
-| 部署脚本 | udev/systemd/PowerShell 脚本已提供 | 只有手工 `quick-test`/`e2e`/`smoke`，未进 pytest | 增加脚本语法检查与安装/卸载冒烟 |
+| 部署脚本 | udev/systemd/PowerShell 脚本已提供 | 脚本语法与安装/卸载冒烟已进 pytest；真实 udev/NAS/Windows 仍需手工 | 保留手工实机验收 |
 
 ### 2.3 已设计、尚未开始实现
 
@@ -86,10 +86,10 @@ Linux 与 Windows 均已完成真实相机卡上传验证；当前剩余工作�
 
 | 指标 | Linux | Windows |
 |---|---|---|
-| pytest | 788 passed，3 skipped | 778 passed，2 skipped（回归基线） |
+| pytest | 808 passed，4 skipped | 待回归（新增脚本测试含平台跳过项） |
 | 行覆盖率 | 99.98% | 以 Windows 回归记录为准 |
 | 分支覆盖率 | 99.45% | 未单独统计 |
-| 跳过原因 | 3 项 `msvcrt` 字节范围锁，仅 Windows 可跑 | 2 项 POSIX 专属用例 |
+| 跳过原因 | 3 项 `msvcrt` 字节范围锁 + 1 项缺少 `pwsh` | 待回归 |
 
 Linux 与 Windows 的跳过项互补，合起来覆盖两端平台分支。
 
@@ -109,6 +109,9 @@ Linux 与 Windows 的跳过项互补，合起来覆盖两端平台分支。
 - 总体覆盖率门禁：99%（`fail_under = 99`）；
 - 行覆盖率门禁：99%，分支覆盖率门禁：99%，由
   `scripts/check-coverage.py` 在 pre-commit 中分别检查；
+- `tests/integration/test_scripts.py` 覆盖脚本静态检查与安装/卸载冒烟：
+  `bash -n`、shellcheck、`systemd-analyze verify`、`udevadm verify`、
+  Windows 配置模板解析，以及 mount namespace 内的安装/卸载流程；
 - 尚无 CI 配置。
 
 建议：把门禁提高到“行/分支均不低于当前基线”，并在 CI 中执行 Linux 测试；
@@ -210,7 +213,8 @@ Windows 可用独立任务跑仅 Windows 用例。
 2. **P1 能力**：按草案实现多卡顺序队列，并借此收敛 `sync` 与 `app` 的边界；
 3. **P2 架构**：包级环、反向跨层依赖与大文件拆分均已完成；后续按需继续
    拆分 `sync` 内的批次/导入逻辑；
-4. **P3 质量**：增加 CI、脚本语法/冒烟检查与 docstring 规则；行/分支覆盖率门禁已完成；
+4. **P3 质量**：增加 CI 与 docstring 规则；行/分支覆盖率门禁、脚本语法与
+   安装/卸载冒烟已完成；
 5. **P4 外围**：Web 历史界面、托盘 GUI、Windows 安装包（按优先级再排期）。
 
 路线图与设计细节分别见 [`development.md`](development.md) 第 12 节和

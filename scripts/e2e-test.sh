@@ -6,6 +6,13 @@
 
 set -euo pipefail
 
+# 必须使用普通登录用户运行：脚本依赖 $HOME 下的生产配置和 SSH 密钥。
+# 使用 sudo 会把 HOME 切到 /root，导致找不到配置或密钥。
+if [ "$EUID" -eq 0 ]; then
+    echo "错误：请以普通登录用户运行本脚本，不要使用 sudo"
+    exit 1
+fi
+
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 RED='\033[0;31m'
@@ -14,7 +21,7 @@ NC='\033[0m'
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VENV_PY="$PROJECT_DIR/.venv/bin/python"
 REAL_CONFIG="$HOME/.config/snapsync/config.yaml"
-TEST_REMOTE_ROOT="/volume1/.snapsync/e2e-test"
+TEST_REMOTE_ROOT="${SNAPSYNC_E2E_REMOTE_ROOT:-/volume1/.snapsync/e2e-test}"
 
 echo "========================================"
 echo "SnapSync 端到端测试（隔离环境）"
@@ -40,10 +47,14 @@ NAS_HOST="$("$VENV_PY" -c "import yaml;print(yaml.safe_load(open('$REAL_CONFIG')
 NAS_PORT="$("$VENV_PY" -c "import yaml;print(yaml.safe_load(open('$REAL_CONFIG'))['nas']['port'])")"
 NAS_USER="$("$VENV_PY" -c "import yaml;print(yaml.safe_load(open('$REAL_CONFIG'))['nas']['username'])")"
 NAS_KEY="$("$VENV_PY" -c "import os,yaml;print(os.path.expanduser(yaml.safe_load(open('$REAL_CONFIG'))['nas']['key_path']))")"
+NAS_KNOWN_HOSTS="$("$VENV_PY" -c "import os,yaml;cfg=yaml.safe_load(open('$REAL_CONFIG'));print(os.path.expanduser(cfg['nas'].get('known_hosts','~/.ssh/known_hosts')))")"
 
 ssh_test() {
     ssh -p "$NAS_PORT" -i "$NAS_KEY" \
         -o BatchMode=yes \
+        -o IdentitiesOnly=yes \
+        -o ConnectTimeout=10 \
+        -o UserKnownHostsFile="$NAS_KNOWN_HOSTS" \
         -o StrictHostKeyChecking=yes \
         "$NAS_USER@$NAS_HOST" "$@"
 }

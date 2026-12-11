@@ -216,8 +216,8 @@ SnapSync 采用“先筛选，再缓存”的策略：先扫描文件列表，�
 # 安装 udev 规则和 systemd 服务
 sudo scripts/install-udev.sh
 
-# 验证安装
-sudo scripts/quick-test.sh
+# 验证安装（非 root 可做静态检查；用 sudo 才能做完整规则匹配）
+sudo scripts/diagnose-udev.sh
 ```
 
 **当前 udev 规则配置**：

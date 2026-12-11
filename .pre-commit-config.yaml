@@ -41,6 +41,12 @@ repos:
   # Pytest 单元测试
   - repo: local
     hooks:
+      - id: shellcheck
+        name: shellcheck
+        entry: shellcheck -S warning
+        language: system
+        files: ^scripts/.*\.sh$
+        types: [shell]
       - id: pytest
         name: pytest
         entry: .venv/bin/python -m pytest tests/ -q --no-header
