@@ -12,10 +12,13 @@ systemd 服务即使以桌面用户身份运行，也不会继承 ``XDG_RUNTIME_
 
 from __future__ import annotations
 
+import logging
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
 
 # 系统级用户运行时目录的默认位置
 DEFAULT_RUN_USER_ROOT = Path("/run/user")
@@ -39,6 +42,63 @@ def _current_uid() -> int | None:
         return int(getuid())
     except OSError:
         return None
+
+
+def _first_bus_path(address: str) -> Path | None:
+    """
+    从 D-Bus 地址中提取第一个文件系统套接字路径
+
+    D-Bus 地址可能包含多个候选项和 ``guid`` 等参数，例如
+    ``unix:path=/run/user/1000/bus,guid=abc``。
+
+    Args:
+        address: ``DBUS_SESSION_BUS_ADDRESS`` 的值
+
+    Returns:
+        ``unix:path=...`` 形式的路径；其他形式（如 abstract）返回 ``None``
+    """
+    prefix = "unix:path="
+    for entry in address.split(";"):
+        entry = entry.strip()
+        if not entry.startswith(prefix):
+            continue
+        raw_path = entry[len(prefix) :].split(",", 1)[0].strip()
+        if raw_path:
+            return Path(raw_path)
+    return None
+
+
+def _bus_address_available(address: str) -> bool:
+    """
+    判断 D-Bus 地址是否仍可使用
+
+    对 ``unix:path=`` 检查套接字文件是否存在；``unix:abstract=`` 与其他
+    传输方式无法用文件系统判断，按可用处理。多地址候选中任意一个可用即可。
+
+    Args:
+        address: ``DBUS_SESSION_BUS_ADDRESS`` 的值
+
+    Returns:
+        ``True`` 表示至少有一个可用地址
+    """
+    if not address.strip():
+        return False
+
+    entries = [entry.strip() for entry in address.split(";") if entry.strip()]
+    if not entries:
+        return False
+
+    saw_unix_path = False
+    for entry in entries:
+        if entry.startswith("unix:path="):
+            saw_unix_path = True
+            path = _first_bus_path(entry)
+            if path is not None and path.exists():
+                return True
+            continue
+        # abstract 或非 unix 传输无法通过文件系统校验，直接视为可用
+        return True
+    return not saw_unix_path
 
 
 def detect_desktop_session(
@@ -67,7 +127,12 @@ def detect_desktop_session(
     runtime_raw = str(source.get("XDG_RUNTIME_DIR", "")).strip()
     runtime_dir = Path(runtime_raw) if runtime_raw else None
 
-    # 环境变量完整时直接信任；这是 watch 模式最常见的情况
+    # udev 服务会固定注入会话变量；用户注销后路径可能已失效，不能盲信
+    if bus_address and not _bus_address_available(bus_address):
+        logger.debug("忽略失效的会话总线: %s", bus_address)
+        bus_address = ""
+
+    # 环境变量完整且总线存在时直接使用；这是 watch 模式最常见的情况
     if bus_address and runtime_dir is not None:
         return DesktopSession(
             runtime_dir=runtime_dir,
@@ -79,9 +144,10 @@ def detect_desktop_session(
         )
 
     # 只有总线地址时，尝试从 unix:path=... 推导运行时目录
-    if bus_address and runtime_dir is None and bus_address.startswith("unix:path="):
-        bus_path = Path(bus_address[len("unix:path=") :])
-        runtime_dir = bus_path.parent
+    if bus_address and runtime_dir is None:
+        bus_path = _first_bus_path(bus_address)
+        if bus_path is not None:
+            runtime_dir = bus_path.parent
 
     # 只有运行时目录时，检查标准的总线套接字
     if bus_address == "" and runtime_dir is not None:
