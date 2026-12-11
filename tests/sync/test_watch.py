@@ -52,7 +52,8 @@ def watch_config(tmp_path, monkeypatch):
     config._config["ledger"]["outbox_dir"] = str(tmp_path / "state" / "outbox")
     config._config["logging"]["file"] = str(tmp_path / "logs" / "snapsync.log")
     config._config["logging"]["level"] = "INFO"
-    config._config["audio"]["use_pc_speaker"] = False
+    config._config["sound"]["mode"] = "off"
+    config._config["notifications"]["mode"] = "off"
     config._config["watch"]["settle_sec"] = 0
     config._config["watch"]["poll_interval_sec"] = 1.0
     config._config["watch"]["timeout_sec"] = 0

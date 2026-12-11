@@ -1,0 +1,131 @@
+"""
+用户反馈门面
+
+把同步结果映射为声音提示与桌面通知。声音仍由同步流水线在结果边界调用，
+通知只在一次同步结束后发送一次，避免失败分支重复弹窗。
+"""
+
+from __future__ import annotations
+
+import logging
+from pathlib import Path
+
+from snapsync.core.results import SyncResult, SyncStatus
+from snapsync.platforms.notify import DesktopNotifier, Notification
+from snapsync.platforms.sound import SoundPlayer
+
+logger = logging.getLogger(__name__)
+
+
+class Feedback:
+    """组合声音与桌面通知的用户反馈"""
+
+    def __init__(
+        self,
+        *,
+        sound: SoundPlayer,
+        notifier: DesktopNotifier,
+        notify_no_photos: bool = True,
+        show_mount_point: bool = True,
+        log_path: str = "",
+    ) -> None:
+        """
+        初始化反馈门面
+
+        Args:
+            sound: 声音播放器
+            notifier: 桌面通知器
+            notify_no_photos: 无新照片时是否通知
+            show_mount_point: 通知正文是否显示挂载点
+            log_path: 日志文件路径，失败通知中提示
+        """
+        self.sound = sound
+        self.notifier = notifier
+        self.notify_no_photos = notify_no_photos
+        self.show_mount_point = show_mount_point
+        self.log_path = log_path
+
+    def play_success(self) -> None:
+        """播放成功提示音"""
+        self.sound.play_success()
+
+    def play_failure(self) -> None:
+        """播放失败提示音"""
+        self.sound.play_failure()
+
+    def notify_result(self, result: SyncResult, *, dry_run: bool = False) -> None:
+        """
+        根据同步结果发送一次桌面通知
+
+        Args:
+            result: 同步结果
+            dry_run: 是否为只扫描不上传的 dry-run
+        """
+        try:
+            notification = self._build_notification(result, dry_run=dry_run)
+            if notification is not None:
+                self.notifier.notify(notification)
+        except Exception as exc:  # noqa: BLE001 - 通知不得影响主流程
+            logger.debug("构造或发送通知失败: %s", exc)
+
+    def _build_notification(
+        self,
+        result: SyncResult,
+        *,
+        dry_run: bool,
+    ) -> Notification | None:
+        """
+        根据结果构造通知
+
+        Args:
+            result: 同步结果
+            dry_run: 是否为 dry-run
+
+        Returns:
+            通知对象；按配置应跳过时返回 ``None``
+        """
+        if result.benign:
+            return None
+
+        if dry_run:
+            title = "SnapSync：[dry-run] 扫描完成"
+            body = result.message or "扫描完成"
+            return Notification(title=title, body=self._with_details(body, result))
+
+        if result.status in {SyncStatus.SUCCESS, SyncStatus.NO_PHOTOS}:
+            if result.status is SyncStatus.SUCCESS and result.uploaded > 0:
+                title = "SnapSync：同步完成"
+                body = f"已上传 {result.uploaded} 张照片"
+                return Notification(title=title, body=self._with_details(body, result))
+            if not self.notify_no_photos:
+                return None
+            title = "SnapSync：没有新照片"
+            body = result.message or "没有新照片需要上传"
+            return Notification(title=title, body=self._with_details(body, result))
+
+        title = "SnapSync：同步失败"
+        body = result.message or result.status.value
+        if result.uploaded > 0:
+            body = f"{body}\n已上传 {result.uploaded} 张"
+        if self.log_path:
+            body = f"{body}\n日志: {self.log_path}"
+        return Notification(
+            title=title,
+            body=self._with_details(body, result),
+            urgency="critical",
+        )
+
+    def _with_details(self, body: str, result: SyncResult) -> str:
+        """
+        在正文后附加挂载点
+
+        Args:
+            body: 原始正文
+            result: 同步结果
+
+        Returns:
+            需要显示挂载点时追加一行
+        """
+        if not self.show_mount_point or result.mount_point is None:
+            return body
+        return f"{body}\n挂载点: {Path(result.mount_point)}"

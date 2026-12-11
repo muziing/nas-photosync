@@ -78,4 +78,6 @@ def run(
         verify_sample=verify_sample,
         dry_run=dry_run,
     )
-    return SyncPipeline(deps).run(request)
+    result = SyncPipeline(deps).run(request)
+    deps.feedback.notify_result(result, dry_run=dry_run)
+    return result

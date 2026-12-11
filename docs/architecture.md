@@ -3,7 +3,7 @@
 > 文档类型：架构分册
 > 状态：当前实现
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-10
+> 最后更新：2026-12-11
 > 读者：需要理解包结构、依赖方向或运行时装配的开发者
 >
 > 相关文档：
@@ -69,7 +69,10 @@ src/snapsync/
 │   └── results.py              # SyncResult / SyncStatus
 │
 ├── platforms/                  # 操作系统差异
-│   ├── audio.py                # 提示音
+│   ├── session.py              # 桌面会话探测
+│   ├── sound.py                # WAV 合成与声音后端
+│   ├── notify.py               # 桌面通知后端
+│   ├── feedback.py             # 声音与通知组合门面
 │   ├── locking.py              # 操作锁（接收锁文件 Path）
 │   ├── disk.py                 # SSD/介质类型检测
 │   ├── cardid.py               # 卡片稳定标识

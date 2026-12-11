@@ -20,7 +20,10 @@ from snapsync.ledger.client import (
 from snapsync.media.renamer import PhotoRenamer
 from snapsync.media.scanner import PhotoScanner
 from snapsync.media.timezone import TimezoneResolver
-from snapsync.platforms.audio import AudioNotifier
+from snapsync.platforms.feedback import Feedback
+from snapsync.platforms.notify import DesktopNotifier
+from snapsync.platforms.session import detect_desktop_session
+from snapsync.platforms.sound import SoundPlayer
 from snapsync.remote import SSHBackend, SSHConfig
 from snapsync.remote.uploader import NASUploader
 from snapsync.storage.ledger_store import LedgerStore
@@ -95,6 +98,47 @@ def build_uploader(config: Config, ssh_config: SSHConfig) -> NASUploader:
     )
 
 
+def build_feedback(config: Config) -> Feedback:
+    """
+    根据配置构建声音与桌面通知反馈
+
+    桌面会话只探测一次，同时供声音和通知后端使用；无会话时后端自行降级。
+
+    Args:
+        config: 配置对象
+
+    Returns:
+        :class:`Feedback` 实例
+    """
+    sound_settings = config.sound_settings()
+    notification_settings = config.notification_settings()
+    session = detect_desktop_session()
+
+    sound = SoundPlayer(
+        mode=sound_settings.mode,
+        volume=sound_settings.volume,
+        success_pattern=sound_settings.success_pattern,
+        failure_pattern=sound_settings.failure_pattern,
+        session=session,
+    )
+    notifier = DesktopNotifier(
+        mode=notification_settings.mode,
+        session=session,
+        default_timeout_sec=notification_settings.timeout_sec,
+    )
+
+    raw_log_path = str(config.logging.get("file", "") or "").strip()
+    log_path = str(Path(raw_log_path).expanduser()) if raw_log_path else ""
+
+    return Feedback(
+        sound=sound,
+        notifier=notifier,
+        notify_no_photos=notification_settings.notify_no_photos,
+        show_mount_point=notification_settings.show_mount_point,
+        log_path=log_path,
+    )
+
+
 def build_sync_deps(config: Config) -> SyncDeps:
     """
     构建同步流水线依赖
@@ -104,7 +148,6 @@ def build_sync_deps(config: Config) -> SyncDeps:
     ssh_config = build_ssh_config(config)
     paths, host_id = build_ledger_paths(config)
     backend = SSHBackend(ssh_config)
-    audio_config = config.audio
 
     def make_store() -> LedgerStore:
         return LedgerStore(config.database["path"])
@@ -120,9 +163,7 @@ def build_sync_deps(config: Config) -> SyncDeps:
         detector=SDCardDetector(),
         scanner=PhotoScanner(),
         uploader=build_uploader(config, ssh_config),
-        notifier=AudioNotifier(
-            use_pc_speaker=bool(audio_config["use_pc_speaker"]),
-        ),
+        feedback=build_feedback(config),
         renamer=PhotoRenamer(timezone=config.timezone),
         resolver=TimezoneResolver(default_timezone=config.timezone),
         ssh_config=ssh_config,

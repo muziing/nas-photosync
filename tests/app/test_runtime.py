@@ -10,6 +10,7 @@ from snapsync.app.config import Config
 from snapsync.app.runtime import Runtime, build_runtime
 from snapsync.device.detector import SDCardDetector
 from snapsync.ledger.client import LedgerClient
+from snapsync.platforms.feedback import Feedback
 from snapsync.remote import SSHBackend
 from snapsync.remote.uploader import NASUploader
 from snapsync.storage.ledger_store import LedgerStore
@@ -54,5 +55,6 @@ class TestBuildRuntime:
         deps = build_sync_deps(make_config(tmp_path))
 
         assert isinstance(deps.detector, SDCardDetector)
+        assert isinstance(deps.feedback, Feedback)
         assert deps.host_id
         deps.store_factory().close()

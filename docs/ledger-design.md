@@ -2,7 +2,7 @@
 
 > 文档类型：功能设计 / 数据模型
 > 状态：已实现并用于生产
-> 最后更新：2026-12-10
+> 最后更新：2026-12-11
 > 适用范围：NAS 端账本、本地缓存、删除语义、重建/审计、多机扩展、一次性迁移
 >
 > 相关文档：
@@ -181,7 +181,7 @@ SnapSync 因此把三者拆开：
 | `storage/ledger_store.py` | `LedgerStore`：可删除重建的 SQLite 缓存 |
 | `remote/__init__.py` | `SSHBackend`、`SSHConfig` 和测试用 `LocalBackend` |
 | `app/runtime.py` | 根据配置组装账本、缓存、上传器等运行时组件 |
-| `platforms/audio.py` | 成功/失败提示音 |
+| `platforms/feedback.py` | 成功/失败提示音与桌面通知 |
 
 ### 3.2 运行时数据流
 

@@ -77,7 +77,8 @@ def mock_config(tmp_path, monkeypatch):
     config._config["nas"]["remote_path"] = "/photos"
     config._config["logging"]["file"] = str(tmp_path / "test.log")
     config._config["logging"]["level"] = "INFO"
-    config._config["audio"]["use_pc_speaker"] = False
+    config._config["sound"]["mode"] = "off"
+    config._config["notifications"]["mode"] = "off"
     config._config["performance"]["use_local_cache"] = False
     return config
 
@@ -117,10 +118,10 @@ class TestRun:
                 "snapsync.app.runtime.SDCardDetector.detect_camera_sd_card",
                 return_value=False,
             ),
-            patch("snapsync.app.runtime.AudioNotifier") as notifier,
+            patch("snapsync.app.runtime.Feedback") as feedback,
         ):
             result = run()
-            notifier.return_value.play_failure.assert_called_once()
+            feedback.return_value.play_failure.assert_called_once()
             assert result.status is SyncStatus.NOT_CAMERA_CARD
             assert result.exit_code == 1
 
@@ -175,10 +176,10 @@ class TestRun:
                 "snapsync.app.runtime.SDCardDetector.unmount_sd_card",
                 return_value=True,
             ),
-            patch("snapsync.app.runtime.AudioNotifier") as notifier,
+            patch("snapsync.app.runtime.Feedback") as feedback,
         ):
             result = run()
-            notifier.return_value.play_success.assert_called_once()
+            feedback.return_value.play_success.assert_called_once()
             assert result.status is SyncStatus.SUCCESS
             assert result.exit_code == 0
             assert result.uploaded == 0
@@ -273,14 +274,14 @@ class TestRun:
                 "snapsync.app.runtime.SDCardDetector.unmount_sd_card",
                 return_value=True,
             ),
-            patch("snapsync.app.runtime.AudioNotifier") as notifier,
+            patch("snapsync.app.runtime.Feedback") as feedback,
         ):
             result = run(mount_point=card_root)
 
         assert result.status is SyncStatus.SUCCESS
         assert result.uploaded == 0
         calculate.assert_called_once_with([])
-        notifier.return_value.play_success.assert_called_once()
+        feedback.return_value.play_success.assert_called_once()
 
     def test_run_uses_l1_ledger_metadata(self, mock_config, tmp_path):
         """L1 命中时只读取 EXIF 头，不计算完整哈希"""
@@ -372,7 +373,7 @@ class TestRun:
                 "snapsync.app.runtime.SDCardDetector.unmount_sd_card",
                 return_value=True,
             ),
-            patch("snapsync.app.runtime.AudioNotifier"),
+            patch("snapsync.app.runtime.Feedback"),
         ):
             result = run(mount_point=card_root)
 
@@ -425,7 +426,7 @@ class TestRun:
                 "snapsync.app.runtime.SDCardDetector.unmount_sd_card",
                 return_value=True,
             ),
-            patch("snapsync.app.runtime.AudioNotifier"),
+            patch("snapsync.app.runtime.Feedback"),
         ):
             result = run(mount_point=card_root, full_hash=True)
 
@@ -468,7 +469,7 @@ class TestRun:
                 "snapsync.app.runtime.SDCardDetector.unmount_sd_card",
                 return_value=True,
             ),
-            patch("snapsync.app.runtime.AudioNotifier"),
+            patch("snapsync.app.runtime.Feedback"),
         ):
             result = run(mount_point=card_root)
 
@@ -502,7 +503,7 @@ class TestRun:
             ),
             patch("snapsync.app.runtime.PhotoScanner.calculate_hashes") as calculate,
             patch("snapsync.app.runtime.SDCardDetector.unmount_sd_card"),
-            patch("snapsync.app.runtime.AudioNotifier"),
+            patch("snapsync.app.runtime.Feedback"),
         ):
             result = run(mount_point=card_root, dry_run=True)
 
@@ -532,14 +533,14 @@ class TestRun:
             ),
             patch("snapsync.app.runtime.PhotoScanner.calculate_hashes") as calculate,
             patch("snapsync.app.runtime.SDCardDetector.unmount_sd_card") as unmount,
-            patch("snapsync.app.runtime.AudioNotifier") as notifier,
+            patch("snapsync.app.runtime.Feedback") as feedback,
         ):
             result = run(mount_point=card_root, dry_run=True)
 
         assert result.status is SyncStatus.SUCCESS
         calculate.assert_not_called()
         unmount.assert_not_called()
-        notifier.return_value.play_success.assert_called_once()
+        feedback.return_value.play_success.assert_called_once()
 
     def test_run_successful_upload(self, mock_config, tmp_path):
         """成功上传并写入账本"""
@@ -576,14 +577,14 @@ class TestRun:
                 return_value=[result],
             ),
             patch("snapsync.app.runtime.SDCardDetector.unmount_sd_card"),
-            patch("snapsync.app.runtime.AudioNotifier") as notifier,
+            patch("snapsync.app.runtime.Feedback") as feedback,
         ):
             result = run()
             append.assert_called_once()
             events = append.call_args.args[0]
             assert len(events) == 1
             assert events[0].event == EVENT_UPLOADED
-            notifier.return_value.play_success.assert_called_once()
+            feedback.return_value.play_success.assert_called_once()
             assert result.status is SyncStatus.SUCCESS
             assert result.uploaded == 1
             assert result.exit_code == 0
@@ -623,11 +624,11 @@ class TestRun:
                 return_value=[result],
             ),
             patch("snapsync.app.runtime.SDCardDetector.unmount_sd_card"),
-            patch("snapsync.app.runtime.AudioNotifier") as notifier,
+            patch("snapsync.app.runtime.Feedback") as feedback,
         ):
             result = run()
             append.assert_not_called()
-            notifier.return_value.play_failure.assert_called_once()
+            feedback.return_value.play_failure.assert_called_once()
             assert result.status is SyncStatus.UPLOAD_FAILED
             assert result.failed == 1
             assert result.exit_code == 1
@@ -655,10 +656,10 @@ class TestRun:
                 "snapsync.app.runtime.PhotoScanner.scan_directory",
                 return_value=[photo],
             ),
-            patch("snapsync.app.runtime.AudioNotifier") as notifier,
+            patch("snapsync.app.runtime.Feedback") as feedback,
         ):
             result = run()
-            notifier.return_value.play_failure.assert_called_once()
+            feedback.return_value.play_failure.assert_called_once()
             assert result.status is SyncStatus.NAS_UNREACHABLE
             assert result.exit_code == 1
 
@@ -706,7 +707,7 @@ class TestRunResults:
                     return_value=[],
                 )
             )
-            stack.enter_context(patch("snapsync.app.runtime.AudioNotifier"))
+            stack.enter_context(patch("snapsync.app.runtime.Feedback"))
             unmount = stack.enter_context(
                 patch(
                     "snapsync.app.runtime.SDCardDetector.unmount_sd_card",
@@ -740,7 +741,7 @@ class TestRunResults:
                     return_value=[],
                 )
             )
-            stack.enter_context(patch("snapsync.app.runtime.AudioNotifier"))
+            stack.enter_context(patch("snapsync.app.runtime.Feedback"))
             stack.enter_context(
                 patch(
                     "snapsync.app.runtime.SDCardDetector.unmount_sd_card",
@@ -769,7 +770,7 @@ class TestRunResults:
                     return_value=False,
                 )
             )
-            stack.enter_context(patch("snapsync.app.runtime.AudioNotifier"))
+            stack.enter_context(patch("snapsync.app.runtime.Feedback"))
 
             result = run(
                 mount_point=tmp_path / "sd",
@@ -809,7 +810,7 @@ class TestRunResults:
                     return_value=[photo],
                 )
             )
-            stack.enter_context(patch("snapsync.app.runtime.AudioNotifier"))
+            stack.enter_context(patch("snapsync.app.runtime.Feedback"))
             unmount = stack.enter_context(
                 patch(
                     "snapsync.app.runtime.SDCardDetector.unmount_sd_card",
@@ -846,7 +847,7 @@ class TestRunResults:
                     return_value=[photo],
                 )
             )
-            stack.enter_context(patch("snapsync.app.runtime.AudioNotifier"))
+            stack.enter_context(patch("snapsync.app.runtime.Feedback"))
 
             result = run()
 
@@ -869,7 +870,7 @@ class TestRunResults:
                     side_effect=RuntimeError("boom"),
                 )
             )
-            stack.enter_context(patch("snapsync.app.runtime.AudioNotifier"))
+            stack.enter_context(patch("snapsync.app.runtime.Feedback"))
             stack.enter_context(
                 patch(
                     "snapsync.app.runtime.SDCardDetector.unmount_sd_card",
@@ -900,7 +901,7 @@ class TestRunResults:
                     return_value=[],
                 )
             )
-            stack.enter_context(patch("snapsync.app.runtime.AudioNotifier"))
+            stack.enter_context(patch("snapsync.app.runtime.Feedback"))
             unmount = stack.enter_context(
                 patch(
                     "snapsync.app.runtime.SDCardDetector.unmount_sd_card",
@@ -961,7 +962,7 @@ class TestRunResults:
                     return_value=[],
                 )
             )
-            stack.enter_context(patch("snapsync.app.runtime.AudioNotifier"))
+            stack.enter_context(patch("snapsync.app.runtime.Feedback"))
             stack.enter_context(
                 patch(
                     "snapsync.app.runtime.SDCardDetector.unmount_sd_card",
@@ -988,7 +989,7 @@ class TestRunResults:
             stack.enter_context(
                 patch("snapsync.sync.pipeline.UDEV_MOUNT_RETRY_TIMEOUT", 0.0)
             )
-            stack.enter_context(patch("snapsync.app.runtime.AudioNotifier"))
+            stack.enter_context(patch("snapsync.app.runtime.Feedback"))
 
             result = run(device_name="sda1")
 
@@ -1011,7 +1012,7 @@ class TestRunResults:
                 "snapsync.app.runtime.PhotoScanner.scan_directory",
                 return_value=[photo],
             ),
-            patch("snapsync.app.runtime.AudioNotifier"),
+            patch("snapsync.app.runtime.Feedback"),
         ):
             result = run(config=mock_config)
 
@@ -1032,7 +1033,7 @@ class TestRunResults:
                 patch("snapsync.app.runtime.SSHConfig.check_known_host")
             )
             pull = stack.enter_context(patch("snapsync.app.runtime.LedgerClient.pull"))
-            notifier = stack.enter_context(patch("snapsync.app.runtime.AudioNotifier"))
+            feedback = stack.enter_context(patch("snapsync.app.runtime.Feedback"))
 
             result = run(mount_point=tmp_path / "usb")
 
@@ -1041,7 +1042,7 @@ class TestRunResults:
         detect.assert_called_once()
         check_host.assert_not_called()
         pull.assert_not_called()
-        notifier.return_value.play_failure.assert_called_once()
+        feedback.return_value.play_failure.assert_called_once()
 
     def test_udev_non_camera_is_benign_and_silent(self, mock_config, tmp_path):
         """udev 模式非相机卡退出 0 且不响铃"""
@@ -1053,13 +1054,13 @@ class TestRunResults:
                     return_value=False,
                 )
             )
-            notifier = stack.enter_context(patch("snapsync.app.runtime.AudioNotifier"))
+            feedback = stack.enter_context(patch("snapsync.app.runtime.Feedback"))
 
             result = run(mount_point=tmp_path / "usb", udev_mode=True)
 
         assert result.status is SyncStatus.NOT_CAMERA_CARD
         assert result.exit_code == 0
-        notifier.return_value.play_failure.assert_not_called()
+        feedback.return_value.play_failure.assert_not_called()
 
     def test_udev_mount_not_found_is_benign(self, mock_config):
         """udev 模式挂载点消失退出 0 且不响铃"""
@@ -1074,13 +1075,13 @@ class TestRunResults:
             stack.enter_context(
                 patch("snapsync.sync.pipeline.UDEV_MOUNT_RETRY_TIMEOUT", 0.0)
             )
-            notifier = stack.enter_context(patch("snapsync.app.runtime.AudioNotifier"))
+            feedback = stack.enter_context(patch("snapsync.app.runtime.Feedback"))
 
             result = run(device_name="sda1", udev_mode=True)
 
         assert result.status is SyncStatus.MOUNT_NOT_FOUND
         assert result.exit_code == 0
-        notifier.return_value.play_failure.assert_not_called()
+        feedback.return_value.play_failure.assert_not_called()
 
     def test_run_rejects_config_and_config_path(self, mock_config):
         """config 与 config_path 不能同时指定"""
@@ -1118,7 +1119,7 @@ class TestRunResults:
                     return_value=[photo],
                 )
             )
-            stack.enter_context(patch("snapsync.app.runtime.AudioNotifier"))
+            stack.enter_context(patch("snapsync.app.runtime.Feedback"))
 
             with caplog.at_level(logging.INFO):
                 run()
@@ -1188,7 +1189,7 @@ class TestRunResults:
                     return_value=True,
                 )
             )
-            stack.enter_context(patch("snapsync.app.runtime.AudioNotifier"))
+            stack.enter_context(patch("snapsync.app.runtime.Feedback"))
 
             result = run()
 

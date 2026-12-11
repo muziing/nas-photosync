@@ -14,7 +14,7 @@
 > [`fast-skip-design.md`](fast-skip-design.md)、
 > [`card-detection-design.md`](card-detection-design.md)、
 > [`watch-mode-design.md`](watch-mode-design.md)、
-> [`audio-notification-design.md`](audio-notification-design.md)（声音与通知草案）
+> [`audio-notification-design.md`](audio-notification-design.md)（声音与通知设计）
 
 ---
 
@@ -168,7 +168,10 @@ src/snapsync/
 │   └── results.py              # SyncResult / SyncStatus / 退出码
 │
 ├── platforms/                  # 操作系统差异
-│   ├── audio.py                # 提示音
+│   ├── session.py              # 桌面会话探测
+│   ├── sound.py                # WAV 合成与声音后端
+│   ├── notify.py               # 桌面通知后端
+│   ├── feedback.py             # 声音与通知组合门面
 │   ├── locking.py              # 跨平台操作锁
 │   ├── disk.py                 # SSD/介质类型检测
 │   ├── cardid.py               # 卡片稳定标识
@@ -524,14 +527,13 @@ snapsync / python -m snapsync
 | 文件锁 | `fcntl.flock` | `msvcrt.locking` 字节范围锁 |
 | 挂载点发现 | 真实卷枚举 + 目录回退 | 盘符枚举 + BusType |
 | 卸载 | `udisksctl`；`always` 可回退 `sudo umount` | 不操作 |
-| 提示音 | `beep`，失败写 `/dev/console` | `winsound.Beep`，不可用静默降级 |
+| 提示音 | 桌面音频（`pw-play`/`paplay`/`aplay`）优先，蜂鸣器回退；通知使用 `notify-send`/`gdbus` | `winsound.Beep`，不可用静默降级 |
 | SSD 检测 | `findmnt` / sysfs | 无可靠信息时保守返回 `True` |
 | SSH 连接复用 | `ControlMaster` / `ControlPath` / `ControlPersist` | 禁用 |
 | 单文件上传 | `scp` | `sftp put`，避免 `C:\...` 冒号歧义 |
 
-> 上表描述当前实现。桌面端声音与系统通知的重新设计（`sound` /
-> `notifications` 配置、桌面音频与 `notify-send` 回退链）见
-> [`audio-notification-design.md`](audio-notification-design.md)（草案，尚未实现）。
+> 声音与系统通知的实现细节、配置字段和降级规则见
+> [`audio-notification-design.md`](audio-notification-design.md)。
 
 `watch` 的单次流程、稳定等待、锁、卸载策略、Ctrl+C 和 Windows 前置条件见
 [`watch-mode-design.md`](watch-mode-design.md)。
@@ -744,6 +746,8 @@ uv build
   udev、卷枚举、`inspect`、验收记录。
 - [`watch-mode-design.md`](watch-mode-design.md)：`watch` 流程、平台差异、
   Windows 验收。
+- [`audio-notification-design.md`](audio-notification-design.md)：声音提示、
+  桌面通知、会话探测与降级链。
 - [`multi-card-queue-design.md`](multi-card-queue-design.md)：多卡队列草案。
 - [`windows-test-plan.md`](windows-test-plan.md)：Windows 实机验收指南。
 - [`archive/watch-mode-tracking.md`](archive/watch-mode-tracking.md)：历史

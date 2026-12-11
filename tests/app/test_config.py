@@ -75,10 +75,17 @@ class TestConfig:
                 "max_size_mb": 5,
                 "backup_count": 3,
             },
-            "audio": {
-                "use_pc_speaker": False,
-                "success_pattern": "custom",
-                "failure_pattern": "custom",
+            "sound": {
+                "mode": "buzzer",
+                "volume": 0.5,
+                "success_pattern": "double",
+                "failure_pattern": "falling",
+            },
+            "notifications": {
+                "mode": "off",
+                "timeout_sec": 3,
+                "notify_no_photos": False,
+                "show_mount_point": False,
             },
         }
 
@@ -92,6 +99,8 @@ class TestConfig:
         assert config.storage["eject_after_sync"] == "never"
         assert config.eject_after_sync == "never"
         assert config.logging["level"] == "DEBUG"
+        assert config.sound["mode"] == "buzzer"
+        assert config.notifications["mode"] == "off"
 
     def test_config_get_method(self, tmp_path):
         """测试配置 get 方法"""
@@ -126,7 +135,8 @@ class TestConfig:
         assert isinstance(config.storage, dict)
         assert isinstance(config.database, dict)
         assert isinstance(config.logging, dict)
-        assert isinstance(config.audio, dict)
+        assert isinstance(config.sound, dict)
+        assert isinstance(config.notifications, dict)
         assert isinstance(config.watch, dict)
 
         assert "host" in config.nas
@@ -245,3 +255,97 @@ class TestConfig:
         assert config.fast_skip_known == "auto"
         assert config.verify_sample == 50
         assert config.full_hash_interval_days == 0
+
+    def test_sound_settings_defaults(self, tmp_path):
+        """sound_settings 返回校验后的默认值"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        settings = config.sound_settings()
+        assert settings.mode == "auto"
+        assert settings.volume == 0.8
+        assert settings.success_pattern == "rising"
+        assert settings.failure_pattern == "falling"
+
+    def test_sound_settings_reads_values(self, tmp_path):
+        """sound_settings 读取并规范化配置值"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        config._config["sound"]["mode"] = " BUZZER "
+        config._config["sound"]["volume"] = 0.25
+        config._config["sound"]["success_pattern"] = "double"
+        config._config["sound"]["failure_pattern"] = "none"
+
+        settings = config.sound_settings()
+        assert settings.mode == "buzzer"
+        assert settings.volume == 0.25
+        assert settings.success_pattern == "double"
+        assert settings.failure_pattern == "none"
+
+    def test_sound_settings_invalid_falls_back(self, tmp_path):
+        """非法声音配置回退默认值，避免同步中断"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        config._config["sound"]["mode"] = "loud"
+        config._config["sound"]["volume"] = 2
+        config._config["sound"]["success_pattern"] = "custom"
+        config._config["sound"]["failure_pattern"] = "custom"
+
+        settings = config.sound_settings()
+        assert settings.mode == "auto"
+        assert settings.volume == 0.8
+        assert settings.success_pattern == "rising"
+        assert settings.failure_pattern == "falling"
+
+    def test_sound_volume_non_numeric_falls_back(self, tmp_path):
+        """音量不是数字时回退默认值"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        config._config["sound"]["volume"] = "loud"
+        assert config.sound_settings().volume == 0.8
+
+    def test_notification_settings_defaults(self, tmp_path):
+        """notification_settings 返回默认值"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        settings = config.notification_settings()
+        assert settings.mode == "auto"
+        assert settings.timeout_sec == 6.0
+        assert settings.notify_no_photos is True
+        assert settings.show_mount_point is True
+
+    def test_notification_settings_reads_values(self, tmp_path):
+        """notification_settings 读取并规范化配置值"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        config._config["notifications"]["mode"] = " ALWAYS "
+        config._config["notifications"]["timeout_sec"] = 2
+        config._config["notifications"]["notify_no_photos"] = False
+        config._config["notifications"]["show_mount_point"] = False
+
+        settings = config.notification_settings()
+        assert settings.mode == "always"
+        assert settings.timeout_sec == 2.0
+        assert settings.notify_no_photos is False
+        assert settings.show_mount_point is False
+
+    def test_notification_settings_invalid_falls_back(self, tmp_path):
+        """非法通知配置回退默认值"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        config._config["notifications"]["mode"] = "loud"
+        config._config["notifications"]["timeout_sec"] = -1
+        config._config["notifications"]["notify_no_photos"] = "yes"
+        config._config["notifications"]["show_mount_point"] = 1
+
+        settings = config.notification_settings()
+        assert settings.mode == "auto"
+        assert settings.timeout_sec == 6.0
+        assert settings.notify_no_photos is True
+        assert settings.show_mount_point is True
+
+    def test_legacy_audio_section_is_ignored(self, tmp_path):
+        """旧 audio 段被忽略，不影响新配置"""
+        config_path = tmp_path / "config.yaml"
+        config_path.write_text(
+            "audio:\n  use_pc_speaker: false\nsound:\n  mode: off\n",
+            encoding="utf-8",
+        )
+
+        config = Config(config_path=str(config_path))
+
+        assert "audio" not in config._config
+        assert config.sound["mode"] is False  # YAML 将未加引号的 off 解析为 False
+        assert config.sound_settings().mode == "off"

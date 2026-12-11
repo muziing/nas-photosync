@@ -18,7 +18,7 @@
 > [`docs/README.md`](README.md)（文档索引）、
 > [`docs/development.md`](development.md)（开发手册）、
 > [`docs/card-detection-design.md`](card-detection-design.md)、
-> [`docs/audio-notification-design.md`](audio-notification-design.md)（声音与通知草案）、
+> [`docs/audio-notification-design.md`](audio-notification-design.md)（声音与通知设计）、
 > [`docs/windows-test-plan.md`](windows-test-plan.md)、
 > [`docs/archive/watch-mode-tracking.md`](archive/watch-mode-tracking.md)、
 > [`docs/ledger-design.md`](ledger-design.md)
@@ -233,7 +233,7 @@ storage:
 | `src/snapsync/platforms/locking.py` | 跨平台操作锁 |
 | `src/snapsync/remote/__init__.py` | SSH/SFTP 命令构造、主机密钥检查、平台差异 |
 | `src/snapsync/remote/uploader.py` | 批量上传、Windows 单文件回退、远端 `mv` 超时处理 |
-| `src/snapsync/platforms/audio.py` | 成功/失败提示音，Windows 使用 `winsound` |
+| `src/snapsync/platforms/feedback.py` | 成功/失败提示音与桌面通知，桌面音频优先、蜂鸣器回退 |
 | `src/snapsync/sync/cache.py` | 本地缓存与 SSD 检测，Windows 保守判断 |
 
 调用关系：
@@ -289,15 +289,15 @@ def run(
 | 挂载点发现 | 扫描 `/media/<user>`、`/run/media/<user>`、`/mnt` 与配置根目录 | `ctypes` 枚举盘符 |
 | 相机卡识别 | DCF + JPG/RAW + EXIF | 同左 |
 | 卸载 | `udisksctl`；`always` 可回退 `sudo umount` | 不支持，记录提示，不弹出 |
-| 提示音 | `beep`，失败写 `/dev/console` | `winsound.Beep`，不可用时静默降级 |
+| 提示音 | 桌面音频（`pw-play`/`paplay`/`aplay`）优先，蜂鸣器回退；通知使用 `notify-send`/`gdbus` | `winsound.Beep`，不可用时静默降级 |
 | SSD 检测 | `findmnt` / sysfs | 无可靠信息时保守返回 `True` |
 | SSH 连接复用 | 启用 `ControlMaster` / `ControlPath` / `ControlPersist` | 禁用，避免套接字路径与盘符歧义 |
 | 单文件上传 | `scp` | `sftp put`，避免 `C:\...` 冒号歧义 |
 | 同步后卸载 | 按策略尝试 | 不操作 |
 
-> 上表的提示音一行描述当前实现。桌面端声音与系统通知的目标设计见
-> [`audio-notification-design.md`](audio-notification-design.md)（草案，
-> 尚未实现）；实现后 `watch` 将优先使用桌面音频与会话通知，蜂鸣器仅作回退。
+> 声音与系统通知的实现细节见
+> [`audio-notification-design.md`](audio-notification-design.md)；桌面端优先
+> 使用桌面音频与会话通知，蜂鸣器仅作回退。
 
 Windows 相关模块通过平台分支或延迟导入实现，不在模块顶层导入
 Windows 专属模块；Linux 上导入 `snapsync.cli` 不依赖 `fcntl`、`os.uname`、

@@ -54,7 +54,8 @@ class TestConfigEdgeCases:
         # 写入非预期类型的值
         config_path.write_text(
             "nas: 'not_a_dict'\nstorage: 123\ndatabase: true\n"
-            "logging: []\naudio: null\ntimezone: 42\nperformance: 'string'\n"
+            "logging: []\nsound: null\nnotifications: null\n"
+            "timezone: 42\nperformance: 'string'\n"
         )
 
         config = Config(config_path=str(config_path))
@@ -63,6 +64,7 @@ class TestConfigEdgeCases:
         assert config.storage == {}
         assert config.database == {}
         assert config.logging == {}
-        assert config.audio == {}
+        assert config.sound == {}
+        assert config.notifications == {}
         assert config.timezone == "Asia/Shanghai"  # 非字符串时返回默认值
         assert config.performance == {}

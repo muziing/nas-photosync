@@ -23,6 +23,10 @@ Group=@RUN_GROUP@
 Environment=HOME=@RUN_HOME@
 Environment=PATH=@PROJECT_DIR@/.venv/bin:/usr/local/bin:/usr/bin:/bin
 Environment=TZ=Asia/Shanghai
+# 桌面会话环境：用户已登录时用于播放提示音和发送通知；未登录时路径不存在，
+# SnapSync 会自动降级到蜂鸣器，不影响同步。
+Environment=XDG_RUNTIME_DIR=/run/user/%U
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 # 日志输出
 StandardOutput=journal
 StandardError=journal

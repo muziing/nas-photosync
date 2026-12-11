@@ -21,7 +21,7 @@ def make_deps(tmp_path) -> SyncDeps:
         detector=MagicMock(),
         scanner=MagicMock(),
         uploader=MagicMock(),
-        notifier=MagicMock(),
+        feedback=MagicMock(),
         renamer=MagicMock(),
         resolver=MagicMock(),
         ssh_config=MagicMock(),
@@ -45,7 +45,7 @@ class TestSyncPipelineDeps:
             result = pipeline.run(SyncRequest())
 
         assert result.status is SyncStatus.NOT_CAMERA_CARD
-        deps.notifier.play_failure.assert_called_once()
+        deps.feedback.play_failure.assert_called_once()
         deps.store_factory.return_value.close.assert_called_once()
 
     def test_explicit_mount_rejected_by_detector(self, tmp_path):
@@ -58,7 +58,7 @@ class TestSyncPipelineDeps:
 
         assert result.status is SyncStatus.NOT_CAMERA_CARD
         assert result.mount_point == tmp_path
-        deps.notifier.play_failure.assert_called_once()
+        deps.feedback.play_failure.assert_called_once()
 
     def test_udev_mode_suppresses_failure_sound(self, tmp_path):
         """udev 模式下非相机卡是良性跳过且不响铃"""
@@ -70,4 +70,4 @@ class TestSyncPipelineDeps:
 
         assert result.status is SyncStatus.NOT_CAMERA_CARD
         assert result.benign is True
-        deps.notifier.play_failure.assert_not_called()
+        deps.feedback.play_failure.assert_not_called()

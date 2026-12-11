@@ -3,7 +3,7 @@
 > 文档类型：功能设计
 > 状态：已实现（Linux 识别、udev、U 盘、卸载、快速跳过已验收；Windows
 > `watch` 历史已验证，重构后待回归；RAW-only、多卡告警待验收）
-> 最后更新：2026-12-10
+> 最后更新：2026-12-11
 > 适用平台：Linux（udev 自动触发 + `watch`）、Windows（仅 `watch`）
 > 相关文档：
 > [`README.md`](../README.md)（用户安装与使用）、
@@ -586,10 +586,17 @@ logging:
   max_size_mb: 10
   backup_count: 5
 
-audio:
-  use_pc_speaker: true
+sound:
+  mode: "auto"
+  volume: 0.8
   success_pattern: "rising"
   failure_pattern: "falling"
+
+notifications:
+  mode: "auto"
+  timeout_sec: 6
+  notify_no_photos: true
+  show_mount_point: true
 
 timezone: "Asia/Shanghai"
 

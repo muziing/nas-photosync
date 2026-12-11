@@ -146,7 +146,8 @@ def integration_env(tmp_path, monkeypatch):
     config._config["database"]["path"] = str(tmp_path / "cache.db")
     config._config["logging"]["file"] = str(tmp_path / "logs" / "snapsync.log")
     config._config["logging"]["level"] = "INFO"
-    config._config["audio"]["use_pc_speaker"] = False
+    config._config["sound"]["mode"] = "off"
+    config._config["notifications"]["mode"] = "off"
     config._config["performance"].update(
         {
             "use_local_cache": False,

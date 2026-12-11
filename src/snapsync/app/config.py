@@ -20,6 +20,15 @@ logger = logging.getLogger(__name__)
 # 同步后卸载 SD 卡的合法策略
 EJECT_POLICIES = frozenset({"auto", "always", "never"})
 
+# 声音后端选择
+SOUND_MODES = frozenset({"auto", "desktop", "buzzer", "off"})
+
+# 声音提示音模式
+SOUND_PATTERNS = frozenset({"rising", "falling", "double", "none"})
+
+# 桌面通知发送策略
+NOTIFICATION_MODES = frozenset({"auto", "always", "off"})
+
 
 @dataclass(frozen=True)
 class WatchSettings:
@@ -28,6 +37,26 @@ class WatchSettings:
     poll_interval_sec: float
     settle_sec: float
     timeout_sec: float
+
+
+@dataclass(frozen=True)
+class SoundSettings:
+    """声音提示的已校验配置"""
+
+    mode: str
+    volume: float
+    success_pattern: str
+    failure_pattern: str
+
+
+@dataclass(frozen=True)
+class NotificationSettings:
+    """桌面通知的已校验配置"""
+
+    mode: str
+    timeout_sec: float
+    notify_no_photos: bool
+    show_mount_point: bool
 
 
 def _parse_watch_number(
@@ -92,6 +121,99 @@ def _parse_non_negative_int(
     return number
 
 
+def _parse_choice(
+    value: Any,
+    name: str,
+    choices: frozenset[str],
+    default: str,
+) -> str:
+    """
+    解析枚举字符串配置
+
+    Args:
+        value: 原始配置值
+        name: 配置项名称，用于错误信息
+        choices: 合法取值集合
+        default: 非法值回退值
+
+    Returns:
+        规范化后的枚举值；非法值回退到 ``default`` 并记录警告
+    """
+    if isinstance(value, bool):
+        # PyYAML 会把未加引号的 off 解析为布尔 False，这里按字面量处理
+        normalized = "off" if value is False else "on"
+    else:
+        normalized = str(value if value is not None else default).strip().lower()
+    if normalized not in choices:
+        logger.warning("%s 取值非法: %r，已回退为 %s", name, value, default)
+        return default
+    return normalized
+
+
+def _parse_bool(value: Any, name: str, default: bool) -> bool:
+    """
+    解析布尔配置
+
+    Args:
+        value: 原始配置值
+        name: 配置项名称，用于错误信息
+        default: 非布尔值回退值
+
+    Returns:
+        布尔值；类型不正确时回退到 ``default`` 并记录警告
+    """
+    if isinstance(value, bool):
+        return value
+    logger.warning("%s 必须是布尔值: %r，已回退为 %s", name, value, default)
+    return default
+
+
+def _parse_volume(value: Any, name: str, default: float) -> float:
+    """
+    解析 0.0–1.0 的音量配置
+
+    Args:
+        value: 原始配置值
+        name: 配置项名称，用于错误信息
+        default: 非法值回退值
+
+    Returns:
+        合法音量；越界或非数字时回退到 ``default`` 并记录警告
+    """
+    try:
+        volume = float(value)
+    except TypeError, ValueError:
+        logger.warning("%s 不是数字: %r，已回退为 %s", name, value, default)
+        return default
+    if not 0.0 <= volume <= 1.0:
+        logger.warning("%s 必须在 0.0–1.0 之间: %s，已回退为 %s", name, volume, default)
+        return default
+    return volume
+
+
+def _parse_non_negative_seconds(value: Any, name: str, default: float) -> float:
+    """
+    解析非负秒数配置
+
+    Args:
+        value: 原始配置值
+        name: 配置项名称，用于错误信息
+        default: 非法值回退值
+
+    Returns:
+        非负秒数；非法值回退到 ``default`` 并记录警告
+    """
+    try:
+        seconds = float(value)
+    except TypeError, ValueError:
+        logger.warning("%s 不是数字: %r，已回退为 %s", name, value, default)
+        return default
+    if seconds < 0:
+        logger.warning("%s 不能为负数: %s，已回退为 %s", name, seconds, default)
+        return default
+    return seconds
+
+
 def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
     """递归合并配置，override 优先"""
     result = copy.deepcopy(base)
@@ -135,6 +257,12 @@ class Config:
             loaded = yaml.safe_load(handle)
         if not isinstance(loaded, dict):
             loaded = {}
+
+        if "audio" in loaded:
+            logger.warning(
+                "配置项 audio 已移除，请改用 sound / notifications；本次忽略旧配置"
+            )
+            loaded.pop("audio", None)
 
         self._config = _deep_merge(defaults, loaded)
 
@@ -193,10 +321,17 @@ class Config:
                 "settle_sec": 2.0,
                 "timeout_sec": 0,
             },
-            "audio": {
-                "use_pc_speaker": True,
+            "sound": {
+                "mode": "auto",
+                "volume": 0.8,
                 "success_pattern": "rising",
                 "failure_pattern": "falling",
+            },
+            "notifications": {
+                "mode": "auto",
+                "timeout_sec": 6,
+                "notify_no_photos": True,
+                "show_mount_point": True,
             },
             "timezone": "Asia/Shanghai",
             "performance": {
@@ -352,10 +487,82 @@ class Config:
         self._config.setdefault("storage", {})["eject_after_sync"] = value
 
     @property
-    def audio(self) -> dict[str, Any]:
-        """获取音频配置"""
-        value = self._config.get("audio", {})
+    def sound(self) -> dict[str, Any]:
+        """获取声音提示配置"""
+        value = self._config.get("sound", {})
         return value if isinstance(value, dict) else {}
+
+    @property
+    def notifications(self) -> dict[str, Any]:
+        """获取桌面通知配置"""
+        value = self._config.get("notifications", {})
+        return value if isinstance(value, dict) else {}
+
+    def sound_settings(self) -> SoundSettings:
+        """
+        读取并校验声音提示配置
+
+        Returns:
+            已校验的 :class:`SoundSettings`；非法值回退默认值
+        """
+        sound = self.sound
+        return SoundSettings(
+            mode=_parse_choice(
+                sound.get("mode", "auto"),
+                "sound.mode",
+                SOUND_MODES,
+                "auto",
+            ),
+            volume=_parse_volume(
+                sound.get("volume", 0.8),
+                "sound.volume",
+                0.8,
+            ),
+            success_pattern=_parse_choice(
+                sound.get("success_pattern", "rising"),
+                "sound.success_pattern",
+                SOUND_PATTERNS,
+                "rising",
+            ),
+            failure_pattern=_parse_choice(
+                sound.get("failure_pattern", "falling"),
+                "sound.failure_pattern",
+                SOUND_PATTERNS,
+                "falling",
+            ),
+        )
+
+    def notification_settings(self) -> NotificationSettings:
+        """
+        读取并校验桌面通知配置
+
+        Returns:
+            已校验的 :class:`NotificationSettings`；非法值回退默认值
+        """
+        notifications = self.notifications
+        return NotificationSettings(
+            mode=_parse_choice(
+                notifications.get("mode", "auto"),
+                "notifications.mode",
+                NOTIFICATION_MODES,
+                "auto",
+            ),
+            timeout_sec=_parse_non_negative_seconds(
+                notifications.get("timeout_sec", 6),
+                "notifications.timeout_sec",
+                6.0,
+            ),
+            notify_no_photos=_parse_bool(
+                notifications.get("notify_no_photos", True),
+                "notifications.notify_no_photos",
+                True,
+            ),
+            show_mount_point=_parse_bool(
+                notifications.get("show_mount_point", True),
+                "notifications.show_mount_point",
+                True,
+            ),
+        )
 
     @property
     def timezone(self) -> str:

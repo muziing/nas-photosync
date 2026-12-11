@@ -1,7 +1,7 @@
 # SnapSync 声音与桌面通知设计
 
 > 文档类型：功能设计
-> 状态：草案（未实现）
+> 状态：当前（Linux 桌面冒烟通过，2026-12-11；udev 场景待回归）
 > 最后更新：2026-12-11
 > 适用平台：Linux 桌面、无头 Linux、Windows（声音部分）
 > 相关文档：
@@ -11,17 +11,17 @@
 > [`docs/watch-mode-design.md`](watch-mode-design.md)（`watch` 生命周期）、
 > [`docs/card-detection-design.md`](card-detection-design.md)（相机卡识别与 udev）
 
-本文定义 SnapSync 声音提示与桌面通知的目标设计。当前代码仍使用
-`audio.use_pc_speaker`、`platforms/audio.py`、`beep` / `winsound.Beep`，
-尚未实现本文的配置与模块；在实现完成前，不得根据本文判断当前行为。
+本文定义 SnapSync 声音提示与桌面通知的设计与实现。代码已从
+`platforms/audio.py` 迁移到 `platforms/sound.py`、`notify.py`、`session.py`
+和 `feedback.py`，配置使用 `sound` 与 `notifications` 两段。
 
 ---
 
 ## 1. 背景与问题
 
-### 1.1 现有实现
+### 1.1 改造前实现
 
-当前提示音链路：
+改造前的提示音链路：
 
 ```text
 pipeline.play_success() / play_failure()
@@ -41,7 +41,8 @@ audio:
 ```
 
 这套设计面向无头 Ubuntu 服务器：主板蜂鸣器不依赖音频会话，机器没有声卡或
-用户未登录也能发声。但桌面端和普通无头机器都可能失败。
+用户未登录也能发声。但桌面端和普通无头机器都可能失败，这也是本次改造的
+起点。
 
 ### 1.2 桌面端失效的实测证据
 
@@ -123,8 +124,9 @@ notifications:
   show_mount_point: true        # 正文是否显示挂载点
 ```
 
-> 本文给出字段语义与默认值草案；实现完成后，用户配置示例以
-> [`README.md`](../README.md) 为权威来源。
+> 用户配置示例以 [`README.md`](../README.md) 为权威来源；本节给出字段语义
+> 与默认值。YAML 会把未加引号的 `off` 解析为布尔 `false`，配置中建议写成
+> `"off"`；实现同时接受解析出的 `false` 并按 `off` 处理。
 
 ### 3.2 `sound.mode`
 
@@ -303,12 +305,13 @@ class Feedback:
 ### 4.6 装配与调用
 
 - `app/config.py`：
-  - 删除 `audio` 默认段与 `Config.audio`；
+  - 删除 `audio` 默认段与 `Config.audio`，旧配置中的 `audio` 段加载时忽略；
   - 新增 `Config.sound`、`Config.notifications` 原始字典属性；
   - 新增 `Config.sound_settings()`、`Config.notification_settings()`。
 - `app/runtime.py`：
-  - 用 `SoundSettings` / `NotificationSettings` 构建 `Feedback`；
-  - `SyncDeps.notifier` 重命名为 `SyncDeps.feedback`。
+  - `build_feedback()` 用 `SoundSettings` / `NotificationSettings` 构建
+    `Feedback`，桌面会话只探测一次；
+  - `SyncDeps.notifier` 已重命名为 `SyncDeps.feedback`。
 - `app/runner.py`：
 
   ```python
@@ -319,8 +322,8 @@ class Feedback:
   ```
 
 - `sync/watch.py`：
-  - 预检失败（退出码 2）、等待超时（退出码 3）可选发送一次通知；
-  - 通过 `notify_func` 注入点保持可测试，与现有 `sync_func` 风格一致。
+  - 预检失败（退出码 2）、等待超时（退出码 3）的通知仍是可选后续项；
+  - 已完成路径通过 `runner.run()` 统一发送同步结果通知。
 - `sync/pipeline.py`：
   - `deps.notifier.play_success()` → `deps.feedback.play_success()`；
   - 删除未使用的 `play_progress()`，不引入 `progress_pattern`。
@@ -411,7 +414,7 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 | `tests/platforms/test_feedback.py` | 模式选择、`pattern: none`、通知抑制、异常不外抛 |
 | `tests/app/test_config.py` | 新字段默认值、非法枚举回退、旧 `audio` 段被忽略 |
 | `tests/sync/test_pipeline.py` | 用假 `Feedback` 断言成功/失败调用 |
-| `tests/integration/test_watch_flow.py` | 假命令验证成功/失败/良性只通知一次 |
+| `tests/integration/test_watch_flow.py` | `watch` 流程回归，配置关闭声音与通知 |
 
 测试中不得依赖真实声卡、通知守护或 `beep`；用 monkeypatch 替换
 `shutil.which`、`subprocess.run` 和会话探测结果。
@@ -432,6 +435,15 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 | `notifications.mode: off` | 无通知，声音保留 |
 | `--dry-run` | 通知标注 dry-run，不上传 |
 
+2026-12-11 开发机冒烟结果：
+
+- 会话探测返回 `/run/user/1000/bus`；
+- `SoundPlayer` 生成 WAV 并通过 `pw-play` 播放成功；
+- `DesktopNotifier` 通过 `notify-send` 发出成功通知；
+- `systemd-analyze verify scripts/snapsync-trigger@.service` 通过。
+
+`udev` 服务在用户登录/未登录两种状态下的实机验收仍待补充。
+
 Windows 只验证声音：
 
 - 有蜂鸣器/`winsound.Beep` 时正常发声；
@@ -439,19 +451,19 @@ Windows 只验证声音：
 
 ---
 
-## 8. 实施步骤
+## 8. 实施记录
 
-1. 新增 `platforms/session.py` 与单测；
-2. 新增 `platforms/sound.py`（WAV 合成 + 播放链）与单测；
-3. 新增 `platforms/notify.py` 与单测；
-4. 新增 `platforms/feedback.py`，删除 `platforms/audio.py`；
-5. 修改 `app/config.py`：新配置段、dataclass、校验；
-6. 修改 `app/runtime.py`、`app/runner.py`、`sync/pipeline.py`；
-7. 修改 `scripts/snapsync-trigger@.service` 注入会话环境；
-8. 可选：`watch` 预检失败/超时通知；
-9. 更新 `README.md` 配置示例与 FAQ；
-10. 更新 `docs/development.md`、`docs/watch-mode-design.md` 平台表；
-11. 完成第 7.2 节验收并补充实测记录。
+- [x] 新增 `platforms/session.py` 与单测；
+- [x] 新增 `platforms/sound.py`（WAV 合成 + 播放链）与单测；
+- [x] 新增 `platforms/notify.py` 与单测；
+- [x] 新增 `platforms/feedback.py`，删除 `platforms/audio.py`；
+- [x] 修改 `app/config.py`：新配置段、dataclass、校验；
+- [x] 修改 `app/runtime.py`、`app/runner.py`、`sync/pipeline.py`；
+- [x] 修改 `scripts/snapsync-trigger@.service` 注入会话环境；
+- [ ] 可选：`watch` 预检失败/超时通知；
+- [x] 更新 `README.md` 配置示例与 FAQ；
+- [x] 更新 `docs/development.md`、`docs/watch-mode-design.md` 平台表；
+- [x] 完成第 7.2 节开发机冒烟，`udev` 场景待回归。
 
 ---
 
@@ -459,22 +471,20 @@ Windows 只验证声音：
 
 项目尚未对外发布，按“无向后兼容”处理：
 
-- 删除 `audio.use_pc_speaker`、`audio.success_pattern`、
+- 已删除 `audio.use_pc_speaker`、`audio.success_pattern`、
   `audio.failure_pattern`；
-- 开发机的 `~/.config/snapsync/config.yaml` 需删除旧 `audio:` 段，或直接
-  删除配置文件让程序重新生成；
-- 旧配置中的 `audio:` 段不再被读取，保留在文件中也不会生效；
-- README 的配置示例在实现完成后同步替换，实施前仍以当前版本为准。
+- 旧配置中的 `audio:` 段在加载时被忽略并记录 WARNING；开发机可直接删除
+  该段，或删除配置文件让程序重新生成；
+- README 的配置示例已同步替换为 `sound` 与 `notifications`。
 
 ---
 
 ## 10. 待决问题与后续扩展
 
-- `notifications.timeout_sec` 在 GNOME 上可能被忽略，是否需要在文档中
-  明确“仅部分桌面生效”；
+- `notifications.timeout_sec` 在 GNOME 上可能被忽略，README 已注明“停留
+  时间”，但不承诺所有桌面生效；
 - `watch` 预检失败/等待超时是否默认通知，或只在 `notifications.mode:
   always` 下通知；
-- 是否需要在通知正文中包含日志路径（默认失败时包含）；
 - 是否增加 `snapsync feedback-test` 诊断命令，用于现场确认声音/通知是否
   可用；
 - 远距离/无头场景的 ntfy、Webhook 等推送，留待后续设计。

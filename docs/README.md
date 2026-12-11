@@ -18,7 +18,7 @@
 | 快速跳过设计 | [`fast-skip-design.md`](fast-skip-design.md) | L0/L1 分类、滚动校验、漏传边界 |
 | 相机卡识别设计 | [`card-detection-design.md`](card-detection-design.md) | DCF/EXIF 识别、udev、卷枚举、`inspect`、验收记录 |
 | `watch` 模式设计 | [`watch-mode-design.md`](watch-mode-design.md) | 单次等待、锁、卸载、平台差异、Windows 验收 |
-| 声音与通知设计 | [`audio-notification-design.md`](audio-notification-design.md) | 草案：桌面音频、系统通知、蜂鸣器回退、配置模型 |
+| 声音与通知设计 | [`audio-notification-design.md`](audio-notification-design.md) | 桌面音频、系统通知、蜂鸣器回退、配置模型 |
 | 多卡队列草案 | [`multi-card-queue-design.md`](multi-card-queue-design.md) | 下一阶段设计，未实现、未验证 |
 | Windows 实机验收 | [`windows-test-plan.md`](windows-test-plan.md) | 验收步骤、配置模板、判定标准 |
 
@@ -33,7 +33,7 @@
 | [`fast-skip-design.md`](fast-skip-design.md) | 当前（Linux 已实测，Windows 历史已验证、重构后待回归） | 快速跳过算法与边界 |
 | [`card-detection-design.md`](card-detection-design.md) | 当前（含历史迁移记录） | 相机卡识别与自动触发 |
 | [`watch-mode-design.md`](watch-mode-design.md) | 当前 `watch` 流程；Windows 为重构前验收、待回归 | `watch` 生命周期与平台差异 |
-| [`audio-notification-design.md`](audio-notification-design.md) | 草案 | 声音与桌面通知的目标设计 |
+| [`audio-notification-design.md`](audio-notification-design.md) | 当前（Linux 桌面冒烟通过；udev 场景待回归） | 声音与桌面通知设计 |
 | [`multi-card-queue-design.md`](multi-card-queue-design.md) | 草案 | 多卡队列未来设计 |
 | [`windows-test-plan.md`](windows-test-plan.md) | 已执行（重构前），待回归 | Windows 实机验收步骤与记录 |
 
@@ -48,7 +48,7 @@
 | 快速跳过判定与校验策略 | [`fast-skip-design.md`](fast-skip-design.md) |
 | 相机卡识别规则、udev、卷枚举、`inspect` | [`card-detection-design.md`](card-detection-design.md) |
 | `watch` 等待、锁、卸载、平台差异 | [`watch-mode-design.md`](watch-mode-design.md) |
-| 声音/通知后端选择、降级链与文案（草案） | [`audio-notification-design.md`](audio-notification-design.md) |
+| 声音/通知后端选择、降级链与文案 | [`audio-notification-design.md`](audio-notification-design.md) |
 | 验收记录 | [`card-detection-design.md`](card-detection-design.md) 第 18 节、[`watch-mode-design.md`](watch-mode-design.md) 第 14.2 节 |
 | 历史实施过程 | [`archive/watch-mode-tracking.md`](archive/watch-mode-tracking.md) |
 

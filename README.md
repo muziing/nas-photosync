@@ -17,7 +17,7 @@ SD 卡槽和任意 USB 读卡器都可以使用。
 | [`docs/fast-skip-design.md`](docs/fast-skip-design.md) | 已知照片快速跳过设计 |
 | [`docs/card-detection-design.md`](docs/card-detection-design.md) | 相机卡识别与自动触发设计 |
 | [`docs/watch-mode-design.md`](docs/watch-mode-design.md) | 本地 `watch` 模式设计 |
-| [`docs/audio-notification-design.md`](docs/audio-notification-design.md) | 草案：声音提示与桌面通知设计 |
+| [`docs/audio-notification-design.md`](docs/audio-notification-design.md) | 声音提示与桌面通知设计 |
 
 ## 功能特性
 
@@ -35,7 +35,7 @@ SD 卡槽和任意 USB 读卡器都可以使用。
 - **自动重命名**：根据拍摄时间生成唯一文件名（格式：`YYYYMMDD_HHMMSS_mmm_原文件名`）
 - **安全上传**：使用临时文件策略，避免上传途中断导致文件损坏
 - **断点续传**：支持上传中断后继续
-- **音频提示**：通过蜂鸣器播放不同音调提示上传状态
+- **声音与通知**：桌面端播放提示音并发送系统通知；无桌面时回退主板蜂鸣器
 - **定时维护**：每日对账、每周全量哈希审计，与插卡同步通过本地锁串行化
 - **日志记录**：完整的操作日志，支持日志轮转
 
@@ -52,6 +52,8 @@ SD 卡槽和任意 USB 读卡器都可以使用。
 | 快速跳过与滚动校验 | ✅ 已实机验证（559 张 trusted，0 新建） |
 | 自动卸载 | ✅ 已实机验证（`udisksctl -b`） |
 | 操作锁冲突警告 | ✅ 已实机验证 |
+| Linux 桌面声音与系统通知 | ✅ 开发机冒烟通过（2026-12-11） |
+| udev 服务下的声音与通知 | ⏳ 待实机验证 |
 | Windows `watch` | ⚠️ 历史已验证（2026-12-06，重构前），重构后待回归 |
 | 真实 RAW-only 卡 | ⏳ 待实机验证 |
 | 多张相机卡同时插入告警 | ⏳ 待实机验证 |
@@ -135,11 +137,19 @@ logging:
   max_size_mb: 10                                # 单个日志文件最大大小
   backup_count: 5                                # 保留的历史日志文件数
 
-# 音频配置
-audio:
-  use_pc_speaker: true                           # 是否使用主板蜂鸣器
+# 声音提示
+sound:
+  mode: "auto"                                   # auto / desktop / buzzer / off
+  volume: 0.8                                    # 桌面音频音量 0.0–1.0
   success_pattern: "rising"                      # 成功提示音模式
   failure_pattern: "falling"                     # 失败提示音模式
+
+# 桌面通知
+notifications:
+  mode: "auto"                                   # auto / always / off
+  timeout_sec: 6                                 # 通知停留时间
+  notify_no_photos: true                         # 无新照片时是否通知
+  show_mount_point: true                         # 通知正文是否显示挂载点
 
 # 时区配置
 timezone: "Asia/Shanghai"                        # 默认时区（当无法从GPS推断时使用）
@@ -231,7 +241,7 @@ udevadm info --query=property --name=/dev/sda1
 
 1. 插入 USB 读卡器（含相机 SD 卡）
 2. 程序自动运行，完成照片上传
-3. 听到提示音表示完成
+3. 听到提示音或看到系统通知表示完成
 
 **查看运行日志**：
 
@@ -450,7 +460,7 @@ Windows 实机验收的完整步骤、测试配置模板与逐项判定标准见
 
 1. 插入相机 SD 卡（内置读卡器或任意 USB 读卡器）；
 2. SnapSync 识别卡内容，筛选新照片并上传到 NAS；
-3. 听到提示音，卡片按配置卸载。
+3. 听到提示音或看到系统通知，卡片按配置卸载。
 
 内部的挂载点解析、相机卡识别、账本拉取、快速跳过、缓存、上传和账本事件
 写入流程见 [`docs/development.md`](docs/development.md) 第 4 节。
@@ -520,14 +530,32 @@ sudo systemctl start snapsync-audit.service
 sudo scripts/uninstall-timers.sh
 ```
 
-### 音频提示
+### 声音与桌面通知
+
+默认 `sound.mode: auto` 与 `notifications.mode: auto`：
+
+- 有桌面会话时，优先播放合成提示音（`pw-play` / `paplay` / `aplay`），
+  并发送系统通知；
+- 无桌面、音频服务不可用或通知守护缺失时自动降级，不影响同步结果；
+- 最后回退到主板蜂鸣器（`beep` / `/dev/console`），适合无头服务器。
+
+声音：
 
 - **成功**：上升音调（800Hz → 1000Hz → 1200Hz → 1500Hz）
 - **失败**：下降音调（1200Hz → 1000Hz → 800Hz → 600Hz）
+- `sound.mode`：`auto`（桌面优先、蜂鸣器兜底）、`desktop`（只用桌面音频）、
+  `buzzer`（只用蜂鸣器）、`off`（静音）；
+- `success_pattern` / `failure_pattern`：`rising`、`falling`、`double`、
+  `none`，可用于只保留成功音或只保留失败音。
 
-> 当前实现依赖主板蜂鸣器。桌面端声音与系统通知的重新设计见
-> [`docs/audio-notification-design.md`](docs/audio-notification-design.md)
-> （草案，尚未实现）。
+通知：
+
+- `notifications.mode`：`auto`（有会话才发）、`always`（强制尝试）、`off`；
+- 成功、失败、无新照片会显示不同文案；失败使用 `critical` 紧急度并带原因；
+- 普通 U 盘等良性跳过不会发送通知。
+
+> YAML 会把未加引号的 `off` 解析为布尔值。配置中建议写成 `"off"`；
+> SnapSync 也会把解析出的 `false` 按 `off` 处理。
 
 ## 触发条件
 
@@ -635,15 +663,22 @@ WARNING 后退出，不会排队。
 
 ### Q: 桌面端为什么听不到提示音？
 
-A: 当前提示音使用主板蜂鸣器。Ubuntu 默认把 `pcspkr` / `snd_pcsp` 加入
-黑名单，很多桌面机器也没有蜂鸣器；`beep` 未安装或 `/dev/console` 不可写时
-会静默降级，因此桌面端可能完全听不到声音。桌面音频与系统通知的改进方案见
-[`docs/audio-notification-design.md`](docs/audio-notification-design.md)
-（草案，尚未实现）。在此之前，可通过日志确认同步结果：
+A: 先确认配置与运行环境：
+
+1. `sound.mode` 是否为 `auto` 或 `desktop`，是否误设成了 `buzzer` / `off`；
+2. `notifications.mode` 是否为 `auto`，桌面通知守护是否运行；
+3. 桌面音频命令是否存在：`command -v pw-play paplay aplay`；
+4. 如果是 udev 自动触发，确认运行服务的用户已登录桌面；未登录时只能回退
+   蜂鸣器，而 Ubuntu 默认禁用 `pcspkr`，且很多机器没有蜂鸣器。
+
+查看日志确认实际结果：
 
 ```bash
 tail -f ~/.local/share/snapsync/logs/snapsync.log
 ```
+
+完整的声音与通知设计见
+[`docs/audio-notification-design.md`](docs/audio-notification-design.md)。
 
 ### Q: 如何参与开发或查看内部实现？
 

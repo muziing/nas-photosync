@@ -27,8 +27,8 @@ from snapsync.ledger.client import LedgerClient, LedgerPaths
 from snapsync.media.renamer import PhotoRenamer
 from snapsync.media.scanner import PhotoFile, PhotoScanner
 from snapsync.media.timezone import TimezoneResolver
-from snapsync.platforms.audio import AudioNotifier
 from snapsync.platforms.cardid import CardIdentity, identify_card
+from snapsync.platforms.feedback import Feedback
 from snapsync.platforms.mounts import list_candidate_mounts
 from snapsync.remote import SSHConfig
 from snapsync.remote.uploader import NASUploader
@@ -78,7 +78,7 @@ class SyncDeps:
     detector: SDCardDetector
     scanner: PhotoScanner
     uploader: NASUploader
-    notifier: AudioNotifier
+    feedback: Feedback
     renamer: PhotoRenamer
     resolver: TimezoneResolver
     ssh_config: SSHConfig
@@ -124,7 +124,7 @@ class SyncPipeline:
             return self._run(request)
         except Exception as exc:  # noqa: BLE001 - 未预期异常必须转为结构化结果
             logger.exception("同步过程中发生未预期异常")
-            self.deps.notifier.play_failure()
+            self.deps.feedback.play_failure()
             return SyncResult(
                 status=SyncStatus.ERROR,
                 message=str(exc),
@@ -176,7 +176,7 @@ class SyncPipeline:
         if request.dry_run:
             logger.info("dry-run: 不计算哈希、不上传、不写清单")
             if not request.udev_mode:
-                self.deps.notifier.play_success()
+                self.deps.feedback.play_success()
             return SyncResult(
                 status=SyncStatus.SUCCESS,
                 message=(
@@ -217,7 +217,7 @@ class SyncPipeline:
             if found is None:
                 logger.warning("无法找到设备 %s 的挂载点", request.device_name)
                 if not request.udev_mode:
-                    self.deps.notifier.play_failure()
+                    self.deps.feedback.play_failure()
                 return None, SyncResult(
                     status=SyncStatus.MOUNT_NOT_FOUND,
                     message=f"无法找到设备 {request.device_name} 的挂载点",
@@ -232,7 +232,7 @@ class SyncPipeline:
             if not volume_candidates:
                 logger.error("未找到可用的候选挂载点")
                 if not request.udev_mode:
-                    self.deps.notifier.play_failure()
+                    self.deps.feedback.play_failure()
                 return None, SyncResult(
                     status=SyncStatus.NOT_CAMERA_CARD,
                     message="未找到可用的候选挂载点",
@@ -259,7 +259,7 @@ class SyncPipeline:
                     ", ".join(str(item) for item in volume_candidates),
                 )
                 if not request.udev_mode:
-                    self.deps.notifier.play_failure()
+                    self.deps.feedback.play_failure()
                 return None, SyncResult(
                     status=SyncStatus.NOT_CAMERA_CARD,
                     message="未检测到相机 SD 卡",
@@ -272,7 +272,7 @@ class SyncPipeline:
         ):
             logger.info("未检测到相机 SD 卡，跳过: %s", resolved_mount)
             if not request.udev_mode:
-                self.deps.notifier.play_failure()
+                self.deps.feedback.play_failure()
             return None, SyncResult(
                 status=SyncStatus.NOT_CAMERA_CARD,
                 message="未检测到相机 SD 卡",
@@ -294,7 +294,7 @@ class SyncPipeline:
                 ssh_config.host,
                 ssh_config.port,
             )
-            self.deps.notifier.play_failure()
+            self.deps.feedback.play_failure()
             return SyncResult(
                 status=SyncStatus.HOST_KEY_MISSING,
                 message="known_hosts 中缺少 NAS 主机密钥",
@@ -307,7 +307,7 @@ class SyncPipeline:
             fetched = self._ledger.pull()
         except Exception as exc:
             logger.error("账本拉取失败: %s", exc)
-            self.deps.notifier.play_failure()
+            self.deps.feedback.play_failure()
             return SyncResult(
                 status=SyncStatus.NAS_UNREACHABLE,
                 message=f"账本拉取失败: {exc}",
@@ -529,7 +529,7 @@ class SyncPipeline:
         if not new_photos:
             logger.info("没有新照片需要上传")
             if not self._request.udev_mode:
-                self.deps.notifier.play_success()
+                self.deps.feedback.play_success()
             return [], SyncResult(
                 status=SyncStatus.SUCCESS,
                 message="没有新照片需要上传",
@@ -555,7 +555,7 @@ class SyncPipeline:
         # 账本拉取已经验证了 SSH 连接，这里再测一次以便尽早失败
         if not self.deps.uploader.test_connection():
             logger.error("无法连接到 NAS")
-            self.deps.notifier.play_failure()
+            self.deps.feedback.play_failure()
             return SyncResult(
                 status=SyncStatus.NAS_UNREACHABLE,
                 message="无法连接到 NAS",
@@ -654,7 +654,7 @@ class SyncPipeline:
         logger.info("=" * 60)
 
         if fail_count == 0:
-            self.deps.notifier.play_success()
+            self.deps.feedback.play_success()
             return SyncResult(
                 status=SyncStatus.SUCCESS,
                 uploaded=success_count,
@@ -662,7 +662,7 @@ class SyncPipeline:
                 mount_point=self._detected_mount,
             )
 
-        self.deps.notifier.play_failure()
+        self.deps.feedback.play_failure()
         return SyncResult(
             status=SyncStatus.UPLOAD_FAILED,
             uploaded=success_count,

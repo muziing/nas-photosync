@@ -383,7 +383,7 @@ class TestBuildPlanAndHash:
         assert new_photos == []
         assert result is not None
         assert result.status is SyncStatus.SUCCESS
-        pipeline.deps.notifier.play_success.assert_not_called()
+        pipeline.deps.feedback.play_success.assert_not_called()
 
 
 class TestResolveMount:
@@ -418,7 +418,7 @@ class TestResolveMount:
         assert result is not None
         assert result.status is SyncStatus.NOT_CAMERA_CARD
         assert result.benign is True
-        pipeline.deps.notifier.play_failure.assert_not_called()
+        pipeline.deps.feedback.play_failure.assert_not_called()
 
     def test_candidates_without_camera_in_udev_mode_is_silent(self, tmp_path):
         """udev 模式下候选卷都不是相机卡时不响铃"""
@@ -435,7 +435,7 @@ class TestResolveMount:
         assert mount is None
         assert result is not None
         assert result.benign is True
-        pipeline.deps.notifier.play_failure.assert_not_called()
+        pipeline.deps.feedback.play_failure.assert_not_called()
 
 
 class TestRunCleanup:
@@ -456,7 +456,7 @@ class TestRunCleanup:
 
         assert result.status is SyncStatus.SUCCESS
         assert result.message.startswith("dry-run:")
-        pipeline.deps.notifier.play_success.assert_not_called()
+        pipeline.deps.feedback.play_success.assert_not_called()
 
     def test_manifest_close_failure_is_logged(self, caplog):
         """清单关闭失败不掩盖主结果"""
