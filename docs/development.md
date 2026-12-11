@@ -517,6 +517,9 @@ snapsync / python -m snapsync
 - `scripts/99-snapsync.rules` 宽匹配 mmc、USB 存储和 `ID_DRIVE_FLASH_SD`；
 - udev 触发 `snapsync-trigger@<device>.service`；
 - 服务执行 `python -m snapsync sync --udev %i`；
+- 服务模板注入 `XDG_RUNTIME_DIR` / `DBUS_SESSION_BUS_ADDRESS`，用户已登录时
+  可播放桌面声音并发送通知；未登录时自动降级；
+- 桌面端要求卡已被系统挂载；登录界面不会自动挂载，此时服务等待后良性退出；
 - 程序内识别相机卡，普通 U 盘静默退出，不访问 NAS、不响铃；
 - 已有任务持锁时，新进程输出 WARNING 后退出 0，不排队。
 
@@ -622,6 +625,8 @@ scripts/windows/run-win-smoke.ps1             # 自动化冒烟检查
 | Linux 内置 mmc / USB 读卡器识别 | 已实机验证 |
 | 普通 U 盘拒绝、udev 静默退出 | 已实机验证 |
 | 相机卡 udev 自动触发 | 已实机验证 |
+| Linux 桌面声音与系统通知 | 已实机验证（watch 与 udev 登录态；未登录受挂载限制） |
+| 蜂鸣器 / Windows 提示音 | 待硬件或 Windows 设备验证 |
 | 快速跳过与滚动校验 | 已实机验证 |
 | 自动卸载、操作锁冲突 | 已实机验证 |
 | Windows `watch` | 历史已验证（2026-12-06，重构前），重构后待回归 |

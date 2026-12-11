@@ -237,16 +237,18 @@ def detect_desktop_session() -> DesktopSession | None: ...
 规则：
 
 1. 优先使用进程环境里的 `DBUS_SESSION_BUS_ADDRESS` 与 `XDG_RUNTIME_DIR`；
-2. 缺失时检查 `/run/user/<os.getuid()>/bus` 是否存在；
-3. 存在则构造：
+2. `unix:path=...` 指向的套接字必须实际存在；udev 注入的路径在用户注销后
+   可能失效，此时忽略环境变量，避免误判为有桌面会话；
+3. 缺失时检查 `/run/user/<os.getuid()>/bus` 是否存在；
+4. 存在则构造：
 
    ```text
    XDG_RUNTIME_DIR=/run/user/<uid>
    DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/<uid>/bus
    ```
 
-4. 不依赖 `DISPLAY`（Wayland 下没有）；
-5. 结果在进程内缓存，避免重复探测。
+5. 不依赖 `DISPLAY`（Wayland 下没有）；
+6. 结果在进程内只探测一次（`build_feedback()` 调用），避免重复查询。
 
 这是 `udev` 服务虽有 `User=@RUN_USER@` 但缺少会话环境变量时仍能通知/播放的
 关键；用户未登录、`/run/user/<uid>/bus` 不存在时仍会降级。
@@ -374,8 +376,10 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 ```
 
 - `%U` 随 `User=@RUN_USER@` 解析为对应 UID；
-- 用户未登录时 `/run/user/<uid>` 不存在，`session.py` 返回 `None`，
-  `auto` 自动降级；
+- 用户未登录且未启用 linger 时 `/run/user/<uid>` 不存在，`session.py`
+  返回 `None`，`auto` 自动降级；
+- 若启用了 linger，用户 D-Bus 与 PipeWire 可能仍在，声音可能继续播放，
+  但 GNOME 通知守护仍会缺失；这类环境应按实际日志判断；
 - 用户已登录时，`udev` 服务也能播放桌面声音并发送通知；
 - 同步播放避免 oneshot 退出后声音被截断。
 
@@ -434,7 +438,7 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 | GNOME Wayland 已登录，`watch` 同步成功 | 上升音 + 通知“已上传 N 张” |
 | NAS 不可达 | 下降音 + `critical` 通知含原因 |
 | 系统音量静音 / 音频服务停止 | 通知仍出现；声音回退或记日志；同步不受影响 |
-| SSH 登录但目标机未登录桌面 | 不弹通知、不崩溃；保留蜂鸣器/日志 |
+| 目标机未登录桌面（登录界面插卡） | 无法自动挂载，udev 等待后良性退出；无声音/通知 |
 | 插入普通 U 盘 | 不响铃、不通知、不访问 NAS |
 | `udev` 服务、用户已登录 | 声音完整、通知正常、退出码不变 |
 | `udev` 服务、用户未登录且卡未挂载 | 等待约 10 秒后良性退出，无声音/通知 |
@@ -462,6 +466,8 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 - 有蜂鸣器硬件的 `sound.mode: buzzer`；
 - Windows 声音回归（`winsound.Beep`）。
 
+Windows 现场验证时还需确认：
+
 - 有蜂鸣器/`winsound.Beep` 时正常发声；
 - 不可用时静默降级，不产生 Traceback，不影响退出码。
 
@@ -479,7 +485,8 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 - [ ] 可选：`watch` 预检失败/超时通知；
 - [x] 更新 `README.md` 配置示例与 FAQ；
 - [x] 更新 `docs/development.md`、`docs/watch-mode-design.md` 平台表；
-- [x] 完成第 7.2 节开发机冒烟，`udev` 场景待回归。
+- [x] 完成第 7.2 节 Linux 桌面与 udev 登录态实机验证；
+- [x] 记录未登录桌面时的自动挂载限制与良性退出行为。
 
 ---
 

@@ -251,7 +251,7 @@ cli/commands/sync.cmd_watch
             ├─ remote/uploader
             ├─ media/scanner / renamer / timezone
             ├─ ledger/client / storage/ledger_store
-            └─ sync/cache / platforms/audio
+            └─ sync/cache / platforms/feedback
 ```
 
 `run()` 的公开签名：
