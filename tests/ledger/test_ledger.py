@@ -1,11 +1,10 @@
 """
-账本客户端与迁移逻辑测试
+账本客户端测试
 """
 
 from __future__ import annotations
 
 import hashlib
-import json
 from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -20,14 +19,8 @@ from snapsync.ledger.client import (
     LedgerPushError,
     load_or_create_host_id,
 )
-from snapsync.media.renamer import original_filename
 from snapsync.remote import LocalBackend
 from snapsync.storage.ledger_store import LedgerStore
-from snapsync.sync.import_nas import (
-    _parse_exif_datetime,
-    _parse_file_modify_date,
-    import_from_nas,
-)
 
 
 def h(value: str) -> str:
@@ -84,21 +77,6 @@ class FailingBackend(LocalBackend):
             self.failures -= 1
             raise RuntimeError("simulated push failure")
         super().write_text_atomic(remote_path, content)
-
-
-class FakeNASBackend(LocalBackend):
-    """提供固定哈希和 exiftool 输出的测试后端"""
-
-    def __init__(self, root: str | Path, hashes: dict[str, str], exif: list[dict]):
-        super().__init__(root)
-        self._hashes = hashes
-        self._exif = exif
-
-    def hash_files(self, remote_dir: str) -> dict[str, str]:
-        return dict(self._hashes)
-
-    def run_shell(self, command: str, timeout: int = 60) -> str:
-        return json.dumps(self._exif)
 
 
 class TestLedgerClient:
@@ -309,74 +287,3 @@ class TestTimezoneData:
         tz = ZoneInfo("Asia/Shanghai")
         moment = datetime(2026, 12, 5, 12, 0, tzinfo=tz)
         assert moment.utcoffset() == timedelta(hours=8)
-
-
-class TestMigrationHelpers:
-    """迁移辅助函数测试"""
-
-    def test_original_filename(self):
-        assert original_filename("20261121_152740_000_DSC_0100.JPG") == "DSC_0100.JPG"
-        assert (
-            original_filename("20261121_152740_000_001_DSC_0100.JPG") == "DSC_0100.JPG"
-        )
-
-    def test_parse_exif_datetime(self):
-        assert _parse_exif_datetime("2026:12:01 17:12:30") is not None
-        assert _parse_exif_datetime("2026-12-01 17:12:30") is not None
-        assert _parse_exif_datetime(None) is None
-
-    def test_parse_file_modify_date(self):
-        assert _parse_file_modify_date("2026:12:01 17:12:30+08:00") is not None
-        assert _parse_file_modify_date("2026:12:01 17:12:30") is not None
-
-
-class TestImportFromNas:
-    """从 NAS 导入测试"""
-
-    def test_import_creates_adopted_events(self, tmp_path):
-        backend_root = tmp_path / "nas"
-        hashes = {"a.JPG": h("a"), "b.JPG": h("b")}
-        exif = [
-            {
-                "SourceFile": "/photos/a.JPG",
-                "DateTimeOriginal": "2026:12:01 17:12:30",
-                "GPSLatitude": 39.9,
-                "GPSLongitude": 116.4,
-                "FileSize": 100,
-            },
-            {
-                "SourceFile": "/photos/b.JPG",
-                "DateTimeOriginal": "2026:12:02 08:00:00",
-                "FileSize": 200,
-            },
-        ]
-        backend = FakeNASBackend(backend_root, hashes, exif)
-        paths = LedgerPaths(
-            remote_root="/ledger",
-            local_root=tmp_path / "local",
-            outbox_dir=tmp_path / "outbox",
-            host_id="host-1",
-            verify_segments=True,
-            segment_max_events=500,
-        )
-        store = LedgerStore(tmp_path / "cache.db")
-        client = LedgerClient(backend, paths, store)
-
-        stats = import_from_nas(
-            backend,
-            client,
-            store,
-            "/photos",
-            "Asia/Shanghai",
-            "host-1",
-        )
-
-        assert stats["hashes"] == 2
-        assert stats["events"] == 2
-        assert len(store.processed_hashes()) == 2
-        photo = store.get_photo(h("a"))
-        assert photo is not None
-        assert photo["tz"] == "Asia/Shanghai"
-        assert photo["taken_at"] == "2026-12-01T09:12:30Z"
-        assert photo["present"] == 1
-        store.close()

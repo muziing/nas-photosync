@@ -11,6 +11,8 @@ wheels/
 
 # 测试和覆盖率
 .coverage
+.coverage.*
+coverage.json
 htmlcov/
 .pytest_cache/
 

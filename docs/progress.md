@@ -88,7 +88,7 @@ Linux 与 Windows 均已完成真实相机卡上传验证；当前剩余工作�
 |---|---|---|
 | pytest | 788 passed，3 skipped | 778 passed，2 skipped（回归基线） |
 | 行覆盖率 | 99.98% | 以 Windows 回归记录为准 |
-| 分支覆盖率 | 99.87% | 未单独统计 |
+| 分支覆盖率 | 99.45% | 未单独统计 |
 | 跳过原因 | 3 项 `msvcrt` 字节范围锁，仅 Windows 可跑 | 2 项 POSIX 专属用例 |
 
 Linux 与 Windows 的跳过项互补，合起来覆盖两端平台分支。
@@ -106,8 +106,10 @@ Linux 与 Windows 的跳过项互补，合起来覆盖两端平台分支。
 - `ruff check`、`ruff format --check`：通过；
 - `mypy src`（strict）：通过；
 - pre-commit：ruff + mypy + pytest 本地执行；
-- 覆盖率门禁：85%（当前实际远高于门禁）；
-- 尚无 CI 配置，也没有分支覆盖率门禁。
+- 总体覆盖率门禁：99%（`fail_under = 99`）；
+- 行覆盖率门禁：99%，分支覆盖率门禁：99%，由
+  `scripts/check-coverage.py` 在 pre-commit 中分别检查；
+- 尚无 CI 配置。
 
 建议：把门禁提高到“行/分支均不低于当前基线”，并在 CI 中执行 Linux 测试；
 Windows 可用独立任务跑仅 Windows 用例。
@@ -127,7 +129,7 @@ Windows 可用独立任务跑仅 Windows 用例。
 | `device` | 4 | 820 | `media` |
 | `remote` | 2 | 901 | `core` |
 | `ledger` | 2 | 337 | `core`、`remote`、`storage` |
-| `sync` | 10 | 2354 | `core`、`device`、`ledger`、`media`、`platforms`、`remote`、`storage` |
+| `sync` | 13 | 2502 | `core`、`device`、`ledger`、`media`、`platforms`、`remote`、`storage` |
 | `app` | 10 | 1555 | 以上全部（组合根） |
 | `cli` | 8 | 871 | `app`、`core` |
 
@@ -136,8 +138,8 @@ Windows 可用独立任务跑仅 Windows 用例。
 - `core`、`storage`、`platforms` 依赖干净，平台差异基本集中在 `platforms/`；
 - `SyncDeps` 工厂注入、`watch_once(sync_func=...)` 注入点、`RemoteBackend`
   抽象，使主流程可替换、可测试；
-- 测试目录基本与源码包镜像，单元测试与 10 个集成测试分层清楚；
-- 62 个源码模块全部有模块级中文 docstring；
+- 测试目录与源码包镜像，单元测试与 10 个集成测试分层清楚；
+- 65 个源码模块全部有模块级中文 docstring；
 - 所有函数参数与返回值都有类型注解，`mypy --strict` 通过。
 
 ### 4.3 耦合治理结果
@@ -157,8 +159,10 @@ Windows 可用独立任务跑仅 Windows 用例。
 
 大文件拆分：
 
-- `sync/pipeline.py` 675 → 约 517 行；`verify/hashing/upload` 阶段分别
-  拆到 `sync/verify.py`、`sync/hashing.py`、`sync/upload.py`；
+- `sync/pipeline.py` 675 → 约 409 行；`discovery`、`verify`、`hashing`、
+  `upload` 阶段分别拆到对应模块；
+- `sync/fastskip.py` 454 → 约 277 行；模型与阈值拆到 `fastskip_models.py`，
+  健康检查拆到 `fastskip_health.py`；
 - `app/config.py` 645 → 约 396 行；默认值、设置模型和解析器分别拆到
   `app/config_defaults.py`、`config_models.py`、`config_parsers.py`。
 
@@ -185,11 +189,11 @@ Windows 可用独立任务跑仅 Windows 用例。
 
 | 指标 | 结果 |
 |---|---|
-| 模块 docstring | 62 / 62（100%） |
+| 模块 docstring | 65 / 65（100%） |
 | 类 docstring | 51 / 51（100%） |
-| 函数 docstring | 377 / 390（96.7%） |
-| 参数类型注解 | 552 / 552（100%） |
-| 返回值类型注解 | 390 / 390（100%） |
+| 函数 docstring | 379 / 392（96.7%） |
+| 参数类型注解 | 562 / 562（100%） |
+| 返回值类型注解 | 392 / 392（100%） |
 | `mypy --strict` | 通过 |
 
 未写 docstring 的 13 个函数主要是 `__enter__`/`__exit__`、`__init__` 和
@@ -206,7 +210,7 @@ Windows 可用独立任务跑仅 Windows 用例。
 2. **P1 能力**：按草案实现多卡顺序队列，并借此收敛 `sync` 与 `app` 的边界；
 3. **P2 架构**：包级环、反向跨层依赖与大文件拆分均已完成；后续按需继续
    拆分 `sync` 内的批次/导入逻辑；
-4. **P3 质量**：增加 CI、分支覆盖率门禁、脚本语法/冒烟检查与 docstring 规则；
+4. **P3 质量**：增加 CI、脚本语法/冒烟检查与 docstring 规则；行/分支覆盖率门禁已完成；
 5. **P4 外围**：Web 历史界面、托盘 GUI、Windows 安装包（按优先级再排期）。
 
 路线图与设计细节分别见 [`development.md`](development.md) 第 12 节和

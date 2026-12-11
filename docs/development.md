@@ -64,7 +64,7 @@ pre-commit install
 ### 2.3 常用命令
 
 ```bash
-# 全量测试（pyproject 已默认开启 coverage）
+# 全量测试（pyproject 已默认开启行/分支 coverage）
 uv run pytest
 
 # 只跑某个模块
@@ -87,6 +87,9 @@ uv run ruff format --check src tests
 uv run ruff check --fix .
 uv run ruff format src tests
 
+# 运行覆盖率门禁（需先执行 pytest 生成 .coverage）
+uv run python scripts/check-coverage.py
+
 # 全部 pre-commit 检查
 uv run pre-commit run --all-files
 
@@ -96,9 +99,12 @@ uv build
 
 质量门禁：
 
-- `pytest` 默认带 `--cov=snapsync --cov-report=term-missing --cov-report=html`。
-- `pyproject.toml` 中 `[tool.coverage.report] fail_under = 85`，覆盖率低于
-  85% 会失败。
+- `pytest` 默认带 `--cov=snapsync --cov-branch --cov-report=term-missing
+  --cov-report=html`。
+- `pyproject.toml` 中 `[tool.coverage.report] fail_under = 99`，总体覆盖率
+  低于 99% 会失败。
+- `scripts/check-coverage.py` 在 pre-commit 中分别检查行覆盖率与分支覆盖率，
+  当前阈值均为 99%；任一低于阈值即失败。
 - `mypy` 使用 `strict = true`；测试代码通过 overrides 放宽为允许无类型
   def。
 - `ruff` 选择 `E/W/F/I/N/UP/B/C4`，行宽 88，双引号。
@@ -210,13 +216,16 @@ src/snapsync/
 │
 └── sync/                       # 同步编排
     ├── pipeline.py             # SyncRequest / SyncDeps / SyncPipeline
+    ├── discovery.py            # 挂载点解析与卡片识别
     ├── verify.py               # 滚动校验阶段
     ├── hashing.py              # 候选哈希、去重、清单更新阶段
     ├── upload.py               # 缓存、EXIF 补读、批次上传阶段
     ├── import_nas.py           # 从 NAS 已有照片生成账本
     ├── batch.py                # 去重、时区、事件、批次上传
     ├── manifest_sync.py        # 扫描结果→清单写入策略
-    ├── fastskip.py             # 已知照片快速跳过分类
+    ├── fastskip.py             # 快速跳过分类主流程
+    ├── fastskip_models.py      # 快速跳过模型、阈值与路径工具
+    ├── fastskip_health.py      # mtime/大小/EXIF 健康检查
     └── cache.py                # 本地 SSD 缓存
 ```
 
@@ -718,7 +727,7 @@ uv build
 
 - 修改模块位置时同步更新 `tests/` 的镜像路径与 patch 目标。
 - 新增分支要有对应测试；异常路径和平台分支不能只靠手工验证。
-- 覆盖率不得低于 85%；不要用无意义的测试堆覆盖率。
+- 行覆盖率与分支覆盖率均不得低于 99%；不要用无意义的测试堆覆盖率。
 - 涉及真实硬件的测试放到手工验收文档，不放进单元测试。
 
 ### 11.3 文档

@@ -41,7 +41,7 @@ class TestSyncPipelineDeps:
         deps = make_deps(tmp_path)
         pipeline = SyncPipeline(deps)
 
-        with patch("snapsync.sync.pipeline.list_candidate_mounts", return_value=[]):
+        with patch("snapsync.sync.discovery.list_candidate_mounts", return_value=[]):
             result = pipeline.run(SyncRequest())
 
         assert result.status is SyncStatus.NOT_CAMERA_CARD

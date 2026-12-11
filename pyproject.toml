@@ -42,12 +42,17 @@ addopts = [
     "--strict-markers",
     "--import-mode=importlib",
     "--cov=snapsync",
+    "--cov-branch",
     "--cov-report=term-missing",
     "--cov-report=html",
 ]
 
+[tool.coverage.run]
+branch = true
+source = ["snapsync"]
+
 [tool.coverage.report]
-fail_under = 85
+fail_under = 99
 
 [tool.mypy]
 python_version = "3.14"

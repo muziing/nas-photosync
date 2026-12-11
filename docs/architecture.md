@@ -111,13 +111,16 @@ src/snapsync/
 │
 └── sync/                       # 同步编排
     ├── pipeline.py             # SyncRequest / SyncDeps / SyncPipeline
+    ├── discovery.py            # 挂载点解析与卡片识别
     ├── verify.py               # 滚动校验阶段
     ├── hashing.py              # 候选哈希、去重、清单更新阶段
     ├── upload.py               # 缓存、EXIF 补读、批次上传阶段
     ├── import_nas.py           # 从 NAS 已有照片生成账本
     ├── batch.py                # 去重、时区、事件、批次上传
     ├── manifest_sync.py        # 扫描结果→清单写入策略
-    ├── fastskip.py             # 已知照片快速跳过分类
+    ├── fastskip.py             # 快速跳过分类主流程
+    ├── fastskip_models.py      # 快速跳过模型、阈值与路径工具
+    ├── fastskip_health.py      # mtime/大小/EXIF 健康检查
     └── cache.py                # 本地 SSD 缓存
 ```
 
@@ -184,7 +187,7 @@ cli       → app, core
   `sync/import_nas.py`；
 - `cli → device/ledger/platforms/sync`：统一改走 `app/services.py` 门面。
 
-大文件也已拆分：`pipeline.py` 约 517 行、`config.py` 约 396 行，阶段逻辑
+大文件也已拆分：`pipeline.py` 约 409 行、`config.py` 约 396 行，阶段逻辑
 分别位于 `sync/verify.py`、`hashing.py`、`upload.py`，配置默认值与解析器
 位于 `app/config_*.py`。
 
@@ -206,6 +209,7 @@ _hash_candidates
 _upload
 ```
 
+`_resolve_mount` 与 `_identify_card` 委托给 `sync/discovery.py`；
 `_verify_samples`、`_hash_candidates`、`_upload` 只保留薄委托，具体阶段实现
 分别在 `sync/verify.py`、`sync/hashing.py`、`sync/upload.py`。
 
@@ -284,6 +288,9 @@ tests/
   `sys.path`。
 - `SyncPipeline` 支持通过 `SyncDeps` 注入替身，新增 `tests/sync/test_pipeline_deps.py`。
 - `watch_once` 支持 `sync_func` 注入，减少对模块全局变量的 patch。
+- 阶段模块有对应测试文件：`test_discovery.py`、`test_verify.py`、
+  `test_hashing.py`、`test_import_nas.py`；共用构造器在
+  `tests/sync/factories.py`。
 
 ---
 
@@ -325,4 +332,5 @@ uv run mypy src
 uv build
 ```
 
-当前覆盖率门禁为 85%；实际覆盖率以本地或 CI 输出为准。
+当前覆盖率门禁为总体 99%，并由 `scripts/check-coverage.py` 分别检查行/分支
+覆盖率（均 99%）；实际覆盖率以本地或 CI 输出为准。

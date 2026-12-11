@@ -5,11 +5,9 @@
 from __future__ import annotations
 
 import hashlib
-import json
 from pathlib import Path
 
 from snapsync.core.events import (
-    EVENT_FORGOTTEN,
     EVENT_UPLOADED,
     LedgerEvent,
     utc_now_iso,
@@ -21,11 +19,6 @@ from snapsync.ledger.client import (
 )
 from snapsync.remote import LocalBackend
 from snapsync.storage.ledger_store import LedgerStore
-from snapsync.sync.import_nas import (
-    _parse_exif_datetime,
-    _parse_file_modify_date,
-    import_from_nas,
-)
 
 
 def h(value: str) -> str:
@@ -198,16 +191,6 @@ class TestPushPullEdges:
         store.close()
 
 
-class TestParseHelpers:
-    """迁移时间解析边界"""
-
-    def test_parse_exif_datetime_invalid(self):
-        assert _parse_exif_datetime("not-a-date") is None
-
-    def test_parse_file_modify_date_invalid(self):
-        assert _parse_file_modify_date("not-a-date") is None
-
-
 class TestHostIdEdge:
     """主机 ID 文件边界"""
 
@@ -220,64 +203,3 @@ class TestHostIdEdge:
 
         assert value
         assert host_file.read_text(encoding="utf-8").strip() == value
-
-
-class TestImportEdges:
-    """NAS 迁移边界测试"""
-
-    def test_import_handles_missing_dates_and_existing_states(self, tmp_path):
-        """缺失日期回退 mtime，已有状态按规则递增 rev"""
-        hashes = {"a.JPG": h("a"), "b.JPG": h("b"), "c.JPG": h("c")}
-        exif = [
-            {"SourceFile": "", "DateTimeOriginal": "2026:12:01 17:12:30"},
-            {
-                "SourceFile": "/photos/a.JPG",
-                "FileModifyDate": "2026:12:01 17:12:30+08:00",
-                "FileSize": 100,
-            },
-            {"SourceFile": "/photos/b.JPG", "FileSize": 200},
-        ]
-        backend = LocalBackend(tmp_path / "nas")
-        backend.hash_files = lambda _root: dict(hashes)  # type: ignore[method-assign]
-        backend.run_shell = lambda _cmd, timeout=60: json.dumps(exif)  # type: ignore[method-assign]
-
-        paths = LedgerPaths(
-            remote_root="/ledger",
-            local_root=tmp_path / "local",
-            outbox_dir=tmp_path / "outbox",
-            host_id="host-1",
-            verify_segments=False,
-        )
-        store = LedgerStore(tmp_path / "cache.db")
-        client = LedgerClient(backend, paths, store)
-
-        # 预置 processed（同 rev 回放）与 forgotten（rev + 1）
-        store.apply_events(
-            [
-                make_event("a", rev=2),
-                LedgerEvent(
-                    event=EVENT_FORGOTTEN,
-                    hash=h("c"),
-                    rev=1,
-                    host="host-1",
-                    ts=utc_now_iso(),
-                ),
-            ]
-        )
-
-        stats = import_from_nas(
-            backend,
-            client,
-            store,
-            "/photos",
-            "Asia/Shanghai",
-            "host-1",
-        )
-
-        assert stats["hashes"] == 3
-        assert stats["events"] == 3
-        assert store.get_photo(h("a"))["rev"] == 2  # type: ignore[index]
-        assert store.get_photo(h("c"))["rev"] == 2  # type: ignore[index]
-        # 没有 EXIF 时间的事件 exif_time 为空
-        assert store.get_photo(h("b"))["exif_time"] is None  # type: ignore[index]
-        store.close()

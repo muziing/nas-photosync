@@ -14,228 +14,51 @@
 from __future__ import annotations
 
 import logging
-from collections import Counter, defaultdict
+from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
 from snapsync.core.photo import PhotoFile
-from snapsync.platforms.cardid import IS_WINDOWS, CardIdentity
+from snapsync.platforms.cardid import CardIdentity
 from snapsync.storage.ledger_store import ProcessedMetadata
 from snapsync.storage.manifest import ManifestEntry, ManifestStore
+from snapsync.sync.fastskip_health import (
+    _build_metadata_index,
+    _check_exif_health,
+    _check_mtime_health,
+    _check_size_health,
+    _is_default_exif,
+    _parse_ledger_exif,
+    _parse_photo_exif,
+)
+from snapsync.sync.fastskip_models import (
+    FastSkipPlan,
+    FastSkipSettings,
+    TrustedMatch,
+    VerificationMatch,
+    normalize_relpath,
+    photo_mtime_ns,
+)
 
 logger = logging.getLogger(__name__)
 
-# 退化检测阈值：工程起点，后续可按真实数据调整
-MTIME_DISTINCT_RATIO_MIN = 0.5
-MTIME_TOP_RATIO_MAX = 0.25
-EXIF_MISSING_RATIO_MAX = 0.10
-EXIF_TOP_RATIO_MAX = 0.10
-EXIF_MIN_SAMPLE = 50
-SIZE_DISTINCT_RATIO_MIN = 0.5
-
-
-@dataclass(frozen=True)
-class FastSkipSettings:
-    """快速跳过运行参数"""
-
-    enabled: bool
-    full_hash: bool
-    verify_sample: int
-
-
-@dataclass(frozen=True)
-class TrustedMatch:
-    """本次判定为已处理的照片"""
-
-    photo: PhotoFile
-    relpath: str
-    content_hash: str
-    source: str
-    verified_ts: str | None
-
-
-@dataclass(frozen=True)
-class VerificationMatch:
-    """需要滚动校验的照片"""
-
-    photo: PhotoFile
-    relpath: str
-    expected_hash: str
-    entry: ManifestEntry
-
-
-@dataclass
-class FastSkipPlan:
-    """一次扫描的分类结果"""
-
-    trusted: list[TrustedMatch] = field(default_factory=list)
-    candidates: list[PhotoFile] = field(default_factory=list)
-    verification: list[VerificationMatch] = field(default_factory=list)
-    reasons: dict[str, int] = field(default_factory=dict)
-    degraded: dict[str, str] = field(default_factory=dict)
-    card_id: str | None = None
-    card_reliable: bool = False
-    manifest_initialized: bool = False
-
-    @property
-    def trusted_photos(self) -> list[PhotoFile]:
-        """trusted 照片列表"""
-        return [match.photo for match in self.trusted]
-
-    def count_reason(self, reason: str) -> None:
-        """增加一个原因计数"""
-        self.reasons[reason] = self.reasons.get(reason, 0) + 1
-
-    @classmethod
-    def candidates_only(
-        cls,
-        photos: list[PhotoFile],
-        *,
-        reason: str,
-        card: CardIdentity | None = None,
-        manifest_initialized: bool = False,
-    ) -> FastSkipPlan:
-        """构造“全部走全量哈希”的结果"""
-        plan = cls(
-            candidates=list(photos),
-            card_id=card.card_id if card is not None else None,
-            card_reliable=card.reliable if card is not None else False,
-            manifest_initialized=manifest_initialized,
-        )
-        plan.count_reason(reason)
-        return plan
-
-
-def normalize_relpath(path: Path, mount_point: Path) -> str:
-    """
-    把照片路径转换为相对卡根的 POSIX 路径
-
-    Args:
-        path: 照片绝对路径
-        mount_point: SD 卡挂载点
-
-    Returns:
-        相对路径；Windows 下统一小写，避免大小写差异
-    """
-    try:
-        relative = path.relative_to(mount_point)
-    except ValueError:
-        relative = Path(path.name)
-    text = relative.as_posix()
-    return text.lower() if IS_WINDOWS else text
-
-
-def photo_mtime_ns(photo: PhotoFile) -> int:
-    """获取照片纳秒级修改时间"""
-    if photo.modification_time_ns is not None:
-        return photo.modification_time_ns
-    return int(photo.modification_time * 1_000_000_000)
-
-
-def _parse_ledger_exif(value: str) -> datetime | None:
-    """解析账本中的 EXIF 本地时间"""
-    try:
-        parsed = datetime.fromisoformat(value)
-    except ValueError:
-        return None
-    return parsed.replace(tzinfo=None, microsecond=0)
-
-
-def _parse_photo_exif(value: datetime) -> datetime:
-    """把照片 EXIF 时间归一化为 naive、秒级"""
-    return value.replace(tzinfo=None, microsecond=0)
-
-
-def _is_default_exif(value: datetime) -> bool:
-    """判断明显异常的默认 EXIF 时间"""
-    return value.year < 2000
-
-
-def _check_mtime_health(photos: list[PhotoFile]) -> tuple[bool, str]:
-    """检查 mtime 是否具有区分度"""
-    if len(photos) < 2:
-        return True, "样本过少，跳过退化判断"
-
-    values = Counter(photo_mtime_ns(photo) for photo in photos)
-    distinct_ratio = len(values) / len(photos)
-    top_ratio = max(values.values()) / len(photos)
-    if distinct_ratio < MTIME_DISTINCT_RATIO_MIN:
-        return False, (
-            f"不同 mtime 比例 {distinct_ratio:.1%} < {MTIME_DISTINCT_RATIO_MIN:.0%}"
-        )
-    if top_ratio > MTIME_TOP_RATIO_MAX:
-        return False, (f"单个 mtime 覆盖 {top_ratio:.1%} > {MTIME_TOP_RATIO_MAX:.0%}")
-    return True, "ok"
-
-
-def _check_size_health(photos: list[PhotoFile]) -> tuple[bool, str]:
-    """检查文件大小是否具有区分度"""
-    if len(photos) < 2:
-        return True, "样本过少，跳过退化判断"
-
-    values = Counter(photo.size for photo in photos)
-    distinct_ratio = len(values) / len(photos)
-    if distinct_ratio < SIZE_DISTINCT_RATIO_MIN:
-        return False, (
-            f"不同 size 比例 {distinct_ratio:.1%} < {SIZE_DISTINCT_RATIO_MIN:.0%}"
-        )
-    return True, "ok"
-
-
-def _check_exif_health(
-    card_hashes: set[str],
-    processed_metadata: list[ProcessedMetadata],
-) -> tuple[bool, str]:
-    """检查本卡账本元数据中的 EXIF 时间是否具有区分度"""
-    if not card_hashes:
-        return False, "本卡没有可用账本元数据"
-
-    values: list[str] = []
-    missing = 0
-    for item in processed_metadata:
-        if item.content_hash not in card_hashes:
-            continue
-        if item.exif_time is None:
-            missing += 1
-        else:
-            values.append(item.exif_time)
-
-    total = len(values) + missing
-    if total == 0:
-        return False, "本卡没有可用 EXIF 元数据"
-
-    missing_ratio = missing / total
-    if missing_ratio > EXIF_MISSING_RATIO_MAX:
-        return False, (
-            f"EXIF 缺失比例 {missing_ratio:.1%} > {EXIF_MISSING_RATIO_MAX:.0%}"
-        )
-
-    if len(values) >= EXIF_MIN_SAMPLE:
-        counts = Counter(values)
-        top_ratio = max(counts.values()) / len(values)
-        if top_ratio > EXIF_TOP_RATIO_MAX:
-            return False, (
-                f"单个 EXIF 时间覆盖 {top_ratio:.1%} > {EXIF_TOP_RATIO_MAX:.0%}"
-            )
-
-    for value in values:
-        parsed = _parse_ledger_exif(value)
-        if parsed is not None and _is_default_exif(parsed):
-            return False, f"发现异常默认 EXIF 时间: {value}"
-
-    return True, "ok"
-
-
-def _build_metadata_index(
-    processed_metadata: list[ProcessedMetadata],
-) -> dict[tuple[str, int], list[ProcessedMetadata]]:
-    """构建 (原文件名, 大小) → 账本记录 索引"""
-    index: dict[tuple[str, int], list[ProcessedMetadata]] = defaultdict(list)
-    for item in processed_metadata:
-        index[(item.src_name, item.size)].append(item)
-    return index
+__all__ = [
+    "FastSkipPlan",
+    "FastSkipSettings",
+    "TrustedMatch",
+    "VerificationMatch",
+    "_build_metadata_index",
+    "_check_exif_health",
+    "_check_mtime_health",
+    "_check_size_health",
+    "_is_default_exif",
+    "_parse_ledger_exif",
+    "_parse_photo_exif",
+    "classify_photos",
+    "normalize_relpath",
+    "photo_mtime_ns",
+]
 
 
 def classify_photos(

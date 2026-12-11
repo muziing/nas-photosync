@@ -64,7 +64,7 @@ def mock_config(tmp_path, monkeypatch):
     card_root = tmp_path / "sd_card"
     config.card_root = card_root
     monkeypatch.setattr(
-        "snapsync.sync.pipeline.list_candidate_mounts",
+        "snapsync.sync.discovery.list_candidate_mounts",
         lambda: [config.card_root],
     )
     config._config["database"]["path"] = str(tmp_path / "cache.db")
@@ -260,7 +260,7 @@ class TestRun:
             patches[5],
             patches[6],
             patch(
-                "snapsync.sync.pipeline.identify_card",
+                "snapsync.sync.discovery.identify_card",
                 return_value=CardIdentity(
                     card_id="linux-uuid:test-card",
                     source="linux_uuid",
@@ -355,7 +355,7 @@ class TestRun:
             patches[5],
             patches[6],
             patch(
-                "snapsync.sync.pipeline.identify_card",
+                "snapsync.sync.discovery.identify_card",
                 return_value=CardIdentity(
                     card_id="linux-uuid:test-card",
                     source="linux_uuid",
@@ -412,7 +412,7 @@ class TestRun:
             patches[5],
             patches[6],
             patch(
-                "snapsync.sync.pipeline.identify_card",
+                "snapsync.sync.discovery.identify_card",
                 return_value=CardIdentity(
                     card_id="linux-uuid:test-card",
                     source="linux_uuid",
@@ -455,7 +455,7 @@ class TestRun:
             patches[5],
             patches[6],
             patch(
-                "snapsync.sync.pipeline.identify_card",
+                "snapsync.sync.discovery.identify_card",
                 return_value=CardIdentity(
                     card_id="linux-uuid:test-card",
                     source="linux_uuid",
@@ -495,7 +495,7 @@ class TestRun:
             patches[5],
             patches[6],
             patch(
-                "snapsync.sync.pipeline.identify_card",
+                "snapsync.sync.discovery.identify_card",
                 return_value=CardIdentity(
                     card_id="linux-uuid:test-card",
                     source="linux_uuid",
@@ -525,7 +525,7 @@ class TestRun:
             patches[5],
             patches[6],
             patch(
-                "snapsync.sync.pipeline.identify_card",
+                "snapsync.sync.discovery.identify_card",
                 return_value=CardIdentity(
                     card_id="linux-uuid:test-card",
                     source="linux_uuid",

@@ -16,29 +16,23 @@ from typing import Any, Protocol
 
 from snapsync.core.photo import PhotoFile
 from snapsync.core.results import SyncResult, SyncStatus
-from snapsync.device.cardcheck import POLICY_BALANCED
 from snapsync.device.detector import SDCardDetector
 from snapsync.device.lifecycle import (
-    _find_mount_point_with_retry,
     _maybe_eject_card,
 )
 from snapsync.ledger.client import LedgerClient, LedgerPaths
 from snapsync.media.renamer import PhotoRenamer
 from snapsync.media.scanner import PhotoScanner
 from snapsync.media.timezone import TimezoneResolver
-from snapsync.platforms.cardid import CardIdentity, identify_card
+from snapsync.platforms.cardid import CardIdentity
 from snapsync.platforms.feedback import Feedback
-from snapsync.platforms.mounts import list_candidate_mounts
 from snapsync.remote import SSHConfig
 from snapsync.remote.uploader import NASUploader
 from snapsync.storage.ledger_store import LedgerStore, ProcessedMetadata
 from snapsync.storage.manifest import ManifestStore
+from snapsync.sync.discovery import resolve_card_identity, resolve_mount
 from snapsync.sync.fastskip import FastSkipPlan, FastSkipSettings, classify_photos
 from snapsync.sync.hashing import hash_candidates
-from snapsync.sync.manifest_sync import (
-    _card_capacity_mismatch,
-    _is_full_hash_overdue,
-)
 from snapsync.sync.upload import upload_photos
 from snapsync.sync.verify import verify_samples
 
@@ -239,85 +233,15 @@ class SyncPipeline:
     def _resolve_mount(self) -> tuple[Path | None, SyncResult | None]:
         """解析设备名、显式挂载点或候选卷，并识别相机卡"""
         assert self._request is not None
-        request = self._request
-        policy = request.policy or POLICY_BALANCED
-        resolved_mount: Path | None = None
-        already_detected = False
-
-        if request.device_name:
-            logger.info("设备名称: %s", request.device_name)
-            found = _find_mount_point_with_retry(
-                self.deps.detector,
-                request.device_name,
-                timeout=UDEV_MOUNT_RETRY_TIMEOUT if request.udev_mode else 0.0,
-            )
-            if found is None:
-                logger.warning("无法找到设备 %s 的挂载点", request.device_name)
-                if not request.udev_mode:
-                    self.deps.feedback.play_failure()
-                return None, SyncResult(
-                    status=SyncStatus.MOUNT_NOT_FOUND,
-                    message=f"无法找到设备 {request.device_name} 的挂载点",
-                    benign=request.udev_mode,
-                )
-            resolved_mount = found
-        elif request.mount_point is not None:
-            resolved_mount = request.mount_point
-            logger.info("使用显式挂载点: %s", resolved_mount)
-        else:
-            volume_candidates = list_candidate_mounts()
-            if not volume_candidates:
-                logger.error("未找到可用的候选挂载点")
-                if not request.udev_mode:
-                    self.deps.feedback.play_failure()
-                return None, SyncResult(
-                    status=SyncStatus.NOT_CAMERA_CARD,
-                    message="未找到可用的候选挂载点",
-                    benign=request.udev_mode,
-                )
-
-            if len(volume_candidates) > 1:
-                logger.info(
-                    "检测到多个候选卷，将按顺序识别第一张相机卡: %s",
-                    ", ".join(str(item) for item in volume_candidates),
-                )
-            for candidate in volume_candidates:
-                if self.deps.detector.detect_camera_sd_card(
-                    candidate,
-                    policy=policy,
-                ):
-                    resolved_mount = candidate
-                    already_detected = True
-                    break
-
-            if resolved_mount is None:
-                logger.info(
-                    "未在候选卷中检测到相机 SD 卡: %s",
-                    ", ".join(str(item) for item in volume_candidates),
-                )
-                if not request.udev_mode:
-                    self.deps.feedback.play_failure()
-                return None, SyncResult(
-                    status=SyncStatus.NOT_CAMERA_CARD,
-                    message="未检测到相机 SD 卡",
-                    benign=request.udev_mode,
-                )
-
-        if not already_detected and not self.deps.detector.detect_camera_sd_card(
-            resolved_mount,
-            policy=policy,
-        ):
-            logger.info("未检测到相机 SD 卡，跳过: %s", resolved_mount)
-            if not request.udev_mode:
-                self.deps.feedback.play_failure()
-            return None, SyncResult(
-                status=SyncStatus.NOT_CAMERA_CARD,
-                message="未检测到相机 SD 卡",
-                mount_point=resolved_mount,
-                benign=request.udev_mode,
-            )
-
-        return resolved_mount, None
+        return resolve_mount(
+            device_name=self._request.device_name,
+            mount_point=self._request.mount_point,
+            udev_mode=self._request.udev_mode,
+            policy=self._request.policy,
+            detector=self.deps.detector,
+            feedback=self.deps.feedback,
+            udev_mount_retry_timeout=UDEV_MOUNT_RETRY_TIMEOUT,
+        )
 
     def _prepare_ledger(self) -> SyncResult | None:
         """检查 NAS 主机密钥、推送 outbox、拉取账本并读取已处理集合"""
@@ -359,43 +283,11 @@ class SyncPipeline:
 
     def _identify_card(self, mount_point: Path) -> CardIdentity:
         """识别卡片并处理克隆卡/全量哈希提醒"""
-        card = identify_card(mount_point)
-        logger.info(
-            "卡片标识: %s (%s)",
-            card.card_id or "unknown",
-            "reliable" if card.reliable else "unreliable",
+        return resolve_card_identity(
+            mount_point,
+            manifest=self._manifest,
+            full_hash_interval_days=self.deps.config.full_hash_interval_days,
         )
-
-        if self._manifest is not None and card.card_id is not None:
-            card_record = self._manifest.get_card(card.card_id)
-            if card_record is not None and _card_capacity_mismatch(
-                card_record,
-                card,
-            ):
-                logger.error(
-                    "卡片容量与历史记录不一致（%s -> %s），"
-                    "视为克隆/异常卡，本次全量哈希",
-                    card_record.total_bytes,
-                    card.total_bytes,
-                )
-                card = CardIdentity(
-                    card_id=None,
-                    source="unknown",
-                    reliable=False,
-                    label=card.label,
-                    total_bytes=card.total_bytes,
-                )
-            elif card_record is not None and _is_full_hash_overdue(
-                card_record.last_full_hash_ts,
-                self.deps.config.full_hash_interval_days,
-            ):
-                logger.warning(
-                    "距离上次全量哈希已超过 %s 天，建议在空闲时运行 "
-                    "`snapsync sync --full-hash`",
-                    self.deps.config.full_hash_interval_days,
-                )
-
-        return card
 
     def _build_plan(
         self,
