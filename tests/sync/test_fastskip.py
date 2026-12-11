@@ -14,8 +14,6 @@ from snapsync.storage.ledger_store import ProcessedMetadata
 from snapsync.storage.manifest import CardRecord, ManifestEntry, ManifestStore
 from snapsync.sync.fastskip import (
     FastSkipSettings,
-    _check_exif_health,
-    _check_mtime_health,
     _parse_ledger_exif,
     classify_photos,
     normalize_relpath,
@@ -159,27 +157,6 @@ def exif_reader(value: datetime | None = None):
     """构造 EXIF 读取器"""
     result = value or datetime(2026, 12, 1, 17, 12, 30)
     return lambda _path: result
-
-
-class TestHelpers:
-    """辅助函数测试"""
-
-    def test_normalize_relpath(self, tmp_path):
-        """相对路径使用 POSIX 风格"""
-        mount = tmp_path / "sd"
-        photo = make_photo(mount, "DSC_0001.JPG")
-        expected = relkey("DCIM/100NZ502/DSC_0001.JPG")
-        assert normalize_relpath(photo.path, mount) == expected
-
-    def test_photo_mtime_ns_fallback(self, tmp_path):
-        """缺少纳秒字段时从浮点时间回退"""
-        photo = PhotoFile(
-            path=tmp_path / "a.JPG",
-            filename="a.JPG",
-            size=1,
-            modification_time=1.5,
-        )
-        assert photo_mtime_ns(photo) == 1_500_000_000
 
 
 class TestClassify:
@@ -593,36 +570,6 @@ class TestClassify:
         assert len(plan.verification) == 1
         assert plan.verification[0].expected_hash == HASH_A
         store.close()
-
-
-class TestHealthHelpers:
-    """健康检查辅助函数正常路径"""
-
-    def test_mtime_healthy(self, tmp_path):
-        """mtime 分布合理时健康检查通过"""
-        photos = [
-            make_photo(tmp_path / "sd", f"DSC_{index:04d}.JPG", mtime_ns=1000 + index)
-            for index in range(4)
-        ]
-
-        ok, reason = _check_mtime_health(photos)
-
-        assert ok is True
-        assert reason == "ok"
-
-    def test_exif_top_ratio_at_threshold_is_healthy(self):
-        """EXIF 最高占比未超过阈值时健康检查通过"""
-        values = [f"2026-12-{day:02d}T17:12:30" for day in range(1, 11)]
-        metadata_items = [
-            metadata(content_hash=HASH_A, exif_time=value)
-            for value in values
-            for _ in range(5)
-        ]
-
-        ok, reason = _check_exif_health({HASH_A}, metadata_items)
-
-        assert ok is True
-        assert reason == "ok"
 
 
 class TestDegradedHealth:

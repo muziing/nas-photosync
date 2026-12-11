@@ -289,8 +289,8 @@ tests/
 - `SyncPipeline` 支持通过 `SyncDeps` 注入替身，新增 `tests/sync/test_pipeline_deps.py`。
 - `watch_once` 支持 `sync_func` 注入，减少对模块全局变量的 patch。
 - 阶段模块有对应测试文件：`test_discovery.py`、`test_verify.py`、
-  `test_hashing.py`、`test_import_nas.py`；共用构造器在
-  `tests/sync/factories.py`。
+  `test_hashing.py`、`test_import_nas.py`、`test_fastskip_models.py`、
+  `test_fastskip_health.py`；共用构造器在 `tests/sync/factories.py`。
 
 ---
 
