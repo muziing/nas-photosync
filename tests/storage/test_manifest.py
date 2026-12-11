@@ -135,6 +135,111 @@ class TestManifestStore:
         assert [entry.relpath for entry in batch] == ["b.JPG"]
         store.close()
 
+    def test_entry_lookup_is_case_insensitive(self, tmp_path):
+        """Windows 小写键与 Linux 原始大小写键可以互相命中"""
+        store = ManifestStore(tmp_path / "manifest.db")
+        store.upsert_card(make_card())
+        store.upsert_entry(make_entry("DCIM/100NZ502/DSC_0001.JPG"))
+
+        entry = store.get_entry("card-1", "dcim/100nz502/dsc_0001.jpg")
+
+        assert entry is not None
+        assert entry.relpath == "DCIM/100NZ502/DSC_0001.JPG"
+        store.close()
+
+    def test_upsert_reuses_case_variant_row(self, tmp_path):
+        """不同大小写写入不会产生重复清单行"""
+        store = ManifestStore(tmp_path / "manifest.db")
+        store.upsert_card(make_card())
+        store.upsert_entry(make_entry("DCIM/100NZ502/DSC_0001.JPG"))
+        store.upsert_entry(
+            make_entry(
+                "dcim/100nz502/dsc_0001.jpg",
+                content_hash="b" * 64,
+                verified_ts=None,
+            )
+        )
+
+        entry = store.get_entry("card-1", "DCIM/100NZ502/DSC_0001.JPG")
+
+        assert store.count_entries("card-1") == 1
+        assert entry is not None
+        assert entry.content_hash == "b" * 64
+        assert entry.verified_ts is None
+        assert entry.first_seen_ts == "2026-12-01T00:00:00Z"
+        store.close()
+
+    def test_touch_and_mark_verified_are_case_insensitive(self, tmp_path):
+        """touch / mark_verified 使用不同大小写也能命中同一行"""
+        store = ManifestStore(tmp_path / "manifest.db")
+        store.upsert_card(make_card())
+        store.upsert_entry(make_entry("DCIM/100NZ502/DSC_0001.JPG"))
+
+        store.touch_entry(
+            "card-1",
+            "dcim/100nz502/dsc_0001.jpg",
+            ts="2026-12-02T00:00:00Z",
+        )
+        store.mark_verified(
+            "card-1",
+            "dcim/100nz502/dsc_0001.jpg",
+            "c" * 64,
+            ts="2026-12-03T00:00:00Z",
+        )
+
+        entry = store.get_entry("card-1", "DCIM/100NZ502/DSC_0001.JPG")
+        assert entry is not None
+        assert entry.content_hash == "c" * 64
+        assert entry.verified_ts == "2026-12-03T00:00:00Z"
+        assert entry.last_seen_ts == "2026-12-03T00:00:00Z"
+        store.close()
+
+    def test_verification_filter_is_case_insensitive(self, tmp_path):
+        """滚动校验的 relpath 过滤不区分大小写"""
+        store = ManifestStore(tmp_path / "manifest.db")
+        store.upsert_card(make_card())
+        store.upsert_entry(make_entry("DCIM/100NZ502/DSC_0001.JPG"))
+
+        batch = store.select_verification_batch(
+            "card-1",
+            10,
+            {"dcim/100nz502/dsc_0001.jpg"},
+        )
+
+        assert [entry.relpath for entry in batch] == ["DCIM/100NZ502/DSC_0001.JPG"]
+        store.close()
+
+    def test_ambiguous_case_rows_are_treated_as_miss(self, tmp_path):
+        """清单已有仅大小写不同的多行时按未命中处理"""
+        store = ManifestStore(tmp_path / "manifest.db")
+        store.upsert_card(make_card())
+        store.upsert_entry(make_entry("DCIM/100NZ502/DSC_0001.JPG"))
+        store._conn.execute(
+            """
+            INSERT INTO card_files
+            (card_id, relpath, size, mtime_ns, content_hash, source,
+             verified_ts, first_seen_ts, last_seen_ts)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                "card-1",
+                "dcim/100nz502/dsc_0001.jpg",
+                100,
+                100,
+                "d" * 64,
+                "full_hash",
+                None,
+                "2026-12-01T00:00:00Z",
+                "2026-12-01T00:00:00Z",
+            ),
+        )
+        store._conn.commit()
+
+        assert store.get_entry("card-1", "DCIM/100NZ502/DSC_0001.JPG") is not None
+        assert store.get_entry("card-1", "dcim/100nz502/dsc_0001.jpg") is not None
+        assert store.get_entry("card-1", "Dcim/100Nz502/Dsc_0001.Jpg") is None
+        store.close()
+
     def test_delete_card_cascades(self, tmp_path):
         """删除卡片时级联删除文件记录"""
         store = ManifestStore(tmp_path / "manifest.db")

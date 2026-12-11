@@ -671,7 +671,9 @@ NAS：`NAS_HOST:NAS_PORT`（局域网 SSH），隔离目录
 - 20 项测试在 Windows 上未适配平台语义（`os.getuid`、`printf`、`tmp_path / "E:"`、
   清单相对路径大小写），已按平台条件修正，`pytest` 从 20 failed 变为全通过；
 - `notify.py` 的 Windows Toast 在 AUMID 未注册时会被系统静默丢弃，现发送前
-  通过开始菜单应用列表确认注册状态，否则回退 `NotifyIcon` 气泡。
+  通过开始菜单应用列表确认注册状态，否则回退 `NotifyIcon` 气泡；
+- 清单键改为大小写不敏感查找（含 NOCASE 索引），Linux/Windows 共享
+  `manifest.db` 时不再丢失 L0；Windows 上用全大写键清单实测 L0 1790、候选 0。
 
 证据文件位于 `D:\SnapSync\snapsync-win-test\logs\`（`R-*.log`、`R-*.png`、
 `R-05-real-card.out`）以及 `D:\SnapSync\SnapSync-return-20261211-RESULTS.md`。

@@ -300,6 +300,16 @@ def classify_photos(
         for entry in entries.values()
         if entry.content_hash is not None
     }
+    # 清单键在不同平台可能大小写不同（Windows 小写、Linux 原始），
+    # 相机卡为 FAT/exFAT，同一路径只可能有一个文件，按 casefold 建索引。
+    entries_by_key: dict[str, ManifestEntry] = {}
+    ambiguous_keys: set[str] = set()
+    for path, entry in entries.items():
+        key = path.casefold()
+        if key in entries_by_key:
+            ambiguous_keys.add(key)
+        else:
+            entries_by_key[key] = entry
 
     mtime_ok, mtime_reason = _check_mtime_health(photos)
     size_ok, size_reason = _check_size_health(photos)
@@ -323,25 +333,38 @@ def classify_photos(
 
     metadata_index = _build_metadata_index(processed_metadata)
     basename_counts = Counter(photo.filename for photo in photos)
+    # 大小写敏感的文件系统上可能存在仅大小写不同的两个路径；此时清单键会
+    # 互相歧义，不能据此走 L0（相机卡的 FAT/exFAT 不会出现该情况）。
+    relpath_keys = [
+        normalize_relpath(photo.path, mount_point).casefold() for photo in photos
+    ]
+    ambiguous_paths = {key for key, count in Counter(relpath_keys).items() if count > 1}
 
     for photo in photos:
         relpath = normalize_relpath(photo.path, mount_point)
 
-        if l0_enabled:
-            entry = entries.get(relpath)
-            if entry is not None:
-                if entry.size == photo.size and entry.mtime_ns == photo_mtime_ns(photo):
+        if l0_enabled and relpath.casefold() in ambiguous_paths:
+            plan.count_reason("case_ambiguous_path")
+        elif l0_enabled:
+            entry_key = relpath.casefold()
+            l0_entry = (
+                None if entry_key in ambiguous_keys else entries_by_key.get(entry_key)
+            )
+            if l0_entry is not None:
+                if l0_entry.size == photo.size and l0_entry.mtime_ns == photo_mtime_ns(
+                    photo
+                ):
                     if (
-                        entry.content_hash is not None
-                        and entry.content_hash in processed_hashes
+                        l0_entry.content_hash is not None
+                        and l0_entry.content_hash in processed_hashes
                     ):
                         plan.trusted.append(
                             TrustedMatch(
                                 photo=photo,
                                 relpath=relpath,
-                                content_hash=entry.content_hash,
-                                source=entry.source,
-                                verified_ts=entry.verified_ts,
+                                content_hash=l0_entry.content_hash,
+                                source=l0_entry.source,
+                                verified_ts=l0_entry.verified_ts,
                             )
                         )
                         plan.count_reason("l0")
@@ -414,9 +437,9 @@ def classify_photos(
             settings.verify_sample,
             trusted_relpaths,
         )
-        trusted_by_relpath = {match.relpath: match for match in plan.trusted}
+        trusted_by_relpath = {match.relpath.casefold(): match for match in plan.trusted}
         for entry in batch:
-            match = trusted_by_relpath.get(entry.relpath)
+            match = trusted_by_relpath.get(entry.relpath.casefold())
             if match is None or entry.content_hash is None:
                 continue
             plan.verification.append(

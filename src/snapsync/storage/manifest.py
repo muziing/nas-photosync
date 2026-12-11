@@ -122,6 +122,11 @@ class ManifestStore:
 
             CREATE INDEX IF NOT EXISTS idx_card_files_verified
                 ON card_files(card_id, verified_ts);
+
+            -- 跨平台清单共享时，Windows 写入小写键、Linux 保留原始大小写；
+            -- 用 NOCASE 索引支持大小写不敏感查找。
+            CREATE INDEX IF NOT EXISTS idx_card_files_relpath_nocase
+                ON card_files(card_id, relpath COLLATE NOCASE);
             """
         )
         version = int(self._conn.execute("PRAGMA user_version").fetchone()[0])
@@ -229,15 +234,50 @@ class ManifestStore:
     # 文件
     # ------------------------------------------------------------------
 
-    def get_entry(self, card_id: str, relpath: str) -> ManifestEntry | None:
-        """获取单个文件记录"""
-        row = self._conn.execute(
-            """
-            SELECT * FROM card_files
-            WHERE card_id = ? AND relpath = ?
-            """,
+    def _find_entry_row(self, card_id: str, relpath: str) -> sqlite3.Row | None:
+        """
+        查找文件记录，优先精确匹配，其次大小写不敏感匹配
+
+        Windows 与 Linux 写入的清单键大小写可能不同；相机卡使用 FAT/exFAT，
+        同一目录下不可能存在仅大小写不同的两个文件，因此大小写不敏感匹配
+        不会把两张不同的照片混为一谈。若清单中已存在仅大小写不同的多行
+        （历史异常数据），按未命中处理，调用方会回退到重新哈希。
+
+        Args:
+            card_id: 卡片标识
+            relpath: 相对路径
+
+        Returns:
+            数据库行；未找到或存在歧义时返回 ``None``
+        """
+        row: sqlite3.Row | None = self._conn.execute(
+            "SELECT * FROM card_files WHERE card_id = ? AND relpath = ?",
             (card_id, relpath),
         ).fetchone()
+        if row is not None:
+            return row
+
+        rows: list[sqlite3.Row] = self._conn.execute(
+            """
+            SELECT * FROM card_files
+            WHERE card_id = ? AND relpath = ? COLLATE NOCASE
+            ORDER BY relpath
+            LIMIT 2
+            """,
+            (card_id, relpath),
+        ).fetchall()
+        if len(rows) == 1:
+            return rows[0]
+        if len(rows) > 1:
+            logger.debug(
+                "清单中存在仅大小写不同的路径，按未命中处理: %s",
+                relpath,
+            )
+        return None
+
+    def get_entry(self, card_id: str, relpath: str) -> ManifestEntry | None:
+        """获取单个文件记录（大小写不敏感）"""
+        row = self._find_entry_row(card_id, relpath)
         return self._row_to_entry(row) if row else None
 
     def entries_for_card(self, card_id: str) -> dict[str, ManifestEntry]:
@@ -248,8 +288,34 @@ class ManifestStore:
         return {str(row["relpath"]): self._row_to_entry(row) for row in rows}
 
     def upsert_entry(self, entry: ManifestEntry) -> None:
-        """插入或更新文件记录"""
+        """
+        插入或更新文件记录
+
+        大小写不敏感地复用已有行，避免 Linux（原始大小写）与 Windows
+        （小写）写入同一张卡时产生重复清单项。
+        """
         with self._conn:
+            existing = self._find_entry_row(entry.card_id, entry.relpath)
+            if existing is not None:
+                self._conn.execute(
+                    """
+                    UPDATE card_files
+                    SET size = ?, mtime_ns = ?, content_hash = ?, source = ?,
+                        verified_ts = ?, last_seen_ts = ?
+                    WHERE card_id = ? AND relpath = ?
+                    """,
+                    (
+                        entry.size,
+                        entry.mtime_ns,
+                        entry.content_hash,
+                        entry.source,
+                        entry.verified_ts,
+                        entry.last_seen_ts,
+                        entry.card_id,
+                        str(existing["relpath"]),
+                    ),
+                )
+                return
             self._conn.execute(
                 """
                 INSERT INTO card_files
@@ -290,7 +356,7 @@ class ManifestStore:
                 """
                 UPDATE card_files
                 SET last_seen_ts = ?
-                WHERE card_id = ? AND relpath = ?
+                WHERE card_id = ? AND relpath = ? COLLATE NOCASE
                 """,
                 (moment, card_id, relpath),
             )
@@ -309,7 +375,7 @@ class ManifestStore:
                 """
                 UPDATE card_files
                 SET content_hash = ?, verified_ts = ?, last_seen_ts = ?
-                WHERE card_id = ? AND relpath = ?
+                WHERE card_id = ? AND relpath = ? COLLATE NOCASE
                 """,
                 (content_hash, moment, moment, card_id, relpath),
             )
@@ -363,7 +429,8 @@ class ManifestStore:
 
         entries = [self._row_to_entry(row) for row in rows]
         if relpaths is not None:
-            entries = [entry for entry in entries if entry.relpath in relpaths]
+            wanted = {relpath.casefold() for relpath in relpaths}
+            entries = [entry for entry in entries if entry.relpath.casefold() in wanted]
         return entries[:limit]
 
     def count_entries(self, card_id: str) -> int:

@@ -6,6 +6,8 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+import pytest
+
 from snapsync.media.scanner import PhotoFile
 from snapsync.platforms.cardid import CardIdentity
 from snapsync.storage.ledger_store import ProcessedMetadata
@@ -209,6 +211,106 @@ class TestClassify:
         assert len(plan.trusted) == 1
         assert plan.trusted[0].source == "full_hash"
         assert plan.candidates == []
+        store.close()
+
+    @pytest.mark.parametrize(
+        "stored_key",
+        ["DCIM/100NZ502/DSC_0001.JPG", "dcim/100nz502/dsc_0001.jpg"],
+    )
+    def test_l0_matches_case_insensitive_manifest(self, tmp_path, stored_key):
+        """跨平台共享清单时，键大小写不同也能走 L0"""
+        mount = tmp_path / "sd"
+        photo = make_photo(mount, "DSC_0001.JPG")
+        store = make_store(tmp_path)
+        add_entry(
+            store,
+            stored_key,
+            size=photo.size,
+            mtime_ns=photo_mtime_ns(photo),
+        )
+
+        plan = classify_photos(
+            [photo],
+            mount_point=mount,
+            card=make_card(),
+            manifest=store,
+            processed_metadata=[],
+            processed_hashes={HASH_A},
+            settings=settings(),
+            exif_reader=exif_reader(),
+        )
+
+        assert len(plan.trusted) == 1
+        assert plan.trusted[0].source == "full_hash"
+        assert plan.candidates == []
+        store.close()
+
+    def test_case_colliding_paths_do_not_use_l0(self, tmp_path):
+        """仅大小写不同的两个路径不能互相命中清单"""
+        mount = tmp_path / "sd"
+        photo_a = make_photo(mount, "DSC_0001.JPG")
+        photo_b = make_photo(mount, "dsc_0001.jpg")
+        photos = [photo_a, photo_b]
+        photos += [
+            make_photo(
+                mount,
+                f"DSC_{index:04d}.JPG",
+                size=100 + index,
+                mtime_ns=1000 * index,
+            )
+            for index in range(2, 8)
+        ]
+        store = make_store(tmp_path)
+        add_entry(
+            store,
+            "DCIM/100NZ502/DSC_0001.JPG",
+            size=photo_a.size,
+            mtime_ns=photo_mtime_ns(photo_a),
+        )
+
+        plan = classify_photos(
+            photos,
+            mount_point=mount,
+            card=make_card(),
+            manifest=store,
+            processed_metadata=[],
+            processed_hashes={HASH_A},
+            settings=settings(),
+            exif_reader=exif_reader(),
+        )
+
+        assert plan.trusted == []
+        assert plan.candidates == photos
+        assert plan.reasons.get("case_ambiguous_path") == 2
+        store.close()
+
+    def test_verification_selection_matches_case_insensitive(self, tmp_path):
+        """滚动校验按大小写不敏感路径匹配 trusted"""
+        mount = tmp_path / "sd"
+        photo = make_photo(mount, "DSC_0001.JPG")
+        store = make_store(tmp_path)
+        add_entry(
+            store,
+            "dcim/100nz502/dsc_0001.jpg",
+            size=photo.size,
+            mtime_ns=photo_mtime_ns(photo),
+            verified_ts=None,
+        )
+
+        plan = classify_photos(
+            [photo],
+            mount_point=mount,
+            card=make_card(),
+            manifest=store,
+            processed_metadata=[],
+            processed_hashes={HASH_A},
+            settings=settings(verify_sample=1),
+            exif_reader=exif_reader(),
+        )
+
+        assert len(plan.trusted) == 1
+        assert len(plan.verification) == 1
+        assert plan.verification[0].expected_hash == HASH_A
         store.close()
 
     def test_l0_forgotten_hash_falls_back(self, tmp_path):
