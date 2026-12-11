@@ -26,15 +26,49 @@ from typing import cast
 
 from snapsync.app.config import Config
 from snapsync.app.runner import run
+from snapsync.app.runtime import build_notifier
 from snapsync.core.results import SyncResult
 from snapsync.device.detector import SDCardDetector
 from snapsync.platforms.locking import LockBusyError, operation_lock
 from snapsync.platforms.mounts import list_candidate_mounts
+from snapsync.platforms.notify import Notification
 
 logger = logging.getLogger(__name__)
 
 # watch 启动预检需要的 OpenSSH 命令
 REQUIRED_OPENSSH_COMMANDS = ("ssh", "sftp", "ssh-keygen")
+
+
+def _notify_watch_issue(
+    config: Config,
+    notify_func: Callable[[Notification], None] | None,
+    title: str,
+    body: str,
+    *,
+    urgency: str = "critical",
+) -> None:
+    """
+    发送 watch 预检失败或等待超时通知
+
+    Args:
+        config: 配置对象
+        notify_func: 通知函数注入点；``None`` 时按配置构建
+        title: 不含应用名前缀的标题
+        body: 通知正文
+        urgency: 紧急度
+    """
+    notification = Notification(
+        title=f"SnapSync：{title}",
+        body=body,
+        urgency=urgency,
+    )
+    try:
+        if notify_func is not None:
+            notify_func(notification)
+        else:
+            build_notifier(config).notify(notification)
+    except Exception as exc:  # noqa: BLE001 - 通知不得影响 watch 退出码
+        logger.debug("watch 通知发送失败: %s", exc)
 
 
 def _monotonic() -> float:
@@ -294,6 +328,7 @@ def watch_once(
     verify_sample: int | None = None,
     dry_run: bool = False,
     sync_func: Callable[..., SyncResult] | None = None,
+    notify_func: Callable[[Notification], None] | None = None,
 ) -> int:
     """
     等待一张相机卡并同步一次
@@ -310,6 +345,7 @@ def watch_once(
         dry_run: 只扫描和分类，不哈希、不上传
         sync_func: 同步函数注入点；``None`` 使用默认的
             :func:`snapsync.app.runner.run`，便于测试替换
+        notify_func: 通知函数注入点；``None`` 时按配置构建通知器
 
     Returns:
         进程退出码：0 成功、1 同步失败、2 配置/环境错误、3 等待超时、
@@ -319,6 +355,12 @@ def watch_once(
         settings = config.watch_settings()
     except ValueError as exc:
         logger.error("watch 配置无效: %s", exc)
+        _notify_watch_issue(
+            config,
+            notify_func,
+            "watch 配置错误",
+            str(exc),
+        )
         return 2
 
     poll_interval = settings.poll_interval_sec if interval is None else float(interval)
@@ -326,14 +368,38 @@ def watch_once(
 
     if poll_interval <= 0:
         logger.error("轮询间隔必须大于 0，当前值: %s", poll_interval)
+        _notify_watch_issue(
+            config,
+            notify_func,
+            "watch 参数错误",
+            f"轮询间隔必须大于 0，当前值: {poll_interval:g}",
+        )
         return 2
     if wait_timeout < 0:
         logger.error("等待超时必须大于等于 0，当前值: %s", wait_timeout)
+        _notify_watch_issue(
+            config,
+            notify_func,
+            "watch 参数错误",
+            f"等待超时必须大于等于 0，当前值: {wait_timeout:g}",
+        )
         return 2
     if not _apply_eject_override(config, eject):
+        _notify_watch_issue(
+            config,
+            notify_func,
+            "watch 参数错误",
+            "卸载参数无效，请检查 --no-eject 等参数。",
+        )
         return 2
 
     if not _preflight(config):
+        _notify_watch_issue(
+            config,
+            notify_func,
+            "watch 启动预检失败",
+            "缺少 OpenSSH 命令或环境不完整，请查看终端日志。",
+        )
         return 2
 
     detector = SDCardDetector()
@@ -355,6 +421,13 @@ def watch_once(
 
     if candidate is None:
         logger.error("等待超时，未检测到有效相机 SD 卡")
+        _notify_watch_issue(
+            config,
+            notify_func,
+            "等待超时",
+            f"等待 {wait_timeout:g} 秒仍未检测到相机 SD 卡。",
+            urgency="normal",
+        )
         return 3
 
     logger.info("开始同步: %s", candidate)

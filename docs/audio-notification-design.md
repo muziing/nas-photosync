@@ -340,8 +340,10 @@ class Feedback:
   ```
 
 - `sync/watch.py`：
-  - 预检失败（退出码 2）、等待超时（退出码 3）的通知仍是可选后续项；
-  - 已完成路径通过 `runner.run()` 统一发送同步结果通知。
+  - 预检失败（退出码 2）与等待超时（退出码 3）发送通知，受
+    `notifications.mode` 控制；
+  - 通过 `notify_func` 注入点保持可测试，与现有 `sync_func` 风格一致；
+  - 同步结果仍通过 `runner.run()` 统一发送。
 - `sync/pipeline.py`：
   - `deps.notifier.play_success()` → `deps.feedback.play_success()`；
   - 删除未使用的 `play_progress()`，不引入 `progress_pattern`。
@@ -393,6 +395,16 @@ class Feedback:
 
 生命周期通知同样受 `notifications.mode` 和桌面会话可用性约束；普通 U 盘在
 识别阶段就被拒绝，不会收到“开始同步”通知。
+
+`watch` 控制流通知（两个平台一致）：
+
+| 事件 | 条件 | 通知 |
+|---|---|---|
+| 预检失败 | 缺少 OpenSSH、配置/参数错误，退出码 2 | `SnapSync：watch 配置错误/参数错误/启动预检失败`，`critical` |
+| 等待超时 | `--timeout` 到期仍无卡，退出码 3 | `SnapSync：等待超时`，`normal` |
+
+`watch` 通知不新增配置开关，由 `notifications.mode` 统一控制；Ctrl+C
+（退出码 130）不发送通知。
 
 ### 5.4 udev 服务环境
 
@@ -477,6 +489,8 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 | Windows `watch` 无新照片 | 开始通知 + “没有新照片”通知 |
 | Windows 无 PowerShell | 跳过通知并记录一次警告，同步不受影响 |
 | Windows 通知关闭 | 无通知；若 `notify_ejected` 为真也不会有卸载通知（不自动卸载） |
+| `watch` 预检失败 | 通知说明配置/参数/OpenSSH 问题 |
+| `watch` 等待超时 | 通知说明等待秒数与未检测到卡 |
 | `sound.mode: off` | 无声音，通知仍可独立工作 |
 | `success_pattern: none` | 成功静音，失败仍响 |
 | `notifications.mode: off` | 无通知，声音保留 |
@@ -523,7 +537,7 @@ Windows 现场验证时还需确认：
 - [x] 修改 `scripts/snapsync-trigger@.service` 注入会话环境；
 - [x] 增加同步开始与自动卸载通知，支持独立开关；
 - [x] 增加 Windows PowerShell Toast 与气泡通知回退；
-- [ ] 可选：`watch` 预检失败/超时通知；
+- [x] 增加 `watch` 预检失败与等待超时通知；
 - [x] 更新 `README.md` 配置示例与 FAQ；
 - [x] 更新 `docs/development.md`、`docs/watch-mode-design.md` 平台表；
 - [x] 完成第 7.2 节 Linux 桌面与 udev 登录态实机验证；
@@ -548,8 +562,6 @@ Windows 现场验证时还需确认：
 
 - `notifications.timeout_sec` 在 Linux 与 Windows 上都只能近似控制停留时间；
 - Windows Toast 在未注册 AUMID 时可能不可用，因此保留气泡通知回退；
-- `watch` 预检失败/等待超时是否默认通知，或只在 `notifications.mode:
-  always` 下通知；
 - 是否增加 `snapsync feedback-test` 诊断命令，用于现场确认声音/通知是否
   可用；
 - 远距离/无头场景的 ntfy、Webhook 等推送，留待后续设计。

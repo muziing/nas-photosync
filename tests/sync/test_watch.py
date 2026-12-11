@@ -151,6 +151,39 @@ class TestWatchTimeoutAndPolling:
             assert watch.watch_once(watch_config, timeout=5, interval=1) == 3
         run_mock.assert_not_called()
 
+    def test_timeout_sends_notification(self, watch_config, clock):
+        """等待超时时发送通知"""
+        notify = MagicMock()
+        with patch("snapsync.sync.watch.list_candidate_mounts", return_value=[]):
+            assert (
+                watch.watch_once(
+                    watch_config,
+                    timeout=5,
+                    interval=1,
+                    notify_func=notify,
+                )
+                == 3
+            )
+
+        notification = notify.call_args.args[0]
+        assert notification.title == "SnapSync：等待超时"
+        assert "5 秒" in notification.body
+        assert notification.urgency == "normal"
+
+    def test_notification_failure_does_not_change_exit_code(self, watch_config, clock):
+        """通知发送异常不影响超时退出码"""
+        notify = MagicMock(side_effect=RuntimeError("notify failed"))
+        with patch("snapsync.sync.watch.list_candidate_mounts", return_value=[]):
+            assert (
+                watch.watch_once(
+                    watch_config,
+                    timeout=5,
+                    interval=1,
+                    notify_func=notify,
+                )
+                == 3
+            )
+
     def test_waiting_logged_once(self, watch_config, clock, caplog):
         """空闲轮询只记录一次等待日志，避免刷屏"""
         with caplog.at_level(logging.INFO):
@@ -402,6 +435,18 @@ class TestWatchPreflightAndOverrides:
             assert watch.watch_once(watch_config) == 2
         run_mock.assert_not_called()
 
+    def test_missing_openssh_sends_notification(self, watch_config, monkeypatch):
+        """预检失败时发送通知"""
+        monkeypatch.setattr(watch, "_check_openssh_commands", lambda: ["ssh"])
+        notify = MagicMock()
+
+        assert watch.watch_once(watch_config, notify_func=notify) == 2
+
+        notification = notify.call_args.args[0]
+        assert notification.title == "SnapSync：watch 启动预检失败"
+        assert "OpenSSH" in notification.body
+        assert notification.urgency == "critical"
+
     def test_missing_key_only_warns(self, watch_config, clock, tmp_path, caplog):
         """私钥缺失只在启动时告警，不阻止继续等待"""
         watch_config._config["nas"]["key_path"] = str(tmp_path / "missing-key")
@@ -428,17 +473,23 @@ class TestWatchPreflightAndOverrides:
 
     def test_invalid_interval_returns_2(self, watch_config):
         """轮询间隔非法时退出 2"""
-        assert watch.watch_once(watch_config, interval=0) == 2
-        assert watch.watch_once(watch_config, interval=-1) == 2
+        notify = MagicMock()
+        assert watch.watch_once(watch_config, interval=0, notify_func=notify) == 2
+        assert watch.watch_once(watch_config, interval=-1, notify_func=notify) == 2
+        assert notify.call_args.args[0].title == "SnapSync：watch 参数错误"
 
     def test_invalid_timeout_returns_2(self, watch_config):
         """超时为负时退出 2"""
-        assert watch.watch_once(watch_config, timeout=-1) == 2
+        notify = MagicMock()
+        assert watch.watch_once(watch_config, timeout=-1, notify_func=notify) == 2
+        assert notify.call_args.args[0].title == "SnapSync：watch 参数错误"
 
     def test_invalid_watch_config_returns_2(self, watch_config):
         """watch 配置非法时退出 2"""
         watch_config._config["watch"]["poll_interval_sec"] = 0
-        assert watch.watch_once(watch_config) == 2
+        notify = MagicMock()
+        assert watch.watch_once(watch_config, notify_func=notify) == 2
+        assert notify.call_args.args[0].title == "SnapSync：watch 配置错误"
 
     def test_no_eject_overrides_config(self, watch_config, clock, card):
         """--no-eject 把配置临时覆盖为 never"""
@@ -475,4 +526,6 @@ class TestWatchPreflightAndOverrides:
             raise ValueError("bad policy")
 
         monkeypatch.setattr(watch_config, "override_eject_after_sync", broken)
-        assert watch.watch_once(watch_config, eject=False) == 2
+        notify = MagicMock()
+        assert watch.watch_once(watch_config, eject=False, notify_func=notify) == 2
+        assert notify.call_args.args[0].title == "SnapSync：watch 参数错误"

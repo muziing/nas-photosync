@@ -98,6 +98,27 @@ def build_uploader(config: Config, ssh_config: SSHConfig) -> NASUploader:
     )
 
 
+def build_notifier(config: Config) -> DesktopNotifier:
+    """
+    根据配置构建桌面通知器
+
+    只探测桌面会话和通知设置，不创建声音后端，供 ``watch`` 预检失败、
+    等待超时等场景使用。
+
+    Args:
+        config: 配置对象
+
+    Returns:
+        :class:`DesktopNotifier` 实例
+    """
+    settings = config.notification_settings()
+    return DesktopNotifier(
+        mode=settings.mode,
+        session=detect_desktop_session(),
+        default_timeout_sec=settings.timeout_sec,
+    )
+
+
 def build_feedback(config: Config) -> Feedback:
     """
     根据配置构建声音与桌面通知反馈

@@ -432,6 +432,14 @@ $LASTEXITCODE
 气泡通知按毫秒显示。记录中注明“通知未验证”时，应同时说明是找不到
 PowerShell、Toast 失败还是系统通知被关闭。
 
+另外验证：
+
+- 运行 `uv run snapsync watch --timeout 5` 且不插卡：退出码 3，并收到
+  “SnapSync：等待超时”通知；
+- 人为让 OpenSSH 命令不可用或使用非法参数：退出码 2，并收到
+  “SnapSync：watch …” 错误通知；
+- Ctrl+C 退出时不发送通知。
+
 ### 6.13 日志检查
 
 ```powershell

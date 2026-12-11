@@ -572,6 +572,8 @@ sudo scripts/uninstall-timers.sh
 - Windows `watch` 同样使用这些开关，通过 PowerShell Toast（失败时回退
   气泡通知）发送，不依赖 Linux 的 D-Bus；Windows 不会自动卸载卡片，
   因此不会出现卸载通知；
+- `watch` 预检失败（缺少 OpenSSH、配置/参数错误）和等待超时会额外发送
+  通知，同样受 `notifications.mode` 控制；Ctrl+C 不发送。
 - 普通 U 盘等良性跳过不会发送通知。
 
 如果不想每次插卡看到三条通知，可关闭其中任意一项：

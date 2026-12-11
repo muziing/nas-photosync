@@ -134,6 +134,9 @@ storage:
 | 3 | `--timeout` 到期仍未检测到有效卡 |
 | 130 | 用户 Ctrl+C 中断 |
 
+退出码 2、3 时，如果 `notifications.mode` 开启，会发送对应的错误/超时
+桌面通知；Ctrl+C（130）不发送。
+
 ## 5. 单次 `watch` 行为流程
 
 `watch` 的状态流程如下：

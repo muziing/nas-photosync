@@ -7,10 +7,11 @@ from __future__ import annotations
 from pathlib import Path
 
 from snapsync.app.config import Config
-from snapsync.app.runtime import Runtime, build_runtime
+from snapsync.app.runtime import Runtime, build_notifier, build_runtime
 from snapsync.device.detector import SDCardDetector
 from snapsync.ledger.client import LedgerClient
 from snapsync.platforms.feedback import Feedback
+from snapsync.platforms.notify import DesktopNotifier
 from snapsync.remote import SSHBackend
 from snapsync.remote.uploader import NASUploader
 from snapsync.storage.ledger_store import LedgerStore
@@ -58,3 +59,15 @@ class TestBuildRuntime:
         assert isinstance(deps.feedback, Feedback)
         assert deps.host_id
         deps.store_factory().close()
+
+    def test_build_notifier_uses_notification_settings(self, tmp_path):
+        """build_notifier 按通知配置构建"""
+        config = make_config(tmp_path)
+        config._config["notifications"]["mode"] = "off"
+        config._config["notifications"]["timeout_sec"] = 3
+
+        notifier = build_notifier(config)
+
+        assert isinstance(notifier, DesktopNotifier)
+        assert notifier.mode == "off"
+        assert notifier.default_timeout_sec == 3.0
