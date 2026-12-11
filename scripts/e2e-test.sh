@@ -101,8 +101,10 @@ config.setdefault("logging", {})
 config["logging"]["file"] = f"{tmp_dir}/snapsync.log"
 config["logging"]["level"] = "DEBUG"
 
-config.setdefault("audio", {})
-config["audio"]["use_pc_speaker"] = False
+config.setdefault("sound", {})
+config["sound"]["mode"] = "off"
+config.setdefault("notifications", {})
+config["notifications"]["mode"] = "off"
 
 config.setdefault("performance", {})
 config["performance"]["use_local_cache"] = False

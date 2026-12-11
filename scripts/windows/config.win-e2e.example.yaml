@@ -40,10 +40,18 @@ logging:
   max_size_mb: 10
   backup_count: 3
 
-audio:
-  use_pc_speaker: true
+sound:
+  mode: "auto"
+  volume: 0.8
   success_pattern: "rising"
   failure_pattern: "falling"
+
+notifications:
+  # Windows 当前只验证声音，不发送桌面通知
+  mode: "off"
+  timeout_sec: 6
+  notify_no_photos: true
+  show_mount_point: true
 
 timezone: "Asia/Shanghai"
 
