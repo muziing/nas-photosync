@@ -17,6 +17,7 @@ SD 卡槽和任意 USB 读卡器都可以使用。
 | [`docs/fast-skip-design.md`](docs/fast-skip-design.md) | 已知照片快速跳过设计 |
 | [`docs/card-detection-design.md`](docs/card-detection-design.md) | 相机卡识别与自动触发设计 |
 | [`docs/watch-mode-design.md`](docs/watch-mode-design.md) | 本地 `watch` 模式设计 |
+| [`docs/audio-notification-design.md`](docs/audio-notification-design.md) | 草案：声音提示与桌面通知设计 |
 
 ## 功能特性
 
@@ -524,6 +525,10 @@ sudo scripts/uninstall-timers.sh
 - **成功**：上升音调（800Hz → 1000Hz → 1200Hz → 1500Hz）
 - **失败**：下降音调（1200Hz → 1000Hz → 800Hz → 600Hz）
 
+> 当前实现依赖主板蜂鸣器。桌面端声音与系统通知的重新设计见
+> [`docs/audio-notification-design.md`](docs/audio-notification-design.md)
+> （草案，尚未实现）。
+
 ## 触发条件
 
 ### 会识别的设备
@@ -627,6 +632,18 @@ A: 日志显示“无法找到设备 sda1 的挂载点”，说明设备未被�
 A: udev 可能启动一次服务，但程序内的内容识别会拒绝普通 U 盘，
 不响铃、不访问 NAS，并立即退出。若同时已有同步任务在运行，新进程会输出
 WARNING 后退出，不会排队。
+
+### Q: 桌面端为什么听不到提示音？
+
+A: 当前提示音使用主板蜂鸣器。Ubuntu 默认把 `pcspkr` / `snd_pcsp` 加入
+黑名单，很多桌面机器也没有蜂鸣器；`beep` 未安装或 `/dev/console` 不可写时
+会静默降级，因此桌面端可能完全听不到声音。桌面音频与系统通知的改进方案见
+[`docs/audio-notification-design.md`](docs/audio-notification-design.md)
+（草案，尚未实现）。在此之前，可通过日志确认同步结果：
+
+```bash
+tail -f ~/.local/share/snapsync/logs/snapsync.log
+```
 
 ### Q: 如何参与开发或查看内部实现？
 

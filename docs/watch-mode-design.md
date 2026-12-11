@@ -4,7 +4,7 @@
 > 状态：当前 `watch` 设计；相机卡识别细节以
 > [`docs/card-detection-design.md`](card-detection-design.md) 为准。
 > Windows 为 2026-12-06 重构前验收，重构后待回归。
-> 最后更新：2026-12-10
+> 最后更新：2026-12-11
 > 适用平台：普通 Linux 桌面、Windows 10/11
 >
 > 本文只描述 `watch` 的生命周期、CLI、锁、卸载和平台差异。DCF/EXIF 识别
@@ -18,6 +18,7 @@
 > [`docs/README.md`](README.md)（文档索引）、
 > [`docs/development.md`](development.md)（开发手册）、
 > [`docs/card-detection-design.md`](card-detection-design.md)、
+> [`docs/audio-notification-design.md`](audio-notification-design.md)（声音与通知草案）、
 > [`docs/windows-test-plan.md`](windows-test-plan.md)、
 > [`docs/archive/watch-mode-tracking.md`](archive/watch-mode-tracking.md)、
 > [`docs/ledger-design.md`](ledger-design.md)
@@ -293,6 +294,10 @@ def run(
 | SSH 连接复用 | 启用 `ControlMaster` / `ControlPath` / `ControlPersist` | 禁用，避免套接字路径与盘符歧义 |
 | 单文件上传 | `scp` | `sftp put`，避免 `C:\...` 冒号歧义 |
 | 同步后卸载 | 按策略尝试 | 不操作 |
+
+> 上表的提示音一行描述当前实现。桌面端声音与系统通知的目标设计见
+> [`audio-notification-design.md`](audio-notification-design.md)（草案，
+> 尚未实现）；实现后 `watch` 将优先使用桌面音频与会话通知，蜂鸣器仅作回退。
 
 Windows 相关模块通过平台分支或延迟导入实现，不在模块顶层导入
 Windows 专属模块；Linux 上导入 `snapsync.cli` 不依赖 `fcntl`、`os.uname`、

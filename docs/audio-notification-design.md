@@ -1,0 +1,480 @@
+# SnapSync 声音与桌面通知设计
+
+> 文档类型：功能设计
+> 状态：草案（未实现）
+> 最后更新：2026-12-11
+> 适用平台：Linux 桌面、无头 Linux、Windows（声音部分）
+> 相关文档：
+> [`README.md`](../README.md)（用户安装、配置与使用）、
+> [`docs/README.md`](README.md)（文档索引）、
+> [`docs/development.md`](development.md)（开发手册）、
+> [`docs/watch-mode-design.md`](watch-mode-design.md)（`watch` 生命周期）、
+> [`docs/card-detection-design.md`](card-detection-design.md)（相机卡识别与 udev）
+
+本文定义 SnapSync 声音提示与桌面通知的目标设计。当前代码仍使用
+`audio.use_pc_speaker`、`platforms/audio.py`、`beep` / `winsound.Beep`，
+尚未实现本文的配置与模块；在实现完成前，不得根据本文判断当前行为。
+
+---
+
+## 1. 背景与问题
+
+### 1.1 现有实现
+
+当前提示音链路：
+
+```text
+pipeline.play_success() / play_failure()
+  └─ platforms/audio.py: AudioNotifier
+       ├─ Linux: beep -f <Hz> -l <ms>
+       │    └─ 失败: 向 /dev/console 写 BEL
+       └─ Windows: winsound.Beep
+```
+
+配置只有：
+
+```yaml
+audio:
+  use_pc_speaker: true
+  success_pattern: rising     # 代码中未生效
+  failure_pattern: falling    # 代码中未生效
+```
+
+这套设计面向无头 Ubuntu 服务器：主板蜂鸣器不依赖音频会话，机器没有声卡或
+用户未登录也能发声。但桌面端和普通无头机器都可能失败。
+
+### 1.2 桌面端失效的实测证据
+
+2026-12-11 在开发机（Ubuntu 24.04 桌面）上检查：
+
+| 检查项 | 结果 | 影响 |
+|---|---|---|
+| `pcspkr` / `snd_pcsp` | 被 `/etc/modprobe.d/blacklist.conf` 黑名单 | 蜂鸣器设备不存在 |
+| `/dev/console` | `crw------- root root` | 普通用户写 BEL 失败 |
+| `beep` 命令 | 未安装 | 走 `FileNotFoundError` 分支 |
+| `/sys/class/input/*/name` | 无 `PC Speaker` 设备 | 硬件层面没有蜂鸣器 |
+| udev 服务环境 | `User=@RUN_USER@`，但无 `XDG_RUNTIME_DIR` / `DBUS_SESSION_BUS_ADDRESS` | 通知与桌面音频连不上会话 |
+| `pw-play` / `paplay` / `aplay` / `notify-send` | 均存在 | 桌面方案工具链可用 |
+| 注入 `XDG_RUNTIME_DIR=/run/user/1000` + `DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus` | `notify-send`、`canberra-gtk-play`、`pw-play` 均返回 0 | udev 场景可补救 |
+
+`_beep` 的 `FileNotFoundError` 分支只写 `logger.debug`，`/dev/console`
+回退也失败，因此用户看到的是“静默完成”，日志里没有明显告警。
+
+### 1.3 设计目标
+
+- 桌面端默认能听到成功/失败提示，并能看到文字结果；
+- 无桌面、无音频会话、通知守护缺失时自动降级，不改变同步结果与退出码；
+- 保留主板蜂鸣器作为最后回退，服务无头服务器与静音桌面；
+- `watch` 模式优先落地，`udev` 模式随后覆盖；
+- 配置字段面向用户语义，而不是实现细节。
+
+### 1.4 非目标
+
+- 不做托盘图标、常驻 GUI、开机自启；
+- 不做 Windows 桌面通知（Windows 只保留声音）；
+- 不做 TTS 语音播报；
+- 不修改系统蜂鸣器黑名单、`/dev/console` 权限等系统级配置；
+- 不引入新的 Python 运行时依赖。
+
+---
+
+## 2. 方案选择
+
+| 方案 | 可行性 | 结论 |
+|---|---|---|
+| 修 Ubuntu 蜂鸣器配置 | 低：需要解除黑名单、安装 `beep`、放开 `/dev/console`，且大量机器无蜂鸣器 | 只作为回退保留，不作为主方案 |
+| 桌面音频播放 | 高：`pw-play` / `paplay` / `aplay` 可用，声音即时 | 采用 |
+| 桌面系统通知 | 高：`notify-send` 基于 freedesktop 标准，可带文字与原因 | 采用 |
+| 终端响铃 `\a` | 低：GNOME Terminal 默认关闭响铃，systemd 下无 TTY | 仅保留为潜在回退，不单独实施 |
+| `wall` 广播 | 会污染所有登录终端 | 不采用 |
+| `zenity` 对话框 | 模态阻塞，无人值守会卡住流程 | 不采用 |
+| ntfy / Webhook / 邮件 | 引入网络依赖与隐私配置 | 后续可选扩展 |
+
+最终采用分层反馈：
+
+```text
+结果通知（文本）  → 桌面通知：成功、失败、无照片
+即时声音（音频）  → 桌面音频优先，蜂鸣器兜底
+```
+
+声音和通知是独立开关：可以静音但保留通知，也可以关闭通知但保留声音。
+
+---
+
+## 3. 配置模型
+
+### 3.1 目标配置
+
+旧的 `audio` 段整体删除，不保留兼容别名。新配置：
+
+```yaml
+# 声音提示（本地即时反馈）
+sound:
+  mode: auto                    # auto / desktop / buzzer / off
+  volume: 0.8                   # 0.0–1.0，仅桌面音频生效
+  success_pattern: rising       # rising / falling / double / none
+  failure_pattern: falling      # rising / falling / double / none
+
+# 桌面通知（文本反馈）
+notifications:
+  mode: auto                    # auto / always / off
+  timeout_sec: 6                # 通知停留时间；0 表示使用桌面默认
+  notify_no_photos: true        # “没有新照片”是否通知
+  show_mount_point: true        # 正文是否显示挂载点
+```
+
+> 本文给出字段语义与默认值草案；实现完成后，用户配置示例以
+> [`README.md`](../README.md) 为权威来源。
+
+### 3.2 `sound.mode`
+
+| 值 | 桌面音频 | 主板蜂鸣器 | 说明 |
+|---|---|---|---|
+| `auto` | 优先 | 桌面音频不可用或播放失败时 | 默认，桌面/无头自适应 |
+| `desktop` | 只用 | 不用 | 已确认桌面音频可用 |
+| `buzzer` | 不用 | 只用 | 服务器、无桌面，或需要硬件级提示 |
+| `off` | 不用 | 不用 | 完全静音，通知仍可独立工作 |
+
+`auto` 是“桌面优先、蜂鸣器兜底”，同一事件不会同时响两次。
+
+### 3.3 `sound.volume`
+
+- 只影响桌面音频：合成 WAV 时按振幅缩放，不依赖播放器音量参数；
+- 取值 `0.0–1.0`，默认 `0.8`；越界时回退默认值并记录 WARNING；
+- 蜂鸣器无音量概念，忽略该字段。
+
+### 3.4 音调模式
+
+| 值 | 含义 |
+|---|---|
+| `rising` | 800→1000→1200→1500Hz，默认成功音 |
+| `falling` | 1200→1000→800→600Hz，默认失败音 |
+| `double` | 两声短促同音（1000Hz、120ms 两声），适合快速确认 |
+| `none` | 该事件静音 |
+
+`success_pattern: none` 表示成功静音但保留失败音，反之亦然；不需要额外的
+`enabled` 开关。
+
+### 3.5 `notifications.mode`
+
+| 值 | 行为 |
+|---|---|
+| `auto` | 探测到桌面会话与通知工具才发送，否则静默跳过 |
+| `always` | 强制尝试，失败只记日志；用于验收与调试 |
+| `off` | 不发送 |
+
+### 3.6 其他通知字段
+
+- `timeout_sec`：传给 `notify-send --expire-time`（秒转毫秒）；`0` 表示不
+  指定，交给桌面环境；部分桌面（GNOME）可能忽略该值。
+- `notify_no_photos`：空卡、无新照片时是否提示“没有新照片”。
+- `show_mount_point`：正文是否包含挂载点，便于定位是哪张卡。
+
+良性跳过（普通 U 盘、`NOT_CAMERA_CARD` 等）永远不通知，不做成配置项，
+避免误配后每次插入 U 盘都弹窗。
+
+### 3.7 校验与默认值
+
+- 布尔值必须是 YAML bool，数字必须是 number；
+- 枚举值非法时回退默认值并记录 WARNING，不中断同步；
+- `volume` 越界回退 `0.8`；
+- 与现有 `watch_settings()` 一致，用 frozen dataclass 集中解析：
+
+```python
+@dataclass(frozen=True)
+class SoundSettings:
+    mode: str  # auto / desktop / buzzer / off
+    volume: float
+    success_pattern: str
+    failure_pattern: str
+
+
+@dataclass(frozen=True)
+class NotificationSettings:
+    mode: str  # auto / always / off
+    timeout_sec: float
+    notify_no_photos: bool
+    show_mount_point: bool
+```
+
+---
+
+## 4. 架构与模块
+
+### 4.1 模块拆分
+
+```text
+core/results.py: SyncResult
+        ↑
+platforms/
+  ├─ session.py    # 桌面会话探测
+  ├─ sound.py      # WAV 合成、播放命令链、蜂鸣器回退
+  ├─ notify.py     # notify-send / gdbus
+  └─ feedback.py   # 组合门面：play_success / play_failure / notify_result
+        ↑
+sync/pipeline.py   # 即时声音
+app/runner.py      # 结果通知
+```
+
+依赖方向保持现有约束：`platforms/` 只依赖 `core/`，不导入 `app/`、`sync/`。
+`feedback.py` 可以使用 `core.results.SyncResult`。
+
+### 4.2 会话探测 `session.py`
+
+```python
+@dataclass(frozen=True)
+class DesktopSession:
+    runtime_dir: Path
+    bus_address: str
+    env: dict[str, str]
+
+
+def detect_desktop_session() -> DesktopSession | None: ...
+```
+
+规则：
+
+1. 优先使用进程环境里的 `DBUS_SESSION_BUS_ADDRESS` 与 `XDG_RUNTIME_DIR`；
+2. 缺失时检查 `/run/user/<os.getuid()>/bus` 是否存在；
+3. 存在则构造：
+
+   ```text
+   XDG_RUNTIME_DIR=/run/user/<uid>
+   DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/<uid>/bus
+   ```
+
+4. 不依赖 `DISPLAY`（Wayland 下没有）；
+5. 结果在进程内缓存，避免重复探测。
+
+这是 `udev` 服务虽有 `User=@RUN_USER@` 但缺少会话环境变量时仍能通知/播放的
+关键；用户未登录、`/run/user/<uid>/bus` 不存在时仍会降级。
+
+### 4.3 声音后端 `sound.py`
+
+- 用标准库 `wave` + `array` / `struct` 合成 WAV：
+  - 44.1kHz、16-bit、单声道；
+  - 每个音调 5ms 淡入淡出，避免爆音；
+  - 按 `volume` 缩放振幅；
+  - 缓存到 `~/.cache/snapsync/sounds/`，文件名带参数哈希；
+  - 使用临时文件 + `os.replace` 原子写入。
+- 播放命令链：
+
+  ```text
+  Linux:   pw-play → paplay → aplay -q → beep → /dev/console
+  Windows: winsound.Beep
+  ```
+
+- `beep` / `/dev/console` 仅作为蜂鸣器后端；`sound.mode: desktop` 时不使用。
+- 播放使用 `subprocess.run(..., timeout=3)`，同步等待：
+  - udev 服务是 `Type=oneshot`，主进程退出后 systemd 会回收 cgroup 内残留
+    进程，异步 `Popen` 可能被截断；
+  - 单次提示音总时长不足 1 秒，同步播放的代价可接受。
+- 所有异常只记录日志，绝不影响同步主流程或退出码。
+
+### 4.4 通知后端 `notify.py`
+
+- 首选 `notify-send`：
+
+  ```text
+  notify-send --app-name SnapSync --icon camera-photo \
+              --urgency normal|critical --expire-time <ms> <标题> <正文>
+  ```
+
+- `notify-send` 缺失时回退 `gdbus call --session`，调用
+  `org.freedesktop.Notifications.Notify`；
+- 不发送 sound hint，避免通知守护再播放一次声音，造成双重提示；
+- 标题、正文截断，避免超长；不写入 GPS、完整照片路径等敏感信息；
+- `notify-send` 只是把消息交给通知守护，进程很快退出，不受 oneshot 回收
+  影响。
+
+### 4.5 组合门面 `feedback.py`
+
+```python
+class Feedback:
+    def play_success(self) -> None: ...
+    def play_failure(self) -> None: ...
+    def notify_result(self, result: SyncResult, *, dry_run: bool = False) -> None: ...
+```
+
+- `play_success` / `play_failure`：只负责声音，由 `pipeline.py` 调用；
+- `notify_result`：只负责文本通知，由 `app/runner.py` 在流水线结束后调用一次；
+- 通知不在 `pipeline.py` 的十几个失败分支里重复发送。
+
+### 4.6 装配与调用
+
+- `app/config.py`：
+  - 删除 `audio` 默认段与 `Config.audio`；
+  - 新增 `Config.sound`、`Config.notifications` 原始字典属性；
+  - 新增 `Config.sound_settings()`、`Config.notification_settings()`。
+- `app/runtime.py`：
+  - 用 `SoundSettings` / `NotificationSettings` 构建 `Feedback`；
+  - `SyncDeps.notifier` 重命名为 `SyncDeps.feedback`。
+- `app/runner.py`：
+
+  ```python
+  deps = build_sync_deps(config)
+  result = SyncPipeline(deps).run(request)
+  deps.feedback.notify_result(result, dry_run=dry_run)
+  return result
+  ```
+
+- `sync/watch.py`：
+  - 预检失败（退出码 2）、等待超时（退出码 3）可选发送一次通知；
+  - 通过 `notify_func` 注入点保持可测试，与现有 `sync_func` 风格一致。
+- `sync/pipeline.py`：
+  - `deps.notifier.play_success()` → `deps.feedback.play_success()`；
+  - 删除未使用的 `play_progress()`，不引入 `progress_pattern`。
+
+---
+
+## 5. 运行时行为
+
+### 5.1 声音选择
+
+| 条件 | `auto` | `desktop` | `buzzer` | `off` |
+|---|---|---|---|---|
+| 桌面会话可用，播放成功 | 桌面音频 | 桌面音频 | 蜂鸣器 | 无 |
+| 桌面会话可用，播放失败 | 蜂鸣器 | 无 | 蜂鸣器 | 无 |
+| 无桌面会话 | 蜂鸣器 | 无 | 蜂鸣器 | 无 |
+| `pattern: none` | 无 | 无 | 无 | 无 |
+
+### 5.2 通知内容
+
+| 结果 | 标题 | 正文 | 紧急度 |
+|---|---|---|---|
+| 上传成功 | `SnapSync：同步完成` | `已上传 N 张照片` + 挂载点 | `normal` |
+| 无新照片 / 空卡 | `SnapSync：没有新照片` | 挂载点 | `normal` |
+| 失败 | `SnapSync：同步失败` | 原因 + 日志路径 | `critical` |
+| `--dry-run` | `SnapSync：[dry-run] 扫描完成` | `trusted=…, candidate=…` | `normal` |
+
+### 5.3 通知触发矩阵
+
+| 结果 | `notify_no_photos` | 是否通知 |
+|---|---|---|
+| `SUCCESS` 且 `uploaded > 0` | 任意 | 是 |
+| `SUCCESS` 且无新照片 | `true` | 是 |
+| `SUCCESS` 且无新照片 | `false` | 否 |
+| `NO_PHOTOS` | `true` | 是 |
+| `NO_PHOTOS` | `false` | 否 |
+| 失败状态 | 任意 | 是（`critical`） |
+| `benign`（普通 U 盘等） | 任意 | 否 |
+
+`--dry-run` 归入成功类通知，标题带 `[dry-run]` 前缀。
+
+### 5.4 udev 服务环境
+
+`scripts/snapsync-trigger@.service` 增加：
+
+```ini
+Environment=XDG_RUNTIME_DIR=/run/user/%U
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
+```
+
+- `%U` 随 `User=@RUN_USER@` 解析为对应 UID；
+- 用户未登录时 `/run/user/<uid>` 不存在，`session.py` 返回 `None`，
+  `auto` 自动降级；
+- 用户已登录时，`udev` 服务也能播放桌面声音并发送通知；
+- 同步播放避免 oneshot 退出后声音被截断。
+
+---
+
+## 6. 失败与降级
+
+| 失败点 | 行为 |
+|---|---|
+| 无桌面会话 | 跳过桌面后端；`auto` 继续尝试蜂鸣器 |
+| 音频命令缺失 | 按链回退；`auto` 最终回退蜂鸣器 |
+| 音频播放超时/非零退出 | 记录 WARNING（同一后端只记一次），尝试下一后端 |
+| 通知命令缺失 | 尝试 `gdbus`；都不可用则静默跳过并记日志 |
+| 通知守护拒绝 | 记录日志，不影响退出码 |
+| WAV 生成失败 | 记录 WARNING，回退蜂鸣器 |
+| 所有后端失败 | 只影响提示，不影响同步结果与退出码 |
+
+约束：
+
+- `Feedback` 的公开方法不得抛出异常；
+- 同一进程内重复失败只记录一次，避免日志刷屏；
+- 同步主流程不得等待超过 3 秒的提示操作；
+- 通知与声音的失败不改变 `SyncResult` 和 `exit_code`。
+
+---
+
+## 7. 测试与验收
+
+### 7.1 单元测试
+
+| 测试文件 | 覆盖点 |
+|---|---|
+| `tests/platforms/test_session.py` | 环境变量优先、`/run/user` 探测、无会话返回 `None` |
+| `tests/platforms/test_sound.py` | WAV 头/时长/音量、缓存复用、命令链顺序、超时与回退 |
+| `tests/platforms/test_notify.py` | `notify-send` 参数、`gdbus` 回退、文本截断、命令缺失 |
+| `tests/platforms/test_feedback.py` | 模式选择、`pattern: none`、通知抑制、异常不外抛 |
+| `tests/app/test_config.py` | 新字段默认值、非法枚举回退、旧 `audio` 段被忽略 |
+| `tests/sync/test_pipeline.py` | 用假 `Feedback` 断言成功/失败调用 |
+| `tests/integration/test_watch_flow.py` | 假命令验证成功/失败/良性只通知一次 |
+
+测试中不得依赖真实声卡、通知守护或 `beep`；用 monkeypatch 替换
+`shutil.which`、`subprocess.run` 和会话探测结果。
+
+### 7.2 手工验收矩阵
+
+| 场景 | 期望 |
+|---|---|
+| GNOME Wayland 已登录，`watch` 同步成功 | 上升音 + 通知“已上传 N 张” |
+| NAS 不可达 | 下降音 + `critical` 通知含原因 |
+| 系统音量静音 / 音频服务停止 | 通知仍出现；声音回退或记日志；同步不受影响 |
+| SSH 登录但目标机未登录桌面 | 不弹通知、不崩溃；保留蜂鸣器/日志 |
+| 插入普通 U 盘 | 不响铃、不通知、不访问 NAS |
+| `udev` 服务、用户已登录 | 声音完整、通知正常、退出码不变 |
+| `udev` 服务、用户未登录 | 静默降级，日志无 Traceback |
+| `sound.mode: off` | 无声音，通知仍可独立工作 |
+| `success_pattern: none` | 成功静音，失败仍响 |
+| `notifications.mode: off` | 无通知，声音保留 |
+| `--dry-run` | 通知标注 dry-run，不上传 |
+
+Windows 只验证声音：
+
+- 有蜂鸣器/`winsound.Beep` 时正常发声；
+- 不可用时静默降级，不产生 Traceback，不影响退出码。
+
+---
+
+## 8. 实施步骤
+
+1. 新增 `platforms/session.py` 与单测；
+2. 新增 `platforms/sound.py`（WAV 合成 + 播放链）与单测；
+3. 新增 `platforms/notify.py` 与单测；
+4. 新增 `platforms/feedback.py`，删除 `platforms/audio.py`；
+5. 修改 `app/config.py`：新配置段、dataclass、校验；
+6. 修改 `app/runtime.py`、`app/runner.py`、`sync/pipeline.py`；
+7. 修改 `scripts/snapsync-trigger@.service` 注入会话环境；
+8. 可选：`watch` 预检失败/超时通知；
+9. 更新 `README.md` 配置示例与 FAQ；
+10. 更新 `docs/development.md`、`docs/watch-mode-design.md` 平台表；
+11. 完成第 7.2 节验收并补充实测记录。
+
+---
+
+## 9. 迁移说明
+
+项目尚未对外发布，按“无向后兼容”处理：
+
+- 删除 `audio.use_pc_speaker`、`audio.success_pattern`、
+  `audio.failure_pattern`；
+- 开发机的 `~/.config/snapsync/config.yaml` 需删除旧 `audio:` 段，或直接
+  删除配置文件让程序重新生成；
+- 旧配置中的 `audio:` 段不再被读取，保留在文件中也不会生效；
+- README 的配置示例在实现完成后同步替换，实施前仍以当前版本为准。
+
+---
+
+## 10. 待决问题与后续扩展
+
+- `notifications.timeout_sec` 在 GNOME 上可能被忽略，是否需要在文档中
+  明确“仅部分桌面生效”；
+- `watch` 预检失败/等待超时是否默认通知，或只在 `notifications.mode:
+  always` 下通知；
+- 是否需要在通知正文中包含日志路径（默认失败时包含）；
+- 是否增加 `snapsync feedback-test` 诊断命令，用于现场确认声音/通知是否
+  可用；
+- 远距离/无头场景的 ntfy、Webhook 等推送，留待后续设计。

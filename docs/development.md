@@ -3,7 +3,7 @@
 > 文档类型：开发文档 / 技术手册
 > 状态：当前实现
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-10
+> 最后更新：2026-12-11
 > 读者：维护者、贡献者、需要在本地调试或扩展 SnapSync 的开发者
 >
 > 相关文档：
@@ -13,7 +13,8 @@
 > [`ledger-design.md`](ledger-design.md)、
 > [`fast-skip-design.md`](fast-skip-design.md)、
 > [`card-detection-design.md`](card-detection-design.md)、
-> [`watch-mode-design.md`](watch-mode-design.md)
+> [`watch-mode-design.md`](watch-mode-design.md)、
+> [`audio-notification-design.md`](audio-notification-design.md)（声音与通知草案）
 
 ---
 
@@ -33,7 +34,7 @@
 README.md（知道工具做什么）
   → development.md（本文，能跑起来并找到代码）
   → architecture.md（理解分层与装配）
-  → 按任务阅读 ledger / fast-skip / card-detection / watch-mode 设计文档
+  → 按任务阅读 ledger / fast-skip / card-detection / watch-mode / audio-notification 设计文档
 ```
 
 ---
@@ -527,6 +528,10 @@ snapsync / python -m snapsync
 | SSD 检测 | `findmnt` / sysfs | 无可靠信息时保守返回 `True` |
 | SSH 连接复用 | `ControlMaster` / `ControlPath` / `ControlPersist` | 禁用 |
 | 单文件上传 | `scp` | `sftp put`，避免 `C:\...` 冒号歧义 |
+
+> 上表描述当前实现。桌面端声音与系统通知的重新设计（`sound` /
+> `notifications` 配置、桌面音频与 `notify-send` 回退链）见
+> [`audio-notification-design.md`](audio-notification-design.md)（草案，尚未实现）。
 
 `watch` 的单次流程、稳定等待、锁、卸载策略、Ctrl+C 和 Windows 前置条件见
 [`watch-mode-design.md`](watch-mode-design.md)。
