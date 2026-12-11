@@ -149,10 +149,14 @@ class TestNotifySelection:
         with patch("snapsync.platforms.notify.shutil.which", return_value=None):
             with caplog.at_level(logging.WARNING):
                 notifier.notify(Notification("标题", "正文"))
+                notifier.notify(Notification("标题", "正文"))
 
-        assert any(
-            "没有可用的桌面通知命令" in record.message for record in caplog.records
-        )
+        warnings = [
+            record
+            for record in caplog.records
+            if "没有可用的桌面通知命令" in record.message
+        ]
+        assert len(warnings) == 1
 
     def test_command_timeout_is_handled(self, tmp_path):
         """通知命令超时不抛出异常"""

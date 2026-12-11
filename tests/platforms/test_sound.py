@@ -171,6 +171,31 @@ class TestSoundSelection:
         assert play.call_args.args[0] == sound_module.TONES["rising"]
         assert any("未知音调模式" in record.message for record in caplog.records)
 
+    def test_backend_exception_is_swallowed(self, tmp_path):
+        """后端抛出未预期异常时不影响主流程"""
+        player = make_player(tmp_path)
+
+        with patch.object(player, "_play_desktop", side_effect=RuntimeError("boom")):
+            player.play_success()
+
+    def test_desktop_without_wav_returns_false(self, tmp_path):
+        """无法生成 WAV 时桌面后端返回 False"""
+        player = make_player(tmp_path, volume=0.0)
+        assert player._play_desktop("rising") is False
+
+    def test_warn_once_deduplicates(self, tmp_path, caplog):
+        """同一后端重复失败只记录一次警告"""
+        player = make_player(tmp_path, mode="buzzer")
+
+        with caplog.at_level(logging.WARNING):
+            player._warn_once("beep", "失败: %s", "x")
+            player._warn_once("beep", "失败: %s", "y")
+
+        warnings = [
+            record for record in caplog.records if record.levelno == logging.WARNING
+        ]
+        assert len(warnings) == 1
+
 
 class TestBuzzerFallback:
     """蜂鸣器回退测试"""
@@ -309,6 +334,22 @@ class TestWindowsSound:
             player.play_success()
 
         fake_winsound.Beep.assert_not_called()
+
+    def test_winsound_beep_failure_is_silent(self, tmp_path, caplog):
+        """winsound.Beep 失败时只记录 debug"""
+        player = make_player(tmp_path, platform="win32", session=None)
+        fake_winsound = MagicMock()
+        fake_winsound.Beep.side_effect = OSError("no sound")
+
+        with patch.object(
+            sound_module.importlib,
+            "import_module",
+            return_value=fake_winsound,
+        ):
+            with caplog.at_level(logging.DEBUG):
+                player.play_success()
+
+        assert all(record.levelno < logging.WARNING for record in caplog.records)
 
 
 @pytest.mark.parametrize("pattern", ["rising", "falling", "double", "none"])

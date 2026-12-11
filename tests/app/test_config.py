@@ -336,6 +336,12 @@ class TestConfig:
         assert settings.notify_no_photos is True
         assert settings.show_mount_point is True
 
+    def test_notification_timeout_non_numeric_falls_back(self, tmp_path):
+        """通知超时不是数字时回退默认值"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        config._config["notifications"]["timeout_sec"] = "soon"
+        assert config.notification_settings().timeout_sec == 6.0
+
     def test_legacy_audio_section_is_ignored(self, tmp_path):
         """旧 audio 段被忽略，不影响新配置"""
         config_path = tmp_path / "config.yaml"
