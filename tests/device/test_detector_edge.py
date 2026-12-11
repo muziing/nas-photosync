@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import logging
 import subprocess
 from unittest.mock import MagicMock, patch
 
@@ -134,18 +135,39 @@ class TestDetectorCommandBranches:
         ):
             assert detector.unmount_sd_card(tmp_path) is False
 
-    def test_find_mount_point_command_failure(self):
-        """findmnt 失败时返回 None"""
+    def test_find_mount_point_command_failure(self, caplog):
+        """findmnt 失败时返回 None，只记录 debug 避免重试刷屏"""
         with patch(
             "subprocess.run",
             side_effect=subprocess.CalledProcessError(1, "findmnt"),
         ):
-            assert SDCardDetector().find_mount_point("sda1") is None
+            with caplog.at_level(logging.DEBUG):
+                assert SDCardDetector().find_mount_point("sda1") is None
 
-    def test_find_mount_point_missing_command(self):
-        """findmnt 不存在时返回 None"""
+        assert all(record.levelno < logging.WARNING for record in caplog.records)
+
+    def test_find_mount_point_empty_stdout_is_debug(self, caplog):
+        """设备未挂载时只记录 debug"""
+        result = MagicMock(stdout="\n", returncode=0)
+        with patch("subprocess.run", return_value=result):
+            with caplog.at_level(logging.DEBUG):
+                assert SDCardDetector().find_mount_point("sda1") is None
+
+        assert all(record.levelno < logging.WARNING for record in caplog.records)
+
+    def test_find_mount_point_missing_command_logs_once(self, caplog):
+        """findmnt 不存在时只报一次错误"""
+        detector = SDCardDetector()
         with patch("subprocess.run", side_effect=FileNotFoundError("findmnt")):
-            assert SDCardDetector().find_mount_point("sda1") is None
+            with caplog.at_level(logging.DEBUG):
+                assert detector.find_mount_point("sda1") is None
+                assert detector.find_mount_point("sda1") is None
+
+        errors = [
+            record for record in caplog.records if record.levelno >= logging.ERROR
+        ]
+        assert len(errors) == 1
+        assert "命令不可用" in errors[0].message
 
     def test_find_mount_point_windows_unsupported(self, monkeypatch):
         """Windows 不支持 findmnt"""

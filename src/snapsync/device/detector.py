@@ -28,6 +28,11 @@ IS_WINDOWS = sys.platform == "win32"
 class SDCardDetector:
     """SD卡检测器"""
 
+    def __init__(self) -> None:
+        """初始化检测器"""
+        # findmnt 缺失只提示一次，避免 udev 重试期间重复刷屏
+        self._mount_command_error_logged = False
+
     def detect_camera_sd_card(
         self,
         mount_point: Path,
@@ -248,13 +253,19 @@ class SDCardDetector:
             if mount_point:
                 logger.info(f"找到设备 {device_name} 的挂载点: {mount_point}")
                 return Path(mount_point)
-            else:
-                logger.warning(f"设备 {device_name} 未挂载")
-                return None
+
+            # 设备尚未挂载是 udev 等待期间的正常状态，重试时只记 debug
+            logger.debug(f"设备 {device_name} 尚未挂载")
+            return None
 
         except subprocess.CalledProcessError as e:
-            logger.error(f"查找挂载点失败: {e}")
+            # findmnt 在设备未挂载时返回非零，属于正常情况，避免重试刷屏
+            logger.debug(f"设备 {device_name} 尚未挂载: {e}")
             return None
         except (FileNotFoundError, OSError) as e:
-            logger.error(f"查找挂载点失败（命令不可用）: {e}")
+            if not self._mount_command_error_logged:
+                logger.error(f"查找挂载点失败（命令不可用）: {e}")
+                self._mount_command_error_logged = True
+            else:
+                logger.debug(f"查找挂载点命令仍不可用: {e}")
             return None
