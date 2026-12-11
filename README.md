@@ -148,7 +148,9 @@ sound:
 notifications:
   mode: "auto"                                   # auto / always / off
   timeout_sec: 6                                 # 通知停留时间
+  notify_started: true                           # 开始同步时通知
   notify_no_photos: true                         # 无新照片时是否通知
+  notify_ejected: true                           # 自动卸载 SD 卡后通知
   show_mount_point: true                         # 通知正文是否显示挂载点
 
 # 时区配置
@@ -560,8 +562,19 @@ sudo scripts/uninstall-timers.sh
 通知：
 
 - `notifications.mode`：`auto`（有会话才发）、`always`（强制尝试）、`off`；
+- `notify_started`：识别到相机卡、开始同步时通知；
 - 成功、失败、无新照片会显示不同文案；失败使用 `critical` 紧急度并带原因；
+- `notify_ejected`：同步结束且实际卸载 SD 卡后通知，并提示可通过
+  `storage.eject_after_sync: "never"` 或 `--no-eject` 保留卡片；
 - 普通 U 盘等良性跳过不会发送通知。
+
+如果不想每次插卡看到三条通知，可关闭其中任意一项：
+
+```yaml
+notifications:
+  notify_started: false
+  notify_ejected: false
+```
 
 > YAML 会把未加引号的 `off` 解析为布尔值。配置中建议写成 `"off"`；
 > SnapSync 也会把解析出的 `false` 按 `off` 处理。
@@ -669,6 +682,19 @@ A: 日志显示“无法找到设备 sda1 的挂载点”，说明设备未被�
 A: udev 可能启动一次服务，但程序内的内容识别会拒绝普通 U 盘，
 不响铃、不访问 NAS，并立即退出。若同时已有同步任务在运行，新进程会输出
 WARNING 后退出，不会排队。
+
+### Q: 同步后为什么 SD 卡被自动卸载？
+
+A: 这是 `storage.eject_after_sync: auto` 的默认行为，便于同步完成后直接
+拔卡。如果希望保留挂载以便手动操作文件，可改为：
+
+```yaml
+storage:
+  eject_after_sync: "never"
+```
+
+或本次运行加 `--no-eject`。实际卸载时 SnapSync 会发送一条通知说明该行为
+和修改方法；不需要时可将 `notifications.notify_ejected` 设为 `false`。
 
 ### Q: 桌面端为什么听不到提示音？
 

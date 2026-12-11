@@ -595,7 +595,9 @@ sound:
 notifications:
   mode: "auto"
   timeout_sec: 6
+  notify_started: true
   notify_no_photos: true
+  notify_ejected: true
   show_mount_point: true
 
 timezone: "Asia/Shanghai"
@@ -757,6 +759,8 @@ Group=@RUN_GROUP@
 - 相机卡但同步失败：退出码 1、播放失败音；
 - 相机卡同步成功且实际上传了新照片：退出码 0、播放成功音；
 - 相机卡同步成功没有新照片：退出码 0、不播放成功音；
+- 识别到相机卡后发送“开始同步”通知；实际卸载后发送“SD 卡已自动卸载”
+  通知，两者可分别关闭；
 - 服务模板应设置足够长或 `TimeoutStartSec=infinity` 的超时，避免长同步
   被 systemd 杀死。
 

@@ -134,6 +134,8 @@ def build_feedback(config: Config) -> Feedback:
         sound=sound,
         notifier=notifier,
         notify_no_photos=notification_settings.notify_no_photos,
+        notify_started=notification_settings.notify_started,
+        notify_ejected=notification_settings.notify_ejected,
         show_mount_point=notification_settings.show_mount_point,
         log_path=log_path,
     )

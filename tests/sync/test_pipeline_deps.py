@@ -46,6 +46,7 @@ class TestSyncPipelineDeps:
 
         assert result.status is SyncStatus.NOT_CAMERA_CARD
         deps.feedback.play_failure.assert_called_once()
+        deps.feedback.notify_started.assert_not_called()
         deps.store_factory.return_value.close.assert_called_once()
 
     def test_explicit_mount_rejected_by_detector(self, tmp_path):
@@ -71,3 +72,55 @@ class TestSyncPipelineDeps:
         assert result.status is SyncStatus.NOT_CAMERA_CARD
         assert result.benign is True
         deps.feedback.play_failure.assert_not_called()
+
+    def test_started_and_ejected_notifications(self, tmp_path):
+        """识别到相机卡后发送开始通知，卸载成功后发送卸载通知"""
+        deps = make_deps(tmp_path)
+        deps.detector.detect_camera_sd_card.return_value = True
+        deps.scanner.scan_directory.return_value = []
+        pipeline = SyncPipeline(deps)
+
+        result = pipeline.run(SyncRequest(mount_point=tmp_path))
+
+        assert result.status is SyncStatus.NO_PHOTOS
+        deps.feedback.notify_started.assert_called_once_with(tmp_path)
+        deps.feedback.notify_ejected.assert_called_once_with(tmp_path)
+
+    def test_eject_notification_skipped_when_unmount_fails(self, tmp_path):
+        """卸载失败时不发送卸载通知"""
+        deps = make_deps(tmp_path)
+        deps.detector.detect_camera_sd_card.return_value = True
+        deps.scanner.scan_directory.return_value = []
+        deps.detector.unmount_sd_card.return_value = False
+        pipeline = SyncPipeline(deps)
+
+        pipeline.run(SyncRequest(mount_point=tmp_path))
+
+        deps.feedback.notify_ejected.assert_not_called()
+
+    def test_dry_run_sends_started_but_not_ejected(self, tmp_path):
+        """dry-run 发送开始通知，但不卸载也不发卸载通知"""
+        deps = make_deps(tmp_path)
+        deps.detector.detect_camera_sd_card.return_value = True
+        deps.scanner.scan_directory.return_value = []
+        pipeline = SyncPipeline(deps)
+
+        pipeline.run(SyncRequest(mount_point=tmp_path, dry_run=True))
+
+        deps.feedback.notify_started.assert_called_once_with(tmp_path)
+        deps.feedback.notify_ejected.assert_not_called()
+        deps.detector.unmount_sd_card.assert_not_called()
+
+    def test_never_policy_sends_started_but_not_ejected(self, tmp_path):
+        """never 策略下不卸载，也不发送卸载通知"""
+        deps = make_deps(tmp_path)
+        deps.config._config["storage"]["eject_after_sync"] = "never"
+        deps.detector.detect_camera_sd_card.return_value = True
+        deps.scanner.scan_directory.return_value = []
+        pipeline = SyncPipeline(deps)
+
+        pipeline.run(SyncRequest(mount_point=tmp_path))
+
+        deps.feedback.notify_started.assert_called_once_with(tmp_path)
+        deps.feedback.notify_ejected.assert_not_called()
+        deps.detector.unmount_sd_card.assert_not_called()

@@ -120,7 +120,9 @@ sound:
 notifications:
   mode: auto                    # auto / always / off
   timeout_sec: 6                # 通知停留时间；0 表示使用桌面默认
+  notify_started: true          # 开始同步时通知
   notify_no_photos: true        # “没有新照片”是否通知
+  notify_ejected: true          # 自动卸载 SD 卡后通知
   show_mount_point: true        # 正文是否显示挂载点
 ```
 
@@ -169,7 +171,10 @@ notifications:
 
 - `timeout_sec`：传给 `notify-send --expire-time`（秒转毫秒）；`0` 表示不
   指定，交给桌面环境；部分桌面（GNOME）可能忽略该值。
+- `notify_started`：识别到相机卡并开始同步时通知，避免用户不知道程序已启动。
 - `notify_no_photos`：空卡、无新照片时是否提示“没有新照片”。
+- `notify_ejected`：同步结束且实际卸载 SD 卡后通知，并在正文提示
+  `storage.eject_after_sync: "never"` 与 `--no-eject`，帮助用户保留卡片。
 - `show_mount_point`：正文是否包含挂载点，便于定位是哪张卡。
 
 良性跳过（普通 U 盘、`NOT_CAMERA_CARD` 等）永远不通知，不做成配置项，
@@ -347,9 +352,11 @@ class Feedback:
 
 | 结果 | 标题 | 正文 | 紧急度 |
 |---|---|---|---|
+| 开始同步 | `SnapSync：开始同步` | 已检测到相机卡，正在扫描并上传 | `normal` |
 | 上传成功 | `SnapSync：同步完成` | `已上传 N 张照片` + 挂载点 | `normal` |
 | 无新照片 / 空卡 | `SnapSync：没有新照片` | 挂载点 | `normal` |
 | 失败 | `SnapSync：同步失败` | 原因 + 日志路径 | `critical` |
+| 自动卸载 | `SnapSync：SD 卡已自动卸载` | 说明由 SnapSync 卸载，并提示配置项与 `--no-eject` | `normal` |
 | `--dry-run` | `SnapSync：[dry-run] 扫描完成` | `trusted=…, candidate=…` | `normal` |
 
 ### 5.3 通知触发矩阵
@@ -365,6 +372,16 @@ class Feedback:
 | `benign`（普通 U 盘等） | 任意 | 否 |
 
 `--dry-run` 归入成功类通知，标题带 `[dry-run]` 前缀。
+
+生命周期通知：
+
+| 事件 | 配置开关 | 触发条件 |
+|---|---|---|
+| 开始同步 | `notify_started` | 识别到相机卡后、扫描照片前 |
+| 自动卸载 | `notify_ejected` | 卸载成功；`never`、dry-run 或卸载失败时不发 |
+
+生命周期通知同样受 `notifications.mode` 和桌面会话可用性约束；普通 U 盘在
+识别阶段就被拒绝，不会收到“开始同步”通知。
 
 ### 5.4 udev 服务环境
 
@@ -454,6 +471,8 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 - `watch` NAS 失败：下降音 + `critical` 通知，含原因与日志路径；
 - `watch` 真实上传 2 张照片：上升音 + “已上传 2 张”通知；
 - `udev` 登录态真实上传：上升音 + “同步完成”通知 + 自动卸载；
+- 两轮带新照片的 udev 实机测试：依次看到“开始同步”“同步完成”
+  “SD 卡已自动卸载”三条通知，并听到一次成功音；
 - 普通 U 盘：udev 静默拒绝、watch 继续等待，无声音/通知；
 - `sound.mode: off`：无声音，通知正常；
 - `notifications.mode: off`：无通知，声音正常；
@@ -482,10 +501,12 @@ Windows 现场验证时还需确认：
 - [x] 修改 `app/config.py`：新配置段、dataclass、校验；
 - [x] 修改 `app/runtime.py`、`app/runner.py`、`sync/pipeline.py`；
 - [x] 修改 `scripts/snapsync-trigger@.service` 注入会话环境；
+- [x] 增加同步开始与自动卸载通知，支持独立开关；
 - [ ] 可选：`watch` 预检失败/超时通知；
 - [x] 更新 `README.md` 配置示例与 FAQ；
 - [x] 更新 `docs/development.md`、`docs/watch-mode-design.md` 平台表；
 - [x] 完成第 7.2 节 Linux 桌面与 udev 登录态实机验证；
+- [x] 验证“开始同步 / 同步结果 / 自动卸载”三条通知与成功音；
 - [x] 记录未登录桌面时的自动挂载限制与良性退出行为。
 
 ---

@@ -133,11 +133,13 @@ class SyncPipeline:
         finally:
             # 无论从哪个分支退出，只要已识别到相机卡就按策略卸载
             if self._detected_mount is not None and not request.dry_run:
-                _maybe_eject_card(
+                ejected = _maybe_eject_card(
                     self.deps.config,
                     self.deps.detector,
                     self._detected_mount,
                 )
+                if ejected:
+                    self.deps.feedback.notify_ejected(self._detected_mount)
             if self._manifest is not None:
                 try:
                     self._manifest.close()
@@ -155,6 +157,7 @@ class SyncPipeline:
 
         # 从这里开始视为已识别到相机卡，退出时统一按策略卸载
         self._detected_mount = mount
+        self.deps.feedback.notify_started(mount)
 
         logger.info("开始扫描 SD 卡照片...")
         photos = self.deps.scanner.scan_directory(mount)

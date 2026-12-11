@@ -50,7 +50,9 @@ notifications:
   # Windows 当前只验证声音，不发送桌面通知
   mode: "off"
   timeout_sec: 6
+  notify_started: true
   notify_no_photos: true
+  notify_ejected: true
   show_mount_point: true
 
 timezone: "Asia/Shanghai"

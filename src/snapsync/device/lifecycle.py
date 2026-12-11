@@ -50,7 +50,7 @@ def _maybe_eject_card(
     config: Config,
     detector: SDCardDetector,
     mount_point: Path,
-) -> None:
+) -> bool:
     """
     按配置尝试卸载 SD 卡
 
@@ -64,12 +64,17 @@ def _maybe_eject_card(
         config: 配置对象
         detector: SD 卡检测器
         mount_point: 需要卸载的挂载点
+
+    Returns:
+        ``True`` 表示实际执行了卸载；``False`` 表示未卸载或卸载失败
     """
     policy = config.eject_after_sync
     if policy == "never":
         logger.info("配置禁止同步后卸载 SD 卡: %s", mount_point)
-        return
+        return False
 
     logger.info("按 %s 策略卸载 SD 卡: %s", policy, mount_point)
     if not detector.unmount_sd_card(mount_point, allow_sudo=policy == "always"):
         logger.warning("卸载 SD 卡失败（策略: %s）: %s", policy, mount_point)
+        return False
+    return True

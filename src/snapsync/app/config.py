@@ -56,6 +56,8 @@ class NotificationSettings:
     mode: str
     timeout_sec: float
     notify_no_photos: bool
+    notify_started: bool
+    notify_ejected: bool
     show_mount_point: bool
 
 
@@ -331,6 +333,8 @@ class Config:
                 "mode": "auto",
                 "timeout_sec": 6,
                 "notify_no_photos": True,
+                "notify_started": True,
+                "notify_ejected": True,
                 "show_mount_point": True,
             },
             "timezone": "Asia/Shanghai",
@@ -555,6 +559,16 @@ class Config:
             notify_no_photos=_parse_bool(
                 notifications.get("notify_no_photos", True),
                 "notifications.notify_no_photos",
+                True,
+            ),
+            notify_started=_parse_bool(
+                notifications.get("notify_started", True),
+                "notifications.notify_started",
+                True,
+            ),
+            notify_ejected=_parse_bool(
+                notifications.get("notify_ejected", True),
+                "notifications.notify_ejected",
                 True,
             ),
             show_mount_point=_parse_bool(

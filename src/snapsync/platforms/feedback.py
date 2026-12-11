@@ -26,6 +26,8 @@ class Feedback:
         sound: SoundPlayer,
         notifier: DesktopNotifier,
         notify_no_photos: bool = True,
+        notify_started: bool = True,
+        notify_ejected: bool = True,
         show_mount_point: bool = True,
         log_path: str = "",
     ) -> None:
@@ -36,12 +38,16 @@ class Feedback:
             sound: 声音播放器
             notifier: 桌面通知器
             notify_no_photos: 无新照片时是否通知
+            notify_started: 开始同步时是否通知
+            notify_ejected: 自动卸载 SD 卡后是否通知
             show_mount_point: 通知正文是否显示挂载点
             log_path: 日志文件路径，失败通知中提示
         """
         self.sound = sound
         self.notifier = notifier
         self.notify_no_photos = notify_no_photos
+        self._notify_started = notify_started
+        self._notify_ejected = notify_ejected
         self.show_mount_point = show_mount_point
         self.log_path = log_path
 
@@ -53,6 +59,38 @@ class Feedback:
         """播放失败提示音"""
         self.sound.play_failure()
 
+    def notify_started(self, mount_point: Path) -> None:
+        """
+        通知用户同步已经开始
+
+        Args:
+            mount_point: 已识别的相机卡挂载点
+        """
+        if not self._notify_started:
+            return
+        body = "已检测到相机卡，正在扫描并上传新照片，完成后会再通知。"
+        if self.show_mount_point:
+            body = f"{body}\n挂载点: {Path(mount_point)}"
+        self._send(Notification(title="SnapSync：开始同步", body=body))
+
+    def notify_ejected(self, mount_point: Path) -> None:
+        """
+        通知用户 SD 卡已被自动卸载，并说明如何调整策略
+
+        Args:
+            mount_point: 已卸载的挂载点
+        """
+        if not self._notify_ejected:
+            return
+        body = (
+            "同步结束，已由 SnapSync 自动卸载 SD 卡。"
+            "\n如需保留卡片以便手动操作，请将配置 "
+            'storage.eject_after_sync 设为 "never"，或运行时加 --no-eject。'
+        )
+        if self.show_mount_point:
+            body = f"{body}\n挂载点: {Path(mount_point)}"
+        self._send(Notification(title="SnapSync：SD 卡已自动卸载", body=body))
+
     def notify_result(self, result: SyncResult, *, dry_run: bool = False) -> None:
         """
         根据同步结果发送一次桌面通知
@@ -63,10 +101,23 @@ class Feedback:
         """
         try:
             notification = self._build_notification(result, dry_run=dry_run)
-            if notification is not None:
-                self.notifier.notify(notification)
         except Exception as exc:  # noqa: BLE001 - 通知不得影响主流程
-            logger.debug("构造或发送通知失败: %s", exc)
+            logger.debug("构造通知失败: %s", exc)
+            return
+        if notification is not None:
+            self._send(notification)
+
+    def _send(self, notification: Notification) -> None:
+        """
+        发送通知，异常不外抛
+
+        Args:
+            notification: 待发送通知
+        """
+        try:
+            self.notifier.notify(notification)
+        except Exception as exc:  # noqa: BLE001 - 通知不得影响主流程
+            logger.debug("发送通知失败: %s", exc)
 
     def _build_notification(
         self,

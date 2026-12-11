@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 from snapsync.core.results import SyncResult, SyncStatus
 from snapsync.platforms.feedback import Feedback
@@ -46,6 +46,49 @@ class TestFeedbackSound:
         feedback, sound, _ = make_feedback()
         feedback.play_failure()
         sound.play_failure.assert_called_once()
+
+
+class TestLifecycleNotifications:
+    """开始与卸载通知测试"""
+
+    def test_started_notification(self, tmp_path):
+        """开始同步时通知挂载点"""
+        feedback, _, notifier = make_feedback()
+        feedback.notify_started(tmp_path)
+
+        notification = sent_notification(notifier)
+        assert notification.title == "SnapSync：开始同步"
+        assert "正在扫描并上传" in notification.body
+        assert f"挂载点: {tmp_path}" in notification.body
+
+    def test_started_notification_can_be_disabled(self, tmp_path):
+        """可以关闭开始通知"""
+        feedback, _, notifier = make_feedback(notify_started=False)
+        feedback.notify_started(tmp_path)
+        notifier.notify.assert_not_called()
+
+    def test_ejected_notification_includes_how_to_change(self, tmp_path):
+        """卸载通知说明配置项与命令行参数"""
+        feedback, _, notifier = make_feedback()
+        feedback.notify_ejected(tmp_path)
+
+        notification = sent_notification(notifier)
+        assert notification.title == "SnapSync：SD 卡已自动卸载"
+        assert "storage.eject_after_sync" in notification.body
+        assert "--no-eject" in notification.body
+        assert f"挂载点: {tmp_path}" in notification.body
+
+    def test_ejected_notification_can_be_disabled(self, tmp_path):
+        """可以关闭卸载通知"""
+        feedback, _, notifier = make_feedback(notify_ejected=False)
+        feedback.notify_ejected(tmp_path)
+        notifier.notify.assert_not_called()
+
+    def test_started_notifier_exception_is_silent(self, tmp_path):
+        """开始通知发送失败不影响主流程"""
+        feedback, _, notifier = make_feedback()
+        notifier.notify.side_effect = RuntimeError("dbus down")
+        feedback.notify_started(tmp_path)
 
 
 class TestNotifyResult:
@@ -156,6 +199,18 @@ class TestNotifyResult:
         result = SyncResult(status=SyncStatus.SUCCESS, uploaded=1)
 
         feedback.notify_result(result)
+
+    def test_build_exception_is_silent(self):
+        """构造通知异常不影响主流程"""
+        feedback, _, _ = make_feedback()
+        result = SyncResult(status=SyncStatus.SUCCESS, uploaded=1)
+
+        with patch.object(
+            feedback,
+            "_build_notification",
+            side_effect=RuntimeError("bad result"),
+        ):
+            feedback.notify_result(result)
 
     def test_unknown_failure_message_uses_status(self):
         """失败信息为空时使用状态值"""

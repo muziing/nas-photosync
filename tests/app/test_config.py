@@ -306,6 +306,8 @@ class TestConfig:
         assert settings.mode == "auto"
         assert settings.timeout_sec == 6.0
         assert settings.notify_no_photos is True
+        assert settings.notify_started is True
+        assert settings.notify_ejected is True
         assert settings.show_mount_point is True
 
     def test_notification_settings_reads_values(self, tmp_path):
@@ -314,12 +316,16 @@ class TestConfig:
         config._config["notifications"]["mode"] = " ALWAYS "
         config._config["notifications"]["timeout_sec"] = 2
         config._config["notifications"]["notify_no_photos"] = False
+        config._config["notifications"]["notify_started"] = False
+        config._config["notifications"]["notify_ejected"] = False
         config._config["notifications"]["show_mount_point"] = False
 
         settings = config.notification_settings()
         assert settings.mode == "always"
         assert settings.timeout_sec == 2.0
         assert settings.notify_no_photos is False
+        assert settings.notify_started is False
+        assert settings.notify_ejected is False
         assert settings.show_mount_point is False
 
     def test_notification_settings_invalid_falls_back(self, tmp_path):
@@ -328,12 +334,16 @@ class TestConfig:
         config._config["notifications"]["mode"] = "loud"
         config._config["notifications"]["timeout_sec"] = -1
         config._config["notifications"]["notify_no_photos"] = "yes"
+        config._config["notifications"]["notify_started"] = 1
+        config._config["notifications"]["notify_ejected"] = 0
         config._config["notifications"]["show_mount_point"] = 1
 
         settings = config.notification_settings()
         assert settings.mode == "auto"
         assert settings.timeout_sec == 6.0
         assert settings.notify_no_photos is True
+        assert settings.notify_started is True
+        assert settings.notify_ejected is True
         assert settings.show_mount_point is True
 
     def test_notification_timeout_non_numeric_falls_back(self, tmp_path):
