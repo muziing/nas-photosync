@@ -295,6 +295,10 @@ def detect_desktop_session() -> DesktopSession | None: ...
 - Windows 不需要 Linux 的 D-Bus 会话：直接使用 PowerShell 的 WinRT
   `ToastNotificationManager` 发送 Toast；失败时回退
   `System.Windows.Forms.NotifyIcon` 气泡通知；
+- 依次查找 `powershell`（Windows PowerShell 5.1）与 `pwsh`（PowerShell 7+），
+  优先 5.1；PowerShell 7 不支持 `ContentType = WindowsRuntime` 类型加载
+  （7.7.1 实测），Toast 会失败并回退气泡，但 `Get-StartApps` 与 WinForms
+  可用，`watch` 退出码不受影响；
 - Windows Toast 通过 `-EncodedCommand` 传递，标题/正文以 UTF-8 Base64 嵌入，
   避免引号与多行文本破坏 PowerShell 语法；
 - Windows `mode: auto` 与 `always` 都会尝试通知；`off` 关闭；
@@ -528,6 +532,17 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 - 无 PowerShell 时只警告一次，`watch --dry-run` 仍退出 0；
 - 等待超时与预检失败（缺 OpenSSH）通知均可见，退出码分别为 3 与 2。
 
+2026-12-11 PowerShell 7.7.1 补充验证（本机同时安装 5.1 与 7）：
+
+- `DesktopNotifier` 仍优先选择 `powershell`（5.1），默认行为不变；
+- 临时从 PATH 移除 5.1 后使用 `pwsh`：`Get-StartApps` 可正常枚举（127 个
+  应用），WinForms 可用；`ContentType = WindowsRuntime` 类型加载失败，
+  Toast 以非零退出，自动回退 `NotifyIcon` 气泡；
+- PS7 下 `watch --dry-run` 退出 0，开始/结果气泡均可见；系统显示名为
+  “PowerShell”；
+- 结论：仅装 PS7 时通知功能仍可用，但 Toast 始终走气泡回退；这与“不做
+  AUMID 注册”的现状一致，不影响同步与退出码。
+
 尚未验证：
 
 - 有独立蜂鸣器硬件的 `sound.mode: buzzer`（本机 `winsound.Beep` 可听，
@@ -575,7 +590,9 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 - `notifications.timeout_sec` 在 Linux 与 Windows 上都只能近似控制停留时间；
 - Windows Toast 在未注册 AUMID 时会被系统静默丢弃（`Show()` 仍成功），
   因此发送前检查注册状态并回退气泡；回退气泡在系统中显示为
-  “Windows PowerShell 5.1”，不带 SnapSync 图标；
+  “Windows PowerShell 5.1”（PS7 下为“PowerShell”），不带 SnapSync 图标；
+- 不做 AUMID 注册（需要创建带 `System.AppUserModel.ID` 的开始菜单快捷方式，
+  见 1.4 非目标）；通知标题本身已带 “SnapSync：” 前缀，足以识别来源；
 - 是否增加 `snapsync feedback-test` 诊断命令，用于现场确认声音/通知是否
   可用；
 - 远距离/无头场景的 ntfy、Webhook 等推送，留待后续设计。

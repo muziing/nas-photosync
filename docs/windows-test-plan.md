@@ -508,6 +508,9 @@ $LASTEXITCODE
 > 否则以非零退出触发 `NotifyIcon` 气泡回退。本机实测：气泡可见，且中文、
 > 多行与 `&<>` 均正常；回退通知在系统里显示为“Windows PowerShell 5.1”。
 > 判定通知是否可见时，请以屏幕/通知中心实际显示为准，不能只看退出码。
+>
+> PowerShell 7.7.1 下：Toast 的 WinRT 类型不可用，会自动回退气泡；
+> `Get-StartApps`、WinForms 与 `watch` 均正常，退出码不受影响。
 
 如果机器没有蜂鸣器或 `winsound.Beep` 不可用，允许静默降级，但**不得影响
 同步退出码**。若不想反复听到提示音，可在测试配置中改成 `sound.mode: "off"`；
