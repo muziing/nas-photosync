@@ -1,7 +1,7 @@
 # SnapSync 声音与桌面通知设计
 
 > 文档类型：功能设计
-> 状态：当前（Linux 桌面冒烟通过，2026-12-11；udev 场景待回归）
+> 状态：当前（Linux 桌面与 udev 登录态实测通过；未登录受自动挂载限制）
 > 最后更新：2026-12-11
 > 适用平台：Linux 桌面、无头 Linux、Windows（声音部分）
 > 相关文档：
@@ -379,6 +379,14 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 - 用户已登录时，`udev` 服务也能播放桌面声音并发送通知；
 - 同步播放避免 oneshot 退出后声音被截断。
 
+桌面端还有一个与声音无关的挂载限制：
+
+- udev 服务只能同步**已经被系统挂载**的卡；
+- Ubuntu 登录界面不会自动挂载可移动介质，用户未登录时插卡，
+  `findmnt` 等待约 10 秒后仍找不到挂载点，服务按良性跳过退出；
+- 因此桌面端要正常使用 udev 模式，必须在用户登录后插卡，或让卡在注销前
+  已经挂载；无头服务器通过系统级挂载方式不受影响。
+
 ---
 
 ## 6. 失败与降级
@@ -429,22 +437,30 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 | SSH 登录但目标机未登录桌面 | 不弹通知、不崩溃；保留蜂鸣器/日志 |
 | 插入普通 U 盘 | 不响铃、不通知、不访问 NAS |
 | `udev` 服务、用户已登录 | 声音完整、通知正常、退出码不变 |
-| `udev` 服务、用户未登录 | 静默降级，日志无 Traceback |
+| `udev` 服务、用户未登录且卡未挂载 | 等待约 10 秒后良性退出，无声音/通知 |
 | `sound.mode: off` | 无声音，通知仍可独立工作 |
 | `success_pattern: none` | 成功静音，失败仍响 |
 | `notifications.mode: off` | 无通知，声音保留 |
 | `--dry-run` | 通知标注 dry-run，不上传 |
 
-2026-12-11 开发机冒烟结果：
+2026-12-11 开发机实机结果：
 
-- 会话探测返回 `/run/user/1000/bus`；
-- `SoundPlayer` 生成 WAV 并通过 `pw-play` 播放成功；
-- `DesktopNotifier` 通过 `notify-send` 发出成功通知；
-- `systemd-analyze verify scripts/snapsync-trigger@.service` 通过。
+- `watch` 无新照片：上升音 + “没有新照片”通知；
+- `watch --dry-run`：上升音 + “[dry-run] 扫描完成”通知；
+- `watch` NAS 失败：下降音 + `critical` 通知，含原因与日志路径；
+- `watch` 真实上传 2 张照片：上升音 + “已上传 2 张”通知；
+- `udev` 登录态真实上传：上升音 + “同步完成”通知 + 自动卸载；
+- 普通 U 盘：udev 静默拒绝、watch 继续等待，无声音/通知；
+- `sound.mode: off`：无声音，通知正常；
+- `notifications.mode: off`：无通知，声音正常；
+- 系统静音：无声音，通知正常；
+- 未登录桌面插卡：系统未自动挂载，udev 服务等待约 10 秒后良性退出，
+  无声音/通知，无 Traceback；这是 Ubuntu 桌面挂载限制，不是反馈模块故障。
 
-`udev` 服务在用户登录/未登录两种状态下的实机验收仍待补充。
+尚未验证：
 
-Windows 只验证声音：
+- 有蜂鸣器硬件的 `sound.mode: buzzer`；
+- Windows 声音回归（`winsound.Beep`）。
 
 - 有蜂鸣器/`winsound.Beep` 时正常发声；
 - 不可用时静默降级，不产生 Traceback，不影响退出码。

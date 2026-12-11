@@ -33,7 +33,7 @@
 | [`fast-skip-design.md`](fast-skip-design.md) | 当前（Linux 已实测，Windows 历史已验证、重构后待回归） | 快速跳过算法与边界 |
 | [`card-detection-design.md`](card-detection-design.md) | 当前（含历史迁移记录） | 相机卡识别与自动触发 |
 | [`watch-mode-design.md`](watch-mode-design.md) | 当前 `watch` 流程；Windows 为重构前验收、待回归 | `watch` 生命周期与平台差异 |
-| [`audio-notification-design.md`](audio-notification-design.md) | 当前（Linux 桌面冒烟通过；udev 场景待回归） | 声音与桌面通知设计 |
+| [`audio-notification-design.md`](audio-notification-design.md) | 当前（Linux 桌面与 udev 登录态实测通过；未登录受自动挂载限制） | 声音与桌面通知设计 |
 | [`multi-card-queue-design.md`](multi-card-queue-design.md) | 草案 | 多卡队列未来设计 |
 | [`windows-test-plan.md`](windows-test-plan.md) | 已执行（重构前），待回归 | Windows 实机验收步骤与记录 |
 
