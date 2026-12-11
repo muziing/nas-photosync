@@ -681,6 +681,23 @@ NAS：`NAS_HOST:NAS_PORT`（局域网 SSH），隔离目录
 证据文件位于 `D:\SnapSync\snapsync-win-test\logs\`（`R-*.log`、`R-*.png`、
 `R-05-real-card.out`）以及 `D:\SnapSync\SnapSync-return-20261211-RESULTS.md`。
 
+### Linux 侧回传复核（2026-12-11）
+
+回传提交 `34b0705` 已合入 Linux 主开发目录，并在 Ubuntu 24.04 +
+Python 3.14.10 上复核：
+
+| 项目 | 结果 |
+|---|---|
+| `uv sync` | 成功，复用独立 `.venv`，Python 3.14.10 |
+| `pytest -q` | 786 passed，3 skipped（均为仅 Windows 的 `msvcrt` 锁定用例）；覆盖率 99.98% |
+| `ruff check` / `ruff format --check` | 通过，118 个文件无需改动 |
+| `mypy src` | 通过，52 个源文件无问题 |
+| AUMID 检查单测 | `tests/platforms/test_notify.py` 已断言 `Get-StartApps` / `appId` / `exit 3`，Linux 上可执行 |
+| 清单键大小写 | `COLLATE NOCASE` 仅覆盖 ASCII；非 ASCII 大小写差异按未命中回退重新哈希，安全 |
+
+结论：无回归；R-06（固定盘读卡器）与真实 RAW-only 卡、多卡同时插入仍为
+未验证项，保持 BLOCKED/待验证，不视为已通过。
+
 ---
 
 ## 9. 判定标准与 BLOCKED 条件
