@@ -69,6 +69,9 @@ docs/
 | [`user/supported-cards.md`](user/supported-cards.md) | 会识别/会拒绝的设备、识别策略、RAW 现状 |
 | [`user/troubleshooting.md`](user/troubleshooting.md) | 按症状排障与 FAQ |
 
+以上用户文档都有英文镜像，位于 [`user/en/`](user/en/README.md) 下的同名文件；
+英文读者从 [`../README.en.md`](../README.en.md) 进入。
+
 ---
 
 ## 4. 开发文档地图
@@ -120,6 +123,7 @@ docs/
 | 文档 | 状态 | 说明 |
 |---|---|---|
 | `user/*` | 当前 | 与当前实现一致，面向用户 |
+| `user/en/*` | 当前（翻译） | 与中文逐篇对应的英文镜像，中文为事实来源 |
 | [`dev/development.md`](dev/development.md) | 当前 | 开发流程、代码结构、测试、构建、开发约定 |
 | [`dev/architecture.md`](dev/architecture.md) | 当前 | 包结构、依赖规则、运行时装配 |
 | [`dev/design/ledger-design.md`](dev/design/ledger-design.md) | 当前 | 账本数据模型与恢复语义 |

@@ -50,12 +50,12 @@ specific card reader model: built-in SD slots and any USB card reader work.
 
 | Your environment | Recommended approach | Prerequisites | Install guide |
 |---|---|---|---|
-| Linux desktop | udev auto-trigger, or manual `watch` | systemd; udev mode needs a logged-in session with automount | [`docs/user/install-linux-desktop.md`](docs/user/install-linux-desktop.md) |
-| Headless Linux server | udev + system-level mount | `/etc/fstab` or a systemd mount unit; no desktop session | [`docs/user/install-linux-headless.md`](docs/user/install-linux-headless.md) |
-| Windows desktop | Local `watch`, single run | Python, uv, OpenSSH Client | [`docs/user/install-windows.md`](docs/user/install-windows.md) |
+| Linux desktop | udev auto-trigger, or manual `watch` | systemd; udev mode needs a logged-in session with automount | [`docs/user/en/install-linux-desktop.md`](docs/user/en/install-linux-desktop.md) |
+| Headless Linux server | udev + system-level mount | `/etc/fstab` or a systemd mount unit; no desktop session | [`docs/user/en/install-linux-headless.md`](docs/user/en/install-linux-headless.md) |
+| Windows desktop | Local `watch`, single run | Python, uv, OpenSSH Client | [`docs/user/en/install-windows.md`](docs/user/en/install-windows.md) |
 
 All three approaches require a prepared NAS and SSH setup first:
-[`docs/user/install-nas.md`](docs/user/install-nas.md).
+[`docs/user/en/install-nas.md`](docs/user/en/install-nas.md).
 
 ---
 
@@ -100,7 +100,7 @@ uv run nasphotosync inspect
 uv run nasphotosync watch
 ```
 
-See [`docs/user/configuration.md`](docs/user/configuration.md) for the complete
+See [`docs/user/en/configuration.md`](docs/user/en/configuration.md) for the complete
 set of configuration fields.
 
 ---
@@ -161,23 +161,23 @@ not imply future support:
 
 ### User documentation
 
-> English translations are being added under `docs/user/en/`. Until they are
-> complete, the Chinese pages are authoritative.
+> The Chinese documentation is the source of truth; the English pages are
+> translations of it.
 
 | Document | Contents |
 |---|---|
-| [`docs/user/README.md`](docs/user/README.md) | User entry point, scenario selection, glossary |
-| [`docs/user/install-nas.md`](docs/user/install-nas.md) | NAS, SSH keys and `known_hosts` |
-| [`docs/user/install-linux-desktop.md`](docs/user/install-linux-desktop.md) | Linux desktop install and usage |
-| [`docs/user/install-linux-headless.md`](docs/user/install-linux-headless.md) | Headless Linux install and usage |
-| [`docs/user/install-windows.md`](docs/user/install-windows.md) | Windows install and usage |
-| [`docs/user/configuration.md`](docs/user/configuration.md) | Configuration field reference |
-| [`docs/user/commands.md`](docs/user/commands.md) | Commands, options and exit codes |
-| [`docs/user/daily-use.md`](docs/user/daily-use.md) | Daily use, fast skip, logs, unmounting |
-| [`docs/user/notifications.md`](docs/user/notifications.md) | Sound and desktop notifications |
-| [`docs/user/ledger-and-recovery.md`](docs/user/ledger-and-recovery.md) | Ledger, cache, recovery, scheduled maintenance |
-| [`docs/user/supported-cards.md`](docs/user/supported-cards.md) | Which cards are accepted or rejected |
-| [`docs/user/troubleshooting.md`](docs/user/troubleshooting.md) | Troubleshooting and FAQ |
+| [`docs/user/en/README.md`](docs/user/en/README.md) | User entry point, scenario selection, glossary |
+| [`docs/user/en/install-nas.md`](docs/user/en/install-nas.md) | NAS, SSH keys and `known_hosts` |
+| [`docs/user/en/install-linux-desktop.md`](docs/user/en/install-linux-desktop.md) | Linux desktop install and usage |
+| [`docs/user/en/install-linux-headless.md`](docs/user/en/install-linux-headless.md) | Headless Linux install and usage |
+| [`docs/user/en/install-windows.md`](docs/user/en/install-windows.md) | Windows install and usage |
+| [`docs/user/en/configuration.md`](docs/user/en/configuration.md) | Configuration field reference |
+| [`docs/user/en/commands.md`](docs/user/en/commands.md) | Commands, options and exit codes |
+| [`docs/user/en/daily-use.md`](docs/user/en/daily-use.md) | Daily use, fast skip, logs, ejecting |
+| [`docs/user/en/notifications.md`](docs/user/en/notifications.md) | Sound and desktop notifications |
+| [`docs/user/en/ledger-and-recovery.md`](docs/user/en/ledger-and-recovery.md) | Ledger, cache, recovery, scheduled maintenance |
+| [`docs/user/en/supported-cards.md`](docs/user/en/supported-cards.md) | Which cards are accepted or rejected |
+| [`docs/user/en/troubleshooting.md`](docs/user/en/troubleshooting.md) | Troubleshooting and FAQ |
 
 ### Developer documentation
 
