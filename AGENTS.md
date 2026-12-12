@@ -1,0 +1,406 @@
+# SnapSync 项目指南（AGENTS.md）
+
+> 本文件面向在本仓库工作的 AI agent 和贡献者，说明项目背景、代码地图、
+> 必须遵守的规则和常见坑。
+>
+> 最后更新：2026-12-12
+>
+> 如果本文件与全局 `~/.config/opencode/AGENTS.md` 冲突，以本文件为准。
+> 特别注意：**本项目使用 Ruff，不使用 black / flake8 / isort 独立命令。**
+
+---
+
+## 1. 项目是什么
+
+SnapSync 把相机 SD 卡中的照片同步到 NAS：
+
+- 识别插入的存储卷，根据卡内 `DCIM` / DCF / JPG/RAW / EXIF 判断是否为相机卡；
+- 用 SHA-256 识别照片内容，避免重复上传；
+- 通过本地卡片清单和 NAS 账本元数据实现快速跳过；
+- 通过 SSH/SFTP 上传到 NAS；
+- 在 NAS 上维护只追加账本，记录「哪些内容已经处理过」；
+- 通过提示音、桌面通知、桌面卸载等反馈用户。
+
+支持场景：
+
+| 场景 | 触发方式 | 关键限制 |
+|---|---|---|
+| Linux 桌面 | udev 或手动 `watch` | udev 模式需要用户登录并自动挂载 |
+| Linux 无头 | udev | 需要 `/etc/fstab` 或 systemd mount 系统级挂载 |
+| Windows 桌面 | `watch` | 不自动触发、不自动卸载、不开机自启 |
+
+当前明确不支持：多卡队列/并发、PTP/MTP、Windows 安装包、图形界面。
+多卡队列只是设计草案，不能当成已实现行为。
+
+---
+
+## 2. 先读什么：信息地图
+
+| 想了解 | 去哪里看 |
+|---|---|
+| 用户安装、配置、命令、排障 | `docs/user/`，入口 `docs/user/README.md` |
+| 开发环境、常用命令、代码结构、扩展步骤 | `docs/dev/development.md` |
+| 包结构、依赖方向、运行时装配 | `docs/dev/architecture.md` |
+| 账本数据模型、删除/恢复、对账/审计 | `docs/dev/design/ledger-design.md` |
+| 快速跳过 L0/L1/L2、漏传边界 | `docs/dev/design/fast-skip-design.md` |
+| 相机卡识别、udev、卷枚举、`inspect` | `docs/dev/design/card-detection-design.md` |
+| `watch` 生命周期、锁、卸载、平台差异 | `docs/dev/design/watch-mode-design.md` |
+| 声音、通知、蜂鸣器降级链 | `docs/dev/design/audio-notification-design.md` |
+| 当前进度、待验收、质量指标 | `docs/dev/progress.md` |
+| Windows 实机回归 | `docs/dev/test-plans/windows-test-plan.md` |
+| 历史实施过程 | `docs/dev/archive/`，只用于追溯 |
+| 文档总索引和单一事实来源 | `docs/README.md` |
+
+推荐阅读顺序：
+
+```text
+AGENTS.md
+  → docs/dev/development.md
+  → docs/dev/architecture.md
+  → 按任务阅读 docs/dev/design/ 下对应设计
+  → 修改前先看 tests/ 中对应模块的测试
+```
+
+---
+
+## 3. 环境与常用命令
+
+- Python 3.14+；
+- 使用 `uv` 管理虚拟环境和依赖；
+- Linux 开发 udev 需要 systemd；只开发 `watch` 不需要 root；
+- Windows 开发 `watch` 需要系统 OpenSSH Client。
+
+```bash
+# 初始化
+uv sync
+pre-commit install
+
+# 运行
+uv run snapsync --help
+uv run snapsync inspect
+uv run snapsync watch
+uv run snapsync watch --dry-run
+
+# 测试
+uv run pytest
+uv run pytest tests/sync/test_pipeline.py -q
+uv run pytest -n auto
+uv run pytest --testmon
+
+# 类型检查
+uv run mypy src
+
+# 代码检查与格式化
+uv run ruff check .
+uv run ruff format --check .
+uv run ruff format .                # 自动格式化
+
+# 覆盖率门禁（先跑 pytest 生成 .coverage）
+uv run python scripts/check-coverage.py
+
+# 全部 pre-commit 检查
+uv run pre-commit run --all-files
+
+# 文档链接检查
+uv run pytest tests/test_docs_links.py -q --no-cov
+
+# 构建
+uv build
+```
+
+---
+
+## 4. 代码结构与依赖规则
+
+```text
+src/snapsync/
+├── app/             组合根：配置、日志、运行时装配、run/watch 入口
+├── cli/             参数解析、命令分发、输出、锁装饰器
+├── core/            无 I/O 模型与常量（PhotoFile、事件、结果、退出码）
+├── device/          相机卡识别、挂载点查找、卸载生命周期
+├── ledger/          NAS 账本客户端
+├── media/           EXIF、扫描、哈希、时区、重命名
+├── platforms/       操作系统差异（挂载、锁、声音、通知、会话、磁盘）
+├── remote/          SSH/SFTP 后端与上传器
+├── storage/         本地 SQLite、账本缓存、卡片清单
+└── sync/            同步流水线与各阶段
+```
+
+依赖方向：
+
+```text
+core
+  ↑
+platforms → core
+storage   → core
+remote    → core
+media     → core
+device    → media
+ledger    → core, remote, storage
+sync      → core, platforms, media, device, storage, remote, ledger
+app       → 以上全部（组合根）
+cli       → app, core
+```
+
+硬约束：
+
+- `core/` 不导入任何 `snapsync.*`；
+- `sync/` 不导入 `app/`；
+- `cli/` 只依赖 `app/` 和 `core/`，不直接依赖 `device/`、`ledger/`、
+  `platforms/`、`sync/`；
+- `media/` 不导入 `device/`；
+- `remote/`、`ledger/` 不导入 `media/`；
+- 只有 `app/runtime.py` 可以同时依赖所有组件并装配真实实现；
+- `sync/pipeline.py` 不创建配置、不初始化日志、不装配真实组件；
+- 包级不得有循环依赖。`tests/test_architecture.py` 会检查依赖方向和无环。
+
+新增平台差异时：
+
+- 放到 `platforms/`（或已有的 `platforms/mounts.py`、`cardid.py`）；
+- 不要在 `sync/` 里直接判断 `sys.platform`；
+- 不要在业务层直接 import `fcntl` / `msvcrt`，锁差异放 `platforms/locking.py`；
+- 测试用依赖注入和 monkeypatch，避免真实硬件、真实 NAS。
+
+---
+
+## 5. 代码规范与静态检查
+
+### 5.1 必须全部通过
+
+提交前必须通过：
+
+```bash
+uv run ruff check .
+uv run ruff format --check .
+uv run mypy src
+uv run python scripts/check-docstrings.py
+uv run pytest
+uv run python scripts/check-coverage.py
+uv run pre-commit run --all-files
+```
+
+其中 pre-commit 还包含：
+
+- trailing whitespace、end-of-file、YAML、merge conflict、大小写冲突、私钥检测；
+- shellcheck（`scripts/*.sh`，`-S warning`）；
+- pytest 和行/分支覆盖率检查。
+
+覆盖率门禁：
+
+- 总体行覆盖率 ≥ 99%；
+- 分支覆盖率 ≥ 99%；
+- `pyproject.toml` 中 `fail_under = 99`；
+- `scripts/check-coverage.py` 分别检查行/分支。
+
+不要用无意义测试堆覆盖率；未覆盖分支要么补真实用例，要么在设计中说明原因。
+
+### 5.2 格式与风格
+
+- 行宽 88，双引号，空格缩进，Python 3.14 语法；
+- import 排序由 Ruff 处理，`known-first-party = ["snapsync"]`；
+- 不手工模拟 black/flake8/isort；统一使用 `ruff check` / `ruff format`；
+- 命名遵循 PEP 8 / PEP 257；
+- 新增运行时依赖前先确认标准库无法解决，并说明理由；
+- 新依赖必须与项目 GPL-3.0-or-later 兼容，并同步更新 `uv.lock`。
+
+### 5.3 类型注解
+
+- `mypy` 使用 `strict = true`；
+- 所有函数参数和返回值必须有类型注解；
+- 不使用隐式 Optional；
+- 避免无必要的 `# type: ignore`；确需使用时说明原因；
+- 测试代码允许不写完整注解（`tests.*` override），但生产代码不允许。
+
+### 5.4 docstrings 与注释
+
+- **所有模块、类、函数和方法必须有中文 docstring**，包括 `__init__`、
+  `__enter__/__exit__` 等 dunder 和内部嵌套函数；
+- docstring 说明功能、参数、返回值、异常和复杂边界；
+- 复杂逻辑必须有中文行内注释，解释「为什么」而不是重复代码；
+- 覆盖率由 `scripts/check-docstrings.py` 按 AST 强制检查，当前为 100%；
+- 修改 `src/snapsync/` 后必须运行：
+
+  ```bash
+  uv run python scripts/check-docstrings.py
+  ```
+
+### 5.5 日志、错误与反馈
+
+- 用户可见日志使用中文，包含足够上下文（设备、挂载点、照片数、失败原因）；
+- 不记录 GPS 坐标、私钥、密码等敏感信息；
+- 同步异常必须转换为 `SyncResult`，不能让异常穿透到 CLI；
+- 声音/通知失败只记录日志，不得影响同步结果或退出码；
+- 非相机卡、普通 U 盘按良性跳过处理：不访问 NAS、不响铃、不通知；
+- 退出码约定见 `docs/user/commands.md`，不要随意改变。
+
+---
+
+## 6. 测试规则
+
+- 测试目录镜像源码包：`tests/app/`、`tests/cli/`、`tests/sync/` 等；
+- 测试文件命名 `test_*.py`，测试函数 `test_*`；
+- 优先用依赖注入、工厂和 fake 替代真实硬件/NAS；
+- 单元测试中不要访问真实 SD 卡、真实 NAS、真实桌面会话；
+- 平台相关分支用 monkeypatch/参数注入覆盖，必要时 `pytest.skip`；
+- 真实硬件验收放在 `docs/dev/test-plans/` 和对应设计文档的验收章节；
+- 修改同步流水线时，至少覆盖成功、失败、良性跳过、锁冲突等路径；
+- 修改配置解析时，覆盖默认值、合法值、非法值回退和旧配置合并；
+- 修改 CLI 时，覆盖参数解析、退出码和关键输出。
+
+常用定向命令：
+
+```bash
+uv run pytest tests/app/test_config.py -q
+uv run pytest tests/sync/ -q
+uv run pytest tests/integration/test_scripts.py -q
+```
+
+---
+
+## 7. 按改动类型的固定动作
+
+### 7.1 新增/修改配置字段
+
+1. `src/snapsync/app/config_defaults.py` 增加默认值；
+2. 需要校验时更新 `app/config.py` / `config_parsers.py` / `config_models.py`；
+3. 更新 `docs/user/configuration.md` 的字段说明、默认值和适用平台；
+4. 在 `tests/app/test_config.py` 或 `test_config_edge.py` 增加测试；
+5. 检查旧配置深度合并和非法值回退。
+
+### 7.2 新增/修改 CLI 命令或参数
+
+1. `src/snapsync/cli/parser.py` 注册子命令和参数；
+2. 在 `cli/commands/` 对应域模块实现 `cmd_xxx(args)`；
+3. 需要串行化时使用 `@_locked` 或 `operation_lock`；
+4. 更新 `docs/user/commands.md`；
+5. 在 `tests/cli/` 增加参数和退出码测试。
+
+### 7.3 修改平台行为
+
+- Linux udev / systemd / 挂载：同时检查 `scripts/`、`platforms/mounts.py`、
+  `device/` 和 `docs/user/install-linux-*.md`；
+- Windows 行为：检查 `platforms/` 分支、`docs/user/install-windows.md` 和
+  `docs/dev/test-plans/windows-test-plan.md`；
+- 修改部署脚本后运行 `tests/integration/test_scripts.py`，确保 shellcheck、
+  systemd/udev 语法和安装/卸载冒烟通过。
+
+### 7.4 修改账本/恢复语义
+
+- 先读 `docs/dev/design/ledger-design.md`；
+- 保持核心不变量：NAS 账本是唯一真相，本地缓存可重建，删除照片不自动重传；
+- 不删除或重写已有账本事件，只追加新事件；
+- 不把 GPS 写入账本或日志；
+- 同步更新 `docs/user/ledger-and-recovery.md` 和设计文档。
+
+### 7.5 修改文档
+
+- 用户可见文档放 `docs/user/`；
+- 开发/设计文档放 `docs/dev/`；
+- 设计放 `docs/dev/design/`，实机验收放 `docs/dev/test-plans/`，
+  历史过程放 `docs/dev/archive/`；
+- 新文档必须加入 `docs/README.md` 对应地图，并在 `docs/user/README.md` 或
+  `docs/dev/README.md` 中建立入口；
+- 文档标题下保留元数据：文档类型、状态、最后更新；
+- 使用相对链接，不写死仓库绝对路径；
+- 修改后运行：
+
+  ```bash
+  uv run pytest tests/test_docs_links.py -q --no-cov
+  ```
+
+---
+
+## 8. 文档组织与单一事实来源
+
+- 根 `README.md` 只做项目门面、平台选择和入口，不放完整配置/FAQ；
+- `docs/user/` 面向用户，不解释内部算法；
+- `docs/dev/` 面向开发者，不复制完整用户配置表和命令清单；
+- 每个事实只有一个权威来源，具体见 `docs/README.md` 第 5 节；
+- 用户可见行为变化：更新 `docs/user/` 对应文档；
+- 开发流程/扩展方式变化：更新 `docs/dev/development.md`；
+- 数据格式/算法/恢复语义变化：更新对应设计文档；
+- 验收结论变化：更新设计文档验收章节、`progress.md` 或 test plan。
+
+---
+
+## 9. Git 提交规则
+
+- 使用约定式提交：`type(scope): 中文摘要`；
+- 常用 type：`feat`、`fix`、`refactor`、`test`、`docs`、`perf`、`chore`；
+- 摘要简洁，正文用中文列出关键变更和验证结果；
+- 一次提交只做一个连贯主题，不把无关重构、文档、格式化混在一起；
+- 完成较多修改并确认检查通过后，可以做一次 commit；
+- **禁止 `git push`**；
+- 不要改写已有提交历史，不运行 `git reset --hard`、`git clean -fd` 等
+  可能删除用户未提交改动的命令；
+- 不要使用 `git commit --no-verify` 跳过 hooks；
+- pre-commit 可能自动修复 EOF/格式问题，失败后重新 `git add` 再提交；
+- 提交前检查 `git status`，不要提交 `.venv/`、`dist/`、`htmlcov/`、
+  `.coverage`、日志、数据库、密钥、个人配置。
+
+示例：
+
+```text
+docs: 重构用户与开发文档体系
+fix: 修复 udev 挂载点重试超时
+test: 补齐快速跳过边界用例
+refactor: 收敛配置解析与运行时装配
+```
+
+---
+
+## 10. 安全与数据红线
+
+- 不关闭 `StrictHostKeyChecking`，不把密码写进配置；
+- 不提交私钥、`known_hosts` 中的敏感内容、真实 NAS 地址或个人路径；
+- 不删除 NAS 账本、本地 `outbox_dir` 或用户照片；
+- 未经用户明确同意，不要运行 `sudo`、`scripts/install-udev.sh`、
+  `scripts/install-timers.sh`、`scripts/uninstall-*.sh`，不要修改 `/etc/fstab`、
+  udev/systemd 规则或挂载/卸载真实设备；
+- 不在真实 SD 卡/NAS 上做破坏性实验；需要实机验证时先说明步骤和风险；
+- 账本不记录 GPS；日志不输出 GPS 坐标；
+- 普通 U 盘必须保持「不访问 NAS、不响铃、不通知」；
+- 多卡并发未实现，不要擅自引入队列或并发上传；
+- Windows 不自动卸载、不开机自启、不支持 PTP/MTP，不要写成已支持。
+
+---
+
+## 11. 常见坑
+
+- 全局指南提到 black/flake8，但本项目统一用 Ruff；不要运行或新增 black/flake8 配置；
+- `performance.parallel_uploads` 是保留字段，当前 SFTP 批量模式忽略；
+- 旧配置 `audio` 段已移除，使用 `sound` 和 `notifications`；
+- `database.path` 和 `manifest_path` 是缓存，不是真相来源；`ledger.outbox_dir` 不能随意删；
+- `snapsync` 无子命令时等价于 `sync`，不是 `watch`；
+- `watch` 是单次模式，不会常驻；udev 模式需要卡已挂载；
+- 修改文档后必须跑链接检查，移动文件后要修所有相对链接和 service/script 中的路径；
+- pre-commit 的 end-of-file-fixer 会修改文件，提交失败时重新 add 即可。
+
+---
+
+## 12. Agent 工作流建议
+
+1. 先读本文件和相关设计/测试，不要直接改代码；
+2. 用 `git status` / `git diff` 确认工作区，避免覆盖用户未提交的改动；
+3. 先写测试或明确验证方式；
+4. 按分层放置代码，保持依赖方向；
+5. 跑定向测试，再跑全量门禁；
+6. 同步文档；
+7. 检查 diff，按约定式提交做一次 commit；
+8. 不 push，等待用户确认。
+
+---
+
+## 13. 完成定义（DoD）
+
+- [ ] 功能/修复符合现有设计和分层；
+- [ ] 新增/修改代码有类型注解和中文 docstring；
+- [ ] `scripts/check-docstrings.py` 通过（模块/类/函数 100%）；
+- [ ] 定向测试和全量测试通过；
+- [ ] 行/分支覆盖率均 ≥ 99%；
+- [ ] ruff check / ruff format --check / mypy src 通过；
+- [ ] pre-commit 全部通过；
+- [ ] 用户文档和开发文档已同步；
+- [ ] 文档链接检查通过；
+- [ ] 没有提交密钥、日志、数据库或生成物；
+- [ ] 提交信息符合约定式提交，且没有 push。

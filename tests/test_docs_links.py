@@ -14,7 +14,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-MARKDOWN_ROOTS = (REPO_ROOT / "README.md", REPO_ROOT / "docs")
+MARKDOWN_ROOTS = (REPO_ROOT / "README.md", REPO_ROOT / "AGENTS.md", REPO_ROOT / "docs")
 
 # Markdown 行内链接：[文字](目标 "可选标题")
 LINK_RE = re.compile(r"\[[^\]]*\]\((?P<target>[^)\s]+)(?:\s+\"[^\"]*\")?\)")
