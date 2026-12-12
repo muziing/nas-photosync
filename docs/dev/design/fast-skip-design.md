@@ -4,10 +4,10 @@
 > 状态：已实现（Linux、Windows 均已实机验证）
 > 最后更新：2026-12-11
 > 相关文档：
-> [`README.md`](../README.md)（用户命令与配置）、
-> [`docs/README.md`](README.md)（文档索引）、
-> [`docs/development.md`](development.md)（开发手册）、
-> [`docs/ledger-design.md`](ledger-design.md)
+> [`docs/user/README.md`](../../user/README.md)（用户文档入口）、
+> [`docs/README.md`](../../README.md)（文档索引）、
+> [`development.md`](../development.md)（开发手册）、
+> [`ledger-design.md`](ledger-design.md)
 
 ---
 
@@ -405,7 +405,7 @@ P_miss ≈ p_name × p_size × p_time
 
 - Windows 实机验证（2026-12-11）：真实卡 1790 张，二次运行 L0 命中 1790，
   候选 0，滚动校验 50 张一致；见
-  [`docs/watch-mode-design.md`](watch-mode-design.md) 第 14.2.1 节。
+  [`watch-mode-design.md`](watch-mode-design.md) 第 14.2.1 节。
 
 仍待补充：
 

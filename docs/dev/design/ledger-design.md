@@ -6,10 +6,10 @@
 > 适用范围：NAS 端账本、本地缓存、删除语义、重建/审计、多机扩展、一次性迁移
 >
 > 相关文档：
-> [`README.md`](../README.md)（用户命令与配置）、
-> [`docs/README.md`](README.md)（文档索引）、
-> [`docs/development.md`](development.md)（开发手册）、
-> [`docs/fast-skip-design.md`](fast-skip-design.md)
+> [`docs/user/README.md`](../../user/README.md)（用户文档入口）、
+> [`docs/README.md`](../../README.md)（文档索引）、
+> [`development.md`](../development.md)（开发手册）、
+> [`fast-skip-design.md`](fast-skip-design.md)
 >
 > 本文从问题出发说明 SnapSync 的数据模型和运行流程。阅读本文不需要先读代码；
 > 涉及代码时只给出模块名和职责，便于继续查找实现。实现路径以当前
@@ -735,7 +735,7 @@ snapsync ledger import --from-nas
 ### 11.1 命令
 
 用户命令、参数和退出码以
-[`README.md`](../README.md) 的“使用方法”和“账本、缓存与恢复”为准。
+[`docs/user/daily-use.md`](../../user/daily-use.md) 和 [`docs/user/ledger-and-recovery.md`](../../user/ledger-and-recovery.md)为准。
 与账本直接相关的命令包括：
 
 - `snapsync status`：推送 outbox、拉取账本并显示缓存状态；
@@ -755,14 +755,14 @@ ExecStart=/path/to/SnapSync/.venv/bin/python -m snapsync sync %i
 
 `python -m snapsync` 会把 CLI 返回码通过 `SystemExit` 传给 systemd/udev，
 失败不会被伪装成成功。命令实现位置和新增命令步骤见
-[`docs/development.md`](development.md) 第 6 节。
+[`development.md`](../development.md) 第 6 节。
 
 ### 11.2 配置
 
 字段的完整示例、默认值和用户说明以
-[`README.md`](../README.md) 的“配置”一节为准；实现侧的默认值、深度合并、
+[`docs/user/configuration.md`](../../user/configuration.md)为准；实现侧的默认值、深度合并、
 路径派生和校验规则见
-[`docs/development.md`](development.md) 第 5 节。
+[`development.md`](../development.md) 第 5 节。
 
 与账本语义直接相关的字段：
 
@@ -796,7 +796,7 @@ ExecStart=/path/to/SnapSync/.venv/bin/python -m snapsync sync %i
 两个 timer 都使用 `Persistent=true`，机器关机错过时间后会在开机后补跑；同时设置随机延迟，避免与其他任务同时启动。
 
 安装、卸载、查看日志和手动触发的具体命令见
-[`README.md`](../README.md) 的“定时维护”一节。
+[`docs/user/ledger-and-recovery.md`](../../user/ledger-and-recovery.md) 的“定时维护”一节。
 
 设计上的关键点：定时任务和插卡同步共用本地 `flock`。同步遇到其他任务时
 快速失败，维护任务等待同步结束，避免与上传争抢 I/O。

@@ -165,5 +165,5 @@ $HostKeyPattern = if ($NasPort -eq 22) {
 }
 Write-Host "  2. 确认主机密钥: ssh-keygen -F `"$HostKeyPattern`" -f `"$KnownHosts`""
 Write-Host "  3. 运行自动化检查: powershell -ExecutionPolicy Bypass -File scripts\windows\run-win-smoke.ps1 -TestRoot `"$TestRoot`""
-Write-Host "  4. 按 docs\windows-test-plan.md 逐项执行实机验收"
+Write-Host "  4. 按 docs\dev\test-plans\windows-test-plan.md 逐项执行实机验收"
 Write-Host ''

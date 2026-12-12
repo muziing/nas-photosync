@@ -1,0 +1,87 @@
+# SnapSync 用户文档
+
+> 文档类型：用户文档入口
+> 状态：当前
+> 读者：使用 SnapSync 同步相机照片的用户
+> 最后更新：2026-12-12
+
+SnapSync 把相机 SD 卡中的照片自动同步到 NAS。它会识别插入的相机卡、
+跳过已经上传过的照片，把新照片上传到 NAS，并在 NAS 上维护只追加账本，
+避免重复上传。
+
+本页帮助你按自己的场景和任务找到对应文档。
+
+---
+
+## 先选运行场景
+
+| 你的环境 | 推荐方式 | 安装文档 |
+|---|---|---|
+| Linux 桌面，想插卡后自动同步 | udev 自动触发 | [`install-linux-desktop.md`](install-linux-desktop.md) |
+| Linux 桌面，偶尔使用，不想装 systemd 服务 | 本地 `watch` 模式 | [`install-linux-desktop.md`](install-linux-desktop.md) |
+| Linux 无头服务器 / NAS 主机 | udev + 系统级挂载 | [`install-linux-headless.md`](install-linux-headless.md) |
+| Windows 桌面 | 本地 `watch` 模式（单次运行） | [`install-windows.md`](install-windows.md) |
+
+三种场景的共同点是：照片最终都会上传到 NAS；区别在于**卡片如何挂载**、
+**同步如何触发**、**声音和通知是否可用**以及**是否支持自动卸载**。
+
+---
+
+## 按任务查文档
+
+| 我想…… | 看这里 |
+|---|---|
+| 准备 NAS 账号、SSH 密钥和 `known_hosts` | [`install-nas.md`](install-nas.md) |
+| 在自己的平台上完成安装和第一次同步 | 上表中的平台文档 |
+| 看懂配置文件里的每个字段 | [`configuration.md`](configuration.md) |
+| 查询命令、参数和退出码 | [`commands.md`](commands.md) |
+| 了解日常同步、快速跳过、日志和卸载 | [`daily-use.md`](daily-use.md) |
+| 配置声音提示和桌面通知 | [`notifications.md`](notifications.md) |
+| 理解账本、缓存、恢复、对账和定时维护 | [`ledger-and-recovery.md`](ledger-and-recovery.md) |
+| 判断某张卡或某个 U 盘会不会被识别 | [`supported-cards.md`](supported-cards.md) |
+| 排查「插卡没反应」「连不上 NAS」等问题 | [`troubleshooting.md`](troubleshooting.md) |
+
+---
+
+## 一次同步发生了什么
+
+从用户视角，一次同步只有四步：
+
+1. 插入相机 SD 卡（内置读卡器或任意 USB 读卡器）；
+2. SnapSync 识别卡内容，筛选新照片；
+3. 新照片上传到 NAS，并在 NAS 账本中登记；
+4. 播放提示音、发送桌面通知，并按配置决定是否卸载 SD 卡。
+
+内部流程（挂载点解析、快速跳过、本地缓存、账本写入）属于开发文档范围，
+需要时从 [`../dev/README.md`](../dev/README.md) 进入。
+
+---
+
+## 当前限制
+
+- **单卡**：当前版本不支持多卡队列或并发处理。已有任务运行时，新任务会跳过或报错；
+- **不支持 PTP/MTP**：只支持以磁盘形式挂载的读卡器，不直接连接相机；
+- **Windows 只支持 `watch`**：不提供自动触发、自动卸载和开机自启；
+- **没有图形界面**：通过命令行、systemd 服务和桌面通知使用；
+- **当前没有独立安装包**：从源码目录运行，需要 Python 3.14+ 和 uv。
+
+---
+
+## 术语速查
+
+| 术语 | 含义 |
+|---|---|
+| 相机卡 | 根目录有 `DCIM`、内部符合 DCF 结构、含 JPG/RAW 照片的存储卡 |
+| 快速跳过 | 根据本地清单和账本元数据跳过已上传照片，避免重复读取整张卡 |
+| 账本 | NAS 上的只追加记录，保存「哪些内容已经处理过」；这是唯一真相 |
+| 本地缓存 | 本地 SQLite 数据库和卡片清单，可删除重建，不承担真相来源 |
+| trusted / candidate | 快速跳过流程中「已信任、无需完整哈希」和「需要完整哈希」的照片 |
+| 卸载 | 同步结束后按策略把 SD 卡从系统挂载点卸下 |
+
+---
+
+## 下一步
+
+- 第一次使用：先读 [`install-nas.md`](install-nas.md)，再进入你的平台安装文档；
+- 已经安装完成：直接看 [`daily-use.md`](daily-use.md) 和 [`configuration.md`](configuration.md)；
+- 遇到问题：先看 [`troubleshooting.md`](troubleshooting.md)。

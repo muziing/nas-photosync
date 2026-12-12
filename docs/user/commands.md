@@ -1,0 +1,322 @@
+# 命令参考
+
+> 文档类型：命令参考
+> 状态：当前
+> 适用平台：Linux / Windows
+> 最后更新：2026-12-12
+
+SnapSync 的命令入口是 `snapsync`。在源码目录中可以用 `uv run snapsync ...`
+运行，也可以在激活虚拟环境后直接运行 `snapsync ...`。
+
+```bash
+cd /path/to/SnapSync
+uv run snapsync --help
+```
+
+没有子命令时等价于 `sync`：
+
+```bash
+uv run snapsync          # 等价于 snapsync sync
+```
+
+---
+
+## 1. 全局参数
+
+| 参数 | 说明 |
+|---|---|
+| `--config PATH` | 指定配置文件；默认 `~/.config/snapsync/config.yaml` |
+
+`--config` 对 `watch` 可以放在子命令之前或之后，其他命令放在子命令之前：
+
+```bash
+snapsync --config ~/snapsync.yaml status
+snapsync --config ~/snapsync.yaml watch
+snapsync watch --config ~/snapsync.yaml
+```
+
+---
+
+## 2. `sync`：同步一次
+
+```bash
+snapsync sync [DEVICE] [选项]
+snapsync [选项]              # 等价于 sync
+```
+
+不指定设备时自动枚举候选卷并识别相机卡。
+
+| 参数 | 说明 |
+|---|---|
+| `DEVICE` | 设备名称，如 `sda1`、`mmcblk0p1` |
+| `--mount-point PATH` | 显式指定挂载点，跳过卷枚举 |
+| `--full-hash` | 强制对所有照片计算完整 SHA-256 |
+| `--no-fast-path` | 等价于 `--full-hash` |
+| `--verify-sample N` | 本次滚动校验的 trusted 照片数量，0 表示关闭 |
+| `--dry-run` | 只扫描和分类，不哈希、不上传、不写清单 |
+
+示例：
+
+```bash
+# 自动识别
+snapsync sync
+
+# 指定设备
+snapsync sync sda1
+
+# 指定挂载点
+snapsync sync --mount-point /media/user/SD_CARD
+snapsync sync --mount-point E:\
+
+# 全量哈希 / 滚动校验 / 只扫描
+snapsync sync --full-hash
+snapsync sync --verify-sample 200
+snapsync sync --dry-run
+```
+
+`--mount-point` 与 `DEVICE` 不能同时指定。
+
+---
+
+## 3. `watch`：等待一张卡并同步一次
+
+```bash
+snapsync watch [选项]
+```
+
+| 参数 | 说明 |
+|---|---|
+| `--timeout SEC` | 等待超时；0 表示无限；默认使用 `watch.timeout_sec` |
+| `--interval SEC` | 轮询间隔；默认使用 `watch.poll_interval_sec` |
+| `--mount-point PATH` | 只检查指定挂载点，不做平台枚举 |
+| `--no-eject` | 本次运行不卸载 SD 卡 |
+| `--full-hash` | 强制完整 SHA-256 |
+| `--no-fast-path` | 等价于 `--full-hash` |
+| `--verify-sample N` | 本次滚动校验数量 |
+| `--dry-run` | 只扫描和分类，不哈希、不上传、不写清单 |
+| `--config PATH` | 配置文件，可放在 `watch` 前或后 |
+
+示例：
+
+```bash
+snapsync watch
+snapsync watch --timeout 600
+snapsync watch --mount-point /media/user/SD_CARD
+snapsync watch --mount-point E:\
+snapsync watch --no-eject
+snapsync watch --dry-run
+```
+
+行为要点：
+
+- 空闲等待不持有操作锁；
+- 真正同步时使用本地锁；锁被占用时退出码 1；
+- 只同步一次，完成后退出；
+- 多张有效卡只处理路径排序第一张。
+
+---
+
+## 4. `inspect`：只读识别诊断
+
+```bash
+snapsync inspect [PATH] [--json] [--verbose]
+```
+
+不访问 NAS、不上传、不写数据库。
+
+| 参数 | 说明 |
+|---|---|
+| `PATH` | 挂载点或盘符；不指定则枚举候选卷 |
+| `--json` | 输出机器可读 JSON |
+| `--verbose` | 输出更多诊断信息，如卡片标识 |
+
+示例：
+
+```bash
+snapsync inspect
+snapsync inspect /media/user/SD_CARD
+snapsync inspect E:\
+snapsync inspect --json
+snapsync inspect /media/user/SD_CARD --json --verbose
+```
+
+输出会给出 strict / balanced / manual 三种识别结果和拒绝原因。
+
+---
+
+## 5. `status`：查看账本状态
+
+```bash
+snapsync status
+```
+
+会先推送本地 outbox、拉取 NAS 账本，然后打印：
+
+- `total`、`processed`、`forgotten`；
+- `present`、`missing`、`unknown_presence`；
+- 段数量；
+- 最近 10 条记录。
+
+需要 NAS 可达且 `known_hosts` 中有主机密钥。
+
+---
+
+## 6. `ledger`：账本操作
+
+### `ledger pull`
+
+```bash
+snapsync ledger pull [--force]
+```
+
+拉取 NAS 账本到本地镜像，并推送本地 outbox。`--force` 会重新下载所有远端段，
+用于修复本地镜像。
+
+### `ledger import`
+
+```bash
+snapsync ledger import --from-nas
+```
+
+扫描 NAS 上已有照片，生成 `adopted` 事件，把现有照片纳入账本。适合首次接管
+一个已有照片目录。
+
+### `ledger export`
+
+```bash
+snapsync ledger export --out FILE
+```
+
+把本地账本镜像的所有 `.jsonl` 段合并导出到一个文件，便于备份或分析。
+
+---
+
+## 7. `rebuild`：从本地镜像重建缓存
+
+```bash
+snapsync rebuild
+```
+
+从本地账本镜像回放并重建 SQLite 缓存，然后尝试从 NAS 拉取最新段并校验远端
+文件。即使远端不可达，本地回放仍会执行。
+
+---
+
+## 8. `reconcile`：目录对账
+
+```bash
+snapsync reconcile
+```
+
+扫描 NAS 照片目录，更新本地缓存中的 `present` / `missing` 状态。只列目录，
+不读取文件内容，适合每天运行。
+
+---
+
+## 9. `audit`：账本审计
+
+```bash
+snapsync audit [--hash] [--adopt]
+```
+
+| 参数 | 说明 |
+|---|---|
+| 无参数 | 列出账本段和状态 |
+| `--hash` | 在 NAS 上计算全部照片 SHA-256，检查缺失、内容变化和未登记文件 |
+| `--adopt` | 采纳 NAS 上未登记的文件（通常与 `--hash` 一起用） |
+
+示例：
+
+```bash
+snapsync audit
+snapsync audit --hash
+snapsync audit --hash --adopt
+```
+
+---
+
+## 10. `restore`：允许重新上传
+
+```bash
+snapsync restore HASH
+snapsync restore --missing --yes
+```
+
+| 参数 | 说明 |
+|---|---|
+| `HASH` | 要恢复的 SHA-256 |
+| `--missing` | 恢复所有 `present=0` 的照片 |
+| `--yes` | 批量恢复确认 |
+
+写入 `forgotten` 事件后，下一次同步会允许该内容重新上传。
+
+---
+
+## 11. `ignore`：忽略照片
+
+```bash
+snapsync ignore HASH
+snapsync ignore --path FILE
+```
+
+| 参数 | 说明 |
+|---|---|
+| `HASH` | 要忽略的 SHA-256 |
+| `--path FILE` | 对本地文件计算 SHA-256 后忽略 |
+
+忽略后该内容不会再次上传。
+
+---
+
+## 12. 退出码
+
+### `sync` / `watch`
+
+| 退出码 | 含义 |
+|---|---|
+| 0 | 同步完成；包括无新照片、空卡、udev 下的良性跳过 |
+| 1 | 同步失败，或锁被占用 |
+| 2 | `watch` 的参数/配置/环境错误（如缺少 OpenSSH 命令） |
+| 3 | `watch --timeout` 到期 |
+| 130 | 用户按下 Ctrl+C |
+
+### `inspect`
+
+| 退出码 | 含义 |
+|---|---|
+| 0 | 至少有一个卷被识别为相机卡 |
+| 1 | 没有识别到相机卡 |
+| 2 | 路径不存在或配置加载失败 |
+
+### 维护命令
+
+`status`、`ledger`、`rebuild`、`reconcile`、`audit`、`restore`、`ignore`
+通常返回：
+
+| 退出码 | 含义 |
+|---|---|
+| 0 | 成功 |
+| 1 | 锁被占用、NAS 不可达、`known_hosts` 缺少主机密钥等运行失败 |
+| 2 | 参数错误 |
+
+---
+
+## 13. 锁与并发
+
+- `sync` 使用非阻塞锁：udev 触发遇到其他任务会良性跳过并返回 0；手动运行
+  返回 1；
+- `watch` 只在真正同步时加锁；
+- 维护命令使用阻塞锁，会等待当前同步结束后执行；
+- 当前版本不支持多卡并发或队列。
+
+---
+
+## 14. 日志
+
+- `watch` 和手动 `sync` 写入 `logging.file`；
+- udev 和 systemd timer 同时写入 journal。
+
+```bash
+tail -f ~/.local/share/snapsync/logs/snapsync.log
+sudo journalctl -u snapsync-trigger@* -f
+```

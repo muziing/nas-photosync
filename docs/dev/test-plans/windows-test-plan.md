@@ -10,14 +10,14 @@
 > 结果见第 8 节。2026-12-06 的历史验收仅作参考，不再代表当前版本。
 >
 > Linux 侧验证结果见
-> [`docs/card-detection-design.md`](card-detection-design.md) 第 18 节。
+> [`card-detection-design.md`](../design/card-detection-design.md) 第 18 节。
 >
 > 适用范围：Windows 10/11，Python 3.14+，uv，系统 OpenSSH Client。
 > 目标：在不影响生产照片和账本的前提下，完成 `snapsync watch` 的 Windows
 > 实机回归，并把结果记录到本文第 8 节和
-> [`docs/watch-mode-design.md`](watch-mode-design.md) 第 14.2.1 节。
+> [`watch-mode-design.md`](../design/watch-mode-design.md) 第 14.2.1 节。
 > 历史实施过程见
-> [`docs/archive/watch-mode-tracking.md`](archive/watch-mode-tracking.md)。
+> [`archive/watch-mode-tracking.md`](../archive/watch-mode-tracking.md)。
 > 相关模板：`scripts/windows/config.win-e2e.example.yaml`、
 > `scripts/windows/setup-win-e2e.ps1`、`scripts/windows/run-win-smoke.ps1`。
 
@@ -60,7 +60,7 @@
 | R-13 | Ctrl+C | 退出 130，不发送通知 | §6.3 | [x] 通过（12-11）：用户手动按键，退出 130，日志“用户中断”，无通知 |
 | R-14 | 操作锁冲突 | 非阻塞场景退出 1，输出 WARNING | §6.11 | [x] 通过（12-11）：WARNING + 退出 1 |
 | R-15 | 不自动卸载 | 同步结束后盘符仍存在 | §6.8 | [x] 通过（12-11）：真实卡同步后 `E:` 仍存在，日志记录“配置禁止同步后卸载” |
-| R-16 | 退出码 | 0/1/2/3/130 与 README 一致 | §7 | [x] 通过（12-11）：0/1/2/3/130 均实测 |
+| R-16 | 退出码 | 0/1/2/3/130 与 `docs/user/commands.md` 一致 | §7 | [x] 通过（12-11）：0/1/2/3/130 均实测 |
 
 ### 0.4 同步、账本与缓存
 
@@ -591,7 +591,7 @@ $LASTEXITCODE
 ## 8. 结果记录模板
 
 在本文逐项记录，并把结论同步到
-[`docs/watch-mode-design.md`](watch-mode-design.md) 第 14.2.1 节：
+[`watch-mode-design.md`](../design/watch-mode-design.md) 第 14.2.1 节：
 
 | 编号 | 场景 | 实际命令 | 预期 | 实际结果 | 结论 |
 |---|---|---|---|---|---|
@@ -711,7 +711,7 @@ Python 3.14.10 上复核：
 5. 空卡、普通 U 盘、锁冲突、不自动卸载、自动盘符枚举符合预期；
 6. 日志无平台相关 Traceback；
 7. 结果已写入本文第 8 节，并同步到
-   [`docs/watch-mode-design.md`](watch-mode-design.md) 第 14.2.1 节。
+   [`watch-mode-design.md`](../design/watch-mode-design.md) 第 14.2.1 节。
 
 2026-12-11 判定：1–7 项均满足（R-06 固定盘读卡器不在最低条件内，标为
 BLOCKED）；本轮回归结论为 `DONE`。

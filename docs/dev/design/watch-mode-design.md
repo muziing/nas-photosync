@@ -2,7 +2,7 @@
 
 > 文档类型：功能设计
 > 状态：当前 `watch` 设计；相机卡识别细节以
-> [`docs/card-detection-design.md`](card-detection-design.md) 为准。
+> [`card-detection-design.md`](card-detection-design.md) 为准。
 > Windows 已于 2026-12-11 完成当前版本实机回归（见 14.2.1）。
 > 最后更新：2026-12-11
 > 适用平台：普通 Linux 桌面、Windows 10/11
@@ -10,18 +10,18 @@
 > 本文只描述 `watch` 的生命周期、CLI、锁、卸载和平台差异。DCF/EXIF 识别
 > 规则、容量检查、`sd_card`、`watch.mount_roots`、
 > `watch.include_fixed_drives` 等已由
-> [`docs/card-detection-design.md`](card-detection-design.md) 取代，本文
+> [`card-detection-design.md`](card-detection-design.md) 取代，本文
 > 不再重复。
 >
 > 相关文档：
-> [`README.md`](../README.md)（用户安装与使用）、
-> [`docs/README.md`](README.md)（文档索引）、
-> [`docs/development.md`](development.md)（开发手册）、
-> [`docs/card-detection-design.md`](card-detection-design.md)、
-> [`docs/audio-notification-design.md`](audio-notification-design.md)（声音与通知设计）、
-> [`docs/windows-test-plan.md`](windows-test-plan.md)、
-> [`docs/archive/watch-mode-tracking.md`](archive/watch-mode-tracking.md)、
-> [`docs/ledger-design.md`](ledger-design.md)
+> [`docs/user/README.md`](../../user/README.md)（用户文档入口）、
+> [`docs/README.md`](../../README.md)（文档索引）、
+> [`development.md`](../development.md)（开发手册）、
+> [`card-detection-design.md`](card-detection-design.md)、
+> [`audio-notification-design.md`](audio-notification-design.md)（声音与通知设计）、
+> [`windows-test-plan.md`](../test-plans/windows-test-plan.md)、
+> [`archive/watch-mode-tracking.md`](../archive/watch-mode-tracking.md)、
+> [`ledger-design.md`](ledger-design.md)
 
 ---
 
@@ -351,7 +351,7 @@ BusType 读取失败时，固定盘不进入候选；用户可改用 `--mount-po
 ### 8.3 触发判定
 
 本节只保留 `watch` 的触发摘要，完整规则见
-[`docs/card-detection-design.md`](card-detection-design.md) 第 4 节。
+[`card-detection-design.md`](card-detection-design.md) 第 4 节。
 
 有效相机卡必须满足：
 
@@ -595,7 +595,7 @@ W-15 补充确认：
 
 ### 14.2.1 Windows 实机回归（2026-12-11，当前版本）
 
-按 [`docs/windows-test-plan.md`](windows-test-plan.md) 第 0 节 R-01–R-36 执行。
+按 [`windows-test-plan.md`](../test-plans/windows-test-plan.md) 第 0 节 R-01–R-36 执行。
 结论：除 R-06（固定盘读卡器，无硬件，BLOCKED）外全部通过。逐项命令与
 证据见该文档第 8 节。
 
@@ -630,8 +630,8 @@ W-15 补充确认：
   （1772 JPG + 18 NEF）/ 15.9 GiB；NAS 为局域网 SSH（非默认端口）；
 - 测试配置、缓存、日志、账本均位于独立测试目录，NAS 使用隔离目录。
 
-详细命令与记录见 [`docs/windows-test-plan.md`](windows-test-plan.md) 和
-[`docs/archive/watch-mode-tracking.md`](archive/watch-mode-tracking.md)。
+详细命令与记录见 [`windows-test-plan.md`](../test-plans/windows-test-plan.md) 和
+[`archive/watch-mode-tracking.md`](../archive/watch-mode-tracking.md)。
 
 ## 15. 已知限制与未来扩展
 
@@ -659,5 +659,5 @@ W-15 补充确认：
 ---
 
 `watch` 模式的实施过程、逐阶段决策与完整验证日志保留在
-[`docs/archive/watch-mode-tracking.md`](archive/watch-mode-tracking.md)
+[`archive/watch-mode-tracking.md`](../archive/watch-mode-tracking.md)
 （历史归档，不代表当前实现）。

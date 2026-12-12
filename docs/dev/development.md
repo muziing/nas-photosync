@@ -7,14 +7,14 @@
 > 读者：维护者、贡献者、需要在本地调试或扩展 SnapSync 的开发者
 >
 > 相关文档：
-> [`README.md`](../README.md)（用户手册）、
-> [`docs/README.md`](README.md)（文档索引）、
+> [`docs/user/README.md`](../user/README.md)（用户文档）、
+> [`docs/README.md`](../README.md)（文档索引）、
 > [`architecture.md`](architecture.md)（架构分册）、
-> [`ledger-design.md`](ledger-design.md)、
-> [`fast-skip-design.md`](fast-skip-design.md)、
-> [`card-detection-design.md`](card-detection-design.md)、
-> [`watch-mode-design.md`](watch-mode-design.md)、
-> [`audio-notification-design.md`](audio-notification-design.md)（声音与通知设计）
+> [`design/ledger-design.md`](design/ledger-design.md)、
+> [`design/fast-skip-design.md`](design/fast-skip-design.md)、
+> [`design/card-detection-design.md`](design/card-detection-design.md)、
+> [`design/watch-mode-design.md`](design/watch-mode-design.md)、
+> [`design/audio-notification-design.md`](design/audio-notification-design.md)（声音与通知设计）
 
 ---
 
@@ -23,7 +23,7 @@
 本文面向要修改 SnapSync 代码的人，回答“怎么开发、代码在哪、改哪里、
 怎么验证”。它不重复用户安装步骤，也不替代深度设计文档：
 
-- 安装、配置字段、日常命令、退出码：看 [`README.md`](../README.md)。
+- 安装、配置字段、日常命令、退出码：看 [`docs/user/README.md`](../user/README.md)。
 - 包结构与依赖方向：看 [`architecture.md`](architecture.md)。
 - 账本、快速跳过、相机卡识别的原理：看对应的 `*-design.md`。
 - 本文只保留开发所需的摘要、入口和扩展步骤。
@@ -75,6 +75,9 @@ uv run pytest -n auto
 
 # 只跑受改动影响的测试（pytest-testmon）
 uv run pytest --testmon
+
+# 只检查文档相对链接（不参与覆盖率统计）
+uv run pytest tests/test_docs_links.py -q --no-cov
 
 # 类型检查（strict）
 uv run mypy src
@@ -332,8 +335,8 @@ snapsync / python -m snapsync
 
 `SyncResult.benign=True` 时退出码强制为 0，用于 udev 的非相机卡、挂载点
 消失和锁冲突等良性跳过场景。`watch` 还使用 2（配置/环境错误）、3（等待
-超时）、130（Ctrl+C）；详见 README 的退出码表和
-[`watch-mode-design.md`](watch-mode-design.md)。
+超时）、130（Ctrl+C）；详见 [`docs/user/commands.md`](../user/commands.md) 的退出码表和
+[`design/watch-mode-design.md`](design/watch-mode-design.md)。
 
 ---
 
@@ -349,7 +352,7 @@ snapsync / python -m snapsync
    自动补齐。
 4. 非字典 YAML 内容按空配置处理。
 
-字段的完整示例和用户说明以 [`README.md`](../README.md) 为准，本文不复制
+字段的完整示例和用户说明以 [`docs/user/configuration.md`](../user/configuration.md) 为准，本文不复制
 第二份配置清单。
 
 ### 5.2 关键派生与校验
@@ -374,7 +377,7 @@ snapsync / python -m snapsync
 2. 需要校验时增加 property 或解析函数，明确非法值的回退/异常策略。
 3. 在 `app/runtime.py` 或 `sync/pipeline.py` 消费该配置；不要在业务模块
    直接读 YAML。
-4. 更新 README 的配置示例和说明。
+4. 更新 [`docs/user/configuration.md`](../user/configuration.md) 的字段说明。
 5. 在 `tests/app/test_config.py` 增加默认值、非法值、旧配置合并测试。
 
 ---
@@ -419,7 +422,7 @@ snapsync / python -m snapsync
 4. 需要配置时通过 `Config(args.config)` 加载，再调用 `app.runtime` 的
    构建函数；不要在命令里手工拼装 SSH/账本对象。
 5. 在 `tests/cli/` 增加参数与退出码测试；必要时加集成测试。
-6. 更新 README 的命令说明。
+6. 更新 [`docs/user/commands.md`](../user/commands.md) 的命令说明。
 
 ---
 
@@ -436,7 +439,7 @@ snapsync / python -m snapsync
 - 账本不记录 GPS；EXIF 时间、时区和归一化 UTC 时间会落盘。
 
 完整数据模型、段格式、rev 规则、删除/恢复语义见
-[`ledger-design.md`](ledger-design.md)。
+[`design/ledger-design.md`](design/ledger-design.md)。
 
 ### 7.2 本地 SQLite 缓存
 
@@ -469,7 +472,7 @@ snapsync / python -m snapsync
 
 滚动校验发现不一致时整卡回退全量哈希；`--full-hash` /
 `--no-fast-path` 强制所有照片走 L2。算法细节、漏传概率和边界见
-[`fast-skip-design.md`](fast-skip-design.md)。
+[`design/fast-skip-design.md`](design/fast-skip-design.md)。
 
 ### 7.5 性能与缓存设计
 
@@ -498,8 +501,8 @@ snapsync / python -m snapsync
 - `parallel_uploads` 是保留字段，当前 SFTP 批量模式会忽略。
 
 快速跳过的判定与漏传边界见
-[`fast-skip-design.md`](fast-skip-design.md)；上传器的平台差异见
-[`watch-mode-design.md`](watch-mode-design.md) 第 7 节（平台适配）。
+[`design/fast-skip-design.md`](design/fast-skip-design.md)；上传器的平台差异见
+[`design/watch-mode-design.md`](design/watch-mode-design.md) 第 7 节（平台适配）。
 
 ---
 
@@ -527,7 +530,7 @@ snapsync / python -m snapsync
 | udev `sync --udev %i` | `strict` |
 
 完整的判定表、DCF 正则、EXIF 规则、误识别边界和验收记录见
-[`card-detection-design.md`](card-detection-design.md)。
+[`design/card-detection-design.md`](design/card-detection-design.md)。
 
 ### 8.2 挂载点与卷枚举
 
@@ -563,10 +566,10 @@ snapsync / python -m snapsync
 | 单文件上传 | `scp` | `sftp put`，避免 `C:\...` 冒号歧义 |
 
 > 声音与系统通知的实现细节、配置字段和降级规则见
-> [`audio-notification-design.md`](audio-notification-design.md)。
+> [`design/audio-notification-design.md`](design/audio-notification-design.md)。
 
 `watch` 的单次流程、稳定等待、锁、卸载策略、Ctrl+C 和 Windows 前置条件见
-[`watch-mode-design.md`](watch-mode-design.md)。
+[`design/watch-mode-design.md`](design/watch-mode-design.md)。
 
 ---
 
@@ -647,7 +650,7 @@ scripts/windows/run-win-smoke.ps1             # 自动化冒烟检查
 ```
 
 完整步骤、逐项命令和判定标准见
-[`windows-test-plan.md`](windows-test-plan.md)。
+[`windows-test-plan.md`](test-plans/windows-test-plan.md)。
 
 ### 9.5 验收状态
 
@@ -667,9 +670,9 @@ scripts/windows/run-win-smoke.ps1             # 自动化冒烟检查
 | 多卡队列 | 未实现，见下一阶段草案 |
 
 识别验收明细见
-[`card-detection-design.md`](card-detection-design.md) 第 18 节；Windows
+[`design/card-detection-design.md`](design/card-detection-design.md) 第 18 节；Windows
 `watch` 明细见
-[`watch-mode-design.md`](watch-mode-design.md) 第 14.2 节。
+[`design/watch-mode-design.md`](design/watch-mode-design.md) 第 14.2 节。
 进度总览、待验收/未实现清单与质量指标见
 [`progress.md`](progress.md)。
 
@@ -691,7 +694,7 @@ uv build
 - `pyproject.toml` 的 `version`；
 - `src/snapsync/__init__.py` 的 `__version__`。
 
-发布前保持两者一致，并更新 README 中受影响的安装/兼容性说明。
+发布前保持两者一致，并更新 `docs/user/` 中受影响的安装/兼容性说明。
 
 ### 10.3 部署脚本
 
@@ -737,14 +740,15 @@ uv build
 
 ### 11.3 文档
 
-- 用户可见行为变化：更新 README。
+- 用户可见行为变化：更新 `docs/user/` 下对应文档（安装、命令、日常使用等）。
 - 开发流程、模块职责、扩展方式变化：更新本文。
 - 数据格式、算法、恢复语义变化：更新对应设计文档。
 - 验收结论变化：更新 card-detection 第 18 节或 watch-mode 第 14.2 节，
   其他文档只链接，不复制。
 - 每篇文档头部保留“文档类型 / 状态 / 最后更新 / 相关文档”。
 - 不把阶段计划、会话日志写进当前设计文档；过程记录放
-  `docs/archive/`。
+  `docs/dev/archive/`。
+- 修改文档后运行 `pytest tests/test_docs_links.py -q --no-cov`，确保相对链接有效。
 
 ---
 
@@ -766,7 +770,7 @@ uv build
 - 真实 RAW-only 卡验收；
 - 多张相机卡同时插入告警验收；
 - 多卡顺序队列，见
-  [`multi-card-queue-design.md`](multi-card-queue-design.md)；
+  [`multi-card-queue-design.md`](design/multi-card-queue-design.md)；
 - Web 界面查看上传历史；
 - 常驻监听/托盘 GUI、Windows 安装包、PTP/MTP 支持等长期方向。
 
@@ -776,18 +780,18 @@ uv build
 
 ## 13. 参考文档
 
-- [`README.md`](../README.md)：用户安装、配置、使用、FAQ。
-- [`docs/README.md`](README.md)：文档索引与单一事实来源。
+- [`docs/user/README.md`](../user/README.md)：用户安装、配置、使用、FAQ。
+- [`docs/README.md`](../README.md)：文档索引与单一事实来源。
 - [`architecture.md`](architecture.md)：包结构、依赖方向、装配、测试结构。
-- [`ledger-design.md`](ledger-design.md)：账本、缓存、恢复、对账、审计。
-- [`fast-skip-design.md`](fast-skip-design.md)：快速跳过与漏传边界。
-- [`card-detection-design.md`](card-detection-design.md)：相机卡识别、
+- [`design/ledger-design.md`](design/ledger-design.md)：账本、缓存、恢复、对账、审计。
+- [`design/fast-skip-design.md`](design/fast-skip-design.md)：快速跳过与漏传边界。
+- [`design/card-detection-design.md`](design/card-detection-design.md)：相机卡识别、
   udev、卷枚举、`inspect`、验收记录。
-- [`watch-mode-design.md`](watch-mode-design.md)：`watch` 流程、平台差异、
+- [`design/watch-mode-design.md`](design/watch-mode-design.md)：`watch` 流程、平台差异、
   Windows 验收。
-- [`audio-notification-design.md`](audio-notification-design.md)：声音提示、
+- [`design/audio-notification-design.md`](design/audio-notification-design.md)：声音提示、
   桌面通知、会话探测与降级链。
-- [`multi-card-queue-design.md`](multi-card-queue-design.md)：多卡队列草案。
-- [`windows-test-plan.md`](windows-test-plan.md)：Windows 实机验收指南。
+- [`multi-card-queue-design.md`](design/multi-card-queue-design.md)：多卡队列草案。
+- [`windows-test-plan.md`](test-plans/windows-test-plan.md)：Windows 实机验收指南。
 - [`archive/watch-mode-tracking.md`](archive/watch-mode-tracking.md)：历史
   实施记录（归档，不代表当前实现）。

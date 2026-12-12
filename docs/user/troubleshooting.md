@@ -1,0 +1,389 @@
+# 故障排查
+
+> 文档类型：排障指南
+> 状态：当前
+> 适用平台：Linux / Windows
+> 最后更新：2026-12-12
+
+本页按症状组织。先做下面的快速诊断，再跳到对应章节。
+
+---
+
+## 1. 快速诊断三件套
+
+```bash
+# 1. 卡片是否被识别？不访问 NAS
+snapsync inspect
+
+# 2. 账本与缓存状态是否正常？
+snapsync status
+
+# 3. 日志里有什么？
+tail -n 100 ~/.local/share/snapsync/logs/snapsync.log
+```
+
+Linux udev 额外看：
+
+```bash
+sudo journalctl -u snapsync-trigger@* -n 100 --no-pager
+```
+
+---
+
+## 2. 插卡后没有反应（udev）
+
+按顺序检查：
+
+1. **规则是否安装**
+
+   ```bash
+   ls -l /etc/udev/rules.d/99-snapsync.rules
+   ```
+
+2. **服务模板是否安装**
+
+   ```bash
+   ls -l /etc/systemd/system/snapsync-trigger@.service
+   ```
+
+3. **规则是否匹配**
+
+   ```bash
+   sudo scripts/diagnose-udev.sh
+   udevadm info --query=property --name=/dev/sda1
+   udevadm info --query=property --name=/dev/mmcblk0p1
+   ```
+
+4. **重新加载规则**
+
+   ```bash
+   sudo udevadm control --reload-rules
+   sudo systemctl daemon-reload
+   ```
+
+5. **手动测试规则**
+
+   ```bash
+   sudo udevadm test /sys/block/sda/sda1 2>&1 | grep -A5 "99-snapsync"
+   ```
+
+6. **卡是否已被系统挂载**
+
+   udev 服务只能在卡已挂载时同步。桌面环境需要用户已登录；Ubuntu 登录界面
+   不会自动挂载可移动介质。
+
+7. **是否已有任务占锁**
+
+   日志中出现「已有 SnapSync 任务正在运行」时，本次插入会被跳过。
+
+无头环境还需要确认 `/etc/fstab` 或 systemd mount 已正确挂载，并且能在约
+10 秒内完成。
+
+---
+
+## 3. `watch` 一直等待或超时
+
+| 现象 | 检查 |
+|---|---|
+| 一直显示等待 | 卡是否已挂载？路径是否在候选范围内？ |
+| 指定挂载点也无效 | 路径是否真实存在？是否被识别为普通 U 盘？ |
+| `--timeout` 到期返回 3 | 增加超时或先手动挂载；确认卡内容 |
+| Windows 找不到盘符 | 用 `--mount-point E:\` 显式指定 |
+| 固定盘读卡器 | 显式指定盘符，不要依赖自动枚举 |
+
+先运行：
+
+```bash
+snapsync inspect
+snapsync watch --mount-point /media/user/SD_CARD
+```
+
+如果 `inspect` 也拒绝，问题在识别规则，不在等待逻辑。
+
+---
+
+## 4. 相机卡没有被识别
+
+常见原因：
+
+- 根目录没有 `DCIM`；
+- `DCIM` 下没有 DCF 目录（3 位数字 + 5 位字符）；
+- DCF 目录中没有 JPG/RAW；
+- 只有空 `DCIM` 的普通 U 盘；
+- 手机 `DCIM/Camera` 结构；
+- strict 模式读不到相机 EXIF；
+- 读卡器被识别为固定盘，自动枚举不到；
+- PTP/MTP 相机，不是磁盘。
+
+处理：
+
+```bash
+snapsync inspect --verbose
+```
+
+根据输出的 `原因` 判断。必要时显式指定挂载点/盘符，使用 `manual` 策略。
+
+详见 [`supported-cards.md`](supported-cards.md)。
+
+---
+
+## 5. 找不到挂载点
+
+日志出现「无法找到设备 sda1 的挂载点」时，说明设备没有被系统挂载。
+
+Linux 桌面：
+
+```bash
+systemctl status udisks2
+udisksctl mount -b /dev/sda1
+```
+
+Linux 无头：
+
+```bash
+sudo mount -a
+findmnt /mnt/camera-card
+```
+
+确认 `/etc/fstab` 中的 UUID、文件系统类型和挂载点正确。
+
+---
+
+## 6. 连不上 NAS 或认证失败
+
+按顺序检查：
+
+```bash
+# 1. 主机和端口
+ping YOUR_NAS_HOST
+nc -vz YOUR_NAS_HOST 22
+
+# 2. 密钥登录
+ssh -p 22 -i ~/.ssh/id_ed25519 YOUR_NAS_USER@YOUR_NAS_HOST "echo ok"
+
+# 3. 确认 known_hosts
+ssh-keygen -F "YOUR_NAS_HOST"
+ssh-keygen -F "[YOUR_NAS_HOST]:2222"
+```
+
+常见原因：
+
+| 现象 | 原因 |
+|---|---|
+| `Permission denied (publickey)` | 公钥没有加入 NAS 的 `authorized_keys`，或权限不对 |
+| `Host key verification failed` | `known_hosts` 缺少或主机密钥变化 |
+| 连接超时 | 主机、端口、防火墙或网络错误 |
+| 提示输入密码 | `batch_mode` 被关闭，或密钥未被接受 |
+| 找不到配置中的私钥 | `key_path` 路径错误，Windows 路径写法不对 |
+
+NAS 侧权限：
+
+```bash
+chmod 700 ~/.ssh
+chmod 600 ~/.ssh/authorized_keys
+```
+
+不要通过关闭 `strict_host_key_checking` 来绕过主机密钥问题。
+
+---
+
+## 7. 上传失败或中断
+
+1. 查看日志和通知中的错误；
+2. 确认 NAS 空间充足；
+3. 确认网络稳定；
+4. 确认 `nas.remote_path` 可写；
+5. 重新运行同步；已成功的照片不会重复上传。
+
+本地缓存默认在上传失败时保留，便于重试。不要急着删除缓存或账本。
+
+如果提示账本推送失败，事件会保留在本地 `outbox`，下一次会重试。
+
+---
+
+## 8. 重复上传或怀疑漏传
+
+### 重复上传
+
+正常情况下，内容哈希和确定性文件名会避免重复。若观察到重复：
+
+- 确认使用的是同一份 NAS 账本和 `ledger.remote_path`；
+- 确认没有多台机器使用不同账本目录；
+- 运行 `snapsync status` 查看 `processed` 数量；
+- 检查日志中是否出现 `forgotten` 或 `ignored` 事件。
+
+### 怀疑漏传
+
+```bash
+# 强制全量哈希，不影响账本语义
+snapsync sync --full-hash
+
+# 检查 NAS 与账本是否一致
+snapsync reconcile
+snapsync audit --hash
+```
+
+如果照片曾被 `ignore` 或 `forgotten`，用 `restore` 恢复，而不是删除账本。
+
+---
+
+## 9. 时间、时区或文件名不对
+
+- 照片有 GPS：按坐标推断拍摄时区；
+- 同一天同卡其他照片有 GPS：可继承时区；
+- 都没有：使用配置中的 `timezone`；
+- 文件名格式：`YYYYMMDD_HHMMSS_mmm_原文件名`。
+
+如果时区不对：
+
+```yaml
+timezone: "Asia/Shanghai"
+```
+
+GPS 只在内存中使用，不写入账本和日志。
+
+---
+
+## 10. 没有声音
+
+1. 检查 `sound.mode` 是否为 `"off"`；
+2. Linux 桌面确认命令存在：
+
+   ```bash
+   command -v pw-play paplay aplay beep
+   ```
+
+3. 确认有桌面会话，或允许写入 `/dev/console`；
+4. Windows 使用 `auto` 或 `buzzer`，`desktop` 在 Windows 下不播放；
+5. 查看日志中是否有音频命令失败或降级信息。
+
+---
+
+## 11. 没有通知
+
+1. 检查 `notifications.mode` 是否为 `"off"`；
+2. Linux 测试通知守护：
+
+   ```bash
+   notify-send "test" "hello"
+   ```
+
+3. 检查 `notify_started`、`notify_no_photos`、`notify_ejected` 开关；
+4. 普通 U 盘和 Ctrl+C 不会发通知，这是预期行为；
+5. Windows 11 未注册 AUMID 时会回退气泡通知，属于已知行为。
+
+---
+
+## 12. 同步后卡片没有卸载
+
+| 平台 / 策略 | 行为 |
+|---|---|
+| Linux `auto` | 只尝试 `udisksctl unmount`；没有 udisks2 时失败 |
+| Linux `always` | 可回退 `sudo umount`，需要权限 |
+| Windows | 不卸载 |
+| `never` | 不卸载 |
+
+检查：
+
+```bash
+udisksctl unmount -b /dev/sda1
+findmnt /media/user/SD_CARD
+```
+
+无头服务器建议设置 `storage.eject_after_sync: "never"`，手动管理挂载。
+
+---
+
+## 13. 锁被占用
+
+日志或终端出现「另一个 SnapSync 任务正在运行」「已有 SnapSync 任务」：
+
+- 当前版本不支持并发；
+- 等待当前同步或维护任务结束；
+- 不要手动删除锁文件；锁是 `flock`，进程退出后自动释放；
+- 确认没有卡住的上传进程。
+
+---
+
+## 14. 重置本地状态
+
+先停止正在运行的同步，再操作：
+
+```bash
+# 查看缓存和清单路径
+snapsync status
+
+# 备份后再删除（示例路径）
+mv ~/.local/share/snapsync/cache.db ~/.local/share/snapsync/cache.db.bak
+mv ~/.local/share/snapsync/manifest.db ~/.local/share/snapsync/manifest.db.bak
+
+# 重新拉取和重建
+snapsync ledger pull
+snapsync rebuild
+```
+
+不要删除：
+
+- NAS 上的账本目录；
+- 本地 `outbox`；
+- 私钥和 `known_hosts`。
+
+账本与恢复详见 [`ledger-and-recovery.md`](ledger-and-recovery.md)。
+
+---
+
+## 15. 日志与退出码
+
+日志位置：
+
+```text
+~/.local/share/snapsync/logs/snapsync.log
+```
+
+Windows：
+
+```text
+C:\Users\<用户名>\.local\share\snapsync\logs\snapsync.log
+```
+
+退出码：
+
+| 退出码 | 含义 |
+|---|---|
+| 0 | 成功或良性跳过 |
+| 1 | 同步失败、没有识别到卡、锁被占用 |
+| 2 | 参数/配置/环境错误 |
+| 3 | `watch` 等待超时 |
+| 130 | Ctrl+C |
+
+完整命令说明见 [`commands.md`](commands.md)。
+
+---
+
+## 16. 快速 FAQ
+
+### Q: 普通 U 盘会触发吗？
+
+udev 可能启动一次服务，但程序会拒绝普通 U 盘，不响铃、不访问 NAS。若已有
+同步任务在运行，新任务会跳过。
+
+### Q: 换读卡器要改 udev 规则吗？
+
+不需要。规则不依赖读卡器型号；更换内置或 USB 读卡器后直接插卡即可。
+
+### Q: 挂载点名称每次都不同怎么办？
+
+程序会自动枚举真实卷，不需要固定名称。特殊设备可用
+`snapsync watch --mount-point PATH`。
+
+### Q: 删除 NAS 上的照片会重传吗？
+
+不会。账本仍记录该内容已处理。需要重传用 `snapsync restore <hash>`。
+
+### Q: 换电脑后要重新哈希吗？
+
+新电脑没有本地清单，第一次会全量哈希并建立清单；账本仍从 NAS 拉取。
+
+### Q: 可以同时插两张卡吗？
+
+当前不支持多卡队列或并发。`watch` 只处理第一张，udev 遇到已有任务会跳过。

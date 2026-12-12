@@ -1,0 +1,175 @@
+# 准备 NAS 与 SSH
+
+> 文档类型：安装前置条件
+> 状态：当前
+> 适用平台：Linux / Windows
+> 最后更新：2026-12-12
+
+SnapSync 通过 SSH/SFTP 访问 NAS，不要求 NAS 上安装 Python。无论使用
+Linux 桌面、Linux 无头还是 Windows，都需要先完成本页准备。
+
+完成后，进入对应平台文档：
+
+- Linux 桌面：[`install-linux-desktop.md`](install-linux-desktop.md)
+- Linux 无头：[`install-linux-headless.md`](install-linux-headless.md)
+- Windows：[`install-windows.md`](install-windows.md)
+
+---
+
+## 1. 确认 NAS 侧条件
+
+你需要：
+
+- 一台可通过网络访问的 NAS，已开启 SSH 服务；
+- 一个可用的 NAS 用户（下文记作 `YOUR_NAS_USER`）；
+- 该用户对照片目录有写权限；
+- 一个用于保存账本的持久目录，且该用户对它也有写权限；
+- NAS 与本机之间网络稳定，能完成长时间上传。
+
+SnapSync 默认使用的路径示例：
+
+```yaml
+nas:
+  host: "YOUR_NAS_HOST"
+  port: 22
+  username: "YOUR_NAS_USER"
+  remote_path: "/volume1/Photos"
+  key_path: "~/.ssh/id_ed25519"
+  known_hosts: "~/.ssh/known_hosts"
+
+ledger:
+  remote_path: "/volume1/.snapsync/ledger"
+```
+
+这些只是示例，请按你的 NAS 实际目录修改。注意：
+
+- `nas.remote_path` 是**照片上传目录**；
+- `ledger.remote_path` 是**账本目录**，建议放在照片目录之外的隐藏目录；
+- 两个目录都必须位于 NAS 的持久存储上，不能放在临时目录；
+- SnapSync 会尝试自动创建缺失的远端目录；只需保证目标文件系统可写、
+  SSH 用户有权限。
+
+---
+
+## 2. 准备 SSH 密钥
+
+SnapSync 只使用密钥认证，不保存密码。推荐使用 Ed25519 密钥。
+
+### Linux / macOS
+
+```bash
+# 已有 ~/.ssh/id_ed25519 可跳过
+ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519
+
+# 把公钥追加到 NAS 用户
+ssh-copy-id -i ~/.ssh/id_ed25519.pub -p 22 YOUR_NAS_USER@YOUR_NAS_HOST
+```
+
+如果 NAS 的 SSH 端口不是 22，`ssh-copy-id` 使用 `-p`：
+
+```bash
+ssh-copy-id -i ~/.ssh/id_ed25519.pub -p 2222 YOUR_NAS_USER@YOUR_NAS_HOST
+```
+
+### Windows PowerShell
+
+```powershell
+# 已有密钥可跳过
+ssh-keygen -t ed25519 -f "$env:USERPROFILE\.ssh\id_ed25519"
+
+# 查看公钥内容，手工追加到 NAS 的 ~/.ssh/authorized_keys
+Get-Content "$env:USERPROFILE\.ssh\id_ed25519.pub"
+```
+
+也可以在 PowerShell 中直接追加：
+
+```powershell
+type "$env:USERPROFILE\.ssh\id_ed25519.pub" |
+  ssh -p 22 YOUR_NAS_USER@YOUR_NAS_HOST "mkdir -p ~/.ssh && cat >> ~/.ssh/authorized_keys"
+```
+
+NAS 侧权限建议：
+
+```bash
+chmod 700 ~/.ssh
+chmod 600 ~/.ssh/authorized_keys
+```
+
+---
+
+## 3. 写入 known_hosts
+
+SnapSync 始终校验 NAS 主机密钥，不会关闭 `StrictHostKeyChecking`。首次连接时
+需要人工核对指纹并写入 `known_hosts`。
+
+```bash
+# 默认端口：直接使用主机名
+ssh -p 22 YOUR_NAS_USER@YOUR_NAS_HOST
+
+# 首次连接会显示主机指纹，确认无误后输入 yes
+```
+
+非默认端口在 `known_hosts` 中使用 `[host]:port` 形式：
+
+```bash
+ssh -p 2222 YOUR_NAS_USER@YOUR_NAS_HOST
+ssh-keygen -F "[YOUR_NAS_HOST]:2222"
+```
+
+默认端口检查：
+
+```bash
+ssh-keygen -F "YOUR_NAS_HOST"
+```
+
+如果文件不存在或查不到主机密钥，先完成上面的首次 `ssh` 登录，或在 NAS
+控制台确认主机指纹后手工写入。不要为了省事关闭主机密钥校验。
+
+---
+
+## 4. 验证连通性
+
+在运行 SnapSync 的机器上执行：
+
+```bash
+# 1. 密钥登录
+ssh -p 22 -i ~/.ssh/id_ed25519 YOUR_NAS_USER@YOUR_NAS_HOST "echo ok"
+
+# 2. 确认照片目录可写
+ssh -p 22 -i ~/.ssh/id_ed25519 YOUR_NAS_USER@YOUR_NAS_HOST \
+  "mkdir -p /volume1/Photos && touch /volume1/Photos/.snapsync-write-test && rm /volume1/Photos/.snapsync-write-test"
+
+# 3. 确认账本目录可写
+ssh -p 22 -i ~/.ssh/id_ed25519 YOUR_NAS_USER@YOUR_NAS_HOST \
+  "mkdir -p /volume1/.snapsync/ledger && touch /volume1/.snapsync/ledger/.snapsync-write-test && rm /volume1/.snapsync/ledger/.snapsync-write-test"
+```
+
+Windows 上路径中的 `~` 建议换成实际路径，例如：
+
+```powershell
+ssh -p 22 -i "$env:USERPROFILE\.ssh\id_ed25519" YOUR_NAS_USER@YOUR_NAS_HOST "echo ok"
+```
+
+如果这里失败，先不要继续安装平台部分；先解决 SSH、权限或路径问题。
+
+---
+
+## 5. 安全注意事项
+
+- 不要把密码写进配置文件；SnapSync 不读取密码字段；
+- 私钥权限应保持仅当前用户可读（Linux 下通常是 `600`）；
+- NAS 上建议使用专用用户或受限制账号，不要用 `root`；
+- 保持 `strict_host_key_checking: true` 和 `batch_mode: true`；
+- 不要提交 `config.yaml`、私钥或包含敏感路径的文件到版本库。
+
+---
+
+## 下一步
+
+完成本页后：
+
+- Linux 桌面用户继续读 [`install-linux-desktop.md`](install-linux-desktop.md)；
+- Linux 无头用户继续读 [`install-linux-headless.md`](install-linux-headless.md)；
+- Windows 用户继续读 [`install-windows.md`](install-windows.md)。
+
+配置字段的完整说明见 [`configuration.md`](configuration.md)。

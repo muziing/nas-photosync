@@ -40,7 +40,7 @@ set "WATCH_EXIT=%ERRORLEVEL%"
 if not "%WATCH_EXIT%"=="0" (
     echo.
     echo snapsync watch 退出码: %WATCH_EXIT%
-    echo 可参考 README 的“退出码”说明排查问题。
+    echo 可参考 docs\user\commands.md 的“退出码”说明排查问题。
     pause
 )
 exit /b %WATCH_EXIT%

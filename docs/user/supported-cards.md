@@ -1,0 +1,140 @@
+# 哪些设备会被识别
+
+> 文档类型：使用指南
+> 状态：当前
+> 适用平台：Linux / Windows
+> 最后更新：2026-12-12
+
+SnapSync 不依赖读卡器型号，而是根据卡内内容判断是否为相机卡。本页说明
+识别规则、会接受和会拒绝的设备，以及如何用 `inspect` 排查。
+
+完整规则和实现细节见
+[`../dev/design/card-detection-design.md`](../dev/design/card-detection-design.md)。
+
+---
+
+## 1. 识别流程
+
+识别分为四层：
+
+1. 挂载点根目录存在 `DCIM`；
+2. `DCIM` 下存在 DCF 目录（3 位数字 + 5 位字母/数字/下划线，例如 `100NIKON`）；
+3. DCF 目录中存在 JPG/RAW 媒体文件；
+4. 严格模式还要求能读到相机 EXIF（Make / Model / DateTimeOriginal）。
+
+识别只读卡内容，不修改文件，也不访问 NAS。
+
+---
+
+## 2. 三种识别策略
+
+| 策略 | 使用场景 | 要求 |
+|---|---|---|
+| `strict` | udev 自动触发 | DCF 媒体 + 完整相机 EXIF；RAW 可降级 |
+| `balanced` | `watch` 自动枚举 | DCF 媒体即可；允许只有 DCF 目录的空相机卡 |
+| `manual` | 显式 `--mount-point` | 只要存在 `DCIM` 即可 |
+
+`inspect` 会同时给出三种策略的结果，方便判断「为什么没有被识别」。
+
+---
+
+## 3. 会识别的设备
+
+- 内置 mmc/SD 读卡器中的相机卡；
+- 任意 USB 读卡器中的相机卡；
+- 符合 DCF 结构、包含 JPG/RAW 的相机卡；
+- 只有 DCF 子目录的空相机卡（`balanced` / `manual`）；
+- 以磁盘形式挂载的读卡器，包括部分被 Windows 识别为固定盘的读卡器
+  （必要时显式指定盘符）。
+
+支持的媒体扩展名：
+
+| 类型 | 扩展名 |
+|---|---|
+| JPG | `.jpg`、`.jpeg`、`.jpe` |
+| RAW | `.nef`、`.nrw`、`.cr2`、`.cr3`、`.crw`、`.arw`、`.srf`、`.sr2`、`.orf`、`.rw2`、`.raw`、`.raf`、`.pef`、`.dng`、`.srw`、`.x3f`、`.3fr`、`.fff`、`.iiq`、`.mrw`、`.rwl`、`.erf`、`.mef`、`.mos`、`.kdc`、`.dcr`、`.bay` |
+
+相机在 DCF 目录中生成的 `.dat`、`.bin`、`.log`、`.mrk`、`.idx`、`.db`、
+`.xml`、`.thm` 等辅助文件不会导致空卡被拒绝。
+
+---
+
+## 4. 不会识别的设备
+
+- 普通 U 盘（没有 `DCIM`，或 `DCIM` 下没有 DCF 目录）；
+- 只有空 `DCIM` 的普通 U 盘；
+- DCF 目录中只有 `notes.txt` 等非媒体文件的 U 盘；
+- 移动硬盘、网络盘、系统盘；
+- 手机 `DCIM/Camera` 等非 DCF 结构目录；
+- PTP/MTP 相机协议；
+- 相机卡中的视频文件（当前只处理 JPG/RAW）。
+
+普通 U 盘在 udev 模式下仍可能启动一次服务，但会被 strict 识别拒绝，静默退出，
+不响铃、不访问 NAS。
+
+---
+
+## 5. 空卡与只有辅助文件的卡
+
+- 有 DCF 子目录、但完全没有照片：`balanced` / `manual` 视为相机卡，进入同步
+  流程并报告「无照片」；
+- DCF 目录中只有相机辅助文件（`.dat` 等）：同样允许；
+- DCF 目录中存在未知文件（例如 `notes.txt`）：`balanced` 不再把空目录视为
+  相机卡，避免普通 U 盘误判。
+
+---
+
+## 6. RAW 支持现状
+
+- 混合 JPG + NEF/CR3 等 RAW 已实测可上传；
+- 只有 RAW 的真实卡片仍在等待实机验收；
+- 严格识别遇到 RAW EXIF 不可读时，会用文件头校验后降级为 `balanced`；
+- 当前不给 RAW/视频单独做快速通道，RAW 也走完整哈希。
+
+---
+
+## 7. 用 `inspect` 排查
+
+```bash
+# 自动枚举候选卷
+snapsync inspect
+
+# 检查指定挂载点
+snapsync inspect /media/user/SD_CARD
+snapsync inspect E:\
+
+# 机器可读输出
+snapsync inspect --json
+snapsync inspect /media/user/SD_CARD --json --verbose
+```
+
+输出包含：
+
+- 挂载点；
+- 是否存在 `DCIM`；
+- 识别到的 DCF 目录；
+- JPG/RAW 数量；
+- EXIF 的 Make / Model / DateTimeOriginal；
+- strict / balanced / manual 的接受或拒绝结果；
+- 拒绝原因；
+- `--verbose` 下的卡片标识。
+
+退出码：
+
+| 退出码 | 含义 |
+|---|---|
+| 0 | 至少一个卷被识别为相机卡 |
+| 1 | 没有识别到相机卡 |
+| 2 | 路径不存在或配置错误 |
+
+---
+
+## 8. 多卡限制
+
+当前版本只支持单卡：
+
+- udev 同时插入多张卡时，已有任务运行会让新任务跳过；
+- `watch` 只处理路径排序第一张，其余记录日志后忽略；
+- 不支持多卡队列或并发。
+
+多卡顺序队列属于下一阶段设计，当前不要依赖。

@@ -7,13 +7,13 @@
 > 读者：需要理解包结构、依赖方向或运行时装配的开发者
 >
 > 相关文档：
-> [`README.md`](../README.md)（用户手册）、
-> [`docs/README.md`](README.md)（文档索引）、
-> [`docs/development.md`](development.md)（开发文档与技术手册）、
-> [`docs/ledger-design.md`](ledger-design.md)、
-> [`docs/card-detection-design.md`](card-detection-design.md)、
-> [`docs/watch-mode-design.md`](watch-mode-design.md)、
-> [`docs/fast-skip-design.md`](fast-skip-design.md)
+> [`docs/user/README.md`](../user/README.md)（用户文档）、
+> [`docs/README.md`](../README.md)（文档索引）、
+> [`development.md`](development.md)（开发文档与技术手册）、
+> [`design/ledger-design.md`](design/ledger-design.md)、
+> [`design/card-detection-design.md`](design/card-detection-design.md)、
+> [`design/watch-mode-design.md`](design/watch-mode-design.md)、
+> [`design/fast-skip-design.md`](design/fast-skip-design.md)
 
 ---
 
@@ -21,7 +21,7 @@
 
 以下内容是 2026-12-09 重构前的背景记录，用于解释当前分层为什么存在。
 当前开发约定以本文第 3、4、7 节和
-[`docs/development.md`](development.md) 为准。
+[`development.md`](development.md) 为准。
 
 SnapSync 早期将所有模块平铺在 `src/snapsync/` 顶层，随着功能增加出现：
 
@@ -319,8 +319,8 @@ tests/
 - 新增 EXIF/GPS 解析放到 `media/exif.py`。
 - 新增 CLI 子命令在 `cli/commands/` 对应域模块实现，并在 `cli/parser.py` 注册。
 - 修改模块位置时同步更新 `tests/` 的镜像路径与 patch 目标。
-- 用户可见行为变化更新 README；开发流程和扩展方式更新
-  [`docs/development.md`](development.md)；设计语义变化更新对应设计文档。
+- 用户可见行为变化更新 `docs/user/` 下对应文档；开发流程和扩展方式更新
+  [`development.md`](development.md)；设计语义变化更新对应设计文档。
 
 ## 8. 验证命令
 

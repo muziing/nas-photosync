@@ -6,20 +6,20 @@
 > 最后更新：2026-12-11
 > 适用平台：Linux（udev 自动触发 + `watch`）、Windows（仅 `watch`）
 > 相关文档：
-> [`README.md`](../README.md)（用户安装与使用）、
-> [`docs/README.md`](README.md)（文档索引）、
-> [`docs/development.md`](development.md)（开发手册）、
-> [`docs/watch-mode-design.md`](watch-mode-design.md)、
-> [`docs/fast-skip-design.md`](fast-skip-design.md)、
-> [`docs/ledger-design.md`](ledger-design.md)、
-> [`docs/multi-card-queue-design.md`](multi-card-queue-design.md)（下一阶段）
+> [`docs/user/README.md`](../../user/README.md)（用户文档入口）、
+> [`docs/README.md`](../../README.md)（文档索引）、
+> [`development.md`](../development.md)（开发手册）、
+> [`watch-mode-design.md`](watch-mode-design.md)、
+> [`fast-skip-design.md`](fast-skip-design.md)、
+> [`ledger-design.md`](ledger-design.md)、
+> [`multi-card-queue-design.md`](multi-card-queue-design.md)（下一阶段）
 
 > **阅读提示**
 >
 > 第 4、6–9、11–13、16.2、18 节描述当前识别、路径与验收；第 5、10、14、
 > 15、17 节是迁移、实施和评审历史，保留用于追溯，不代表当前任务清单。
 > 当前代码路径以第 16.2 节的“当前路径”表和
-> [`docs/development.md`](development.md) 为准。
+> [`development.md`](../development.md) 为准。
 
 ---
 
@@ -34,7 +34,7 @@
 > - USB 读卡器已实机验证（同一张 Nikon 卡，sda1/usb，strict 通过）；
 > - Windows BusType 代码已实现；Windows `watch` 于 2026-12-11 完成当前版本回归，
 >   详见
->   [`docs/watch-mode-design.md`](watch-mode-design.md) 第 14.2.1 节；
+>   [`watch-mode-design.md`](watch-mode-design.md) 第 14.2.1 节；
 > - 普通 U 盘已实机验收：两个分区均 no_dcim 拒绝，udev 服务退出 0；
 > - USB 读卡器重新插入后 udev 自动触发成功，strict 识别、快速跳过、
 >   `udisksctl -b` 卸载均正常。
@@ -152,7 +152,7 @@ ID_FS_TYPE=exfat
 - 不支持 HEIC、TIFF、PNG 等非 JPG/RAW 照片格式；
 - 不做 Windows 后台服务、自动触发或开机自启；
 - 不做多卡队列/并发处理；相关设计移到
-  [`docs/multi-card-queue-design.md`](multi-card-queue-design.md)，下一阶段处理；
+  [`multi-card-queue-design.md`](multi-card-queue-design.md)，下一阶段处理；
 - 不维护任何相机品牌、型号、目录名、文件名前缀白名单；
 - 不改变 NAS 账本格式、哈希身份和恢复语义；
 - 不引入 `pyudev`、`paramiko`、`psutil` 等新运行时依赖。
@@ -478,7 +478,7 @@ def classify(mount, policy):
 ## 5. 配置变更（历史迁移记录）
 
 > 本节记录 2026-12 的配置迁移过程。当前配置字段、默认值和示例以
-> [`README.md`](../README.md) 的“配置”一节为准。
+> [`docs/user/configuration.md`](../../user/configuration.md)为准。
 
 ### 5.1 删除 `sd_card` 整段
 
@@ -1148,7 +1148,7 @@ snapsync watch
 - `watch` 枚举到多张有效卡时，只处理路径排序第一张，其余记录日志后忽略；
 - 不排队、不等待、不并行；
 - 多卡顺序队列的设计移到
-  [`docs/multi-card-queue-design.md`](multi-card-queue-design.md)，作为
+  [`multi-card-queue-design.md`](multi-card-queue-design.md)，作为
   下一阶段任务。
 
 警告文案：
@@ -1564,7 +1564,7 @@ Windows：
 
 | 功能 | 决定 | 原因 |
 |---|---|---|
-| 多卡顺序队列 | 下一阶段 | 设计移到 [`docs/multi-card-queue-design.md`](multi-card-queue-design.md) |
+| 多卡顺序队列 | 下一阶段 | 设计移到 [`multi-card-queue-design.md`](multi-card-queue-design.md) |
 | recent 标记去重 | 暂不实现 | 会让“快速拔插”被误跳过；当前单卡阶段不需要 |
 | udev 跨服务提示音汇总 | 暂不实现 | 需要单 worker/队列协调器，架构改动大 |
 | 首次见卡确认 | 暂不实现 | 交互复杂，当前接受克隆卡/恶意卡残余风险 |
@@ -1663,7 +1663,7 @@ USB udev：ID_BUS=usb, ID_FS_TYPE=exfat
 
 当前只需要配置 `watch` 的轮询/稳定等待/超时和
 `storage.eject_after_sync`；完整字段与示例见
-[`README.md`](../README.md) 的“配置”一节。除此之外不需要配置相机卡容量、
+[`docs/user/configuration.md`](../../user/configuration.md)。除此之外不需要配置相机卡容量、
 文件名模式或固定挂载点。
 
 ---

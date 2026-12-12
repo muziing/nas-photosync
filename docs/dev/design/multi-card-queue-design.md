@@ -5,12 +5,12 @@
 > 最后更新：2026-12-11
 > 适用平台：Linux（udev 自动触发 + `watch`）、Windows（`watch`）
 > 相关文档：
-> [`README.md`](../README.md)（用户限制说明）、
-> [`docs/README.md`](README.md)（文档索引）、
-> [`docs/development.md`](development.md)（开发手册与路线图）、
-> [`docs/card-detection-design.md`](card-detection-design.md)、
-> [`docs/watch-mode-design.md`](watch-mode-design.md)、
-> [`docs/fast-skip-design.md`](fast-skip-design.md)
+> [`docs/user/supported-cards.md`](../../user/supported-cards.md)（设备识别与单卡限制）、
+> [`docs/README.md`](../../README.md)（文档索引）、
+> [`development.md`](../development.md)（开发手册与路线图）、
+> [`card-detection-design.md`](card-detection-design.md)、
+> [`watch-mode-design.md`](watch-mode-design.md)、
+> [`fast-skip-design.md`](fast-skip-design.md)
 
 ---
 
@@ -20,7 +20,7 @@
 > - 未实机验证“多张卡同时插入只处理第一张 + WARNING”的行为；
 > - 当前 Linux 单卡识别、udev 自动触发、U 盘拒绝已验收；
 > - 详细单卡验收记录见
->   [`docs/card-detection-design.md`](card-detection-design.md) 第 18 节。
+>   [`card-detection-design.md`](card-detection-design.md) 第 18 节。
 
 ---
 

@@ -1,0 +1,248 @@
+# 日常使用
+
+> 文档类型：使用指南
+> 状态：当前
+> 适用平台：Linux / Windows
+> 最后更新：2026-12-12
+
+本文说明安装完成后的日常操作：第一次同步、重复插卡、快速跳过、日志、卸载
+和并发限制。命令参数见 [`commands.md`](commands.md)，配置字段见
+[`configuration.md`](configuration.md)。
+
+---
+
+## 1. 第一次同步
+
+建议按下面顺序做：
+
+```bash
+# 1. 插入相机卡
+# 2. 只读检查识别结果，不访问 NAS
+uv run snapsync inspect
+
+# 3. 只扫描、不上传，确认候选数量
+uv run snapsync watch --dry-run
+
+# 4. 真正同步
+uv run snapsync watch
+```
+
+`watch` 会等待一张卡，识别后同步一次并退出。Linux 桌面也可以改用 udev
+自动触发，见 [`install-linux-desktop.md`](install-linux-desktop.md)。
+
+第一次运行时，如果本地没有卡片清单，会对所有照片计算完整 SHA-256，并建立
+清单。这是预期行为；之后同一张卡重复插入会走快速跳过。
+
+---
+
+## 2. 正常同步流程
+
+```text
+插卡 → 挂载 → 识别相机卡 → 扫描文件列表
+     → 快速跳过已处理照片 → 只对新照片计算 SHA-256
+     → 复制到本地缓存（可选）→ 上传 NAS
+     → 写账本 → 更新清单 → 提示音/通知 → 按策略卸载
+```
+
+同步完成后：
+
+- 有新照片：提示音为成功音，并发送「同步完成」通知；
+- 没有新照片：按 `notify_no_photos` 决定是否通知；
+- 空相机卡：按无照片处理；
+- 普通 U 盘：良性跳过，不上传、不响铃、不通知；
+- 失败：播放失败音，发送带原因和日志路径的通知。
+
+---
+
+## 3. 快速跳过
+
+默认 `performance.fast_skip_known: auto` 会利用本地卡片清单跳过已处理照片，
+避免每次完整读取整张 SD 卡。
+
+用户需要知道的三件事：
+
+1. **新照片仍然走完整 SHA-256**，内容哈希仍是账本中的唯一身份；
+2. **清单和缓存可以删除**，删除后下一次会重新全量哈希，不会导致漏传；
+3. **需要更严格检查时**，可以显式要求全量哈希。
+
+常用命令：
+
+```bash
+# 强制对所有照片计算完整 SHA-256
+snapsync sync --full-hash
+
+# 等价别名
+snapsync sync --no-fast-path
+
+# 本次额外滚动校验 200 张 trusted 照片
+snapsync sync --verify-sample 200
+
+# 关闭快速跳过（配置方式，长期生效）
+# performance:
+#   fast_skip_known: "off"
+```
+
+建议：
+
+- 首次使用、换电脑、删除本地清单后，会自然全量哈希一次；
+- 准备格式化 SD 卡前，建议运行一次 `snapsync sync --full-hash`；
+- 如果怀疑漏传，先运行全量哈希，而不是直接删除账本。
+
+快速跳过的原理和残余风险见
+[`../dev/design/fast-skip-design.md`](../dev/design/fast-skip-design.md)。
+
+---
+
+## 4. 本地缓存
+
+默认 `performance.use_local_cache: true`：
+
+- 新照片先复制到本地 SSD 缓存，再上传 NAS；
+- 复制的同时计算 SHA-256；
+- 超过 `max_cache_size_gb` 时自动分批；
+- 上传成功后按 `cleanup_on_success` 清理本次缓存；
+- 上传失败时保留缓存，便于排查和重试。
+
+缓存目录默认 `~/.cache/snapsync`。如果系统盘空间紧张，可以把
+`performance.cache_dir` 指向另一块 SSD。
+
+关闭本地缓存：
+
+```yaml
+performance:
+  use_local_cache: false
+```
+
+这样会直接从 SD 卡读取并上传，通常更慢，但少占用本地磁盘。
+
+---
+
+## 5. 查看状态与日志
+
+```bash
+# 账本缓存状态
+snapsync status
+
+# 文件日志
+tail -f ~/.local/share/snapsync/logs/snapsync.log
+
+# udev 服务日志（Linux）
+sudo journalctl -u snapsync-trigger@* -f
+
+# 定时维护日志（Linux）
+sudo journalctl -u snapsync-reconcile -n 100 --no-pager
+sudo journalctl -u snapsync-audit -n 100 --no-pager
+```
+
+`status` 会显示：
+
+| 字段 | 含义 |
+|---|---|
+| `total` | 账本中的内容总数 |
+| `processed` | 已处理，不再上传 |
+| `forgotten` | 已被显式恢复，允许重新上传 |
+| `present` | 已知位置当前在 NAS 上存在 |
+| `missing` | 已知位置当前在 NAS 上不存在 |
+| `unknown_presence` | 尚未对账的位置 |
+
+`present` / `missing` 只用于报告，不影响「是否上传」的判断；判断依据是账本
+中的 `processed` 状态。
+
+---
+
+## 6. 卸载 SD 卡
+
+默认 `storage.eject_after_sync: auto`：
+
+- Linux 桌面：尝试 `udisksctl unmount`；
+- Linux 无头：可能没有 udisks2，卸载可能失败；
+- Windows：不执行卸载。
+
+如果要保留挂载：
+
+```yaml
+storage:
+  eject_after_sync: "never"
+```
+
+或本次运行：
+
+```bash
+snapsync watch --no-eject
+```
+
+实际卸载后，如果 `notify_ejected` 为 `true`，会发送一条通知说明如何关闭该
+行为。
+
+---
+
+## 7. 并发与多卡
+
+当前版本**不支持多卡队列或并发**：
+
+- 已有同步任务运行时，新的 udev 触发会输出 WARNING 后退出，不排队；
+- 手动 `sync` 遇到锁被占用会返回 1；
+- `watch` 遇到锁被占用会输出警告并返回 1；
+- 同时插入多张有效卡时，`watch` 只处理路径排序第一张，其余记录日志后忽略。
+
+维护命令（`status`、`reconcile`、`audit` 等）会等待当前同步结束后执行，
+不会和上传争抢 I/O。
+
+多卡顺序队列属于下一阶段设计，当前不要依赖。
+
+---
+
+## 8. 失败与重试
+
+常见失败：
+
+- NAS 不可达或 SSH 认证失败；
+- `known_hosts` 缺少主机密钥；
+- 上传中断；
+- 本地缓存空间不足。
+
+处理建议：
+
+1. 先看日志和通知中的原因；
+2. 用 `snapsync status` 确认账本状态；
+3. 修复网络、密钥或空间问题；
+4. 重新运行同样的命令；已经成功上传的照片不会重复上传。
+
+上传失败时不要急于删除本地缓存或账本；缓存保留有助于重试。账本和恢复的
+详细说明见 [`ledger-and-recovery.md`](ledger-and-recovery.md)。
+
+---
+
+## 9. 常见操作速查
+
+```bash
+# 等待一张卡并同步
+snapsync watch
+
+# 自动枚举并同步
+snapsync sync
+
+# 指定挂载点
+snapsync watch --mount-point /media/user/SD_CARD
+
+# 只诊断识别
+snapsync inspect
+
+# 只扫描不上传
+snapsync watch --dry-run
+
+# 全量哈希
+snapsync sync --full-hash
+
+# 滚动校验 200 张
+snapsync sync --verify-sample 200
+
+# 查看账本状态
+snapsync status
+
+# 恢复某张照片
+snapsync restore HASH
+
+# 忽略某张照片
+snapsync ignore --path /path/to/photo.jpg
+```

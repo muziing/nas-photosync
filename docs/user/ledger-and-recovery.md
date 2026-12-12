@@ -1,0 +1,262 @@
+# 账本、缓存与恢复
+
+> 文档类型：使用指南
+> 状态：当前
+> 适用平台：Linux / Windows
+> 最后更新：2026-12-12
+
+本文解释 SnapSync 如何判断「这张照片是否已经处理过」，以及删除、恢复、
+对账、审计和定时维护的操作方式。数据模型的完整设计见
+[`../dev/design/ledger-design.md`](../dev/design/ledger-design.md)。
+
+---
+
+## 1. 先记住三件事
+
+1. **NAS 上的账本是唯一真相**：它记录每个内容哈希是否处理过；
+2. **本地 SQLite 和卡片清单只是缓存**：可以删除重建，不承担真相来源；
+3. **删除 NAS 照片不会导致下次插卡重传**：账本事件仍然存在；需要重传时必须
+   显式执行 `restore`。
+
+---
+
+## 2. 数据都放在哪里
+
+| 数据 | 默认位置 | 作用 | 能否删除 |
+|---|---|---|---|
+| NAS 账本 | `ledger.remote_path`，默认 `/volume1/.snapsync/ledger` | 「处理过」的唯一真相 | 不能随意删除 |
+| 本地账本镜像 | `~/.local/share/snapsync/ledger` | NAS 账本的本地副本 | 可重新拉取 |
+| outbox | `~/.local/share/snapsync/outbox` | 尚未成功推送到 NAS 的事件 | **不要删除** |
+| SQLite 缓存 | `~/.local/share/snapsync/cache.db` | 加速查询、保存状态 | 可删除后重建 |
+| 卡片清单 | `cache.db` 同目录的 `manifest.db` | 快速跳过用的本地清单 | 可删除，下次全量哈希 |
+| 照片 | `nas.remote_path` | 照片内容本体 | 由用户管理 |
+
+账本使用 SHA-256 作为照片身份。EXIF 时间和时区会写入账本；GPS 坐标只在
+内存中使用，不会落盘。
+
+---
+
+## 3. 账本语义
+
+| 状态 | 含义 | 下次同步是否上传 |
+|---|---|---|
+| `processed` | 已上传、已采纳或已被忽略 | 否 |
+| `forgotten` | 用户显式要求重新处理 | 是 |
+| `ignored` | 用户显式忽略 | 否 |
+
+账本是只追加的：恢复不会删除旧事件，而是追加一个 `forgotten` 事件。
+
+---
+
+## 4. 删除 NAS 照片不会重传
+
+这是设计上的核心行为：
+
+- 你在 NAS 照片应用里删除一张废片；
+- 文件从照片目录消失，但账本中的 `uploaded` 事件仍然存在；
+- 下次插入同一张 SD 卡，SnapSync 看到内容哈希已是 `processed`，跳过上传。
+
+`reconcile` 会把该文件标记为 `missing`，但这只用于报告，不改变上传决策。
+
+如果你确实想让它重新上传：
+
+```bash
+snapsync restore <hash>
+```
+
+批量恢复所有 `missing`：
+
+```bash
+snapsync restore --missing --yes
+```
+
+---
+
+## 5. 常用命令
+
+### 查看状态
+
+```bash
+snapsync status
+```
+
+会先推送 outbox、拉取 NAS 账本，再显示：
+
+| 字段 | 含义 |
+|---|---|
+| `total` | 账本中的内容总数 |
+| `processed` | 已处理 |
+| `forgotten` | 已恢复、允许重新上传 |
+| `present` | 已知位置当前存在 |
+| `missing` | 已知位置当前不存在 |
+| `unknown_presence` | 尚未对账 |
+
+### 拉取账本
+
+```bash
+snapsync ledger pull
+snapsync ledger pull --force    # 重新下载所有远端段，修复本地镜像
+```
+
+### 从 NAS 已有照片初始化账本
+
+```bash
+snapsync ledger import --from-nas
+```
+
+扫描 NAS 照片目录，为现有文件生成 `adopted` 事件。适合首次接管已有照片库。
+
+### 重建本地缓存
+
+```bash
+snapsync rebuild
+```
+
+从本地账本镜像回放，重建 SQLite；随后尝试拉取远端最新段并校验 NAS 文件。
+远端不可达时，本地回放仍会执行。
+
+### 目录对账
+
+```bash
+snapsync reconcile
+```
+
+扫描 NAS 目录，更新 `present` / `missing`。只列目录，不读取文件内容，适合
+每天运行。
+
+### 全量哈希审计
+
+```bash
+snapsync audit --hash
+snapsync audit --hash --adopt
+```
+
+在 NAS 上计算全部照片的 SHA-256，检查：
+
+- 缺失：账本有、NAS 上没有；
+- 内容变化：同名文件内容与账本不一致；
+- 未登记：NAS 上有、账本没有。
+
+`--adopt` 会把未登记文件纳入账本。
+
+### 导出本地账本
+
+```bash
+snapsync ledger export --out ~/snapsync-ledger.jsonl
+```
+
+把所有本地段合并成一个文件，便于备份或分析。
+
+---
+
+## 6. 定时维护（Linux）
+
+Ubuntu / Debian 等 systemd 系统可以安装两个 timer：
+
+| timer | 时间 | 作用 |
+|---|---|---|
+| `snapsync-reconcile.timer` | 每天 03:00 | 扫描 NAS 目录，更新 `present` |
+| `snapsync-audit.timer` | 每周一 04:00 | 在 NAS 上计算全量 SHA-256 |
+
+安装：
+
+```bash
+sudo scripts/install-timers.sh
+```
+
+查看：
+
+```bash
+systemctl list-timers --all 'snapsync-*'
+sudo journalctl -u snapsync-reconcile -n 100 --no-pager
+sudo journalctl -u snapsync-audit -n 100 --no-pager
+```
+
+手动触发：
+
+```bash
+sudo systemctl start snapsync-reconcile.service
+sudo systemctl start snapsync-audit.service
+```
+
+卸载（不会删除账本、照片、缓存或日志）：
+
+```bash
+sudo scripts/uninstall-timers.sh
+```
+
+定时任务与插卡同步共用本地 `flock`：
+
+- 插卡同步遇到维护任务时快速失败；
+- 维护任务会等待同步结束后执行；
+- 关机错过执行时间时，`Persistent=true` 会在下次开机后补跑。
+
+---
+
+## 7. 本地缓存损坏或丢失
+
+可以安全删除 SQLite 缓存和卡片清单，然后重建：
+
+```bash
+# 先停止正在运行的同步
+snapsync status
+
+# 删除缓存（示例；路径以配置为准）
+rm ~/.local/share/snapsync/cache.db
+rm ~/.local/share/snapsync/manifest.db
+
+# 重新拉取并重建
+snapsync ledger pull
+snapsync rebuild
+```
+
+结果：
+
+- 已上传照片不会重复上传；
+- 下一次插入相机卡时，因为清单为空，会重新全量哈希一次；
+- `present` 状态需要重新 `reconcile` 才会更新。
+
+不要删除 `outbox_dir`，除非你确认其中没有尚未推送的账本事件。
+
+---
+
+## 8. 账本丢失怎么办
+
+如果 NAS 账本目录被误删，只能用 NAS 上**当前仍存在**的照片重建：
+
+```bash
+snapsync ledger import --from-nas
+```
+
+这会为现存照片生成 `adopted` 事件。已经被删除的照片没有文件可扫描，其历史
+记录无法恢复；如果 SD 卡里还保留这些照片，下一次同步会把它们当作新照片重新
+上传。这是账本方案唯一的硬边界。
+
+因此：
+
+- 不要把账本目录放在临时存储；
+- 建议定期备份 `ledger.remote_path`；
+- 不要把账本目录和照片目录混在一起，避免误删。
+
+---
+
+## 9. 多台电脑
+
+`ledger.host_id` 默认自动生成，用于记录事件来源。多台电脑共用同一个 NAS
+账本时：
+
+- 保持 `host_id` 留空，让每台机器自动生成自己的标识；
+- 两台机器都会拉取同一份账本，因此一台机器上传过的照片，另一台不会重传；
+- 当前版本不支持多卡并发；多机同时同步同一张卡仍可能产生重复上传，建议避免。
+
+---
+
+## 10. 安全操作清单
+
+- [ ] 不要删除 NAS 账本目录；
+- [ ] 不要删除本地 `outbox`；
+- [ ] 删除缓存前先停止同步；
+- [ ] 恢复照片用 `restore`，不要删除账本；
+- [ ] 定期备份 NAS 账本；
+- [ ] 修改 `ledger.remote_path` 前先备份旧账本；
+- [ ] 全量审计和恢复操作前，确认 NAS 空间和网络稳定。

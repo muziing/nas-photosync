@@ -1,0 +1,419 @@
+# 配置参考
+
+> 文档类型：配置字段参考
+> 状态：当前
+> 适用平台：Linux / Windows
+> 最后更新：2026-12-12
+
+本页是 SnapSync 配置文件的权威说明。平台安装步骤见
+[`install-linux-desktop.md`](install-linux-desktop.md)、
+[`install-linux-headless.md`](install-linux-headless.md)、
+[`install-windows.md`](install-windows.md)。
+
+---
+
+## 1. 配置文件位置
+
+| 平台 | 默认路径 |
+|---|---|
+| Linux | `~/.config/snapsync/config.yaml` |
+| Windows | `C:\Users\<用户名>\.config\snapsync\config.yaml` |
+
+首次运行会自动创建配置文件。也可以显式指定：
+
+```bash
+snapsync --config ~/snapsync.yaml watch
+snapsync watch --config ~/snapsync.yaml
+```
+
+`--config` 可以放在子命令之前或之后；`watch` 两种位置都支持。
+
+---
+
+## 2. 最小可用配置
+
+大多数用户只需要改 `nas` 段和账本路径：
+
+```yaml
+nas:
+  host: "192.168.1.10"
+  port: 22
+  username: "photos"
+  key_path: "~/.ssh/id_ed25519"
+  remote_path: "/volume1/Photos"
+  known_hosts: "~/.ssh/known_hosts"
+
+ledger:
+  remote_path: "/volume1/.snapsync/ledger"
+
+timezone: "Asia/Shanghai"
+```
+
+其余字段保持默认即可。完整默认值见第 7 节。
+
+---
+
+## 3. 加载与合并规则
+
+- 配置文件是 YAML；
+- 加载时会与内置默认值深度合并，旧文件缺少的新字段会自动补齐；
+- 旧配置中的 `audio` 整段已移除，出现时会被忽略并记录警告；
+- 部分字段有取值校验，非法值会回退默认值并记录 warning；
+- 没有显式校验的字段会按代码逻辑使用；
+- 修改配置后不需要重新安装，下一次运行即生效。
+
+---
+
+## 4. 必改与常用字段
+
+### 4.1 `nas`：NAS 与 SSH
+
+| 字段 | 默认值 | 说明 | 是否必改 |
+|---|---|---|---|
+| `nas.host` | `YOUR_NAS_HOST` | NAS 主机名或 IP | 是 |
+| `nas.port` | `22` | SSH 端口 | 非 22 端口时改 |
+| `nas.username` | `YOUR_NAS_USER` | SSH 用户名 | 是 |
+| `nas.key_path` | `~/.ssh/id_ed25519` | 私钥路径 | 路径不同时改 |
+| `nas.remote_path` | `/volume1/Photos` | 照片上传目录 | 是 |
+| `nas.known_hosts` | `~/.ssh/known_hosts` | 主机密钥文件 | 自定义时改 |
+| `nas.strict_host_key_checking` | `true` | 是否严格校验主机密钥 | 不建议关闭 |
+| `nas.batch_mode` | `true` | 禁止交互式密码提示 | 保持 `true` |
+
+说明：
+
+- `remote_path` 是 NAS 上的 POSIX 路径，不是本地路径；
+- SnapSync 会尝试自动创建缺失的远端目录；只需保证目标文件系统可写、
+  SSH 用户有权限；
+- `strict_host_key_checking: false` 会降低安全性，不建议在自动同步中使用；
+- `batch_mode: false` 可能导致服务或后台任务卡在密码提示，不建议修改；
+- Windows 上路径建议使用 `C:/Users/...` 或单引号包裹的 `C:\Users\...`。
+
+### 4.2 `storage`：同步后卸载
+
+| 字段 | 默认值 | 取值 | 说明 |
+|---|---|---|---|
+| `storage.eject_after_sync` | `auto` | `auto` / `always` / `never` | 同步完成后是否卸载 SD 卡 |
+
+| 取值 | Linux 行为 | Windows 行为 |
+|---|---|---|
+| `auto` | 只尝试 `udisksctl unmount` | 不卸载 |
+| `always` | 按平台能力尝试，Linux 可回退 `sudo umount` | 不卸载 |
+| `never` | 不卸载 | 不卸载 |
+
+`watch --no-eject` 可以只覆盖当前运行，不修改配置文件。
+
+---
+
+## 5. 运行模式与反馈
+
+### 5.1 `watch`：本地等待模式
+
+| 字段 | 默认值 | 取值 | 说明 |
+|---|---|---|---|
+| `watch.poll_interval_sec` | `1.0` | 大于 0 的秒数 | 轮询候选挂载点的间隔 |
+| `watch.settle_sec` | `2.0` | 大于等于 0 的秒数 | 识别到卡后等待挂载稳定的时间 |
+| `watch.timeout_sec` | `0` | 大于等于 0 的秒数 | 等待有效卡的超时；0 表示无限 |
+
+命令行 `--interval`、`--timeout` 可以覆盖本次运行。`watch` 只同步一次，
+不会常驻。
+
+### 5.2 `logging`：日志
+
+| 字段 | 默认值 | 说明 |
+|---|---|---|
+| `logging.level` | `INFO` | 日志级别，可用 `DEBUG` / `INFO` / `WARNING` / `ERROR` |
+| `logging.file` | `~/.local/share/snapsync/logs/snapsync.log` | 日志文件 |
+| `logging.max_size_mb` | `10` | 单个日志文件最大 MB |
+| `logging.backup_count` | `5` | 保留的历史日志数量 |
+
+`DEBUG` 会输出更多识别和上传细节，适合排查问题，不建议长期开启。
+
+### 5.3 `sound`：声音提示
+
+| 字段 | 默认值 | 取值 | 说明 |
+|---|---|---|---|
+| `sound.mode` | `auto` | `auto` / `desktop` / `buzzer` / `off` | 声音后端 |
+| `sound.volume` | `0.8` | `0.0`–`1.0` | 桌面音频音量 |
+| `sound.success_pattern` | `rising` | `rising` / `falling` / `double` / `none` | 成功提示音 |
+| `sound.failure_pattern` | `falling` | `rising` / `falling` / `double` / `none` | 失败提示音 |
+
+平台行为：
+
+- **Linux**：`auto` 优先桌面音频，失败后回退蜂鸣器；`desktop` 只用桌面音频；
+  `buzzer` 只用蜂鸣器；`off` 静音；
+- **Windows**：`auto` 和 `buzzer` 使用 `winsound.Beep`；`desktop` 不会播放
+  系统提示音，建议使用 `auto` 或 `buzzer`。
+
+提示音模式：
+
+| 模式 | 音调 |
+|---|---|
+| `rising` | 800 → 1000 → 1200 → 1500 Hz |
+| `falling` | 1200 → 1000 → 800 → 600 Hz |
+| `double` | 两声短音 |
+| `none` | 不播放 |
+
+### 5.4 `notifications`：桌面通知
+
+| 字段 | 默认值 | 说明 |
+|---|---|---|
+| `notifications.mode` | `auto` | `auto` / `always` / `off` |
+| `notifications.timeout_sec` | `6` | 通知停留秒数 |
+| `notifications.notify_no_photos` | `true` | 无新照片时是否通知 |
+| `notifications.notify_started` | `true` | 开始同步时是否通知 |
+| `notifications.notify_ejected` | `true` | 实际卸载卡片后是否通知 |
+| `notifications.show_mount_point` | `true` | 通知正文是否包含挂载点 |
+
+平台行为：
+
+- **Linux**：`auto` 只在检测到桌面会话时发送；`always` 强制尝试；`off` 关闭；
+- **Windows**：`auto` 和 `always` 都通过 PowerShell 发送；`off` 关闭；
+- 普通 U 盘等良性跳过不会发送通知；
+- Windows 未注册 AUMID 时 Toast 可能被系统丢弃，程序会回退为气泡通知。
+
+### 5.5 `timezone`：默认时区
+
+| 字段 | 默认值 | 说明 |
+|---|---|---|
+| `timezone` | `Asia/Shanghai` | 无法从 GPS 或同一天照片推断时使用的 IANA 时区 |
+
+优先级：
+
+1. 照片自带 GPS 坐标时，根据坐标推断拍摄时区；
+2. 同一天同一张卡上其他照片的 GPS 时区可作为参考；
+3. 都不可用时使用 `timezone`。
+
+GPS 坐标只在内存中使用，不写入账本和日志。
+
+---
+
+## 6. 性能与高级字段
+
+### 6.1 `performance`：缓存与快速跳过
+
+| 字段 | 默认值 | 说明 |
+|---|---|---|
+| `performance.use_local_cache` | `true` | 是否先把新照片复制到本地 SSD 再上传 |
+| `performance.cache_dir` | `~/.cache/snapsync` | 本地缓存目录，建议放 SSD |
+| `performance.max_cache_size_gb` | `20` | 本地缓存上限，超出时自动分批 |
+| `performance.parallel_uploads` | `4` | 保留字段；当前 SFTP 批量模式忽略，保持默认即可 |
+| `performance.cleanup_on_success` | `true` | 上传成功后清理本次缓存 |
+| `performance.fast_skip_known` | `auto` | `auto` 启用快速跳过，`off` 关闭 |
+| `performance.verify_sample` | `50` | 每次滚动校验的 trusted 照片数量 |
+| `performance.full_hash_interval_days` | `0` | 超过多少天未全量哈希时提醒；0 表示关闭 |
+
+说明：
+
+- 本地缓存只是加速手段；上传失败时会保留缓存，便于重试；
+- 关闭 `use_local_cache` 后会直接从 SD 卡读取并上传，速度通常更慢；
+- `fast_skip_known: "off"` 等价于每次都走完整 SHA-256；
+- `verify_sample` 只影响滚动校验数量，不改变账本语义；
+- `full_hash_interval_days` 只是提醒，不会自动触发全量哈希。
+
+快速跳过的原理和边界见
+[`../dev/design/fast-skip-design.md`](../dev/design/fast-skip-design.md)。
+
+### 6.2 `ledger`：NAS 账本
+
+| 字段 | 默认值 | 说明 |
+|---|---|---|
+| `ledger.remote_path` | `/volume1/.snapsync/ledger` | NAS 账本根目录 |
+| `ledger.local_dir` | `~/.local/share/snapsync/ledger` | 本地账本镜像 |
+| `ledger.outbox_dir` | `~/.local/share/snapsync/outbox` | 尚未推送到 NAS 的段 |
+| `ledger.host_id` | `""` | 主机标识；空则自动生成 |
+| `ledger.verify_segments` | `true` | 拉取时校验段文件 `.sha256` |
+| `ledger.segment_max_events` | `500` | 单个账本段最大事件数 |
+
+说明：
+
+- `remote_path` 建议放在照片目录之外的隐藏目录，例如 `.snapsync/ledger`；
+- `local_dir` 是 NAS 账本的本地镜像，可以重新拉取；
+- `outbox_dir` 保存尚未推送成功的事件，**不要随意删除**；
+- `host_id` 只在多台机器共用同一个账本时才需要关注，通常留空自动生成；
+- 两个段相关字段属于高级配置，保持默认即可。
+
+账本语义和恢复方法见 [`ledger-and-recovery.md`](ledger-and-recovery.md)。
+
+### 6.3 `database`：本地 SQLite 缓存
+
+| 字段 | 默认值 | 说明 |
+|---|---|---|
+| `database.path` | `~/.local/share/snapsync/cache.db` | 本地 SQLite 缓存 |
+| `database.manifest_path` | `""` | 卡片清单路径；空则使用缓存同目录的 `manifest.db` |
+
+说明：
+
+- SQLite 缓存不是真相来源，可以删除后从账本重建；
+- 卡片清单用于快速跳过；删除后下次插入会重新全量哈希一次；
+- 自定义 `database.path` 时，清单默认也跟着放到同目录。
+
+### 6.4 `audit`：NAS 端审计
+
+| 字段 | 默认值 | 说明 |
+|---|---|---|
+| `audit.nice` | `19` | 在 NAS 上执行哈希时的 `nice` 值 |
+| `audit.ionice_class` | `3` | 在 NAS 上执行哈希时的 `ionice` 等级 |
+
+这两个值只在 `snapsync audit --hash` 时传给 NAS 端命令，用于降低对 NAS
+其他服务的影响。Linux 无头环境推荐保持默认。
+
+---
+
+## 7. 完整默认配置
+
+以下内容与代码默认值一致，供查阅；日常使用不需要整段复制。
+
+```yaml
+nas:
+  host: "YOUR_NAS_HOST"
+  port: 22
+  username: "YOUR_NAS_USER"
+  key_path: "~/.ssh/id_ed25519"
+  remote_path: "/volume1/Photos"
+  known_hosts: "~/.ssh/known_hosts"
+  strict_host_key_checking: true
+  batch_mode: true
+
+ledger:
+  remote_path: "/volume1/.snapsync/ledger"
+  local_dir: "~/.local/share/snapsync/ledger"
+  outbox_dir: "~/.local/share/snapsync/outbox"
+  host_id: ""
+  verify_segments: true
+  segment_max_events: 500
+
+storage:
+  eject_after_sync: "auto"
+
+database:
+  path: "~/.local/share/snapsync/cache.db"
+  manifest_path: ""
+
+logging:
+  level: "INFO"
+  file: "~/.local/share/snapsync/logs/snapsync.log"
+  max_size_mb: 10
+  backup_count: 5
+
+watch:
+  poll_interval_sec: 1.0
+  settle_sec: 2.0
+  timeout_sec: 0
+
+sound:
+  mode: "auto"
+  volume: 0.8
+  success_pattern: "rising"
+  failure_pattern: "falling"
+
+notifications:
+  mode: "auto"
+  timeout_sec: 6
+  notify_no_photos: true
+  notify_started: true
+  notify_ejected: true
+  show_mount_point: true
+
+timezone: "Asia/Shanghai"
+
+performance:
+  use_local_cache: true
+  cache_dir: "~/.cache/snapsync"
+  max_cache_size_gb: 20
+  parallel_uploads: 4
+  cleanup_on_success: true
+  fast_skip_known: "auto"
+  verify_sample: 50
+  full_hash_interval_days: 0
+
+audit:
+  nice: 19
+  ionice_class: 3
+```
+
+---
+
+## 8. 常见修改场景
+
+### 想保留 SD 卡，不自动卸载
+
+```yaml
+storage:
+  eject_after_sync: "never"
+```
+
+### 只保留失败提示音
+
+```yaml
+sound:
+  success_pattern: "none"
+  failure_pattern: "falling"
+```
+
+### 完全静音 / 关闭通知
+
+```yaml
+sound:
+  mode: "off"
+
+notifications:
+  mode: "off"
+```
+
+### 减少插卡时的通知条数
+
+```yaml
+notifications:
+  notify_started: false
+  notify_ejected: false
+```
+
+### 把缓存放到另一块 SSD
+
+```yaml
+performance:
+  cache_dir: "/mnt/ssd/snapsync-cache"
+```
+
+### 换 NAS 照片目录
+
+修改 `nas.remote_path`。账本目录 `ledger.remote_path` 通常不需要跟着改；
+如果确实要换，建议先备份旧账本并阅读
+[`ledger-and-recovery.md`](ledger-and-recovery.md)。
+
+### 关闭快速跳过
+
+```yaml
+performance:
+  fast_skip_known: "off"
+```
+
+这样每次都会计算完整 SHA-256，速度更慢但校验更严格。
+
+---
+
+## 9. YAML 常见坑
+
+- **`off` 会被解析成布尔值**：`mode: off` 可能变成 `false`，建议写 `mode: "off"`；
+- **Windows 反斜杠**：使用正斜杠 `C:/Users/...`，或单引号 `'C:\Users\...'`；
+- **`~` 展开**：配置中的 `~` 会展开为当前用户主目录；
+- **缩进使用空格**：不要用 Tab；
+- **不要提交敏感配置**：`config.yaml` 包含 NAS 地址、用户名和路径；
+- **旧 `audio` 配置已失效**：请改用 `sound` 和 `notifications`。
+
+---
+
+## 10. 修改后验证
+
+```bash
+# 查看配置是否可加载、账本状态是否正常
+snapsync status
+
+# 只读检查卡识别
+snapsync inspect
+
+# 只扫描、不上传，验证配置和识别
+snapsync watch --dry-run
+```
+
+如果命令报配置错误，先检查 YAML 缩进、引号和路径是否存在。

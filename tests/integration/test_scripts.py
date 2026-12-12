@@ -11,8 +11,9 @@
 - 安装/卸载脚本在 mount namespace 中的冒烟流程；
 - PowerShell 语法（仅在安装了 pwsh 时执行）。
 
-真实相机卡、真实 NAS 和 Windows 实机验收仍按 ``docs/windows-test-plan.md``
-与 ``docs/development.md`` 手工执行。
+真实相机卡、真实 NAS 和 Windows 实机验收仍按
+``docs/dev/test-plans/windows-test-plan.md`` 与
+``docs/dev/development.md`` 手工执行。
 """
 
 from __future__ import annotations

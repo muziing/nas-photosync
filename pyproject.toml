@@ -3,6 +3,8 @@ name = "snapsync"
 version = "0.1.0"
 description = "相机SD卡照片自动同步到NAS的工具"
 readme = "README.md"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
 requires-python = ">=3.14"
 dependencies = [
     "exifread>=3.5.1",

@@ -14,7 +14,7 @@
     - 可选 ruff / mypy 检查。
 
     所有输出同时写入 <TestRoot>\logs\smoke-*.log，便于回填 Phase 8
-    会话日志。真实 SD 卡与 NAS 测试请按 docs\windows-test-plan.md 手工执行。
+    会话日志。真实 SD 卡与 NAS 测试请按 docs\dev\test-plans\windows-test-plan.md 手工执行。
 
 .PARAMETER TestRoot
     测试数据根目录，默认 D:\SnapSync\snapsync-win-test。

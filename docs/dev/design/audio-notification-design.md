@@ -5,11 +5,11 @@
 > 最后更新：2026-12-11
 > 适用平台：Linux 桌面、无头 Linux、Windows（声音与 watch 通知）
 > 相关文档：
-> [`README.md`](../README.md)（用户安装、配置与使用）、
-> [`docs/README.md`](README.md)（文档索引）、
-> [`docs/development.md`](development.md)（开发手册）、
-> [`docs/watch-mode-design.md`](watch-mode-design.md)（`watch` 生命周期）、
-> [`docs/card-detection-design.md`](card-detection-design.md)（相机卡识别与 udev）
+> [`docs/user/README.md`](../../user/README.md)（用户文档入口）、
+> [`docs/README.md`](../../README.md)（文档索引）、
+> [`development.md`](../development.md)（开发手册）、
+> [`watch-mode-design.md`](watch-mode-design.md)（`watch` 生命周期）、
+> [`card-detection-design.md`](card-detection-design.md)（相机卡识别与 udev）
 
 本文定义 SnapSync 声音提示与桌面通知的设计与实现。代码已从
 `platforms/audio.py` 迁移到 `platforms/sound.py`、`notify.py`、`session.py`
@@ -127,7 +127,7 @@ notifications:
   show_mount_point: true        # 正文是否显示挂载点
 ```
 
-> 用户配置示例以 [`README.md`](../README.md) 为权威来源；本节给出字段语义
+> 用户配置示例以 [`docs/user/configuration.md`](../../user/configuration.md) 为权威来源；本节给出字段语义
 > 与默认值。YAML 会把未加引号的 `off` 解析为布尔 `false`，配置中建议写成
 > `"off"`；实现同时接受解析出的 `false` 并按 `off` 处理。
 
