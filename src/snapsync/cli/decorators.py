@@ -32,8 +32,11 @@ def _locked(blocking: bool) -> Callable[[CommandFunc], CommandFunc]:
     """
 
     def decorator(func: CommandFunc) -> CommandFunc:
+        """为命令函数包上一层操作锁"""
+
         @wraps(func)
         def wrapper(args: argparse.Namespace) -> int:
+            """加载配置、获取操作锁并执行原命令"""
             config = Config(args.config)
             try:
                 with operation_lock(config.lock_path, blocking=blocking):

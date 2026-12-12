@@ -141,9 +141,11 @@ class ManifestStore:
         self._conn.close()
 
     def __enter__(self) -> ManifestStore:
+        """进入上下文并返回自身"""
         return self
 
     def __exit__(self, *exc_info: object) -> None:
+        """退出上下文，关闭数据库连接"""
         self.close()
 
     # ------------------------------------------------------------------

@@ -303,6 +303,7 @@ def _list_linux_volumes() -> list[Path]:
     system_mounts = {"/", "/boot", "/boot/efi", "/home"}
 
     def walk(node: dict[str, Any]) -> None:
+        """递归遍历 lsblk 节点，收集符合条件的挂载点"""
         mountpoint = node.get("mountpoint")
         fstype = str(node.get("fstype") or "").lower()
         tran = str(node.get("tran") or "").lower()

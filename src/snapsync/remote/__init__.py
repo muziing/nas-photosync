@@ -221,6 +221,7 @@ class SSHBackend:
     """通过 SSH 访问 NAS 的远程后端"""
 
     def __init__(self, config: SSHConfig) -> None:
+        """保存 SSH 连接参数"""
         self.config = config
 
     def _run(
@@ -345,10 +346,12 @@ class LocalBackend:
     """
 
     def __init__(self, root: str | Path) -> None:
+        """保存本地根目录并确保其存在"""
         self.root = Path(root).expanduser()
         self.root.mkdir(parents=True, exist_ok=True)
 
     def _local_path(self, remote_path: str) -> Path:
+        """把远程绝对路径映射到本地根目录下"""
         return self.root / str(remote_path).lstrip("/")
 
     def ensure_dir(self, remote_dir: str) -> None:

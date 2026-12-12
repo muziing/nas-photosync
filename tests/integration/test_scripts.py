@@ -135,6 +135,23 @@ def test_python_script_compiles(script: Path) -> None:
     compile(script.read_text(encoding="utf-8"), str(script), "exec")
 
 
+def test_check_docstrings_script(tmp_path: Path) -> None:
+    """docstring 检查器必须通过当前源码，并能发现缺失 docstring。"""
+    script = SCRIPTS_DIR / "check-docstrings.py"
+    result = _run([sys.executable, str(script)], cwd=PROJECT_ROOT)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+    sample = tmp_path / "sample.py"
+    sample.write_text("def missing_docstring():\n    pass\n", encoding="utf-8")
+    result = _run(
+        [sys.executable, str(script), str(tmp_path)],
+        cwd=PROJECT_ROOT,
+    )
+    assert result.returncode == 1
+    assert "missing_docstring" in result.stdout
+    assert "<module>" in result.stdout
+
+
 def test_systemd_units_verify(tmp_path: Path) -> None:
     """按当前环境渲染后的 unit 文件必须通过 systemd-analyze verify。"""
     if sys.platform != "linux":

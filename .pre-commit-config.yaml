@@ -38,9 +38,15 @@ repos:
           - timezonefinder>=9.0.0
         files: ^src/
 
-  # Pytest 单元测试
+  # 本地质量检查：docstring、shellcheck、pytest、覆盖率
   - repo: local
     hooks:
+      - id: docstrings
+        name: docstrings
+        entry: .venv/bin/python scripts/check-docstrings.py
+        language: system
+        files: ^src/snapsync/.*\.py$
+        pass_filenames: false
       - id: shellcheck
         name: shellcheck
         entry: shellcheck -S warning

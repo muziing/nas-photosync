@@ -79,6 +79,9 @@ uv run pytest --testmon
 # 只检查文档相对链接（不参与覆盖率统计）
 uv run pytest tests/test_docs_links.py -q --no-cov
 
+# 检查模块/类/函数 docstring 覆盖率
+uv run python scripts/check-docstrings.py
+
 # 类型检查（strict）
 uv run mypy src
 
@@ -110,6 +113,8 @@ uv build
   当前阈值均为 99%；任一低于阈值即失败。
 - `mypy` 使用 `strict = true`；测试代码通过 overrides 放宽为允许无类型
   def。
+- `scripts/check-docstrings.py` 要求模块、类、函数（含 dunder 与嵌套函数）
+  docstring 覆盖 100%，在 pre-commit 中执行。
 - `ruff` 选择 `E/W/F/I/N/UP/B/C4`，行宽 88，双引号。
 
 ### 2.4 本地运行与调试
@@ -719,7 +724,8 @@ uv build
 
 ### 11.1 代码
 
-- 注释和 docstring 使用中文；公开接口写清参数、返回值和异常。
+- 注释和 docstring 使用中文；所有模块、类、函数（含 dunder 和内部嵌套函数）
+  都必须有 docstring，由 `scripts/check-docstrings.py` 强制检查。
 - 使用 `ruff format`，不要手工对齐；行宽 88，双引号。
 - 类型注解按 `mypy --strict` 编写；确实无法标注时使用 `Any` 并说明原因。
 - 异常在流水线边界转换为 `SyncResult`，不要让未预期异常直接冒泡到

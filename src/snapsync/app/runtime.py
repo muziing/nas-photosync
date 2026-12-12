@@ -50,9 +50,11 @@ class Runtime:
         self.store.close()
 
     def __enter__(self) -> Runtime:
+        """进入上下文并返回自身"""
         return self
 
     def __exit__(self, *exc_info: object) -> None:
+        """退出上下文，释放账本缓存资源"""
         self.close()
 
 

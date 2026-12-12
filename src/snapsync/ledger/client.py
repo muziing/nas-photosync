@@ -115,6 +115,7 @@ class LedgerClient:
         paths: LedgerPaths,
         store: LedgerStore,
     ) -> None:
+        """保存远端后端、账本路径与本地缓存，并准备本地镜像目录"""
         self.backend = backend
         self.paths = paths
         self.store = store
