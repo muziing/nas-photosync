@@ -1,5 +1,12 @@
 # NAS PhotoSync
 
+[![CI](https://github.com/muziing/nas-photosync/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/muziing/nas-photosync/actions/workflows/ci.yml)
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
+![Python](https://img.shields.io/badge/python-3.14%2B-blue)
+
+> **状态：0.1.0 早期版本。** Linux 与 Windows 已实机验证；配置字段和命令行
+> 仍可能在正式稳定前调整。
+
 相机 SD 卡照片自动同步到 NAS 的工具。
 
 NAS PhotoSync 在相机卡插入后识别卡内容、筛选新照片、上传到 NAS，并在 NAS 上维护
@@ -48,7 +55,8 @@ USB 读卡器都可以使用。
 - OpenSSH Client（`ssh`、`sftp`、`ssh-keygen`）
 
 ```bash
-cd /path/to/nas-photosync
+git clone https://github.com/muziing/nas-photosync.git
+cd nas-photosync
 uv sync
 uv run nasphotosync watch
 ```
@@ -156,6 +164,14 @@ uv run nasphotosync watch
 | [`docs/dev/design/`](docs/dev/design/) | 账本、快速跳过、卡识别、`watch`、通知设计 |
 | [`docs/dev/test-plans/windows-test-plan.md`](docs/dev/test-plans/windows-test-plan.md) | Windows 实机验收 |
 | [`docs/README.md`](docs/README.md) | 全局文档索引与单一事实来源 |
+
+---
+
+## 参与贡献
+
+- 开发环境、测试门禁、代码风格和提交规范见 [`CONTRIBUTING.md`](CONTRIBUTING.md)；
+- 安全问题和漏洞披露方式见 [`SECURITY.md`](SECURITY.md)；
+- 提交前请确保没有把真实 NAS 地址、私钥、`known_hosts`、照片或账本数据带入仓库。
 
 ---
 
