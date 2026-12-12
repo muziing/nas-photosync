@@ -10,7 +10,7 @@
 - **本地 `watch` 模式**：不需要 root，不需要 udev；启动后等待一张相机卡，同步一次后退出；
 - **udev 自动触发**：安装 udev 规则和 systemd 服务，插卡后自动同步。
 
-两种方式可以同时存在：已经安装 udev 的用户仍然可以临时运行 `snapsync watch`。
+两种方式可以同时存在：已经安装 udev 的用户仍然可以临时运行 `nasphotosync watch`。
 
 > 先完成 NAS 与 SSH 准备：[`install-nas.md`](install-nas.md)。
 
@@ -42,14 +42,14 @@
 - 已完成 [`install-nas.md`](install-nas.md) 的密钥与 `known_hosts` 准备。
 
 ```bash
-cd /path/to/SnapSync
+cd /path/to/nas-photosync
 uv sync
 ```
 
 首次运行会生成配置文件：
 
 ```text
-~/.config/snapsync/config.yaml
+~/.config/nas-photosync/config.yaml
 ```
 
 编辑 `nas` 段，至少填写 `host`、`username`、`key_path`、`remote_path`：
@@ -73,7 +73,7 @@ nas:
 在真正同步前，插入相机卡，然后运行：
 
 ```bash
-uv run snapsync inspect
+uv run nasphotosync inspect
 ```
 
 它会列出当前候选卷，并给出 strict / balanced / manual 三种识别结果和原因。
@@ -90,13 +90,13 @@ uv run snapsync inspect
 
 ```bash
 # 方式一：直接运行
-uv run snapsync watch
+uv run nasphotosync watch
 
-# 方式二：使用启动脚本（参数会原样传给 snapsync watch）
-./scripts/snapsync-watch.sh
+# 方式二：使用启动脚本（参数会原样传给 nasphotosync watch）
+./scripts/nas-photosync-watch.sh
 ```
 
-脚本会自动进入项目目录并执行 `uv run snapsync watch`。
+脚本会自动进入项目目录并执行 `uv run nasphotosync watch`。
 
 ### 4.2 行为
 
@@ -104,7 +104,7 @@ uv run snapsync watch
 - 启动后插入的卡通过轮询发现；
 - 卡被识别后等待 `watch.settle_sec`（默认 2 秒）确认挂载稳定；
 - 只同步一次，完成后退出，不会继续等待下一张卡；
-- 空闲等待时不持有操作锁，不会阻塞 `snapsync status`；
+- 空闲等待时不持有操作锁，不会阻塞 `nasphotosync status`；
 - 真正同步时使用本地操作锁；如果已有任务在运行，输出警告并以退出码 1 退出；
 - 普通 U 盘会被忽略并继续等待；
 - 多张有效卡同时插入时，按路径排序处理第一张，其余记录日志后忽略。
@@ -113,26 +113,26 @@ uv run snapsync watch
 
 ```bash
 # 最多等待 600 秒；超时退出码为 3
-uv run snapsync watch --timeout 600
+uv run nasphotosync watch --timeout 600
 
 # 只检查指定挂载点，不做平台枚举
-uv run snapsync watch --mount-point /media/user/SD_CARD
+uv run nasphotosync watch --mount-point /media/user/SD_CARD
 
 # 本次不卸载 SD 卡
-uv run snapsync watch --no-eject
+uv run nasphotosync watch --no-eject
 
 # 强制完整 SHA-256，不使用快速跳过
-uv run snapsync watch --full-hash
+uv run nasphotosync watch --full-hash
 
 # 本次额外滚动校验 200 张 trusted 照片
-uv run snapsync watch --verify-sample 200
+uv run nasphotosync watch --verify-sample 200
 
 # 只扫描和分类，不哈希、不上传、不写清单
-uv run snapsync watch --dry-run
+uv run nasphotosync watch --dry-run
 
 # 配置文件可放在子命令之前或之后
-uv run snapsync --config ~/snapsync.yaml watch
-uv run snapsync watch --config ~/snapsync.yaml
+uv run nasphotosync --config ~/nas-photosync.yaml watch
+uv run nasphotosync watch --config ~/nas-photosync.yaml
 ```
 
 ### 4.4 退出码
@@ -158,8 +158,8 @@ sudo scripts/install-udev.sh
 
 脚本会：
 
-- 安装 `/etc/udev/rules.d/99-snapsync.rules`；
-- 安装并渲染 `/etc/systemd/system/snapsync-trigger@.service`；
+- 安装 `/etc/udev/rules.d/99-nas-photosync.rules`；
+- 安装并渲染 `/etc/systemd/system/nas-photosync-trigger@.service`；
 - 把项目路径、运行用户、用户主目录写入服务；
 - 重新加载 udev 规则。
 
@@ -172,7 +172,7 @@ sudo scripts/install-udev.sh
 sudo scripts/diagnose-udev.sh
 
 # 实时查看触发日志
-sudo journalctl -u snapsync-trigger@* -f
+sudo journalctl -u nas-photosync-trigger@* -f
 ```
 
 更详细的设备检查：
@@ -189,7 +189,7 @@ udev 服务只能在 SD 卡**已经被系统挂载**时同步。桌面环境通�
 
 - **用户必须已登录**：Ubuntu 登录界面不会自动挂载可移动介质。未登录时插卡，
   服务会等待约 10 秒后良性退出，不上传、不响铃、不通知；
-- **卡必须有可识别的文件系统**：SnapSync 支持 exFAT、vfat/FAT、NTFS。
+- **卡必须有可识别的文件系统**：NAS PhotoSync 支持 exFAT、vfat/FAT、NTFS。
 
 如果未登录也必须同步，请改用 Linux 无头方案，通过 `/etc/fstab` 或 systemd
 mount 做系统级挂载：[`install-linux-headless.md`](install-linux-headless.md)。
@@ -234,14 +234,14 @@ storage:
 
 ```bash
 # udev 服务日志
-sudo journalctl -u snapsync-trigger@* -f
-sudo journalctl -u snapsync-trigger@* -n 100 --no-pager
+sudo journalctl -u nas-photosync-trigger@* -f
+sudo journalctl -u nas-photosync-trigger@* -n 100 --no-pager
 
 # 文件日志（watch 和 udev 都会写入）
-tail -f ~/.local/share/snapsync/logs/snapsync.log
+tail -f ~/.local/share/nas-photosync/logs/nasphotosync.log
 
 # 账本缓存状态
-uv run snapsync status
+uv run nasphotosync status
 ```
 
 配置文件里的 `logging.file` 可以修改日志位置。
@@ -264,14 +264,14 @@ uv run snapsync status
 
 完成安装后，建议逐项确认：
 
-- [ ] `uv run snapsync inspect` 能识别相机卡；
-- [ ] `uv run snapsync watch` 能上传照片并退出 0；
+- [ ] `uv run nasphotosync inspect` 能识别相机卡；
+- [ ] `uv run nasphotosync watch` 能上传照片并退出 0；
 - [ ] 重复插入同一张卡不会重复上传；
 - [ ] udev 模式下插卡会自动触发，`journalctl` 有本次同步日志；
 - [ ] 普通 U 盘不会上传、不会响铃；
 - [ ] 同步完成后卡片按配置卸载；
 - [ ] 声音或系统通知符合预期；
-- [ ] `uv run snapsync status` 能看到 processed / present 等状态。
+- [ ] `uv run nasphotosync status` 能看到 processed / present 等状态。
 
 ---
 

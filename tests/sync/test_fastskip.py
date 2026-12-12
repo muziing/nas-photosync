@@ -8,11 +8,11 @@ from pathlib import Path
 
 import pytest
 
-from snapsync.media.scanner import PhotoFile
-from snapsync.platforms.cardid import CardIdentity
-from snapsync.storage.ledger_store import ProcessedMetadata
-from snapsync.storage.manifest import CardRecord, ManifestEntry, ManifestStore
-from snapsync.sync.fastskip import (
+from nas_photosync.media.scanner import PhotoFile
+from nas_photosync.platforms.cardid import CardIdentity
+from nas_photosync.storage.ledger_store import ProcessedMetadata
+from nas_photosync.storage.manifest import CardRecord, ManifestEntry, ManifestStore
+from nas_photosync.sync.fastskip import (
     FastSkipSettings,
     _parse_ledger_exif,
     classify_photos,

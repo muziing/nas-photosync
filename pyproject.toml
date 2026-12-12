@@ -1,5 +1,5 @@
 [project]
-name = "snapsync"
+name = "nas-photosync"
 version = "0.1.0"
 description = "相机SD卡照片自动同步到NAS的工具"
 readme = "README.md"
@@ -15,7 +15,7 @@ dependencies = [
 ]
 
 [project.scripts]
-snapsync = "snapsync:main"
+nasphotosync = "nas_photosync:main"
 
 [build-system]
 requires = ["uv_build>=0.13.10,<0.14.0"]
@@ -43,7 +43,7 @@ addopts = [
     "-v",
     "--strict-markers",
     "--import-mode=importlib",
-    "--cov=snapsync",
+    "--cov=nas_photosync",
     "--cov-branch",
     "--cov-report=term-missing",
     "--cov-report=html",
@@ -51,7 +51,7 @@ addopts = [
 
 [tool.coverage.run]
 branch = true
-source = ["snapsync"]
+source = ["nas_photosync"]
 
 [tool.coverage.report]
 fail_under = 99
@@ -90,7 +90,7 @@ select = [
 ignore = []
 
 [tool.ruff.lint.isort]
-known-first-party = ["snapsync"]
+known-first-party = ["nas_photosync"]
 
 [tool.ruff.format]
 quote-style = "double"

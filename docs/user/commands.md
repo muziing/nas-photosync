@@ -5,18 +5,18 @@
 > 适用平台：Linux / Windows
 > 最后更新：2026-12-12
 
-SnapSync 的命令入口是 `snapsync`。在源码目录中可以用 `uv run snapsync ...`
-运行，也可以在激活虚拟环境后直接运行 `snapsync ...`。
+NAS PhotoSync 的命令入口是 `nasphotosync`。在源码目录中可以用 `uv run nasphotosync ...`
+运行，也可以在激活虚拟环境后直接运行 `nasphotosync ...`。
 
 ```bash
-cd /path/to/SnapSync
-uv run snapsync --help
+cd /path/to/nas-photosync
+uv run nasphotosync --help
 ```
 
 没有子命令时等价于 `sync`：
 
 ```bash
-uv run snapsync          # 等价于 snapsync sync
+uv run nasphotosync          # 等价于 nasphotosync sync
 ```
 
 ---
@@ -25,14 +25,14 @@ uv run snapsync          # 等价于 snapsync sync
 
 | 参数 | 说明 |
 |---|---|
-| `--config PATH` | 指定配置文件；默认 `~/.config/snapsync/config.yaml` |
+| `--config PATH` | 指定配置文件；默认 `~/.config/nas-photosync/config.yaml` |
 
 `--config` 对 `watch` 可以放在子命令之前或之后，其他命令放在子命令之前：
 
 ```bash
-snapsync --config ~/snapsync.yaml status
-snapsync --config ~/snapsync.yaml watch
-snapsync watch --config ~/snapsync.yaml
+nasphotosync --config ~/nas-photosync.yaml status
+nasphotosync --config ~/nas-photosync.yaml watch
+nasphotosync watch --config ~/nas-photosync.yaml
 ```
 
 ---
@@ -40,8 +40,8 @@ snapsync watch --config ~/snapsync.yaml
 ## 2. `sync`：同步一次
 
 ```bash
-snapsync sync [DEVICE] [选项]
-snapsync [选项]              # 等价于 sync
+nasphotosync sync [DEVICE] [选项]
+nasphotosync [选项]              # 等价于 sync
 ```
 
 不指定设备时自动枚举候选卷并识别相机卡。
@@ -59,19 +59,19 @@ snapsync [选项]              # 等价于 sync
 
 ```bash
 # 自动识别
-snapsync sync
+nasphotosync sync
 
 # 指定设备
-snapsync sync sda1
+nasphotosync sync sda1
 
 # 指定挂载点
-snapsync sync --mount-point /media/user/SD_CARD
-snapsync sync --mount-point E:\
+nasphotosync sync --mount-point /media/user/SD_CARD
+nasphotosync sync --mount-point E:\
 
 # 全量哈希 / 滚动校验 / 只扫描
-snapsync sync --full-hash
-snapsync sync --verify-sample 200
-snapsync sync --dry-run
+nasphotosync sync --full-hash
+nasphotosync sync --verify-sample 200
+nasphotosync sync --dry-run
 ```
 
 `--mount-point` 与 `DEVICE` 不能同时指定。
@@ -81,7 +81,7 @@ snapsync sync --dry-run
 ## 3. `watch`：等待一张卡并同步一次
 
 ```bash
-snapsync watch [选项]
+nasphotosync watch [选项]
 ```
 
 | 参数 | 说明 |
@@ -99,12 +99,12 @@ snapsync watch [选项]
 示例：
 
 ```bash
-snapsync watch
-snapsync watch --timeout 600
-snapsync watch --mount-point /media/user/SD_CARD
-snapsync watch --mount-point E:\
-snapsync watch --no-eject
-snapsync watch --dry-run
+nasphotosync watch
+nasphotosync watch --timeout 600
+nasphotosync watch --mount-point /media/user/SD_CARD
+nasphotosync watch --mount-point E:\
+nasphotosync watch --no-eject
+nasphotosync watch --dry-run
 ```
 
 行为要点：
@@ -119,7 +119,7 @@ snapsync watch --dry-run
 ## 4. `inspect`：只读识别诊断
 
 ```bash
-snapsync inspect [PATH] [--json] [--verbose]
+nasphotosync inspect [PATH] [--json] [--verbose]
 ```
 
 不访问 NAS、不上传、不写数据库。
@@ -133,11 +133,11 @@ snapsync inspect [PATH] [--json] [--verbose]
 示例：
 
 ```bash
-snapsync inspect
-snapsync inspect /media/user/SD_CARD
-snapsync inspect E:\
-snapsync inspect --json
-snapsync inspect /media/user/SD_CARD --json --verbose
+nasphotosync inspect
+nasphotosync inspect /media/user/SD_CARD
+nasphotosync inspect E:\
+nasphotosync inspect --json
+nasphotosync inspect /media/user/SD_CARD --json --verbose
 ```
 
 输出会给出 strict / balanced / manual 三种识别结果和拒绝原因。
@@ -147,7 +147,7 @@ snapsync inspect /media/user/SD_CARD --json --verbose
 ## 5. `status`：查看账本状态
 
 ```bash
-snapsync status
+nasphotosync status
 ```
 
 会先推送本地 outbox、拉取 NAS 账本，然后打印：
@@ -166,7 +166,7 @@ snapsync status
 ### `ledger pull`
 
 ```bash
-snapsync ledger pull [--force]
+nasphotosync ledger pull [--force]
 ```
 
 拉取 NAS 账本到本地镜像，并推送本地 outbox。`--force` 会重新下载所有远端段，
@@ -175,7 +175,7 @@ snapsync ledger pull [--force]
 ### `ledger import`
 
 ```bash
-snapsync ledger import --from-nas
+nasphotosync ledger import --from-nas
 ```
 
 扫描 NAS 上已有照片，生成 `adopted` 事件，把现有照片纳入账本。适合首次接管
@@ -184,7 +184,7 @@ snapsync ledger import --from-nas
 ### `ledger export`
 
 ```bash
-snapsync ledger export --out FILE
+nasphotosync ledger export --out FILE
 ```
 
 把本地账本镜像的所有 `.jsonl` 段合并导出到一个文件，便于备份或分析。
@@ -194,7 +194,7 @@ snapsync ledger export --out FILE
 ## 7. `rebuild`：从本地镜像重建缓存
 
 ```bash
-snapsync rebuild
+nasphotosync rebuild
 ```
 
 从本地账本镜像回放并重建 SQLite 缓存，然后尝试从 NAS 拉取最新段并校验远端
@@ -205,7 +205,7 @@ snapsync rebuild
 ## 8. `reconcile`：目录对账
 
 ```bash
-snapsync reconcile
+nasphotosync reconcile
 ```
 
 扫描 NAS 照片目录，更新本地缓存中的 `present` / `missing` 状态。只列目录，
@@ -216,7 +216,7 @@ snapsync reconcile
 ## 9. `audit`：账本审计
 
 ```bash
-snapsync audit [--hash] [--adopt]
+nasphotosync audit [--hash] [--adopt]
 ```
 
 | 参数 | 说明 |
@@ -228,9 +228,9 @@ snapsync audit [--hash] [--adopt]
 示例：
 
 ```bash
-snapsync audit
-snapsync audit --hash
-snapsync audit --hash --adopt
+nasphotosync audit
+nasphotosync audit --hash
+nasphotosync audit --hash --adopt
 ```
 
 ---
@@ -238,8 +238,8 @@ snapsync audit --hash --adopt
 ## 10. `restore`：允许重新上传
 
 ```bash
-snapsync restore HASH
-snapsync restore --missing --yes
+nasphotosync restore HASH
+nasphotosync restore --missing --yes
 ```
 
 | 参数 | 说明 |
@@ -255,8 +255,8 @@ snapsync restore --missing --yes
 ## 11. `ignore`：忽略照片
 
 ```bash
-snapsync ignore HASH
-snapsync ignore --path FILE
+nasphotosync ignore HASH
+nasphotosync ignore --path FILE
 ```
 
 | 参数 | 说明 |
@@ -317,6 +317,6 @@ snapsync ignore --path FILE
 - udev 和 systemd timer 同时写入 journal。
 
 ```bash
-tail -f ~/.local/share/snapsync/logs/snapsync.log
-sudo journalctl -u snapsync-trigger@* -f
+tail -f ~/.local/share/nas-photosync/logs/nasphotosync.log
+sudo journalctl -u nas-photosync-trigger@* -f
 ```

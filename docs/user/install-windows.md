@@ -5,7 +5,7 @@
 > 适用平台：Windows 10 / 11 桌面
 > 最后更新：2026-12-12
 
-Windows 上 SnapSync 只支持本地 `watch` 模式：
+Windows 上 NAS PhotoSync 只支持本地 `watch` 模式：
 
 - 需要先手动启动命令，再插入相机卡；
 - 同步一次后退出，不会常驻，也不会开机自启；
@@ -49,7 +49,7 @@ ssh -V
 where ssh sftp ssh-keygen
 ```
 
-SnapSync 的单文件上传使用 `sftp put`，不依赖 `scp`，避免 `C:\...` 被误判为
+NAS PhotoSync 的单文件上传使用 `sftp put`，不依赖 `scp`，避免 `C:\...` 被误判为
 远程主机。
 
 ---
@@ -60,11 +60,11 @@ SnapSync 的单文件上传使用 `sftp put`，不依赖 `scp`，避免 `C:\...`
 
 ```powershell
 # 方式一：git clone
-git clone <仓库地址> C:\path\to\SnapSync
-cd C:\path\to\SnapSync
+git clone <仓库地址> C:\path\to\NAS PhotoSync
+cd C:\path\to\NAS PhotoSync
 
 # 方式二：下载源码压缩包并解压后进入目录
-cd C:\path\to\SnapSync
+cd C:\path\to\NAS PhotoSync
 ```
 
 安装依赖：
@@ -101,7 +101,7 @@ ssh-keygen -F "YOUR_NAS_HOST"
 ssh-keygen -F "[YOUR_NAS_HOST]:2222"
 ```
 
-SnapSync 始终使用 `StrictHostKeyChecking=yes` 和 `BatchMode=yes`，不会关闭
+NAS PhotoSync 始终使用 `StrictHostKeyChecking=yes` 和 `BatchMode=yes`，不会关闭
 主机密钥校验，也不会交互式询问密码。
 
 ### 3.3 验证
@@ -117,7 +117,7 @@ ssh -p 22 -i "$env:USERPROFILE\.ssh\id_ed25519" YOUR_NAS_USER@YOUR_NAS_HOST "ech
 首次运行会自动生成：
 
 ```text
-C:\Users\<用户名>\.config\snapsync\config.yaml
+C:\Users\<用户名>\.config\nasphotosync\config.yaml
 ```
 
 也可以使用 `--config` 指定其他路径。YAML 中建议使用正斜杠或单引号路径：
@@ -150,18 +150,18 @@ key_path: 'C:\Users\you\.ssh\id_ed25519'
 
 ```powershell
 # 识别诊断，不访问 NAS
-uv run snapsync inspect
+uv run nasphotosync inspect
 
 # 等待一张相机卡，同步一次后退出
-uv run snapsync watch
+uv run nasphotosync watch
 ```
 
-也可以使用 Windows 启动脚本（参数会原样传给 `snapsync watch`）：
+也可以使用 Windows 启动脚本（参数会原样传给 `nasphotosync watch`）：
 
 ```powershell
-scripts\snapsync-watch.cmd
-scripts\snapsync-watch.cmd --timeout 600
-scripts\snapsync-watch.cmd --mount-point E:\ --no-eject
+scripts\nas-photosync-watch.cmd
+scripts\nas-photosync-watch.cmd --timeout 600
+scripts\nas-photosync-watch.cmd --mount-point E:\ --no-eject
 ```
 
 ### 指定盘符
@@ -170,32 +170,32 @@ scripts\snapsync-watch.cmd --mount-point E:\ --no-eject
 被识别为固定盘，或自动枚举不到，显式指定盘符：
 
 ```powershell
-uv run snapsync watch --mount-point E:\
+uv run nasphotosync watch --mount-point E:\
 ```
 
 脚本方式：
 
 ```powershell
-scripts\snapsync-watch.cmd --mount-point E:\
+scripts\nas-photosync-watch.cmd --mount-point E:\
 ```
 
 ### 常用参数
 
 ```powershell
 # 最多等待 600 秒；超时退出码为 3
-uv run snapsync watch --timeout 600
+uv run nasphotosync watch --timeout 600
 
 # 本次不卸载卡片（Windows 本来也不卸载）
-uv run snapsync watch --no-eject
+uv run nasphotosync watch --no-eject
 
 # 强制完整 SHA-256
-uv run snapsync watch --full-hash
+uv run nasphotosync watch --full-hash
 
 # 本次额外滚动校验 200 张 trusted 照片
-uv run snapsync watch --verify-sample 200
+uv run nasphotosync watch --verify-sample 200
 
 # 只扫描和分类，不哈希、不上传
-uv run snapsync watch --dry-run
+uv run nasphotosync watch --dry-run
 ```
 
 ---
@@ -208,7 +208,7 @@ uv run snapsync watch --dry-run
 - **不开启 SSH 连接复用**：不使用 `ControlMaster` / `ControlPath` /
   `ControlPersist`；
 - **单文件上传使用 `sftp put`**：避免 `scp` 把 `C:\...` 盘符误判为远程主机；
-- **通知**：通过 PowerShell Toast 发送；若 SnapSync 的 AUMID 未注册，
+- **通知**：通过 PowerShell Toast 发送；若 NAS PhotoSync 的 AUMID 未注册，
   Windows 11 会静默丢弃 Toast，程序自动回退为气泡通知；
 - **声音**：使用 `winsound.Beep` 播放音调序列；
 - **路径**：支持含空格的本地路径和配置路径；
@@ -239,16 +239,16 @@ uv run snapsync watch --dry-run
 
 ```powershell
 # 查看日志
-Get-Content "$env:USERPROFILE\.local\share\snapsync\logs\snapsync.log" -Wait
+Get-Content "$env:USERPROFILE\.local\share\nas-photosync\logs\nasphotosync.log" -Wait
 
 # 或者按配置中的 logging.file 找到日志
-uv run snapsync status
+uv run nasphotosync status
 ```
 
 默认日志路径：
 
 ```text
-C:\Users\<用户名>\.local\share\snapsync\logs\snapsync.log
+C:\Users\<用户名>\.local\share\nas-photosync\logs\nasphotosync.log
 ```
 
 ---
@@ -260,8 +260,8 @@ C:\Users\<用户名>\.local\share\snapsync\logs\snapsync.log
 - [ ] `where ssh sftp ssh-keygen` 三个命令都能找到；
 - [ ] `ssh` 能使用密钥登录 NAS；
 - [ ] `ssh-keygen -F` 能找到主机密钥；
-- [ ] `uv run snapsync inspect` 能识别相机卡；
-- [ ] `uv run snapsync watch` 能上传并退出 0；
+- [ ] `uv run nasphotosync inspect` 能识别相机卡；
+- [ ] `uv run nasphotosync watch` 能上传并退出 0；
 - [ ] 重复插卡不会重复上传；
 - [ ] 通知和声音符合预期。
 

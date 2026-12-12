@@ -30,7 +30,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from snapsync.app.config import Config
+from nas_photosync.app.config import Config
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS_DIR = PROJECT_ROOT / "scripts"
@@ -225,14 +225,14 @@ def test_udev_rules_verify() -> None:
     if probe.returncode != 0:
         pytest.skip("当前 udevadm 不支持 verify")
 
-    result = _run([udevadm, "verify", str(SCRIPTS_DIR / "99-snapsync.rules")])
+    result = _run([udevadm, "verify", str(SCRIPTS_DIR / "99-nas-photosync.rules")])
     assert result.returncode == 0, result.stdout + result.stderr
 
 
 def test_udev_rules_trigger_service() -> None:
-    """所有 udev 规则都应触发 snapsync-trigger@%k.service。"""
-    text = (SCRIPTS_DIR / "99-snapsync.rules").read_text(encoding="utf-8")
-    trigger = 'SYSTEMD_WANTS}="snapsync-trigger@%k.service"'
+    """所有 udev 规则都应触发 nas-photosync-trigger@%k.service。"""
+    text = (SCRIPTS_DIR / "99-nas-photosync.rules").read_text(encoding="utf-8")
+    trigger = 'SYSTEMD_WANTS}="nas-photosync-trigger@%k.service"'
     assert text.count(trigger) == 5
 
 
@@ -262,7 +262,7 @@ def test_windows_config_template(tmp_path: Path) -> None:
         "__KEY_PATH__": str(tmp_path / "id_ed25519"),
         "__KNOWN_HOSTS__": str(tmp_path / "known_hosts"),
         "__TEST_ROOT__": str(tmp_path / "test-root"),
-        "__REMOTE_ROOT__": "/volume1/.snapsync/win-e2e",
+        "__REMOTE_ROOT__": "/volume1/.nas-photosync/win-e2e",
     }
     for key, value in replacements.items():
         text = text.replace(key, value)
@@ -281,7 +281,7 @@ def test_windows_config_template(tmp_path: Path) -> None:
 
 def test_windows_scripts_encoding() -> None:
     """Windows 脚本编码必须符合 PowerShell 5.1 和 cmd 的要求。"""
-    cmd_script = (SCRIPTS_DIR / "snapsync-watch.cmd").read_bytes()
+    cmd_script = (SCRIPTS_DIR / "nas-photosync-watch.cmd").read_bytes()
     assert cmd_script.startswith(b"@echo off")
     assert b"\r\n" in cmd_script
 
@@ -301,8 +301,8 @@ def test_install_common_render_unit(tmp_path: Path) -> None:
     if bash is None:
         pytest.skip("未找到 bash")
 
-    destination = tmp_path / "snapsync-trigger@.service"
-    fake_project = tmp_path / "another project" / "SnapSync"
+    destination = tmp_path / "nas-photosync-trigger@.service"
+    fake_project = tmp_path / "another project" / "NAS PhotoSync"
     script = textwrap.dedent(
         """
         set -euo pipefail
@@ -310,8 +310,8 @@ def test_install_common_render_unit(tmp_path: Path) -> None:
         RUN_USER="tester"
         RUN_HOME="/home/tester"
         RUN_GROUP="testers"
-        snapsync_render_unit \
-            "$PROJECT_DIR/scripts/snapsync-trigger@.service" \
+        nasphotosync_render_unit \
+            "$PROJECT_DIR/scripts/nas-photosync-trigger@.service" \
             "$DESTINATION" \
             "$FAKE_PROJECT"
         """
@@ -344,13 +344,13 @@ def test_watch_launcher_help() -> None:
     environment = os.environ.copy()
     environment["UV_OFFLINE"] = "1"
     result = _run(
-        [str(SCRIPTS_DIR / "snapsync-watch.sh"), "--help"],
+        [str(SCRIPTS_DIR / "nas-photosync-watch.sh"), "--help"],
         cwd=PROJECT_ROOT,
         env=environment,
         timeout=180,
     )
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "usage: snapsync watch" in result.stdout.lower()
+    assert "usage: nasphotosync watch" in result.stdout.lower()
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="mount namespace 仅适用于 Linux")
@@ -401,39 +401,41 @@ def test_install_uninstall_smoke() -> None:
         "$PROJECT_DIR/scripts/install-udev.sh" >/dev/null
         "$PROJECT_DIR/scripts/install-timers.sh" >/dev/null
 
-        test -f /etc/udev/rules.d/99-snapsync.rules
-        test -f /etc/systemd/system/snapsync-trigger@.service
-        test -f /etc/systemd/system/snapsync-reconcile.service
-        test -f /etc/systemd/system/snapsync-reconcile.timer
-        test -f /etc/systemd/system/snapsync-audit.service
-        test -f /etc/systemd/system/snapsync-audit.timer
+        test -f /etc/udev/rules.d/99-nas-photosync.rules
+        test -f /etc/systemd/system/nas-photosync-trigger@.service
+        test -f /etc/systemd/system/nas-photosync-reconcile.service
+        test -f /etc/systemd/system/nas-photosync-reconcile.timer
+        test -f /etc/systemd/system/nas-photosync-audit.service
+        test -f /etc/systemd/system/nas-photosync-audit.timer
 
         RUN_HOME="$(getent passwd "$SUDO_USER" | cut -d: -f6)"
-        grep -Fqx "ExecStart=$PROJECT_DIR/.venv/bin/python -m snapsync sync --udev %i" \
-            /etc/systemd/system/snapsync-trigger@.service
+        EXPECTED_EXEC="ExecStart=$PROJECT_DIR/.venv/bin/python"
+        EXPECTED_EXEC="$EXPECTED_EXEC -m nas_photosync sync --udev %i"
+        grep -Fqx "$EXPECTED_EXEC" \
+            /etc/systemd/system/nas-photosync-trigger@.service
         grep -Fqx "User=$SUDO_USER" \
-            /etc/systemd/system/snapsync-trigger@.service
+            /etc/systemd/system/nas-photosync-trigger@.service
         grep -Fqx "Environment=HOME=$RUN_HOME" \
-            /etc/systemd/system/snapsync-trigger@.service
+            /etc/systemd/system/nas-photosync-trigger@.service
 
         if command -v systemd-analyze >/dev/null 2>&1; then
             systemd-analyze verify --man=no --generators=no \
-                /etc/systemd/system/snapsync-trigger@.service \
-                /etc/systemd/system/snapsync-reconcile.service \
-                /etc/systemd/system/snapsync-reconcile.timer \
-                /etc/systemd/system/snapsync-audit.service \
-                /etc/systemd/system/snapsync-audit.timer
+                /etc/systemd/system/nas-photosync-trigger@.service \
+                /etc/systemd/system/nas-photosync-reconcile.service \
+                /etc/systemd/system/nas-photosync-reconcile.timer \
+                /etc/systemd/system/nas-photosync-audit.service \
+                /etc/systemd/system/nas-photosync-audit.timer
         fi
 
         "$PROJECT_DIR/scripts/uninstall-timers.sh" >/dev/null
         "$PROJECT_DIR/scripts/uninstall-udev.sh" >/dev/null
 
-        test ! -e /etc/udev/rules.d/99-snapsync.rules
-        test ! -e /etc/systemd/system/snapsync-trigger@.service
-        test ! -e /etc/systemd/system/snapsync-reconcile.service
-        test ! -e /etc/systemd/system/snapsync-reconcile.timer
-        test ! -e /etc/systemd/system/snapsync-audit.service
-        test ! -e /etc/systemd/system/snapsync-audit.timer
+        test ! -e /etc/udev/rules.d/99-nas-photosync.rules
+        test ! -e /etc/systemd/system/nas-photosync-trigger@.service
+        test ! -e /etc/systemd/system/nas-photosync-reconcile.service
+        test ! -e /etc/systemd/system/nas-photosync-reconcile.timer
+        test ! -e /etc/systemd/system/nas-photosync-audit.service
+        test ! -e /etc/systemd/system/nas-photosync-audit.timer
 
         echo "--- 伪命令调用记录 ---"
         cat "$FAKE_LOG"

@@ -5,7 +5,7 @@
 > 适用平台：Linux / Windows
 > 最后更新：2026-12-12
 
-SnapSync 不依赖读卡器型号，而是根据卡内内容判断是否为相机卡。本页说明
+NAS PhotoSync 不依赖读卡器型号，而是根据卡内内容判断是否为相机卡。本页说明
 识别规则、会接受和会拒绝的设备，以及如何用 `inspect` 排查。
 
 完整规则和实现细节见
@@ -97,15 +97,15 @@ SnapSync 不依赖读卡器型号，而是根据卡内内容判断是否为相�
 
 ```bash
 # 自动枚举候选卷
-snapsync inspect
+nasphotosync inspect
 
 # 检查指定挂载点
-snapsync inspect /media/user/SD_CARD
-snapsync inspect E:\
+nasphotosync inspect /media/user/SD_CARD
+nasphotosync inspect E:\
 
 # 机器可读输出
-snapsync inspect --json
-snapsync inspect /media/user/SD_CARD --json --verbose
+nasphotosync inspect --json
+nasphotosync inspect /media/user/SD_CARD --json --verbose
 ```
 
 输出包含：

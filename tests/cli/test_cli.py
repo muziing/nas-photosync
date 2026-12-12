@@ -11,11 +11,11 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from snapsync.app.config import Config
-from snapsync.cli import build_parser, main
-from snapsync.cli.output import _ensure_known_host, _print_status
-from snapsync.core.results import SyncResult, SyncStatus
-from snapsync.platforms.locking import operation_lock
+from nas_photosync.app.config import Config
+from nas_photosync.cli import build_parser, main
+from nas_photosync.cli.output import _ensure_known_host, _print_status
+from nas_photosync.core.results import SyncResult, SyncStatus
+from nas_photosync.platforms.locking import operation_lock
 
 
 def _fake_runtime() -> MagicMock:
@@ -41,14 +41,14 @@ class TestCLI:
 
     def test_default_sync_with_config_before_command(self):
         """--config 在子命令之前"""
-        with patch("snapsync.cli.parser.cmd_sync", return_value=7) as command:
+        with patch("nas_photosync.cli.parser.cmd_sync", return_value=7) as command:
             assert main(["--config", "/tmp/test.yaml", "sync"]) == 7
             parsed = command.call_args.args[0]
             assert parsed.config == "/tmp/test.yaml"
 
     def test_default_sync_without_command(self):
         """只有 --config 时默认执行 sync"""
-        with patch("snapsync.cli.parser.cmd_sync", return_value=0) as command:
+        with patch("nas_photosync.cli.parser.cmd_sync", return_value=0) as command:
             assert main(["--config", "/tmp/test.yaml"]) == 0
             parsed = command.call_args.args[0]
             assert parsed.device is None
@@ -67,7 +67,7 @@ class TestCLI:
 
         with (
             operation_lock(config.lock_path, blocking=False),
-            patch("snapsync.cli.commands.sync.run") as run_mock,
+            patch("nas_photosync.cli.commands.sync.run") as run_mock,
         ):
             result = main(["--config", str(config.config_path), "sync"])
 
@@ -83,7 +83,7 @@ class TestCLI:
 
         with (
             operation_lock(config.lock_path, blocking=False),
-            patch("snapsync.cli.commands.sync.run") as run_mock,
+            patch("nas_photosync.cli.commands.sync.run") as run_mock,
         ):
             result = main(
                 [
@@ -102,7 +102,7 @@ class TestCLI:
         """udev 模式显式使用 strict 识别"""
         config = self._make_config(tmp_path)
         with patch(
-            "snapsync.cli.commands.sync.run",
+            "nas_photosync.cli.commands.sync.run",
             return_value=SyncResult(status=SyncStatus.NOT_CAMERA_CARD, benign=True),
         ) as run_mock:
             assert (
@@ -134,7 +134,7 @@ class TestCLI:
         config = Config(config_path=str(tmp_path / "config.yaml"))
         config._config["ledger"]["local_dir"] = str(tmp_path / "state" / "ledger")
         config._config["ledger"]["outbox_dir"] = str(tmp_path / "state" / "outbox")
-        config._config["logging"]["file"] = str(tmp_path / "logs" / "snapsync.log")
+        config._config["logging"]["file"] = str(tmp_path / "logs" / "nasphotosync.log")
         config.save()
         return config
 
@@ -142,7 +142,7 @@ class TestCLI:
         """同步成功时 sync 子命令返回 0"""
         config = self._make_config(tmp_path)
         with patch(
-            "snapsync.cli.commands.sync.run",
+            "nas_photosync.cli.commands.sync.run",
             return_value=SyncResult(status=SyncStatus.SUCCESS, uploaded=1),
         ):
             assert main(["--config", str(config.config_path), "sync"]) == 0
@@ -151,7 +151,7 @@ class TestCLI:
         """同步失败时 sync 子命令返回 1"""
         config = self._make_config(tmp_path)
         with patch(
-            "snapsync.cli.commands.sync.run",
+            "nas_photosync.cli.commands.sync.run",
             return_value=SyncResult(
                 status=SyncStatus.UPLOAD_FAILED,
                 failed=1,
@@ -212,7 +212,7 @@ class TestCLI:
         config = self._make_config(tmp_path)
         mount_point = tmp_path / "sd"
         with patch(
-            "snapsync.cli.commands.sync.watch_once", return_value=3
+            "nas_photosync.cli.commands.sync.watch_once", return_value=3
         ) as watch_mock:
             result = main(
                 [
@@ -240,7 +240,7 @@ class TestCLI:
         """--config 可以放在 watch 子命令之后"""
         config = self._make_config(tmp_path)
         with patch(
-            "snapsync.cli.commands.sync.watch_once", return_value=0
+            "nas_photosync.cli.commands.sync.watch_once", return_value=0
         ) as watch_mock:
             assert main(["watch", "--config", str(config.config_path)]) == 0
 
@@ -251,7 +251,8 @@ class TestCLI:
     def test_watch_config_load_failure_returns_2(self):
         """watch 加载配置失败时返回 2"""
         with patch(
-            "snapsync.cli.commands.sync.Config", side_effect=RuntimeError("bad config")
+            "nas_photosync.cli.commands.sync.Config",
+            side_effect=RuntimeError("bad config"),
         ):
             assert main(["watch"]) == 2
 
@@ -311,7 +312,9 @@ class TestCLI:
         runtime = _fake_runtime()
         runtime.ssh_config.check_known_host.return_value = True
 
-        with patch("snapsync.cli.commands.ledger.build_runtime", return_value=runtime):
+        with patch(
+            "nas_photosync.cli.commands.ledger.build_runtime", return_value=runtime
+        ):
             assert main(["--config", str(config.config_path), "status"]) == 0
 
         runtime.ledger.flush_outbox.assert_called_once()
@@ -325,7 +328,9 @@ class TestCLI:
         runtime.ledger.flush_outbox.return_value = 1
         runtime.ledger.pull.return_value = 2
 
-        with patch("snapsync.cli.commands.ledger.build_runtime", return_value=runtime):
+        with patch(
+            "nas_photosync.cli.commands.ledger.build_runtime", return_value=runtime
+        ):
             assert (
                 main(
                     [
@@ -346,7 +351,9 @@ class TestCLI:
         runtime = _fake_runtime()
         runtime.ssh_config.check_known_host.return_value = False
 
-        with patch("snapsync.cli.commands.ledger.build_runtime", return_value=runtime):
+        with patch(
+            "nas_photosync.cli.commands.ledger.build_runtime", return_value=runtime
+        ):
             assert main(["--config", str(config.config_path), "status"]) == 1
 
     def test_ledger_pull_returns_1_when_host_key_missing(self, tmp_path):
@@ -355,7 +362,9 @@ class TestCLI:
         runtime = _fake_runtime()
         runtime.ssh_config.check_known_host.return_value = False
 
-        with patch("snapsync.cli.commands.ledger.build_runtime", return_value=runtime):
+        with patch(
+            "nas_photosync.cli.commands.ledger.build_runtime", return_value=runtime
+        ):
             assert main(["--config", str(config.config_path), "ledger", "pull"]) == 1
 
     def test_ledger_import_requires_from_nas(self, tmp_path):
@@ -368,7 +377,7 @@ class TestCLI:
         config = self._make_config(tmp_path)
         runtime = _fake_runtime()
         with patch(
-            "snapsync.cli.commands.maintenance.build_runtime", return_value=runtime
+            "nas_photosync.cli.commands.maintenance.build_runtime", return_value=runtime
         ):
             assert main(["--config", str(config.config_path), "restore"]) == 2
 
@@ -377,7 +386,7 @@ class TestCLI:
         config = self._make_config(tmp_path)
         runtime = _fake_runtime()
         with patch(
-            "snapsync.cli.commands.maintenance.build_runtime", return_value=runtime
+            "nas_photosync.cli.commands.maintenance.build_runtime", return_value=runtime
         ):
             assert main(["--config", str(config.config_path), "ignore"]) == 2
 
@@ -393,7 +402,9 @@ class TestCLI:
         runtime.paths.local_root = local_root
         output = tmp_path / "export.jsonl"
 
-        with patch("snapsync.cli.commands.ledger.build_runtime", return_value=runtime):
+        with patch(
+            "nas_photosync.cli.commands.ledger.build_runtime", return_value=runtime
+        ):
             assert (
                 main(
                     [
@@ -418,9 +429,11 @@ class TestCLI:
         runtime.host_id = "host-1"
 
         with (
-            patch("snapsync.cli.commands.ledger.build_runtime", return_value=runtime),
             patch(
-                "snapsync.cli.commands.ledger.import_from_nas",
+                "nas_photosync.cli.commands.ledger.build_runtime", return_value=runtime
+            ),
+            patch(
+                "nas_photosync.cli.commands.ledger.import_from_nas",
                 return_value={"hashes": 1, "events": 2, "segments": 3},
             ) as import_mock,
         ):
@@ -449,7 +462,9 @@ class TestCLI:
         runtime.ledger.pull.return_value = 2
         runtime.backend.list_files.return_value = [MagicMock(path="a.jpg")]
 
-        with patch("snapsync.cli.commands.ledger.build_runtime", return_value=runtime):
+        with patch(
+            "nas_photosync.cli.commands.ledger.build_runtime", return_value=runtime
+        ):
             assert main(["--config", str(config.config_path), "rebuild"]) == 0
 
         runtime.store.rebuild_from_mirror.assert_called_once()
@@ -463,7 +478,9 @@ class TestCLI:
         runtime.ssh_config.check_known_host.return_value = False
         runtime.store.rebuild_from_mirror.return_value = 3
 
-        with patch("snapsync.cli.commands.ledger.build_runtime", return_value=runtime):
+        with patch(
+            "nas_photosync.cli.commands.ledger.build_runtime", return_value=runtime
+        ):
             assert main(["--config", str(config.config_path), "rebuild"]) == 0
 
         runtime.ledger.pull.assert_not_called()
@@ -476,7 +493,9 @@ class TestCLI:
         runtime.store.rebuild_from_mirror.return_value = 2
         runtime.ledger.pull.side_effect = RuntimeError("remote down")
 
-        with patch("snapsync.cli.commands.ledger.build_runtime", return_value=runtime):
+        with patch(
+            "nas_photosync.cli.commands.ledger.build_runtime", return_value=runtime
+        ):
             assert main(["--config", str(config.config_path), "rebuild"]) == 0
 
     def test_reconcile_updates_present_and_lists_missing(self, tmp_path):
@@ -494,7 +513,7 @@ class TestCLI:
         ]
 
         with patch(
-            "snapsync.cli.commands.maintenance.build_runtime", return_value=runtime
+            "nas_photosync.cli.commands.maintenance.build_runtime", return_value=runtime
         ):
             assert main(["--config", str(config.config_path), "reconcile"]) == 0
 
@@ -508,7 +527,7 @@ class TestCLI:
         runtime.store.list_segments.return_value = [{"path": "a.jsonl", "size": 10}]
 
         with patch(
-            "snapsync.cli.commands.maintenance.build_runtime", return_value=runtime
+            "nas_photosync.cli.commands.maintenance.build_runtime", return_value=runtime
         ):
             assert main(["--config", str(config.config_path), "audit"]) == 0
 
@@ -534,10 +553,11 @@ class TestCLI:
 
         with (
             patch(
-                "snapsync.cli.commands.maintenance.build_runtime", return_value=runtime
+                "nas_photosync.cli.commands.maintenance.build_runtime",
+                return_value=runtime,
             ),
             patch(
-                "snapsync.cli.commands.maintenance.import_from_nas",
+                "nas_photosync.cli.commands.maintenance.import_from_nas",
                 return_value={"hashes": 1, "events": 1, "segments": 1},
             ) as import_mock,
         ):
@@ -564,7 +584,7 @@ class TestCLI:
         runtime.store.next_rev.return_value = 2
 
         with patch(
-            "snapsync.cli.commands.maintenance.build_runtime", return_value=runtime
+            "nas_photosync.cli.commands.maintenance.build_runtime", return_value=runtime
         ):
             assert main(["--config", str(config.config_path), "restore", "a" * 64]) == 0
 
@@ -577,7 +597,7 @@ class TestCLI:
         runtime = _fake_runtime()
 
         with patch(
-            "snapsync.cli.commands.maintenance.build_runtime", return_value=runtime
+            "nas_photosync.cli.commands.maintenance.build_runtime", return_value=runtime
         ):
             assert (
                 main(
@@ -603,7 +623,7 @@ class TestCLI:
         ]
 
         with patch(
-            "snapsync.cli.commands.maintenance.build_runtime", return_value=runtime
+            "nas_photosync.cli.commands.maintenance.build_runtime", return_value=runtime
         ):
             assert (
                 main(
@@ -627,7 +647,7 @@ class TestCLI:
         runtime.store.get_missing.return_value = []
 
         with patch(
-            "snapsync.cli.commands.maintenance.build_runtime", return_value=runtime
+            "nas_photosync.cli.commands.maintenance.build_runtime", return_value=runtime
         ):
             assert (
                 main(
@@ -657,7 +677,7 @@ class TestCLI:
         runtime.store.next_rev.return_value = 1
 
         with patch(
-            "snapsync.cli.commands.maintenance.build_runtime", return_value=runtime
+            "nas_photosync.cli.commands.maintenance.build_runtime", return_value=runtime
         ):
             assert (
                 main(
@@ -685,7 +705,7 @@ class TestCLI:
         runtime.store.next_rev.return_value = 1
 
         with patch(
-            "snapsync.cli.commands.maintenance.build_runtime", return_value=runtime
+            "nas_photosync.cli.commands.maintenance.build_runtime", return_value=runtime
         ):
             assert main(["--config", str(config.config_path), "ignore", "a" * 64]) == 0
 
@@ -708,20 +728,20 @@ class TestCLI:
 
         with (
             patch(
-                "snapsync.cli.commands.ledger.build_runtime",
+                "nas_photosync.cli.commands.ledger.build_runtime",
                 return_value=runtime,
             ),
             patch(
-                "snapsync.cli.commands.maintenance.build_runtime",
+                "nas_photosync.cli.commands.maintenance.build_runtime",
                 return_value=runtime,
             ),
         ):
             assert main(["--config", str(config.config_path), *command]) == 1
 
     def test_module_entrypoint_propagates_exit_code(self):
-        """python -m snapsync 应透传 CLI 返回码"""
+        """python -m nas_photosync 应透传 CLI 返回码"""
         result = subprocess.run(
-            [sys.executable, "-m", "snapsync", "ledger"],
+            [sys.executable, "-m", "nas_photosync", "ledger"],
             capture_output=True,
             text=True,
             check=False,

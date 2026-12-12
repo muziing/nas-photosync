@@ -1,4 +1,4 @@
-# SnapSync 账本与恢复设计
+# NAS PhotoSync 账本与恢复设计
 
 > 文档类型：功能设计 / 数据模型
 > 状态：已实现并用于生产
@@ -11,9 +11,9 @@
 > [`development.md`](../development.md)（开发手册）、
 > [`fast-skip-design.md`](fast-skip-design.md)
 >
-> 本文从问题出发说明 SnapSync 的数据模型和运行流程。阅读本文不需要先读代码；
+> 本文从问题出发说明 NAS PhotoSync 的数据模型和运行流程。阅读本文不需要先读代码；
 > 涉及代码时只给出模块名和职责，便于继续查找实现。实现路径以当前
-> `src/snapsync/` 包结构为准。
+> `src/nas_photosync/` 包结构为准。
 
 ---
 
@@ -27,7 +27,7 @@
 
 ## 1. 要解决的问题
 
-SnapSync 的目标是：相机 SD 卡插入后，把新照片自动上传到 NAS，并且始终满足下面几件事。
+NAS PhotoSync 的目标是：相机 SD 卡插入后，把新照片自动上传到 NAS，并且始终满足下面几件事。
 
 ### 1.1 不重复上传
 
@@ -37,11 +37,11 @@ SnapSync 的目标是：相机 SD 卡插入后，把新照片自动上传到 NAS
 - 照片可能在 NAS 上被重命名；
 - 同一内容可能以不同文件名出现。
 
-因此 SnapSync 使用文件内容的 SHA-256 作为照片身份。
+因此 NAS PhotoSync 使用文件内容的 SHA-256 作为照片身份。
 
 ### 1.2 删除废片后不重传
 
-用户在 NAS 照片应用里删除一张废片后，文件会从照片目录消失，但 SD 卡上的原文件还在。下一次插卡时，SnapSync 不能因为“NAS 上找不到这个文件”就重新上传。
+用户在 NAS 照片应用里删除一张废片后，文件会从照片目录消失，但 SD 卡上的原文件还在。下一次插卡时，NAS PhotoSync 不能因为“NAS 上找不到这个文件”就重新上传。
 
 ### 1.3 本地数据库损坏后可以重建
 
@@ -49,7 +49,7 @@ SnapSync 的目标是：相机 SD 卡插入后，把新照片自动上传到 NAS
 
 ### 1.4 多台电脑不各自为政
 
-未来可能有多台电脑运行 SnapSync。每台电脑都应该知道其他电脑已经处理过哪些照片，而不是只依赖自己的本地数据库。
+未来可能有多台电脑运行 NAS PhotoSync。每台电脑都应该知道其他电脑已经处理过哪些照片，而不是只依赖自己的本地数据库。
 
 ### 1.5 不在账本中保存 GPS
 
@@ -94,7 +94,7 @@ SnapSync 的目标是：相机 SD 卡插入后，把新照片自动上传到 NAS
 - 本地数据库损坏后，“处理过”的事实丢失，无法可靠恢复；
 - 如果重建时改用“扫描 NAS 目录”来恢复，那么已经从 NAS 删除的废片不在目录里，下次插卡必然重传。
 
-SnapSync 因此把三者拆开：
+NAS PhotoSync 因此把三者拆开：
 
 - **账本**：NAS 上的只追加 JSONL 段，是“处理过”的唯一真相；
 - **目录现状**：每次 `reconcile` / `audit` 现场扫描 NAS 得到，不长期保存；
@@ -109,7 +109,7 @@ SnapSync 因此把三者拆开：
 这条不变量直接决定了两件事：
 
 1. **删除 NAS 照片不删除账本事件。**
-   用户在照片应用里删掉废片后，文件消失，但 `uploaded` 事件仍然存在。插卡时 SnapSync 看到该哈希已经是 `processed`，因此跳过，不重传。
+   用户在照片应用里删掉废片后，文件消失，但 `uploaded` 事件仍然存在。插卡时 NAS PhotoSync 看到该哈希已经是 `processed`，因此跳过，不重传。
 
 2. **账本丢失后只能恢复“现存照片”，不能恢复已删除照片的记录。**
    用 NAS 目录重建账本时，只能为当前还在目录里的照片生成事件；已经删除的照片没有文件可供扫描，其“处理过”的记录无法恢复。这是本方案唯一的硬边界，详见 §9.6。
@@ -118,7 +118,7 @@ SnapSync 因此把三者拆开：
 
 - SD 卡 → NAS：上传，单向。
 - NAS → 本地：只同步账本和索引，不反向下载照片。
-- 如果以后需要把 NAS 照片同步回多台电脑，交给 Syncthing、rsync 等工具，不放进 SnapSync。
+- 如果以后需要把 NAS 照片同步回多台电脑，交给 Syncthing、rsync 等工具，不放进 NAS PhotoSync。
 
 ### 2.4 术语
 
@@ -206,7 +206,7 @@ SD 卡文件
 
 ### 3.3 NAS 端依赖
 
-SnapSync 不在 NAS 上运行 Python，但需要的命令必须存在：
+NAS PhotoSync 不在 NAS 上运行 Python，但需要的命令必须存在：
 
 | 场景 | 依赖 |
 |---|---|
@@ -224,7 +224,7 @@ SnapSync 不在 NAS 上运行 Python，但需要的命令必须存在：
 
 ```text
 /volume1/
-├── .snapsync/                         # 账本根，位于照片目录之外
+├── .nas-photosync/                         # 账本根，位于照片目录之外
 │   └── ledger/
 │       ├── host-a/
 │       │   ├── 20261205T100552Z-3f9a2c1b.jsonl
@@ -239,18 +239,18 @@ SnapSync 不在 NAS 上运行 Python，但需要的命令必须存在：
 
 规则：
 
-- 账本放在 `/volume1/.snapsync/`，**不要**放进照片应用管理的 `Photos/` 里；
+- 账本放在 `/volume1/.nas-photosync/`，**不要**放进照片应用管理的 `Photos/` 里；
 - 每个主机只写自己的 `ledger/<host_id>/`，读取时合并所有主机目录；
 - 段文件一旦推送成功就不再修改；
 - 每个段附带一个 `.sha256` 边车文件，内容是该段文本的 SHA-256；
 - 单段建议不超过约 1000 个事件；上传或迁移可以按 `segment_max_events` 分片；
 - 账本目录建议权限 `700`，属主为执行 SSH 的用户；
-- `CAMERA_PHOTOS_OLD` 是此前人工上传的副本，**不扫描、不采纳、不校验**，不属于 SnapSync 管理范围。
+- `CAMERA_PHOTOS_OLD` 是此前人工上传的副本，**不扫描、不采纳、不校验**，不属于 NAS PhotoSync 管理范围。
 
 ### 4.2 本地
 
 ```text
-~/.local/share/snapsync/
+~/.local/share/nas-photosync/
 ├── cache.db                 # SQLite 缓存，可删除重建
 ├── ledger/                  # 已推送段的本地镜像
 │   ├── host-a/
@@ -258,7 +258,7 @@ SnapSync 不在 NAS 上运行 Python，但需要的命令必须存在：
 ├── outbox/                  # 尚未成功推送到 NAS 的段
 │   └── <host_id>/
 ├── host_id                  # 本机稳定 ID
-├── snapsync.lock            # 本地操作锁
+├── nas-photosync.lock            # 本地操作锁
 └── logs/                    # 日志（实际日志路径由配置决定）
 ```
 
@@ -478,7 +478,7 @@ SELECT hash FROM photos WHERE state = 'processed';
 
 ```text
 删除 cache.db
-  → snapsync rebuild
+  → nasphotosync rebuild
 ```
 
 `rebuild` 会从本地账本镜像回放，并在 NAS 可达时强制拉取远端段、扫描照片目录更新 `present`。
@@ -515,7 +515,7 @@ SELECT hash FROM photos WHERE state = 'processed';
 
 - `sync` 使用非阻塞锁：已有任务正在运行时立即失败，避免 udev 服务堆积；
 - `status`、`ledger pull/import`、`rebuild`、`reconcile`、`audit`、`restore`、`ignore` 使用阻塞锁：等待同步结束后再执行；
-- 锁文件默认是 `~/.local/share/snapsync/snapsync.lock`，权限 `600`；
+- 锁文件默认是 `~/.local/share/nas-photosync/nas-photosync.lock`，权限 `600`；
 - 进程退出或崩溃时内核自动释放锁，不需要手工清理“死锁”。
 
 ### 7.3 幂等性
@@ -565,7 +565,7 @@ SELECT hash FROM photos WHERE state = 'processed';
 ### 8.3 显式恢复
 
 ```bash
-snapsync restore <hash>
+nasphotosync restore <hash>
 ```
 
 流程：
@@ -579,7 +579,7 @@ snapsync restore <hash>
 批量恢复 `present=0` 的照片：
 
 ```bash
-snapsync restore --missing --yes
+nasphotosync restore --missing --yes
 ```
 
 必须加 `--yes`，避免误操作。
@@ -587,8 +587,8 @@ snapsync restore --missing --yes
 ### 8.4 显式忽略
 
 ```bash
-snapsync ignore <hash>
-snapsync ignore --path /path/to/DSC_1234.JPG
+nasphotosync ignore <hash>
+nasphotosync ignore --path /path/to/DSC_1234.JPG
 ```
 
 写入 `ignored` 事件，状态为 `processed`，以后不再上传。带 `--path` 时会在本地计算 SHA-256，并把文件名写入事件的 `name` 字段；但被忽略的照片不会成为已知位置。
@@ -616,19 +616,19 @@ snapsync ignore --path /path/to/DSC_1234.JPG
 ### 9.2 rebuild
 
 ```text
-snapsync rebuild
+nasphotosync rebuild
   → 清空 photos / photo_locations / ledger_segments
   → 扫描本地 ledger/ 下所有 *.jsonl
   → 回放事件，重建缓存
   → 如果 NAS 可达：强制拉取远端段，扫描照片目录更新 present
 ```
 
-`rebuild` 不改变账本状态，只是从账本重建本地视图。如果本地镜像不完整，可以先运行 `snapsync ledger pull --force`。
+`rebuild` 不改变账本状态，只是从账本重建本地视图。如果本地镜像不完整，可以先运行 `nasphotosync ledger pull --force`。
 
 ### 9.3 reconcile
 
 ```text
-snapsync reconcile
+nasphotosync reconcile
   → 从 NAS 拉取账本
   → 列出 nas.remote_path 下的文件名
   → 与 photo_locations 比对
@@ -643,7 +643,7 @@ snapsync reconcile
 快速审计：
 
 ```bash
-snapsync audit
+nasphotosync audit
 ```
 
 当前实现会拉取账本、列出段、显示缓存状态。坏行在回放时跳过并告警，坏段会因边车校验失败而跳过；它不读取照片内容，也不会做完整的结构化孤儿检查。
@@ -651,7 +651,7 @@ snapsync audit
 全量审计：
 
 ```bash
-snapsync audit --hash
+nasphotosync audit --hash
 ```
 
 在 NAS 本地计算照片的 SHA-256，避免把 14 GB 照片拉回 PC。检查结果：
@@ -666,7 +666,7 @@ snapsync audit --hash
 ### 9.5 adopt
 
 ```bash
-snapsync audit --hash --adopt
+nasphotosync audit --hash --adopt
 ```
 
 在发现 `unknown` 文件后，可以扫描 NAS 照片目录、计算哈希、生成 `adopted` 事件，把未登记文件补入账本。这个操作会追加事件，不会删除或改写已有事件。
@@ -674,7 +674,7 @@ snapsync audit --hash --adopt
 ### 9.6 账本丢失后的恢复边界
 
 ```bash
-snapsync ledger import --from-nas
+nasphotosync ledger import --from-nas
 ```
 
 可以从 NAS 现存照片重建账本：
@@ -689,7 +689,7 @@ snapsync ledger import --from-nas
 但它**无法恢复已经删除的照片记录**。因此：
 
 - 账本在 NAS 和本地各保留一份，互为副本；
-- 照片数据集的 ZFS 快照、异地备份等由 NAS 系统管理，**不在 SnapSync 范围**；
+- 照片数据集的 ZFS 快照、异地备份等由 NAS 系统管理，**不在 NAS PhotoSync 范围**；
 - 如果 NAS 和本地镜像同时丢失，只能重建“现存照片”的账本，已删除照片可能被重新上传。
 
 这是本方案唯一的硬边界。
@@ -738,22 +738,22 @@ snapsync ledger import --from-nas
 [`docs/user/daily-use.md`](../../user/daily-use.md) 和 [`docs/user/ledger-and-recovery.md`](../../user/ledger-and-recovery.md)为准。
 与账本直接相关的命令包括：
 
-- `snapsync status`：推送 outbox、拉取账本并显示缓存状态；
-- `snapsync ledger pull` / `--force`：拉取账本，`--force` 重新下载所有段；
-- `snapsync ledger import --from-nas`：从 NAS 已有照片生成 `adopted` 事件；
-- `snapsync ledger export --out FILE`：导出本地账本镜像；
-- `snapsync rebuild`：从本地镜像重建缓存；
-- `snapsync reconcile`：扫描 NAS 目录，更新 `present`；
-- `snapsync audit` / `--hash` / `--adopt`：快速审计、全量哈希审计、采纳未登记文件；
-- `snapsync restore` / `ignore`：写入 `forgotten` / `ignored` 事件。
+- `nasphotosync status`：推送 outbox、拉取账本并显示缓存状态；
+- `nasphotosync ledger pull` / `--force`：拉取账本，`--force` 重新下载所有段；
+- `nasphotosync ledger import --from-nas`：从 NAS 已有照片生成 `adopted` 事件；
+- `nasphotosync ledger export --out FILE`：导出本地账本镜像；
+- `nasphotosync rebuild`：从本地镜像重建缓存；
+- `nasphotosync reconcile`：扫描 NAS 目录，更新 `present`；
+- `nasphotosync audit` / `--hash` / `--adopt`：快速审计、全量哈希审计、采纳未登记文件；
+- `nasphotosync restore` / `ignore`：写入 `forgotten` / `ignored` 事件。
 
-`python -m snapsync <device>` 的旧用法仍然可用；新部署应使用显式 `sync`：
+`python -m nas_photosync <device>` 的旧用法仍然可用；新部署应使用显式 `sync`：
 
 ```ini
-ExecStart=/path/to/SnapSync/.venv/bin/python -m snapsync sync %i
+ExecStart=/path/to/nas-photosync/.venv/bin/python -m nas_photosync sync %i
 ```
 
-`python -m snapsync` 会把 CLI 返回码通过 `SystemExit` 传给 systemd/udev，
+`python -m nas_photosync` 会把 CLI 返回码通过 `SystemExit` 传给 systemd/udev，
 失败不会被伪装成成功。命令实现位置和新增命令步骤见
 [`development.md`](../development.md) 第 6 节。
 
@@ -790,8 +790,8 @@ ExecStart=/path/to/SnapSync/.venv/bin/python -m snapsync sync %i
 
 | 单元 | 时间 | 命令 |
 |---|---|---|
-| `snapsync-reconcile.timer` | 每天 03:00 | `snapsync reconcile` |
-| `snapsync-audit.timer` | 每周一 04:00 | `snapsync audit --hash` |
+| `nas-photosync-reconcile.timer` | 每天 03:00 | `nasphotosync reconcile` |
+| `nas-photosync-audit.timer` | 每周一 04:00 | `nasphotosync audit --hash` |
 
 两个 timer 都使用 `Persistent=true`，机器关机错过时间后会在开机后补跑；同时设置随机延迟，避免与其他任务同时启动。
 
@@ -835,7 +835,7 @@ ExecStart=/path/to/SnapSync/.venv/bin/python -m snapsync sync %i
 - `LocalBackend` 模拟 NAS 的集成流程；
 - 重复同步、删除后同步、`restore`、`ignore`、`audit --hash`、`rebuild`；
 - 本地锁的非阻塞和阻塞行为；
-- `python -m snapsync` 的退出码透传。
+- `python -m nas_photosync` 的退出码透传。
 
 运行：
 
@@ -851,12 +851,12 @@ ExecStart=/path/to/SnapSync/.venv/bin/python -m snapsync sync %i
 `scripts/e2e-test.sh` 使用：
 
 - 临时配置、临时数据库、临时本地账本；
-- NAS 上的隔离测试目录 `/volume1/.snapsync/e2e-test`，可用
-  `SNAPSYNC_E2E_REMOTE_ROOT` 覆盖；
+- NAS 上的隔离测试目录 `/volume1/.nas-photosync/e2e-test`，可用
+  `NAS_PHOTOSYNC_E2E_REMOTE_ROOT` 覆盖；
 - 模拟 SD 卡目录（不触碰生产照片）。
 
 脚本必须以普通登录用户运行，不要使用 `sudo`；它会读取
-`~/.config/snapsync/config.yaml` 中的 NAS 连接信息和 `known_hosts`。
+`~/.config/nas-photosync/config.yaml` 中的 NAS 连接信息和 `known_hosts`。
 
 测试流程包括首次上传、删除后不重传、`reconcile`、`restore` 后重传、`ignore` 后不上传，并在结束时清理。
 
@@ -900,7 +900,7 @@ ExecStart=/path/to/SnapSync/.venv/bin/python -m snapsync sync %i
 | 定时任务放 Ubuntu | NAS 不需要 Python/cron；systemd timer 便于查看日志和补跑 |
 | 同步快速失败、维护任务等待 | 避免 udev 任务堆积，同时保证审计不与上传抢 I/O |
 | 上传使用临时文件 + `mv` | 中断不会留下半个目标文件，重复执行幂等 |
-| 照片字节只做单向同步 | 反向同步交给 Syncthing/rsync，避免 SnapSync 职责膨胀 |
+| 照片字节只做单向同步 | 反向同步交给 Syncthing/rsync，避免 NAS PhotoSync 职责膨胀 |
 
 ---
 
@@ -920,10 +920,10 @@ ExecStart=/path/to/SnapSync/.venv/bin/python -m snapsync sync %i
 典型命令：
 
 ```bash
-snapsync ledger import --from-nas
-snapsync rebuild
-snapsync reconcile
-snapsync audit --hash
+nasphotosync ledger import --from-nas
+nasphotosync rebuild
+nasphotosync reconcile
+nasphotosync audit --hash
 ```
 
 迁移注意：

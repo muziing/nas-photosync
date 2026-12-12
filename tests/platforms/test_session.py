@@ -6,8 +6,8 @@ from __future__ import annotations
 
 import pytest
 
-import snapsync.platforms.session as session_module
-from snapsync.platforms.session import detect_desktop_session, session_environment
+import nas_photosync.platforms.session as session_module
+from nas_photosync.platforms.session import detect_desktop_session, session_environment
 
 
 class TestDetectDesktopSession:

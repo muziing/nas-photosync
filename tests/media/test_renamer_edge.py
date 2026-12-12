@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from snapsync.media.renamer import PhotoRenamer
+from nas_photosync.media.renamer import PhotoRenamer
 
 
 class TestRenamerEdgeCases:

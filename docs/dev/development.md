@@ -1,10 +1,10 @@
-# SnapSync 开发文档与技术手册
+# NAS PhotoSync 开发文档与技术手册
 
 > 文档类型：开发文档 / 技术手册
 > 状态：当前实现
 > 适用平台：Linux / Windows
 > 最后更新：2026-12-12
-> 读者：维护者、贡献者、需要在本地调试或扩展 SnapSync 的开发者
+> 读者：维护者、贡献者、需要在本地调试或扩展 NAS PhotoSync 的开发者
 >
 > 相关文档：
 > [`docs/user/README.md`](../user/README.md)（用户文档）、
@@ -20,7 +20,7 @@
 
 ## 1. 文档定位
 
-本文面向要修改 SnapSync 代码的人，回答“怎么开发、代码在哪、改哪里、
+本文面向要修改 NAS PhotoSync 代码的人，回答“怎么开发、代码在哪、改哪里、
 怎么验证”。它不重复用户安装步骤，也不替代深度设计文档：
 
 - 安装、配置字段、日常命令、退出码：看 [`docs/user/README.md`](../user/README.md)。
@@ -52,7 +52,7 @@ README.md（知道工具做什么）
 ### 2.2 初始化
 
 ```bash
-cd /path/to/SnapSync
+cd /path/to/nas-photosync
 uv sync
 source .venv/bin/activate   # 可选；后续命令也可以统一使用 uv run
 pre-commit install
@@ -106,7 +106,7 @@ uv build
 
 质量门禁：
 
-- `pytest` 默认带 `--cov=snapsync --cov-branch --cov-report=term-missing
+- `pytest` 默认带 `--cov=nasphotosync --cov-branch --cov-report=term-missing
   --cov-report=html`。
 - `pyproject.toml` 中 `[tool.coverage.report] fail_under = 99`，总体覆盖率
   低于 99% 会失败。
@@ -122,30 +122,30 @@ uv build
 
 ```bash
 # 自动同步（无参数时等价于 sync；会枚举候选卷）
-uv run snapsync
+uv run nasphotosync
 
 # 指定设备或挂载点
-uv run snapsync sync sda1
-uv run snapsync sync --mount-point /media/user/SD_CARD
+uv run nasphotosync sync sda1
+uv run nasphotosync sync --mount-point /media/user/SD_CARD
 
 # 本地 watch：等待一张卡，同步一次后退出
-uv run snapsync watch
-uv run snapsync watch --timeout 600
-uv run snapsync watch --mount-point /media/user/SD_CARD --no-eject
+uv run nasphotosync watch
+uv run nasphotosync watch --timeout 600
+uv run nasphotosync watch --mount-point /media/user/SD_CARD --no-eject
 
 # 只做识别诊断，不访问 NAS、不上传、不写数据库
-uv run snapsync inspect
-uv run snapsync inspect /media/user/SD_CARD --json --verbose
+uv run nasphotosync inspect
+uv run nasphotosync inspect /media/user/SD_CARD --json --verbose
 
 # 只分类，不哈希、不上传、不写清单
-uv run snapsync sync --dry-run
+uv run nasphotosync sync --dry-run
 ```
 
-日志默认写入 `~/.local/share/snapsync/logs/snapsync.log`，同时输出到
+日志默认写入 `~/.local/share/nas-photosync/logs/nasphotosync.log`，同时输出到
 stdout。排查 udev 触发问题时使用：
 
 ```bash
-sudo journalctl -u snapsync-trigger@* -f
+sudo journalctl -u nas-photosync-trigger@* -f
 ```
 
 调试锁冲突时注意：`sync` 使用非阻塞锁；`status`、`reconcile`、`audit` 等
@@ -158,9 +158,9 @@ sudo journalctl -u snapsync-trigger@* -f
 ### 3.1 包结构
 
 ```text
-src/snapsync/
+src/nas_photosync/
 ├── __init__.py                 # 版本号与 console_scripts 入口
-├── __main__.py                 # python -m snapsync
+├── __main__.py                 # python -m nas_photosync
 │
 ├── app/                        # 进程级装配
 │   ├── config.py               # 配置加载、校验与路径派生
@@ -258,7 +258,7 @@ cli       → app, core
 
 必须遵守：
 
-- `core/` 不导入任何 `snapsync.*` 模块。
+- `core/` 不导入任何 `nas_photosync.*` 模块。
 - `storage/` 不导入 `ledger/`、`sync/`、`cli/`。
 - `media/` 不导入 `device/`；扩展名常量统一放在 `media/formats.py`。
 - `remote/`、`ledger/` 不导入 `media/`；共享模型放在 `core/photo.py`。
@@ -279,13 +279,13 @@ cli       → app, core
 ### 4.1 调用入口
 
 ```text
-snapsync / python -m snapsync
-  → snapsync.cli.main
+nasphotosync / python -m nas_photosync
+  → nas_photosync.cli.main
   → argparse 子命令
   → cmd_sync / cmd_watch / cmd_inspect / ...
 ```
 
-- `src/snapsync/__init__.py` 的 `main()` 只负责调用 `cli.main()` 并抛出
+- `src/nas_photosync/__init__.py` 的 `main()` 只负责调用 `cli.main()` 并抛出
   `SystemExit`。
 - `cli/__init__.py` 只保留参数解析和命令分发；无子命令时默认补 `sync`。
 - `cli/commands/sync.py` 负责策略映射、操作锁和调用 `run()`。
@@ -352,9 +352,9 @@ snapsync / python -m snapsync
 
 `app/config.py` 的 `Config`：
 
-1. 默认路径 `~/.config/snapsync/config.yaml`；也可通过 `--config` 指定。
+1. 默认路径 `~/.config/nas-photosync/config.yaml`；也可通过 `--config` 指定。
 2. 文件不存在时，写入完整默认配置。
-3. 文件存在时，与 `_get_default_config()` 深度合并；旧配置缺少的新字段会
+3. 文件存在时，与 `_get_default_config()` 深度合并；缺少的新字段会
    自动补齐。
 4. 非字典 YAML 内容按空配置处理。
 
@@ -366,7 +366,7 @@ snapsync / python -m snapsync
 - `config.manifest_path`：`database.manifest_path` 为空时，使用
   `database.path` 同目录下的 `manifest.db`；这样测试或自定义缓存目录不会
   写到默认用户目录。
-- `config.lock_path`：`ledger.local_dir` 的父目录下的 `snapsync.lock`。
+- `config.lock_path`：`ledger.local_dir` 的父目录下的 `nas-photosync.lock`。
 - `watch_settings()`：`poll_interval_sec > 0`、`settle_sec >= 0`、
   `timeout_sec >= 0`；非法值抛出 `ValueError`，`watch` 返回 2。
 - `storage.eject_after_sync`：只接受 `auto` / `always` / `never`；非法值
@@ -384,7 +384,7 @@ snapsync / python -m snapsync
 3. 在 `app/runtime.py` 或 `sync/pipeline.py` 消费该配置；不要在业务模块
    直接读 YAML。
 4. 更新 [`docs/user/configuration.md`](../user/configuration.md) 的字段说明。
-5. 在 `tests/app/test_config.py` 增加默认值、非法值、旧配置合并测试。
+5. 在 `tests/app/test_config.py` 增加默认值、非法值、配置合并测试。
 
 ---
 
@@ -394,18 +394,18 @@ snapsync / python -m snapsync
 
 | 命令 | 作用 | 锁 |
 |---|---|---|
-| `snapsync sync [device]` | 同步一张卡；无参数时枚举候选卷 | 非阻塞 |
-| `snapsync watch` | 等待一张卡并同步一次 | 空闲不持锁，同步时非阻塞 |
-| `snapsync inspect [path]` | 只读识别诊断 | 不持锁 |
-| `snapsync status` | 推送 outbox、拉取账本、显示缓存状态 | 阻塞 |
-| `snapsync ledger pull [--force]` | 拉取账本并显示状态 | 阻塞 |
-| `snapsync ledger import --from-nas` | 从 NAS 已有照片生成 adopted 事件 | 阻塞 |
-| `snapsync ledger export --out FILE` | 导出本地账本镜像 | 无锁 |
-| `snapsync rebuild` | 从本地镜像重建缓存 | 阻塞 |
-| `snapsync reconcile` | 扫描 NAS 目录，更新 present | 阻塞 |
-| `snapsync audit [--hash] [--adopt]` | 快速审计或全量 SHA-256 审计 | 阻塞 |
-| `snapsync restore <hash>` | 允许某个哈希重新上传 | 阻塞 |
-| `snapsync ignore <hash>` / `--path FILE` | 忽略某个哈希或文件 | 阻塞 |
+| `nasphotosync sync [device]` | 同步一张卡；无参数时枚举候选卷 | 非阻塞 |
+| `nasphotosync watch` | 等待一张卡并同步一次 | 空闲不持锁，同步时非阻塞 |
+| `nasphotosync inspect [path]` | 只读识别诊断 | 不持锁 |
+| `nasphotosync status` | 推送 outbox、拉取账本、显示缓存状态 | 阻塞 |
+| `nasphotosync ledger pull [--force]` | 拉取账本并显示状态 | 阻塞 |
+| `nasphotosync ledger import --from-nas` | 从 NAS 已有照片生成 adopted 事件 | 阻塞 |
+| `nasphotosync ledger export --out FILE` | 导出本地账本镜像 | 无锁 |
+| `nasphotosync rebuild` | 从本地镜像重建缓存 | 阻塞 |
+| `nasphotosync reconcile` | 扫描 NAS 目录，更新 present | 阻塞 |
+| `nasphotosync audit [--hash] [--adopt]` | 快速审计或全量 SHA-256 审计 | 阻塞 |
+| `nasphotosync restore <hash>` | 允许某个哈希重新上传 | 阻塞 |
+| `nasphotosync ignore <hash>` / `--path FILE` | 忽略某个哈希或文件 | 阻塞 |
 
 `sync` / `watch` 共享参数：`--full-hash`、`--no-fast-path`、
 `--verify-sample N`、`--dry-run`。`--config` 可放在子命令之前或之后
@@ -528,11 +528,11 @@ snapsync / python -m snapsync
 
 | 入口 | 策略 |
 |---|---|
-| 无参数 `snapsync sync` | `strict` |
-| `snapsync sync sda1` / 显式设备 | `balanced` |
-| `snapsync sync --mount-point PATH` | `manual` |
-| `snapsync watch` | `balanced` |
-| `snapsync watch --mount-point PATH` | `manual` |
+| 无参数 `nasphotosync sync` | `strict` |
+| `nasphotosync sync sda1` / 显式设备 | `balanced` |
+| `nasphotosync sync --mount-point PATH` | `manual` |
+| `nasphotosync watch` | `balanced` |
+| `nasphotosync watch --mount-point PATH` | `manual` |
 | udev `sync --udev %i` | `strict` |
 
 完整的判定表、DCF 正则、EXIF 规则、误识别边界和验收记录见
@@ -549,9 +549,9 @@ snapsync / python -m snapsync
 
 ### 8.3 Linux 自动触发
 
-- `scripts/99-snapsync.rules` 宽匹配 mmc、USB 存储和 `ID_DRIVE_FLASH_SD`；
-- udev 触发 `snapsync-trigger@<device>.service`；
-- 服务执行 `python -m snapsync sync --udev %i`；
+- `scripts/99-nas-photosync.rules` 宽匹配 mmc、USB 存储和 `ID_DRIVE_FLASH_SD`；
+- udev 触发 `nas-photosync-trigger@<device>.service`；
+- 服务执行 `python -m nas_photosync sync --udev %i`；
 - 服务模板注入 `XDG_RUNTIME_DIR` / `DBUS_SESSION_BUS_ADDRESS`，用户已登录时
   可播放桌面声音并发送通知；未登录时自动降级；
 - 桌面端要求卡已被系统挂载；登录界面不会自动挂载，此时服务等待后良性退出；
@@ -691,12 +691,12 @@ uv build
 ```
 
 产物在 `dist/`：wheel 与 sdist。项目使用 `uv_build` 后端；
-`[project.scripts]` 注册 `snapsync = "snapsync:main"`。
+`[project.scripts]` 注册 `nasphotosync = "nas_photosync:main"`。
 
 ### 10.2 版本号
 
 - `pyproject.toml` 的 `version`；
-- `src/snapsync/__init__.py` 的 `__version__`。
+- `src/nas_photosync/__init__.py` 的 `__version__`。
 
 发布前保持两者一致，并更新 `docs/user/` 中受影响的安装/兼容性说明。
 
@@ -709,8 +709,8 @@ uv build
 | `scripts/diagnose-udev.sh` | 静态检查 udev 安装状态，或实时监控设备事件 |
 | `scripts/install-timers.sh` | 安装每日对账/每周审计 timer |
 | `scripts/uninstall-timers.sh` | 移除 timer，不删除数据 |
-| `scripts/snapsync-watch.sh` | Linux 桌面 watch 启动脚本 |
-| `scripts/snapsync-watch.cmd` | Windows watch 启动脚本 |
+| `scripts/nas-photosync-watch.sh` | Linux 桌面 watch 启动脚本 |
+| `scripts/nas-photosync-watch.cmd` | Windows watch 启动脚本 |
 
 `install-udev.sh` 与 `install-timers.sh` 都会按当前项目路径、`SUDO_USER`
 及其主目录/主组渲染单元模板，不再把开发机路径原样复制到 `/etc`。

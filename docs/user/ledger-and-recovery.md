@@ -5,7 +5,7 @@
 > 适用平台：Linux / Windows
 > 最后更新：2026-12-12
 
-本文解释 SnapSync 如何判断「这张照片是否已经处理过」，以及删除、恢复、
+本文解释 NAS PhotoSync 如何判断「这张照片是否已经处理过」，以及删除、恢复、
 对账、审计和定时维护的操作方式。数据模型的完整设计见
 [`../dev/design/ledger-design.md`](../dev/design/ledger-design.md)。
 
@@ -24,10 +24,10 @@
 
 | 数据 | 默认位置 | 作用 | 能否删除 |
 |---|---|---|---|
-| NAS 账本 | `ledger.remote_path`，默认 `/volume1/.snapsync/ledger` | 「处理过」的唯一真相 | 不能随意删除 |
-| 本地账本镜像 | `~/.local/share/snapsync/ledger` | NAS 账本的本地副本 | 可重新拉取 |
-| outbox | `~/.local/share/snapsync/outbox` | 尚未成功推送到 NAS 的事件 | **不要删除** |
-| SQLite 缓存 | `~/.local/share/snapsync/cache.db` | 加速查询、保存状态 | 可删除后重建 |
+| NAS 账本 | `ledger.remote_path`，默认 `/volume1/.nas-photosync/ledger` | 「处理过」的唯一真相 | 不能随意删除 |
+| 本地账本镜像 | `~/.local/share/nas-photosync/ledger` | NAS 账本的本地副本 | 可重新拉取 |
+| outbox | `~/.local/share/nas-photosync/outbox` | 尚未成功推送到 NAS 的事件 | **不要删除** |
+| SQLite 缓存 | `~/.local/share/nas-photosync/cache.db` | 加速查询、保存状态 | 可删除后重建 |
 | 卡片清单 | `cache.db` 同目录的 `manifest.db` | 快速跳过用的本地清单 | 可删除，下次全量哈希 |
 | 照片 | `nas.remote_path` | 照片内容本体 | 由用户管理 |
 
@@ -54,20 +54,20 @@
 
 - 你在 NAS 照片应用里删除一张废片；
 - 文件从照片目录消失，但账本中的 `uploaded` 事件仍然存在；
-- 下次插入同一张 SD 卡，SnapSync 看到内容哈希已是 `processed`，跳过上传。
+- 下次插入同一张 SD 卡，NAS PhotoSync 看到内容哈希已是 `processed`，跳过上传。
 
 `reconcile` 会把该文件标记为 `missing`，但这只用于报告，不改变上传决策。
 
 如果你确实想让它重新上传：
 
 ```bash
-snapsync restore <hash>
+nasphotosync restore <hash>
 ```
 
 批量恢复所有 `missing`：
 
 ```bash
-snapsync restore --missing --yes
+nasphotosync restore --missing --yes
 ```
 
 ---
@@ -77,7 +77,7 @@ snapsync restore --missing --yes
 ### 查看状态
 
 ```bash
-snapsync status
+nasphotosync status
 ```
 
 会先推送 outbox、拉取 NAS 账本，再显示：
@@ -94,14 +94,14 @@ snapsync status
 ### 拉取账本
 
 ```bash
-snapsync ledger pull
-snapsync ledger pull --force    # 重新下载所有远端段，修复本地镜像
+nasphotosync ledger pull
+nasphotosync ledger pull --force    # 重新下载所有远端段，修复本地镜像
 ```
 
 ### 从 NAS 已有照片初始化账本
 
 ```bash
-snapsync ledger import --from-nas
+nasphotosync ledger import --from-nas
 ```
 
 扫描 NAS 照片目录，为现有文件生成 `adopted` 事件。适合首次接管已有照片库。
@@ -109,7 +109,7 @@ snapsync ledger import --from-nas
 ### 重建本地缓存
 
 ```bash
-snapsync rebuild
+nasphotosync rebuild
 ```
 
 从本地账本镜像回放，重建 SQLite；随后尝试拉取远端最新段并校验 NAS 文件。
@@ -118,7 +118,7 @@ snapsync rebuild
 ### 目录对账
 
 ```bash
-snapsync reconcile
+nasphotosync reconcile
 ```
 
 扫描 NAS 目录，更新 `present` / `missing`。只列目录，不读取文件内容，适合
@@ -127,8 +127,8 @@ snapsync reconcile
 ### 全量哈希审计
 
 ```bash
-snapsync audit --hash
-snapsync audit --hash --adopt
+nasphotosync audit --hash
+nasphotosync audit --hash --adopt
 ```
 
 在 NAS 上计算全部照片的 SHA-256，检查：
@@ -142,7 +142,7 @@ snapsync audit --hash --adopt
 ### 导出本地账本
 
 ```bash
-snapsync ledger export --out ~/snapsync-ledger.jsonl
+nasphotosync ledger export --out ~/nas-photosync-ledger.jsonl
 ```
 
 把所有本地段合并成一个文件，便于备份或分析。
@@ -155,8 +155,8 @@ Ubuntu / Debian 等 systemd 系统可以安装两个 timer：
 
 | timer | 时间 | 作用 |
 |---|---|---|
-| `snapsync-reconcile.timer` | 每天 03:00 | 扫描 NAS 目录，更新 `present` |
-| `snapsync-audit.timer` | 每周一 04:00 | 在 NAS 上计算全量 SHA-256 |
+| `nas-photosync-reconcile.timer` | 每天 03:00 | 扫描 NAS 目录，更新 `present` |
+| `nas-photosync-audit.timer` | 每周一 04:00 | 在 NAS 上计算全量 SHA-256 |
 
 安装：
 
@@ -167,16 +167,16 @@ sudo scripts/install-timers.sh
 查看：
 
 ```bash
-systemctl list-timers --all 'snapsync-*'
-sudo journalctl -u snapsync-reconcile -n 100 --no-pager
-sudo journalctl -u snapsync-audit -n 100 --no-pager
+systemctl list-timers --all 'nas-photosync-*'
+sudo journalctl -u nas-photosync-reconcile -n 100 --no-pager
+sudo journalctl -u nas-photosync-audit -n 100 --no-pager
 ```
 
 手动触发：
 
 ```bash
-sudo systemctl start snapsync-reconcile.service
-sudo systemctl start snapsync-audit.service
+sudo systemctl start nas-photosync-reconcile.service
+sudo systemctl start nas-photosync-audit.service
 ```
 
 卸载（不会删除账本、照片、缓存或日志）：
@@ -199,15 +199,15 @@ sudo scripts/uninstall-timers.sh
 
 ```bash
 # 先停止正在运行的同步
-snapsync status
+nasphotosync status
 
 # 删除缓存（示例；路径以配置为准）
-rm ~/.local/share/snapsync/cache.db
-rm ~/.local/share/snapsync/manifest.db
+rm ~/.local/share/nas-photosync/cache.db
+rm ~/.local/share/nas-photosync/manifest.db
 
 # 重新拉取并重建
-snapsync ledger pull
-snapsync rebuild
+nasphotosync ledger pull
+nasphotosync rebuild
 ```
 
 结果：
@@ -225,7 +225,7 @@ snapsync rebuild
 如果 NAS 账本目录被误删，只能用 NAS 上**当前仍存在**的照片重建：
 
 ```bash
-snapsync ledger import --from-nas
+nasphotosync ledger import --from-nas
 ```
 
 这会为现存照片生成 `adopted` 事件。已经被删除的照片没有文件可扫描，其历史

@@ -1,11 +1,11 @@
-# SnapSync 开发文档
+# NAS PhotoSync 开发文档
 
 > 文档类型：开发文档入口
 > 状态：当前
-> 读者：维护者、贡献者、需要修改或调试 SnapSync 的开发者
+> 读者：维护者、贡献者、需要修改或调试 NAS PhotoSync 的开发者
 > 最后更新：2026-12-12
 
-本目录面向要修改 SnapSync 代码的人，回答「怎么开发、代码在哪、改哪里、
+本目录面向要修改 NAS PhotoSync 代码的人，回答「怎么开发、代码在哪、改哪里、
 怎么验证」。用户安装、配置和使用说明在 [`../user/README.md`](../user/README.md)。
 
 ---
@@ -65,8 +65,8 @@
 
 | 改动类型 | 需要更新 |
 |---|---|
-| 新增 / 修改配置字段 | `src/snapsync/app/config_defaults.py`、`../user/configuration.md`；必要时更新 `config.py` 校验 |
-| 新增 / 修改 CLI 命令或参数 | `src/snapsync/cli/parser.py`、`../user/commands.md` |
+| 新增 / 修改配置字段 | `src/nas_photosync/app/config_defaults.py`、`../user/configuration.md`；必要时更新 `config.py` 校验 |
+| 新增 / 修改 CLI 命令或参数 | `src/nas_photosync/cli/parser.py`、`../user/commands.md` |
 | 改变平台安装步骤或前置条件 | 对应的 `../user/install-*.md` |
 | 改变用户可见的同步行为 | `../user/daily-use.md`、相关设计文档 |
 | 改变账本/恢复语义 | `../user/ledger-and-recovery.md`、`design/ledger-design.md` |

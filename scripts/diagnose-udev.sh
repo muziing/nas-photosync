@@ -1,5 +1,5 @@
 #!/bin/bash
-# SnapSync udev 诊断脚本
+# NAS PhotoSync udev 诊断脚本
 #
 # 默认执行静态检查：
 #   - 检查 udev 规则与 systemd 触发服务是否已安装；
@@ -7,7 +7,7 @@
 #   - 检查单元中的 Python 解释器路径是否存在；
 #   - 列出 USB / mmc 候选存储设备；
 #   - 以 root 运行时，对候选分区执行 udevadm test，确认会触发
-#     snapsync-trigger@ 服务。
+#     nas-photosync-trigger@ 服务。
 #
 # 使用 --monitor 进入实时事件监控，插入/拔出读卡器观察 block 事件。
 #
@@ -22,8 +22,8 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-RULES_FILE="/etc/udev/rules.d/99-snapsync.rules"
-SERVICE_FILE="/etc/systemd/system/snapsync-trigger@.service"
+RULES_FILE="/etc/udev/rules.d/99-nas-photosync.rules"
+SERVICE_FILE="/etc/systemd/system/nas-photosync-trigger@.service"
 
 usage() {
     cat <<'EOF'
@@ -69,7 +69,7 @@ if [ "$MONITOR" -eq 1 ]; then
 fi
 
 echo "=========================================="
-echo "SnapSync udev 诊断"
+echo "NAS PhotoSync udev 诊断"
 echo "=========================================="
 echo
 
@@ -167,10 +167,10 @@ else
         echo "  ✗ 无法获取 sysfs 路径"
         FAILED=1
     elif OUTPUT="$(udevadm test "$SYSPATH" 2>&1)"; then
-        if grep -q 'SYSTEMD_WANTS=snapsync-trigger@' <<<"$OUTPUT"; then
-            echo "  ✓ 规则命中，会触发 snapsync-trigger@ 服务"
+        if grep -q 'SYSTEMD_WANTS=nas-photosync-trigger@' <<<"$OUTPUT"; then
+            echo "  ✓ 规则命中，会触发 nas-photosync-trigger@ 服务"
         else
-            echo "  ⚠ 规则未命中，不会触发 SnapSync"
+            echo "  ⚠ 规则未命中，不会触发 NAS PhotoSync"
             echo "    可能原因：文件系统不是 exfat/vfat/ntfs，或 udev 尚未识别分区"
             echo "    完整输出：sudo udevadm test \"$SYSPATH\""
         fi
@@ -191,4 +191,4 @@ echo
 echo "实时观察插入事件："
 echo "  sudo $SCRIPT_DIR/diagnose-udev.sh --monitor"
 echo "查看同步日志："
-echo "  sudo journalctl -u 'snapsync-trigger@*' -f"
+echo "  sudo journalctl -u 'nas-photosync-trigger@*' -f"

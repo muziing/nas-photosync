@@ -1,4 +1,4 @@
-# SnapSync 本地 `watch` 模式设计
+# NAS PhotoSync 本地 `watch` 模式设计
 
 > 文档类型：功能设计
 > 状态：当前 `watch` 设计；相机卡识别细节以
@@ -26,7 +26,7 @@
 
 ## 1. 背景与目标
 
-SnapSync 原有运行方式面向无头 Ubuntu 系统：
+NAS PhotoSync 原有运行方式面向无头 Ubuntu 系统：
 
 - udev 监听特定 USB 读卡器；
 - systemd 触发一次性同步服务；
@@ -38,7 +38,7 @@ Linux 桌面，也无法直接用于 Windows。
 `watch` 模式提供一种更简单的使用方式：
 
 ```bash
-snapsync watch
+nasphotosync watch
 ```
 
 用户先在终端启动程序，再插入相机 SD 卡；程序发现有效卡后同步一次，
@@ -67,8 +67,8 @@ snapsync watch
 
 ## 3. 用户场景
 
-1. Linux 桌面用户运行 `snapsync watch`，插入相机 SD 卡，程序同步后退出。
-2. Windows 用户运行 `snapsync watch`，插入读卡器，程序同步后退出。
+1. Linux 桌面用户运行 `nasphotosync watch`，插入相机 SD 卡，程序同步后退出。
+2. Windows 用户运行 `nasphotosync watch`，插入读卡器，程序同步后退出。
 3. 启动程序时卡已插好，程序立即处理，无需重新插拔。
 4. 插入普通 U 盘，程序忽略并继续等待。
 5. 插入空相机卡，程序识别为相机卡，报告“无照片”，退出码 0。
@@ -81,13 +81,13 @@ snapsync watch
 ### 4.1 命令形式
 
 ```bash
-snapsync watch
-snapsync watch --timeout 600
-snapsync watch --mount-point /media/user/SD_CARD
-snapsync watch --mount-point E:\
-snapsync watch --no-eject
-snapsync --config ~/snapsync.yaml watch
-snapsync watch --config ~/snapsync.yaml
+nasphotosync watch
+nasphotosync watch --timeout 600
+nasphotosync watch --mount-point /media/user/SD_CARD
+nasphotosync watch --mount-point E:\
+nasphotosync watch --no-eject
+nasphotosync --config ~/nas-photosync.yaml watch
+nasphotosync watch --config ~/nas-photosync.yaml
 ```
 
 `--config` 既支持放在子命令之前，也支持放在 `watch` 之后。
@@ -120,7 +120,7 @@ storage:
 
 - 相机卡识别使用 DCF + JPG/RAW + EXIF，不再检查容量或固定文件名模式；
 - `storage.eject_after_sync` 缺省或非法值回退为 `auto`；
-- 配置仍使用深度合并，旧配置文件缺少的新字段会自动补齐；
+- 配置使用深度合并，缺少的新字段会自动补齐；
 - `watch` 配置在运行前统一校验，数值越界或类型错误时退出码为 2。
 
 ### 4.4 退出码
@@ -204,9 +204,9 @@ storage:
 
 ### 5.5 锁与同步
 
-- 空闲等待期间不持有操作锁，因此 `snapsync status` 不会被阻塞；
+- 空闲等待期间不持有操作锁，因此 `nasphotosync status` 不会被阻塞；
 - 进入同步前尝试非阻塞加锁；
-- 当前版本只支持单卡：锁被占用时记录“已有 SnapSync 任务正在运行，
+- 当前版本只支持单卡：锁被占用时记录“已有 NAS PhotoSync 任务正在运行，
   当前版本不支持多卡/并发，跳过本次插入”，然后退出 1，不排队等待；
 - 获取锁后调用
   `run(mount_point=..., config=config, policy=..., full_hash=..., verify_sample=..., dry_run=...)`；
@@ -225,18 +225,18 @@ storage:
 
 | 模块 | 职责 |
 |---|---|
-| `src/snapsync/app/watch.py` | 单次等待、稳定确认、锁获取、调用同步、返回退出码 |
-| `src/snapsync/platforms/mounts.py` | Linux / Windows 候选挂载点发现 |
-| `src/snapsync/device/detector.py` + `device/cardcheck.py` | 相机卡识别、平台挂载/卸载能力 |
-| `src/snapsync/core/results.py` | `SyncStatus` 与 `SyncResult`，统一结果和退出码 |
-| `src/snapsync/sync/pipeline.py` | 同步主流程，返回 `SyncResult`，统一卸载出口 |
-| `src/snapsync/cli/commands/sync.py` | `watch` 子命令实现与参数解析 |
-| `src/snapsync/app/config.py` | `watch` 配置默认值、校验与临时覆盖 |
-| `src/snapsync/platforms/locking.py` | 跨平台操作锁 |
-| `src/snapsync/remote/__init__.py` | SSH/SFTP 命令构造、主机密钥检查、平台差异 |
-| `src/snapsync/remote/uploader.py` | 批量上传、Windows 单文件回退、远端 `mv` 超时处理 |
-| `src/snapsync/platforms/feedback.py` | 成功/失败提示音与桌面通知，桌面音频优先、蜂鸣器回退 |
-| `src/snapsync/sync/cache.py` | 本地缓存与 SSD 检测，Windows 保守判断 |
+| `src/nas_photosync/app/watch.py` | 单次等待、稳定确认、锁获取、调用同步、返回退出码 |
+| `src/nas_photosync/platforms/mounts.py` | Linux / Windows 候选挂载点发现 |
+| `src/nas_photosync/device/detector.py` + `device/cardcheck.py` | 相机卡识别、平台挂载/卸载能力 |
+| `src/nas_photosync/core/results.py` | `SyncStatus` 与 `SyncResult`，统一结果和退出码 |
+| `src/nas_photosync/sync/pipeline.py` | 同步主流程，返回 `SyncResult`，统一卸载出口 |
+| `src/nas_photosync/cli/commands/sync.py` | `watch` 子命令实现与参数解析 |
+| `src/nas_photosync/app/config.py` | `watch` 配置默认值、校验与临时覆盖 |
+| `src/nas_photosync/platforms/locking.py` | 跨平台操作锁 |
+| `src/nas_photosync/remote/__init__.py` | SSH/SFTP 命令构造、主机密钥检查、平台差异 |
+| `src/nas_photosync/remote/uploader.py` | 批量上传、Windows 单文件回退、远端 `mv` 超时处理 |
+| `src/nas_photosync/platforms/feedback.py` | 成功/失败提示音与桌面通知，桌面音频优先、蜂鸣器回退 |
+| `src/nas_photosync/sync/cache.py` | 本地缓存与 SSD 检测，Windows 保守判断 |
 
 调用关系：
 
@@ -303,7 +303,7 @@ def run(
 > 使用桌面音频与会话通知，蜂鸣器仅作回退。
 
 Windows 相关模块通过平台分支或延迟导入实现，不在模块顶层导入
-Windows 专属模块；Linux 上导入 `snapsync.cli` 不依赖 `fcntl`、`os.uname`、
+Windows 专属模块；Linux 上导入 `nas_photosync.cli` 不依赖 `fcntl`、`os.uname`、
 `df`、`findmnt`、`udisksctl`、`sudo`、`beep` 或 `/dev/console`。
 
 ## 8. 挂载发现与相机卡识别
@@ -406,7 +406,7 @@ RAW EXIF 不可读时允许降级为 `balanced`。
 ## 10. 锁、并发与维护任务
 
 操作锁把同步、对账、审计、重建和维护命令串行化。锁文件默认位于
-`~/.local/share/snapsync/snapsync.lock`，即账本本地目录的父目录。
+`~/.local/share/nas-photosync/nas-photosync.lock`，即账本本地目录的父目录。
 
 公共 API：
 
@@ -497,7 +497,7 @@ OpenSSH 对默认端口 22 使用纯主机名记录，只有非默认端口才�
 ```
 
 `check_known_host()` 必须按同样规则调用 `ssh-keygen -F`，否则会出现
-`ssh` 可以连接、但 SnapSync 误报主机密钥缺失的问题。
+`ssh` 可以连接、但 NAS PhotoSync 误报主机密钥缺失的问题。
 
 ### 12.4 Windows 连接与上传差异
 

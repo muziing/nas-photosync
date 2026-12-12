@@ -1,4 +1,4 @@
-# SnapSync 架构说明
+# NAS PhotoSync 架构说明
 
 > 文档类型：架构分册
 > 状态：当前实现
@@ -23,7 +23,7 @@
 当前开发约定以本文第 3、4、7 节和
 [`development.md`](development.md) 为准。
 
-SnapSync 早期将所有模块平铺在 `src/snapsync/` 顶层，随着功能增加出现：
+NAS PhotoSync 早期将所有模块平铺在 `src/nas_photosync/` 顶层，随着功能增加出现：
 
 - `main.py` 同时承担装配、编排、清单策略、卸载和异常映射；
 - `cli.py` 同时承担参数解析、命令实现、输出格式化和运行时装配；
@@ -36,17 +36,16 @@ SnapSync 早期将所有模块平铺在 `src/snapsync/` 顶层，随着功能增
 - 单文件职责单一，主流程可读；
 - 依赖方向清晰，平台差异集中在 `platforms/`；
 - 同步流程可注入依赖，测试不再依赖模块全局变量；
-- 测试目录与源码包镜像，文件、类、函数命名对齐；
-- CLI、配置文件、账本格式、清单格式和退出码保持兼容。
+- 测试目录与源码包镜像，文件、类、函数命名对齐。
 
 ---
 
 ## 2. 当前目录结构
 
 ```text
-src/snapsync/
+src/nas_photosync/
 ├── __init__.py                 # 版本号与 console_scripts 入口
-├── __main__.py                 # python -m snapsync
+├── __main__.py                 # python -m nas_photosync
 │
 ├── app/                        # 进程级装配
 │   ├── config.py               # 配置加载、校验与路径派生
@@ -146,7 +145,7 @@ cli       → app, core
 
 目标约束：
 
-- `core/` 不导入任何 `snapsync.*` 模块。
+- `core/` 不导入任何 `nas_photosync.*` 模块。
 - `storage/` 不导入 `ledger/`、`sync/`、`cli/`。
 - `media/` 不导入 `device/`；设备识别通过 `media/exif.py`、`media/paths.py`
   使用媒体能力。
@@ -299,7 +298,7 @@ tests/
 | 阶段 | 内容 | 提交 |
 |---|---|---|
 | 0 | 基线、pytest 配置、移除 `sys.path` hack | `666e209` |
-| 1 | 源码包拆分、测试目录镜像、`python -m snapsync` | `666e209` |
+| 1 | 源码包拆分、测试目录镜像、`python -m nas_photosync` | `666e209` |
 | 2 | 同步流水线、批次/清单/生命周期拆分、运行时统一装配 | `955f861` |
 | 3 | CLI 参数、输出、装饰器和命令模块拆分 | `d00772e` |
 | 4 | 测试拆分、依赖注入覆盖、watch 注入点 | `acd3968` |

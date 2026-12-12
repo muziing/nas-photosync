@@ -6,8 +6,8 @@ from __future__ import annotations
 
 import sys
 
-from snapsync.core.photo import PhotoFile
-from snapsync.sync.fastskip_models import normalize_relpath, photo_mtime_ns
+from nas_photosync.core.photo import PhotoFile
+from nas_photosync.sync.fastskip_models import normalize_relpath, photo_mtime_ns
 
 
 def relkey(relpath: str) -> str:

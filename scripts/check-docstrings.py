@@ -12,7 +12,7 @@ import ast
 import sys
 from pathlib import Path
 
-# 仓库根目录：默认检查 src/snapsync，避免依赖调用者的当前目录
+# 仓库根目录：默认检查 src/nas_photosync，避免依赖调用者的当前目录
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -47,14 +47,16 @@ def main(argv: list[str] | None = None) -> int:
     检查目标路径下所有 Python 文件的 docstring 覆盖
 
     Args:
-        argv: 命令行参数；为空时使用 ``src/snapsync``
+        argv: 命令行参数；为空时使用 ``src/nas_photosync``
 
     Returns:
         ``0`` 表示全部覆盖；``1`` 表示存在缺失
     """
     args = list(sys.argv[1:] if argv is None else argv)
     targets = (
-        [Path(item) for item in args] if args else [PROJECT_ROOT / "src" / "snapsync"]
+        [Path(item) for item in args]
+        if args
+        else [PROJECT_ROOT / "src" / "nas_photosync"]
     )
 
     failures: list[str] = []

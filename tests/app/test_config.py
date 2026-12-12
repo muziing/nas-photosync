@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from snapsync.app.config import Config
+from nas_photosync.app.config import Config
 
 
 class TestConfig:
@@ -27,11 +27,11 @@ class TestConfig:
         assert config.nas["remote_path"] == "/volume1/Photos"
         assert config.nas["known_hosts"] == "~/.ssh/known_hosts"
         assert config.nas["strict_host_key_checking"] is True
-        assert "sd_card" not in config._config
+
         assert config.storage["eject_after_sync"] == "auto"
         assert config.logging["level"] == "INFO"
         assert config.database["path"].endswith("cache.db")
-        assert config.ledger["remote_path"] == "/volume1/.snapsync/ledger"
+        assert config.ledger["remote_path"] == "/volume1/.nas-photosync/ledger"
         assert config.audit["nice"] == 19
         assert config.audit["ionice_class"] == 3
         assert config.watch["poll_interval_sec"] == 1.0
@@ -114,7 +114,7 @@ class TestConfig:
         assert config.get("nas.nonexistent", 123) == 123
 
     def test_partial_config_gets_new_defaults(self, tmp_path):
-        """旧配置缺少的新字段会被默认配置补齐"""
+        """配置缺少的新字段会被默认配置补齐"""
         config_path = tmp_path / "config.yaml"
         config_path.write_text("nas:\n  host: test.host\n", encoding="utf-8")
 
@@ -217,7 +217,7 @@ class TestConfig:
 
         config = Config()
 
-        expected = tmp_path / ".config" / "snapsync" / "config.yaml"
+        expected = tmp_path / ".config" / "nas-photosync" / "config.yaml"
         assert config.config_path == expected
         assert expected.exists()
 
@@ -351,17 +351,3 @@ class TestConfig:
         config = Config(config_path=str(tmp_path / "config.yaml"))
         config._config["notifications"]["timeout_sec"] = "soon"
         assert config.notification_settings().timeout_sec == 6.0
-
-    def test_legacy_audio_section_is_ignored(self, tmp_path):
-        """旧 audio 段被忽略，不影响新配置"""
-        config_path = tmp_path / "config.yaml"
-        config_path.write_text(
-            "audio:\n  use_pc_speaker: false\nsound:\n  mode: off\n",
-            encoding="utf-8",
-        )
-
-        config = Config(config_path=str(config_path))
-
-        assert "audio" not in config._config
-        assert config.sound["mode"] is False  # YAML 将未加引号的 off 解析为 False
-        assert config.sound_settings().mode == "off"

@@ -6,7 +6,7 @@ from datetime import datetime
 
 import pytest
 
-from snapsync.media.renamer import PhotoRenamer
+from nas_photosync.media.renamer import PhotoRenamer
 
 
 class TestPhotoRenamer:

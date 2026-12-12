@@ -7,7 +7,7 @@ from __future__ import annotations
 import subprocess
 from unittest.mock import MagicMock
 
-import snapsync.platforms.disk as disk
+import nas_photosync.platforms.disk as disk
 
 
 class TestIsSSD:

@@ -1,4 +1,4 @@
-# SnapSync 多卡队列处理设计（下一阶段）
+# NAS PhotoSync 多卡队列处理设计（下一阶段）
 
 > 文档类型：功能设计（暂缓实现）
 > 状态：下一阶段设计草案；当前版本只支持单卡，未实现、未验证
@@ -30,7 +30,7 @@
 
 具体行为：
 
-- 已有 SnapSync 任务在运行时，udev 触发的新进程会因本地操作锁被占用而
+- 已有 NAS PhotoSync 任务在运行时，udev 触发的新进程会因本地操作锁被占用而
   立即退出；
 - 退出前输出 WARNING，提示“当前版本不支持多卡并发”；
 - `watch` 枚举到多张有效卡时，只处理路径排序第一张，其余记录日志
@@ -131,7 +131,7 @@ settle 二次确认
 
 ## 5. `sync` 无参数行为
 
-`snapsync sync` 无参数时：
+`nasphotosync sync` 无参数时：
 
 1. 枚举候选卷；
 2. 使用 `strict` 识别；
@@ -142,7 +142,7 @@ settle 二次确认
    - 任意一张失败：1；
    - 没有有效卡：1。
 
-`snapsync sync sda1` / `snapsync sync --mount-point PATH` 仍然只处理指定卡。
+`nasphotosync sync sda1` / `nasphotosync sync --mount-point PATH` 仍然只处理指定卡。
 
 ---
 
@@ -184,7 +184,7 @@ udev 每张卡会独立触发一个 systemd 服务。多卡时有两种可选模
 重复事件导致同一张卡被启动多次：
 
 ```text
-~/.local/state/snapsync/recent/<card_id_hash>
+~/.local/state/nas-photosync/recent/<card_id_hash>
 ```
 
 流程：

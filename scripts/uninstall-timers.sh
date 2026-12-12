@@ -1,5 +1,5 @@
 #!/bin/bash
-# SnapSync 定时维护任务卸载脚本
+# NAS PhotoSync 定时维护任务卸载脚本
 #
 # 停止并禁用 reconcile/audit 定时器，删除已安装的 systemd 单元。
 # 不会删除账本、照片、缓存或日志。
@@ -9,20 +9,20 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 UNIT_DIR="/etc/systemd/system"
 
-RECONCILE_SERVICE="snapsync-reconcile.service"
-RECONCILE_TIMER="snapsync-reconcile.timer"
-AUDIT_SERVICE="snapsync-audit.service"
-AUDIT_TIMER="snapsync-audit.timer"
+RECONCILE_SERVICE="nas-photosync-reconcile.service"
+RECONCILE_TIMER="nas-photosync-reconcile.timer"
+AUDIT_SERVICE="nas-photosync-audit.service"
+AUDIT_TIMER="nas-photosync-audit.timer"
 
 # shellcheck source=scripts/_install-common.sh
 source "$SCRIPT_DIR/_install-common.sh"
 
 echo "=========================================="
-echo "SnapSync 定时维护任务卸载程序"
+echo "NAS PhotoSync 定时维护任务卸载程序"
 echo "=========================================="
 echo
 
-snapsync_require_root
+nasphotosync_require_root
 
 echo "[1/3] 停止并禁用定时器..."
 systemctl disable --now "$RECONCILE_TIMER" "$AUDIT_TIMER" 2>/dev/null || true

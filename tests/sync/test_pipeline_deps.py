@@ -8,9 +8,9 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
-from snapsync.app.config import Config
-from snapsync.core.results import SyncStatus
-from snapsync.sync.pipeline import SyncDeps, SyncPipeline, SyncRequest
+from nas_photosync.app.config import Config
+from nas_photosync.core.results import SyncStatus
+from nas_photosync.sync.pipeline import SyncDeps, SyncPipeline, SyncRequest
 
 
 def make_deps(tmp_path) -> SyncDeps:
@@ -41,7 +41,9 @@ class TestSyncPipelineDeps:
         deps = make_deps(tmp_path)
         pipeline = SyncPipeline(deps)
 
-        with patch("snapsync.sync.discovery.list_candidate_mounts", return_value=[]):
+        with patch(
+            "nas_photosync.sync.discovery.list_candidate_mounts", return_value=[]
+        ):
             result = pipeline.run(SyncRequest())
 
         assert result.status is SyncStatus.NOT_CAMERA_CARD

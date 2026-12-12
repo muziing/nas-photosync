@@ -1,4 +1,4 @@
-# SnapSync 相机卡识别与自动触发设计
+# NAS PhotoSync 相机卡识别与自动触发设计
 
 > 文档类型：功能设计
 > 状态：已实现（Linux 识别、udev、U 盘、卸载、快速跳过已验收；Windows
@@ -25,7 +25,7 @@
 
 > **实现记录（2026-12-08，路径已按当前包结构更新）**
 >
-> - 已新增 `src/snapsync/device/cardcheck.py`，实现 DCF/JPG/RAW/EXIF 识别；
+> - 已新增 `src/nas_photosync/device/cardcheck.py`，实现 DCF/JPG/RAW/EXIF 识别；
 > - `device/detector.py`、`media/scanner.py`、`app/config.py`、
 >   `platforms/mounts.py`、`app/runner.py`、`app/watch.py`、`cli/`
 >   已完成对应改造；
@@ -45,11 +45,11 @@
 
 ### 1.1 当前实现
 
-SnapSync 目前通过两条路径运行：
+NAS PhotoSync 目前通过两条路径运行：
 
 1. **udev / systemd 自动触发**：udev 规则匹配特定 USB 读卡器的
    `idVendor` / `idProduct`，再由 systemd 启动一次性同步服务；
-2. **本地 `watch` 模式**：用户先运行 `snapsync watch`，程序轮询候选
+2. **本地 `watch` 模式**：用户先运行 `nasphotosync watch`，程序轮询候选
    挂载点，识别到相机卡后同步一次并退出。
 
 识别逻辑主要依赖：
@@ -131,7 +131,7 @@ ID_FS_TYPE=exfat
 - **识别对象从读卡器改为相机卡内容**：不再依赖 USB VID/PID、读卡器型号、
   内置/外置接口。
 - **Linux 默认后台自动触发**：通过 udev + systemd 工作，不要求桌面环境；
-  同时保留 `snapsync watch`。
+  同时保留 `nasphotosync watch`。
 - **Windows 仅提供 `watch`**：不设计 Windows 服务或自动触发。
 - **普通 U 盘不误识别**：普通 U 盘没有相机卡结构时，自动触发应静默退出，
   不播放失败音，不访问 NAS。
@@ -139,7 +139,7 @@ ID_FS_TYPE=exfat
 - **配置简化**：删除 `sd_card` 整段配置，不再要求用户配置容量、文件名
   模式或固定挂载点。
 - **不维护品牌白名单**：不按品牌目录、品牌文件名、品牌根标记做判定。
-- **本阶段只支持单卡处理**：已有 SnapSync 任务正在运行时，新插入卡触发的
+- **本阶段只支持单卡处理**：已有 NAS PhotoSync 任务正在运行时，新插入卡触发的
   进程直接退出，并输出明确警告，提示多卡并发暂不支持。
 - **保留现有核心链路**：扫描、SHA-256、快速跳过、本地缓存、上传、账本、
   卸载策略尽量复用现有实现。
@@ -569,20 +569,20 @@ storage:
   eject_after_sync: auto
 
 ledger:
-  remote_path: "/volume1/.snapsync/ledger"
-  local_dir: "~/.local/share/snapsync/ledger"
-  outbox_dir: "~/.local/share/snapsync/outbox"
+  remote_path: "/volume1/.nas-photosync/ledger"
+  local_dir: "~/.local/share/nas-photosync/ledger"
+  outbox_dir: "~/.local/share/nas-photosync/outbox"
   host_id: ""
   verify_segments: true
   segment_max_events: 500
 
 database:
-  path: "~/.local/share/snapsync/cache.db"
-  manifest_path: "~/.local/share/snapsync/manifest.db"
+  path: "~/.local/share/nas-photosync/cache.db"
+  manifest_path: "~/.local/share/nas-photosync/manifest.db"
 
 logging:
   level: "INFO"
-  file: "~/.local/share/snapsync/logs/snapsync.log"
+  file: "~/.local/share/nas-photosync/logs/nasphotosync.log"
   max_size_mb: 10
   backup_count: 5
 
@@ -604,7 +604,7 @@ timezone: "Asia/Shanghai"
 
 performance:
   use_local_cache: true
-  cache_dir: "~/.cache/snapsync"
+  cache_dir: "~/.cache/nas-photosync"
   max_cache_size_gb: 20
   parallel_uploads: 4
   cleanup_on_success: true
@@ -619,7 +619,7 @@ audit:
 
 ### 5.5 旧配置处理
 
-SnapSync 尚未对外发布，因此不提供旧配置向后兼容：
+NAS PhotoSync 尚未对外发布，因此不提供旧配置向后兼容：
 
 - `sd_card` 段不再读取；
 - `watch.mount_roots` / `watch.include_fixed_drives` 不再读取；
@@ -632,36 +632,36 @@ SnapSync 尚未对外发布，因此不提供旧配置向后兼容：
 保留：
 
 ```bash
-snapsync watch
-snapsync watch --timeout 600
-snapsync watch --mount-point /media/user/SD_CARD
-snapsync watch --no-eject
-snapsync sync sda1
+nasphotosync watch
+nasphotosync watch --timeout 600
+nasphotosync watch --mount-point /media/user/SD_CARD
+nasphotosync watch --no-eject
+nasphotosync sync sda1
 ```
 
 新增或调整：
 
 ```bash
 # 无设备名时自动枚举候选卷；恰好一张相机卡则同步
-snapsync sync
+nasphotosync sync
 
 # 显式指定挂载点，跳过卷枚举
-snapsync sync --mount-point /media/user/SD_CARD
+nasphotosync sync --mount-point /media/user/SD_CARD
 
 # 诊断命令：只做识别，不访问 NAS、不上传
-snapsync inspect
-snapsync inspect /media/user/SD_CARD
+nasphotosync inspect
+nasphotosync inspect /media/user/SD_CARD
 ```
 
 策略映射：
 
 | 入口 | 识别策略 |
 |---|---|
-| 无参数 `snapsync sync` | `strict` |
-| `snapsync sync sda1` / 显式设备 | `balanced` |
-| `snapsync sync --mount-point PATH` | `manual` |
-| `snapsync watch` | `balanced` |
-| `snapsync watch --mount-point PATH` | `manual` |
+| 无参数 `nasphotosync sync` | `strict` |
+| `nasphotosync sync sda1` / 显式设备 | `balanced` |
+| `nasphotosync sync --mount-point PATH` | `manual` |
+| `nasphotosync watch` | `balanced` |
+| `nasphotosync watch --mount-point PATH` | `manual` |
 | udev `sync --udev %i` | `strict` |
 
 `sync` 无参数时的行为：
@@ -691,28 +691,28 @@ snapsync inspect /media/user/SD_CARD
 # 1. 内置 mmc/SD 读卡器（分区）
 ACTION=="add", SUBSYSTEM=="block", ENV{DEVTYPE}=="partition", \
   KERNEL=="mmcblk*", ENV{ID_FS_TYPE}=="exfat|vfat|ntfs", \
-  TAG+="systemd", ENV{SYSTEMD_WANTS}="snapsync-trigger@%k.service"
+  TAG+="systemd", ENV{SYSTEMD_WANTS}="nas-photosync-trigger@%k.service"
 
 # 2. 任意 USB 存储（读卡器或 U 盘，由程序内严格识别过滤）
 ACTION=="add", SUBSYSTEM=="block", ENV{DEVTYPE}=="partition", \
   SUBSYSTEMS=="usb", ENV{ID_FS_TYPE}=="exfat|vfat|ntfs", \
-  TAG+="systemd", ENV{SYSTEMD_WANTS}="snapsync-trigger@%k.service"
+  TAG+="systemd", ENV{SYSTEMD_WANTS}="nas-photosync-trigger@%k.service"
 
 # 3. 被 udisks 标记为 SD 的其他读卡器（PCIe 等）
 ACTION=="add", SUBSYSTEM=="block", ENV{DEVTYPE}=="partition", \
   ENV{ID_DRIVE_FLASH_SD}=="1", ENV{ID_FS_TYPE}=="exfat|vfat|ntfs", \
-  TAG+="systemd", ENV{SYSTEMD_WANTS}="snapsync-trigger@%k.service"
+  TAG+="systemd", ENV{SYSTEMD_WANTS}="nas-photosync-trigger@%k.service"
 
 # 4. 内置 mmc 的无分区表 superfloppy 卡（可选，按需启用）
 ACTION=="add", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", \
   KERNEL=="mmcblk*", ENV{ID_FS_TYPE}=="exfat|vfat|ntfs", \
-  TAG+="systemd", ENV{SYSTEMD_WANTS}="snapsync-trigger@%k.service"
+  TAG+="systemd", ENV{SYSTEMD_WANTS}="nas-photosync-trigger@%k.service"
 
 # 5. USB 读卡器中的无分区表 superfloppy 卡（可选，按需启用）
 # 正常带分区表的 USB 盘整盘没有 ID_FS_TYPE，不会命中此条。
 ACTION=="add", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", \
   SUBSYSTEMS=="usb", ENV{ID_FS_TYPE}=="exfat|vfat|ntfs", \
-  TAG+="systemd", ENV{SYSTEMD_WANTS}="snapsync-trigger@%k.service"
+  TAG+="systemd", ENV{SYSTEMD_WANTS}="nas-photosync-trigger@%k.service"
 ```
 
 说明：
@@ -734,7 +734,7 @@ ACTION=="add", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", \
 [Service]
 Type=oneshot
 ExecStartPre=/bin/sleep 2
-ExecStart=/path/to/snapsync/.venv/bin/python -m snapsync sync --udev %i
+ExecStart=/path/to/nas-photosync/.venv/bin/python -m nas_photosync sync --udev %i
 User=<运行用户>
 Group=<运行组>
 ```
@@ -743,11 +743,11 @@ Group=<运行组>
 
 - 使用 `strict` 识别，`Make` / `Model` / `DateTimeOriginal` 都必须有效；
 - RAW EXIF 不可读时允许降级为 `balanced`，记录 WARNING；
-- 使用**非阻塞**操作锁：如果已有 SnapSync 任务在运行，立即退出，不排队；
+- 使用**非阻塞**操作锁：如果已有 NAS PhotoSync 任务在运行，立即退出，不排队；
 - 锁冲突时输出明确 WARNING：
 
   ```text
-  已有 SnapSync 任务正在处理另一张卡，当前版本不支持多卡并发，已跳过本次插入
+  已有 NAS PhotoSync 任务正在处理另一张卡，当前版本不支持多卡并发，已跳过本次插入
   ```
 
 - 锁冲突退出码为 0，避免 systemd 把“多卡暂不支持”记成服务失败；
@@ -769,7 +769,7 @@ Group=<运行组>
 ```text
 udev 检测到候选分区
   ↓
-systemd 启动 snapsync sync --udev <device>
+systemd 启动 nasphotosync sync --udev <device>
   ↓
 尝试非阻塞操作锁
   ├─ 锁被占用 → WARNING“多卡并发暂不支持”，退出 0，不响铃，不访问 NAS
@@ -817,7 +817,7 @@ systemd 启动 snapsync sync --udev <device>
 `watch` 保持单卡、单次运行语义：
 
 ```text
-snapsync watch
+nasphotosync watch
   ↓
 启动预检（OpenSSH 命令、私钥、known_hosts）
   ↓
@@ -844,7 +844,7 @@ snapsync watch
 
 ### 6.6 自动触发与 `watch` 对比
 
-| 维度 | udev 自动触发 | `snapsync watch` |
+| 维度 | udev 自动触发 | `nasphotosync watch` |
 |---|---|---|
 | 适用平台 | Linux | Linux + Windows |
 | 是否需要 root | 安装 udev/systemd 时需要 | 不需要 |
@@ -891,7 +891,7 @@ Windows 只保留 `watch`，不设计服务或自动触发。
 - 用户可以运行：
 
   ```powershell
-  uv run snapsync watch --mount-point E:\
+  uv run nasphotosync watch --mount-point E:\
   ```
 
 - 文档中记录这一限制，不引入“扫描所有固定盘”的危险开关。
@@ -1097,7 +1097,7 @@ found.000
 
 ```text
 udev
-  → snapsync sync --udev <device>
+  → nasphotosync sync --udev <device>
   → 等待挂载
   → strict 识别
   → 扫描
@@ -1109,7 +1109,7 @@ udev
 ### 10.3 `watch` 流程
 
 ```text
-snapsync watch
+nasphotosync watch
   → 预检 OpenSSH
   → 枚举候选卷
   → 多张有效卡只取第一张，其余记录日志
@@ -1143,7 +1143,7 @@ snapsync watch
 
 本阶段明确只支持单卡处理：
 
-- 已有 SnapSync 任务正在运行时，udev 触发的新进程使用非阻塞锁，立即
+- 已有 NAS PhotoSync 任务正在运行时，udev 触发的新进程使用非阻塞锁，立即
   输出 WARNING 并退出；
 - `watch` 枚举到多张有效卡时，只处理路径排序第一张，其余记录日志后忽略；
 - 不排队、不等待、不并行；
@@ -1154,14 +1154,14 @@ snapsync watch
 警告文案：
 
 ```text
-已有 SnapSync 任务正在处理另一张卡，当前版本不支持多卡并发，已跳过本次插入
+已有 NAS PhotoSync 任务正在处理另一张卡，当前版本不支持多卡并发，已跳过本次插入
 ```
 
 ---
 
 ## 11. 日志与诊断
 
-### 11.1 `snapsync inspect`
+### 11.1 `nasphotosync inspect`
 
 `inspect` 是只读诊断命令，复用生产识别逻辑，但不扫描全部照片、不计算哈希、
 不访问 NAS、不写账本、不修改卡内容。
@@ -1170,18 +1170,18 @@ snapsync watch
 
 ```bash
 # 不带路径：枚举当前平台的候选卷，逐个输出识别结果
-snapsync inspect
+nasphotosync inspect
 
 # 指定挂载点或盘符：只检查该路径
-snapsync inspect /media/user/ABCD-1234
-snapsync inspect E:\
+nasphotosync inspect /media/user/ABCD-1234
+nasphotosync inspect E:\
 
 # 机器可读输出
-snapsync inspect --json
-snapsync inspect --json /media/user/ABCD-1234
+nasphotosync inspect --json
+nasphotosync inspect --json /media/user/ABCD-1234
 
 # 显示更多细节
-snapsync inspect --verbose
+nasphotosync inspect --verbose
 ```
 
 #### 已实现的功能
@@ -1334,7 +1334,7 @@ EXIF: NIKON CORPORATION / NIKON Z50_2 / 2026:12:05 15:58:50
 - 不上传；
 - 不修改卡、清单或数据库；
 - 不显示 GPS；
-- 不替代 `snapsync status` / `snapsync audit`。
+- 不替代 `nasphotosync status` / `nasphotosync audit`。
 
 ### 11.2 日志约定
 
@@ -1392,7 +1392,7 @@ DCIM/100NIKON/DSC_0001.NEF
 
 ### 12.5 宽触发安全
 
-udev 宽匹配意味着任何 U 盘都可以启动一次 `snapsync sync --udev`。为此：
+udev 宽匹配意味着任何 U 盘都可以启动一次 `nasphotosync sync --udev`。为此：
 
 - 程序必须在访问 NAS 之前完成本地识别；
 - 非相机卡静默退出；
@@ -1453,7 +1453,7 @@ udev 宽匹配意味着任何 U 盘都可以启动一次 `snapsync sync --udev`�
 - 卡片快速拔出再插入：不被任何去重窗口跳过，能正常处理新照片；
 - `--udev` 无新照片时不播放成功音；
 - NAS 不可达：单卡同步失败并返回 1；
-- `snapsync inspect` 同时输出 strict/balanced/manual 判定，且不访问 NAS。
+- `nasphotosync inspect` 同时输出 strict/balanced/manual 判定，且不访问 NAS。
 
 ### 13.3 实机验收
 
@@ -1462,16 +1462,16 @@ Linux：
 - 内置 mmc 读卡器插入 Nikon 卡：udev 自动触发并同步；
 - 同一张卡通过 USB 读卡器插入：自动触发并同步，卡片 ID 不变；
 - 普通 U 盘：无提示音、无 NAS 访问、退出 0；
-- `snapsync watch` 在 U 盘插入后继续等待；
-- `snapsync watch --mount-point` 处理指定路径；
+- `nasphotosync watch` 在 U 盘插入后继续等待；
+- `nasphotosync watch --mount-point` 处理指定路径；
 - 空卡（有 DCF 子目录）：`watch` 报告无照片；
 - RAW 卡：能扫描并上传；
 - 同时插入两张相机卡：只处理第一张，第二张输出 WARNING。
 
 Windows：
 
-- `snapsync watch` 识别 USB 读卡器；
-- `snapsync watch` 识别内置读卡器（可移动或 BusType SD/MMC）；
+- `nasphotosync watch` 识别 USB 读卡器；
+- `nasphotosync watch` 识别内置读卡器（可移动或 BusType SD/MMC）；
 - 普通 U 盘被忽略；
 - `--mount-point E:\` 处理固定盘读卡器；
 - 不自动卸载，符合现有行为。
@@ -1484,7 +1484,7 @@ Windows：
 - JPG 和 RAW 都能扫描；
 - 已有任务运行时，新插入卡触发的进程输出 WARNING 并退出，不进入队列；
 - 同时插入两张卡时只处理第一张，第二张记录日志后忽略；
-- `snapsync inspect` 能解释 strict/balanced 判定及拒绝原因；
+- `nasphotosync inspect` 能解释 strict/balanced 判定及拒绝原因；
 - 旧 `sd_card` 配置字段不会影响运行；
 - 现有账本、快速跳过、缓存、上传测试全部通过；
 - README 和设计文档同步更新。
@@ -1534,7 +1534,7 @@ Windows：
 - 更新 README 的触发条件、配置、FAQ；
 - 更新 `docs/watch-mode-design.md`；
 - 新增本文档；
-- 实现并文档化 `snapsync inspect`；
+- 实现并文档化 `nasphotosync inspect`；
 - Linux/Windows 实机验收；
 - 记录验收结果。
 
@@ -1550,7 +1550,7 @@ Windows：
 - ✅ 严格模式要求 `Make` / `Model` / `DateTimeOriginal`；
 - ✅ RAW EXIF 不可读时允许自动降级为 `balanced`；
 - ✅ 删除 `watch.mount_roots` / `watch.include_fixed_drives`；
-- ✅ 实现 `snapsync inspect`；
+- ✅ 实现 `nasphotosync inspect`；
 - ✅ 暂不考虑首次见卡确认；
 - ✅ 空 `DCIM` 在 `balanced` 下不接受，必须至少有一个 DCF 子目录；
 - ✅ RAW 降级采样优先 RAW；只有采样 RAW 文件头有效且没有完整 EXIF 才降级；
@@ -1591,7 +1591,7 @@ Windows：
 - Windows 仅 `watch`，BusType 获取失败时回退可移动盘；
 - 非相机卡静默、不访问 NAS；
 - 单卡限制：已有任务时新进程 WARNING 退出；
-- `snapsync inspect` 的功能范围。
+- `nasphotosync inspect` 的功能范围。
 
 已完成的技术验证：
 
@@ -1642,20 +1642,20 @@ USB udev：ID_BUS=usb, ID_FS_TYPE=exfat
 
 | 当前路径 | 职责 |
 |---|---|
-| `src/snapsync/device/detector.py` | 识别入口；调用 DCF/EXIF 分类器 |
-| `src/snapsync/device/cardcheck.py` | DCF 结构、JPG/RAW 扩展名、EXIF 判定 |
-| `src/snapsync/media/scanner.py` | DCIM 扫描、JPG+RAW、大小写不敏感 |
-| `src/snapsync/platforms/mounts.py` | 卷枚举，Linux/Windows 平台分支 |
-| `src/snapsync/app/config.py` | 配置默认值、`storage.eject_after_sync` 等校验 |
-| `src/snapsync/sync/pipeline.py` | 本地识别提前、非相机卡静默处理 |
-| `src/snapsync/app/watch.py` | balanced 识别、缓存、U 盘忽略、单卡处理 |
-| `src/snapsync/cli/` | `sync --mount-point`、`inspect`、`--udev` |
-| `scripts/99-snapsync.rules` | 宽匹配 mmc/USB/ID_DRIVE_FLASH_SD |
-| `scripts/snapsync-trigger@.service` | udev 触发服务模板 |
+| `src/nas_photosync/device/detector.py` | 识别入口；调用 DCF/EXIF 分类器 |
+| `src/nas_photosync/device/cardcheck.py` | DCF 结构、JPG/RAW 扩展名、EXIF 判定 |
+| `src/nas_photosync/media/scanner.py` | DCIM 扫描、JPG+RAW、大小写不敏感 |
+| `src/nas_photosync/platforms/mounts.py` | 卷枚举，Linux/Windows 平台分支 |
+| `src/nas_photosync/app/config.py` | 配置默认值、`storage.eject_after_sync` 等校验 |
+| `src/nas_photosync/sync/pipeline.py` | 本地识别提前、非相机卡静默处理 |
+| `src/nas_photosync/app/watch.py` | balanced 识别、缓存、U 盘忽略、单卡处理 |
+| `src/nas_photosync/cli/` | `sync --mount-point`、`inspect`、`--udev` |
+| `scripts/99-nas-photosync.rules` | 宽匹配 mmc/USB/ID_DRIVE_FLASH_SD |
+| `scripts/nas-photosync-trigger@.service` | udev 触发服务模板 |
 | `scripts/install-udev.sh` | 安装 udev 规则与服务，并按当前环境渲染路径/用户 |
 | `scripts/diagnose-udev.sh` | 规则静态检查、U 盘静默/内置读卡器事件监控 |
 
-> 早期版本的扁平模块路径（如 `src/snapsync/detector.py`、`main.py`、
+> 早期版本的扁平模块路径（如 `src/nas_photosync/detector.py`、`main.py`、
 > `scanner.py`）已迁移到上表对应的子包；历史记录中的旧路径不再代表当前
 > 代码位置。
 
@@ -1713,14 +1713,14 @@ U 盘：
 
 | 编号 | 验证项 | 结果 | 证据 |
 |---|---|---|---|
-| V-01 | 内置 mmc 读卡器 strict 识别 | 通过 | `snapsync inspect`：DCF `100NZ502`、559 JPG、NIKON Z50_2 EXIF |
-| V-02 | 内置 mmc 读卡器扫描 | 通过 | `snapsync sync --dry-run` 扫描 559 张 |
+| V-01 | 内置 mmc 读卡器 strict 识别 | 通过 | `nasphotosync inspect`：DCF `100NZ502`、559 JPG、NIKON Z50_2 EXIF |
+| V-02 | 内置 mmc 读卡器扫描 | 通过 | `nasphotosync sync --dry-run` 扫描 559 张 |
 | V-03 | USB 读卡器 strict 识别 | 通过 | 同一 UUID `ABCD-1234`，`sda1`、`transport=usb` |
 | V-04 | 内置/USB 读卡器卡片标识一致性 | 通过 | 两者均为 `linux-uuid:ABCD-1234` |
 | V-05 | 普通 U 盘拒绝 | 通过 | `sda1`/`sda2` 均 `no_dcim`，`inspect` 退出 1 |
-| V-06 | U 盘 udev 静默处理 | 通过 | `snapsync-trigger@sda1/sda2` 正常结束，未访问 NAS、未响铃 |
+| V-06 | U 盘 udev 静默处理 | 通过 | `nas-photosync-trigger@sda1/sda2` 正常结束，未访问 NAS、未响铃 |
 | V-07 | U 盘 `watch` 忽略 | 通过 | `watch --timeout 1` 继续等待并超时退出 3 |
-| V-08 | 相机卡 udev 自动触发 | 通过 | 重新插入 USB 读卡器后自动启动 `snapsync-trigger@sda1` |
+| V-08 | 相机卡 udev 自动触发 | 通过 | 重新插入 USB 读卡器后自动启动 `nas-photosync-trigger@sda1` |
 | V-09 | udev strict 识别与快速跳过 | 通过 | 559 张 trusted，candidate=0，滚动校验 50 张一致 |
 | V-10 | 自动卸载 | 通过 | `udisksctl unmount -b /dev/sda1` 成功，卡已卸载 |
 | V-11 | 操作锁冲突 | 通过 | `sync --udev sda1` 输出 WARNING，退出 0，不处理 |
@@ -1756,5 +1756,5 @@ U 盘：
 测试卡：64GB exFAT，1790 个媒体文件（1772 JPG + 18 NEF），15.9 GiB
 USB 读卡器：已拔出
 U 盘：未插入
-NAS 测试目录：/volume1/.snapsync/win-e2e（1797 条照片/账本）
+NAS 测试目录：/volume1/.nas-photosync/win-e2e（1797 条照片/账本）
 ```

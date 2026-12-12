@@ -7,7 +7,7 @@ from __future__ import annotations
 from pathlib import Path
 from unittest.mock import patch
 
-from snapsync.storage.sqlite import backup_corrupt
+from nas_photosync.storage.sqlite import backup_corrupt
 
 
 class TestBackupCorrupt:

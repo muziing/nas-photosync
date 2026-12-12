@@ -11,9 +11,9 @@ import subprocess
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-import snapsync.platforms.notify as notify_module
-from snapsync.platforms.notify import DesktopNotifier, Notification
-from snapsync.platforms.session import DesktopSession
+import nas_photosync.platforms.notify as notify_module
+from nas_photosync.platforms.notify import DesktopNotifier, Notification
+from nas_photosync.platforms.session import DesktopSession
 
 
 def make_session(tmp_path: Path) -> DesktopSession:
@@ -57,7 +57,7 @@ class TestNotifySelection:
         """off 模式不执行命令"""
         notifier = make_notifier(tmp_path, mode="off")
 
-        with patch("snapsync.platforms.notify.subprocess.run") as run:
+        with patch("nas_photosync.platforms.notify.subprocess.run") as run:
             notifier.notify(Notification("标题", "正文"))
 
         run.assert_not_called()
@@ -66,7 +66,7 @@ class TestNotifySelection:
         """无会话且 auto 时跳过通知"""
         notifier = make_notifier(tmp_path, session=None)
 
-        with patch("snapsync.platforms.notify.subprocess.run") as run:
+        with patch("nas_photosync.platforms.notify.subprocess.run") as run:
             notifier.notify(Notification("标题", "正文"))
 
         run.assert_not_called()
@@ -76,10 +76,10 @@ class TestNotifySelection:
         notifier = make_notifier(tmp_path, session=None, mode="always")
 
         with patch(
-            "snapsync.platforms.notify.shutil.which",
+            "nas_photosync.platforms.notify.shutil.which",
             return_value="/usr/bin/notify-send",
         ):
-            with patch("snapsync.platforms.notify.subprocess.run") as run:
+            with patch("nas_photosync.platforms.notify.subprocess.run") as run:
                 notifier.notify(Notification("标题", "正文"))
 
         run.assert_called_once()
@@ -89,10 +89,10 @@ class TestNotifySelection:
         notifier = make_notifier(tmp_path)
 
         with patch(
-            "snapsync.platforms.notify.shutil.which",
+            "nas_photosync.platforms.notify.shutil.which",
             return_value="/usr/bin/notify-send",
         ):
-            with patch("snapsync.platforms.notify.subprocess.run") as run:
+            with patch("nas_photosync.platforms.notify.subprocess.run") as run:
                 notifier.notify(
                     Notification(
                         "同步失败",
@@ -114,10 +114,10 @@ class TestNotifySelection:
         notifier = make_notifier(tmp_path, default_timeout_sec=0)
 
         with patch(
-            "snapsync.platforms.notify.shutil.which",
+            "nas_photosync.platforms.notify.shutil.which",
             return_value="/usr/bin/notify-send",
         ):
-            with patch("snapsync.platforms.notify.subprocess.run") as run:
+            with patch("nas_photosync.platforms.notify.subprocess.run") as run:
                 notifier.notify(Notification("标题", "正文"))
 
         argv = run.call_args.args[0]
@@ -130,8 +130,8 @@ class TestNotifySelection:
         def which(name):
             return "/usr/bin/gdbus" if name == "gdbus" else None
 
-        with patch("snapsync.platforms.notify.shutil.which", side_effect=which):
-            with patch("snapsync.platforms.notify.subprocess.run") as run:
+        with patch("nas_photosync.platforms.notify.shutil.which", side_effect=which):
+            with patch("nas_photosync.platforms.notify.subprocess.run") as run:
                 notifier.notify(Notification("标题", "正文"))
 
         argv = run.call_args.args[0]
@@ -150,9 +150,9 @@ class TestNotifySelection:
                 raise subprocess.CalledProcessError(1, argv)
             return MagicMock(returncode=0)
 
-        with patch("snapsync.platforms.notify.shutil.which", side_effect=which):
+        with patch("nas_photosync.platforms.notify.shutil.which", side_effect=which):
             with patch(
-                "snapsync.platforms.notify.subprocess.run", side_effect=run
+                "nas_photosync.platforms.notify.subprocess.run", side_effect=run
             ) as mock_run:
                 notifier.notify(Notification("标题", "正文"))
 
@@ -163,7 +163,7 @@ class TestNotifySelection:
         """没有通知命令时只记录警告"""
         notifier = make_notifier(tmp_path)
 
-        with patch("snapsync.platforms.notify.shutil.which", return_value=None):
+        with patch("nas_photosync.platforms.notify.shutil.which", return_value=None):
             with caplog.at_level(logging.WARNING):
                 notifier.notify(Notification("标题", "正文"))
                 notifier.notify(Notification("标题", "正文"))
@@ -180,11 +180,11 @@ class TestNotifySelection:
         notifier = make_notifier(tmp_path)
 
         with patch(
-            "snapsync.platforms.notify.shutil.which",
+            "nas_photosync.platforms.notify.shutil.which",
             return_value="/usr/bin/notify-send",
         ):
             with patch(
-                "snapsync.platforms.notify.subprocess.run",
+                "nas_photosync.platforms.notify.subprocess.run",
                 side_effect=subprocess.TimeoutExpired("notify-send", 3),
             ):
                 notifier.notify(Notification("标题", "正文"))
@@ -198,17 +198,17 @@ class TestWindowsNotify:
         notifier = make_notifier(tmp_path, session=None, platform="win32")
 
         with patch(
-            "snapsync.platforms.notify.shutil.which",
+            "nas_photosync.platforms.notify.shutil.which",
             return_value=r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe",
         ):
-            with patch("snapsync.platforms.notify.subprocess.run") as run:
+            with patch("nas_photosync.platforms.notify.subprocess.run") as run:
                 notifier.notify(Notification("同步完成", "已上传 2 张照片"))
 
         run.assert_called_once()
         argv = run.call_args.args[0]
         assert "powershell.exe" in argv[0]
         script = decode_powershell(argv)
-        assert "CreateToastNotifier('SnapSync')" in script
+        assert "CreateToastNotifier('NAS PhotoSync')" in script
         # 未注册 AUMID 的 Toast 会被 Windows 静默丢弃，发送前必须先检查
         assert "Get-StartApps" in script
         assert "$appId" in script
@@ -222,7 +222,7 @@ class TestWindowsNotify:
         """Windows 下 off 模式不执行命令"""
         notifier = make_notifier(tmp_path, session=None, platform="win32", mode="off")
 
-        with patch("snapsync.platforms.notify.subprocess.run") as run:
+        with patch("nas_photosync.platforms.notify.subprocess.run") as run:
             notifier.notify(Notification("标题", "正文"))
 
         run.assert_not_called()
@@ -232,10 +232,10 @@ class TestWindowsNotify:
         notifier = make_notifier(tmp_path, session=None, platform="win32")
 
         with patch(
-            "snapsync.platforms.notify.shutil.which",
+            "nas_photosync.platforms.notify.shutil.which",
             return_value="powershell",
         ):
-            with patch("snapsync.platforms.notify.subprocess.run") as run:
+            with patch("nas_photosync.platforms.notify.subprocess.run") as run:
                 notifier.notify(
                     Notification("同步失败", "NAS 不可达", urgency="critical")
                 )
@@ -249,10 +249,10 @@ class TestWindowsNotify:
         notifier = make_notifier(tmp_path, session=None, platform="win32")
 
         with patch(
-            "snapsync.platforms.notify.shutil.which",
+            "nas_photosync.platforms.notify.shutil.which",
             return_value="powershell",
         ):
-            with patch("snapsync.platforms.notify.subprocess.run") as run:
+            with patch("nas_photosync.platforms.notify.subprocess.run") as run:
                 notifier.notify(Notification("A&B<C", "第一行\n第二行"))
 
         script = decode_powershell(run.call_args.args[0])
@@ -265,14 +265,14 @@ class TestWindowsNotify:
         notifier = make_notifier(tmp_path, session=None, platform="win32")
 
         with patch(
-            "snapsync.platforms.notify.shutil.which",
+            "nas_photosync.platforms.notify.shutil.which",
             return_value="powershell",
         ):
             with patch(
-                "snapsync.platforms.notify.subprocess.run",
+                "nas_photosync.platforms.notify.subprocess.run",
                 side_effect=subprocess.CalledProcessError(1, "powershell"),
             ):
-                with patch("snapsync.platforms.notify.subprocess.Popen") as popen:
+                with patch("nas_photosync.platforms.notify.subprocess.Popen") as popen:
                     notifier.notify(Notification("标题", "正文"))
 
         popen.assert_called_once()
@@ -285,7 +285,7 @@ class TestWindowsNotify:
         """找不到 PowerShell 时只警告一次"""
         notifier = make_notifier(tmp_path, session=None, platform="win32")
 
-        with patch("snapsync.platforms.notify.shutil.which", return_value=None):
+        with patch("nas_photosync.platforms.notify.shutil.which", return_value=None):
             with caplog.at_level(logging.WARNING):
                 notifier.notify(Notification("标题", "正文"))
                 notifier.notify(Notification("标题", "正文"))
@@ -300,15 +300,15 @@ class TestWindowsNotify:
         notifier = make_notifier(tmp_path, session=None, platform="win32")
 
         with patch(
-            "snapsync.platforms.notify.shutil.which",
+            "nas_photosync.platforms.notify.shutil.which",
             return_value="powershell",
         ):
             with patch(
-                "snapsync.platforms.notify.subprocess.run",
+                "nas_photosync.platforms.notify.subprocess.run",
                 side_effect=subprocess.CalledProcessError(1, "powershell"),
             ):
                 with patch(
-                    "snapsync.platforms.notify.subprocess.Popen",
+                    "nas_photosync.platforms.notify.subprocess.Popen",
                     side_effect=OSError("cannot start"),
                 ):
                     with caplog.at_level(logging.WARNING):
@@ -328,10 +328,10 @@ class TestNotificationContent:
         notification = Notification("标" * 500, "文" * 1000)
 
         with patch(
-            "snapsync.platforms.notify.shutil.which",
+            "nas_photosync.platforms.notify.shutil.which",
             return_value="/usr/bin/notify-send",
         ):
-            with patch("snapsync.platforms.notify.subprocess.run") as run:
+            with patch("nas_photosync.platforms.notify.subprocess.run") as run:
                 notifier.notify(notification)
 
         argv = run.call_args.args[0]
@@ -343,10 +343,10 @@ class TestNotificationContent:
         notifier = make_notifier(tmp_path)
 
         with patch(
-            "snapsync.platforms.notify.shutil.which",
+            "nas_photosync.platforms.notify.shutil.which",
             return_value="/usr/bin/notify-send",
         ):
-            with patch("snapsync.platforms.notify.subprocess.run") as run:
+            with patch("nas_photosync.platforms.notify.subprocess.run") as run:
                 notifier.notify(Notification("标\x00题", "正\x00文"))
 
         argv = run.call_args.args[0]
@@ -358,10 +358,10 @@ class TestNotificationContent:
         notifier = make_notifier(tmp_path)
 
         with patch(
-            "snapsync.platforms.notify.shutil.which",
+            "nas_photosync.platforms.notify.shutil.which",
             return_value="/usr/bin/notify-send",
         ):
-            with patch("snapsync.platforms.notify.subprocess.run") as run:
+            with patch("nas_photosync.platforms.notify.subprocess.run") as run:
                 notifier.notify(Notification("标题", "正文", urgency="loud"))
 
         argv = run.call_args.args[0]
@@ -373,10 +373,10 @@ class TestNotificationContent:
         notifier = make_notifier(tmp_path)
 
         with patch(
-            "snapsync.platforms.notify.shutil.which",
+            "nas_photosync.platforms.notify.shutil.which",
             return_value="/usr/bin/notify-send",
         ):
-            with patch("snapsync.platforms.notify.subprocess.run") as run:
+            with patch("nas_photosync.platforms.notify.subprocess.run") as run:
                 notifier.notify(Notification("标题", "正文"))
 
         env = run.call_args.kwargs["env"]

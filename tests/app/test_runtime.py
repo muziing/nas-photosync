@@ -6,15 +6,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from snapsync.app.config import Config
-from snapsync.app.runtime import Runtime, build_notifier, build_runtime
-from snapsync.device.detector import SDCardDetector
-from snapsync.ledger.client import LedgerClient
-from snapsync.platforms.feedback import Feedback
-from snapsync.platforms.notify import DesktopNotifier
-from snapsync.remote import SSHBackend
-from snapsync.remote.uploader import NASUploader
-from snapsync.storage.ledger_store import LedgerStore
+from nas_photosync.app.config import Config
+from nas_photosync.app.runtime import Runtime, build_notifier, build_runtime
+from nas_photosync.device.detector import SDCardDetector
+from nas_photosync.ledger.client import LedgerClient
+from nas_photosync.platforms.feedback import Feedback
+from nas_photosync.platforms.notify import DesktopNotifier
+from nas_photosync.remote import SSHBackend
+from nas_photosync.remote.uploader import NASUploader
+from nas_photosync.storage.ledger_store import LedgerStore
 
 
 def make_config(tmp_path: Path) -> Config:
@@ -51,7 +51,7 @@ class TestBuildRuntime:
 
     def test_detector_is_available_to_sync_deps(self, tmp_path):
         """同步依赖使用真实 SDCardDetector 装配"""
-        from snapsync.app.runtime import build_sync_deps
+        from nas_photosync.app.runtime import build_sync_deps
 
         deps = build_sync_deps(make_config(tmp_path))
 

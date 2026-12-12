@@ -1,4 +1,4 @@
-# SnapSync 项目指南（AGENTS.md）
+# NAS PhotoSync 项目指南（AGENTS.md）
 
 > 本文件面向在本仓库工作的 AI agent 和贡献者，说明项目背景、代码地图、
 > 必须遵守的规则和常见坑。
@@ -12,7 +12,7 @@
 
 ## 1. 项目是什么
 
-SnapSync 把相机 SD 卡中的照片同步到 NAS：
+NAS PhotoSync 把相机 SD 卡中的照片同步到 NAS：
 
 - 识别插入的存储卷，根据卡内 `DCIM` / DCF / JPG/RAW / EXIF 判断是否为相机卡；
 - 用 SHA-256 识别照片内容，避免重复上传；
@@ -74,10 +74,10 @@ uv sync
 pre-commit install
 
 # 运行
-uv run snapsync --help
-uv run snapsync inspect
-uv run snapsync watch
-uv run snapsync watch --dry-run
+uv run nasphotosync --help
+uv run nasphotosync inspect
+uv run nasphotosync watch
+uv run nasphotosync watch --dry-run
 
 # 测试
 uv run pytest
@@ -111,7 +111,7 @@ uv build
 ## 4. 代码结构与依赖规则
 
 ```text
-src/snapsync/
+src/nas_photosync/
 ├── app/             组合根：配置、日志、运行时装配、run/watch 入口
 ├── cli/             参数解析、命令分发、输出、锁装饰器
 ├── core/            无 I/O 模型与常量（PhotoFile、事件、结果、退出码）
@@ -142,7 +142,7 @@ cli       → app, core
 
 硬约束：
 
-- `core/` 不导入任何 `snapsync.*`；
+- `core/` 不导入任何 `nas_photosync.*`；
 - `sync/` 不导入 `app/`；
 - `cli/` 只依赖 `app/` 和 `core/`，不直接依赖 `device/`、`ledger/`、
   `platforms/`、`sync/`；
@@ -195,7 +195,7 @@ uv run pre-commit run --all-files
 ### 5.2 格式与风格
 
 - 行宽 88，双引号，空格缩进，Python 3.14 语法；
-- import 排序由 Ruff 处理，`known-first-party = ["snapsync"]`；
+- import 排序由 Ruff 处理，`known-first-party = ["nas_photosync"]`；
 - 不手工模拟 black/flake8/isort；统一使用 `ruff check` / `ruff format`；
 - 命名遵循 PEP 8 / PEP 257；
 - 新增运行时依赖前先确认标准库无法解决，并说明理由；
@@ -216,7 +216,7 @@ uv run pre-commit run --all-files
 - docstring 说明功能、参数、返回值、异常和复杂边界；
 - 复杂逻辑必须有中文行内注释，解释「为什么」而不是重复代码；
 - 覆盖率由 `scripts/check-docstrings.py` 按 AST 强制检查，当前为 100%；
-- 修改 `src/snapsync/` 后必须运行：
+- 修改 `src/nas_photosync/` 后必须运行：
 
   ```bash
   uv run python scripts/check-docstrings.py
@@ -242,7 +242,7 @@ uv run pre-commit run --all-files
 - 平台相关分支用 monkeypatch/参数注入覆盖，必要时 `pytest.skip`；
 - 真实硬件验收放在 `docs/dev/test-plans/` 和对应设计文档的验收章节；
 - 修改同步流水线时，至少覆盖成功、失败、良性跳过、锁冲突等路径；
-- 修改配置解析时，覆盖默认值、合法值、非法值回退和旧配置合并；
+- 修改配置解析时，覆盖默认值、合法值、非法值回退和配置合并；
 - 修改 CLI 时，覆盖参数解析、退出码和关键输出。
 
 常用定向命令：
@@ -259,15 +259,15 @@ uv run pytest tests/integration/test_scripts.py -q
 
 ### 7.1 新增/修改配置字段
 
-1. `src/snapsync/app/config_defaults.py` 增加默认值；
+1. `src/nas_photosync/app/config_defaults.py` 增加默认值；
 2. 需要校验时更新 `app/config.py` / `config_parsers.py` / `config_models.py`；
 3. 更新 `docs/user/configuration.md` 的字段说明、默认值和适用平台；
 4. 在 `tests/app/test_config.py` 或 `test_config_edge.py` 增加测试；
-5. 检查旧配置深度合并和非法值回退。
+5. 检查配置深度合并和非法值回退。
 
 ### 7.2 新增/修改 CLI 命令或参数
 
-1. `src/snapsync/cli/parser.py` 注册子命令和参数；
+1. `src/nas_photosync/cli/parser.py` 注册子命令和参数；
 2. 在 `cli/commands/` 对应域模块实现 `cmd_xxx(args)`；
 3. 需要串行化时使用 `@_locked` 或 `operation_lock`；
 4. 更新 `docs/user/commands.md`；
@@ -367,9 +367,8 @@ refactor: 收敛配置解析与运行时装配
 
 - 全局指南提到 black/flake8，但本项目统一用 Ruff；不要运行或新增 black/flake8 配置；
 - `performance.parallel_uploads` 是保留字段，当前 SFTP 批量模式忽略；
-- 旧配置 `audio` 段已移除，使用 `sound` 和 `notifications`；
 - `database.path` 和 `manifest_path` 是缓存，不是真相来源；`ledger.outbox_dir` 不能随意删；
-- `snapsync` 无子命令时等价于 `sync`，不是 `watch`；
+- `nasphotosync` 无子命令时等价于 `sync`，不是 `watch`；
 - `watch` 是单次模式，不会常驻；udev 模式需要卡已挂载；
 - 修改文档后必须跑链接检查，移动文件后要修所有相对链接和 service/script 中的路径；
 - pre-commit 的 end-of-file-fixer 会修改文件，提交失败时重新 add 即可。

@@ -1,13 +1,13 @@
 ﻿#requires -Version 5.1
 <#
 .SYNOPSIS
-    运行 SnapSync Windows 自动化冒烟检查。
+    运行 NAS PhotoSync Windows 自动化冒烟检查。
 
 .DESCRIPTION
     执行不访问真实 NAS、不读取真实 SD 卡的检查：
 
     - uv 环境与依赖同步；
-    - snapsync.cli 导入；
+    - nas_photosync.cli 导入；
     - ZoneInfo 时区数据；
     - watch 子命令帮助；
     - Windows 上完整 pytest 测试套件；
@@ -17,7 +17,7 @@
     会话日志。真实 SD 卡与 NAS 测试请按 docs\dev\test-plans\windows-test-plan.md 手工执行。
 
 .PARAMETER TestRoot
-    测试数据根目录，默认 D:\SnapSync\snapsync-win-test。
+    测试数据根目录，默认 D:\NAS PhotoSync\nas-photosync-win-test。
 
 .PARAMETER IncludeLint
     额外运行 ruff check、ruff format --check 与 mypy。
@@ -30,7 +30,7 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$TestRoot = 'D:\SnapSync\snapsync-win-test',
+    [string]$TestRoot = 'D:\NAS PhotoSync\nas-photosync-win-test',
     [switch]$IncludeLint
 )
 
@@ -76,19 +76,19 @@ $env:PYTHONUTF8 = '1'
 
 Push-Location $RepoRoot
 try {
-    Write-Host "SnapSync Windows 冒烟检查" -ForegroundColor White
+    Write-Host "NAS PhotoSync Windows 冒烟检查" -ForegroundColor White
     Write-Host "项目目录: $RepoRoot"
     Write-Host "日志文件: $script:LogPath"
 
     Invoke-Step 'uv 版本' { uv --version }
     Invoke-Step 'uv sync' { uv sync --quiet }
-    Invoke-Step '导入 snapsync.cli' {
-        uv run python -c "import snapsync.cli"
+    Invoke-Step '导入 nas_photosync.cli' {
+        uv run python -c "import nas_photosync.cli"
     }
     Invoke-Step 'ZoneInfo Asia/Shanghai' {
         uv run python -c "from zoneinfo import ZoneInfo; ZoneInfo('Asia/Shanghai')"
     }
-    Invoke-Step 'watch 子命令帮助' { uv run snapsync watch --help }
+    Invoke-Step 'watch 子命令帮助' { uv run nasphotosync watch --help }
     Invoke-Step 'Windows pytest' { uv run pytest -q }
 
     if ($IncludeLint) {

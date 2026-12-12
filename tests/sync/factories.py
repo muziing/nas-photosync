@@ -10,10 +10,10 @@ from __future__ import annotations
 from pathlib import Path
 from unittest.mock import MagicMock
 
-from snapsync.media.scanner import PhotoFile
-from snapsync.platforms.cardid import CardIdentity
-from snapsync.storage.manifest import ManifestEntry
-from snapsync.sync.pipeline import SyncPipeline, SyncRequest
+from nas_photosync.media.scanner import PhotoFile
+from nas_photosync.platforms.cardid import CardIdentity
+from nas_photosync.storage.manifest import ManifestEntry
+from nas_photosync.sync.pipeline import SyncPipeline, SyncRequest
 
 
 def make_photo(tmp_path: Path, name: str = "a.JPG") -> PhotoFile:

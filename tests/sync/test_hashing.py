@@ -8,9 +8,9 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
-from snapsync.core.results import SyncStatus
-from snapsync.sync.fastskip import FastSkipPlan
-from snapsync.sync.pipeline import SyncRequest
+from nas_photosync.core.results import SyncStatus
+from nas_photosync.sync.fastskip import FastSkipPlan
+from nas_photosync.sync.pipeline import SyncRequest
 from tests.sync.factories import make_card, make_photo, make_pipeline
 
 
@@ -28,7 +28,7 @@ class TestHashCandidates:
         pipeline.deps.scanner.calculate_hashes.return_value = [photo]
 
         with patch(
-            "snapsync.sync.hashing._update_manifest_after_scan",
+            "nas_photosync.sync.hashing._update_manifest_after_scan",
             side_effect=RuntimeError("manifest broken"),
         ):
             new_photos, result = pipeline._hash_candidates(

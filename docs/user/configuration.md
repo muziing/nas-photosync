@@ -5,7 +5,7 @@
 > 适用平台：Linux / Windows
 > 最后更新：2026-12-12
 
-本页是 SnapSync 配置文件的权威说明。平台安装步骤见
+本页是 NAS PhotoSync 配置文件的权威说明。平台安装步骤见
 [`install-linux-desktop.md`](install-linux-desktop.md)、
 [`install-linux-headless.md`](install-linux-headless.md)、
 [`install-windows.md`](install-windows.md)。
@@ -16,14 +16,14 @@
 
 | 平台 | 默认路径 |
 |---|---|
-| Linux | `~/.config/snapsync/config.yaml` |
-| Windows | `C:\Users\<用户名>\.config\snapsync\config.yaml` |
+| Linux | `~/.config/nas-photosync/config.yaml` |
+| Windows | `C:\Users\<用户名>\.config\nasphotosync\config.yaml` |
 
 首次运行会自动创建配置文件。也可以显式指定：
 
 ```bash
-snapsync --config ~/snapsync.yaml watch
-snapsync watch --config ~/snapsync.yaml
+nasphotosync --config ~/nas-photosync.yaml watch
+nasphotosync watch --config ~/nas-photosync.yaml
 ```
 
 `--config` 可以放在子命令之前或之后；`watch` 两种位置都支持。
@@ -44,7 +44,7 @@ nas:
   known_hosts: "~/.ssh/known_hosts"
 
 ledger:
-  remote_path: "/volume1/.snapsync/ledger"
+  remote_path: "/volume1/.nas-photosync/ledger"
 
 timezone: "Asia/Shanghai"
 ```
@@ -56,8 +56,7 @@ timezone: "Asia/Shanghai"
 ## 3. 加载与合并规则
 
 - 配置文件是 YAML；
-- 加载时会与内置默认值深度合并，旧文件缺少的新字段会自动补齐；
-- 旧配置中的 `audio` 整段已移除，出现时会被忽略并记录警告；
+- 加载时会与内置默认值深度合并，缺少的新字段会自动补齐；
 - 部分字段有取值校验，非法值会回退默认值并记录 warning；
 - 没有显式校验的字段会按代码逻辑使用；
 - 修改配置后不需要重新安装，下一次运行即生效。
@@ -82,7 +81,7 @@ timezone: "Asia/Shanghai"
 说明：
 
 - `remote_path` 是 NAS 上的 POSIX 路径，不是本地路径；
-- SnapSync 会尝试自动创建缺失的远端目录；只需保证目标文件系统可写、
+- NAS PhotoSync 会尝试自动创建缺失的远端目录；只需保证目标文件系统可写、
   SSH 用户有权限；
 - `strict_host_key_checking: false` 会降低安全性，不建议在自动同步中使用；
 - `batch_mode: false` 可能导致服务或后台任务卡在密码提示，不建议修改；
@@ -122,7 +121,7 @@ timezone: "Asia/Shanghai"
 | 字段 | 默认值 | 说明 |
 |---|---|---|
 | `logging.level` | `INFO` | 日志级别，可用 `DEBUG` / `INFO` / `WARNING` / `ERROR` |
-| `logging.file` | `~/.local/share/snapsync/logs/snapsync.log` | 日志文件 |
+| `logging.file` | `~/.local/share/nas-photosync/logs/nasphotosync.log` | 日志文件 |
 | `logging.max_size_mb` | `10` | 单个日志文件最大 MB |
 | `logging.backup_count` | `5` | 保留的历史日志数量 |
 
@@ -194,7 +193,7 @@ GPS 坐标只在内存中使用，不写入账本和日志。
 | 字段 | 默认值 | 说明 |
 |---|---|---|
 | `performance.use_local_cache` | `true` | 是否先把新照片复制到本地 SSD 再上传 |
-| `performance.cache_dir` | `~/.cache/snapsync` | 本地缓存目录，建议放 SSD |
+| `performance.cache_dir` | `~/.cache/nas-photosync` | 本地缓存目录，建议放 SSD |
 | `performance.max_cache_size_gb` | `20` | 本地缓存上限，超出时自动分批 |
 | `performance.parallel_uploads` | `4` | 保留字段；当前 SFTP 批量模式忽略，保持默认即可 |
 | `performance.cleanup_on_success` | `true` | 上传成功后清理本次缓存 |
@@ -217,16 +216,16 @@ GPS 坐标只在内存中使用，不写入账本和日志。
 
 | 字段 | 默认值 | 说明 |
 |---|---|---|
-| `ledger.remote_path` | `/volume1/.snapsync/ledger` | NAS 账本根目录 |
-| `ledger.local_dir` | `~/.local/share/snapsync/ledger` | 本地账本镜像 |
-| `ledger.outbox_dir` | `~/.local/share/snapsync/outbox` | 尚未推送到 NAS 的段 |
+| `ledger.remote_path` | `/volume1/.nas-photosync/ledger` | NAS 账本根目录 |
+| `ledger.local_dir` | `~/.local/share/nas-photosync/ledger` | 本地账本镜像 |
+| `ledger.outbox_dir` | `~/.local/share/nas-photosync/outbox` | 尚未推送到 NAS 的段 |
 | `ledger.host_id` | `""` | 主机标识；空则自动生成 |
 | `ledger.verify_segments` | `true` | 拉取时校验段文件 `.sha256` |
 | `ledger.segment_max_events` | `500` | 单个账本段最大事件数 |
 
 说明：
 
-- `remote_path` 建议放在照片目录之外的隐藏目录，例如 `.snapsync/ledger`；
+- `remote_path` 建议放在照片目录之外的隐藏目录，例如 `.nas-photosync/ledger`；
 - `local_dir` 是 NAS 账本的本地镜像，可以重新拉取；
 - `outbox_dir` 保存尚未推送成功的事件，**不要随意删除**；
 - `host_id` 只在多台机器共用同一个账本时才需要关注，通常留空自动生成；
@@ -238,7 +237,7 @@ GPS 坐标只在内存中使用，不写入账本和日志。
 
 | 字段 | 默认值 | 说明 |
 |---|---|---|
-| `database.path` | `~/.local/share/snapsync/cache.db` | 本地 SQLite 缓存 |
+| `database.path` | `~/.local/share/nas-photosync/cache.db` | 本地 SQLite 缓存 |
 | `database.manifest_path` | `""` | 卡片清单路径；空则使用缓存同目录的 `manifest.db` |
 
 说明：
@@ -254,7 +253,7 @@ GPS 坐标只在内存中使用，不写入账本和日志。
 | `audit.nice` | `19` | 在 NAS 上执行哈希时的 `nice` 值 |
 | `audit.ionice_class` | `3` | 在 NAS 上执行哈希时的 `ionice` 等级 |
 
-这两个值只在 `snapsync audit --hash` 时传给 NAS 端命令，用于降低对 NAS
+这两个值只在 `nasphotosync audit --hash` 时传给 NAS 端命令，用于降低对 NAS
 其他服务的影响。Linux 无头环境推荐保持默认。
 
 ---
@@ -275,9 +274,9 @@ nas:
   batch_mode: true
 
 ledger:
-  remote_path: "/volume1/.snapsync/ledger"
-  local_dir: "~/.local/share/snapsync/ledger"
-  outbox_dir: "~/.local/share/snapsync/outbox"
+  remote_path: "/volume1/.nas-photosync/ledger"
+  local_dir: "~/.local/share/nas-photosync/ledger"
+  outbox_dir: "~/.local/share/nas-photosync/outbox"
   host_id: ""
   verify_segments: true
   segment_max_events: 500
@@ -286,12 +285,12 @@ storage:
   eject_after_sync: "auto"
 
 database:
-  path: "~/.local/share/snapsync/cache.db"
+  path: "~/.local/share/nas-photosync/cache.db"
   manifest_path: ""
 
 logging:
   level: "INFO"
-  file: "~/.local/share/snapsync/logs/snapsync.log"
+  file: "~/.local/share/nas-photosync/logs/nasphotosync.log"
   max_size_mb: 10
   backup_count: 5
 
@@ -318,7 +317,7 @@ timezone: "Asia/Shanghai"
 
 performance:
   use_local_cache: true
-  cache_dir: "~/.cache/snapsync"
+  cache_dir: "~/.cache/nas-photosync"
   max_cache_size_gb: 20
   parallel_uploads: 4
   cleanup_on_success: true
@@ -372,7 +371,7 @@ notifications:
 
 ```yaml
 performance:
-  cache_dir: "/mnt/ssd/snapsync-cache"
+  cache_dir: "/mnt/ssd/nas-photosync-cache"
 ```
 
 ### 换 NAS 照片目录
@@ -398,8 +397,7 @@ performance:
 - **Windows 反斜杠**：使用正斜杠 `C:/Users/...`，或单引号 `'C:\Users\...'`；
 - **`~` 展开**：配置中的 `~` 会展开为当前用户主目录；
 - **缩进使用空格**：不要用 Tab；
-- **不要提交敏感配置**：`config.yaml` 包含 NAS 地址、用户名和路径；
-- **旧 `audio` 配置已失效**：请改用 `sound` 和 `notifications`。
+- **不要提交敏感配置**：`config.yaml` 包含 NAS 地址、用户名和路径。
 
 ---
 
@@ -407,13 +405,13 @@ performance:
 
 ```bash
 # 查看配置是否可加载、账本状态是否正常
-snapsync status
+nasphotosync status
 
 # 只读检查卡识别
-snapsync inspect
+nasphotosync inspect
 
 # 只扫描、不上传，验证配置和识别
-snapsync watch --dry-run
+nasphotosync watch --dry-run
 ```
 
 如果命令报配置错误，先检查 YAML 缩进、引号和路径是否存在。

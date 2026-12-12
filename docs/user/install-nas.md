@@ -5,7 +5,7 @@
 > 适用平台：Linux / Windows
 > 最后更新：2026-12-12
 
-SnapSync 通过 SSH/SFTP 访问 NAS，不要求 NAS 上安装 Python。无论使用
+NAS PhotoSync 通过 SSH/SFTP 访问 NAS，不要求 NAS 上安装 Python。无论使用
 Linux 桌面、Linux 无头还是 Windows，都需要先完成本页准备。
 
 完成后，进入对应平台文档：
@@ -26,7 +26,7 @@ Linux 桌面、Linux 无头还是 Windows，都需要先完成本页准备。
 - 一个用于保存账本的持久目录，且该用户对它也有写权限；
 - NAS 与本机之间网络稳定，能完成长时间上传。
 
-SnapSync 默认使用的路径示例：
+NAS PhotoSync 默认使用的路径示例：
 
 ```yaml
 nas:
@@ -38,7 +38,7 @@ nas:
   known_hosts: "~/.ssh/known_hosts"
 
 ledger:
-  remote_path: "/volume1/.snapsync/ledger"
+  remote_path: "/volume1/.nas-photosync/ledger"
 ```
 
 这些只是示例，请按你的 NAS 实际目录修改。注意：
@@ -46,14 +46,14 @@ ledger:
 - `nas.remote_path` 是**照片上传目录**；
 - `ledger.remote_path` 是**账本目录**，建议放在照片目录之外的隐藏目录；
 - 两个目录都必须位于 NAS 的持久存储上，不能放在临时目录；
-- SnapSync 会尝试自动创建缺失的远端目录；只需保证目标文件系统可写、
+- NAS PhotoSync 会尝试自动创建缺失的远端目录；只需保证目标文件系统可写、
   SSH 用户有权限。
 
 ---
 
 ## 2. 准备 SSH 密钥
 
-SnapSync 只使用密钥认证，不保存密码。推荐使用 Ed25519 密钥。
+NAS PhotoSync 只使用密钥认证，不保存密码。推荐使用 Ed25519 密钥。
 
 ### Linux / macOS
 
@@ -99,7 +99,7 @@ chmod 600 ~/.ssh/authorized_keys
 
 ## 3. 写入 known_hosts
 
-SnapSync 始终校验 NAS 主机密钥，不会关闭 `StrictHostKeyChecking`。首次连接时
+NAS PhotoSync 始终校验 NAS 主机密钥，不会关闭 `StrictHostKeyChecking`。首次连接时
 需要人工核对指纹并写入 `known_hosts`。
 
 ```bash
@@ -129,7 +129,7 @@ ssh-keygen -F "YOUR_NAS_HOST"
 
 ## 4. 验证连通性
 
-在运行 SnapSync 的机器上执行：
+在运行 NAS PhotoSync 的机器上执行：
 
 ```bash
 # 1. 密钥登录
@@ -137,11 +137,11 @@ ssh -p 22 -i ~/.ssh/id_ed25519 YOUR_NAS_USER@YOUR_NAS_HOST "echo ok"
 
 # 2. 确认照片目录可写
 ssh -p 22 -i ~/.ssh/id_ed25519 YOUR_NAS_USER@YOUR_NAS_HOST \
-  "mkdir -p /volume1/Photos && touch /volume1/Photos/.snapsync-write-test && rm /volume1/Photos/.snapsync-write-test"
+  "mkdir -p /volume1/Photos && touch /volume1/Photos/.nas-photosync-write-test && rm /volume1/Photos/.nas-photosync-write-test"
 
 # 3. 确认账本目录可写
 ssh -p 22 -i ~/.ssh/id_ed25519 YOUR_NAS_USER@YOUR_NAS_HOST \
-  "mkdir -p /volume1/.snapsync/ledger && touch /volume1/.snapsync/ledger/.snapsync-write-test && rm /volume1/.snapsync/ledger/.snapsync-write-test"
+  "mkdir -p /volume1/.nas-photosync/ledger && touch /volume1/.nas-photosync/ledger/.nas-photosync-write-test && rm /volume1/.nas-photosync/ledger/.nas-photosync-write-test"
 ```
 
 Windows 上路径中的 `~` 建议换成实际路径，例如：
@@ -156,7 +156,7 @@ ssh -p 22 -i "$env:USERPROFILE\.ssh\id_ed25519" YOUR_NAS_USER@YOUR_NAS_HOST "ech
 
 ## 5. 安全注意事项
 
-- 不要把密码写进配置文件；SnapSync 不读取密码字段；
+- 不要把密码写进配置文件；NAS PhotoSync 不读取密码字段；
 - 私钥权限应保持仅当前用户可读（Linux 下通常是 `600`）；
 - NAS 上建议使用专用用户或受限制账号，不要用 `root`；
 - 保持 `strict_host_key_checking: true` 和 `batch_mode: true`；

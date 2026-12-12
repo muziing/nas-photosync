@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from snapsync.platforms.cardid import CardIdentity, identify_card
+from nas_photosync.platforms.cardid import CardIdentity, identify_card
 
 
 class TestIdentifyCard:
@@ -15,7 +15,7 @@ class TestIdentifyCard:
     @pytest.fixture(autouse=True)
     def posix_platform(self, monkeypatch):
         """默认显式测试 Linux 分支；Windows 用例在测试内覆盖"""
-        monkeypatch.setattr("snapsync.platforms.cardid.IS_WINDOWS", False)
+        monkeypatch.setattr("nas_photosync.platforms.cardid.IS_WINDOWS", False)
 
     def test_missing_mount_point_is_unreliable(self, tmp_path):
         """挂载点不存在时返回不可靠标识"""
@@ -40,8 +40,10 @@ class TestIdentifyCard:
 
         usage = MagicMock(total=128 * 1024**3)
         with (
-            patch("snapsync.platforms.cardid._run_command", side_effect=fake_run),
-            patch("snapsync.platforms.cardid.shutil.disk_usage", return_value=usage),
+            patch("nas_photosync.platforms.cardid._run_command", side_effect=fake_run),
+            patch(
+                "nas_photosync.platforms.cardid.shutil.disk_usage", return_value=usage
+            ),
         ):
             card = identify_card(mount)
 
@@ -69,8 +71,10 @@ class TestIdentifyCard:
 
         usage = MagicMock(total=64 * 1024**3)
         with (
-            patch("snapsync.platforms.cardid._run_command", side_effect=fake_run),
-            patch("snapsync.platforms.cardid.shutil.disk_usage", return_value=usage),
+            patch("nas_photosync.platforms.cardid._run_command", side_effect=fake_run),
+            patch(
+                "nas_photosync.platforms.cardid.shutil.disk_usage", return_value=usage
+            ),
         ):
             card = identify_card(mount)
 
@@ -83,7 +87,7 @@ class TestIdentifyCard:
         mount = tmp_path / "sd"
         mount.mkdir()
 
-        with patch("snapsync.platforms.cardid._run_command", return_value=None):
+        with patch("nas_photosync.platforms.cardid._run_command", return_value=None):
             card = identify_card(mount)
 
         assert card.card_id is None
@@ -102,9 +106,9 @@ class TestIdentifyCard:
         )
 
         with (
-            patch("snapsync.platforms.cardid.IS_WINDOWS", True),
+            patch("nas_photosync.platforms.cardid.IS_WINDOWS", True),
             patch(
-                "snapsync.platforms.cardid._identify_windows",
+                "nas_photosync.platforms.cardid._identify_windows",
                 return_value=expected,
             ) as identify_windows,
         ):

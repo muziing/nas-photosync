@@ -7,18 +7,18 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 
-from snapsync.core.events import (
+from nas_photosync.core.events import (
     EVENT_UPLOADED,
     LedgerEvent,
     utc_now_iso,
 )
-from snapsync.ledger.client import (
+from nas_photosync.ledger.client import (
     LedgerClient,
     LedgerPaths,
     load_or_create_host_id,
 )
-from snapsync.remote import LocalBackend
-from snapsync.storage.ledger_store import LedgerStore
+from nas_photosync.remote import LocalBackend
+from nas_photosync.storage.ledger_store import LedgerStore
 
 
 def h(value: str) -> str:

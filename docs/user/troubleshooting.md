@@ -13,19 +13,19 @@
 
 ```bash
 # 1. 卡片是否被识别？不访问 NAS
-snapsync inspect
+nasphotosync inspect
 
 # 2. 账本与缓存状态是否正常？
-snapsync status
+nasphotosync status
 
 # 3. 日志里有什么？
-tail -n 100 ~/.local/share/snapsync/logs/snapsync.log
+tail -n 100 ~/.local/share/nas-photosync/logs/nasphotosync.log
 ```
 
 Linux udev 额外看：
 
 ```bash
-sudo journalctl -u snapsync-trigger@* -n 100 --no-pager
+sudo journalctl -u nas-photosync-trigger@* -n 100 --no-pager
 ```
 
 ---
@@ -37,13 +37,13 @@ sudo journalctl -u snapsync-trigger@* -n 100 --no-pager
 1. **规则是否安装**
 
    ```bash
-   ls -l /etc/udev/rules.d/99-snapsync.rules
+   ls -l /etc/udev/rules.d/99-nas-photosync.rules
    ```
 
 2. **服务模板是否安装**
 
    ```bash
-   ls -l /etc/systemd/system/snapsync-trigger@.service
+   ls -l /etc/systemd/system/nas-photosync-trigger@.service
    ```
 
 3. **规则是否匹配**
@@ -64,7 +64,7 @@ sudo journalctl -u snapsync-trigger@* -n 100 --no-pager
 5. **手动测试规则**
 
    ```bash
-   sudo udevadm test /sys/block/sda/sda1 2>&1 | grep -A5 "99-snapsync"
+   sudo udevadm test /sys/block/sda/sda1 2>&1 | grep -A5 "99-nas-photosync"
    ```
 
 6. **卡是否已被系统挂载**
@@ -74,7 +74,7 @@ sudo journalctl -u snapsync-trigger@* -n 100 --no-pager
 
 7. **是否已有任务占锁**
 
-   日志中出现「已有 SnapSync 任务正在运行」时，本次插入会被跳过。
+   日志中出现「已有 NAS PhotoSync 任务正在运行」时，本次插入会被跳过。
 
 无头环境还需要确认 `/etc/fstab` 或 systemd mount 已正确挂载，并且能在约
 10 秒内完成。
@@ -94,8 +94,8 @@ sudo journalctl -u snapsync-trigger@* -n 100 --no-pager
 先运行：
 
 ```bash
-snapsync inspect
-snapsync watch --mount-point /media/user/SD_CARD
+nasphotosync inspect
+nasphotosync watch --mount-point /media/user/SD_CARD
 ```
 
 如果 `inspect` 也拒绝，问题在识别规则，不在等待逻辑。
@@ -118,7 +118,7 @@ snapsync watch --mount-point /media/user/SD_CARD
 处理：
 
 ```bash
-snapsync inspect --verbose
+nasphotosync inspect --verbose
 ```
 
 根据输出的 `原因` 判断。必要时显式指定挂载点/盘符，使用 `manual` 策略。
@@ -209,18 +209,18 @@ chmod 600 ~/.ssh/authorized_keys
 
 - 确认使用的是同一份 NAS 账本和 `ledger.remote_path`；
 - 确认没有多台机器使用不同账本目录；
-- 运行 `snapsync status` 查看 `processed` 数量；
+- 运行 `nasphotosync status` 查看 `processed` 数量；
 - 检查日志中是否出现 `forgotten` 或 `ignored` 事件。
 
 ### 怀疑漏传
 
 ```bash
 # 强制全量哈希，不影响账本语义
-snapsync sync --full-hash
+nasphotosync sync --full-hash
 
 # 检查 NAS 与账本是否一致
-snapsync reconcile
-snapsync audit --hash
+nasphotosync reconcile
+nasphotosync audit --hash
 ```
 
 如果照片曾被 `ignore` 或 `forgotten`，用 `restore` 恢复，而不是删除账本。
@@ -296,7 +296,7 @@ findmnt /media/user/SD_CARD
 
 ## 13. 锁被占用
 
-日志或终端出现「另一个 SnapSync 任务正在运行」「已有 SnapSync 任务」：
+日志或终端出现「另一个 NAS PhotoSync 任务正在运行」「已有 NAS PhotoSync 任务」：
 
 - 当前版本不支持并发；
 - 等待当前同步或维护任务结束；
@@ -311,15 +311,15 @@ findmnt /media/user/SD_CARD
 
 ```bash
 # 查看缓存和清单路径
-snapsync status
+nasphotosync status
 
 # 备份后再删除（示例路径）
-mv ~/.local/share/snapsync/cache.db ~/.local/share/snapsync/cache.db.bak
-mv ~/.local/share/snapsync/manifest.db ~/.local/share/snapsync/manifest.db.bak
+mv ~/.local/share/nas-photosync/cache.db ~/.local/share/nas-photosync/cache.db.bak
+mv ~/.local/share/nas-photosync/manifest.db ~/.local/share/nas-photosync/manifest.db.bak
 
 # 重新拉取和重建
-snapsync ledger pull
-snapsync rebuild
+nasphotosync ledger pull
+nasphotosync rebuild
 ```
 
 不要删除：
@@ -337,13 +337,13 @@ snapsync rebuild
 日志位置：
 
 ```text
-~/.local/share/snapsync/logs/snapsync.log
+~/.local/share/nas-photosync/logs/nasphotosync.log
 ```
 
 Windows：
 
 ```text
-C:\Users\<用户名>\.local\share\snapsync\logs\snapsync.log
+C:\Users\<用户名>\.local\share\nas-photosync\logs\nasphotosync.log
 ```
 
 退出码：
@@ -374,11 +374,11 @@ udev 可能启动一次服务，但程序会拒绝普通 U 盘，不响铃、不
 ### Q: 挂载点名称每次都不同怎么办？
 
 程序会自动枚举真实卷，不需要固定名称。特殊设备可用
-`snapsync watch --mount-point PATH`。
+`nasphotosync watch --mount-point PATH`。
 
 ### Q: 删除 NAS 上的照片会重传吗？
 
-不会。账本仍记录该内容已处理。需要重传用 `snapsync restore <hash>`。
+不会。账本仍记录该内容已处理。需要重传用 `nasphotosync restore <hash>`。
 
 ### Q: 换电脑后要重新哈希吗？
 

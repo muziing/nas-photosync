@@ -9,8 +9,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
-import snapsync.storage.ledger_store as ledger_store_module
-from snapsync.storage.ledger_store import LedgerStore
+import nas_photosync.storage.ledger_store as ledger_store_module
+from nas_photosync.storage.ledger_store import LedgerStore
 
 
 class TestDatabaseEdgeCases:
@@ -23,7 +23,7 @@ class TestDatabaseEdgeCases:
         return hashlib.sha256(value.encode()).hexdigest()
 
     def _event(self, value: str, *, size: int = 1000):
-        from snapsync.core.events import EVENT_UPLOADED, LedgerEvent, utc_now_iso
+        from nas_photosync.core.events import EVENT_UPLOADED, LedgerEvent, utc_now_iso
 
         return LedgerEvent(
             event=EVENT_UPLOADED,

@@ -1,4 +1,4 @@
-# SnapSync 已知照片快速跳过设计
+# NAS PhotoSync 已知照片快速跳过设计
 
 > 文档类型：功能设计
 > 状态：已实现（Linux、Windows 均已实机验证）
@@ -15,7 +15,7 @@
 
 ### 1.1 当前流程
 
-SnapSync 判断“这张照片是否上传过”时，以文件内容的 SHA-256 作为身份。
+NAS PhotoSync 判断“这张照片是否上传过”时，以文件内容的 SHA-256 作为身份。
 原流程会先扫描 SD 卡文件列表，然后对**所有匹配照片**计算完整 SHA-256，
 再与账本中的 `processed` 集合比较，最后只复制和上传新照片。
 
@@ -383,12 +383,12 @@ P_miss ≈ p_name × p_size × p_time
 
 | 模块 | 职责 |
 |---|---|
-| `src/snapsync/platforms/cardid.py` | 读取卡片稳定标识；无法识别时安全降级 |
-| `src/snapsync/storage/manifest.py` | 本地卡片清单、验证状态、滚动校验选择 |
-| `src/snapsync/sync/fastskip.py` | L0/L1 分类、退化检测、统计 |
-| `src/snapsync/media/scanner.py` | 扫描文件、轻量 EXIF 时间读取、完整 SHA-256 |
-| `src/snapsync/sync/pipeline.py` | 同步主流程：分类、候选哈希、滚动校验、清单更新、全量兜底 |
-| `src/snapsync/cli/parser.py` + `app/watch.py` | 提供 `--full-hash`、`--verify-sample`、`--dry-run` 等入口 |
+| `src/nas_photosync/platforms/cardid.py` | 读取卡片稳定标识；无法识别时安全降级 |
+| `src/nas_photosync/storage/manifest.py` | 本地卡片清单、验证状态、滚动校验选择 |
+| `src/nas_photosync/sync/fastskip.py` | L0/L1 分类、退化检测、统计 |
+| `src/nas_photosync/media/scanner.py` | 扫描文件、轻量 EXIF 时间读取、完整 SHA-256 |
+| `src/nas_photosync/sync/pipeline.py` | 同步主流程：分类、候选哈希、滚动校验、清单更新、全量兜底 |
+| `src/nas_photosync/cli/parser.py` + `app/watch.py` | 提供 `--full-hash`、`--verify-sample`、`--dry-run` 等入口 |
 
 本设计不改变 `core/events.py`、`ledger/client.py` 的账本格式和恢复语义，
 也不改变 `remote/uploader.py` 的上传方式。

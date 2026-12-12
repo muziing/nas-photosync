@@ -7,11 +7,11 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-import snapsync.remote as remote_module
-import snapsync.remote.uploader as uploader_module
-from snapsync.media.scanner import PhotoFile
-from snapsync.remote import SSHConfig
-from snapsync.remote.uploader import NASUploader
+import nas_photosync.remote as remote_module
+import nas_photosync.remote.uploader as uploader_module
+from nas_photosync.media.scanner import PhotoFile
+from nas_photosync.remote import SSHConfig
+from nas_photosync.remote.uploader import NASUploader
 
 
 class TestNASUploader:
@@ -610,48 +610,6 @@ class TestNASUploader:
             success, fail = uploader.upload_files_batch(files)
             assert success == 1
             assert fail == 0
-
-    def test_fallback_upload_with_exception(self, uploader, tmp_path):
-        """测试回退上传时出现异常"""
-        files = [
-            (tmp_path / "DSC_0001.JPG", "renamed_0001.JPG"),
-        ]
-        for path, _ in files:
-            path.write_bytes(b"fake_data")
-
-        with patch("subprocess.run", side_effect=RuntimeError("unexpected error")):
-            success, fail = uploader._upload_files_fallback(files, "/tmp/test")
-            assert fail == 1
-            assert success == 0
-
-    def test_fallback_upload_rename_failure(self, uploader, tmp_path):
-        """测试回退上传时重命名失败"""
-        files = [
-            (tmp_path / "DSC_0001.JPG", "renamed_0001.JPG"),
-        ]
-        for path, _ in files:
-            path.write_bytes(b"fake_data")
-
-        def mock_run_side_effect(*args, **kwargs):
-            cmd = args[0] if args else kwargs.get("args", [])
-            mock_result = MagicMock()
-
-            if "scp" in cmd:
-                mock_result.returncode = 0
-                return mock_result
-
-            if "mv" in cmd:
-                mock_result.returncode = 1
-                mock_result.stderr = b"rename failed"
-                return mock_result
-
-            mock_result.returncode = 0
-            return mock_result
-
-        with patch("subprocess.run", side_effect=mock_run_side_effect):
-            success, fail = uploader._upload_files_fallback(files, "/tmp/test")
-            assert success == 0
-            assert fail == 1
 
     def test_upload_files_with_timezone_info(self, uploader, tmp_path):
         """测试带时区信息的上传"""

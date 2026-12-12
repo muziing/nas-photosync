@@ -18,13 +18,13 @@
 ```bash
 # 1. 插入相机卡
 # 2. 只读检查识别结果，不访问 NAS
-uv run snapsync inspect
+uv run nasphotosync inspect
 
 # 3. 只扫描、不上传，确认候选数量
-uv run snapsync watch --dry-run
+uv run nasphotosync watch --dry-run
 
 # 4. 真正同步
-uv run snapsync watch
+uv run nasphotosync watch
 ```
 
 `watch` 会等待一张卡，识别后同步一次并退出。Linux 桌面也可以改用 udev
@@ -69,13 +69,13 @@ uv run snapsync watch
 
 ```bash
 # 强制对所有照片计算完整 SHA-256
-snapsync sync --full-hash
+nasphotosync sync --full-hash
 
 # 等价别名
-snapsync sync --no-fast-path
+nasphotosync sync --no-fast-path
 
 # 本次额外滚动校验 200 张 trusted 照片
-snapsync sync --verify-sample 200
+nasphotosync sync --verify-sample 200
 
 # 关闭快速跳过（配置方式，长期生效）
 # performance:
@@ -85,7 +85,7 @@ snapsync sync --verify-sample 200
 建议：
 
 - 首次使用、换电脑、删除本地清单后，会自然全量哈希一次；
-- 准备格式化 SD 卡前，建议运行一次 `snapsync sync --full-hash`；
+- 准备格式化 SD 卡前，建议运行一次 `nasphotosync sync --full-hash`；
 - 如果怀疑漏传，先运行全量哈希，而不是直接删除账本。
 
 快速跳过的原理和残余风险见
@@ -103,7 +103,7 @@ snapsync sync --verify-sample 200
 - 上传成功后按 `cleanup_on_success` 清理本次缓存；
 - 上传失败时保留缓存，便于排查和重试。
 
-缓存目录默认 `~/.cache/snapsync`。如果系统盘空间紧张，可以把
+缓存目录默认 `~/.cache/nas-photosync`。如果系统盘空间紧张，可以把
 `performance.cache_dir` 指向另一块 SSD。
 
 关闭本地缓存：
@@ -121,17 +121,17 @@ performance:
 
 ```bash
 # 账本缓存状态
-snapsync status
+nasphotosync status
 
 # 文件日志
-tail -f ~/.local/share/snapsync/logs/snapsync.log
+tail -f ~/.local/share/nas-photosync/logs/nasphotosync.log
 
 # udev 服务日志（Linux）
-sudo journalctl -u snapsync-trigger@* -f
+sudo journalctl -u nas-photosync-trigger@* -f
 
 # 定时维护日志（Linux）
-sudo journalctl -u snapsync-reconcile -n 100 --no-pager
-sudo journalctl -u snapsync-audit -n 100 --no-pager
+sudo journalctl -u nas-photosync-reconcile -n 100 --no-pager
+sudo journalctl -u nas-photosync-audit -n 100 --no-pager
 ```
 
 `status` 会显示：
@@ -168,7 +168,7 @@ storage:
 或本次运行：
 
 ```bash
-snapsync watch --no-eject
+nasphotosync watch --no-eject
 ```
 
 实际卸载后，如果 `notify_ejected` 为 `true`，会发送一条通知说明如何关闭该
@@ -204,7 +204,7 @@ snapsync watch --no-eject
 处理建议：
 
 1. 先看日志和通知中的原因；
-2. 用 `snapsync status` 确认账本状态；
+2. 用 `nasphotosync status` 确认账本状态；
 3. 修复网络、密钥或空间问题；
 4. 重新运行同样的命令；已经成功上传的照片不会重复上传。
 
@@ -217,32 +217,32 @@ snapsync watch --no-eject
 
 ```bash
 # 等待一张卡并同步
-snapsync watch
+nasphotosync watch
 
 # 自动枚举并同步
-snapsync sync
+nasphotosync sync
 
 # 指定挂载点
-snapsync watch --mount-point /media/user/SD_CARD
+nasphotosync watch --mount-point /media/user/SD_CARD
 
 # 只诊断识别
-snapsync inspect
+nasphotosync inspect
 
 # 只扫描不上传
-snapsync watch --dry-run
+nasphotosync watch --dry-run
 
 # 全量哈希
-snapsync sync --full-hash
+nasphotosync sync --full-hash
 
 # 滚动校验 200 张
-snapsync sync --verify-sample 200
+nasphotosync sync --verify-sample 200
 
 # 查看账本状态
-snapsync status
+nasphotosync status
 
 # 恢复某张照片
-snapsync restore HASH
+nasphotosync restore HASH
 
 # 忽略某张照片
-snapsync ignore --path /path/to/photo.jpg
+nasphotosync ignore --path /path/to/photo.jpg
 ```

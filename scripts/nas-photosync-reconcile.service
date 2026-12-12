@@ -1,0 +1,26 @@
+[Unit]
+Description=NAS PhotoSync - 每日对账（扫描 NAS 照片目录）
+Documentation=file://@PROJECT_DIR@/docs/dev/design/ledger-design.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=@RUN_USER@
+Group=@RUN_GROUP@
+WorkingDirectory=@PROJECT_DIR@
+Environment=HOME=@RUN_HOME@
+Environment=TZ=Asia/Shanghai
+Environment=PATH=@PROJECT_DIR@/.venv/bin:/usr/local/bin:/usr/bin:/bin
+# reconcile 只列目录、不读取照片内容，适合每天运行
+ExecStart=@PROJECT_DIR@/.venv/bin/python -m nas_photosync reconcile
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=6
+TimeoutStartSec=30min
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=nas-photosync-reconcile
+
+[Install]
+WantedBy=multi-user.target

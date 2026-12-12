@@ -12,9 +12,9 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-import snapsync.platforms.sound as sound_module
-from snapsync.platforms.session import DesktopSession
-from snapsync.platforms.sound import SoundPlayer
+import nas_photosync.platforms.sound as sound_module
+from nas_photosync.platforms.session import DesktopSession
+from nas_photosync.platforms.sound import SoundPlayer
 
 
 def make_session(tmp_path: Path) -> DesktopSession:
@@ -48,7 +48,7 @@ class TestSoundSelection:
         """off 模式不调用任何后端"""
         player = make_player(tmp_path, mode="off")
 
-        with patch("snapsync.platforms.sound.subprocess.run") as run:
+        with patch("nas_photosync.platforms.sound.subprocess.run") as run:
             player.play_success()
 
         run.assert_not_called()
@@ -57,7 +57,7 @@ class TestSoundSelection:
         """none 模式不发声"""
         player = make_player(tmp_path, success_pattern="none")
 
-        with patch("snapsync.platforms.sound.subprocess.run") as run:
+        with patch("nas_photosync.platforms.sound.subprocess.run") as run:
             player.play_success()
 
         run.assert_not_called()
@@ -66,8 +66,10 @@ class TestSoundSelection:
         """auto 模式优先使用桌面音频"""
         player = make_player(tmp_path)
 
-        with patch("snapsync.platforms.sound.shutil.which", return_value="/bin/true"):
-            with patch("snapsync.platforms.sound.subprocess.run") as run:
+        with patch(
+            "nas_photosync.platforms.sound.shutil.which", return_value="/bin/true"
+        ):
+            with patch("nas_photosync.platforms.sound.subprocess.run") as run:
                 player.play_success()
 
         run.assert_called_once()
@@ -81,8 +83,8 @@ class TestSoundSelection:
         def which(name):
             return "/usr/bin/aplay" if name == "aplay" else None
 
-        with patch("snapsync.platforms.sound.shutil.which", side_effect=which):
-            with patch("snapsync.platforms.sound.subprocess.run") as run:
+        with patch("nas_photosync.platforms.sound.shutil.which", side_effect=which):
+            with patch("nas_photosync.platforms.sound.subprocess.run") as run:
                 player.play_success()
 
         argv = run.call_args.args[0]
@@ -101,9 +103,9 @@ class TestSoundSelection:
                 raise subprocess.CalledProcessError(1, argv)
             return MagicMock(returncode=0)
 
-        with patch("snapsync.platforms.sound.shutil.which", side_effect=which):
+        with patch("nas_photosync.platforms.sound.shutil.which", side_effect=which):
             with patch(
-                "snapsync.platforms.sound.subprocess.run", side_effect=run
+                "nas_photosync.platforms.sound.subprocess.run", side_effect=run
             ) as mock_run:
                 player.play_success()
 
@@ -118,9 +120,9 @@ class TestSoundSelection:
         def which(name):
             return f"/bin/{name}"
 
-        with patch("snapsync.platforms.sound.shutil.which", side_effect=which):
+        with patch("nas_photosync.platforms.sound.shutil.which", side_effect=which):
             with patch(
-                "snapsync.platforms.sound.subprocess.run",
+                "nas_photosync.platforms.sound.subprocess.run",
                 side_effect=subprocess.CalledProcessError(1, "pw-play"),
             ) as run:
                 player.play_success()
@@ -133,8 +135,10 @@ class TestSoundSelection:
         """buzzer 模式只使用蜂鸣器"""
         player = make_player(tmp_path, mode="buzzer")
 
-        with patch("snapsync.platforms.sound.shutil.which", return_value="/bin/beep"):
-            with patch("snapsync.platforms.sound.subprocess.run") as run:
+        with patch(
+            "nas_photosync.platforms.sound.shutil.which", return_value="/bin/beep"
+        ):
+            with patch("nas_photosync.platforms.sound.subprocess.run") as run:
                 player.play_failure()
 
         commands = [call.args[0][0] for call in run.call_args_list]
@@ -144,8 +148,10 @@ class TestSoundSelection:
         """无桌面会话时 auto 直接使用蜂鸣器"""
         player = make_player(tmp_path, session=None)
 
-        with patch("snapsync.platforms.sound.shutil.which", return_value="/bin/beep"):
-            with patch("snapsync.platforms.sound.subprocess.run") as run:
+        with patch(
+            "nas_photosync.platforms.sound.shutil.which", return_value="/bin/beep"
+        ):
+            with patch("nas_photosync.platforms.sound.subprocess.run") as run:
                 player.play_success()
 
         commands = [call.args[0][0] for call in run.call_args_list]
@@ -155,7 +161,7 @@ class TestSoundSelection:
         """desktop 模式无会话时不发声"""
         player = make_player(tmp_path, session=None, mode="desktop")
 
-        with patch("snapsync.platforms.sound.subprocess.run") as run:
+        with patch("nas_photosync.platforms.sound.subprocess.run") as run:
             player.play_success()
 
         run.assert_not_called()
@@ -205,7 +211,7 @@ class TestBuzzerFallback:
         player = make_player(tmp_path)
         player.session = None
 
-        with patch("snapsync.platforms.sound.shutil.which", return_value=None):
+        with patch("nas_photosync.platforms.sound.shutil.which", return_value=None):
             with patch("builtins.open", create=True) as mock_open:
                 player.play_success()
 
@@ -215,9 +221,11 @@ class TestBuzzerFallback:
         """beep 执行失败时回退控制台响铃"""
         player = make_player(tmp_path, mode="buzzer")
 
-        with patch("snapsync.platforms.sound.shutil.which", return_value="/bin/beep"):
+        with patch(
+            "nas_photosync.platforms.sound.shutil.which", return_value="/bin/beep"
+        ):
             with patch(
-                "snapsync.platforms.sound.subprocess.run",
+                "nas_photosync.platforms.sound.subprocess.run",
                 side_effect=subprocess.CalledProcessError(1, "beep"),
             ):
                 with patch("builtins.open", create=True) as mock_open:
@@ -229,7 +237,7 @@ class TestBuzzerFallback:
         """控制台不可写时不抛出异常"""
         player = make_player(tmp_path, mode="buzzer")
 
-        with patch("snapsync.platforms.sound.shutil.which", return_value=None):
+        with patch("nas_photosync.platforms.sound.shutil.which", return_value=None):
             with patch("builtins.open", side_effect=OSError("denied")):
                 player.play_success()
 

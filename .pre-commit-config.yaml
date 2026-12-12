@@ -8,6 +8,8 @@ repos:
     hooks:
       - id: trailing-whitespace
         args: [--markdown-linebreak-ext=md]
+        # Windows 批处理固定使用 CRLF，不能按普通尾随空白处理
+        exclude: \.cmd$
       - id: end-of-file-fixer
       - id: check-yaml
       - id: check-added-large-files
@@ -45,7 +47,7 @@ repos:
         name: docstrings
         entry: .venv/bin/python scripts/check-docstrings.py
         language: system
-        files: ^src/snapsync/.*\.py$
+        files: ^src/nas_photosync/.*\.py$
         pass_filenames: false
       - id: shellcheck
         name: shellcheck

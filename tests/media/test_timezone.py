@@ -7,7 +7,7 @@ from datetime import datetime
 
 import pytest
 
-from snapsync.media.timezone import TimezoneResolver
+from nas_photosync.media.timezone import TimezoneResolver
 
 
 class TestTimezoneResolver:

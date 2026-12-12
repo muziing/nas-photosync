@@ -1,8 +1,8 @@
 """
 ``watch`` 单次流程测试
 
-所有时间相关逻辑通过替换 ``snapsync.app.watch._monotonic`` 与
-``snapsync.app.watch._sleep`` 注入假时钟，测试中不会真实休眠。
+所有时间相关逻辑通过替换 ``nas_photosync.app.watch._monotonic`` 与
+``nas_photosync.app.watch._sleep`` 注入假时钟，测试中不会真实休眠。
 """
 
 from __future__ import annotations
@@ -14,10 +14,10 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-import snapsync.app.watch as watch
-from snapsync.app.config import Config
-from snapsync.core.results import SyncResult, SyncStatus
-from snapsync.platforms.locking import LockBusyError, operation_lock
+import nas_photosync.app.watch as watch
+from nas_photosync.app.config import Config
+from nas_photosync.core.results import SyncResult, SyncStatus
+from nas_photosync.platforms.locking import LockBusyError, operation_lock
 
 
 class FakeClock:
@@ -50,7 +50,7 @@ def watch_config(tmp_path, monkeypatch):
     config = Config(config_path=str(tmp_path / "config.yaml"))
     config._config["ledger"]["local_dir"] = str(tmp_path / "state" / "ledger")
     config._config["ledger"]["outbox_dir"] = str(tmp_path / "state" / "outbox")
-    config._config["logging"]["file"] = str(tmp_path / "logs" / "snapsync.log")
+    config._config["logging"]["file"] = str(tmp_path / "logs" / "nasphotosync.log")
     config._config["logging"]["level"] = "INFO"
     config._config["sound"]["mode"] = "off"
     config._config["notifications"]["mode"] = "off"
@@ -133,7 +133,7 @@ class TestWatchHelpers:
     def test_scan_candidates_invalid_mount_point(self):
         """显式挂载点无效时返回空候选"""
         detector = MagicMock()
-        with patch("snapsync.app.watch._is_valid_card", return_value=False):
+        with patch("nas_photosync.app.watch._is_valid_card", return_value=False):
             assert (
                 watch._scan_candidates(MagicMock(), detector, Path("/mnt/card")) == []
             )
@@ -145,8 +145,8 @@ class TestWatchTimeoutAndPolling:
     def test_timeout_returns_3(self, watch_config, clock):
         """无卡且超时返回 3，不调用同步"""
         with (
-            patch("snapsync.app.watch.list_candidate_mounts", return_value=[]),
-            patch("snapsync.app.watch.run") as run_mock,
+            patch("nas_photosync.app.watch.list_candidate_mounts", return_value=[]),
+            patch("nas_photosync.app.watch.run") as run_mock,
         ):
             assert watch.watch_once(watch_config, timeout=5, interval=1) == 3
         run_mock.assert_not_called()
@@ -154,7 +154,7 @@ class TestWatchTimeoutAndPolling:
     def test_timeout_sends_notification(self, watch_config, clock):
         """等待超时时发送通知"""
         notify = MagicMock()
-        with patch("snapsync.app.watch.list_candidate_mounts", return_value=[]):
+        with patch("nas_photosync.app.watch.list_candidate_mounts", return_value=[]):
             assert (
                 watch.watch_once(
                     watch_config,
@@ -166,14 +166,14 @@ class TestWatchTimeoutAndPolling:
             )
 
         notification = notify.call_args.args[0]
-        assert notification.title == "SnapSync：等待超时"
+        assert notification.title == "NAS PhotoSync：等待超时"
         assert "5 秒" in notification.body
         assert notification.urgency == "normal"
 
     def test_notification_failure_does_not_change_exit_code(self, watch_config, clock):
         """通知发送异常不影响超时退出码"""
         notify = MagicMock(side_effect=RuntimeError("notify failed"))
-        with patch("snapsync.app.watch.list_candidate_mounts", return_value=[]):
+        with patch("nas_photosync.app.watch.list_candidate_mounts", return_value=[]):
             assert (
                 watch.watch_once(
                     watch_config,
@@ -187,7 +187,9 @@ class TestWatchTimeoutAndPolling:
     def test_waiting_logged_once(self, watch_config, clock, caplog):
         """空闲轮询只记录一次等待日志，避免刷屏"""
         with caplog.at_level(logging.INFO):
-            with patch("snapsync.app.watch.list_candidate_mounts", return_value=[]):
+            with patch(
+                "nas_photosync.app.watch.list_candidate_mounts", return_value=[]
+            ):
                 assert watch.watch_once(watch_config, timeout=5, interval=1) == 3
 
         waiting = [
@@ -203,13 +205,13 @@ class TestWatchTimeoutAndPolling:
         """卡在稳定等待期间拔出时回到轮询，而不是直接退出"""
         watch_config._config["watch"]["settle_sec"] = 2
         with (
-            patch("snapsync.app.watch.list_candidate_mounts", return_value=[card]),
+            patch("nas_photosync.app.watch.list_candidate_mounts", return_value=[card]),
             patch(
-                "snapsync.app.watch._is_valid_card",
+                "nas_photosync.app.watch._is_valid_card",
                 side_effect=[True, False, True, True],
             ),
             patch(
-                "snapsync.app.watch.run",
+                "nas_photosync.app.watch.run",
                 return_value=success_result(card),
             ),
             caplog.at_level(logging.INFO),
@@ -225,10 +227,10 @@ class TestWatchDetection:
     def test_existing_card_syncs_once(self, watch_config, clock, card):
         """启动时卡已插入，立即同步一次并退出 0"""
         with (
-            patch("snapsync.app.watch.list_candidate_mounts", return_value=[card]),
-            patch("snapsync.app.watch._is_valid_card", return_value=True),
+            patch("nas_photosync.app.watch.list_candidate_mounts", return_value=[card]),
+            patch("nas_photosync.app.watch._is_valid_card", return_value=True),
             patch(
-                "snapsync.app.watch.run",
+                "nas_photosync.app.watch.run",
                 return_value=success_result(card),
             ) as run_mock,
         ):
@@ -247,8 +249,8 @@ class TestWatchDetection:
         """通过 sync_func 注入同步函数，避免 patch 模块全局变量"""
         sync_mock = MagicMock(return_value=success_result(card))
         with (
-            patch("snapsync.app.watch.list_candidate_mounts", return_value=[card]),
-            patch("snapsync.app.watch._is_valid_card", return_value=True),
+            patch("nas_photosync.app.watch.list_candidate_mounts", return_value=[card]),
+            patch("nas_photosync.app.watch._is_valid_card", return_value=True),
         ):
             assert watch.watch_once(watch_config, sync_func=sync_mock) == 0
 
@@ -259,12 +261,12 @@ class TestWatchDetection:
         """启动时无卡，插入后识别并同步"""
         with (
             patch(
-                "snapsync.app.watch.list_candidate_mounts",
+                "nas_photosync.app.watch.list_candidate_mounts",
                 side_effect=[[], [card]],
             ),
-            patch("snapsync.app.watch._is_valid_card", return_value=True),
+            patch("nas_photosync.app.watch._is_valid_card", return_value=True),
             patch(
-                "snapsync.app.watch.run",
+                "nas_photosync.app.watch.run",
                 return_value=success_result(card),
             ),
         ):
@@ -275,9 +277,9 @@ class TestWatchDetection:
         usb = tmp_path / "USB"
         usb.mkdir()
         with (
-            patch("snapsync.app.watch.list_candidate_mounts", return_value=[usb]),
-            patch("snapsync.app.watch._is_valid_card", return_value=False),
-            patch("snapsync.app.watch.run") as run_mock,
+            patch("nas_photosync.app.watch.list_candidate_mounts", return_value=[usb]),
+            patch("nas_photosync.app.watch._is_valid_card", return_value=False),
+            patch("nas_photosync.app.watch.run") as run_mock,
         ):
             assert watch.watch_once(watch_config, timeout=3, interval=1) == 3
         run_mock.assert_not_called()
@@ -285,10 +287,10 @@ class TestWatchDetection:
     def test_empty_card_returns_zero(self, watch_config, clock, card):
         """空卡进入同步流程，NO_PHOTOS 返回 0"""
         with (
-            patch("snapsync.app.watch.list_candidate_mounts", return_value=[card]),
-            patch("snapsync.app.watch._is_valid_card", return_value=True),
+            patch("nas_photosync.app.watch.list_candidate_mounts", return_value=[card]),
+            patch("nas_photosync.app.watch._is_valid_card", return_value=True),
             patch(
-                "snapsync.app.watch.run",
+                "nas_photosync.app.watch.run",
                 return_value=SyncResult(
                     status=SyncStatus.NO_PHOTOS,
                     message="SD 卡中没有照片",
@@ -309,12 +311,12 @@ class TestWatchDetection:
 
         with (
             patch(
-                "snapsync.app.watch.list_candidate_mounts",
+                "nas_photosync.app.watch.list_candidate_mounts",
                 return_value=[first, second],
             ),
-            patch("snapsync.app.watch._is_valid_card", return_value=True),
+            patch("nas_photosync.app.watch._is_valid_card", return_value=True),
             patch(
-                "snapsync.app.watch.run",
+                "nas_photosync.app.watch.run",
                 return_value=success_result(first),
             ) as run_mock,
             caplog.at_level(logging.INFO),
@@ -327,10 +329,10 @@ class TestWatchDetection:
     def test_mount_point_mode_does_not_enumerate(self, watch_config, clock, card):
         """--mount-point 模式只检查指定路径，不做平台枚举"""
         with (
-            patch("snapsync.app.watch.list_candidate_mounts") as list_mock,
-            patch("snapsync.app.watch._is_valid_card", return_value=True),
+            patch("nas_photosync.app.watch.list_candidate_mounts") as list_mock,
+            patch("nas_photosync.app.watch._is_valid_card", return_value=True),
             patch(
-                "snapsync.app.watch.run",
+                "nas_photosync.app.watch.run",
                 return_value=success_result(card),
             ) as run_mock,
         ):
@@ -354,9 +356,9 @@ class TestWatchLockAndResults:
             return card
 
         with (
-            patch("snapsync.app.watch._wait_for_card", side_effect=fake_wait),
+            patch("nas_photosync.app.watch._wait_for_card", side_effect=fake_wait),
             patch(
-                "snapsync.app.watch.run",
+                "nas_photosync.app.watch.run",
                 return_value=success_result(card),
             ),
         ):
@@ -377,9 +379,9 @@ class TestWatchLockAndResults:
 
         monkeypatch.setattr(watch, "operation_lock", fake_lock)
         with (
-            patch("snapsync.app.watch.list_candidate_mounts", return_value=[card]),
-            patch("snapsync.app.watch._is_valid_card", return_value=True),
-            patch("snapsync.app.watch.run") as run_mock,
+            patch("nas_photosync.app.watch.list_candidate_mounts", return_value=[card]),
+            patch("nas_photosync.app.watch._is_valid_card", return_value=True),
+            patch("nas_photosync.app.watch.run") as run_mock,
             caplog.at_level(logging.INFO),
         ):
             assert watch.watch_once(watch_config) == 1
@@ -391,10 +393,10 @@ class TestWatchLockAndResults:
     def test_sync_failure_returns_1(self, watch_config, clock, card):
         """同步失败返回 1"""
         with (
-            patch("snapsync.app.watch.list_candidate_mounts", return_value=[card]),
-            patch("snapsync.app.watch._is_valid_card", return_value=True),
+            patch("nas_photosync.app.watch.list_candidate_mounts", return_value=[card]),
+            patch("nas_photosync.app.watch._is_valid_card", return_value=True),
             patch(
-                "snapsync.app.watch.run",
+                "nas_photosync.app.watch.run",
                 return_value=SyncResult(
                     status=SyncStatus.UPLOAD_FAILED,
                     failed=1,
@@ -407,7 +409,7 @@ class TestWatchLockAndResults:
     def test_ctrl_c_while_waiting_returns_130(self, watch_config, clock):
         """等待期间 Ctrl+C 返回 130"""
         with patch(
-            "snapsync.app.watch._wait_for_card",
+            "nas_photosync.app.watch._wait_for_card",
             side_effect=KeyboardInterrupt,
         ):
             assert watch.watch_once(watch_config) == 130
@@ -415,10 +417,10 @@ class TestWatchLockAndResults:
     def test_ctrl_c_during_sync_returns_130(self, watch_config, clock, card):
         """同步期间 Ctrl+C 返回 130"""
         with (
-            patch("snapsync.app.watch.list_candidate_mounts", return_value=[card]),
-            patch("snapsync.app.watch._is_valid_card", return_value=True),
+            patch("nas_photosync.app.watch.list_candidate_mounts", return_value=[card]),
+            patch("nas_photosync.app.watch._is_valid_card", return_value=True),
             patch(
-                "snapsync.app.watch.run",
+                "nas_photosync.app.watch.run",
                 side_effect=KeyboardInterrupt,
             ),
         ):
@@ -431,7 +433,7 @@ class TestWatchPreflightAndOverrides:
     def test_missing_openssh_returns_2(self, watch_config, monkeypatch):
         """缺少 OpenSSH 命令时退出 2"""
         monkeypatch.setattr(watch, "_check_openssh_commands", lambda: ["ssh"])
-        with patch("snapsync.app.watch.run") as run_mock:
+        with patch("nas_photosync.app.watch.run") as run_mock:
             assert watch.watch_once(watch_config) == 2
         run_mock.assert_not_called()
 
@@ -443,7 +445,7 @@ class TestWatchPreflightAndOverrides:
         assert watch.watch_once(watch_config, notify_func=notify) == 2
 
         notification = notify.call_args.args[0]
-        assert notification.title == "SnapSync：watch 启动预检失败"
+        assert notification.title == "NAS PhotoSync：watch 启动预检失败"
         assert "OpenSSH" in notification.body
         assert notification.urgency == "critical"
 
@@ -451,7 +453,7 @@ class TestWatchPreflightAndOverrides:
         """私钥缺失只在启动时告警，不阻止继续等待"""
         watch_config._config["nas"]["key_path"] = str(tmp_path / "missing-key")
         with (
-            patch("snapsync.app.watch.list_candidate_mounts", return_value=[]),
+            patch("nas_photosync.app.watch.list_candidate_mounts", return_value=[]),
             caplog.at_level(logging.INFO),
         ):
             assert watch.watch_once(watch_config, timeout=2, interval=1) == 3
@@ -464,7 +466,7 @@ class TestWatchPreflightAndOverrides:
             tmp_path / "missing-known-hosts"
         )
         with (
-            patch("snapsync.app.watch.list_candidate_mounts", return_value=[]),
+            patch("nas_photosync.app.watch.list_candidate_mounts", return_value=[]),
             caplog.at_level(logging.INFO),
         ):
             assert watch.watch_once(watch_config, timeout=2, interval=1) == 3
@@ -476,28 +478,28 @@ class TestWatchPreflightAndOverrides:
         notify = MagicMock()
         assert watch.watch_once(watch_config, interval=0, notify_func=notify) == 2
         assert watch.watch_once(watch_config, interval=-1, notify_func=notify) == 2
-        assert notify.call_args.args[0].title == "SnapSync：watch 参数错误"
+        assert notify.call_args.args[0].title == "NAS PhotoSync：watch 参数错误"
 
     def test_invalid_timeout_returns_2(self, watch_config):
         """超时为负时退出 2"""
         notify = MagicMock()
         assert watch.watch_once(watch_config, timeout=-1, notify_func=notify) == 2
-        assert notify.call_args.args[0].title == "SnapSync：watch 参数错误"
+        assert notify.call_args.args[0].title == "NAS PhotoSync：watch 参数错误"
 
     def test_invalid_watch_config_returns_2(self, watch_config):
         """watch 配置非法时退出 2"""
         watch_config._config["watch"]["poll_interval_sec"] = 0
         notify = MagicMock()
         assert watch.watch_once(watch_config, notify_func=notify) == 2
-        assert notify.call_args.args[0].title == "SnapSync：watch 配置错误"
+        assert notify.call_args.args[0].title == "NAS PhotoSync：watch 配置错误"
 
     def test_no_eject_overrides_config(self, watch_config, clock, card):
         """--no-eject 把配置临时覆盖为 never"""
         with (
-            patch("snapsync.app.watch.list_candidate_mounts", return_value=[card]),
-            patch("snapsync.app.watch._is_valid_card", return_value=True),
+            patch("nas_photosync.app.watch.list_candidate_mounts", return_value=[card]),
+            patch("nas_photosync.app.watch._is_valid_card", return_value=True),
             patch(
-                "snapsync.app.watch.run",
+                "nas_photosync.app.watch.run",
                 return_value=success_result(card),
             ),
         ):
@@ -508,10 +510,10 @@ class TestWatchPreflightAndOverrides:
     def test_force_eject_overrides_config(self, watch_config, clock, card):
         """eject=True 把配置临时覆盖为 always"""
         with (
-            patch("snapsync.app.watch.list_candidate_mounts", return_value=[card]),
-            patch("snapsync.app.watch._is_valid_card", return_value=True),
+            patch("nas_photosync.app.watch.list_candidate_mounts", return_value=[card]),
+            patch("nas_photosync.app.watch._is_valid_card", return_value=True),
             patch(
-                "snapsync.app.watch.run",
+                "nas_photosync.app.watch.run",
                 return_value=success_result(card),
             ),
         ):
@@ -528,4 +530,4 @@ class TestWatchPreflightAndOverrides:
         monkeypatch.setattr(watch_config, "override_eject_after_sync", broken)
         notify = MagicMock()
         assert watch.watch_once(watch_config, eject=False, notify_func=notify) == 2
-        assert notify.call_args.args[0].title == "SnapSync：watch 参数错误"
+        assert notify.call_args.args[0].title == "NAS PhotoSync：watch 参数错误"

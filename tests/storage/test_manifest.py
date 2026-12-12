@@ -7,9 +7,9 @@ from unittest.mock import patch
 
 import pytest
 
-import snapsync.storage.manifest as manifest_module
-from snapsync.storage.manifest import CardRecord, ManifestEntry, ManifestStore
-from snapsync.storage.sqlite import connect as real_connect
+import nas_photosync.storage.manifest as manifest_module
+from nas_photosync.storage.manifest import CardRecord, ManifestEntry, ManifestStore
+from nas_photosync.storage.sqlite import connect as real_connect
 
 
 def make_card(card_id: str = "card-1", initialized: bool = True) -> CardRecord:

@@ -10,17 +10,17 @@ import hashlib
 import json
 from pathlib import Path
 
-from snapsync.core.events import (
+from nas_photosync.core.events import (
     EVENT_FORGOTTEN,
     EVENT_UPLOADED,
     LedgerEvent,
     utc_now_iso,
 )
-from snapsync.ledger.client import LedgerClient, LedgerPaths
-from snapsync.media.renamer import original_filename
-from snapsync.remote import LocalBackend
-from snapsync.storage.ledger_store import LedgerStore
-from snapsync.sync.import_nas import (
+from nas_photosync.ledger.client import LedgerClient, LedgerPaths
+from nas_photosync.media.renamer import original_filename
+from nas_photosync.remote import LocalBackend
+from nas_photosync.storage.ledger_store import LedgerStore
+from nas_photosync.sync.import_nas import (
     _parse_exif_datetime,
     _parse_file_modify_date,
     import_from_nas,

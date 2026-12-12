@@ -1,4 +1,4 @@
-# SnapSync 声音与桌面通知设计
+# NAS PhotoSync 声音与桌面通知设计
 
 > 文档类型：功能设计
 > 状态：当前（Linux 桌面与 udev 登录态实测通过；Windows 声音与通知 2026-12-11 实机验证）
@@ -11,7 +11,7 @@
 > [`watch-mode-design.md`](watch-mode-design.md)（`watch` 生命周期）、
 > [`card-detection-design.md`](card-detection-design.md)（相机卡识别与 udev）
 
-本文定义 SnapSync 声音提示与桌面通知的设计与实现。代码已从
+本文定义 NAS PhotoSync 声音提示与桌面通知的设计与实现。代码已从
 `platforms/audio.py` 迁移到 `platforms/sound.py`、`notify.py`、`session.py`
 和 `feedback.py`，配置使用 `sound` 与 `notifications` 两段。
 
@@ -265,7 +265,7 @@ def detect_desktop_session() -> DesktopSession | None: ...
   - 44.1kHz、16-bit、单声道；
   - 每个音调 5ms 淡入淡出，避免爆音；
   - 按 `volume` 缩放振幅；
-  - 缓存到 `~/.cache/snapsync/sounds/`，文件名带参数哈希；
+  - 缓存到 `~/.cache/nas-photosync/sounds/`，文件名带参数哈希；
   - 使用临时文件 + `os.replace` 原子写入。
 - 播放命令链：
 
@@ -286,7 +286,7 @@ def detect_desktop_session() -> DesktopSession | None: ...
 - 首选 `notify-send`：
 
   ```text
-  notify-send --app-name SnapSync --icon camera-photo \
+  notify-send --app-name NAS PhotoSync --icon camera-photo \
               --urgency normal|critical --expire-time <ms> <标题> <正文>
   ```
 
@@ -327,7 +327,7 @@ class Feedback:
 ### 4.6 装配与调用
 
 - `app/config.py`：
-  - 删除 `audio` 默认段与 `Config.audio`，旧配置中的 `audio` 段加载时忽略；
+  - 删除 `audio` 默认段与 `Config.audio`，不再识别 `audio` 配置；
   - 新增 `Config.sound`、`Config.notifications` 原始字典属性；
   - 新增 `Config.sound_settings()`、`Config.notification_settings()`。
 - `app/runtime.py`：
@@ -369,12 +369,12 @@ class Feedback:
 
 | 结果 | 标题 | 正文 | 紧急度 |
 |---|---|---|---|
-| 开始同步 | `SnapSync：开始同步` | 已检测到相机卡，正在扫描并上传 | `normal` |
-| 上传成功 | `SnapSync：同步完成` | `已上传 N 张照片` + 挂载点 | `normal` |
-| 无新照片 / 空卡 | `SnapSync：没有新照片` | 挂载点 | `normal` |
-| 失败 | `SnapSync：同步失败` | 原因 + 日志路径 | `critical` |
-| 自动卸载 | `SnapSync：SD 卡已自动卸载` | 说明由 SnapSync 卸载，并提示配置项与 `--no-eject` | `normal` |
-| `--dry-run` | `SnapSync：[dry-run] 扫描完成` | `trusted=…, candidate=…` | `normal` |
+| 开始同步 | `NAS PhotoSync：开始同步` | 已检测到相机卡，正在扫描并上传 | `normal` |
+| 上传成功 | `NAS PhotoSync：同步完成` | `已上传 N 张照片` + 挂载点 | `normal` |
+| 无新照片 / 空卡 | `NAS PhotoSync：没有新照片` | 挂载点 | `normal` |
+| 失败 | `NAS PhotoSync：同步失败` | 原因 + 日志路径 | `critical` |
+| 自动卸载 | `NAS PhotoSync：SD 卡已自动卸载` | 说明由 NAS PhotoSync 卸载，并提示配置项与 `--no-eject` | `normal` |
+| `--dry-run` | `NAS PhotoSync：[dry-run] 扫描完成` | `trusted=…, candidate=…` | `normal` |
 
 ### 5.3 通知触发矩阵
 
@@ -404,15 +404,15 @@ class Feedback:
 
 | 事件 | 条件 | 通知 |
 |---|---|---|
-| 预检失败 | 缺少 OpenSSH、配置/参数错误，退出码 2 | `SnapSync：watch 配置错误/参数错误/启动预检失败`，`critical` |
-| 等待超时 | `--timeout` 到期仍无卡，退出码 3 | `SnapSync：等待超时`，`normal` |
+| 预检失败 | 缺少 OpenSSH、配置/参数错误，退出码 2 | `NAS PhotoSync：watch 配置错误/参数错误/启动预检失败`，`critical` |
+| 等待超时 | `--timeout` 到期仍无卡，退出码 3 | `NAS PhotoSync：等待超时`，`normal` |
 
 `watch` 通知不新增配置开关，由 `notifications.mode` 统一控制；Ctrl+C
 （退出码 130）不发送通知。
 
 ### 5.4 udev 服务环境
 
-`scripts/snapsync-trigger@.service` 增加：
+`scripts/nas-photosync-trigger@.service` 增加：
 
 ```ini
 Environment=XDG_RUNTIME_DIR=/run/user/%U
@@ -471,7 +471,7 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 | `tests/platforms/test_sound.py` | WAV 头/时长/音量、缓存复用、命令链顺序、超时与回退 |
 | `tests/platforms/test_notify.py` | `notify-send` 参数、`gdbus` 回退、Windows Toast/气泡回退、文本截断、命令缺失 |
 | `tests/platforms/test_feedback.py` | 模式选择、`pattern: none`、通知抑制、异常不外抛 |
-| `tests/app/test_config.py` | 新字段默认值、非法枚举回退、旧 `audio` 段被忽略 |
+| `tests/app/test_config.py` | 新字段默认值、非法枚举回退 |
 | `tests/sync/test_pipeline.py` | 用假 `Feedback` 断言成功/失败调用 |
 | `tests/integration/test_watch_flow.py` | `watch` 流程回归，配置关闭声音与通知 |
 
@@ -526,7 +526,7 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 - 三类结果通知（开始同步 / 没有新照片 / 同步失败）逐条确认可见；
 - **关键发现：** 未注册 AUMID 的 Toast 会被 Windows 11 静默丢弃，PowerShell
   退出码仍为 0，导致原回退逻辑不触发。现改为发送前用开始菜单应用列表确认
-  `SnapSync` AUMID 是否注册，未注册时以非零退出触发 `NotifyIcon` 气泡；
+  `NAS PhotoSync` AUMID 是否注册，未注册时以非零退出触发 `NotifyIcon` 气泡；
 - 回退气泡在系统中显示为“Windows PowerShell 5.1”，中文、多行与 `&<>`
   均正常显示（截图与人工确认）；
 - 无 PowerShell 时只警告一次，`watch --dry-run` 仍退出 0；
@@ -547,7 +547,7 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 
 - 有独立蜂鸣器硬件的 `sound.mode: buzzer`（本机 `winsound.Beep` 可听，
   但未单独确认硬件蜂鸣器路径）；
-- 已注册 AUMID 的 SnapSync Toast（本机未注册，走气泡回退）。
+- 已注册 AUMID 的 NAS PhotoSync Toast（本机未注册，走气泡回退）。
 
 ---
 
@@ -559,7 +559,7 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 - [x] 新增 `platforms/feedback.py`，删除 `platforms/audio.py`；
 - [x] 修改 `app/config.py`：新配置段、dataclass、校验；
 - [x] 修改 `app/runtime.py`、`app/runner.py`、`sync/pipeline.py`；
-- [x] 修改 `scripts/snapsync-trigger@.service` 注入会话环境；
+- [x] 修改 `scripts/nas-photosync-trigger@.service` 注入会话环境；
 - [x] 增加同步开始与自动卸载通知，支持独立开关；
 - [x] 增加 Windows PowerShell Toast 与气泡通知回退；
 - [x] 2026-12-11 增加 AUMID 注册检测，修复 Toast 静默失败不回退的问题；
@@ -579,8 +579,7 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 
 - 已删除 `audio.use_pc_speaker`、`audio.success_pattern`、
   `audio.failure_pattern`；
-- 旧配置中的 `audio:` 段在加载时被忽略并记录 WARNING；开发机可直接删除
-  该段，或删除配置文件让程序重新生成；
+- 不再读取 `audio` 配置，新配置使用 `sound` 与 `notifications`；
 - README 的配置示例已同步替换为 `sound` 与 `notifications`。
 
 ---
@@ -590,9 +589,9 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 - `notifications.timeout_sec` 在 Linux 与 Windows 上都只能近似控制停留时间；
 - Windows Toast 在未注册 AUMID 时会被系统静默丢弃（`Show()` 仍成功），
   因此发送前检查注册状态并回退气泡；回退气泡在系统中显示为
-  “Windows PowerShell 5.1”（PS7 下为“PowerShell”），不带 SnapSync 图标；
+  “Windows PowerShell 5.1”（PS7 下为“PowerShell”），不带 NAS PhotoSync 图标；
 - 不做 AUMID 注册（需要创建带 `System.AppUserModel.ID` 的开始菜单快捷方式，
-  见 1.4 非目标）；通知标题本身已带 “SnapSync：” 前缀，足以识别来源；
-- 是否增加 `snapsync feedback-test` 诊断命令，用于现场确认声音/通知是否
+  见 1.4 非目标）；通知标题本身已带 “NAS PhotoSync：” 前缀，足以识别来源；
+- 是否增加 `nasphotosync feedback-test` 诊断命令，用于现场确认声音/通知是否
   可用；
 - 远距离/无头场景的 ntfy、Webhook 等推送，留待后续设计。

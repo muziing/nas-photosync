@@ -1,7 +1,7 @@
 ﻿#requires -Version 5.1
 <#
 .SYNOPSIS
-    创建 SnapSync Windows 实机验收所需的测试目录和配置。
+    创建 NAS PhotoSync Windows 实机验收所需的测试目录和配置。
 
 .DESCRIPTION
     读取 scripts/windows/config.win-e2e.example.yaml，替换 NAS、SSH 和测试
@@ -12,11 +12,11 @@
     - 普通 U 盘目录（没有 DCIM，用于“忽略 U 盘”测试）；
     - 隔离的账本、数据库、日志和本地缓存目录。
 
-    所有测试数据都放在 -TestRoot 下，默认 D:\SnapSync\snapsync-win-test，
+    所有测试数据都放在 -TestRoot 下，默认 D:\NAS PhotoSync\nas-photosync-win-test，
     不会写入生产配置、生产缓存或 NAS 生产照片目录。
 
 .PARAMETER TestRoot
-    测试数据根目录。默认 D:\SnapSync\snapsync-win-test。
+    测试数据根目录。默认 D:\NAS PhotoSync\nas-photosync-win-test。
 
 .PARAMETER ConfigPath
     生成的测试配置路径。默认 <TestRoot>\config.yaml。
@@ -37,7 +37,7 @@
     known_hosts 路径。默认 %USERPROFILE%\.ssh\known_hosts。
 
 .PARAMETER RemoteRoot
-    NAS 上的隔离测试根目录。默认 /volume1/.snapsync/win-e2e。
+    NAS 上的隔离测试根目录。默认 /volume1/.nas-photosync/win-e2e。
 
 .PARAMETER Force
     覆盖已存在的测试配置。
@@ -48,18 +48,18 @@
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts\windows\setup-win-e2e.ps1 `
-        -TestRoot "D:\SnapSync\SnapSync Win Test" -Force
+        -TestRoot "D:\NAS PhotoSync\NAS PhotoSync Win Test" -Force
 #>
 [CmdletBinding()]
 param(
-    [string]$TestRoot = 'D:\SnapSync\snapsync-win-test',
+    [string]$TestRoot = 'D:\NAS PhotoSync\nas-photosync-win-test',
     [string]$ConfigPath = '',
     [string]$NasHost = 'YOUR_NAS_HOST',
     [int]$NasPort = 22,
     [string]$NasUser = 'YOUR_NAS_USER',
     [string]$KeyPath = "$env:USERPROFILE\.ssh\id_ed25519",
     [string]$KnownHosts = "$env:USERPROFILE\.ssh\known_hosts",
-    [string]$RemoteRoot = '/volume1/.snapsync/win-e2e',
+    [string]$RemoteRoot = '/volume1/.nas-photosync/win-e2e',
     [switch]$Force
 )
 
@@ -107,7 +107,7 @@ $PhotoDir = Join-Path $TestRoot 'SD_CARD\DCIM\100NIKON'
 foreach ($Index in 1..3) {
     $FileName = 'DSC_{0:D4}.JPG' -f $Index
     $FilePath = Join-Path $PhotoDir $FileName
-    $Content = "SnapSync Windows e2e fake jpeg $Index"
+    $Content = "NAS PhotoSync Windows e2e fake jpeg $Index"
     [System.IO.File]::WriteAllBytes(
         $FilePath,
         [System.Text.Encoding]::UTF8.GetBytes($Content)

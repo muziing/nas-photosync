@@ -10,16 +10,16 @@ from datetime import datetime
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-import snapsync.cli.commands.sync as sync_module
-from snapsync.app.config import Config
-from snapsync.cli import main
-from snapsync.cli.commands.maintenance import cmd_reconcile
-from snapsync.cli.decorators import _locked
-from snapsync.cli.output import _verdict_payload
-from snapsync.device.cardcheck import CardVerdict
-from snapsync.media.exif import ExifInfo
-from snapsync.platforms.cardid import CardIdentity
-from snapsync.platforms.locking import operation_lock
+import nas_photosync.cli.commands.sync as sync_module
+from nas_photosync.app.config import Config
+from nas_photosync.cli import main
+from nas_photosync.cli.commands.maintenance import cmd_reconcile
+from nas_photosync.cli.decorators import _locked
+from nas_photosync.cli.output import _verdict_payload
+from nas_photosync.device.cardcheck import CardVerdict
+from nas_photosync.media.exif import ExifInfo
+from nas_photosync.platforms.cardid import CardIdentity
+from nas_photosync.platforms.locking import operation_lock
 
 
 def make_config(tmp_path: Path) -> Config:
@@ -37,7 +37,7 @@ class TestSyncCommandBranches:
     def test_device_and_mount_point_are_mutually_exclusive(self, tmp_path):
         """device 与 --mount-point 同时指定时返回 2"""
         config = make_config(tmp_path)
-        with patch("snapsync.cli.commands.sync.run") as run:
+        with patch("nas_photosync.cli.commands.sync.run") as run:
             assert (
                 main(
                     [
@@ -56,7 +56,7 @@ class TestSyncCommandBranches:
     def test_manual_mount_point_policy(self, tmp_path):
         """--mount-point 使用 manual 策略"""
         config = make_config(tmp_path)
-        with patch("snapsync.cli.commands.sync.run") as run:
+        with patch("nas_photosync.cli.commands.sync.run") as run:
             run.return_value.exit_code = 0
             assert (
                 main(
@@ -78,7 +78,7 @@ class TestSyncCommandBranches:
     def test_device_only_uses_balanced_policy(self, tmp_path):
         """指定设备名时使用 balanced 策略"""
         config = make_config(tmp_path)
-        with patch("snapsync.cli.commands.sync.run") as run:
+        with patch("nas_photosync.cli.commands.sync.run") as run:
             run.return_value.exit_code = 0
             assert main(["--config", str(config.config_path), "sync", "sda1"]) == 0
 
@@ -102,7 +102,7 @@ class TestInspectBranches:
     def test_no_candidate_mounts_returns_one(self, tmp_path):
         config = make_config(tmp_path)
         with patch(
-            "snapsync.cli.commands.sync.list_candidate_mounts",
+            "nas_photosync.cli.commands.sync.list_candidate_mounts",
             return_value=[],
         ):
             assert main(["--config", str(config.config_path), "inspect"]) == 1
@@ -180,10 +180,10 @@ class TestVerdictPayload:
         )
 
         with (
-            patch("snapsync.cli.output.inspect_card", return_value=verdict),
-            patch("snapsync.cli.output.identify_card", return_value=card),
+            patch("nas_photosync.cli.output.inspect_card", return_value=verdict),
+            patch("nas_photosync.cli.output.identify_card", return_value=card),
             patch(
-                "snapsync.cli.output.shutil.disk_usage",
+                "nas_photosync.cli.output.shutil.disk_usage",
                 side_effect=OSError("denied"),
             ),
         ):
@@ -215,7 +215,7 @@ class TestLockedDecorator:
                 assert command(args) == 1
 
         assert calls == []
-        assert "另一个 SnapSync 操作正在运行" in caplog.text
+        assert "另一个 NAS PhotoSync 操作正在运行" in caplog.text
 
     def test_decorated_command_runs_normally(self, tmp_path):
         """无锁冲突时执行原命令"""
@@ -232,9 +232,9 @@ class TestLockedDecorator:
         config = make_config(tmp_path)
         args = argparse.Namespace(config=str(config.config_path))
         with (
-            patch("snapsync.cli.commands.maintenance.Config", return_value=config),
-            patch("snapsync.cli.commands.maintenance.setup_logging"),
-            patch("snapsync.cli.commands.maintenance.build_runtime") as runtime,
+            patch("nas_photosync.cli.commands.maintenance.Config", return_value=config),
+            patch("nas_photosync.cli.commands.maintenance.setup_logging"),
+            patch("nas_photosync.cli.commands.maintenance.build_runtime") as runtime,
         ):
             runtime.return_value.__enter__.return_value = MagicMock()
             runtime.return_value.__exit__.return_value = False
@@ -258,7 +258,7 @@ class TestMaintenanceBranches:
         runtime.store.get_missing.return_value = []
 
         with patch(
-            "snapsync.cli.commands.maintenance.build_runtime",
+            "nas_photosync.cli.commands.maintenance.build_runtime",
             return_value=runtime,
         ):
             assert main(["--config", str(config.config_path), "reconcile"]) == 0
@@ -276,10 +276,12 @@ class TestMaintenanceBranches:
 
         with (
             patch(
-                "snapsync.cli.commands.maintenance.build_runtime",
+                "nas_photosync.cli.commands.maintenance.build_runtime",
                 return_value=runtime,
             ),
-            patch("snapsync.cli.commands.maintenance.import_from_nas") as import_mock,
+            patch(
+                "nas_photosync.cli.commands.maintenance.import_from_nas"
+            ) as import_mock,
         ):
             assert main(["--config", str(config.config_path), "audit", "--hash"]) == 0
 

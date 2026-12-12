@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 import pytest
 
-import snapsync
+import nas_photosync
 
 
 class TestInitEntryPoint:
@@ -20,25 +20,25 @@ class TestInitEntryPoint:
     def test_main_entry_point(self):
         """测试 main() 入口函数存在且可调用"""
 
-        # main 函数应该在 snapsync 包中定义
-        # 注意：snapsync.sync.pipeline 可能解析为模块而非函数
+        # main 函数应该在 nas_photosync 包中定义
+        # 注意：nas_photosync.sync.pipeline 可能解析为模块而非函数
         # 所以我们检查 __init__ 中定义的 main 函数
-        assert hasattr(snapsync, "__version__")
-        assert snapsync.__version__ == "0.1.0"
+        assert hasattr(nas_photosync, "__version__")
+        assert nas_photosync.__version__ == "0.1.0"
 
     def test_main_raises_system_exit_with_cli_code(self):
         """main() 把 CLI 返回码转换为 SystemExit"""
-        with patch("snapsync.cli.main", return_value=7):
+        with patch("nas_photosync.cli.main", return_value=7):
             with pytest.raises(SystemExit) as exc_info:
-                snapsync.main()
+                nas_photosync.main()
 
         assert exc_info.value.code == 7
 
     def test_module_entrypoint_uses_cli_main(self):
-        """python -m snapsync 使用 snapsync.cli.main"""
-        with patch("snapsync.cli.main", return_value=3):
+        """python -m nas_photosync 使用 nas_photosync.cli.main"""
+        with patch("nas_photosync.cli.main", return_value=3):
             with pytest.raises(SystemExit) as exc_info:
-                runpy.run_module("snapsync.__main__", run_name="__main__")
+                runpy.run_module("nas_photosync.__main__", run_name="__main__")
 
         assert exc_info.value.code == 3
 
@@ -46,8 +46,8 @@ class TestInitEntryPoint:
         """普通导入 __main__ 模块不会执行入口"""
         import importlib
 
-        module = importlib.import_module("snapsync.__main__")
-        assert module.__name__ == "snapsync.__main__"
+        module = importlib.import_module("nas_photosync.__main__")
+        assert module.__name__ == "nas_photosync.__main__"
 
     def test_cli_module_entrypoint(self):
         """直接运行 cli 模块时透传返回码"""
@@ -60,11 +60,11 @@ class TestInitEntryPoint:
                 )
 
         cli_file = (
-            Path(__file__).parents[1] / "src" / "snapsync" / "cli" / "__init__.py"
+            Path(__file__).parents[1] / "src" / "nas_photosync" / "cli" / "__init__.py"
         )
         with (
-            patch("snapsync.cli.parser.build_parser", return_value=FakeParser()),
-            patch.object(sys, "argv", ["snapsync"]),
+            patch("nas_photosync.cli.parser.build_parser", return_value=FakeParser()),
+            patch.object(sys, "argv", ["nasphotosync"]),
         ):
             with pytest.raises(SystemExit) as exc_info:
                 runpy.run_path(str(cli_file), run_name="__main__")

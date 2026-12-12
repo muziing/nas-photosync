@@ -10,8 +10,8 @@ import threading
 
 import pytest
 
-from snapsync.app.config import Config
-from snapsync.platforms.locking import LockBusyError, operation_lock
+from nas_photosync.app.config import Config
+from nas_photosync.platforms.locking import LockBusyError, operation_lock
 
 # Windows 专属测试标记：非 Windows 环境自动跳过
 windows_only = pytest.mark.skipif(
@@ -34,7 +34,7 @@ class TestLockPath:
     def test_lock_path_next_to_ledger(self, tmp_path):
         """锁文件位于账本本地目录的父目录"""
         config = make_config(tmp_path)
-        assert config.lock_path == tmp_path / "state" / "snapsync.lock"
+        assert config.lock_path == tmp_path / "state" / "nas-photosync.lock"
 
 
 class TestOperationLock:

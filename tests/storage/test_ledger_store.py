@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import hashlib
 
-from snapsync.core.events import (
+from nas_photosync.core.events import (
     EVENT_ADOPTED,
     EVENT_FORGOTTEN,
     EVENT_IGNORED,
@@ -14,7 +14,7 @@ from snapsync.core.events import (
     LedgerEvent,
     utc_now_iso,
 )
-from snapsync.storage.ledger_store import LedgerStore
+from nas_photosync.storage.ledger_store import LedgerStore
 
 
 def h(value: str) -> str:

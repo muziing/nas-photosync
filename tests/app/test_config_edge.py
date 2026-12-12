@@ -7,7 +7,7 @@ from __future__ import annotations
 import pytest
 import yaml
 
-from snapsync.app.config import Config
+from nas_photosync.app.config import Config
 
 
 class TestConfigEdgeCases:

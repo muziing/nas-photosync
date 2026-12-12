@@ -8,9 +8,9 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
-from snapsync.core.results import SyncResult, SyncStatus
-from snapsync.sync.fastskip import FastSkipPlan
-from snapsync.sync.pipeline import SyncRequest
+from nas_photosync.core.results import SyncResult, SyncStatus
+from nas_photosync.sync.fastskip import FastSkipPlan
+from nas_photosync.sync.pipeline import SyncRequest
 from tests.sync.factories import (
     make_card,
     make_photo,
@@ -41,7 +41,7 @@ class TestBuildPlan:
         expected = FastSkipPlan(candidates=[photo])
 
         with patch(
-            "snapsync.sync.pipeline.classify_photos",
+            "nas_photosync.sync.pipeline.classify_photos",
             return_value=expected,
         ):
             plan = pipeline._build_plan(tmp_path, make_card(), [photo])

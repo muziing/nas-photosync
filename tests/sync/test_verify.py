@@ -8,8 +8,8 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
-from snapsync.media.scanner import PhotoFile
-from snapsync.sync.fastskip import FastSkipPlan, VerificationMatch
+from nas_photosync.media.scanner import PhotoFile
+from nas_photosync.sync.fastskip import FastSkipPlan, VerificationMatch
 from tests.sync.factories import make_card, make_entry, make_photo, make_pipeline
 
 

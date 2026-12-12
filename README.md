@@ -1,8 +1,8 @@
-# SnapSync
+# NAS PhotoSync
 
 相机 SD 卡照片自动同步到 NAS 的工具。
 
-SnapSync 在相机卡插入后识别卡内容、筛选新照片、上传到 NAS，并在 NAS 上维护
+NAS PhotoSync 在相机卡插入后识别卡内容、筛选新照片、上传到 NAS，并在 NAS 上维护
 一个只追加账本，避免重复上传。它不依赖特定读卡器型号，内置 SD 卡槽和任意
 USB 读卡器都可以使用。
 
@@ -48,12 +48,12 @@ USB 读卡器都可以使用。
 - OpenSSH Client（`ssh`、`sftp`、`ssh-keygen`）
 
 ```bash
-cd /path/to/SnapSync
+cd /path/to/nas-photosync
 uv sync
-uv run snapsync watch
+uv run nasphotosync watch
 ```
 
-首次运行会生成 `~/.config/snapsync/config.yaml`。至少填写 NAS 地址、用户名、
+首次运行会生成 `~/.config/nas-photosync/config.yaml`。至少填写 NAS 地址、用户名、
 私钥和照片目录：
 
 ```yaml
@@ -66,17 +66,17 @@ nas:
   known_hosts: "~/.ssh/known_hosts"
 
 ledger:
-  remote_path: "/volume1/.snapsync/ledger"
+  remote_path: "/volume1/.nas-photosync/ledger"
 ```
 
 然后插入相机卡：
 
 ```bash
 # 只读诊断，不访问 NAS
-uv run snapsync inspect
+uv run nasphotosync inspect
 
 # 等待一张卡，同步一次后退出
-uv run snapsync watch
+uv run nasphotosync watch
 ```
 
 完整配置字段见 [`docs/user/configuration.md`](docs/user/configuration.md)。

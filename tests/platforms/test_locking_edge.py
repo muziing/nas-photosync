@@ -14,7 +14,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-import snapsync.platforms.locking as locking
+import nas_photosync.platforms.locking as locking
 
 
 class BrokenHandle:
@@ -38,7 +38,7 @@ class TestPosixLockEdges:
 
     def test_chmod_failure_does_not_block_lock(self, tmp_path):
         """chmod 失败时仍可加锁"""
-        lock_path = tmp_path / "snapsync.lock"
+        lock_path = tmp_path / "nas-photosync.lock"
         with patch.object(locking.os, "chmod", side_effect=OSError("denied")):
             with locking.operation_lock(lock_path, blocking=False):
                 assert lock_path.exists()
@@ -71,8 +71,10 @@ def load_windows_locking(monkeypatch) -> tuple[types.ModuleType, FakeMsvcrt]:
     monkeypatch.setitem(sys.modules, "msvcrt", fake)
     monkeypatch.setattr(sys, "platform", "win32")
 
-    path = Path(__file__).parents[2] / "src" / "snapsync" / "platforms" / "locking.py"
-    spec = importlib.util.spec_from_file_location("snapsync_locking_windows", path)
+    path = (
+        Path(__file__).parents[2] / "src" / "nas_photosync" / "platforms" / "locking.py"
+    )
+    spec = importlib.util.spec_from_file_location("nasphotosync_locking_windows", path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -84,7 +86,7 @@ class TestWindowsLock:
 
     def test_acquire_writes_pid_and_releases(self, tmp_path, monkeypatch):
         module, fake = load_windows_locking(monkeypatch)
-        lock_path = tmp_path / "snapsync.lock"
+        lock_path = tmp_path / "nas-photosync.lock"
 
         with module.operation_lock(lock_path, blocking=False):
             # 首次写入会先初始化一个字节，然后写入 PID
@@ -95,7 +97,7 @@ class TestWindowsLock:
 
     def test_nonblocking_conflict_raises(self, tmp_path, monkeypatch):
         module, fake = load_windows_locking(monkeypatch)
-        lock_path = tmp_path / "snapsync.lock"
+        lock_path = tmp_path / "nas-photosync.lock"
 
         with module.operation_lock(lock_path, blocking=False):
             fake.fail_acquire = 1
@@ -105,7 +107,7 @@ class TestWindowsLock:
 
     def test_blocking_retries_until_acquired(self, tmp_path, monkeypatch):
         module, fake = load_windows_locking(monkeypatch)
-        lock_path = tmp_path / "snapsync.lock"
+        lock_path = tmp_path / "nas-photosync.lock"
         fake.fail_acquire = 1
 
         with patch.object(module.time, "sleep") as sleep:
@@ -117,7 +119,7 @@ class TestWindowsLock:
 
     def test_release_failure_is_ignored(self, tmp_path, monkeypatch):
         module, fake = load_windows_locking(monkeypatch)
-        lock_path = tmp_path / "snapsync.lock"
+        lock_path = tmp_path / "nas-photosync.lock"
         fake.fail_release = True
 
         # 释放失败不应影响上下文退出
@@ -127,7 +129,7 @@ class TestWindowsLock:
     def test_lock_file_initialization_error_is_ignored(self, tmp_path, monkeypatch):
         """初始化锁文件失败时仍继续尝试加锁"""
         module, _fake = load_windows_locking(monkeypatch)
-        lock_path = tmp_path / "snapsync.lock"
+        lock_path = tmp_path / "nas-photosync.lock"
 
         fake_handle = MagicMock()
         fake_handle.fileno.return_value = 1

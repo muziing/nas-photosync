@@ -12,7 +12,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
-import snapsync.platforms.mounts as mounts
+import nas_photosync.platforms.mounts as mounts
 
 
 class FakeScandir:

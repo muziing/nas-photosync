@@ -7,7 +7,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
-from snapsync.media.exif import (
+from nas_photosync.media.exif import (
     parse_exif_datetime,
     read_exif_datetime,
     read_exif_datetime_from_tags,
@@ -39,7 +39,7 @@ class TestReadExifInfoEdge:
         path = tmp_path / "empty.JPG"
         path.write_bytes(b"")
 
-        with patch("snapsync.media.exif.exifread.process_file") as process:
+        with patch("nas_photosync.media.exif.exifread.process_file") as process:
             assert read_exif_info(path) is None
         process.assert_not_called()
 
@@ -51,7 +51,7 @@ class TestReadExifInfoEdge:
         path.write_bytes(b"not-really-a-jpeg")
 
         with patch(
-            "snapsync.media.exif.exifread.process_file",
+            "nas_photosync.media.exif.exifread.process_file",
             side_effect=ValueError("bad exif"),
         ):
             with caplog.at_level(logging.DEBUG):
@@ -73,7 +73,7 @@ class TestReadExifDatetime:
         }
 
         with patch(
-            "snapsync.media.exif.exifread.process_file",
+            "nas_photosync.media.exif.exifread.process_file",
             return_value=tags,
         ):
             assert read_exif_datetime(path) == datetime(2026, 12, 1, 17, 12, 30)

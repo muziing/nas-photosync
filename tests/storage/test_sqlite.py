@@ -9,8 +9,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-import snapsync.storage.sqlite as sqlite_module
-from snapsync.storage.sqlite import connect
+import nas_photosync.storage.sqlite as sqlite_module
+from nas_photosync.storage.sqlite import connect
 
 
 class TestSQLiteConnect:

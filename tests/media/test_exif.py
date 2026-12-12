@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from snapsync.media.exif import (
+from nas_photosync.media.exif import (
     ExifInfo,
     parse_exif_datetime,
     read_exif_info,

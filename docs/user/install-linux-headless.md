@@ -37,7 +37,7 @@
 - Python 3.14 或更高版本；
 - [uv](https://docs.astral.sh/uv/)；
 - OpenSSH Client（`ssh`、`sftp`、`ssh-keygen`）；
-- 一个普通运行用户（不要用 root 运行 SnapSync）；
+- 一个普通运行用户（不要用 root 运行 NAS PhotoSync）；
 - 已完成 [`install-nas.md`](install-nas.md) 的密钥与 `known_hosts` 准备；
 - 相机卡有稳定、可预测的挂载点。
 
@@ -46,18 +46,18 @@
 ## 3. 安装程序
 
 ```bash
-cd /path/to/SnapSync
+cd /path/to/nas-photosync
 uv sync
 ```
 
-首次运行会生成 `~/.config/snapsync/config.yaml`，编辑 `nas` 和 `ledger` 段。
+首次运行会生成 `~/.config/nas-photosync/config.yaml`，编辑 `nas` 和 `ledger` 段。
 把运行用户的 `HOME` 作为配置和数据目录基准：
 
 ```text
-~/.config/snapsync/config.yaml
-~/.local/share/snapsync/ledger
-~/.local/share/snapsync/cache.db
-~/.local/share/snapsync/logs/snapsync.log
+~/.config/nas-photosync/config.yaml
+~/.local/share/nas-photosync/ledger
+~/.local/share/nas-photosync/cache.db
+~/.local/share/nas-photosync/logs/nasphotosync.log
 ```
 
 如果使用 systemd 服务和定时器，它们会以安装时 `SUDO_USER` 对应的普通用户
@@ -111,7 +111,7 @@ findmnt /mnt/camera-card
 如果不想改 `/etc/fstab`，也可以创建 `mnt-camera\x2dcard.mount` 单元，效果相同。
 关键是：**udev 服务触发时，卡必须已经挂载，或能在约 10 秒内完成挂载。**
 
-SnapSync 的 udev 流程会等待挂载点最多 10 秒；超时后按良性跳过处理。
+NAS PhotoSync 的 udev 流程会等待挂载点最多 10 秒；超时后按良性跳过处理。
 
 ---
 
@@ -125,8 +125,8 @@ sudo scripts/install-udev.sh
 脚本会安装 udev 规则和 systemd 模板服务，并按当前项目路径、运行用户渲染：
 
 ```text
-/etc/udev/rules.d/99-snapsync.rules
-/etc/systemd/system/snapsync-trigger@.service
+/etc/udev/rules.d/99-nas-photosync.rules
+/etc/systemd/system/nas-photosync-trigger@.service
 ```
 
 安装后拔出读卡器，等待 3 秒，再重新插入相机卡。
@@ -138,15 +138,15 @@ sudo scripts/install-udev.sh
 sudo scripts/diagnose-udev.sh
 
 # 查看触发日志
-sudo journalctl -u snapsync-trigger@* -f
-sudo journalctl -u snapsync-trigger@* -n 100 --no-pager
+sudo journalctl -u nas-photosync-trigger@* -f
+sudo journalctl -u nas-photosync-trigger@* -n 100 --no-pager
 ```
 
 也可以先手动跑一次识别：
 
 ```bash
-uv run snapsync inspect
-uv run snapsync inspect /mnt/camera-card
+uv run nasphotosync inspect
+uv run nasphotosync inspect /mnt/camera-card
 ```
 
 ---
@@ -157,12 +157,12 @@ uv run snapsync inspect /mnt/camera-card
 不会常驻，也不是推荐的服务方案：
 
 ```bash
-uv run snapsync watch --mount-point /mnt/camera-card
-uv run snapsync watch --timeout 600
-uv run snapsync sync --mount-point /mnt/camera-card
+uv run nasphotosync watch --mount-point /mnt/camera-card
+uv run nasphotosync watch --timeout 600
+uv run nasphotosync sync --mount-point /mnt/camera-card
 ```
 
-如果只想验证一次完整流程，用 `snapsync sync --mount-point` 即可，不需要
+如果只想验证一次完整流程，用 `nasphotosync sync --mount-point` 即可，不需要
 等待轮询。
 
 ---
@@ -206,8 +206,8 @@ storage:
 
 无头服务器建议安装两个 systemd timer：
 
-- `snapsync-reconcile.timer`：每天 03:00 扫描 NAS 照片目录，更新 `present`；
-- `snapsync-audit.timer`：每周一 04:00 在 NAS 上计算全部照片 SHA-256。
+- `nas-photosync-reconcile.timer`：每天 03:00 扫描 NAS 照片目录，更新 `present`；
+- `nas-photosync-audit.timer`：每周一 04:00 在 NAS 上计算全部照片 SHA-256。
 
 ```bash
 sudo scripts/install-timers.sh
@@ -216,16 +216,16 @@ sudo scripts/install-timers.sh
 查看状态：
 
 ```bash
-systemctl list-timers --all 'snapsync-*'
-sudo journalctl -u snapsync-reconcile -n 100 --no-pager
-sudo journalctl -u snapsync-audit -n 100 --no-pager
+systemctl list-timers --all 'nas-photosync-*'
+sudo journalctl -u nas-photosync-reconcile -n 100 --no-pager
+sudo journalctl -u nas-photosync-audit -n 100 --no-pager
 ```
 
 手动触发：
 
 ```bash
-sudo systemctl start snapsync-reconcile.service
-sudo systemctl start snapsync-audit.service
+sudo systemctl start nas-photosync-reconcile.service
+sudo systemctl start nas-photosync-audit.service
 ```
 
 卸载定时器：
@@ -242,9 +242,9 @@ sudo scripts/uninstall-timers.sh
 ## 10. 日志与状态
 
 ```bash
-sudo journalctl -u snapsync-trigger@* -f
-tail -f ~/.local/share/snapsync/logs/snapsync.log
-uv run snapsync status
+sudo journalctl -u nas-photosync-trigger@* -f
+tail -f ~/.local/share/nas-photosync/logs/nasphotosync.log
+uv run nasphotosync status
 ```
 
 ---
@@ -252,8 +252,8 @@ uv run snapsync status
 ## 11. 验收清单
 
 - [ ] `findmnt /mnt/camera-card` 能看到相机卡；
-- [ ] `uv run snapsync inspect` 能识别相机卡；
-- [ ] 手动 `snapsync sync --mount-point` 能完成上传；
+- [ ] `uv run nasphotosync inspect` 能识别相机卡；
+- [ ] 手动 `nasphotosync sync --mount-point` 能完成上传；
 - [ ] udev 插卡能自动触发，日志中能看到本次设备；
 - [ ] 普通 U 盘不会上传、不会响铃、不访问 NAS；
 - [ ] 蜂鸣器或声音行为符合预期；

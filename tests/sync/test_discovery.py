@@ -8,9 +8,9 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
-from snapsync.core.results import SyncStatus
-from snapsync.storage.manifest import CardRecord
-from snapsync.sync.pipeline import SyncRequest
+from nas_photosync.core.results import SyncStatus
+from nas_photosync.storage.manifest import CardRecord
+from nas_photosync.sync.pipeline import SyncRequest
 from tests.sync.factories import make_card, make_pipeline
 
 
@@ -33,7 +33,7 @@ class TestIdentifyCard:
         )
 
         with patch(
-            "snapsync.sync.discovery.identify_card",
+            "nas_photosync.sync.discovery.identify_card",
             return_value=make_card(),
         ):
             card = pipeline._identify_card(tmp_path)
@@ -60,7 +60,7 @@ class TestIdentifyCard:
         )
 
         with patch(
-            "snapsync.sync.discovery.identify_card",
+            "nas_photosync.sync.discovery.identify_card",
             return_value=make_card(),
         ):
             with caplog.at_level(logging.WARNING):
@@ -75,7 +75,7 @@ class TestIdentifyCard:
         pipeline._manifest = None
 
         with patch(
-            "snapsync.sync.discovery.identify_card",
+            "nas_photosync.sync.discovery.identify_card",
             return_value=make_card(),
         ):
             assert pipeline._identify_card(tmp_path).card_id == "linux-uuid:test-card"
@@ -92,7 +92,7 @@ class TestResolveMount:
         pipeline.deps.detector.detect_camera_sd_card.side_effect = [False, True]
 
         with patch(
-            "snapsync.sync.discovery.list_candidate_mounts",
+            "nas_photosync.sync.discovery.list_candidate_mounts",
             return_value=[first, second],
         ):
             mount, result = pipeline._resolve_mount()
@@ -106,7 +106,9 @@ class TestResolveMount:
         pipeline = make_pipeline()
         pipeline._request = SyncRequest(udev_mode=True)
 
-        with patch("snapsync.sync.discovery.list_candidate_mounts", return_value=[]):
+        with patch(
+            "nas_photosync.sync.discovery.list_candidate_mounts", return_value=[]
+        ):
             mount, result = pipeline._resolve_mount()
 
         assert mount is None
@@ -122,7 +124,7 @@ class TestResolveMount:
         pipeline.deps.detector.detect_camera_sd_card.return_value = False
 
         with patch(
-            "snapsync.sync.discovery.list_candidate_mounts",
+            "nas_photosync.sync.discovery.list_candidate_mounts",
             return_value=[tmp_path / "usb"],
         ):
             mount, result = pipeline._resolve_mount()

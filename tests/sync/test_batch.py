@@ -11,12 +11,16 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from snapsync.core.events import EVENT_UPLOADED
-from snapsync.ledger.client import LedgerPushError
-from snapsync.media.scanner import PhotoFile
-from snapsync.remote.uploader import UploadResult
-from snapsync.storage.ledger_store import LedgerStore
-from snapsync.sync.batch import _dedupe_by_hash, _events_from_results, _process_batch
+from nas_photosync.core.events import EVENT_UPLOADED
+from nas_photosync.ledger.client import LedgerPushError
+from nas_photosync.media.scanner import PhotoFile
+from nas_photosync.remote.uploader import UploadResult
+from nas_photosync.storage.ledger_store import LedgerStore
+from nas_photosync.sync.batch import (
+    _dedupe_by_hash,
+    _events_from_results,
+    _process_batch,
+)
 
 
 def h(value: str) -> str:

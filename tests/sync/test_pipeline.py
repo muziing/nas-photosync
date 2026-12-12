@@ -13,18 +13,18 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from snapsync.app.config import Config
-from snapsync.app.runner import run
-from snapsync.core.events import EVENT_UPLOADED, LedgerEvent, utc_now_iso
-from snapsync.core.results import SyncStatus
-from snapsync.device.lifecycle import _maybe_eject_card
-from snapsync.media.scanner import PhotoFile
-from snapsync.platforms.cardid import CardIdentity
-from snapsync.remote.uploader import UploadResult
-from snapsync.storage.ledger_store import LedgerStore
-from snapsync.storage.manifest import CardRecord, ManifestEntry, ManifestStore
-from snapsync.sync.cache import CachedPhoto
-from snapsync.sync.fastskip import normalize_relpath
+from nas_photosync.app.config import Config
+from nas_photosync.app.runner import run
+from nas_photosync.core.events import EVENT_UPLOADED, LedgerEvent, utc_now_iso
+from nas_photosync.core.results import SyncStatus
+from nas_photosync.device.lifecycle import _maybe_eject_card
+from nas_photosync.media.scanner import PhotoFile
+from nas_photosync.platforms.cardid import CardIdentity
+from nas_photosync.remote.uploader import UploadResult
+from nas_photosync.storage.ledger_store import LedgerStore
+from nas_photosync.storage.manifest import CardRecord, ManifestEntry, ManifestStore
+from nas_photosync.sync.cache import CachedPhoto
+from nas_photosync.sync.fastskip import normalize_relpath
 
 
 def h(value: str) -> str:
@@ -64,7 +64,7 @@ def mock_config(tmp_path, monkeypatch):
     card_root = tmp_path / "sd_card"
     config.card_root = card_root
     monkeypatch.setattr(
-        "snapsync.sync.discovery.list_candidate_mounts",
+        "nas_photosync.sync.discovery.list_candidate_mounts",
         lambda: [config.card_root],
     )
     config._config["database"]["path"] = str(tmp_path / "cache.db")
@@ -89,16 +89,22 @@ class TestRun:
 
     def _patch_common(self, mock_config):
         return (
-            patch("snapsync.app.runner.Config", return_value=mock_config),
-            patch("snapsync.app.runtime.SSHConfig.check_known_host", return_value=True),
-            patch("snapsync.app.runtime.LedgerClient.flush_outbox", return_value=0),
-            patch("snapsync.app.runtime.LedgerClient.pull", return_value=0),
-            patch("snapsync.app.runtime.LedgerClient.append", return_value=[]),
+            patch("nas_photosync.app.runner.Config", return_value=mock_config),
             patch(
-                "snapsync.app.runtime.NASUploader.test_connection", return_value=True
+                "nas_photosync.app.runtime.SSHConfig.check_known_host",
+                return_value=True,
             ),
             patch(
-                "snapsync.app.runtime.TimezoneResolver.batch_resolve_timezones",
+                "nas_photosync.app.runtime.LedgerClient.flush_outbox", return_value=0
+            ),
+            patch("nas_photosync.app.runtime.LedgerClient.pull", return_value=0),
+            patch("nas_photosync.app.runtime.LedgerClient.append", return_value=[]),
+            patch(
+                "nas_photosync.app.runtime.NASUploader.test_connection",
+                return_value=True,
+            ),
+            patch(
+                "nas_photosync.app.runtime.TimezoneResolver.batch_resolve_timezones",
                 return_value={0: "Asia/Shanghai"},
             ),
         )
@@ -116,10 +122,10 @@ class TestRun:
             patches[5],
             patches[6],
             patch(
-                "snapsync.app.runtime.SDCardDetector.detect_camera_sd_card",
+                "nas_photosync.app.runtime.SDCardDetector.detect_camera_sd_card",
                 return_value=False,
             ),
-            patch("snapsync.app.runtime.Feedback") as feedback,
+            patch("nas_photosync.app.runtime.Feedback") as feedback,
         ):
             result = run()
             feedback.return_value.play_failure.assert_called_once()
@@ -162,22 +168,22 @@ class TestRun:
             patches[5],
             patches[6],
             patch(
-                "snapsync.app.runtime.SDCardDetector.detect_camera_sd_card",
+                "nas_photosync.app.runtime.SDCardDetector.detect_camera_sd_card",
                 return_value=True,
             ),
             patch(
-                "snapsync.app.runtime.PhotoScanner.scan_directory",
+                "nas_photosync.app.runtime.PhotoScanner.scan_directory",
                 return_value=[photo],
             ),
             patch(
-                "snapsync.app.runtime.PhotoScanner.calculate_hashes",
+                "nas_photosync.app.runtime.PhotoScanner.calculate_hashes",
                 return_value=[photo],
             ),
             patch(
-                "snapsync.app.runtime.SDCardDetector.unmount_sd_card",
+                "nas_photosync.app.runtime.SDCardDetector.unmount_sd_card",
                 return_value=True,
             ),
-            patch("snapsync.app.runtime.Feedback") as feedback,
+            patch("nas_photosync.app.runtime.Feedback") as feedback,
         ):
             result = run()
             feedback.return_value.play_success.assert_called_once()
@@ -260,7 +266,7 @@ class TestRun:
             patches[5],
             patches[6],
             patch(
-                "snapsync.sync.discovery.identify_card",
+                "nas_photosync.sync.discovery.identify_card",
                 return_value=CardIdentity(
                     card_id="linux-uuid:test-card",
                     source="linux_uuid",
@@ -268,14 +274,14 @@ class TestRun:
                 ),
             ),
             patch(
-                "snapsync.app.runtime.PhotoScanner.calculate_hashes",
+                "nas_photosync.app.runtime.PhotoScanner.calculate_hashes",
                 return_value=[],
             ) as calculate,
             patch(
-                "snapsync.app.runtime.SDCardDetector.unmount_sd_card",
+                "nas_photosync.app.runtime.SDCardDetector.unmount_sd_card",
                 return_value=True,
             ),
-            patch("snapsync.app.runtime.Feedback") as feedback,
+            patch("nas_photosync.app.runtime.Feedback") as feedback,
         ):
             result = run(mount_point=card_root)
 
@@ -355,7 +361,7 @@ class TestRun:
             patches[5],
             patches[6],
             patch(
-                "snapsync.sync.discovery.identify_card",
+                "nas_photosync.sync.discovery.identify_card",
                 return_value=CardIdentity(
                     card_id="linux-uuid:test-card",
                     source="linux_uuid",
@@ -363,18 +369,18 @@ class TestRun:
                 ),
             ),
             patch(
-                "snapsync.app.runtime.PhotoScanner.read_exif_datetime",
+                "nas_photosync.app.runtime.PhotoScanner.read_exif_datetime",
                 return_value=datetime(2026, 12, 1, 17, 12, 30),
             ),
             patch(
-                "snapsync.app.runtime.PhotoScanner.calculate_hashes",
+                "nas_photosync.app.runtime.PhotoScanner.calculate_hashes",
                 return_value=[],
             ) as calculate,
             patch(
-                "snapsync.app.runtime.SDCardDetector.unmount_sd_card",
+                "nas_photosync.app.runtime.SDCardDetector.unmount_sd_card",
                 return_value=True,
             ),
-            patch("snapsync.app.runtime.Feedback"),
+            patch("nas_photosync.app.runtime.Feedback"),
         ):
             result = run(mount_point=card_root)
 
@@ -412,7 +418,7 @@ class TestRun:
             patches[5],
             patches[6],
             patch(
-                "snapsync.sync.discovery.identify_card",
+                "nas_photosync.sync.discovery.identify_card",
                 return_value=CardIdentity(
                     card_id="linux-uuid:test-card",
                     source="linux_uuid",
@@ -420,14 +426,14 @@ class TestRun:
                 ),
             ),
             patch(
-                "snapsync.app.runtime.PhotoScanner.calculate_hashes",
+                "nas_photosync.app.runtime.PhotoScanner.calculate_hashes",
                 side_effect=fake_hash,
             ) as calculate,
             patch(
-                "snapsync.app.runtime.SDCardDetector.unmount_sd_card",
+                "nas_photosync.app.runtime.SDCardDetector.unmount_sd_card",
                 return_value=True,
             ),
-            patch("snapsync.app.runtime.Feedback"),
+            patch("nas_photosync.app.runtime.Feedback"),
         ):
             result = run(mount_point=card_root, full_hash=True)
 
@@ -455,7 +461,7 @@ class TestRun:
             patches[5],
             patches[6],
             patch(
-                "snapsync.sync.discovery.identify_card",
+                "nas_photosync.sync.discovery.identify_card",
                 return_value=CardIdentity(
                     card_id="linux-uuid:test-card",
                     source="linux_uuid",
@@ -463,14 +469,14 @@ class TestRun:
                 ),
             ),
             patch(
-                "snapsync.app.runtime.PhotoScanner.calculate_hashes",
+                "nas_photosync.app.runtime.PhotoScanner.calculate_hashes",
                 side_effect=fake_hash,
             ) as calculate,
             patch(
-                "snapsync.app.runtime.SDCardDetector.unmount_sd_card",
+                "nas_photosync.app.runtime.SDCardDetector.unmount_sd_card",
                 return_value=True,
             ),
-            patch("snapsync.app.runtime.Feedback"),
+            patch("nas_photosync.app.runtime.Feedback"),
         ):
             result = run(mount_point=card_root)
 
@@ -495,16 +501,18 @@ class TestRun:
             patches[5],
             patches[6],
             patch(
-                "snapsync.sync.discovery.identify_card",
+                "nas_photosync.sync.discovery.identify_card",
                 return_value=CardIdentity(
                     card_id="linux-uuid:test-card",
                     source="linux_uuid",
                     reliable=True,
                 ),
             ),
-            patch("snapsync.app.runtime.PhotoScanner.calculate_hashes") as calculate,
-            patch("snapsync.app.runtime.SDCardDetector.unmount_sd_card"),
-            patch("snapsync.app.runtime.Feedback"),
+            patch(
+                "nas_photosync.app.runtime.PhotoScanner.calculate_hashes"
+            ) as calculate,
+            patch("nas_photosync.app.runtime.SDCardDetector.unmount_sd_card"),
+            patch("nas_photosync.app.runtime.Feedback"),
         ):
             result = run(mount_point=card_root, dry_run=True)
 
@@ -525,16 +533,20 @@ class TestRun:
             patches[5],
             patches[6],
             patch(
-                "snapsync.sync.discovery.identify_card",
+                "nas_photosync.sync.discovery.identify_card",
                 return_value=CardIdentity(
                     card_id="linux-uuid:test-card",
                     source="linux_uuid",
                     reliable=True,
                 ),
             ),
-            patch("snapsync.app.runtime.PhotoScanner.calculate_hashes") as calculate,
-            patch("snapsync.app.runtime.SDCardDetector.unmount_sd_card") as unmount,
-            patch("snapsync.app.runtime.Feedback") as feedback,
+            patch(
+                "nas_photosync.app.runtime.PhotoScanner.calculate_hashes"
+            ) as calculate,
+            patch(
+                "nas_photosync.app.runtime.SDCardDetector.unmount_sd_card"
+            ) as unmount,
+            patch("nas_photosync.app.runtime.Feedback") as feedback,
         ):
             result = run(mount_point=card_root, dry_run=True)
 
@@ -554,31 +566,31 @@ class TestRun:
             patches[1],
             patches[2],
             patches[3],
-            patch("snapsync.app.runtime.LedgerClient.append") as append,
+            patch("nas_photosync.app.runtime.LedgerClient.append") as append,
             patches[5],
             patches[6],
             patch(
-                "snapsync.app.runtime.SDCardDetector.detect_camera_sd_card",
+                "nas_photosync.app.runtime.SDCardDetector.detect_camera_sd_card",
                 return_value=True,
             ),
             patch(
-                "snapsync.app.runtime.PhotoScanner.scan_directory",
+                "nas_photosync.app.runtime.PhotoScanner.scan_directory",
                 return_value=[photo],
             ),
             patch(
-                "snapsync.app.runtime.PhotoScanner.calculate_hashes",
+                "nas_photosync.app.runtime.PhotoScanner.calculate_hashes",
                 return_value=[photo],
             ),
             patch(
-                "snapsync.app.runtime.PhotoScanner.read_exif_from_photos",
+                "nas_photosync.app.runtime.PhotoScanner.read_exif_from_photos",
                 return_value=[photo],
             ),
             patch(
-                "snapsync.app.runtime.NASUploader.upload_files_detailed",
+                "nas_photosync.app.runtime.NASUploader.upload_files_detailed",
                 return_value=[result],
             ),
-            patch("snapsync.app.runtime.SDCardDetector.unmount_sd_card"),
-            patch("snapsync.app.runtime.Feedback") as feedback,
+            patch("nas_photosync.app.runtime.SDCardDetector.unmount_sd_card"),
+            patch("nas_photosync.app.runtime.Feedback") as feedback,
         ):
             result = run()
             append.assert_called_once()
@@ -601,31 +613,31 @@ class TestRun:
             patches[1],
             patches[2],
             patches[3],
-            patch("snapsync.app.runtime.LedgerClient.append") as append,
+            patch("nas_photosync.app.runtime.LedgerClient.append") as append,
             patches[5],
             patches[6],
             patch(
-                "snapsync.app.runtime.SDCardDetector.detect_camera_sd_card",
+                "nas_photosync.app.runtime.SDCardDetector.detect_camera_sd_card",
                 return_value=True,
             ),
             patch(
-                "snapsync.app.runtime.PhotoScanner.scan_directory",
+                "nas_photosync.app.runtime.PhotoScanner.scan_directory",
                 return_value=[photo],
             ),
             patch(
-                "snapsync.app.runtime.PhotoScanner.calculate_hashes",
+                "nas_photosync.app.runtime.PhotoScanner.calculate_hashes",
                 return_value=[photo],
             ),
             patch(
-                "snapsync.app.runtime.PhotoScanner.read_exif_from_photos",
+                "nas_photosync.app.runtime.PhotoScanner.read_exif_from_photos",
                 return_value=[photo],
             ),
             patch(
-                "snapsync.app.runtime.NASUploader.upload_files_detailed",
+                "nas_photosync.app.runtime.NASUploader.upload_files_detailed",
                 return_value=[result],
             ),
-            patch("snapsync.app.runtime.SDCardDetector.unmount_sd_card"),
-            patch("snapsync.app.runtime.Feedback") as feedback,
+            patch("nas_photosync.app.runtime.SDCardDetector.unmount_sd_card"),
+            patch("nas_photosync.app.runtime.Feedback") as feedback,
         ):
             result = run()
             append.assert_not_called()
@@ -643,21 +655,21 @@ class TestRun:
             patches[1],
             patches[2],
             patch(
-                "snapsync.app.runtime.LedgerClient.pull",
+                "nas_photosync.app.runtime.LedgerClient.pull",
                 side_effect=RuntimeError("ledger down"),
             ),
             patches[4],
             patches[5],
             patches[6],
             patch(
-                "snapsync.app.runtime.SDCardDetector.detect_camera_sd_card",
+                "nas_photosync.app.runtime.SDCardDetector.detect_camera_sd_card",
                 return_value=True,
             ),
             patch(
-                "snapsync.app.runtime.PhotoScanner.scan_directory",
+                "nas_photosync.app.runtime.PhotoScanner.scan_directory",
                 return_value=[photo],
             ),
-            patch("snapsync.app.runtime.Feedback") as feedback,
+            patch("nas_photosync.app.runtime.Feedback") as feedback,
         ):
             result = run()
             feedback.return_value.play_failure.assert_called_once()
@@ -667,23 +679,27 @@ class TestRun:
 
 def _enter_common_patches(stack: ExitStack, config: Config) -> None:
     """把与具体场景无关的补丁统一压入 ExitStack"""
-    stack.enter_context(patch("snapsync.app.runner.Config", return_value=config))
+    stack.enter_context(patch("nas_photosync.app.runner.Config", return_value=config))
     stack.enter_context(
-        patch("snapsync.app.runtime.SSHConfig.check_known_host", return_value=True)
+        patch("nas_photosync.app.runtime.SSHConfig.check_known_host", return_value=True)
     )
     stack.enter_context(
-        patch("snapsync.app.runtime.LedgerClient.flush_outbox", return_value=0)
-    )
-    stack.enter_context(patch("snapsync.app.runtime.LedgerClient.pull", return_value=0))
-    stack.enter_context(
-        patch("snapsync.app.runtime.LedgerClient.append", return_value=[])
+        patch("nas_photosync.app.runtime.LedgerClient.flush_outbox", return_value=0)
     )
     stack.enter_context(
-        patch("snapsync.app.runtime.NASUploader.test_connection", return_value=True)
+        patch("nas_photosync.app.runtime.LedgerClient.pull", return_value=0)
+    )
+    stack.enter_context(
+        patch("nas_photosync.app.runtime.LedgerClient.append", return_value=[])
     )
     stack.enter_context(
         patch(
-            "snapsync.app.runtime.TimezoneResolver.batch_resolve_timezones",
+            "nas_photosync.app.runtime.NASUploader.test_connection", return_value=True
+        )
+    )
+    stack.enter_context(
+        patch(
+            "nas_photosync.app.runtime.TimezoneResolver.batch_resolve_timezones",
             return_value={0: "Asia/Shanghai"},
         )
     )
@@ -698,20 +714,20 @@ class TestRunResults:
             _enter_common_patches(stack, mock_config)
             stack.enter_context(
                 patch(
-                    "snapsync.app.runtime.SDCardDetector.detect_camera_sd_card",
+                    "nas_photosync.app.runtime.SDCardDetector.detect_camera_sd_card",
                     return_value=True,
                 )
             )
             stack.enter_context(
                 patch(
-                    "snapsync.app.runtime.PhotoScanner.scan_directory",
+                    "nas_photosync.app.runtime.PhotoScanner.scan_directory",
                     return_value=[],
                 )
             )
-            stack.enter_context(patch("snapsync.app.runtime.Feedback"))
+            stack.enter_context(patch("nas_photosync.app.runtime.Feedback"))
             unmount = stack.enter_context(
                 patch(
-                    "snapsync.app.runtime.SDCardDetector.unmount_sd_card",
+                    "nas_photosync.app.runtime.SDCardDetector.unmount_sd_card",
                     return_value=True,
                 )
             )
@@ -728,24 +744,24 @@ class TestRunResults:
         with ExitStack() as stack:
             _enter_common_patches(stack, mock_config)
             find_mount = stack.enter_context(
-                patch("snapsync.app.runtime.SDCardDetector.find_mount_point")
+                patch("nas_photosync.app.runtime.SDCardDetector.find_mount_point")
             )
             detect = stack.enter_context(
                 patch(
-                    "snapsync.app.runtime.SDCardDetector.detect_camera_sd_card",
+                    "nas_photosync.app.runtime.SDCardDetector.detect_camera_sd_card",
                     return_value=True,
                 )
             )
             stack.enter_context(
                 patch(
-                    "snapsync.app.runtime.PhotoScanner.scan_directory",
+                    "nas_photosync.app.runtime.PhotoScanner.scan_directory",
                     return_value=[],
                 )
             )
-            stack.enter_context(patch("snapsync.app.runtime.Feedback"))
+            stack.enter_context(patch("nas_photosync.app.runtime.Feedback"))
             stack.enter_context(
                 patch(
-                    "snapsync.app.runtime.SDCardDetector.unmount_sd_card",
+                    "nas_photosync.app.runtime.SDCardDetector.unmount_sd_card",
                     return_value=True,
                 )
             )
@@ -767,11 +783,11 @@ class TestRunResults:
             _enter_common_patches(stack, mock_config)
             detect = stack.enter_context(
                 patch(
-                    "snapsync.app.runtime.SDCardDetector.detect_camera_sd_card",
+                    "nas_photosync.app.runtime.SDCardDetector.detect_camera_sd_card",
                     return_value=False,
                 )
             )
-            stack.enter_context(patch("snapsync.app.runtime.Feedback"))
+            stack.enter_context(patch("nas_photosync.app.runtime.Feedback"))
 
             result = run(
                 mount_point=tmp_path / "sd",
@@ -789,32 +805,32 @@ class TestRunResults:
             _enter_common_patches(stack, mock_config)
             stack.enter_context(
                 patch(
-                    "snapsync.app.runtime.NASUploader.test_connection",
+                    "nas_photosync.app.runtime.NASUploader.test_connection",
                     return_value=False,
                 )
             )
             stack.enter_context(
                 patch(
-                    "snapsync.app.runtime.SDCardDetector.detect_camera_sd_card",
+                    "nas_photosync.app.runtime.SDCardDetector.detect_camera_sd_card",
                     return_value=True,
                 )
             )
             stack.enter_context(
                 patch(
-                    "snapsync.app.runtime.PhotoScanner.scan_directory",
+                    "nas_photosync.app.runtime.PhotoScanner.scan_directory",
                     return_value=[photo],
                 )
             )
             stack.enter_context(
                 patch(
-                    "snapsync.app.runtime.PhotoScanner.calculate_hashes",
+                    "nas_photosync.app.runtime.PhotoScanner.calculate_hashes",
                     return_value=[photo],
                 )
             )
-            stack.enter_context(patch("snapsync.app.runtime.Feedback"))
+            stack.enter_context(patch("nas_photosync.app.runtime.Feedback"))
             unmount = stack.enter_context(
                 patch(
-                    "snapsync.app.runtime.SDCardDetector.unmount_sd_card",
+                    "nas_photosync.app.runtime.SDCardDetector.unmount_sd_card",
                     return_value=True,
                 )
             )
@@ -832,23 +848,23 @@ class TestRunResults:
             _enter_common_patches(stack, mock_config)
             stack.enter_context(
                 patch(
-                    "snapsync.app.runtime.SSHConfig.check_known_host",
+                    "nas_photosync.app.runtime.SSHConfig.check_known_host",
                     return_value=False,
                 )
             )
             stack.enter_context(
                 patch(
-                    "snapsync.app.runtime.SDCardDetector.detect_camera_sd_card",
+                    "nas_photosync.app.runtime.SDCardDetector.detect_camera_sd_card",
                     return_value=True,
                 )
             )
             stack.enter_context(
                 patch(
-                    "snapsync.app.runtime.PhotoScanner.scan_directory",
+                    "nas_photosync.app.runtime.PhotoScanner.scan_directory",
                     return_value=[photo],
                 )
             )
-            stack.enter_context(patch("snapsync.app.runtime.Feedback"))
+            stack.enter_context(patch("nas_photosync.app.runtime.Feedback"))
 
             result = run()
 
@@ -861,20 +877,20 @@ class TestRunResults:
             _enter_common_patches(stack, mock_config)
             stack.enter_context(
                 patch(
-                    "snapsync.app.runtime.SDCardDetector.detect_camera_sd_card",
+                    "nas_photosync.app.runtime.SDCardDetector.detect_camera_sd_card",
                     return_value=True,
                 )
             )
             stack.enter_context(
                 patch(
-                    "snapsync.app.runtime.PhotoScanner.scan_directory",
+                    "nas_photosync.app.runtime.PhotoScanner.scan_directory",
                     side_effect=RuntimeError("boom"),
                 )
             )
-            stack.enter_context(patch("snapsync.app.runtime.Feedback"))
+            stack.enter_context(patch("nas_photosync.app.runtime.Feedback"))
             stack.enter_context(
                 patch(
-                    "snapsync.app.runtime.SDCardDetector.unmount_sd_card",
+                    "nas_photosync.app.runtime.SDCardDetector.unmount_sd_card",
                     return_value=True,
                 )
             )
@@ -892,20 +908,20 @@ class TestRunResults:
             _enter_common_patches(stack, config)
             stack.enter_context(
                 patch(
-                    "snapsync.app.runtime.SDCardDetector.detect_camera_sd_card",
+                    "nas_photosync.app.runtime.SDCardDetector.detect_camera_sd_card",
                     return_value=True,
                 )
             )
             stack.enter_context(
                 patch(
-                    "snapsync.app.runtime.PhotoScanner.scan_directory",
+                    "nas_photosync.app.runtime.PhotoScanner.scan_directory",
                     return_value=[],
                 )
             )
-            stack.enter_context(patch("snapsync.app.runtime.Feedback"))
+            stack.enter_context(patch("nas_photosync.app.runtime.Feedback"))
             unmount = stack.enter_context(
                 patch(
-                    "snapsync.app.runtime.SDCardDetector.unmount_sd_card",
+                    "nas_photosync.app.runtime.SDCardDetector.unmount_sd_card",
                     return_value=True,
                 )
             )
@@ -947,26 +963,26 @@ class TestRunResults:
             _enter_common_patches(stack, mock_config)
             find = stack.enter_context(
                 patch(
-                    "snapsync.app.runtime.SDCardDetector.find_mount_point",
+                    "nas_photosync.app.runtime.SDCardDetector.find_mount_point",
                     return_value=card,
                 )
             )
             stack.enter_context(
                 patch(
-                    "snapsync.app.runtime.SDCardDetector.detect_camera_sd_card",
+                    "nas_photosync.app.runtime.SDCardDetector.detect_camera_sd_card",
                     return_value=True,
                 )
             )
             stack.enter_context(
                 patch(
-                    "snapsync.app.runtime.PhotoScanner.scan_directory",
+                    "nas_photosync.app.runtime.PhotoScanner.scan_directory",
                     return_value=[],
                 )
             )
-            stack.enter_context(patch("snapsync.app.runtime.Feedback"))
+            stack.enter_context(patch("nas_photosync.app.runtime.Feedback"))
             stack.enter_context(
                 patch(
-                    "snapsync.app.runtime.SDCardDetector.unmount_sd_card",
+                    "nas_photosync.app.runtime.SDCardDetector.unmount_sd_card",
                     return_value=True,
                 )
             )
@@ -983,14 +999,14 @@ class TestRunResults:
             _enter_common_patches(stack, mock_config)
             stack.enter_context(
                 patch(
-                    "snapsync.app.runtime.SDCardDetector.find_mount_point",
+                    "nas_photosync.app.runtime.SDCardDetector.find_mount_point",
                     return_value=None,
                 )
             )
             stack.enter_context(
-                patch("snapsync.sync.pipeline.UDEV_MOUNT_RETRY_TIMEOUT", 0.0)
+                patch("nas_photosync.sync.pipeline.UDEV_MOUNT_RETRY_TIMEOUT", 0.0)
             )
-            stack.enter_context(patch("snapsync.app.runtime.Feedback"))
+            stack.enter_context(patch("nas_photosync.app.runtime.Feedback"))
 
             result = run(device_name="sda1")
 
@@ -1001,19 +1017,20 @@ class TestRunResults:
         """传入 config 时不再重新读取配置文件"""
         photo = make_photo(tmp_path, "a")
         with (
-            patch("snapsync.app.runner.Config") as config_cls,
+            patch("nas_photosync.app.runner.Config") as config_cls,
             patch(
-                "snapsync.app.runtime.SSHConfig.check_known_host", return_value=False
+                "nas_photosync.app.runtime.SSHConfig.check_known_host",
+                return_value=False,
             ),
             patch(
-                "snapsync.app.runtime.SDCardDetector.detect_camera_sd_card",
+                "nas_photosync.app.runtime.SDCardDetector.detect_camera_sd_card",
                 return_value=True,
             ),
             patch(
-                "snapsync.app.runtime.PhotoScanner.scan_directory",
+                "nas_photosync.app.runtime.PhotoScanner.scan_directory",
                 return_value=[photo],
             ),
-            patch("snapsync.app.runtime.Feedback"),
+            patch("nas_photosync.app.runtime.Feedback"),
         ):
             result = run(config=mock_config)
 
@@ -1026,15 +1043,17 @@ class TestRunResults:
             _enter_common_patches(stack, mock_config)
             detect = stack.enter_context(
                 patch(
-                    "snapsync.app.runtime.SDCardDetector.detect_camera_sd_card",
+                    "nas_photosync.app.runtime.SDCardDetector.detect_camera_sd_card",
                     return_value=False,
                 )
             )
             check_host = stack.enter_context(
-                patch("snapsync.app.runtime.SSHConfig.check_known_host")
+                patch("nas_photosync.app.runtime.SSHConfig.check_known_host")
             )
-            pull = stack.enter_context(patch("snapsync.app.runtime.LedgerClient.pull"))
-            feedback = stack.enter_context(patch("snapsync.app.runtime.Feedback"))
+            pull = stack.enter_context(
+                patch("nas_photosync.app.runtime.LedgerClient.pull")
+            )
+            feedback = stack.enter_context(patch("nas_photosync.app.runtime.Feedback"))
 
             result = run(mount_point=tmp_path / "usb")
 
@@ -1051,11 +1070,11 @@ class TestRunResults:
             _enter_common_patches(stack, mock_config)
             stack.enter_context(
                 patch(
-                    "snapsync.app.runtime.SDCardDetector.detect_camera_sd_card",
+                    "nas_photosync.app.runtime.SDCardDetector.detect_camera_sd_card",
                     return_value=False,
                 )
             )
-            feedback = stack.enter_context(patch("snapsync.app.runtime.Feedback"))
+            feedback = stack.enter_context(patch("nas_photosync.app.runtime.Feedback"))
 
             result = run(mount_point=tmp_path / "usb", udev_mode=True)
 
@@ -1069,14 +1088,14 @@ class TestRunResults:
             _enter_common_patches(stack, mock_config)
             stack.enter_context(
                 patch(
-                    "snapsync.app.runtime.SDCardDetector.find_mount_point",
+                    "nas_photosync.app.runtime.SDCardDetector.find_mount_point",
                     return_value=None,
                 )
             )
             stack.enter_context(
-                patch("snapsync.sync.pipeline.UDEV_MOUNT_RETRY_TIMEOUT", 0.0)
+                patch("nas_photosync.sync.pipeline.UDEV_MOUNT_RETRY_TIMEOUT", 0.0)
             )
-            feedback = stack.enter_context(patch("snapsync.app.runtime.Feedback"))
+            feedback = stack.enter_context(patch("nas_photosync.app.runtime.Feedback"))
 
             result = run(device_name="sda1", udev_mode=True)
 
@@ -1093,34 +1112,37 @@ class TestRunResults:
         """outbox 重试与账本拉取有进展时记录日志"""
         with ExitStack() as stack:
             # 避免 setup_logging 清空 caplog 依赖的根日志 handler
-            stack.enter_context(patch("snapsync.app.runner.setup_logging"))
+            stack.enter_context(patch("nas_photosync.app.runner.setup_logging"))
             _enter_common_patches(stack, mock_config)
             stack.enter_context(
-                patch("snapsync.app.runtime.LedgerClient.flush_outbox", return_value=2)
+                patch(
+                    "nas_photosync.app.runtime.LedgerClient.flush_outbox",
+                    return_value=2,
+                )
             )
             stack.enter_context(
-                patch("snapsync.app.runtime.LedgerClient.pull", return_value=3)
+                patch("nas_photosync.app.runtime.LedgerClient.pull", return_value=3)
             )
             photo = make_photo(tmp_path, "a")
             stack.enter_context(
                 patch(
-                    "snapsync.app.runtime.SDCardDetector.detect_camera_sd_card",
+                    "nas_photosync.app.runtime.SDCardDetector.detect_camera_sd_card",
                     return_value=True,
                 )
             )
             stack.enter_context(
                 patch(
-                    "snapsync.app.runtime.PhotoScanner.scan_directory",
+                    "nas_photosync.app.runtime.PhotoScanner.scan_directory",
                     return_value=[photo],
                 )
             )
             stack.enter_context(
                 patch(
-                    "snapsync.app.runtime.PhotoScanner.calculate_hashes",
+                    "nas_photosync.app.runtime.PhotoScanner.calculate_hashes",
                     return_value=[photo],
                 )
             )
-            stack.enter_context(patch("snapsync.app.runtime.Feedback"))
+            stack.enter_context(patch("nas_photosync.app.runtime.Feedback"))
 
             with caplog.at_level(logging.INFO):
                 run()
@@ -1150,45 +1172,48 @@ class TestRunResults:
 
         with ExitStack() as stack:
             # 避免 setup_logging 清空 caplog 依赖的根日志 handler
-            stack.enter_context(patch("snapsync.app.runner.setup_logging"))
+            stack.enter_context(patch("nas_photosync.app.runner.setup_logging"))
             _enter_common_patches(stack, mock_config)
             stack.enter_context(
                 patch(
-                    "snapsync.app.runtime.SDCardDetector.detect_camera_sd_card",
+                    "nas_photosync.app.runtime.SDCardDetector.detect_camera_sd_card",
                     return_value=True,
                 )
             )
             stack.enter_context(
                 patch(
-                    "snapsync.app.runtime.PhotoScanner.scan_directory",
+                    "nas_photosync.app.runtime.PhotoScanner.scan_directory",
                     return_value=[photo],
                 )
             )
             stack.enter_context(
                 patch(
-                    "snapsync.app.runtime.PhotoScanner.calculate_hashes",
+                    "nas_photosync.app.runtime.PhotoScanner.calculate_hashes",
                     return_value=[photo],
                 )
             )
             stack.enter_context(
                 patch(
-                    "snapsync.app.runtime.PhotoScanner.read_exif_from_photos",
+                    "nas_photosync.app.runtime.PhotoScanner.read_exif_from_photos",
                     return_value=[photo],
                 )
             )
             stack.enter_context(
-                patch("snapsync.sync.upload.LocalCache", return_value=cache)
-            )
-            stack.enter_context(
-                patch("snapsync.sync.upload._process_batch", return_value=batch_result)
+                patch("nas_photosync.sync.upload.LocalCache", return_value=cache)
             )
             stack.enter_context(
                 patch(
-                    "snapsync.app.runtime.SDCardDetector.unmount_sd_card",
+                    "nas_photosync.sync.upload._process_batch",
+                    return_value=batch_result,
+                )
+            )
+            stack.enter_context(
+                patch(
+                    "nas_photosync.app.runtime.SDCardDetector.unmount_sd_card",
                     return_value=True,
                 )
             )
-            stack.enter_context(patch("snapsync.app.runtime.Feedback"))
+            stack.enter_context(patch("nas_photosync.app.runtime.Feedback"))
 
             result = run()
 

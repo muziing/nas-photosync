@@ -52,7 +52,7 @@ Thumbs.db
 *.sftp
 
 # SSH 连接复用文件
-/tmp/snapsync-ssh-*
+/tmp/nas-photosync-ssh-*
 
 # 环境变量文件
 .env

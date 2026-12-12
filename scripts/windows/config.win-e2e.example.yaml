@@ -1,4 +1,4 @@
-# SnapSync Windows 实机验收配置模板
+# NAS PhotoSync Windows 实机验收配置模板
 #
 # 本文件由 scripts/windows/setup-win-e2e.ps1 读取并替换占位符，
 # 生成正式的测试配置。不要直接用于生产环境。
@@ -36,7 +36,7 @@ database:
 
 logging:
   level: "DEBUG"
-  file: "__TEST_ROOT__/logs/snapsync.log"
+  file: "__TEST_ROOT__/logs/nasphotosync.log"
   max_size_mb: 10
   backup_count: 3
 

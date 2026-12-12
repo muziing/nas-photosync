@@ -1,5 +1,5 @@
 #!/bin/bash
-# SnapSync 安装脚本公共函数
+# NAS PhotoSync 安装脚本公共函数
 #
 # 本文件只提供函数，不直接执行安装逻辑；由 install-udev.sh 与
 # install-timers.sh 通过 source 引入，避免两套脚本各自维护路径替换逻辑。
@@ -8,7 +8,7 @@
 #
 # 退出码：
 #   0 表示是 root；否则打印提示并以 1 退出。
-snapsync_require_root() {
+nasphotosync_require_root() {
     if [ "$EUID" -ne 0 ]; then
         echo "错误：此脚本需要 root 权限运行"
         echo "请使用 sudo 运行：sudo $0"
@@ -25,7 +25,7 @@ snapsync_require_root() {
 #   RUN_USER  - 运行用户
 #   RUN_HOME  - 用户主目录
 #   RUN_GROUP - 用户主组
-snapsync_resolve_run_user() {
+nasphotosync_resolve_run_user() {
     RUN_USER="${SUDO_USER:-}"
     if [ -z "$RUN_USER" ] || [ "$RUN_USER" = "root" ]; then
         echo "错误：请以普通用户身份通过 sudo 运行，而不是直接以 root 登录运行"
@@ -53,7 +53,7 @@ snapsync_resolve_run_user() {
 #   $1 模板路径
 #   $2 目标路径
 #   $3 项目根目录
-snapsync_render_unit() {
+nasphotosync_render_unit() {
     local source="$1"
     local destination="$2"
     local project_dir="$3"

@@ -6,9 +6,9 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
-from snapsync.core.results import SyncResult, SyncStatus
-from snapsync.platforms.feedback import Feedback
-from snapsync.platforms.notify import Notification
+from nas_photosync.core.results import SyncResult, SyncStatus
+from nas_photosync.platforms.feedback import Feedback
+from nas_photosync.platforms.notify import Notification
 
 
 def make_feedback(**kwargs) -> tuple[Feedback, MagicMock, MagicMock]:
@@ -20,7 +20,7 @@ def make_feedback(**kwargs) -> tuple[Feedback, MagicMock, MagicMock]:
         "notifier": notifier,
         "notify_no_photos": True,
         "show_mount_point": True,
-        "log_path": "/tmp/snapsync.log",
+        "log_path": "/tmp/nasphotosync.log",
     }
     options.update(kwargs)
     return Feedback(**options), sound, notifier
@@ -57,7 +57,7 @@ class TestLifecycleNotifications:
         feedback.notify_started(tmp_path)
 
         notification = sent_notification(notifier)
-        assert notification.title == "SnapSync：开始同步"
+        assert notification.title == "NAS PhotoSync：开始同步"
         assert "正在扫描并上传" in notification.body
         assert f"挂载点: {tmp_path}" in notification.body
 
@@ -73,7 +73,7 @@ class TestLifecycleNotifications:
         feedback.notify_ejected(tmp_path)
 
         notification = sent_notification(notifier)
-        assert notification.title == "SnapSync：SD 卡已自动卸载"
+        assert notification.title == "NAS PhotoSync：SD 卡已自动卸载"
         assert "storage.eject_after_sync" in notification.body
         assert "--no-eject" in notification.body
         assert f"挂载点: {tmp_path}" in notification.body
@@ -106,7 +106,7 @@ class TestNotifyResult:
         feedback.notify_result(result)
 
         notification = sent_notification(notifier)
-        assert notification.title == "SnapSync：同步完成"
+        assert notification.title == "NAS PhotoSync：同步完成"
         assert "已上传 42 张照片" in notification.body
         assert f"挂载点: {tmp_path}" in notification.body
         assert notification.urgency == "normal"
@@ -128,7 +128,7 @@ class TestNotifyResult:
         feedback.notify_result(result)
 
         notification = sent_notification(notifier)
-        assert notification.title == "SnapSync：没有新照片"
+        assert notification.title == "NAS PhotoSync：没有新照片"
         assert "SD 卡中没有照片" in notification.body
 
     def test_failure_is_critical(self):
@@ -144,10 +144,10 @@ class TestNotifyResult:
         feedback.notify_result(result)
 
         notification = sent_notification(notifier)
-        assert notification.title == "SnapSync：同步失败"
+        assert notification.title == "NAS PhotoSync：同步失败"
         assert "上传失败 2 张照片" in notification.body
         assert "已上传 3 张" in notification.body
-        assert "日志: /tmp/snapsync.log" in notification.body
+        assert "日志: /tmp/nasphotosync.log" in notification.body
         assert notification.urgency == "critical"
 
     def test_benign_result_is_not_notified(self):
@@ -175,7 +175,7 @@ class TestNotifyResult:
         feedback.notify_result(result, dry_run=True)
 
         notification = sent_notification(notifier)
-        assert notification.title == "SnapSync：[dry-run] 扫描完成"
+        assert notification.title == "NAS PhotoSync：[dry-run] 扫描完成"
         assert "trusted=10" in notification.body
 
     def test_mount_point_can_be_hidden(self, tmp_path):

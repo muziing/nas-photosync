@@ -9,7 +9,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-SRC_ROOT = Path(__file__).resolve().parents[1] / "src" / "snapsync"
+SRC_ROOT = Path(__file__).resolve().parents[1] / "src" / "nas_photosync"
 
 
 def _package_imports() -> dict[str, set[str]]:
@@ -33,9 +33,9 @@ def _package_imports() -> dict[str, set[str]]:
             else:
                 continue
             for module in modules:
-                if not module.startswith("snapsync"):
+                if not module.startswith("nas_photosync"):
                     continue
-                target = "<root>" if module == "snapsync" else module.split(".")[1]
+                target = "<root>" if module == "nas_photosync" else module.split(".")[1]
                 if target != package:
                     dependencies.add(target)
     return graph

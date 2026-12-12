@@ -5,7 +5,7 @@
 
 - SD 卡：真实 ``DCIM`` 目录、真实照片文件，走真实的容量检测、扫描、哈希与
   EXIF 读取流程；
-- NAS：把 :class:`snapsync.remote.LocalBackend` 作为账本后端，并在上传边界
+- NAS：把 :class:`nas_photosync.remote.LocalBackend` 作为账本后端，并在上传边界
   把文件复制到临时“NAS 目录”，避免访问网络；
 - 操作系统命令：只替换 OpenSSH 命令检查，测试不依赖真实 OpenSSH 与 NAS。
 
@@ -24,15 +24,15 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-import snapsync.app.runtime as runtime_module
-import snapsync.app.watch as watch
-import snapsync.cli as cli
-import snapsync.platforms.mounts as mounts
-from snapsync.app.config import Config
-from snapsync.cli.commands.ledger import cmd_status
-from snapsync.device.detector import SDCardDetector
-from snapsync.remote import LocalBackend
-from snapsync.storage.ledger_store import LedgerStore
+import nas_photosync.app.runtime as runtime_module
+import nas_photosync.app.watch as watch
+import nas_photosync.cli as cli
+import nas_photosync.platforms.mounts as mounts
+from nas_photosync.app.config import Config
+from nas_photosync.cli.commands.ledger import cmd_status
+from nas_photosync.device.detector import SDCardDetector
+from nas_photosync.remote import LocalBackend
+from nas_photosync.storage.ledger_store import LedgerStore
 
 
 class FakeClock:
@@ -144,7 +144,7 @@ def integration_env(tmp_path, monkeypatch):
     )
     config._config["storage"] = {"eject_after_sync": "auto"}
     config._config["database"]["path"] = str(tmp_path / "cache.db")
-    config._config["logging"]["file"] = str(tmp_path / "logs" / "snapsync.log")
+    config._config["logging"]["file"] = str(tmp_path / "logs" / "nasphotosync.log")
     config._config["logging"]["level"] = "INFO"
     config._config["sound"]["mode"] = "off"
     config._config["notifications"]["mode"] = "off"
@@ -342,7 +342,7 @@ class TestWatchIntegration:
         monkeypatch.setattr(watch, "_sleep", clock.sleep)
         # 测试机可能插着真实 SD 卡；显式隔离候选挂载点，避免依赖宿主机状态
         monkeypatch.setattr(watch, "list_candidate_mounts", lambda: [])
-        with patch("snapsync.app.watch.run") as run_mock:
+        with patch("nas_photosync.app.watch.run") as run_mock:
             assert watch.watch_once(integration_env["config"], timeout=5) == 3
         run_mock.assert_not_called()
         assert clock.sleeps
@@ -418,7 +418,7 @@ class TestWatchIntegration:
         assert started.wait(2.0), "watch 未进入等待状态"
 
         monkeypatch.setattr(
-            "snapsync.cli.commands.ledger.build_runtime",
+            "nas_photosync.cli.commands.ledger.build_runtime",
             lambda _config: _FakeRuntime(),
         )
         status_started = time.monotonic()

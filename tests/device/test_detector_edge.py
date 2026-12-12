@@ -10,8 +10,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-import snapsync.device.detector as detector_module
-from snapsync.device.detector import SDCardDetector
+import nas_photosync.device.detector as detector_module
+from nas_photosync.device.detector import SDCardDetector
 
 
 class TestDetectorEdgeCases:

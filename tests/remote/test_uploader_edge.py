@@ -9,9 +9,9 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from snapsync.media.scanner import PhotoFile
-from snapsync.remote import SSHConfig
-from snapsync.remote.uploader import NASUploader
+from nas_photosync.media.scanner import PhotoFile
+from nas_photosync.remote import SSHConfig
+from nas_photosync.remote.uploader import NASUploader
 
 
 class TestUploaderEdgeCases:
@@ -150,7 +150,7 @@ class TestUploaderInternalBranches:
     def test_check_known_host_delegates(self, uploader):
         """check_known_host 委托给 SSHConfig"""
         with patch(
-            "snapsync.remote.SSHConfig.check_known_host",
+            "nas_photosync.remote.SSHConfig.check_known_host",
             return_value=True,
         ) as check:
             assert uploader.check_known_host() is True

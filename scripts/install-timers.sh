@@ -1,9 +1,9 @@
 #!/bin/bash
-# SnapSync 定时维护任务安装脚本
+# NAS PhotoSync 定时维护任务安装脚本
 #
 # 安装并启用两个 systemd timer：
-#   - snapsync-reconcile.timer：每天 03:00 执行 reconcile
-#   - snapsync-audit.timer：每周一 04:00 执行 audit --hash
+#   - nas-photosync-reconcile.timer：每天 03:00 执行 reconcile
+#   - nas-photosync-audit.timer：每周一 04:00 执行 audit --hash
 #
 # 定时任务与插卡同步共用本地 flock：
 #   - 插卡同步遇到其他任务时快速失败；
@@ -17,21 +17,21 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 UNIT_DIR="/etc/systemd/system"
 
-RECONCILE_SERVICE="snapsync-reconcile.service"
-RECONCILE_TIMER="snapsync-reconcile.timer"
-AUDIT_SERVICE="snapsync-audit.service"
-AUDIT_TIMER="snapsync-audit.timer"
+RECONCILE_SERVICE="nas-photosync-reconcile.service"
+RECONCILE_TIMER="nas-photosync-reconcile.timer"
+AUDIT_SERVICE="nas-photosync-audit.service"
+AUDIT_TIMER="nas-photosync-audit.timer"
 
 # shellcheck source=scripts/_install-common.sh
 source "$SCRIPT_DIR/_install-common.sh"
 
 echo "=========================================="
-echo "SnapSync 定时维护任务安装程序"
+echo "NAS PhotoSync 定时维护任务安装程序"
 echo "=========================================="
 echo
 
-snapsync_require_root
-snapsync_resolve_run_user
+nasphotosync_require_root
+nasphotosync_resolve_run_user
 
 VENV_PY="$PROJECT_DIR/.venv/bin/python"
 
@@ -57,7 +57,7 @@ install_unit() {
     local source="$1"
     local name
     name="$(basename "$source")"
-    snapsync_render_unit "$source" "$UNIT_DIR/$name" "$PROJECT_DIR"
+    nasphotosync_render_unit "$source" "$UNIT_DIR/$name" "$PROJECT_DIR"
     echo "  ✓ 已安装 $UNIT_DIR/$name"
 }
 
@@ -86,7 +86,7 @@ echo
 echo "运行用户: $RUN_USER ($RUN_HOME)"
 echo
 echo "当前定时器状态："
-systemctl list-timers --all 'snapsync-*' --no-pager || true
+systemctl list-timers --all 'nas-photosync-*' --no-pager || true
 echo
 echo "手动触发一次对账："
 echo "  sudo systemctl start $RECONCILE_SERVICE"

@@ -7,11 +7,11 @@ from __future__ import annotations
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from snapsync.media.scanner import PhotoFile
-from snapsync.platforms.cardid import CardIdentity
-from snapsync.storage.manifest import CardRecord, ManifestEntry
-from snapsync.sync.fastskip import FastSkipPlan, TrustedMatch
-from snapsync.sync.manifest_sync import (
+from nas_photosync.media.scanner import PhotoFile
+from nas_photosync.platforms.cardid import CardIdentity
+from nas_photosync.storage.manifest import CardRecord, ManifestEntry
+from nas_photosync.sync.fastskip import FastSkipPlan, TrustedMatch
+from nas_photosync.sync.manifest_sync import (
     _card_capacity_mismatch,
     _ensure_card_record,
     _is_full_hash_overdue,
@@ -88,7 +88,7 @@ class TestManifestWriters:
         assert _open_manifest(manifest_path, create=False) is None
 
         with patch(
-            "snapsync.sync.manifest_sync.ManifestStore",
+            "nas_photosync.sync.manifest_sync.ManifestStore",
             side_effect=RuntimeError("cannot open"),
         ):
             with caplog.at_level(logging.ERROR):

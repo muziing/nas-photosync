@@ -6,9 +6,9 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-import snapsync.platforms.disk as disk_module
-from snapsync.media.scanner import PhotoFile
-from snapsync.sync.cache import CachedPhoto, LocalCache, StorageInfo
+import nas_photosync.platforms.disk as disk_module
+from nas_photosync.media.scanner import PhotoFile
+from nas_photosync.sync.cache import CachedPhoto, LocalCache, StorageInfo
 
 
 class TestLocalCache:

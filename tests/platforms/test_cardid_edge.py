@@ -15,8 +15,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-import snapsync.platforms.cardid as cardid
-from snapsync.platforms.cardid import (
+import nas_photosync.platforms.cardid as cardid
+from nas_photosync.platforms.cardid import (
     CardIdentity,
     _read_total_bytes,
     _run_command,
@@ -37,7 +37,9 @@ class TestRunCommand:
     def test_returns_stripped_stdout(self):
         """成功时返回去除首尾空白的 stdout"""
         result = MagicMock(returncode=0, stdout="  value\n", stderr="")
-        with patch("snapsync.platforms.cardid.subprocess.run", return_value=result):
+        with patch(
+            "nas_photosync.platforms.cardid.subprocess.run", return_value=result
+        ):
             assert _run_command(["findmnt"]) == "value"
 
     def test_os_error_returns_none(self, caplog):
@@ -45,7 +47,7 @@ class TestRunCommand:
         import logging
 
         with patch(
-            "snapsync.platforms.cardid.subprocess.run",
+            "nas_photosync.platforms.cardid.subprocess.run",
             side_effect=OSError("not found"),
         ):
             with caplog.at_level(logging.DEBUG):
@@ -58,7 +60,9 @@ class TestRunCommand:
         import logging
 
         result = MagicMock(returncode=1, stdout="", stderr="  failed\n")
-        with patch("snapsync.platforms.cardid.subprocess.run", return_value=result):
+        with patch(
+            "nas_photosync.platforms.cardid.subprocess.run", return_value=result
+        ):
             with caplog.at_level(logging.DEBUG):
                 assert _run_command(["blkid"]) is None
 
@@ -67,7 +71,7 @@ class TestRunCommand:
     def test_subprocess_error_returns_none(self):
         """subprocess 自身异常同样安全降级"""
         with patch(
-            "snapsync.platforms.cardid.subprocess.run",
+            "nas_photosync.platforms.cardid.subprocess.run",
             side_effect=subprocess.SubprocessError("boom"),
         ):
             assert _run_command(["findmnt"]) is None
@@ -79,7 +83,7 @@ class TestReadTotalBytes:
     def test_returns_total(self, tmp_path):
         usage = MagicMock(total=1024)
         with patch(
-            "snapsync.platforms.cardid.shutil.disk_usage",
+            "nas_photosync.platforms.cardid.shutil.disk_usage",
             return_value=usage,
         ):
             assert _read_total_bytes(tmp_path) == 1024
@@ -88,7 +92,7 @@ class TestReadTotalBytes:
         import logging
 
         with patch(
-            "snapsync.platforms.cardid.shutil.disk_usage",
+            "nas_photosync.platforms.cardid.shutil.disk_usage",
             side_effect=OSError("denied"),
         ):
             with caplog.at_level(logging.DEBUG):
@@ -231,9 +235,9 @@ class TestLinuxEdgeBranches:
             return None
 
         with (
-            patch("snapsync.platforms.cardid._run_command", side_effect=fake_run),
+            patch("nas_photosync.platforms.cardid._run_command", side_effect=fake_run),
             patch(
-                "snapsync.platforms.cardid.shutil.disk_usage",
+                "nas_photosync.platforms.cardid.shutil.disk_usage",
                 return_value=MagicMock(total=1024),
             ),
         ):

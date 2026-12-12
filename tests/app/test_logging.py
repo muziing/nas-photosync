@@ -7,8 +7,8 @@ from __future__ import annotations
 import logging
 from logging.handlers import RotatingFileHandler
 
-from snapsync.app.config import Config
-from snapsync.app.logging import setup_logging
+from nas_photosync.app.config import Config
+from nas_photosync.app.logging import setup_logging
 
 
 class TestSetupLogging:

@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from snapsync.media.scanner import PhotoFile, PhotoScanner
+from nas_photosync.media.scanner import PhotoFile, PhotoScanner
 
 
 class TestPhotoScanner:
@@ -671,5 +671,7 @@ class TestScanDirectoryError:
         """目录读取失败时返回空列表，不抛出异常"""
         scanner = PhotoScanner()
 
-        with patch("snapsync.media.scanner.os.scandir", side_effect=OSError("denied")):
+        with patch(
+            "nas_photosync.media.scanner.os.scandir", side_effect=OSError("denied")
+        ):
             assert scanner.scan_directory(tmp_path) == []

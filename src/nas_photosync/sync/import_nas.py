@@ -1,0 +1,219 @@
+"""
+NAS 已有照片迁移
+
+扫描 NAS 上已有照片，生成 adopted 账本事件。该流程需要媒体重命名、
+时区推断与远程后端，放在 ``sync`` 层做编排，避免 ``ledger`` 反向依赖
+``media``。
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import posixpath
+import shlex
+from datetime import UTC, datetime
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from nas_photosync.core.events import (
+    EVENT_ADOPTED,
+    STATE_PROCESSED,
+    LedgerEvent,
+    utc_now_iso,
+)
+from nas_photosync.ledger.client import LedgerClient
+from nas_photosync.media.renamer import original_filename
+from nas_photosync.media.timezone import TimezoneResolver
+from nas_photosync.remote import RemoteBackend
+from nas_photosync.storage.ledger_store import LedgerStore
+
+logger = logging.getLogger(__name__)
+
+
+def _parse_exif_datetime(value: str | None) -> datetime | None:
+    """解析 exiftool 的日期字符串（不含时区部分）"""
+    if not value:
+        return None
+    text = value.strip()
+    # exiftool 可能返回 "2026:11:21 15:27:40+08:00"
+    for fmt in ("%Y:%m:%d %H:%M:%S", "%Y-%m-%d %H:%M:%S"):
+        try:
+            return datetime.strptime(text[:19], fmt)
+        except ValueError:
+            continue
+    return None
+
+
+def _parse_file_modify_date(value: str | None) -> datetime | None:
+    """解析 exiftool 的 FileModifyDate（可能带时区）"""
+    if not value:
+        return None
+    text = value.strip()
+    for fmt in (
+        "%Y:%m:%d %H:%M:%S%z",
+        "%Y:%m:%d %H:%M:%S",
+    ):
+        try:
+            return datetime.strptime(text, fmt)
+        except ValueError:
+            continue
+    return None
+
+
+def import_from_nas(
+    backend: RemoteBackend,
+    client: LedgerClient,
+    store: LedgerStore,
+    photo_root: str,
+    default_timezone: str,
+    host_id: str,
+) -> dict[str, int]:
+    """
+    扫描 NAS 上已有照片，生成 adopted 账本事件
+
+    需要 NAS 上存在 ``sha256sum`` 和 ``exiftool``。
+
+    Args:
+        backend: 远程后端
+        client: 账本客户端
+        store: 本地缓存
+        photo_root: 照片根目录（CAMERA_PHOTOS）
+        default_timezone: 默认时区
+        host_id: 导入主机 ID
+
+    Returns:
+        统计信息
+    """
+    logger.info("开始扫描 NAS 照片: %s", photo_root)
+    hashes = backend.hash_files(photo_root)
+    logger.info("SHA-256 完成: %s 个文件", len(hashes))
+
+    exiftool_cmd = (
+        "exiftool -j -n "
+        "-DateTimeOriginal -CreateDate -ModifyDate -FileModifyDate "
+        "-GPSLatitude -GPSLongitude -FileSize -r "
+        f"{shlex.quote(photo_root)}"
+    )
+    logger.info("读取 EXIF: %s", photo_root)
+    exif_output = backend.run_shell(exiftool_cmd, timeout=1800)
+    exif_entries = json.loads(exif_output or "[]")
+    exif_by_relative: dict[str, dict[str, Any]] = {}
+    for entry in exif_entries:
+        source = str(entry.get("SourceFile", ""))
+        if not source:
+            continue
+        relative = posixpath.relpath(source, photo_root)
+        exif_by_relative[relative] = entry
+
+    # 第一轮：准备照片日期，供时区批量推断
+    resolver = TimezoneResolver(default_timezone=default_timezone)
+    prepared: list[dict[str, Any]] = []
+    for index, (relative, content_hash) in enumerate(sorted(hashes.items())):
+        entry = exif_by_relative.get(relative, {})
+        exif_dt = (
+            _parse_exif_datetime(entry.get("DateTimeOriginal"))
+            or _parse_exif_datetime(entry.get("CreateDate"))
+            or _parse_exif_datetime(entry.get("ModifyDate"))
+        )
+        file_dt = _parse_file_modify_date(entry.get("FileModifyDate"))
+        if exif_dt is not None:
+            photo_date = exif_dt
+            time_source = "exif"
+        elif file_dt is not None:
+            photo_date = file_dt.replace(tzinfo=None)
+            time_source = "mtime"
+        else:
+            photo_date = datetime.fromtimestamp(0)
+            time_source = "mtime"
+
+        prepared.append(
+            {
+                "index": index,
+                "relative": relative,
+                "hash": content_hash,
+                "exif_dt": exif_dt,
+                "photo_date": photo_date,
+                "time_source": time_source,
+                "latitude": entry.get("GPSLatitude"),
+                "longitude": entry.get("GPSLongitude"),
+                "size": int(entry.get("FileSize") or 0),
+            }
+        )
+
+    timezone_by_index = resolver.batch_resolve_timezones(
+        [
+            {
+                "index": item["index"],
+                "date": item["photo_date"],
+                "latitude": item["latitude"],
+                "longitude": item["longitude"],
+            }
+            for item in prepared
+        ]
+    )
+
+    now = utc_now_iso()
+    events: list[LedgerEvent] = []
+    for item in prepared:
+        index = int(item["index"])
+        content_hash = str(item["hash"])
+        relative = str(item["relative"])
+        timezone = timezone_by_index[index]
+        exif_dt = item["exif_dt"]
+        time_source = str(item["time_source"])
+        photo_date = item["photo_date"]
+
+        if exif_dt is not None:
+            local_dt = exif_dt.replace(tzinfo=ZoneInfo(timezone))
+            exif_time = exif_dt.isoformat()
+        else:
+            local_dt = photo_date.replace(tzinfo=ZoneInfo(timezone))
+            exif_time = None
+        taken_at = (
+            local_dt.astimezone(UTC)
+            .isoformat(timespec="seconds")
+            .replace("+00:00", "Z")
+        )
+
+        existing = store.get_photo(content_hash)
+        if existing is None:
+            rev = 1
+        elif existing["state"] == STATE_PROCESSED:
+            rev = int(existing["rev"])
+        else:
+            rev = int(existing["rev"]) + 1
+
+        events.append(
+            LedgerEvent(
+                event=EVENT_ADOPTED,
+                hash=content_hash,
+                rev=rev,
+                host=host_id,
+                ts=now,
+                name=relative,
+                size=int(item["size"]),
+                src=original_filename(posixpath.basename(relative)),
+                exif_time=exif_time,
+                tz=timezone,
+                taken_at=taken_at,
+                time_source=time_source,
+                note="import-from-nas",
+            )
+        )
+
+    for start in range(0, len(events), client.paths.segment_max_events):
+        client.append(events[start : start + client.paths.segment_max_events])
+
+    store.mark_present(set(hashes.keys()))
+    logger.info(
+        "迁移完成: %s 个哈希，%s 个事件",
+        len(hashes),
+        len(events),
+    )
+    return {
+        "hashes": len(hashes),
+        "events": len(events),
+        "segments": (len(events) + client.paths.segment_max_events - 1)
+        // client.paths.segment_max_events,
+    }

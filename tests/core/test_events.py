@@ -8,7 +8,7 @@ import hashlib
 
 import pytest
 
-from snapsync.core.events import (
+from nas_photosync.core.events import (
     EVENT_FORGOTTEN,
     EVENT_UPLOADED,
     LedgerEvent,

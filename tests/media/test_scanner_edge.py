@@ -6,8 +6,8 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
-import snapsync.media.scanner as scanner_module
-from snapsync.media.scanner import PhotoFile, PhotoScanner
+import nas_photosync.media.scanner as scanner_module
+from nas_photosync.media.scanner import PhotoFile, PhotoScanner
 
 
 class _FakeScandir:
@@ -169,7 +169,7 @@ class TestScannerEdgeBranches:
         """read_exif_datetime 委托给 exif 模块"""
         path = tmp_path / "a.JPG"
         with patch(
-            "snapsync.media.scanner.exif.read_exif_datetime",
+            "nas_photosync.media.scanner.exif.read_exif_datetime",
             return_value="sentinel",
         ) as read:
             assert PhotoScanner().read_exif_datetime(path) == "sentinel"

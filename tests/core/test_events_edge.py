@@ -8,7 +8,7 @@ import hashlib
 
 import pytest
 
-from snapsync.core.events import EVENT_UPLOADED, LedgerEvent, utc_now_iso
+from nas_photosync.core.events import EVENT_UPLOADED, LedgerEvent, utc_now_iso
 
 
 def h(value: str = "a") -> str:

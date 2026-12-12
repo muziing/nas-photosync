@@ -12,8 +12,8 @@ from unittest.mock import patch
 
 import pytest
 
-import snapsync.remote as remote_module
-from snapsync.remote import LocalBackend, SSHConfig
+import nas_photosync.remote as remote_module
+from nas_photosync.remote import LocalBackend, SSHConfig
 
 
 class TestSSHConfig:
@@ -134,7 +134,7 @@ class TestSSHConfig:
             username="user",
             key_path="~/.ssh/id_ed25519",
         )
-        expected = str(Path("/custom/tmp") / "snapsync-ssh-%r@%h:%p")
+        expected = str(Path("/custom/tmp") / "nas-photosync-ssh-%r@%h:%p")
         assert config.control_path == expected
 
     def test_check_known_host_ssh_keygen_missing(self, caplog):
