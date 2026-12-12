@@ -34,14 +34,7 @@ EN_USER_DOCS_DIR = USER_DOCS_DIR / "en"
 # 尚未完成英文翻译的中文文档（仓库根目录相对路径）。
 # 每完成一篇翻译就从这里删除对应条目，全部完成时该集合应为空；
 # 若因改名而出现失效条目，检查会失败并提示清理。
-PENDING_EN_TRANSLATIONS: frozenset[str] = frozenset(
-    {
-        "docs/user/README.md",
-        "docs/user/ledger-and-recovery.md",
-        "docs/user/supported-cards.md",
-        "docs/user/troubleshooting.md",
-    }
-)
+PENDING_EN_TRANSLATIONS: frozenset[str] = frozenset()
 
 # Markdown 行内链接：[文字](目标 "可选标题")
 LINK_RE = re.compile(r"\[[^\]]*\]\((?P<target>[^)\s]+)(?:\s+\"[^\"]*\")?\)")

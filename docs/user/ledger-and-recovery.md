@@ -5,6 +5,8 @@
 > 适用平台：Linux / Windows
 > 最后更新：2026-12-12
 
+**简体中文** | [English](en/ledger-and-recovery.md)
+
 本文解释 NAS PhotoSync 如何判断「这张照片是否已经处理过」，以及删除、恢复、
 对账、审计和定时维护的操作方式。数据模型的完整设计见
 [`../dev/design/ledger-design.md`](../dev/design/ledger-design.md)。
