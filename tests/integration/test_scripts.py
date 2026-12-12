@@ -63,6 +63,8 @@ def _run(
         command,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
         cwd=str(cwd) if cwd is not None else None,
         env=env,
@@ -259,9 +261,9 @@ def test_windows_config_template(tmp_path: Path) -> None:
         "__NAS_HOST__": "nas.example.test",
         "__NAS_PORT__": "22",
         "__NAS_USER__": "tester",
-        "__KEY_PATH__": str(tmp_path / "id_ed25519"),
-        "__KNOWN_HOSTS__": str(tmp_path / "known_hosts"),
-        "__TEST_ROOT__": str(tmp_path / "test-root"),
+        "__KEY_PATH__": (tmp_path / "id_ed25519").as_posix(),
+        "__KNOWN_HOSTS__": (tmp_path / "known_hosts").as_posix(),
+        "__TEST_ROOT__": (tmp_path / "test-root").as_posix(),
         "__REMOTE_ROOT__": "/volume1/.nas-photosync/win-e2e",
     }
     for key, value in replacements.items():

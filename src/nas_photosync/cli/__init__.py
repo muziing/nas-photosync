@@ -13,6 +13,15 @@ from nas_photosync.cli.parser import build_parser
 
 def main(argv: list[str] | None = None) -> int:
     """CLI 入口"""
+    # Windows 旧版控制台可能使用 cp1252；中文帮助输出不应因此抛异常。
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(errors="replace")
+            except OSError, ValueError:
+                pass
+
     args_list = list(sys.argv[1:] if argv is None else argv)
 
     parser = build_parser()

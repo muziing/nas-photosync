@@ -52,6 +52,15 @@ def main(argv: list[str] | None = None) -> int:
     Returns:
         ``0`` 表示全部覆盖；``1`` 表示存在缺失
     """
+    # Windows 旧版控制台可能使用 cp1252；中文结果输出不应因此抛异常。
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(errors="replace")
+            except OSError, ValueError:
+                pass
+
     args = list(sys.argv[1:] if argv is None else argv)
     targets = (
         [Path(item) for item in args]

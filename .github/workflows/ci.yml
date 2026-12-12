@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # Windows runner 默认可能使用 cp1252，统一使用 UTF-8 输出中文日志
+  PYTHONUTF8: "1"
+
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
