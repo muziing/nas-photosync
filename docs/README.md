@@ -15,6 +15,7 @@
 | 角色 | 入口 | 说明 |
 |---|---|---|
 | 软件用户 | [`user/README.md`](user/README.md) | 安装、配置、日常使用、账本恢复、排障 |
+| English readers | [`../README.en.md`](../README.en.md) | 项目门面英文版；用户文档英文镜像正在补充 |
 | 开发者 / 维护者 | [`dev/README.md`](dev/README.md) | 开发环境、架构、设计、测试、构建、进度 |
 | 只想快速了解项目 | [`../README.md`](../README.md) | 项目简介、平台选择、快速开始 |
 

@@ -1,0 +1,211 @@
+# NAS PhotoSync
+
+[![CI](https://github.com/muziing/nas-photosync/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/muziing/nas-photosync/actions/workflows/ci.yml)
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/license/GPL--3.0--or--later-blue.svg)](LICENSE)
+![Python](https://img.shields.io/badge/python-3.14%2B-blue)
+
+[简体中文](README.md) | **English**
+
+> **Status: early 0.1.0 release.** Verified on real Linux and Windows machines;
+> configuration fields and the command line may still change before the stable
+> release.
+
+Automatically sync photos from camera SD cards to a NAS.
+
+When a camera card is inserted, NAS PhotoSync identifies the card by its content,
+picks out new photos, uploads them to the NAS, and maintains an append-only
+ledger on the NAS so nothing is uploaded twice. It does not depend on any
+specific card reader model: built-in SD slots and any USB card reader work.
+
+---
+
+## Features
+
+- **Automatic triggering**: on Linux, udev detects candidate volumes and the
+  program decides whether it is a camera card based on its content
+- **Local `watch` mode**: works without udev; waits for a camera card, syncs
+  once, then exits — suitable for Linux desktops and Windows
+- **Content-based identity**: SHA-256 identifies photo content precisely, so
+  duplicates are never uploaded twice
+- **Fast skip**: skips photos already uploaded based on the local card manifest
+  and ledger metadata, avoiding a full re-read of the SD card
+- **Append-only NAS ledger**: deleting photos on the NAS does not cause them to
+  be re-uploaded on the next insert; restore explicitly when needed
+- **Rebuildable cache**: the local SQLite database is only a cache and can be
+  rebuilt from the NAS ledger at any time
+- **Any card reader**: no dependency on a USB card reader model; built-in SD
+  slots and USB readers both work
+- **Local cache acceleration**: new photos are copied to a local SSD first, then
+  uploaded to the NAS in batches
+- **Safe uploads**: temporary file plus rename, so an interrupted transfer never
+  leaves a corrupt file; resumable uploads are supported
+- **Sound and notifications**: plays a chime and sends a desktop notification on
+  desktops; falls back to the PC speaker when no desktop session is available
+- **Scheduled maintenance**: daily reconciliation and weekly full-hash audits,
+  serialized with insert-triggered syncs through a local lock
+
+---
+
+## Choose your setup
+
+| Your environment | Recommended approach | Prerequisites | Install guide |
+|---|---|---|---|
+| Linux desktop | udev auto-trigger, or manual `watch` | systemd; udev mode needs a logged-in session with automount | [`docs/user/install-linux-desktop.md`](docs/user/install-linux-desktop.md) |
+| Headless Linux server | udev + system-level mount | `/etc/fstab` or a systemd mount unit; no desktop session | [`docs/user/install-linux-headless.md`](docs/user/install-linux-headless.md) |
+| Windows desktop | Local `watch`, single run | Python, uv, OpenSSH Client | [`docs/user/install-windows.md`](docs/user/install-windows.md) |
+
+All three approaches require a prepared NAS and SSH setup first:
+[`docs/user/install-nas.md`](docs/user/install-nas.md).
+
+---
+
+## Quick start
+
+The current version runs from source and requires:
+
+- Python 3.14 or newer
+- [uv](https://docs.astral.sh/uv/)
+- OpenSSH Client (`ssh`, `sftp`, `ssh-keygen`)
+
+```bash
+git clone https://github.com/muziing/nas-photosync.git
+cd nas-photosync
+uv sync
+uv run nasphotosync watch
+```
+
+The first run generates `~/.config/nas-photosync/config.yaml`. At minimum, fill
+in the NAS address, username, private key and photo directory:
+
+```yaml
+nas:
+  host: "192.168.1.10"
+  port: 22
+  username: "photos"
+  key_path: "~/.ssh/id_ed25519"
+  remote_path: "/volume1/Photos"
+  known_hosts: "~/.ssh/known_hosts"
+
+ledger:
+  remote_path: "/volume1/.nas-photosync/ledger"
+```
+
+Then insert a camera card:
+
+```bash
+# Read-only diagnostics, no NAS access
+uv run nasphotosync inspect
+
+# Wait for one card, sync once, then exit
+uv run nasphotosync watch
+```
+
+See [`docs/user/configuration.md`](docs/user/configuration.md) for the complete
+set of configuration fields.
+
+---
+
+## How it works
+
+```text
+camera card inserted → identify card content → scan file list
+                     → skip uploaded photos → hash new photos with SHA-256
+                     → local cache (optional) → upload to NAS
+                     → write ledger → chime/notification → unmount by policy
+```
+
+From the user's point of view there are only three steps: insert the card, wait
+for the upload, then hear the chime or see the notification. Mount point
+resolution, fast skip, caching and ledger internals are covered in the
+developer documentation.
+
+---
+
+## Platform and capability status
+
+| Capability | Status |
+|---|---|
+| Linux desktop: built-in / USB card reader | ✅ Verified on real hardware |
+| Linux desktop: udev auto-trigger, sound and notifications | ✅ Verified on real hardware |
+| Headless Linux: udev + system-level mount | ✅ Verified on real hardware |
+| Windows: `watch`, built-in/USB card reader | ✅ Verified on real hardware (2026-12-11) |
+| Windows: balloon fallback when Toast is unavailable | ✅ Verified on real hardware |
+| Real RAW-only cards | ⏳ Pending real-hardware verification (mixed JPG+NEF passed) |
+| Multiple camera cards inserted at once | ⏳ Pending real-hardware verification |
+| Multi-card queue | ❌ Not implemented in the current version |
+
+The statuses above describe what the current version actually does; they are not
+a roadmap. Acceptance records for each capability live in the corresponding
+design documents and the Windows test plan.
+
+---
+
+## Current limitations
+
+The following describes the actual behavior of the current version only and does
+not imply future support:
+
+- **Single card**: no multi-card queue or concurrency; while a job is running,
+  new ones are skipped;
+- **No PTP/MTP**: only readers mounted as disks are supported;
+- **Windows supports `watch` only**: no auto-trigger, no auto-unmount, no
+  start on boot;
+- **No graphical interface**: used through the command line, systemd and
+  desktop notifications;
+- **No standalone package**: run from source for now, which requires Python and
+  uv.
+
+---
+
+## Documentation
+
+### User documentation
+
+> English translations are being added under `docs/user/en/`. Until they are
+> complete, the Chinese pages are authoritative.
+
+| Document | Contents |
+|---|---|
+| [`docs/user/README.md`](docs/user/README.md) | User entry point, scenario selection, glossary |
+| [`docs/user/install-nas.md`](docs/user/install-nas.md) | NAS, SSH keys and `known_hosts` |
+| [`docs/user/install-linux-desktop.md`](docs/user/install-linux-desktop.md) | Linux desktop install and usage |
+| [`docs/user/install-linux-headless.md`](docs/user/install-linux-headless.md) | Headless Linux install and usage |
+| [`docs/user/install-windows.md`](docs/user/install-windows.md) | Windows install and usage |
+| [`docs/user/configuration.md`](docs/user/configuration.md) | Configuration field reference |
+| [`docs/user/commands.md`](docs/user/commands.md) | Commands, options and exit codes |
+| [`docs/user/daily-use.md`](docs/user/daily-use.md) | Daily use, fast skip, logs, unmounting |
+| [`docs/user/notifications.md`](docs/user/notifications.md) | Sound and desktop notifications |
+| [`docs/user/ledger-and-recovery.md`](docs/user/ledger-and-recovery.md) | Ledger, cache, recovery, scheduled maintenance |
+| [`docs/user/supported-cards.md`](docs/user/supported-cards.md) | Which cards are accepted or rejected |
+| [`docs/user/troubleshooting.md`](docs/user/troubleshooting.md) | Troubleshooting and FAQ |
+
+### Developer documentation
+
+Developer documentation is currently available in Chinese only.
+
+| Document | Contents |
+|---|---|
+| [`docs/dev/README.md`](docs/dev/README.md) | Developer entry point, reading order, doc conventions |
+| [`docs/dev/development.md`](docs/dev/development.md) | Development environment, code structure, extending, testing, building |
+| [`docs/dev/architecture.md`](docs/dev/architecture.md) | Package structure and dependency direction |
+| [`docs/dev/design/`](docs/dev/design/) | Ledger, fast skip, card detection, `watch`, notification designs |
+| [`docs/dev/test-plans/windows-test-plan.md`](docs/dev/test-plans/windows-test-plan.md) | Windows acceptance on real hardware |
+| [`docs/README.md`](docs/README.md) | Global documentation index and single sources of truth |
+
+---
+
+## Contributing
+
+- Development setup, quality gates, code style and commit conventions:
+  [`CONTRIBUTING.md`](CONTRIBUTING.md) (Chinese only for now);
+- Security issues and vulnerability disclosure: [`SECURITY.md`](SECURITY.md)
+  (Chinese only for now);
+- Before committing, make sure no real NAS addresses, private keys,
+  `known_hosts` entries, photos or ledger data end up in the repository.
+
+---
+
+## License
+
+Released under the **GNU General Public License v3.0 or later**
+(GPL-3.0-or-later). See [`LICENSE`](LICENSE) for the full terms.
