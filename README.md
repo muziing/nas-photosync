@@ -4,6 +4,8 @@
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
 ![Python](https://img.shields.io/badge/python-3.14%2B-blue)
 
+[English](README.en.md) | **简体中文**
+
 > **状态：0.1.0 早期版本。** Linux 与 Windows 已实机验证；配置字段和命令行
 > 仍可能在正式稳定前调整。
 

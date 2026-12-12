@@ -35,7 +35,6 @@ EN_USER_DOCS_DIR = USER_DOCS_DIR / "en"
 # 若因改名而出现失效条目，检查会失败并提示清理。
 PENDING_EN_TRANSLATIONS: frozenset[str] = frozenset(
     {
-        "README.md",
         "docs/user/README.md",
         "docs/user/commands.md",
         "docs/user/configuration.md",
