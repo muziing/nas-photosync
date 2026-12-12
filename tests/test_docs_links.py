@@ -7,7 +7,8 @@
 同时检查用户文档的中英文配对：中文是唯一事实来源，英文是它的镜像翻译，
 每个已完成翻译的中文文档都必须在对应位置存在英文版本。
 
-本测试只检查链接目标是否存在，不校验外部 URL，也不校验标题锚点。
+本测试只检查链接目标是否存在，不校验外部 URL，也不校验标题锚点。英文文档按最终
+状态互相链接，尚未翻译的目标只要对应中文文档仍在待翻译清单中，就允许暂时缺失。
 """
 
 from __future__ import annotations
@@ -39,10 +40,6 @@ PENDING_EN_TRANSLATIONS: frozenset[str] = frozenset(
         "docs/user/commands.md",
         "docs/user/configuration.md",
         "docs/user/daily-use.md",
-        "docs/user/install-linux-desktop.md",
-        "docs/user/install-linux-headless.md",
-        "docs/user/install-nas.md",
-        "docs/user/install-windows.md",
         "docs/user/ledger-and-recovery.md",
         "docs/user/notifications.md",
         "docs/user/supported-cards.md",
@@ -153,6 +150,26 @@ def _bullets(items: list[str]) -> str:
     return "\n".join(f"  - {item}" for item in items)
 
 
+def _is_pending_english_target(target: Path) -> bool:
+    """
+    判断一个缺失的英文路径是否只是尚未翻译
+
+    英文文档之间按最终状态互相链接，被链接的英文版可能还没翻译出来。
+    只要它对应的中文源仍在 ``PENDING_EN_TRANSLATIONS`` 中，就允许该链接暂时
+    指向不存在的文件；待翻译清单清空后，这条规则自动失效，所有英文链接都必须
+    真实存在。
+
+    Args:
+        target: 链接解析后的绝对路径
+
+    Returns:
+        缺失但属于待翻译英文镜像时为 True
+    """
+    if target.parent != EN_USER_DOCS_DIR:
+        return False
+    return f"docs/user/{target.name}" in PENDING_EN_TRANSLATIONS
+
+
 def test_english_docs_mirror_chinese_sources() -> None:
     """已翻译的中文文档必须有英文镜像，英文镜像不得脱离中文源存在"""
     chinese = {
@@ -197,7 +214,7 @@ def test_markdown_relative_links_exist() -> None:
             if not path_part:
                 continue
             resolved = (path.parent / path_part).resolve()
-            if not resolved.exists():
+            if not resolved.exists() and not _is_pending_english_target(resolved):
                 relative_path = path.relative_to(REPO_ROOT)
                 failures.append(f"{relative_path}:{line_number}: {target}")
 

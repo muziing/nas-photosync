@@ -5,6 +5,8 @@
 > 适用平台：Windows 10 / 11 桌面
 > 最后更新：2026-12-12
 
+**简体中文** | [English](en/install-windows.md)
+
 Windows 上 NAS PhotoSync 只支持本地 `watch` 模式：
 
 - 需要先手动启动命令，再插入相机卡；

@@ -5,6 +5,8 @@
 > 适用平台：Linux / Windows
 > 最后更新：2026-12-12
 
+**简体中文** | [English](en/install-nas.md)
+
 NAS PhotoSync 通过 SSH/SFTP 访问 NAS，不要求 NAS 上安装 Python。无论使用
 Linux 桌面、Linux 无头还是 Windows，都需要先完成本页准备。
 

@@ -5,6 +5,8 @@
 > 适用平台：Linux 桌面（systemd、udisks2）
 > 最后更新：2026-12-12
 
+**简体中文** | [English](en/install-linux-desktop.md)
+
 本文覆盖 Linux 桌面上的两种运行方式：
 
 - **本地 `watch` 模式**：不需要 root，不需要 udev；启动后等待一张相机卡，同步一次后退出；
