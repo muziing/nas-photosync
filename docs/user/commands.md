@@ -5,6 +5,8 @@
 > 适用平台：Linux / Windows
 > 最后更新：2026-12-12
 
+**简体中文** | [English](en/commands.md)
+
 NAS PhotoSync 的命令入口是 `nasphotosync`。在源码目录中可以用 `uv run nasphotosync ...`
 运行，也可以在激活虚拟环境后直接运行 `nasphotosync ...`。
 
