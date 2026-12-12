@@ -5,6 +5,8 @@
 > 适用平台：Linux / Windows
 > 最后更新：2026-12-12
 
+**简体中文** | [English](en/troubleshooting.md)
+
 本页按症状组织。先做下面的快速诊断，再跳到对应章节。
 
 ---

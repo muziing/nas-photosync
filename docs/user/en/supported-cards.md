@@ -1,0 +1,156 @@
+# Which Devices Are Recognized
+
+> Document type: Usage guide
+> Status: Current
+> Platforms: Linux / Windows
+> Last updated: 2026-12-12
+
+[简体中文](../supported-cards.md) | **English**
+
+NAS PhotoSync does not depend on a card reader model; it decides whether a card
+is a camera card from its content. This page describes the detection rules, the
+devices that are accepted or rejected, and how to investigate with `inspect`.
+
+The complete rules and implementation details are in
+[`../../dev/design/card-detection-design.md`](../../dev/design/card-detection-design.md)
+(Chinese).
+
+---
+
+## 1. Detection pipeline
+
+Detection has four layers:
+
+1. `DCIM` exists at the mount point root;
+2. a DCF directory exists under `DCIM` (three digits followed by five
+   letters/digits/underscores, for example `100NIKON`);
+3. JPG/RAW media files exist in that DCF directory;
+4. strict mode additionally requires readable camera EXIF (Make / Model /
+   DateTimeOriginal).
+
+Detection only reads the card; it never modifies files and never contacts the
+NAS.
+
+---
+
+## 2. Three detection strategies
+
+| Strategy | Used by | Requirement |
+|---|---|---|
+| `strict` | udev auto-trigger | DCF media plus complete camera EXIF; RAW may downgrade |
+| `balanced` | `watch` automatic enumeration | DCF media is enough; empty camera cards with only DCF directories are allowed |
+| `manual` | Explicit `--mount-point` | `DCIM` alone is enough |
+
+`inspect` reports the result of all three strategies, which makes it easy to see
+why a card was not recognized.
+
+---
+
+## 3. Recognized devices
+
+- camera cards in built-in mmc/SD card readers;
+- camera cards in any USB card reader;
+- camera cards that follow the DCF layout and contain JPG/RAW;
+- empty camera cards with only DCF subdirectories (`balanced` / `manual`);
+- readers mounted as disks, including some that Windows reports as fixed disks
+  (specify the drive letter explicitly when necessary).
+
+Supported media extensions:
+
+| Type | Extensions |
+|---|---|
+| JPG | `.jpg`, `.jpeg`, `.jpe` |
+| RAW | `.nef`, `.nrw`, `.cr2`, `.cr3`, `.crw`, `.arw`, `.srf`, `.sr2`, `.orf`, `.rw2`, `.raw`, `.raf`, `.pef`, `.dng`, `.srw`, `.x3f`, `.3fr`, `.fff`, `.iiq`, `.mrw`, `.rwl`, `.erf`, `.mef`, `.mos`, `.kdc`, `.dcr`, `.bay` |
+
+Auxiliary files that cameras write into DCF directories (`.dat`, `.bin`, `.log`,
+`.mrk`, `.idx`, `.db`, `.xml`, `.thm`, ...) do not cause an empty card to be
+rejected.
+
+---
+
+## 4. Devices that are not recognized
+
+- ordinary USB drives (no `DCIM`, or no DCF directory under `DCIM`);
+- ordinary USB drives with an empty `DCIM` only;
+- drives whose DCF directory holds only non-media files such as `notes.txt`;
+- external hard disks, network drives and system disks;
+- non-DCF directories such as the `DCIM/Camera` folder of a phone;
+- the PTP/MTP camera protocols;
+- video files on camera cards (only JPG/RAW is processed today).
+
+In udev mode an ordinary USB drive may still start the service once, but strict
+detection rejects it: it exits silently, plays no chime and never contacts the
+NAS.
+
+---
+
+## 5. Empty cards and cards with only auxiliary files
+
+- a card with DCF subdirectories but no photos at all: `balanced` / `manual`
+  treat it as a camera card, enter the sync flow and report "no photos";
+- a DCF directory holding only camera auxiliary files (`.dat`, ...): also
+  accepted;
+- a DCF directory containing unknown files (for example `notes.txt`): `balanced`
+  no longer treats the empty directory as a camera card, to avoid mistaking an
+  ordinary USB drive for one.
+
+---
+
+## 6. RAW support status
+
+- mixed JPG + NEF/CR3 and similar RAW cards have been verified and upload
+  correctly;
+- real RAW-only cards are still pending real-hardware acceptance;
+- when strict detection cannot read RAW EXIF, it validates the file header and
+  downgrades to `balanced`;
+- there is no separate fast path for RAW or video today; RAW also goes through
+  the full hash.
+
+---
+
+## 7. Investigating with `inspect`
+
+```bash
+# Enumerate candidate volumes automatically
+nasphotosync inspect
+
+# Check a specific mount point
+nasphotosync inspect /media/user/SD_CARD
+nasphotosync inspect E:\
+
+# Machine-readable output
+nasphotosync inspect --json
+nasphotosync inspect /media/user/SD_CARD --json --verbose
+```
+
+The output includes:
+
+- the mount point;
+- whether `DCIM` exists;
+- the detected DCF directories;
+- the JPG/RAW counts;
+- the EXIF Make / Model / DateTimeOriginal;
+- the accept or reject result for strict / balanced / manual;
+- rejection reasons;
+- the card identity under `--verbose`.
+
+Exit codes:
+
+| Exit code | Meaning |
+|---|---|
+| 0 | At least one volume was recognized as a camera card |
+| 1 | No camera card recognized |
+| 2 | The path does not exist or the configuration is invalid |
+
+---
+
+## 8. Multi-card limits
+
+The current version supports a single card only:
+
+- with several cards inserted at once under udev, a running job makes new ones
+  skip;
+- `watch` processes only the first by path order and logs and ignores the rest;
+- there is no multi-card queue or concurrency.
+
+The ordered multi-card queue is a future design; do not rely on it today.

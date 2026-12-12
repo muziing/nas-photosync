@@ -1,0 +1,410 @@
+# Troubleshooting
+
+> Document type: Troubleshooting guide
+> Status: Current
+> Platforms: Linux / Windows
+> Last updated: 2026-12-12
+
+[简体中文](../troubleshooting.md) | **English**
+
+This page is organized by symptom. Run the quick diagnostics below first, then
+jump to the matching section.
+
+---
+
+## 1. The three-step quick diagnostic
+
+```bash
+# 1. Is the card recognized? No NAS access.
+nasphotosync inspect
+
+# 2. Is the ledger and cache state healthy?
+nasphotosync status
+
+# 3. What does the log say?
+tail -n 100 ~/.local/share/nas-photosync/logs/nasphotosync.log
+```
+
+On Linux with udev, also check:
+
+```bash
+sudo journalctl -u nas-photosync-trigger@* -n 100 --no-pager
+```
+
+---
+
+## 2. Nothing happens after inserting a card (udev)
+
+Check in order:
+
+1. **Is the rule installed?**
+
+   ```bash
+   ls -l /etc/udev/rules.d/99-nas-photosync.rules
+   ```
+
+2. **Is the service template installed?**
+
+   ```bash
+   ls -l /etc/systemd/system/nas-photosync-trigger@.service
+   ```
+
+3. **Does the rule match?**
+
+   ```bash
+   sudo scripts/diagnose-udev.sh
+   udevadm info --query=property --name=/dev/sda1
+   udevadm info --query=property --name=/dev/mmcblk0p1
+   ```
+
+4. **Reload the rules**
+
+   ```bash
+   sudo udevadm control --reload-rules
+   sudo systemctl daemon-reload
+   ```
+
+5. **Test the rule by hand**
+
+   ```bash
+   sudo udevadm test /sys/block/sda/sda1 2>&1 | grep -A5 "99-nas-photosync"
+   ```
+
+6. **Has the system mounted the card?**
+
+   The udev service can only sync when the card is mounted. Desktop
+   environments need a logged-in user; the Ubuntu login screen does not
+   automount removable media.
+
+7. **Is the lock already held?**
+
+   When the log shows a job is already running, this insert is skipped.
+
+On headless systems, also confirm that `/etc/fstab` or a systemd mount unit
+mounts the card correctly and completes within about 10 seconds.
+
+---
+
+## 3. `watch` keeps waiting or times out
+
+| Symptom | Check |
+|---|---|
+| Keeps showing "waiting" | Is the card mounted? Is the path within the candidate range? |
+| An explicit mount point does not help | Does the path really exist? Is it rejected as an ordinary USB drive? |
+| `--timeout` expires with code 3 | Increase the timeout or mount the card manually first; verify the card content |
+| Windows cannot find the drive letter | Specify it explicitly with `--mount-point E:\` |
+| Reader reported as a fixed disk | Specify the drive letter; do not rely on automatic enumeration |
+
+Run first:
+
+```bash
+nasphotosync inspect
+nasphotosync watch --mount-point /media/user/SD_CARD
+```
+
+If `inspect` also rejects the card, the problem is in the detection rules, not in
+the waiting logic.
+
+---
+
+## 4. The camera card is not recognized
+
+Common reasons:
+
+- no `DCIM` at the root;
+- no DCF directory under `DCIM` (three digits plus five characters);
+- no JPG/RAW in the DCF directory;
+- an ordinary USB drive with an empty `DCIM`;
+- the `DCIM/Camera` layout of a phone;
+- strict mode cannot read camera EXIF;
+- the reader is reported as a fixed disk and missed by automatic enumeration;
+- a PTP/MTP camera, which is not a disk.
+
+Handling:
+
+```bash
+nasphotosync inspect --verbose
+```
+
+Read the reported reason. If needed, specify the mount point or drive letter
+explicitly to use the `manual` strategy.
+
+See [`supported-cards.md`](supported-cards.md) for details.
+
+---
+
+## 5. Mount point not found
+
+When the log says the mount point for a device cannot be found, the system has
+not mounted it.
+
+Linux desktop:
+
+```bash
+systemctl status udisks2
+udisksctl mount -b /dev/sda1
+```
+
+Headless Linux:
+
+```bash
+sudo mount -a
+findmnt /mnt/camera-card
+```
+
+Check that the UUID, file system type and mount point in `/etc/fstab` are
+correct.
+
+---
+
+## 6. Cannot reach the NAS, or authentication fails
+
+Check in order:
+
+```bash
+# 1. Host and port
+ping YOUR_NAS_HOST
+nc -vz YOUR_NAS_HOST 22
+
+# 2. Key login
+ssh -p 22 -i ~/.ssh/id_ed25519 YOUR_NAS_USER@YOUR_NAS_HOST "echo ok"
+
+# 3. Verify known_hosts
+ssh-keygen -F "YOUR_NAS_HOST"
+ssh-keygen -F "[YOUR_NAS_HOST]:2222"
+```
+
+Common reasons:
+
+| Symptom | Cause |
+|---|---|
+| `Permission denied (publickey)` | The public key is not in `authorized_keys` on the NAS, or the permissions are wrong |
+| `Host key verification failed` | `known_hosts` is missing the key or the host key changed |
+| Connection timeout | Wrong host or port, firewall or network problem |
+| Prompts for a password | `batch_mode` was disabled, or the key was not accepted |
+| The configured private key is missing | Wrong `key_path`, or incorrect Windows path syntax |
+
+NAS-side permissions:
+
+```bash
+chmod 700 ~/.ssh
+chmod 600 ~/.ssh/authorized_keys
+```
+
+Never work around host key problems by disabling `strict_host_key_checking`.
+
+---
+
+## 7. Upload fails or is interrupted
+
+1. read the error in the log and the notification;
+2. confirm the NAS has enough space;
+3. confirm the network is stable;
+4. confirm `nas.remote_path` is writable;
+5. run the sync again; photos that succeeded are not uploaded twice.
+
+The local cache is kept after a failed upload by default, to help the retry. Do
+not rush to delete the cache or the ledger.
+
+If the log reports a ledger push failure, the events stay in the local `outbox`
+and are retried next time.
+
+---
+
+## 8. Duplicate uploads, or suspected skipped uploads
+
+### Duplicate uploads
+
+Normally the content hash and deterministic file names prevent duplicates. If
+you see duplicates:
+
+- make sure every machine uses the same NAS ledger and `ledger.remote_path`;
+- make sure no machine uses a different ledger directory;
+- run `nasphotosync status` and inspect the `processed` count;
+- check whether the log shows `forgotten` or `ignored` events.
+
+### Suspected skipped uploads
+
+```bash
+# Force a full hash without changing ledger semantics
+nasphotosync sync --full-hash
+
+# Check whether the NAS and the ledger agree
+nasphotosync reconcile
+nasphotosync audit --hash
+```
+
+If photos were previously `ignore`d or `forgotten`, use `restore` instead of
+deleting the ledger.
+
+---
+
+## 9. Wrong time, time zone or file name
+
+- the photo has GPS: infer the capture time zone from the coordinates;
+- other photos from the same day and card have GPS: they can supply the time
+  zone;
+- neither: use `timezone` from the configuration;
+- file name format: `YYYYMMDD_HHMMSS_mmm_<original-name>`.
+
+If the time zone is wrong:
+
+```yaml
+timezone: "Asia/Shanghai"
+```
+
+GPS is used in memory only and is never written to the ledger or the logs.
+
+---
+
+## 10. No sound
+
+1. check whether `sound.mode` is `"off"`;
+2. on a Linux desktop, confirm the commands exist:
+
+   ```bash
+   command -v pw-play paplay aplay beep
+   ```
+
+3. confirm a desktop session exists, or that `/dev/console` is writable;
+4. on Windows use `auto` or `buzzer`; `desktop` never plays on Windows;
+5. check the log for audio command failures or degradation messages.
+
+---
+
+## 11. No notifications
+
+1. check whether `notifications.mode` is `"off"`;
+2. on Linux, test the notification daemon:
+
+   ```bash
+   notify-send "test" "hello"
+   ```
+
+3. check the `notify_started`, `notify_no_photos` and `notify_ejected` switches;
+4. ordinary USB drives and Ctrl+C never notify; this is expected;
+5. on Windows 11 without a registered AUMID, toasts fall back to balloons; this
+   is known behavior.
+
+---
+
+## 12. The card is not ejected after a sync
+
+| Platform / policy | Behavior |
+|---|---|
+| Linux `auto` | Only tries `udisksctl unmount`; fails without udisks2 |
+| Linux `always` | May fall back to `sudo umount`, which needs permission |
+| Windows | Never ejects |
+| `never` | Never ejects |
+
+Check:
+
+```bash
+udisksctl unmount -b /dev/sda1
+findmnt /media/user/SD_CARD
+```
+
+On a headless server, prefer `storage.eject_after_sync: "never"` and manage the
+mount manually.
+
+---
+
+## 13. The lock is held
+
+When the log or terminal reports that another NAS PhotoSync job is running:
+
+- the current version has no concurrency;
+- wait for the running sync or maintenance job to finish;
+- do not delete the lock file by hand; the lock is a `flock` that is released
+  automatically when the process exits;
+- make sure no upload process is stuck.
+
+---
+
+## 14. Resetting local state
+
+Stop any running sync first, then:
+
+```bash
+# Show the cache and manifest paths
+nasphotosync status
+
+# Back up, then delete (example paths)
+mv ~/.local/share/nas-photosync/cache.db ~/.local/share/nas-photosync/cache.db.bak
+mv ~/.local/share/nas-photosync/manifest.db ~/.local/share/nas-photosync/manifest.db.bak
+
+# Pull again and rebuild
+nasphotosync ledger pull
+nasphotosync rebuild
+```
+
+Never delete:
+
+- the ledger directory on the NAS;
+- the local `outbox`;
+- the private key and `known_hosts`.
+
+See [`ledger-and-recovery.md`](ledger-and-recovery.md) for the ledger and
+recovery.
+
+---
+
+## 15. Logs and exit codes
+
+Log location:
+
+```text
+~/.local/share/nas-photosync/logs/nasphotosync.log
+```
+
+Windows:
+
+```text
+C:\Users\<username>\.local\share\nas-photosync\logs\nasphotosync.log
+```
+
+Exit codes:
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Success or benign skip |
+| 1 | Sync failed, no card recognized, or the lock is held |
+| 2 | Argument / configuration / environment error |
+| 3 | `watch` wait timed out |
+| 130 | Ctrl+C |
+
+See [`commands.md`](commands.md) for the complete command reference.
+
+---
+
+## 16. Quick FAQ
+
+### Q: Does an ordinary USB drive trigger anything?
+
+udev may start the service once, but the program rejects ordinary USB drives:
+no chime, no NAS access. If a sync is already running, the new job is skipped.
+
+### Q: Do I need to change the udev rule for a different card reader?
+
+No. The rule does not depend on the reader model; just insert the card after
+switching between built-in and USB readers.
+
+### Q: What if the mount point name changes every time?
+
+The program enumerates real volumes automatically, so no fixed name is needed.
+For unusual devices, use `nasphotosync watch --mount-point PATH`.
+
+### Q: Does deleting photos on the NAS cause a re-upload?
+
+No. The ledger still records that content as processed. To re-upload, use
+`nasphotosync restore <hash>`.
+
+### Q: Do I need to re-hash after switching computers?
+
+A new computer has no local manifest, so the first run hashes everything and
+builds one; the ledger is still pulled from the NAS.
+
+### Q: Can I insert two cards at once?
+
+The current version has no multi-card queue or concurrency. `watch` processes
+only the first card, and udev skips when a job is already running.
