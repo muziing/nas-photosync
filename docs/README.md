@@ -23,10 +23,11 @@
 ## 2. 目录结构
 
 ```text
-README.md                    项目门面
+README.md                    项目门面（中文，事实来源）
+README.en.md                 项目门面（英文翻译）
 docs/
   README.md                  本页：总索引
-  user/                      用户文档
+  user/                      用户文档（中文，事实来源）
     README.md                用户入口与模式选择
     install-nas.md           NAS / SSH 通用准备
     install-linux-desktop.md Linux 桌面
@@ -39,7 +40,8 @@ docs/
     ledger-and-recovery.md   账本、缓存与恢复
     supported-cards.md       设备识别规则
     troubleshooting.md       故障排查
-  dev/                       开发文档
+    en/                      英文镜像，文件名与中文一一对应
+  dev/                       开发文档（仅中文）
     README.md                开发入口
     development.md           开发手册
     architecture.md          架构
@@ -146,5 +148,25 @@ docs/
 - 用户文档和开发文档分开维护：用户可见行为写 `user/`，实现细节和设计写 `dev/`；
 - 新增配置字段时同时更新 `config_defaults.py` 和 `user/configuration.md`；
 - 新增命令或参数时同时更新 `cli/parser.py` 和 `user/commands.md`；
+- 修改或新增用户文档时同步维护英文镜像，规则见第 9 节；
 - 文档链接由 `tests/test_docs_links.py` 检查；
 - 开发文档的维护细则见 [`dev/README.md`](dev/README.md) 第 4、5 节。
+
+---
+
+## 9. 语言与双语约定
+
+- **中文是唯一事实来源**：所有文档先写中文，英文版是它的翻译镜像；
+- **双语范围**：项目入口 `README.md` 与 `docs/user/` 下的用户文档提供中英双语；
+- **开发文档只保留中文**：`docs/dev/`、架构、设计、测试计划不做翻译，
+  避免设计变更时维护两份内容；
+- **英文位置**：根目录 `README.en.md`；用户文档镜像到 `docs/user/en/`，
+  文件名与中文一一对应（如 `docs/user/en/install-nas.md`）；
+- **同步顺序**：用户可见行为变化时先改中文，再同步英文；英文长期滞后视为
+  待办缺陷，而不是可接受的漂移；
+- **语言切换**：中英文档顶部互相提供切换链接，中文页指向英文页，英文页指回
+  中文页；
+- **自动检查**：`tests/test_docs_links.py` 同时检查断链和中英配对；尚未翻译的
+  中文文档登记在 `PENDING_EN_TRANSLATIONS` 中，每完成一篇就删除对应条目；
+- **不改的东西**：代码注释、docstring、日志文案、CLI 输出仍只使用中文，
+  本次国际化不涉及运行时多语言。
