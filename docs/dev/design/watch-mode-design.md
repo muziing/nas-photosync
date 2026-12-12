@@ -4,7 +4,7 @@
 > 状态：当前 `watch` 设计；相机卡识别细节以
 > [`card-detection-design.md`](card-detection-design.md) 为准。
 > Windows 已于 2026-12-11 完成当前版本实机回归（见 14.2.1）。
-> 最后更新：2026-12-11
+> 最后更新：2026-12-12
 > 适用平台：普通 Linux 桌面、Windows 10/11
 >
 > 本文只描述 `watch` 的生命周期、CLI、锁、卸载和平台差异。DCF/EXIF 识别
@@ -20,7 +20,6 @@
 > [`card-detection-design.md`](card-detection-design.md)、
 > [`audio-notification-design.md`](audio-notification-design.md)（声音与通知设计）、
 > [`windows-test-plan.md`](../test-plans/windows-test-plan.md)、
-> [`archive/watch-mode-tracking.md`](../archive/watch-mode-tracking.md)、
 > [`ledger-design.md`](ledger-design.md)
 
 ---
@@ -630,8 +629,7 @@ W-15 补充确认：
   （1772 JPG + 18 NEF）/ 15.9 GiB；NAS 为局域网 SSH（非默认端口）；
 - 测试配置、缓存、日志、账本均位于独立测试目录，NAS 使用隔离目录。
 
-详细命令与记录见 [`windows-test-plan.md`](../test-plans/windows-test-plan.md) 和
-[`archive/watch-mode-tracking.md`](../archive/watch-mode-tracking.md)。
+详细命令与记录见 [`windows-test-plan.md`](../test-plans/windows-test-plan.md)。
 
 ## 15. 已知限制与未来扩展
 
@@ -649,15 +647,5 @@ W-15 补充确认：
 
 未来可考虑：
 
-- 常驻监听模式与托盘 GUI；
 - 多卡队列；
-- Windows 安装包/单文件分发；
-- 可配置的远端 `mv` 超时与重试策略；
-- PTP/MTP 支持；
-- NAS → 本地恢复或反向同步。
-
----
-
-`watch` 模式的实施过程、逐阶段决策与完整验证日志保留在
-[`archive/watch-mode-tracking.md`](../archive/watch-mode-tracking.md)
-（历史归档，不代表当前实现）。
+- 可配置的远端 `mv` 超时与重试策略。

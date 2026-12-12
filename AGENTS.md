@@ -46,9 +46,7 @@ SnapSync 把相机 SD 卡中的照片同步到 NAS：
 | 相机卡识别、udev、卷枚举、`inspect` | `docs/dev/design/card-detection-design.md` |
 | `watch` 生命周期、锁、卸载、平台差异 | `docs/dev/design/watch-mode-design.md` |
 | 声音、通知、蜂鸣器降级链 | `docs/dev/design/audio-notification-design.md` |
-| 当前进度、待验收、质量指标 | `docs/dev/progress.md` |
 | Windows 实机回归 | `docs/dev/test-plans/windows-test-plan.md` |
-| 历史实施过程 | `docs/dev/archive/`，只用于追溯 |
 | 文档总索引和单一事实来源 | `docs/README.md` |
 
 推荐阅读顺序：
@@ -296,8 +294,8 @@ uv run pytest tests/integration/test_scripts.py -q
 
 - 用户可见文档放 `docs/user/`；
 - 开发/设计文档放 `docs/dev/`；
-- 设计放 `docs/dev/design/`，实机验收放 `docs/dev/test-plans/`，
-  历史过程放 `docs/dev/archive/`；
+- 设计放 `docs/dev/design/`，实机验收放 `docs/dev/test-plans/`；
+- 实施跟踪、会话日志、临时进度快照等过程文档不纳入仓库；
 - 新文档必须加入 `docs/README.md` 对应地图，并在 `docs/user/README.md` 或
   `docs/dev/README.md` 中建立入口；
 - 文档标题下保留元数据：文档类型、状态、最后更新；
@@ -319,7 +317,7 @@ uv run pytest tests/integration/test_scripts.py -q
 - 用户可见行为变化：更新 `docs/user/` 对应文档；
 - 开发流程/扩展方式变化：更新 `docs/dev/development.md`；
 - 数据格式/算法/恢复语义变化：更新对应设计文档；
-- 验收结论变化：更新设计文档验收章节、`progress.md` 或 test plan。
+- 验收结论变化：更新设计文档验收章节或 test plan。
 
 ---
 

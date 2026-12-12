@@ -3,7 +3,7 @@
 > 文档类型：功能设计
 > 状态：已实现（Linux 识别、udev、U 盘、卸载、快速跳过已验收；Windows
 > `watch` 与两种读卡器已于 2026-12-11 回归；RAW-only、多卡告警待验收）
-> 最后更新：2026-12-11
+> 最后更新：2026-12-12
 > 适用平台：Linux（udev 自动触发 + `watch`）、Windows（仅 `watch`）
 > 相关文档：
 > [`docs/user/README.md`](../../user/README.md)（用户文档入口）、
@@ -735,8 +735,8 @@ ACTION=="add", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", \
 Type=oneshot
 ExecStartPre=/bin/sleep 2
 ExecStart=/path/to/snapsync/.venv/bin/python -m snapsync sync --udev %i
-User=@RUN_USER@
-Group=@RUN_GROUP@
+User=<运行用户>
+Group=<运行组>
 ```
 
 `--udev` 是内部模式，行为：

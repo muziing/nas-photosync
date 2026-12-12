@@ -2,7 +2,7 @@
 
 > 文档类型：功能设计
 > 状态：当前（Linux 桌面与 udev 登录态实测通过；Windows 声音与通知 2026-12-11 实机验证）
-> 最后更新：2026-12-11
+> 最后更新：2026-12-12
 > 适用平台：Linux 桌面、无头 Linux、Windows（声音与 watch 通知）
 > 相关文档：
 > [`docs/user/README.md`](../../user/README.md)（用户文档入口）、
@@ -54,7 +54,7 @@ audio:
 | `/dev/console` | `crw------- root root` | 普通用户写 BEL 失败 |
 | `beep` 命令 | 未安装 | 走 `FileNotFoundError` 分支 |
 | `/sys/class/input/*/name` | 无 `PC Speaker` 设备 | 硬件层面没有蜂鸣器 |
-| udev 服务环境 | `User=@RUN_USER@`，但无 `XDG_RUNTIME_DIR` / `DBUS_SESSION_BUS_ADDRESS` | 通知与桌面音频连不上会话 |
+| udev 服务环境 | `User=<运行用户>`，但无 `XDG_RUNTIME_DIR` / `DBUS_SESSION_BUS_ADDRESS` | 通知与桌面音频连不上会话 |
 | `pw-play` / `paplay` / `aplay` / `notify-send` | 均存在 | 桌面方案工具链可用 |
 | 注入 `XDG_RUNTIME_DIR=/run/user/1000` + `DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus` | `notify-send`、`canberra-gtk-play`、`pw-play` 均返回 0 | udev 场景可补救 |
 
@@ -256,7 +256,7 @@ def detect_desktop_session() -> DesktopSession | None: ...
 5. 不依赖 `DISPLAY`（Wayland 下没有）；
 6. 结果在进程内只探测一次（`build_feedback()` 调用），避免重复查询。
 
-这是 `udev` 服务虽有 `User=@RUN_USER@` 但缺少会话环境变量时仍能通知/播放的
+这是 `udev` 服务虽有 `User=<运行用户>` 但缺少会话环境变量时仍能通知/播放的
 关键；用户未登录、`/run/user/<uid>/bus` 不存在时仍会降级。
 
 ### 4.3 声音后端 `sound.py`
@@ -419,7 +419,7 @@ Environment=XDG_RUNTIME_DIR=/run/user/%U
 Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 ```
 
-- `%U` 随 `User=@RUN_USER@` 解析为对应 UID；
+- `%U` 随 `User=<运行用户>` 解析为对应 UID；
 - 用户未登录且未启用 linger 时 `/run/user/<uid>` 不存在，`session.py`
   返回 `None`，`auto` 自动降级；
 - 若启用了 linger，用户 D-Bus 与 PipeWire 可能仍在，声音可能继续播放，

@@ -3,7 +3,7 @@
 > 文档类型：开发文档 / 技术手册
 > 状态：当前实现
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-11
+> 最后更新：2026-12-12
 > 读者：维护者、贡献者、需要在本地调试或扩展 SnapSync 的开发者
 >
 > 相关文档：
@@ -678,8 +678,6 @@ scripts/windows/run-win-smoke.ps1             # 自动化冒烟检查
 [`design/card-detection-design.md`](design/card-detection-design.md) 第 18 节；Windows
 `watch` 明细见
 [`design/watch-mode-design.md`](design/watch-mode-design.md) 第 14.2 节。
-进度总览、待验收/未实现清单与质量指标见
-[`progress.md`](progress.md)。
 
 ---
 
@@ -752,8 +750,7 @@ uv build
 - 验收结论变化：更新 card-detection 第 18 节或 watch-mode 第 14.2 节，
   其他文档只链接，不复制。
 - 每篇文档头部保留“文档类型 / 状态 / 最后更新 / 相关文档”。
-- 不把阶段计划、会话日志写进当前设计文档；过程记录放
-  `docs/dev/archive/`。
+- 不把阶段计划、会话日志或临时进度快照写入仓库。
 - 修改文档后运行 `pytest tests/test_docs_links.py -q --no-cov`，确保相对链接有效。
 
 ---
@@ -776,9 +773,7 @@ uv build
 - 真实 RAW-only 卡验收；
 - 多张相机卡同时插入告警验收；
 - 多卡顺序队列，见
-  [`multi-card-queue-design.md`](design/multi-card-queue-design.md)；
-- Web 界面查看上传历史；
-- 常驻监听/托盘 GUI、Windows 安装包、PTP/MTP 支持等长期方向。
+  [`multi-card-queue-design.md`](design/multi-card-queue-design.md)。
 
 路线图是方向性说明，不代表已承诺的版本时间。
 
@@ -799,5 +794,3 @@ uv build
   桌面通知、会话探测与降级链。
 - [`multi-card-queue-design.md`](design/multi-card-queue-design.md)：多卡队列草案。
 - [`windows-test-plan.md`](test-plans/windows-test-plan.md)：Windows 实机验收指南。
-- [`archive/watch-mode-tracking.md`](archive/watch-mode-tracking.md)：历史
-  实施记录（归档，不代表当前实现）。

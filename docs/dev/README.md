@@ -17,7 +17,6 @@
   → development.md          能跑起来、找到代码
   → architecture.md         理解分层、依赖方向和运行时装配
   → design/*.md             按任务阅读对应设计
-  → progress.md             当前进度、待验收、质量指标
 ```
 
 ---
@@ -28,7 +27,6 @@
 |---|---|
 | [`development.md`](development.md) | 开发环境、常用命令、代码结构、扩展方式、测试、构建、开发约定 |
 | [`architecture.md`](architecture.md) | 包结构、依赖方向、运行时装配、测试结构 |
-| [`progress.md`](progress.md) | 当前进度、待验收/未实现清单、覆盖率、质量指标 |
 | [`design/ledger-design.md`](design/ledger-design.md) | 账本、缓存、删除/恢复、对账/审计、多机扩展 |
 | [`design/fast-skip-design.md`](design/fast-skip-design.md) | L0/L1 分类、滚动校验、漏传边界 |
 | [`design/card-detection-design.md`](design/card-detection-design.md) | DCF/EXIF 识别、udev、卷枚举、`inspect`、验收记录 |
@@ -36,7 +34,6 @@
 | [`design/audio-notification-design.md`](design/audio-notification-design.md) | 音频、桌面通知、蜂鸣器回退、配置模型 |
 | [`design/multi-card-queue-design.md`](design/multi-card-queue-design.md) | 下一阶段多卡队列草案，未实现、未验证 |
 | [`test-plans/windows-test-plan.md`](test-plans/windows-test-plan.md) | Windows 批量回归清单、验收步骤、配置模板、判定标准 |
-| [`archive/watch-mode-tracking.md`](archive/watch-mode-tracking.md) | `watch` 模式实施过程记录，仅用于追溯 |
 
 ---
 
@@ -56,10 +53,8 @@
 | 声音/通知后端选择与文案 | [`design/audio-notification-design.md`](design/audio-notification-design.md) |
 | 开发环境、测试、构建、约定 | [`development.md`](development.md) |
 | 包结构与依赖方向 | [`architecture.md`](architecture.md) |
-| 当前进度、待验收、质量指标 | [`progress.md`](progress.md) |
 | 验收记录 | [`design/card-detection-design.md`](design/card-detection-design.md) 第 18 节、[`design/watch-mode-design.md`](design/watch-mode-design.md) 第 14.2 节 |
 | Windows 回归结果 | [`test-plans/windows-test-plan.md`](test-plans/windows-test-plan.md) 第 8 节 |
-| 历史实施过程 | [`archive/watch-mode-tracking.md`](archive/watch-mode-tracking.md) |
 
 设计文档只解释「为什么」和「数据格式」，不复制用户文档的完整配置示例和
 命令清单；需要时使用相对链接。
@@ -73,11 +68,11 @@
 | 新增 / 修改配置字段 | `src/snapsync/app/config_defaults.py`、`../user/configuration.md`；必要时更新 `config.py` 校验 |
 | 新增 / 修改 CLI 命令或参数 | `src/snapsync/cli/parser.py`、`../user/commands.md` |
 | 改变平台安装步骤或前置条件 | 对应的 `../user/install-*.md` |
-| 改变用户可见的同步行为 | `../user/daily-use.md`、相关设计文档、`progress.md` |
+| 改变用户可见的同步行为 | `../user/daily-use.md`、相关设计文档 |
 | 改变账本/恢复语义 | `../user/ledger-and-recovery.md`、`design/ledger-design.md` |
 | 改变识别规则 | `../user/supported-cards.md`、`design/card-detection-design.md` |
 | 改变声音/通知行为 | `../user/notifications.md`、`design/audio-notification-design.md` |
-| 新增验收结果 | 对应设计文档的验收章节、`progress.md`、`test-plans/` |
+| 新增验收结果 | 对应设计文档的验收章节、`test-plans/` |
 
 ---
 
@@ -116,13 +111,6 @@
 - **当前（含历史记录）**：主体为当前实现，文末保留迁移/评审/验收历史；
 - **草案**：尚未实现，不得据此判断当前行为；
 - **历史已验证，重构后待回归**：验收发生在重构之前，结论仍有参考价值，
-  但需要在目标平台重新确认；
-- **归档**：过程记录或已被取代的文档，仅用于追溯，不进入主阅读路径。
+  但需要在目标平台重新确认。
 
----
-
-## 7. 归档
-
-- [`archive/watch-mode-tracking.md`](archive/watch-mode-tracking.md)：
-  `watch` 模式 Phase 1–8 的 AI 实施跟踪、会话日志与逐阶段任务清单。
-  该文档中的模块路径和配置字段反映实施当时的状态，不代表当前实现。
+实施跟踪、会话日志和临时进度快照不纳入仓库。

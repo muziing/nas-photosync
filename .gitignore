@@ -57,3 +57,7 @@ Thumbs.db
 # 环境变量文件
 .env
 .env.local
+
+# 内部过程文档（不公开）
+docs/dev/progress.md
+docs/dev/archive/

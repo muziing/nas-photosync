@@ -43,10 +43,8 @@ docs/
     README.md                开发入口
     development.md           开发手册
     architecture.md          架构
-    progress.md              进度与质量
     design/                  功能设计
     test-plans/              实机验收
-    archive/                 过程归档
 ```
 
 ---
@@ -77,7 +75,6 @@ docs/
 | [`dev/README.md`](dev/README.md) | 开发入口、阅读顺序、文档维护约定、单一事实来源 |
 | [`dev/development.md`](dev/development.md) | 开发环境、常用命令、代码结构、扩展、测试、构建、约定 |
 | [`dev/architecture.md`](dev/architecture.md) | 包结构、依赖方向、运行时装配 |
-| [`dev/progress.md`](dev/progress.md) | 进度、待验收/未实现清单、覆盖率与质量指标 |
 | [`dev/design/ledger-design.md`](dev/design/ledger-design.md) | 账本数据模型与恢复语义 |
 | [`dev/design/fast-skip-design.md`](dev/design/fast-skip-design.md) | 快速跳过算法与边界 |
 | [`dev/design/card-detection-design.md`](dev/design/card-detection-design.md) | 相机卡识别、udev、卷枚举、`inspect` |
@@ -85,7 +82,6 @@ docs/
 | [`dev/design/audio-notification-design.md`](dev/design/audio-notification-design.md) | 声音与通知后端、降级链、文案 |
 | [`dev/design/multi-card-queue-design.md`](dev/design/multi-card-queue-design.md) | 多卡队列草案，未实现 |
 | [`dev/test-plans/windows-test-plan.md`](dev/test-plans/windows-test-plan.md) | Windows 回归清单、步骤、结果 |
-| [`dev/archive/watch-mode-tracking.md`](dev/archive/watch-mode-tracking.md) | `watch` 实施过程归档 |
 
 ---
 
@@ -103,7 +99,6 @@ docs/
 | 排障与 FAQ | [`user/troubleshooting.md`](user/troubleshooting.md) |
 | 开发环境、测试、构建、开发约定 | [`dev/development.md`](dev/development.md) |
 | 包结构与依赖方向 | [`dev/architecture.md`](dev/architecture.md) |
-| 当前进度、待验收、质量指标 | [`dev/progress.md`](dev/progress.md) |
 | 账本事件、状态、审计内部语义 | [`dev/design/ledger-design.md`](dev/design/ledger-design.md) |
 | 快速跳过判定与校验策略 | [`dev/design/fast-skip-design.md`](dev/design/fast-skip-design.md) |
 | 相机卡识别规则、udev、卷枚举 | [`dev/design/card-detection-design.md`](dev/design/card-detection-design.md) |
@@ -111,7 +106,6 @@ docs/
 | 声音/通知后端选择、降级链与文案 | [`dev/design/audio-notification-design.md`](dev/design/audio-notification-design.md) |
 | 验收记录 | [`dev/design/card-detection-design.md`](dev/design/card-detection-design.md) 第 18 节、[`dev/design/watch-mode-design.md`](dev/design/watch-mode-design.md) 第 14.2 节 |
 | Windows 回归结果 | [`dev/test-plans/windows-test-plan.md`](dev/test-plans/windows-test-plan.md) 第 8 节 |
-| 历史实施过程 | [`dev/archive/watch-mode-tracking.md`](dev/archive/watch-mode-tracking.md) |
 
 设计文档只解释「为什么」和「数据格式」，不重复用户文档的完整配置示例和
 命令清单；需要时使用相对链接。
@@ -125,7 +119,6 @@ docs/
 | `user/*` | 当前 | 与当前实现一致，面向用户 |
 | [`dev/development.md`](dev/development.md) | 当前 | 开发流程、代码结构、测试、构建、开发约定 |
 | [`dev/architecture.md`](dev/architecture.md) | 当前 | 包结构、依赖规则、运行时装配 |
-| [`dev/progress.md`](dev/progress.md) | 当前快照（2026-12-11） | 进度总览、待验收/未实现清单、质量指标 |
 | [`dev/design/ledger-design.md`](dev/design/ledger-design.md) | 当前 | 账本数据模型与恢复语义 |
 | [`dev/design/fast-skip-design.md`](dev/design/fast-skip-design.md) | 当前（Linux、Windows 均已实测） | 快速跳过算法与边界 |
 | [`dev/design/card-detection-design.md`](dev/design/card-detection-design.md) | 当前（含历史迁移记录） | 相机卡识别与自动触发 |
@@ -144,8 +137,7 @@ docs/
 - **历史已验证，重构后待回归**：验收发生在重构之前，结论仍有参考价值，
   但需要在目标平台重新确认；
 - **已执行（2026-12-11 全量回归）**：Windows 侧 R-01–R-36 已按当前版本重新
-  执行，结果见 [`dev/test-plans/windows-test-plan.md`](dev/test-plans/windows-test-plan.md)；
-- **归档**：过程记录或已被取代的文档，仅用于追溯，不进入主阅读路径。
+  执行，结果见 [`dev/test-plans/windows-test-plan.md`](dev/test-plans/windows-test-plan.md)。
 
 ---
 
@@ -156,11 +148,3 @@ docs/
 - 新增命令或参数时同时更新 `cli/parser.py` 和 `user/commands.md`；
 - 文档链接由 `tests/test_docs_links.py` 检查；
 - 开发文档的维护细则见 [`dev/README.md`](dev/README.md) 第 4、5 节。
-
----
-
-## 9. 归档
-
-- [`dev/archive/watch-mode-tracking.md`](dev/archive/watch-mode-tracking.md)：
-  `watch` 模式 Phase 1–8 的 AI 实施跟踪、会话日志与逐阶段任务清单。
-  该文档中的模块路径和配置字段反映实施当时的状态，不代表当前实现。

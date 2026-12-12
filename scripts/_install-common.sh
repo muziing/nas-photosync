@@ -43,11 +43,11 @@ snapsync_resolve_run_user() {
 
 # 将单元模板渲染到目标路径
 #
-# 把模板中的开发机默认项目路径、用户、组和 HOME 替换为当前环境：
-#   @PROJECT_DIR@ -> $3
-#   User=@RUN_USER@                 -> User=$RUN_USER
-#   Group=@RUN_GROUP@                -> Group=$RUN_GROUP
-#   HOME=@RUN_HOME@           -> HOME=$RUN_HOME
+# 把模板中的占位符替换为当前环境：
+#   @PROJECT_DIR@  -> 项目根目录
+#   @RUN_USER@     -> 运行用户
+#   @RUN_GROUP@    -> 运行用户主组
+#   @RUN_HOME@     -> 运行用户主目录
 #
 # 参数：
 #   $1 模板路径

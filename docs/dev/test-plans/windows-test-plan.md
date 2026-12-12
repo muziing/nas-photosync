@@ -2,7 +2,7 @@
 
 > 文档类型：实机验收指南
 > 状态：2026-12-11 Windows 全量回归完成（R-01–R-36）
-> 最后更新：2026-12-11
+> 最后更新：2026-12-12
 >
 > **验证状态说明：** 2026-12-11 已在 Windows 11（10.0.26300）+ Python 3.14.10
 > 上按第 0 节完成 R-01–R-36 回归。`watch`、真实读卡器上传、账本、声音与
@@ -16,8 +16,6 @@
 > 目标：在不影响生产照片和账本的前提下，完成 `snapsync watch` 的 Windows
 > 实机回归，并把结果记录到本文第 8 节和
 > [`watch-mode-design.md`](../design/watch-mode-design.md) 第 14.2.1 节。
-> 历史实施过程见
-> [`archive/watch-mode-tracking.md`](../archive/watch-mode-tracking.md)。
 > 相关模板：`scripts/windows/config.win-e2e.example.yaml`、
 > `scripts/windows/setup-win-e2e.ps1`、`scripts/windows/run-win-smoke.ps1`。
 

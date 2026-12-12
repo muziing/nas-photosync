@@ -110,8 +110,7 @@ uv run snapsync watch
 | 多张相机卡同时插入 | ⏳ 待实机验证 |
 | 多卡队列 | ⏳ 下一阶段，未实现 |
 
-详细的验收记录、未实现清单和质量指标见
-[`docs/dev/progress.md`](docs/dev/progress.md)。
+各能力的验收记录见对应设计文档和 Windows 测试计划。
 
 ---
 
@@ -151,7 +150,6 @@ uv run snapsync watch
 | [`docs/dev/README.md`](docs/dev/README.md) | 开发入口、阅读顺序、文档维护约定 |
 | [`docs/dev/development.md`](docs/dev/development.md) | 开发环境、代码结构、扩展、测试、构建 |
 | [`docs/dev/architecture.md`](docs/dev/architecture.md) | 包结构与依赖方向 |
-| [`docs/dev/progress.md`](docs/dev/progress.md) | 进度、待验收与质量指标 |
 | [`docs/dev/design/`](docs/dev/design/) | 账本、快速跳过、卡识别、`watch`、通知设计 |
 | [`docs/dev/test-plans/windows-test-plan.md`](docs/dev/test-plans/windows-test-plan.md) | Windows 实机验收 |
 | [`docs/README.md`](docs/README.md) | 全局文档索引与单一事实来源 |

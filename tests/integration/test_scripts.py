@@ -90,7 +90,9 @@ def _render_units(target_dir: Path) -> list[Path]:
         text = unit.read_text(encoding="utf-8")
         text = text.replace("@PROJECT_DIR@", str(PROJECT_ROOT))
         text = re.sub(r"^User=@RUN_USER@$", f"User={user}", text, flags=re.MULTILINE)
-        text = re.sub(r"^Group=@RUN_GROUP@$", f"Group={group}", text, flags=re.MULTILINE)
+        text = re.sub(
+            r"^Group=@RUN_GROUP@$", f"Group={group}", text, flags=re.MULTILINE
+        )
         text = text.replace("HOME=@RUN_HOME@", f"HOME={home}")
 
         destination = target_dir / unit.name
