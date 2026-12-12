@@ -1,0 +1,190 @@
+# Preparing the NAS and SSH
+
+> Document type: Installation prerequisites
+> Status: Current
+> Platforms: Linux / Windows
+> Last updated: 2026-12-12
+
+[简体中文](../install-nas.md) | **English**
+
+NAS PhotoSync reaches the NAS over SSH/SFTP and does not require Python on the
+NAS. Whether you use a Linux desktop, a headless Linux host or Windows, complete
+this page first.
+
+When you are done, continue with the guide for your platform:
+
+- Linux desktop: [`install-linux-desktop.md`](install-linux-desktop.md)
+- Headless Linux: [`install-linux-headless.md`](install-linux-headless.md)
+- Windows: [`install-windows.md`](install-windows.md)
+
+---
+
+## 1. Check the NAS-side requirements
+
+You need:
+
+- a NAS reachable over the network with SSH enabled;
+- a working NAS user (referred to below as `YOUR_NAS_USER`);
+- write permission on the photo directory for that user;
+- a persistent directory for the ledger, also writable by that user;
+- a stable network between the NAS and your machine, able to sustain long
+  uploads.
+
+Example paths used by NAS PhotoSync by default:
+
+```yaml
+nas:
+  host: "YOUR_NAS_HOST"
+  port: 22
+  username: "YOUR_NAS_USER"
+  remote_path: "/volume1/Photos"
+  key_path: "~/.ssh/id_ed25519"
+  known_hosts: "~/.ssh/known_hosts"
+
+ledger:
+  remote_path: "/volume1/.nas-photosync/ledger"
+```
+
+These are examples only; adjust them to the real directories on your NAS. Note
+that:
+
+- `nas.remote_path` is the **photo upload directory**;
+- `ledger.remote_path` is the **ledger directory**, preferably a hidden
+  directory outside the photo directory;
+- both directories must live on persistent NAS storage, never in a temporary
+  directory;
+- NAS PhotoSync tries to create missing remote directories; you only need to
+  make sure the target file system is writable and the SSH user has permission.
+
+---
+
+## 2. Prepare SSH keys
+
+NAS PhotoSync only uses key authentication and never stores passwords. Ed25519
+keys are recommended.
+
+### Linux / macOS
+
+```bash
+# Skip if ~/.ssh/id_ed25519 already exists
+ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519
+
+# Append the public key for the NAS user
+ssh-copy-id -i ~/.ssh/id_ed25519.pub -p 22 YOUR_NAS_USER@YOUR_NAS_HOST
+```
+
+If your NAS SSH port is not 22, pass it to `ssh-copy-id` with `-p`:
+
+```bash
+ssh-copy-id -i ~/.ssh/id_ed25519.pub -p 2222 YOUR_NAS_USER@YOUR_NAS_HOST
+```
+
+### Windows PowerShell
+
+```powershell
+# Skip if the key already exists
+ssh-keygen -t ed25519 -f "$env:USERPROFILE\.ssh\id_ed25519"
+
+# Print the public key and append it to ~/.ssh/authorized_keys on the NAS manually
+Get-Content "$env:USERPROFILE\.ssh\id_ed25519.pub"
+```
+
+Or append it directly from PowerShell:
+
+```powershell
+type "$env:USERPROFILE\.ssh\id_ed25519.pub" |
+  ssh -p 22 YOUR_NAS_USER@YOUR_NAS_HOST "mkdir -p ~/.ssh && cat >> ~/.ssh/authorized_keys"
+```
+
+Recommended permissions on the NAS side:
+
+```bash
+chmod 700 ~/.ssh
+chmod 600 ~/.ssh/authorized_keys
+```
+
+---
+
+## 3. Populate known_hosts
+
+NAS PhotoSync always verifies the NAS host key and never disables
+`StrictHostKeyChecking`. The first connection therefore has to be made by hand so
+you can check the fingerprint and write it into `known_hosts`.
+
+```bash
+# Default port: use the host name directly
+ssh -p 22 YOUR_NAS_USER@YOUR_NAS_HOST
+
+# The first connection prints the host fingerprint; type yes after verifying it
+```
+
+For non-default ports, `known_hosts` uses the `[host]:port` form:
+
+```bash
+ssh -p 2222 YOUR_NAS_USER@YOUR_NAS_HOST
+ssh-keygen -F "[YOUR_NAS_HOST]:2222"
+```
+
+Checking the default port:
+
+```bash
+ssh-keygen -F "YOUR_NAS_HOST"
+```
+
+If the file is missing or the host key cannot be found, complete the first `ssh`
+login above first, or check the host fingerprint on the NAS console and add it
+manually. Do not disable host key verification just to save effort.
+
+---
+
+## 4. Verify connectivity
+
+Run these on the machine that will run NAS PhotoSync:
+
+```bash
+# 1. Key-based login
+ssh -p 22 -i ~/.ssh/id_ed25519 YOUR_NAS_USER@YOUR_NAS_HOST "echo ok"
+
+# 2. Confirm the photo directory is writable
+ssh -p 22 -i ~/.ssh/id_ed25519 YOUR_NAS_USER@YOUR_NAS_HOST \
+  "mkdir -p /volume1/Photos && touch /volume1/Photos/.nas-photosync-write-test && rm /volume1/Photos/.nas-photosync-write-test"
+
+# 3. Confirm the ledger directory is writable
+ssh -p 22 -i ~/.ssh/id_ed25519 YOUR_NAS_USER@YOUR_NAS_HOST \
+  "mkdir -p /volume1/.nas-photosync/ledger && touch /volume1/.nas-photosync/ledger/.nas-photosync-write-test && rm /volume1/.nas-photosync/ledger/.nas-photosync-write-test"
+```
+
+On Windows, replace `~` in paths with the actual path, for example:
+
+```powershell
+ssh -p 22 -i "$env:USERPROFILE\.ssh\id_ed25519" YOUR_NAS_USER@YOUR_NAS_HOST "echo ok"
+```
+
+If this step fails, do not continue with the platform installation. Fix SSH,
+permissions or paths first.
+
+---
+
+## 5. Security notes
+
+- Never put passwords in the configuration file; NAS PhotoSync does not read any
+  password field;
+- Keep the private key readable by the current user only (usually `600` on
+  Linux);
+- Use a dedicated or restricted account on the NAS; do not use `root`;
+- Keep `strict_host_key_checking: true` and `batch_mode: true`;
+- Never commit `config.yaml`, private keys or files containing sensitive paths.
+
+---
+
+## Next steps
+
+When this page is complete:
+
+- Linux desktop users continue with
+  [`install-linux-desktop.md`](install-linux-desktop.md);
+- Headless Linux users continue with
+  [`install-linux-headless.md`](install-linux-headless.md);
+- Windows users continue with [`install-windows.md`](install-windows.md).
+
+See [`configuration.md`](configuration.md) for the complete field reference.
