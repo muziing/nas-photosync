@@ -1,0 +1,266 @@
+# Daily Use
+
+> Document type: Usage guide
+> Status: Current
+> Platforms: Linux / Windows
+> Last updated: 2026-12-12
+
+[简体中文](../daily-use.md) | **English**
+
+This page covers everyday operation after installation: the first sync, repeated
+card inserts, fast skip, logs, ejecting and concurrency limits. Options are
+documented in [`commands.md`](commands.md), fields in
+[`configuration.md`](configuration.md).
+
+---
+
+## 1. First sync
+
+Work through these steps in order:
+
+```bash
+# 1. Insert the camera card
+# 2. Read-only detection check, no NAS access
+uv run nasphotosync inspect
+
+# 3. Scan only, no upload, to confirm the candidate count
+uv run nasphotosync watch --dry-run
+
+# 4. Sync for real
+uv run nasphotosync watch
+```
+
+`watch` waits for one card, syncs once after detection, then exits. On a Linux
+desktop you can also use the udev auto-trigger, see
+[`install-linux-desktop.md`](install-linux-desktop.md).
+
+On the first run, with no local card manifest, every photo gets a full SHA-256
+and the manifest is built. This is expected; inserting the same card again later
+takes the fast-skip path.
+
+---
+
+## 2. The normal sync flow
+
+```text
+insert card → mount → detect camera card → scan file list
+            → fast-skip processed photos → hash only new photos with SHA-256
+            → copy to local cache (optional) → upload to NAS
+            → write ledger → update manifest → chime/notification → eject by policy
+```
+
+After a sync:
+
+- new photos: the success chime plays and a "sync complete" notification is
+  sent;
+- no new photos: whether to notify depends on `notify_no_photos`;
+- empty camera card: treated as no photos;
+- ordinary USB drive: benign skip, no upload, no chime, no notification;
+- failure: the failure chime plays and a notification carries the reason and log
+  path.
+
+---
+
+## 3. Fast skip
+
+With the default `performance.fast_skip_known: auto`, the local card manifest is
+used to skip processed photos, avoiding a full read of the SD card every time.
+
+Three things users should know:
+
+1. **new photos still get a full SHA-256**, and the content hash remains the
+   identity in the ledger;
+2. **the manifest and cache can be deleted**; the next run hashes everything
+   again and nothing is missed;
+3. **when stricter checking is needed**, request a full hash explicitly.
+
+Common commands:
+
+```bash
+# Force a full SHA-256 for every photo
+nasphotosync sync --full-hash
+
+# Equivalent alias
+nasphotosync sync --no-fast-path
+
+# Additionally spot-check 200 trusted photos this run
+nasphotosync sync --verify-sample 200
+
+# Disable fast skip (configuration, persists)
+# performance:
+#   fast_skip_known: "off"
+```
+
+Recommendations:
+
+- the first use, a new machine, or a deleted manifest naturally results in one
+  full hash;
+- before formatting an SD card, run `nasphotosync sync --full-hash` once;
+- if you suspect something was skipped, run a full hash rather than deleting the
+  ledger.
+
+How fast skip works and the residual risks are described in
+[`../../dev/design/fast-skip-design.md`](../../dev/design/fast-skip-design.md)
+(Chinese).
+
+---
+
+## 4. Local cache
+
+With the default `performance.use_local_cache: true`:
+
+- new photos are copied to the local SSD cache before uploading to the NAS;
+- SHA-256 is computed while copying;
+- batches are split automatically beyond `max_cache_size_gb`;
+- after a successful upload, this run's cache is cleaned up according to
+  `cleanup_on_success`;
+- a failed upload keeps the cache so you can investigate and retry.
+
+The cache directory defaults to `~/.cache/nas-photosync`. If the system disk is
+short on space, point `performance.cache_dir` at another SSD.
+
+Disable the local cache:
+
+```yaml
+performance:
+  use_local_cache: false
+```
+
+Photos are then read from the SD card and uploaded directly: usually slower, but
+it uses less local disk.
+
+---
+
+## 5. Status and logs
+
+```bash
+# Ledger cache status
+nasphotosync status
+
+# File log
+tail -f ~/.local/share/nas-photosync/logs/nasphotosync.log
+
+# udev service log (Linux)
+sudo journalctl -u nas-photosync-trigger@* -f
+
+# Scheduled maintenance logs (Linux)
+sudo journalctl -u nas-photosync-reconcile -n 100 --no-pager
+sudo journalctl -u nas-photosync-audit -n 100 --no-pager
+```
+
+`status` shows:
+
+| Field | Meaning |
+|---|---|
+| `total` | Total number of contents in the ledger |
+| `processed` | Processed and no longer uploaded |
+| `forgotten` | Explicitly restored, so re-upload is allowed |
+| `present` | Known locations currently present on the NAS |
+| `missing` | Known locations currently absent from the NAS |
+| `unknown_presence` | Locations not yet reconciled |
+
+`present` / `missing` are reporting only and never affect the "upload or not"
+decision; that decision is based on the `processed` state in the ledger.
+
+---
+
+## 6. Ejecting the SD card
+
+With the default `storage.eject_after_sync: auto`:
+
+- Linux desktop: tries `udisksctl unmount`;
+- headless Linux: udisks2 may be missing, so ejecting may fail;
+- Windows: never ejects.
+
+To keep the card mounted:
+
+```yaml
+storage:
+  eject_after_sync: "never"
+```
+
+Or for a single run:
+
+```bash
+nasphotosync watch --no-eject
+```
+
+After an actual eject, if `notify_ejected` is `true`, a notification explains how
+to turn this behavior off.
+
+---
+
+## 7. Concurrency and multiple cards
+
+The current version **does not support a multi-card queue or concurrency**:
+
+- while a sync runs, a new udev trigger logs a WARNING and exits without
+  queueing;
+- a manual `sync` returns 1 when the lock is held;
+- `watch` logs a warning and returns 1 when the lock is held;
+- with several valid cards inserted at once, `watch` processes only the first by
+  path order and logs and ignores the rest.
+
+Maintenance commands (`status`, `reconcile`, `audit`, ...) wait for the running
+sync to finish, so they never compete with uploads for I/O.
+
+The ordered multi-card queue is a future design; do not rely on it today.
+
+---
+
+## 8. Failures and retries
+
+Common failures:
+
+- the NAS is unreachable or SSH authentication fails;
+- the host key is missing from `known_hosts`;
+- an upload is interrupted;
+- the local cache runs out of space.
+
+Suggested handling:
+
+1. read the reason in the log and the notification;
+2. confirm the ledger state with `nasphotosync status`;
+3. fix the network, key or space problem;
+4. run the same command again; photos already uploaded are never re-uploaded.
+
+After a failed upload, do not rush to delete the local cache or the ledger; the
+retained cache helps the retry. See
+[`ledger-and-recovery.md`](ledger-and-recovery.md) for details on the ledger and
+recovery.
+
+---
+
+## 9. Quick reference
+
+```bash
+# Wait for one card and sync
+nasphotosync watch
+
+# Enumerate automatically and sync
+nasphotosync sync
+
+# Specific mount point
+nasphotosync watch --mount-point /media/user/SD_CARD
+
+# Detection diagnostics only
+nasphotosync inspect
+
+# Scan only, no upload
+nasphotosync watch --dry-run
+
+# Full hash
+nasphotosync sync --full-hash
+
+# Spot-check 200 photos
+nasphotosync sync --verify-sample 200
+
+# Ledger state
+nasphotosync status
+
+# Restore one photo
+nasphotosync restore HASH
+
+# Ignore one photo
+nasphotosync ignore --path /path/to/photo.jpg
+```
