@@ -5,6 +5,8 @@
 > 适用平台：Linux / Windows
 > 最后更新：2026-12-12
 
+**简体中文** | [English](en/configuration.md)
+
 本页是 NAS PhotoSync 配置文件的权威说明。平台安装步骤见
 [`install-linux-desktop.md`](install-linux-desktop.md)、
 [`install-linux-headless.md`](install-linux-headless.md)、

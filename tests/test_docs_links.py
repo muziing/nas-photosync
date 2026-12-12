@@ -37,8 +37,6 @@ EN_USER_DOCS_DIR = USER_DOCS_DIR / "en"
 PENDING_EN_TRANSLATIONS: frozenset[str] = frozenset(
     {
         "docs/user/README.md",
-        "docs/user/commands.md",
-        "docs/user/configuration.md",
         "docs/user/daily-use.md",
         "docs/user/ledger-and-recovery.md",
         "docs/user/notifications.md",
