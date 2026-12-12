@@ -58,8 +58,9 @@ source .venv/bin/activate   # 可选；后续命令也可以统一使用 uv run
 pre-commit install
 ```
 
-`uv sync` 会按 `uv.lock` 安装运行与开发依赖。项目使用清华 PyPI 镜像，
-配置在 `pyproject.toml` 的 `[[tool.uv.index]]`。
+`uv sync` 会按 `uv.lock` 安装运行与开发依赖。项目固定使用官方 PyPI，
+配置见根目录 `uv.toml`；需要镜像或代理时，可通过 `UV_DEFAULT_INDEX`、
+`HTTPS_PROXY` / `ALL_PROXY` 等环境变量覆盖本地设置。
 
 ### 2.3 常用命令
 

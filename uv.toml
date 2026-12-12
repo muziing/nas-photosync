@@ -1,0 +1,6 @@
+# 本项目固定使用 PyPI，避免 uv.lock 绑定到地区镜像。
+# 需要镜像或离线环境时，可通过 UV_DEFAULT_INDEX 或 --default-index 覆盖。
+[[index]]
+name = "pypi"
+url = "https://pypi.org/simple"
+default = true

@@ -96,9 +96,3 @@ known-first-party = ["snapsync"]
 quote-style = "double"
 indent-style = "space"
 line-ending = "auto"
-
-# 配置清华 PyPI 镜像站
-[[tool.uv.index]]
-name = "tuna"
-url = "https://pypi.tuna.tsinghua.edu.cn/simple"
-default = true
