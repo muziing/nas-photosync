@@ -1,8 +1,11 @@
 """
-文档相对链接检查
+文档相对链接检查与中英文档配对检查
 
 扫描根 README 与 docs 目录下的 Markdown 文件，确认所有相对链接都指向
 存在的文件或目录。这样在拆分文档、移动目录后，能及时发现断链。
+
+同时检查用户文档的中英文配对：中文是唯一事实来源，英文是它的镜像翻译，
+每个已完成翻译的中文文档都必须在对应位置存在英文版本。
 
 本测试只检查链接目标是否存在，不校验外部 URL，也不校验标题锚点。
 """
@@ -16,10 +19,36 @@ from urllib.parse import unquote
 REPO_ROOT = Path(__file__).resolve().parents[1]
 MARKDOWN_ROOTS = (
     REPO_ROOT / "README.md",
+    REPO_ROOT / "README.en.md",
     REPO_ROOT / "AGENTS.md",
     REPO_ROOT / "CONTRIBUTING.md",
     REPO_ROOT / "SECURITY.md",
     REPO_ROOT / "docs",
+)
+
+# 用户文档中文源目录；英文镜像固定放在 user/en/ 下，文件名与中文一一对应
+USER_DOCS_DIR = REPO_ROOT / "docs" / "user"
+EN_USER_DOCS_DIR = USER_DOCS_DIR / "en"
+
+# 尚未完成英文翻译的中文文档（仓库根目录相对路径）。
+# 每完成一篇翻译就从这里删除对应条目，全部完成时该集合应为空；
+# 若因改名而出现失效条目，检查会失败并提示清理。
+PENDING_EN_TRANSLATIONS: frozenset[str] = frozenset(
+    {
+        "README.md",
+        "docs/user/README.md",
+        "docs/user/commands.md",
+        "docs/user/configuration.md",
+        "docs/user/daily-use.md",
+        "docs/user/install-linux-desktop.md",
+        "docs/user/install-linux-headless.md",
+        "docs/user/install-nas.md",
+        "docs/user/install-windows.md",
+        "docs/user/ledger-and-recovery.md",
+        "docs/user/notifications.md",
+        "docs/user/supported-cards.md",
+        "docs/user/troubleshooting.md",
+    }
 )
 
 # Markdown 行内链接：[文字](目标 "可选标题")
@@ -83,6 +112,80 @@ def _iter_links(path: Path) -> list[tuple[int, str]]:
             target = target[1:-1]
         links.append((text.count("\n", 0, match.start()) + 1, target))
     return links
+
+
+def _chinese_user_docs() -> list[Path]:
+    """
+    收集需要有英文镜像的中文用户文档
+
+    Returns:
+        根 ``README.md`` 与 ``docs/user/`` 顶层的 Markdown 文件；
+        ``docs/user/en/`` 下的英文镜像不在其中
+    """
+    return [REPO_ROOT / "README.md", *sorted(USER_DOCS_DIR.glob("*.md"))]
+
+
+def _english_counterpart(path: Path) -> Path:
+    """
+    推算中文文档对应的英文路径
+
+    Args:
+        path: 中文文档路径
+
+    Returns:
+        根 ``README.md`` 对应 ``README.en.md``，用户文档对应 ``docs/user/en/``
+        下的同名文件
+    """
+    if path == REPO_ROOT / "README.md":
+        return REPO_ROOT / "README.en.md"
+    return EN_USER_DOCS_DIR / path.name
+
+
+def _bullets(items: list[str]) -> str:
+    """
+    把条目渲染为缩进的项目符号列表
+
+    Args:
+        items: 待渲染的条目
+
+    Returns:
+        每个条目独占一行、带两空格缩进的文本
+    """
+    return "\n".join(f"  - {item}" for item in items)
+
+
+def test_english_docs_mirror_chinese_sources() -> None:
+    """已翻译的中文文档必须有英文镜像，英文镜像不得脱离中文源存在"""
+    chinese = {
+        path.relative_to(REPO_ROOT).as_posix(): path for path in _chinese_user_docs()
+    }
+
+    missing = [
+        relative
+        for relative, path in sorted(chinese.items())
+        if relative not in PENDING_EN_TRANSLATIONS
+        and not _english_counterpart(path).is_file()
+    ]
+    stale = sorted(PENDING_EN_TRANSLATIONS - chinese.keys())
+
+    english_names = {path.name for path in EN_USER_DOCS_DIR.glob("*.md")}
+    chinese_user_names = {
+        path.name for path in chinese.values() if path != REPO_ROOT / "README.md"
+    }
+    orphan = sorted(english_names - chinese_user_names)
+
+    problems: list[str] = []
+    if missing:
+        problems.append("以下文档已完成翻译但缺少英文版:\n" + _bullets(missing))
+    if stale:
+        problems.append(
+            "PENDING_EN_TRANSLATIONS 中存在已不存在的文档（改名或删除后需清理）:\n"
+            + _bullets(stale)
+        )
+    if orphan:
+        problems.append("以下英文文档没有对应的中文源文件:\n" + _bullets(orphan))
+
+    assert not problems, "\n\n".join(problems)
 
 
 def test_markdown_relative_links_exist() -> None:

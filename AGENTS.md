@@ -300,6 +300,10 @@ uv run pytest tests/integration/test_scripts.py -q
   `docs/dev/README.md` 中建立入口；
 - 文档标题下保留元数据：文档类型、状态、最后更新；
 - 使用相对链接，不写死仓库绝对路径；
+- **用户文档必须中英双语**：中文是事实来源，英文镜像放在 `docs/user/en/`
+  同名文件，根入口英文为 `README.en.md`；`docs/dev/` 及设计/测试文档只保留
+  中文，不做翻译；翻译完成后从 `tests/test_docs_links.py` 的
+  `PENDING_EN_TRANSLATIONS` 中删除对应条目；
 - 修改后运行：
 
   ```bash
@@ -314,6 +318,7 @@ uv run pytest tests/integration/test_scripts.py -q
 - `docs/user/` 面向用户，不解释内部算法；
 - `docs/dev/` 面向开发者，不复制完整用户配置表和命令清单；
 - 每个事实只有一个权威来源，具体见 `docs/README.md` 第 5 节；
+- 用户文档中文为准、英文为镜像，语言规则见 `docs/README.md` 第 9 节；
 - 用户可见行为变化：更新 `docs/user/` 对应文档；
 - 开发流程/扩展方式变化：更新 `docs/dev/development.md`；
 - 数据格式/算法/恢复语义变化：更新对应设计文档；
