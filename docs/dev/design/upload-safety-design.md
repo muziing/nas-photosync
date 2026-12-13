@@ -32,18 +32,26 @@ NAS 上实际文件不一致。
 
 ### 2.1 写入顺序
 
-启用本地缓存（`performance.use_local_cache: true`）时，每张照片按下面
-顺序写入缓存目录：
+启用本地缓存（`performance.use_local_cache: true`）时，照片分两步写入缓存
+目录。第一步只复制并计算哈希，第二步才落盘：
 
 ```text
-写 <seq>-<basename>.part
-  → flush
-  → os.fsync(file)
+stage（候选照片，含已处理照片）：
+写 <seq>-<basename>.part → flush
+  → 复制过程中内联计算 SHA-256
+  → 用哈希过滤已处理/重复内容
+  → 不需要上传：直接删除 .part（不 fsync、不读回）
+
+commit（确认要上传的照片）：
+os.fsync(file)
   → 重新读取 .part 并计算 SHA-256
   → 与复制时计算的源哈希比较
   → os.replace(.part, <seq>-<basename>)
   → fsync(session_dir)
 ```
+
+这样候选照片只从源卡完整读取一次，复制阶段得到的哈希直接用于去重、清单、
+账本和上传校验；被过滤掉的照片不会真正写到 SSD。
 
 `<seq>` 是会话内递增的固定宽度序号。相机卡允许不同 DCIM 子目录出现同名
 文件（如 `100CANON/IMG_0001.JPG` 与 `101CANON/IMG_0001.JPG`，或拍摄 9999
@@ -55,11 +63,15 @@ NAS 上实际文件不一致。
 ### 2.2 为什么需要二次哈希
 
 复制时计算的哈希来自源文件读取过程，只能证明“读到的字节”；不能证明
-这些字节已经完整写到本地磁盘。二次读取临时文件并比较哈希，可以发现：
+这些字节已经完整写到本地磁盘。commit 阶段重新读取临时文件并比较哈希，
+可以发现：
 
 - 本地磁盘写入错误；
 - 文件系统或驱动返回短写；
 - 本地副本与读取到的源内容不一致。
+
+读回校验只对确认要上传的照片执行：已处理照片的数据可能停留在页缓存中
+就被删除，没有必要为它支付落盘和读回成本。
 
 源文件在同步期间被替换或截断，由 2.4 节的 stat 快照检查处理。
 
@@ -76,7 +88,7 @@ NAS 上实际文件不一致。
 实现位置：
 
 - `src/nas_photosync/platforms/fs.py`：`fsync_directory`、`atomic_replace`；
-- `src/nas_photosync/sync/cache.py`：`_copy_and_hash`。
+- `src/nas_photosync/sync/cache.py`：`stage_photo`、`commit_staged`、`discard_staged`。
 
 ### 2.4 源卡中途变化
 
@@ -88,10 +100,10 @@ NAS 上实际文件不一致。
 
 处理分三层：
 
-1. **staging 复制前/后**：`_copy_and_hash` 比较源文件 `st_size` 和
+1. **staging 复制前/后**：`stage_photo` 比较源文件 `st_size` 和
    `st_mtime_ns` 与扫描快照；不一致时抛出 `SourceChangedError`，删除
    `.part`，该文件失败，不写账本；
-2. **直传模式上传前**：`upload_photos` 检查当前 stat 是否仍等于扫描快照；
+2. **直传模式上传前**：`upload_direct` 检查当前 stat 是否仍等于扫描快照；
    不一致的文件跳过并计入失败；
 3. **最终放置前**：`UploadItem` 保存上传开始时的本地文件快照，
    `_finalize_item` 再次 stat；变化时删除远端临时文件，不放置最终文件。
@@ -397,14 +409,16 @@ upload:
 不做的事：
 
 - 字节级续传（`sftp reput`/rsync）；
-- 本地 staging 复用（P1“二次读卡”）；
 - 多机 claim；当前仍按单机 + 本地锁运行。
 
 ---
 
 ## 8. 测试
 
-- 本地缓存：`.part` 清理、fsync 顺序、二次哈希不一致、fsync 失败；
+- 本地缓存：只暂存不落盘、commit 的 fsync 顺序、二次哈希不一致、fsync 失败、
+  同名文件唯一化、丢弃后无残留；
+- 暂存阶段：候选只读一遍源卡、已处理/重复内容过滤、批次切分、失败计数、
+  缓存保留与清理、清单记录；
 - 平台层：POSIX 目录 fsync、Windows 跳过、错误传播；
 - 不覆盖与上传后校验：冲突候选、复用、校验模式、失败门控；
 - 超时：固定/自动计算、上限、批次汇总、超时回退、吞吐日志、SSH 保活；

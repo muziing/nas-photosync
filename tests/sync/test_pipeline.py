@@ -16,15 +16,13 @@ import pytest
 from nas_photosync.app.config import Config
 from nas_photosync.app.runner import run
 from nas_photosync.core.events import EVENT_UPLOADED, LedgerEvent, utc_now_iso
-from nas_photosync.core.results import SyncStatus
+from nas_photosync.core.results import SyncResult, SyncStatus
 from nas_photosync.device.lifecycle import _maybe_eject_card
 from nas_photosync.media.scanner import PhotoFile
 from nas_photosync.platforms.cardid import CardIdentity
 from nas_photosync.remote.uploader import UploadResult
 from nas_photosync.storage.ledger_store import LedgerStore
 from nas_photosync.storage.manifest import CardRecord, ManifestEntry, ManifestStore
-from nas_photosync.sync.batch import BatchStats
-from nas_photosync.sync.cache import CachedPhoto, CacheResult
 from nas_photosync.sync.fastskip import normalize_relpath
 
 
@@ -1162,25 +1160,10 @@ class TestRunResults:
         assert "Retried pushing 2 outbox segments" in caplog.text
         assert "Ledger sync complete: 3 new segments" in caplog.text
 
-    def _run_with_local_cache(self, mock_config, tmp_path, batch_result):
-        """在本地缓存模式下运行一次同步，返回缓存 mock"""
+    def _run_with_local_cache(self, mock_config, tmp_path, stage_result):
+        """在本地缓存模式下运行一次同步，返回 staging 替身与调用记录"""
         photo = make_photo(tmp_path, "a")
-        cached = CachedPhoto(
-            original_path=photo.path,
-            cached_path=photo.path,
-            filename=photo.filename,
-            size=photo.size,
-            modification_time=photo.modification_time,
-            content_hash=photo.content_hash,
-        )
-        cache = MagicMock()
-        cache.check_storage.return_value = MagicMock(available_gb=10.0, is_ssd=True)
-        cache.calculate_batches.return_value = [[photo]]
-        cache.cache_photos.return_value = CacheResult([cached])
-        cache.session_dir = tmp_path / "session"
-
         mock_config._config["performance"]["use_local_cache"] = True
-        mock_config._config["performance"]["cleanup_on_success"] = True
 
         with ExitStack() as stack:
             # 避免 setup_logging 清空 caplog 依赖的根日志 handler
@@ -1198,25 +1181,10 @@ class TestRunResults:
                     return_value=[photo],
                 )
             )
-            stack.enter_context(
+            calculate_hashes = stack.enter_context(
                 patch(
                     "nas_photosync.app.runtime.PhotoScanner.calculate_hashes",
                     return_value=[photo],
-                )
-            )
-            stack.enter_context(
-                patch(
-                    "nas_photosync.app.runtime.PhotoScanner.read_exif_from_photos",
-                    return_value=[photo],
-                )
-            )
-            stack.enter_context(
-                patch("nas_photosync.sync.upload.LocalCache", return_value=cache)
-            )
-            stack.enter_context(
-                patch(
-                    "nas_photosync.sync.upload._process_batch",
-                    return_value=batch_result,
                 )
             )
             stack.enter_context(
@@ -1226,39 +1194,48 @@ class TestRunResults:
                 )
             )
             stack.enter_context(patch("nas_photosync.app.runtime.Feedback"))
+            stage = stack.enter_context(
+                patch(
+                    "nas_photosync.sync.pipeline.stage_and_upload",
+                    return_value=stage_result,
+                )
+            )
 
             result = run()
 
-        return result, cache
+        return result, stage, calculate_hashes, photo
 
-    def test_run_with_local_cache_cleans_session_on_success(
-        self, mock_config, tmp_path
-    ):
-        """本地缓存模式上传成功后清理会话"""
-        result, cache = self._run_with_local_cache(
+    def test_run_with_local_cache_uses_staging(self, mock_config, tmp_path):
+        """本地缓存模式走暂存流程，不在卡上单独计算哈希"""
+        result, stage, calculate_hashes, photo = self._run_with_local_cache(
             mock_config,
             tmp_path,
-            BatchStats(success=2, failed=0, verified=1, size_only=1),
+            SyncResult(
+                status=SyncStatus.SUCCESS,
+                uploaded=2,
+                verified=1,
+                size_only=1,
+            ),
         )
 
         assert result.status is SyncStatus.SUCCESS
         assert result.uploaded == 2
         assert result.verified == 1
         assert result.size_only == 1
-        cache.cache_photos.assert_called_once()
-        cache.cleanup.assert_called()
+        stage.assert_called_once()
+        calculate_hashes.assert_not_called()
+        assert stage.call_args.args[0] == [photo]
+        assert stage.call_args.kwargs["udev_mode"] is False
+        assert stage.call_args.kwargs["processed"] == set()
 
-    def test_run_with_local_cache_keeps_session_on_failure(
-        self, mock_config, tmp_path, caplog
-    ):
-        """本地缓存模式上传失败时保留会话目录"""
-        with caplog.at_level(logging.INFO):
-            result, cache = self._run_with_local_cache(
-                mock_config,
-                tmp_path,
-                BatchStats(success=1, failed=1, verified=1, size_only=0),
-            )
+    def test_run_with_local_cache_returns_staging_failure(self, mock_config, tmp_path):
+        """暂存阶段返回失败时原样作为最终结果"""
+        result, stage, _, _ = self._run_with_local_cache(
+            mock_config,
+            tmp_path,
+            SyncResult(status=SyncStatus.UPLOAD_FAILED, uploaded=1, failed=1),
+        )
 
         assert result.status is SyncStatus.UPLOAD_FAILED
         assert result.failed == 1
-        assert "Keeping cache directory" in caplog.text
+        stage.assert_called_once()

@@ -21,6 +21,7 @@
 - 相机卡内容识别（DCIM/DCF/JPG/RAW/EXIF）；
 - SHA-256 内容哈希、NAS 只追加账本、缓存可重建；
 - 快速跳过（本地清单 + 账本元数据）；
+- 候选照片暂存时内联哈希（同一文件只从源卡完整读取一次）；
 - SSH/SFTP 上传、临时文件 + 不覆盖改名、上传后校验、动态大文件超时、
   `.temp` 清理、批次 journal、连接复用、批量上传；
 - 照片目录布局 `flat | monthly`，账本 `name` 使用相对路径；
@@ -57,7 +58,6 @@
 
 | 项目 | 优化 | 借鉴 |
 |---|---|---|
-| 二次读卡 | staging 复制时内联哈希，上传复用 | SD Offload |
 | staging 清理 | 只在 verify 后清理；`cache_min_free_gb`、保留天数；local 直达不 staging | SD Offload、piclift |
 | 机器可读输出 | `sync --json` / `status --json`（稳定 schema） | ingesto、Bitmatch |
 | 无头通知 | 先做 `notify_command` MVP；webhook/心跳后置 | dropbay、ingesto |
@@ -186,16 +186,27 @@
 
 #### 3.6.2 二次读卡
 
-现状：`hashing.py` 先在 SD 卡上计算候选照片 SHA-256；`cache.py` 复制到
+状态：已实现（2026-12-13）。
+
+原问题：`hashing.py` 先在 SD 卡上计算候选照片 SHA-256；`cache.py` 复制到
 staging 时又计算一次，候选文件实际被读两遍。
 
-计划：
+实现方式：
 
-- staging 复制时内联计算哈希，上传阶段复用 `CachedPhoto.content_hash`；
+- 新增 `sync/staging.py`：候选照片复制到本地 SSD 时内联计算哈希，上传阶段
+  复用同一个 `content_hash`；
+- 已处理与重复内容的照片在哈希后立即删除 `.part`，不做 `fsync` 和读回校验；
+  只有确认要上传的照片走 `commit`（`fsync → 读回校验 → 原子改名`）；
+- 清单按批次记录本轮真实计算过的哈希，卡记录与 trusted 条目在批次前写入；
 - 去重、清单更新和 L0/L1 快速跳过语义保持不变；
-- 已处理照片在复制后再删除 staging 文件，或先按已知元数据过滤；
-- 直传模式需要流式哈希与上传，作为后续独立评估；
-- 不与 fast-skip 算法变更混在同一 PR。
+- 直传模式（`use_local_cache: false`）仍是“卡上哈希 + 直接上传”，流式
+  哈希与上传作为后续独立评估；
+- 顺带修复 staging 同名文件互相覆盖的问题（不同 DCIM 子目录的同名文件
+  现在使用 `<seq>-<basename>` 唯一落盘名）。
+
+已知代价：`--full-hash`、清单未初始化或元数据退化时，候选集合可能是整卡，
+其中大部分已在账本中；这些照片会被写入 SSD 再删除。以 64 GB 卡估算，最坏
+大约多花一次 SSD 写入的时间，远小于省掉的一遍 SD 卡读取。
 
 验收：候选文件只完整读取一次；哈希与上传结果一致；快速跳过和失败路径
 回归通过。

@@ -1,0 +1,508 @@
+"""
+本地暂存与内联哈希阶段
+
+候选照片复制到本地 SSD 时同时计算 SHA-256，取代“先在卡上算哈希、再复制
+一遍”的两遍读取流程：每张候选照片只从源卡完整读取一次，复制阶段得到的
+哈希直接用于已处理过滤、内容去重、清单记录和上传校验。
+
+已处理或重复内容的照片在哈希后立即丢弃 ``.part``，不做 ``fsync``、不做
+读回校验，避免为不会上传的数据付出落盘成本。
+"""
+
+from __future__ import annotations
+
+import logging
+import uuid
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from nas_photosync.core.events import utc_now_iso
+from nas_photosync.core.photo import PhotoFile
+from nas_photosync.core.results import SyncResult, SyncStatus
+from nas_photosync.ledger.client import LedgerClient
+from nas_photosync.media.renamer import PhotoRenamer
+from nas_photosync.media.scanner import PhotoScanner
+from nas_photosync.media.timezone import TimezoneResolver
+from nas_photosync.platforms.cardid import CardIdentity
+from nas_photosync.platforms.feedback import Feedback
+from nas_photosync.remote.uploader import NASUploader
+from nas_photosync.storage.journal import UploadJournal
+from nas_photosync.storage.ledger_store import LedgerStore
+from nas_photosync.storage.manifest import ManifestStore
+from nas_photosync.sync.batch import _process_batch
+from nas_photosync.sync.cache import (
+    CachedPhoto,
+    LocalCache,
+    SourceChangedError,
+    StagedPhoto,
+)
+from nas_photosync.sync.fastskip import FastSkipPlan
+from nas_photosync.sync.manifest_sync import (
+    begin_manifest_pass,
+    finish_manifest_pass,
+    record_hashed_photos,
+)
+from nas_photosync.sync.outcome import no_new_photos_result, upload_result
+from nas_photosync.sync.upload import _cleanup_previous_uploads
+
+logger = logging.getLogger(__name__)
+
+# 每暂存多少张照片输出一次进度日志
+STAGING_PROGRESS_INTERVAL = 100
+
+
+@dataclass(frozen=True)
+class StagingDeps:
+    """暂存与上传阶段依赖
+
+    本地缓存对象由本模块按 ``performance`` 配置创建，调用方只需提供已经
+    装配好的上传、账本与清单依赖。
+    """
+
+    uploader: NASUploader
+    renamer: PhotoRenamer
+    resolver: TimezoneResolver
+    store: LedgerStore
+    ledger: LedgerClient
+    host_id: str
+    scanner: PhotoScanner
+    feedback: Feedback
+    manifest: ManifestStore | None
+    journal_dir: Path | None
+    performance: dict[str, Any]
+
+
+def stage_and_upload(
+    candidates: list[PhotoFile],
+    *,
+    deps: StagingDeps,
+    plan: FastSkipPlan,
+    card: CardIdentity,
+    mount_point: Path,
+    processed: set[str],
+    full_hash_effective: bool,
+    detected_mount: Path | None,
+    udev_mode: bool,
+    before_upload: Callable[[], SyncResult | None],
+) -> SyncResult:
+    """
+    暂存候选照片、内联计算哈希并上传新照片
+
+    流程按批次执行：每张照片复制并内联计算哈希后立即过滤，已处理或重复
+    内容直接删除 ``.part``；只有要上传的照片落盘校验，随后按批次读 EXIF、
+    上传并更新清单。批次大小由缓存上限决定，峰值占用约等于一批新照片。
+
+    Args:
+        candidates: 快速跳过判定为需要计算哈希的照片
+        deps: 上传、账本与清单依赖
+        plan: 快速跳过计划，用于写入 trusted 清单条目
+        card: 卡片标识
+        mount_point: 当前挂载点
+        processed: 账本中已处理的内容哈希集合
+        full_hash_effective: 本轮是否按全量哈希处理
+        detected_mount: 已识别的挂载点，用于结果对象
+        udev_mode: 是否由 udev 触发（无新照片时不响铃）
+        before_upload: 每批上传前的检查回调，返回非空结果时中止
+
+    Returns:
+        结构化同步结果
+    """
+    now = utc_now_iso()
+    try:
+        begin_manifest_pass(
+            deps.manifest,
+            card=card,
+            mount_point=mount_point,
+            plan=plan,
+            now=now,
+        )
+    except Exception as exc:  # noqa: BLE001 - 清单是缓存，不能阻塞同步
+        _warn_manifest_failure(exc)
+
+    if not candidates:
+        _finish_manifest(deps.manifest, card, now, full_hash_effective)
+        return no_new_photos_result(
+            udev_mode=udev_mode,
+            feedback=deps.feedback,
+            mount_point=detected_mount,
+        )
+
+    if not deps.uploader.test_connection():
+        logger.error("Cannot reach the NAS")
+        deps.feedback.play_failure()
+        return SyncResult(
+            status=SyncStatus.NAS_UNREACHABLE,
+            message="Cannot reach the NAS",
+            mount_point=detected_mount,
+        )
+
+    journal = (
+        UploadJournal(deps.journal_dir, deps.host_id)
+        if deps.journal_dir is not None
+        else None
+    )
+    if journal is not None:
+        _cleanup_previous_uploads(journal, deps.uploader)
+
+    cache = _build_cache(deps.performance)
+    storage_info = cache.check_storage()
+    logger.info(
+        "Cache directory: %s, free space: %.1fGB, device type: %s",
+        cache.cache_dir,
+        storage_info.available_gb,
+        "SSD" if storage_info.is_ssd else "HDD",
+    )
+
+    batches = cache.calculate_batches(candidates)
+    run_id = datetime.now().strftime("%Y%m%d_%H%M%S") + "-" + uuid.uuid4().hex[:8]
+
+    success_count = 0
+    staging_failed = 0
+    source_changed_count = 0
+    upload_failed = 0
+    verified_count = 0
+    size_only_count = 0
+    new_count = 0
+    already_processed = 0
+    duplicate_content = 0
+    seen: set[str] = set()
+
+    for batch_index, batch in enumerate(batches, 1):
+        logger.info(
+            "Batch %s/%s: staging %s candidate(s) (computing SHA-256 while copying)",
+            batch_index,
+            len(batches),
+            len(batch),
+        )
+        cache.create_session(f"{run_id}-batch{batch_index:03d}")
+
+        staged = _stage_and_commit_batch(
+            cache,
+            batch,
+            processed=processed,
+            seen=seen,
+        )
+        source_changed_count += staged.source_changed
+        staging_failed += staged.failed
+        already_processed += staged.already_processed
+        duplicate_content += staged.duplicate
+        new_count += len(staged.uploads)
+
+        _record_hashes(deps.manifest, card, mount_point, staged.hashed, now)
+
+        logger.info(
+            "Batch %s/%s: %s new, %s already processed, %s duplicate content, "
+            "%s source changed, %s failed",
+            batch_index,
+            len(batches),
+            len(staged.uploads),
+            staged.already_processed,
+            staged.duplicate,
+            staged.source_changed,
+            staged.failed,
+        )
+
+        batch_upload_failed = 0
+        if staged.uploads:
+            abort = before_upload()
+            if abort is not None:
+                logger.warning("Aborting upload: %s", abort.message)
+                return SyncResult(
+                    status=abort.status,
+                    uploaded=success_count,
+                    failed=(upload_failed + staging_failed + source_changed_count),
+                    verified=verified_count,
+                    size_only=size_only_count,
+                    message=abort.message,
+                    detail=abort.detail,
+                    mount_point=abort.mount_point or detected_mount,
+                )
+
+            local_photos = deps.scanner.read_exif_from_photos(staged.uploads)
+            batch_stats = _process_batch(
+                local_photos,
+                deps.uploader,
+                deps.renamer,
+                deps.resolver,
+                deps.store,
+                deps.ledger,
+                deps.host_id,
+                _parallel_uploads(deps.performance),
+                journal=journal,
+            )
+            success_count += batch_stats.success
+            upload_failed += batch_stats.failed
+            verified_count += batch_stats.verified
+            size_only_count += batch_stats.size_only
+            batch_upload_failed = batch_stats.failed
+
+        if (
+            _cleanup_on_success(deps.performance)
+            and batch_upload_failed == 0
+            and staged.failed == 0
+            and staged.source_changed == 0
+        ):
+            cache.cleanup()
+        else:
+            logger.info("Keeping cache directory: %s", cache.session_dir)
+
+    _finish_manifest(deps.manifest, card, now, full_hash_effective)
+
+    logger.info(
+        "Candidate summary: %s staged as new, %s already processed, "
+        "%s duplicate content, %s source changed, %s staging failed",
+        new_count,
+        already_processed,
+        duplicate_content,
+        source_changed_count,
+        staging_failed,
+    )
+
+    if (
+        success_count == 0
+        and staging_failed == 0
+        and source_changed_count == 0
+        and upload_failed == 0
+    ):
+        return no_new_photos_result(
+            udev_mode=udev_mode,
+            feedback=deps.feedback,
+            mount_point=detected_mount,
+        )
+
+    return upload_result(
+        success_count=success_count,
+        fail_count=staging_failed + source_changed_count + upload_failed,
+        verified_count=verified_count,
+        size_only_count=size_only_count,
+        source_changed_count=source_changed_count,
+        verify_mode=deps.uploader.verify_mode,
+        feedback=deps.feedback,
+        mount_point=detected_mount,
+    )
+
+
+def _build_cache(performance: dict[str, Any]) -> LocalCache:
+    """
+    按配置创建本地缓存对象
+
+    Args:
+        performance: ``performance`` 配置字典
+
+    Returns:
+        本地缓存对象
+    """
+    return LocalCache(
+        cache_dir=str(performance.get("cache_dir", "~/.cache/nas-photosync")),
+        max_cache_size_gb=float(performance.get("max_cache_size_gb", 20.0)),
+        check_ssd=True,
+    )
+
+
+def _cleanup_on_success(performance: dict[str, Any]) -> bool:
+    """
+    是否在上传成功后清理本次暂存
+
+    Args:
+        performance: ``performance`` 配置字典
+
+    Returns:
+        是否清理
+    """
+    return bool(performance.get("cleanup_on_success", True))
+
+
+def _parallel_uploads(performance: dict[str, Any]) -> int:
+    """
+    读取并行上传数量
+
+    SFTP 批量模式当前忽略该值，保留为后续实现。
+
+    Args:
+        performance: ``performance`` 配置字典
+
+    Returns:
+        并行上传数量
+    """
+    return int(performance.get("parallel_uploads", 4))
+
+
+@dataclass
+class BatchStagingStats:
+    """一批照片的暂存与过滤结果
+
+    Attributes:
+        hashed: 本轮真实计算过哈希的源照片（含已处理与重复内容）
+        uploads: 需要上传的照片，指向本地暂存副本
+        source_changed: 源文件在复制前/中变化的数量
+        failed: 暂存或落盘校验失败的数量
+        already_processed: 内容已在账本中的数量
+        duplicate: 与本轮已有内容重复的数量
+    """
+
+    hashed: list[PhotoFile]
+    uploads: list[PhotoFile]
+    source_changed: int = 0
+    failed: int = 0
+    already_processed: int = 0
+    duplicate: int = 0
+
+
+def _stage_and_commit_batch(
+    cache: LocalCache,
+    batch: list[PhotoFile],
+    *,
+    processed: set[str],
+    seen: set[str],
+) -> BatchStagingStats:
+    """
+    逐张暂存、过滤并提交一批照片
+
+    每张照片复制并算出哈希后立即决定去留：已处理或重复内容直接删除
+    ``.part``，不落盘；需要上传的才走 commit。这样峰值占用只与真正要上传
+    的照片有关，最坏情况（整卡都是已处理照片）也不会一次性堆满整批暂存。
+
+    Args:
+        cache: 本地缓存
+        batch: 本批候选照片
+        processed: 账本中已处理的内容哈希
+        seen: 本轮已保留的内容哈希，跨批次去重
+
+    Returns:
+        :class:`BatchStagingStats`
+    """
+    stats = BatchStagingStats(hashed=[], uploads=[])
+    total = len(batch)
+
+    for index, photo in enumerate(batch, 1):
+        staged: StagedPhoto | None = None
+        try:
+            staged = cache.stage_photo(photo)
+        except SourceChangedError as exc:
+            stats.source_changed += 1
+            logger.warning(
+                "Source file changed while staging; skipping %s: %s", photo.path, exc
+            )
+        except Exception as exc:  # noqa: BLE001 - 单张失败不能中断整批
+            stats.failed += 1
+            logger.error("Failed to stage photo %s: %s", photo.path, exc)
+
+        if index % STAGING_PROGRESS_INTERVAL == 0 or index == total:
+            logger.info("Staging progress: %s/%s", index, total)
+
+        if staged is None:
+            continue
+
+        stats.hashed.append(photo)
+        content_hash = staged.content_hash
+        if content_hash in processed:
+            cache.discard_staged(staged)
+            stats.already_processed += 1
+            continue
+        if content_hash in seen:
+            logger.info("Skipping duplicate photo content: %s", photo.filename)
+            cache.discard_staged(staged)
+            stats.duplicate += 1
+            continue
+
+        try:
+            upload = _upload_photo(cache.commit_staged(staged))
+        except Exception as exc:  # noqa: BLE001 - 单张失败不能中断整批
+            stats.failed += 1
+            logger.error("Failed to commit staged photo %s: %s", photo.path, exc)
+            continue
+
+        # 提交成功才记入去重集合：失败后相同内容仍有机会重试
+        seen.add(content_hash)
+        stats.uploads.append(upload)
+
+    return stats
+
+
+def _upload_photo(cached: CachedPhoto) -> PhotoFile:
+    """
+    把缓存照片转换为指向暂存文件的上传对象
+
+    ``source_path`` 保留源卡路径，清单和 journal 用它识别原始文件。
+
+    Args:
+        cached: 缓存照片
+
+    Returns:
+        上传阶段使用的照片对象
+    """
+    return PhotoFile(
+        path=cached.cached_path,
+        filename=cached.filename,
+        size=cached.size,
+        modification_time=cached.modification_time,
+        content_hash=cached.content_hash,
+        modification_time_ns=cached.modification_time_ns,
+        source_path=cached.original_path,
+    )
+
+
+def _record_hashes(
+    manifest: ManifestStore | None,
+    card: CardIdentity,
+    mount_point: Path,
+    hashed: list[PhotoFile],
+    now: str,
+) -> None:
+    """
+    把本批真实计算过哈希的照片写入清单
+
+    Args:
+        manifest: 本地清单；``None`` 表示不可用
+        card: 卡片标识
+        mount_point: 当前挂载点
+        hashed: 已计算哈希的源照片
+        now: 本轮 UTC 时间
+    """
+    try:
+        record_hashed_photos(
+            manifest,
+            card=card,
+            mount_point=mount_point,
+            photos=hashed,
+            now=now,
+        )
+    except Exception as exc:  # noqa: BLE001 - 清单是缓存，不能阻塞同步
+        _warn_manifest_failure(exc)
+
+
+def _finish_manifest(
+    manifest: ManifestStore | None,
+    card: CardIdentity,
+    now: str,
+    full_hash: bool,
+) -> None:
+    """
+    结束清单更新并标记初始化/全量哈希时间
+
+    Args:
+        manifest: 本地清单；``None`` 表示不可用
+        card: 卡片标识
+        now: 本轮 UTC 时间
+        full_hash: 本轮是否按全量哈希处理
+    """
+    try:
+        finish_manifest_pass(manifest, card=card, now=now, full_hash=full_hash)
+    except Exception as exc:  # noqa: BLE001 - 清单是缓存，不能阻塞同步
+        _warn_manifest_failure(exc)
+
+
+def _warn_manifest_failure(exc: Exception) -> None:
+    """
+    记录清单写入失败的统一告警
+
+    Args:
+        exc: 捕获到的异常
+    """
+    logger.warning(
+        "Failed to update the manifest; the next run will fall back to a full hash: %s",
+        exc,
+    )

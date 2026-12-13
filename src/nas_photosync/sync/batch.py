@@ -35,19 +35,46 @@ class BatchStats:
     size_only: int
 
 
-def _dedupe_by_hash(photos: list[PhotoFile]) -> list[PhotoFile]:
-    """按内容哈希去重，保留第一次出现的照片"""
-    result: list[PhotoFile] = []
-    seen: set[str] = set()
+def select_new_photos(
+    photos: list[PhotoFile],
+    *,
+    processed: set[str],
+    seen: set[str] | None = None,
+) -> tuple[list[PhotoFile], int, int]:
+    """
+    筛选仍需上传的照片
+
+    依次排除没有哈希、内容已在账本中、以及本轮内重复的照片。``seen`` 用于
+    跨批次去重：调用方可以把已保留下来的哈希放进同一个集合，后续批次会
+    跳过相同内容。
+
+    Args:
+        photos: 已计算哈希的照片
+        processed: 账本中已处理的内容哈希集合
+        seen: 本轮已保留的内容哈希；``None`` 表示新建
+
+    Returns:
+        ``(保留的照片, 已处理数量, 重复内容数量)``
+    """
+    kept: list[PhotoFile] = []
+    seen_hashes = set() if seen is None else seen
+    skipped_processed = 0
+    skipped_duplicate = 0
+
     for photo in photos:
         if not photo.content_hash:
             continue
-        if photo.content_hash in seen:
-            logger.info("Skipping duplicate photo content: %s", photo.filename)
+        if photo.content_hash in processed:
+            skipped_processed += 1
             continue
-        seen.add(photo.content_hash)
-        result.append(photo)
-    return result
+        if photo.content_hash in seen_hashes:
+            logger.info("Skipping duplicate photo content: %s", photo.filename)
+            skipped_duplicate += 1
+            continue
+        seen_hashes.add(photo.content_hash)
+        kept.append(photo)
+
+    return kept, skipped_processed, skipped_duplicate
 
 
 def _compute_timezones(

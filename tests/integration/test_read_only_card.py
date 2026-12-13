@@ -104,9 +104,7 @@ class TestReadOnlyCardContract:
         cache = LocalCache(str(tmp_path / "cache"), check_ssd=False)
         cache.create_session("session")
 
-        result = cache.cache_photos(photos)
+        cached = [cache.commit_staged(cache.stage_photo(photo)) for photo in photos]
 
-        assert len(result) == len(photos)
-        assert result.source_changed == 0
-        assert result.failed == 0
+        assert len(cached) == len(photos)
         assert _snapshot(guarded_card) == before

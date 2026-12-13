@@ -236,17 +236,26 @@ def _update_manifest_hashed(
         )
 
 
-def _update_manifest_after_scan(
+def begin_manifest_pass(
     manifest: ManifestStore | None,
     *,
     card: CardIdentity,
     mount_point: Path,
     plan: FastSkipPlan,
-    hashed_photos: list[PhotoFile],
     now: str,
-    full_hash: bool,
 ) -> None:
-    """一次扫描结束后统一更新清单"""
+    """
+    开始一轮清单更新：写入卡片记录与 trusted 条目
+
+    这部分与候选照片哈希无关，可以在分批哈希/暂存之前执行一次。
+
+    Args:
+        manifest: 本地清单；``None`` 表示不可用
+        card: 卡片标识
+        mount_point: 当前挂载点
+        plan: 快速跳过计划
+        now: 本轮 UTC 时间
+    """
     if manifest is None or not card.reliable or card.card_id is None:
         return
 
@@ -258,13 +267,87 @@ def _update_manifest_after_scan(
         trusted=plan.trusted,
         now=now,
     )
+
+
+def record_hashed_photos(
+    manifest: ManifestStore | None,
+    *,
+    card: CardIdentity,
+    mount_point: Path,
+    photos: list[PhotoFile],
+    now: str,
+) -> None:
+    """
+    写入本轮真实计算过哈希的照片
+
+    分批暂存时每批调用一次，保证清单不必等全部批次结束才落盘。
+
+    Args:
+        manifest: 本地清单；``None`` 表示不可用
+        card: 卡片标识
+        mount_point: 当前挂载点
+        photos: 已计算哈希的照片
+        now: 本轮 UTC 时间
+    """
+    if manifest is None or not card.reliable or card.card_id is None:
+        return
+
     _update_manifest_hashed(
+        manifest,
+        card=card,
+        mount_point=mount_point,
+        photos=photos,
+        now=now,
+    )
+
+
+def finish_manifest_pass(
+    manifest: ManifestStore | None,
+    *,
+    card: CardIdentity,
+    now: str,
+    full_hash: bool,
+) -> None:
+    """
+    结束一轮清单更新：标记初始化与全量哈希时间
+
+    Args:
+        manifest: 本地清单；``None`` 表示不可用
+        card: 卡片标识
+        now: 本轮 UTC 时间
+        full_hash: 本轮是否按全量哈希处理
+    """
+    if manifest is None or not card.reliable or card.card_id is None:
+        return
+
+    manifest.mark_initialized(card.card_id, now)
+    if full_hash:
+        manifest.mark_full_hash(card.card_id, now)
+
+
+def _update_manifest_after_scan(
+    manifest: ManifestStore | None,
+    *,
+    card: CardIdentity,
+    mount_point: Path,
+    plan: FastSkipPlan,
+    hashed_photos: list[PhotoFile],
+    now: str,
+    full_hash: bool,
+) -> None:
+    """一次扫描结束后统一更新清单（直传模式使用）"""
+    begin_manifest_pass(
+        manifest,
+        card=card,
+        mount_point=mount_point,
+        plan=plan,
+        now=now,
+    )
+    record_hashed_photos(
         manifest,
         card=card,
         mount_point=mount_point,
         photos=hashed_photos,
         now=now,
     )
-    manifest.mark_initialized(card.card_id, now)
-    if full_hash:
-        manifest.mark_full_hash(card.card_id, now)
+    finish_manifest_pass(manifest, card=card, now=now, full_hash=full_hash)

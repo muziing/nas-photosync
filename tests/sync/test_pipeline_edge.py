@@ -170,6 +170,30 @@ class TestCardIdentity:
         assert result.exit_code == 1
         pipeline.deps.feedback.play_failure.assert_called_once()
 
+    def test_direct_upload_stops_when_card_changed_after_hash(self):
+        """直传模式在哈希后、上传前发现换卡时不执行上传"""
+        pipeline = make_pipeline()
+        pipeline._store = MagicMock()
+        pipeline._ledger = MagicMock()
+        photo = make_photo(Path("/tmp"), "a.JPG")
+        early = SyncResult(status=SyncStatus.SOURCE_CHANGED, message="changed")
+
+        with (
+            patch.object(pipeline, "_hash_candidates", return_value=([photo], None)),
+            patch.object(pipeline, "_check_card_before_upload", return_value=early),
+            patch.object(pipeline, "_upload") as upload,
+        ):
+            result = pipeline._direct_upload(
+                Path("/media/sd"),
+                make_card(),
+                FastSkipPlan(),
+                [photo],
+                False,
+            )
+
+        assert result is early
+        upload.assert_not_called()
+
     def test_check_before_upload_accepts_same_card(self):
         """上传前卡片未变化时继续"""
         pipeline = make_pipeline()

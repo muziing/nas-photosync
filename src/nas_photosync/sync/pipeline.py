@@ -39,7 +39,8 @@ from nas_photosync.storage.manifest import ManifestStore
 from nas_photosync.sync.discovery import resolve_card_identity, resolve_mount
 from nas_photosync.sync.fastskip import FastSkipPlan, FastSkipSettings, classify_photos
 from nas_photosync.sync.hashing import hash_candidates
-from nas_photosync.sync.upload import upload_photos
+from nas_photosync.sync.staging import StagingDeps, stage_and_upload
+from nas_photosync.sync.upload import upload_direct
 from nas_photosync.sync.verify import verify_samples
 
 logger = logging.getLogger(__name__)
@@ -234,21 +235,17 @@ class SyncPipeline:
             )
 
         plan, full_hash_effective = self._verify_samples(plan, card, photos)
-        new_photos, early_result = self._hash_candidates(
-            mount,
-            card,
-            plan,
-            photos,
-            full_hash_effective,
-        )
-        if early_result is not None:
-            return early_result
+        if self._use_local_cache():
+            result = self._stage_and_upload(mount, card, plan, full_hash_effective)
+        else:
+            result = self._direct_upload(
+                mount,
+                card,
+                plan,
+                photos,
+                full_hash_effective,
+            )
 
-        early_result = self._check_card_before_upload(mount, card)
-        if early_result is not None:
-            return early_result
-
-        result = self._upload(new_photos)
         if not self._same_card_identity(card, self._identify_card(mount)):
             logger.warning(
                 "Source card identity changed after upload; uploaded files were "
@@ -549,6 +546,79 @@ class SyncPipeline:
             force_full_hash=self._request.full_hash,
         )
 
+    def _use_local_cache(self) -> bool:
+        """
+        是否启用本地 staging
+
+        启用时候选照片在复制到 SSD 时内联计算哈希，只读一遍源卡；禁用时
+        走“卡上哈希 + 直传”。
+
+        Returns:
+            是否启用本地缓存
+        """
+        return bool(self.deps.config.performance.get("use_local_cache", True))
+
+    def _stage_and_upload(
+        self,
+        mount_point: Path,
+        card: CardIdentity,
+        plan: FastSkipPlan,
+        full_hash_effective: bool,
+    ) -> SyncResult:
+        """暂存候选照片、内联计算哈希并上传新照片"""
+        assert self._request is not None
+        assert self._store is not None and self._ledger is not None
+        deps = StagingDeps(
+            uploader=self.deps.uploader,
+            renamer=self.deps.renamer,
+            resolver=self.deps.resolver,
+            store=self._store,
+            ledger=self._ledger,
+            host_id=self.deps.host_id,
+            scanner=self.deps.scanner,
+            feedback=self.deps.feedback,
+            manifest=self._manifest,
+            journal_dir=self.deps.journal_dir,
+            performance=self.deps.config.performance,
+        )
+        return stage_and_upload(
+            plan.candidates,
+            deps=deps,
+            plan=plan,
+            card=card,
+            mount_point=mount_point,
+            processed=self._processed,
+            full_hash_effective=full_hash_effective,
+            detected_mount=self._detected_mount,
+            udev_mode=self._request.udev_mode,
+            before_upload=lambda: self._check_card_before_upload(mount_point, card),
+        )
+
+    def _direct_upload(
+        self,
+        mount_point: Path,
+        card: CardIdentity,
+        plan: FastSkipPlan,
+        photos: list[PhotoFile],
+        full_hash_effective: bool,
+    ) -> SyncResult:
+        """直传模式：先在卡上计算哈希，再上传新照片"""
+        new_photos, early_result = self._hash_candidates(
+            mount_point,
+            card,
+            plan,
+            photos,
+            full_hash_effective,
+        )
+        if early_result is not None:
+            return early_result
+
+        early_result = self._check_card_before_upload(mount_point, card)
+        if early_result is not None:
+            return early_result
+
+        return self._upload(new_photos)
+
     def _hash_candidates(
         self,
         mount_point: Path,
@@ -574,9 +644,10 @@ class SyncPipeline:
         )
 
     def _upload(self, new_photos: list[PhotoFile]) -> SyncResult:
-        """上传新照片并返回结构化结果"""
+        """直传模式上传新照片并返回结构化结果"""
         assert self._store is not None and self._ledger is not None
-        return upload_photos(
+        performance = self.deps.config.performance
+        return upload_direct(
             new_photos,
             uploader=self.deps.uploader,
             renamer=self.deps.renamer,
@@ -586,7 +657,7 @@ class SyncPipeline:
             host_id=self.deps.host_id,
             scanner=self.deps.scanner,
             feedback=self.deps.feedback,
-            performance=self.deps.config.performance,
+            parallel_uploads=int(performance.get("parallel_uploads", 4)),
             detected_mount=self._detected_mount,
             journal_dir=self.deps.journal_dir,
         )
