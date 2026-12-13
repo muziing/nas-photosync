@@ -186,8 +186,8 @@ photos:
 - `lsblk`：只使用 Linux 块设备枚举；
 - `fs`：只扫描 `scan_roots` 与平台默认目录，适合容器/NAS。
 
-> 当前版本 `source.scan_roots`、`source.discovery` 与 `source.watch.loop`
-> 已进入 v2 配置结构；容器常驻流程在后续版本启用，当前 `watch` 仍为单次。
+`source.scan_roots` 与 `source.discovery` 用于容器/NAS 场景；`source.watch.loop`
+启用后，`watch` 会在每次同步后等待卡片移除并继续等待下一张卡。
 
 `source.eject`：容器、NAS 本机和网络共享场景建议设为 `never`。
 

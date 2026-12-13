@@ -21,7 +21,7 @@ from nas_photosync.cli.commands.doctor import cmd_doctor
 
 def _args(path: Path, **kwargs: object) -> argparse.Namespace:
     """构造命令参数"""
-    return argparse.Namespace(config=str(path), **kwargs)
+    return argparse.Namespace(config=str(path), lang="en", **kwargs)
 
 
 class TestConfigInit:

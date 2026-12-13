@@ -347,3 +347,54 @@ class TestWindowsMounts:
         )
 
         assert list_candidate_mounts() == []
+
+
+class TestDiscoveryModes:
+    """scan_roots 与 discovery 模式"""
+
+    def test_fs_mode_includes_root_and_children(self, tmp_path, monkeypatch):
+        """fs 模式扫描显式根目录及其子目录"""
+        root = tmp_path / "cards"
+        child = root / "card1"
+        child.mkdir(parents=True)
+        monkeypatch.setattr(mounts, "IS_WINDOWS", False)
+
+        result = list_candidate_mounts([root], discovery="fs")
+
+        assert root in result
+        assert child in result
+
+    def test_lsblk_mode_uses_volumes(self, tmp_path, monkeypatch):
+        """lsblk 模式只返回块设备枚举结果"""
+        volume = tmp_path / "volume"
+        monkeypatch.setattr(mounts, "IS_WINDOWS", False)
+        monkeypatch.setattr(mounts, "_list_linux_volumes", lambda: [volume])
+
+        assert list_candidate_mounts(discovery="lsblk") == [volume]
+
+    def test_auto_mode_merges_volumes_and_roots(self, tmp_path, monkeypatch):
+        """auto 模式合并块设备与显式扫描根"""
+        volume = tmp_path / "volume"
+        root = tmp_path / "cards"
+        child = root / "card1"
+        child.mkdir(parents=True)
+        monkeypatch.setattr(mounts, "IS_WINDOWS", False)
+        monkeypatch.setattr(mounts, "_list_linux_volumes", lambda: [volume])
+
+        result = list_candidate_mounts([root], discovery="auto")
+
+        assert volume in result
+        assert root in result
+        assert child in result
+
+    def test_windows_fs_mode(self, tmp_path, monkeypatch):
+        """Windows 的 fs 模式也扫描显式根目录"""
+        root = tmp_path / "cards"
+        child = root / "card1"
+        child.mkdir(parents=True)
+        monkeypatch.setattr(mounts, "IS_WINDOWS", True)
+
+        result = list_candidate_mounts([root], discovery="fs")
+
+        assert root in result
+        assert child in result

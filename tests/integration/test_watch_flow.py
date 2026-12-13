@@ -387,7 +387,7 @@ class TestWatchIntegration:
         monkeypatch.setattr(watch, "_monotonic", clock.monotonic)
         monkeypatch.setattr(watch, "_sleep", clock.sleep)
         # 测试机可能插着真实 SD 卡；显式隔离候选挂载点，避免依赖宿主机状态
-        monkeypatch.setattr(watch, "list_candidate_mounts", lambda: [])
+        monkeypatch.setattr(watch, "list_candidate_mounts", lambda *args, **kwargs: [])
         with patch("nas_photosync.app.watch.run") as run_mock:
             assert watch.watch_once(integration_env["config"], timeout=5) == 3
         run_mock.assert_not_called()
@@ -444,7 +444,7 @@ class TestWatchIntegration:
         started = threading.Event()
         stop = threading.Event()
 
-        def list_candidates_then_signal():
+        def list_candidates_then_signal(*args, **kwargs):
             started.set()
             # 只返回空候选集，避免测试机真实 SD 卡进入同步流程
             return []
@@ -516,7 +516,7 @@ class TestWatchCliIntegration:
         clock = FakeClock()
         monkeypatch.setattr(watch, "_monotonic", clock.monotonic)
         monkeypatch.setattr(watch, "_sleep", clock.sleep)
-        monkeypatch.setattr(watch, "list_candidate_mounts", lambda: [])
+        monkeypatch.setattr(watch, "list_candidate_mounts", lambda *args, **kwargs: [])
 
         code = cli.main(
             [

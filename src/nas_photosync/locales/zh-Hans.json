@@ -131,5 +131,6 @@
   "Migrate a legacy configuration to v2": "把旧版配置迁移到 v2",
   "Only report whether migration is needed": "只报告是否需要迁移",
   "Run configuration and target preflight checks": "执行配置与目标端预检",
-  "Only run local checks; do not contact the target": "只做本地检查，不连接目标端"
+  "Only run local checks; do not contact the target": "只做本地检查，不连接目标端",
+  "Keep waiting for cards after each sync (container/NAS mode)": "每次同步后继续等待下一张卡（容器/NAS 模式）"
 }

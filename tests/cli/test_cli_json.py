@@ -403,3 +403,14 @@ class TestStatusJsonFailures:
         assert payload["status"] == "error"
         assert "connection refused" in payload["detail"]
         assert any("Ledger pull failed" in record.message for record in caplog.records)
+
+
+def test_host_key_helpers_without_ssh_config():
+    """非 SSH 后端的主机认证诊断与提示"""
+    from nas_photosync.cli.output import _ensure_known_host, _host_key_error
+
+    runtime = MagicMock()
+    runtime.ssh_config = None
+    assert _host_key_error(runtime) == "target authentication failed"
+    runtime.backend.check_known_host.return_value = False
+    assert _ensure_known_host(runtime) is False
