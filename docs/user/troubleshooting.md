@@ -206,6 +206,23 @@ chmod 600 ~/.ssh/authorized_keys
 - 如果只有 `hash` 模式失败而 `size` 正常，可能是 NAS 缺少 `sha256sum`
   或哈希超时，可临时改为 `size` 并查看日志。
 
+如果日志出现“上传超时（N 秒）”：
+
+- 默认按文件大小和 `upload.timeout.min_speed_mib_s` 计算超时，大视频不应再
+  固定卡在 300 秒；
+- 链路确实很慢时，调低 `min_speed_mib_s` 或调高 `max_sec`，详见
+  [`configuration.md`](configuration.md) 第 6.3 节；
+- 超时后临时文件会被尽力删除，重新运行即可，不要手工拼接 NAS 上的
+  `.temp` 文件。
+
+如果怀疑 NAS 照片目录里还有上次中断留下的临时文件：
+
+- 正常失败和下次启动都会自动清理 `.temp`，默认只清理超过
+  `upload.temp.max_age_hours` 的文件；
+- 本地 journal 位于账本数据目录旁的 `journal/`，成功批次不会保留，失败批次
+  约 14 天后自动删除；
+- 不要在同步进行中手工删除 `.temp`，先确认没有正在运行的任务。
+
 如果提示账本推送失败，事件会保留在本地 `outbox`，下一次会重试。
 
 ---

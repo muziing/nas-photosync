@@ -102,9 +102,11 @@ class TestRun:
             ),
             patch("nas_photosync.app.runtime.LedgerClient.pull", return_value=0),
             patch("nas_photosync.app.runtime.LedgerClient.append", return_value=[]),
-            patch(
-                "nas_photosync.app.runtime.NASUploader.test_connection",
-                return_value=True,
+            patch.multiple(
+                "nas_photosync.app.runtime.NASUploader",
+                test_connection=MagicMock(return_value=True),
+                cleanup_stale_temp=MagicMock(return_value=0),
+                remove_temp_files=MagicMock(return_value=0),
             ),
             patch(
                 "nas_photosync.app.runtime.TimezoneResolver.batch_resolve_timezones",
@@ -696,8 +698,11 @@ def _enter_common_patches(stack: ExitStack, config: Config) -> None:
         patch("nas_photosync.app.runtime.LedgerClient.append", return_value=[])
     )
     stack.enter_context(
-        patch(
-            "nas_photosync.app.runtime.NASUploader.test_connection", return_value=True
+        patch.multiple(
+            "nas_photosync.app.runtime.NASUploader",
+            test_connection=MagicMock(return_value=True),
+            cleanup_stale_temp=MagicMock(return_value=0),
+            remove_temp_files=MagicMock(return_value=0),
         )
     )
     stack.enter_context(

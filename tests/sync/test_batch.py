@@ -15,6 +15,7 @@ from nas_photosync.core.events import EVENT_UPLOADED
 from nas_photosync.ledger.client import LedgerPushError
 from nas_photosync.media.scanner import PhotoFile
 from nas_photosync.remote.uploader import UploadResult
+from nas_photosync.storage.journal import UploadJournal
 from nas_photosync.storage.ledger_store import LedgerStore
 from nas_photosync.sync.batch import (
     BatchStats,
@@ -232,4 +233,108 @@ class TestBatchHelpers:
         assert stats.success == 0
         assert stats.failed == 1
         ledger.append.assert_not_called()
+        store.close()
+
+
+class TestBatchJournal:
+    """批次 journal 集成测试"""
+
+    def _make_uploader(self, photo: PhotoFile, success: bool) -> MagicMock:
+        """构造带命名与上传结果的替身上传器"""
+        uploader = MagicMock()
+        uploader.remote_path = "/photos"
+
+        def fake_upload(files, rename_func, **kwargs):
+            callback = kwargs.get("planned_callback")
+            if callback is not None:
+                callback([(item, f"planned_{item.filename}") for item in files])
+            return [make_result(photo, success=success)]
+
+        uploader.upload_files_detailed.side_effect = fake_upload
+        return uploader
+
+    def test_success_batch_removes_journal(self, tmp_path):
+        """全部成功时删除 journal"""
+        journal = UploadJournal(tmp_path / "journal", "host-1")
+        photo = make_photo(tmp_path, "a")
+        uploader = self._make_uploader(photo, success=True)
+        resolver = MagicMock()
+        resolver.batch_resolve_timezones.return_value = {0: "Asia/Shanghai"}
+        store = LedgerStore(tmp_path / "cache.db")
+        ledger = MagicMock()
+
+        stats = _process_batch(
+            [photo],
+            uploader,
+            MagicMock(),
+            resolver,
+            store,
+            ledger,
+            "host-1",
+            1,
+            journal=journal,
+        )
+
+        assert stats.success == 1
+        assert journal.pending_temp_names() == []
+        assert list(journal.host_dir.glob("*.jsonl")) == []
+        store.close()
+
+    def test_failure_batch_keeps_pending_temp_name(self, tmp_path):
+        """失败时保留 journal 并记录待清理的临时文件名"""
+        journal = UploadJournal(tmp_path / "journal", "host-1")
+        photo = make_photo(tmp_path, "a")
+        uploader = self._make_uploader(photo, success=False)
+        resolver = MagicMock()
+        resolver.batch_resolve_timezones.return_value = {0: "Asia/Shanghai"}
+        store = LedgerStore(tmp_path / "cache.db")
+        ledger = MagicMock()
+
+        stats = _process_batch(
+            [photo],
+            uploader,
+            MagicMock(),
+            resolver,
+            store,
+            ledger,
+            "host-1",
+            1,
+            journal=journal,
+        )
+
+        assert stats.failed == 1
+        assert journal.pending_temp_names() == ["planned_a.JPG"]
+        store.close()
+
+    def test_upload_crash_keeps_pending_journal(self, tmp_path):
+        """上传过程抛异常时 journal 留下待清理项"""
+        journal = UploadJournal(tmp_path / "journal", "host-1")
+        photo = make_photo(tmp_path, "a")
+        uploader = self._make_uploader(photo, success=True)
+
+        def crashing_upload(files, rename_func, **kwargs):
+            callback = kwargs.get("planned_callback")
+            if callback is not None:
+                callback([(item, f"planned_{item.filename}") for item in files])
+            raise RuntimeError("crashed")
+
+        uploader.upload_files_detailed.side_effect = crashing_upload
+        resolver = MagicMock()
+        resolver.batch_resolve_timezones.return_value = {0: "Asia/Shanghai"}
+        store = LedgerStore(tmp_path / "cache.db")
+
+        with pytest.raises(RuntimeError, match="crashed"):
+            _process_batch(
+                [photo],
+                uploader,
+                MagicMock(),
+                resolver,
+                store,
+                MagicMock(),
+                "host-1",
+                1,
+                journal=journal,
+            )
+
+        assert journal.pending_temp_names() == ["planned_a.JPG"]
         store.close()

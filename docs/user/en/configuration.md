@@ -267,12 +267,17 @@ How fast skip works and where its boundaries are is described in
 [`../../dev/design/fast-skip-design.md`](../../dev/design/fast-skip-design.md)
 (Chinese).
 
-### 6.3 `upload`: upload safety and verification
+### 6.3 `upload`: upload safety, timeouts and temporary files
 
 | Field | Default | Values | Description |
 |---|---|---|---|
 | `upload.verify.mode` | `size` | `off` / `size` / `hash` / `sample` | Post-upload verification mode |
 | `upload.verify.sample_percent` | `10` | 0–100 | Percentage hashed in `sample` mode |
+| `upload.timeout.mode` | `auto` | `auto` / `fixed` | How per-file timeouts are computed |
+| `upload.timeout.base_sec` | `300` | Seconds greater than 0 | Base budget in `auto`, fixed timeout in `fixed` |
+| `upload.timeout.min_speed_mib_s` | `2.0` | MiB/s greater than 0 | Assumed minimum throughput in `auto` |
+| `upload.timeout.max_sec` | `21600` | Seconds greater than 0 | Per-file timeout cap in `auto` |
+| `upload.temp.max_age_hours` | `72` | Hours greater than or equal to 0 | Stale remote `.temp` cleanup; 0 disables it |
 | `upload.remote_fsync` | `auto` | `auto` / `off` | Whether to try `sync -f` on the NAS |
 
 Verification modes:
@@ -300,6 +305,32 @@ Notes:
   different content gets a new name with a content-hash suffix. See
   [`../../dev/design/upload-safety-design.md`](../../dev/design/upload-safety-design.md)
   (Chinese).
+
+Timeout calculation:
+
+- `auto` (default) adds a size-based budget:
+  `base_sec + file size / min_speed_mib_s`, clamped between `base_sec` and
+  `max_sec`. For example, an 8 GiB video at 2 MiB/s gets about 4396 seconds
+  instead of the old fixed 300 seconds;
+- `fixed` uses `base_sec` for every file and ignores `min_speed_mib_s` and
+  `max_sec`;
+- the batch timeout is derived from the per-file budgets with extra slack and
+  has no separate setting;
+- if `max_sec` is below `base_sec`, it is raised to `base_sec`;
+- on a slow link, lower `min_speed_mib_s` and raise `max_sec`.
+
+Temporary files and interruption recovery:
+
+- uploads are written to `.temp` on the NAS and renamed only after verification;
+- a failed verification or rename removes the temporary file; leftovers from a
+  previous interruption are cleaned at the start of the next sync;
+- `upload.temp.max_age_hours` controls age-based cleanup and only touches
+  `.temp`; it is skipped when the NAS lacks `find -mmin`;
+- successful uploads leave no batch journal; failed batches keep a local
+  journal for about 14 days for precise cleanup and diagnostics;
+- after an interruption, just run the sync again: already renamed files are
+  reused by content hash and photos already in the ledger are skipped, so no
+  duplicate final files are created.
 
 ### 6.4 `ledger`: the NAS ledger
 
@@ -417,6 +448,13 @@ upload:
   verify:
     mode: "size"
     sample_percent: 10
+  timeout:
+    mode: "auto"
+    base_sec: 300
+    min_speed_mib_s: 2.0
+    max_sec: 21600
+  temp:
+    max_age_hours: 72
   remote_fsync: "auto"
 
 fast_skip:
@@ -494,6 +532,36 @@ fast_skip:
 ```
 
 Every run then computes the full SHA-256: slower, but stricter.
+
+### Slow link or large videos
+
+```yaml
+upload:
+  timeout:
+    min_speed_mib_s: 1.0
+    max_sec: 28800
+```
+
+This assumes 1 MiB/s and allows up to 8 hours per file. For a fixed timeout on
+every batch:
+
+```yaml
+upload:
+  timeout:
+    mode: "fixed"
+    base_sec: 1800
+```
+
+### Shorten remote temporary file retention
+
+```yaml
+upload:
+  temp:
+    max_age_hours: 24
+```
+
+Set it to `0` to disable age-based cleanup; journals from failed batches still
+trigger precise cleanup on the next sync.
 
 ---
 

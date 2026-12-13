@@ -7,6 +7,8 @@
 from __future__ import annotations
 
 import logging
+import time
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -17,6 +19,7 @@ from nas_photosync.ledger.client import LedgerClient, LedgerPushError
 from nas_photosync.media.renamer import PhotoRenamer
 from nas_photosync.media.timezone import TimezoneResolver
 from nas_photosync.remote.uploader import NASUploader, UploadResult
+from nas_photosync.storage.journal import JournalItem, UploadJournal
 from nas_photosync.storage.ledger_store import LedgerStore
 
 logger = logging.getLogger(__name__)
@@ -144,6 +147,34 @@ def _events_from_results(
     return events
 
 
+def _journal_items(
+    planned: Sequence[tuple[PhotoFile, str]],
+) -> list[JournalItem]:
+    """
+    根据上传器规划结果构造 journal 文件列表
+
+    Args:
+        planned: ``(照片, 初始远端文件名)`` 列表，由上传器在传输前回调提供
+
+    Returns:
+        与照片顺序一致的 journal 文件项
+    """
+    items: list[JournalItem] = []
+    for index, (photo, name) in enumerate(planned):
+        source = photo.source_path.name if photo.source_path else photo.filename
+        items.append(
+            JournalItem(
+                item_id=index,
+                src=source,
+                name=name,
+                size=photo.size,
+                content_hash=photo.content_hash,
+                cached_path=photo.path,
+            )
+        )
+    return items
+
+
 def _process_batch(
     photos: list[PhotoFile],
     uploader: NASUploader,
@@ -153,16 +184,30 @@ def _process_batch(
     ledger: LedgerClient,
     host_id: str,
     parallel_uploads: int,
+    *,
+    journal: UploadJournal | None = None,
 ) -> BatchStats:
     """上传一批照片并记录账本事件"""
     photo_timezones = _compute_timezones(photos, resolver)
 
+    active_journal = journal
+    batch_id: str | None = None
+
+    def _begin_journal(planned: Sequence[tuple[PhotoFile, str]]) -> None:
+        """在上传开始前写入 journal 批次信息"""
+        nonlocal batch_id
+        assert active_journal is not None
+        batch_id = active_journal.begin(_journal_items(planned), uploader.remote_path)
+
+    started = time.monotonic()
     results = uploader.upload_files_detailed(
         photos,
         renamer.rename_photo,
         photo_timezones=photo_timezones,
         parallel=parallel_uploads,
+        planned_callback=_begin_journal if active_journal is not None else None,
     )
+    elapsed = time.monotonic() - started
 
     success = 0
     fail = 0
@@ -178,6 +223,19 @@ def _process_batch(
         else:
             fail += 1
             logger.error("Upload failed: %s (%s)", result.photo.filename, result.error)
+
+    if journal is not None:
+        for index, result in enumerate(results):
+            journal.record(
+                batch_id,
+                index,
+                success=result.success,
+                remote_name=result.remote_name,
+                verification=result.verification,
+                existing=result.existing,
+                error=result.error,
+            )
+        journal.finish(batch_id, uploaded=success, failed=fail, seconds=elapsed)
 
     events = _events_from_results(results, store, host_id)
     if events:

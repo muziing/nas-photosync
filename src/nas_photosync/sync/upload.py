@@ -20,11 +20,38 @@ from nas_photosync.media.scanner import PhotoScanner
 from nas_photosync.media.timezone import TimezoneResolver
 from nas_photosync.platforms.feedback import Feedback
 from nas_photosync.remote.uploader import NASUploader
+from nas_photosync.storage.journal import UploadJournal
 from nas_photosync.storage.ledger_store import LedgerStore
 from nas_photosync.sync.batch import _process_batch
 from nas_photosync.sync.cache import LocalCache
 
 logger = logging.getLogger(__name__)
+
+
+def _cleanup_previous_uploads(
+    journal: UploadJournal,
+    uploader: NASUploader,
+) -> None:
+    """
+    清理上次中断留下的远端临时文件和过期 journal
+
+    Args:
+        journal: 批次 journal
+        uploader: NAS 上传器
+    """
+    try:
+        pending = journal.pending_temp_names()
+        if pending:
+            removed = uploader.remove_temp_files(pending)
+            if removed:
+                logger.info(
+                    "Cleaned %s pending temp file(s) from interrupted upload batches",
+                    removed,
+                )
+        uploader.cleanup_stale_temp()
+        journal.prune()
+    except Exception as exc:  # noqa: BLE001 - 清理不能阻断同步
+        logger.warning("Failed to clean interrupted upload state: %s", exc)
 
 
 def upload_photos(
@@ -40,6 +67,7 @@ def upload_photos(
     feedback: Feedback,
     performance: dict[str, Any],
     detected_mount: Path | None,
+    journal_dir: Path | None = None,
 ) -> SyncResult:
     """
     上传新照片并返回结构化结果
@@ -56,6 +84,7 @@ def upload_photos(
         feedback: 声音/通知门面
         performance: 性能与缓存配置
         detected_mount: 已识别的挂载点，用于结果对象
+        journal_dir: 上传批次 journal 目录；``None`` 表示不记录
 
     Returns:
         上传结果；成功或上传失败
@@ -80,6 +109,10 @@ def upload_photos(
             message="Cannot reach the NAS",
             mount_point=detected_mount,
         )
+
+    journal = UploadJournal(journal_dir, host_id) if journal_dir is not None else None
+    if journal is not None:
+        _cleanup_previous_uploads(journal, uploader)
 
     try:
         if use_local_cache:
@@ -139,6 +172,7 @@ def upload_photos(
                     ledger,
                     host_id,
                     parallel_uploads,
+                    journal=journal,
                 )
                 success_count += batch_stats.success
                 fail_count += batch_stats.failed
@@ -162,6 +196,7 @@ def upload_photos(
                 ledger,
                 host_id,
                 parallel_uploads,
+                journal=journal,
             )
             success_count = batch_stats.success
             fail_count = batch_stats.failed

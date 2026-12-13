@@ -39,7 +39,7 @@
 | [`design/card-detection-design.md`](design/card-detection-design.md) | DCF/EXIF 识别、udev、卷枚举、`inspect`、验收记录 |
 | [`design/watch-mode-design.md`](design/watch-mode-design.md) | 单次等待、锁、卸载、平台差异、Windows 验收 |
 | [`design/audio-notification-design.md`](design/audio-notification-design.md) | 音频、桌面通知、蜂鸣器回退、配置模型 |
-| [`design/upload-safety-design.md`](design/upload-safety-design.md) | 本地落盘、不覆盖改名、上传后校验、失败模式 |
+| [`design/upload-safety-design.md`](design/upload-safety-design.md) | 本地落盘、不覆盖改名、上传后校验、超时、临时文件与中断恢复 |
 | [`design/multi-card-queue-design.md`](design/multi-card-queue-design.md) | 下一阶段多卡队列草案，未实现、未验证 |
 | [`test-plans/windows-test-plan.md`](test-plans/windows-test-plan.md) | Windows 批量回归清单、验收步骤、配置模板、判定标准 |
 
@@ -59,7 +59,7 @@
 | 相机卡识别规则、udev、卷枚举 | [`design/card-detection-design.md`](design/card-detection-design.md) |
 | `watch` 生命周期、锁、卸载、平台差异 | [`design/watch-mode-design.md`](design/watch-mode-design.md) |
 | 声音/通知后端选择与文案 | [`design/audio-notification-design.md`](design/audio-notification-design.md) |
-| 本地落盘、不覆盖、上传后校验 | [`design/upload-safety-design.md`](design/upload-safety-design.md) |
+| 本地落盘、不覆盖、上传后校验、超时与中断恢复 | [`design/upload-safety-design.md`](design/upload-safety-design.md) |
 | 开发环境、测试、构建、约定 | [`development.md`](development.md) |
 | 包结构与依赖方向 | [`architecture.md`](architecture.md) |
 | 功能优先级、计划、暂缓项 | [`roadmap.md`](roadmap.md) |

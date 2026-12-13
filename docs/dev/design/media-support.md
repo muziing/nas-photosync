@@ -141,9 +141,10 @@ MEDIA_EXTENSIONS = JPG_EXTENSIONS | RAW_EXTENSIONS | HEIF_EXTENSIONS
 
 ### 3.4 大文件
 
-- 上传超时不能固定 300 秒；需要配置或按批大小动态计算；
+- 上传超时已改为按文件大小动态计算，配置与公式见
+  [`upload-safety-design.md`](upload-safety-design.md) 第 6 节；
 - 本地缓存需要 `cache_min_free_gb` 和单文件上限；超过阈值时直接上传或明确失败；
-- 进度/吞吐日志；
+- 传输阶段已有耗时/吞吐日志；实时进度仍待后续评估；
 - `audit --hash` 需要 `--media photos|videos`、`--since`、`--max-size` 等过滤，
   避免每周把大视频全部读一遍。
 
