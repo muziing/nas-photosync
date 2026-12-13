@@ -69,6 +69,15 @@ def default_config() -> dict[str, Any]:
                 "mode": "size",
                 "sample_percent": 10,
             },
+            "timeout": {
+                "mode": "auto",
+                "base_sec": 300,
+                "min_speed_mib_s": 2.0,
+                "max_sec": 21600,
+            },
+            "temp": {
+                "max_age_hours": 72,
+            },
             "remote_fsync": "auto",
         },
         "fast_skip": {

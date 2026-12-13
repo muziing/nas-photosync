@@ -25,7 +25,7 @@ from nas_photosync.platforms.notify import DesktopNotifier
 from nas_photosync.platforms.session import detect_desktop_session
 from nas_photosync.platforms.sound import SoundPlayer
 from nas_photosync.remote import SSHBackend, SSHConfig
-from nas_photosync.remote.uploader import NASUploader
+from nas_photosync.remote.uploader import NASUploader, UploadTimeouts
 from nas_photosync.storage.ledger_store import LedgerStore
 from nas_photosync.storage.manifest import ManifestStore
 from nas_photosync.sync.manifest_sync import _open_manifest
@@ -100,6 +100,13 @@ def build_uploader(config: Config, ssh_config: SSHConfig) -> NASUploader:
         verify_mode=config.upload_verify_mode,
         verify_sample_percent=config.upload_verify_sample_percent,
         remote_fsync=config.upload_remote_fsync,
+        timeouts=UploadTimeouts(
+            mode=config.upload_timeout_mode,
+            base_sec=config.upload_timeout_base_sec,
+            min_speed_mib_s=config.upload_min_speed_mib_s,
+            max_sec=config.upload_timeout_max_sec,
+        ),
+        temp_max_age_hours=config.upload_temp_max_age_hours,
     )
 
 
@@ -203,6 +210,7 @@ def build_sync_deps(config: Config) -> SyncDeps:
         store_factory=make_store,
         ledger_factory=make_ledger,
         manifest_factory=make_manifest,
+        journal_dir=config.journal_dir,
     )
 
 

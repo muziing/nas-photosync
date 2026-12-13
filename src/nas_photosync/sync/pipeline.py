@@ -114,6 +114,7 @@ class SyncDeps:
     store_factory: StoreFactory
     ledger_factory: LedgerFactory
     manifest_factory: ManifestFactory
+    journal_dir: Path | None = None
 
 
 class SyncPipeline:

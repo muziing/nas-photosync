@@ -14,6 +14,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import time
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -28,11 +29,12 @@ logger = logging.getLogger(__name__)
 # 运行平台标识，便于测试替换
 IS_WINDOWS = sys.platform == "win32"
 
-# 单文件上传超时（秒）
-UPLOAD_TIMEOUT_SECONDS = 300
+# 批量上传超时下限（秒）；小批次也至少留出连接与调度时间
+BATCH_TIMEOUT_FLOOR_SECONDS = 600
 
-# 批量 SFTP 上传超时（秒）
-BATCH_UPLOAD_TIMEOUT_SECONDS = 600
+# 批量上传超时在逐文件预算之和上的余量比例与固定开销
+BATCH_TIMEOUT_SLACK_RATIO = 1.2
+BATCH_TIMEOUT_OVERHEAD_SECONDS = 120
 
 # 远端 mv 是元数据操作，正常情况下很快；慢 NAS 或网络抖动时 10 秒过短，
 # 会导致文件已重命名成功但命令超时，从而误报上传失败。
@@ -47,6 +49,12 @@ REMOTE_QUERY_TIMEOUT_SECONDS = 60
 # 远端尽力 fsync 的超时；不支持时快速放弃，不影响上传结果
 REMOTE_SYNC_TIMEOUT_SECONDS = 30
 
+# 远端临时文件目录名
+TEMP_DIR_NAME = ".temp"
+
+# 单次 rm 命令允许的最大参数长度，避免超过远端 shell 限制
+REMOVE_TEMP_CHUNK_CHARS = 30000
+
 # 哈希校验按文件大小估算超时，避免大视频沿用固定 300 秒
 VERIFY_MIN_TIMEOUT_SECONDS = 300
 VERIFY_MAX_TIMEOUT_SECONDS = 3600
@@ -60,6 +68,51 @@ VERIFY_MODES = frozenset({"off", "size", "hash", "sample"})
 
 # 远端 fsync 策略
 REMOTE_FSYNC_MODES = frozenset({"auto", "off"})
+
+# 1 MiB 的字节数，用于吞吐估算
+_MIB = 1024 * 1024
+
+# 上传任务规划完成、真正开始传输前的回调：``(照片, 初始远端文件名)``
+type PlannedUploadCallback = Callable[[Sequence[tuple[PhotoFile, str]]], None]
+
+
+@dataclass(frozen=True)
+class UploadTimeouts:
+    """
+    单文件上传超时策略
+
+    ``auto`` 模式按文件大小追加预算，避免大视频沿用固定 300 秒；``fixed``
+    模式保持固定超时，供链路稳定或需要严格上限的环境使用。
+
+    Attributes:
+        mode: ``auto`` 或 ``fixed``
+        base_sec: ``auto`` 的基础预算，``fixed`` 的固定超时（秒）
+        min_speed_mib_s: ``auto`` 模式估算吞吐下限（MiB/s）
+        max_sec: ``auto`` 模式的单文件超时上限（秒）
+    """
+
+    mode: str = "auto"
+    base_sec: int = 300
+    min_speed_mib_s: float = 2.0
+    max_sec: int = 21600
+
+    def for_size(self, size: int) -> int:
+        """
+        计算单个文件的超时秒数
+
+        Args:
+            size: 文件字节数
+
+        Returns:
+            超时秒数；``fixed`` 模式返回 ``base_sec``，``auto`` 模式按大小
+            估算并限制在 ``base_sec`` 与 ``max_sec`` 之间
+        """
+        if self.mode == "fixed" or self.min_speed_mib_s <= 0:
+            return max(1, int(self.base_sec))
+
+        estimated = int(size / (self.min_speed_mib_s * _MIB)) + int(self.base_sec)
+        upper = max(int(self.base_sec), int(self.max_sec))
+        return max(int(self.base_sec), min(upper, estimated))
 
 
 @dataclass(frozen=True)
@@ -163,6 +216,8 @@ class NASUploader:
         verify_mode: str = "off",
         verify_sample_percent: int = 10,
         remote_fsync: str = "auto",
+        timeouts: UploadTimeouts | None = None,
+        temp_max_age_hours: float = 72.0,
     ) -> None:
         """
         初始化上传器
@@ -173,6 +228,9 @@ class NASUploader:
             verify_mode: 上传后校验模式：``off`` / ``size`` / ``hash`` / ``sample``
             verify_sample_percent: ``sample`` 模式下执行哈希校验的百分比
             remote_fsync: 远端 fsync 策略：``auto`` 尽力而为，``off`` 跳过
+            timeouts: 单文件/批次上传超时策略；``None`` 使用默认自动策略
+            temp_max_age_hours: 远端 ``.temp`` 过期清理阈值（小时）；
+                ``0`` 表示关闭
         """
         self.host = ssh_config.host
         self.port = ssh_config.port
@@ -189,6 +247,8 @@ class NASUploader:
         self.remote_fsync = (
             remote_fsync if remote_fsync in REMOTE_FSYNC_MODES else "auto"
         )
+        self.timeouts = timeouts or UploadTimeouts()
+        self.temp_max_age_hours = max(0.0, float(temp_max_age_hours))
         # 远端是否支持 ``sync -f``；None 表示尚未探测
         self._remote_sync_available: bool | None = None
 
@@ -587,8 +647,151 @@ class NASUploader:
                 capture_output=True,
                 timeout=REMOTE_EXISTS_TIMEOUT_SECONDS,
             )
-        except (OSError, subprocess.TimeoutExpired) as exc:
+        except Exception as exc:  # noqa: BLE001 - 清理失败不能掩盖主结果
             logger.debug("Failed to remove remote temp file %s: %s", temp_path, exc)
+
+    @property
+    def temp_dir(self) -> str:
+        """远端临时文件目录"""
+        return f"{self.remote_path}/{TEMP_DIR_NAME}"
+
+    def remove_temp_files(self, names: Iterable[str]) -> int:
+        """
+        删除远端 ``.temp`` 下指定名称的临时文件
+
+        只接受纯文件名，拒绝包含路径分隔符的项，避免清理逻辑越界删除。
+
+        Args:
+            names: 临时文件名（不含目录）
+
+        Returns:
+            成功执行删除命令的文件数量
+        """
+        valid_names: list[str] = []
+        for name in names:
+            if not name or name in {".", ".."} or posixpath.basename(name) != name:
+                logger.debug("Ignoring invalid temp file name: %r", name)
+                continue
+            valid_names.append(name)
+        if not valid_names:
+            return 0
+
+        removed = 0
+        chunk: list[str] = []
+        chunk_length = 0
+        for name in valid_names:
+            quoted = shlex.quote(f"{self.temp_dir}/{name}")
+            if chunk and chunk_length + len(quoted) > REMOVE_TEMP_CHUNK_CHARS:
+                removed += self._remove_temp_chunk(chunk)
+                chunk = []
+                chunk_length = 0
+            chunk.append(quoted)
+            chunk_length += len(quoted) + 1
+        removed += self._remove_temp_chunk(chunk)
+        return removed
+
+    def _remove_temp_chunk(self, quoted_paths: Sequence[str]) -> int:
+        """
+        执行一次 ``rm -f`` 删除临时文件
+
+        Args:
+            quoted_paths: 已 shlex 引用的路径列表
+
+        Returns:
+            远端实际删除的文件数量；命令失败或输出无法解析时返回 0
+        """
+        if not quoted_paths:
+            return 0
+        # 只在文件确实存在时删除并计数，避免 journal 保留期内每次运行都
+        # 把“尝试删除”误报为“已清理”。
+        script = (
+            "n=0\n"
+            f"for p in {' '.join(quoted_paths)}; do\n"
+            '  if [ -e "$p" ] || [ -L "$p" ]; then\n'
+            '    rm -f -- "$p" 2>/dev/null && n=$((n+1))\n'
+            "  fi\n"
+            "done\n"
+            'echo "$n"'
+        )
+        try:
+            result = subprocess.run(
+                self._ssh_base_cmd + [script],
+                capture_output=True,
+                text=True,
+                timeout=REMOTE_MOVE_TIMEOUT_SECONDS,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            logger.debug("Failed to remove remote temp files: %s", exc)
+            return 0
+        if result.returncode != 0:
+            raw_stderr = result.stderr or ""
+            text = (
+                raw_stderr.decode(errors="replace")
+                if isinstance(raw_stderr, bytes)
+                else str(raw_stderr)
+            )
+            logger.debug("Failed to remove remote temp files: %s", text.strip())
+            return 0
+        try:
+            return int((result.stdout or "").strip().splitlines()[-1])
+        except ValueError, IndexError:
+            return 0
+
+    def cleanup_stale_temp(self) -> int:
+        """
+        清理远端 ``.temp`` 中超过阈值时间的临时文件
+
+        使用 ``find -mmin`` 按修改时间筛选；NAS 不支持时只记录 debug 并跳过。
+        journal 驱动的精确清理由调用方通过 :meth:`remove_temp_files` 完成。
+
+        Returns:
+            删除的文件数量
+        """
+        if self.temp_max_age_hours <= 0:
+            return 0
+
+        minutes = max(1, int(self.temp_max_age_hours * 60))
+        quoted_dir = shlex.quote(self.temp_dir)
+        script = f"find {quoted_dir} -maxdepth 1 -type f -mmin +{minutes} -print0"
+        output = self._run_remote_script(script, REMOTE_QUERY_TIMEOUT_SECONDS)
+        if output is None:
+            logger.debug("Stale temp cleanup is unavailable on the remote host")
+            return 0
+
+        names = [
+            posixpath.basename(entry) for entry in output.split("\0") if entry.strip()
+        ]
+        removed = self.remove_temp_files(names)
+        if removed:
+            logger.info(
+                "Removed %s stale temp file(s) older than %.1f h",
+                removed,
+                self.temp_max_age_hours,
+            )
+        return removed
+
+    def _finalize_and_cleanup(self, item: UploadItem, temp_path: str) -> UploadOutcome:
+        """
+        校验并放到最终路径；失败时删除临时文件
+
+        校验失败或改名失败后临时文件不再有用：下次重试会重新上传整个文件，
+        保留只会占用 NAS 空间。
+
+        Args:
+            item: 待上传文件
+            temp_path: 远端临时文件路径
+
+        Returns:
+            结构化上传结果
+        """
+        try:
+            outcome = self._finalize_item(item, temp_path)
+        except Exception:
+            self._discard_temp(temp_path)
+            raise
+        if not outcome.success:
+            self._discard_temp(temp_path)
+        return outcome
 
     def _finalize_item(self, item: UploadItem, temp_path: str) -> UploadOutcome:
         """
@@ -662,6 +865,58 @@ class NASUploader:
         )
 
     # ------------------------------------------------------------------
+    # 超时与吞吐
+    # ------------------------------------------------------------------
+
+    def _file_timeout(self, item: UploadItem) -> int:
+        """
+        计算单个文件的上传超时
+
+        Args:
+            item: 待上传文件
+
+        Returns:
+            超时秒数
+        """
+        return self.timeouts.for_size(item.size)
+
+    def _batch_timeout(self, items: Sequence[UploadItem]) -> int:
+        """
+        计算一批文件的总超时
+
+        批量 SFTP 在一个进程里传输所有文件，因此超时取逐文件预算之和，并
+        留出连接与调度余量；下限避免小批次被过早中断。
+
+        Args:
+            items: 待上传文件列表
+
+        Returns:
+            批次超时秒数
+        """
+        total = sum(self._file_timeout(item) for item in items)
+        estimated = int(total * BATCH_TIMEOUT_SLACK_RATIO)
+        estimated += BATCH_TIMEOUT_OVERHEAD_SECONDS
+        return max(BATCH_TIMEOUT_FLOOR_SECONDS, estimated)
+
+    def _log_transfer(self, item: UploadItem, seconds: float) -> None:
+        """
+        记录单个文件的传输耗时与平均吞吐
+
+        Args:
+            item: 待上传文件
+            seconds: 实际耗时秒数
+        """
+        elapsed = max(seconds, 0.001)
+        mib = item.size / _MIB
+        logger.info(
+            "Uploaded %s: %.1f MiB in %.1f s (%.2f MiB/s)",
+            item.remote_name,
+            mib,
+            seconds,
+            mib / elapsed,
+        )
+
+    # ------------------------------------------------------------------
     # 单文件上传
     # ------------------------------------------------------------------
 
@@ -695,7 +950,7 @@ class NASUploader:
             Path(batch_file).unlink(missing_ok=True)
 
     def _upload_one_sftp(
-        self, local_path: Path, remote_path: str
+        self, local_path: Path, remote_path: str, timeout: int
     ) -> tuple[bool, str | None]:
         """
         使用 SFTP ``put`` 上传单个文件
@@ -706,15 +961,16 @@ class NASUploader:
         Args:
             local_path: 本地文件路径
             remote_path: 远程目标路径（POSIX 风格）
+            timeout: 上传超时秒数
 
         Returns:
             ``(是否成功, 错误信息)``
         """
         command = f'put "{local_path.as_posix()}" "{remote_path}"'
         try:
-            result = self._run_sftp_batch([command], timeout=UPLOAD_TIMEOUT_SECONDS)
+            result = self._run_sftp_batch([command], timeout=timeout)
         except subprocess.TimeoutExpired:
-            return False, "上传超时"
+            return False, f"上传超时（{timeout} 秒）"
         except Exception as exc:
             return False, str(exc)
 
@@ -740,9 +996,10 @@ class NASUploader:
         Returns:
             ``(是否成功, 错误信息)``
         """
+        timeout = self._file_timeout(item)
         if IS_WINDOWS:
             # Windows 下禁用 scp，避免盘符冒号被解释为 host:path
-            return self._upload_one_sftp(item.local_path, temp_path)
+            return self._upload_one_sftp(item.local_path, temp_path, timeout)
 
         scp_cmd = self._scp_base_cmd + [
             str(item.local_path),
@@ -752,10 +1009,10 @@ class NASUploader:
             result = subprocess.run(
                 scp_cmd,
                 capture_output=True,
-                timeout=UPLOAD_TIMEOUT_SECONDS,
+                timeout=timeout,
             )
         except subprocess.TimeoutExpired:
-            return False, "上传超时"
+            return False, f"上传超时（{timeout} 秒）"
         except Exception as exc:
             return False, str(exc)
         if result.returncode != 0:
@@ -777,23 +1034,36 @@ class NASUploader:
         Returns:
             结构化上传结果
         """
-        temp_dir = f"{self.remote_path}/.temp"
+        temp_dir = self.temp_dir
         temp_path = f"{temp_dir}/{item.remote_name}"
 
         try:
             self._ensure_remote_dir(self.remote_path)
             self._ensure_remote_dir(temp_dir)
+            started = time.monotonic()
             ok, error = self._upload_to_temp(item, temp_path)
+            elapsed = time.monotonic() - started
             if not ok:
+                logger.warning(
+                    "Upload failed for %s after %.1f s (%.1f MiB, timeout=%s s): %s",
+                    item.remote_name,
+                    elapsed,
+                    item.size / _MIB,
+                    self._file_timeout(item),
+                    error,
+                )
+                self._discard_temp(temp_path)
                 return UploadOutcome(
                     item=item,
                     remote_name=item.remote_name,
                     success=False,
                     error=error,
                 )
+            self._log_transfer(item, elapsed)
             self._remote_sync_paths([temp_path])
-            return self._finalize_item(item, temp_path)
+            return self._finalize_and_cleanup(item, temp_path)
         except Exception as exc:
+            self._discard_temp(temp_path)
             return UploadOutcome(
                 item=item,
                 remote_name=item.remote_name,
@@ -909,9 +1179,23 @@ class NASUploader:
         if not items:
             return []
 
-        temp_dir = f"{self.remote_path}/.temp"
+        temp_dir = self.temp_dir
         self._ensure_remote_dir(self.remote_path)
         self._ensure_remote_dir(temp_dir)
+
+        total_size = sum(item.size for item in items)
+        total_mib = total_size / _MIB
+        batch_timeout = self._batch_timeout(items)
+        logger.info(
+            "Uploading %s files (%.1f MiB) with batch timeout %s s "
+            "(file timeout mode=%s, base=%s s, min speed=%.1f MiB/s)",
+            len(items),
+            total_mib,
+            batch_timeout,
+            self.timeouts.mode,
+            self.timeouts.base_sec,
+            self.timeouts.min_speed_mib_s,
+        )
 
         try:
             sftp_commands = [
@@ -920,9 +1204,9 @@ class NASUploader:
             ]
 
             # 本地路径统一使用 POSIX 分隔符，远程路径本身已是 POSIX 风格。
-            result = self._run_sftp_batch(
-                sftp_commands, timeout=BATCH_UPLOAD_TIMEOUT_SECONDS
-            )
+            started = time.monotonic()
+            result = self._run_sftp_batch(sftp_commands, timeout=batch_timeout)
+            elapsed = time.monotonic() - started
 
             if result.returncode != 0:
                 stderr = (
@@ -930,18 +1214,31 @@ class NASUploader:
                     if isinstance(result.stderr, bytes)
                     else str(result.stderr)
                 )
-                logger.error("SFTP batch upload failed: %s", stderr)
+                logger.error(
+                    "SFTP batch upload failed after %.1f s: %s", elapsed, stderr
+                )
                 return self._upload_files_fallback_detailed(items)
+
+            logger.info(
+                "SFTP batch transfer complete: %s files, %.1f MiB in %.1f s "
+                "(%.2f MiB/s)",
+                len(items),
+                total_mib,
+                elapsed,
+                total_mib / max(elapsed, 0.001),
+            )
 
             self._remote_sync_paths(
                 [f"{temp_dir}/{item.remote_name}" for item in items]
             )
 
             outcomes: list[UploadOutcome] = []
-            for item in items:
+            total = len(items)
+            for index, item in enumerate(items, 1):
                 temp_path = f"{temp_dir}/{item.remote_name}"
+                logger.debug("Finalizing %s/%s: %s", index, total, item.remote_name)
                 try:
-                    outcomes.append(self._finalize_item(item, temp_path))
+                    outcomes.append(self._finalize_and_cleanup(item, temp_path))
                 except Exception as exc:
                     outcomes.append(
                         UploadOutcome(
@@ -952,6 +1249,15 @@ class NASUploader:
                         )
                     )
             return outcomes
+
+        except subprocess.TimeoutExpired:
+            logger.warning(
+                "SFTP batch transfer timed out after %s s (%.1f MiB); "
+                "retrying file by file",
+                batch_timeout,
+                total_mib,
+            )
+            return self._upload_files_fallback_detailed(items)
 
         except Exception as exc:
             logger.error("SFTP batch upload error: %s", exc)
@@ -1002,6 +1308,7 @@ class NASUploader:
         rename_func: Callable[[str, float | datetime], str],
         photo_timezones: dict[int, str] | None = None,
         parallel: int = 1,
+        planned_callback: PlannedUploadCallback | None = None,
     ) -> list[UploadResult]:
         """
         批量上传照片，返回每张照片的详细结果
@@ -1011,6 +1318,9 @@ class NASUploader:
             rename_func: 重命名函数
             photo_timezones: ``id(photo) -> IANA 时区``
             parallel: 并行数量（当前 SFTP 批量模式忽略）
+            planned_callback: 规划完成后、传输开始前的回调；参数为
+                ``(照片, 初始远端文件名)`` 列表。journal 用它记录准确的
+                临时文件名，避免重复调用有状态的重命名函数。
 
         Returns:
             与输入顺序一致的 ``UploadResult`` 列表
@@ -1033,6 +1343,9 @@ class NASUploader:
                     time_source=time_source,
                 )
             )
+
+        if planned_callback is not None:
+            planned_callback([(task.photo, task.remote_name) for task in tasks])
 
         outcomes = self.upload_files_batch_detailed(
             [

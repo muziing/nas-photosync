@@ -252,7 +252,8 @@ class TestNASUploader:
             ok, error = uploader._upload_one(sample_photo.path, "renamed.JPG")
 
         assert ok is False
-        assert error == "上传超时"
+        assert error is not None
+        assert error.startswith("上传超时")
 
     def test_upload_files_batch(self, uploader, tmp_path):
         """测试批量上传"""
