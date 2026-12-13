@@ -41,6 +41,9 @@ class TestConfig:
         assert config.upload["verify"]["mode"] == "size"
         assert config.upload["remote_fsync"] == "auto"
         assert config.fast_skip["known"] == "auto"
+        assert config.performance["max_cache_size_gb"] == 20
+        assert config.performance["cache_min_free_gb"] == 5
+        assert config.performance["cache_retention_days"] == 7
         assert config.watch["poll_interval_sec"] == 1.0
         assert config.watch["settle_sec"] == 2.0
         assert config.watch["timeout_sec"] == 0

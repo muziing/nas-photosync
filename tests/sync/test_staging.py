@@ -10,6 +10,8 @@ from __future__ import annotations
 import builtins
 import hashlib
 import logging
+import os
+import time
 from collections import Counter
 from dataclasses import replace
 from pathlib import Path
@@ -23,6 +25,7 @@ from nas_photosync.storage.manifest import ManifestStore
 from nas_photosync.sync.batch import BatchStats
 from nas_photosync.sync.cache import LocalCache
 from nas_photosync.sync.fastskip import FastSkipPlan
+from nas_photosync.sync.fastskip_models import normalize_relpath
 from nas_photosync.sync.staging import StagingDeps, stage_and_upload
 
 CARD_ID = "linux-uuid:test-card"
@@ -88,6 +91,8 @@ def make_deps(
             "use_local_cache": True,
             "cache_dir": str(tmp_path / "cache"),
             "max_cache_size_gb": max_cache_size_gb,
+            "cache_min_free_gb": 0,
+            "cache_retention_days": 0,
             "parallel_uploads": 1,
             "cleanup_on_success": cleanup_on_success,
         },
@@ -110,8 +115,13 @@ def run_staging(
     )
 
     def fake_process(photos, *args, **kwargs):
-        """按实际进入上传阶段的照片数返回统计"""
-        return BatchStats(success=len(photos), failed=0, verified=0, size_only=0)
+        """按实际进入上传阶段的照片数返回统计（默认按 size 校验成功）"""
+        return BatchStats(
+            success=len(photos),
+            failed=0,
+            verified=0,
+            size_only=len(photos),
+        )
 
     with patch(
         "nas_photosync.sync.staging._process_batch", side_effect=fake_process
@@ -452,10 +462,10 @@ class TestStagingManifest:
 
         assert result.status is SyncStatus.SUCCESS
         entries = manifest.entries_for_card(CARD_ID)
-        assert list(entries) == ["DCIM/100CANON/IMG_0001.JPG"]
-        assert entries["DCIM/100CANON/IMG_0001.JPG"].content_hash == (
-            hashlib.sha256(b"A" * 100).hexdigest()
-        )
+        # Windows 下清单键统一小写，用 normalize_relpath 得到平台期望值
+        relpath = normalize_relpath(photo.path, card)
+        assert list(entries) == [relpath]
+        assert entries[relpath].content_hash == (hashlib.sha256(b"A" * 100).hexdigest())
         record = manifest.get_card(CARD_ID)
         assert record is not None and record.initialized is True
         manifest.close()
@@ -486,3 +496,111 @@ class TestStagingManifest:
         assert result.status is SyncStatus.SUCCESS
         assert result.message == "No new photos to upload"
         assert not (tmp_path / "cache").exists()
+
+
+class TestStagingCachePolicy:
+    """缓存空间、保留天数与清理时机"""
+
+    def test_insufficient_space_returns_local_cache_full(self, tmp_path):
+        """可用空间不足时在复制前失败"""
+        card = tmp_path / "card"
+        photo = write_photo(card, "IMG_0001.JPG", b"A" * 100)
+        deps = make_deps(tmp_path)
+        deps = replace(
+            deps,
+            performance={**deps.performance, "cache_min_free_gb": 1e9},
+        )
+
+        result = run_staging([photo], deps, mount_point=card)
+
+        assert result.status is SyncStatus.LOCAL_CACHE_FULL
+        assert result.message == "Not enough free space for the local cache"
+        assert "cache_min_free_gb" in result.detail
+        assert not result.process.called  # type: ignore[attr-defined]
+        deps.feedback.play_failure.assert_called_once()
+        assert list((tmp_path / "cache").iterdir()) == []
+
+    def test_prunes_expired_sessions_before_staging(self, tmp_path):
+        """启动时清理超过保留天数的旧会话"""
+        card = tmp_path / "card"
+        photo = write_photo(card, "IMG_0001.JPG", b"A" * 100)
+        deps = make_deps(tmp_path)
+        deps = replace(
+            deps,
+            performance={**deps.performance, "cache_retention_days": 7},
+        )
+        old = tmp_path / "cache" / "20240101_000000-22222222-batch001"
+        old.mkdir(parents=True)
+        (old / "IMG_0000.JPG").write_bytes(b"old")
+        stale = time.time() - 30 * 86400
+        os.utime(old, (stale, stale))
+
+        result = run_staging([photo], deps, mount_point=card)
+
+        assert result.status is SyncStatus.SUCCESS
+        assert old.exists() is False
+
+    def test_unverified_upload_keeps_cache(self, tmp_path, caplog):
+        """未通过 size/hash 校验的上传不清理缓存"""
+        card = tmp_path / "card"
+        photo = write_photo(card, "IMG_0001.JPG", b"A" * 100)
+        deps = make_deps(tmp_path)
+        plan = FastSkipPlan.candidates_only([photo], reason="test", card=make_card())
+
+        with (
+            caplog.at_level(logging.INFO),
+            patch(
+                "nas_photosync.sync.staging._process_batch",
+                return_value=BatchStats(success=1, failed=0, verified=0, size_only=0),
+            ),
+        ):
+            result = stage_and_upload(
+                [photo],
+                deps=deps,
+                plan=plan,
+                card=make_card(),
+                mount_point=card,
+                processed=set(),
+                full_hash_effective=False,
+                detected_mount=card,
+                udev_mode=False,
+                before_upload=lambda: None,
+            )
+
+        assert result.status is SyncStatus.SUCCESS
+        assert "unverified upload(s)" in caplog.text
+        assert any((tmp_path / "cache").rglob("*-IMG_0001.JPG"))
+
+    def test_cleanup_disabled_keeps_cache(self, tmp_path, caplog):
+        """cleanup_on_success=false 时保留缓存并记录原因"""
+        card = tmp_path / "card"
+        photo = write_photo(card, "IMG_0001.JPG", b"A" * 100)
+        deps = make_deps(tmp_path, cleanup_on_success=False)
+
+        with caplog.at_level(logging.INFO):
+            result = run_staging([photo], deps, mount_point=card)
+
+        assert result.status is SyncStatus.SUCCESS
+        assert "cleanup_on_success is disabled" in caplog.text
+        assert any((tmp_path / "cache").rglob("*-IMG_0001.JPG"))
+
+    def test_prune_failure_does_not_block_sync(self, tmp_path, monkeypatch, caplog):
+        """旧会话清理失败只告警，不影响同步"""
+        card = tmp_path / "card"
+        photo = write_photo(card, "IMG_0001.JPG", b"A" * 100)
+        deps = make_deps(tmp_path)
+        deps = replace(
+            deps,
+            performance={**deps.performance, "cache_retention_days": 7},
+        )
+
+        def fail(self, retention_days):
+            raise OSError("permission denied")
+
+        monkeypatch.setattr(LocalCache, "prune_expired_sessions", fail)
+
+        with caplog.at_level(logging.WARNING):
+            result = run_staging([photo], deps, mount_point=card)
+
+        assert result.status is SyncStatus.SUCCESS
+        assert "Failed to prune expired cache sessions" in caplog.text

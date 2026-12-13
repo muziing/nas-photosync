@@ -8,7 +8,9 @@
 import hashlib
 import logging
 import os
+import re
 import shutil
+import time
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -20,6 +22,10 @@ logger = logging.getLogger(__name__)
 
 # 复制与哈希共用的读取块大小
 COPY_CHUNK_SIZE = 1024 * 1024
+
+# 暂存会话目录命名：<YYYYMMDD_HHMMSS>[-<uuid8>][-batch<NNN>]。
+# 只清理符合该模式的目录，避免 cache_dir 误配时删除无关目录。
+SESSION_DIR_PATTERN = re.compile(r"^\d{8}_\d{6}(-[0-9a-f]{8})?(-batch\d{3})?$")
 
 
 def _hash_file(path: Path, chunk_size: int = COPY_CHUNK_SIZE) -> str:
@@ -101,6 +107,10 @@ class SourceChangedError(OSError):
     """源文件在扫描后或复制过程中发生变化"""
 
 
+class CacheSpaceError(OSError):
+    """本地缓存可用空间不足以安全开始复制"""
+
+
 @dataclass
 class StorageInfo:
     """存储设备信息"""
@@ -128,6 +138,7 @@ class LocalCache:
         self,
         cache_dir: str,
         max_cache_size_gb: float = 20.0,
+        min_free_gb: float = 5.0,
         check_ssd: bool = True,
     ) -> None:
         """
@@ -136,10 +147,12 @@ class LocalCache:
         Args:
             cache_dir: 缓存目录路径
             max_cache_size_gb: 最大缓存大小（GB）
+            min_free_gb: 复制期间必须保留的最小可用空间（GB），避免写满磁盘
             check_ssd: 是否检查 SSD
         """
         self.cache_dir = Path(cache_dir).expanduser()
         self.max_cache_size_gb = max_cache_size_gb
+        self.min_free_gb = max(0.0, min_free_gb)
         self.check_ssd = check_ssd
         self._session_dir: Path | None = None
         self._storage_info: StorageInfo | None = None
@@ -149,10 +162,18 @@ class LocalCache:
 
     def check_storage(self) -> StorageInfo:
         """
-        检查缓存目录的存储设备信息
+        检查缓存目录的存储设备信息并计算有效缓存上限
+
+        有效上限取 ``max_cache_size_gb`` 与“可用空间 - cache_min_free_gb”
+        的较小值：前者限制单次同步的峰值占用，后者保证复制完成后磁盘仍有
+        足够余量。两者相减不大于 0 时抛出 :class:`CacheSpaceError`，由调用方
+        在复制前失败，避免写满磁盘。
 
         Returns:
             StorageInfo 对象
+
+        Raises:
+            CacheSpaceError: 可用空间减去保留空间后没有余量
         """
         # 确保缓存目录存在
         self.cache_dir.mkdir(parents=True, exist_ok=True)
@@ -172,19 +193,27 @@ class LocalCache:
             total_bytes=total_bytes,
         )
 
-        # 计算实际可用缓存大小
+        # 计算实际可用缓存大小：配置上限与“可用空间 - 保留空间”取较小值
         available_gb = self._storage_info.available_gb
-        if available_gb < self.max_cache_size_gb:
-            logger.warning(
-                "Disk free space (%.1fGB) is below the configured cache limit "
-                "(%.1fGB); using %.1fGB",
-                available_gb,
-                self.max_cache_size_gb,
-                available_gb,
+        usable_gb = available_gb - self.min_free_gb
+        if usable_gb <= 0:
+            raise CacheSpaceError(
+                "Not enough free space for the local cache: "
+                f"{available_gb:.1f} GB available, "
+                f"{self.min_free_gb:.1f} GB reserved by "
+                "performance.cache_min_free_gb"
             )
-            self._effective_cache_size_gb = available_gb * 0.95  # 保留 5% 余量
-        else:
-            self._effective_cache_size_gb = self.max_cache_size_gb
+
+        self._effective_cache_size_gb = min(self.max_cache_size_gb, usable_gb)
+        if self._effective_cache_size_gb < self.max_cache_size_gb:
+            logger.warning(
+                "Disk free space (%.1fGB) minus reserved %.1fGB limits the cache "
+                "to %.1fGB (configured %.1fGB)",
+                available_gb,
+                self.min_free_gb,
+                self._effective_cache_size_gb,
+                self.max_cache_size_gb,
+            )
 
         # SSD 警告
         if self.check_ssd and not is_ssd:
@@ -226,6 +255,58 @@ class LocalCache:
         self._staged_seq = 0
         logger.info("Created cache session: %s", self._session_dir)
         return self._session_dir
+
+    def prune_expired_sessions(self, retention_days: int) -> int:
+        """
+        清理超过保留天数的旧会话目录
+
+        缓存目录下的每个子目录是一次运行的暂存会话。成功批次会被主动清理，
+        失败或未校验的会话会保留下来便于排查和重试；超过 ``retention_days``
+        后由下一次同步启动时删除，避免长期占用磁盘。当前会话永不删除。
+
+        Args:
+            retention_days: 保留天数；``0`` 或负数表示关闭自动清理
+
+        Returns:
+            删除的会话目录数量
+        """
+        if retention_days <= 0:
+            return 0
+        if not self.cache_dir.is_dir():
+            return 0
+
+        cutoff = time.time() - retention_days * 86400
+        removed = 0
+        for entry in self.cache_dir.iterdir():
+            # 只处理符合会话命名模式的真实子目录，避免误删用户目录或符号链接
+            if entry.is_symlink() or not entry.is_dir():
+                continue
+            if not SESSION_DIR_PATTERN.match(entry.name):
+                continue
+            if (
+                self._session_dir is not None
+                and entry.resolve() == self._session_dir.resolve()
+            ):
+                continue
+
+            try:
+                if entry.stat().st_mtime >= cutoff:
+                    continue
+                shutil.rmtree(entry)
+            except OSError as exc:
+                logger.warning(
+                    "Failed to remove expired cache session %s: %s", entry, exc
+                )
+                continue
+            removed += 1
+
+        if removed:
+            logger.info(
+                "Removed %s expired cache session(s) older than %s day(s)",
+                removed,
+                retention_days,
+            )
+        return removed
 
     def calculate_batches(self, photos: list[PhotoFile]) -> list[list[PhotoFile]]:
         """

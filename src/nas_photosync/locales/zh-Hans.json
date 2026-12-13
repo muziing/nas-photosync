@@ -67,6 +67,7 @@
   "OpenSSH commands are missing or the environment is incomplete; check the terminal log.": "缺少 OpenSSH 命令或环境不完整，请查看终端日志。",
   "Output file path": "输出文件路径",
   "Poll interval must be greater than 0, current value: %(value)g": "轮询间隔必须大于 0，当前值: %(value)g",
+  "Not enough free space for the local cache": "本地缓存可用空间不足",
   "Polling interval in seconds (default from config)": "轮询间隔秒数（默认使用配置）",
   "Provide a hash or --path": "请提供 hash 或 --path",
   "Provide a hash or use --missing": "请提供 hash 或使用 --missing",

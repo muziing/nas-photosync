@@ -22,6 +22,7 @@
 - SHA-256 内容哈希、NAS 只追加账本、缓存可重建；
 - 快速跳过（本地清单 + 账本元数据）；
 - 候选照片暂存时内联哈希（同一文件只从源卡完整读取一次）；
+- 缓存空间预检（`cache_min_free_gb`）、校验后才清理、旧缓存按保留天数清理；
 - SSH/SFTP 上传、临时文件 + 不覆盖改名、上传后校验、动态大文件超时、
   `.temp` 清理、批次 journal、连接复用、批量上传；
 - 照片目录布局 `flat | monthly`，账本 `name` 使用相对路径；
@@ -58,7 +59,6 @@
 
 | 项目 | 优化 | 借鉴 |
 |---|---|---|
-| staging 清理 | 只在 verify 后清理；`cache_min_free_gb`、保留天数；local 直达不 staging | SD Offload、piclift |
 | 机器可读输出 | `sync --json` / `status --json`（稳定 schema） | ingesto、Bitmatch |
 | 无头通知 | 先做 `notify_command` MVP；webhook/心跳后置 | dropbay、ingesto |
 | 审计成本 | `--media photos|videos`、`--since`、`--max-size` | restic、Bitmatch |
@@ -167,22 +167,28 @@
 
 #### 3.6.1 staging 清理
 
+状态：已实现（2026-12-13）。
+
 目标：避免本地缓存占满磁盘，并让清理时机与上传校验结果一致。
 
-计划：
+实现：
 
-- 新增 `performance.cache_min_free_gb`（建议默认 `5`）；
-- 新增 `performance.cache_retention_days`（建议默认 `7`）；
+- 新增 `performance.cache_min_free_gb`（默认 `5`）；
+- 新增 `performance.cache_retention_days`（默认 `7`，`0` 关闭自动清理）；
 - 有效缓存上限 = `min(max_cache_size_gb, 可用空间 - cache_min_free_gb)`；
-  计算后不大于 0 时在复制前失败，避免写满磁盘；
-- 启动时清理超过保留天数的旧 session 目录，当前 session 永不删除；
-- 只有全部上传且校验通过后才清理本次 staging；失败、未校验或源卡变化时
-  保留缓存并记录原因；
-- `use_local_cache: false` 的直传模式确认不创建 staging 目录。
+  计算后不大于 0 时返回 `local_cache_full`，在复制前失败，避免写满磁盘；
+- 每次同步启动时清理超过保留天数的旧 session 目录，当前会话永不删除；
+  清理失败只告警；
+- 只有本批全部上传成功、且每个成功文件都通过 `size`/`hash` 校验后才清理
+  该批 staging；失败、未校验（`upload.verify.mode: off`）或源卡变化时保留
+  缓存并记录原因；
+- `use_local_cache: false` 的直传模式在流水线分支处直接返回，不创建
+  staging 目录。
 
-验收：磁盘不足、旧 session 清理、verify 失败保留、直传模式不落盘。
+验收：磁盘不足、旧 session 清理、verify 失败/未校验保留、直传模式不落盘；
+覆盖见 `tests/sync/test_cache.py`、`tests/sync/test_staging.py`。
 
-参考：[`design/upload-safety-design.md`](design/upload-safety-design.md) 第 7 节。
+参考：[`design/upload-safety-design.md`](design/upload-safety-design.md) 第 2.5、7 节。
 
 #### 3.6.2 二次读卡
 
