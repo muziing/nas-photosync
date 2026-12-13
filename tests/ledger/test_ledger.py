@@ -19,8 +19,8 @@ from nas_photosync.ledger.client import (
     LedgerPushError,
     load_or_create_host_id,
 )
-from nas_photosync.remote import LocalBackend
 from nas_photosync.storage.ledger_store import LedgerStore
+from nas_photosync.target import LocalBackend
 
 
 def h(value: str) -> str:

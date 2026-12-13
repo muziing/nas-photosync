@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from nas_photosync.core.photo import PhotoFile
-from nas_photosync.platforms.cardid import IS_WINDOWS, CardIdentity
+from nas_photosync.source.cardid import IS_WINDOWS, CardIdentity
 from nas_photosync.storage.manifest import ManifestEntry
 
 # 退化检测阈值：工程起点，后续可按真实数据调整

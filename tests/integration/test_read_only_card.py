@@ -14,9 +14,9 @@ from typing import Any
 
 import pytest
 
-from nas_photosync.device.cardcheck import inspect_card
 from nas_photosync.media.scanner import PhotoScanner
-from nas_photosync.platforms.cardid import identify_card
+from nas_photosync.source.cardcheck import inspect_card
+from nas_photosync.source.cardid import identify_card
 from nas_photosync.sync.cache import LocalCache
 
 

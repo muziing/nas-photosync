@@ -18,9 +18,9 @@ from nas_photosync.core.photo import PhotoFile
 from nas_photosync.ledger.client import LedgerClient, LedgerPushError
 from nas_photosync.media.renamer import PhotoRenamer
 from nas_photosync.media.timezone import TimezoneResolver
-from nas_photosync.remote.uploader import NASUploader, UploadResult
 from nas_photosync.storage.journal import JournalItem, UploadJournal
 from nas_photosync.storage.ledger_store import LedgerStore
+from nas_photosync.target.uploader import NASUploader, UploadResult
 
 logger = logging.getLogger(__name__)
 

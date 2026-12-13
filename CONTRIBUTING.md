@@ -80,11 +80,11 @@ src/nas_photosync/
 ├── app/         组合根：配置、日志、运行时装配、watch 入口
 ├── cli/         参数解析、命令分发、输出、锁装饰器
 ├── core/        无 I/O 模型与常量
-├── device/      相机卡识别、挂载点查找、卸载生命周期
+├── source/      相机卡识别、挂载点查找、卸载生命周期
 ├── ledger/      NAS 账本客户端
 ├── media/       EXIF、扫描、哈希、时区、重命名
 ├── platforms/   操作系统差异
-├── remote/      SSH/SFTP 后端与上传器
+├── target/      SSH/SFTP 后端与上传器
 ├── storage/     本地 SQLite、账本缓存、卡片清单
 └── sync/        同步流水线与各阶段
 ```
@@ -94,8 +94,8 @@ src/nas_photosync/
 - `core/` 不导入任何 `nas_photosync.*`；
 - `sync/` 不导入 `app/`；
 - `cli/` 只依赖 `app/` 和 `core/`；
-- `media/` 不导入 `device/`；
-- `remote/`、`ledger/` 不导入 `media/`；
+- `media/` 不导入 `source/`；
+- `target/`、`ledger/` 不导入 `media/`；
 - 平台差异放在 `platforms/`，不要在业务层直接判断 `sys.platform`；
 - `tests/test_architecture.py` 会检查依赖方向和循环依赖。
 

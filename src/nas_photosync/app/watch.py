@@ -29,10 +29,10 @@ from nas_photosync.app.runner import run
 from nas_photosync.app.runtime import build_notifier
 from nas_photosync.core.i18n import tr
 from nas_photosync.core.results import SyncResult
-from nas_photosync.device.detector import SDCardDetector
 from nas_photosync.platforms.locking import LockBusyError, operation_lock
-from nas_photosync.platforms.mounts import list_candidate_mounts
 from nas_photosync.platforms.notify import Notification
+from nas_photosync.source.detector import SDCardDetector
+from nas_photosync.source.mounts import list_candidate_mounts
 
 logger = logging.getLogger(__name__)
 

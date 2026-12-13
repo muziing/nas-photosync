@@ -10,7 +10,7 @@ import logging
 import time
 from pathlib import Path
 
-from nas_photosync.device.detector import SDCardDetector
+from nas_photosync.source.detector import SDCardDetector
 
 logger = logging.getLogger(__name__)
 

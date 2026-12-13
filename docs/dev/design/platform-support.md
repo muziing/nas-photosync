@@ -141,7 +141,7 @@ ledger:
 
 ### 4.3 可移植性约定
 
-1. 平台差异只放在 `platforms/`、`device/`；`core/`、`sync/`、`media/` 不直接
+1. 平台差异只放在 `platforms/`、`source/`；`core/`、`sync/`、`media/` 不直接
    调用 `udisksctl`、`findmnt`、`lsblk`、`notify-send`、`aplay`、`systemctl`。
 2. 锁差异只在 `platforms/locking.py`；不在业务层 import `fcntl`/`msvcrt`。
 3. 路径使用 `pathlib`；账本 `name` 使用 POSIX 相对路径。

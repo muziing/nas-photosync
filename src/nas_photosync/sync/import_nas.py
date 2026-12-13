@@ -25,8 +25,8 @@ from nas_photosync.core.events import (
 from nas_photosync.ledger.client import LedgerClient
 from nas_photosync.media.renamer import original_filename
 from nas_photosync.media.timezone import TimezoneResolver
-from nas_photosync.remote import TEMP_DIR_NAME, RemoteBackend
 from nas_photosync.storage.ledger_store import LedgerStore
+from nas_photosync.target import TEMP_DIR_NAME, RemoteBackend
 
 logger = logging.getLogger(__name__)
 

@@ -226,15 +226,15 @@ storage:
 | 模块 | 职责 |
 |---|---|
 | `src/nas_photosync/app/watch.py` | 单次等待、稳定确认、锁获取、调用同步、返回退出码 |
-| `src/nas_photosync/platforms/mounts.py` | Linux / Windows 候选挂载点发现 |
-| `src/nas_photosync/device/detector.py` + `device/cardcheck.py` | 相机卡识别、平台挂载/卸载能力 |
+| `src/nas_photosync/source/mounts.py` | Linux / Windows 候选挂载点发现 |
+| `src/nas_photosync/source/detector.py` + `source/cardcheck.py` | 相机卡识别、平台挂载/卸载能力 |
 | `src/nas_photosync/core/results.py` | `SyncStatus` 与 `SyncResult`，统一结果和退出码 |
 | `src/nas_photosync/sync/pipeline.py` | 同步主流程，返回 `SyncResult`，统一卸载出口 |
 | `src/nas_photosync/cli/commands/sync.py` | `watch` 子命令实现与参数解析 |
 | `src/nas_photosync/app/config.py` | `watch` 配置默认值、校验与临时覆盖 |
 | `src/nas_photosync/platforms/locking.py` | 跨平台操作锁 |
-| `src/nas_photosync/remote/__init__.py` | SSH/SFTP 命令构造、主机密钥检查、平台差异 |
-| `src/nas_photosync/remote/uploader.py` | 批量上传、Windows 单文件回退、远端 `mv` 超时处理 |
+| `src/nas_photosync/target/__init__.py` | SSH/SFTP 命令构造、主机密钥检查、平台差异 |
+| `src/nas_photosync/target/uploader.py` | 批量上传、Windows 单文件回退、远端 `mv` 超时处理 |
 | `src/nas_photosync/platforms/feedback.py` | 成功/失败提示音与桌面通知，桌面音频优先、蜂鸣器回退 |
 | `src/nas_photosync/sync/cache.py` | 本地缓存与 SSD 检测，Windows 保守判断 |
 
@@ -244,13 +244,13 @@ storage:
 cli/commands/sync.cmd_watch
   └─ app/watch.watch_once
        ├─ app/config.Config.watch_settings
-       ├─ platforms/mounts.list_candidate_mounts
-       ├─ device/detector.SDCardDetector
+       ├─ source/mounts.list_candidate_mounts
+       ├─ source/detector.SDCardDetector
        ├─ platforms/locking.operation_lock
        └─ app/runner.run
             ├─ app/runtime.build_sync_deps
             ├─ sync/pipeline.SyncPipeline
-            ├─ remote/uploader
+            ├─ target/uploader
             ├─ media/scanner / renamer / timezone
             ├─ ledger/client / storage/ledger_store
             └─ sync/cache / platforms/feedback

@@ -11,7 +11,7 @@ import logging
 
 from nas_photosync.core.photo import PhotoFile
 from nas_photosync.media.scanner import PhotoScanner
-from nas_photosync.platforms.cardid import CardIdentity
+from nas_photosync.source.cardid import CardIdentity
 from nas_photosync.storage.manifest import ManifestStore
 from nas_photosync.sync.fastskip import FastSkipPlan
 

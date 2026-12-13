@@ -15,10 +15,10 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-import nas_photosync.remote.uploader as uploader_module
+import nas_photosync.target.uploader as uploader_module
 from nas_photosync.media.scanner import PhotoFile
-from nas_photosync.remote import SSHConfig
-from nas_photosync.remote.uploader import (
+from nas_photosync.target import SSHConfig
+from nas_photosync.target.uploader import (
     NASUploader,
     UploadItem,
     iter_conflict_candidates,

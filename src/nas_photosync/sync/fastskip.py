@@ -20,7 +20,7 @@ from datetime import datetime
 from pathlib import Path
 
 from nas_photosync.core.photo import PhotoFile
-from nas_photosync.platforms.cardid import CardIdentity
+from nas_photosync.source.cardid import CardIdentity
 from nas_photosync.storage.ledger_store import ProcessedMetadata
 from nas_photosync.storage.manifest import ManifestEntry, ManifestStore
 from nas_photosync.sync.fastskip_health import (

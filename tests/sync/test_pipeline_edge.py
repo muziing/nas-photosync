@@ -12,7 +12,7 @@ from unittest.mock import MagicMock, patch
 
 from nas_photosync.core.results import SyncResult, SyncStatus
 from nas_photosync.media.renamer import PhotoRenamer
-from nas_photosync.platforms.cardid import CardIdentity
+from nas_photosync.source.cardid import CardIdentity
 from nas_photosync.sync.fastskip import FastSkipPlan
 from nas_photosync.sync.pipeline import SyncRequest
 from tests.sync.factories import (

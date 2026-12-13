@@ -17,13 +17,13 @@ from nas_photosync.app.config import Config
 from nas_photosync.app.runner import run
 from nas_photosync.core.events import EVENT_UPLOADED, LedgerEvent, utc_now_iso
 from nas_photosync.core.results import SyncResult, SyncStatus
-from nas_photosync.device.lifecycle import _maybe_eject_card
 from nas_photosync.media.scanner import PhotoFile
-from nas_photosync.platforms.cardid import CardIdentity
-from nas_photosync.remote.uploader import UploadResult
+from nas_photosync.source.cardid import CardIdentity
+from nas_photosync.source.lifecycle import _maybe_eject_card
 from nas_photosync.storage.ledger_store import LedgerStore
 from nas_photosync.storage.manifest import CardRecord, ManifestEntry, ManifestStore
 from nas_photosync.sync.fastskip import normalize_relpath
+from nas_photosync.target.uploader import UploadResult
 
 
 def h(value: str) -> str:

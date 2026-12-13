@@ -20,7 +20,7 @@ from unittest.mock import MagicMock, patch
 
 from nas_photosync.core.photo import PhotoFile
 from nas_photosync.core.results import SyncResult, SyncStatus
-from nas_photosync.platforms.cardid import CardIdentity
+from nas_photosync.source.cardid import CardIdentity
 from nas_photosync.storage.manifest import ManifestStore
 from nas_photosync.sync.batch import BatchStats
 from nas_photosync.sync.cache import LocalCache

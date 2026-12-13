@@ -1,7 +1,7 @@
 """
 SD卡检测模块
 
-负责检测和识别相机SD卡。识别核心位于 :mod:`nas_photosync.device.cardcheck`：
+负责检测和识别相机SD卡。识别核心位于 :mod:`nas_photosync.source.cardcheck`：
 本模块只保留平台相关的挂载/卸载/挂载点查找逻辑。
 
 平台差异：
@@ -17,7 +17,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from nas_photosync.device.cardcheck import POLICY_BALANCED, CardVerdict, inspect_card
+from nas_photosync.source.cardcheck import POLICY_BALANCED, CardVerdict, inspect_card
 
 logger = logging.getLogger(__name__)
 

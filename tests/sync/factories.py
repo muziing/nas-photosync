@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 from nas_photosync.media.scanner import PhotoFile
-from nas_photosync.platforms.cardid import CardIdentity
+from nas_photosync.source.cardid import CardIdentity
 from nas_photosync.storage.manifest import ManifestEntry
 from nas_photosync.sync.pipeline import SyncPipeline, SyncRequest
 

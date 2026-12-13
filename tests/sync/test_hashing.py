@@ -98,7 +98,7 @@ class TestHashCandidates:
 
     def test_hash_failure_after_card_removed_reports_source_changed(self, tmp_path):
         """哈希失败且卡片身份丢失时返回 source_changed"""
-        from nas_photosync.platforms.cardid import CardIdentity
+        from nas_photosync.source.cardid import CardIdentity
 
         pipeline = make_pipeline()
         pipeline._detected_mount = tmp_path

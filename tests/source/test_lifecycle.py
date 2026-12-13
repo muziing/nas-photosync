@@ -7,7 +7,7 @@ from __future__ import annotations
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-import nas_photosync.device.lifecycle as lifecycle
+import nas_photosync.source.lifecycle as lifecycle
 
 
 class TestFindMountPointWithRetry:

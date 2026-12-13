@@ -23,8 +23,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from nas_photosync.core.events import LedgerEvent
-from nas_photosync.remote import RemoteBackend
 from nas_photosync.storage.ledger_store import LedgerStore
+from nas_photosync.target import RemoteBackend
 
 logger = logging.getLogger(__name__)
 

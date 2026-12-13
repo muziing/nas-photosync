@@ -5,7 +5,7 @@
 
 - SD 卡：真实 ``DCIM`` 目录、真实照片文件，走真实的容量检测、扫描、哈希与
   EXIF 读取流程；
-- NAS：把 :class:`nas_photosync.remote.LocalBackend` 作为账本后端，并在上传边界
+- NAS：把 :class:`nas_photosync.target.LocalBackend` 作为账本后端，并在上传边界
   把文件复制到临时“NAS 目录”，避免访问网络；
 - 操作系统命令：只替换 OpenSSH 命令检查，测试不依赖真实 OpenSSH 与 NAS。
 
@@ -28,13 +28,13 @@ import pytest
 import nas_photosync.app.runtime as runtime_module
 import nas_photosync.app.watch as watch
 import nas_photosync.cli as cli
-import nas_photosync.platforms.mounts as mounts
+import nas_photosync.source.mounts as mounts
 from nas_photosync.app.config import Config
 from nas_photosync.cli.commands.ledger import cmd_status
-from nas_photosync.device.detector import SDCardDetector
-from nas_photosync.remote import LocalBackend
-from nas_photosync.remote.uploader import UploadItem, UploadOutcome
+from nas_photosync.source.detector import SDCardDetector
 from nas_photosync.storage.ledger_store import LedgerStore
+from nas_photosync.target import LocalBackend
+from nas_photosync.target.uploader import UploadItem, UploadOutcome
 
 
 class FakeClock:

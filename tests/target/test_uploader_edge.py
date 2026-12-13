@@ -10,8 +10,8 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from nas_photosync.media.scanner import PhotoFile
-from nas_photosync.remote import SSHConfig
-from nas_photosync.remote.uploader import NASUploader
+from nas_photosync.target import SSHConfig
+from nas_photosync.target.uploader import NASUploader
 
 
 class TestUploaderEdgeCases:
@@ -152,7 +152,7 @@ class TestUploaderInternalBranches:
     def test_check_known_host_delegates(self, uploader):
         """check_known_host 委托给 SSHConfig"""
         with patch(
-            "nas_photosync.remote.SSHConfig.check_known_host",
+            "nas_photosync.target.SSHConfig.check_known_host",
             return_value=True,
         ) as check:
             assert uploader.check_known_host() is True
@@ -175,7 +175,7 @@ class TestUploaderInternalBranches:
             "_run_sftp_batch",
             side_effect=RuntimeError("sftp crashed"),
         ):
-            ok, error = uploader._upload_one_sftp(local, "/remote/a.JPG", 300)
+            ok, error = uploader._upload_one_sftp(local, "/target/a.JPG", 300)
 
         assert ok is False
         assert error == "sftp crashed"

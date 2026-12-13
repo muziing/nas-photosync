@@ -11,12 +11,12 @@ import logging
 from pathlib import Path
 
 from nas_photosync.core.results import SyncResult, SyncStatus
-from nas_photosync.device.cardcheck import POLICY_BALANCED
-from nas_photosync.device.detector import SDCardDetector
-from nas_photosync.device.lifecycle import _find_mount_point_with_retry
-from nas_photosync.platforms.cardid import CardIdentity, identify_card
 from nas_photosync.platforms.feedback import Feedback
-from nas_photosync.platforms.mounts import list_candidate_mounts
+from nas_photosync.source.cardcheck import POLICY_BALANCED
+from nas_photosync.source.cardid import CardIdentity, identify_card
+from nas_photosync.source.detector import SDCardDetector
+from nas_photosync.source.lifecycle import _find_mount_point_with_retry
+from nas_photosync.source.mounts import list_candidate_mounts
 from nas_photosync.storage.manifest import ManifestStore
 from nas_photosync.sync.manifest_sync import (
     _card_capacity_mismatch,

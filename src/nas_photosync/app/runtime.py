@@ -11,7 +11,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from nas_photosync.app.config import Config
-from nas_photosync.device.detector import SDCardDetector
 from nas_photosync.ledger.client import (
     LedgerClient,
     LedgerPaths,
@@ -24,12 +23,13 @@ from nas_photosync.platforms.feedback import Feedback
 from nas_photosync.platforms.notify import DesktopNotifier
 from nas_photosync.platforms.session import detect_desktop_session
 from nas_photosync.platforms.sound import SoundPlayer
-from nas_photosync.remote import SSHBackend, SSHConfig
-from nas_photosync.remote.uploader import NASUploader, UploadTimeouts
+from nas_photosync.source.detector import SDCardDetector
 from nas_photosync.storage.ledger_store import LedgerStore
 from nas_photosync.storage.manifest import ManifestStore
 from nas_photosync.sync.manifest_sync import _open_manifest
 from nas_photosync.sync.pipeline import SyncDeps
+from nas_photosync.target import SSHBackend, SSHConfig
+from nas_photosync.target.uploader import NASUploader, UploadTimeouts
 
 
 @dataclass

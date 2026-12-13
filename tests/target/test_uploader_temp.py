@@ -12,9 +12,9 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-import nas_photosync.remote.uploader as uploader_module
-from nas_photosync.remote import SSHConfig
-from nas_photosync.remote.uploader import NASUploader, UploadItem, UploadOutcome
+import nas_photosync.target.uploader as uploader_module
+from nas_photosync.target import SSHConfig
+from nas_photosync.target.uploader import NASUploader, UploadItem, UploadOutcome
 
 
 def make_uploader(tmp_path: Path, **kwargs) -> NASUploader:

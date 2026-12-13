@@ -392,7 +392,7 @@ P_miss ≈ p_name × p_size × p_time
 
 | 模块 | 职责 |
 |---|---|
-| `src/nas_photosync/platforms/cardid.py` | 读取卡片稳定标识；无法识别时安全降级 |
+| `src/nas_photosync/source/cardid.py` | 读取卡片稳定标识；无法识别时安全降级 |
 | `src/nas_photosync/storage/manifest.py` | 本地卡片清单、验证状态、滚动校验选择 |
 | `src/nas_photosync/sync/fastskip.py` | L0/L1 分类、退化检测、统计 |
 | `src/nas_photosync/media/scanner.py` | 扫描文件、轻量 EXIF 时间读取、完整 SHA-256 |
@@ -402,7 +402,7 @@ P_miss ≈ p_name × p_size × p_time
 | `src/nas_photosync/cli/parser.py` + `app/watch.py` | 提供 `--full-hash`、`--verify-sample`、`--dry-run` 等入口 |
 
 本设计不改变 `core/events.py`、`ledger/client.py` 的账本格式和恢复语义，
-也不改变 `remote/uploader.py` 的上传方式。
+也不改变 `target/uploader.py` 的上传方式。
 
 ---
 
