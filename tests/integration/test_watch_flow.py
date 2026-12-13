@@ -32,6 +32,7 @@ from nas_photosync.app.config import Config
 from nas_photosync.cli.commands.ledger import cmd_status
 from nas_photosync.device.detector import SDCardDetector
 from nas_photosync.remote import LocalBackend
+from nas_photosync.remote.uploader import UploadItem, UploadOutcome
 from nas_photosync.storage.ledger_store import LedgerStore
 
 
@@ -185,14 +186,22 @@ def integration_env(tmp_path, monkeypatch):
         runtime_module.NASUploader, "test_connection", lambda self: True
     )
 
-    def fake_upload_batch(self, files):
+    def fake_upload_batch(self, files: list[UploadItem]):
         """模拟 NAS 上传：把文件复制到临时 NAS 目录"""
         destination = nas_root / self.remote_path.lstrip("/")
         destination.mkdir(parents=True, exist_ok=True)
         results = []
-        for local_path, remote_name in files:
-            shutil.copy2(local_path, destination / remote_name)
-            results.append((local_path, remote_name, True, None))
+        for item in files:
+            shutil.copy2(item.local_path, destination / item.remote_name)
+            results.append(
+                UploadOutcome(
+                    item=item,
+                    remote_name=item.remote_name,
+                    success=True,
+                    verified=True,
+                    verification="none",
+                )
+            )
         return results
 
     monkeypatch.setattr(
@@ -350,8 +359,16 @@ class TestWatchIntegration:
     def test_sync_failure_exits_one(self, integration_env, monkeypatch):
         """上传失败时退出 1，且失败文件不进入模拟 NAS"""
 
-        def failing_batch(self, files):
-            return [(local, remote, False, "模拟上传失败") for local, remote in files]
+        def failing_batch(self, files: list[UploadItem]):
+            return [
+                UploadOutcome(
+                    item=item,
+                    remote_name=item.remote_name,
+                    success=False,
+                    error="模拟上传失败",
+                )
+                for item in files
+            ]
 
         monkeypatch.setattr(
             runtime_module.NASUploader,

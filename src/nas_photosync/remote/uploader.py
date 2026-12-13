@@ -2,17 +2,19 @@
 上传模块
 
 负责将照片上传到 NAS。上传结果按文件返回，供账本记录使用。
-支持 SSH 连接复用和 SFTP 批量传输。
+支持 SSH 连接复用、SFTP 批量传输、目标文件不覆盖和上传后校验。
 """
 
 from __future__ import annotations
 
+import hashlib
 import logging
+import posixpath
 import shlex
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -26,12 +28,61 @@ logger = logging.getLogger(__name__)
 # 运行平台标识，便于测试替换
 IS_WINDOWS = sys.platform == "win32"
 
+# 单文件上传超时（秒）
+UPLOAD_TIMEOUT_SECONDS = 300
+
+# 批量 SFTP 上传超时（秒）
+BATCH_UPLOAD_TIMEOUT_SECONDS = 600
+
 # 远端 mv 是元数据操作，正常情况下很快；慢 NAS 或网络抖动时 10 秒过短，
 # 会导致文件已重命名成功但命令超时，从而误报上传失败。
 REMOTE_MOVE_TIMEOUT_SECONDS = 60
 
 # 超时后检查最终文件是否存在时使用的较短超时
 REMOTE_EXISTS_TIMEOUT_SECONDS = 10
+
+# 远端 stat / sha256sum 等查询命令的默认超时
+REMOTE_QUERY_TIMEOUT_SECONDS = 60
+
+# 远端尽力 fsync 的超时；不支持时快速放弃，不影响上传结果
+REMOTE_SYNC_TIMEOUT_SECONDS = 30
+
+# 哈希校验按文件大小估算超时，避免大视频沿用固定 300 秒
+VERIFY_MIN_TIMEOUT_SECONDS = 300
+VERIFY_MAX_TIMEOUT_SECONDS = 3600
+VERIFY_BYTES_PER_SECOND = 20 * 1024 * 1024
+
+# 冲突候选名上限，防止异常情况下无限循环
+CONFLICT_CANDIDATE_LIMIT = 100
+
+# 上传后校验模式
+VERIFY_MODES = frozenset({"off", "size", "hash", "sample"})
+
+# 远端 fsync 策略
+REMOTE_FSYNC_MODES = frozenset({"auto", "off"})
+
+
+@dataclass(frozen=True)
+class UploadItem:
+    """一个待上传文件的完整描述"""
+
+    local_path: Path
+    remote_name: str
+    size: int
+    content_hash: str | None = None
+
+
+@dataclass(frozen=True)
+class UploadOutcome:
+    """单个文件的上传与校验结果"""
+
+    item: UploadItem
+    remote_name: str
+    success: bool
+    error: str | None = None
+    verified: bool = False
+    verification: str | None = None
+    existing: bool = False
 
 
 @dataclass
@@ -46,6 +97,9 @@ class UploadResult:
     photo_time: datetime | None = None
     taken_at: datetime | None = None
     time_source: str | None = None
+    verified: bool = False
+    verification: str | None = None
+    existing: bool = False
 
 
 @dataclass
@@ -61,6 +115,43 @@ class _UploadTask:
     time_source: str
 
 
+def iter_conflict_candidates(
+    remote_name: str,
+    content_hash: str | None,
+    limit: int = CONFLICT_CANDIDATE_LIMIT,
+) -> Iterator[str]:
+    """
+    生成目标文件重名时的候选文件名
+
+    规则：
+
+    1. 首选规范名；
+    2. 已有内容哈希时，使用 ``stem__<hash8><ext>``；
+    3. 极端情况下再追加 ``_2``、``_3`` 等计数器。
+
+    内容哈希后缀是确定性的：同一内容重复上传时总是得到同一组候选名，
+    因此崩溃后重试可以复用已有文件，而不会不断生成新名字。
+
+    Args:
+        remote_name: 规范最终文件名
+        content_hash: 照片内容 SHA-256；缺失时只生成规范名
+        limit: 最大候选数量
+
+    Yields:
+        按优先级排列的候选文件名
+    """
+    yield remote_name
+    if not content_hash or limit <= 1:
+        return
+
+    stem, extension = posixpath.splitext(remote_name)
+    hash_suffix = content_hash[:8].lower()
+    yield f"{stem}__{hash_suffix}{extension}"
+
+    for index in range(2, limit):
+        yield f"{stem}__{hash_suffix}_{index}{extension}"
+
+
 class NASUploader:
     """NAS 上传器"""
 
@@ -68,6 +159,10 @@ class NASUploader:
         self,
         ssh_config: SSHConfig,
         remote_path: str,
+        *,
+        verify_mode: str = "off",
+        verify_sample_percent: int = 10,
+        remote_fsync: str = "auto",
     ) -> None:
         """
         初始化上传器
@@ -75,6 +170,9 @@ class NASUploader:
         Args:
             ssh_config: SSH 连接参数
             remote_path: NAS 上的照片目录
+            verify_mode: 上传后校验模式：``off`` / ``size`` / ``hash`` / ``sample``
+            verify_sample_percent: ``sample`` 模式下执行哈希校验的百分比
+            remote_fsync: 远端 fsync 策略：``auto`` 尽力而为，``off`` 跳过
         """
         self.host = ssh_config.host
         self.port = ssh_config.port
@@ -85,6 +183,14 @@ class NASUploader:
         self._ssh_base_cmd = self._ssh_config.ssh_base_cmd()
         self._scp_base_cmd = self._ssh_config.scp_base_cmd()
         self._sftp_base_cmd = self._ssh_config.sftp_base_cmd()
+
+        self.verify_mode = verify_mode if verify_mode in VERIFY_MODES else "off"
+        self.verify_sample_percent = max(0, min(100, int(verify_sample_percent)))
+        self.remote_fsync = (
+            remote_fsync if remote_fsync in REMOTE_FSYNC_MODES else "auto"
+        )
+        # 远端是否支持 ``sync -f``；None 表示尚未探测
+        self._remote_sync_available: bool | None = None
 
     def check_known_host(self) -> bool:
         """检查 known_hosts 中是否存在 NAS 主机密钥"""
@@ -118,6 +224,33 @@ class NASUploader:
             logger.error("Failed to create remote directory: %s", exc)
             return False
 
+    def _run_remote_script(self, script: str, timeout: int) -> str | None:
+        """
+        在远端执行 shell 脚本并返回标准输出
+
+        Args:
+            script: 远端 shell 脚本
+            timeout: 超时时间（秒）
+
+        Returns:
+            标准输出；命令失败、超时或无法执行时返回 ``None``
+        """
+        try:
+            result = subprocess.run(
+                self._ssh_base_cmd + [script],
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            logger.debug("Remote script failed: %s", exc)
+            return None
+        if result.returncode != 0:
+            stderr = (result.stderr or "").strip()
+            logger.debug("Remote script returned %s: %s", result.returncode, stderr)
+            return None
+        return result.stdout or ""
+
     def _remote_file_exists(self, remote_path: str) -> bool:
         """
         检查远端文件是否存在
@@ -139,41 +272,393 @@ class NASUploader:
             return False
         return result.returncode == 0
 
-    def _move_temp_to_final(
+    @staticmethod
+    def _exists_expression(remote_path: str) -> str:
+        """构造同时识别普通文件与符号链接的 shell 判断表达式"""
+        quoted = shlex.quote(remote_path)
+        return f"[ -e {quoted} ] || [ -L {quoted} ]"
+
+    def _try_place_no_overwrite(
         self, temp_path: str, final_path: str
-    ) -> tuple[bool, str | None]:
-        """把临时文件重命名为最终文件"""
-        cmd = self._ssh_base_cmd + [
-            "mv",
-            shlex.quote(temp_path),
-            shlex.quote(final_path),
-        ]
+    ) -> tuple[str, str | None]:
+        """
+        尝试把临时文件放到最终路径，目标存在时绝不覆盖
+
+        优先使用硬链接原子创建目标名；目标已存在时 ``ln`` 会失败，不存在
+        竞态窗口。文件系统不支持硬链接时回退到 ``mv -n``。
+
+        Args:
+            temp_path: 临时文件路径
+            final_path: 最终文件路径
+
+        Returns:
+            ``("new", None)`` 表示改名成功；
+            ``("exists", None)`` 表示目标已存在；
+            ``("error", 错误信息)`` 表示无法判断或执行失败
+        """
+        quoted_temp = shlex.quote(temp_path)
+        quoted_final = shlex.quote(final_path)
+        exists = self._exists_expression(final_path)
+        script = (
+            f"if {exists}; then echo EXISTS; exit 0; fi\n"
+            f"if ln -- {quoted_temp} {quoted_final} 2>/dev/null; then\n"
+            f"  rm -f -- {quoted_temp}\n"
+            "  echo NEW\n"
+            "  exit 0\n"
+            "fi\n"
+            f"if {exists}; then echo EXISTS; exit 0; fi\n"
+            f"if mv -n -- {quoted_temp} {quoted_final} 2>/dev/null "
+            f"&& [ ! -e {quoted_temp} ]; then echo NEW; exit 0; fi\n"
+            f"if {exists}; then echo EXISTS; else echo ERROR; fi\n"
+        )
+
         try:
             result = subprocess.run(
-                cmd,
+                self._ssh_base_cmd + [script],
                 capture_output=True,
+                text=True,
                 timeout=REMOTE_MOVE_TIMEOUT_SECONDS,
             )
         except subprocess.TimeoutExpired:
-            # NAS 较慢时 mv 可能已经完成，只是 SSH 命令迟迟没有返回。
-            # 此时以最终文件是否存在为准，避免把成功上传误报为失败。
-            if self._remote_file_exists(final_path):
+            # 慢 NAS 上改名可能已经完成，只是命令没有返回；用最终文件和
+            # 临时文件的存在性判断结果，避免把成功误报为失败。
+            final_exists = self._remote_file_exists(final_path)
+            temp_exists = self._remote_file_exists(temp_path)
+            if final_exists and not temp_exists:
                 logger.warning(
-                    "Remote mv timed out but the file exists; treating as success: %s",
+                    "Remote rename timed out but the target exists; treating as "
+                    "success: %s",
                     final_path,
                 )
-                return True, None
-            return False, f"远端 mv 超时（{REMOTE_MOVE_TIMEOUT_SECONDS} 秒）"
+                return "new", None
+            if final_exists and temp_exists:
+                return "exists", None
+            return "error", f"远端改名超时（{REMOTE_MOVE_TIMEOUT_SECONDS} 秒）"
         except Exception as exc:
-            return False, str(exc)
+            return "error", str(exc)
+
         if result.returncode != 0:
-            stderr = (
-                result.stderr.decode(errors="replace")
-                if isinstance(result.stderr, bytes)
-                else str(result.stderr)
+            stderr = (result.stderr or "").strip()
+            return "error", stderr or f"远端改名失败（返回码 {result.returncode}）"
+
+        output = (result.stdout or "").strip().splitlines()
+        status = output[-1].strip() if output else ""
+        if status == "NEW":
+            return "new", None
+        if status == "EXISTS":
+            return "exists", None
+        return "error", f"无法判断远端改名结果: {status or '<empty>'}"
+
+    def _remote_size(self, remote_path: str) -> int | None:
+        """
+        读取远端文件大小
+
+        Args:
+            remote_path: 远端 POSIX 路径
+
+        Returns:
+            文件字节数；无法读取时返回 ``None``
+        """
+        quoted = shlex.quote(remote_path)
+        script = f"stat -c %s -- {quoted} 2>/dev/null || wc -c < {quoted}"
+        output = self._run_remote_script(script, REMOTE_QUERY_TIMEOUT_SECONDS)
+        if output is None:
+            return None
+        for token in output.split():
+            try:
+                return int(token)
+            except ValueError:
+                continue
+        return None
+
+    def _remote_sha256(
+        self, remote_path: str, timeout: int | None = None
+    ) -> str | None:
+        """
+        计算远端文件 SHA-256
+
+        使用 ``sha256sum -z``，避免文件名中的空白或换行干扰解析；
+        兼容只输出普通换行分隔格式的实现。
+
+        Args:
+            remote_path: 远端 POSIX 路径
+            timeout: 超时时间；``None`` 使用默认查询超时
+
+        Returns:
+            小写十六进制摘要；无法计算时返回 ``None``
+        """
+        quoted = shlex.quote(remote_path)
+        output = self._run_remote_script(
+            f"sha256sum -z -- {quoted}",
+            timeout or REMOTE_QUERY_TIMEOUT_SECONDS,
+        )
+        if output is None:
+            return None
+        for entry in output.split("\0"):
+            entry = entry.strip()
+            if not entry:
+                continue
+            token = entry.split()[0].lower()
+            if len(token) == 64 and all(char in "0123456789abcdef" for char in token):
+                return token
+        return None
+
+    def _remote_sync_paths(self, paths: Sequence[str]) -> None:
+        """
+        尝试在远端同步一批临时文件
+
+        GNU coreutils 的 ``sync -f`` 可以只同步指定文件所在文件系统。
+        部分 NAS 使用 busybox 或没有该选项，失败时只记录日志并禁用本次
+        运行后续尝试，不影响上传结果。
+
+        Args:
+            paths: 远端临时文件路径列表
+        """
+        if self.remote_fsync == "off" or not paths:
+            return
+        if self._remote_sync_available is False:
+            return
+
+        # 控制单条命令长度，避免超过远端 shell 或 SSH 参数限制
+        chunk: list[str] = []
+        chunk_length = 0
+        for path in paths:
+            quoted = shlex.quote(path)
+            if chunk and chunk_length + len(quoted) > 30000:
+                self._run_remote_sync(chunk)
+                chunk = []
+                chunk_length = 0
+            chunk.append(quoted)
+            chunk_length += len(quoted) + 1
+        self._run_remote_sync(chunk)
+
+    def _run_remote_sync(self, quoted_paths: list[str]) -> None:
+        """执行一次远端 ``sync -f``；失败时禁用后续尝试"""
+        script = "sync -f -- " + " ".join(quoted_paths)
+        try:
+            result = subprocess.run(
+                self._ssh_base_cmd + [script],
+                capture_output=True,
+                text=True,
+                timeout=REMOTE_SYNC_TIMEOUT_SECONDS,
             )
-            return False, stderr
-        return True, None
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            logger.debug("Remote sync failed; disabling for this run: %s", exc)
+            self._remote_sync_available = False
+            return
+        if result.returncode != 0:
+            stderr = (result.stderr or "").strip()
+            logger.debug(
+                "Remote sync -f is not available; disabling for this run: %s",
+                stderr,
+            )
+            self._remote_sync_available = False
+            return
+        self._remote_sync_available = True
+
+    # ------------------------------------------------------------------
+    # 上传后校验
+    # ------------------------------------------------------------------
+
+    def _should_hash(self, item: UploadItem) -> bool:
+        """
+        判断 ``sample`` 模式下该文件是否执行哈希校验
+
+        使用内容哈希做确定性抽样：同一文件重试时抽中结果一致，不会因为
+        批次顺序变化而改变校验范围。
+
+        Args:
+            item: 待上传文件
+
+        Returns:
+            需要执行哈希校验时返回 ``True``
+        """
+        if self.verify_mode != "sample":
+            return False
+        if not item.content_hash:
+            return False
+        digest = hashlib.sha256(item.content_hash.encode("utf-8")).hexdigest()
+        bucket = int(digest[:8], 16) % 100
+        return bucket < self.verify_sample_percent
+
+    def _verification_timeout(self, item: UploadItem, hashing: bool) -> int:
+        """
+        按文件大小估算校验超时
+
+        Args:
+            item: 待上传文件
+            hashing: 是否执行 SHA-256 校验
+
+        Returns:
+            超时秒数
+        """
+        if not hashing:
+            return REMOTE_QUERY_TIMEOUT_SECONDS
+        estimated = item.size // VERIFY_BYTES_PER_SECOND + 60
+        return min(
+            VERIFY_MAX_TIMEOUT_SECONDS,
+            max(VERIFY_MIN_TIMEOUT_SECONDS, estimated),
+        )
+
+    def _verify_temp(
+        self, item: UploadItem, temp_path: str
+    ) -> tuple[bool, str, str | None]:
+        """
+        校验远端临时文件
+
+        Args:
+            item: 待上传文件
+            temp_path: 远端临时文件路径
+
+        Returns:
+            ``(是否通过, 校验方式, 错误信息)``；校验方式为
+            ``none`` / ``size`` / ``hash``
+        """
+        if self.verify_mode == "off":
+            return True, "none", None
+
+        actual_size = self._remote_size(temp_path)
+        if actual_size is None:
+            return False, "none", "无法读取远端临时文件大小"
+        if actual_size != item.size:
+            return (
+                False,
+                "none",
+                f"远端文件大小不符：期望 {item.size}，实际 {actual_size}",
+            )
+
+        should_hash = self.verify_mode == "hash" or (
+            self.verify_mode == "sample" and self._should_hash(item)
+        )
+        if not should_hash:
+            return True, "size", None
+
+        if not item.content_hash:
+            return False, "none", "缺少内容哈希，无法执行哈希校验"
+        actual_hash = self._remote_sha256(
+            temp_path,
+            timeout=self._verification_timeout(item, True),
+        )
+        if actual_hash is None:
+            return False, "none", "无法计算远端临时文件 SHA-256"
+        if actual_hash != item.content_hash.lower():
+            return (
+                False,
+                "none",
+                f"远端文件哈希不符：期望 {item.content_hash.lower()}，"
+                f"实际 {actual_hash}",
+            )
+        return True, "hash", None
+
+    def _same_content(self, remote_path: str, item: UploadItem, kind: str) -> bool:
+        """
+        判断远端已有文件与待上传内容是否一致
+
+        大小始终比较；``kind`` 为 ``hash`` 时再比较 SHA-256。没有内容哈希
+        的调用方在冲突时必须由上层拒绝复用，避免误判。
+
+        Args:
+            remote_path: 远端已有文件路径
+            item: 待上传文件
+            kind: 已确定的校验方式（``size`` 或 ``hash``）
+
+        Returns:
+            内容一致返回 ``True``
+        """
+        actual_size = self._remote_size(remote_path)
+        if actual_size is None or actual_size != item.size:
+            return False
+        if kind != "hash":
+            return True
+        if not item.content_hash:
+            return False
+        actual_hash = self._remote_sha256(
+            remote_path,
+            timeout=self._verification_timeout(item, True),
+        )
+        return actual_hash == item.content_hash.lower()
+
+    def _discard_temp(self, temp_path: str) -> None:
+        """尽力删除远端临时文件，失败不影响已经完成的上传"""
+        quoted = shlex.quote(temp_path)
+        try:
+            subprocess.run(
+                self._ssh_base_cmd + [f"rm -f -- {quoted}"],
+                capture_output=True,
+                timeout=REMOTE_EXISTS_TIMEOUT_SECONDS,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            logger.debug("Failed to remove remote temp file %s: %s", temp_path, exc)
+
+    def _finalize_item(self, item: UploadItem, temp_path: str) -> UploadOutcome:
+        """
+        校验临时文件并放到不覆盖的最终路径
+
+        Args:
+            item: 待上传文件
+            temp_path: 已上传的远端临时文件
+
+        Returns:
+            结构化上传结果
+        """
+        verified, kind, error = self._verify_temp(item, temp_path)
+        if not verified:
+            return UploadOutcome(
+                item=item,
+                remote_name=item.remote_name,
+                success=False,
+                error=error,
+                verified=False,
+                verification=kind,
+            )
+
+        for candidate in iter_conflict_candidates(item.remote_name, item.content_hash):
+            status, place_error = self._try_place_no_overwrite(temp_path, candidate)
+            if status == "new":
+                logger.info("Uploaded: %s", candidate)
+                return UploadOutcome(
+                    item=item,
+                    remote_name=candidate,
+                    success=True,
+                    verified=True,
+                    verification=kind,
+                )
+            if status == "exists":
+                if not item.content_hash:
+                    return UploadOutcome(
+                        item=item,
+                        remote_name=candidate,
+                        success=False,
+                        error=("目标文件已存在且缺少内容哈希，拒绝覆盖或复用"),
+                        verification=kind,
+                    )
+                if self._same_content(candidate, item, kind):
+                    self._discard_temp(temp_path)
+                    logger.info("Reused existing target: %s", candidate)
+                    return UploadOutcome(
+                        item=item,
+                        remote_name=candidate,
+                        success=True,
+                        verified=True,
+                        verification=kind,
+                        existing=True,
+                    )
+                continue
+            return UploadOutcome(
+                item=item,
+                remote_name=candidate,
+                success=False,
+                error=place_error,
+                verification=kind,
+            )
+
+        return UploadOutcome(
+            item=item,
+            remote_name=item.remote_name,
+            success=False,
+            error="没有可用的远端最终文件名",
+            verification=kind,
+        )
 
     # ------------------------------------------------------------------
     # 单文件上传
@@ -226,7 +711,7 @@ class NASUploader:
         """
         command = f'put "{local_path.as_posix()}" "{remote_path}"'
         try:
-            result = self._run_sftp_batch([command], timeout=300)
+            result = self._run_sftp_batch([command], timeout=UPLOAD_TIMEOUT_SECONDS)
         except subprocess.TimeoutExpired:
             return False, "上传超时"
         except Exception as exc:
@@ -241,47 +726,129 @@ class NASUploader:
             return False, stderr
         return True, None
 
-    def _upload_one(
-        self, local_path: Path, remote_filename: str
+    def _upload_to_temp(
+        self, item: UploadItem, temp_path: str
     ) -> tuple[bool, str | None]:
-        """上传单个文件（临时文件 + mv）"""
-        temp_dir = f"{self.remote_path}/.temp"
-        temp_path = f"{temp_dir}/{remote_filename}"
-        final_path = f"{self.remote_path}/{remote_filename}"
+        """
+        把本地文件上传到远端临时路径
 
+        Args:
+            item: 待上传文件
+            temp_path: 远端临时路径
+
+        Returns:
+            ``(是否成功, 错误信息)``
+        """
+        if IS_WINDOWS:
+            # Windows 下禁用 scp，避免盘符冒号被解释为 host:path
+            return self._upload_one_sftp(item.local_path, temp_path)
+
+        scp_cmd = self._scp_base_cmd + [
+            str(item.local_path),
+            f"{self.username}@{self.host}:{temp_path}",
+        ]
         try:
-            self._ensure_remote_dir(self.remote_path)
-            self._ensure_remote_dir(temp_dir)
-
-            if IS_WINDOWS:
-                # Windows 下禁用 scp，避免盘符冒号被解释为 host:path
-                ok, error = self._upload_one_sftp(local_path, temp_path)
-                if not ok:
-                    return False, error
-            else:
-                scp_cmd = self._scp_base_cmd + [
-                    str(local_path),
-                    f"{self.username}@{self.host}:{temp_path}",
-                ]
-                result = subprocess.run(scp_cmd, capture_output=True, timeout=300)
-                if result.returncode != 0:
-                    stderr = (
-                        result.stderr.decode(errors="replace")
-                        if isinstance(result.stderr, bytes)
-                        else str(result.stderr)
-                    )
-                    return False, stderr
-
-            ok, error = self._move_temp_to_final(temp_path, final_path)
-            if not ok:
-                return False, error
-            logger.info("Uploaded: %s", remote_filename)
-            return True, None
-
+            result = subprocess.run(
+                scp_cmd,
+                capture_output=True,
+                timeout=UPLOAD_TIMEOUT_SECONDS,
+            )
         except subprocess.TimeoutExpired:
             return False, "上传超时"
         except Exception as exc:
             return False, str(exc)
+        if result.returncode != 0:
+            stderr = (
+                result.stderr.decode(errors="replace")
+                if isinstance(result.stderr, bytes)
+                else str(result.stderr)
+            )
+            return False, stderr
+        return True, None
+
+    def _upload_one_item(self, item: UploadItem) -> UploadOutcome:
+        """
+        上传单个文件到临时路径，再校验并放到最终路径
+
+        Args:
+            item: 待上传文件
+
+        Returns:
+            结构化上传结果
+        """
+        temp_dir = f"{self.remote_path}/.temp"
+        temp_path = f"{temp_dir}/{item.remote_name}"
+
+        try:
+            self._ensure_remote_dir(self.remote_path)
+            self._ensure_remote_dir(temp_dir)
+            ok, error = self._upload_to_temp(item, temp_path)
+            if not ok:
+                return UploadOutcome(
+                    item=item,
+                    remote_name=item.remote_name,
+                    success=False,
+                    error=error,
+                )
+            self._remote_sync_paths([temp_path])
+            return self._finalize_item(item, temp_path)
+        except Exception as exc:
+            return UploadOutcome(
+                item=item,
+                remote_name=item.remote_name,
+                success=False,
+                error=str(exc),
+            )
+
+    def _move_temp_to_final(
+        self, temp_path: str, final_path: str
+    ) -> tuple[bool, str | None]:
+        """
+        把临时文件放到最终文件，目标存在时拒绝覆盖
+
+        保留该辅助方法供单文件调用和测试使用；批量上传使用
+        :meth:`_finalize_item` 以支持冲突候选名。
+
+        Args:
+            temp_path: 临时文件路径
+            final_path: 最终文件路径
+
+        Returns:
+            ``(是否成功, 错误信息)``
+        """
+        status, error = self._try_place_no_overwrite(temp_path, final_path)
+        if status == "new":
+            return True, None
+        if status == "exists":
+            return False, "远端目标文件已存在，拒绝覆盖"
+        return False, error
+
+    def _upload_one(
+        self, local_path: Path, remote_filename: str
+    ) -> tuple[bool, str | None]:
+        """
+        上传单个文件并返回 ``(是否成功, 错误信息)``
+
+        保留该辅助方法供单文件调用和测试使用。
+
+        Args:
+            local_path: 本地文件路径
+            remote_filename: 远端文件名
+
+        Returns:
+            ``(是否成功, 错误信息)``
+        """
+        try:
+            size = local_path.stat().st_size
+        except OSError:
+            size = 0
+        item = UploadItem(
+            local_path=local_path,
+            remote_name=remote_filename,
+            size=size,
+        )
+        outcome = self._upload_one_item(item)
+        return outcome.success, outcome.error
 
     def upload_file(self, local_path: Path, remote_filename: str) -> bool:
         """上传单个文件，返回是否成功"""
@@ -292,21 +859,53 @@ class NASUploader:
     # 批量上传
     # ------------------------------------------------------------------
 
+    @staticmethod
+    def _coerce_items(
+        files: Sequence[UploadItem | tuple[Path, str]],
+    ) -> list[UploadItem]:
+        """
+        把 ``(本地路径, 远端名)`` 元组转换为 :class:`UploadItem`
+
+        Args:
+            files: 上传项或元组列表
+
+        Returns:
+            规范化后的上传项列表
+        """
+        items: list[UploadItem] = []
+        for entry in files:
+            if isinstance(entry, UploadItem):
+                items.append(entry)
+                continue
+            local_path, remote_name = entry
+            try:
+                size = local_path.stat().st_size
+            except OSError:
+                size = 0
+            items.append(
+                UploadItem(
+                    local_path=local_path,
+                    remote_name=remote_name,
+                    size=size,
+                )
+            )
+        return items
+
     def upload_files_batch_detailed(
         self,
-        files: list[tuple[Path, str]],
-    ) -> list[tuple[Path, str, bool, str | None]]:
+        files: Sequence[UploadItem | tuple[Path, str]],
+    ) -> list[UploadOutcome]:
         """
         批量上传文件，返回每个文件的结果
 
         Args:
-            files: ``[(本地路径, 远程文件名), ...]``
+            files: 上传项列表；也接受 ``(本地路径, 远端文件名)`` 元组
 
         Returns:
-            ``[(本地路径, 远程文件名, 是否成功, 错误信息), ...]``，
-            顺序与输入一致。
+            与输入顺序一致的上传结果列表
         """
-        if not files:
+        items = self._coerce_items(files)
+        if not items:
             return []
 
         temp_dir = f"{self.remote_path}/.temp"
@@ -315,12 +914,14 @@ class NASUploader:
 
         try:
             sftp_commands = [
-                f'put "{local_path.as_posix()}" "{temp_dir}/{remote_filename}"'
-                for local_path, remote_filename in files
+                f'put "{item.local_path.as_posix()}" "{temp_dir}/{item.remote_name}"'
+                for item in items
             ]
 
             # 本地路径统一使用 POSIX 分隔符，远程路径本身已是 POSIX 风格。
-            result = self._run_sftp_batch(sftp_commands, timeout=600)
+            result = self._run_sftp_batch(
+                sftp_commands, timeout=BATCH_UPLOAD_TIMEOUT_SECONDS
+            )
 
             if result.returncode != 0:
                 stderr = (
@@ -329,40 +930,45 @@ class NASUploader:
                     else str(result.stderr)
                 )
                 logger.error("SFTP batch upload failed: %s", stderr)
-                return self._upload_files_fallback_detailed(files, temp_dir)
+                return self._upload_files_fallback_detailed(items)
 
-            results: list[tuple[Path, str, bool, str | None]] = []
-            for local_path, remote_filename in files:
-                temp_path = f"{temp_dir}/{remote_filename}"
-                final_path = f"{self.remote_path}/{remote_filename}"
-                ok, error = self._move_temp_to_final(temp_path, final_path)
-                if ok:
-                    logger.info("Uploaded: %s", remote_filename)
-                else:
-                    logger.error("Rename failed: %s", remote_filename)
-                results.append((local_path, remote_filename, ok, error))
-            return results
+            self._remote_sync_paths(
+                [f"{temp_dir}/{item.remote_name}" for item in items]
+            )
+
+            outcomes: list[UploadOutcome] = []
+            for item in items:
+                temp_path = f"{temp_dir}/{item.remote_name}"
+                try:
+                    outcomes.append(self._finalize_item(item, temp_path))
+                except Exception as exc:
+                    outcomes.append(
+                        UploadOutcome(
+                            item=item,
+                            remote_name=item.remote_name,
+                            success=False,
+                            error=str(exc),
+                        )
+                    )
+            return outcomes
 
         except Exception as exc:
             logger.error("SFTP batch upload error: %s", exc)
-            return self._upload_files_fallback_detailed(files, temp_dir)
+            return self._upload_files_fallback_detailed(items)
 
     def _upload_files_fallback_detailed(
         self,
-        files: list[tuple[Path, str]],
-        temp_dir: str,
-    ) -> list[tuple[Path, str, bool, str | None]]:
-        """回退到逐个 SCP 上传"""
-        results: list[tuple[Path, str, bool, str | None]] = []
-        for local_path, remote_filename in files:
-            ok, error = self._upload_one(local_path, remote_filename)
-            results.append((local_path, remote_filename, ok, error))
-        return results
+        items: Iterable[UploadItem],
+    ) -> list[UploadOutcome]:
+        """回退到逐个上传"""
+        return [self._upload_one_item(item) for item in items]
 
-    def upload_files_batch(self, files: list[tuple[Path, str]]) -> tuple[int, int]:
+    def upload_files_batch(
+        self, files: Sequence[UploadItem | tuple[Path, str]]
+    ) -> tuple[int, int]:
         """批量上传文件，返回 ``(成功数, 失败数)``"""
         results = self.upload_files_batch_detailed(files)
-        success = sum(1 for _, _, ok, _ in results if ok)
+        success = sum(1 for outcome in results if outcome.success)
         fail = len(results) - success
         return success, fail
 
@@ -427,22 +1033,33 @@ class NASUploader:
                 )
             )
 
-        batch_results = self.upload_files_batch_detailed(
-            [(task.local_path, task.remote_name) for task in tasks]
+        outcomes = self.upload_files_batch_detailed(
+            [
+                UploadItem(
+                    local_path=task.local_path,
+                    remote_name=task.remote_name,
+                    size=task.photo.size,
+                    content_hash=task.photo.content_hash,
+                )
+                for task in tasks
+            ]
         )
 
         results: list[UploadResult] = []
-        for task, (_, _, ok, error) in zip(tasks, batch_results, strict=True):
+        for task, outcome in zip(tasks, outcomes, strict=True):
             results.append(
                 UploadResult(
                     photo=task.photo,
-                    remote_name=task.remote_name,
-                    success=ok,
-                    error=error,
+                    remote_name=outcome.remote_name,
+                    success=outcome.success,
+                    error=outcome.error,
                     tz=task.tz,
                     photo_time=task.photo_time,
                     taken_at=task.taken_at,
                     time_source=task.time_source,
+                    verified=outcome.verified,
+                    verification=outcome.verification,
+                    existing=outcome.existing,
                 )
             )
         return results

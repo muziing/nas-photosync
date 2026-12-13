@@ -14,6 +14,29 @@ from nas_photosync.remote import SSHConfig
 from nas_photosync.remote.uploader import NASUploader
 
 
+def ok_result(stdout: str = "NEW", stderr: str = "") -> MagicMock:
+    """构造一个成功的外部命令结果"""
+    result = MagicMock()
+    result.returncode = 0
+    result.stdout = stdout
+    result.stderr = stderr
+    return result
+
+
+def failed_result(stderr: str | bytes = "failed") -> MagicMock:
+    """构造一个失败的外部命令结果"""
+    result = MagicMock()
+    result.returncode = 1
+    result.stdout = ""
+    result.stderr = stderr
+    return result
+
+
+def command_text(cmd: list[str]) -> str:
+    """把命令列表拼成便于断言和分支判断的字符串"""
+    return " ".join(str(part) for part in cmd)
+
+
 class TestNASUploader:
     """NAS上传器测试"""
 
@@ -69,8 +92,7 @@ class TestNASUploader:
 
     def test_test_connection_success(self, uploader):
         """测试SSH连接成功"""
-        mock_result = MagicMock()
-        mock_result.returncode = 0
+        mock_result = ok_result()
 
         with patch("subprocess.run", return_value=mock_result):
             result = uploader.test_connection()
@@ -95,8 +117,7 @@ class TestNASUploader:
 
     def test_ensure_remote_dir_success(self, uploader):
         """测试创建远程目录成功"""
-        mock_result = MagicMock()
-        mock_result.returncode = 0
+        mock_result = ok_result()
 
         with patch("subprocess.run", return_value=mock_result):
             result = uploader._ensure_remote_dir("/test/dir")
@@ -114,8 +135,7 @@ class TestNASUploader:
     def test_upload_file_success(self, uploader, sample_photo):
         """测试上传文件成功"""
         # 模拟scp和ssh命令成功
-        mock_result = MagicMock()
-        mock_result.returncode = 0
+        mock_result = ok_result()
 
         with patch("subprocess.run", return_value=mock_result):
             result = uploader.upload_file(
@@ -155,9 +175,7 @@ class TestNASUploader:
 
         def fake_run(cmd, **kwargs):
             calls.append([str(part) for part in cmd])
-            result = MagicMock()
-            result.returncode = 0
-            result.stderr = b""
+            result = ok_result()
             if "sftp" in cmd:
                 batch_path = Path(cmd[cmd.index("-b") + 1])
                 batches.append(batch_path.read_text(encoding="utf-8"))
@@ -181,14 +199,13 @@ class TestNASUploader:
         monkeypatch.setattr(uploader_module, "IS_WINDOWS", True)
 
         def fake_run(cmd, **kwargs):
-            result = MagicMock()
             if "sftp" in cmd:
+                result = MagicMock()
                 result.returncode = 1
+                result.stdout = ""
                 result.stderr = b"sftp put failed"
-            else:
-                result.returncode = 0
-                result.stderr = b""
-            return result
+                return result
+            return ok_result()
 
         with patch("subprocess.run", side_effect=fake_run):
             ok, error = uploader._upload_one(
@@ -209,9 +226,7 @@ class TestNASUploader:
         batches: list[str] = []
 
         def fake_run(cmd, **kwargs):
-            result = MagicMock()
-            result.returncode = 0
-            result.stderr = b""
+            result = ok_result()
             if "sftp" in cmd:
                 batch_path = Path(cmd[cmd.index("-b") + 1])
                 batches.append(batch_path.read_text(encoding="utf-8"))
@@ -257,8 +272,7 @@ class TestNASUploader:
             )
 
         # 模拟上传成功
-        mock_result = MagicMock()
-        mock_result.returncode = 0
+        mock_result = ok_result()
 
         def rename_func(filename, mtime):
             return f"renamed_{filename}"
@@ -289,24 +303,18 @@ class TestNASUploader:
         # 让第2个和第4个文件的scp失败
         def mock_run_side_effect(*args, **kwargs):
             cmd = args[0] if args else kwargs.get("args", [])
-            mock_result = MagicMock()
 
             # SFTP 批量上传失败
             if "sftp" in cmd:
-                mock_result.returncode = 1
-                mock_result.stderr = b"sftp failed"
-                return mock_result
+                return failed_result(b"sftp failed")
 
             # 回退到 SCP 逐个上传
             if "scp" in cmd:
-                cmd_str = " ".join(str(c) for c in cmd)
+                cmd_str = command_text(cmd)
                 if "DSC_0001.JPG" in cmd_str or "DSC_0003.JPG" in cmd_str:
-                    mock_result.returncode = 1
-                    mock_result.stderr = b"scp failed"
-                    return mock_result
+                    return failed_result(b"scp failed")
 
-            mock_result.returncode = 0
-            return mock_result
+            return ok_result()
 
         def rename_func(filename, mtime):
             return f"renamed_{filename}"
@@ -334,8 +342,7 @@ class TestNASUploader:
             )
 
         # 模拟上传成功
-        mock_result = MagicMock()
-        mock_result.returncode = 0
+        mock_result = ok_result()
 
         def rename_func(filename, mtime):
             return f"renamed_{filename}"
@@ -365,24 +372,18 @@ class TestNASUploader:
         # 模拟 SFTP 批量上传失败，回退到逐个上传
         def mock_run_side_effect(*args, **kwargs):
             cmd = args[0] if args else kwargs.get("args", [])
-            mock_result = MagicMock()
 
             # SFTP 批量上传失败
             if "sftp" in cmd:
-                mock_result.returncode = 1
-                mock_result.stderr = b"sftp failed"
-                return mock_result
+                return failed_result(b"sftp failed")
 
             # 回退到 SCP 逐个上传，让 DSC_0002.JPG 失败
             if "scp" in cmd:
-                cmd_str = " ".join(str(c) for c in cmd)
+                cmd_str = command_text(cmd)
                 if "DSC_0002.JPG" in cmd_str:
-                    mock_result.returncode = 1
-                    mock_result.stderr = b"scp failed"
-                    return mock_result
+                    return failed_result(b"scp failed")
 
-            mock_result.returncode = 0
-            return mock_result
+            return ok_result()
 
         def rename_func(filename, mtime):
             return f"renamed_{filename}"
@@ -408,8 +409,7 @@ class TestNASUploader:
                 )
             )
 
-        mock_result = MagicMock()
-        mock_result.returncode = 0
+        mock_result = ok_result()
 
         def rename_func(filename, mtime):
             return f"renamed_{filename}"
@@ -430,8 +430,7 @@ class TestNASUploader:
             files.append((photo_path, f"renamed_DSC_{i:04d}.JPG"))
 
         # 模拟 SFTP 上传成功
-        mock_result = MagicMock()
-        mock_result.returncode = 0
+        mock_result = ok_result()
 
         with patch("subprocess.run", return_value=mock_result):
             success, fail = uploader.upload_files_batch(files)
@@ -451,15 +450,10 @@ class TestNASUploader:
         # 模拟 SFTP 失败，SCP 成功
         def mock_run_side_effect(*args, **kwargs):
             cmd = args[0] if args else kwargs.get("args", [])
-            mock_result = MagicMock()
 
             if "sftp" in cmd:
-                mock_result.returncode = 1
-                mock_result.stderr = b"sftp failed"
-                return mock_result
-
-            mock_result.returncode = 0
-            return mock_result
+                return failed_result(b"sftp failed")
+            return ok_result()
 
         with patch("subprocess.run", side_effect=mock_run_side_effect):
             success, fail = uploader.upload_files_batch(files)
@@ -471,13 +465,14 @@ class TestNASUploader:
         import subprocess
 
         def mock_run_side_effect(cmd, **kwargs):
-            if "mv" in cmd:
+            if "mv" in command_text(cmd):
                 assert (
                     kwargs.get("timeout") == uploader_module.REMOTE_MOVE_TIMEOUT_SECONDS
                 )
                 raise subprocess.TimeoutExpired(cmd, kwargs.get("timeout", 60))
             result = MagicMock()
-            result.returncode = 0
+            # 最终文件存在，临时文件已被移走
+            result.returncode = 1 if ".temp" in command_text(cmd) else 0
             return result
 
         with patch("subprocess.run", side_effect=mock_run_side_effect):
@@ -494,10 +489,12 @@ class TestNASUploader:
         import subprocess
 
         def mock_run_side_effect(cmd, **kwargs):
-            if "mv" in cmd:
+            if "mv" in command_text(cmd):
                 raise subprocess.TimeoutExpired(cmd, kwargs.get("timeout", 60))
             result = MagicMock()
-            # test -e 返回非 0，表示最终文件不存在
+            result.stdout = ""
+            result.stderr = ""
+            # test -e 返回非 0，表示最终文件和临时文件都不存在
             result.returncode = 1
             return result
 
@@ -526,21 +523,16 @@ class TestNASUploader:
 
         def mock_run_side_effect(*args, **kwargs):
             cmd = args[0] if args else kwargs.get("args", [])
-            mock_result = MagicMock()
 
             # scp 上传成功
             if "scp" in cmd:
-                mock_result.returncode = 0
-                return mock_result
+                return ok_result()
 
             # mv 重命名失败
-            if "mv" in cmd:
-                mock_result.returncode = 1
-                mock_result.stderr = b"rename failed"
-                return mock_result
+            if "mv" in command_text(cmd):
+                return failed_result(b"rename failed")
 
-            mock_result.returncode = 0
-            return mock_result
+            return ok_result()
 
         with patch("subprocess.run", side_effect=mock_run_side_effect):
             result = uploader.upload_file(
@@ -561,25 +553,19 @@ class TestNASUploader:
 
         def mock_run_side_effect(*args, **kwargs):
             cmd = args[0] if args else kwargs.get("args", [])
-            mock_result = MagicMock()
 
             # SFTP 批量上传成功
             if "sftp" in cmd:
-                mock_result.returncode = 0
-                return mock_result
+                return ok_result()
 
             # 第一个 mv 成功，第二个失败
-            if "mv" in cmd:
+            if "mv" in command_text(cmd):
                 call_count[0] += 1
                 if call_count[0] == 1:
-                    mock_result.returncode = 0
-                else:
-                    mock_result.returncode = 1
-                    mock_result.stderr = b"rename failed"
-                return mock_result
+                    return ok_result()
+                return failed_result(b"rename failed")
 
-            mock_result.returncode = 0
-            return mock_result
+            return ok_result()
 
         with patch("subprocess.run", side_effect=mock_run_side_effect):
             success, fail = uploader.upload_files_batch(files)
@@ -596,15 +582,13 @@ class TestNASUploader:
 
         def mock_run_side_effect(*args, **kwargs):
             cmd = args[0] if args else kwargs.get("args", [])
-            mock_result = MagicMock()
 
             # SFTP 抛出异常
             if "sftp" in cmd:
                 raise RuntimeError("unexpected sftp error")
 
             # SCP 回退成功
-            mock_result.returncode = 0
-            return mock_result
+            return ok_result()
 
         with patch("subprocess.run", side_effect=mock_run_side_effect):
             success, fail = uploader.upload_files_batch(files)
@@ -627,8 +611,7 @@ class TestNASUploader:
             exif_datetime=datetime(2024, 6, 15, 14, 30, 0),
         )
 
-        mock_result = MagicMock()
-        mock_result.returncode = 0
+        mock_result = ok_result()
 
         def rename_func(filename, mtime):
             return f"renamed_{filename}"
@@ -656,8 +639,7 @@ class TestNASUploader:
             content_hash="hash1",
         )
 
-        mock_result = MagicMock()
-        mock_result.returncode = 0
+        mock_result = ok_result()
 
         def rename_func(filename, mtime):
             return f"renamed_{filename}"
@@ -689,8 +671,7 @@ class TestNASUploader:
             exif_datetime=datetime(2024, 6, 15, 14, 30, 0),  # naive datetime
         )
 
-        mock_result = MagicMock()
-        mock_result.returncode = 0
+        mock_result = ok_result()
 
         def rename_func(filename, mtime):
             return f"renamed_{filename}"
@@ -737,8 +718,7 @@ class TestUploaderDetailedResults:
             exif_datetime=datetime(2026, 12, 1, 17, 12, 30),
         )
 
-        mock_result = MagicMock()
-        mock_result.returncode = 0
+        mock_result = ok_result()
 
         def rename_func(filename, photo_time):
             return f"renamed_{filename}"
@@ -770,8 +750,7 @@ class TestUploaderDetailedResults:
             content_hash="b" * 64,
         )
 
-        mock_result = MagicMock()
-        mock_result.returncode = 0
+        mock_result = ok_result()
 
         def rename_func(filename, photo_time):
             return f"renamed_{filename}"

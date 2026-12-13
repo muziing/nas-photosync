@@ -399,6 +399,13 @@ For unusual devices, use `nasphotosync watch --mount-point PATH`.
 No. The ledger still records that content as processed. To re-upload, use
 `nasphotosync restore <hash>`.
 
+### Q: Why does a file name have a `__hash` suffix on the NAS?
+
+The canonical name was already taken by a different photo. NAS PhotoSync never
+overwrites an existing file; it creates
+`original-name__<first 8 chars of content hash>.ext` instead. Re-uploading
+identical content reuses the existing file and does not create a duplicate.
+
 ### Q: Do I need to re-hash after switching computers?
 
 A new computer has no local manifest, so the first run hashes everything and

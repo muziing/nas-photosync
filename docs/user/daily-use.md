@@ -101,9 +101,12 @@ nasphotosync sync --verify-sample 200
 
 - 新照片先复制到本地 SSD 缓存，再上传 NAS；
 - 复制的同时计算 SHA-256；
+- 缓存文件先写入临时文件并落盘、校验，再原子改名，避免断电留下半成品；
 - 超过 `max_cache_size_gb` 时自动分批；
 - 上传成功后按 `cleanup_on_success` 清理本次缓存；
-- 上传失败时保留缓存，便于排查和重试。
+- 上传失败时保留缓存，便于排查和重试；
+- 如果 NAS 上已有同名文件，不会覆盖：内容一致时复用已有文件，内容不一致
+  时生成带内容哈希后缀的新文件名。
 
 缓存目录默认 `~/.cache/nas-photosync`。如果系统盘空间紧张，可以把
 `performance.cache_dir` 指向另一块 SSD。
