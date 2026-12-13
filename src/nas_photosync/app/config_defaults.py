@@ -94,7 +94,6 @@ def default_config() -> dict[str, Any]:
             "max_cache_size_gb": 20,
             "cache_min_free_gb": 5,
             "cache_retention_days": 7,
-            "parallel_uploads": 4,
             "cleanup_on_success": True,
         },
         "audit": {

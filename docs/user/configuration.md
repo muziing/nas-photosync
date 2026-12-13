@@ -95,6 +95,9 @@ photos:
 
 旧字段不再读取；如果没有自定义过这些值，删除旧字段即可。
 
+**0.3.0 配置迁移**：`performance.parallel_uploads` 已删除。该字段从未生效
+（SFTP 批量上传始终串行调度），不需要替代配置；旧配置中的该键会被忽略。
+
 ---
 
 ## 4. 必改与常用字段
@@ -266,7 +269,6 @@ GPS 坐标只在内存中使用，不写入账本和日志。
 | `performance.max_cache_size_gb` | `20` | 本地缓存上限，超出时自动分批 |
 | `performance.cache_min_free_gb` | `5` | 复制期间必须保留的磁盘可用空间（GB） |
 | `performance.cache_retention_days` | `7` | 失败或未校验的旧缓存保留天数；`0` 关闭自动清理 |
-| `performance.parallel_uploads` | `4` | 保留字段；当前 SFTP 批量模式忽略，保持默认即可 |
 | `performance.cleanup_on_success` | `true` | 上传成功后清理本次缓存 |
 
 有效缓存上限按下面公式计算：
@@ -487,7 +489,8 @@ performance:
   use_local_cache: true
   cache_dir: "~/.cache/nas-photosync"
   max_cache_size_gb: 20
-  parallel_uploads: 4
+  cache_min_free_gb: 5
+  cache_retention_days: 7
   cleanup_on_success: true
 
 audit:

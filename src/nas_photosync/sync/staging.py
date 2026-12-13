@@ -249,7 +249,6 @@ def stage_and_upload(
                 deps.store,
                 deps.ledger,
                 deps.host_id,
-                _parallel_uploads(deps.performance),
                 journal=journal,
             )
             success_count += upload_stats.success
@@ -412,21 +411,6 @@ def _keep_cache_reasons(
     if unverified:
         reasons.append(f"{unverified} unverified upload(s)")
     return reasons
-
-
-def _parallel_uploads(performance: dict[str, Any]) -> int:
-    """
-    读取并行上传数量
-
-    SFTP 批量模式当前忽略该值，保留为后续实现。
-
-    Args:
-        performance: ``performance`` 配置字典
-
-    Returns:
-        并行上传数量
-    """
-    return int(performance.get("parallel_uploads", 4))
 
 
 @dataclass

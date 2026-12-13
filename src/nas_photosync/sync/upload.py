@@ -90,7 +90,6 @@ def upload_direct(
     host_id: str,
     scanner: PhotoScanner,
     feedback: Feedback,
-    parallel_uploads: int,
     detected_mount: Path | None,
     journal_dir: Path | None = None,
 ) -> SyncResult:
@@ -107,7 +106,6 @@ def upload_direct(
         host_id: 本机标识
         scanner: 照片扫描器，用于补读 EXIF
         feedback: 声音/通知门面
-        parallel_uploads: 并行上传数量（当前 SFTP 批量模式忽略）
         detected_mount: 已识别的挂载点，用于结果对象
         journal_dir: 上传批次 journal 目录；``None`` 表示不记录
 
@@ -151,7 +149,6 @@ def upload_direct(
         store,
         ledger,
         host_id,
-        parallel_uploads,
         journal=journal,
     )
 

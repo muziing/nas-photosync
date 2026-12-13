@@ -1505,7 +1505,6 @@ class NASUploader:
         files: list[PhotoFile],
         rename_func: Callable[[str, float | datetime], str],
         photo_timezones: dict[int, str] | None = None,
-        parallel: int = 1,
         planned_callback: PlannedUploadCallback | None = None,
     ) -> list[UploadResult]:
         """
@@ -1515,7 +1514,6 @@ class NASUploader:
             files: 照片列表
             rename_func: 重命名函数
             photo_timezones: ``id(photo) -> IANA 时区``
-            parallel: 并行数量（当前 SFTP 批量模式忽略）
             planned_callback: 规划完成后、传输开始前的回调；参数为
                 ``(照片, 初始远端文件名)`` 列表。journal 用它记录准确的
                 临时文件名，避免重复调用有状态的重命名函数。
@@ -1584,14 +1582,12 @@ class NASUploader:
         files: list[PhotoFile],
         rename_func: Callable[[str, float | datetime], str],
         photo_timezones: dict[int, str] | None = None,
-        parallel: int = 1,
     ) -> tuple[int, int]:
         """批量上传照片，返回 ``(成功数, 失败数)``"""
         results = self.upload_files_detailed(
             files,
             rename_func,
             photo_timezones=photo_timezones,
-            parallel=parallel,
         )
         success = sum(1 for result in results if result.success)
         return success, len(results) - success

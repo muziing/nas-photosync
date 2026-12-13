@@ -116,7 +116,6 @@ class TestUploadPhotosJournalDisabled:
                 host_id="host-1",
                 scanner=scanner,
                 feedback=feedback,
-                parallel_uploads=4,
                 detected_mount=None,
                 journal_dir=None,
             )
@@ -222,7 +221,6 @@ class TestDirectUploadSourceChange:
                 host_id="host-1",
                 scanner=scanner,
                 feedback=feedback,
-                parallel_uploads=4,
                 detected_mount=None,
                 journal_dir=None,
             )

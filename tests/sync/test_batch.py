@@ -198,7 +198,6 @@ class TestBatchHelpers:
             store,
             ledger,
             "host-1",
-            1,
         )
 
         assert (stats.success, stats.failed) == (1, 0)
@@ -242,7 +241,6 @@ class TestBatchHelpers:
             store,
             ledger,
             "host-1",
-            1,
         )
 
         assert isinstance(stats, BatchStats)
@@ -270,7 +268,6 @@ class TestBatchHelpers:
             store,
             ledger,
             "host-1",
-            1,
         )
 
         assert stats.success == 0
@@ -315,7 +312,6 @@ class TestBatchJournal:
             store,
             ledger,
             "host-1",
-            1,
             journal=journal,
         )
 
@@ -342,7 +338,6 @@ class TestBatchJournal:
             store,
             ledger,
             "host-1",
-            1,
             journal=journal,
         )
 
@@ -376,7 +371,6 @@ class TestBatchJournal:
                 store,
                 MagicMock(),
                 "host-1",
-                1,
                 journal=journal,
             )
 

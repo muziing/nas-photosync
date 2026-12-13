@@ -614,7 +614,8 @@ performance:
   use_local_cache: true
   cache_dir: "~/.cache/nas-photosync"
   max_cache_size_gb: 20
-  parallel_uploads: 4
+  cache_min_free_gb: 5
+  cache_retention_days: 7
   cleanup_on_success: true
 
 audit:
