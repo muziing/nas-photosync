@@ -416,3 +416,33 @@ nasphotosync ignore --path FILE
 tail -f ~/.local/share/nas-photosync/logs/nasphotosync.log
 sudo journalctl -u nas-photosync-trigger@* -f
 ```
+
+---
+
+## 15. `config`：生成与迁移配置
+
+```bash
+nasphotosync config init --profile client-sftp
+nasphotosync config init --profile client-local
+nasphotosync config init --profile nas-docker
+nasphotosync config migrate --dry-run
+nasphotosync config migrate --write
+```
+
+`config init` 生成 v2 模板；已有文件默认不覆盖，使用 `--force`。`config
+migrate` 会把旧版配置写回 v2，并保留 `config.yaml.bak`。
+
+---
+
+## 16. `doctor`：配置与目标端预检
+
+```bash
+nasphotosync doctor
+nasphotosync doctor --json
+nasphotosync doctor --offline
+```
+
+`doctor` 检查配置版本、目标后端、照片/账本目录、状态与缓存目录、源设备
+路径和主机标识。`--offline` 不连接目标端，适合容器健康检查。
+
+退出码：`0` 表示无 error（允许 warning），`1` 表示存在 error。

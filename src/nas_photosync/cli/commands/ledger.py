@@ -33,7 +33,7 @@ def cmd_status(args: argparse.Namespace) -> int:
     as_json = bool(getattr(args, "json", False))
     with build_runtime(config) as runtime:
         if as_json:
-            if not runtime.ssh_config.check_known_host():
+            if not runtime.backend.check_known_host():
                 _print_status(runtime, as_json=True, error=_host_key_error(runtime))
                 return 1
         elif not _ensure_known_host(runtime):

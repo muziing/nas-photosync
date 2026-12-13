@@ -119,5 +119,17 @@
   "watch argument error": "watch 参数错误",
   "watch configuration error": "watch 配置错误",
   "watch preflight failed": "watch 启动预检失败",
-  "yes": "是"
+  "yes": "是",
+  "Error: target authentication failed.": "错误：目标端认证失败。",
+  "Doctor: %(status)s": "诊断：%(status)s",
+  "Config: %(path)s": "配置：%(path)s",
+  "Backend: %(backend)s": "后端：%(backend)s",
+  "Create or migrate the configuration file": "创建或迁移配置文件",
+  "Create a config template": "创建配置模板",
+  "Configuration profile": "配置模板",
+  "Overwrite an existing configuration file": "覆盖已有配置文件",
+  "Migrate a legacy configuration to v2": "把旧版配置迁移到 v2",
+  "Only report whether migration is needed": "只报告是否需要迁移",
+  "Run configuration and target preflight checks": "执行配置与目标端预检",
+  "Only run local checks; do not contact the target": "只做本地检查，不连接目标端"
 }

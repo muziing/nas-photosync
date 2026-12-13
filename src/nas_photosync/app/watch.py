@@ -118,6 +118,16 @@ def _preflight(config: Config) -> bool:
     Returns:
         ``True`` 表示可以继续等待；``False`` 表示环境错误，应退出 2
     """
+    backend = config.destination_backend
+    if backend == "local":
+        return True
+    if backend != "sftp":
+        logger.error(
+            "destination.backend %r is not implemented yet; use 'sftp' or 'local'",
+            backend,
+        )
+        return False
+
     missing = _check_openssh_commands()
     if missing:
         logger.error(

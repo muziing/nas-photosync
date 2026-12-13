@@ -14,7 +14,10 @@
 
 from __future__ import annotations
 
+import subprocess
+from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Protocol
 
 # 照片根目录下的内部临时文件目录；对账、审计和导入必须跳过
@@ -150,5 +153,108 @@ class RemoteBackend(Protocol):
         ...
 
 
-# 语义化别名：新代码优先使用 ``TargetBackend``
-TargetBackend = RemoteBackend
+class UploadBackend(Protocol):
+    """上传传输协议
+
+    ``UploadEngine`` 只依赖这些原语；具体后端负责 SSH/SFTP、本地复制或
+    其他协议细节。
+    """
+
+    temp_dir: str
+    """当前照片根目录下的临时目录"""
+
+    remote_sync_available: bool | None
+    """是否支持目标端 fsync；``None`` 表示尚未探测"""
+
+    _ssh_base_cmd_override: list[str] | None
+    """测试或特殊部署使用的 SSH 基础命令覆盖"""
+
+    def run_script(self, script: str, timeout: int) -> str | None:
+        """在目标端执行脚本并返回标准输出"""
+        ...
+
+    def file_exists(self, remote_path: str) -> bool:
+        """判断目标文件是否存在"""
+        ...
+
+    def run_sync(self, quoted_paths: Sequence[str]) -> None:
+        """执行一次目标端 fsync 命令"""
+        ...
+
+    def check_known_host(self) -> bool:
+        """检查主机身份；非 SSH 后端返回 ``True``"""
+        ...
+
+    def test_connection(self) -> bool:
+        """测试目标端是否可达"""
+        ...
+
+    def probe_writable(self, remote_path: str) -> str:
+        """检查目标目录是否可写"""
+        ...
+
+    def ensure_dir(self, remote_dir: str) -> None:
+        """确保目标目录存在"""
+        ...
+
+    def upload(
+        self, local_path: Path, remote_path: str, timeout: int
+    ) -> tuple[bool, str | None]:
+        """上传单个文件到目标临时路径"""
+        ...
+
+    def upload_many(
+        self, items: Sequence[tuple[Path, str]], timeout: int
+    ) -> tuple[bool, str | None]:
+        """批量上传到目标临时路径；后端可回退为逐文件上传"""
+        ...
+
+    def place_no_overwrite(
+        self, temp_path: str, final_path: str
+    ) -> tuple[str, str | None]:
+        """把临时文件放到最终路径，目标存在时绝不覆盖"""
+        ...
+
+    def remote_size(self, remote_path: str) -> int | None:
+        """读取目标文件大小"""
+        ...
+
+    def sha256(self, remote_path: str, timeout: int | None = None) -> str | None:
+        """计算目标文件 SHA-256"""
+        ...
+
+    def sync_paths(self, paths: Sequence[str]) -> None:
+        """尽力同步目标端文件到持久存储"""
+        ...
+
+    def delete_file(self, remote_path: str) -> None:
+        """删除目标文件"""
+        ...
+
+    def remove_temp_files(self, names: Sequence[str], chunk_chars: int = 30000) -> int:
+        """删除目标 ``.temp`` 下的指定临时文件"""
+        ...
+
+    def remove_temp_chunk(self, quoted_paths: Sequence[str]) -> int:
+        """执行一次批量删除；供上传引擎清理 journal 临时文件"""
+        ...
+
+    def cleanup_stale_temp(self, temp_dir: str, max_age_hours: float) -> int:
+        """清理目标 ``.temp`` 中过期的临时文件"""
+        ...
+
+    def run_sftp_batch(
+        self, commands: list[str], timeout: int
+    ) -> subprocess.CompletedProcess[bytes]:
+        """执行批量传输命令；非批量后端不应被调用"""
+        ...
+
+    def upload_one_sftp(
+        self, local_path: Path, remote_path: str, timeout: int
+    ) -> tuple[bool, str | None]:
+        """单文件传输回退；非批量后端不应被调用"""
+        ...
+
+
+class TargetBackend(RemoteBackend, UploadBackend, Protocol):
+    """完整目标后端：文件存储与上传传输"""

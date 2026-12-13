@@ -25,8 +25,8 @@ from nas_photosync.source.cardid import CardIdentity
 def make_config(tmp_path: Path) -> Config:
     """创建带隔离账本目录的配置"""
     config = Config(config_path=str(tmp_path / "config.yaml"))
-    config._config["ledger"]["local_dir"] = str(tmp_path / "state" / "ledger")
-    config._config["ledger"]["outbox_dir"] = str(tmp_path / "state" / "outbox")
+    config._config["state"]["ledger_dir"] = str(tmp_path / "state" / "ledger")
+    config._config["state"]["outbox_dir"] = str(tmp_path / "state" / "outbox")
     config.save()
     return config
 
@@ -242,7 +242,7 @@ class TestLockedDecorator:
             runtime.return_value.__enter__.return_value = MagicMock()
             runtime.return_value.__exit__.return_value = False
             entered = runtime.return_value.__enter__.return_value
-            entered.ssh_config.check_known_host.return_value = False
+            entered.backend.check_known_host.return_value = False
             assert cmd_reconcile(args) == 1
 
 
@@ -255,7 +255,7 @@ class TestMaintenanceBranches:
         runtime = MagicMock()
         runtime.__enter__.return_value = runtime
         runtime.__exit__.return_value = False
-        runtime.ssh_config.check_known_host.return_value = True
+        runtime.backend.check_known_host.return_value = True
         runtime.backend.list_files.return_value = []
         runtime.store.status_counts.return_value = {}
         runtime.store.get_missing.return_value = []
@@ -272,7 +272,7 @@ class TestMaintenanceBranches:
         runtime = MagicMock()
         runtime.__enter__.return_value = runtime
         runtime.__exit__.return_value = False
-        runtime.ssh_config.check_known_host.return_value = True
+        runtime.backend.check_known_host.return_value = True
         runtime.store.list_segments.return_value = []
         runtime.backend.hash_files.return_value = {"a.jpg": "hash-a"}
         runtime.store.all_locations.return_value = [{"name": "a.jpg", "hash": "hash-a"}]

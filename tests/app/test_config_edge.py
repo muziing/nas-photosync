@@ -60,16 +60,14 @@ class TestConfigEdgeCases:
         )
 
         config = Config(config_path=str(config_path))
-        # 所有属性应该返回空字典或默认值
-        assert config.nas == {}
-        assert config.storage == {}
-        assert config.database == {}
+        # 非法旧分组被忽略，v2 默认值继续生效；非法新分组回退为空字典
+        assert config.nas["host"] == "YOUR_NAS_HOST"
+        assert config.storage["eject_after_sync"] == "auto"
         assert config.logging == {}
-        assert config.sound == {}
-        assert config.notifications == {}
-        assert config.timezone == "Asia/Shanghai"  # 非字符串时返回默认值
-        assert config.performance == {}
-        assert config.upload == {}
-        assert config.fast_skip == {}
+        assert config.sound["mode"] == "auto"
+        assert config.notifications["mode"] == "auto"
+        assert config.timezone == "Asia/Shanghai"
+        assert config.performance["max_cache_size_gb"] == 20
         assert config.upload_verify_mode == "size"
+        assert config.fast_skip == {}
         assert config.fast_skip_known == "auto"

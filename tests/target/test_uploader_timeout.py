@@ -14,7 +14,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-import nas_photosync.target.uploader as uploader_module
+import nas_photosync.target.sftp as sftp_module
 from nas_photosync.media.renamer import PhotoRenamer
 from nas_photosync.media.scanner import PhotoFile
 from nas_photosync.target import SSHConfig
@@ -111,7 +111,7 @@ class TestTimeoutSelection:
     @pytest.fixture(autouse=True)
     def posix_platform(self, monkeypatch):
         """默认使用 POSIX scp 分支"""
-        monkeypatch.setattr(uploader_module, "IS_WINDOWS", False)
+        monkeypatch.setattr(sftp_module, "IS_WINDOWS", False)
 
     def test_file_timeout_uses_item_size(self, tmp_path):
         """单文件超时按该项大小计算"""
@@ -158,10 +158,10 @@ class TestTimeoutSelection:
 
     def test_sftp_single_uses_computed_timeout(self, tmp_path, monkeypatch):
         """sftp 单文件上传使用传入的超时"""
-        monkeypatch.setattr(uploader_module, "IS_WINDOWS", True)
+        monkeypatch.setattr(sftp_module, "IS_WINDOWS", True)
         uploader = make_uploader(tmp_path)
         with patch.object(
-            uploader, "_run_sftp_batch", return_value=command_result()
+            uploader.backend, "run_sftp_batch", return_value=command_result()
         ) as run:
             ok, error = uploader._upload_one_sftp(tmp_path / "a.JPG", "/remote", 1234)
 
@@ -191,7 +191,7 @@ class TestBatchTimeout:
     @pytest.fixture(autouse=True)
     def posix_platform(self, monkeypatch):
         """固定 POSIX 平台"""
-        monkeypatch.setattr(uploader_module, "IS_WINDOWS", False)
+        monkeypatch.setattr(sftp_module, "IS_WINDOWS", False)
 
     def test_batch_timeout_falls_back_to_single_file(self, tmp_path, caplog):
         """批次超时后逐文件回退"""
@@ -201,8 +201,8 @@ class TestBatchTimeout:
         with (
             patch.object(uploader, "_ensure_remote_dir", return_value=True),
             patch.object(
-                uploader,
-                "_run_sftp_batch",
+                uploader.backend,
+                "run_sftp_batch",
                 side_effect=subprocess.TimeoutExpired("sftp", 600),
             ),
             patch.object(
@@ -214,7 +214,7 @@ class TestBatchTimeout:
             assert uploader.upload_files_batch_detailed(items) == []
 
         fallback.assert_called_once_with(items)
-        assert any("timed out" in record.message for record in caplog.records)
+        assert any("上传超时" in record.message for record in caplog.records)
 
     def test_batch_success_logs_throughput(self, tmp_path, caplog):
         """批次成功后记录总大小与吞吐"""
@@ -230,14 +230,16 @@ class TestBatchTimeout:
         )
         with (
             patch.object(uploader, "_ensure_remote_dir", return_value=True),
-            patch.object(uploader, "_run_sftp_batch", return_value=command_result()),
+            patch.object(
+                uploader.backend, "run_sftp_batch", return_value=command_result()
+            ),
             patch.object(uploader, "_remote_sync_paths"),
             patch.object(uploader, "_finalize_item", return_value=outcome),
         ):
             assert uploader.upload_files_batch_detailed([item]) == [outcome]
 
         messages = [record.message for record in caplog.records]
-        assert any("batch transfer complete" in message for message in messages)
+        assert any("Batch transfer complete" in message for message in messages)
         assert any("MiB/s" in message for message in messages)
 
 
@@ -247,7 +249,7 @@ class TestSingleFileLogging:
     @pytest.fixture(autouse=True)
     def posix_platform(self, monkeypatch):
         """固定 POSIX 平台"""
-        monkeypatch.setattr(uploader_module, "IS_WINDOWS", False)
+        monkeypatch.setattr(sftp_module, "IS_WINDOWS", False)
 
     def test_success_logs_throughput(self, tmp_path, caplog):
         """单文件成功记录耗时与吞吐"""

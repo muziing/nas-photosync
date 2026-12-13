@@ -100,6 +100,7 @@ class _FakeRuntime:
         self.store = _FakeStore()
         self.ledger = _FakeLedger()
         self.ssh_config = _FakeSSHConfig()
+        self.backend = self.ssh_config
 
     def __enter__(self) -> _FakeRuntime:
         return self
@@ -122,7 +123,7 @@ def integration_env(tmp_path, monkeypatch):
     mount_root.mkdir()
 
     config = Config(str(tmp_path / "config.yaml"))
-    config._config["nas"].update(
+    config._config["destination"]["sftp"].update(
         {
             "host": "fake-nas",
             "port": 22,
@@ -133,29 +134,30 @@ def integration_env(tmp_path, monkeypatch):
             "batch_mode": True,
         }
     )
-    config._config["photos"] = {"root": "/photos", "layout": "flat"}
+    config._config["destination"]["photos_root"] = "/photos"
+    config._config["photos"] = {"layout": "flat"}
+    config._config["destination"]["ledger_root"] = "/ledger"
+    config._config["state"].update(
+        {
+            "ledger_dir": str(tmp_path / "state" / "ledger"),
+            "outbox_dir": str(tmp_path / "state" / "outbox"),
+        }
+    )
     config._config["ledger"].update(
         {
-            "remote_path": "/ledger",
-            "local_dir": str(tmp_path / "state" / "ledger"),
-            "outbox_dir": str(tmp_path / "state" / "outbox"),
             "host_id": "integration-test",
             "verify_segments": True,
             "segment_max_events": 100,
         }
     )
-    config._config["storage"] = {"eject_after_sync": "auto"}
-    config._config["database"]["path"] = str(tmp_path / "cache.db")
+    config._config["source"]["eject"] = "auto"
+    config._config["state"]["database"] = str(tmp_path / "cache.db")
     config._config["logging"]["file"] = str(tmp_path / "logs" / "nasphotosync.log")
     config._config["logging"]["level"] = "INFO"
-    config._config["sound"]["mode"] = "off"
-    config._config["notifications"]["mode"] = "off"
-    config._config["performance"].update(
-        {
-            "use_local_cache": False,
-        }
-    )
-    config._config["watch"].update(
+    config._config["feedback"]["sound"]["mode"] = "off"
+    config._config["feedback"]["notifications"]["mode"] = "off"
+    config._config["transfer"]["strategy"] = "direct"
+    config._config["source"]["watch"].update(
         {
             "poll_interval_sec": 0.01,
             "settle_sec": 0,

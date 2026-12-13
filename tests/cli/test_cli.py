@@ -62,8 +62,8 @@ class TestCLI:
     def test_sync_fails_fast_when_lock_busy(self, tmp_path):
         """已有操作持锁时，sync 非阻塞并返回错误"""
         config = Config(config_path=str(tmp_path / "config.yaml"))
-        config._config["ledger"]["local_dir"] = str(tmp_path / "state" / "ledger")
-        config._config["ledger"]["outbox_dir"] = str(tmp_path / "state" / "outbox")
+        config._config["state"]["ledger_dir"] = str(tmp_path / "state" / "ledger")
+        config._config["state"]["outbox_dir"] = str(tmp_path / "state" / "outbox")
         config.save()
 
         with (
@@ -78,8 +78,8 @@ class TestCLI:
     def test_sync_udev_lock_busy_is_benign(self, tmp_path):
         """udev 模式锁冲突返回 0，不执行同步"""
         config = Config(config_path=str(tmp_path / "config.yaml"))
-        config._config["ledger"]["local_dir"] = str(tmp_path / "state" / "ledger")
-        config._config["ledger"]["outbox_dir"] = str(tmp_path / "state" / "outbox")
+        config._config["state"]["ledger_dir"] = str(tmp_path / "state" / "ledger")
+        config._config["state"]["outbox_dir"] = str(tmp_path / "state" / "outbox")
         config.save()
 
         with (
@@ -133,8 +133,8 @@ class TestCLI:
     def _make_config(self, tmp_path) -> Config:
         """创建带隔离数据目录的配置"""
         config = Config(config_path=str(tmp_path / "config.yaml"))
-        config._config["ledger"]["local_dir"] = str(tmp_path / "state" / "ledger")
-        config._config["ledger"]["outbox_dir"] = str(tmp_path / "state" / "outbox")
+        config._config["state"]["ledger_dir"] = str(tmp_path / "state" / "ledger")
+        config._config["state"]["outbox_dir"] = str(tmp_path / "state" / "outbox")
         config._config["logging"]["file"] = str(tmp_path / "logs" / "nasphotosync.log")
         config.save()
         return config
@@ -260,7 +260,7 @@ class TestCLI:
     def test_ensure_known_host_failure(self, capsys):
         """known_hosts 缺少主机密钥时打印提示"""
         runtime = MagicMock()
-        runtime.ssh_config.check_known_host.return_value = False
+        runtime.backend.check_known_host.return_value = False
         runtime.ssh_config.host = "nas.local"
         runtime.ssh_config.port = 22
         runtime.ssh_config.known_hosts_path = "/tmp/known_hosts"
@@ -273,7 +273,7 @@ class TestCLI:
     def test_ensure_known_host_success(self):
         """主机密钥存在时直接通过"""
         runtime = MagicMock()
-        runtime.ssh_config.check_known_host.return_value = True
+        runtime.backend.check_known_host.return_value = True
         assert _ensure_known_host(runtime) is True
 
     def test_print_status_outputs_counts_and_recent(self, capsys):
@@ -311,7 +311,7 @@ class TestCLI:
         """status 命令完成账本同步并输出状态"""
         config = self._make_config(tmp_path)
         runtime = _fake_runtime()
-        runtime.ssh_config.check_known_host.return_value = True
+        runtime.backend.check_known_host.return_value = True
 
         with patch(
             "nas_photosync.cli.commands.ledger.build_runtime", return_value=runtime
@@ -325,7 +325,7 @@ class TestCLI:
         """ledger pull 命令输出推送与拉取段数"""
         config = self._make_config(tmp_path)
         runtime = _fake_runtime()
-        runtime.ssh_config.check_known_host.return_value = True
+        runtime.backend.check_known_host.return_value = True
         runtime.ledger.flush_outbox.return_value = 1
         runtime.ledger.pull.return_value = 2
 
@@ -350,7 +350,7 @@ class TestCLI:
         """status 在主机密钥缺失时返回 1"""
         config = self._make_config(tmp_path)
         runtime = _fake_runtime()
-        runtime.ssh_config.check_known_host.return_value = False
+        runtime.backend.check_known_host.return_value = False
 
         with patch(
             "nas_photosync.cli.commands.ledger.build_runtime", return_value=runtime
@@ -361,7 +361,7 @@ class TestCLI:
         """ledger pull 在主机密钥缺失时返回 1"""
         config = self._make_config(tmp_path)
         runtime = _fake_runtime()
-        runtime.ssh_config.check_known_host.return_value = False
+        runtime.backend.check_known_host.return_value = False
 
         with patch(
             "nas_photosync.cli.commands.ledger.build_runtime", return_value=runtime
@@ -426,7 +426,7 @@ class TestCLI:
         """ledger import --from-nas 调用迁移并输出统计"""
         config = self._make_config(tmp_path)
         runtime = _fake_runtime()
-        runtime.ssh_config.check_known_host.return_value = True
+        runtime.backend.check_known_host.return_value = True
         runtime.host_id = "host-1"
 
         with (
@@ -458,7 +458,7 @@ class TestCLI:
         """rebuild 回放本地镜像并做远端校验"""
         config = self._make_config(tmp_path)
         runtime = _fake_runtime()
-        runtime.ssh_config.check_known_host.return_value = True
+        runtime.backend.check_known_host.return_value = True
         runtime.store.rebuild_from_mirror.return_value = 4
         runtime.ledger.pull.return_value = 2
         runtime.backend.list_files.return_value = [MagicMock(path="a.jpg")]
@@ -476,7 +476,7 @@ class TestCLI:
         """rebuild 在主机密钥缺失时只回放本地镜像"""
         config = self._make_config(tmp_path)
         runtime = _fake_runtime()
-        runtime.ssh_config.check_known_host.return_value = False
+        runtime.backend.check_known_host.return_value = False
         runtime.store.rebuild_from_mirror.return_value = 3
 
         with patch(
@@ -490,7 +490,7 @@ class TestCLI:
         """rebuild 远端校验失败时仍返回 0"""
         config = self._make_config(tmp_path)
         runtime = _fake_runtime()
-        runtime.ssh_config.check_known_host.return_value = True
+        runtime.backend.check_known_host.return_value = True
         runtime.store.rebuild_from_mirror.return_value = 2
         runtime.ledger.pull.side_effect = RuntimeError("remote down")
 
@@ -503,7 +503,7 @@ class TestCLI:
         """reconcile 更新 present 并输出 missing 记录"""
         config = self._make_config(tmp_path)
         runtime = _fake_runtime()
-        runtime.ssh_config.check_known_host.return_value = True
+        runtime.backend.check_known_host.return_value = True
         runtime.backend.list_files.return_value = [
             MagicMock(path="a.jpg"),
             MagicMock(path="b.jpg"),
@@ -524,7 +524,7 @@ class TestCLI:
         """audit 默认只列出账本段和状态"""
         config = self._make_config(tmp_path)
         runtime = _fake_runtime()
-        runtime.ssh_config.check_known_host.return_value = True
+        runtime.backend.check_known_host.return_value = True
         runtime.store.list_segments.return_value = [{"path": "a.jsonl", "size": 10}]
 
         with patch(
@@ -538,7 +538,7 @@ class TestCLI:
         """audit --hash --adopt 汇总缺失/变化/未登记并采纳"""
         config = self._make_config(tmp_path)
         runtime = _fake_runtime()
-        runtime.ssh_config.check_known_host.return_value = True
+        runtime.backend.check_known_host.return_value = True
         runtime.store.list_segments.return_value = []
         runtime.backend.hash_files.return_value = {
             "a.jpg": "hash-a",
@@ -725,7 +725,7 @@ class TestCLI:
         """需要 NAS 的命令在主机密钥缺失时返回 1"""
         config = self._make_config(tmp_path)
         runtime = _fake_runtime()
-        runtime.ssh_config.check_known_host.return_value = False
+        runtime.backend.check_known_host.return_value = False
 
         with (
             patch(
@@ -757,8 +757,8 @@ class TestMaintenanceLedgerFailures:
 
     def _config(self, tmp_path: Path):
         config = Config(config_path=str(tmp_path / "config.yaml"))
-        config._config["ledger"]["local_dir"] = str(tmp_path / "state" / "ledger")
-        config._config["ledger"]["outbox_dir"] = str(tmp_path / "state" / "outbox")
+        config._config["state"]["ledger_dir"] = str(tmp_path / "state" / "ledger")
+        config._config["state"]["outbox_dir"] = str(tmp_path / "state" / "outbox")
         config.save()
         return config
 
@@ -802,7 +802,7 @@ class TestMaintenanceLedgerFailures:
         """ledger import 远程命令失败时返回 1，不抛出堆栈"""
         config = self._config(tmp_path)
         runtime = _fake_runtime()
-        runtime.ssh_config.check_known_host.return_value = True
+        runtime.backend.check_known_host.return_value = True
         with (
             patch(
                 "nas_photosync.cli.commands.ledger.build_runtime",
@@ -825,7 +825,7 @@ class TestMaintenanceLedgerFailures:
         """audit --adopt 远程失败时返回 1，不抛出堆栈"""
         config = self._config(tmp_path)
         runtime = _fake_runtime()
-        runtime.ssh_config.check_known_host.return_value = True
+        runtime.backend.check_known_host.return_value = True
         runtime.ledger.pull.return_value = 0
         runtime.store.list_segments.return_value = []
         runtime.store.all_locations.return_value = []

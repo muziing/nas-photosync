@@ -24,7 +24,7 @@ from nas_photosync.storage.journal import UploadJournal
 from nas_photosync.storage.ledger_store import LedgerStore
 from nas_photosync.sync.batch import _process_batch
 from nas_photosync.sync.outcome import upload_result
-from nas_photosync.target.uploader import NASUploader
+from nas_photosync.target.uploader import UploadEngine
 
 logger = logging.getLogger(__name__)
 
@@ -55,7 +55,7 @@ def _source_unchanged(photo: PhotoFile) -> bool:
 
 def _cleanup_previous_uploads(
     journal: UploadJournal,
-    uploader: NASUploader,
+    uploader: UploadEngine,
 ) -> None:
     """
     清理上次中断留下的远端临时文件和过期 journal
@@ -82,7 +82,7 @@ def _cleanup_previous_uploads(
 def upload_direct(
     photos: list[PhotoFile],
     *,
-    uploader: NASUploader,
+    uploader: UploadEngine,
     renamer: PhotoRenamer,
     resolver: TimezoneResolver,
     store: LedgerStore,

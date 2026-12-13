@@ -70,20 +70,20 @@ def mock_config(tmp_path, monkeypatch):
         "nas_photosync.sync.discovery.list_candidate_mounts",
         lambda: [config.card_root],
     )
-    config._config["database"]["path"] = str(tmp_path / "cache.db")
-    config._config["ledger"]["local_dir"] = str(tmp_path / "ledger")
-    config._config["ledger"]["outbox_dir"] = str(tmp_path / "outbox")
+    config._config["state"]["database"] = str(tmp_path / "cache.db")
+    config._config["state"]["ledger_dir"] = str(tmp_path / "ledger")
+    config._config["state"]["outbox_dir"] = str(tmp_path / "outbox")
     config._config["ledger"]["remote_path"] = "/ledger"
-    config._config["nas"]["host"] = "test.host"
-    config._config["nas"]["port"] = 22
-    config._config["nas"]["username"] = "testuser"
-    config._config["nas"]["key_path"] = str(tmp_path / "key")
-    config._config["photos"]["root"] = "/photos"
+    config._config["destination"]["sftp"]["host"] = "test.host"
+    config._config["destination"]["sftp"]["port"] = 22
+    config._config["destination"]["sftp"]["username"] = "testuser"
+    config._config["destination"]["sftp"]["key_path"] = str(tmp_path / "key")
+    config._config["destination"]["photos_root"] = "/photos"
     config._config["logging"]["file"] = str(tmp_path / "test.log")
     config._config["logging"]["level"] = "INFO"
-    config._config["sound"]["mode"] = "off"
-    config._config["notifications"]["mode"] = "off"
-    config._config["performance"]["use_local_cache"] = False
+    config._config["feedback"]["sound"]["mode"] = "off"
+    config._config["feedback"]["notifications"]["mode"] = "off"
+    config._config["transfer"]["strategy"] = "direct"
     return config
 
 
@@ -143,7 +143,7 @@ class TestRun:
         photo = make_photo(tmp_path, "a")
 
         # 预先写入 processed 状态
-        store = LedgerStore(mock_config._config["database"]["path"])
+        store = LedgerStore(mock_config._config["state"]["database"])
         store.apply_events(
             [
                 LedgerEvent(
@@ -913,7 +913,7 @@ class TestRunResults:
 
     def _run_with_eject_policy(self, config: Config, policy: str):
         """在无照片路径上运行一次同步，返回卸载 mock"""
-        config._config["storage"]["eject_after_sync"] = policy
+        config._config["source"]["eject"] = policy
         with ExitStack() as stack:
             _enter_common_patches(stack, config)
             stack.enter_context(
@@ -959,7 +959,7 @@ class TestRunResults:
         """卸载失败只记录 warning，不抛出异常"""
         detector = MagicMock()
         detector.unmount_sd_card.return_value = False
-        mock_config._config["storage"]["eject_after_sync"] = "auto"
+        mock_config._config["source"]["eject"] = "auto"
 
         with caplog.at_level(logging.WARNING):
             _maybe_eject_card(mock_config.eject_after_sync, detector, tmp_path)
@@ -1163,7 +1163,7 @@ class TestRunResults:
     def _run_with_local_cache(self, mock_config, tmp_path, stage_result):
         """在本地缓存模式下运行一次同步，返回 staging 替身与调用记录"""
         photo = make_photo(tmp_path, "a")
-        mock_config._config["performance"]["use_local_cache"] = True
+        mock_config._config["transfer"]["strategy"] = "stage"
 
         with ExitStack() as stack:
             # 避免 setup_logging 清空 caplog 依赖的根日志 handler
@@ -1244,8 +1244,8 @@ class TestRunResults:
         """直传模式不创建本地 staging 目录"""
         photo = make_photo(tmp_path, "a")
         cache_dir = tmp_path / "cache"
-        mock_config._config["performance"]["use_local_cache"] = False
-        mock_config._config["performance"]["cache_dir"] = str(cache_dir)
+        mock_config._config["transfer"]["strategy"] = "direct"
+        mock_config._config["cache"]["dir"] = str(cache_dir)
 
         with ExitStack() as stack:
             _enter_common_patches(stack, mock_config)

@@ -431,3 +431,36 @@ usually return:
 tail -f ~/.local/share/nas-photosync/logs/nasphotosync.log
 sudo journalctl -u nas-photosync-trigger@* -f
 ```
+
+---
+
+## 15. `config`: generate and migrate configuration
+
+```bash
+nasphotosync config init --profile client-sftp
+nasphotosync config init --profile client-local
+nasphotosync config init --profile nas-docker
+nasphotosync config migrate --dry-run
+nasphotosync config migrate --write
+```
+
+`config init` writes a v2 template; an existing file is not overwritten unless
+`--force` is given. `config migrate` rewrites a legacy file as v2 and keeps a
+`config.yaml.bak` backup.
+
+---
+
+## 16. `doctor`: configuration and target preflight
+
+```bash
+nasphotosync doctor
+nasphotosync doctor --json
+nasphotosync doctor --offline
+```
+
+`doctor` checks the config version, target backend, photo/ledger directories,
+state/cache directories, source paths, and host id. `--offline` avoids
+contacting the target and is suitable for container health checks.
+
+Exit code: `0` when there is no error (warnings allowed), `1` when an error is
+present.

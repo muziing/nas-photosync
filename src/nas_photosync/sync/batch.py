@@ -20,7 +20,7 @@ from nas_photosync.media.renamer import PhotoRenamer
 from nas_photosync.media.timezone import TimezoneResolver
 from nas_photosync.storage.journal import JournalItem, UploadJournal
 from nas_photosync.storage.ledger_store import LedgerStore
-from nas_photosync.target.uploader import NASUploader, UploadResult
+from nas_photosync.target.uploader import UploadEngine, UploadResult
 
 logger = logging.getLogger(__name__)
 
@@ -176,7 +176,7 @@ def _events_from_results(
 
 def _journal_items(
     planned: Sequence[tuple[PhotoFile, str]],
-    uploader: NASUploader,
+    uploader: UploadEngine,
 ) -> list[JournalItem]:
     """
     根据上传器规划结果构造 journal 文件列表
@@ -207,7 +207,7 @@ def _journal_items(
 
 def _process_batch(
     photos: list[PhotoFile],
-    uploader: NASUploader,
+    uploader: UploadEngine,
     renamer: PhotoRenamer,
     resolver: TimezoneResolver,
     store: LedgerStore,

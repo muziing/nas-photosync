@@ -24,7 +24,7 @@ def make_deps(tmp_path) -> SyncDeps:
         feedback=MagicMock(),
         renamer=MagicMock(),
         resolver=MagicMock(),
-        ssh_config=MagicMock(),
+        backend=MagicMock(),
         paths=MagicMock(),
         host_id="test-host",
         store_factory=MagicMock(),
@@ -116,7 +116,7 @@ class TestSyncPipelineDeps:
     def test_never_policy_sends_started_but_not_ejected(self, tmp_path):
         """never 策略下不卸载，也不发送卸载通知"""
         deps = make_deps(tmp_path)
-        deps.config._config["storage"]["eject_after_sync"] = "never"
+        deps.config._config["source"]["eject"] = "never"
         deps.detector.detect_camera_sd_card.return_value = True
         deps.scanner.scan_directory.return_value = []
         pipeline = SyncPipeline(deps)
@@ -126,3 +126,14 @@ class TestSyncPipelineDeps:
         deps.feedback.notify_started.assert_called_once_with(tmp_path)
         deps.feedback.notify_ejected.assert_not_called()
         deps.detector.unmount_sd_card.assert_not_called()
+
+    def test_card_id_off_skips_platform_identity(self, tmp_path):
+        """source.card_id: off 时不调用平台卡片标识"""
+        deps = make_deps(tmp_path)
+        deps.config._config["source"]["card_id"] = "off"
+        pipeline = SyncPipeline(deps)
+
+        card = pipeline._identify_card(tmp_path)
+
+        assert card.card_id is None
+        assert card.source == "disabled"

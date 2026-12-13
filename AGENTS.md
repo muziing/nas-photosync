@@ -17,7 +17,7 @@ NAS PhotoSync 把相机 SD 卡中的照片同步到 NAS：
 - 识别插入的存储卷，根据卡内 `DCIM` / DCF / JPG/RAW / EXIF 判断是否为相机卡；
 - 用 SHA-256 识别照片内容，避免重复上传；
 - 通过本地卡片清单和 NAS 账本元数据实现快速跳过；
-- 通过 SSH/SFTP 上传到 NAS；
+- 通过 SSH/SFTP 或本地目录上传到 NAS；
 - 在 NAS 上维护只追加账本，记录「哪些内容已经处理过」；
 - 通过提示音、桌面通知、桌面卸载等反馈用户。
 
@@ -119,7 +119,7 @@ src/nas_photosync/
 ├── ledger/          NAS 账本客户端
 ├── media/           EXIF、扫描、哈希、时区、重命名
 ├── platforms/       操作系统差异（锁、声音、通知、会话、磁盘）
-├── target/          SSH/SFTP 后端与上传器（目标端抽象）
+├── target/          目标端后端（local/SFTP）与上传引擎
 ├── storage/         本地 SQLite、账本缓存、卡片清单
 └── sync/            同步流水线与各阶段
 ```

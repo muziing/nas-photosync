@@ -47,7 +47,7 @@ from nas_photosync.sync.manifest_sync import (
 )
 from nas_photosync.sync.outcome import no_new_photos_result, upload_result
 from nas_photosync.sync.upload import _cleanup_previous_uploads
-from nas_photosync.target.uploader import NASUploader
+from nas_photosync.target.uploader import UploadEngine
 
 logger = logging.getLogger(__name__)
 
@@ -63,7 +63,7 @@ class StagingDeps:
     装配好的上传、账本与清单依赖。
     """
 
-    uploader: NASUploader
+    uploader: UploadEngine
     renamer: PhotoRenamer
     resolver: TimezoneResolver
     store: LedgerStore

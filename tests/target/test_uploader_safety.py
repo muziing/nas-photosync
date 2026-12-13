@@ -137,8 +137,8 @@ class TestTryPlace:
         with (
             patch("subprocess.run", side_effect=subprocess.TimeoutExpired("ssh", 60)),
             patch.object(
-                uploader,
-                "_remote_file_exists",
+                uploader.backend,
+                "file_exists",
                 side_effect=[True, False],
             ),
         ):
@@ -149,7 +149,7 @@ class TestTryPlace:
         uploader = make_uploader(tmp_path)
         with (
             patch("subprocess.run", side_effect=subprocess.TimeoutExpired("ssh", 60)),
-            patch.object(uploader, "_remote_file_exists", side_effect=[True, True]),
+            patch.object(uploader.backend, "file_exists", side_effect=[True, True]),
         ):
             assert uploader._try_place_no_overwrite("/a.temp", "/a") == (
                 "exists",
@@ -161,7 +161,7 @@ class TestTryPlace:
         uploader = make_uploader(tmp_path)
         with (
             patch("subprocess.run", side_effect=subprocess.TimeoutExpired("ssh", 60)),
-            patch.object(uploader, "_remote_file_exists", side_effect=[False, False]),
+            patch.object(uploader.backend, "file_exists", side_effect=[False, False]),
         ):
             status, error = uploader._try_place_no_overwrite("/a.temp", "/a")
         assert status == "error"
@@ -713,15 +713,15 @@ class TestRemoteQueries:
     def test_remote_size_parses_output(self, tmp_path):
         """解析 stat/wc 输出"""
         uploader = make_uploader(tmp_path)
-        with patch.object(uploader, "_run_remote_script", return_value="123\n"):
+        with patch.object(uploader.backend, "run_script", return_value="123\n"):
             assert uploader._remote_size("/a") == 123
 
     def test_remote_size_invalid_output(self, tmp_path):
         """无法解析时返回 None"""
         uploader = make_uploader(tmp_path)
-        with patch.object(uploader, "_run_remote_script", return_value="noise"):
+        with patch.object(uploader.backend, "run_script", return_value="noise"):
             assert uploader._remote_size("/a") is None
-        with patch.object(uploader, "_run_remote_script", return_value=None):
+        with patch.object(uploader.backend, "run_script", return_value=None):
             assert uploader._remote_size("/a") is None
 
     def test_remote_sha256_nul_separated(self, tmp_path):
@@ -729,8 +729,8 @@ class TestRemoteQueries:
         uploader = make_uploader(tmp_path)
         digest = "a" * 64
         with patch.object(
-            uploader,
-            "_run_remote_script",
+            uploader.backend,
+            "run_script",
             return_value=f"{digest}\0/a\0",
         ):
             assert uploader._remote_sha256("/a") == digest
@@ -740,8 +740,8 @@ class TestRemoteQueries:
         uploader = make_uploader(tmp_path)
         digest = "b" * 64
         with patch.object(
-            uploader,
-            "_run_remote_script",
+            uploader.backend,
+            "run_script",
             return_value=f"{digest}  /a\n",
         ):
             assert uploader._remote_sha256("/a") == digest
@@ -751,8 +751,8 @@ class TestRemoteQueries:
         uploader = make_uploader(tmp_path)
         digest = "d" * 64
         with patch.object(
-            uploader,
-            "_run_remote_script",
+            uploader.backend,
+            "run_script",
             return_value=f"\0{digest}\0/a\0",
         ):
             assert uploader._remote_sha256("/a") == digest
@@ -760,15 +760,15 @@ class TestRemoteQueries:
     def test_remote_sha256_invalid_output(self, tmp_path):
         """输出中没有合法摘要时返回 None"""
         uploader = make_uploader(tmp_path)
-        with patch.object(uploader, "_run_remote_script", return_value="noise\n"):
+        with patch.object(uploader.backend, "run_script", return_value="noise\n"):
             assert uploader._remote_sha256("/a") is None
-        with patch.object(uploader, "_run_remote_script", return_value=None):
+        with patch.object(uploader.backend, "run_script", return_value=None):
             assert uploader._remote_sha256("/a") is None
 
     def test_remote_sync_skipped_when_off(self, tmp_path):
         """配置为 off 时不执行远端 sync"""
         uploader = make_uploader(tmp_path, remote_fsync="off")
-        with patch.object(uploader, "_run_remote_sync") as run_sync:
+        with patch.object(uploader.backend, "run_sync") as run_sync:
             uploader._remote_sync_paths(["/a"])
         run_sync.assert_not_called()
 
@@ -776,14 +776,14 @@ class TestRemoteQueries:
         """探测失败后本次运行不再尝试"""
         uploader = make_uploader(tmp_path)
         uploader._remote_sync_available = False
-        with patch.object(uploader, "_run_remote_sync") as run_sync:
+        with patch.object(uploader.backend, "run_sync") as run_sync:
             uploader._remote_sync_paths(["/a"])
         run_sync.assert_not_called()
 
     def test_remote_sync_chunks_long_paths(self, tmp_path):
         """路径较长时分块执行"""
         uploader = make_uploader(tmp_path)
-        with patch.object(uploader, "_run_remote_sync") as run_sync:
+        with patch.object(uploader.backend, "run_sync") as run_sync:
             uploader._remote_sync_paths(["/a" * 20000, "/b" * 20000])
         assert run_sync.call_count == 2
 
@@ -821,38 +821,38 @@ class TestTargetWritable:
     def test_target_writable(self, tmp_path):
         """远端返回 WRITABLE 时报告可写"""
         uploader = make_uploader(tmp_path)
-        with patch.object(uploader, "_run_remote_script", return_value="WRITABLE\n"):
+        with patch.object(uploader.backend, "run_script", return_value="WRITABLE\n"):
             assert uploader.check_target_writable() == "writable"
 
     def test_target_unwritable(self, tmp_path):
         """远端返回 UNWRITABLE 时报告不可写"""
         uploader = make_uploader(tmp_path)
-        with patch.object(uploader, "_run_remote_script", return_value="UNWRITABLE\n"):
+        with patch.object(uploader.backend, "run_script", return_value="UNWRITABLE\n"):
             assert uploader.check_target_writable() == "unwritable"
 
     def test_target_unknown_on_command_failure(self, tmp_path):
         """远端命令失败时返回 unknown"""
         uploader = make_uploader(tmp_path)
-        with patch.object(uploader, "_run_remote_script", return_value=None):
+        with patch.object(uploader.backend, "run_script", return_value=None):
             assert uploader.check_target_writable() == "unknown"
 
     def test_target_unknown_on_empty_output(self, tmp_path):
         """远端没有输出时返回 unknown"""
         uploader = make_uploader(tmp_path)
-        with patch.object(uploader, "_run_remote_script", return_value="\n"):
+        with patch.object(uploader.backend, "run_script", return_value="\n"):
             assert uploader.check_target_writable() == "unknown"
 
     def test_target_unknown_on_unexpected_output(self, tmp_path):
         """远端输出无法识别时返回 unknown"""
         uploader = make_uploader(tmp_path)
-        with patch.object(uploader, "_run_remote_script", return_value="WHAT\n"):
+        with patch.object(uploader.backend, "run_script", return_value="WHAT\n"):
             assert uploader.check_target_writable() == "unknown"
 
     def test_check_uses_nearest_existing_ancestor(self, tmp_path):
         """目标目录多级缺失时检查最近已存在祖先目录"""
         uploader = make_uploader(tmp_path)
         with patch.object(
-            uploader, "_run_remote_script", return_value="WRITABLE\n"
+            uploader.backend, "run_script", return_value="WRITABLE\n"
         ) as run:
             assert uploader.check_target_writable() == "writable"
         script = run.call_args.args[0]
@@ -884,7 +884,7 @@ class TestTargetWritable:
             remote_path=str(base / "a" / "b" / "photos"),
         )
         with patch.object(
-            uploader, "_run_remote_script", side_effect=self._run_script_with_sh
+            uploader.backend, "run_script", side_effect=self._run_script_with_sh
         ):
             assert uploader.check_target_writable() == "writable"
 
@@ -909,7 +909,7 @@ class TestTargetWritable:
                 remote_path=str(read_only / "a" / "photos"),
             )
             with patch.object(
-                uploader, "_run_remote_script", side_effect=self._run_script_with_sh
+                uploader.backend, "run_script", side_effect=self._run_script_with_sh
             ):
                 assert uploader.check_target_writable() == "unwritable"
         finally:
@@ -993,7 +993,9 @@ class TestMonthlyLayout:
         ]
         with (
             patch.object(uploader, "_ensure_remote_dir") as ensure,
-            patch.object(uploader, "_run_sftp_batch", return_value=result()) as sftp,
+            patch.object(
+                uploader.backend, "run_sftp_batch", return_value=result()
+            ) as sftp,
             patch.object(uploader, "_remote_sync_paths"),
             patch.object(
                 uploader, "_finalize_item", return_value=MagicMock(success=True)
@@ -1130,8 +1132,8 @@ class TestBatchSafety:
         with (
             patch.object(uploader, "_ensure_remote_dir", return_value=True),
             patch.object(
-                uploader,
-                "_run_sftp_batch",
+                uploader.backend,
+                "run_sftp_batch",
                 return_value=result(),
             ),
             patch.object(uploader, "_remote_sync_paths"),
@@ -1145,7 +1147,7 @@ class TestBatchSafety:
     def test_remote_sync_empty_paths_is_noop(self, tmp_path):
         """空路径列表不执行远端同步"""
         uploader = make_uploader(tmp_path)
-        with patch.object(uploader, "_run_remote_sync") as run_sync:
+        with patch.object(uploader.backend, "run_sync") as run_sync:
             uploader._remote_sync_paths([])
         run_sync.assert_not_called()
 

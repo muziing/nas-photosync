@@ -45,8 +45,8 @@ COUNT_KEYS = {
 def make_config(tmp_path: Path) -> Config:
     """创建带隔离状态目录的配置"""
     config = Config(config_path=str(tmp_path / "config.yaml"))
-    config._config["ledger"]["local_dir"] = str(tmp_path / "state" / "ledger")
-    config._config["ledger"]["outbox_dir"] = str(tmp_path / "state" / "outbox")
+    config._config["state"]["ledger_dir"] = str(tmp_path / "state" / "ledger")
+    config._config["state"]["outbox_dir"] = str(tmp_path / "state" / "outbox")
     config._config["logging"]["file"] = str(tmp_path / "logs" / "nasphotosync.log")
     config.save()
     return config
@@ -63,7 +63,7 @@ def make_runtime() -> MagicMock:
     runtime = MagicMock()
     runtime.__enter__.return_value = runtime
     runtime.__exit__.return_value = False
-    runtime.ssh_config.check_known_host.return_value = True
+    runtime.backend.check_known_host.return_value = True
     runtime.store.status_counts.return_value = {
         "total": 10,
         "processed": 8,
@@ -316,7 +316,7 @@ class TestStatusJson:
         """主机密钥缺失时仍输出 JSON，并从退出码体现失败"""
         config = make_config(tmp_path)
         runtime = make_runtime()
-        runtime.ssh_config.check_known_host.return_value = False
+        runtime.backend.check_known_host.return_value = False
         runtime.ssh_config.host = "nas.local"
         runtime.ssh_config.port = 22
         runtime.ssh_config.known_hosts_path = "/tmp/known_hosts"

@@ -30,7 +30,7 @@ class TestPrepareLedger:
         pipeline = make_pipeline()
         pipeline._store = MagicMock()
         pipeline._ledger = MagicMock()
-        pipeline.deps.ssh_config.check_known_host.return_value = True
+        pipeline.deps.backend.check_known_host.return_value = True
         pipeline._ledger.flush_outbox.return_value = 0
         pipeline._ledger.pull.return_value = 0
         pipeline._ledger.known_host_ids.return_value = {"host-1", "host-2"}
@@ -48,7 +48,7 @@ class TestPrepareLedger:
         pipeline = make_pipeline()
         pipeline._store = MagicMock()
         pipeline._ledger = MagicMock()
-        pipeline.deps.ssh_config.check_known_host.return_value = True
+        pipeline.deps.backend.check_known_host.return_value = True
         pipeline._ledger.flush_outbox.return_value = 0
         pipeline._ledger.pull.return_value = 0
         pipeline._ledger.known_host_ids.return_value = {"host-1"}
@@ -67,7 +67,7 @@ class TestPrepareLedger:
         pipeline._store = MagicMock()
         pipeline._ledger = MagicMock()
         pipeline._detected_mount = Path("/media/card")
-        pipeline.deps.ssh_config.check_known_host.return_value = False
+        pipeline.deps.backend.check_known_host.return_value = False
 
         result = pipeline._prepare_ledger()
 
@@ -81,7 +81,7 @@ class TestPrepareLedger:
         pipeline._store = MagicMock()
         pipeline._ledger = MagicMock()
         pipeline._detected_mount = Path("/media/card")
-        pipeline.deps.ssh_config.check_known_host.return_value = True
+        pipeline.deps.backend.check_known_host.return_value = True
         pipeline._ledger.flush_outbox.return_value = 0
         pipeline._ledger.pull.side_effect = RuntimeError("offline")
 

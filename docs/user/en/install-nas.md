@@ -33,19 +33,21 @@ You need:
 Example paths used by NAS PhotoSync by default:
 
 ```yaml
-nas:
-  host: "YOUR_NAS_HOST"
-  port: 22
-  username: "YOUR_NAS_USER"
-  key_path: "~/.ssh/id_ed25519"
-  known_hosts: "~/.ssh/known_hosts"
+config_version: 2
+
+destination:
+  backend: sftp
+  photos_root: "/volume1/Photos"
+  ledger_root: "/volume1/.nas-photosync/ledger"
+  sftp:
+    host: "YOUR_NAS_HOST"
+    port: 22
+    username: "YOUR_NAS_USER"
+    key_path: "~/.ssh/id_ed25519"
+    known_hosts: "~/.ssh/known_hosts"
 
 photos:
-  root: "/volume1/Photos"
   layout: flat
-
-ledger:
-  remote_path: "/volume1/.nas-photosync/ledger"
 ```
 
 These are examples only; adjust them to the real directories on your NAS. Note
