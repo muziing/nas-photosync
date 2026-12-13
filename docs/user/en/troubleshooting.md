@@ -3,7 +3,7 @@
 > Document type: Troubleshooting guide
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-13
+> Last updated: 2026-12-14
 
 [简体中文](../troubleshooting.md) | **English**
 
@@ -479,3 +479,22 @@ builds one; the ledger is still pulled from the NAS.
 
 The current version has no multi-card queue or concurrency. `watch` processes
 only the first card, and udev skips when a job is already running.
+
+---
+
+## 17. Docker / containers
+
+Start with four checks:
+
+```bash
+docker ps                        # is it Up and healthy?
+docker logs --tail 50 nas-photosync
+docker exec nas-photosync nasphotosync --config /config/config.yaml doctor --offline --json
+docker inspect -f '{{json .Mounts}}' nas-photosync
+```
+
+The full symptom table for container issues (card not visible, full hashing,
+permission denied, log growth, broken hot-plug) is in
+[`install-nas-docker.md`](install-nas-docker.md) section 8. The image layout,
+permission model, and distribution are described in
+[`../../dev/design/docker-deployment-design.md`](../../dev/design/docker-deployment-design.md).

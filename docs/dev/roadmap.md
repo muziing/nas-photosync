@@ -2,7 +2,7 @@
 
 > 文档类型：路线图
 > 状态：当前（方向性说明，不代表版本承诺）
-> 最后更新：2026-12-13
+> 最后更新：2026-12-14
 > 读者：维护者、贡献者、需要判断下一步做什么的用户
 >
 > 相关文档：
@@ -17,7 +17,7 @@
 ## 1. 当前已实现
 
 - Linux udev 自动触发、systemd 集成、动态挂载点发现；
-- Linux/Windows 单次 `watch`；
+- Linux/Windows 单次 `watch`；`watch --loop` 常驻；
 - 相机卡内容识别（DCIM/DCF/JPG/RAW/EXIF）；
 - SHA-256 内容哈希、NAS 只追加账本、缓存可重建；
 - 快速跳过（本地清单 + 账本元数据）；
@@ -39,6 +39,10 @@
 - `status`、`inspect`、`ledger pull/import/export`、`rebuild`、
   `restore`、`ignore`；
 - 声音、桌面通知、蜂鸣器回退、Linux 卸载；
+- 本地目标后端、Dockerfile/Compose、NAS Docker 安装文档；
+- 容器镜像发布 workflow（tag 触发 buildx → GHCR）与离线 `docker save`/`load` 分发；
+- 容器内 `/run/udev` 只读挂载恢复卡片 UUID，重复插卡走 fast-skip；
+- 容器日志轮转与轮询日志降噪；
 - 中英双语 CLI/通知、英文日志；
 - PyPI 构建基础（`uv_build`），尚未发布。
 
@@ -55,7 +59,7 @@
 
 | 项目 | 现状 | 优化 | 借鉴 |
 |---|---|---|---|
-| SSH-only 预检 | `watch` 无条件要求 OpenSSH | 如做 `backend: local`，预检按 backend 分支 | dropbay、RPD |
+| 无 | — | 当前没有未完成的 P0 项；新问题按「损坏/静默丢数据」标准重新定级 | — |
 
 ### P1：可靠性与可运维性
 
@@ -73,7 +77,7 @@
 | 多机并发同卡 | 临时文件隔离与冲突哈希已实现；NAS 锁/claim 仍待设计，计划见 3.6.7 |
 | 旧平铺 → 月度迁移 | 暂缓；先混存；以后 `--dry-run` |
 | `verify-card` | 只读报告“卡是否已安全备份”，不格式化 |
-| 多卡/`watch --loop` | 暂缓；见 [`design/multi-card-queue-design.md`](design/multi-card-queue-design.md) |
+| 多卡队列 | 暂缓；`watch --loop` 已实现为串行等待，见 [`design/multi-card-queue-design.md`](design/multi-card-queue-design.md) |
 | macOS | 不承诺；保留可移植性，买 Mac 后再评估 |
 | `rclone` backend | 候选；不想挂载时覆盖 SMB/WebDAV/S3 |
 | Python 3.14 下限 | 当前 `>=3.14`；若扩大 PyPI 用户面需评估降到 3.12+ |
@@ -315,9 +319,9 @@ URL、token、照片路径或 GPS；通知是 best-effort，不进入 outbox。
 
 | 项目 | 理由 |
 |---|---|
-| `backend: local` | 已实现；覆盖 NAS 本机、Docker bind mount 与 OS 挂载共享目录 |
-| `doctor` / `config init` | PyPI 用户第一次配置成本高；减少 issue |
-| Docker 镜像 | fnOS 上 NAS USB 场景；不是主分发方式 |
+| `backend: local` | 已实现并实机验收；覆盖 NAS 本机、Docker bind mount 与 OS 挂载共享目录 |
+| `doctor` / `config init` | 已实现；降低首次配置成本 |
+| Docker 镜像 | 已实现并实机验收：GHCR workflow、离线导入、Compose 示例 |
 | `verify-card` | 用户真正想要的是“能不能格式化”，不是自动格式化 |
 | `post_sync_command` | 相册/外部工具集成的逃生口；不绑 API |
 
@@ -327,11 +331,14 @@ URL、token、照片路径或 GPS；通知是 best-effort，不进入 outbox。
 
 | 项目 | 状态 |
 |---|---|
-| `watch --loop` | 暂缓；当前 udev + 单次 `watch` |
+| 原生 WebDAV 后端 | 下一个候选；复用 `UploadEngine`，需处理无服务端哈希与无 fsync |
+| `target_temp` 策略 | 卡 → 目标 `.temp` 流式复制；当前只有 `stage`/`direct` |
+| 跨主机目标锁 | NAS 原子 `mkdir`；当前承诺“不损坏、不误复用”，不是跨主机去重 |
 | 多卡队列 | 暂缓；单卡 |
 | 视频时间来源 | 待定；先用 `time_source` 预留 |
 | 旧平铺自动迁移 | 暂缓；先混存 |
 | `rclone` backend | 候选 |
+| 多架构镜像（arm64） | 暂缓；CI 当前只出 `linux/amd64` |
 | macOS 适配 | 不承诺；保留可移植性 |
 
 ---

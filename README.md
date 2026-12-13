@@ -57,36 +57,42 @@ USB 读卡器都可以使用。
 
 ## 快速开始
 
-当前版本从源码运行，需要：
+当前版本有两种运行方式：从源码运行（桌面/无头服务器开发），或使用容器镜像
+（NAS 上推荐，见 [`docs/user/install-nas-docker.md`](docs/user/install-nas-docker.md)）。
+
+从源码运行需要：
 
 - Python 3.14 或更高版本
 - [uv](https://docs.astral.sh/uv/)
-- OpenSSH Client（`ssh`、`sftp`、`ssh-keygen`）
+- OpenSSH Client（`ssh`、`sftp`、`ssh-keygen`；仅 `backend: sftp` 需要）
 
 ```bash
 git clone https://github.com/muziing/nas-photosync.git
 cd nas-photosync
 uv sync
+uv run nasphotosync config init   # 生成 v2 配置，默认 profile: client-sftp
+uv run nasphotosync doctor        # 配置与目标端预检
 uv run nasphotosync watch
 ```
 
-首次运行会生成 `~/.config/nas-photosync/config.yaml`。至少填写 NAS 地址、用户名、
-私钥和照片目录：
+至少填写 NAS 地址、用户名、私钥和照片/账本目录：
 
 ```yaml
-nas:
-  host: "192.168.1.10"
-  port: 22
-  username: "photos"
-  key_path: "~/.ssh/id_ed25519"
-  known_hosts: "~/.ssh/known_hosts"
+config_version: 2
+
+destination:
+  backend: sftp                     # sftp | local
+  photos_root: "/volume1/Photos"
+  ledger_root: "/volume1/.nas-photosync/ledger"
+  sftp:
+    host: "192.168.1.10"
+    port: 22
+    username: "photos"
+    key_path: "~/.ssh/id_ed25519"
+    known_hosts: "~/.ssh/known_hosts"
 
 photos:
-  root: "/volume1/Photos"
-  layout: flat          # flat | monthly
-
-ledger:
-  remote_path: "/volume1/.nas-photosync/ledger"
+  layout: flat                      # flat | monthly
 ```
 
 然后插入相机卡：
@@ -99,7 +105,16 @@ uv run nasphotosync inspect
 uv run nasphotosync watch
 ```
 
-完整配置字段见 [`docs/user/configuration.md`](docs/user/configuration.md)。
+NAS 上使用容器时，镜像可来自 GHCR 或离线导入：
+
+```bash
+cp docker/compose.example.yaml docker/compose.yaml
+# 修改宿主路径与 UID/GID
+docker compose -f docker/compose.yaml up -d
+```
+
+完整配置字段见 [`docs/user/configuration.md`](docs/user/configuration.md)，
+容器部署见 [`docs/user/install-nas-docker.md`](docs/user/install-nas-docker.md)。
 
 ---
 

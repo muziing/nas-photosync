@@ -2,7 +2,7 @@
 
 > 文档类型：平台支持 / 部署策略
 > 状态：当前
-> 最后更新：2026-12-13
+> 最后更新：2026-12-14
 > 读者：维护者、贡献者、需要在多平台部署的用户
 >
 > 相关文档：
@@ -20,7 +20,7 @@
 | Linux 无头服务器 | udev；或单次 `watch` | SSH；本地目录（已实现） | ✅ 已实机验证 | 主力场景；systemd timer 做对账/审计 |
 | Linux 桌面 | udev；或单次 `watch` | SSH；本地目录（已实现） | ✅ 已实机验证 | 桌面通知/声音可用；注意 GVFS 挂载可见性 |
 | Windows 桌面 | 单次 `watch`（登录时调度） | SSH；本地目录（已实现） | ✅ 已实机验证（`watch`） | 不自动触发、不自动卸载、不开机自启 |
-| 飞牛 OS（fnOS） | SSH；或 NAS 上手动 `sync` | SSH；NAS 本机路径/挂载 | ✅ 当前已用于 SSH | 不做 NAS USB 自动触发承诺；Docker 可选 |
+| 飞牛 OS（fnOS） | SSH；NAS 上手动 `sync`；Docker `watch --loop` | SSH；本地目录 | ✅ SSH 与 Docker 场景均已实机验证（2026-12-14） | 容器不运行 udev；卡需宿主挂载；细节见 [`docker-deployment-design.md`](docker-deployment-design.md) |
 | macOS | 手动 `sync --mount-point` 可能可用 | SSH；本地挂载 | ❌ 未测试/不承诺 | 不写 macOS 适配代码；保留可移植性 |
 
 ---
@@ -112,12 +112,17 @@ ledger:
 
 ### 3.4 飞牛 OS（fnOS）
 
-- 当前已验证：SSH backend；
-- 可选：NAS 本机路径 + `backend: local`（待实现/待确认）；
-- NAS USB 读卡器：不做自动触发承诺；可用手动 `sync --mount-point`，或等未来
-  `watch --loop`/宿主触发；
-- Docker：可选，不是主分发方式；容器需要能看到宿主挂载的卡和 NAS 目录；
-- 不在容器里跑 udev；轮询/宿主触发更稳。
+- SSH backend：已实机验证；
+- NAS 本机 + `backend: local`：已实机验证（含 Docker bind mount）；
+- Docker：容器内 `watch --loop` + `backend: local`，2026-12-14 完成 D-01–D-21
+  实机验收，见 [`../test-plans/nas-docker-test-plan.md`](../test-plans/nas-docker-test-plan.md)；
+- 卡挂载：宿主挂到 `/vol00/<label>`，容器只读 bind 父目录并用 `rslave` 传播；
+- 卡片标识：容器需要只读挂载 `/run/udev`，否则 fast-skip 退化为全量哈希；
+- 权限：`trimacl` 覆盖数据卷，外接存储与父目录需要附加组与穿越位；
+- 不在容器里跑 udev；容器不负责挂载/卸载卡。
+
+设计细节与限制见 [`docker-deployment-design.md`](docker-deployment-design.md)，
+用户步骤见 [`../../user/install-nas-docker.md`](../../user/install-nas-docker.md)。
 
 ---
 

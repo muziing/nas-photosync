@@ -3,7 +3,7 @@
 > 文档类型：架构分册
 > 状态：当前实现
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-13
+> 最后更新：2026-12-14
 > 读者：需要理解包结构、依赖方向或运行时装配的开发者
 >
 > 相关文档：
@@ -243,11 +243,17 @@ _upload
 
 `app/runtime.py` 是唯一的配置到组件映射点：
 
-- `build_ssh_config`
+- `build_ssh_config`（仅 SFTP 后端）
+- `build_backend`（按 `destination.backend` 返回 `LocalBackend` 或 `SSHBackend`）
 - `build_ledger_paths`
 - `build_uploader`
+- `build_notifier` / `build_feedback`
 - `build_sync_deps`
 - `build_runtime`
+
+`SyncDeps` 持有 `TargetBackend`，不再持有 `ssh_config`；`Runtime.backend`
+是当前目标后端，`Runtime.ssh_config` 仅 SFTP 后端有值。后端契约与能力模型见
+[`design/backend-architecture.md`](design/backend-architecture.md)。
 
 `app/runner.py` 只做参数校验、配置加载、日志初始化、依赖装配和流水线调用。
 
@@ -262,7 +268,8 @@ _upload
 - SQLite 连接、PRAGMA 与损坏备份统一在 `storage/sqlite.py`。
 - 大小写不敏感路径查找统一在 `media/paths.py`。
 - SSD 检测从缓存模块移到 `platforms/disk.py`。
-- `NASUploader` 直接接收 `SSHConfig`，不再重复构造连接参数。
+- `NASUploader` 保留为 `UploadEngine` + `SSHBackend` 的兼容门面，新代码应
+  直接依赖 `TargetBackend` 与 `UploadEngine`。
 - `operation_lock` 接收锁文件路径，平台锁不再依赖 `Config`。
 - `list_candidate_mounts()` 不再接收未使用的配置参数。
 

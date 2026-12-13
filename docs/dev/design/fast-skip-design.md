@@ -2,7 +2,7 @@
 
 > 文档类型：功能设计
 > 状态：已实现（Linux、Windows 均已实机验证）
-> 最后更新：2026-12-11
+> 最后更新：2026-12-14
 > 相关文档：
 > [`docs/user/README.md`](../../user/README.md)（用户文档入口）、
 > [`docs/README.md`](../../README.md)（文档索引）、
@@ -193,6 +193,11 @@ EXIF、推断时区、重命名并上传。启用本地缓存（默认）时，L
 - Linux：文件系统 UUID；
 - Windows：卷序列号，辅以卷标和总容量；
 - 无法获得可靠标识时：视为未知卡，本次全量哈希。
+
+容器内读取 Linux 文件系统 UUID 需要 udev 数据库：只读挂载 `/run/udev`
+后 `findmnt` 才能返回 UUID；不挂载时标识恒为 `unknown`，快速跳过完全失效。
+具体挂载方式与实测数据见
+[`docker-deployment-design.md`](docker-deployment-design.md) 第 5.2 节。
 
 ### 5.2 隔离规则
 

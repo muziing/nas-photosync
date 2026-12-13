@@ -3,7 +3,7 @@
 > 文档类型：开发文档 / 技术手册
 > 状态：当前实现
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-13
+> 最后更新：2026-12-14
 > 读者：维护者、贡献者、需要在本地调试或扩展 NAS PhotoSync 的开发者
 >
 > 相关文档：
@@ -683,6 +683,9 @@ scripts/windows/run-win-smoke.ps1             # 自动化冒烟检查
 | 快速跳过与滚动校验 | 已实机验证（Windows 真实卡 L0 1790 命中） |
 | 自动卸载、操作锁冲突 | 已实机验证（Windows 不自动卸载属预期） |
 | Windows `watch` | 已实机验证（2026-12-11，R-01–R-36） |
+| NAS Docker 部署（fnOS） | 已实机验证（2026-12-14，D-01–D-21） |
+| 容器内 fast-skip 与热插拔 | 已实机验证（`/run/udev` + `rslave`） |
+| 其他 NAS 厂商、ARM64 镜像 | 待验证 |
 | 真实 RAW-only 卡 | 待实机验证 |
 | 多张相机卡同时插入告警 | 待实机验证 |
 | 多卡队列 | 未实现，见下一阶段草案 |
@@ -690,7 +693,9 @@ scripts/windows/run-win-smoke.ps1             # 自动化冒烟检查
 识别验收明细见
 [`design/card-detection-design.md`](design/card-detection-design.md) 第 18 节；Windows
 `watch` 明细见
-[`design/watch-mode-design.md`](design/watch-mode-design.md) 第 14.2 节。
+[`design/watch-mode-design.md`](design/watch-mode-design.md) 第 14.2 节；
+NAS Docker 明细见
+[`test-plans/nas-docker-test-plan.md`](test-plans/nas-docker-test-plan.md) 第 4 节。
 
 ---
 
@@ -728,6 +733,37 @@ uv build
 及其主目录/主组渲染单元模板，不再把开发机路径原样复制到 `/etc`。
 两者共用 `scripts/_install-common.sh` 中的 root 检查、用户解析和单元渲染
 函数。安装后仍建议运行 `sudo scripts/diagnose-udev.sh` 确认规则命中。
+
+### 10.4 容器镜像
+
+镜像结构与运行时契约见
+[`design/docker-deployment-design.md`](design/docker-deployment-design.md)；
+实机验收步骤见
+[`test-plans/nas-docker-test-plan.md`](test-plans/nas-docker-test-plan.md)。
+
+```bash
+# 本地构建（网络受限时加 --network host 与代理 build-arg）
+docker build -t nas-photosync:0.3.1-local .
+
+# 离线导出 / 目标机导入
+scripts/export-image.sh -t nas-photosync:0.3.1-local
+gunzip -c nas-photosync-0.3.1-local.tar.gz | docker load
+
+# 容器内诊断（示例路径）
+docker run --rm --user 1000:1001 --group-add 1000 \
+  -v ./config:/config:ro -v ./state:/state -v ./cache:/cache \
+  -v ./photos:/photos -v ./ledger:/ledger \
+  nas-photosync:0.3.1-local --config /config/config.yaml doctor --offline --json
+```
+
+约定：
+
+- 本地补丁镜像使用 `-local` 等后缀，不覆盖发布 tag；
+- 发布镜像由 [`.github/workflows/docker.yml`](../../.github/workflows/docker.yml)
+  在推送 `v*` 标签时构建并推送到 GHCR（当前仅 `linux/amd64`）；
+- 构建需要网络（基础镜像 + PyPI），运行期不联网；
+- 修改 Dockerfile、compose 或容器权限模型后，必须重跑
+  [`test-plans/nas-docker-test-plan.md`](test-plans/nas-docker-test-plan.md)。
 
 ---
 

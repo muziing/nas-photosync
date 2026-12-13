@@ -69,36 +69,44 @@ All three approaches require a prepared NAS and SSH setup first:
 
 ## Quick start
 
-The current version runs from source and requires:
+There are two ways to run it: from source (desktop/headless development) or from
+the container image (recommended on a NAS, see
+[`docs/user/en/install-nas-docker.md`](docs/user/en/install-nas-docker.md)).
+
+Running from source requires:
 
 - Python 3.14 or newer
 - [uv](https://docs.astral.sh/uv/)
-- OpenSSH Client (`ssh`, `sftp`, `ssh-keygen`)
+- OpenSSH Client (`ssh`, `sftp`, `ssh-keygen`; only needed for `backend: sftp`)
 
 ```bash
 git clone https://github.com/muziing/nas-photosync.git
 cd nas-photosync
 uv sync
+uv run nasphotosync config init   # v2 config, default profile: client-sftp
+uv run nasphotosync doctor        # config/target preflight
 uv run nasphotosync watch
 ```
 
-The first run generates `~/.config/nas-photosync/config.yaml`. At minimum, fill
-in the NAS address, username, private key and photo directory:
+At minimum, fill in the NAS address, username, private key, and photo/ledger
+directories:
 
 ```yaml
-nas:
-  host: "192.168.1.10"
-  port: 22
-  username: "photos"
-  key_path: "~/.ssh/id_ed25519"
-  known_hosts: "~/.ssh/known_hosts"
+config_version: 2
+
+destination:
+  backend: sftp                     # sftp | local
+  photos_root: "/volume1/Photos"
+  ledger_root: "/volume1/.nas-photosync/ledger"
+  sftp:
+    host: "192.168.1.10"
+    port: 22
+    username: "photos"
+    key_path: "~/.ssh/id_ed25519"
+    known_hosts: "~/.ssh/known_hosts"
 
 photos:
-  root: "/volume1/Photos"
-  layout: flat          # flat | monthly
-
-ledger:
-  remote_path: "/volume1/.nas-photosync/ledger"
+  layout: flat                      # flat | monthly
 ```
 
 Then insert a camera card:
@@ -111,8 +119,18 @@ uv run nasphotosync inspect
 uv run nasphotosync watch
 ```
 
-See [`docs/user/en/configuration.md`](docs/user/en/configuration.md) for the complete
-set of configuration fields.
+On a NAS, the image can come from GHCR or an offline import:
+
+```bash
+cp docker/compose.example.yaml docker/compose.yaml
+# edit host paths and UID/GID
+docker compose -f docker/compose.yaml up -d
+```
+
+See [`docs/user/en/configuration.md`](docs/user/en/configuration.md) for the
+complete set of configuration fields, and
+[`docs/user/en/install-nas-docker.md`](docs/user/en/install-nas-docker.md) for
+the container deployment.
 
 ---
 
