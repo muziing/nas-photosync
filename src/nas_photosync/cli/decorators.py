@@ -13,6 +13,7 @@ from functools import wraps
 
 from nas_photosync.app.services import LockBusyError, operation_lock
 from nas_photosync.cli.context import get_config
+from nas_photosync.core.i18n import tr
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +44,7 @@ def _locked(blocking: bool) -> Callable[[CommandFunc], CommandFunc]:
                     return func(args)
             except LockBusyError as exc:
                 logger.error("%s", exc)
-                print(f"错误: {exc}")
+                print(tr("Error: %(error)s", error=exc))
                 return 1
 
         return wrapper

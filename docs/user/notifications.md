@@ -10,7 +10,7 @@
 NAS PhotoSync 通过声音和桌面通知告诉你同步结果。它们都是辅助反馈：即使音频服务
 或通知守护不可用，同步也会正常完成，只在日志中记录降级原因。
 
-配置字段见 [`configuration.md`](configuration.md)。
+配置字段见 [`configuration.md`](configuration.md)。通知标题和正文跟随界面语言（`language`、`--lang` 或环境变量），本文示例为中文。
 
 ---
 

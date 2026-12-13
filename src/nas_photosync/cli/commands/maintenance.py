@@ -23,6 +23,7 @@ from nas_photosync.core.events import (
     LedgerEvent,
     utc_now_iso,
 )
+from nas_photosync.core.i18n import tr
 
 logger = logging.getLogger(__name__)
 
@@ -41,15 +42,19 @@ def cmd_reconcile(args: argparse.Namespace) -> int:
         runtime.store.mark_present(names)
         counts = runtime.store.status_counts()
         print(
-            f"对账完成: 发现 {len(names)} 个文件, "
-            f"present={counts.get('present', 0)}, "
-            f"missing={counts.get('missing', 0)}"
+            tr(
+                "Reconcile complete: %(files)d files found, "
+                "present=%(present)d, missing=%(missing)d",
+                files=len(names),
+                present=counts.get("present", 0),
+                missing=counts.get("missing", 0),
+            )
         )
         missing = runtime.store.get_missing()
         for row in missing[:20]:
             print(f"  missing: {row['name'] or row['src_name'] or row['hash']}")
         if len(missing) > 20:
-            print(f"  ... 另有 {len(missing) - 20} 个")
+            print(tr("  ... and %(n)d more", n=len(missing) - 20))
     return 0
 
 
@@ -62,7 +67,7 @@ def cmd_audit(args: argparse.Namespace) -> int:
         if not _ensure_known_host(runtime):
             return 1
         runtime.ledger.pull()
-        print("账本段:")
+        print(tr("Ledger segments:"))
         for segment in runtime.store.list_segments():
             print(f"  {segment['path']} ({segment['size']} bytes)")
 
@@ -71,7 +76,7 @@ def cmd_audit(args: argparse.Namespace) -> int:
             return 0
 
         photo_root = str(config.nas["remote_path"])
-        print(f"计算 NAS 文件 SHA-256: {photo_root}")
+        print(tr("Computing SHA-256 for NAS files: %(path)s", path=photo_root))
         nice_value = config.audit.get("nice")
         ionice_value = config.audit.get("ionice_class")
         actual = runtime.backend.hash_files(
@@ -91,20 +96,20 @@ def cmd_audit(args: argparse.Namespace) -> int:
         ]
         unknown = [name for name in actual if name not in known]
 
-        print(f"NAS 文件: {len(actual)}")
-        print(f"账本位置: {len(known)}")
-        print(f"缺失: {len(missing)}")
+        print(tr("NAS files: %(n)d", n=len(actual)))
+        print(tr("Ledger locations: %(n)d", n=len(known)))
+        print(tr("Missing: %(n)d", n=len(missing)))
         for name in missing[:20]:
             print(f"  missing: {name}")
-        print(f"内容变化: {len(changed)}")
+        print(tr("Changed content: %(n)d", n=len(changed)))
         for name in changed[:20]:
             print(f"  changed: {name}")
-        print(f"未登记: {len(unknown)}")
+        print(tr("Unregistered: %(n)d", n=len(unknown)))
         for name in unknown[:20]:
             print(f"  unknown: {name}")
 
         if args.adopt and unknown:
-            print("采纳未登记文件...")
+            print(tr("Adopting unregistered files..."))
             stats = import_from_nas(
                 runtime.backend,
                 runtime.ledger,
@@ -113,7 +118,13 @@ def cmd_audit(args: argparse.Namespace) -> int:
                 config.timezone,
                 runtime.host_id,
             )
-            print(f"采纳完成: {stats['events']} 个事件，{stats['segments']} 个段")
+            print(
+                tr(
+                    "Adoption complete: %(events)d events, %(segments)d segments",
+                    events=stats["events"],
+                    segments=stats["segments"],
+                )
+            )
     return 0
 
 
@@ -125,13 +136,13 @@ def cmd_restore(args: argparse.Namespace) -> int:
     with build_runtime(config) as runtime:
         if args.missing:
             if not args.yes:
-                print("恢复所有 missing 照片需要加 --yes 确认")
+                print(tr("Restoring all missing photos requires --yes"))
                 return 2
             hashes = [row["hash"] for row in runtime.store.get_missing()]
         elif args.hash:
             hashes = [args.hash]
         else:
-            print("请提供 hash 或使用 --missing")
+            print(tr("Provide a hash or use --missing"))
             return 2
 
         events = []
@@ -147,10 +158,10 @@ def cmd_restore(args: argparse.Namespace) -> int:
                 )
             )
         if not events:
-            print("没有需要恢复的记录")
+            print(tr("No records to restore"))
             return 0
         runtime.ledger.append(events)
-        print(f"已写入 {len(events)} 个 forgotten 事件")
+        print(tr("Wrote %(n)d forgotten events", n=len(events)))
     return 0
 
 
@@ -174,7 +185,7 @@ def cmd_ignore(args: argparse.Namespace) -> int:
             size = path.stat().st_size
 
         if not content_hash:
-            print("请提供 hash 或 --path")
+            print(tr("Provide a hash or --path"))
             return 2
 
         event = LedgerEvent(
@@ -188,5 +199,5 @@ def cmd_ignore(args: argparse.Namespace) -> int:
             note="manual-ignore",
         )
         runtime.ledger.append([event])
-        print(f"已忽略: {content_hash}")
+        print(tr("Ignored: %(hash)s", hash=content_hash))
     return 0

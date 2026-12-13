@@ -69,6 +69,7 @@ def resolve_mount(
             return None, SyncResult(
                 status=SyncStatus.MOUNT_NOT_FOUND,
                 message=f"无法找到设备 {device_name} 的挂载点",
+                device=device_name,
                 benign=udev_mode,
             )
         resolved_mount = found

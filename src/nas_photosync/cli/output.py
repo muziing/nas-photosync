@@ -12,6 +12,7 @@ from typing import Any
 
 from nas_photosync.app.runtime import Runtime
 from nas_photosync.app.services import identify_card, inspect_card
+from nas_photosync.core.i18n import tr
 
 
 def _ensure_known_host(runtime: Runtime) -> bool:
@@ -19,17 +20,25 @@ def _ensure_known_host(runtime: Runtime) -> bool:
     if runtime.ssh_config.check_known_host():
         return True
     print(
-        "错误: known_hosts 中找不到 "
-        f"[{runtime.ssh_config.host}]:{runtime.ssh_config.port} 的主机密钥。"
+        tr(
+            "Error: no host key for [%(host)s]:%(port)s in known_hosts.",
+            host=runtime.ssh_config.host,
+            port=runtime.ssh_config.port,
+        )
     )
-    print(f"请先确认 NAS 主机密钥，并添加到 {runtime.ssh_config.known_hosts_path}")
+    print(
+        tr(
+            "Check the NAS host key and add it to %(path)s",
+            path=runtime.ssh_config.known_hosts_path,
+        )
+    )
     return False
 
 
 def _print_status(runtime: Runtime) -> None:
     """打印状态"""
     counts = runtime.store.status_counts()
-    print("账本缓存状态:")
+    print(tr("Ledger cache status:"))
     for key in (
         "total",
         "processed",
@@ -39,11 +48,11 @@ def _print_status(runtime: Runtime) -> None:
         "unknown_presence",
     ):
         print(f"  {key}: {counts.get(key, 0)}")
-    print(f"  段数量: {len(runtime.store.list_segments())}")
+    print(tr("  Segments: %(n)d", n=len(runtime.store.list_segments())))
 
     recent = runtime.store.get_recent_photos(10)
     if recent:
-        print("最近记录:")
+        print(tr("Recent records:"))
         for row in recent:
             print(
                 "  {event:<10} {time} {tz:<20} {name}".format(

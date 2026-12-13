@@ -16,6 +16,7 @@ from nas_photosync.app.services import import_from_nas
 from nas_photosync.cli.context import get_config
 from nas_photosync.cli.decorators import _locked
 from nas_photosync.cli.output import _ensure_known_host, _print_status
+from nas_photosync.core.i18n import tr
 
 logger = logging.getLogger(__name__)
 
@@ -44,8 +45,8 @@ def cmd_ledger_pull(args: argparse.Namespace) -> int:
             return 1
         pushed = runtime.ledger.flush_outbox()
         fetched = runtime.ledger.pull(force=args.force)
-        print(f"outbox 推送: {pushed} 段")
-        print(f"远端拉取: {fetched} 段")
+        print(tr("outbox push: %(n)d segments", n=pushed))
+        print(tr("remote pull: %(n)d segments", n=fetched))
         _print_status(runtime)
     return 0
 
@@ -56,7 +57,7 @@ def cmd_ledger_import(args: argparse.Namespace) -> int:
     config = get_config(args)
     setup_logging(config)
     if not args.from_nas:
-        print("当前只支持 --from-nas")
+        print(tr("Only --from-nas is supported"))
         return 2
     with build_runtime(config) as runtime:
         if not _ensure_known_host(runtime):
@@ -70,10 +71,13 @@ def cmd_ledger_import(args: argparse.Namespace) -> int:
             runtime.host_id,
         )
         print(
-            "迁移完成: "
-            f"{stats['hashes']} 个哈希, "
-            f"{stats['events']} 个事件, "
-            f"{stats['segments']} 个段"
+            tr(
+                "Migration complete: %(hashes)d hashes, "
+                "%(events)d events, %(segments)d segments",
+                hashes=stats["hashes"],
+                events=stats["events"],
+                segments=stats["segments"],
+            )
         )
         _print_status(runtime)
     return 0
@@ -94,7 +98,7 @@ def cmd_ledger_export(args: argparse.Namespace) -> int:
                 if not text.endswith("\n"):
                     target.write("\n")
                 count += 1
-        print(f"已导出 {count} 个段到 {output}")
+        print(tr("Exported %(n)d segments to %(path)s", n=count, path=output))
     return 0
 
 
@@ -110,11 +114,30 @@ def cmd_rebuild(args: argparse.Namespace) -> int:
                 fetched = runtime.ledger.pull(force=True)
                 files = runtime.backend.list_files(str(config.nas["remote_path"]))
                 runtime.store.mark_present({item.path for item in files})
-                print(f"本地回放: {segments} 段，远端校验/补充: {fetched} 段")
+                print(
+                    tr(
+                        "Local replay: %(n)d segments, "
+                        "remote verification/supplement: %(fetched)d segments",
+                        n=segments,
+                        fetched=fetched,
+                    )
+                )
             except Exception as exc:
                 logger.error("远端校验失败: %s", exc)
-                print(f"本地回放: {segments} 段（远端校验失败: {exc}）")
+                print(
+                    tr(
+                        "Local replay: %(n)d segments "
+                        "(remote verification failed: %(error)s)",
+                        n=segments,
+                        error=exc,
+                    )
+                )
         else:
-            print(f"本地回放: {segments} 段（远端未拉取）")
+            print(
+                tr(
+                    "Local replay: %(n)d segments (remote not pulled)",
+                    n=segments,
+                )
+            )
         _print_status(runtime)
     return 0

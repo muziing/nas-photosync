@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
+from nas_photosync.core.i18n import tr, trn
 from nas_photosync.core.results import SyncResult, SyncStatus
 from nas_photosync.platforms.notify import DesktopNotifier, Notification
 from nas_photosync.platforms.sound import SoundPlayer
@@ -68,10 +69,18 @@ class Feedback:
         """
         if not self._notify_started:
             return
-        body = "已检测到相机卡，正在扫描并上传新照片，完成后会再通知。"
+        body = tr(
+            "Camera card detected. Scanning and uploading new photos; "
+            "you will be notified when it finishes."
+        )
         if self.show_mount_point:
-            body = f"{body}\n挂载点: {Path(mount_point)}"
-        self._send(Notification(title="NAS PhotoSync：开始同步", body=body))
+            body = f"{body}\n{tr('Mount point: %(path)s', path=mount_point)}"
+        self._send(
+            Notification(
+                title=tr("NAS PhotoSync: %(title)s", title=tr("sync started")),
+                body=body,
+            )
+        )
 
     def notify_ejected(self, mount_point: Path) -> None:
         """
@@ -82,14 +91,19 @@ class Feedback:
         """
         if not self._notify_ejected:
             return
-        body = (
-            "同步结束，已由 NAS PhotoSync 自动卸载 SD 卡。"
-            "\n如需保留卡片以便手动操作，请将配置 "
-            'storage.eject_after_sync 设为 "never"，或运行时加 --no-eject。'
+        body = tr(
+            "Sync finished and NAS PhotoSync ejected the SD card.\n"
+            'To keep the card mounted, set storage.eject_after_sync to "never", '
+            "or pass --no-eject."
         )
         if self.show_mount_point:
-            body = f"{body}\n挂载点: {Path(mount_point)}"
-        self._send(Notification(title="NAS PhotoSync：SD 卡已自动卸载", body=body))
+            body = f"{body}\n{tr('Mount point: %(path)s', path=mount_point)}"
+        self._send(
+            Notification(
+                title=tr("NAS PhotoSync: %(title)s", title=tr("SD card ejected")),
+                body=body,
+            )
+        )
 
     def notify_result(self, result: SyncResult, *, dry_run: bool = False) -> None:
         """
@@ -139,32 +153,104 @@ class Feedback:
             return None
 
         if dry_run:
-            title = "NAS PhotoSync：[dry-run] 扫描完成"
-            body = result.message or "扫描完成"
-            return Notification(title=title, body=self._with_details(body, result))
+            body = tr("Scan complete")
+            if result.message:
+                body = f"{body}\n{result.message}"
+            return Notification(
+                title=tr(
+                    "NAS PhotoSync: %(title)s",
+                    title=tr("[dry-run] scan complete"),
+                ),
+                body=self._with_details(body, result),
+            )
 
         if result.status in {SyncStatus.SUCCESS, SyncStatus.NO_PHOTOS}:
             if result.status is SyncStatus.SUCCESS and result.uploaded > 0:
-                title = "NAS PhotoSync：同步完成"
-                body = f"已上传 {result.uploaded} 张照片"
-                return Notification(title=title, body=self._with_details(body, result))
+                return Notification(
+                    title=tr("NAS PhotoSync: %(title)s", title=tr("sync complete")),
+                    body=self._with_details(self._uploaded_body(result), result),
+                )
             if not self.notify_no_photos:
                 return None
-            title = "NAS PhotoSync：没有新照片"
-            body = result.message or "没有新照片需要上传"
-            return Notification(title=title, body=self._with_details(body, result))
+            return Notification(
+                title=tr("NAS PhotoSync: %(title)s", title=tr("no new photos")),
+                body=self._with_details(self._no_photos_body(result), result),
+            )
 
-        title = "NAS PhotoSync：同步失败"
-        body = result.message or result.status.value
+        body = self._failure_body(result)
         if result.uploaded > 0:
-            body = f"{body}\n已上传 {result.uploaded} 张"
+            body = f"{body}\n{self._uploaded_body(result)}"
+        if result.detail and result.detail not in body:
+            body = f"{body}\n{result.detail}"
         if self.log_path:
-            body = f"{body}\n日志: {self.log_path}"
+            body = f"{body}\n{tr('Log: %(path)s', path=self.log_path)}"
         return Notification(
-            title=title,
+            title=tr("NAS PhotoSync: %(title)s", title=tr("sync failed")),
             body=self._with_details(body, result),
             urgency="critical",
         )
+
+    def _uploaded_body(self, result: SyncResult) -> str:
+        """
+        构造“已上传 N 张照片”的文案
+
+        Args:
+            result: 同步结果
+
+        Returns:
+            已本地化的上传数量文案
+        """
+        return trn(
+            "Uploaded %(n)d photo",
+            "Uploaded %(n)d photos",
+            result.uploaded,
+        )
+
+    def _no_photos_body(self, result: SyncResult) -> str:
+        """
+        构造“无照片”类文案
+
+        Args:
+            result: 同步结果
+
+        Returns:
+            空卡与“没有新照片”使用不同措辞
+        """
+        if result.status is SyncStatus.NO_PHOTOS:
+            return tr("No photos on the SD card")
+        return tr("No new photos to upload")
+
+    def _failure_body(self, result: SyncResult) -> str:
+        """
+        按状态码构造失败通知正文
+
+        只使用结构化字段，不依赖可能仍是中文的 ``message``，这样英文用户
+        也能得到完整英文文案。
+
+        Args:
+            result: 同步结果
+
+        Returns:
+            已本地化的失败原因
+        """
+        if result.status is SyncStatus.MOUNT_NOT_FOUND:
+            return tr(
+                "Could not find the mount point for device %(device)s",
+                device=result.device or "-",
+            )
+        if result.status is SyncStatus.NOT_CAMERA_CARD:
+            return tr("No camera SD card detected")
+        if result.status is SyncStatus.NAS_UNREACHABLE:
+            return tr("Cannot reach the NAS")
+        if result.status is SyncStatus.HOST_KEY_MISSING:
+            return tr("The NAS host key is missing from known_hosts")
+        if result.status is SyncStatus.UPLOAD_FAILED:
+            return trn(
+                "Upload failed for %(n)d photo",
+                "Upload failed for %(n)d photos",
+                result.failed,
+            )
+        return tr("Sync failed")
 
     def _with_details(self, body: str, result: SyncResult) -> str:
         """
@@ -179,4 +265,4 @@ class Feedback:
         """
         if not self.show_mount_point or result.mount_point is None:
             return body
-        return f"{body}\n挂载点: {Path(result.mount_point)}"
+        return f"{body}\n{tr('Mount point: %(path)s', path=result.mount_point)}"

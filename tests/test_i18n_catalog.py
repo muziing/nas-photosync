@@ -104,6 +104,17 @@ def test_catalog_keys_exist_in_source() -> None:
     assert not dead, "以下目录条目在代码中找不到 tr()/trn() 调用:\n" + "\n".join(dead)
 
 
+def test_all_source_msgids_are_translated() -> None:
+    """源码中的每个 tr/trn msgid 都必须有中文翻译"""
+    msgids = _msgids_from_source()
+    catalogs = _catalogs()
+    missing: list[str] = []
+    for name, catalog in catalogs.items():
+        for msgid in sorted(msgids - catalog.keys()):
+            missing.append(f"{name}: {msgid!r}")
+    assert not missing, "以下 msgid 缺少译文:\n" + "\n".join(missing)
+
+
 def test_translations_keep_placeholders() -> None:
     """译文与原文的占位符必须一致"""
     problems: list[str] = []

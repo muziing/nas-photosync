@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
+from nas_photosync.app import i18n as app_i18n
 from nas_photosync.core.results import SyncResult, SyncStatus
 from nas_photosync.platforms.feedback import Feedback
 from nas_photosync.platforms.notify import Notification
@@ -213,11 +214,149 @@ class TestNotifyResult:
             feedback.notify_result(result)
 
     def test_unknown_failure_message_uses_status(self):
-        """失败信息为空时使用状态值"""
+        """失败且无细节时使用通用失败文案"""
         feedback, _, notifier = make_feedback()
         result = SyncResult(status=SyncStatus.ERROR)
 
         feedback.notify_result(result)
 
         notification = sent_notification(notifier)
-        assert notification.body.startswith("error")
+        assert notification.body.startswith("同步失败")
+
+
+class TestEnglishNotifications:
+    """英文文案与状态渲染"""
+
+    def test_started_and_ejected(self, tmp_path):
+        """开始与卸载通知使用英文并保留挂载点"""
+        app_i18n.activate("en")
+        feedback, _, notifier = make_feedback()
+
+        feedback.notify_started(tmp_path)
+        started = sent_notification(notifier)
+        assert started.title == "NAS PhotoSync: sync started"
+        assert "Camera card detected" in started.body
+        assert f"Mount point: {tmp_path}" in started.body
+
+        notifier.reset_mock()
+        feedback.notify_ejected(tmp_path)
+        ejected = sent_notification(notifier)
+        assert ejected.title == "NAS PhotoSync: SD card ejected"
+        assert "eject_after_sync" in ejected.body
+
+    def test_success_notification(self, tmp_path):
+        """成功后通知上传数量"""
+        app_i18n.activate("en")
+        feedback, _, notifier = make_feedback()
+        result = SyncResult(
+            status=SyncStatus.SUCCESS,
+            uploaded=3,
+            mount_point=tmp_path,
+        )
+
+        feedback.notify_result(result)
+
+        notification = sent_notification(notifier)
+        assert notification.title == "NAS PhotoSync: sync complete"
+        assert "Uploaded 3 photos" in notification.body
+
+    def test_upload_failure_notification(self, tmp_path):
+        """上传失败按数量渲染"""
+        app_i18n.activate("en")
+        feedback, _, notifier = make_feedback()
+        result = SyncResult(
+            status=SyncStatus.UPLOAD_FAILED,
+            uploaded=3,
+            failed=2,
+            mount_point=tmp_path,
+        )
+
+        feedback.notify_result(result)
+
+        notification = sent_notification(notifier)
+        assert "Upload failed for 2 photos" in notification.body
+        assert "Uploaded 3 photos" in notification.body
+        assert "Log: /tmp/nasphotosync.log" in notification.body
+
+    def test_mount_not_found_uses_device(self):
+        """找不到挂载点时显示设备名"""
+        app_i18n.activate("en")
+        feedback, _, notifier = make_feedback()
+        result = SyncResult(status=SyncStatus.MOUNT_NOT_FOUND, device="sda1")
+
+        feedback.notify_result(result)
+
+        notification = sent_notification(notifier)
+        assert "Could not find the mount point for device sda1" in notification.body
+
+    def test_no_photos_uses_empty_card_wording(self):
+        """空卡与没有新照片使用不同措辞"""
+        app_i18n.activate("en")
+        feedback, _, notifier = make_feedback()
+        result = SyncResult(status=SyncStatus.NO_PHOTOS)
+
+        feedback.notify_result(result)
+
+        notification = sent_notification(notifier)
+        assert notification.title == "NAS PhotoSync: no new photos"
+        assert notification.body.startswith("No photos on the SD card")
+
+    def test_failure_statuses_are_translated(self):
+        """各类失败状态都有英文文案"""
+        expected = {
+            SyncStatus.NOT_CAMERA_CARD: "No camera SD card detected",
+            SyncStatus.NAS_UNREACHABLE: "Cannot reach the NAS",
+            SyncStatus.HOST_KEY_MISSING: "The NAS host key is missing",
+        }
+        for status, text in expected.items():
+            app_i18n.activate("en")
+            feedback, _, notifier = make_feedback()
+            feedback.notify_result(SyncResult(status=status))
+            notification = sent_notification(notifier)
+            assert text in notification.body
+
+    def test_mount_point_can_be_hidden(self, tmp_path):
+        """关闭挂载点显示时不追加该行"""
+        app_i18n.activate("en")
+        feedback, _, notifier = make_feedback(show_mount_point=False)
+        feedback.notify_started(tmp_path)
+        assert "Mount point" not in sent_notification(notifier).body
+
+        notifier.reset_mock()
+        feedback.notify_ejected(tmp_path)
+        assert "Mount point" not in sent_notification(notifier).body
+
+    def test_dry_run_without_message(self):
+        """dry-run 没有统计信息时只显示扫描完成"""
+        app_i18n.activate("en")
+        feedback, _, notifier = make_feedback()
+        feedback.notify_result(SyncResult(status=SyncStatus.SUCCESS), dry_run=True)
+        notification = sent_notification(notifier)
+        assert notification.title == "NAS PhotoSync: [dry-run] scan complete"
+        assert notification.body == "Scan complete"
+
+    def test_error_detail_is_appended(self):
+        """错误详情追加到正文"""
+        app_i18n.activate("en")
+        feedback, _, notifier = make_feedback()
+        result = SyncResult(
+            status=SyncStatus.ERROR,
+            message="boom",
+            detail="boom",
+        )
+        feedback.notify_result(result)
+        assert "boom" in sent_notification(notifier).body
+
+    def test_failure_without_log_path(self):
+        """没有日志路径时不追加日志行"""
+        app_i18n.activate("en")
+        feedback, _, notifier = make_feedback(log_path="")
+        feedback.notify_result(SyncResult(status=SyncStatus.ERROR))
+        assert "Log:" not in sent_notification(notifier).body
+
+    def test_no_new_photos_success_wording(self):
+        """成功但无新照片时使用对应措辞"""
+        app_i18n.activate("en")
+        feedback, _, notifier = make_feedback()
+        feedback.notify_result(SyncResult(status=SyncStatus.SUCCESS))
+        assert sent_notification(notifier).body.startswith("No new photos to upload")

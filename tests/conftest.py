@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import pytest
 
+from nas_photosync.app import i18n as app_i18n
 from nas_photosync.core import i18n
 
 
@@ -25,5 +26,6 @@ def reset_i18n(monkeypatch: pytest.MonkeyPatch) -> None:
     """
     i18n.reset()
     monkeypatch.setenv("NASPHOTOSYNC_LANG", "zh-Hans")
+    app_i18n.activate("zh-Hans")
     yield
     i18n.reset()

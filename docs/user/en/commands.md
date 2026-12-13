@@ -29,6 +29,7 @@ uv run nasphotosync          # same as nasphotosync sync
 | Option | Description |
 |---|---|
 | `--config PATH` | Configuration file; defaults to `~/.config/nas-photosync/config.yaml` |
+| `--lang LANG` | Interface language: `auto` follows the environment/system, `en` English, `zh-Hans` Simplified Chinese |
 
 For `watch`, `--config` may appear before or after the subcommand; for other
 commands it goes before the subcommand:
@@ -37,6 +38,15 @@ commands it goes before the subcommand:
 nasphotosync --config ~/nas-photosync.yaml status
 nasphotosync --config ~/nas-photosync.yaml watch
 nasphotosync watch --config ~/nas-photosync.yaml
+```
+
+`--lang` must appear before the subcommand. The language priority is:
+`--lang` > `NASPHOTOSYNC_LANG` > configuration `language` > environment locale >
+system language > English. `--help` never reads the configuration file, so use
+`--lang` or the environment variable to switch the help language:
+
+```bash
+nasphotosync --lang en --help
 ```
 
 ---

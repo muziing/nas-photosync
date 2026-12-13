@@ -12,6 +12,7 @@ class TestCatalog:
 
     def test_default_language_is_english(self) -> None:
         """未安装目录时默认英文"""
+        i18n.reset()
         assert i18n.current_language() == "en"
 
     def test_set_catalog_switches_language(self) -> None:
