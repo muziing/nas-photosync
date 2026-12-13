@@ -21,7 +21,13 @@
 - 相机卡内容识别（DCIM/DCF/JPG/RAW/EXIF）；
 - SHA-256 内容哈希、NAS 只追加账本、缓存可重建；
 - 快速跳过（本地清单 + 账本元数据）；
-- SSH/SFTP 上传、临时文件 + 不覆盖改名、上传后校验、连接复用、批量上传；
+- SSH/SFTP 上传、临时文件 + 不覆盖改名、上传后校验、动态大文件超时、
+  `.temp` 清理、批次 journal、连接复用、批量上传；
+- 照片目录布局 `flat | monthly`，账本 `name` 使用相对路径；
+- 多主机临时文件隔离（`host_id` + `run_id`）、冲突复用强制 SHA-256；
+- NAS 目标目录可写预检、多相机卡告警、DCIM 未知扩展名告警；
+- 源卡中途变化检测（staging/直传/最终放置前复核 + 卡片身份复核）；
+- 源卡只读契约（测试 + 用户文档）；
 - 本地 SSD staging；
 - 每日 `reconcile`、每周 `audit --hash`；
 - `status`、`inspect`、`ledger pull/import/export`、`rebuild`、
@@ -36,45 +42,33 @@
 
 ### P0：可信拷贝的底线
 
-2026-12-13 进展：目标文件覆盖、上传后校验、rename 前 fsync、大文件超时、
-`.temp`/中断恢复、月度目录六项已实现，设计见
-[`design/upload-safety-design.md`](design/upload-safety-design.md) 与
-[`design/photo-layout-design.md`](design/photo-layout-design.md)；其余 P0 项
-仍待处理。
+目标文件覆盖、上传后校验、rename 前 fsync、大文件超时、`.temp`/中断恢复、
+月度目录六项已实现，见第 1 节和
+[`design/upload-safety-design.md`](design/upload-safety-design.md)、
+[`design/photo-layout-design.md`](design/photo-layout-design.md)。
 
 | 项目 | 现状 | 优化 | 借鉴 |
 |---|---|---|---|
-| 目标文件覆盖 | 已实现：最终名存在时不覆盖，冲突生成 `name__<hash8>.ext` | 保持不覆盖语义 | SD Offload、Bitmatch、Alpha |
-| 上传后校验 | 已实现：`upload.verify.mode = off/size/hash/sample`，SSH 远端 `sha256sum`，校验通过才写 `uploaded` | 保持默认 `size`，按需启用 `hash` | Bitmatch、SD Offload、ingesto、piclift |
-| rename 前 fsync | 已实现：本地 `copy→fsync→replace→hash`；SSH 远端尽力 `sync -f` + 读回校验 | 远端落盘仍依赖 NAS 自身可靠性 | SD Offload、Bitmatch、ingesto |
-| 大文件超时 | 已实现：`upload.timeout` 支持 `auto/fixed`，按大小动态计算；批次汇总；耗时/吞吐日志 | 极慢链路通过配置调优 | Bitmatch、ingesto |
-| `.temp`/中断恢复 | 已实现：失败即删、`upload.temp` 过期清理、本地批次 journal、文件级幂等重试 | 字节级续传与 staging 复用不在 P0 | SD Offload、Bitmatch |
-| 月度目录前置 | 已实现：账本 `name` 使用相对路径；`reconcile` 递归；`.temp` 排除 | 保持相对路径与混存语义 | dropbay、RPD |
 | SSH-only 预检 | `watch` 无条件要求 OpenSSH | 如做 `backend: local`，预检按 backend 分支 | dropbay、RPD |
 
 ### P1：可靠性与可运维性
 
-2026-12-13 进展：多主机临时文件隔离、冲突复用强制哈希、目标目录可写预检、
-多卡/未知文件告警、源卡中途变化检测和只读契约已实现；跨主机锁仍属 P2。
+已完成项见第 1 节；下表只保留仍待处理的工作。详细实施计划见 3.6。
 
 | 项目 | 优化 | 借鉴 |
 |---|---|---|
 | 二次读卡 | staging 复制时内联哈希，上传复用 | SD Offload |
-| 源卡中途变化 | 已实现：扫描快照 + staging 前后 stat + 上传放置前复核 + 卡片身份复核 | SD Offload、Bitmatch、ingesto |
-| 预检不足 | 已实现目标可写、多卡告警、未知文件告警；空卡保持 `NO_PHOTOS` | ingesto、dropbay |
 | staging 清理 | 只在 verify 后清理；`cache_min_free_gb`、保留天数；local 直达不 staging | SD Offload、piclift |
-| 机器可读输出 | `sync --json` / `status --json`（保留） | ingesto、Bitmatch |
-| 无头通知 | `notify_command` 或 webhook（ntfy/HA/Discord） | dropbay、ingesto |
+| 机器可读输出 | `sync --json` / `status --json`（稳定 schema） | ingesto、Bitmatch |
+| 无头通知 | 先做 `notify_command` MVP；webhook/心跳后置 | dropbay、ingesto |
 | 审计成本 | `--media photos|videos`、`--since`、`--max-size` | restic、Bitmatch |
 | 假配置 | `parallel_uploads` 要么实现，要么删除 | — |
-| 只读契约 | 已实现：只读契约测试 + 用户文档 | ingesto、Alpha |
-| 批量上传冲突 | 已实现：临时文件按主机隔离，冲突复用强制哈希；跨主机锁仍待 P2 | SD Offload、Bitmatch |
 
 ### P2：可选/后续
 
 | 项目 | 说明 |
 |---|---|
-| 多机并发同卡 | 可选 NAS 锁/claim；概率低，文档说明 |
+| 多机并发同卡 | 临时文件隔离与冲突哈希已实现；NAS 锁/claim 仍待设计，计划见 3.6.7 |
 | 旧平铺 → 月度迁移 | 暂缓；先混存；以后 `--dry-run` |
 | `verify-card` | 只读报告“卡是否已安全备份”，不格式化 |
 | 多卡/`watch --loop` | 暂缓；见 [`design/multi-card-queue-design.md`](design/multi-card-queue-design.md) |
@@ -163,7 +157,127 @@
 
 ### 3.5 机器可读输出
 
-保留 `sync --json` / `status --json`，用于脚本和排障；不是 MHL/PDF 报告。
+状态：待实现，详细计划见 3.6.3。保留 `sync --json` / `status --json`，
+用于脚本和排障；不是 MHL/PDF 报告。
+
+### 3.6 后续实施计划
+
+以下计划来自 2026-12-13 的可靠性加固与可运维性讨论，按独立主题拆分，
+不要求一次全部实现；其中 3.6.7 属于 P2。
+
+#### 3.6.1 staging 清理
+
+目标：避免本地缓存占满磁盘，并让清理时机与上传校验结果一致。
+
+计划：
+
+- 新增 `performance.cache_min_free_gb`（建议默认 `5`）；
+- 新增 `performance.cache_retention_days`（建议默认 `7`）；
+- 有效缓存上限 = `min(max_cache_size_gb, 可用空间 - cache_min_free_gb)`；
+  计算后不大于 0 时在复制前失败，避免写满磁盘；
+- 启动时清理超过保留天数的旧 session 目录，当前 session 永不删除；
+- 只有全部上传且校验通过后才清理本次 staging；失败、未校验或源卡变化时
+  保留缓存并记录原因；
+- `use_local_cache: false` 的直传模式确认不创建 staging 目录。
+
+验收：磁盘不足、旧 session 清理、verify 失败保留、直传模式不落盘。
+
+参考：[`design/upload-safety-design.md`](design/upload-safety-design.md) 第 7 节。
+
+#### 3.6.2 二次读卡
+
+现状：`hashing.py` 先在 SD 卡上计算候选照片 SHA-256；`cache.py` 复制到
+staging 时又计算一次，候选文件实际被读两遍。
+
+计划：
+
+- staging 复制时内联计算哈希，上传阶段复用 `CachedPhoto.content_hash`；
+- 去重、清单更新和 L0/L1 快速跳过语义保持不变；
+- 已处理照片在复制后再删除 staging 文件，或先按已知元数据过滤；
+- 直传模式需要流式哈希与上传，作为后续独立评估；
+- 不与 fast-skip 算法变更混在同一 PR。
+
+验收：候选文件只完整读取一次；哈希与上传结果一致；快速跳过和失败路径
+回归通过。
+
+#### 3.6.3 机器可读输出
+
+计划：
+
+- `sync --json` 输出单个 JSON 对象，包含 `status`、`uploaded`、`failed`、
+  `verified`、`size_only`、`mount_point`、`detail`、`exit_code`；
+- `status --json` 输出账本计数、段数量、最近记录；
+- JSON 字段、配置键和退出码永不翻译；
+- 日志继续写 stderr/日志文件，不混入 stdout；
+- 失败时也输出 JSON，便于脚本判断，同时保留退出码 0/1。
+
+验收：成功、失败、空卡、锁冲突、目标不可写、源卡变化都有稳定 JSON；
+`--json` 不改变退出码和账本行为。
+
+#### 3.6.4 无头通知
+
+目标：无桌面会话时仍能把同步结果推送到手机、Home Assistant 或监控系统。
+
+第一版（MVP）：
+
+- 新增 `notifications.command`，空字符串表示关闭；
+- 新增 `notifications.command_events`，默认 `["failure"]`，可选
+  `success` / `no_photos` / `started` / `ejected`；
+- 新增 `notifications.command_timeout_sec`，建议默认 `10`；
+- 命令与桌面通知独立：`notifications.mode: off` 只关闭桌面通知；
+- 默认不走 shell；字符串用 `shlex.split`，也支持 YAML argv 列表；
+- 通过环境变量和 stdin JSON 传递结构化结果，不要求解析本地化文案；
+- 命令失败只记 WARNING，不影响同步结果和退出码。
+
+后续可选：
+
+- 内置 webhook（`urllib.request`，固定 JSON + 自定义 headers）；
+- heartbeat（Healthchecks.io / Uptime Kuma）检测“根本没跑”；
+- systemd `OnFailure=` 示例、`status --json` 每日摘要；
+- ntfy / Home Assistant / Discord / Telegram / 邮件 recipe 文档。
+
+安全边界：不把 token 放进命令行；配置权限建议 `600`；日志不输出完整
+URL、token、照片路径或 GPS；通知是 best-effort，不进入 outbox。
+
+参考：[`design/audio-notification-design.md`](design/audio-notification-design.md)。
+
+#### 3.6.5 审计成本
+
+计划：
+
+- `audit --media photos|videos`：视频支持前先按扩展名过滤；
+- `audit --since <date>`：只哈希指定时间之后的文件；
+- `audit --max-size <size>`：跳过超大文件；
+- 过滤在远端枚举/哈希前完成，避免先全量哈希再丢弃；
+- 输出被过滤掉的数量，审计结果仍区分 missing / changed / unknown。
+
+验收：过滤条件组合、空结果、远端 `find` 不支持时的回退、与 `--adopt`
+组合行为明确。
+
+#### 3.6.6 配置清理：`parallel_uploads`
+
+现状：`performance.parallel_uploads` 仍会传入上传器，但 SFTP 批量模式
+明确忽略，属于假配置。
+
+计划：从默认配置、配置参考、开发文档和测试中删除该字段，停止向下传递；
+不实现并行 SFTP 批量上传。项目尚未发布稳定版，按无向后兼容处理，并在
+文档迁移说明中记录。
+
+#### 3.6.7 跨主机锁/claim（P2）
+
+现状：多主机临时文件已隔离、冲突复用强制哈希，因此并发不会损坏或误复用；
+但仍可能重复上传，产生重复文件和账本事件。
+
+设计方向：
+
+- 在 NAS 上使用原子 `mkdir` 获取目标锁，例如
+  `.nas-photosync/locks/<target_id>.lock`；
+- 锁内记录 `host_id`、启动时间、目标根和版本；
+- 获取失败时按 `lock_wait_sec` 等待，超时返回 `REMOTE_BUSY`；
+- 锁拥有者退出时只删除自己的锁；stale lock 按 TTL 清理；
+- 需要处理 NAS 时钟、NFS/SMB 原子性、长上传续期和实机验收。
+
+该功能不进入第一批，当前承诺仍是“不损坏、不误复用”，不是“跨主机去重”。
 
 ---
 
