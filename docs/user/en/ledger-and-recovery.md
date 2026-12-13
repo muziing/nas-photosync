@@ -269,8 +269,14 @@ come from. When several computers share one NAS ledger:
 - leave `host_id` empty so each machine generates its own identity;
 - every machine pulls the same ledger, so a photo uploaded by one machine is not
   re-uploaded by another;
-- the current version has no multi-card concurrency; syncing the same card from
-  two machines at once may still duplicate uploads, so avoid it.
+- the current version has no cross-host lock: syncing the same card from two
+  machines at once may still duplicate uploads, producing extra files and
+  ledger events; avoid it;
+- concurrent writes never overwrite an existing final file and never record one
+  machine's content under another machine's hash; remote temporary files are
+  isolated by host and run;
+- if two machines generate the same target name with different content, the
+  later upload uses a new file name with a content-hash suffix.
 
 ---
 
