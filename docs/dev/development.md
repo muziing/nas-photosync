@@ -220,7 +220,9 @@ src/nas_photosync/
 │   └── client.py               # LedgerClient / 账本路径
 │
 ├── target/                     # 目标端传输
-│   ├── __init__.py             # RemoteBackend / SSHConfig / SSHBackend
+│   ├── __init__.py             # LocalBackend 与公共导出
+│   ├── contracts.py            # RemoteFile / TargetCapabilities / 协议与异常
+│   ├── sftp.py                 # SSHConfig / SSHBackend
 │   └── uploader.py             # NASUploader
 │
 └── sync/                       # 同步编排

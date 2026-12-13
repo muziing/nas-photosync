@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 import pytest
 
-import nas_photosync.target as remote_module
+import nas_photosync.target.sftp as remote_module
 from nas_photosync.target import LocalBackend, SSHConfig
 
 
@@ -169,6 +169,16 @@ class TestSSHConfig:
 
 class TestLocalBackend:
     """本地后端测试"""
+
+    def test_capabilities(self, tmp_path):
+        """本地后端声明完整的文件与哈希能力"""
+        backend = LocalBackend(tmp_path / "nas")
+
+        assert backend.capabilities.atomic_no_overwrite is True
+        assert backend.capabilities.atomic_replace is True
+        assert backend.capabilities.remote_hash is True
+        assert backend.capabilities.remote_fsync is True
+        assert backend.capabilities.mtime is True
 
     def test_file_operations(self, tmp_path):
         """读写、列表、删除"""

@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 import pytest
 
-import nas_photosync.target as remote_module
+import nas_photosync.target.sftp as remote_module
 from nas_photosync.target import SSHBackend, SSHConfig
 
 
@@ -57,14 +57,14 @@ class TestSSHBackendCommands:
     def test_run_success(self, backend):
         """_run 成功时返回完整结果"""
         with patch(
-            "nas_photosync.target.subprocess.run", return_value=completed("ok\n")
+            "nas_photosync.target.sftp.subprocess.run", return_value=completed("ok\n")
         ):
             assert backend.run_shell("echo ok") == "ok\n"
 
     def test_run_failure_raises_with_stderr(self, backend):
         """远程命令非零退出时抛出包含 stderr 的 RuntimeError"""
         with patch(
-            "nas_photosync.target.subprocess.run",
+            "nas_photosync.target.sftp.subprocess.run",
             return_value=completed(returncode=255, stderr="permission denied\n"),
         ):
             with pytest.raises(RuntimeError) as exc_info:
@@ -76,7 +76,7 @@ class TestSSHBackendCommands:
     def test_run_check_false_returns_result(self, backend):
         """check=False 时非零退出也返回结果"""
         with patch(
-            "nas_photosync.target.subprocess.run",
+            "nas_photosync.target.sftp.subprocess.run",
             return_value=completed(returncode=1),
         ):
             result = backend._run("test -e /missing", check=False)
@@ -86,17 +86,28 @@ class TestSSHBackendCommands:
     def test_ensure_dir_quotes_path(self, backend):
         """目录路径会被 shlex 引用"""
         with patch(
-            "nas_photosync.target.subprocess.run", return_value=completed()
+            "nas_photosync.target.sftp.subprocess.run", return_value=completed()
         ) as run:
             backend.ensure_dir("/photos/My Card")
 
         command = run.call_args.args[0][-1]
         assert command == "mkdir -p '/photos/My Card'"
 
+    def test_capabilities(self, backend):
+        """SSH 后端声明原子改名、服务端哈希与 fsync 能力"""
+        capabilities = backend.capabilities
+
+        assert capabilities.atomic_no_overwrite is True
+        assert capabilities.atomic_replace is True
+        assert capabilities.remote_hash is True
+        assert capabilities.remote_fsync is True
+        assert capabilities.remote_shell is True
+        assert capabilities.mtime is True
+
     def test_list_files_without_suffix(self, backend):
         """未指定后缀时递归查找并跳过 .temp"""
         with patch(
-            "nas_photosync.target.subprocess.run",
+            "nas_photosync.target.sftp.subprocess.run",
             return_value=completed("a.JPG\t10\nsub/b.JPG\t20\n"),
         ) as run:
             files = backend.list_files("/photos")
@@ -105,16 +116,29 @@ class TestSSHBackendCommands:
         assert "-name" not in command
         assert ".temp" in command
         assert "-prune" in command
-        assert [(item.path, item.size) for item in files] == [
-            ("a.JPG", 10),
-            ("sub/b.JPG", 20),
+        assert [(item.path, item.size, item.mtime) for item in files] == [
+            ("a.JPG", 10, None),
+            ("sub/b.JPG", 20, None),
+        ]
+
+    def test_list_files_parses_mtime_and_invalid_mtime(self, backend):
+        """第三列是 mtime；无法解析时保留文件但 mtime 为 None"""
+        stdout = "a.JPG\t10\t1700000000.5\nb.JPG\t20\tbad\n"
+        with patch(
+            "nas_photosync.target.sftp.subprocess.run", return_value=completed(stdout)
+        ):
+            files = backend.list_files("/photos")
+
+        assert [(item.path, item.mtime) for item in files] == [
+            ("a.JPG", 1700000000.5),
+            ("b.JPG", None),
         ]
 
     def test_list_files_with_suffix_parses_edge_lines(self, backend):
         """后缀过滤与空行、非数字大小、空路径等异常行"""
         stdout = "\n\t5\nno-size\tnot-a-number\n.limit\t3\n"
         with patch(
-            "nas_photosync.target.subprocess.run", return_value=completed(stdout)
+            "nas_photosync.target.sftp.subprocess.run", return_value=completed(stdout)
         ):
             files = backend.list_files("/photos", suffix=".JPG")
 
@@ -126,7 +150,7 @@ class TestSSHBackendCommands:
     def test_read_text(self, backend):
         """读取远程文本文件"""
         with patch(
-            "nas_photosync.target.subprocess.run",
+            "nas_photosync.target.sftp.subprocess.run",
             return_value=completed("content"),
         ):
             assert backend.read_text("/ledger/a.jsonl") == "content"
@@ -134,7 +158,7 @@ class TestSSHBackendCommands:
     def test_write_text_atomic_creates_parent(self, backend):
         """写入带父目录的远程文件时先创建目录"""
         with patch(
-            "nas_photosync.target.subprocess.run", return_value=completed()
+            "nas_photosync.target.sftp.subprocess.run", return_value=completed()
         ) as run:
             backend.write_text_atomic("/ledger/host/a.jsonl", "line\n")
 
@@ -150,7 +174,7 @@ class TestSSHBackendCommands:
     def test_write_text_atomic_without_parent(self, backend):
         """相对路径没有父目录时不调用 mkdir"""
         with patch(
-            "nas_photosync.target.subprocess.run", return_value=completed()
+            "nas_photosync.target.sftp.subprocess.run", return_value=completed()
         ) as run:
             backend.write_text_atomic("a.jsonl", "line\n")
 
@@ -161,7 +185,7 @@ class TestSSHBackendCommands:
     def test_delete_file(self, backend):
         """删除远程文件"""
         with patch(
-            "nas_photosync.target.subprocess.run", return_value=completed()
+            "nas_photosync.target.sftp.subprocess.run", return_value=completed()
         ) as run:
             backend.delete_file("/photos/a.JPG")
 
@@ -170,13 +194,13 @@ class TestSSHBackendCommands:
     def test_exists(self, backend):
         """test -e 返回码映射为布尔值"""
         with patch(
-            "nas_photosync.target.subprocess.run",
+            "nas_photosync.target.sftp.subprocess.run",
             return_value=completed(returncode=0),
         ):
             assert backend.exists("/photos/a.JPG") is True
 
         with patch(
-            "nas_photosync.target.subprocess.run",
+            "nas_photosync.target.sftp.subprocess.run",
             return_value=completed(returncode=1),
         ):
             assert backend.exists("/photos/missing.JPG") is False
@@ -185,7 +209,7 @@ class TestSSHBackendCommands:
         """默认不添加 nice/ionice 前缀"""
         stdout = "abc  /photos/a.JPG\0def  /photos/sub/b.JPG\0"
         with patch(
-            "nas_photosync.target.subprocess.run",
+            "nas_photosync.target.sftp.subprocess.run",
             return_value=completed(stdout),
         ) as run:
             hashes = backend.hash_files("/photos")
@@ -203,7 +227,7 @@ class TestSSHBackendCommands:
         """nice/ionice 前缀、无分隔符与空条目都会被正确处理"""
         stdout = "abc  /photos/a.JPG\0garbage\0\n\0def  /photos/b.JPG\n\0"
         with patch(
-            "nas_photosync.target.subprocess.run",
+            "nas_photosync.target.sftp.subprocess.run",
             return_value=completed(stdout),
         ) as run:
             hashes = backend.hash_files(

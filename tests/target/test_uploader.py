@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-import nas_photosync.target as remote_module
+import nas_photosync.target.sftp as remote_module
 import nas_photosync.target.uploader as uploader_module
 from nas_photosync.media.scanner import PhotoFile
 from nas_photosync.target import SSHConfig

@@ -179,7 +179,9 @@ NAS PhotoSync 因此把三者拆开：
 | `core/events.py` | 账本事件模型、字段校验、JSON 序列化 |
 | `ledger/client.py` | 段拉取、推送、outbox 重试、本地镜像、从 NAS 导入 |
 | `storage/ledger_store.py` | `LedgerStore`：可删除重建的 SQLite 缓存 |
-| `target/__init__.py` | `SSHBackend`、`SSHConfig` 和测试用 `LocalBackend` |
+| `target/contracts.py` | `RemoteFile`、`TargetCapabilities`、后端协议与异常 |
+| `target/sftp.py` | `SSHBackend`、`SSHConfig` |
+| `target/__init__.py` | 测试用 `LocalBackend` 与公共导出 |
 | `app/runtime.py` | 根据配置组装账本、缓存、上传器等运行时组件 |
 | `platforms/feedback.py` | 成功/失败提示音与桌面通知 |
 
