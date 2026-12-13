@@ -28,6 +28,30 @@ from nas_photosync.sync.cache import LocalCache
 logger = logging.getLogger(__name__)
 
 
+def _source_unchanged(photo: PhotoFile) -> bool:
+    """
+    检查直传模式下源文件是否仍与扫描快照一致
+
+    Args:
+        photo: 扫描阶段记录的照片
+
+    Returns:
+        ``True`` 表示大小和 mtime 未变化；无法读取时返回 ``False``
+    """
+    try:
+        stat = photo.path.stat()
+    except OSError:
+        return False
+    if stat.st_size != photo.size:
+        return False
+    if (
+        photo.modification_time_ns is not None
+        and stat.st_mtime_ns != photo.modification_time_ns
+    ):
+        return False
+    return True
+
+
 def _cleanup_previous_uploads(
     journal: UploadJournal,
     uploader: NASUploader,
@@ -98,6 +122,7 @@ def upload_photos(
     fail_count = 0
     verified_count = 0
     size_only_count = 0
+    source_changed_count = 0
     cache: LocalCache | None = None
 
     # 账本拉取已经验证了 SSH 连接，这里再测一次以便尽早失败
@@ -145,7 +170,9 @@ def upload_photos(
                 logger.info(
                     "Copying new photos to the local cache (computing SHA-256)..."
                 )
-                cached_photos = cache.cache_photos(batch_photos)
+                cache_result = cache.cache_photos(batch_photos)
+                source_changed_count += cache_result.source_changed
+                fail_count += cache_result.source_changed + cache_result.failed
 
                 local_photos = [
                     PhotoFile(
@@ -157,7 +184,7 @@ def upload_photos(
                         modification_time_ns=cached.modification_time_ns,
                         source_path=cached.original_path,
                     )
-                    for cached in cached_photos
+                    for cached in cache_result
                 ]
 
                 logger.info("Reading EXIF from the local SSD...")
@@ -179,12 +206,29 @@ def upload_photos(
                 verified_count += batch_stats.verified
                 size_only_count += batch_stats.size_only
 
-                if cleanup_on_success and batch_stats.failed == 0:
+                if (
+                    cleanup_on_success
+                    and batch_stats.failed == 0
+                    and cache_result.failed == 0
+                    and cache_result.source_changed == 0
+                ):
                     cache.cleanup()
                 else:
                     logger.info("Keeping cache directory: %s", cache.session_dir)
         else:
             logger.info("Direct upload mode (no local cache)")
+            unchanged: list[PhotoFile] = []
+            for photo in new_photos:
+                if _source_unchanged(photo):
+                    unchanged.append(photo)
+                else:
+                    source_changed_count += 1
+                    fail_count += 1
+                    logger.warning(
+                        "Source file changed before direct upload; skipping %s",
+                        photo.path,
+                    )
+            new_photos = unchanged
             logger.info("Reading photo EXIF (on the SD card)...")
             new_photos = scanner.read_exif_from_photos(new_photos)
             batch_stats = _process_batch(
@@ -198,10 +242,10 @@ def upload_photos(
                 parallel_uploads,
                 journal=journal,
             )
-            success_count = batch_stats.success
-            fail_count = batch_stats.failed
-            verified_count = batch_stats.verified
-            size_only_count = batch_stats.size_only
+            success_count += batch_stats.success
+            fail_count += batch_stats.failed
+            verified_count += batch_stats.verified
+            size_only_count += batch_stats.size_only
     finally:
         if (
             cache is not None
@@ -236,11 +280,17 @@ def upload_photos(
         )
 
     feedback.play_failure()
+    detail = (
+        f"{source_changed_count} source file(s) changed during sync"
+        if source_changed_count
+        else ""
+    )
     return SyncResult(
         status=SyncStatus.UPLOAD_FAILED,
         uploaded=success_count,
         failed=fail_count,
         message=f"Upload failed for {fail_count} photos",
+        detail=detail,
         mount_point=detected_mount,
         verified=verified_count,
         size_only=size_only_count,

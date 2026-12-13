@@ -198,6 +198,40 @@ class TestFinalizeItem:
             f"/photos/{item.remote_name}",
         )
 
+    def test_local_file_changed_before_finalize_fails(self, tmp_path):
+        """本地文件在上传期间变化时拒绝放置最终文件"""
+        uploader = make_uploader(tmp_path)
+        local = tmp_path / "DSC_0001.JPG"
+        local.write_bytes(b"original")
+        stat = local.stat()
+        item = make_item(
+            tmp_path,
+            local_path=local,
+            size=stat.st_size,
+            expected_size=stat.st_size,
+            expected_mtime_ns=stat.st_mtime_ns,
+        )
+        local.write_bytes(b"changed")
+
+        with patch.object(uploader, "_verify_temp") as verify:
+            outcome = uploader._finalize_item(item, "/photos/.temp/a")
+
+        assert outcome.success is False
+        assert outcome.error == "Local file changed during upload"
+        verify.assert_not_called()
+
+    def test_local_file_changed_when_missing(self, tmp_path):
+        """本地文件消失时按变化处理"""
+        uploader = make_uploader(tmp_path)
+        item = make_item(
+            tmp_path,
+            local_path=tmp_path / "missing.JPG",
+            expected_size=1,
+            expected_mtime_ns=1,
+        )
+
+        assert uploader._local_file_changed(item) is True
+
     def test_existing_same_size_is_reused(self, tmp_path):
         """目标存在且哈希一致时复用，不覆盖"""
         uploader = make_uploader(tmp_path)
@@ -778,6 +812,51 @@ class TestRemoteQueries:
         uploader = make_uploader(tmp_path)
         with patch("subprocess.run", side_effect=OSError("boom")):
             uploader._discard_temp("/a.temp")
+
+
+class TestTargetWritable:
+    """NAS 目标目录可写性检查测试"""
+
+    def test_target_writable(self, tmp_path):
+        """远端返回 WRITABLE 时报告可写"""
+        uploader = make_uploader(tmp_path)
+        with patch.object(uploader, "_run_remote_script", return_value="WRITABLE\n"):
+            assert uploader.check_target_writable() == "writable"
+
+    def test_target_unwritable(self, tmp_path):
+        """远端返回 UNWRITABLE 时报告不可写"""
+        uploader = make_uploader(tmp_path)
+        with patch.object(uploader, "_run_remote_script", return_value="UNWRITABLE\n"):
+            assert uploader.check_target_writable() == "unwritable"
+
+    def test_target_unknown_on_command_failure(self, tmp_path):
+        """远端命令失败时返回 unknown"""
+        uploader = make_uploader(tmp_path)
+        with patch.object(uploader, "_run_remote_script", return_value=None):
+            assert uploader.check_target_writable() == "unknown"
+
+    def test_target_unknown_on_empty_output(self, tmp_path):
+        """远端没有输出时返回 unknown"""
+        uploader = make_uploader(tmp_path)
+        with patch.object(uploader, "_run_remote_script", return_value="\n"):
+            assert uploader.check_target_writable() == "unknown"
+
+    def test_target_unknown_on_unexpected_output(self, tmp_path):
+        """远端输出无法识别时返回 unknown"""
+        uploader = make_uploader(tmp_path)
+        with patch.object(uploader, "_run_remote_script", return_value="WHAT\n"):
+            assert uploader.check_target_writable() == "unknown"
+
+    def test_check_uses_parent_when_root_missing(self, tmp_path):
+        """目标目录不存在时检查父目录"""
+        uploader = make_uploader(tmp_path)
+        with patch.object(
+            uploader, "_run_remote_script", return_value="WRITABLE\n"
+        ) as run:
+            assert uploader.check_target_writable() == "writable"
+        script = run.call_args.args[0]
+        assert "/photos" in script
+        assert "/" in script
 
 
 class TestMonthlyLayout:

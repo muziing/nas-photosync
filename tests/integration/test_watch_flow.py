@@ -186,6 +186,11 @@ def integration_env(tmp_path, monkeypatch):
     monkeypatch.setattr(
         runtime_module.NASUploader, "test_connection", lambda self: True
     )
+    monkeypatch.setattr(
+        runtime_module.NASUploader,
+        "check_target_writable",
+        lambda self: "writable",
+    )
 
     def fake_upload_batch(self, files: list[UploadItem]):
         """模拟 NAS 上传：把文件复制到临时 NAS 目录"""

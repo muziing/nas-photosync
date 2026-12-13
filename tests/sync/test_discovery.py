@@ -101,6 +101,29 @@ class TestResolveMount:
         assert result is None
         assert pipeline.deps.detector.detect_camera_sd_card.call_count == 2
 
+    def test_multiple_camera_cards_warn_and_pick_first(self, tmp_path, caplog):
+        """同时存在多张相机卡时告警，仍处理路径排序第一张"""
+        import logging
+
+        pipeline = make_pipeline()
+        first = tmp_path / "first"
+        second = tmp_path / "second"
+        pipeline.deps.detector.detect_camera_sd_card.return_value = True
+
+        with (
+            patch(
+                "nas_photosync.sync.discovery.list_candidate_mounts",
+                return_value=[first, second],
+            ),
+            caplog.at_level(logging.WARNING),
+        ):
+            mount, result = pipeline._resolve_mount()
+
+        assert mount == first
+        assert result is None
+        assert "Multiple camera cards detected" in caplog.text
+        assert pipeline.deps.detector.detect_camera_sd_card.call_count == 2
+
     def test_no_candidates_in_udev_mode_is_silent(self):
         """udev 模式下没有候选卷时不响铃"""
         pipeline = make_pipeline()

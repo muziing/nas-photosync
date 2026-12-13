@@ -89,6 +89,8 @@
   "Sync finished and NAS PhotoSync ejected the SD card.\nTo keep the card mounted, set storage.eject_after_sync to \"never\", or pass --no-eject.": "同步结束，已由 NAS PhotoSync 自动卸载 SD 卡。\n如需保留卡片以便手动操作，请将配置 storage.eject_after_sync 设为 \"never\"，或运行时加 --no-eject。",
   "Sync photos from an SD card": "同步 SD 卡照片",
   "The NAS host key is missing from known_hosts": "known_hosts 中缺少 NAS 主机密钥",
+  "The source card changed during sync": "同步过程中源卡发生变化",
+  "Cannot write to the NAS target directory": "无法写入 NAS 目标目录",
   "Unregistered: %(n)d": "未登记: %(n)d",
   "Upload failed for %(n)d photo": "上传失败 %(n)d 张照片",
   "Upload failed for %(n)d photos": "上传失败 %(n)d 张照片",

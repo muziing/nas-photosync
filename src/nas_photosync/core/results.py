@@ -32,6 +32,10 @@ class SyncStatus(Enum):
     NAS_UNREACHABLE = "nas_unreachable"
     # known_hosts 中缺少主机密钥
     HOST_KEY_MISSING = "host_key_missing"
+    # NAS 目标目录不存在且父目录不可写，或目标目录不可写
+    TARGET_UNWRITABLE = "target_unwritable"
+    # 同步过程中源卡身份发生变化
+    SOURCE_CHANGED = "source_changed"
     # 部分或全部照片上传失败
     UPLOAD_FAILED = "upload_failed"
     # 未预期的异常

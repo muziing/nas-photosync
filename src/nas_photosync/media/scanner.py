@@ -7,13 +7,14 @@
 import hashlib
 import logging
 import os
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from nas_photosync.core.photo import PhotoFile
 from nas_photosync.media import exif
-from nas_photosync.media.formats import MEDIA_EXTENSIONS
+from nas_photosync.media.formats import AUXILIARY_EXTENSIONS, MEDIA_EXTENSIONS
 from nas_photosync.media.paths import find_casefold_child
 
 logger = logging.getLogger(__name__)
@@ -45,6 +46,8 @@ class PhotoScanner:
             max_depth: 从扫描根目录起最大递归层数
         """
         self.max_depth = max(0, int(max_depth))
+        # 单次扫描中遇到的非媒体扩展名计数；扫描结束时汇总告警。
+        self._unknown_extensions: Counter[str] = Counter()
 
     def scan_directory(self, directory: Path) -> list[PhotoFile]:
         """
@@ -68,8 +71,19 @@ class PhotoScanner:
             scan_root = dcim
 
         photos: list[PhotoFile] = []
+        self._unknown_extensions.clear()
         self._scan_dir(scan_root, photos, depth=0)
         photos.sort(key=lambda item: str(item.path))
+        if self._unknown_extensions:
+            summary = ", ".join(
+                f"{extension or '<none>'} x{count}"
+                for extension, count in self._unknown_extensions.most_common(8)
+            )
+            logger.warning(
+                "Ignored %s unsupported file(s) under the scan root: %s",
+                sum(self._unknown_extensions.values()),
+                summary,
+            )
         logger.info("Scan complete; found %s photos", len(photos))
         return photos
 
@@ -109,26 +123,30 @@ class PhotoScanner:
                         continue
 
                     ext = os.path.splitext(entry.name)[1].lower()
-                    if ext not in MEDIA_EXTENSIONS:
-                        continue
-
                     path = Path(entry.path)
                     try:
                         stat = entry.stat(follow_symlinks=False)
-                        if stat.st_size <= 0:
-                            continue
-                        photos.append(
-                            PhotoFile(
-                                path=path,
-                                filename=entry.name,
-                                size=stat.st_size,
-                                modification_time=stat.st_mtime,
-                                modification_time_ns=stat.st_mtime_ns,
-                            )
-                        )
-                        logger.debug("Found photo: %s", path)
                     except OSError as exc:
                         logger.error("Cannot read file %s: %s", path, exc)
+                        continue
+
+                    if ext not in MEDIA_EXTENSIONS:
+                        if ext not in AUXILIARY_EXTENSIONS and stat.st_size > 0:
+                            self._unknown_extensions[ext] += 1
+                        continue
+
+                    if stat.st_size <= 0:
+                        continue
+                    photos.append(
+                        PhotoFile(
+                            path=path,
+                            filename=entry.name,
+                            size=stat.st_size,
+                            modification_time=stat.st_mtime,
+                            modification_time_ns=stat.st_mtime_ns,
+                        )
+                    )
+                    logger.debug("Found photo: %s", path)
         except OSError as exc:
             logger.error("Cannot read directory %s: %s", directory, exc)
 

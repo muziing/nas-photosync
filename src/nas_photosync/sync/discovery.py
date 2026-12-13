@@ -90,18 +90,29 @@ def resolve_mount(
 
         if len(volume_candidates) > 1:
             logger.info(
-                "Multiple candidate volumes detected; detecting the first "
-                "camera card in order: %s",
+                "Multiple candidate volumes detected; checking all camera "
+                "cards in order: %s",
                 ", ".join(str(item) for item in volume_candidates),
             )
+
+        camera_cards: list[Path] = []
         for candidate in volume_candidates:
             if detector.detect_camera_sd_card(
                 candidate,
                 policy=effective_policy,
             ):
-                resolved_mount = candidate
-                already_detected = True
-                break
+                camera_cards.append(candidate)
+
+        if camera_cards:
+            resolved_mount = camera_cards[0]
+            already_detected = True
+            if len(camera_cards) > 1:
+                logger.warning(
+                    "Multiple camera cards detected: %s; processing only the "
+                    "first card in path order: %s",
+                    ", ".join(str(item) for item in camera_cards),
+                    resolved_mount,
+                )
 
         if resolved_mount is None:
             logger.info(

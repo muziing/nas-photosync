@@ -29,7 +29,11 @@ from nas_photosync.media.timezone import TimezoneResolver
 from nas_photosync.platforms.cardid import CardIdentity
 from nas_photosync.platforms.feedback import Feedback
 from nas_photosync.remote import SSHConfig
-from nas_photosync.remote.uploader import NASUploader
+from nas_photosync.remote.uploader import (
+    TARGET_UNWRITABLE,
+    TARGET_WRITABLE,
+    NASUploader,
+)
 from nas_photosync.storage.ledger_store import LedgerStore, ProcessedMetadata
 from nas_photosync.storage.manifest import ManifestStore
 from nas_photosync.sync.discovery import resolve_card_identity, resolve_mount
@@ -208,6 +212,10 @@ class SyncPipeline:
         if early_result is not None:
             return early_result
 
+        early_result = self._preflight_target()
+        if early_result is not None:
+            return early_result
+
         card = self._identify_card(mount)
         plan = self._build_plan(mount, card, photos)
 
@@ -236,7 +244,17 @@ class SyncPipeline:
         if early_result is not None:
             return early_result
 
-        return self._upload(new_photos)
+        early_result = self._check_card_before_upload(mount, card)
+        if early_result is not None:
+            return early_result
+
+        result = self._upload(new_photos)
+        if not self._same_card_identity(card, self._identify_card(mount)):
+            logger.warning(
+                "Source card identity changed after upload; uploaded files were "
+                "verified, but the card may have been removed or replaced"
+            )
+        return result
 
     def _preview_dry_run(self, plan: FastSkipPlan) -> None:
         """
@@ -360,6 +378,90 @@ class SyncPipeline:
         self._processed_metadata = self._store.processed_metadata()
         logger.info("Local ledger has processed %s hashes", len(self._processed))
         return None
+
+    def _preflight_target(self) -> SyncResult | None:
+        """
+        检查 NAS 目标目录是否可写
+
+        ``unknown`` 只记录警告并继续，避免受限 shell 或临时网络错误阻断
+        同步；远端明确不可写时在哈希前失败，不按良性疾病跳过处理。
+
+        Returns:
+            ``None`` 表示可以继续；否则返回失败结果
+        """
+        status = self.deps.uploader.check_target_writable()
+        if status == TARGET_UNWRITABLE:
+            logger.error(
+                "NAS target directory is not writable: %s",
+                self.deps.uploader.remote_path,
+            )
+            self.deps.feedback.play_failure()
+            return SyncResult(
+                status=SyncStatus.TARGET_UNWRITABLE,
+                message="Cannot write to the NAS target directory",
+            )
+        if status != TARGET_WRITABLE:
+            logger.warning(
+                "Could not determine whether the NAS target is writable: %s",
+                self.deps.uploader.remote_path,
+            )
+        return None
+
+    @staticmethod
+    def _same_card_identity(previous: CardIdentity, current: CardIdentity) -> bool:
+        """
+        比较同步前后的卡片身份
+
+        优先比较稳定卡标识；标识不可用时退化为容量和卷标比较。两者都无法
+        判断时按未变化处理，避免在无法识别卡片的文件系统上误报。
+
+        Args:
+            previous: 同步开始时的卡片身份
+            current: 再次识别得到的卡片身份
+
+        Returns:
+            ``True`` 表示卡片身份未变化
+        """
+        if previous.card_id:
+            # 之前能读到稳定卡标识，现在读不到通常意味着卡被拔出或替换；
+            # 按变化处理，宁可中止也不要在换卡后继续上传。
+            return previous.card_id == current.card_id
+        if previous.total_bytes is not None and current.total_bytes is not None:
+            return (
+                previous.total_bytes == current.total_bytes
+                and previous.label == current.label
+            )
+        return True
+
+    def _check_card_before_upload(
+        self,
+        mount_point: Path,
+        card: CardIdentity,
+    ) -> SyncResult | None:
+        """
+        上传前再次识别卡片，确认同步期间没有换卡
+
+        Args:
+            mount_point: 当前挂载点
+            card: 同步开始时的卡片身份
+
+        Returns:
+            ``None`` 表示卡片未变化；否则返回 ``SOURCE_CHANGED``
+        """
+        current_card = self._identify_card(mount_point)
+        if self._same_card_identity(card, current_card):
+            return None
+        logger.error(
+            "Source card identity changed before upload: %s -> %s",
+            card.card_id or "unknown",
+            current_card.card_id or "unknown",
+        )
+        self.deps.feedback.play_failure()
+        return SyncResult(
+            status=SyncStatus.SOURCE_CHANGED,
+            message="The source card changed during sync",
+            mount_point=self._detected_mount,
+        )
 
     def _identify_card(self, mount_point: Path) -> CardIdentity:
         """识别卡片并处理克隆卡/全量哈希提醒"""

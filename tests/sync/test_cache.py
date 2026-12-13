@@ -9,7 +9,13 @@ import pytest
 import nas_photosync.platforms.disk as disk_module
 import nas_photosync.sync.cache as cache_module
 from nas_photosync.media.scanner import PhotoFile
-from nas_photosync.sync.cache import CachedPhoto, LocalCache, StorageInfo
+from nas_photosync.sync.cache import (
+    CachedPhoto,
+    CacheResult,
+    LocalCache,
+    SourceChangedError,
+    StorageInfo,
+)
 
 
 class TestLocalCache:
@@ -204,6 +210,76 @@ class TestDurableCaching:
 
         assert not target.exists()
         assert not target.with_name(f"{target.name}.part").exists()
+
+    def test_source_size_change_before_copy_is_rejected(self, cache, source):
+        """复制前源文件大小与扫描快照不一致时拒绝复制"""
+        cache.create_session("session")
+        target = cache.session_dir / source.name
+
+        with pytest.raises(SourceChangedError, match="size changed"):
+            cache._copy_and_hash(
+                source,
+                target,
+                expected_size=source.stat().st_size + 1,
+            )
+
+        assert not target.exists()
+        assert not target.with_name(f"{target.name}.part").exists()
+
+    def test_source_mtime_change_during_copy_is_rejected(
+        self, cache, source, monkeypatch
+    ):
+        """复制过程中源文件 mtime 变化时拒绝该文件"""
+        cache.create_session("session")
+        target = cache.session_dir / source.name
+        original_stat = source.stat()
+
+        real_fsync = cache_module.os.fsync
+
+        def mutate_after_fsync(fd):
+            real_fsync(fd)
+            source.write_bytes(b"changed")
+            # 明确设置不同的 mtime，避免文件系统时间精度导致测试不稳定
+            import os
+
+            os.utime(
+                source,
+                ns=(
+                    original_stat.st_atime_ns,
+                    original_stat.st_mtime_ns + 1,
+                ),
+            )
+
+        monkeypatch.setattr(cache_module.os, "fsync", mutate_after_fsync)
+
+        with pytest.raises(SourceChangedError, match="during copy"):
+            cache._copy_and_hash(
+                source,
+                target,
+                expected_size=original_stat.st_size,
+                expected_mtime_ns=original_stat.st_mtime_ns,
+            )
+
+        assert not target.exists()
+        assert not target.with_name(f"{target.name}.part").exists()
+
+    def test_cache_photos_counts_source_changes(self, cache, source):
+        """cache_photos 将源文件变化计入 source_changed"""
+        cache.create_session("session")
+        photo = PhotoFile(
+            path=source,
+            filename=source.name,
+            size=source.stat().st_size + 1,
+            modification_time=source.stat().st_mtime,
+            modification_time_ns=source.stat().st_mtime_ns,
+        )
+
+        result = cache.cache_photos([photo])
+
+        assert isinstance(result, CacheResult)
+        assert result == []
+        assert result.source_changed == 1
+        assert result.failed == 0
 
     def test_fsync_failure_skips_photo(self, cache, source, monkeypatch):
         """fsync 失败时该照片不进入缓存结果"""
@@ -523,6 +599,8 @@ class TestCacheEdgeBranches:
         cached = cache.cache_photos([missing, good])
 
         assert [item.filename for item in cached] == ["good.JPG"]
+        assert cached.failed == 1
+        assert cached.source_changed == 0
 
     def test_storage_info_property_returns_none_before_check(self, cache_dir):
         """未调用 check_storage 时 storage_info 为 None"""

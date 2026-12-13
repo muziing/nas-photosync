@@ -65,6 +65,11 @@ CONFLICT_CANDIDATE_LIMIT = 100
 # 避免 host_id + run_id + 长文件名超过常见文件系统的 255 字节限制。
 TEMP_BASENAME_MAX_CHARS = 160
 
+# 上传目标目录可写性检查结果
+TARGET_WRITABLE = "writable"
+TARGET_UNWRITABLE = "unwritable"
+TARGET_UNKNOWN = "unknown"
+
 # 上传后校验模式
 VERIFY_MODES = frozenset({"off", "size", "hash", "sample"})
 
@@ -125,6 +130,10 @@ class UploadItem:
     remote_name: str
     size: int
     content_hash: str | None = None
+    # 上传开始时的本地文件快照；用于在放置最终文件前发现文件被修改。
+    # 旧调用方或测试可以不传，此时跳过复核。
+    expected_size: int | None = None
+    expected_mtime_ns: int | None = None
 
 
 @dataclass(frozen=True)
@@ -305,6 +314,39 @@ class NASUploader:
         except Exception as exc:
             logger.error("SSH connection test failed: %s", exc)
             return False
+
+    def check_target_writable(self) -> str:
+        """
+        检查 NAS 照片目标目录是否可写
+
+        目标目录已存在时检查其自身权限；不存在时检查父目录权限，因为上传器
+        会用 ``mkdir -p`` 创建目标目录。只在远端明确返回不可写时报告
+        ``unwritable``；命令执行失败返回 ``unknown``，由调用方决定是否继续。
+
+        Returns:
+            ``writable`` / ``unwritable`` / ``unknown``
+        """
+        root = shlex.quote(self.remote_path)
+        parent_path = posixpath.dirname(self.remote_path.rstrip("/")) or "/"
+        parent = shlex.quote(parent_path)
+        script = (
+            f"if [ -d {root} ]; then\n"
+            f"  if [ -w {root} ]; then echo WRITABLE; else echo UNWRITABLE; fi\n"
+            f"elif [ -d {parent} ]; then\n"
+            f"  if [ -w {parent} ]; then echo WRITABLE; else echo UNWRITABLE; fi\n"
+            "else echo UNWRITABLE; fi\n"
+        )
+        output = self._run_remote_script(script, REMOTE_EXISTS_TIMEOUT_SECONDS)
+        if output is None:
+            return TARGET_UNKNOWN
+        lines = [line.strip() for line in output.splitlines() if line.strip()]
+        if not lines:
+            return TARGET_UNKNOWN
+        if lines[-1] == "WRITABLE":
+            return TARGET_WRITABLE
+        if lines[-1] == "UNWRITABLE":
+            return TARGET_UNWRITABLE
+        return TARGET_UNKNOWN
 
     def _ensure_remote_dir(self, remote_dir: str) -> bool:
         """确保远程目录存在"""
@@ -879,6 +921,50 @@ class NASUploader:
             self._discard_temp(temp_path)
         return outcome
 
+    @staticmethod
+    def _local_snapshot(local_path: Path) -> tuple[int, int | None]:
+        """
+        读取本地文件上传前快照
+
+        Args:
+            local_path: 本地文件路径
+
+        Returns:
+            ``(size, mtime_ns)``；文件不可读时返回 ``(0, None)``
+        """
+        try:
+            stat = local_path.stat()
+        except OSError:
+            return 0, None
+        return stat.st_size, stat.st_mtime_ns
+
+    @staticmethod
+    def _local_file_changed(item: UploadItem) -> bool:
+        """
+        判断本地待上传文件是否在上传期间发生变化
+
+        Args:
+            item: 待上传文件
+
+        Returns:
+            ``True`` 表示文件大小/mtime 变化或无法读取；没有快照时返回
+            ``False``，保持旧调用方兼容
+        """
+        if item.expected_size is None and item.expected_mtime_ns is None:
+            return False
+        try:
+            stat = item.local_path.stat()
+        except OSError:
+            return True
+        if item.expected_size is not None and stat.st_size != item.expected_size:
+            return True
+        if (
+            item.expected_mtime_ns is not None
+            and stat.st_mtime_ns != item.expected_mtime_ns
+        ):
+            return True
+        return False
+
     def _finalize_item(self, item: UploadItem, temp_path: str) -> UploadOutcome:
         """
         校验临时文件并放到不覆盖的最终路径
@@ -890,6 +976,14 @@ class NASUploader:
         Returns:
             结构化上传结果
         """
+        if self._local_file_changed(item):
+            return UploadOutcome(
+                item=item,
+                remote_name=item.remote_name,
+                success=False,
+                error="Local file changed during upload",
+            )
+
         verified, kind, error = self._verify_temp(item, temp_path)
         if not verified:
             return UploadOutcome(
@@ -1205,14 +1299,13 @@ class NASUploader:
         Returns:
             ``(是否成功, 错误信息)``
         """
-        try:
-            size = local_path.stat().st_size
-        except OSError:
-            size = 0
+        size, mtime_ns = self._local_snapshot(local_path)
         item = UploadItem(
             local_path=local_path,
             remote_name=remote_filename,
             size=size,
+            expected_size=size,
+            expected_mtime_ns=mtime_ns,
         )
         outcome = self._upload_one_item(item)
         return outcome.success, outcome.error
@@ -1245,15 +1338,14 @@ class NASUploader:
                 items.append(entry)
                 continue
             local_path, remote_name = entry
-            try:
-                size = local_path.stat().st_size
-            except OSError:
-                size = 0
+            size, mtime_ns = NASUploader._local_snapshot(local_path)
             items.append(
                 UploadItem(
                     local_path=local_path,
                     remote_name=remote_name,
                     size=size,
+                    expected_size=size,
+                    expected_mtime_ns=mtime_ns,
                 )
             )
         return items
@@ -1453,17 +1545,20 @@ class NASUploader:
         if planned_callback is not None:
             planned_callback([(task.photo, task.remote_name) for task in tasks])
 
-        outcomes = self.upload_files_batch_detailed(
-            [
+        upload_items: list[UploadItem] = []
+        for task in tasks:
+            size, mtime_ns = self._local_snapshot(task.local_path)
+            upload_items.append(
                 UploadItem(
                     local_path=task.local_path,
                     remote_name=task.remote_name,
-                    size=task.photo.size,
+                    size=size,
                     content_hash=task.photo.content_hash,
+                    expected_size=size,
+                    expected_mtime_ns=mtime_ns,
                 )
-                for task in tasks
-            ]
-        )
+            )
+        outcomes = self.upload_files_batch_detailed(upload_items)
 
         results: list[UploadResult] = []
         for task, outcome in zip(tasks, outcomes, strict=True):

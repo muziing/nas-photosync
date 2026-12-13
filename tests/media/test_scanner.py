@@ -68,6 +68,24 @@ class TestPhotoScanner:
 
         assert [item.filename for item in photos] == ["DSC_0001.CR2", "IMG_0001.JPG"]
 
+    def test_scan_warns_about_unknown_files(self, tmp_path, caplog):
+        """未知扩展名文件汇总告警，辅助文件不告警"""
+        dcim = tmp_path / "DCIM" / "100CANON"
+        dcim.mkdir(parents=True)
+        (dcim / "DSC_0001.JPG").write_bytes(b"jpg")
+        (dcim / "CLIP_0001.MOV").write_bytes(b"video")
+        (dcim / "notes.txt").write_text("note", encoding="utf-8")
+        (dcim / "M01.DAT").write_bytes(b"aux")
+
+        with caplog.at_level("WARNING"):
+            photos = PhotoScanner().scan_directory(tmp_path)
+
+        assert [item.filename for item in photos] == ["DSC_0001.JPG"]
+        assert "Ignored 2 unsupported file(s)" in caplog.text
+        assert ".mov x1" in caplog.text
+        assert ".txt x1" in caplog.text
+        assert ".dat" not in caplog.text
+
     def test_scan_raw_files_by_default(self, tmp_path):
         """默认扫描 JPG + RAW"""
         dcim = tmp_path / "DCIM" / "100NZ502"
