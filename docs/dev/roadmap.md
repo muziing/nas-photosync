@@ -54,18 +54,21 @@
 
 ### P1：可靠性与可运维性
 
+2026-12-13 进展：多主机临时文件隔离、冲突复用强制哈希、目标目录可写预检、
+多卡/未知文件告警、源卡中途变化检测和只读契约已实现；跨主机锁仍属 P2。
+
 | 项目 | 优化 | 借鉴 |
 |---|---|---|
 | 二次读卡 | staging 复制时内联哈希，上传复用 | SD Offload |
-| 源卡中途变化 | 同步前后校验卡身份/文件 mtime+size | SD Offload、Bitmatch、ingesto |
-| 预检不足 | 空卡、两卡同目标、目标不可写、未知文件告警 | ingesto、dropbay |
+| 源卡中途变化 | 已实现：扫描快照 + staging 前后 stat + 上传放置前复核 + 卡片身份复核 | SD Offload、Bitmatch、ingesto |
+| 预检不足 | 已实现目标可写、多卡告警、未知文件告警；空卡保持 `NO_PHOTOS` | ingesto、dropbay |
 | staging 清理 | 只在 verify 后清理；`cache_min_free_gb`、保留天数；local 直达不 staging | SD Offload、piclift |
 | 机器可读输出 | `sync --json` / `status --json`（保留） | ingesto、Bitmatch |
 | 无头通知 | `notify_command` 或 webhook（ntfy/HA/Discord） | dropbay、ingesto |
 | 审计成本 | `--media photos|videos`、`--since`、`--max-size` | restic、Bitmatch |
 | 假配置 | `parallel_uploads` 要么实现，要么删除 | — |
-| 只读契约 | 加“不写卡”测试/文档 | ingesto、Alpha |
-| 批量上传冲突 | 统一冲突策略 | SD Offload、Bitmatch |
+| 只读契约 | 已实现：只读契约测试 + 用户文档 | ingesto、Alpha |
+| 批量上传冲突 | 已实现：临时文件按主机隔离，冲突复用强制哈希；跨主机锁仍待 P2 | SD Offload、Bitmatch |
 
 ### P2：可选/后续
 
