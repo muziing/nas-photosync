@@ -6,7 +6,7 @@
 
 [简体中文](README.md) | **English**
 
-> **Status: early 0.3.0 release.** Verified on real Linux and Windows machines;
+> **Status: early 0.3.1 release.** Verified on real Linux and Windows machines;
 > configuration fields and the command line may still change before the stable
 > release.
 
