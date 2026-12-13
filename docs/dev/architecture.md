@@ -85,6 +85,7 @@ src/nas_photosync/
 │   ├── notify.py               # 桌面通知后端
 │   ├── feedback.py             # 声音与通知组合门面
 │   ├── locking.py              # 操作锁（接收锁文件 Path）
+│   ├── fs.py                   # 文件/目录 fsync 与原子替换
 │   ├── disk.py                 # SSD/介质类型检测
 │   ├── cardid.py               # 卡片稳定标识
 │   └── mounts.py               # 候选挂载点枚举
