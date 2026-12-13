@@ -452,5 +452,5 @@ class LocalBackend:
             with open(path, "rb") as handle:
                 for chunk in iter(lambda: handle.read(1024 * 1024), b""):
                     digest.update(chunk)
-            hashes[str(relative)] = digest.hexdigest()
+            hashes[relative.as_posix()] = digest.hexdigest()
         return hashes
