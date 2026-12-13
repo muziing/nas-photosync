@@ -34,6 +34,9 @@ class TestConfig:
         assert config.ledger["remote_path"] == "/volume1/.nas-photosync/ledger"
         assert config.audit["nice"] == 19
         assert config.audit["ionice_class"] == 3
+        assert config.upload["verify"]["mode"] == "size"
+        assert config.upload["remote_fsync"] == "auto"
+        assert config.fast_skip["known"] == "auto"
         assert config.watch["poll_interval_sec"] == 1.0
         assert config.watch["settle_sec"] == 2.0
         assert config.watch["timeout_sec"] == 0
@@ -232,6 +235,57 @@ class TestConfig:
         assert config.fast_skip_known == "auto"
         assert config.verify_sample == 50
         assert config.full_hash_interval_days == 0
+        assert config.fast_skip["known"] == "auto"
+
+    def test_upload_verify_defaults(self, tmp_path):
+        """上传后校验默认配置"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        assert config.upload_verify_mode == "size"
+        assert config.upload_verify_sample_percent == 10
+        assert config.upload_remote_fsync == "auto"
+        assert config.upload["verify"]["mode"] == "size"
+
+    def test_upload_verify_reads_values(self, tmp_path):
+        """上传后校验读取并规范化配置值"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        config._config["upload"]["verify"]["mode"] = " HASH "
+        config._config["upload"]["verify"]["sample_percent"] = 50
+        config._config["upload"]["remote_fsync"] = "OFF"
+
+        assert config.upload_verify_mode == "hash"
+        assert config.upload_verify_sample_percent == 50
+        assert config.upload_remote_fsync == "off"
+
+    def test_upload_verify_invalid_values_fall_back(self, tmp_path):
+        """非法上传校验配置回退默认值"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        config._config["upload"]["verify"]["mode"] = "checksum"
+        config._config["upload"]["verify"]["sample_percent"] = 101
+        config._config["upload"]["remote_fsync"] = "sometimes"
+
+        assert config.upload_verify_mode == "size"
+        assert config.upload_verify_sample_percent == 10
+        assert config.upload_remote_fsync == "auto"
+
+    def test_upload_verify_off_yaml_boolean(self, tmp_path):
+        """YAML 把未加引号的 off 解析为布尔值时仍按 off 处理"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        config._config["upload"]["verify"]["mode"] = False
+        assert config.upload_verify_mode == "off"
+
+    def test_upload_section_not_mapping(self, tmp_path):
+        """upload 不是映射时按空配置处理"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        config._config["upload"] = "invalid"
+        assert config.upload == {}
+        assert config.upload_verify_mode == "size"
+
+    def test_fast_skip_section_not_mapping(self, tmp_path):
+        """fast_skip 不是映射时按空配置处理"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        config._config["fast_skip"] = "invalid"
+        assert config.fast_skip == {}
+        assert config.fast_skip_known == "auto"
 
     def test_manifest_path_defaults_to_cache_sibling(self, tmp_path):
         """未配置 manifest_path 时使用 cache.db 同目录"""
@@ -248,9 +302,20 @@ class TestConfig:
     def test_fast_skip_invalid_values_fall_back(self, tmp_path):
         """非法快速跳过配置回退默认值"""
         config = Config(config_path=str(tmp_path / "config.yaml"))
-        config._config["performance"]["fast_skip_known"] = "sometimes"
-        config._config["performance"]["verify_sample"] = -1
-        config._config["performance"]["full_hash_interval_days"] = "soon"
+        config._config["fast_skip"]["known"] = "sometimes"
+        config._config["fast_skip"]["verify_sample"] = -1
+        config._config["fast_skip"]["full_hash_interval_days"] = "soon"
+
+        assert config.fast_skip_known == "auto"
+        assert config.verify_sample == 50
+        assert config.full_hash_interval_days == 0
+
+    def test_old_performance_fast_skip_fields_are_ignored(self, tmp_path):
+        """旧 performance 下的快速跳过字段不再读取"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        config._config["performance"]["fast_skip_known"] = "off"
+        config._config["performance"]["verify_sample"] = 7
+        config._config["performance"]["full_hash_interval_days"] = 3
 
         assert config.fast_skip_known == "auto"
         assert config.verify_sample == 50

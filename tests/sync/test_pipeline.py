@@ -23,6 +23,7 @@ from nas_photosync.platforms.cardid import CardIdentity
 from nas_photosync.remote.uploader import UploadResult
 from nas_photosync.storage.ledger_store import LedgerStore
 from nas_photosync.storage.manifest import CardRecord, ManifestEntry, ManifestStore
+from nas_photosync.sync.batch import BatchStats
 from nas_photosync.sync.cache import CachedPhoto
 from nas_photosync.sync.fastskip import normalize_relpath
 
@@ -52,6 +53,8 @@ def make_result(photo: PhotoFile, success: bool = True) -> UploadResult:
         photo_time=datetime(2026, 12, 1, 17, 12, 30),
         taken_at=datetime(2026, 12, 1, 9, 12, 30, tzinfo=UTC),
         time_source="exif",
+        verified=True,
+        verification="none",
     )
 
 
@@ -255,7 +258,7 @@ class TestRun:
     def test_run_uses_l0_manifest_match(self, mock_config, tmp_path):
         """L0 命中时不计算候选照片哈希"""
         card_root, _ = self._prepare_fast_skip_card(mock_config, tmp_path)
-        mock_config._config["performance"]["verify_sample"] = 0
+        mock_config._config["fast_skip"]["verify_sample"] = 0
         patches = self._patch_common(mock_config)
         with (
             patches[0],
@@ -350,7 +353,7 @@ class TestRun:
         )
         manifest.close()
 
-        mock_config._config["performance"]["verify_sample"] = 0
+        mock_config._config["fast_skip"]["verify_sample"] = 0
         patches = self._patch_common(mock_config)
         with (
             patches[0],
@@ -444,7 +447,7 @@ class TestRun:
     def test_run_fast_skip_off_forces_candidate_hash(self, mock_config, tmp_path):
         """配置 fast_skip_known=off 时忽略 L0 并哈希所有照片"""
         card_root, content_hash = self._prepare_fast_skip_card(mock_config, tmp_path)
-        mock_config._config["performance"]["fast_skip_known"] = "off"
+        mock_config._config["fast_skip"]["known"] = "off"
         patches = self._patch_common(mock_config)
 
         def fake_hash(photos):
@@ -1223,10 +1226,16 @@ class TestRunResults:
         self, mock_config, tmp_path
     ):
         """本地缓存模式上传成功后清理会话"""
-        result, cache = self._run_with_local_cache(mock_config, tmp_path, (2, 0))
+        result, cache = self._run_with_local_cache(
+            mock_config,
+            tmp_path,
+            BatchStats(success=2, failed=0, verified=1, size_only=1),
+        )
 
         assert result.status is SyncStatus.SUCCESS
         assert result.uploaded == 2
+        assert result.verified == 1
+        assert result.size_only == 1
         cache.cache_photos.assert_called_once()
         cache.cleanup.assert_called()
 
@@ -1235,7 +1244,11 @@ class TestRunResults:
     ):
         """本地缓存模式上传失败时保留会话目录"""
         with caplog.at_level(logging.INFO):
-            result, cache = self._run_with_local_cache(mock_config, tmp_path, (1, 1))
+            result, cache = self._run_with_local_cache(
+                mock_config,
+                tmp_path,
+                BatchStats(success=1, failed=1, verified=1, size_only=0),
+            )
 
         assert result.status is SyncStatus.UPLOAD_FAILED
         assert result.failed == 1

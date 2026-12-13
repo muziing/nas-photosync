@@ -113,7 +113,7 @@ src/nas_photosync/
 │
 ├── remote/                     # 远程传输
 │   ├── __init__.py             # RemoteBackend / SSHConfig / SSHBackend / LocalBackend
-│   └── uploader.py             # NASUploader（接收 SSHConfig）
+│   └── uploader.py             # NASUploader（SSHConfig、不覆盖改名、上传后校验）
 │
 └── sync/                       # 同步编排
     ├── pipeline.py             # SyncRequest / SyncDeps / SyncPipeline
@@ -127,7 +127,7 @@ src/nas_photosync/
     ├── fastskip.py             # 快速跳过分类主流程
     ├── fastskip_models.py      # 快速跳过模型、阈值与路径工具
     ├── fastskip_health.py      # mtime/大小/EXIF 健康检查
-    └── cache.py                # 本地 SSD 缓存
+    └── cache.py                # 本地 SSD 缓存（.part + fsync + 二次哈希）
 ```
 
 ---

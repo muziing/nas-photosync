@@ -67,6 +67,8 @@ def upload_photos(
 
     success_count = 0
     fail_count = 0
+    verified_count = 0
+    size_only_count = 0
     cache: LocalCache | None = None
 
     # 账本拉取已经验证了 SSH 连接，这里再测一次以便尽早失败
@@ -128,7 +130,7 @@ def upload_photos(
                 logger.info("Reading EXIF from the local SSD...")
                 local_photos = scanner.read_exif_from_photos(local_photos)
 
-                batch_success, batch_fail = _process_batch(
+                batch_stats = _process_batch(
                     local_photos,
                     uploader,
                     renamer,
@@ -138,10 +140,12 @@ def upload_photos(
                     host_id,
                     parallel_uploads,
                 )
-                success_count += batch_success
-                fail_count += batch_fail
+                success_count += batch_stats.success
+                fail_count += batch_stats.failed
+                verified_count += batch_stats.verified
+                size_only_count += batch_stats.size_only
 
-                if cleanup_on_success and batch_fail == 0:
+                if cleanup_on_success and batch_stats.failed == 0:
                     cache.cleanup()
                 else:
                     logger.info("Keeping cache directory: %s", cache.session_dir)
@@ -149,7 +153,7 @@ def upload_photos(
             logger.info("Direct upload mode (no local cache)")
             logger.info("Reading photo EXIF (on the SD card)...")
             new_photos = scanner.read_exif_from_photos(new_photos)
-            success_count, fail_count = _process_batch(
+            batch_stats = _process_batch(
                 new_photos,
                 uploader,
                 renamer,
@@ -159,6 +163,10 @@ def upload_photos(
                 host_id,
                 parallel_uploads,
             )
+            success_count = batch_stats.success
+            fail_count = batch_stats.failed
+            verified_count = batch_stats.verified
+            size_only_count = batch_stats.size_only
     finally:
         if (
             cache is not None
@@ -169,7 +177,15 @@ def upload_photos(
             cache.cleanup()
 
     logger.info("=" * 60)
-    logger.info("Upload complete: %s succeeded, %s failed", success_count, fail_count)
+    logger.info(
+        "Upload complete: %s succeeded (hash-verified=%s, size-only=%s), "
+        "%s failed; verify mode=%s",
+        success_count,
+        verified_count,
+        size_only_count,
+        fail_count,
+        uploader.verify_mode,
+    )
     logger.info("=" * 60)
 
     if fail_count == 0:
@@ -179,6 +195,9 @@ def upload_photos(
             uploaded=success_count,
             message="Sync complete",
             mount_point=detected_mount,
+            verified=verified_count,
+            size_only=size_only_count,
+            verification_mode=uploader.verify_mode,
         )
 
     feedback.play_failure()
@@ -188,4 +207,7 @@ def upload_photos(
         failed=fail_count,
         message=f"Upload failed for {fail_count} photos",
         mount_point=detected_mount,
+        verified=verified_count,
+        size_only=size_only_count,
+        verification_mode=uploader.verify_mode,
     )

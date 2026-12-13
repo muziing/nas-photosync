@@ -63,6 +63,16 @@ timezone: "Asia/Shanghai"
 - 没有显式校验的字段会按代码逻辑使用；
 - 修改配置后不需要重新安装，下一次运行即生效。
 
+**0.1.x 配置迁移**：快速跳过相关字段已从 `performance` 移到 `fast_skip`：
+
+| 旧字段 | 新字段 |
+|---|---|
+| `performance.fast_skip_known` | `fast_skip.known` |
+| `performance.verify_sample` | `fast_skip.verify_sample` |
+| `performance.full_hash_interval_days` | `fast_skip.full_hash_interval_days` |
+
+旧字段不再读取；如果没有自定义过这些值，删除旧字段即可。
+
 ---
 
 ## 4. 必改与常用字段
@@ -202,7 +212,7 @@ GPS 坐标只在内存中使用，不写入账本和日志。
 
 ## 6. 性能与高级字段
 
-### 6.1 `performance`：缓存与快速跳过
+### 6.1 `performance`：本地缓存与性能
 
 | 字段 | 默认值 | 说明 |
 |---|---|---|
@@ -211,22 +221,56 @@ GPS 坐标只在内存中使用，不写入账本和日志。
 | `performance.max_cache_size_gb` | `20` | 本地缓存上限，超出时自动分批 |
 | `performance.parallel_uploads` | `4` | 保留字段；当前 SFTP 批量模式忽略，保持默认即可 |
 | `performance.cleanup_on_success` | `true` | 上传成功后清理本次缓存 |
-| `performance.fast_skip_known` | `auto` | `auto` 启用快速跳过，`off` 关闭 |
-| `performance.verify_sample` | `50` | 每次滚动校验的 trusted 照片数量 |
-| `performance.full_hash_interval_days` | `0` | 超过多少天未全量哈希时提醒；0 表示关闭 |
 
 说明：
 
 - 本地缓存只是加速手段；上传失败时会保留缓存，便于重试；
-- 关闭 `use_local_cache` 后会直接从 SD 卡读取并上传，速度通常更慢；
-- `fast_skip_known: "off"` 等价于每次都走完整 SHA-256；
-- `verify_sample` 只影响滚动校验数量，不改变账本语义；
+- 关闭 `use_local_cache` 后会直接从 SD 卡读取并上传，速度通常更慢。
+
+### 6.2 `fast_skip`：快速跳过与源卡滚动校验
+
+| 字段 | 默认值 | 说明 |
+|---|---|---|
+| `fast_skip.known` | `auto` | `auto` 启用快速跳过，`off` 关闭 |
+| `fast_skip.verify_sample` | `50` | 每次滚动校验的 trusted 照片数量 |
+| `fast_skip.full_hash_interval_days` | `0` | 超过多少天未全量哈希时提醒；0 表示关闭 |
+
+说明：
+
+- `known: "off"` 等价于每次都走完整 SHA-256；
+- `verify_sample` 只影响源卡滚动校验数量，不改变账本语义；
 - `full_hash_interval_days` 只是提醒，不会自动触发全量哈希。
 
 快速跳过的原理和边界见
 [`../dev/design/fast-skip-design.md`](../dev/design/fast-skip-design.md)。
 
-### 6.2 `ledger`：NAS 账本
+### 6.3 `upload`：上传安全与校验
+
+| 字段 | 默认值 | 取值 | 说明 |
+|---|---|---|---|
+| `upload.verify.mode` | `size` | `off` / `size` / `hash` / `sample` | 上传后校验方式 |
+| `upload.verify.sample_percent` | `10` | 0–100 | `sample` 模式下执行哈希校验的百分比 |
+| `upload.remote_fsync` | `auto` | `auto` / `off` | 是否尝试在远端执行 `sync -f` |
+
+校验方式：
+
+| 取值 | 行为 | 成本 |
+|---|---|---|
+| `off` | 只看传输命令退出码 | 最低 |
+| `size` | 比较远端文件大小（默认） | 低 |
+| `hash` | 在 NAS 上计算 SHA-256 并与内容哈希比较 | 最高 |
+| `sample` | 全部比较大小，按比例做哈希 | 中 |
+
+说明：
+
+- 校验在临时文件改名前完成；校验不通过不会生成最终文件，也不会写 `uploaded` 事件；
+- `hash` 依赖 NAS 端的 `sha256sum`，大视频会明显增加 NAS 的 I/O 和耗时；
+- `sample` 使用内容哈希做确定性抽样，同一文件重试时抽中结果一致；
+- `remote_fsync: auto` 会尝试 `sync -f`，NAS 不支持时自动忽略，不影响同步；
+- 最终文件已存在时不会覆盖；内容一致时复用，内容不同时生成带内容哈希后缀
+  的新文件名。详见 [`../dev/design/upload-safety-design.md`](../dev/design/upload-safety-design.md)。
+
+### 6.4 `ledger`：NAS 账本
 
 | 字段 | 默认值 | 说明 |
 |---|---|---|
@@ -247,7 +291,7 @@ GPS 坐标只在内存中使用，不写入账本和日志。
 
 账本语义和恢复方法见 [`ledger-and-recovery.md`](ledger-and-recovery.md)。
 
-### 6.3 `database`：本地 SQLite 缓存
+### 6.5 `database`：本地 SQLite 缓存
 
 | 字段 | 默认值 | 说明 |
 |---|---|---|
@@ -260,7 +304,7 @@ GPS 坐标只在内存中使用，不写入账本和日志。
 - 卡片清单用于快速跳过；删除后下次插入会重新全量哈希一次；
 - 自定义 `database.path` 时，清单默认也跟着放到同目录。
 
-### 6.4 `audit`：NAS 端审计
+### 6.6 `audit`：NAS 端审计
 
 | 字段 | 默认值 | 说明 |
 |---|---|---|
@@ -329,15 +373,23 @@ notifications:
 
 timezone: "Asia/Shanghai"
 
+upload:
+  verify:
+    mode: "size"
+    sample_percent: 10
+  remote_fsync: "auto"
+
+fast_skip:
+  known: "auto"
+  verify_sample: 50
+  full_hash_interval_days: 0
+
 performance:
   use_local_cache: true
   cache_dir: "~/.cache/nas-photosync"
   max_cache_size_gb: 20
   parallel_uploads: 4
   cleanup_on_success: true
-  fast_skip_known: "auto"
-  verify_sample: 50
-  full_hash_interval_days: 0
 
 audit:
   nice: 19
@@ -397,8 +449,8 @@ performance:
 ### 关闭快速跳过
 
 ```yaml
-performance:
-  fast_skip_known: "off"
+fast_skip:
+  known: "off"
 ```
 
 这样每次都会计算完整 SHA-256，速度更慢但校验更严格。

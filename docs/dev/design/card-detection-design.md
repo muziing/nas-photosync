@@ -602,15 +602,17 @@ notifications:
 
 timezone: "Asia/Shanghai"
 
+fast_skip:
+  known: "auto"
+  verify_sample: 50
+  full_hash_interval_days: 0
+
 performance:
   use_local_cache: true
   cache_dir: "~/.cache/nas-photosync"
   max_cache_size_gb: 20
   parallel_uploads: 4
   cleanup_on_success: true
-  fast_skip_known: "auto"
-  verify_sample: 50
-  full_hash_interval_days: 0
 
 audit:
   nice: 19

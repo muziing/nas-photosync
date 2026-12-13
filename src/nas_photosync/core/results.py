@@ -51,6 +51,9 @@ class SyncResult:
         status: 结果状态
         uploaded: 成功上传的照片数量
         failed: 上传失败的照片数量
+        verified: 通过 SHA-256 校验的照片数量
+        size_only: 仅通过大小校验的照片数量
+        verification_mode: 本次上传使用的校验模式
         message: 便于日志或用户阅读的说明（英文诊断信息）
         mount_point: 本次处理的挂载点；未识别到相机卡时为 ``None``
         device: 相关设备名；仅 ``mount_not_found`` 等少数状态使用
@@ -61,6 +64,9 @@ class SyncResult:
     status: SyncStatus
     uploaded: int = 0
     failed: int = 0
+    verified: int = 0
+    size_only: int = 0
+    verification_mode: str = "off"
     message: str = ""
     mount_point: Path | None = None
     device: str | None = None

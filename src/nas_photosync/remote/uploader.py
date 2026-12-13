@@ -616,7 +616,7 @@ class NASUploader:
             final_path = posixpath.join(self.remote_path, candidate)
             status, place_error = self._try_place_no_overwrite(temp_path, final_path)
             if status == "new":
-                logger.info("Uploaded: %s", candidate)
+                logger.info("Uploaded: %s (verify=%s)", candidate, kind)
                 return UploadOutcome(
                     item=item,
                     remote_name=candidate,

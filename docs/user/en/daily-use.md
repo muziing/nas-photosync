@@ -63,7 +63,7 @@ After a sync:
 
 ## 3. Fast skip
 
-With the default `performance.fast_skip_known: auto`, the local card manifest is
+With the default `fast_skip.known: auto`, the local card manifest is
 used to skip processed photos, avoiding a full read of the SD card every time.
 
 Three things users should know:
@@ -87,8 +87,8 @@ nasphotosync sync --no-fast-path
 nasphotosync sync --verify-sample 200
 
 # Disable fast skip (configuration, persists)
-# performance:
-#   fast_skip_known: "off"
+# fast_skip:
+#   known: "off"
 ```
 
 Recommendations:
@@ -132,6 +132,28 @@ performance:
 
 Photos are then read from the SD card and uploaded directly: usually slower, but
 it uses less local disk.
+
+### 4.1 Post-upload verification
+
+The default is `upload.verify.mode: size`:
+
+- after uploading to a temporary file on the NAS, the remote size is compared;
+- only a verified file is renamed to its final name and written to the ledger;
+- a failed verification leaves no final file and writes no `uploaded` event;
+  the next run retries.
+
+For a stronger guarantee, use `hash`:
+
+```yaml
+upload:
+  verify:
+    mode: hash
+```
+
+`hash` runs SHA-256 on every file on the NAS and adds noticeable I/O for large
+videos. `sample` compares size for all files and hashes a deterministic
+percentage, which is a middle ground. See section 6.3 of
+[`configuration.md`](configuration.md) for all values.
 
 ---
 

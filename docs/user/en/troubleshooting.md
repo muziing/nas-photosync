@@ -206,6 +206,16 @@ Never work around host key problems by disabling `strict_host_key_checking`.
 The local cache is kept after a failed upload by default, to help the retry. Do
 not rush to delete the cache or the ledger.
 
+If the log reports a size mismatch, hash mismatch, or an inability to compute a
+remote SHA-256:
+
+- a file that failed verification is not renamed and not written to the ledger;
+  simply run the sync again;
+- check NAS free space, disk health, network stability and
+  `upload.verify.mode`;
+- if only `hash` fails while `size` works, the NAS may lack `sha256sum` or the
+  hash timed out; temporarily switch to `size` and inspect the log.
+
 If the log reports a ledger push failure, the events stay in the local `outbox`
 and are retried next time.
 
