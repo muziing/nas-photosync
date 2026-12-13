@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 import nas_photosync.platforms.disk as disk_module
+import nas_photosync.sync.cache as cache_module
 from nas_photosync.media.scanner import PhotoFile
 from nas_photosync.sync.cache import CachedPhoto, LocalCache, StorageInfo
 
@@ -133,6 +134,106 @@ class TestLocalCache:
         # GPS 坐标应该被保留
         assert cached.gps_latitude == 39.9042
         assert cached.gps_longitude == 116.4074
+
+
+class TestDurableCaching:
+    """本地缓存落盘与二次校验测试"""
+
+    @pytest.fixture
+    def cache(self, tmp_path):
+        """创建不检查 SSD 的缓存实例"""
+        return LocalCache(
+            str(tmp_path / "cache"), max_cache_size_gb=10.0, check_ssd=False
+        )
+
+    @pytest.fixture
+    def source(self, tmp_path):
+        """创建源文件"""
+        path = tmp_path / "DSC_0001.JPG"
+        path.write_bytes(b"durable-photo-data" * 100)
+        return path
+
+    def test_cached_file_has_no_part_leftover(self, cache, source, tmp_path):
+        """成功复制后不留下 .part 临时文件"""
+        cache.create_session("session")
+        target = cache.session_dir / source.name
+
+        content_hash = cache._copy_and_hash(source, target)
+
+        assert target.exists()
+        assert not target.with_name(f"{target.name}.part").exists()
+        assert len(content_hash) == 64
+
+    def test_fsync_happens_before_atomic_replace(self, cache, source, monkeypatch):
+        """文件 fsync 必须发生在原子替换之前"""
+        cache.create_session("session")
+        target = cache.session_dir / source.name
+        order: list[str] = []
+
+        from nas_photosync.platforms import fs
+
+        real_replace = fs.atomic_replace
+
+        def tracking_fsync(fd):
+            order.append("fsync")
+
+        def tracking_replace(src, dst):
+            order.append("replace")
+            real_replace(src, dst)
+
+        monkeypatch.setattr(cache_module.os, "fsync", tracking_fsync)
+        monkeypatch.setattr(cache_module.fs, "atomic_replace", tracking_replace)
+
+        cache._copy_and_hash(source, target)
+
+        # 文件 fsync → 原子替换 → 目录 fsync
+        assert order == ["fsync", "replace", "fsync"]
+
+    def test_corrupted_cache_copy_is_rejected(self, cache, source, monkeypatch):
+        """二次校验失败时删除临时文件且不生成最终文件"""
+        cache.create_session("session")
+        target = cache.session_dir / source.name
+        monkeypatch.setattr(cache_module, "_hash_file", lambda path, chunk_size: "bad")
+
+        with pytest.raises(OSError, match="SHA-256 mismatch"):
+            cache._copy_and_hash(source, target)
+
+        assert not target.exists()
+        assert not target.with_name(f"{target.name}.part").exists()
+
+    def test_fsync_failure_skips_photo(self, cache, source, monkeypatch):
+        """fsync 失败时该照片不进入缓存结果"""
+        cache.create_session("session")
+
+        def raise_error(fd):
+            raise OSError("disk error")
+
+        monkeypatch.setattr(cache_module.os, "fsync", raise_error)
+
+        cached = cache.cache_photos(
+            [
+                PhotoFile(
+                    path=source,
+                    filename=source.name,
+                    size=source.stat().st_size,
+                    modification_time=source.stat().st_mtime,
+                )
+            ]
+        )
+
+        assert cached == []
+        assert not (cache.session_dir / source.name).exists()
+
+    def test_missing_source_leaves_no_part(self, cache, tmp_path):
+        """源文件读取失败时清理临时文件"""
+        cache.create_session("session")
+        target = cache.session_dir / "missing.JPG"
+
+        with pytest.raises(FileNotFoundError):
+            cache._copy_and_hash(tmp_path / "missing.JPG", target)
+
+        assert not target.exists()
+        assert not target.with_name(f"{target.name}.part").exists()
 
 
 class TestStorageInfo:

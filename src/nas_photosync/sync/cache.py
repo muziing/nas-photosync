@@ -7,15 +7,37 @@
 
 import hashlib
 import logging
+import os
 import shutil
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
 from nas_photosync.core.photo import PhotoFile
-from nas_photosync.platforms import disk
+from nas_photosync.platforms import disk, fs
 
 logger = logging.getLogger(__name__)
+
+
+def _hash_file(path: Path, chunk_size: int = 1024 * 1024) -> str:
+    """
+    计算文件的 SHA-256
+
+    单独提取为模块级函数，便于测试替换成“返回错误摘要”的实现，
+    验证复制后的二次校验分支。
+
+    Args:
+        path: 需要计算哈希的文件路径
+        chunk_size: 每次读取的字节数
+
+    Returns:
+        十六进制 SHA-256 摘要
+    """
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(chunk_size), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 @dataclass
@@ -274,8 +296,16 @@ class LocalCache:
         """
         复制文件并计算 SHA-256 哈希
 
-        在一次读取过程中同时完成复制和哈希计算，
-        避免多次读取文件，提高效率。
+        写入顺序必须是“临时文件 → 落盘 → 二次校验 → 原子替换 → 同步目录”：
+
+        1. 先写入 ``<name>.part``，避免崩溃后留下半成品最终文件；
+        2. 对临时文件执行 ``fsync``，确保数据离开页缓存；
+        3. 重新读取临时文件计算 SHA-256，与复制时计算的源哈希比较，
+           发现本地磁盘写入错误；
+        4. 校验通过后才用原子替换改名为最终文件；
+        5. 同步目录项，确保改名在崩溃恢复后可见。
+
+        任一步失败都会删除临时文件并抛出异常，由上层按单张照片失败处理。
 
         Args:
             src_path: 源文件路径
@@ -283,16 +313,36 @@ class LocalCache:
             chunk_size: 读取块大小
 
         Returns:
-            SHA-256 哈希字符串
+            源文件内容的 SHA-256 哈希字符串
+
+        Raises:
+            OSError: 复制、落盘或二次校验失败
         """
+        part_path = dst_path.with_name(f"{dst_path.name}.part")
         digest = hashlib.sha256()
 
-        with open(src_path, "rb") as src, open(dst_path, "wb") as dst:
-            while chunk := src.read(chunk_size):
-                dst.write(chunk)
-                digest.update(chunk)
+        try:
+            with open(src_path, "rb") as src, open(part_path, "wb") as dst:
+                while chunk := src.read(chunk_size):
+                    dst.write(chunk)
+                    digest.update(chunk)
+                dst.flush()
+                os.fsync(dst.fileno())
 
-        return digest.hexdigest()
+            content_hash = digest.hexdigest()
+            copied_hash = _hash_file(part_path, chunk_size)
+            if copied_hash != content_hash:
+                raise OSError(
+                    f"SHA-256 mismatch after caching {src_path}: "
+                    f"source={content_hash} cached={copied_hash}"
+                )
+
+            fs.atomic_replace(part_path, dst_path)
+            return content_hash
+        except Exception:
+            # 失败时不留半成品；最终文件尚未生成，不会污染缓存目录。
+            part_path.unlink(missing_ok=True)
+            raise
 
     def cleanup(self) -> bool:
         """
