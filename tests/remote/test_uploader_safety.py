@@ -568,6 +568,76 @@ class TestSameContent:
             assert uploader._same_content("/a", item, "hash") is False
 
 
+class TestLocalShellScript:
+    """用本地 bash 执行真实远端脚本，验证命令语义"""
+
+    def make_local_uploader(self, tmp_path):
+        """把 ssh 基础命令替换成本地 bash"""
+        uploader = make_uploader(tmp_path)
+        uploader._ssh_base_cmd = ["bash", "-c"]
+        return uploader
+
+    def test_no_overwrite_creates_new_file(self, tmp_path):
+        """目标不存在时原子创建，临时文件被删除"""
+        uploader = self.make_local_uploader(tmp_path)
+        temp = tmp_path / ".temp" / "a.JPG"
+        temp.parent.mkdir()
+        temp.write_bytes(b"payload")
+        final = tmp_path / "a.JPG"
+
+        status, error = uploader._try_place_no_overwrite(str(temp), str(final))
+
+        assert status == "new"
+        assert error is None
+        assert final.read_bytes() == b"payload"
+        assert not temp.exists()
+
+    def test_no_overwrite_refuses_existing_file(self, tmp_path):
+        """目标存在时返回 exists，且不修改目标内容"""
+        uploader = self.make_local_uploader(tmp_path)
+        temp = tmp_path / ".temp" / "a.JPG"
+        temp.parent.mkdir()
+        temp.write_bytes(b"new")
+        final = tmp_path / "a.JPG"
+        final.write_bytes(b"old")
+
+        status, error = uploader._try_place_no_overwrite(str(temp), str(final))
+
+        assert status == "exists"
+        assert error is None
+        assert final.read_bytes() == b"old"
+        assert temp.exists()
+
+    def test_remote_size_reads_real_file(self, tmp_path):
+        """远端大小脚本能读取真实文件"""
+        uploader = self.make_local_uploader(tmp_path)
+        target = tmp_path / "a.JPG"
+        target.write_bytes(b"abc")
+
+        assert uploader._remote_size(str(target)) == 3
+
+    def test_remote_size_missing_file(self, tmp_path):
+        """文件不存在时返回 None"""
+        uploader = self.make_local_uploader(tmp_path)
+        assert uploader._remote_size(str(tmp_path / "missing")) is None
+
+    def test_remote_sha256_reads_real_file(self, tmp_path):
+        """远端哈希脚本与 Python hashlib 结果一致"""
+        import hashlib
+
+        uploader = self.make_local_uploader(tmp_path)
+        target = tmp_path / "a.JPG"
+        target.write_bytes(b"payload")
+        expected = hashlib.sha256(b"payload").hexdigest()
+
+        assert uploader._remote_sha256(str(target)) == expected
+
+    def test_remote_sha256_missing_file(self, tmp_path):
+        """文件不存在时返回 None"""
+        uploader = self.make_local_uploader(tmp_path)
+        assert uploader._remote_sha256(str(tmp_path / "missing")) is None
+
+
 class TestRemoteQueries:
     """远端大小、哈希与同步命令测试"""
 
