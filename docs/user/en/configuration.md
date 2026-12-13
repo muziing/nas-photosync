@@ -286,6 +286,8 @@ Verification modes:
 
 Notes:
 
+- `size` detects truncation and empty files but not “same size, different
+  content”; use `hash` when strong consistency is required;
 - verification happens before the temporary file is renamed; a failure never
   creates the final file or writes an `uploaded` event;
 - `hash` depends on `sha256sum` on the NAS and adds noticeable I/O for large
