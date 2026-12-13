@@ -237,6 +237,33 @@ photo directory:
 - do not delete `.temp` while a sync is running; confirm no task is active
   first.
 
+If the log reports that the NAS target directory is not writable:
+
+- check that `photos.root` exists and the SSH user can write to it;
+- when the target directory does not exist, the program checks its parent
+  directory and creates the target during upload;
+- this is a sync failure; udev mode also returns a non-zero exit code and does
+  not treat it as a benign USB-stick skip.
+
+If the log reports that the source card changed during sync:
+
+- when a single file changes, only that file is skipped and the remaining photos
+  continue;
+- if the whole card is removed or replaced before upload, the sync stops;
+- check that the card is seated and not being written by the camera or another
+  program, then reinsert it and run the sync again.
+
+If the log lists unsupported extensions (for example `.MOV` or `.TXT`):
+
+- the current version only syncs JPG/RAW; those files are not uploaded;
+- the warning only tells you that the card contains unhandled content and does
+  not interrupt the sync.
+
+NAS PhotoSync treats the source card as read-only: it never writes, deletes,
+renames or formats it. The automatic eject after a sync is an operating-system
+unmount, not an erase. If you suspect the program changed the card, check other
+software or the camera first and keep the log.
+
 If the log reports a ledger push failure, the events stay in the local `outbox`
 and are retried next time.
 
