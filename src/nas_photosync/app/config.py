@@ -351,6 +351,30 @@ class Config:
         return value if isinstance(value, dict) else {}
 
     @property
+    def source_mount_point(self) -> str:
+        """显式源挂载点；空字符串表示自动发现"""
+        return str(self.source.get("mount_point", "") or "").strip()
+
+    @property
+    def source_scan_roots(self) -> list[str]:
+        """源扫描根目录列表"""
+        raw = self.source.get("scan_roots", [])
+        if not isinstance(raw, list):
+            logger.warning("source.scan_roots must be a list; using defaults")
+            return []
+        return [str(item).strip() for item in raw if str(item).strip()]
+
+    @property
+    def source_discovery(self) -> str:
+        """源设备发现方式"""
+        return _parse_choice(
+            self.source.get("discovery", "auto"),
+            "source.discovery",
+            SOURCE_DISCOVERY_MODES,
+            "auto",
+        )
+
+    @property
     def source_card_id(self) -> str:
         """卡片标识读取策略：``auto`` 或 ``off``"""
         raw = self.source.get("card_id", "auto")

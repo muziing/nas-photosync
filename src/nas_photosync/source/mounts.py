@@ -22,6 +22,7 @@ import logging
 import os
 import subprocess
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -344,25 +345,65 @@ def _dedupe_sorted(paths: list[Path]) -> list[Path]:
     return [unique[key] for key in sorted(unique)]
 
 
-def list_candidate_mounts() -> list[Path]:
+def list_candidate_mounts(
+    scan_roots: Sequence[str | Path] | None = None,
+    discovery: str = "auto",
+) -> list[Path]:
     """
     返回当前平台的候选挂载点
 
-    Linux 优先使用 ``lsblk`` 枚举真实卷，再合并默认目录扫描作为兜底。
-    Windows 只枚举可移动盘符。
+    Args:
+        scan_roots: 额外扫描根目录；``None`` 或空表示使用平台默认目录
+        discovery: ``auto`` / ``lsblk`` / ``fs``
 
     Returns:
         已排序、去重的候选挂载点列表
     """
+    roots = [
+        Path(str(root)).expanduser() for root in (scan_roots or []) if str(root).strip()
+    ]
+
     if IS_WINDOWS:
+        if discovery == "fs":
+            return _scan_roots(
+                roots or _default_linux_roots(), include_roots=bool(roots)
+            )
         return _dedupe_sorted(_list_windows_drives())
 
+    if discovery == "lsblk":
+        return _dedupe_sorted(_list_linux_volumes())
+
+    if discovery == "fs":
+        return _scan_roots(roots or _default_linux_roots(), include_roots=bool(roots))
+
     volumes = _list_linux_volumes()
+    if roots:
+        # 显式扫描根优先，同时保留块设备枚举结果
+        return _dedupe_sorted([*volumes, *_scan_roots(roots, include_roots=True)])
     if volumes:
         # 真实块设备优先，避免把 /media 下的普通目录误当候选卷。
         return _dedupe_sorted(volumes)
 
+    return _scan_roots(_default_linux_roots())
+
+
+def _scan_roots(roots: Sequence[Path], *, include_roots: bool = False) -> list[Path]:
+    """
+    扫描给定根目录本身及其直接子目录
+
+    根目录本身也作为候选，支持用户把 ``scan_roots`` 直接指向挂载点；内容
+    识别会过滤掉不是相机卡的路径。
+
+    Args:
+        roots: 扫描根目录
+        include_roots: 是否把根目录自身也加入候选
+
+    Returns:
+        候选路径列表
+    """
     candidates: list[Path] = []
-    for root in _default_linux_roots():
+    for root in roots:
+        if include_roots and root.exists():
+            candidates.append(root)
         candidates.extend(_list_child_dirs(root))
     return _dedupe_sorted(candidates)

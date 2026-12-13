@@ -1,0 +1,255 @@
+"""
+``watch --loop`` 常驻流程
+
+用于 NAS 本机或 Docker 容器：等待一张相机卡、同步一次，然后等待卡片移除，
+再继续等待下一张卡。与单次 ``watch`` 共享预检、锁、通知和同步函数注入点。
+"""
+
+from __future__ import annotations
+
+import logging
+import signal
+import threading
+from collections.abc import Callable
+from pathlib import Path
+from typing import cast
+
+from nas_photosync.app.config import Config
+from nas_photosync.app.runner import run
+from nas_photosync.app.watch import (
+    _apply_eject_override,
+    _monotonic,
+    _notify_watch_issue,
+    _preflight,
+    _scan_candidates,
+    _sleep,
+    _sync_lock,
+    _wait_for_card,
+)
+from nas_photosync.core.i18n import tr
+from nas_photosync.core.results import SyncResult
+from nas_photosync.platforms.locking import LockBusyError
+from nas_photosync.platforms.notify import Notification
+from nas_photosync.source.detector import SDCardDetector
+
+logger = logging.getLogger(__name__)
+
+# 等待卡片移除时的轮询间隔下限
+REMOVAL_POLL_INTERVAL = 0.5
+
+
+def _wait_for_removal(
+    config: Config,
+    detector: SDCardDetector,
+    mount_point: Path,
+    *,
+    settle_sec: float,
+    interval: float,
+    policy: str,
+    should_stop: Callable[[], bool],
+) -> None:
+    """
+    等待卡片从候选卷中消失并稳定一段时间
+
+    Args:
+        config: 配置对象
+        detector: 卡检测器
+        mount_point: 已同步的挂载点
+        settle_sec: 消失后确认时间
+        interval: 轮询间隔
+        policy: 识别策略
+        should_stop: 停止信号检查
+    """
+    absent_since: float | None = None
+    poll = max(REMOVAL_POLL_INTERVAL, interval)
+    while not should_stop():
+        candidates = _scan_candidates(config, detector, mount_point, policy=policy)
+        if candidates:
+            absent_since = None
+        else:
+            if absent_since is None:
+                absent_since = _monotonic()
+                logger.info("Card removed; confirming before waiting for the next one")
+            elif _monotonic() - absent_since >= settle_sec:
+                return
+        _sleep(poll)
+
+
+def watch_loop(
+    config: Config,
+    *,
+    mount_point: Path | None = None,
+    timeout: float | None = None,
+    interval: float | None = None,
+    eject: bool | None = None,
+    full_hash: bool = False,
+    verify_sample: int | None = None,
+    dry_run: bool = False,
+    sync_func: Callable[..., SyncResult] | None = None,
+    notify_func: Callable[[Notification], None] | None = None,
+    max_iterations: int | None = None,
+) -> int:
+    """
+    常驻等待并同步多张卡
+
+    Args:
+        config: 配置对象
+        mount_point: 显式挂载点；``None`` 时使用配置或自动发现
+        timeout: 单次等待超时；``None`` 使用配置
+        interval: 轮询间隔；``None`` 使用配置
+        eject: 卸载覆盖
+        full_hash: 强制全量哈希
+        verify_sample: 本次滚动校验数量
+        dry_run: 只扫描和分类
+        sync_func: 同步函数注入点
+        notify_func: 通知函数注入点
+        max_iterations: 最大同步次数；``None`` 表示无限（测试可限制）
+
+    Returns:
+        进程退出码：0 正常停止、1 同步失败、2 配置/环境错误、3 等待超时、
+        130 用户中断
+    """
+    try:
+        settings = config.watch_settings()
+    except ValueError as exc:
+        logger.error("Invalid watch configuration: %s", exc)
+        _notify_watch_issue(
+            config,
+            notify_func,
+            tr("watch configuration error"),
+            str(exc),
+        )
+        return 2
+
+    poll_interval = settings.poll_interval_sec if interval is None else float(interval)
+    wait_timeout = settings.timeout_sec if timeout is None else float(timeout)
+    loop_interval = float(config.watch.get("loop_interval_sec", 10.0))
+    removed_settle = float(config.watch.get("removed_settle_sec", 5.0))
+
+    if poll_interval <= 0:
+        logger.error("Poll interval must be greater than 0: %s", poll_interval)
+        return 2
+    if wait_timeout < 0:
+        logger.error(
+            "Wait timeout must be greater than or equal to 0: %s", wait_timeout
+        )
+        return 2
+    if not _apply_eject_override(config, eject):
+        _notify_watch_issue(
+            config,
+            notify_func,
+            tr("watch argument error"),
+            tr("Invalid eject option; check --no-eject and related arguments."),
+        )
+        return 2
+    if not _preflight(config):
+        _notify_watch_issue(
+            config,
+            notify_func,
+            tr("watch preflight failed"),
+            tr(
+                "OpenSSH commands are missing or the environment is "
+                "incomplete; check the terminal log."
+            ),
+        )
+        return 2
+
+    if mount_point is None and config.source_mount_point:
+        mount_point = Path(config.source_mount_point).expanduser()
+
+    detector = SDCardDetector()
+    policy = "manual" if mount_point is not None else "balanced"
+    sync = sync_func if sync_func is not None else cast(Callable[..., SyncResult], run)
+
+    stop_requested = False
+    stop_code = 0
+
+    def _handle_stop(signum: int, _frame: object) -> None:
+        """记录停止信号；SIGINT 返回 130"""
+        nonlocal stop_requested, stop_code
+        stop_requested = True
+        stop_code = 130 if signum == signal.SIGINT else 0
+        logger.info("Received signal %s; stopping watch loop", signum)
+
+    installed: list[tuple[int, object]] = []
+    if threading.current_thread() is threading.main_thread():
+        for sig in (signal.SIGTERM, signal.SIGINT):
+            installed.append((sig, signal.signal(sig, _handle_stop)))
+
+    def _should_stop() -> bool:
+        """返回是否收到停止信号"""
+        return stop_requested
+
+    try:
+        iterations = 0
+        while not stop_requested:
+            candidate = _wait_for_card(
+                config,
+                detector,
+                mount_point=mount_point,
+                timeout=wait_timeout,
+                interval=poll_interval,
+                settle_sec=settings.settle_sec,
+                policy=policy,
+                should_stop=_should_stop,
+            )
+            if stop_requested:
+                return stop_code
+            if candidate is None:
+                logger.error("Wait timed out; no valid camera SD card detected")
+                _notify_watch_issue(
+                    config,
+                    notify_func,
+                    tr("wait timed out"),
+                    tr(
+                        "No camera SD card detected after waiting %(seconds)g seconds.",
+                        seconds=wait_timeout,
+                    ),
+                    urgency="normal",
+                )
+                return 3
+
+            logger.info("Starting sync: %s", candidate)
+            try:
+                with _sync_lock(config):
+                    result = sync(
+                        mount_point=candidate,
+                        config=config,
+                        policy=policy,
+                        full_hash=full_hash,
+                        verify_sample=verify_sample,
+                        dry_run=dry_run,
+                    )
+            except LockBusyError:
+                logger.warning(
+                    "Another NAS PhotoSync job is running; waiting for the next "
+                    "loop iteration"
+                )
+                _sleep(loop_interval)
+                continue
+            except KeyboardInterrupt:
+                logger.info("Interrupted by user; exiting watch loop")
+                return 130
+
+            logger.info("Sync result: %s", result.status.value)
+            iterations += 1
+            if max_iterations is not None and iterations >= max_iterations:
+                return 0
+
+            _wait_for_removal(
+                config,
+                detector,
+                candidate,
+                settle_sec=removed_settle,
+                interval=poll_interval,
+                policy=policy,
+                should_stop=_should_stop,
+            )
+            if stop_requested:
+                return stop_code
+            _sleep(loop_interval)
+
+        return stop_code
+    finally:
+        for signum, previous in installed:
+            signal.signal(signum, previous)  # type: ignore[arg-type]

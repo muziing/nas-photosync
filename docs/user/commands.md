@@ -140,8 +140,8 @@ nasphotosync watch [选项]
 
 | 参数 | 说明 |
 |---|---|
-| `--timeout SEC` | 等待超时；0 表示无限；默认使用 `watch.timeout_sec` |
-| `--interval SEC` | 轮询间隔；默认使用 `watch.poll_interval_sec` |
+| `--timeout SEC` | 等待超时；0 表示无限；默认使用 `source.watch.timeout_sec` |
+| `--interval SEC` | 轮询间隔；默认使用 `source.watch.poll_interval_sec` |
 | `--mount-point PATH` | 只检查指定挂载点，不做平台枚举 |
 | `--no-eject` | 本次运行不卸载 SD 卡 |
 | `--full-hash` | 强制完整 SHA-256 |
@@ -159,7 +159,11 @@ nasphotosync watch --mount-point /media/user/SD_CARD
 nasphotosync watch --mount-point E:\
 nasphotosync watch --no-eject
 nasphotosync watch --dry-run
+nasphotosync watch --loop --mount-point /cards
 ```
+
+`--loop` 会在同步完成后等待卡片移除，再继续等待下一张卡；适合 NAS 本机
+或 Docker 容器。卡一直插着时不会重复同步，拔出后重新插入才会再次处理。
 
 行为要点：
 

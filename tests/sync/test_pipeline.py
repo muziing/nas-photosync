@@ -68,7 +68,7 @@ def mock_config(tmp_path, monkeypatch):
     config.card_root = card_root
     monkeypatch.setattr(
         "nas_photosync.sync.discovery.list_candidate_mounts",
-        lambda: [config.card_root],
+        lambda *args, **kwargs: [config.card_root],
     )
     config._config["state"]["database"] = str(tmp_path / "cache.db")
     config._config["state"]["ledger_dir"] = str(tmp_path / "ledger")

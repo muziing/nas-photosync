@@ -35,6 +35,9 @@ def resolve_mount(
     detector: SDCardDetector,
     feedback: Feedback,
     udev_mount_retry_timeout: float,
+    configured_mount_point: str = "",
+    scan_roots: list[str] | None = None,
+    discovery: str = "auto",
 ) -> tuple[Path | None, SyncResult | None]:
     """
     解析设备名、显式挂载点或候选卷，并确认是相机卡
@@ -47,6 +50,9 @@ def resolve_mount(
         detector: 卡检测器
         feedback: 声音/通知门面
         udev_mount_retry_timeout: udev 模式等待挂载点就绪的最长秒数
+        configured_mount_point: 配置中的显式挂载点；空表示自动发现
+        scan_roots: 额外扫描根目录
+        discovery: 卷发现方式
 
     Returns:
         ``(mount_point, result)``；失败时 ``mount_point`` 为 ``None``
@@ -76,8 +82,14 @@ def resolve_mount(
     elif mount_point is not None:
         resolved_mount = mount_point
         logger.info("Using explicit mount point: %s", resolved_mount)
+    elif configured_mount_point:
+        resolved_mount = Path(configured_mount_point).expanduser()
+        logger.info("Using configured mount point: %s", resolved_mount)
     else:
-        volume_candidates = list_candidate_mounts()
+        volume_candidates = list_candidate_mounts(
+            scan_roots=scan_roots,
+            discovery=discovery,
+        )
         if not volume_candidates:
             logger.error("No usable candidate mount points found")
             if not udev_mode:

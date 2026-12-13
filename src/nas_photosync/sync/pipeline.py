@@ -107,6 +107,21 @@ class PipelineConfig(Protocol):
         """卡片标识读取策略"""
         ...
 
+    @property
+    def source_mount_point(self) -> str:
+        """显式源挂载点"""
+        ...
+
+    @property
+    def source_scan_roots(self) -> list[str]:
+        """源扫描根目录"""
+        ...
+
+    @property
+    def source_discovery(self) -> str:
+        """源设备发现方式"""
+        ...
+
 
 @dataclass(frozen=True)
 class SyncDeps:
@@ -329,6 +344,9 @@ class SyncPipeline:
             detector=self.deps.detector,
             feedback=self.deps.feedback,
             udev_mount_retry_timeout=UDEV_MOUNT_RETRY_TIMEOUT,
+            configured_mount_point=self.deps.config.source_mount_point,
+            scan_roots=self.deps.config.source_scan_roots,
+            discovery=self.deps.config.source_discovery,
         )
 
     def _prepare_ledger(self) -> SyncResult | None:

@@ -136,6 +136,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help=tr("Do not eject the SD card this run (overrides config)"),
     )
+    watch_parser.add_argument(
+        "--loop",
+        action="store_true",
+        help=tr("Keep waiting for cards after each sync (container/NAS mode)"),
+    )
     _add_fast_skip_options(watch_parser)
     watch_parser.add_argument(
         "--config",

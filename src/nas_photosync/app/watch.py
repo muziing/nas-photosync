@@ -187,12 +187,17 @@ def _scan_candidates(
     Returns:
         已排序的有效挂载点列表；显式挂载点无效时为空
     """
+    if mount_point is None and config.source_mount_point:
+        mount_point = Path(config.source_mount_point).expanduser()
     if mount_point is not None:
         if _is_valid_card(detector, mount_point, policy=policy):
             return [mount_point]
         return []
 
-    candidates = list_candidate_mounts()
+    candidates = list_candidate_mounts(
+        scan_roots=config.source_scan_roots,
+        discovery=config.source_discovery,
+    )
     return [
         path for path in candidates if _is_valid_card(detector, path, policy=policy)
     ]
@@ -234,6 +239,7 @@ def _wait_for_card(
     interval: float,
     settle_sec: float,
     policy: str = "balanced",
+    should_stop: Callable[[], bool] | None = None,
 ) -> Path | None:
     """
     轮询等待有效相机卡
@@ -257,6 +263,8 @@ def _wait_for_card(
     waiting_logged = False
 
     while True:
+        if should_stop is not None and should_stop():
+            return None
         candidates = _scan_candidates(
             config,
             detector,
@@ -431,6 +439,9 @@ def watch_once(
             ),
         )
         return 2
+
+    if mount_point is None and config.source_mount_point:
+        mount_point = Path(config.source_mount_point).expanduser()
 
     detector = SDCardDetector()
     policy = "manual" if mount_point is not None else "balanced"

@@ -164,7 +164,13 @@ nasphotosync watch --mount-point /media/user/SD_CARD
 nasphotosync watch --mount-point E:\
 nasphotosync watch --no-eject
 nasphotosync watch --dry-run
+nasphotosync watch --loop --mount-point /cards
 ```
+
+`--loop` waits for the card to be removed after each sync, then waits for the
+next card. It is intended for NAS-local and Docker deployments. A card that
+stays inserted is not synced repeatedly; remove and reinsert it to trigger a
+new run.
 
 Key behavior:
 

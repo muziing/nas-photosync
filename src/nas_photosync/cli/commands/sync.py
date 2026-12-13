@@ -18,6 +18,7 @@ from nas_photosync.app.services import (
     operation_lock,
 )
 from nas_photosync.app.watch import watch_once
+from nas_photosync.app.watch_loop import watch_loop
 from nas_photosync.cli.context import get_config
 from nas_photosync.cli.output import (
     _lock_busy_payload,
@@ -137,16 +138,21 @@ def cmd_watch(args: argparse.Namespace) -> int:
         return 2
 
     mount_point = Path(args.mount_point).expanduser() if args.mount_point else None
-    return watch_once(
-        config,
-        mount_point=mount_point,
-        timeout=args.timeout,
-        interval=args.interval,
-        eject=False if args.no_eject else None,
-        full_hash=bool(args.full_hash or args.no_fast_path),
-        verify_sample=args.verify_sample,
-        dry_run=args.dry_run,
+    common = {
+        "mount_point": mount_point,
+        "timeout": args.timeout,
+        "interval": args.interval,
+        "eject": False if args.no_eject else None,
+        "full_hash": bool(args.full_hash or args.no_fast_path),
+        "verify_sample": args.verify_sample,
+        "dry_run": args.dry_run,
+    }
+    use_loop = bool(getattr(args, "loop", False)) or bool(
+        config.watch.get("loop", False)
     )
+    if use_loop:
+        return watch_loop(config, **common)
+    return watch_once(config, **common)
 
 
 def cmd_inspect(args: argparse.Namespace) -> int:

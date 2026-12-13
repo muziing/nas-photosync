@@ -680,3 +680,17 @@ class TestConfigV2Compatibility:
         assert config.source_card_id == "off"
         config._config["source"]["card_id"] = "sometimes"
         assert config.source_card_id == "auto"
+
+    def test_source_discovery_values_and_invalid_scan_roots(self, tmp_path):
+        """source.discovery 校验与 scan_roots 类型保护"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        assert config.source_discovery == "auto"
+        config._config["source"]["discovery"] = "fs"
+        assert config.source_discovery == "fs"
+        config._config["source"]["discovery"] = "invalid"
+        assert config.source_discovery == "auto"
+
+        config._config["source"]["scan_roots"] = "not-a-list"
+        assert config.source_scan_roots == []
+        config._config["source"]["scan_roots"] = ["/cards", " ", 3]
+        assert config.source_scan_roots == ["/cards", "3"]

@@ -156,3 +156,18 @@ class TestResolveMount:
         assert result is not None
         assert result.benign is True
         pipeline.deps.feedback.play_failure.assert_not_called()
+
+
+def test_configured_mount_point_is_used(tmp_path):
+    """配置中的显式挂载点优先于自动发现"""
+    pipeline = make_pipeline()
+    configured = tmp_path / "configured"
+    pipeline.deps.config.source_mount_point = str(configured)
+    pipeline.deps.config.source_scan_roots = []
+    pipeline.deps.config.source_discovery = "auto"
+    pipeline.deps.detector.detect_camera_sd_card.return_value = True
+
+    mount, result = pipeline._resolve_mount()
+
+    assert result is None
+    assert mount == configured

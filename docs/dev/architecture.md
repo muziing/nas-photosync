@@ -58,7 +58,8 @@ src/nas_photosync/
 │   ├── runner.py               # run() 公共门面：配置→日志→依赖→流水线
 │   ├── services.py             # CLI 服务门面（锁、挂载点、诊断、导入）
 │   ├── doctor.py               # 配置与目标端预检
-│   └── watch.py                # watch 单次流程（等待、锁、通知、调用 run）
+│   ├── watch.py                # watch 单次流程（等待、锁、通知、调用 run）
+│   └── watch_loop.py           # watch --loop 常驻流程
 │
 ├── cli/                        # 用户接口层
 │   ├── __init__.py             # main() 与命令分发

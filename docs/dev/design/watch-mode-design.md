@@ -221,11 +221,28 @@ storage:
 - 返回 130；
 - 锁由上下文管理器释放，不留下需要手工清理的死锁文件。
 
+### 5.7 `--loop` 常驻流程
+
+`watch --loop` 或 `source.watch.loop: true` 用于 NAS 本机/容器：
+
+1. 等待一张有效相机卡；
+2. 在操作锁内同步一次；
+3. 等待卡片从候选卷消失并稳定 `removed_settle_sec`；
+4. 等待 `loop_interval_sec` 后继续下一轮。
+
+新增限制：
+
+- 卡片一直插着时不会重复同步；需要拔出后重新插入；
+- `SIGTERM` 返回 0，`SIGINT` 返回 130；
+- 锁冲突时记录日志并等待下一轮，不排队；
+- 预检、配置错误、等待超时仍返回 2/3。
+
 ## 6. 模块架构
 
 | 模块 | 职责 |
 |---|---|
 | `src/nas_photosync/app/watch.py` | 单次等待、稳定确认、锁获取、调用同步、返回退出码 |
+| `src/nas_photosync/app/watch_loop.py` | `--loop` 常驻等待、卡移除确认与信号处理 |
 | `src/nas_photosync/source/mounts.py` | Linux / Windows 候选挂载点发现 |
 | `src/nas_photosync/source/detector.py` + `source/cardcheck.py` | 相机卡识别、平台挂载/卸载能力 |
 | `src/nas_photosync/core/results.py` | `SyncStatus` 与 `SyncResult`，统一结果和退出码 |

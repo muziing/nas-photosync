@@ -148,9 +148,9 @@ runtime. Mount the share in the OS and use `backend: local` instead.
 Use `discovery: fs` and `scan_roots` in containers. Set `eject: never` on a
 NAS, in containers, and for mounted network shares.
 
-> `source.scan_roots`, `source.discovery`, and `source.watch.loop` are part of
-> the v2 schema; the container loop flow is enabled in a later release. The
-> current `watch` command still runs once.
+`source.scan_roots` and `source.discovery` are intended for container/NAS
+deployments. With `source.watch.loop`, `watch` waits for the card to be removed
+after each sync and then waits for the next card.
 
 `source.watch` controls polling:
 
