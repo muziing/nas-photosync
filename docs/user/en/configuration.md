@@ -103,6 +103,10 @@ photos:
 
 The old fields are no longer read; delete them if you never customised them.
 
+**0.3.0 configuration migration**: `performance.parallel_uploads` was removed.
+It never had any effect (SFTP batch uploads are always scheduled serially) and
+has no replacement; the old key is ignored.
+
 ---
 
 ## 4. Fields you must change, and common fields
@@ -291,7 +295,6 @@ the logs.
 | `performance.max_cache_size_gb` | `20` | Local cache limit; batches are split when exceeded |
 | `performance.cache_min_free_gb` | `5` | Free disk space to keep during copying (GB) |
 | `performance.cache_retention_days` | `7` | Days to keep failed or unverified cache sessions; `0` disables cleanup |
-| `performance.parallel_uploads` | `4` | Reserved field; ignored by the current SFTP batch mode, keep the default |
 | `performance.cleanup_on_success` | `true` | Clean up this run's cache after a successful upload |
 
 The effective cache limit is calculated as:
@@ -536,7 +539,8 @@ performance:
   use_local_cache: true
   cache_dir: "~/.cache/nas-photosync"
   max_cache_size_gb: 20
-  parallel_uploads: 4
+  cache_min_free_gb: 5
+  cache_retention_days: 7
   cleanup_on_success: true
 
 audit:

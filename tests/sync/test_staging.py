@@ -93,7 +93,6 @@ def make_deps(
             "max_cache_size_gb": max_cache_size_gb,
             "cache_min_free_gb": 0,
             "cache_retention_days": 0,
-            "parallel_uploads": 1,
             "cleanup_on_success": cleanup_on_success,
         },
     )

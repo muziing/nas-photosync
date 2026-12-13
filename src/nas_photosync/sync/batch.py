@@ -213,7 +213,6 @@ def _process_batch(
     store: LedgerStore,
     ledger: LedgerClient,
     host_id: str,
-    parallel_uploads: int,
     *,
     journal: UploadJournal | None = None,
 ) -> BatchStats:
@@ -236,7 +235,6 @@ def _process_batch(
         photos,
         renamer.rename_photo,
         photo_timezones=photo_timezones,
-        parallel=parallel_uploads,
         planned_callback=_begin_journal if active_journal is not None else None,
     )
     elapsed = time.monotonic() - started

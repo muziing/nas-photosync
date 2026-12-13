@@ -23,6 +23,7 @@
 - 快速跳过（本地清单 + 账本元数据）；
 - 候选照片暂存时内联哈希（同一文件只从源卡完整读取一次）；
 - 缓存空间预检（`cache_min_free_gb`）、校验后才清理、旧缓存按保留天数清理；
+- 删除从未生效的 `performance.parallel_uploads` 假配置；
 - SSH/SFTP 上传、临时文件 + 不覆盖改名、上传后校验、动态大文件超时、
   `.temp` 清理、批次 journal、连接复用、批量上传；
 - 照片目录布局 `flat | monthly`，账本 `name` 使用相对路径；
@@ -62,7 +63,6 @@
 | 机器可读输出 | `sync --json` / `status --json`（稳定 schema） | ingesto、Bitmatch |
 | 无头通知 | 先做 `notify_command` MVP；webhook/心跳后置 | dropbay、ingesto |
 | 审计成本 | `--media photos|videos`、`--since`、`--max-size` | restic、Bitmatch |
-| 假配置 | `parallel_uploads` 要么实现，要么删除 | — |
 
 ### P2：可选/后续
 
@@ -273,12 +273,16 @@ URL、token、照片路径或 GPS；通知是 best-effort，不进入 outbox。
 
 #### 3.6.6 配置清理：`parallel_uploads`
 
-现状：`performance.parallel_uploads` 仍会传入上传器，但 SFTP 批量模式
+状态：已实现（2026-12-13）。
+
+原现状：`performance.parallel_uploads` 会传入上传器，但 SFTP 批量模式
 明确忽略，属于假配置。
 
-计划：从默认配置、配置参考、开发文档和测试中删除该字段，停止向下传递；
-不实现并行 SFTP 批量上传。项目尚未发布稳定版，按无向后兼容处理，并在
-文档迁移说明中记录。
+实现：从默认配置、配置参考、开发文档、示例配置和测试中删除该字段；
+`upload_files_detailed` / `upload_files` 的 `parallel` 参数一并移除，不再
+向下传递；不实现并行 SFTP 批量上传。项目尚未发布稳定版，按无向后兼容
+处理，旧配置中的该键会被忽略，迁移说明见
+[`docs/user/configuration.md`](../user/configuration.md) 第 3 节。
 
 #### 3.6.7 跨主机锁/claim（P2）
 

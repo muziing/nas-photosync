@@ -512,8 +512,9 @@ nasphotosync / python -m nas_photosync
 - `use_local_cache` 控制是否启用；
 - `max_cache_size_gb` 与分区剩余空间取较小值，超过时自动分批；
 - `cache_dir` 建议放在 SSD；检测到 HDD 会告警；
-- `cleanup_on_success` 控制成功后是否清理，失败时保留以便重试；
-- `parallel_uploads` 是保留字段，当前 SFTP 批量模式会忽略。
+- `cache_min_free_gb` 保证复制期间系统仍有可用空间；
+- `cache_retention_days` 控制失败/未校验会话的保留天数；
+- `cleanup_on_success` 控制成功后是否清理，失败时保留以便重试。
 
 快速跳过的判定与漏传边界见
 [`design/fast-skip-design.md`](design/fast-skip-design.md)；上传器的平台差异见

@@ -153,7 +153,6 @@ def integration_env(tmp_path, monkeypatch):
     config._config["performance"].update(
         {
             "use_local_cache": False,
-            "parallel_uploads": 1,
         }
     )
     config._config["watch"].update(

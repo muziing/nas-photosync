@@ -646,7 +646,6 @@ class SyncPipeline:
     def _upload(self, new_photos: list[PhotoFile]) -> SyncResult:
         """直传模式上传新照片并返回结构化结果"""
         assert self._store is not None and self._ledger is not None
-        performance = self.deps.config.performance
         return upload_direct(
             new_photos,
             uploader=self.deps.uploader,
@@ -657,7 +656,6 @@ class SyncPipeline:
             host_id=self.deps.host_id,
             scanner=self.deps.scanner,
             feedback=self.deps.feedback,
-            parallel_uploads=int(performance.get("parallel_uploads", 4)),
             detected_mount=self._detected_mount,
             journal_dir=self.deps.journal_dir,
         )

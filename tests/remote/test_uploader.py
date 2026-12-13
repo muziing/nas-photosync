@@ -325,7 +325,7 @@ class TestNASUploader:
             assert success == 3
             assert fail == 2
 
-    def test_upload_files_parallel(self, uploader, tmp_path):
+    def test_upload_files_batch_all_success(self, uploader, tmp_path):
         """测试 SFTP 批量上传"""
         # 创建多个示例照片
         photos = []
@@ -353,7 +353,7 @@ class TestNASUploader:
             assert success == 8
             assert fail == 0
 
-    def test_upload_files_parallel_partial_failure(self, uploader, tmp_path):
+    def test_upload_files_batch_partial_failure(self, uploader, tmp_path):
         """测试 SFTP 批量上传部分失败（回退到逐个上传）"""
         # 创建多个示例照片
         photos = []
@@ -393,33 +393,6 @@ class TestNASUploader:
             success, fail = uploader.upload_files(photos, rename_func)
             assert success == 5
             assert fail == 1
-
-    def test_upload_files_sequential_mode(self, uploader, tmp_path):
-        """测试串行上传模式（parallel=1）"""
-        photos = []
-        for i in range(3):
-            photo_path = tmp_path / f"DSC_{i:04d}.JPG"
-            photo_path.write_bytes(b"fake_data")
-            photos.append(
-                PhotoFile(
-                    path=photo_path,
-                    filename=f"DSC_{i:04d}.JPG",
-                    size=100,
-                    modification_time=1794496597.81 + i,
-                    content_hash=f"hash{i}",
-                )
-            )
-
-        mock_result = ok_result()
-
-        def rename_func(filename, mtime):
-            return f"renamed_{filename}"
-
-        with patch("subprocess.run", return_value=mock_result):
-            # parallel=1 应该使用串行模式
-            success, fail = uploader.upload_files(photos, rename_func, parallel=1)
-            assert success == 3
-            assert fail == 0
 
     def test_upload_files_batch_sftp(self, uploader, tmp_path):
         """测试 SFTP 批量上传"""
