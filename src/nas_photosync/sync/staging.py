@@ -32,9 +32,10 @@ from nas_photosync.remote.uploader import NASUploader
 from nas_photosync.storage.journal import UploadJournal
 from nas_photosync.storage.ledger_store import LedgerStore
 from nas_photosync.storage.manifest import ManifestStore
-from nas_photosync.sync.batch import _process_batch
+from nas_photosync.sync.batch import BatchStats, _process_batch
 from nas_photosync.sync.cache import (
     CachedPhoto,
+    CacheSpaceError,
     LocalCache,
     SourceChangedError,
     StagedPhoto,
@@ -122,6 +123,9 @@ def stage_and_upload(
     except Exception as exc:  # noqa: BLE001 - 清单是缓存，不能阻塞同步
         _warn_manifest_failure(exc)
 
+    cache = _build_cache(deps.performance)
+    _prune_expired_sessions(cache, deps.performance)
+
     if not candidates:
         _finish_manifest(deps.manifest, card, now, full_hash_effective)
         return no_new_photos_result(
@@ -139,6 +143,26 @@ def stage_and_upload(
             mount_point=detected_mount,
         )
 
+    try:
+        storage_info = cache.check_storage()
+    except CacheSpaceError as exc:
+        logger.error("Insufficient local cache space: %s", exc)
+        deps.feedback.play_failure()
+        return SyncResult(
+            status=SyncStatus.LOCAL_CACHE_FULL,
+            message="Not enough free space for the local cache",
+            detail=str(exc),
+            mount_point=detected_mount,
+        )
+
+    logger.info(
+        "Cache directory: %s, free space: %.1fGB, cache limit: %.1fGB, device type: %s",
+        cache.cache_dir,
+        storage_info.available_gb,
+        cache.get_effective_cache_size_gb(),
+        "SSD" if storage_info.is_ssd else "HDD",
+    )
+
     journal = (
         UploadJournal(deps.journal_dir, deps.host_id)
         if deps.journal_dir is not None
@@ -146,15 +170,6 @@ def stage_and_upload(
     )
     if journal is not None:
         _cleanup_previous_uploads(journal, deps.uploader)
-
-    cache = _build_cache(deps.performance)
-    storage_info = cache.check_storage()
-    logger.info(
-        "Cache directory: %s, free space: %.1fGB, device type: %s",
-        cache.cache_dir,
-        storage_info.available_gb,
-        "SSD" if storage_info.is_ssd else "HDD",
-    )
 
     batches = cache.calculate_batches(candidates)
     run_id = datetime.now().strftime("%Y%m%d_%H%M%S") + "-" + uuid.uuid4().hex[:8]
@@ -205,11 +220,15 @@ def stage_and_upload(
             staged.failed,
         )
 
-        batch_upload_failed = 0
+        upload_stats = BatchStats(success=0, failed=0, verified=0, size_only=0)
         if staged.uploads:
             abort = before_upload()
             if abort is not None:
                 logger.warning("Aborting upload: %s", abort.message)
+                logger.info(
+                    "Keeping cache directory (source card check failed): %s",
+                    cache.session_dir,
+                )
                 return SyncResult(
                     status=abort.status,
                     uploaded=success_count,
@@ -222,7 +241,7 @@ def stage_and_upload(
                 )
 
             local_photos = deps.scanner.read_exif_from_photos(staged.uploads)
-            batch_stats = _process_batch(
+            upload_stats = _process_batch(
                 local_photos,
                 deps.uploader,
                 deps.renamer,
@@ -233,21 +252,12 @@ def stage_and_upload(
                 _parallel_uploads(deps.performance),
                 journal=journal,
             )
-            success_count += batch_stats.success
-            upload_failed += batch_stats.failed
-            verified_count += batch_stats.verified
-            size_only_count += batch_stats.size_only
-            batch_upload_failed = batch_stats.failed
+            success_count += upload_stats.success
+            upload_failed += upload_stats.failed
+            verified_count += upload_stats.verified
+            size_only_count += upload_stats.size_only
 
-        if (
-            _cleanup_on_success(deps.performance)
-            and batch_upload_failed == 0
-            and staged.failed == 0
-            and staged.source_changed == 0
-        ):
-            cache.cleanup()
-        else:
-            logger.info("Keeping cache directory: %s", cache.session_dir)
+        _cleanup_batch(cache, deps.performance, staged, upload_stats)
 
     _finish_manifest(deps.manifest, card, now, full_hash_effective)
 
@@ -298,8 +308,30 @@ def _build_cache(performance: dict[str, Any]) -> LocalCache:
     return LocalCache(
         cache_dir=str(performance.get("cache_dir", "~/.cache/nas-photosync")),
         max_cache_size_gb=float(performance.get("max_cache_size_gb", 20.0)),
+        min_free_gb=max(0.0, float(performance.get("cache_min_free_gb", 5))),
         check_ssd=True,
     )
+
+
+def _prune_expired_sessions(cache: LocalCache, performance: dict[str, Any]) -> None:
+    """
+    启动时清理超过保留天数的旧缓存会话
+
+    清理失败只记录警告，不影响本次同步；保留天数为 0 时关闭。
+
+    Args:
+        cache: 本地缓存
+        performance: ``performance`` 配置字典
+    """
+    retention_days = max(0, int(performance.get("cache_retention_days", 7)))
+    if retention_days <= 0:
+        logger.debug("Cache retention is disabled")
+        return
+
+    try:
+        cache.prune_expired_sessions(retention_days)
+    except OSError as exc:
+        logger.warning("Failed to prune expired cache sessions: %s", exc)
 
 
 def _cleanup_on_success(performance: dict[str, Any]) -> bool:
@@ -313,6 +345,73 @@ def _cleanup_on_success(performance: dict[str, Any]) -> bool:
         是否清理
     """
     return bool(performance.get("cleanup_on_success", True))
+
+
+def _cleanup_batch(
+    cache: LocalCache,
+    performance: dict[str, Any],
+    staged: BatchStagingStats,
+    upload_stats: BatchStats,
+) -> None:
+    """
+    按校验结果决定是否清理本批暂存
+
+    只有“全部上传成功且每个成功文件都通过 size/hash 校验”才删除暂存。
+    失败、未校验（`upload.verify.mode: off`）或源卡变化时保留缓存并记录
+    原因，便于排查、重试或由保留天数策略统一清理。
+
+    Args:
+        cache: 本地缓存
+        performance: ``performance`` 配置字典
+        staged: 本批暂存统计
+        upload_stats: 本批上传统计；未上传时为全 0
+    """
+    if not _cleanup_on_success(performance):
+        logger.info(
+            "Keeping cache directory (cleanup_on_success is disabled): %s",
+            cache.session_dir,
+        )
+        return
+
+    reasons = _keep_cache_reasons(staged, upload_stats)
+    if reasons:
+        logger.info(
+            "Keeping cache directory (%s): %s",
+            "; ".join(reasons),
+            cache.session_dir,
+        )
+        return
+
+    cache.cleanup()
+
+
+def _keep_cache_reasons(
+    staged: BatchStagingStats,
+    upload_stats: BatchStats,
+) -> list[str]:
+    """
+    汇总本批不能清理缓存的原因
+
+    Args:
+        staged: 本批暂存统计
+        upload_stats: 本批上传统计
+
+    Returns:
+        原因列表；为空表示可以安全清理
+    """
+    reasons: list[str] = []
+    if staged.source_changed:
+        reasons.append(f"{staged.source_changed} source file(s) changed")
+    if staged.failed:
+        reasons.append(f"{staged.failed} staging failure(s)")
+    if upload_stats.failed:
+        reasons.append(f"{upload_stats.failed} upload failure(s)")
+
+    verified = upload_stats.verified + upload_stats.size_only
+    unverified = upload_stats.success - verified
+    if unverified:
+        reasons.append(f"{unverified} unverified upload(s)")
+    return reasons
 
 
 def _parallel_uploads(performance: dict[str, Any]) -> int:

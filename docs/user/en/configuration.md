@@ -289,15 +289,31 @@ the logs.
 | `performance.use_local_cache` | `true` | Copy new photos to a local SSD before uploading |
 | `performance.cache_dir` | `~/.cache/nas-photosync` | Local cache directory; an SSD is recommended |
 | `performance.max_cache_size_gb` | `20` | Local cache limit; batches are split when exceeded |
+| `performance.cache_min_free_gb` | `5` | Free disk space to keep during copying (GB) |
+| `performance.cache_retention_days` | `7` | Days to keep failed or unverified cache sessions; `0` disables cleanup |
 | `performance.parallel_uploads` | `4` | Reserved field; ignored by the current SFTP batch mode, keep the default |
 | `performance.cleanup_on_success` | `true` | Clean up this run's cache after a successful upload |
+
+The effective cache limit is calculated as:
+
+```text
+min(max_cache_size_gb, free space - cache_min_free_gb)
+```
+
+If the result is zero or negative, the sync fails before copying anything, so
+the disk cannot be filled up.
 
 Notes:
 
 - the local cache is only an accelerator; it is kept after a failed upload so
   the retry can reuse it;
+- the cache is cleaned only when every upload succeeded and passed `size` or
+  `hash` verification; it is kept (with a logged reason) when
+  `upload.verify.mode: off`, when uploads failed, or when the source card changed;
+- cache sessions older than `cache_retention_days` are removed at the start of
+  the next sync; the current session is never removed;
 - with `use_local_cache` off, photos are read from the SD card and uploaded
-  directly, which is usually slower.
+  directly, which is usually slower and creates no cache directory.
 
 ### 6.2 `fast_skip`: fast skip and source-card spot checks
 

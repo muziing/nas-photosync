@@ -3,7 +3,9 @@
 """
 
 import os
+import time
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -13,6 +15,7 @@ import nas_photosync.sync.cache as cache_module
 from nas_photosync.media.scanner import PhotoFile
 from nas_photosync.sync.cache import (
     CachedPhoto,
+    CacheSpaceError,
     LocalCache,
     SourceChangedError,
     StorageInfo,
@@ -99,7 +102,9 @@ class TestLocalCache:
     @pytest.fixture
     def cache(self, cache_dir):
         """创建缓存管理器实例"""
-        return LocalCache(str(cache_dir), max_cache_size_gb=10.0, check_ssd=False)
+        return LocalCache(
+            str(cache_dir), max_cache_size_gb=10.0, min_free_gb=0.0, check_ssd=False
+        )
 
     @pytest.fixture
     def sample_photos(self, tmp_path):
@@ -442,7 +447,9 @@ class TestCacheStorageCheck:
 
     def test_check_storage(self, cache_dir):
         """测试检查存储信息"""
-        cache = LocalCache(str(cache_dir), max_cache_size_gb=10.0, check_ssd=False)
+        cache = LocalCache(
+            str(cache_dir), max_cache_size_gb=10.0, min_free_gb=0.0, check_ssd=False
+        )
         storage_info = cache.check_storage()
 
         assert storage_info.path == cache_dir
@@ -451,7 +458,9 @@ class TestCacheStorageCheck:
 
     def test_effective_cache_size_within_limit(self, cache_dir):
         """测试有效缓存大小在限制内"""
-        cache = LocalCache(str(cache_dir), max_cache_size_gb=1.0, check_ssd=False)
+        cache = LocalCache(
+            str(cache_dir), max_cache_size_gb=1.0, min_free_gb=0.0, check_ssd=False
+        )
         cache.check_storage()
 
         # 假设可用空间大于 1GB
@@ -460,7 +469,9 @@ class TestCacheStorageCheck:
 
     def test_calculate_batches_single_batch(self, cache_dir, tmp_path):
         """测试单批处理（数据量小于缓存限制）"""
-        cache = LocalCache(str(cache_dir), max_cache_size_gb=10.0, check_ssd=False)
+        cache = LocalCache(
+            str(cache_dir), max_cache_size_gb=10.0, min_free_gb=0.0, check_ssd=False
+        )
         cache.check_storage()
 
         # 创建小文件
@@ -485,7 +496,7 @@ class TestCacheStorageCheck:
         """测试多批处理（数据量大于缓存限制）"""
         # 设置很小的缓存限制
         cache = LocalCache(
-            str(cache_dir), max_cache_size_gb=0.00001, check_ssd=False
+            str(cache_dir), max_cache_size_gb=0.00001, min_free_gb=0.0, check_ssd=False
         )  # ~10KB
         cache.check_storage()
 
@@ -511,7 +522,9 @@ class TestCacheStorageCheck:
 
     def test_calculate_batches_empty_list(self, cache_dir):
         """测试空列表"""
-        cache = LocalCache(str(cache_dir), max_cache_size_gb=10.0, check_ssd=False)
+        cache = LocalCache(
+            str(cache_dir), max_cache_size_gb=10.0, min_free_gb=0.0, check_ssd=False
+        )
         cache.check_storage()
 
         batches = cache.calculate_batches([])
@@ -533,7 +546,9 @@ class TestSSDDetection:
 
     def test_detect_ssd_default_true(self, cache_dir):
         """测试默认假设为 SSD"""
-        cache = LocalCache(str(cache_dir), max_cache_size_gb=10.0, check_ssd=True)
+        cache = LocalCache(
+            str(cache_dir), max_cache_size_gb=10.0, min_free_gb=0.0, check_ssd=True
+        )
         # 由于测试环境可能无法正确检测，应该默认为 True
         is_ssd = cache._detect_ssd()
         assert isinstance(is_ssd, bool)
@@ -542,7 +557,9 @@ class TestSSDDetection:
         """测试 HDD 警告"""
         import logging
 
-        cache = LocalCache(str(cache_dir), max_cache_size_gb=10.0, check_ssd=True)
+        cache = LocalCache(
+            str(cache_dir), max_cache_size_gb=10.0, min_free_gb=0.0, check_ssd=True
+        )
 
         # Mock _detect_ssd 返回 False
         with patch.object(cache, "_detect_ssd", return_value=False):
@@ -557,7 +574,9 @@ class TestSSDDetection:
         import logging
 
         # 设置很大的缓存上限
-        cache = LocalCache(str(cache_dir), max_cache_size_gb=99999.0, check_ssd=False)
+        cache = LocalCache(
+            str(cache_dir), max_cache_size_gb=99999.0, min_free_gb=0.0, check_ssd=False
+        )
 
         with caplog.at_level(logging.WARNING):
             cache.check_storage()
@@ -567,7 +586,9 @@ class TestSSDDetection:
 
     def test_get_effective_cache_size_auto_check(self, cache_dir):
         """测试 get_effective_cache_size_gb 自动触发 check_storage"""
-        cache = LocalCache(str(cache_dir), max_cache_size_gb=1.0, check_ssd=False)
+        cache = LocalCache(
+            str(cache_dir), max_cache_size_gb=1.0, min_free_gb=0.0, check_ssd=False
+        )
 
         # 不调用 check_storage，直接调用 get_effective_cache_size_gb
         # 应该自动触发 check_storage
@@ -577,7 +598,9 @@ class TestSSDDetection:
 
     def test_detect_ssd_with_findmnt_failure(self, cache_dir):
         """测试 findmnt 命令失败时的 SSD 检测"""
-        cache = LocalCache(str(cache_dir), max_cache_size_gb=10.0, check_ssd=False)
+        cache = LocalCache(
+            str(cache_dir), max_cache_size_gb=10.0, min_free_gb=0.0, check_ssd=False
+        )
 
         mock_result = MagicMock()
         mock_result.returncode = 1
@@ -590,7 +613,9 @@ class TestSSDDetection:
 
     def test_detect_ssd_with_rotational_file(self, cache_dir):
         """测试通过 /sys/block 检测 SSD"""
-        cache = LocalCache(str(cache_dir), max_cache_size_gb=10.0, check_ssd=False)
+        cache = LocalCache(
+            str(cache_dir), max_cache_size_gb=10.0, min_free_gb=0.0, check_ssd=False
+        )
 
         mock_result = MagicMock()
         mock_result.returncode = 0
@@ -604,7 +629,9 @@ class TestSSDDetection:
 
     def test_detect_ssd_with_rotational_hdd(self, cache_dir):
         """测试通过 /sys/block 检测 HDD"""
-        cache = LocalCache(str(cache_dir), max_cache_size_gb=10.0, check_ssd=False)
+        cache = LocalCache(
+            str(cache_dir), max_cache_size_gb=10.0, min_free_gb=0.0, check_ssd=False
+        )
 
         mock_result = MagicMock()
         mock_result.returncode = 0
@@ -618,7 +645,9 @@ class TestSSDDetection:
 
     def test_detect_ssd_with_no_rotational_file(self, cache_dir):
         """测试 /sys/block 无 rotational 文件时默认 SSD"""
-        cache = LocalCache(str(cache_dir), max_cache_size_gb=10.0, check_ssd=False)
+        cache = LocalCache(
+            str(cache_dir), max_cache_size_gb=10.0, min_free_gb=0.0, check_ssd=False
+        )
 
         mock_result = MagicMock()
         mock_result.returncode = 0
@@ -631,7 +660,9 @@ class TestSSDDetection:
 
     def test_detect_ssd_with_exception(self, cache_dir):
         """测试 SSD 检测时出现异常"""
-        cache = LocalCache(str(cache_dir), max_cache_size_gb=10.0, check_ssd=False)
+        cache = LocalCache(
+            str(cache_dir), max_cache_size_gb=10.0, min_free_gb=0.0, check_ssd=False
+        )
 
         with patch("subprocess.run", side_effect=Exception("unexpected error")):
             result = cache._detect_ssd()
@@ -640,7 +671,9 @@ class TestSSDDetection:
     def test_detect_ssd_windows_returns_true(self, cache_dir, monkeypatch):
         """Windows 下保守假设为 SSD，且不调用 findmnt"""
         monkeypatch.setattr(disk_module, "IS_WINDOWS", True)
-        cache = LocalCache(str(cache_dir), max_cache_size_gb=10.0, check_ssd=True)
+        cache = LocalCache(
+            str(cache_dir), max_cache_size_gb=10.0, min_free_gb=0.0, check_ssd=True
+        )
 
         with patch("subprocess.run") as mock_run:
             assert cache._detect_ssd() is True
@@ -650,7 +683,9 @@ class TestSSDDetection:
         """findmnt 不存在时默认 SSD，且不产生误导性警告"""
         import logging
 
-        cache = LocalCache(str(cache_dir), max_cache_size_gb=10.0, check_ssd=False)
+        cache = LocalCache(
+            str(cache_dir), max_cache_size_gb=10.0, min_free_gb=0.0, check_ssd=False
+        )
 
         with caplog.at_level(logging.DEBUG):
             with patch("subprocess.run", side_effect=FileNotFoundError("findmnt")):
@@ -660,7 +695,9 @@ class TestSSDDetection:
 
     def test_cleanup_with_error(self, cache_dir):
         """测试清理缓存时出现错误"""
-        cache = LocalCache(str(cache_dir), max_cache_size_gb=10.0, check_ssd=False)
+        cache = LocalCache(
+            str(cache_dir), max_cache_size_gb=10.0, min_free_gb=0.0, check_ssd=False
+        )
         cache.create_session("test_session")
 
         # Mock shutil.rmtree 抛出异常
@@ -678,7 +715,7 @@ class TestCacheEdgeBranches:
 
     def test_storage_info_property_returns_none_before_check(self, cache_dir):
         """未调用 check_storage 时 storage_info 为 None"""
-        cache = LocalCache(str(cache_dir), check_ssd=False)
+        cache = LocalCache(str(cache_dir), min_free_gb=0.0, check_ssd=False)
         assert cache.storage_info is None
 
         cache.check_storage()
@@ -686,8 +723,140 @@ class TestCacheEdgeBranches:
 
     def test_get_cache_size_ignores_subdirectories(self, cache_dir):
         """会话目录中的子目录不计入缓存大小"""
-        cache = LocalCache(str(cache_dir), check_ssd=False)
+        cache = LocalCache(str(cache_dir), min_free_gb=0.0, check_ssd=False)
         session = cache.create_session("session")
         (session / "subdir").mkdir()
 
         assert cache.get_cache_size() == 0
+
+
+class TestCacheSpacePolicy:
+    """缓存空间上限与旧会话清理"""
+
+    @pytest.fixture
+    def cache_dir(self, tmp_path):
+        """创建临时缓存目录"""
+        return tmp_path / "cache"
+
+    @staticmethod
+    def fake_usage(free_gb: float) -> SimpleNamespace:
+        """构造指定可用空间的 disk_usage 结果"""
+        return SimpleNamespace(
+            total=int(100 * 1024**3),
+            used=0,
+            free=int(free_gb * 1024**3),
+        )
+
+    def test_effective_limit_reserves_min_free(self, cache_dir, monkeypatch):
+        """有效上限 = 可用空间 - 保留空间（小于配置上限时）"""
+        monkeypatch.setattr(
+            cache_module.shutil,
+            "disk_usage",
+            lambda path: self.fake_usage(10.0),
+        )
+        cache = LocalCache(
+            str(cache_dir), max_cache_size_gb=20.0, min_free_gb=5.0, check_ssd=False
+        )
+
+        cache.check_storage()
+
+        assert cache.get_effective_cache_size_gb() == pytest.approx(5.0)
+
+    def test_configured_limit_wins_when_space_is_plentiful(
+        self, cache_dir, monkeypatch
+    ):
+        """可用空间充足时以配置上限为准"""
+        monkeypatch.setattr(
+            cache_module.shutil,
+            "disk_usage",
+            lambda path: self.fake_usage(100.0),
+        )
+        cache = LocalCache(
+            str(cache_dir), max_cache_size_gb=20.0, min_free_gb=5.0, check_ssd=False
+        )
+
+        cache.check_storage()
+
+        assert cache.get_effective_cache_size_gb() == pytest.approx(20.0)
+
+    def test_insufficient_space_raises(self, cache_dir, monkeypatch):
+        """可用空间不足以覆盖保留空间时拒绝开始复制"""
+        monkeypatch.setattr(
+            cache_module.shutil,
+            "disk_usage",
+            lambda path: self.fake_usage(3.0),
+        )
+        cache = LocalCache(
+            str(cache_dir), max_cache_size_gb=20.0, min_free_gb=5.0, check_ssd=False
+        )
+
+        with pytest.raises(CacheSpaceError, match="reserved"):
+            cache.check_storage()
+
+    def test_prune_removes_only_expired_sessions(self, cache_dir):
+        """只删除超过保留天数的旧会话，当前会话与文件不受影响"""
+        cache = LocalCache(str(cache_dir), min_free_gb=0.0, check_ssd=False)
+        cache.create_session("20250101_000000-11111111-batch001")
+        current = cache.session_dir
+        assert current is not None
+
+        old = cache.cache_dir / "20240101_000000-22222222-batch001"
+        fresh = cache.cache_dir / "20250102_000000-33333333-batch001"
+        unrelated = cache.cache_dir / "keep-me"
+        old.mkdir()
+        fresh.mkdir()
+        unrelated.mkdir()
+        (old / "IMG_0001.JPG").write_bytes(b"x" * 10)
+        (cache.cache_dir / "stray.txt").write_text("keep")
+
+        now = time.time()
+        stale = now - 10 * 86400
+        os.utime(old, (stale, stale))
+        os.utime(unrelated, (stale, stale))
+        # 当前会话即使很旧也不能删除
+        os.utime(current, (stale, stale))
+
+        removed = cache.prune_expired_sessions(7)
+
+        assert removed == 1
+        assert old.exists() is False
+        assert fresh.exists() is True
+        assert unrelated.exists() is True
+        assert current.exists() is True
+        assert (cache.cache_dir / "stray.txt").exists() is True
+
+    def test_prune_disabled_when_retention_is_zero(self, cache_dir):
+        """保留天数为 0 时关闭自动清理"""
+        cache = LocalCache(str(cache_dir), min_free_gb=0.0, check_ssd=False)
+        old = cache.cache_dir / "20240101_000000-22222222-batch001"
+        old.mkdir(parents=True)
+        now = time.time()
+        os.utime(old, (now - 30 * 86400, now - 30 * 86400))
+
+        assert cache.prune_expired_sessions(0) == 0
+        assert old.exists() is True
+
+    def test_prune_missing_cache_dir(self, tmp_path):
+        """缓存目录不存在时不报错"""
+        cache = LocalCache(str(tmp_path / "missing"), min_free_gb=0.0, check_ssd=False)
+        assert cache.prune_expired_sessions(7) == 0
+
+    def test_prune_failure_is_reported(self, cache_dir, monkeypatch, caplog):
+        """删除失败只告警，不抛出异常"""
+        cache = LocalCache(str(cache_dir), min_free_gb=0.0, check_ssd=False)
+        old = cache.cache_dir / "20240101_000000-22222222-batch001"
+        old.mkdir(parents=True)
+        now = time.time()
+        os.utime(old, (now - 30 * 86400, now - 30 * 86400))
+
+        def fail(path):
+            raise OSError("permission denied")
+
+        monkeypatch.setattr(cache_module.shutil, "rmtree", fail)
+
+        with caplog.at_level("WARNING"):
+            removed = cache.prune_expired_sessions(7)
+
+        assert removed == 0
+        assert old.exists() is True
+        assert "Failed to remove expired cache session" in caplog.text

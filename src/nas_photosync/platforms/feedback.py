@@ -246,6 +246,8 @@ class Feedback:
             return tr("The NAS host key is missing from known_hosts")
         if result.status is SyncStatus.TARGET_UNWRITABLE:
             return tr("Cannot write to the NAS target directory")
+        if result.status is SyncStatus.LOCAL_CACHE_FULL:
+            return tr("Not enough free space for the local cache")
         if result.status is SyncStatus.SOURCE_CHANGED:
             return tr("The source card changed during sync")
         if result.status is SyncStatus.UPLOAD_FAILED:

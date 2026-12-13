@@ -264,13 +264,28 @@ GPS 坐标只在内存中使用，不写入账本和日志。
 | `performance.use_local_cache` | `true` | 是否先把新照片复制到本地 SSD 再上传 |
 | `performance.cache_dir` | `~/.cache/nas-photosync` | 本地缓存目录，建议放 SSD |
 | `performance.max_cache_size_gb` | `20` | 本地缓存上限，超出时自动分批 |
+| `performance.cache_min_free_gb` | `5` | 复制期间必须保留的磁盘可用空间（GB） |
+| `performance.cache_retention_days` | `7` | 失败或未校验的旧缓存保留天数；`0` 关闭自动清理 |
 | `performance.parallel_uploads` | `4` | 保留字段；当前 SFTP 批量模式忽略，保持默认即可 |
 | `performance.cleanup_on_success` | `true` | 上传成功后清理本次缓存 |
+
+有效缓存上限按下面公式计算：
+
+```text
+min(max_cache_size_gb, 可用空间 - cache_min_free_gb)
+```
+
+结果不大于 0 时，本次同步会在复制前失败，不会写满磁盘。
 
 说明：
 
 - 本地缓存只是加速手段；上传失败时会保留缓存，便于重试；
-- 关闭 `use_local_cache` 后会直接从 SD 卡读取并上传，速度通常更慢。
+- 只有本次上传全部成功、且每个文件都通过 `size`/`hash` 校验后才清理暂存；
+  `upload.verify.mode: off` 或源卡变化时保留缓存并记录原因；
+- 超过 `cache_retention_days` 的旧缓存会在下次同步启动时自动删除，
+  当前会话永不删除；
+- 关闭 `use_local_cache` 后会直接从 SD 卡读取并上传，速度通常更慢，
+  也不会创建缓存目录。
 
 ### 6.2 `fast_skip`：快速跳过与源卡滚动校验
 

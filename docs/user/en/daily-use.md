@@ -133,10 +133,14 @@ With the default `performance.use_local_cache: true`:
   hashed and their temporary files are deleted right away;
 - cache files are written to a temporary file, synced and verified before an
   atomic rename, so a power loss cannot leave a partial final file;
-- batches are split automatically beyond `max_cache_size_gb`;
-- after a successful upload, this run's cache is cleaned up according to
-  `cleanup_on_success`;
-- a failed upload keeps the cache so you can investigate and retry;
+- batches are split automatically beyond `max_cache_size_gb`, and
+  `cache_min_free_gb` is always kept free for the system; the sync fails before
+  copying when there is not enough space;
+- the cache is cleaned up according to `cleanup_on_success` only after every
+  upload succeeded and passed `size`/`hash` verification; failures, unverified
+  uploads and a changed source card keep the cache with a logged reason;
+- cache sessions older than `cache_retention_days` are removed at the start of
+  the next sync;
 - upload timeouts are derived from file size and the log records the elapsed
   time and average throughput per file or batch;
 - temporary files on the NAS are removed best-effort after a failed upload,

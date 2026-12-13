@@ -1239,3 +1239,52 @@ class TestRunResults:
         assert result.status is SyncStatus.UPLOAD_FAILED
         assert result.failed == 1
         stage.assert_called_once()
+
+    def test_direct_mode_does_not_create_cache_dir(self, mock_config, tmp_path):
+        """直传模式不创建本地 staging 目录"""
+        photo = make_photo(tmp_path, "a")
+        cache_dir = tmp_path / "cache"
+        mock_config._config["performance"]["use_local_cache"] = False
+        mock_config._config["performance"]["cache_dir"] = str(cache_dir)
+
+        with ExitStack() as stack:
+            _enter_common_patches(stack, mock_config)
+            stack.enter_context(
+                patch(
+                    "nas_photosync.app.runtime.SDCardDetector.detect_camera_sd_card",
+                    return_value=True,
+                )
+            )
+            stack.enter_context(
+                patch(
+                    "nas_photosync.app.runtime.PhotoScanner.scan_directory",
+                    return_value=[photo],
+                )
+            )
+            stack.enter_context(
+                patch(
+                    "nas_photosync.app.runtime.PhotoScanner.calculate_hashes",
+                    return_value=[photo],
+                )
+            )
+            stack.enter_context(
+                patch(
+                    "nas_photosync.app.runtime.PhotoScanner.read_exif_from_photos",
+                    return_value=[photo],
+                )
+            )
+            stack.enter_context(
+                patch(
+                    "nas_photosync.app.runtime.NASUploader.upload_files_detailed",
+                    return_value=[make_result(photo)],
+                )
+            )
+            stack.enter_context(
+                patch("nas_photosync.app.runtime.SDCardDetector.unmount_sd_card")
+            )
+            stack.enter_context(patch("nas_photosync.app.runtime.Feedback"))
+
+            result = run()
+
+        assert result.status is SyncStatus.SUCCESS
+        assert cache_dir.exists() is False
