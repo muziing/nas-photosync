@@ -23,7 +23,7 @@ class PhotoRenamer:
         """
         self._used_names: set[str] = set()
         self._timezone = ZoneInfo(timezone)
-        logger.debug(f"使用时区: {timezone}")
+        logger.debug("Using time zone: %s", timezone)
 
     def generate_new_filename(
         self,
@@ -92,14 +92,16 @@ class PhotoRenamer:
             # 检查是否已使用
             if new_filename not in self._used_names:
                 self._used_names.add(new_filename)
-                logger.debug(f"重命名: {original_filename} -> {new_filename}")
+                logger.debug("Renamed: %s -> %s", original_filename, new_filename)
                 return new_filename
 
             counter += 1
 
             # 防止无限循环
             if counter > 999:
-                raise ValueError(f"无法生成唯一文件名: {original_filename}")
+                raise ValueError(
+                    f"Cannot generate a unique file name: {original_filename}"
+                )
 
     def reset(self) -> None:
         """重置已使用文件名记录"""

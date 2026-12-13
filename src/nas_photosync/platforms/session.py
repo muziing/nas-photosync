@@ -129,7 +129,7 @@ def detect_desktop_session(
 
     # udev 服务会固定注入会话变量；用户注销后路径可能已失效，不能盲信
     if bus_address and not _bus_address_available(bus_address):
-        logger.debug("忽略失效的会话总线: %s", bus_address)
+        logger.debug("Ignoring stale session bus: %s", bus_address)
         bus_address = ""
 
     # 环境变量完整且总线存在时直接使用；这是 watch 模式最常见的情况

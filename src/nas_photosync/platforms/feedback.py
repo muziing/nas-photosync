@@ -116,7 +116,7 @@ class Feedback:
         try:
             notification = self._build_notification(result, dry_run=dry_run)
         except Exception as exc:  # noqa: BLE001 - 通知不得影响主流程
-            logger.debug("构造通知失败: %s", exc)
+            logger.debug("Failed to build notification: %s", exc)
             return
         if notification is not None:
             self._send(notification)
@@ -131,7 +131,7 @@ class Feedback:
         try:
             self.notifier.notify(notification)
         except Exception as exc:  # noqa: BLE001 - 通知不得影响主流程
-            logger.debug("发送通知失败: %s", exc)
+            logger.debug("Failed to send notification: %s", exc)
 
     def _build_notification(
         self,

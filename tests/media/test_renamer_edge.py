@@ -43,7 +43,7 @@ class TestRenamerEdgeCases:
             )
 
         # 应该抛出异常
-        with pytest.raises(ValueError, match="无法生成唯一文件名"):
+        with pytest.raises(ValueError, match="Cannot generate a unique file name"):
             renamer.rename_photo("DSC_0001.JPG", base_time)
 
     def test_rename_with_long_filename(self):

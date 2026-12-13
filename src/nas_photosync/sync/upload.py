@@ -71,11 +71,11 @@ def upload_photos(
 
     # 账本拉取已经验证了 SSH 连接，这里再测一次以便尽早失败
     if not uploader.test_connection():
-        logger.error("无法连接到 NAS")
+        logger.error("Cannot reach the NAS")
         feedback.play_failure()
         return SyncResult(
             status=SyncStatus.NAS_UNREACHABLE,
-            message="无法连接到 NAS",
+            message="Cannot reach the NAS",
             mount_point=detected_mount,
         )
 
@@ -89,7 +89,7 @@ def upload_photos(
             )
             storage_info = cache.check_storage()
             logger.info(
-                "缓存目录: %s, 可用空间: %.1fGB, 设备类型: %s",
+                "Cache directory: %s, free space: %.1fGB, device type: %s",
                 cache_dir,
                 storage_info.available_gb,
                 "SSD" if storage_info.is_ssd else "HDD",
@@ -98,7 +98,7 @@ def upload_photos(
             batches = cache.calculate_batches(new_photos)
             for batch_idx, batch_photos in enumerate(batches, 1):
                 logger.info(
-                    "处理第 %s/%s 批，共 %s 张新照片",
+                    "Processing batch %s/%s with %s new photos",
                     batch_idx,
                     len(batches),
                     len(batch_photos),
@@ -107,7 +107,9 @@ def upload_photos(
                 session_id = datetime.now().strftime("%Y%m%d_%H%M%S")
                 cache.create_session(session_id)
 
-                logger.info("复制新照片到本地缓存（同时计算 SHA-256）...")
+                logger.info(
+                    "Copying new photos to the local cache (computing SHA-256)..."
+                )
                 cached_photos = cache.cache_photos(batch_photos)
 
                 local_photos = [
@@ -123,7 +125,7 @@ def upload_photos(
                     for cached in cached_photos
                 ]
 
-                logger.info("在本地 SSD 上读取 EXIF 信息...")
+                logger.info("Reading EXIF from the local SSD...")
                 local_photos = scanner.read_exif_from_photos(local_photos)
 
                 batch_success, batch_fail = _process_batch(
@@ -142,10 +144,10 @@ def upload_photos(
                 if cleanup_on_success and batch_fail == 0:
                     cache.cleanup()
                 else:
-                    logger.info("保留缓存目录: %s", cache.session_dir)
+                    logger.info("Keeping cache directory: %s", cache.session_dir)
         else:
-            logger.info("直接上传模式（不使用本地缓存）")
-            logger.info("读取照片 EXIF 信息（在 SD 卡上）...")
+            logger.info("Direct upload mode (no local cache)")
+            logger.info("Reading photo EXIF (on the SD card)...")
             new_photos = scanner.read_exif_from_photos(new_photos)
             success_count, fail_count = _process_batch(
                 new_photos,
@@ -167,7 +169,7 @@ def upload_photos(
             cache.cleanup()
 
     logger.info("=" * 60)
-    logger.info("上传完成: 成功 %s, 失败 %s", success_count, fail_count)
+    logger.info("Upload complete: %s succeeded, %s failed", success_count, fail_count)
     logger.info("=" * 60)
 
     if fail_count == 0:
@@ -175,7 +177,7 @@ def upload_photos(
         return SyncResult(
             status=SyncStatus.SUCCESS,
             uploaded=success_count,
-            message="同步完成",
+            message="Sync complete",
             mount_point=detected_mount,
         )
 
@@ -184,6 +186,6 @@ def upload_photos(
         status=SyncStatus.UPLOAD_FAILED,
         uploaded=success_count,
         failed=fail_count,
-        message=f"上传失败 {fail_count} 张照片",
+        message=f"Upload failed for {fail_count} photos",
         mount_point=detected_mount,
     )

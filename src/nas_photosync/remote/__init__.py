@@ -171,14 +171,14 @@ class SSHConfig:
             # ssh-keygen 通常随 OpenSSH Client 一起安装；此处给出可操作提示，
             # 而不是笼统的“检查失败”。
             logger.error(
-                "未找到 ssh-keygen，无法校验 known_hosts。"
-                "请安装 OpenSSH Client（Windows 可在“设置 → 应用 → 可选功能”中启用）。"
-                "目标主机: %s",
+                "ssh-keygen not found; cannot verify known_hosts. Install the "
+                "OpenSSH Client (on Windows: Settings → Apps → Optional features). "
+                "Target host: %s",
                 host_key,
             )
             return False
         except Exception as exc:  # pragma: no cover - 防御性分支
-            logger.warning("检查 known_hosts 失败: %s", exc)
+            logger.warning("Failed to check known_hosts: %s", exc)
             return False
 
         return result.returncode == 0 and bool(result.stdout.strip())
@@ -243,7 +243,7 @@ class SSHBackend:
         if check and result.returncode != 0:
             stderr = (result.stderr or "").strip()
             raise RuntimeError(
-                f"远程命令失败（{result.returncode}）: {command}\n{stderr}"
+                f"Remote command failed ({result.returncode}): {command}\n{stderr}"
             )
         return result
 
@@ -404,7 +404,8 @@ class LocalBackend:
         )
         if result.returncode != 0:
             raise RuntimeError(
-                f"本地命令失败（{result.returncode}）: {command}\n{result.stderr}"
+                f"Local command failed ({result.returncode}): {command}\n"
+                f"{result.stderr}"
             )
         return result.stdout
 

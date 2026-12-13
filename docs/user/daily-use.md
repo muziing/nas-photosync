@@ -121,6 +121,8 @@ performance:
 
 ## 5. 查看状态与日志
 
+日志固定使用英文，便于跨语言排查；只有界面文案随 `language` 切换。
+
 ```bash
 # 账本缓存状态
 nasphotosync status

@@ -95,12 +95,12 @@ class TestParseLanguage:
     ) -> None:
         """非法值回退 auto 并记录警告"""
         assert parse_language(123) == "auto"
-        assert "language 取值非法" in caplog.text
+        assert "Invalid language value" in caplog.text
 
     def test_unknown_language_warns(self, caplog: pytest.LogCaptureFixture) -> None:
         """未知语言同样回退"""
         assert parse_language("ja-JP") == "auto"
-        assert "language 取值非法" in caplog.text
+        assert "Invalid language value" in caplog.text
 
 
 class TestEnvDetection:
@@ -314,7 +314,7 @@ class TestCatalogLoading:
             i18n.resources, "files", lambda _package: BrokenTraversable()
         )
         assert i18n.load_catalog("zh-Hans") == {}
-        assert "读取语言目录" in caplog.text
+        assert "Failed to read language catalog" in caplog.text
 
     def test_invalid_json_warns(
         self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
@@ -327,7 +327,7 @@ class TestCatalogLoading:
             raising=False,
         )
         assert i18n.load_catalog("zh-Hans") == {}
-        assert "不是合法 JSON" in caplog.text
+        assert "is not valid JSON" in caplog.text
 
     def test_non_object_warns(
         self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
@@ -337,7 +337,7 @@ class TestCatalogLoading:
             i18n, "_read_catalog_text", lambda _name: "[]", raising=False
         )
         assert i18n.load_catalog("zh-Hans") == {}
-        assert "顶层必须是对象" in caplog.text
+        assert "must be a JSON object" in caplog.text
 
     def test_non_string_values_filtered(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """非字符串译文被丢弃"""

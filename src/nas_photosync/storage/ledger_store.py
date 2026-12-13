@@ -249,7 +249,9 @@ class LedgerStore:
                 try:
                     events.append(LedgerEvent.from_json(line))
                 except Exception as exc:
-                    logger.warning("跳过无效账本行 %s:%s: %s", path, line_no, exc)
+                    logger.warning(
+                        "Skipping invalid ledger line %s:%s: %s", path, line_no, exc
+                    )
         return self.apply_events(events)
 
     # ------------------------------------------------------------------
@@ -491,5 +493,5 @@ class LedgerStore:
                 segment.stat().st_size,
             )
 
-        logger.info("从本地镜像回放 %s 个段", len(segments))
+        logger.info("Replayed %s segments from the local mirror", len(segments))
         return len(segments)

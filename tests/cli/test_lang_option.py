@@ -141,4 +141,4 @@ class TestConfigProperty:
         path = tmp_path / "config.yaml"
         path.write_text("language: 123\n", encoding="utf-8")
         assert Config(str(path)).language == "auto"
-        assert "language 取值非法" in caplog.text
+        assert "Invalid language value" in caplog.text

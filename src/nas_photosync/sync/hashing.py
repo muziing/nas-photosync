@@ -56,10 +56,10 @@ def hash_candidates(
     Returns:
         ``(new_photos, result)``；没有新照片时 ``result`` 为成功结果
     """
-    logger.info("计算候选照片 SHA-256（在 SD 卡上）...")
+    logger.info("Computing SHA-256 for candidate photos (on the SD card)...")
     candidate_bytes = sum(photo.size for photo in plan.candidates)
     logger.info(
-        "候选照片读取约 %.2f GiB",
+        "Candidate photos total about %.2f GiB",
         candidate_bytes / (1024**3),
     )
     candidates = scanner.calculate_hashes(plan.candidates)
@@ -72,7 +72,7 @@ def hash_candidates(
         ]
     )
     logger.info(
-        "发现 %s 张新照片（候选 %s 张，共扫描 %s 张）",
+        "Found %s new photos (%s candidates, %s scanned in total)",
         len(new_photos),
         len(candidates),
         len(photos),
@@ -90,15 +90,19 @@ def hash_candidates(
             full_hash=full_hash_effective,
         )
     except Exception as exc:  # noqa: BLE001 - 清单是缓存，不能阻塞同步
-        logger.warning("更新清单失败，下次将回退全量哈希: %s", exc)
+        logger.warning(
+            "Failed to update the manifest; the next run will fall back "
+            "to a full hash: %s",
+            exc,
+        )
 
     if not new_photos:
-        logger.info("没有新照片需要上传")
+        logger.info("No new photos to upload")
         if not udev_mode:
             feedback.play_success()
         return [], SyncResult(
             status=SyncStatus.SUCCESS,
-            message="没有新照片需要上传",
+            message="No new photos to upload",
             mount_point=detected_mount,
         )
     return new_photos, None

@@ -62,14 +62,14 @@ class SDCardDetector:
         )
         if verdict.is_camera:
             logger.info(
-                "检测到相机SD卡: %s (%s, %s, 媒体文件=%s)",
+                "Camera SD card detected: %s (%s, %s, media=%s)",
                 mount_point,
                 verdict.policy,
                 verdict.reason,
                 verdict.media_total,
             )
         else:
-            logger.debug("不是相机SD卡: %s (%s)", mount_point, verdict.reason)
+            logger.debug("Not a camera SD card: %s (%s)", mount_point, verdict.reason)
         return verdict.is_camera
 
     def inspect(
@@ -100,7 +100,8 @@ class SDCardDetector:
         """
         if IS_WINDOWS:
             logger.warning(
-                "Windows 不支持通过 mount 命令挂载，请依赖系统自动挂载: %s",
+                "Windows does not support mounting via the mount command; "
+                "rely on system automount: %s",
                 device,
             )
             return False
@@ -116,14 +117,14 @@ class SDCardDetector:
                 capture_output=True,
             )
 
-            logger.info(f"已挂载 {device} 到 {mount_point}")
+            logger.info("Mounted %s at %s", device, mount_point)
             return True
 
         except subprocess.CalledProcessError as e:
-            logger.error(f"挂载失败: {e.stderr.decode()}")
+            logger.error("Mount failed: %s", e.stderr.decode())
             return False
         except (FileNotFoundError, OSError) as e:
-            logger.error(f"挂载失败（命令不可用）: {e}")
+            logger.error("Mount failed (command unavailable): %s", e)
             return False
 
     def _find_mount_source(self, mount_point: Path) -> str | None:
@@ -177,7 +178,9 @@ class SDCardDetector:
             返回 False
         """
         if IS_WINDOWS:
-            logger.info("Windows 不支持自动卸载 SD 卡: %s", mount_point)
+            logger.info(
+                "Windows does not support ejecting the SD card: %s", mount_point
+            )
             return False
 
         # 优先尝试 udisksctl（无需 sudo）。注意 udisksctl unmount -p
@@ -191,20 +194,24 @@ class SDCardDetector:
                     capture_output=True,
                 )
 
-                logger.info(f"已卸载 {mount_point}（使用 udisksctl）")
+                logger.info("Unmounted %s (via udisksctl)", mount_point)
                 return True
 
             except subprocess.CalledProcessError as e:
                 logger.debug(
-                    f"udisksctl 卸载失败: {e.stderr.decode()}，尝试 sudo umount"
+                    "udisksctl unmount failed: %s; trying sudo umount",
+                    e.stderr.decode(),
                 )
             except (FileNotFoundError, OSError) as e:
-                logger.debug(f"udisksctl 不可用: {e}，尝试 sudo umount")
+                logger.debug("udisksctl unavailable: %s; trying sudo umount", e)
         else:
-            logger.debug("无法确定 %s 的块设备，跳过 udisksctl", mount_point)
+            logger.debug(
+                "Cannot determine the block device for %s; skipping udisksctl",
+                mount_point,
+            )
 
         if not allow_sudo:
-            logger.info("未启用 sudo 回退，跳过卸载: %s", mount_point)
+            logger.info("sudo fallback disabled; skipping eject: %s", mount_point)
             return False
 
         # 回退到 sudo umount
@@ -213,14 +220,14 @@ class SDCardDetector:
                 ["sudo", "umount", str(mount_point)], check=True, capture_output=True
             )
 
-            logger.info(f"已卸载 {mount_point}（使用 sudo umount）")
+            logger.info("Unmounted %s (via sudo umount)", mount_point)
             return True
 
         except subprocess.CalledProcessError as e:
-            logger.error(f"卸载失败: {e.stderr.decode()}")
+            logger.error("Eject failed: %s", e.stderr.decode())
             return False
         except (FileNotFoundError, OSError) as e:
-            logger.error(f"卸载失败（命令不可用）: {e}")
+            logger.error("Eject failed (command unavailable): %s", e)
             return False
 
     def find_mount_point(self, device_name: str) -> Path | None:
@@ -235,7 +242,7 @@ class SDCardDetector:
         """
         if IS_WINDOWS:
             logger.warning(
-                "Windows 不支持通过 findmnt 查找挂载点: %s",
+                "Windows does not support finding mount points via findmnt: %s",
                 device_name,
             )
             return None
@@ -251,21 +258,23 @@ class SDCardDetector:
 
             mount_point = result.stdout.strip()
             if mount_point:
-                logger.info(f"找到设备 {device_name} 的挂载点: {mount_point}")
+                logger.info(
+                    "Found mount point for device %s: %s", device_name, mount_point
+                )
                 return Path(mount_point)
 
             # 设备尚未挂载是 udev 等待期间的正常状态，重试时只记 debug
-            logger.debug(f"设备 {device_name} 尚未挂载")
+            logger.debug("Device %s is not mounted", device_name)
             return None
 
         except subprocess.CalledProcessError as e:
             # findmnt 在设备未挂载时返回非零，属于正常情况，避免重试刷屏
-            logger.debug(f"设备 {device_name} 尚未挂载: {e}")
+            logger.debug("Device %s is not mounted: %s", device_name, e)
             return None
         except (FileNotFoundError, OSError) as e:
             if not self._mount_command_error_logged:
-                logger.error(f"查找挂载点失败（命令不可用）: {e}")
+                logger.error("Failed to find mount point (command unavailable): %s", e)
                 self._mount_command_error_logged = True
             else:
-                logger.debug(f"查找挂载点命令仍不可用: {e}")
+                logger.debug("Mount-point command still unavailable: %s", e)
             return None

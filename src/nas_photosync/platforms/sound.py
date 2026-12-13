@@ -123,7 +123,7 @@ class SoundPlayer:
 
         tones = TONES.get(pattern)
         if tones is None:
-            logger.warning("未知音调模式: %r，回退为 rising", pattern)
+            logger.warning("Unknown chime pattern: %r; falling back to rising", pattern)
             tones = TONES["rising"]
         if not tones:
             return
@@ -138,13 +138,15 @@ class SoundPlayer:
                 if self._play_desktop(pattern):
                     return
                 if self.mode == "desktop":
-                    logger.debug("桌面音频不可用，且 mode=desktop，跳过提示音")
+                    logger.debug(
+                        "Desktop audio unavailable and mode=desktop; skipping chime"
+                    )
                     return
 
             if self.mode in {"auto", "buzzer"}:
                 self._play_buzzer(tones)
         except Exception as exc:  # noqa: BLE001 - 提示音不得影响主流程
-            logger.debug("播放提示音失败: %s", exc)
+            logger.debug("Failed to play chime: %s", exc)
 
     def _is_windows(self) -> bool:
         """判断当前是否按 Windows 分支运行"""
@@ -229,7 +231,7 @@ class SoundPlayer:
         try:
             winsound = importlib.import_module("winsound")
         except ImportError as exc:
-            logger.debug("winsound 不可用: %s", exc)
+            logger.debug("winsound unavailable: %s", exc)
             return
 
         try:
@@ -237,7 +239,7 @@ class SoundPlayer:
                 winsound.Beep(frequency, max(1, int(duration * 1000)))
                 time.sleep(TONE_GAP_SECONDS)
         except Exception as exc:  # noqa: BLE001 - Windows 无提示音时静默降级
-            logger.debug("Windows 提示音播放失败: %s", exc)
+            logger.debug("Failed to play Windows chime: %s", exc)
 
     def _console_bell(self) -> None:
         """向 ``/dev/console`` 写响铃字符，作为最后的蜂鸣回退"""
@@ -245,7 +247,7 @@ class SoundPlayer:
             with open("/dev/console", "w") as console:
                 console.write("\a")
         except OSError as exc:
-            logger.debug("控制台响铃失败: %s", exc)
+            logger.debug("Console bell failed: %s", exc)
 
     def _warn_once(self, key: str, message: str, *args: object) -> None:
         """同一后端失败只记录一次警告，避免日志刷屏"""
@@ -291,7 +293,7 @@ class SoundPlayer:
                 if temporary.exists():
                     temporary.unlink()
         except Exception as exc:  # noqa: BLE001 - 生成失败只影响提示音
-            logger.warning("生成提示音 WAV 失败: %s", exc)
+            logger.warning("Failed to generate chime WAV: %s", exc)
             return None
         return path
 

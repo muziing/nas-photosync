@@ -306,10 +306,10 @@ def _parse_catalog(text: str, name: str) -> dict[str, str]:
     try:
         data = json.loads(text)
     except json.JSONDecodeError as exc:
-        logger.warning("语言目录 %s 不是合法 JSON: %s", name, exc)
+        logger.warning("Language catalog %s is not valid JSON: %s", name, exc)
         return {}
     if not isinstance(data, dict):
-        logger.warning("语言目录 %s 顶层必须是对象", name)
+        logger.warning("Language catalog %s must be a JSON object", name)
         return {}
     return {str(key): value for key, value in data.items() if isinstance(value, str)}
 
@@ -350,7 +350,7 @@ def load_catalog(tag: str) -> dict[str, str]:
     try:
         text = _read_catalog_text(spec.catalog)
     except OSError as exc:
-        logger.warning("读取语言目录 %s 失败: %s", spec.catalog, exc)
+        logger.warning("Failed to read language catalog %s: %s", spec.catalog, exc)
         return {}
     return _parse_catalog(text, spec.catalog)
 

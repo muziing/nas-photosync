@@ -63,7 +63,7 @@ def _resolve_host_name() -> str:
     try:
         name = socket.gethostname().strip()
     except OSError:
-        logger.debug("获取主机名失败", exc_info=True)
+        logger.debug("Failed to get the host name", exc_info=True)
         name = ""
     return name or "unknown"
 
@@ -163,14 +163,14 @@ class LedgerClient:
         try:
             checksum_text = self.backend.read_text(remote_path + ".sha256")
         except Exception:
-            logger.warning("段缺少校验文件: %s", remote_path)
+            logger.warning("Segment is missing its checksum file: %s", remote_path)
             return False
 
         expected = checksum_text.strip().split()[0] if checksum_text.strip() else ""
         actual = _sha256_text(content)
         if expected != actual:
             logger.error(
-                "段校验失败: %s（期望 %s，实际 %s）",
+                "Segment verification failed: %s (expected %s, got %s)",
                 remote_path,
                 expected,
                 actual,
@@ -208,7 +208,7 @@ class LedgerClient:
             try:
                 content = self.backend.read_text(remote_path)
             except Exception as exc:
-                logger.error("拉取账本段失败 %s: %s", remote_path, exc)
+                logger.error("Failed to pull ledger segment %s: %s", remote_path, exc)
                 continue
 
             if not self._verify_remote_segment(remote_path, content):
@@ -228,7 +228,7 @@ class LedgerClient:
             applied += 1
 
         if applied:
-            logger.info("应用了 %s 个账本段", applied)
+            logger.info("Applied %s ledger segments", applied)
         return applied
 
     # ------------------------------------------------------------------
@@ -291,12 +291,12 @@ class LedgerClient:
             try:
                 self._push_file(outbox_path, relative)
             except Exception as exc:
-                logger.error("推送账本段失败 %s: %s", relative, exc)
+                logger.error("Failed to push ledger segment %s: %s", relative, exc)
                 failed.append(relative)
                 continue
 
             pushed.append(relative)
-            logger.info("已推送账本段 %s（%s 个事件）", relative, len(chunk))
+            logger.info("Pushed ledger segment %s (%s events)", relative, len(chunk))
 
         if failed:
             raise LedgerPushError(
@@ -323,7 +323,7 @@ class LedgerClient:
                 self._push_file(segment, relative)
             except Exception as exc:
                 logger.warning(
-                    "outbox 段推送失败 %s（保留待重试）: %s",
+                    "Failed to push outbox segment %s (kept for retry): %s",
                     relative,
                     exc,
                 )

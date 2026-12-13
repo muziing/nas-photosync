@@ -126,7 +126,7 @@ class DesktopNotifier:
             return
 
         if self.session is None and self.mode != "always":
-            logger.debug("无桌面会话，跳过通知: %s", title)
+            logger.debug("No desktop session; skipping notification: %s", title)
             return
 
         icon = ICON_CRITICAL if urgency == "critical" else ICON_NORMAL
@@ -357,7 +357,7 @@ class DesktopNotifier:
             )
             return True
         except OSError as exc:
-            logger.debug("启动通知进程失败（%s）: %s", backend, exc)
+            logger.debug("Failed to start notification process (%s): %s", backend, exc)
             return False
 
     def _run(
@@ -392,7 +392,7 @@ class DesktopNotifier:
             return True
         except (OSError, subprocess.SubprocessError) as exc:
             if quiet:
-                logger.debug("Windows 通知不可用（%s）: %s", backend, exc)
+                logger.debug("Windows notifications unavailable (%s): %s", backend, exc)
             else:
                 self._warn_once(
                     f"notify:{backend}",

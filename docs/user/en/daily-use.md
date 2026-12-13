@@ -133,6 +133,9 @@ it uses less local disk.
 
 ## 5. Status and logs
 
+Logs are always in English to simplify cross-language troubleshooting;
+only interface text follows `language`.
+
 ```bash
 # Ledger cache status
 nasphotosync status

@@ -96,7 +96,7 @@ def read_exif_info(path: Path) -> ExifInfo | None:
             extract_thumbnail=False,
         )
     except Exception as exc:  # noqa: BLE001 - 第三方解析异常类型较多
-        logger.debug("读取 EXIF 失败 %s: %s", path, exc)
+        logger.debug("Failed to read EXIF %s: %s", path, exc)
         return None
 
     make = str(tags.get("Image Make", "")).strip() or None
@@ -128,7 +128,7 @@ def read_exif_datetime(file_path: Path) -> datetime | None:
             )
         return read_exif_datetime_from_tags(tags)
     except Exception as exc:  # noqa: BLE001 - 第三方解析异常类型较多
-        logger.debug("快速读取 EXIF 时间失败 %s: %s", file_path, exc)
+        logger.debug("Failed to read EXIF time quickly %s: %s", file_path, exc)
         return None
 
 
@@ -153,7 +153,7 @@ def read_exif_datetime_from_tags(tags: dict[str, Any]) -> datetime | None:
             dt = parse_exif_datetime(str(tags[tag_name]))
             if dt is not None:
                 return dt
-    logger.debug("未找到EXIF时间信息")
+    logger.debug("No EXIF time information found")
     return None
 
 
@@ -177,7 +177,7 @@ def convert_gps_coordinate(values: list[Any], ref: str) -> float | None:
             decimal = -decimal
         return decimal
     except Exception as exc:  # noqa: BLE001 - EXIF 分数类型不固定
-        logger.warning("GPS坐标转换失败: %s", exc)
+        logger.warning("GPS coordinate conversion failed: %s", exc)
         return None
 
 
@@ -209,7 +209,7 @@ def read_gps_coordinates(
         )
         return latitude, longitude
     except Exception as exc:  # noqa: BLE001 - EXIF 结构不固定
-        logger.warning("读取GPS坐标失败: %s", exc)
+        logger.warning("Failed to read GPS coordinates: %s", exc)
         return None, None
 
 
@@ -238,7 +238,7 @@ def read_gps_datetime(tags: dict[str, Any]) -> datetime | None:
         second = int(float(time_values[2].num) / float(time_values[2].den))
         return datetime(year, month, day, hour, minute, second, tzinfo=UTC)
     except Exception as exc:  # noqa: BLE001 - EXIF 结构不固定
-        logger.warning("读取GPS时间失败: %s", exc)
+        logger.warning("Failed to read GPS time: %s", exc)
         return None
 
 
@@ -263,5 +263,5 @@ def read_photo_exif(
             read_gps_datetime(tags),
         )
     except Exception as exc:  # noqa: BLE001 - 第三方解析异常类型较多
-        logger.warning("读取EXIF失败 %s: %s", file_path, exc)
+        logger.warning("Failed to read EXIF %s: %s", file_path, exc)
         return None, None, None, None

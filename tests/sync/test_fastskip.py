@@ -772,7 +772,7 @@ class TestClassifyEdgeBranches:
         store.close()
 
     def test_l1_unreadable_exif_falls_back(self, tmp_path):
-        """L1 读取 EXIF 失败时回退"""
+        """L1 Failed to read EXIF时回退"""
         mount = tmp_path / "sd"
         photo = make_photo(mount, "DSC_0001.JPG", subdir="DCIM/101NZ502")
         store = make_store(tmp_path)

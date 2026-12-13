@@ -67,7 +67,7 @@ class TestIdentifyCard:
                 card = pipeline._identify_card(tmp_path)
 
         assert card.card_id == "linux-uuid:test-card"
-        assert "距离上次全量哈希" in caplog.text
+        assert "It has been more than" in caplog.text
 
     def test_without_manifest_returns_card(self, tmp_path):
         """清单不可用时直接返回原始卡片标识"""

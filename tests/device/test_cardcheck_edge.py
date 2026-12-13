@@ -258,7 +258,7 @@ class TestInspectEdges:
     """inspect_card 入口校验测试"""
 
     def test_rejects_unknown_policy(self, tmp_path):
-        with pytest.raises(ValueError, match="未知识别策略"):
+        with pytest.raises(ValueError, match="Unknown detection policy"):
             inspect_card(tmp_path, policy="unknown")
 
     def test_is_camera_card_delegates(self, tmp_path):

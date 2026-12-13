@@ -95,7 +95,7 @@ def _list_child_dirs(root: Path) -> list[Path]:
                     # 单个目录项读取失败时跳过，不影响其他候选卷
                     continue
     except OSError as exc:
-        logger.debug("跳过无法扫描的挂载根目录 %s: %s", root, exc)
+        logger.debug("Skipping unreadable mount root %s: %s", root, exc)
         return []
     return children
 
@@ -112,7 +112,9 @@ def _windows_kernel32() -> Any | None:
     """
     windll = getattr(ctypes, "windll", None)
     if windll is None:
-        logger.warning("当前 ctypes 不提供 windll，无法枚举 Windows 盘符")
+        logger.warning(
+            "ctypes does not provide windll; cannot enumerate Windows drive letters"
+        )
         return None
     return windll.kernel32
 
@@ -240,7 +242,7 @@ def _list_windows_drives() -> list[Path]:
     try:
         bitmask = int(kernel32.GetLogicalDrives())
     except (AttributeError, OSError, TypeError, ValueError) as exc:
-        logger.warning("无法枚举 Windows 盘符: %s", exc)
+        logger.warning("Cannot enumerate Windows drive letters: %s", exc)
         return []
 
     system_drive = os.environ.get("SystemDrive", "C:").upper().rstrip("\\")
@@ -255,7 +257,7 @@ def _list_windows_drives() -> list[Path]:
         try:
             drive_type = int(kernel32.GetDriveTypeW(root))
         except (AttributeError, OSError, TypeError, ValueError) as exc:
-            logger.debug("无法读取盘符 %s 的类型: %s", root, exc)
+            logger.debug("Cannot read the type of drive %s: %s", root, exc)
             continue
 
         if drive_type == DRIVE_REMOVABLE:
@@ -296,7 +298,7 @@ def _list_linux_volumes() -> list[Path]:
         )
         payload = json.loads(result.stdout)
     except (OSError, subprocess.SubprocessError, json.JSONDecodeError) as exc:
-        logger.debug("lsblk 卷枚举失败: %s", exc)
+        logger.debug("lsblk volume enumeration failed: %s", exc)
         return []
 
     allowed_fs = {"exfat", "vfat", "fat", "ntfs", "ntfs3"}

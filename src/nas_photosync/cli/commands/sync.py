@@ -47,7 +47,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
     """
     config = get_config(args)
     if args.device and args.mount_point:
-        logger.error("device 与 --mount-point 不能同时指定")
+        logger.error("device and --mount-point cannot be used together")
         return 2
 
     if args.udev:
@@ -79,16 +79,18 @@ def cmd_sync(args: argparse.Namespace) -> int:
     except LockBusyError:
         if args.udev:
             logger.warning(
-                "已有 NAS PhotoSync 任务正在处理另一张卡，当前版本不支持多卡并发，"
-                "已跳过本次插入: %s",
+                "Another NAS PhotoSync job is processing a card; multi-card "
+                "concurrency is not supported, skipping this insert: %s",
                 args.device,
             )
             return 0
-        logger.error("另一个 NAS PhotoSync 任务正在运行，当前版本不支持并发")
+        logger.error(
+            "Another NAS PhotoSync job is running; concurrency is not supported"
+        )
         return 1
 
     if result.exit_code != 0:
-        logger.error("同步失败: %s", result.message or result.status.value)
+        logger.error("Sync failed: %s", result.message or result.status.value)
     return result.exit_code
 
 

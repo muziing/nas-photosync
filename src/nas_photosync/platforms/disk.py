@@ -28,7 +28,7 @@ def is_ssd(path: Path) -> bool:
         True 表示 SSD 或无法检测，False 表示 HDD
     """
     if IS_WINDOWS:
-        logger.debug("Windows 暂不支持 SSD 检测，假设为 SSD")
+        logger.debug("SSD detection is not supported on Windows; assuming SSD")
         return True
 
     try:
@@ -39,7 +39,7 @@ def is_ssd(path: Path) -> bool:
             timeout=5,
         )
         if result.returncode != 0:
-            logger.debug("无法检测存储设备类型，假设为 SSD")
+            logger.debug("Cannot detect the storage device type; assuming SSD")
             return True
 
         device = result.stdout.strip()
@@ -48,11 +48,11 @@ def is_ssd(path: Path) -> bool:
         if rotational_path.exists():
             rotational = rotational_path.read_text().strip()
             return rotational == "0"
-        logger.debug("无法读取 rotational 属性，假设为 SSD")
+        logger.debug("Cannot read the rotational attribute; assuming SSD")
         return True
     except FileNotFoundError:
-        logger.debug("findmnt 不可用，假设为 SSD")
+        logger.debug("findmnt is unavailable; assuming SSD")
         return True
     except Exception as exc:  # noqa: BLE001 - 检测失败不应影响缓存
-        logger.debug("SSD 检测失败: %s，假设为 SSD", exc)
+        logger.debug("SSD detection failed: %s; assuming SSD", exc)
         return True

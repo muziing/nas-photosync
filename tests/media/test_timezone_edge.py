@@ -32,7 +32,7 @@ def resolver():
 
 
 class TestTimezoneLookupEdges:
-    """GPS 时区推断失败分支"""
+    """GPS time zone inference failed分支"""
 
     def test_timezone_not_found_returns_none(self, resolver, monkeypatch, caplog):
         """timezone_at 返回 None 时记录警告"""
@@ -43,7 +43,7 @@ class TestTimezoneLookupEdges:
         with caplog.at_level(logging.WARNING):
             assert resolver.resolve_timezone_from_gps(0.0, -150.0) is None
 
-        assert "GPS 时区推断失败" in caplog.text
+        assert "GPS time zone inference failed" in caplog.text
 
     def test_timezone_lookup_exception_returns_none(self, resolver, monkeypatch):
         """timezone_at 抛异常时安全降级"""

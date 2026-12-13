@@ -105,7 +105,7 @@ class NASUploader:
             )
             return result.returncode == 0
         except Exception as exc:
-            logger.error("SSH 连接测试失败: %s", exc)
+            logger.error("SSH connection test failed: %s", exc)
             return False
 
     def _ensure_remote_dir(self, remote_dir: str) -> bool:
@@ -115,7 +115,7 @@ class NASUploader:
             result = subprocess.run(cmd, capture_output=True, timeout=10)
             return result.returncode == 0
         except Exception as exc:
-            logger.error("创建远程目录失败: %s", exc)
+            logger.error("Failed to create remote directory: %s", exc)
             return False
 
     def _remote_file_exists(self, remote_path: str) -> bool:
@@ -159,7 +159,7 @@ class NASUploader:
             # 此时以最终文件是否存在为准，避免把成功上传误报为失败。
             if self._remote_file_exists(final_path):
                 logger.warning(
-                    "远端 mv 超时，但最终文件已存在，按成功处理: %s",
+                    "Remote mv timed out but the file exists; treating as success: %s",
                     final_path,
                 )
                 return True, None
@@ -275,7 +275,7 @@ class NASUploader:
             ok, error = self._move_temp_to_final(temp_path, final_path)
             if not ok:
                 return False, error
-            logger.info("已上传: %s", remote_filename)
+            logger.info("Uploaded: %s", remote_filename)
             return True, None
 
         except subprocess.TimeoutExpired:
@@ -328,7 +328,7 @@ class NASUploader:
                     if isinstance(result.stderr, bytes)
                     else str(result.stderr)
                 )
-                logger.error("SFTP 批量上传失败: %s", stderr)
+                logger.error("SFTP batch upload failed: %s", stderr)
                 return self._upload_files_fallback_detailed(files, temp_dir)
 
             results: list[tuple[Path, str, bool, str | None]] = []
@@ -337,14 +337,14 @@ class NASUploader:
                 final_path = f"{self.remote_path}/{remote_filename}"
                 ok, error = self._move_temp_to_final(temp_path, final_path)
                 if ok:
-                    logger.info("已上传: %s", remote_filename)
+                    logger.info("Uploaded: %s", remote_filename)
                 else:
-                    logger.error("重命名失败: %s", remote_filename)
+                    logger.error("Rename failed: %s", remote_filename)
                 results.append((local_path, remote_filename, ok, error))
             return results
 
         except Exception as exc:
-            logger.error("SFTP 批量上传异常: %s", exc)
+            logger.error("SFTP batch upload error: %s", exc)
             return self._upload_files_fallback_detailed(files, temp_dir)
 
     def _upload_files_fallback_detailed(

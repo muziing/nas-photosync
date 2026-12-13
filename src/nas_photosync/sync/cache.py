@@ -108,8 +108,11 @@ class LocalCache:
         available_gb = self._storage_info.available_gb
         if available_gb < self.max_cache_size_gb:
             logger.warning(
-                f"磁盘剩余空间 ({available_gb:.1f}GB) 小于配置的缓存上限 "
-                f"({self.max_cache_size_gb:.1f}GB)，将使用 {available_gb:.1f}GB"
+                "Disk free space (%.1fGB) is below the configured cache limit "
+                "(%.1fGB); using %.1fGB",
+                available_gb,
+                self.max_cache_size_gb,
+                available_gb,
             )
             self._effective_cache_size_gb = available_gb * 0.95  # 保留 5% 余量
         else:
@@ -118,8 +121,9 @@ class LocalCache:
         # SSD 警告
         if self.check_ssd and not is_ssd:
             logger.warning(
-                f"缓存目录 {self.cache_dir} 位于 HDD 而非 SSD，"
-                "可能影响性能。建议将 cache_dir 配置为 SSD 路径。"
+                "Cache directory %s is on an HDD rather than an SSD; "
+                "this may hurt performance. Configure cache_dir to an SSD path.",
+                self.cache_dir,
             )
 
         return self._storage_info
@@ -151,7 +155,7 @@ class LocalCache:
         """
         self._session_dir = self.cache_dir / session_id
         self._session_dir.mkdir(parents=True, exist_ok=True)
-        logger.info(f"创建缓存会话: {self._session_dir}")
+        logger.info("Created cache session: %s", self._session_dir)
         return self._session_dir
 
     def calculate_batches(self, photos: list[PhotoFile]) -> list[list[PhotoFile]]:
@@ -176,8 +180,9 @@ class LocalCache:
         # 如果总大小小于缓存限制，单批处理
         if total_size_gb <= effective_size_gb:
             logger.info(
-                f"照片总大小 {total_size_gb:.1f}GB <= 缓存限制 "
-                f"{effective_size_gb:.1f}GB，单批处理"
+                "Photos total %.1fGB <= cache limit %.1fGB; single batch",
+                total_size_gb,
+                effective_size_gb,
             )
             return [photos]
 
@@ -200,8 +205,10 @@ class LocalCache:
         batches.append(current_batch)
 
         logger.info(
-            f"照片总大小 {total_size_gb:.1f}GB > 缓存限制 {effective_size_gb:.1f}GB，"
-            f"分为 {len(batches)} 批处理"
+            "Photos total %.1fGB > cache limit %.1fGB; splitting into %s batches",
+            total_size_gb,
+            effective_size_gb,
+            len(batches),
         )
 
         return batches
@@ -220,12 +227,12 @@ class LocalCache:
             缓存后的照片列表（包含 SHA-256 哈希）
         """
         if self._session_dir is None:
-            raise RuntimeError("未创建缓存会话，请先调用 create_session()")
+            raise RuntimeError("No cache session created; call create_session() first")
 
         cached_photos: list[CachedPhoto] = []
         total = len(photos)
 
-        logger.info(f"开始缓存 {total} 张照片到本地（同时计算 SHA-256）...")
+        logger.info("Caching %s photos locally (computing SHA-256)...", total)
 
         for i, photo in enumerate(photos, 1):
             try:
@@ -253,12 +260,12 @@ class LocalCache:
 
                 # 显示进度
                 if i % 100 == 0 or i == total:
-                    logger.info(f"缓存进度: {i}/{total}")
+                    logger.info("Cache progress: %s/%s", i, total)
 
             except Exception as e:
-                logger.error(f"缓存照片失败 {photo.path}: {e}")
+                logger.error("Failed to cache photo %s: %s", photo.path, e)
 
-        logger.info(f"缓存完成: 成功 {len(cached_photos)}/{total}")
+        logger.info("Cache complete: %s/%s succeeded", len(cached_photos), total)
         return cached_photos
 
     def _copy_and_hash(
@@ -295,16 +302,16 @@ class LocalCache:
             是否成功
         """
         if self._session_dir is None:
-            logger.warning("没有活动的缓存会话")
+            logger.warning("No active cache session")
             return True
 
         try:
             shutil.rmtree(self._session_dir)
-            logger.info(f"已清理缓存: {self._session_dir}")
+            logger.info("Cache cleaned: %s", self._session_dir)
             self._session_dir = None
             return True
         except Exception as e:
-            logger.error(f"清理缓存失败: {e}")
+            logger.error("Failed to clean cache: %s", e)
             return False
 
     def get_cache_size(self) -> int:

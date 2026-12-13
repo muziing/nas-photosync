@@ -167,7 +167,7 @@ class TestSoundSelection:
         run.assert_not_called()
 
     def test_unknown_pattern_falls_back_to_rising(self, tmp_path, caplog):
-        """未知音调模式回退 rising 并记录警告"""
+        """Unknown chime pattern回退 rising 并记录警告"""
         player = make_player(tmp_path, mode="buzzer")
 
         with caplog.at_level(logging.WARNING):
@@ -175,7 +175,9 @@ class TestSoundSelection:
                 player.play("bogus")
 
         assert play.call_args.args[0] == sound_module.TONES["rising"]
-        assert any("未知音调模式" in record.message for record in caplog.records)
+        assert any(
+            "Unknown chime pattern" in record.message for record in caplog.records
+        )
 
     def test_backend_exception_is_swallowed(self, tmp_path):
         """后端抛出未预期异常时不影响主流程"""

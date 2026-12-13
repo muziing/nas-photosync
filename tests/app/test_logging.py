@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import logging
+import sys
 from logging.handlers import RotatingFileHandler
 
 from nas_photosync.app.config import Config
@@ -63,3 +64,22 @@ class TestSetupLogging:
             assert handler not in logger.handlers
             if isinstance(handler, RotatingFileHandler):
                 assert handler.stream is None
+
+
+class TestConsoleStream:
+    """控制台日志流向"""
+
+    def test_console_handler_uses_stderr(self, tmp_path):
+        """控制台日志写 stderr，stdout 留给命令输出"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        config._config["logging"]["file"] = str(tmp_path / "logs" / "test.log")
+
+        setup_logging(config)
+
+        streams = [
+            handler.stream
+            for handler in logging.getLogger().handlers
+            if isinstance(handler, logging.StreamHandler)
+            and not isinstance(handler, RotatingFileHandler)
+        ]
+        assert streams == [sys.stderr]

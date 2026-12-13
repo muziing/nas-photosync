@@ -29,7 +29,7 @@ def _dedupe_by_hash(photos: list[PhotoFile]) -> list[PhotoFile]:
         if not photo.content_hash:
             continue
         if photo.content_hash in seen:
-            logger.info("跳过内容重复的照片: %s", photo.filename)
+            logger.info("Skipping duplicate photo content: %s", photo.filename)
             continue
         seen.add(photo.content_hash)
         result.append(photo)
@@ -68,7 +68,7 @@ def _compute_timezones(
     stats: dict[str, int] = {}
     for timezone in photo_timezones.values():
         stats[timezone] = stats.get(timezone, 0) + 1
-    logger.info("时区分布: %s", stats)
+    logger.info("Time zone distribution: %s", stats)
     return photo_timezones
 
 
@@ -85,13 +85,21 @@ def _events_from_results(
 
         photo = result.photo
         if not photo.content_hash:
-            logger.error("照片缺少哈希，无法记录账本: %s", photo.filename)
+            logger.error(
+                "Photo has no hash; cannot write ledger entry: %s", photo.filename
+            )
             continue
         if not result.remote_name:
-            logger.error("照片缺少远程文件名，无法记录账本: %s", photo.filename)
+            logger.error(
+                "Photo has no remote file name; cannot write ledger entry: %s",
+                photo.filename,
+            )
             continue
         if not result.tz or not result.taken_at:
-            logger.error("照片缺少时区/拍摄时间，无法记录账本: %s", photo.filename)
+            logger.error(
+                "Photo has no time zone/taken time; cannot write ledger entry: %s",
+                photo.filename,
+            )
             continue
 
         exif_datetime = photo.exif_datetime
@@ -146,13 +154,13 @@ def _process_batch(
             success += 1
         else:
             fail += 1
-            logger.error("上传失败: %s (%s)", result.photo.filename, result.error)
+            logger.error("Upload failed: %s (%s)", result.photo.filename, result.error)
 
     events = _events_from_results(results, store, host_id)
     if events:
         try:
             ledger.append(events)
         except LedgerPushError as exc:
-            logger.error("账本推送失败，事件已保留在本地 outbox: %s", exc)
+            logger.error("Ledger push failed; events kept in the local outbox: %s", exc)
 
     return success, fail

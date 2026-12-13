@@ -42,7 +42,7 @@ def setup_logging(config: Config) -> None:
     root_logger.setLevel(level)
     _close_handlers(root_logger)
 
-    console_handler = logging.StreamHandler(sys.stdout)
+    console_handler = logging.StreamHandler(sys.stderr)
     console_handler.setLevel(level)
     console_format = logging.Formatter(
         "%(asctime)s - %(name)s - %(levelname)s - %(message)s"

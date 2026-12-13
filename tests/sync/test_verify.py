@@ -84,7 +84,7 @@ class TestVerifySamples:
         assert result.candidates == [photo]
         assert result.reasons.get("verification_mismatch") == 1
         pipeline._manifest.mark_card_unverified.assert_called_once()
-        assert "滚动校验发现" in caplog.text
+        assert "Spot check found" in caplog.text
 
     def test_manifest_errors_do_not_block_sync(self, tmp_path):
         """清单标记失败只记录警告"""

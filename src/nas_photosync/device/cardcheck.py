@@ -140,7 +140,7 @@ def _dcf_dirs(dcim: Path) -> list[Path]:
                 if DCF_DIR_RE.match(entry.name):
                     result.append(Path(entry.path))
     except OSError as exc:
-        logger.debug("无法读取 DCIM 目录 %s: %s", dcim, exc)
+        logger.debug("Cannot read DCIM directory %s: %s", dcim, exc)
     return sorted(result, key=lambda item: item.name)
 
 
@@ -182,7 +182,7 @@ def _collect_media(
                         if len(raw_samples) < sample_limit:
                             raw_samples.append(Path(entry.path))
         except OSError as exc:
-            logger.debug("无法读取 DCF 目录 %s: %s", dcf_dir, exc)
+            logger.debug("Cannot read DCF directory %s: %s", dcf_dir, exc)
 
     return raw_samples, jpg_samples, jpg_count, raw_count
 
@@ -294,7 +294,7 @@ def inspect_card(
         :class:`CardVerdict` 识别结果
     """
     if policy not in {POLICY_STRICT, POLICY_BALANCED, POLICY_MANUAL}:
-        raise ValueError(f"未知识别策略: {policy!r}")
+        raise ValueError(f"Unknown detection policy: {policy!r}")
 
     if not _is_directory(mount_point):
         return CardVerdict(
@@ -415,7 +415,7 @@ def inspect_card(
     )
     if raw_sample_valid:
         logger.warning(
-            "严格识别降级为 balanced：RAW EXIF 不可读 %s",
+            "Strict detection downgraded to balanced: unreadable RAW EXIF %s",
             mount_point,
         )
         verdict = CardVerdict(

@@ -43,13 +43,17 @@ def _open_manifest(
         :class:`ManifestStore` 或 ``None``
     """
     if not create and not manifest_path.exists():
-        logger.info("dry-run: 清单不存在，按未知卡分类")
+        logger.info("dry-run: no manifest; classifying as an unknown card")
         return None
 
     try:
         return ManifestStore(manifest_path)
     except Exception as exc:  # noqa: BLE001 - 清单损坏/权限问题不应阻塞同步
-        logger.error("清单初始化失败，本次回退全量哈希: %s", exc)
+        logger.error(
+            "Failed to initialise the manifest; falling back to a full "
+            "hash this run: %s",
+            exc,
+        )
         return None
 
 

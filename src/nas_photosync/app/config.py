@@ -134,7 +134,7 @@ class Config:
         value = str(raw if raw is not None else "auto").strip().lower()
         if value not in EJECT_POLICIES:
             logger.warning(
-                "storage.eject_after_sync 取值非法: %r，已回退为 auto",
+                "Invalid storage.eject_after_sync value: %r; falling back to auto",
                 raw,
             )
             return "auto"
@@ -235,7 +235,7 @@ class Config:
         """
         value = str(policy).strip().lower()
         if value not in EJECT_POLICIES:
-            raise ValueError(f"非法卸载策略: {policy!r}")
+            raise ValueError(f"Invalid eject policy: {policy!r}")
         self._config.setdefault("storage", {})["eject_after_sync"] = value
 
     @property
@@ -358,7 +358,7 @@ class Config:
         value = str(raw).strip().lower()
         if value not in {"auto", "off"}:
             logger.warning(
-                "performance.fast_skip_known 取值非法: %r，已回退为 auto",
+                "Invalid performance.fast_skip_known value: %r; falling back to auto",
                 raw,
             )
             return "auto"

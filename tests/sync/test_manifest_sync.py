@@ -94,7 +94,7 @@ class TestManifestWriters:
             with caplog.at_level(logging.ERROR):
                 assert _open_manifest(manifest_path, create=True) is None
 
-        assert "清单初始化失败" in caplog.text
+        assert "Failed to initialise the manifest" in caplog.text
 
     def test_ensure_card_record_skips_unreliable_card(self):
         """不可靠卡片不写入清单"""
