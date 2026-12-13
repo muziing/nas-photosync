@@ -36,14 +36,21 @@ NAS 上实际文件不一致。
 顺序写入缓存目录：
 
 ```text
-写 <name>.part
+写 <seq>-<basename>.part
   → flush
   → os.fsync(file)
   → 重新读取 .part 并计算 SHA-256
   → 与复制时计算的源哈希比较
-  → os.replace(.part, <name>)
+  → os.replace(.part, <seq>-<basename>)
   → fsync(session_dir)
 ```
+
+`<seq>` 是会话内递增的固定宽度序号。相机卡允许不同 DCIM 子目录出现同名
+文件（如 `100CANON/IMG_0001.JPG` 与 `101CANON/IMG_0001.JPG`，或拍摄 9999
+张后目录编号滚动）。会话目录是扁平的，若直接用 basename，后一个文件会
+覆盖前一个的暂存内容，导致缓存对象记录的哈希与实际字节不一致，甚至把
+错误哈希写进账本。序号前缀保证落盘名唯一；原始 basename 仍保留在
+缓存对象的 `filename` 字段中，供重命名、账本 `src` 和 journal 使用。
 
 ### 2.2 为什么需要二次哈希
 

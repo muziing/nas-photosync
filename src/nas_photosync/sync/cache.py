@@ -40,6 +40,29 @@ def _hash_file(path: Path, chunk_size: int = 1024 * 1024) -> str:
     return digest.hexdigest()
 
 
+def _staged_name(index: int, filename: str) -> str:
+    """
+    生成会话内唯一的暂存文件名
+
+    相机卡允许不同 DCIM 子目录出现同名文件（例如 ``100CANON`` 与
+    ``101CANON`` 下都有 ``IMG_0001.JPG``，或拍摄 9999 张后目录滚动）。
+    会话目录是扁平结构，直接用 basename 会让后一个文件覆盖前一个，造成
+    ``CachedPhoto.content_hash`` 与实际暂存内容不一致，最终可能把错误哈希
+    写进账本。
+
+    这里加固定宽度序号前缀：前缀宽度固定时，``序号 + "-" + basename``
+    的拼接是单射，不会与原始文件名或其它序号冲突。
+
+    Args:
+        index: 会话内递增的文件序号（从 1 开始）
+        filename: 原始文件名（basename）
+
+    Returns:
+        会话内唯一的暂存文件名
+    """
+    return f"{index:05d}-{filename}"
+
+
 @dataclass
 class CachedPhoto:
     """缓存的照片信息"""
@@ -136,6 +159,8 @@ class LocalCache:
         self._session_dir: Path | None = None
         self._storage_info: StorageInfo | None = None
         self._effective_cache_size_gb: float = max_cache_size_gb
+        # 会话内暂存文件序号；用于给同名文件生成唯一落盘名，见 _staged_name
+        self._staged_seq = 0
 
     def check_storage(self) -> StorageInfo:
         """
@@ -213,6 +238,7 @@ class LocalCache:
         """
         self._session_dir = self.cache_dir / session_id
         self._session_dir.mkdir(parents=True, exist_ok=True)
+        self._staged_seq = 0
         logger.info("Created cache session: %s", self._session_dir)
         return self._session_dir
 
@@ -279,6 +305,9 @@ class LocalCache:
         这样可以最小化 SSD 的读取次数，延长 SSD 寿命。复制前后都会检查
         源文件大小和 mtime，发现源卡在同步期间变化时跳过该文件。
 
+        暂存文件名带会话内序号前缀，不同 DCIM 子目录的同名文件不会互相
+        覆盖；``CachedPhoto.filename`` 仍保留原始文件名，供重命名和账本使用。
+
         Args:
             photos: 照片文件列表
 
@@ -295,8 +324,11 @@ class LocalCache:
 
         for i, photo in enumerate(photos, 1):
             try:
-                # 生成缓存文件路径
-                cached_path = self._session_dir / photo.filename
+                # 生成会话内唯一的暂存路径，避免同名文件互相覆盖
+                self._staged_seq += 1
+                cached_path = self._session_dir / _staged_name(
+                    self._staged_seq, photo.filename
+                )
 
                 # 复制文件并同时计算 SHA-256
                 content_hash = self._copy_and_hash(
