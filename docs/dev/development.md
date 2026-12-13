@@ -3,7 +3,7 @@
 > 文档类型：开发文档 / 技术手册
 > 状态：当前实现
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-12
+> 最后更新：2026-12-13
 > 读者：维护者、贡献者、需要在本地调试或扩展 NAS PhotoSync 的开发者
 >
 > 相关文档：
@@ -805,23 +805,14 @@ uv build
 
 ## 12. 路线图
 
-已完成：
+功能优先级、已确认计划、暂缓项和非目标统一维护在
+[`roadmap.md`](roadmap.md)，本页不再重复列表，避免两处漂移。
 
-- udev 自动触发、systemd 集成、动态挂载点检测；
-- 本地缓存加速、GPS 时区推断（GPS 不落盘）；
-- SHA-256 内容识别、NAS 只追加账本、缓存可重建；
-- 每日对账 / 每周全量哈希审计；
-- 已知照片快速跳过；
-- 任意读卡器 / 内置 SD 卡槽识别（DCF + JPG/RAW + EXIF）；
-- JPG + RAW 扫描上传；
-- 本地 `watch` 模式（Linux / Windows）。
-
-待办：
-
-- 真实 RAW-only 卡验收；
-- 多张相机卡同时插入告警验收；
-- 多卡顺序队列，见
-  [`multi-card-queue-design.md`](design/multi-card-queue-design.md)。
+- 项目定位与非目标：[`design/project-positioning.md`](design/project-positioning.md)
+- 平台支持矩阵：[`design/platform-support.md`](design/platform-support.md)
+- 媒体格式范围：[`design/media-support.md`](design/media-support.md)
+- 相册集成策略：[`design/library-integration.md`](design/library-integration.md)
+- 竞品参照：[`design/competitive-reference.md`](design/competitive-reference.md)
 
 路线图是方向性说明，不代表已承诺的版本时间。
 
@@ -831,6 +822,12 @@ uv build
 
 - [`docs/user/README.md`](../user/README.md)：用户安装、配置、使用、FAQ。
 - [`docs/README.md`](../README.md)：文档索引与单一事实来源。
+- [`roadmap.md`](roadmap.md)：路线图、优先级、非目标。
+- [`design/project-positioning.md`](design/project-positioning.md)：定位、目标用户、边界。
+- [`design/platform-support.md`](design/platform-support.md)：平台矩阵、macOS 策略、挂载。
+- [`design/media-support.md`](design/media-support.md)：照片、HEIF、视频范围。
+- [`design/library-integration.md`](design/library-integration.md)：Immich/PhotoPrism 集成。
+- [`design/competitive-reference.md`](design/competitive-reference.md)：竞品参照。
 - [`architecture.md`](architecture.md)：包结构、依赖方向、装配、测试结构。
 - [`design/ledger-design.md`](design/ledger-design.md)：账本、缓存、恢复、对账、审计。
 - [`design/fast-skip-design.md`](design/fast-skip-design.md)：快速跳过与漏传边界。

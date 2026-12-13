@@ -1,0 +1,191 @@
+# 平台支持与挂载策略
+
+> 文档类型：平台支持 / 部署策略
+> 状态：当前
+> 最后更新：2026-12-13
+> 读者：维护者、贡献者、需要在多平台部署的用户
+>
+> 相关文档：
+> [`project-positioning.md`](project-positioning.md)（定位与非目标）、
+> [`../roadmap.md`](../roadmap.md)（路线图）、
+> [`watch-mode-design.md`](watch-mode-design.md)（`watch` 生命周期）、
+> [`card-detection-design.md`](card-detection-design.md)（卡识别与卷枚举）
+
+---
+
+## 1. 支持矩阵
+
+| 平台 | 触发方式 | 目的地 | 状态 | 说明 |
+|---|---|---|---|---|
+| Linux 无头服务器 | udev；或单次 `watch` | SSH；本地挂载（计划） | ✅ 已实机验证 | 主力场景；systemd timer 做对账/审计 |
+| Linux 桌面 | udev；或单次 `watch` | SSH；本地挂载（计划） | ✅ 已实机验证 | 桌面通知/声音可用；注意 GVFS 挂载可见性 |
+| Windows 桌面 | 单次 `watch`（登录时调度） | SSH；映射盘（计划） | ✅ 已实机验证（`watch`） | 不自动触发、不自动卸载、不开机自启 |
+| 飞牛 OS（fnOS） | SSH；或 NAS 上手动 `sync` | SSH；NAS 本机路径/挂载 | ✅ 当前已用于 SSH | 不做 NAS USB 自动触发承诺；Docker 可选 |
+| macOS | 手动 `sync --mount-point` 可能可用 | SSH；本地挂载 | ❌ 未测试/不承诺 | 不写 macOS 适配代码；保留可移植性 |
+
+---
+
+## 2. 源卡挂载点与 NAS 挂载点必须分开
+
+这是部署设计里最容易混淆的一点。
+
+### 2.1 源卡挂载点：不可预知，动态发现
+
+相机卡在 Ubuntu 桌面可能挂到：
+
+- `/media/<user>/<label>`
+- `/run/media/<user>/<label>`
+
+Windows 可能是任意盘符（`E:`、`F:`…），fnOS 可能在 `/vol00/...`、`/mnt/...`
+或其他厂商路径。卡标签也可能重复或为空。
+
+因此：
+
+- **不要统一源卡挂载点**；
+- 用 `list_candidate_mounts()` 枚举候选卷；
+- 用内容识别（DCIM/DCF/媒体文件/EXIF）确认是相机卡；
+- `sync --mount-point PATH` / `watch --mount-point PATH` 允许手动覆盖；
+- udev 触发时由程序查找挂载点并重试，等待 udisks2/桌面完成挂载。
+
+### 2.2 NAS 目的地：建议统一，但不是正确性前提
+
+NAS 目的地是可控的，建议约定：
+
+- Linux：`/mnt/nas`
+- Windows：`N:`（映射盘）
+- fnOS：`/vol1/...` 这类本机路径
+
+配置上建议区分：
+
+```yaml
+nas:
+  backend: ssh          # ssh | local（local 待实现/待确认）
+  local_root: /mnt/nas  # backend=local 时使用；每台机器可不同
+  remote_path: /Photos  # NAS 内的相对路径；所有机器一致
+ledger:
+  remote_path: /.nas-photosync/ledger
+```
+
+- `local_root` 是「这台机器把 NAS 挂在哪里」，可以每台不同；
+- `remote_path` 和 `ledger.remote_path` 是 NAS 内的相对路径，所有机器一致；
+- 这样账本里的 `name` 才能跨机器解释；
+- 不统一挂载点也能工作，只是配置更复杂；统一只是降低心智负担。
+
+### 2.3 实际部署的可见性问题
+
+| 场景 | 风险 | 建议 |
+|---|---|---|
+| Ubuntu 桌面用 GVFS/SMB 挂载 | GVFS 在 `/run/user/1000/gvfs/...`，systemd 系统服务看不到 | 用 `/etc/fstab`/systemd mount 挂到 `/mnt/nas`；或在用户会话跑 `watch` |
+| udev 触发 systemd 服务 | 服务可能早于 NAS 挂载启动 | 加 `RequiresMountsFor=/mnt/nas`、`After=remote-fs.target network-online.target` |
+| Windows 映射盘 + Task Scheduler | 映射盘是 per-user；选「无论用户是否登录」时可能不存在 | 选「只在用户登录时运行」；或使用 UNC 路径/SSH |
+| fnOS USB 挂载 | 路径由厂商决定，可能不可预知 | 用 `sync --mount-point` 手动指定；自动触发暂不承诺 |
+| Docker 容器 | 容器看不到宿主后插入的挂载 | 用 `rslave`/`rshared` 传播；或宿主机触发 |
+
+---
+
+## 3. 四种环境的落地方式
+
+### 3.1 Ubuntu 无头服务器
+
+- 触发：udev（推荐）或单次 `watch`；
+- NAS：`/etc/fstab`/systemd mount 到 `/mnt/nas`，`backend: local`；或 SSH；
+- 通知：无桌面，使用命令/webhook（计划），不要依赖声音；
+- 审计：可在这台机器或 NAS 本机运行；避免多台机器同时全量哈希；
+- 定时：`nas-photosync-reconcile.timer`、`nas-photosync-audit.timer`。
+
+### 3.2 Ubuntu 桌面笔记本
+
+- 触发：udev 或单次 `watch`；
+- NAS：优先 fstab/systemd mount；GVFS 挂载与 udev 系统服务不兼容；
+- 通知：桌面通知 + 声音；卸载用 udisksctl；
+- 不常开机没问题：账本按 host 分段，下次运行合并。
+
+### 3.3 Windows 桌面
+
+- 触发：登录时用 Task Scheduler 启动单次 `watch`；不承诺自动触发；
+- NAS：SSH，或映射盘 + `backend: local`（计划）；
+- 卸载：不做自动卸载；用户手动弹出；
+- 通知：Toast/气泡回退；
+- 映射盘注意：Task Scheduler 运行身份要与映射盘所在用户会话一致。
+
+### 3.4 飞牛 OS（fnOS）
+
+- 当前已验证：SSH backend；
+- 可选：NAS 本机路径 + `backend: local`（待实现/待确认）；
+- NAS USB 读卡器：不做自动触发承诺；可用手动 `sync --mount-point`，或等未来
+  `watch --loop`/宿主触发；
+- Docker：可选，不是主分发方式；容器需要能看到宿主挂载的卡和 NAS 目录；
+- 不在容器里跑 udev；轮询/宿主触发更稳。
+
+---
+
+## 4. macOS 策略
+
+### 4.1 决策
+
+- **不承诺支持**：没有实机测试，不写安装文档，不保证行为；
+- **不写 macOS 适配代码**：现在不添加 `platforms/macos.py`、不添加 macOS CI 集成测试；
+- **保留可移植性**：核心不绑死 Linux，未来要移植时不需要重构账本/同步逻辑。
+
+### 4.2 当前 macOS 可能的行为
+
+- `sync --mount-point /Volumes/<CARD>`：核心扫描、哈希、账本、SSH/本地后端
+  大概率可用；
+- `watch`：不识别 `/Volumes`，需要未来补挂载发现；
+- 卸载：`udisksctl`/`umount`/`findmnt` 不存在，需未来用 `diskutil`；
+- 通知/声音：需要 `osascript`/`afplay` 后端；
+- `audit` 的 `ionice` 可能缺失，需要降级；
+- 没有 udev，只能 `watch` 轮询。
+
+### 4.3 可移植性约定
+
+1. 平台差异只放在 `platforms/`、`device/`；`core/`、`sync/`、`media/` 不直接
+   调用 `udisksctl`、`findmnt`、`lsblk`、`notify-send`、`aplay`、`systemctl`。
+2. 锁差异只在 `platforms/locking.py`；不在业务层 import `fcntl`/`msvcrt`。
+3. 路径使用 `pathlib`；账本 `name` 使用 POSIX 相对路径。
+4. 可选外部命令用 `shutil.which` 探测；缺失时降级，不崩溃。
+5. `LocalBackend` 保持纯 Python；`SSHBackend` 只依赖 OpenSSH。
+6. 不引入 Linux-only Python 依赖；wheel 保持 pure Python。
+7. 文件名比较考虑大小写不敏感与 Unicode NFD（macOS APFS）；内容哈希不受影响。
+8. 对外文档明确写「macOS 未测试/不承诺」，避免用户误以为可用。
+
+### 4.4 未来移植顺序（如果购买 Mac）
+
+1. `/Volumes` 挂载发现；
+2. `watch` 轮询；
+3. 通知（`osascript`/`terminal-notifier`）与声音（`afplay`）；
+4. 卸载（`diskutil unmount/eject`）；
+5. `launchd`/登录项；
+6. NFD/大小写边界测试；
+7. 实机验收文档与支持矩阵更新。
+
+核心哈希、账本、快速跳过、SSH/local 后端不需要重写。
+
+### 4.5 CI
+
+- 当前：Linux + Windows 测试；
+- 可选：公开仓库后加 macOS 单元测试 job，只跑纯逻辑/路径测试，不跑挂载、
+  卸载、通知、声音；不声称支持；
+- 不在没有实机验证的情况下发布 macOS 安装说明。
+
+---
+
+## 5. 已知限制
+
+- 单卡；多卡队列暂缓；
+- Windows 无自动触发、无自动卸载；
+- NAS USB 自动触发暂不承诺；
+- macOS 未测试；
+- `backend: local` 待实现/待确认；
+- 多台机器同时插同一张卡时，理论上可能重复上传；本地锁只在本机生效；
+- GVFS/映射盘等桌面挂载对系统服务/调度器的可见性因环境而异。
+
+---
+
+## 6. 平台验收清单
+
+- [ ] Linux 无头：udev 触发 + NAS 挂载 + 同步 + 卸载 + 通知降级；
+- [ ] Linux 桌面：udev + 桌面通知/声音 + GVFS/fstab 两种挂载；
+- [ ] Windows：登录调度 `watch` + 盘符枚举 + 手动弹出 + Toast；
+- [ ] fnOS：SSH backend + 手动 `sync`；如启用 local，验证路径/权限；
+- [ ] macOS：不验收；只确认 README/平台矩阵写明未支持。

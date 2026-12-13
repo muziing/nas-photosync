@@ -2,7 +2,7 @@
 
 > 文档类型：文档总索引
 > 状态：当前
-> 最后更新：2026-12-12
+> 最后更新：2026-12-13
 
 本文是 NAS PhotoSync 的文档地图，按读者角色和任务分流。用户文档和开发文档
 已经分到两套目录，避免把设计文档当用户手册，也避免在多个文档中寻找同一个
@@ -46,6 +46,7 @@ docs/
     README.md                开发入口
     development.md           开发手册
     architecture.md          架构
+    roadmap.md               路线图与优先级
     design/                  功能设计
     test-plans/              实机验收
 ```
@@ -81,6 +82,12 @@ docs/
 | [`dev/README.md`](dev/README.md) | 开发入口、阅读顺序、文档维护约定、单一事实来源 |
 | [`dev/development.md`](dev/development.md) | 开发环境、常用命令、代码结构、扩展、测试、构建、约定 |
 | [`dev/architecture.md`](dev/architecture.md) | 包结构、依赖方向、运行时装配 |
+| [`dev/roadmap.md`](dev/roadmap.md) | 路线图、P0/P1/P2 优先级、已确认计划、暂缓项 |
+| [`dev/design/project-positioning.md`](dev/design/project-positioning.md) | 定位、目标用户、核心不变量、范围与非目标 |
+| [`dev/design/platform-support.md`](dev/design/platform-support.md) | 平台矩阵、源卡/NAS 挂载策略、macOS 兼容策略 |
+| [`dev/design/media-support.md`](dev/design/media-support.md) | 照片/RAW/HEIF/视频范围、时间来源、卡识别影响 |
+| [`dev/design/library-integration.md`](dev/design/library-integration.md) | Immich/PhotoPrism 集成策略、external library、hook |
+| [`dev/design/competitive-reference.md`](dev/design/competitive-reference.md) | 竞品参照、商品化能力与护城河 |
 | [`dev/design/ledger-design.md`](dev/design/ledger-design.md) | 账本数据模型与恢复语义 |
 | [`dev/design/fast-skip-design.md`](dev/design/fast-skip-design.md) | 快速跳过算法与边界 |
 | [`dev/design/card-detection-design.md`](dev/design/card-detection-design.md) | 相机卡识别、udev、卷枚举、`inspect` |
@@ -105,6 +112,12 @@ docs/
 | 排障与 FAQ | [`user/troubleshooting.md`](user/troubleshooting.md) |
 | 开发环境、测试、构建、开发约定 | [`dev/development.md`](dev/development.md) |
 | 包结构与依赖方向 | [`dev/architecture.md`](dev/architecture.md) |
+| 功能优先级、已确认计划、暂缓项 | [`dev/roadmap.md`](dev/roadmap.md) |
+| 项目定位、目标用户、核心不变量、非目标 | [`dev/design/project-positioning.md`](dev/design/project-positioning.md) |
+| 平台支持矩阵、挂载策略、macOS 策略 | [`dev/design/platform-support.md`](dev/design/platform-support.md) |
+| 照片/HEIF/视频范围与时间来源 | [`dev/design/media-support.md`](dev/design/media-support.md) |
+| Immich/PhotoPrism 集成策略 | [`dev/design/library-integration.md`](dev/design/library-integration.md) |
+| 竞品参照与商品化/护城河判断 | [`dev/design/competitive-reference.md`](dev/design/competitive-reference.md) |
 | 账本事件、状态、审计内部语义 | [`dev/design/ledger-design.md`](dev/design/ledger-design.md) |
 | 快速跳过判定与校验策略 | [`dev/design/fast-skip-design.md`](dev/design/fast-skip-design.md) |
 | 相机卡识别规则、udev、卷枚举 | [`dev/design/card-detection-design.md`](dev/design/card-detection-design.md) |
@@ -126,6 +139,12 @@ docs/
 | `user/en/*` | 当前（翻译） | 与中文逐篇对应的英文镜像，中文为事实来源 |
 | [`dev/development.md`](dev/development.md) | 当前 | 开发流程、代码结构、测试、构建、开发约定 |
 | [`dev/architecture.md`](dev/architecture.md) | 当前 | 包结构、依赖规则、运行时装配 |
+| [`dev/roadmap.md`](dev/roadmap.md) | 当前（方向性） | 优先级、计划、暂缓项；不承诺版本时间 |
+| [`dev/design/project-positioning.md`](dev/design/project-positioning.md) | 当前 | 定位、范围、非目标 |
+| [`dev/design/platform-support.md`](dev/design/platform-support.md) | 当前 | 平台矩阵与 macOS 策略 |
+| [`dev/design/media-support.md`](dev/design/media-support.md) | 草案 | HEIF/视频方案已确认，尚未实现 |
+| [`dev/design/library-integration.md`](dev/design/library-integration.md) | 当前（决策） | 不做直接上传；external library/hook |
+| [`dev/design/competitive-reference.md`](dev/design/competitive-reference.md) | 参考快照（2026-12） | 竞品功能会变化，不作为承诺 |
 | [`dev/design/ledger-design.md`](dev/design/ledger-design.md) | 当前 | 账本数据模型与恢复语义 |
 | [`dev/design/fast-skip-design.md`](dev/design/fast-skip-design.md) | 当前（Linux、Windows 均已实测） | 快速跳过算法与边界 |
 | [`dev/design/card-detection-design.md`](dev/design/card-detection-design.md) | 当前（含历史迁移记录） | 相机卡识别与自动触发 |

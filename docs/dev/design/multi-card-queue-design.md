@@ -11,6 +11,8 @@
 > [`card-detection-design.md`](card-detection-design.md)、
 > [`watch-mode-design.md`](watch-mode-design.md)、
 > [`fast-skip-design.md`](fast-skip-design.md)
+>
+> 路线图状态：当前暂缓，见 [`../roadmap.md`](../roadmap.md)。
 
 ---
 

@@ -16,6 +16,7 @@
 项目根 README.md            知道工具做什么
   → development.md          能跑起来、找到代码
   → architecture.md         理解分层、依赖方向和运行时装配
+  → roadmap.md              知道当前优先级、计划和暂缓项
   → design/*.md             按任务阅读对应设计
 ```
 
@@ -27,6 +28,12 @@
 |---|---|
 | [`development.md`](development.md) | 开发环境、常用命令、代码结构、扩展方式、测试、构建、开发约定 |
 | [`architecture.md`](architecture.md) | 包结构、依赖方向、运行时装配、测试结构 |
+| [`roadmap.md`](roadmap.md) | 路线图、P0/P1/P2、已确认计划、暂缓项、非目标 |
+| [`design/project-positioning.md`](design/project-positioning.md) | 定位、目标用户、核心不变量、范围与非目标 |
+| [`design/platform-support.md`](design/platform-support.md) | 平台矩阵、源卡/NAS 挂载、macOS 策略 |
+| [`design/media-support.md`](design/media-support.md) | 照片/RAW/HEIF/视频、时间来源、卡识别影响 |
+| [`design/library-integration.md`](design/library-integration.md) | Immich/PhotoPrism 集成、external library、hook |
+| [`design/competitive-reference.md`](design/competitive-reference.md) | 竞品参照、商品化能力与护城河 |
 | [`design/ledger-design.md`](design/ledger-design.md) | 账本、缓存、删除/恢复、对账/审计、多机扩展 |
 | [`design/fast-skip-design.md`](design/fast-skip-design.md) | L0/L1 分类、滚动校验、漏传边界 |
 | [`design/card-detection-design.md`](design/card-detection-design.md) | DCF/EXIF 识别、udev、卷枚举、`inspect`、验收记录 |
@@ -53,6 +60,12 @@
 | 声音/通知后端选择与文案 | [`design/audio-notification-design.md`](design/audio-notification-design.md) |
 | 开发环境、测试、构建、约定 | [`development.md`](development.md) |
 | 包结构与依赖方向 | [`architecture.md`](architecture.md) |
+| 功能优先级、计划、暂缓项 | [`roadmap.md`](roadmap.md) |
+| 项目定位、目标用户、非目标 | [`design/project-positioning.md`](design/project-positioning.md) |
+| 平台支持矩阵、挂载策略、macOS 策略 | [`design/platform-support.md`](design/platform-support.md) |
+| 照片/HEIF/视频范围 | [`design/media-support.md`](design/media-support.md) |
+| Immich/PhotoPrism 集成 | [`design/library-integration.md`](design/library-integration.md) |
+| 竞品参照 | [`design/competitive-reference.md`](design/competitive-reference.md) |
 | 验收记录 | [`design/card-detection-design.md`](design/card-detection-design.md) 第 18 节、[`design/watch-mode-design.md`](design/watch-mode-design.md) 第 14.2 节 |
 | Windows 回归结果 | [`test-plans/windows-test-plan.md`](test-plans/windows-test-plan.md) 第 8 节 |
 
@@ -67,6 +80,11 @@
 |---|---|
 | 新增 / 修改配置字段 | `src/nas_photosync/app/config_defaults.py`、`../user/configuration.md`；必要时更新 `config.py` 校验 |
 | 新增 / 修改 CLI 命令或参数 | `src/nas_photosync/cli/parser.py`、`../user/commands.md` |
+| 改变项目定位、范围或非目标 | [`design/project-positioning.md`](design/project-positioning.md)、[`roadmap.md`](roadmap.md) |
+| 改变平台支持或挂载策略 | [`design/platform-support.md`](design/platform-support.md)、对应 `../user/install-*.md` |
+| 改变支持的照片/HEIF/视频格式 | [`design/media-support.md`](design/media-support.md)、`../user/supported-cards.md` |
+| 改变相册集成策略 | [`design/library-integration.md`](design/library-integration.md) |
+| 改变发布节奏或优先级 | [`roadmap.md`](roadmap.md) |
 | 改变平台安装步骤或前置条件 | 对应的 `../user/install-*.md` |
 | 改变用户可见的同步行为 | `../user/daily-use.md`、相关设计文档 |
 | 改变账本/恢复语义 | `../user/ledger-and-recovery.md`、`design/ledger-design.md` |
