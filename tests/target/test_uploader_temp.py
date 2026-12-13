@@ -145,14 +145,14 @@ class TestCleanupStaleTemp:
     def test_disabled_returns_zero(self, tmp_path):
         """阈值 0 表示关闭清理"""
         uploader = make_uploader(tmp_path, temp_max_age_hours=0)
-        with patch.object(uploader, "_run_remote_script") as run:
+        with patch.object(uploader.backend, "run_script") as run:
             assert uploader.cleanup_stale_temp() == 0
         run.assert_not_called()
 
     def test_find_unavailable_returns_zero(self, tmp_path):
         """远端不支持 find 时跳过"""
         uploader = make_uploader(tmp_path)
-        with patch.object(uploader, "_run_remote_script", return_value=None):
+        with patch.object(uploader.backend, "run_script", return_value=None):
             assert uploader.cleanup_stale_temp() == 0
 
     def test_removes_listed_files(self, tmp_path):
@@ -160,8 +160,10 @@ class TestCleanupStaleTemp:
         uploader = make_uploader(tmp_path, temp_max_age_hours=1.5)
         output = "/photos/.temp/a.JPG\0/photos/.temp/b.JPG\0\0"
         with (
-            patch.object(uploader, "_run_remote_script", return_value=output) as run,
-            patch.object(uploader, "remove_temp_files", return_value=2) as remove,
+            patch.object(uploader.backend, "run_script", return_value=output) as run,
+            patch.object(
+                uploader.backend, "remove_temp_files", return_value=2
+            ) as remove,
         ):
             assert uploader.cleanup_stale_temp() == 2
 
@@ -173,8 +175,8 @@ class TestCleanupStaleTemp:
         """没有过期文件时不记录清理日志"""
         uploader = make_uploader(tmp_path)
         with (
-            patch.object(uploader, "_run_remote_script", return_value="\0\0"),
-            patch.object(uploader, "remove_temp_files", return_value=0),
+            patch.object(uploader.backend, "run_script", return_value="\0\0"),
+            patch.object(uploader.backend, "remove_temp_files", return_value=0),
         ):
             assert uploader.cleanup_stale_temp() == 0
 
@@ -284,7 +286,9 @@ class TestUploadFailureCleanup:
         item = make_item(tmp_path)
         with (
             patch.object(uploader, "_ensure_remote_dir", return_value=True),
-            patch.object(uploader, "_run_sftp_batch", return_value=command_result()),
+            patch.object(
+                uploader.backend, "run_sftp_batch", return_value=command_result()
+            ),
             patch.object(uploader, "_remote_sync_paths"),
             patch.object(
                 uploader,
@@ -310,7 +314,9 @@ class TestUploadFailureCleanup:
         )
         with (
             patch.object(uploader, "_ensure_remote_dir", return_value=True),
-            patch.object(uploader, "_run_sftp_batch", return_value=command_result()),
+            patch.object(
+                uploader.backend, "run_sftp_batch", return_value=command_result()
+            ),
             patch.object(uploader, "_remote_sync_paths"),
             patch.object(uploader, "_finalize_item", return_value=failed),
             patch.object(uploader, "_discard_temp") as discard,

@@ -1,0 +1,121 @@
+"""
+配置管理命令
+
+提供 ``config init`` 与 ``config migrate``，用于生成 v2 配置和迁移旧文件。
+"""
+
+from __future__ import annotations
+
+import argparse
+import shutil
+from pathlib import Path
+
+import yaml
+
+from nas_photosync.app.config import LEGACY_CONFIG_KEYS, Config
+
+# 配置模板
+PROFILE_CLIENT_SFTP = "client-sftp"
+PROFILE_CLIENT_LOCAL = "client-local"
+PROFILE_NAS_DOCKER = "nas-docker"
+
+PROFILES = (PROFILE_CLIENT_SFTP, PROFILE_CLIENT_LOCAL, PROFILE_NAS_DOCKER)
+
+
+def _default_config_path() -> Path:
+    """返回默认配置路径"""
+    return Path.home() / ".config" / "nas-photosync" / "config.yaml"
+
+
+def _apply_profile(config: Config, profile: str) -> None:
+    """
+    把模板差异写入配置对象
+
+    Args:
+        config: 配置对象
+        profile: 模板名称
+    """
+    if profile == PROFILE_CLIENT_SFTP:
+        return
+    if profile == PROFILE_CLIENT_LOCAL:
+        photos_dir = str(Path.home() / "nas" / "photos")
+        ledger_dir = str(Path.home() / "nas" / "ledger")
+        config._config["destination"].update(
+            {
+                "backend": "local",
+                "local": {
+                    "photos_dir": photos_dir,
+                    "ledger_dir": ledger_dir,
+                },
+            }
+        )
+        return
+
+    config._config["destination"].update(
+        {
+            "backend": "local",
+            "local": {"photos_dir": "/photos", "ledger_dir": "/ledger"},
+        }
+    )
+    config._config["source"].update(
+        {
+            "scan_roots": ["/cards"],
+            "discovery": "fs",
+            "eject": "never",
+        }
+    )
+    config._config["source"]["watch"].update({"loop": True})
+    config._config["state"]["dir"] = "/state"
+    config._config["cache"]["dir"] = "/cache"
+    config._config["logging"]["file"] = ""
+    config._config["feedback"]["sound"]["mode"] = "off"
+    config._config["feedback"]["notifications"]["mode"] = "off"
+
+
+def cmd_config_init(args: argparse.Namespace) -> int:
+    """生成 v2 配置模板"""
+    path = Path(args.config or _default_config_path()).expanduser()
+    if path.exists() and not args.force:
+        print(f"Config already exists: {path}; use --force to overwrite")
+        return 2
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        path.unlink()
+    config = Config(str(path))
+    _apply_profile(config, args.profile)
+    config.save()
+    print(f"Created config: {path} (profile: {args.profile})")
+    return 0
+
+
+def cmd_config_migrate(args: argparse.Namespace) -> int:
+    """把旧版配置迁移为 v2，并保留备份"""
+    path = Path(args.config or _default_config_path()).expanduser()
+    if not path.exists():
+        print(f"Config not found: {path}")
+        return 2
+
+    with open(path, encoding="utf-8") as handle:
+        loaded = yaml.safe_load(handle)
+    if not isinstance(loaded, dict):
+        print(f"Config is not a mapping: {path}")
+        return 2
+
+    legacy = bool(LEGACY_CONFIG_KEYS.intersection(loaded)) or (
+        loaded.get("config_version") != 2
+    )
+    if not legacy:
+        print(f"Config is already v2: {path}")
+        return 0
+
+    if args.dry_run:
+        print(f"Would migrate config: {path}")
+        return 0
+
+    backup = path.with_suffix(path.suffix + ".bak")
+    shutil.copy2(path, backup)
+    config = Config(str(path))
+    config.save()
+    print(f"Migrated config: {path} (backup: {backup})")
+    return 0

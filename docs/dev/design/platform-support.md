@@ -17,9 +17,9 @@
 
 | 平台 | 触发方式 | 目的地 | 状态 | 说明 |
 |---|---|---|---|---|
-| Linux 无头服务器 | udev；或单次 `watch` | SSH；本地挂载（计划） | ✅ 已实机验证 | 主力场景；systemd timer 做对账/审计 |
-| Linux 桌面 | udev；或单次 `watch` | SSH；本地挂载（计划） | ✅ 已实机验证 | 桌面通知/声音可用；注意 GVFS 挂载可见性 |
-| Windows 桌面 | 单次 `watch`（登录时调度） | SSH；映射盘（计划） | ✅ 已实机验证（`watch`） | 不自动触发、不自动卸载、不开机自启 |
+| Linux 无头服务器 | udev；或单次 `watch` | SSH；本地目录（已实现） | ✅ 已实机验证 | 主力场景；systemd timer 做对账/审计 |
+| Linux 桌面 | udev；或单次 `watch` | SSH；本地目录（已实现） | ✅ 已实机验证 | 桌面通知/声音可用；注意 GVFS 挂载可见性 |
+| Windows 桌面 | 单次 `watch`（登录时调度） | SSH；本地目录（已实现） | ✅ 已实机验证（`watch`） | 不自动触发、不自动卸载、不开机自启 |
 | 飞牛 OS（fnOS） | SSH；或 NAS 上手动 `sync` | SSH；NAS 本机路径/挂载 | ✅ 当前已用于 SSH | 不做 NAS USB 自动触发承诺；Docker 可选 |
 | macOS | 手动 `sync --mount-point` 可能可用 | SSH；本地挂载 | ❌ 未测试/不承诺 | 不写 macOS 适配代码；保留可移植性 |
 
@@ -178,7 +178,7 @@ ledger:
 - Windows 无自动触发、无自动卸载；
 - NAS USB 自动触发暂不承诺；
 - macOS 未测试；
-- `backend: local` 待实现/待确认；
+- `backend: local` 已实现；SMB/WebDAV/NFS 建议由操作系统挂载后使用；
 - 多台机器同时插同一张卡时，理论上可能重复上传；本地锁只在本机生效；
 - GVFS/映射盘等桌面挂载对系统服务/调度器的可见性因环境而异。
 

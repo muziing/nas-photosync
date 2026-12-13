@@ -28,8 +28,16 @@ from nas_photosync.storage.ledger_store import LedgerStore
 from nas_photosync.storage.manifest import ManifestStore
 from nas_photosync.sync.manifest_sync import _open_manifest
 from nas_photosync.sync.pipeline import SyncDeps
-from nas_photosync.target import SSHBackend, SSHConfig
-from nas_photosync.target.uploader import NASUploader, UploadTimeouts
+from nas_photosync.target import (
+    LocalBackend,
+    SSHBackend,
+    SSHConfig,
+    TargetBackend,
+)
+from nas_photosync.target.uploader import UploadEngine, UploadTimeouts
+
+# 兼容旧测试与调用方；新代码应使用 ``UploadEngine``
+NASUploader = UploadEngine
 
 
 @dataclass
@@ -38,12 +46,17 @@ class Runtime:
 
     config: Config
     store: LedgerStore
-    ssh_config: SSHConfig
-    backend: SSHBackend
+    backend: TargetBackend
     paths: LedgerPaths
     ledger: LedgerClient
-    uploader: NASUploader
+    uploader: UploadEngine
     host_id: str
+
+    @property
+    def ssh_config(self) -> SSHConfig | None:
+        """SSH 后端时返回连接参数；本地后端返回 ``None``"""
+        value = getattr(self.backend, "config", None)
+        return value if isinstance(value, SSHConfig) else None
 
     def close(self) -> None:
         """释放资源"""
@@ -75,14 +88,14 @@ def build_ssh_config(config: Config) -> SSHConfig:
 def build_ledger_paths(config: Config) -> tuple[LedgerPaths, str]:
     """根据配置构建账本路径与主机 ID"""
     ledger_config = config.ledger
-    local_dir = Path(ledger_config["local_dir"]).expanduser()
-    outbox_dir = Path(ledger_config["outbox_dir"]).expanduser()
+    local_dir = config.ledger_local_dir
+    outbox_dir = config.ledger_outbox_dir
     host_id = load_or_create_host_id(
         local_dir,
         str(ledger_config.get("host_id", "")),
     )
     paths = LedgerPaths(
-        remote_root=str(ledger_config["remote_path"]),
+        remote_root=config.ledger_root,
         local_root=local_dir,
         outbox_dir=outbox_dir,
         host_id=host_id,
@@ -92,25 +105,48 @@ def build_ledger_paths(config: Config) -> tuple[LedgerPaths, str]:
     return paths, host_id
 
 
-def build_uploader(
-    config: Config,
-    ssh_config: SSHConfig,
-    *,
-    host_id: str = "",
-) -> NASUploader:
+def build_backend(config: Config) -> TargetBackend:
     """
-    根据配置和 SSH 参数构建上传器
+    根据配置构建目标后端
 
     Args:
         config: 配置对象
-        ssh_config: SSH 连接参数
+
+    Returns:
+        目标后端实例
+
+    Raises:
+        ValueError: 后端尚未实现或配置缺失
+    """
+    backend = config.destination_backend
+    if backend == "local":
+        return LocalBackend(None)
+    if backend == "sftp":
+        return SSHBackend(build_ssh_config(config))
+    raise ValueError(
+        f"destination.backend {backend!r} is not implemented yet; use 'sftp' or 'local'"
+    )
+
+
+def build_uploader(
+    config: Config,
+    backend: TargetBackend,
+    *,
+    host_id: str = "",
+) -> UploadEngine:
+    """
+    根据配置和目标后端构建上传引擎
+
+    Args:
+        config: 配置对象
+        backend: 目标后端
         host_id: 账本主机标识；用于隔离多主机的远端临时文件
 
     Returns:
-        已装配的上传器
+        已装配的上传引擎
     """
-    return NASUploader(
-        ssh_config=ssh_config,
+    return UploadEngine(
+        backend=backend,
         remote_path=str(config.photo_root),
         verify_mode=config.upload_verify_mode,
         verify_sample_percent=config.upload_verify_sample_percent,
@@ -196,13 +232,12 @@ def build_sync_deps(config: Config) -> SyncDeps:
 
     存储、账本与清单通过工厂延迟创建，保持非相机卡场景不访问 NAS 的行为。
     """
-    ssh_config = build_ssh_config(config)
     paths, host_id = build_ledger_paths(config)
-    backend = SSHBackend(ssh_config)
+    backend = build_backend(config)
 
     def make_store() -> LedgerStore:
         """延迟创建本地账本缓存"""
-        return LedgerStore(config.database["path"])
+        return LedgerStore(str(config.database_path))
 
     def make_ledger(store: LedgerStore) -> LedgerClient:
         """延迟创建 NAS 账本客户端"""
@@ -216,11 +251,11 @@ def build_sync_deps(config: Config) -> SyncDeps:
         config=config,
         detector=SDCardDetector(),
         scanner=PhotoScanner(),
-        uploader=build_uploader(config, ssh_config, host_id=host_id),
+        uploader=build_uploader(config, backend, host_id=host_id),
         feedback=build_feedback(config),
         renamer=PhotoRenamer(timezone=config.timezone, layout=config.photo_layout),
         resolver=TimezoneResolver(default_timezone=config.timezone),
-        ssh_config=ssh_config,
+        backend=backend,
         paths=paths,
         host_id=host_id,
         store_factory=make_store,
@@ -240,17 +275,15 @@ def build_runtime(config: Config) -> Runtime:
     Returns:
         Runtime
     """
-    ssh_config = build_ssh_config(config)
     paths, host_id = build_ledger_paths(config)
-    backend = SSHBackend(ssh_config)
-    store = LedgerStore(config.database["path"])
+    backend = build_backend(config)
+    store = LedgerStore(str(config.database_path))
     ledger = LedgerClient(backend, paths, store)
-    uploader = build_uploader(config, ssh_config, host_id=host_id)
+    uploader = build_uploader(config, backend, host_id=host_id)
 
     return Runtime(
         config=config,
         store=store,
-        ssh_config=ssh_config,
         backend=backend,
         paths=paths,
         ledger=ledger,

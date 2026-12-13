@@ -171,8 +171,8 @@ class TestUploaderInternalBranches:
         local = tmp_path / "a.JPG"
         local.write_bytes(b"data")
         with patch.object(
-            uploader,
-            "_run_sftp_batch",
+            uploader.backend,
+            "run_sftp_batch",
             side_effect=RuntimeError("sftp crashed"),
         ):
             ok, error = uploader._upload_one_sftp(local, "/target/a.JPG", 300)

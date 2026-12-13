@@ -48,8 +48,8 @@ src/nas_photosync/
 ├── __main__.py                 # python -m nas_photosync
 │
 ├── app/                        # 进程级装配
-│   ├── config.py               # 配置加载、校验与路径派生
-│   ├── config_defaults.py      # 默认配置字典
+│   ├── config.py               # v2 配置加载、兼容迁移与路径派生
+│   ├── config_defaults.py      # v2 默认配置字典
 │   ├── config_models.py        # Watch/Sound/Notification 设置模型
 │   ├── config_parsers.py       # 配置值解析与回退
 │   ├── i18n.py                 # 语言协商、目录加载与激活
@@ -57,6 +57,7 @@ src/nas_photosync/
 │   ├── runtime.py              # 唯一组件装配点：build_runtime / build_sync_deps
 │   ├── runner.py               # run() 公共门面：配置→日志→依赖→流水线
 │   ├── services.py             # CLI 服务门面（锁、挂载点、诊断、导入）
+│   ├── doctor.py               # 配置与目标端预检
 │   └── watch.py                # watch 单次流程（等待、锁、通知、调用 run）
 │
 ├── cli/                        # 用户接口层
@@ -68,7 +69,9 @@ src/nas_photosync/
 │   └── commands/
 │       ├── sync.py             # sync / watch / inspect
 │       ├── ledger.py           # status / ledger pull,import,export / rebuild
-│       └── maintenance.py      # reconcile / audit / restore / ignore
+│       ├── maintenance.py      # reconcile / audit / restore / ignore
+│       ├── config.py           # config init / migrate
+│       └── doctor.py           # doctor 预检
 │
 ├── core/                       # 无 I/O 的模型与常量
 │   ├── events.py               # 账本事件模型、事件常量、UTC 时间
@@ -114,8 +117,9 @@ src/nas_photosync/
 ├── target/                     # 目标端传输
 │   ├── __init__.py             # LocalBackend 与公共导出
 │   ├── contracts.py            # RemoteFile / TargetCapabilities / 协议与异常
+│   ├── local.py                # LocalBackend（本地目录/挂载共享）
 │   ├── sftp.py                 # SSHConfig / SSHBackend
-│   └── uploader.py             # NASUploader（不覆盖改名、上传后校验）
+│   └── uploader.py             # UploadEngine / NASUploader 兼容门面
 │
 └── sync/                       # 同步编排
     ├── pipeline.py             # SyncRequest / SyncDeps / SyncPipeline

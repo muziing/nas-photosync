@@ -239,3 +239,11 @@ class TestSSHBackendCommands:
         command = run.call_args.args[0][-1]
         assert command.startswith("ionice -c 3 nice -n 10 find ")
         assert hashes == {"a.JPG": "abc", "b.JPG": "def"}
+
+
+def test_run_sync_empty_is_noop(tmp_path):
+    """空路径列表不执行 sync -f"""
+    backend = SSHBackend(make_config(tmp_path))
+    with patch("nas_photosync.target.sftp.subprocess.run") as run:
+        backend.run_sync([])
+    run.assert_not_called()

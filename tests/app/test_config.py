@@ -35,7 +35,7 @@ class TestConfig:
         assert config.storage["eject_after_sync"] == "auto"
         assert config.logging["level"] == "INFO"
         assert config.database["path"].endswith("cache.db")
-        assert config.ledger["remote_path"] == "/volume1/.nas-photosync/ledger"
+        assert config.ledger_root == "/volume1/.nas-photosync/ledger"
         assert config.audit["nice"] == 19
         assert config.audit["ionice_class"] == 3
         assert config.upload["verify"]["mode"] == "size"
@@ -175,7 +175,7 @@ class TestConfig:
     def test_photo_root_empty_falls_back(self, tmp_path, caplog):
         """photos.root 为空时回退默认目录并告警"""
         config = Config(config_path=str(tmp_path / "config.yaml"))
-        config._config["photos"]["root"] = "   "
+        config._config["destination"]["photos_root"] = "   "
         assert config.photo_root == "/volume1/Photos"
         assert "photos.root is empty" in caplog.text
 
@@ -197,15 +197,15 @@ class TestConfig:
         """合法取值会原样返回（大小写与空白被规范化）"""
         config = Config(config_path=str(tmp_path / "config.yaml"))
         for value in ("auto", "always", "never"):
-            config._config["storage"]["eject_after_sync"] = value
+            config._config["source"]["eject"] = value
             assert config.eject_after_sync == value
-        config._config["storage"]["eject_after_sync"] = " ALWAYS "
+        config._config["source"]["eject"] = " ALWAYS "
         assert config.eject_after_sync == "always"
 
     def test_eject_after_sync_invalid_falls_back_to_auto(self, tmp_path):
         """非法取值回退为 auto，避免同步流程因配置错误中断"""
         config = Config(config_path=str(tmp_path / "config.yaml"))
-        config._config["storage"]["eject_after_sync"] = "sometimes"
+        config._config["source"]["eject"] = "sometimes"
         assert config.eject_after_sync == "auto"
 
     def test_watch_settings_defaults(self, tmp_path):
@@ -219,9 +219,9 @@ class TestConfig:
     def test_watch_settings_reads_values(self, tmp_path):
         """watch_settings 读取并规范化配置值"""
         config = Config(config_path=str(tmp_path / "config.yaml"))
-        config._config["watch"]["poll_interval_sec"] = 2
-        config._config["watch"]["settle_sec"] = 0
-        config._config["watch"]["timeout_sec"] = 30
+        config._config["source"]["watch"]["poll_interval_sec"] = 2
+        config._config["source"]["watch"]["settle_sec"] = 0
+        config._config["source"]["watch"]["timeout_sec"] = 30
 
         settings = config.watch_settings()
         assert settings.poll_interval_sec == 2.0
@@ -241,7 +241,7 @@ class TestConfig:
     def test_watch_settings_rejects_invalid_values(self, tmp_path, key, value):
         """非法 watch 配置抛出 ValueError"""
         config = Config(config_path=str(tmp_path / "config.yaml"))
-        config._config["watch"][key] = value
+        config._config["source"]["watch"][key] = value
         with pytest.raises(ValueError):
             config.watch_settings()
 
@@ -288,9 +288,9 @@ class TestConfig:
     def test_upload_verify_reads_values(self, tmp_path):
         """上传后校验读取并规范化配置值"""
         config = Config(config_path=str(tmp_path / "config.yaml"))
-        config._config["upload"]["verify"]["mode"] = " HASH "
-        config._config["upload"]["verify"]["sample_percent"] = 50
-        config._config["upload"]["remote_fsync"] = "OFF"
+        config._config["transfer"]["verify"]["mode"] = " HASH "
+        config._config["transfer"]["verify"]["sample_percent"] = 50
+        config._config["transfer"]["remote_fsync"] = "OFF"
 
         assert config.upload_verify_mode == "hash"
         assert config.upload_verify_sample_percent == 50
@@ -299,9 +299,9 @@ class TestConfig:
     def test_upload_verify_invalid_values_fall_back(self, tmp_path):
         """非法上传校验配置回退默认值"""
         config = Config(config_path=str(tmp_path / "config.yaml"))
-        config._config["upload"]["verify"]["mode"] = "checksum"
-        config._config["upload"]["verify"]["sample_percent"] = 101
-        config._config["upload"]["remote_fsync"] = "sometimes"
+        config._config["transfer"]["verify"]["mode"] = "checksum"
+        config._config["transfer"]["verify"]["sample_percent"] = 101
+        config._config["transfer"]["remote_fsync"] = "sometimes"
 
         assert config.upload_verify_mode == "size"
         assert config.upload_verify_sample_percent == 10
@@ -310,7 +310,7 @@ class TestConfig:
     def test_upload_verify_off_yaml_boolean(self, tmp_path):
         """YAML 把未加引号的 off 解析为布尔值时仍按 off 处理"""
         config = Config(config_path=str(tmp_path / "config.yaml"))
-        config._config["upload"]["verify"]["mode"] = False
+        config._config["transfer"]["verify"]["mode"] = False
         assert config.upload_verify_mode == "off"
 
     def test_upload_timeout_defaults(self, tmp_path):
@@ -325,13 +325,13 @@ class TestConfig:
     def test_upload_timeout_reads_values(self, tmp_path):
         """上传超时读取并规范化配置值"""
         config = Config(config_path=str(tmp_path / "config.yaml"))
-        config._config["upload"]["timeout"] = {
+        config._config["transfer"]["timeout"] = {
             "mode": " FIXED ",
             "base_sec": 900,
             "min_speed_mib_s": 1.5,
             "max_sec": 7200,
         }
-        config._config["upload"]["temp"] = {"max_age_hours": 24}
+        config._config["transfer"]["temp"] = {"max_age_hours": 24}
 
         assert config.upload_timeout_mode == "fixed"
         assert config.upload_timeout_base_sec == 900
@@ -342,13 +342,13 @@ class TestConfig:
     def test_upload_timeout_invalid_values_fall_back(self, tmp_path):
         """非法上传超时配置回退默认值"""
         config = Config(config_path=str(tmp_path / "config.yaml"))
-        config._config["upload"]["timeout"] = {
+        config._config["transfer"]["timeout"] = {
             "mode": "sometimes",
             "base_sec": 0,
             "min_speed_mib_s": -1,
             "max_sec": "many",
         }
-        config._config["upload"]["temp"] = {"max_age_hours": -2}
+        config._config["transfer"]["temp"] = {"max_age_hours": -2}
 
         assert config.upload_timeout_mode == "auto"
         assert config.upload_timeout_base_sec == 300
@@ -359,7 +359,7 @@ class TestConfig:
     def test_upload_timeout_max_not_below_base(self, tmp_path):
         """单文件上限小于基础预算时自动抬高到基础预算"""
         config = Config(config_path=str(tmp_path / "config.yaml"))
-        config._config["upload"]["timeout"] = {
+        config._config["transfer"]["timeout"] = {
             "base_sec": 600,
             "max_sec": 300,
         }
@@ -368,14 +368,14 @@ class TestConfig:
     def test_upload_temp_zero_disables_cleanup(self, tmp_path):
         """临时文件清理阈值 0 表示关闭"""
         config = Config(config_path=str(tmp_path / "config.yaml"))
-        config._config["upload"]["temp"] = {"max_age_hours": 0}
+        config._config["transfer"]["temp"] = {"max_age_hours": 0}
         assert config.upload_temp_max_age_hours == 0.0
 
     def test_upload_timeout_section_not_mapping(self, tmp_path):
         """timeout/temp 不是映射时按空配置处理"""
         config = Config(config_path=str(tmp_path / "config.yaml"))
-        config._config["upload"]["timeout"] = "invalid"
-        config._config["upload"]["temp"] = "invalid"
+        config._config["transfer"]["timeout"] = "invalid"
+        config._config["transfer"]["temp"] = "invalid"
 
         assert config.upload_timeout == {}
         assert config.upload_temp == {}
@@ -384,13 +384,13 @@ class TestConfig:
     def test_journal_dir_follows_ledger_local_dir(self, tmp_path):
         """journal 目录位于账本本地目录的上级"""
         config = Config(config_path=str(tmp_path / "config.yaml"))
-        config._config["ledger"]["local_dir"] = str(tmp_path / "state" / "ledger")
+        config._config["state"]["ledger_dir"] = str(tmp_path / "state" / "ledger")
         assert config.journal_dir == tmp_path / "state" / "journal"
 
     def test_upload_section_not_mapping(self, tmp_path):
         """upload 不是映射时按空配置处理"""
         config = Config(config_path=str(tmp_path / "config.yaml"))
-        config._config["upload"] = "invalid"
+        config._config["transfer"] = "invalid"
         assert config.upload == {}
         assert config.upload_verify_mode == "size"
 
@@ -404,13 +404,13 @@ class TestConfig:
     def test_manifest_path_defaults_to_cache_sibling(self, tmp_path):
         """未配置 manifest_path 时使用 cache.db 同目录"""
         config = Config(config_path=str(tmp_path / "config.yaml"))
-        config._config["database"]["path"] = str(tmp_path / "state" / "cache.db")
+        config._config["state"]["database"] = str(tmp_path / "state" / "cache.db")
         assert config.manifest_path == tmp_path / "state" / "manifest.db"
 
     def test_manifest_path_explicit(self, tmp_path):
         """可以显式配置清单路径"""
         config = Config(config_path=str(tmp_path / "config.yaml"))
-        config._config["database"]["manifest_path"] = str(tmp_path / "m.db")
+        config._config["state"]["manifest"] = str(tmp_path / "m.db")
         assert config.manifest_path == tmp_path / "m.db"
 
     def test_fast_skip_invalid_values_fall_back(self, tmp_path):
@@ -427,9 +427,11 @@ class TestConfig:
     def test_old_performance_fast_skip_fields_are_ignored(self, tmp_path):
         """旧 performance 下的快速跳过字段不再读取"""
         config = Config(config_path=str(tmp_path / "config.yaml"))
-        config._config["performance"]["fast_skip_known"] = "off"
-        config._config["performance"]["verify_sample"] = 7
-        config._config["performance"]["full_hash_interval_days"] = 3
+        config._config["performance"] = {
+            "fast_skip_known": "off",
+            "verify_sample": 7,
+            "full_hash_interval_days": 3,
+        }
 
         assert config.fast_skip_known == "auto"
         assert config.verify_sample == 50
@@ -447,10 +449,10 @@ class TestConfig:
     def test_sound_settings_reads_values(self, tmp_path):
         """sound_settings 读取并规范化配置值"""
         config = Config(config_path=str(tmp_path / "config.yaml"))
-        config._config["sound"]["mode"] = " BUZZER "
-        config._config["sound"]["volume"] = 0.25
-        config._config["sound"]["success_pattern"] = "double"
-        config._config["sound"]["failure_pattern"] = "none"
+        config._config["feedback"]["sound"]["mode"] = " BUZZER "
+        config._config["feedback"]["sound"]["volume"] = 0.25
+        config._config["feedback"]["sound"]["success_pattern"] = "double"
+        config._config["feedback"]["sound"]["failure_pattern"] = "none"
 
         settings = config.sound_settings()
         assert settings.mode == "buzzer"
@@ -461,10 +463,10 @@ class TestConfig:
     def test_sound_settings_invalid_falls_back(self, tmp_path):
         """非法声音配置回退默认值，避免同步中断"""
         config = Config(config_path=str(tmp_path / "config.yaml"))
-        config._config["sound"]["mode"] = "loud"
-        config._config["sound"]["volume"] = 2
-        config._config["sound"]["success_pattern"] = "custom"
-        config._config["sound"]["failure_pattern"] = "custom"
+        config._config["feedback"]["sound"]["mode"] = "loud"
+        config._config["feedback"]["sound"]["volume"] = 2
+        config._config["feedback"]["sound"]["success_pattern"] = "custom"
+        config._config["feedback"]["sound"]["failure_pattern"] = "custom"
 
         settings = config.sound_settings()
         assert settings.mode == "auto"
@@ -475,7 +477,7 @@ class TestConfig:
     def test_sound_volume_non_numeric_falls_back(self, tmp_path):
         """音量不是数字时回退默认值"""
         config = Config(config_path=str(tmp_path / "config.yaml"))
-        config._config["sound"]["volume"] = "loud"
+        config._config["feedback"]["sound"]["volume"] = "loud"
         assert config.sound_settings().volume == 0.8
 
     def test_notification_settings_defaults(self, tmp_path):
@@ -492,12 +494,12 @@ class TestConfig:
     def test_notification_settings_reads_values(self, tmp_path):
         """notification_settings 读取并规范化配置值"""
         config = Config(config_path=str(tmp_path / "config.yaml"))
-        config._config["notifications"]["mode"] = " ALWAYS "
-        config._config["notifications"]["timeout_sec"] = 2
-        config._config["notifications"]["notify_no_photos"] = False
-        config._config["notifications"]["notify_started"] = False
-        config._config["notifications"]["notify_ejected"] = False
-        config._config["notifications"]["show_mount_point"] = False
+        config._config["feedback"]["notifications"]["mode"] = " ALWAYS "
+        config._config["feedback"]["notifications"]["timeout_sec"] = 2
+        config._config["feedback"]["notifications"]["notify_no_photos"] = False
+        config._config["feedback"]["notifications"]["notify_started"] = False
+        config._config["feedback"]["notifications"]["notify_ejected"] = False
+        config._config["feedback"]["notifications"]["show_mount_point"] = False
 
         settings = config.notification_settings()
         assert settings.mode == "always"
@@ -510,12 +512,12 @@ class TestConfig:
     def test_notification_settings_invalid_falls_back(self, tmp_path):
         """非法通知配置回退默认值"""
         config = Config(config_path=str(tmp_path / "config.yaml"))
-        config._config["notifications"]["mode"] = "loud"
-        config._config["notifications"]["timeout_sec"] = -1
-        config._config["notifications"]["notify_no_photos"] = "yes"
-        config._config["notifications"]["notify_started"] = 1
-        config._config["notifications"]["notify_ejected"] = 0
-        config._config["notifications"]["show_mount_point"] = 1
+        config._config["feedback"]["notifications"]["mode"] = "loud"
+        config._config["feedback"]["notifications"]["timeout_sec"] = -1
+        config._config["feedback"]["notifications"]["notify_no_photos"] = "yes"
+        config._config["feedback"]["notifications"]["notify_started"] = 1
+        config._config["feedback"]["notifications"]["notify_ejected"] = 0
+        config._config["feedback"]["notifications"]["show_mount_point"] = 1
 
         settings = config.notification_settings()
         assert settings.mode == "auto"
@@ -528,5 +530,153 @@ class TestConfig:
     def test_notification_timeout_non_numeric_falls_back(self, tmp_path):
         """通知超时不是数字时回退默认值"""
         config = Config(config_path=str(tmp_path / "config.yaml"))
-        config._config["notifications"]["timeout_sec"] = "soon"
+        config._config["feedback"]["notifications"]["timeout_sec"] = "soon"
         assert config.notification_settings().timeout_sec == 6.0
+
+
+class TestConfigV2Compatibility:
+    """v2 分组、旧路径兼容与迁移分支"""
+
+    def test_get_supports_legacy_paths(self, tmp_path):
+        """get 同时支持旧点号路径与新分组"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+
+        assert config.get("photos.root") == "/volume1/Photos"
+        assert config.get("photos.layout") == "flat"
+        assert config.get("ledger.remote_path") == "/volume1/.nas-photosync/ledger"
+        assert config.get("storage.eject_after_sync") == "auto"
+        assert config.get("watch.poll_interval_sec") == 1.0
+        assert config.get("upload.verify.mode") == "size"
+        assert config.get("sound.mode") == "auto"
+        assert config.get("notifications.mode") == "auto"
+        assert config.get("database.path").endswith("cache.db")
+        assert config.get("database.manifest_path").endswith("manifest.db")
+        assert config.get("performance.max_cache_size_gb") == 20
+        assert config.get("fast_skip.known") == "auto"
+        assert config.get("nonexistent", "x") == "x"
+
+    def test_legacy_config_migrates_all_groups(self, tmp_path):
+        """旧配置迁移覆盖 photos/ledger/database/performance/feedback"""
+        path = tmp_path / "config.yaml"
+        path.write_text(
+            "nas:\n  host: old.host\n"
+            "photos:\n  root: /old/photos\n  layout: monthly\n"
+            "ledger:\n  remote_path: /old/ledger\n  local_dir: /state/ledger\n"
+            "  outbox_dir: /state/outbox\n  host_id: old-host\n"
+            "  verify_segments: false\n  segment_max_events: 10\n"
+            "storage:\n  eject_after_sync: never\n"
+            "watch:\n  poll_interval_sec: 2\n"
+            "database:\n  path: /state/cache.db\n  manifest_path: /state/m.db\n"
+            "performance:\n  use_local_cache: false\n  cache_dir: /cache\n"
+            "  max_cache_size_gb: 3\n  cache_min_free_gb: 1\n"
+            "  cache_retention_days: 2\n  cleanup_on_success: false\n"
+            "upload:\n  verify:\n    mode: hash\n"
+            "sound:\n  mode: 'off'\n"
+            "notifications:\n  mode: 'off'\n",
+            encoding="utf-8",
+        )
+
+        config = Config(str(path))
+
+        assert config.destination_backend == "sftp"
+        assert config.nas["host"] == "old.host"
+        assert config.photo_root == "/old/photos"
+        assert config.photo_layout == "monthly"
+        assert config.ledger_root == "/old/ledger"
+        assert config.ledger_local_dir == Path("/state/ledger")
+        assert config.ledger_outbox_dir == Path("/state/outbox")
+        assert config.ledger["host_id"] == "old-host"
+        assert config.ledger["verify_segments"] is False
+        assert config.ledger["segment_max_events"] == 10
+        assert config.eject_after_sync == "never"
+        assert config.watch["poll_interval_sec"] == 2
+        assert config.database_path == Path("/state/cache.db")
+        assert config.manifest_path == Path("/state/m.db")
+        assert config.transfer_strategy == "direct"
+        assert config.cache["dir"] == "/cache"
+        assert config.cache["max_size_gb"] == 3
+        assert config.cache["min_free_gb"] == 1
+        assert config.cache["retention_days"] == 2
+        assert config.cache["cleanup_on_success"] is False
+        assert config.upload_verify_mode == "hash"
+        assert config.sound["mode"] == "off"
+        assert config.notifications["mode"] == "off"
+
+    def test_state_path_overrides(self, tmp_path):
+        """state 下的显式路径覆盖派生值"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        config._config["state"].update(
+            {
+                "journal_dir": str(tmp_path / "j"),
+                "lock_path": str(tmp_path / "l"),
+            }
+        )
+        assert config.journal_dir == tmp_path / "j"
+        assert config.lock_path == tmp_path / "l"
+
+    def test_local_root_fallbacks(self, tmp_path):
+        """local 后端缺少目录时回退到逻辑路径"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        config._config["destination"]["backend"] = "local"
+        config._config["destination"]["local"] = {
+            "photos_dir": "",
+            "ledger_dir": "",
+        }
+        assert config.photo_root == config.destination["photos_root"]
+        assert config.ledger_root == config.destination["ledger_root"]
+
+        config._config["destination"]["photos_root"] = ""
+        config._config["destination"]["ledger_root"] = ""
+        assert config.photo_root == "/volume1/Photos"
+        assert config.ledger_root == "/volume1/.nas-photosync/ledger"
+
+    def test_transfer_settings_and_invalid_fallbacks(self, tmp_path):
+        """传输策略与原子改名配置的合法值与回退"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        assert config.transfer_strategy == "auto"
+        assert config.require_atomic_rename is True
+
+        config._config["transfer"]["strategy"] = "direct"
+        config._config["transfer"]["require_atomic_rename"] = False
+        assert config.transfer_strategy == "direct"
+        assert config.require_atomic_rename is False
+
+        config._config["transfer"]["strategy"] = "sometimes"
+        config._config["transfer"]["require_atomic_rename"] = "maybe"
+        assert config.transfer_strategy == "auto"
+        assert config.require_atomic_rename is True
+
+    def test_get_non_mapping_branch(self, tmp_path):
+        """路径中间不是字典时返回默认值"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        config._config["timezone"] = "Asia/Shanghai"
+        assert config.get("timezone.nested", "fallback") == "fallback"
+
+    def test_get_unknown_legacy_subpaths(self, tmp_path):
+        """旧路径未知子键回退默认值"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        assert config.get("photos.unknown", "x") == "x"
+        assert config.get("ledger.unknown", "x") == "x"
+        assert config.get("database.unknown", "x") == "x"
+
+    def test_migration_with_empty_groups(self, tmp_path):
+        """旧配置只有空分组时走迁移的缺失字段分支"""
+        path = tmp_path / "config.yaml"
+        path.write_text(
+            "photos: {}\nledger: {}\ndatabase: {}\nperformance: {}\n",
+            encoding="utf-8",
+        )
+        config = Config(str(path))
+        assert config.photo_root == "/volume1/Photos"
+        assert config.ledger_root == "/volume1/.nas-photosync/ledger"
+        assert config.database_path.name == "cache.db"
+        assert config.performance["max_cache_size_gb"] == 20
+
+    def test_source_card_id_modes(self, tmp_path):
+        """source.card_id 合法值与非法回退"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        assert config.source_card_id == "auto"
+        config._config["source"]["card_id"] = "off"
+        assert config.source_card_id == "off"
+        config._config["source"]["card_id"] = "sometimes"
+        assert config.source_card_id == "auto"

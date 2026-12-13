@@ -163,8 +163,8 @@ src/nas_photosync/
 ├── __main__.py                 # python -m nas_photosync
 │
 ├── app/                        # 进程级装配
-│   ├── config.py               # 配置加载、校验与路径派生
-│   ├── config_defaults.py      # 默认配置字典
+│   ├── config.py               # v2 配置加载、兼容迁移与路径派生
+│   ├── config_defaults.py      # v2 默认配置字典
 │   ├── config_models.py        # Watch/Sound/Notification 设置模型
 │   ├── config_parsers.py       # 配置值解析与回退
 │   ├── logging.py              # 控制台与滚动文件日志

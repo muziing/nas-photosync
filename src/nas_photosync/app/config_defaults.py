@@ -1,7 +1,8 @@
 """
 默认配置
 
-集中定义配置默认值，便于按配置域独立维护。
+集中定义配置默认值，按 ``source`` / ``destination`` / ``transfer`` /
+``state`` / ``cache`` / ``feedback`` 等领域分组。
 """
 
 from __future__ import annotations
@@ -12,62 +13,71 @@ from typing import Any
 def default_config() -> dict[str, Any]:
     """返回默认配置"""
     return {
-        "nas": {
-            "host": "YOUR_NAS_HOST",
-            "port": 22,
-            "username": "YOUR_NAS_USER",
-            "key_path": "~/.ssh/id_ed25519",
-            "known_hosts": "~/.ssh/known_hosts",
-            "strict_host_key_checking": True,
-            "batch_mode": True,
+        "config_version": 2,
+        "source": {
+            "mount_point": "",
+            "scan_roots": [],
+            "discovery": "auto",
+            "policy": "balanced",
+            "eject": "auto",
+            "card_id": "auto",
+            "watch": {
+                "poll_interval_sec": 1.0,
+                "settle_sec": 2.0,
+                "timeout_sec": 0,
+                "loop": False,
+                "loop_interval_sec": 10.0,
+                "removed_settle_sec": 5.0,
+            },
+        },
+        "destination": {
+            "backend": "sftp",
+            "photos_root": "/volume1/Photos",
+            "ledger_root": "/volume1/.nas-photosync/ledger",
+            "local": {
+                "photos_dir": "",
+                "ledger_dir": "",
+            },
+            "sftp": {
+                "host": "YOUR_NAS_HOST",
+                "port": 22,
+                "username": "YOUR_NAS_USER",
+                "key_path": "~/.ssh/id_ed25519",
+                "known_hosts": "~/.ssh/known_hosts",
+                "strict_host_key_checking": True,
+                "batch_mode": True,
+            },
+            "webdav": {
+                "url": "",
+                "username": "",
+                "password_file": "",
+                "verify_tls": True,
+            },
+            "smb": {
+                "server": "",
+                "share": "",
+                "username": "",
+                "password_file": "",
+                "domain": "",
+            },
+            "ftp": {
+                "host": "",
+                "port": 21,
+                "username": "",
+                "password_file": "",
+                "tls": True,
+            },
         },
         "photos": {
-            "root": "/volume1/Photos",
             "layout": "flat",
         },
         "ledger": {
-            "remote_path": "/volume1/.nas-photosync/ledger",
-            "local_dir": "~/.local/share/nas-photosync/ledger",
-            "outbox_dir": "~/.local/share/nas-photosync/outbox",
             "host_id": "",
             "verify_segments": True,
             "segment_max_events": 500,
         },
-        "storage": {
-            "eject_after_sync": "auto",
-        },
-        "database": {
-            "path": "~/.local/share/nas-photosync/cache.db",
-            "manifest_path": "",
-        },
-        "logging": {
-            "level": "INFO",
-            "file": "~/.local/share/nas-photosync/logs/nasphotosync.log",
-            "max_size_mb": 10,
-            "backup_count": 5,
-        },
-        "watch": {
-            "poll_interval_sec": 1.0,
-            "settle_sec": 2.0,
-            "timeout_sec": 0,
-        },
-        "sound": {
-            "mode": "auto",
-            "volume": 0.8,
-            "success_pattern": "rising",
-            "failure_pattern": "falling",
-        },
-        "notifications": {
-            "mode": "auto",
-            "timeout_sec": 6,
-            "notify_no_photos": True,
-            "notify_started": True,
-            "notify_ejected": True,
-            "show_mount_point": True,
-        },
-        "timezone": "Asia/Shanghai",
-        "language": "auto",
-        "upload": {
+        "transfer": {
+            "strategy": "auto",
             "verify": {
                 "mode": "size",
                 "sample_percent": 10,
@@ -82,22 +92,56 @@ def default_config() -> dict[str, Any]:
                 "max_age_hours": 72,
             },
             "remote_fsync": "auto",
+            "require_atomic_rename": True,
+        },
+        "state": {
+            "dir": "~/.local/share/nas-photosync",
+            "database": "",
+            "manifest": "",
+            "ledger_dir": "",
+            "outbox_dir": "",
+            "journal_dir": "",
+            "lock_path": "",
+        },
+        "cache": {
+            "dir": "~/.cache/nas-photosync",
+            "max_size_gb": 20,
+            "min_free_gb": 5,
+            "retention_days": 7,
+            "cleanup_on_success": True,
         },
         "fast_skip": {
             "known": "auto",
             "verify_sample": 50,
             "full_hash_interval_days": 0,
         },
-        "performance": {
-            "use_local_cache": True,
-            "cache_dir": "~/.cache/nas-photosync",
-            "max_cache_size_gb": 20,
-            "cache_min_free_gb": 5,
-            "cache_retention_days": 7,
-            "cleanup_on_success": True,
-        },
         "audit": {
+            "hash_mode": "auto",
             "nice": 19,
             "ionice_class": 3,
         },
+        "logging": {
+            "level": "INFO",
+            "file": "~/.local/share/nas-photosync/logs/nasphotosync.log",
+            "max_size_mb": 10,
+            "backup_count": 5,
+        },
+        "feedback": {
+            "sound": {
+                "mode": "auto",
+                "volume": 0.8,
+                "success_pattern": "rising",
+                "failure_pattern": "falling",
+            },
+            "notifications": {
+                "mode": "auto",
+                "timeout_sec": 6,
+                "notify_no_photos": True,
+                "notify_started": True,
+                "notify_ejected": True,
+                "show_mount_point": True,
+            },
+        },
+        "timezone": "Asia/Shanghai",
+        "language": "auto",
     }

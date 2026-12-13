@@ -105,9 +105,12 @@ def _host_key_error(runtime: Runtime) -> str:
     Returns:
         英文错误描述，用于 ``status --json`` 的 ``detail``
     """
+    ssh_config = runtime.ssh_config
+    if ssh_config is None:
+        return "target authentication failed"
     return (
-        f"no host key for {runtime.ssh_config.host}:{runtime.ssh_config.port} "
-        f"in {runtime.ssh_config.known_hosts_path}"
+        f"no host key for {ssh_config.host}:{ssh_config.port} "
+        f"in {ssh_config.known_hosts_path}"
     )
 
 
@@ -143,21 +146,25 @@ def _status_payload(runtime: Runtime, *, error: str = "") -> dict[str, Any]:
 
 def _ensure_known_host(runtime: Runtime) -> bool:
     """检查 known_hosts"""
-    if runtime.ssh_config.check_known_host():
+    if runtime.backend.check_known_host():
         return True
-    print(
-        tr(
-            "Error: no host key for [%(host)s]:%(port)s in known_hosts.",
-            host=runtime.ssh_config.host,
-            port=runtime.ssh_config.port,
+    ssh_config = runtime.ssh_config
+    if ssh_config is not None:
+        print(
+            tr(
+                "Error: no host key for [%(host)s]:%(port)s in known_hosts.",
+                host=ssh_config.host,
+                port=ssh_config.port,
+            )
         )
-    )
-    print(
-        tr(
-            "Check the NAS host key and add it to %(path)s",
-            path=runtime.ssh_config.known_hosts_path,
+        print(
+            tr(
+                "Check the NAS host key and add it to %(path)s",
+                path=ssh_config.known_hosts_path,
+            )
         )
-    )
+    else:
+        print(tr("Error: target authentication failed."))
     return False
 
 

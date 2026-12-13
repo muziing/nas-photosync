@@ -25,7 +25,8 @@
 - 缓存空间预检（`cache_min_free_gb`）、校验后才清理、旧缓存按保留天数清理；
 - 删除从未生效的 `performance.parallel_uploads` 假配置；
 - `sync --json` / `status --json` 稳定机器可读输出；
-- SSH/SFTP 上传、临时文件 + 不覆盖改名、上传后校验、动态大文件超时、
+- SSH/SFTP 与本地目录 (`backend: local`) 上传、临时文件 + 不覆盖改名、
+  上传后校验、动态大文件超时、
   `.temp` 清理、批次 journal、连接复用、批量上传；
 - 照片目录布局 `flat | monthly`，账本 `name` 使用相对路径；
 - 多主机临时文件隔离（`host_id` + `run_id`）、冲突复用强制 SHA-256；
@@ -34,6 +35,7 @@
 - 源卡只读契约（测试 + 用户文档）；
 - 本地 SSD staging；
 - 每日 `reconcile`、每周 `audit --hash`；
+- v2 配置分组、`config init/migrate`、`doctor` 预检；
 - `status`、`inspect`、`ledger pull/import/export`、`rebuild`、
   `restore`、`ignore`；
 - 声音、桌面通知、蜂鸣器回退、Linux 卸载；
@@ -313,7 +315,7 @@ URL、token、照片路径或 GPS；通知是 best-effort，不进入 outbox。
 
 | 项目 | 理由 |
 |---|---|
-| `backend: local` | fnOS/Windows/Ubuntu 挂载 SMB/WebDAV 后直接写；SSH 变可选；大文件更快 |
+| `backend: local` | 已实现；覆盖 NAS 本机、Docker bind mount 与 OS 挂载共享目录 |
 | `doctor` / `config init` | PyPI 用户第一次配置成本高；减少 issue |
 | Docker 镜像 | fnOS 上 NAS USB 场景；不是主分发方式 |
 | `verify-card` | 用户真正想要的是“能不能格式化”，不是自动格式化 |

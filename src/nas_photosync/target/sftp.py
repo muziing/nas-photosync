@@ -20,6 +20,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -33,6 +34,22 @@ logger = logging.getLogger(__name__)
 
 # 运行平台标识，便于测试替换
 IS_WINDOWS = sys.platform == "win32"
+
+# 远端 mv 是元数据操作，正常情况下很快；慢 NAS 或网络抖动时 10 秒过短，
+# 会导致文件已重命名成功但命令超时，从而误报上传失败。
+REMOTE_MOVE_TIMEOUT_SECONDS = 60
+
+# 超时后检查最终文件是否存在时使用的较短超时
+REMOTE_EXISTS_TIMEOUT_SECONDS = 10
+
+# 远端 stat / sha256sum 等查询命令的默认超时
+REMOTE_QUERY_TIMEOUT_SECONDS = 60
+
+# 远端尽力 fsync 的超时；不支持时快速放弃，不影响上传结果
+REMOTE_SYNC_TIMEOUT_SECONDS = 30
+
+# 单次 rm 命令允许的最大参数长度，避免超过远端 shell 限制
+REMOVE_TEMP_CHUNK_CHARS = 30000
 
 
 def _default_control_path() -> str:
@@ -192,6 +209,12 @@ class SSHBackend:
     def __init__(self, config: SSHConfig) -> None:
         """保存 SSH 连接参数"""
         self.config = config
+        # 测试或特殊部署可以替换 ssh 基础命令；生产环境使用配置生成
+        self._ssh_base_cmd_override: list[str] | None = None
+        # 远端是否支持 ``sync -f``；None 表示尚未探测
+        self.remote_sync_available: bool | None = None
+        # 由上传引擎注入的照片根目录下临时目录
+        self.temp_dir = TEMP_DIR_NAME
 
     @property
     def capabilities(self) -> TargetCapabilities:
@@ -332,3 +355,554 @@ class SSHBackend:
             relative = posixpath.relpath(path, remote_dir)
             hashes[relative] = hash_value.strip()
         return hashes
+
+    # ------------------------------------------------------------------
+    # 上传传输原语
+    # ------------------------------------------------------------------
+
+    def _base_cmd(self) -> list[str]:
+        """返回 ssh 基础命令，允许测试替换为本地 shell"""
+        if self._ssh_base_cmd_override is not None:
+            return list(self._ssh_base_cmd_override)
+        return self.config.ssh_base_cmd()
+
+    def check_known_host(self) -> bool:
+        """检查 known_hosts 中是否存在 NAS 主机密钥"""
+        return self.config.check_known_host()
+
+    def test_connection(self) -> bool:
+        """测试 SSH 连接"""
+        try:
+            result = subprocess.run(
+                self._base_cmd() + ["echo", "test"],
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+            return result.returncode == 0
+        except Exception as exc:
+            logger.error("SSH connection test failed: %s", exc)
+            return False
+
+    def probe_writable(self, remote_path: str) -> str:
+        """
+        检查目标目录是否可写
+
+        Args:
+            remote_path: 目标目录
+
+        Returns:
+            ``writable`` / ``unwritable`` / ``unknown``
+        """
+        root = shlex.quote(remote_path)
+        # 目标目录可能不存在；上传器使用 mkdir -p，因此应向上找到最近的
+        # 已存在祖先目录再判断可写性，避免多级缺失时误报 UNWRITABLE。
+        script = (
+            f"probe={root}\n"
+            'while [ ! -d "$probe" ]; do\n'
+            '  parent=$(dirname "$probe")\n'
+            '  if [ "$parent" = "$probe" ]; then break; fi\n'
+            "  probe=$parent\n"
+            "done\n"
+            'if [ -d "$probe" ] && [ -w "$probe" ]; then echo WRITABLE; '
+            "else echo UNWRITABLE; fi\n"
+        )
+        output = self.run_script(script, REMOTE_EXISTS_TIMEOUT_SECONDS)
+        if output is None:
+            return "unknown"
+        lines = [line.strip() for line in output.splitlines() if line.strip()]
+        if not lines:
+            return "unknown"
+        if lines[-1] == "WRITABLE":
+            return "writable"
+        if lines[-1] == "UNWRITABLE":
+            return "unwritable"
+        return "unknown"
+
+    def run_script(self, script: str, timeout: int) -> str | None:
+        """
+        在远端执行 shell 脚本并返回标准输出
+
+        Args:
+            script: 远端 shell 脚本
+            timeout: 超时时间（秒）
+
+        Returns:
+            标准输出；命令失败、超时或无法执行时返回 ``None``
+        """
+        try:
+            result = subprocess.run(
+                self._base_cmd() + [script],
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            logger.debug("Remote script failed: %s", exc)
+            return None
+        if result.returncode != 0:
+            stderr = (result.stderr or "").strip()
+            logger.debug("Remote script returned %s: %s", result.returncode, stderr)
+            return None
+        return result.stdout or ""
+
+    def file_exists(self, remote_path: str) -> bool:
+        """
+        检查远端文件是否存在
+
+        Args:
+            remote_path: 远端 POSIX 路径
+
+        Returns:
+            文件存在返回 ``True``；命令失败或超时返回 ``False``
+        """
+        cmd = self._base_cmd() + ["test", "-e", shlex.quote(remote_path)]
+        try:
+            result = subprocess.run(
+                cmd,
+                capture_output=True,
+                timeout=REMOTE_EXISTS_TIMEOUT_SECONDS,
+            )
+        except OSError, subprocess.TimeoutExpired:
+            return False
+        return result.returncode == 0
+
+    @staticmethod
+    def _exists_expression(remote_path: str) -> str:
+        """构造同时识别普通文件与符号链接的 shell 判断表达式"""
+        quoted = shlex.quote(remote_path)
+        return f"[ -e {quoted} ] || [ -L {quoted} ]"
+
+    def place_no_overwrite(
+        self, temp_path: str, final_path: str
+    ) -> tuple[str, str | None]:
+        """
+        尝试把临时文件放到最终路径，目标存在时绝不覆盖
+
+        优先使用硬链接原子创建目标名；目标已存在时 ``ln`` 会失败，不存在
+        竞态窗口。文件系统不支持硬链接时回退到 ``mv -n``。
+
+        Args:
+            temp_path: 临时文件路径
+            final_path: 最终文件路径
+
+        Returns:
+            ``("new", None)`` 表示改名成功；
+            ``("exists", None)`` 表示目标已存在；
+            ``("error", 错误信息)`` 表示无法判断或执行失败
+        """
+        quoted_temp = shlex.quote(temp_path)
+        quoted_final = shlex.quote(final_path)
+        exists = self._exists_expression(final_path)
+        script = (
+            f"if {exists}; then echo EXISTS; exit 0; fi\n"
+            f"if ln -- {quoted_temp} {quoted_final} 2>/dev/null; then\n"
+            f"  rm -f -- {quoted_temp}\n"
+            "  echo NEW\n"
+            "  exit 0\n"
+            "fi\n"
+            f"if {exists}; then echo EXISTS; exit 0; fi\n"
+            f"if mv -n -- {quoted_temp} {quoted_final} 2>/dev/null "
+            f"&& [ ! -e {quoted_temp} ]; then echo NEW; exit 0; fi\n"
+            f"if {exists}; then echo EXISTS; else echo ERROR; fi\n"
+        )
+
+        try:
+            result = subprocess.run(
+                self._base_cmd() + [script],
+                capture_output=True,
+                text=True,
+                timeout=REMOTE_MOVE_TIMEOUT_SECONDS,
+            )
+        except subprocess.TimeoutExpired:
+            # 慢 NAS 上改名可能已经完成，只是命令没有返回；用最终文件和
+            # 临时文件的存在性判断结果，避免把成功误报为失败。
+            final_exists = self.file_exists(final_path)
+            temp_exists = self.file_exists(temp_path)
+            if final_exists and not temp_exists:
+                logger.warning(
+                    "Remote rename timed out but the target exists; treating as "
+                    "success: %s",
+                    final_path,
+                )
+                return "new", None
+            if final_exists and temp_exists:
+                return "exists", None
+            return "error", f"远端改名超时（{REMOTE_MOVE_TIMEOUT_SECONDS} 秒）"
+        except Exception as exc:
+            return "error", str(exc)
+
+        if result.returncode != 0:
+            stderr = (result.stderr or "").strip()
+            return "error", stderr or f"远端改名失败（返回码 {result.returncode}）"
+
+        output = (result.stdout or "").strip().splitlines()
+        status = output[-1].strip() if output else ""
+        if status == "NEW":
+            return "new", None
+        if status == "EXISTS":
+            return "exists", None
+        return "error", f"无法判断远端改名结果: {status or '<empty>'}"
+
+    def remote_size(self, remote_path: str) -> int | None:
+        """
+        读取远端文件大小
+
+        Args:
+            remote_path: 远端 POSIX 路径
+
+        Returns:
+            文件字节数；无法读取时返回 ``None``
+        """
+        quoted = shlex.quote(remote_path)
+        script = f"stat -c %s -- {quoted} 2>/dev/null || wc -c < {quoted}"
+        output = self.run_script(script, REMOTE_QUERY_TIMEOUT_SECONDS)
+        if output is None:
+            return None
+        for token in output.split():
+            try:
+                return int(token)
+            except ValueError:
+                continue
+        return None
+
+    def sha256(self, remote_path: str, timeout: int | None = None) -> str | None:
+        """
+        计算远端文件 SHA-256
+
+        Args:
+            remote_path: 远端 POSIX 路径
+            timeout: 超时时间；``None`` 使用默认查询超时
+
+        Returns:
+            小写十六进制摘要；无法计算时返回 ``None``
+        """
+        quoted = shlex.quote(remote_path)
+        output = self.run_script(
+            f"sha256sum -z -- {quoted}",
+            timeout or REMOTE_QUERY_TIMEOUT_SECONDS,
+        )
+        if output is None:
+            return None
+        for entry in output.split("\0"):
+            entry = entry.strip()
+            if not entry:
+                continue
+            token = entry.split()[0].lower()
+            if len(token) == 64 and all(char in "0123456789abcdef" for char in token):
+                return token
+        return None
+
+    def sync_paths(self, paths: Sequence[str]) -> None:
+        """
+        尝试在远端同步一批临时文件
+
+        GNU coreutils 的 ``sync -f`` 可以只同步指定文件所在文件系统。
+        部分 NAS 使用 busybox 或没有该选项，失败时只记录日志并禁用本次
+        运行后续尝试，不影响上传结果。
+
+        Args:
+            paths: 远端临时文件路径列表
+        """
+        if not paths or self.remote_sync_available is False:
+            return
+
+        chunk: list[str] = []
+        chunk_length = 0
+        for path in paths:
+            quoted = shlex.quote(path)
+            if chunk and chunk_length + len(quoted) > 30000:
+                self.run_sync(chunk)
+                chunk = []
+                chunk_length = 0
+            chunk.append(quoted)
+            chunk_length += len(quoted) + 1
+        self.run_sync(chunk)
+
+    def run_sync(self, quoted_paths: Sequence[str]) -> None:
+        """
+        执行一次远端 ``sync -f``；失败时禁用后续尝试
+
+        Args:
+            quoted_paths: 已 shlex 引用的路径列表
+        """
+        if not quoted_paths:
+            return
+        script = "sync -f -- " + " ".join(quoted_paths)
+        try:
+            result = subprocess.run(
+                self._base_cmd() + [script],
+                capture_output=True,
+                text=True,
+                timeout=REMOTE_SYNC_TIMEOUT_SECONDS,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            logger.debug("Remote sync failed; disabling for this run: %s", exc)
+            self.remote_sync_available = False
+            return
+        if result.returncode != 0:
+            stderr = (result.stderr or "").strip()
+            logger.debug(
+                "Remote sync -f is not available; disabling for this run: %s",
+                stderr,
+            )
+            self.remote_sync_available = False
+            return
+        self.remote_sync_available = True
+
+    def remove_temp_files(
+        self, names: Sequence[str], chunk_chars: int = REMOVE_TEMP_CHUNK_CHARS
+    ) -> int:
+        """
+        删除远端 ``.temp`` 下指定名称的临时文件
+
+        只接受纯文件名，拒绝包含路径分隔符的项，避免清理逻辑越界删除。
+
+        Args:
+            names: 临时文件名（不含目录）
+
+        Returns:
+            成功执行删除命令的文件数量
+        """
+        valid_names: list[str] = []
+        for name in names:
+            if not name or name in {".", ".."} or posixpath.basename(name) != name:
+                logger.debug("Ignoring invalid temp file name: %r", name)
+                continue
+            valid_names.append(name)
+        if not valid_names:
+            return 0
+
+        removed = 0
+        chunk: list[str] = []
+        chunk_length = 0
+        for name in valid_names:
+            quoted = shlex.quote(f"{self._temp_dir}/{name}")
+            if chunk and chunk_length + len(quoted) > chunk_chars:
+                removed += self.remove_temp_chunk(chunk)
+                chunk = []
+                chunk_length = 0
+            chunk.append(quoted)
+            chunk_length += len(quoted) + 1
+        removed += self.remove_temp_chunk(chunk)
+        return removed
+
+    @property
+    def _temp_dir(self) -> str:
+        """由上传器设置的临时目录；未设置时使用相对路径"""
+        return getattr(self, "temp_dir", TEMP_DIR_NAME)
+
+    def remove_temp_chunk(self, quoted_paths: Sequence[str]) -> int:
+        """
+        执行一次 ``rm -f`` 删除临时文件
+
+        Args:
+            quoted_paths: 已 shlex 引用的路径列表
+
+        Returns:
+            远端实际删除的文件数量；命令失败或输出无法解析时返回 0
+        """
+        if not quoted_paths:
+            return 0
+        # 只在文件确实存在时删除并计数，避免 journal 保留期内每次运行都
+        # 把“尝试删除”误报为“已清理”。
+        script = (
+            "n=0\n"
+            f"for p in {' '.join(quoted_paths)}; do\n"
+            '  if [ -e "$p" ] || [ -L "$p" ]; then\n'
+            '    rm -f -- "$p" 2>/dev/null && n=$((n+1))\n'
+            "  fi\n"
+            "done\n"
+            'echo "$n"'
+        )
+        try:
+            result = subprocess.run(
+                self._base_cmd() + [script],
+                capture_output=True,
+                text=True,
+                timeout=REMOTE_MOVE_TIMEOUT_SECONDS,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            logger.debug("Failed to remove remote temp files: %s", exc)
+            return 0
+        if result.returncode != 0:
+            raw_stderr = result.stderr or ""
+            text = (
+                raw_stderr.decode(errors="replace")
+                if isinstance(raw_stderr, bytes)
+                else str(raw_stderr)
+            )
+            logger.debug("Failed to remove remote temp files: %s", text.strip())
+            return 0
+        try:
+            return int((result.stdout or "").strip().splitlines()[-1])
+        except ValueError, IndexError:
+            return 0
+
+    def cleanup_stale_temp(self, temp_dir: str, max_age_hours: float) -> int:
+        """
+        清理远端 ``.temp`` 中超过阈值时间的临时文件
+
+        Args:
+            temp_dir: 远端临时目录
+            max_age_hours: 保留小时数；``0`` 表示关闭
+
+        Returns:
+            删除的文件数量
+        """
+        if max_age_hours <= 0:
+            return 0
+
+        minutes = max(1, int(max_age_hours * 60))
+        quoted_dir = shlex.quote(temp_dir)
+        script = f"find {quoted_dir} -maxdepth 1 -type f -mmin +{minutes} -print0"
+        output = self.run_script(script, REMOTE_QUERY_TIMEOUT_SECONDS)
+        if output is None:
+            logger.debug("Stale temp cleanup is unavailable on the remote host")
+            return 0
+
+        names = [
+            posixpath.basename(entry) for entry in output.split("\0") if entry.strip()
+        ]
+        removed = self.remove_temp_files(names)
+        if removed:
+            logger.info(
+                "Removed %s stale temp file(s) older than %.1f h",
+                removed,
+                max_age_hours,
+            )
+        return removed
+
+    def run_sftp_batch(
+        self, commands: list[str], timeout: int
+    ) -> subprocess.CompletedProcess[bytes]:
+        """
+        通过临时批处理文件执行 SFTP 命令
+
+        Args:
+            commands: SFTP 批处理命令列表（每行一条）
+            timeout: 超时时间（秒）
+
+        Returns:
+            ``subprocess.run`` 的执行结果
+        """
+        with tempfile.NamedTemporaryFile(
+            mode="w", suffix=".sftp", delete=False, encoding="utf-8"
+        ) as handle:
+            handle.write("\n".join(commands))
+            batch_file = handle.name
+
+        try:
+            return subprocess.run(
+                self.config.sftp_base_cmd()
+                + ["-b", batch_file, f"{self.config.username}@{self.config.host}:"],
+                capture_output=True,
+                timeout=timeout,
+            )
+        finally:
+            Path(batch_file).unlink(missing_ok=True)
+
+    def upload_many(
+        self, items: Sequence[tuple[Path, str]], timeout: int
+    ) -> tuple[bool, str | None]:
+        """
+        通过一个 SFTP 批处理文件批量上传
+
+        Args:
+            items: ``(本地路径, 目标临时路径)`` 列表
+            timeout: 批次超时秒数
+
+        Returns:
+            ``(是否成功, 错误信息)``
+        """
+        commands = [
+            f'put "{local_path.as_posix()}" "{remote_path}"'
+            for local_path, remote_path in items
+        ]
+        try:
+            result = self.run_sftp_batch(commands, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            return False, f"上传超时（{timeout} 秒）"
+        except Exception as exc:
+            return False, str(exc)
+
+        if result.returncode != 0:
+            stderr = (
+                result.stderr.decode(errors="replace")
+                if isinstance(result.stderr, bytes)
+                else str(result.stderr)
+            )
+            return False, stderr
+        return True, None
+
+    def upload_one_sftp(
+        self, local_path: Path, remote_path: str, timeout: int
+    ) -> tuple[bool, str | None]:
+        """
+        使用 SFTP ``put`` 上传单个文件
+
+        Args:
+            local_path: 本地文件路径
+            remote_path: 远程目标路径（POSIX 风格）
+            timeout: 上传超时秒数
+
+        Returns:
+            ``(是否成功, 错误信息)``
+        """
+        command = f'put "{local_path.as_posix()}" "{remote_path}"'
+        try:
+            result = self.run_sftp_batch([command], timeout=timeout)
+        except subprocess.TimeoutExpired:
+            return False, f"上传超时（{timeout} 秒）"
+        except Exception as exc:
+            return False, str(exc)
+
+        if result.returncode != 0:
+            stderr = (
+                result.stderr.decode(errors="replace")
+                if isinstance(result.stderr, bytes)
+                else str(result.stderr)
+            )
+            return False, stderr
+        return True, None
+
+    def upload(
+        self, local_path: Path, remote_path: str, timeout: int
+    ) -> tuple[bool, str | None]:
+        """
+        把本地文件上传到远端临时路径
+
+        Args:
+            local_path: 本地文件路径
+            remote_path: 远端临时路径
+            timeout: 上传超时秒数
+
+        Returns:
+            ``(是否成功, 错误信息)``
+        """
+        if IS_WINDOWS:
+            # Windows 下禁用 scp，避免盘符冒号被解释为 host:path
+            return self.upload_one_sftp(local_path, remote_path, timeout)
+
+        scp_cmd = self.config.scp_base_cmd() + [
+            str(local_path),
+            f"{self.config.username}@{self.config.host}:{remote_path}",
+        ]
+        try:
+            result = subprocess.run(
+                scp_cmd,
+                capture_output=True,
+                timeout=timeout,
+            )
+        except subprocess.TimeoutExpired:
+            return False, f"上传超时（{timeout} 秒）"
+        except Exception as exc:
+            return False, str(exc)
+        if result.returncode != 0:
+            stderr = (
+                result.stderr.decode(errors="replace")
+                if isinstance(result.stderr, bytes)
+                else str(result.stderr)
+            )
+            return False, stderr
+        return True, None

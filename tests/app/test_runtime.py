@@ -14,28 +14,28 @@ from nas_photosync.platforms.notify import DesktopNotifier
 from nas_photosync.source.detector import SDCardDetector
 from nas_photosync.storage.ledger_store import LedgerStore
 from nas_photosync.target import SSHBackend
-from nas_photosync.target.uploader import NASUploader
+from nas_photosync.target.uploader import UploadEngine
 
 
 def make_config(tmp_path: Path) -> Config:
     """创建使用临时数据目录的配置"""
     config = Config(config_path=str(tmp_path / "config.yaml"))
-    config._config["database"]["path"] = str(tmp_path / "state" / "cache.db")
-    config._config["ledger"]["local_dir"] = str(tmp_path / "state" / "ledger")
-    config._config["ledger"]["outbox_dir"] = str(tmp_path / "state" / "outbox")
-    config._config["nas"]["host"] = "nas.local"
-    config._config["nas"]["username"] = "user"
-    config._config["nas"]["key_path"] = str(tmp_path / "key")
-    config._config["upload"]["verify"]["mode"] = "hash"
-    config._config["upload"]["verify"]["sample_percent"] = 25
-    config._config["upload"]["remote_fsync"] = "off"
-    config._config["upload"]["timeout"] = {
+    config._config["state"]["database"] = str(tmp_path / "state" / "cache.db")
+    config._config["state"]["ledger_dir"] = str(tmp_path / "state" / "ledger")
+    config._config["state"]["outbox_dir"] = str(tmp_path / "state" / "outbox")
+    config._config["destination"]["sftp"]["host"] = "nas.local"
+    config._config["destination"]["sftp"]["username"] = "user"
+    config._config["destination"]["sftp"]["key_path"] = str(tmp_path / "key")
+    config._config["transfer"]["verify"]["mode"] = "hash"
+    config._config["transfer"]["verify"]["sample_percent"] = 25
+    config._config["transfer"]["remote_fsync"] = "off"
+    config._config["transfer"]["timeout"] = {
         "mode": "fixed",
         "base_sec": 900,
         "min_speed_mib_s": 1.5,
         "max_sec": 7200,
     }
-    config._config["upload"]["temp"] = {"max_age_hours": 24}
+    config._config["transfer"]["temp"] = {"max_age_hours": 24}
     return config
 
 
@@ -52,7 +52,7 @@ class TestBuildRuntime:
         assert isinstance(runtime.store, LedgerStore)
         assert isinstance(runtime.backend, SSHBackend)
         assert isinstance(runtime.ledger, LedgerClient)
-        assert isinstance(runtime.uploader, NASUploader)
+        assert isinstance(runtime.uploader, UploadEngine)
         assert runtime.uploader.verify_mode == "hash"
         assert runtime.uploader.verify_sample_percent == 25
         assert runtime.uploader.remote_fsync == "off"
@@ -82,8 +82,8 @@ class TestBuildRuntime:
     def test_build_notifier_uses_notification_settings(self, tmp_path):
         """build_notifier 按通知配置构建"""
         config = make_config(tmp_path)
-        config._config["notifications"]["mode"] = "off"
-        config._config["notifications"]["timeout_sec"] = 3
+        config._config["feedback"]["notifications"]["mode"] = "off"
+        config._config["feedback"]["notifications"]["timeout_sec"] = 3
 
         notifier = build_notifier(config)
 

@@ -1,0 +1,181 @@
+"""
+配置与目标端预检
+
+为 ``nasphotosync doctor`` 提供不依赖真实 NAS 的基础检查；默认只检查本地
+配置、路径和权限，``online=True`` 时再尝试连接目标端。
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from nas_photosync.app.config import Config
+
+# 检查状态
+DOCTOR_OK = "ok"
+DOCTOR_WARNING = "warning"
+DOCTOR_ERROR = "error"
+
+
+@dataclass(frozen=True)
+class DoctorCheck:
+    """单条预检结果"""
+
+    name: str
+    status: str
+    detail: str
+
+
+def _check_writable_directory(path: Path, name: str) -> DoctorCheck:
+    """检查目录可写；目录不存在时检查最近的已存在祖先"""
+    probe = path
+    while not probe.exists() and probe != probe.parent:
+        probe = probe.parent
+    if not probe.exists():
+        return DoctorCheck(name, DOCTOR_ERROR, f"path does not exist: {probe}")
+    try:
+        writable = os.access(probe, os.W_OK)
+    except OSError as exc:
+        return DoctorCheck(name, DOCTOR_ERROR, str(exc))
+    if not writable:
+        return DoctorCheck(name, DOCTOR_ERROR, f"directory is not writable: {probe}")
+    return DoctorCheck(name, DOCTOR_OK, str(path))
+
+
+def run_doctor(config: Config, *, online: bool = False) -> dict[str, Any]:
+    """
+    执行配置与目标端预检
+
+    Args:
+        config: 配置对象
+        online: 是否尝试连接目标端
+
+    Returns:
+        包含 ``status``、``checks`` 和配置摘要的字典
+    """
+    checks: list[DoctorCheck] = []
+
+    checks.append(
+        DoctorCheck(
+            "config_file",
+            DOCTOR_OK if config.config_path.exists() else DOCTOR_WARNING,
+            str(config.config_path),
+        )
+    )
+    checks.append(
+        DoctorCheck(
+            "config_version",
+            DOCTOR_OK if config.config_version == 2 else DOCTOR_WARNING,
+            str(config.config_version),
+        )
+    )
+
+    backend = config.destination_backend
+    if backend in {"sftp", "local"}:
+        checks.append(DoctorCheck("destination_backend", DOCTOR_OK, backend))
+    else:
+        checks.append(
+            DoctorCheck(
+                "destination_backend",
+                DOCTOR_ERROR,
+                f"{backend} is not implemented yet",
+            )
+        )
+
+    if backend == "local":
+        checks.append(
+            _check_writable_directory(Path(config.photo_root), "local_photos_dir")
+        )
+        checks.append(
+            _check_writable_directory(Path(config.ledger_root), "local_ledger_dir")
+        )
+
+    state_dir = Path(
+        config.state.get("dir", "~/.local/share/nas-photosync")
+    ).expanduser()
+    checks.append(_check_writable_directory(state_dir, "state_dir"))
+    checks.append(
+        _check_writable_directory(
+            Path(config.cache.get("dir", "~/.cache/nas-photosync")).expanduser(),
+            "cache_dir",
+        )
+    )
+
+    mount_point = str(config.source.get("mount_point", "") or "").strip()
+    if mount_point:
+        path = Path(mount_point).expanduser()
+        checks.append(
+            DoctorCheck(
+                "source_mount_point",
+                DOCTOR_OK if path.exists() else DOCTOR_ERROR,
+                str(path),
+            )
+        )
+    else:
+        roots = config.source.get("scan_roots", [])
+        if isinstance(roots, list) and roots:
+            for root in roots:
+                path = Path(str(root)).expanduser()
+                checks.append(
+                    DoctorCheck(
+                        "source_scan_root",
+                        DOCTOR_OK if path.exists() else DOCTOR_WARNING,
+                        str(path),
+                    )
+                )
+        else:
+            checks.append(
+                DoctorCheck(
+                    "source_scan_root",
+                    DOCTOR_WARNING,
+                    "no explicit mount point or scan roots; using platform defaults",
+                )
+            )
+
+    host_id = str(config.ledger.get("host_id", "") or "").strip()
+    checks.append(
+        DoctorCheck(
+            "host_id",
+            DOCTOR_OK,
+            host_id or "auto (persisted under state.dir)",
+        )
+    )
+
+    if online:
+        try:
+            from nas_photosync.app.runtime import build_backend
+
+            backend_obj = build_backend(config)
+            reachable = backend_obj.test_connection()
+            checks.append(
+                DoctorCheck(
+                    "destination_connection",
+                    DOCTOR_OK if reachable else DOCTOR_ERROR,
+                    "reachable" if reachable else "unreachable",
+                )
+            )
+        except Exception as exc:  # noqa: BLE001 - 预检不能抛出
+            checks.append(DoctorCheck("destination_connection", DOCTOR_ERROR, str(exc)))
+
+    statuses = {check.status for check in checks}
+    if DOCTOR_ERROR in statuses:
+        overall = DOCTOR_ERROR
+    elif DOCTOR_WARNING in statuses:
+        overall = DOCTOR_WARNING
+    else:
+        overall = DOCTOR_OK
+
+    return {
+        "status": overall,
+        "config": str(config.config_path),
+        "backend": backend,
+        "photos_root": config.photo_root,
+        "ledger_root": config.ledger_root,
+        "checks": [
+            {"name": check.name, "status": check.status, "detail": check.detail}
+            for check in checks
+        ],
+    }

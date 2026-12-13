@@ -23,8 +23,8 @@ windows_only = pytest.mark.skipif(
 def make_config(tmp_path):
     """创建使用临时账本目录的配置"""
     config = Config(config_path=str(tmp_path / "config.yaml"))
-    config._config["ledger"]["local_dir"] = str(tmp_path / "state" / "ledger")
-    config._config["ledger"]["outbox_dir"] = str(tmp_path / "state" / "outbox")
+    config._config["state"]["ledger_dir"] = str(tmp_path / "state" / "ledger")
+    config._config["state"]["outbox_dir"] = str(tmp_path / "state" / "outbox")
     return config
 
 

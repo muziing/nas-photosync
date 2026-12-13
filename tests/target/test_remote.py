@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import os
 import sys
 from pathlib import Path
 from unittest.mock import patch
@@ -247,3 +248,245 @@ class TestLocalBackendEdges:
 
         assert [item.path for item in files] == ["2026-12/a.JPG"]
         assert set(hashes) == {"2026-12/a.JPG"}
+
+
+class TestLocalBackendTransport:
+    """本地后端上传传输原语"""
+
+    def test_upload_and_place_new(self, tmp_path):
+        """复制到临时文件后用硬链接放到最终路径"""
+        backend = LocalBackend(tmp_path / "nas")
+        source = tmp_path / "src.JPG"
+        source.write_bytes(b"payload")
+
+        ok, error = backend.upload(source, "/photos/.temp/a.JPG", 10)
+        assert (ok, error) == (True, None)
+        status, place_error = backend.place_no_overwrite(
+            "/photos/.temp/a.JPG", "/photos/a.JPG"
+        )
+        assert (status, place_error) == ("new", None)
+        assert (backend.root / "photos" / "a.JPG").read_bytes() == b"payload"
+
+    def test_upload_missing_source_and_many(self, tmp_path):
+        """源文件缺失返回错误；批量遇到失败即停止"""
+        backend = LocalBackend(tmp_path / "nas")
+        missing = tmp_path / "missing.JPG"
+        source = tmp_path / "ok.JPG"
+        source.write_bytes(b"ok")
+
+        ok, error = backend.upload(missing, "/photos/.temp/a.JPG", 10)
+        assert ok is False
+        assert error
+
+        ok, error = backend.upload_many(
+            [(source, "/photos/.temp/ok.JPG"), (missing, "/photos/.temp/x.JPG")],
+            10,
+        )
+        assert ok is False
+        assert error
+
+    def test_place_existing_and_error(self, tmp_path, monkeypatch):
+        """目标存在返回 exists；硬链接失败返回 error"""
+        backend = LocalBackend(tmp_path / "nas")
+        temp = backend.root / "photos" / ".temp" / "a.JPG"
+        temp.parent.mkdir(parents=True)
+        temp.write_bytes(b"new")
+        final = backend.root / "photos" / "a.JPG"
+        final.write_bytes(b"old")
+
+        assert backend.place_no_overwrite("/photos/.temp/a.JPG", "/photos/a.JPG") == (
+            "exists",
+            None,
+        )
+
+        monkeypatch.setattr(
+            "os.link", lambda *args: (_ for _ in ()).throw(OSError("no link"))
+        )
+        status, error = backend.place_no_overwrite(
+            "/photos/.temp/a.JPG", "/photos/b.JPG"
+        )
+        assert status == "error"
+        assert error is not None
+
+    def test_size_sha256_and_file_exists(self, tmp_path):
+        """本地大小、哈希与存在性查询"""
+        backend = LocalBackend(tmp_path / "nas")
+        path = backend.root / "photos" / "a.JPG"
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b"hello")
+
+        assert backend.file_exists("/photos/a.JPG") is True
+        assert backend.remote_size("/photos/a.JPG") == 5
+        assert backend.sha256("/photos/a.JPG") == hashlib.sha256(b"hello").hexdigest()
+        assert backend.remote_size("/photos/missing") is None
+        assert backend.sha256("/photos/missing") is None
+
+    def test_sync_paths_and_run_sync(self, tmp_path):
+        """fsync 成功与缺失路径都只记录日志；run_sync 为空操作"""
+        backend = LocalBackend(tmp_path / "nas")
+        path = backend.root / "photos" / "a.JPG"
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b"a")
+
+        backend.sync_paths(["/photos/a.JPG", "/photos/missing.JPG"])
+        backend.run_sync(["/photos/a.JPG"])
+        assert backend.run_script("echo hi", 1) is None
+
+    def test_remove_temp_files_and_chunks(self, tmp_path):
+        """删除合法临时文件，忽略越界名称"""
+        backend = LocalBackend(tmp_path / "nas")
+        temp_dir = backend.root / "photos" / ".temp"
+        temp_dir.mkdir(parents=True)
+        (temp_dir / "a.JPG").write_bytes(b"a")
+        (temp_dir / "b.JPG").write_bytes(b"b")
+        backend.temp_dir = "/photos/.temp"
+
+        assert backend.remove_temp_files(["a.JPG", "../x", "", "."]) == 1
+        assert backend.remove_temp_chunk(["'/photos/.temp/b.JPG'"]) == 1
+        assert backend.remove_temp_files(["missing.JPG"]) == 0
+
+    def test_cleanup_stale_temp(self, tmp_path):
+        """按 mtime 清理旧临时文件；关闭阈值与缺失目录返回 0"""
+        backend = LocalBackend(tmp_path / "nas")
+        temp_dir = backend.root / "photos" / ".temp"
+        temp_dir.mkdir(parents=True)
+        old = temp_dir / "old.JPG"
+        new = temp_dir / "new.JPG"
+        old.write_bytes(b"old")
+        new.write_bytes(b"new")
+        old_time = 1_600_000_000
+        os.utime(old, (old_time, old_time))
+
+        assert backend.cleanup_stale_temp("/photos/.temp", 0) == 0
+        assert backend.cleanup_stale_temp("/photos/missing", 1) == 0
+        assert backend.cleanup_stale_temp("/photos/.temp", 1) == 1
+        assert not old.exists()
+        assert new.exists()
+
+    def test_probe_writable_and_connection(self, tmp_path, monkeypatch):
+        """可写性检查覆盖祖先目录、不可写与未知状态"""
+        backend = LocalBackend(tmp_path / "nas")
+        assert backend.test_connection() is True
+        assert backend.probe_writable("/photos/2026-12") == "writable"
+
+        monkeypatch.setattr("os.access", lambda *args: False)
+        assert backend.probe_writable("/photos") == "unwritable"
+
+        monkeypatch.setattr(
+            "os.access", lambda *args: (_ for _ in ()).throw(OSError("x"))
+        )
+        assert backend.probe_writable("/photos") == "unknown"
+
+    def test_rootless_identity_paths_and_unsupported_sftp(self, tmp_path):
+        """root=None 时按绝对路径访问；SFTP 批处理明确报错"""
+        backend = LocalBackend(None)
+        source = tmp_path / "src.JPG"
+        source.write_bytes(b"data")
+        target = tmp_path / "out" / "a.JPG"
+
+        assert backend.test_connection() is True
+        ok, error = backend.upload_many([(source, str(target))], 10)
+        assert (ok, error) == (True, None)
+        assert target.read_bytes() == b"data"
+        assert backend.upload_one_sftp(source, str(target), 10) == (True, None)
+
+        with pytest.raises(Exception, match="does not support SFTP"):
+            backend.run_sftp_batch(["put a b"], 10)
+
+    def test_missing_root_connection(self, tmp_path):
+        """root 不存在时连接检查失败"""
+        backend = LocalBackend(tmp_path / "missing")
+        backend.root = tmp_path / "gone"
+        assert backend.test_connection() is False
+
+
+class TestLocalBackendErrorBranches:
+    """本地后端的错误与平台分支"""
+
+    def test_probe_unknown_when_no_ancestor_exists(self, tmp_path, monkeypatch):
+        """所有祖先都不存在时返回 unknown"""
+        backend = LocalBackend(None)
+        monkeypatch.setattr(Path, "exists", lambda self: False)
+        assert backend.probe_writable("/missing/a") == "unknown"
+
+    def test_upload_cleanup_failure_is_ignored(self, tmp_path, monkeypatch):
+        """上传失败后清理临时文件也失败时不抛出"""
+        backend = LocalBackend(tmp_path / "nas")
+        missing = tmp_path / "missing.JPG"
+        real_unlink = Path.unlink
+
+        def fail_unlink(self, *args, **kwargs):
+            raise OSError("unlink failed")
+
+        monkeypatch.setattr(Path, "unlink", fail_unlink)
+        ok, error = backend.upload(missing, "/photos/.temp/a.JPG", 10)
+        assert ok is False
+        assert error
+        monkeypatch.setattr(Path, "unlink", real_unlink)
+
+    def test_place_unlink_failure_is_logged(self, tmp_path, monkeypatch):
+        """硬链接成功后删除临时文件失败只记录日志"""
+        backend = LocalBackend(tmp_path / "nas")
+        temp = backend.root / "photos" / ".temp" / "a.JPG"
+        temp.parent.mkdir(parents=True)
+        temp.write_bytes(b"payload")
+        final = backend.root / "photos" / "a.JPG"
+
+        def fail_unlink(self, *args, **kwargs):
+            raise OSError("unlink failed")
+
+        monkeypatch.setattr(Path, "unlink", fail_unlink)
+        status, error = backend.place_no_overwrite(
+            "/photos/.temp/a.JPG", "/photos/a.JPG"
+        )
+        assert (status, error) == ("new", None)
+        assert final.exists()
+
+    def test_sync_paths_windows_and_directory_fsync_failure(
+        self, tmp_path, monkeypatch
+    ):
+        """Windows 跳过目录 fsync；目录 fsync 失败只记录日志"""
+        backend = LocalBackend(tmp_path / "nas")
+        path = backend.root / "photos" / "a.JPG"
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b"a")
+
+        monkeypatch.setattr("os.name", "nt")
+        backend.sync_paths(["/photos/a.JPG"])
+
+        monkeypatch.setattr("os.name", "posix")
+        monkeypatch.setattr(
+            "os.open", lambda *args: (_ for _ in ()).throw(OSError("x"))
+        )
+        backend.sync_paths(["/photos/a.JPG"])
+
+    def test_remove_temp_failures_and_missing_chunk(self, tmp_path, monkeypatch):
+        """删除临时文件失败与缺失 chunk 都被安全忽略"""
+        backend = LocalBackend(tmp_path / "nas")
+        temp_dir = backend.root / "photos" / ".temp"
+        temp_dir.mkdir(parents=True)
+        (temp_dir / "a.JPG").write_bytes(b"a")
+        backend.temp_dir = "/photos/.temp"
+
+        monkeypatch.setattr(
+            Path, "unlink", lambda self: (_ for _ in ()).throw(OSError("x"))
+        )
+        assert backend.remove_temp_files(["a.JPG"]) == 0
+
+        assert backend.remove_temp_chunk(["/photos/.temp/missing.JPG"]) == 0
+        monkeypatch.setattr(
+            Path, "unlink", lambda self: (_ for _ in ()).throw(OSError("x"))
+        )
+        assert backend.remove_temp_chunk(["/photos/.temp/a.JPG"]) == 0
+
+    def test_cleanup_stale_temp_stat_failure(self, tmp_path, monkeypatch):
+        """扫描临时文件时 stat 失败不中断清理"""
+        backend = LocalBackend(tmp_path / "nas")
+        temp_dir = backend.root / "photos" / ".temp"
+        temp_dir.mkdir(parents=True)
+        (temp_dir / "a.JPG").write_bytes(b"a")
+
+        monkeypatch.setattr(
+            Path, "stat", lambda self: (_ for _ in ()).throw(OSError("x"))
+        )
+        assert backend.cleanup_stale_temp("/photos/.temp", 1) == 0

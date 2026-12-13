@@ -7,8 +7,14 @@
 
 **简体中文** | [English](en/install-nas.md)
 
-NAS PhotoSync 通过 SSH/SFTP 访问 NAS，不要求 NAS 上安装 Python。无论使用
-Linux 桌面、Linux 无头还是 Windows，都需要先完成本页准备。
+NAS PhotoSync 支持两种目标端：
+
+- `backend: sftp`：通过 SSH/SFTP 访问 NAS，不要求 NAS 安装 Python；
+- `backend: local`：直接写入 NAS 本机目录或操作系统已挂载的共享目录。
+
+本页以 SSH/SFTP 为例；`local` 目标端的配置见
+[`configuration.md`](configuration.md) 第 2.2 节。无论使用 Linux 桌面、
+Linux 无头还是 Windows，通过 SSH 上传时都需要先完成本页准备。
 
 完成后，进入对应平台文档：
 
@@ -31,26 +37,28 @@ Linux 桌面、Linux 无头还是 Windows，都需要先完成本页准备。
 NAS PhotoSync 默认使用的路径示例：
 
 ```yaml
-nas:
-  host: "YOUR_NAS_HOST"
-  port: 22
-  username: "YOUR_NAS_USER"
-  key_path: "~/.ssh/id_ed25519"
-  known_hosts: "~/.ssh/known_hosts"
+config_version: 2
+
+destination:
+  backend: sftp
+  photos_root: "/volume1/Photos"
+  ledger_root: "/volume1/.nas-photosync/ledger"
+  sftp:
+    host: "YOUR_NAS_HOST"
+    port: 22
+    username: "YOUR_NAS_USER"
+    key_path: "~/.ssh/id_ed25519"
+    known_hosts: "~/.ssh/known_hosts"
 
 photos:
-  root: "/volume1/Photos"
   layout: flat
-
-ledger:
-  remote_path: "/volume1/.nas-photosync/ledger"
 ```
 
 这些只是示例，请按你的 NAS 实际目录修改。注意：
 
-- `photos.root` 是**照片上传目录**；
+- `destination.photos_root` 是**照片上传目录**；
 - `photos.layout` 控制平铺或 `YYYY-MM` 月度目录；
-- `ledger.remote_path` 是**账本目录**，建议放在照片目录之外的隐藏目录；
+- `destination.ledger_root` 是**账本目录**，建议放在照片目录之外的隐藏目录；
 - 两个目录都必须位于 NAS 的持久存储上，不能放在临时目录；
 - NAS PhotoSync 会尝试自动创建缺失的远端目录；只需保证目标文件系统可写、
   SSH 用户有权限。

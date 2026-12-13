@@ -10,8 +10,8 @@ import pytest
 import nas_photosync.target.sftp as remote_module
 import nas_photosync.target.uploader as uploader_module
 from nas_photosync.media.scanner import PhotoFile
-from nas_photosync.target import SSHConfig
-from nas_photosync.target.uploader import NASUploader
+from nas_photosync.target import LocalBackend, SSHConfig
+from nas_photosync.target.uploader import NASUploader, UploadEngine, UploadItem
 
 
 def ok_result(stdout: str = "NEW", stderr: str = "") -> MagicMock:
@@ -43,7 +43,7 @@ class TestNASUploader:
     @pytest.fixture(autouse=True)
     def posix_platform(self, monkeypatch):
         """默认显式测试 POSIX scp 分支；Windows 测试自行覆盖为 True"""
-        monkeypatch.setattr(uploader_module, "IS_WINDOWS", False)
+        monkeypatch.setattr(remote_module, "IS_WINDOWS", False)
         monkeypatch.setattr(remote_module, "IS_WINDOWS", False)
 
     @pytest.fixture
@@ -169,7 +169,7 @@ class TestNASUploader:
         self, uploader, sample_photo, monkeypatch
     ):
         """Windows 单文件回退使用 sftp put，不调用 scp"""
-        monkeypatch.setattr(uploader_module, "IS_WINDOWS", True)
+        monkeypatch.setattr(remote_module, "IS_WINDOWS", True)
         calls: list[list[str]] = []
         batches: list[str] = []
 
@@ -196,7 +196,7 @@ class TestNASUploader:
 
     def test_windows_sftp_upload_failure(self, uploader, sample_photo, monkeypatch):
         """Windows sftp 上传失败时返回 stderr"""
-        monkeypatch.setattr(uploader_module, "IS_WINDOWS", True)
+        monkeypatch.setattr(remote_module, "IS_WINDOWS", True)
 
         def fake_run(cmd, **kwargs):
             if "sftp" in cmd:
@@ -218,7 +218,7 @@ class TestNASUploader:
 
     def test_windows_sftp_path_with_spaces(self, uploader, tmp_path, monkeypatch):
         """含空格的本地路径在 sftp 批处理中被正确引用且使用 POSIX 分隔符"""
-        monkeypatch.setattr(uploader_module, "IS_WINDOWS", True)
+        monkeypatch.setattr(remote_module, "IS_WINDOWS", True)
         spaced_dir = tmp_path / "SD Card"
         spaced_dir.mkdir()
         local_path = spaced_dir / "DSC 0001.JPG"
@@ -244,7 +244,7 @@ class TestNASUploader:
         """Windows sftp 上传超时返回失败而不是抛异常"""
         import subprocess
 
-        monkeypatch.setattr(uploader_module, "IS_WINDOWS", True)
+        monkeypatch.setattr(remote_module, "IS_WINDOWS", True)
 
         with patch(
             "subprocess.run", side_effect=subprocess.TimeoutExpired("sftp", 300)
@@ -739,3 +739,68 @@ class TestUploaderDetailedResults:
         result = results[0]
         assert result.time_source == "mtime"
         assert result.taken_at is not None
+
+
+class TestUploadEngineBackendBranches:
+    """上传引擎的后端无关分支"""
+
+    def test_ssh_base_cmd_is_empty_for_local_backend(self):
+        """非 SSH 后端不暴露 SSH 基础命令"""
+        engine = UploadEngine(LocalBackend(None), "/photos")
+        assert engine._ssh_base_cmd == []
+
+    def test_exists_expression_quotes_path(self):
+        """exists 表达式同时识别普通文件与符号链接"""
+        expression = UploadEngine._exists_expression("/photos/a b.JPG")
+        assert "-e" in expression
+        assert "-L" in expression
+        assert "'/photos/a b.JPG'" in expression
+
+    def test_local_file_changed_detects_mtime(self, tmp_path):
+        """mtime 变化被识别为源文件变化"""
+        path = tmp_path / "a.JPG"
+        path.write_bytes(b"data")
+        stat = path.stat()
+        item = UploadItem(
+            local_path=path,
+            remote_name="a.JPG",
+            size=stat.st_size,
+            expected_size=stat.st_size,
+            expected_mtime_ns=stat.st_mtime_ns + 1,
+        )
+        assert UploadEngine._local_file_changed(item) is True
+
+    def test_run_sftp_batch_delegates(self, tmp_path):
+        """批量传输包装方法委托后端"""
+        backend = MagicMock()
+        sentinel = object()
+        backend.run_sftp_batch.return_value = sentinel
+        engine = UploadEngine(backend, "/photos")
+        assert engine._run_sftp_batch(["put a b"], 10) is sentinel
+        backend.run_sftp_batch.assert_called_once_with(["put a b"], 10)
+
+    def test_batch_timeout_falls_back(self, tmp_path):
+        """后端批量上传超时时逐文件回退"""
+        backend = MagicMock()
+        backend.upload_many.side_effect = uploader_module.subprocess.TimeoutExpired(
+            "sftp", 10
+        )
+        engine = UploadEngine(backend, "/photos")
+        item = UploadItem(tmp_path / "a.JPG", "a.JPG", 1)
+        with patch.object(
+            engine, "_upload_files_fallback_detailed", return_value=[]
+        ) as fallback:
+            assert engine.upload_files_batch_detailed([item]) == []
+        fallback.assert_called_once()
+
+    def test_batch_generic_error_falls_back(self, tmp_path):
+        """后端批量上传异常时逐文件回退"""
+        backend = MagicMock()
+        backend.upload_many.side_effect = RuntimeError("boom")
+        engine = UploadEngine(backend, "/photos")
+        item = UploadItem(tmp_path / "a.JPG", "a.JPG", 1)
+        with patch.object(
+            engine, "_upload_files_fallback_detailed", return_value=[]
+        ) as fallback:
+            assert engine.upload_files_batch_detailed([item]) == []
+        fallback.assert_called_once()

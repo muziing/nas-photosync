@@ -48,22 +48,22 @@ def clock(monkeypatch):
 def watch_config(tmp_path, monkeypatch):
     """创建 watch 测试配置，并模拟 OpenSSH 命令可用"""
     config = Config(config_path=str(tmp_path / "config.yaml"))
-    config._config["ledger"]["local_dir"] = str(tmp_path / "state" / "ledger")
-    config._config["ledger"]["outbox_dir"] = str(tmp_path / "state" / "outbox")
+    config._config["state"]["ledger_dir"] = str(tmp_path / "state" / "ledger")
+    config._config["state"]["outbox_dir"] = str(tmp_path / "state" / "outbox")
     config._config["logging"]["file"] = str(tmp_path / "logs" / "nasphotosync.log")
     config._config["logging"]["level"] = "INFO"
-    config._config["sound"]["mode"] = "off"
-    config._config["notifications"]["mode"] = "off"
-    config._config["watch"]["settle_sec"] = 0
-    config._config["watch"]["poll_interval_sec"] = 1.0
-    config._config["watch"]["timeout_sec"] = 0
+    config._config["feedback"]["sound"]["mode"] = "off"
+    config._config["feedback"]["notifications"]["mode"] = "off"
+    config._config["source"]["watch"]["settle_sec"] = 0
+    config._config["source"]["watch"]["poll_interval_sec"] = 1.0
+    config._config["source"]["watch"]["timeout_sec"] = 0
 
     key_path = tmp_path / "key"
     key_path.write_text("fake-key", encoding="utf-8")
     known_hosts = tmp_path / "known_hosts"
     known_hosts.write_text("fake-host-key", encoding="utf-8")
-    config._config["nas"]["key_path"] = str(key_path)
-    config._config["nas"]["known_hosts"] = str(known_hosts)
+    config._config["destination"]["sftp"]["key_path"] = str(key_path)
+    config._config["destination"]["sftp"]["known_hosts"] = str(known_hosts)
 
     monkeypatch.setattr(watch, "_check_openssh_commands", lambda: [])
     return config
@@ -203,7 +203,7 @@ class TestWatchTimeoutAndPolling:
         self, watch_config, clock, card, caplog
     ):
         """卡在稳定等待期间拔出时回到轮询，而不是直接退出"""
-        watch_config._config["watch"]["settle_sec"] = 2
+        watch_config._config["source"]["watch"]["settle_sec"] = 2
         with (
             patch("nas_photosync.app.watch.list_candidate_mounts", return_value=[card]),
             patch(
@@ -451,7 +451,9 @@ class TestWatchPreflightAndOverrides:
 
     def test_missing_key_only_warns(self, watch_config, clock, tmp_path, caplog):
         """私钥缺失只在启动时告警，不阻止继续等待"""
-        watch_config._config["nas"]["key_path"] = str(tmp_path / "missing-key")
+        watch_config._config["destination"]["sftp"]["key_path"] = str(
+            tmp_path / "missing-key"
+        )
         with (
             patch("nas_photosync.app.watch.list_candidate_mounts", return_value=[]),
             caplog.at_level(logging.INFO),
@@ -462,7 +464,7 @@ class TestWatchPreflightAndOverrides:
 
     def test_missing_known_hosts_warns(self, watch_config, clock, tmp_path, caplog):
         """known_hosts 缺失只在启动时告警"""
-        watch_config._config["nas"]["known_hosts"] = str(
+        watch_config._config["destination"]["sftp"]["known_hosts"] = str(
             tmp_path / "missing-known-hosts"
         )
         with (
@@ -488,7 +490,7 @@ class TestWatchPreflightAndOverrides:
 
     def test_invalid_watch_config_returns_2(self, watch_config):
         """watch 配置非法时退出 2"""
-        watch_config._config["watch"]["poll_interval_sec"] = 0
+        watch_config._config["source"]["watch"]["poll_interval_sec"] = 0
         notify = MagicMock()
         assert watch.watch_once(watch_config, notify_func=notify) == 2
         assert notify.call_args.args[0].title == "NAS PhotoSync：watch 配置错误"
@@ -531,3 +533,17 @@ class TestWatchPreflightAndOverrides:
         notify = MagicMock()
         assert watch.watch_once(watch_config, eject=False, notify_func=notify) == 2
         assert notify.call_args.args[0].title == "NAS PhotoSync：watch 参数错误"
+
+
+def test_preflight_local_backend_skips_openssh(tmp_path):
+    """local 后端不要求 OpenSSH"""
+    config = Config(config_path=str(tmp_path / "config.yaml"))
+    config._config["destination"]["backend"] = "local"
+    assert watch._preflight(config) is True
+
+
+def test_preflight_rejects_unimplemented_backend(tmp_path):
+    """未实现后端在 watch 预检阶段拒绝"""
+    config = Config(config_path=str(tmp_path / "config.yaml"))
+    config._config["destination"]["backend"] = "webdav"
+    assert watch._preflight(config) is False

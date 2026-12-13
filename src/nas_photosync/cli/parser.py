@@ -9,6 +9,14 @@ from __future__ import annotations
 import argparse
 
 from nas_photosync.app.i18n import available_languages
+from nas_photosync.cli.commands.config import (
+    PROFILE_CLIENT_LOCAL,
+    PROFILE_CLIENT_SFTP,
+    PROFILE_NAS_DOCKER,
+    cmd_config_init,
+    cmd_config_migrate,
+)
+from nas_photosync.cli.commands.doctor import cmd_doctor
 from nas_photosync.cli.commands.ledger import (
     cmd_ledger_export,
     cmd_ledger_import,
@@ -226,6 +234,46 @@ def build_parser() -> argparse.ArgumentParser:
         help=tr("Confirm a batch restore"),
     )
     restore_parser.set_defaults(func=cmd_restore)
+
+    config_parser = subparsers.add_parser(
+        "config", help=tr("Create or migrate the configuration file")
+    )
+    config_sub = config_parser.add_subparsers(dest="config_command")
+
+    init_parser = config_sub.add_parser("init", help=tr("Create a config template"))
+    init_parser.add_argument(
+        "--profile",
+        choices=[PROFILE_CLIENT_SFTP, PROFILE_CLIENT_LOCAL, PROFILE_NAS_DOCKER],
+        default=PROFILE_CLIENT_SFTP,
+        help=tr("Configuration profile"),
+    )
+    init_parser.add_argument(
+        "--force",
+        action="store_true",
+        help=tr("Overwrite an existing configuration file"),
+    )
+    init_parser.set_defaults(func=cmd_config_init)
+
+    migrate_parser = config_sub.add_parser(
+        "migrate", help=tr("Migrate a legacy configuration to v2")
+    )
+    migrate_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help=tr("Only report whether migration is needed"),
+    )
+    migrate_parser.set_defaults(func=cmd_config_migrate)
+
+    doctor_parser = subparsers.add_parser(
+        "doctor", help=tr("Run configuration and target preflight checks")
+    )
+    doctor_parser.add_argument("--json", action="store_true", help=tr("Emit JSON"))
+    doctor_parser.add_argument(
+        "--offline",
+        action="store_true",
+        help=tr("Only run local checks; do not contact the target"),
+    )
+    doctor_parser.set_defaults(func=cmd_doctor)
 
     ignore_parser = subparsers.add_parser("ignore", help=tr("Ignore a photo"))
     ignore_parser.add_argument("hash", nargs="?")

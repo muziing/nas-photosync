@@ -1,8 +1,9 @@
 """
 配置管理模块
 
-负责加载和管理配置文件。新的配置会与默认配置深度合并，
-缺少的字段会使用默认值。
+负责加载和管理配置文件。v2 配置按 ``source`` / ``destination`` /
+``transfer`` / ``state`` / ``cache`` / ``feedback`` 等领域分组；旧版配置
+会在内存中迁移并记录警告，推荐使用 ``nasphotosync config migrate`` 写回。
 """
 
 from __future__ import annotations
@@ -48,7 +49,7 @@ SOUND_PATTERNS = frozenset({"rising", "falling", "double", "none"})
 NOTIFICATION_MODES = frozenset({"auto", "always", "off"})
 
 # 上传后校验模式
-UPLOAD_VERIFY_MODES = frozenset({"off", "size", "hash", "sample"})
+UPLOAD_VERIFY_MODES = frozenset({"off", "size", "hash", "sample", "auto"})
 
 # 远端 fsync 策略
 REMOTE_FSYNC_MODES = frozenset({"auto", "off"})
@@ -59,8 +60,184 @@ UPLOAD_TIMEOUT_MODES = frozenset({"auto", "fixed"})
 # 照片目录布局
 PHOTO_LAYOUTS = frozenset({"flat", "monthly"})
 
+# 目标后端
+DESTINATION_BACKENDS = frozenset({"sftp", "local", "webdav", "smb", "ftp"})
+
+# 本地缓存策略
+TRANSFER_STRATEGIES = frozenset({"auto", "stage", "direct"})
+
+# 源设备发现方式
+SOURCE_DISCOVERY_MODES = frozenset({"auto", "lsblk", "fs"})
+
+# 卡片标识读取方式
+CARD_ID_MODES = frozenset({"auto", "off"})
+
 # 照片根目录默认值；只在配置缺失或为空时使用
 DEFAULT_PHOTO_ROOT = "/volume1/Photos"
+
+# 旧版配置中需要迁移的顶层键
+LEGACY_CONFIG_KEYS = frozenset(
+    {
+        "nas",
+        "photos",
+        "ledger",
+        "storage",
+        "database",
+        "watch",
+        "sound",
+        "notifications",
+        "performance",
+        "upload",
+        "fast_skip",
+        "audit",
+    }
+)
+
+
+_MISSING = object()
+
+
+def _dict_get(mapping: dict[str, Any], dotted: str, default: Any) -> Any:
+    """按点号路径读取字典；缺失时返回 ``default``"""
+    value: Any = mapping
+    for part in dotted.split("."):
+        if not isinstance(value, dict) or part not in value:
+            return default
+        value = value[part]
+    return value
+
+
+def _legacy_get(config: Any, key: str) -> Any:
+    """把旧配置路径映射到 v2 属性；不适用时返回 ``_MISSING``"""
+    prefix, _, rest = key.partition(".")
+    if prefix == "nas":
+        return _dict_get(config.nas, rest, _MISSING)
+    if prefix == "photos":
+        if rest == "root":
+            return config.photo_root
+        if rest == "layout":
+            return config.photo_layout
+        return _dict_get(config.photos, rest, _MISSING)
+    if prefix == "ledger":
+        if rest == "remote_path":
+            return config.ledger_root
+        return _dict_get(config.ledger, rest, _MISSING)
+    if prefix == "storage" and rest == "eject_after_sync":
+        return config.eject_after_sync
+    if prefix == "watch":
+        return _dict_get(config.watch, rest, _MISSING)
+    if prefix == "upload":
+        return _dict_get(config.transfer, rest, _MISSING)
+    if prefix == "sound":
+        return _dict_get(config.sound, rest, _MISSING)
+    if prefix == "notifications":
+        return _dict_get(config.notifications, rest, _MISSING)
+    if prefix == "database":
+        if rest == "path":
+            return str(config.database_path)
+        if rest == "manifest_path":
+            return str(config.manifest_path)
+    if prefix == "performance":
+        return _dict_get(config.performance, rest, _MISSING)
+    return _MISSING
+
+
+class ConfigVersionError(ValueError):
+    """配置文件版本不受支持或无法迁移"""
+
+
+def _migrate_legacy_config(loaded: dict[str, Any]) -> dict[str, Any]:
+    """
+    把旧版配置迁移为 v2 结构
+
+    迁移只发生在内存中；调用 ``config migrate --write`` 才会写回文件。
+
+    Args:
+        loaded: 旧版 YAML 字典
+
+    Returns:
+        v2 结构的配置字典
+    """
+    migrated: dict[str, Any] = {"config_version": 2}
+    destination = migrated.setdefault("destination", {})
+    source = migrated.setdefault("source", {})
+    state = migrated.setdefault("state", {})
+    transfer = migrated.setdefault("transfer", {})
+    cache = migrated.setdefault("cache", {})
+    feedback = migrated.setdefault("feedback", {})
+    ledger = migrated.setdefault("ledger", {})
+
+    nas = loaded.get("nas")
+    if isinstance(nas, dict):
+        destination["sftp"] = dict(nas)
+
+    photos = loaded.get("photos")
+    if isinstance(photos, dict):
+        if "root" in photos:
+            destination["photos_root"] = photos["root"]
+        if "layout" in photos:
+            migrated.setdefault("photos", {})["layout"] = photos["layout"]
+
+    old_ledger = loaded.get("ledger")
+    if isinstance(old_ledger, dict):
+        if "remote_path" in old_ledger:
+            destination["ledger_root"] = old_ledger["remote_path"]
+        if "local_dir" in old_ledger:
+            state["ledger_dir"] = old_ledger["local_dir"]
+        if "outbox_dir" in old_ledger:
+            state["outbox_dir"] = old_ledger["outbox_dir"]
+        for key in ("host_id", "verify_segments", "segment_max_events"):
+            if key in old_ledger:
+                ledger[key] = old_ledger[key]
+
+    storage = loaded.get("storage")
+    if isinstance(storage, dict) and "eject_after_sync" in storage:
+        source["eject"] = storage["eject_after_sync"]
+
+    watch = loaded.get("watch")
+    if isinstance(watch, dict):
+        source["watch"] = dict(watch)
+
+    database = loaded.get("database")
+    if isinstance(database, dict):
+        if "path" in database:
+            state["database"] = database["path"]
+        if "manifest_path" in database:
+            state["manifest"] = database["manifest_path"]
+
+    performance = loaded.get("performance")
+    if isinstance(performance, dict):
+        if "use_local_cache" in performance:
+            transfer["strategy"] = (
+                "stage" if performance["use_local_cache"] else "direct"
+            )
+        cache_keys = {
+            "cache_dir": "dir",
+            "max_cache_size_gb": "max_size_gb",
+            "cache_min_free_gb": "min_free_gb",
+            "cache_retention_days": "retention_days",
+            "cleanup_on_success": "cleanup_on_success",
+        }
+        for old_key, new_key in cache_keys.items():
+            if old_key in performance:
+                cache[new_key] = performance[old_key]
+
+    upload = loaded.get("upload")
+    if isinstance(upload, dict):
+        transfer.update(upload)
+
+    sound = loaded.get("sound")
+    if isinstance(sound, dict):
+        feedback["sound"] = dict(sound)
+    notifications = loaded.get("notifications")
+    if isinstance(notifications, dict):
+        feedback["notifications"] = dict(notifications)
+
+    for key in ("fast_skip", "audit", "logging", "timezone", "language"):
+        if key in loaded:
+            migrated[key] = loaded[key]
+
+    return migrated
 
 
 class Config:
@@ -98,6 +275,13 @@ class Config:
         if not isinstance(loaded, dict):
             loaded = {}
 
+        if "config_version" not in loaded and LEGACY_CONFIG_KEYS.intersection(loaded):
+            logger.warning(
+                "Legacy configuration detected; migrating in memory. Run "
+                "`nasphotosync config migrate --write` to persist the v2 format."
+            )
+            loaded = _migrate_legacy_config(loaded)
+
         self._config = _deep_merge(defaults, loaded)
 
     def _save_config(self) -> None:
@@ -120,48 +304,195 @@ class Config:
         """获取默认配置"""
         return default_config()
 
+    # ------------------------------------------------------------------
+    # 新分组
+    # ------------------------------------------------------------------
+
     @property
-    def nas(self) -> dict[str, Any]:
-        """获取 NAS 配置"""
-        value = self._config.get("nas", {})
+    def config_version(self) -> int:
+        """配置版本号"""
+        value = self._config.get("config_version", 2)
+        return int(value) if isinstance(value, int) else 2
+
+    @property
+    def source(self) -> dict[str, Any]:
+        """源设备与触发配置"""
+        value = self._config.get("source", {})
         return value if isinstance(value, dict) else {}
 
     @property
-    def photos(self) -> dict[str, Any]:
-        """获取照片目标目录配置"""
-        value = self._config.get("photos", {})
+    def destination(self) -> dict[str, Any]:
+        """目标端与后端配置"""
+        value = self._config.get("destination", {})
         return value if isinstance(value, dict) else {}
+
+    @property
+    def transfer(self) -> dict[str, Any]:
+        """上传传输与校验配置"""
+        value = self._config.get("transfer", {})
+        return value if isinstance(value, dict) else {}
+
+    @property
+    def state(self) -> dict[str, Any]:
+        """本地持久状态配置"""
+        value = self._config.get("state", {})
+        return value if isinstance(value, dict) else {}
+
+    @property
+    def cache(self) -> dict[str, Any]:
+        """本地缓存配置"""
+        value = self._config.get("cache", {})
+        return value if isinstance(value, dict) else {}
+
+    @property
+    def feedback(self) -> dict[str, Any]:
+        """声音与通知配置"""
+        value = self._config.get("feedback", {})
+        return value if isinstance(value, dict) else {}
+
+    @property
+    def source_card_id(self) -> str:
+        """卡片标识读取策略：``auto`` 或 ``off``"""
+        raw = self.source.get("card_id", "auto")
+        value = str(raw).strip().lower()
+        if value not in CARD_ID_MODES:
+            logger.warning(
+                "Invalid source.card_id value: %r; falling back to auto", raw
+            )
+            return "auto"
+        return value
+
+    @property
+    def destination_backend(self) -> str:
+        """目标后端名称"""
+        return _parse_choice(
+            self.destination.get("backend", "sftp"),
+            "destination.backend",
+            DESTINATION_BACKENDS,
+            "sftp",
+        )
+
+    # ------------------------------------------------------------------
+    # 路径派生
+    # ------------------------------------------------------------------
+
+    @property
+    def _state_dir(self) -> Path:
+        """本地状态根目录"""
+        raw = str(self.state.get("dir", "~/.local/share/nas-photosync"))
+        return Path(raw).expanduser()
+
+    def _state_path(self, key: str, default_name: str) -> Path:
+        """读取可选覆盖路径，否则使用状态根目录下的默认文件"""
+        raw = str(self.state.get(key, "") or "").strip()
+        return Path(raw).expanduser() if raw else self._state_dir / default_name
+
+    @property
+    def database_path(self) -> Path:
+        """本地 SQLite 缓存路径"""
+        return self._state_path("database", "cache.db")
+
+    @property
+    def manifest_path(self) -> Path:
+        """本地卡片清单路径；未显式配置时与数据库同目录"""
+        raw = str(self.state.get("manifest", "") or "").strip()
+        if raw:
+            return Path(raw).expanduser()
+        return self.database_path.with_name("manifest.db")
+
+    @property
+    def ledger_local_dir(self) -> Path:
+        """本地账本镜像目录"""
+        return self._state_path("ledger_dir", "ledger")
+
+    @property
+    def ledger_outbox_dir(self) -> Path:
+        """本地账本 outbox 目录"""
+        return self._state_path("outbox_dir", "outbox")
+
+    @property
+    def journal_dir(self) -> Path:
+        """上传批次 journal 目录"""
+        raw = str(self.state.get("journal_dir", "") or "").strip()
+        if raw:
+            return Path(raw).expanduser()
+        return self.ledger_local_dir.parent / "journal"
+
+    @property
+    def lock_path(self) -> Path:
+        """本地操作锁文件路径；默认与账本本地目录同级"""
+        raw = str(self.state.get("lock_path", "") or "").strip()
+        if raw:
+            return Path(raw).expanduser()
+        return self.ledger_local_dir.parent / "nas-photosync.lock"
 
     @property
     def photo_root(self) -> str:
         """
-        获取 NAS 照片根目录
+        获取当前后端的照片根目录
 
         Returns:
-            非空的 POSIX 路径；配置缺失或为空时回退默认值并记录警告
+            ``local`` 后端返回 ``destination.local.photos_dir``；其他后端
+            返回 NAS 内逻辑路径 ``destination.photos_root``
         """
-        raw = str(self.photos.get("root", "") or "").strip()
+        destination = self.destination
+        if self.destination_backend == "local":
+            local = destination.get("local", {})
+            raw = str(local.get("photos_dir", "") or "").strip()
+            if raw:
+                return raw
+        raw = str(destination.get("photos_root", "") or "").strip()
         if not raw:
             logger.warning(
-                "photos.root is empty; falling back to %s", DEFAULT_PHOTO_ROOT
+                "photos.root is empty (destination.photos_root); falling back to %s",
+                DEFAULT_PHOTO_ROOT,
             )
             return DEFAULT_PHOTO_ROOT
         return raw
 
     @property
-    def photo_layout(self) -> str:
-        """
-        获取照片目录布局
+    def ledger_root(self) -> str:
+        """获取当前后端的账本根目录"""
+        destination = self.destination
+        if self.destination_backend == "local":
+            local = destination.get("local", {})
+            raw = str(local.get("ledger_dir", "") or "").strip()
+            if raw:
+                return raw
+        raw = str(destination.get("ledger_root", "") or "").strip()
+        if not raw:
+            return "/volume1/.nas-photosync/ledger"
+        return raw
 
-        Returns:
-            ``flat`` 或 ``monthly``；非法值回退 ``flat``
-        """
+    @property
+    def photo_layout(self) -> str:
+        """获取照片目录布局"""
         return _parse_choice(
             self.photos.get("layout", "flat"),
             "photos.layout",
             PHOTO_LAYOUTS,
             "flat",
         )
+
+    # ------------------------------------------------------------------
+    # 兼容旧属性
+    # ------------------------------------------------------------------
+
+    @property
+    def nas(self) -> dict[str, Any]:
+        """获取 SFTP 连接配置（兼容旧代码）"""
+        value = self.destination.get("sftp", {})
+        return value if isinstance(value, dict) else {}
+
+    @property
+    def photos(self) -> dict[str, Any]:
+        """获取照片目录配置（包含兼容旧字段 ``root``）"""
+        value = self._config.get("photos")
+        if not isinstance(value, dict):
+            return {}
+        config = dict(value)
+        config["root"] = self.photo_root
+        return config
 
     @property
     def ledger(self) -> dict[str, Any]:
@@ -171,222 +502,161 @@ class Config:
 
     @property
     def storage(self) -> dict[str, Any]:
-        """获取存储/卡片策略配置"""
-        value = self._config.get("storage", {})
+        """获取源设备策略（兼容旧名称）"""
+        return {"eject_after_sync": self.source.get("eject", "auto")}
+
+    @property
+    def database(self) -> dict[str, Any]:
+        """获取本地缓存路径（兼容旧名称）"""
+        return {
+            "path": str(self.database_path),
+            "manifest_path": str(self.manifest_path),
+        }
+
+    @property
+    def performance(self) -> dict[str, Any]:
+        """获取缓存与传输策略（兼容旧名称）"""
+        cache = self.cache
+        return {
+            "use_local_cache": self.transfer.get("strategy", "auto") != "direct",
+            "cache_dir": cache.get("dir", "~/.cache/nas-photosync"),
+            "max_cache_size_gb": cache.get("max_size_gb", 20),
+            "cache_min_free_gb": cache.get("min_free_gb", 5),
+            "cache_retention_days": cache.get("retention_days", 7),
+            "cleanup_on_success": cache.get("cleanup_on_success", True),
+        }
+
+    @property
+    def watch(self) -> dict[str, Any]:
+        """获取 watch 配置（兼容旧名称）"""
+        value = self.source.get("watch", {})
         return value if isinstance(value, dict) else {}
 
     @property
+    def sound(self) -> dict[str, Any]:
+        """获取声音配置"""
+        value = self.feedback.get("sound", {})
+        return value if isinstance(value, dict) else {}
+
+    @property
+    def notifications(self) -> dict[str, Any]:
+        """获取通知配置"""
+        value = self.feedback.get("notifications", {})
+        return value if isinstance(value, dict) else {}
+
+    @property
+    def upload(self) -> dict[str, Any]:
+        """获取上传配置（兼容旧名称）"""
+        return self.transfer
+
+    # ------------------------------------------------------------------
+    # 策略与设置
+    # ------------------------------------------------------------------
+
+    @property
     def eject_after_sync(self) -> str:
-        """
-        获取同步后卸载策略
-
-        读取新的 ``storage.eject_after_sync``。
-
-        Returns:
-            ``auto`` / ``always`` / ``never`` 之一；缺省或非法时回退 ``auto``
-        """
-        raw = self.storage.get("eject_after_sync")
+        """获取同步后卸载策略"""
+        raw = self.source.get("eject")
         value = str(raw if raw is not None else "auto").strip().lower()
         if value not in EJECT_POLICIES:
             logger.warning(
-                "Invalid storage.eject_after_sync value: %r; falling back to auto",
+                "Invalid source.eject value: %r; falling back to auto",
                 raw,
             )
             return "auto"
         return value
 
-    @property
-    def database(self) -> dict[str, Any]:
-        """获取本地缓存配置"""
-        value = self._config.get("database", {})
-        return value if isinstance(value, dict) else {}
-
-    @property
-    def lock_path(self) -> Path:
-        """本地操作锁文件路径
-
-        锁文件与账本本地镜像放在同一个数据目录下，便于测试或 e2e 使用临时
-        ``ledger.local_dir`` 时自动隔离。
-        """
-        local_dir = Path(self.ledger["local_dir"]).expanduser()
-        return local_dir.parent / "nas-photosync.lock"
-
-    @property
-    def manifest_path(self) -> Path:
-        """本地卡片清单路径
-
-        未显式配置时，使用 ``database.path`` 同目录下的 ``manifest.db``，
-        这样测试或自定义缓存目录不会写到默认用户目录。
-        """
-        raw = str(self.database.get("manifest_path", "") or "").strip()
-        if raw:
-            return Path(raw).expanduser()
-        cache_path = Path(
-            str(self.database.get("path", "~/.local/share/nas-photosync/cache.db"))
-        ).expanduser()
-        return cache_path.with_name("manifest.db")
-
-    @property
-    def journal_dir(self) -> Path:
-        """上传批次 journal 目录
-
-        与锁文件一样放在账本本地目录的上级，便于测试或自定义数据目录时
-        自动隔离，不需要单独配置。
-        """
-        local_dir = Path(self.ledger["local_dir"]).expanduser()
-        return local_dir.parent / "journal"
-
-    @property
-    def logging(self) -> dict[str, Any]:
-        """获取日志配置"""
-        value = self._config.get("logging", {})
-        return value if isinstance(value, dict) else {}
-
-    @property
-    def watch(self) -> dict[str, Any]:
-        """获取 watch 模式配置"""
-        value = self._config.get("watch", {})
-        return value if isinstance(value, dict) else {}
+    def override_eject_after_sync(self, policy: str) -> None:
+        """临时覆盖本次运行的卸载策略"""
+        value = str(policy).strip().lower()
+        if value not in EJECT_POLICIES:
+            raise ValueError(f"Invalid eject policy: {policy!r}")
+        self._config.setdefault("source", {})["eject"] = value
 
     def watch_settings(self) -> WatchSettings:
-        """
-        读取并校验 watch 模式配置
-
-        Returns:
-            已校验的 :class:`WatchSettings`
-
-        Raises:
-            ValueError: 数值越界或类型错误
-        """
+        """读取并校验 watch 模式配置"""
         watch = self.watch
-
         poll_interval = _parse_watch_number(
             watch.get("poll_interval_sec", 1.0),
-            "watch.poll_interval_sec",
+            "source.watch.poll_interval_sec",
             minimum=0.0,
             exclusive=True,
         )
         settle = _parse_watch_number(
             watch.get("settle_sec", 2.0),
-            "watch.settle_sec",
+            "source.watch.settle_sec",
             minimum=0.0,
             exclusive=False,
         )
         timeout = _parse_watch_number(
             watch.get("timeout_sec", 0),
-            "watch.timeout_sec",
+            "source.watch.timeout_sec",
             minimum=0.0,
             exclusive=False,
         )
-
         return WatchSettings(
             poll_interval_sec=poll_interval,
             settle_sec=settle,
             timeout_sec=timeout,
         )
 
-    def override_eject_after_sync(self, policy: str) -> None:
-        """
-        临时覆盖本次运行的卸载策略
-
-        供 ``watch --no-eject`` 等命令行参数使用，只修改内存中的配置，
-        不写回配置文件。
-
-        Args:
-            policy: ``auto`` / ``always`` / ``never``
-
-        Raises:
-            ValueError: 取值非法
-        """
-        value = str(policy).strip().lower()
-        if value not in EJECT_POLICIES:
-            raise ValueError(f"Invalid eject policy: {policy!r}")
-        self._config.setdefault("storage", {})["eject_after_sync"] = value
-
-    @property
-    def sound(self) -> dict[str, Any]:
-        """获取声音提示配置"""
-        value = self._config.get("sound", {})
-        return value if isinstance(value, dict) else {}
-
-    @property
-    def notifications(self) -> dict[str, Any]:
-        """获取桌面通知配置"""
-        value = self._config.get("notifications", {})
-        return value if isinstance(value, dict) else {}
-
     def sound_settings(self) -> SoundSettings:
-        """
-        读取并校验声音提示配置
-
-        Returns:
-            已校验的 :class:`SoundSettings`；非法值回退默认值
-        """
+        """读取并校验声音提示配置"""
         sound = self.sound
         return SoundSettings(
             mode=_parse_choice(
-                sound.get("mode", "auto"),
-                "sound.mode",
-                SOUND_MODES,
-                "auto",
+                sound.get("mode", "auto"), "feedback.sound.mode", SOUND_MODES, "auto"
             ),
             volume=_parse_volume(
-                sound.get("volume", 0.8),
-                "sound.volume",
-                0.8,
+                sound.get("volume", 0.8), "feedback.sound.volume", 0.8
             ),
             success_pattern=_parse_choice(
                 sound.get("success_pattern", "rising"),
-                "sound.success_pattern",
+                "feedback.sound.success_pattern",
                 SOUND_PATTERNS,
                 "rising",
             ),
             failure_pattern=_parse_choice(
                 sound.get("failure_pattern", "falling"),
-                "sound.failure_pattern",
+                "feedback.sound.failure_pattern",
                 SOUND_PATTERNS,
                 "falling",
             ),
         )
 
     def notification_settings(self) -> NotificationSettings:
-        """
-        读取并校验桌面通知配置
-
-        Returns:
-            已校验的 :class:`NotificationSettings`；非法值回退默认值
-        """
+        """读取并校验桌面通知配置"""
         notifications = self.notifications
         return NotificationSettings(
             mode=_parse_choice(
                 notifications.get("mode", "auto"),
-                "notifications.mode",
+                "feedback.notifications.mode",
                 NOTIFICATION_MODES,
                 "auto",
             ),
             timeout_sec=_parse_non_negative_seconds(
                 notifications.get("timeout_sec", 6),
-                "notifications.timeout_sec",
+                "feedback.notifications.timeout_sec",
                 6.0,
             ),
             notify_no_photos=_parse_bool(
                 notifications.get("notify_no_photos", True),
-                "notifications.notify_no_photos",
+                "feedback.notifications.notify_no_photos",
                 True,
             ),
             notify_started=_parse_bool(
                 notifications.get("notify_started", True),
-                "notifications.notify_started",
+                "feedback.notifications.notify_started",
                 True,
             ),
             notify_ejected=_parse_bool(
                 notifications.get("notify_ejected", True),
-                "notifications.notify_ejected",
+                "feedback.notifications.notify_ejected",
                 True,
             ),
             show_mount_point=_parse_bool(
                 notifications.get("show_mount_point", True),
-                "notifications.show_mount_point",
+                "feedback.notifications.show_mount_point",
                 True,
             ),
         )
@@ -399,41 +669,50 @@ class Config:
 
     @property
     def language(self) -> str:
-        """获取界面语言设置
-
-        Returns:
-            ``auto`` 或受支持的语言标签；非法值回退 ``auto``
-        """
+        """获取界面语言设置"""
         return parse_language(self._config.get("language", "auto"))
 
     @property
-    def performance(self) -> dict[str, Any]:
-        """获取性能配置"""
-        value = self._config.get("performance", {})
+    def logging(self) -> dict[str, Any]:
+        """获取日志配置"""
+        value = self._config.get("logging", {})
         return value if isinstance(value, dict) else {}
 
+    # ------------------------------------------------------------------
+    # 传输与快速跳过
+    # ------------------------------------------------------------------
+
     @property
-    def upload(self) -> dict[str, Any]:
-        """获取上传安全配置"""
-        value = self._config.get("upload", {})
-        return value if isinstance(value, dict) else {}
+    def transfer_strategy(self) -> str:
+        """获取本地缓存策略"""
+        return _parse_choice(
+            self.transfer.get("strategy", "auto"),
+            "transfer.strategy",
+            TRANSFER_STRATEGIES,
+            "auto",
+        )
+
+    @property
+    def require_atomic_rename(self) -> bool:
+        """是否要求目标端支持原子不覆盖放置"""
+        return _parse_bool(
+            self.transfer.get("require_atomic_rename", True),
+            "transfer.require_atomic_rename",
+            True,
+        )
 
     @property
     def upload_verify(self) -> dict[str, Any]:
         """获取上传后校验配置"""
-        value = self.upload.get("verify", {})
+        value = self.transfer.get("verify", {})
         return value if isinstance(value, dict) else {}
 
     @property
     def upload_verify_mode(self) -> str:
-        """上传后校验模式
-
-        Returns:
-            ``off`` / ``size`` / ``hash`` / ``sample``；非法值回退 ``size``
-        """
+        """上传后校验模式"""
         return _parse_choice(
             self.upload_verify.get("mode", "size"),
-            "upload.verify.mode",
+            "transfer.verify.mode",
             UPLOAD_VERIFY_MODES,
             "size",
         )
@@ -443,58 +722,50 @@ class Config:
         """``sample`` 模式下执行哈希校验的百分比"""
         return _parse_percent(
             self.upload_verify.get("sample_percent", 10),
-            "upload.verify.sample_percent",
+            "transfer.verify.sample_percent",
             default=10,
         )
 
     @property
     def upload_timeout(self) -> dict[str, Any]:
         """获取上传超时配置"""
-        value = self.upload.get("timeout", {})
+        value = self.transfer.get("timeout", {})
         return value if isinstance(value, dict) else {}
 
     @property
     def upload_timeout_mode(self) -> str:
-        """单文件上传超时模式
-
-        Returns:
-            ``auto`` 或 ``fixed``；非法值回退 ``auto``
-        """
+        """单文件上传超时模式"""
         return _parse_choice(
             self.upload_timeout.get("mode", "auto"),
-            "upload.timeout.mode",
+            "transfer.timeout.mode",
             UPLOAD_TIMEOUT_MODES,
             "auto",
         )
 
     @property
     def upload_timeout_base_sec(self) -> int:
-        """``auto`` 的基础预算或 ``fixed`` 的固定超时（秒）"""
+        """``auto`` 的基础预算或 ``fixed`` 的固定超时"""
         return _parse_positive_int(
             self.upload_timeout.get("base_sec", 300),
-            "upload.timeout.base_sec",
+            "transfer.timeout.base_sec",
             default=300,
         )
 
     @property
     def upload_min_speed_mib_s(self) -> float:
-        """``auto`` 模式估算吞吐下限（MiB/s）"""
+        """``auto`` 模式估算吞吐下限"""
         return _parse_positive_float(
             self.upload_timeout.get("min_speed_mib_s", 2.0),
-            "upload.timeout.min_speed_mib_s",
+            "transfer.timeout.min_speed_mib_s",
             default=2.0,
         )
 
     @property
     def upload_timeout_max_sec(self) -> int:
-        """``auto`` 模式的单文件超时上限（秒）
-
-        Returns:
-            不小于 ``base_sec`` 的上限；配置更小时自动抬高
-        """
+        """``auto`` 模式的单文件超时上限"""
         maximum = _parse_positive_int(
             self.upload_timeout.get("max_sec", 21600),
-            "upload.timeout.max_sec",
+            "transfer.timeout.max_sec",
             default=21600,
         )
         return max(self.upload_timeout_base_sec, maximum)
@@ -502,28 +773,24 @@ class Config:
     @property
     def upload_temp(self) -> dict[str, Any]:
         """获取远端临时文件清理配置"""
-        value = self.upload.get("temp", {})
+        value = self.transfer.get("temp", {})
         return value if isinstance(value, dict) else {}
 
     @property
     def upload_temp_max_age_hours(self) -> float:
-        """远端 ``.temp`` 过期清理阈值（小时）；0 表示关闭"""
+        """远端 ``.temp`` 过期清理阈值"""
         return _parse_non_negative_seconds(
             self.upload_temp.get("max_age_hours", 72),
-            "upload.temp.max_age_hours",
+            "transfer.temp.max_age_hours",
             72.0,
         )
 
     @property
     def upload_remote_fsync(self) -> str:
-        """远端 fsync 策略
-
-        Returns:
-            ``auto`` 或 ``off``；非法值回退 ``auto``
-        """
+        """远端 fsync 策略"""
         return _parse_choice(
-            self.upload.get("remote_fsync", "auto"),
-            "upload.remote_fsync",
+            self.transfer.get("remote_fsync", "auto"),
+            "transfer.remote_fsync",
             REMOTE_FSYNC_MODES,
             "auto",
         )
@@ -536,11 +803,7 @@ class Config:
 
     @property
     def fast_skip_known(self) -> str:
-        """已知照片快速跳过策略
-
-        Returns:
-            ``auto`` 或 ``off``；非法值回退 ``auto``
-        """
+        """已知照片快速跳过策略"""
         raw = self.fast_skip.get("known", "auto")
         value = str(raw).strip().lower()
         if value not in {"auto", "off"}:
@@ -562,7 +825,7 @@ class Config:
 
     @property
     def full_hash_interval_days(self) -> int:
-        """全量哈希提醒间隔天数，0 表示关闭"""
+        """全量哈希提醒间隔天数"""
         return _parse_non_negative_int(
             self.fast_skip.get("full_hash_interval_days", 0),
             "fast_skip.full_hash_interval_days",
@@ -576,7 +839,10 @@ class Config:
         return value if isinstance(value, dict) else {}
 
     def get(self, key: str, default: Any = None) -> Any:
-        """获取配置项，支持 ``nas.host`` 这种点号路径"""
+        """获取配置项，支持新分组与旧点号路径"""
+        legacy = _legacy_get(self, key)
+        if legacy is not _MISSING:
+            return legacy
         keys = key.split(".")
         value: Any = self._config
         for part in keys:

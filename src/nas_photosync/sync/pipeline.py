@@ -36,11 +36,11 @@ from nas_photosync.sync.hashing import hash_candidates
 from nas_photosync.sync.staging import StagingDeps, stage_and_upload
 from nas_photosync.sync.upload import upload_direct
 from nas_photosync.sync.verify import verify_samples
-from nas_photosync.target import SSHConfig
+from nas_photosync.target import TargetBackend
 from nas_photosync.target.uploader import (
     TARGET_UNWRITABLE,
     TARGET_WRITABLE,
-    NASUploader,
+    UploadEngine,
 )
 
 logger = logging.getLogger(__name__)
@@ -102,6 +102,11 @@ class PipelineConfig(Protocol):
         """同步后卸载策略"""
         ...
 
+    @property
+    def source_card_id(self) -> str:
+        """卡片标识读取策略"""
+        ...
+
 
 @dataclass(frozen=True)
 class SyncDeps:
@@ -114,11 +119,11 @@ class SyncDeps:
     config: PipelineConfig
     detector: SDCardDetector
     scanner: PhotoScanner
-    uploader: NASUploader
+    uploader: UploadEngine
     feedback: Feedback
     renamer: PhotoRenamer
     resolver: TimezoneResolver
-    ssh_config: SSHConfig
+    backend: TargetBackend
     paths: LedgerPaths
     host_id: str
     store_factory: StoreFactory
@@ -331,13 +336,10 @@ class SyncPipeline:
         assert self._store is not None and self._ledger is not None
         assert self._request is not None
 
-        ssh_config = self.deps.ssh_config
-        if not ssh_config.check_known_host():
+        if not self.deps.backend.check_known_host():
             logger.error(
-                "Host key for %s:%s not found in known_hosts. Verify and add "
-                "the NAS host key first.",
-                ssh_config.host,
-                ssh_config.port,
+                "Target authentication is not trusted. For SSH, verify the NAS "
+                "host key and add it to known_hosts first."
             )
             self.deps.feedback.play_failure()
             return SyncResult(
@@ -465,6 +467,12 @@ class SyncPipeline:
 
     def _identify_card(self, mount_point: Path) -> CardIdentity:
         """识别卡片并处理克隆卡/全量哈希提醒"""
+        if self.deps.config.source_card_id == "off":
+            return CardIdentity(
+                card_id=None,
+                source="disabled",
+                reliable=False,
+            )
         return resolve_card_identity(
             mount_point,
             manifest=self._manifest,
