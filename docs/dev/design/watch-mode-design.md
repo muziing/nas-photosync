@@ -4,7 +4,7 @@
 > 状态：当前 `watch` 设计；相机卡识别细节以
 > [`card-detection-design.md`](card-detection-design.md) 为准。
 > Windows 已于 2026-12-11 完成当前版本实机回归（见 14.2.1）。
-> 最后更新：2026-12-12
+> 最后更新：2026-12-14
 > 适用平台：普通 Linux 桌面、Windows 10/11
 >
 > 本文只描述 `watch` 的生命周期、CLI、锁、卸载和平台差异。DCF/EXIF 识别
@@ -235,7 +235,10 @@ storage:
 - 卡片一直插着时不会重复同步；需要拔出后重新插入；
 - `SIGTERM` 返回 0，`SIGINT` 返回 130；
 - 锁冲突时记录日志并等待下一轮，不排队；
-- 预检、配置错误、等待超时仍返回 2/3。
+- 预检、配置错误、等待超时仍返回 2/3；
+- 等待移除属于轮询：检测命中降为 DEBUG，只在"发现卡/卡移除"时记录 INFO；
+- 容器中的热插拔与卡片标识依赖见
+  [`docker-deployment-design.md`](docker-deployment-design.md) 第 5 节。
 
 ## 6. 模块架构
 

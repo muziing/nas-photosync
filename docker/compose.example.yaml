@@ -32,6 +32,9 @@ services:
       - ../cache:/cache
       - /volume1/Photos:/photos
       - /volume1/.nas-photosync/ledger:/ledger
+      # 只读挂载 udev 数据库，使容器内 findmnt 能读到卡的文件系统 UUID；
+      # 没有它卡片标识会退化为 unknown，fast-skip 失效、每次插卡全量哈希。
+      - /run/udev:/run/udev:ro
       - type: bind
         source: /volumeUSB1
         target: /cards
@@ -41,3 +44,9 @@ services:
     command: ["watch", "--loop", "--config", "/config/config.yaml"]
     security_opt:
       - no-new-privileges:true
+    # 容器日志按大小轮转：stdout 日志若无限增长会占满系统盘
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

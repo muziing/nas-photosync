@@ -3,7 +3,7 @@
 > 文档类型：开发文档入口
 > 状态：当前
 > 读者：维护者、贡献者、需要修改或调试 NAS PhotoSync 的开发者
-> 最后更新：2026-12-13
+> 最后更新：2026-12-14
 
 本目录面向要修改 NAS PhotoSync 代码的人，回答「怎么开发、代码在哪、改哪里、
 怎么验证」。用户安装、配置和使用说明在 [`../user/README.md`](../user/README.md)。
@@ -40,9 +40,12 @@
 | [`design/watch-mode-design.md`](design/watch-mode-design.md) | 单次等待、锁、卸载、平台差异、Windows 验收 |
 | [`design/audio-notification-design.md`](design/audio-notification-design.md) | 音频、桌面通知、蜂鸣器回退、配置模型 |
 | [`design/upload-safety-design.md`](design/upload-safety-design.md) | 本地落盘、不覆盖改名、上传后校验、超时、临时文件与中断恢复 |
+| [`design/backend-architecture.md`](design/backend-architecture.md) | 目标后端契约、local/SFTP、能力模型与扩展 |
+| [`design/docker-deployment-design.md`](design/docker-deployment-design.md) | 容器镜像、挂载契约、权限、卡片标识、分发、升级回滚 |
 | [`design/photo-layout-design.md`](design/photo-layout-design.md) | 平铺/月度目录、时间来源、相对路径、混存与验收 |
 | [`design/multi-card-queue-design.md`](design/multi-card-queue-design.md) | 下一阶段多卡队列草案，未实现、未验证 |
 | [`test-plans/windows-test-plan.md`](test-plans/windows-test-plan.md) | Windows 批量回归清单、验收步骤、配置模板、判定标准 |
+| [`test-plans/nas-docker-test-plan.md`](test-plans/nas-docker-test-plan.md) | NAS Docker 实机验收清单、结果、未覆盖项 |
 
 ---
 
@@ -62,6 +65,7 @@
 | 声音/通知后端选择与文案 | [`design/audio-notification-design.md`](design/audio-notification-design.md) |
 | 本地落盘、不覆盖、上传后校验、超时与中断恢复 | [`design/upload-safety-design.md`](design/upload-safety-design.md) |
 | 目标目录布局、月度目录、账本相对路径 | [`design/photo-layout-design.md`](design/photo-layout-design.md) |
+| 容器镜像结构、挂载、权限、分发与升级 | [`design/docker-deployment-design.md`](design/docker-deployment-design.md) |
 | 开发环境、测试、构建、约定 | [`development.md`](development.md) |
 | 包结构与依赖方向 | [`architecture.md`](architecture.md) |
 | 功能优先级、计划、暂缓项 | [`roadmap.md`](roadmap.md) |
@@ -70,8 +74,9 @@
 | 照片/HEIF/视频范围 | [`design/media-support.md`](design/media-support.md) |
 | Immich/PhotoPrism 集成 | [`design/library-integration.md`](design/library-integration.md) |
 | 竞品参照 | [`design/competitive-reference.md`](design/competitive-reference.md) |
-| 验收记录 | [`design/card-detection-design.md`](design/card-detection-design.md) 第 18 节、[`design/watch-mode-design.md`](design/watch-mode-design.md) 第 14.2 节 |
+| 验收记录 | [`design/card-detection-design.md`](design/card-detection-design.md) 第 18 节、[`design/watch-mode-design.md`](design/watch-mode-design.md) 第 14.2 节、[`test-plans/nas-docker-test-plan.md`](test-plans/nas-docker-test-plan.md) 第 4 节 |
 | Windows 回归结果 | [`test-plans/windows-test-plan.md`](test-plans/windows-test-plan.md) 第 8 节 |
+| NAS Docker 验收结果 | [`test-plans/nas-docker-test-plan.md`](test-plans/nas-docker-test-plan.md) 第 4 节 |
 
 设计文档只解释「为什么」和「数据格式」，不复制用户文档的完整配置示例和
 命令清单；需要时使用相对链接。
@@ -86,6 +91,7 @@
 | 新增 / 修改 CLI 命令或参数 | `src/nas_photosync/cli/parser.py`、`../user/commands.md` |
 | 改变项目定位、范围或非目标 | [`design/project-positioning.md`](design/project-positioning.md)、[`roadmap.md`](roadmap.md) |
 | 改变平台支持或挂载策略 | [`design/platform-support.md`](design/platform-support.md)、对应 `../user/install-*.md` |
+| 改变容器镜像、挂载、权限或分发方式 | [`design/docker-deployment-design.md`](design/docker-deployment-design.md)、`../user/install-nas-docker.md`、重新执行 [`test-plans/nas-docker-test-plan.md`](test-plans/nas-docker-test-plan.md) |
 | 改变支持的照片/HEIF/视频格式 | [`design/media-support.md`](design/media-support.md)、`../user/supported-cards.md` |
 | 改变相册集成策略 | [`design/library-integration.md`](design/library-integration.md) |
 | 改变发布节奏或优先级 | [`roadmap.md`](roadmap.md) |

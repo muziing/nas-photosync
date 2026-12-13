@@ -2,7 +2,7 @@
 
 > 文档类型：文档总索引
 > 状态：当前
-> 最后更新：2026-12-13
+> 最后更新：2026-12-14
 
 本文是 NAS PhotoSync 的文档地图，按读者角色和任务分流。用户文档和开发文档
 已经分到两套目录，避免把设计文档当用户手册，也避免在多个文档中寻找同一个
@@ -96,9 +96,12 @@ docs/
 | [`dev/design/watch-mode-design.md`](dev/design/watch-mode-design.md) | `watch` 生命周期、锁、卸载、平台差异 |
 | [`dev/design/audio-notification-design.md`](dev/design/audio-notification-design.md) | 声音与通知后端、降级链、文案 |
 | [`dev/design/upload-safety-design.md`](dev/design/upload-safety-design.md) | 本地落盘、不覆盖改名、上传后校验、超时、临时文件与中断恢复 |
+| [`dev/design/backend-architecture.md`](dev/design/backend-architecture.md) | 目标后端契约、local/SFTP 实现、能力模型与扩展方式 |
+| [`dev/design/docker-deployment-design.md`](dev/design/docker-deployment-design.md) | 容器镜像结构、运行时挂载与权限、卡片标识、分发与升级 |
 | [`dev/design/photo-layout-design.md`](dev/design/photo-layout-design.md) | 平铺/月度目录、时间来源、账本相对路径与旧文件混存 |
 | [`dev/design/multi-card-queue-design.md`](dev/design/multi-card-queue-design.md) | 多卡队列草案，未实现 |
 | [`dev/test-plans/windows-test-plan.md`](dev/test-plans/windows-test-plan.md) | Windows 回归清单、步骤、结果 |
+| [`dev/test-plans/nas-docker-test-plan.md`](dev/test-plans/nas-docker-test-plan.md) | NAS Docker 实机验收清单、结果、未覆盖项 |
 
 ---
 
@@ -129,7 +132,9 @@ docs/
 | 声音/通知后端选择、降级链与文案 | [`dev/design/audio-notification-design.md`](dev/design/audio-notification-design.md) |
 | 本地落盘、不覆盖、上传后校验、超时与中断恢复 | [`dev/design/upload-safety-design.md`](dev/design/upload-safety-design.md) |
 | 目标目录布局、月度目录、账本相对路径 | [`dev/design/photo-layout-design.md`](dev/design/photo-layout-design.md) |
-| 验收记录 | [`dev/design/card-detection-design.md`](dev/design/card-detection-design.md) 第 18 节、[`dev/design/watch-mode-design.md`](dev/design/watch-mode-design.md) 第 14.2 节 |
+| 容器镜像结构、挂载契约、权限、分发与升级 | [`dev/design/docker-deployment-design.md`](dev/design/docker-deployment-design.md) |
+| NAS Docker 验收步骤与结果 | [`dev/test-plans/nas-docker-test-plan.md`](dev/test-plans/nas-docker-test-plan.md) |
+| 验收记录 | [`dev/design/card-detection-design.md`](dev/design/card-detection-design.md) 第 18 节、[`dev/design/watch-mode-design.md`](dev/design/watch-mode-design.md) 第 14.2 节、[`dev/test-plans/nas-docker-test-plan.md`](dev/test-plans/nas-docker-test-plan.md) 第 4 节 |
 | Windows 回归结果 | [`dev/test-plans/windows-test-plan.md`](dev/test-plans/windows-test-plan.md) 第 8 节 |
 
 设计文档只解释「为什么」和「数据格式」，不重复用户文档的完整配置示例和
@@ -158,8 +163,11 @@ docs/
 | [`dev/design/audio-notification-design.md`](dev/design/audio-notification-design.md) | 当前 | 声音与桌面通知设计 |
 | [`dev/design/upload-safety-design.md`](dev/design/upload-safety-design.md) | 当前 | 本地落盘、不覆盖、上传后校验、超时、临时文件与中断恢复 |
 | [`dev/design/photo-layout-design.md`](dev/design/photo-layout-design.md) | 当前 | 平铺/月度目录、时间来源、相对路径与混存 |
+| [`dev/design/backend-architecture.md`](dev/design/backend-architecture.md) | 当前（local / SFTP） | 目标后端契约与扩展方式 |
+| [`dev/design/docker-deployment-design.md`](dev/design/docker-deployment-design.md) | 当前（2026-12-14 实机验收） | 镜像结构、挂载与权限、分发、升级回滚 |
 | [`dev/design/multi-card-queue-design.md`](dev/design/multi-card-queue-design.md) | 草案 | 多卡队列未来设计 |
 | [`dev/test-plans/windows-test-plan.md`](dev/test-plans/windows-test-plan.md) | 已执行（2026-12-11 全量回归） | 第 0 节清单、第 8 节结果与验收步骤 |
+| [`dev/test-plans/nas-docker-test-plan.md`](dev/test-plans/nas-docker-test-plan.md) | 已执行（2026-12-14 fnOS） | 第 3 节清单、第 4 节结果与未覆盖项 |
 
 ---
 

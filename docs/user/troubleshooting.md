@@ -3,7 +3,7 @@
 > 文档类型：排障指南
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-13
+> 最后更新：2026-12-14
 
 **简体中文** | [English](en/troubleshooting.md)
 
@@ -445,3 +445,21 @@ udev 可能启动一次服务，但程序会拒绝普通 U 盘，不响铃、不
 ### Q: 可以同时插两张卡吗？
 
 当前不支持多卡队列或并发。`watch` 只处理第一张，udev 遇到已有任务会跳过。
+
+---
+
+## 17. Docker / 容器
+
+容器相关问题先看四件事：
+
+```bash
+docker ps                        # 是否 Up 且 healthy
+docker logs --tail 50 nas-photosync
+docker exec nas-photosync nasphotosync --config /config/config.yaml doctor --offline --json
+docker inspect -f '{{json .Mounts}}' nas-photosync
+```
+
+常见症状（容器读不到卡、每次全量哈希、权限拒绝、日志增长、热插拔失效）的
+完整对照表见 [`install-nas-docker.md`](install-nas-docker.md) 第 8 节；
+镜像结构、权限模型与分发方式见
+[`../dev/design/docker-deployment-design.md`](../dev/design/docker-deployment-design.md)。

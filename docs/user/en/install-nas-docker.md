@@ -1,7 +1,7 @@
 # Run on a NAS with Docker
 
 > Document type: installation guide
-> Status: current (basic scenario)
+> Status: current (verified on fnOS, 2026-12-14)
 > Platforms: Docker-capable NAS (fnOS / Synology / QNAP, etc.)
 > Last updated: 2026-12-14
 
@@ -33,6 +33,11 @@ Limitations:
   implemented;
 - the card is never formatted, erased, or automatically ejected.
 
+Verified environment: fnOS (Debian 12), Docker 28.5.2, Compose v2.40.3,
+x86_64, exfat card. Other NAS vendors and ARM are not yet verified; see
+[`../../dev/design/docker-deployment-design.md`](../../dev/design/docker-deployment-design.md)
+and [`../../dev/test-plans/nas-docker-test-plan.md`](../../dev/test-plans/nas-docker-test-plan.md).
+
 ---
 
 ## 2. Directories and permissions
@@ -47,9 +52,25 @@ Example layout:
 | Photos | `/volume1/Photos` | `/photos` |
 | Ledger | `/volume1/.nas-photosync/ledger` | `/ledger` |
 | USB root | `/volumeUSB1` | `/cards` (read-only) |
+| udev database | `/run/udev` | `/run/udev` (read-only) |
 
 The container runs as `1000:1000` by default. Override `user:` in Compose or
 build with matching `PUID`/`PGID` values.
+
+Mounting `/run/udev` read-only lets `findmnt` inside the container read the
+card's filesystem UUID. With a stable card identity, `fast-skip` can hit and a
+re-inserted card syncs in seconds. Without it the identity degrades to
+`unknown`, every insertion re-hashes everything (about 3 minutes for a 15 GB
+card), and an equal amount of temporary data is written to `/cache`. If the
+container still cannot read the UUID, set `source.card_id` to `"off"` to skip
+the lookup explicitly (note that `off` also disables fast-skip).
+
+Some NAS platforms (for example fnOS) gate external-storage access on
+supplementary groups; if the container cannot read the card, add the matching
+host group with `group_add`, for example `group_add: ["1000"]`. The parent
+directory of external storage (such as `/vol00` on fnOS) must also be
+**traversable** by the container user; `chmod 711 /vol00` grants traversal
+without granting directory listing.
 
 ---
 
@@ -282,7 +303,8 @@ the container unhealthy.
 |---|---|
 | Card not visible | host mount exists; bind propagation is effective |
 | Waiting for card forever | `source.scan_roots` points to the host mount parent |
-| Full hash every time | block-device UUID unavailable; accept or set `source.card_id: off` |
+| Full hash every time | is `/run/udev` mounted read-only? without it the card identity is `unknown` |
+| Container cannot read the card | permissions on `/vol00` and parents; on fnOS add the `Administrators` group via `group_add` |
 | Write failures | container UID/GID permissions on `/photos` and `/ledger` |
 | Ledger push failures | `/state` is persistent; outbox is retained |
 | Base image pull times out during build | configure a daemon proxy, or use `--build-arg PYTHON_IMAGE=` to point at a mirror |

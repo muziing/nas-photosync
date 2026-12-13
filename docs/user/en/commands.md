@@ -175,9 +175,12 @@ new run.
 Key behavior:
 
 - idle waiting holds no operation lock;
-- the actual sync takes the local lock; exit code 1 when it is held;
-- it syncs once and then exits;
-- with several valid cards, only the first by path order is processed.
+- the default single-shot mode syncs once and exits; `--loop` keeps waiting for
+  the next card;
+- the actual sync takes the local lock; single-shot mode exits with code 1 when
+  it is held, while `--loop` logs a warning and waits for the next round;
+- with several valid cards, only the first by path order is processed;
+- in `--loop` mode, `SIGTERM` returns 0 and `SIGINT` returns 130.
 
 ---
 

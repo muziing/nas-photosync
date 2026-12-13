@@ -1,7 +1,7 @@
 # 在 NAS 上使用 Docker 运行
 
 > 文档类型：安装指南
-> 状态：当前（基础场景）
+> 状态：当前（2026-12-14 已在 fnOS 实机验收）
 > 适用平台：支持 Docker 的 NAS（fnOS / Synology / QNAP 等）
 > 最后更新：2026-12-14
 
@@ -30,6 +30,11 @@
 - 当前只使用 `backend: local`；WebDAV/SMB/FTP 原生后端尚未实现；
 - 不自动擦卡、不自动弹出。
 
+已验证环境：飞牛 fnOS（Debian 12）、Docker 28.5.2、Compose v2.40.3、
+x86_64、exfat 卡。其他 NAS 厂商与 ARM 架构尚未验证；设计与验收细节见
+[`../dev/design/docker-deployment-design.md`](../dev/design/docker-deployment-design.md)
+与 [`../dev/test-plans/nas-docker-test-plan.md`](../dev/test-plans/nas-docker-test-plan.md)。
+
 ---
 
 ## 2. 准备目录与权限
@@ -44,9 +49,21 @@
 | 照片 | `/volume1/Photos` | `/photos` |
 | 账本 | `/volume1/.nas-photosync/ledger` | `/ledger` |
 | USB 卡根 | `/volumeUSB1` | `/cards`（只读） |
+| udev 数据库 | `/run/udev` | `/run/udev`（只读） |
 
 容器内用户 UID/GID 默认 `1000:1000`，需要与 NAS 照片目录的属主匹配。可以
 在 compose 中用 `user:` 覆盖，或在构建时传入 `PUID`/`PGID`。
+
+`/run/udev` 只读挂载让容器内的 `findmnt` 能读到卡的文件系统 UUID：有了稳定
+卡片标识，`fast-skip` 才能命中，重复插卡只需几秒。不挂载它时卡片标识会退化为
+`unknown`，每次都做全量哈希（15 GB 卡约 3 分钟），并会向 `/cache` 写入一份
+同等大小的临时数据。如果容器仍读不到 UUID，再把 `source.card_id` 设为 `"off"`
+显式跳过（注意 `off` 意味着放弃 fast-skip）。
+
+部分 NAS（例如 fnOS）用附加组控制外接存储访问权限；如果容器读不到卡，可用
+`group_add` 追加宿主上对应的组 ID，例如 `group_add: ["1000"]`。此外，外接
+存储的父目录（如 fnOS 的 `/vol00`）必须对容器用户**可穿越**，必要时执行
+`chmod 711 /vol00`（只授予穿越权限，不授予列目录权限）。
 
 ---
 
@@ -277,7 +294,8 @@ docker exec nas-photosync nasphotosync status --json
 |---|---|
 | 容器看不到卡 | 宿主是否已挂载；bind propagation 是否生效 |
 | 一直显示等待卡 | `source.scan_roots` 是否指向宿主挂载父目录 |
-| 每次都全量哈希 | 容器内是否能读取卡 UUID；可接受或设置 `source.card_id: off` |
+| 每次都全量哈希 | 是否挂载了 `/run/udev`（只读）；否则卡片标识为 `unknown` |
+| 容器读不到卡 | `/vol00` 等父目录权限；fnOS 用 `group_add` 追加 `Administrators` 组 |
 | 文件写入失败 | 容器 UID/GID 是否对 `/photos`、`/ledger` 有写权限 |
 | 账本推送失败 | `/state` 是否持久化；outbox 是否保留 |
 | 构建时拉取基础镜像超时 | 给 daemon 配代理，或用 `--build-arg PYTHON_IMAGE=` 指向镜像站 |
