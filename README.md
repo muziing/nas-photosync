@@ -47,8 +47,10 @@ USB 读卡器都可以使用。
 | Linux 桌面 | udev 自动触发，或手动 `watch` | systemd；udev 模式需登录并自动挂载 | [`docs/user/install-linux-desktop.md`](docs/user/install-linux-desktop.md) |
 | Linux 无头服务器 | udev + 系统级挂载 | `/etc/fstab` 或 systemd mount；无桌面会话 | [`docs/user/install-linux-headless.md`](docs/user/install-linux-headless.md) |
 | Windows 桌面 | 本地 `watch`，单次运行 | Python、uv、OpenSSH Client | [`docs/user/install-windows.md`](docs/user/install-windows.md) |
+| NAS 上 Docker + USB | 容器内 `watch --loop` | Docker、NAS USB 自动挂载 | [`docs/user/install-nas-docker.md`](docs/user/install-nas-docker.md) |
+| NAS 本机/已挂载共享 | `backend: local` | 可写照片与账本目录 | [`docs/user/configuration.md`](docs/user/configuration.md) |
 
-三种方式都需要先准备 NAS 和 SSH：
+使用 SSH/SFTP 时需要先准备 NAS 和 SSH；`backend: local` 只需要可写目录：
 [`docs/user/install-nas.md`](docs/user/install-nas.md)。
 
 ---
@@ -156,6 +158,7 @@ uv run nasphotosync watch
 | [`docs/user/install-linux-desktop.md`](docs/user/install-linux-desktop.md) | Linux 桌面安装与使用 |
 | [`docs/user/install-linux-headless.md`](docs/user/install-linux-headless.md) | Linux 无头安装与使用 |
 | [`docs/user/install-windows.md`](docs/user/install-windows.md) | Windows 安装与使用 |
+| [`docs/user/install-nas-docker.md`](docs/user/install-nas-docker.md) | NAS 上 Docker + USB 读卡器 |
 | [`docs/user/configuration.md`](docs/user/configuration.md) | 配置字段参考 |
 | [`docs/user/commands.md`](docs/user/commands.md) | 命令、参数与退出码 |
 | [`docs/user/daily-use.md`](docs/user/daily-use.md) | 日常使用、快速跳过、日志、卸载 |

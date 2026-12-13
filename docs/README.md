@@ -34,6 +34,7 @@ docs/
     install-linux-desktop.md Linux 桌面
     install-linux-headless.md Linux 无头
     install-windows.md       Windows 桌面
+    install-nas-docker.md    NAS 上 Docker + USB 读卡器
     configuration.md         配置字段参考
     commands.md              命令与退出码
     daily-use.md             日常使用
@@ -62,6 +63,7 @@ docs/
 | [`user/install-linux-desktop.md`](user/install-linux-desktop.md) | Linux 桌面安装、`watch` 与 udev、桌面行为 |
 | [`user/install-linux-headless.md`](user/install-linux-headless.md) | 无头安装、系统级挂载、udev、定时维护 |
 | [`user/install-windows.md`](user/install-windows.md) | Windows 安装、OpenSSH、盘符、平台限制 |
+| [`user/install-nas-docker.md`](user/install-nas-docker.md) | NAS 上 Docker、USB 挂载、容器状态与健康检查 |
 | [`user/configuration.md`](user/configuration.md) | 配置字段、默认值、取值、适用平台、常见改法 |
 | [`user/commands.md`](user/commands.md) | CLI 命令、参数、退出码、锁行为 |
 | [`user/daily-use.md`](user/daily-use.md) | 第一次同步、快速跳过、缓存、日志、卸载、并发 |

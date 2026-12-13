@@ -344,3 +344,46 @@ msg_watch_uv_missing() {
 msg_watch_uv_install_hint() {
     printf '请先安装 uv（https://docs.astral.sh/uv/），然后重新运行本脚本。\n'
 }
+
+# export-image.sh
+msg_export_usage() {
+    printf '用法：%s [-t 镜像] [-o 文件] [-f]\n' "$1"
+    printf '\n'
+    printf '把 NAS PhotoSync 镜像导出为 gzip 压缩的 tar 包，用于离线分发。\n'
+    printf '\n'
+    printf '选项：\n'
+    printf '  -t, --tag 镜像     要导出的镜像引用（默认：%s）\n' "$2"
+    printf '  -o, --output 文件  输出路径（默认：./nas-photosync-<标签>.tar.gz）\n'
+    printf '  -f, --force        覆盖已存在的输出文件\n'
+    printf '  -h, --help         显示本帮助\n'
+}
+msg_export_missing_value() {
+    printf '错误：选项 %s 需要一个取值\n' "$1"
+}
+msg_export_unknown_option() {
+    printf '错误：未知选项 %s\n' "$1"
+}
+msg_export_missing_docker() {
+    printf '错误：未找到 docker，请先安装 Docker\n'
+}
+msg_export_missing_image() {
+    printf '错误：本地没有镜像 %s，请先构建或拉取\n' "$1"
+}
+msg_export_refuse_overwrite() {
+    printf '错误：%s 已存在，如需覆盖请加 --force\n' "$1"
+}
+msg_export_start() {
+    printf '正在导出 %s -> %s ...\n' "$1" "$2"
+}
+msg_export_done() {
+    printf '完成：%s（%s）\n' "$1" "$2"
+}
+msg_export_next_scp() {
+    printf '拷贝到目标机器：\n  scp %s NAS_HOST:/tmp/\n' "$1"
+}
+msg_export_next_load() {
+    printf '在目标机器载入：\n  gunzip -c /tmp/%s | docker load\n' "$1"
+}
+msg_export_next_tag() {
+    printf '然后启动容器：\n  NAS_PHOTOSYNC_IMAGE=%s docker compose -f docker/compose.yaml up -d\n' "$1"
+}

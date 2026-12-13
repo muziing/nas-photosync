@@ -29,6 +29,8 @@ NAS PhotoSync 把相机 SD 卡中的照片自动同步到 NAS。它会识别插�
 | Linux 桌面，偶尔使用，不想装 systemd 服务 | 本地 `watch` 模式 | [`install-linux-desktop.md`](install-linux-desktop.md) |
 | Linux 无头服务器 / NAS 主机 | udev + 系统级挂载 | [`install-linux-headless.md`](install-linux-headless.md) |
 | Windows 桌面 | 本地 `watch` 模式（单次运行） | [`install-windows.md`](install-windows.md) |
+| NAS 上 Docker + USB 读卡器 | 容器内 `watch --loop` | [`install-nas-docker.md`](install-nas-docker.md) |
+| NAS 本机或已挂载共享目录 | `backend: local` | [`configuration.md`](configuration.md) |
 
 三种场景的共同点是：照片最终都会上传到 NAS；区别在于**卡片如何挂载**、
 **同步如何触发**、**声音和通知是否可用**以及**是否支持自动卸载**。

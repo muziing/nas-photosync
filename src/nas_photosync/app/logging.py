@@ -33,8 +33,10 @@ def setup_logging(config: Config) -> None:
     """配置日志系统"""
     log_config = config.logging
 
-    log_file = Path(log_config["file"]).expanduser()
-    log_file.parent.mkdir(parents=True, exist_ok=True)
+    raw_log_file = str(log_config.get("file", "") or "").strip()
+    log_file = Path(raw_log_file).expanduser() if raw_log_file else None
+    if log_file is not None:
+        log_file.parent.mkdir(parents=True, exist_ok=True)
 
     level = getattr(logging, str(log_config["level"]).upper(), logging.INFO)
 
@@ -50,12 +52,13 @@ def setup_logging(config: Config) -> None:
     console_handler.setFormatter(console_format)
     root_logger.addHandler(console_handler)
 
-    file_handler = RotatingFileHandler(
-        log_file,
-        maxBytes=int(log_config["max_size_mb"]) * 1024 * 1024,
-        backupCount=int(log_config["backup_count"]),
-        encoding="utf-8",
-    )
-    file_handler.setLevel(level)
-    file_handler.setFormatter(console_format)
-    root_logger.addHandler(file_handler)
+    if log_file is not None:
+        file_handler = RotatingFileHandler(
+            log_file,
+            maxBytes=int(log_config["max_size_mb"]) * 1024 * 1024,
+            backupCount=int(log_config["backup_count"]),
+            encoding="utf-8",
+        )
+        file_handler.setLevel(level)
+        file_handler.setFormatter(console_format)
+        root_logger.addHandler(file_handler)

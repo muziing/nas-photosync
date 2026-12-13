@@ -1,0 +1,293 @@
+# Run on a NAS with Docker
+
+> Document type: installation guide
+> Status: current (basic scenario)
+> Platforms: Docker-capable NAS (fnOS / Synology / QNAP, etc.)
+> Last updated: 2026-12-14
+
+[简体中文](../install-nas-docker.md) | **English**
+
+This page covers a USB card reader attached to the NAS and NAS PhotoSync
+running in a container. The container reads the card and writes to NAS-local
+photo and ledger directories with `backend: local`; SSH is not required.
+
+---
+
+## 1. Scope and limitations
+
+Suitable when:
+
+- the NAS auto-mounts USB storage to a directory;
+- that directory can be bind-mounted read-only into the container;
+- photo and ledger directories live on persistent NAS storage;
+- the image is built once and reused: the NAS only pulls or imports it, and the
+  running container needs no outbound network.
+
+Limitations:
+
+- the container does not mount or eject cards and does not run udev;
+- do not run `sudo`, `udisksctl`, or `umount` inside the container;
+- block-device identity may be unavailable in the container, so fast-skip may
+  fall back to full hashing;
+- only `backend: local` is supported; native WebDAV/SMB/FTP are not
+  implemented;
+- the card is never formatted, erased, or automatically ejected.
+
+---
+
+## 2. Directories and permissions
+
+Example layout:
+
+| Purpose | Host path | Container path |
+|---|---|---|
+| Config | `./config` | `/config` (read-only) |
+| State | `./state` | `/state` |
+| Cache | `./cache` | `/cache` |
+| Photos | `/volume1/Photos` | `/photos` |
+| Ledger | `/volume1/.nas-photosync/ledger` | `/ledger` |
+| USB root | `/volumeUSB1` | `/cards` (read-only) |
+
+The container runs as `1000:1000` by default. Override `user:` in Compose or
+build with matching `PUID`/`PGID` values.
+
+---
+
+## 3. Generate the configuration
+
+```bash
+nasphotosync config init --profile nas-docker
+```
+
+Copy the result to `config/config.yaml` and verify:
+
+```yaml
+config_version: 2
+
+source:
+  scan_roots: ["/cards"]
+  discovery: fs
+  eject: never
+  card_id: auto
+  watch:
+    loop: true
+
+destination:
+  backend: local
+  local:
+    photos_dir: /photos
+    ledger_dir: /ledger
+
+state:
+  dir: /state
+
+cache:
+  dir: /cache
+
+logging:
+  file: ""
+
+feedback:
+  sound:
+    mode: "off"
+  notifications:
+    mode: "off"
+```
+
+`discovery: fs` avoids relying on `lsblk` inside the container. `eject: never`
+prevents any unmount attempt. `logging.file: ""` logs to stdout/stderr only.
+
+---
+
+## 4. Get the image and start the container
+
+The image only needs to be built once: the NAS never builds it, and the running
+container needs no network access (Python, the venv, and all dependencies are
+baked into the image). There are three ways to get the image onto the NAS.
+
+### 4.1 Pull from GHCR (recommended)
+
+```bash
+cp docker/compose.example.yaml docker/compose.yaml
+# edit NAS paths and UID/GID in docker/compose.yaml
+docker compose -f docker/compose.yaml up -d
+```
+
+If `ghcr.io` is unreachable, pull through a mirror and re-tag it (the tag must
+match the `image` in your compose file):
+
+```bash
+docker pull ghcr.m.daocloud.io/muziing/nas-photosync:latest
+docker tag ghcr.m.daocloud.io/muziing/nas-photosync:latest \
+  ghcr.io/muziing/nas-photosync:latest
+```
+
+### 4.2 Build from source
+
+```bash
+docker build -t nas-photosync:local .
+NAS_PHOTOSYNC_IMAGE=nas-photosync:local \
+  docker compose -f docker/compose.yaml up -d
+```
+
+To change the default user inside the image, add
+`--build-arg PUID=... --build-arg PGID=...` at build time.
+
+### 4.3 Offline import (NAS has no network)
+
+Export a compressed tarball on any machine that already has the image:
+
+```bash
+scripts/export-image.sh -t nas-photosync:0.3.1
+# writes nas-photosync-0.3.1.tar.gz (about 190 MB)
+```
+
+Copy it to the NAS, load it, and start the container:
+
+```bash
+gunzip -c /tmp/nas-photosync-0.3.1.tar.gz | docker load
+NAS_PHOTOSYNC_IMAGE=nas-photosync:0.3.1 \
+  docker compose -f docker/compose.yaml up -d
+```
+
+Only image layers are transferred: `/config`, `/state`, the photo directory, and
+the ledger directory must be prepared separately.
+
+### 4.4 Run with docker run
+
+```bash
+docker run -d \
+  --name nas-photosync \
+  --restart unless-stopped \
+  --user 1000:1000 \
+  -e TZ=Asia/Shanghai \
+  -v "$PWD/config:/config:ro" \
+  -v "$PWD/state:/state" \
+  -v "$PWD/cache:/cache" \
+  -v /volume1/Photos:/photos \
+  -v /volume1/.nas-photosync/ledger:/ledger \
+  -v /volumeUSB1:/cards:ro \
+  ghcr.io/muziing/nas-photosync:latest
+```
+
+The default command is:
+
+```text
+nasphotosync watch --loop --config /config/config.yaml
+```
+
+`--loop` waits for card removal after each sync, then waits for the next card.
+A card that stays inserted is not synced repeatedly.
+
+### 4.5 Building with restricted network
+
+The image defaults to the upstream `python:3.14-slim` and
+`ghcr.io/astral-sh/uv:0.13.14` images, and does not depend on the BuildKit
+`docker/dockerfile` frontend image. If the NAS or the build host cannot reach
+Docker Hub / ghcr.io directly, you have two options:
+
+1. **Configure a proxy for the Docker daemon** (recommended; covers `docker.io`,
+   `ghcr.io`, and Compose builds):
+
+   ```bash
+   sudo mkdir -p /etc/systemd/system/docker.service.d
+   sudo tee /etc/systemd/system/docker.service.d/http-proxy.conf >/dev/null <<'EOF'
+   [Service]
+   Environment="HTTP_PROXY=http://127.0.0.1:7890"
+   Environment="HTTPS_PROXY=http://127.0.0.1:7890"
+   Environment="NO_PROXY=localhost,127.0.0.1,::1"
+   EOF
+   sudo systemctl daemon-reload
+   sudo systemctl restart docker
+   ```
+
+   `Environment=` changes require `systemctl restart docker`; `reload` does not
+   re-read them. Confirm with `docker info` that `HTTP Proxy` / `HTTPS Proxy`
+   are set.
+
+2. **Keep the daemon unchanged and point the base images to a mirror** through
+   build arguments:
+
+   ```bash
+   docker build \
+     --build-arg PYTHON_IMAGE=docker.m.daocloud.io/library/python:3.14-slim \
+     --build-arg UV_IMAGE=ghcr.m.daocloud.io/astral-sh/uv:0.13.14 \
+     -t nas-photosync:local .
+   ```
+
+   For Compose builds, put the same values into `build.args`.
+
+Notes:
+
+- `registry-mirrors` only affects `docker.io` and does not proxy `ghcr.io`;
+- public mirrors are maintained by third parties and may change or rate-limit;
+  the repository keeps upstream defaults and lets you override them;
+- `apt-get` and `uv sync` inside the build container use the container's own
+  network and are **not** affected by the daemon proxy. If they need a proxy,
+  also pass `--network host` (the build container then shares the host loopback)
+  or use the host gateway IP:
+
+  ```bash
+  docker build --network host \
+    --build-arg HTTP_PROXY=http://127.0.0.1:7890 \
+    --build-arg HTTPS_PROXY=http://127.0.0.1:7890 \
+    -t nas-photosync:local .
+  ```
+
+---
+
+## 5. USB hot-plug
+
+Docker bind mounts do not propagate later host mount events by default. Options:
+
+1. **Recommended**: bind the NAS USB parent directory (for example
+   `/volumeUSB1`) read-only to `/cards` with `rslave` propagation;
+2. start or restart a one-shot container after the host has mounted the card;
+3. use a host udev/systemd rule to run `docker run --rm` per insertion.
+
+Propagation support varies by NAS vendor and must be verified on the target
+device. Do not use `--privileged` just for hot-plug.
+
+---
+
+## 6. State, ledger, and upgrades
+
+- `/state` must be persistent: SQLite, manifest, ledger mirror, outbox,
+  journal, and `host_id` live there;
+- do not delete `/state/outbox`; it holds ledger events not yet pushed;
+- the NAS ledger remains the source of truth; local state can be rebuilt;
+- the image ships `exiftool`, so you can run
+  `nasphotosync --config /config/config.yaml ledger import --from-nas`
+  inside the container to record existing NAS photos as `adopted` events;
+- upgrading the image only needs a container restart.
+
+---
+
+## 7. Health and logs
+
+```bash
+docker logs -f nas-photosync
+docker exec nas-photosync nasphotosync --config /config/config.yaml doctor --offline --json
+docker exec nas-photosync nasphotosync status --json
+```
+
+The image includes a `HEALTHCHECK` running `doctor --offline`. An error makes
+the container unhealthy.
+
+---
+
+## 8. Troubleshooting
+
+| Symptom | Check |
+|---|---|
+| Card not visible | host mount exists; bind propagation is effective |
+| Waiting for card forever | `source.scan_roots` points to the host mount parent |
+| Full hash every time | block-device UUID unavailable; accept or set `source.card_id: off` |
+| Write failures | container UID/GID permissions on `/photos` and `/ledger` |
+| Ledger push failures | `/state` is persistent; outbox is retained |
+| Base image pull times out during build | configure a daemon proxy, or use `--build-arg PYTHON_IMAGE=` to point at a mirror |
+| `ghcr.io` is unreachable | `--build-arg UV_IMAGE=ghcr.m.daocloud.io/astral-sh/uv:0.13.14`, or use a daemon proxy |
+| Container unhealthy | inspect `doctor --offline --json` checks |
+
+See [`configuration.md`](configuration.md) and
+[`ledger-and-recovery.md`](ledger-and-recovery.md).

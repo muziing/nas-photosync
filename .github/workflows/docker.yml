@@ -1,0 +1,69 @@
+# 构建并发布容器镜像
+#
+# 触发方式：
+#   - 推送 v* 标签（例如 v0.3.2）时构建并推送到 GHCR；
+#   - 也可以在 Actions 页面手动触发（workflow_dispatch）。
+#
+# 产物：
+#   ghcr.io/<owner>/<repo>:<version>、:<major>.<minor>、:latest
+#
+# 说明：
+#   - 目前只构建 linux/amd64（NAS 主流架构）；需要 ARM 时把 PLATFORMS 改成
+#     linux/amd64,linux/arm64，同时确认运行环境已启用 QEMU/binfmt；
+#   - 镜像本身自带 venv 与依赖，运行期不需要联网，也不需要目标机器构建。
+
+name: Docker Image
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE_NAME: ghcr.io/${{ github.repository }}
+  PLATFORMS: linux/amd64
+
+jobs:
+  publish:
+    name: Build and push image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract image metadata
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.IMAGE_NAME }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest
+
+      - name: Build and push
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: ${{ env.PLATFORMS }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

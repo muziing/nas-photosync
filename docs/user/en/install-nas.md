@@ -16,6 +16,7 @@ When you are done, continue with the guide for your platform:
 - Linux desktop: [`install-linux-desktop.md`](install-linux-desktop.md)
 - Headless Linux: [`install-linux-headless.md`](install-linux-headless.md)
 - Windows: [`install-windows.md`](install-windows.md)
+- Docker on a NAS with USB: [`install-nas-docker.md`](install-nas-docker.md)
 
 ---
 
