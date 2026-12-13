@@ -20,6 +20,46 @@ from tests.sync.factories import (
 )
 
 
+class TestPrepareLedger:
+    """账本准备阶段测试"""
+
+    def test_prepare_ledger_warns_when_other_hosts_share_ledger(self, caplog):
+        """发现其他主机共享账本时记录多主机告警"""
+        pipeline = make_pipeline()
+        pipeline._store = MagicMock()
+        pipeline._ledger = MagicMock()
+        pipeline.deps.ssh_config.check_known_host.return_value = True
+        pipeline._ledger.flush_outbox.return_value = 0
+        pipeline._ledger.pull.return_value = 0
+        pipeline._ledger.known_host_ids.return_value = {"host-1", "host-2"}
+        pipeline._store.processed_hashes.return_value = set()
+        pipeline._store.processed_metadata.return_value = []
+
+        with caplog.at_level("WARNING"):
+            result = pipeline._prepare_ledger()
+
+        assert result is None
+        assert "Multiple hosts share this ledger" in caplog.text
+
+    def test_prepare_ledger_silent_with_single_host(self, caplog):
+        """只有本机主机时不输出多主机告警"""
+        pipeline = make_pipeline()
+        pipeline._store = MagicMock()
+        pipeline._ledger = MagicMock()
+        pipeline.deps.ssh_config.check_known_host.return_value = True
+        pipeline._ledger.flush_outbox.return_value = 0
+        pipeline._ledger.pull.return_value = 0
+        pipeline._ledger.known_host_ids.return_value = {"host-1"}
+        pipeline._store.processed_hashes.return_value = set()
+        pipeline._store.processed_metadata.return_value = []
+
+        with caplog.at_level("WARNING"):
+            result = pipeline._prepare_ledger()
+
+        assert result is None
+        assert "Multiple hosts share this ledger" not in caplog.text
+
+
 class TestBuildPlan:
     """分类计划测试"""
 

@@ -346,6 +346,16 @@ class SyncPipeline:
         if fetched:
             logger.info("Ledger sync complete: %s new segments", fetched)
 
+        other_hosts = self._ledger.known_host_ids() - {self.deps.host_id}
+        if other_hosts:
+            logger.warning(
+                "Multiple hosts share this ledger: %s, %s. Concurrent syncs of "
+                "the same card may upload duplicate files; no cross-host lock is "
+                "implemented. Final files are never overwritten.",
+                self.deps.host_id,
+                ", ".join(sorted(other_hosts)),
+            )
+
         self._processed = self._store.processed_hashes()
         self._processed_metadata = self._store.processed_metadata()
         logger.info("Local ledger has processed %s hashes", len(self._processed))

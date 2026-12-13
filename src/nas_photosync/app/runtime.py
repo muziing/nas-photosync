@@ -92,8 +92,23 @@ def build_ledger_paths(config: Config) -> tuple[LedgerPaths, str]:
     return paths, host_id
 
 
-def build_uploader(config: Config, ssh_config: SSHConfig) -> NASUploader:
-    """根据配置和 SSH 参数构建上传器"""
+def build_uploader(
+    config: Config,
+    ssh_config: SSHConfig,
+    *,
+    host_id: str = "",
+) -> NASUploader:
+    """
+    根据配置和 SSH 参数构建上传器
+
+    Args:
+        config: 配置对象
+        ssh_config: SSH 连接参数
+        host_id: 账本主机标识；用于隔离多主机的远端临时文件
+
+    Returns:
+        已装配的上传器
+    """
     return NASUploader(
         ssh_config=ssh_config,
         remote_path=str(config.photo_root),
@@ -107,6 +122,7 @@ def build_uploader(config: Config, ssh_config: SSHConfig) -> NASUploader:
             max_sec=config.upload_timeout_max_sec,
         ),
         temp_max_age_hours=config.upload_temp_max_age_hours,
+        host_id=host_id,
     )
 
 
@@ -200,7 +216,7 @@ def build_sync_deps(config: Config) -> SyncDeps:
         config=config,
         detector=SDCardDetector(),
         scanner=PhotoScanner(),
-        uploader=build_uploader(config, ssh_config),
+        uploader=build_uploader(config, ssh_config, host_id=host_id),
         feedback=build_feedback(config),
         renamer=PhotoRenamer(timezone=config.timezone, layout=config.photo_layout),
         resolver=TimezoneResolver(default_timezone=config.timezone),
@@ -229,7 +245,7 @@ def build_runtime(config: Config) -> Runtime:
     backend = SSHBackend(ssh_config)
     store = LedgerStore(config.database["path"])
     ledger = LedgerClient(backend, paths, store)
-    uploader = build_uploader(config, ssh_config)
+    uploader = build_uploader(config, ssh_config, host_id=host_id)
 
     return Runtime(
         config=config,

@@ -199,7 +199,7 @@ class TestFinalizeItem:
         )
 
     def test_existing_same_size_is_reused(self, tmp_path):
-        """目标存在且大小一致时复用，不覆盖"""
+        """目标存在且哈希一致时复用，不覆盖"""
         uploader = make_uploader(tmp_path)
         item = make_item(tmp_path)
         with (
@@ -209,12 +209,18 @@ class TestFinalizeItem:
                 return_value=("exists", None),
             ),
             patch.object(uploader, "_remote_size", return_value=item.size),
+            patch.object(
+                uploader,
+                "_remote_sha256",
+                return_value=item.content_hash,
+            ),
             patch.object(uploader, "_discard_temp") as discard,
         ):
             outcome = uploader._finalize_item(item, "/photos/.temp/a")
 
         assert outcome.success is True
         assert outcome.existing is True
+        assert outcome.verification == "hash"
         assert outcome.remote_name == item.remote_name
         discard.assert_called_once()
 
@@ -234,6 +240,26 @@ class TestFinalizeItem:
             outcome = uploader._finalize_item(item, "/photos/.temp/a")
 
         assert outcome.success is True
+        assert outcome.remote_name == expected
+
+    def test_existing_same_size_different_hash_uses_suffix(self, tmp_path):
+        """目标大小相同但哈希不同时不得复用"""
+        uploader = make_uploader(tmp_path)
+        item = make_item(tmp_path)
+        expected = "20261201_171230_000_DSC_0001__" + item.content_hash[:8] + ".JPG"
+        with (
+            patch.object(
+                uploader,
+                "_try_place_no_overwrite",
+                side_effect=[("exists", None), ("new", None)],
+            ),
+            patch.object(uploader, "_remote_size", return_value=item.size),
+            patch.object(uploader, "_remote_sha256", return_value="b" * 64),
+        ):
+            outcome = uploader._finalize_item(item, "/photos/.temp/a")
+
+        assert outcome.success is True
+        assert outcome.existing is False
         assert outcome.remote_name == expected
 
     def test_multiple_candidates_collision(self, tmp_path, monkeypatch):
@@ -765,6 +791,19 @@ class TestMonthlyLayout:
             == "20261201_171230_000_DSC_0001.JPG"
         )
 
+    def test_temp_name_isolated_by_host_and_run(self, tmp_path):
+        """配置主机标识后临时文件名带主机和运行前缀"""
+        uploader = make_uploader(tmp_path, host_id="host-a", run_id="deadbeef")
+        assert uploader.temp_name("2026-12/a.JPG") == "host-a-deadbeef-a.JPG"
+
+    def test_temp_name_hashes_long_basename(self, tmp_path):
+        """超长 basename 使用哈希截断，避免超过文件名限制"""
+        uploader = make_uploader(tmp_path, host_id="host-a", run_id="deadbeef")
+        name = uploader.temp_name("x" * 300 + ".JPG")
+        assert len(name) <= 200
+        assert name.startswith("host-a-deadbeef-")
+        assert name.endswith(".JPG")
+
     def test_ensure_final_dir_creates_month_directory(self, tmp_path):
         """monthly 布局创建 YYYY-MM 目录"""
         uploader = make_uploader(tmp_path)
@@ -780,7 +819,7 @@ class TestMonthlyLayout:
         ensure.assert_not_called()
 
     def test_existing_monthly_target_checks_full_path(self, tmp_path):
-        """冲突复用必须用完整远端路径查询大小"""
+        """冲突复用必须用完整远端路径查询大小和哈希"""
         uploader = make_uploader(tmp_path)
         item = make_item(tmp_path, remote_name="2026-12/a.JPG")
         with (
@@ -790,6 +829,11 @@ class TestMonthlyLayout:
                 return_value=("exists", None),
             ),
             patch.object(uploader, "_remote_size", return_value=item.size) as size,
+            patch.object(
+                uploader,
+                "_remote_sha256",
+                return_value=item.content_hash,
+            ) as sha,
             patch.object(uploader, "_discard_temp"),
         ):
             outcome = uploader._finalize_item(item, "/photos/.temp/a.JPG")
@@ -797,6 +841,8 @@ class TestMonthlyLayout:
         assert outcome.success is True
         assert outcome.existing is True
         size.assert_called_once_with("/photos/2026-12/a.JPG")
+        sha.assert_called_once()
+        assert sha.call_args.args[0] == "/photos/2026-12/a.JPG"
 
     def test_batch_creates_month_dirs_and_flattens_temp(self, tmp_path):
         """批量上传为每个月份创建目录，临时文件保持扁平"""

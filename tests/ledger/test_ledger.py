@@ -109,6 +109,19 @@ class TestLedgerClient:
         store.close()
         store2.close()
 
+    def test_known_host_ids_lists_mirror_directories(self, tmp_path):
+        """已知主机来自本地镜像目录，忽略隐藏目录"""
+        _, paths, _, client = build_client(tmp_path)
+        (paths.local_root / "host-2").mkdir(parents=True)
+        (paths.local_root / ".cache").mkdir()
+        assert client.known_host_ids() == {"host-2"}
+
+    def test_known_host_ids_returns_empty_when_unreadable(self, tmp_path):
+        """本地镜像不可读时返回空集合"""
+        _, _, _, client = build_client(tmp_path)
+        client._local_root = tmp_path / "missing"
+        assert client.known_host_ids() == set()
+
     def test_append_splits_segments(self, tmp_path):
         """超过 segment_max_events 时拆段"""
         backend, _, store, client = build_client(tmp_path, max_events=2)
