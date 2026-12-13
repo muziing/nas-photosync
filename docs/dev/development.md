@@ -371,9 +371,16 @@ nasphotosync / python -m nas_photosync
   `timeout_sec >= 0`；非法值抛出 `ValueError`，`watch` 返回 2。
 - `storage.eject_after_sync`：只接受 `auto` / `always` / `never`；非法值
   告警并回退 `auto`。
-- `performance.fast_skip_known`：只接受 `auto` / `off`；非法值回退 `auto`。
-- `performance.verify_sample`、`full_hash_interval_days`：非负整数；非法值
+- `fast_skip.known`：只接受 `auto` / `off`；非法值回退 `auto`。
+- `fast_skip.verify_sample`、`full_hash_interval_days`：非负整数；非法值
   告警并回退默认值。
+- `upload.verify.mode`：只接受 `off` / `size` / `hash` / `sample`；非法值
+  回退 `size`。
+- `upload.verify.sample_percent`：0–100 的整数；越界回退 `10`。
+- `upload.remote_fsync`：只接受 `auto` / `off`；非法值回退 `auto`。
+
+0.1.x 的 P0 上传安全改造把快速跳过字段从 `performance` 移到 `fast_skip`，
+并新增 `upload` 段；旧字段不再读取，也不保留别名。
 - `watch --no-eject` 通过 `Config.override_eject_after_sync()` 只修改内存
   配置，不写回文件。
 

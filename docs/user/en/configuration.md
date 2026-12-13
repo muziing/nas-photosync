@@ -69,6 +69,16 @@ of defaults.
 - fields without explicit validation are used as-is by the code path;
 - no reinstall is needed after editing: the next run picks up the changes.
 
+**0.1.x configuration migration**: fast-skip fields moved out of `performance`:
+
+| Old field | New field |
+|---|---|
+| `performance.fast_skip_known` | `fast_skip.known` |
+| `performance.verify_sample` | `fast_skip.verify_sample` |
+| `performance.full_hash_interval_days` | `fast_skip.full_hash_interval_days` |
+
+The old fields are no longer read; delete them if you never customised them.
+
 ---
 
 ## 4. Fields you must change, and common fields
@@ -221,7 +231,7 @@ the logs.
 
 ## 6. Performance and advanced fields
 
-### 6.1 `performance`: cache and fast skip
+### 6.1 `performance`: local cache and performance
 
 | Field | Default | Description |
 |---|---|---|
@@ -230,26 +240,66 @@ the logs.
 | `performance.max_cache_size_gb` | `20` | Local cache limit; batches are split when exceeded |
 | `performance.parallel_uploads` | `4` | Reserved field; ignored by the current SFTP batch mode, keep the default |
 | `performance.cleanup_on_success` | `true` | Clean up this run's cache after a successful upload |
-| `performance.fast_skip_known` | `auto` | `auto` enables fast skip, `off` disables it |
-| `performance.verify_sample` | `50` | Number of trusted photos spot-checked per run |
-| `performance.full_hash_interval_days` | `0` | Warn when no full hash has run for this many days; 0 disables the warning |
 
 Notes:
 
 - the local cache is only an accelerator; it is kept after a failed upload so
   the retry can reuse it;
 - with `use_local_cache` off, photos are read from the SD card and uploaded
-  directly, which is usually slower;
-- `fast_skip_known: "off"` is equivalent to a full SHA-256 every time;
-- `verify_sample` only changes how many photos are spot-checked, not the ledger
-  semantics;
+  directly, which is usually slower.
+
+### 6.2 `fast_skip`: fast skip and source-card spot checks
+
+| Field | Default | Description |
+|---|---|---|
+| `fast_skip.known` | `auto` | `auto` enables fast skip, `off` disables it |
+| `fast_skip.verify_sample` | `50` | Number of trusted photos spot-checked per run |
+| `fast_skip.full_hash_interval_days` | `0` | Warn when no full hash has run for this many days; 0 disables the warning |
+
+Notes:
+
+- `known: "off"` is equivalent to a full SHA-256 every time;
+- `verify_sample` only changes how many source photos are spot-checked, not the
+  ledger semantics;
 - `full_hash_interval_days` only warns; it never triggers a full hash.
 
 How fast skip works and where its boundaries are is described in
 [`../../dev/design/fast-skip-design.md`](../../dev/design/fast-skip-design.md)
 (Chinese).
 
-### 6.2 `ledger`: the NAS ledger
+### 6.3 `upload`: upload safety and verification
+
+| Field | Default | Values | Description |
+|---|---|---|---|
+| `upload.verify.mode` | `size` | `off` / `size` / `hash` / `sample` | Post-upload verification mode |
+| `upload.verify.sample_percent` | `10` | 0–100 | Percentage hashed in `sample` mode |
+| `upload.remote_fsync` | `auto` | `auto` / `off` | Whether to try `sync -f` on the NAS |
+
+Verification modes:
+
+| Value | Behaviour | Cost |
+|---|---|---|
+| `off` | Trust the transfer command exit code only | Lowest |
+| `size` | Compare the remote file size (default) | Low |
+| `hash` | Run SHA-256 on the NAS and compare with the content hash | Highest |
+| `sample` | Compare size for all, hash a deterministic percentage | Medium |
+
+Notes:
+
+- verification happens before the temporary file is renamed; a failure never
+  creates the final file or writes an `uploaded` event;
+- `hash` depends on `sha256sum` on the NAS and adds noticeable I/O for large
+  videos;
+- `sample` uses the content hash for deterministic sampling, so retries check
+  the same files;
+- `remote_fsync: auto` tries `sync -f` and silently skips it when the NAS does
+  not support it;
+- an existing final file is never overwritten: identical content is reused,
+  different content gets a new name with a content-hash suffix. See
+  [`../../dev/design/upload-safety-design.md`](../../dev/design/upload-safety-design.md)
+  (Chinese).
+
+### 6.4 `ledger`: the NAS ledger
 
 | Field | Default | Description |
 |---|---|---|
@@ -274,7 +324,7 @@ Notes:
 Ledger semantics and recovery are described in
 [`ledger-and-recovery.md`](ledger-and-recovery.md).
 
-### 6.3 `database`: local SQLite cache
+### 6.5 `database`: local SQLite cache
 
 | Field | Default | Description |
 |---|---|---|
@@ -290,7 +340,7 @@ Notes:
 - when `database.path` is customised, the manifest follows it into the same
   directory by default.
 
-### 6.4 `audit`: NAS-side auditing
+### 6.6 `audit`: NAS-side auditing
 
 | Field | Default | Description |
 |---|---|---|
@@ -361,15 +411,23 @@ notifications:
 
 timezone: "Asia/Shanghai"
 
+upload:
+  verify:
+    mode: "size"
+    sample_percent: 10
+  remote_fsync: "auto"
+
+fast_skip:
+  known: "auto"
+  verify_sample: 50
+  full_hash_interval_days: 0
+
 performance:
   use_local_cache: true
   cache_dir: "~/.cache/nas-photosync"
   max_cache_size_gb: 20
   parallel_uploads: 4
   cleanup_on_success: true
-  fast_skip_known: "auto"
-  verify_sample: 50
-  full_hash_interval_days: 0
 
 audit:
   nice: 19
@@ -429,8 +487,8 @@ and read [`ledger-and-recovery.md`](ledger-and-recovery.md).
 ### Disable fast skip
 
 ```yaml
-performance:
-  fast_skip_known: "off"
+fast_skip:
+  known: "off"
 ```
 
 Every run then computes the full SHA-256: slower, but stricter.

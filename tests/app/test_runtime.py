@@ -26,6 +26,9 @@ def make_config(tmp_path: Path) -> Config:
     config._config["nas"]["host"] = "nas.local"
     config._config["nas"]["username"] = "user"
     config._config["nas"]["key_path"] = str(tmp_path / "key")
+    config._config["upload"]["verify"]["mode"] = "hash"
+    config._config["upload"]["verify"]["sample_percent"] = 25
+    config._config["upload"]["remote_fsync"] = "off"
     return config
 
 
@@ -43,6 +46,9 @@ class TestBuildRuntime:
         assert isinstance(runtime.backend, SSHBackend)
         assert isinstance(runtime.ledger, LedgerClient)
         assert isinstance(runtime.uploader, NASUploader)
+        assert runtime.uploader.verify_mode == "hash"
+        assert runtime.uploader.verify_sample_percent == 25
+        assert runtime.uploader.remote_fsync == "off"
         assert runtime.host_id
         assert runtime.paths.local_root == tmp_path / "state" / "ledger"
 

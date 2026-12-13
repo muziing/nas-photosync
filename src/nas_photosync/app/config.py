@@ -25,6 +25,7 @@ from nas_photosync.app.config_parsers import (
     _parse_choice,
     _parse_non_negative_int,
     _parse_non_negative_seconds,
+    _parse_percent,
     _parse_volume,
     _parse_watch_number,
     parse_language,
@@ -43,6 +44,12 @@ SOUND_PATTERNS = frozenset({"rising", "falling", "double", "none"})
 
 # 桌面通知发送策略
 NOTIFICATION_MODES = frozenset({"auto", "always", "off"})
+
+# 上传后校验模式
+UPLOAD_VERIFY_MODES = frozenset({"off", "size", "hash", "sample"})
+
+# 远端 fsync 策略
+REMOTE_FSYNC_MODES = frozenset({"auto", "off"})
 
 
 class Config:
@@ -348,17 +355,72 @@ class Config:
         return value if isinstance(value, dict) else {}
 
     @property
+    def upload(self) -> dict[str, Any]:
+        """获取上传安全配置"""
+        value = self._config.get("upload", {})
+        return value if isinstance(value, dict) else {}
+
+    @property
+    def upload_verify(self) -> dict[str, Any]:
+        """获取上传后校验配置"""
+        value = self.upload.get("verify", {})
+        return value if isinstance(value, dict) else {}
+
+    @property
+    def upload_verify_mode(self) -> str:
+        """上传后校验模式
+
+        Returns:
+            ``off`` / ``size`` / ``hash`` / ``sample``；非法值回退 ``size``
+        """
+        return _parse_choice(
+            self.upload_verify.get("mode", "size"),
+            "upload.verify.mode",
+            UPLOAD_VERIFY_MODES,
+            "size",
+        )
+
+    @property
+    def upload_verify_sample_percent(self) -> int:
+        """``sample`` 模式下执行哈希校验的百分比"""
+        return _parse_percent(
+            self.upload_verify.get("sample_percent", 10),
+            "upload.verify.sample_percent",
+            default=10,
+        )
+
+    @property
+    def upload_remote_fsync(self) -> str:
+        """远端 fsync 策略
+
+        Returns:
+            ``auto`` 或 ``off``；非法值回退 ``auto``
+        """
+        return _parse_choice(
+            self.upload.get("remote_fsync", "auto"),
+            "upload.remote_fsync",
+            REMOTE_FSYNC_MODES,
+            "auto",
+        )
+
+    @property
+    def fast_skip(self) -> dict[str, Any]:
+        """获取快速跳过配置"""
+        value = self._config.get("fast_skip", {})
+        return value if isinstance(value, dict) else {}
+
+    @property
     def fast_skip_known(self) -> str:
         """已知照片快速跳过策略
 
         Returns:
             ``auto`` 或 ``off``；非法值回退 ``auto``
         """
-        raw = self.performance.get("fast_skip_known", "auto")
+        raw = self.fast_skip.get("known", "auto")
         value = str(raw).strip().lower()
         if value not in {"auto", "off"}:
             logger.warning(
-                "Invalid performance.fast_skip_known value: %r; falling back to auto",
+                "Invalid fast_skip.known value: %r; falling back to auto",
                 raw,
             )
             return "auto"
@@ -368,8 +430,8 @@ class Config:
     def verify_sample(self) -> int:
         """每次滚动校验的照片数量"""
         return _parse_non_negative_int(
-            self.performance.get("verify_sample", 50),
-            "performance.verify_sample",
+            self.fast_skip.get("verify_sample", 50),
+            "fast_skip.verify_sample",
             default=50,
         )
 
@@ -377,8 +439,8 @@ class Config:
     def full_hash_interval_days(self) -> int:
         """全量哈希提醒间隔天数，0 表示关闭"""
         return _parse_non_negative_int(
-            self.performance.get("full_hash_interval_days", 0),
-            "performance.full_hash_interval_days",
+            self.fast_skip.get("full_hash_interval_days", 0),
+            "fast_skip.full_hash_interval_days",
             default=0,
         )
 

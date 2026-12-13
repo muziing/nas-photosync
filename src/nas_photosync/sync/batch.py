@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
@@ -19,6 +20,16 @@ from nas_photosync.remote.uploader import NASUploader, UploadResult
 from nas_photosync.storage.ledger_store import LedgerStore
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class BatchStats:
+    """一批照片的上传统计"""
+
+    success: int
+    failed: int
+    verified: int
+    size_only: int
 
 
 def _dedupe_by_hash(photos: list[PhotoFile]) -> list[PhotoFile]:
@@ -77,10 +88,16 @@ def _events_from_results(
     store: LedgerStore,
     host_id: str,
 ) -> list[LedgerEvent]:
-    """把成功的上传结果转换成账本事件"""
+    """把成功且校验通过的上传结果转换成账本事件"""
     events: list[LedgerEvent] = []
     for result in results:
         if not result.success:
+            continue
+        if not result.verified:
+            logger.error(
+                "Upload was not verified; skipping ledger entry: %s",
+                result.photo.filename,
+            )
             continue
 
         photo = result.photo
@@ -136,7 +153,7 @@ def _process_batch(
     ledger: LedgerClient,
     host_id: str,
     parallel_uploads: int,
-) -> tuple[int, int]:
+) -> BatchStats:
     """上传一批照片并记录账本事件"""
     photo_timezones = _compute_timezones(photos, resolver)
 
@@ -149,9 +166,15 @@ def _process_batch(
 
     success = 0
     fail = 0
+    verified = 0
+    size_only = 0
     for result in results:
         if result.success:
             success += 1
+            if result.verification == "hash":
+                verified += 1
+            elif result.verification == "size":
+                size_only += 1
         else:
             fail += 1
             logger.error("Upload failed: %s (%s)", result.photo.filename, result.error)
@@ -163,4 +186,9 @@ def _process_batch(
         except LedgerPushError as exc:
             logger.error("Ledger push failed; events kept in the local outbox: %s", exc)
 
-    return success, fail
+    return BatchStats(
+        success=success,
+        failed=fail,
+        verified=verified,
+        size_only=size_only,
+    )

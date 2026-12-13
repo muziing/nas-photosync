@@ -55,7 +55,8 @@ class TestConfigEdgeCases:
         config_path.write_text(
             "nas: 'not_a_dict'\nstorage: 123\ndatabase: true\n"
             "logging: []\nsound: null\nnotifications: null\n"
-            "timezone: 42\nperformance: 'string'\n"
+            "timezone: 42\nperformance: 'string'\nupload: 'string'\n"
+            "fast_skip: 'string'\n"
         )
 
         config = Config(config_path=str(config_path))
@@ -68,3 +69,7 @@ class TestConfigEdgeCases:
         assert config.notifications == {}
         assert config.timezone == "Asia/Shanghai"  # 非字符串时返回默认值
         assert config.performance == {}
+        assert config.upload == {}
+        assert config.fast_skip == {}
+        assert config.upload_verify_mode == "size"
+        assert config.fast_skip_known == "auto"

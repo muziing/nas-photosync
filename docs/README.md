@@ -152,7 +152,7 @@ docs/
 | [`dev/design/card-detection-design.md`](dev/design/card-detection-design.md) | 当前（含历史迁移记录） | 相机卡识别与自动触发 |
 | [`dev/design/watch-mode-design.md`](dev/design/watch-mode-design.md) | 当前 `watch` 流程 | `watch` 生命周期与平台差异 |
 | [`dev/design/audio-notification-design.md`](dev/design/audio-notification-design.md) | 当前 | 声音与桌面通知设计 |
-| [`dev/design/upload-safety-design.md`](dev/design/upload-safety-design.md) | 部分实现 | 本地落盘已实现；不覆盖与上传后校验待实现 |
+| [`dev/design/upload-safety-design.md`](dev/design/upload-safety-design.md) | 当前 | 本地落盘、不覆盖、上传后校验与失败模式 |
 | [`dev/design/multi-card-queue-design.md`](dev/design/multi-card-queue-design.md) | 草案 | 多卡队列未来设计 |
 | [`dev/test-plans/windows-test-plan.md`](dev/test-plans/windows-test-plan.md) | 已执行（2026-12-11 全量回归） | 第 0 节清单、第 8 节结果与验收步骤 |
 

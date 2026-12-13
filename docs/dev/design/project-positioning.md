@@ -155,7 +155,7 @@ NAS PhotoSync 用「内容哈希 + NAS 只追加账本」回答这些问题。
 | 并发 | 单卡；多卡队列暂缓 | 已确认 |
 | 媒体 | JPG/RAW + 常见视频；HEIF 传输级；专业格式不做 | 已确认 |
 | 目录布局 | flat 默认；monthly 可选 | 已确认 |
-| 上传后校验 | 计划实现 | 已确认 |
+| 上传后校验 | 已实现（`upload.verify.mode`） | 已确认 |
 | 分发 | PyPI；Docker 可选 | 已确认 |
 | 机器可读输出 | 保留 `--json`（不是 MHL/PDF） | 已确认 |
 | 相册集成 | 不直接上传；external library/index + 可选 hook | 已确认 |

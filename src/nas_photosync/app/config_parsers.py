@@ -106,6 +106,35 @@ def _parse_non_negative_int(
     return number
 
 
+def _parse_percent(
+    value: Any,
+    name: str,
+    *,
+    default: int,
+) -> int:
+    """
+    解析 0–100 的百分比配置
+
+    Args:
+        value: 原始配置值
+        name: 配置项名称，用于错误信息
+        default: 非法值回退值
+
+    Returns:
+        0–100 的整数；越界或非整数时回退到 ``default`` 并记录警告
+    """
+    number = _parse_non_negative_int(value, name, default=default)
+    if number > 100:
+        logger.warning(
+            "%s must be between 0 and 100: %s; falling back to %s",
+            name,
+            number,
+            default,
+        )
+        return default
+    return number
+
+
 def _parse_choice(
     value: Any,
     name: str,

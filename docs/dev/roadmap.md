@@ -21,7 +21,7 @@
 - 相机卡内容识别（DCIM/DCF/JPG/RAW/EXIF）；
 - SHA-256 内容哈希、NAS 只追加账本、缓存可重建；
 - 快速跳过（本地清单 + 账本元数据）；
-- SSH/SFTP 上传、临时文件 + rename、连接复用、批量上传；
+- SSH/SFTP 上传、临时文件 + 不覆盖改名、上传后校验、连接复用、批量上传；
 - 本地 SSD staging；
 - 每日 `reconcile`、每周 `audit --hash`；
 - `status`、`inspect`、`ledger pull/import/export`、`rebuild`、
@@ -36,11 +36,15 @@
 
 ### P0：可信拷贝的底线
 
+2026-12-13 进展：目标文件覆盖、上传后校验、rename 前 fsync 三项已实现，
+设计见 [`design/upload-safety-design.md`](design/upload-safety-design.md)；
+其余 P0 项仍待处理。
+
 | 项目 | 现状 | 优化 | 借鉴 |
 |---|---|---|---|
-| 目标文件覆盖 | `scp → .temp → mv`，`mv` 默认覆盖同名最终文件 | 上传前检查最终路径；冲突生成 `name (2).ext` 或 `name__<hash8>.ext`；绝不覆盖 | SD Offload、Bitmatch、Alpha |
-| 上传后校验 | 只看 `scp`/`mv` 退出码；只有每周审计兜底 | `verify: off/size/hash/sample`；local `copy→fsync→replace→hash`；SSH 远端 `sha256sum`；校验通过才写 `uploaded` | Bitmatch、SD Offload、ingesto、piclift |
-| rename 前 fsync | 只保证目录项 | `.temp` 写入后 fsync；SSH 下以读回校验兜底 | SD Offload、Bitmatch、ingesto |
+| 目标文件覆盖 | 已实现：最终名存在时不覆盖，冲突生成 `name__<hash8>.ext` | 保持不覆盖语义，后续补临时文件 journal | SD Offload、Bitmatch、Alpha |
+| 上传后校验 | 已实现：`upload.verify.mode = off/size/hash/sample`，SSH 远端 `sha256sum`，校验通过才写 `uploaded` | 大文件超时可继续优化 | Bitmatch、SD Offload、ingesto、piclift |
+| rename 前 fsync | 已实现：本地 `copy→fsync→replace→hash`；SSH 远端尽力 `sync -f` + 读回校验 | 远端落盘仍依赖 NAS 自身可靠性 | SD Offload、Bitmatch、ingesto |
 | 大文件超时 | 固定 300 秒 | 配置/按批大小动态；进度/吞吐日志 | Bitmatch、ingesto |
 | `.temp`/中断恢复 | 可能残留；无批次 journal | journal + 过期清理 + resume | SD Offload、Bitmatch |
 | 月度目录前置 | 账本 `name` 是平铺文件名 | 改为相对路径；`reconcile/restore/ignore` 递归 | dropbay、RPD |
@@ -97,13 +101,16 @@
 
 ### 3.2 上传后校验
 
+状态：已实现（2026-12-13），见
+[`design/upload-safety-design.md`](design/upload-safety-design.md)。
+
 范围：
 
-- `verify: off/size/hash/sample`；
+- `upload.verify.mode = off/size/hash/sample`；
 - local：`copy → fsync → replace → hash(dest)`；
 - SSH：远端 `sha256sum`；
 - 校验通过才写 `uploaded`；
-- 批次 journal / `.temp` 清理。
+- 批次 journal / `.temp` 清理仍属于后续 P0 项。
 
 验收：
 

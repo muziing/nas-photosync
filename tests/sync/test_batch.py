@@ -17,6 +17,7 @@ from nas_photosync.media.scanner import PhotoFile
 from nas_photosync.remote.uploader import UploadResult
 from nas_photosync.storage.ledger_store import LedgerStore
 from nas_photosync.sync.batch import (
+    BatchStats,
     _dedupe_by_hash,
     _events_from_results,
     _process_batch,
@@ -38,7 +39,12 @@ def make_photo(tmp_path, value: str = "a") -> PhotoFile:
     )
 
 
-def make_result(photo: PhotoFile, success: bool = True) -> UploadResult:
+def make_result(
+    photo: PhotoFile,
+    success: bool = True,
+    verified: bool = True,
+    verification: str | None = "none",
+) -> UploadResult:
     return UploadResult(
         photo=photo,
         remote_name=f"20261201_171230_000_{photo.filename}",
@@ -48,6 +54,8 @@ def make_result(photo: PhotoFile, success: bool = True) -> UploadResult:
         photo_time=datetime(2026, 12, 1, 17, 12, 30),
         taken_at=datetime(2026, 12, 1, 9, 12, 30, tzinfo=UTC),
         time_source="exif",
+        verified=verified,
+        verification=verification,
     )
 
 
@@ -138,7 +146,7 @@ class TestBatchHelpers:
         ledger = MagicMock()
         ledger.append.side_effect = LedgerPushError("ledger down")
 
-        success, fail = _process_batch(
+        stats = _process_batch(
             [photo],
             uploader,
             MagicMock(),
@@ -149,5 +157,79 @@ class TestBatchHelpers:
             1,
         )
 
-        assert (success, fail) == (1, 0)
+        assert (stats.success, stats.failed) == (1, 0)
+        store.close()
+
+    def test_events_from_results_skips_unverified(self, tmp_path):
+        """未通过校验的成功结果不生成账本事件"""
+        store = LedgerStore(tmp_path / "cache.db")
+        photo = make_photo(tmp_path, "a")
+        result = make_result(photo, verified=False)
+        assert _events_from_results([result], store, "host-1") == []
+        store.close()
+
+    @pytest.mark.parametrize(
+        ("verification", "expected_verified", "expected_size_only"),
+        [
+            ("hash", 1, 0),
+            ("size", 0, 1),
+            ("none", 0, 0),
+        ],
+    )
+    def test_process_batch_counts_verification(
+        self, tmp_path, verification, expected_verified, expected_size_only
+    ):
+        """按校验方式分别统计 hash 与 size-only"""
+        photo = make_photo(tmp_path, "a")
+        uploader = MagicMock()
+        uploader.upload_files_detailed.return_value = [
+            make_result(photo, verification=verification)
+        ]
+        resolver = MagicMock()
+        resolver.batch_resolve_timezones.return_value = {0: "Asia/Shanghai"}
+        store = LedgerStore(tmp_path / "cache.db")
+        ledger = MagicMock()
+
+        stats = _process_batch(
+            [photo],
+            uploader,
+            MagicMock(),
+            resolver,
+            store,
+            ledger,
+            "host-1",
+            1,
+        )
+
+        assert isinstance(stats, BatchStats)
+        assert stats.verified == expected_verified
+        assert stats.size_only == expected_size_only
+        store.close()
+
+    def test_process_batch_counts_unverified_as_failure(self, tmp_path):
+        """校验失败计入失败数且不写账本"""
+        photo = make_photo(tmp_path, "a")
+        uploader = MagicMock()
+        uploader.upload_files_detailed.return_value = [
+            make_result(photo, success=False, verified=False)
+        ]
+        resolver = MagicMock()
+        resolver.batch_resolve_timezones.return_value = {0: "Asia/Shanghai"}
+        store = LedgerStore(tmp_path / "cache.db")
+        ledger = MagicMock()
+
+        stats = _process_batch(
+            [photo],
+            uploader,
+            MagicMock(),
+            resolver,
+            store,
+            ledger,
+            "host-1",
+            1,
+        )
+
+        assert stats.success == 0
+        assert stats.failed == 1
+        ledger.append.assert_not_called()
         store.close()

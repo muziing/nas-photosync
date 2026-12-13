@@ -58,7 +58,7 @@ uv run nasphotosync watch
 
 ## 3. 快速跳过
 
-默认 `performance.fast_skip_known: auto` 会利用本地卡片清单跳过已处理照片，
+默认 `fast_skip.known: auto` 会利用本地卡片清单跳过已处理照片，
 避免每次完整读取整张 SD 卡。
 
 用户需要知道的三件事：
@@ -80,8 +80,8 @@ nasphotosync sync --no-fast-path
 nasphotosync sync --verify-sample 200
 
 # 关闭快速跳过（配置方式，长期生效）
-# performance:
-#   fast_skip_known: "off"
+# fast_skip:
+#   known: "off"
 ```
 
 建议：
@@ -119,6 +119,26 @@ performance:
 ```
 
 这样会直接从 SD 卡读取并上传，通常更慢，但少占用本地磁盘。
+
+### 4.1 上传后校验
+
+默认 `upload.verify.mode: size`：
+
+- 上传到 NAS 的临时文件后，先比较远端文件大小；
+- 校验通过才改名为最终文件并写入账本；
+- 校验失败不会留下最终文件，也不会写 `uploaded` 事件，下次会重试。
+
+需要更强保证时可以改成 `hash`：
+
+```yaml
+upload:
+  verify:
+    mode: hash
+```
+
+`hash` 会在 NAS 上计算每个文件的 SHA-256，大视频会明显增加 NAS 的 I/O 和
+耗时。`sample` 对全部文件比较大小，再按比例做哈希，是两者之间的折中。
+详细取值见 [`configuration.md`](configuration.md) 第 6.3 节。
 
 ---
 
