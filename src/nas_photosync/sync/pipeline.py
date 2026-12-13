@@ -410,4 +410,5 @@ class SyncPipeline:
             feedback=self.deps.feedback,
             performance=self.deps.config.performance,
             detected_mount=self._detected_mount,
+            journal_dir=self.deps.journal_dir,
         )

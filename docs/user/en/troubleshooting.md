@@ -216,6 +216,27 @@ remote SHA-256:
 - if only `hash` fails while `size` works, the NAS may lack `sha256sum` or the
   hash timed out; temporarily switch to `size` and inspect the log.
 
+If the log reports `upload timed out after N seconds`:
+
+- by default the timeout is derived from the file size and
+  `upload.timeout.min_speed_mib_s`, so large videos should no longer be stuck
+  at a fixed 300 seconds;
+- on a genuinely slow link, lower `min_speed_mib_s` or raise `max_sec`; see
+  [`configuration.md`](configuration.md) section 6.3;
+- temporary files are removed best-effort after a timeout; just run the sync
+  again and do not stitch `.temp` files together manually.
+
+If you suspect temporary files from an earlier interruption remain in the NAS
+photo directory:
+
+- normal failures and the next sync clean `.temp` automatically; by default only
+  files older than `upload.temp.max_age_hours` are removed by age;
+- the local journal lives in `journal/` next to the ledger data directory;
+  successful batches leave no journal and failed ones expire after about 14
+  days;
+- do not delete `.temp` while a sync is running; confirm no task is active
+  first.
+
 If the log reports a ledger push failure, the events stay in the local `outbox`
 and are retried next time.
 

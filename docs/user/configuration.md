@@ -244,12 +244,17 @@ GPS 坐标只在内存中使用，不写入账本和日志。
 快速跳过的原理和边界见
 [`../dev/design/fast-skip-design.md`](../dev/design/fast-skip-design.md)。
 
-### 6.3 `upload`：上传安全与校验
+### 6.3 `upload`：上传安全、超时与临时文件
 
 | 字段 | 默认值 | 取值 | 说明 |
 |---|---|---|---|
 | `upload.verify.mode` | `size` | `off` / `size` / `hash` / `sample` | 上传后校验方式 |
 | `upload.verify.sample_percent` | `10` | 0–100 | `sample` 模式下执行哈希校验的百分比 |
+| `upload.timeout.mode` | `auto` | `auto` / `fixed` | 单文件超时计算方式 |
+| `upload.timeout.base_sec` | `300` | 大于 0 的秒数 | `auto` 的基础预算，或 `fixed` 的固定超时 |
+| `upload.timeout.min_speed_mib_s` | `2.0` | 大于 0 的 MiB/s | `auto` 模式下按文件大小估算吞吐 |
+| `upload.timeout.max_sec` | `21600` | 大于 0 的秒数 | `auto` 模式的单文件超时上限 |
+| `upload.temp.max_age_hours` | `72` | 大于等于 0 的小时数 | 远端 `.temp` 过期清理；0 表示关闭 |
 | `upload.remote_fsync` | `auto` | `auto` / `off` | 是否尝试在远端执行 `sync -f` |
 
 校验方式：
@@ -271,6 +276,28 @@ GPS 坐标只在内存中使用，不写入账本和日志。
 - `remote_fsync: auto` 会尝试 `sync -f`，NAS 不支持时自动忽略，不影响同步；
 - 最终文件已存在时不会覆盖；内容一致时复用，内容不同时生成带内容哈希后缀
   的新文件名。详见 [`../dev/design/upload-safety-design.md`](../dev/design/upload-safety-design.md)。
+
+超时计算：
+
+- `auto`（默认）按文件大小追加预算：
+  `base_sec + 文件大小 / min_speed_mib_s`，并限制在 `base_sec` 与 `max_sec` 之间。
+  例如 8 GiB 视频、2 MiB/s 时约为 4396 秒，不会沿用固定的 300 秒；
+- `fixed` 对每个文件使用 `base_sec`，忽略 `min_speed_mib_s` 和 `max_sec`；
+- 批量上传的总超时由逐文件预算汇总并留出余量，不需要单独配置；
+- `max_sec` 小于 `base_sec` 时自动抬高到 `base_sec`；
+- 链路很慢时，可同时调低 `min_speed_mib_s` 并调高 `max_sec`。
+
+临时文件与中断恢复：
+
+- 上传先写入 NAS 的 `.temp` 目录，校验通过后才改名为最终文件；
+- 上传、校验或改名失败时会尽力删除临时文件；上次中断残留的临时文件会在
+  下一次同步开始时清理；
+- `upload.temp.max_age_hours` 控制按修改时间清理的阈值，只影响 `.temp` 中的
+  文件；NAS 不支持 `find -mmin` 时自动跳过；
+- 正常完成的上传不会留下批次 journal；失败批次的本地 journal 保留约 14 天，
+  用于精确清理和排障；
+- 中断后重新运行即可：已改名的文件会按内容哈希复用，已写账本的照片会跳过，
+  不会产生重复最终文件。
 
 ### 6.4 `ledger`：NAS 账本
 
@@ -379,6 +406,13 @@ upload:
   verify:
     mode: "size"
     sample_percent: 10
+  timeout:
+    mode: "auto"
+    base_sec: 300
+    min_speed_mib_s: 2.0
+    max_sec: 21600
+  temp:
+    max_age_hours: 72
   remote_fsync: "auto"
 
 fast_skip:
@@ -456,6 +490,34 @@ fast_skip:
 ```
 
 这样每次都会计算完整 SHA-256，速度更慢但校验更严格。
+
+### 链路慢或要传大视频
+
+```yaml
+upload:
+  timeout:
+    min_speed_mib_s: 1.0
+    max_sec: 28800
+```
+
+按 1 MiB/s 估算并允许单文件最长 8 小时。若希望每批都使用固定超时：
+
+```yaml
+upload:
+  timeout:
+    mode: "fixed"
+    base_sec: 1800
+```
+
+### 缩短远端临时文件保留时间
+
+```yaml
+upload:
+  temp:
+    max_age_hours: 24
+```
+
+设为 `0` 可以关闭按时间清理；失败批次的 journal 仍会在下次同步时触发精确清理。
 
 ---
 

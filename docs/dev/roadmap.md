@@ -36,17 +36,18 @@
 
 ### P0：可信拷贝的底线
 
-2026-12-13 进展：目标文件覆盖、上传后校验、rename 前 fsync 三项已实现，
-设计见 [`design/upload-safety-design.md`](design/upload-safety-design.md)；
-其余 P0 项仍待处理。
+2026-12-13 进展：目标文件覆盖、上传后校验、rename 前 fsync、大文件超时、
+`.temp`/中断恢复五项已实现，设计见
+[`design/upload-safety-design.md`](design/upload-safety-design.md)；其余 P0 项
+仍待处理。
 
 | 项目 | 现状 | 优化 | 借鉴 |
 |---|---|---|---|
-| 目标文件覆盖 | 已实现：最终名存在时不覆盖，冲突生成 `name__<hash8>.ext` | 保持不覆盖语义，后续补临时文件 journal | SD Offload、Bitmatch、Alpha |
-| 上传后校验 | 已实现：`upload.verify.mode = off/size/hash/sample`，SSH 远端 `sha256sum`，校验通过才写 `uploaded` | 大文件超时可继续优化 | Bitmatch、SD Offload、ingesto、piclift |
+| 目标文件覆盖 | 已实现：最终名存在时不覆盖，冲突生成 `name__<hash8>.ext` | 保持不覆盖语义 | SD Offload、Bitmatch、Alpha |
+| 上传后校验 | 已实现：`upload.verify.mode = off/size/hash/sample`，SSH 远端 `sha256sum`，校验通过才写 `uploaded` | 保持默认 `size`，按需启用 `hash` | Bitmatch、SD Offload、ingesto、piclift |
 | rename 前 fsync | 已实现：本地 `copy→fsync→replace→hash`；SSH 远端尽力 `sync -f` + 读回校验 | 远端落盘仍依赖 NAS 自身可靠性 | SD Offload、Bitmatch、ingesto |
-| 大文件超时 | 固定 300 秒 | 配置/按批大小动态；进度/吞吐日志 | Bitmatch、ingesto |
-| `.temp`/中断恢复 | 可能残留；无批次 journal | journal + 过期清理 + resume | SD Offload、Bitmatch |
+| 大文件超时 | 已实现：`upload.timeout` 支持 `auto/fixed`，按大小动态计算；批次汇总；耗时/吞吐日志 | 极慢链路通过配置调优 | Bitmatch、ingesto |
+| `.temp`/中断恢复 | 已实现：失败即删、`upload.temp` 过期清理、本地批次 journal、文件级幂等重试 | 字节级续传与 staging 复用不在 P0 | SD Offload、Bitmatch |
 | 月度目录前置 | 账本 `name` 是平铺文件名 | 改为相对路径；`reconcile/restore/ignore` 递归 | dropbay、RPD |
 | SSH-only 预检 | `watch` 无条件要求 OpenSSH | 如做 `backend: local`，预检按 backend 分支 | dropbay、RPD |
 
@@ -110,7 +111,8 @@
 - local：`copy → fsync → replace → hash(dest)`；
 - SSH：远端 `sha256sum`；
 - 校验通过才写 `uploaded`；
-- 批次 journal / `.temp` 清理仍属于后续 P0 项。
+- 批次 journal 与 `.temp` 清理已实现，见
+  [`design/upload-safety-design.md`](design/upload-safety-design.md) 第 7 节。
 
 验收：
 

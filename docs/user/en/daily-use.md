@@ -117,6 +117,11 @@ With the default `performance.use_local_cache: true`:
 - after a successful upload, this run's cache is cleaned up according to
   `cleanup_on_success`;
 - a failed upload keeps the cache so you can investigate and retry;
+- upload timeouts are derived from file size and the log records the elapsed
+  time and average throughput per file or batch;
+- temporary files on the NAS are removed best-effort after a failed upload,
+  verification or rename, and leftovers from an earlier interruption are
+  cleaned at the start of the next sync;
 - an existing file on the NAS is never overwritten: identical content is
   reused, while different content gets a new name with a content-hash suffix.
 
@@ -253,8 +258,10 @@ Suggested handling:
 3. fix the network, key or space problem;
 4. run the same command again; photos already uploaded are never re-uploaded.
 
-After a failed upload, do not rush to delete the local cache or the ledger; the
-retained cache helps the retry. See
+Retrying after an interruption is safe: already renamed files are reused by
+content hash, photos already in the ledger are skipped, and leftover `.temp`
+files are cleaned automatically. After a failed upload, do not rush to delete
+the local cache or the ledger; the retained cache helps the retry. See
 [`ledger-and-recovery.md`](ledger-and-recovery.md) for details on the ledger and
 recovery.
 
