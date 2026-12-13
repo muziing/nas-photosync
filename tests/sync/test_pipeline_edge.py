@@ -7,10 +7,12 @@
 from __future__ import annotations
 
 from datetime import datetime
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from nas_photosync.core.results import SyncResult, SyncStatus
 from nas_photosync.media.renamer import PhotoRenamer
+from nas_photosync.platforms.cardid import CardIdentity
 from nas_photosync.sync.fastskip import FastSkipPlan
 from nas_photosync.sync.pipeline import SyncRequest
 from tests.sync.factories import (
@@ -58,6 +60,147 @@ class TestPrepareLedger:
 
         assert result is None
         assert "Multiple hosts share this ledger" not in caplog.text
+
+
+class TestPreflightTarget:
+    """NAS 目标可写性预检测试"""
+
+    def test_unwritable_target_fails(self):
+        """明确不可写时返回失败并播放失败音"""
+        pipeline = make_pipeline()
+        pipeline.deps.uploader.check_target_writable.return_value = "unwritable"
+
+        result = pipeline._preflight_target()
+
+        assert result is not None
+        assert result.status is SyncStatus.TARGET_UNWRITABLE
+        assert result.exit_code == 1
+        assert result.benign is False
+        pipeline.deps.feedback.play_failure.assert_called_once()
+
+    def test_writable_target_continues(self):
+        """可写时继续同步"""
+        pipeline = make_pipeline()
+        pipeline.deps.uploader.check_target_writable.return_value = "writable"
+
+        assert pipeline._preflight_target() is None
+        pipeline.deps.feedback.play_failure.assert_not_called()
+
+    def test_unknown_target_logs_warning(self, caplog):
+        """无法判断时只告警并继续"""
+        pipeline = make_pipeline()
+        pipeline.deps.uploader.check_target_writable.return_value = "unknown"
+
+        with caplog.at_level("WARNING"):
+            assert pipeline._preflight_target() is None
+
+        assert "Could not determine whether the NAS target is writable" in caplog.text
+
+
+class TestCardIdentity:
+    """卡片身份比较测试"""
+
+    def test_same_card_id(self):
+        """稳定卡标识一致时视为未变化"""
+        pipeline = make_pipeline()
+        assert pipeline._same_card_identity(make_card(), make_card()) is True
+
+    def test_different_card_id(self):
+        """稳定卡标识不同时视为变化"""
+        pipeline = make_pipeline()
+        assert (
+            pipeline._same_card_identity(make_card("card-a"), make_card("card-b"))
+            is False
+        )
+
+    def test_lost_card_id_is_treated_as_changed(self):
+        """之前有稳定卡标识、之后读不到时按变化处理"""
+        pipeline = make_pipeline()
+        current = CardIdentity(
+            card_id=None,
+            source="unknown",
+            reliable=False,
+            label="SD",
+            total_bytes=100,
+        )
+        assert pipeline._same_card_identity(make_card("card-a"), current) is False
+
+    def test_fallback_to_capacity_and_label(self):
+        """卡标识不可用时比较容量和卷标"""
+        pipeline = make_pipeline()
+        first = CardIdentity(
+            card_id=None,
+            source="unknown",
+            reliable=False,
+            label="SD",
+            total_bytes=100,
+        )
+        same = CardIdentity(
+            card_id=None,
+            source="unknown",
+            reliable=False,
+            label="SD",
+            total_bytes=100,
+        )
+        changed = CardIdentity(
+            card_id=None,
+            source="unknown",
+            reliable=False,
+            label="SD",
+            total_bytes=200,
+        )
+        assert pipeline._same_card_identity(first, same) is True
+        assert pipeline._same_card_identity(first, changed) is False
+
+    def test_check_before_upload_rejects_changed_card(self):
+        """上传前发现换卡时返回 SOURCE_CHANGED"""
+        pipeline = make_pipeline()
+        pipeline._detected_mount = None
+        with patch.object(
+            pipeline,
+            "_identify_card",
+            return_value=make_card("card-b"),
+        ):
+            result = pipeline._check_card_before_upload(
+                Path("/media/sd"), make_card("card-a")
+            )
+
+        assert result is not None
+        assert result.status is SyncStatus.SOURCE_CHANGED
+        assert result.exit_code == 1
+        pipeline.deps.feedback.play_failure.assert_called_once()
+
+    def test_check_before_upload_accepts_same_card(self):
+        """上传前卡片未变化时继续"""
+        pipeline = make_pipeline()
+        with patch.object(
+            pipeline,
+            "_identify_card",
+            return_value=make_card(),
+        ):
+            assert (
+                pipeline._check_card_before_upload(Path("/media/sd"), make_card())
+                is None
+            )
+
+    def test_unknown_identity_is_treated_as_same(self):
+        """容量和标识都不可用时不做误报"""
+        pipeline = make_pipeline()
+        first = CardIdentity(
+            card_id=None,
+            source="unknown",
+            reliable=False,
+            label=None,
+            total_bytes=None,
+        )
+        second = CardIdentity(
+            card_id=None,
+            source="unknown",
+            reliable=False,
+            label=None,
+            total_bytes=None,
+        )
+        assert pipeline._same_card_identity(first, second) is True
 
 
 class TestBuildPlan:

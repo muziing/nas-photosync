@@ -307,6 +307,8 @@ class TestEnglishNotifications:
             SyncStatus.NOT_CAMERA_CARD: "No camera SD card detected",
             SyncStatus.NAS_UNREACHABLE: "Cannot reach the NAS",
             SyncStatus.HOST_KEY_MISSING: "The NAS host key is missing",
+            SyncStatus.TARGET_UNWRITABLE: ("Cannot write to the NAS target directory"),
+            SyncStatus.SOURCE_CHANGED: "The source card changed during sync",
         }
         for status, text in expected.items():
             app_i18n.activate("en")

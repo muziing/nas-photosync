@@ -57,6 +57,42 @@ class CachedPhoto:
     modification_time_ns: int | None = None
 
 
+class SourceChangedError(OSError):
+    """源文件在扫描后或复制过程中发生变化"""
+
+
+class CacheResult(list[CachedPhoto]):
+    """
+    本地缓存复制结果
+
+    继承 ``list[CachedPhoto]`` 以保持旧调用方兼容，同时携带失败统计，
+    让上传阶段能把源文件变化计入最终 ``SyncResult.failed``。
+
+    Attributes:
+        source_changed: 源文件大小/mtime 在复制前后变化的数量
+        failed: 其他复制失败的数量
+    """
+
+    def __init__(
+        self,
+        photos: list[CachedPhoto] | None = None,
+        *,
+        source_changed: int = 0,
+        failed: int = 0,
+    ) -> None:
+        """
+        初始化缓存结果
+
+        Args:
+            photos: 成功复制的照片
+            source_changed: 源文件变化数量
+            failed: 其他失败数量
+        """
+        super().__init__(photos or [])
+        self.source_changed = source_changed
+        self.failed = failed
+
+
 @dataclass
 class StorageInfo:
     """存储设备信息"""
@@ -235,23 +271,24 @@ class LocalCache:
 
         return batches
 
-    def cache_photos(self, photos: list[PhotoFile]) -> list[CachedPhoto]:
+    def cache_photos(self, photos: list[PhotoFile]) -> CacheResult:
         """
         批量复制照片到本地缓存，同时计算 SHA-256 哈希
 
         在复制文件的过程中同时计算 SHA-256，避免在 SSD 上再次读取文件。
-        这样可以最小化 SSD 的读取次数，延长 SSD 寿命。
+        这样可以最小化 SSD 的读取次数，延长 SSD 寿命。复制前后都会检查
+        源文件大小和 mtime，发现源卡在同步期间变化时跳过该文件。
 
         Args:
             photos: 照片文件列表
 
         Returns:
-            缓存后的照片列表（包含 SHA-256 哈希）
+            :class:`CacheResult`：成功缓存的照片以及失败统计
         """
         if self._session_dir is None:
             raise RuntimeError("No cache session created; call create_session() first")
 
-        cached_photos: list[CachedPhoto] = []
+        result = CacheResult()
         total = len(photos)
 
         logger.info("Caching %s photos locally (computing SHA-256)...", total)
@@ -262,7 +299,12 @@ class LocalCache:
                 cached_path = self._session_dir / photo.filename
 
                 # 复制文件并同时计算 SHA-256
-                content_hash = self._copy_and_hash(photo.path, cached_path)
+                content_hash = self._copy_and_hash(
+                    photo.path,
+                    cached_path,
+                    expected_size=photo.size,
+                    expected_mtime_ns=photo.modification_time_ns,
+                )
 
                 # 创建缓存照片对象
                 cached_photo = CachedPhoto(
@@ -278,20 +320,40 @@ class LocalCache:
                     gps_datetime=photo.gps_datetime,
                     modification_time_ns=photo.modification_time_ns,
                 )
-                cached_photos.append(cached_photo)
+                result.append(cached_photo)
 
                 # 显示进度
                 if i % 100 == 0 or i == total:
                     logger.info("Cache progress: %s/%s", i, total)
 
+            except SourceChangedError as exc:
+                result.source_changed += 1
+                logger.warning(
+                    "Source file changed while caching; skipping %s: %s",
+                    photo.path,
+                    exc,
+                )
             except Exception as e:
+                result.failed += 1
                 logger.error("Failed to cache photo %s: %s", photo.path, e)
 
-        logger.info("Cache complete: %s/%s succeeded", len(cached_photos), total)
-        return cached_photos
+        logger.info(
+            "Cache complete: %s/%s succeeded, source-changed=%s, failed=%s",
+            len(result),
+            total,
+            result.source_changed,
+            result.failed,
+        )
+        return result
 
     def _copy_and_hash(
-        self, src_path: Path, dst_path: Path, chunk_size: int = 1024 * 1024
+        self,
+        src_path: Path,
+        dst_path: Path,
+        chunk_size: int = 1024 * 1024,
+        *,
+        expected_size: int | None = None,
+        expected_mtime_ns: int | None = None,
     ) -> str:
         """
         复制文件并计算 SHA-256 哈希
@@ -311,23 +373,53 @@ class LocalCache:
             src_path: 源文件路径
             dst_path: 目标文件路径
             chunk_size: 读取块大小
+            expected_size: 扫描时的源文件大小；``None`` 表示不检查
+            expected_mtime_ns: 扫描时的源文件 mtime（纳秒）；``None`` 表示
+                不检查
 
         Returns:
             源文件内容的 SHA-256 哈希字符串
 
         Raises:
+            SourceChangedError: 源文件在复制前或复制中大小/mtime 变化
             OSError: 复制、落盘或二次校验失败
         """
         part_path = dst_path.with_name(f"{dst_path.name}.part")
         digest = hashlib.sha256()
 
         try:
+            before = src_path.stat()
+            if expected_size is not None and before.st_size != expected_size:
+                raise SourceChangedError(
+                    f"Source file size changed before copy: {src_path} "
+                    f"({expected_size} -> {before.st_size})"
+                )
+            if (
+                expected_mtime_ns is not None
+                and before.st_mtime_ns != expected_mtime_ns
+            ):
+                raise SourceChangedError(
+                    f"Source file mtime changed before copy: {src_path}"
+                )
+
             with open(src_path, "rb") as src, open(part_path, "wb") as dst:
                 while chunk := src.read(chunk_size):
                     dst.write(chunk)
                     digest.update(chunk)
                 dst.flush()
                 os.fsync(dst.fileno())
+
+            try:
+                after = src_path.stat()
+            except OSError as exc:
+                raise SourceChangedError(
+                    f"Source file disappeared during copy: {src_path}"
+                ) from exc
+            if (
+                after.st_size != before.st_size
+                or after.st_mtime_ns != before.st_mtime_ns
+            ):
+                raise SourceChangedError(f"Source file changed during copy: {src_path}")
 
             content_hash = digest.hexdigest()
             copied_hash = _hash_file(part_path, chunk_size)

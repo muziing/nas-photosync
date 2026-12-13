@@ -9,10 +9,15 @@ from __future__ import annotations
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+from nas_photosync.core.photo import PhotoFile
 from nas_photosync.core.results import SyncStatus
 from nas_photosync.storage.journal import JournalItem, UploadJournal
 from nas_photosync.sync.batch import BatchStats
-from nas_photosync.sync.upload import _cleanup_previous_uploads, upload_photos
+from nas_photosync.sync.upload import (
+    _cleanup_previous_uploads,
+    _source_unchanged,
+    upload_photos,
+)
 
 
 def make_journal(tmp_path: Path) -> UploadJournal:
@@ -120,3 +125,110 @@ class TestUploadPhotosJournalDisabled:
         uploader.cleanup_stale_temp.assert_not_called()
         uploader.remove_temp_files.assert_not_called()
         assert process.call_args.kwargs["journal"] is None
+
+
+class TestSourceUnchanged:
+    """直传源文件快照检查测试"""
+
+    def test_matching_size_and_mtime_is_unchanged(self, tmp_path):
+        """大小和 mtime 一致时认为未变化"""
+        source = tmp_path / "a.JPG"
+        source.write_bytes(b"data")
+        stat = source.stat()
+        photo = PhotoFile(
+            path=source,
+            filename=source.name,
+            size=stat.st_size,
+            modification_time=stat.st_mtime,
+            modification_time_ns=stat.st_mtime_ns,
+        )
+        assert _source_unchanged(photo) is True
+
+    def test_size_change_is_detected(self, tmp_path):
+        """大小变化时认为已变化"""
+        source = tmp_path / "a.JPG"
+        source.write_bytes(b"data")
+        photo = PhotoFile(
+            path=source,
+            filename=source.name,
+            size=999,
+            modification_time=1.0,
+        )
+        assert _source_unchanged(photo) is False
+
+    def test_missing_file_is_changed(self, tmp_path):
+        """文件不存在时认为已变化"""
+        photo = PhotoFile(
+            path=tmp_path / "missing.JPG",
+            filename="missing.JPG",
+            size=4,
+            modification_time=1.0,
+        )
+        assert _source_unchanged(photo) is False
+
+    def test_mtime_change_is_detected(self, tmp_path):
+        """mtime 变化时认为已变化"""
+        source = tmp_path / "a.JPG"
+        source.write_bytes(b"data")
+        stat = source.stat()
+        photo = PhotoFile(
+            path=source,
+            filename=source.name,
+            size=stat.st_size,
+            modification_time=stat.st_mtime,
+            modification_time_ns=stat.st_mtime_ns + 1,
+        )
+        assert _source_unchanged(photo) is False
+
+
+class TestDirectUploadSourceChange:
+    """直传模式下源文件变化测试"""
+
+    def test_changed_source_is_counted_as_failure(self, tmp_path):
+        """直传前源文件变化时不进入上传并计入失败"""
+        source = tmp_path / "a.JPG"
+        source.write_bytes(b"data")
+        photo = PhotoFile(
+            path=source,
+            filename=source.name,
+            size=4,
+            modification_time=1.0,
+            modification_time_ns=1_000_000_000,
+        )
+        uploader = MagicMock()
+        uploader.test_connection.return_value = True
+        uploader.verify_mode = "size"
+        feedback = MagicMock()
+        scanner = MagicMock()
+        scanner.read_exif_from_photos.side_effect = lambda photos: photos
+
+        with (
+            patch(
+                "nas_photosync.sync.upload._source_unchanged",
+                return_value=False,
+            ),
+            patch(
+                "nas_photosync.sync.upload._process_batch",
+                return_value=BatchStats(success=0, failed=0, verified=0, size_only=0),
+            ) as process,
+        ):
+            result = upload_photos(
+                [photo],
+                uploader=uploader,
+                renamer=MagicMock(),
+                resolver=MagicMock(),
+                store=MagicMock(),
+                ledger=MagicMock(),
+                host_id="host-1",
+                scanner=scanner,
+                feedback=feedback,
+                performance={"use_local_cache": False},
+                detected_mount=None,
+                journal_dir=None,
+            )
+
+        assert result.status is SyncStatus.UPLOAD_FAILED
+        assert result.failed == 1
+        assert "source file" in result.detail
+        assert process.call_args.args[0] == []
+        feedback.play_failure.assert_called_once()

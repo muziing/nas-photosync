@@ -24,7 +24,7 @@ from nas_photosync.remote.uploader import UploadResult
 from nas_photosync.storage.ledger_store import LedgerStore
 from nas_photosync.storage.manifest import CardRecord, ManifestEntry, ManifestStore
 from nas_photosync.sync.batch import BatchStats
-from nas_photosync.sync.cache import CachedPhoto
+from nas_photosync.sync.cache import CachedPhoto, CacheResult
 from nas_photosync.sync.fastskip import normalize_relpath
 
 
@@ -33,8 +33,10 @@ def h(value: str) -> str:
 
 
 def make_photo(tmp_path, value: str = "a") -> PhotoFile:
+    path = tmp_path / f"{value}.JPG"
+    path.write_bytes(b"x" * 100)
     return PhotoFile(
-        path=tmp_path / f"{value}.JPG",
+        path=path,
         filename=f"{value}.JPG",
         size=100,
         modification_time=1000.0,
@@ -105,6 +107,7 @@ class TestRun:
             patch.multiple(
                 "nas_photosync.app.runtime.NASUploader",
                 test_connection=MagicMock(return_value=True),
+                check_target_writable=MagicMock(return_value="writable"),
                 cleanup_stale_temp=MagicMock(return_value=0),
                 remove_temp_files=MagicMock(return_value=0),
             ),
@@ -701,6 +704,7 @@ def _enter_common_patches(stack: ExitStack, config: Config) -> None:
         patch.multiple(
             "nas_photosync.app.runtime.NASUploader",
             test_connection=MagicMock(return_value=True),
+            check_target_writable=MagicMock(return_value="writable"),
             cleanup_stale_temp=MagicMock(return_value=0),
             remove_temp_files=MagicMock(return_value=0),
         )
@@ -1172,7 +1176,7 @@ class TestRunResults:
         cache = MagicMock()
         cache.check_storage.return_value = MagicMock(available_gb=10.0, is_ssd=True)
         cache.calculate_batches.return_value = [[photo]]
-        cache.cache_photos.return_value = [cached]
+        cache.cache_photos.return_value = CacheResult([cached])
         cache.session_dir = tmp_path / "session"
 
         mock_config._config["performance"]["use_local_cache"] = True
