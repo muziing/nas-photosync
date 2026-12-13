@@ -12,8 +12,8 @@ from unittest.mock import patch
 
 import pytest
 
-import nas_photosync.remote as remote_module
-from nas_photosync.remote import LocalBackend, SSHConfig
+import nas_photosync.target as remote_module
+from nas_photosync.target import LocalBackend, SSHConfig
 
 
 class TestSSHConfig:

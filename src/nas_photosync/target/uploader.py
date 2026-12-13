@@ -23,7 +23,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from nas_photosync.core.photo import PhotoFile
-from nas_photosync.remote import TEMP_DIR_NAME, SSHConfig
+from nas_photosync.target import TEMP_DIR_NAME, SSHConfig
 
 logger = logging.getLogger(__name__)
 

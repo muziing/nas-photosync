@@ -194,14 +194,14 @@ src/nas_photosync/
 │   ├── notify.py               # 桌面通知后端
 │   ├── feedback.py             # 声音与通知组合门面
 │   ├── locking.py              # 跨平台操作锁
-│   ├── disk.py                 # SSD/介质类型检测
-│   ├── cardid.py               # 卡片稳定标识
-│   └── mounts.py               # 候选挂载点枚举
+│   └── disk.py                 # SSD/介质类型检测
 │
-├── device/                     # 相机卡与设备生命周期
+├── source/                     # 相机卡与源设备生命周期
 │   ├── cardcheck.py            # DCF/JPG/RAW/EXIF 识别
 │   ├── detector.py             # 挂载、卸载、挂载点查找
-│   └── lifecycle.py            # udev 挂载点重试、按策略卸载
+│   ├── lifecycle.py            # udev 挂载点重试、按策略卸载
+│   ├── cardid.py               # 卡片稳定标识
+│   └── mounts.py               # 候选挂载点枚举
 │
 ├── media/                      # 照片内容与元数据
 │   ├── exif.py                 # EXIF 时间/型号/GPS 解析
@@ -219,7 +219,7 @@ src/nas_photosync/
 ├── ledger/                     # NAS 只追加账本
 │   └── client.py               # LedgerClient / 账本路径
 │
-├── remote/                     # 远程传输
+├── target/                     # 目标端传输
 │   ├── __init__.py             # RemoteBackend / SSHConfig / SSHBackend
 │   └── uploader.py             # NASUploader
 │
@@ -249,11 +249,11 @@ core
   ↑
 platforms → core
 storage   → core
-remote    → core
+target    → core
 media     → core
-device    → media
-ledger    → core, remote, storage
-sync      → core, platforms, media, device, storage, remote, ledger
+source    → media
+ledger    → core, target, storage
+sync      → core, platforms, media, source, storage, target, ledger
 app       → 以上全部（组合根）
 cli       → app, core
 ```
@@ -262,10 +262,10 @@ cli       → app, core
 
 - `core/` 不导入任何 `nas_photosync.*` 模块。
 - `storage/` 不导入 `ledger/`、`sync/`、`cli/`。
-- `media/` 不导入 `device/`；扩展名常量统一放在 `media/formats.py`。
-- `remote/`、`ledger/` 不导入 `media/`；共享模型放在 `core/photo.py`。
+- `media/` 不导入 `source/`；扩展名常量统一放在 `media/formats.py`。
+- `target/`、`ledger/` 不导入 `media/`；共享模型放在 `core/photo.py`。
 - `sync/` 不导入 `app/`；`watch` 编排属于 `app/watch.py`。
-- `device/` 不导入 `app/`；卸载策略由调用方以字符串传入。
+- `source/` 不导入 `app/`；卸载策略由调用方以字符串传入。
 - `cli/` 只依赖 `app/` 与 `core/`；设备、账本、平台服务通过
   `app/services.py` 访问。
 - `sync/pipeline.py` 不创建配置、不初始化日志、不装配真实组件。
@@ -526,7 +526,7 @@ nasphotosync / python -m nas_photosync
 
 ### 8.1 相机卡识别
 
-`device/cardcheck.py` 使用内容识别，不依赖读卡器型号：
+`source/cardcheck.py` 使用内容识别，不依赖读卡器型号：
 
 - 硬门槛：根目录有 `DCIM`，且存在 DCF 子目录（3 位数字 + 5 位字符）；
 - 媒体文件：JPG + RAW 扩展名集合；
@@ -550,7 +550,7 @@ nasphotosync / python -m nas_photosync
 
 ### 8.2 挂载点与卷枚举
 
-- Linux：`platforms/mounts.py` 枚举真实挂载卷，失败时回退到
+- Linux：`source/mounts.py` 枚举真实挂载卷，失败时回退到
   `/media/<user>`、`/run/media/<user>`、`/mnt` 的直接子目录。
 - Windows：通过 `ctypes` 枚举盘符，结合 `GetDriveTypeW` 与 BusType 判断
   可移动盘/SD/MMC。
@@ -602,12 +602,12 @@ tests/
 ├── app/
 ├── cli/
 ├── core/
-├── device/
+├── source/
 ├── integration/
 ├── ledger/
 ├── media/
 ├── platforms/
-├── remote/
+├── target/
 ├── storage/
 └── sync/
 ```

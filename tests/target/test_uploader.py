@@ -7,11 +7,11 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-import nas_photosync.remote as remote_module
-import nas_photosync.remote.uploader as uploader_module
+import nas_photosync.target as remote_module
+import nas_photosync.target.uploader as uploader_module
 from nas_photosync.media.scanner import PhotoFile
-from nas_photosync.remote import SSHConfig
-from nas_photosync.remote.uploader import NASUploader
+from nas_photosync.target import SSHConfig
+from nas_photosync.target.uploader import NASUploader
 
 
 def ok_result(stdout: str = "NEW", stderr: str = "") -> MagicMock:

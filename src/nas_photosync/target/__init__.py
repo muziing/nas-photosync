@@ -1,12 +1,12 @@
 """
-远程后端模块
+目标后端模块
 
-为账本同步和照片上传提供统一的远程访问抽象：
+为账本同步和照片上传提供统一的目标访问抽象：
 
 - ``SSHBackend``：通过 SSH/SFTP 访问 NAS
-- ``LocalBackend``：把本地目录当作远程根，供测试使用
+- ``LocalBackend``：把本地目录当作目标根，供测试使用
 
-所有远程路径都使用 POSIX 风格字符串。
+所有目标路径都使用 POSIX 风格字符串。
 """
 
 from __future__ import annotations

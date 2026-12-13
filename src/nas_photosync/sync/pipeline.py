@@ -18,21 +18,15 @@ from typing import Any, Protocol
 
 from nas_photosync.core.photo import PhotoFile
 from nas_photosync.core.results import SyncResult, SyncStatus
-from nas_photosync.device.detector import SDCardDetector
-from nas_photosync.device.lifecycle import (
-    _maybe_eject_card,
-)
 from nas_photosync.ledger.client import LedgerClient, LedgerPaths
 from nas_photosync.media.renamer import PhotoRenamer
 from nas_photosync.media.scanner import PhotoScanner
 from nas_photosync.media.timezone import TimezoneResolver
-from nas_photosync.platforms.cardid import CardIdentity
 from nas_photosync.platforms.feedback import Feedback
-from nas_photosync.remote import SSHConfig
-from nas_photosync.remote.uploader import (
-    TARGET_UNWRITABLE,
-    TARGET_WRITABLE,
-    NASUploader,
+from nas_photosync.source.cardid import CardIdentity
+from nas_photosync.source.detector import SDCardDetector
+from nas_photosync.source.lifecycle import (
+    _maybe_eject_card,
 )
 from nas_photosync.storage.ledger_store import LedgerStore, ProcessedMetadata
 from nas_photosync.storage.manifest import ManifestStore
@@ -42,6 +36,12 @@ from nas_photosync.sync.hashing import hash_candidates
 from nas_photosync.sync.staging import StagingDeps, stage_and_upload
 from nas_photosync.sync.upload import upload_direct
 from nas_photosync.sync.verify import verify_samples
+from nas_photosync.target import SSHConfig
+from nas_photosync.target.uploader import (
+    TARGET_UNWRITABLE,
+    TARGET_WRITABLE,
+    NASUploader,
+)
 
 logger = logging.getLogger(__name__)
 

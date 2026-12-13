@@ -8,13 +8,13 @@ from pathlib import Path
 
 from nas_photosync.app.config import Config
 from nas_photosync.app.runtime import Runtime, build_notifier, build_runtime
-from nas_photosync.device.detector import SDCardDetector
 from nas_photosync.ledger.client import LedgerClient
 from nas_photosync.platforms.feedback import Feedback
 from nas_photosync.platforms.notify import DesktopNotifier
-from nas_photosync.remote import SSHBackend
-from nas_photosync.remote.uploader import NASUploader
+from nas_photosync.source.detector import SDCardDetector
 from nas_photosync.storage.ledger_store import LedgerStore
+from nas_photosync.target import SSHBackend
+from nas_photosync.target.uploader import NASUploader
 
 
 def make_config(tmp_path: Path) -> Config:

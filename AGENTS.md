@@ -115,11 +115,11 @@ src/nas_photosync/
 ├── app/             组合根：配置、日志、运行时装配、run/watch 入口
 ├── cli/             参数解析、命令分发、输出、锁装饰器
 ├── core/            无 I/O 模型与常量（PhotoFile、事件、结果、退出码）
-├── device/          相机卡识别、挂载点查找、卸载生命周期
+├── source/          相机卡识别、挂载点查找、卸载生命周期
 ├── ledger/          NAS 账本客户端
 ├── media/           EXIF、扫描、哈希、时区、重命名
-├── platforms/       操作系统差异（挂载、锁、声音、通知、会话、磁盘）
-├── remote/          SSH/SFTP 后端与上传器
+├── platforms/       操作系统差异（锁、声音、通知、会话、磁盘）
+├── target/          SSH/SFTP 后端与上传器（目标端抽象）
 ├── storage/         本地 SQLite、账本缓存、卡片清单
 └── sync/            同步流水线与各阶段
 ```
@@ -131,11 +131,11 @@ core
   ↑
 platforms → core
 storage   → core
-remote    → core
+target    → core
 media     → core
-device    → media
-ledger    → core, remote, storage
-sync      → core, platforms, media, device, storage, remote, ledger
+source    → media
+ledger    → core, target, storage
+sync      → core, platforms, media, source, storage, target, ledger
 app       → 以上全部（组合根）
 cli       → app, core
 ```
@@ -144,17 +144,17 @@ cli       → app, core
 
 - `core/` 不导入任何 `nas_photosync.*`；
 - `sync/` 不导入 `app/`；
-- `cli/` 只依赖 `app/` 和 `core/`，不直接依赖 `device/`、`ledger/`、
+- `cli/` 只依赖 `app/` 和 `core/`，不直接依赖 `source/`、`ledger/`、
   `platforms/`、`sync/`；
-- `media/` 不导入 `device/`；
-- `remote/`、`ledger/` 不导入 `media/`；
+- `media/` 不导入 `source/`；
+- `target/`、`ledger/` 不导入 `media/`；
 - 只有 `app/runtime.py` 可以同时依赖所有组件并装配真实实现；
 - `sync/pipeline.py` 不创建配置、不初始化日志、不装配真实组件；
 - 包级不得有循环依赖。`tests/test_architecture.py` 会检查依赖方向和无环。
 
 新增平台差异时：
 
-- 放到 `platforms/`（或已有的 `platforms/mounts.py`、`cardid.py`）；
+- 放到 `platforms/`（或已有的 `source/mounts.py`、`cardid.py`）；
 - 不要在 `sync/` 里直接判断 `sys.platform`；
 - 不要在业务层直接 import `fcntl` / `msvcrt`，锁差异放 `platforms/locking.py`；
 - 测试用依赖注入和 monkeypatch，避免真实硬件、真实 NAS。
@@ -276,8 +276,8 @@ uv run pytest tests/integration/test_scripts.py -q
 
 ### 7.3 修改平台行为
 
-- Linux udev / systemd / 挂载：同时检查 `scripts/`、`platforms/mounts.py`、
-  `device/` 和 `docs/user/install-linux-*.md`；
+- Linux udev / systemd / 挂载：同时检查 `scripts/`、`source/mounts.py`、
+  `source/` 和 `docs/user/install-linux-*.md`；
 - Windows 行为：检查 `platforms/` 分支、`docs/user/install-windows.md` 和
   `docs/dev/test-plans/windows-test-plan.md`；
 - 修改部署脚本后运行 `tests/integration/test_scripts.py`，确保 shellcheck、

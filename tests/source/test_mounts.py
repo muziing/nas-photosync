@@ -13,9 +13,9 @@ from unittest.mock import MagicMock
 
 import pytest
 
-import nas_photosync.platforms.mounts as mounts
+import nas_photosync.source.mounts as mounts
 from nas_photosync.app.config import Config
-from nas_photosync.platforms.mounts import list_candidate_mounts
+from nas_photosync.source.mounts import list_candidate_mounts
 
 
 @pytest.fixture

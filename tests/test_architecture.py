@@ -42,13 +42,15 @@ def _package_imports() -> dict[str, set[str]]:
 
 
 def test_no_upward_package_imports() -> None:
-    """同步、设备与媒体层不能反向依赖上层包"""
+    """同步、源设备与媒体层不能反向依赖上层包"""
     graph = _package_imports()
 
     assert "app" not in graph["sync"]
-    assert "app" not in graph["device"]
-    assert "device" not in graph["media"]
-    assert "media" not in graph["remote"]
+    assert "app" not in graph["source"]
+    assert "source" not in graph["media"]
+    assert "media" not in graph["target"]
+    assert "source" not in graph["target"]
+    assert "target" not in graph["source"]
     assert "media" not in graph["ledger"]
     assert graph["cli"] <= {"app", "core"}
 

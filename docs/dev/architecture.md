@@ -86,14 +86,14 @@ src/nas_photosync/
 │   ├── feedback.py             # 声音与通知组合门面
 │   ├── locking.py              # 操作锁（接收锁文件 Path）
 │   ├── fs.py                   # 文件/目录 fsync 与原子替换
-│   ├── disk.py                 # SSD/介质类型检测
-│   ├── cardid.py               # 卡片稳定标识
-│   └── mounts.py               # 候选挂载点枚举
+│   └── disk.py                 # SSD/介质类型检测
 │
-├── device/                     # 相机卡与设备生命周期
+├── source/                     # 相机卡与源设备生命周期
 │   ├── cardcheck.py            # CardVerdict / inspect_card / 识别策略
 │   ├── detector.py             # 挂载、卸载、挂载点查找
-│   └── lifecycle.py            # udev 挂载点重试、按策略卸载
+│   ├── lifecycle.py            # udev 挂载点重试、按策略卸载
+│   ├── cardid.py               # 卡片稳定标识
+│   └── mounts.py               # 候选挂载点枚举
 │
 ├── media/                      # 照片内容与元数据
 │   ├── exif.py                 # 统一 EXIF 时间/型号/GPS 解析
@@ -111,7 +111,7 @@ src/nas_photosync/
 ├── ledger/                     # NAS 只追加账本
 │   └── client.py               # LedgerClient / 账本路径
 │
-├── remote/                     # 远程传输
+├── target/                     # 目标端传输
 │   ├── __init__.py             # RemoteBackend / SSHConfig / SSHBackend / LocalBackend
 │   └── uploader.py             # NASUploader（SSHConfig、不覆盖改名、上传后校验）
 │
@@ -143,11 +143,11 @@ core
   ↑
 platforms → core
 storage   → core
-remote    → core
+target    → core
 media     → core
-device    → media
-ledger    → core, remote, storage
-sync      → core, platforms, media, device, storage, remote, ledger
+source    → media
+ledger    → core, target, storage
+sync      → core, platforms, media, source, storage, target, ledger
 app       → 以上全部（组合根）
 cli       → app, core
 ```
@@ -156,10 +156,10 @@ cli       → app, core
 
 - `core/` 不导入任何 `nas_photosync.*` 模块。
 - `storage/` 不导入 `ledger/`、`sync/`、`cli/`。
-- `media/` 不导入 `device/`；设备识别通过 `media/exif.py`、`media/paths.py`
+- `media/` 不导入 `source/`；设备识别通过 `media/exif.py`、`media/paths.py`
   使用媒体能力。
-- `remote/`、`ledger/` 不导入 `media/`；共享模型放在 `core/photo.py`。
-- `cli/` 只依赖 `app/` 与 `core/`，不直接依赖 `device/`、`ledger/`、
+- `target/`、`ledger/` 不导入 `media/`；共享模型放在 `core/photo.py`。
+- `cli/` 只依赖 `app/` 与 `core/`，不直接依赖 `source/`、`ledger/`、
   `platforms/` 或 `sync/`。
 - `sync/pipeline.py` 不创建配置、不初始化日志、不装配真实组件；这些由
   `app/runner.py` 与 `app/runtime.py` 完成。
@@ -177,23 +177,23 @@ cli       → app, core
 | `platforms` | `core` | 无 |
 | `storage` | `core` | 无 |
 | `media` | `core` | 扩展名常量集中在 `media/formats.py`，`PhotoFile` 在 `core` |
-| `device` | `media` | 无反向依赖；未直接使用 `platforms`，不影响分层 |
-| `remote` | `core` | 使用 `core/photo.PhotoFile`，不再依赖 `media` |
-| `ledger` | `core`、`remote`、`storage` | 导入编排已移到 `sync/import_nas.py` |
-| `sync` | `core`、`device`、`ledger`、`media`、`platforms`、`remote`、`storage` | 符合目标，不依赖 `app` |
+| `source` | `media` | 无反向依赖；未直接使用 `platforms`，不影响分层 |
+| `target` | `core` | 使用 `core/photo.PhotoFile`，不再依赖 `media` |
+| `ledger` | `core`、`target`、`storage` | 导入编排已移到 `sync/import_nas.py` |
+| `sync` | `core`、`source`、`ledger`、`media`、`platforms`、`target`、`storage` | 符合目标，不依赖 `app` |
 | `app` | 以上全部 | 组合根，符合目标 |
 | `cli` | `app`、`core` | 通过 `app/services.py` 访问锁、挂载点、诊断与导入服务 |
 
 包级环检查：**当前无包级循环依赖，也没有反向跨层导入**。2026-12-11 已完成：
 
 - `app ↔ sync`：`watch` 编排上移到 `app/watch.py`，`sync` 不再引用 `app`；
-- `app ↔ device`：`device.lifecycle` 改为接收卸载策略字符串，不再引用
+- `app ↔ source`：`source.lifecycle` 改为接收卸载策略字符串，不再引用
   `app.config`；
-- `device ↔ media`：扩展名常量集中到 `media/formats.py`，`media` 不再引用
-  `device`；
-- `remote/ledger → media`：`PhotoFile` 移到 `core`，NAS 导入编排移到
+- `source ↔ media`：扩展名常量集中到 `media/formats.py`，`media` 不再引用
+  `source`；
+- `target/ledger → media`：`PhotoFile` 移到 `core`，NAS 导入编排移到
   `sync/import_nas.py`；
-- `cli → device/ledger/platforms/sync`：统一改走 `app/services.py` 门面。
+- `cli → source/ledger/platforms/sync`：统一改走 `app/services.py` 门面。
 
 大文件也已拆分：`pipeline.py` 约 409 行、`config.py` 约 396 行，阶段逻辑
 分别位于 `sync/verify.py`、`sync/staging.py`、`sync/hashing.py`、`sync/upload.py`，
@@ -261,7 +261,7 @@ _upload
 
 ### 4.5 平台模块边界
 
-`platforms/mounts.py` 与 `platforms/cardid.py` 仍在一个文件内包含 Linux/Windows
+`source/mounts.py` 与 `source/cardid.py` 仍在一个文件内包含 Linux/Windows
 分支。当前两处逻辑规模有限、共享常量与辅助函数，继续拆分带来的测试 patch
 成本高于收益，因此保留为单一平台适配模块；`platforms/disk.py` 已独立。
 
@@ -296,12 +296,12 @@ tests/
 ├── app/
 ├── cli/
 ├── core/
-├── device/
+├── source/
 ├── integration/
 ├── ledger/
 ├── media/
 ├── platforms/
-├── remote/
+├── target/
 ├── storage/
 └── sync/
 ```

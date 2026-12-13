@@ -1,7 +1,7 @@
 """
 SD卡检测模块测试
 
-识别核心位于 nas_photosync.device.cardcheck，本文件同时覆盖对外 API
+识别核心位于 nas_photosync.source.cardcheck，本文件同时覆盖对外 API
 SDCardDetector.detect_camera_sd_card 和挂载/卸载逻辑。
 """
 
@@ -10,10 +10,10 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-import nas_photosync.device.cardcheck as cardcheck
-import nas_photosync.device.detector as detector_module
-from nas_photosync.device.cardcheck import ExifInfo, clear_cache
-from nas_photosync.device.detector import SDCardDetector
+import nas_photosync.source.cardcheck as cardcheck
+import nas_photosync.source.detector as detector_module
+from nas_photosync.source.cardcheck import ExifInfo, clear_cache
+from nas_photosync.source.detector import SDCardDetector
 
 
 @pytest.fixture(autouse=True)

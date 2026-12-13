@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
-import nas_photosync.device.cardcheck as cardcheck
-from nas_photosync.device.cardcheck import (
+import nas_photosync.source.cardcheck as cardcheck
+from nas_photosync.source.cardcheck import (
     _CACHE_MAX_ENTRIES,
     _VERDICT_CACHE,
     CardVerdict,

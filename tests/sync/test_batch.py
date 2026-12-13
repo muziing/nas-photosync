@@ -14,7 +14,6 @@ import pytest
 from nas_photosync.core.events import EVENT_UPLOADED
 from nas_photosync.ledger.client import LedgerPushError
 from nas_photosync.media.scanner import PhotoFile
-from nas_photosync.remote.uploader import UploadResult
 from nas_photosync.storage.journal import UploadJournal
 from nas_photosync.storage.ledger_store import LedgerStore
 from nas_photosync.sync.batch import (
@@ -23,6 +22,7 @@ from nas_photosync.sync.batch import (
     _process_batch,
     select_new_photos,
 )
+from nas_photosync.target.uploader import UploadResult
 
 
 def h(value: str) -> str:

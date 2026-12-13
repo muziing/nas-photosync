@@ -20,11 +20,11 @@ from nas_photosync.media.renamer import PhotoRenamer
 from nas_photosync.media.scanner import PhotoScanner
 from nas_photosync.media.timezone import TimezoneResolver
 from nas_photosync.platforms.feedback import Feedback
-from nas_photosync.remote.uploader import NASUploader
 from nas_photosync.storage.journal import UploadJournal
 from nas_photosync.storage.ledger_store import LedgerStore
 from nas_photosync.sync.batch import _process_batch
 from nas_photosync.sync.outcome import upload_result
+from nas_photosync.target.uploader import NASUploader
 
 logger = logging.getLogger(__name__)
 

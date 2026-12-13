@@ -204,6 +204,6 @@ MEDIA_EXTENSIONS = JPG_EXTENSIONS | RAW_EXTENSIONS | HEIF_EXTENSIONS
 
 - 扩展名常量：`src/nas_photosync/media/formats.py`
 - 扫描：`src/nas_photosync/media/scanner.py`
-- 卡识别：`src/nas_photosync/device/cardcheck.py`
+- 卡识别：`src/nas_photosync/source/cardcheck.py`
 - 账本事件：`src/nas_photosync/core/events.py`
-- 上传：`src/nas_photosync/sync/upload.py`、`remote/uploader.py`
+- 上传：`src/nas_photosync/sync/upload.py`、`target/uploader.py`

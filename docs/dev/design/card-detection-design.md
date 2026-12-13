@@ -25,9 +25,9 @@
 
 > **实现记录（2026-12-08，路径已按当前包结构更新）**
 >
-> - 已新增 `src/nas_photosync/device/cardcheck.py`，实现 DCF/JPG/RAW/EXIF 识别；
-> - `device/detector.py`、`media/scanner.py`、`app/config.py`、
->   `platforms/mounts.py`、`app/runner.py`、`app/watch.py`、`cli/`
+> - 已新增 `src/nas_photosync/source/cardcheck.py`，实现 DCF/JPG/RAW/EXIF 识别；
+> - `source/detector.py`、`media/scanner.py`、`app/config.py`、
+>   `source/mounts.py`、`app/runner.py`、`app/watch.py`、`cli/`
 >   已完成对应改造；
 > - Linux 内置 mmc 读卡器已用当前 Nikon 卡验证：strict 通过，扫描 559 张 JPG；
 > - 普通 U 盘、空 `DCIM`、只有 `notes.txt` 的 DCF 目录已在单元测试中验证拒绝；
@@ -1648,10 +1648,10 @@ USB udev：ID_BUS=usb, ID_FS_TYPE=exfat
 
 | 当前路径 | 职责 |
 |---|---|
-| `src/nas_photosync/device/detector.py` | 识别入口；调用 DCF/EXIF 分类器 |
-| `src/nas_photosync/device/cardcheck.py` | DCF 结构、JPG/RAW 扩展名、EXIF 判定 |
+| `src/nas_photosync/source/detector.py` | 识别入口；调用 DCF/EXIF 分类器 |
+| `src/nas_photosync/source/cardcheck.py` | DCF 结构、JPG/RAW 扩展名、EXIF 判定 |
 | `src/nas_photosync/media/scanner.py` | DCIM 扫描、JPG+RAW、大小写不敏感 |
-| `src/nas_photosync/platforms/mounts.py` | 卷枚举，Linux/Windows 平台分支 |
+| `src/nas_photosync/source/mounts.py` | 卷枚举，Linux/Windows 平台分支 |
 | `src/nas_photosync/app/config.py` | 配置默认值、`storage.eject_after_sync` 等校验 |
 | `src/nas_photosync/sync/pipeline.py` | 本地识别提前、非相机卡静默处理 |
 | `src/nas_photosync/app/watch.py` | balanced 识别、缓存、U 盘忽略、单卡处理 |

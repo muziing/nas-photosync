@@ -16,10 +16,10 @@ from nas_photosync.cli import main
 from nas_photosync.cli.commands.maintenance import cmd_reconcile
 from nas_photosync.cli.decorators import _locked
 from nas_photosync.cli.output import _verdict_payload
-from nas_photosync.device.cardcheck import CardVerdict
 from nas_photosync.media.exif import ExifInfo
-from nas_photosync.platforms.cardid import CardIdentity
 from nas_photosync.platforms.locking import operation_lock
+from nas_photosync.source.cardcheck import CardVerdict
+from nas_photosync.source.cardid import CardIdentity
 
 
 def make_config(tmp_path: Path) -> Config:

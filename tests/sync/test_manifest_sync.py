@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from nas_photosync.media.scanner import PhotoFile
-from nas_photosync.platforms.cardid import CardIdentity
+from nas_photosync.source.cardid import CardIdentity
 from nas_photosync.storage.manifest import CardRecord, ManifestEntry
 from nas_photosync.sync.fastskip import FastSkipPlan, TrustedMatch
 from nas_photosync.sync.manifest_sync import (

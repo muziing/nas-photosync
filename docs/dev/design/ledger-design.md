@@ -153,7 +153,7 @@ NAS PhotoSync 因此把三者拆开：
               ▼                    ▼                    ▼
       ┌──────────────┐    ┌──────────────┐    ┌──────────────┐
       │ 扫描与元数据 │    │ 照片上传     │    │ 账本客户端   │
-      │ device/      │    │ remote/      │    │ ledger/      │
+      │ source/      │    │ target/      │    │ ledger/      │
       │ media/       │    │ sync/cache.py│    │ core/events  │
       │              │    │              │    │ storage/     │
       └──────┬───────┘    └──────┬───────┘    └──────┬───────┘
@@ -170,16 +170,16 @@ NAS PhotoSync 因此把三者拆开：
 | `app/runner.py` + `sync/pipeline.py` | 同步主流程：解析挂载点、拉账本、扫描、筛选、上传、写事件、卸载和提示音 |
 | `cli/` | 命令行解析、命令分发和输出 |
 | `platforms/locking.py` | 跨平台操作锁，串行化同步和维护命令 |
-| `device/cardcheck.py` + `device/detector.py` | 相机卡识别、挂载点查找、挂载/卸载 |
+| `source/cardcheck.py` + `source/detector.py` | 相机卡识别、挂载点查找、挂载/卸载 |
 | `media/scanner.py` | 扫描照片、计算 SHA-256、读取 EXIF |
 | `media/timezone.py` | 根据 GPS 或同一天照片推断时区；坐标只在内存中使用 |
 | `media/renamer.py` | 根据拍摄时间生成确定性的远程文件名 |
-| `remote/uploader.py` | 通过 SFTP 批量上传，使用临时文件 + 改名保证幂等 |
+| `target/uploader.py` | 通过 SFTP 批量上传，使用临时文件 + 改名保证幂等 |
 | `sync/cache.py` | 可选的本地 SSD 缓存和分批处理 |
 | `core/events.py` | 账本事件模型、字段校验、JSON 序列化 |
 | `ledger/client.py` | 段拉取、推送、outbox 重试、本地镜像、从 NAS 导入 |
 | `storage/ledger_store.py` | `LedgerStore`：可删除重建的 SQLite 缓存 |
-| `remote/__init__.py` | `SSHBackend`、`SSHConfig` 和测试用 `LocalBackend` |
+| `target/__init__.py` | `SSHBackend`、`SSHConfig` 和测试用 `LocalBackend` |
 | `app/runtime.py` | 根据配置组装账本、缓存、上传器等运行时组件 |
 | `platforms/feedback.py` | 成功/失败提示音与桌面通知 |
 
