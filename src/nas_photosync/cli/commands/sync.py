@@ -20,8 +20,22 @@ from nas_photosync.app.services import (
 from nas_photosync.app.watch import watch_once
 from nas_photosync.cli.context import get_config
 from nas_photosync.cli.output import _verdict_payload
+from nas_photosync.core.i18n import tr
 
 logger = logging.getLogger(__name__)
+
+
+def _verdict_label(is_camera: bool) -> str:
+    """
+    把识别结果转换为可翻译的标签
+
+    Args:
+        is_camera: 该策略是否把卷识别为相机卡
+
+    Returns:
+        已本地化的“接受/拒绝”文案
+    """
+    return tr("accepted") if is_camera else tr("rejected")
 
 
 def cmd_sync(args: argparse.Namespace) -> int:
@@ -89,7 +103,7 @@ def cmd_watch(args: argparse.Namespace) -> int:
         config = get_config(args)
         setup_logging(config)
     except Exception as exc:
-        print(f"错误: 加载配置失败: {exc}")
+        print(tr("Error: failed to load configuration: %(error)s", error=exc))
         return 2
 
     mount_point = Path(args.mount_point).expanduser() if args.mount_point else None
@@ -115,19 +129,19 @@ def cmd_inspect(args: argparse.Namespace) -> int:
         # 保留配置加载校验：配置损坏时应返回 2，而不是继续诊断
         get_config(args)
     except Exception as exc:
-        print(f"错误: 加载配置失败: {exc}")
+        print(tr("Error: failed to load configuration: %(error)s", error=exc))
         return 2
 
     if args.path:
         path = Path(args.path).expanduser()
         if not path.exists():
-            print(f"错误: 路径不存在: {path}")
+            print(tr("Error: path does not exist: %(path)s", path=path))
             return 2
         paths = [path]
     else:
         paths = list_candidate_mounts()
         if not paths:
-            print("没有找到候选卷")
+            print(tr("No candidate volumes found"))
             return 1
 
     payloads: list[dict[str, Any]] = []
@@ -147,11 +161,18 @@ def cmd_inspect(args: argparse.Namespace) -> int:
 
         if not args.json:
             exif = balanced.get("exif") or {}
-            print(f"卷: {path}")
-            print(f"  DCIM: {'是' if balanced['has_dcim'] else '否'}")
-            print(f"  DCF 目录: {', '.join(balanced['dcf_dirs']) or '-'}")
+            print(tr("Volume: %(path)s", path=path))
+            has_dcim = tr("yes") if balanced["has_dcim"] else tr("no")
+            print(tr("  DCIM: %(value)s", value=has_dcim))
             print(
-                "  媒体文件: {total} (jpg={jpg}, raw={raw})".format(
+                tr(
+                    "  DCF directories: %(dirs)s",
+                    dirs=", ".join(balanced["dcf_dirs"]) or "-",
+                )
+            )
+            print(
+                tr(
+                    "  Media files: %(total)d (jpg=%(jpg)d, raw=%(raw)d)",
                     total=balanced["media_total"],
                     jpg=balanced["jpg_count"],
                     raw=balanced["raw_count"],
@@ -165,15 +186,22 @@ def cmd_inspect(args: argparse.Namespace) -> int:
                 )
             )
             print(
-                "  判定: strict={strict} balanced={balanced} manual={manual}".format(
-                    strict="接受" if strict["is_camera"] else "拒绝",
-                    balanced="接受" if balanced["is_camera"] else "拒绝",
-                    manual="接受" if manual["is_camera"] else "拒绝",
+                tr(
+                    "  Verdict: strict=%(strict)s balanced=%(balanced)s "
+                    "manual=%(manual)s",
+                    strict=_verdict_label(bool(strict["is_camera"])),
+                    balanced=_verdict_label(bool(balanced["is_camera"])),
+                    manual=_verdict_label(bool(manual["is_camera"])),
                 )
             )
-            print(f"  原因: {balanced['reason']}")
+            print(tr("  Reason: %(reason)s", reason=balanced["reason"]))
             if args.verbose:
-                print(f"  卡片标识: {balanced['card_id'] or '-'}")
+                print(
+                    tr(
+                        "  Card ID: %(card_id)s",
+                        card_id=balanced["card_id"] or "-",
+                    )
+                )
             print()
 
     if args.json:

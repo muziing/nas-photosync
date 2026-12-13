@@ -27,6 +27,7 @@ from typing import cast
 from nas_photosync.app.config import Config
 from nas_photosync.app.runner import run
 from nas_photosync.app.runtime import build_notifier
+from nas_photosync.core.i18n import tr
 from nas_photosync.core.results import SyncResult
 from nas_photosync.device.detector import SDCardDetector
 from nas_photosync.platforms.locking import LockBusyError, operation_lock
@@ -58,7 +59,7 @@ def _notify_watch_issue(
         urgency: 紧急度
     """
     notification = Notification(
-        title=f"NAS PhotoSync：{title}",
+        title=tr("NAS PhotoSync: %(title)s", title=title),
         body=body,
         urgency=urgency,
     )
@@ -358,7 +359,7 @@ def watch_once(
         _notify_watch_issue(
             config,
             notify_func,
-            "watch 配置错误",
+            tr("watch configuration error"),
             str(exc),
         )
         return 2
@@ -371,8 +372,11 @@ def watch_once(
         _notify_watch_issue(
             config,
             notify_func,
-            "watch 参数错误",
-            f"轮询间隔必须大于 0，当前值: {poll_interval:g}",
+            tr("watch argument error"),
+            tr(
+                "Poll interval must be greater than 0, current value: %(value)g",
+                value=poll_interval,
+            ),
         )
         return 2
     if wait_timeout < 0:
@@ -380,16 +384,20 @@ def watch_once(
         _notify_watch_issue(
             config,
             notify_func,
-            "watch 参数错误",
-            f"等待超时必须大于等于 0，当前值: {wait_timeout:g}",
+            tr("watch argument error"),
+            tr(
+                "Wait timeout must be greater than or equal to 0, "
+                "current value: %(value)g",
+                value=wait_timeout,
+            ),
         )
         return 2
     if not _apply_eject_override(config, eject):
         _notify_watch_issue(
             config,
             notify_func,
-            "watch 参数错误",
-            "卸载参数无效，请检查 --no-eject 等参数。",
+            tr("watch argument error"),
+            tr("Invalid eject option; check --no-eject and related arguments."),
         )
         return 2
 
@@ -397,8 +405,11 @@ def watch_once(
         _notify_watch_issue(
             config,
             notify_func,
-            "watch 启动预检失败",
-            "缺少 OpenSSH 命令或环境不完整，请查看终端日志。",
+            tr("watch preflight failed"),
+            tr(
+                "OpenSSH commands are missing or the environment is "
+                "incomplete; check the terminal log."
+            ),
         )
         return 2
 
@@ -424,8 +435,11 @@ def watch_once(
         _notify_watch_issue(
             config,
             notify_func,
-            "等待超时",
-            f"等待 {wait_timeout:g} 秒仍未检测到相机 SD 卡。",
+            tr("wait timed out"),
+            tr(
+                "No camera SD card detected after waiting %(seconds)g seconds.",
+                seconds=wait_timeout,
+            ),
             urgency="normal",
         )
         return 3

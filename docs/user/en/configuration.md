@@ -202,6 +202,21 @@ Priority:
 GPS coordinates are used in memory only and are never written to the ledger or
 the logs.
 
+### 5.6 `language`: interface language
+
+| Field | Default | Values | Description |
+|---|---|---|---|
+| `language` | `auto` | `auto` / `en` / `zh-Hans` | Language for CLI help, status output and notifications |
+
+- `auto` means "do not override"; the language is derived from the environment
+  and system settings;
+- priority: `--lang` > `NASPHOTOSYNC_LANG` > `language` > environment variables
+  such as `LC_ALL` > system UI language > English;
+- Traditional Chinese currently falls back to Simplified Chinese; a separate
+  `zh-Hant` translation is planned;
+- only user-facing text is affected; `--json` output, configuration keys, exit
+  codes and the ledger format are language-independent.
+
 ---
 
 ## 6. Performance and advanced fields

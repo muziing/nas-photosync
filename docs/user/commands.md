@@ -28,6 +28,7 @@ uv run nasphotosync          # 等价于 nasphotosync sync
 | 参数 | 说明 |
 |---|---|
 | `--config PATH` | 指定配置文件；默认 `~/.config/nas-photosync/config.yaml` |
+| `--lang LANG` | 界面语言：`auto` 跟随环境/系统，`en` 英文，`zh-Hans` 简体中文 |
 
 `--config` 对 `watch` 可以放在子命令之前或之后，其他命令放在子命令之前：
 
@@ -35,6 +36,14 @@ uv run nasphotosync          # 等价于 nasphotosync sync
 nasphotosync --config ~/nas-photosync.yaml status
 nasphotosync --config ~/nas-photosync.yaml watch
 nasphotosync watch --config ~/nas-photosync.yaml
+```
+
+`--lang` 必须放在子命令之前。语言优先级为：
+`--lang` > `NASPHOTOSYNC_LANG` > 配置 `language` > 环境 locale > 系统语言 > 英文。
+`--help` 不读取配置文件，如需切换帮助语言可以用 `--lang` 或环境变量：
+
+```bash
+nasphotosync --lang en --help
 ```
 
 ---

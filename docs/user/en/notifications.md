@@ -95,14 +95,14 @@ notifications:
 
 | Event | Title | Notes |
 |---|---|---|
-| Camera card detected | `NAS PhotoSync：开始同步` | Controlled by `notify_started`, sent before processing |
-| Upload succeeded | `NAS PhotoSync：同步完成` | Shows the upload count |
-| No new photos | `NAS PhotoSync：没有新照片` | Controlled by `notify_no_photos` |
-| Sync failed | `NAS PhotoSync：同步失败` | Uses `critical` urgency, carries the reason and log path |
-| Card ejected automatically | `NAS PhotoSync：SD 卡已自动卸载` | Only after an actual eject, controlled by `notify_ejected` |
-| `watch` preflight failed | `NAS PhotoSync：watch 启动预检失败` | OpenSSH missing or environment incomplete |
-| `watch` wait timed out | `NAS PhotoSync：等待超时` | `--timeout` expired |
-| `dry-run` finished | `NAS PhotoSync：[dry-run] 扫描完成` | Scan only, no upload |
+| Camera card detected | `NAS PhotoSync: sync started` | Controlled by `notify_started`, sent before processing |
+| Upload succeeded | `NAS PhotoSync: sync complete` | Shows the upload count |
+| No new photos | `NAS PhotoSync: no new photos` | Controlled by `notify_no_photos` |
+| Sync failed | `NAS PhotoSync: sync failed` | Uses `critical` urgency, carries the reason and log path |
+| Card ejected automatically | `NAS PhotoSync: SD card ejected` | Only after an actual eject, controlled by `notify_ejected` |
+| `watch` preflight failed | `NAS PhotoSync: watch preflight failed` | OpenSSH missing or environment incomplete |
+| `watch` wait timed out | `NAS PhotoSync: wait timed out` | `--timeout` expired |
+| `dry-run` finished | `NAS PhotoSync: [dry-run] scan complete` | Scan only, no upload |
 
 No notification is sent for:
 
@@ -110,8 +110,8 @@ No notification is sent for:
 - interruption with Ctrl+C;
 - an unavailable notification backend or a failed send (only logged).
 
-<!-- The notification titles above are Chinese because the program emits Chinese
-text at runtime; the CLI itself is not localized yet. -->
+Notification titles and bodies follow the interface language (`language`,
+`--lang` or the environment), so English users see the English strings above.
 
 ### 2.2 Modes
 

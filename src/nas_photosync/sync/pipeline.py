@@ -156,6 +156,7 @@ class SyncPipeline:
             return SyncResult(
                 status=SyncStatus.ERROR,
                 message=str(exc),
+                detail=str(exc),
                 mount_point=self._detected_mount,
             )
         finally:
@@ -272,6 +273,7 @@ class SyncPipeline:
             return SyncResult(
                 status=SyncStatus.NAS_UNREACHABLE,
                 message=f"账本拉取失败: {exc}",
+                detail=str(exc),
             )
         if fetched:
             logger.info("账本同步完成: %s 个新段", fetched)
