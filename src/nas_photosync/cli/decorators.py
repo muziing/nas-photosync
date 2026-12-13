@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import sys
 from collections.abc import Callable
 from functools import wraps
 
@@ -44,7 +45,9 @@ def _locked(blocking: bool) -> Callable[[CommandFunc], CommandFunc]:
                     return func(args)
             except LockBusyError as exc:
                 logger.error("%s", exc)
-                print(tr("Error: %(error)s", error=exc))
+                # --json 模式下 stdout 必须保持纯净，错误信息改走 stderr
+                stream = sys.stderr if getattr(args, "json", False) else sys.stdout
+                print(tr("Error: %(error)s", error=exc), file=stream)
                 return 1
 
         return wrapper

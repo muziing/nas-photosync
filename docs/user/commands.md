@@ -65,6 +65,7 @@ nasphotosync [选项]              # 等价于 sync
 | `--no-fast-path` | 等价于 `--full-hash` |
 | `--verify-sample N` | 本次滚动校验的 trusted 照片数量，0 表示关闭 |
 | `--dry-run` | 只扫描和分类，预览 source → target，不哈希、不上传、不写清单 |
+| `--json` | 在 stdout 输出机器可读 JSON；日志仍写 stderr 和日志文件 |
 
 示例：
 
@@ -87,6 +88,48 @@ nasphotosync sync --dry-run
 
 `--mount-point` 与 `DEVICE` 不能同时指定。
 
+### 2.1 机器可读输出（`sync --json`）
+
+```bash
+nasphotosync sync --json
+nasphotosync sync --mount-point /media/user/SD_CARD --json
+```
+
+stdout 只输出一个 JSON 对象，日志仍写 stderr 和日志文件；`--json` 不改变
+退出码和账本行为：
+
+```json
+{
+  "status": "success",
+  "uploaded": 3,
+  "failed": 0,
+  "verified": 3,
+  "size_only": 0,
+  "mount_point": "/media/user/SD_CARD",
+  "detail": "",
+  "exit_code": 0
+}
+```
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `status` | string | 同步状态枚举，见下表 |
+| `uploaded` | int | 成功上传数量 |
+| `failed` | int | 失败数量（含暂存、源卡变化和上传失败） |
+| `verified` | int | 通过 SHA-256 校验的数量 |
+| `size_only` | int | 仅通过大小校验的数量 |
+| `mount_point` | string \| null | 实际处理的挂载点；未识别到卡时为 `null` |
+| `detail` | string | 英文技术细节，可能为空 |
+| `exit_code` | int | 与实际进程退出码一致 |
+
+`status` 取值：`success`、`no_photos`、`not_camera_card`、`mount_not_found`、
+`nas_unreachable`、`host_key_missing`、`target_unwritable`、
+`local_cache_full`、`source_changed`、`upload_failed`、`error`、`lock_busy`。
+
+锁冲突时同样输出上述字段，`status` 为 `lock_busy`：手动模式 `exit_code`
+为 1，udev 模式为 0（良性跳过）。JSON 字段名和退出码永不翻译；字符串中的
+非 ASCII 字符使用 `\uXXXX` 转义，解析后仍是原始文本。
+
 ---
 
 ## 3. `watch`：等待一张卡并同步一次
@@ -105,6 +148,7 @@ nasphotosync watch [选项]
 | `--no-fast-path` | 等价于 `--full-hash` |
 | `--verify-sample N` | 本次滚动校验数量 |
 | `--dry-run` | 只扫描和分类，预览 source → target，不哈希、不上传、不写清单 |
+| `--json` | 在 stdout 输出机器可读 JSON；日志仍写 stderr 和日志文件 |
 | `--config PATH` | 配置文件，可放在 `watch` 前或后 |
 
 示例：
@@ -169,6 +213,48 @@ nasphotosync status
 - 最近 10 条记录。
 
 需要 NAS 可达且 `known_hosts` 中有主机密钥。
+
+### 5.1 机器可读输出（`status --json`）
+
+```bash
+nasphotosync status --json
+```
+
+stdout 只输出一个 JSON 对象：
+
+```json
+{
+  "status": "ok",
+  "counts": {
+    "total": 10,
+    "processed": 8,
+    "forgotten": 0,
+    "present": 7,
+    "missing": 1,
+    "unknown_presence": 2
+  },
+  "segments": 3,
+  "recent": [
+    {
+      "event": "uploaded",
+      "time": "2026-12-01T09:12:30Z",
+      "tz": "Asia/Shanghai",
+      "name": "2026-12/20261201_171230_000_DSC_0001.JPG"
+    }
+  ],
+  "detail": ""
+}
+```
+
+- `status`：`ok` 或 `error`；
+- `counts`：与人类可读输出相同的六个计数；
+- `segments`：本地账本镜像段数量；
+- `recent`：最近 10 条记录，`event` 为账本事件名，`time` 优先使用拍摄时间，
+  缺失时回退事件时间，`tz`/`name` 可能为 `null`；
+- `detail`：错误描述，成功时为空字符串。
+
+主机密钥缺失时仍输出 JSON：`status` 为 `error`，`detail` 说明原因，退出码
+为 1；`counts`/`segments`/`recent` 来自本地缓存，未访问 NAS。
 
 ---
 

@@ -93,6 +93,11 @@ def build_parser() -> argparse.ArgumentParser:
         help=argparse.SUPPRESS,
     )
     _add_fast_skip_options(sync_parser)
+    sync_parser.add_argument(
+        "--json",
+        action="store_true",
+        help=tr("Emit JSON"),
+    )
     sync_parser.set_defaults(func=cmd_sync)
 
     watch_parser = subparsers.add_parser(
@@ -153,6 +158,11 @@ def build_parser() -> argparse.ArgumentParser:
     inspect_parser.set_defaults(func=cmd_inspect)
 
     status_parser = subparsers.add_parser("status", help=tr("Show ledger status"))
+    status_parser.add_argument(
+        "--json",
+        action="store_true",
+        help=tr("Emit JSON"),
+    )
     status_parser.set_defaults(func=cmd_status)
 
     ledger_parser = subparsers.add_parser("ledger", help=tr("Ledger operations"))

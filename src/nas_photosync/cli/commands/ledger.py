@@ -15,7 +15,11 @@ from nas_photosync.app.runtime import build_runtime
 from nas_photosync.app.services import import_from_nas
 from nas_photosync.cli.context import get_config
 from nas_photosync.cli.decorators import _locked
-from nas_photosync.cli.output import _ensure_known_host, _print_status
+from nas_photosync.cli.output import (
+    _ensure_known_host,
+    _host_key_error,
+    _print_status,
+)
 from nas_photosync.core.i18n import tr
 
 logger = logging.getLogger(__name__)
@@ -26,12 +30,24 @@ def cmd_status(args: argparse.Namespace) -> int:
     """查看状态"""
     config = get_config(args)
     setup_logging(config)
+    as_json = bool(getattr(args, "json", False))
     with build_runtime(config) as runtime:
-        if not _ensure_known_host(runtime):
+        if as_json:
+            if not runtime.ssh_config.check_known_host():
+                _print_status(runtime, as_json=True, error=_host_key_error(runtime))
+                return 1
+        elif not _ensure_known_host(runtime):
             return 1
-        runtime.ledger.flush_outbox()
-        runtime.ledger.pull()
-        _print_status(runtime)
+        try:
+            runtime.ledger.flush_outbox()
+            runtime.ledger.pull()
+        except Exception as exc:
+            if not as_json:
+                raise
+            logger.error("Ledger pull failed: %s", exc)
+            _print_status(runtime, as_json=True, error=str(exc))
+            return 1
+        _print_status(runtime, as_json=as_json)
     return 0
 
 

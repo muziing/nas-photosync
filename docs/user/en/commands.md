@@ -69,6 +69,7 @@ automatically.
 | `--no-fast-path` | Same as `--full-hash` |
 | `--verify-sample N` | Number of trusted photos to spot-check this run; 0 disables |
 | `--dry-run` | Scan and classify only; preview source → target; no hashing, upload or manifest writes |
+| `--json` | Emit machine-readable JSON on stdout; logs still go to stderr and the log file |
 
 Examples:
 
@@ -91,6 +92,49 @@ nasphotosync sync --dry-run
 
 `--mount-point` and `DEVICE` cannot be used together.
 
+### 2.1 Machine-readable output (`sync --json`)
+
+```bash
+nasphotosync sync --json
+nasphotosync sync --mount-point /media/user/SD_CARD --json
+```
+
+stdout contains exactly one JSON object; logs still go to stderr and the log
+file. `--json` does not change the exit code or ledger behaviour:
+
+```json
+{
+  "status": "success",
+  "uploaded": 3,
+  "failed": 0,
+  "verified": 3,
+  "size_only": 0,
+  "mount_point": "/media/user/SD_CARD",
+  "detail": "",
+  "exit_code": 0
+}
+```
+
+| Field | Type | Description |
+|---|---|---|
+| `status` | string | Sync status enum, see below |
+| `uploaded` | int | Successfully uploaded photos |
+| `failed` | int | Failures (staging, source change and upload failures) |
+| `verified` | int | Photos verified with SHA-256 |
+| `size_only` | int | Photos verified by size only |
+| `mount_point` | string \| null | Mount point actually processed; `null` when no card was detected |
+| `detail` | string | English technical detail, may be empty |
+| `exit_code` | int | Matches the process exit code |
+
+`status` values: `success`, `no_photos`, `not_camera_card`, `mount_not_found`,
+`nas_unreachable`, `host_key_missing`, `target_unwritable`,
+`local_cache_full`, `source_changed`, `upload_failed`, `error`, `lock_busy`.
+
+A lock conflict uses the same fields with `status: lock_busy`: `exit_code` is 1
+in manual mode and 0 for udev (benign skip). JSON field names and exit codes are
+never translated; non-ASCII characters use `\uXXXX` escapes and decode back to
+the original text.
+
 ---
 
 ## 3. `watch`: wait for one card and sync once
@@ -109,6 +153,7 @@ nasphotosync watch [options]
 | `--no-fast-path` | Same as `--full-hash` |
 | `--verify-sample N` | Spot-check count for this run |
 | `--dry-run` | Scan and classify only; preview source → target; no hashing, upload or manifest writes |
+| `--json` | Emit machine-readable JSON on stdout; logs still go to stderr and the log file |
 | `--config PATH` | Configuration file; allowed before or after `watch` |
 
 Examples:
@@ -175,6 +220,50 @@ It first pushes the local outbox and pulls the NAS ledger, then prints:
 
 It requires the NAS to be reachable and the host key to be present in
 `known_hosts`.
+
+### 5.1 Machine-readable output (`status --json`)
+
+```bash
+nasphotosync status --json
+```
+
+stdout contains exactly one JSON object:
+
+```json
+{
+  "status": "ok",
+  "counts": {
+    "total": 10,
+    "processed": 8,
+    "forgotten": 0,
+    "present": 7,
+    "missing": 1,
+    "unknown_presence": 2
+  },
+  "segments": 3,
+  "recent": [
+    {
+      "event": "uploaded",
+      "time": "2026-12-01T09:12:30Z",
+      "tz": "Asia/Shanghai",
+      "name": "2026-12/20261201_171230_000_DSC_0001.JPG"
+    }
+  ],
+  "detail": ""
+}
+```
+
+- `status`: `ok` or `error`;
+- `counts`: the same six counters as the human-readable output;
+- `segments`: number of local ledger mirror segments;
+- `recent`: the 10 most recent records; `event` is the ledger event name,
+  `time` prefers the capture time and falls back to the event time, `tz` and
+  `name` may be `null`;
+- `detail`: error description, an empty string on success.
+
+When the host key is missing a JSON object is still printed: `status` is
+`error`, `detail` explains why, and the exit code is 1; `counts`, `segments`
+and `recent` come from the local cache without contacting the NAS.
 
 ---
 
