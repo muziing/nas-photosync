@@ -37,8 +37,9 @@ specific card reader model: built-in SD slots and any USB card reader work.
   slots and USB readers both work
 - **Local cache acceleration**: new photos are copied to a local SSD first, then
   uploaded to the NAS in batches
-- **Safe uploads**: temporary file plus rename, so an interrupted transfer never
-  leaves a corrupt file; resumable uploads are supported
+- **Safe uploads**: temporary file plus a no-overwrite rename, so an interrupted
+  transfer never leaves a corrupt file and an existing file is never replaced;
+  resumable uploads are supported
 - **Sound and notifications**: plays a chime and sends a desktop notification on
   desktops; falls back to the PC speaker when no desktop session is available
 - **Scheduled maintenance**: daily reconciliation and weekly full-hash audits,

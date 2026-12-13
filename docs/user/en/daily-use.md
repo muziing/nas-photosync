@@ -111,10 +111,14 @@ With the default `performance.use_local_cache: true`:
 
 - new photos are copied to the local SSD cache before uploading to the NAS;
 - SHA-256 is computed while copying;
+- cache files are written to a temporary file, synced and verified before an
+  atomic rename, so a power loss cannot leave a partial final file;
 - batches are split automatically beyond `max_cache_size_gb`;
 - after a successful upload, this run's cache is cleaned up according to
   `cleanup_on_success`;
-- a failed upload keeps the cache so you can investigate and retry.
+- a failed upload keeps the cache so you can investigate and retry;
+- an existing file on the NAS is never overwritten: identical content is
+  reused, while different content gets a new name with a content-hash suffix.
 
 The cache directory defaults to `~/.cache/nas-photosync`. If the system disk is
 short on space, point `performance.cache_dir` at another SSD.

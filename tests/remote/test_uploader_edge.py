@@ -39,6 +39,8 @@ class TestUploaderEdgeCases:
 
         mock_result = MagicMock()
         mock_result.returncode = 0
+        mock_result.stdout = "NEW"
+        mock_result.stderr = ""
 
         with patch("subprocess.run", return_value=mock_result):
             result = uploader.upload_file(local_file, special_filename)
