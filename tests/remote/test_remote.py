@@ -39,6 +39,8 @@ class TestSSHConfig:
         assert all("/dev/null" not in part for part in cmd)
         assert any("UserKnownHostsFile=" in part for part in cmd)
         assert any("ControlMaster=auto" in part for part in cmd)
+        assert "ServerAliveInterval=15" in cmd
+        assert "ServerAliveCountMax=4" in cmd
 
     def test_scp_and_sftp_ports(self):
         """scp/sftp 使用 -P 指定端口"""

@@ -273,6 +273,80 @@ class TestConfig:
         config._config["upload"]["verify"]["mode"] = False
         assert config.upload_verify_mode == "off"
 
+    def test_upload_timeout_defaults(self, tmp_path):
+        """上传超时默认按文件大小自动计算"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        assert config.upload_timeout_mode == "auto"
+        assert config.upload_timeout_base_sec == 300
+        assert config.upload_min_speed_mib_s == 2.0
+        assert config.upload_timeout_max_sec == 21600
+        assert config.upload_temp_max_age_hours == 72.0
+
+    def test_upload_timeout_reads_values(self, tmp_path):
+        """上传超时读取并规范化配置值"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        config._config["upload"]["timeout"] = {
+            "mode": " FIXED ",
+            "base_sec": 900,
+            "min_speed_mib_s": 1.5,
+            "max_sec": 7200,
+        }
+        config._config["upload"]["temp"] = {"max_age_hours": 24}
+
+        assert config.upload_timeout_mode == "fixed"
+        assert config.upload_timeout_base_sec == 900
+        assert config.upload_min_speed_mib_s == 1.5
+        assert config.upload_timeout_max_sec == 7200
+        assert config.upload_temp_max_age_hours == 24.0
+
+    def test_upload_timeout_invalid_values_fall_back(self, tmp_path):
+        """非法上传超时配置回退默认值"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        config._config["upload"]["timeout"] = {
+            "mode": "sometimes",
+            "base_sec": 0,
+            "min_speed_mib_s": -1,
+            "max_sec": "many",
+        }
+        config._config["upload"]["temp"] = {"max_age_hours": -2}
+
+        assert config.upload_timeout_mode == "auto"
+        assert config.upload_timeout_base_sec == 300
+        assert config.upload_min_speed_mib_s == 2.0
+        assert config.upload_timeout_max_sec == 21600
+        assert config.upload_temp_max_age_hours == 72.0
+
+    def test_upload_timeout_max_not_below_base(self, tmp_path):
+        """单文件上限小于基础预算时自动抬高到基础预算"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        config._config["upload"]["timeout"] = {
+            "base_sec": 600,
+            "max_sec": 300,
+        }
+        assert config.upload_timeout_max_sec == 600
+
+    def test_upload_temp_zero_disables_cleanup(self, tmp_path):
+        """临时文件清理阈值 0 表示关闭"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        config._config["upload"]["temp"] = {"max_age_hours": 0}
+        assert config.upload_temp_max_age_hours == 0.0
+
+    def test_upload_timeout_section_not_mapping(self, tmp_path):
+        """timeout/temp 不是映射时按空配置处理"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        config._config["upload"]["timeout"] = "invalid"
+        config._config["upload"]["temp"] = "invalid"
+
+        assert config.upload_timeout == {}
+        assert config.upload_temp == {}
+        assert config.upload_timeout_mode == "auto"
+
+    def test_journal_dir_follows_ledger_local_dir(self, tmp_path):
+        """journal 目录位于账本本地目录的上级"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        config._config["ledger"]["local_dir"] = str(tmp_path / "state" / "ledger")
+        assert config.journal_dir == tmp_path / "state" / "journal"
+
     def test_upload_section_not_mapping(self, tmp_path):
         """upload 不是映射时按空配置处理"""
         config = Config(config_path=str(tmp_path / "config.yaml"))

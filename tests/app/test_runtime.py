@@ -29,6 +29,13 @@ def make_config(tmp_path: Path) -> Config:
     config._config["upload"]["verify"]["mode"] = "hash"
     config._config["upload"]["verify"]["sample_percent"] = 25
     config._config["upload"]["remote_fsync"] = "off"
+    config._config["upload"]["timeout"] = {
+        "mode": "fixed",
+        "base_sec": 900,
+        "min_speed_mib_s": 1.5,
+        "max_sec": 7200,
+    }
+    config._config["upload"]["temp"] = {"max_age_hours": 24}
     return config
 
 
@@ -49,6 +56,10 @@ class TestBuildRuntime:
         assert runtime.uploader.verify_mode == "hash"
         assert runtime.uploader.verify_sample_percent == 25
         assert runtime.uploader.remote_fsync == "off"
+        assert runtime.uploader.timeouts.mode == "fixed"
+        assert runtime.uploader.timeouts.base_sec == 900
+        assert runtime.uploader.timeouts.min_speed_mib_s == 1.5
+        assert runtime.uploader.timeouts.max_sec == 7200
         assert runtime.host_id
         assert runtime.paths.local_root == tmp_path / "state" / "ledger"
 
@@ -64,6 +75,7 @@ class TestBuildRuntime:
         assert isinstance(deps.detector, SDCardDetector)
         assert isinstance(deps.feedback, Feedback)
         assert deps.host_id
+        assert deps.journal_dir == tmp_path / "state" / "journal"
         deps.store_factory().close()
 
     def test_build_notifier_uses_notification_settings(self, tmp_path):

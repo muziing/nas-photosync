@@ -26,6 +26,8 @@ from nas_photosync.app.config_parsers import (
     _parse_non_negative_int,
     _parse_non_negative_seconds,
     _parse_percent,
+    _parse_positive_float,
+    _parse_positive_int,
     _parse_volume,
     _parse_watch_number,
     parse_language,
@@ -50,6 +52,9 @@ UPLOAD_VERIFY_MODES = frozenset({"off", "size", "hash", "sample"})
 
 # 远端 fsync 策略
 REMOTE_FSYNC_MODES = frozenset({"auto", "off"})
+
+# 单文件上传超时策略
+UPLOAD_TIMEOUT_MODES = frozenset({"auto", "fixed"})
 
 
 class Config:
@@ -177,6 +182,16 @@ class Config:
             str(self.database.get("path", "~/.local/share/nas-photosync/cache.db"))
         ).expanduser()
         return cache_path.with_name("manifest.db")
+
+    @property
+    def journal_dir(self) -> Path:
+        """上传批次 journal 目录
+
+        与锁文件一样放在账本本地目录的上级，便于测试或自定义数据目录时
+        自动隔离，不需要单独配置。
+        """
+        local_dir = Path(self.ledger["local_dir"]).expanduser()
+        return local_dir.parent / "journal"
 
     @property
     def logging(self) -> dict[str, Any]:
@@ -387,6 +402,73 @@ class Config:
             self.upload_verify.get("sample_percent", 10),
             "upload.verify.sample_percent",
             default=10,
+        )
+
+    @property
+    def upload_timeout(self) -> dict[str, Any]:
+        """获取上传超时配置"""
+        value = self.upload.get("timeout", {})
+        return value if isinstance(value, dict) else {}
+
+    @property
+    def upload_timeout_mode(self) -> str:
+        """单文件上传超时模式
+
+        Returns:
+            ``auto`` 或 ``fixed``；非法值回退 ``auto``
+        """
+        return _parse_choice(
+            self.upload_timeout.get("mode", "auto"),
+            "upload.timeout.mode",
+            UPLOAD_TIMEOUT_MODES,
+            "auto",
+        )
+
+    @property
+    def upload_timeout_base_sec(self) -> int:
+        """``auto`` 的基础预算或 ``fixed`` 的固定超时（秒）"""
+        return _parse_positive_int(
+            self.upload_timeout.get("base_sec", 300),
+            "upload.timeout.base_sec",
+            default=300,
+        )
+
+    @property
+    def upload_min_speed_mib_s(self) -> float:
+        """``auto`` 模式估算吞吐下限（MiB/s）"""
+        return _parse_positive_float(
+            self.upload_timeout.get("min_speed_mib_s", 2.0),
+            "upload.timeout.min_speed_mib_s",
+            default=2.0,
+        )
+
+    @property
+    def upload_timeout_max_sec(self) -> int:
+        """``auto`` 模式的单文件超时上限（秒）
+
+        Returns:
+            不小于 ``base_sec`` 的上限；配置更小时自动抬高
+        """
+        maximum = _parse_positive_int(
+            self.upload_timeout.get("max_sec", 21600),
+            "upload.timeout.max_sec",
+            default=21600,
+        )
+        return max(self.upload_timeout_base_sec, maximum)
+
+    @property
+    def upload_temp(self) -> dict[str, Any]:
+        """获取远端临时文件清理配置"""
+        value = self.upload.get("temp", {})
+        return value if isinstance(value, dict) else {}
+
+    @property
+    def upload_temp_max_age_hours(self) -> float:
+        """远端 ``.temp`` 过期清理阈值（小时）；0 表示关闭"""
+        return _parse_non_negative_seconds(
+            self.upload_temp.get("max_age_hours", 72),
+            "upload.temp.max_age_hours",
+            72.0,
         )
 
     @property

@@ -90,6 +90,12 @@ class SSHConfig:
             "-o",
             "StrictHostKeyChecking="
             + ("yes" if self.strict_host_key_checking else "no"),
+            # 大文件传输可能持续数小时；保活用于尽快发现链路假死，避免等到
+            # 单文件超时才失败。60 秒无响应即认为连接已失效。
+            "-o",
+            "ServerAliveInterval=15",
+            "-o",
+            "ServerAliveCountMax=4",
         ]
         # Windows 上的 OpenSSH 对 ControlMaster/ControlPath 支持不稳定，
         # 且盘符路径与套接字路径容易产生歧义，因此只在 POSIX 平台启用连接复用。

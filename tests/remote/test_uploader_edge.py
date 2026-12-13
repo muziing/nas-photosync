@@ -175,7 +175,7 @@ class TestUploaderInternalBranches:
             "_run_sftp_batch",
             side_effect=RuntimeError("sftp crashed"),
         ):
-            ok, error = uploader._upload_one_sftp(local, "/remote/a.JPG")
+            ok, error = uploader._upload_one_sftp(local, "/remote/a.JPG", 300)
 
         assert ok is False
         assert error == "sftp crashed"

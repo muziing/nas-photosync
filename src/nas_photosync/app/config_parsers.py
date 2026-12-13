@@ -106,6 +106,70 @@ def _parse_non_negative_int(
     return number
 
 
+def _parse_positive_int(
+    value: Any,
+    name: str,
+    *,
+    default: int,
+) -> int:
+    """
+    解析正整数配置
+
+    Args:
+        value: 原始配置值
+        name: 配置项名称，用于错误信息
+        default: 非法值回退值
+
+    Returns:
+        正整数；非法值或非正数回退到 ``default`` 并记录警告
+    """
+    number = _parse_non_negative_int(value, name, default=default)
+    if number <= 0:
+        logger.warning(
+            "%s must be greater than 0: %s; falling back to %s",
+            name,
+            number,
+            default,
+        )
+        return default
+    return number
+
+
+def _parse_positive_float(
+    value: Any,
+    name: str,
+    *,
+    default: float,
+) -> float:
+    """
+    解析正浮点配置
+
+    Args:
+        value: 原始配置值
+        name: 配置项名称，用于错误信息
+        default: 非法值回退值
+
+    Returns:
+        正浮点数；非法值或非正数回退到 ``default`` 并记录警告
+    """
+    try:
+        number = float(value)
+    except TypeError, ValueError:
+        logger.warning(
+            "%s is not a number: %r; falling back to %s", name, value, default
+        )
+        return default
+    if number <= 0:
+        logger.warning(
+            "%s must be greater than 0: %s; falling back to %s",
+            name,
+            number,
+            default,
+        )
+        return default
+    return number
+
+
 def _parse_percent(
     value: Any,
     name: str,
