@@ -6,9 +6,13 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
+import sys
 from pathlib import Path
 from unittest.mock import MagicMock, patch
+
+import pytest
 
 import nas_photosync.remote.uploader as uploader_module
 from nas_photosync.media.scanner import PhotoFile
@@ -568,6 +572,10 @@ class TestSameContent:
             assert uploader._same_content("/a", item, "hash") is False
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32" or shutil.which("bash") is None,
+    reason="需要本地 POSIX bash 验证远端 shell 脚本语义",
+)
 class TestLocalShellScript:
     """用本地 bash 执行真实远端脚本，验证命令语义"""
 
