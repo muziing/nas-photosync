@@ -16,7 +16,7 @@ from nas_photosync.sync.batch import BatchStats
 from nas_photosync.sync.upload import (
     _cleanup_previous_uploads,
     _source_unchanged,
-    upload_photos,
+    upload_direct,
 )
 
 
@@ -106,7 +106,7 @@ class TestUploadPhotosJournalDisabled:
             "nas_photosync.sync.upload._process_batch",
             return_value=BatchStats(success=0, failed=0, verified=0, size_only=0),
         ) as process:
-            result = upload_photos(
+            result = upload_direct(
                 [],
                 uploader=uploader,
                 renamer=MagicMock(),
@@ -116,7 +116,7 @@ class TestUploadPhotosJournalDisabled:
                 host_id="host-1",
                 scanner=scanner,
                 feedback=feedback,
-                performance={"use_local_cache": False},
+                parallel_uploads=4,
                 detected_mount=None,
                 journal_dir=None,
             )
@@ -212,7 +212,7 @@ class TestDirectUploadSourceChange:
                 return_value=BatchStats(success=0, failed=0, verified=0, size_only=0),
             ) as process,
         ):
-            result = upload_photos(
+            result = upload_direct(
                 [photo],
                 uploader=uploader,
                 renamer=MagicMock(),
@@ -222,7 +222,7 @@ class TestDirectUploadSourceChange:
                 host_id="host-1",
                 scanner=scanner,
                 feedback=feedback,
-                performance={"use_local_cache": False},
+                parallel_uploads=4,
                 detected_mount=None,
                 journal_dir=None,
             )

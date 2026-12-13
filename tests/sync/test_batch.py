@@ -19,9 +19,9 @@ from nas_photosync.storage.journal import UploadJournal
 from nas_photosync.storage.ledger_store import LedgerStore
 from nas_photosync.sync.batch import (
     BatchStats,
-    _dedupe_by_hash,
     _events_from_results,
     _process_batch,
+    select_new_photos,
 )
 
 
@@ -63,14 +63,46 @@ def make_result(
 class TestBatchHelpers:
     """批次辅助函数测试"""
 
-    def test_dedupe_by_hash(self, tmp_path):
+    def test_select_new_photos_dedupes_content(self, tmp_path):
         """同一内容只保留第一次出现"""
         first = make_photo(tmp_path, "a")
         duplicate = make_photo(tmp_path, "a")
         other = make_photo(tmp_path, "b")
 
-        result = _dedupe_by_hash([first, duplicate, other])
-        assert result == [first, other]
+        kept, processed, duplicated = select_new_photos(
+            [first, duplicate, other], processed=set()
+        )
+
+        assert kept == [first, other]
+        assert processed == 0
+        assert duplicated == 1
+
+    def test_select_new_photos_skips_processed(self, tmp_path):
+        """已在账本中的内容不再上传"""
+        photo = make_photo(tmp_path, "a")
+
+        kept, processed, duplicated = select_new_photos(
+            [photo], processed={photo.content_hash}
+        )
+
+        assert kept == []
+        assert processed == 1
+        assert duplicated == 0
+
+    def test_select_new_photos_shares_seen_across_batches(self, tmp_path):
+        """跨批次去重复用同一个 seen 集合"""
+        first = make_photo(tmp_path, "a")
+        duplicate = make_photo(tmp_path, "a")
+        seen: set[str] = set()
+
+        kept_first, _, _ = select_new_photos([first], processed=set(), seen=seen)
+        kept_second, _, duplicated = select_new_photos(
+            [duplicate], processed=set(), seen=seen
+        )
+
+        assert kept_first == [first]
+        assert kept_second == []
+        assert duplicated == 1
 
     def test_events_from_results(self, tmp_path):
         """成功结果转换为 uploaded 事件"""
@@ -107,11 +139,12 @@ class TestBatchHelpers:
         assert _events_from_results([result], store, "host-1") == []
         store.close()
 
-    def test_dedupe_skips_photo_without_hash(self, tmp_path):
-        """缺少内容哈希的照片在去重阶段被跳过"""
+    def test_select_new_photos_skips_photo_without_hash(self, tmp_path):
+        """缺少内容哈希的照片在筛选阶段被跳过"""
         photo = make_photo(tmp_path, "a")
         photo.content_hash = None
-        assert _dedupe_by_hash([photo]) == []
+        kept, _, _ = select_new_photos([photo], processed=set())
+        assert kept == []
 
     def test_events_from_results_skips_missing_hash(self, tmp_path):
         """成功结果缺少哈希时不生成事件"""

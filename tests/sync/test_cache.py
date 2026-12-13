@@ -2,6 +2,8 @@
 本地缓存模块测试
 """
 
+import os
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -11,11 +13,79 @@ import nas_photosync.sync.cache as cache_module
 from nas_photosync.media.scanner import PhotoFile
 from nas_photosync.sync.cache import (
     CachedPhoto,
-    CacheResult,
     LocalCache,
     SourceChangedError,
     StorageInfo,
 )
+
+
+def make_photo(path: Path) -> PhotoFile:
+    """按文件当前状态构造照片对象"""
+    stat = path.stat()
+    return PhotoFile(
+        path=path,
+        filename=path.name,
+        size=stat.st_size,
+        modification_time=stat.st_mtime,
+        modification_time_ns=stat.st_mtime_ns,
+    )
+
+
+def cache_all(cache: LocalCache, photos: list[PhotoFile]) -> list[CachedPhoto]:
+    """逐张暂存并提交，返回完整的缓存结果"""
+    return [cache.commit_staged(cache.stage_photo(photo)) for photo in photos]
+
+
+def stages_files(cache: LocalCache) -> list[str]:
+    """列出会话目录中的文件名，便于断言没有残片"""
+    session = cache.session_dir
+    assert session is not None
+    return sorted(path.name for path in session.iterdir())
+
+
+def _patch_second_stat(
+    monkeypatch: pytest.MonkeyPatch,
+    target: Path,
+    mutate,
+) -> None:
+    """让指定路径的第二次 stat 返回修改后的结果"""
+    real_stat = Path.stat
+    calls = 0
+
+    def fake_stat(self, *args, **kwargs):
+        nonlocal calls
+        result = real_stat(self, *args, **kwargs)
+        if self == target:
+            calls += 1
+            if calls == 2:
+                return mutate(result)
+        return result
+
+    monkeypatch.setattr(Path, "stat", fake_stat)
+
+
+def _fail_second_stat(
+    monkeypatch: pytest.MonkeyPatch,
+    target: Path,
+    error: OSError,
+) -> None:
+    """让第二次 stat 抛出指定异常，模拟复制中途源文件消失"""
+
+    def mutate(_result):
+        raise error
+
+    _patch_second_stat(monkeypatch, target, mutate)
+
+
+def _change_second_stat_mtime(monkeypatch: pytest.MonkeyPatch, target: Path) -> None:
+    """让第二次 stat 返回晚 1 秒的 mtime，模拟复制中途源文件被改写"""
+
+    def mutate(result):
+        values = list(result)
+        values[8] += 1  # st_mtime 秒
+        return os.stat_result(values)
+
+    _patch_second_stat(monkeypatch, target, mutate)
 
 
 class TestLocalCache:
@@ -64,22 +134,23 @@ class TestLocalCache:
         assert session_dir == cache_dir / "test_session"
         assert cache.session_dir == session_dir
 
-    def test_cache_photos(self, cache, sample_photos):
-        """测试缓存照片"""
+    def test_stage_and_commit_photos(self, cache, sample_photos):
+        """测试暂存并提交照片"""
         cache.create_session("test_session")
-        cached_photos = cache.cache_photos(sample_photos)
+        cached_photos = cache_all(cache, sample_photos)
 
         assert len(cached_photos) == 5
         for i, cached in enumerate(cached_photos):
             assert isinstance(cached, CachedPhoto)
             assert cached.filename == f"DSC_{i:04d}.JPG"
             assert cached.cached_path.exists()
+            assert cached.content_hash is not None
             assert cached.size > 0
 
-    def test_cache_photos_without_session(self, cache, sample_photos):
-        """测试未创建会话时缓存照片"""
+    def test_stage_without_session(self, cache, sample_photos):
+        """测试未创建会话时暂存照片"""
         with pytest.raises(RuntimeError, match="No cache session created"):
-            cache.cache_photos(sample_photos)
+            cache.stage_photo(sample_photos[0])
 
     def test_same_basename_in_different_dirs_does_not_collide(self, cache, tmp_path):
         """不同子目录的同名照片各自落盘，哈希与内容一一对应"""
@@ -90,21 +161,10 @@ class TestLocalCache:
         first.write_bytes(b"A" * 100)
         second.write_bytes(b"B" * 200)
 
-        photos = []
-        for path in (first, second):
-            stat = path.stat()
-            photos.append(
-                PhotoFile(
-                    path=path,
-                    filename=path.name,
-                    size=stat.st_size,
-                    modification_time=stat.st_mtime,
-                    modification_time_ns=stat.st_mtime_ns,
-                )
-            )
+        photos = [make_photo(first), make_photo(second)]
 
         cache.create_session("session")
-        cached = cache.cache_photos(photos)
+        cached = cache_all(cache, photos)
 
         assert len(cached) == 2
         assert cached[0].cached_path != cached[1].cached_path
@@ -119,7 +179,7 @@ class TestLocalCache:
     def test_cleanup(self, cache, sample_photos):
         """测试清理缓存"""
         cache.create_session("test_session")
-        cache.cache_photos(sample_photos)
+        cache_all(cache, sample_photos)
 
         assert cache.session_dir is not None
         assert cache.session_dir.exists()
@@ -136,7 +196,7 @@ class TestLocalCache:
     def test_get_cache_size(self, cache, sample_photos):
         """测试获取缓存大小"""
         cache.create_session("test_session")
-        cache.cache_photos(sample_photos)
+        cache_all(cache, sample_photos)
 
         size = cache.get_cache_size()
         assert size > 0
@@ -148,7 +208,7 @@ class TestLocalCache:
     def test_get_cache_file_count(self, cache, sample_photos):
         """测试获取缓存文件数量"""
         cache.create_session("test_session")
-        cache.cache_photos(sample_photos)
+        cache_all(cache, sample_photos)
 
         count = cache.get_cache_file_count()
         assert count == 5
@@ -165,7 +225,7 @@ class TestLocalCache:
         sample_photos[0].gps_longitude = 116.4074
 
         cache.create_session("test_session")
-        cached_photos = cache.cache_photos(sample_photos)
+        cached_photos = cache_all(cache, sample_photos)
 
         cached = cached_photos[0]
         # SHA-256 应该是复制时计算的实际值，而不是原始的 "test_hash"
@@ -194,21 +254,38 @@ class TestDurableCaching:
         path.write_bytes(b"durable-photo-data" * 100)
         return path
 
-    def test_cached_file_has_no_part_leftover(self, cache, source, tmp_path):
-        """成功复制后不留下 .part 临时文件"""
+    def test_stage_writes_only_part(self, cache, source, monkeypatch):
+        """暂存阶段只写 .part，不生成最终文件，也不执行 fsync"""
         cache.create_session("session")
-        target = cache.session_dir / source.name
+        photo = make_photo(source)
+        fsync_calls: list[int] = []
+        monkeypatch.setattr(cache_module.os, "fsync", lambda fd: fsync_calls.append(fd))
 
-        content_hash = cache._copy_and_hash(source, target)
+        staged = cache.stage_photo(photo)
 
-        assert target.exists()
-        assert not target.with_name(f"{target.name}.part").exists()
-        assert len(content_hash) == 64
+        assert stages_files(cache) == [staged.part_path.name]
+        assert not staged.staged_path.exists()
+        assert len(staged.content_hash) == 64
+        assert photo.content_hash == staged.content_hash
+        assert fsync_calls == []
+
+    def test_commit_produces_final_file(self, cache, source):
+        """提交后生成最终文件并删除 .part"""
+        cache.create_session("session")
+        staged = cache.stage_photo(make_photo(source))
+
+        cached = cache.commit_staged(staged)
+
+        assert cached.cached_path == staged.staged_path
+        assert cached.cached_path.exists()
+        assert cached.content_hash == staged.content_hash
+        assert cached.original_path == source
+        assert stages_files(cache) == [staged.staged_path.name]
 
     def test_fsync_happens_before_atomic_replace(self, cache, source, monkeypatch):
         """文件 fsync 必须发生在原子替换之前"""
         cache.create_session("session")
-        target = cache.session_dir / source.name
+        staged = cache.stage_photo(make_photo(source))
         order: list[str] = []
 
         from nas_photosync.platforms import fs
@@ -229,126 +306,113 @@ class TestDurableCaching:
         monkeypatch.setattr(cache_module.fs, "fsync_directory", tracking_dir_fsync)
         monkeypatch.setattr(cache_module.fs, "atomic_replace", tracking_replace)
 
-        cache._copy_and_hash(source, target)
+        cache.commit_staged(staged)
 
-        # 文件 fsync → 原子替换 → 目录 fsync
+        # 文件 fsync → 读回校验 → 原子替换 → 目录 fsync
         assert order == ["fsync", "replace", "dir_fsync"]
 
     def test_corrupted_cache_copy_is_rejected(self, cache, source, monkeypatch):
         """二次校验失败时删除临时文件且不生成最终文件"""
         cache.create_session("session")
-        target = cache.session_dir / source.name
-        monkeypatch.setattr(cache_module, "_hash_file", lambda path, chunk_size: "bad")
+        staged = cache.stage_photo(make_photo(source))
+        monkeypatch.setattr(
+            cache_module,
+            "_hash_file",
+            lambda path, _size=cache_module.COPY_CHUNK_SIZE: "bad",
+        )
 
         with pytest.raises(OSError, match="SHA-256 mismatch"):
-            cache._copy_and_hash(source, target)
+            cache.commit_staged(staged)
 
-        assert not target.exists()
-        assert not target.with_name(f"{target.name}.part").exists()
+        assert not staged.staged_path.exists()
+        assert stages_files(cache) == []
 
     def test_source_size_change_before_copy_is_rejected(self, cache, source):
         """复制前源文件大小与扫描快照不一致时拒绝复制"""
         cache.create_session("session")
-        target = cache.session_dir / source.name
+        photo = make_photo(source)
+        photo.size += 1
 
         with pytest.raises(SourceChangedError, match="size changed"):
-            cache._copy_and_hash(
-                source,
-                target,
-                expected_size=source.stat().st_size + 1,
-            )
+            cache.stage_photo(photo)
 
-        assert not target.exists()
-        assert not target.with_name(f"{target.name}.part").exists()
+        assert stages_files(cache) == []
+
+    def test_source_mtime_change_before_copy_is_rejected(self, cache, source):
+        """复制前源文件 mtime 与扫描快照不一致时拒绝复制"""
+        cache.create_session("session")
+        photo = make_photo(source)
+        photo.modification_time_ns = (photo.modification_time_ns or 0) + 1
+
+        with pytest.raises(SourceChangedError, match="mtime changed"):
+            cache.stage_photo(photo)
+
+        assert stages_files(cache) == []
+
+    def test_source_disappearing_during_copy_is_rejected(
+        self, cache, source, monkeypatch
+    ):
+        """复制中途源文件消失时按源卡变化处理"""
+        cache.create_session("session")
+        photo = make_photo(source)
+        _fail_second_stat(monkeypatch, source, OSError("gone"))
+
+        with pytest.raises(SourceChangedError, match="disappeared"):
+            cache.stage_photo(photo)
+
+        assert stages_files(cache) == []
 
     def test_source_mtime_change_during_copy_is_rejected(
         self, cache, source, monkeypatch
     ):
         """复制过程中源文件 mtime 变化时拒绝该文件"""
         cache.create_session("session")
-        target = cache.session_dir / source.name
-        original_stat = source.stat()
-
-        real_fsync = cache_module.os.fsync
-
-        def mutate_after_fsync(fd):
-            real_fsync(fd)
-            source.write_bytes(b"changed")
-            # 明确设置不同的 mtime，避免文件系统时间精度导致测试不稳定
-            import os
-
-            os.utime(
-                source,
-                ns=(
-                    original_stat.st_atime_ns,
-                    original_stat.st_mtime_ns + 1,
-                ),
-            )
-
-        monkeypatch.setattr(cache_module.os, "fsync", mutate_after_fsync)
+        photo = make_photo(source)
+        _change_second_stat_mtime(monkeypatch, source)
 
         with pytest.raises(SourceChangedError, match="during copy"):
-            cache._copy_and_hash(
-                source,
-                target,
-                expected_size=original_stat.st_size,
-                expected_mtime_ns=original_stat.st_mtime_ns,
-            )
+            cache.stage_photo(photo)
 
-        assert not target.exists()
-        assert not target.with_name(f"{target.name}.part").exists()
+        assert stages_files(cache) == []
 
-    def test_cache_photos_counts_source_changes(self, cache, source):
-        """cache_photos 将源文件变化计入 source_changed"""
+    def test_fsync_failure_removes_part(self, cache, source, monkeypatch):
+        """fsync 失败时删除暂存文件并抛出异常"""
         cache.create_session("session")
-        photo = PhotoFile(
-            path=source,
-            filename=source.name,
-            size=source.stat().st_size + 1,
-            modification_time=source.stat().st_mtime,
-            modification_time_ns=source.stat().st_mtime_ns,
-        )
-
-        result = cache.cache_photos([photo])
-
-        assert isinstance(result, CacheResult)
-        assert result == []
-        assert result.source_changed == 1
-        assert result.failed == 0
-
-    def test_fsync_failure_skips_photo(self, cache, source, monkeypatch):
-        """fsync 失败时该照片不进入缓存结果"""
-        cache.create_session("session")
+        staged = cache.stage_photo(make_photo(source))
 
         def raise_error(fd):
             raise OSError("disk error")
 
         monkeypatch.setattr(cache_module.os, "fsync", raise_error)
 
-        cached = cache.cache_photos(
-            [
-                PhotoFile(
-                    path=source,
-                    filename=source.name,
-                    size=source.stat().st_size,
-                    modification_time=source.stat().st_mtime,
-                )
-            ]
-        )
+        with pytest.raises(OSError, match="disk error"):
+            cache.commit_staged(staged)
 
-        assert cached == []
-        assert list(cache.session_dir.iterdir()) == []
+        assert stages_files(cache) == []
+
+    def test_discard_removes_part(self, cache, source):
+        """丢弃暂存文件后不留下任何残片"""
+        cache.create_session("session")
+        staged = cache.stage_photo(make_photo(source))
+
+        cache.discard_staged(staged)
+
+        assert stages_files(cache) == []
 
     def test_missing_source_leaves_no_part(self, cache, tmp_path):
         """源文件读取失败时清理临时文件"""
         cache.create_session("session")
-        target = cache.session_dir / "missing.JPG"
+        photo = PhotoFile(
+            path=tmp_path / "missing.JPG",
+            filename="missing.JPG",
+            size=4,
+            modification_time=1.0,
+        )
 
         with pytest.raises(FileNotFoundError):
-            cache._copy_and_hash(tmp_path / "missing.JPG", target)
+            cache.stage_photo(photo)
 
-        assert not target.exists()
-        assert not target.with_name(f"{target.name}.part").exists()
+        assert stages_files(cache) == []
 
 
 class TestStorageInfo:
@@ -611,31 +675,6 @@ class TestCacheEdgeBranches:
     @pytest.fixture
     def cache_dir(self, tmp_path):
         return tmp_path / "cache"
-
-    def test_cache_photos_skips_unreadable_source(self, cache_dir, tmp_path):
-        """源文件不可读时跳过并继续处理其他照片"""
-        cache = LocalCache(str(cache_dir), check_ssd=False)
-        cache.create_session("session")
-        good_path = tmp_path / "good.JPG"
-        good_path.write_bytes(b"data")
-        good = PhotoFile(
-            path=good_path,
-            filename="good.JPG",
-            size=4,
-            modification_time=1.0,
-        )
-        missing = PhotoFile(
-            path=tmp_path / "missing.JPG",
-            filename="missing.JPG",
-            size=4,
-            modification_time=1.0,
-        )
-
-        cached = cache.cache_photos([missing, good])
-
-        assert [item.filename for item in cached] == ["good.JPG"]
-        assert cached.failed == 1
-        assert cached.source_changed == 0
 
     def test_storage_info_property_returns_none_before_check(self, cache_dir):
         """未调用 check_storage 时 storage_info 为 None"""

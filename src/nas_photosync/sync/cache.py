@@ -18,8 +18,11 @@ from nas_photosync.platforms import disk, fs
 
 logger = logging.getLogger(__name__)
 
+# 复制与哈希共用的读取块大小
+COPY_CHUNK_SIZE = 1024 * 1024
 
-def _hash_file(path: Path, chunk_size: int = 1024 * 1024) -> str:
+
+def _hash_file(path: Path, chunk_size: int = COPY_CHUNK_SIZE) -> str:
     """
     计算文件的 SHA-256
 
@@ -80,40 +83,22 @@ class CachedPhoto:
     modification_time_ns: int | None = None
 
 
+@dataclass
+class StagedPhoto:
+    """已复制到暂存目录但尚未落盘校验的照片
+
+    暂存阶段只写 ``.part`` 文件并计算 SHA-256；调用方先用哈希判断照片是否
+    需要上传，需要的再调用 :meth:`LocalCache.commit_staged` 落盘改名。
+    """
+
+    photo: PhotoFile
+    part_path: Path
+    staged_path: Path
+    content_hash: str
+
+
 class SourceChangedError(OSError):
     """源文件在扫描后或复制过程中发生变化"""
-
-
-class CacheResult(list[CachedPhoto]):
-    """
-    本地缓存复制结果
-
-    继承 ``list[CachedPhoto]`` 以保持旧调用方兼容，同时携带失败统计，
-    让上传阶段能把源文件变化计入最终 ``SyncResult.failed``。
-
-    Attributes:
-        source_changed: 源文件大小/mtime 在复制前后变化的数量
-        failed: 其他复制失败的数量
-    """
-
-    def __init__(
-        self,
-        photos: list[CachedPhoto] | None = None,
-        *,
-        source_changed: int = 0,
-        failed: int = 0,
-    ) -> None:
-        """
-        初始化缓存结果
-
-        Args:
-            photos: 成功复制的照片
-            source_changed: 源文件变化数量
-            failed: 其他失败数量
-        """
-        super().__init__(photos or [])
-        self.source_changed = source_changed
-        self.failed = failed
 
 
 @dataclass
@@ -297,176 +282,145 @@ class LocalCache:
 
         return batches
 
-    def cache_photos(self, photos: list[PhotoFile]) -> CacheResult:
+    def stage_photo(self, photo: PhotoFile) -> StagedPhoto:
         """
-        批量复制照片到本地缓存，同时计算 SHA-256 哈希
+        把照片复制到暂存目录并同时计算 SHA-256
 
-        在复制文件的过程中同时计算 SHA-256，避免在 SSD 上再次读取文件。
-        这样可以最小化 SSD 的读取次数，延长 SSD 寿命。复制前后都会检查
-        源文件大小和 mtime，发现源卡在同步期间变化时跳过该文件。
+        只写 ``.part`` 临时文件并关闭句柄，不做 ``fsync``、不改名：调用方先
+        用返回的哈希判断这张照片是否真的需要上传，需要的再调用
+        :meth:`commit_staged` 落盘。这样已处理照片的数据可能停留在页缓存中
+        就被删除，不会产生无意义的 SSD 写入。
 
-        暂存文件名带会话内序号前缀，不同 DCIM 子目录的同名文件不会互相
-        覆盖；``CachedPhoto.filename`` 仍保留原始文件名，供重命名和账本使用。
+        复制前后都检查源文件大小和 mtime，发现源卡在同步期间变化时抛出
+        :class:`SourceChangedError`。成功后会把哈希写回 ``photo.content_hash``，
+        供清单记录复用。
 
         Args:
-            photos: 照片文件列表
+            photo: 待复制的照片
 
         Returns:
-            :class:`CacheResult`：成功缓存的照片以及失败统计
+            :class:`StagedPhoto`：临时文件、最终路径和源内容哈希
+
+        Raises:
+            SourceChangedError: 源文件在复制前或复制中大小/mtime 变化
+            OSError: 读取源文件或写入暂存目录失败
         """
         if self._session_dir is None:
             raise RuntimeError("No cache session created; call create_session() first")
 
-        result = CacheResult()
-        total = len(photos)
-
-        logger.info("Caching %s photos locally (computing SHA-256)...", total)
-
-        for i, photo in enumerate(photos, 1):
-            try:
-                # 生成会话内唯一的暂存路径，避免同名文件互相覆盖
-                self._staged_seq += 1
-                cached_path = self._session_dir / _staged_name(
-                    self._staged_seq, photo.filename
-                )
-
-                # 复制文件并同时计算 SHA-256
-                content_hash = self._copy_and_hash(
-                    photo.path,
-                    cached_path,
-                    expected_size=photo.size,
-                    expected_mtime_ns=photo.modification_time_ns,
-                )
-
-                # 创建缓存照片对象
-                cached_photo = CachedPhoto(
-                    original_path=photo.path,
-                    cached_path=cached_path,
-                    filename=photo.filename,
-                    size=photo.size,
-                    modification_time=photo.modification_time,
-                    content_hash=content_hash,  # 复制时计算的 SHA-256
-                    exif_datetime=photo.exif_datetime,
-                    gps_latitude=photo.gps_latitude,
-                    gps_longitude=photo.gps_longitude,
-                    gps_datetime=photo.gps_datetime,
-                    modification_time_ns=photo.modification_time_ns,
-                )
-                result.append(cached_photo)
-
-                # 显示进度
-                if i % 100 == 0 or i == total:
-                    logger.info("Cache progress: %s/%s", i, total)
-
-            except SourceChangedError as exc:
-                result.source_changed += 1
-                logger.warning(
-                    "Source file changed while caching; skipping %s: %s",
-                    photo.path,
-                    exc,
-                )
-            except Exception as e:
-                result.failed += 1
-                logger.error("Failed to cache photo %s: %s", photo.path, e)
-
-        logger.info(
-            "Cache complete: %s/%s succeeded, source-changed=%s, failed=%s",
-            len(result),
-            total,
-            result.source_changed,
-            result.failed,
-        )
-        return result
-
-    def _copy_and_hash(
-        self,
-        src_path: Path,
-        dst_path: Path,
-        chunk_size: int = 1024 * 1024,
-        *,
-        expected_size: int | None = None,
-        expected_mtime_ns: int | None = None,
-    ) -> str:
-        """
-        复制文件并计算 SHA-256 哈希
-
-        写入顺序必须是“临时文件 → 落盘 → 二次校验 → 原子替换 → 同步目录”：
-
-        1. 先写入 ``<name>.part``，避免崩溃后留下半成品最终文件；
-        2. 对临时文件执行 ``fsync``，确保数据离开页缓存；
-        3. 重新读取临时文件计算 SHA-256，与复制时计算的源哈希比较，
-           发现本地磁盘写入错误；
-        4. 校验通过后才用原子替换改名为最终文件；
-        5. 同步目录项，确保改名在崩溃恢复后可见。
-
-        任一步失败都会删除临时文件并抛出异常，由上层按单张照片失败处理。
-
-        Args:
-            src_path: 源文件路径
-            dst_path: 目标文件路径
-            chunk_size: 读取块大小
-            expected_size: 扫描时的源文件大小；``None`` 表示不检查
-            expected_mtime_ns: 扫描时的源文件 mtime（纳秒）；``None`` 表示
-                不检查
-
-        Returns:
-            源文件内容的 SHA-256 哈希字符串
-
-        Raises:
-            SourceChangedError: 源文件在复制前或复制中大小/mtime 变化
-            OSError: 复制、落盘或二次校验失败
-        """
-        part_path = dst_path.with_name(f"{dst_path.name}.part")
+        # 会话内唯一的暂存路径，避免不同 DCIM 子目录的同名文件互相覆盖
+        self._staged_seq += 1
+        staged_path = self._session_dir / _staged_name(self._staged_seq, photo.filename)
+        part_path = staged_path.with_name(f"{staged_path.name}.part")
         digest = hashlib.sha256()
 
         try:
-            before = src_path.stat()
-            if expected_size is not None and before.st_size != expected_size:
+            before = photo.path.stat()
+            if before.st_size != photo.size:
                 raise SourceChangedError(
-                    f"Source file size changed before copy: {src_path} "
-                    f"({expected_size} -> {before.st_size})"
+                    f"Source file size changed before copy: {photo.path} "
+                    f"({photo.size} -> {before.st_size})"
                 )
             if (
-                expected_mtime_ns is not None
-                and before.st_mtime_ns != expected_mtime_ns
+                photo.modification_time_ns is not None
+                and before.st_mtime_ns != photo.modification_time_ns
             ):
                 raise SourceChangedError(
-                    f"Source file mtime changed before copy: {src_path}"
+                    f"Source file mtime changed before copy: {photo.path}"
                 )
 
-            with open(src_path, "rb") as src, open(part_path, "wb") as dst:
-                while chunk := src.read(chunk_size):
+            with open(photo.path, "rb") as src, open(part_path, "wb") as dst:
+                while chunk := src.read(COPY_CHUNK_SIZE):
                     dst.write(chunk)
                     digest.update(chunk)
                 dst.flush()
-                os.fsync(dst.fileno())
 
             try:
-                after = src_path.stat()
+                after = photo.path.stat()
             except OSError as exc:
                 raise SourceChangedError(
-                    f"Source file disappeared during copy: {src_path}"
+                    f"Source file disappeared during copy: {photo.path}"
                 ) from exc
             if (
                 after.st_size != before.st_size
                 or after.st_mtime_ns != before.st_mtime_ns
             ):
-                raise SourceChangedError(f"Source file changed during copy: {src_path}")
-
-            content_hash = digest.hexdigest()
-            copied_hash = _hash_file(part_path, chunk_size)
-            if copied_hash != content_hash:
-                raise OSError(
-                    f"SHA-256 mismatch after caching {src_path}: "
-                    f"source={content_hash} cached={copied_hash}"
+                raise SourceChangedError(
+                    f"Source file changed during copy: {photo.path}"
                 )
-
-            fs.atomic_replace(part_path, dst_path)
-            return content_hash
         except Exception:
-            # 失败时不留半成品；最终文件尚未生成，不会污染缓存目录。
+            # 失败时不留半成品
             part_path.unlink(missing_ok=True)
             raise
+
+        photo.content_hash = digest.hexdigest()
+        return StagedPhoto(
+            photo=photo,
+            part_path=part_path,
+            staged_path=staged_path,
+            content_hash=photo.content_hash,
+        )
+
+    def commit_staged(self, staged: StagedPhoto) -> CachedPhoto:
+        """
+        把暂存文件落盘并改为最终文件名
+
+        顺序是“``fsync`` → 重新读取并计算 SHA-256 → 与复制时的哈希比较 →
+        原子改名 → 同步目录项”。只有确认要上传的照片才走这一步，因此被过滤
+        掉的已处理照片既不落盘也不做读回校验。
+
+        Args:
+            staged: :meth:`stage_photo` 返回的暂存结果
+
+        Returns:
+            缓存照片对象，哈希来自复制阶段
+
+        Raises:
+            OSError: 落盘、读回校验或改名失败；失败时删除 ``.part``
+        """
+        try:
+            # 重新打开只为 fsync：stage_photo 已关闭写入句柄
+            with open(staged.part_path, "rb+") as handle:
+                os.fsync(handle.fileno())
+
+            copied_hash = _hash_file(staged.part_path)
+            if copied_hash != staged.content_hash:
+                raise OSError(
+                    f"SHA-256 mismatch after caching {staged.photo.path}: "
+                    f"source={staged.content_hash} cached={copied_hash}"
+                )
+
+            fs.atomic_replace(staged.part_path, staged.staged_path)
+        except Exception:
+            staged.part_path.unlink(missing_ok=True)
+            raise
+
+        photo = staged.photo
+        return CachedPhoto(
+            original_path=photo.path,
+            cached_path=staged.staged_path,
+            filename=photo.filename,
+            size=photo.size,
+            modification_time=photo.modification_time,
+            content_hash=staged.content_hash,
+            exif_datetime=photo.exif_datetime,
+            gps_latitude=photo.gps_latitude,
+            gps_longitude=photo.gps_longitude,
+            gps_datetime=photo.gps_datetime,
+            modification_time_ns=photo.modification_time_ns,
+        )
+
+    def discard_staged(self, staged: StagedPhoto) -> None:
+        """
+        丢弃不再需要的暂存文件
+
+        已处理或重复内容的照片只需要哈希，不需要上传；直接删除 ``.part``
+        可以让这些字节不真正写到 SSD。
+
+        Args:
+            staged: 要丢弃的暂存结果
+        """
+        staged.part_path.unlink(missing_ok=True)
 
     def cleanup(self) -> bool:
         """

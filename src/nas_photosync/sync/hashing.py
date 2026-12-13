@@ -11,14 +11,15 @@ from pathlib import Path
 
 from nas_photosync.core.events import utc_now_iso
 from nas_photosync.core.photo import PhotoFile
-from nas_photosync.core.results import SyncResult, SyncStatus
+from nas_photosync.core.results import SyncResult
 from nas_photosync.media.scanner import PhotoScanner
 from nas_photosync.platforms.cardid import CardIdentity
 from nas_photosync.platforms.feedback import Feedback
 from nas_photosync.storage.manifest import ManifestStore
-from nas_photosync.sync.batch import _dedupe_by_hash
+from nas_photosync.sync.batch import select_new_photos
 from nas_photosync.sync.fastskip import FastSkipPlan
 from nas_photosync.sync.manifest_sync import _update_manifest_after_scan
+from nas_photosync.sync.outcome import no_new_photos_result
 
 logger = logging.getLogger(__name__)
 
@@ -64,13 +65,7 @@ def hash_candidates(
     )
     candidates = scanner.calculate_hashes(plan.candidates)
 
-    new_photos = _dedupe_by_hash(
-        [
-            photo
-            for photo in candidates
-            if photo.content_hash and photo.content_hash not in processed
-        ]
-    )
+    new_photos, _, _ = select_new_photos(candidates, processed=processed)
     logger.info(
         "Found %s new photos (%s candidates, %s scanned in total)",
         len(new_photos),
@@ -97,12 +92,12 @@ def hash_candidates(
         )
 
     if not new_photos:
-        logger.info("No new photos to upload")
-        if not udev_mode:
-            feedback.play_success()
-        return [], SyncResult(
-            status=SyncStatus.SUCCESS,
-            message="No new photos to upload",
-            mount_point=detected_mount,
+        return (
+            [],
+            no_new_photos_result(
+                udev_mode=udev_mode,
+                feedback=feedback,
+                mount_point=detected_mount,
+            ),
         )
     return new_photos, None

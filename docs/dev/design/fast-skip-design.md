@@ -34,6 +34,11 @@ NAS PhotoSync 判断“这张照片是否上传过”时，以文件内容的 SH
 “读取全部照片 + 新照片”。优化的核心目标，就是让已有照片的内容读取量
 接近 0。
 
+候选照片的“二次读卡”已于 2026-12 消除：启用本地缓存时，哈希在复制到
+本地 SSD 的过程中内联计算，同一文件只从卡上完整读取一次；直传模式
+（`use_local_cache: false`）仍保留先哈希后读取的两遍流程，见 4.5 节与
+[`upload-safety-design.md`](upload-safety-design.md) 第 2.1 节。
+
 ### 1.2 可用的弱信号
 
 相机 SD 卡上的文件具有一些稳定特征：
@@ -152,7 +157,9 @@ L1 在 L0 不命中时使用，必须同时满足：
 - 任意内部异常。
 
 L2 仍然走现有逻辑：计算 SHA-256，若已在账本中则不上传，否则读取
-EXIF、推断时区、重命名并上传。
+EXIF、推断时区、重命名并上传。启用本地缓存（默认）时，L2 的哈希不再
+单独读取一遍源卡，而是在把候选照片复制到本地 SSD 时内联计算；关闭本地
+缓存时仍在卡上逐张计算。
 
 ### 4.5 决策流程
 
@@ -167,8 +174,10 @@ EXIF、推断时区、重命名并上传。
   → 滚动校验抽样
       全部一致 → 继续
       任一不一致 → 整卡回退 L2
-  → candidate 计算 SHA-256
-  → 筛选新照片并上传
+  → candidate 暂存到本地并内联计算 SHA-256
+      （use_local_cache: false 时改为在卡上计算）
+  → 过滤已处理与重复内容，只为新照片落盘校验
+  → 上传新照片并写账本
   → 更新清单
 ```
 
@@ -387,7 +396,9 @@ P_miss ≈ p_name × p_size × p_time
 | `src/nas_photosync/storage/manifest.py` | 本地卡片清单、验证状态、滚动校验选择 |
 | `src/nas_photosync/sync/fastskip.py` | L0/L1 分类、退化检测、统计 |
 | `src/nas_photosync/media/scanner.py` | 扫描文件、轻量 EXIF 时间读取、完整 SHA-256 |
-| `src/nas_photosync/sync/pipeline.py` | 同步主流程：分类、候选哈希、滚动校验、清单更新、全量兜底 |
+| `src/nas_photosync/sync/pipeline.py` | 同步主流程：分类、暂存/哈希、滚动校验、清单更新、全量兜底 |
+| `src/nas_photosync/sync/staging.py` | 候选照片暂存、内联哈希、已处理/重复内容过滤与上传 |
+| `src/nas_photosync/sync/hashing.py` + `upload.py` | 直传模式：卡上哈希与直接上传 |
 | `src/nas_photosync/cli/parser.py` + `app/watch.py` | 提供 `--full-hash`、`--verify-sample`、`--dry-run` 等入口 |
 
 本设计不改变 `core/events.py`、`ledger/client.py` 的账本格式和恢复语义，

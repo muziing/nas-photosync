@@ -115,7 +115,8 @@ nasphotosync sync --verify-sample 200
 默认 `performance.use_local_cache: true`：
 
 - 新照片先复制到本地 SSD 缓存，再上传 NAS；
-- 复制的同时计算 SHA-256；
+- 复制的同时计算 SHA-256，候选照片只从卡上完整读取一次；
+- 已被账本记录或内容重复的照片只计算哈希，临时文件随即删除，不占用缓存；
 - 缓存文件先写入临时文件并落盘、校验，再原子改名，避免断电留下半成品；
 - 超过 `max_cache_size_gb` 时自动分批；
 - 上传成功后按 `cleanup_on_success` 清理本次缓存；

@@ -127,7 +127,10 @@ How fast skip works and the residual risks are described in
 With the default `performance.use_local_cache: true`:
 
 - new photos are copied to the local SSD cache before uploading to the NAS;
-- SHA-256 is computed while copying;
+- SHA-256 is computed while copying, so each candidate file is read from the
+  card only once;
+- photos already recorded in the ledger, or with duplicate content, are only
+  hashed and their temporary files are deleted right away;
 - cache files are written to a temporary file, synced and verified before an
   atomic rename, so a power loss cannot leave a partial final file;
 - batches are split automatically beyond `max_cache_size_gb`;
