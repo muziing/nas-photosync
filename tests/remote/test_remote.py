@@ -222,3 +222,18 @@ class TestLocalBackendEdges:
         hashes = backend.hash_files("/photos")
 
         assert set(hashes) == {"a.JPG"}
+
+    def test_recursive_paths_exclude_temp_dir(self, tmp_path):
+        """递归返回相对路径，同时跳过内部 .temp 目录"""
+        backend = LocalBackend(tmp_path / "nas")
+        photo_root = backend.root / "photos"
+        (photo_root / "2026-12").mkdir(parents=True)
+        (photo_root / "2026-12" / "a.JPG").write_bytes(b"a")
+        (photo_root / ".temp").mkdir()
+        (photo_root / ".temp" / "a.JPG").write_bytes(b"temp")
+
+        files = backend.list_files("/photos")
+        hashes = backend.hash_files("/photos")
+
+        assert [item.path for item in files] == ["2026-12/a.JPG"]
+        assert set(hashes) == {"2026-12/a.JPG"}

@@ -6,9 +6,11 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from unittest.mock import MagicMock, patch
 
 from nas_photosync.core.results import SyncResult, SyncStatus
+from nas_photosync.media.renamer import PhotoRenamer
 from nas_photosync.sync.fastskip import FastSkipPlan
 from nas_photosync.sync.pipeline import SyncRequest
 from tests.sync.factories import (
@@ -47,6 +49,77 @@ class TestBuildPlan:
             plan = pipeline._build_plan(tmp_path, make_card(), [photo])
 
         assert plan is expected
+
+
+class TestDryRunPreview:
+    """dry-run 目标路径预览测试"""
+
+    def test_empty_plan_logs_no_preview(self, caplog):
+        """没有候选照片时不输出逐项预览"""
+        pipeline = make_pipeline()
+        with caplog.at_level("INFO"):
+            pipeline._preview_dry_run(FastSkipPlan())
+        assert "no new photos to preview" in caplog.text
+
+    def test_monthly_preview_uses_exif_and_summary(self, tmp_path, caplog):
+        """按 EXIF 时间预览月份目录并输出汇总"""
+        pipeline = make_pipeline()
+        pipeline.deps.renamer = PhotoRenamer(layout="monthly")
+        pipeline.deps.uploader.remote_path = "/photos"
+        pipeline.deps.scanner.read_exif_datetime.return_value = datetime(
+            2026, 12, 1, 17, 12, 30
+        )
+        photo = make_photo(tmp_path, "DSC_0001.JPG")
+
+        with caplog.at_level("INFO"):
+            pipeline._preview_dry_run(FastSkipPlan(candidates=[photo]))
+
+        assert (
+            "dry-run: " in caplog.text
+            and "-> /photos/2026-12/20261201_171230_000_DSC_0001.JPG" in caplog.text
+        )
+        assert "target directories: 2026-12: 1" in caplog.text
+
+    def test_exif_failure_falls_back_to_mtime(self, tmp_path, caplog):
+        """EXIF 读取失败时回退 mtime，不中断预览"""
+        pipeline = make_pipeline()
+        pipeline.deps.renamer = PhotoRenamer(layout="monthly")
+        pipeline.deps.uploader.remote_path = "/photos"
+        pipeline.deps.scanner.read_exif_datetime.side_effect = RuntimeError("bad exif")
+        photo = make_photo(tmp_path, "DSC_0001.JPG")
+
+        with caplog.at_level("DEBUG"):
+            pipeline._preview_dry_run(FastSkipPlan(candidates=[photo]))
+
+        assert "failed to read EXIF" in caplog.text
+        assert "target directories:" in caplog.text
+
+    def test_rename_failure_skips_item(self, tmp_path, caplog):
+        """生成目标名失败时跳过该文件并告警"""
+        pipeline = make_pipeline()
+        pipeline.deps.renamer.rename_photo.side_effect = ValueError("bad name")
+        pipeline.deps.scanner.read_exif_datetime.return_value = None
+        photo = make_photo(tmp_path, "DSC_0001.JPG")
+
+        with caplog.at_level("INFO"):
+            pipeline._preview_dry_run(FastSkipPlan(candidates=[photo]))
+
+        assert "cannot preview target" in caplog.text
+
+    def test_preview_is_truncated(self, tmp_path, caplog):
+        """候选超过上限时只输出前 N 条并说明剩余数量"""
+        pipeline = make_pipeline()
+        pipeline.deps.renamer = PhotoRenamer(layout="flat")
+        pipeline.deps.uploader.remote_path = "/photos"
+        pipeline.deps.scanner.read_exif_datetime.return_value = datetime(
+            2026, 12, 1, 17, 12, 30
+        )
+        photos = [make_photo(tmp_path, f"DSC_{index:04d}.JPG") for index in range(101)]
+
+        with caplog.at_level("INFO"):
+            pipeline._preview_dry_run(FastSkipPlan(candidates=photos))
+
+        assert "... and 1 more candidate(s) not shown" in caplog.text
 
 
 class TestRunCleanup:

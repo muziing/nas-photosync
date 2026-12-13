@@ -3,7 +3,7 @@
 > Document type: Troubleshooting guide
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-12
+> Last updated: 2026-12-13
 
 [简体中文](../troubleshooting.md) | **English**
 
@@ -200,7 +200,7 @@ Never work around host key problems by disabling `strict_host_key_checking`.
 1. read the error in the log and the notification;
 2. confirm the NAS has enough space;
 3. confirm the network is stable;
-4. confirm `nas.remote_path` is writable;
+4. confirm `photos.root` is writable;
 5. run the sync again; photos that succeeded are not uploaded twice.
 
 The local cache is kept after a failed upload by default, to help the retry. Do
@@ -436,6 +436,12 @@ The canonical name was already taken by a different photo. NAS PhotoSync never
 overwrites an existing file; it creates
 `original-name__<first 8 chars of content hash>.ext` instead. Re-uploading
 identical content reuses the existing file and does not create a duplicate.
+
+### Q: Why did a photo go into a directory such as `2026-12`?
+
+`photos.layout: monthly` is enabled. Folders are grouped by the photo's local
+capture month and always named `YYYY-MM`. Switching back to `flat` affects only
+future uploads; existing files are not moved.
 
 ### Q: Do I need to re-hash after switching computers?
 

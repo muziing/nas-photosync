@@ -22,7 +22,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from nas_photosync.core.photo import PhotoFile
-from nas_photosync.remote import SSHConfig
+from nas_photosync.remote import TEMP_DIR_NAME, SSHConfig
 
 logger = logging.getLogger(__name__)
 
@@ -48,9 +48,6 @@ REMOTE_QUERY_TIMEOUT_SECONDS = 60
 
 # 远端尽力 fsync 的超时；不支持时快速放弃，不影响上传结果
 REMOTE_SYNC_TIMEOUT_SECONDS = 30
-
-# 远端临时文件目录名
-TEMP_DIR_NAME = ".temp"
 
 # 单次 rm 命令允许的最大参数长度，避免超过远端 shell 限制
 REMOVE_TEMP_CHUNK_CHARS = 30000
@@ -183,10 +180,12 @@ def iter_conflict_candidates(
     3. 极端情况下再追加 ``_2``、``_3`` 等计数器。
 
     内容哈希后缀是确定性的：同一内容重复上传时总是得到同一组候选名，
-    因此崩溃后重试可以复用已有文件，而不会不断生成新名字。
+    因此崩溃后重试可以复用已有文件，而不会不断生成新名字。候选名保留
+    ``remote_name`` 中的目录前缀，例如 ``2026-12/a.JPG`` 冲突时生成
+    ``2026-12/a__<hash8>.JPG``。
 
     Args:
-        remote_name: 规范最终文件名
+        remote_name: 规范最终相对路径
         content_hash: 照片内容 SHA-256；缺失时只生成规范名
         limit: 最大候选数量
 
@@ -655,6 +654,48 @@ class NASUploader:
         """远端临时文件目录"""
         return f"{self.remote_path}/{TEMP_DIR_NAME}"
 
+    @staticmethod
+    def temp_name(remote_name: str) -> str:
+        """
+        计算远端临时文件名
+
+        临时文件始终放在 ``.temp`` 第一层，不跟随最终文件的分月目录，
+        保证 SFTP 不需要创建子目录，journal 清理也只处理 basename。
+
+        Args:
+            remote_name: 最终文件相对路径，例如 ``2026-12/xxx.JPG``
+
+        Returns:
+            临时文件名（不含目录）
+        """
+        return posixpath.basename(remote_name)
+
+    def _temp_path(self, remote_name: str) -> str:
+        """最终相对路径对应的远端临时文件完整路径"""
+        return f"{self.temp_dir}/{self.temp_name(remote_name)}"
+
+    def _final_path(self, remote_name: str) -> str:
+        """最终相对路径对应的远端完整路径"""
+        return posixpath.join(self.remote_path, remote_name)
+
+    def _ensure_final_dir(self, remote_name: str) -> bool:
+        """
+        确保最终文件所在目录存在
+
+        ``flat`` 布局与照片根目录相同，不需要额外创建；``monthly`` 布局
+        会创建 ``<root>/YYYY-MM``。
+
+        Args:
+            remote_name: 最终文件相对路径
+
+        Returns:
+            目录已存在或创建成功返回 ``True``
+        """
+        final_dir = posixpath.dirname(self._final_path(remote_name))
+        if not final_dir or final_dir == self.remote_path:
+            return True
+        return self._ensure_remote_dir(final_dir)
+
     def remove_temp_files(self, names: Iterable[str]) -> int:
         """
         删除远端 ``.temp`` 下指定名称的临时文件
@@ -836,7 +877,7 @@ class NASUploader:
                         error=("目标文件已存在且缺少内容哈希，拒绝覆盖或复用"),
                         verification=kind,
                     )
-                if self._same_content(candidate, item, kind):
+                if self._same_content(final_path, item, kind):
                     self._discard_temp(temp_path)
                     logger.info("Reused existing target: %s", candidate)
                     return UploadOutcome(
@@ -1035,11 +1076,18 @@ class NASUploader:
             结构化上传结果
         """
         temp_dir = self.temp_dir
-        temp_path = f"{temp_dir}/{item.remote_name}"
+        temp_path = self._temp_path(item.remote_name)
 
         try:
             self._ensure_remote_dir(self.remote_path)
             self._ensure_remote_dir(temp_dir)
+            if not self._ensure_final_dir(item.remote_name):
+                return UploadOutcome(
+                    item=item,
+                    remote_name=item.remote_name,
+                    success=False,
+                    error="无法创建远端目标目录",
+                )
             started = time.monotonic()
             ok, error = self._upload_to_temp(item, temp_path)
             elapsed = time.monotonic() - started
@@ -1183,6 +1231,15 @@ class NASUploader:
         self._ensure_remote_dir(self.remote_path)
         self._ensure_remote_dir(temp_dir)
 
+        # 最终文件可能位于 ``YYYY-MM`` 子目录；传输前一次性创建所有唯一目录，
+        # 避免每个文件改名时重复执行 mkdir。
+        final_dirs = {
+            posixpath.dirname(self._final_path(item.remote_name)) for item in items
+        }
+        for final_dir in sorted(final_dirs):
+            if final_dir and final_dir != self.remote_path:
+                self._ensure_remote_dir(final_dir)
+
         total_size = sum(item.size for item in items)
         total_mib = total_size / _MIB
         batch_timeout = self._batch_timeout(items)
@@ -1199,7 +1256,8 @@ class NASUploader:
 
         try:
             sftp_commands = [
-                f'put "{item.local_path.as_posix()}" "{temp_dir}/{item.remote_name}"'
+                f'put "{item.local_path.as_posix()}" '
+                f'"{self._temp_path(item.remote_name)}"'
                 for item in items
             ]
 
@@ -1229,13 +1287,13 @@ class NASUploader:
             )
 
             self._remote_sync_paths(
-                [f"{temp_dir}/{item.remote_name}" for item in items]
+                [self._temp_path(item.remote_name) for item in items]
             )
 
             outcomes: list[UploadOutcome] = []
             total = len(items)
             for index, item in enumerate(items, 1):
-                temp_path = f"{temp_dir}/{item.remote_name}"
+                temp_path = self._temp_path(item.remote_name)
                 logger.debug("Finalizing %s/%s: %s", index, total, item.remote_name)
                 try:
                     outcomes.append(self._finalize_and_cleanup(item, temp_path))

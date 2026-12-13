@@ -754,6 +754,101 @@ class TestRemoteQueries:
             uploader._discard_temp("/a.temp")
 
 
+class TestMonthlyLayout:
+    """月度目录布局下的上传路径测试"""
+
+    def test_temp_name_is_flat_for_monthly_path(self, tmp_path):
+        """临时文件名不包含月份目录"""
+        uploader = make_uploader(tmp_path)
+        assert (
+            uploader.temp_name("2026-12/20261201_171230_000_DSC_0001.JPG")
+            == "20261201_171230_000_DSC_0001.JPG"
+        )
+
+    def test_ensure_final_dir_creates_month_directory(self, tmp_path):
+        """monthly 布局创建 YYYY-MM 目录"""
+        uploader = make_uploader(tmp_path)
+        with patch.object(uploader, "_ensure_remote_dir", return_value=True) as ensure:
+            assert uploader._ensure_final_dir("2026-12/a.JPG") is True
+        ensure.assert_called_once_with("/photos/2026-12")
+
+    def test_ensure_final_dir_skips_flat_root(self, tmp_path):
+        """flat 布局不需要额外创建目录"""
+        uploader = make_uploader(tmp_path)
+        with patch.object(uploader, "_ensure_remote_dir") as ensure:
+            assert uploader._ensure_final_dir("a.JPG") is True
+        ensure.assert_not_called()
+
+    def test_existing_monthly_target_checks_full_path(self, tmp_path):
+        """冲突复用必须用完整远端路径查询大小"""
+        uploader = make_uploader(tmp_path)
+        item = make_item(tmp_path, remote_name="2026-12/a.JPG")
+        with (
+            patch.object(
+                uploader,
+                "_try_place_no_overwrite",
+                return_value=("exists", None),
+            ),
+            patch.object(uploader, "_remote_size", return_value=item.size) as size,
+            patch.object(uploader, "_discard_temp"),
+        ):
+            outcome = uploader._finalize_item(item, "/photos/.temp/a.JPG")
+
+        assert outcome.success is True
+        assert outcome.existing is True
+        size.assert_called_once_with("/photos/2026-12/a.JPG")
+
+    def test_batch_creates_month_dirs_and_flattens_temp(self, tmp_path):
+        """批量上传为每个月份创建目录，临时文件保持扁平"""
+        uploader = make_uploader(tmp_path)
+        first = tmp_path / "a.JPG"
+        second = tmp_path / "b.JPG"
+        first.write_bytes(b"a")
+        second.write_bytes(b"bb")
+        items = [
+            UploadItem(first, "2026-12/a.JPG", 1, "a" * 64),
+            UploadItem(second, "2027-01/b.JPG", 2, "b" * 64),
+        ]
+        with (
+            patch.object(uploader, "_ensure_remote_dir") as ensure,
+            patch.object(uploader, "_run_sftp_batch", return_value=result()) as sftp,
+            patch.object(uploader, "_remote_sync_paths"),
+            patch.object(
+                uploader, "_finalize_item", return_value=MagicMock(success=True)
+            ),
+        ):
+            outcomes = uploader.upload_files_batch_detailed(items)
+
+        assert len(outcomes) == 2
+        ensured = [call.args[0] for call in ensure.call_args_list]
+        assert "/photos" in ensured
+        assert "/photos/.temp" in ensured
+        assert "/photos/2026-12" in ensured
+        assert "/photos/2027-01" in ensured
+        commands = sftp.call_args.args[0]
+        assert '"/photos/.temp/a.JPG"' in commands[0]
+        assert '"/photos/.temp/b.JPG"' in commands[1]
+        assert "2026-12" not in commands[0].split(" ")[-1]
+
+    def test_single_upload_fails_when_month_dir_cannot_be_created(self, tmp_path):
+        """月份目录创建失败时不上传临时文件"""
+        uploader = make_uploader(tmp_path)
+        item = make_item(tmp_path, remote_name="2026-12/a.JPG")
+        with (
+            patch.object(
+                uploader,
+                "_ensure_remote_dir",
+                side_effect=[True, True, False],
+            ),
+            patch.object(uploader, "_upload_to_temp") as upload_temp,
+        ):
+            outcome = uploader._upload_one_item(item)
+
+        assert outcome.success is False
+        assert outcome.error == "无法创建远端目标目录"
+        upload_temp.assert_not_called()
+
+
 class TestBatchSafety:
     """批量上传安全路径测试"""
 

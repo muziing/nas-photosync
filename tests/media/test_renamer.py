@@ -181,3 +181,70 @@ class TestPhotoRenamer:
         # 验证格式（应该使用东京时间）
         assert new_name.startswith("20240115_103001_456_")
         assert new_name.endswith("DSC_0001.JPG")
+
+
+class TestPhotoLayout:
+    """照片目录布局测试"""
+
+    def test_flat_layout_keeps_basename(self):
+        """flat 布局继续返回平铺文件名"""
+        renamer = PhotoRenamer(layout="flat")
+        name = renamer.rename_photo(
+            "DSC_0001.JPG",
+            datetime(2026, 12, 1, 17, 12, 30),
+        )
+        assert name == "20261201_171230_000_DSC_0001.JPG"
+
+    def test_monthly_layout_uses_local_month(self):
+        """monthly 布局使用本地时间生成 YYYY-MM 目录"""
+        renamer = PhotoRenamer(layout="monthly")
+        name = renamer.rename_photo(
+            "DSC_0001.JPG",
+            datetime(2026, 12, 1, 17, 12, 30),
+        )
+        assert name == "2026-12/20261201_171230_000_DSC_0001.JPG"
+
+    def test_monthly_layout_does_not_use_utc_month(self):
+        """月初凌晨按本地时间分月，不因 UTC 偏移落到上个月"""
+        from zoneinfo import ZoneInfo
+
+        renamer = PhotoRenamer(layout="monthly")
+        local_time = datetime(2026, 1, 1, 0, 30, tzinfo=ZoneInfo("Asia/Shanghai"))
+        name = renamer.rename_photo("DSC_0001.JPG", local_time)
+        assert name.startswith("2026-01/")
+        assert not name.startswith("2025-12/")
+
+    def test_monthly_layout_accepts_float_timestamp(self):
+        """monthly 布局同样支持 Unix 时间戳输入"""
+        renamer = PhotoRenamer(layout="monthly")
+        name = renamer.rename_photo("DSC_0001.JPG", 1794496597.81)
+        assert name.startswith("2026-11/")
+        assert name.endswith("DSC_0001.JPG")
+
+    def test_monthly_layout_generate_relative_path(self):
+        """generate_relative_path 不改变文件名格式"""
+        renamer = PhotoRenamer(layout="monthly")
+        relative = renamer.generate_relative_path(
+            "DSC_0001.JPG",
+            datetime(2026, 3, 5, 8, 9, 10),
+        )
+        assert relative == "2026-03/20260305_080910_000_DSC_0001.JPG"
+
+    def test_invalid_layout_falls_back_to_flat(self, caplog):
+        """非法布局回退 flat 并告警"""
+        renamer = PhotoRenamer(layout="yearly")
+        name = renamer.rename_photo(
+            "DSC_0001.JPG",
+            datetime(2026, 12, 1, 17, 12, 30),
+        )
+        assert name == "20261201_171230_000_DSC_0001.JPG"
+        assert "falling back to flat" in caplog.text
+
+    def test_original_filename_accepts_relative_path(self):
+        """original_filename 可从带目录的相对路径提取原文件名"""
+        from nas_photosync.media.renamer import original_filename
+
+        assert (
+            original_filename("2026-12/20261201_171230_000_DSC_0001.JPG")
+            == "DSC_0001.JPG"
+        )

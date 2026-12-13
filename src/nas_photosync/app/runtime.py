@@ -96,7 +96,7 @@ def build_uploader(config: Config, ssh_config: SSHConfig) -> NASUploader:
     """根据配置和 SSH 参数构建上传器"""
     return NASUploader(
         ssh_config=ssh_config,
-        remote_path=str(config.nas["remote_path"]),
+        remote_path=str(config.photo_root),
         verify_mode=config.upload_verify_mode,
         verify_sample_percent=config.upload_verify_sample_percent,
         remote_fsync=config.upload_remote_fsync,
@@ -202,7 +202,7 @@ def build_sync_deps(config: Config) -> SyncDeps:
         scanner=PhotoScanner(),
         uploader=build_uploader(config, ssh_config),
         feedback=build_feedback(config),
-        renamer=PhotoRenamer(timezone=config.timezone),
+        renamer=PhotoRenamer(timezone=config.timezone, layout=config.photo_layout),
         resolver=TimezoneResolver(default_timezone=config.timezone),
         ssh_config=ssh_config,
         paths=paths,

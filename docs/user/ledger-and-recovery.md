@@ -3,7 +3,7 @@
 > 文档类型：使用指南
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-12
+> 最后更新：2026-12-13
 
 **简体中文** | [English](en/ledger-and-recovery.md)
 
@@ -31,10 +31,11 @@
 | outbox | `~/.local/share/nas-photosync/outbox` | 尚未成功推送到 NAS 的事件 | **不要删除** |
 | SQLite 缓存 | `~/.local/share/nas-photosync/cache.db` | 加速查询、保存状态 | 可删除后重建 |
 | 卡片清单 | `cache.db` 同目录的 `manifest.db` | 快速跳过用的本地清单 | 可删除，下次全量哈希 |
-| 照片 | `nas.remote_path` | 照片内容本体 | 由用户管理 |
+| 照片 | `photos.root` | 照片内容本体；`photos.layout` 决定平铺或 `YYYY-MM` 月度目录 | 由用户管理 |
 
 账本使用 SHA-256 作为照片身份。EXIF 时间和时区会写入账本；GPS 坐标只在
-内存中使用，不会落盘。
+内存中使用，不会落盘。账本中的文件位置是相对 `photos.root` 的路径；使用
+`photos.layout: monthly` 时会包含 `YYYY-MM/` 前缀，旧平铺路径仍然有效。
 
 ---
 

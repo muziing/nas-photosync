@@ -89,6 +89,16 @@ class TestBatchHelpers:
         assert event.time_source == "exif"
         store.close()
 
+    def test_events_from_results_keep_relative_name(self, tmp_path):
+        """月度布局的账本 name 保留相对路径"""
+        store = LedgerStore(tmp_path / "cache.db")
+        photo = make_photo(tmp_path, "a")
+        result = make_result(photo)
+        result.remote_name = "2026-12/20261201_171230_000_a.JPG"
+        events = _events_from_results([result], store, "host-1")
+        assert events[0].name == "2026-12/20261201_171230_000_a.JPG"
+        store.close()
+
     def test_events_from_results_skips_failure(self, tmp_path):
         """失败结果不生成事件"""
         store = LedgerStore(tmp_path / "cache.db")
@@ -243,6 +253,7 @@ class TestBatchJournal:
         """构造带命名与上传结果的替身上传器"""
         uploader = MagicMock()
         uploader.remote_path = "/photos"
+        uploader.temp_name.side_effect = lambda name: name.rsplit("/", 1)[-1]
 
         def fake_upload(files, rename_func, **kwargs):
             callback = kwargs.get("planned_callback")

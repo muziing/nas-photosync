@@ -63,6 +63,23 @@ class TestBegin:
         assert record["items"][1]["hash"] == "a" * 64
         assert record["items"][1]["cached"].endswith("DSC_0002.NEF")
 
+    def test_records_nested_name_and_flat_temp_name(self, tmp_path):
+        """月度布局写入相对路径，同时记录扁平临时文件名"""
+        journal = make_journal(tmp_path)
+        item = JournalItem(
+            0,
+            "DSC_0001.JPG",
+            "2026-12/20261201_171230_000_DSC_0001.JPG",
+            100,
+            temp_name="20261201_171230_000_DSC_0001.JPG",
+        )
+        batch_id = journal.begin([item], "/photos")
+
+        assert batch_id is not None
+        records = read_records(journal.host_dir / f"{batch_id}.jsonl")
+        assert records[0]["items"][0]["name"].startswith("2026-12/")
+        assert records[0]["items"][0]["temp"] == "20261201_171230_000_DSC_0001.JPG"
+
     def test_batch_ids_are_unique(self, tmp_path):
         """同一秒内连续开始也生成不同 ID"""
         journal = make_journal(tmp_path)
@@ -176,6 +193,19 @@ class TestPendingTempNames:
         journal = make_journal(tmp_path)
         journal.begin(make_items(), "/photos")
         assert len(journal.pending_temp_names()) == 2
+
+    def test_prefers_temp_field_over_nested_name(self, tmp_path):
+        """月度 name 含目录时使用显式 temp 字段清理"""
+        journal = make_journal(tmp_path)
+        item = JournalItem(
+            0,
+            "DSC_0001.JPG",
+            "2026-12/20261201_171230_000_DSC_0001.JPG",
+            100,
+            temp_name="20261201_171230_000_DSC_0001.JPG",
+        )
+        journal.begin([item], "/photos")
+        assert journal.pending_temp_names() == ["20261201_171230_000_DSC_0001.JPG"]
 
     def test_skips_corrupt_and_invalid_records(self, tmp_path):
         """损坏行、非对象记录和字段缺失都被跳过"""

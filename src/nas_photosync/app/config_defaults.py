@@ -17,10 +17,13 @@ def default_config() -> dict[str, Any]:
             "port": 22,
             "username": "YOUR_NAS_USER",
             "key_path": "~/.ssh/id_ed25519",
-            "remote_path": "/volume1/Photos",
             "known_hosts": "~/.ssh/known_hosts",
             "strict_host_key_checking": True,
             "batch_mode": True,
+        },
+        "photos": {
+            "root": "/volume1/Photos",
+            "layout": "flat",
         },
         "ledger": {
             "remote_path": "/volume1/.nas-photosync/ledger",

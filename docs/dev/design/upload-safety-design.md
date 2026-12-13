@@ -95,20 +95,24 @@ YYYYMMDD_HHMMSS_mmm_原名__<内容哈希前 8 位>_2.ext
 - 文件系统不支持硬链接时回退 `mv -n`，并检查临时文件是否消失；
 - 任何情况下都不使用会覆盖目标文件的裸 `mv`；
 - 远端改名超时后，根据最终文件与临时文件是否存在判断结果，避免把成功
-  误报为失败。
+  误报为失败；
+- 最终文件位于 `YYYY-MM` 子目录时，上传前先创建目标目录；临时文件仍放在
+  `.temp` 第一层，文件名取最终 basename。
 
 ### 3.3 已有文件复用
 
 - 规范名已存在时，先比较文件大小；
 - 上传后校验模式为 `hash` / `sample` 时，再比较远端 SHA-256；
+- 比较必须使用完整远端路径，不能只用相对名，否则月度目录下会查错位置；
 - 一致时视为幂等重试：删除临时文件，直接使用已有名字写账本；
 - 不一致时继续尝试哈希后缀候选名；
 - 没有内容哈希的调用方遇到冲突时直接失败，拒绝猜测或覆盖。
 
 ### 3.4 账本记录
 
-账本 `name` 必须是实际使用的最终文件名，而不是最初生成的规范名。
-`UploadResult.remote_name` 由上传结果回填，账本事件据此写入。
+账本 `name` 必须是实际使用的最终相对路径，而不是最初生成的规范名；
+月度布局包含 `YYYY-MM/` 前缀。`UploadResult.remote_name` 由上传结果回填，
+账本事件据此写入。
 
 ### 3.5 已知边界
 
@@ -253,12 +257,15 @@ SSH 公共选项启用 `ServerAliveInterval=15`、`ServerAliveCountMax=4`，
 
 ### 7.1 失败即删
 
-以下情况都会尽力执行 `rm -f` 删除 `.temp/<初始名>`：
+以下情况都会尽力执行 `rm -f` 删除 `.temp/<最终 basename>`：
 
 - 传输失败或超时；
 - 校验失败；
 - 原子改名失败；
 - finalize 过程中抛异常。
+
+临时文件名固定为最终 basename，不跟随月度子目录；这样 `.temp` 始终是
+扁平结构，SFTP 和清理逻辑都不需要处理嵌套目录。
 
 不做字节级续传，因此保留半成品没有价值；保留反而会占用 NAS 空间。删除
 失败只记 debug 日志，不影响上传结果。
@@ -288,7 +295,7 @@ upload:
 ```
 
 ```json
-{"v":1,"type":"batch_start","batch":"...","remote":"/volume1/Photos","items":[{"id":0,"src":"DSC_0001.JPG","name":"20261201_171230_000_DSC_0001.JPG","size":123,"hash":"...","cached":"/cache/..."}]}
+{"v":1,"type":"batch_start","batch":"...","remote":"/volume1/Photos","items":[{"id":0,"src":"DSC_0001.JPG","name":"2026-12/20261201_171230_000_DSC_0001.JPG","temp":"20261201_171230_000_DSC_0001.JPG","size":123,"hash":"...","cached":"/cache/..."}]}
 {"v":1,"type":"item","id":0,"state":"uploaded","remote_name":"...","verify":"hash","existing":false,"error":null}
 {"v":1,"type":"item","id":1,"state":"failed","error":"..."}
 {"v":1,"type":"batch_end","uploaded":1,"failed":1,"seconds":30.2}
@@ -296,11 +303,11 @@ upload:
 
 规则：
 
-- `batch_start` 在上传前写入，记录初始远端文件名；
+- `batch_start` 在上传前写入，记录初始远端相对路径和扁平临时文件名；
 - 每张照片完成后追加 `item`；
 - 本批全部成功时写 `batch_end` 并删除 journal；有失败时保留；
 - 启动时读取所有 journal，未标记 `uploaded` 的项对应的临时文件名交给
-  上传器精确删除；
+  上传器精确删除；旧 journal 没有 `temp` 字段时回退使用 `name`；
 - 超过 14 天的 journal 自动裁剪；
 - journal 是辅助状态：损坏行、权限错误、写入失败只记 WARNING，绝不阻断
   同步，也不是账本真相。

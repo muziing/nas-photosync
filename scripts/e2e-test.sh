@@ -95,7 +95,10 @@ config.setdefault("storage", {})
 config["storage"]["eject_after_sync"] = "auto"
 
 config.setdefault("nas", {})
-config["nas"]["remote_path"] = f"{remote_root}/photos"
+config["photos"] = {
+    "root": f"{remote_root}/photos",
+    "layout": "flat",
+}
 
 config.setdefault("ledger", {})
 config["ledger"]["remote_path"] = f"{remote_root}/ledger"

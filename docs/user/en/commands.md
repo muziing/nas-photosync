@@ -68,7 +68,7 @@ automatically.
 | `--full-hash` | Force a full SHA-256 for every photo |
 | `--no-fast-path` | Same as `--full-hash` |
 | `--verify-sample N` | Number of trusted photos to spot-check this run; 0 disables |
-| `--dry-run` | Scan and classify only: no hashing, no upload, no manifest writes |
+| `--dry-run` | Scan and classify only; preview source → target; no hashing, upload or manifest writes |
 
 Examples:
 
@@ -108,7 +108,7 @@ nasphotosync watch [options]
 | `--full-hash` | Force a full SHA-256 |
 | `--no-fast-path` | Same as `--full-hash` |
 | `--verify-sample N` | Spot-check count for this run |
-| `--dry-run` | Scan and classify only: no hashing, no upload, no manifest writes |
+| `--dry-run` | Scan and classify only; preview source → target; no hashing, upload or manifest writes |
 | `--config PATH` | Configuration file; allowed before or after `watch` |
 
 Examples:

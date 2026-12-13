@@ -3,7 +3,7 @@
 > Document type: Configuration field reference
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-12
+> Last updated: 2026-12-13
 
 [简体中文](../configuration.md) | **English**
 
@@ -37,7 +37,8 @@ positions.
 
 ## 2. Minimal working configuration
 
-Most users only need to change the `nas` section and the ledger path:
+Most users only need to change the `nas` section, the photo destination and the
+ledger path:
 
 ```yaml
 nas:
@@ -45,8 +46,11 @@ nas:
   port: 22
   username: "photos"
   key_path: "~/.ssh/id_ed25519"
-  remote_path: "/volume1/Photos"
   known_hosts: "~/.ssh/known_hosts"
+
+photos:
+  root: "/volume1/Photos"
+  layout: flat          # flat | monthly
 
 ledger:
   remote_path: "/volume1/.nas-photosync/ledger"
@@ -68,6 +72,26 @@ of defaults.
   warning;
 - fields without explicit validation are used as-is by the code path;
 - no reinstall is needed after editing: the next run picks up the changes.
+
+**0.3.0 configuration migration**: the photo destination moved out of `nas` into
+a new `photos` section, and a layout option was added:
+
+| Old field | New field |
+|---|---|
+| `nas.remote_path` | `photos.root` |
+| — | `photos.layout` (`flat` or `monthly`) |
+
+`nas.remote_path` is no longer read and is not migrated automatically. After
+upgrading, update your local configuration:
+
+```yaml
+photos:
+  root: "/volume1/Photos"
+  layout: flat
+```
+
+`photos.layout: monthly` puts new photos under `YYYY-MM` directories, for example
+`/volume1/Photos/2026-12/`. Existing flat files are not moved automatically.
 
 **0.2.0 configuration migration**: fast-skip fields moved out of `performance`:
 
@@ -91,23 +115,50 @@ The old fields are no longer read; delete them if you never customised them.
 | `nas.port` | `22` | SSH port | Only for non-22 ports |
 | `nas.username` | `YOUR_NAS_USER` | SSH user name | Yes |
 | `nas.key_path` | `~/.ssh/id_ed25519` | Private key path | Only if the path differs |
-| `nas.remote_path` | `/volume1/Photos` | Photo upload directory | Yes |
 | `nas.known_hosts` | `~/.ssh/known_hosts` | Host key file | Only if customised |
 | `nas.strict_host_key_checking` | `true` | Enforce strict host key checking | Do not disable |
 | `nas.batch_mode` | `true` | Disable interactive password prompts | Keep `true` |
 
 Notes:
 
-- `remote_path` is a POSIX path on the NAS, not a local path;
-- NAS PhotoSync tries to create missing remote directories; you only need the
-  target file system to be writable and the SSH user to have permission;
+- the `nas` section only describes the connection; it no longer contains the
+  photo directory;
 - `strict_host_key_checking: false` lowers security and is not recommended for
   automated syncing;
 - `batch_mode: false` can leave services or background jobs stuck on a password
   prompt; do not change it;
 - on Windows, prefer `C:/Users/...` or a single-quoted `C:\Users\...`.
 
-### 4.2 `storage`: ejecting after a sync
+### 4.2 `photos`: photo destination and layout
+
+| Field | Default | Values | Description |
+|---|---|---|---|
+| `photos.root` | `/volume1/Photos` | POSIX path on the NAS | Photo upload root |
+| `photos.layout` | `flat` | `flat` / `monthly` | Target directory layout |
+
+`photos.root` is a POSIX path on the NAS, not a local path. NAS PhotoSync tries
+to create missing target directories; you only need the file system to be
+writable and the SSH user to have permission.
+
+`photos.layout` values:
+
+| Value | Target path | Description |
+|---|---|---|
+| `flat` | `.../20261201_171230_000_DSC_1607.JPG` | Default; keeps the old behavior |
+| `monthly` | `.../2026-12/20261201_171230_000_DSC_1607.JPG` | Group by capture month |
+
+`monthly` uses the photo's local capture time:
+
+- EXIF time first, file mtime as a fallback;
+- never the UTC `taken_at` in the ledger, so an early-morning photo does not
+  fall into the previous month;
+- the directory is always `YYYY-MM`; no custom template is provided yet.
+
+Changing the layout only affects future uploads. Existing flat files are not
+moved and both layouts may coexist; the ledger decides by content hash, so
+nothing is uploaded twice.
+
+### 4.3 `storage`: ejecting after a sync
 
 | Field | Default | Values | Description |
 |---|---|---|---|
@@ -397,10 +448,13 @@ nas:
   port: 22
   username: "YOUR_NAS_USER"
   key_path: "~/.ssh/id_ed25519"
-  remote_path: "/volume1/Photos"
   known_hosts: "~/.ssh/known_hosts"
   strict_host_key_checking: true
   batch_mode: true
+
+photos:
+  root: "/volume1/Photos"
+  layout: "flat"
 
 ledger:
   remote_path: "/volume1/.nas-photosync/ledger"
@@ -520,9 +574,21 @@ performance:
 
 ### Change the NAS photo directory
 
-Change `nas.remote_path`. The ledger directory `ledger.remote_path` usually does
+Change `photos.root`. The ledger directory `ledger.remote_path` usually does
 not need to follow; if you really want to move it, back up the old ledger first
 and read [`ledger-and-recovery.md`](ledger-and-recovery.md).
+
+### Switch to monthly folders
+
+```yaml
+photos:
+  root: "/volume1/Photos"
+  layout: monthly
+```
+
+New uploads go into `YYYY-MM` subdirectories. Existing flat files are not moved
+automatically; to migrate them, stop syncing, back up the ledger, then use a
+migration script or move files manually and repair the ledger locations.
 
 ### Disable fast skip
 

@@ -64,7 +64,7 @@ nasphotosync [选项]              # 等价于 sync
 | `--full-hash` | 强制对所有照片计算完整 SHA-256 |
 | `--no-fast-path` | 等价于 `--full-hash` |
 | `--verify-sample N` | 本次滚动校验的 trusted 照片数量，0 表示关闭 |
-| `--dry-run` | 只扫描和分类，不哈希、不上传、不写清单 |
+| `--dry-run` | 只扫描和分类，预览 source → target，不哈希、不上传、不写清单 |
 
 示例：
 
@@ -104,7 +104,7 @@ nasphotosync watch [选项]
 | `--full-hash` | 强制完整 SHA-256 |
 | `--no-fast-path` | 等价于 `--full-hash` |
 | `--verify-sample N` | 本次滚动校验数量 |
-| `--dry-run` | 只扫描和分类，不哈希、不上传、不写清单 |
+| `--dry-run` | 只扫描和分类，预览 source → target，不哈希、不上传、不写清单 |
 | `--config PATH` | 配置文件，可放在 `watch` 前或后 |
 
 示例：

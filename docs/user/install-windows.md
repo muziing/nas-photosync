@@ -130,10 +130,13 @@ nas:
   port: 22
   username: "photos"
   key_path: 'C:/Users/you/.ssh/id_ed25519'
-  remote_path: "/volume1/Photos"
   known_hosts: 'C:/Users/you/.ssh/known_hosts'
   strict_host_key_checking: true
   batch_mode: true
+
+photos:
+  root: "/volume1/Photos"
+  layout: flat
 ```
 
 Windows 路径包含反斜杠时，YAML 中要使用单引号或双反斜杠：

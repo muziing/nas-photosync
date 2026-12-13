@@ -66,7 +66,7 @@ def cmd_ledger_import(args: argparse.Namespace) -> int:
             runtime.backend,
             runtime.ledger,
             runtime.store,
-            str(config.nas["remote_path"]),
+            str(config.photo_root),
             config.timezone,
             runtime.host_id,
         )
@@ -112,7 +112,7 @@ def cmd_rebuild(args: argparse.Namespace) -> int:
         if _ensure_known_host(runtime):
             try:
                 fetched = runtime.ledger.pull(force=True)
-                files = runtime.backend.list_files(str(config.nas["remote_path"]))
+                files = runtime.backend.list_files(config.photo_root)
                 runtime.store.mark_present({item.path for item in files})
                 print(
                     tr(
