@@ -12,7 +12,7 @@ from pathlib import Path
 
 from nas_photosync.app.logging import setup_logging
 from nas_photosync.app.runtime import build_runtime
-from nas_photosync.app.services import import_from_nas
+from nas_photosync.app.services import LedgerPushError, import_from_nas
 from nas_photosync.cli.context import get_config
 from nas_photosync.cli.decorators import _locked
 from nas_photosync.cli.output import (
@@ -78,14 +78,20 @@ def cmd_ledger_import(args: argparse.Namespace) -> int:
     with build_runtime(config) as runtime:
         if not _ensure_known_host(runtime):
             return 1
-        stats = import_from_nas(
-            runtime.backend,
-            runtime.ledger,
-            runtime.store,
-            str(config.photo_root),
-            config.timezone,
-            runtime.host_id,
-        )
+        try:
+            stats = import_from_nas(
+                runtime.backend,
+                runtime.ledger,
+                runtime.store,
+                str(config.photo_root),
+                config.timezone,
+                runtime.host_id,
+            )
+        except (LedgerPushError, RuntimeError, ValueError) as exc:
+            # 远程命令失败、JSON 输出异常或推送失败都属于可预期的运行失败，
+            # 不能让堆栈直接暴露给用户；已写入 outbox 的段会由下次同步重试。
+            print(tr("Import failed: %(error)s", error=exc))
+            return 1
         print(
             tr(
                 "Migration complete: %(hashes)d hashes, "

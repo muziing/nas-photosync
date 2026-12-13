@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import sys
@@ -847,8 +848,8 @@ class TestTargetWritable:
         with patch.object(uploader, "_run_remote_script", return_value="WHAT\n"):
             assert uploader.check_target_writable() == "unknown"
 
-    def test_check_uses_parent_when_root_missing(self, tmp_path):
-        """目标目录不存在时检查父目录"""
+    def test_check_uses_nearest_existing_ancestor(self, tmp_path):
+        """目标目录多级缺失时检查最近已存在祖先目录"""
         uploader = make_uploader(tmp_path)
         with patch.object(
             uploader, "_run_remote_script", return_value="WRITABLE\n"
@@ -856,7 +857,63 @@ class TestTargetWritable:
             assert uploader.check_target_writable() == "writable"
         script = run.call_args.args[0]
         assert "/photos" in script
-        assert "/" in script
+        assert "dirname" in script
+
+    def _run_script_with_sh(self, script: str, timeout: int = 60) -> str | None:
+        """在本地用 sh 执行远端脚本，验证脚本真实语义"""
+        completed = subprocess.run(
+            ["sh", "-c", script],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+        return completed.stdout or None
+
+    @pytest.mark.skipif(sys.platform == "win32", reason="依赖 POSIX shell 语义")
+    def test_script_allows_deep_missing_path(self, tmp_path):
+        """多级目录都不存在但最近祖先可写时报告可写"""
+        base = tmp_path / "base"
+        base.mkdir()
+        uploader = NASUploader(
+            SSHConfig(
+                host="test.host",
+                port=22,
+                username="testuser",
+                key_path=str(tmp_path / "key"),
+            ),
+            remote_path=str(base / "a" / "b" / "photos"),
+        )
+        with patch.object(
+            uploader, "_run_remote_script", side_effect=self._run_script_with_sh
+        ):
+            assert uploader.check_target_writable() == "writable"
+
+    @pytest.mark.skipif(sys.platform == "win32", reason="依赖 POSIX shell 语义")
+    def test_script_reports_unwritable_ancestor(self, tmp_path):
+        """最近已存在祖先不可写时报告不可写"""
+        if hasattr(os, "geteuid") and os.geteuid() == 0:
+            pytest.skip("root 可绕过目录权限检查")
+        base = tmp_path / "base"
+        base.mkdir()
+        read_only = base / "readonly"
+        read_only.mkdir()
+        read_only.chmod(0o555)
+        try:
+            uploader = NASUploader(
+                SSHConfig(
+                    host="test.host",
+                    port=22,
+                    username="testuser",
+                    key_path=str(tmp_path / "key"),
+                ),
+                remote_path=str(read_only / "a" / "photos"),
+            )
+            with patch.object(
+                uploader, "_run_remote_script", side_effect=self._run_script_with_sh
+            ):
+                assert uploader.check_target_writable() == "unwritable"
+        finally:
+            read_only.chmod(0o755)
 
 
 class TestMonthlyLayout:

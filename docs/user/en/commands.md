@@ -119,7 +119,7 @@ file. `--json` does not change the exit code or ledger behaviour:
 |---|---|---|
 | `status` | string | Sync status enum, see below |
 | `uploaded` | int | Successfully uploaded photos |
-| `failed` | int | Failures (staging, source change and upload failures) |
+| `failed` | int | Failures (hash, staging, source change and upload failures) |
 | `verified` | int | Photos verified with SHA-256 |
 | `size_only` | int | Photos verified by size only |
 | `mount_point` | string \| null | Mount point actually processed; `null` when no card was detected |
@@ -153,7 +153,6 @@ nasphotosync watch [options]
 | `--no-fast-path` | Same as `--full-hash` |
 | `--verify-sample N` | Spot-check count for this run |
 | `--dry-run` | Scan and classify only; preview source → target; no hashing, upload or manifest writes |
-| `--json` | Emit machine-readable JSON on stdout; logs still go to stderr and the log file |
 | `--config PATH` | Configuration file; allowed before or after `watch` |
 
 Examples:

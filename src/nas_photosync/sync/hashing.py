@@ -11,9 +11,9 @@ from pathlib import Path
 
 from nas_photosync.core.events import utc_now_iso
 from nas_photosync.core.photo import PhotoFile
-from nas_photosync.core.results import SyncResult
+from nas_photosync.core.results import SyncResult, SyncStatus
 from nas_photosync.media.scanner import PhotoScanner
-from nas_photosync.platforms.cardid import CardIdentity
+from nas_photosync.platforms.cardid import CardIdentity, identify_card
 from nas_photosync.platforms.feedback import Feedback
 from nas_photosync.storage.manifest import ManifestStore
 from nas_photosync.sync.batch import select_new_photos
@@ -64,6 +64,29 @@ def hash_candidates(
         candidate_bytes / (1024**3),
     )
     candidates = scanner.calculate_hashes(plan.candidates)
+
+    unhashed = [photo for photo in candidates if not photo.content_hash]
+    if unhashed:
+        # 读卡失败、拔卡或被其他程序锁定都会导致哈希为空。此时无法判断
+        # 这些照片是否已经上传，绝不能当作“没有新照片”静默成功。
+        logger.error("%s candidate photo(s) could not be hashed", len(unhashed))
+        feedback.play_failure()
+        current = identify_card(mount_point)
+        lost_card = card.card_id is not None and current.card_id != card.card_id
+        status = SyncStatus.SOURCE_CHANGED if lost_card else SyncStatus.UPLOAD_FAILED
+        return (
+            [],
+            SyncResult(
+                status=status,
+                failed=len(unhashed),
+                message="Some candidate photos could not be hashed",
+                detail=(
+                    f"{len(unhashed)} candidate photo(s) could not be hashed; "
+                    "check that the card is still inserted and readable"
+                ),
+                mount_point=detected_mount,
+            ),
+        )
 
     new_photos, _, _ = select_new_photos(candidates, processed=processed)
     logger.info(

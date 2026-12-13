@@ -90,10 +90,13 @@ def import_from_nas(
     logger.info("SHA-256 complete: %s files", len(hashes))
 
     exiftool_cmd = (
-        "exiftool -j -n "
+        # exiftool 在部分文件只有轻微错误时返回 1，但 stdout 仍是可解析的 JSON；
+        # 只有返回码大于 1 才视为致命失败（例如 exiftool 不存在或参数错误）。
+        "{ exiftool -j -n "
         "-DateTimeOriginal -CreateDate -ModifyDate -FileModifyDate "
         "-GPSLatitude -GPSLongitude -FileSize -r "
-        f"{shlex.quote(photo_root)}"
+        f"{shlex.quote(photo_root)}; code=$?; "
+        'if [ "$code" -gt 1 ]; then exit "$code"; fi; }'
     )
     logger.info("Reading EXIF: %s", photo_root)
     exif_output = backend.run_shell(exiftool_cmd, timeout=1800)

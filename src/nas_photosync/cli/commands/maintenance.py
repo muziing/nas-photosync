@@ -13,7 +13,7 @@ from pathlib import Path
 
 from nas_photosync.app.logging import setup_logging
 from nas_photosync.app.runtime import build_runtime
-from nas_photosync.app.services import import_from_nas
+from nas_photosync.app.services import LedgerPushError, import_from_nas
 from nas_photosync.cli.context import get_config
 from nas_photosync.cli.decorators import _locked
 from nas_photosync.cli.output import _ensure_known_host, _print_status
@@ -110,14 +110,18 @@ def cmd_audit(args: argparse.Namespace) -> int:
 
         if args.adopt and unknown:
             print(tr("Adopting unregistered files..."))
-            stats = import_from_nas(
-                runtime.backend,
-                runtime.ledger,
-                runtime.store,
-                photo_root,
-                config.timezone,
-                runtime.host_id,
-            )
+            try:
+                stats = import_from_nas(
+                    runtime.backend,
+                    runtime.ledger,
+                    runtime.store,
+                    photo_root,
+                    config.timezone,
+                    runtime.host_id,
+                )
+            except (LedgerPushError, RuntimeError, ValueError) as exc:
+                print(tr("Adoption failed: %(error)s", error=exc))
+                return 1
             print(
                 tr(
                     "Adoption complete: %(events)d events, %(segments)d segments",
@@ -160,7 +164,18 @@ def cmd_restore(args: argparse.Namespace) -> int:
         if not events:
             print(tr("No records to restore"))
             return 0
-        runtime.ledger.append(events)
+        try:
+            runtime.ledger.append(events)
+        except LedgerPushError as exc:
+            # 事件已写入本地 outbox 与缓存，下一次同步会先重试推送
+            print(
+                tr(
+                    "Warning: ledger push failed; events are kept in the "
+                    "outbox and will be retried: %(error)s",
+                    error=exc,
+                )
+            )
+            return 1
         print(tr("Wrote %(n)d forgotten events", n=len(events)))
     return 0
 
@@ -198,6 +213,17 @@ def cmd_ignore(args: argparse.Namespace) -> int:
             size=size,
             note="manual-ignore",
         )
-        runtime.ledger.append([event])
+        try:
+            runtime.ledger.append([event])
+        except LedgerPushError as exc:
+            # 忽略事件已写入本地缓存与 outbox，下次同步会先重试推送
+            print(
+                tr(
+                    "Warning: ledger push failed; events are kept in the "
+                    "outbox and will be retried: %(error)s",
+                    error=exc,
+                )
+            )
+            return 1
         print(tr("Ignored: %(hash)s", hash=content_hash))
     return 0

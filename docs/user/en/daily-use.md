@@ -73,8 +73,10 @@ fallback. Changing the layout only affects future uploads; existing flat files
 are not moved. Both layouts may coexist, and `reconcile`, `audit` and restore
 operations handle them recursively.
 
-`--dry-run` prints a per-item `source -> target` preview without hashing or
-touching the NAS.
+`--dry-run` prints a per-item `source -> target` preview without hashing,
+uploading or writing the manifest. It still loads the configuration, pulls the
+NAS ledger and checks that the target directory is writable, so dry-run also
+fails when the NAS is unreachable or the host key is missing.
 
 ---
 
