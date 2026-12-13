@@ -171,8 +171,11 @@ class TestSystemDetection:
         assert i18n._language_from_langid(0x0804) == "zh-Hans"
         assert i18n._language_from_langid(0x0409) == "en"
 
-    def test_windows_ui_language_unavailable(self) -> None:
-        """非 Windows 平台读取失败时返回 None"""
+    def test_windows_ui_language_unavailable(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """windll 不可用时返回 None（不依赖宿主平台）"""
+        monkeypatch.setattr(ctypes, "windll", None, raising=False)
         assert i18n._windows_ui_language() is None
 
     def test_windows_ui_language_call_failure(
