@@ -175,20 +175,24 @@ class TestFinalizeItem:
     """临时文件落到最终路径测试"""
 
     def test_canonical_name_new(self, tmp_path):
-        """规范名可用时直接使用"""
+        """规范名可用时直接使用，并传入完整最终路径"""
         uploader = make_uploader(tmp_path)
         item = make_item(tmp_path)
         with patch.object(
             uploader,
             "_try_place_no_overwrite",
             return_value=("new", None),
-        ):
+        ) as place:
             outcome = uploader._finalize_item(item, "/photos/.temp/a")
 
         assert outcome.success is True
         assert outcome.remote_name == item.remote_name
         assert outcome.verified is True
         assert outcome.verification == "none"
+        place.assert_called_once_with(
+            "/photos/.temp/a",
+            f"/photos/{item.remote_name}",
+        )
 
     def test_existing_same_size_is_reused(self, tmp_path):
         """目标存在且大小一致时复用，不覆盖"""
