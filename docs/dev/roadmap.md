@@ -24,6 +24,7 @@
 - 候选照片暂存时内联哈希（同一文件只从源卡完整读取一次）；
 - 缓存空间预检（`cache_min_free_gb`）、校验后才清理、旧缓存按保留天数清理；
 - 删除从未生效的 `performance.parallel_uploads` 假配置；
+- `sync --json` / `status --json` 稳定机器可读输出；
 - SSH/SFTP 上传、临时文件 + 不覆盖改名、上传后校验、动态大文件超时、
   `.temp` 清理、批次 journal、连接复用、批量上传；
 - 照片目录布局 `flat | monthly`，账本 `name` 使用相对路径；
@@ -60,7 +61,6 @@
 
 | 项目 | 优化 | 借鉴 |
 |---|---|---|
-| 机器可读输出 | `sync --json` / `status --json`（稳定 schema） | ingesto、Bitmatch |
 | 无头通知 | 先做 `notify_command` MVP；webhook/心跳后置 | dropbay、ingesto |
 | 审计成本 | `--media photos|videos`、`--since`、`--max-size` | restic、Bitmatch |
 
@@ -157,8 +157,9 @@
 
 ### 3.5 机器可读输出
 
-状态：待实现，详细计划见 3.6.3。保留 `sync --json` / `status --json`，
-用于脚本和排障；不是 MHL/PDF 报告。
+状态：已实现（2026-12-13），详细 schema 见 3.6.3 和
+[`docs/user/commands.md`](../user/commands.md) 第 2.1、5.1 节。保留
+`sync --json` / `status --json`，用于脚本和排障；不是 MHL/PDF 报告。
 
 ### 3.6 后续实施计划
 
@@ -219,17 +220,23 @@ staging 时又计算一次，候选文件实际被读两遍。
 
 #### 3.6.3 机器可读输出
 
-计划：
+状态：已实现（2026-12-13）。
 
-- `sync --json` 输出单个 JSON 对象，包含 `status`、`uploaded`、`failed`、
+实现：
+
+- `sync --json` 输出单个 JSON 对象：`status`、`uploaded`、`failed`、
   `verified`、`size_only`、`mount_point`、`detail`、`exit_code`；
-- `status --json` 输出账本计数、段数量、最近记录；
-- JSON 字段、配置键和退出码永不翻译；
-- 日志继续写 stderr/日志文件，不混入 stdout；
-- 失败时也输出 JSON，便于脚本判断，同时保留退出码 0/1。
+- 锁冲突同样输出上述字段，`status` 为新增的 `lock_busy`（udev 模式
+  `exit_code=0`，手动模式为 1）；
+- `status --json` 输出 `status`、`counts`、`segments`、`recent`、`detail`；
+  主机密钥缺失时仍输出 JSON，`status=error`、退出码 1；
+- JSON 字段名、配置键和退出码永不翻译；字符串使用 ASCII 转义，保证在
+  Windows 旧控制台或非 UTF-8 管道下字节安全；
+- 日志继续写 stderr 和日志文件，不混入 stdout；`--json` 不改变退出码和
+  账本行为。
 
 验收：成功、失败、空卡、锁冲突、目标不可写、源卡变化都有稳定 JSON；
-`--json` 不改变退出码和账本行为。
+中英文界面的 JSON 输出逐字节一致。测试见 `tests/cli/test_cli_json.py`。
 
 #### 3.6.4 无头通知
 

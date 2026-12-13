@@ -19,7 +19,12 @@ from nas_photosync.app.services import (
 )
 from nas_photosync.app.watch import watch_once
 from nas_photosync.cli.context import get_config
-from nas_photosync.cli.output import _verdict_payload
+from nas_photosync.cli.output import (
+    _lock_busy_payload,
+    _print_json,
+    _sync_payload,
+    _verdict_payload,
+)
 from nas_photosync.core.i18n import tr
 
 logger = logging.getLogger(__name__)
@@ -44,7 +49,11 @@ def cmd_sync(args: argparse.Namespace) -> int:
 
     本阶段只支持单卡处理：操作锁被占用时立即退出，不排队。udev 模式把
     锁冲突视为良性跳过并返回 0；手动模式返回 1。
+
+    ``--json`` 时 stdout 只输出一个 JSON 对象；日志仍写 stderr 和日志文件，
+    退出码与账本行为不受影响。
     """
+    as_json = bool(getattr(args, "json", False))
     config = get_config(args)
     if args.device and args.mount_point:
         logger.error("device and --mount-point cannot be used together")
@@ -78,19 +87,38 @@ def cmd_sync(args: argparse.Namespace) -> int:
             )
     except LockBusyError:
         if args.udev:
+            detail = (
+                "Another NAS PhotoSync job is processing a card; skipping this insert"
+            )
             logger.warning(
                 "Another NAS PhotoSync job is processing a card; multi-card "
                 "concurrency is not supported, skipping this insert: %s",
                 args.device,
             )
-            return 0
-        logger.error(
-            "Another NAS PhotoSync job is running; concurrency is not supported"
-        )
-        return 1
+            exit_code = 0
+        else:
+            detail = (
+                "Another NAS PhotoSync job is running; concurrency is not supported"
+            )
+            logger.error(
+                "Another NAS PhotoSync job is running; concurrency is not supported"
+            )
+            exit_code = 1
+
+        if as_json:
+            _print_json(
+                _lock_busy_payload(
+                    mount_point=mount_point,
+                    detail=detail,
+                    exit_code=exit_code,
+                )
+            )
+        return exit_code
 
     if result.exit_code != 0:
         logger.error("Sync failed: %s", result.message or result.status.value)
+    if as_json:
+        _print_json(_sync_payload(result))
     return result.exit_code
 
 

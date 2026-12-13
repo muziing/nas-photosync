@@ -1,11 +1,12 @@
 """
 命令行输出辅助
 
-负责 status 状态输出和 inspect 诊断结果构造。
+负责 status 状态输出、sync 的机器可读输出和 inspect 诊断结果构造。
 """
 
 from __future__ import annotations
 
+import json
 import shutil
 from pathlib import Path
 from typing import Any
@@ -13,6 +14,131 @@ from typing import Any
 from nas_photosync.app.runtime import Runtime
 from nas_photosync.app.services import identify_card, inspect_card
 from nas_photosync.core.i18n import tr
+from nas_photosync.core.results import SyncResult, SyncStatus
+
+# status 输出的固定计数字段；机器可读 schema 依赖该顺序与集合
+STATUS_COUNT_KEYS = (
+    "total",
+    "processed",
+    "forgotten",
+    "present",
+    "missing",
+    "unknown_presence",
+)
+
+
+def _print_json(payload: dict[str, Any]) -> None:
+    """
+    输出稳定的 JSON
+
+    使用 ``ensure_ascii=True``，保证在 Windows 旧控制台或非 UTF-8 管道
+    下字节仍然安全；解析后仍能得到原始文本。字段名、配置键和退出码永不
+    翻译。
+
+    Args:
+        payload: 已构造好的 JSON 对象
+    """
+    print(json.dumps(payload, ensure_ascii=True, indent=2))
+
+
+def _sync_payload(result: SyncResult) -> dict[str, Any]:
+    """
+    构造 ``sync --json`` 的固定 schema
+
+    Args:
+        result: 同步结果
+
+    Returns:
+        包含状态、计数、挂载点、详情和退出码的 JSON 对象
+    """
+    return {
+        "status": result.status.value,
+        "uploaded": result.uploaded,
+        "failed": result.failed,
+        "verified": result.verified,
+        "size_only": result.size_only,
+        "mount_point": str(result.mount_point) if result.mount_point else None,
+        "detail": result.detail,
+        "exit_code": result.exit_code,
+    }
+
+
+def _lock_busy_payload(
+    *,
+    mount_point: Path | None,
+    detail: str,
+    exit_code: int,
+) -> dict[str, Any]:
+    """
+    构造锁冲突时的 ``sync --json`` 输出
+
+    锁冲突发生在流水线启动之前，没有 ``SyncResult``，但要保持与正常结果
+    相同的字段集合，方便脚本统一处理。
+
+    Args:
+        mount_point: 本次请求的挂载点；未知时为 ``None``
+        detail: 英文诊断信息
+        exit_code: 进程退出码（udev 模式为 0，手动模式为 1）
+
+    Returns:
+        与 :func:`_sync_payload` 字段一致的 JSON 对象
+    """
+    return {
+        "status": SyncStatus.LOCK_BUSY.value,
+        "uploaded": 0,
+        "failed": 0,
+        "verified": 0,
+        "size_only": 0,
+        "mount_point": str(mount_point) if mount_point else None,
+        "detail": detail,
+        "exit_code": exit_code,
+    }
+
+
+def _host_key_error(runtime: Runtime) -> str:
+    """
+    构造主机密钥缺失的英文诊断信息
+
+    Args:
+        runtime: 已装配的运行时
+
+    Returns:
+        英文错误描述，用于 ``status --json`` 的 ``detail``
+    """
+    return (
+        f"no host key for {runtime.ssh_config.host}:{runtime.ssh_config.port} "
+        f"in {runtime.ssh_config.known_hosts_path}"
+    )
+
+
+def _status_payload(runtime: Runtime, *, error: str = "") -> dict[str, Any]:
+    """
+    构造 ``status --json`` 的固定 schema
+
+    Args:
+        runtime: 已装配的运行时
+        error: 非空时把顶层状态标记为 ``error``
+
+    Returns:
+        包含状态、计数、段数量和最近记录的 JSON 对象
+    """
+    counts = runtime.store.status_counts()
+    recent = [
+        {
+            "event": row["last_event"],
+            "time": row["taken_at"] or row["event_ts"],
+            "tz": row["tz"] or None,
+            "name": row["name"] or None,
+        }
+        for row in runtime.store.get_recent_photos(10)
+    ]
+    return {
+        "status": "error" if error else "ok",
+        "counts": {key: counts.get(key, 0) for key in STATUS_COUNT_KEYS},
+        "segments": len(runtime.store.list_segments()),
+        "recent": recent,
+        "detail": error,
+    }
 
 
 def _ensure_known_host(runtime: Runtime) -> bool:
@@ -35,18 +161,27 @@ def _ensure_known_host(runtime: Runtime) -> bool:
     return False
 
 
-def _print_status(runtime: Runtime) -> None:
-    """打印状态"""
+def _print_status(
+    runtime: Runtime,
+    *,
+    as_json: bool = False,
+    error: str = "",
+) -> None:
+    """
+    打印状态
+
+    Args:
+        runtime: 已装配的运行时
+        as_json: 是否输出机器可读 JSON
+        error: 非空时在 JSON 中标记失败原因
+    """
+    if as_json:
+        _print_json(_status_payload(runtime, error=error))
+        return
+
     counts = runtime.store.status_counts()
     print(tr("Ledger cache status:"))
-    for key in (
-        "total",
-        "processed",
-        "forgotten",
-        "present",
-        "missing",
-        "unknown_presence",
-    ):
+    for key in STATUS_COUNT_KEYS:
         print(f"  {key}: {counts.get(key, 0)}")
     print(tr("  Segments: %(n)d", n=len(runtime.store.list_segments())))
 

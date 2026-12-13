@@ -40,6 +40,8 @@ class SyncStatus(Enum):
     SOURCE_CHANGED = "source_changed"
     # 部分或全部照片上传失败
     UPLOAD_FAILED = "upload_failed"
+    # CLI 层：本地操作锁被其他进程占用（不是流水线状态）
+    LOCK_BUSY = "lock_busy"
     # 未预期的异常
     ERROR = "error"
 
