@@ -140,6 +140,25 @@ class LedgerClient:
         """本地 outbox 路径"""
         return self._outbox_root / self.paths.host_id / name
 
+    def known_host_ids(self) -> set[str]:
+        """
+        返回本地镜像中已出现的主机标识
+
+        每个主机只写自己的 ``<host_id>/`` 子目录；本地镜像拉取后会包含所有
+        共享同一账本的主机。该方法只读目录名，不读取段内容。
+
+        Returns:
+            主机标识集合；本地镜像不可读时返回空集合
+        """
+        try:
+            return {
+                path.name
+                for path in self._local_root.iterdir()
+                if path.is_dir() and not path.name.startswith(".")
+            }
+        except OSError:
+            return set()
+
     # ------------------------------------------------------------------
     # 拉取
     # ------------------------------------------------------------------

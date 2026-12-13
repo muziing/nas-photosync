@@ -61,6 +61,7 @@ class TestBuildRuntime:
         assert runtime.uploader.timeouts.min_speed_mib_s == 1.5
         assert runtime.uploader.timeouts.max_sec == 7200
         assert runtime.host_id
+        assert runtime.uploader.temp_name("a.JPG").startswith(runtime.host_id + "-")
         assert runtime.paths.local_root == tmp_path / "state" / "ledger"
 
         with runtime as entered:

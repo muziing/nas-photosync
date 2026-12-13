@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import uuid
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -59,6 +60,10 @@ VERIFY_BYTES_PER_SECOND = 20 * 1024 * 1024
 
 # 冲突候选名上限，防止异常情况下无限循环
 CONFLICT_CANDIDATE_LIMIT = 100
+
+# 远端临时文件名中 basename 的安全长度上限；超过时改用哈希截断，
+# 避免 host_id + run_id + 长文件名超过常见文件系统的 255 字节限制。
+TEMP_BASENAME_MAX_CHARS = 160
 
 # 上传后校验模式
 VERIFY_MODES = frozenset({"off", "size", "hash", "sample"})
@@ -217,6 +222,8 @@ class NASUploader:
         remote_fsync: str = "auto",
         timeouts: UploadTimeouts | None = None,
         temp_max_age_hours: float = 72.0,
+        host_id: str = "",
+        run_id: str | None = None,
     ) -> None:
         """
         初始化上传器
@@ -230,6 +237,10 @@ class NASUploader:
             timeouts: 单文件/批次上传超时策略；``None`` 使用默认自动策略
             temp_max_age_hours: 远端 ``.temp`` 过期清理阈值（小时）；
                 ``0`` 表示关闭
+            host_id: 账本主机标识；与 ``run_id`` 一起用于隔离多主机的远端
+                临时文件，避免两台机器同时上传同名目标时互相覆盖
+            run_id: 本次运行的随机标识；``None`` 时在 ``host_id`` 非空时
+                自动生成，便于测试注入固定值
         """
         self.host = ssh_config.host
         self.port = ssh_config.port
@@ -248,8 +259,30 @@ class NASUploader:
         )
         self.timeouts = timeouts or UploadTimeouts()
         self.temp_max_age_hours = max(0.0, float(temp_max_age_hours))
+        # 远端临时文件名前缀；为空时保持旧行为（仅 basename），便于
+        # 兼容测试和未配置 host_id 的调用方。生产装配始终传入 host_id。
+        self._temp_prefix = self._build_temp_prefix(host_id, run_id)
         # 远端是否支持 ``sync -f``；None 表示尚未探测
         self._remote_sync_available: bool | None = None
+
+    @staticmethod
+    def _build_temp_prefix(host_id: str, run_id: str | None) -> str:
+        """
+        构造远端临时文件名前缀
+
+        Args:
+            host_id: 账本主机标识
+            run_id: 运行标识；``None`` 时自动生成
+
+        Returns:
+            ``<host_id>-<run_id>``；``host_id`` 为空时返回空字符串，
+            保持旧的 basename 临时文件名行为
+        """
+        normalized_host = str(host_id or "").strip()
+        if not normalized_host:
+            return ""
+        token = str(run_id or uuid.uuid4().hex[:8]).strip()
+        return f"{normalized_host}-{token}"
 
     def check_known_host(self) -> bool:
         """检查 known_hosts 中是否存在 NAS 主机密钥"""
@@ -613,8 +646,9 @@ class NASUploader:
         """
         判断远端已有文件与待上传内容是否一致
 
-        大小始终比较；``kind`` 为 ``hash`` 时再比较 SHA-256。没有内容哈希
-        的调用方在冲突时必须由上层拒绝复用，避免误判。
+        大小始终比较；``kind`` 为 ``hash`` 时再比较 SHA-256。冲突复用
+        路径始终由调用方传入 ``hash``，避免默认 ``size`` 校验下把同大小
+        不同内容误判为同一张；没有内容哈希时拒绝复用。
 
         Args:
             remote_path: 远端已有文件路径
@@ -654,13 +688,16 @@ class NASUploader:
         """远端临时文件目录"""
         return f"{self.remote_path}/{TEMP_DIR_NAME}"
 
-    @staticmethod
-    def temp_name(remote_name: str) -> str:
+    def temp_name(self, remote_name: str) -> str:
         """
         计算远端临时文件名
 
         临时文件始终放在 ``.temp`` 第一层，不跟随最终文件的分月目录，
         保证 SFTP 不需要创建子目录，journal 清理也只处理 basename。
+
+        配置了 ``host_id`` 时，文件名带 ``<host_id>-<run_id>-`` 前缀，
+        避免多台机器同时上传同名目标时共用同一个临时文件。basename 过长
+        时使用哈希截断，保证不超过常见文件系统的文件名限制。
 
         Args:
             remote_name: 最终文件相对路径，例如 ``2026-12/xxx.JPG``
@@ -668,7 +705,15 @@ class NASUploader:
         Returns:
             临时文件名（不含目录）
         """
-        return posixpath.basename(remote_name)
+        basename = posixpath.basename(remote_name)
+        if not self._temp_prefix:
+            return basename
+
+        if len(basename) > TEMP_BASENAME_MAX_CHARS:
+            stem, extension = posixpath.splitext(basename)
+            digest = hashlib.sha256(basename.encode("utf-8")).hexdigest()[:16]
+            basename = f"{stem[: TEMP_BASENAME_MAX_CHARS // 2]}-{digest}{extension}"
+        return f"{self._temp_prefix}-{basename}"
 
     def _temp_path(self, remote_name: str) -> str:
         """最终相对路径对应的远端临时文件完整路径"""
@@ -877,7 +922,10 @@ class NASUploader:
                         error=("目标文件已存在且缺少内容哈希，拒绝覆盖或复用"),
                         verification=kind,
                     )
-                if self._same_content(final_path, item, kind):
+                # 冲突复用必须比较内容哈希，不能沿用 ``size`` 校验：
+                # 两台机器可能生成同名且同大小的不同照片，仅按大小会误判
+                # 为同一张，导致内容丢失。哈希不可用时拒绝复用。
+                if self._same_content(final_path, item, "hash"):
                     self._discard_temp(temp_path)
                     logger.info("Reused existing target: %s", candidate)
                     return UploadOutcome(
@@ -885,7 +933,7 @@ class NASUploader:
                         remote_name=candidate,
                         success=True,
                         verified=True,
-                        verification=kind,
+                        verification="hash",
                         existing=True,
                     )
                 continue
