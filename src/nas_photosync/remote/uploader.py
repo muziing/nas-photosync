@@ -613,7 +613,8 @@ class NASUploader:
             )
 
         for candidate in iter_conflict_candidates(item.remote_name, item.content_hash):
-            status, place_error = self._try_place_no_overwrite(temp_path, candidate)
+            final_path = posixpath.join(self.remote_path, candidate)
+            status, place_error = self._try_place_no_overwrite(temp_path, final_path)
             if status == "new":
                 logger.info("Uploaded: %s", candidate)
                 return UploadOutcome(
