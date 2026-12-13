@@ -6,7 +6,7 @@
 
 [简体中文](README.md) | **English**
 
-> **Status: early 0.2.0 release.** Verified on real Linux and Windows machines;
+> **Status: early 0.3.0 release.** Verified on real Linux and Windows machines;
 > configuration fields and the command line may still change before the stable
 > release.
 
@@ -41,6 +41,9 @@ specific card reader model: built-in SD slots and any USB card reader work.
   no-overwrite rename, so an interrupted or corrupted transfer never leaves a
   bad final file and an existing file is never replaced; retrying after an
   interruption is safe and does not upload completed photos again
+- **Optional monthly folders**: `photos.layout: monthly` puts new photos under
+  `YYYY-MM` directories to keep a single folder from growing without bound;
+  existing flat files are not moved automatically
 - **Sound and notifications**: plays a chime and sends a desktop notification on
   desktops; falls back to the PC speaker when no desktop session is available
 - **Scheduled maintenance**: daily reconciliation and weekly full-hash audits,
@@ -88,8 +91,11 @@ nas:
   port: 22
   username: "photos"
   key_path: "~/.ssh/id_ed25519"
-  remote_path: "/volume1/Photos"
   known_hosts: "~/.ssh/known_hosts"
+
+photos:
+  root: "/volume1/Photos"
+  layout: flat          # flat | monthly
 
 ledger:
   remote_path: "/volume1/.nas-photosync/ledger"

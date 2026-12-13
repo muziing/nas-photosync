@@ -6,7 +6,7 @@
 
 [English](README.en.md) | **简体中文**
 
-> **状态：0.2.0 早期版本。** Linux 与 Windows 已实机验证；配置字段和命令行
+> **状态：0.3.0 早期版本。** Linux 与 Windows 已实机验证；配置字段和命令行
 > 仍可能在正式稳定前调整。
 
 相机 SD 卡照片自动同步到 NAS 的工具。
@@ -31,6 +31,8 @@ USB 读卡器都可以使用。
 - **本地缓存加速**：先把新照片复制到本地 SSD，再批量上传到 NAS
 - **安全上传**：临时文件 + 上传后校验 + 不覆盖改名，避免中断损坏、内容损坏和同名覆盖；
   中断后可安全重试，不重复上传已完成照片
+- **可选按月分目录**：`photos.layout: monthly` 把新照片放入 `YYYY-MM` 目录，
+  避免单个文件夹文件过多；旧平铺文件不自动迁移
 - **声音与通知**：桌面端播放提示音并发送系统通知；无桌面时回退蜂鸣器
 - **定时维护**：每日对账、每周全量哈希审计，与插卡同步通过本地锁串行化
 - **双语界面**：CLI 帮助、状态输出、桌面通知与安装脚本支持简体中文/英文，
@@ -75,8 +77,11 @@ nas:
   port: 22
   username: "photos"
   key_path: "~/.ssh/id_ed25519"
-  remote_path: "/volume1/Photos"
   known_hosts: "~/.ssh/known_hosts"
+
+photos:
+  root: "/volume1/Photos"
+  layout: flat          # flat | monthly
 
 ledger:
   remote_path: "/volume1/.nas-photosync/ledger"

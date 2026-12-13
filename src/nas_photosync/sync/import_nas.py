@@ -25,7 +25,7 @@ from nas_photosync.core.events import (
 from nas_photosync.ledger.client import LedgerClient
 from nas_photosync.media.renamer import original_filename
 from nas_photosync.media.timezone import TimezoneResolver
-from nas_photosync.remote import RemoteBackend
+from nas_photosync.remote import TEMP_DIR_NAME, RemoteBackend
 from nas_photosync.storage.ledger_store import LedgerStore
 
 logger = logging.getLogger(__name__)
@@ -104,6 +104,8 @@ def import_from_nas(
         if not source:
             continue
         relative = posixpath.relpath(source, photo_root)
+        if relative.split("/", 1)[0] == TEMP_DIR_NAME:
+            continue
         exif_by_relative[relative] = entry
 
     # 第一轮：准备照片日期，供时区批量推断

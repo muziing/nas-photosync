@@ -78,7 +78,7 @@ def mock_config(tmp_path, monkeypatch):
     config._config["nas"]["port"] = 22
     config._config["nas"]["username"] = "testuser"
     config._config["nas"]["key_path"] = str(tmp_path / "key")
-    config._config["nas"]["remote_path"] = "/photos"
+    config._config["photos"]["root"] = "/photos"
     config._config["logging"]["file"] = str(tmp_path / "test.log")
     config._config["logging"]["level"] = "INFO"
     config._config["sound"]["mode"] = "off"

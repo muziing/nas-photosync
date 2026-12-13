@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 import shutil
 import threading
 import time
@@ -127,12 +128,12 @@ def integration_env(tmp_path, monkeypatch):
             "port": 22,
             "username": "tester",
             "key_path": str(tmp_path / "id_ed25519"),
-            "remote_path": "/photos",
             "known_hosts": str(tmp_path / "known_hosts"),
             "strict_host_key_checking": False,
             "batch_mode": True,
         }
     )
+    config._config["photos"] = {"root": "/photos", "layout": "flat"}
     config._config["ledger"].update(
         {
             "remote_path": "/ledger",
@@ -192,7 +193,9 @@ def integration_env(tmp_path, monkeypatch):
         destination.mkdir(parents=True, exist_ok=True)
         results = []
         for item in files:
-            shutil.copy2(item.local_path, destination / item.remote_name)
+            target = destination / item.remote_name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(item.local_path, target)
             results.append(
                 UploadOutcome(
                     item=item,
@@ -239,11 +242,15 @@ def make_card(root: Path, name: str, filenames: list[str]) -> Path:
 
 
 def uploaded_names(env, config: Config) -> list[str]:
-    """列出模拟 NAS 照片目录中的文件名"""
-    photo_dir = env["nas_root"] / str(config.nas["remote_path"]).lstrip("/")
+    """列出模拟 NAS 照片目录中的相对路径"""
+    photo_dir = env["nas_root"] / config.photo_root.lstrip("/")
     if not photo_dir.exists():
         return []
-    return sorted(path.name for path in photo_dir.iterdir() if path.is_file())
+    return sorted(
+        path.relative_to(photo_dir).as_posix()
+        for path in photo_dir.rglob("*")
+        if path.is_file()
+    )
 
 
 class TestWatchIntegration:
@@ -281,6 +288,30 @@ class TestWatchIntegration:
         finally:
             store.close()
         assert counts["processed"] == 2
+
+    def test_monthly_layout_uploads_into_month_directory(self, integration_env):
+        """monthly 布局把照片放入 YYYY-MM 目录并写入相对路径"""
+        config = integration_env["config"]
+        config._config["photos"]["layout"] = "monthly"
+        card = make_card(
+            integration_env["mount_root"],
+            "SD_MONTHLY",
+            ["DSC_0001.JPG"],
+        )
+
+        assert watch.watch_once(config, mount_point=card, eject=False) == 0
+
+        names = uploaded_names(integration_env, config)
+        assert len(names) == 1
+        assert re.match(r"^\d{4}-\d{2}/", names[0])
+        assert names[0].endswith("DSC_0001.JPG")
+
+        store = LedgerStore(config.database["path"])
+        try:
+            locations = store.all_locations()
+        finally:
+            store.close()
+        assert [item["name"] for item in locations] == names
 
     def test_mount_point_only_checks_given_path(self, integration_env):
         """``--mount-point`` 只处理指定卡，忽略同一根目录下的其他卡"""

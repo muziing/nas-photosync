@@ -37,9 +37,12 @@ nas:
   host: "YOUR_NAS_HOST"
   port: 22
   username: "YOUR_NAS_USER"
-  remote_path: "/volume1/Photos"
   key_path: "~/.ssh/id_ed25519"
   known_hosts: "~/.ssh/known_hosts"
+
+photos:
+  root: "/volume1/Photos"
+  layout: flat
 
 ledger:
   remote_path: "/volume1/.nas-photosync/ledger"
@@ -48,7 +51,8 @@ ledger:
 These are examples only; adjust them to the real directories on your NAS. Note
 that:
 
-- `nas.remote_path` is the **photo upload directory**;
+- `photos.root` is the **photo upload directory**;
+- `photos.layout` selects flat or `YYYY-MM` monthly folders;
 - `ledger.remote_path` is the **ledger directory**, preferably a hidden
   directory outside the photo directory;
 - both directories must live on persistent NAS storage, never in a temporary

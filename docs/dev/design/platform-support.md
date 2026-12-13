@@ -61,13 +61,15 @@ NAS 目的地是可控的，建议约定：
 nas:
   backend: ssh          # ssh | local（local 待实现/待确认）
   local_root: /mnt/nas  # backend=local 时使用；每台机器可不同
-  remote_path: /Photos  # NAS 内的相对路径；所有机器一致
+photos:
+  root: /Photos         # NAS 内的相对路径；所有机器一致
+  layout: flat
 ledger:
   remote_path: /.nas-photosync/ledger
 ```
 
 - `local_root` 是「这台机器把 NAS 挂在哪里」，可以每台不同；
-- `remote_path` 和 `ledger.remote_path` 是 NAS 内的相对路径，所有机器一致；
+- `photos.root` 和 `ledger.remote_path` 是 NAS 内的相对路径，所有机器一致；
 - 这样账本里的 `name` 才能跨机器解释；
 - 不统一挂载点也能工作，只是配置更复杂；统一只是降低心智负担。
 

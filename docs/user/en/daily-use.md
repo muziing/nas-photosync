@@ -3,7 +3,7 @@
 > Document type: Usage guide
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-12
+> Last updated: 2026-12-13
 
 [简体中文](../daily-use.md) | **English**
 
@@ -58,6 +58,23 @@ After a sync:
 - ordinary USB drive: benign skip, no upload, no chime, no notification;
 - failure: the failure chime plays and a notification carries the reason and log
   path.
+
+### 2.1 Target directory layout
+
+`photos.layout` controls the directory structure on the NAS:
+
+| Value | Example |
+|---|---|
+| `flat` (default) | `/volume1/Photos/20261201_171230_000_DSC_1607.JPG` |
+| `monthly` | `/volume1/Photos/2026-12/20261201_171230_000_DSC_1607.JPG` |
+
+`monthly` groups by the photo's local capture time: EXIF first, file mtime as a
+fallback. Changing the layout only affects future uploads; existing flat files
+are not moved. Both layouts may coexist, and `reconcile`, `audit` and restore
+operations handle them recursively.
+
+`--dry-run` prints a per-item `source -> target` preview without hashing or
+touching the NAS.
 
 ---
 

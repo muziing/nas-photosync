@@ -94,18 +94,20 @@ class TestSSHBackendCommands:
         assert command == "mkdir -p '/photos/My Card'"
 
     def test_list_files_without_suffix(self, backend):
-        """未指定后缀时只使用 find -type f"""
+        """未指定后缀时递归查找并跳过 .temp"""
         with patch(
             "nas_photosync.remote.subprocess.run",
-            return_value=completed("a.JPG\t10\nb.JPG\t20\n"),
+            return_value=completed("a.JPG\t10\nsub/b.JPG\t20\n"),
         ) as run:
             files = backend.list_files("/photos")
 
         command = run.call_args.args[0][-1]
         assert "-name" not in command
+        assert ".temp" in command
+        assert "-prune" in command
         assert [(item.path, item.size) for item in files] == [
             ("a.JPG", 10),
-            ("b.JPG", 20),
+            ("sub/b.JPG", 20),
         ]
 
     def test_list_files_with_suffix_parses_edge_lines(self, backend):
@@ -190,6 +192,8 @@ class TestSSHBackendCommands:
 
         command = run.call_args.args[0][-1]
         assert not command.startswith("nice")
+        assert ".temp" in command
+        assert "-prune" in command
         assert hashes == {
             "a.JPG": "abc",
             "sub/b.JPG": "def",

@@ -42,7 +42,8 @@ class JournalItem:
     Attributes:
         item_id: 批次内从 0 开始的稳定编号
         src: 源文件名，用于排障
-        name: 初始远端文件名，对应 ``.temp/<name>`` 临时文件
+        name: 初始远端相对路径，例如 ``2026-12/xxx.JPG``
+        temp_name: ``.temp`` 中的临时文件名；为空时回退到 ``name`` 的 basename
         size: 文件字节数
         content_hash: 内容 SHA-256，可能为空
         cached_path: 本地缓存路径，可能为空
@@ -52,6 +53,7 @@ class JournalItem:
     src: str
     name: str
     size: int
+    temp_name: str | None = None
     content_hash: str | None = None
     cached_path: Path | None = None
 
@@ -110,6 +112,7 @@ class UploadJournal:
                     "id": item.item_id,
                     "src": item.src,
                     "name": item.name,
+                    "temp": item.temp_name,
                     "size": item.size,
                     "hash": item.content_hash,
                     "cached": str(item.cached_path) if item.cached_path else None,
@@ -358,7 +361,9 @@ class UploadJournal:
                     if not isinstance(raw_item, dict):
                         continue
                     item_id = raw_item.get("id")
-                    name = raw_item.get("name")
+                    # 新 journal 显式记录 ``temp``；旧 journal 的 ``name``
+                    # 本身就是 .temp 下的 basename，可以直接回退使用。
+                    name = raw_item.get("temp") or raw_item.get("name")
                     if isinstance(item_id, int) and isinstance(name, str) and name:
                         items.append((item_id, name))
             elif record_type == "item" and record.get("state") == _STATE_UPLOADED:

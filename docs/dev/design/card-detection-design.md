@@ -555,10 +555,13 @@ nas:
   port: 22
   username: "YOUR_NAS_USER"
   key_path: "~/.ssh/id_ed25519"
-  remote_path: "/volume1/Photos"
   known_hosts: "~/.ssh/known_hosts"
   strict_host_key_checking: true
   batch_mode: true
+
+photos:
+  root: "/volume1/Photos"
+  layout: flat
 
 watch:
   poll_interval_sec: 1.0

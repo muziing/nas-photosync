@@ -195,7 +195,7 @@ Get-Content D:\NAS PhotoSync\nas-photosync-win-test\config.yaml
 ```
 
 确认 `nas.host`、`nas.username`、`nas.key_path`、`nas.known_hosts` 和
-`nas.remote_path` 正确。模板默认：
+`photos.root` 正确。模板默认：
 
 - 使用 `StrictHostKeyChecking=yes` 和 `BatchMode=yes`；
 - 远程照片目录为 `/volume1/.nas-photosync/win-e2e/photos`；
@@ -744,4 +744,4 @@ ssh -p 22 -i C:\Users\YOUR_USER\.ssh\id_ed25519 YOUR_NAS_USER@YOUR_NAS_HOST `
 - Windows 不自动卸载/弹出 SD 卡；
 - 不支持 PTP/MTP 相机，仅支持以磁盘形式挂载的读卡器；
 - `watch` 是单次模式，不会常驻或开机自启；
-- 测试配置只指向 NAS 隔离目录，不得把 `remote_path` 改成生产照片目录。
+- 测试配置只指向 NAS 隔离目录，不得把 `photos.root` 改成生产照片目录。

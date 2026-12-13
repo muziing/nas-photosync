@@ -27,6 +27,9 @@ logger = logging.getLogger(__name__)
 # 运行平台标识，便于测试替换
 IS_WINDOWS = sys.platform == "win32"
 
+# 照片根目录下的内部临时文件目录；对账、审计和导入必须跳过
+TEMP_DIR_NAME = ".temp"
+
 
 def _default_control_path() -> str:
     """
@@ -262,8 +265,12 @@ class SSHBackend:
         self._run(f"mkdir -p {shlex.quote(remote_dir)}")
 
     def list_files(self, remote_dir: str, suffix: str = "") -> list[RemoteFile]:
-        """列出目录下的文件"""
-        command = f"find {shlex.quote(remote_dir)} -type f"
+        """列出目录下递归的文件，跳过内部 ``.temp`` 目录"""
+        root = posixpath.normpath(remote_dir)
+        temp_dir = posixpath.join(root, TEMP_DIR_NAME)
+        command = (
+            f"find {shlex.quote(root)} -path {shlex.quote(temp_dir)} -prune -o -type f"
+        )
         if suffix:
             command += f" -name {shlex.quote('*' + suffix)}"
         command += " -printf '%P\\t%s\\n'"
@@ -327,8 +334,11 @@ class SSHBackend:
             prefix += f"ionice -c {int(ionice_class)} "
         if nice is not None:
             prefix += f"nice -n {int(nice)} "
+        root = posixpath.normpath(remote_dir)
+        temp_dir = posixpath.join(root, TEMP_DIR_NAME)
         command = (
-            prefix + f"find {shlex.quote(remote_dir)} -type f -exec sha256sum -z {{}} +"
+            prefix + f"find {shlex.quote(root)} -path {shlex.quote(temp_dir)} "
+            f"-prune -o -type f -exec sha256sum -z {{}} +"
         )
         result = self._run(command, timeout=3600)
         hashes: dict[str, str] = {}
@@ -365,19 +375,25 @@ class LocalBackend:
         self._local_path(remote_dir).mkdir(parents=True, exist_ok=True)
 
     def list_files(self, remote_dir: str, suffix: str = "") -> list[RemoteFile]:
-        """列出本地映射目录下的文件"""
+        """列出本地映射目录下的文件，跳过内部 ``.temp`` 目录"""
         base = self._local_path(remote_dir)
         if not base.exists():
             return []
         pattern = f"*{suffix}" if suffix else "*"
-        return [
-            RemoteFile(
-                path=path.relative_to(base).as_posix(),
-                size=path.stat().st_size,
+        files: list[RemoteFile] = []
+        for path in sorted(base.rglob(pattern)):
+            if not path.is_file():
+                continue
+            relative = path.relative_to(base)
+            if relative.parts and relative.parts[0] == TEMP_DIR_NAME:
+                continue
+            files.append(
+                RemoteFile(
+                    path=relative.as_posix(),
+                    size=path.stat().st_size,
+                )
             )
-            for path in sorted(base.rglob(pattern))
-            if path.is_file()
-        ]
+        return files
 
     def read_text(self, remote_path: str) -> str:
         """读取本地映射文件"""
@@ -429,9 +445,12 @@ class LocalBackend:
         for path in sorted(base.rglob("*")):
             if not path.is_file():
                 continue
+            relative = path.relative_to(base)
+            if relative.parts and relative.parts[0] == TEMP_DIR_NAME:
+                continue
             digest = hashlib.sha256()
             with open(path, "rb") as handle:
                 for chunk in iter(lambda: handle.read(1024 * 1024), b""):
                     digest.update(chunk)
-            hashes[str(path.relative_to(base))] = digest.hexdigest()
+            hashes[str(relative)] = digest.hexdigest()
         return hashes

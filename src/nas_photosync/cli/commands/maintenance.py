@@ -37,7 +37,7 @@ def cmd_reconcile(args: argparse.Namespace) -> int:
         if not _ensure_known_host(runtime):
             return 1
         runtime.ledger.pull()
-        files = runtime.backend.list_files(str(config.nas["remote_path"]))
+        files = runtime.backend.list_files(config.photo_root)
         names = {item.path for item in files}
         runtime.store.mark_present(names)
         counts = runtime.store.status_counts()
@@ -75,7 +75,7 @@ def cmd_audit(args: argparse.Namespace) -> int:
             _print_status(runtime)
             return 0
 
-        photo_root = str(config.nas["remote_path"])
+        photo_root = config.photo_root
         print(tr("Computing SHA-256 for NAS files: %(path)s", path=photo_root))
         nice_value = config.audit.get("nice")
         ionice_value = config.audit.get("ionice_class")

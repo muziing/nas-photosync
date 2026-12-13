@@ -102,7 +102,7 @@ NAS PhotoSync 用「内容哈希 + NAS 只追加账本」回答这些问题。
 | 哈希与去重 | SHA-256；快速跳过；`--full-hash` |
 | NAS 账本 | 只追加段、outbox、`adopt/reconcile/audit/restore/ignore/rebuild` |
 | 上传 | SSH/SFTP；本地挂载目录（待实现/待确认）；原子写入、上传后校验 |
-| 目录组织 | 平铺（当前）与按月份目录（计划） |
+| 目录组织 | 平铺与按月份目录（已实现） |
 | 反馈 | 桌面通知、声音、蜂鸣器回退；无头环境用命令/webhook |
 | 卸载 | Linux 自动卸载；Windows 手动弹出 |
 | 分发 | 源码 + uv；PyPI；Docker 可选 |
@@ -133,7 +133,7 @@ NAS PhotoSync 用「内容哈希 + NAS 只追加账本」回答这些问题。
 | `watch --loop` 常驻 | 暂缓 | 当前 udev + 单次 `watch`；NAS USB 自动触发暂不承诺 |
 | 多卡队列 | 暂缓 | 当前单卡；设计草案见 [`multi-card-queue-design.md`](multi-card-queue-design.md) |
 | 视频时间来源 | 待定 | `ffprobe` / `exiftool` / mtime；先用 `time_source` 预留 |
-| 旧平铺 → 月度目录自动迁移 | 暂缓 | 先允许两种布局混存；以后可做 `--dry-run` 迁移 |
+| 旧平铺 → 月度目录自动迁移 | 暂缓 | 先允许两种布局混存；需要时用一次性脚本，且必须修复账本 name |
 | macOS 支持 | 不承诺 | 不做功能实现和测试；保留可移植性，买 Mac 后再评估 |
 | `rclone` backend | 候选 | 不想挂载时覆盖 SMB/WebDAV/S3 |
 | `verify-card` | 候选 | 只读报告「卡是否已安全备份」，不格式化 |
@@ -154,7 +154,7 @@ NAS PhotoSync 用「内容哈希 + NAS 只追加账本」回答这些问题。
 | 触发 | Linux udev；Windows/Linux `watch` 单次 | 已确认 |
 | 并发 | 单卡；多卡队列暂缓 | 已确认 |
 | 媒体 | JPG/RAW + 常见视频；HEIF 传输级；专业格式不做 | 已确认 |
-| 目录布局 | flat 默认；monthly 可选 | 已确认 |
+| 目录布局 | flat 默认；monthly 可选 | 已实现 |
 | 上传后校验 | 已实现（`upload.verify.mode`） | 已确认 |
 | 分发 | PyPI；Docker 可选 | 已确认 |
 | 机器可读输出 | 保留 `--json`（不是 MHL/PDF） | 已确认 |

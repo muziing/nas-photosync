@@ -60,8 +60,8 @@ The first run generates the configuration file:
 ~/.config/nas-photosync/config.yaml
 ```
 
-Edit the `nas` section and fill in at least `host`, `username`, `key_path` and
-`remote_path`:
+Edit the `nas` and `photos` sections and fill in at least `host`, `username`,
+`key_path` and `photos.root`:
 
 ```yaml
 nas:
@@ -69,8 +69,11 @@ nas:
   port: 22
   username: "photos"
   key_path: "~/.ssh/id_ed25519"
-  remote_path: "/volume1/Photos"
   known_hosts: "~/.ssh/known_hosts"
+
+photos:
+  root: "/volume1/Photos"
+  layout: flat
 ```
 
 See [`configuration.md`](configuration.md) for the complete field reference.

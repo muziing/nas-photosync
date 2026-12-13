@@ -35,9 +35,12 @@ nas:
   host: "YOUR_NAS_HOST"
   port: 22
   username: "YOUR_NAS_USER"
-  remote_path: "/volume1/Photos"
   key_path: "~/.ssh/id_ed25519"
   known_hosts: "~/.ssh/known_hosts"
+
+photos:
+  root: "/volume1/Photos"
+  layout: flat
 
 ledger:
   remote_path: "/volume1/.nas-photosync/ledger"
@@ -45,7 +48,8 @@ ledger:
 
 这些只是示例，请按你的 NAS 实际目录修改。注意：
 
-- `nas.remote_path` 是**照片上传目录**；
+- `photos.root` 是**照片上传目录**；
+- `photos.layout` 控制平铺或 `YYYY-MM` 月度目录；
 - `ledger.remote_path` 是**账本目录**，建议放在照片目录之外的隐藏目录；
 - 两个目录都必须位于 NAS 的持久存储上，不能放在临时目录；
 - NAS PhotoSync 会尝试自动创建缺失的远端目录；只需保证目标文件系统可写、

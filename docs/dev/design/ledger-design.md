@@ -2,7 +2,7 @@
 
 > 文档类型：功能设计 / 数据模型
 > 状态：已实现并用于生产
-> 最后更新：2026-12-11
+> 最后更新：2026-12-13
 > 适用范围：NAS 端账本、本地缓存、删除语义、重建/审计、多机扩展、一次性迁移
 >
 > 相关文档：
@@ -201,7 +201,7 @@ SD 卡文件
 
 账本同步和照片上传是两条独立的远程访问路径：
 
-- 照片通过 SFTP 上传到 `nas.remote_path`；
+- 照片通过 SFTP 上传到 `photos.root`；
 - 账本通过 SSH 写入 `ledger.remote_path`，照片应用不会索引账本目录。
 
 ### 3.3 NAS 端依赖
@@ -232,14 +232,15 @@ NAS PhotoSync 不在 NAS 上运行 Python，但需要的命令必须存在：
 │       └── host-b/
 │           └── ...
 └── Photos/
-    └── CAMERA_PHOTOS/                   # 唯一管理的上传目录
-        ├── 20261201_171230_000_DSC_1607.JPG
-        └── ...
+    ├── 20261201_171230_000_DSC_1607.JPG         # flat 布局
+    └── 2026-12/                                 # monthly 布局
+        └── 20261201_171230_000_DSC_1607.JPG
 ```
 
 规则：
 
 - 账本放在 `/volume1/.nas-photosync/`，**不要**放进照片应用管理的 `Photos/` 里；
+- `photos.layout` 决定平铺或 `YYYY-MM` 月度目录；两种布局允许混存；
 - 每个主机只写自己的 `ledger/<host_id>/`，读取时合并所有主机目录；
 - 段文件一旦推送成功就不再修改；
 - 每个段附带一个 `.sha256` 边车文件，内容是该段文本的 SHA-256；
@@ -341,7 +342,7 @@ NAS PhotoSync 不在 NAS 上运行 Python，但需要的命令必须存在：
 | `rev` | 是 | 该哈希的状态版本号，规则见 §5.4 |
 | `host` | 是 | 产生事件的主机 ID |
 | `ts` | 是 | 事件时间，UTC ISO8601 |
-| `name` | `uploaded`/`adopted` 必填 | 相对 `nas.remote_path` 的文件名 |
+| `name` | `uploaded`/`adopted` 必填 | 相对 `photos.root` 的 POSIX 相对路径；月度布局包含 `YYYY-MM/` 前缀 |
 | `size` | 否 | 文件大小 |
 | `src` | 否 | 原始文件名，例如 `DSC_1607.JPG` |
 | `exif_time` | 否 | 原始 EXIF 本地时间（naive ISO）；无 EXIF 时为空 |
@@ -378,10 +379,11 @@ forgotten：用户明确要求重新处理，允许上传
 
 ### 5.5 一个哈希可以有多个位置
 
-当前只管理 `CAMERA_PHOTOS` 一个目录。如果同一内容在目录下出现两次（例如不同文件名），账本仍然按哈希去重：
+当前只管理 `photos.root` 一个照片根。如果同一内容在根目录下出现两次（例如平铺旧文件与月度新文件），账本仍然按哈希去重：
 
 - `photos` 按哈希记录状态；
-- `photo_locations` 记录该哈希出现过的所有 `(hash, name)`。
+- `photo_locations` 记录该哈希出现过的所有 `(hash, name)`，`name` 是相对
+  `photos.root` 的路径。
 
 因此删除其中一个文件时，`reconcile` 仍可能把该哈希标为 `present = 1`，只要另一个位置还存在。
 
@@ -557,7 +559,7 @@ SELECT hash FROM photos WHERE state = 'processed';
 
 `reconcile` 只扫描文件名，不读取内容：
 
-- 扫描 `nas.remote_path`（即 `CAMERA_PHOTOS`）得到当前文件名集合；
+- 扫描 `photos.root` 得到当前相对路径集合；
 - 对每个哈希：
   - 任意一个已知位置存在 → `present = 1`；
   - 所有已知位置都不存在 → `present = 0`；
@@ -633,7 +635,7 @@ nasphotosync rebuild
 ```text
 nasphotosync reconcile
   → 从 NAS 拉取账本
-  → 列出 nas.remote_path 下的文件名
+  → 列出 photos.root 下的相对路径
   → 与 photo_locations 比对
   → 更新 photos.present
   → 报告 present / missing 数量
@@ -711,9 +713,9 @@ nasphotosync ledger import --from-nas
 
 规则：
 
-- `nas.remote_path` 固定为这个目录；
+- `photos.root` 固定为这个目录；
 - 不引入 `photo_roots` 多根配置；
-- 账本事件只记录相对 `nas.remote_path` 的 `name`，不记录 `root`；
+- 账本事件只记录相对 `photos.root` 的 `name`，不记录 `root`；
 - 如果未来确实需要多个照片库，再在 schema v2 中引入 `root` 字段。
 
 `CAMERA_PHOTOS_OLD` 是此前人工上传的副本，**不扫描、不采纳、不校验**。
@@ -770,7 +772,8 @@ ExecStart=/path/to/nas-photosync/.venv/bin/python -m nas_photosync sync %i
 
 与账本语义直接相关的字段：
 
-- `nas.remote_path`：唯一照片根；
+- `photos.root`：唯一照片根；
+- `photos.layout`：`flat` 或 `monthly`，只影响新上传的目标路径；
 - `ledger.remote_path`：NAS 账本根，必须位于照片应用管理的目录之外；
 - `ledger.local_dir` / `ledger.outbox_dir`：本地镜像与待推送段；
 - `ledger.host_id`：为空时自动生成稳定主机 ID；
@@ -900,7 +903,7 @@ ExecStart=/path/to/nas-photosync/.venv/bin/python -m nas_photosync sync %i
 | 本地 SQLite 只做缓存 | 数据库可删除重建，降低损坏和迁移成本 |
 | 删除照片不删除事件 | “处理过”是历史事实，删除文件不应触发重传 |
 | 恢复必须显式执行 | 避免误删或临时不可见导致自动重传 |
-| 单照片根 `CAMERA_PHOTOS` | 当前范围简单明确；多根留给 schema v2 |
+| 单照片根 `photos.root` | 当前范围简单明确；多根留给 schema v2 |
 | 账本不记录 GPS | 账本会被复制和长期保存，坐标泄露风险高 |
 | 定时任务放 Ubuntu | NAS 不需要 Python/cron；systemd timer 便于查看日志和补跑 |
 | 同步快速失败、维护任务等待 | 避免 udev 任务堆积，同时保证审计不与上传抢 I/O |
@@ -914,7 +917,7 @@ ExecStart=/path/to/nas-photosync/.venv/bin/python -m nas_photosync sync %i
 从旧的 MD5 数据库迁移时，不复用旧哈希，也不逐条转换旧记录。迁移策略是：
 
 ```text
-扫描 CAMERA_PHOTOS
+扫描 photos.root
   → 计算 SHA-256
   → 读取 EXIF 和时间/时区信息
   → 生成 adopted 事件

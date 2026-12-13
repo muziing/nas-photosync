@@ -3,7 +3,7 @@
 > 文档类型：配置字段参考
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-12
+> 最后更新：2026-12-13
 
 **简体中文** | [English](en/configuration.md)
 
@@ -42,8 +42,11 @@ nas:
   port: 22
   username: "photos"
   key_path: "~/.ssh/id_ed25519"
-  remote_path: "/volume1/Photos"
   known_hosts: "~/.ssh/known_hosts"
+
+photos:
+  root: "/volume1/Photos"
+  layout: flat          # flat | monthly
 
 ledger:
   remote_path: "/volume1/.nas-photosync/ledger"
@@ -62,6 +65,25 @@ timezone: "Asia/Shanghai"
 - 部分字段有取值校验，非法值会回退默认值并记录 warning；
 - 没有显式校验的字段会按代码逻辑使用；
 - 修改配置后不需要重新安装，下一次运行即生效。
+
+**0.3.0 配置迁移**：照片目标目录从 `nas` 段移到新的 `photos` 段，并新增
+目录布局：
+
+| 旧字段 | 新字段 |
+|---|---|
+| `nas.remote_path` | `photos.root` |
+| — | `photos.layout`（`flat` 或 `monthly`） |
+
+`nas.remote_path` 不再读取，也不会自动迁移。升级后请把本地配置改成：
+
+```yaml
+photos:
+  root: "/volume1/Photos"
+  layout: flat
+```
+
+`photos.layout: monthly` 会把新照片放入 `YYYY-MM` 目录，例如
+`/volume1/Photos/2026-12/`。旧平铺文件不会被自动移动。
 
 **0.2.0 配置迁移**：快速跳过相关字段已从 `performance` 移到 `fast_skip`：
 
@@ -85,21 +107,44 @@ timezone: "Asia/Shanghai"
 | `nas.port` | `22` | SSH 端口 | 非 22 端口时改 |
 | `nas.username` | `YOUR_NAS_USER` | SSH 用户名 | 是 |
 | `nas.key_path` | `~/.ssh/id_ed25519` | 私钥路径 | 路径不同时改 |
-| `nas.remote_path` | `/volume1/Photos` | 照片上传目录 | 是 |
 | `nas.known_hosts` | `~/.ssh/known_hosts` | 主机密钥文件 | 自定义时改 |
 | `nas.strict_host_key_checking` | `true` | 是否严格校验主机密钥 | 不建议关闭 |
 | `nas.batch_mode` | `true` | 禁止交互式密码提示 | 保持 `true` |
 
 说明：
 
-- `remote_path` 是 NAS 上的 POSIX 路径，不是本地路径；
-- NAS PhotoSync 会尝试自动创建缺失的远端目录；只需保证目标文件系统可写、
-  SSH 用户有权限；
+- `nas` 段只描述连接方式，不再包含照片目录；
 - `strict_host_key_checking: false` 会降低安全性，不建议在自动同步中使用；
 - `batch_mode: false` 可能导致服务或后台任务卡在密码提示，不建议修改；
 - Windows 上路径建议使用 `C:/Users/...` 或单引号包裹的 `C:\Users\...`。
 
-### 4.2 `storage`：同步后卸载
+### 4.2 `photos`：照片目标目录与布局
+
+| 字段 | 默认值 | 取值 | 说明 |
+|---|---|---|---|
+| `photos.root` | `/volume1/Photos` | NAS 上的 POSIX 路径 | 照片上传根目录 |
+| `photos.layout` | `flat` | `flat` / `monthly` | 目标目录布局 |
+
+`photos.root` 是 NAS 上的 POSIX 路径，不是本地路径。NAS PhotoSync 会尝试
+自动创建缺失的目标目录；只需保证文件系统可写、SSH 用户有权限。
+
+`photos.layout` 的取值：
+
+| 取值 | 目标路径 | 说明 |
+|---|---|---|
+| `flat` | `.../20261201_171230_000_DSC_1607.JPG` | 默认，保持旧行为 |
+| `monthly` | `.../2026-12/20261201_171230_000_DSC_1607.JPG` | 按拍摄月份分目录 |
+
+`monthly` 使用照片的本地拍摄时间分组：
+
+- 优先 EXIF 时间，缺失时回退文件 mtime；
+- 不使用账本中的 UTC 时间，避免月初凌晨被分到上个月；
+- 月份目录固定为 `YYYY-MM`，目前不提供自定义模板。
+
+切换布局只影响以后上传的照片。旧平铺文件不会自动移动，允许与月度目录
+长期混存；账本按内容哈希判断是否处理过，因此不会重复上传。
+
+### 4.3 `storage`：同步后卸载
 
 | 字段 | 默认值 | 取值 | 说明 |
 |---|---|---|---|
@@ -355,10 +400,13 @@ nas:
   port: 22
   username: "YOUR_NAS_USER"
   key_path: "~/.ssh/id_ed25519"
-  remote_path: "/volume1/Photos"
   known_hosts: "~/.ssh/known_hosts"
   strict_host_key_checking: true
   batch_mode: true
+
+photos:
+  root: "/volume1/Photos"
+  layout: "flat"
 
 ledger:
   remote_path: "/volume1/.nas-photosync/ledger"
@@ -478,9 +526,21 @@ performance:
 
 ### 换 NAS 照片目录
 
-修改 `nas.remote_path`。账本目录 `ledger.remote_path` 通常不需要跟着改；
+修改 `photos.root`。账本目录 `ledger.remote_path` 通常不需要跟着改；
 如果确实要换，建议先备份旧账本并阅读
 [`ledger-and-recovery.md`](ledger-and-recovery.md)。
+
+### 切换为按月目录
+
+```yaml
+photos:
+  root: "/volume1/Photos"
+  layout: monthly
+```
+
+之后上传的新照片会进入 `YYYY-MM` 子目录。旧平铺文件不会被自动移动；
+需要一次性整理时，先停止同步、备份账本，再使用迁移脚本或手工移动并修复
+账本位置。
 
 ### 关闭快速跳过
 

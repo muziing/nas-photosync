@@ -5,25 +5,73 @@
 """
 
 import logging
+import posixpath
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
 logger = logging.getLogger(__name__)
 
+# 照片目录布局
+LAYOUT_FLAT = "flat"
+LAYOUT_MONTHLY = "monthly"
+VALID_LAYOUTS = frozenset({LAYOUT_FLAT, LAYOUT_MONTHLY})
+
 
 class PhotoRenamer:
     """照片重命名器"""
 
-    def __init__(self, timezone: str = "Asia/Shanghai") -> None:
+    def __init__(
+        self,
+        timezone: str = "Asia/Shanghai",
+        *,
+        layout: str = LAYOUT_FLAT,
+    ) -> None:
         """
         初始化重命名器
 
         Args:
             timezone: 时区名称，如 "Asia/Shanghai"、"UTC" 等
+            layout: 目录布局，``flat`` 表示平铺，``monthly`` 表示按
+                ``YYYY-MM`` 月份分目录；非法值回退 ``flat``
         """
         self._used_names: set[str] = set()
         self._timezone = ZoneInfo(timezone)
-        logger.debug("Using time zone: %s", timezone)
+        self._layout = layout if layout in VALID_LAYOUTS else LAYOUT_FLAT
+        if self._layout != layout:
+            logger.warning("Unknown photo layout %r; falling back to flat", layout)
+        logger.debug("Using time zone: %s, layout: %s", timezone, self._layout)
+
+    def _resolve_datetime(self, photo_time: float | datetime) -> datetime:
+        """
+        把照片时间统一转换为带时区的 datetime
+
+        Args:
+            photo_time: Unix 时间戳或 datetime 对象
+
+        Returns:
+            带时区的 datetime；naive datetime 按配置时区解释
+        """
+        if isinstance(photo_time, datetime):
+            dt = photo_time
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=self._timezone)
+            return dt
+        return datetime.fromtimestamp(photo_time, tz=self._timezone)
+
+    def _directory_for_time(self, photo_time: float | datetime) -> str:
+        """
+        计算照片所属的月份目录
+
+        Args:
+            photo_time: 照片时间
+
+        Returns:
+            ``monthly`` 布局返回 ``YYYY-MM``；``flat`` 返回空字符串
+        """
+        if self._layout != LAYOUT_MONTHLY:
+            return ""
+        dt = self._resolve_datetime(photo_time)
+        return f"{dt.year:04d}-{dt.month:02d}"
 
     def generate_new_filename(
         self,
@@ -71,29 +119,57 @@ class PhotoRenamer:
 
         return new_filename
 
+    def generate_relative_path(
+        self,
+        original_filename: str,
+        photo_time: float | datetime,
+        counter: int = 0,
+    ) -> str:
+        """
+        根据照片时间生成相对照片根目录的路径
+
+        Args:
+            original_filename: 原始文件名
+            photo_time: 照片时间
+            counter: 同一毫秒内多张照片的计数器
+
+        Returns:
+            ``flat`` 布局返回文件名；``monthly`` 布局返回
+            ``YYYY-MM/文件名``；始终使用 POSIX 分隔符
+        """
+        new_filename = self.generate_new_filename(
+            original_filename,
+            photo_time,
+            counter,
+        )
+        directory = self._directory_for_time(photo_time)
+        if not directory:
+            return new_filename
+        return posixpath.join(directory, new_filename)
+
     def rename_photo(self, original_filename: str, photo_time: float | datetime) -> str:
         """
-        重命名照片文件，确保文件名唯一
+        重命名照片文件，确保相对路径唯一
 
         Args:
             original_filename: 原始文件名
             photo_time: 照片时间，可以是Unix时间戳(float)或datetime对象
 
         Returns:
-            新的唯一文件名
+            新的唯一相对路径；``monthly`` 布局包含 ``YYYY-MM/`` 前缀
         """
         counter = 0
 
         while True:
-            new_filename = self.generate_new_filename(
+            new_name = self.generate_relative_path(
                 original_filename, photo_time, counter
             )
 
             # 检查是否已使用
-            if new_filename not in self._used_names:
-                self._used_names.add(new_filename)
-                logger.debug("Renamed: %s -> %s", original_filename, new_filename)
-                return new_filename
+            if new_name not in self._used_names:
+                self._used_names.add(new_name)
+                logger.debug("Renamed: %s -> %s", original_filename, new_name)
+                return new_name
 
             counter += 1
 
@@ -115,7 +191,10 @@ def original_filename(renamed: str) -> str:
 
     - ``YYYYMMDD_HHMMSS_mmm_原名.JPG``
     - ``YYYYMMDD_HHMMSS_mmm_001_原名.JPG``（带冲突计数器）
+
+    也兼容传入带目录的相对路径，例如 ``2026-12/...JPG``。
     """
+    renamed = posixpath.basename(renamed)
     parts = renamed.split("_")
     if len(parts) < 4:
         return renamed

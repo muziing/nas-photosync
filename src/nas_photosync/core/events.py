@@ -54,7 +54,8 @@ class LedgerEvent:
         rev: 该哈希的状态版本号
         host: 产生事件的主机 ID
         ts: 事件时间（UTC ISO8601）
-        name: 相对照片根目录的文件名
+        name: 相对照片根目录的 POSIX 相对路径；月度布局包含
+            ``YYYY-MM/`` 前缀
         size: 文件大小
         src: 原始文件名
         exif_time: 原始 EXIF 本地时间（naive ISO）

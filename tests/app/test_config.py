@@ -24,7 +24,11 @@ class TestConfig:
         # 验证默认配置项
         assert config.nas["host"] == "YOUR_NAS_HOST"
         assert config.nas["port"] == 22
-        assert config.nas["remote_path"] == "/volume1/Photos"
+        assert "remote_path" not in config.nas
+        assert config.photos["root"] == "/volume1/Photos"
+        assert config.photo_root == "/volume1/Photos"
+        assert config.photos["layout"] == "flat"
+        assert config.photo_layout == "flat"
         assert config.nas["known_hosts"] == "~/.ssh/known_hosts"
         assert config.nas["strict_host_key_checking"] is True
 
@@ -62,7 +66,10 @@ class TestConfig:
                 "port": 2222,
                 "username": "testuser",
                 "key_path": "~/.ssh/test_key",
-                "remote_path": "/test/path",
+            },
+            "photos": {
+                "root": "/test/path",
+                "layout": "monthly",
             },
             "storage": {
                 "eject_after_sync": "never",
@@ -99,6 +106,8 @@ class TestConfig:
 
         assert config.nas["host"] == "192.168.1.100"
         assert config.nas["port"] == 2222
+        assert config.photo_root == "/test/path"
+        assert config.photo_layout == "monthly"
         assert config.storage["eject_after_sync"] == "never"
         assert config.eject_after_sync == "never"
         assert config.logging["level"] == "DEBUG"
@@ -146,6 +155,34 @@ class TestConfig:
         assert "eject_after_sync" in config.storage
         assert "path" in config.database
         assert "level" in config.logging
+
+    def test_photo_layout_reads_and_normalizes(self, tmp_path):
+        """photos.layout 支持 flat/monthly，并规范化大小写与空白"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        for value in ("flat", "monthly", " MONTHLY "):
+            config._config["photos"]["layout"] = value
+            assert config.photo_layout == value.strip().lower()
+
+    def test_photo_layout_invalid_falls_back_to_flat(self, tmp_path):
+        """非法布局回退 flat，避免同步因配置错误中断"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        config._config["photos"]["layout"] = "yearly"
+        assert config.photo_layout == "flat"
+
+    def test_photo_root_empty_falls_back(self, tmp_path, caplog):
+        """photos.root 为空时回退默认目录并告警"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        config._config["photos"]["root"] = "   "
+        assert config.photo_root == "/volume1/Photos"
+        assert "photos.root is empty" in caplog.text
+
+    def test_photos_section_not_mapping(self, tmp_path):
+        """photos 不是映射时按空配置处理"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        config._config["photos"] = "monthly"
+        assert config.photos == {}
+        assert config.photo_root == "/volume1/Photos"
+        assert config.photo_layout == "flat"
 
     def test_eject_after_sync_default(self, tmp_path):
         """storage.eject_after_sync 默认值为 auto"""

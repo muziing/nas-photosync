@@ -54,7 +54,8 @@ uv sync
 ~/.config/nas-photosync/config.yaml
 ```
 
-编辑 `nas` 段，至少填写 `host`、`username`、`key_path`、`remote_path`：
+编辑 `nas` 和 `photos` 段，至少填写 `host`、`username`、`key_path`、
+`photos.root`：
 
 ```yaml
 nas:
@@ -62,8 +63,11 @@ nas:
   port: 22
   username: "photos"
   key_path: "~/.ssh/id_ed25519"
-  remote_path: "/volume1/Photos"
   known_hosts: "~/.ssh/known_hosts"
+
+photos:
+  root: "/volume1/Photos"
+  layout: flat
 ```
 
 完整字段说明见 [`configuration.md`](configuration.md)。

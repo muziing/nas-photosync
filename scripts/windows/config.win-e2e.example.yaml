@@ -10,10 +10,13 @@ nas:
   port: __NAS_PORT__
   username: "__NAS_USER__"
   key_path: "__KEY_PATH__"
-  remote_path: "__REMOTE_ROOT__/photos"
   known_hosts: "__KNOWN_HOSTS__"
   strict_host_key_checking: true
   batch_mode: true
+
+photos:
+  root: "__REMOTE_ROOT__/photos"
+  layout: "flat"
 
 storage:
   eject_after_sync: "never"

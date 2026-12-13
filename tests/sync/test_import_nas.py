@@ -145,6 +145,47 @@ class TestImportFromNas:
         assert photo["present"] == 1
         store.close()
 
+    def test_import_keeps_relative_paths_and_skips_temp_exif(self, tmp_path):
+        """导入保留月份相对路径，并忽略 .temp 下的 EXIF 条目"""
+        hashes = {"2026-12/a.JPG": h("a")}
+        exif = [
+            {
+                "SourceFile": "/photos/2026-12/a.JPG",
+                "DateTimeOriginal": "2026:12:01 17:12:30",
+                "FileSize": 100,
+            },
+            {
+                "SourceFile": "/photos/.temp/a.JPG",
+                "DateTimeOriginal": "2026:12:01 17:12:30",
+                "FileSize": 100,
+            },
+        ]
+        backend = FakeNASBackend(tmp_path / "nas", hashes, exif)
+        paths = LedgerPaths(
+            remote_root="/ledger",
+            local_root=tmp_path / "local",
+            outbox_dir=tmp_path / "outbox",
+            host_id="host-1",
+            verify_segments=False,
+        )
+        store = LedgerStore(tmp_path / "cache.db")
+        client = LedgerClient(backend, paths, store)
+
+        stats = import_from_nas(
+            backend,
+            client,
+            store,
+            "/photos",
+            "Asia/Shanghai",
+            "host-1",
+        )
+
+        assert stats["hashes"] == 1
+        locations = store.all_locations()
+        assert [item["name"] for item in locations] == ["2026-12/a.JPG"]
+        assert store.get_photo(h("a"))["src_name"] == "a.JPG"  # type: ignore[index]
+        store.close()
+
 
 class TestImportEdges:
     """NAS 迁移边界测试"""

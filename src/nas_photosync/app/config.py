@@ -56,6 +56,12 @@ REMOTE_FSYNC_MODES = frozenset({"auto", "off"})
 # 单文件上传超时策略
 UPLOAD_TIMEOUT_MODES = frozenset({"auto", "fixed"})
 
+# 照片目录布局
+PHOTO_LAYOUTS = frozenset({"flat", "monthly"})
+
+# 照片根目录默认值；只在配置缺失或为空时使用
+DEFAULT_PHOTO_ROOT = "/volume1/Photos"
+
 
 class Config:
     """配置类"""
@@ -119,6 +125,43 @@ class Config:
         """获取 NAS 配置"""
         value = self._config.get("nas", {})
         return value if isinstance(value, dict) else {}
+
+    @property
+    def photos(self) -> dict[str, Any]:
+        """获取照片目标目录配置"""
+        value = self._config.get("photos", {})
+        return value if isinstance(value, dict) else {}
+
+    @property
+    def photo_root(self) -> str:
+        """
+        获取 NAS 照片根目录
+
+        Returns:
+            非空的 POSIX 路径；配置缺失或为空时回退默认值并记录警告
+        """
+        raw = str(self.photos.get("root", "") or "").strip()
+        if not raw:
+            logger.warning(
+                "photos.root is empty; falling back to %s", DEFAULT_PHOTO_ROOT
+            )
+            return DEFAULT_PHOTO_ROOT
+        return raw
+
+    @property
+    def photo_layout(self) -> str:
+        """
+        获取照片目录布局
+
+        Returns:
+            ``flat`` 或 ``monthly``；非法值回退 ``flat``
+        """
+        return _parse_choice(
+            self.photos.get("layout", "flat"),
+            "photos.layout",
+            PHOTO_LAYOUTS,
+            "flat",
+        )
 
     @property
     def ledger(self) -> dict[str, Any]:

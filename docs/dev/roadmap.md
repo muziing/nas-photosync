@@ -37,8 +37,9 @@
 ### P0：可信拷贝的底线
 
 2026-12-13 进展：目标文件覆盖、上传后校验、rename 前 fsync、大文件超时、
-`.temp`/中断恢复五项已实现，设计见
-[`design/upload-safety-design.md`](design/upload-safety-design.md)；其余 P0 项
+`.temp`/中断恢复、月度目录六项已实现，设计见
+[`design/upload-safety-design.md`](design/upload-safety-design.md) 与
+[`design/photo-layout-design.md`](design/photo-layout-design.md)；其余 P0 项
 仍待处理。
 
 | 项目 | 现状 | 优化 | 借鉴 |
@@ -48,7 +49,7 @@
 | rename 前 fsync | 已实现：本地 `copy→fsync→replace→hash`；SSH 远端尽力 `sync -f` + 读回校验 | 远端落盘仍依赖 NAS 自身可靠性 | SD Offload、Bitmatch、ingesto |
 | 大文件超时 | 已实现：`upload.timeout` 支持 `auto/fixed`，按大小动态计算；批次汇总；耗时/吞吐日志 | 极慢链路通过配置调优 | Bitmatch、ingesto |
 | `.temp`/中断恢复 | 已实现：失败即删、`upload.temp` 过期清理、本地批次 journal、文件级幂等重试 | 字节级续传与 staging 复用不在 P0 | SD Offload、Bitmatch |
-| 月度目录前置 | 账本 `name` 是平铺文件名 | 改为相对路径；`reconcile/restore/ignore` 递归 | dropbay、RPD |
+| 月度目录前置 | 已实现：账本 `name` 使用相对路径；`reconcile` 递归；`.temp` 排除 | 保持相对路径与混存语义 | dropbay、RPD |
 | SSH-only 预检 | `watch` 无条件要求 OpenSSH | 如做 `backend: local`，预检按 backend 分支 | dropbay、RPD |
 
 ### P1：可靠性与可运维性
@@ -122,10 +123,13 @@
 
 ### 3.3 月度目录
 
+状态：已实现（2026-12-13），见
+[`design/photo-layout-design.md`](design/photo-layout-design.md)。
+
 范围：
 
-- `layout: monthly`；
-- 模板 `{year}/{month:02d}` 或 `{year}-{month:02d}`；
+- `photos.layout: flat | monthly`；
+- 月度目录固定为 `YYYY-MM`；
 - EXIF/拍摄时间；回退 mtime；
 - 账本 `name` 相对路径；
 - `--dry-run` 预览 `source → target`；
@@ -135,7 +139,8 @@
 
 - NAS 上一个月一个叶子目录；
 - 旧文件仍被 `reconcile` 递归扫描；
-- 手工移动可由 `audit --hash --adopt` 修复。
+- 手工移动后需要修复账本 `name`；仅 `audit --hash --adopt` 会追加新位置，
+  但旧位置仍会显示 missing。
 
 ### 3.4 PyPI 分发
 

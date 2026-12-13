@@ -149,12 +149,14 @@ def _events_from_results(
 
 def _journal_items(
     planned: Sequence[tuple[PhotoFile, str]],
+    uploader: NASUploader,
 ) -> list[JournalItem]:
     """
     根据上传器规划结果构造 journal 文件列表
 
     Args:
-        planned: ``(照片, 初始远端文件名)`` 列表，由上传器在传输前回调提供
+        planned: ``(照片, 初始远端相对路径)`` 列表，由上传器在传输前回调提供
+        uploader: 上传器，用于计算扁平临时文件名
 
     Returns:
         与照片顺序一致的 journal 文件项
@@ -167,6 +169,7 @@ def _journal_items(
                 item_id=index,
                 src=source,
                 name=name,
+                temp_name=uploader.temp_name(name),
                 size=photo.size,
                 content_hash=photo.content_hash,
                 cached_path=photo.path,
@@ -197,7 +200,9 @@ def _process_batch(
         """在上传开始前写入 journal 批次信息"""
         nonlocal batch_id
         assert active_journal is not None
-        batch_id = active_journal.begin(_journal_items(planned), uploader.remote_path)
+        batch_id = active_journal.begin(
+            _journal_items(planned, uploader), uploader.remote_path
+        )
 
     started = time.monotonic()
     results = uploader.upload_files_detailed(

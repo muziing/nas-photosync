@@ -9,8 +9,10 @@
 from __future__ import annotations
 
 import logging
+import posixpath
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -40,6 +42,9 @@ logger = logging.getLogger(__name__)
 
 # udev 服务启动时等待挂载点就绪的最长时间
 UDEV_MOUNT_RETRY_TIMEOUT = 10.0
+
+# dry-run 逐项预览的最大输出条数，避免整卡日志刷屏
+DRY_RUN_PREVIEW_LIMIT = 100
 
 StoreFactory = Callable[[], LedgerStore]
 LedgerFactory = Callable[[LedgerStore], LedgerClient]
@@ -208,6 +213,7 @@ class SyncPipeline:
 
         if request.dry_run:
             logger.info("dry-run: no hashing, no upload, no manifest writes")
+            self._preview_dry_run(plan)
             if not request.udev_mode:
                 self.deps.feedback.play_success()
             return SyncResult(
@@ -231,6 +237,66 @@ class SyncPipeline:
             return early_result
 
         return self._upload(new_photos)
+
+    def _preview_dry_run(self, plan: FastSkipPlan) -> None:
+        """
+        输出候选照片的 source -> target 预览
+
+        dry-run 只读取 EXIF 时间，不计算整文件哈希，也不访问 NAS。预览使用
+        当前布局配置；EXIF 缺失时回退文件 mtime。
+
+        Args:
+            plan: 快速跳过计划，其中 ``candidates`` 是预计需要上传的照片
+        """
+        candidates = plan.candidates
+        if not candidates:
+            logger.info("dry-run: no new photos to preview")
+            return
+
+        self.deps.renamer.reset()
+        directories: dict[str, int] = {}
+        shown = 0
+        for photo in candidates:
+            try:
+                exif_time = self.deps.scanner.read_exif_datetime(photo.path)
+            except Exception as exc:  # noqa: BLE001 - 预览失败不能阻断诊断
+                logger.debug("dry-run: failed to read EXIF for %s: %s", photo.path, exc)
+                exif_time = None
+
+            photo_time = (
+                exif_time
+                if exif_time is not None
+                else datetime.fromtimestamp(photo.modification_time)
+            )
+            try:
+                relative = self.deps.renamer.rename_photo(photo.filename, photo_time)
+            except Exception as exc:  # noqa: BLE001 - 单个文件异常不影响汇总
+                logger.warning(
+                    "dry-run: cannot preview target for %s: %s", photo.path, exc
+                )
+                continue
+
+            directory = posixpath.dirname(relative) or "."
+            directories[directory] = directories.get(directory, 0) + 1
+            if shown < DRY_RUN_PREVIEW_LIMIT:
+                target = posixpath.join(self.deps.uploader.remote_path, relative)
+                logger.info("dry-run: %s -> %s", photo.path, target)
+                shown += 1
+
+        if len(candidates) > shown:
+            logger.info(
+                "dry-run: ... and %s more candidate(s) not shown",
+                len(candidates) - shown,
+            )
+        summary = ", ".join(
+            f"{name}: {count}" for name, count in sorted(directories.items())
+        )
+        logger.info(
+            "dry-run: %s candidate(s), target directories: %s",
+            len(candidates),
+            summary,
+        )
+        self.deps.renamer.reset()
 
     def _resolve_mount(self) -> tuple[Path | None, SyncResult | None]:
         """解析设备名、显式挂载点或候选卷，并识别相机卡"""
