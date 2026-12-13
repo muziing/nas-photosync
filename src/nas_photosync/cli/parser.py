@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 
+from nas_photosync.app.i18n import available_languages
 from nas_photosync.cli.commands.ledger import (
     cmd_ledger_export,
     cmd_ledger_import,
@@ -59,6 +60,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--config",
         default=None,
         help="配置文件路径（默认 ~/.config/nas-photosync/config.yaml）",
+    )
+    parser.add_argument(
+        "--lang",
+        default="auto",
+        choices=["auto", *available_languages()],
+        help="界面语言：auto 跟随系统，en 英文，zh-Hans 简体中文",
     )
 
     subparsers = parser.add_subparsers(dest="command")

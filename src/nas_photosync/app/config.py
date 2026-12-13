@@ -27,6 +27,7 @@ from nas_photosync.app.config_parsers import (
     _parse_non_negative_seconds,
     _parse_volume,
     _parse_watch_number,
+    parse_language,
 )
 
 logger = logging.getLogger(__name__)
@@ -330,6 +331,15 @@ class Config:
         """获取默认时区"""
         value = self._config.get("timezone", "Asia/Shanghai")
         return value if isinstance(value, str) else "Asia/Shanghai"
+
+    @property
+    def language(self) -> str:
+        """获取界面语言设置
+
+        Returns:
+            ``auto`` 或受支持的语言标签；非法值回退 ``auto``
+        """
+        return parse_language(self._config.get("language", "auto"))
 
     @property
     def performance(self) -> dict[str, Any]:

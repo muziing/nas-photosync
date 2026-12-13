@@ -10,10 +10,10 @@ import argparse
 import logging
 from pathlib import Path
 
-from nas_photosync.app.config import Config
 from nas_photosync.app.logging import setup_logging
 from nas_photosync.app.runtime import build_runtime
 from nas_photosync.app.services import import_from_nas
+from nas_photosync.cli.context import get_config
 from nas_photosync.cli.decorators import _locked
 from nas_photosync.cli.output import _ensure_known_host, _print_status
 
@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 @_locked(blocking=True)
 def cmd_status(args: argparse.Namespace) -> int:
     """查看状态"""
-    config = Config(args.config)
+    config = get_config(args)
     setup_logging(config)
     with build_runtime(config) as runtime:
         if not _ensure_known_host(runtime):
@@ -37,7 +37,7 @@ def cmd_status(args: argparse.Namespace) -> int:
 @_locked(blocking=True)
 def cmd_ledger_pull(args: argparse.Namespace) -> int:
     """拉取账本"""
-    config = Config(args.config)
+    config = get_config(args)
     setup_logging(config)
     with build_runtime(config) as runtime:
         if not _ensure_known_host(runtime):
@@ -53,7 +53,7 @@ def cmd_ledger_pull(args: argparse.Namespace) -> int:
 @_locked(blocking=True)
 def cmd_ledger_import(args: argparse.Namespace) -> int:
     """从 NAS 已有照片生成账本"""
-    config = Config(args.config)
+    config = get_config(args)
     setup_logging(config)
     if not args.from_nas:
         print("当前只支持 --from-nas")
@@ -81,7 +81,7 @@ def cmd_ledger_import(args: argparse.Namespace) -> int:
 
 def cmd_ledger_export(args: argparse.Namespace) -> int:
     """导出本地账本镜像"""
-    config = Config(args.config)
+    config = get_config(args)
     setup_logging(config)
     with build_runtime(config) as runtime:
         output = Path(args.out).expanduser()
@@ -101,7 +101,7 @@ def cmd_ledger_export(args: argparse.Namespace) -> int:
 @_locked(blocking=True)
 def cmd_rebuild(args: argparse.Namespace) -> int:
     """从本地账本镜像重建缓存"""
-    config = Config(args.config)
+    config = get_config(args)
     setup_logging(config)
     with build_runtime(config) as runtime:
         segments = runtime.store.rebuild_from_mirror(runtime.paths.local_root)

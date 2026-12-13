@@ -10,7 +10,32 @@ import copy
 import logging
 from typing import Any
 
+from nas_photosync.app.i18n import AUTO, negotiate
+
 logger = logging.getLogger(__name__)
+
+
+def parse_language(value: Any) -> str:
+    """
+    解析 ``language`` 配置字段
+
+    Args:
+        value: 原始配置值
+
+    Returns:
+        ``auto`` 或受支持的语言标签；非法值回退 ``auto`` 并记录警告
+    """
+    if value is None:
+        return AUTO
+    if isinstance(value, str):
+        text = value.strip()
+        if text.lower() == AUTO:
+            return AUTO
+        tag = negotiate(text)
+        if tag is not None:
+            return tag
+    logger.warning("language 取值非法: %r，已回退为 auto", value)
+    return AUTO
 
 
 def _parse_watch_number(

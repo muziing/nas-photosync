@@ -49,13 +49,15 @@ class TestInitEntryPoint:
         module = importlib.import_module("nas_photosync.__main__")
         assert module.__name__ == "nas_photosync.__main__"
 
-    def test_cli_module_entrypoint(self):
+    def test_cli_module_entrypoint(self, tmp_path):
         """直接运行 cli 模块时透传返回码"""
 
         class FakeParser:
             def parse_args(self, _argv):
                 return __import__("argparse").Namespace(
                     command="sync",
+                    config=str(tmp_path / "config.yaml"),
+                    lang="auto",
                     func=lambda _args: 5,
                 )
 

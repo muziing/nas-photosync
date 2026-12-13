@@ -251,7 +251,7 @@ class TestCLI:
     def test_watch_config_load_failure_returns_2(self):
         """watch 加载配置失败时返回 2"""
         with patch(
-            "nas_photosync.cli.commands.sync.Config",
+            "nas_photosync.cli.context.Config",
             side_effect=RuntimeError("bad config"),
         ):
             assert main(["watch"]) == 2

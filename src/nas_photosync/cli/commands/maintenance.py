@@ -11,10 +11,10 @@ import hashlib
 import logging
 from pathlib import Path
 
-from nas_photosync.app.config import Config
 from nas_photosync.app.logging import setup_logging
 from nas_photosync.app.runtime import build_runtime
 from nas_photosync.app.services import import_from_nas
+from nas_photosync.cli.context import get_config
 from nas_photosync.cli.decorators import _locked
 from nas_photosync.cli.output import _ensure_known_host, _print_status
 from nas_photosync.core.events import (
@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 @_locked(blocking=True)
 def cmd_reconcile(args: argparse.Namespace) -> int:
     """扫描 NAS 目录并更新 present 状态"""
-    config = Config(args.config)
+    config = get_config(args)
     setup_logging(config)
     with build_runtime(config) as runtime:
         if not _ensure_known_host(runtime):
@@ -56,7 +56,7 @@ def cmd_reconcile(args: argparse.Namespace) -> int:
 @_locked(blocking=True)
 def cmd_audit(args: argparse.Namespace) -> int:
     """审计账本和照片内容"""
-    config = Config(args.config)
+    config = get_config(args)
     setup_logging(config)
     with build_runtime(config) as runtime:
         if not _ensure_known_host(runtime):
@@ -120,7 +120,7 @@ def cmd_audit(args: argparse.Namespace) -> int:
 @_locked(blocking=True)
 def cmd_restore(args: argparse.Namespace) -> int:
     """恢复被忘记的哈希，允许重新上传"""
-    config = Config(args.config)
+    config = get_config(args)
     setup_logging(config)
     with build_runtime(config) as runtime:
         if args.missing:
@@ -157,7 +157,7 @@ def cmd_restore(args: argparse.Namespace) -> int:
 @_locked(blocking=True)
 def cmd_ignore(args: argparse.Namespace) -> int:
     """忽略一个哈希或文件"""
-    config = Config(args.config)
+    config = get_config(args)
     setup_logging(config)
     with build_runtime(config) as runtime:
         content_hash = args.hash
