@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import sys
 
+from nas_photosync.app import i18n
 from nas_photosync.cli.parser import build_parser
 
 
@@ -24,6 +25,9 @@ def main(argv: list[str] | None = None) -> int:
 
     args_list = list(sys.argv[1:] if argv is None else argv)
 
+    # 必须在构造解析器之前完成语言设置：--help 会在解析过程中直接退出
+    i18n.setup_startup(args_list)
+
     parser = build_parser()
     args = parser.parse_args(args_list)
 
@@ -35,6 +39,7 @@ def main(argv: list[str] | None = None) -> int:
             parser.print_help()
             return 2
 
+    # 配置加载后会在 get_config 中按配置重新归并语言
     return int(args.func(args) or 0)
 
 

@@ -63,6 +63,7 @@ def default_config() -> dict[str, Any]:
             "show_mount_point": True,
         },
         "timezone": "Asia/Shanghai",
+        "language": "auto",
         "performance": {
             "use_local_cache": True,
             "cache_dir": "~/.cache/nas-photosync",

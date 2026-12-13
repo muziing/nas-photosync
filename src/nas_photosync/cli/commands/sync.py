@@ -10,7 +10,6 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from nas_photosync.app.config import Config
 from nas_photosync.app.logging import setup_logging
 from nas_photosync.app.runner import run
 from nas_photosync.app.services import (
@@ -19,6 +18,7 @@ from nas_photosync.app.services import (
     operation_lock,
 )
 from nas_photosync.app.watch import watch_once
+from nas_photosync.cli.context import get_config
 from nas_photosync.cli.output import _verdict_payload
 
 logger = logging.getLogger(__name__)
@@ -31,7 +31,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
     本阶段只支持单卡处理：操作锁被占用时立即退出，不排队。udev 模式把
     锁冲突视为良性跳过并返回 0；手动模式返回 1。
     """
-    config = Config(args.config)
+    config = get_config(args)
     if args.device and args.mount_point:
         logger.error("device 与 --mount-point 不能同时指定")
         return 2
@@ -86,7 +86,7 @@ def cmd_watch(args: argparse.Namespace) -> int:
     正常运行，锁只在真正同步时由 :func:`nas_photosync.app.watch.watch_once` 获取。
     """
     try:
-        config = Config(args.config)
+        config = get_config(args)
         setup_logging(config)
     except Exception as exc:
         print(f"错误: 加载配置失败: {exc}")
@@ -113,7 +113,7 @@ def cmd_inspect(args: argparse.Namespace) -> int:
     """
     try:
         # 保留配置加载校验：配置损坏时应返回 2，而不是继续诊断
-        Config(args.config)
+        get_config(args)
     except Exception as exc:
         print(f"错误: 加载配置失败: {exc}")
         return 2

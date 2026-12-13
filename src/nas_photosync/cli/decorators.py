@@ -11,8 +11,8 @@ import logging
 from collections.abc import Callable
 from functools import wraps
 
-from nas_photosync.app.config import Config
 from nas_photosync.app.services import LockBusyError, operation_lock
+from nas_photosync.cli.context import get_config
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +37,7 @@ def _locked(blocking: bool) -> Callable[[CommandFunc], CommandFunc]:
         @wraps(func)
         def wrapper(args: argparse.Namespace) -> int:
             """加载配置、获取操作锁并执行原命令"""
-            config = Config(args.config)
+            config = get_config(args)
             try:
                 with operation_lock(config.lock_path, blocking=blocking):
                     return func(args)

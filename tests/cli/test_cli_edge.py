@@ -109,7 +109,7 @@ class TestInspectBranches:
 
     def test_config_failure_returns_two(self, tmp_path):
         with patch.object(
-            sync_module, "Config", side_effect=RuntimeError("bad config")
+            sync_module, "get_config", side_effect=RuntimeError("bad config")
         ):
             assert main(["inspect", str(tmp_path)]) == 2
 
@@ -232,7 +232,10 @@ class TestLockedDecorator:
         config = make_config(tmp_path)
         args = argparse.Namespace(config=str(config.config_path))
         with (
-            patch("nas_photosync.cli.commands.maintenance.Config", return_value=config),
+            patch(
+                "nas_photosync.cli.commands.maintenance.get_config",
+                return_value=config,
+            ),
             patch("nas_photosync.cli.commands.maintenance.setup_logging"),
             patch("nas_photosync.cli.commands.maintenance.build_runtime") as runtime,
         ):
