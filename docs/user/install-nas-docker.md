@@ -1,0 +1,293 @@
+# 在 NAS 上使用 Docker 运行
+
+> 文档类型：安装指南
+> 状态：当前（基础场景）
+> 适用平台：支持 Docker 的 NAS（fnOS / Synology / QNAP 等）
+> 最后更新：2026-12-14
+
+**简体中文** | [English](en/install-nas-docker.md)
+
+本页说明如何把 USB 读卡器插在 NAS 上，并让 NAS PhotoSync 在容器中直接
+读取卡、写入 NAS 本地照片目录与账本目录。该场景使用 `backend: local`，
+不需要 SSH。
+
+---
+
+## 1. 适用场景与限制
+
+适用：
+
+- NAS 能把 USB 存储自动挂载到某个目录；
+- 该目录可以只读 bind mount 到容器；
+- 照片与账本目录位于 NAS 持久存储，可以 bind mount 或使用命名卷；
+- 镜像构建一次即可复用：NAS 只需拉取或离线导入，运行期不需要外网。
+
+限制：
+
+- 容器不负责挂载/卸载 SD 卡，也不运行 udev；
+- 不要在容器内执行 `sudo`、`udisksctl` 或 `umount`；
+- 不保证容器能看到宿主块设备，卡片稳定标识可能退化为全量哈希；
+- 当前只使用 `backend: local`；WebDAV/SMB/FTP 原生后端尚未实现；
+- 不自动擦卡、不自动弹出。
+
+---
+
+## 2. 准备目录与权限
+
+假设 NAS 上：
+
+| 用途 | 宿主路径 | 容器路径 |
+|---|---|---|
+| 配置 | `./config` | `/config`（只读） |
+| 本地状态 | `./state` | `/state` |
+| 缓存 | `./cache` | `/cache` |
+| 照片 | `/volume1/Photos` | `/photos` |
+| 账本 | `/volume1/.nas-photosync/ledger` | `/ledger` |
+| USB 卡根 | `/volumeUSB1` | `/cards`（只读） |
+
+容器内用户 UID/GID 默认 `1000:1000`，需要与 NAS 照片目录的属主匹配。可以
+在 compose 中用 `user:` 覆盖，或在构建时传入 `PUID`/`PGID`。
+
+---
+
+## 3. 生成配置
+
+在仓库或任意有 Python 的机器上：
+
+```bash
+nasphotosync config init --profile nas-docker
+```
+
+把生成的 `config.yaml` 放到 `config/config.yaml`，重点检查：
+
+```yaml
+config_version: 2
+
+source:
+  scan_roots: ["/cards"]
+  discovery: fs
+  eject: never
+  card_id: auto
+  watch:
+    loop: true
+
+destination:
+  backend: local
+  local:
+    photos_dir: /photos
+    ledger_dir: /ledger
+
+state:
+  dir: /state
+
+cache:
+  dir: /cache
+
+logging:
+  file: ""
+
+feedback:
+  sound:
+    mode: "off"
+  notifications:
+    mode: "off"
+```
+
+说明：
+
+- `discovery: fs` 只扫描 `scan_roots`，不依赖容器内 `lsblk`；
+- `eject: never` 保证容器不会尝试卸载宿主卡；
+- `logging.file: ""` 让日志只写 stdout/stderr；
+- 无桌面环境时关闭声音与通知。
+
+---
+
+## 4. 获取镜像并启动容器
+
+镜像只需要构建一次：NAS 上既不需要构建，运行期也不需要联网（Python、venv
+和依赖都已打进镜像）。拿到镜像有三种方式。
+
+### 4.1 从 GHCR 拉取（推荐）
+
+```bash
+cp docker/compose.example.yaml docker/compose.yaml
+# 修改 compose.yaml 中的 NAS 路径、UID/GID
+docker compose -f docker/compose.yaml up -d
+```
+
+`ghcr.io` 无法直连时，可以先经镜像站拉取再重新打 tag（tag 必须与 compose 的
+`image` 一致）：
+
+```bash
+docker pull ghcr.m.daocloud.io/muziing/nas-photosync:latest
+docker tag ghcr.m.daocloud.io/muziing/nas-photosync:latest \
+  ghcr.io/muziing/nas-photosync:latest
+```
+
+### 4.2 从源码构建
+
+```bash
+docker build -t nas-photosync:local .
+NAS_PHOTOSYNC_IMAGE=nas-photosync:local \
+  docker compose -f docker/compose.yaml up -d
+```
+
+需要改镜像内的默认用户时，构建时追加 `--build-arg PUID=... --build-arg PGID=...`。
+
+### 4.3 离线导入镜像（NAS 不联网）
+
+在任意已构建镜像的机器上导出压缩包：
+
+```bash
+scripts/export-image.sh -t nas-photosync:0.3.1
+# 生成 nas-photosync-0.3.1.tar.gz（约 190 MB）
+```
+
+拷贝到 NAS 后载入并启动：
+
+```bash
+gunzip -c /tmp/nas-photosync-0.3.1.tar.gz | docker load
+NAS_PHOTOSYNC_IMAGE=nas-photosync:0.3.1 \
+  docker compose -f docker/compose.yaml up -d
+```
+
+该方式只迁移镜像层：`/config`、`/state`、照片目录和账本目录仍要单独准备。
+
+### 4.4 直接使用 docker run
+
+```bash
+docker run -d \
+  --name nas-photosync \
+  --restart unless-stopped \
+  --user 1000:1000 \
+  -e TZ=Asia/Shanghai \
+  -v "$PWD/config:/config:ro" \
+  -v "$PWD/state:/state" \
+  -v "$PWD/cache:/cache" \
+  -v /volume1/Photos:/photos \
+  -v /volume1/.nas-photosync/ledger:/ledger \
+  -v /volumeUSB1:/cards:ro \
+  ghcr.io/muziing/nas-photosync:latest
+```
+
+默认命令是：
+
+```text
+nasphotosync watch --loop --config /config/config.yaml
+```
+
+`--loop` 会在每次同步后等待卡片移除，再等待下一张卡；卡一直插着时不会
+重复同步。
+
+### 4.5 构建时网络受限
+
+镜像默认使用上游地址 `python:3.14-slim` 与 `ghcr.io/astral-sh/uv:0.13.14`，
+并且不依赖 BuildKit 的 `docker/dockerfile` frontend 镜像。如果 NAS 或本机无法
+直连 Docker Hub / ghcr.io，有两种处理方式：
+
+1. **给 Docker daemon 配置代理**（推荐，同时覆盖 `docker.io`、`ghcr.io` 和
+   Compose 构建）：
+
+   ```bash
+   sudo mkdir -p /etc/systemd/system/docker.service.d
+   sudo tee /etc/systemd/system/docker.service.d/http-proxy.conf >/dev/null <<'EOF'
+   [Service]
+   Environment="HTTP_PROXY=http://127.0.0.1:7890"
+   Environment="HTTPS_PROXY=http://127.0.0.1:7890"
+   Environment="NO_PROXY=localhost,127.0.0.1,::1"
+   EOF
+   sudo systemctl daemon-reload
+   sudo systemctl restart docker
+   ```
+
+   修改 `Environment=` 后必须 `systemctl restart docker`，`reload` 不会重新读取。
+   用 `docker info` 确认 `HTTP Proxy` / `HTTPS Proxy` 已生效。
+
+2. **不改 daemon，改用构建参数**把基础镜像指向镜像站：
+
+   ```bash
+   docker build \
+     --build-arg PYTHON_IMAGE=docker.m.daocloud.io/library/python:3.14-slim \
+     --build-arg UV_IMAGE=ghcr.m.daocloud.io/astral-sh/uv:0.13.14 \
+     -t nas-photosync:local .
+   ```
+
+   用 Compose 构建时，把同样的参数写进 `build.args`。
+
+注意：
+
+- `registry-mirrors` 只影响 `docker.io`，不会代理 `ghcr.io`；
+- 公共镜像站的可用性和速率由第三方维护，仓库默认值保持上游地址，需要时自行覆盖；
+- 构建容器内的 `apt-get` 和 `uv sync` 使用容器自身网络，**不受 daemon 代理影响**；
+  确实需要代理时，要同时传 `--network host`（构建容器与宿主共享 loopback）或把
+  地址换成宿主网关 IP，例如：
+
+  ```bash
+  docker build --network host \
+    --build-arg HTTP_PROXY=http://127.0.0.1:7890 \
+    --build-arg HTTPS_PROXY=http://127.0.0.1:7890 \
+    -t nas-photosync:local .
+  ```
+
+---
+
+## 5. USB 热插拔
+
+Docker bind mount 默认不会把宿主后续发生的挂载事件传入容器。可选方案：
+
+1. **推荐**：把 NAS 的 USB 父目录（例如 `/volumeUSB1`）只读 bind 到
+   `/cards`，并使用 `rslave` 传播；
+2. 宿主在卡挂载完成后再启动/重启一次性容器；
+3. 由宿主 udev/systemd 触发一次 `docker run --rm`，而不是常驻循环。
+
+不同 NAS 厂商对 bind propagation 的支持不同，需要实机验证。不要为了热插拔
+给容器 `--privileged`。
+
+---
+
+## 6. 状态、账本与升级
+
+- `/state` 必须持久化：SQLite、manifest、账本镜像、outbox、journal 和
+  `host_id` 都在这里；
+- 不要删除 `/state/outbox`，它保存尚未推送的账本事件；
+- NAS 账本仍是唯一真相，`/state` 丢失后可以从账本重建缓存；
+- 镜像内置 `exiftool`，可以在容器内直接执行
+  `nasphotosync --config /config/config.yaml ledger import --from-nas`
+  把 NAS 上已有照片补成 `adopted` 事件；
+- 升级镜像后重启容器即可；配置和 state 不会自动删除。
+
+---
+
+## 7. 健康检查与日志
+
+```bash
+docker logs -f nas-photosync
+docker exec nas-photosync nasphotosync --config /config/config.yaml doctor --offline --json
+docker exec nas-photosync nasphotosync status --json
+```
+
+镜像自带 `HEALTHCHECK`，默认执行 `doctor --offline`。`doctor` 发现配置或
+目录错误时返回 1，Docker 会标记容器不健康。
+
+---
+
+## 8. 故障排查
+
+| 现象 | 检查 |
+|---|---|
+| 容器看不到卡 | 宿主是否已挂载；bind propagation 是否生效 |
+| 一直显示等待卡 | `source.scan_roots` 是否指向宿主挂载父目录 |
+| 每次都全量哈希 | 容器内是否能读取卡 UUID；可接受或设置 `source.card_id: off` |
+| 文件写入失败 | 容器 UID/GID 是否对 `/photos`、`/ledger` 有写权限 |
+| 账本推送失败 | `/state` 是否持久化；outbox 是否保留 |
+| 构建时拉取基础镜像超时 | 给 daemon 配代理，或用 `--build-arg PYTHON_IMAGE=` 指向镜像站 |
+| `ghcr.io` 不可达 | `--build-arg UV_IMAGE=ghcr.m.daocloud.io/astral-sh/uv:0.13.14`，或走 daemon 代理 |
+| 容器反复 unhealthy | `doctor --offline --json` 的具体 check |
+
+---
+
+## 下一步
+
+- 配置字段详见 [`configuration.md`](configuration.md)；
+- 容器内只读诊断：`nasphotosync inspect`；
+- 账本语义见 [`ledger-and-recovery.md`](ledger-and-recovery.md)。

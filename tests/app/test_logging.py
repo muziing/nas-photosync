@@ -30,6 +30,18 @@ class TestSetupLogging:
 
         assert log_file.parent.exists()
 
+    def test_empty_log_file_disables_file_handler(self, tmp_path):
+        """空字符串表示只写控制台，适合容器"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        config._config["logging"]["file"] = ""
+
+        setup_logging(config)
+
+        assert not any(
+            isinstance(handler, RotatingFileHandler)
+            for handler in logging.getLogger().handlers
+        )
+
     def test_setup_logging_with_different_levels(self, tmp_path):
         """测试不同日志级别"""
         config_path = tmp_path / "config.yaml"

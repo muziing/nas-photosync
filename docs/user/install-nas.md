@@ -21,6 +21,7 @@ Linux 无头还是 Windows，通过 SSH 上传时都需要先完成本页准备�
 - Linux 桌面：[`install-linux-desktop.md`](install-linux-desktop.md)
 - Linux 无头：[`install-linux-headless.md`](install-linux-headless.md)
 - Windows：[`install-windows.md`](install-windows.md)
+- NAS 上 Docker + USB：[`install-nas-docker.md`](install-nas-docker.md)
 
 ---
 

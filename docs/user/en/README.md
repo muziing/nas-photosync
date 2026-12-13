@@ -28,6 +28,8 @@ This page helps you find the right document for your scenario and task.
 | Linux desktop, occasional use, no systemd service | Local `watch` mode | [`install-linux-desktop.md`](install-linux-desktop.md) |
 | Headless Linux server / NAS host | udev + system-level mount | [`install-linux-headless.md`](install-linux-headless.md) |
 | Windows desktop | Local `watch` mode (single run) | [`install-windows.md`](install-windows.md) |
+| Docker on a NAS with USB | In-container `watch --loop` | [`install-nas-docker.md`](install-nas-docker.md) |
+| NAS host or mounted share | `backend: local` | [`configuration.md`](configuration.md) |
 
 All three scenarios share one outcome: photos end up on the NAS. They differ in
 **how the card is mounted**, **how the sync is triggered**, **whether sound and

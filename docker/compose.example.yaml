@@ -1,0 +1,43 @@
+# NAS PhotoSync Docker Compose 示例
+#
+# 使用步骤：
+#   1. 在 NAS 上准备 config、state、photos、ledger 目录；
+#   2. 把 config/config.yaml 设为 config init --profile nas-docker 生成的内容，
+#      并按实际 NAS 路径修改；
+#   3. 把下面的 /volume1/...、/volumeUSB1 替换为 NAS 实际路径；
+#   4. 启动：docker compose -f docker/compose.example.yaml up -d
+#
+# 镜像来源：
+#   - 默认从 GHCR 拉取 ghcr.io/muziing/nas-photosync:latest；
+#   - 本地构建或离线 `docker load` 之后，用环境变量指定镜像：
+#       NAS_PHOTOSYNC_IMAGE=nas-photosync:0.3.1 \
+#         docker compose -f docker/compose.example.yaml up -d
+#   - 本文件不再包含 build 段，避免在 NAS 上误触发构建；需要自行构建时
+#     参考 docs/user/install-nas-docker.md 的「从源码构建」。
+#
+# 注意：容器不负责挂载或卸载 SD 卡；卡必须先由 NAS 宿主挂载，再只读 bind
+# 到容器。不要使用 privileged 模式。
+
+services:
+  nas-photosync:
+    image: ${NAS_PHOTOSYNC_IMAGE:-ghcr.io/muziing/nas-photosync:latest}
+    restart: unless-stopped
+    stop_grace_period: 30s
+    user: "1000:1000"
+    environment:
+      TZ: Asia/Shanghai
+    volumes:
+      - ../config:/config:ro
+      - ../state:/state
+      - ../cache:/cache
+      - /volume1/Photos:/photos
+      - /volume1/.nas-photosync/ledger:/ledger
+      - type: bind
+        source: /volumeUSB1
+        target: /cards
+        read_only: true
+        bind:
+          propagation: rslave
+    command: ["watch", "--loop", "--config", "/config/config.yaml"]
+    security_opt:
+      - no-new-privileges:true

@@ -344,3 +344,46 @@ msg_watch_uv_missing() {
 msg_watch_uv_install_hint() {
     printf 'Install uv (https://docs.astral.sh/uv/), then run this script again.\n'
 }
+
+# export-image.sh
+msg_export_usage() {
+    printf 'Usage: %s [-t IMAGE] [-o FILE] [-f]\n' "$1"
+    printf '\n'
+    printf 'Export a NAS PhotoSync image as a gzip-compressed tar for offline use.\n'
+    printf '\n'
+    printf 'Options:\n'
+    printf '  -t, --tag IMAGE    image reference to export (default: %s)\n' "$2"
+    printf '  -o, --output FILE  output path (default: ./nas-photosync-<tag>.tar.gz)\n'
+    printf '  -f, --force        overwrite an existing output file\n'
+    printf '  -h, --help         show this help\n'
+}
+msg_export_missing_value() {
+    printf 'Error: option %s requires a value\n' "$1"
+}
+msg_export_unknown_option() {
+    printf 'Error: unknown option %s\n' "$1"
+}
+msg_export_missing_docker() {
+    printf 'Error: docker not found; install Docker first\n'
+}
+msg_export_missing_image() {
+    printf 'Error: image %s not found locally; build or pull it first\n' "$1"
+}
+msg_export_refuse_overwrite() {
+    printf 'Error: %s already exists; use --force to overwrite\n' "$1"
+}
+msg_export_start() {
+    printf 'Exporting %s -> %s ...\n' "$1" "$2"
+}
+msg_export_done() {
+    printf 'Done: %s (%s)\n' "$1" "$2"
+}
+msg_export_next_scp() {
+    printf 'Copy it to the target host:\n  scp %s NAS_HOST:/tmp/\n' "$1"
+}
+msg_export_next_load() {
+    printf 'Load it there:\n  gunzip -c /tmp/%s | docker load\n' "$1"
+}
+msg_export_next_tag() {
+    printf 'Then start the container:\n  NAS_PHOTOSYNC_IMAGE=%s docker compose -f docker/compose.yaml up -d\n' "$1"
+}
