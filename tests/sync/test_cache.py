@@ -81,6 +81,41 @@ class TestLocalCache:
         with pytest.raises(RuntimeError, match="No cache session created"):
             cache.cache_photos(sample_photos)
 
+    def test_same_basename_in_different_dirs_does_not_collide(self, cache, tmp_path):
+        """不同子目录的同名照片各自落盘，哈希与内容一一对应"""
+        first = tmp_path / "card" / "DCIM" / "100CANON" / "IMG_0001.JPG"
+        second = tmp_path / "card" / "DCIM" / "101CANON" / "IMG_0001.JPG"
+        first.parent.mkdir(parents=True)
+        second.parent.mkdir(parents=True)
+        first.write_bytes(b"A" * 100)
+        second.write_bytes(b"B" * 200)
+
+        photos = []
+        for path in (first, second):
+            stat = path.stat()
+            photos.append(
+                PhotoFile(
+                    path=path,
+                    filename=path.name,
+                    size=stat.st_size,
+                    modification_time=stat.st_mtime,
+                    modification_time_ns=stat.st_mtime_ns,
+                )
+            )
+
+        cache.create_session("session")
+        cached = cache.cache_photos(photos)
+
+        assert len(cached) == 2
+        assert cached[0].cached_path != cached[1].cached_path
+        assert cached[0].content_hash != cached[1].content_hash
+        assert cached[0].cached_path.read_bytes() == b"A" * 100
+        assert cached[1].cached_path.read_bytes() == b"B" * 200
+        # 原始文件名仍保留，暂存名只是多了序号前缀
+        assert cached[0].filename == "IMG_0001.JPG"
+        assert cached[1].filename == "IMG_0001.JPG"
+        assert cached[0].cached_path.name.endswith("-IMG_0001.JPG")
+
     def test_cleanup(self, cache, sample_photos):
         """测试清理缓存"""
         cache.create_session("test_session")
@@ -302,7 +337,7 @@ class TestDurableCaching:
         )
 
         assert cached == []
-        assert not (cache.session_dir / source.name).exists()
+        assert list(cache.session_dir.iterdir()) == []
 
     def test_missing_source_leaves_no_part(self, cache, tmp_path):
         """源文件读取失败时清理临时文件"""
