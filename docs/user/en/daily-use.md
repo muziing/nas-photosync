@@ -255,6 +255,13 @@ The current version **does not support a multi-card queue or concurrency**:
 Maintenance commands (`status`, `reconcile`, `audit`, ...) wait for the running
 sync to finish, so they never compete with uploads for I/O.
 
+When several computers share one NAS, each machine uses its own `host_id` and
+they may run at the same time. The current version has no cross-host lock, so
+syncing the same card concurrently may duplicate uploads. Concurrent writes
+never overwrite an existing final file; if two machines produce the same name
+with different content, the later upload uses a new name with a content-hash
+suffix. To avoid duplicate uploads, stagger the sync times.
+
 The ordered multi-card queue is a future design; do not rely on it today.
 
 ---
