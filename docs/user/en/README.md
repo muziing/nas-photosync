@@ -12,6 +12,10 @@ recognizes inserted camera cards, skips photos already uploaded, uploads new
 photos to the NAS, and maintains an append-only ledger on the NAS so nothing is
 uploaded twice.
 
+The CLI and install scripts are available in English and Simplified Chinese;
+see `language` in [`configuration.md`](configuration.md) and `--lang` in
+[`commands.md`](commands.md). Logs are always in English.
+
 This page helps you find the right document for your scenario and task.
 
 ---

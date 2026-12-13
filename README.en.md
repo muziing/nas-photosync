@@ -43,6 +43,9 @@ specific card reader model: built-in SD slots and any USB card reader work.
   desktops; falls back to the PC speaker when no desktop session is available
 - **Scheduled maintenance**: daily reconciliation and weekly full-hash audits,
   serialized with insert-triggered syncs through a local lock
+- **Bilingual interface**: CLI help, status output, desktop notifications and
+  install scripts support English and Simplified Chinese, selected from the
+  system language; logs stay in English for cross-language troubleshooting
 
 ---
 

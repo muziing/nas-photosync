@@ -3,7 +3,7 @@
 > 文档类型：架构分册
 > 状态：当前实现
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-11
+> 最后更新：2026-12-13
 > 读者：需要理解包结构、依赖方向或运行时装配的开发者
 >
 > 相关文档：
@@ -52,7 +52,8 @@ src/nas_photosync/
 │   ├── config_defaults.py      # 默认配置字典
 │   ├── config_models.py        # Watch/Sound/Notification 设置模型
 │   ├── config_parsers.py       # 配置值解析与回退
-│   ├── logging.py              # 日志初始化
+│   ├── i18n.py                 # 语言协商、目录加载与激活
+│   ├── logging.py              # 日志初始化（固定英文，写 stderr）
 │   ├── runtime.py              # 唯一组件装配点：build_runtime / build_sync_deps
 │   ├── runner.py               # run() 公共门面：配置→日志→依赖→流水线
 │   ├── services.py             # CLI 服务门面（锁、挂载点、诊断、导入）
@@ -61,6 +62,7 @@ src/nas_photosync/
 ├── cli/                        # 用户接口层
 │   ├── __init__.py             # main() 与命令分发
 │   ├── parser.py               # 参数解析
+│   ├── context.py              # 配置对象缓存与语言归并
 │   ├── decorators.py           # 操作锁装饰器
 │   ├── output.py               # status/inspect 输出
 │   └── commands/
@@ -70,8 +72,12 @@ src/nas_photosync/
 │
 ├── core/                       # 无 I/O 的模型与常量
 │   ├── events.py               # 账本事件模型、事件常量、UTC 时间
+│   ├── i18n.py                 # tr()/trn() 内存查表，缺翻译回落英文
 │   ├── photo.py                # PhotoFile 共享数据模型
 │   └── results.py              # SyncResult / SyncStatus
+
+├── locales/                    # 用户可见文案的 JSON 目录
+│   └── zh-Hans.json            # 英文 msgid → 简体中文
 │
 ├── platforms/                  # 操作系统差异
 │   ├── session.py              # 桌面会话探测
@@ -253,6 +259,24 @@ _upload
 `platforms/mounts.py` 与 `platforms/cardid.py` 仍在一个文件内包含 Linux/Windows
 分支。当前两处逻辑规模有限、共享常量与辅助函数，继续拆分带来的测试 patch
 成本高于收益，因此保留为单一平台适配模块；`platforms/disk.py` 已独立。
+
+---
+
+### 4.6 国际化（i18n）
+
+- **分层**：`core/i18n.py` 只做内存查表；`app/i18n.py` 负责语言协商、
+  `locales/*.json` 加载与 fallback；`cli/context.py` 在配置加载后按
+  `language` 重新归并语言。
+- **语言优先级**：`--lang` > `NASPHOTOSYNC_LANG` > 配置 `language` >
+  `LC_ALL`/`LC_MESSAGES`/`LANGUAGE`/`LANG` > 系统 UI 语言 > `en`。
+- **两阶段**：构造解析器前只按 CLI/环境/系统设置语言，保证 `--help` 不依赖
+  配置文件；配置加载后再叠加 `language`。
+- **翻译方式**：英文原文即 msgid，用户可见文案调用 `tr()`/`trn()`；缺翻译
+  回落英文。繁体暂由别名映射到简体，注册 `zh-Hant` 即可扩展。
+- **日志固定英文**：日志不调用 `tr()`，并写入 stderr；`--json` 输出、配置键、
+  退出码与账本格式永不翻译。
+- **Shell 脚本**：`scripts/i18n/en.sh` 与 `zh-Hans.sh` 提供 `msg_*` 函数，
+  `_i18n.sh` 负责检测与加载；`sudo` 下会读取 `SUDO_USER` 的配置回落。
 
 ---
 

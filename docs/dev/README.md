@@ -3,7 +3,7 @@
 > 文档类型：开发文档入口
 > 状态：当前
 > 读者：维护者、贡献者、需要修改或调试 NAS PhotoSync 的开发者
-> 最后更新：2026-12-12
+> 最后更新：2026-12-13
 
 本目录面向要修改 NAS PhotoSync 代码的人，回答「怎么开发、代码在哪、改哪里、
 怎么验证」。用户安装、配置和使用说明在 [`../user/README.md`](../user/README.md)。
@@ -72,6 +72,8 @@
 | 改变账本/恢复语义 | `../user/ledger-and-recovery.md`、`design/ledger-design.md` |
 | 改变识别规则 | `../user/supported-cards.md`、`design/card-detection-design.md` |
 | 改变声音/通知行为 | `../user/notifications.md`、`design/audio-notification-design.md` |
+| 新增/修改用户可见文案 | 走 `tr()`/`trn()`，英文原文即 msgid，中文补 `src/nas_photosync/locales/zh-Hans.json` |
+| 新增/修改脚本提示 | `scripts/i18n/en.sh` 与 `scripts/i18n/zh-Hans.sh` 同时补齐 |
 | 新增验收结果 | 对应设计文档的验收章节、`test-plans/` |
 
 ---
