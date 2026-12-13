@@ -195,7 +195,7 @@ class TestWatchTimeoutAndPolling:
         waiting = [
             record
             for record in caplog.records
-            if "等待 SD 卡插入" in record.getMessage()
+            if "Waiting for an SD card" in record.getMessage()
         ]
         assert len(waiting) == 1
 
@@ -218,7 +218,7 @@ class TestWatchTimeoutAndPolling:
         ):
             assert watch.watch_once(watch_config) == 0
 
-        assert "稳定等待期间卡已拔出或无效" in caplog.text
+        assert "Card removed or invalid during settle wait" in caplog.text
 
 
 class TestWatchDetection:
@@ -324,7 +324,7 @@ class TestWatchDetection:
             assert watch.watch_once(watch_config) == 0
 
         assert run_mock.call_args.kwargs["mount_point"] == first
-        assert f"忽略其他候选卡: {second}" in caplog.text
+        assert f"Ignoring other candidate cards: {second}" in caplog.text
 
     def test_mount_point_mode_does_not_enumerate(self, watch_config, clock, card):
         """--mount-point 模式只检查指定路径，不做平台枚举"""
@@ -388,7 +388,7 @@ class TestWatchLockAndResults:
 
         assert blocking_calls == [False]
         run_mock.assert_not_called()
-        assert "不支持多卡/并发" in caplog.text
+        assert "multi-card/concurrency is not supported" in caplog.text
 
     def test_sync_failure_returns_1(self, watch_config, clock, card):
         """同步失败返回 1"""
@@ -458,7 +458,7 @@ class TestWatchPreflightAndOverrides:
         ):
             assert watch.watch_once(watch_config, timeout=2, interval=1) == 3
 
-        assert "SSH 私钥不存在" in caplog.text
+        assert "SSH private key not found" in caplog.text
 
     def test_missing_known_hosts_warns(self, watch_config, clock, tmp_path, caplog):
         """known_hosts 缺失只在启动时告警"""
@@ -471,7 +471,7 @@ class TestWatchPreflightAndOverrides:
         ):
             assert watch.watch_once(watch_config, timeout=2, interval=1) == 3
 
-        assert "known_hosts 不存在" in caplog.text
+        assert "known_hosts not found" in caplog.text
 
     def test_invalid_interval_returns_2(self, watch_config):
         """轮询间隔非法时退出 2"""

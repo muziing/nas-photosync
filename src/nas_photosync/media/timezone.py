@@ -27,7 +27,7 @@ class TimezoneResolver:
         self._default_timezone = default_timezone
         # 缓存：日期 -> 时区（用于同一天推断）
         self._date_timezone_cache: dict[str, str] = {}
-        logger.debug(f"时区解析器初始化，默认时区: {default_timezone}")
+        logger.debug("Time zone resolver initialised; default: %s", default_timezone)
 
     def resolve_timezone_from_gps(
         self, latitude: float | None, longitude: float | None
@@ -49,13 +49,13 @@ class TimezoneResolver:
             timezone = self._tf.timezone_at(lat=latitude, lng=longitude)
             if timezone:
                 # 只记录解析结果，不记录精确坐标
-                logger.debug("GPS 时区推断成功: %s", timezone)
+                logger.debug("GPS time zone inferred: %s", timezone)
                 return timezone
             else:
-                logger.warning("GPS 时区推断失败（坐标已隐藏）")
+                logger.warning("GPS time zone inference failed (coordinates hidden)")
                 return None
         except Exception as e:
-            logger.error(f"GPS 时区推断失败: {e}")
+            logger.error("GPS time zone inference failed: %s", e)
             return None
 
     def resolve_timezone_for_photo(
@@ -93,11 +93,13 @@ class TimezoneResolver:
         date_key = photo_date.strftime("%Y-%m-%d")
         if date_key in self._date_timezone_cache:
             timezone = self._date_timezone_cache[date_key]
-            logger.debug(f"使用同一天推断的时区: {date_key} -> {timezone}")
+            logger.debug(
+                "Using same-day inferred time zone: %s -> %s", date_key, timezone
+            )
             return timezone
 
         # 策略 3: 默认时区
-        logger.debug(f"使用默认时区: {self._default_timezone}")
+        logger.debug("Using default time zone: %s", self._default_timezone)
         return self._default_timezone
 
     def batch_resolve_timezones(self, photos: list[dict[str, Any]]) -> dict[int, str]:
@@ -137,13 +139,17 @@ class TimezoneResolver:
                 if date_key in self._date_timezone_cache:
                     result[photo["index"]] = self._date_timezone_cache[date_key]
                     logger.debug(
-                        f"照片 {photo['index']} 使用同一天推断的时区: "
-                        f"{date_key} -> {self._date_timezone_cache[date_key]}"
+                        "Photo %s using same-day inferred time zone: %s -> %s",
+                        photo["index"],
+                        date_key,
+                        self._date_timezone_cache[date_key],
                     )
                 else:
                     result[photo["index"]] = self._default_timezone
                     logger.debug(
-                        f"照片 {photo['index']} 使用默认时区: {self._default_timezone}"
+                        "Photo %s using default time zone: %s",
+                        photo["index"],
+                        self._default_timezone,
                     )
 
         return result
@@ -151,7 +157,7 @@ class TimezoneResolver:
     def reset_cache(self) -> None:
         """重置日期->时区缓存"""
         self._date_timezone_cache.clear()
-        logger.debug("时区缓存已重置")
+        logger.debug("Time zone cache reset")
 
     def get_cache_stats(self) -> dict[str, Any]:
         """获取缓存统计信息"""

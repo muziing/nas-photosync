@@ -151,7 +151,7 @@ class SyncPipeline:
         try:
             return self._run(request)
         except Exception as exc:  # noqa: BLE001 - 未预期异常必须转为结构化结果
-            logger.exception("同步过程中发生未预期异常")
+            logger.exception("Unexpected error during sync")
             self.deps.feedback.play_failure()
             return SyncResult(
                 status=SyncStatus.ERROR,
@@ -173,7 +173,7 @@ class SyncPipeline:
                 try:
                     self._manifest.close()
                 except Exception as exc:  # noqa: BLE001 - 关闭失败不应掩盖主结果
-                    logger.warning("关闭清单失败: %s", exc)
+                    logger.warning("Failed to close the manifest: %s", exc)
             if self._store is not None:
                 self._store.close()
 
@@ -188,13 +188,13 @@ class SyncPipeline:
         self._detected_mount = mount
         self.deps.feedback.notify_started(mount)
 
-        logger.info("开始扫描 SD 卡照片...")
+        logger.info("Scanning SD card photos...")
         photos = self.deps.scanner.scan_directory(mount)
         if not photos:
-            logger.info("SD 卡中没有照片")
+            logger.info("No photos on the SD card")
             return SyncResult(
                 status=SyncStatus.NO_PHOTOS,
-                message="SD 卡中没有照片",
+                message="No photos on the SD card",
                 mount_point=self._detected_mount,
             )
 
@@ -206,7 +206,7 @@ class SyncPipeline:
         plan = self._build_plan(mount, card, photos)
 
         if request.dry_run:
-            logger.info("dry-run: 不计算哈希、不上传、不写清单")
+            logger.info("dry-run: no hashing, no upload, no manifest writes")
             if not request.udev_mode:
                 self.deps.feedback.play_success()
             return SyncResult(
@@ -252,35 +252,36 @@ class SyncPipeline:
         ssh_config = self.deps.ssh_config
         if not ssh_config.check_known_host():
             logger.error(
-                "known_hosts 中找不到 %s:%s 的主机密钥。请先确认并添加 NAS 主机密钥。",
+                "Host key for %s:%s not found in known_hosts. Verify and add "
+                "the NAS host key first.",
                 ssh_config.host,
                 ssh_config.port,
             )
             self.deps.feedback.play_failure()
             return SyncResult(
                 status=SyncStatus.HOST_KEY_MISSING,
-                message="known_hosts 中缺少 NAS 主机密钥",
+                message="The NAS host key is missing from known_hosts",
             )
 
         pushed = self._ledger.flush_outbox()
         if pushed:
-            logger.info("已重试推送 %s 个 outbox 段", pushed)
+            logger.info("Retried pushing %s outbox segments", pushed)
         try:
             fetched = self._ledger.pull()
         except Exception as exc:
-            logger.error("账本拉取失败: %s", exc)
+            logger.error("Ledger pull failed: %s", exc)
             self.deps.feedback.play_failure()
             return SyncResult(
                 status=SyncStatus.NAS_UNREACHABLE,
-                message=f"账本拉取失败: {exc}",
+                message=f"Ledger pull failed: {exc}",
                 detail=str(exc),
             )
         if fetched:
-            logger.info("账本同步完成: %s 个新段", fetched)
+            logger.info("Ledger sync complete: %s new segments", fetched)
 
         self._processed = self._store.processed_hashes()
         self._processed_metadata = self._store.processed_metadata()
-        logger.info("本地账本已处理 %s 个哈希", len(self._processed))
+        logger.info("Local ledger has processed %s hashes", len(self._processed))
         return None
 
     def _identify_card(self, mount_point: Path) -> CardIdentity:
@@ -331,8 +332,8 @@ class SyncPipeline:
         trusted_bytes = sum(match.photo.size for match in plan.trusted)
         total_bytes = sum(photo.size for photo in photos)
         logger.info(
-            "快速跳过分类: trusted=%s (L0=%s, L1=%s), candidate=%s, "
-            "总计 %.2f GiB，跳过内容读取约 %.2f GiB",
+            "Fast-skip classification: trusted=%s (L0=%s, L1=%s), "
+            "candidate=%s, total %.2f GiB, about %.2f GiB of reads skipped",
             len(plan.trusted),
             plan.reasons.get("l0", 0),
             plan.reasons.get("l1", 0),
@@ -342,13 +343,13 @@ class SyncPipeline:
         )
         if any(reason != "ok" for reason in plan.degraded.values()):
             logger.info(
-                "元数据健康: mtime=%s, exif=%s, size=%s",
+                "Metadata health: mtime=%s, exif=%s, size=%s",
                 plan.degraded.get("mtime", "ok"),
                 plan.degraded.get("exif", "ok"),
                 plan.degraded.get("size", "ok"),
             )
         if plan.reasons:
-            logger.debug("快速跳过原因统计: %s", plan.reasons)
+            logger.debug("Fast-skip reason statistics: %s", plan.reasons)
 
         return plan
 

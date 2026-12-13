@@ -69,7 +69,7 @@ def _notify_watch_issue(
         else:
             build_notifier(config).notify(notification)
     except Exception as exc:  # noqa: BLE001 - 通知不得影响 watch 退出码
-        logger.debug("watch 通知发送失败: %s", exc)
+        logger.debug("Failed to send watch notification: %s", exc)
 
 
 def _monotonic() -> float:
@@ -121,7 +121,7 @@ def _preflight(config: Config) -> bool:
     missing = _check_openssh_commands()
     if missing:
         logger.error(
-            "缺少 OpenSSH 命令: %s。请安装 OpenSSH Client 后重试。",
+            "Missing OpenSSH command: %s. Install the OpenSSH Client and retry.",
             ", ".join(missing),
         )
         return False
@@ -129,11 +129,11 @@ def _preflight(config: Config) -> bool:
     nas = config.nas
     key_path = Path(str(nas.get("key_path", ""))).expanduser()
     if not _is_file(key_path):
-        logger.warning("SSH 私钥不存在: %s，同步时将失败", key_path)
+        logger.warning("SSH private key not found: %s; sync will fail", key_path)
 
     known_hosts = Path(str(nas.get("known_hosts", "~/.ssh/known_hosts"))).expanduser()
     if not _is_file(known_hosts):
-        logger.warning("known_hosts 不存在: %s，同步时将失败", known_hosts)
+        logger.warning("known_hosts not found: %s; sync will fail", known_hosts)
 
     return True
 
@@ -208,7 +208,9 @@ def _confirm_settle(
         二次确认是否仍为有效相机卡
     """
     if settle_sec > 0:
-        logger.info("等待 %.1f 秒确认挂载稳定: %s", settle_sec, mount_point)
+        logger.info(
+            "Waiting %.1f seconds for the mount to settle: %s", settle_sec, mount_point
+        )
         _sleep(settle_sec)
     return _is_valid_card(detector, mount_point, policy=policy)
 
@@ -254,15 +256,17 @@ def _wait_for_card(
         if candidates:
             chosen = candidates[0]
             for ignored in candidates[1:]:
-                logger.info("忽略其他候选卡: %s", ignored)
-            logger.info("检测到相机卡: %s", chosen)
+                logger.info("Ignoring other candidate cards: %s", ignored)
+            logger.info("Camera card detected: %s", chosen)
             if _confirm_settle(detector, chosen, settle_sec, policy=policy):
                 return chosen
-            logger.info("稳定等待期间卡已拔出或无效，继续等待")
+            logger.info(
+                "Card removed or invalid during settle wait; continuing to wait"
+            )
             waiting_logged = False
         elif not waiting_logged:
             # 空闲时只记录一次，避免每秒刷屏
-            logger.info("等待 SD 卡插入...")
+            logger.info("Waiting for an SD card...")
             waiting_logged = True
 
         if deadline is None:
@@ -313,7 +317,7 @@ def _apply_eject_override(config: Config, eject: bool | None) -> bool:
     try:
         config.override_eject_after_sync("always" if eject else "never")
     except ValueError as exc:
-        logger.error("无效的卸载参数: %s", exc)
+        logger.error("Invalid eject option: %s", exc)
         return False
     return True
 
@@ -355,7 +359,7 @@ def watch_once(
     try:
         settings = config.watch_settings()
     except ValueError as exc:
-        logger.error("watch 配置无效: %s", exc)
+        logger.error("Invalid watch configuration: %s", exc)
         _notify_watch_issue(
             config,
             notify_func,
@@ -368,7 +372,9 @@ def watch_once(
     wait_timeout = settings.timeout_sec if timeout is None else float(timeout)
 
     if poll_interval <= 0:
-        logger.error("轮询间隔必须大于 0，当前值: %s", poll_interval)
+        logger.error(
+            "Poll interval must be greater than 0, current value: %s", poll_interval
+        )
         _notify_watch_issue(
             config,
             notify_func,
@@ -380,7 +386,10 @@ def watch_once(
         )
         return 2
     if wait_timeout < 0:
-        logger.error("等待超时必须大于等于 0，当前值: %s", wait_timeout)
+        logger.error(
+            "Wait timeout must be greater than or equal to 0, current value: %s",
+            wait_timeout,
+        )
         _notify_watch_issue(
             config,
             notify_func,
@@ -427,11 +436,11 @@ def watch_once(
             policy=policy,
         )
     except KeyboardInterrupt:
-        logger.info("用户中断，退出 watch")
+        logger.info("Interrupted by user; exiting watch")
         return 130
 
     if candidate is None:
-        logger.error("等待超时，未检测到有效相机 SD 卡")
+        logger.error("Wait timed out; no valid camera SD card detected")
         _notify_watch_issue(
             config,
             notify_func,
@@ -444,7 +453,7 @@ def watch_once(
         )
         return 3
 
-    logger.info("开始同步: %s", candidate)
+    logger.info("Starting sync: %s", candidate)
     result: SyncResult
     sync = sync_func if sync_func is not None else cast(Callable[..., SyncResult], run)
     try:
@@ -459,12 +468,13 @@ def watch_once(
             )
     except LockBusyError:
         logger.warning(
-            "已有 NAS PhotoSync 任务正在运行，当前版本不支持多卡/并发，跳过本次插入"
+            "Another NAS PhotoSync job is running; multi-card/concurrency is "
+            "not supported, skipping this insert"
         )
         return 1
     except KeyboardInterrupt:
-        logger.info("用户中断，退出 watch")
+        logger.info("Interrupted by user; exiting watch")
         return 130
 
-    logger.info("同步结果: %s", result.status.value)
+    logger.info("Sync result: %s", result.status.value)
     return result.exit_code

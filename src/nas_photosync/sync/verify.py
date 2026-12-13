@@ -45,7 +45,7 @@ def verify_samples(
     if not plan.verification:
         return plan, full_hash_effective
 
-    logger.info("滚动校验 %s 张照片...", len(plan.verification))
+    logger.info("Spot-checking %s photos...", len(plan.verification))
     verification_photos = [match.photo for match in plan.verification]
     scanner.calculate_hashes(verification_photos)
     mismatches = [
@@ -55,12 +55,12 @@ def verify_samples(
     ]
     if mismatches:
         logger.error(
-            "滚动校验发现 %s 个不一致，整卡回退全量哈希",
+            "Spot check found %s mismatches; falling back to a full hash for the card",
             len(mismatches),
         )
         for match in mismatches[:5]:
             logger.error(
-                "  不一致: %s 期望 %s 实际 %s",
+                "  mismatch: %s expected %s got %s",
                 match.relpath,
                 match.expected_hash,
                 match.photo.content_hash,
@@ -69,7 +69,7 @@ def verify_samples(
             try:
                 manifest.mark_card_unverified(card.card_id)
             except Exception as exc:  # noqa: BLE001 - 清单失败不应阻塞同步
-                logger.warning("清单标记未验证失败: %s", exc)
+                logger.warning("Failed to mark the manifest as unverified: %s", exc)
         return (
             FastSkipPlan.candidates_only(
                 photos,
@@ -79,7 +79,7 @@ def verify_samples(
             True,
         )
 
-    logger.info("滚动校验全部一致")
+    logger.info("Spot check passed")
     if manifest is not None and card.card_id is not None:
         for match in plan.verification:
             if not match.photo.content_hash:
@@ -91,5 +91,7 @@ def verify_samples(
                     match.photo.content_hash,
                 )
             except Exception as exc:  # noqa: BLE001
-                logger.warning("清单写入验证状态失败: %s", exc)
+                logger.warning(
+                    "Failed to write verification state to the manifest: %s", exc
+                )
     return plan, full_hash_effective

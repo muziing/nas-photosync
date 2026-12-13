@@ -954,7 +954,7 @@ class TestRunResults:
         with caplog.at_level(logging.WARNING):
             _maybe_eject_card(mock_config.eject_after_sync, detector, tmp_path)
 
-        assert "卸载 SD 卡失败" in caplog.text
+        assert "Failed to eject SD card" in caplog.text
 
     def test_device_name_uses_find_mount_point(self, mock_config, tmp_path):
         """通过设备名查找挂载点并继续同步"""
@@ -1147,8 +1147,8 @@ class TestRunResults:
             with caplog.at_level(logging.INFO):
                 run()
 
-        assert "已重试推送 2 个 outbox 段" in caplog.text
-        assert "账本同步完成: 3 个新段" in caplog.text
+        assert "Retried pushing 2 outbox segments" in caplog.text
+        assert "Ledger sync complete: 3 new segments" in caplog.text
 
     def _run_with_local_cache(self, mock_config, tmp_path, batch_result):
         """在本地缓存模式下运行一次同步，返回缓存 mock"""
@@ -1239,4 +1239,4 @@ class TestRunResults:
 
         assert result.status is SyncStatus.UPLOAD_FAILED
         assert result.failed == 1
-        assert "保留缓存目录" in caplog.text
+        assert "Keeping cache directory" in caplog.text

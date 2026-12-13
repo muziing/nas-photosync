@@ -72,9 +72,9 @@ def backup_corrupt(db_path: Path) -> None:
     backup = db_path.with_name(f"{db_path.name}.corrupt.{suffix}")
     try:
         db_path.replace(backup)
-        logger.error("已备份损坏数据库到 %s", backup)
+        logger.error("Backed up corrupt database to %s", backup)
     except OSError as exc:
-        logger.error("备份损坏数据库失败: %s", exc)
+        logger.error("Failed to back up corrupt database: %s", exc)
         try:
             db_path.unlink(missing_ok=True)
         except OSError:

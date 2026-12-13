@@ -34,7 +34,7 @@ class TestPosixLockEdges:
         with caplog.at_level(logging.DEBUG):
             locking._write_holder_pid(BrokenHandle(), tmp_path / "lock")
 
-        assert "无法写入锁文件" in caplog.text
+        assert "Cannot write lock file" in caplog.text
 
     def test_chmod_failure_does_not_block_lock(self, tmp_path):
         """chmod 失败时仍可加锁"""

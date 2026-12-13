@@ -123,7 +123,7 @@ def cmd_rebuild(args: argparse.Namespace) -> int:
                     )
                 )
             except Exception as exc:
-                logger.error("远端校验失败: %s", exc)
+                logger.error("Remote verification failed: %s", exc)
                 print(
                     tr(
                         "Local replay: %(n)d segments "

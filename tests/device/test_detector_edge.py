@@ -167,7 +167,7 @@ class TestDetectorCommandBranches:
             record for record in caplog.records if record.levelno >= logging.ERROR
         ]
         assert len(errors) == 1
-        assert "命令不可用" in errors[0].message
+        assert "command unavailable" in errors[0].message
 
     def test_find_mount_point_windows_unsupported(self, monkeypatch):
         """Windows 不支持 findmnt"""

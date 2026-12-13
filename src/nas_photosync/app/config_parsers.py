@@ -34,7 +34,7 @@ def parse_language(value: Any) -> str:
         tag = negotiate(text)
         if tag is not None:
             return tag
-    logger.warning("language 取值非法: %r，已回退为 auto", value)
+    logger.warning("Invalid language value: %r; falling back to auto", value)
     return AUTO
 
 
@@ -63,12 +63,14 @@ def _parse_watch_number(
     try:
         number = float(value)
     except (TypeError, ValueError) as exc:
-        raise ValueError(f"{name} 必须是数字，当前值: {value!r}") from exc
+        raise ValueError(f"{name} must be a number, current value: {value!r}") from exc
 
     valid = number > minimum if exclusive else number >= minimum
     if not valid:
         comparator = ">" if exclusive else ">="
-        raise ValueError(f"{name} 必须 {comparator} {minimum}，当前值: {number}")
+        raise ValueError(
+            f"{name} must be {comparator} {minimum}, current value: {number}"
+        )
     return number
 
 
@@ -92,10 +94,14 @@ def _parse_non_negative_int(
     try:
         number = int(value)
     except TypeError, ValueError:
-        logger.warning("%s 不是整数: %r，回退为 %s", name, value, default)
+        logger.warning(
+            "%s is not an integer: %r; falling back to %s", name, value, default
+        )
         return default
     if number < 0:
-        logger.warning("%s 不能为负数: %s，回退为 %s", name, number, default)
+        logger.warning(
+            "%s must not be negative: %s; falling back to %s", name, number, default
+        )
         return default
     return number
 
@@ -124,7 +130,9 @@ def _parse_choice(
     else:
         normalized = str(value if value is not None else default).strip().lower()
     if normalized not in choices:
-        logger.warning("%s 取值非法: %r，已回退为 %s", name, value, default)
+        logger.warning(
+            "Invalid value for %s: %r; falling back to %s", name, value, default
+        )
         return default
     return normalized
 
@@ -143,7 +151,7 @@ def _parse_bool(value: Any, name: str, default: bool) -> bool:
     """
     if isinstance(value, bool):
         return value
-    logger.warning("%s 必须是布尔值: %r，已回退为 %s", name, value, default)
+    logger.warning("%s must be a boolean: %r; falling back to %s", name, value, default)
     return default
 
 
@@ -162,10 +170,17 @@ def _parse_volume(value: Any, name: str, default: float) -> float:
     try:
         volume = float(value)
     except TypeError, ValueError:
-        logger.warning("%s 不是数字: %r，已回退为 %s", name, value, default)
+        logger.warning(
+            "%s is not a number: %r; falling back to %s", name, value, default
+        )
         return default
     if not 0.0 <= volume <= 1.0:
-        logger.warning("%s 必须在 0.0–1.0 之间: %s，已回退为 %s", name, volume, default)
+        logger.warning(
+            "%s must be between 0.0 and 1.0: %s; falling back to %s",
+            name,
+            volume,
+            default,
+        )
         return default
     return volume
 
@@ -185,10 +200,14 @@ def _parse_non_negative_seconds(value: Any, name: str, default: float) -> float:
     try:
         seconds = float(value)
     except TypeError, ValueError:
-        logger.warning("%s 不是数字: %r，已回退为 %s", name, value, default)
+        logger.warning(
+            "%s is not a number: %r; falling back to %s", name, value, default
+        )
         return default
     if seconds < 0:
-        logger.warning("%s 不能为负数: %s，已回退为 %s", name, seconds, default)
+        logger.warning(
+            "%s must not be negative: %s; falling back to %s", name, seconds, default
+        )
         return default
     return seconds
 

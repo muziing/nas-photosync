@@ -41,7 +41,7 @@ def _parse_iso(value: str, field: str) -> None:
     try:
         datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError as exc:
-        raise ValueError(f"字段 {field} 不是合法的 ISO8601 时间: {value}") from exc
+        raise ValueError(f"Field {field} is not a valid ISO8601 time: {value}") from exc
 
 
 @dataclass(frozen=True)
@@ -85,31 +85,31 @@ class LedgerEvent:
     def __post_init__(self) -> None:
         """构造时做基本校验"""
         if self.v != 1:
-            raise ValueError(f"不支持的账本版本: {self.v}")
+            raise ValueError(f"Unsupported ledger version: {self.v}")
         if self.event not in VALID_EVENTS:
-            raise ValueError(f"未知事件类型: {self.event}")
+            raise ValueError(f"Unknown event type: {self.event}")
         if not HASH_PATTERN.match(self.hash):
-            raise ValueError(f"哈希格式错误: {self.hash}")
+            raise ValueError(f"Invalid hash format: {self.hash}")
         if self.algo != "sha256":
-            raise ValueError(f"不支持的哈希算法: {self.algo}")
+            raise ValueError(f"Unsupported hash algorithm: {self.algo}")
         if self.rev < 1:
-            raise ValueError(f"rev 必须 >= 1: {self.rev}")
+            raise ValueError(f"rev must be >= 1: {self.rev}")
         if not self.host:
-            raise ValueError("host 不能为空")
+            raise ValueError("host must not be empty")
         if not self.ts:
-            raise ValueError("ts 不能为空")
+            raise ValueError("ts must not be empty")
         _parse_iso(self.ts, "ts")
 
         if self.event in {EVENT_UPLOADED, EVENT_ADOPTED}:
             if not self.name:
-                raise ValueError(f"{self.event} 事件必须包含 name")
+                raise ValueError(f"{self.event} event must include name")
             if not self.tz:
-                raise ValueError(f"{self.event} 事件必须包含 tz")
+                raise ValueError(f"{self.event} event must include tz")
             if not self.taken_at:
-                raise ValueError(f"{self.event} 事件必须包含 taken_at")
+                raise ValueError(f"{self.event} event must include taken_at")
             if self.time_source not in {"exif", "mtime"}:
                 raise ValueError(
-                    f"{self.event} 事件的 time_source 必须是 exif 或 mtime"
+                    f"{self.event} event time_source must be exif or mtime"
                 )
 
         if self.taken_at:
@@ -180,5 +180,5 @@ class LedgerEvent:
         """从单行 JSON 构造事件"""
         data = json.loads(line)
         if not isinstance(data, dict):
-            raise ValueError("账本行必须是 JSON 对象")
+            raise ValueError("Ledger line must be a JSON object")
         return cls.from_dict(data)

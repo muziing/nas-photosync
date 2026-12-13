@@ -53,7 +53,7 @@ class TestRunCommand:
             with caplog.at_level(logging.DEBUG):
                 assert _run_command(["missing"]) is None
 
-        assert "执行命令失败" in caplog.text
+        assert "Command failed" in caplog.text
 
     def test_nonzero_exit_returns_none(self, caplog):
         """非零退出时记录 stderr 并返回 None"""
@@ -66,7 +66,7 @@ class TestRunCommand:
             with caplog.at_level(logging.DEBUG):
                 assert _run_command(["blkid"]) is None
 
-        assert "命令返回非零" in caplog.text
+        assert "Command returned non-zero" in caplog.text
 
     def test_subprocess_error_returns_none(self):
         """subprocess 自身异常同样安全降级"""
@@ -98,7 +98,7 @@ class TestReadTotalBytes:
             with caplog.at_level(logging.DEBUG):
                 assert _read_total_bytes(tmp_path) is None
 
-        assert "读取容量失败" in caplog.text
+        assert "Failed to read capacity" in caplog.text
 
 
 class FakeKernel32:
@@ -184,7 +184,7 @@ class TestWindowsIdentify:
         assert card.card_id is None
         assert card.reliable is False
         assert card.total_bytes == 1024
-        assert "无法读取 Windows 卷序列号" in caplog.text
+        assert "Cannot read Windows volume serial" in caplog.text
 
     def test_missing_windll_returns_unknown(self, tmp_path, monkeypatch):
         """ctypes 不提供 windll 时安全降级"""

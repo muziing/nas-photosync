@@ -70,7 +70,7 @@ class PhotoScanner:
         photos: list[PhotoFile] = []
         self._scan_dir(scan_root, photos, depth=0)
         photos.sort(key=lambda item: str(item.path))
-        logger.info(f"扫描完成，发现 {len(photos)} 张照片")
+        logger.info("Scan complete; found %s photos", len(photos))
         return photos
 
     def _scan_dir(
@@ -126,11 +126,11 @@ class PhotoScanner:
                                 modification_time_ns=stat.st_mtime_ns,
                             )
                         )
-                        logger.debug(f"发现照片: {path}")
+                        logger.debug("Found photo: %s", path)
                     except OSError as exc:
-                        logger.error(f"无法读取文件 {path}: {exc}")
+                        logger.error("Cannot read file %s: %s", path, exc)
         except OSError as exc:
-            logger.error(f"无法读取目录 {directory}: {exc}")
+            logger.error("Cannot read directory %s: %s", directory, exc)
 
     def read_exif_from_photos(self, photos: list[PhotoFile]) -> list[PhotoFile]:
         """
@@ -158,15 +158,17 @@ class PhotoScanner:
                 photo.gps_datetime = gps_datetime
 
                 if exif_datetime:
-                    logger.debug(f"照片 {i}/{total}: EXIF拍摄时间: {exif_datetime}")
+                    logger.debug(
+                        "Photo %s/%s: EXIF taken time: %s", i, total, exif_datetime
+                    )
                 if gps_latitude is not None and gps_longitude is not None:
                     # 不记录坐标，避免日志泄露精确位置
-                    logger.debug(f"照片 {i}/{total}: 已读取 GPS 信息")
+                    logger.debug("Photo %s/%s: GPS info read", i, total)
 
                 if i % 100 == 0 or i == total:
-                    logger.info(f"读取EXIF进度: {i}/{total}")
+                    logger.info("EXIF progress: %s/%s", i, total)
             except Exception as e:
-                logger.error(f"读取EXIF失败 {photo.path}: {e}")
+                logger.error("Failed to read EXIF %s: %s", photo.path, e)
 
         return photos
 
@@ -248,8 +250,8 @@ class PhotoScanner:
             try:
                 photo.content_hash = self.calculate_sha256(photo.path)
                 if i % 100 == 0 or i == total:
-                    logger.info(f"计算哈希进度: {i}/{total}")
+                    logger.info("Hash progress: %s/%s", i, total)
             except Exception as e:
-                logger.error(f"计算哈希失败 {photo.path}: {e}")
+                logger.error("Failed to hash %s: %s", photo.path, e)
 
         return photos

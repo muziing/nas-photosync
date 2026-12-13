@@ -57,7 +57,7 @@ class TestReadExifInfoEdge:
             with caplog.at_level(logging.DEBUG):
                 assert read_exif_info(path) is None
 
-        assert "读取 EXIF 失败" in caplog.text
+        assert "Failed to read EXIF" in caplog.text
 
 
 class TestReadExifDatetime:
@@ -87,7 +87,7 @@ class TestReadExifDatetime:
         with caplog.at_level(logging.DEBUG):
             assert read_exif_datetime(path) is None
 
-        assert "快速读取 EXIF 时间失败" in caplog.text
+        assert "Failed to read EXIF time quickly" in caplog.text
 
     def test_falls_back_to_next_tag_when_invalid(self):
         """首个标签无法解析时继续尝试后续标签"""

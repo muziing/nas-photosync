@@ -76,7 +76,9 @@ class ManifestStore:
             self._conn = connect(self.db_path)
             self._init_schema()
         except sqlite3.DatabaseError as exc:
-            logger.error("清单数据库损坏，尝试备份并重建: %s", exc)
+            logger.error(
+                "Manifest database is corrupt; attempting backup and rebuild: %s", exc
+            )
             close_quietly(getattr(self, "_conn", None))
             backup_corrupt(self.db_path)
             self._conn = connect(self.db_path)
@@ -133,7 +135,9 @@ class ManifestStore:
         if version == 0:
             self._conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         elif version > SCHEMA_VERSION:
-            raise RuntimeError(f"清单 schema 版本过新: {version} > {SCHEMA_VERSION}")
+            raise RuntimeError(
+                f"Manifest schema version is too new: {version} > {SCHEMA_VERSION}"
+            )
         self._conn.commit()
 
     def close(self) -> None:
@@ -272,7 +276,8 @@ class ManifestStore:
             return rows[0]
         if len(rows) > 1:
             logger.debug(
-                "清单中存在仅大小写不同的路径，按未命中处理: %s",
+                "Manifest contains paths differing only by case; "
+                "treating as a miss: %s",
                 relpath,
             )
         return None

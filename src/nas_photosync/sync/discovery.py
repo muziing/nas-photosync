@@ -56,41 +56,42 @@ def resolve_mount(
     already_detected = False
 
     if device_name:
-        logger.info("设备名称: %s", device_name)
+        logger.info("Device name: %s", device_name)
         found = _find_mount_point_with_retry(
             detector,
             device_name,
             timeout=udev_mount_retry_timeout if udev_mode else 0.0,
         )
         if found is None:
-            logger.warning("无法找到设备 %s 的挂载点", device_name)
+            logger.warning("Could not find the mount point for device %s", device_name)
             if not udev_mode:
                 feedback.play_failure()
             return None, SyncResult(
                 status=SyncStatus.MOUNT_NOT_FOUND,
-                message=f"无法找到设备 {device_name} 的挂载点",
+                message=f"Could not find the mount point for device {device_name}",
                 device=device_name,
                 benign=udev_mode,
             )
         resolved_mount = found
     elif mount_point is not None:
         resolved_mount = mount_point
-        logger.info("使用显式挂载点: %s", resolved_mount)
+        logger.info("Using explicit mount point: %s", resolved_mount)
     else:
         volume_candidates = list_candidate_mounts()
         if not volume_candidates:
-            logger.error("未找到可用的候选挂载点")
+            logger.error("No usable candidate mount points found")
             if not udev_mode:
                 feedback.play_failure()
             return None, SyncResult(
                 status=SyncStatus.NOT_CAMERA_CARD,
-                message="未找到可用的候选挂载点",
+                message="No usable candidate mount points found",
                 benign=udev_mode,
             )
 
         if len(volume_candidates) > 1:
             logger.info(
-                "检测到多个候选卷，将按顺序识别第一张相机卡: %s",
+                "Multiple candidate volumes detected; detecting the first "
+                "camera card in order: %s",
                 ", ".join(str(item) for item in volume_candidates),
             )
         for candidate in volume_candidates:
@@ -104,14 +105,14 @@ def resolve_mount(
 
         if resolved_mount is None:
             logger.info(
-                "未在候选卷中检测到相机 SD 卡: %s",
+                "No camera SD card detected among the candidate volumes: %s",
                 ", ".join(str(item) for item in volume_candidates),
             )
             if not udev_mode:
                 feedback.play_failure()
             return None, SyncResult(
                 status=SyncStatus.NOT_CAMERA_CARD,
-                message="未检测到相机 SD 卡",
+                message="No camera SD card detected",
                 benign=udev_mode,
             )
 
@@ -119,12 +120,12 @@ def resolve_mount(
         resolved_mount,
         policy=effective_policy,
     ):
-        logger.info("未检测到相机 SD 卡，跳过: %s", resolved_mount)
+        logger.info("No camera SD card detected; skipping: %s", resolved_mount)
         if not udev_mode:
             feedback.play_failure()
         return None, SyncResult(
             status=SyncStatus.NOT_CAMERA_CARD,
-            message="未检测到相机 SD 卡",
+            message="No camera SD card detected",
             mount_point=resolved_mount,
             benign=udev_mode,
         )
@@ -151,7 +152,7 @@ def resolve_card_identity(
     """
     card = identify_card(mount_point)
     logger.info(
-        "卡片标识: %s (%s)",
+        "Card identity: %s (%s)",
         card.card_id or "unknown",
         "reliable" if card.reliable else "unreliable",
     )
@@ -163,7 +164,8 @@ def resolve_card_identity(
             card,
         ):
             logger.error(
-                "卡片容量与历史记录不一致（%s -> %s），视为克隆/异常卡，本次全量哈希",
+                "Card capacity differs from history (%s -> %s); treating as a "
+                "cloned/anomalous card and hashing fully this run",
                 card_record.total_bytes,
                 card.total_bytes,
             )
@@ -179,8 +181,8 @@ def resolve_card_identity(
             full_hash_interval_days,
         ):
             logger.warning(
-                "距离上次全量哈希已超过 %s 天，建议在空闲时运行 "
-                "`nasphotosync sync --full-hash`",
+                "It has been more than %s days since the last full hash; "
+                "consider running `nasphotosync sync --full-hash` when idle",
                 full_hash_interval_days,
             )
 

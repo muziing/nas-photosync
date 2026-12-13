@@ -65,12 +65,12 @@ def _run_command(command: list[str], timeout: float = 5.0) -> str | None:
             check=False,
         )
     except (OSError, subprocess.SubprocessError) as exc:
-        logger.debug("执行命令失败 %s: %s", command, exc)
+        logger.debug("Command failed %s: %s", command, exc)
         return None
 
     if result.returncode != 0:
         logger.debug(
-            "命令返回非零 %s: %s",
+            "Command returned non-zero %s: %s",
             command,
             result.stderr.strip(),
         )
@@ -83,7 +83,7 @@ def _read_total_bytes(mount_point: Path) -> int | None:
     try:
         return int(shutil.disk_usage(mount_point).total)
     except OSError as exc:
-        logger.debug("读取容量失败 %s: %s", mount_point, exc)
+        logger.debug("Failed to read capacity %s: %s", mount_point, exc)
         return None
 
 
@@ -102,7 +102,7 @@ def _identify_linux(mount_point: Path) -> CardIdentity:
                 uuid = None
 
     if uuid is None:
-        logger.debug("无法读取 Linux 文件系统 UUID: %s", mount_point)
+        logger.debug("Cannot read Linux file system UUID: %s", mount_point)
         return CardIdentity(
             card_id=None,
             source="unknown",
@@ -114,7 +114,7 @@ def _identify_linux(mount_point: Path) -> CardIdentity:
     if label in {"", "-"}:
         label = None
 
-    logger.debug("Linux 卡片标识: uuid=%s label=%s", uuid, label)
+    logger.debug("Linux card identity: uuid=%s label=%s", uuid, label)
     return CardIdentity(
         card_id=f"linux-uuid:{uuid}",
         source="linux_uuid",
@@ -132,7 +132,7 @@ def _identify_windows(mount_point: Path) -> CardIdentity:
 
         windll = getattr(ctypes, "windll", None)
         if windll is None:
-            raise OSError("ctypes.windll 不可用")
+            raise OSError("ctypes.windll is unavailable")
 
         volume_root = str(mount_point)
         if not volume_root.endswith("\\"):
@@ -155,11 +155,11 @@ def _identify_windows(mount_point: Path) -> CardIdentity:
             len(filesystem_name),
         )
         if not success:
-            raise OSError("GetVolumeInformationW 返回失败")
+            raise OSError("GetVolumeInformationW failed")
 
         label = volume_name.value or None
         card_id = f"win-volume:{serial.value:08x}:{total_bytes or 0}"
-        logger.debug("Windows 卡片标识: %s label=%s", card_id, label)
+        logger.debug("Windows card identity: %s label=%s", card_id, label)
         return CardIdentity(
             card_id=card_id,
             source="windows_volume",
@@ -168,7 +168,7 @@ def _identify_windows(mount_point: Path) -> CardIdentity:
             total_bytes=total_bytes,
         )
     except Exception as exc:  # noqa: BLE001 - Windows API 失败原因很多
-        logger.debug("无法读取 Windows 卷序列号 %s: %s", mount_point, exc)
+        logger.debug("Cannot read Windows volume serial %s: %s", mount_point, exc)
         return CardIdentity(
             card_id=None,
             source="unknown",
@@ -189,7 +189,9 @@ def identify_card(mount_point: Path) -> CardIdentity:
         调用方应退回全量哈希。
     """
     if not mount_point.exists():
-        logger.debug("挂载点不存在，无法识别卡片: %s", mount_point)
+        logger.debug(
+            "Mount point does not exist; cannot identify the card: %s", mount_point
+        )
         return CardIdentity(
             card_id=None,
             source="unknown",

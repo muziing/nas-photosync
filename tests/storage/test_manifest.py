@@ -269,14 +269,14 @@ class TestManifestStore:
             assert store.count_cards() == 1
 
     def test_rejects_newer_schema_version(self, tmp_path):
-        """schema 版本过新时拒绝打开，避免错误写入"""
+        """schema version is too new时拒绝打开，避免错误写入"""
         path = tmp_path / "manifest.db"
         conn = sqlite3.connect(path)
         conn.execute("PRAGMA user_version = 2")
         conn.commit()
         conn.close()
 
-        with pytest.raises(RuntimeError, match="schema 版本过新"):
+        with pytest.raises(RuntimeError, match="schema version is too new"):
             ManifestStore(path)
 
     def test_corrupt_database_close_error_is_ignored(self, tmp_path):

@@ -163,7 +163,7 @@ class TestScannerEdgeBranches:
             photos = PhotoScanner().scan_directory(scanner_module.Path("/fake"))
 
         assert [photo.filename for photo in photos] == ["good.JPG"]
-        assert "无法读取文件" in caplog.text
+        assert "Cannot read file" in caplog.text
 
     def test_read_exif_datetime_delegates_to_exif_module(self, tmp_path):
         """read_exif_datetime 委托给 exif 模块"""

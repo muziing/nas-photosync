@@ -71,7 +71,7 @@ class TestLocalCache:
 
     def test_cache_photos_without_session(self, cache, sample_photos):
         """测试未创建会话时缓存照片"""
-        with pytest.raises(RuntimeError, match="未创建缓存会话"):
+        with pytest.raises(RuntimeError, match="No cache session created"):
             cache.cache_photos(sample_photos)
 
     def test_cleanup(self, cache, sample_photos):
@@ -283,7 +283,7 @@ class TestSSDDetection:
             cache.check_storage()
 
         # 应该记录磁盘空间不足的警告
-        assert any("剩余空间" in record.message for record in caplog.records)
+        assert any("Disk free space" in record.message for record in caplog.records)
 
     def test_get_effective_cache_size_auto_check(self, cache_dir):
         """测试 get_effective_cache_size_gb 自动触发 check_storage"""

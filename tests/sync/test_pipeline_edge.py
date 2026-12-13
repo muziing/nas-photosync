@@ -87,5 +87,5 @@ class TestRunCleanup:
                 result = pipeline.run(SyncRequest())
 
         assert result is expected
-        assert "关闭清单失败" in caplog.text
+        assert "Failed to close the manifest" in caplog.text
         pipeline.deps.store_factory.return_value.close.assert_called_once()

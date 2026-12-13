@@ -215,7 +215,7 @@ class TestLockedDecorator:
                 assert command(args) == 1
 
         assert calls == []
-        assert "另一个 NAS PhotoSync 操作正在运行" in caplog.text
+        assert "Another NAS PhotoSync operation is running" in caplog.text
 
     def test_decorated_command_runs_normally(self, tmp_path):
         """无锁冲突时执行原命令"""

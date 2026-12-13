@@ -731,8 +731,9 @@ uv build
   systemd/udev。
 - 平台差异集中在 `platforms/`；路径处理统一用 `pathlib`，远端路径使用
   POSIX 风格。
-- 日志使用中文、可操作的信息；不要记录 GPS 坐标、照片内容或完整 EXIF
-  字典。
+- 日志固定英文、可操作的信息，不调用 `tr()`；用户可见文案使用 `tr()`/`trn()`，
+  英文原文即 msgid，中文译文放 `locales/zh-Hans.json`。不要记录 GPS 坐标、
+  照片内容或完整 EXIF 字典。
 - 新增同步阶段优先在 `SyncPipeline` 增加私有方法，不在 `app/runner.py`
   写业务逻辑。
 

@@ -85,9 +85,9 @@ def import_from_nas(
     Returns:
         统计信息
     """
-    logger.info("开始扫描 NAS 照片: %s", photo_root)
+    logger.info("Scanning NAS photos: %s", photo_root)
     hashes = backend.hash_files(photo_root)
-    logger.info("SHA-256 完成: %s 个文件", len(hashes))
+    logger.info("SHA-256 complete: %s files", len(hashes))
 
     exiftool_cmd = (
         "exiftool -j -n "
@@ -95,7 +95,7 @@ def import_from_nas(
         "-GPSLatitude -GPSLongitude -FileSize -r "
         f"{shlex.quote(photo_root)}"
     )
-    logger.info("读取 EXIF: %s", photo_root)
+    logger.info("Reading EXIF: %s", photo_root)
     exif_output = backend.run_shell(exiftool_cmd, timeout=1800)
     exif_entries = json.loads(exif_output or "[]")
     exif_by_relative: dict[str, dict[str, Any]] = {}
@@ -207,7 +207,7 @@ def import_from_nas(
 
     store.mark_present(set(hashes.keys()))
     logger.info(
-        "迁移完成: %s 个哈希，%s 个事件",
+        "Migration complete: %s hashes, %s events",
         len(hashes),
         len(events),
     )

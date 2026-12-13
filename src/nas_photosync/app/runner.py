@@ -56,16 +56,16 @@ def run(
             指定了 ``config`` 与 ``config_path``
     """
     if device_name and mount_point is not None:
-        raise ValueError("device_name 与 mount_point 不能同时指定")
+        raise ValueError("device_name and mount_point cannot be used together")
     if config is not None and config_path is not None:
-        raise ValueError("config 与 config_path 不能同时指定")
+        raise ValueError("config and config_path cannot be used together")
 
     if config is None:
         config = Config(config_path)
     setup_logging(config)
 
     logger.info("=" * 60)
-    logger.info("NAS PhotoSync 启动")
+    logger.info("NAS PhotoSync starting")
     logger.info("=" * 60)
 
     deps = build_sync_deps(config)

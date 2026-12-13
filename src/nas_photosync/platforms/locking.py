@@ -77,7 +77,7 @@ if sys.platform == "win32":
             except OSError:
                 # 初始化失败时仍继续尝试加锁，由后面的 msvcrt.locking
                 # 决定是锁冲突还是其他错误。
-                logger.debug("无法初始化锁文件: %s", path, exc_info=True)
+                logger.debug("Cannot initialise lock file: %s", path, exc_info=True)
 
         handle.seek(0)
         if blocking:
@@ -93,7 +93,7 @@ if sys.platform == "win32":
             msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
         except OSError as exc:
             raise LockBusyError(
-                f"另一个 NAS PhotoSync 操作正在运行（锁文件: {path}）"
+                f"Another NAS PhotoSync operation is running (lock file: {path})"
             ) from exc
 
     def _release_platform_lock(handle: IO[str]) -> None:
@@ -110,7 +110,7 @@ if sys.platform == "win32":
             handle.seek(0)
             msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
         except OSError:
-            logger.debug("释放锁失败", exc_info=True)
+            logger.debug("Failed to release the lock", exc_info=True)
 
 else:
     import fcntl
@@ -140,7 +140,7 @@ else:
             fcntl.flock(handle.fileno(), flags)
         except BlockingIOError as exc:
             raise LockBusyError(
-                f"另一个 NAS PhotoSync 操作正在运行（锁文件: {path}）"
+                f"Another NAS PhotoSync operation is running (lock file: {path})"
             ) from exc
 
     def _release_platform_lock(handle: IO[str]) -> None:
@@ -169,7 +169,7 @@ def _write_holder_pid(handle: IO[str], path: Path) -> None:
         handle.write(f"{os.getpid()}\n")
         handle.flush()
     except OSError:
-        logger.debug("无法写入锁文件: %s", path, exc_info=True)
+        logger.debug("Cannot write lock file: %s", path, exc_info=True)
 
 
 @contextmanager
@@ -200,7 +200,7 @@ def operation_lock(
         os.chmod(path, LOCK_FILE_MODE)
     except OSError:
         # 权限调整失败不应影响加锁本身（Windows 下 chmod 能力有限）
-        logger.debug("无法调整锁文件权限: %s", path, exc_info=True)
+        logger.debug("Cannot adjust lock file permissions: %s", path, exc_info=True)
 
     handle = os.fdopen(fd, "r+", encoding="utf-8")
     try:
@@ -212,7 +212,7 @@ def operation_lock(
 
     try:
         _write_holder_pid(handle, path)
-        logger.debug("已获取操作锁: %s", path)
+        logger.debug("Operation lock acquired: %s", path)
         yield
     finally:
         try:

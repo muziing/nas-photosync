@@ -209,7 +209,7 @@ class TestLocalBackendEdges:
         probe = "echo hello" if sys.platform == "win32" else "printf hello"
         assert backend.run_shell(probe).strip() == "hello"
 
-        with pytest.raises(RuntimeError, match="本地命令失败"):
+        with pytest.raises(RuntimeError, match="Local command failed"):
             backend.run_shell("exit 3")
 
     def test_hash_files_ignores_directories(self, tmp_path):
