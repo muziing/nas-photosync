@@ -327,13 +327,16 @@ class NASUploader:
             ``writable`` / ``unwritable`` / ``unknown``
         """
         root = shlex.quote(self.remote_path)
-        parent_path = posixpath.dirname(self.remote_path.rstrip("/")) or "/"
-        parent = shlex.quote(parent_path)
+        # 目标目录可能不存在；上传器使用 mkdir -p，因此应向上找到最近的
+        # 已存在祖先目录再判断可写性，避免多级缺失时误报 UNWRITABLE。
         script = (
-            f"if [ -d {root} ]; then\n"
-            f"  if [ -w {root} ]; then echo WRITABLE; else echo UNWRITABLE; fi\n"
-            f"elif [ -d {parent} ]; then\n"
-            f"  if [ -w {parent} ]; then echo WRITABLE; else echo UNWRITABLE; fi\n"
+            f"probe={root}\n"
+            'while [ ! -d "$probe" ]; do\n'
+            '  parent=$(dirname "$probe")\n'
+            '  if [ "$parent" = "$probe" ]; then break; fi\n'
+            "  probe=$parent\n"
+            "done\n"
+            'if [ -d "$probe" ] && [ -w "$probe" ]; then echo WRITABLE; '
             "else echo UNWRITABLE; fi\n"
         )
         output = self._run_remote_script(script, REMOTE_EXISTS_TIMEOUT_SECONDS)

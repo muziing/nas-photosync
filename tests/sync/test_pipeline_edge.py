@@ -61,6 +61,36 @@ class TestPrepareLedger:
         assert result is None
         assert "Multiple hosts share this ledger" not in caplog.text
 
+    def test_host_key_missing_keeps_detected_mount_point(self):
+        """上传前失败时 JSON 仍应报告已识别的挂载点"""
+        pipeline = make_pipeline()
+        pipeline._store = MagicMock()
+        pipeline._ledger = MagicMock()
+        pipeline._detected_mount = Path("/media/card")
+        pipeline.deps.ssh_config.check_known_host.return_value = False
+
+        result = pipeline._prepare_ledger()
+
+        assert result is not None
+        assert result.status is SyncStatus.HOST_KEY_MISSING
+        assert result.mount_point == Path("/media/card")
+
+    def test_nas_unreachable_keeps_detected_mount_point(self):
+        """账本拉取失败时保留已识别挂载点"""
+        pipeline = make_pipeline()
+        pipeline._store = MagicMock()
+        pipeline._ledger = MagicMock()
+        pipeline._detected_mount = Path("/media/card")
+        pipeline.deps.ssh_config.check_known_host.return_value = True
+        pipeline._ledger.flush_outbox.return_value = 0
+        pipeline._ledger.pull.side_effect = RuntimeError("offline")
+
+        result = pipeline._prepare_ledger()
+
+        assert result is not None
+        assert result.status is SyncStatus.NAS_UNREACHABLE
+        assert result.mount_point == Path("/media/card")
+
 
 class TestPreflightTarget:
     """NAS 目标可写性预检测试"""
@@ -68,6 +98,7 @@ class TestPreflightTarget:
     def test_unwritable_target_fails(self):
         """明确不可写时返回失败并播放失败音"""
         pipeline = make_pipeline()
+        pipeline._detected_mount = Path("/media/card")
         pipeline.deps.uploader.check_target_writable.return_value = "unwritable"
 
         result = pipeline._preflight_target()
@@ -76,6 +107,7 @@ class TestPreflightTarget:
         assert result.status is SyncStatus.TARGET_UNWRITABLE
         assert result.exit_code == 1
         assert result.benign is False
+        assert result.mount_point == Path("/media/card")
         pipeline.deps.feedback.play_failure.assert_called_once()
 
     def test_writable_target_continues(self):

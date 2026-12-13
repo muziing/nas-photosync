@@ -115,7 +115,7 @@ stdout 只输出一个 JSON 对象，日志仍写 stderr 和日志文件；`--js
 |---|---|---|
 | `status` | string | 同步状态枚举，见下表 |
 | `uploaded` | int | 成功上传数量 |
-| `failed` | int | 失败数量（含暂存、源卡变化和上传失败） |
+| `failed` | int | 失败数量（含哈希失败、暂存、源卡变化和上传失败） |
 | `verified` | int | 通过 SHA-256 校验的数量 |
 | `size_only` | int | 仅通过大小校验的数量 |
 | `mount_point` | string \| null | 实际处理的挂载点；未识别到卡时为 `null` |
@@ -148,7 +148,6 @@ nasphotosync watch [选项]
 | `--no-fast-path` | 等价于 `--full-hash` |
 | `--verify-sample N` | 本次滚动校验数量 |
 | `--dry-run` | 只扫描和分类，预览 source → target，不哈希、不上传、不写清单 |
-| `--json` | 在 stdout 输出机器可读 JSON；日志仍写 stderr 和日志文件 |
 | `--config PATH` | 配置文件，可放在 `watch` 前或后 |
 
 示例：

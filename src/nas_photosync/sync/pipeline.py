@@ -343,6 +343,7 @@ class SyncPipeline:
             return SyncResult(
                 status=SyncStatus.HOST_KEY_MISSING,
                 message="The NAS host key is missing from known_hosts",
+                mount_point=self._detected_mount,
             )
 
         pushed = self._ledger.flush_outbox()
@@ -357,6 +358,7 @@ class SyncPipeline:
                 status=SyncStatus.NAS_UNREACHABLE,
                 message=f"Ledger pull failed: {exc}",
                 detail=str(exc),
+                mount_point=self._detected_mount,
             )
         if fetched:
             logger.info("Ledger sync complete: %s new segments", fetched)
@@ -396,6 +398,7 @@ class SyncPipeline:
             return SyncResult(
                 status=SyncStatus.TARGET_UNWRITABLE,
                 message="Cannot write to the NAS target directory",
+                mount_point=self._detected_mount,
             )
         if status != TARGET_WRITABLE:
             logger.warning(

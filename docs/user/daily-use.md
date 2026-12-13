@@ -67,7 +67,9 @@ uv run nasphotosync watch
 切换布局只影响以后上传的照片，旧平铺文件不会自动移动；两种布局可以
 长期混存，`reconcile`、`audit` 和恢复操作都会递归处理。
 
-`--dry-run` 会逐项打印 `source -> target` 预览，不计算哈希、不访问 NAS。
+`--dry-run` 会逐项打印 `source -> target` 预览，不计算哈希、不上传、不写清单。
+它仍会读取配置、拉取 NAS 账本并检查目标目录可写性，因此 NAS 不可达或缺少
+主机密钥时 dry-run 也会失败。
 
 ---
 

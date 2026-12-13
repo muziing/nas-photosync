@@ -4,7 +4,6 @@
 
 from __future__ import annotations
 
-import sqlite3
 from unittest.mock import MagicMock
 
 import pytest
@@ -80,14 +79,24 @@ class TestDatabaseEdgeCases:
         assert len(db.get_recent_photos(limit=100)) == 3
         db.close()
 
-    def test_corrupted_file(self, tmp_path):
-        """损坏的 SQLite 文件抛出异常"""
+    def test_corrupted_file_is_backed_up_and_rebuilt(self, tmp_path):
+        """损坏的 SQLite 文件自动备份并重建空缓存"""
 
         db_path = tmp_path / "test.db"
-        db_path.write_bytes(b"not a valid sqlite database")
+        original = b"not a valid sqlite database"
+        db_path.write_bytes(original)
 
-        with pytest.raises(sqlite3.DatabaseError):
-            LedgerStore(str(db_path))
+        store = LedgerStore(str(db_path))
+
+        assert store.processed_hashes() == set()
+        assert store.status_counts()["total"] == 0
+        backups = list(tmp_path.glob("test.db.corrupt.*"))
+        assert len(backups) == 1
+        assert backups[0].read_bytes() == original
+        # 新库可正常写入
+        store.apply_events([self._event("after-rebuild")])
+        assert len(store.processed_hashes()) == 1
+        store.close()
 
     def test_init_failure_closes_connection(self, tmp_path, monkeypatch):
         """schema 初始化失败时关闭连接再抛出"""

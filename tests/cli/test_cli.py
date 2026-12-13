@@ -7,6 +7,7 @@ from __future__ import annotations
 import hashlib
 import subprocess
 import sys
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -749,3 +750,100 @@ class TestCLI:
             check=False,
         )
         assert result.returncode == 2
+
+
+class TestMaintenanceLedgerFailures:
+    """维护命令遇到账本推送或远程命令失败时的行为"""
+
+    def _config(self, tmp_path: Path):
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        config._config["ledger"]["local_dir"] = str(tmp_path / "state" / "ledger")
+        config._config["ledger"]["outbox_dir"] = str(tmp_path / "state" / "outbox")
+        config.save()
+        return config
+
+    def test_restore_push_failure_is_reported_without_traceback(self, tmp_path, capsys):
+        """restore 推送失败时返回 1 并提示事件已保留在 outbox"""
+        from nas_photosync.ledger.client import LedgerPushError
+
+        config = self._config(tmp_path)
+        runtime = _fake_runtime()
+        runtime.store.next_rev.return_value = 1
+        runtime.ledger.append.side_effect = LedgerPushError("offline")
+        with patch(
+            "nas_photosync.cli.commands.maintenance.build_runtime",
+            return_value=runtime,
+        ):
+            code = main(["--config", str(config.config_path), "restore", "a" * 64])
+        assert code == 1
+        output = capsys.readouterr().out
+        assert "outbox" in output
+        assert "Traceback" not in output
+
+    def test_ignore_push_failure_is_reported_without_traceback(self, tmp_path, capsys):
+        """ignore 推送失败时返回 1 并提示事件已保留在 outbox"""
+        from nas_photosync.ledger.client import LedgerPushError
+
+        config = self._config(tmp_path)
+        runtime = _fake_runtime()
+        runtime.store.next_rev.return_value = 1
+        runtime.ledger.append.side_effect = LedgerPushError("offline")
+        with patch(
+            "nas_photosync.cli.commands.maintenance.build_runtime",
+            return_value=runtime,
+        ):
+            code = main(["--config", str(config.config_path), "ignore", "a" * 64])
+        assert code == 1
+        output = capsys.readouterr().out
+        assert "outbox" in output
+        assert "Traceback" not in output
+
+    def test_import_remote_failure_returns_one(self, tmp_path, capsys):
+        """ledger import 远程命令失败时返回 1，不抛出堆栈"""
+        config = self._config(tmp_path)
+        runtime = _fake_runtime()
+        runtime.ssh_config.check_known_host.return_value = True
+        with (
+            patch(
+                "nas_photosync.cli.commands.ledger.build_runtime",
+                return_value=runtime,
+            ),
+            patch(
+                "nas_photosync.cli.commands.ledger.import_from_nas",
+                side_effect=RuntimeError("Remote command failed"),
+            ),
+        ):
+            code = main(
+                ["--config", str(config.config_path), "ledger", "import", "--from-nas"]
+            )
+        assert code == 1
+        output = capsys.readouterr().out
+        assert ("Import failed" in output) or ("导入失败" in output)
+        assert "Traceback" not in output
+
+    def test_audit_adopt_failure_returns_one(self, tmp_path, capsys):
+        """audit --adopt 远程失败时返回 1，不抛出堆栈"""
+        config = self._config(tmp_path)
+        runtime = _fake_runtime()
+        runtime.ssh_config.check_known_host.return_value = True
+        runtime.ledger.pull.return_value = 0
+        runtime.store.list_segments.return_value = []
+        runtime.store.all_locations.return_value = []
+        runtime.backend.hash_files.return_value = {"unknown.JPG": "b" * 64}
+        with (
+            patch(
+                "nas_photosync.cli.commands.maintenance.build_runtime",
+                return_value=runtime,
+            ),
+            patch(
+                "nas_photosync.cli.commands.maintenance.import_from_nas",
+                side_effect=RuntimeError("Remote command failed"),
+            ),
+        ):
+            code = main(
+                ["--config", str(config.config_path), "audit", "--hash", "--adopt"]
+            )
+        assert code == 1
+        output = capsys.readouterr().out
+        assert ("Adoption failed" in output) or ("采纳失败" in output)
+        assert "Traceback" not in output

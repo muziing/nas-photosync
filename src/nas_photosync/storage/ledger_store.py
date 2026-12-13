@@ -8,6 +8,7 @@ SQLite 只作为可重建的缓存，不作为真相来源。
 from __future__ import annotations
 
 import logging
+import sqlite3
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -20,7 +21,7 @@ from nas_photosync.core.events import (
     LedgerEvent,
     utc_now_iso,
 )
-from nas_photosync.storage.sqlite import close_quietly, connect
+from nas_photosync.storage.sqlite import backup_corrupt, close_quietly, connect
 
 logger = logging.getLogger(__name__)
 
@@ -54,12 +55,22 @@ class LedgerStore:
         """
         self.db_path = Path(db_path).expanduser()
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        self._conn = connect(self.db_path)
         try:
+            self._conn = connect(self.db_path)
+            self._init_schema()
+        except sqlite3.DatabaseError as exc:
+            # 缓存不是真相来源；损坏时备份旧文件并立即重建空库，
+            # 后续可由 rebuild 从本地镜像或 NAS 账本回放恢复。
+            logger.error(
+                "Ledger cache is corrupt; attempting backup and rebuild: %s", exc
+            )
+            close_quietly(getattr(self, "_conn", None))
+            backup_corrupt(self.db_path)
+            self._conn = connect(self.db_path)
             self._init_schema()
         except Exception:
-            # 初始化失败时关闭连接后再抛出，避免连接泄漏到 GC
-            close_quietly(self._conn)
+            # schema 版本过新等非损坏错误也必须关闭连接后再抛出
+            close_quietly(getattr(self, "_conn", None))
             raise
 
     def _init_schema(self) -> None:

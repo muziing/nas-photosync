@@ -8,7 +8,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import sys
 from pathlib import Path
+
+import pytest
 
 from nas_photosync.core.events import (
     EVENT_FORGOTTEN,
@@ -245,4 +249,92 @@ class TestImportEdges:
         assert store.get_photo(h("c"))["rev"] == 2  # type: ignore[index]
         # 没有 EXIF 时间的事件 exif_time 为空
         assert store.get_photo(h("b"))["exif_time"] is None  # type: ignore[index]
+        store.close()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="依赖 POSIX 可执行脚本")
+class TestExiftoolTolerance:
+    """exiftool 返回码容错测试"""
+
+    def _backend_with_fake_exiftool(
+        self,
+        tmp_path: Path,
+        monkeypatch,
+        *,
+        exit_code: int,
+    ) -> tuple[LocalBackend, LedgerPaths, LedgerStore]:
+        nas = tmp_path / "nas"
+        nas.mkdir()
+        photo = nas / "a.JPG"
+        photo.write_bytes(b"photo")
+        payload = json.dumps(
+            [
+                {
+                    "SourceFile": "/nas/a.JPG",
+                    "DateTimeOriginal": "2026:12:01 17:12:30",
+                    "FileSize": photo.stat().st_size,
+                }
+            ]
+        )
+        bin_dir = tmp_path / "bin"
+        bin_dir.mkdir()
+        script = bin_dir / "exiftool"
+        script.write_text(
+            "#!/bin/sh\ncat <<'EOF'\n"
+            + payload
+            + "\nEOF\nexit "
+            + str(exit_code)
+            + "\n",
+            encoding="utf-8",
+        )
+        script.chmod(0o755)
+        monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ['PATH']}")
+
+        backend = LocalBackend(tmp_path)
+        paths = LedgerPaths(
+            remote_root="/ledger",
+            local_root=tmp_path / "local",
+            outbox_dir=tmp_path / "outbox",
+            host_id="host-1",
+            verify_segments=False,
+        )
+        store = LedgerStore(tmp_path / "cache.db")
+        return backend, paths, store
+
+    def test_exiftool_exit_one_is_tolerated(self, tmp_path, monkeypatch):
+        """部分文件有轻微错误导致 exiftool 返回 1 时仍完成导入"""
+        backend, paths, store = self._backend_with_fake_exiftool(
+            tmp_path, monkeypatch, exit_code=1
+        )
+        client = LedgerClient(backend, paths, store)
+
+        stats = import_from_nas(
+            backend,
+            client,
+            store,
+            "/nas",
+            "Asia/Shanghai",
+            "host-1",
+        )
+
+        assert stats["events"] == 1
+        assert store.status_counts()["processed"] == 1
+        store.close()
+
+    def test_exiftool_exit_two_is_fatal(self, tmp_path, monkeypatch):
+        """exiftool 致命错误仍抛出，由 CLI 统一转为友好失败"""
+        backend, paths, store = self._backend_with_fake_exiftool(
+            tmp_path, monkeypatch, exit_code=2
+        )
+        client = LedgerClient(backend, paths, store)
+
+        with pytest.raises(RuntimeError):
+            import_from_nas(
+                backend,
+                client,
+                store,
+                str(tmp_path / "nas"),
+                "Asia/Shanghai",
+                "host-1",
+            )
         store.close()
