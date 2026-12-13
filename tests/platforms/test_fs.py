@@ -11,34 +11,28 @@ import pytest
 import nas_photosync.platforms.fs as fs
 
 
-class TestFsyncFile:
-    """文件 fsync 测试"""
-
-    def test_fsync_file_calls_os_fsync(self, tmp_path, monkeypatch):
-        """fsync_file 会打开文件并调用 os.fsync"""
-        path = tmp_path / "sample.bin"
-        path.write_bytes(b"data")
-
-        calls: list[int] = []
-        monkeypatch.setattr(fs.os, "fsync", lambda fd: calls.append(fd))
-
-        fs.fsync_file(path)
-
-        assert len(calls) == 1
-
-
 class TestFsyncDirectory:
     """目录 fsync 测试"""
 
     def test_fsync_directory_posix(self, tmp_path, monkeypatch):
         """POSIX 下目录会执行 fsync"""
         monkeypatch.setattr(fs, "IS_WINDOWS", False)
+        opened: list[tuple[object, int]] = []
         calls: list[int] = []
+
+        def fake_open(path, flags, *args, **kwargs):
+            opened.append((path, flags))
+            return 123
+
+        monkeypatch.setattr(fs.os, "open", fake_open)
+        monkeypatch.setattr(fs.os, "close", lambda fd: None)
         monkeypatch.setattr(fs.os, "fsync", lambda fd: calls.append(fd))
 
         fs.fsync_directory(tmp_path)
 
-        assert len(calls) == 1
+        assert calls == [123]
+        assert opened
+        assert opened[0][1] == os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
 
     def test_fsync_directory_windows_is_noop(self, tmp_path, monkeypatch):
         """Windows 下跳过目录 fsync，不打开目录"""
@@ -54,6 +48,8 @@ class TestFsyncDirectory:
     def test_fsync_directory_propagates_oserror(self, tmp_path, monkeypatch):
         """目录同步失败时抛出 OSError，由调用方决定如何处理"""
         monkeypatch.setattr(fs, "IS_WINDOWS", False)
+        monkeypatch.setattr(fs.os, "open", lambda *args, **kwargs: 123)
+        monkeypatch.setattr(fs.os, "close", lambda fd: None)
 
         def raise_error(fd):
             raise OSError("disk error")
@@ -90,32 +86,12 @@ class TestAtomicReplace:
         destination = tmp_path / "sample.bin"
         source.write_bytes(b"payload")
 
-        def raise_error(fd):
+        def raise_error(path):
             raise OSError("disk error")
 
-        monkeypatch.setattr(fs, "IS_WINDOWS", False)
-        monkeypatch.setattr(fs.os, "fsync", raise_error)
+        monkeypatch.setattr(fs, "fsync_directory", raise_error)
 
         with pytest.raises(OSError):
             fs.atomic_replace(source, destination)
 
         assert destination.read_bytes() == b"payload"
-
-    def test_fsync_file_uses_read_only_open(self, tmp_path, monkeypatch):
-        """fsync_file 以只读方式打开，不修改文件内容"""
-        path = tmp_path / "sample.bin"
-        path.write_bytes(b"data")
-
-        opened: list[tuple[object, int]] = []
-        real_open = os.open
-
-        def tracking_open(target, flags, *args, **kwargs):
-            opened.append((target, flags))
-            return real_open(target, flags, *args, **kwargs)
-
-        monkeypatch.setattr(fs.os, "open", tracking_open)
-
-        fs.fsync_file(path)
-
-        assert opened
-        assert opened[0][1] == os.O_RDONLY

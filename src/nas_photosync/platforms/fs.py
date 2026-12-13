@@ -5,7 +5,6 @@
 
 设计目标：
 
-- 文件内容写入后显式 ``fsync``，确保数据离开页缓存；
 - 原子替换后同步目录项，确保崩溃恢复时不会看到半成品文件；
 - Windows 不支持目录 ``fsync``，由本模块统一跳过，调用方无需分支。
 """
@@ -18,23 +17,6 @@ from pathlib import Path
 
 # 运行平台标识，便于测试替换
 IS_WINDOWS = sys.platform == "win32"
-
-
-def fsync_file(path: Path) -> None:
-    """
-    把单个文件的内容同步到磁盘
-
-    Args:
-        path: 需要同步的文件路径
-
-    Raises:
-        OSError: 文件无法打开或同步失败
-    """
-    fd = os.open(path, os.O_RDONLY)
-    try:
-        os.fsync(fd)
-    finally:
-        os.close(fd)
 
 
 def fsync_directory(path: Path) -> None:

@@ -177,17 +177,21 @@ class TestDurableCaching:
         def tracking_fsync(fd):
             order.append("fsync")
 
+        def tracking_dir_fsync(path):
+            order.append("dir_fsync")
+
         def tracking_replace(src, dst):
             order.append("replace")
             real_replace(src, dst)
 
         monkeypatch.setattr(cache_module.os, "fsync", tracking_fsync)
+        monkeypatch.setattr(cache_module.fs, "fsync_directory", tracking_dir_fsync)
         monkeypatch.setattr(cache_module.fs, "atomic_replace", tracking_replace)
 
         cache._copy_and_hash(source, target)
 
         # 文件 fsync → 原子替换 → 目录 fsync
-        assert order == ["fsync", "replace", "fsync"]
+        assert order == ["fsync", "replace", "dir_fsync"]
 
     def test_corrupted_cache_copy_is_rejected(self, cache, source, monkeypatch):
         """二次校验失败时删除临时文件且不生成最终文件"""

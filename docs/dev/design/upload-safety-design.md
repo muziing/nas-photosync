@@ -66,8 +66,7 @@ NAS 上实际文件不一致。
 
 实现位置：
 
-- `src/nas_photosync/platforms/fs.py`：`fsync_file`、`fsync_directory`、
-  `atomic_replace`；
+- `src/nas_photosync/platforms/fs.py`：`fsync_directory`、`atomic_replace`；
 - `src/nas_photosync/sync/cache.py`：`_copy_and_hash`。
 
 ---
