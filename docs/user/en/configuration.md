@@ -69,7 +69,7 @@ of defaults.
 - fields without explicit validation are used as-is by the code path;
 - no reinstall is needed after editing: the next run picks up the changes.
 
-**0.1.x configuration migration**: fast-skip fields moved out of `performance`:
+**0.2.0 configuration migration**: fast-skip fields moved out of `performance`:
 
 | Old field | New field |
 |---|---|
