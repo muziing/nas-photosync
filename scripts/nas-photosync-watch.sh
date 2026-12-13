@@ -17,19 +17,23 @@ set -u
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
+# shellcheck source=scripts/_i18n.sh
+source "$SCRIPT_DIR/_i18n.sh"
+nasphotosync_i18n_init "$SCRIPT_DIR"
+
 if ! cd "$PROJECT_DIR"; then
-    echo "错误: 无法进入项目目录: $PROJECT_DIR" >&2
+    msg watch_cd_fail "$PROJECT_DIR" >&2
     exit 1
 fi
 
 if [ ! -f "pyproject.toml" ]; then
-    echo "错误: 当前目录不是 NAS PhotoSync 项目根目录: $PROJECT_DIR" >&2
+    msg watch_not_project "$PROJECT_DIR" >&2
     exit 1
 fi
 
 if ! command -v uv >/dev/null 2>&1; then
-    echo "错误: 未找到 uv。" >&2
-    echo "请先安装 uv（https://docs.astral.sh/uv/），然后重新运行本脚本。" >&2
+    msg watch_uv_missing >&2
+    msg watch_uv_install_hint >&2
     exit 127
 fi
 

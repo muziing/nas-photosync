@@ -124,6 +124,10 @@ NAS PhotoSync 的 udev 流程会等待挂载点最多 10 秒；超时后按良�
 sudo scripts/install-udev.sh
 ```
 
+脚本输出跟随系统语言；`sudo` 重置环境变量时会读取你的 NAS PhotoSync 配置中的
+`language`。需要固定语言时可使用
+`sudo env NASPHOTOSYNC_LANG=zh-Hans ./scripts/install-udev.sh`。
+
 脚本会安装 udev 规则和 systemd 模板服务，并按当前项目路径、运行用户渲染：
 
 ```text

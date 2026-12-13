@@ -1,5 +1,5 @@
 [Unit]
-Description=NAS PhotoSync - 每日对账（扫描 NAS 照片目录）
+Description=NAS PhotoSync - daily reconcile (scan NAS photo directory)
 Documentation=file://@PROJECT_DIR@/docs/dev/design/ledger-design.md
 After=network-online.target
 Wants=network-online.target

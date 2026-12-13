@@ -734,6 +734,8 @@ uv build
 - 日志固定英文、可操作的信息，不调用 `tr()`；用户可见文案使用 `tr()`/`trn()`，
   英文原文即 msgid，中文译文放 `locales/zh-Hans.json`。不要记录 GPS 坐标、
   照片内容或完整 EXIF 字典。
+- Shell 脚本的用户可见消息放 `scripts/i18n/en.sh` 与 `scripts/i18n/zh-Hans.sh`，
+  通过 `msg <key> [args]` 调用；英文目录是兜底，新增消息必须同时补两份。
 - 新增同步阶段优先在 `SyncPipeline` 增加私有方法，不在 `app/runner.py`
   写业务逻辑。
 

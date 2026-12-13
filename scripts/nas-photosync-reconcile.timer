@@ -1,5 +1,5 @@
 [Unit]
-Description=NAS PhotoSync - 每日对账定时器
+Description=NAS PhotoSync - daily reconcile timer
 
 [Timer]
 # 每天 03:00 扫描 NAS 照片目录，更新 present 状态

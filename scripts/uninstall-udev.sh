@@ -14,41 +14,41 @@ UNIT_FILE="/etc/systemd/system/nas-photosync-trigger@.service"
 source "$SCRIPT_DIR/_install-common.sh"
 
 echo "=========================================="
-echo "NAS PhotoSync udev 规则卸载程序"
+msg uninstall_udev_title
 echo "=========================================="
 echo
 
 nasphotosync_require_root
 
 # 停止所有正在运行的 NAS PhotoSync 服务
-echo "[1/3] 停止 NAS PhotoSync 服务..."
+msg uninstall_udev_step1
 systemctl stop 'nas-photosync-trigger@*' 2>/dev/null || true
-echo "  ✓ 服务已停止"
+msg uninstall_udev_stopped
 
 # 移除 systemd 服务
-echo "[2/3] 移除 systemd 服务..."
+msg uninstall_udev_step2
 if [ -f "$UNIT_FILE" ]; then
     rm -f "$UNIT_FILE"
     systemctl daemon-reload
-    echo "  ✓ 服务文件已移除"
+    msg uninstall_udev_removed
 else
-    echo "  - 服务文件不存在，跳过"
+    msg uninstall_udev_file_missing
 fi
 
 # 移除 udev 规则
-echo "[3/3] 移除 udev 规则..."
+msg uninstall_udev_step3
 if [ -f "$RULES_FILE" ]; then
     rm -f "$RULES_FILE"
     udevadm control --reload-rules
-    echo "  ✓ 规则文件已移除"
+    msg uninstall_udev_rule_removed
 else
-    echo "  - 规则文件不存在，跳过"
+    msg uninstall_udev_rule_missing
 fi
 
 echo
 echo "=========================================="
-echo "卸载完成！"
+msg uninstall_udev_done
 echo "=========================================="
 echo
-echo "NAS PhotoSync 的 udev 规则和 systemd 服务已从系统中移除。"
-echo "项目文件、照片、账本、缓存和系统日志均未修改。"
+msg uninstall_udev_summary_1
+msg uninstall_udev_summary_2

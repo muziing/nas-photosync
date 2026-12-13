@@ -15,7 +15,7 @@ UNIT_DIR="/etc/systemd/system"
 source "$SCRIPT_DIR/_install-common.sh"
 
 echo "=========================================="
-echo "NAS PhotoSync udev 规则安装程序"
+msg install_udev_title
 echo "=========================================="
 echo
 
@@ -24,46 +24,46 @@ nasphotosync_resolve_run_user
 
 for source in "$SCRIPT_DIR/99-nas-photosync.rules" "$SCRIPT_DIR/nas-photosync-trigger@.service"; do
     if [ ! -f "$source" ]; then
-        echo "错误：缺少安装文件 $source"
+        msg install_udev_missing_file "$source"
         exit 1
     fi
 done
 
 # 安装 udev 规则
-echo "[1/3] 安装 udev 规则..."
+msg install_udev_step1
 mkdir -p "$RULES_DIR"
 install -m 644 "$SCRIPT_DIR/99-nas-photosync.rules" "$RULES_DIR/99-nas-photosync.rules"
-echo "  ✓ 已安装到 $RULES_DIR/99-nas-photosync.rules"
+msg install_udev_installed_rule "$RULES_DIR/99-nas-photosync.rules"
 
 # 安装并渲染 systemd 服务
-echo "[2/3] 安装 systemd 服务..."
+msg install_udev_step2
 mkdir -p "$UNIT_DIR"
 nasphotosync_render_unit \
     "$SCRIPT_DIR/nas-photosync-trigger@.service" \
     "$UNIT_DIR/nas-photosync-trigger@.service" \
     "$PROJECT_DIR"
 systemctl daemon-reload
-echo "  ✓ 已安装到 $UNIT_DIR/nas-photosync-trigger@.service"
-echo "  ✓ 运行用户: $RUN_USER ($RUN_HOME)"
+msg install_udev_installed_unit "$UNIT_DIR/nas-photosync-trigger@.service"
+msg install_udev_run_user "$RUN_USER" "$RUN_HOME"
 
 # 重新加载 udev 规则
-echo "[3/3] 重新加载 udev 规则..."
+msg install_udev_step3
 udevadm control --reload-rules
-echo "  ✓ udev 规则已重新加载"
+msg install_udev_reloaded
 
 echo
 echo "=========================================="
-echo "安装完成！"
+msg install_udev_done
 echo "=========================================="
 echo
-echo "下一步操作："
-echo "1. 拔出当前插入的相机 SD 卡或读卡器"
-echo "2. 等待 3 秒"
-echo "3. 重新插入相机 SD 卡或读卡器"
-echo "4. 观察日志：sudo journalctl -u nas-photosync-trigger@* -f"
+msg install_udev_next_title
+msg install_udev_next_1
+msg install_udev_next_2
+msg install_udev_next_3
+msg install_udev_next_4
 echo
-echo "或者运行诊断脚本验证："
-echo "  sudo $SCRIPT_DIR/diagnose-udev.sh"
+msg install_udev_alt_diagnose
+msg install_udev_diagnose_cmd "$SCRIPT_DIR"
 echo
-echo "如需每日对账和每周全量审计，另行安装定时器："
-echo "  sudo $SCRIPT_DIR/install-timers.sh"
+msg install_udev_timers_hint
+msg install_udev_timers_cmd "$SCRIPT_DIR"

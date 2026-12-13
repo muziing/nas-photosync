@@ -2,7 +2,7 @@
 # 由 udev 规则触发，用于处理 SD 卡照片上传
 
 [Unit]
-Description=NAS PhotoSync - 处理 SD 卡照片上传 (%i)
+Description=NAS PhotoSync - process SD card photo uploads (%i)
 After=systemd-udevd.service
 BindsTo=dev-%i.device
 

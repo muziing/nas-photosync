@@ -16,21 +16,21 @@ setlocal
 rem 解析项目目录：脚本位于 <项目根>\scripts\ 下
 cd /d "%~dp0.."
 if errorlevel 1 (
-    echo 错误: 无法进入项目目录。
+    echo Error / 错误: 无法进入项目目录 (cannot enter the project directory).
     pause
     exit /b 1
 )
 
 if not exist "pyproject.toml" (
-    echo 错误: 当前目录不是 NAS PhotoSync 项目根目录。
+    echo Error / 错误: 当前目录不是 NAS PhotoSync 项目根目录 (not the project root).
     pause
     exit /b 1
 )
 
 where uv >nul 2>nul
 if errorlevel 1 (
-    echo 错误: 未找到 uv。
-    echo 请先安装 uv（https://docs.astral.sh/uv/），然后重新运行本脚本。
+    echo Error / 错误: 未找到 uv (uv not found).
+    echo Install uv ^(https://docs.astral.sh/uv/^), then run this script again.
     pause
     exit /b 127
 )
@@ -39,8 +39,8 @@ uv run nasphotosync watch %*
 set "WATCH_EXIT=%ERRORLEVEL%"
 if not "%WATCH_EXIT%"=="0" (
     echo.
-    echo nasphotosync watch 退出码: %WATCH_EXIT%
-    echo 可参考 docs\user\commands.md 的“退出码”说明排查问题。
+    echo nasphotosync watch exit code / 退出码: %WATCH_EXIT%
+    echo See docs\user\commands.md ^(exit codes^) for help.
     pause
 )
 exit /b %WATCH_EXIT%

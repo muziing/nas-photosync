@@ -171,6 +171,11 @@ uv run nasphotosync watch --config ~/nas-photosync.yaml
 sudo scripts/install-udev.sh
 ```
 
+Script output follows the system language; when `sudo` resets the environment it
+falls back to the `language` setting in your NAS PhotoSync configuration. To pin
+a language, use
+`sudo env NASPHOTOSYNC_LANG=en ./scripts/install-udev.sh`.
+
 The script:
 
 - installs `/etc/udev/rules.d/99-nas-photosync.rules`;

@@ -4,14 +4,21 @@
 # 本文件只提供函数，不直接执行安装逻辑；由 install-udev.sh 与
 # install-timers.sh 通过 source 引入，避免两套脚本各自维护路径替换逻辑。
 
+# 允许单独 source 本文件（例如测试）时自动推断脚本目录
+SCRIPT_DIR="${SCRIPT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
+
+# shellcheck source=scripts/_i18n.sh
+source "$SCRIPT_DIR/_i18n.sh"
+nasphotosync_i18n_init "$SCRIPT_DIR"
+
 # 检查是否以 root 权限运行
 #
 # 退出码：
 #   0 表示是 root；否则打印提示并以 1 退出。
 nasphotosync_require_root() {
     if [ "$EUID" -ne 0 ]; then
-        echo "错误：此脚本需要 root 权限运行"
-        echo "请使用 sudo 运行：sudo $0"
+        msg common_root_required
+        msg common_run_with_sudo "$0"
         exit 1
     fi
 }
@@ -28,7 +35,7 @@ nasphotosync_require_root() {
 nasphotosync_resolve_run_user() {
     RUN_USER="${SUDO_USER:-}"
     if [ -z "$RUN_USER" ] || [ "$RUN_USER" = "root" ]; then
-        echo "错误：请以普通用户身份通过 sudo 运行，而不是直接以 root 登录运行"
+        msg common_require_non_root
         exit 1
     fi
 
@@ -36,7 +43,7 @@ nasphotosync_resolve_run_user() {
     RUN_GROUP="$(id -gn "$RUN_USER")"
 
     if [ -z "$RUN_HOME" ] || [ ! -d "$RUN_HOME" ]; then
-        echo "错误：找不到用户 $RUN_USER 的主目录"
+        msg common_home_not_found "$RUN_USER"
         exit 1
     fi
 }
