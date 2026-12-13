@@ -24,7 +24,7 @@ class TestInitEntryPoint:
         # 注意：nas_photosync.sync.pipeline 可能解析为模块而非函数
         # 所以我们检查 __init__ 中定义的 main 函数
         assert hasattr(nas_photosync, "__version__")
-        assert nas_photosync.__version__ == "0.3.0"
+        assert nas_photosync.__version__ == "0.3.1"
 
     def test_main_raises_system_exit_with_cli_code(self):
         """main() 把 CLI 返回码转换为 SystemExit"""
