@@ -158,6 +158,10 @@ uv run nasphotosync watch --config ~/nas-photosync.yaml
 sudo scripts/install-udev.sh
 ```
 
+脚本输出跟随系统语言；`sudo` 重置环境变量时会读取你的 NAS PhotoSync 配置中的
+`language`。需要固定语言时可使用
+`sudo env NASPHOTOSYNC_LANG=zh-Hans ./scripts/install-udev.sh`。
+
 脚本会：
 
 - 安装 `/etc/udev/rules.d/99-nas-photosync.rules`；

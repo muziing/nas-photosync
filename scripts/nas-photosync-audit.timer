@@ -1,5 +1,5 @@
 [Unit]
-Description=NAS PhotoSync - 每周全量哈希审计定时器
+Description=NAS PhotoSync - weekly full hash audit timer
 
 [Timer]
 # 每周一 04:00 在 NAS 上计算全部照片的 SHA-256

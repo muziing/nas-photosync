@@ -35,7 +35,9 @@ from nas_photosync.app.config import Config
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS_DIR = PROJECT_ROOT / "scripts"
 
-SHELL_SCRIPTS = sorted(SCRIPTS_DIR.glob("*.sh"))
+SHELL_SCRIPTS = sorted(SCRIPTS_DIR.glob("*.sh")) + sorted(
+    (SCRIPTS_DIR / "i18n").glob("*.sh")
+)
 PYTHON_SCRIPTS = sorted(SCRIPTS_DIR.glob("*.py"))
 UNIT_FILES = sorted(SCRIPTS_DIR.glob("*.service")) + sorted(SCRIPTS_DIR.glob("*.timer"))
 
@@ -478,3 +480,114 @@ def test_powershell_syntax() -> None:
             [powershell, "-NoProfile", "-NonInteractive", "-Command", command]
         )
         assert result.returncode == 0, result.stdout + result.stderr
+
+
+def _clean_lang_env(**extra: str) -> dict[str, str]:
+    """
+    构造不携带语言变量的环境
+
+    Args:
+        **extra: 需要额外设置的变量
+
+    Returns:
+        清理后的环境变量副本
+    """
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if key not in {"LANG", "LANGUAGE", "LC_ALL", "LC_MESSAGES"}
+        and not key.startswith("LC_")
+        and key != "NASPHOTOSYNC_LANG"
+    }
+    env.update(extra)
+    return env
+
+
+def _detect_language(env: dict[str, str]) -> str:
+    """
+    调用 _i18n.sh 的语言检测
+
+    Args:
+        env: 环境变量
+
+    Returns:
+        检测到的语言标签
+    """
+    script = f'source "{SCRIPTS_DIR}/_i18n.sh"; nasphotosync_detect_lang'
+    result = _run(["bash", "-c", script], env=env)
+    assert result.returncode == 0, result.stderr
+    return result.stdout.strip()
+
+
+def test_shell_message_catalogs_match() -> None:
+    """中英文消息目录必须定义完全相同的键"""
+    pattern = re.compile(r"^msg_([A-Za-z0-9_]+)\(\) \{", re.MULTILINE)
+    catalogs = {}
+    for path in sorted((SCRIPTS_DIR / "i18n").glob("*.sh")):
+        catalogs[path.name] = set(pattern.findall(path.read_text(encoding="utf-8")))
+
+    assert set(catalogs) == {"en.sh", "zh-Hans.sh"}
+    assert catalogs["en.sh"] == catalogs["zh-Hans.sh"]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="仅适用于 bash")
+@pytest.mark.parametrize(
+    ("env", "expected"),
+    [
+        ({"NASPHOTOSYNC_LANG": "zh-Hans", "LC_ALL": "C"}, "zh-Hans"),
+        ({"LC_ALL": "C"}, "en"),
+        ({"LANG": "zh_CN.UTF-8"}, "zh-Hans"),
+        ({"LANG": "zh_TW.UTF-8"}, "zh-Hans"),
+        ({"LANG": "en_US.UTF-8"}, "en"),
+        ({"LANGUAGE": "ja_JP:zh_CN"}, "zh-Hans"),
+    ],
+)
+def test_shell_language_detection(env: dict[str, str], expected: str) -> None:
+    """Shell 语言检测遵循与 Python 一致的优先级与映射"""
+    assert _detect_language(_clean_lang_env(**env)) == expected
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="仅适用于 bash")
+def test_shell_language_falls_back_to_sudo_config(tmp_path: Path) -> None:
+    """环境变量缺失时读取 SUDO_USER 配置文件的 language"""
+    home = tmp_path / "home"
+    config_dir = home / ".config" / "nas-photosync"
+    config_dir.mkdir(parents=True)
+    (config_dir / "config.yaml").write_text("language: zh-Hans\n", encoding="utf-8")
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    getent = bin_dir / "getent"
+    getent.write_text(
+        '#!/bin/bash\necho "fakeuser:x:1000:1000::$FAKE_HOME:/bin/bash"\n',
+        encoding="utf-8",
+    )
+    getent.chmod(0o755)
+
+    env = _clean_lang_env(
+        SUDO_USER="fakeuser",
+        FAKE_HOME=str(home),
+        PATH=f"{bin_dir}:{os.environ['PATH']}",
+    )
+    assert _detect_language(env) == "zh-Hans"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="仅适用于 bash")
+def test_install_script_error_is_localized() -> None:
+    """非 root 运行安装脚本时，错误提示随语言切换"""
+    if os.geteuid() == 0:
+        pytest.skip("以 root 运行时不会触发 root 检查")
+
+    english = _run(
+        [str(SCRIPTS_DIR / "install-udev.sh")],
+        env=_clean_lang_env(NASPHOTOSYNC_LANG="en"),
+    )
+    assert english.returncode == 1
+    assert "Error: this script must be run as root" in english.stdout
+
+    chinese = _run(
+        [str(SCRIPTS_DIR / "install-udev.sh")],
+        env=_clean_lang_env(NASPHOTOSYNC_LANG="zh-Hans"),
+    )
+    assert chinese.returncode == 1
+    assert "错误：此脚本需要 root 权限运行" in chinese.stdout

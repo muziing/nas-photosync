@@ -18,30 +18,30 @@ AUDIT_TIMER="nas-photosync-audit.timer"
 source "$SCRIPT_DIR/_install-common.sh"
 
 echo "=========================================="
-echo "NAS PhotoSync 定时维护任务卸载程序"
+msg uninstall_timers_title
 echo "=========================================="
 echo
 
 nasphotosync_require_root
 
-echo "[1/3] 停止并禁用定时器..."
+msg uninstall_timers_step1
 systemctl disable --now "$RECONCILE_TIMER" "$AUDIT_TIMER" 2>/dev/null || true
-echo "  ✓ 定时器已停止并禁用"
+msg uninstall_timers_stopped
 echo
 
-echo "[2/3] 删除 systemd 单元..."
+msg uninstall_timers_step2
 for unit in \
     "$RECONCILE_SERVICE" \
     "$RECONCILE_TIMER" \
     "$AUDIT_SERVICE" \
     "$AUDIT_TIMER"; do
     rm -f "$UNIT_DIR/$unit"
-    echo "  ✓ 已删除 $UNIT_DIR/$unit"
+    msg uninstall_timers_deleted "$UNIT_DIR/$unit"
 done
 echo
 
-echo "[3/3] 重新加载 systemd..."
+msg uninstall_timers_step3
 systemctl daemon-reload
-echo "  ✓ daemon-reload 完成"
+msg uninstall_timers_reloaded
 echo
-echo "卸载完成。账本、照片、缓存和日志均未修改。"
+msg uninstall_timers_done

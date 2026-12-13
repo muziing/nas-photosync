@@ -26,7 +26,7 @@ AUDIT_TIMER="nas-photosync-audit.timer"
 source "$SCRIPT_DIR/_install-common.sh"
 
 echo "=========================================="
-echo "NAS PhotoSync 定时维护任务安装程序"
+msg install_timers_title
 echo "=========================================="
 echo
 
@@ -36,8 +36,8 @@ nasphotosync_resolve_run_user
 VENV_PY="$PROJECT_DIR/.venv/bin/python"
 
 if [ ! -x "$VENV_PY" ]; then
-    echo "错误：未找到可执行的虚拟环境 Python：$VENV_PY"
-    echo "请先在项目目录运行：uv sync"
+    msg install_timers_venv_missing "$VENV_PY"
+    msg install_timers_uv_sync_hint
     exit 1
 fi
 
@@ -47,7 +47,7 @@ for unit in \
     "$SCRIPT_DIR/$AUDIT_SERVICE" \
     "$SCRIPT_DIR/$AUDIT_TIMER"; do
     if [ ! -f "$unit" ]; then
-        echo "错误：缺少单元文件 $unit"
+        msg install_timers_missing_unit "$unit"
         exit 1
     fi
 done
@@ -58,10 +58,10 @@ install_unit() {
     local name
     name="$(basename "$source")"
     nasphotosync_render_unit "$source" "$UNIT_DIR/$name" "$PROJECT_DIR"
-    echo "  ✓ 已安装 $UNIT_DIR/$name"
+    msg install_timers_installed_unit "$UNIT_DIR/$name"
 }
 
-echo "[1/3] 安装 systemd 单元..."
+msg install_timers_step1
 mkdir -p "$UNIT_DIR"
 install_unit "$SCRIPT_DIR/$RECONCILE_SERVICE"
 install_unit "$SCRIPT_DIR/$RECONCILE_TIMER"
@@ -69,34 +69,34 @@ install_unit "$SCRIPT_DIR/$AUDIT_SERVICE"
 install_unit "$SCRIPT_DIR/$AUDIT_TIMER"
 echo
 
-echo "[2/3] 重新加载 systemd..."
+msg install_timers_step2
 systemctl daemon-reload
-echo "  ✓ daemon-reload 完成"
+msg install_timers_daemon_reloaded
 echo
 
-echo "[3/3] 启用并启动定时器..."
+msg install_timers_step3
 systemctl enable --now "$RECONCILE_TIMER" "$AUDIT_TIMER"
-echo "  ✓ 已启用 $RECONCILE_TIMER 和 $AUDIT_TIMER"
+msg install_timers_enabled "$RECONCILE_TIMER" "$AUDIT_TIMER"
 echo
 
 echo "=========================================="
-echo "安装完成！"
+msg install_timers_done
 echo "=========================================="
 echo
-echo "运行用户: $RUN_USER ($RUN_HOME)"
+msg install_timers_run_user "$RUN_USER" "$RUN_HOME"
 echo
-echo "当前定时器状态："
+msg install_timers_status_title
 systemctl list-timers --all 'nas-photosync-*' --no-pager || true
 echo
-echo "手动触发一次对账："
-echo "  sudo systemctl start $RECONCILE_SERVICE"
-echo "查看对账日志："
-echo "  sudo journalctl -u ${RECONCILE_SERVICE%.service} -n 100 --no-pager"
+msg install_timers_trigger_reconcile
+msg install_timers_reconcile_cmd "$RECONCILE_SERVICE"
+msg install_timers_reconcile_log
+msg install_timers_journal_cmd "${RECONCILE_SERVICE%.service}"
 echo
-echo "手动触发全量哈希审计："
-echo "  sudo systemctl start $AUDIT_SERVICE"
-echo "查看审计日志："
-echo "  sudo journalctl -u ${AUDIT_SERVICE%.service} -n 100 --no-pager"
+msg install_timers_trigger_audit
+msg install_timers_audit_cmd "$AUDIT_SERVICE"
+msg install_timers_audit_log
+msg install_timers_journal_cmd "${AUDIT_SERVICE%.service}"
 echo
-echo "停止并禁用定时器："
-echo "  sudo $SCRIPT_DIR/uninstall-timers.sh"
+msg install_timers_stop
+msg install_timers_uninstall_cmd "$SCRIPT_DIR"

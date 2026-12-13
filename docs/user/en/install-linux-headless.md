@@ -142,6 +142,11 @@ treats a timeout as a benign skip.
 sudo scripts/install-udev.sh
 ```
 
+Script output follows the system language; when `sudo` resets the environment it
+falls back to the `language` setting in your NAS PhotoSync configuration. To pin
+a language, use
+`sudo env NASPHOTOSYNC_LANG=en ./scripts/install-udev.sh`.
+
 The script installs the udev rule and the systemd template service, rendered for
 the current project path and runtime user:
 
