@@ -14,7 +14,10 @@ NAS PhotoSync 把相机 SD 卡中的照片自动同步到 NAS。它会识别插�
 本页帮助你按自己的场景和任务找到对应文档。
 
 > **语言**：中文是唯一事实来源，英文镜像见 [`en/README.md`](en/README.md)，
-> 与中文文件逐篇对应。语言规则见 [`../README.md`](../README.md) 第 9 节。
+> 与中文文件逐篇对应。CLI 与安装脚本同样支持中英切换，见
+> [`configuration.md`](configuration.md) 的 `language` 和
+> [`commands.md`](commands.md) 的 `--lang`；日志固定英文。
+> 语言规则见 [`../README.md`](../README.md) 第 9 节。
 
 ---
 
