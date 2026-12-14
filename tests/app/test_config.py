@@ -673,12 +673,29 @@ class TestConfigV2Compatibility:
         assert config.performance["max_cache_size_gb"] == 20
 
     def test_source_card_id_modes(self, tmp_path):
-        """source.card_id 合法值与非法回退"""
+        """source.card_id 合法值、YAML 布尔值与非法回退"""
         config = Config(config_path=str(tmp_path / "config.yaml"))
         assert config.source_card_id == "auto"
         config._config["source"]["card_id"] = "off"
         assert config.source_card_id == "off"
         config._config["source"]["card_id"] = "sometimes"
+        assert config.source_card_id == "auto"
+
+    def test_source_card_id_yaml_bool(self, tmp_path):
+        """未加引号的 off 会被 YAML 解析成 False，仍应按 off 处理
+
+        真实用户按文档写 ``card_id: off`` 时 PyYAML 给出布尔 False；
+        早期实现把它转成 "false" 后静默回落到 auto，属于真实缺陷。
+        """
+        path = tmp_path / "config.yaml"
+        path.write_text(
+            "config_version: 2\nsource:\n  card_id: off\n", encoding="utf-8"
+        )
+        config = Config(str(path))
+        assert config.source_card_id == "off"
+
+        path.write_text("config_version: 2\nsource:\n  card_id: on\n", encoding="utf-8")
+        config = Config(str(path))
         assert config.source_card_id == "auto"
 
     def test_source_discovery_values_and_invalid_scan_roots(self, tmp_path):

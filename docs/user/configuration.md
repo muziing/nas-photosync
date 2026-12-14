@@ -194,6 +194,11 @@ photos:
 `source.card_id: off` 会跳过块设备 UUID 读取；容器看不到块设备时可用，但
 快速跳过会退化为更频繁的全量哈希。
 
+> YAML 1.1 会把未加引号的 `off` / `no` 解析成布尔值。配置解析器会把
+> `False` 当作 `off`、`True` 当作 `on` 处理，所以 `card_id: off` 与
+> `card_id: "off"` 等价；对 `sound.mode`、`notifications.mode`、
+> `upload.verify.mode`、`upload.remote_fsync` 等取值含 `off` 的字段同样适用。
+
 ### 5.1 `source.watch`
 
 | 字段 | 默认值 | 说明 |

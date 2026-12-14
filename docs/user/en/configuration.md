@@ -152,6 +152,15 @@ NAS, in containers, and for mounted network shares.
 deployments. With `source.watch.loop`, `watch` waits for the card to be removed
 after each sync and then waits for the next card.
 
+`source.card_id: off` skips block-device UUID reads, which is useful when the
+container cannot see block devices, at the cost of more frequent full hashing.
+
+> YAML 1.1 parses unquoted `off` / `no` as booleans. The parser treats `False`
+> as `off` and `True` as `on`, so `card_id: off` and `card_id: "off"` are
+> equivalent. The same applies to `sound.mode`, `notifications.mode`,
+> `upload.verify.mode`, `upload.remote_fsync`, and any other field whose
+> allowed values include `off`.
+
 `source.watch` controls polling:
 
 ```yaml
