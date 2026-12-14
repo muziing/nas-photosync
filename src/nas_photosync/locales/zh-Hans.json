@@ -183,5 +183,10 @@
   "LIKELY SAFE": "可能安全",
   "NOT SAFE": "不安全",
   "INCOMPLETE": "不完整",
-  "ERROR": "错误"
+  "ERROR": "错误",
+  "Unsupported files are present and not covered by this tool.": "存在本工具不支持的其它文件，不在核验范围内。",
+  "Zero-byte media files are present.": "存在 0 字节的媒体文件。",
+  "Quick mode has no local manifest; run without --quick.": "快速模式没有本地清单；请去掉 --quick 重新运行。",
+  "Quick mode cannot trust the card manifest; run without --quick.": "快速模式无法信任卡片清单；请去掉 --quick 重新运行。",
+  "The NAS-side file size was not checked.": "未校验 NAS 端文件大小。"
 }

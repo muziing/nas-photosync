@@ -119,7 +119,14 @@ def test_human_output_not_safe_with_issues_and_warnings(capsys) -> None:
     """not_safe 输出问题条目、侧车、视频和 outbox 告警"""
     result = make_result(VerifyVerdict.NOT_SAFE, state=FileState.NOT_UPLOADED)
     result.sidecars = SidecarCounts(total=2, extensions={".xml": 2})
-    result.warnings = ("videos_disabled_by_config",)
+    result.warnings = (
+        "videos_disabled_by_config",
+        "unsupported_present",
+        "empty_media_present",
+        "manifest_missing",
+        "manifest_unreliable",
+        "remote_size_not_checked",
+    )
     result.outbox_pending = 1
 
     _print_human(result)
@@ -128,6 +135,11 @@ def test_human_output_not_safe_with_issues_and_warnings(capsys) -> None:
     assert "IMG_0000.JPG" in output
     assert "侧车文件: 2" in output
     assert "视频已被" in output
+    assert "不支持的其它文件" in output
+    assert "0 字节" in output
+    assert "没有本地清单" in output
+    assert "无法信任卡片清单" in output
+    assert "未校验 NAS 端文件大小" in output
     assert "outbox 段: 1" in output
     assert "请不要格式化" in output
 

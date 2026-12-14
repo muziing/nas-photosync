@@ -1,7 +1,7 @@
 # verify-card 只读卡片备份核验设计
 
 > 文档类型：功能设计
-> 状态：已实现（自动化测试通过；实机验收待补）
+> 状态：已实现并实机验收（2026-12-15）
 > 最后更新：2026-12-15
 > 读者：维护者、贡献者、准备格式化相机卡的用户
 >
@@ -1142,7 +1142,7 @@ uv run pre-commit run --all-files
 | [`../../user/daily-use.md`](../../user/daily-use.md) + `en/daily-use.md` | 把“格式化前运行 `sync --full-hash`”补充为“sync 后运行 verify-card” |
 | [`../../user/ledger-and-recovery.md`](../../user/ledger-and-recovery.md) + `en/ledger-and-recovery.md` | 说明 `missing/ignored/forgotten` 对核验结论的影响 |
 | [`../../user/troubleshooting.md`](../../user/troubleshooting.md) + `en/troubleshooting.md` | 增加“verify-card 报 not safe/incomplete 怎么办” |
-| [`../roadmap.md`](../roadmap.md) | 状态已同步为“已实现（自动化测试通过；实机验收待补）” |
+| [`../roadmap.md`](../roadmap.md) | 状态已同步为“已实现并实机验收” |
 | [`../../README.md`](../../README.md) / `README.en.md` | 如作为卖点，加入“格式化前只读确认” |
 | 本设计文档 | 更新状态、验收记录、与实现差异 |
 
@@ -1228,8 +1228,25 @@ uv run pytest tests/test_docs_links.py -q --no-cov
 - 中英文用户文档、路线图和架构文档同步。
 
 自动化测试覆盖 full/quick/offline、账本状态、远端大小、ignored 策略、
-超范围媒体、侧车、读取失败、源卡变化、严格拉取错误和 CLI 输出。实机验收
-（真实卡 + 真实 NAS）仍待补充。
+超范围媒体、侧车、读取失败、源卡变化、严格拉取错误和 CLI 输出。
+
+### 16.1 实机验收记录（2026-12-15）
+
+- 设备：`/dev/mmcblk0p1`，Nikon Z50 II，59.6 GiB exFAT，挂载点
+  `/run/media/muzing/DA0C-005E`，以只读方式挂载；
+- 样本：1790 个媒体文件（1772 JPG + 18 RAW），DCIM 约 17 GB；
+  另有根目录 `NIKON001.DSC` 等非媒体文件；
+- `--quick`：1790/1790 清单条已验证且 NAS 位置/大小一致，
+  `likely_safe`，退出码 1；18 个账本段严格校验通过；
+- full：`safe`，退出码 0；1790/1790 已备份，无读取错误、无
+  `missing_on_nas`、无 outbox；17 GB 耗时 3 分 15 秒，约 87 MB/s；
+- `--offline`：1790/1790 本地缓存为 present，`likely_safe`，退出码 1，
+  警告 `offline_presence_not_checked` / `remote_size_not_checked`；
+- 不指定路径时自动识别唯一相机卡成功；
+- `unsupported_present` 来自根目录 `NIKON001.DSC`，只警告，不阻止 `safe`；
+- 卡片保持 `ro` 挂载；未执行 sync、未删除/改名/上传/格式化任何文件。
+  破坏性分支（NAS 删除、卡中途拔出等）由临时目录和自动化测试覆盖，
+  未在真实数据上执行。
 
 ## 17. 一句话总结
 
