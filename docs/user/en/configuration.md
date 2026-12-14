@@ -152,8 +152,11 @@ NAS, in containers, and for mounted network shares.
 deployments. With `source.watch.loop`, `watch` waits for the card to be removed
 after each sync and then waits for the next card.
 
-`source.card_id: off` skips block-device UUID reads, which is useful when the
-container cannot see block devices, at the cost of more frequent full hashing.
+`source.card_id: off` skips block-device UUID reads, at the cost of disabling
+fast-skip entirely: every insertion re-hashes everything. In containers, mount
+`/run/udev` read-only to keep the card identity; only use `off` when the
+container genuinely cannot read the UUID (see
+[`install-nas-docker.md`](install-nas-docker.md) section 2).
 
 > YAML 1.1 parses unquoted `off` / `no` as booleans. The parser treats `False`
 > as `off` and `True` as `on`, so `card_id: off` and `card_id: "off"` are

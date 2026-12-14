@@ -191,8 +191,10 @@ photos:
 
 `source.eject`：容器、NAS 本机和网络共享场景建议设为 `never`。
 
-`source.card_id: off` 会跳过块设备 UUID 读取；容器看不到块设备时可用，但
-快速跳过会退化为更频繁的全量哈希。
+`source.card_id: off` 会跳过块设备 UUID 读取，代价是快速跳过完全失效、
+每次插卡都全量哈希。容器场景应优先只读挂载 `/run/udev` 以保留卡片标识；
+只有在容器完全读不到 UUID 时才使用 `off`（详见
+[`install-nas-docker.md`](install-nas-docker.md) 第 2 节）。
 
 > YAML 1.1 会把未加引号的 `off` / `no` 解析成布尔值。配置解析器会把
 > `False` 当作 `off`、`True` 当作 `on` 处理，所以 `card_id: off` 与
