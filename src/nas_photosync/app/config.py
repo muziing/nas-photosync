@@ -376,15 +376,18 @@ class Config:
 
     @property
     def source_card_id(self) -> str:
-        """卡片标识读取策略：``auto`` 或 ``off``"""
-        raw = self.source.get("card_id", "auto")
-        value = str(raw).strip().lower()
-        if value not in CARD_ID_MODES:
-            logger.warning(
-                "Invalid source.card_id value: %r; falling back to auto", raw
-            )
-            return "auto"
-        return value
+        """卡片标识读取策略：``auto`` 或 ``off``
+
+        使用 ``_parse_choice`` 统一处理 YAML 布尔值：PyYAML 会把未加引号的
+        ``off`` 解析成 ``False``，若直接转字符串会得到 ``"false"`` 并静默
+        回落到 ``auto``，导致容器内期望关闭卡片标识却未生效。
+        """
+        return _parse_choice(
+            self.source.get("card_id", "auto"),
+            "source.card_id",
+            CARD_ID_MODES,
+            "auto",
+        )
 
     @property
     def destination_backend(self) -> str:
