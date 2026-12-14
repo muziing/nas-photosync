@@ -153,6 +153,7 @@ def _is_valid_card(
     mount_point: Path,
     *,
     policy: str = "balanced",
+    log: bool = True,
 ) -> bool:
     """
     使用 watch 语义判断路径是否为相机卡
@@ -161,11 +162,12 @@ def _is_valid_card(
         detector: SD 卡检测器
         mount_point: 待检查路径
         policy: ``balanced``（自动枚举）或 ``manual``（显式路径）
+        log: 是否以 INFO 记录命中结果；轮询调用应传 ``False``
 
     Returns:
         是否为有效相机卡
     """
-    return detector.detect_camera_sd_card(mount_point, policy=policy)
+    return detector.detect_camera_sd_card(mount_point, policy=policy, log=log)
 
 
 def _scan_candidates(
@@ -174,6 +176,7 @@ def _scan_candidates(
     mount_point: Path | None,
     *,
     policy: str = "balanced",
+    log_detection: bool = True,
 ) -> list[Path]:
     """
     扫描当前有效候选卡
@@ -183,6 +186,7 @@ def _scan_candidates(
         detector: SD 卡检测器
         mount_point: 显式挂载点；非 ``None`` 时只检查该路径
         policy: 识别策略
+        log_detection: 命中时是否以 INFO 记录；常驻轮询应传 ``False``
 
     Returns:
         已排序的有效挂载点列表；显式挂载点无效时为空
@@ -190,7 +194,7 @@ def _scan_candidates(
     if mount_point is None and config.source_mount_point:
         mount_point = Path(config.source_mount_point).expanduser()
     if mount_point is not None:
-        if _is_valid_card(detector, mount_point, policy=policy):
+        if _is_valid_card(detector, mount_point, policy=policy, log=log_detection):
             return [mount_point]
         return []
 
@@ -199,7 +203,9 @@ def _scan_candidates(
         discovery=config.source_discovery,
     )
     return [
-        path for path in candidates if _is_valid_card(detector, path, policy=policy)
+        path
+        for path in candidates
+        if _is_valid_card(detector, path, policy=policy, log=log_detection)
     ]
 
 
@@ -227,7 +233,7 @@ def _confirm_settle(
             "Waiting %.1f seconds for the mount to settle: %s", settle_sec, mount_point
         )
         _sleep(settle_sec)
-    return _is_valid_card(detector, mount_point, policy=policy)
+    return _is_valid_card(detector, mount_point, policy=policy, log=False)
 
 
 def _wait_for_card(
@@ -261,6 +267,7 @@ def _wait_for_card(
     """
     deadline = None if timeout <= 0 else _monotonic() + timeout
     waiting_logged = False
+    logged_candidate: Path | None = None
 
     while True:
         if should_stop is not None and should_stop():
@@ -270,22 +277,29 @@ def _wait_for_card(
             detector,
             mount_point,
             policy=policy,
+            log_detection=False,
         )
         if candidates:
             chosen = candidates[0]
             for ignored in candidates[1:]:
                 logger.info("Ignoring other candidate cards: %s", ignored)
-            logger.info("Camera card detected: %s", chosen)
+            # 同一个候选卡只在首次命中时记录，稳定等待期间不重复刷屏
+            if chosen != logged_candidate:
+                logger.info("Camera card detected: %s", chosen)
+                logged_candidate = chosen
             if _confirm_settle(detector, chosen, settle_sec, policy=policy):
                 return chosen
             logger.info(
                 "Card removed or invalid during settle wait; continuing to wait"
             )
             waiting_logged = False
-        elif not waiting_logged:
-            # 空闲时只记录一次，避免每秒刷屏
-            logger.info("Waiting for an SD card...")
-            waiting_logged = True
+            logged_candidate = None
+        else:
+            logged_candidate = None
+            if not waiting_logged:
+                # 空闲时只记录一次，避免每秒刷屏
+                logger.info("Waiting for an SD card...")
+                waiting_logged = True
 
         if deadline is None:
             _sleep(interval)

@@ -38,6 +38,7 @@ class SDCardDetector:
         mount_point: Path,
         *,
         policy: str = POLICY_BALANCED,
+        log: bool = True,
     ) -> bool:
         """
         检测挂载点是否为相机SD卡
@@ -52,6 +53,8 @@ class SDCardDetector:
         Args:
             mount_point: 挂载点路径
             policy: 识别策略（strict/balanced/manual）
+            log: 命中时是否以 INFO 记录。轮询场景（例如等待卡移除）每秒调用
+                一次，应传 ``False`` 降为 DEBUG，避免日志刷屏
 
         Returns:
             是否为相机SD卡
@@ -61,13 +64,20 @@ class SDCardDetector:
             policy=policy,
         )
         if verdict.is_camera:
-            logger.info(
-                "Camera SD card detected: %s (%s, %s, media=%s)",
-                mount_point,
-                verdict.policy,
-                verdict.reason,
-                verdict.media_total,
-            )
+            if log:
+                logger.info(
+                    "Camera SD card detected: %s (%s, %s, media=%s)",
+                    mount_point,
+                    verdict.policy,
+                    verdict.reason,
+                    verdict.media_total,
+                )
+            else:
+                logger.debug(
+                    "Camera SD card still present: %s (media=%s)",
+                    mount_point,
+                    verdict.media_total,
+                )
         else:
             logger.debug("Not a camera SD card: %s (%s)", mount_point, verdict.reason)
         return verdict.is_camera

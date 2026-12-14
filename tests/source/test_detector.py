@@ -5,6 +5,7 @@ SD卡检测模块测试
 SDCardDetector.detect_camera_sd_card 和挂载/卸载逻辑。
 """
 
+import logging
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -67,6 +68,33 @@ class TestCameraCardRecognition:
 
         assert detector.detect_camera_sd_card(tmp_path, policy="balanced") is True
         assert detector.detect_camera_sd_card(tmp_path, policy="strict") is False
+
+    def test_detection_logging_can_be_quiet(
+        self, detector, tmp_path, monkeypatch, caplog
+    ):
+        """轮询场景传 log=False 时命中记录降为 DEBUG，避免每秒刷屏"""
+        dcim = _make_card(tmp_path)
+        (dcim / "IMG_0001.JPG").write_bytes(b"fake-jpeg")
+        monkeypatch.setattr(cardcheck, "read_exif_info", lambda _path: None)
+
+        with caplog.at_level(logging.DEBUG):
+            assert detector.detect_camera_sd_card(tmp_path, log=False) is True
+            assert detector.detect_camera_sd_card(tmp_path, log=True) is True
+
+        info_records = [
+            record
+            for record in caplog.records
+            if record.levelno == logging.INFO
+            and "Camera SD card detected" in record.getMessage()
+        ]
+        debug_records = [
+            record
+            for record in caplog.records
+            if record.levelno == logging.DEBUG
+            and "still present" in record.getMessage()
+        ]
+        assert len(info_records) == 1
+        assert len(debug_records) == 1
 
     def test_empty_dcim_rejected_by_balanced(self, detector, tmp_path):
         (tmp_path / "DCIM").mkdir()

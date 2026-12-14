@@ -128,6 +128,7 @@ class TestWatchHelpers:
         detector.detect_camera_sd_card.assert_called_once_with(
             card,
             policy="balanced",
+            log=True,
         )
 
     def test_scan_candidates_invalid_mount_point(self):
@@ -183,6 +184,49 @@ class TestWatchTimeoutAndPolling:
                 )
                 == 3
             )
+
+    def test_scan_candidates_can_be_quiet(self, watch_config, card, caplog):
+        """轮询扫描可以关闭命中日志，避免常驻容器每秒刷屏"""
+        detector = MagicMock()
+        detector.detect_camera_sd_card.return_value = True
+
+        with (
+            patch("nas_photosync.app.watch.list_candidate_mounts", return_value=[card]),
+            caplog.at_level(logging.INFO),
+        ):
+            found = watch._scan_candidates(
+                watch_config,
+                detector,
+                None,
+                log_detection=False,
+            )
+
+        assert found == [card]
+        detector.detect_camera_sd_card.assert_called_once_with(
+            card, policy="balanced", log=False
+        )
+        assert not [
+            record
+            for record in caplog.records
+            if "Camera SD card detected" in record.getMessage()
+        ]
+
+    def test_detected_logged_once_per_card(self, watch_config, clock, card, caplog):
+        """同一张卡在等待期间只记录一条命中日志"""
+        with (
+            patch("nas_photosync.app.watch.list_candidate_mounts", return_value=[card]),
+            patch("nas_photosync.app.watch._is_valid_card", return_value=True),
+            patch("nas_photosync.app.watch.run", return_value=success_result(card)),
+            caplog.at_level(logging.INFO),
+        ):
+            assert watch.watch_once(watch_config) == 0
+
+        detected = [
+            record
+            for record in caplog.records
+            if "Camera card detected" in record.getMessage()
+        ]
+        assert len(detected) == 1
 
     def test_waiting_logged_once(self, watch_config, clock, caplog):
         """空闲轮询只记录一次等待日志，避免刷屏"""
