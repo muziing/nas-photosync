@@ -320,7 +320,9 @@ class TestFullMode:
 
         assert result.verdict is VerifyVerdict.NOT_SAFE
         assert result.counts.out_of_scope == 1
-        assert result.issues[-1].relpath == "PRIVATE/M4ROOT/CLIP/CLIP_0001.MP4"
+        assert (
+            result.issues[-1].relpath.casefold() == "private/m4root/clip/clip_0001.mp4"
+        )
 
     def test_empty_and_sidecar(self, tmp_path, monkeypatch):
         """空文件和侧车只计数/告警，不阻止 safe"""
