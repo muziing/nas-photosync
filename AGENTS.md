@@ -28,6 +28,7 @@ NAS PhotoSync 把相机 SD 卡中的照片同步到 NAS：
 | Linux 桌面 | udev 或手动 `watch` | udev 模式需要用户登录并自动挂载 |
 | Linux 无头 | udev | 需要 `/etc/fstab` 或 systemd mount 系统级挂载 |
 | Windows 桌面 | `watch` | 不自动触发、不自动卸载、不开机自启 |
+| NAS 本机 / 容器 | 手动或容器内 `watch --loop` | 容器不跑 udev，卡需宿主挂载 |
 
 当前明确不支持：多卡队列/并发、PTP/MTP、Windows 安装包、图形界面。
 多卡队列只是设计草案，不能当成已实现行为。
@@ -46,7 +47,10 @@ NAS PhotoSync 把相机 SD 卡中的照片同步到 NAS：
 | 相机卡识别、udev、卷枚举、`inspect` | `docs/dev/design/card-detection-design.md` |
 | `watch` 生命周期、锁、卸载、平台差异 | `docs/dev/design/watch-mode-design.md` |
 | 声音、通知、蜂鸣器降级链 | `docs/dev/design/audio-notification-design.md` |
+| 目标后端契约、local/SFTP 能力差异 | `docs/dev/design/backend-architecture.md` |
+| 容器镜像、挂载、权限、分发与升级 | `docs/dev/design/docker-deployment-design.md` |
 | Windows 实机回归 | `docs/dev/test-plans/windows-test-plan.md` |
+| NAS Docker 实机验收 | `docs/dev/test-plans/nas-docker-test-plan.md` |
 | 文档总索引和单一事实来源 | `docs/README.md` |
 
 推荐阅读顺序：
@@ -75,9 +79,16 @@ pre-commit install
 
 # 运行
 uv run nasphotosync --help
+uv run nasphotosync config init --profile client-sftp
+uv run nasphotosync doctor
 uv run nasphotosync inspect
 uv run nasphotosync watch
+uv run nasphotosync watch --loop
 uv run nasphotosync watch --dry-run
+
+# 容器镜像（本地验证；tag 用 -local 之类后缀，不覆盖发布 tag）
+docker build -t nas-photosync:local .
+scripts/export-image.sh -t nas-photosync:local
 
 # 测试
 uv run pytest
@@ -311,6 +322,16 @@ uv run pytest tests/integration/test_scripts.py -q
   uv run pytest tests/test_docs_links.py -q --no-cov
   ```
 
+### 7.6 修改容器镜像或 Docker 部署
+
+- 涉及 `Dockerfile`、`docker/compose.example.yaml`、`.github/workflows/docker.yml`；
+- 先读 `docs/dev/design/docker-deployment-design.md`；
+- 本地补丁镜像 tag 用 `-local` 之类后缀，**不要覆盖发布 tag**；
+- 构建后至少跑：`doctor --offline` → `inspect` → 首次 `sync` → 二次同步去重；
+- 改动镜像、挂载或权限模型后，重新执行
+  `docs/dev/test-plans/nas-docker-test-plan.md`；
+- 同步更新 `docs/user/install-nas-docker.md`（中英）与设计/验收文档的结论。
+
 ---
 
 ## 8. 文档组织与单一事实来源
@@ -379,7 +400,12 @@ refactor: 收敛配置解析与运行时装配
 - `performance.parallel_uploads` 是保留字段，当前 SFTP 批量模式忽略；
 - `database.path` 和 `manifest_path` 是缓存，不是真相来源；`ledger.outbox_dir` 不能随意删；
 - `nasphotosync` 无子命令时等价于 `sync`，不是 `watch`；
-- `watch` 是单次模式，不会常驻；udev 模式需要卡已挂载；
+- `watch` 是单次模式，不会常驻；udev 模式需要卡已挂载；常驻用 `watch --loop`；
+- 容器内 fast-skip 依赖只读挂载 `/run/udev`；`source.card_id: "off"` 会主动
+  放弃快速跳过，不是容器默认建议；
+- fnOS 等 NAS 的外接存储可能需要 `group_add` 附加组与 `/vol00` 穿越位，
+  不要用 `chmod 777` 解决；
+- compose 示例不含 `build:`；升级靠镜像 tag，NAS 上不要用 `up --build`；
 - 修改文档后必须跑链接检查，移动文件后要修所有相对链接和 service/script 中的路径；
 - pre-commit 的 end-of-file-fixer 会修改文件，提交失败时重新 add 即可。
 
