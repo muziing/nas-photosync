@@ -113,6 +113,8 @@ NAS.
   conversion;
 - MP4/MOV/M4V/MTS/M2TS inside `DCIM` are supported; MTS/M2TS time falls back to
   file mtime;
+- a mixed JPG/video/HEIF card has been verified on a Nikon Z50 II; pure
+  HEIF-only and video-only cards are still pending real-hardware acceptance;
 - there is no separate fast path for RAW or video today; RAW also goes through
   the full hash.
 

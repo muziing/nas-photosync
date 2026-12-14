@@ -153,7 +153,7 @@ docs/
 | [`dev/roadmap.md`](dev/roadmap.md) | 当前（方向性） | 优先级、计划、暂缓项；不承诺版本时间 |
 | [`dev/design/project-positioning.md`](dev/design/project-positioning.md) | 当前 | 定位、范围、非目标 |
 | [`dev/design/platform-support.md`](dev/design/platform-support.md) | 当前 | 平台矩阵与 macOS 策略 |
-| [`dev/design/media-support.md`](dev/design/media-support.md) | 已实现（实机待验收） | HEIF 与 DCIM 内视频、时间来源、识别范围 |
+| [`dev/design/media-support.md`](dev/design/media-support.md) | 已实现（混合卡实机通过） | HEIF 与 DCIM 内视频、时间来源、识别范围 |
 | [`dev/design/library-integration.md`](dev/design/library-integration.md) | 当前（决策） | 不做直接上传；external library/hook |
 | [`dev/design/competitive-reference.md`](dev/design/competitive-reference.md) | 参考快照（2026-12） | 竞品功能会变化，不作为承诺 |
 | [`dev/design/ledger-design.md`](dev/design/ledger-design.md) | 当前 | 账本数据模型与恢复语义 |

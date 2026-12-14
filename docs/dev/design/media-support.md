@@ -1,7 +1,7 @@
 # 媒体格式与识别范围
 
 > 文档类型：媒体支持设计
-> 状态：已实现（代码与单元测试；HEIF/视频实机待验收）
+> 状态：已实现（混合卡 HEIF/视频实机验收通过；纯 HEIF-only/纯视频-only 待验收）
 > 最后更新：2026-12-14
 > 读者：维护者、贡献者、需要判断某张卡是否会被识别的用户
 >
@@ -206,8 +206,35 @@ PHOTO_EXTENSIONS = JPG_EXTENSIONS | RAW_EXTENSIONS | HEIF_EXTENSIONS
 - [x] `audit --hash --media videos` 可单独运行；
 - [x] 删除视频后不重传；`restore` 可显式恢复。
 
-> 上述勾选表示代码与自动化测试已覆盖；HEIF/视频的真实相机卡仍需要补实机
-> 验收，步骤沿用现有平台测试计划。
+> 上述勾选表示代码与自动化测试已覆盖；纯 HEIF-only / 纯视频-only 卡仍需
+> 补实机验收。
+
+### 6.1 实机记录（2026-12-14，Nikon Z50 II，内置 mmc 读卡器）
+
+环境与样本：
+
+- 设备：`/dev/mmcblk0p1`，exFAT，119.2 GiB，挂载点
+  `/run/media/muzing/3465-6432`；
+- 样本：混合卡，737 个媒体文件，其中 `DSC_2466.MOV` 897,975,958 字节、
+  `DSC_2598.HIF` 5,675,549 字节；
+- HEIF 品牌：`heix` / `mif1` / `miaf` / `MiHA` / `jpeg`；
+- HEIF EXIF：NIKON CORPORATION / NIKON Z50_2 / 2026-12-14 00:12:56；
+- MOV `mvhd`：2026-12-11 09:05:41 UTC（Asia/Shanghai 17:05:41）。
+
+结果：
+
+- `inspect` 统计 `jpg=735, raw=0, heif=1, video=1`，strict/balanced/manual
+  三种策略均接受；
+- 插入卡时 udev 自动同步新增 2 个文件，0 失败；视频与 HEIF 均通过
+  `verify=size`，批次传输 861.8 MiB / 9.2 s（约 93.31 MiB/s）；
+- 账本事件：
+  - `kind=video`、`time_source=container`、`name=2026-12/20261211_170541_000_DSC_2466.MOV`；
+  - `kind=photo`、`time_source=exif`、`name=2026-12/20261214_001256_000_DSC_2598.HIF`；
+- 远端 SHA-256 与本地重新计算结果完全一致；
+- 再次插卡 dry-run：737 个文件全部 L0 trusted，候选 0，未重复读取整卡；
+- `reconcile`：远端 2527 个文件，present=2527，missing=0。
+
+未覆盖项：纯 HEIF-only 卡、纯 `DCIM` 视频-only 卡、`PRIVATE/M4ROOT` 视频卡。
 
 ---
 

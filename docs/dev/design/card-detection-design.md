@@ -2,8 +2,9 @@
 
 > 文档类型：功能设计
 > 状态：已实现（Linux 识别、udev、U 盘、卸载、快速跳过已验收；Windows
-> `watch` 与两种读卡器已于 2026-12-11 回归；HEIF 与 DCIM 内视频已实现，
-> HEIF-only/视频-only 实机待验收；RAW-only、多卡告警待验收）
+> `watch` 与两种读卡器已于 2026-12-11 回归；HEIF 与 DCIM 内视频已于
+> 2026-12-14 在 Nikon Z50 II 混合卡实机通过；纯 HEIF-only/视频-only、
+> RAW-only、多卡告警待验收）
 > 最后更新：2026-12-14
 > 适用平台：Linux（udev 自动触发 + `watch`）、Windows（仅 `watch`）
 > 相关文档：
