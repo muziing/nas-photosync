@@ -6,8 +6,8 @@
 
 [English](README.en.md) | **简体中文**
 
-> **状态：0.3.1 早期版本。** Linux 与 Windows 已实机验证；配置字段和命令行
-> 仍可能在正式稳定前调整。
+> **状态：0.4.0 早期版本。** 新增 NAS 本机 / Docker 的 `backend: local` 部署；
+> Linux 与 Windows 已实机验证；配置字段和命令行仍可能在正式稳定前调整。
 
 相机 SD 卡照片自动同步到 NAS 的工具。
 

@@ -17,14 +17,12 @@ import nas_photosync
 class TestInitEntryPoint:
     """__init__.py 入口点测试"""
 
-    def test_main_entry_point(self):
-        """测试 main() 入口函数存在且可调用"""
+    def test_version_matches_package_metadata(self):
+        """包内 __version__ 必须与安装元数据中的版本一致"""
+        from importlib.metadata import version
 
-        # main 函数应该在 nas_photosync 包中定义
-        # 注意：nas_photosync.sync.pipeline 可能解析为模块而非函数
-        # 所以我们检查 __init__ 中定义的 main 函数
         assert hasattr(nas_photosync, "__version__")
-        assert nas_photosync.__version__ == "0.3.1"
+        assert nas_photosync.__version__ == version("nas-photosync")
 
     def test_main_raises_system_exit_with_cli_code(self):
         """main() 把 CLI 返回码转换为 SystemExit"""

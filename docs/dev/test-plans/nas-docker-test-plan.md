@@ -66,13 +66,13 @@
 docker build --network host \
   --build-arg HTTP_PROXY=http://127.0.0.1:7890 \
   --build-arg HTTPS_PROXY=http://127.0.0.1:7890 \
-  -t nas-photosync:0.3.1-local .
+  -t nas-photosync:0.4.0-local .
 
-scripts/export-image.sh -t nas-photosync:0.3.1-local
-scp nas-photosync-0.3.1-local.tar.gz NAS:/tmp/
+scripts/export-image.sh -t nas-photosync:0.4.0-local
+scp nas-photosync-0.4.0-local.tar.gz NAS:/tmp/
 
 # NAS
-docker load -i /tmp/nas-photosync-0.3.1-local.tar.gz
+docker load -i /tmp/nas-photosync-0.4.0-local.tar.gz
 cd /vol1/1000/docker/nas-photosync
 docker compose config --quiet
 docker compose run --rm nas-photosync \

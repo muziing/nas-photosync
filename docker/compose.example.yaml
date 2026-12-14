@@ -10,7 +10,7 @@
 # 镜像来源：
 #   - 默认从 GHCR 拉取 ghcr.io/muziing/nas-photosync:latest；
 #   - 本地构建或离线 `docker load` 之后，用环境变量指定镜像：
-#       NAS_PHOTOSYNC_IMAGE=nas-photosync:0.3.1 \
+#       NAS_PHOTOSYNC_IMAGE=nas-photosync:0.4.0 \
 #         docker compose -f docker/compose.example.yaml up -d
 #   - 本文件不再包含 build 段，避免在 NAS 上误触发构建；需要自行构建时
 #     参考 docs/user/install-nas-docker.md 的「从源码构建」。

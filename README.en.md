@@ -6,9 +6,9 @@
 
 [简体中文](README.md) | **English**
 
-> **Status: early 0.3.1 release.** Verified on real Linux and Windows machines;
-> configuration fields and the command line may still change before the stable
-> release.
+> **Status: early 0.4.0 release.** Adds NAS-local / Docker `backend: local`
+> deployments; verified on real Linux and Windows machines. Configuration fields
+> and the command line may still change before the stable release.
 
 Automatically sync photos from camera SD cards to a NAS.
 
