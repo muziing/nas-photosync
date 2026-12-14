@@ -2,7 +2,7 @@
 
 > 文档类型：路线图
 > 状态：当前（方向性说明，不代表版本承诺）
-> 最后更新：2026-12-14
+> 最后更新：2026-12-15
 > 读者：维护者、贡献者、需要判断下一步做什么的用户
 >
 > 相关文档：
@@ -48,7 +48,9 @@
 - 容器内 `/run/udev` 只读挂载恢复卡片 UUID，重复插卡走 fast-skip；
 - 容器日志轮转与轮询日志降噪；
 - 中英双语 CLI/通知、英文日志；
-- PyPI 构建基础（`uv_build`），尚未发布。
+- PyPI 构建基础（`uv_build`），尚未发布；
+- `verify-card` 只读卡片核验、full/quick/offline、JSON 输出与 `--strict-ignored`
+  （2026-12-15，自动化测试通过；实机验收待补）。
 
 ---
 
@@ -80,7 +82,6 @@
 |---|---|
 | 多机并发同卡 | 临时文件隔离与冲突哈希已实现；NAS 锁/claim 仍待设计，计划见 3.6.7 |
 | 旧平铺 → 月度迁移 | 暂缓；先混存；以后 `--dry-run` |
-| `verify-card` | 只读报告“卡是否已安全备份”，不格式化 |
 | 多卡队列 | 暂缓；`watch --loop` 已实现为串行等待，见 [`design/multi-card-queue-design.md`](design/multi-card-queue-design.md) |
 | macOS | 不承诺；保留可移植性，买 Mac 后再评估 |
 | `rclone` backend | 候选；不想挂载时覆盖 SMB/WebDAV/S3 |
@@ -333,6 +334,27 @@ URL、token、照片路径或 GPS；通知是 best-effort，不进入 outbox。
 
 该功能不进入第一批，当前承诺仍是“不损坏、不误复用”，不是“跨主机去重”。
 
+#### 3.6.8 `verify-card` 只读卡片核验（P2）
+
+状态：已实现（2026-12-15，自动化测试通过；实机验收待补）。
+
+目标：回答“这张卡是否可以格式化”，而不是自动格式化。默认现场对同步范围内
+每个受支持媒体文件计算完整 SHA-256，逐文件对照账本状态与 NAS 位置；只有
+全部证明存在且一致时才返回 `safe`。
+
+关键决策：
+
+- 默认 full 哈希；`--quick` 只信任清单中曾完整校验且元数据未变的条目，最高
+  `likely_safe`；`--offline` 只使用本地缓存，最高 `likely_safe`；
+- `safe` 同时要求账本 `processed`、NAS 位置存在、远端大小一致、无超范围媒体、
+  无读取失败和源卡变化；
+- 侧车只警告；`DCIM` 外的受支持媒体、被配置排除的视频默认阻止 `safe`；
+  `ignored` 默认放行，可用 `--strict-ignored` 改为阻止；
+- 不写卡、不追加账本、不主动更新 `present`/清单、不卸载；只有 `safe` 返回 0。
+
+详细需求、判定矩阵、JSON schema 和验收计划见
+[`design/verify-card-design.md`](design/verify-card-design.md)。
+
 ---
 
 ## 4. 推荐但待确认
@@ -342,7 +364,7 @@ URL、token、照片路径或 GPS；通知是 best-effort，不进入 outbox。
 | `backend: local` | 已实现并实机验收；覆盖 NAS 本机、Docker bind mount 与 OS 挂载共享目录 |
 | `doctor` / `config init` | 已实现；降低首次配置成本 |
 | Docker 镜像 | 已实现并实机验收：GHCR workflow、离线导入、Compose 示例 |
-| `verify-card` | 用户真正想要的是“能不能格式化”，不是自动格式化 |
+| `verify-card` | 已实现；用户真正想要的是“能不能格式化”，不是自动格式化；设计见 [`design/verify-card-design.md`](design/verify-card-design.md) |
 | `post_sync_command` | 相册/外部工具集成的逃生口；不绑 API |
 
 ---

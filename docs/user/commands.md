@@ -463,3 +463,93 @@ nasphotosync doctor --offline
 路径和主机标识。`--offline` 不连接目标端，适合容器健康检查。
 
 退出码：`0` 表示无 error（允许 warning），`1` 表示存在 error。
+
+---
+
+## 17. `verify-card`：只读核验卡片备份
+
+```bash
+nasphotosync verify-card [PATH] [选项]
+```
+
+不指定路径时自动枚举候选卷；只有恰好一张相机卡时才继续，多张卡会要求显式
+指定。命令只读取卡和账本，不写入、不删除、不格式化、不上传、不卸载。
+
+| 参数 | 说明 |
+|---|---|
+| `PATH` | 挂载点或盘符；省略时自动识别唯一一张相机卡 |
+| `--quick` | 只使用本地清单中曾完整校验且元数据未变的条目；最高只给 `likely_safe` |
+| `--offline` | 不访问 NAS，只使用本地账本缓存；最高只给 `likely_safe` |
+| `--strict-ignored` | 把显式 `ignore` 的文件也视为未备份；默认放行 |
+| `--json` | stdout 输出机器可读 JSON |
+| `--verbose` | 人类可读输出列出全部问题条目；默认每类最多 20 条 |
+
+示例：
+
+```bash
+nasphotosync verify-card
+nasphotosync verify-card /run/media/user/3465-6432
+nasphotosync verify-card --json
+nasphotosync verify-card --quick
+nasphotosync verify-card --offline
+nasphotosync verify-card --strict-ignored
+```
+
+人类可读输出会给出：
+
+- 同步范围内的照片/视频数量；
+- 已备份、未上传、已忘记、已忽略、NAS 上缺失、远端大小不一致、超出范围、
+  无法读取等计数；
+- 侧车文件、视频配置和未推送 outbox 的警告；
+- 最终结论：`SAFE TO FORMAT`、`LIKELY SAFE`、`NOT SAFE`、`INCOMPLETE` 或
+  `ERROR`。
+
+### 结论与退出码
+
+| 退出码 | 含义 |
+|---|---|
+| 0 | `safe`：同步范围内的受支持媒体都已按账本存在于 NAS |
+| 1 | `likely_safe` / `not_safe` / `incomplete` / `error` |
+| 2 | 参数、路径、多卡歧义等用法错误 |
+
+只有 `safe` 返回 0；`--quick` 和 `--offline` 即使没有发现故障也返回 1，
+因为它们是有限结论。请把 `safe` 理解为“可以格式化”的唯一自动判定。
+
+范围说明：
+
+- 只覆盖同步扫描范围（通常是 `DCIM`）内的受支持媒体；
+- `DCIM` 外的受支持媒体会报 `out_of_scope` 并阻止 `safe`；
+- 侧车文件只统计和警告，不阻止 `safe`；
+- `ignored` 文件默认视为用户已决定不备份，不阻止 `safe`；需要严格时加
+  `--strict-ignored`；
+- 默认只校验 NAS 文件存在和大小，不重新计算 NAS 端哈希；需要时运行
+  `nasphotosync audit --hash`。
+
+### 17.1 机器可读输出（`verify-card --json`）
+
+```bash
+nasphotosync verify-card --json
+```
+
+stdout 只输出一个 JSON 对象，关键字段：
+
+```json
+{
+  "schema_version": 1,
+  "status": "safe",
+  "exit_code": 0,
+  "mode": "full",
+  "mount_point": "/run/media/user/SD_CARD",
+  "counts": {"total": 1, "backed_up": 1},
+  "media": {"total": 1, "jpg": 1, "raw": 0, "heif": 0, "video": 0},
+  "remote": {"checked": true, "present": 1, "missing": 0, "size_mismatch": 0},
+  "warnings": [],
+  "issues": [],
+  "detail": ""
+}
+```
+
+`status` 取值：`safe`、`likely_safe`、`not_safe`、`incomplete`、`error`。
+`issues` 只包含非 `backed_up` 的文件，字段包括 `path`、`size`、`kind`、
+`state`、`hash`、`ledger_state`、`ledger_event`、`nas_names` 和 `detail`。
+JSON 字段名和状态值永不翻译。

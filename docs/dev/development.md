@@ -299,6 +299,9 @@ nasphotosync / python -m nas_photosync
   `SystemExit`。
 - `cli/__init__.py` 只保留参数解析和命令分发；无子命令时默认补 `sync`。
 - `cli/commands/sync.py` 负责策略映射、操作锁和调用 `run()`。
+- `cli/commands/verify.py` 的 `verify-card` 走只读路径：
+  `app.services.verify_card()` → `build_card_verify_session()` →
+  `sync/card_verify.py`，不进入同步流水线，也不写账本/清单/源卡。
 - `app/runner.run()` 负责参数校验、配置加载、日志初始化、依赖装配，然后
   交给 `SyncPipeline`。
 - `app/runtime.py` 是唯一的“配置 → 组件”映射点：

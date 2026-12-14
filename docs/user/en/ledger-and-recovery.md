@@ -158,6 +158,32 @@ Computes SHA-256 for every photo on the NAS and checks for:
 
 `--adopt` brings unregistered files into the ledger.
 
+### Verify that a card is backed up (`verify-card`)
+
+```bash
+nasphotosync verify-card
+nasphotosync verify-card --json
+```
+
+`verify-card` answers "is this card safe to format?" from the card side, one
+file at a time, instead of only reporting ledger totals:
+
+- the card file hash is `processed` in the ledger, and a matching NAS
+  location exists with the same size → `backed_up`;
+- the hash is not in the ledger → `not_uploaded`;
+- the ledger state is `forgotten` → `forgotten`, which blocks `safe`;
+- the ledger has a location but the file is not on the NAS → `missing_on_nas`;
+- the file was explicitly ignored and has no NAS location → `ignored`; this is
+  accepted by default and does not block `safe`, unless `--strict-ignored` is
+  used;
+- supported media outside `DCIM`, read errors, source card changes, or an
+  unreachable NAS block the result or mark it `incomplete`.
+
+It never appends to the ledger, updates `present`, uploads, or formats;
+`present` is still maintained by `reconcile`. The default mode hashes the card
+content now; `--quick` and `--offline` provide limited results. See
+[`commands.md`](commands.md) section 17 for details.
+
 ### Export the local ledger
 
 ```bash

@@ -33,6 +33,10 @@ class LedgerPushError(RuntimeError):
     """账本段推送失败"""
 
 
+class LedgerPullError(RuntimeError):
+    """账本段严格拉取失败"""
+
+
 @dataclass(frozen=True)
 class LedgerPaths:
     """账本路径配置"""
@@ -197,16 +201,31 @@ class LedgerClient:
             return False
         return True
 
-    def pull(self, force: bool = False) -> int:
+    def pull(
+        self,
+        force: bool = False,
+        *,
+        strict: bool = False,
+        read_only: bool = False,
+    ) -> int:
         """
         拉取 NAS 上尚未同步的账本段
 
         Args:
             force: 为 True 时重新下载所有远端段，用于修复损坏的本地镜像
+            strict: 为 True 时要求所有远端段完整可读并校验通过；任何失败都
+                抛出 :class:`LedgerPullError`，不静默跳过
+            read_only: 为 True 时不创建远端账本目录，供只读命令使用
 
         Returns:
             新增应用的段数量
+
+        Raises:
+            LedgerPullError: ``strict=True`` 且远端段缺失、读取或校验失败
         """
+        if strict:
+            return self._pull_strict(read_only=read_only)
+
         self.backend.ensure_dir(self.paths.remote_root)
         applied = self._apply_local_mirror()
 
@@ -248,6 +267,102 @@ class LedgerClient:
 
         if applied:
             logger.info("Applied %s ledger segments", applied)
+        return applied
+
+    def _pull_strict(self, *, read_only: bool) -> int:
+        """
+        严格拉取所有远端账本段
+
+        与普通 :meth:`pull` 不同，本方法不复用本地镜像中的段，而是重新读取
+        每个远端段、校验边车哈希并严格解析。任何缺失或损坏都会抛出
+        :class:`LedgerPullError`，避免核验基于不完整账本。
+
+        Args:
+            read_only: 为 True 时不创建远端账本目录
+
+        Returns:
+            应用的远端段数量
+
+        Raises:
+            LedgerPullError: 远端账本状态异常或段读取/校验失败
+        """
+        local_segments = list(self._local_root.rglob("*.jsonl"))
+
+        try:
+            remote_root_exists = self.backend.exists(self.paths.remote_root)
+        except Exception as exc:
+            raise LedgerPullError(f"cannot inspect ledger root: {exc}") from exc
+
+        if not remote_root_exists:
+            if local_segments:
+                raise LedgerPullError(
+                    "remote ledger root is missing but the local mirror has segments"
+                )
+            logger.info("Remote ledger root does not exist; treating it as empty")
+            return 0
+
+        if not read_only:
+            self.backend.ensure_dir(self.paths.remote_root)
+
+        try:
+            remote_files = self.backend.list_files(
+                self.paths.remote_root,
+                suffix=".jsonl",
+            )
+        except Exception as exc:
+            raise LedgerPullError(f"cannot list ledger segments: {exc}") from exc
+
+        remote_files = [item for item in remote_files if item.path.endswith(".jsonl")]
+        if not remote_files and local_segments:
+            raise LedgerPullError(
+                "remote ledger is empty but the local mirror has segments"
+            )
+
+        remote_names = {item.path for item in remote_files}
+        local_names = {
+            path.relative_to(self._local_root).as_posix() for path in local_segments
+        }
+        if local_names - remote_names:
+            raise LedgerPullError(
+                "local mirror has segments that are not present on the remote ledger"
+            )
+
+        applied = 0
+        for remote_file in sorted(remote_files, key=lambda item: item.path):
+            relative = remote_file.path
+            remote_path = self.remote_path(relative)
+            try:
+                content = self.backend.read_text(remote_path)
+            except Exception as exc:
+                raise LedgerPullError(
+                    f"cannot read ledger segment {relative}: {exc}"
+                ) from exc
+
+            if not self._verify_remote_segment(remote_path, content):
+                raise LedgerPullError(
+                    f"ledger segment checksum verification failed: {relative}"
+                )
+
+            local_path = self.local_path(relative)
+            local_path.parent.mkdir(parents=True, exist_ok=True)
+            tmp_path = local_path.with_name(f"{local_path.name}.tmp.{os.getpid()}")
+            tmp_path.write_text(content, encoding="utf-8")
+            os.replace(tmp_path, local_path)
+
+            try:
+                self.store.apply_segment_file(local_path, strict=True)
+            except ValueError as exc:
+                raise LedgerPullError(
+                    f"invalid ledger segment {relative}: {exc}"
+                ) from exc
+            self.store.record_segment(
+                relative,
+                local_path.stat().st_size,
+                _sha256_text(content),
+            )
+            applied += 1
+
+        logger.info("Strictly verified %s ledger segments", applied)
         return applied
 
     # ------------------------------------------------------------------

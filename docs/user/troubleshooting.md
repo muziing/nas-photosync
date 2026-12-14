@@ -272,6 +272,26 @@ nasphotosync audit --hash
 
 如果照片曾被 `ignore` 或 `forgotten`，用 `restore` 恢复，而不是删除账本。
 
+### `verify-card` 报 `NOT SAFE` 或 `INCOMPLETE`
+
+先看报告里的分类，不要直接格式化：
+
+| 状态 | 处理 |
+|---|---|
+| `not_uploaded` | 运行 `nasphotosync sync` 上传新文件 |
+| `forgotten` | 运行 `nasphotosync sync`；必要时先 `restore` |
+| `missing_on_nas` | NAS 文件被删除或改名；`restore` 后重新同步，或 `audit --adopt` 修复位置 |
+| `remote_size_mismatch` | NAS 文件可能截断/被替换；运行 `nasphotosync audit --hash` 检查 |
+| `out_of_scope` | 文件在 `DCIM` 外（如 Sony `PRIVATE/M4ROOT`），本工具不会自动同步；先手工复制或移入同步范围 |
+| `ignored` | 默认放行；如需严格检查，加 `--strict-ignored`，或 `restore` 该文件 |
+| `unreadable` / `changed_during_scan` | 重新插卡、停止写入后重试；反复出现应怀疑卡故障 |
+| `unverified` | `--quick` 缺少可信清单；去掉 `--quick` 重新核验 |
+| `incomplete` + `nas_unreachable` | 检查网络、`known_hosts`；或先运行 `status` |
+| `incomplete` + `ledger_incomplete` | 账本段不完整或本地镜像异常；先运行 `ledger pull --force`/`status` |
+
+只有 `SAFE TO FORMAT` 且退出码为 0 才格式化卡片。`verify-card` 本身不会
+上传或修复，修复后需要重新运行。
+
 ---
 
 ## 9. 时间、时区或文件名不对

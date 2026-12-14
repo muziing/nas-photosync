@@ -253,17 +253,22 @@ class LedgerStore:
 
         return updated
 
-    def apply_segment_file(self, path: Path) -> int:
+    def apply_segment_file(self, path: Path, *, strict: bool = False) -> int:
         """
         回放一个 JSONL 段文件
 
-        解析失败的行会跳过并记录警告，不影响其他行。
+        默认跳过无法解析的行并记录警告；``strict=True`` 时改为抛出
+        ``ValueError``，供 ``verify-card`` 要求完整账本时使用。
 
         Args:
             path: 段文件路径
+            strict: 为 True 时任何无效行都视为错误
 
         Returns:
             实际合并的事件数量
+
+        Raises:
+            ValueError: ``strict=True`` 且存在无法解析的行
         """
         events: list[LedgerEvent] = []
         with open(path, encoding="utf-8") as handle:
@@ -274,6 +279,10 @@ class LedgerStore:
                 try:
                     events.append(LedgerEvent.from_json(line))
                 except Exception as exc:
+                    if strict:
+                        raise ValueError(
+                            f"invalid ledger line {path}:{line_no}: {exc}"
+                        ) from exc
                     logger.warning(
                         "Skipping invalid ledger line %s:%s: %s", path, line_no, exc
                     )

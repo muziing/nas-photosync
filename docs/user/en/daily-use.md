@@ -114,13 +114,48 @@ Recommendations:
 
 - the first use, a new machine, or a deleted manifest naturally results in one
   full hash;
-- before formatting an SD card, run `nasphotosync sync --full-hash` once;
+- before formatting an SD card, sync first and then run
+  `nasphotosync verify-card`; format only on `SAFE TO FORMAT`;
 - if you suspect something was skipped, run a full hash rather than deleting the
   ledger.
 
 How fast skip works and the residual risks are described in
 [`../../dev/design/fast-skip-design.md`](../../dev/design/fast-skip-design.md)
 (Chinese).
+
+### 3.1 Read-only verification before formatting
+
+After syncing and before formatting the card in the camera, run:
+
+```bash
+nasphotosync verify-card
+```
+
+By default it reads every supported media file in the sync scope, computes a
+full SHA-256, and checks each file against the ledger and the NAS location.
+Only when every file is safely backed up does it print `SAFE TO FORMAT` and
+return 0:
+
+```bash
+nasphotosync verify-card --json
+nasphotosync verify-card --quick      # quick self-check, at most likely_safe
+nasphotosync verify-card --offline    # use the local cache when the NAS is unreachable
+```
+
+Key points:
+
+- Only `safe` returns 0; `--quick` / `--offline` return 1 even when they find
+  no problems, because they are limited results;
+- supported media outside `DCIM`, or videos not synced when
+  `media.include_videos: false`, block `safe`;
+- sidecar files produce warnings but do not block `safe`;
+- ignored files are allowed by default; use `--strict-ignored` for a stricter
+  result;
+- the command is read-only: it never writes the card, uploads, appends to the
+  ledger, formats, or ejects.
+
+See [`commands.md`](commands.md) section 17 for parameters, JSON fields, and
+exit codes.
 
 ---
 

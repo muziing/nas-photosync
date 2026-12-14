@@ -145,6 +145,29 @@ nasphotosync audit --hash --adopt
 
 `--adopt` 会把未登记文件纳入账本。
 
+### 核验卡片是否已备份（`verify-card`）
+
+```bash
+nasphotosync verify-card
+nasphotosync verify-card --json
+```
+
+`verify-card` 从卡这一侧逐文件回答“是否可以格式化”，而不是只看账本总数：
+
+- 卡上文件的内容哈希在账本中是 `processed`，并且 NAS 上存在对应位置、
+  远端大小一致 → `backed_up`；
+- 账本中没有该哈希 → `not_uploaded`；
+- 账本状态是 `forgotten` → `forgotten`，阻止 `safe`；
+- 账本有位置但 NAS 上找不到 → `missing_on_nas`；
+- 用户显式 `ignore` 且没有 NAS 位置 → `ignored`；默认视为已接受，不阻止
+  `safe`，加 `--strict-ignored` 可改为阻止；
+- `DCIM` 外的受支持媒体、读取失败、源卡变化、NAS 不可达 → 阻止或标记
+  `incomplete`。
+
+它不会追加账本、不会更新 `present`、不会上传或格式化；`present` 的更新仍由
+`reconcile` 负责。默认会现场完整哈希，`--quick` 和 `--offline` 只给有限结论。
+完整说明见 [`commands.md`](commands.md) 第 17 节。
+
 ### 导出本地账本
 
 ```bash
