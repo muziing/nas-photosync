@@ -7,14 +7,24 @@
 
 from __future__ import annotations
 
+import sys
 from contextlib import nullcontext
 from pathlib import Path
 from unittest.mock import MagicMock
+
+import pytest
 
 import nas_photosync.app.watch_loop as loop_module
 from nas_photosync.app.config import Config
 from nas_photosync.app.watch_loop import _wait_for_removal, watch_loop
 from nas_photosync.core.results import SyncResult, SyncStatus
+
+# Windows 的 os.kill(pid, SIGTERM/SIGINT) 走 TerminateProcess，会直接杀掉
+# pytest 进程而不是触发 Python 处理器；这些信号语义只在 POSIX 上有意义。
+POSIX_SIGNALS_ONLY = pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="POSIX signal delivery is required to test the loop shutdown path",
+)
 
 
 def make_config(tmp_path: Path) -> Config:
@@ -114,6 +124,7 @@ class TestWatchLoop:
         monkeypatch.setattr(loop_module, "_apply_eject_override", lambda *a: False)
         assert watch_loop(config) == 2
 
+    @POSIX_SIGNALS_ONLY
     def test_sigterm_stops_loop(self, tmp_path, monkeypatch):
         """SIGTERM 让循环在等待后正常退出"""
         import os
@@ -132,6 +143,7 @@ class TestWatchLoop:
 
         assert watch_loop(config) == 0
 
+    @POSIX_SIGNALS_ONLY
     def test_sigint_returns_130(self, tmp_path, monkeypatch):
         """SIGINT 返回 130"""
         import os
@@ -148,6 +160,7 @@ class TestWatchLoop:
         monkeypatch.setattr(loop_module, "_wait_for_card", fake_wait)
         assert watch_loop(config) == 130
 
+    @POSIX_SIGNALS_ONLY
     def test_lock_busy_waits_and_stops(self, tmp_path, monkeypatch):
         """锁冲突时继续等待，收到信号后退出"""
         import os
