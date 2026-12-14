@@ -13,8 +13,8 @@
 Automatically sync photos from camera SD cards to a NAS.
 
 When a camera card is inserted, NAS PhotoSync identifies the card by its content,
-picks out new photos, uploads them to the NAS, and maintains an append-only
-ledger on the NAS so nothing is uploaded twice. It does not depend on any
+picks out new photos and DCIM videos, uploads them to the NAS, and maintains an
+append-only ledger on the NAS so nothing is uploaded twice. It does not depend on any
 specific card reader model: built-in SD slots and any USB card reader work.
 
 ---
@@ -25,8 +25,10 @@ specific card reader model: built-in SD slots and any USB card reader work.
   program decides whether it is a camera card based on its content
 - **Local `watch` mode**: works without udev; waits for a camera card, syncs
   once, then exits — suitable for Linux desktops and Windows
-- **Content-based identity**: SHA-256 identifies photo content precisely, so
-  duplicates are never uploaded twice
+- **Content-based identity**: SHA-256 identifies photo/video content precisely,
+  so duplicates are never uploaded twice
+- **Media formats**: JPG, common RAW, HEIF/HEIC/HIF, and MP4/MOV/M4V/MTS/M2TS
+  video inside `DCIM`
 - **Fast skip**: skips photos already uploaded based on the local card manifest
   and ledger metadata, avoiding a full re-read of the SD card
 - **Append-only NAS ledger**: deleting photos on the NAS does not cause them to

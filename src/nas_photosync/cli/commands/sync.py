@@ -163,11 +163,12 @@ def cmd_inspect(args: argparse.Namespace) -> int:
     """
     try:
         # 保留配置加载校验：配置损坏时应返回 2，而不是继续诊断
-        get_config(args)
+        config = get_config(args)
     except Exception as exc:
         print(tr("Error: failed to load configuration: %(error)s", error=exc))
         return 2
 
+    include_videos = config.include_videos
     if args.path:
         path = Path(args.path).expanduser()
         if not path.exists():
@@ -183,9 +184,21 @@ def cmd_inspect(args: argparse.Namespace) -> int:
     payloads: list[dict[str, Any]] = []
     any_camera = False
     for path in paths:
-        strict = _verdict_payload(path, "strict")
-        balanced = _verdict_payload(path, "balanced")
-        manual = _verdict_payload(path, "manual")
+        strict = _verdict_payload(
+            path,
+            "strict",
+            include_videos=include_videos,
+        )
+        balanced = _verdict_payload(
+            path,
+            "balanced",
+            include_videos=include_videos,
+        )
+        manual = _verdict_payload(
+            path,
+            "manual",
+            include_videos=include_videos,
+        )
         any_camera = any_camera or bool(balanced["is_camera"])
         item = {
             "mount_point": str(path),
@@ -208,12 +221,24 @@ def cmd_inspect(args: argparse.Namespace) -> int:
             )
             print(
                 tr(
-                    "  Media files: %(total)d (jpg=%(jpg)d, raw=%(raw)d)",
+                    "  Media files: %(total)d (jpg=%(jpg)d, raw=%(raw)d, "
+                    "heif=%(heif)d, video=%(video)d)",
                     total=balanced["media_total"],
                     jpg=balanced["jpg_count"],
                     raw=balanced["raw_count"],
+                    heif=balanced["heif_count"],
+                    video=balanced["video_count"],
                 )
             )
+            if balanced["sidecar_count"]:
+                print(
+                    tr(
+                        "  Sidecar files: %(count)d (not copied)",
+                        count=balanced["sidecar_count"],
+                    )
+                )
+            if not include_videos and balanced["video_count"]:
+                print(tr("  Videos: disabled by media.include_videos"))
             print(
                 "  EXIF: {make} / {model} / {dt}".format(
                     make=exif.get("make") or "-",

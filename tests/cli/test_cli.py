@@ -847,3 +847,128 @@ class TestMaintenanceLedgerFailures:
         output = capsys.readouterr().out
         assert ("Adoption failed" in output) or ("采纳失败" in output)
         assert "Traceback" not in output
+
+
+def test_audit_invalid_filters_return_two(tmp_path):
+    """非法的 --since / --max-size 在访问 NAS 前失败"""
+    config = Config(config_path=str(tmp_path / "config.yaml"))
+    with patch("nas_photosync.cli.commands.maintenance.build_runtime") as build_mock:
+        assert (
+            main(
+                [
+                    "--config",
+                    str(config.config_path),
+                    "audit",
+                    "--hash",
+                    "--since",
+                    "bad-date",
+                ]
+            )
+            == 2
+        )
+        assert (
+            main(
+                [
+                    "--config",
+                    str(config.config_path),
+                    "audit",
+                    "--hash",
+                    "--max-size",
+                    "0",
+                ]
+            )
+            == 2
+        )
+    build_mock.assert_not_called()
+
+
+def test_audit_passes_filters_to_backend_and_adopt(tmp_path):
+    """--media/--since/--max-size 传给哈希并限制 adopt"""
+    config = Config(config_path=str(tmp_path / "config.yaml"))
+    runtime = _fake_runtime()
+    runtime.backend.check_known_host.return_value = True
+    runtime.backend.hash_files.return_value = {
+        "2026-12/a.JPG": "hash-a",
+        "2026-12/b.JPG": "hash-b",
+    }
+    runtime.store.audit_locations.return_value = [
+        {
+            "hash": "hash-a",
+            "name": "2026-12/a.JPG",
+            "taken_at": "2026-12-01T00:00:00Z",
+            "size": 100,
+        }
+    ]
+    runtime.host_id = "host-1"
+
+    with (
+        patch(
+            "nas_photosync.cli.commands.maintenance.build_runtime",
+            return_value=runtime,
+        ),
+        patch(
+            "nas_photosync.cli.commands.maintenance.import_from_nas",
+            return_value={"hashes": 1, "events": 1, "segments": 1},
+        ) as import_mock,
+    ):
+        assert (
+            main(
+                [
+                    "--config",
+                    str(config.config_path),
+                    "audit",
+                    "--hash",
+                    "--adopt",
+                    "--media",
+                    "photos",
+                    "--since",
+                    "2026-12-01",
+                    "--max-size",
+                    "1K",
+                ]
+            )
+            == 0
+        )
+
+    kwargs = runtime.backend.hash_files.call_args.kwargs
+    assert kwargs["extensions"] is not None
+    assert kwargs["since"] is not None
+    assert kwargs["max_size"] == 1024
+    assert import_mock.call_args.kwargs["extensions"] is not None
+
+
+def test_audit_reports_filtered_locations(tmp_path, capsys):
+    """被 --media 过滤掉的账本位置会显示数量"""
+    config = Config(config_path=str(tmp_path / "config.yaml"))
+    runtime = _fake_runtime()
+    runtime.backend.check_known_host.return_value = True
+    runtime.backend.hash_files.return_value = {}
+    runtime.store.audit_locations.return_value = [
+        {
+            "hash": "hash-v",
+            "name": "2026-12/video.MP4",
+            "taken_at": "2026-12-01T00:00:00Z",
+            "size": 100,
+        }
+    ]
+
+    with patch(
+        "nas_photosync.cli.commands.maintenance.build_runtime",
+        return_value=runtime,
+    ):
+        assert (
+            main(
+                [
+                    "--config",
+                    str(config.config_path),
+                    "--lang",
+                    "zh-Hans",
+                    "audit",
+                    "--hash",
+                    "--media",
+                    "photos",
+                ]
+            )
+            == 0
+        )
+    assert "被过滤的账本位置: 1" in capsys.readouterr().out

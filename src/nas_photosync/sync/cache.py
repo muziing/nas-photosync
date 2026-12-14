@@ -87,6 +87,8 @@ class CachedPhoto:
     gps_longitude: float | None = None
     gps_datetime: datetime | None = None
     modification_time_ns: int | None = None
+    kind: str = "photo"
+    time_source: str | None = None
 
 
 @dataclass
@@ -489,6 +491,8 @@ class LocalCache:
             gps_longitude=photo.gps_longitude,
             gps_datetime=photo.gps_datetime,
             modification_time_ns=photo.modification_time_ns,
+            kind=photo.kind,
+            time_source=photo.time_source,
         )
 
     def discard_staged(self, staged: StagedPhoto) -> None:

@@ -37,6 +37,7 @@ class ProcessedMetadata:
     src_name: str
     size: int
     exif_time: str | None
+    kind: str | None = None
 
 
 class LedgerStore:
@@ -96,6 +97,7 @@ class LedgerStore:
                 tz           TEXT,
                 taken_at     TEXT,
                 time_source  TEXT,
+                kind         TEXT,
                 host         TEXT,
                 event_ts     TEXT NOT NULL,
                 present      INTEGER,
@@ -116,7 +118,17 @@ class LedgerStore:
                 ON photo_locations(name);
             """
         )
+        self._ensure_columns()
         self._conn.commit()
+
+    def _ensure_columns(self) -> None:
+        """为旧缓存补充新增列；本地 SQLite 是可重建缓存，允许原地迁移"""
+        columns = {
+            str(row["name"])
+            for row in self._conn.execute("PRAGMA table_info(photos)").fetchall()
+        }
+        if "kind" not in columns:
+            self._conn.execute("ALTER TABLE photos ADD COLUMN kind TEXT")
 
     def close(self) -> None:
         """关闭数据库连接"""
@@ -176,9 +188,9 @@ class LedgerStore:
                         """
                         INSERT INTO photos
                         (hash, algo, state, rev, last_event, size, src_name,
-                         exif_time, tz, taken_at, time_source, host,
+                         exif_time, tz, taken_at, time_source, kind, host,
                          event_ts, present, checked_ts)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         ON CONFLICT(hash) DO UPDATE SET
                             algo = excluded.algo,
                             state = excluded.state,
@@ -198,6 +210,7 @@ class LedgerStore:
                             time_source = COALESCE(
                                 excluded.time_source, photos.time_source
                             ),
+                            kind = COALESCE(excluded.kind, photos.kind),
                             host = excluded.host,
                             event_ts = excluded.event_ts,
                             present = COALESCE(
@@ -216,6 +229,7 @@ class LedgerStore:
                             event.tz,
                             event.taken_at,
                             event.time_source,
+                            event.kind,
                             event.host,
                             event.ts,
                             1 if event.event == EVENT_UPLOADED else None,
@@ -283,7 +297,7 @@ class LedgerStore:
         """
         rows = self._conn.execute(
             """
-            SELECT hash, src_name, size, exif_time
+            SELECT hash, src_name, size, exif_time, kind
             FROM photos
             WHERE state = ?
               AND src_name IS NOT NULL
@@ -299,6 +313,7 @@ class LedgerStore:
                 exif_time=str(row["exif_time"])
                 if row["exif_time"] is not None
                 else None,
+                kind=str(row["kind"]) if row["kind"] is not None else None,
             )
             for row in rows
         ]
@@ -370,6 +385,28 @@ class LedgerStore:
         """获取所有已知文件位置"""
         rows = self._conn.execute(
             "SELECT hash, name, source FROM photo_locations ORDER BY name"
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+    def audit_locations(self) -> list[dict[str, Any]]:
+        """
+        获取审计过滤需要的已知位置元数据
+
+        在 ``all_locations`` 基础上连接 ``photos``，补充大小、拍摄时间与
+        媒体类型，供 ``audit --media/--since/--max-size`` 在哈希前过滤。
+
+        Returns:
+            包含 ``hash``、``name``、``source``、``size``、``taken_at``、
+            ``event_ts``、``kind`` 的字典列表
+        """
+        rows = self._conn.execute(
+            """
+            SELECT l.hash, l.name, l.source,
+                   p.size, p.taken_at, p.event_ts, p.kind
+            FROM photo_locations l
+            LEFT JOIN photos p ON p.hash = l.hash
+            ORDER BY l.name
+            """
         ).fetchall()
         return [dict(row) for row in rows]
 

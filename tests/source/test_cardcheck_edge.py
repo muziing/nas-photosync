@@ -279,3 +279,93 @@ class TestInspectEdges:
 
         assert second.is_camera is True
         assert _VERDICT_CACHE[key][0] > 0
+
+
+class TestExtraMediaCollection:
+    """HEIF/视频收集与侧车统计异常分支"""
+
+    def test_extra_media_entry_errors_are_skipped(self, tmp_path, monkeypatch):
+        """is_file 抛错或不是文件时跳过"""
+        bad = FakeEntry("bad.HEIC", is_file_error=OSError("denied"))
+        not_file = FakeEntry("not.HEIC", is_file=False)
+        heif_entry = FakeEntry("a.HEIC")
+        video_entry = FakeEntry("b.MP4")
+        monkeypatch.setattr(
+            cardcheck.os,
+            "scandir",
+            lambda _path: FakeScandir([bad, not_file, heif_entry, video_entry]),
+        )
+        heifs, videos, heif_count, video_count = cardcheck._collect_extra_media(
+            [tmp_path]
+        )
+        assert heifs == [Path("/fake/a.HEIC")]
+        assert videos == [Path("/fake/b.MP4")]
+        assert heif_count == 1
+        assert video_count == 1
+
+    def test_extra_media_scan_error(self, tmp_path, monkeypatch):
+        """目录读取失败时返回零"""
+
+        def broken(_path):
+            raise OSError("denied")
+
+        monkeypatch.setattr(cardcheck.os, "scandir", broken)
+        assert cardcheck._collect_extra_media([tmp_path]) == ([], [], 0, 0)
+
+    def test_sidecar_count_errors_are_skipped(self, tmp_path, monkeypatch):
+        """侧车统计跳过异常条目与不可读目录"""
+        bad = FakeEntry("bad.LRV", is_file_error=OSError("denied"))
+        not_file = FakeEntry("not.LRV", is_file=False)
+        sidecar = FakeEntry("a.LRV")
+        monkeypatch.setattr(
+            cardcheck.os,
+            "scandir",
+            lambda _path: FakeScandir([bad, not_file, sidecar]),
+        )
+        assert cardcheck._count_sidecars([tmp_path]) == 1
+
+        def broken(_path):
+            raise OSError("denied")
+
+        monkeypatch.setattr(cardcheck.os, "scandir", broken)
+        assert cardcheck._count_sidecars([tmp_path]) == 0
+
+    def test_valid_media_header_for_heif_and_video(
+        self,
+        tmp_path,
+        make_heif,
+        make_mp4,
+    ):
+        """HEIF/视频文件头校验委托给容器解析"""
+        from datetime import UTC, datetime
+
+        heif_path = make_heif(tmp_path / "a.heic")
+        video_path = make_mp4(
+            tmp_path / "a.mp4",
+            datetime(2026, 12, 1, tzinfo=UTC),
+        )
+        assert cardcheck._valid_media_header(heif_path, ".heic") is True
+        assert cardcheck._valid_media_header(video_path, ".mp4") is True
+
+
+def test_extra_media_sample_limit(tmp_path, monkeypatch):
+    """HEIF/视频样本超过上限后继续计数但不追加样本"""
+    entries = [
+        FakeEntry("a.HEIC"),
+        FakeEntry("b.HEIC"),
+        FakeEntry("c.MP4"),
+        FakeEntry("d.MP4"),
+    ]
+    monkeypatch.setattr(
+        cardcheck.os,
+        "scandir",
+        lambda _path: FakeScandir(entries),
+    )
+    heifs, videos, heif_count, video_count = cardcheck._collect_extra_media(
+        [tmp_path],
+        sample_limit=1,
+    )
+    assert len(heifs) == 1
+    assert len(videos) == 1
+    assert heif_count == 2
+    assert video_count == 2

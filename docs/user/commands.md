@@ -200,7 +200,9 @@ nasphotosync inspect --json
 nasphotosync inspect /media/user/SD_CARD --json --verbose
 ```
 
-输出会给出 strict / balanced / manual 三种识别结果和拒绝原因。
+输出会给出 strict / balanced / manual 三种识别结果和拒绝原因，并统计
+jpg / raw / heif / video / 侧车文件数量；`media.include_videos: false` 时会
+显示视频已被配置关闭。
 
 ---
 
@@ -318,14 +320,21 @@ nasphotosync reconcile
 ## 9. `audit`：账本审计
 
 ```bash
-nasphotosync audit [--hash] [--adopt]
+nasphotosync audit [--hash] [--adopt] [--media all|photos|videos] \
+  [--since DATE] [--max-size SIZE]
 ```
 
 | 参数 | 说明 |
 |---|---|
 | 无参数 | 列出账本段和状态 |
-| `--hash` | 在 NAS 上计算全部照片 SHA-256，检查缺失、内容变化和未登记文件 |
-| `--adopt` | 采纳 NAS 上未登记的文件（通常与 `--hash` 一起用） |
+| `--hash` | 在 NAS 上计算 SHA-256，检查缺失、内容变化和未登记文件 |
+| `--adopt` | 采纳通过过滤的未登记文件（通常与 `--hash` 一起用） |
+| `--media` | `all`（默认）/ `photos` / `videos`；`photos` 包含 JPG/RAW/HEIF |
+| `--since` | 只审计该日期之后修改的文件，例如 `2026-12-01` |
+| `--max-size` | 跳过大于该大小的文件，例如 `4G`、`512M` |
+
+过滤尽量在远端枚举/哈希前完成。`--adopt` 只采纳通过过滤的文件，被过滤
+掉的账本位置会显示数量。
 
 示例：
 
@@ -333,6 +342,8 @@ nasphotosync audit [--hash] [--adopt]
 nasphotosync audit
 nasphotosync audit --hash
 nasphotosync audit --hash --adopt
+nasphotosync audit --hash --media videos --max-size 4G
+nasphotosync audit --hash --media photos --since 2026-12-01
 ```
 
 ---

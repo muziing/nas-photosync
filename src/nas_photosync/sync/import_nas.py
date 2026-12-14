@@ -12,6 +12,7 @@ import json
 import logging
 import posixpath
 import shlex
+from collections.abc import Collection
 from datetime import UTC, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -23,6 +24,12 @@ from nas_photosync.core.events import (
     utc_now_iso,
 )
 from nas_photosync.ledger.client import LedgerClient
+from nas_photosync.media.formats import (
+    MEDIA_KIND_PHOTO,
+    MEDIA_KIND_VIDEO,
+    extension_of,
+    media_kind,
+)
 from nas_photosync.media.renamer import original_filename
 from nas_photosync.media.timezone import TimezoneResolver
 from nas_photosync.storage.ledger_store import LedgerStore
@@ -68,6 +75,10 @@ def import_from_nas(
     photo_root: str,
     default_timezone: str,
     host_id: str,
+    *,
+    extensions: Collection[str] | None = None,
+    since: float | None = None,
+    max_size: int | None = None,
 ) -> dict[str, int]:
     """
     扫描 NAS 上已有照片，生成 adopted 账本事件
@@ -81,12 +92,23 @@ def import_from_nas(
         photo_root: 照片根目录（CAMERA_PHOTOS）
         default_timezone: 默认时区
         host_id: 导入主机 ID
+        extensions: 只导入这些扩展名；``None`` 表示全部文件
+        since: 只导入修改时间不早于该 Unix 时间戳的文件
+        max_size: 只导入不超过该字节数的文件
 
     Returns:
         统计信息
     """
     logger.info("Scanning NAS photos: %s", photo_root)
-    hashes = backend.hash_files(photo_root)
+    if extensions is None and since is None and max_size is None:
+        hashes = backend.hash_files(photo_root)
+    else:
+        hashes = backend.hash_files(
+            photo_root,
+            extensions=extensions,
+            since=since,
+            max_size=max_size,
+        )
     logger.info("SHA-256 complete: %s files", len(hashes))
 
     exiftool_cmd = (
@@ -116,6 +138,7 @@ def import_from_nas(
     prepared: list[dict[str, Any]] = []
     for index, (relative, content_hash) in enumerate(sorted(hashes.items())):
         entry = exif_by_relative.get(relative, {})
+        kind = media_kind(extension_of(relative)) or MEDIA_KIND_PHOTO
         exif_dt = (
             _parse_exif_datetime(entry.get("DateTimeOriginal"))
             or _parse_exif_datetime(entry.get("CreateDate"))
@@ -124,7 +147,7 @@ def import_from_nas(
         file_dt = _parse_file_modify_date(entry.get("FileModifyDate"))
         if exif_dt is not None:
             photo_date = exif_dt
-            time_source = "exif"
+            time_source = "container" if kind == MEDIA_KIND_VIDEO else "exif"
         elif file_dt is not None:
             photo_date = file_dt.replace(tzinfo=None)
             time_source = "mtime"
@@ -137,6 +160,7 @@ def import_from_nas(
                 "index": index,
                 "relative": relative,
                 "hash": content_hash,
+                "kind": kind,
                 "exif_dt": exif_dt,
                 "photo_date": photo_date,
                 "time_source": time_source,
@@ -203,6 +227,7 @@ def import_from_nas(
                 tz=timezone,
                 taken_at=taken_at,
                 time_source=time_source,
+                kind=str(item["kind"]),
                 note="import-from-nas",
             )
         )

@@ -250,7 +250,10 @@ def build_sync_deps(config: Config) -> SyncDeps:
     return SyncDeps(
         config=config,
         detector=SDCardDetector(),
-        scanner=PhotoScanner(),
+        scanner=PhotoScanner(
+            include_videos=config.include_videos,
+            timezone=config.timezone,
+        ),
         uploader=build_uploader(config, backend, host_id=host_id),
         feedback=build_feedback(config),
         renamer=PhotoRenamer(timezone=config.timezone, layout=config.photo_layout),

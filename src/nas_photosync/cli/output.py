@@ -206,9 +206,19 @@ def _print_status(
             )
 
 
-def _verdict_payload(path: Path, policy: str) -> dict[str, Any]:
+def _verdict_payload(
+    path: Path,
+    policy: str,
+    *,
+    include_videos: bool = True,
+) -> dict[str, Any]:
     """构造 inspect 的 JSON 片段"""
-    verdict = inspect_card(path, policy=policy, use_cache=False)
+    verdict = inspect_card(
+        path,
+        policy=policy,
+        use_cache=False,
+        include_videos=include_videos,
+    )
     card = identify_card(path)
     try:
         usage = shutil.disk_usage(path)
@@ -227,6 +237,10 @@ def _verdict_payload(path: Path, policy: str) -> dict[str, Any]:
         "media_total": verdict.media_total,
         "jpg_count": verdict.jpg_count,
         "raw_count": verdict.raw_count,
+        "heif_count": verdict.heif_count,
+        "video_count": verdict.video_count,
+        "sidecar_count": verdict.sidecar_count,
+        "videos_enabled": include_videos,
         "raw_fallback": verdict.raw_fallback,
         "exif": (
             {

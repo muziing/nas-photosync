@@ -18,7 +18,11 @@
 
 - Linux udev 自动触发、systemd 集成、动态挂载点发现；
 - Linux/Windows 单次 `watch`；`watch --loop` 常驻；
-- 相机卡内容识别（DCIM/DCF/JPG/RAW/EXIF）；
+- 相机卡内容识别（DCIM/DCF/JPG/RAW/HEIF/EXIF，以及 DCIM 内视频）；
+- HEIF/HEIC/HIF 传输级支持、DCIM 内 MP4/MOV/M4V/MTS/M2TS 支持；
+- HEIF 内嵌 EXIF、MP4 `mvhd` 容器时间、账本 `kind` 与 `container` 时间来源；
+- 缓存不足以容纳大视频时自动直传，侧车文件统计告警；
+- `audit --hash --media/--since/--max-size` 过滤；
 - SHA-256 内容哈希、NAS 只追加账本、缓存可重建；
 - 快速跳过（本地清单 + 账本元数据）；
 - 候选照片暂存时内联哈希（同一文件只从源卡完整读取一次）；
@@ -68,7 +72,7 @@
 | 项目 | 优化 | 借鉴 |
 |---|---|---|
 | 无头通知 | 先做 `notify_command` MVP；webhook/心跳后置 | dropbay、ingesto |
-| 审计成本 | `--media photos|videos`、`--since`、`--max-size` | restic、Bitmatch |
+| 审计成本 | 已实现 `--media photos|videos`、`--since`、`--max-size` | restic、Bitmatch |
 
 ### P2：可选/后续
 
@@ -88,21 +92,35 @@
 
 ### 3.1 视频传输
 
+状态：已实现（2026-12-14，代码与自动化测试；实机待验收）。
+
 范围：
 
 - 常见消费级格式：MP4/MOV/M4V/MTS/M2TS；
-- 纯视频卡、Sony `PRIVATE/M4ROOT/CLIP`、AVCHD；
-- 账本 `kind=video`；
-- 大文件超时/缓存/进度；
-- `audit --hash` 支持按媒体过滤。
+- 仅 `DCIM` 内视频；Sony `PRIVATE/M4ROOT/CLIP`、AVCHD、`MP_ROOT`
+  移到后续独立评估；
+- 账本 `kind=video`，`time_source=container`；
+- 缓存不足时自动直传；
+- `audit --hash --media/--since/--max-size` 支持按媒体过滤。
 
 验收：
 
-- 混合 JPG/RAW/MP4 卡、纯视频卡、Sony 视频卡都能同步；
+- 混合 JPG/RAW/MP4 卡、`DCIM` 内纯视频卡能同步；
 - 视频去重、删片不重传、`restore` 可恢复；
 - 大文件不因 300 秒超时失败。
 
 参考：[`design/media-support.md`](design/media-support.md)。
+
+### 3.1.1 HEIF 传输级支持
+
+状态：已实现（2026-12-14，代码与自动化测试；实机待验收）。
+
+范围：
+
+- `.hif`/`.heic`/`.heif` 扫描、哈希、上传、记账；
+- HEIF `ftyp` 文件头校验与内嵌 Exif item 时间读取；
+- strict 可凭有效 HEIF 文件头接受 HEIF-only 卡；
+- 不做 HEIF 解码、缩略图、HDR 色调映射或格式转换。
 
 ### 3.2 上传后校验
 
@@ -335,7 +353,7 @@ URL、token、照片路径或 GPS；通知是 best-effort，不进入 outbox。
 | `target_temp` 策略 | 卡 → 目标 `.temp` 流式复制；当前只有 `stage`/`direct` |
 | 跨主机目标锁 | NAS 原子 `mkdir`；当前承诺“不损坏、不误复用”，不是跨主机去重 |
 | 多卡队列 | 暂缓；单卡 |
-| 视频时间来源 | 待定；先用 `time_source` 预留 |
+| 视频时间来源 | 已实现 MP4 `mvhd`；MTS/M2TS 暂回退 mtime |
 | 旧平铺自动迁移 | 暂缓；先混存 |
 | `rclone` backend | 候选 |
 | 多架构镜像（arm64） | 暂缓；CI 当前只出 `linux/amd64` |

@@ -3,7 +3,7 @@
 > 文档类型：使用指南
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-12
+> 最后更新：2026-12-14
 
 **简体中文** | [English](en/supported-cards.md)
 
@@ -21,8 +21,8 @@ NAS PhotoSync 不依赖读卡器型号，而是根据卡内内容判断是否为
 
 1. 挂载点根目录存在 `DCIM`；
 2. `DCIM` 下存在 DCF 目录（3 位数字 + 5 位字母/数字/下划线，例如 `100NIKON`）；
-3. DCF 目录中存在 JPG/RAW 媒体文件；
-4. 严格模式还要求能读到相机 EXIF（Make / Model / DateTimeOriginal）。
+3. DCF 目录中存在 JPG/RAW/HEIF 或 DCIM 内视频文件；
+4. 严格模式要求能读到相机 EXIF，或 HEIF/视频具备有效容器头。
 
 识别只读卡内容，不修改文件，也不访问 NAS。
 
@@ -32,7 +32,7 @@ NAS PhotoSync 不依赖读卡器型号，而是根据卡内内容判断是否为
 
 | 策略 | 使用场景 | 要求 |
 |---|---|---|
-| `strict` | udev 自动触发 | DCF 媒体 + 完整相机 EXIF；RAW 可降级 |
+| `strict` | udev 自动触发 | DCF 媒体 + 完整相机 EXIF，或有效 HEIF/视频文件头；RAW 可降级 |
 | `balanced` | `watch` 自动枚举 | DCF 媒体即可；允许只有 DCF 目录的空相机卡 |
 | `manual` | 显式 `--mount-point` | 只要存在 `DCIM` 即可 |
 
@@ -44,7 +44,8 @@ NAS PhotoSync 不依赖读卡器型号，而是根据卡内内容判断是否为
 
 - 内置 mmc/SD 读卡器中的相机卡；
 - 任意 USB 读卡器中的相机卡；
-- 符合 DCF 结构、包含 JPG/RAW 的相机卡；
+- 符合 DCF 结构、包含 JPG/RAW/HEIF 的相机卡；
+- `DCIM` 内含 MP4/MOV/M4V/MTS/M2TS 的相机卡或纯视频卡；
 - 只有 DCF 子目录的空相机卡（`balanced` / `manual`）；
 - 以磁盘形式挂载的读卡器，包括部分被 Windows 识别为固定盘的读卡器
   （必要时显式指定盘符）。
@@ -55,9 +56,12 @@ NAS PhotoSync 不依赖读卡器型号，而是根据卡内内容判断是否为
 |---|---|
 | JPG | `.jpg`、`.jpeg`、`.jpe` |
 | RAW | `.nef`、`.nrw`、`.cr2`、`.cr3`、`.crw`、`.arw`、`.srf`、`.sr2`、`.orf`、`.rw2`、`.raw`、`.raf`、`.pef`、`.dng`、`.srw`、`.x3f`、`.3fr`、`.fff`、`.iiq`、`.mrw`、`.rwl`、`.erf`、`.mef`、`.mos`、`.kdc`、`.dcr`、`.bay` |
+| HEIF | `.hif`、`.heic`、`.heif` |
+| 视频（仅 DCIM） | `.mp4`、`.mov`、`.m4v`、`.mts`、`.m2ts` |
 
 相机在 DCF 目录中生成的 `.dat`、`.bin`、`.log`、`.mrk`、`.idx`、`.db`、
-`.xml`、`.thm` 等辅助文件不会导致空卡被拒绝。
+`.xml`、`.thm`、`.lrv`、`.cpi` 等辅助/侧车文件不会导致空卡被拒绝；默认
+不复制侧车文件，但 `inspect`/`sync` 会统计并告警。
 
 ---
 
@@ -69,7 +73,9 @@ NAS PhotoSync 不依赖读卡器型号，而是根据卡内内容判断是否为
 - 移动硬盘、网络盘、系统盘；
 - 手机 `DCIM/Camera` 等非 DCF 结构目录；
 - PTP/MTP 相机协议；
-- 相机卡中的视频文件（当前只处理 JPG/RAW）。
+- 只有 `PRIVATE/M4ROOT/CLIP`、AVCHD、`MP_ROOT` 等视频专用目录的卡
+  （当前只处理 `DCIM` 内视频）；
+- TIFF、PNG、AVIF 等非 JPG/RAW/HEIF 照片格式。
 
 普通 U 盘在 udev 模式下仍可能启动一次服务，但会被 strict 识别拒绝，静默退出，
 不响铃、不访问 NAS。
@@ -91,6 +97,8 @@ NAS PhotoSync 不依赖读卡器型号，而是根据卡内内容判断是否为
 - 混合 JPG + NEF/CR3 等 RAW 已实测可上传；
 - 只有 RAW 的真实卡片仍在等待实机验收；
 - 严格识别遇到 RAW EXIF 不可读时，会用文件头校验后降级为 `balanced`；
+- HEIF/HEIC/HIF 已支持传输级同步，不做解码或格式转换；
+- `DCIM` 内 MP4/MOV/M4V/MTS/M2TS 已支持；MTS/M2TS 时间暂按文件 mtime；
 - 当前不给 RAW/视频单独做快速通道，RAW 也走完整哈希。
 
 ---
@@ -115,7 +123,7 @@ nasphotosync inspect /media/user/SD_CARD --json --verbose
 - 挂载点；
 - 是否存在 `DCIM`；
 - 识别到的 DCF 目录；
-- JPG/RAW 数量；
+- JPG/RAW/HEIF/视频数量和侧车文件数量；
 - EXIF 的 Make / Model / DateTimeOriginal；
 - strict / balanced / manual 的接受或拒绝结果；
 - 拒绝原因；

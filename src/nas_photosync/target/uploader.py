@@ -1076,8 +1076,12 @@ class UploadEngine:
     def _resolve_photo_time(self, photo: PhotoFile, tz: str | None) -> datetime:
         """确定照片的本地拍摄时间"""
         if isinstance(photo.exif_datetime, datetime):
-            if tz and photo.exif_datetime.tzinfo is None:
-                return photo.exif_datetime.replace(tzinfo=ZoneInfo(tz))
+            if tz:
+                zone = ZoneInfo(tz)
+                if photo.exif_datetime.tzinfo is None:
+                    return photo.exif_datetime.replace(tzinfo=zone)
+                # 视频容器时间通常是 UTC；转换到配置时区后再决定月度目录
+                return photo.exif_datetime.astimezone(zone)
             return photo.exif_datetime
 
         if tz:
@@ -1118,7 +1122,9 @@ class UploadEngine:
             tz = photo_timezones.get(id(photo)) if photo_timezones else None
             photo_time = self._resolve_photo_time(photo, tz)
             taken_at = self._to_utc(photo_time, tz)
-            time_source = "exif" if photo.exif_datetime else "mtime"
+            time_source = photo.time_source or (
+                "exif" if photo.exif_datetime else "mtime"
+            )
             remote_name = rename_func(photo.filename, photo_time)
             tasks.append(
                 _UploadTask(

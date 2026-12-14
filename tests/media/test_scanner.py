@@ -69,7 +69,7 @@ class TestPhotoScanner:
         assert [item.filename for item in photos] == ["DSC_0001.CR2", "IMG_0001.JPG"]
 
     def test_scan_warns_about_unknown_files(self, tmp_path, caplog):
-        """未知扩展名文件汇总告警，辅助文件不告警"""
+        """未知扩展名文件汇总告警，视频与辅助文件按各自规则处理"""
         dcim = tmp_path / "DCIM" / "100CANON"
         dcim.mkdir(parents=True)
         (dcim / "DSC_0001.JPG").write_bytes(b"jpg")
@@ -80,10 +80,13 @@ class TestPhotoScanner:
         with caplog.at_level("WARNING"):
             photos = PhotoScanner().scan_directory(tmp_path)
 
-        assert [item.filename for item in photos] == ["DSC_0001.JPG"]
-        assert "Ignored 2 unsupported file(s)" in caplog.text
-        assert ".mov x1" in caplog.text
+        assert [item.filename for item in photos] == [
+            "CLIP_0001.MOV",
+            "DSC_0001.JPG",
+        ]
+        assert "Ignored 1 unsupported file(s)" in caplog.text
         assert ".txt x1" in caplog.text
+        assert ".mov" not in caplog.text
         assert ".dat" not in caplog.text
 
     def test_scan_raw_files_by_default(self, tmp_path):
@@ -693,3 +696,134 @@ class TestScanDirectoryError:
             "nas_photosync.media.scanner.os.scandir", side_effect=OSError("denied")
         ):
             assert scanner.scan_directory(tmp_path) == []
+
+
+class TestNewMediaFormats:
+    """HEIF 与视频扫描、时间读取和侧车统计"""
+
+    def test_scan_heif_and_video_sets_kind(self, tmp_path, caplog):
+        """HEIF/视频进入扫描列表，侧车文件单独告警"""
+        dcim = tmp_path / "DCIM" / "100NZ502"
+        dcim.mkdir(parents=True)
+        (dcim / "DSC_0001.HEIC").write_bytes(b"heic")
+        (dcim / "CLIP_0001.MP4").write_bytes(b"mp4")
+        (dcim / "CLIP_0001.LRV").write_bytes(b"lrv")
+        (dcim / "CLIP_0001.XML").write_bytes(b"xml")
+
+        with caplog.at_level("WARNING"):
+            photos = PhotoScanner().scan_directory(tmp_path)
+
+        assert [(item.filename, item.kind) for item in photos] == [
+            ("CLIP_0001.MP4", "video"),
+            ("DSC_0001.HEIC", "photo"),
+        ]
+        assert "Ignored 2 sidecar file(s)" in caplog.text
+        assert ".lrv x1" in caplog.text
+        assert ".xml x1" in caplog.text
+
+    def test_include_videos_false_skips_videos(self, tmp_path, caplog):
+        """关闭视频后视频不进入扫描列表，但记录告警"""
+        dcim = tmp_path / "DCIM" / "100NZ502"
+        dcim.mkdir(parents=True)
+        (dcim / "DSC_0001.JPG").write_bytes(b"jpg")
+        (dcim / "CLIP_0001.MP4").write_bytes(b"mp4")
+
+        with caplog.at_level("WARNING"):
+            photos = PhotoScanner(include_videos=False).scan_directory(tmp_path)
+
+        assert [item.filename for item in photos] == ["DSC_0001.JPG"]
+        assert "Ignored 1 video file(s)" in caplog.text
+
+    def test_read_exif_from_photos_heif_and_video(
+        self,
+        tmp_path,
+        make_heif,
+        make_mp4,
+    ):
+        """HEIF 读取 EXIF，视频读取容器时间并记录来源"""
+        heif_path = make_heif(tmp_path / "a.heic")
+        video_path = make_mp4(
+            tmp_path / "a.mp4",
+            datetime(2026, 12, 1, 17, 12, 30, tzinfo=UTC),
+        )
+        photos = [
+            PhotoFile(
+                path=heif_path,
+                filename=heif_path.name,
+                size=heif_path.stat().st_size,
+                modification_time=0.0,
+                kind="photo",
+            ),
+            PhotoFile(
+                path=video_path,
+                filename=video_path.name,
+                size=video_path.stat().st_size,
+                modification_time=0.0,
+                kind="video",
+            ),
+        ]
+
+        result = PhotoScanner().read_exif_from_photos(photos)
+
+        assert result[0].exif_datetime is not None
+        assert result[0].time_source == "exif"
+        assert result[1].exif_datetime is not None
+        assert result[1].time_source == "container"
+
+    def test_read_exif_datetime_uses_new_parsers(
+        self,
+        tmp_path,
+        make_heif,
+        make_mp4,
+    ):
+        """快速跳过路径对 HEIF/视频使用统一时间读取"""
+        heif_path = make_heif(tmp_path / "a.heic")
+        video_path = make_mp4(
+            tmp_path / "a.mp4",
+            datetime(2026, 12, 1, 17, 12, 30, tzinfo=UTC),
+        )
+        scanner = PhotoScanner()
+        assert scanner.read_exif_datetime(heif_path) is not None
+        assert scanner.read_exif_datetime(video_path) is not None
+
+
+class TestContainerTimeZone:
+    """视频容器 UTC 时间转换为配置时区"""
+
+    def test_local_capture_conversion(self):
+        """aware UTC 转为配置时区 naive；naive 与 None 原样返回"""
+        scanner = PhotoScanner(timezone="Asia/Shanghai")
+        aware = datetime(2026, 12, 1, 9, 12, 30, tzinfo=UTC)
+        assert scanner._local_capture(aware) == datetime(2026, 12, 1, 17, 12, 30)
+        naive = datetime(2026, 12, 1, 9, 12, 30)
+        assert scanner._local_capture(naive) == naive
+        assert scanner._local_capture(None) is None
+
+    def test_video_read_exif_datetime_uses_configured_timezone(
+        self,
+        tmp_path,
+        make_mp4,
+    ):
+        """快速跳过读取视频时间时也返回配置时区本地时间"""
+        path = make_mp4(
+            tmp_path / "a.mp4",
+            datetime(2026, 12, 1, 9, 12, 30, tzinfo=UTC),
+        )
+        scanner = PhotoScanner(timezone="Asia/Shanghai")
+        assert scanner.read_exif_datetime(path) == datetime(2026, 12, 1, 17, 12, 30)
+
+
+def test_zero_byte_sidecar_and_disabled_video_are_not_counted(tmp_path, caplog):
+    """零字节侧车/视频不计入告警统计"""
+    dcim = tmp_path / "DCIM" / "100NZ502"
+    dcim.mkdir(parents=True)
+    (dcim / "a.JPG").write_bytes(b"jpg")
+    (dcim / "a.LRV").write_bytes(b"")
+    (dcim / "a.MP4").write_bytes(b"")
+
+    with caplog.at_level("WARNING"):
+        photos = PhotoScanner(include_videos=False).scan_directory(tmp_path)
+
+    assert [item.filename for item in photos] == ["a.JPG"]
+    assert "sidecar file" not in caplog.text
+    assert "video file" not in caplog.text

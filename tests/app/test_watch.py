@@ -129,6 +129,7 @@ class TestWatchHelpers:
             card,
             policy="balanced",
             log=True,
+            include_videos=True,
         )
 
     def test_scan_candidates_invalid_mount_point(self):
@@ -208,7 +209,10 @@ class TestWatchTimeoutAndPolling:
 
         assert found == [card]
         detector.detect_camera_sd_card.assert_called_once_with(
-            card, policy="balanced", log=False
+            card,
+            policy="balanced",
+            log=False,
+            include_videos=True,
         )
         assert not [
             record

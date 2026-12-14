@@ -208,8 +208,9 @@ nasphotosync inspect --json
 nasphotosync inspect /media/user/SD_CARD --json --verbose
 ```
 
-The output reports the strict / balanced / manual verdicts and any rejection
-reasons.
+The output reports the strict / balanced / manual verdicts, rejection reasons,
+and jpg / raw / heif / video / sidecar counts. When
+`media.include_videos: false`, it also shows that videos are disabled.
 
 ---
 
@@ -335,14 +336,21 @@ makes it suitable for a daily run.
 ## 9. `audit`: ledger audit
 
 ```bash
-nasphotosync audit [--hash] [--adopt]
+nasphotosync audit [--hash] [--adopt] [--media all|photos|videos] \
+  [--since DATE] [--max-size SIZE]
 ```
 
 | Option | Description |
 |---|---|
 | none | List ledger segments and their state |
-| `--hash` | Compute SHA-256 for every photo on the NAS, checking missing files, changed content and unregistered files |
-| `--adopt` | Adopt unregistered files on the NAS (usually together with `--hash`) |
+| `--hash` | Compute SHA-256 on the NAS, checking missing files, changed content and unregistered files |
+| `--adopt` | Adopt unregistered files that pass the filters (usually with `--hash`) |
+| `--media` | `all` (default), `photos` or `videos`; `photos` includes JPG/RAW/HEIF |
+| `--since` | Only audit files modified on or after this date, for example `2026-12-01` |
+| `--max-size` | Skip files larger than this size, for example `4G` or `512M` |
+
+Filters are applied as early as possible on the target so large videos are not
+hashed unnecessarily. `--adopt` only adopts files that pass the filters.
 
 Examples:
 
@@ -350,6 +358,8 @@ Examples:
 nasphotosync audit
 nasphotosync audit --hash
 nasphotosync audit --hash --adopt
+nasphotosync audit --hash --media videos --max-size 4G
+nasphotosync audit --hash --media photos --since 2026-12-01
 ```
 
 ---

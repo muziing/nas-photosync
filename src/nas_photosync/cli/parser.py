@@ -222,6 +222,20 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help=tr("Adopt unregistered files on the NAS"),
     )
+    audit_parser.add_argument(
+        "--media",
+        choices=("all", "photos", "videos"),
+        default="all",
+        help=tr("Limit the audit to photos, videos, or all media"),
+    )
+    audit_parser.add_argument(
+        "--since",
+        help=tr("Only audit files modified on or after this date"),
+    )
+    audit_parser.add_argument(
+        "--max-size",
+        help=tr("Skip files larger than this size, for example 4G"),
+    )
     audit_parser.set_defaults(func=cmd_audit)
 
     restore_parser = subparsers.add_parser(

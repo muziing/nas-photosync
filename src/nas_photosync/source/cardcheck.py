@@ -6,8 +6,8 @@
 
 1. 挂载点根目录存在 ``DCIM``；
 2. ``DCIM`` 下存在 DCF 目录（3 位数字 + 5 位字符）；
-3. DCF 目录中存在 JPG/RAW 媒体文件；
-4. 严格模式要求媒体文件具备可读的相机 EXIF（Make/Model/DateTimeOriginal）。
+3. DCF 目录中存在 JPG/RAW/HEIF 或 DCIM 内视频文件；
+4. 严格模式要求完整相机 EXIF，或 HEIF/视频具备有效文件头。
 
 识别策略：
 
@@ -27,12 +27,16 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from nas_photosync.media import heif, video_meta
 from nas_photosync.media.exif import ExifInfo, read_exif_info
 from nas_photosync.media.formats import (
     AUXILIARY_EXTENSIONS,
+    HEIF_EXTENSIONS,
     JPG_EXTENSIONS,
     MEDIA_EXTENSIONS,
     RAW_EXTENSIONS,
+    SIDECAR_EXTENSIONS,
+    VIDEO_EXTENSIONS,
 )
 from nas_photosync.media.paths import find_casefold_child
 
@@ -61,7 +65,7 @@ _RAW_HEADER_SIGNATURES = (
 # 简单缓存，避免 watch 每秒重复识别同一张卡
 _CACHE_MAX_ENTRIES = 64
 _CACHE_TTL_SECONDS = 2.0
-_VERDICT_CACHE: dict[tuple[str, str, int, int], tuple[float, CardVerdict]] = {}
+_VERDICT_CACHE: dict[tuple[str, str, bool, int, int], tuple[float, CardVerdict]] = {}
 
 
 @dataclass(frozen=True)
@@ -76,9 +80,12 @@ class CardVerdict:
         has_dcim: 是否存在 ``DCIM``
         dcf_dirs: 识别到的 DCF 子目录名称
         samples: 用于 EXIF 检查的样本文件
-        media_total: DCF 目录中的 JPG/RAW 文件总数
+        media_total: 启用的媒体文件总数（照片 + 视频）
         jpg_count: JPG 文件数量
         raw_count: RAW 文件数量
+        heif_count: HEIF/HEIC/HIF 文件数量
+        video_count: 视频文件数量；即使视频被配置关闭也会统计
+        sidecar_count: 侧车文件数量；不参与识别，仅供诊断
         exif: 样本中读取到的 EXIF 摘要
         raw_fallback: 是否因为 RAW EXIF 不可读而降级
     """
@@ -93,6 +100,9 @@ class CardVerdict:
     media_total: int = 0
     jpg_count: int = 0
     raw_count: int = 0
+    heif_count: int = 0
+    video_count: int = 0
+    sidecar_count: int = 0
     exif: ExifInfo | None = None
     raw_fallback: bool = False
 
@@ -187,6 +197,80 @@ def _collect_media(
     return raw_samples, jpg_samples, jpg_count, raw_count
 
 
+def _collect_extra_media(
+    dcf_dirs: list[Path],
+    sample_limit: int = 3,
+) -> tuple[list[Path], list[Path], int, int]:
+    """
+    收集 DCF 目录中的 HEIF 与视频文件
+
+    与 :func:`_collect_media` 分开实现，保持 JPG/RAW 计数逻辑简单，并让
+    视频在配置关闭时仍能被诊断统计。
+
+    Args:
+        dcf_dirs: DCF 目录列表
+        sample_limit: 每类样本最多保留数量
+
+    Returns:
+        ``(heif_samples, video_samples, heif_count, video_count)``
+    """
+    heif_samples: list[Path] = []
+    video_samples: list[Path] = []
+    heif_count = 0
+    video_count = 0
+
+    for dcf_dir in dcf_dirs:
+        try:
+            with os.scandir(dcf_dir) as entries:
+                for entry in entries:
+                    try:
+                        if not entry.is_file(follow_symlinks=False):
+                            continue
+                    except OSError:
+                        continue
+                    ext = os.path.splitext(entry.name)[1].lower()
+                    if ext in HEIF_EXTENSIONS:
+                        heif_count += 1
+                        if len(heif_samples) < sample_limit:
+                            heif_samples.append(Path(entry.path))
+                    elif ext in VIDEO_EXTENSIONS:
+                        video_count += 1
+                        if len(video_samples) < sample_limit:
+                            video_samples.append(Path(entry.path))
+        except OSError as exc:
+            logger.debug("Cannot read DCF directory %s: %s", dcf_dir, exc)
+
+    return heif_samples, video_samples, heif_count, video_count
+
+
+def _count_sidecars(dcf_dirs: list[Path]) -> int:
+    """
+    统计 DCF 目录中的侧车文件数量
+
+    Args:
+        dcf_dirs: DCF 目录列表
+
+    Returns:
+        侧车文件数量；读取失败时跳过
+    """
+    count = 0
+    for dcf_dir in dcf_dirs:
+        try:
+            with os.scandir(dcf_dir) as entries:
+                for entry in entries:
+                    try:
+                        if not entry.is_file(follow_symlinks=False):
+                            continue
+                    except OSError:
+                        continue
+                    ext = os.path.splitext(entry.name)[1].lower()
+                    if ext in SIDECAR_EXTENSIONS:
+                        count += 1
+        except OSError:
+            continue
+    return count
+
+
 def _has_unknown_files(dcf_dirs: list[Path]) -> bool:
     """
     判断 DCF 目录中是否存在既不是媒体也不是相机辅助文件的文件
@@ -223,8 +307,13 @@ def _valid_media_header(path: Path, ext: str) -> bool:
         ext: 小写扩展名
 
     Returns:
-        是否为可识别的 JPG/RAW 文件头
+        是否为可识别的 JPG/RAW/HEIF/视频文件头
     """
+    if ext in HEIF_EXTENSIONS:
+        return heif.is_heif_header(path)
+    if ext in VIDEO_EXTENSIONS:
+        return video_meta.is_video_header(path, ext)
+
     try:
         with open(path, "rb") as handle:
             head = handle.read(32)
@@ -245,7 +334,8 @@ def _cache_key(
     mount_point: Path,
     policy: str,
     dcim: Path | None,
-) -> tuple[str, str, int, int] | None:
+    include_videos: bool = True,
+) -> tuple[str, str, bool, int, int] | None:
     """
     构造识别缓存键
 
@@ -253,6 +343,7 @@ def _cache_key(
         mount_point: 挂载点
         policy: 识别策略
         dcim: DCIM 目录；不存在时使用挂载点本身
+        include_videos: 视频是否参与识别；影响最终判定，必须进入缓存键
 
     Returns:
         缓存键；无法读取 stat 时返回 ``None``
@@ -262,10 +353,13 @@ def _cache_key(
         stat = target.stat()
     except OSError:
         return None
-    return str(mount_point), policy, stat.st_mtime_ns, stat.st_ino
+    return str(mount_point), policy, include_videos, stat.st_mtime_ns, stat.st_ino
 
 
-def _store_cache(key: tuple[str, str, int, int] | None, verdict: CardVerdict) -> None:
+def _store_cache(
+    key: tuple[str, str, bool, int, int] | None,
+    verdict: CardVerdict,
+) -> None:
     """写入识别缓存，超过上限时整体清空"""
     if key is None:
         return
@@ -280,6 +374,7 @@ def inspect_card(
     policy: str = POLICY_BALANCED,
     sample_limit: int = 3,
     use_cache: bool = True,
+    include_videos: bool = True,
 ) -> CardVerdict:
     """
     检查挂载点是否为相机卡
@@ -287,8 +382,9 @@ def inspect_card(
     Args:
         mount_point: 挂载点路径
         policy: ``strict`` / ``balanced`` / ``manual``
-        sample_limit: EXIF 样本数量上限
+        sample_limit: 每类媒体样本数量上限
         use_cache: 是否使用短期缓存
+        include_videos: 视频是否作为媒体证据参与识别
 
     Returns:
         :class:`CardVerdict` 识别结果
@@ -313,7 +409,7 @@ def inspect_card(
             mount_point=mount_point,
         )
 
-    key = _cache_key(mount_point, policy, dcim)
+    key = _cache_key(mount_point, policy, dcim, include_videos)
     if use_cache and key is not None:
         cached = _VERDICT_CACHE.get(key)
         if cached is not None:
@@ -337,20 +433,39 @@ def inspect_card(
         dcf_dirs,
         sample_limit=sample_limit,
     )
-    samples = tuple((raw_samples + jpg_samples)[:sample_limit])
+    heif_samples, video_samples, heif_count, video_count = _collect_extra_media(
+        dcf_dirs,
+        sample_limit=sample_limit,
+    )
+    photo_samples = raw_samples + jpg_samples + heif_samples
+    video_samples_enabled = video_samples if include_videos else []
+    samples = tuple(photo_samples + video_samples_enabled)
+    media_total = jpg_count + raw_count + heif_count
+    if include_videos:
+        media_total += video_count
+    sidecar_count = _count_sidecars(dcf_dirs)
+    dcf_names = tuple(item.name for item in dcf_dirs)
 
     if not samples:
         if policy == POLICY_MANUAL or (
             policy == POLICY_BALANCED and dcf_dirs and not _has_unknown_files(dcf_dirs)
         ):
+            reason = (
+                "videos_disabled"
+                if video_count > 0 and not include_videos
+                else "empty_dcf_card"
+            )
             verdict = CardVerdict(
                 is_camera=True,
                 policy=policy,
-                reason="empty_dcf_card",
+                reason=reason,
                 mount_point=mount_point,
                 has_dcim=True,
-                dcf_dirs=tuple(item.name for item in dcf_dirs),
+                dcf_dirs=dcf_names,
                 media_total=0,
+                heif_count=heif_count,
+                video_count=video_count,
+                sidecar_count=sidecar_count,
             )
         else:
             verdict = CardVerdict(
@@ -359,14 +474,22 @@ def inspect_card(
                 reason="no_media",
                 mount_point=mount_point,
                 has_dcim=True,
-                dcf_dirs=tuple(item.name for item in dcf_dirs),
+                dcf_dirs=dcf_names,
+                heif_count=heif_count,
+                video_count=video_count,
+                sidecar_count=sidecar_count,
             )
         _store_cache(key, verdict)
         return verdict
 
     exif: ExifInfo | None = None
-    for sample in samples:
-        info = read_exif_info(sample)
+    for sample in photo_samples:
+        ext = os.path.splitext(sample.name)[1].lower()
+        info = (
+            heif.read_heif_info(sample)
+            if ext in HEIF_EXTENSIONS
+            else read_exif_info(sample)
+        )
         if info is not None and info.complete:
             exif = info
             break
@@ -380,11 +503,14 @@ def inspect_card(
             reason="dcf_media",
             mount_point=mount_point,
             has_dcim=True,
-            dcf_dirs=tuple(item.name for item in dcf_dirs),
+            dcf_dirs=dcf_names,
             samples=samples,
-            media_total=jpg_count + raw_count,
+            media_total=media_total,
             jpg_count=jpg_count,
             raw_count=raw_count,
+            heif_count=heif_count,
+            video_count=video_count,
+            sidecar_count=sidecar_count,
             exif=exif,
         )
         _store_cache(key, verdict)
@@ -397,11 +523,48 @@ def inspect_card(
             reason="dcf_jpg_raw_exif",
             mount_point=mount_point,
             has_dcim=True,
-            dcf_dirs=tuple(item.name for item in dcf_dirs),
+            dcf_dirs=dcf_names,
             samples=samples,
-            media_total=jpg_count + raw_count,
+            media_total=media_total,
             jpg_count=jpg_count,
             raw_count=raw_count,
+            heif_count=heif_count,
+            video_count=video_count,
+            sidecar_count=sidecar_count,
+            exif=exif,
+        )
+        _store_cache(key, verdict)
+        return verdict
+
+    # HEIF/视频没有可读 EXIF 时，用文件头作为 strict 的来源证据。
+    heif_header_valid = any(
+        _valid_media_header(sample, os.path.splitext(sample.name)[1].lower())
+        for sample in heif_samples
+    )
+    video_header_valid = include_videos and any(
+        _valid_media_header(sample, os.path.splitext(sample.name)[1].lower())
+        for sample in video_samples
+    )
+    header_reason = ""
+    if heif_header_valid:
+        header_reason = "dcf_heif_header"
+    elif video_header_valid:
+        header_reason = "dcf_video_header"
+    if header_reason:
+        verdict = CardVerdict(
+            is_camera=True,
+            policy=policy,
+            reason=header_reason,
+            mount_point=mount_point,
+            has_dcim=True,
+            dcf_dirs=dcf_names,
+            samples=samples,
+            media_total=media_total,
+            jpg_count=jpg_count,
+            raw_count=raw_count,
+            heif_count=heif_count,
+            video_count=video_count,
+            sidecar_count=sidecar_count,
             exif=exif,
         )
         _store_cache(key, verdict)
@@ -424,11 +587,14 @@ def inspect_card(
             reason="raw_exif_fallback",
             mount_point=mount_point,
             has_dcim=True,
-            dcf_dirs=tuple(item.name for item in dcf_dirs),
+            dcf_dirs=dcf_names,
             samples=samples,
-            media_total=jpg_count + raw_count,
+            media_total=media_total,
             jpg_count=jpg_count,
             raw_count=raw_count,
+            heif_count=heif_count,
+            video_count=video_count,
+            sidecar_count=sidecar_count,
             exif=exif,
             raw_fallback=True,
         )
@@ -441,26 +607,39 @@ def inspect_card(
         reason="strict_exif_missing",
         mount_point=mount_point,
         has_dcim=True,
-        dcf_dirs=tuple(item.name for item in dcf_dirs),
+        dcf_dirs=dcf_names,
         samples=samples,
-        media_total=jpg_count + raw_count,
+        media_total=media_total,
         jpg_count=jpg_count,
         raw_count=raw_count,
+        heif_count=heif_count,
+        video_count=video_count,
+        sidecar_count=sidecar_count,
         exif=exif,
     )
     _store_cache(key, verdict)
     return verdict
 
 
-def is_camera_card(mount_point: Path, *, policy: str = POLICY_BALANCED) -> bool:
+def is_camera_card(
+    mount_point: Path,
+    *,
+    policy: str = POLICY_BALANCED,
+    include_videos: bool = True,
+) -> bool:
     """
     判断挂载点是否为相机卡
 
     Args:
         mount_point: 挂载点路径
         policy: 识别策略
+        include_videos: 视频是否参与识别
 
     Returns:
         是否为相机卡
     """
-    return inspect_card(mount_point, policy=policy).is_camera
+    return inspect_card(
+        mount_point,
+        policy=policy,
+        include_videos=include_videos,
+    ).is_camera

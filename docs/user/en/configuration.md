@@ -225,6 +225,8 @@ If the result is not positive, the sync fails before copying.
 ## 8. Other groups
 
 - `photos.layout`: `flat` or `monthly`;
+- `media.include_videos`: whether to scan and detect videos inside `DCIM`
+  (default `true`; HEIF is always treated as a photo);
 - `fast_skip`: `known`, `verify_sample`, `full_hash_interval_days`;
 - `audit`: `hash_mode`, `nice`, `ionice_class`;
 - `logging`: `level`, `file`, `max_size_mb`, `backup_count`;

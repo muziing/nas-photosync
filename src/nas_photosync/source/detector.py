@@ -39,6 +39,7 @@ class SDCardDetector:
         *,
         policy: str = POLICY_BALANCED,
         log: bool = True,
+        include_videos: bool = True,
     ) -> bool:
         """
         检测挂载点是否为相机SD卡
@@ -47,14 +48,15 @@ class SDCardDetector:
 
         1. 挂载点存在；
         2. 根目录存在 ``DCIM``；
-        3. ``DCIM`` 下存在 DCF 子目录和 JPG/RAW 媒体文件；
-        4. ``strict`` 模式还要求媒体文件具备完整相机 EXIF。
+        3. ``DCIM`` 下存在 DCF 子目录和 JPG/RAW/HEIF 或视频媒体文件；
+        4. ``strict`` 模式还要求完整相机 EXIF，或有效的 HEIF/视频文件头。
 
         Args:
             mount_point: 挂载点路径
             policy: 识别策略（strict/balanced/manual）
             log: 命中时是否以 INFO 记录。轮询场景（例如等待卡移除）每秒调用
                 一次，应传 ``False`` 降为 DEBUG，避免日志刷屏
+            include_videos: 视频是否参与识别
 
         Returns:
             是否为相机SD卡
@@ -62,6 +64,7 @@ class SDCardDetector:
         verdict: CardVerdict = inspect_card(
             mount_point,
             policy=policy,
+            include_videos=include_videos,
         )
         if verdict.is_camera:
             if log:
@@ -83,7 +86,11 @@ class SDCardDetector:
         return verdict.is_camera
 
     def inspect(
-        self, mount_point: Path, *, policy: str = POLICY_BALANCED
+        self,
+        mount_point: Path,
+        *,
+        policy: str = POLICY_BALANCED,
+        include_videos: bool = True,
     ) -> CardVerdict:
         """
         返回完整识别结果，供诊断命令使用
@@ -91,11 +98,16 @@ class SDCardDetector:
         Args:
             mount_point: 挂载点路径
             policy: 识别策略
+            include_videos: 视频是否参与识别
 
         Returns:
             :class:`CardVerdict` 识别结果
         """
-        return inspect_card(mount_point, policy=policy)
+        return inspect_card(
+            mount_point,
+            policy=policy,
+            include_videos=include_videos,
+        )
 
     def mount_sd_card(self, device: str, mount_point: Path) -> bool:
         """

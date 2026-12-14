@@ -14,6 +14,14 @@ from typing import Any
 
 HASH_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 
+# 账本 media kind：旧事件没有该字段时按 photo 处理
+KIND_PHOTO = "photo"
+KIND_VIDEO = "video"
+VALID_KINDS = frozenset({KIND_PHOTO, KIND_VIDEO})
+
+# 允许的时间来源；container 表示 MP4/MOV 等容器的创建时间
+VALID_TIME_SOURCES = frozenset({"exif", "container", "mtime"})
+
 
 def utc_now_iso() -> str:
     """当前 UTC 时间的 ISO8601 字符串"""
@@ -61,7 +69,8 @@ class LedgerEvent:
         exif_time: 原始 EXIF 本地时间（naive ISO）
         tz: 解析出的 IANA 时区
         taken_at: 归一化后的 UTC 时间
-        time_source: ``exif`` 或 ``mtime``
+        time_source: ``exif`` / ``container`` / ``mtime``
+        kind: ``photo`` 或 ``video``；缺省时旧事件按 ``photo`` 读取
         note: 备注
         v: schema 版本
         algo: 哈希算法，当前只允许 ``sha256``
@@ -79,6 +88,7 @@ class LedgerEvent:
     tz: str | None = None
     taken_at: str | None = None
     time_source: str | None = None
+    kind: str | None = None
     note: str | None = None
     v: int = 1
     algo: str = "sha256"
@@ -101,6 +111,9 @@ class LedgerEvent:
             raise ValueError("ts must not be empty")
         _parse_iso(self.ts, "ts")
 
+        if self.kind is not None and self.kind not in VALID_KINDS:
+            raise ValueError(f"Unknown media kind: {self.kind}")
+
         if self.event in {EVENT_UPLOADED, EVENT_ADOPTED}:
             if not self.name:
                 raise ValueError(f"{self.event} event must include name")
@@ -108,9 +121,10 @@ class LedgerEvent:
                 raise ValueError(f"{self.event} event must include tz")
             if not self.taken_at:
                 raise ValueError(f"{self.event} event must include taken_at")
-            if self.time_source not in {"exif", "mtime"}:
+            if self.time_source not in VALID_TIME_SOURCES:
                 raise ValueError(
-                    f"{self.event} event time_source must be exif or mtime"
+                    f"{self.event} event time_source must be one of "
+                    f"{sorted(VALID_TIME_SOURCES)}"
                 )
 
         if self.taken_at:
@@ -120,6 +134,11 @@ class LedgerEvent:
     def state(self) -> str:
         """事件对应的状态"""
         return STATE_FORGOTTEN if self.event == EVENT_FORGOTTEN else STATE_PROCESSED
+
+    @property
+    def media_kind(self) -> str:
+        """媒体类型；旧事件缺省为 ``photo``"""
+        return self.kind or KIND_PHOTO
 
     def to_dict(self) -> dict[str, Any]:
         """转换为可序列化字典（省略空字段）"""
@@ -140,6 +159,7 @@ class LedgerEvent:
             "tz": self.tz,
             "taken_at": self.taken_at,
             "time_source": self.time_source,
+            "kind": self.kind,
             "note": self.note,
         }
         for key, value in optional.items():
@@ -171,6 +191,7 @@ class LedgerEvent:
             tz=data.get("tz"),
             taken_at=data.get("taken_at"),
             time_source=data.get("time_source"),
+            kind=data.get("kind"),
             note=data.get("note"),
             v=int(data.get("v", 1)),
             algo=str(data.get("algo", "sha256")),

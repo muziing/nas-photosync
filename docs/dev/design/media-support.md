@@ -1,8 +1,8 @@
 # 媒体格式与识别范围
 
 > 文档类型：媒体支持设计
-> 状态：草案（方案已确认，HEIF/视频尚未实现）
-> 最后更新：2026-12-13
+> 状态：已实现（代码与单元测试；HEIF/视频实机待验收）
+> 最后更新：2026-12-14
 > 读者：维护者、贡献者、需要判断某张卡是否会被识别的用户
 >
 > 相关文档：
@@ -15,14 +15,17 @@
 
 ## 1. 范围
 
-本工具只处理**相机卡上的媒体文件**，并把原始文件上传到 NAS：
+本工具处理**相机卡上的媒体文件**，并把原始文件上传到 NAS：
 
-- 照片：JPG/JPEG/JPE、常见 RAW、HEIF/HEIC（传输级支持）；
-- 视频：常见消费级 MP4/MOV/M4V/MTS/M2TS；
+- 照片：JPG/JPEG/JPE、常见 RAW、HEIF/HEIC/HIF（传输级支持）；
+- 视频：`DCIM` 内的 MP4/MOV/M4V/MTS/M2TS；
 - 不处理：手机/PTP/MTP、专业电影格式、HEIF 解码/转换、RAW 处理。
 
 「传输级支持」的意思是：识别、哈希、上传、记账、审计；不做解码、缩略图、
 HDR 色调映射、格式转换。
+
+视频是否参与扫描和识别由 `media.include_videos` 控制，默认 `true`；关闭后
+`DCIM` 内视频既不扫描，也不作为卡识别证据。
 
 ---
 
@@ -36,7 +39,7 @@ HDR 色调映射、格式转换。
 
 ### 2.2 RAW
 
-当前支持的扩展名见 `src/nas_photosync/media/formats.py`，包括 NEF/NRW、CR2/CR3、
+当前支持的扩展名见 `src/nas_photosync/core/media.py`，包括 NEF/NRW、CR2/CR3、
 ARW/SRF/SR2、ORF、RW2、RAF、PEF、DNG、SRW、X3F、3FR、FFF、IIQ、MRW、RWL、
 ERF、MEF、MOS、KDC、DCR、BAY 等。
 
@@ -71,35 +74,36 @@ HLG 后会生效。实际文件名以机身写卡结果为准（可能是 `.HIF`
 
 #### 决策：传输级支持
 
-不把 HEIF 放进 `JPG_EXTENSIONS`，而是新增独立集合：
+不把 HEIF 放进 `JPG_EXTENSIONS`，而是使用独立集合：
 
 ```python
 HEIF_EXTENSIONS = frozenset({".hif", ".heic", ".heif"})
-MEDIA_EXTENSIONS = JPG_EXTENSIONS | RAW_EXTENSIONS | HEIF_EXTENSIONS
+PHOTO_EXTENSIONS = JPG_EXTENSIONS | RAW_EXTENSIONS | HEIF_EXTENSIONS
 ```
 
 行为：
 
 - 扫描、哈希、上传、账本与 JPG/RAW 相同；
-- 账本 `kind` 仍为 `photo`；
-- 时间优先 `exiftool`（可选外部命令），不能读取时回退 mtime，并记录
-  `time_source=mtime`；
+- 账本 `kind` 为 `photo`；
+- 时间优先解析 HEIF `meta/iinf/iloc` 中的 Exif item；不能读取时回退 mtime，
+  并记录 `time_source=mtime`；
 - 不做解码、缩略图、HDR 色调映射、HEIF 序列/深度图处理；
 - 不做 HEIF → JPG 转换。
 
 #### 卡片识别影响
 
 - HEIF-only 卡不能依赖 `exifread` 读取 Make/Model/DateTimeOriginal；
-- 需要增加文件头校验：`ftyp` 品牌（如 `heic`、`heix`、`mif1` 等）；
-- strict 策略下，HEIF-only 卡可以按「DCIM/DCF 结构 + HEIF 文件头」接受，
-  不强制 EXIF；
+- 增加 `ftyp` 品牌校验：`heic`、`heix`、`hevc`、`hevx`、`heim`、`heis`、
+  `mif1`、`msf1` 等；排除 Canon CR3 的 `crx `；
+- strict 策略下，HEIF-only 卡可以按「DCIM/DCF 结构 + 有效 HEIF 文件头」
+  接受，不强制 EXIF；
 - `inspect` 输出 `heif_count`，并在无法读取 EXIF 时说明原因。
 
 ---
 
 ## 3. 视频
 
-### 3.1 计划支持的格式
+### 3.1 支持范围
 
 默认支持：
 
@@ -109,58 +113,60 @@ MEDIA_EXTENSIONS = JPG_EXTENSIONS | RAW_EXTENSIONS | HEIF_EXTENSIONS
 - `.mts`
 - `.m2ts`
 
-可通过配置扩展；不默认支持 `.avi`、`.mkv`、`.mxf`、`.crm`、`.braw`、`.r3d`
-等专业/非相机常见格式。
-
-### 3.2 卡片目录
-
-除了 `DCIM`，视频可能位于：
+只扫描 `DCIM` 内的视频。以下目录**当前不支持**，留作后续独立评估：
 
 - `PRIVATE/M4ROOT/CLIP`（Sony XAVC）
-- `PRIVATE/AVCHD/BDMV/STREAM`（AVCHD）
-- `MP_ROOT`（较老机型）
+- `PRIVATE/AVCHD/BDMV/STREAM`
+- `MP_ROOT`
 
-需要排除厂商系统目录：
+不默认支持 `.avi`、`.mkv`、`.mxf`、`.crm`、`.braw`、`.r3d` 等专业/非相机
+常见格式。扩展名集合固定在代码中，不提供用户配置。
 
-- `AVF_INFO`
-- `FFDB`
-- `CANONMSC`
-- `MISC`
+### 3.2 文件头
+
+- MP4/MOV/M4V：ISO BMFF `ftyp` 品牌；
+- MTS/M2TS：188/192 字节 MPEG-TS 同步字节；
+- 文件头无效时不作为 strict 证据，也不应由扫描器上传。
 
 ### 3.3 时间来源
 
-待定，候选顺序：
+实现顺序：
 
-1. `ffprobe` 的 `format_tags=creation_time`（通常为 UTC）；
-2. `exiftool` 的 `MediaCreateDate`/`CreateDate`；
-3. 文件名模式；
-4. 文件 mtime。
+1. MP4/MOV/M4V 解析 `moov/mvhd` 的 creation time（UTC）；
+2. 将 UTC 时间转换到配置时区，得到与照片一致的本地 naive 时间；
+3. 解析失败、时间戳为 0 或 MTS/M2TS 时回退文件 mtime。
 
-实现前先确定顺序和时区处理；账本 `time_source` 预留 `ffprobe`/`exiftool`/`mtime`
-等值。视频功能可以先按 mtime 落地，后续替换时间来源，不影响卡识别/上传/账本。
+账本 `time_source`：
+
+- `container`：MP4/MOV/M4V 容器创建时间；
+- `mtime`：文件修改时间；
+- `exif`：照片 EXIF 时间（HEIF 内嵌 EXIF 也记 `exif`）。
 
 ### 3.4 大文件
 
-- 上传超时已改为按文件大小动态计算，配置与公式见
+- 上传超时按文件大小动态计算，配置与公式见
   [`upload-safety-design.md`](upload-safety-design.md) 第 6 节；
-- 本地缓存需要 `cache_min_free_gb` 和单文件上限；超过阈值时直接上传或明确失败；
-- 传输阶段已有耗时/吞吐日志；实时进度仍待后续评估；
-- `audit --hash` 需要 `--media photos|videos`、`--since`、`--max-size` 等过滤，
+- 当单个候选文件超过本地缓存有效上限时，本次同步自动改为直传并记录原因；
+- 不做实时进度、转码、代理或缩略图；
+- `audit --hash` 支持 `--media photos|videos`、`--since`、`--max-size`，
   避免每周把大视频全部读一遍。
 
 ### 3.5 账本
 
-- 新增可选 `kind: video`；旧事件默认 `photo`；
-- `time_source` 增加视频来源值；多机需要一起升级，避免旧版本拒绝新值；
+- 新增可选 `kind: photo | video`；旧事件缺省按 `photo` 读取；
+- `time_source` 增加 `container`；
 - `name` 使用相对路径（月度目录后为 `2026/03/...MP4`）；
-- 视频与照片共用 SHA-256 身份、去重、`restore/ignore/audit` 语义。
+- 视频与照片共用 SHA-256 身份、去重、`restore/ignore/audit` 语义；
+- 多机部署需要一起升级，旧版本会拒绝 `time_source=container`。
 
 ---
 
 ## 4. 未知文件与辅助文件
 
-- 卡上可能存在 XML、THM、LRV、IDX、DAT、BIN 等辅助文件；
-- 默认不复制辅助文件，但必须在 `inspect`/`sync` 输出中统计并告警，不能静默丢弃；
+- 卡上可能存在 XML、THM、LRV、IDX、CPI、DAT、BIN 等辅助/侧车文件；
+- 默认不复制侧车文件，但 `inspect` 会统计数量，`sync` 会汇总告警，不能静默
+  丢弃；
+- 侧车文件同时视为辅助文件，只有侧车文件的 DCF 目录仍按空相机卡处理；
 - 如果用户需要侧车文件，未来可加 `include_sidecars` 配置，默认关闭；
 - 普通 U 盘/非相机目录继续拒绝，不触发 NAS 访问、响铃或通知。
 
@@ -173,6 +179,7 @@ MEDIA_EXTENSIONS = JPG_EXTENSIONS | RAW_EXTENSIONS | HEIF_EXTENSIONS
 | HEIF 解码/缩略图/HDR 色调映射 | 超出拷卡+账本范围；交给相册/编辑器 |
 | HEIF 序列/深度图/多图容器 | 相机静帧通常单图；不做复杂容器解析 |
 | RAW 解码/预览/转换 | 只保存原始文件 |
+| Sony XAVC/AVCHD/MP_ROOT 目录 | 当前范围只到 DCIM；后续独立评估 |
 | 专业视频格式（MXF/CRM/ProRes RAW/BRAW/R3D） | 专业 DIT 场景；交给 ingesto/offloadmaster 等 |
 | PTP/MTP 直连相机/手机 | 只支持块设备/读卡器 |
 | 视频转码/代理/缩略图 | 交给后期工具 |
@@ -183,26 +190,34 @@ MEDIA_EXTENSIONS = JPG_EXTENSIONS | RAW_EXTENSIONS | HEIF_EXTENSIONS
 
 ### HEIF
 
-- [ ] `inspect` 能识别 HEIF-only 卡并输出原因；
-- [ ] 混合 JPG/RAW/HEIF 卡能扫描、哈希、上传、记账；
-- [ ] `.hif`/`.heic`/`.heif` 大小写不敏感；
-- [ ] `exiftool` 可用时读取时间；不可用时回退 mtime 并记录来源；
-- [ ] 月度目录按时间归入正确月份；
-- [ ] 重复插卡不重传；删片不重传。
+- [x] `inspect` 能识别 HEIF-only 卡并输出原因；
+- [x] 混合 JPG/RAW/HEIF 卡能扫描、哈希、上传、记账；
+- [x] `.hif`/`.heic`/`.heif` 大小写不敏感；
+- [x] 内置解析 HEIF EXIF；不可用时回退 mtime 并记录来源；
+- [x] 月度目录按时间归入正确月份；
+- [x] 重复插卡不重传；删片不重传。
 
 ### 视频
 
-- [ ] 纯视频卡（DCIM 与 Sony `PRIVATE`）能识别；
-- [ ] MP4/MOV/MTS/M2TS 能上传、哈希、记账；
-- [ ] 大文件不因 300 秒超时失败；
-- [ ] `audit --hash --media videos` 可单独运行；
-- [ ] 删除视频后不重传；`restore` 可显式恢复。
+- [x] `DCIM` 内纯视频卡与混合卡能识别；
+- [x] MP4/MOV/MTS/M2TS 能扫描、哈希、上传、记账；
+- [x] 大文件不因 300 秒超时失败；
+- [x] 缓存不足时自动直传；
+- [x] `audit --hash --media videos` 可单独运行；
+- [x] 删除视频后不重传；`restore` 可显式恢复。
+
+> 上述勾选表示代码与自动化测试已覆盖；HEIF/视频的真实相机卡仍需要补实机
+> 验收，步骤沿用现有平台测试计划。
 
 ---
 
 ## 7. 相关实现位置
 
-- 扩展名常量：`src/nas_photosync/media/formats.py`
+- 扩展名常量：`src/nas_photosync/core/media.py`（`media/formats.py` 兼容导出）
+- BMFF 盒子解析：`src/nas_photosync/media/bmff.py`
+- HEIF 元数据：`src/nas_photosync/media/heif.py`
+- 视频容器时间：`src/nas_photosync/media/video_meta.py`
+- 统一时间分发：`src/nas_photosync/media/metadata.py`
 - 扫描：`src/nas_photosync/media/scanner.py`
 - 卡识别：`src/nas_photosync/source/cardcheck.py`
 - 账本事件：`src/nas_photosync/core/events.py`

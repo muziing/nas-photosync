@@ -49,3 +49,143 @@ def reset_i18n(monkeypatch: pytest.MonkeyPatch) -> None:
     app_i18n.activate("zh-Hans")
     yield
     i18n.reset()
+
+
+# ----------------------------------------------------------------------
+# 媒体容器测试夹具
+# ----------------------------------------------------------------------
+
+
+def _bmff_box(box_type: bytes, payload: bytes) -> bytes:
+    """构造一个最小 ISO BMFF 盒子"""
+    return (8 + len(payload)).to_bytes(4, "big") + box_type + payload
+
+
+def _heif_exif_item(text: str = "2026:12:01 17:12:30") -> bytes:
+    """构造只含 DateTimeOriginal 的最小 TIFF/Exif item 负载"""
+    import struct
+
+    value = text.encode() + b"\x00"
+    # TIFF 头 8 字节；IFD0 含 ExifIFD 指针；Exif IFD 含 DateTimeOriginal
+    ifd0 = (
+        struct.pack("<H", 1)
+        + struct.pack("<HHI", 0x8769, 4, 1)
+        + struct.pack("<I", 26)
+        + struct.pack("<I", 0)
+    )
+    exif_ifd = (
+        struct.pack("<H", 1)
+        + struct.pack("<HHI", 0x9003, 2, len(value))
+        + struct.pack("<I", 44)
+        + struct.pack("<I", 0)
+    )
+    tiff = b"II*\x00" + struct.pack("<I", 8) + ifd0 + exif_ifd + value
+    return struct.pack(">I", 0) + tiff
+
+
+def _heif_bytes(brand: bytes = b"heic") -> bytes:
+    """构造一个带 Exif item 的最小 HEIF 文件"""
+    import struct
+
+    exif_item = _heif_exif_item()
+    ftyp = _bmff_box(b"ftyp", brand + struct.pack(">I", 0) + b"mif1")
+    infe = _bmff_box(
+        b"infe",
+        b"\x02\x00\x00\x00"
+        + struct.pack(">H", 1)
+        + struct.pack(">H", 0)
+        + b"Exif"
+        + b"\x00",
+    )
+    iinf = _bmff_box(
+        b"iinf",
+        b"\x00\x00\x00\x00" + struct.pack(">H", 1) + infe,
+    )
+
+    def iloc(offset: int, length: int) -> bytes:
+        """构造 iloc：offset_size=4、length_size=4、construction=0"""
+        return _bmff_box(
+            b"iloc",
+            b"\x00\x00\x00\x00"
+            + bytes([0x44, 0x00])
+            + struct.pack(">H", 1)
+            + struct.pack(">H", 1)
+            + struct.pack(">H", 0)
+            + struct.pack(">H", 1)
+            + struct.pack(">I", offset)
+            + struct.pack(">I", length),
+        )
+
+    meta_placeholder = _bmff_box(
+        b"meta",
+        b"\x00\x00\x00\x00" + iinf + iloc(0, len(exif_item)),
+    )
+    exif_offset = len(ftyp) + len(meta_placeholder)
+    meta = _bmff_box(
+        b"meta",
+        b"\x00\x00\x00\x00" + iinf + iloc(exif_offset, len(exif_item)),
+    )
+    return ftyp + meta + exif_item
+
+
+def _mp4_bytes(seconds: int, *, version: int = 0) -> bytes:
+    """构造一个带 mvhd 的最小 MP4 文件"""
+    import struct
+
+    if version == 1:
+        mvhd_payload = (
+            b"\x01\x00\x00\x00"
+            + struct.pack(">Q", seconds)
+            + struct.pack(">Q", 0)
+            + b"\x00" * 100
+        )
+    else:
+        mvhd_payload = b"\x00\x00\x00\x00" + struct.pack(">I", seconds) + b"\x00" * 108
+    ftyp = _bmff_box(b"ftyp", b"isom" + b"\x00\x00\x00\x00" + b"isom")
+    moov = _bmff_box(b"moov", _bmff_box(b"mvhd", mvhd_payload))
+    return ftyp + moov
+
+
+def _ts_bytes(*, m2ts: bool = False) -> bytes:
+    """构造两个 MPEG-TS/M2TS 包的同步字节"""
+    packet = b"\x47" + b"\x00" * 187
+    if m2ts:
+        return (b"\x00\x00\x00\x00" + packet) * 2
+    return packet * 2
+
+
+@pytest.fixture
+def make_heif():
+    """返回写入最小 HEIF 文件的辅助函数"""
+
+    def _make(path, *, brand: bytes = b"heic"):
+        path.write_bytes(_heif_bytes(brand))
+        return path
+
+    return _make
+
+
+@pytest.fixture
+def make_mp4():
+    """返回写入最小 MP4 文件的辅助函数"""
+
+    def _make(path, created, *, version: int = 0):
+        from datetime import UTC, datetime
+
+        epoch = datetime(1904, 1, 1, tzinfo=UTC)
+        seconds = int((created - epoch).total_seconds())
+        path.write_bytes(_mp4_bytes(seconds, version=version))
+        return path
+
+    return _make
+
+
+@pytest.fixture
+def make_ts():
+    """返回写入最小 MTS/M2TS 文件的辅助函数"""
+
+    def _make(path, *, m2ts: bool = False):
+        path.write_bytes(_ts_bytes(m2ts=m2ts))
+        return path
+
+    return _make
