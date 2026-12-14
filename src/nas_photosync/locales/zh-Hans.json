@@ -188,5 +188,6 @@
   "Zero-byte media files are present.": "存在 0 字节的媒体文件。",
   "Quick mode has no local manifest; run without --quick.": "快速模式没有本地清单；请去掉 --quick 重新运行。",
   "Quick mode cannot trust the card manifest; run without --quick.": "快速模式无法信任卡片清单；请去掉 --quick 重新运行。",
-  "The NAS-side file size was not checked.": "未校验 NAS 端文件大小。"
+  "The NAS-side file size was not checked.": "未校验 NAS 端文件大小。",
+  "Write the migrated configuration (default)": "写回迁移后的配置（默认）"
 }
