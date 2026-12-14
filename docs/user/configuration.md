@@ -298,7 +298,7 @@ min(max_size_gb, 可用空间 - min_free_gb)
 
 ---
 
-## 8. `photos`、`fast_skip` 与 `audit`
+## 8. `photos`、`media`、`fast_skip` 与 `audit`
 
 ### 8.1 `photos`
 
@@ -308,7 +308,17 @@ min(max_size_gb, 可用空间 - min_free_gb)
 
 `monthly` 使用拍摄月份生成 `YYYY-MM` 子目录；旧平铺文件不自动迁移。
 
-### 8.2 `fast_skip`
+### 8.2 `media`
+
+| 字段 | 默认值 | 取值 | 说明 |
+|---|---|---|---|
+| `media.include_videos` | `true` | `true` / `false` | 是否扫描和识别 `DCIM` 内视频 |
+
+关闭后视频既不扫描，也不作为相机卡识别证据；纯视频 DCF 目录会按空卡处理。
+HEIF/HEIC/HIF 始终作为照片处理，不受该开关影响。视频专用目录
+（`PRIVATE/M4ROOT`、AVCHD、`MP_ROOT`）当前不支持。
+
+### 8.3 `fast_skip`
 
 | 字段 | 默认值 | 说明 |
 |---|---|---|
@@ -316,7 +326,7 @@ min(max_size_gb, 可用空间 - min_free_gb)
 | `fast_skip.verify_sample` | `50` | 每次滚动校验数量 |
 | `fast_skip.full_hash_interval_days` | `0` | 全量哈希提醒间隔；0 关闭 |
 
-### 8.3 `audit`
+### 8.4 `audit`
 
 | 字段 | 默认值 | 说明 |
 |---|---|---|
@@ -423,6 +433,9 @@ destination:
 
 photos:
   layout: flat
+
+media:
+  include_videos: true
 
 ledger:
   host_id: ""

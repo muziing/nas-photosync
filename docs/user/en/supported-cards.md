@@ -3,7 +3,7 @@
 > Document type: Usage guide
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-12
+> Last updated: 2026-12-14
 
 [简体中文](../supported-cards.md) | **English**
 
@@ -24,9 +24,9 @@ Detection has four layers:
 1. `DCIM` exists at the mount point root;
 2. a DCF directory exists under `DCIM` (three digits followed by five
    letters/digits/underscores, for example `100NIKON`);
-3. JPG/RAW media files exist in that DCF directory;
-4. strict mode additionally requires readable camera EXIF (Make / Model /
-   DateTimeOriginal).
+3. JPG/RAW/HEIF or DCIM video files exist in that DCF directory;
+4. strict mode requires readable camera EXIF, or a valid HEIF/video container
+   header.
 
 Detection only reads the card; it never modifies files and never contacts the
 NAS.
@@ -37,7 +37,7 @@ NAS.
 
 | Strategy | Used by | Requirement |
 |---|---|---|
-| `strict` | udev auto-trigger | DCF media plus complete camera EXIF; RAW may downgrade |
+| `strict` | udev auto-trigger | DCF media plus complete camera EXIF, or a valid HEIF/video header; RAW may downgrade |
 | `balanced` | `watch` automatic enumeration | DCF media is enough; empty camera cards with only DCF directories are allowed |
 | `manual` | Explicit `--mount-point` | `DCIM` alone is enough |
 
@@ -50,7 +50,8 @@ why a card was not recognized.
 
 - camera cards in built-in mmc/SD card readers;
 - camera cards in any USB card reader;
-- camera cards that follow the DCF layout and contain JPG/RAW;
+- camera cards that follow the DCF layout and contain JPG/RAW/HEIF;
+- cards with MP4/MOV/M4V/MTS/M2TS inside `DCIM`, including video-only cards;
 - empty camera cards with only DCF subdirectories (`balanced` / `manual`);
 - readers mounted as disks, including some that Windows reports as fixed disks
   (specify the drive letter explicitly when necessary).
@@ -61,10 +62,13 @@ Supported media extensions:
 |---|---|
 | JPG | `.jpg`, `.jpeg`, `.jpe` |
 | RAW | `.nef`, `.nrw`, `.cr2`, `.cr3`, `.crw`, `.arw`, `.srf`, `.sr2`, `.orf`, `.rw2`, `.raw`, `.raf`, `.pef`, `.dng`, `.srw`, `.x3f`, `.3fr`, `.fff`, `.iiq`, `.mrw`, `.rwl`, `.erf`, `.mef`, `.mos`, `.kdc`, `.dcr`, `.bay` |
+| HEIF | `.hif`, `.heic`, `.heif` |
+| Video (DCIM only) | `.mp4`, `.mov`, `.m4v`, `.mts`, `.m2ts` |
 
-Auxiliary files that cameras write into DCF directories (`.dat`, `.bin`, `.log`,
-`.mrk`, `.idx`, `.db`, `.xml`, `.thm`, ...) do not cause an empty card to be
-rejected.
+Auxiliary/sidecar files that cameras write into DCF directories (`.dat`, `.bin`,
+`.log`, `.mrk`, `.idx`, `.db`, `.xml`, `.thm`, `.lrv`, `.cpi`, ...) do not cause
+an empty card to be rejected. Sidecars are not copied by default, but
+`inspect`/`sync` count and warn about them.
 
 ---
 
@@ -76,7 +80,9 @@ rejected.
 - external hard disks, network drives and system disks;
 - non-DCF directories such as the `DCIM/Camera` folder of a phone;
 - the PTP/MTP camera protocols;
-- video files on camera cards (only JPG/RAW is processed today).
+- cards that only contain `PRIVATE/M4ROOT/CLIP`, AVCHD or `MP_ROOT` video
+  directories (only video inside `DCIM` is supported today);
+- TIFF, PNG, AVIF and other non-JPG/RAW/HEIF photo formats.
 
 In udev mode an ordinary USB drive may still start the service once, but strict
 detection rejects it: it exits silently, plays no chime and never contacts the
@@ -103,6 +109,10 @@ NAS.
 - real RAW-only cards are still pending real-hardware acceptance;
 - when strict detection cannot read RAW EXIF, it validates the file header and
   downgrades to `balanced`;
+- HEIF/HEIC/HIF transfer-level sync is supported, without decoding or format
+  conversion;
+- MP4/MOV/M4V/MTS/M2TS inside `DCIM` are supported; MTS/M2TS time falls back to
+  file mtime;
 - there is no separate fast path for RAW or video today; RAW also goes through
   the full hash.
 
@@ -128,7 +138,7 @@ The output includes:
 - the mount point;
 - whether `DCIM` exists;
 - the detected DCF directories;
-- the JPG/RAW counts;
+- JPG/RAW/HEIF/video counts and sidecar counts;
 - the EXIF Make / Model / DateTimeOriginal;
 - the accept or reject result for strict / balanced / manual;
 - rejection reasons;

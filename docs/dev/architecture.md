@@ -75,9 +75,10 @@ src/nas_photosync/
 │       └── doctor.py           # doctor 预检
 │
 ├── core/                       # 无 I/O 的模型与常量
-│   ├── events.py               # 账本事件模型、事件常量、UTC 时间
+│   ├── events.py               # 账本事件模型、kind/time_source、UTC 时间
 │   ├── i18n.py                 # tr()/trn() 内存查表，缺翻译回落英文
-│   ├── photo.py                # PhotoFile 共享数据模型
+│   ├── media.py                # 媒体扩展名与 photo/video 类型判断
+│   ├── photo.py                # PhotoFile 共享数据模型（kind/time_source）
 │   └── results.py              # SyncResult / SyncStatus
 
 ├── locales/                    # 用户可见文案的 JSON 目录
@@ -99,11 +100,15 @@ src/nas_photosync/
 │   ├── cardid.py               # 卡片稳定标识
 │   └── mounts.py               # 候选挂载点枚举
 │
-├── media/                      # 照片内容与元数据
-│   ├── exif.py                 # 统一 EXIF 时间/型号/GPS 解析
+├── media/                      # 照片/视频内容与元数据
+│   ├── exif.py                 # JPG/RAW EXIF 时间/型号/GPS 解析
+│   ├── bmff.py                 # ISO BMFF 盒子只读解析
+│   ├── heif.py                 # HEIF 文件头与内嵌 Exif item
+│   ├── video_meta.py           # 视频文件头与 mvhd 时间
+│   ├── metadata.py             # 按扩展名分发媒体元数据读取
 │   ├── paths.py                # 大小写不敏感路径查找
-│   ├── scanner.py              # 扫描、哈希、EXIF enrich
-│   ├── formats.py              # JPG/RAW/辅助文件扩展名常量
+│   ├── scanner.py              # 扫描、哈希、媒体时间 enrich、侧车统计
+│   ├── formats.py              # 兼容导出 core.media 的扩展名常量
 │   ├── renamer.py              # 重命名与原始文件名提取
 │   └── timezone.py             # 时区推断
 │
@@ -163,8 +168,8 @@ cli       → app, core
 
 - `core/` 不导入任何 `nas_photosync.*` 模块。
 - `storage/` 不导入 `ledger/`、`sync/`、`cli/`。
-- `media/` 不导入 `source/`；设备识别通过 `media/exif.py`、`media/paths.py`
-  使用媒体能力。
+- `media/` 不导入 `source/`；设备识别通过 `media/exif.py`、`media/heif.py`、
+  `media/video_meta.py`、`media/paths.py` 使用媒体能力。
 - `target/`、`ledger/` 不导入 `media/`；共享模型放在 `core/photo.py`。
 - `cli/` 只依赖 `app/` 与 `core/`，不直接依赖 `source/`、`ledger/`、
   `platforms/` 或 `sync/`。
@@ -183,7 +188,7 @@ cli       → app, core
 | `core` | 无 | 无，符合目标 |
 | `platforms` | `core` | 无 |
 | `storage` | `core` | 无 |
-| `media` | `core` | 扩展名常量集中在 `media/formats.py`，`PhotoFile` 在 `core` |
+| `media` | `core` | 扩展名常量集中在 `core/media.py`，`PhotoFile` 也在 `core`；`media/formats.py` 仅兼容导出 |
 | `source` | `media` | 无反向依赖；未直接使用 `platforms`，不影响分层 |
 | `target` | `core` | 使用 `core/photo.PhotoFile`，不再依赖 `media` |
 | `ledger` | `core`、`target`、`storage` | 导入编排已移到 `sync/import_nas.py` |
@@ -196,7 +201,7 @@ cli       → app, core
 - `app ↔ sync`：`watch` 编排上移到 `app/watch.py`，`sync` 不再引用 `app`；
 - `app ↔ source`：`source.lifecycle` 改为接收卸载策略字符串，不再引用
   `app.config`；
-- `source ↔ media`：扩展名常量集中到 `media/formats.py`，`media` 不再引用
+- `source ↔ media`：扩展名常量集中到 `core/media.py`，`media` 不再引用
   `source`；
 - `target/ledger → media`：`PhotoFile` 移到 `core`，NAS 导入编排移到
   `sync/import_nas.py`；
@@ -264,7 +269,9 @@ _upload
 
 ### 4.4 去重与收敛
 
-- EXIF 时间、型号与 GPS 解析统一在 `media/exif.py`。
+- JPG/RAW EXIF 解析在 `media/exif.py`；HEIF/视频时间分别由
+  `media/heif.py`、`media/video_meta.py` 读取，统一经 `media/metadata.py`
+  分发；扩展名与媒体类型常量在 `core/media.py`。
 - SQLite 连接、PRAGMA 与损坏备份统一在 `storage/sqlite.py`。
 - 大小写不敏感路径查找统一在 `media/paths.py`。
 - SSD 检测从缓存模块移到 `platforms/disk.py`。

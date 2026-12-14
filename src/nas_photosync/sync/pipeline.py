@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import posixpath
+import shutil
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
@@ -120,6 +121,11 @@ class PipelineConfig(Protocol):
     @property
     def source_discovery(self) -> str:
         """源设备发现方式"""
+        ...
+
+    @property
+    def include_videos(self) -> bool:
+        """是否把视频纳入扫描与识别"""
         ...
 
 
@@ -255,7 +261,14 @@ class SyncPipeline:
             )
 
         plan, full_hash_effective = self._verify_samples(plan, card, photos)
-        if self._use_local_cache():
+        use_local_cache = self._use_local_cache()
+        if use_local_cache and not self._cache_can_hold_candidates(plan.candidates):
+            logger.warning(
+                "Local cache cannot hold the largest candidate; using direct upload "
+                "for this run"
+            )
+            use_local_cache = False
+        if use_local_cache:
             result = self._stage_and_upload(mount, card, plan, full_hash_effective)
         else:
             result = self._direct_upload(
@@ -347,6 +360,7 @@ class SyncPipeline:
             configured_mount_point=self.deps.config.source_mount_point,
             scan_roots=self.deps.config.source_scan_roots,
             discovery=self.deps.config.source_discovery,
+            include_videos=self.deps.config.include_videos,
         )
 
     def _prepare_ledger(self) -> SyncResult | None:
@@ -586,6 +600,62 @@ class SyncPipeline:
             是否启用本地缓存
         """
         return bool(self.deps.config.performance.get("use_local_cache", True))
+
+    def _cache_can_hold_candidates(self, candidates: list[PhotoFile]) -> bool:
+        """
+        判断本地缓存能否容纳最大的候选文件
+
+        视频可能远大于照片；当单个文件超过有效缓存上限时，继续 staging
+        会写满磁盘或在复制中途失败。此时由调用方自动切换到直传。
+
+        Args:
+            candidates: 需要哈希的候选媒体
+
+        Returns:
+            ``True`` 表示可以继续使用 staging
+        """
+        performance = self.deps.config.performance
+        if not isinstance(performance, dict) or not candidates:
+            return True
+        cache_dir = Path(
+            str(performance.get("cache_dir", "~/.cache/nas-photosync"))
+        ).expanduser()
+        try:
+            cache_dir.mkdir(parents=True, exist_ok=True)
+            usage = shutil.disk_usage(cache_dir)
+        except OSError as exc:
+            logger.warning(
+                "Cannot inspect cache space (%s); falling back to direct upload",
+                exc,
+            )
+            return False
+
+        try:
+            max_cache_gb = float(performance.get("max_cache_size_gb", 20.0))
+            min_free_gb = max(
+                0.0,
+                float(performance.get("cache_min_free_gb", 5.0)),
+            )
+        except TypeError, ValueError:
+            max_cache_gb = 20.0
+            min_free_gb = 5.0
+
+        available_gb = usage.free / (1024**3)
+        usable_gb = min(max_cache_gb, available_gb - min_free_gb)
+        if usable_gb <= 0:
+            return False
+        # 与 calculate_batches 的 90% 余量保持一致，避免单文件刚好超过批次上限
+        limit_bytes = int(usable_gb * 1024**3 * 0.9)
+        largest = max(photo.size for photo in candidates)
+        if largest > limit_bytes:
+            logger.warning(
+                "Largest candidate is %.2f GiB but the usable cache is %.2f GiB; "
+                "falling back to direct upload",
+                largest / (1024**3),
+                usable_gb,
+            )
+            return False
+        return True
 
     def _stage_and_upload(
         self,

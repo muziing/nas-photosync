@@ -38,6 +38,7 @@ def resolve_mount(
     configured_mount_point: str = "",
     scan_roots: list[str] | None = None,
     discovery: str = "auto",
+    include_videos: bool = True,
 ) -> tuple[Path | None, SyncResult | None]:
     """
     解析设备名、显式挂载点或候选卷，并确认是相机卡
@@ -53,6 +54,7 @@ def resolve_mount(
         configured_mount_point: 配置中的显式挂载点；空表示自动发现
         scan_roots: 额外扫描根目录
         discovery: 卷发现方式
+        include_videos: 视频是否参与相机卡识别
 
     Returns:
         ``(mount_point, result)``；失败时 ``mount_point`` 为 ``None``
@@ -112,6 +114,7 @@ def resolve_mount(
             if detector.detect_camera_sd_card(
                 candidate,
                 policy=effective_policy,
+                include_videos=include_videos,
             ):
                 camera_cards.append(candidate)
 
@@ -142,6 +145,7 @@ def resolve_mount(
     if not already_detected and not detector.detect_camera_sd_card(
         resolved_mount,
         policy=effective_policy,
+        include_videos=include_videos,
     ):
         logger.info("No camera SD card detected; skipping: %s", resolved_mount)
         if not udev_mode:

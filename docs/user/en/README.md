@@ -7,10 +7,10 @@
 
 [简体中文](../README.md) | **English**
 
-NAS PhotoSync automatically syncs photos from camera SD cards to a NAS. It
-recognizes inserted camera cards, skips photos already uploaded, uploads new
-photos to the NAS, and maintains an append-only ledger on the NAS so nothing is
-uploaded twice.
+NAS PhotoSync automatically syncs photos and DCIM videos from camera SD cards
+to a NAS. It recognizes inserted camera cards, skips media already uploaded,
+uploads new media to the NAS, and maintains an append-only ledger on the NAS so
+nothing is uploaded twice.
 
 The CLI and install scripts are available in English and Simplified Chinese;
 see `language` in [`configuration.md`](configuration.md) and `--lang` in

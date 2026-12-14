@@ -98,7 +98,7 @@ NAS PhotoSync 用「内容哈希 + NAS 只追加账本」回答这些问题。
 |---|---|
 | 相机卡识别 | 基于 DCIM/DCF/媒体文件/EXIF，不依赖读卡器型号 |
 | 照片 | JPG/JPEG/JPE + 常见 RAW；HEIF/HEIC 采用传输级支持（见媒体文档） |
-| 视频 | 常见消费级 MP4/MOV/MTS/M2TS；不做专业电影格式 |
+| 视频 | `DCIM` 内 MP4/MOV/M4V/MTS/M2TS；不做专业电影格式 |
 | 哈希与去重 | SHA-256；快速跳过；`--full-hash` |
 | NAS 账本 | 只追加段、outbox、`adopt/reconcile/audit/restore/ignore/rebuild` |
 | 上传 | SSH/SFTP；本地挂载目录（待实现/待确认）；原子写入、上传后校验 |
@@ -132,7 +132,7 @@ NAS PhotoSync 用「内容哈希 + NAS 只追加账本」回答这些问题。
 |---|---|---|
 | `watch --loop` 常驻 | 暂缓 | 当前 udev + 单次 `watch`；NAS USB 自动触发暂不承诺 |
 | 多卡队列 | 暂缓 | 当前单卡；设计草案见 [`multi-card-queue-design.md`](multi-card-queue-design.md) |
-| 视频时间来源 | 待定 | `ffprobe` / `exiftool` / mtime；先用 `time_source` 预留 |
+| 视频时间来源 | 已实现 MP4 `mvhd`；MTS/M2TS 回退 mtime | `time_source=container/mtime` |
 | 旧平铺 → 月度目录自动迁移 | 暂缓 | 先允许两种布局混存；需要时用一次性脚本，且必须修复账本 name |
 | macOS 支持 | 不承诺 | 不做功能实现和测试；保留可移植性，买 Mac 后再评估 |
 | `rclone` backend | 候选 | 不想挂载时覆盖 SMB/WebDAV/S3 |
@@ -153,7 +153,7 @@ NAS PhotoSync 用「内容哈希 + NAS 只追加账本」回答这些问题。
 | 平台 | Linux（无头/桌面）+ Windows；macOS 未测试/不承诺 | 已确认方向 |
 | 触发 | Linux udev；Windows/Linux `watch` 单次 | 已确认 |
 | 并发 | 单卡；多卡队列暂缓 | 已确认 |
-| 媒体 | JPG/RAW + 常见视频；HEIF 传输级；专业格式不做 | 已确认 |
+| 媒体 | JPG/RAW/HEIF + DCIM 内常见视频；专业格式不做 | 已实现（实机待验收） |
 | 目录布局 | flat 默认；monthly 可选 | 已实现 |
 | 上传后校验 | 已实现（`upload.verify.mode`） | 已确认 |
 | 分发 | PyPI；Docker 可选 | 已确认 |

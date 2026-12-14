@@ -33,9 +33,12 @@
 | 卡片清单 | `cache.db` 同目录的 `manifest.db` | 快速跳过用的本地清单 | 可删除，下次全量哈希 |
 | 照片 | `photos.root` | 照片内容本体；`photos.layout` 决定平铺或 `YYYY-MM` 月度目录 | 由用户管理 |
 
-账本使用 SHA-256 作为照片身份。EXIF 时间和时区会写入账本；GPS 坐标只在
-内存中使用，不会落盘。账本中的文件位置是相对 `photos.root` 的路径；使用
+账本使用 SHA-256 作为照片身份。照片 EXIF 时间、视频容器时间和时区会写入
+账本，并用 `kind` 区分 `photo` / `video`；GPS 坐标只在内存中使用，不会落盘。
+账本中的文件位置是相对 `photos.root` 的路径；使用
 `photos.layout: monthly` 时会包含 `YYYY-MM/` 前缀，旧平铺路径仍然有效。
+旧版本写入的事件没有 `kind` 时按 `photo` 读取；`time_source=container` 需要
+所有共享账本的主机一起升级。
 
 ---
 

@@ -15,7 +15,7 @@
 from __future__ import annotations
 
 import subprocess
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
@@ -148,8 +148,16 @@ class RemoteBackend(Protocol):
         remote_dir: str,
         nice: int | None = None,
         ionice_class: int | None = None,
+        *,
+        extensions: Collection[str] | None = None,
+        since: float | None = None,
+        max_size: int | None = None,
     ) -> dict[str, str]:
-        """计算目录下所有文件的 SHA-256，返回相对路径到哈希的映射"""
+        """计算目录下文件的 SHA-256，返回相对路径到哈希的映射
+
+        ``extensions``、``since``、``max_size`` 是审计过滤条件；后端应尽量
+        在枚举或哈希前应用，避免无意义的完整读取。
+        """
         ...
 
 

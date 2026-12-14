@@ -247,3 +247,25 @@ def test_run_sync_empty_is_noop(tmp_path):
     with patch("nas_photosync.target.sftp.subprocess.run") as run:
         backend.run_sync([])
     run.assert_not_called()
+
+
+def test_hash_files_applies_audit_filters(tmp_path: Path):
+    """审计过滤条件写入远端 find 命令"""
+    backend = SSHBackend(make_config(tmp_path))
+    stdout = "abc  /photos/a.JPG\0"
+    with patch(
+        "nas_photosync.target.sftp.subprocess.run",
+        return_value=completed(stdout),
+    ) as run:
+        backend.hash_files(
+            "/photos",
+            extensions={".jpg", ".mp4"},
+            since=100,
+            max_size=1024,
+        )
+
+    command = run.call_args.args[0][-1]
+    assert "-iname '*.jpg'" in command
+    assert "-iname '*.mp4'" in command
+    assert "-size -1025c" in command
+    assert "-newermt @100" in command

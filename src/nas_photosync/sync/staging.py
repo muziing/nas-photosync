@@ -525,6 +525,8 @@ def _upload_photo(cached: CachedPhoto) -> PhotoFile:
         content_hash=cached.content_hash,
         modification_time_ns=cached.modification_time_ns,
         source_path=cached.original_path,
+        kind=cached.kind,
+        time_source=cached.time_source,
     )
 
 

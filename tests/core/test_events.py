@@ -103,3 +103,48 @@ class TestLedgerEvent:
         assert "name" not in data
         assert "tz" not in data
         assert "taken_at" not in data
+
+
+class TestMediaKind:
+    """媒体类型与容器时间来源"""
+
+    def test_video_kind_and_container_time_are_valid(self):
+        """video + container 是合法组合"""
+        event = LedgerEvent(
+            event="uploaded",
+            hash="a" * 64,
+            rev=1,
+            host="host",
+            ts="2026-12-01T00:00:00Z",
+            name="2026-12/a.mp4",
+            tz="Asia/Shanghai",
+            taken_at="2026-12-01T00:00:00Z",
+            time_source="container",
+            kind="video",
+        )
+        assert event.media_kind == "video"
+        assert event.to_dict()["kind"] == "video"
+
+    def test_old_event_without_kind_defaults_to_photo(self):
+        """旧事件没有 kind 时按 photo 读取"""
+        event = LedgerEvent(
+            event="forgotten",
+            hash="a" * 64,
+            rev=1,
+            host="host",
+            ts="2026-12-01T00:00:00Z",
+        )
+        assert event.media_kind == "photo"
+        assert "kind" not in event.to_dict()
+
+    def test_invalid_kind_rejected(self):
+        """未知媒体类型在构造时拒绝"""
+        with pytest.raises(ValueError):
+            LedgerEvent(
+                event="forgotten",
+                hash="a" * 64,
+                rev=1,
+                host="host",
+                ts="2026-12-01T00:00:00Z",
+                kind="audio",
+            )

@@ -149,9 +149,11 @@ def _events_from_results(
             )
             continue
 
-        exif_datetime = photo.exif_datetime
-        if exif_datetime is not None and exif_datetime.tzinfo is not None:
-            exif_datetime = exif_datetime.replace(tzinfo=None)
+        exif_time: str | None = None
+        if result.time_source in {"exif", "container"} and result.photo_time:
+            # exif_time 字段语义是“来源拍摄时间”；视频容器时间先转换到
+            # 配置时区，和月度目录、taken_at 保持一致。
+            exif_time = result.photo_time.replace(tzinfo=None).isoformat()
 
         events.append(
             LedgerEvent(
@@ -163,12 +165,13 @@ def _events_from_results(
                 name=result.remote_name,
                 size=photo.size,
                 src=photo.filename,
-                exif_time=(exif_datetime.isoformat() if exif_datetime else None),
+                exif_time=exif_time,
                 tz=result.tz,
                 taken_at=result.taken_at.isoformat(timespec="seconds").replace(
                     "+00:00", "Z"
                 ),
                 time_source=result.time_source,
+                kind=photo.kind,
             )
         )
     return events

@@ -37,11 +37,14 @@ maintenance. The complete data model is designed in
 | Card manifest | `manifest.db` next to `cache.db` | Local manifest for fast skip | Can be deleted; next run hashes everything |
 | Photos | `photos.root` | The photo content itself; `photos.layout` selects flat or `YYYY-MM` folders | Managed by the user |
 
-The ledger uses SHA-256 as the photo identity. EXIF time and time zone are
-written to the ledger; GPS coordinates are used in memory only and never hit the
+The ledger uses SHA-256 as the photo identity. Photo EXIF time, video container
+time and the time zone are written to the ledger, with `kind` distinguishing
+`photo` and `video`; GPS coordinates are used in memory only and never hit the
 disk. Ledger locations are paths relative to `photos.root`; with
 `photos.layout: monthly` they include a `YYYY-MM/` prefix, while old flat paths
-remain valid.
+remain valid. Events written by older versions without `kind` are read as
+`photo`; `time_source=container` requires all hosts sharing the ledger to be
+upgraded together.
 
 ---
 

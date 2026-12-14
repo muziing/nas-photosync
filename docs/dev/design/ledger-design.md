@@ -329,7 +329,8 @@ NAS PhotoSync 不在 NAS 上运行 Python，但需要的命令必须存在：
   "exif_time": "2026-12-01T17:12:30",
   "tz": "Asia/Shanghai",
   "taken_at": "2026-12-01T09:12:30Z",
-  "time_source": "exif"
+  "time_source": "exif",
+  "kind": "photo"
 }
 ```
 
@@ -347,10 +348,11 @@ NAS PhotoSync 不在 NAS 上运行 Python，但需要的命令必须存在：
 | `name` | `uploaded`/`adopted` 必填 | 相对 `photos.root` 的 POSIX 相对路径；月度布局包含 `YYYY-MM/` 前缀 |
 | `size` | 否 | 文件大小 |
 | `src` | 否 | 原始文件名，例如 `DSC_1607.JPG` |
-| `exif_time` | 否 | 原始 EXIF 本地时间（naive ISO）；无 EXIF 时为空 |
+| `exif_time` | 否 | 来源拍摄时间（naive ISO）；无拍摄时间时为空 |
 | `tz` | `uploaded`/`adopted` 必填 | 解析出的 IANA 时区 |
 | `taken_at` | `uploaded`/`adopted` 必填 | 按 `tz` 归一化后的 UTC 时间 |
-| `time_source` | `uploaded`/`adopted` 必填 | `exif` 或 `mtime` |
+| `time_source` | `uploaded`/`adopted` 必填 | `exif` / `container` / `mtime` |
+| `kind` | 否 | `photo` 或 `video`；旧事件缺省按 `photo` 读取 |
 | `note` | 否 | 备注或原因 |
 
 ### 5.3 状态只有两种
@@ -395,10 +397,12 @@ forgotten：用户明确要求重新处理，允许上传
 
 账本记录：
 
-- `exif_time`：相机写入的本地时间（不带时区）；
+- `exif_time`：来源拍摄时间（照片 EXIF 或视频容器时间，按配置时区转为
+  本地 naive 时间）；
 - `tz`：解析出的 IANA 时区；
 - `taken_at`：按 `tz` 归一化后的 UTC 时间；
-- `time_source`：`exif` 或 `mtime`。
+- `time_source`：`exif` / `container` / `mtime`；
+- `kind`：`photo` 或 `video`，旧事件缺省按 `photo` 读取。
 
 时区解析按以下顺序进行：
 
@@ -406,7 +410,9 @@ forgotten：用户明确要求重新处理，允许上传
 2. 如果照片没有 GPS，但同一天的其他照片已经推断出时区，则继承该时区；
 3. 如果仍无法推断，使用配置中的默认 `timezone`。
 
-没有 EXIF 时间时，使用文件修改时间，并把 `time_source` 设为 `mtime`。
+没有 EXIF 或容器时间时，使用文件修改时间，并把 `time_source` 设为 `mtime`。
+MP4/MOV/M4V 的 `mvhd` 是 UTC，写入前按配置时区转换；`container` 来源的
+时间在多机部署中要求所有主机同时升级。
 
 **不记录 GPS 坐标。** GPS 只在推断时区时于内存中使用。原因是账本是明文、只追加、会在 NAS、本地镜像、多台机器和备份中复制的文件；坐标一旦写入就很难真正删除。日志同样不打印精确坐标，只记录“已读取 GPS”或“推断失败”。
 
@@ -440,7 +446,8 @@ CREATE TABLE photos (
     exif_time    TEXT,
     tz           TEXT,
     taken_at     TEXT,
-    time_source  TEXT,              -- exif | mtime
+    time_source  TEXT,              -- exif | container | mtime
+    kind         TEXT,              -- photo | video；旧记录为 NULL
     host         TEXT,
     event_ts     TEXT NOT NULL,     -- 胜出事件的 ts
     present      INTEGER,           -- 1 / 0 / NULL

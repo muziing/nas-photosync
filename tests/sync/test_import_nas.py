@@ -338,3 +338,37 @@ class TestExiftoolTolerance:
                 "host-1",
             )
         store.close()
+
+
+def test_import_passes_audit_filters_to_hash_files():
+    """带过滤条件导入时把参数传给后端"""
+    from unittest.mock import MagicMock
+
+    from nas_photosync.sync.import_nas import import_from_nas
+
+    backend = MagicMock()
+    backend.hash_files.return_value = {}
+    backend.run_shell.return_value = "[]"
+    client = MagicMock()
+    client.paths.segment_max_events = 500
+    store = MagicMock()
+
+    stats = import_from_nas(
+        backend,
+        client,
+        store,
+        "/photos",
+        "Asia/Shanghai",
+        "host",
+        extensions={".jpg"},
+        since=100.0,
+        max_size=1024,
+    )
+
+    backend.hash_files.assert_called_once_with(
+        "/photos",
+        extensions={".jpg"},
+        since=100.0,
+        max_size=1024,
+    )
+    assert stats["hashes"] == 0

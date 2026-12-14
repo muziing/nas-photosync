@@ -154,6 +154,7 @@ def _is_valid_card(
     *,
     policy: str = "balanced",
     log: bool = True,
+    include_videos: bool = True,
 ) -> bool:
     """
     使用 watch 语义判断路径是否为相机卡
@@ -163,11 +164,17 @@ def _is_valid_card(
         mount_point: 待检查路径
         policy: ``balanced``（自动枚举）或 ``manual``（显式路径）
         log: 是否以 INFO 记录命中结果；轮询调用应传 ``False``
+        include_videos: 视频是否参与识别
 
     Returns:
         是否为有效相机卡
     """
-    return detector.detect_camera_sd_card(mount_point, policy=policy, log=log)
+    return detector.detect_camera_sd_card(
+        mount_point,
+        policy=policy,
+        log=log,
+        include_videos=include_videos,
+    )
 
 
 def _scan_candidates(
@@ -193,8 +200,15 @@ def _scan_candidates(
     """
     if mount_point is None and config.source_mount_point:
         mount_point = Path(config.source_mount_point).expanduser()
+    include_videos = config.include_videos
     if mount_point is not None:
-        if _is_valid_card(detector, mount_point, policy=policy, log=log_detection):
+        if _is_valid_card(
+            detector,
+            mount_point,
+            policy=policy,
+            log=log_detection,
+            include_videos=include_videos,
+        ):
             return [mount_point]
         return []
 
@@ -205,7 +219,13 @@ def _scan_candidates(
     return [
         path
         for path in candidates
-        if _is_valid_card(detector, path, policy=policy, log=log_detection)
+        if _is_valid_card(
+            detector,
+            path,
+            policy=policy,
+            log=log_detection,
+            include_videos=include_videos,
+        )
     ]
 
 
@@ -215,6 +235,7 @@ def _confirm_settle(
     settle_sec: float,
     *,
     policy: str = "balanced",
+    include_videos: bool = True,
 ) -> bool:
     """
     等待挂载稳定后再次确认候选卡
@@ -224,6 +245,7 @@ def _confirm_settle(
         mount_point: 候选挂载点
         settle_sec: 稳定等待秒数
         policy: 识别策略
+        include_videos: 视频是否参与识别
 
     Returns:
         二次确认是否仍为有效相机卡
@@ -233,7 +255,13 @@ def _confirm_settle(
             "Waiting %.1f seconds for the mount to settle: %s", settle_sec, mount_point
         )
         _sleep(settle_sec)
-    return _is_valid_card(detector, mount_point, policy=policy, log=False)
+    return _is_valid_card(
+        detector,
+        mount_point,
+        policy=policy,
+        log=False,
+        include_videos=include_videos,
+    )
 
 
 def _wait_for_card(
@@ -262,6 +290,7 @@ def _wait_for_card(
     Returns:
         已通过稳定确认的挂载点；超时未找到时返回 ``None``
 
+
     Raises:
         KeyboardInterrupt: 用户按下 Ctrl+C
     """
@@ -287,7 +316,13 @@ def _wait_for_card(
             if chosen != logged_candidate:
                 logger.info("Camera card detected: %s", chosen)
                 logged_candidate = chosen
-            if _confirm_settle(detector, chosen, settle_sec, policy=policy):
+            if _confirm_settle(
+                detector,
+                chosen,
+                settle_sec,
+                policy=policy,
+                include_videos=config.include_videos,
+            ):
                 return chosen
             logger.info(
                 "Card removed or invalid during settle wait; continuing to wait"

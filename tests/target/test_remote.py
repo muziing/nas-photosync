@@ -490,3 +490,37 @@ class TestLocalBackendErrorBranches:
             Path, "stat", lambda self: (_ for _ in ()).throw(OSError("x"))
         )
         assert backend.cleanup_stale_temp("/photos/.temp", 1) == 0
+
+
+def test_hash_files_applies_audit_filters(tmp_path):
+    """本地后端在哈希前应用扩展名/时间/大小过滤"""
+    import os
+
+    backend = LocalBackend(tmp_path / "nas")
+    photos = backend.root / "photos"
+    photos.mkdir(parents=True)
+    (photos / "a.JPG").write_bytes(b"a")
+    (photos / "b.MP4").write_bytes(b"b")
+    old = photos / "old.JPG"
+    old.write_bytes(b"old")
+    os.utime(old, (1, 1))
+
+    hashes = backend.hash_files(
+        "/photos",
+        extensions={".jpg"},
+        since=100,
+        max_size=10,
+    )
+    assert set(hashes) == {"a.JPG"}
+
+
+def test_hash_files_skips_large_files(tmp_path):
+    """max_size 过滤掉超过阈值的文件"""
+    backend = LocalBackend(tmp_path / "nas")
+    photos = backend.root / "photos"
+    photos.mkdir(parents=True)
+    (photos / "small.JPG").write_bytes(b"a")
+    (photos / "large.JPG").write_bytes(b"a" * 100)
+
+    hashes = backend.hash_files("/photos", max_size=10)
+    assert set(hashes) == {"small.JPG"}

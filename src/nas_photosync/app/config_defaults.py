@@ -71,6 +71,9 @@ def default_config() -> dict[str, Any]:
         "photos": {
             "layout": "flat",
         },
+        "media": {
+            "include_videos": True,
+        },
         "ledger": {
             "host_id": "",
             "verify_segments": True,

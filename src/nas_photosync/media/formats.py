@@ -1,49 +1,45 @@
 """
-媒体文件格式常量
+媒体文件格式常量（兼容导出）
 
-集中定义相机照片相关扩展名，供扫描与卡片识别共用，避免 ``media`` 与
-``device`` 互相依赖。
+扩展名集合与媒体类型判断集中在 :mod:`nas_photosync.core.media`，这样
+``cli`` 只依赖 ``core`` 也能使用审计过滤，而 ``media`` 继续保留原来的
+导入路径，避免调用方大范围改动。
 """
 
 from __future__ import annotations
 
-# JPG 与 RAW 扩展名，全部使用小写比较
-JPG_EXTENSIONS = frozenset({".jpg", ".jpeg", ".jpe"})
-RAW_EXTENSIONS = frozenset(
-    {
-        ".nef",
-        ".nrw",
-        ".cr2",
-        ".cr3",
-        ".crw",
-        ".arw",
-        ".srf",
-        ".sr2",
-        ".orf",
-        ".rw2",
-        ".raw",
-        ".raf",
-        ".pef",
-        ".dng",
-        ".srw",
-        ".x3f",
-        ".3fr",
-        ".fff",
-        ".iiq",
-        ".mrw",
-        ".rwl",
-        ".erf",
-        ".mef",
-        ".mos",
-        ".kdc",
-        ".dcr",
-        ".bay",
-    }
+from nas_photosync.core.media import (
+    AUXILIARY_EXTENSIONS,
+    HEIF_EXTENSIONS,
+    JPG_EXTENSIONS,
+    MEDIA_EXTENSIONS,
+    MEDIA_KIND_PHOTO,
+    MEDIA_KIND_VIDEO,
+    MEDIA_KINDS,
+    PHOTO_EXTENSIONS,
+    RAW_EXTENSIONS,
+    SIDECAR_EXTENSIONS,
+    VIDEO_EXTENSIONS,
+    extension_of,
+    extensions_for_media,
+    is_video_extension,
+    media_kind,
 )
-MEDIA_EXTENSIONS = JPG_EXTENSIONS | RAW_EXTENSIONS
 
-# 相机在 DCF 目录中可能生成的辅助文件；空卡识别时允许这些文件存在，
-# 避免把只有 notes.txt 等任意文件的普通 U 盘当成空相机卡。
-AUXILIARY_EXTENSIONS = frozenset(
-    {".dat", ".bin", ".log", ".mrk", ".idx", ".db", ".xml", ".thm"}
-)
+__all__ = [
+    "AUXILIARY_EXTENSIONS",
+    "HEIF_EXTENSIONS",
+    "JPG_EXTENSIONS",
+    "MEDIA_EXTENSIONS",
+    "MEDIA_KINDS",
+    "MEDIA_KIND_PHOTO",
+    "MEDIA_KIND_VIDEO",
+    "PHOTO_EXTENSIONS",
+    "RAW_EXTENSIONS",
+    "SIDECAR_EXTENSIONS",
+    "VIDEO_EXTENSIONS",
+    "extension_of",
+    "extensions_for_media",
+    "is_video_extension",
+    "media_kind",
+]

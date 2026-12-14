@@ -501,6 +501,15 @@ class Config:
             "flat",
         )
 
+    @property
+    def include_videos(self) -> bool:
+        """是否把视频纳入扫描与相机卡识别"""
+        return _parse_bool(
+            self.media.get("include_videos", True),
+            "media.include_videos",
+            True,
+        )
+
     # ------------------------------------------------------------------
     # 兼容旧属性
     # ------------------------------------------------------------------
@@ -520,6 +529,12 @@ class Config:
         config = dict(value)
         config["root"] = self.photo_root
         return config
+
+    @property
+    def media(self) -> dict[str, Any]:
+        """获取媒体格式与识别范围配置"""
+        value = self._config.get("media", {})
+        return value if isinstance(value, dict) else {}
 
     @property
     def ledger(self) -> dict[str, Any]:

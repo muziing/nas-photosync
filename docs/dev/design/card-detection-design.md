@@ -2,8 +2,9 @@
 
 > 文档类型：功能设计
 > 状态：已实现（Linux 识别、udev、U 盘、卸载、快速跳过已验收；Windows
-> `watch` 与两种读卡器已于 2026-12-11 回归；RAW-only、多卡告警待验收）
-> 最后更新：2026-12-12
+> `watch` 与两种读卡器已于 2026-12-11 回归；HEIF 与 DCIM 内视频已实现，
+> HEIF-only/视频-only 实机待验收；RAW-only、多卡告警待验收）
+> 最后更新：2026-12-14
 > 适用平台：Linux（udev 自动触发 + `watch`）、Windows（仅 `watch`）
 > 相关文档：
 > [`docs/user/README.md`](../../user/README.md)（用户文档入口）、
@@ -148,8 +149,8 @@ ID_FS_TYPE=exfat
 
 - 不支持 PTP/MTP 相机协议，只支持以磁盘形式挂载的读卡器；
 - 不承诺区分“U 盘里完整复制了一张相机卡”的克隆场景；
-- 不支持视频文件同步；视频只作为未来可能的识别证据，不进入本阶段扫描；
-- 不支持 HEIC、TIFF、PNG 等非 JPG/RAW 照片格式；
+- 视频只扫描 `DCIM` 内文件；`PRIVATE/M4ROOT`、AVCHD、`MP_ROOT` 暂不支持；
+- 不支持 TIFF、PNG、AVIF 等非 JPG/RAW/HEIF 照片格式；
 - 不做 Windows 后台服务、自动触发或开机自启；
 - 不做多卡队列/并发处理；相关设计移到
   [`multi-card-queue-design.md`](multi-card-queue-design.md)，下一阶段处理；
@@ -179,13 +180,13 @@ ID_FS_TYPE=exfat
 | D-05 | 自动触发用 `strict`，`watch` 用 `balanced` | 自动触发宁可不做，也不误报 |
 | D-06 | Linux 自动触发 + `watch` | udev 宽匹配，程序内严格过滤 |
 | D-07 | Windows 仅 `watch` | 不设计 Windows 自动触发 |
-| D-08 | 扫描 JPG + RAW | 扩展名固定内置，不再暴露 `photo_pattern` |
+| D-08 | 扫描 JPG/RAW/HEIF + DCIM 视频 | 扩展名固定内置，不再暴露 `photo_pattern` |
 | D-09 | 非相机卡静默处理 | 自动模式不响失败音、不访问 NAS、退出码 0 |
 | D-10 | 本地识别提前到 NAS 操作之前 | 插 U 盘不触发任何网络请求 |
 | D-11 | 删除容量门槛 | 容量只用于卡片标识/克隆检测，不作为识别条件 |
 | D-12 | 卸载策略迁移到 `storage.eject_after_sync` | `sd_card` 删除后保留卸载语义 |
 | D-13 | 本阶段只支持单卡 | 已有任务运行时，新进程输出警告并退出 |
-| D-14 | 严格模式要求 `DateTimeOriginal` | 缺失时拒绝；RAW EXIF 不可读时允许降级 |
+| D-14 | 严格模式要求 EXIF 或有效容器头 | JPG/RAW 优先完整 EXIF；HEIF/视频可凭有效文件头；RAW EXIF 不可读时允许降级 |
 | D-15 | 多卡队列延后 | 设计移入 `docs/multi-card-queue-design.md`，下阶段处理 |
 
 ---
@@ -236,7 +237,7 @@ DCF（Design rule for Camera File system）是数码相机普遍遵循的目录�
    ```
 
    例如 `100NZ502`、`100CANON`、`100MSDCF`、`100_FUJI`、`100GOPRO`；
-3. 该子目录中存在至少一个扩展名属于 JPG/RAW 的普通文件；
+3. 该子目录中存在至少一个扩展名属于 JPG/RAW/HEIF/视频的普通文件；
 4. 文件大小大于 0，不是符号链接。
 
 说明：
@@ -279,31 +280,52 @@ DCF（Design rule for Camera File system）是数码相机普遍遵循的目录�
 .mos  .kdc  .dcr  .bay             其他常见 RAW
 ```
 
+**HEIF 家族：**
+
+```text
+.hif  .heic  .heif
+```
+
+**视频（仅 DCIM）：**
+
+```text
+.mp4  .mov  .m4v  .mts  .m2ts
+```
+
 约定：
 
 - 只按扩展名和 DCF 目录判定，不按文件名前缀判定；
-- 不扫描 `.mp4`、`.mov` 等视频；
-- 不扫描 `.heic`、`.tif`、`.tiff`、`.png`；
+- HEIF 需要有效 `ftyp` 品牌；视频需要有效 BMFF/MPEG-TS 文件头；
+- 视频是否参与识别由 `media.include_videos` 控制，默认开启；
+- 不扫描 `.tif`、`.tiff`、`.png`、`.avif`；
+- 不扫描 `PRIVATE/M4ROOT`、AVCHD、`MP_ROOT` 等视频专用目录；
 - 扩展名集合固定在代码中，不提供用户配置；
 - 未来如需增加格式，只改一处常量并补测试。
 
-### 4.4 来源证据：EXIF（品牌无关）
+### 4.4 来源证据：EXIF 或有效容器头（品牌无关）
 
-严格模式需要至少一张媒体文件具备可读的相机 EXIF：
+严格模式接受以下任一来源证据：
 
-- `Image Make` 非空；
-- `Image Model` 非空；
-- `EXIF DateTimeOriginal` 非空且可解析；
-- 不校验 Make/Model 是否属于某个品牌白名单。
+- 至少一张 JPG/RAW/HEIF 具备可读的相机 EXIF：
+  - `Image Make` 非空；
+  - `Image Model` 非空；
+  - `EXIF DateTimeOriginal` 非空且可解析；
+- 至少一个 HEIF 样本具备有效 `ftyp` 品牌；
+- 至少一个视频样本具备有效 BMFF/MPEG-TS 文件头（仅在
+  `media.include_videos: true` 时）。
+
+不校验 Make/Model 是否属于某个品牌白名单。
 
 读取策略：
 
-1. 从 DCF 目录中选择最多 3 个样本，**优先选择 RAW 文件**；RAW 不足时
-   再用 JPG 补足；
-2. 每个文件只读取文件头附近的数据（建议最多 2MB）；
-3. 先校验文件头：JPEG 应为 `FF D8 FF`，RAW 应为 TIFF/厂商容器头；
-4. 使用现有 `exifread` 读取 `Make` / `Model` / `DateTimeOriginal`；
-5. 任意一个样本同时具备有效 `Make`、`Model`、`DateTimeOriginal` 即可；
+1. 从 DCF 目录中按 JPG/RAW/HEIF/视频分别采集样本，每类最多 3 个；
+2. 每个文件只读取文件头附近的数据（EXIF 最多 2MB）；
+3. 先校验文件头：JPEG 为 `FF D8 FF`，RAW 为 TIFF/厂商容器头，HEIF/视频
+   使用容器品牌或同步字节；
+4. JPG/RAW 使用 `exifread` 读取 `Make` / `Model` / `DateTimeOriginal`；
+   HEIF 只在内嵌 Exif item 可读时参与 EXIF 证据；
+5. 任意一个照片样本同时具备有效 `Make`、`Model`、`DateTimeOriginal`
+   即可；否则回退 HEIF/视频文件头证据；
 6. `DateTimeOriginal` 解析格式与现有 `media/scanner.py` 保持一致：
    - `%Y:%m:%d %H:%M:%S`
    - `%Y-%m-%d %H:%M:%S`
@@ -363,20 +385,21 @@ RAW 降级规则：
 代价：
 
 - 无法从目录名判断品牌；
-- 需要依赖 EXIF 作为严格模式的来源证据；
-- 未知品牌只要符合 DCF + JPG/RAW + EXIF，仍可识别。
+- 需要依赖 EXIF 或有效容器头作为严格模式的来源证据；
+- 未知品牌只要符合 DCF + 支持媒体 + 证据，仍可识别。
 
 ### 4.6 三种识别策略
 
 | 策略 | 使用场景 | 通过条件 |
 |---|---|---|
-| `strict` | Linux udev 自动触发 | L1 + L2 + L3（Make/Model/DateTimeOriginal）全部通过；L4 无负信号 |
+| `strict` | Linux udev 自动触发 | L1 + L2 通过，且具备完整 EXIF 或有效 HEIF/视频文件头；L4 无负信号 |
 | `balanced` | `watch` 自动轮询 | L1 + L2 通过；允许“空卡”仅限 `DCIM` 下存在 DCF 子目录；L3 缺失只记录，不拒绝 |
 | `manual` | `watch --mount-point` / `sync --mount-point` | 用户显式指定路径；仅要求 L1；用于排障和特殊卡 |
 
 说明：
 
 - `strict` 是自动触发的默认策略，优先保证“不误报”；
+- HEIF/视频没有 EXIF 时，凭有效容器头接受；
 - 当卡内存在 RAW 且 EXIF 不可读时，自动触发允许降级为 `balanced`；
 - `balanced` 是 `watch` 的默认策略，优先保证“不漏报”；
 - `balanced` 不接受“只有一个空 `DCIM`、没有任何 DCF 子目录”的卷，避免
@@ -391,6 +414,9 @@ RAW 降级规则：
 | 当前 Nikon 卡 | 是 | 是 | 是 | 通过 | 通过 |
 | Canon/Sony/Fuji 等相机卡 | 是 | 是 | 通常是 | 通过 | 通过 |
 | RAW-only 相机卡 | 是 | 是 | 通常可读 | 通过；不可读时降级 | 通过 |
+| HEIF-only 相机卡 | 是 | 是 | 可能不可读 | 通过（有效 HEIF 头） | 通过 |
+| DCIM 内纯视频卡 | 是 | 是 | 否 | 通过（有效视频头） | 通过 |
+| 纯视频卡，仅 `PRIVATE` | 否 | 否 | 否 | 拒绝 | 拒绝 |
 | 空相机卡，只有 `DCIM` | 是 | 否 | 否 | 拒绝 | 拒绝 |
 | 空相机卡，有 `DCIM/100XXXX` | 是 | 否 | 否 | 拒绝 | 接受，报告无照片 |
 | 普通 U 盘，无 `DCIM` | 否 | 否 | 否 | 拒绝 | 拒绝 |
@@ -425,7 +451,11 @@ def classify(mount, policy):
         if entry.is_dir() and DCF_DIR_RE.match(entry.name)
     ]
 
-    media_files = first_media_files(dcf_dirs, extensions=JPG_RAW_EXTENSIONS)
+    media_files = first_media_files(
+        dcf_dirs,
+        extensions=PHOTO_AND_VIDEO_EXTENSIONS,
+        include_videos=include_videos,
+    )
 
     if not media_files:
         if policy == "manual":
@@ -437,6 +467,10 @@ def classify(mount, policy):
     if policy == "strict":
         samples = media_files[:3]
         if any(read_camera_exif(path) for path in samples):
+            return CAMERA_CARD
+
+        # HEIF/视频：有效容器头可作为来源证据
+        if has_valid_heif_header(samples) or has_valid_video_header(samples):
             return CAMERA_CARD
 
         # RAW 降级：结构完整，但 RAW EXIF 不可读
@@ -1014,7 +1048,7 @@ Windows 只保留 `watch`，不设计服务或自动触发。
 - 如果根目录同时存在多个大小写变体的 `DCIM`，按名称排序取第一个并记录
   WARNING。
 
-### 9.2 JPG + RAW
+### 9.2 JPG/RAW/HEIF + DCIM 视频
 
 扫描器使用第 4.3 节的扩展名集合：
 
@@ -1022,7 +1056,9 @@ Windows 只保留 `watch`，不设计服务或自动触发。
 - 仅接受普通文件；
 - 文件大小必须大于 0；
 - 不跟随符号链接，避免循环；
-- 排序稳定，便于测试和日志复现。
+- 排序稳定，便于测试和日志复现；
+- `media.include_videos: false` 时跳过视频并汇总告警；
+- 侧车文件（LRV/THM/XML/IDX/CPI 等）不复制，但统计并告警。
 
 ### 9.3 目录过滤
 
@@ -1040,8 +1076,8 @@ found.000
 
 ### 9.4 对现有链路的影响
 
-- `PhotoFile` 结构不变；
-- `PhotoRenamer` 不关心扩展名，RAW 原文件名会保留在重命名结果中；
+- `PhotoFile` 增加 `kind`/`time_source`，其余结构保持不变；
+- `PhotoRenamer` 不关心扩展名，RAW/HEIF/视频原文件名会保留在重命名结果中；
 - `PhotoScanner.read_exif_from_photos()` 对 RAW 可用时读取 EXIF，失败时
   回退文件修改时间；
 - 快速跳过（`sync/fastskip.py`）仍按路径、大小、mtime、EXIF 时间工作，RAW
@@ -1207,7 +1243,8 @@ nasphotosync inspect --verbose
    - 根目录是否存在 `DCIM`；
    - `DCIM` 下所有匹配 DCF 正则的子目录；
    - 每个 DCF 目录中的媒体文件数量；
-   - 按扩展名统计 `jpg` / `raw`；
+   - 按扩展名统计 `jpg` / `raw` / `heif` / `video`；
+   - 统计侧车文件数量，说明默认不复制；
    - 非 DCF 目录示例，用于解释为什么被拒绝；
    - 第一个媒体文件路径（可脱敏显示相对路径）。
 
@@ -1282,7 +1319,8 @@ UUID: ABCD-1234
 只读: 否
 DCIM: 是
 DCF 目录: 100NZ502
-媒体文件: 559 (jpg=559, raw=0)
+媒体文件: 559 (jpg=550, raw=0, heif=5, video=4)
+侧车文件: 2 个（不复制）
 样本: DCIM/100NZ502/DSC_1608.JPG
 EXIF: NIKON CORPORATION / NIKON Z50_2 / 2026:12:05 15:58:50
 判定:
@@ -1301,32 +1339,29 @@ EXIF: NIKON CORPORATION / NIKON Z50_2 / 2026:12:05 15:58:50
   "volumes": [
     {
       "mount_point": "/media/user/ABCD-1234",
-      "device": "/dev/mmcblk0p1",
-      "transport": "mmc",
-      "fstype": "exfat",
-      "uuid": "ABCD-1234",
-      "label": null,
-      "total_bytes": 127982895104,
-      "free_bytes": 122105643008,
-      "read_only": false,
-      "has_dcim": true,
-      "dcf_dirs": ["100NZ502"],
-      "media_counts": {"jpg": 559, "raw": 0},
-      "sample": "DCIM/100NZ502/DSC_1608.JPG",
-      "exif": {
-        "make": "NIKON CORPORATION",
-        "model": "NIKON Z50_2",
-        "datetime_original": "2026:12:05 15:58:50"
+      "strict": {
+        "is_camera": true,
+        "reason": "dcf_jpg_raw_exif",
+        "media_total": 559,
+        "jpg_count": 550,
+        "raw_count": 0,
+        "heif_count": 5,
+        "video_count": 4,
+        "sidecar_count": 2,
+        "videos_enabled": true,
+        "has_dcim": true,
+        "dcf_dirs": ["100NZ502"],
+        "exif": {
+          "make": "NIKON CORPORATION",
+          "model": "NIKON Z50_2",
+          "datetime_original": "2026-12-05T15:58:50"
+        },
+        "card_id": "linux-uuid:ABCD-1234",
+        "card_id_source": "linux_uuid",
+        "card_id_reliable": true
       },
-      "verdicts": {
-        "strict": "accept",
-        "balanced": "accept",
-        "manual": "accept"
-      },
-      "reasons": ["dcf", "jpg", "exif_make_model_datetime"],
-      "card_id": "linux-uuid:ABCD-1234",
-      "card_id_source": "linux_uuid",
-      "card_id_reliable": true
+      "balanced": {"is_camera": true, "reason": "dcf_media"},
+      "manual": {"is_camera": true, "reason": "dcf_media"}
     }
   ]
 }
@@ -1384,8 +1419,8 @@ DCIM/100NIKON/DSC_0001.NEF
 
 - 手机 `DCIM/Camera/...` 不是 DCF 子目录，会被拒绝；
 - 手机 `DCIM/100ANDRO/...` 若带 EXIF，可能被识别；
-- 行车记录仪/运动相机如果使用 DCF 且写 JPG，会被识别；
-- 只有视频的卡不会被扫描，因为本阶段不支持视频。
+- 行车记录仪/运动相机如果使用 DCF 且写 JPG/视频，会被识别；
+- 只有 `DCIM` 内视频的卡会被识别；只有 `PRIVATE` 视频目录的卡仍被拒绝。
 
 ### 12.4 空卡
 
@@ -1427,6 +1462,11 @@ udev 宽匹配意味着任何 U 盘都可以启动一次 `nasphotosync sync --ud
 | Pentax `DCIM/100PENTX/IMGP0001.DNG` | strict 通过 |
 | 只有 JPG 的普通相机卡 | balanced 通过 |
 | 只有 RAW 的相机卡 | strict/balanced 通过（EXIF 可读；不可读时 strict 降级） |
+| HEIF-only 卡，文件头有效 | strict/balanced 通过 |
+| HEIF 文件头无效 | strict 拒绝 |
+| `DCIM` 内视频-only 卡，文件头有效 | strict/balanced 通过 |
+| `media.include_videos=false` 的纯视频 DCF | balanced 按空卡处理，strict 拒绝 |
+| 只有 `PRIVATE/M4ROOT` 视频卡 | 拒绝 |
 | 空 `DCIM`（无 DCF 子目录） | strict/balanced 均拒绝 |
 | `DCIM/100NZ502` 无媒体 | balanced 接受；strict 拒绝 |
 | 无 `DCIM` 的 U 盘 | 拒绝 |
@@ -1575,7 +1615,8 @@ Windows：
 | udev 跨服务提示音汇总 | 暂不实现 | 需要单 worker/队列协调器，架构改动大 |
 | 首次见卡确认 | 暂不实现 | 交互复杂，当前接受克隆卡/恶意卡残余风险 |
 | Windows 自动触发 | 不做 | 本阶段 Windows 仅提供 `watch` |
-| 视频/HEIC/TIFF 扫描 | 不做 | 本阶段只支持 JPG + RAW |
+| TIFF/PNG/AVIF 扫描 | 不做 | 当前只支持 JPG/RAW/HEIF 与 DCIM 内视频 |
+| Sony XAVC/AVCHD/MP_ROOT 目录 | 暂缓 | 当前视频范围只到 DCIM |
 
 ### 15.2 开发前置条件检查
 
@@ -1586,9 +1627,9 @@ Windows：
 
 - DCF 硬门槛；
 - 不维护品牌白名单；
-- JPG + RAW 扩展名；
+- JPG/RAW/HEIF 扩展名与 DCIM 内视频；
 - strict / balanced / manual 三种策略；
-- strict 要求 `Make` / `Model` / `DateTimeOriginal`；
+- strict 要求完整 EXIF，或有效 HEIF/视频文件头；
 - RAW EXIF 不可读时允许降级；
 - 空 `DCIM` 的接受条件；
 - 删除 `sd_card`、`watch.mount_roots`、`watch.include_fixed_drives`；
@@ -1649,8 +1690,10 @@ USB udev：ID_BUS=usb, ID_FS_TYPE=exfat
 | 当前路径 | 职责 |
 |---|---|
 | `src/nas_photosync/source/detector.py` | 识别入口；调用 DCF/EXIF 分类器 |
-| `src/nas_photosync/source/cardcheck.py` | DCF 结构、JPG/RAW 扩展名、EXIF 判定 |
-| `src/nas_photosync/media/scanner.py` | DCIM 扫描、JPG+RAW、大小写不敏感 |
+| `src/nas_photosync/source/cardcheck.py` | DCF 结构、JPG/RAW/HEIF/视频证据、EXIF 判定 |
+| `src/nas_photosync/media/scanner.py` | DCIM 扫描、媒体扩展名、侧车统计、大小写不敏感 |
+| `src/nas_photosync/media/heif.py` | HEIF 文件头与内嵌 EXIF |
+| `src/nas_photosync/media/video_meta.py` | 视频文件头与 `mvhd` 时间 |
 | `src/nas_photosync/source/mounts.py` | 卷枚举，Linux/Windows 平台分支 |
 | `src/nas_photosync/app/config.py` | 配置默认值、`storage.eject_after_sync` 等校验 |
 | `src/nas_photosync/sync/pipeline.py` | 本地识别提前、非相机卡静默处理 |

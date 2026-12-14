@@ -19,7 +19,7 @@ import logging
 import os
 import shutil
 import subprocess
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from pathlib import Path
 
 from nas_photosync.target.contracts import (
@@ -146,15 +146,30 @@ class LocalBackend:
         remote_dir: str,
         nice: int | None = None,
         ionice_class: int | None = None,
+        *,
+        extensions: Collection[str] | None = None,
+        since: float | None = None,
+        max_size: int | None = None,
     ) -> dict[str, str]:
-        """计算本地映射目录下所有文件的 SHA-256（忽略 nice/ionice）"""
+        """计算本地映射目录下文件的 SHA-256（忽略 nice/ionice）"""
         base = self._local_path(remote_dir)
+        allowed = {item.lower() for item in extensions} if extensions else None
         hashes: dict[str, str] = {}
         for path in sorted(base.rglob("*")):
             if not path.is_file():
                 continue
             relative = path.relative_to(base)
             if relative.parts and relative.parts[0] == TEMP_DIR_NAME:
+                continue
+            if allowed is not None and path.suffix.lower() not in allowed:
+                continue
+            try:
+                stat = path.stat()
+            except OSError:
+                continue
+            if since is not None and stat.st_mtime < since:
+                continue
+            if max_size is not None and stat.st_size > max_size:
                 continue
             digest = hashlib.sha256()
             with open(path, "rb") as handle:

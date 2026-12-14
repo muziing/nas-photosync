@@ -99,6 +99,22 @@ def read_exif_info(path: Path) -> ExifInfo | None:
         logger.debug("Failed to read EXIF %s: %s", path, exc)
         return None
 
+    return exif_info_from_tags(tags)
+
+
+def exif_info_from_tags(tags: dict[str, Any]) -> ExifInfo:
+    """
+    从 EXIF 标签字典构造摘要
+
+    供 JPEG/RAW 与 HEIF 内嵌 EXIF 共用，避免两处重复解析
+    ``Make`` / ``Model`` / ``DateTimeOriginal``。
+
+    Args:
+        tags: ``exifread`` 返回的标签字典
+
+    Returns:
+        包含厂商、型号与拍摄时间的 :class:`ExifInfo`
+    """
     make = str(tags.get("Image Make", "")).strip() or None
     model = str(tags.get("Image Model", "")).strip() or None
     raw_time = tags.get("EXIF DateTimeOriginal")

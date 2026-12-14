@@ -1,7 +1,8 @@
 """
-文件扫描模块
+媒体扫描模块
 
-负责扫描SD卡中的照片文件，计算文件哈希，读取EXIF信息
+负责扫描 SD 卡中的照片与 DCIM 内视频、计算文件哈希，并按扩展名读取
+EXIF/容器时间；侧车文件只统计不复制。
 """
 
 import hashlib
@@ -11,10 +12,21 @@ from collections import Counter
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from nas_photosync.core.photo import PhotoFile
-from nas_photosync.media import exif
-from nas_photosync.media.formats import AUXILIARY_EXTENSIONS, MEDIA_EXTENSIONS
+from nas_photosync.media import exif, metadata
+from nas_photosync.media.formats import (
+    AUXILIARY_EXTENSIONS,
+    HEIF_EXTENSIONS,
+    MEDIA_EXTENSIONS,
+    MEDIA_KIND_PHOTO,
+    MEDIA_KIND_VIDEO,
+    SIDECAR_EXTENSIONS,
+    VIDEO_EXTENSIONS,
+    extension_of,
+    media_kind,
+)
 from nas_photosync.media.paths import find_casefold_child
 
 logger = logging.getLogger(__name__)
@@ -38,23 +50,36 @@ DEFAULT_MAX_DEPTH = 3
 class PhotoScanner:
     """照片扫描器"""
 
-    def __init__(self, *, max_depth: int = DEFAULT_MAX_DEPTH) -> None:
+    def __init__(
+        self,
+        *,
+        max_depth: int = DEFAULT_MAX_DEPTH,
+        include_videos: bool = True,
+        timezone: str = "Asia/Shanghai",
+    ) -> None:
         """
         初始化扫描器
 
         Args:
             max_depth: 从扫描根目录起最大递归层数
+            include_videos: 是否扫描视频；``False`` 时视频既不扫描也不计数
+            timezone: 视频容器 UTC 时间转换使用的配置时区
         """
         self.max_depth = max(0, int(max_depth))
+        self.include_videos = include_videos
+        self._timezone = ZoneInfo(timezone)
         # 单次扫描中遇到的非媒体扩展名计数；扫描结束时汇总告警。
         self._unknown_extensions: Counter[str] = Counter()
+        # 侧车文件与因配置关闭而跳过的视频分开统计，避免静默丢弃。
+        self._sidecar_extensions: Counter[str] = Counter()
+        self._skipped_videos = 0
 
     def scan_directory(self, directory: Path) -> list[PhotoFile]:
         """
-        扫描目录中的 JPG/RAW 照片文件（仅获取文件列表，不读取内容）
+        扫描目录中的照片与视频文件（仅获取文件列表，不读取内容）
 
         如果传入的目录下存在 ``DCIM``，生产语义会从 ``DCIM`` 开始扫描；
-        否则按传入目录本身扫描。
+        否则按传入目录本身扫描。视频是否纳入由 ``include_videos`` 控制。
 
         为了最小化 SD 卡读取次数，此方法只获取文件元数据，不读取文件内容
         或 EXIF 信息。EXIF 信息将在文件复制到 SSD 后读取。
@@ -72,6 +97,8 @@ class PhotoScanner:
 
         photos: list[PhotoFile] = []
         self._unknown_extensions.clear()
+        self._sidecar_extensions.clear()
+        self._skipped_videos = 0
         self._scan_dir(scan_root, photos, depth=0)
         photos.sort(key=lambda item: str(item.path))
         if self._unknown_extensions:
@@ -84,7 +111,23 @@ class PhotoScanner:
                 sum(self._unknown_extensions.values()),
                 summary,
             )
-        logger.info("Scan complete; found %s photos", len(photos))
+        if self._sidecar_extensions:
+            summary = ", ".join(
+                f"{extension} x{count}"
+                for extension, count in self._sidecar_extensions.most_common(8)
+            )
+            logger.warning(
+                "Ignored %s sidecar file(s) under the scan root "
+                "(not copied by default): %s",
+                sum(self._sidecar_extensions.values()),
+                summary,
+            )
+        if self._skipped_videos:
+            logger.warning(
+                "Ignored %s video file(s) because media.include_videos is false",
+                self._skipped_videos,
+            )
+        logger.info("Scan complete; found %s media file(s)", len(photos))
         return photos
 
     def _scan_dir(
@@ -131,8 +174,17 @@ class PhotoScanner:
                         continue
 
                     if ext not in MEDIA_EXTENSIONS:
-                        if ext not in AUXILIARY_EXTENSIONS and stat.st_size > 0:
+                        if ext in SIDECAR_EXTENSIONS:
+                            if stat.st_size > 0:
+                                self._sidecar_extensions[ext] += 1
+                        elif ext not in AUXILIARY_EXTENSIONS and stat.st_size > 0:
                             self._unknown_extensions[ext] += 1
+                        continue
+
+                    kind = media_kind(ext) or MEDIA_KIND_PHOTO
+                    if kind == MEDIA_KIND_VIDEO and not self.include_videos:
+                        if stat.st_size > 0:
+                            self._skipped_videos += 1
                         continue
 
                     if stat.st_size <= 0:
@@ -144,9 +196,10 @@ class PhotoScanner:
                             size=stat.st_size,
                             modification_time=stat.st_mtime,
                             modification_time_ns=stat.st_mtime_ns,
+                            kind=kind,
                         )
                     )
-                    logger.debug("Found photo: %s", path)
+                    logger.debug("Found media file: %s", path)
         except OSError as exc:
             logger.error("Cannot read directory %s: %s", directory, exc)
 
@@ -166,22 +219,39 @@ class PhotoScanner:
 
         for i, photo in enumerate(photos, 1):
             try:
-                # 读取 EXIF 信息
-                exif_datetime, gps_latitude, gps_longitude, gps_datetime = (
-                    self._read_exif_info(photo.path)
-                )
-                photo.exif_datetime = exif_datetime
-                photo.gps_latitude = gps_latitude
-                photo.gps_longitude = gps_longitude
-                photo.gps_datetime = gps_datetime
-
-                if exif_datetime:
-                    logger.debug(
-                        "Photo %s/%s: EXIF taken time: %s", i, total, exif_datetime
+                ext = extension_of(photo.filename)
+                if photo.kind == MEDIA_KIND_VIDEO or ext in VIDEO_EXTENSIONS:
+                    capture = self._local_capture(
+                        metadata.read_capture_datetime(photo.path)
                     )
-                if gps_latitude is not None and gps_longitude is not None:
+                    photo.exif_datetime = capture
+                    photo.time_source = metadata.time_source_for(photo.path, capture)
+                elif ext in HEIF_EXTENSIONS:
+                    info = metadata.read_media_info(photo.path)
+                    capture = info.datetime_original if info is not None else None
+                    photo.exif_datetime = capture
+                    photo.time_source = metadata.time_source_for(photo.path, capture)
+                else:
+                    # JPG/RAW 继续读取拍摄时间与 GPS
+                    exif_datetime, gps_latitude, gps_longitude, gps_datetime = (
+                        self._read_exif_info(photo.path)
+                    )
+                    photo.exif_datetime = exif_datetime
+                    photo.gps_latitude = gps_latitude
+                    photo.gps_longitude = gps_longitude
+                    photo.gps_datetime = gps_datetime
+                    photo.time_source = "exif" if exif_datetime else "mtime"
+
+                if photo.exif_datetime:
+                    logger.debug(
+                        "Media %s/%s: capture time: %s",
+                        i,
+                        total,
+                        photo.exif_datetime,
+                    )
+                if photo.gps_latitude is not None and photo.gps_longitude is not None:
                     # 不记录坐标，避免日志泄露精确位置
-                    logger.debug("Photo %s/%s: GPS info read", i, total)
+                    logger.debug("Media %s/%s: GPS info read", i, total)
 
                 if i % 100 == 0 or i == total:
                     logger.info("EXIF progress: %s/%s", i, total)
@@ -189,6 +259,23 @@ class PhotoScanner:
                 logger.error("Failed to read EXIF %s: %s", photo.path, e)
 
         return photos
+
+    def _local_capture(self, value: datetime | None) -> datetime | None:
+        """
+        把带时区的容器时间转换为配置时区的本地 naive 时间
+
+        照片 EXIF 时间本身是 naive 本地时间；视频 ``mvhd`` 是 UTC。统一成
+        naive 本地时间后，上传器、月度目录和快速跳过 L1 才能使用同一语义。
+
+        Args:
+            value: 带时区或不带时区的拍摄/创建时间
+
+        Returns:
+            配置时区的 naive 时间；输入为 ``None`` 或本就 naive 时原样返回
+        """
+        if value is None or value.tzinfo is None:
+            return value
+        return value.astimezone(self._timezone).replace(tzinfo=None)
 
     def read_exif_datetime(self, file_path: Path) -> datetime | None:
         """
@@ -201,8 +288,11 @@ class PhotoScanner:
             file_path: 照片路径
 
         Returns:
-            EXIF 拍摄时间；无法读取时返回 ``None``
+            拍摄/创建时间；无法读取时返回 ``None``
         """
+        ext = extension_of(file_path.name)
+        if ext in HEIF_EXTENSIONS or ext in VIDEO_EXTENSIONS:
+            return self._local_capture(metadata.read_capture_datetime(file_path))
         return exif.read_exif_datetime(file_path)
 
     def _read_exif_info(

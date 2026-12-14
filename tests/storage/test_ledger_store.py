@@ -325,3 +325,74 @@ class TestLedgerStoreEdges:
         assert photo is not None
         assert photo["present"] is None
         store.close()
+
+
+class TestMediaKindStorage:
+    """kind 字段、审计查询与旧库迁移"""
+
+    def test_kind_is_stored_and_returned_in_audit_locations(self, tmp_path):
+        """视频事件写入 kind，audit_locations 返回大小与拍摄时间"""
+        store = LedgerStore(tmp_path / "cache.db")
+        event = make_event("v")
+        event = LedgerEvent(
+            event=event.event,
+            hash=event.hash,
+            rev=event.rev,
+            host=event.host,
+            ts=event.ts,
+            name="2026-12/v.MP4",
+            size=2048,
+            src="v.MP4",
+            exif_time="2026-12-01T17:12:30",
+            tz=event.tz,
+            taken_at=event.taken_at,
+            time_source="container",
+            kind="video",
+        )
+        store.apply_events([event])
+        photo = store.get_photo(event.hash)
+        assert photo is not None
+        assert photo["kind"] == "video"
+        location = store.audit_locations()[0]
+        assert location["kind"] == "video"
+        assert location["size"] == 2048
+        assert location["taken_at"] == "2026-12-01T09:12:30Z"
+        store.close()
+
+    def test_old_database_gets_kind_column(self, tmp_path):
+        """旧缓存缺少 kind 列时原地补齐"""
+        import sqlite3
+
+        db_path = tmp_path / "cache.db"
+        conn = sqlite3.connect(db_path)
+        conn.executescript(
+            """
+            CREATE TABLE photos (
+                hash TEXT PRIMARY KEY,
+                algo TEXT NOT NULL DEFAULT 'sha256',
+                state TEXT NOT NULL,
+                rev INTEGER NOT NULL,
+                last_event TEXT NOT NULL,
+                size INTEGER,
+                src_name TEXT,
+                exif_time TEXT,
+                tz TEXT,
+                taken_at TEXT,
+                time_source TEXT,
+                host TEXT,
+                event_ts TEXT NOT NULL,
+                present INTEGER,
+                checked_ts TEXT
+            );
+            """
+        )
+        conn.commit()
+        conn.close()
+
+        store = LedgerStore(db_path)
+        columns = {
+            row["name"]
+            for row in store._conn.execute("PRAGMA table_info(photos)").fetchall()
+        }
+        assert "kind" in columns
+        store.close()

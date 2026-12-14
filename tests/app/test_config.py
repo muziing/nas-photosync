@@ -29,6 +29,7 @@ class TestConfig:
         assert config.photo_root == "/volume1/Photos"
         assert config.photos["layout"] == "flat"
         assert config.photo_layout == "flat"
+        assert config.include_videos is True
         assert config.nas["known_hosts"] == "~/.ssh/known_hosts"
         assert config.nas["strict_host_key_checking"] is True
 
@@ -711,3 +712,25 @@ class TestConfigV2Compatibility:
         assert config.source_scan_roots == []
         config._config["source"]["scan_roots"] = ["/cards", " ", 3]
         assert config.source_scan_roots == ["/cards", "3"]
+
+
+def test_include_videos_can_be_disabled(tmp_path):
+    """media.include_videos=false 可关闭视频扫描与识别"""
+    config_path = tmp_path / "config.yaml"
+    config_path.write_text(
+        yaml.safe_dump({"config_version": 2, "media": {"include_videos": False}}),
+        encoding="utf-8",
+    )
+    config = Config(config_path=str(config_path))
+    assert config.include_videos is False
+
+
+def test_include_videos_invalid_value_falls_back_true(tmp_path):
+    """非布尔值回退默认 true"""
+    config_path = tmp_path / "config.yaml"
+    config_path.write_text(
+        yaml.safe_dump({"config_version": 2, "media": {"include_videos": "nope"}}),
+        encoding="utf-8",
+    )
+    config = Config(config_path=str(config_path))
+    assert config.include_videos is True

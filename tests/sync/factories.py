@@ -63,6 +63,7 @@ def make_pipeline() -> SyncPipeline:
     deps.config.source_scan_roots = []
     deps.config.source_discovery = "auto"
     deps.config.source_card_id = "auto"
+    deps.config.include_videos = True
     deps.host_id = "host-1"
     pipeline = SyncPipeline(deps)
     pipeline._request = SyncRequest()

@@ -20,7 +20,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -327,10 +327,15 @@ class SSHBackend:
         remote_dir: str,
         nice: int | None = None,
         ionice_class: int | None = None,
+        *,
+        extensions: Collection[str] | None = None,
+        since: float | None = None,
+        max_size: int | None = None,
     ) -> dict[str, str]:
         """在 NAS 本地计算 SHA-256，避免把照片拉回本地
 
         使用 ``sha256sum -z``，以 NUL 分隔，兼容包含空格/中文的文件名。
+        审计过滤条件尽量交给远端 ``find``，避免先哈希再丢弃。
         """
         prefix = ""
         if ionice_class is not None:
@@ -339,9 +344,23 @@ class SSHBackend:
             prefix += f"nice -n {int(nice)} "
         root = posixpath.normpath(remote_dir)
         temp_dir = posixpath.join(root, TEMP_DIR_NAME)
+        conditions: list[str] = []
+        if extensions:
+            names = " -o ".join(
+                f"-iname {shlex.quote('*' + item.lower())}"
+                for item in sorted(extensions)
+            )
+            conditions.append(f"\\( {names} \\)")
+        if max_size is not None:
+            conditions.append(f"-size -{max_size + 1}c")
+        if since is not None:
+            conditions.append(f"-newermt @{int(since)}")
+        condition_text = " ".join(conditions)
+        if condition_text:
+            condition_text = f" {condition_text}"
         command = (
             prefix + f"find {shlex.quote(root)} -path {shlex.quote(temp_dir)} "
-            f"-prune -o -type f -exec sha256sum -z {{}} +"
+            f"-prune -o -type f{condition_text} -exec sha256sum -z {{}} +"
         )
         result = self._run(command, timeout=3600)
         hashes: dict[str, str] = {}

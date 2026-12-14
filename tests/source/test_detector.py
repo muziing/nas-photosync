@@ -286,3 +286,106 @@ class TestWindowsBranches:
         with patch("subprocess.run") as mock_run:
             assert detector.mount_sd_card("E:", tmp_path) is False
             mock_run.assert_not_called()
+
+
+class TestContainerMediaRecognition:
+    """HEIF/视频文件头证据与 include_videos 行为"""
+
+    def test_heif_only_card_strict_by_header(
+        self,
+        detector,
+        tmp_path,
+        make_heif,
+    ):
+        """HEIF-only 卡可凭有效 ftyp 通过 strict"""
+        dcim = _make_card(tmp_path)
+        make_heif(dcim / "IMG_0001.HEIC")
+        verdict = detector.inspect(tmp_path, policy="strict")
+        assert verdict.is_camera is True
+        assert verdict.reason == "dcf_heif_header"
+        assert verdict.heif_count == 1
+        assert verdict.media_total == 1
+
+    def test_invalid_heif_header_rejected_by_strict(
+        self,
+        detector,
+        tmp_path,
+    ):
+        """扩展名是 HEIF 但文件头无效时不作为 strict 证据"""
+        dcim = _make_card(tmp_path)
+        (dcim / "IMG_0001.HEIC").write_bytes(b"not-heif")
+        assert detector.detect_camera_sd_card(tmp_path, policy="strict") is False
+
+    def test_video_only_card_strict_by_header(
+        self,
+        detector,
+        tmp_path,
+        make_mp4,
+    ):
+        """DCIM 内纯视频卡可凭视频文件头通过 strict"""
+        from datetime import UTC, datetime
+
+        dcim = _make_card(tmp_path)
+        make_mp4(
+            dcim / "C0001.MP4",
+            datetime(2026, 12, 1, tzinfo=UTC),
+        )
+        verdict = detector.inspect(tmp_path, policy="strict")
+        assert verdict.is_camera is True
+        assert verdict.reason == "dcf_video_header"
+        assert verdict.video_count == 1
+
+    def test_include_videos_false_treats_video_card_as_empty(
+        self,
+        detector,
+        tmp_path,
+        make_mp4,
+    ):
+        """关闭视频后纯视频 DCF 按空相机卡处理，strict 仍拒绝"""
+        from datetime import UTC, datetime
+
+        dcim = _make_card(tmp_path)
+        make_mp4(
+            dcim / "C0001.MP4",
+            datetime(2026, 12, 1, tzinfo=UTC),
+        )
+        verdict = detector.inspect(
+            tmp_path,
+            policy="balanced",
+            include_videos=False,
+        )
+        assert verdict.is_camera is True
+        assert verdict.reason == "videos_disabled"
+        assert verdict.media_total == 0
+        assert verdict.video_count == 1
+        assert (
+            detector.detect_camera_sd_card(
+                tmp_path,
+                policy="strict",
+                include_videos=False,
+            )
+            is False
+        )
+
+    def test_mixed_jpg_without_exif_and_heif_header(
+        self,
+        detector,
+        tmp_path,
+        monkeypatch,
+        make_heif,
+    ):
+        """JPG 无 EXIF 时，同目录有效 HEIF 仍可提供 strict 证据"""
+        dcim = _make_card(tmp_path)
+        (dcim / "DSC_0001.JPG").write_bytes(b"jpg")
+        make_heif(dcim / "IMG_0002.HEIC")
+        monkeypatch.setattr(cardcheck, "read_exif_info", lambda _path: None)
+        assert detector.detect_camera_sd_card(tmp_path, policy="strict") is True
+
+    def test_sidecar_count_is_reported(self, detector, tmp_path):
+        """侧车文件不影响识别，但用于诊断统计"""
+        dcim = _make_card(tmp_path)
+        (dcim / "DSC_0001.JPG").write_bytes(b"jpg")
+        (dcim / "DSC_0001.LRV").write_bytes(b"proxy")
+        verdict = detector.inspect(tmp_path, policy="balanced")
+        assert verdict.is_camera is True
+        assert verdict.sidecar_count == 1

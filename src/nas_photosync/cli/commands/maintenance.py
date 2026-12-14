@@ -9,6 +9,9 @@ from __future__ import annotations
 import argparse
 import hashlib
 import logging
+import posixpath
+import re
+from datetime import UTC, datetime
 from pathlib import Path
 
 from nas_photosync.app.logging import setup_logging
@@ -24,8 +27,159 @@ from nas_photosync.core.events import (
     utc_now_iso,
 )
 from nas_photosync.core.i18n import tr
+from nas_photosync.core.media import extension_of, extensions_for_media
 
 logger = logging.getLogger(__name__)
+
+# 审计 --max-size 支持 4G / 512M / 1024K 等写法
+_SIZE_RE = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*([kmgt]?)i?b?\s*$", re.IGNORECASE)
+_SIZE_UNITS = {
+    "": 1,
+    "k": 1024,
+    "m": 1024**2,
+    "g": 1024**3,
+    "t": 1024**4,
+}
+
+
+def _parse_size(text: str) -> int:
+    """
+    解析人类可读的文件大小
+
+    Args:
+        text: 例如 ``4096``、``512M``、``4G``
+
+    Returns:
+        字节数
+
+    Raises:
+        ValueError: 格式不支持或结果不是正数
+    """
+    match = _SIZE_RE.match(text)
+    if match is None:
+        raise ValueError(f"invalid size: {text!r}")
+    number = float(match.group(1))
+    multiplier = _SIZE_UNITS[match.group(2).lower()]
+    value = int(number * multiplier)
+    if value <= 0:
+        raise ValueError(f"size must be positive: {text!r}")
+    return value
+
+
+def _parse_since(text: str) -> float:
+    """
+    解析审计起始时间
+
+    Args:
+        text: ``YYYY-MM-DD`` 或 ISO8601 时间；无时区时按 UTC 解释
+
+    Returns:
+        Unix 时间戳
+
+    Raises:
+        ValueError: 无法解析
+    """
+    try:
+        parsed = datetime.fromisoformat(text.strip())
+    except ValueError as exc:
+        raise ValueError(f"invalid date: {text!r}") from exc
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    return parsed.timestamp()
+
+
+def _known_location_timestamp(item: dict[str, object]) -> float | None:
+    """
+    读取账本位置的拍摄/事件时间戳
+
+    优先使用 ``taken_at``；旧记录缺失时尝试从重命名文件名前部解析
+    ``YYYYMMDD_HHMMSS``；最后回退 ``event_ts``。
+
+    Args:
+        item: ``audit_locations`` 返回的记录
+
+    Returns:
+        Unix 时间戳；无法判断时返回 ``None``
+    """
+    taken_at = item.get("taken_at")
+    if isinstance(taken_at, str) and taken_at:
+        try:
+            parsed = datetime.fromisoformat(taken_at.replace("Z", "+00:00"))
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=UTC)
+            return parsed.timestamp()
+        except ValueError:
+            pass
+
+    name = item.get("name")
+    if isinstance(name, str):
+        match = re.match(r"^(\d{8})_(\d{6})", posixpath.basename(name))
+        if match is not None:
+            try:
+                return (
+                    datetime.strptime(
+                        f"{match.group(1)}_{match.group(2)}",
+                        "%Y%m%d_%H%M%S",
+                    )
+                    .replace(tzinfo=UTC)
+                    .timestamp()
+                )
+            except ValueError:
+                pass
+
+    event_ts = item.get("event_ts")
+    if isinstance(event_ts, str) and event_ts:
+        try:
+            parsed = datetime.fromisoformat(event_ts.replace("Z", "+00:00"))
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=UTC)
+            return parsed.timestamp()
+        except ValueError:
+            return None
+    return None
+
+
+def _filter_known_locations(
+    locations: list[dict[str, object]],
+    *,
+    extensions: frozenset[str] | None,
+    since: float | None,
+    max_size: int | None,
+) -> tuple[dict[str, str], int]:
+    """
+    按审计条件过滤账本已知位置
+
+    Args:
+        locations: ``audit_locations`` 结果
+        extensions: 允许的扩展名集合；``None`` 表示不过滤
+        since: 起始时间戳
+        max_size: 最大文件字节数
+
+    Returns:
+        ``(name -> hash, 被过滤数量)``
+    """
+    known: dict[str, str] = {}
+    filtered = 0
+    for item in locations:
+        name = str(item.get("name") or "")
+        content_hash = str(item.get("hash") or "")
+        if not name or not content_hash:
+            filtered += 1
+            continue
+        if extensions is not None and extension_of(name) not in extensions:
+            filtered += 1
+            continue
+        if since is not None:
+            timestamp = _known_location_timestamp(item)
+            if timestamp is None or timestamp < since:
+                filtered += 1
+                continue
+        size = item.get("size")
+        if max_size is not None and isinstance(size, int) and size > max_size:
+            filtered += 1
+            continue
+        known[name] = content_hash
+    return known, filtered
 
 
 @_locked(blocking=True)
@@ -63,6 +217,18 @@ def cmd_audit(args: argparse.Namespace) -> int:
     """审计账本和照片内容"""
     config = get_config(args)
     setup_logging(config)
+
+    media = str(getattr(args, "media", "all") or "all")
+    since_text = getattr(args, "since", None)
+    max_size_text = getattr(args, "max_size", None)
+    try:
+        since = _parse_since(since_text) if since_text else None
+        max_size = _parse_size(max_size_text) if max_size_text else None
+    except ValueError as exc:
+        print(tr("Error: %(error)s", error=exc))
+        return 2
+    extensions = None if media == "all" else extensions_for_media(media)
+
     with build_runtime(config) as runtime:
         if not _ensure_known_host(runtime):
             return 1
@@ -79,14 +245,33 @@ def cmd_audit(args: argparse.Namespace) -> int:
         print(tr("Computing SHA-256 for NAS files: %(path)s", path=photo_root))
         nice_value = config.audit.get("nice")
         ionice_value = config.audit.get("ionice_class")
-        actual = runtime.backend.hash_files(
-            photo_root,
-            nice=int(nice_value) if nice_value is not None else None,
-            ionice_class=(int(ionice_value) if ionice_value is not None else None),
-        )
+        nice_arg = int(nice_value) if nice_value is not None else None
+        ionice_arg = int(ionice_value) if ionice_value is not None else None
+        if extensions is None and since is None and max_size is None:
+            actual = runtime.backend.hash_files(
+                photo_root,
+                nice=nice_arg,
+                ionice_class=ionice_arg,
+            )
+        else:
+            actual = runtime.backend.hash_files(
+                photo_root,
+                nice=nice_arg,
+                ionice_class=ionice_arg,
+                extensions=extensions,
+                since=since,
+                max_size=max_size,
+            )
 
-        locations = runtime.store.all_locations()
-        known = {item["name"]: item["hash"] for item in locations}
+        locations = runtime.store.audit_locations()
+        if not isinstance(locations, list):
+            locations = runtime.store.all_locations()
+        known, filtered_locations = _filter_known_locations(
+            locations,
+            extensions=extensions,
+            since=since,
+            max_size=max_size,
+        )
 
         missing = [name for name in known if name not in actual]
         changed = [
@@ -98,6 +283,8 @@ def cmd_audit(args: argparse.Namespace) -> int:
 
         print(tr("NAS files: %(n)d", n=len(actual)))
         print(tr("Ledger locations: %(n)d", n=len(known)))
+        if filtered_locations:
+            print(tr("Filtered ledger locations: %(n)d", n=filtered_locations))
         print(tr("Missing: %(n)d", n=len(missing)))
         for name in missing[:20]:
             print(f"  missing: {name}")
@@ -118,6 +305,9 @@ def cmd_audit(args: argparse.Namespace) -> int:
                     photo_root,
                     config.timezone,
                     runtime.host_id,
+                    extensions=extensions,
+                    since=since,
+                    max_size=max_size,
                 )
             except (LedgerPushError, RuntimeError, ValueError) as exc:
                 print(tr("Adoption failed: %(error)s", error=exc))
