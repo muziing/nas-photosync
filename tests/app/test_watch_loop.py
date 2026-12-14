@@ -178,7 +178,13 @@ class TestWatchLoop:
         detector = MagicMock()
         card = tmp_path / "card"
         checks = iter([False, False, True])
-        monkeypatch.setattr(loop_module, "_scan_candidates", lambda *a, **k: [card])
+        seen: list[dict[str, object]] = []
+
+        def fake_scan(*args: object, **kwargs: object) -> list[Path]:
+            seen.append(dict(kwargs))
+            return [card]
+
+        monkeypatch.setattr(loop_module, "_scan_candidates", fake_scan)
         monkeypatch.setattr(loop_module, "_sleep", lambda seconds: None)
 
         _wait_for_removal(
@@ -190,6 +196,9 @@ class TestWatchLoop:
             policy="manual",
             should_stop=lambda: next(checks, True),
         )
+
+        # 轮询"卡是否还在"时不能每秒输出命中日志
+        assert seen and all(item.get("log_detection") is False for item in seen)
 
     def test_wait_for_removal_waits_for_settle(self, tmp_path, monkeypatch):
         """消失后未满稳定时间继续等待，满后返回"""

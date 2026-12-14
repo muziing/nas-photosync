@@ -63,7 +63,14 @@ def _wait_for_removal(
     absent_since: float | None = None
     poll = max(REMOVAL_POLL_INTERVAL, interval)
     while not should_stop():
-        candidates = _scan_candidates(config, detector, mount_point, policy=policy)
+        # 这里只是轮询"卡是否还在"，命中不需要每秒记一条 INFO
+        candidates = _scan_candidates(
+            config,
+            detector,
+            mount_point,
+            policy=policy,
+            log_detection=False,
+        )
         if candidates:
             absent_since = None
         else:
