@@ -9,6 +9,7 @@ import hashlib
 import logging
 import os
 from collections import Counter
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -45,6 +46,26 @@ SKIP_DIR_NAMES = frozenset(
 
 # 从 DCIM 起最多递归层数
 DEFAULT_MAX_DEPTH = 3
+
+
+@dataclass
+class CardScan:
+    """整张卡的范围扫描结果
+
+    Attributes:
+        photos: 同步范围内的媒体文件（已按 DCIM/扫描深度规则过滤）
+        out_of_scope: 同步范围之外但属于受支持媒体的文件
+        sidecars: 侧车文件扩展名计数
+        unknown_extensions: 未知/不支持扩展名计数（不含已知辅助文件）
+        empty_media: 0 字节的受支持媒体文件
+    """
+
+    photos: list[PhotoFile]
+    out_of_scope: list[PhotoFile]
+    sidecars: Counter[str]
+    unknown_extensions: Counter[str]
+    empty_media: list[PhotoFile]
+    skipped_videos: int = 0
 
 
 class PhotoScanner:
@@ -129,6 +150,109 @@ class PhotoScanner:
             )
         logger.info("Scan complete; found %s media file(s)", len(photos))
         return photos
+
+    @staticmethod
+    def _path_key(path: Path) -> str:
+        """
+        生成用于比较文件路径的稳定键
+
+        Args:
+            path: 文件路径
+
+        Returns:
+            绝对路径的规范化字符串；不解析符号链接
+        """
+        return os.path.normcase(os.path.abspath(path))
+
+    def scan_card(self, mount_point: Path) -> CardScan:
+        """
+        扫描整张卡，区分同步范围、超范围媒体、侧车和空文件
+
+        同步范围复用 :meth:`scan_directory`，保证与 ``sync`` 的扩展名、
+        深度、系统目录跳过和大小写规则一致；随后遍历整张卡，把不在同步
+        范围中的受支持媒体单独收集。整个过程只读取目录和 ``stat``，不读取
+        文件内容。
+
+        Args:
+            mount_point: 卡片挂载点
+
+        Returns:
+            :class:`CardScan` 扫描结果
+        """
+        photos = self.scan_directory(mount_point)
+        scope_keys = {self._path_key(photo.path) for photo in photos}
+
+        out_of_scope: list[PhotoFile] = []
+        sidecars: Counter[str] = Counter()
+        unknown_extensions: Counter[str] = Counter()
+        empty_media: list[PhotoFile] = []
+        skipped_videos = 0
+
+        for root, dirs, files in os.walk(mount_point, followlinks=False):
+            # 跳过系统/回收站目录和符号链接目录，保持与同步扫描一致
+            dirs[:] = sorted(
+                name
+                for name in dirs
+                if name.casefold() not in SKIP_DIR_NAMES
+                and not (Path(root) / name).is_symlink()
+            )
+            for name in sorted(files):
+                path = Path(root) / name
+                try:
+                    if path.is_symlink() or not path.is_file():
+                        continue
+                    stat = path.stat()
+                except OSError:
+                    continue
+
+                ext = extension_of(name)
+                if ext in MEDIA_EXTENSIONS:
+                    kind = media_kind(ext) or MEDIA_KIND_PHOTO
+                    if kind == MEDIA_KIND_VIDEO and not self.include_videos:
+                        if stat.st_size > 0:
+                            skipped_videos += 1
+                        continue
+                    photo = PhotoFile(
+                        path=path,
+                        filename=name,
+                        size=stat.st_size,
+                        modification_time=stat.st_mtime,
+                        modification_time_ns=stat.st_mtime_ns,
+                        kind=kind,
+                    )
+                    if stat.st_size <= 0:
+                        empty_media.append(photo)
+                        continue
+                    if self._path_key(path) in scope_keys:
+                        continue
+                    out_of_scope.append(photo)
+                    continue
+
+                if ext in SIDECAR_EXTENSIONS:
+                    if stat.st_size > 0:
+                        sidecars[ext] += 1
+                    continue
+
+                if ext not in AUXILIARY_EXTENSIONS and stat.st_size > 0:
+                    unknown_extensions[ext] += 1
+
+        out_of_scope.sort(key=lambda item: str(item.path))
+        empty_media.sort(key=lambda item: str(item.path))
+        logger.info(
+            "Card scan complete: sync=%s, out_of_scope=%s, sidecars=%s, empty=%s",
+            len(photos),
+            len(out_of_scope),
+            sum(sidecars.values()),
+            len(empty_media),
+        )
+        return CardScan(
+            photos=photos,
+            out_of_scope=out_of_scope,
+            sidecars=sidecars,
+            unknown_extensions=unknown_extensions,
+            empty_media=empty_media,
+            skipped_videos=skipped_videos,
+        )
 
     def _scan_dir(
         self,

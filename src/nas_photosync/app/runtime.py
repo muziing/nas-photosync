@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from nas_photosync.app.config import Config
+from nas_photosync.core.verify import VerifyMode
 from nas_photosync.ledger.client import (
     LedgerClient,
     LedgerPaths,
@@ -26,6 +27,7 @@ from nas_photosync.platforms.sound import SoundPlayer
 from nas_photosync.source.detector import SDCardDetector
 from nas_photosync.storage.ledger_store import LedgerStore
 from nas_photosync.storage.manifest import ManifestStore
+from nas_photosync.sync.card_verify import CardVerifier
 from nas_photosync.sync.manifest_sync import _open_manifest
 from nas_photosync.sync.pipeline import SyncDeps
 from nas_photosync.target import (
@@ -293,3 +295,72 @@ def build_runtime(config: Config) -> Runtime:
         uploader=uploader,
         host_id=host_id,
     )
+
+
+@dataclass
+class CardVerifySession:
+    """``verify-card`` 的组件会话
+
+    Attributes:
+        verifier: 卡片核验器
+        store: 本地账本缓存
+        manifest: 本地卡片清单；full 模式或清单不可用时为 ``None``
+    """
+
+    verifier: CardVerifier
+    store: LedgerStore
+    manifest: ManifestStore | None
+
+    def __enter__(self) -> CardVerifier:
+        """进入上下文并返回核验器"""
+        return self.verifier
+
+    def __exit__(self, *exc_info: object) -> None:
+        """退出上下文，关闭清单和账本缓存"""
+        if self.manifest is not None:
+            self.manifest.close()
+        self.store.close()
+
+
+def build_card_verify_session(
+    config: Config,
+    *,
+    mode: VerifyMode,
+    offline: bool,
+) -> CardVerifySession:
+    """
+    构建 ``verify-card`` 所需的组件
+
+    Args:
+        config: 配置对象
+        mode: full 或 quick
+        offline: 是否跳过账本客户端
+
+    Returns:
+        :class:`CardVerifySession`
+    """
+    paths, host_id = build_ledger_paths(config)
+    backend = build_backend(config)
+    store = LedgerStore(str(config.database_path))
+    ledger = None if offline else LedgerClient(backend, paths, store)
+    manifest = (
+        _open_manifest(config.manifest_path, create=False)
+        if mode == VerifyMode.QUICK
+        else None
+    )
+    verifier = CardVerifier(
+        scanner=PhotoScanner(
+            include_videos=True,
+            timezone=config.timezone,
+        ),
+        store=store,
+        backend=backend,
+        ledger=ledger,
+        manifest=manifest,
+        photo_root=str(config.photo_root),
+        videos_enabled=config.include_videos,
+        outbox_dir=paths.outbox_dir,
+        host_id=host_id,
+        case_sensitive=backend.capabilities.case_sensitive,
+    )
+    return CardVerifySession(verifier=verifier, store=store, manifest=manifest)

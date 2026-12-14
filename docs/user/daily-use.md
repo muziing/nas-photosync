@@ -104,11 +104,42 @@ nasphotosync sync --verify-sample 200
 建议：
 
 - 首次使用、换电脑、删除本地清单后，会自然全量哈希一次；
-- 准备格式化 SD 卡前，建议运行一次 `nasphotosync sync --full-hash`；
+- 准备格式化 SD 卡前，先同步，再运行 `nasphotosync verify-card`；只有
+  `SAFE TO FORMAT` 才格式化；
 - 如果怀疑漏传，先运行全量哈希，而不是直接删除账本。
 
 快速跳过的原理和残余风险见
 [`../dev/design/fast-skip-design.md`](../dev/design/fast-skip-design.md)。
+
+### 3.1 格式化前只读核验
+
+同步完成后、在相机里格式化之前，运行：
+
+```bash
+nasphotosync verify-card
+```
+
+默认会现场读取卡上同步范围内的每个受支持媒体文件并计算完整 SHA-256，再
+逐文件对照账本和 NAS 位置。只有所有文件都已安全备份时才输出
+`SAFE TO FORMAT` 并返回 0：
+
+```bash
+nasphotosync verify-card --json
+nasphotosync verify-card --quick      # 快速自查，最高只给 likely_safe
+nasphotosync verify-card --offline    # NAS 不可达时用本地缓存
+```
+
+要点：
+
+- 只有 `safe` 返回 0；`--quick` / `--offline` 即使没有发现故障也返回 1，
+  因为它们是有限结论；
+- `DCIM` 外的受支持媒体、`media.include_videos: false` 时未同步的视频会
+  阻止 `safe`；
+- 侧车文件只警告，不阻止 `safe`；
+- `ignored` 文件默认放行，需要严格时加 `--strict-ignored`；
+- 命令只读：不写卡、不上传、不追加账本、不格式化、不卸载。
+
+完整参数、JSON 字段和退出码见 [`commands.md`](commands.md) 第 17 节。
 
 ---
 

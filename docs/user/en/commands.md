@@ -483,3 +483,97 @@ contacting the target and is suitable for container health checks.
 
 Exit code: `0` when there is no error (warnings allowed), `1` when an error is
 present.
+
+---
+
+## 17. `verify-card`: read-only card backup verification
+
+```bash
+nasphotosync verify-card [PATH] [OPTIONS]
+```
+
+Without a path, candidate volumes are enumerated; the command continues only
+when exactly one camera card is found and asks for an explicit path when
+there are several. It only reads the card and ledger: it never writes,
+deletes, formats, uploads, or ejects.
+
+| Option | Description |
+|---|---|
+| `PATH` | Mount point or drive letter; omit to detect the only camera card |
+| `--quick` | Use only fully verified, unchanged manifest entries; at most `likely_safe` |
+| `--offline` | Do not contact the NAS; use the local ledger cache; at most `likely_safe` |
+| `--strict-ignored` | Treat explicitly ignored files as not backed up; default allows them |
+| `--json` | Emit machine-readable JSON on stdout |
+| `--verbose` | List every issue in human-readable output; default is 20 per state |
+
+Examples:
+
+```bash
+nasphotosync verify-card
+nasphotosync verify-card /run/media/user/3465-6432
+nasphotosync verify-card --json
+nasphotosync verify-card --quick
+nasphotosync verify-card --offline
+nasphotosync verify-card --strict-ignored
+```
+
+The human-readable report shows:
+
+- the number of photos/videos in the sync scope;
+- counts for backed up, not uploaded, forgotten, ignored, missing on NAS,
+  remote size mismatch, out of scope, unreadable, and other states;
+- warnings for sidecars, disabled videos, and pending outbox segments;
+- a final verdict: `SAFE TO FORMAT`, `LIKELY SAFE`, `NOT SAFE`, `INCOMPLETE`,
+  or `ERROR`.
+
+### Verdict and exit codes
+
+| Exit code | Meaning |
+|---|---|
+| 0 | `safe`: all supported media in the sync scope are present on the NAS according to the ledger |
+| 1 | `likely_safe` / `not_safe` / `incomplete` / `error` |
+| 2 | Usage error: path, arguments, or ambiguous multiple cards |
+
+Only `safe` returns 0. `--quick` and `--offline` return 1 even when they find
+no problems, because their result is limited. Treat `safe` as the only
+automatic "safe to format" verdict.
+
+Scope:
+
+- Only supported media inside the sync scan scope (usually `DCIM`) is covered;
+- supported media outside `DCIM` is reported as `out_of_scope` and blocks
+  `safe`;
+- sidecar files are counted and warned about but do not block `safe`;
+- ignored files are treated as an explicit decision not to back them up and do
+  not block `safe` by default; use `--strict-ignored` for a stricter result;
+- by default the NAS file presence and size are checked, but NAS-side hashes
+  are not recomputed; use `nasphotosync audit --hash` for that.
+
+### 17.1 Machine-readable output (`verify-card --json`)
+
+```bash
+nasphotosync verify-card --json
+```
+
+stdout contains one JSON object; key fields:
+
+```json
+{
+  "schema_version": 1,
+  "status": "safe",
+  "exit_code": 0,
+  "mode": "full",
+  "mount_point": "/run/media/user/SD_CARD",
+  "counts": {"total": 1, "backed_up": 1},
+  "media": {"total": 1, "jpg": 1, "raw": 0, "heif": 0, "video": 0},
+  "remote": {"checked": true, "present": 1, "missing": 0, "size_mismatch": 0},
+  "warnings": [],
+  "issues": [],
+  "detail": ""
+}
+```
+
+`status` is one of `safe`, `likely_safe`, `not_safe`, `incomplete`, `error`.
+`issues` contains only non-`backed_up` files, with `path`, `size`, `kind`,
+`state`, `hash`, `ledger_state`, `ledger_event`, `nas_names`, and `detail`.
+JSON field names and status values are never translated.

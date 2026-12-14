@@ -295,6 +295,26 @@ nasphotosync audit --hash
 If photos were previously `ignore`d or `forgotten`, use `restore` instead of
 deleting the ledger.
 
+### `verify-card` reports `NOT SAFE` or `INCOMPLETE`
+
+Read the state in the report first; do not format the card directly:
+
+| State | Action |
+|---|---|
+| `not_uploaded` | Run `nasphotosync sync` to upload new files |
+| `forgotten` | Run `nasphotosync sync`; use `restore` first if needed |
+| `missing_on_nas` | The NAS file was deleted or renamed; `restore` and sync again, or repair the location with `audit --adopt` |
+| `remote_size_mismatch` | The NAS file may be truncated/replaced; run `nasphotosync audit --hash` |
+| `out_of_scope` | The file is outside `DCIM` (for example Sony `PRIVATE/M4ROOT`); this tool does not sync it automatically; copy it or move it into the sync scope |
+| `ignored` | Allowed by default; for a strict check, add `--strict-ignored`, or `restore` the file |
+| `unreadable` / `changed_during_scan` | Reinsert the card, stop writes, and retry; repeated failures suggest a failing card |
+| `unverified` | `--quick` lacks a trusted manifest entry; rerun without `--quick` |
+| `incomplete` + `nas_unreachable` | Check the network and `known_hosts`, or run `status` first |
+| `incomplete` + `ledger_incomplete` | The ledger or local mirror is incomplete; run `ledger pull --force` / `status` first |
+
+Format the card only on `SAFE TO FORMAT` with exit code 0. `verify-card` does
+not upload or repair anything; rerun it after fixing the cause.
+
 ---
 
 ## 9. Wrong time, time zone or file name

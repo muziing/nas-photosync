@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import shutil
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +16,12 @@ from nas_photosync.app.runtime import Runtime
 from nas_photosync.app.services import identify_card, inspect_card
 from nas_photosync.core.i18n import tr
 from nas_photosync.core.results import SyncResult, SyncStatus
+from nas_photosync.core.verify import (
+    CardVerifyResult,
+    FileVerdict,
+    VerifyMode,
+    VerifyVerdict,
+)
 
 # status 输出的固定计数字段；机器可读 schema 依赖该顺序与集合
 STATUS_COUNT_KEYS = (
@@ -93,6 +100,106 @@ def _lock_busy_payload(
         "detail": detail,
         "exit_code": exit_code,
     }
+
+
+def _verify_issue_payload(item: FileVerdict) -> dict[str, Any]:
+    """
+    把单个核验问题转换为 JSON 对象
+
+    Args:
+        item: 文件判定结果
+
+    Returns:
+        稳定的 JSON 字段集合
+    """
+    return {
+        "path": item.relpath,
+        "size": item.size,
+        "kind": item.kind,
+        "state": item.state.value,
+        "hash": item.content_hash,
+        "ledger_state": item.ledger_state,
+        "ledger_event": item.ledger_event,
+        "nas_names": list(item.nas_names),
+        "detail": item.detail,
+    }
+
+
+def _verify_card_payload(result: CardVerifyResult) -> dict[str, Any]:
+    """
+    构造 ``verify-card --json`` 的固定 schema
+
+    Args:
+        result: 核验结果
+
+    Returns:
+        机器可读 JSON 对象
+    """
+    return {
+        "schema_version": 1,
+        "status": result.verdict.value,
+        "exit_code": result.exit_code,
+        "mode": result.mode.value,
+        "mount_point": str(result.mount_point) if result.mount_point else None,
+        "card_id": result.card_id,
+        "identity_source": result.identity_source,
+        "card_reliable": result.card_reliable,
+        "remote_checked": result.remote_checked,
+        "offline": result.offline,
+        "strict_ignored": result.strict_ignored,
+        "counts": asdict(result.counts),
+        "media": asdict(result.media),
+        "remote": asdict(result.remote),
+        "manifest": asdict(result.manifest),
+        "sidecars": {
+            "total": result.sidecars.total,
+            "extensions": dict(sorted(result.sidecars.extensions.items())),
+        },
+        "outbox_pending": result.outbox_pending,
+        "warnings": list(result.warnings),
+        "issues": [_verify_issue_payload(item) for item in result.issues],
+        "detail": result.detail,
+    }
+
+
+def _verify_card_error_payload(
+    *,
+    exit_code: int,
+    detail: str,
+    mount_point: Path | None = None,
+    mode: VerifyMode = VerifyMode.FULL,
+    offline: bool = False,
+    strict_ignored: bool = False,
+) -> dict[str, Any]:
+    """
+    构造 ``verify-card --json`` 在无法开始核验时的输出
+
+    Args:
+        exit_code: 进程退出码
+        detail: 英文错误说明
+        mount_point: 已解析的挂载点；未知时为 ``None``
+        mode: 请求的核验模式
+        offline: 是否请求离线模式
+        strict_ignored: 是否请求严格 ignored 模式
+
+    Returns:
+        与正常结果相同字段集合的 JSON 对象
+    """
+    result = CardVerifyResult(
+        verdict=VerifyVerdict.ERROR,
+        mode=mode,
+        mount_point=mount_point,
+        card_id=None,
+        identity_source="unknown",
+        card_reliable=False,
+        remote_checked=False,
+        offline=offline,
+        strict_ignored=strict_ignored,
+        detail=detail,
+    )
+    payload = _verify_card_payload(result)
+    payload["exit_code"] = exit_code
+    return payload
 
 
 def _host_key_error(runtime: Runtime) -> str:

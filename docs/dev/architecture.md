@@ -54,9 +54,9 @@ src/nas_photosync/
 │   ├── config_parsers.py       # 配置值解析与回退
 │   ├── i18n.py                 # 语言协商、目录加载与激活
 │   ├── logging.py              # 日志初始化（固定英文，写 stderr）
-│   ├── runtime.py              # 唯一组件装配点：build_runtime / build_sync_deps
+│   ├── runtime.py              # 唯一装配点：sync / verify-card / 运行时组件
 │   ├── runner.py               # run() 公共门面：配置→日志→依赖→流水线
-│   ├── services.py             # CLI 服务门面（锁、挂载点、诊断、导入）
+│   ├── services.py             # CLI 服务门面（锁、挂载点、诊断、导入、核验）
 │   ├── doctor.py               # 配置与目标端预检
 │   ├── watch.py                # watch 单次流程（等待、锁、通知、调用 run）
 │   └── watch_loop.py           # watch --loop 常驻流程
@@ -71,6 +71,7 @@ src/nas_photosync/
 │       ├── sync.py             # sync / watch / inspect
 │       ├── ledger.py           # status / ledger pull,import,export / rebuild
 │       ├── maintenance.py      # reconcile / audit / restore / ignore
+│       ├── verify.py           # verify-card 只读核验
 │       ├── config.py           # config init / migrate
 │       └── doctor.py           # doctor 预检
 │
@@ -79,7 +80,8 @@ src/nas_photosync/
 │   ├── i18n.py                 # tr()/trn() 内存查表，缺翻译回落英文
 │   ├── media.py                # 媒体扩展名与 photo/video 类型判断
 │   ├── photo.py                # PhotoFile 共享数据模型（kind/time_source）
-│   └── results.py              # SyncResult / SyncStatus
+│   ├── results.py              # SyncResult / SyncStatus
+│   └── verify.py               # verify-card 结论、状态与计数模型
 
 ├── locales/                    # 用户可见文案的 JSON 目录
 │   └── zh-Hans.json            # 英文 msgid → 简体中文
@@ -131,6 +133,7 @@ src/nas_photosync/
     ├── pipeline.py             # SyncRequest / SyncDeps / SyncPipeline
     ├── discovery.py            # 挂载点解析与卡片识别
     ├── verify.py               # 滚动校验阶段
+    ├── card_verify.py          # verify-card 只读核验流程
     ├── staging.py              # 本地暂存、内联哈希、过滤与上传阶段
     ├── hashing.py              # 直传模式：候选哈希、去重、清单更新
     ├── upload.py               # 直传模式：EXIF 补读、批次上传
@@ -254,6 +257,7 @@ _upload
 - `build_uploader`
 - `build_notifier` / `build_feedback`
 - `build_sync_deps`
+- `build_card_verify_session`（`verify-card` 的只读组件会话）
 - `build_runtime`
 
 `SyncDeps` 持有 `TargetBackend`，不再持有 `ssh_config`；`Runtime.backend`
@@ -279,6 +283,9 @@ _upload
   直接依赖 `TargetBackend` 与 `UploadEngine`。
 - `operation_lock` 接收锁文件路径，平台锁不再依赖 `Config`。
 - `list_candidate_mounts()` 不再接收未使用的配置参数。
+- `verify-card` 的只读判定在 `sync/card_verify.py`，通过
+  `build_card_verify_session` 装配；它不进入同步流水线，也不写账本、清单或
+  源卡。
 
 ### 4.5 平台模块边界
 

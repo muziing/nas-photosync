@@ -31,6 +31,7 @@ from nas_photosync.cli.commands.maintenance import (
     cmd_restore,
 )
 from nas_photosync.cli.commands.sync import cmd_inspect, cmd_sync, cmd_watch
+from nas_photosync.cli.commands.verify import cmd_verify_card
 from nas_photosync.core.i18n import tr
 
 
@@ -169,6 +170,38 @@ def build_parser() -> argparse.ArgumentParser:
         help=tr("Emit more diagnostic details"),
     )
     inspect_parser.set_defaults(func=cmd_inspect)
+
+    verify_parser = subparsers.add_parser(
+        "verify-card",
+        help=tr("Verify that a camera card is safely backed up (read-only)"),
+    )
+    verify_parser.add_argument(
+        "path",
+        nargs="?",
+        help=tr("Mount point or drive letter; omit to detect one camera card"),
+    )
+    verify_parser.add_argument(
+        "--quick",
+        action="store_true",
+        help=tr("Use the local manifest only; never returns safe"),
+    )
+    verify_parser.add_argument(
+        "--offline",
+        action="store_true",
+        help=tr("Use the local ledger cache; do not contact the NAS"),
+    )
+    verify_parser.add_argument(
+        "--strict-ignored",
+        action="store_true",
+        help=tr("Treat explicitly ignored files as not backed up"),
+    )
+    verify_parser.add_argument("--json", action="store_true", help=tr("Emit JSON"))
+    verify_parser.add_argument(
+        "--verbose",
+        action="store_true",
+        help=tr("List every issue in human-readable output"),
+    )
+    verify_parser.set_defaults(func=cmd_verify_card)
 
     status_parser = subparsers.add_parser("status", help=tr("Show ledger status"))
     status_parser.add_argument(

@@ -36,6 +36,7 @@
 | [`design/competitive-reference.md`](design/competitive-reference.md) | 竞品参照、商品化能力与护城河 |
 | [`design/ledger-design.md`](design/ledger-design.md) | 账本、缓存、删除/恢复、对账/审计、多机扩展 |
 | [`design/fast-skip-design.md`](design/fast-skip-design.md) | L0/L1 分类、滚动校验、漏传边界 |
+| [`design/verify-card-design.md`](design/verify-card-design.md) | `verify-card` 只读备份核验、判定模型、输出与验收 |
 | [`design/card-detection-design.md`](design/card-detection-design.md) | DCF/EXIF 识别、udev、卷枚举、`inspect`、验收记录 |
 | [`design/watch-mode-design.md`](design/watch-mode-design.md) | 单次等待、锁、卸载、平台差异、Windows 验收 |
 | [`design/audio-notification-design.md`](design/audio-notification-design.md) | 音频、桌面通知、蜂鸣器回退、配置模型 |
