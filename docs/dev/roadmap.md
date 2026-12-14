@@ -50,7 +50,7 @@
 - 中英双语 CLI/通知、英文日志；
 - PyPI 构建基础（`uv_build`），尚未发布；
 - `verify-card` 只读卡片核验、full/quick/offline、JSON 输出与 `--strict-ignored`
-  （2026-12-15，自动化测试通过；实机验收待补）。
+  （2026-12-15，自动化测试与 Nikon Z50 II 实机验收通过）。
 
 ---
 
@@ -336,7 +336,7 @@ URL、token、照片路径或 GPS；通知是 best-effort，不进入 outbox。
 
 #### 3.6.8 `verify-card` 只读卡片核验（P2）
 
-状态：已实现（2026-12-15，自动化测试通过；实机验收待补）。
+状态：已实现并实机验收（2026-12-15，Nikon Z50 II + 真实 NAS）。
 
 目标：回答“这张卡是否可以格式化”，而不是自动格式化。默认现场对同步范围内
 每个受支持媒体文件计算完整 SHA-256，逐文件对照账本状态与 NAS 位置；只有
@@ -364,7 +364,7 @@ URL、token、照片路径或 GPS；通知是 best-effort，不进入 outbox。
 | `backend: local` | 已实现并实机验收；覆盖 NAS 本机、Docker bind mount 与 OS 挂载共享目录 |
 | `doctor` / `config init` | 已实现；降低首次配置成本 |
 | Docker 镜像 | 已实现并实机验收：GHCR workflow、离线导入、Compose 示例 |
-| `verify-card` | 已实现；用户真正想要的是“能不能格式化”，不是自动格式化；设计见 [`design/verify-card-design.md`](design/verify-card-design.md) |
+| `verify-card` | 已实现并实机验收；用户真正想要的是“能不能格式化”，不是自动格式化；设计见 [`design/verify-card-design.md`](design/verify-card-design.md) |
 | `post_sync_command` | 相册/外部工具集成的逃生口；不绑 API |
 
 ---

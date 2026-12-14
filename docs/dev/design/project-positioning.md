@@ -136,7 +136,7 @@ NAS PhotoSync 用「内容哈希 + NAS 只追加账本」回答这些问题。
 | 旧平铺 → 月度目录自动迁移 | 暂缓 | 先允许两种布局混存；需要时用一次性脚本，且必须修复账本 name |
 | macOS 支持 | 不承诺 | 不做功能实现和测试；保留可移植性，买 Mac 后再评估 |
 | `rclone` backend | 候选 | 不想挂载时覆盖 SMB/WebDAV/S3 |
-| `verify-card` | 已实现（实机验收待补） | 只读报告「卡是否已安全备份」，不格式化；见 [`verify-card-design.md`](verify-card-design.md) |
+| `verify-card` | 已实现并实机验收 | 只读报告「卡是否已安全备份」，不格式化；见 [`verify-card-design.md`](verify-card-design.md) |
 | Docker 镜像 | 可选 | fnOS 等 NAS 场景；PyPI 仍是主分发方式 |
 
 ---

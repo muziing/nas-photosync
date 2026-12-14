@@ -318,6 +318,16 @@ def _print_human(result: CardVerifyResult, *, verbose: bool = False) -> None:
                 n=result.outbox_pending,
             )
         )
+    if "unsupported_present" in result.warnings:
+        print(tr("Unsupported files are present and not covered by this tool."))
+    if "empty_media_present" in result.warnings:
+        print(tr("Zero-byte media files are present."))
+    if "manifest_missing" in result.warnings:
+        print(tr("Quick mode has no local manifest; run without --quick."))
+    if "manifest_unreliable" in result.warnings:
+        print(tr("Quick mode cannot trust the card manifest; run without --quick."))
+    if "remote_size_not_checked" in result.warnings:
+        print(tr("The NAS-side file size was not checked."))
 
     print(
         tr(
