@@ -99,6 +99,8 @@ NAS PhotoSync 不依赖读卡器型号，而是根据卡内内容判断是否为
 - 严格识别遇到 RAW EXIF 不可读时，会用文件头校验后降级为 `balanced`；
 - HEIF/HEIC/HIF 已支持传输级同步，不做解码或格式转换；
 - `DCIM` 内 MP4/MOV/M4V/MTS/M2TS 已支持；MTS/M2TS 时间暂按文件 mtime；
+- 混合 JPG/视频/HEIF 卡已在 Nikon Z50 II 实机通过；纯 HEIF-only 或纯视频
+  卡仍待实机验收；
 - 当前不给 RAW/视频单独做快速通道，RAW 也走完整哈希。
 
 ---
