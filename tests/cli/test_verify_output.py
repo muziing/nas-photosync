@@ -230,7 +230,7 @@ def test_resolve_single_candidate_uses_it(capsys, tmp_path) -> None:
         )
     payload = json.loads(capsys.readouterr().out)
     assert code == 0
-    assert payload["mount_point"] == "/card"
+    assert payload["mount_point"] == str(Path("/card"))
     assert verify_mock.call_args.kwargs["mount_point"] == card
 
 
