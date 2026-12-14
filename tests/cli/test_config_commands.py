@@ -127,8 +127,9 @@ class TestConfigInitProfiles:
         assert cmd_config_init(_args(path, profile="client-local", force=False)) == 0
         config = Config(str(path))
         assert config.destination_backend == "local"
-        assert config.photo_root.endswith("nas/photos")
-        assert config.ledger_root.endswith("nas/ledger")
+        # 目录按当前平台规范化：Windows 使用反斜杠，不能断言 POSIX 分隔符
+        assert Path(config.photo_root).parts[-2:] == ("nas", "photos")
+        assert Path(config.ledger_root).parts[-2:] == ("nas", "ledger")
 
     def test_force_overwrites(self, tmp_path):
         """--force 覆盖已有文件"""
