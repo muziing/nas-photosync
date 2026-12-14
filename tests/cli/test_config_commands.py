@@ -258,3 +258,25 @@ class TestDoctorBranches:
         )
         assert cmd_doctor(_args(path, json=True, offline=True)) == 1
         capsys.readouterr()
+
+
+class TestMigrateV2:
+    """v2 配置不应被重复迁移"""
+
+    def test_v2_config_is_not_migrated(self, tmp_path, capsys):
+        """config_version=2 时只报告已是最新，不创建新备份"""
+        path = tmp_path / "config.yaml"
+        original = "config_version: 2\nphotos:\n  layout: flat\n"
+        path.write_text(original, encoding="utf-8")
+
+        assert cmd_config_migrate(_args(path, dry_run=False)) == 0
+        assert "already v2" in capsys.readouterr().out
+        assert path.read_text(encoding="utf-8") == original
+        assert not (tmp_path / "config.yaml.bak").exists()
+
+    def test_parser_accepts_write_flag(self):
+        """文档中的 --write 参数应被接受"""
+        from nas_photosync.cli.parser import build_parser
+
+        args = build_parser().parse_args(["config", "migrate", "--write"])
+        assert args.write is True

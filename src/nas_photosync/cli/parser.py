@@ -314,6 +314,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help=tr("Only report whether migration is needed"),
     )
+    migrate_parser.add_argument(
+        "--write",
+        action="store_true",
+        help=tr("Write the migrated configuration (default)"),
+    )
     migrate_parser.set_defaults(func=cmd_config_migrate)
 
     doctor_parser = subparsers.add_parser(

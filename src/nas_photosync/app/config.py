@@ -94,6 +94,12 @@ LEGACY_CONFIG_KEYS = frozenset(
 )
 
 
+# v2 也会使用 photos / ledger / fast_skip / audit，这些键不能单独作为旧版判据
+LEGACY_ONLY_CONFIG_KEYS = LEGACY_CONFIG_KEYS - frozenset(
+    {"photos", "ledger", "fast_skip", "audit"}
+)
+
+
 _MISSING = object()
 
 

@@ -12,7 +12,7 @@ from pathlib import Path
 
 import yaml
 
-from nas_photosync.app.config import LEGACY_CONFIG_KEYS, Config
+from nas_photosync.app.config import LEGACY_ONLY_CONFIG_KEYS, Config
 
 # 配置模板
 PROFILE_CLIENT_SFTP = "client-sftp"
@@ -102,7 +102,7 @@ def cmd_config_migrate(args: argparse.Namespace) -> int:
         print(f"Config is not a mapping: {path}")
         return 2
 
-    legacy = bool(LEGACY_CONFIG_KEYS.intersection(loaded)) or (
+    legacy = bool(LEGACY_ONLY_CONFIG_KEYS.intersection(loaded)) or (
         loaded.get("config_version") != 2
     )
     if not legacy:
