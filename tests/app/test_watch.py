@@ -185,6 +185,11 @@ class TestWatchTimeoutAndPolling:
                 == 3
             )
 
+    def test_desktop_notifications_are_stubbed(self, watch_config):
+        """测试环境不会构建真实桌面通知器（conftest 统一替换）"""
+        notifier = watch.build_notifier(watch_config)
+        assert isinstance(notifier, MagicMock)
+
     def test_scan_candidates_can_be_quiet(self, watch_config, card, caplog):
         """轮询扫描可以关闭命中日志，避免常驻容器每秒刷屏"""
         detector = MagicMock()
