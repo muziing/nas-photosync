@@ -486,8 +486,12 @@ class TestLocalBackendErrorBranches:
         temp_dir.mkdir(parents=True)
         (temp_dir / "a.JPG").write_bytes(b"a")
 
+        # Python 3.12 的 Path.exists() 会把 follow_symlinks 传给 stat，
+        # 因此替代实现必须接受额外关键字参数。
         monkeypatch.setattr(
-            Path, "stat", lambda self: (_ for _ in ()).throw(OSError("x"))
+            Path,
+            "stat",
+            lambda self, **_kwargs: (_ for _ in ()).throw(OSError("x")),
         )
         assert backend.cleanup_stale_temp("/photos/.temp", 1) == 0
 

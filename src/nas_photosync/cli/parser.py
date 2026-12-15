@@ -31,8 +31,10 @@ from nas_photosync.cli.commands.maintenance import (
     cmd_restore,
 )
 from nas_photosync.cli.commands.sync import cmd_inspect, cmd_sync, cmd_watch
+from nas_photosync.cli.commands.system import cmd_system
 from nas_photosync.cli.commands.verify import cmd_verify_card
 from nas_photosync.core.i18n import tr
+from nas_photosync.core.version import __version__
 
 
 def _add_fast_skip_options(parser: argparse.ArgumentParser) -> None:
@@ -62,11 +64,42 @@ def _add_fast_skip_options(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def _add_system_install_options(parser: argparse.ArgumentParser) -> None:
+    """
+    为 system install 子命令添加公共参数
+
+    Args:
+        parser: 目标子命令解析器
+    """
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help=tr("Only show what would be written"),
+    )
+    parser.add_argument(
+        "--user",
+        default=None,
+        help=tr("Run the service as this user (default: SUDO_USER)"),
+    )
+    parser.add_argument(
+        "--executable",
+        default=None,
+        help=tr("Path to the installed nasphotosync executable"),
+    )
+    parser.set_defaults(func=cmd_system)
+
+
 def build_parser() -> argparse.ArgumentParser:
     """构建命令行解析器"""
     parser = argparse.ArgumentParser(
         prog="nasphotosync",
         description=tr("Automatically sync photos from camera SD cards to a NAS"),
+    )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"%(prog)s {__version__}",
+        help=tr("Show the program version and exit"),
     )
     parser.add_argument(
         "--config",
@@ -331,6 +364,57 @@ def build_parser() -> argparse.ArgumentParser:
         help=tr("Only run local checks; do not contact the target"),
     )
     doctor_parser.set_defaults(func=cmd_doctor)
+
+    system_parser = subparsers.add_parser(
+        "system",
+        help=tr("Install or remove Linux udev/systemd integration"),
+    )
+    system_sub = system_parser.add_subparsers(dest="system_command")
+
+    install_udev_parser = system_sub.add_parser(
+        "install-udev",
+        help=tr("Install the udev rule and trigger service"),
+    )
+    _add_system_install_options(install_udev_parser)
+
+    uninstall_udev_parser = system_sub.add_parser(
+        "uninstall-udev",
+        help=tr("Remove the udev rule and trigger service"),
+    )
+    uninstall_udev_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help=tr("Only show what would be removed"),
+    )
+    uninstall_udev_parser.set_defaults(func=cmd_system)
+
+    install_timers_parser = system_sub.add_parser(
+        "install-timers",
+        help=tr("Install and enable maintenance timers"),
+    )
+    _add_system_install_options(install_timers_parser)
+
+    uninstall_timers_parser = system_sub.add_parser(
+        "uninstall-timers",
+        help=tr("Disable and remove maintenance timers"),
+    )
+    uninstall_timers_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help=tr("Only show what would be removed"),
+    )
+    uninstall_timers_parser.set_defaults(func=cmd_system)
+
+    system_status_parser = system_sub.add_parser(
+        "status",
+        help=tr("Show installed system integration files"),
+    )
+    system_status_parser.add_argument(
+        "--executable",
+        default=None,
+        help=tr("Path to the installed nasphotosync executable"),
+    )
+    system_status_parser.set_defaults(func=cmd_system)
 
     ignore_parser = subparsers.add_parser("ignore", help=tr("Ignore a photo"))
     ignore_parser.add_argument("hash", nargs="?")

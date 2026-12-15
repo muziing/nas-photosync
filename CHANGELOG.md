@@ -1,0 +1,105 @@
+# 变更日志
+
+本文件记录用户可见的变化。格式参考
+[Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循
+`MAJOR.MINOR.PATCH`；0.x 阶段的 MINOR 版本可能包含行为调整。
+
+## [0.5.0] - 2026-12-15
+
+### 新增
+
+- 正式支持从 PyPI 安装：`uv tool install nas-photosync` / `pipx install`；
+  新增 `--version`、`py.typed`、完整 sdist 与 trusted publishing 发布 workflow；
+- 新增 `nasphotosync system install-udev|uninstall-udev|install-timers|uninstall-timers|status`，
+  让 PyPI 用户在没有仓库目录时也能安装 udev/systemd 集成；
+- HEIF/HEIC/HIF 传输级支持，以及 `DCIM` 内 MP4/MOV/M4V/MTS/M2TS 视频；
+  视频使用 `mvhd` 容器时间，大视频缓存不足时自动直传；
+- `verify-card` 只读核验卡片是否已安全备份，支持 full/quick/offline、
+  `--strict-ignored` 与 JSON 输出；
+- `audit --media/--since/--max-size` 过滤，降低全量审计成本。
+
+### 变更
+
+- `requires-python` 从 `>=3.14` 调整为 `>=3.12`，支持 Python 3.12/3.13/3.14；
+- 用户文档改为 PyPI 安装优先，并统一使用 v2 配置字段
+  （`destination.*`、`source.eject`、`transfer.*`、`feedback.*`、`cache.*`）；
+- README 链接改为绝对地址，保证 PyPI 项目页可用。
+
+### 修复
+
+- Python 3.12 下清理临时目录时 `Path.exists()` 的 `OSError` 不再中断上传；
+- 避免 v2 配置被误判为旧版并触发错误迁移。
+
+## [0.4.0] - 2026-12-14
+
+### 新增
+
+- `backend: local` 本地目录/已挂载共享目标，与 SFTP 共用上传和账本语义；
+- v2 配置分组（`destination`、`source`、`transfer`、`ledger`、`state`、
+  `cache`、`feedback`）与 `config init/migrate`、`doctor` 预检；
+- `watch --loop` 常驻模式与源扫描根（容器/NAS 场景）；
+- NAS Docker 镜像、GHCR 发布 workflow、离线导入脚本；
+- 容器内只读挂载 `/run/udev` 以恢复卡片标识和快速跳过。
+
+### 变更
+
+- 目标后端抽离为 `TargetBackend` 契约，local/SFTP 共用上传流程；
+- 包结构从 `device`/`remote` 重命名为 `source`/`target`。
+
+### 修复
+
+- 未加引号的 `card_id: off` 被 YAML 解析成布尔后失效；
+- `watch` 轮询命中不再每秒刷一条日志。
+
+## [0.3.1] - 2026-12-13
+
+### 新增
+
+- `sync --json` / `status --json` 机器可读输出；
+- 候选照片暂存时内联计算哈希，避免同一文件从源卡读取两次；
+- 缓存空间预检、成功后清理、旧会话按保留天数清理；
+- 源卡变化检测与多主机同时写入同一 NAS 的冲突保护。
+
+### 变更
+
+- 删除从未生效的 `performance.parallel_uploads` 假配置。
+
+### 修复
+
+- 修复缓存损坏自愈、NAS 导入容错和哈希失败检测。
+
+## [0.3.0] - 2026-12-13
+
+### 新增
+
+- `photos.layout: monthly` 按月目录，账本记录相对路径；
+- 批次 journal 与中断恢复；
+- 上传超时按文件大小动态计算，并清理 `.temp` 残留。
+
+## [0.2.0] - 2026-12-13
+
+### 新增
+
+- 上传后校验（`size`/`hash`/`sample`），校验通过才写账本；
+- 目标文件不覆盖，重名时复用或生成带哈希后缀的新名；
+- 本地缓存写入增加 fsync 与原子替换。
+
+### 修复
+
+- 修复 Windows 下的 fsync 与本地后端路径分隔符问题。
+
+## [0.1.1] - 2026-12-13
+
+### 新增
+
+- CLI、状态输出、通知与安装脚本中英双语；
+- 日志与诊断信息改为英文并写入 stderr。
+
+## [0.1.0] - 2026-12-12
+
+### 新增
+
+- 相机卡识别、SHA-256 去重、NAS 只追加账本；
+- SFTP 上传、本地缓存、缓存重建；
+- `status`、`reconcile`、`audit`、`restore`、`ignore` 等维护命令；
+- 快速跳过、udev/systemd 自动触发、声音与桌面通知。

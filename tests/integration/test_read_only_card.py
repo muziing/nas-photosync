@@ -24,7 +24,7 @@ def _is_under(path: Path, root: Path) -> bool:
     """判断路径是否位于指定目录下"""
     try:
         path.resolve().relative_to(root.resolve())
-    except OSError, ValueError:
+    except (OSError, ValueError):
         return False
     return True
 

@@ -1,0 +1,18 @@
+# NAS PhotoSync 每日对账 timer
+# 由 nasphotosync system install-timers 安装。
+
+[Unit]
+Description=NAS PhotoSync - daily reconcile timer
+
+[Timer]
+# 每天 03:00 扫描 NAS 照片目录，更新 present 状态
+OnCalendar=*-*-* 03:00:00
+# 机器关机错过时，开机后补跑一次
+Persistent=true
+# 随机延迟，避免与其他定时任务同时启动
+RandomizedDelaySec=10min
+AccuracySec=1min
+Unit=nas-photosync-reconcile.service
+
+[Install]
+WantedBy=timers.target

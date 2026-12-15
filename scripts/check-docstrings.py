@@ -58,7 +58,7 @@ def main(argv: list[str] | None = None) -> int:
         if callable(reconfigure):
             try:
                 reconfigure(errors="replace")
-            except OSError, ValueError:
+            except (OSError, ValueError):
                 pass
 
     args = list(sys.argv[1:] if argv is None else argv)

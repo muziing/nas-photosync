@@ -52,7 +52,7 @@ def _current_username() -> str:
     """
     try:
         return getpass.getuser()
-    except KeyError, OSError:
+    except (KeyError, OSError):
         return os.environ.get("USER") or os.environ.get("USERNAME") or ""
 
 
@@ -211,13 +211,13 @@ def _windows_bus_type(root: str) -> int | None:
             ctypes.POINTER(_StorageDeviceDescriptor),
         ).contents
         return int(descriptor.bus_type)
-    except AttributeError, OSError, TypeError, ValueError:
+    except (AttributeError, OSError, TypeError, ValueError):
         return None
     finally:
         if handle not in (None, ctypes.c_void_p(-1).value) and close_handle:
             try:
                 close_handle(ctypes.c_void_p(handle))
-            except OSError, TypeError:
+            except (OSError, TypeError):
                 pass
 
 

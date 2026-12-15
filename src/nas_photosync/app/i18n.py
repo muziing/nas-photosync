@@ -198,7 +198,7 @@ def _unix_locale_language() -> str | None:
     """
     try:
         tag, _encoding = locale.getlocale(locale.LC_MESSAGES)
-    except AttributeError, ValueError:
+    except (AttributeError, ValueError):
         # 某些平台不支持 LC_MESSAGES，退回默认类别
         tag, _encoding = locale.getlocale()
     return _candidate_tag(tag)
@@ -232,7 +232,7 @@ def _windows_ui_language() -> str | None:
         if windll is None:
             return None
         langid = windll.kernel32.GetUserDefaultUILanguage()
-    except AttributeError, OSError:
+    except (AttributeError, OSError):
         return None
     return _language_from_langid(int(langid))
 

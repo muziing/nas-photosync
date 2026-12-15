@@ -339,7 +339,13 @@ class LocalBackend:
         deadline = time.time() - max_age_hours * 3600
         directory = self._local_path(temp_dir)
         removed = 0
-        if not directory.exists():
+        try:
+            if not directory.exists():
+                return 0
+        except OSError as exc:
+            # Python 3.12 的 Path.exists() 不吞掉 stat 错误，这里显式降级：
+            # 临时目录无法探测时不应中断上传流程。
+            logger.debug("Failed to inspect temp directory %s: %s", directory, exc)
             return 0
         for path in directory.iterdir():
             try:

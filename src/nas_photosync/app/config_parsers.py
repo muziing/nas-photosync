@@ -93,7 +93,7 @@ def _parse_non_negative_int(
     """
     try:
         number = int(value)
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         logger.warning(
             "%s is not an integer: %r; falling back to %s", name, value, default
         )
@@ -154,7 +154,7 @@ def _parse_positive_float(
     """
     try:
         number = float(value)
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         logger.warning(
             "%s is not a number: %r; falling back to %s", name, value, default
         )
@@ -262,7 +262,7 @@ def _parse_volume(value: Any, name: str, default: float) -> float:
     """
     try:
         volume = float(value)
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         logger.warning(
             "%s is not a number: %r; falling back to %s", name, value, default
         )
@@ -292,7 +292,7 @@ def _parse_non_negative_seconds(value: Any, name: str, default: float) -> float:
     """
     try:
         seconds = float(value)
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         logger.warning(
             "%s is not a number: %r; falling back to %s", name, value, default
         )

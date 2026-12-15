@@ -1,0 +1,41 @@
+# NAS PhotoSync udev 规则
+# 候选存储卷插入时触发 NAS PhotoSync 服务。
+#
+# udev 无法读取卡内文件，因此这里只做“宽匹配”；真正的相机卡识别由
+# nasphotosync 在程序内完成。普通 U 盘会触发服务，但会静默退出，不响铃，
+# 也不会访问 NAS。
+#
+# 本文件由 `nasphotosync system install-udev` 写入
+# /etc/udev/rules.d/99-nas-photosync.rules。
+
+# 1. 内置 mmc/SD 读卡器（分区）
+ACTION=="add", SUBSYSTEM=="block", ENV{DEVTYPE}=="partition", \
+    KERNEL=="mmcblk*", ENV{ID_FS_TYPE}=="exfat|vfat|ntfs", \
+    TAG+="systemd", ENV{SYSTEMD_WANTS}="nas-photosync-trigger@%k.service"
+
+# 2. 任意 USB 存储（读卡器或 U 盘，由程序内严格识别过滤）
+ACTION=="add", SUBSYSTEM=="block", ENV{DEVTYPE}=="partition", \
+    SUBSYSTEMS=="usb", ENV{ID_FS_TYPE}=="exfat|vfat|ntfs", \
+    TAG+="systemd", ENV{SYSTEMD_WANTS}="nas-photosync-trigger@%k.service"
+
+# 3. 被 udisks 标记为 SD 的其他读卡器（PCIe 等）
+ACTION=="add", SUBSYSTEM=="block", ENV{DEVTYPE}=="partition", \
+    ENV{ID_DRIVE_FLASH_SD}=="1", ENV{ID_FS_TYPE}=="exfat|vfat|ntfs", \
+    TAG+="systemd", ENV{SYSTEMD_WANTS}="nas-photosync-trigger@%k.service"
+
+# 4. 内置 mmc 的无分区表 superfloppy 卡
+ACTION=="add", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", \
+    KERNEL=="mmcblk*", ENV{ID_FS_TYPE}=="exfat|vfat|ntfs", \
+    TAG+="systemd", ENV{SYSTEMD_WANTS}="nas-photosync-trigger@%k.service"
+
+# 5. USB 读卡器中的无分区表 superfloppy 卡
+# 正常带分区表的 USB 盘整盘没有 ID_FS_TYPE，不会命中此条。
+ACTION=="add", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", \
+    SUBSYSTEMS=="usb", ENV{ID_FS_TYPE}=="exfat|vfat|ntfs", \
+    TAG+="systemd", ENV{SYSTEMD_WANTS}="nas-photosync-trigger@%k.service"
+
+# 说明：
+# - 不匹配特定 USB idVendor/idProduct；
+# - 普通 U 盘会触发服务，但程序内 strict 识别会拒绝，退出 0，不响铃；
+# - 已有 NAS PhotoSync 任务在运行时，新服务使用非阻塞锁，输出 WARNING 后退出；
+# - 相机卡实际处理由 nasphotosync sync --udev 完成。

@@ -1,0 +1,29 @@
+# NAS PhotoSync 每日对账服务
+# 由 nasphotosync system install-timers 安装。
+
+[Unit]
+Description=NAS PhotoSync - daily reconcile (scan NAS photo directory)
+Documentation=https://github.com/muziing/nas-photosync/blob/master/docs/dev/design/ledger-design.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=@RUN_USER@
+Group=@RUN_GROUP@
+WorkingDirectory=@RUN_HOME@
+Environment=HOME=@RUN_HOME@
+Environment=TZ=Asia/Shanghai
+Environment=PATH=@EXECUTABLE_DIR@:/usr/local/bin:/usr/bin:/bin
+# reconcile 只列目录、不读取照片内容，适合每天运行
+ExecStart=@EXECUTABLE@ reconcile
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=6
+TimeoutStartSec=30min
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=nas-photosync-reconcile
+
+[Install]
+WantedBy=multi-user.target

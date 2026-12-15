@@ -482,7 +482,7 @@ class SSHBackend:
                 capture_output=True,
                 timeout=REMOTE_EXISTS_TIMEOUT_SECONDS,
             )
-        except OSError, subprocess.TimeoutExpired:
+        except (OSError, subprocess.TimeoutExpired):
             return False
         return result.returncode == 0
 
@@ -755,7 +755,7 @@ class SSHBackend:
             return 0
         try:
             return int((result.stdout or "").strip().splitlines()[-1])
-        except ValueError, IndexError:
+        except (ValueError, IndexError):
             return 0
 
     def cleanup_stale_temp(self, temp_dir: str, max_age_hours: float) -> int:
