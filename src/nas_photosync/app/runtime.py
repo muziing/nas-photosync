@@ -161,6 +161,7 @@ def build_uploader(
         ),
         temp_max_age_hours=config.upload_temp_max_age_hours,
         host_id=host_id,
+        require_atomic_rename=config.require_atomic_rename,
     )
 
 

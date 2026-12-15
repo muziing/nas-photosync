@@ -414,14 +414,30 @@ class SyncPipeline:
 
     def _preflight_target(self) -> SyncResult | None:
         """
-        检查 NAS 目标目录是否可写
+        检查目标后端能力与 NAS 目标目录是否可写
 
+        先确认后端满足 ``transfer.require_atomic_rename``，再检查目录可写性。
         ``unknown`` 只记录警告并继续，避免受限 shell 或临时网络错误阻断
         同步；远端明确不可写时在哈希前失败，不按良性疾病跳过处理。
 
         Returns:
             ``None`` 表示可以继续；否则返回失败结果
         """
+        if not self.deps.uploader.check_atomic_requirement():
+            logger.error(
+                "Refusing to upload: target backend does not support atomic "
+                "no-overwrite placement required by transfer.require_atomic_rename"
+            )
+            self.deps.feedback.play_failure()
+            return SyncResult(
+                status=SyncStatus.TARGET_UNSUPPORTED,
+                message="The NAS target does not support atomic no-overwrite placement",
+                detail=(
+                    "transfer.require_atomic_rename is true and the target backend "
+                    "cannot place files atomically without overwriting"
+                ),
+                mount_point=self._detected_mount,
+            )
         status = self.deps.uploader.check_target_writable()
         if status == TARGET_UNWRITABLE:
             logger.error(

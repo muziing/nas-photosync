@@ -22,6 +22,7 @@ class TestSyncStatus:
         assert SyncStatus.MOUNT_NOT_FOUND.value == "mount_not_found"
         assert SyncStatus.NAS_UNREACHABLE.value == "nas_unreachable"
         assert SyncStatus.HOST_KEY_MISSING.value == "host_key_missing"
+        assert SyncStatus.TARGET_UNSUPPORTED.value == "target_unsupported"
         assert SyncStatus.UPLOAD_FAILED.value == "upload_failed"
         assert SyncStatus.ERROR.value == "error"
 
@@ -53,6 +54,7 @@ class TestSyncResult:
             SyncStatus.MOUNT_NOT_FOUND,
             SyncStatus.NAS_UNREACHABLE,
             SyncStatus.HOST_KEY_MISSING,
+            SyncStatus.TARGET_UNSUPPORTED,
             SyncStatus.UPLOAD_FAILED,
             SyncStatus.ERROR,
         ],

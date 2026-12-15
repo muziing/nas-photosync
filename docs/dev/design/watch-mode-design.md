@@ -415,6 +415,7 @@ BusType 读取失败时，固定盘不进入候选；用户可改用 `--mount-po
 | `NAS_UNREACHABLE` | 目标端不可达或账本拉取失败 | 1 |
 | `HOST_KEY_MISSING` | `known_hosts` 缺少主机密钥 | 1 |
 | `TARGET_UNWRITABLE` | 目标照片目录明确不可写 | 1 |
+| `TARGET_UNSUPPORTED` | 目标后端缺少强制要求的能力（如原子不覆盖放置） | 1 |
 | `LOCAL_CACHE_FULL` | 本地缓存可用空间不足 | 1 |
 | `SOURCE_CHANGED` | 同步期间源卡身份变化 | 1 |
 | `UPLOAD_FAILED` | 部分或全部照片上传失败 | 1 |
@@ -433,7 +434,7 @@ BusType 读取失败时，固定盘不进入候选；用户可改用 `--mount-po
 1. 解析设备名/显式挂载点/候选卷，识别相机卡；
 2. 扫描 `DCIM` 下的 JPG/RAW/HEIF/视频；空卡返回 `NO_PHOTOS`（不再访问 NAS）；
 3. 校验目标端主机密钥（本地后端恒通过），推送遗留 outbox，拉取远端账本；
-4. 预检目标照片目录可写；
+4. 预检目标后端能力（如 `transfer.require_atomic_rename` 要求的原子不覆盖放置）与目标照片目录可写；
 5. 读取卡片稳定标识，检查克隆卡和全量哈希提醒；
 6. 用清单与账本元数据做 L0/L1 分类；
 7. 滚动校验 trusted 媒体，必要时整卡回退全量哈希；

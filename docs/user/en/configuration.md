@@ -232,7 +232,7 @@ container genuinely cannot read the UUID (see
 | `transfer.timeout.max_sec` | `21600` | Per-file upper bound |
 | `transfer.temp.max_age_hours` | `72` | Stale `.temp` cleanup |
 | `transfer.remote_fsync` | `auto` | `auto` or `off` |
-| `transfer.require_atomic_rename` | `true` | Require atomic no-overwrite placement |
+| `transfer.require_atomic_rename` | `true` | Require atomic no-overwrite placement; refuse to run when unsupported |
 
 > The parser also accepts `transfer.verify.mode: auto`, but the current upload
 > engine treats `auto` as `off`; do not use it. Write `size`, `hash`, or
@@ -244,8 +244,11 @@ container genuinely cannot read the UUID (see
   effective local cache limit, that run automatically switches to direct upload;
 - `verify.mode: hash` requires target-side SHA-256; local/SFTP support it;
 - `verify.mode: size` only detects truncation or empty files;
-- `require_atomic_rename: true` refuses to run when the backend cannot place
-  files atomically without overwriting.
+- `require_atomic_rename: true` refuses to run with status
+  `target_unsupported` when the backend cannot place files atomically without
+  overwriting, avoiding silent degradation of the safety semantics; set it to
+  `false` to allow the degraded upload with a logged warning (the current
+  `local` and `sftp` backends both support it).
 
 Verification modes:
 

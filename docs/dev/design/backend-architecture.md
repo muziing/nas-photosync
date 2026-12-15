@@ -75,9 +75,10 @@ cli       → app, core
 - `verify-card` 消费 `case_sensitive` 做远端位置大小写匹配；
 - 当前两个已实现后端都声明完整能力集，上传引擎直接调用其上传、冲突放置、
   校验与清理原语；
-- `transfer.require_atomic_rename` 目前只做到解析与校验，上传引擎尚未基于
-  `TargetCapabilities` 做运行时拒绝；新增缺少原子不覆盖能力的后端时需补上
-  这一步；
+- `transfer.require_atomic_rename` 已由上传引擎消费：流水线预检和上传入口都会
+  检查 `TargetCapabilities.atomic_no_overwrite`，强制要求且能力缺失时在开始上传
+  前返回 `TARGET_UNSUPPORTED` 拒绝运行；设为 `false` 时允许降级并记录一次
+  warning；
 - 非 SSH 后端的过期 `.temp` 清理使用目录 mtime，而不是 `find -mmin`。
 
 当前两个后端的能力声明：

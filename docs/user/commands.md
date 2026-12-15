@@ -124,7 +124,8 @@ stdout 只输出一个 JSON 对象，日志仍写 stderr 和日志文件；`--js
 
 `status` 取值：`success`、`no_photos`、`not_camera_card`、`mount_not_found`、
 `nas_unreachable`、`host_key_missing`、`target_unwritable`、
-`local_cache_full`、`source_changed`、`upload_failed`、`error`、`lock_busy`。
+`target_unsupported`、`local_cache_full`、`source_changed`、`upload_failed`、
+`error`、`lock_busy`。
 
 锁冲突时同样输出上述字段，`status` 为 `lock_busy`：手动模式 `exit_code`
 为 1，udev 模式为 0（良性跳过）。JSON 字段名和退出码永不翻译；字符串中的

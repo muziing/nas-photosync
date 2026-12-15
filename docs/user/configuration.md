@@ -234,7 +234,7 @@ photos:
 | `transfer.timeout.max_sec` | `21600` | 自动模式的单文件上限 |
 | `transfer.temp.max_age_hours` | `72` | 远端 `.temp` 清理阈值 |
 | `transfer.remote_fsync` | `auto` | `auto` / `off` |
-| `transfer.require_atomic_rename` | `true` | 要求目标端原子不覆盖放置 |
+| `transfer.require_atomic_rename` | `true` | 要求目标端原子不覆盖放置；不满足时拒绝运行 |
 
 > 配置解析器兼容 `transfer.verify.mode: auto`，但当前上传引擎会把 `auto`
 > 按 `off` 处理，不建议使用；需要校验时请明确写 `size`、`hash` 或 `sample`。
@@ -247,8 +247,9 @@ photos:
   本次运行会自动切换为直传；
 - `verify.mode: hash` 需要目标端支持 SHA-256；本地/SFTP 支持；
 - `verify.mode: size` 只能发现截断或空文件；
-- `require_atomic_rename: true` 时，目标端不支持原子不覆盖会拒绝运行，
-  避免退化为可能覆盖的安全语义。
+- `require_atomic_rename: true` 时，目标端不支持原子不覆盖会拒绝运行并返回
+  `target_unsupported`，避免退化为可能覆盖的安全语义；设为 `false` 时允许
+  降级继续上传，并在日志中记录告警（现有 `local` / `sftp` 后端均支持）。
 
 校验方式：
 

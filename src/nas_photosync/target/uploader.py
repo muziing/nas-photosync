@@ -74,6 +74,12 @@ TARGET_UNKNOWN = "unknown"
 # 上传后校验模式
 VERIFY_MODES = frozenset({"off", "size", "hash", "sample"})
 
+# 目标后端缺少原子不覆盖能力且配置强制要求时的统一错误信息
+ATOMIC_UNSUPPORTED_ERROR = (
+    "Target backend does not support atomic no-overwrite placement "
+    "(transfer.require_atomic_rename is true)"
+)
+
 # 远端 fsync 策略
 REMOTE_FSYNC_MODES = frozenset({"auto", "off"})
 
@@ -234,6 +240,7 @@ class UploadEngine:
         temp_max_age_hours: float = 72.0,
         host_id: str = "",
         run_id: str | None = None,
+        require_atomic_rename: bool = True,
     ) -> None:
         """
         初始化上传引擎
@@ -251,9 +258,14 @@ class UploadEngine:
                 临时文件，避免两台机器同时上传同名目标时互相覆盖
             run_id: 本次运行的随机标识；``None`` 时在 ``host_id`` 非空时
                 自动生成，便于测试注入固定值
+            require_atomic_rename: 是否强制要求后端支持原子不覆盖放置；
+                为 ``True`` 且后端缺少该能力时拒绝上传
         """
         self.backend = backend
         self.remote_path = remote_path
+        self.require_atomic_rename = bool(require_atomic_rename)
+        # 降级告警只记录一次，避免批量上传时刷屏
+        self._atomic_fallback_warned = False
         ssh_config = getattr(backend, "config", None)
         self._ssh_config = ssh_config
         self.host = str(getattr(ssh_config, "host", ""))
@@ -285,6 +297,37 @@ class UploadEngine:
     def _ssh_base_cmd(self, value: list[str]) -> None:
         """覆盖后端 SSH 基础命令，仅供测试或特殊部署使用"""
         self.backend._ssh_base_cmd_override = list(value)
+
+    @property
+    def backend_supports_atomic_no_overwrite(self) -> bool:
+        """目标后端能力声明是否支持原子不覆盖放置"""
+        capabilities = getattr(self.backend, "capabilities", None)
+        return bool(getattr(capabilities, "atomic_no_overwrite", False))
+
+    def check_atomic_requirement(self) -> bool:
+        """
+        检查目标后端是否满足 ``transfer.require_atomic_rename``
+
+        上传引擎在真正传输前调用；强制要求且后端缺少能力时拒绝上传。
+
+        Returns:
+            ``True`` 表示允许继续上传；``False`` 表示拒绝本次上传
+        """
+        if self.backend_supports_atomic_no_overwrite:
+            return True
+        if self.require_atomic_rename:
+            logger.error(
+                "Target backend does not support atomic no-overwrite placement; "
+                "refusing to upload because transfer.require_atomic_rename is true"
+            )
+            return False
+        if not self._atomic_fallback_warned:
+            logger.warning(
+                "Target backend does not support atomic no-overwrite placement; "
+                "continuing because transfer.require_atomic_rename is false"
+            )
+            self._atomic_fallback_warned = True
+        return True
 
     @property
     def _remote_sync_available(self) -> bool | None:
@@ -816,6 +859,14 @@ class UploadEngine:
         Returns:
             结构化上传结果
         """
+        if not self.check_atomic_requirement():
+            return UploadOutcome(
+                item=item,
+                remote_name=item.remote_name,
+                success=False,
+                error=ATOMIC_UNSUPPORTED_ERROR,
+            )
+
         temp_dir = self.temp_dir
         temp_path = self._temp_path(item.remote_name)
 
@@ -965,6 +1016,17 @@ class UploadEngine:
         items = self._coerce_items(files)
         if not items:
             return []
+
+        if not self.check_atomic_requirement():
+            return [
+                UploadOutcome(
+                    item=item,
+                    remote_name=item.remote_name,
+                    success=False,
+                    error=ATOMIC_UNSUPPORTED_ERROR,
+                )
+                for item in items
+            ]
 
         temp_dir = self.temp_dir
         self._ensure_remote_dir(self.remote_path)
@@ -1210,6 +1272,7 @@ class NASUploader(UploadEngine):
         temp_max_age_hours: float = 72.0,
         host_id: str = "",
         run_id: str | None = None,
+        require_atomic_rename: bool = True,
     ) -> None:
         """
         使用 SSH 配置构造上传器
@@ -1224,6 +1287,7 @@ class NASUploader(UploadEngine):
             temp_max_age_hours: 远端 ``.temp`` 过期清理阈值
             host_id: 账本主机标识
             run_id: 本次运行标识
+            require_atomic_rename: 是否强制要求后端支持原子不覆盖放置
         """
         super().__init__(
             SSHBackend(ssh_config),
@@ -1235,4 +1299,5 @@ class NASUploader(UploadEngine):
             temp_max_age_hours=temp_max_age_hours,
             host_id=host_id,
             run_id=run_id,
+            require_atomic_rename=require_atomic_rename,
         )

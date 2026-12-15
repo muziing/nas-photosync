@@ -60,6 +60,7 @@ class TestBuildRuntime:
         assert runtime.uploader.timeouts.base_sec == 900
         assert runtime.uploader.timeouts.min_speed_mib_s == 1.5
         assert runtime.uploader.timeouts.max_sec == 7200
+        assert runtime.uploader.require_atomic_rename is True
         assert runtime.host_id
         assert runtime.uploader.temp_name("a.JPG").startswith(runtime.host_id + "-")
         assert runtime.paths.local_root == tmp_path / "state" / "ledger"
@@ -78,6 +79,17 @@ class TestBuildRuntime:
         assert deps.host_id
         assert deps.journal_dir == tmp_path / "state" / "journal"
         deps.store_factory().close()
+
+    def test_uploader_receives_require_atomic_rename(self, tmp_path):
+        """上传器装配时透传 transfer.require_atomic_rename 配置"""
+        from nas_photosync.app.runtime import build_backend, build_uploader
+
+        config = make_config(tmp_path)
+        config._config["transfer"]["require_atomic_rename"] = False
+
+        uploader = build_uploader(config, build_backend(config))
+
+        assert uploader.require_atomic_rename is False
 
     def test_build_notifier_uses_notification_settings(self, tmp_path):
         """build_notifier 按通知配置构建"""

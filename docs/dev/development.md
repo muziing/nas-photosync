@@ -243,7 +243,7 @@ nasphotosync / python -m nas_photosync
 | 1 | `_resolve_mount` | 解析设备名/显式挂载点/候选卷，识别相机卡；udev 模式把非相机卡和挂载点消失视为良性跳过 |
 | 2 | `scan_directory` | 扫描 `DCIM` 下的 JPG/RAW/HEIF 与视频，仅读目录和文件元数据；空卡直接返回 `NO_PHOTOS` |
 | 3 | `_prepare_ledger` | 检查目标端主机密钥（本地后端恒通过）、推送 outbox、拉取账本、读取已处理哈希与元数据；多主机共享账本时告警 |
-| 4 | `_preflight_target` | 检查目标照片目录可写；明确不可写返回 `TARGET_UNWRITABLE`，无法判断仅告警 |
+| 4 | `_preflight_target` | 检查后端能力与目标照片目录可写；缺少强制要求的原子不覆盖能力返回 `TARGET_UNSUPPORTED`，明确不可写返回 `TARGET_UNWRITABLE`，无法判断仅告警 |
 | 5 | `_identify_card` | 读取卡片稳定标识；容量与历史不一致时视为克隆卡并全量哈希；全量哈希过期时告警 |
 | 6 | `_build_plan` | 调用 `classify_photos` 做 L0/L1 分类；清单不可用时全部作为候选 |
 | 7 | dry-run 出口 | 预览目标路径与目录汇总；不哈希、不上传、不写清单，直接返回统计 |
@@ -280,6 +280,7 @@ nasphotosync / python -m nas_photosync
 | `NAS_UNREACHABLE` | NAS 不可达或账本拉取失败 | 1 |
 | `HOST_KEY_MISSING` | `known_hosts` 缺少主机密钥 | 1 |
 | `TARGET_UNWRITABLE` | 目标照片目录明确不可写 | 1 |
+| `TARGET_UNSUPPORTED` | 目标后端缺少配置强制要求的能力（如原子不覆盖放置） | 1 |
 | `LOCAL_CACHE_FULL` | 本地缓存可用空间不足，无法安全开始复制 | 1 |
 | `SOURCE_CHANGED` | 同步期间源卡身份发生变化，已中止上传 | 1 |
 | `UPLOAD_FAILED` | 部分或全部照片上传失败 | 1 |
@@ -341,8 +342,9 @@ nasphotosync / python -m nas_photosync
   `off` / `size` / `hash` / `sample`（解析器兼容 `auto`，但上传引擎按 `off`
   处理）；`transfer.verify.sample_percent` 0–100；`transfer.timeout.*` 与
   `transfer.temp.max_age_hours` 在解析层回退默认值；`transfer.remote_fsync`
-  只接受 `auto` / `off`；`transfer.require_atomic_rename` 当前仅做配置解析，
-  上传引擎尚未基于它拒绝后端。
+  只接受 `auto` / `off`；`transfer.require_atomic_rename` 由上传引擎在预检和
+  上传入口消费，后端缺少 `atomic_no_overwrite` 时拒绝上传并返回
+  `TARGET_UNSUPPORTED`，设为 `false` 则降级并记录告警。
 - `fast_skip.known` 只接受 `auto` / `off`；`fast_skip.verify_sample`、
   `full_hash_interval_days` 为非负整数，非法值告警并回退默认值。
 - `feedback.sound.*` / `feedback.notifications.*` 通过 `sound_settings()` /

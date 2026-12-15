@@ -12,10 +12,15 @@
   `scripts/` 并随 sdist 分发；开发、CI、发布校验脚本和 Windows 验收工具统一
   迁到项目根目录 `devtools/`，不进入 sdist；
 - 新增 `scripts/README.md` 与 `devtools/README.md` 分别登记用户脚本和开发
-  工具的用途与分发约定。
+  工具的用途与分发约定；
+- 上传引擎在预检和上传入口消费 `transfer.require_atomic_rename`：目标后端缺少
+  原子不覆盖能力时返回 `target_unsupported` 并拒绝运行，设为 `false` 时允许
+  降级并记录告警。
 
 ### 修复
 
+- 修正卸载通知文案误用旧字段名 `storage.eject_after_sync` 的问题，改为当前
+  配置字段 `source.eject`；
 - 移除已过时的 `scripts/e2e-test.sh`：它仍使用 v1 配置字段和旧版输出文案，
   且会触及生产配置对应的目标路径；端到端流程由集成测试覆盖。
 
