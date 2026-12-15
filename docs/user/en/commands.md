@@ -3,23 +3,22 @@
 > Document type: Command reference
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-12
+> Last updated: 2026-12-15
 
 [简体中文](../commands.md) | **English**
 
-The command entry point is `nasphotosync`. Inside the source directory you can run
-it as `uv run nasphotosync ...`, or directly as `nasphotosync ...` after
-activating the virtual environment.
+The command entry point is `nasphotosync`. After installing from PyPI you can run
+it directly; in a source checkout use `uv run nasphotosync ...` or activate the
+virtual environment first.
 
 ```bash
-cd /path/to/nas-photosync
-uv run nasphotosync --help
+nasphotosync --help
 ```
 
 With no subcommand it is equivalent to `sync`:
 
 ```bash
-uv run nasphotosync          # same as nasphotosync sync
+nasphotosync          # same as nasphotosync sync
 ```
 
 ---
@@ -28,6 +27,7 @@ uv run nasphotosync          # same as nasphotosync sync
 
 | Option | Description |
 |---|---|
+| `--version` | Show the program version and exit |
 | `--config PATH` | Configuration file; defaults to `~/.config/nas-photosync/config.yaml` |
 | `--lang LANG` | Interface language: `auto` follows the environment/system, `en` English, `zh-Hans` Simplified Chinese |
 
@@ -577,3 +577,47 @@ stdout contains one JSON object; key fields:
 `issues` contains only non-`backed_up` files, with `path`, `size`, `kind`,
 `state`, `hash`, `ledger_state`, `ledger_event`, `nas_names`, and `detail`.
 JSON field names and status values are never translated.
+
+---
+
+## 18. `system`: Linux system integration
+
+Install or remove udev rules and systemd units in a PyPI installation that has no
+repository directory. Linux only; writes require root, while `--dry-run` is
+allowed for normal users.
+
+Because `sudo` may reset `PATH`, pass the current user's command path explicitly:
+
+```bash
+sudo "$(command -v nasphotosync)" system install-udev
+```
+
+| Subcommand | Purpose |
+|---|---|
+| `system status` | Show whether managed rules/units are installed and where the executable is |
+| `system install-udev` | Install the udev rule and trigger service |
+| `system uninstall-udev` | Remove the udev rule and trigger service |
+| `system install-timers` | Install and enable the daily reconcile and weekly audit timers |
+| `system uninstall-timers` | Stop, disable and remove the timers |
+
+Install options:
+
+| Option | Meaning |
+|---|---|
+| `--user USER` | Service run user; defaults to `SUDO_USER` |
+| `--executable PATH` | Absolute `nasphotosync` path; detected automatically by default |
+| `--dry-run` | Only show files and commands without writing |
+
+Behavior:
+
+- Reinstalling is idempotent; unchanged files are not rewritten;
+- A differing file is backed up as `<name>.bak.<timestamp>` first;
+- Uninstall only removes the fixed paths managed by this tool and never deletes
+  configuration, ledger or photos;
+- Rendered services use the absolute installed command path and do not depend on
+  a repository or `.venv`;
+- Failures return 1; platform, permission or usage errors return 2.
+
+---
+
+**Related**: [user documentation](README.md) · [commands](commands.md) · [configuration](configuration.md) · [troubleshooting](troubleshooting.md)

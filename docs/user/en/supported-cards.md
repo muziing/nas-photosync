@@ -3,7 +3,7 @@
 > Document type: Usage guide
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-14
+> Last updated: 2026-12-15
 
 [简体中文](../supported-cards.md) | **English**
 
@@ -166,3 +166,7 @@ The current version supports a single card only:
 - there is no multi-card queue or concurrency.
 
 The ordered multi-card queue is a future design; do not rely on it today.
+
+---
+
+**Related**: [user documentation](README.md) · [commands](commands.md) · [configuration](configuration.md) · [troubleshooting](troubleshooting.md)

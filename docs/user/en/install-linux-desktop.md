@@ -3,7 +3,7 @@
 > Document type: Platform installation guide
 > Status: Current
 > Platforms: Linux desktop (systemd, udisks2)
-> Last updated: 2026-12-12
+> Last updated: 2026-12-15
 
 [简体中文](../install-linux-desktop.md) | **English**
 
@@ -43,36 +43,58 @@ You need:
 
 - a Linux desktop (distributions that use systemd + udisks2, such as Ubuntu, are
   recommended);
-- Python 3.14 or newer;
-- [uv](https://docs.astral.sh/uv/);
+- Python 3.12 or newer;
+- [uv](https://docs.astral.sh/uv/) or [pipx](https://pipx.pypa.io/);
 - OpenSSH Client (`ssh`, `sftp`, `ssh-keygen`);
 - the key and `known_hosts` preparation from
   [`install-nas.md`](install-nas.md) completed.
 
+Install from PyPI (recommended):
+
 ```bash
-cd /path/to/nas-photosync
+uv tool install nas-photosync
+# or
+pipx install nas-photosync
+
+nasphotosync --version
+```
+
+If `nasphotosync: command not found` appears, add `~/.local/bin` to `PATH`;
+uv users can run `uv tool update-shell` and reopen the terminal.
+
+Run from source (developers):
+
+```bash
+git clone https://github.com/muziing/nas-photosync.git
+cd nas-photosync
 uv sync
+uv run nasphotosync --version
 ```
 
-The first run generates the configuration file:
+Create the configuration on first use:
 
-```text
-~/.config/nas-photosync/config.yaml
+```bash
+nasphotosync config init
 ```
 
-Edit the `nas` and `photos` sections and fill in at least `host`, `username`,
-`key_path` and `photos.root`:
+The file lives at `~/.config/nas-photosync/config.yaml`. Fill in at least the
+NAS address, user, key and photo/ledger directories:
 
 ```yaml
-nas:
-  host: "192.168.1.10"
-  port: 22
-  username: "photos"
-  key_path: "~/.ssh/id_ed25519"
-  known_hosts: "~/.ssh/known_hosts"
+config_version: 2
+
+destination:
+  backend: sftp
+  photos_root: "/volume1/Photos"
+  ledger_root: "/volume1/.nas-photosync/ledger"
+  sftp:
+    host: "192.168.1.10"
+    port: 22
+    username: "photos"
+    key_path: "~/.ssh/id_ed25519"
+    known_hosts: "~/.ssh/known_hosts"
 
 photos:
-  root: "/volume1/Photos"
   layout: flat
 ```
 
@@ -85,7 +107,7 @@ See [`configuration.md`](configuration.md) for the complete field reference.
 Before syncing for real, insert a camera card and run:
 
 ```bash
-uv run nasphotosync inspect
+nasphotosync inspect
 ```
 
 It lists the current candidate volumes and reports the strict / balanced / manual
@@ -102,21 +124,21 @@ first instead of starting a sync.
 ### 4.1 Run it
 
 ```bash
-# Option one: run directly
-uv run nasphotosync watch
-
-# Option two: use the launcher script (arguments are passed through to nasphotosync watch)
-./scripts/nas-photosync-watch.sh
+nasphotosync watch
 ```
 
-The script changes into the project directory and runs
-`uv run nasphotosync watch`.
+When running from a source checkout, you can also use the launcher script
+(arguments are passed through to `nasphotosync watch`):
+
+```bash
+./scripts/nas-photosync-watch.sh
+```
 
 ### 4.2 Behavior
 
 - It scans once at startup, so a card inserted before launch is still processed;
 - cards inserted after startup are found by polling;
-- once a card is recognized, it waits `watch.settle_sec` (2 seconds by default)
+- once a card is recognized, it waits `source.watch.settle_sec` (2 seconds by default)
   for the mount to settle;
 - it syncs exactly once, then exits without waiting for another card;
 - while idle it holds no operation lock, so it does not block
@@ -131,37 +153,32 @@ The script changes into the project directory and runs
 
 ```bash
 # Wait at most 600 seconds; exit code 3 on timeout
-uv run nasphotosync watch --timeout 600
+nasphotosync watch --timeout 600
 
 # Only check the given mount point, skip platform enumeration
-uv run nasphotosync watch --mount-point /media/user/SD_CARD
+nasphotosync watch --mount-point /media/user/SD_CARD
 
 # Do not eject the SD card this time
-uv run nasphotosync watch --no-eject
+nasphotosync watch --no-eject
 
 # Force a full SHA-256, bypassing fast skip
-uv run nasphotosync watch --full-hash
+nasphotosync watch --full-hash
 
 # Additionally spot-check 200 trusted photos this run
-uv run nasphotosync watch --verify-sample 200
+nasphotosync watch --verify-sample 200
 
 # Scan and classify only: no hashing, no upload, no manifest writes
-uv run nasphotosync watch --dry-run
+nasphotosync watch --dry-run
 
 # --config may appear before or after the subcommand
-uv run nasphotosync --config ~/nas-photosync.yaml watch
-uv run nasphotosync watch --config ~/nas-photosync.yaml
+nasphotosync --config ~/nas-photosync.yaml watch
+nasphotosync watch --config ~/nas-photosync.yaml
 ```
 
 ### 4.4 Exit codes
 
-| Exit code | Meaning |
-|---|---|
-| 0 | Sync finished, including "no new photos" and empty cards |
-| 1 | Card detected but the sync failed (NAS unreachable, authentication failure, upload failure, ...), or the lock is held |
-| 2 | Invalid arguments or configuration, or missing OpenSSH commands |
-| 3 | `--timeout` expired before a valid card was detected |
-| 130 | Interrupted by the user with Ctrl+C |
+Exit codes for `watch` (success, failure, invalid arguments, timeout, Ctrl+C) and
+the global contract are documented in [`commands.md`](commands.md) section 12.
 
 ---
 
@@ -170,21 +187,42 @@ uv run nasphotosync watch --config ~/nas-photosync.yaml
 ### 5.1 Install the udev rule and service
 
 ```bash
-# Must be run as a normal user through sudo; the script uses SUDO_USER as the service user
-sudo scripts/install-udev.sh
+# Run as a normal user through sudo; the service runs as SUDO_USER
+sudo "$(command -v nasphotosync)" system install-udev
 ```
 
-Script output follows the system language; when `sudo` resets the environment it
-falls back to the `language` setting in your NAS PhotoSync configuration. To pin
-a language, use
-`sudo env NASPHOTOSYNC_LANG=en ./scripts/install-udev.sh`.
-
-The script:
+`command -v` resolves the current user's absolute `nasphotosync` path so that
+`sudo`'s `secure_path` does not hide the command in `~/.local/bin`. The command:
 
 - installs `/etc/udev/rules.d/99-nas-photosync.rules`;
-- installs and renders `/etc/systemd/system/nas-photosync-trigger@.service`;
-- writes the project path, the run user and the home directory into the service;
-- reloads the udev rules.
+- renders and installs `/etc/systemd/system/nas-photosync-trigger@.service`;
+- writes the installed command path, run user, group and home into the service;
+- reloads udev rules and systemd.
+
+Preview the files first if you prefer:
+
+```bash
+nasphotosync system install-udev --dry-run --user "$USER" \
+  --executable "$(command -v nasphotosync)"
+```
+
+Common options:
+
+| Option | Meaning |
+|---|---|
+| `--user USER` | Service run user; defaults to `SUDO_USER` |
+| `--executable PATH` | Path to `nasphotosync`; detected automatically by default |
+| `--dry-run` | Only show files and commands without writing |
+
+Reinstalling is idempotent; a differing target file is backed up as
+`.bak.<timestamp>` first. Uninstall with:
+
+```bash
+sudo "$(command -v nasphotosync)" system uninstall-udev
+```
+
+From a source checkout you can still use `sudo scripts/install-udev.sh`; both
+paths install the same udev rule.
 
 After installation, unplug the card reader, wait 3 seconds, then insert the
 camera card again.
@@ -192,12 +230,15 @@ camera card again.
 ### 5.2 Verify
 
 ```bash
-# Static checks; under sudo it also runs rule matching tests
-sudo scripts/diagnose-udev.sh
+# Show whether the rule and units are installed
+sudo "$(command -v nasphotosync)" system status
 
 # Watch trigger logs live
 sudo journalctl -u nas-photosync-trigger@* -f
 ```
+
+Source checkouts can additionally run `sudo scripts/diagnose-udev.sh` for rule
+matching checks.
 
 More detailed device inspection:
 
@@ -239,7 +280,7 @@ NAS.
 
 ## 6. Ejecting after a sync
 
-The eject policy is controlled by `storage.eject_after_sync`, and
+The eject policy is controlled by `source.eject`, and
 `watch --no-eject` overrides it for one run:
 
 | Value | Linux behavior |
@@ -252,8 +293,8 @@ The default is `auto`: the card is ejected after a successful sync so you can
 pull it out right away. If you prefer to keep it mounted for manual work:
 
 ```yaml
-storage:
-  eject_after_sync: "never"
+source:
+  eject: "never"
 ```
 
 Or add `--no-eject` for a single run.
@@ -271,7 +312,7 @@ sudo journalctl -u nas-photosync-trigger@* -n 100 --no-pager
 tail -f ~/.local/share/nas-photosync/logs/nasphotosync.log
 
 # Ledger cache status
-uv run nasphotosync status
+nasphotosync status
 ```
 
 `logging.file` in the configuration file changes the log location.
@@ -297,15 +338,15 @@ See [`notifications.md`](notifications.md) for the full behavior and switches.
 
 After installation, confirm each item:
 
-- [ ] `uv run nasphotosync inspect` recognizes the camera card;
-- [ ] `uv run nasphotosync watch` uploads photos and exits with 0;
+- [ ] `nasphotosync inspect` recognizes the camera card;
+- [ ] `nasphotosync watch` uploads photos and exits with 0;
 - [ ] inserting the same card twice does not upload twice;
 - [ ] in udev mode, inserting a card triggers the service and `journalctl` shows
       the sync;
 - [ ] an ordinary USB drive is neither uploaded nor chimed;
 - [ ] the card is ejected according to the configuration after a sync;
 - [ ] sound or desktop notifications behave as expected;
-- [ ] `uv run nasphotosync status` shows states such as processed / present.
+- [ ] `nasphotosync status` shows states such as processed / present.
 
 ---
 
@@ -315,3 +356,7 @@ After installation, confirm each item:
 - Configuration fields: [`configuration.md`](configuration.md)
 - Ledger and recovery: [`ledger-and-recovery.md`](ledger-and-recovery.md)
 - Troubleshooting: [`troubleshooting.md`](troubleshooting.md)
+
+---
+
+**Related**: [user documentation](README.md) · [commands](commands.md) · [configuration](configuration.md) · [troubleshooting](troubleshooting.md)

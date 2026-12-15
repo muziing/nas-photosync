@@ -3,7 +3,7 @@
 > 文档类型：使用指南
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-13
+> 最后更新：2026-12-15
 
 **简体中文** | [English](en/daily-use.md)
 
@@ -20,13 +20,13 @@
 ```bash
 # 1. 插入相机卡
 # 2. 只读检查识别结果，不访问 NAS
-uv run nasphotosync inspect
+nasphotosync inspect
 
 # 3. 只扫描、不上传，确认候选数量
-uv run nasphotosync watch --dry-run
+nasphotosync watch --dry-run
 
 # 4. 真正同步
-uv run nasphotosync watch
+nasphotosync watch
 ```
 
 `watch` 会等待一张卡，识别后同步一次并退出。Linux 桌面也可以改用 udev
@@ -145,17 +145,17 @@ nasphotosync verify-card --offline    # NAS 不可达时用本地缓存
 
 ## 4. 本地缓存
 
-默认 `performance.use_local_cache: true`：
+默认 `transfer.strategy: auto`：
 
 - 新照片先复制到本地 SSD 缓存，再上传 NAS；
 - 复制的同时计算 SHA-256，候选照片只从卡上完整读取一次；
 - 已被账本记录或内容重复的照片只计算哈希，临时文件随即删除，不占用缓存；
 - 缓存文件先写入临时文件并落盘、校验，再原子改名，避免断电留下半成品；
-- 超过 `max_cache_size_gb` 时自动分批，并始终为系统保留
-  `cache_min_free_gb` 的可用空间；空间不足时在复制前失败；
+- 超过 `cache.max_size_gb` 时自动分批，并始终为系统保留
+  `cache.min_free_gb` 的可用空间；空间不足时在复制前失败；
 - 只有本次上传全部成功且通过 `size`/`hash` 校验后，才按
-  `cleanup_on_success` 清理缓存；失败、未校验或源卡变化时保留并记录原因；
-- 超过 `cache_retention_days` 的旧缓存会在下次同步启动时自动清理；
+  `cache.cleanup_on_success` 清理缓存；失败、未校验或源卡变化时保留并记录原因；
+- 超过 `cache.retention_days` 的旧缓存会在下次同步启动时自动清理；
 - 上传超时按文件大小动态计算，日志会记录每个文件或批次的耗时与平均吞吐；
 - 上传、校验或改名失败时会尽力删除 NAS 上的临时文件，上次中断的残留会在
   下次同步开始时清理；
@@ -163,20 +163,20 @@ nasphotosync verify-card --offline    # NAS 不可达时用本地缓存
   时生成带内容哈希后缀的新文件名。
 
 缓存目录默认 `~/.cache/nas-photosync`。如果系统盘空间紧张，可以把
-`performance.cache_dir` 指向另一块 SSD。
+`cache.dir` 指向另一块 SSD。
 
 关闭本地缓存：
 
 ```yaml
-performance:
-  use_local_cache: false
+transfer:
+  strategy: direct
 ```
 
 这样会直接从 SD 卡读取并上传，通常更慢，但少占用本地磁盘。
 
 ### 4.1 上传后校验
 
-默认 `upload.verify.mode: size`：
+默认 `transfer.verify.mode: size`：
 
 - 上传到 NAS 的临时文件后，先比较远端文件大小；
 - 校验通过才改名为最终文件并写入账本；
@@ -233,7 +233,7 @@ sudo journalctl -u nas-photosync-audit -n 100 --no-pager
 
 ## 6. 卸载 SD 卡
 
-默认 `storage.eject_after_sync: auto`：
+默认 `source.eject: auto`：
 
 - Linux 桌面：尝试 `udisksctl unmount`；
 - Linux 无头：可能没有 udisks2，卸载可能失败；
@@ -242,8 +242,8 @@ sudo journalctl -u nas-photosync-audit -n 100 --no-pager
 如果要保留挂载：
 
 ```yaml
-storage:
-  eject_after_sync: "never"
+source:
+  eject: "never"
 ```
 
 或本次运行：
@@ -334,3 +334,7 @@ nasphotosync restore HASH
 # 忽略某张照片
 nasphotosync ignore --path /path/to/photo.jpg
 ```
+
+---
+
+**相关**：[用户文档入口](README.md) · [命令参考](commands.md) · [配置参考](configuration.md) · [故障排查](troubleshooting.md)

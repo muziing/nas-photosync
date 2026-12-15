@@ -3,7 +3,7 @@
 > 文档类型：用户文档入口
 > 状态：当前
 > 读者：使用 NAS PhotoSync 同步相机照片的用户
-> 最后更新：2026-12-12
+> 最后更新：2026-12-15
 
 **简体中文** | [English](en/README.md)
 
@@ -32,7 +32,7 @@ NAS PhotoSync 把相机 SD 卡中的照片和 DCIM 内视频自动同步到 NAS�
 | NAS 上 Docker + USB 读卡器 | 容器内 `watch --loop` | [`install-nas-docker.md`](install-nas-docker.md) |
 | NAS 本机或已挂载共享目录 | `backend: local` | [`configuration.md`](configuration.md) |
 
-三种场景的共同点是：照片最终都会上传到 NAS；区别在于**卡片如何挂载**、
+这些场景的共同点是：照片最终都会上传到 NAS；区别在于**卡片如何挂载**、
 **同步如何触发**、**声音和通知是否可用**以及**是否支持自动卸载**。
 
 ---
@@ -49,7 +49,44 @@ NAS PhotoSync 把相机 SD 卡中的照片和 DCIM 内视频自动同步到 NAS�
 | 配置声音提示和桌面通知 | [`notifications.md`](notifications.md) |
 | 理解账本、缓存、恢复、对账和定时维护 | [`ledger-and-recovery.md`](ledger-and-recovery.md) |
 | 判断某张卡或某个 U 盘会不会被识别 | [`supported-cards.md`](supported-cards.md) |
+| 核验一张卡是否可以安全格式化 | [`ledger-and-recovery.md`](ledger-and-recovery.md)（`verify-card`） |
+| 安装/卸载 udev、systemd 或定时任务 | [`commands.md`](commands.md) 第 18 节、平台安装文档 |
+| 升级或卸载程序 | 本页「安装、升级与卸载」 |
 | 排查「插卡没反应」「连不上 NAS」等问题 | [`troubleshooting.md`](troubleshooting.md) |
+
+---
+
+## 安装、升级与卸载
+
+推荐从 PyPI 安装：
+
+```bash
+uv tool install nas-photosync
+# 或者
+pipx install nas-photosync
+```
+
+> 0.5.0 首次发布后 PyPI 安装命令即可使用；源码安装始终可用。
+
+升级与卸载（配置文件、本地缓存、NAS 账本和照片都不会被删除）：
+
+```bash
+uv tool upgrade nas-photosync
+uv tool uninstall nas-photosync
+# 或
+pipx upgrade nas-photosync
+pipx uninstall nas-photosync
+```
+
+如果安装过 udev/systemd 集成，卸载程序前先移除系统单元：
+
+```bash
+sudo "$(command -v nasphotosync)" system uninstall-udev
+sudo "$(command -v nasphotosync)" system uninstall-timers
+```
+
+源码运行使用 `git pull` + `uv sync`；容器镜像升级按
+[`install-nas-docker.md`](install-nas-docker.md) 更换镜像 tag。
 
 ---
 
@@ -74,8 +111,7 @@ NAS PhotoSync 把相机 SD 卡中的照片和 DCIM 内视频自动同步到 NAS�
 - **单卡**：当前版本不支持多卡队列或并发处理。已有任务运行时，新任务会跳过或报错；
 - **不支持 PTP/MTP**：只支持以磁盘形式挂载的读卡器，不直接连接相机；
 - **Windows 只支持 `watch`**：不提供自动触发、自动卸载和开机自启；
-- **没有图形界面**：通过命令行、systemd 服务和桌面通知使用；
-- **当前没有独立安装包**：从源码目录运行，需要 Python 3.14+ 和 uv。
+- **没有图形界面**：通过命令行、systemd 服务和桌面通知使用。
 
 ---
 

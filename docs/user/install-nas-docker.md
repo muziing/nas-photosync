@@ -3,7 +3,7 @@
 > 文档类型：安装指南
 > 状态：当前（2026-12-14 已在 fnOS 实机验收）
 > 适用平台：支持 Docker 的 NAS（fnOS / Synology / QNAP 等）
-> 最后更新：2026-12-14
+> 最后更新：2026-12-15
 
 **简体中文** | [English](en/install-nas-docker.md)
 
@@ -69,7 +69,7 @@ x86_64、exfat 卡。其他 NAS 厂商与 ARM 架构尚未验证；设计与验�
 
 ## 3. 生成配置
 
-在仓库或任意有 Python 的机器上：
+在已安装 `nasphotosync` 的机器上（PyPI 安装或源码目录均可）：
 
 ```bash
 nasphotosync config init --profile nas-docker
@@ -156,15 +156,15 @@ NAS_PHOTOSYNC_IMAGE=nas-photosync:local \
 在任意已构建镜像的机器上导出压缩包：
 
 ```bash
-scripts/export-image.sh -t nas-photosync:0.4.0
-# 生成 nas-photosync-0.4.0.tar.gz（约 190 MB）
+scripts/export-image.sh -t nas-photosync:0.5.0
+# 生成 nas-photosync-0.5.0.tar.gz（约 190 MB）
 ```
 
 拷贝到 NAS 后载入并启动：
 
 ```bash
-gunzip -c /tmp/nas-photosync-0.4.0.tar.gz | docker load
-NAS_PHOTOSYNC_IMAGE=nas-photosync:0.4.0 \
+gunzip -c /tmp/nas-photosync-0.5.0.tar.gz | docker load
+NAS_PHOTOSYNC_IMAGE=nas-photosync:0.5.0 \
   docker compose -f docker/compose.yaml up -d
 ```
 
@@ -309,3 +309,7 @@ docker exec nas-photosync nasphotosync status --json
 - 配置字段详见 [`configuration.md`](configuration.md)；
 - 容器内只读诊断：`nasphotosync inspect`；
 - 账本语义见 [`ledger-and-recovery.md`](ledger-and-recovery.md)。
+
+---
+
+**相关**：[用户文档入口](README.md) · [命令参考](commands.md) · [配置参考](configuration.md) · [故障排查](troubleshooting.md)

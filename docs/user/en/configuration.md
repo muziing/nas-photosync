@@ -3,7 +3,7 @@
 > Document type: configuration reference
 > Status: current (v2)
 > Platforms: Linux / Windows
-> Last updated: 2026-12-14
+> Last updated: 2026-12-15
 
 [简体中文](../configuration.md) | **English**
 
@@ -126,7 +126,7 @@ Migration map:
 | `destination.photos_root` | `/volume1/Photos` | NAS photo root for remote backends |
 | `destination.ledger_root` | `/volume1/.nas-photosync/ledger` | NAS ledger root |
 
-`destination.local.photos_dir` and `local.ledger_dir` are used when
+`destination.local.photos_dir` and `destination.local.ledger_dir` are used when
 `backend: local`. Use `destination.sftp.*` for SSH connection settings.
 
 `webdav`, `smb`, and `ftp` blocks are reserved and currently rejected at
@@ -160,9 +160,10 @@ container genuinely cannot read the UUID (see
 
 > YAML 1.1 parses unquoted `off` / `no` as booleans. The parser treats `False`
 > as `off` and `True` as `on`, so `card_id: off` and `card_id: "off"` are
-> equivalent. The same applies to `sound.mode`, `notifications.mode`,
-> `upload.verify.mode`, `upload.remote_fsync`, and any other field whose
-> allowed values include `off`.
+> equivalent. The same applies to `feedback.sound.mode`,
+> `feedback.notifications.mode`, `transfer.verify.mode`,
+> `transfer.remote_fsync`, and any other field whose allowed values include
+> `off`.
 
 `source.watch` controls polling:
 
@@ -205,14 +206,43 @@ cannot place files without overwriting.
 
 ## 7. `ledger`, `state`, and `cache`
 
-`ledger` contains `host_id`, `verify_segments`, and `segment_max_events`.
-`state` contains local paths for the database, manifest, ledger mirror,
-outbox, journal, and lock. Empty overrides derive from `state.dir`.
+### 7.1 `ledger`
 
-`cache` contains `dir`, `max_size_gb`, `min_free_gb`, `retention_days`, and
-`cleanup_on_success`.
+| Key | Default | Description |
+|---|---|---|
+| `ledger.host_id` | `""` | Host identifier; generated when empty |
+| `ledger.verify_segments` | `true` | Verify `.sha256` when pulling |
+| `ledger.segment_max_events` | `500` | Maximum events per segment |
 
-The effective cache limit is:
+The NAS ledger root is `destination.ledger_root` for remote backends, or
+`destination.local.ledger_dir` for `backend: local`.
+
+### 7.2 `state`
+
+| Key | Default | Description |
+|---|---|---|
+| `state.dir` | `~/.local/share/nas-photosync` | Local state root |
+| `state.database` | `""` | SQLite cache override |
+| `state.manifest` | `""` | Card manifest override |
+| `state.ledger_dir` | `""` | Local ledger mirror override |
+| `state.outbox_dir` | `""` | Outbox override |
+| `state.journal_dir` | `""` | Upload journal override |
+| `state.lock_path` | `""` | Operation lock override |
+
+Empty values derive from `state.dir`. The outbox holds events not yet pushed to
+the NAS; **do not delete it casually**.
+
+### 7.3 `cache`
+
+| Key | Default | Description |
+|---|---|---|
+| `cache.dir` | `~/.cache/nas-photosync` | Local cache directory |
+| `cache.max_size_gb` | `20` | Cache size limit |
+| `cache.min_free_gb` | `5` | Free space to keep |
+| `cache.retention_days` | `7` | Keep stale sessions for this many days; `0` disables |
+| `cache.cleanup_on_success` | `true` | Clean the current staging batch after success |
+
+Effective cache limit:
 
 ```text
 min(max_size_gb, free space - min_free_gb)
@@ -222,29 +252,298 @@ If the result is not positive, the sync fails before copying.
 
 ---
 
-## 8. Other groups
+## 8. `photos`, `media`, `fast_skip`, and `audit`
 
-- `photos.layout`: `flat` or `monthly`;
-- `media.include_videos`: whether to scan and detect videos inside `DCIM`
-  (default `true`; HEIF is always treated as a photo);
-- `fast_skip`: `known`, `verify_sample`, `full_hash_interval_days`;
-- `audit`: `hash_mode`, `nice`, `ionice_class`;
-- `logging`: `level`, `file`, `max_size_mb`, `backup_count`;
-- `feedback`: `sound` and `notifications`;
-- `timezone` and `language`.
+### 8.1 `photos`
 
-For the full default file and common scenarios, see the Chinese reference
-[`../configuration.md`](../configuration.md); the key names and defaults are
-identical.
+| Key | Default | Values | Description |
+|---|---|---|---|
+| `photos.layout` | `flat` | `flat` / `monthly` | Target directory layout |
+
+`monthly` creates `YYYY-MM` subdirectories from the capture month. Existing flat
+files are not migrated automatically.
+
+### 8.2 `media`
+
+| Key | Default | Values | Description |
+|---|---|---|---|
+| `media.include_videos` | `true` | `true` / `false` | Scan and recognize videos inside `DCIM` |
+
+When disabled, videos are neither scanned nor used as card-detection evidence;
+a video-only DCF directory is treated as empty. HEIF/HEIC/HIF always count as
+photos and are unaffected. Video-only directory layouts such as
+`PRIVATE/M4ROOT`, AVCHD and `MP_ROOT` are not supported.
+
+### 8.3 `fast_skip`
+
+| Key | Default | Description |
+|---|---|---|
+| `fast_skip.known` | `auto` | `auto` enables, `off` disables |
+| `fast_skip.verify_sample` | `50` | Trusted photos spot-checked per run |
+| `fast_skip.full_hash_interval_days` | `0` | Full-hash reminder interval; `0` disables |
+
+### 8.4 `audit`
+
+| Key | Default | Description |
+|---|---|---|
+| `audit.hash_mode` | `auto` | `auto`, `remote`, `download`, or `off` |
+| `audit.nice` | `19` | nice value for remote hashing |
+| `audit.ionice_class` | `3` | ionice class for remote hashing |
+
+`nice` / `ionice` only apply to backends with a remote shell.
 
 ---
 
-## 9. Verify
+## 9. `logging`, `feedback`, and language
+
+### 9.1 `logging`
+
+| Key | Default | Description |
+|---|---|---|
+| `logging.level` | `INFO` | Log level |
+| `logging.file` | `~/.local/share/nas-photosync/logs/nasphotosync.log` | Log file; empty means stdout/stderr only |
+| `logging.max_size_mb` | `10` | Maximum size per log file |
+| `logging.backup_count` | `5` | Rotated log files to keep |
+
+### 9.2 `feedback`
+
+```yaml
+feedback:
+  sound:
+    mode: auto          # auto | desktop | buzzer | off
+    volume: 0.8
+    success_pattern: rising
+    failure_pattern: falling
+  notifications:
+    mode: auto          # auto | always | off
+    timeout_sec: 6
+    notify_no_photos: true
+    notify_started: true
+    notify_ejected: true
+    show_mount_point: true
+```
+
+On containers, NAS-local runs and headless systems, set sound and notifications
+to `"off"`.
+
+### 9.3 Language and time zone
+
+| Key | Default | Description |
+|---|---|---|
+| `timezone` | `Asia/Shanghai` | IANA time zone used when GPS is unavailable |
+| `language` | `auto` | `auto`, `en`, or `zh-Hans` |
+
+---
+
+## 10. Full default configuration
+
+```yaml
+config_version: 2
+
+source:
+  mount_point: ""
+  scan_roots: []
+  discovery: auto
+  policy: balanced
+  eject: auto
+  card_id: auto
+  watch:
+    poll_interval_sec: 1.0
+    settle_sec: 2.0
+    timeout_sec: 0
+    loop: false
+    loop_interval_sec: 10.0
+    removed_settle_sec: 5.0
+
+destination:
+  backend: sftp
+  photos_root: /volume1/Photos
+  ledger_root: /volume1/.nas-photosync/ledger
+  local:
+    photos_dir: ""
+    ledger_dir: ""
+  sftp:
+    host: YOUR_NAS_HOST
+    port: 22
+    username: YOUR_NAS_USER
+    key_path: ~/.ssh/id_ed25519
+    known_hosts: ~/.ssh/known_hosts
+    strict_host_key_checking: true
+    batch_mode: true
+  webdav:
+    url: ""
+    username: ""
+    password_file: ""
+    verify_tls: true
+  smb:
+    server: ""
+    share: ""
+    username: ""
+    password_file: ""
+    domain: ""
+  ftp:
+    host: ""
+    port: 21
+    username: ""
+    password_file: ""
+    tls: true
+
+photos:
+  layout: flat
+
+media:
+  include_videos: true
+
+ledger:
+  host_id: ""
+  verify_segments: true
+  segment_max_events: 500
+
+transfer:
+  strategy: auto
+  verify:
+    mode: size
+    sample_percent: 10
+  timeout:
+    mode: auto
+    base_sec: 300
+    min_speed_mib_s: 2.0
+    max_sec: 21600
+  temp:
+    max_age_hours: 72
+  remote_fsync: auto
+  require_atomic_rename: true
+
+state:
+  dir: ~/.local/share/nas-photosync
+  database: ""
+  manifest: ""
+  ledger_dir: ""
+  outbox_dir: ""
+  journal_dir: ""
+  lock_path: ""
+
+cache:
+  dir: ~/.cache/nas-photosync
+  max_size_gb: 20
+  min_free_gb: 5
+  retention_days: 7
+  cleanup_on_success: true
+
+fast_skip:
+  known: auto
+  verify_sample: 50
+  full_hash_interval_days: 0
+
+audit:
+  hash_mode: auto
+  nice: 19
+  ionice_class: 3
+
+logging:
+  level: INFO
+  file: ~/.local/share/nas-photosync/logs/nasphotosync.log
+  max_size_mb: 10
+  backup_count: 5
+
+feedback:
+  sound:
+    mode: auto
+    volume: 0.8
+    success_pattern: rising
+    failure_pattern: falling
+  notifications:
+    mode: auto
+    timeout_sec: 6
+    notify_no_photos: true
+    notify_started: true
+    notify_ejected: true
+    show_mount_point: true
+
+timezone: Asia/Shanghai
+language: auto
+```
+
+---
+
+## 11. Common scenarios
+
+### Use a local directory or mounted share
+
+```yaml
+destination:
+  backend: local
+  local:
+    photos_dir: /mnt/nas/Photos
+    ledger_dir: /mnt/nas/.nas-photosync/ledger
+```
+
+### Run in a container (template)
 
 ```bash
+nasphotosync config init --profile nas-docker
+```
+
+The template uses `backend: local`, `/photos`, `/ledger`, `/state`, `/cache` and
+`/cards`, enables `watch.loop`, and turns off eject and desktop feedback.
+
+### Keep the SD card mounted
+
+```yaml
+source:
+  eject: never
+```
+
+### Reduce insert notifications
+
+```yaml
+feedback:
+  notifications:
+    notify_started: false
+    notify_ejected: false
+```
+
+### Switch to monthly directories
+
+```yaml
+photos:
+  layout: monthly
+```
+
+### Slow link or large videos
+
+```yaml
+transfer:
+  timeout:
+    min_speed_mib_s: 1.0
+    max_sec: 28800
+```
+
+---
+
+## 12. Verify after changes
+
+```bash
+# Configuration and target preflight
 nasphotosync doctor
+
+# Machine-readable
 nasphotosync doctor --json
+
+# Ledger status
 nasphotosync status
+
+# Read-only card detection
 nasphotosync inspect
+
+# Scan only, do not upload
 nasphotosync watch --dry-run
 ```
+
+If a command reports a configuration error, check YAML indentation, quoting and
+paths first. For legacy files, inspect the migration with
+`nasphotosync config migrate --dry-run`.
+
+---
+
+**Related**: [user documentation](README.md) · [commands](commands.md) · [configuration](configuration.md) · [troubleshooting](troubleshooting.md)

@@ -3,7 +3,7 @@
 > Document type: installation guide
 > Status: current (verified on fnOS, 2026-12-14)
 > Platforms: Docker-capable NAS (fnOS / Synology / QNAP, etc.)
-> Last updated: 2026-12-14
+> Last updated: 2026-12-15
 
 [简体中文](../install-nas-docker.md) | **English**
 
@@ -159,15 +159,15 @@ To change the default user inside the image, add
 Export a compressed tarball on any machine that already has the image:
 
 ```bash
-scripts/export-image.sh -t nas-photosync:0.4.0
-# writes nas-photosync-0.4.0.tar.gz (about 190 MB)
+scripts/export-image.sh -t nas-photosync:0.5.0
+# writes nas-photosync-0.5.0.tar.gz (about 190 MB)
 ```
 
 Copy it to the NAS, load it, and start the container:
 
 ```bash
-gunzip -c /tmp/nas-photosync-0.4.0.tar.gz | docker load
-NAS_PHOTOSYNC_IMAGE=nas-photosync:0.4.0 \
+gunzip -c /tmp/nas-photosync-0.5.0.tar.gz | docker load
+NAS_PHOTOSYNC_IMAGE=nas-photosync:0.5.0 \
   docker compose -f docker/compose.yaml up -d
 ```
 
@@ -313,3 +313,7 @@ the container unhealthy.
 
 See [`configuration.md`](configuration.md) and
 [`ledger-and-recovery.md`](ledger-and-recovery.md).
+
+---
+
+**Related**: [user documentation](README.md) · [commands](commands.md) · [configuration](configuration.md) · [troubleshooting](troubleshooting.md)

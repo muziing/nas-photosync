@@ -3,22 +3,21 @@
 > 文档类型：命令参考
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-12
+> 最后更新：2026-12-15
 
 **简体中文** | [English](en/commands.md)
 
-NAS PhotoSync 的命令入口是 `nasphotosync`。在源码目录中可以用 `uv run nasphotosync ...`
-运行，也可以在激活虚拟环境后直接运行 `nasphotosync ...`。
+NAS PhotoSync 的命令入口是 `nasphotosync`。从 PyPI 安装后可以直接运行；在源码
+目录中则使用 `uv run nasphotosync ...` 或先激活虚拟环境。
 
 ```bash
-cd /path/to/nas-photosync
-uv run nasphotosync --help
+nasphotosync --help
 ```
 
 没有子命令时等价于 `sync`：
 
 ```bash
-uv run nasphotosync          # 等价于 nasphotosync sync
+nasphotosync          # 等价于 nasphotosync sync
 ```
 
 ---
@@ -27,6 +26,7 @@ uv run nasphotosync          # 等价于 nasphotosync sync
 
 | 参数 | 说明 |
 |---|---|
+| `--version` | 显示程序版本并退出 |
 | `--config PATH` | 指定配置文件；默认 `~/.config/nas-photosync/config.yaml` |
 | `--lang LANG` | 界面语言：`auto` 跟随环境/系统，`en` 英文，`zh-Hans` 简体中文 |
 
@@ -553,3 +553,44 @@ stdout 只输出一个 JSON 对象，关键字段：
 `issues` 只包含非 `backed_up` 的文件，字段包括 `path`、`size`、`kind`、
 `state`、`hash`、`ledger_state`、`ledger_event`、`nas_names` 和 `detail`。
 JSON 字段名和状态值永不翻译。
+
+---
+
+## 18. `system`：Linux 系统集成
+
+在没有仓库目录的 PyPI 安装环境中安装/卸载 udev 规则与 systemd 单元。仅支持
+Linux；写操作需要 root，`--dry-run` 允许普通用户预览。
+
+由于 `sudo` 可能重置 `PATH`，建议显式传入当前用户的命令路径：
+
+```bash
+sudo "$(command -v nasphotosync)" system install-udev
+```
+
+| 子命令 | 作用 |
+|---|---|
+| `system status` | 显示受管规则/单元是否已安装，以及可执行文件路径 |
+| `system install-udev` | 安装 udev 规则与触发服务 |
+| `system uninstall-udev` | 移除 udev 规则与触发服务 |
+| `system install-timers` | 安装并启用每日对账、每周审计 timer |
+| `system uninstall-timers` | 停止、禁用并移除 timer |
+
+安装选项：
+
+| 参数 | 说明 |
+|---|---|
+| `--user USER` | 服务运行用户；默认 `SUDO_USER` |
+| `--executable PATH` | `nasphotosync` 绝对路径；默认自动查找 |
+| `--dry-run` | 只显示将写入的文件与将执行的命令 |
+
+行为：
+
+- 重复安装是幂等的，内容相同的文件不会重写；
+- 内容不同时先保存 `<文件名>.bak.<时间戳>` 备份；
+- 卸载只删除本工具管理的固定路径，不删除配置、账本或照片；
+- 渲染后的服务使用已安装命令的绝对路径，不依赖仓库或 `.venv`；
+- 失败返回 1；平台、权限或参数错误返回 2。
+
+---
+
+**相关**：[用户文档入口](README.md) · [命令参考](commands.md) · [配置参考](configuration.md) · [故障排查](troubleshooting.md)

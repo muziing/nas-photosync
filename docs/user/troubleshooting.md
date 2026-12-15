@@ -3,7 +3,7 @@
 > 文档类型：排障指南
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-14
+> 最后更新：2026-12-15
 
 **简体中文** | [English](en/troubleshooting.md)
 
@@ -51,7 +51,8 @@ sudo journalctl -u nas-photosync-trigger@* -n 100 --no-pager
 3. **规则是否匹配**
 
    ```bash
-   sudo scripts/diagnose-udev.sh
+   sudo "$(command -v nasphotosync)" system status
+   # 从源码运行时可改用 sudo scripts/diagnose-udev.sh
    udevadm info --query=property --name=/dev/sda1
    udevadm info --query=property --name=/dev/mmcblk0p1
    ```
@@ -194,7 +195,7 @@ chmod 600 ~/.ssh/authorized_keys
 1. 查看日志和通知中的错误；
 2. 确认 NAS 空间充足；
 3. 确认网络稳定；
-4. 确认 `photos.root` 可写；
+4. 确认 `destination.photos_root` 可写；
 5. 重新运行同步；已成功的照片不会重复上传。
 
 本地缓存默认在上传失败时保留，便于重试。不要急着删除缓存或账本。
@@ -202,7 +203,7 @@ chmod 600 ~/.ssh/authorized_keys
 如果日志出现“大小不符”“哈希不符”或“无法计算远端 SHA-256”：
 
 - 校验失败的文件不会改名，也不会写账本，可以直接重新同步；
-- 先检查 NAS 空间、磁盘健康、网络稳定性和 `upload.verify.mode`；
+- 先检查 NAS 空间、磁盘健康、网络稳定性和 `transfer.verify.mode`；
 - 如果只有 `hash` 模式失败而 `size` 正常，可能是 NAS 缺少 `sha256sum`
   或哈希超时，可临时改为 `size` 并查看日志。
 
@@ -225,7 +226,7 @@ chmod 600 ~/.ssh/authorized_keys
 
 如果提示“无法写入 NAS 目标目录”：
 
-- 检查 `photos.root` 是否存在、SSH 用户是否有写权限；
+- 检查 `destination.photos_root` 是否存在、SSH 用户是否有写权限；
 - 目标目录不存在时，程序会检查其父目录是否可写，并由上传阶段创建；
 - 这是同步失败，udev 模式也会返回非零退出码，不会按普通 U 盘良性跳过。
 
@@ -254,7 +255,7 @@ NAS PhotoSync 对源卡只读：不会写入、删除、重命名或格式化卡
 
 正常情况下，内容哈希和确定性文件名会避免重复。若观察到重复：
 
-- 确认使用的是同一份 NAS 账本和 `ledger.remote_path`；
+- 确认使用的是同一份 NAS 账本和 `destination.ledger_root`；
 - 确认没有多台机器使用不同账本目录；
 - 运行 `nasphotosync status` 查看 `processed` 数量；
 - 检查日志中是否出现 `forgotten` 或 `ignored` 事件。
@@ -313,7 +314,7 @@ GPS 只在内存中使用，不写入账本和日志。
 
 ## 10. 没有声音
 
-1. 检查 `sound.mode` 是否为 `"off"`；
+1. 检查 `feedback.sound.mode` 是否为 `"off"`；
 2. Linux 桌面确认命令存在：
 
    ```bash
@@ -328,7 +329,7 @@ GPS 只在内存中使用，不写入账本和日志。
 
 ## 11. 没有通知
 
-1. 检查 `notifications.mode` 是否为 `"off"`；
+1. 检查 `feedback.notifications.mode` 是否为 `"off"`；
 2. Linux 测试通知守护：
 
    ```bash
@@ -357,7 +358,7 @@ udisksctl unmount -b /dev/sda1
 findmnt /media/user/SD_CARD
 ```
 
-无头服务器建议设置 `storage.eject_after_sync: "never"`，手动管理挂载。
+无头服务器建议设置 `source.eject: "never"`，手动管理挂载。
 
 ---
 
@@ -483,3 +484,76 @@ docker inspect -f '{{json .Mounts}}' nas-photosync
 完整对照表见 [`install-nas-docker.md`](install-nas-docker.md) 第 8 节；
 镜像结构、权限模型与分发方式见
 [`../dev/design/docker-deployment-design.md`](../dev/design/docker-deployment-design.md)。
+
+---
+
+## 18. 安装、升级与 PATH
+
+### 18.1 提示 `nasphotosync: command not found`
+
+`uv tool` 和 `pipx` 默认把命令装到用户目录，该目录可能不在 `PATH` 中：
+
+```bash
+# 查看实际安装位置
+uv tool dir --bin
+# 重新生成 shell 配置并重开终端
+uv tool update-shell
+```
+
+也可以手动把 `~/.local/bin`（Windows 为 `%USERPROFILE%\.local\bin`）加入
+`PATH`。确认：
+
+```bash
+nasphotosync --version
+```
+
+### 18.2 `uv tool install nas-photosync` 失败
+
+依次检查：
+
+1. `python --version` 是否至少为 3.12；
+2. `uv --version` 是否可用；
+3. 网络能否访问 PyPI；必要时配置镜像或代理；
+4. 是否把 `uv` 的默认 index 指向了不包含该包的私有源。
+
+可以先单独验证解释器：
+
+```bash
+uv python install 3.12
+uv tool install --python 3.12 nas-photosync
+```
+
+### 18.3 升级与卸载
+
+```bash
+uv tool upgrade nas-photosync
+uv tool uninstall nas-photosync
+# 或
+pipx upgrade nas-photosync
+pipx uninstall nas-photosync
+```
+
+升级不会删除配置、缓存、NAS 账本或照片。卸载程序前，如果安装过系统集成，
+先移除 udev/systemd 单元：
+
+```bash
+sudo "$(command -v nasphotosync)" system uninstall-udev
+sudo "$(command -v nasphotosync)" system uninstall-timers
+```
+
+### 18.4 `system` 命令提示需要 root 或找不到命令
+
+- `system install-*` / `system uninstall-*` 需要 root；`--dry-run` 和
+  `system status` 不需要；
+- `sudo` 可能重置 `PATH`，请使用：
+
+  ```bash
+  sudo "$(command -v nasphotosync)" system install-udev
+  ```
+
+- 直接以 root 登录且没有 `SUDO_USER` 时，用 `--user YOUR_USER` 指定服务用户；
+  不能把服务安装到 root 下。
+
+---
+
+**相关**：[用户文档入口](README.md) · [命令参考](commands.md) · [配置参考](configuration.md) · [故障排查](troubleshooting.md)

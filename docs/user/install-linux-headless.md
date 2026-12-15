@@ -3,7 +3,7 @@
 > 文档类型：平台安装指南
 > 状态：当前
 > 适用平台：Linux 无头服务器 / NAS 主机（无桌面会话）
-> 最后更新：2026-12-12
+> 最后更新：2026-12-15
 
 **简体中文** | [English](en/install-linux-headless.md)
 
@@ -36,8 +36,8 @@
 ## 2. 准备条件
 
 - Linux 服务器，使用 systemd 和 udev；
-- Python 3.14 或更高版本；
-- [uv](https://docs.astral.sh/uv/)；
+- Python 3.12 或更高版本；
+- [uv](https://docs.astral.sh/uv/) 或 [pipx](https://pipx.pypa.io/)；
 - OpenSSH Client（`ssh`、`sftp`、`ssh-keygen`）；
 - 一个普通运行用户（不要用 root 运行 NAS PhotoSync）；
 - 已完成 [`install-nas.md`](install-nas.md) 的密钥与 `known_hosts` 准备；
@@ -47,13 +47,33 @@
 
 ## 3. 安装程序
 
+从 PyPI 安装（推荐）：
+
 ```bash
-cd /path/to/nas-photosync
-uv sync
+uv tool install nas-photosync
+# 或者
+pipx install nas-photosync
+nasphotosync --version
 ```
 
-首次运行会生成 `~/.config/nas-photosync/config.yaml`，编辑 `nas` 和 `ledger` 段。
-把运行用户的 `HOME` 作为配置和数据目录基准：
+从源码运行（开发者）：
+
+```bash
+git clone https://github.com/muziing/nas-photosync.git
+cd nas-photosync
+uv sync
+uv run nasphotosync --version
+```
+
+生成配置：
+
+```bash
+nasphotosync config init
+```
+
+编辑 `~/.config/nas-photosync/config.yaml` 中的 `destination`、`photos`、
+`source`、`state` 和 `feedback` 段，字段说明见
+[`configuration.md`](configuration.md)。把运行用户的 `HOME` 作为配置和数据目录基准：
 
 ```text
 ~/.config/nas-photosync/config.yaml
@@ -120,39 +140,45 @@ NAS PhotoSync 的 udev 流程会等待挂载点最多 10 秒；超时后按良�
 ## 5. 安装 udev 自动触发
 
 ```bash
-# 必须以普通用户身份通过 sudo 运行
-sudo scripts/install-udev.sh
+# 必须以普通用户身份通过 sudo 运行；服务以 SUDO_USER 身份运行
+sudo "$(command -v nasphotosync)" system install-udev
 ```
 
-脚本输出跟随系统语言；`sudo` 重置环境变量时会读取你的 NAS PhotoSync 配置中的
-`language`。需要固定语言时可使用
-`sudo env NASPHOTOSYNC_LANG=zh-Hans ./scripts/install-udev.sh`。
-
-脚本会安装 udev 规则和 systemd 模板服务，并按当前项目路径、运行用户渲染：
+命令会安装并渲染：
 
 ```text
 /etc/udev/rules.d/99-nas-photosync.rules
 /etc/systemd/system/nas-photosync-trigger@.service
 ```
 
-安装后拔出读卡器，等待 3 秒，再重新插入相机卡。
+可先预览将写入的内容：
+
+```bash
+nasphotosync system install-udev --dry-run --user "$USER" \
+  --executable "$(command -v nasphotosync)"
+```
+
+从源码目录运行时仍可使用 `sudo scripts/install-udev.sh`。安装后拔出读卡器，
+等待 3 秒，再重新插入相机卡。
 
 ### 验证
 
 ```bash
-# 静态检查；sudo 下会额外做规则匹配测试
-sudo scripts/diagnose-udev.sh
+# 查看规则与单元是否已安装
+sudo "$(command -v nasphotosync)" system status
 
 # 查看触发日志
 sudo journalctl -u nas-photosync-trigger@* -f
 sudo journalctl -u nas-photosync-trigger@* -n 100 --no-pager
 ```
 
+从源码运行时还可以执行 `sudo scripts/diagnose-udev.sh`。
+
 也可以先手动跑一次识别：
 
 ```bash
-uv run nasphotosync inspect
-uv run nasphotosync inspect /mnt/camera-card
+nasphotosync inspect
+nasphotosync inspect /mnt/camera-card
 ```
 
 ---
@@ -163,9 +189,9 @@ uv run nasphotosync inspect /mnt/camera-card
 不会常驻，也不是推荐的服务方案：
 
 ```bash
-uv run nasphotosync watch --mount-point /mnt/camera-card
-uv run nasphotosync watch --timeout 600
-uv run nasphotosync sync --mount-point /mnt/camera-card
+nasphotosync watch --mount-point /mnt/camera-card
+nasphotosync watch --timeout 600
+nasphotosync sync --mount-point /mnt/camera-card
 ```
 
 如果只想验证一次完整流程，用 `nasphotosync sync --mount-point` 即可，不需要
@@ -177,9 +203,9 @@ uv run nasphotosync sync --mount-point /mnt/camera-card
 
 无头环境通常没有桌面会话：
 
-- `sound.mode: auto` 会尝试桌面音频，失败后回退 `beep` 或 `/dev/console`；
-- 如果希望只用蜂鸣器，设置 `sound.mode: "buzzer"`；
-- `notifications.mode: auto` 在没有桌面会话时不会发送通知；
+- `feedback.sound.mode: auto` 会尝试桌面音频，失败后回退 `beep` 或 `/dev/console`；
+- 如果希望只用蜂鸣器，设置 `feedback.sound.mode: "buzzer"`；
+- `feedback.notifications.mode: auto` 在没有桌面会话时不会发送通知；
 - 蜂鸣器需要系统安装 `beep` 或允许写入 `/dev/console`，否则只会记录日志。
 
 详见 [`notifications.md`](notifications.md)。
@@ -188,19 +214,19 @@ uv run nasphotosync sync --mount-point /mnt/camera-card
 
 ## 8. 卸载策略
 
-无头环境通常没有 udisks2，`storage.eject_after_sync: "auto"` 可能无法卸载。
+无头环境通常没有 udisks2，`source.eject: "auto"` 可能无法卸载。
 按需选择：
 
 ```yaml
-storage:
-  eject_after_sync: "never"    # 推荐：手动管理挂载
+source:
+  eject: "never"    # 推荐：手动管理挂载
 ```
 
 或：
 
 ```yaml
-storage:
-  eject_after_sync: "always"   # 尝试 udisksctl，失败后回退 sudo umount
+source:
+  eject: "always"   # 尝试 udisksctl，失败后回退 sudo umount
 ```
 
 `always` 依赖服务用户具备免密 `sudo umount` 权限；没有配置时卸载会失败并
@@ -216,7 +242,7 @@ storage:
 - `nas-photosync-audit.timer`：每周一 04:00 在 NAS 上计算全部照片 SHA-256。
 
 ```bash
-sudo scripts/install-timers.sh
+sudo "$(command -v nasphotosync)" system install-timers
 ```
 
 查看状态：
@@ -237,7 +263,7 @@ sudo systemctl start nas-photosync-audit.service
 卸载定时器：
 
 ```bash
-sudo scripts/uninstall-timers.sh
+sudo "$(command -v nasphotosync)" system uninstall-timers
 ```
 
 定时任务与插卡同步共用本地锁：同步遇到维护任务会快速失败，维护任务会等待
@@ -250,7 +276,7 @@ sudo scripts/uninstall-timers.sh
 ```bash
 sudo journalctl -u nas-photosync-trigger@* -f
 tail -f ~/.local/share/nas-photosync/logs/nasphotosync.log
-uv run nasphotosync status
+nasphotosync status
 ```
 
 ---
@@ -258,7 +284,7 @@ uv run nasphotosync status
 ## 11. 验收清单
 
 - [ ] `findmnt /mnt/camera-card` 能看到相机卡；
-- [ ] `uv run nasphotosync inspect` 能识别相机卡；
+- [ ] `nasphotosync inspect` 能识别相机卡；
 - [ ] 手动 `nasphotosync sync --mount-point` 能完成上传；
 - [ ] udev 插卡能自动触发，日志中能看到本次设备；
 - [ ] 普通 U 盘不会上传、不会响铃、不访问 NAS；
@@ -277,3 +303,7 @@ uv run nasphotosync status
 - **卡没有被卸载**：无头环境通常没有 udisks2，设置 `never` 或配置免密 `sudo umount`。
 
 完整排障见 [`troubleshooting.md`](troubleshooting.md)。
+
+---
+
+**相关**：[用户文档入口](README.md) · [命令参考](commands.md) · [配置参考](configuration.md) · [故障排查](troubleshooting.md)

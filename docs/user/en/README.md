@@ -3,7 +3,7 @@
 > Document type: User documentation entry
 > Status: Current
 > Audience: Users syncing camera photos to a NAS with NAS PhotoSync
-> Last updated: 2026-12-12
+> Last updated: 2026-12-15
 
 [简体中文](../README.md) | **English**
 
@@ -31,7 +31,7 @@ This page helps you find the right document for your scenario and task.
 | Docker on a NAS with USB | In-container `watch --loop` | [`install-nas-docker.md`](install-nas-docker.md) |
 | NAS host or mounted share | `backend: local` | [`configuration.md`](configuration.md) |
 
-All three scenarios share one outcome: photos end up on the NAS. They differ in
+All these scenarios share one outcome: photos end up on the NAS. They differ in
 **how the card is mounted**, **how the sync is triggered**, **whether sound and
 notifications are available**, and **whether automatic ejecting is supported**.
 
@@ -49,7 +49,47 @@ notifications are available**, and **whether automatic ejecting is supported**.
 | Configure sound and desktop notifications | [`notifications.md`](notifications.md) |
 | Understand the ledger, cache, recovery, reconciliation and maintenance | [`ledger-and-recovery.md`](ledger-and-recovery.md) |
 | Tell whether a card or USB drive will be recognized | [`supported-cards.md`](supported-cards.md) |
+| Verify whether a card is safe to format | [`ledger-and-recovery.md`](ledger-and-recovery.md) (`verify-card`) |
+| Install or remove udev, systemd or timers | [`commands.md`](commands.md) section 18, platform install guides |
+| Upgrade or uninstall the program | "Install, upgrade and uninstall" on this page |
 | Troubleshoot "nothing happens on insert" or "cannot reach the NAS" | [`troubleshooting.md`](troubleshooting.md) |
+
+---
+
+## Install, upgrade and uninstall
+
+Install from PyPI (recommended):
+
+```bash
+uv tool install nas-photosync
+# or
+pipx install nas-photosync
+```
+
+> The PyPI install command works once 0.5.0 is published; source installs always
+> work.
+
+Upgrade and uninstall (configuration, local cache, NAS ledger and photos are
+kept):
+
+```bash
+uv tool upgrade nas-photosync
+uv tool uninstall nas-photosync
+# or
+pipx upgrade nas-photosync
+pipx uninstall nas-photosync
+```
+
+If udev/systemd integration is installed, remove the system units before
+uninstalling the program:
+
+```bash
+sudo "$(command -v nasphotosync)" system uninstall-udev
+sudo "$(command -v nasphotosync)" system uninstall-timers
+```
+
+Source checkouts upgrade with `git pull` + `uv sync`; container upgrades follow
+[`install-nas-docker.md`](install-nas-docker.md) by changing the image tag.
 
 ---
 
@@ -81,9 +121,7 @@ imply future support:
 - **Windows supports `watch` only**: no auto-trigger, no auto-eject and no start
   on boot;
 - **No graphical interface**: used through the command line, systemd services
-  and desktop notifications;
-- **No standalone package yet**: run from the source tree, which requires
-  Python 3.14+ and uv.
+  and desktop notifications.
 
 ---
 
