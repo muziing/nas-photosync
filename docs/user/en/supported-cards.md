@@ -165,7 +165,8 @@ The current version supports a single card only:
 - `watch` processes only the first by path order and logs and ignores the rest;
 - there is no multi-card queue or concurrency.
 
-The ordered multi-card queue is a future design; do not rely on it today.
+The multi-card queue is not implemented in the current version; do not rely on
+it.
 
 ---
 

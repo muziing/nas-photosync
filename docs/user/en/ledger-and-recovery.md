@@ -30,7 +30,7 @@ maintenance. The complete data model is designed in
 
 | Data | Default location | Purpose | Safe to delete? |
 |---|---|---|---|
-| NAS ledger | `destination.ledger_root`, default `/volume1/.nas-photosync/ledger` | The only truth about "processed" | Not casually |
+| NAS ledger | `destination.ledger_root` for remote backends (default `/volume1/.nas-photosync/ledger`); `destination.local.ledger_dir` for `local` | The only truth about "processed" | Not casually |
 | Local ledger mirror | `~/.local/share/nas-photosync/ledger` | Local copy of the NAS ledger | Can be pulled again |
 | outbox | `~/.local/share/nas-photosync/outbox` | Events not yet pushed to the NAS | **Do not delete** |
 | SQLite cache | `~/.local/share/nas-photosync/cache.db` | Speeds up queries, stores state | Can be deleted and rebuilt |
@@ -192,10 +192,11 @@ systemd-based distributions such as Ubuntu and Debian can install two timers:
 | `nas-photosync-reconcile.timer` | Daily at 03:00 | Scans the NAS directory and refreshes `present` |
 | `nas-photosync-audit.timer` | Mondays at 04:00 | Computes a full SHA-256 on the NAS |
 
-Install:
+Install (PyPI users should prefer the `system` command; source checkouts can
+also use `sudo scripts/install-timers.sh`):
 
 ```bash
-sudo scripts/install-timers.sh
+sudo "$(command -v nasphotosync)" system install-timers
 ```
 
 Inspect:
@@ -216,10 +217,10 @@ sudo systemctl start nas-photosync-audit.service
 Uninstall (never deletes the ledger, photos, cache or logs):
 
 ```bash
-sudo scripts/uninstall-timers.sh
+sudo "$(command -v nasphotosync)" system uninstall-timers
 ```
 
-Scheduled jobs and insert-triggered syncs share the same local `flock`:
+Scheduled jobs and insert-triggered syncs share the same local operation lock:
 
 - a sync fails fast while a maintenance job is running;
 - a maintenance job waits for a running sync to finish;
@@ -233,7 +234,7 @@ Scheduled jobs and insert-triggered syncs share the same local `flock`:
 The SQLite cache and the card manifest can be deleted safely and rebuilt:
 
 ```bash
-# Stop any running sync first
+# First make sure no sync is running (status only reads state)
 nasphotosync status
 
 # Delete the cache (example; use the paths from your configuration)
@@ -273,7 +274,7 @@ them again. This is the one hard boundary of the ledger design.
 Therefore:
 
 - never put the ledger directory on temporary storage;
-- back up `destination.ledger_root` regularly;
+- back up the NAS ledger directory (`destination.ledger_root` or `destination.local.ledger_dir`) regularly;
 - keep the ledger directory separate from the photo directory to avoid deleting
   it by mistake.
 
@@ -305,7 +306,7 @@ come from. When several computers share one NAS ledger:
 - [ ] Stop syncing before deleting the cache;
 - [ ] Restore photos with `restore`, never by deleting the ledger;
 - [ ] Back up the NAS ledger regularly;
-- [ ] Back up the old ledger before changing `destination.ledger_root`;
+- [ ] Back up the old ledger before changing `destination.ledger_root` / `destination.local.ledger_dir`;
 - [ ] Before a full audit or a batch restore, confirm NAS space and network
       stability.
 

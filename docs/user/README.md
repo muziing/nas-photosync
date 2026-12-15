@@ -92,11 +92,14 @@ pipx install nas-photosync
 
 ```bash
 nasphotosync --version
-nasphotosync config init
+nasphotosync config init                    # SSH/SFTP 默认模板
+nasphotosync config init --profile client-local  # 本地目录或已挂载共享
+nasphotosync config init --profile nas-docker    # NAS 容器模板
 nasphotosync doctor
 ```
 
-首次运行时按平台安装文档和 `configuration.md` 修改配置，通常只需要填：
+按需选择一种模板（已存在配置时加 `--force` 才会覆盖）。首次运行时按平台安装
+文档和 `configuration.md` 修改配置，通常只需要填：
 
 - NAS 地址或本地挂载路径；
 - 登录用户名和 SSH 私钥（使用 `backend: sftp` 时）；
@@ -225,7 +228,7 @@ sudo "$(command -v nasphotosync)" system uninstall-timers
 
 ## 下一步
 
-1. **第一次使用**：先读 [`install-nas.md`](install-nas.md)，再按上方表格进入你的平台安装文档；
+1. **第一次使用**：使用 SSH/SFTP 时先读 [`install-nas.md`](install-nas.md)，再按上方表格进入你的平台安装文档；使用 Docker 或 `backend: local` 可直接进入对应文档；
 2. **刚安装完成**：直接看 [`daily-use.md`](daily-use.md) 和 [`configuration.md`](configuration.md)；
 3. **想确认卡片能否格式化**：看 [`ledger-and-recovery.md`](ledger-and-recovery.md) 的 `verify-card`；
 4. **遇到问题**：先看 [`troubleshooting.md`](troubleshooting.md)，或回到平台安装文档核对步骤。

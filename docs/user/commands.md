@@ -148,6 +148,7 @@ nasphotosync watch [选项]
 | `--no-fast-path` | 等价于 `--full-hash` |
 | `--verify-sample N` | 本次滚动校验数量 |
 | `--dry-run` | 只扫描和分类，预览 source → target，不哈希、不上传、不写清单 |
+| `--loop` | 常驻循环：同步后等待卡片移除，再等待下一张卡（容器/NAS 模式） |
 | `--config PATH` | 配置文件，可放在 `watch` 前或后 |
 
 示例：
@@ -460,7 +461,8 @@ nasphotosync doctor --offline
 ```
 
 `doctor` 检查配置版本、目标后端、照片/账本目录、状态与缓存目录、源设备
-路径和主机标识。`--offline` 不连接目标端，适合容器健康检查。
+路径、主机标识和 `hooks.commands` 配置。`--offline` 不连接目标端，适合容器
+健康检查。
 
 退出码：`0` 表示无 error（允许 warning），`1` 表示存在 error。
 
@@ -552,7 +554,9 @@ stdout 只输出一个 JSON 对象，关键字段：
 `status` 取值：`safe`、`likely_safe`、`not_safe`、`incomplete`、`error`。
 `issues` 只包含非 `backed_up` 的文件，字段包括 `path`、`size`、`kind`、
 `state`、`hash`、`ledger_state`、`ledger_event`、`nas_names` 和 `detail`。
-JSON 字段名和状态值永不翻译。
+示例只列出关键字段；实际 JSON 还包含 `card_id`、`identity_source`、
+`card_reliable`、`remote_checked`、`offline`、`strict_ignored`、`manifest`、
+`sidecars`、`outbox_pending` 等字段。JSON 字段名和状态值永不翻译。
 
 ---
 
@@ -575,13 +579,13 @@ sudo "$(command -v nasphotosync)" system install-udev
 | `system install-timers` | 安装并启用每日对账、每周审计 timer |
 | `system uninstall-timers` | 停止、禁用并移除 timer |
 
-安装选项：
+常用选项：
 
 | 参数 | 说明 |
 |---|---|
-| `--user USER` | 服务运行用户；默认 `SUDO_USER` |
-| `--executable PATH` | `nasphotosync` 绝对路径；默认自动查找 |
-| `--dry-run` | 只显示将写入的文件与将执行的命令 |
+| `--user USER` | `install-*` 的服务运行用户；默认 `SUDO_USER` |
+| `--executable PATH` | `install-*` / `status` 使用的 `nasphotosync` 绝对路径；默认自动查找 |
+| `--dry-run` | `install-*` / `uninstall-*` 只显示将写入或移除的文件与命令 |
 
 行为：
 

@@ -114,7 +114,7 @@ Common reasons:
 
 - no `DCIM` at the root;
 - no DCF directory under `DCIM` (three digits plus five characters);
-- no JPG/RAW in the DCF directory;
+- no supported media files (JPG/RAW/HEIF or DCIM video) in the DCF directory;
 - an ordinary USB drive with an empty `DCIM`;
 - the `DCIM/Camera` layout of a phone;
 - strict mode cannot read camera EXIF;
@@ -220,10 +220,10 @@ remote SHA-256:
 If the log reports `upload timed out after N seconds`:
 
 - by default the timeout is derived from the file size and
-  `upload.timeout.min_speed_mib_s`, so large videos should no longer be stuck
+  `transfer.timeout.min_speed_mib_s`, so large videos should no longer be stuck
   at a fixed 300 seconds;
 - on a genuinely slow link, lower `min_speed_mib_s` or raise `max_sec`; see
-  [`configuration.md`](configuration.md) section 6.3;
+  [`configuration.md`](configuration.md) section 6 (`transfer`);
 - temporary files are removed best-effort after a timeout; just run the sync
   again and do not stitch `.temp` files together manually.
 
@@ -231,7 +231,7 @@ If you suspect temporary files from an earlier interruption remain in the NAS
 photo directory:
 
 - normal failures and the next sync clean `.temp` automatically; by default only
-  files older than `upload.temp.max_age_hours` are removed by age;
+  files older than `transfer.temp.max_age_hours` are removed by age;
 - the local journal lives in `journal/` next to the ledger data directory;
   successful batches leave no journal and failed ones expire after about 14
   days;
@@ -254,9 +254,12 @@ If the log reports that the source card changed during sync:
 - check that the card is seated and not being written by the camera or another
   program, then reinsert it and run the sync again.
 
-If the log lists unsupported extensions (for example `.MOV` or `.TXT`):
+If the log lists unsupported extensions or sidecar files (for example `.TXT`,
+`.AVI`, or `.xml`):
 
-- the current version only syncs JPG/RAW; those files are not uploaded;
+- the current version syncs JPG/JPEG/JPE, common RAW, HEIF/HEIC/HIF, and
+  MP4/MOV/M4V/MTS/M2TS inside `DCIM`; videos outside `DCIM`, sidecar files and
+  other formats are not uploaded;
 - the warning only tells you that the card contains unhandled content and does
   not interrupt the sync.
 
@@ -310,6 +313,9 @@ Read the state in the report first; do not format the card directly:
 | `ignored` | Allowed by default; for a strict check, add `--strict-ignored`, or `restore` the file |
 | `unreadable` / `changed_during_scan` | Reinsert the card, stop writes, and retry; repeated failures suggest a failing card |
 | `unverified` | `--quick` lacks a trusted manifest entry; rerun without `--quick` |
+| `presence_unknown` | `--offline` lacks local presence information; run online `verify-card` or `reconcile` first |
+| `empty` | Zero-byte media file; check whether the source file is damaged |
+| `unknown` | Inspect the issue details or log and verify again |
 | `incomplete` + `nas_unreachable` | Check the network and `known_hosts`, or run `status` first |
 | `incomplete` + `ledger_incomplete` | The ledger or local mirror is incomplete; run `ledger pull --force` / `status` first |
 
@@ -363,7 +369,9 @@ GPS is used in memory only and is never written to the ledger or the logs.
 3. check the `notify_started`, `notify_no_photos` and `notify_ejected` switches;
 4. ordinary USB drives and Ctrl+C never notify; this is expected;
 5. on Windows 11 without a registered AUMID, toasts fall back to balloons; this
-   is known behavior.
+   is known behavior;
+6. when using `hooks.commands` for headless push, check that the configured
+   event matches and look for `Hook #...` warnings in the log.
 
 ---
 
@@ -394,8 +402,8 @@ When the log or terminal reports that another NAS PhotoSync job is running:
 
 - the current version has no concurrency;
 - wait for the running sync or maintenance job to finish;
-- do not delete the lock file by hand; the lock is a `flock` that is released
-  automatically when the process exits;
+- do not delete the lock file by hand; the operation lock is a system file lock
+  released automatically when the process exits;
 - make sure no upload process is stuck.
 
 ---

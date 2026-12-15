@@ -188,12 +188,12 @@ hooks. Event names, JSON keys and environment variable names are never
 translated, so scripts can parse them reliably.
 
 Each matching command receives a UTF-8 JSON object on stdin and environment
-variables including `NASPHOTOSYNC_EVENT`, `NASPHOTOSYNC_STATUS`,
-`NASPHOTOSYNC_EXIT_CODE`, `NASPHOTOSYNC_UPLOADED`, `NASPHOTOSYNC_FAILED`,
-`NASPHOTOSYNC_MOUNT_POINT`, `NASPHOTOSYNC_HOST_ID` and
-`NASPHOTOSYNC_VERSION`. The JSON also contains `dry_run`, `benign`, `verified`,
-`size_only`, `verification_mode`, `device`, `detail` and `time`; it never
-contains per-file paths, filenames or GPS.
+variables `NASPHOTOSYNC_EVENT`, `NASPHOTOSYNC_STATUS`, `NASPHOTOSYNC_EXIT_CODE`,
+`NASPHOTOSYNC_DRY_RUN`, `NASPHOTOSYNC_BENIGN`, `NASPHOTOSYNC_UPLOADED`,
+`NASPHOTOSYNC_FAILED`, `NASPHOTOSYNC_MOUNT_POINT`, `NASPHOTOSYNC_HOST_ID` and
+`NASPHOTOSYNC_VERSION`. The JSON also contains `verified`, `size_only`,
+`verification_mode`, `device`, `detail`, `host_id`, `version` and `time`; it
+never contains per-file paths, filenames or GPS.
 
 ### 3.2 Configuration
 

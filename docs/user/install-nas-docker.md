@@ -184,6 +184,7 @@ docker run -d \
   -v /volume1/Photos:/photos \
   -v /volume1/.nas-photosync/ledger:/ledger \
   -v /volumeUSB1:/cards:ro \
+  -v /run/udev:/run/udev:ro \
   ghcr.io/muziing/nas-photosync:latest
 ```
 

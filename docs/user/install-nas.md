@@ -185,7 +185,9 @@ ssh -p 22 -i "$env:USERPROFILE\.ssh\id_ed25519" YOUR_NAS_USER@YOUR_NAS_HOST "ech
 
 - Linux 桌面用户继续读 [`install-linux-desktop.md`](install-linux-desktop.md)；
 - Linux 无头用户继续读 [`install-linux-headless.md`](install-linux-headless.md)；
-- Windows 用户继续读 [`install-windows.md`](install-windows.md)。
+- Windows 用户继续读 [`install-windows.md`](install-windows.md)；
+- NAS 上 Docker + USB 读卡器直接读 [`install-nas-docker.md`](install-nas-docker.md)（不需要 SSH）；
+- 使用 `backend: local` 时不需要 SSH，按 [`configuration.md`](configuration.md) 配置即可。
 
 配置字段的完整说明见 [`configuration.md`](configuration.md)。
 

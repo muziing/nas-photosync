@@ -84,9 +84,12 @@ are based on the runtime user's `HOME`:
 
 ```text
 ~/.config/nas-photosync/config.yaml
-~/.local/share/nas-photosync/ledger
+~/.local/share/nas-photosync/ledger        # local ledger mirror
+~/.local/share/nas-photosync/outbox
 ~/.local/share/nas-photosync/cache.db
+~/.local/share/nas-photosync/manifest.db
 ~/.local/share/nas-photosync/logs/nasphotosync.log
+~/.cache/nas-photosync                     # local staging cache
 ```
 
 If you use the systemd services and timers, they run as the normal user that
