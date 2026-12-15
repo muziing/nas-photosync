@@ -105,7 +105,7 @@ NAS PhotoSync 用「内容哈希 + NAS 只追加账本」回答这些问题。
 | 目录组织 | 平铺与按月份目录（已实现） |
 | 反馈 | 桌面通知、声音、蜂鸣器回退；无头通知命令尚未实现 |
 | 卸载 | Linux 自动卸载；Windows 手动弹出 |
-| 分发 | PyPI 主分发（0.5.0）；Docker 可选；源码供开发 |
+| 分发 | PyPI 主分发（0.5.1）；Docker 可选；源码供开发 |
 
 ---
 
@@ -154,7 +154,7 @@ NAS PhotoSync 用「内容哈希 + NAS 只追加账本」回答这些问题。
 | 媒体 | JPG/RAW/HEIF + DCIM 内常见视频；专业格式不做 | 已实现（混合卡实机通过；纯 RAW/HEIF/视频待验收） |
 | 目录布局 | flat 默认；monthly 可选 | 已实现 |
 | 上传后校验 | 已实现（`transfer.verify.mode`） | 已确认 |
-| 分发 | PyPI 主分发（0.5.0）；Docker 可选 | 已确认 |
+| 分发 | PyPI 主分发（0.5.1）；Docker 可选 | 已确认 |
 | 机器可读输出 | 保留 `--json`（不是 MHL/PDF） | 已确认 |
 | 相册集成 | 不直接上传；external library/index + 可选 hook | 已确认 |
 

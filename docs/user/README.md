@@ -66,7 +66,7 @@ uv tool install nas-photosync
 pipx install nas-photosync
 ```
 
-> 0.5.0 首次发布后 PyPI 安装命令即可使用；源码安装始终可用。
+> 0.5.1 首次发布后 PyPI 安装命令即可使用；源码安装始终可用。
 
 升级与卸载（配置文件、本地缓存、NAS 账本和照片都不会被删除）：
 

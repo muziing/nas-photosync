@@ -11,7 +11,7 @@
 用法::
 
     python scripts/check-version.py
-    python scripts/check-version.py --expect 0.5.0
+    python scripts/check-version.py --expect 0.5.1
 """
 
 from __future__ import annotations

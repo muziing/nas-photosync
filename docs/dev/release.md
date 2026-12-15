@@ -89,7 +89,7 @@ gh --version          # 可选，用于查看 workflow 运行
 3. 更新版本号：
 
    ```bash
-   uv version --bump minor     # 例如 0.5.0 -> 0.6.0；按实际变更选择
+   uv version --bump minor     # 例如 0.5.1 -> 0.6.0；按实际变更选择
    $EDITOR src/nas_photosync/core/version.py   # 同步 __version__
    ```
 
@@ -171,13 +171,13 @@ nasphotosync watch --timeout 1
    ```bash
    uv tool install --default-index https://test.pypi.org/simple/ \
      --index https://pypi.org/simple/ --index-strategy unsafe-best-match \
-     --force nas-photosync==0.5.0
+     --force nas-photosync==0.5.1
    nasphotosync --version
    nasphotosync --help
    ```
 
 4. 检查 TestPyPI 页面：README 链接、许可证、Python 版本、分类、文件列表；
-5. 发现元数据问题先修代码，重新 bump 一个预发布版本（如 `0.5.0rc2`），
+5. 发现元数据问题先修代码，重新 bump 一个预发布版本（如 `0.5.1rc2`），
    不要覆盖已上传文件。
 
 ---
@@ -188,8 +188,8 @@ nasphotosync watch --timeout 1
 2. 打 tag 并推送（需要当次明确授权）：
 
    ```bash
-   git tag -a v0.5.0 -m "NAS PhotoSync 0.5.0"
-   git push origin v0.5.0
+   git tag -a v0.5.1 -m "NAS PhotoSync 0.5.1"
+   git push origin v0.5.1
    ```
 
 3. `release.yml` 会构建 → 校验 → 发布 PyPI；`docker.yml` 同时构建 GHCR 镜像；
@@ -197,8 +197,8 @@ nasphotosync watch --timeout 1
 5. 发布后验证：
 
    ```bash
-   uv tool install --force nas-photosync==0.5.0
-   pipx install --force nas-photosync==0.5.0
+   uv tool install --force nas-photosync==0.5.1
+   pipx install --force nas-photosync==0.5.1
    nasphotosync --version
    ```
 

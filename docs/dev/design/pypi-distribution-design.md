@@ -1,7 +1,7 @@
 # PyPI 分发设计
 
 > 文档类型：分发设计
-> 状态：已实现（0.5.0，2026-12-15）
+> 状态：已实现（0.5.1，2026-12-15）
 > 适用平台：Linux / Windows
 > 最后更新：2026-12-15
 > 读者：维护者、发布负责人
@@ -124,7 +124,7 @@
 - `src/nas_photosync/core/version.py::__version__` 必须与之一致，由测试和
   `scripts/check-version.py` 双重检查；`__init__.py` 只做 re-export；
 - Git tag 固定为 `v<version>`，发布 workflow 校验 tag 与版本一致；
-- 首个 PyPI 版本定为 `0.5.0`：包含 Python 3.12 支持、打包完善、
+- 首个 PyPI 版本定为 `0.5.1`：包含 Python 3.12 支持、打包完善、
   `system` 命令，足以区别于仅源码可用的 0.4.0。
 
 ### 3.4 构建产物

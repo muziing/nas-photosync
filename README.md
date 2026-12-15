@@ -6,7 +6,7 @@
 
 [English](https://github.com/muziing/nas-photosync/blob/master/README.en.md) | **简体中文**
 
-> **状态：0.5.0 早期版本（PyPI 首次发布准备中）。** 0.5.0 起提供
+> **状态：0.5.1 早期版本（PyPI 首次发布准备中）。** 0.5.0 起提供
 > `uv tool install` / `pipx` 安装方式；Linux 与 Windows 已实机验证；首次发布
 > 步骤见 [`docs/dev/release.md`](https://github.com/muziing/nas-photosync/blob/master/docs/dev/release.md)，
 > 发布后安装命令即可用。
