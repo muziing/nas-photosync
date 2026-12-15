@@ -110,9 +110,28 @@ class TestPreflightTarget:
         assert result.mount_point == Path("/media/card")
         pipeline.deps.feedback.play_failure.assert_called_once()
 
+    def test_atomic_requirement_unsupported_fails(self):
+        """后端缺少强制要求的原子不覆盖能力时在预检阶段拒绝上传"""
+        pipeline = make_pipeline()
+        pipeline._detected_mount = Path("/media/card")
+        pipeline.deps.uploader.check_atomic_requirement.return_value = False
+
+        result = pipeline._preflight_target()
+
+        assert result is not None
+        assert result.status is SyncStatus.TARGET_UNSUPPORTED
+        assert result.exit_code == 1
+        assert result.benign is False
+        assert "atomic no-overwrite" in result.message
+        assert "transfer.require_atomic_rename" in result.detail
+        assert result.mount_point == Path("/media/card")
+        pipeline.deps.uploader.check_target_writable.assert_not_called()
+        pipeline.deps.feedback.play_failure.assert_called_once()
+
     def test_writable_target_continues(self):
         """可写时继续同步"""
         pipeline = make_pipeline()
+        pipeline.deps.uploader.check_atomic_requirement.return_value = True
         pipeline.deps.uploader.check_target_writable.return_value = "writable"
 
         assert pipeline._preflight_target() is None

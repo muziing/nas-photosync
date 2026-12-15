@@ -128,7 +128,8 @@ file. `--json` does not change the exit code or ledger behaviour:
 
 `status` values: `success`, `no_photos`, `not_camera_card`, `mount_not_found`,
 `nas_unreachable`, `host_key_missing`, `target_unwritable`,
-`local_cache_full`, `source_changed`, `upload_failed`, `error`, `lock_busy`.
+`target_unsupported`, `local_cache_full`, `source_changed`, `upload_failed`,
+`error`, `lock_busy`.
 
 A lock conflict uses the same fields with `status: lock_busy`: `exit_code` is 1
 in manual mode and 0 for udev (benign skip). JSON field names and exit codes are

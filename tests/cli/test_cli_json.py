@@ -147,6 +147,7 @@ class TestSyncJson:
             (SyncStatus.NO_PHOTOS, 0),
             (SyncStatus.NOT_CAMERA_CARD, 1),
             (SyncStatus.TARGET_UNWRITABLE, 1),
+            (SyncStatus.TARGET_UNSUPPORTED, 1),
             (SyncStatus.SOURCE_CHANGED, 1),
             (SyncStatus.LOCAL_CACHE_FULL, 1),
         ],

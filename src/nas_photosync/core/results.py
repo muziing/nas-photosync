@@ -34,6 +34,8 @@ class SyncStatus(Enum):
     HOST_KEY_MISSING = "host_key_missing"
     # NAS 目标目录不存在且父目录不可写，或目标目录不可写
     TARGET_UNWRITABLE = "target_unwritable"
+    # 目标后端缺少配置强制要求的能力（例如原子不覆盖放置）
+    TARGET_UNSUPPORTED = "target_unsupported"
     # 本地缓存可用空间不足，无法安全开始复制
     LOCAL_CACHE_FULL = "local_cache_full"
     # 同步过程中源卡身份发生变化

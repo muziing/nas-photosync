@@ -17,9 +17,10 @@ import pytest
 
 import nas_photosync.target.uploader as uploader_module
 from nas_photosync.media.scanner import PhotoFile
-from nas_photosync.target import SSHConfig
+from nas_photosync.target import SSHConfig, TargetCapabilities
 from nas_photosync.target.uploader import (
     NASUploader,
+    UploadEngine,
     UploadItem,
     iter_conflict_candidates,
 )
@@ -813,6 +814,92 @@ class TestRemoteQueries:
         uploader = make_uploader(tmp_path)
         with patch("subprocess.run", side_effect=OSError("boom")):
             uploader._discard_temp("/a.temp")
+
+
+class TestAtomicRequirement:
+    """原子不覆盖能力与 require_atomic_rename 校验测试"""
+
+    @staticmethod
+    def make_backend(*, atomic_no_overwrite: bool = False) -> MagicMock:
+        """构造具有指定原子不覆盖能力的后端替身"""
+        backend = MagicMock()
+        backend.capabilities = TargetCapabilities(
+            atomic_no_overwrite=atomic_no_overwrite,
+        )
+        backend.upload_many.return_value = (True, None)
+        backend.remote_size.return_value = 100
+        backend.place_no_overwrite.return_value = ("new", None)
+        return backend
+
+    def test_rejects_batch_without_atomic_capability(self, tmp_path):
+        """强制要求但后端能力缺失时批量上传直接拒绝且不写入目标"""
+        local_path = tmp_path / "a.JPG"
+        local_path.write_bytes(b"x" * 100)
+        backend = self.make_backend()
+        engine = UploadEngine(backend, "/photos", verify_mode="size")
+        item = UploadItem(
+            local_path=local_path,
+            remote_name="a.JPG",
+            size=100,
+            content_hash="a" * 64,
+        )
+
+        outcomes = engine.upload_files_batch_detailed([item])
+
+        assert len(outcomes) == 1
+        assert outcomes[0].success is False
+        assert outcomes[0].error is not None
+        assert "atomic no-overwrite" in outcomes[0].error
+        backend.ensure_dir.assert_not_called()
+        backend.upload_many.assert_not_called()
+        backend.place_no_overwrite.assert_not_called()
+
+    def test_rejects_single_file_without_atomic_capability(self, tmp_path):
+        """强制要求但后端能力缺失时单文件上传直接拒绝"""
+        local_path = tmp_path / "a.JPG"
+        local_path.write_bytes(b"x" * 100)
+        backend = self.make_backend()
+        engine = UploadEngine(backend, "/photos", verify_mode="size")
+
+        ok, error = engine._upload_one(local_path, "a.JPG")
+
+        assert ok is False
+        assert error is not None
+        assert "atomic no-overwrite" in error
+        backend.ensure_dir.assert_not_called()
+        backend.upload.assert_not_called()
+        backend.place_no_overwrite.assert_not_called()
+
+    def test_allows_degrade_with_warning_when_not_required(self, tmp_path, caplog):
+        """require_atomic_rename 为 false 时允许降级并只告警一次"""
+        local_path = tmp_path / "a.JPG"
+        local_path.write_bytes(b"x" * 100)
+        backend = self.make_backend()
+        engine = UploadEngine(
+            backend,
+            "/photos",
+            verify_mode="size",
+            require_atomic_rename=False,
+        )
+        item = UploadItem(
+            local_path=local_path,
+            remote_name="a.JPG",
+            size=100,
+            content_hash="a" * 64,
+        )
+
+        with caplog.at_level("WARNING"):
+            outcomes = engine.upload_files_batch_detailed([item])
+            assert engine.check_atomic_requirement() is True
+
+        assert outcomes[0].success is True
+        assert backend.upload_many.called
+        warnings = [
+            record
+            for record in caplog.records
+            if "require_atomic_rename is false" in record.getMessage()
+        ]
+        assert len(warnings) == 1
 
 
 class TestTargetWritable:

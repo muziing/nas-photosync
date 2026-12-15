@@ -75,7 +75,7 @@ class TestLifecycleNotifications:
 
         notification = sent_notification(notifier)
         assert notification.title == "NAS PhotoSync：SD 卡已自动卸载"
-        assert "storage.eject_after_sync" in notification.body
+        assert "source.eject" in notification.body
         assert "--no-eject" in notification.body
         assert f"挂载点: {tmp_path}" in notification.body
 
@@ -242,7 +242,8 @@ class TestEnglishNotifications:
         feedback.notify_ejected(tmp_path)
         ejected = sent_notification(notifier)
         assert ejected.title == "NAS PhotoSync: SD card ejected"
-        assert "eject_after_sync" in ejected.body
+        assert "source.eject" in ejected.body
+        assert "storage.eject_after_sync" not in ejected.body
 
     def test_success_notification(self, tmp_path):
         """成功后通知上传数量"""
@@ -308,6 +309,9 @@ class TestEnglishNotifications:
             SyncStatus.NAS_UNREACHABLE: "Cannot reach the NAS",
             SyncStatus.HOST_KEY_MISSING: "The NAS host key is missing",
             SyncStatus.TARGET_UNWRITABLE: ("Cannot write to the NAS target directory"),
+            SyncStatus.TARGET_UNSUPPORTED: (
+                "The NAS target does not support atomic no-overwrite placement"
+            ),
             SyncStatus.SOURCE_CHANGED: "The source card changed during sync",
         }
         for status, text in expected.items():
