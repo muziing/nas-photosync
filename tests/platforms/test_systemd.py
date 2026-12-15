@@ -7,13 +7,16 @@
 from __future__ import annotations
 
 import os
-import pwd
 import subprocess
 from types import SimpleNamespace
 
 import pytest
 
 from nas_photosync.platforms import systemd
+
+# systemd 集成仅在 Linux 上有意义；pwd 在 Windows 上不存在，
+# 整个模块在非 POSIX 平台跳过，避免收集阶段失败。
+pwd = pytest.importorskip("pwd")
 
 
 class TestPlatformChecks:
