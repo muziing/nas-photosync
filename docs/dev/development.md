@@ -82,7 +82,7 @@ uv run pytest --testmon
 uv run pytest tests/test_docs_links.py -q --no-cov
 
 # 检查模块/类/函数 docstring 覆盖率
-uv run python scripts/check-docstrings.py
+uv run python devtools/check-docstrings.py
 
 # 类型检查（strict）
 uv run mypy src
@@ -96,7 +96,7 @@ uv run ruff check --fix .
 uv run ruff format src tests
 
 # 运行覆盖率门禁（需先执行 pytest 生成 .coverage）
-uv run python scripts/check-coverage.py
+uv run python devtools/check-coverage.py
 
 # 全部 pre-commit 检查
 uv run pre-commit run --all-files
@@ -111,11 +111,11 @@ uv build
   --cov-report=html`。
 - `pyproject.toml` 中 `[tool.coverage.report] fail_under = 99`，总体覆盖率
   低于 99% 会失败。
-- `scripts/check-coverage.py` 在 pre-commit 中分别检查行覆盖率与分支覆盖率，
+- `devtools/check-coverage.py` 在 pre-commit 中分别检查行覆盖率与分支覆盖率，
   当前阈值均为 99%；任一低于阈值即失败。
 - `mypy` 使用 `strict = true`；测试代码通过 overrides 放宽为允许无类型
   def。
-- `scripts/check-docstrings.py` 要求模块、类、函数（含 dunder 与嵌套函数）
+- `devtools/check-docstrings.py` 要求模块、类、函数（含 dunder 与嵌套函数）
   docstring 覆盖 100%，在 pre-commit 中执行。
 - `ruff` 选择 `E/W/F/I/N/UP/B/C4`，行宽 88，双引号。
 
@@ -673,14 +673,17 @@ tests/
 
 ### 9.4 脚本与实机验收
 
+脚本分为面向用户的 `scripts/` 与项目根目录仅开发使用的 `devtools/`；
+清单和分发约定见 [`scripts/README.md`](../../scripts/README.md) 与
+[`devtools/README.md`](../../devtools/README.md)。`devtools/` 不随 sdist
+分发；原先依赖生产 NAS 配置、已与 v2 配置/输出不匹配的
+`scripts/e2e-test.sh` 已移除，端到端流程由
+`tests/integration/test_watch_flow.py` 使用模拟卡和本地目标覆盖。
+
 ```bash
-# Linux udev 安装与诊断
+# Linux udev 安装与诊断（源码目录）
 sudo scripts/install-udev.sh
 sudo scripts/diagnose-udev.sh
-
-# 端到端测试：使用临时配置/缓存和 NAS 测试目录
-# 注意：必须以普通登录用户运行，不要加 sudo
-scripts/e2e-test.sh
 
 # 脚本静态检查（bash/systemd/udev/PowerShell 配置）
 uv run pytest tests/integration/test_scripts.py -q --no-cov
@@ -689,9 +692,9 @@ uv run pytest tests/integration/test_scripts.py -q --no-cov
 Windows 验收工具：
 
 ```text
-scripts/windows/config.win-e2e.example.yaml   # 隔离测试配置模板
-scripts/windows/setup-win-e2e.ps1             # 创建隔离测试环境
-scripts/windows/run-win-smoke.ps1             # 自动化冒烟检查
+devtools/windows/config.win-e2e.example.yaml   # 隔离测试配置模板
+devtools/windows/setup-win-e2e.ps1             # 创建隔离测试环境
+devtools/windows/run-win-smoke.ps1             # 自动化冒烟检查
 ```
 
 完整步骤、逐项命令和判定标准见
@@ -744,18 +747,19 @@ uv build
 
 wheel 只包含运行所需内容：`nas_photosync/**`、`locales/**`、`py.typed`、
 `systemd/**` 与 `udev/**` 模板。sdist 通过
-`[tool.uv.build-backend] source-include` 额外包含 `docs/`、`scripts/`、
-`tests/` 和 `docker/`，用于源码审查、系统脚本和独立构建。
+`[tool.uv.build-backend] source-include` 额外包含 `docs/`、面向用户的
+`scripts/`、`tests/` 和 `docker/`，用于源码审查、用户脚本和独立构建；
+`devtools/**` 在 `source-exclude` 中排除，不会进入对外分发的 sdist。
 
 ```bash
 # 检查 wheel 内容
 unzip -l dist/nas_photosync-*.whl
 
 # 检查 wheel 内容与 metadata（CI 使用）
-uv run python scripts/check-wheel.py dist/*.whl
+uv run python devtools/check-wheel.py dist/*.whl
 
 # 检查 sdist 必需内容并排除过程文档、缓存与敏感文件（CI 使用）
-uv run python scripts/check-sdist.py dist/*.tar.gz
+uv run python devtools/check-sdist.py dist/*.tar.gz
 uvx twine check dist/*
 ```
 
@@ -765,7 +769,7 @@ uvx twine check dist/*
 - `src/nas_photosync/core/version.py` 的 `__version__` 必须与之一致，
   `nas_photosync.__version__` 与 CLI `--version` 都从该模块读取；
 - Git tag 使用 `v<version>`；
-- `scripts/check-version.py` 在 CI 和发布前校验三者一致性；
+- `devtools/check-version.py` 在 CI 和发布前校验三者一致性；
 - 发布流程见 [`release.md`](release.md)。
 
 发布前保持版本一致，并更新 `docs/user/` 中受影响的安装/兼容性说明。
@@ -804,7 +808,8 @@ PyPI 发布由 [`.github/workflows/release.yml`](../../.github/workflows/release
 PyPI 安装用户没有仓库目录，应使用 `nasphotosync system install-udev` /
 `install-timers`；模板随 wheel 分发，渲染逻辑在 `app/system.py`，
 `platforms/systemd.py` 负责 root/用户解析与 `systemctl`/`udevadm` 调用。
-`scripts/` 下的 shell 安装脚本保留给源码运行和兼容旧流程。
+`scripts/` 下的 shell 安装脚本保留给源码运行和兼容旧流程；开发、CI 与
+发布校验脚本统一放在 `devtools/`，不随 sdist 分发。
 
 ### 10.5 容器镜像
 
@@ -844,7 +849,7 @@ docker run --rm --user 1000:1001 --group-add 1000 \
 ### 11.1 代码
 
 - 注释和 docstring 使用中文；所有模块、类、函数（含 dunder 和内部嵌套函数）
-  都必须有 docstring，由 `scripts/check-docstrings.py` 强制检查。
+  都必须有 docstring，由 `devtools/check-docstrings.py` 强制检查。
 - 使用 `ruff format`，不要手工对齐；行宽 88，双引号。
 - 类型注解按 `mypy --strict` 编写；确实无法标注时使用 `Any` 并说明原因。
 - 异常在流水线边界转换为 `SyncResult`，不要让未预期异常直接冒泡到

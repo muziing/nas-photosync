@@ -4,7 +4,7 @@
 
 用法::
 
-    python scripts/check-wheel.py dist/nas_photosync-*.whl
+    python devtools/check-wheel.py dist/nas_photosync-*.whl
 
 只做静态 zip 检查，不安装 wheel；安装冒烟由 CI 或 ``docs/dev/release.md``
 中的命令完成。

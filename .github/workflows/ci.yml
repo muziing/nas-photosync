@@ -47,10 +47,10 @@ jobs:
         run: uv run mypy src
 
       - name: Docstring check
-        run: uv run python scripts/check-docstrings.py
+        run: uv run python devtools/check-docstrings.py
 
       - name: Version consistency
-        run: uv run python scripts/check-version.py
+        run: uv run python devtools/check-version.py
 
       - name: Architecture and docs links
         run: uv run pytest tests/test_docs_links.py tests/test_architecture.py -q --no-cov
@@ -88,7 +88,7 @@ jobs:
 
       - name: Coverage gate
         if: matrix.python == '3.14'
-        run: uv run python scripts/check-coverage.py
+        run: uv run python devtools/check-coverage.py
 
   test-windows:
     name: Test (Windows, ${{ matrix.python }})
@@ -137,13 +137,13 @@ jobs:
         run: uv build
 
       - name: Version consistency
-        run: uv run python scripts/check-version.py
+        run: uv run python devtools/check-version.py
 
       - name: Check wheel contents
-        run: uv run python scripts/check-wheel.py dist/*.whl
+        run: uv run python devtools/check-wheel.py dist/*.whl
 
       - name: Check sdist contents
-        run: uv run python scripts/check-sdist.py dist/*.tar.gz
+        run: uv run python devtools/check-sdist.py dist/*.tar.gz
 
       - name: Twine check
         run: uvx twine check dist/*

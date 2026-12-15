@@ -53,10 +53,10 @@ uv run ruff format --check .
 uv run ruff format .
 
 # docstring 检查
-uv run python scripts/check-docstrings.py
+uv run python devtools/check-docstrings.py
 
 # 覆盖率门禁（先运行 pytest 生成 .coverage）
-uv run python scripts/check-coverage.py
+uv run python devtools/check-coverage.py
 
 # 文档链接检查
 uv run pytest tests/test_docs_links.py -q --no-cov
@@ -154,7 +154,7 @@ type(scope): 中文摘要
 - [ ] 定向测试和全量测试通过；
 - [ ] 行/分支覆盖率均不低于 99%；
 - [ ] `ruff check`、`ruff format --check`、`mypy src` 通过；
-- [ ] `scripts/check-docstrings.py` 通过；
+- [ ] `devtools/check-docstrings.py` 通过；
 - [ ] 文档已同步，链接检查通过；
 - [ ] 没有提交密钥、个人配置、日志、数据库或构建产物。
 

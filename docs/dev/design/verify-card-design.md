@@ -1121,9 +1121,9 @@ def _hash_media(photo: PhotoFile) -> tuple[str | None, str]:
 uv run ruff check .
 uv run ruff format --check .
 uv run mypy src
-uv run python scripts/check-docstrings.py
+uv run python devtools/check-docstrings.py
 uv run pytest
-uv run python scripts/check-coverage.py
+uv run python devtools/check-coverage.py
 uv run pre-commit run --all-files
 ```
 

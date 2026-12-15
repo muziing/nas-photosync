@@ -138,11 +138,11 @@
   .venv/bin/python -m pytest tests/test_docs_links.py -q --no-cov
   ```
 
-- 模块/类/函数 docstring 由 `scripts/check-docstrings.py` 检查，pre-commit
+- 模块/类/函数 docstring 由 `devtools/check-docstrings.py` 检查，pre-commit
   自动执行；也可以手动运行：
 
   ```bash
-  .venv/bin/python scripts/check-docstrings.py
+  .venv/bin/python devtools/check-docstrings.py
   ```
 
 ---

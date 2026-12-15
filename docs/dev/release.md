@@ -100,7 +100,7 @@ gh --version          # 可选，用于查看 workflow 运行
 4. 校验版本一致：
 
    ```bash
-   uv run python scripts/check-version.py
+   uv run python devtools/check-version.py
    ```
 
 5. 更新 README 中的版本徽章/状态行（如果写死了版本号）。
@@ -116,21 +116,22 @@ uv sync --locked
 uv run ruff check .
 uv run ruff format --check .
 uv run mypy src
-uv run python scripts/check-docstrings.py
-uv run python scripts/check-version.py
+uv run python devtools/check-docstrings.py
+uv run python devtools/check-version.py
 uv run pytest
-uv run python scripts/check-coverage.py
+uv run python devtools/check-coverage.py
 uv run pytest tests/test_docs_links.py -q --no-cov
 uv run pre-commit run --all-files
 uv build
-uv run python scripts/check-wheel.py dist/*.whl
-uv run python scripts/check-sdist.py dist/*.tar.gz
+uv run python devtools/check-wheel.py dist/*.whl
+uv run python devtools/check-sdist.py dist/*.tar.gz
 uvx twine check dist/*
 ```
 
-`scripts/check-wheel.py` 会检查 wheel 的必需数据、禁止内容和 metadata
-（名称、Python 下限、版本）；`scripts/check-sdist.py` 会检查 sdist 的必需内容，
-并拒绝个人笔记、`docs/dev/archive/` 过程文档、缓存、覆盖率与数据库文件。
+`devtools/check-wheel.py` 会检查 wheel 的必需数据、禁止内容和 metadata
+（名称、Python 下限、版本）；`devtools/check-sdist.py` 会检查 sdist 的必需用户
+脚本，并拒绝个人笔记、`docs/dev/archive/` 过程文档、`devtools/` 开发脚本、
+缓存、覆盖率与数据库文件。
 需要人工复核时：
 
 ```bash
@@ -140,8 +141,11 @@ unzip -l dist/nas_photosync-*.whl | grep -E 'locales/zh-Hans.json|py.typed|syste
 # wheel 不得包含仓库内容
 unzip -l dist/nas_photosync-*.whl | grep -E 'tests/|docs/|scripts/' && exit 1
 
-# sdist 必须包含脚本、文档、测试和 Docker 示例
+# sdist 必须包含用户脚本、文档、测试和 Docker 示例
 tar tzf dist/nas_photosync-*.tar.gz | grep -E 'scripts/install-udev.sh|docs/README.md|tests/conftest.py|docker/compose.example.yaml'
+
+# sdist 不得包含开发/验证脚本
+tar tzf dist/nas_photosync-*.tar.gz | grep -E 'devtools/' && exit 1
 ```
 
 干净安装冒烟：
