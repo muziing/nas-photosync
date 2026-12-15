@@ -3,7 +3,7 @@
 > Document type: Usage guide
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-15
+> Last updated: 2026-12-16
 
 [简体中文](../ledger-and-recovery.md) | **English**
 
@@ -286,13 +286,17 @@ Therefore:
 come from. When several computers share one NAS ledger:
 
 - leave `host_id` empty so each machine generates its own identity;
-- every machine pulls the same ledger, so a photo uploaded by one machine is not
-  re-uploaded by another;
-- the current version has no cross-host lock: syncing the same card from two
-  machines at once may still duplicate uploads, producing extra files and
-  ledger events; avoid it;
+- every machine pulls the same ledger, so once a photo is uploaded and recorded
+  in the ledger by one machine, another machine will not upload it again;
+- the current version has no cross-host lock: several computers sharing one NAS
+  may sync different cards at the same time; if they process identical content
+  concurrently, it may be transferred twice and produce an extra ledger event.
+  A card moved to another machine before the previous machine's ledger update
+  reaches the NAS may also be processed again. These cases only cost extra
+  reading and transfer time; they do not cause data loss;
 - concurrent writes never overwrite an existing final file and never record one
-  machine's content under another machine's hash; remote temporary files are
+  machine's content under another machine's hash; with matching configuration,
+  identical content reuses the existing file, and remote temporary files are
   isolated by host and run;
 - if two machines generate the same target name with different content, the
   later upload uses a new file name with a content-hash suffix.
