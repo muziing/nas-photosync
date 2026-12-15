@@ -6,7 +6,7 @@
 
 [简体中文](https://github.com/muziing/nas-photosync/blob/master/README.md) | **English**
 
-> **Status: early 0.5.0, preparing the first PyPI release.** Starting with 0.5.0
+> **Status: early 0.5.1, preparing the first PyPI release.** Starting with 0.5.0
 > the package is installable with `uv tool install` or `pipx`; verified on real
 > Linux and Windows machines. See
 > [`docs/dev/release.md`](https://github.com/muziing/nas-photosync/blob/master/docs/dev/release.md)

@@ -4,7 +4,7 @@
 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循
 `MAJOR.MINOR.PATCH`；0.x 阶段的 MINOR 版本可能包含行为调整。
 
-## [Unreleased]
+## [0.5.1] - 2026-12-15
 
 ### 修复
 
