@@ -15,7 +15,9 @@
 - `inspect --json` 语言一致性测试忽略随时间变化的磁盘容量字段，避免偶发失败；
 - 符号链接扫描测试在无创建符号链接权限的 Windows 会话中跳过（WinError 1314）；
 - 修复 Windows 上 `mypy src` 的 3 条 POSIX 属性错误（`pwd`/`grp` 仅 Linux 调用并
-  兼容 Windows typeshed，`locale.LC_MESSAGES` 缺失时回退默认类别），新增对应语言探测测试。
+  兼容 Windows typeshed，`locale.LC_MESSAGES` 缺失时回退默认类别），新增对应语言探测测试；
+- sdist 显式排除 `docs/dev/archive/` 与 `docs/dev/progress.md`，并新增
+  `scripts/check-sdist.py` 在 CI/发布流程中检查源码包必需内容与禁止内容。
 
 ## [0.5.0] - 2026-12-15
 

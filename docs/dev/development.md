@@ -750,6 +750,9 @@ unzip -l dist/nas_photosync-*.whl
 
 # 检查 wheel 内容与 metadata（CI 使用）
 uv run python scripts/check-wheel.py dist/*.whl
+
+# 检查 sdist 必需内容并排除过程文档、缓存与敏感文件（CI 使用）
+uv run python scripts/check-sdist.py dist/*.tar.gz
 uvx twine check dist/*
 ```
 

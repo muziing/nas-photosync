@@ -52,6 +52,16 @@ class TestProjectMetadata:
         assert project["license"] == "GPL-3.0-or-later"
         assert "Typing :: Typed" in project["classifiers"]
 
+    def test_sdist_excludes_local_process_documents(self):
+        """sdist 的显式包含规则不能把本地过程文档打进源码包"""
+        build = _pyproject()["tool"]
+        assert isinstance(build, dict)
+        uv_build = build["uv"]["build-backend"]
+        assert isinstance(uv_build, dict)
+        excluded = uv_build["source-exclude"]
+        assert "docs/dev/archive/**" in excluded
+        assert "docs/dev/progress.md" in excluded
+
 
 class TestPackagedData:
     """wheel 中必须存在的数据文件"""
