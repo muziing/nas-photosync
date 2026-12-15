@@ -8,8 +8,8 @@
 [简体中文](../configuration.md) | **English**
 
 This page is the authoritative reference for the **v2** configuration. v2 is
-grouped by `source`, `destination`, `transfer`, `state`, `cache`, and
-`feedback`. Legacy files are migrated in memory; persist the migration with
+grouped by `source`, `destination`, `transfer`, `state`, `cache`, `feedback`,
+and `hooks`. Legacy files are migrated in memory; persist the migration with
 `nasphotosync config migrate --write`.
 
 For installation steps see [`install-nas.md`](install-nas.md),
@@ -326,7 +326,59 @@ feedback:
 On containers, NAS-local runs and headless systems, set sound and notifications
 to `"off"`.
 
-### 9.3 Language and time zone
+### 9.3 `hooks`
+
+External command hooks are used for headless push notifications or post-sync
+integration (for example, triggering an album scan). No third-party service
+adapter is built in:
+
+```yaml
+hooks:
+  commands:
+    - command: ["/usr/local/bin/nas-photosync-notify"]
+      events: ["failure", "partial"]
+      timeout_sec: 10
+    - command: ["curl", "-fsS", "-X", "POST", "http://immich.local/api/scan"]
+      events: ["success", "partial"]
+      timeout_sec: 10
+```
+
+| Key | Default | Description |
+|---|---|---|
+| `hooks.commands` | `[]` | Hook command list; an empty list disables hooks |
+| `hooks.commands[].command` | required | argv list or string; strings are split with `shlex.split`, no shell by default |
+| `hooks.commands[].events` | required | Event list: `success`, `no_photos`, `partial`, `failure`, `dry_run` |
+| `hooks.commands[].timeout_sec` | `10` | Per-command timeout in seconds; must be a finite positive number |
+
+Events:
+
+| Event | Trigger |
+|---|---|
+| `success` | Sync finished with `uploaded > 0` and no failures |
+| `no_photos` | Empty card or no new photos |
+| `partial` | Partial success: `uploaded > 0` with failures |
+| `failure` | Non-benign failure; also covers `watch` config errors, preflight failures and wait timeouts |
+| `dry_run` | `--dry-run` finished; ordinary success/failure subscribers do not receive it |
+
+- Benign skips such as ordinary USB drives and lock contention do not trigger
+  hooks;
+- Any invalid entry is disabled with a warning;
+- Commands receive a UTF-8 JSON object on stdin and `NASPHOTOSYNC_*` environment
+  variables;
+- Timeouts, non-zero exits and missing commands only log a warning and never
+  change the sync result or exit code;
+- stdout/stderr are captured and never pollute `sync --json`;
+- argv lists are recommended, especially on Windows; use a wrapper script when
+  pipes or redirection are needed;
+- Do not put tokens or topic names in command arguments; read them from
+  environment variables or a protected file in the script;
+- See [`notifications.md`](notifications.md) for the headless push example
+  (ntfy);
+- See
+  [`../../dev/design/command-hooks-design.md`](../../dev/design/command-hooks-design.md)
+  for the complete payload and contract.
+
+### 9.4 Language and time zone
 
 | Key | Default | Description |
 |---|---|---|
@@ -460,6 +512,9 @@ feedback:
     notify_ejected: true
     show_mount_point: true
 
+hooks:
+  commands: []
+
 timezone: Asia/Shanghai
 language: auto
 ```
@@ -502,6 +557,19 @@ feedback:
     notify_started: false
     notify_ejected: false
 ```
+
+### Headless notifications or post-sync integration
+
+```yaml
+hooks:
+  commands:
+    - command: ["/usr/local/bin/nas-photosync-notify"]
+      events: ["failure", "partial"]
+      timeout_sec: 10
+```
+
+See [`notifications.md`](notifications.md) for the wrapper script and ntfy
+example.
 
 ### Switch to monthly directories
 

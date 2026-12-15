@@ -25,6 +25,12 @@ from pathlib import Path
 from typing import cast
 
 from nas_photosync.app.config import Config
+from nas_photosync.app.hooks import (
+    HOOK_WATCH_STATUS_CONFIG_ERROR,
+    HOOK_WATCH_STATUS_PREFLIGHT_FAILED,
+    HOOK_WATCH_STATUS_TIMEOUT,
+    emit_watch_failure_hooks,
+)
 from nas_photosync.app.runner import run
 from nas_photosync.app.runtime import build_notifier
 from nas_photosync.core.i18n import tr
@@ -40,23 +46,56 @@ logger = logging.getLogger(__name__)
 REQUIRED_OPENSSH_COMMANDS = ("ssh", "sftp", "ssh-keygen")
 
 
+def _emit_watch_hook(
+    config: Config,
+    *,
+    status: str,
+    exit_code: int,
+    detail: str = "",
+) -> None:
+    """
+    触发 watch 控制流失败的外部命令钩子
+
+    Args:
+        config: 配置对象
+        status: 稳定的控制流状态名
+        exit_code: watch 将返回的退出码
+        detail: 英文技术细节
+    """
+    try:
+        emit_watch_failure_hooks(
+            config,
+            status=status,
+            exit_code=exit_code,
+            detail=detail,
+        )
+    except Exception as exc:  # noqa: BLE001 - 外部钩子不得影响 watch 退出码
+        logger.warning("Failed to emit watch hook event: %s", exc)
+
+
 def _notify_watch_issue(
     config: Config,
     notify_func: Callable[[Notification], None] | None,
     title: str,
     body: str,
     *,
+    hook_status: str,
     urgency: str = "critical",
+    hook_exit_code: int = 2,
+    hook_detail: str = "",
 ) -> None:
     """
-    发送 watch 预检失败或等待超时通知
+    发送 watch 预检失败或等待超时通知，并触发外部命令钩子
 
     Args:
         config: 配置对象
         notify_func: 通知函数注入点；``None`` 时按配置构建
         title: 不含应用名前缀的标题
         body: 通知正文
+        hook_status: 外部钩子的稳定状态名
         urgency: 紧急度
+        hook_exit_code: 外部钩子载荷中的退出码
+        hook_detail: 外部钩子载荷中的英文技术细节
     """
     notification = Notification(
         title=tr("NAS PhotoSync: %(title)s", title=title),
@@ -70,6 +109,12 @@ def _notify_watch_issue(
             build_notifier(config).notify(notification)
     except Exception as exc:  # noqa: BLE001 - 通知不得影响 watch 退出码
         logger.debug("Failed to send watch notification: %s", exc)
+    _emit_watch_hook(
+        config,
+        status=hook_status,
+        exit_code=hook_exit_code,
+        detail=hook_detail,
+    )
 
 
 def _monotonic() -> float:
@@ -432,6 +477,8 @@ def watch_once(
             notify_func,
             tr("watch configuration error"),
             str(exc),
+            hook_status=HOOK_WATCH_STATUS_CONFIG_ERROR,
+            hook_detail=str(exc),
         )
         return 2
 
@@ -450,6 +497,8 @@ def watch_once(
                 "Poll interval must be greater than 0, current value: %(value)g",
                 value=poll_interval,
             ),
+            hook_status=HOOK_WATCH_STATUS_CONFIG_ERROR,
+            hook_detail=f"poll interval must be greater than 0: {poll_interval:g}",
         )
         return 2
     if wait_timeout < 0:
@@ -466,6 +515,10 @@ def watch_once(
                 "current value: %(value)g",
                 value=wait_timeout,
             ),
+            hook_status=HOOK_WATCH_STATUS_CONFIG_ERROR,
+            hook_detail=(
+                f"wait timeout must be greater than or equal to 0: {wait_timeout:g}"
+            ),
         )
         return 2
     if not _apply_eject_override(config, eject):
@@ -474,6 +527,8 @@ def watch_once(
             notify_func,
             tr("watch argument error"),
             tr("Invalid eject option; check --no-eject and related arguments."),
+            hook_status=HOOK_WATCH_STATUS_CONFIG_ERROR,
+            hook_detail="invalid eject option",
         )
         return 2
 
@@ -485,6 +540,10 @@ def watch_once(
             tr(
                 "OpenSSH commands are missing or the environment is "
                 "incomplete; check the terminal log."
+            ),
+            hook_status=HOOK_WATCH_STATUS_PREFLIGHT_FAILED,
+            hook_detail=(
+                "OpenSSH commands are missing or the environment is incomplete"
             ),
         )
         return 2
@@ -519,7 +578,12 @@ def watch_once(
                 "No camera SD card detected after waiting %(seconds)g seconds.",
                 seconds=wait_timeout,
             ),
+            hook_status=HOOK_WATCH_STATUS_TIMEOUT,
             urgency="normal",
+            hook_exit_code=3,
+            hook_detail=(
+                f"no camera SD card detected after waiting {wait_timeout:g} seconds"
+            ),
         )
         return 3
 

@@ -157,7 +157,93 @@ feedback:
 
 ---
 
-## 3. 常见组合
+## 3. 外部命令钩子（无头通知）
+
+没有桌面会话、或希望把结果推送到手机/其他系统时，使用顶层 `hooks.commands`
+调用外部命令。它与声音、桌面通知相互独立；关闭桌面通知不会关闭钩子。
+
+完整配置字段与 JSON 契约见 [`configuration.md`](configuration.md) 9.3 节和
+[`../dev/design/command-hooks-design.md`](../dev/design/command-hooks-design.md)。
+
+### 3.1 事件与载荷
+
+| 事件 | 说明 |
+|---|---|
+| `success` | 同步完成且上传了内容、无失败 |
+| `no_photos` | 空卡或没有新照片 |
+| `partial` | 部分成功：有上传也有失败 |
+| `failure` | 非良性失败，以及 `watch` 配置错误、预检失败、等待超时 |
+| `dry_run` | `--dry-run` 结束（需显式订阅） |
+
+普通 U 盘良性跳过和锁冲突不会触发钩子。事件名、JSON 字段和环境变量不随
+界面语言翻译，适合脚本稳定解析。
+
+命令每次匹配时都会在 stdin 收到一个 UTF-8 JSON 对象，并带有
+`NASPHOTOSYNC_EVENT`、`NASPHOTOSYNC_STATUS`、`NASPHOTOSYNC_EXIT_CODE`、
+`NASPHOTOSYNC_UPLOADED`、`NASPHOTOSYNC_FAILED`、`NASPHOTOSYNC_MOUNT_POINT`、
+`NASPHOTOSYNC_HOST_ID`、`NASPHOTOSYNC_VERSION` 等环境变量。JSON 还包含
+`dry_run`、`benign`、`verified`、`size_only`、`verification_mode`、`device`、
+`detail`、`time` 等字段；不包含逐文件路径、文件名或 GPS。
+
+### 3.2 配置
+
+```yaml
+hooks:
+  commands:
+    - command: ["/usr/local/bin/nas-photosync-notify"]
+      events: ["failure", "partial"]
+      timeout_sec: 10
+```
+
+- 推荐使用 argv 列表；字符串命令用 `shlex.split` 拆分；
+- 默认不经过 shell，需要管道/重定向时写包装脚本；
+- 任意字段非法的条目会被整条禁用并记录 warning；
+- 命令按配置顺序串行执行；超时、非零退出、命令不存在只记录 warning，
+  不影响同步结果和退出码；
+- 命令 stdout/stderr 会被捕获，不会污染 `sync --json`。
+
+### 3.3 ntfy 接入示例
+
+先在手机安装 ntfy App，并订阅一个**随机长主题**（公共 `ntfy.sh` 上主题名
+视同凭据；也可在 NAS Docker 中自建 ntfy 后替换 URL）。
+
+创建包装脚本，例如 `/usr/local/bin/nas-photosync-notify`：
+
+```sh
+#!/bin/sh
+set -eu
+topic="${NTFY_TOPIC:?set NTFY_TOPIC}"
+level="default"
+[ "$NASPHOTOSYNC_EVENT" = "failure" ] && level="high"
+body="event=$NASPHOTOSYNC_EVENT status=$NASPHOTOSYNC_STATUS \
+uploaded=$NASPHOTOSYNC_UPLOADED failed=$NASPHOTOSYNC_FAILED"
+curl -fsS \
+  -H "Priority: $level" \
+  -H "Title: NAS PhotoSync $NASPHOTOSYNC_EVENT" \
+  -d "$body" \
+  "https://ntfy.sh/$topic"
+```
+
+```bash
+chmod 700 /usr/local/bin/nas-photosync-notify
+export NTFY_TOPIC='替换为随机长主题'
+```
+
+再把 `NTFY_TOPIC` 放入运行环境的 systemd 环境文件或 shell 配置中，**不要**
+直接写进 `hooks.commands[].command` 参数，避免出现在进程列表和日志里。
+脚本可以只读取需要的字段；不希望外部服务看到挂载点时不要发送
+`NASPHOTOSYNC_MOUNT_POINT`。
+
+自建 ntfy 时把脚本中的 `https://ntfy.sh` 换成自己的服务地址，并按需要配置
+访问令牌（同样通过环境变量或受保护配置文件提供）。
+
+其他服务（Home Assistant webhook、Discord webhook、Bark、邮件等）都可以用
+同样的包装脚本方式接入；本项目不内置第三方服务适配器。
+
+---
+
+## 4. 常见组合
+
 
 ### 桌面用户：有声音、有通知，但只在成功和失败时提醒
 
@@ -196,7 +282,7 @@ feedback:
 
 ---
 
-## 4. 排查
+## 5. 排查
 
 ### 没有声音
 
@@ -212,6 +298,14 @@ feedback:
 3. 检查对应事件开关，例如 `notify_started`、`notify_no_photos`；
 4. Windows 11 未注册 AUMID 时 Toast 会回退气泡，属于已知行为；
 5. 普通 U 盘和 Ctrl+C 不会发送通知，这是预期行为。
+
+### 外部命令钩子没有执行
+
+1. 运行 `nasphotosync doctor` 查看 `hooks` 检查项；非法条目会被禁用并给出 warning；
+2. 确认配置里订阅了对应事件，例如 `dry_run` 必须显式订阅，良性跳过不会触发；
+3. 检查日志中是否有 `Hook #...` 的 warning（超时、非零退出、命令不存在等）；
+4. 手动执行包装脚本并检查权限，确保命令位于 udev/systemd 服务的 `PATH` 中；
+5. 需要调试输出时把日志级别临时调为 `DEBUG`，但仍不要向 stdout 打印 token。
 
 更完整的排障见 [`troubleshooting.md`](troubleshooting.md)。
 

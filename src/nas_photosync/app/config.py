@@ -9,6 +9,8 @@
 from __future__ import annotations
 
 import logging
+import math
+import shlex
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +18,7 @@ import yaml
 
 from nas_photosync.app.config_defaults import default_config
 from nas_photosync.app.config_models import (
+    HookCommandSettings,
     NotificationSettings,
     SoundSettings,
     WatchSettings,
@@ -47,6 +50,12 @@ SOUND_PATTERNS = frozenset({"rising", "falling", "double", "none"})
 
 # 桌面通知发送策略
 NOTIFICATION_MODES = frozenset({"auto", "always", "off"})
+
+# 外部命令钩子支持的事件
+HOOK_EVENTS = frozenset({"success", "no_photos", "partial", "failure", "dry_run"})
+
+# 外部命令钩子默认超时秒数
+HOOK_COMMAND_DEFAULT_TIMEOUT_SEC = 10.0
 
 # 上传后校验模式
 UPLOAD_VERIFY_MODES = frozenset({"off", "size", "hash", "sample", "auto"})
@@ -246,6 +255,136 @@ def _migrate_legacy_config(loaded: dict[str, Any]) -> dict[str, Any]:
     return migrated
 
 
+def _parse_hook_command_line(value: Any, label: str) -> tuple[str, ...] | None:
+    """
+    解析单条钩子的 command 字段
+
+    Args:
+        value: 原始配置值，支持 YAML argv 列表或字符串
+        label: 配置项位置，用于日志
+
+    Returns:
+        命令 token 元组；非法配置返回 ``None`` 并记录警告
+    """
+    if isinstance(value, str):
+        try:
+            tokens = shlex.split(value)
+        except ValueError as exc:
+            logger.warning(
+                "%s command cannot be parsed: %s; disabling hook", label, exc
+            )
+            return None
+        if not tokens or not tokens[0].strip():
+            logger.warning("%s command is empty; disabling hook", label)
+            return None
+        return tuple(tokens)
+    if isinstance(value, list):
+        if not value or not all(isinstance(item, str) for item in value):
+            logger.warning(
+                "%s command must be a non-empty list of strings; disabling hook",
+                label,
+            )
+            return None
+        if not value[0].strip():
+            logger.warning("%s executable is empty; disabling hook", label)
+            return None
+        return tuple(value)
+    logger.warning(
+        "%s command must be a string or list of strings; disabling hook", label
+    )
+    return None
+
+
+def _parse_hook_events(value: Any, label: str) -> tuple[str, ...] | None:
+    """
+    解析单条钩子的 events 字段
+
+    任何未知事件都会禁用整条钩子，避免命令在用户未预期的事件上运行。
+
+    Args:
+        value: 原始配置值
+        label: 配置项位置，用于日志
+
+    Returns:
+        规范化后的非空事件元组；非法配置返回 ``None`` 并记录警告
+    """
+    if not isinstance(value, list) or not value:
+        logger.warning("%s events must be a non-empty list; disabling hook", label)
+        return None
+    events: list[str] = []
+    for item in value:
+        if not isinstance(item, str):
+            logger.warning("%s events must contain strings; disabling hook", label)
+            return None
+        name = item.strip().lower()
+        if name not in HOOK_EVENTS:
+            logger.warning("%s contains unknown event %r; disabling hook", label, item)
+            return None
+        if name not in events:
+            events.append(name)
+    return tuple(events)
+
+
+def _parse_hook_timeout(value: Any, label: str) -> float | None:
+    """
+    解析单条钩子的 timeout_sec 字段
+
+    Args:
+        value: 原始配置值
+        label: 配置项位置，用于日志
+
+    Returns:
+        正数超时秒数；非法配置返回 ``None`` 并记录警告
+    """
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        logger.warning(
+            "%s timeout_sec must be a positive number; disabling hook", label
+        )
+        return None
+    try:
+        timeout = float(value)
+    except (OverflowError, ValueError):
+        timeout = float("nan")
+    if math.isfinite(timeout) and timeout > 0:
+        return timeout
+    logger.warning("%s timeout_sec must be a positive number; disabling hook", label)
+    return None
+
+
+def _parse_hook_command(index: int, raw: Any) -> HookCommandSettings | None:
+    """
+    解析并校验单条外部命令钩子配置
+
+    Args:
+        index: 配置中的序号（从 1 开始）
+        raw: 原始配置项
+
+    Returns:
+        已校验配置；任意字段非法时返回 ``None`` 并记录警告
+    """
+    label = f"hooks.commands[{index}]"
+    if not isinstance(raw, dict):
+        logger.warning("%s must be a mapping; disabling hook", label)
+        return None
+    command = _parse_hook_command_line(raw.get("command"), label)
+    if command is None:
+        return None
+    events = _parse_hook_events(raw.get("events"), label)
+    if events is None:
+        return None
+    timeout = _parse_hook_timeout(
+        raw.get("timeout_sec", HOOK_COMMAND_DEFAULT_TIMEOUT_SEC),
+        label,
+    )
+    if timeout is None:
+        return None
+    return HookCommandSettings(
+        command=command,
+        events=events,
+        timeout_sec=timeout,
+    )
+
+
 class Config:
     """配置类"""
 
@@ -354,6 +493,12 @@ class Config:
     def feedback(self) -> dict[str, Any]:
         """声音与通知配置"""
         value = self._config.get("feedback", {})
+        return value if isinstance(value, dict) else {}
+
+    @property
+    def hooks(self) -> dict[str, Any]:
+        """外部命令钩子配置"""
+        value = self._config.get("hooks", {})
         return value if isinstance(value, dict) else {}
 
     @property
@@ -708,6 +853,19 @@ class Config:
                 True,
             ),
         )
+
+    def hook_command_settings(self) -> tuple[HookCommandSettings, ...]:
+        """读取并校验外部命令钩子配置，跳过非法条目并记录警告"""
+        raw_commands = self.hooks.get("commands", [])
+        if not isinstance(raw_commands, list):
+            logger.warning("hooks.commands must be a list; disabling all hook commands")
+            return ()
+        parsed: list[HookCommandSettings] = []
+        for index, item in enumerate(raw_commands, start=1):
+            setting = _parse_hook_command(index, item)
+            if setting is not None:
+                parsed.append(setting)
+        return tuple(parsed)
 
     @property
     def timezone(self) -> str:

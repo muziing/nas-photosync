@@ -145,6 +145,9 @@ def default_config() -> dict[str, Any]:
                 "show_mount_point": True,
             },
         },
+        "hooks": {
+            "commands": [],
+        },
         "timezone": "Asia/Shanghai",
         "language": "auto",
     }

@@ -162,7 +162,104 @@ feedback:
 
 ---
 
-## 3. Common combinations
+## 3. External command hooks (headless notifications)
+
+When there is no desktop session, or when results should be pushed to a phone or
+another system, use the top-level `hooks.commands` to run external commands.
+Hooks are independent of sound and desktop notifications; turning desktop
+notifications off does not disable hooks.
+
+See section 9.3 of [`configuration.md`](configuration.md) and
+[`../../dev/design/command-hooks-design.md`](../../dev/design/command-hooks-design.md)
+for full configuration and the JSON contract.
+
+### 3.1 Events and payload
+
+| Event | Meaning |
+|---|---|
+| `success` | Sync completed with uploads and no failures |
+| `no_photos` | Empty card or no new photos |
+| `partial` | Partial success: some files uploaded, some failed |
+| `failure` | Non-benign failure; also `watch` config errors, preflight failures and wait timeouts |
+| `dry_run` | `--dry-run` finished (must be subscribed explicitly) |
+
+Benign skips such as ordinary USB drives and lock contention never trigger
+hooks. Event names, JSON keys and environment variable names are never
+translated, so scripts can parse them reliably.
+
+Each matching command receives a UTF-8 JSON object on stdin and environment
+variables including `NASPHOTOSYNC_EVENT`, `NASPHOTOSYNC_STATUS`,
+`NASPHOTOSYNC_EXIT_CODE`, `NASPHOTOSYNC_UPLOADED`, `NASPHOTOSYNC_FAILED`,
+`NASPHOTOSYNC_MOUNT_POINT`, `NASPHOTOSYNC_HOST_ID` and
+`NASPHOTOSYNC_VERSION`. The JSON also contains `dry_run`, `benign`, `verified`,
+`size_only`, `verification_mode`, `device`, `detail` and `time`; it never
+contains per-file paths, filenames or GPS.
+
+### 3.2 Configuration
+
+```yaml
+hooks:
+  commands:
+    - command: ["/usr/local/bin/nas-photosync-notify"]
+      events: ["failure", "partial"]
+      timeout_sec: 10
+```
+
+- argv lists are recommended; string commands are split with `shlex.split`;
+- no shell is used by default; write a wrapper script when pipes or redirection
+  are needed;
+- an entry with any invalid field is disabled as a whole with a warning;
+- commands run serially in configuration order; timeouts, non-zero exits and
+  missing commands only log a warning and never change the sync result or exit
+  code;
+- command stdout/stderr are captured and never pollute `sync --json`.
+
+### 3.3 ntfy example
+
+Install the ntfy app on the phone and subscribe to a **long random topic** (on
+the public `ntfy.sh`, the topic acts as a credential; you can also self-host
+ntfy in Docker on the NAS and replace the URL).
+
+Create a wrapper script such as `/usr/local/bin/nas-photosync-notify`:
+
+```sh
+#!/bin/sh
+set -eu
+topic="${NTFY_TOPIC:?set NTFY_TOPIC}"
+level="default"
+[ "$NASPHOTOSYNC_EVENT" = "failure" ] && level="high"
+body="event=$NASPHOTOSYNC_EVENT status=$NASPHOTOSYNC_STATUS \
+uploaded=$NASPHOTOSYNC_UPLOADED failed=$NASPHOTOSYNC_FAILED"
+curl -fsS \
+  -H "Priority: $level" \
+  -H "Title: NAS PhotoSync $NASPHOTOSYNC_EVENT" \
+  -d "$body" \
+  "https://ntfy.sh/$topic"
+```
+
+```bash
+chmod 700 /usr/local/bin/nas-photosync-notify
+export NTFY_TOPIC='replace-with-a-long-random-topic'
+```
+
+Put `NTFY_TOPIC` in the runtime environment (for example a systemd environment
+file or shell profile); **do not** put it directly in
+`hooks.commands[].command`, where it would appear in process lists and logs.
+The script can send only what it needs; if the external service should not see
+the mount path, omit `NASPHOTOSYNC_MOUNT_POINT`.
+
+For self-hosted ntfy, replace `https://ntfy.sh` with your own URL and configure
+access tokens through environment variables or a protected config file for the
+script.
+
+Other services (Home Assistant webhooks, Discord webhooks, Bark, email, etc.)
+can use the same wrapper-script pattern; NAS PhotoSync does not bundle
+third-party service adapters.
+
+---
+
+## 4. Common combinations
+
 
 ### Desktop: sound and notifications, but only on success and failure
 
@@ -201,7 +298,7 @@ feedback:
 
 ---
 
-## 4. Troubleshooting
+## 5. Troubleshooting
 
 ### No sound
 
@@ -221,6 +318,19 @@ feedback:
 4. on Windows 11 without a registered AUMID, toasts fall back to balloons; this
    is known behavior;
 5. ordinary USB drives and Ctrl+C never send notifications; this is expected.
+
+### External command hooks do not run
+
+1. run `nasphotosync doctor` and check the `hooks` entry; invalid entries are
+   disabled with a warning;
+2. confirm the hook subscribes to the event you expect; `dry_run` must be
+   subscribed explicitly, and benign skips never trigger hooks;
+3. check the log for `Hook #...` warnings (timeout, non-zero exit, missing
+   command, and so on);
+4. run the wrapper script manually and check permissions; make sure the command
+   is on the `PATH` used by the udev/systemd service;
+5. set the log level to `DEBUG` temporarily when debugging output is needed,
+   but still never print tokens to stdout.
 
 See [`troubleshooting.md`](troubleshooting.md) for more thorough troubleshooting.
 

@@ -103,7 +103,7 @@ NAS PhotoSync 用「内容哈希 + NAS 只追加账本」回答这些问题。
 | NAS 账本 | 只追加段、outbox、`adopt/reconcile/audit/restore/ignore/rebuild` |
 | 上传 | SSH/SFTP 与本地目录（`backend: local`）；原子写入、上传后校验 |
 | 目录组织 | 平铺与按月份目录（已实现） |
-| 反馈 | 桌面通知、声音、蜂鸣器回退；无头通知命令尚未实现 |
+| 反馈 | 桌面通知、声音、蜂鸣器回退；`hooks.commands` 外部命令钩子支持无头推送与同步后集成 |
 | 卸载 | Linux 自动卸载；Windows 手动弹出 |
 | 分发 | PyPI 主分发（0.5.1）；Docker 可选；源码供开发 |
 
@@ -134,8 +134,7 @@ NAS PhotoSync 用「内容哈希 + NAS 只追加账本」回答这些问题。
 | 旧平铺 → 月度目录自动迁移 | 暂缓 | 先允许两种布局混存；需要时用一次性脚本，且必须修复账本 name |
 | macOS 支持 | 不承诺 | 不做功能实现和测试；保留可移植性，买 Mac 后再评估 |
 | `rclone` backend | 候选 | 不想挂载时覆盖 SMB/WebDAV/S3 |
-| 无头通知命令 | P1 计划 | 桌面通知之外通过命令/webhook 推送结果；见 [`../roadmap.md`](../roadmap.md) 第 3.1 节 |
-| `post_sync_command` | 候选 | 相册/外部工具集成的逃生口；不绑定相册 API |
+| 外部命令钩子 | 已实现 | `hooks.commands` 通过 stdin JSON/环境变量接入通知推送或同步后集成；见 [`command-hooks-design.md`](command-hooks-design.md) |
 
 ---
 

@@ -8,11 +8,13 @@
 from __future__ import annotations
 
 import os
+import shutil
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from nas_photosync.app.config import Config
+from nas_photosync.app.config_models import HookCommandSettings
 
 # 检查状态
 DOCTOR_OK = "ok"
@@ -43,6 +45,47 @@ def _check_writable_directory(path: Path, name: str) -> DoctorCheck:
     if not writable:
         return DoctorCheck(name, DOCTOR_ERROR, f"directory is not writable: {probe}")
     return DoctorCheck(name, DOCTOR_OK, str(path))
+
+
+def _check_hook_commands(
+    raw_commands: object,
+    settings: tuple[HookCommandSettings, ...],
+) -> DoctorCheck:
+    """
+    检查外部命令钩子配置与可执行文件
+
+    Args:
+        raw_commands: 配置中的原始 ``hooks.commands`` 值
+        settings: 已通过校验的钩子配置
+
+    Returns:
+        单条预检结果；非法条目与缺失命令均为告警
+    """
+    if not isinstance(raw_commands, list):
+        return DoctorCheck("hooks", DOCTOR_WARNING, "hooks.commands must be a list")
+    if not settings:
+        if raw_commands:
+            return DoctorCheck(
+                "hooks", DOCTOR_WARNING, "all hook commands are invalid or disabled"
+            )
+        return DoctorCheck("hooks", DOCTOR_OK, "no hook commands configured")
+    missing = [
+        hook.command[0] for hook in settings if shutil.which(hook.command[0]) is None
+    ]
+    if missing:
+        return DoctorCheck(
+            "hooks", DOCTOR_WARNING, "command not found: " + ", ".join(missing)
+        )
+    if len(settings) != len(raw_commands):
+        invalid = len(raw_commands) - len(settings)
+        return DoctorCheck(
+            "hooks",
+            DOCTOR_WARNING,
+            f"{invalid} hook command(s) invalid and disabled",
+        )
+    return DoctorCheck(
+        "hooks", DOCTOR_OK, f"{len(settings)} hook command(s) configured"
+    )
 
 
 def run_doctor(config: Config, *, online: bool = False) -> dict[str, Any]:
@@ -143,6 +186,9 @@ def run_doctor(config: Config, *, online: bool = False) -> dict[str, Any]:
             host_id or "auto (persisted under state.dir)",
         )
     )
+
+    hook_settings = config.hook_command_settings()
+    checks.append(_check_hook_commands(config.hooks.get("commands", []), hook_settings))
 
     if online:
         try:
