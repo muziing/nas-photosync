@@ -71,6 +71,8 @@ source-include = [
 source-exclude = [
     ".coverage",
     ".local-notes/**",
+    "docs/dev/archive/**",
+    "docs/dev/progress.md",
     ".mypy_cache/**",
     ".pytest_cache/**",
     ".ruff_cache/**",

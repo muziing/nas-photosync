@@ -120,11 +120,14 @@ uv run pytest tests/test_docs_links.py -q --no-cov
 uv run pre-commit run --all-files
 uv build
 uv run python scripts/check-wheel.py dist/*.whl
+uv run python scripts/check-sdist.py dist/*.tar.gz
 uvx twine check dist/*
 ```
 
 `scripts/check-wheel.py` 会检查 wheel 的必需数据、禁止内容和 metadata
-（名称、Python 下限、版本）。需要人工复核时：
+（名称、Python 下限、版本）；`scripts/check-sdist.py` 会检查 sdist 的必需内容，
+并拒绝个人笔记、`docs/dev/archive/` 过程文档、缓存、覆盖率与数据库文件。
+需要人工复核时：
 
 ```bash
 # wheel 必须包含的数据

@@ -56,6 +56,9 @@ jobs:
       - name: Check wheel contents
         run: uv run python scripts/check-wheel.py dist/*.whl
 
+      - name: Check sdist contents
+        run: uv run python scripts/check-sdist.py dist/*.tar.gz
+
       - name: Twine check
         run: uvx twine check dist/*
 

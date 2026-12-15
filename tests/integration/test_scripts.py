@@ -24,6 +24,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import textwrap
 from pathlib import Path
 
@@ -156,6 +157,24 @@ def test_check_docstrings_script(tmp_path: Path) -> None:
     assert result.returncode == 1
     assert "missing_docstring" in result.stdout
     assert "<module>" in result.stdout
+
+
+def test_check_sdist_script_detects_forbidden_content(tmp_path: Path) -> None:
+    """sdist 检查器必须拒绝意外打入的个人笔记与过程文档。"""
+    archive = tmp_path / "nas_photosync-0.0.0.tar.gz"
+    files = {
+        "nas_photosync-0.0.0/PKG-INFO": "Name: nas-photosync\n",
+        "nas_photosync-0.0.0/docs/dev/archive/local-notes.md": "private\n",
+    }
+    with tarfile.open(archive, "w:gz") as handle:
+        for name, content in files.items():
+            path = tmp_path / "payload"
+            path.write_text(content, encoding="utf-8")
+            handle.add(path, arcname=name)
+    script = SCRIPTS_DIR / "check-sdist.py"
+    result = _run([sys.executable, str(script), str(archive)], cwd=PROJECT_ROOT)
+    assert result.returncode == 1
+    assert "forbidden sdist content: docs/dev/archive/local-notes.md" in result.stderr
 
 
 def test_systemd_units_verify(tmp_path: Path) -> None:
