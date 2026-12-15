@@ -91,7 +91,7 @@ audio:
 | 终端响铃 `\a` | 低：GNOME Terminal 默认关闭响铃，systemd 下无 TTY | 仅保留为潜在回退，不单独实施 |
 | `wall` 广播 | 会污染所有登录终端 | 不采用 |
 | `zenity` 对话框 | 模态阻塞，无人值守会卡住流程 | 不采用 |
-| ntfy / Webhook / 邮件 | 引入网络依赖与隐私配置 | 后续可选扩展 |
+| ntfy / Webhook / 邮件 | 引入网络依赖与隐私配置 | 由独立外部命令钩子接入，不内置适配 |
 
 最终采用分层反馈：
 
@@ -575,7 +575,7 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 
 ## 9. 迁移说明
 
-项目尚未对外发布，按“无向后兼容”处理：
+早期 0.5.x 发布前按“无向后兼容”处理旧配置（这是当时的迁移决策）：
 
 - 已删除 `audio.use_pc_speaker`、`audio.success_pattern`、
   `audio.failure_pattern`；

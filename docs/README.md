@@ -85,7 +85,7 @@ docs/
 | [`dev/README.md`](dev/README.md) | 开发入口、阅读顺序、文档维护约定、单一事实来源 |
 | [`dev/development.md`](dev/development.md) | 开发环境、常用命令、代码结构、扩展、测试、构建、约定 |
 | [`dev/architecture.md`](dev/architecture.md) | 包结构、依赖方向、运行时装配 |
-| [`dev/roadmap.md`](dev/roadmap.md) | 路线图、P0/P1/P2 优先级、待实施计划、暂缓项 |
+| [`dev/roadmap.md`](dev/roadmap.md) | 当前状态、已完成、待完成、候选/待评估、暂缓与非目标 |
 | [`dev/release.md`](dev/release.md) | 发布前检查、版本与 tag、TestPyPI/PyPI 步骤、回滚 |
 | [`dev/design/project-positioning.md`](dev/design/project-positioning.md) | 定位、目标用户、核心不变量、范围与非目标 |
 | [`dev/design/platform-support.md`](dev/design/platform-support.md) | 平台矩阵、源卡/NAS 挂载策略、macOS 兼容策略 |
@@ -124,7 +124,7 @@ docs/
 | 排障与 FAQ | [`user/troubleshooting.md`](user/troubleshooting.md) |
 | 开发环境、测试、构建、开发约定 | [`dev/development.md`](dev/development.md) |
 | 包结构与依赖方向 | [`dev/architecture.md`](dev/architecture.md) |
-| 功能优先级、待实施计划、暂缓项 | [`dev/roadmap.md`](dev/roadmap.md) |
+| 当前进度、已完成、待完成、候选/待评估、暂缓与非目标 | [`dev/roadmap.md`](dev/roadmap.md) |
 | 项目定位、目标用户、核心不变量、非目标 | [`dev/design/project-positioning.md`](dev/design/project-positioning.md) |
 | 平台支持矩阵、挂载策略、macOS 策略 | [`dev/design/platform-support.md`](dev/design/platform-support.md) |
 | 照片/HEIF/视频范围与时间来源 | [`dev/design/media-support.md`](dev/design/media-support.md) |
@@ -159,7 +159,7 @@ docs/
 | `user/en/*` | 当前（翻译） | 与中文逐篇对应的英文镜像，中文为事实来源 |
 | [`dev/development.md`](dev/development.md) | 当前 | 开发流程、代码结构、测试、构建、开发约定 |
 | [`dev/architecture.md`](dev/architecture.md) | 当前 | 包结构、依赖规则、运行时装配 |
-| [`dev/roadmap.md`](dev/roadmap.md) | 当前（方向性） | 优先级、计划、暂缓项；不承诺版本时间 |
+| [`dev/roadmap.md`](dev/roadmap.md) | 当前（方向性） | 当前进度、待完成、候选、暂缓与非目标；不承诺版本时间 |
 | [`dev/design/project-positioning.md`](dev/design/project-positioning.md) | 当前 | 定位、范围、非目标 |
 | [`dev/design/platform-support.md`](dev/design/platform-support.md) | 当前 | 平台矩阵与 macOS 策略 |
 | [`dev/design/media-support.md`](dev/design/media-support.md) | 已实现（混合卡实机通过） | HEIF 与 DCIM 内视频、时间来源、识别范围 |
@@ -176,7 +176,7 @@ docs/
 | [`dev/design/photo-layout-design.md`](dev/design/photo-layout-design.md) | 当前 | 平铺/月度目录、时间来源、相对路径与混存 |
 | [`dev/design/backend-architecture.md`](dev/design/backend-architecture.md) | 当前（local / SFTP） | 目标后端契约与扩展方式 |
 | [`dev/design/docker-deployment-design.md`](dev/design/docker-deployment-design.md) | 当前（2026-12-14 实机验收） | 镜像结构、挂载与权限、分发、升级回滚 |
-| [`dev/design/pypi-distribution-design.md`](dev/design/pypi-distribution-design.md) | 已实现（0.5.1） | PyPI 发布前置工作、产物、发布通道与系统集成 |
+| [`dev/design/pypi-distribution-design.md`](dev/design/pypi-distribution-design.md) | 已发布（0.5.1，2026-12-15） | PyPI 发布前置工作、产物、发布通道与系统集成 |
 | [`dev/release.md`](dev/release.md) | 当前 | 发布检查清单与操作步骤 |
 | [`dev/design/multi-card-queue-design.md`](dev/design/multi-card-queue-design.md) | 草案 | 多卡队列未来设计 |
 | [`dev/test-plans/windows-test-plan.md`](dev/test-plans/windows-test-plan.md) | 已执行（2026-12-11 全量回归） | 第 0 节清单、第 8 节结果与验收步骤 |

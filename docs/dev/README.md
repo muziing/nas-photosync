@@ -28,7 +28,7 @@
 |---|---|
 | [`development.md`](development.md) | 开发环境、常用命令、代码结构、扩展方式、测试、构建、开发约定 |
 | [`architecture.md`](architecture.md) | 包结构、依赖方向、运行时装配、测试结构 |
-| [`roadmap.md`](roadmap.md) | 路线图、P0/P1/P2、待实施计划、暂缓项、非目标 |
+| [`roadmap.md`](roadmap.md) | 当前进度、已完成、待完成、候选/待评估、暂缓与非目标 |
 | [`release.md`](release.md) | 发布前门禁、版本 bump、TestPyPI/PyPI 操作、回滚 |
 | [`design/project-positioning.md`](design/project-positioning.md) | 定位、目标用户、核心不变量、范围与非目标 |
 | [`design/platform-support.md`](design/platform-support.md) | 平台矩阵、源卡/NAS 挂载、macOS 策略 |
@@ -74,7 +74,7 @@
 | 发布检查、版本 bump、TestPyPI/PyPI 操作、回滚 | [`release.md`](release.md) |
 | 开发环境、测试、构建、约定 | [`development.md`](development.md) |
 | 包结构与依赖方向 | [`architecture.md`](architecture.md) |
-| 功能优先级、计划、暂缓项 | [`roadmap.md`](roadmap.md) |
+| 当前进度、待完成事项、候选与暂缓/非目标 | [`roadmap.md`](roadmap.md) |
 | 项目定位、目标用户、非目标 | [`design/project-positioning.md`](design/project-positioning.md) |
 | 平台支持矩阵、挂载策略、macOS 策略 | [`design/platform-support.md`](design/platform-support.md) |
 | 照片/HEIF/视频范围 | [`design/media-support.md`](design/media-support.md) |
@@ -151,7 +151,7 @@
 
 - **当前**：与当前代码一致，可作为实现依据；
 - **当前（含历史记录）**：主体为当前实现，文末保留迁移/评审/验收历史；
-- **草案**：尚未实现，不得据此判断当前行为；
+- **草案**：尚未实现，不得据此判断当前行为；路线图中的“待完成/候选/暂缓”状态以 `roadmap.md` 为准；
 - **历史已验证，重构后待回归**：验收发生在重构之前，结论仍有参考价值，
   但需要在目标平台重新确认。
 

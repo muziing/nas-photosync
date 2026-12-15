@@ -3,161 +3,203 @@
 > 文档类型：路线图
 > 状态：当前（方向性说明，不代表版本承诺）
 > 最后更新：2026-12-15
-> 读者：维护者、贡献者、需要判断下一步做什么的用户
+> 读者：维护者、贡献者、需要判断项目现状与下一步方向的用户
 >
 > 相关文档：
 > [`design/project-positioning.md`](design/project-positioning.md)（定位与非目标）、
 > [`design/platform-support.md`](design/platform-support.md)（平台矩阵）、
-> [`design/media-support.md`](design/media-support.md)（HEIF/视频范围）、
+> [`design/media-support.md`](design/media-support.md)（媒体范围）、
 > [`design/library-integration.md`](design/library-integration.md)（相册集成）、
-> [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md)
-> （PyPI 分发）、[`release.md`](release.md)（发布操作）
+> [`design/command-hooks-design.md`](design/command-hooks-design.md)（外部命令钩子）、
+> [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md)（PyPI 分发）、
+> [`release.md`](release.md)（发布操作）
 
 ---
 
 ## 1. 当前状态
 
-当前开发版本为 0.5.1；代码、文档和发布 workflow 已准备，首次 PyPI 发布步骤见
-[`release.md`](release.md)。
+当前版本为 **0.5.1**，已于 2026-12-15 发布到 PyPI；`uv tool install
+nas-photosync` 与 `pipx install nas-photosync` 是推荐安装方式，源码安装和
+Docker 镜像继续保留。
 
-已实现并可用：
+当前 **P0（可信拷贝底线）没有未完成项**。以下能力已经实现并有自动化测试：
 
-- **同步核心**：相机卡识别、SHA-256 去重、NAS 只追加账本、删除不重传、
+- **同步核心**：相机卡识别、SHA-256 去重、NAS 只追加账本、删片不重传、
   快速跳过（L0/L1/L2）、滚动校验、缓存可重建；
 - **媒体**：JPG、常见 RAW、HEIF/HEIC/HIF，以及 `DCIM` 内
-  MP4/MOV/M4V/MTS/M2TS 视频；HEIF 内嵌 EXIF 与 MP4 `mvhd` 时间；
-- **上传安全**：本地 SSD staging、内联哈希、临时文件 + 不覆盖改名、
-  上传后校验、`.temp`/批次 journal、中断重试、源卡变化检测；
+  MP4/MOV/M4V/MTS/M2TS 视频；HEIF 内嵌 EXIF、MP4 `mvhd` 容器时间；
+- **上传安全**：本地 SSD staging、内联哈希、临时文件、不覆盖改名、上传后
+  校验、`.temp`/批次 journal、中断恢复、源卡变化检测；
 - **目录布局**：`flat` 与 `monthly`，账本记录相对路径；
+- **反馈与集成**：桌面声音/通知/蜂鸣器降级；`hooks.commands` 外部命令钩子
+  支持同步结果与 watch 控制流事件，可用于无头推送或同步后触发扫描；
 - **平台**：Linux udev/systemd 自动触发、Linux/Windows 单次 `watch`、
-  `watch --loop` 常驻、桌面声音/通知/蜂鸣器降级、Linux 自动卸载；
-  Windows 3.12/3.13/3.14 已完成实机补充测试（2026-12-15）；
-- **可运维性**：`status`、`inspect`、`verify-card`、`ledger pull/import/export`、
+  `watch --loop` 常驻、Linux 自动卸载；Windows 不自动卸载；
+- **运维命令**：`status`、`inspect`、`verify-card`、`ledger pull/import/export`、
   `rebuild`、`reconcile`、`audit`（含媒体/时间/大小过滤）、`restore`、`ignore`、
   `config init/migrate`、`doctor`；
-- **外部命令钩子**：`hooks.commands` 支持同步结果与 watch 控制流事件，
-  可通过 stdin JSON / 环境变量接入无头通知或同步后集成，见
-  [`design/command-hooks-design.md`](design/command-hooks-design.md)；
-- **分发**：PyPI wheel/sdist 与发布 workflow（首次发布后 `uv tool`/`pipx`
-  可用）、`nasphotosync system` udev/systemd 安装命令、Docker 镜像与 GHCR
-  workflow、离线导入；
-- **机器可读输出**：`sync --json`、`status --json`、`verify-card --json`；
-- **双语**：CLI/通知/安装脚本中英双语，日志固定英文。
+- **分发与系统集成**：PyPI wheel/sdist、Trusted Publishing、`nasphotosync system`
+  udev/systemd 安装命令、Docker 镜像与 GHCR workflow、离线导入；
+- **机器可读与双语**：`sync --json`、`status --json`、`verify-card --json`；
+  CLI/通知/安装脚本中英双语，日志固定英文。
 
-历史验收记录：
+已完成的主要实机验收：
 
-- Linux 识别、udev、U 盘、卸载：[`design/card-detection-design.md`](design/card-detection-design.md)；
-- Windows 回归：[`test-plans/windows-test-plan.md`](test-plans/windows-test-plan.md)；
-- NAS Docker：[`test-plans/nas-docker-test-plan.md`](test-plans/nas-docker-test-plan.md)；
-- `verify-card`：[`design/verify-card-design.md`](design/verify-card-design.md)。
+- Linux 卡片识别、udev、普通 U 盘拒绝、自动卸载、快速跳过；
+- Windows `watch` 全量回归（2026-12-11），以及 Python 3.12/3.13/3.14
+  实机补充验证（2026-12-15）；
+- 混合卡上的 HEIF 与 DCIM 视频（Nikon Z50 II，2026-12-14）；
+- `verify-card` 只读核验（2026-12-15）；
+- NAS Docker 部署（fnOS，D-01–D-21，2026-12-14）；
+- Linux/Windows 单元与集成测试、Python 3.12–3.14 测试矩阵。
 
 ---
 
-## 2. 优先级
+## 2. 状态与优先级约定
 
-### P0：可信拷贝的底线
+| 类别 | 含义 |
+|---|---|
+| **已完成** | 代码、测试、文档已交付，并达到对应设计文档的验收条件 |
+| **待完成** | 方向已经确认或工作已部分完成，仍需收尾、补验收或补文档；不代表已排期到某一版本 |
+| **候选 / 待评估** | 已讨论或留有设计入口，但尚未承诺实现；需要先确认需求和成本 |
+| **暂缓** | 明确当前不做；未来条件变化时可重新评估 |
+| **非目标** | 已确认不属于本项目范围，见 [`project-positioning.md`](design/project-positioning.md) 第 7 节 |
 
-当前没有未完成的 P0 项。目标文件不覆盖、上传后校验、rename 前 fsync、
-大文件超时、`.temp`/中断恢复、月度目录六项已实现，见
-[`design/upload-safety-design.md`](design/upload-safety-design.md) 与
-[`design/photo-layout-design.md`](design/photo-layout-design.md)。
+优先级约定：
 
-### P1：可靠性与可运维性
+- **P0**：可信拷贝底线，任何版本不得回退；
+- **P1**：发布收尾、可靠性与可运维性验证；
+- **P2**：可选增强或依赖特定硬件/环境的验证。
 
-| 项目 | 现状 | 下一步 |
+---
+
+## 3. 已完成功能索引
+
+实现细节、配置语义和验收记录以对应设计文档为准，本页只做入口。
+
+| 功能 | 设计文档 | 验收/备注 |
 |---|---|---|
-| 实机验收空白 | RAW-only、HEIF-only、视频-only、多卡告警尚未实机验收 | 有对应卡片时补验收，结论写回设计文档 |
-
-### P2：可选/后续
-
-| 项目 | 说明 |
-|---|---|
-| 跨主机锁/claim | 多机临时文件已隔离、冲突复用强制哈希；仍可能重复上传，见第 3.1 节 |
-| 旧平铺 → 月度迁移 | 暂缓；当前允许混存，迁移需同时修复账本 `name` |
-| 多卡队列 | 暂缓；`watch --loop` 已实现为串行等待，见 [`design/multi-card-queue-design.md`](design/multi-card-queue-design.md) |
-| macOS | 不承诺；保留可移植性，购买设备后再评估 |
-| `rclone` backend | 候选；不挂载时覆盖 SMB/WebDAV/S3 |
-| 相册/外部工具集成 | 已由 `hooks.commands` 提供通用逃生口，不绑定任何相册 API |
-
----
-
-## 3. 待实施计划
-
-### 3.1 跨主机锁/claim（P2）
-
-现状：多主机临时文件已隔离、冲突复用强制哈希，因此并发不会损坏或误复用；
-但仍可能重复上传，产生重复文件和账本事件。
-
-设计方向：
-
-- 在 NAS 上使用原子 `mkdir` 获取目标锁，例如
-  `.nas-photosync/locks/<target_id>.lock`；
-- 锁内记录 `host_id`、启动时间、目标根和版本；
-- 获取失败时按 `lock_wait_sec` 等待，超时返回 `REMOTE_BUSY`；
-- 锁拥有者退出时只删除自己的锁；stale lock 按 TTL 清理；
-- 需要处理 NAS 时钟、NFS/SMB 原子性、长上传续期和实机验收。
-
-当前承诺仍是“不损坏、不误复用”，不是“跨主机去重”。
+| 账本、删除/恢复、审计、多机合并 | [`design/ledger-design.md`](design/ledger-design.md) | 已实现；跨主机锁为候选 |
+| 快速跳过与滚动校验 | [`design/fast-skip-design.md`](design/fast-skip-design.md) | Linux、Windows 已实测 |
+| 相机卡识别、udev、卷枚举、`inspect` | [`design/card-detection-design.md`](design/card-detection-design.md) | Linux 已验收；Windows `watch` 已回归 |
+| `watch` 生命周期与平台差异 | [`design/watch-mode-design.md`](design/watch-mode-design.md) | Linux/Windows 已验收 |
+| 声音、桌面通知与蜂鸣器降级 | [`design/audio-notification-design.md`](design/audio-notification-design.md) | Linux/Windows 已实测 |
+| 外部命令钩子与无头通知接入 | [`design/command-hooks-design.md`](design/command-hooks-design.md) | 代码与自动化测试完成 |
+| 上传安全、不覆盖、校验、中断恢复 | [`design/upload-safety-design.md`](design/upload-safety-design.md) | 已实现 |
+| 目标后端 `local` / `sftp` | [`design/backend-architecture.md`](design/backend-architecture.md) | 已实现；其他原生后端为候选 |
+| 照片目录布局 `flat` / `monthly` | [`design/photo-layout-design.md`](design/photo-layout-design.md) | 已实现 |
+| 媒体格式与时间来源 | [`design/media-support.md`](design/media-support.md) | 混合卡 HEIF/视频已验收 |
+| `verify-card` 只读核验 | [`design/verify-card-design.md`](design/verify-card-design.md) | 已实现并实机验收 |
+| Docker 部署与热插拔 | [`design/docker-deployment-design.md`](design/docker-deployment-design.md) | fnOS 已实机验收 |
+| PyPI 分发与 `system` 安装命令 | [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md) | 0.5.1 已发布到 PyPI；部分发布后验收见第 4 节 |
+| 相册集成策略（external library/index + hook） | [`design/library-integration.md`](design/library-integration.md) | 决策已确认，不内置上传适配 |
 
 ---
 
-## 4. 已交付功能索引
+## 4. 待完成（已确定方向，但尚未完成）
 
-实现细节和验收记录在对应设计文档；本表只做入口，不重复设计内容。
+以下事项不阻塞当前版本日常使用，但应在条件具备时收尾，并把结果写回对应设计
+文档或验收记录。
 
-| 功能 | 设计文档 |
-|---|---|
-| 账本、删除/恢复、审计、多机 | [`design/ledger-design.md`](design/ledger-design.md) |
-| 快速跳过与滚动校验 | [`design/fast-skip-design.md`](design/fast-skip-design.md) |
-| 相机卡识别、udev、卷枚举 | [`design/card-detection-design.md`](design/card-detection-design.md) |
-| `watch` 生命周期与平台差异 | [`design/watch-mode-design.md`](design/watch-mode-design.md) |
-| 声音与桌面通知 | [`design/audio-notification-design.md`](design/audio-notification-design.md) |
-| 上传安全、校验、中断恢复 | [`design/upload-safety-design.md`](design/upload-safety-design.md) |
-| 目标后端 local/SFTP | [`design/backend-architecture.md`](design/backend-architecture.md) |
-| 照片目录布局 | [`design/photo-layout-design.md`](design/photo-layout-design.md) |
-| 媒体格式与时间来源 | [`design/media-support.md`](design/media-support.md) |
-| `verify-card` | [`design/verify-card-design.md`](design/verify-card-design.md) |
-| Docker 部署 | [`design/docker-deployment-design.md`](design/docker-deployment-design.md) |
-| PyPI 分发与系统集成命令 | [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md) |
-| 相册集成策略 | [`design/library-integration.md`](design/library-integration.md) |
-| 外部命令钩子、无头通知与同步后集成 | [`design/command-hooks-design.md`](design/command-hooks-design.md) |
+### 4.1 发布后收尾与系统集成验收（P1）
 
----
+| 项目 | 当前状态 | 下一步 |
+|---|---|---|
+| 正式 PyPI 安装补充验证 | 0.5.1 已发布；TestPyPI 的 `uv tool`、`pipx`（Windows）和 Python 3.12/3.13 安装已演练 | 补做 Linux 上从正式 PyPI 的 `pipx install` / 升级卸载验证，并核对 PyPI 页面元数据 |
+| `system install-udev` 真实 Linux 安装 | 单元测试、`--dry-run`、`install-udev` 模板渲染已完成；尚无 PyPI 安装环境的真实 udev 验收 | 在真实 Linux 机器执行 `sudo nasphotosync system install-udev`，验证路径、插卡触发、U 盘静默退出、备份与卸载 |
+| `system install-timers` 真实启用 | 命令与测试已完成；真实 timer 启用/卸载未验收 | 验证两个 timer 启用、与插卡同步的锁串行、卸载不删数据 |
 
-## 5. 暂缓/待定
+### 4.2 实机验收缺口（P1，具备硬件时补）
 
-| 项目 | 状态 |
-|---|---|
-| 原生 WebDAV 后端 | 下一个候选；复用 `UploadEngine`，需处理无服务端哈希与无 fsync |
-| `target_temp` 策略 | 卡 → 目标 `.temp` 流式复制；当前只有 `stage`/`direct` |
-| 跨主机目标锁 | NAS 原子 `mkdir`；见第 3.1 节 |
-| 多卡队列 | 暂缓；单卡 |
-| 视频时间来源 | MP4 `mvhd` 已实现；MTS/M2TS 暂回退 mtime |
-| 旧平铺自动迁移 | 暂缓；先混存 |
-| `rclone` backend | 候选 |
-| 多架构镜像（arm64） | 暂缓；CI 当前只出 `linux/amd64` |
-| macOS 适配 | 不承诺；保留可移植性 |
+| 项目 | 已有证据 | 待补内容 |
+|---|---|---|
+| 真实 RAW-only 卡 | 混合卡 NEF 已上传；Windows 复制 18 个 NEF 的补充验证通过 | 纯 RAW 卡识别、时间、上传、账本、二次去重实机验收 |
+| 纯 HEIF-only 卡 | 混合卡含 `.HIF` 已验收；Windows 合成 HEIF 样本通过 | 纯 HEIF 卡实机验收 |
+| 纯 DCIM 视频-only 卡 | 混合卡含 MOV 已验收；Windows 合成 MP4/MTS/M2TS 通过 | 纯视频卡与 MTS/M2TS 回退 mtime 的实机验收 |
+| 多张相机卡同时插入告警 | 代码与单测覆盖“只处理第一张 + WARNING” | 使用两张物理卡验证 udev 与 `watch` 行为 |
+
+### 4.3 其他环境与硬件验收（P2，按需）
+
+| 项目 | 当前状态 | 说明 |
+|---|---|---|
+| Linux Python 3.12/3.13 真实同步 | 全量测试通过；Windows 3.12/3.13 实机同步通过 | Linux 上用 3.12/3.13 解释器补一次真实卡 + NAS 完整同步 |
+| Windows 固定盘读卡器 / BusType 失败（R-06） | 无对应硬件，BLOCKED | 显式 `--mount-point` 已验证；有硬件时补验收 |
+| 专用蜂鸣器硬件 | Windows `winsound.Beep` 已确认可听；Linux 专用蜂鸣器后端未实机验证 | 无头机器已有基本蜂鸣器提示；专项无头系统/硬件验收优先级较低 |
+| 其他 NAS 厂商（群晖/威联通等） | 仅 fnOS 完成 Docker 验收 | 验证挂载路径、权限、`/run/udev` 与 fast-skip |
+| ARM64 容器镜像 | 未构建；CI 当前只出 `linux/amd64` | 属于多架构构建增强，见候选列表 |
+| Docker 大视频/长时间运行 | 未验证直传大视频与 >24h 常驻 | 按需补 Docker 验收 |
+| 容器重建后的完整状态恢复 | 仅验证 `host_id` 保持 | 补 `/state`、`/cache`、outbox、journal 恢复验证 |
+| fnOS Docker GUI 流程 | 只按 SSH + Compose/CLI 验收 | 按 GUI 流程补验收 |
 
 ---
 
-## 6. 非目标
+## 5. 候选 / 待评估（方向已讨论，尚未承诺）
+
+以下项目没有确定的实现承诺或版本安排；决定要做时，应先更新对应设计文档并
+写清验收标准。当前承诺仍是“不损坏、不误复用”，而不是跨主机去重。
+
+| 方向 | 项目 | 现状与决策点 |
+|---|---|---|
+| 并发与多机 | 跨主机锁/claim（P2） | 多机临时文件已隔离，可能重复上传但不会损坏；候选方向是 NAS 原子 `mkdir` 锁并处理 stale/TTL、NFS/SMB 原子性与续期；需确认是否值得引入占用和故障模式 |
+| 触发与队列 | 多卡顺序队列 | 已有草案 [`design/multi-card-queue-design.md`](design/multi-card-queue-design.md)；当前单卡 + `watch --loop` 串行等待，需确认是否有足够多卡需求 |
+| 目标后端 | 原生 WebDAV 后端 | 下一个候选；复用 `UploadEngine`，但需显式处理无服务端哈希、无 fsync、非原子不覆盖的降级；当前推荐 OS 挂载 + `local` |
+| 目标后端 | `rclone` backend | 候选；用于不挂载时覆盖 SMB/WebDAV/S3，尚未做需求与安全语义评估 |
+| 目标后端 | 原生 SMB / FTP 后端 | 仅保留配置占位，未实现；SMB 成本最高，FTP 不作为核心候选 |
+| 上传策略 | `target_temp` 卡 → 目标 `.temp` 流式策略 | 当前只有 `stage`/`direct`；需评估目标端权限、校验与中断恢复复杂度 |
+| 目录迁移 | 旧平铺 → 月度目录一次性迁移 | 暂缓；当前允许混存；迁移需同时修复账本 `name`、`photo_locations` 与冲突语义 |
+| 媒体 | MTS/M2TS 容器时间解析 | 当前 MP4/MOV/M4V 解析 `mvhd`，MTS/M2TS 回退 mtime；需评估是否值得解析复杂容器 |
+| 媒体 | `include_sidecars` 配置 | 默认不复制侧车文件，`inspect`/`sync` 会统计告警；未来可按需增加开关 |
+| 媒体 | Sony XAVC/AVCHD/`MP_ROOT` 目录 | 当前只扫描 `DCIM`；属于独立范围扩展，需另行评估 |
+| 钩子 | `started` / `ejected` 事件 | 第一版只提供 sync 结果和 watch 失败事件；名字已保留，按需追加 |
+| 诊断 | `nasphotosync feedback-test` | 是否增加一个现场确认声音/通知可用性的诊断命令，尚未决定 |
+| 平台 | 多架构 Docker 镜像（arm64） | 当前 CI 只出 `linux/amd64`；需确认目标 NAS 硬件与构建成本 |
+| 平台 | macOS 适配 | 不承诺；保留可移植性，买 Mac 后再评估 `/Volumes`、`diskutil`、`launchd` 等 |
+| 快速跳过 | RAW/固定大小格式专门策略、阶段计时基线 | 当前正确性已覆盖；性能优化与更强内容指纹属于待评估改进 |
+| 脚本与运维 | 远端 `mv` 超时/重试策略 | `watch` 未来可考虑的运维增强，尚未设计 |
+
+---
+
+## 6. 暂缓与非目标
+
+### 6.1 当前明确暂缓
+
+- 多卡顺序队列（单卡优先）；
+- 旧平铺自动迁移（允许混存）；
+- 原生 SMB/FTP 后端；
+- 多架构镜像（arm64）；
+- 平台适配中的 macOS 功能开发与测试；
+- 大范围性能优化和算法重写。
+
+"暂缓"不等于放弃，只是当前阶段不投入；重新评估时先确认真实需求、数据
+安全边界和验收条件。
+
+### 6.2 非目标
 
 见 [`design/project-positioning.md`](design/project-positioning.md) 第 7 节。
 核心非目标：
 
-- 相册/GUI/AI；
-- PTP/MTP；
+- 相册/GUI/AI/人脸/标签；
+- PTP/MTP 直连相机或手机；
 - 格式化/擦卡/删卡；
-- 多目标/第二份/云备份；
-- 手机备份/通用同步/多用户；
-- MHL/ASC MHL/PDF；
-- 专业视频格式；
+- 多目标/第二份副本/云备份；
+- 手机备份/通用文件同步/多用户；
+- MHL/ASC MHL/PDF 报告；
+- 专业视频格式（MXF/CRM/ProRes RAW 等）；
 - Immich/PhotoPrism 直接上传；
 - Windows 自动卸载。
 
 ---
 
-## 7. 竞品借鉴原则
+## 7. 工作原则
+
+### 7.1 发布原则
+
+- 每次发布先保证 P0 安全项，再谈新功能；
+- 用户可见行为变化同步更新 `docs/user/`（中英）与 `docs/dev/` 对应设计；
+- 路线图是方向性说明，不承诺版本时间；发布操作见 [`release.md`](release.md)；
+- 推送、打 tag 与合并 PR 需要当次明确授权。
+
+### 7.2 竞品借鉴原则
 
 - 借工程细节：no-overwrite、fsync、read-back、journal、目录预览、模板、通知；
 - 不借产品边界：GUI、MHL/PDF、多目标、相册、PTP/MTP、格式化；
@@ -165,14 +207,3 @@
 - 把账本、删片不重传、多机、缓存重建放在第一屏。
 
 详细参照：[`design/competitive-reference.md`](design/competitive-reference.md)。
-
----
-
-## 8. 发布原则
-
-- 路线图是方向性说明，不承诺版本时间；
-- 每次发布先保证 P0 安全项，再谈新功能；
-- 用户可见行为变化同步更新 `docs/user/`；
-- 设计/范围变化同步更新本页与相关设计文档；
-- 发布操作见 [`release.md`](release.md)；
-- 推送/合并仍按项目约定，需要当次明确授权。

@@ -713,8 +713,9 @@ scripts/windows/run-win-smoke.ps1             # 自动化冒烟检查
 | NAS Docker 部署（fnOS） | 已实机验证（2026-12-14，D-01–D-21） |
 | 容器内 fast-skip 与热插拔 | 已实机验证（`/run/udev` + `rslave`） |
 | Python 3.12 / 3.13 | Linux 全量测试通过；Windows 11 实机全量测试通过（2026-12-15，3.12.10/3.13.17/3.14.10） |
-| PyPI wheel 安装 | 本机 `uv tool install` 与干净 venv 验证通过；Windows 3.12/3.13/3.14 的 TestPyPI 安装验证通过（2026-12-15） |
-| `system` 系统集成 | Windows 上返回 2 已验证；单元测试与 `--dry-run` 通过；真实 Linux udev 安装待实机验收 |
+| PyPI 发布与安装 | 0.5.1 已于 2026-12-15 发布到 PyPI；本机 `uv tool install` 与干净 venv 验证通过；Windows 3.12/3.13/3.14 的 TestPyPI 安装验证通过；Linux `pipx` 与正式 PyPI 后的补充验证待补 |
+| `system` 系统集成 | Windows 上返回 2 已验证；单元测试与 `--dry-run` 通过；真实 Linux udev/timer 安装待实机验收 |
+| 外部命令钩子 | 单元测试与集成测试通过；支持无头通知脚本与同步后集成 |
 | 其他 NAS 厂商、ARM64 镜像 | 待验证 |
 | 真实 RAW-only 卡 | 待实机验证（Windows 合成/复制 NEF 已补充验证） |
 | 纯 HEIF-only / 视频-only 卡 | 待实机验证（Windows 合成样本已补充验证） |
@@ -924,7 +925,7 @@ docker run --rm --user 1000:1001 --group-add 1000 \
 
 ## 12. 路线图
 
-功能优先级、已确认计划、暂缓项和非目标统一维护在
+当前进度、已完成、待完成、候选/待评估、暂缓项和非目标统一维护在
 [`roadmap.md`](roadmap.md)，本页不再重复列表，避免两处漂移。
 
 - 项目定位与非目标：[`design/project-positioning.md`](design/project-positioning.md)

@@ -1,7 +1,7 @@
 # PyPI 分发设计
 
 > 文档类型：分发设计
-> 状态：已实现（0.5.1，2026-12-15）
+> 状态：已发布（0.5.1，2026-12-15；发布后验收剩余项见 `../roadmap.md`）
 > 适用平台：Linux / Windows
 > 最后更新：2026-12-15
 > 读者：维护者、发布负责人
@@ -42,6 +42,9 @@
 
 ## 2. 现状与差距
 
+> 本节是 0.5.1 实现前的差距记录，保留作为设计背景；当前实现状态以第 4、5 节
+> 与 [`../roadmap.md`](../roadmap.md) 为准。
+
 ### 2.1 已经具备
 
 - `uv_build` 构建后端，`uv build` 能产出 wheel + sdist；
@@ -50,7 +53,7 @@
 - 中英双语 CLI、`config init/migrate`、`doctor`；
 - CI 已有 Linux/Windows 测试、构建产物；
 - Docker 发布 workflow 已有 tag 触发与 GHCR 推送经验；
-- PyPI 名称 `nas-photosync` 当前未被占用（2026-12-15 查询）。
+- 准备阶段查询时 PyPI 名称 `nas-photosync` 未被占用；0.5.1 已按本设计发布。
 
 ### 2.2 阻塞发布的问题
 
@@ -249,12 +252,14 @@ PyPI 用户没有仓库目录，现有 `scripts/install-udev.sh` 依赖
 4. 更新 Linux 桌面/无头文档和命令参考；
 5. 保留 shell 脚本兼容路径，并与 Python 渲染结果对齐。
 
-### 阶段 D：发布执行（待授权）
+### 阶段 D：发布执行（0.5.1 已发布）
 
-1. 在 PyPI/TestPyPI 配置 trusted publisher 与 environment；
-2. 本地全量门禁、版本 bump、tag；
-3. 推送 tag 并观察 workflow（需用户明确授权）；
-4. 发布后验证 `uv tool install`、`pipx install`、Windows 安装与 udev 安装。
+1. [x] 在 PyPI/TestPyPI 配置 trusted publisher 与 GitHub Environment；
+2. [x] 本地全量门禁、版本校验、tag `v0.5.1` 与发布 workflow；
+3. [x] 0.5.1 已发布到 PyPI（2026-12-15）；
+4. [ ] 发布后剩余验收：Linux `pipx`、正式 PyPI 后的 `system install-udev` /
+   `install-timers` 实机验证与页面人工复核；未完成项统一跟踪在
+   [`../roadmap.md`](../roadmap.md) 第 4 节，不在本设计内继续扩张任务列表。
 
 ---
 
@@ -274,7 +279,8 @@ PyPI 用户没有仓库目录，现有 `scripts/install-udev.sh` 依赖
 ### 5.2 安装
 
 - [x] 干净环境 `uv tool install dist/nas_photosync-<ver>-py3-none-any.whl` 可用；
-- [ ] `pipx install` 可用（待发布后验证）；
+- [x] `pipx install` 在 Windows TestPyPI 演练中可用（2026-12-15）；
+- [ ] Linux `pipx install` 从正式 PyPI 安装验证待补；
 - [x] `nasphotosync --version` 与包版本一致；
 - [x] `nasphotosync --lang zh-Hans --help` 正常显示中文；
 - [x] `config init --profile client-sftp` + `doctor --offline` 在临时 HOME 下通过；
@@ -294,11 +300,13 @@ PyPI 用户没有仓库目录，现有 `scripts/install-udev.sh` 依赖
 
 ### 5.4 发布流程
 
+> 0.5.1 已于 2026-12-15 发布到 PyPI；以下保留为发布流程验收基线，未勾选项
+> 的收尾与后续验证统一见 [`../roadmap.md`](../roadmap.md) 第 4 节。
+
 - [ ] tag `vX.Y.Z` 与版本不一致时 workflow 失败；
-- [ ] 发布前所有 CI 检查通过；
-- [ ] TestPyPI 安装验证通过后才发布正式版；
-- [ ] 发布后 PyPI 页面 README 链接、许可证、Python 版本、分类正确；
-- [ ] 仓库不包含 PyPI token 或私钥。
+- [x] 发布前 CI 检查通过，TestPyPI 演练通过后发布 0.5.1；
+- [ ] 发布后 PyPI 页面 README 链接、许可证、Python 版本、分类人工复核；
+- [x] 仓库不包含 PyPI token 或私钥。
 
 ---
 
