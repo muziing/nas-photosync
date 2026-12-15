@@ -7,9 +7,16 @@
 
 [简体中文](../install-nas.md) | **English**
 
-NAS PhotoSync reaches the NAS over SSH/SFTP and does not require Python on the
-NAS. Whether you use a Linux desktop, a headless Linux host or Windows, complete
-this page first.
+NAS PhotoSync supports two targets:
+
+- `backend: sftp`: access the NAS over SSH/SFTP; no Python is required on the
+  NAS;
+- `backend: local`: write directly to a NAS-local directory or a share already
+  mounted by the operating system.
+
+This page uses SSH/SFTP as the example; see section 2.2 of
+[`configuration.md`](configuration.md) for `local`. If you upload over SSH from a
+Linux desktop, headless Linux host or Windows, complete this page first.
 
 When you are done, continue with the guide for your platform:
 
@@ -192,7 +199,11 @@ When this page is complete:
   [`install-linux-desktop.md`](install-linux-desktop.md);
 - Headless Linux users continue with
   [`install-linux-headless.md`](install-linux-headless.md);
-- Windows users continue with [`install-windows.md`](install-windows.md).
+- Windows users continue with [`install-windows.md`](install-windows.md);
+- NAS Docker + USB reader users go directly to
+  [`install-nas-docker.md`](install-nas-docker.md) (no SSH needed);
+- `backend: local` users do not need SSH; configure it as described in
+  [`configuration.md`](configuration.md).
 
 See [`configuration.md`](configuration.md) for the complete field reference.
 

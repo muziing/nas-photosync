@@ -26,7 +26,7 @@
 
 | 数据 | 默认位置 | 作用 | 能否删除 |
 |---|---|---|---|
-| NAS 账本 | `destination.ledger_root`，默认 `/volume1/.nas-photosync/ledger` | 「处理过」的唯一真相 | 不能随意删除 |
+| NAS 账本 | 远程后端为 `destination.ledger_root`（默认 `/volume1/.nas-photosync/ledger`）；`local` 后端为 `destination.local.ledger_dir` | 「处理过」的唯一真相 | 不能随意删除 |
 | 本地账本镜像 | `~/.local/share/nas-photosync/ledger` | NAS 账本的本地副本 | 可重新拉取 |
 | outbox | `~/.local/share/nas-photosync/outbox` | 尚未成功推送到 NAS 的事件 | **不要删除** |
 | SQLite 缓存 | `~/.local/share/nas-photosync/cache.db` | 加速查询、保存状态 | 可删除后重建 |
@@ -176,10 +176,11 @@ Ubuntu / Debian 等 systemd 系统可以安装两个 timer：
 | `nas-photosync-reconcile.timer` | 每天 03:00 | 扫描 NAS 目录，更新 `present` |
 | `nas-photosync-audit.timer` | 每周一 04:00 | 在 NAS 上计算全量 SHA-256 |
 
-安装：
+安装（推荐 PyPI 安装用户使用 `system` 命令；源码目录也可使用
+`sudo scripts/install-timers.sh`）：
 
 ```bash
-sudo scripts/install-timers.sh
+sudo "$(command -v nasphotosync)" system install-timers
 ```
 
 查看：
@@ -200,10 +201,10 @@ sudo systemctl start nas-photosync-audit.service
 卸载（不会删除账本、照片、缓存或日志）：
 
 ```bash
-sudo scripts/uninstall-timers.sh
+sudo "$(command -v nasphotosync)" system uninstall-timers
 ```
 
-定时任务与插卡同步共用本地 `flock`：
+定时任务与插卡同步共用本地操作锁：
 
 - 插卡同步遇到维护任务时快速失败；
 - 维护任务会等待同步结束后执行；
@@ -216,7 +217,7 @@ sudo scripts/uninstall-timers.sh
 可以安全删除 SQLite 缓存和卡片清单，然后重建：
 
 ```bash
-# 先停止正在运行的同步
+# 先确认并停止正在运行的同步任务（status 仅查看状态）
 nasphotosync status
 
 # 删除缓存（示例；路径以配置为准）
@@ -253,7 +254,7 @@ nasphotosync ledger import --from-nas
 因此：
 
 - 不要把账本目录放在临时存储；
-- 建议定期备份 `destination.ledger_root`；
+- 建议定期备份 NAS 账本目录（`destination.ledger_root` 或 `destination.local.ledger_dir`）；
 - 不要把账本目录和照片目录混在一起，避免误删。
 
 ---
@@ -280,7 +281,7 @@ nasphotosync ledger import --from-nas
 - [ ] 删除缓存前先停止同步；
 - [ ] 恢复照片用 `restore`，不要删除账本；
 - [ ] 定期备份 NAS 账本；
-- [ ] 修改 `destination.ledger_root` 前先备份旧账本；
+- [ ] 修改 `destination.ledger_root` / `destination.local.ledger_dir` 前先备份旧账本；
 - [ ] 全量审计和恢复操作前，确认 NAS 空间和网络稳定。
 
 ---

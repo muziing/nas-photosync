@@ -96,25 +96,30 @@ SMB/WebDAV/NFS shares already mounted by the operating system.
 - YAML is deep-merged with v2 defaults;
 - legacy top-level keys are migrated in memory with a warning;
 - run `config migrate --write` to persist the v2 format;
-- invalid values fall back to defaults and log a warning.
+- mostly invalid values fall back to defaults and log a warning; invalid `watch`
+  settings make the command exit with an error, and any entry in
+  `hooks.commands` with an invalid field is disabled as a whole with a warning.
 
-Migration map:
+### 3.1 Migration map (v1 → v2)
 
 | Legacy | v2 |
 |---|---|
 | `nas.*` | `destination.sftp.*` |
 | `photos.root` | `destination.photos_root` |
+| `photos.layout` | `photos.layout` |
 | `ledger.remote_path` | `destination.ledger_root` |
 | `ledger.local_dir` | `state.ledger_dir` |
 | `ledger.outbox_dir` | `state.outbox_dir` |
+| `ledger.host_id` / `verify_segments` / `segment_max_events` | `ledger.*` |
 | `storage.eject_after_sync` | `source.eject` |
 | `watch.*` | `source.watch.*` |
-| `performance.use_local_cache` | `transfer.strategy` |
+| `performance.use_local_cache` | `transfer.strategy` (`stage` / `direct`) |
 | `performance.cache_*` | `cache.*` |
 | `database.path` | `state.database` |
 | `database.manifest_path` | `state.manifest` |
 | `upload.*` | `transfer.*` |
-| `sound.*` / `notifications.*` | `feedback.*` |
+| `sound.*` / `notifications.*` | `feedback.sound.*` / `feedback.notifications.*` |
+| — | `config_version: 2` |
 
 ---
 
@@ -126,11 +131,34 @@ Migration map:
 | `destination.photos_root` | `/volume1/Photos` | NAS photo root for remote backends |
 | `destination.ledger_root` | `/volume1/.nas-photosync/ledger` | NAS ledger root |
 
-`destination.local.photos_dir` and `destination.local.ledger_dir` are used when
-`backend: local`. Use `destination.sftp.*` for SSH connection settings.
+### 4.1 `destination.local`
 
-`webdav`, `smb`, and `ftp` blocks are reserved and currently rejected at
-runtime. Mount the share in the OS and use `backend: local` instead.
+| Key | Default | Description |
+|---|---|---|
+| `destination.local.photos_dir` | `""` | Local/container photo directory |
+| `destination.local.ledger_dir` | `""` | Local/container ledger directory |
+
+With `backend: local`, these two directories take precedence; when empty they
+fall back to `destination.photos_root` / `destination.ledger_root`. Setting them
+explicitly avoids confusion between container paths and NAS logical paths.
+
+### 4.2 `destination.sftp`
+
+| Key | Default | Description |
+|---|---|---|
+| `destination.sftp.host` | `YOUR_NAS_HOST` | NAS host name or IP |
+| `destination.sftp.port` | `22` | SSH port |
+| `destination.sftp.username` | `YOUR_NAS_USER` | SSH user |
+| `destination.sftp.key_path` | `~/.ssh/id_ed25519` | Private key path |
+| `destination.sftp.known_hosts` | `~/.ssh/known_hosts` | Host key file |
+| `destination.sftp.strict_host_key_checking` | `true` | Keep enabled |
+| `destination.sftp.batch_mode` | `true` | Disable interactive password prompts |
+
+### 4.3 Reserved backends
+
+The `destination.webdav`, `destination.smb`, and `destination.ftp` blocks are
+reserved; runtime rejects them as "not implemented". To use SMB/WebDAV/NFS,
+mount the share in the operating system and use `backend: local`.
 
 ---
 
@@ -141,22 +169,35 @@ runtime. Mount the share in the OS and use `backend: local` instead.
 | `source.mount_point` | `""` | Explicit mount point; empty means discover |
 | `source.scan_roots` | `[]` | Extra roots such as `["/cards"]` |
 | `source.discovery` | `auto` | `auto`, `lsblk`, or `fs` |
-| `source.policy` | `balanced` | `strict`, `balanced`, or `manual` |
+| `source.policy` | `balanced` | Reserved field; the command entry point chooses the actual strategy (see below) |
 | `source.eject` | `auto` | `auto`, `always`, or `never` |
 | `source.card_id` | `auto` | `auto` or `off` |
 
-Use `discovery: fs` and `scan_roots` in containers. Set `eject: never` on a
-NAS, in containers, and for mounted network shares.
+`source.discovery`:
+
+- `auto`: prefer block-device enumeration, falling back to default directories;
+- `lsblk`: Linux block-device enumeration only;
+- `fs`: only scan `scan_roots` and platform default directories, for
+  containers/NAS.
 
 `source.scan_roots` and `source.discovery` are intended for container/NAS
-deployments. With `source.watch.loop`, `watch` waits for the card to be removed
-after each sync and then waits for the next card.
+deployments; with `source.watch.loop` enabled, `watch` waits for the card to be
+removed after each sync and then waits for the next card.
+
+Set `source.eject: never` on a NAS host, in containers, and for mounted network
+shares.
 
 `source.card_id: off` skips block-device UUID reads, at the cost of disabling
 fast-skip entirely: every insertion re-hashes everything. In containers, mount
 `/run/udev` read-only to keep the card identity; only use `off` when the
 container genuinely cannot read the UUID (see
 [`install-nas-docker.md`](install-nas-docker.md) section 2).
+
+> `source.policy` is currently a reserved field. The actual detection strategy
+> is chosen by the command entry point: udev uses `strict`, automatic `watch`
+> enumeration uses `balanced`, explicit `--mount-point` uses `manual`, and
+> `sync` uses `strict` without a device and `balanced` with an explicit device.
+> See [`supported-cards.md`](supported-cards.md).
 
 > YAML 1.1 parses unquoted `off` / `no` as booleans. The parser treats `False`
 > as `off` and `True` as `on`, so `card_id: off` and `card_id: "off"` are
@@ -165,18 +206,16 @@ container genuinely cannot read the UUID (see
 > `transfer.remote_fsync`, and any other field whose allowed values include
 > `off`.
 
-`source.watch` controls polling:
+### 5.1 `source.watch`
 
-```yaml
-source:
-  watch:
-    poll_interval_sec: 1.0
-    settle_sec: 2.0
-    timeout_sec: 0
-    loop: false
-    loop_interval_sec: 10.0
-    removed_settle_sec: 5.0
-```
+| Key | Default | Description |
+|---|---|---|
+| `source.watch.poll_interval_sec` | `1.0` | Polling interval |
+| `source.watch.settle_sec` | `2.0` | Settle wait after detecting a card |
+| `source.watch.timeout_sec` | `0` | Wait timeout; `0` means no limit |
+| `source.watch.loop` | `false` | Keep waiting in a loop (recommended `true` in containers) |
+| `source.watch.loop_interval_sec` | `10.0` | Idle interval between loop rounds |
+| `source.watch.removed_settle_sec` | `5.0` | Card-removal confirmation time |
 
 ---
 
@@ -185,7 +224,7 @@ source:
 | Key | Default | Description |
 |---|---|---|
 | `transfer.strategy` | `auto` | `auto`, `stage`, or `direct` |
-| `transfer.verify.mode` | `size` | `off`, `size`, `hash`, `sample`, or `auto` |
+| `transfer.verify.mode` | `size` | `off`, `size`, `hash`, or `sample` |
 | `transfer.verify.sample_percent` | `10` | Hash sample percentage |
 | `transfer.timeout.mode` | `auto` | `auto` or `fixed` |
 | `transfer.timeout.base_sec` | `300` | Base budget or fixed timeout |
@@ -195,12 +234,27 @@ source:
 | `transfer.remote_fsync` | `auto` | `auto` or `off` |
 | `transfer.require_atomic_rename` | `true` | Require atomic no-overwrite placement |
 
-`stage` copies to the local cache first; `direct` hashes on the card and
-uploads from it. `auto` currently behaves like `stage`.
+> The parser also accepts `transfer.verify.mode: auto`, but the current upload
+> engine treats `auto` as `off`; do not use it. Write `size`, `hash`, or
+> `sample` explicitly when verification is desired.
 
-`hash` verification requires target-side SHA-256; `size` only detects
-truncation. `require_atomic_rename: true` refuses to run on backends that
-cannot place files without overwriting.
+- `stage`: copy to the local SSD cache first, then upload;
+- `direct`: hash on the card and upload directly;
+- `auto`: currently equivalent to `stage`; if a single candidate exceeds the
+  effective local cache limit, that run automatically switches to direct upload;
+- `verify.mode: hash` requires target-side SHA-256; local/SFTP support it;
+- `verify.mode: size` only detects truncation or empty files;
+- `require_atomic_rename: true` refuses to run when the backend cannot place
+  files atomically without overwriting.
+
+Verification modes:
+
+| Value | Behavior | Cost |
+|---|---|---|
+| `off` | Only check the transfer command exit code | Lowest |
+| `size` | Compare the target file size (default) | Low |
+| `hash` | Compute SHA-256 on the target | Highest |
+| `sample` | Compare size for all files and hash a percentage | Medium |
 
 ---
 
@@ -286,7 +340,7 @@ photos and are unaffected. Video-only directory layouts such as
 
 | Key | Default | Description |
 |---|---|---|
-| `audit.hash_mode` | `auto` | `auto`, `remote`, `download`, or `off` |
+| `audit.hash_mode` | `auto` | Reserved field; `audit --hash` currently follows target capabilities and changing this does not take effect |
 | `audit.nice` | `19` | nice value for remote hashing |
 | `audit.ionice_class` | `3` | ionice class for remote hashing |
 

@@ -4,7 +4,7 @@
 [![PyPI](https://img.shields.io/pypi/v/nas-photosync?logo=pypi&logoColor=white)](https://pypi.org/project/nas-photosync/)
 [![Python](https://img.shields.io/pypi/pyversions/nas-photosync?logo=python&logoColor=white)](https://pypi.org/project/nas-photosync/)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg?logo=gnu&logoColor=white)](https://github.com/muziing/nas-photosync/blob/master/LICENSE)
-[![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20Windows-2F6FEB?logo=linux&logoColor=white)](#platform-and-capability-status)
+[![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20Windows-2F6FEB?logo=linux&logoColor=white)](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/supported-cards.md)
 [![Docs](https://img.shields.io/badge/Docs-%E4%B8%AD%E6%96%87%20%7C%20English-0A7EA4?logo=readthedocs&logoColor=white)](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/README.md)
 
 [简体中文](https://github.com/muziing/nas-photosync/blob/master/README.md) | **English**

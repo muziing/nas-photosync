@@ -111,7 +111,7 @@ nasphotosync watch --mount-point /media/user/SD_CARD
 
 - 根目录没有 `DCIM`；
 - `DCIM` 下没有 DCF 目录（3 位数字 + 5 位字符）；
-- DCF 目录中没有 JPG/RAW；
+- DCF 目录中没有受支持的媒体文件（JPG/RAW/HEIF 或 `DCIM` 内视频）；
 - 只有空 `DCIM` 的普通 U 盘；
 - 手机 `DCIM/Camera` 结构；
 - strict 模式读不到相机 EXIF；
@@ -209,17 +209,17 @@ chmod 600 ~/.ssh/authorized_keys
 
 如果日志出现“上传超时（N 秒）”：
 
-- 默认按文件大小和 `upload.timeout.min_speed_mib_s` 计算超时，大视频不应再
+- 默认按文件大小和 `transfer.timeout.min_speed_mib_s` 计算超时，大视频不应再
   固定卡在 300 秒；
 - 链路确实很慢时，调低 `min_speed_mib_s` 或调高 `max_sec`，详见
-  [`configuration.md`](configuration.md) 第 6.3 节；
+  [`configuration.md`](configuration.md) 第 6 节 `transfer`；
 - 超时后临时文件会被尽力删除，重新运行即可，不要手工拼接 NAS 上的
   `.temp` 文件。
 
 如果怀疑 NAS 照片目录里还有上次中断留下的临时文件：
 
 - 正常失败和下次启动都会自动清理 `.temp`，默认只清理超过
-  `upload.temp.max_age_hours` 的文件；
+  `transfer.temp.max_age_hours` 的文件；
 - 本地 journal 位于账本数据目录旁的 `journal/`，成功批次不会保留，失败批次
   约 14 天后自动删除；
 - 不要在同步进行中手工删除 `.temp`，先确认没有正在运行的任务。
@@ -236,9 +236,10 @@ chmod 600 ~/.ssh/authorized_keys
 - 上传前发现整张卡被拔出或替换时，本次同步会停止；
 - 检查卡是否插稳、是否正在被相机或电脑写入；重新插卡后再同步。
 
-如果日志提示未知扩展名文件（例如 `.MOV`、`.TXT`）：
+如果日志提示不支持的扩展名或侧车文件（例如 `.TXT`、`.AVI`、`.xml`）：
 
-- 当前版本只同步 JPG/RAW；这些文件不会被上传；
+- 当前版本同步 JPG/JPEG/JPE、常见 RAW、HEIF/HEIC/HIF，以及 `DCIM` 内的
+  MP4/MOV/M4V/MTS/M2TS；`DCIM` 外的视频、侧车文件和其他格式不会上传；
 - 告警只用于提醒卡里还有未处理的内容，不会中断同步。
 
 NAS PhotoSync 对源卡只读：不会写入、删除、重命名或格式化卡片。同步后的
@@ -287,6 +288,9 @@ nasphotosync audit --hash
 | `ignored` | 默认放行；如需严格检查，加 `--strict-ignored`，或 `restore` 该文件 |
 | `unreadable` / `changed_during_scan` | 重新插卡、停止写入后重试；反复出现应怀疑卡故障 |
 | `unverified` | `--quick` 缺少可信清单；去掉 `--quick` 重新核验 |
+| `presence_unknown` | `--offline` 缺少本地存在性信息；联网运行 `verify-card` 或先 `reconcile` |
+| `empty` | 0 字节媒体文件；检查源文件是否损坏 |
+| `unknown` | 查看问题详情或日志后重新核验 |
 | `incomplete` + `nas_unreachable` | 检查网络、`known_hosts`；或先运行 `status` |
 | `incomplete` + `ledger_incomplete` | 账本段不完整或本地镜像异常；先运行 `ledger pull --force`/`status` |
 
@@ -338,7 +342,9 @@ GPS 只在内存中使用，不写入账本和日志。
 
 3. 检查 `notify_started`、`notify_no_photos`、`notify_ejected` 开关；
 4. 普通 U 盘和 Ctrl+C 不会发通知，这是预期行为；
-5. Windows 11 未注册 AUMID 时会回退气泡通知，属于已知行为。
+5. Windows 11 未注册 AUMID 时会回退气泡通知，属于已知行为；
+6. 使用 `hooks.commands` 做无头推送时，检查配置事件是否匹配以及日志中的
+   `Hook #...` 警告。
 
 ---
 
@@ -368,7 +374,7 @@ findmnt /media/user/SD_CARD
 
 - 当前版本不支持并发；
 - 等待当前同步或维护任务结束；
-- 不要手动删除锁文件；锁是 `flock`，进程退出后自动释放；
+- 不要手动删除锁文件；操作锁由系统文件锁实现，进程退出后自动释放；
 - 确认没有卡住的上传进程。
 
 ---

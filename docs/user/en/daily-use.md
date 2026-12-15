@@ -174,8 +174,8 @@ With the default `transfer.strategy: auto`:
   `cache.min_free_gb` is always kept free for the system; the sync fails before
   copying when there is not enough space;
 - the cache is cleaned up according to `cache.cleanup_on_success` only after every
-  upload succeeded and passed `size`/`hash` verification; failures, unverified
-  uploads and a changed source card keep the cache with a logged reason;
+  upload succeeded and passed the configured post-upload verification; failures,
+  unverified uploads and a changed source card keep the cache with a logged reason;
 - cache sessions older than `cache.retention_days` are removed at the start of
   the next sync;
 - upload timeouts are derived from file size and the log records the elapsed
@@ -211,14 +211,14 @@ The default is `transfer.verify.mode: size`:
 For a stronger guarantee, use `hash`:
 
 ```yaml
-upload:
+transfer:
   verify:
     mode: hash
 ```
 
 `hash` runs SHA-256 on every file on the NAS and adds noticeable I/O for large
 videos. `sample` compares size for all files and hashes a deterministic
-percentage, which is a middle ground. See section 6.3 of
+percentage, which is a middle ground. See section 6 (`transfer`) of
 [`configuration.md`](configuration.md) for all values.
 
 ---
@@ -306,7 +306,8 @@ never overwrite an existing final file; if two machines produce the same name
 with different content, the later upload uses a new name with a content-hash
 suffix. To avoid duplicate uploads, stagger the sync times.
 
-The ordered multi-card queue is a future design; do not rely on it today.
+The multi-card queue is not implemented in the current version; do not rely on
+it.
 
 ---
 

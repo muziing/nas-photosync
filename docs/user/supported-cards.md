@@ -149,7 +149,7 @@ nasphotosync inspect /media/user/SD_CARD --json --verbose
 - `watch` 只处理路径排序第一张，其余记录日志后忽略；
 - 不支持多卡队列或并发。
 
-多卡顺序队列属于下一阶段设计，当前不要依赖。
+当前版本未实现多卡队列，请不要依赖。
 
 ---
 

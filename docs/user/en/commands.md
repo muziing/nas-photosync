@@ -145,14 +145,15 @@ nasphotosync watch [options]
 
 | Option | Description |
 |---|---|
-| `--timeout SEC` | Wait timeout; 0 means no limit; defaults to `watch.timeout_sec` |
-| `--interval SEC` | Polling interval; defaults to `watch.poll_interval_sec` |
+| `--timeout SEC` | Wait timeout; 0 means no limit; defaults to `source.watch.timeout_sec` |
+| `--interval SEC` | Polling interval; defaults to `source.watch.poll_interval_sec` |
 | `--mount-point PATH` | Only check the given mount point, skip platform enumeration |
 | `--no-eject` | Do not eject the SD card this run |
 | `--full-hash` | Force a full SHA-256 |
 | `--no-fast-path` | Same as `--full-hash` |
 | `--verify-sample N` | Spot-check count for this run |
 | `--dry-run` | Scan and classify only; preview source → target; no hashing, upload or manifest writes |
+| `--loop` | Keep waiting for cards after each sync (container/NAS mode) |
 | `--config PATH` | Configuration file; allowed before or after `watch` |
 
 Examples:
@@ -478,8 +479,8 @@ nasphotosync doctor --offline
 ```
 
 `doctor` checks the config version, target backend, photo/ledger directories,
-state/cache directories, source paths, and host id. `--offline` avoids
-contacting the target and is suitable for container health checks.
+state/cache directories, source paths, host id, and `hooks.commands`. `--offline`
+avoids contacting the target and is suitable for container health checks.
 
 Exit code: `0` when there is no error (warnings allowed), `1` when an error is
 present.
@@ -576,7 +577,10 @@ stdout contains one JSON object; key fields:
 `status` is one of `safe`, `likely_safe`, `not_safe`, `incomplete`, `error`.
 `issues` contains only non-`backed_up` files, with `path`, `size`, `kind`,
 `state`, `hash`, `ledger_state`, `ledger_event`, `nas_names`, and `detail`.
-JSON field names and status values are never translated.
+The example lists only key fields; the actual JSON also includes `card_id`,
+`identity_source`, `card_reliable`, `remote_checked`, `offline`,
+`strict_ignored`, `manifest`, `sidecars`, and `outbox_pending`. JSON field names
+and status values are never translated.
 
 ---
 
@@ -600,13 +604,13 @@ sudo "$(command -v nasphotosync)" system install-udev
 | `system install-timers` | Install and enable the daily reconcile and weekly audit timers |
 | `system uninstall-timers` | Stop, disable and remove the timers |
 
-Install options:
+Common options:
 
 | Option | Meaning |
 |---|---|
-| `--user USER` | Service run user; defaults to `SUDO_USER` |
-| `--executable PATH` | Absolute `nasphotosync` path; detected automatically by default |
-| `--dry-run` | Only show files and commands without writing |
+| `--user USER` | Service run user for `install-*`; defaults to `SUDO_USER` |
+| `--executable PATH` | Absolute `nasphotosync` path for `install-*` / `status`; detected automatically by default |
+| `--dry-run` | For `install-*` / `uninstall-*`, show files and commands without writing or removing |
 
 Behavior:
 

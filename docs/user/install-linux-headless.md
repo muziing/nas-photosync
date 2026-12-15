@@ -77,9 +77,12 @@ nasphotosync config init
 
 ```text
 ~/.config/nas-photosync/config.yaml
-~/.local/share/nas-photosync/ledger
+~/.local/share/nas-photosync/ledger        # 本地账本镜像
+~/.local/share/nas-photosync/outbox
 ~/.local/share/nas-photosync/cache.db
+~/.local/share/nas-photosync/manifest.db
 ~/.local/share/nas-photosync/logs/nasphotosync.log
+~/.cache/nas-photosync                     # 本地 staging 缓存
 ```
 
 如果使用 systemd 服务和定时器，它们会以安装时 `SUDO_USER` 对应的普通用户

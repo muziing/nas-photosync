@@ -153,7 +153,7 @@ nasphotosync verify-card --offline    # NAS 不可达时用本地缓存
 - 缓存文件先写入临时文件并落盘、校验，再原子改名，避免断电留下半成品；
 - 超过 `cache.max_size_gb` 时自动分批，并始终为系统保留
   `cache.min_free_gb` 的可用空间；空间不足时在复制前失败；
-- 只有本次上传全部成功且通过 `size`/`hash` 校验后，才按
+- 只有本次上传全部成功且通过配置的上传后校验后，才按
   `cache.cleanup_on_success` 清理缓存；失败、未校验或源卡变化时保留并记录原因；
 - 超过 `cache.retention_days` 的旧缓存会在下次同步启动时自动清理；
 - 上传超时按文件大小动态计算，日志会记录每个文件或批次的耗时与平均吞吐；
@@ -185,14 +185,14 @@ transfer:
 需要更强保证时可以改成 `hash`：
 
 ```yaml
-upload:
+transfer:
   verify:
     mode: hash
 ```
 
 `hash` 会在 NAS 上计算每个文件的 SHA-256，大视频会明显增加 NAS 的 I/O 和
 耗时。`sample` 对全部文件比较大小，再按比例做哈希，是两者之间的折中。
-详细取值见 [`configuration.md`](configuration.md) 第 6.3 节。
+详细取值见 [`configuration.md`](configuration.md) 第 6 节 `transfer`。
 
 ---
 
@@ -274,7 +274,7 @@ nasphotosync watch --no-eject
 最终文件；同名但内容不同时会生成带内容哈希后缀的新文件名。需要避免重复
 上传时，请错开两台机器的同步时间。
 
-多卡顺序队列属于下一阶段设计，当前不要依赖。
+当前版本未实现多卡队列，请不要依赖。
 
 ---
 

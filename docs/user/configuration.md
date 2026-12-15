@@ -105,7 +105,8 @@ photos:
 - 检测到旧版顶层键（`nas`、`photos`、`ledger`、`storage`、`database`、
   `performance`、`upload` 等）时，会在内存中迁移并记录 warning；
 - 迁移只发生在内存；需要写回时执行 `nasphotosync config migrate --write`；
-- 非法值按字段策略回退默认值并记录 warning；
+- 多数非法值会回退默认值并记录 warning；`watch` 参数非法会报错退出，
+  `hooks.commands` 中任意字段非法的条目会被整条禁用并记录 warning；
 - 修改配置后下一次运行即生效，不需要重新安装。
 
 ### 3.1 v1 → v2 迁移表
@@ -143,8 +144,8 @@ photos:
 
 | 字段 | 默认值 | 说明 |
 |---|---|---|
-| `local.photos_dir` | `""` | 本地/容器内照片目录 |
-| `local.ledger_dir` | `""` | 本地/容器内账本目录 |
+| `destination.local.photos_dir` | `""` | 本地/容器内照片目录 |
+| `destination.local.ledger_dir` | `""` | 本地/容器内账本目录 |
 
 `backend: local` 时优先使用这两个目录；为空时回退到 `photos_root` /
 `ledger_root`。建议显式填写，避免容器路径与 NAS 逻辑路径混淆。
@@ -153,13 +154,13 @@ photos:
 
 | 字段 | 默认值 | 说明 |
 |---|---|---|
-| `sftp.host` | `YOUR_NAS_HOST` | NAS 主机名或 IP |
-| `sftp.port` | `22` | SSH 端口 |
-| `sftp.username` | `YOUR_NAS_USER` | SSH 用户名 |
-| `sftp.key_path` | `~/.ssh/id_ed25519` | 私钥路径 |
-| `sftp.known_hosts` | `~/.ssh/known_hosts` | 主机密钥文件 |
-| `sftp.strict_host_key_checking` | `true` | 保持开启 |
-| `sftp.batch_mode` | `true` | 禁止交互式密码提示 |
+| `destination.sftp.host` | `YOUR_NAS_HOST` | NAS 主机名或 IP |
+| `destination.sftp.port` | `22` | SSH 端口 |
+| `destination.sftp.username` | `YOUR_NAS_USER` | SSH 用户名 |
+| `destination.sftp.key_path` | `~/.ssh/id_ed25519` | 私钥路径 |
+| `destination.sftp.known_hosts` | `~/.ssh/known_hosts` | 主机密钥文件 |
+| `destination.sftp.strict_host_key_checking` | `true` | 保持开启 |
+| `destination.sftp.batch_mode` | `true` | 禁止交互式密码提示 |
 
 ### 4.3 预留后端
 
@@ -176,7 +177,7 @@ photos:
 | `source.mount_point` | `""` | 显式挂载点；空表示自动发现 |
 | `source.scan_roots` | `[]` | 额外扫描根目录，例如 `["/cards"]` |
 | `source.discovery` | `auto` | `auto` / `lsblk` / `fs` |
-| `source.policy` | `balanced` | `strict` / `balanced` / `manual` |
+| `source.policy` | `balanced` | 预留字段；当前由命令入口决定实际策略（见下方说明） |
 | `source.eject` | `auto` | `auto` / `always` / `never` |
 | `source.card_id` | `auto` | `auto` / `off` |
 
@@ -188,6 +189,11 @@ photos:
 
 `source.scan_roots` 与 `source.discovery` 用于容器/NAS 场景；`source.watch.loop`
 启用后，`watch` 会在每次同步后等待卡片移除并继续等待下一张卡。
+
+> `source.policy` 当前是预留字段，实际识别策略由命令入口决定：udev 使用
+> `strict`，`watch` 自动枚举使用 `balanced`，显式 `--mount-point` 使用
+> `manual`，`sync` 无设备时使用 `strict`、显式设备使用 `balanced`。详见
+> [`supported-cards.md`](supported-cards.md)。
 
 `source.eject`：容器、NAS 本机和网络共享场景建议设为 `never`。
 
@@ -206,12 +212,12 @@ photos:
 
 | 字段 | 默认值 | 说明 |
 |---|---|---|
-| `watch.poll_interval_sec` | `1.0` | 轮询间隔 |
-| `watch.settle_sec` | `2.0` | 识别到卡后的稳定等待 |
-| `watch.timeout_sec` | `0` | 等待超时；`0` 表示无限 |
-| `watch.loop` | `false` | 是否常驻循环（容器推荐 `true`） |
-| `watch.loop_interval_sec` | `10.0` | 循环空闲间隔 |
-| `watch.removed_settle_sec` | `5.0` | 卡移除确认时间 |
+| `source.watch.poll_interval_sec` | `1.0` | 轮询间隔 |
+| `source.watch.settle_sec` | `2.0` | 识别到卡后的稳定等待 |
+| `source.watch.timeout_sec` | `0` | 等待超时；`0` 表示无限 |
+| `source.watch.loop` | `false` | 是否常驻循环（容器推荐 `true`） |
+| `source.watch.loop_interval_sec` | `10.0` | 循环空闲间隔 |
+| `source.watch.removed_settle_sec` | `5.0` | 卡移除确认时间 |
 
 ---
 
@@ -220,7 +226,7 @@ photos:
 | 字段 | 默认值 | 说明 |
 |---|---|---|
 | `transfer.strategy` | `auto` | `auto` / `stage` / `direct` |
-| `transfer.verify.mode` | `size` | `off` / `size` / `hash` / `sample` / `auto` |
+| `transfer.verify.mode` | `size` | `off` / `size` / `hash` / `sample` |
 | `transfer.verify.sample_percent` | `10` | `sample` 模式的哈希百分比 |
 | `transfer.timeout.mode` | `auto` | `auto` / `fixed` |
 | `transfer.timeout.base_sec` | `300` | 基础预算或固定超时 |
@@ -230,11 +236,15 @@ photos:
 | `transfer.remote_fsync` | `auto` | `auto` / `off` |
 | `transfer.require_atomic_rename` | `true` | 要求目标端原子不覆盖放置 |
 
+> 配置解析器兼容 `transfer.verify.mode: auto`，但当前上传引擎会把 `auto`
+> 按 `off` 处理，不建议使用；需要校验时请明确写 `size`、`hash` 或 `sample`。
+
 说明：
 
 - `strategy: stage`：先复制到本地 SSD 缓存，再上传；
 - `strategy: direct`：在卡上计算哈希后直接上传；
-- `strategy: auto`：当前等同于 `stage`，后续会按后端能力选择；
+- `strategy: auto`：当前等同于 `stage`；单个候选文件超过本地缓存有效上限时，
+  本次运行会自动切换为直传；
 - `verify.mode: hash` 需要目标端支持 SHA-256；本地/SFTP 支持；
 - `verify.mode: size` 只能发现截断或空文件；
 - `require_atomic_rename: true` 时，目标端不支持原子不覆盖会拒绝运行，
@@ -331,7 +341,7 @@ HEIF/HEIC/HIF 始终作为照片处理，不受该开关影响。视频专用目
 
 | 字段 | 默认值 | 说明 |
 |---|---|---|
-| `audit.hash_mode` | `auto` | `auto` / `remote` / `download` / `off` |
+| `audit.hash_mode` | `auto` | 预留字段；当前 `audit --hash` 固定按目标端能力执行，修改不生效 |
 | `audit.nice` | `19` | 远端哈希的 nice 值 |
 | `audit.ionice_class` | `3` | 远端哈希的 ionice 等级 |
 

@@ -188,6 +188,7 @@ docker run -d \
   -v /volume1/Photos:/photos \
   -v /volume1/.nas-photosync/ledger:/ledger \
   -v /volumeUSB1:/cards:ro \
+  -v /run/udev:/run/udev:ro \
   ghcr.io/muziing/nas-photosync:latest
 ```
 
@@ -311,8 +312,11 @@ the container unhealthy.
 | `ghcr.io` is unreachable | `--build-arg UV_IMAGE=ghcr.m.daocloud.io/astral-sh/uv:0.13.14`, or use a daemon proxy |
 | Container unhealthy | inspect `doctor --offline --json` checks |
 
-See [`configuration.md`](configuration.md) and
-[`ledger-and-recovery.md`](ledger-and-recovery.md).
+## Next steps
+
+- Configuration fields: [`configuration.md`](configuration.md)
+- Read-only diagnostics inside the container: `nasphotosync inspect`
+- Ledger semantics: [`ledger-and-recovery.md`](ledger-and-recovery.md)
 
 ---
 

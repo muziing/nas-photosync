@@ -106,12 +106,15 @@ preparation steps.
 
 ```bash
 nasphotosync --version
-nasphotosync config init
+nasphotosync config init                         # default SSH/SFTP template
+nasphotosync config init --profile client-local  # local directory or mounted share
+nasphotosync config init --profile nas-docker    # NAS container template
 nasphotosync doctor
 ```
 
-Follow the platform guide and [`configuration.md`](configuration.md) for the
-first configuration. Usually you only need to fill in:
+Choose the template you need (an existing file is only overwritten with
+`--force`). Follow the platform guide and [`configuration.md`](configuration.md)
+for the first configuration. Usually you only need to fill in:
 
 - the NAS address or local mount path;
 - username and SSH private key (for `backend: sftp`);
@@ -254,8 +257,9 @@ imply future support:
 
 ## Next steps
 
-1. **First time**: read [`install-nas.md`](install-nas.md), then open your
-   platform guide from the table above;
+1. **First time**: for SSH/SFTP read [`install-nas.md`](install-nas.md), then
+   open your platform guide from the table above; Docker or `backend: local`
+   users can go straight to their guide;
 2. **Already installed**: go straight to [`daily-use.md`](daily-use.md) and
    [`configuration.md`](configuration.md);
 3. **Verify a card before formatting**: see `verify-card` in

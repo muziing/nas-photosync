@@ -180,10 +180,11 @@ feedback:
 
 命令每次匹配时都会在 stdin 收到一个 UTF-8 JSON 对象，并带有
 `NASPHOTOSYNC_EVENT`、`NASPHOTOSYNC_STATUS`、`NASPHOTOSYNC_EXIT_CODE`、
-`NASPHOTOSYNC_UPLOADED`、`NASPHOTOSYNC_FAILED`、`NASPHOTOSYNC_MOUNT_POINT`、
-`NASPHOTOSYNC_HOST_ID`、`NASPHOTOSYNC_VERSION` 等环境变量。JSON 还包含
-`dry_run`、`benign`、`verified`、`size_only`、`verification_mode`、`device`、
-`detail`、`time` 等字段；不包含逐文件路径、文件名或 GPS。
+`NASPHOTOSYNC_DRY_RUN`、`NASPHOTOSYNC_BENIGN`、`NASPHOTOSYNC_UPLOADED`、
+`NASPHOTOSYNC_FAILED`、`NASPHOTOSYNC_MOUNT_POINT`、`NASPHOTOSYNC_HOST_ID`、
+`NASPHOTOSYNC_VERSION` 环境变量。JSON 还包含 `verified`、`size_only`、
+`verification_mode`、`device`、`detail`、`host_id`、`version`、`time` 等字段；
+不包含逐文件路径、文件名或 GPS。
 
 ### 3.2 配置
 
