@@ -13,8 +13,8 @@
     - Windows 上完整 pytest 测试套件；
     - 可选 ruff / mypy 检查。
 
-    所有输出同时写入 <TestRoot>\logs\smoke-*.log，便于回填 Phase 8
-    会话日志。真实 SD 卡与 NAS 测试请按 docs\dev\test-plans\windows-test-plan.md 手工执行。
+    所有输出同时写入 <TestRoot>\logs\smoke-*.log，便于回填验收记录。
+    真实 SD 卡与 NAS 测试请按 docs\dev\test-plans\windows-test-plan.md 手工执行。
 
 .PARAMETER TestRoot
     测试数据根目录，默认 D:\NAS PhotoSync\nas-photosync-win-test。
@@ -23,10 +23,10 @@
     额外运行 ruff check、ruff format --check 与 mypy。
 
 .EXAMPLE
-    powershell -ExecutionPolicy Bypass -File scripts\windows\run-win-smoke.ps1
+    powershell -ExecutionPolicy Bypass -File devtools\windows\run-win-smoke.ps1
 
 .EXAMPLE
-    powershell -ExecutionPolicy Bypass -File scripts\windows\run-win-smoke.ps1 -IncludeLint
+    powershell -ExecutionPolicy Bypass -File devtools\windows\run-win-smoke.ps1 -IncludeLint
 #>
 [CmdletBinding()]
 param(
@@ -112,5 +112,5 @@ foreach ($Failure in $script:Failures) {
     Write-Host "  - $Failure" -ForegroundColor Red
 }
 Write-Host "完整日志: $script:LogPath"
-Write-Host '请把失败信息记录到 Phase 8 会话日志，不要直接修改测试绕过问题。'
+Write-Host '请把失败信息记录到验收记录，不要直接修改测试绕过问题。'
 exit 1

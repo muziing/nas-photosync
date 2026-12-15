@@ -45,7 +45,7 @@ jobs:
 
       - name: Check tag matches version
         if: startsWith(github.ref, 'refs/tags/v')
-        run: uv run python scripts/check-version.py --expect "${GITHUB_REF_NAME#v}"
+        run: uv run python devtools/check-version.py --expect "${GITHUB_REF_NAME#v}"
 
       - name: Run tests
         run: uv run pytest --no-cov -q
@@ -54,10 +54,10 @@ jobs:
         run: uv build
 
       - name: Check wheel contents
-        run: uv run python scripts/check-wheel.py dist/*.whl
+        run: uv run python devtools/check-wheel.py dist/*.whl
 
       - name: Check sdist contents
-        run: uv run python scripts/check-sdist.py dist/*.tar.gz
+        run: uv run python devtools/check-sdist.py dist/*.tar.gz
 
       - name: Twine check
         run: uvx twine check dist/*

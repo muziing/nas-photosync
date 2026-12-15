@@ -4,10 +4,11 @@
 
 用法::
 
-    python scripts/check-sdist.py dist/nas_photosync-*.tar.gz
+    python devtools/check-sdist.py dist/nas_photosync-*.tar.gz
 
-只做静态 tar 检查：确认 sdist 带有源码审查、脚本、文档、测试和 Docker 示例
-所需内容，并且不包含个人笔记、过程文档、缓存、覆盖率或数据库文件。
+只做静态 tar 检查：确认 sdist 带有源码审查、面向用户的脚本、文档、测试和
+Docker 示例所需内容，并且不包含开发工具脚本、个人笔记、过程文档、缓存、
+覆盖率或数据库文件。
 """
 
 from __future__ import annotations
@@ -34,7 +35,14 @@ REQUIRED_FILES = (
     "SECURITY.md",
     "CONTRIBUTING.md",
     "docs/README.md",
+    "scripts/README.md",
+    "scripts/diagnose-udev.sh",
+    "scripts/export-image.sh",
     "scripts/install-udev.sh",
+    "scripts/nas-photosync-watch.sh",
+    "scripts/nas-photosync-watch.cmd",
+    "scripts/i18n/en.sh",
+    "scripts/i18n/zh-Hans.sh",
     "tests/conftest.py",
     "docker/compose.example.yaml",
     "src/nas_photosync/py.typed",
@@ -46,6 +54,7 @@ FORBIDDEN_PREFIXES = (
     ".local-notes",
     "docs/dev/archive",
     "docs/dev/progress.md",
+    "devtools",
     ".venv",
     ".pytest_cache",
     ".mypy_cache",

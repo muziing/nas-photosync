@@ -56,7 +56,8 @@ build-backend = "uv_build"
 
 [tool.uv.build-backend]
 # wheel 只包含 src/nas_photosync 下的运行数据；sdist 额外带上源码审查、
-# 系统脚本、测试与容器示例所需的仓库内容。
+# 面向用户的系统脚本、测试与容器示例所需的仓库内容。
+# devtools/ 是本地开发/验证工具，不进入对外分发的 sdist。
 source-include = [
     "CHANGELOG.md",
     "CONTRIBUTING.md",
@@ -73,6 +74,7 @@ source-exclude = [
     ".local-notes/**",
     "docs/dev/archive/**",
     "docs/dev/progress.md",
+    "devtools/**",
     ".mypy_cache/**",
     ".pytest_cache/**",
     ".ruff_cache/**",

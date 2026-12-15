@@ -1,0 +1,40 @@
+# 用户脚本目录说明
+
+本目录存放随 sdist 分发的面向用户的脚本、udev/systemd 模板和公共库，
+不包含开发或发布验证工具。`devtools/` 是仓库根目录下的开发者工具目录，
+不随 sdist、wheel 或容器镜像分发。
+
+---
+
+## 1. 脚本清单
+
+| 文件 | 作用 |
+|---|---|
+| `install-udev.sh` | 从源码目录安装 udev 规则与 systemd 触发服务 |
+| `uninstall-udev.sh` | 移除 udev 规则与触发服务，不删除数据 |
+| `diagnose-udev.sh` | 静态检查 udev/systemd 安装状态，或 `--monitor` 监控设备事件 |
+| `install-timers.sh` | 安装每日 reconcile / 每周 audit 的 systemd timer |
+| `uninstall-timers.sh` | 移除维护 timer 与单元，不删除账本或照片 |
+| `nas-photosync-watch.sh` | Linux 源码目录中的 `watch` 启动脚本 |
+| `nas-photosync-watch.cmd` | Windows 源码目录中的 `watch` 启动脚本 |
+| `export-image.sh` | 将本地 Docker 镜像导出为离线可导入的 `.tar.gz` |
+| `99-nas-photosync.rules` | udev 规则模板 |
+| `nas-photosync-*.service`、`*.timer` | systemd 服务与定时器模板 |
+| `_i18n.sh`、`i18n/*.sh` | 用户脚本公共语言检测与中英文消息目录 |
+| `_install-common.sh` | 安装脚本公共 root 检查、用户解析与单元渲染函数 |
+
+用户已经通过 PyPI 安装时，优先使用 `nasphotosync system install-udev` /
+`install-timers`；本目录的安装脚本只为源码运行和兼容旧流程保留。
+用户脚本文案必须同时更新 `i18n/en.sh` 与 `i18n/zh-Hans.sh`。
+
+---
+
+## 2. 分发与校验约定
+
+- `pyproject.toml` 的 `source-include` 包含 `scripts/**`，并对
+  `devtools/**` 做 `source-exclude`；
+- 因此 sdist 只包含面向用户的脚本，wheel 不包含任何 `scripts/` 或
+  `devtools/` 文件；
+- `devtools/check-sdist.py` 会检查必需用户脚本存在并拒绝 `devtools/` 内容；
+- 不含专用硬件和真实 NAS 的脚本检查由
+  `tests/integration/test_scripts.py` 覆盖。

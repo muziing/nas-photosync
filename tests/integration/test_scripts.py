@@ -1,8 +1,9 @@
 """
 脚本与部署单元检查
 
-本文件覆盖 ``scripts/`` 下的部署脚本、systemd/udev 单元和 Windows 验收
-工具，尽量把原先只能手工执行的基础检查纳入 pytest：
+本文件覆盖 ``scripts/`` 下的用户部署脚本、systemd/udev 单元，以及
+``devtools/`` 下的开发/验收工具，尽量把原先只能手工执行的基础检查纳入
+pytest：
 
 - shell 语法与 shellcheck；
 - systemd 单元按当前环境渲染后的语法、ExecStart 路径和 timer 日历；
@@ -11,6 +12,7 @@
 - 安装/卸载脚本在 mount namespace 中的冒烟流程；
 - PowerShell 语法（仅在安装了 pwsh 时执行）。
 
+``devtools/`` 不随 sdist 分发；从 sdist 运行测试时相关用例自动跳过。
 真实相机卡、真实 NAS 和 Windows 实机验收仍按
 ``docs/dev/test-plans/windows-test-plan.md`` 与
 ``docs/dev/development.md`` 手工执行。
@@ -35,14 +37,23 @@ from nas_photosync.app.config import Config
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS_DIR = PROJECT_ROOT / "scripts"
+DEV_SCRIPTS_DIR = PROJECT_ROOT / "devtools"
+WINDOWS_DEV_DIR = DEV_SCRIPTS_DIR / "windows"
+DEV_SCRIPTS_AVAILABLE = DEV_SCRIPTS_DIR.is_dir()
 
 SHELL_SCRIPTS = sorted(SCRIPTS_DIR.glob("*.sh")) + sorted(
     (SCRIPTS_DIR / "i18n").glob("*.sh")
 )
-PYTHON_SCRIPTS = sorted(SCRIPTS_DIR.glob("*.py"))
+PYTHON_SCRIPTS = sorted(DEV_SCRIPTS_DIR.glob("*.py"))
 UNIT_FILES = sorted(SCRIPTS_DIR.glob("*.service")) + sorted(SCRIPTS_DIR.glob("*.timer"))
 
-WINDOWS_TEMPLATE = SCRIPTS_DIR / "windows" / "config.win-e2e.example.yaml"
+WINDOWS_TEMPLATE = WINDOWS_DEV_DIR / "config.win-e2e.example.yaml"
+
+# 开发脚本不进入 sdist；从 sdist 运行测试时跳过仅依赖这些脚本的用例
+requires_dev_scripts = pytest.mark.skipif(
+    not DEV_SCRIPTS_AVAILABLE,
+    reason="开发脚本目录 devtools 不随 sdist 分发",
+)
 WINDOWS_TEMPLATE_PLACEHOLDERS = {
     "__KEY_PATH__",
     "__KNOWN_HOSTS__",
@@ -136,15 +147,17 @@ def test_shellcheck() -> None:
     assert result.returncode == 0, result.stdout + result.stderr
 
 
+@requires_dev_scripts
 @pytest.mark.parametrize("script", PYTHON_SCRIPTS, ids=lambda path: path.name)
 def test_python_script_compiles(script: Path) -> None:
-    """scripts 下的 Python 文件必须能被 compile 解析。"""
+    """devtools 下的 Python 文件必须能被 compile 解析。"""
     compile(script.read_text(encoding="utf-8"), str(script), "exec")
 
 
+@requires_dev_scripts
 def test_check_docstrings_script(tmp_path: Path) -> None:
     """docstring 检查器必须通过当前源码，并能发现缺失 docstring。"""
-    script = SCRIPTS_DIR / "check-docstrings.py"
+    script = DEV_SCRIPTS_DIR / "check-docstrings.py"
     result = _run([sys.executable, str(script)], cwd=PROJECT_ROOT)
     assert result.returncode == 0, result.stdout + result.stderr
 
@@ -159,22 +172,25 @@ def test_check_docstrings_script(tmp_path: Path) -> None:
     assert "<module>" in result.stdout
 
 
+@requires_dev_scripts
 def test_check_sdist_script_detects_forbidden_content(tmp_path: Path) -> None:
-    """sdist 检查器必须拒绝意外打入的个人笔记与过程文档。"""
+    """sdist 检查器必须拒绝个人笔记、过程文档和开发脚本。"""
     archive = tmp_path / "nas_photosync-0.0.0.tar.gz"
     files = {
         "nas_photosync-0.0.0/PKG-INFO": "Name: nas-photosync\n",
         "nas_photosync-0.0.0/docs/dev/archive/local-notes.md": "private\n",
+        "nas_photosync-0.0.0/devtools/check-version.py": "# dev tool\n",
     }
     with tarfile.open(archive, "w:gz") as handle:
         for name, content in files.items():
             path = tmp_path / "payload"
             path.write_text(content, encoding="utf-8")
             handle.add(path, arcname=name)
-    script = SCRIPTS_DIR / "check-sdist.py"
+    script = DEV_SCRIPTS_DIR / "check-sdist.py"
     result = _run([sys.executable, str(script), str(archive)], cwd=PROJECT_ROOT)
     assert result.returncode == 1
     assert "forbidden sdist content: docs/dev/archive/local-notes.md" in result.stderr
+    assert "forbidden sdist content: devtools/check-version.py" in result.stderr
 
 
 def test_systemd_units_verify(tmp_path: Path) -> None:
@@ -259,6 +275,7 @@ def test_udev_rules_trigger_service() -> None:
     assert text.count(trigger) == 5
 
 
+@requires_dev_scripts
 def test_windows_config_template(tmp_path: Path) -> None:
     """Windows 测试配置模板的占位符和字段必须能被项目 Config 解析。"""
     text = WINDOWS_TEMPLATE.read_text(encoding="utf-8")
@@ -307,13 +324,14 @@ def test_windows_config_template(tmp_path: Path) -> None:
     assert config.performance["use_local_cache"] is True
 
 
+@requires_dev_scripts
 def test_windows_scripts_encoding() -> None:
     """Windows 脚本编码必须符合 PowerShell 5.1 和 cmd 的要求。"""
     cmd_script = (SCRIPTS_DIR / "nas-photosync-watch.cmd").read_bytes()
     assert cmd_script.startswith(b"@echo off")
     assert b"\r\n" in cmd_script
 
-    for script in sorted((SCRIPTS_DIR / "windows").glob("*.ps1")):
+    for script in sorted(WINDOWS_DEV_DIR.glob("*.ps1")):
         content = script.read_bytes()
         assert content.startswith(b"\xef\xbb\xbf"), (
             f"{script.name} 需要 UTF-8 BOM，否则 PowerShell 5.1 会把中文当作 ANSI"
@@ -487,13 +505,14 @@ def test_install_uninstall_smoke() -> None:
     )
 
 
+@requires_dev_scripts
 def test_powershell_syntax() -> None:
     """安装了 PowerShell 时，用 Parser 检查两个 ps1 文件。"""
     powershell = shutil.which("pwsh") or shutil.which("powershell")
     if powershell is None:
         pytest.skip("未找到 pwsh/powershell")
 
-    for script in sorted((SCRIPTS_DIR / "windows").glob("*.ps1")):
+    for script in sorted(WINDOWS_DEV_DIR.glob("*.ps1")):
         command = (
             "$errors = $null; "
             "[void][System.Management.Automation.Language.Parser]::ParseFile("

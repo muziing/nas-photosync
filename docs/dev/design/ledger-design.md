@@ -865,17 +865,12 @@ ExecStart=/path/to/nas-photosync/.venv/bin/python -m nas_photosync sync %i
 
 ### 13.2 端到端测试
 
-`scripts/e2e-test.sh` 使用：
+自动化端到端流程由 `tests/integration/test_watch_flow.py` 覆盖：使用临时目录
+模拟 SD 卡和本地模拟 NAS，测试首次上传、删除后不重传、`reconcile`、`restore`
+后重传、`ignore` 后不上传，以及锁和退出码行为，不读取生产配置或访问真实 NAS。
 
-- 临时配置、临时数据库、临时本地账本；
-- NAS 上的隔离测试目录 `/volume1/.nas-photosync/e2e-test`，可用
-  `NAS_PHOTOSYNC_E2E_REMOTE_ROOT` 覆盖；
-- 模拟 SD 卡目录（不触碰生产照片）。
-
-脚本必须以普通登录用户运行，不要使用 `sudo`；它会读取
-`~/.config/nas-photosync/config.yaml` 中的 NAS 连接信息和 `known_hosts`。
-
-测试流程包括首次上传、删除后不重传、`reconcile`、`restore` 后重传、`ignore` 后不上传，并在结束时清理。
+真实 NAS 与真实读卡器上的验收仍按第 13.3 节和手工验收记录执行；不再维护
+依赖生产配置的手工 `scripts/e2e-test.sh`。
 
 ### 13.3 真实环境验证
 

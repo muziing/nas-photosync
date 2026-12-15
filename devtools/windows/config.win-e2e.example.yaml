@@ -1,6 +1,6 @@
 # NAS PhotoSync Windows 实机验收配置模板
 #
-# 本文件由 scripts/windows/setup-win-e2e.ps1 读取并替换占位符，
+# 本文件由 devtools/windows/setup-win-e2e.ps1 读取并替换占位符，
 # 生成正式的测试配置。不要直接用于生产环境。
 #
 # 所有远程路径都指向 NAS 上的隔离测试目录，避免影响生产照片和账本。

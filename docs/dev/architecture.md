@@ -394,5 +394,5 @@ uv run mypy src
 uv build
 ```
 
-当前覆盖率门禁为总体 99%，并由 `scripts/check-coverage.py` 分别检查行/分支
+当前覆盖率门禁为总体 99%，并由 `devtools/check-coverage.py` 分别检查行/分支
 覆盖率（均 99%）；实际覆盖率以本地或 CI 输出为准。

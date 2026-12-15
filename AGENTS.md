@@ -105,7 +105,7 @@ uv run ruff format --check .
 uv run ruff format .                # 自动格式化
 
 # 覆盖率门禁（先跑 pytest 生成 .coverage）
-uv run python scripts/check-coverage.py
+uv run python devtools/check-coverage.py
 
 # 全部 pre-commit 检查
 uv run pre-commit run --all-files
@@ -153,6 +153,9 @@ cli       → app, core
 
 硬约束：
 
+- 面向用户的脚本放 `scripts/` 并随 sdist 分发（清单见 `scripts/README.md`）；
+  开发、CI、发布校验脚本统一放项目根目录的 `devtools/`，不随 sdist 分发
+  （清单见 `devtools/README.md`）；
 - `core/` 不导入任何 `nas_photosync.*`；
 - `sync/` 不导入 `app/`；
 - `cli/` 只依赖 `app/` 和 `core/`，不直接依赖 `source/`、`ledger/`、
@@ -182,9 +185,9 @@ cli       → app, core
 uv run ruff check .
 uv run ruff format --check .
 uv run mypy src
-uv run python scripts/check-docstrings.py
+uv run python devtools/check-docstrings.py
 uv run pytest
-uv run python scripts/check-coverage.py
+uv run python devtools/check-coverage.py
 uv run pre-commit run --all-files
 ```
 
@@ -199,7 +202,7 @@ uv run pre-commit run --all-files
 - 总体行覆盖率 ≥ 99%；
 - 分支覆盖率 ≥ 99%；
 - `pyproject.toml` 中 `fail_under = 99`；
-- `scripts/check-coverage.py` 分别检查行/分支。
+- `devtools/check-coverage.py` 分别检查行/分支。
 
 不要用无意义测试堆覆盖率；未覆盖分支要么补真实用例，要么在设计中说明原因。
 
@@ -227,11 +230,11 @@ uv run pre-commit run --all-files
   `__enter__/__exit__` 等 dunder 和内部嵌套函数；
 - docstring 说明功能、参数、返回值、异常和复杂边界；
 - 复杂逻辑必须有中文行内注释，解释「为什么」而不是重复代码；
-- 覆盖率由 `scripts/check-docstrings.py` 按 AST 强制检查，当前为 100%；
+- 覆盖率由 `devtools/check-docstrings.py` 按 AST 强制检查，当前为 100%；
 - 修改 `src/nas_photosync/` 后必须运行：
 
   ```bash
-  uv run python scripts/check-docstrings.py
+  uv run python devtools/check-docstrings.py
   ```
 
 ### 5.5 日志、错误与反馈
@@ -328,9 +331,9 @@ uv run pytest tests/integration/test_scripts.py -q
 - 先读 [`docs/dev/design/pypi-distribution-design.md`](docs/dev/design/pypi-distribution-design.md)
   与 [`docs/dev/release.md`](docs/dev/release.md)；
 - 版本号同时改 `pyproject.toml` 与 `src/nas_photosync/core/version.py`，
-  然后运行 `uv run python scripts/check-version.py`；
+  然后运行 `uv run python devtools/check-version.py`；
 - 修改 wheel 内容、模板或 metadata 后运行 `uv build`、
-  `uv run python scripts/check-wheel.py dist/*.whl` 和 `uvx twine check dist/*`；
+  `uv run python devtools/check-wheel.py dist/*.whl` 和 `uvx twine check dist/*`；
 - 发布、打 tag、push 都需要用户当次明确授权；默认只提交到本地分支。
 
 ### 7.7 修改容器镜像或 Docker 部署
@@ -439,7 +442,7 @@ refactor: 收敛配置解析与运行时装配
 
 - [ ] 功能/修复符合现有设计和分层；
 - [ ] 新增/修改代码有类型注解和中文 docstring；
-- [ ] `scripts/check-docstrings.py` 通过（模块/类/函数 100%）；
+- [ ] `devtools/check-docstrings.py` 通过（模块/类/函数 100%）；
 - [ ] 定向测试和全量测试通过；
 - [ ] 行/分支覆盖率均 ≥ 99%；
 - [ ] ruff check / ruff format --check / mypy src 通过；

@@ -125,7 +125,7 @@
 - 采用 `MAJOR.MINOR.PATCH`，0.x 阶段 MINOR 允许包含行为变化；
 - 唯一事实来源仍是 `pyproject.toml` 的 `version`；
 - `src/nas_photosync/core/version.py::__version__` 必须与之一致，由测试和
-  `scripts/check-version.py` 双重检查；`__init__.py` 只做 re-export；
+  `devtools/check-version.py` 双重检查；`__init__.py` 只做 re-export；
 - Git tag 固定为 `v<version>`，发布 workflow 校验 tag 与版本一致；
 - 首个 PyPI 版本定为 `0.5.1`：包含 Python 3.12 支持、打包完善、
   `system` 命令，足以区别于仅源码可用的 0.4.0。
@@ -143,10 +143,13 @@
 
 - 包含 `pyproject.toml`、`uv.lock`、`README.md`、`README.en.md`、
   `LICENSE`、`CHANGELOG.md`、`SECURITY.md`、`CONTRIBUTING.md`；
-- 包含 `src/**`、`tests/**`、`scripts/**`、`docker/**`、`docs/**`；
-- 排除缓存、构建产物、个人笔记、覆盖率与数据库。
+- 包含 `src/**`、`tests/**`、面向用户的 `scripts/**`、`docker/**`、`docs/**`；
+- 排除项目根目录 `devtools/**`（本地开发/CI/发布验证脚本，不对外分发）；
+- 排除缓存、构建产物、个人笔记、过程文档、覆盖率与数据库。
 
-实现方式：`[tool.uv.build-backend] source-include` + 默认排除。
+实现方式：`[tool.uv.build-backend] source-include` + `source-exclude` +
+默认排除；`devtools/check-sdist.py` 在 CI 与发布前校验必需用户脚本存在
+且 `devtools/` 不得进入 sdist。
 
 ### 3.5 发布通道
 
@@ -273,7 +276,8 @@ PyPI 用户没有仓库目录，现有 `scripts/install-udev.sh` 依赖
 - [x] `twine check` 通过；
 - [x] wheel 含 `locales/zh-Hans.json`、`py.typed`、6 个 udev/systemd 模板；
 - [x] wheel 不含 `tests/`、`docs/`、`scripts/`、缓存或数据库；
-- [x] sdist 含 `docs/`、`scripts/`、`tests/`、`docker/`，且能独立构建；
+- [x] sdist 含 `docs/`、面向用户的 `scripts/`、`tests/`、`docker/`，不含
+  `devtools/`，且能独立构建；
 - [x] 从 sdist 构建的 wheel 与直接构建的 wheel 文件集合一致。
 
 ### 5.2 安装

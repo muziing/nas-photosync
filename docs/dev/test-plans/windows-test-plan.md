@@ -21,8 +21,8 @@
 > 目标：在不影响生产照片和账本的前提下，完成 `nasphotosync watch` 的 Windows
 > 实机回归，并把结果记录到本文第 8 节和
 > [`watch-mode-design.md`](../design/watch-mode-design.md) 第 14.2.1 节。
-> 相关模板：`scripts/windows/config.win-e2e.example.yaml`、
-> `scripts/windows/setup-win-e2e.ps1`、`scripts/windows/run-win-smoke.ps1`。
+> 相关模板：`devtools/windows/config.win-e2e.example.yaml`、
+> `devtools/windows/setup-win-e2e.ps1`、`devtools/windows/run-win-smoke.ps1`。
 
 ---
 
@@ -97,7 +97,7 @@
 |---|---|---|---|---|
 | R-33 | `uv run pytest` | 无 POSIX 导入错误，Windows 专属分支执行 | §5 | [x] 通过（12-11）：778 passed，2 skipped；ruff/mypy 通过（修复 20 项 Windows 测试适配问题） |
 | R-34 | 启动脚本 | `scripts\nas-photosync-watch.cmd` 参数透传正常 | §5 | [x] 通过（12-11）：`--help` 正常透传，退出 0 |
-| R-35 | 测试配置模板 | `scripts/windows/config.win-e2e.example.yaml` 的 `sound`/`notifications` 生效 | §3 | [x] 通过（12-11）：配置被解析并驱动声音/通知行为 |
+| R-35 | 测试配置模板 | `devtools/windows/config.win-e2e.example.yaml` 的 `sound`/`notifications` 生效 | §3 | [x] 通过（12-11）：配置被解析并驱动声音/通知行为 |
 | R-36 | 日志干净 | 无 `Traceback`、`fcntl`、`os.uname`、`findmnt`、`udisksctl`、`sudo`、`beep` 相关错误 | §6.13 | [x] 通过（12-11）：全量日志扫描 0 命中 |
 
 > 说明：Windows 不设计 udev 自动触发、自动卸载、MTP/PTP、开机自启；
@@ -168,7 +168,7 @@ Get-Content D:\NAS PhotoSync\NAS PhotoSync-20261211-da1a09e.sha256
 
 ```powershell
 cd D:\NAS PhotoSync\NAS PhotoSync-win
-powershell -ExecutionPolicy Bypass -File scripts\windows\setup-win-e2e.ps1 `
+powershell -ExecutionPolicy Bypass -File devtools\windows\setup-win-e2e.ps1 `
     -NasHost 192.168.1.10 `
     -NasPort 22 `
     -NasUser YOUR_NAS_USER
@@ -177,7 +177,7 @@ powershell -ExecutionPolicy Bypass -File scripts\windows\setup-win-e2e.ps1 `
 如需测试含空格路径：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\windows\setup-win-e2e.ps1 `
+powershell -ExecutionPolicy Bypass -File devtools\windows\setup-win-e2e.ps1 `
     -TestRoot "D:\NAS PhotoSync\NAS PhotoSync Win Test" `
     -NasHost 192.168.1.10 `
     -NasPort 22 `
@@ -239,7 +239,7 @@ ssh-keygen -F "YOUR_NAS_HOST" -f C:\Users\YOUR_USER\.ssh\known_hosts
 
 ```powershell
 cd D:\NAS PhotoSync\NAS PhotoSync-win
-powershell -ExecutionPolicy Bypass -File scripts\windows\run-win-smoke.ps1
+powershell -ExecutionPolicy Bypass -File devtools\windows\run-win-smoke.ps1
 ```
 
 该脚本会执行：
@@ -254,7 +254,7 @@ powershell -ExecutionPolicy Bypass -File scripts\windows\run-win-smoke.ps1
 需要同时检查代码风格和类型时可加 `-IncludeLint`：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\windows\run-win-smoke.ps1 -IncludeLint
+powershell -ExecutionPolicy Bypass -File devtools\windows\run-win-smoke.ps1 -IncludeLint
 ```
 
 通过标准：
@@ -455,7 +455,7 @@ $LASTEXITCODE
 使用带空格测试根目录重新生成配置：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\windows\setup-win-e2e.ps1 `
+powershell -ExecutionPolicy Bypass -File devtools\windows\setup-win-e2e.ps1 `
     -TestRoot "D:\NAS PhotoSync\NAS PhotoSync Win Test" `
     -NasHost 192.168.1.10 `
     -NasPort 22 `

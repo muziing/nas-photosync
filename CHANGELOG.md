@@ -4,6 +4,21 @@
 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循
 `MAJOR.MINOR.PATCH`；0.x 阶段的 MINOR 版本可能包含行为调整。
 
+## [Unreleased]
+
+### 变更
+
+- 整理 `scripts/`：面向用户的安装、诊断、启动与镜像导出脚本及公共库保留在
+  `scripts/` 并随 sdist 分发；开发、CI、发布校验脚本和 Windows 验收工具统一
+  迁到项目根目录 `devtools/`，不进入 sdist；
+- 新增 `scripts/README.md` 与 `devtools/README.md` 分别登记用户脚本和开发
+  工具的用途与分发约定。
+
+### 修复
+
+- 移除已过时的 `scripts/e2e-test.sh`：它仍使用 v1 配置字段和旧版输出文案，
+  且会触及生产配置对应的目标路径；端到端流程由集成测试覆盖。
+
 ## [0.5.1] - 2026-12-15
 
 ### 修复
