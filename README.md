@@ -1,8 +1,11 @@
 # NAS PhotoSync
 
 [![CI](https://github.com/muziing/nas-photosync/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/muziing/nas-photosync/actions/workflows/ci.yml)
-[![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](https://github.com/muziing/nas-photosync/blob/master/LICENSE)
-![Python](https://img.shields.io/badge/python-3.12%2B-blue)
+[![PyPI](https://img.shields.io/pypi/v/nas-photosync?logo=pypi&logoColor=white)](https://pypi.org/project/nas-photosync/)
+[![Python](https://img.shields.io/pypi/pyversions/nas-photosync?logo=python&logoColor=white)](https://pypi.org/project/nas-photosync/)
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg?logo=gnu&logoColor=white)](https://github.com/muziing/nas-photosync/blob/master/LICENSE)
+[![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20Windows-2F6FEB?logo=linux&logoColor=white)](#平台与能力状态)
+[![Docs](https://img.shields.io/badge/Docs-%E4%B8%AD%E6%96%87%20%7C%20English-0A7EA4?logo=readthedocs&logoColor=white)](https://github.com/muziing/nas-photosync/blob/master/docs/user/README.md)
 
 [English](https://github.com/muziing/nas-photosync/blob/master/README.en.md) | **简体中文**
 
@@ -11,11 +14,14 @@
 > Windows 已实机验证。配置字段和命令行在稳定版前仍可能变化，发布与升级步骤见
 > [`docs/dev/release.md`](https://github.com/muziing/nas-photosync/blob/master/docs/dev/release.md)。
 
-相机 SD 卡照片与 DCIM 内视频自动同步到 NAS 的工具。
+**把相机 SD 卡里的照片和视频，安全、自动、不重复地同步到 NAS。**
 
-NAS PhotoSync 在相机卡插入后识别卡内容、筛选新媒体、上传到 NAS，并在 NAS 上维护
-一个只追加账本，避免重复上传。它不依赖特定读卡器型号，内置 SD 卡槽和任意
+NAS PhotoSync 在相机卡插入后识别卡内容、筛选新照片/视频、上传到 NAS，并在 NAS 上
+维护一个只追加账本，避免重复上传。它不依赖特定读卡器型号，内置 SD 卡槽和任意
 USB 读卡器都可以使用。
+
+> **第一次使用？** 从 [`docs/user/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/README.md)
+> 开始，按你的设备和场景选择安装文档即可。
 
 ---
 
@@ -34,8 +40,8 @@ USB 读卡器都可以使用。
 - **可重建缓存**：本地 SQLite 只是缓存，可随时从 NAS 账本重建
 - **任意读卡器**：不依赖 USB 读卡器型号；内置 SD 卡槽与 USB 读卡器均可
 - **本地缓存加速**：先把新照片复制到本地 SSD，再批量上传到 NAS
-- **安全上传**：临时文件 + 上传后校验 + 不覆盖改名，避免中断损坏、内容损坏和同名覆盖；
-  中断后可安全重试，不重复上传已完成照片
+- **安全上传**：临时文件 + 上传后校验 + 不覆盖改名，避免中断损坏、内容损坏和
+  同名覆盖；中断后可安全重试，不重复上传已完成照片
 - **可选按月分目录**：`photos.layout: monthly` 把新照片放入 `YYYY-MM` 目录，
   避免单个文件夹文件过多；旧平铺文件不自动迁移
 - **声音与通知**：桌面端播放提示音并发送系统通知；无桌面时回退蜂鸣器；
@@ -159,13 +165,16 @@ docker compose -f docker/compose.yaml up -d
 | Linux 无头：udev + 系统级挂载 | ✅ 已实机验证 |
 | Windows：`watch`、内置/USB 读卡器 | ✅ 已实机验证（2026-12-11；2026-12-15 补充 Python 3.12/3.13/3.14） |
 | Windows：Toast 不可用时气泡回退 | ✅ 已实机验证 |
+| NAS Docker（fnOS） | ✅ 已实机验证（2026-12-14） |
+| PyPI 发布 | ✅ 0.5.1 已发布（2026-12-15） |
 | 真实 RAW-only 卡 | ⏳ 待实机验证（混合 JPG+NEF 已通过） |
 | 纯 HEIF-only / 纯视频-only 卡 | ⏳ 待实机验证（合成样本已通过） |
 | 多张相机卡同时插入 | ⏳ 待实机验证 |
 | 多卡队列 | ❌ 当前版本未实现 |
 
 表中状态只描述当前版本的实际能力，不代表后续计划。各能力的验收记录见
-对应设计文档和 Windows 测试计划。
+对应设计文档和 Windows 测试计划；后续方向见
+[`docs/dev/roadmap.md`](https://github.com/muziing/nas-photosync/blob/master/docs/dev/roadmap.md)。
 
 ---
 
@@ -184,11 +193,11 @@ docker compose -f docker/compose.yaml up -d
 
 ## 文档导航
 
-### 用户文档
+### 📖 用户文档
 
 | 文档 | 内容 |
 |---|---|
-| [`docs/user/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/README.md) | 用户入口、场景选择、术语 |
+| [`docs/user/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/README.md) | 用户入口、场景选择、术语速查 |
 | [`docs/user/install-nas.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/install-nas.md) | NAS、SSH 密钥与 `known_hosts` |
 | [`docs/user/install-linux-desktop.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/install-linux-desktop.md) | Linux 桌面安装与使用 |
 | [`docs/user/install-linux-headless.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/install-linux-headless.md) | Linux 无头安装与使用 |
@@ -197,19 +206,22 @@ docker compose -f docker/compose.yaml up -d
 | [`docs/user/configuration.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/configuration.md) | 配置字段参考 |
 | [`docs/user/commands.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/commands.md) | 命令、参数与退出码 |
 | [`docs/user/daily-use.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/daily-use.md) | 日常使用、快速跳过、日志、卸载 |
-| [`docs/user/notifications.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/notifications.md) | 声音与桌面通知 |
+| [`docs/user/notifications.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/notifications.md) | 声音、桌面通知与无头推送 |
 | [`docs/user/ledger-and-recovery.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/ledger-and-recovery.md) | 账本、缓存、恢复、定时维护 |
 | [`docs/user/supported-cards.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/supported-cards.md) | 哪些卡会识别 / 会拒绝 |
 | [`docs/user/troubleshooting.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/troubleshooting.md) | 故障排查与 FAQ |
 
-### 开发文档
+### 🛠️ 开发文档
+
+开发文档目前仅提供中文。
 
 | 文档 | 内容 |
 |---|---|
 | [`docs/dev/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/dev/README.md) | 开发入口、阅读顺序、文档维护约定 |
 | [`docs/dev/development.md`](https://github.com/muziing/nas-photosync/blob/master/docs/dev/development.md) | 开发环境、代码结构、扩展、测试、构建 |
 | [`docs/dev/architecture.md`](https://github.com/muziing/nas-photosync/blob/master/docs/dev/architecture.md) | 包结构与依赖方向 |
-| [`docs/dev/design/`](https://github.com/muziing/nas-photosync/blob/master/docs/dev/design/) | 账本、快速跳过、卡识别、`watch`、通知设计 |
+| [`docs/dev/roadmap.md`](https://github.com/muziing/nas-photosync/blob/master/docs/dev/roadmap.md) | 当前进度、待完成事项与候选方向 |
+| [`docs/dev/design/`](https://github.com/muziing/nas-photosync/blob/master/docs/dev/design/) | 账本、快速跳过、卡识别、`watch`、通知、钩子设计 |
 | [`docs/dev/test-plans/windows-test-plan.md`](https://github.com/muziing/nas-photosync/blob/master/docs/dev/test-plans/windows-test-plan.md) | Windows 实机验收 |
 | [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md) | 全局文档索引与单一事实来源 |
 
@@ -225,5 +237,9 @@ docker compose -f docker/compose.yaml up -d
 
 ## 许可证
 
+[![GPLv3 Logo](https://www.gnu.org/graphics/gplv3-127x51.png)](https://www.gnu.org/licenses/gpl-3.0.html)
+
 本项目采用 **GNU General Public License v3.0 或更高版本**
-（GPL-3.0-or-later）发布。完整条款见 [`LICENSE`](https://github.com/muziing/nas-photosync/blob/master/LICENSE)。
+（GPL-3.0-or-later）发布。完整条款见
+[`LICENSE`](https://github.com/muziing/nas-photosync/blob/master/LICENSE)，许可证
+说明见 <https://www.gnu.org/licenses/gpl-3.0.html>。
