@@ -74,12 +74,15 @@ photos:
 
 ## 4. 时间来源
 
-月份必须使用照片的**本地拍摄时间**：
+月份必须使用媒体的**本地拍摄/创建时间**：
 
-1. EXIF `DateTimeOriginal`；
-2. 缺失时回退文件 mtime；
-3. 时区仍由现有 `TimezoneResolver` 解析；月度目录只取本地
-   `year/month`。
+1. JPG/RAW 的 EXIF `DateTimeOriginal`、HEIF 内嵌 EXIF、MP4/MOV/M4V 的
+   `mvhd` 容器时间（按配置时区转为本地 naive 时间）；
+2. 缺失或不可读时回退文件 mtime；
+3. 照片时区由 `TimezoneResolver` 解析（GPS/同日推断/默认时区），视频容器 UTC
+   时间按配置时区转为本地 naive 时间；月度目录只取本地 `year/month`。
+
+时间来源和格式范围见 [`media-support.md`](media-support.md)。
 
 不使用账本中的 UTC `taken_at`。例如
 `2026-01-01 00:30 +08:00` 必须进入 `2026-01`，而不是 UTC 对应的
@@ -105,11 +108,12 @@ photos:
 ## 6. 上传与冲突
 
 - 上传前创建最终文件所在月份目录；
-- 临时文件仍放在 `<destination.photos_root>/.temp`，文件名固定为最终 basename，
-  不跟随 monthly 子目录；
+- 临时文件仍放在 `<destination.photos_root>/.temp` 第一层，不跟随 monthly
+  子目录；文件名基于规范最终 basename（冲突改名不影响临时名），并在配置了
+  `host_id` 时加 `<host_id>-<run_id>-` 前缀隔离；
 - journal 同时记录最终相对路径和临时文件名，中断后可精确清理；
 - 最终名冲突规则不变：在同一月份目录内使用
-  `原名__<hash8>.ext`、`原名__<hash8>_2.ext`；
+  `YYYYMMDD_HHMMSS_mmm_原名__<hash8>.ext`、`..._<hash8>_2.ext` 等候选；
 - 冲突复用检查必须使用完整远端路径，不能只用相对名。
 
 ---
@@ -138,7 +142,8 @@ photos:
 ## 9. `--dry-run`
 
 - 只对候选新照片输出预览；
-- 读取 EXIF 时间，不计算整文件哈希、不访问 NAS；
+- 读取 EXIF/容器时间，不计算整文件哈希、不上传、不写清单；但仍会拉取账本并
+  检查目标可写以完成分类，因此不是完全离线；
 - 逐项日志输出 `source -> target`；
 - 超过 100 条截断，并输出剩余数量；
 - 最后输出目标目录汇总。

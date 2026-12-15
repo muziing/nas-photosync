@@ -37,7 +37,7 @@ core
   ↑
 platforms → core
 storage   → core
-target    → core, platforms        # local 复用 platforms/fs.py
+target    → core                   # local/sftp 各自实现文件原语
 media     → core
 source    → media
 ledger    → core, target, storage
@@ -69,14 +69,18 @@ cli       → app, core
 - `remote_shell`：是否支持远端 shell；
 - `case_sensitive` / `max_path_chars`。
 
-上传器按能力选择路径；能力缺失必须显式降级或失败，不能静默改变安全
-语义。例如：
+能力声明描述后端的真实契约；新增后端时必须如实声明，能力缺失必须显式降级
+或失败，不能静默改变安全语义。当前实现中：
 
-- `verify.mode: hash` 需要 `remote_hash`；
-- `require_atomic_rename: true` 时，后端不支持原子不覆盖会拒绝运行；
+- `verify-card` 消费 `case_sensitive` 做远端位置大小写匹配；
+- 当前两个已实现后端都声明完整能力集，上传引擎直接调用其上传、冲突放置、
+  校验与清理原语；
+- `transfer.require_atomic_rename` 目前只做到解析与校验，上传引擎尚未基于
+  `TargetCapabilities` 做运行时拒绝；新增缺少原子不覆盖能力的后端时需补上
+  这一步；
 - 非 SSH 后端的过期 `.temp` 清理使用目录 mtime，而不是 `find -mmin`。
 
-当前两个后端都声明了完整能力集，差异在实现而不是能力：
+当前两个后端的能力声明：
 
 | 能力 | `local` | `sftp` |
 |---|---|---|
@@ -109,8 +113,8 @@ UploadEngine
 
 - 复制到同文件系统的 `.temp`，`fsync` 后 `os.link` 到最终路径；
 - 目标已存在返回 `exists`，再由上传器按内容哈希决定复用或改名；
-- 不支持硬链接时返回 `error`，由 `require_atomic_rename` 决定是否允许
-  用户显式降级。
+- 不支持硬链接时返回 `error`，上传器按失败处理，不会退化为可能覆盖目标的
+  改名。
 
 `SFTP` 后端：
 
@@ -156,7 +160,7 @@ config.destination.backend
 |---|---|---|---|
 | Linux 桌面 | udev 或手动 `watch` | `sftp` 或 `local` | 卡由桌面自动挂载 |
 | Linux 无头 | udev + 系统级挂载 | `sftp` 或 `local` | 见 `install-linux-headless.md` |
-| Windows 桌面 | 手动 `watch` | `sftp` | 不自动卸载、不开机自启 |
+| Windows 桌面 | 手动 `watch` | `sftp`（或本地目录 `local`） | 不自动卸载、不开机自启 |
 | NAS 本机 | 手动或 systemd timer | `local` | 卡由 NAS 挂载 |
 | NAS 容器 | `watch --loop` | `local` | bind mount + 只读卡目录，不使用 privileged |
 
@@ -178,10 +182,11 @@ config.destination.backend
 
 - `tests/target/test_remote.py`：LocalBackend 文件、传输、清理与错误分支；
 - `tests/target/test_remote_ssh.py`：SSHConfig / SSHBackend 命令构造；
-- `tests/target/test_uploader*.py`：UploadEngine 校验、冲突、超时、journal；
+- `tests/target/test_uploader*.py`：UploadEngine 校验、冲突、超时、安全与 journal；
 - `tests/integration/test_local_backend.py`：local 后端端到端、不调用 SSH；
 - `tests/app/test_watch_loop.py`：常驻循环、信号、锁冲突；
-- `tests/cli/test_config_commands.py`：config init/migrate 与 doctor。
+- `tests/cli/test_config_commands.py`：config init/migrate；
+- `tests/cli/test_system.py`、`tests/cli/test_cli.py`：doctor 与命令级预检。
 
 ---
 

@@ -187,7 +187,7 @@ NAS 目的地是可控的，建议约定：
 已执行的验收记录不在本文件重复，按平台查看：
 
 - Linux 识别与 udev：[`card-detection-design.md`](card-detection-design.md) 第 18 节；
-- Windows `watch`：[`watch-mode-design.md`](watch-mode-design.md) 第 14.2 节、
+- Windows `watch`：[`watch-mode-design.md`](watch-mode-design.md) 第 14.2.1 节、
   [`../test-plans/windows-test-plan.md`](../test-plans/windows-test-plan.md)；
 - NAS Docker：[`../test-plans/nas-docker-test-plan.md`](../test-plans/nas-docker-test-plan.md)；
 - 平台矩阵或挂载策略变化时，更新本文件第 1、5 节，并补对应验收记录。

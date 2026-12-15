@@ -39,8 +39,8 @@
 | [`design/ledger-design.md`](design/ledger-design.md) | 账本、缓存、删除/恢复、对账/审计、多机扩展 |
 | [`design/fast-skip-design.md`](design/fast-skip-design.md) | L0/L1 分类、滚动校验、漏传边界 |
 | [`design/verify-card-design.md`](design/verify-card-design.md) | `verify-card` 只读备份核验、判定模型、输出与验收 |
-| [`design/card-detection-design.md`](design/card-detection-design.md) | DCF/EXIF 识别、udev、卷枚举、`inspect`、验收记录 |
-| [`design/watch-mode-design.md`](design/watch-mode-design.md) | 单次等待、锁、卸载、平台差异、Windows 验收 |
+| [`design/card-detection-design.md`](design/card-detection-design.md) | DCF/EXIF/容器头识别、udev、卷枚举、`inspect`、验收记录 |
+| [`design/watch-mode-design.md`](design/watch-mode-design.md) | 单次/常驻循环、锁、卸载、平台差异、Windows 验收 |
 | [`design/audio-notification-design.md`](design/audio-notification-design.md) | 音频、桌面通知、蜂鸣器回退、配置模型 |
 | [`design/upload-safety-design.md`](design/upload-safety-design.md) | 本地落盘、不覆盖改名、上传后校验、超时、临时文件与中断恢复 |
 | [`design/backend-architecture.md`](design/backend-architecture.md) | 目标后端契约、local/SFTP、能力模型与扩展 |
@@ -81,7 +81,7 @@
 | Immich/PhotoPrism 集成 | [`design/library-integration.md`](design/library-integration.md) |
 | 外部命令钩子配置、事件与载荷 | [`design/command-hooks-design.md`](design/command-hooks-design.md) |
 | 竞品参照 | [`design/competitive-reference.md`](design/competitive-reference.md) |
-| 验收记录 | [`design/card-detection-design.md`](design/card-detection-design.md) 第 18 节、[`design/watch-mode-design.md`](design/watch-mode-design.md) 第 14.2 节、[`design/verify-card-design.md`](design/verify-card-design.md) 第 12 节、[`test-plans/nas-docker-test-plan.md`](test-plans/nas-docker-test-plan.md) 第 4 节 |
+| 验收记录 | [`design/card-detection-design.md`](design/card-detection-design.md) 第 18 节、[`design/watch-mode-design.md`](design/watch-mode-design.md) 第 14.2.1 节、[`design/verify-card-design.md`](design/verify-card-design.md) 第 16.1 节、[`test-plans/nas-docker-test-plan.md`](test-plans/nas-docker-test-plan.md) 第 4 节 |
 | Windows 回归结果 | [`test-plans/windows-test-plan.md`](test-plans/windows-test-plan.md) 第 8 节 |
 | NAS Docker 验收结果 | [`test-plans/nas-docker-test-plan.md`](test-plans/nas-docker-test-plan.md) 第 4 节 |
 
@@ -94,8 +94,11 @@
 
 | 改动类型 | 需要更新 |
 |---|---|
-| 新增 / 修改配置字段 | `src/nas_photosync/app/config_defaults.py`、`../user/configuration.md`；必要时更新 `config.py` 校验 |
-| 新增 / 修改 CLI 命令或参数 | `src/nas_photosync/cli/parser.py`、`../user/commands.md` |
+| 新增 / 修改配置字段 | `src/nas_photosync/app/config_defaults.py`、`../user/configuration.md`；需要校验时更新 `config.py` / `config_parsers.py` / `config_models.py` |
+| 新增 / 修改 CLI 命令或参数 | `src/nas_photosync/cli/parser.py`、`cli/commands/`、`../user/commands.md` |
+| 改变同步流水线阶段或结果状态 | `sync/pipeline.py` 与阶段模块、[`architecture.md`](architecture.md)、[`development.md`](development.md)、对应设计文档、`../user/commands.md` |
+| 改变上传安全/缓存/journal 语义 | [`design/upload-safety-design.md`](design/upload-safety-design.md)、[`design/fast-skip-design.md`](design/fast-skip-design.md)、[`development.md`](development.md) |
+| 改变 `verify-card` 判定或输出 | [`design/verify-card-design.md`](design/verify-card-design.md)、[`../user/commands.md`](../user/commands.md)、[`../user/ledger-and-recovery.md`](../user/ledger-and-recovery.md) |
 | 改变 Python 版本下限、包元数据或产物内容 | [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md)、[`release.md`](release.md)、`pyproject.toml`、`README*` |
 | 改变系统集成（udev/systemd）安装方式 | [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md)、`../user/install-linux-*.md` |
 | 改变项目定位、范围或非目标 | [`design/project-positioning.md`](design/project-positioning.md)、[`roadmap.md`](roadmap.md) |
@@ -131,18 +134,20 @@
 - 用户文档的英文镜像放在 `../user/en/` 同名文件，中文先行、英文同步；
   本目录开发文档只保留中文，语言规则见 [`../README.md`](../README.md) 第 9 节；
 - 使用相对链接，不写死仓库绝对路径；
-- 章节引用尽量指向标题锚点或明确章节名，避免「第 X 节」在改章节后失效；
+- 历史迁移、实施记录和评审结论必须在所在章节或文档头部明确标记为历史，
+  不再作为当前实现依据；本地过程文档放 `docs/dev/archive/`（已被 `.gitignore`
+  和 sdist 排除），不提交跟踪；
 - 文档链接由 `tests/test_docs_links.py` 检查，修改文档后运行：
 
   ```bash
-  .venv/bin/python -m pytest tests/test_docs_links.py -q --no-cov
+  uv run pytest tests/test_docs_links.py -q --no-cov
   ```
 
 - 模块/类/函数 docstring 由 `devtools/check-docstrings.py` 检查，pre-commit
   自动执行；也可以手动运行：
 
   ```bash
-  .venv/bin/python devtools/check-docstrings.py
+  uv run python devtools/check-docstrings.py
   ```
 
 ---
@@ -150,9 +155,11 @@
 ## 6. 文档状态约定
 
 - **当前**：与当前代码一致，可作为实现依据；
-- **当前（含历史记录）**：主体为当前实现，文末保留迁移/评审/验收历史；
+- **当前（含历史记录）**：主体为当前实现，明确标记的历史章节只用于追溯；
 - **草案**：尚未实现，不得据此判断当前行为；路线图中的“待完成/候选/暂缓”状态以 `roadmap.md` 为准；
-- **历史已验证，重构后待回归**：验收发生在重构之前，结论仍有参考价值，
-  但需要在目标平台重新确认。
+- **参考快照**：外部竞品等会变化的信息，不作为承诺；
+- **已执行/已验收**：记录日期与范围，验收结论以对应章节为准；
+- **已归档/历史**：不再代表当前实现，不随当前文档维护；本地 `docs/dev/archive/`
+  不纳入版本控制与 sdist。
 
 实施跟踪、会话日志和临时进度快照不纳入仓库。

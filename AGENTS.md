@@ -3,7 +3,7 @@
 > 本文件面向在本仓库工作的 AI agent 和贡献者，说明项目背景、代码地图、
 > 必须遵守的规则和常见坑。
 >
-> 最后更新：2026-12-12
+> 最后更新：2026-12-15
 >
 > 如果本文件与全局 `~/.config/opencode/AGENTS.md` 冲突，以本文件为准。
 > 特别注意：**本项目使用 Ruff，不使用 black / flake8 / isort 独立命令。**
@@ -12,10 +12,10 @@
 
 ## 1. 项目是什么
 
-NAS PhotoSync 把相机 SD 卡中的照片同步到 NAS：
+NAS PhotoSync 把相机 SD 卡中的照片和视频同步到 NAS：
 
-- 识别插入的存储卷，根据卡内 `DCIM` / DCF / JPG/RAW / EXIF 判断是否为相机卡；
-- 用 SHA-256 识别照片内容，避免重复上传；
+- 识别插入的存储卷，根据卡内 `DCIM` / DCF / JPG/RAW/HEIF/视频 / EXIF 或容器头判断是否为相机卡；
+- 用 SHA-256 识别媒体内容，避免重复上传；
 - 通过本地卡片清单和 NAS 账本元数据实现快速跳过；
 - 通过 SSH/SFTP 或本地目录上传到 NAS；
 - 在 NAS 上维护只追加账本，记录「哪些内容已经处理过」；
@@ -67,7 +67,8 @@ AGENTS.md
 
 ## 3. 环境与常用命令
 
-- Python 3.12+（本地开发推荐 3.14；CI 覆盖 3.12/3.13/3.14）；
+- Python 3.12+（本地开发推荐 3.14；CI 中 Linux 覆盖 3.12/3.13/3.14，
+  Windows 覆盖 3.12/3.14，Windows 3.13 已实机验证）；
 - 使用 `uv` 管理虚拟环境和依赖；
 - Linux 开发 udev 需要 systemd；只开发 `watch` 不需要 root；
 - Windows 开发 `watch` 需要系统 OpenSSH Client。
@@ -291,8 +292,9 @@ uv run pytest tests/integration/test_scripts.py -q
 
 ### 7.3 修改平台行为
 
-- Linux udev / systemd / 挂载：同时检查 `scripts/`、`source/mounts.py`、
-  `source/` 和 `docs/user/install-linux-*.md`；
+- Linux udev / systemd / 挂载：同时检查包内 `src/nas_photosync/udev/`、
+  `src/nas_photosync/systemd/`、`app/system.py`、`scripts/` 副本、
+  `source/mounts.py`、`source/` 和 `docs/user/install-linux-*.md`；
 - Windows 行为：检查 `platforms/` 分支、`docs/user/install-windows.md` 和
   `docs/dev/test-plans/windows-test-plan.md`；
 - 修改部署脚本后运行 `tests/integration/test_scripts.py`，确保 shellcheck、
@@ -311,7 +313,8 @@ uv run pytest tests/integration/test_scripts.py -q
 - 用户可见文档放 `docs/user/`；
 - 开发/设计文档放 `docs/dev/`；
 - 设计放 `docs/dev/design/`，实机验收放 `docs/dev/test-plans/`；
-- 实施跟踪、会话日志、临时进度快照等过程文档不纳入仓库；
+- 实施跟踪、会话日志、临时进度快照等过程文档不纳入版本控制；本地归档统一放
+  `docs/dev/archive/`（已被 `.gitignore` 与 sdist 排除），不得作为当前实现依据；
 - 新文档必须加入 `docs/README.md` 对应地图，并在 `docs/user/README.md` 或
   `docs/dev/README.md` 中建立入口；
 - 文档标题下保留元数据：文档类型、状态、最后更新；
@@ -333,7 +336,9 @@ uv run pytest tests/integration/test_scripts.py -q
 - 版本号同时改 `pyproject.toml` 与 `src/nas_photosync/core/version.py`，
   然后运行 `uv run python devtools/check-version.py`；
 - 修改 wheel 内容、模板或 metadata 后运行 `uv build`、
-  `uv run python devtools/check-wheel.py dist/*.whl` 和 `uvx twine check dist/*`；
+  `uv run python devtools/check-wheel.py dist/*.whl`、
+  `uv run python devtools/check-sdist.py dist/*.tar.gz` 和
+  `uvx twine check dist/*`；
 - 发布、打 tag、push 都需要用户当次明确授权；默认只提交到本地分支。
 
 ### 7.7 修改容器镜像或 Docker 部署
@@ -411,10 +416,12 @@ refactor: 收敛配置解析与运行时装配
 ## 11. 常见坑
 
 - 全局指南提到 black/flake8，但本项目统一用 Ruff；不要运行或新增 black/flake8 配置；
-- `performance.parallel_uploads` 是保留字段，当前 SFTP 批量模式忽略；
-- `database.path` 和 `manifest_path` 是缓存，不是真相来源；`ledger.outbox_dir` 不能随意删；
+- `source.policy` 与 `audit.hash_mode` 是预留字段，不改变实际行为；
+  `transfer.verify.mode: auto` 会被上传引擎按 `off` 处理，不要宣传为自动选择；
+- `state.database`、`state.manifest` 是缓存，不是真相来源；`state.outbox_dir` 不能随意删；
 - `nasphotosync` 无子命令时等价于 `sync`，不是 `watch`；
-- `watch` 是单次模式，不会常驻；udev 模式需要卡已挂载；常驻用 `watch --loop`；
+- 默认 `watch` 是单次模式；udev 模式需要卡已挂载；常驻用 `watch --loop`
+  （主要面向 Linux/NAS 容器，Windows 不作为推荐目标）；
 - 容器内 fast-skip 依赖只读挂载 `/run/udev`；`source.card_id: "off"` 会主动
   放弃快速跳过，不是容器默认建议；
 - fnOS 等 NAS 的外接存储可能需要 `group_add` 附加组与 `/vol00` 穿越位，

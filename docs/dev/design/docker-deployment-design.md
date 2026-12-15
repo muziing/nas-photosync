@@ -2,7 +2,7 @@
 
 > 文档类型：设计说明
 > 状态：当前（2026-12-14 已在 fnOS 实机验收）
-> 最后更新：2026-12-14
+> 最后更新：2026-12-15
 > 读者：维护容器镜像、调整部署方式或排查 NAS 容器问题的开发者
 >
 > 相关文档：
@@ -94,8 +94,9 @@ ARG UV_IMAGE / ARG PYTHON_IMAGE        # 默认上游地址，可按网络环境
 
 - 配置由 `nasphotosync config init --profile nas-docker` 生成，宿主持久化后
   只读挂载；容器内的 `--config /config/config.yaml` 指向它。
-- `source.scan_roots`、`local.photos_dir`、`local.ledger_dir`、`state.dir`、
-  `cache.dir` 全部是**容器内路径**；宿主真实路径只出现在 compose 的挂载左侧。
+- `source.scan_roots`、`destination.local.photos_dir`、
+  `destination.local.ledger_dir`、`state.dir`、`cache.dir` 全部是**容器内路径**；
+  宿主真实路径只出现在 compose 的挂载左侧。
 - 账本事件里的 `name` 始终相对照片根目录，因此同一份 NAS 账本可以同时被
   SSH/SFTP 上传与容器 local 上传复用，不会因为部署方式切换而重传。
 
@@ -224,7 +225,7 @@ x86_64 / exfat 卡 64 GB）：
 | 只读挂载 `/run/udev` | 恢复卡片 UUID 与 fast-skip，不暴露块设备 | 依赖宿主有 udev 数据库（Linux） |
 | 不在容器内跑 udev | 容器没有 systemd/udev 管理权限，越权风险高 | 热插拔依赖 bind propagation |
 | 日志轮转放在 compose | 由部署方决定保留策略，应用不绑定宿主机 | 用户必须显式配置 |
-| 账号内路径 + 相对账本 | SSH 与 Docker 共享账本，切换部署方式不重传 | 要求照片根目录语义一致 |
+| NAS 内路径 + 相对账本 | SSH 与 Docker 共享账本，切换部署方式不重传 | 要求照片根目录语义一致 |
 
 ---
 
