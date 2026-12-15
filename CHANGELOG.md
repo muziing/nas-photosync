@@ -4,7 +4,19 @@
 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循
 `MAJOR.MINOR.PATCH`；0.x 阶段的 MINOR 版本可能包含行为调整。
 
-## [Unreleased]
+## [0.5.2] - 2026-12-16
+
+### 新增
+
+- 新增顶层 `hooks.commands` 外部命令钩子，可用于无头通知或同步后触发外部
+  扫描等自动化：支持同步结果事件 `success` / `no_photos` / `partial` /
+  `failure` / `dry_run`，以及 `watch` / `watch --loop` 的失败事件
+  `watch_config_error` / `watch_preflight_failed` / `watch_timeout`；
+- 钩子通过 stdin JSON 与 `NASPHOTOSYNC_*` 环境变量传递结构化载荷；每条命令
+  独立超时，失败或超时只记录日志，不影响同步结果、`watch` 退出码或良性跳过；
+  非法配置条目会整条禁用并记录 WARNING；
+- `doctor` 新增 `hooks` 预检，检查钩子配置是否有效以及可执行文件是否存在于
+  `PATH`。
 
 ### 变更
 
@@ -13,14 +25,18 @@
   迁到项目根目录 `devtools/`，不进入 sdist；
 - 新增 `scripts/README.md` 与 `devtools/README.md` 分别登记用户脚本和开发
   工具的用途与分发约定；
-- 上传引擎在预检和上传入口消费 `transfer.require_atomic_rename`：目标后端缺少
-  原子不覆盖能力时返回 `target_unsupported` 并拒绝运行，设为 `false` 时允许
-  降级并记录告警。
+- 上传引擎在预检和上传入口真正执行 `transfer.require_atomic_rename`：目标
+  后端缺少原子不覆盖能力时返回 `target_unsupported` 并拒绝上传，设为 `false`
+  时记录警告并允许降级；
+- 全面校准中英文用户文档、开发文档与路线图，补充多机共享账本场景说明、
+  0.5.1 发布后验收记录以及系统集成/普通 U 盘实机验收结果。
 
 ### 修复
 
 - 修正卸载通知文案误用旧字段名 `storage.eject_after_sync` 的问题，改为当前
   配置字段 `source.eject`；
+- 修正多机共享 NAS 账本场景的运行时告警与用户文档描述，明确无跨主机锁时
+  只可能增加重复读取/传输和重复事件，不会覆盖或损坏最终文件；
 - 移除已过时的 `scripts/e2e-test.sh`：它仍使用 v1 配置字段和旧版输出文案，
   且会触及生产配置对应的目标路径；端到端流程由集成测试覆盖。
 

@@ -1,6 +1,6 @@
 [project]
 name = "nas-photosync"
-version = "0.5.1"
+version = "0.5.2"
 description = "NAS PhotoSync：相机 SD 卡照片/视频自动同步到 NAS 的工具"
 readme = "README.md"
 license = "GPL-3.0-or-later"

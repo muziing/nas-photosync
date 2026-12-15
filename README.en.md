@@ -9,7 +9,7 @@
 
 [简体中文](https://github.com/muziing/nas-photosync/blob/master/README.md) | **English**
 
-> **Status: early 0.5.1, published on PyPI.** Install with
+> **Status: early 0.5.2, preparing the PyPI release.** Install with
 > `uv tool install nas-photosync` or `pipx install nas-photosync`; verified on
 > real Linux and Windows machines. Configuration fields and the command line may
 > still change before the stable release. See

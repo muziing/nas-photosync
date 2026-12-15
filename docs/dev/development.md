@@ -797,17 +797,17 @@ PyPI 安装用户没有仓库目录，应使用 `nasphotosync system install-ude
 
 ```bash
 # 本地构建（网络受限时加 --network host 与代理 build-arg）
-docker build -t nas-photosync:0.5.1-local .
+docker build -t nas-photosync:0.5.2-local .
 
 # 离线导出 / 目标机导入
-scripts/export-image.sh -t nas-photosync:0.5.1-local
-gunzip -c nas-photosync-0.5.1-local.tar.gz | docker load
+scripts/export-image.sh -t nas-photosync:0.5.2-local
+gunzip -c nas-photosync-0.5.2-local.tar.gz | docker load
 
 # 容器内诊断（示例路径）
 docker run --rm --user 1000:1001 --group-add 1000 \
   -v ./config:/config:ro -v ./state:/state -v ./cache:/cache \
   -v ./photos:/photos -v ./ledger:/ledger \
-  nas-photosync:0.5.1-local --config /config/config.yaml doctor --offline --json
+  nas-photosync:0.5.2-local --config /config/config.yaml doctor --offline --json
 ```
 
 约定：

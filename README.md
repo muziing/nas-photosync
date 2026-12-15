@@ -9,7 +9,7 @@
 
 [English](https://github.com/muziing/nas-photosync/blob/master/README.en.md) | **简体中文**
 
-> **状态：0.5.1 早期版本（已发布到 PyPI）。** 可通过
+> **状态：0.5.2 早期版本（准备发布到 PyPI）。** 可通过
 > `uv tool install nas-photosync` 或 `pipx install nas-photosync` 安装；Linux 与
 > Windows 已实机验证。配置字段和命令行在稳定版前仍可能变化，发布与升级步骤见
 > [`docs/dev/release.md`](https://github.com/muziing/nas-photosync/blob/master/docs/dev/release.md)。
