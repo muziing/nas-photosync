@@ -1,0 +1,332 @@
+# PyPI 分发设计
+
+> 文档类型：分发设计
+> 状态：已实现（0.5.0，2026-12-15）
+> 适用平台：Linux / Windows
+> 最后更新：2026-12-15
+> 读者：维护者、发布负责人
+>
+> 相关文档：
+> [`../development.md`](../development.md)、
+> [`../../user/install-linux-desktop.md`](../../user/install-linux-desktop.md)、
+> [`../../user/install-windows.md`](../../user/install-windows.md)、
+> [`../../user/commands.md`](../../user/commands.md)、
+> [`docker-deployment-design.md`](docker-deployment-design.md)、
+> [`../../README.md`](../../README.md)
+
+---
+
+## 1. 目标
+
+把 NAS PhotoSync 从「克隆源码后 `uv sync`」升级为「从 PyPI 安装的普通 Python
+工具」，同时保留源码运行和容器镜像两条现有路径。
+
+具体目标：
+
+- `uv tool install nas-photosync`、`pipx install nas-photosync`、`uvx` 可用；
+- wheel 自带运行所需数据（语言目录、系统集成模板），不依赖仓库目录；
+- sdist 自带源码、文档、脚本和测试，能独立构建与审查；
+- 通过 GitHub Actions + PyPI Trusted Publishing 发布，不在仓库保存 token；
+- 安装后不需要克隆仓库即可完成 udev/systemd 集成；
+- Linux / Windows、Python 3.12–3.14 的安装与基本命令可验证。
+
+非目标：
+
+- 不发布 Conda、Homebrew、Snap、AUR 或系统包；
+- 不做二进制单文件（PyInstaller 等）；
+- 不把 Docker 镜像改为唯一分发方式；
+- 不改变同步、账本、上传语义；
+- 不在本设计内实现跨主机锁、多卡队列等业务功能。
+
+---
+
+## 2. 现状与差距
+
+### 2.1 已经具备
+
+- `uv_build` 构建后端，`uv build` 能产出 wheel + sdist；
+- `[project.scripts]` 已注册 `nasphotosync`；
+- 包内 `locales/zh-Hans.json` 通过 `importlib.resources` 读取，wheel 已包含；
+- 中英双语 CLI、`config init/migrate`、`doctor`；
+- CI 已有 Linux/Windows 测试、构建产物；
+- Docker 发布 workflow 已有 tag 触发与 GHCR 推送经验；
+- PyPI 名称 `nas-photosync` 当前未被占用（2026-12-15 查询）。
+
+### 2.2 阻塞发布的问题
+
+| 问题 | 影响 | 处理 |
+|---|---|---|
+| `requires-python = ">=3.14"` | 3.12/3.13 用户无法安装；Ubuntu 24.04、Debian 13 等仍常见 | 降到 `>=3.12`，代码去掉 3.14 专属语法 |
+| 使用了 PEP 758 `except A, B:` 语法 | 3.12/3.13 直接 SyntaxError | 改成括号形式，机械替换 |
+| 没有 `--version` | 用户和脚本无法确认安装版本 | 增加全局参数 |
+| 版本号分散在 `pyproject.toml` 与 `__init__.py` | 发布时容易漂移 | 增加一致性测试与发布前检查 |
+| sdist 只含 `src/` | 源码包缺少脚本、文档、Docker 示例 | `source-include` 补齐 |
+| wheel 不含 udev/systemd 模板 | PyPI 用户无法安装自动触发 | 模板放进包内，新增 `system` 命令 |
+| README 使用仓库相对链接 | PyPI 项目页链接失效 | 改用绝对 URL |
+| 没有 PyPI 发布 workflow | 只能手工上传 | 增加 tag 触发的 trusted publishing |
+| 没有 release checklist | 版本、tag、产物、文档容易漏 | 新增 `docs/dev/release.md` |
+| 文档只描述源码安装 | 用户不知道 PyPI 安装/升级/卸载 | 用户文档与 README 双语更新 |
+| CI 只测 3.14 | 声称支持低版本却没有证据 | 增加 3.12/3.13 矩阵 |
+
+### 2.3 刻意不做的「发布优化」
+
+- 不引入 `hatch-vcs` 或动态版本：`uv_build` 不支持 `dynamic = ["version"]`，
+  为保持后端简单，继续使用静态版本 + 一致性检查；
+- 不把 `packaging`、`twine` 作为运行时依赖，只在 CI 临时安装；
+- 不为 PyPI 单独维护一份 `README.pypi.md`：直接修正根 README 的链接，
+  避免两份介绍漂移；
+- 不发布 `-stubs` 包，只增加 `py.typed`。
+
+---
+
+## 3. 关键决策
+
+### 3.1 包名与入口
+
+| 项目 | 取值 |
+|---|---|
+| PyPI 项目名 | `nas-photosync` |
+| 导入包 | `nas_photosync` |
+| 命令 | `nasphotosync` |
+| 模块入口 | `python -m nas_photosync` |
+| 许可证 | `GPL-3.0-or-later`（PEP 639 `license` + `license-files`） |
+
+项目名、导入名、命令名保持现状，避免破坏已有脚本和账本 `host_id` 之外的
+使用习惯。
+
+### 3.2 Python 版本下限
+
+**决策：`requires-python = ">=3.12"`。**
+
+理由：
+
+- 3.12 是当前仍被广泛使用的稳定版本，Ubuntu 24.04、Debian 12/13 等可直接
+  使用系统解释器；
+- 依赖（exifread、PyYAML、timezonefinder 9、watchdog）均支持 3.12；
+- 已在 3.12 与 3.13 上跑通完整测试套件，剩余差异仅为测试辅助代码；
+- 继续以 3.14 作为主要开发解释器，CI 覆盖 3.12/3.13/3.14，兼顾新特性与
+  用户面。
+
+配套修改：
+
+- 去掉所有 PEP 758 多异常不括号语法；
+- `ruff target-version = "py312"`、`mypy python_version = "3.12"`；
+- classifiers 增加 3.12、3.13；
+- README、用户安装文档、AGENTS 同步更新。
+
+不承诺 3.11 及以下：`tomllib`、`datetime.UTC`、`enum.StrEnum` 等虽可用，
+但 3.11 已接近退役，且会增加测试矩阵成本。
+
+### 3.3 版本号
+
+- 采用 `MAJOR.MINOR.PATCH`，0.x 阶段 MINOR 允许包含行为变化；
+- 唯一事实来源仍是 `pyproject.toml` 的 `version`；
+- `src/nas_photosync/core/version.py::__version__` 必须与之一致，由测试和
+  `scripts/check-version.py` 双重检查；`__init__.py` 只做 re-export；
+- Git tag 固定为 `v<version>`，发布 workflow 校验 tag 与版本一致；
+- 首个 PyPI 版本定为 `0.5.0`：包含 Python 3.12 支持、打包完善、
+  `system` 命令，足以区别于仅源码可用的 0.4.0。
+
+### 3.4 构建产物
+
+**wheel**
+
+- 纯 Python `py3-none-any`；
+- 包含 `nas_photosync/**`、`locales/**`、`systemd/**`、`udev/**`、
+  `py.typed`；
+- 不包含测试、文档、脚本或仓库配置。
+
+**sdist**
+
+- 包含 `pyproject.toml`、`uv.lock`、`README.md`、`README.en.md`、
+  `LICENSE`、`CHANGELOG.md`、`SECURITY.md`、`CONTRIBUTING.md`；
+- 包含 `src/**`、`tests/**`、`scripts/**`、`docker/**`、`docs/**`；
+- 排除缓存、构建产物、个人笔记、覆盖率与数据库。
+
+实现方式：`[tool.uv.build-backend] source-include` + 默认排除。
+
+### 3.5 发布通道
+
+| 通道 | 触发 | 用途 |
+|---|---|---|
+| TestPyPI | `workflow_dispatch`，输入确认 | 首次发布演练、检查 metadata |
+| PyPI | 推送 `v*` tag | 正式发布 |
+| GHCR | 推送 `v*` tag（现有 `docker.yml`） | 容器镜像，保持独立 |
+
+Trusted Publishing：
+
+- GitHub Environment：`pypi`、`testpypi`；
+- PyPI 项目配置 pending publisher：owner `muziing`、repo `nas-photosync`、
+  workflow `release.yml`、environment `pypi`；
+- workflow 只申请 `id-token: write`，不保存 API token；
+- 使用 `pypa/gh-action-pypi-publish`，开启 attestations。
+
+发布前在 CI 内完成：
+
+1. `uv build`；
+2. 校验 tag 与 `pyproject.toml`/`core/version.py` 版本一致；
+3. `twine check dist/*`；
+4. 从 wheel 在干净虚拟环境安装，运行 `nasphotosync --version`、
+   `--help`、`config init` + `doctor --offline`；
+5. 检查 wheel 内 `locales/zh-Hans.json`、`py.typed`、system 模板存在；
+6. 检查 sdist 能构建出同样的 wheel。
+
+### 3.6 系统集成
+
+PyPI 用户没有仓库目录，现有 `scripts/install-udev.sh` 依赖
+`@PROJECT_DIR@/.venv/bin/python`，不能直接复用。
+
+**决策：新增 `nasphotosync system` 命令组，模板随 wheel 分发。**
+
+第一版命令：
+
+| 命令 | 作用 |
+|---|---|
+| `system install-udev` | 安装 udev 规则与触发服务 |
+| `system uninstall-udev` | 移除 udev 规则与触发服务 |
+| `system install-timers` | 安装每日 reconcile / 每周 audit timer |
+| `system uninstall-timers` | 移除 timer 与服务 |
+| `system status` | 显示已安装文件、服务状态和可执行文件路径 |
+
+约束：
+
+- 仅 Linux；其他平台返回 2 并说明不支持；
+- 需要 root；非 root 时提示用 `sudo`，`--dry-run` 允许非 root 预览；
+- 通过 `SUDO_USER` 解析运行用户；无法确定时要求显式 `--user`；
+- 可执行文件优先 `--executable`，其次 `shutil.which("nasphotosync")`，
+  最后 `sys.argv[0]`；禁止写入相对路径；
+- 渲染后的 unit 使用绝对可执行文件路径，不再依赖仓库 `.venv`；
+- 安装前若目标文件存在且内容不同，先备份为 `.bak.<时间戳>`；
+- 卸载只删除本工具管理的固定路径，不删除配置、账本、照片；
+- 所有写操作支持 `--dry-run`，输出将执行的命令与目标路径；
+- 命令失败返回 1，参数/平台/权限错误返回 2；
+- 用户可见文案走 `tr()`，日志保持英文。
+
+模板来源：
+
+- `src/nas_photosync/udev/99-nas-photosync.rules`
+- `src/nas_photosync/systemd/nas-photosync-trigger@.service`
+- `src/nas_photosync/systemd/nas-photosync-reconcile.service|.timer`
+- `src/nas_photosync/systemd/nas-photosync-audit.service|.timer`
+
+仓库 `scripts/` 下保留同名文件作为源码安装入口；脚本可以改为调用
+`nasphotosync system ...`，避免两套渲染逻辑长期漂移。首批实现先保证两条路径
+生成同样内容，并在测试中比对。
+
+### 3.7 文档与安装体验
+
+- README 首屏给出 PyPI 安装命令，源码安装移到「从源码运行」；
+- 用户文档新增/改写：安装、升级、卸载、PATH、`pipx` 与 `uv tool` 差异；
+- Windows 文档不再要求 `git clone`；
+- 新增 `docs/dev/release.md`：发布前检查、手动步骤、回滚；
+- 中英文用户文档同步，英文入口 `README.en.md` 同样更新；
+- 文档中的命令从 `uv run nasphotosync ...` 切换为 `nasphotosync ...`，
+  仅开发文档保留 `uv run` 形式。
+
+---
+
+## 4. 实施阶段
+
+### 阶段 A：代码与元数据（P0，已完成）
+
+1. 兼容 Python 3.12：语法替换、测试辅助代码修正、pyproject/CI 矩阵；
+2. 增加 `--version`、`py.typed`、版本一致性检查；
+3. 完善 `source-include`、CHANGELOG、PyPI 友好的 README 链接；
+4. 重新锁定依赖并跑全量门禁。
+
+### 阶段 B：发布自动化（P0，已完成）
+
+1. 新增 `release.yml`：build → verify → TestPyPI/PyPI；
+2. CI 增加 `package` job：构建、`twine check`、干净安装冒烟；
+3. 新增发布检查文档与 GitHub Environment/PyPI 配置说明；
+4. tag 与版本一致性守卫。
+
+### 阶段 C：系统集成命令（P0，已完成）
+
+1. 模板放入包内并通过 `importlib.resources` 读取；
+2. 实现 `system install/uninstall/status`；
+3. 覆盖 root、非 root、`SUDO_USER`、dry-run、备份、幂等、平台分支；
+4. 更新 Linux 桌面/无头文档和命令参考；
+5. 保留 shell 脚本兼容路径，并与 Python 渲染结果对齐。
+
+### 阶段 D：发布执行（待授权）
+
+1. 在 PyPI/TestPyPI 配置 trusted publisher 与 environment；
+2. 本地全量门禁、版本 bump、tag；
+3. 推送 tag 并观察 workflow（需用户明确授权）；
+4. 发布后验证 `uv tool install`、`pipx install`、Windows 安装与 udev 安装。
+
+---
+
+## 5. 验收标准
+
+标记说明：`[x]` 表示已在本机/CI 验证；`[ ]` 表示需要发布、实机或目标平台确认。
+
+### 5.1 产物
+
+- [x] `uv build` 成功，wheel/sdist 名称与版本正确；
+- [x] `twine check` 通过；
+- [x] wheel 含 `locales/zh-Hans.json`、`py.typed`、6 个 udev/systemd 模板；
+- [x] wheel 不含 `tests/`、`docs/`、`scripts/`、缓存或数据库；
+- [x] sdist 含 `docs/`、`scripts/`、`tests/`、`docker/`，且能独立构建；
+- [x] 从 sdist 构建的 wheel 与直接构建的 wheel 文件集合一致。
+
+### 5.2 安装
+
+- [x] 干净环境 `uv tool install dist/nas_photosync-<ver>-py3-none-any.whl` 可用；
+- [ ] `pipx install` 可用（待发布后验证）；
+- [x] `nasphotosync --version` 与包版本一致；
+- [x] `nasphotosync --lang zh-Hans --help` 正常显示中文；
+- [x] `config init --profile client-sftp` + `doctor --offline` 在临时 HOME 下通过；
+- [ ] Windows PowerShell 中安装、`watch --timeout 1`、`--help` 正常
+  （由 CI `package-smoke` 覆盖，待推送后确认）。
+
+### 5.3 系统集成
+
+- [ ] `sudo nasphotosync system install-udev` 生成规则与服务，路径指向已安装命令
+  （待真实 udev 环境验收）；
+- [x] `system status` 能报告已安装/未安装；
+- [x] 重复安装幂等，不产生重复行或损坏；
+- [x] 目标文件被手工修改时先备份再覆盖；
+- [x] `system uninstall-udev` 只删除规则与 unit；
+- [x] 非 Linux、非 root、缺少 `SUDO_USER` 时给出明确错误和退出码；
+- [x] `--dry-run` 不写任何文件。
+
+### 5.4 发布流程
+
+- [ ] tag `vX.Y.Z` 与版本不一致时 workflow 失败；
+- [ ] 发布前所有 CI 检查通过；
+- [ ] TestPyPI 安装验证通过后才发布正式版；
+- [ ] 发布后 PyPI 页面 README 链接、许可证、Python 版本、分类正确；
+- [ ] 仓库不包含 PyPI token 或私钥。
+
+---
+
+## 6. 风险与回滚
+
+| 风险 | 缓解 |
+|---|---|
+| 3.12 下平台差异未覆盖 | Linux 3.12/3.13/3.14 已测试；CI 覆盖 Windows 3.12/3.14，实机回归待补 |
+| 系统命令误删系统文件 | 固定白名单路径、dry-run、先备份、卸载只删已知文件 |
+| `sudo` 下找不到 `nasphotosync` | 文档给出 `sudo "$(command -v nasphotosync)" ...`；命令支持 `--executable` |
+| PyPI 名称/版本无法撤销 | 先 TestPyPI；正式版发布后只递增 patch，不覆盖 |
+| 发布 workflow 权限过大 | 只给 `id-token: write`，发布 job 与构建 job 分离，使用 environment |
+| README 链接在 PyPI 失效 | 全部改为 GitHub 绝对 URL，CI 检查根 README 不含相对 docs 链接 |
+
+回滚：
+
+- 代码问题：发布新的 patch 版本，不删除已发布文件；
+- PyPI 元数据问题：使用 `yank`，保留可安装性；
+- workflow 问题：回滚 workflow 提交，不影响已上传产物；
+- 系统命令问题：`system uninstall-*` 提供安全卸载，文档说明手工删除路径。
+
+---
+
+## 7. 明确不在本设计内
+
+- 多架构 wheel / 二进制扩展；
+- 自动更新器；
+- 系统包仓库；
+- 无 root 的 udev 安装；
+- Windows 服务/开机自启；
+- 发布流程的全自动版本号推导。

@@ -2,7 +2,7 @@
 
 > 文档类型：设计说明
 > 状态：当前（local / SFTP）
-> 最后更新：2026-12-14
+> 最后更新：2026-12-15
 > 读者：需要新增目标后端、调整上传流程或部署到 NAS/容器的开发者
 >
 > 相关文档：
@@ -142,7 +142,7 @@ UploadEngine
 config.destination.backend
   ├─ local → LocalBackend(None)
   ├─ sftp  → SSHBackend(build_ssh_config(config))
-  └─ 其他  → 明确报错（尚未实现）
+  └─ 其他  → 明确报错（不支持的 backend）
 ```
 
 `SyncDeps` 持有 `TargetBackend`，不再持有 `ssh_config`；SSH 主机密钥检查

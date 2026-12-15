@@ -2,7 +2,7 @@
 
 > 文档类型：项目定位 / 范围说明
 > 状态：当前
-> 最后更新：2026-12-13
+> 最后更新：2026-12-15
 > 读者：维护者、贡献者、评估是否使用本项目的用户
 >
 > 相关文档：
@@ -97,15 +97,15 @@ NAS PhotoSync 用「内容哈希 + NAS 只追加账本」回答这些问题。
 | 能力 | 说明 |
 |---|---|
 | 相机卡识别 | 基于 DCIM/DCF/媒体文件/EXIF，不依赖读卡器型号 |
-| 照片 | JPG/JPEG/JPE + 常见 RAW；HEIF/HEIC 采用传输级支持（见媒体文档） |
+| 照片 | JPG/JPEG/JPE + 常见 RAW；HEIF/HEIC/HIF 采用传输级支持（见媒体文档） |
 | 视频 | `DCIM` 内 MP4/MOV/M4V/MTS/M2TS；不做专业电影格式 |
 | 哈希与去重 | SHA-256；快速跳过；`--full-hash` |
 | NAS 账本 | 只追加段、outbox、`adopt/reconcile/audit/restore/ignore/rebuild` |
-| 上传 | SSH/SFTP；本地挂载目录（待实现/待确认）；原子写入、上传后校验 |
+| 上传 | SSH/SFTP 与本地目录（`backend: local`）；原子写入、上传后校验 |
 | 目录组织 | 平铺与按月份目录（已实现） |
-| 反馈 | 桌面通知、声音、蜂鸣器回退；无头环境用命令/webhook |
+| 反馈 | 桌面通知、声音、蜂鸣器回退；无头通知命令尚未实现 |
 | 卸载 | Linux 自动卸载；Windows 手动弹出 |
-| 分发 | 源码 + uv；PyPI；Docker 可选 |
+| 分发 | PyPI 主分发（0.5.0）；Docker 可选；源码供开发 |
 
 ---
 
@@ -130,14 +130,12 @@ NAS PhotoSync 用「内容哈希 + NAS 只追加账本」回答这些问题。
 
 | 项目 | 状态 | 说明 |
 |---|---|---|
-| `watch --loop` 常驻 | 暂缓 | 当前 udev + 单次 `watch`；NAS USB 自动触发暂不承诺 |
 | 多卡队列 | 暂缓 | 当前单卡；设计草案见 [`multi-card-queue-design.md`](multi-card-queue-design.md) |
-| 视频时间来源 | 已实现 MP4 `mvhd`；MTS/M2TS 回退 mtime | `time_source=container/mtime` |
 | 旧平铺 → 月度目录自动迁移 | 暂缓 | 先允许两种布局混存；需要时用一次性脚本，且必须修复账本 name |
 | macOS 支持 | 不承诺 | 不做功能实现和测试；保留可移植性，买 Mac 后再评估 |
 | `rclone` backend | 候选 | 不想挂载时覆盖 SMB/WebDAV/S3 |
-| `verify-card` | 已实现并实机验收 | 只读报告「卡是否已安全备份」，不格式化；见 [`verify-card-design.md`](verify-card-design.md) |
-| Docker 镜像 | 可选 | fnOS 等 NAS 场景；PyPI 仍是主分发方式 |
+| 无头通知命令 | P1 计划 | 桌面通知之外通过命令/webhook 推送结果；见 [`../roadmap.md`](../roadmap.md) 第 3.1 节 |
+| `post_sync_command` | 候选 | 相册/外部工具集成的逃生口；不绑定相册 API |
 
 ---
 
@@ -151,12 +149,12 @@ NAS PhotoSync 用「内容哈希 + NAS 只追加账本」回答这些问题。
 | 卡写操作 | 只读，不删/不改/不格式化 | 已确认 |
 | UI | CLI + systemd/udev + 通知 | 已确认 |
 | 平台 | Linux（无头/桌面）+ Windows；macOS 未测试/不承诺 | 已确认方向 |
-| 触发 | Linux udev；Windows/Linux `watch` 单次 | 已确认 |
+| 触发 | Linux udev；Linux/Windows `watch`（单次或 `--loop`） | 已确认 |
 | 并发 | 单卡；多卡队列暂缓 | 已确认 |
-| 媒体 | JPG/RAW/HEIF + DCIM 内常见视频；专业格式不做 | 已实现（实机待验收） |
+| 媒体 | JPG/RAW/HEIF + DCIM 内常见视频；专业格式不做 | 已实现（混合卡实机通过；纯 RAW/HEIF/视频待验收） |
 | 目录布局 | flat 默认；monthly 可选 | 已实现 |
-| 上传后校验 | 已实现（`upload.verify.mode`） | 已确认 |
-| 分发 | PyPI；Docker 可选 | 已确认 |
+| 上传后校验 | 已实现（`transfer.verify.mode`） | 已确认 |
+| 分发 | PyPI 主分发（0.5.0）；Docker 可选 | 已确认 |
 | 机器可读输出 | 保留 `--json`（不是 MHL/PDF） | 已确认 |
 | 相册集成 | 不直接上传；external library/index + 可选 hook | 已确认 |
 

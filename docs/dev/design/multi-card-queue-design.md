@@ -239,10 +239,10 @@ udev 每张卡会独立触发一个 systemd 服务。多卡时有两种可选模
 
 ### 9.2 卸载
 
-- 每张卡处理完成后按 `storage.eject_after_sync` 卸载该挂载点；
+- 每张卡处理完成后按 `source.eject` 卸载该挂载点；
 - 只卸载当前卡，不弹出整个读卡器；
 - 某些多槽读卡器在卸载时会给整个读卡器断电，可能影响其他槽；这类设备
-  建议配置 `storage.eject_after_sync: never`，手动拔卡；
+  建议配置 `source.eject: never`，手动拔卡；
 - `always` 在多卡批量场景可能触发多次 sudo 提示，后台自动模式不建议。
 
 ### 9.3 提示音

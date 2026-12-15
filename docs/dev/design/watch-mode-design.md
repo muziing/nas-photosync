@@ -4,7 +4,7 @@
 > 状态：当前 `watch` 设计；相机卡识别细节以
 > [`card-detection-design.md`](card-detection-design.md) 为准。
 > Windows 已于 2026-12-11 完成当前版本实机回归（见 14.2.1）。
-> 最后更新：2026-12-14
+> 最后更新：2026-12-15
 > 适用平台：普通 Linux 桌面、Windows 10/11
 >
 > 本文只描述 `watch` 的生命周期、CLI、锁、卸载和平台差异。DCF/EXIF 识别
@@ -107,19 +107,18 @@ nasphotosync watch --config ~/nas-photosync.yaml
 ### 4.3 配置
 
 ```yaml
-watch:
-  poll_interval_sec: 1.0        # 轮询间隔，必须 > 0
-  settle_sec: 2.0               # 首次识别后等待挂载稳定的时间
-  timeout_sec: 0                # 0 = 无限等待
-
-storage:
-  eject_after_sync: auto        # auto / always / never
+source:
+  eject: auto                   # auto / always / never
+  watch:
+    poll_interval_sec: 1.0      # 轮询间隔，必须 > 0
+    settle_sec: 2.0             # 首次识别后等待挂载稳定的时间
+    timeout_sec: 0              # 0 = 无限等待
 ```
 
 约定：
 
 - 相机卡识别使用 DCF + JPG/RAW + EXIF，不再检查容量或固定文件名模式；
-- `storage.eject_after_sync` 缺省或非法值回退为 `auto`；
+- `source.eject` 缺省或非法值回退为 `auto`；
 - 配置使用深度合并，缺少的新字段会自动补齐；
 - `watch` 配置在运行前统一校验，数值越界或类型错误时退出码为 2。
 
@@ -133,7 +132,7 @@ storage:
 | 3 | `--timeout` 到期仍未检测到有效卡 |
 | 130 | 用户 Ctrl+C 中断 |
 
-退出码 2、3 时，如果 `notifications.mode` 开启，会发送对应的错误/超时
+退出码 2、3 时，如果 `feedback.notifications.mode` 开启，会发送对应的错误/超时
 桌面通知；Ctrl+C（130）不发送。
 
 ## 5. 单次 `watch` 行为流程
@@ -465,7 +464,7 @@ Windows 细节：
 
 ## 11. 卸载策略
 
-`storage.eject_after_sync` 支持三个值：
+`source.eject` 支持三个值：
 
 | 策略 | Linux | Windows |
 |---|---|---|

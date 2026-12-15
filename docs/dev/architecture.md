@@ -3,7 +3,7 @@
 > 文档类型：架构分册
 > 状态：当前实现
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-14
+> 最后更新：2026-12-15
 > 读者：需要理解包结构、依赖方向或运行时装配的开发者
 >
 > 相关文档：
@@ -44,7 +44,7 @@ NAS PhotoSync 早期将所有模块平铺在 `src/nas_photosync/` 顶层，随�
 
 ```text
 src/nas_photosync/
-├── __init__.py                 # 版本号与 console_scripts 入口
+├── __init__.py                 # console_scripts 入口（re-export __version__）
 ├── __main__.py                 # python -m nas_photosync
 │
 ├── app/                        # 进程级装配
@@ -76,6 +76,7 @@ src/nas_photosync/
 │       └── doctor.py           # doctor 预检
 │
 ├── core/                       # 无 I/O 的模型与常量
+│   ├── version.py              # 静态版本号（唯一来源）
 │   ├── events.py               # 账本事件模型、kind/time_source、UTC 时间
 │   ├── i18n.py                 # tr()/trn() 内存查表，缺翻译回落英文
 │   ├── media.py                # 媒体扩展名与 photo/video 类型判断
@@ -85,8 +86,11 @@ src/nas_photosync/
 
 ├── locales/                    # 用户可见文案的 JSON 目录
 │   └── zh-Hans.json            # 英文 msgid → 简体中文
+├── systemd/                    # 随 wheel 分发的 systemd 单元模板
+├── udev/                       # 随 wheel 分发的 udev 规则模板
 │
 ├── platforms/                  # 操作系统差异
+│   ├── systemd.py              # root/运行用户解析与 systemctl/udevadm 调用
 │   ├── session.py              # 桌面会话探测
 │   ├── sound.py                # WAV 合成与声音后端
 │   ├── notify.py               # 桌面通知后端

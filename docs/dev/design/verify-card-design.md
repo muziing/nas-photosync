@@ -93,7 +93,7 @@
 ```text
 1. f 的内容 SHA-256 为 H；
 2. 账本中存在 H 的记录，且该记录状态可用；
-3. 该记录至少有一个已知位置 L（相对 photos.root 的路径）；
+3. 该记录至少有一个已知位置 L（相对 destination.photos_root 的路径）；
 4. 在线模式下，NAS 上确实存在 L；
 5. 账本记录了 size 时，NAS 上 L 的大小与账本 size 一致。
 ```
@@ -770,7 +770,7 @@ JSON 使用 `ensure_ascii=True` 序列化，保证 Windows 旧控制台或非 UT
 - `hash`：本次计算/清单中的哈希；未读取时为 `null`；
 - `ledger_state`：`processed` / `forgotten` / `null`；
 - `ledger_event`：`uploaded` / `adopted` / `ignored` / `forgotten` / `null`；
-- `nas_names`：该哈希在账本中的已知位置（相对 `photos.root`）；
+- `nas_names`：该哈希在账本中的已知位置（相对 `destination.photos_root`）；
 - `detail`：英文技术细节，例如读取错误。
 
 `issues` 包含所有非 `backed_up` 文件，不截断；人类可读输出才截断。
@@ -906,7 +906,7 @@ storage、target、ledger，但不创建配置、不初始化日志、不装配�
 注意：`sync/verify.py` 已存在，负责“同步过程中的滚动校验”，与本功能
 无关。新模块命名为 `sync/card_verify.py`，避免混淆。
 
-### 11.2 文件清单
+### 11.2 文件清单（已实现）
 
 | 文件 | 变更 |
 |---|---|
@@ -927,7 +927,7 @@ storage、target、ledger，但不创建配置、不初始化日志、不装配�
 | `tests/ledger/test_ledger_strict.py` | 新增：严格只读拉取、校验失败、本地镜像多段 |
 | `tests/app/test_runtime_verify.py` | 新增：核验会话的清单/缓存关闭 |
 
-### 11.3 关键接口草案
+### 11.3 关键接口
 
 ```python
 # core/verify.py
@@ -1154,7 +1154,7 @@ uv run pytest tests/test_docs_links.py -q --no-cov
 
 ---
 
-## 14. 实施顺序
+## 14. 实施顺序（历史记录）
 
 建议拆成三个可独立评审的提交：
 

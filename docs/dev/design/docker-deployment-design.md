@@ -157,7 +157,7 @@ ARG UV_IMAGE / ARG PYTHON_IMAGE        # 默认上游地址，可按网络环境
 版本约定：
 
 - 发布镜像的 tag 由 CI 从 Git 标签生成；**本地补丁镜像使用 `-local` 等后缀**，
-  不覆盖发布 tag（例如 `nas-photosync:0.4.0-local`）；
+  不覆盖发布 tag（例如 `nas-photosync:0.5.0-local`）；
 - compose 用 `NAS_PHOTOSYNC_IMAGE` 变量指定镜像，默认拉取 GHCR 的 `latest`；
 - 仅构建 `linux/amd64`。要支持 ARM NAS 时改 workflow 的 `PLATFORMS` 并确认
   QEMU/binfmt，依赖 `numpy` 等 wheel 在 arm64 上的可用性。

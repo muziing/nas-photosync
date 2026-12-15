@@ -2,7 +2,7 @@
 
 > 文档类型：功能设计
 > 状态：已实现
-> 最后更新：2026-12-13
+> 最后更新：2026-12-15
 > 读者：维护者、贡献者、需要判断目标目录行为的用户
 >
 > 相关文档：
@@ -15,7 +15,7 @@
 
 ## 1. 要解决的问题
 
-早期版本把全部照片平铺在 `photos.root` 下。照片数量增长后，单个目录可能
+早期版本把全部照片平铺在 `destination.photos_root` 下。照片数量增长后，单个目录可能
 包含数万甚至更多文件，带来：
 
 - 文件管理器、相册索引和目录扫描变慢；
@@ -29,21 +29,23 @@
 ## 2. 配置模型
 
 ```yaml
+destination:
+  photos_root: "/volume1/Photos"
+
 photos:
-  root: "/volume1/Photos"
   layout: flat          # flat | monthly
 ```
 
 | 字段 | 默认值 | 取值 | 说明 |
 |---|---|---|---|
-| `photos.root` | `/volume1/Photos` | NAS POSIX 路径 | 照片根目录 |
+| `destination.photos_root` | `/volume1/Photos` | NAS POSIX 路径 | 照片根目录 |
 | `photos.layout` | `flat` | `flat` / `monthly` | 目标目录布局 |
 
-`nas` 段只保留 SSH 连接信息；照片根目录从旧的 `nas.remote_path` 迁移到
-`photos.root`。0.3.0 不读取旧字段，也不做自动映射。
+当前只读取 v2 字段；v1 → v2 迁移见
+[`../../user/configuration.md`](../../user/configuration.md) 第 3.1 节。
 
-非法 `photos.layout` 回退 `flat` 并记录 warning；空 `photos.root` 回退默认值
-并记录 warning。
+非法 `photos.layout` 回退 `flat` 并记录 warning；空
+`destination.photos_root` 回退默认值并记录 warning。
 
 ---
 
@@ -52,7 +54,7 @@ photos:
 ### 3.1 flat
 
 ```text
-<photos.root>/YYYYMMDD_HHMMSS_mmm_原名.ext
+<destination.photos_root>/YYYYMMDD_HHMMSS_mmm_原名.ext
 ```
 
 与 0.3.0 之前完全一致。
@@ -60,7 +62,7 @@ photos:
 ### 3.2 monthly
 
 ```text
-<photos.root>/YYYY-MM/YYYYMMDD_HHMMSS_mmm_原名.ext
+<destination.photos_root>/YYYY-MM/YYYYMMDD_HHMMSS_mmm_原名.ext
 ```
 
 - 目录名固定为 `YYYY-MM`；
@@ -89,7 +91,7 @@ photos:
 
 ## 5. 账本语义
 
-- 账本事件 `name` 改为**相对 `photos.root` 的 POSIX 相对路径**；
+- 账本事件 `name` 改为**相对 `destination.photos_root` 的 POSIX 相对路径**；
 - monthly 示例：`2026-12/20261201_171230_000_DSC_1607.JPG`；
 - 旧平铺事件中的 `name` 仍然合法，不需要迁移账本，也不升级 schema；
 - `photo_locations` 允许同一哈希同时记录旧平铺位置和新月度位置；
@@ -103,7 +105,7 @@ photos:
 ## 6. 上传与冲突
 
 - 上传前创建最终文件所在月份目录；
-- 临时文件仍放在 `<photos.root>/.temp`，文件名固定为最终 basename，
+- 临时文件仍放在 `<destination.photos_root>/.temp`，文件名固定为最终 basename，
   不跟随 monthly 子目录；
 - journal 同时记录最终相对路径和临时文件名，中断后可精确清理；
 - 最终名冲突规则不变：在同一月份目录内使用
@@ -143,18 +145,20 @@ photos:
 
 ---
 
-## 10. 验收清单
+## 10. 回归检查项
 
-- [ ] `flat` 默认行为与旧版本一致；
-- [ ] `monthly` 生成 `<photos.root>/YYYY-MM/...`；
-- [ ] 月初凌晨按本地时间分月，不出现 UTC 错月；
-- [ ] EXIF 缺失时按 mtime 分月；
-- [ ] 同月同名冲突不覆盖已有文件；
-- [ ] 重复插卡不重传，删除后不重传；
-- [ ] `reconcile` 能识别月度相对路径；
-- [ ] `audit --hash` 和 `--adopt` 正确处理相对路径；
-- [ ] `.temp` 不进入对账、审计和导入结果；
-- [ ] 中断后月度布局的临时文件可清理；
-- [ ] `--dry-run` 输出 source -> target 和月份汇总；
-- [ ] 旧平铺文件与月度目录混存时可正常对账；
-- [ ] Linux 和 Windows 的 `watch` 流程均通过测试。
+以下项目由现有自动化测试和实机流程覆盖；修改布局逻辑时逐项复查：
+
+- `flat` 默认行为与旧版本一致；
+- `monthly` 生成 `<destination.photos_root>/YYYY-MM/...`；
+- 月初凌晨按本地时间分月，不出现 UTC 错月；
+- EXIF 缺失时按 mtime 分月；
+- 同月同名冲突不覆盖已有文件；
+- 重复插卡不重传，删除后不重传；
+- `reconcile` 能识别月度相对路径；
+- `audit --hash` 和 `--adopt` 正确处理相对路径；
+- `.temp` 不进入对账、审计和导入结果；
+- 中断后月度布局的临时文件可清理；
+- `--dry-run` 输出 source -> target 和月份汇总；
+- 旧平铺文件与月度目录混存时可正常对账；
+- Linux 和 Windows 的 `watch` 流程均通过测试。

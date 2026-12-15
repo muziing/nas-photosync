@@ -2,7 +2,7 @@
 
 > 文档类型：文档总索引
 > 状态：当前
-> 最后更新：2026-12-14
+> 最后更新：2026-12-15
 
 本文是 NAS PhotoSync 的文档地图，按读者角色和任务分流。用户文档和开发文档
 已经分到两套目录，避免把设计文档当用户手册，也避免在多个文档中寻找同一个
@@ -15,7 +15,7 @@
 | 角色 | 入口 | 说明 |
 |---|---|---|
 | 软件用户 | [`user/README.md`](user/README.md) | 安装、配置、日常使用、账本恢复、排障 |
-| English readers | [`../README.en.md`](../README.en.md) | 项目门面英文版；用户文档英文镜像正在补充 |
+| English readers | [`../README.en.md`](../README.en.md) | 项目门面英文版；用户文档英文镜像已完整 |
 | 开发者 / 维护者 | [`dev/README.md`](dev/README.md) | 开发环境、架构、设计、测试、构建、进度 |
 | 只想快速了解项目 | [`../README.md`](../README.md) | 项目简介、平台选择、快速开始 |
 
@@ -48,6 +48,7 @@ docs/
     development.md           开发手册
     architecture.md          架构
     roadmap.md               路线图与优先级
+    release.md               发布检查与操作步骤
     design/                  功能设计
     test-plans/              实机验收
 ```
@@ -84,7 +85,8 @@ docs/
 | [`dev/README.md`](dev/README.md) | 开发入口、阅读顺序、文档维护约定、单一事实来源 |
 | [`dev/development.md`](dev/development.md) | 开发环境、常用命令、代码结构、扩展、测试、构建、约定 |
 | [`dev/architecture.md`](dev/architecture.md) | 包结构、依赖方向、运行时装配 |
-| [`dev/roadmap.md`](dev/roadmap.md) | 路线图、P0/P1/P2 优先级、已确认计划、暂缓项 |
+| [`dev/roadmap.md`](dev/roadmap.md) | 路线图、P0/P1/P2 优先级、待实施计划、暂缓项 |
+| [`dev/release.md`](dev/release.md) | 发布前检查、版本与 tag、TestPyPI/PyPI 步骤、回滚 |
 | [`dev/design/project-positioning.md`](dev/design/project-positioning.md) | 定位、目标用户、核心不变量、范围与非目标 |
 | [`dev/design/platform-support.md`](dev/design/platform-support.md) | 平台矩阵、源卡/NAS 挂载策略、macOS 兼容策略 |
 | [`dev/design/media-support.md`](dev/design/media-support.md) | 照片/RAW/HEIF/视频范围、时间来源、卡识别影响 |
@@ -92,13 +94,14 @@ docs/
 | [`dev/design/competitive-reference.md`](dev/design/competitive-reference.md) | 竞品参照、商品化能力与护城河 |
 | [`dev/design/ledger-design.md`](dev/design/ledger-design.md) | 账本数据模型与恢复语义 |
 | [`dev/design/fast-skip-design.md`](dev/design/fast-skip-design.md) | 快速跳过算法与边界 |
-| [`dev/design/verify-card-design.md`](dev/design/verify-card-design.md) | `verify-card` 只读备份核验、判定模型、输出与验收（草案） |
+| [`dev/design/verify-card-design.md`](dev/design/verify-card-design.md) | `verify-card` 只读备份核验、判定模型、输出与验收 |
 | [`dev/design/card-detection-design.md`](dev/design/card-detection-design.md) | 相机卡识别、udev、卷枚举、`inspect` |
 | [`dev/design/watch-mode-design.md`](dev/design/watch-mode-design.md) | `watch` 生命周期、锁、卸载、平台差异 |
 | [`dev/design/audio-notification-design.md`](dev/design/audio-notification-design.md) | 声音与通知后端、降级链、文案 |
 | [`dev/design/upload-safety-design.md`](dev/design/upload-safety-design.md) | 本地落盘、不覆盖改名、上传后校验、超时、临时文件与中断恢复 |
 | [`dev/design/backend-architecture.md`](dev/design/backend-architecture.md) | 目标后端契约、local/SFTP 实现、能力模型与扩展方式 |
 | [`dev/design/docker-deployment-design.md`](dev/design/docker-deployment-design.md) | 容器镜像结构、运行时挂载与权限、卡片标识、分发与升级 |
+| [`dev/design/pypi-distribution-design.md`](dev/design/pypi-distribution-design.md) | PyPI 包名、Python 下限、产物、trusted publishing、系统集成命令 |
 | [`dev/design/photo-layout-design.md`](dev/design/photo-layout-design.md) | 平铺/月度目录、时间来源、账本相对路径与旧文件混存 |
 | [`dev/design/multi-card-queue-design.md`](dev/design/multi-card-queue-design.md) | 多卡队列草案，未实现 |
 | [`dev/test-plans/windows-test-plan.md`](dev/test-plans/windows-test-plan.md) | Windows 回归清单、步骤、结果 |
@@ -120,7 +123,7 @@ docs/
 | 排障与 FAQ | [`user/troubleshooting.md`](user/troubleshooting.md) |
 | 开发环境、测试、构建、开发约定 | [`dev/development.md`](dev/development.md) |
 | 包结构与依赖方向 | [`dev/architecture.md`](dev/architecture.md) |
-| 功能优先级、已确认计划、暂缓项 | [`dev/roadmap.md`](dev/roadmap.md) |
+| 功能优先级、待实施计划、暂缓项 | [`dev/roadmap.md`](dev/roadmap.md) |
 | 项目定位、目标用户、核心不变量、非目标 | [`dev/design/project-positioning.md`](dev/design/project-positioning.md) |
 | 平台支持矩阵、挂载策略、macOS 策略 | [`dev/design/platform-support.md`](dev/design/platform-support.md) |
 | 照片/HEIF/视频范围与时间来源 | [`dev/design/media-support.md`](dev/design/media-support.md) |
@@ -135,8 +138,10 @@ docs/
 | 本地落盘、不覆盖、上传后校验、超时与中断恢复 | [`dev/design/upload-safety-design.md`](dev/design/upload-safety-design.md) |
 | 目标目录布局、月度目录、账本相对路径 | [`dev/design/photo-layout-design.md`](dev/design/photo-layout-design.md) |
 | 容器镜像结构、挂载契约、权限、分发与升级 | [`dev/design/docker-deployment-design.md`](dev/design/docker-deployment-design.md) |
+| PyPI 包名、Python 下限、产物内容、发布通道 | [`dev/design/pypi-distribution-design.md`](dev/design/pypi-distribution-design.md) |
+| 发布检查、版本 bump、TestPyPI/PyPI 操作、回滚 | [`dev/release.md`](dev/release.md) |
 | NAS Docker 验收步骤与结果 | [`dev/test-plans/nas-docker-test-plan.md`](dev/test-plans/nas-docker-test-plan.md) |
-| 验收记录 | [`dev/design/card-detection-design.md`](dev/design/card-detection-design.md) 第 18 节、[`dev/design/watch-mode-design.md`](dev/design/watch-mode-design.md) 第 14.2 节、[`dev/test-plans/nas-docker-test-plan.md`](dev/test-plans/nas-docker-test-plan.md) 第 4 节 |
+| 验收记录 | [`dev/design/card-detection-design.md`](dev/design/card-detection-design.md) 第 18 节、[`dev/design/watch-mode-design.md`](dev/design/watch-mode-design.md) 第 14.2 节、[`dev/design/verify-card-design.md`](dev/design/verify-card-design.md) 第 12 节、[`dev/test-plans/nas-docker-test-plan.md`](dev/test-plans/nas-docker-test-plan.md) 第 4 节 |
 | Windows 回归结果 | [`dev/test-plans/windows-test-plan.md`](dev/test-plans/windows-test-plan.md) 第 8 节 |
 
 设计文档只解释「为什么」和「数据格式」，不重复用户文档的完整配置示例和
@@ -168,6 +173,8 @@ docs/
 | [`dev/design/photo-layout-design.md`](dev/design/photo-layout-design.md) | 当前 | 平铺/月度目录、时间来源、相对路径与混存 |
 | [`dev/design/backend-architecture.md`](dev/design/backend-architecture.md) | 当前（local / SFTP） | 目标后端契约与扩展方式 |
 | [`dev/design/docker-deployment-design.md`](dev/design/docker-deployment-design.md) | 当前（2026-12-14 实机验收） | 镜像结构、挂载与权限、分发、升级回滚 |
+| [`dev/design/pypi-distribution-design.md`](dev/design/pypi-distribution-design.md) | 已实现（0.5.0） | PyPI 发布前置工作、产物、发布通道与系统集成 |
+| [`dev/release.md`](dev/release.md) | 当前 | 发布检查清单与操作步骤 |
 | [`dev/design/multi-card-queue-design.md`](dev/design/multi-card-queue-design.md) | 草案 | 多卡队列未来设计 |
 | [`dev/test-plans/windows-test-plan.md`](dev/test-plans/windows-test-plan.md) | 已执行（2026-12-11 全量回归） | 第 0 节清单、第 8 节结果与验收步骤 |
 | [`dev/test-plans/nas-docker-test-plan.md`](dev/test-plans/nas-docker-test-plan.md) | 已执行（2026-12-14 fnOS） | 第 3 节清单、第 4 节结果与未覆盖项 |
@@ -181,8 +188,8 @@ docs/
 - **草案**：尚未实现，不得据此判断当前行为；
 - **历史已验证，重构后待回归**：验收发生在重构之前，结论仍有参考价值，
   但需要在目标平台重新确认；
-- **已执行（2026-12-11 全量回归）**：Windows 侧 R-01–R-36 已按当前版本重新
-  执行，结果见 [`dev/test-plans/windows-test-plan.md`](dev/test-plans/windows-test-plan.md)。
+- **已执行（日期/范围）**：实机验收已完成，结果记录在对应
+  `test-plans/` 或设计文档的验收章节；验收版本与未覆盖项同样以记录为准。
 
 ---
 

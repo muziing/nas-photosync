@@ -2,7 +2,7 @@
 
 > 文档类型：功能设计
 > 状态：当前（Linux 桌面与 udev 登录态实测通过；Windows 声音与通知 2026-12-11 实机验证）
-> 最后更新：2026-12-12
+> 最后更新：2026-12-15
 > 适用平台：Linux 桌面、无头 Linux、Windows（声音与 watch 通知）
 > 相关文档：
 > [`docs/user/README.md`](../../user/README.md)（用户文档入口）、
@@ -110,28 +110,27 @@ audio:
 旧的 `audio` 段整体删除，不保留兼容别名。新配置：
 
 ```yaml
-# 声音提示（本地即时反馈）
-sound:
-  mode: auto                    # auto / desktop / buzzer / off
-  volume: 0.8                   # 0.0–1.0，仅桌面音频生效
-  success_pattern: rising       # rising / falling / double / none
-  failure_pattern: falling      # rising / falling / double / none
+feedback:
+  sound:                        # 本地即时反馈
+    mode: auto                  # auto / desktop / buzzer / off
+    volume: 0.8                 # 0.0–1.0，仅桌面音频生效
+    success_pattern: rising     # rising / falling / double / none
+    failure_pattern: falling    # rising / falling / double / none
 
-# 桌面通知（文本反馈）
-notifications:
-  mode: auto                    # auto / always / off
-  timeout_sec: 6                # 通知停留时间；0 表示使用桌面默认
-  notify_started: true          # 开始同步时通知
-  notify_no_photos: true        # “没有新照片”是否通知
-  notify_ejected: true          # 自动卸载 SD 卡后通知
-  show_mount_point: true        # 正文是否显示挂载点
+  notifications:                # 文本反馈
+    mode: auto                  # auto / always / off
+    timeout_sec: 6              # 通知停留时间；0 表示使用桌面默认
+    notify_started: true        # 开始同步时通知
+    notify_no_photos: true      # “没有新照片”是否通知
+    notify_ejected: true        # 自动卸载 SD 卡后通知
+    show_mount_point: true      # 正文是否显示挂载点
 ```
 
 > 用户配置示例以 [`docs/user/configuration.md`](../../user/configuration.md) 为权威来源；本节给出字段语义
 > 与默认值。YAML 会把未加引号的 `off` 解析为布尔 `false`，配置中建议写成
 > `"off"`；实现同时接受解析出的 `false` 并按 `off` 处理。
 
-### 3.2 `sound.mode`
+### 3.2 `feedback.sound.mode`
 
 | 值 | 桌面音频 | 主板蜂鸣器 | 说明 |
 |---|---|---|---|
@@ -160,7 +159,7 @@ notifications:
 `success_pattern: none` 表示成功静音但保留失败音，反之亦然；不需要额外的
 `enabled` 开关。
 
-### 3.5 `notifications.mode`
+### 3.5 `feedback.notifications.mode`
 
 | 值 | 行为 |
 |---|---|
@@ -175,7 +174,7 @@ notifications:
 - `notify_started`：识别到相机卡并开始同步时通知，避免用户不知道程序已启动。
 - `notify_no_photos`：空卡、无新照片时是否提示“没有新照片”。
 - `notify_ejected`：同步结束且实际卸载 SD 卡后通知，并在正文提示
-  `storage.eject_after_sync: "never"` 与 `--no-eject`，帮助用户保留卡片。
+  `source.eject: "never"` 与 `--no-eject`，帮助用户保留卡片。
 - `show_mount_point`：正文是否包含挂载点，便于定位是哪张卡。
 
 良性跳过（普通 U 盘、`NOT_CAMERA_CARD` 等）永远不通知，不做成配置项，
@@ -274,7 +273,7 @@ def detect_desktop_session() -> DesktopSession | None: ...
   Windows: winsound.Beep
   ```
 
-- `beep` / `/dev/console` 仅作为蜂鸣器后端；`sound.mode: desktop` 时不使用。
+- `beep` / `/dev/console` 仅作为蜂鸣器后端；`feedback.sound.mode: desktop` 时不使用。
 - 播放使用 `subprocess.run(..., timeout=3)`，同步等待：
   - udev 服务是 `Type=oneshot`，主进程退出后 systemd 会回收 cgroup 内残留
     进程，异步 `Popen` 可能被截断；
@@ -345,7 +344,7 @@ class Feedback:
 
 - `app/watch.py`：
   - 预检失败（退出码 2）与等待超时（退出码 3）发送通知，受
-    `notifications.mode` 控制；
+    `feedback.notifications.mode` 控制；
   - 通过 `notify_func` 注入点保持可测试，与现有 `sync_func` 风格一致；
   - 同步结果仍通过 `runner.run()` 统一发送。
 - `sync/pipeline.py`：
@@ -397,7 +396,7 @@ class Feedback:
 | 开始同步 | `notify_started` | 识别到相机卡后、扫描照片前 |
 | 自动卸载 | `notify_ejected` | 卸载成功；`never`、dry-run 或卸载失败时不发 |
 
-生命周期通知同样受 `notifications.mode` 和桌面会话可用性约束；普通 U 盘在
+生命周期通知同样受 `feedback.notifications.mode` 和桌面会话可用性约束；普通 U 盘在
 识别阶段就被拒绝，不会收到“开始同步”通知。
 
 `watch` 控制流通知（两个平台一致）：
@@ -407,7 +406,7 @@ class Feedback:
 | 预检失败 | 缺少 OpenSSH、配置/参数错误，退出码 2 | `NAS PhotoSync：watch 配置错误/参数错误/启动预检失败`，`critical` |
 | 等待超时 | `--timeout` 到期仍无卡，退出码 3 | `NAS PhotoSync：等待超时`，`normal` |
 
-`watch` 通知不新增配置开关，由 `notifications.mode` 统一控制；Ctrl+C
+`watch` 通知不新增配置开关，由 `feedback.notifications.mode` 统一控制；Ctrl+C
 （退出码 130）不发送通知。
 
 ### 5.4 udev 服务环境
@@ -495,9 +494,9 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 | Windows 通知关闭 | 无通知；若 `notify_ejected` 为真也不会有卸载通知（不自动卸载） |
 | `watch` 预检失败 | 通知说明配置/参数/OpenSSH 问题 |
 | `watch` 等待超时 | 通知说明等待秒数与未检测到卡 |
-| `sound.mode: off` | 无声音，通知仍可独立工作 |
+| `feedback.sound.mode: off` | 无声音，通知仍可独立工作 |
 | `success_pattern: none` | 成功静音，失败仍响 |
-| `notifications.mode: off` | 无通知，声音保留 |
+| `feedback.notifications.mode: off` | 无通知，声音保留 |
 | `--dry-run` | 通知标注 dry-run，不上传 |
 
 2026-12-11 开发机实机结果：
@@ -510,8 +509,8 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 - 两轮带新照片的 udev 实机测试：依次看到“开始同步”“同步完成”
   “SD 卡已自动卸载”三条通知，并听到一次成功音；
 - 普通 U 盘：udev 静默拒绝、watch 继续等待，无声音/通知；
-- `sound.mode: off`：无声音，通知正常；
-- `notifications.mode: off`：无通知，声音正常；
+- `feedback.sound.mode: off`：无声音，通知正常；
+- `feedback.notifications.mode: off`：无通知，声音正常；
 - 系统静音：无声音，通知正常；
 - `watch` 超时与配置错误：Linux 实际触发，分别看到“等待超时”和
   “watch 配置错误”通知；
@@ -521,7 +520,7 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 2026-12-11 Windows 11（10.0.26300）实机结果：
 
 - `winsound.Beep` 成功/失败音均由现场人员确认可听；
-- `sound.mode` 为 `auto`/`buzzer` 时调用 Beep，`desktop`/`off` 静音；
+- `feedback.sound.mode` 为 `auto`/`buzzer` 时调用 Beep，`desktop`/`off` 静音；
   `volume` 0.1 与 0.9 的频率/时长完全一致（Windows Beep 不受该音量影响）；
 - 三类结果通知（开始同步 / 没有新照片 / 同步失败）逐条确认可见；
 - **关键发现：** 未注册 AUMID 的 Toast 会被 Windows 11 静默丢弃，PowerShell
@@ -545,7 +544,7 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 
 尚未验证：
 
-- 有独立蜂鸣器硬件的 `sound.mode: buzzer`（本机 `winsound.Beep` 可听，
+- 有独立蜂鸣器硬件的 `feedback.sound.mode: buzzer`（本机 `winsound.Beep` 可听，
   但未单独确认硬件蜂鸣器路径）；
 - 已注册 AUMID 的 NAS PhotoSync Toast（本机未注册，走气泡回退）。
 
