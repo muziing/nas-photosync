@@ -31,6 +31,7 @@
 - **目录布局**：`flat` 与 `monthly`，账本记录相对路径；
 - **平台**：Linux udev/systemd 自动触发、Linux/Windows 单次 `watch`、
   `watch --loop` 常驻、桌面声音/通知/蜂鸣器降级、Linux 自动卸载；
+  Windows 3.12/3.13/3.14 已完成实机补充测试（2026-12-15）；
 - **可运维性**：`status`、`inspect`、`verify-card`、`ledger pull/import/export`、
   `rebuild`、`reconcile`、`audit`（含媒体/时间/大小过滤）、`restore`、`ignore`、
   `config init/migrate`、`doctor`；

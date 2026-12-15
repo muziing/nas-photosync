@@ -127,7 +127,7 @@ class TestInspectOutput:
         assert "accepted" in output or "rejected" in output
 
     def test_json_is_language_independent(self, tmp_path: Path, capsys) -> None:
-        """--json 在两种语言下完全一致"""
+        """--json 在两种语言下一致（忽略随磁盘实时变化的容量字段）"""
         card = _card_root(tmp_path / "card")
         config = tmp_path / "config.yaml"
         payloads: list[dict] = []
@@ -148,6 +148,14 @@ class TestInspectOutput:
             )
             output = capsys.readouterr().out.strip()
             payloads.append(json.loads(output))
+
+        # 两次调用之间磁盘空闲空间可能变化，容量字段不属于语言相关内容，
+        # 比较前剔除，避免与真实磁盘活动耦合造成偶发失败。
+        for payload in payloads:
+            for volume in payload["volumes"]:
+                for policy in ("strict", "balanced", "manual"):
+                    volume[policy].pop("total_bytes", None)
+                    volume[policy].pop("free_bytes", None)
 
         assert payloads[0] == payloads[1]
 

@@ -196,11 +196,17 @@ def _unix_locale_language() -> str | None:
     Returns:
         语言标签；系统设置为 ``C`` 或无法读取时返回 ``None``
     """
-    try:
-        tag, _encoding = locale.getlocale(locale.LC_MESSAGES)
-    except (AttributeError, ValueError):
-        # 某些平台不支持 LC_MESSAGES，退回默认类别
+    # Windows 没有 locale.LC_MESSAGES（typeshed 也不暴露该属性）；
+    # 取不到时退回默认类别，其余平台按 LC_MESSAGES 查询。
+    category: int | None = getattr(locale, "LC_MESSAGES", None)
+    if category is None:
         tag, _encoding = locale.getlocale()
+    else:
+        try:
+            tag, _encoding = locale.getlocale(category)
+        except ValueError:
+            # 某些平台不支持按 LC_MESSAGES 查询，退回默认类别
+            tag, _encoding = locale.getlocale()
     return _candidate_tag(tag)
 
 

@@ -61,6 +61,26 @@ class TestSSHBackendCommands:
         ):
             assert backend.run_shell("echo ok") == "ok\n"
 
+    def test_remote_subprocess_uses_utf8_decoding(self, backend):
+        """远端命令输出统一按 UTF-8 解码，不受 Windows 代码页影响"""
+        with patch(
+            "nas_photosync.target.sftp.subprocess.run", return_value=completed("ok")
+        ) as run:
+            backend.run_shell("echo ok")
+        kwargs = run.call_args.kwargs
+        assert kwargs["encoding"] == "utf-8"
+        assert kwargs["errors"] == "replace"
+
+        with patch(
+            "nas_photosync.target.sftp.subprocess.run",
+            return_value=completed("find: \u2018/tmp/x\u2019: No such file\n"),
+        ) as run:
+            output = backend.run_script("find /tmp/x", 30)
+        assert output == "find: \u2018/tmp/x\u2019: No such file\n"
+        kwargs = run.call_args.kwargs
+        assert kwargs["encoding"] == "utf-8"
+        assert kwargs["errors"] == "replace"
+
     def test_run_failure_raises_with_stderr(self, backend):
         """远程命令非零退出时抛出包含 stderr 的 RuntimeError"""
         with patch(

@@ -184,6 +184,8 @@ class SSHConfig:
                 ],
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=10,
             )
         except FileNotFoundError:
@@ -244,6 +246,8 @@ class SSHBackend:
             input=input_text,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=timeout,
         )
         if check and result.returncode != 0:
@@ -396,6 +400,8 @@ class SSHBackend:
                 self._base_cmd() + ["echo", "test"],
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=10,
             )
             return result.returncode == 0
@@ -454,6 +460,8 @@ class SSHBackend:
                 self._base_cmd() + [script],
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=timeout,
             )
         except (OSError, subprocess.TimeoutExpired) as exc:
@@ -531,6 +539,8 @@ class SSHBackend:
                 self._base_cmd() + [script],
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=REMOTE_MOVE_TIMEOUT_SECONDS,
             )
         except subprocess.TimeoutExpired:
@@ -653,6 +663,8 @@ class SSHBackend:
                 self._base_cmd() + [script],
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=REMOTE_SYNC_TIMEOUT_SECONDS,
             )
         except (OSError, subprocess.TimeoutExpired) as exc:
@@ -739,6 +751,8 @@ class SSHBackend:
                 self._base_cmd() + [script],
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=REMOTE_MOVE_TIMEOUT_SECONDS,
             )
         except (OSError, subprocess.TimeoutExpired) as exc:

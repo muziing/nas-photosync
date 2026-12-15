@@ -171,6 +171,8 @@ class SDCardDetector:
                 ],
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 check=True,
             )
         except (subprocess.CalledProcessError, FileNotFoundError, OSError):
@@ -275,6 +277,8 @@ class SDCardDetector:
                 ["findmnt", "-n", "-o", "TARGET", f"/dev/{device_name}"],
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 check=True,
             )
 

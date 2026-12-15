@@ -1,8 +1,8 @@
 # NAS PhotoSync Windows 实机验收指南
 
 > 文档类型：实机验收指南
-> 状态：2026-12-11 Windows 全量回归完成（R-01–R-36）
-> 最后更新：2026-12-12
+> 状态：2026-12-11 Windows 全量回归完成（R-01–R-36）；2026-12-15 补充 Python 3.12/3.13/3.14 测试
+> 最后更新：2026-12-15
 >
 > **验证状态说明：** 2026-12-11 已在 Windows 11（10.0.26300）+ Python 3.14.10
 > 上按第 0 节完成 R-01–R-36 回归。`watch`、真实读卡器上传、账本、声音与
@@ -14,8 +14,10 @@
 >
 > 适用范围：Windows 10/11，Python 3.12+，uv，系统 OpenSSH Client。
 >
-> 0.5.0 起支持 Python 3.12/3.13；CI 覆盖 Windows 3.12/3.14。本文第 8 节的
-> 实机回归结果仍是在 Python 3.14.10 上完成的；3.12 的 Windows 实机回归待补。
+> 0.5.0 起支持 Python 3.12/3.13；2026-12-15 已在 Windows 11 上用
+> Python 3.12.10 / 3.13.17 / 3.14.10 补充全量 `pytest`、TestPyPI 安装和
+> `watch` 冒烟。R-06（固定盘读卡器）仍为 BLOCKED。详细记录见本地归档报告
+> （`docs/dev/archive/`，不纳入仓库）。
 > 目标：在不影响生产照片和账本的前提下，完成 `nasphotosync watch` 的 Windows
 > 实机回归，并把结果记录到本文第 8 节和
 > [`watch-mode-design.md`](../design/watch-mode-design.md) 第 14.2.1 节。

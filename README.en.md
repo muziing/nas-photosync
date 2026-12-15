@@ -179,9 +179,10 @@ developer documentation.
 | Linux desktop: built-in / USB card reader | ✅ Verified on real hardware |
 | Linux desktop: udev auto-trigger, sound and notifications | ✅ Verified on real hardware |
 | Headless Linux: udev + system-level mount | ✅ Verified on real hardware |
-| Windows: `watch`, built-in/USB card reader | ✅ Verified on real hardware (2026-12-11) |
+| Windows: `watch`, built-in/USB card reader | ✅ Verified on real hardware (2026-12-11; Python 3.12/3.13/3.14 added 2026-12-15) |
 | Windows: balloon fallback when Toast is unavailable | ✅ Verified on real hardware |
 | Real RAW-only cards | ⏳ Pending real-hardware verification (mixed JPG+NEF passed) |
+| HEIF-only / video-only cards | ⏳ Pending real-hardware verification (synthetic samples passed) |
 | Multiple camera cards inserted at once | ⏳ Pending real-hardware verification |
 | Multi-card queue | ❌ Not implemented in the current version |
 

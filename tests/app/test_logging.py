@@ -9,7 +9,7 @@ import sys
 from logging.handlers import RotatingFileHandler
 
 from nas_photosync.app.config import Config
-from nas_photosync.app.logging import setup_logging
+from nas_photosync.app.logging import ExifGpsFilter, setup_logging
 
 
 class TestSetupLogging:
@@ -76,6 +76,52 @@ class TestSetupLogging:
             assert handler not in logger.handlers
             if isinstance(handler, RotatingFileHandler):
                 assert handler.stream is None
+
+
+class TestExifGpsFilter:
+    """exifread GPS 日志过滤测试"""
+
+    @staticmethod
+    def _record(name: str, message: str) -> logging.LogRecord:
+        """构造一条 DEBUG 级别日志记录"""
+        return logging.LogRecord(name, logging.DEBUG, __file__, 1, message, (), None)
+
+    def test_drops_exifread_gps_records(self):
+        """exifread 及其子 logger 的 GPS 字段记录被丢弃"""
+        log_filter = ExifGpsFilter()
+        assert not log_filter.filter(
+            self._record("exifread", "GPSLatitude: (0x0002) Ratio=[39, 1, 0]")
+        )
+        assert not log_filter.filter(
+            self._record("exifread.tags", "GPS SubIFD at offset 250352:")
+        )
+
+    def test_keeps_non_gps_and_other_loggers(self):
+        """非 GPS 的 exifread 记录与其他 logger 的文本保留"""
+        log_filter = ExifGpsFilter()
+        assert log_filter.filter(
+            self._record("exifread", "Make: (0x010F) ASCII=NIKON CORPORATION")
+        )
+        assert log_filter.filter(
+            self._record("nas_photosync.sync", "GPS coordinates are never logged")
+        )
+
+    def test_setup_logging_filters_gps_from_file(self, tmp_path):
+        """setup_logging 后 DEBUG 日志文件不含 exifread GPS 记录"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        log_file = tmp_path / "logs" / "gps.log"
+        config._config["logging"]["file"] = str(log_file)
+        config._config["logging"]["level"] = "DEBUG"
+        setup_logging(config)
+
+        logging.getLogger("exifread").debug("GPSLatitude: (0x0002) Ratio=[39, 1, 0]")
+        logging.getLogger("exifread").debug("Model: (0x0110) ASCII=NIKON Z50_2")
+        for handler in logging.getLogger().handlers:
+            handler.flush()
+
+        content = log_file.read_text(encoding="utf-8")
+        assert "GPSLatitude" not in content
+        assert "NIKON Z50_2" in content
 
 
 class TestConsoleStream:
