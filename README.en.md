@@ -1,8 +1,11 @@
 # NAS PhotoSync
 
 [![CI](https://github.com/muziing/nas-photosync/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/muziing/nas-photosync/actions/workflows/ci.yml)
-[![License: GPL-3.0-or-later](https://img.shields.io/badge/license/GPL--3.0--or--later-blue.svg)](https://github.com/muziing/nas-photosync/blob/master/LICENSE)
-![Python](https://img.shields.io/badge/python-3.12%2B-blue)
+[![PyPI](https://img.shields.io/pypi/v/nas-photosync?logo=pypi&logoColor=white)](https://pypi.org/project/nas-photosync/)
+[![Python](https://img.shields.io/pypi/pyversions/nas-photosync?logo=python&logoColor=white)](https://pypi.org/project/nas-photosync/)
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg?logo=gnu&logoColor=white)](https://github.com/muziing/nas-photosync/blob/master/LICENSE)
+[![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20Windows-2F6FEB?logo=linux&logoColor=white)](#platform-and-capability-status)
+[![Docs](https://img.shields.io/badge/Docs-%E4%B8%AD%E6%96%87%20%7C%20English-0A7EA4?logo=readthedocs&logoColor=white)](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/README.md)
 
 [简体中文](https://github.com/muziing/nas-photosync/blob/master/README.md) | **English**
 
@@ -13,12 +16,17 @@
 > [`docs/dev/release.md`](https://github.com/muziing/nas-photosync/blob/master/docs/dev/release.md)
 > for release and upgrade steps.
 
-Automatically sync photos from camera SD cards to a NAS.
+**Sync photos and videos from camera SD cards to your NAS safely, automatically,
+and without duplicates.**
 
 When a camera card is inserted, NAS PhotoSync identifies the card by its content,
-picks out new photos and DCIM videos, uploads them to the NAS, and maintains an
-append-only ledger on the NAS so nothing is uploaded twice. It does not depend on any
-specific card reader model: built-in SD slots and any USB card reader work.
+selects new photos and DCIM videos, uploads them to the NAS, and maintains an
+append-only ledger on the NAS so nothing is uploaded twice. It does not depend on
+any specific card reader model: built-in SD slots and any USB card reader work.
+
+> **New here?** Start with
+> [`docs/user/en/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/README.md)
+> and choose the install guide for your device and workflow.
 
 ---
 
@@ -72,8 +80,11 @@ specific card reader model: built-in SD slots and any USB card reader work.
 | Linux desktop | udev auto-trigger, or manual `watch` | systemd; udev mode needs a logged-in session with automount | [`docs/user/en/install-linux-desktop.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/install-linux-desktop.md) |
 | Headless Linux server | udev + system-level mount | `/etc/fstab` or a systemd mount unit; no desktop session | [`docs/user/en/install-linux-headless.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/install-linux-headless.md) |
 | Windows desktop | Local `watch`, single run | Python, uv, OpenSSH Client | [`docs/user/en/install-windows.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/install-windows.md) |
+| Docker on a NAS + USB | In-container `watch --loop` | Docker, NAS USB automount | [`docs/user/en/install-nas-docker.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/install-nas-docker.md) |
+| NAS host or mounted share | `backend: local` | Writable photo and ledger directories | [`docs/user/en/configuration.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/configuration.md) |
 
-All three approaches require a prepared NAS and SSH setup first:
+SSH/SFTP setups require a prepared NAS and SSH first; `backend: local` only needs
+writable directories:
 [`docs/user/en/install-nas.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/install-nas.md).
 
 ---
@@ -107,9 +118,6 @@ uv run nasphotosync config init
 uv run nasphotosync doctor
 uv run nasphotosync watch
 ```
-
-The container image remains an alternative on a NAS, see
-[`docs/user/en/install-nas-docker.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/install-nas-docker.md).
 
 At minimum, fill in the NAS address, username, private key, and photo/ledger
 directories:
@@ -182,6 +190,8 @@ developer documentation.
 | Headless Linux: udev + system-level mount | ✅ Verified on real hardware |
 | Windows: `watch`, built-in/USB card reader | ✅ Verified on real hardware (2026-12-11; Python 3.12/3.13/3.14 added 2026-12-15) |
 | Windows: balloon fallback when Toast is unavailable | ✅ Verified on real hardware |
+| NAS Docker (fnOS) | ✅ Verified on real hardware (2026-12-14) |
+| PyPI release | ✅ 0.5.1 published (2026-12-15) |
 | Real RAW-only cards | ⏳ Pending real-hardware verification (mixed JPG+NEF passed) |
 | HEIF-only / video-only cards | ⏳ Pending real-hardware verification (synthetic samples passed) |
 | Multiple camera cards inserted at once | ⏳ Pending real-hardware verification |
@@ -189,7 +199,8 @@ developer documentation.
 
 The statuses above describe what the current version actually does; they are not
 a roadmap. Acceptance records for each capability live in the corresponding
-design documents and the Windows test plan.
+design documents and the Windows test plan; future directions are in
+[`docs/dev/roadmap.md`](https://github.com/muziing/nas-photosync/blob/master/docs/dev/roadmap.md).
 
 ---
 
@@ -212,10 +223,7 @@ not imply future support:
 
 ## Documentation
 
-### User documentation
-
-> The Chinese documentation is the source of truth; the English pages are
-> translations of it.
+### 📖 User documentation
 
 | Document | Contents |
 |---|---|
@@ -224,15 +232,16 @@ not imply future support:
 | [`docs/user/en/install-linux-desktop.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/install-linux-desktop.md) | Linux desktop install and usage |
 | [`docs/user/en/install-linux-headless.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/install-linux-headless.md) | Headless Linux install and usage |
 | [`docs/user/en/install-windows.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/install-windows.md) | Windows install and usage |
+| [`docs/user/en/install-nas-docker.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/install-nas-docker.md) | Docker + USB reader on a NAS |
 | [`docs/user/en/configuration.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/configuration.md) | Configuration field reference |
 | [`docs/user/en/commands.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/commands.md) | Commands, options and exit codes |
 | [`docs/user/en/daily-use.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/daily-use.md) | Daily use, fast skip, logs, ejecting |
-| [`docs/user/en/notifications.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/notifications.md) | Sound and desktop notifications |
+| [`docs/user/en/notifications.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/notifications.md) | Sound, desktop notifications and headless push |
 | [`docs/user/en/ledger-and-recovery.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/ledger-and-recovery.md) | Ledger, cache, recovery, scheduled maintenance |
 | [`docs/user/en/supported-cards.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/supported-cards.md) | Which cards are accepted or rejected |
 | [`docs/user/en/troubleshooting.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/troubleshooting.md) | Troubleshooting and FAQ |
 
-### Developer documentation
+### 🛠️ Developer documentation
 
 Developer documentation is currently available in Chinese only.
 
@@ -241,7 +250,8 @@ Developer documentation is currently available in Chinese only.
 | [`docs/dev/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/dev/README.md) | Developer entry point, reading order, doc conventions |
 | [`docs/dev/development.md`](https://github.com/muziing/nas-photosync/blob/master/docs/dev/development.md) | Development environment, code structure, extending, testing, building |
 | [`docs/dev/architecture.md`](https://github.com/muziing/nas-photosync/blob/master/docs/dev/architecture.md) | Package structure and dependency direction |
-| [`docs/dev/design/`](https://github.com/muziing/nas-photosync/blob/master/docs/dev/design/) | Ledger, fast skip, card detection, `watch`, notification designs |
+| [`docs/dev/roadmap.md`](https://github.com/muziing/nas-photosync/blob/master/docs/dev/roadmap.md) | Current progress, pending work and candidate directions |
+| [`docs/dev/design/`](https://github.com/muziing/nas-photosync/blob/master/docs/dev/design/) | Ledger, fast skip, card detection, `watch`, notification and hook designs |
 | [`docs/dev/test-plans/windows-test-plan.md`](https://github.com/muziing/nas-photosync/blob/master/docs/dev/test-plans/windows-test-plan.md) | Windows acceptance on real hardware |
 | [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md) | Global documentation index and single sources of truth |
 
@@ -260,5 +270,9 @@ Developer documentation is currently available in Chinese only.
 
 ## License
 
+[![GPLv3 Logo](https://www.gnu.org/graphics/gplv3-127x51.png)](https://www.gnu.org/licenses/gpl-3.0.html)
+
 Released under the **GNU General Public License v3.0 or later**
-(GPL-3.0-or-later). See [`LICENSE`](https://github.com/muziing/nas-photosync/blob/master/LICENSE) for the full terms.
+(GPL-3.0-or-later). See [`LICENSE`](https://github.com/muziing/nas-photosync/blob/master/LICENSE)
+for the full terms and <https://www.gnu.org/licenses/gpl-3.0.html> for the
+license overview.
