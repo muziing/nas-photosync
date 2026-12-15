@@ -2,7 +2,7 @@
 
 > 文档类型：功能设计
 > 状态：已实现
-> 最后更新：2026-12-13
+> 最后更新：2026-12-15
 > 相关文档：
 > [`docs/README.md`](../../README.md)（文档索引）、
 > [`development.md`](../development.md)（开发手册）、
@@ -32,7 +32,7 @@ NAS 上实际文件不一致。
 
 ### 2.1 写入顺序
 
-启用本地缓存（`performance.use_local_cache: true`）时，照片分两步写入缓存
+启用本地缓存（`transfer.strategy: stage` 或 `auto`）时，照片分两步写入缓存
 目录。第一步只复制并计算哈希，第二步才落盘：
 
 ```text
@@ -122,26 +122,26 @@ size/mtime 的原地修改”，后者属于 fast-skip 已声明的对抗性边�
 有效缓存上限取配置上限与剩余空间中的较小值：
 
 ```text
-min(max_cache_size_gb, 可用空间 - cache_min_free_gb)
+min(cache.max_size_gb, 可用空间 - cache.min_free_gb)
 ```
 
-- `max_cache_size_gb` 限制单次同步的峰值占用，超出时自动分批；
-- `cache_min_free_gb` 保证复制期间系统始终留有可用空间；
+- `cache.max_size_gb` 限制单次同步的峰值占用，超出时自动分批；
+- `cache.min_free_gb` 保证复制期间系统始终留有可用空间；
 - 结果不大于 0 时返回 `local_cache_full`，在复制前失败，不创建暂存文件。
 
 清理时机按批次判断，必须同时满足：
 
 - 本批全部上传成功；
-- 每个成功文件都通过 `size` 或 `hash` 校验（`upload.verify.mode: off`
+- 每个成功文件都通过 `size` 或 `hash` 校验（`transfer.verify.mode: off`
   视为未校验）；
 - 暂存没有失败，源卡没有变化；
-- `performance.cleanup_on_success: true`。
+- `cache.cleanup_on_success: true`。
 
 任一条件不满足就保留该批 session，并在日志中记录原因。启动下一次同步时，
-超过 `performance.cache_retention_days` 的旧 session 会被删除（`0` 关闭
+超过 `cache.retention_days` 的旧 session 会被删除（`0` 关闭
 自动清理）；当前 session 永不删除；清理失败只记 WARNING。清理只处理符合
 会话命名模式（`<YYYYMMDD_HHMMSS>[-<uuid8>][-batch<NNN>]`）的子目录，避免
-`cache_dir` 误配到主目录等位置时删除无关目录。
+`cache.dir` 误配到主目录等位置时删除无关目录。
 
 直传模式（`use_local_cache: false`）不会创建 staging 目录。
 
@@ -182,7 +182,7 @@ YYYYMMDD_HHMMSS_mmm_原名__<内容哈希前 8 位>_2.ext
 ### 3.3 已有文件复用
 
 - 规范名已存在时，先比较文件大小；
-- **冲突复用始终比较远端 SHA-256**，不再依赖 `upload.verify.mode`；默认
+- **冲突复用始终比较远端 SHA-256**，不再依赖 `transfer.verify.mode`；默认
   `size` 模式下也不会把同大小不同内容误判为同一张；
 - 远端 `sha256sum` 不可用、超时或失败时拒绝复用，继续尝试哈希后缀；
 - 比较必须使用完整远端路径，不能只用相对名，否则月度目录下会查错位置；
@@ -405,7 +405,7 @@ upload:
 本地只追加 JSONL，位于：
 
 ```text
-<ledger.local_dir 的上级>/journal/<host_id>/<YYYYMMDDTHHMMSSZ>-<uuid8>.jsonl
+<state.ledger_dir 的上级>/journal/<host_id>/<YYYYMMDDTHHMMSSZ>-<uuid8>.jsonl
 ```
 
 ```json
@@ -435,7 +435,7 @@ upload:
    `uploaded`；
 3. 只到 `.temp` 的照片：本次重新上传，残留先被清理；
 4. 本地缓存目录：成功且校验通过的批次立即清理；失败、未校验或源卡变化
-   时保留，超过 `cache_retention_days` 由下次同步启动时清理（见 2.5 节）。
+   时保留，超过 `cache.retention_days` 由下次同步启动时清理（见 2.5 节）。
 
 不做的事：
 

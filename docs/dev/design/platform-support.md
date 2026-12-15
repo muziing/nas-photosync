@@ -2,7 +2,7 @@
 
 > 文档类型：平台支持 / 部署策略
 > 状态：当前
-> 最后更新：2026-12-14
+> 最后更新：2026-12-15
 > 读者：维护者、贡献者、需要在多平台部署的用户
 >
 > 相关文档：
@@ -55,23 +55,16 @@ NAS 目的地是可控的，建议约定：
 - Windows：`N:`（映射盘）
 - fnOS：`/vol1/...` 这类本机路径
 
-配置上建议区分：
+配置字段以 [`../../user/configuration.md`](../../user/configuration.md) 为准。
+设计上需要区分两类路径：
 
-```yaml
-nas:
-  backend: ssh          # ssh | local（local 待实现/待确认）
-  local_root: /mnt/nas  # backend=local 时使用；每台机器可不同
-photos:
-  root: /Photos         # NAS 内的相对路径；所有机器一致
-  layout: flat
-ledger:
-  remote_path: /.nas-photosync/ledger
-```
+- `destination.photos_root` / `destination.ledger_root` 是 NAS 内的逻辑位置，
+  所有机器一致；账本里的 `name` 相对 `photos_root`，才能跨机器解释；
+- `destination.local.photos_dir` / `ledger_dir` 是「这台机器把 NAS 挂在哪里」，
+  使用 `backend: local` 时生效，可以每台不同；
+- `backend: sftp` 时由 `destination.sftp` 指定 SSH 目标，不依赖本机挂载点。
 
-- `local_root` 是「这台机器把 NAS 挂在哪里」，可以每台不同；
-- `photos.root` 和 `ledger.remote_path` 是 NAS 内的相对路径，所有机器一致；
-- 这样账本里的 `name` 才能跨机器解释；
-- 不统一挂载点也能工作，只是配置更复杂；统一只是降低心智负担。
+不统一本机挂载点也能工作，只是配置更复杂；统一挂载点只降低心智负担。
 
 ### 2.3 实际部署的可见性问题
 
@@ -105,7 +98,7 @@ ledger:
 ### 3.3 Windows 桌面
 
 - 触发：登录时用 Task Scheduler 启动单次 `watch`；不承诺自动触发；
-- NAS：SSH，或映射盘 + `backend: local`（计划）；
+- NAS：SSH，或映射盘 + `backend: local`；
 - 卸载：不做自动卸载；用户手动弹出；
 - 通知：Toast/气泡回退；
 - 映射盘注意：Task Scheduler 运行身份要与映射盘所在用户会话一致。
@@ -189,10 +182,12 @@ ledger:
 
 ---
 
-## 6. 平台验收清单
+## 6. 平台回归入口
 
-- [ ] Linux 无头：udev 触发 + NAS 挂载 + 同步 + 卸载 + 通知降级；
-- [ ] Linux 桌面：udev + 桌面通知/声音 + GVFS/fstab 两种挂载；
-- [ ] Windows：登录调度 `watch` + 盘符枚举 + 手动弹出 + Toast；
-- [ ] fnOS：SSH backend + 手动 `sync`；如启用 local，验证路径/权限；
-- [ ] macOS：不验收；只确认 README/平台矩阵写明未支持。
+已执行的验收记录不在本文件重复，按平台查看：
+
+- Linux 识别与 udev：[`card-detection-design.md`](card-detection-design.md) 第 18 节；
+- Windows `watch`：[`watch-mode-design.md`](watch-mode-design.md) 第 14.2 节、
+  [`../test-plans/windows-test-plan.md`](../test-plans/windows-test-plan.md)；
+- NAS Docker：[`../test-plans/nas-docker-test-plan.md`](../test-plans/nas-docker-test-plan.md)；
+- 平台矩阵或挂载策略变化时，更新本文件第 1、5 节，并补对应验收记录。

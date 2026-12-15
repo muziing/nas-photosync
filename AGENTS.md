@@ -67,7 +67,7 @@ AGENTS.md
 
 ## 3. 环境与常用命令
 
-- Python 3.14+；
+- Python 3.12+（本地开发推荐 3.14；CI 覆盖 3.12/3.13/3.14）；
 - 使用 `uv` 管理虚拟环境和依赖；
 - Linux 开发 udev 需要 systemd；只开发 `watch` 不需要 root；
 - Windows 开发 `watch` 需要系统 OpenSSH Client。
@@ -205,7 +205,8 @@ uv run pre-commit run --all-files
 
 ### 5.2 格式与风格
 
-- 行宽 88，双引号，空格缩进，Python 3.14 语法；
+- 行宽 88，双引号，空格缩进，兼容 Python 3.12 的语法
+  （不要使用 PEP 758 等 3.13/3.14 专属语法）；
 - import 排序由 Ruff 处理，`known-first-party = ["nas_photosync"]`；
 - 不手工模拟 black/flake8/isort；统一使用 `ruff check` / `ruff format`；
 - 命名遵循 PEP 8 / PEP 257；
@@ -322,7 +323,17 @@ uv run pytest tests/integration/test_scripts.py -q
   uv run pytest tests/test_docs_links.py -q --no-cov
   ```
 
-### 7.6 修改容器镜像或 Docker 部署
+### 7.6 修改打包或发布
+
+- 先读 [`docs/dev/design/pypi-distribution-design.md`](docs/dev/design/pypi-distribution-design.md)
+  与 [`docs/dev/release.md`](docs/dev/release.md)；
+- 版本号同时改 `pyproject.toml` 与 `src/nas_photosync/core/version.py`，
+  然后运行 `uv run python scripts/check-version.py`；
+- 修改 wheel 内容、模板或 metadata 后运行 `uv build`、
+  `uv run python scripts/check-wheel.py dist/*.whl` 和 `uvx twine check dist/*`；
+- 发布、打 tag、push 都需要用户当次明确授权；默认只提交到本地分支。
+
+### 7.7 修改容器镜像或 Docker 部署
 
 - 涉及 `Dockerfile`、`docker/compose.example.yaml`、`.github/workflows/docker.yml`；
 - 先读 `docs/dev/design/docker-deployment-design.md`；

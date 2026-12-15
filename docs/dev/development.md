@@ -3,7 +3,7 @@
 > 文档类型：开发文档 / 技术手册
 > 状态：当前实现
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-14
+> 最后更新：2026-12-15
 > 读者：维护者、贡献者、需要在本地调试或扩展 NAS PhotoSync 的开发者
 >
 > 相关文档：
@@ -43,7 +43,8 @@ README.md（知道工具做什么）
 
 ### 2.1 环境要求
 
-- Python 3.14 或更高版本（`pyproject.toml` 中 `requires-python = ">=3.14"`）。
+- Python 3.12 或更高版本（`pyproject.toml` 中 `requires-python = ">=3.12"`）；
+  本地开发推荐 3.14，CI 覆盖 3.12/3.13/3.14。
 - [uv](https://docs.astral.sh/uv/) 管理虚拟环境和依赖。
 - Linux 开发 udev 自动触发时需要 systemd；只开发 `watch` 模式不需要 root。
 - Windows 开发 `watch` 模式需要系统 OpenSSH Client（`ssh`、`sftp`、
@@ -159,7 +160,7 @@ sudo journalctl -u nas-photosync-trigger@* -f
 
 ```text
 src/nas_photosync/
-├── __init__.py                 # 版本号与 console_scripts 入口
+├── __init__.py                 # console_scripts 入口（re-export __version__）
 ├── __main__.py                 # python -m nas_photosync
 │
 ├── app/                        # 进程级装配
@@ -168,6 +169,7 @@ src/nas_photosync/
 │   ├── config_models.py        # Watch/Sound/Notification 设置模型
 │   ├── config_parsers.py       # 配置值解析与回退
 │   ├── logging.py              # 控制台与滚动文件日志
+│   ├── system.py               # udev/systemd 模板渲染与安装
 │   ├── runtime.py              # 唯一组件装配点
 │   ├── runner.py               # run() 公共门面
 │   ├── services.py             # CLI 服务门面
@@ -181,15 +183,21 @@ src/nas_photosync/
 │   └── commands/
 │       ├── sync.py             # sync / watch / inspect
 │       ├── ledger.py           # status / ledger / rebuild
-│       └── maintenance.py      # reconcile / audit / restore / ignore
+│       ├── maintenance.py      # reconcile / audit / restore / ignore
+│       └── system.py           # system install/uninstall/status
 │
 ├── core/                       # 无 I/O 的模型与常量
+│   ├── version.py              # 静态版本号（唯一来源）
 │   ├── events.py               # 账本事件模型、kind/time_source、UTC 时间
 │   ├── media.py                # 媒体扩展名与 photo/video 类型判断
 │   ├── photo.py                # PhotoFile 共享数据模型
 │   └── results.py              # SyncResult / SyncStatus / 退出码
 │
+├── systemd/                    # 随 wheel 分发的 systemd 单元模板
+├── udev/                       # 随 wheel 分发的 udev 规则模板
+│
 ├── platforms/                  # 操作系统差异
+│   ├── systemd.py              # root/运行用户解析与 systemctl/udevadm 调用
 │   ├── session.py              # 桌面会话探测
 │   ├── sound.py                # WAV 合成与声音后端
 │   ├── notify.py               # 桌面通知后端
@@ -331,7 +339,7 @@ nasphotosync / python -m nas_photosync
 统一出口负责：
 
 - 未预期异常转换为 `SyncStatus.ERROR`；
-- 已识别到相机卡且不是 dry-run 时，按 `storage.eject_after_sync` 卸载；
+- 已识别到相机卡且不是 dry-run 时，按 `source.eject` 卸载；
 - 关闭清单和本地缓存。
 
 `SyncDeps` 通过工厂延迟创建 `LedgerStore`、`LedgerClient` 和
@@ -376,21 +384,21 @@ nasphotosync / python -m nas_photosync
 
 ### 5.2 关键派生与校验
 
-- `config.manifest_path`：`database.manifest_path` 为空时，使用
-  `database.path` 同目录下的 `manifest.db`；这样测试或自定义缓存目录不会
+- `config.manifest_path`：`state.manifest` 为空时，使用
+  `state.database` 同目录下的 `manifest.db`；这样测试或自定义缓存目录不会
   写到默认用户目录。
-- `config.lock_path`：`ledger.local_dir` 的父目录下的 `nas-photosync.lock`。
+- `config.lock_path`：`state.ledger_dir` 的父目录下的 `nas-photosync.lock`。
 - `watch_settings()`：`poll_interval_sec > 0`、`settle_sec >= 0`、
   `timeout_sec >= 0`；非法值抛出 `ValueError`，`watch` 返回 2。
-- `storage.eject_after_sync`：只接受 `auto` / `always` / `never`；非法值
+- `source.eject`：只接受 `auto` / `always` / `never`；非法值
   告警并回退 `auto`。
 - `fast_skip.known`：只接受 `auto` / `off`；非法值回退 `auto`。
 - `fast_skip.verify_sample`、`full_hash_interval_days`：非负整数；非法值
   告警并回退默认值。
-- `upload.verify.mode`：只接受 `off` / `size` / `hash` / `sample`；非法值
+- `transfer.verify.mode`：只接受 `off` / `size` / `hash` / `sample`；非法值
   回退 `size`。
-- `upload.verify.sample_percent`：0–100 的整数；越界回退 `10`。
-- `upload.remote_fsync`：只接受 `auto` / `off`；非法值回退 `auto`。
+- `transfer.verify.sample_percent`：0–100 的整数；越界回退 `10`。
+- `transfer.remote_fsync`：只接受 `auto` / `off`；非法值回退 `auto`。
 
 0.1.x 的 P0 上传安全改造把快速跳过字段从 `performance` 移到 `fast_skip`，
 并新增 `upload` 段；旧字段不再读取，也不保留别名。
@@ -426,10 +434,18 @@ nasphotosync / python -m nas_photosync
 | `nasphotosync audit [--hash] [--adopt]` | 快速审计或全量 SHA-256 审计 | 阻塞 |
 | `nasphotosync restore <hash>` | 允许某个哈希重新上传 | 阻塞 |
 | `nasphotosync ignore <hash>` / `--path FILE` | 忽略某个哈希或文件 | 阻塞 |
+| `nasphotosync system install-udev` / `uninstall-udev` | 安装/移除 udev 规则与触发服务 | 无 |
+| `nasphotosync system install-timers` / `uninstall-timers` | 安装/移除定时维护单元 | 无 |
+| `nasphotosync system status` | 查看系统集成安装状态 | 无 |
 
-`sync` / `watch` 共享参数：`--full-hash`、`--no-fast-path`、
-`--verify-sample N`、`--dry-run`。`--config` 可放在子命令之前或之后
-（`watch` 两种位置都支持）。
+全局参数：`--version`、`--config`、`--lang`。`sync` / `watch` 共享参数：
+`--full-hash`、`--no-fast-path`、`--verify-sample N`、`--dry-run`。
+`--config` 可放在子命令之前或之后（`watch` 两种位置都支持）。
+
+`system` 命令只做系统集成：模板位于 `src/nas_photosync/systemd/` 与
+`src/nas_photosync/udev/`，渲染与写文件在 `app/system.py`，root/用户解析和
+`systemctl`/`udevadm` 调用在 `platforms/systemd.py`；CLI 不直接导入
+`platforms`，只通过 `app.system` 访问。
 
 ### 6.2 代码分工
 
@@ -456,11 +472,11 @@ nasphotosync / python -m nas_photosync
 
 ### 7.1 账本
 
-- NAS 上的 `ledger.remote_path` 是唯一真相来源，只追加 JSONL 段。
+- NAS 上的 `destination.ledger_root` 是唯一真相来源，只追加 JSONL 段。
 - 每台主机只写 `ledger/<host_id>/`，读取时合并所有主机目录。
 - 事件类型：`uploaded`、`adopted`、`ignored`、`forgotten`；状态只有
   `processed` / `forgotten` 两种。
-- 本地 `ledger.local_dir` 保存已推送段的镜像，`outbox_dir` 保存尚未推送
+- 本地 `state.ledger_dir` 保存已推送段的镜像，`state.outbox_dir` 保存尚未推送
   的段；NAS 不可用时靠本地镜像支撑 `rebuild` 和部分审计。
 - 账本不记录 GPS；EXIF 时间、时区和归一化 UTC 时间会落盘。
 
@@ -521,11 +537,11 @@ nasphotosync / python -m nas_photosync
 缓存管理：
 
 - `use_local_cache` 控制是否启用；
-- `max_cache_size_gb` 与分区剩余空间取较小值，超过时自动分批；
-- `cache_dir` 建议放在 SSD；检测到 HDD 会告警；
-- `cache_min_free_gb` 保证复制期间系统仍有可用空间；
-- `cache_retention_days` 控制失败/未校验会话的保留天数；
-- `cleanup_on_success` 控制成功后是否清理，失败时保留以便重试。
+- `cache.max_size_gb` 与分区剩余空间取较小值，超过时自动分批；
+- `cache.dir` 建议放在 SSD；检测到 HDD 会告警；
+- `cache.min_free_gb` 保证复制期间系统仍有可用空间；
+- `cache.retention_days` 控制失败/未校验会话的保留天数；
+- `cache.cleanup_on_success` 控制成功后是否清理，失败时保留以便重试。
 
 快速跳过的判定与漏传边界见
 [`design/fast-skip-design.md`](design/fast-skip-design.md)；上传器的平台差异见
@@ -694,10 +710,13 @@ scripts/windows/run-win-smoke.ps1             # 自动化冒烟检查
 | Windows `watch` | 已实机验证（2026-12-11，R-01–R-36） |
 | NAS Docker 部署（fnOS） | 已实机验证（2026-12-14，D-01–D-21） |
 | 容器内 fast-skip 与热插拔 | 已实机验证（`/run/udev` + `rslave`） |
+| Python 3.12 / 3.13 | 本机全量测试通过；Windows CI 已配置，待推送后确认 |
+| PyPI wheel 安装 | 本机 `uv tool install` 与干净 venv 验证通过（0.5.0） |
+| `system` 系统集成 | 单元测试与 `--dry-run` 通过；真实 udev 安装待实机验收 |
 | 其他 NAS 厂商、ARM64 镜像 | 待验证 |
 | 真实 RAW-only 卡 | 待实机验证 |
 | 多张相机卡同时插入告警 | 待实机验证 |
-| 多卡队列 | 未实现，见下一阶段草案 |
+| 多卡队列 | 未实现，见 [`design/multi-card-queue-design.md`](design/multi-card-queue-design.md) |
 
 识别验收明细见
 [`design/card-detection-design.md`](design/card-detection-design.md) 第 18 节；Windows
@@ -719,14 +738,46 @@ uv build
 产物在 `dist/`：wheel 与 sdist。项目使用 `uv_build` 后端；
 `[project.scripts]` 注册 `nasphotosync = "nas_photosync:main"`。
 
+wheel 只包含运行所需内容：`nas_photosync/**`、`locales/**`、`py.typed`、
+`systemd/**` 与 `udev/**` 模板。sdist 通过
+`[tool.uv.build-backend] source-include` 额外包含 `docs/`、`scripts/`、
+`tests/` 和 `docker/`，用于源码审查、系统脚本和独立构建。
+
+```bash
+# 检查 wheel 内容
+unzip -l dist/nas_photosync-*.whl
+
+# 检查 wheel 内容与 metadata（CI 使用）
+uv run python scripts/check-wheel.py dist/*.whl
+uvx twine check dist/*
+```
+
 ### 10.2 版本号
 
-- `pyproject.toml` 的 `version`；
-- `src/nas_photosync/__init__.py` 的 `__version__`。
+- `pyproject.toml` 的 `version` 是唯一事实来源；
+- `src/nas_photosync/core/version.py` 的 `__version__` 必须与之一致，
+  `nas_photosync.__version__` 与 CLI `--version` 都从该模块读取；
+- Git tag 使用 `v<version>`；
+- `scripts/check-version.py` 在 CI 和发布前校验三者一致性；
+- 发布流程见 [`release.md`](release.md)。
 
-发布前保持两者一致，并更新 `docs/user/` 中受影响的安装/兼容性说明。
+发布前保持版本一致，并更新 `docs/user/` 中受影响的安装/兼容性说明。
 
-### 10.3 部署脚本
+### 10.3 发布
+
+PyPI 发布由 [`.github/workflows/release.yml`](../../.github/workflows/release.yml)
+执行：
+
+- 推送 `v*` tag → 构建、校验、发布到 PyPI；
+- 手动触发并输入 `testpypi` → 发布到 TestPyPI；
+- 使用 PyPI Trusted Publishing，不保存 API token；
+- 发布 job 使用 GitHub Environment `pypi` / `testpypi`。
+
+发布检查清单、版本 bump、TestPyPI 演练和回滚步骤见
+[`release.md`](release.md)；设计与决策见
+[`design/pypi-distribution-design.md`](design/pypi-distribution-design.md)。
+
+### 10.4 部署脚本
 
 | 脚本 | 作用 |
 |---|---|
@@ -743,7 +794,12 @@ uv build
 两者共用 `scripts/_install-common.sh` 中的 root 检查、用户解析和单元渲染
 函数。安装后仍建议运行 `sudo scripts/diagnose-udev.sh` 确认规则命中。
 
-### 10.4 容器镜像
+PyPI 安装用户没有仓库目录，应使用 `nasphotosync system install-udev` /
+`install-timers`；模板随 wheel 分发，渲染逻辑在 `app/system.py`，
+`platforms/systemd.py` 负责 root/用户解析与 `systemctl`/`udevadm` 调用。
+`scripts/` 下的 shell 安装脚本保留给源码运行和兼容旧流程。
+
+### 10.5 容器镜像
 
 镜像结构与运行时契约见
 [`design/docker-deployment-design.md`](design/docker-deployment-design.md)；
@@ -752,17 +808,17 @@ uv build
 
 ```bash
 # 本地构建（网络受限时加 --network host 与代理 build-arg）
-docker build -t nas-photosync:0.4.0-local .
+docker build -t nas-photosync:0.5.0-local .
 
 # 离线导出 / 目标机导入
-scripts/export-image.sh -t nas-photosync:0.4.0-local
-gunzip -c nas-photosync-0.4.0-local.tar.gz | docker load
+scripts/export-image.sh -t nas-photosync:0.5.0-local
+gunzip -c nas-photosync-0.5.0-local.tar.gz | docker load
 
 # 容器内诊断（示例路径）
 docker run --rm --user 1000:1001 --group-add 1000 \
   -v ./config:/config:ro -v ./state:/state -v ./cache:/cache \
   -v ./photos:/photos -v ./ledger:/ledger \
-  nas-photosync:0.4.0-local --config /config/config.yaml doctor --offline --json
+  nas-photosync:0.5.0-local --config /config/config.yaml doctor --offline --json
 ```
 
 约定：

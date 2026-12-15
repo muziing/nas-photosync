@@ -12,7 +12,10 @@
 > Linux 侧验证结果见
 > [`card-detection-design.md`](../design/card-detection-design.md) 第 18 节。
 >
-> 适用范围：Windows 10/11，Python 3.14+，uv，系统 OpenSSH Client。
+> 适用范围：Windows 10/11，Python 3.12+，uv，系统 OpenSSH Client。
+>
+> 0.5.0 起支持 Python 3.12/3.13；CI 覆盖 Windows 3.12/3.14。本文第 8 节的
+> 实机回归结果仍是在 Python 3.14.10 上完成的；3.12 的 Windows 实机回归待补。
 > 目标：在不影响生产照片和账本的前提下，完成 `nasphotosync watch` 的 Windows
 > 实机回归，并把结果记录到本文第 8 节和
 > [`watch-mode-design.md`](../design/watch-mode-design.md) 第 14.2.1 节。
@@ -186,7 +189,7 @@ powershell -ExecutionPolicy Bypass -File scripts\windows\setup-win-e2e.ps1 `
 - 创建模拟卡 `SD_CARD`（3 张假 JPG）、空卡 `EMPTY_CARD`、普通 U 盘
   `USB_DRIVE`；
 - 创建隔离的账本、数据库、日志和本地缓存目录；
-- 不会写入 `%USERPROFILE%\.config\nasphotosync\config.yaml`。
+- 不会写入 `%USERPROFILE%\.config\nas-photosync\config.yaml`。
 
 生成后请检查：
 
@@ -194,8 +197,9 @@ powershell -ExecutionPolicy Bypass -File scripts\windows\setup-win-e2e.ps1 `
 Get-Content D:\NAS PhotoSync\nas-photosync-win-test\config.yaml
 ```
 
-确认 `nas.host`、`nas.username`、`nas.key_path`、`nas.known_hosts` 和
-`photos.root` 正确。模板默认：
+确认 `destination.sftp.host`、`destination.sftp.username`、
+`destination.sftp.key_path`、`destination.sftp.known_hosts` 和
+`destination.photos_root` 正确。模板默认：
 
 - 使用 `StrictHostKeyChecking=yes` 和 `BatchMode=yes`；
 - 远程照片目录为 `/volume1/.nas-photosync/win-e2e/photos`；
@@ -492,7 +496,7 @@ $LASTEXITCODE
 
 ### 6.12 提示音与桌面通知
 
-测试配置默认 `sound.mode: "auto"`、`notifications.mode: "auto"`：
+测试配置默认 `feedback.sound.mode: "auto"`、`feedback.notifications.mode: "auto"`：
 
 - 同步成功时听到上升音调，并看到“开始同步”与“同步完成”通知；
 - 无新照片时看到“开始同步”与“没有新照片”通知；
@@ -511,8 +515,8 @@ $LASTEXITCODE
 > `Get-StartApps`、WinForms 与 `watch` 均正常，退出码不受影响。
 
 如果机器没有蜂鸣器或 `winsound.Beep` 不可用，允许静默降级，但**不得影响
-同步退出码**。若不想反复听到提示音，可在测试配置中改成 `sound.mode: "off"`；
-不需要通知时改为 `notifications.mode: "off"`，或单独关闭
+同步退出码**。若不想反复听到提示音，可在测试配置中改成 `feedback.sound.mode: "off"`；
+不需要通知时改为 `feedback.notifications.mode: "off"`，或单独关闭
 `notify_started` / `notify_no_photos`。
 
 `notifications.timeout_sec` 在 Windows 上只近似生效：Toast 使用短/长持续时间，
@@ -744,4 +748,4 @@ ssh -p 22 -i C:\Users\YOUR_USER\.ssh\id_ed25519 YOUR_NAS_USER@YOUR_NAS_HOST `
 - Windows 不自动卸载/弹出 SD 卡；
 - 不支持 PTP/MTP 相机，仅支持以磁盘形式挂载的读卡器；
 - `watch` 是单次模式，不会常驻或开机自启；
-- 测试配置只指向 NAS 隔离目录，不得把 `photos.root` 改成生产照片目录。
+- 测试配置只指向 NAS 隔离目录，不得把 `destination.photos_root` 改成生产照片目录。

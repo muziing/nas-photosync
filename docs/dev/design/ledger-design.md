@@ -2,7 +2,7 @@
 
 > 文档类型：功能设计 / 数据模型
 > 状态：已实现并用于生产
-> 最后更新：2026-12-13
+> 最后更新：2026-12-15
 > 适用范围：NAS 端账本、本地缓存、删除语义、重建/审计、多机扩展、一次性迁移
 >
 > 相关文档：
@@ -203,8 +203,8 @@ SD 卡文件
 
 账本同步和照片上传是两条独立的远程访问路径：
 
-- 照片通过 SFTP 上传到 `photos.root`；
-- 账本通过 SSH 写入 `ledger.remote_path`，照片应用不会索引账本目录。
+- 照片通过 SFTP 上传到 `destination.photos_root`；
+- 账本通过 SSH 写入 `destination.ledger_root`，照片应用不会索引账本目录。
 
 ### 3.3 NAS 端依赖
 
@@ -345,7 +345,7 @@ NAS PhotoSync 不在 NAS 上运行 Python，但需要的命令必须存在：
 | `rev` | 是 | 该哈希的状态版本号，规则见 §5.4 |
 | `host` | 是 | 产生事件的主机 ID |
 | `ts` | 是 | 事件时间，UTC ISO8601 |
-| `name` | `uploaded`/`adopted` 必填 | 相对 `photos.root` 的 POSIX 相对路径；月度布局包含 `YYYY-MM/` 前缀 |
+| `name` | `uploaded`/`adopted` 必填 | 相对 `destination.photos_root` 的 POSIX 相对路径；月度布局包含 `YYYY-MM/` 前缀 |
 | `size` | 否 | 文件大小 |
 | `src` | 否 | 原始文件名，例如 `DSC_1607.JPG` |
 | `exif_time` | 否 | 来源拍摄时间（naive ISO）；无拍摄时间时为空 |
@@ -383,11 +383,11 @@ forgotten：用户明确要求重新处理，允许上传
 
 ### 5.5 一个哈希可以有多个位置
 
-当前只管理 `photos.root` 一个照片根。如果同一内容在根目录下出现两次（例如平铺旧文件与月度新文件），账本仍然按哈希去重：
+当前只管理 `destination.photos_root` 一个照片根。如果同一内容在根目录下出现两次（例如平铺旧文件与月度新文件），账本仍然按哈希去重：
 
 - `photos` 按哈希记录状态；
 - `photo_locations` 记录该哈希出现过的所有 `(hash, name)`，`name` 是相对
-  `photos.root` 的路径。
+  `destination.photos_root` 的路径。
 
 因此删除其中一个文件时，`reconcile` 仍可能把该哈希标为 `present = 1`，只要另一个位置还存在。
 
@@ -535,7 +535,7 @@ SELECT hash FROM photos WHERE state = 'processed';
   `YYYYMMDD_HHMMSS_mmm_原文件名`；
 - 同一毫秒内出现多个同名文件时，会插入三位计数器：
   `YYYYMMDD_HHMMSS_mmm_001_原文件名`；
-- 上传先写临时文件，按 `upload.verify.mode` 校验后再放到最终名；
+- 上传先写临时文件，按 `transfer.verify.mode` 校验后再放到最终名；
 - 只有校验通过的传输结果才生成 `uploaded` 事件；
 - 最终名已存在时不覆盖：内容一致则复用已有文件，内容不一致时使用
   `原名__<hash8>.扩展名`；
@@ -568,7 +568,7 @@ SELECT hash FROM photos WHERE state = 'processed';
 
 `reconcile` 只扫描文件名，不读取内容：
 
-- 扫描 `photos.root` 得到当前相对路径集合；
+- 扫描 `destination.photos_root` 得到当前相对路径集合；
 - 对每个哈希：
   - 任意一个已知位置存在 → `present = 1`；
   - 所有已知位置都不存在 → `present = 0`；
@@ -644,7 +644,7 @@ nasphotosync rebuild
 ```text
 nasphotosync reconcile
   → 从 NAS 拉取账本
-  → 列出 photos.root 下的相对路径
+  → 列出 destination.photos_root 下的相对路径
   → 与 photo_locations 比对
   → 更新 photos.present
   → 报告 present / missing 数量
@@ -722,9 +722,9 @@ nasphotosync ledger import --from-nas
 
 规则：
 
-- `photos.root` 固定为这个目录；
+- `destination.photos_root` 固定为这个目录；
 - 不引入 `photo_roots` 多根配置；
-- 账本事件只记录相对 `photos.root` 的 `name`，不记录 `root`；
+- 账本事件只记录相对 `destination.photos_root` 的 `name`，不记录 `root`；
 - 如果未来确实需要多个照片库，再在 schema v2 中引入 `root` 字段。
 
 `CAMERA_PHOTOS_OLD` 是此前人工上传的副本，**不扫描、不采纳、不校验**。
@@ -781,14 +781,14 @@ ExecStart=/path/to/nas-photosync/.venv/bin/python -m nas_photosync sync %i
 
 与账本语义直接相关的字段：
 
-- `photos.root`：唯一照片根；
+- `destination.photos_root`：唯一照片根；
 - `photos.layout`：`flat` 或 `monthly`，只影响新上传的目标路径；
-- `ledger.remote_path`：NAS 账本根，必须位于照片应用管理的目录之外；
-- `ledger.local_dir` / `ledger.outbox_dir`：本地镜像与待推送段；
+- `destination.ledger_root`：NAS 账本根，必须位于照片应用管理的目录之外；
+- `state.ledger_dir` / `state.outbox_dir`：本地镜像与待推送段；
 - `ledger.host_id`：为空时自动生成稳定主机 ID；
 - `ledger.verify_segments`：是否校验段的 `.sha256`；
 - `ledger.segment_max_events`：单个段的事件上限；
-- `database.path`：可删除重建的 SQLite 缓存；
+- `state.database`：可删除重建的 SQLite 缓存；
 - `audit.nice` / `audit.ionice_class`：NAS 端哈希的资源优先级。
 
 相机卡识别与挂载点由内容识别和真实卷枚举完成，不再要求配置固定挂载点。
@@ -912,7 +912,7 @@ ExecStart=/path/to/nas-photosync/.venv/bin/python -m nas_photosync sync %i
 | 本地 SQLite 只做缓存 | 数据库可删除重建，降低损坏和迁移成本 |
 | 删除照片不删除事件 | “处理过”是历史事实，删除文件不应触发重传 |
 | 恢复必须显式执行 | 避免误删或临时不可见导致自动重传 |
-| 单照片根 `photos.root` | 当前范围简单明确；多根留给 schema v2 |
+| 单照片根 `destination.photos_root` | 当前范围简单明确；多根留给 schema v2 |
 | 账本不记录 GPS | 账本会被复制和长期保存，坐标泄露风险高 |
 | 定时任务放 Ubuntu | NAS 不需要 Python/cron；systemd timer 便于查看日志和补跑 |
 | 同步快速失败、维护任务等待 | 避免 udev 任务堆积，同时保证审计不与上传抢 I/O |
@@ -926,7 +926,7 @@ ExecStart=/path/to/nas-photosync/.venv/bin/python -m nas_photosync sync %i
 从旧的 MD5 数据库迁移时，不复用旧哈希，也不逐条转换旧记录。迁移策略是：
 
 ```text
-扫描 photos.root
+扫描 destination.photos_root
   → 计算 SHA-256
   → 读取 EXIF 和时间/时区信息
   → 生成 adopted 事件

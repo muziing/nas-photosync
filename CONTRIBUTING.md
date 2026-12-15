@@ -11,7 +11,7 @@
 
 ## 1. 环境要求
 
-- Python 3.14+
+- Python 3.12+（本地开发推荐 3.14）
 - [uv](https://docs.astral.sh/uv/)
 - OpenSSH Client（`ssh`、`sftp`、`ssh-keygen`）
 - Linux 开发 udev 功能时需要 systemd；只开发 `watch` 模式不需要 root
