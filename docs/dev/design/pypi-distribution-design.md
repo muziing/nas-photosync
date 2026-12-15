@@ -1,9 +1,9 @@
 # PyPI 分发设计
 
 > 文档类型：分发设计
-> 状态：已发布（0.5.1，2026-12-15；发布后验收剩余项见 `../roadmap.md`）
+> 状态：已发布（0.5.1，2026-12-15；发布后 Linux 验收已收尾，详见 `../roadmap.md`）
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-15
+> 最后更新：2026-12-16
 > 读者：维护者、发布负责人
 >
 > 相关文档：
@@ -264,9 +264,11 @@ PyPI 用户没有仓库目录，现有 `scripts/install-udev.sh` 依赖
 1. [x] 在 PyPI/TestPyPI 配置 trusted publisher 与 GitHub Environment；
 2. [x] 本地全量门禁、版本校验、tag `v0.5.1` 与发布 workflow；
 3. [x] 0.5.1 已发布到 PyPI（2026-12-15）；
-4. [ ] 发布后剩余验收：Linux `pipx`、正式 PyPI 后的 `system install-udev` /
-   `install-timers` 实机验证与页面人工复核；未完成项统一跟踪在
-   [`../roadmap.md`](../roadmap.md) 第 4 节，不在本设计内继续扩张任务列表。
+4. [x] 发布后验收已收尾（2026-12-16）：补充了 Linux `pipx` 安装/升级/卸载、
+   正式 PyPI 元数据、Linux Python 3.12/3.13 真实卡同步，并在正式 PyPI 安装
+   环境中以 root 完成 `system install-udev` / `install-timers` 的真实安装、
+   启用、触发、锁串行与卸载验收；测试后已恢复测试前的系统集成状态。后续
+   硬件相关缺口仍统一跟踪在 [`../roadmap.md`](../roadmap.md) 第 4 节。
 
 ---
 
@@ -288,7 +290,13 @@ PyPI 用户没有仓库目录，现有 `scripts/install-udev.sh` 依赖
 
 - [x] 干净环境 `uv tool install dist/nas_photosync-<ver>-py3-none-any.whl` 可用；
 - [x] `pipx install` 在 Windows TestPyPI 演练中可用（2026-12-15）；
-- [ ] Linux `pipx install` 从正式 PyPI 安装验证待补；
+- [x] Linux `pipx install` 从正式 PyPI 安装验证通过（2026-12-16，临时
+  `HOME`/`PIPX_HOME`，Python 3.14.10，`nas-photosync==0.5.1`）：`pipx install`、
+  `pipx upgrade`（已是最新）、强制重装与 `pipx uninstall` 均正常，卸载后
+  配置与状态目录保留、可执行文件移除；
+- [x] Linux Python 3.12.16 / 3.13.18 从正式 PyPI 安装 0.5.1 后对真实相机卡与
+  NAS 完成 `inspect` + `watch` 同步（2026-12-16，1790 个媒体文件快速跳过、
+  滚动校验 10 张通过、无新增上传，退出码 0）；
 - [x] `nasphotosync --version` 与包版本一致；
 - [x] `nasphotosync --lang zh-Hans --help` 正常显示中文；
 - [x] `config init --profile client-sftp` + `doctor --offline` 在临时 HOME 下通过；
@@ -297,8 +305,25 @@ PyPI 用户没有仓库目录，现有 `scripts/install-udev.sh` 依赖
 
 ### 5.3 系统集成
 
-- [ ] `sudo nasphotosync system install-udev` 生成规则与服务，路径指向已安装命令
-  （待真实 udev 环境验收）；
+- [x] `sudo nasphotosync system install-udev` 生成规则与服务，路径指向已安装命令
+  （2026-12-16 在正式 PyPI 的 pipx 安装环境中以 root 实测）：更新原有源码版
+  规则与服务前生成 `.bak.<时间戳>` 备份，渲染路径指向已安装的 pipx 可执行
+  文件；重复安装输出未变化；通过 `udevadm trigger --action=add` 模拟插卡触发
+  `nas-photosync-trigger@mmcblk0p1.service`，完成 1790 个媒体文件快速跳过、
+  100 张滚动校验和自动卸载，服务 `Result=success`；`uninstall-udev` 只删除
+  受管规则与服务。测试后已恢复原源码版文件并清理测试备份，SHA-256 与测试前
+  一致。渲染产物同时通过 `udevadm verify` 与 `systemd-analyze verify`。实体
+  普通 U 盘（Samsung Flash Drive，NTFS + vfat 双分区）插入后 udev 自动触发
+  两个服务，均 `Result=success`、`ExecMainStatus=0`，检测为非相机卡静默退出，
+  无 NAS/上传/账本/反馈/卸载日志且 U 盘保持挂载；正式 PyPI 0.5.1 的
+  `sync --udev sda1/sda2 --json` 均返回 `not_camera_card`、`exit_code=0`；
+- [x] `sudo nasphotosync system install-timers` 真实启用两个 timer（2026-12-16
+  在正式 PyPI 的 pipx 安装环境中以 root 实测）：两个 timer 均为 `enabled` /
+  `active`，`systemctl list-timers` 显示每日 03 点与每周一 04 点计划；真实
+  `reconcile.service` 运行成功（2573 个文件）；持有操作锁时服务保持
+  `ActiveState=activating`，释放锁后完成且 `Result=success`、`ExecMainStatus=0`；
+  `uninstall-timers` 移除 4 个单元，卸载前后账本文件数与配置 SHA-256 不变；
+  模板同时通过 `systemd-analyze verify` 与 `systemd-analyze calendar`；
 - [x] `system status` 能报告已安装/未安装；
 - [x] 重复安装幂等，不产生重复行或损坏；
 - [x] 目标文件被手工修改时先备份再覆盖；
@@ -313,7 +338,10 @@ PyPI 用户没有仓库目录，现有 `scripts/install-udev.sh` 依赖
 
 - [ ] tag `vX.Y.Z` 与版本不一致时 workflow 失败（实现已具备，待专门用例/演练确认）；
 - [x] 发布前 CI 检查通过，TestPyPI 演练通过后发布 0.5.1；
-- [ ] 发布后 PyPI 页面 README 链接、许可证、Python 版本、分类人工复核；
+- [x] 发布后 PyPI 元数据复核通过（2026-12-16：通过 PyPI JSON API 核对
+  `0.5.1`、`requires-python >=3.12`、`GPL-3.0-or-later`、Python 3.12–3.14
+  分类、项目链接与 README 全部绝对链接；wheel/sdist 大小与 SHA-256 和 PyPI
+  元数据一致。PyPI HTML 页面本次请求被反爬挑战拦截，改用官方 JSON API）；
 - [x] 仓库不包含 PyPI token 或私钥。
 
 ---
@@ -322,7 +350,7 @@ PyPI 用户没有仓库目录，现有 `scripts/install-udev.sh` 依赖
 
 | 风险 | 缓解 |
 |---|---|
-| 低版本 Python 平台差异未覆盖 | Linux 3.12–3.14 已测试；Windows 3.12–3.14 实机补充测试通过（2026-12-15） |
+| 低版本 Python 平台差异未覆盖 | Linux 3.12–3.14 已测试，3.12/3.13 已完成真实卡 + NAS 同步（2026-12-16）；Windows 3.12–3.14 实机补充测试通过（2026-12-15） |
 | 系统命令误删系统文件 | 固定白名单路径、dry-run、先备份、卸载只删已知文件 |
 | `sudo` 下找不到 `nasphotosync` | 文档给出 `sudo "$(command -v nasphotosync)" ...`；命令支持 `--executable` |
 | PyPI 名称/版本无法撤销 | 先 TestPyPI；正式版发布后只递增 patch，不覆盖 |

@@ -50,6 +50,9 @@ Docker 镜像继续保留。
   实机补充验证（2026-12-15）；
 - 混合卡上的 HEIF 与 DCIM 视频（Nikon Z50 II，2026-12-14）；
 - `verify-card` 只读核验（2026-12-15）；
+- 正式 PyPI 的 Linux `pipx` 安装/升级/卸载、PyPI 元数据复核、Linux
+  Python 3.12/3.13 真实卡 + NAS 同步，以及 `system install-udev` /
+  `install-timers` 真实 root 安装、触发、锁串行与卸载验收（2026-12-16）；
 - NAS Docker 部署（fnOS，D-01–D-21，2026-12-14）；
 - Linux/Windows 单元与集成测试、Python 3.12–3.14 测试矩阵。
 
@@ -105,9 +108,9 @@ Docker 镜像继续保留。
 
 | 项目 | 当前状态 | 下一步 |
 |---|---|---|
-| 正式 PyPI 安装补充验证 | 0.5.1 已发布；TestPyPI 的 `uv tool`、`pipx`（Windows）和 Python 3.12/3.13 安装已演练 | 补做 Linux 上从正式 PyPI 的 `pipx install` / 升级卸载验证，并核对 PyPI 页面元数据 |
-| `system install-udev` 真实 Linux 安装 | 单元测试、`--dry-run`、`install-udev` 模板渲染已完成；尚无 PyPI 安装环境的真实 udev 验收 | 在真实 Linux 机器执行 `sudo nasphotosync system install-udev`，验证路径、插卡触发、U 盘静默退出、备份与卸载 |
-| `system install-timers` 真实启用 | 命令与测试已完成；真实 timer 启用/卸载未验收 | 验证两个 timer 启用、与插卡同步的锁串行、卸载不删数据 |
+| 正式 PyPI 安装补充验证 | 已完成（2026-12-16）：临时 `HOME`/`PIPX_HOME` 中从正式 PyPI 用 `pipx`（Python 3.14.10）安装 `0.5.1`、`pipx upgrade`（已最新）、强制重装、卸载，并确认可执行文件移除且配置/状态保留；PyPI JSON API 核对版本、Python 下限、许可证、分类、项目链接、README 绝对链接及 wheel/sdist SHA-256 | 无；发布新版本时按 `release.md` 复核升级 |
+| `system install-udev` 真实 Linux 安装 | 已完成（2026-12-16，正式 PyPI pipx 环境 + root）：真实安装更新原有源码版规则/服务并生成备份，路径指向已安装命令；重复安装幂等；`udevadm trigger --action=add` 模拟插卡成功触发服务并完成 1790 文件快速跳过、100 张滚动校验与自动卸载；`uninstall-udev` 移除受管文件；测试后恢复原源码版文件且 SHA-256 与测试前一致。实体普通 U 盘（Samsung Flash Drive，NTFS + vfat 双分区）插入后 udev 自动触发两个服务实例，均 `Result=success`、`ExecMainStatus=0`，检测为非相机卡后静默跳过，无 NAS/上传/账本/反馈/卸载日志，U 盘保持挂载；正式 PyPI 0.5.1 的 `sync --udev sda1/sda2 --json` 均返回 `not_camera_card`、`exit_code=0` | 无 |
+| `system install-timers` 真实启用 | 已完成（2026-12-16，正式 PyPI pipx 环境 + root）：两个 timer `enabled`/`active`，`list-timers` 显示每日 03 点与每周一 04 点计划；真实 `reconcile.service` 运行成功；持锁时服务为 `activating`，释放后 `Result=success`、`ExecMainStatus=0`；`uninstall-timers` 移除 4 个单元且账本文件数与配置 SHA-256 不变，配置/缓存/账本保留；测试后恢复测试前状态（timer 不存在、原 udev 文件恢复） | 无 |
 
 ### 4.2 实机验收缺口（P1，具备硬件时补）
 
@@ -122,7 +125,7 @@ Docker 镜像继续保留。
 
 | 项目 | 当前状态 | 说明 |
 |---|---|---|
-| Linux Python 3.12/3.13 真实同步 | 全量测试通过；Windows 3.12/3.13 实机同步通过 | Linux 上用 3.12/3.13 解释器补一次真实卡 + NAS 完整同步 |
+| Linux Python 3.12/3.13 真实同步 | 已完成（2026-12-16）：Linux 上用 Python 3.12.16 / 3.13.18 从正式 PyPI 安装 0.5.1，对真实相机卡（1790 个媒体文件）与 NAS 完成 `inspect` + `watch` 同步，快速跳过与滚动校验通过、退出 0 | 无 |
 | Windows 固定盘读卡器 / BusType 失败（R-06） | 无对应硬件，BLOCKED | 显式 `--mount-point` 已验证；有硬件时补验收 |
 | 专用蜂鸣器硬件 | Windows `winsound.Beep` 已确认可听；Linux 专用蜂鸣器后端未实机验证 | 无头机器已有基本蜂鸣器提示；专项无头系统/硬件验收优先级较低 |
 | 其他 NAS 厂商（群晖/威联通等） | 仅 fnOS 完成 Docker 验收 | 验证挂载路径、权限、`/run/udev` 与 fast-skip |
