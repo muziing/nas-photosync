@@ -3,7 +3,7 @@
 > 文档类型：配置字段参考
 > 状态：当前（v2）
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-14
+> 最后更新：2026-12-15
 
 **简体中文** | [English](en/configuration.md)
 
@@ -198,8 +198,9 @@ photos:
 
 > YAML 1.1 会把未加引号的 `off` / `no` 解析成布尔值。配置解析器会把
 > `False` 当作 `off`、`True` 当作 `on` 处理，所以 `card_id: off` 与
-> `card_id: "off"` 等价；对 `sound.mode`、`notifications.mode`、
-> `upload.verify.mode`、`upload.remote_fsync` 等取值含 `off` 的字段同样适用。
+> `card_id: "off"` 等价；对 `feedback.sound.mode`、
+> `feedback.notifications.mode`、`transfer.verify.mode`、
+> `transfer.remote_fsync` 等取值含 `off` 的字段同样适用。
 
 ### 5.1 `source.watch`
 
@@ -585,3 +586,7 @@ nasphotosync watch --dry-run
 
 如果命令报配置错误，先检查 YAML 缩进、引号和路径是否存在；旧配置可以
 先运行 `nasphotosync config migrate --dry-run` 查看迁移结果。
+
+---
+
+**相关**：[用户文档入口](README.md) · [命令参考](commands.md) · [配置参考](configuration.md) · [故障排查](troubleshooting.md)

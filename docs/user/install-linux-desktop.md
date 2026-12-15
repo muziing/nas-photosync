@@ -3,7 +3,7 @@
 > 文档类型：平台安装指南
 > 状态：当前
 > 适用平台：Linux 桌面（systemd、udisks2）
-> 最后更新：2026-12-12
+> 最后更新：2026-12-15
 
 **简体中文** | [English](en/install-linux-desktop.md)
 
@@ -38,35 +38,57 @@
 需要：
 
 - Linux 桌面（推荐 Ubuntu 等使用 systemd + udisks2 的发行版）；
-- Python 3.14 或更高版本；
-- [uv](https://docs.astral.sh/uv/)；
+- Python 3.12 或更高版本；
+- [uv](https://docs.astral.sh/uv/) 或 [pipx](https://pipx.pypa.io/)；
 - OpenSSH Client（`ssh`、`sftp`、`ssh-keygen`）；
 - 已完成 [`install-nas.md`](install-nas.md) 的密钥与 `known_hosts` 准备。
 
+从 PyPI 安装（推荐）：
+
 ```bash
-cd /path/to/nas-photosync
+uv tool install nas-photosync
+# 或者
+pipx install nas-photosync
+
+nasphotosync --version
+```
+
+如果提示 `nasphotosync: command not found`，把 `~/.local/bin` 加入 `PATH`；
+uv 用户也可以执行 `uv tool update-shell` 后重新打开终端。
+
+从源码运行（开发者）：
+
+```bash
+git clone https://github.com/muziing/nas-photosync.git
+cd nas-photosync
 uv sync
+uv run nasphotosync --version
 ```
 
-首次运行会生成配置文件：
+首次使用生成配置：
 
-```text
-~/.config/nas-photosync/config.yaml
+```bash
+nasphotosync config init
 ```
 
-编辑 `nas` 和 `photos` 段，至少填写 `host`、`username`、`key_path`、
-`photos.root`：
+配置文件位于 `~/.config/nas-photosync/config.yaml`。至少填写 NAS 地址、用户名、
+私钥和照片/账本目录：
 
 ```yaml
-nas:
-  host: "192.168.1.10"
-  port: 22
-  username: "photos"
-  key_path: "~/.ssh/id_ed25519"
-  known_hosts: "~/.ssh/known_hosts"
+config_version: 2
+
+destination:
+  backend: sftp
+  photos_root: "/volume1/Photos"
+  ledger_root: "/volume1/.nas-photosync/ledger"
+  sftp:
+    host: "192.168.1.10"
+    port: 22
+    username: "photos"
+    key_path: "~/.ssh/id_ed25519"
+    known_hosts: "~/.ssh/known_hosts"
 
 photos:
-  root: "/volume1/Photos"
   layout: flat
 ```
 
@@ -79,7 +101,7 @@ photos:
 在真正同步前，插入相机卡，然后运行：
 
 ```bash
-uv run nasphotosync inspect
+nasphotosync inspect
 ```
 
 它会列出当前候选卷，并给出 strict / balanced / manual 三种识别结果和原因。
@@ -95,20 +117,20 @@ uv run nasphotosync inspect
 ### 4.1 运行
 
 ```bash
-# 方式一：直接运行
-uv run nasphotosync watch
-
-# 方式二：使用启动脚本（参数会原样传给 nasphotosync watch）
-./scripts/nas-photosync-watch.sh
+nasphotosync watch
 ```
 
-脚本会自动进入项目目录并执行 `uv run nasphotosync watch`。
+从源码目录运行时，也可以使用启动脚本（参数会原样传给 `nasphotosync watch`）：
+
+```bash
+./scripts/nas-photosync-watch.sh
+```
 
 ### 4.2 行为
 
 - 启动时先扫描一次，因此启动前已经插卡也会被处理；
 - 启动后插入的卡通过轮询发现；
-- 卡被识别后等待 `watch.settle_sec`（默认 2 秒）确认挂载稳定；
+- 卡被识别后等待 `source.watch.settle_sec`（默认 2 秒）确认挂载稳定；
 - 只同步一次，完成后退出，不会继续等待下一张卡；
 - 空闲等待时不持有操作锁，不会阻塞 `nasphotosync status`；
 - 真正同步时使用本地操作锁；如果已有任务在运行，输出警告并以退出码 1 退出；
@@ -119,37 +141,32 @@ uv run nasphotosync watch
 
 ```bash
 # 最多等待 600 秒；超时退出码为 3
-uv run nasphotosync watch --timeout 600
+nasphotosync watch --timeout 600
 
 # 只检查指定挂载点，不做平台枚举
-uv run nasphotosync watch --mount-point /media/user/SD_CARD
+nasphotosync watch --mount-point /media/user/SD_CARD
 
 # 本次不卸载 SD 卡
-uv run nasphotosync watch --no-eject
+nasphotosync watch --no-eject
 
 # 强制完整 SHA-256，不使用快速跳过
-uv run nasphotosync watch --full-hash
+nasphotosync watch --full-hash
 
 # 本次额外滚动校验 200 张 trusted 照片
-uv run nasphotosync watch --verify-sample 200
+nasphotosync watch --verify-sample 200
 
 # 只扫描和分类，不哈希、不上传、不写清单
-uv run nasphotosync watch --dry-run
+nasphotosync watch --dry-run
 
 # 配置文件可放在子命令之前或之后
-uv run nasphotosync --config ~/nas-photosync.yaml watch
-uv run nasphotosync watch --config ~/nas-photosync.yaml
+nasphotosync --config ~/nas-photosync.yaml watch
+nasphotosync watch --config ~/nas-photosync.yaml
 ```
 
 ### 4.4 退出码
 
-| 退出码 | 含义 |
-|---|---|
-| 0 | 同步完成；包括没有新照片、空卡 |
-| 1 | 检测到卡但同步失败（NAS 不可达、认证失败、上传失败等），或锁被占用 |
-| 2 | 参数、配置错误，或缺少 OpenSSH 命令 |
-| 3 | `--timeout` 到期仍未检测到有效卡 |
-| 130 | 用户按下 Ctrl+C 中断 |
+`watch` 的退出码（成功、失败、参数错误、超时、Ctrl+C）与全局约定见
+[`commands.md`](commands.md) 第 12 节。
 
 ---
 
@@ -158,32 +175,56 @@ uv run nasphotosync watch --config ~/nas-photosync.yaml
 ### 5.1 安装 udev 规则与服务
 
 ```bash
-# 必须以普通用户身份通过 sudo 运行；脚本使用 SUDO_USER 作为服务运行用户
-sudo scripts/install-udev.sh
+# 必须以普通用户身份通过 sudo 运行；服务以 SUDO_USER 身份运行
+sudo "$(command -v nasphotosync)" system install-udev
 ```
 
-脚本输出跟随系统语言；`sudo` 重置环境变量时会读取你的 NAS PhotoSync 配置中的
-`language`。需要固定语言时可使用
-`sudo env NASPHOTOSYNC_LANG=zh-Hans ./scripts/install-udev.sh`。
-
-脚本会：
+这里用 `command -v` 取得当前用户的 `nasphotosync` 绝对路径，避免 `sudo` 的
+`secure_path` 找不到 `~/.local/bin` 中的命令。命令会：
 
 - 安装 `/etc/udev/rules.d/99-nas-photosync.rules`；
-- 安装并渲染 `/etc/systemd/system/nas-photosync-trigger@.service`；
-- 把项目路径、运行用户、用户主目录写入服务；
-- 重新加载 udev 规则。
+- 渲染并安装 `/etc/systemd/system/nas-photosync-trigger@.service`；
+- 在服务中写入已安装命令的绝对路径、运行用户、主组和主目录；
+- 重新加载 udev 规则与 systemd。
+
+可先用预览模式检查将写入的内容：
+
+```bash
+nasphotosync system install-udev --dry-run --user "$USER" \
+  --executable "$(command -v nasphotosync)"
+```
+
+常用选项：
+
+| 选项 | 说明 |
+|---|---|
+| `--user USER` | 指定服务运行用户；默认使用 `SUDO_USER` |
+| `--executable PATH` | 指定 `nasphotosync` 路径；默认自动查找 |
+| `--dry-run` | 只显示将要创建/更新的文件与命令 |
+
+重复安装是幂等的；目标文件内容不同时会先保存 `.bak.<时间戳>` 备份。
+卸载：
+
+```bash
+sudo "$(command -v nasphotosync)" system uninstall-udev
+```
+
+从源码目录安装时，仍可使用 `sudo scripts/install-udev.sh`；两种方式写入的规则
+内容一致。
 
 安装后拔出读卡器，等待 3 秒，再重新插入相机卡。
 
 ### 5.2 验证
 
 ```bash
-# 静态检查；sudo 下会额外做规则匹配测试
-sudo scripts/diagnose-udev.sh
+# 查看规则与单元是否已安装
+sudo "$(command -v nasphotosync)" system status
 
 # 实时查看触发日志
 sudo journalctl -u nas-photosync-trigger@* -f
 ```
+
+从源码运行时，还可以使用 `sudo scripts/diagnose-udev.sh` 做额外的规则匹配检查。
 
 更详细的设备检查：
 
@@ -220,7 +261,7 @@ mount 做系统级挂载：[`install-linux-headless.md`](install-linux-headless.
 
 ## 6. 同步后的卸载
 
-卸载策略由 `storage.eject_after_sync` 控制，`watch --no-eject` 可覆盖本次运行：
+卸载策略由 `source.eject` 控制，`watch --no-eject` 可覆盖本次运行：
 
 | 取值 | Linux 行为 |
 |---|---|
@@ -232,8 +273,8 @@ mount 做系统级挂载：[`install-linux-headless.md`](install-linux-headless.
 操作文件：
 
 ```yaml
-storage:
-  eject_after_sync: "never"
+source:
+  eject: "never"
 ```
 
 或本次运行加 `--no-eject`。
@@ -251,7 +292,7 @@ sudo journalctl -u nas-photosync-trigger@* -n 100 --no-pager
 tail -f ~/.local/share/nas-photosync/logs/nasphotosync.log
 
 # 账本缓存状态
-uv run nasphotosync status
+nasphotosync status
 ```
 
 配置文件里的 `logging.file` 可以修改日志位置。
@@ -274,14 +315,14 @@ uv run nasphotosync status
 
 完成安装后，建议逐项确认：
 
-- [ ] `uv run nasphotosync inspect` 能识别相机卡；
-- [ ] `uv run nasphotosync watch` 能上传照片并退出 0；
+- [ ] `nasphotosync inspect` 能识别相机卡；
+- [ ] `nasphotosync watch` 能上传照片并退出 0；
 - [ ] 重复插入同一张卡不会重复上传；
 - [ ] udev 模式下插卡会自动触发，`journalctl` 有本次同步日志；
 - [ ] 普通 U 盘不会上传、不会响铃；
 - [ ] 同步完成后卡片按配置卸载；
 - [ ] 声音或系统通知符合预期；
-- [ ] `uv run nasphotosync status` 能看到 processed / present 等状态。
+- [ ] `nasphotosync status` 能看到 processed / present 等状态。
 
 ---
 
@@ -291,3 +332,7 @@ uv run nasphotosync status
 - 配置字段：[`configuration.md`](configuration.md)
 - 账本与恢复：[`ledger-and-recovery.md`](ledger-and-recovery.md)
 - 出问题：[`troubleshooting.md`](troubleshooting.md)
+
+---
+
+**相关**：[用户文档入口](README.md) · [命令参考](commands.md) · [配置参考](configuration.md) · [故障排查](troubleshooting.md)

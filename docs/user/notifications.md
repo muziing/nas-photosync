@@ -3,7 +3,7 @@
 > 文档类型：使用指南
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-12
+> 最后更新：2026-12-15
 
 **简体中文** | [English](en/notifications.md)
 
@@ -19,11 +19,12 @@ NAS PhotoSync 通过声音和桌面通知告诉你同步结果。它们都是辅
 默认配置：
 
 ```yaml
-sound:
-  mode: "auto"
-  volume: 0.8
-  success_pattern: "rising"
-  failure_pattern: "falling"
+feedback:
+  sound:
+    mode: "auto"
+    volume: 0.8
+    success_pattern: "rising"
+    failure_pattern: "falling"
 ```
 
 ### 1.1 触发时机
@@ -46,7 +47,7 @@ sound:
 
 ### 1.3 后端选择
 
-| `sound.mode` | Linux | Windows |
+| `feedback.sound.mode` | Linux | Windows |
 |---|---|---|
 | `auto` | 有桌面会话时优先桌面音频，失败后回退蜂鸣器 | `winsound.Beep` |
 | `desktop` | 只用桌面音频；不可用时静音 | 不播放 |
@@ -68,9 +69,10 @@ beep → /dev/console
 如果只想保留失败提示：
 
 ```yaml
-sound:
-  success_pattern: "none"
-  failure_pattern: "falling"
+feedback:
+  sound:
+    success_pattern: "none"
+    failure_pattern: "falling"
 ```
 
 ---
@@ -80,13 +82,14 @@ sound:
 默认配置：
 
 ```yaml
-notifications:
-  mode: "auto"
-  timeout_sec: 6
-  notify_no_photos: true
-  notify_started: true
-  notify_ejected: true
-  show_mount_point: true
+feedback:
+  notifications:
+    mode: "auto"
+    timeout_sec: 6
+    notify_no_photos: true
+    notify_started: true
+    notify_ejected: true
+    show_mount_point: true
 ```
 
 ### 2.1 通知事件
@@ -110,7 +113,7 @@ notifications:
 
 ### 2.2 模式
 
-| `notifications.mode` | 行为 |
+| `feedback.notifications.mode` | 行为 |
 |---|---|
 | `auto` | Linux：有桌面会话才发送；Windows：通过 PowerShell 发送 |
 | `always` | 强制尝试发送 |
@@ -138,16 +141,18 @@ notifications:
 如果不想每次插卡看到开始和卸载两条通知：
 
 ```yaml
-notifications:
-  notify_started: false
-  notify_ejected: false
+feedback:
+  notifications:
+    notify_started: false
+    notify_ejected: false
 ```
 
 完全关闭通知：
 
 ```yaml
-notifications:
-  mode: "off"
+feedback:
+  notifications:
+    mode: "off"
 ```
 
 ---
@@ -157,35 +162,36 @@ notifications:
 ### 桌面用户：有声音、有通知，但只在成功和失败时提醒
 
 ```yaml
-sound:
-  mode: "auto"
-  success_pattern: "rising"
-  failure_pattern: "falling"
-
-notifications:
-  mode: "auto"
-  notify_started: false
-  notify_ejected: false
-  notify_no_photos: false
+feedback:
+  sound:
+    mode: "auto"
+    success_pattern: "rising"
+    failure_pattern: "falling"
+  notifications:
+    mode: "auto"
+    notify_started: false
+    notify_ejected: false
+    notify_no_photos: false
 ```
 
 ### 无头服务器：只用蜂鸣器，不发桌面通知
 
 ```yaml
-sound:
-  mode: "buzzer"
-
-notifications:
-  mode: "off"
+feedback:
+  sound:
+    mode: "buzzer"
+  notifications:
+    mode: "off"
 ```
 
 ### 完全静音
 
 ```yaml
-sound:
-  mode: "off"
-notifications:
-  mode: "off"
+feedback:
+  sound:
+    mode: "off"
+  notifications:
+    mode: "off"
 ```
 
 ---
@@ -194,17 +200,21 @@ notifications:
 
 ### 没有声音
 
-1. 检查 `sound.mode` 是否被设为 `"off"` 或 `"desktop"`；
+1. 检查 `feedback.sound.mode` 是否被设为 `"off"` 或 `"desktop"`；
 2. Linux 桌面确认命令存在：`command -v pw-play paplay aplay beep`；
 3. 确认有桌面会话，或允许写入 `/dev/console`；
 4. Windows 确认使用 `auto` 或 `buzzer`，`desktop` 在 Windows 下不播放。
 
 ### 没有通知
 
-1. 检查 `notifications.mode` 是否为 `"off"`；
+1. 检查 `feedback.notifications.mode` 是否为 `"off"`；
 2. Linux 确认桌面通知守护正在运行，`notify-send "test" "hello"` 可测试；
 3. 检查对应事件开关，例如 `notify_started`、`notify_no_photos`；
 4. Windows 11 未注册 AUMID 时 Toast 会回退气泡，属于已知行为；
 5. 普通 U 盘和 Ctrl+C 不会发送通知，这是预期行为。
 
 更完整的排障见 [`troubleshooting.md`](troubleshooting.md)。
+
+---
+
+**相关**：[用户文档入口](README.md) · [命令参考](commands.md) · [配置参考](configuration.md) · [故障排查](troubleshooting.md)

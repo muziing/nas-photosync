@@ -3,7 +3,7 @@
 > Document type: Usage guide
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-13
+> Last updated: 2026-12-15
 
 [简体中文](../ledger-and-recovery.md) | **English**
 
@@ -30,21 +30,18 @@ maintenance. The complete data model is designed in
 
 | Data | Default location | Purpose | Safe to delete? |
 |---|---|---|---|
-| NAS ledger | `ledger.remote_path`, default `/volume1/.nas-photosync/ledger` | The only truth about "processed" | Not casually |
+| NAS ledger | `destination.ledger_root`, default `/volume1/.nas-photosync/ledger` | The only truth about "processed" | Not casually |
 | Local ledger mirror | `~/.local/share/nas-photosync/ledger` | Local copy of the NAS ledger | Can be pulled again |
 | outbox | `~/.local/share/nas-photosync/outbox` | Events not yet pushed to the NAS | **Do not delete** |
 | SQLite cache | `~/.local/share/nas-photosync/cache.db` | Speeds up queries, stores state | Can be deleted and rebuilt |
 | Card manifest | `manifest.db` next to `cache.db` | Local manifest for fast skip | Can be deleted; next run hashes everything |
-| Photos | `photos.root` | The photo content itself; `photos.layout` selects flat or `YYYY-MM` folders | Managed by the user |
+| Photos | `destination.photos_root` | The photo content itself; `photos.layout` selects flat or `YYYY-MM` folders | Managed by the user |
 
-The ledger uses SHA-256 as the photo identity. Photo EXIF time, video container
-time and the time zone are written to the ledger, with `kind` distinguishing
-`photo` and `video`; GPS coordinates are used in memory only and never hit the
-disk. Ledger locations are paths relative to `photos.root`; with
-`photos.layout: monthly` they include a `YYYY-MM/` prefix, while old flat paths
-remain valid. Events written by older versions without `kind` are read as
-`photo`; `time_source=container` requires all hosts sharing the ledger to be
-upgraded together.
+The ledger identifies photos/videos by content hash and records the capture
+time and time zone; GPS coordinates are used in memory only and never written
+to the ledger or logs. Ledger locations are paths relative to
+`destination.photos_root`; with `photos.layout: monthly` they include a
+`YYYY-MM/` prefix, while old flat paths remain valid.
 
 ---
 
@@ -165,24 +162,16 @@ nasphotosync verify-card
 nasphotosync verify-card --json
 ```
 
-`verify-card` answers "is this card safe to format?" from the card side, one
-file at a time, instead of only reporting ledger totals:
+`verify-card` answers "is this card safe to format?" from the card side: by
+default it hashes every supported media file in the sync scope and returns
+`safe` only when all of them are proven processed, present on the NAS with the
+same size. `--quick` and `--offline` provide limited results and never return
+`safe`.
 
-- the card file hash is `processed` in the ledger, and a matching NAS
-  location exists with the same size → `backed_up`;
-- the hash is not in the ledger → `not_uploaded`;
-- the ledger state is `forgotten` → `forgotten`, which blocks `safe`;
-- the ledger has a location but the file is not on the NAS → `missing_on_nas`;
-- the file was explicitly ignored and has no NAS location → `ignored`; this is
-  accepted by default and does not block `safe`, unless `--strict-ignored` is
-  used;
-- supported media outside `DCIM`, read errors, source card changes, or an
-  unreachable NAS block the result or mark it `incomplete`.
-
-It never appends to the ledger, updates `present`, uploads, or formats;
-`present` is still maintained by `reconcile`. The default mode hashes the card
-content now; `--quick` and `--offline` provide limited results. See
-[`commands.md`](commands.md) section 17 for details.
+It never writes the card, appends to the ledger, updates `present`, uploads or
+formats; `present` is still maintained by `reconcile`. See
+[`commands.md`](commands.md) section 17 for the full verdict, options, JSON
+fields and exit codes.
 
 ### Export the local ledger
 
@@ -284,7 +273,7 @@ them again. This is the one hard boundary of the ledger design.
 Therefore:
 
 - never put the ledger directory on temporary storage;
-- back up `ledger.remote_path` regularly;
+- back up `destination.ledger_root` regularly;
 - keep the ledger directory separate from the photo directory to avoid deleting
   it by mistake.
 
@@ -316,6 +305,10 @@ come from. When several computers share one NAS ledger:
 - [ ] Stop syncing before deleting the cache;
 - [ ] Restore photos with `restore`, never by deleting the ledger;
 - [ ] Back up the NAS ledger regularly;
-- [ ] Back up the old ledger before changing `ledger.remote_path`;
+- [ ] Back up the old ledger before changing `destination.ledger_root`;
 - [ ] Before a full audit or a batch restore, confirm NAS space and network
       stability.
+
+---
+
+**Related**: [user documentation](README.md) · [commands](commands.md) · [configuration](configuration.md) · [troubleshooting](troubleshooting.md)

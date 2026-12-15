@@ -3,7 +3,7 @@
 > Document type: Platform installation guide
 > Status: Current
 > Platforms: Headless Linux server / NAS host (no desktop session)
-> Last updated: 2026-12-12
+> Last updated: 2026-12-15
 
 [简体中文](../install-linux-headless.md) | **English**
 
@@ -41,8 +41,8 @@ no desktop session, which creates key differences from the desktop setup:
 ## 2. Prerequisites
 
 - a Linux server using systemd and udev;
-- Python 3.14 or newer;
-- [uv](https://docs.astral.sh/uv/);
+- Python 3.12 or newer;
+- [uv](https://docs.astral.sh/uv/) or [pipx](https://pipx.pypa.io/);
 - OpenSSH Client (`ssh`, `sftp`, `ssh-keygen`);
 - a normal runtime user (do not run NAS PhotoSync as root);
 - the key and `known_hosts` preparation from
@@ -53,14 +53,34 @@ no desktop session, which creates key differences from the desktop setup:
 
 ## 3. Install the program
 
+Install from PyPI (recommended):
+
 ```bash
-cd /path/to/nas-photosync
-uv sync
+uv tool install nas-photosync
+# or
+pipx install nas-photosync
+nasphotosync --version
 ```
 
-The first run generates `~/.config/nas-photosync/config.yaml`; edit the `nas` and
-`ledger` sections. All configuration and data directories are based on the
-runtime user's `HOME`:
+Run from source (developers):
+
+```bash
+git clone https://github.com/muziing/nas-photosync.git
+cd nas-photosync
+uv sync
+uv run nasphotosync --version
+```
+
+Create the configuration:
+
+```bash
+nasphotosync config init
+```
+
+Edit the `destination`, `photos`, `source`, `state` and `feedback` sections in
+`~/.config/nas-photosync/config.yaml`; see
+[`configuration.md`](configuration.md). All configuration and data directories
+are based on the runtime user's `HOME`:
 
 ```text
 ~/.config/nas-photosync/config.yaml
@@ -138,42 +158,46 @@ treats a timeout as a benign skip.
 ## 5. Install the udev auto-trigger
 
 ```bash
-# Must be run as a normal user through sudo
-sudo scripts/install-udev.sh
+# Must be run as a normal user through sudo; the service runs as SUDO_USER
+sudo "$(command -v nasphotosync)" system install-udev
 ```
 
-Script output follows the system language; when `sudo` resets the environment it
-falls back to the `language` setting in your NAS PhotoSync configuration. To pin
-a language, use
-`sudo env NASPHOTOSYNC_LANG=en ./scripts/install-udev.sh`.
-
-The script installs the udev rule and the systemd template service, rendered for
-the current project path and runtime user:
+The command installs and renders:
 
 ```text
 /etc/udev/rules.d/99-nas-photosync.rules
 /etc/systemd/system/nas-photosync-trigger@.service
 ```
 
-After installation, unplug the card reader, wait 3 seconds, then insert the
-camera card again.
+Preview the files first if you prefer:
+
+```bash
+nasphotosync system install-udev --dry-run --user "$USER" \
+  --executable "$(command -v nasphotosync)"
+```
+
+From a source checkout you can still use `sudo scripts/install-udev.sh`. After
+installation, unplug the card reader, wait 3 seconds, then insert the camera card
+again.
 
 ### Verify
 
 ```bash
-# Static checks; under sudo it also runs rule matching tests
-sudo scripts/diagnose-udev.sh
+# Show whether the rule and units are installed
+sudo "$(command -v nasphotosync)" system status
 
 # Inspect trigger logs
 sudo journalctl -u nas-photosync-trigger@* -f
 sudo journalctl -u nas-photosync-trigger@* -n 100 --no-pager
 ```
 
+Source checkouts can additionally run `sudo scripts/diagnose-udev.sh`.
+
 You can also run detection by hand first:
 
 ```bash
-uv run nasphotosync inspect
-uv run nasphotosync inspect /mnt/camera-card
+nasphotosync inspect
+nasphotosync inspect /mnt/camera-card
 ```
 
 ---
@@ -185,9 +209,9 @@ it syncs only once, does not stay resident, and is not the recommended service
 setup:
 
 ```bash
-uv run nasphotosync watch --mount-point /mnt/camera-card
-uv run nasphotosync watch --timeout 600
-uv run nasphotosync sync --mount-point /mnt/camera-card
+nasphotosync watch --mount-point /mnt/camera-card
+nasphotosync watch --timeout 600
+nasphotosync sync --mount-point /mnt/camera-card
 ```
 
 If you only want to validate the full flow once, use
@@ -199,10 +223,10 @@ If you only want to validate the full flow once, use
 
 Headless environments usually have no desktop session:
 
-- `sound.mode: auto` tries desktop audio, then falls back to `beep` or
+- `feedback.sound.mode: auto` tries desktop audio, then falls back to `beep` or
   `/dev/console`;
-- to use the buzzer only, set `sound.mode: "buzzer"`;
-- `notifications.mode: auto` sends nothing without a desktop session;
+- to use the buzzer only, set `feedback.sound.mode: "buzzer"`;
+- `feedback.notifications.mode: auto` sends nothing without a desktop session;
 - the buzzer needs `beep` installed or write access to `/dev/console`; otherwise
   the attempt is only logged.
 
@@ -213,18 +237,18 @@ See [`notifications.md`](notifications.md) for details.
 ## 8. Eject policy
 
 Headless environments usually lack udisks2, so
-`storage.eject_after_sync: "auto"` may fail to eject. Choose as needed:
+`source.eject: "auto"` may fail to eject. Choose as needed:
 
 ```yaml
-storage:
-  eject_after_sync: "never"    # Recommended: manage the mount manually
+source:
+  eject: "never"    # Recommended: manage the mount manually
 ```
 
 Or:
 
 ```yaml
-storage:
-  eject_after_sync: "always"   # Try udisksctl, then fall back to sudo umount
+source:
+  eject: "always"   # Try udisksctl, then fall back to sudo umount
 ```
 
 `always` depends on the service user having passwordless `sudo umount`
@@ -243,7 +267,7 @@ On a headless server, install the two systemd timers:
   Monday at 04:00.
 
 ```bash
-sudo scripts/install-timers.sh
+sudo "$(command -v nasphotosync)" system install-timers
 ```
 
 Check status:
@@ -264,7 +288,7 @@ sudo systemctl start nas-photosync-audit.service
 Remove the timers:
 
 ```bash
-sudo scripts/uninstall-timers.sh
+sudo "$(command -v nasphotosync)" system uninstall-timers
 ```
 
 Scheduled jobs and insert-triggered syncs share the local lock: a sync fails fast
@@ -278,7 +302,7 @@ sync to finish.
 ```bash
 sudo journalctl -u nas-photosync-trigger@* -f
 tail -f ~/.local/share/nas-photosync/logs/nasphotosync.log
-uv run nasphotosync status
+nasphotosync status
 ```
 
 ---
@@ -286,7 +310,7 @@ uv run nasphotosync status
 ## 11. Acceptance checklist
 
 - [ ] `findmnt /mnt/camera-card` shows the camera card;
-- [ ] `uv run nasphotosync inspect` recognizes the camera card;
+- [ ] `nasphotosync inspect` recognizes the camera card;
 - [ ] a manual `nasphotosync sync --mount-point` completes the upload;
 - [ ] inserting a card triggers udev automatically and the log shows the device;
 - [ ] an ordinary USB drive is not uploaded, not chimed, and never reaches the
@@ -310,3 +334,7 @@ uv run nasphotosync status
   `never` or configure passwordless `sudo umount`.
 
 See [`troubleshooting.md`](troubleshooting.md) for full troubleshooting.
+
+---
+
+**Related**: [user documentation](README.md) · [commands](commands.md) · [configuration](configuration.md) · [troubleshooting](troubleshooting.md)

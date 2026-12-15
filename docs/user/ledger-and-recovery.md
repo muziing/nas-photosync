@@ -3,7 +3,7 @@
 > 文档类型：使用指南
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-13
+> 最后更新：2026-12-15
 
 **简体中文** | [English](en/ledger-and-recovery.md)
 
@@ -26,19 +26,16 @@
 
 | 数据 | 默认位置 | 作用 | 能否删除 |
 |---|---|---|---|
-| NAS 账本 | `ledger.remote_path`，默认 `/volume1/.nas-photosync/ledger` | 「处理过」的唯一真相 | 不能随意删除 |
+| NAS 账本 | `destination.ledger_root`，默认 `/volume1/.nas-photosync/ledger` | 「处理过」的唯一真相 | 不能随意删除 |
 | 本地账本镜像 | `~/.local/share/nas-photosync/ledger` | NAS 账本的本地副本 | 可重新拉取 |
 | outbox | `~/.local/share/nas-photosync/outbox` | 尚未成功推送到 NAS 的事件 | **不要删除** |
 | SQLite 缓存 | `~/.local/share/nas-photosync/cache.db` | 加速查询、保存状态 | 可删除后重建 |
 | 卡片清单 | `cache.db` 同目录的 `manifest.db` | 快速跳过用的本地清单 | 可删除，下次全量哈希 |
-| 照片 | `photos.root` | 照片内容本体；`photos.layout` 决定平铺或 `YYYY-MM` 月度目录 | 由用户管理 |
+| 照片 | `destination.photos_root` | 照片内容本体；`photos.layout` 决定平铺或 `YYYY-MM` 月度目录 | 由用户管理 |
 
-账本使用 SHA-256 作为照片身份。照片 EXIF 时间、视频容器时间和时区会写入
-账本，并用 `kind` 区分 `photo` / `video`；GPS 坐标只在内存中使用，不会落盘。
-账本中的文件位置是相对 `photos.root` 的路径；使用
-`photos.layout: monthly` 时会包含 `YYYY-MM/` 前缀，旧平铺路径仍然有效。
-旧版本写入的事件没有 `kind` 时按 `photo` 读取；`time_source=container` 需要
-所有共享账本的主机一起升级。
+账本以内容哈希识别照片/视频，并记录拍摄时间与时区；GPS 坐标只在内存中使用，
+不会写入账本或日志。账本中的文件位置是相对 `destination.photos_root` 的路径；
+使用 `photos.layout: monthly` 时会包含 `YYYY-MM/` 前缀，旧平铺路径仍然有效。
 
 ---
 
@@ -152,21 +149,13 @@ nasphotosync verify-card
 nasphotosync verify-card --json
 ```
 
-`verify-card` 从卡这一侧逐文件回答“是否可以格式化”，而不是只看账本总数：
+`verify-card` 从卡这一侧回答“是否可以格式化”：默认现场读取卡上同步范围内的
+每个受支持媒体并计算完整哈希，只有全部证明已处理、NAS 位置存在且大小一致时
+才返回 `safe`。`--quick` 和 `--offline` 只提供有限结论，不会给出 `safe`。
 
-- 卡上文件的内容哈希在账本中是 `processed`，并且 NAS 上存在对应位置、
-  远端大小一致 → `backed_up`；
-- 账本中没有该哈希 → `not_uploaded`；
-- 账本状态是 `forgotten` → `forgotten`，阻止 `safe`；
-- 账本有位置但 NAS 上找不到 → `missing_on_nas`；
-- 用户显式 `ignore` 且没有 NAS 位置 → `ignored`；默认视为已接受，不阻止
-  `safe`，加 `--strict-ignored` 可改为阻止；
-- `DCIM` 外的受支持媒体、读取失败、源卡变化、NAS 不可达 → 阻止或标记
-  `incomplete`。
-
-它不会追加账本、不会更新 `present`、不会上传或格式化；`present` 的更新仍由
-`reconcile` 负责。默认会现场完整哈希，`--quick` 和 `--offline` 只给有限结论。
-完整说明见 [`commands.md`](commands.md) 第 17 节。
+它不会写卡、追加账本、更新 `present`、上传或格式化；`present` 仍由
+`reconcile` 维护。完整判定、参数、JSON 字段和退出码见
+[`commands.md`](commands.md) 第 17 节。
 
 ### 导出本地账本
 
@@ -264,7 +253,7 @@ nasphotosync ledger import --from-nas
 因此：
 
 - 不要把账本目录放在临时存储；
-- 建议定期备份 `ledger.remote_path`；
+- 建议定期备份 `destination.ledger_root`；
 - 不要把账本目录和照片目录混在一起，避免误删。
 
 ---
@@ -291,5 +280,9 @@ nasphotosync ledger import --from-nas
 - [ ] 删除缓存前先停止同步；
 - [ ] 恢复照片用 `restore`，不要删除账本；
 - [ ] 定期备份 NAS 账本；
-- [ ] 修改 `ledger.remote_path` 前先备份旧账本；
+- [ ] 修改 `destination.ledger_root` 前先备份旧账本；
 - [ ] 全量审计和恢复操作前，确认 NAS 空间和网络稳定。
+
+---
+
+**相关**：[用户文档入口](README.md) · [命令参考](commands.md) · [配置参考](configuration.md) · [故障排查](troubleshooting.md)

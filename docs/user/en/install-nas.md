@@ -3,7 +3,7 @@
 > Document type: Installation prerequisites
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-12
+> Last updated: 2026-12-15
 
 [简体中文](../install-nas.md) | **English**
 
@@ -54,9 +54,9 @@ photos:
 These are examples only; adjust them to the real directories on your NAS. Note
 that:
 
-- `photos.root` is the **photo upload directory**;
+- `destination.photos_root` is the **photo upload directory**;
 - `photos.layout` selects flat or `YYYY-MM` monthly folders;
-- `ledger.remote_path` is the **ledger directory**, preferably a hidden
+- `destination.ledger_root` is the **ledger directory**, preferably a hidden
   directory outside the photo directory;
 - both directories must live on persistent NAS storage, never in a temporary
   directory;
@@ -195,3 +195,7 @@ When this page is complete:
 - Windows users continue with [`install-windows.md`](install-windows.md).
 
 See [`configuration.md`](configuration.md) for the complete field reference.
+
+---
+
+**Related**: [user documentation](README.md) · [commands](commands.md) · [configuration](configuration.md) · [troubleshooting](troubleshooting.md)

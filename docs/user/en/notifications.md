@@ -3,7 +3,7 @@
 > Document type: Usage guide
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-12
+> Last updated: 2026-12-15
 
 [简体中文](../notifications.md) | **English**
 
@@ -21,11 +21,12 @@ See [`configuration.md`](configuration.md) for the configuration fields.
 Default configuration:
 
 ```yaml
-sound:
-  mode: "auto"
-  volume: 0.8
-  success_pattern: "rising"
-  failure_pattern: "falling"
+feedback:
+  sound:
+    mode: "auto"
+    volume: 0.8
+    success_pattern: "rising"
+    failure_pattern: "falling"
 ```
 
 ### 1.1 When it plays
@@ -48,7 +49,7 @@ sound:
 
 ### 1.3 Backend selection
 
-| `sound.mode` | Linux | Windows |
+| `feedback.sound.mode` | Linux | Windows |
 |---|---|---|
 | `auto` | Desktop audio when a desktop session exists, falling back to the buzzer | `winsound.Beep` |
 | `desktop` | Desktop audio only; silent when unavailable | No sound |
@@ -70,9 +71,10 @@ beep → /dev/console
 To keep only the failure chime:
 
 ```yaml
-sound:
-  success_pattern: "none"
-  failure_pattern: "falling"
+feedback:
+  sound:
+    success_pattern: "none"
+    failure_pattern: "falling"
 ```
 
 ---
@@ -82,13 +84,14 @@ sound:
 Default configuration:
 
 ```yaml
-notifications:
-  mode: "auto"
-  timeout_sec: 6
-  notify_no_photos: true
-  notify_started: true
-  notify_ejected: true
-  show_mount_point: true
+feedback:
+  notifications:
+    mode: "auto"
+    timeout_sec: 6
+    notify_no_photos: true
+    notify_started: true
+    notify_ejected: true
+    show_mount_point: true
 ```
 
 ### 2.1 Notification events
@@ -115,7 +118,7 @@ Notification titles and bodies follow the interface language (`language`,
 
 ### 2.2 Modes
 
-| `notifications.mode` | Behavior |
+| `feedback.notifications.mode` | Behavior |
 |---|---|
 | `auto` | Linux: only with a desktop session; Windows: send through PowerShell |
 | `always` | Force an attempt |
@@ -143,16 +146,18 @@ Notification titles and bodies follow the interface language (`language`,
 To skip the started and ejected notifications on every insert:
 
 ```yaml
-notifications:
-  notify_started: false
-  notify_ejected: false
+feedback:
+  notifications:
+    notify_started: false
+    notify_ejected: false
 ```
 
 To disable notifications completely:
 
 ```yaml
-notifications:
-  mode: "off"
+feedback:
+  notifications:
+    mode: "off"
 ```
 
 ---
@@ -162,35 +167,36 @@ notifications:
 ### Desktop: sound and notifications, but only on success and failure
 
 ```yaml
-sound:
-  mode: "auto"
-  success_pattern: "rising"
-  failure_pattern: "falling"
-
-notifications:
-  mode: "auto"
-  notify_started: false
-  notify_ejected: false
-  notify_no_photos: false
+feedback:
+  sound:
+    mode: "auto"
+    success_pattern: "rising"
+    failure_pattern: "falling"
+  notifications:
+    mode: "auto"
+    notify_started: false
+    notify_ejected: false
+    notify_no_photos: false
 ```
 
 ### Headless server: buzzer only, no desktop notifications
 
 ```yaml
-sound:
-  mode: "buzzer"
-
-notifications:
-  mode: "off"
+feedback:
+  sound:
+    mode: "buzzer"
+  notifications:
+    mode: "off"
 ```
 
 ### Completely silent
 
 ```yaml
-sound:
-  mode: "off"
-notifications:
-  mode: "off"
+feedback:
+  sound:
+    mode: "off"
+  notifications:
+    mode: "off"
 ```
 
 ---
@@ -199,7 +205,7 @@ notifications:
 
 ### No sound
 
-1. check whether `sound.mode` is set to `"off"` or `"desktop"`;
+1. check whether `feedback.sound.mode` is set to `"off"` or `"desktop"`;
 2. on a Linux desktop, confirm the commands exist:
    `command -v pw-play paplay aplay beep`;
 3. confirm a desktop session exists, or that `/dev/console` is writable;
@@ -207,7 +213,7 @@ notifications:
 
 ### No notifications
 
-1. check whether `notifications.mode` is `"off"`;
+1. check whether `feedback.notifications.mode` is `"off"`;
 2. on Linux, confirm the desktop notification daemon is running; test with
    `notify-send "test" "hello"`;
 3. check the per-event switches, such as `notify_started` and
@@ -217,3 +223,7 @@ notifications:
 5. ordinary USB drives and Ctrl+C never send notifications; this is expected.
 
 See [`troubleshooting.md`](troubleshooting.md) for more thorough troubleshooting.
+
+---
+
+**Related**: [user documentation](README.md) · [commands](commands.md) · [configuration](configuration.md) · [troubleshooting](troubleshooting.md)

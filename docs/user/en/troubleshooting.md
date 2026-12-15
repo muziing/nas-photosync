@@ -3,7 +3,7 @@
 > Document type: Troubleshooting guide
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-14
+> Last updated: 2026-12-15
 
 [简体中文](../troubleshooting.md) | **English**
 
@@ -52,7 +52,8 @@ Check in order:
 3. **Does the rule match?**
 
    ```bash
-   sudo scripts/diagnose-udev.sh
+   sudo "$(command -v nasphotosync)" system status
+   # in a source checkout you can use sudo scripts/diagnose-udev.sh instead
    udevadm info --query=property --name=/dev/sda1
    udevadm info --query=property --name=/dev/mmcblk0p1
    ```
@@ -200,7 +201,7 @@ Never work around host key problems by disabling `strict_host_key_checking`.
 1. read the error in the log and the notification;
 2. confirm the NAS has enough space;
 3. confirm the network is stable;
-4. confirm `photos.root` is writable;
+4. confirm `destination.photos_root` is writable;
 5. run the sync again; photos that succeeded are not uploaded twice.
 
 The local cache is kept after a failed upload by default, to help the retry. Do
@@ -212,7 +213,7 @@ remote SHA-256:
 - a file that failed verification is not renamed and not written to the ledger;
   simply run the sync again;
 - check NAS free space, disk health, network stability and
-  `upload.verify.mode`;
+  `transfer.verify.mode`;
 - if only `hash` fails while `size` works, the NAS may lack `sha256sum` or the
   hash timed out; temporarily switch to `size` and inspect the log.
 
@@ -239,7 +240,7 @@ photo directory:
 
 If the log reports that the NAS target directory is not writable:
 
-- check that `photos.root` exists and the SSH user can write to it;
+- check that `destination.photos_root` exists and the SSH user can write to it;
 - when the target directory does not exist, the program checks its parent
   directory and creates the target during upload;
 - this is a sync failure; udev mode also returns a non-zero exit code and does
@@ -276,7 +277,7 @@ and are retried next time.
 Normally the content hash and deterministic file names prevent duplicates. If
 you see duplicates:
 
-- make sure every machine uses the same NAS ledger and `ledger.remote_path`;
+- make sure every machine uses the same NAS ledger and `destination.ledger_root`;
 - make sure no machine uses a different ledger directory;
 - run `nasphotosync status` and inspect the `processed` count;
 - check whether the log shows `forgotten` or `ignored` events.
@@ -337,7 +338,7 @@ GPS is used in memory only and is never written to the ledger or the logs.
 
 ## 10. No sound
 
-1. check whether `sound.mode` is `"off"`;
+1. check whether `feedback.sound.mode` is `"off"`;
 2. on a Linux desktop, confirm the commands exist:
 
    ```bash
@@ -352,7 +353,7 @@ GPS is used in memory only and is never written to the ledger or the logs.
 
 ## 11. No notifications
 
-1. check whether `notifications.mode` is `"off"`;
+1. check whether `feedback.notifications.mode` is `"off"`;
 2. on Linux, test the notification daemon:
 
    ```bash
@@ -382,7 +383,7 @@ udisksctl unmount -b /dev/sda1
 findmnt /media/user/SD_CARD
 ```
 
-On a headless server, prefer `storage.eject_after_sync: "never"` and manage the
+On a headless server, prefer `source.eject: "never"` and manage the
 mount manually.
 
 ---
@@ -518,3 +519,77 @@ permission denied, log growth, broken hot-plug) is in
 [`install-nas-docker.md`](install-nas-docker.md) section 8. The image layout,
 permission model, and distribution are described in
 [`../../dev/design/docker-deployment-design.md`](../../dev/design/docker-deployment-design.md).
+
+---
+
+## 18. Installation, upgrade and PATH
+
+### 18.1 `nasphotosync: command not found`
+
+`uv tool` and `pipx` install commands into a user directory that may not be on
+`PATH`:
+
+```bash
+# Show the actual install location
+uv tool dir --bin
+# Regenerate the shell configuration, then reopen the terminal
+uv tool update-shell
+```
+
+You can also add `~/.local/bin` (Windows: `%USERPROFILE%\.local\bin`) to `PATH`
+manually. Verify with:
+
+```bash
+nasphotosync --version
+```
+
+### 18.2 `uv tool install nas-photosync` fails
+
+Check, in order:
+
+1. `python --version` is at least 3.12;
+2. `uv --version` works;
+3. the network can reach PyPI; configure a mirror or proxy if needed;
+4. uv's default index does not point at a private index that lacks the package.
+
+Try a specific interpreter:
+
+```bash
+uv python install 3.12
+uv tool install --python 3.12 nas-photosync
+```
+
+### 18.3 Upgrade and uninstall
+
+```bash
+uv tool upgrade nas-photosync
+uv tool uninstall nas-photosync
+# or
+pipx upgrade nas-photosync
+pipx uninstall nas-photosync
+```
+
+Upgrading keeps configuration, cache, NAS ledger and photos. Before uninstalling
+the program, remove udev/systemd integration if it was installed:
+
+```bash
+sudo "$(command -v nasphotosync)" system uninstall-udev
+sudo "$(command -v nasphotosync)" system uninstall-timers
+```
+
+### 18.4 `system` asks for root or cannot find the command
+
+- `system install-*` / `system uninstall-*` require root; `--dry-run` and
+  `system status` do not;
+- `sudo` may reset `PATH`; use:
+
+  ```bash
+  sudo "$(command -v nasphotosync)" system install-udev
+  ```
+
+- When running directly as root without `SUDO_USER`, pass `--user YOUR_USER`;
+  installing the service as root is refused.
+
+---
+
+**Related**: [user documentation](README.md) · [commands](commands.md) · [configuration](configuration.md) · [troubleshooting](troubleshooting.md)

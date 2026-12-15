@@ -3,7 +3,7 @@
 > Document type: Platform installation guide
 > Status: Current
 > Platforms: Windows 10 / 11 desktop
-> Last updated: 2026-12-12
+> Last updated: 2026-12-15
 
 [简体中文](../install-windows.md) | **English**
 
@@ -21,7 +21,7 @@ On Windows, NAS PhotoSync supports local `watch` mode only:
 
 ## 1. Install the prerequisites
 
-### 1.1 Python 3.14+
+### 1.1 Python 3.12+
 
 Download and install from <https://www.python.org/downloads/windows/>, ticking
 "Add python.exe to PATH" during setup. Then verify in PowerShell:
@@ -57,23 +57,28 @@ NAS PhotoSync uploads single files with `sftp put` rather than `scp`, so that
 
 ---
 
-## 2. Get the project
+## 2. Install the program
 
-Choose either way:
+Install from PyPI (recommended):
 
 ```powershell
-# Option one: git clone
-git clone <repository-url> C:\path\to\NAS PhotoSync
-cd C:\path\to\NAS PhotoSync
+uv tool install nas-photosync
+# or
+pipx install nas-photosync
 
-# Option two: download and extract the source archive, then enter the directory
-cd C:\path\to\NAS PhotoSync
+nasphotosync --version
 ```
 
-Install the dependencies:
+If `nasphotosync` is not found, run `uv tool update-shell` and reopen the
+terminal, or add `%USERPROFILE%\.local\bin` to `PATH`.
+
+Run from source (developers):
 
 ```powershell
+git clone https://github.com/muziing/nas-photosync.git C:\path\to\nas-photosync
+cd C:\path\to\nas-photosync
 uv sync
+uv run nasphotosync --version
 ```
 
 ---
@@ -123,24 +128,29 @@ ssh -p 22 -i "$env:USERPROFILE\.ssh\id_ed25519" YOUR_NAS_USER@YOUR_NAS_HOST "ech
 The first run generates:
 
 ```text
-C:\Users\<username>\.config\nasphotosync\config.yaml
+C:\Users\<username>\.config\nas-photosync\config.yaml
 ```
 
 You can also pass a different path with `--config`. In YAML, prefer forward
 slashes or single-quoted paths:
 
 ```yaml
-nas:
-  host: "192.168.1.10"
-  port: 22
-  username: "photos"
-  key_path: 'C:/Users/you/.ssh/id_ed25519'
-  known_hosts: 'C:/Users/you/.ssh/known_hosts'
-  strict_host_key_checking: true
-  batch_mode: true
+config_version: 2
+
+destination:
+  backend: sftp
+  photos_root: "/volume1/Photos"
+  ledger_root: "/volume1/.nas-photosync/ledger"
+  sftp:
+    host: "192.168.1.10"
+    port: 22
+    username: "photos"
+    key_path: 'C:/Users/you/.ssh/id_ed25519'
+    known_hosts: 'C:/Users/you/.ssh/known_hosts'
+    strict_host_key_checking: true
+    batch_mode: true
 
 photos:
-  root: "/volume1/Photos"
   layout: flat
 ```
 
@@ -148,7 +158,9 @@ If a Windows path contains backslashes, use single quotes or double the
 backslashes in YAML:
 
 ```yaml
-key_path: 'C:\Users\you\.ssh\id_ed25519'
+destination:
+  sftp:
+    key_path: 'C:\Users\you\.ssh\id_ed25519'
 ```
 
 See [`configuration.md`](configuration.md) for the complete field reference.
@@ -161,14 +173,14 @@ Insert the camera card, then run this from the project directory:
 
 ```powershell
 # Detection diagnostics, no NAS access
-uv run nasphotosync inspect
+nasphotosync inspect
 
 # Wait for one camera card, sync once, then exit
-uv run nasphotosync watch
+nasphotosync watch
 ```
 
-You can also use the Windows launcher script (arguments are passed through to
-`nasphotosync watch`):
+From a source checkout you can also use the Windows launcher script (arguments
+are passed through to `nasphotosync watch`):
 
 ```powershell
 scripts\nas-photosync-watch.cmd
@@ -183,10 +195,10 @@ automatically. If a built-in Windows card reader is reported as a fixed disk, or
 automatic enumeration misses it, specify the drive letter explicitly:
 
 ```powershell
-uv run nasphotosync watch --mount-point E:\
+nasphotosync watch --mount-point E:\
 ```
 
-With the script:
+With the source-checkout script:
 
 ```powershell
 scripts\nas-photosync-watch.cmd --mount-point E:\
@@ -196,19 +208,19 @@ scripts\nas-photosync-watch.cmd --mount-point E:\
 
 ```powershell
 # Wait at most 600 seconds; exit code 3 on timeout
-uv run nasphotosync watch --timeout 600
+nasphotosync watch --timeout 600
 
 # Do not eject the card this run (Windows does not eject anyway)
-uv run nasphotosync watch --no-eject
+nasphotosync watch --no-eject
 
 # Force a full SHA-256
-uv run nasphotosync watch --full-hash
+nasphotosync watch --full-hash
 
 # Additionally spot-check 200 trusted photos this run
-uv run nasphotosync watch --verify-sample 200
+nasphotosync watch --verify-sample 200
 
 # Scan and classify only: no hashing, no upload
-uv run nasphotosync watch --dry-run
+nasphotosync watch --dry-run
 ```
 
 ---
@@ -218,7 +230,7 @@ uv run nasphotosync watch --dry-run
 - **No automatic triggering**: there is no udev or equivalent, so you must run
   `watch` manually;
 - **No automatic eject**: the card stays mounted after a sync;
-  `storage.eject_after_sync` never ejects on Windows;
+  `source.eject` never ejects on Windows;
 - **No SSH connection reuse**: `ControlMaster` / `ControlPath` /
   `ControlPersist` are not used;
 - **Single-file uploads use `sftp put`**: this keeps `scp` from mistaking the
@@ -241,13 +253,8 @@ Not supported in the current version:
 
 ## 7. Exit codes
 
-| Exit code | Meaning |
-|---|---|
-| 0 | Sync finished, including "no new photos" and empty cards |
-| 1 | Card detected but the sync failed (NAS unreachable, authentication failure, upload failure, ...) |
-| 2 | Invalid arguments or configuration, or missing OpenSSH commands |
-| 3 | `--timeout` expired before a valid card was detected |
-| 130 | Interrupted by the user with Ctrl+C |
+Exit codes for `watch` and the global contract are documented in
+[`commands.md`](commands.md) section 12.
 
 ---
 
@@ -258,7 +265,7 @@ Not supported in the current version:
 Get-Content "$env:USERPROFILE\.local\share\nas-photosync\logs\nasphotosync.log" -Wait
 
 # Or locate the log through logging.file in the configuration
-uv run nasphotosync status
+nasphotosync status
 ```
 
 Default log path:
@@ -271,13 +278,13 @@ C:\Users\<username>\.local\share\nas-photosync\logs\nasphotosync.log
 
 ## 9. Verification checklist
 
-- [ ] `python --version` reports 3.14 or newer;
+- [ ] `python --version` reports 3.12 or newer;
 - [ ] `uv --version` works;
 - [ ] `where ssh sftp ssh-keygen` finds all three commands;
 - [ ] `ssh` can log in to the NAS with the key;
 - [ ] `ssh-keygen -F` finds the host key;
-- [ ] `uv run nasphotosync inspect` recognizes the camera card;
-- [ ] `uv run nasphotosync watch` uploads and exits with 0;
+- [ ] `nasphotosync inspect` recognizes the camera card;
+- [ ] `nasphotosync watch` uploads and exits with 0;
 - [ ] inserting the same card twice does not upload twice;
 - [ ] notifications and sound behave as expected.
 
@@ -293,7 +300,11 @@ C:\Users\<username>\.local\share\nas-photosync\logs\nasphotosync.log
   `known_hosts` and non-default ports;
 - **No toast**: Windows 11 falls back to a balloon notification when the AUMID is
   not registered; this is expected;
-- **No sound**: make sure `sound.mode` is not `"off"`; Windows does not use the
+- **No sound**: make sure `feedback.sound.mode` is not `"off"`; Windows does not use the
   desktop audio backends.
 
 See [`troubleshooting.md`](troubleshooting.md) for full troubleshooting.
+
+---
+
+**Related**: [user documentation](README.md) · [commands](commands.md) · [configuration](configuration.md) · [troubleshooting](troubleshooting.md)

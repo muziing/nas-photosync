@@ -3,7 +3,7 @@
 > 文档类型：使用指南
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-14
+> 最后更新：2026-12-15
 
 **简体中文** | [English](en/supported-cards.md)
 
@@ -150,3 +150,7 @@ nasphotosync inspect /media/user/SD_CARD --json --verbose
 - 不支持多卡队列或并发。
 
 多卡顺序队列属于下一阶段设计，当前不要依赖。
+
+---
+
+**相关**：[用户文档入口](README.md) · [命令参考](commands.md) · [配置参考](configuration.md) · [故障排查](troubleshooting.md)

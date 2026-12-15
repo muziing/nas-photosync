@@ -3,7 +3,7 @@
 > Document type: Usage guide
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-13
+> Last updated: 2026-12-15
 
 [简体中文](../daily-use.md) | **English**
 
@@ -21,13 +21,13 @@ Work through these steps in order:
 ```bash
 # 1. Insert the camera card
 # 2. Read-only detection check, no NAS access
-uv run nasphotosync inspect
+nasphotosync inspect
 
 # 3. Scan only, no upload, to confirm the candidate count
-uv run nasphotosync watch --dry-run
+nasphotosync watch --dry-run
 
 # 4. Sync for real
-uv run nasphotosync watch
+nasphotosync watch
 ```
 
 `watch` waits for one card, syncs once after detection, then exits. On a Linux
@@ -161,7 +161,7 @@ exit codes.
 
 ## 4. Local cache
 
-With the default `performance.use_local_cache: true`:
+With the default `transfer.strategy: auto`:
 
 - new photos are copied to the local SSD cache before uploading to the NAS;
 - SHA-256 is computed while copying, so each candidate file is read from the
@@ -170,13 +170,13 @@ With the default `performance.use_local_cache: true`:
   hashed and their temporary files are deleted right away;
 - cache files are written to a temporary file, synced and verified before an
   atomic rename, so a power loss cannot leave a partial final file;
-- batches are split automatically beyond `max_cache_size_gb`, and
-  `cache_min_free_gb` is always kept free for the system; the sync fails before
+- batches are split automatically beyond `cache.max_size_gb`, and
+  `cache.min_free_gb` is always kept free for the system; the sync fails before
   copying when there is not enough space;
-- the cache is cleaned up according to `cleanup_on_success` only after every
+- the cache is cleaned up according to `cache.cleanup_on_success` only after every
   upload succeeded and passed `size`/`hash` verification; failures, unverified
   uploads and a changed source card keep the cache with a logged reason;
-- cache sessions older than `cache_retention_days` are removed at the start of
+- cache sessions older than `cache.retention_days` are removed at the start of
   the next sync;
 - upload timeouts are derived from file size and the log records the elapsed
   time and average throughput per file or batch;
@@ -187,13 +187,13 @@ With the default `performance.use_local_cache: true`:
   reused, while different content gets a new name with a content-hash suffix.
 
 The cache directory defaults to `~/.cache/nas-photosync`. If the system disk is
-short on space, point `performance.cache_dir` at another SSD.
+short on space, point `cache.dir` at another SSD.
 
 Disable the local cache:
 
 ```yaml
-performance:
-  use_local_cache: false
+transfer:
+  strategy: direct
 ```
 
 Photos are then read from the SD card and uploaded directly: usually slower, but
@@ -201,7 +201,7 @@ it uses less local disk.
 
 ### 4.1 Post-upload verification
 
-The default is `upload.verify.mode: size`:
+The default is `transfer.verify.mode: size`:
 
 - after uploading to a temporary file on the NAS, the remote size is compared;
 - only a verified file is renamed to its final name and written to the ledger;
@@ -261,7 +261,7 @@ decision; that decision is based on the `processed` state in the ledger.
 
 ## 6. Ejecting the SD card
 
-With the default `storage.eject_after_sync: auto`:
+With the default `source.eject: auto`:
 
 - Linux desktop: tries `udisksctl unmount`;
 - headless Linux: udisks2 may be missing, so ejecting may fail;
@@ -270,8 +270,8 @@ With the default `storage.eject_after_sync: auto`:
 To keep the card mounted:
 
 ```yaml
-storage:
-  eject_after_sync: "never"
+source:
+  eject: "never"
 ```
 
 Or for a single run:
@@ -368,3 +368,7 @@ nasphotosync restore HASH
 # Ignore one photo
 nasphotosync ignore --path /path/to/photo.jpg
 ```
+
+---
+
+**Related**: [user documentation](README.md) · [commands](commands.md) · [configuration](configuration.md) · [troubleshooting](troubleshooting.md)

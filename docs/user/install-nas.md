@@ -3,7 +3,7 @@
 > 文档类型：安装前置条件
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-12
+> 最后更新：2026-12-15
 
 **简体中文** | [English](en/install-nas.md)
 
@@ -188,3 +188,7 @@ ssh -p 22 -i "$env:USERPROFILE\.ssh\id_ed25519" YOUR_NAS_USER@YOUR_NAS_HOST "ech
 - Windows 用户继续读 [`install-windows.md`](install-windows.md)。
 
 配置字段的完整说明见 [`configuration.md`](configuration.md)。
+
+---
+
+**相关**：[用户文档入口](README.md) · [命令参考](commands.md) · [配置参考](configuration.md) · [故障排查](troubleshooting.md)
