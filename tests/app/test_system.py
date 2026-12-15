@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import pytest
@@ -142,7 +143,12 @@ class TestFileOperations:
         action = system.write_file(path, "hello\n", dry_run=False)
         assert action.action == system.ACTION_CREATE
         assert path.read_text(encoding="utf-8") == "hello\n"
-        assert path.stat().st_mode & 0o777 == 0o644
+        mode = path.stat().st_mode & 0o777
+        if sys.platform == "win32":
+            # Windows 的 chmod 只可靠表达只读位，不保留 Unix 的 0644 组合。
+            assert mode & 0o600 == 0o600
+        else:
+            assert mode == 0o644
 
     def test_create_file_dry_run(self, tmp_path):
         """预览模式不创建文件"""
