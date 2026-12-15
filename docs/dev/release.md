@@ -15,6 +15,10 @@
 本文只描述发布操作。包名、Python 下限、产物内容和 trusted publishing 的
 设计理由见 [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md)。
 
+> 当前状态：0.5.1 已于 2026-12-15 发布到 PyPI。下面的首次发布配置步骤保留
+> 给后续维护者或重建发布环境时参考；发布后仍未完成的验收见
+> [`roadmap.md`](roadmap.md) 第 4 节。
+
 ---
 
 ## 1. 发布前一次性配置

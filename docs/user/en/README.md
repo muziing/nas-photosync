@@ -66,8 +66,7 @@ uv tool install nas-photosync
 pipx install nas-photosync
 ```
 
-> The PyPI install command works once 0.5.1 is published; source installs always
-> work.
+> PyPI 0.5.1 is published; source installs always work.
 
 Upgrade and uninstall (configuration, local cache, NAS ledger and photos are
 kept):

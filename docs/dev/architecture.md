@@ -50,11 +50,12 @@ src/nas_photosync/
 ├── app/                        # 进程级装配
 │   ├── config.py               # v2 配置加载、兼容迁移与路径派生
 │   ├── config_defaults.py      # v2 默认配置字典
-│   ├── config_models.py        # Watch/Sound/Notification 设置模型
+│   ├── config_models.py        # Watch/Sound/Notification/Hook 设置模型
 │   ├── config_parsers.py       # 配置值解析与回退
 │   ├── i18n.py                 # 语言协商、目录加载与激活
 │   ├── logging.py              # 日志初始化（固定英文，写 stderr）
 │   ├── runtime.py              # 唯一装配点：sync / verify-card / 运行时组件
+│   ├── hooks.py                # 外部命令钩子事件分类、载荷与调度
 │   ├── runner.py               # run() 公共门面：配置→日志→依赖→流水线
 │   ├── services.py             # CLI 服务门面（锁、挂载点、诊断、导入、核验）
 │   ├── doctor.py               # 配置与目标端预检
@@ -95,6 +96,7 @@ src/nas_photosync/
 │   ├── sound.py                # WAV 合成与声音后端
 │   ├── notify.py               # 桌面通知后端
 │   ├── feedback.py             # 声音与通知组合门面
+│   ├── command.py              # 外部命令钩子子进程执行器
 │   ├── locking.py              # 操作锁（接收锁文件 Path）
 │   ├── fs.py                   # 文件/目录 fsync 与原子替换
 │   └── disk.py                 # SSD/介质类型检测

@@ -660,7 +660,7 @@ audit:
 
 ### 5.5 旧配置处理
 
-NAS PhotoSync 尚未对外发布，因此不提供旧配置向后兼容：
+早期 0.5.x 发布前不提供旧配置向后兼容（这是当时的迁移决策）：
 
 - `sd_card` 段不再读取；
 - `watch.mount_roots` / `watch.include_fixed_drives` 不再读取；

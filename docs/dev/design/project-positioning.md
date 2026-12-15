@@ -134,7 +134,6 @@ NAS PhotoSync 用「内容哈希 + NAS 只追加账本」回答这些问题。
 | 旧平铺 → 月度目录自动迁移 | 暂缓 | 先允许两种布局混存；需要时用一次性脚本，且必须修复账本 name |
 | macOS 支持 | 不承诺 | 不做功能实现和测试；保留可移植性，买 Mac 后再评估 |
 | `rclone` backend | 候选 | 不想挂载时覆盖 SMB/WebDAV/S3 |
-| 外部命令钩子 | 已实现 | `hooks.commands` 通过 stdin JSON/环境变量接入通知推送或同步后集成；见 [`command-hooks-design.md`](command-hooks-design.md) |
 
 ---
 
@@ -155,7 +154,7 @@ NAS PhotoSync 用「内容哈希 + NAS 只追加账本」回答这些问题。
 | 上传后校验 | 已实现（`transfer.verify.mode`） | 已确认 |
 | 分发 | PyPI 主分发（0.5.1）；Docker 可选 | 已确认 |
 | 机器可读输出 | 保留 `--json`（不是 MHL/PDF） | 已确认 |
-| 相册集成 | 不直接上传；external library/index + 可选 hook | 已确认 |
+| 相册集成 | 不直接上传；external library/index + `hooks.commands` 外部命令钩子 | 已确认；钩子已实现，见 [`command-hooks-design.md`](command-hooks-design.md) |
 
 ---
 
