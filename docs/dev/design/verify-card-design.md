@@ -451,8 +451,8 @@ nasphotosync verify-card --json
     重新下载，仍失败则 `incomplete`；
   - `ledger.verify_segments: false` 时允许退化为 JSONL 解析校验；为 `true`
     但边车缺失时按 `incomplete` 处理，不静默跳过；
-  - 需要新增 `LedgerClient.pull(strict=True, read_only=True)` 或在
-    `verify-card` 调用前做“远端段完整性检查”。
+  - 使用已实现的 `LedgerClient.pull(strict=True, read_only=True)` 完成严格只读
+    拉取与完整性检查。
 - 拉取失败、主机密钥缺失、NAS 不可达：
   - `--offline` 未指定 → `incomplete`，退出码 1；
   - `--offline` 指定 → 跳过，使用本地缓存，最高 `likely_safe`。
@@ -470,17 +470,17 @@ nasphotosync verify-card --json
 2. **全卡范围**：遍历整张卡，找出受支持媒体、侧车、未知扩展名；排除
    已在同步范围中的路径，剩余即为 `out_of_scope`。
 
-建议新增 `PhotoScanner.scan_card(mount)`，返回：
+复用已实现的 `PhotoScanner.scan_card(mount)`，返回：
 
 ```python
-@dataclass(frozen=True)
+@dataclass
 class CardScan:
     photos: list[PhotoFile]  # 同步范围
     out_of_scope: list[PhotoFile]  # 同步范围外的受支持媒体
     sidecars: Counter[str]  # 扩展名 -> 数量
     unknown_extensions: Counter[str]  # 未知/不支持扩展名 -> 数量（不含已知辅助文件）
     empty_media: list[PhotoFile]  # 0 字节媒体
-    skipped_videos: int  # 仅统计，不因配置关闭而跳过
+    skipped_videos: int = 0  # 因 include_videos 关闭而跳过的视频数量
 ```
 
 实现要点：
@@ -503,7 +503,8 @@ class CardScan:
   - 读取后再 `stat`；
   - 若前后 `size` 或 `mtime_ns` 不一致 → `changed_during_scan`；
   - 打开/读取失败 → `unreadable`；
-- 进度每 100 个文件记录一次日志（stderr），不写 stdout；
+- 进度每 100 个文件记录一次日志（stderr），不写 stdout；当前代码在最后一个
+  文件也会记录一次进度；
 - 不复制到本地缓存、不暂存、不上传。
 
 **quick 模式**：
@@ -908,24 +909,24 @@ storage、target、ledger，但不创建配置、不初始化日志、不装配�
 
 ### 11.2 文件清单（已实现）
 
-| 文件 | 变更 |
+| 文件 | 实现 |
 |---|---|
-| `src/nas_photosync/core/verify.py` | 新增：`VerifyMode`、`VerifyVerdict`、`FileState`、`FileVerdict`、`CardVerifyResult` 等纯模型 |
-| `src/nas_photosync/media/scanner.py` | 新增 `scan_card()` / `CardScan`，全卡范围统计；复用现有扫描规则 |
-| `src/nas_photosync/sync/card_verify.py` | 新增：核验流程、full 哈希、quick 清单匹配、账本/远端对照、汇总判定 |
-| `src/nas_photosync/ledger/client.py` | 新增严格只读拉取（`pull(strict=True, read_only=True)`）或等价完整性检查 |
-| `src/nas_photosync/app/runtime.py` | 新增 `build_card_verify_deps()`：装配 scanner/store/backend/ledger/manifest |
-| `src/nas_photosync/app/services.py` | 新增 `verify_card()` 门面，CLI 只通过它访问 |
+| `src/nas_photosync/core/verify.py` | `VerifyMode`、`VerifyVerdict`、`FileState`、`FileVerdict`、`CardVerifyResult` 等纯模型 |
+| `src/nas_photosync/media/scanner.py` | `scan_card()` / `CardScan`，全卡范围统计；复用现有扫描规则 |
+| `src/nas_photosync/sync/card_verify.py` | 核验流程、full 哈希、quick 清单匹配、账本/远端对照、汇总判定 |
+| `src/nas_photosync/ledger/client.py` | 严格只读拉取 `pull(strict=True, read_only=True)` |
+| `src/nas_photosync/app/runtime.py` | `build_card_verify_session()`：装配 verifier、scanner、store、backend、ledger、manifest |
+| `src/nas_photosync/app/services.py` | `verify_card()` 门面，CLI 只通过它访问 |
 | `src/nas_photosync/cli/parser.py` | 注册 `verify-card` 子命令和参数 |
-| `src/nas_photosync/cli/commands/verify.py` | 新增命令实现、路径解析、人类/JSON 输出 |
-| `src/nas_photosync/cli/output.py` | 可选：新增 `_verify_card_payload()`，保持输出风格一致 |
-| `src/nas_photosync/locales/zh-Hans.json` | 新增人类可读文案的中文翻译 |
-| `tests/sync/test_card_verify.py` | 新增：判定矩阵、full/quick/offline、账本状态、错误分支 |
-| `tests/media/test_scanner_card_scan.py` | 新增：同步范围/全卡范围、侧车、深度、视频配置、符号链接 |
-| `tests/cli/test_verify_card.py` | 新增：参数、路径解析、多卡、退出码、JSON schema、端到端与只读不变性 |
-| `tests/cli/test_verify_output.py` | 新增：状态/结论标签、截断、告警与路径解析分支 |
-| `tests/ledger/test_ledger_strict.py` | 新增：严格只读拉取、校验失败、本地镜像多段 |
-| `tests/app/test_runtime_verify.py` | 新增：核验会话的清单/缓存关闭 |
+| `src/nas_photosync/cli/commands/verify.py` | 命令实现、路径解析、人类/JSON 输出 |
+| `src/nas_photosync/cli/output.py` | `_verify_card_payload()` / `_verify_card_error_payload()` 构造固定 JSON schema |
+| `src/nas_photosync/locales/zh-Hans.json` | 人类可读文案的中文翻译 |
+| `tests/sync/test_card_verify.py` | 判定矩阵、full/quick/offline、账本状态、错误分支 |
+| `tests/media/test_scanner_card_scan.py` | 同步范围/全卡范围、侧车、深度、视频配置、符号链接 |
+| `tests/cli/test_verify_card.py` | 参数、路径解析、多卡、退出码、JSON schema、端到端与只读不变性 |
+| `tests/cli/test_verify_output.py` | 状态/结论标签、截断、告警与路径解析分支 |
+| `tests/ledger/test_ledger_strict.py` | 严格只读拉取、校验失败、本地镜像多段 |
+| `tests/app/test_runtime_verify.py` | 核验会话的清单/缓存关闭 |
 
 ### 11.3 关键接口
 
@@ -973,6 +974,9 @@ class CardVerifier:
         manifest: ManifestStore | None,
         photo_root: str,
         videos_enabled: bool,
+        outbox_dir: Path | None,
+        host_id: str,
+        case_sensitive: bool,
     ) -> None: ...
 
     def verify(
@@ -1000,19 +1004,22 @@ def verify_card(
 
 ### 11.4 哈希实现
 
-建议在 `sync/card_verify.py` 内实现独立哈希函数，而不是直接复用
+`sync/card_verify.py` 内实现了独立哈希函数 `_hash_photo()`，而不是复用
 `PhotoScanner.calculate_hashes()`，因为后者会吞掉异常且不检测文件变化：
 
 ```python
-def _hash_media(photo: PhotoFile) -> tuple[str | None, str]:
-    before = photo.path.stat()
-    digest = hashlib.sha256()
-    with open(photo.path, "rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    after = photo.path.stat()
+def _hash_photo(photo: PhotoFile) -> tuple[str | None, str]:
+    try:
+        before = photo.path.stat()
+        digest = hashlib.sha256()
+        with open(photo.path, "rb") as handle:
+            while chunk := handle.read(1024 * 1024):
+                digest.update(chunk)
+        after = photo.path.stat()
+    except OSError as exc:
+        return None, f"read error: {exc}"
     if (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns):
-        return None, "changed_during_scan"
+        return None, "file changed during scan"
     return digest.hexdigest(), ""
 ```
 
@@ -1072,7 +1079,7 @@ def _hash_media(photo: PhotoFile) -> tuple[str | None, str]:
 6. 记录 `manifest.db` 的 mtime（full 模式不应打开写）；
 7. 断言没有调用 `unmount` / `eject`（monkeypatch）。
 
-### 12.3 实机验收
+### 12.3 实机验收场景（计划清单；实际执行记录见第 16.1 节）
 
 1. Nikon Z50 II 混合卡（JPG/RAW/HEIF/视频）同步后运行 full：
    - `safe`，退出 0；
@@ -1132,9 +1139,9 @@ uv run pre-commit run --all-files
 
 ---
 
-## 13. 文档同步
+## 13. 文档同步（实现完成后已完成）
 
-实现完成后需要更新：
+实现完成后已更新：
 
 | 文档 | 变更 |
 |---|---|

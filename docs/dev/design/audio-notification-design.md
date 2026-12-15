@@ -12,9 +12,11 @@
 > [`card-detection-design.md`](card-detection-design.md)（相机卡识别与 udev）、
 > [`command-hooks-design.md`](command-hooks-design.md)（外部命令钩子）
 
-本文定义 NAS PhotoSync 声音提示与桌面通知的设计与实现。代码已从
-`platforms/audio.py` 迁移到 `platforms/sound.py`、`notify.py`、`session.py`
-和 `feedback.py`，配置使用 `sound` 与 `notifications` 两段。
+本文定义 NAS PhotoSync 声音提示与桌面通知的设计与实现。旧实现
+`platforms/audio.py` 已拆分为 `platforms/sound.py`、`notify.py`、`session.py`
+和 `feedback.py`；当前配置位于 `feedback.sound` 与 `feedback.notifications`。
+（历史 v1 配置的顶层 `sound` / `notifications` 会在内存中迁移到 `feedback.*`，
+见用户配置文档的迁移表。）
 
 ---
 
@@ -106,9 +108,9 @@ audio:
 
 ## 3. 配置模型
 
-### 3.1 目标配置
+### 3.1 当前配置
 
-旧的 `audio` 段整体删除，不保留兼容别名。新配置：
+旧的 `audio` 段整体删除，不保留兼容别名；v2 配置为：
 
 ```yaml
 feedback:
@@ -142,7 +144,7 @@ feedback:
 
 `auto` 是“桌面优先、蜂鸣器兜底”，同一事件不会同时响两次。
 
-### 3.3 `sound.volume`
+### 3.3 `feedback.sound.volume`
 
 - 只影响桌面音频：合成 WAV 时按振幅缩放，不依赖播放器音量参数；
 - 取值 `0.0–1.0`，默认 `0.8`；越界时回退默认值并记录 WARNING；
@@ -157,8 +159,8 @@ feedback:
 | `double` | 两声短促同音（1000Hz、120ms 两声），适合快速确认 |
 | `none` | 该事件静音 |
 
-`success_pattern: none` 表示成功静音但保留失败音，反之亦然；不需要额外的
-`enabled` 开关。
+`feedback.sound.success_pattern: none` 表示成功静音但保留失败音，反之亦然；
+不需要额外的 `enabled` 开关。
 
 ### 3.5 `feedback.notifications.mode`
 
@@ -170,12 +172,14 @@ feedback:
 
 ### 3.6 其他通知字段
 
-- `timeout_sec`：Linux 传给 `notify-send --expire-time`；Windows 用于选择
-  Toast `short/long` 或气泡停留时间，属于近似值；`0` 表示使用平台默认。
+- `feedback.notifications.timeout_sec`：Linux 传给 `notify-send --expire-time`；
+  Windows 用于选择 Toast `short/long` 或气泡停留时间，属于近似值；`0` 表示使用
+  平台默认。
 - `notify_started`：识别到相机卡并开始同步时通知，避免用户不知道程序已启动。
 - `notify_no_photos`：空卡、无新照片时是否提示“没有新照片”。
-- `notify_ejected`：同步结束且实际卸载 SD 卡后通知，并在正文提示
-  `source.eject: "never"` 与 `--no-eject`，帮助用户保留卡片。
+- `notify_ejected`：同步结束且实际卸载 SD 卡后通知，并在正文提示关闭自动卸载的
+  配置/参数方式（当前配置字段 `source.eject: "never"` 与 `--no-eject`），帮助
+  用户保留卡片。
 - `show_mount_point`：正文是否包含挂载点，便于定位是哪张卡。
 
 良性跳过（普通 U 盘、`NOT_CAMERA_CARD` 等）永远不通知，不做成配置项，
@@ -185,8 +189,9 @@ feedback:
 
 - 布尔值必须是 YAML bool，数字必须是 number；
 - 枚举值非法时回退默认值并记录 WARNING，不中断同步；
-- `volume` 越界回退 `0.8`；
-- 与现有 `watch_settings()` 一致，用 frozen dataclass 集中解析：
+- `volume` 越界回退 `0.8`；`timeout_sec` 必须是非负数；
+- 与现有 `watch_settings()` 一致，用 frozen dataclass 集中解析（定义在
+  `app/config_models.py`）：
 
 ```python
 @dataclass(frozen=True)
@@ -202,6 +207,8 @@ class NotificationSettings:
     mode: str  # auto / always / off
     timeout_sec: float
     notify_no_photos: bool
+    notify_started: bool
+    notify_ejected: bool
     show_mount_point: bool
 ```
 
@@ -326,14 +333,16 @@ class Feedback:
 
 ### 4.6 装配与调用
 
-- `app/config.py`：
-  - 删除 `audio` 默认段与 `Config.audio`，不再识别 `audio` 配置；
-  - 新增 `Config.sound`、`Config.notifications` 原始字典属性；
-  - 新增 `Config.sound_settings()`、`Config.notification_settings()`。
+- `app/config_defaults.py` / `app/config.py`：
+  - 默认配置位于 `feedback.sound.*` / `feedback.notifications.*`，`audio` 不再
+    识别；
+  - `Config.feedback` 提供分组字典；`Config.sound` / `Config.notifications` 是
+    兼容代理属性（返回 `feedback` 下的子字典）；
+  - `Config.sound_settings()`、`Config.notification_settings()` 完成校验与回退。
 - `app/runtime.py`：
   - `build_feedback()` 用 `SoundSettings` / `NotificationSettings` 构建
     `Feedback`，桌面会话只探测一次；
-  - `SyncDeps.notifier` 已重命名为 `SyncDeps.feedback`。
+  - `SyncDeps` 暴露 `feedback`；`build_notifier()` 供 `watch` 控制流通知使用。
 - `app/runner.py`：
 
   ```python
@@ -412,7 +421,8 @@ class Feedback:
 
 ### 5.4 udev 服务环境
 
-`scripts/nas-photosync-trigger@.service` 增加：
+`src/nas_photosync/systemd/nas-photosync-trigger@.service`（`scripts/` 保留
+源码安装副本）包含：
 
 ```ini
 Environment=XDG_RUNTIME_DIR=/run/user/%U
@@ -559,14 +569,14 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 - [x] 新增 `platforms/feedback.py`，删除 `platforms/audio.py`；
 - [x] 修改 `app/config.py`：新配置段、dataclass、校验；
 - [x] 修改 `app/runtime.py`、`app/runner.py`、`sync/pipeline.py`；
-- [x] 修改 `scripts/nas-photosync-trigger@.service` 注入会话环境；
+- [x] 修改服务模板（包内与 `scripts/` 副本）注入会话环境；
 - [x] 增加同步开始与自动卸载通知，支持独立开关；
 - [x] 增加 Windows PowerShell Toast 与气泡通知回退；
 - [x] 2026-12-11 增加 AUMID 注册检测，修复 Toast 静默失败不回退的问题；
 - [x] 2026-12-11 完成 Windows 声音、通知、超时/预检通知实机回归；
 - [x] 增加 `watch` 预检失败与等待超时通知；
 - [x] 更新 `README.md` 配置示例与 FAQ；
-- [x] 更新 `docs/development.md`、`docs/watch-mode-design.md` 平台表；
+- [x] 更新 `docs/dev/development.md`、`docs/dev/design/watch-mode-design.md` 平台表；
 - [x] 完成第 7.2 节 Linux 桌面与 udev 登录态实机验证；
 - [x] 验证“开始同步 / 同步结果 / 自动卸载”三条通知与成功音；
 - [x] 记录未登录桌面时的自动挂载限制与良性退出行为。
@@ -575,18 +585,21 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 
 ## 9. 迁移说明
 
-早期 0.5.x 发布前按“无向后兼容”处理旧配置（这是当时的迁移决策）：
+当前规则以 v2 配置迁移为准（完整映射见
+[`../../user/configuration.md`](../../user/configuration.md) 第 3.1 节）：
 
-- 已删除 `audio.use_pc_speaker`、`audio.success_pattern`、
-  `audio.failure_pattern`；
-- 不再读取 `audio` 配置，新配置使用 `sound` 与 `notifications`；
-- README 的配置示例已同步替换为 `sound` 与 `notifications`。
+- 历史 `audio.use_pc_speaker` / `audio.success_pattern` / `audio.failure_pattern`
+  已删除，不再读取；
+- v1 顶层 `sound.*` / `notifications.*` 会在内存中迁移到
+  `feedback.sound.*` / `feedback.notifications.*`；
+- 当前文档与配置示例统一使用 `feedback` 分组；
+- 旧配置写回时使用 `nasphotosync config migrate --write`。
 
 ---
 
 ## 10. 待决问题与后续扩展
 
-- `notifications.timeout_sec` 在 Linux 与 Windows 上都只能近似控制停留时间；
+- `feedback.notifications.timeout_sec` 在 Linux 与 Windows 上都只能近似控制停留时间；
 - Windows Toast 在未注册 AUMID 时会被系统静默丢弃（`Show()` 仍成功），
   因此发送前检查注册状态并回退气泡；回退气泡在系统中显示为
   “Windows PowerShell 5.1”（PS7 下为“PowerShell”），不带 NAS PhotoSync 图标；

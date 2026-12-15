@@ -16,8 +16,8 @@
 >
 > 0.5.0 起支持 Python 3.12/3.13；2026-12-15 已在 Windows 11 上用
 > Python 3.12.10 / 3.13.17 / 3.14.10 补充全量 `pytest`、TestPyPI 安装和
-> `watch` 冒烟。R-06（固定盘读卡器）仍为 BLOCKED。详细记录见本地归档报告
-> （`docs/dev/archive/`，不纳入仓库）。
+> `watch` 冒烟。R-06（固定盘读卡器）仍为 BLOCKED。详细记录保存在本地归档目录
+> `docs/dev/archive/`（已被 `.gitignore` 排除，不随仓库与 sdist 分发）。
 > 目标：在不影响生产照片和账本的前提下，完成 `nasphotosync watch` 的 Windows
 > 实机回归，并把结果记录到本文第 8 节和
 > [`watch-mode-design.md`](../design/watch-mode-design.md) 第 14.2.1 节。
@@ -32,7 +32,7 @@
 > 记录只作参考，不能代替本节。
 >
 > 本轮重点：桌面通知（PowerShell Toast / 气泡回退）、`watch` 预检失败/超时
-> 通知、`sound` / `notifications` 配置段；均已完成实机验证。
+> 通知、`feedback.sound` / `feedback.notifications` 配置段；均已完成实机验证。
 
 ### 0.1 环境与启动
 
@@ -97,7 +97,7 @@
 |---|---|---|---|---|
 | R-33 | `uv run pytest` | 无 POSIX 导入错误，Windows 专属分支执行 | §5 | [x] 通过（12-11）：778 passed，2 skipped；ruff/mypy 通过（修复 20 项 Windows 测试适配问题） |
 | R-34 | 启动脚本 | `scripts\nas-photosync-watch.cmd` 参数透传正常 | §5 | [x] 通过（12-11）：`--help` 正常透传，退出 0 |
-| R-35 | 测试配置模板 | `devtools/windows/config.win-e2e.example.yaml` 的 `sound`/`notifications` 生效 | §3 | [x] 通过（12-11）：配置被解析并驱动声音/通知行为 |
+| R-35 | 测试配置模板 | `devtools/windows/config.win-e2e.example.yaml` 的 `feedback.sound`/`feedback.notifications` 生效 | §3 | [x] 通过（12-11）：配置被解析并驱动声音/通知行为 |
 | R-36 | 日志干净 | 无 `Traceback`、`fcntl`、`os.uname`、`findmnt`、`udisksctl`、`sudo`、`beep` 相关错误 | §6.13 | [x] 通过（12-11）：全量日志扫描 0 命中 |
 
 > 说明：Windows 不设计 udev 自动触发、自动卸载、MTP/PTP、开机自启；
@@ -265,7 +265,7 @@ powershell -ExecutionPolicy Bypass -File devtools\windows\run-win-smoke.ps1 -Inc
 - 日志保存在 `D:\NAS PhotoSync\nas-photosync-win-test\logs\smoke-*.log`。
 
 > Windows 上部分 POSIX 专属测试会跳过，部分 Windows 专属测试会开始执行，
-> 因此跳过数量与 Linux 的 `3 skipped` 不一定相同。以“无失败、无错误”为准。
+> 因此跳过数量与 Linux 不一定相同。以“无失败、无错误”为准。
 
 ---
 
@@ -299,7 +299,7 @@ $LASTEXITCODE
 
 - 约 5 秒后退出；
 - 退出码为 `3`；
-- 日志出现“等待 SD 卡插入”和“等待超时”；
+- 日志出现 `Waiting for an SD card...` 和 `Wait timed out; no valid camera SD card detected`；
 - 没有 Python Traceback。
 
 ### 6.2 缺少 OpenSSH Client
@@ -325,18 +325,18 @@ $LASTEXITCODE
 
 ```powershell
 uv run nasphotosync --config $Cfg watch
-# 等待出现“等待 SD 卡插入”后按 Ctrl+C
+# 等待出现 `Waiting for an SD card...` 后按 Ctrl+C
 $LASTEXITCODE
 ```
 
 通过标准：
 
 - 退出码为 `130`；
-- 日志出现“用户中断”；
+- 日志出现 `Interrupted by user; exiting watch`；
 - 再次运行命令可以正常获取操作锁，没有残留锁导致的阻塞。
 
 > 如果 PowerShell 把 Ctrl+C 显示成其他终端退出码，请在日志中确认
-> “用户中断，退出 watch”，并记录实际 `$LASTEXITCODE`，不要直接判定通过。
+> `Interrupted by user; exiting watch`，并记录实际 `$LASTEXITCODE`，不要直接判定通过。
 
 ### 6.4 等待期间 `status` 不被阻塞
 
@@ -375,8 +375,8 @@ $LASTEXITCODE
 通过标准：
 
 - 退出码为 `0`；
-- 日志出现“检测到相机卡”；
-- 日志出现“上传完成: 成功 3, 失败 0”；
+- 日志出现 `Camera card detected:` 与 `Camera SD card detected:`；
+- 日志出现 `Upload complete: 3 succeeded` 且 `0 failed`；
 - NAS 测试目录 `/volume1/.nas-photosync/win-e2e/photos` 出现 3 个文件；
 - NAS 测试账本目录出现新的 `.jsonl` 段；
 - 本地 `status` 的 `processed` 数量增加。
@@ -391,7 +391,7 @@ $LASTEXITCODE
 通过标准：
 
 - 退出码为 `0`；
-- 日志出现“SD 卡中没有照片”；
+- 日志出现 `No photos on the SD card`；
 - 不产生上传，不新增账本事件。
 
 ### 6.7 普通 U 盘：忽略并继续等待
@@ -404,7 +404,7 @@ $LASTEXITCODE
 通过标准：
 
 - 退出码为 `3`；
-- 日志不出现“检测到相机卡”；
+- 日志不出现 `Camera card detected` / `Camera SD card detected`；
 - 不上传任何文件。
 
 ### 6.8 真实 SD 卡：盘符识别与真实上传
@@ -425,7 +425,7 @@ $LASTEXITCODE
 通过标准：
 
 - 退出码为 `0`；
-- 日志出现“检测到相机 SD 卡”；
+- 日志出现 `Camera SD card detected`；
 - 照片上传到 NAS 测试目录；
 - 账本新增事件；
 - 同步完成后 `E:` 仍然存在，Windows 不会自动卸载或弹出。
@@ -446,7 +446,7 @@ $LASTEXITCODE
 通过标准：
 
 - 退出码为 `0`；
-- 日志出现“没有新照片需要上传”；
+- 日志出现 `No new photos to upload`；
 - NAS 照片数量不增加；
 - 不重复生成上传事件。
 
@@ -473,7 +473,7 @@ $LASTEXITCODE
 - 配置路径、SD 卡路径、本地缓存路径和日志路径都包含空格时仍能完成上传；
 - 日志中没有路径解析或引号错误。
 
-### 6.11 操作锁等待
+### 6.11 操作锁冲突（当前单卡语义）
 
 在窗口 A 中先持有锁 20 秒：
 
@@ -491,10 +491,10 @@ $LASTEXITCODE
 
 通过标准：
 
-- 窗口 B 日志出现“另一个 NAS PhotoSync 任务正在运行，等待其结束”；
-- 窗口 A 释放锁后，窗口 B 继续同步；
-- 最终退出码为 `0`；
-- 没有因 `msvcrt` 锁语义直接失败。
+- 窗口 B 立即退出，退出码为 `1`（不等待、不排队）；
+- 日志出现 `Another NAS PhotoSync job is running; multi-card/concurrency is not supported, skipping this insert`；
+- 窗口 A 随后释放锁，后续再次运行 `watch` 可以正常同步；
+- 没有因 `msvcrt` 锁语义抛出未处理异常。
 
 ### 6.12 提示音与桌面通知
 
@@ -521,8 +521,8 @@ $LASTEXITCODE
 不需要通知时改为 `feedback.notifications.mode: "off"`，或单独关闭
 `notify_started` / `notify_no_photos`。
 
-`notifications.timeout_sec` 在 Windows 上只近似生效：Toast 使用短/长持续时间，
-气泡通知按毫秒显示。记录中注明“通知未验证”时，应同时说明是找不到
+`feedback.notifications.timeout_sec` 在 Windows 上只近似生效：Toast 使用短/长
+持续时间，气泡通知按毫秒显示。记录中注明“通知未验证”时，应同时说明是找不到
 PowerShell、Toast 失败还是系统通知被关闭。
 
 另外验证：
@@ -566,9 +566,9 @@ $LASTEXITCODE
 
 通过标准：
 
-- 日志出现“检测到相机 SD 卡: <盘符>”和“检测到相机卡: <盘符>”；
+- 日志出现 `Camera card detected: <盘符>` 和 `Camera SD card detected: <盘符>`；
 - 未指定 `--mount-point` 时也能通过 `ctypes` 自动枚举到真实盘符；
-- 如果卡内照片已全部同步过，日志出现“没有新照片需要上传”，退出码为 `0`；
+- 如果卡内照片已全部同步过，日志出现 `No new photos to upload`，退出码为 `0`；
 - 如果同时存在多张有效卡，按路径排序只处理第一张，其余记录忽略；
 - 同步结束后该盘符仍然存在（Windows 不自动卸载）。
 
@@ -648,13 +648,13 @@ NAS：`NAS_HOST:NAS_PORT`（局域网 SSH），隔离目录
 | R-10 | 启动前已插卡 | `watch --mount-point SD_CARD` | 退出 0 | 立即识别并上传 3 张 | 通过 |
 | R-11 | 启动后插卡 | 后台启动后创建卡目录 | 退出 0 | 6 秒后识别，上传 2 张 | 通过 |
 | R-12 | 无卡超时 | `--mount-point USB_DRIVE --timeout 6` | 退出 3 + 通知 | 退出 3，“等待超时”通知可见 | 通过 |
-| R-13 | Ctrl+C | 用户手动按键 | 退出 130 | 退出 130，日志“用户中断”，无通知 | 通过 |
+| R-13 | Ctrl+C | 用户手动按键 | 退出 130 | 退出 130，日志 `Interrupted by user; exiting watch`，无通知 | 通过 |
 | R-14 | 操作锁冲突 | 持锁 + 第二次 `watch` | 退出 1 + WARNING | 符合 | 通过 |
-| R-15 | 不自动卸载 | 同步后检查 `E:` | 仍存在 | 存在，日志“配置禁止同步后卸载” | 通过 |
+| R-15 | 不自动卸载 | 同步后检查 `E:` | 仍存在 | 存在，日志 `Configuration disables ejecting after sync` | 通过 |
 | R-16 | 退出码 | 多场景 | 0/1/2/3/130 | 0/1/2/3/130 均实测 | 通过 |
 | R-17 | 真实上传 | 真实卡 USB 读卡器 | 重命名/账本正确 | 1790 张按 EXIF 重命名，账本 1797 条 | 通过 |
 | R-18 | 二次运行 | 同一张卡 | 不重传 | L0 trusted=1790，候选 0，滚动校验 50/50 | 通过 |
-| R-19 | `--dry-run` | `FRESH_CARD` | 不哈希/上传 | 日志确认，NAS 文件数不变 | 通过 |
+| R-19 | `--dry-run` | `FRESH_CARD` | 不哈希/上传 | 日志 `dry-run: no hashing, no upload, no manifest writes`，NAS 文件数不变 | 通过 |
 | R-20 | 全量/校验参数 | `--full-hash`、`--no-fast-path`、`--verify-sample 1` | 生效 | 候选 1790 / 1790；校验 1 张 | 通过 |
 | R-21 | NAS 失败 | `host: NAS_PUBLIC_HOST` | 退出 1 + 通知 | `nas_unreachable`，退出 1，通知可见 | 通过 |
 | R-22 | 本地缓存 | 真实上传日志 | 创建/清理正常 | 含空格路径，SSD 保守假设，清理成功 | 通过 |
@@ -670,7 +670,7 @@ NAS：`NAS_HOST:NAS_PORT`（局域网 SSH），隔离目录
 | R-32 | 卸载通知不出现 | 日志扫描 | 不触发 | 0 命中 | 通过 |
 | R-33 | 自动化测试 | `uv run pytest -q` | 无失败 | 778 passed，2 skipped；ruff/mypy 通过 | 通过 |
 | R-34 | 启动脚本 | `scripts\nas-photosync-watch.cmd --help` | 参数透传 | 退出 0 | 通过 |
-| R-35 | 配置模板 | 生成配置 + 行为 | `sound`/`notifications` 生效 | 配置解析并驱动通知/声音 | 通过 |
+| R-35 | 配置模板 | 生成配置 + 行为 | `feedback.sound`/`feedback.notifications` 生效 | 配置解析并驱动通知/声音 | 通过 |
 | R-36 | 日志检查 | `Select-String` 平台关键字 | 0 命中 | 0 命中 | 通过 |
 
 本轮同时修复：
@@ -749,5 +749,6 @@ ssh -p 22 -i C:\Users\YOUR_USER\.ssh\id_ed25519 YOUR_NAS_USER@YOUR_NAS_HOST `
 - 不使用密码认证，不使用 `BatchMode=no`；
 - Windows 不自动卸载/弹出 SD 卡；
 - 不支持 PTP/MTP 相机，仅支持以磁盘形式挂载的读卡器；
-- `watch` 是单次模式，不会常驻或开机自启；
+- Windows 主用单次 `watch`，不做开机自启；`watch --loop` 存在但不是 Windows
+  推荐部署方式；
 - 测试配置只指向 NAS 隔离目录，不得把 `destination.photos_root` 改成生产照片目录。

@@ -2,7 +2,7 @@
 
 > 文档类型：功能设计
 > 状态：已实现（Linux、Windows 均已实机验证）
-> 最后更新：2026-12-14
+> 最后更新：2026-12-15
 > 相关文档：
 > [`docs/user/README.md`](../../user/README.md)（用户文档入口）、
 > [`docs/README.md`](../../README.md)（文档索引）、
@@ -34,10 +34,10 @@ NAS PhotoSync 判断“这张照片是否上传过”时，以文件内容的 SH
 “读取全部照片 + 新照片”。优化的核心目标，就是让已有照片的内容读取量
 接近 0。
 
-候选照片的“二次读卡”已于 2026-12 消除：启用本地缓存时，哈希在复制到
-本地 SSD 的过程中内联计算，同一文件只从卡上完整读取一次；直传模式
-（`use_local_cache: false`）仍保留先哈希后读取的两遍流程，见 4.5 节与
-[`upload-safety-design.md`](upload-safety-design.md) 第 2.1 节。
+候选照片的“二次读卡”已于 2026-12 消除：启用本地缓存（`transfer.strategy`
+为 `auto`/`stage`）时，哈希在复制到本地 SSD 的过程中内联计算，同一文件只从卡上
+完整读取一次；直传模式（`transfer.strategy: direct`）仍保留先哈希后读取的两遍
+流程，见 4.5 节与 [`upload-safety-design.md`](upload-safety-design.md) 第 2.1 节。
 
 ### 1.2 可用的弱信号
 
@@ -71,8 +71,9 @@ NAS PhotoSync 判断“这张照片是否上传过”时，以文件内容的 SH
 - 不把 SD 卡路径、mtime 等本机信息写入 NAS 账本；
 - 不做跨机器的清单共享；换电脑时接受一次全量哈希；
 - 不承诺在“人为保留全部元数据”的对抗场景下绝不漏传；
-- 不在本阶段支持 RAW/视频的快速通道；
-- 不改变 NAS 端 `reconcile` / `audit --hash` 的语义；
+- 不引入按格式分支的专用快速指纹（JPG/RAW/HEIF/视频共用 L0/L1/L2 规则，
+  媒体时间按 `media/metadata.py` 读取）；
+- 不改变目标端 `reconcile` / `audit --hash` 的语义；
 - 不引入新的 Python 运行时依赖。
 
 ---
@@ -114,7 +115,7 @@ NAS PhotoSync 判断“这张照片是否上传过”时，以文件内容的 SH
 | 层级 | 判定依据 | 内容读取 | 可信度 | 使用场景 |
 |---|---|---|---|---|
 | L0 | 本地清单精确命中：卡片、相对路径、大小、mtime 都与历史记录一致，且历史 hash 为 `processed` | 无 | 很高 | 日常主路径 |
-| L1 | 账本元数据匹配：basename + 大小唯一，hash 属于本卡历史，EXIF 时间一致 | 仅 EXIF 头 | 高 | 清单部分缺失、文件换路径、升级兼容 |
+| L1 | 账本元数据匹配：basename + 大小唯一，hash 属于本卡历史，媒体时间（EXIF/容器/HEIF）一致 | 仅媒体头 | 高 | 清单部分缺失、文件换路径、升级兼容 |
 | L2 | 完整 SHA-256 | 全部 | 最高 | 候选文件与所有兜底 |
 
 ### 4.2 L0：本地清单精确命中
@@ -175,7 +176,7 @@ EXIF、推断时区、重命名并上传。启用本地缓存（默认）时，L
       全部一致 → 继续
       任一不一致 → 整卡回退 L2
   → candidate 暂存到本地并内联计算 SHA-256
-      （use_local_cache: false 时改为在卡上计算）
+      （transfer.strategy: direct 时改为在卡上计算）
   → 过滤已处理与重复内容，只为新照片落盘校验
   → 上传新照片并写账本
   → 更新清单
@@ -402,9 +403,11 @@ P_miss ≈ p_name × p_size × p_time
 | `src/nas_photosync/sync/fastskip.py` | L0/L1 分类、退化检测、统计 |
 | `src/nas_photosync/media/scanner.py` | 扫描文件、轻量 EXIF 时间读取、完整 SHA-256 |
 | `src/nas_photosync/sync/pipeline.py` | 同步主流程：分类、暂存/哈希、滚动校验、清单更新、全量兜底 |
-| `src/nas_photosync/sync/staging.py` | 候选照片暂存、内联哈希、已处理/重复内容过滤与上传 |
+| `src/nas_photosync/sync/staging.py` | 候选媒体暂存、内联哈希、已处理/重复内容过滤与上传 |
 | `src/nas_photosync/sync/hashing.py` + `upload.py` | 直传模式：卡上哈希与直接上传 |
-| `src/nas_photosync/cli/parser.py` + `app/watch.py` | 提供 `--full-hash`、`--verify-sample`、`--dry-run` 等入口 |
+| `src/nas_photosync/sync/verify.py` | 滚动校验抽样与不一致时整卡回退 |
+| `src/nas_photosync/sync/manifest_sync.py` | 扫描结果写回清单（卡片、trusted、哈希条目） |
+| `src/nas_photosync/cli/parser.py` + `app/runner.py` + `app/watch.py` | 提供 `--full-hash`、`--no-fast-path`、`--verify-sample`、`--dry-run` 等入口 |
 
 本设计不改变 `core/events.py`、`ledger/client.py` 的账本格式和恢复语义，
 也不改变 `target/uploader.py` 的上传方式。

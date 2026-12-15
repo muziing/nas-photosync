@@ -269,6 +269,6 @@ hooks:
   超时与 OSError；
 - `tests/app/test_hooks.py`：事件分类、JSON/env 载荷、顺序执行、失败日志、
   watch 失败事件与构建器；
-- `tests/app/test_hook_config.py`：配置默认值、非法条目禁用与 doctor 检查；
+- `tests/app/test_hook_config.py`：配置默认值、非法条目禁用与 doctor 钩子检查；
 - `tests/app/test_runner_hooks.py`：runner 钩子异常隔离；
 - `tests/app/test_watch_hooks.py`：watch 控制流钩子触发与异常隔离。

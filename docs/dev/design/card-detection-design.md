@@ -5,7 +5,7 @@
 > `watch` 与两种读卡器已于 2026-12-11 回归；HEIF 与 DCIM 内视频已于
 > 2026-12-14 在 Nikon Z50 II 混合卡实机通过；纯 HEIF-only/视频-only、
 > RAW-only、多卡告警待验收）
-> 最后更新：2026-12-14
+> 最后更新：2026-12-15
 > 适用平台：Linux（udev 自动触发 + `watch`）、Windows（仅 `watch`）
 > 相关文档：
 > [`docs/user/README.md`](../../user/README.md)（用户文档入口）、
@@ -18,8 +18,12 @@
 
 > **阅读提示**
 >
-> 第 4、6–9、11–13、16.2、18 节描述当前识别、路径与验收；第 5、10、14、
-> 15、17 节是迁移、实施和评审历史，保留用于追溯，不代表当前任务清单。
+> 第 2–4、6–9、11–13、16.2、18 节描述当前目标、识别、路径与验收；第 1 节是
+> 改造前背景，第 5、10、14、15、17 节是迁移、实施和评审历史，保留用于追溯，
+> 不代表当前任务清单。
+> 历史章节中出现的 `storage.eject_after_sync` 等旧字段名属于当时阶段；当前
+> v2 字段为 `source.eject`，完整配置以
+> [`../../user/configuration.md`](../../user/configuration.md) 为准。
 > 当前代码路径以第 16.2 节的“当前路径”表和
 > [`development.md`](../development.md) 为准。
 
@@ -43,11 +47,11 @@
 
 ---
 
-## 1. 背景
+## 1. 背景（改造前）
 
-### 1.1 当前实现
+### 1.1 改造前实现
 
-NAS PhotoSync 目前通过两条路径运行：
+在内容识别改造之前，NAS PhotoSync 通过两条路径运行：
 
 1. **udev / systemd 自动触发**：udev 规则匹配特定 USB 读卡器的
    `idVendor` / `idProduct`，再由 systemd 启动一次性同步服务；
@@ -137,7 +141,8 @@ ID_FS_TYPE=exfat
 - **Windows 仅提供 `watch`**：不设计 Windows 服务或自动触发。
 - **普通 U 盘不误识别**：普通 U 盘没有相机卡结构时，自动触发应静默退出，
   不播放失败音，不访问 NAS。
-- **支持 JPG + RAW**：扫描和上传同时覆盖 JPEG 与常见 RAW 格式。
+- **支持 JPG + RAW + HEIF 与 DCIM 视频**：扫描和上传覆盖 JPEG、常见 RAW、
+  HEIF/HEIC/HIF 与 `DCIM` 内常见视频格式。
 - **配置简化**：删除 `sd_card` 整段配置，不再要求用户配置容量、文件名
   模式或固定挂载点。
 - **不维护品牌白名单**：不按品牌目录、品牌文件名、品牌根标记做判定。
@@ -185,7 +190,7 @@ ID_FS_TYPE=exfat
 | D-09 | 非相机卡静默处理 | 自动模式不响失败音、不访问 NAS、退出码 0 |
 | D-10 | 本地识别提前到 NAS 操作之前 | 插 U 盘不触发任何网络请求 |
 | D-11 | 删除容量门槛 | 容量只用于卡片标识/克隆检测，不作为识别条件 |
-| D-12 | 卸载策略迁移到 `storage.eject_after_sync` | `sd_card` 删除后保留卸载语义 |
+| D-12 | 卸载策略由 `source.eject` 控制 | 历史阶段曾使用 `storage.eject_after_sync`，v2 配置统一为 `source.eject` |
 | D-13 | 本阶段只支持单卡 | 已有任务运行时，新进程输出警告并退出 |
 | D-14 | 严格模式要求 EXIF 或有效容器头 | JPG/RAW 优先完整 EXIF；HEIF/视频可凭有效文件头；RAW EXIF 不可读时允许降级 |
 | D-15 | 多卡队列延后 | 设计移入 `docs/multi-card-queue-design.md`，下阶段处理 |
@@ -203,9 +208,9 @@ L0 候选卷
   ↓
 L1 根目录存在 DCIM
   ↓
-L2 DCIM 下存在 DCF 子目录，且其中有 JPG/RAW 文件
+L2 DCIM 下存在 DCF 子目录，且其中有受支持媒体文件
   ↓
-L3 来源证据：可读的相机 EXIF（Make/Model）
+L3 来源证据：完整相机 EXIF 或 HEIF/视频有效容器头
   ↓
 L4 负信号：系统盘、网络盘、loop、非相机目录等
 ```
@@ -216,9 +221,9 @@ L4 负信号：系统盘、网络盘、loop、非相机目录等
 |---|---|---|
 | L0 | 可移动卷、mmc/SD、USB 存储、显式 `--mount-point` | 生成候选集 |
 | L1 | 根目录存在 `DCIM`（大小写不敏感） | 基础门槛 |
-| L2 | `DCIM` 下存在 DCF 目录，且目录内有 JPG/RAW | 强硬门槛 |
-| L3 | 至少一张媒体文件有可读的 `Make`/`Model` EXIF | 严格模式来源证据 |
-| L4 | 系统盘、网络文件系统、loop、系统目录 | 否决 |
+| L2 | `DCIM` 下存在 DCF 目录，且目录内有 JPG/RAW/HEIF/视频 | 强硬门槛 |
+| L3 | 样本具备完整 EXIF，或有效 HEIF/视频容器头（纯 RAW 不可读时可降级） | 严格模式来源证据 |
+| L4 | 系统盘、网络文件系统、loop、系统目录 | 在候选卷枚举阶段排除；显式 `--mount-point` 不经过此层 |
 
 ### 4.2 DCF 硬门槛
 
@@ -238,8 +243,10 @@ DCF（Design rule for Camera File system）是数码相机普遍遵循的目录�
    ```
 
    例如 `100NZ502`、`100CANON`、`100MSDCF`、`100_FUJI`、`100GOPRO`；
-3. 该子目录中存在至少一个扩展名属于 JPG/RAW/HEIF/视频的普通文件；
-4. 文件大小大于 0，不是符号链接。
+3. 该子目录中存在至少一个扩展名属于 JPG/RAW/HEIF/视频的普通文件，且不是符号
+   链接；
+4. 扫描阶段跳过 0 字节媒体；识别阶段 `strict` 会通过文件头/EXIF 校验拒绝无效
+   零字节样本，`balanced` 统计仍会计数（空文件不代表可上传内容）。
 
 说明：
 
@@ -393,7 +400,7 @@ RAW 降级规则：
 
 | 策略 | 使用场景 | 通过条件 |
 |---|---|---|
-| `strict` | Linux udev 自动触发 | L1 + L2 通过，且具备完整 EXIF 或有效 HEIF/视频文件头；L4 无负信号 |
+| `strict` | Linux udev 自动触发 | L1 + L2 通过，且具备完整 EXIF 或有效 HEIF/视频文件头（候选卷枚举阶段已排除 L4 负信号） |
 | `balanced` | `watch` 自动轮询 | L1 + L2 通过；允许“空卡”仅限 `DCIM` 下存在 DCF 子目录；L3 缺失只记录，不拒绝 |
 | `manual` | `watch --mount-point` / `sync --mount-point` | 用户显式指定路径；仅要求 L1；用于排障和特殊卡 |
 
@@ -427,7 +434,7 @@ RAW 降级规则：
 | U 盘，完整复制相机卡 | 是 | 是 | 是 | 通过（无法区分） | 通过（无法区分） |
 | 手机卡，`DCIM/Camera/IMG_0001.JPG` | 是 | 否 | 可能有 | 拒绝 | 拒绝 |
 | 手机卡，`DCIM/100ANDRO/IMG_0001.JPG` | 是 | 是 | 可能有 | 通过 | 通过 |
-| 系统盘/网络盘 | 可能是 | 可能是 | 可能是 | L4 拒绝 | L4 拒绝 |
+| 系统盘/网络盘 | 可能是 | 可能是 | 可能是 | 自动枚举阶段排除 | 自动枚举阶段排除 |
 
 > 手机卡如果使用 DCF 结构且带 EXIF，本设计不会维护手机黑名单，可能被识别。
 > 这是“删除品牌规则”的已知代价。
@@ -436,10 +443,9 @@ RAW 降级规则：
 
 ```python
 def classify(mount, policy):
+    # 自动枚举阶段已按 L0/L4 过滤系统盘、网络盘与 loop；
+    # 显式 --mount-point 直接进入内容识别，不再回查卷类型
     if not is_accessible_dir(mount):
-        return NOT_CARD
-
-    if is_system_or_network_volume(mount):
         return NOT_CARD
 
     dcim = find_root_entry(mount, "DCIM")  # 大小写不敏感
@@ -485,35 +491,30 @@ def classify(mount, policy):
 
 ### 4.9 缓存与性能
 
-`watch` 每秒轮询一次，不能让识别变成每秒遍历整张卡。
+`watch` 每秒轮询一次，不能让识别变成每秒遍历整张卡。当前实现位于
+`source/cardcheck.py`：
 
-建议两级检查：
-
-1. **轻量探测（每次轮询）**：
-   - 检查挂载点是否仍存在；
-   - 检查根目录是否有 `DCIM`；
-   - 检查 `DCIM` 的 `mtime` / 子项数量是否变化；
-   - 结果缓存 1–2 秒。
-2. **深度识别（候选卷首次通过轻量探测后）**：
-   - 枚举 DCF 目录；
-   - 查找前几个媒体文件；
-   - 读取一次 EXIF；
-   - 按 `(挂载点, DCIM mtime_ns, 设备号, inode)` 缓存结果；
-   - 缓存 TTL 2 秒，避免 DCF 子目录内容变化后长时间使用陈旧结果；
-   - 同步完成后使缓存失效。
+- 每次调用先检查挂载点目录和根目录 `DCIM`；没有 `DCIM` 立即拒绝；
+- 以 `(挂载点字符串, policy, include_videos, DCIM mtime_ns, DCIM inode)` 为键
+  缓存 `CardVerdict`，TTL 2 秒，最多 64 项，超限时整体清空；
+- 命中缓存时直接返回上次结果；缓存过期或 DCIM 变化才重新枚举 DCF/媒体并
+  读取最多每类 3 个样本的文件头/EXIF；
+- 缓存是短周期优化，不做跨进程持久化；测试可通过 `clear_cache()` 清空。
 
 性能目标：
 
 - 空卡/普通 U 盘：每次轮询只做目录检查，不读文件内容；
-- 正常相机卡：深度识别读取不超过 3 个文件头，约几十毫秒到几百毫秒；
-- 实际扫描仍由现有 `PhotoScanner` 完成，不在识别阶段遍历全部照片。
+- 正常相机卡：识别读取不超过每类 3 个文件头，约几十毫秒到几百毫秒；
+- 实际扫描仍由 `PhotoScanner` 完成，不在识别阶段遍历全部媒体。
 
 ---
 
-## 5. 配置变更（历史迁移记录）
+## 5. 配置变更（历史迁移记录，已被 v2 配置取代）
 
-> 本节记录 2026-12 的配置迁移过程。当前配置字段、默认值和示例以
-> [`docs/user/configuration.md`](../../user/configuration.md)为准。
+> 本节记录 2026-12 早期阶段的配置迁移过程，**不再代表当前配置 schema**。
+> 当前配置字段、默认值和示例以
+> [`docs/user/configuration.md`](../../user/configuration.md) 为准；旧 v1 字段到
+> v2 的映射见该文档第 3.1 节。
 
 ### 5.1 删除 `sd_card` 整段
 
@@ -533,7 +534,7 @@ sd_card:
 - `photo_pattern`：由内置 JPG/RAW 扩展名集合替代；
 - `min_size_gb` / `max_size_gb`：容量不再是识别条件；
 - `sd_card` 段本身不再需要；
-- 原 `sd_card.eject_after_sync` 的语义保留，但迁移到 `storage.eject_after_sync`，见 5.2。
+- 原 `sd_card.eject_after_sync` 的语义保留，历史阶段迁到 `storage.eject_after_sync`，v2 再统一为 `source.eject`，见 5.2。
 
 ### 5.2 卸载策略迁移到 `storage`
 
@@ -582,81 +583,13 @@ watch:
 - 显式路径仍可用 `--mount-point`；
 - 异常环境优先通过 `--mount-point` 处理，不再维护搜索根配置。
 
-### 5.4 新配置示例
+### 5.4 历史配置示例
 
-```yaml
-nas:
-  host: "YOUR_NAS_HOST"
-  port: 22
-  username: "YOUR_NAS_USER"
-  key_path: "~/.ssh/id_ed25519"
-  known_hosts: "~/.ssh/known_hosts"
-  strict_host_key_checking: true
-  batch_mode: true
-
-photos:
-  root: "/volume1/Photos"
-  layout: flat
-
-watch:
-  poll_interval_sec: 1.0
-  settle_sec: 2.0
-  timeout_sec: 0
-
-storage:
-  eject_after_sync: auto
-
-ledger:
-  remote_path: "/volume1/.nas-photosync/ledger"
-  local_dir: "~/.local/share/nas-photosync/ledger"
-  outbox_dir: "~/.local/share/nas-photosync/outbox"
-  host_id: ""
-  verify_segments: true
-  segment_max_events: 500
-
-database:
-  path: "~/.local/share/nas-photosync/cache.db"
-  manifest_path: "~/.local/share/nas-photosync/manifest.db"
-
-logging:
-  level: "INFO"
-  file: "~/.local/share/nas-photosync/logs/nasphotosync.log"
-  max_size_mb: 10
-  backup_count: 5
-
-sound:
-  mode: "auto"
-  volume: 0.8
-  success_pattern: "rising"
-  failure_pattern: "falling"
-
-notifications:
-  mode: "auto"
-  timeout_sec: 6
-  notify_started: true
-  notify_no_photos: true
-  notify_ejected: true
-  show_mount_point: true
-
-timezone: "Asia/Shanghai"
-
-fast_skip:
-  known: "auto"
-  verify_sample: 50
-  full_hash_interval_days: 0
-
-performance:
-  use_local_cache: true
-  cache_dir: "~/.cache/nas-photosync"
-  max_cache_size_gb: 20
-  cache_min_free_gb: 5
-  cache_retention_days: 7
-  cleanup_on_success: true
-
-audit:
-  nice: 19
-  ionice_class: 3
-```
+该阶段曾使用顶层的 `nas` / `photos` / `watch` / `storage` / `ledger` /
+`database` / `sound` / `notifications` / `performance` 等分组；它们在当前 v2
+schema 中已分别归并到 `destination` / `source` / `transfer` / `state` /
+`cache` / `feedback` 等领域分组。为避免维护过期示例，本设计不再复制配置清单，
+统一以 [`docs/user/configuration.md`](../../user/configuration.md) 为准。
 
 ### 5.5 旧配置处理
 
@@ -665,8 +598,9 @@ audit:
 - `sd_card` 段不再读取；
 - `watch.mount_roots` / `watch.include_fixed_drives` 不再读取；
 - 旧字段如果仍存在，只作为 YAML 中的无关键保留，不影响运行；
-- 建议直接删除旧 `sd_card` 段，并按 5.4 的示例配置使用 `storage`；
-- 不自动迁移、不自动改写用户配置文件。
+- 历史阶段建议直接删除旧 `sd_card` 段；当前 v2 配置迁移与写回规则见
+  [`../../user/configuration.md`](../../user/configuration.md) 第 3 节；
+- 迁移只在内存中进行，写回需显式执行 `nasphotosync config migrate`。
 
 ### 5.6 CLI 变化
 
@@ -769,41 +703,51 @@ ACTION=="add", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", \
 
 ### 6.2 systemd 服务
 
-服务模板保持一次性任务模型：
+服务模板保持一次性任务模型（包内
+`src/nas_photosync/systemd/nas-photosync-trigger@.service`，`scripts/` 保留
+源码安装副本；占位符由 `nasphotosync system install-udev` 或
+`scripts/install-udev.sh` 渲染）：
 
 ```ini
 [Service]
 Type=oneshot
 ExecStartPre=/bin/sleep 2
-ExecStart=/path/to/nas-photosync/.venv/bin/python -m nas_photosync sync --udev %i
-User=<运行用户>
-Group=<运行组>
+ExecStart=@EXECUTABLE@ sync --udev %i
+TimeoutStartSec=infinity
+WorkingDirectory=@RUN_HOME@
+User=@RUN_USER@
+Group=@RUN_GROUP@
+Environment=HOME=@RUN_HOME@
+Environment=TZ=Asia/Shanghai
+Environment=XDG_RUNTIME_DIR=/run/user/%U
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 ```
 
 `--udev` 是内部模式，行为：
 
-- 使用 `strict` 识别，`Make` / `Model` / `DateTimeOriginal` 都必须有效；
-- RAW EXIF 不可读时允许降级为 `balanced`，记录 WARNING；
+- 使用 `strict` 识别：JPG/RAW/HEIF 要求完整 EXIF（`Make`/`Model`/
+  `DateTimeOriginal`）或有效 HEIF 文件头；视频要求有效容器头；RAW EXIF
+  不可读时允许降级为 `balanced`，记录 WARNING；
 - 使用**非阻塞**操作锁：如果已有 NAS PhotoSync 任务在运行，立即退出，不排队；
-- 锁冲突时输出明确 WARNING：
+- 锁冲突时输出英文 WARNING（日志固定英文）：
 
   ```text
-  已有 NAS PhotoSync 任务正在处理另一张卡，当前版本不支持多卡并发，已跳过本次插入
+  Another NAS PhotoSync job is processing a card; multi-card concurrency is not supported, skipping this insert
   ```
 
 - 锁冲突退出码为 0，避免 systemd 把“多卡暂不支持”记成服务失败；
 - 锁冲突不播放成功音；默认只写日志，不播放警告音；
 - 允许等待挂载点最多 10 秒；
-- 非相机卡：记录 INFO 日志、退出码 0、不播放失败音；
+- 非相机卡：记录 INFO/DEBUG 日志、退出码 0、不播放失败音；
 - 挂载点始终找不到：重试期间只记 DEBUG，最终记录一条 WARNING，退出码 0、
   不播放失败音；
 - 相机卡但同步失败：退出码 1、播放失败音；
 - 相机卡同步成功且实际上传了新照片：退出码 0、播放成功音；
-- 相机卡同步成功没有新照片：退出码 0、不播放成功音；
+- 相机卡同步成功没有新照片：退出码 0、不播放成功音（`no_new_photos_result`
+  在 udev 模式静默）；
 - 识别到相机卡后发送“开始同步”通知；实际卸载后发送“SD 卡已自动卸载”
   通知，两者可分别关闭；
-- 服务模板应设置足够长或 `TimeoutStartSec=infinity` 的超时，避免长同步
-  被 systemd 杀死。
+- 服务模板已设置 `TimeoutStartSec=infinity`，避免长同步被 systemd 杀死。
 
 ### 6.3 自动触发流程
 
@@ -818,20 +762,20 @@ systemd 启动 nasphotosync sync --udev <device>
 等待挂载点（最多 10 秒）
   ↓
 本地 strict 识别
-  ├─ 不是相机卡 → INFO 日志，退出 0，不响铃，不访问 NAS
+  ├─ 不是相机卡 → INFO/DEBUG 日志，退出 0，不响铃，不访问 NAS
   ↓
-扫描 DCIM 下的 JPG/RAW
-  ├─ 没有照片 → 退出 0，不响铃（空卡）
+扫描 DCIM 下的受支持媒体（JPG/RAW/HEIF/视频）
+  ├─ 没有照片 → 退出 0，不响铃（空卡，仍走统一出口尝试卸载）
   ↓
-检查 known_hosts / 拉取账本
+检查目标端主机密钥 / 拉取账本 / 预检目标可写
   ↓
-快速跳过分类 / 哈希 / 缓存 / 上传
+快速跳过分类 / 滚动校验 / 哈希 / 缓存 / 上传
   ↓
 写入账本
   ↓
-按 storage.eject_after_sync 卸载
+按 source.eject 卸载
   ↓
-播放成功/失败提示音
+按结果播放提示音（udev 无新照片静默）
 ```
 
 关键点：**本地识别和扫描必须在 NAS 操作之前**。这样插 U 盘不会产生任何
@@ -846,8 +790,8 @@ systemd 启动 nasphotosync sync --udev <device>
 | 普通 U 盘，无 `DCIM` | 忽略，INFO 日志，退出 0，不响铃 |
 | U 盘有 `DCIM` 但没有 DCF 目录 | 忽略，INFO 日志，退出 0，不响铃 |
 | U 盘只有空 `DCIM` | 忽略，INFO 日志，退出 0，不响铃 |
-| U 盘有 DCF 目录但没有 JPG/RAW | 忽略，INFO 日志，退出 0，不响铃 |
-| U 盘有 DCF 目录和 JPG/RAW，但 JPG 没有 EXIF | 严格模式拒绝，退出 0，不响铃 |
+| U 盘有 DCF 目录但没有受支持媒体 | 忽略，INFO 日志，退出 0，不响铃 |
+| U 盘有 DCF 目录和 JPG/RAW/HEIF/视频，但没有有效 EXIF/容器头 | 严格模式拒绝，退出 0，不响铃 |
 | U 盘有 DCF 目录和 RAW，但 RAW EXIF 不可读 | 降级 balanced，可能继续同步；记录 WARNING |
 | U 盘完整复制相机卡 | 严格模式可能通过；已知限制 |
 | 相机卡 | 正常同步 |
@@ -860,7 +804,7 @@ systemd 启动 nasphotosync sync --udev <device>
 ```text
 nasphotosync watch
   ↓
-启动预检（OpenSSH 命令、私钥、known_hosts）
+启动预检（backend=local 跳过；sftp 检查 OpenSSH/私钥/known_hosts）
   ↓
 枚举候选卷
   ├─ 没有有效卡 → 继续等待，直到 timeout
@@ -868,17 +812,20 @@ nasphotosync watch
   ↓
 轻量探测 + balanced 深度识别
   ├─ 普通 U 盘 → 忽略，继续等待
-  ├─ 空相机卡（有 DCF 子目录）→ 进入同步，报告“无照片”
+  ├─ 空相机卡（有 DCF 子目录）→ 进入同步，报告 NO_PHOTOS
   ↓
 等待 settle_sec 后二次确认
   ↓
 持锁同步这一张卡
-  ├─ 锁被其他任务占用 → WARNING“多卡/并发暂不支持”，退出
+  ├─ 锁被其他任务占用 → WARNING“多卡/并发暂不支持”，退出 1
   ↓
-按 storage.eject_after_sync 卸载
+run() 统一出口按 source.eject 卸载（Windows 不操作）
   ↓
 退出
 ```
+
+`watch --loop` 复用同一预检与识别流程，在同步后等待卡移除并循环等待下一张；
+细节见 [`watch-mode-design.md`](watch-mode-design.md) 第 5.7 节。
 
 `watch` 不要求照片存在，因此“有 DCF 子目录的空卡”也能被识别并正常
 报告“无照片”。同时插入多张卡时不排队处理，只处理第一张并警告。
@@ -895,6 +842,7 @@ nasphotosync watch
 | 空卡 | 不触发 | 识别并报告无照片 |
 | 显式路径 | 设备名 `%i` | `--mount-point` |
 | 多张卡 | 已有任务时新服务警告退出 | 只处理第一张，其余记录日志后忽略 |
+| 常驻 | 每次插入触发一次 | 单次退出；`--loop` 可常驻 |
 | 推荐场景 | 无头 Linux、长期自动同步 | 桌面 Linux、Windows、排障 |
 
 ---
@@ -912,13 +860,15 @@ Windows 只保留 `watch`，不设计服务或自动触发。
    - `DRIVE_REMOVABLE`：接受；
    - `DRIVE_FIXED`：不直接接受，继续看 BusType；
    - `DRIVE_REMOTE` / `DRIVE_CDROM` / `DRIVE_RAMDISK` / 无效盘：拒绝；
-3. `GetVolumeInformationW()` 读取卷标、卷序列号、文件系统；
-4. 通过 `IOCTL_STORAGE_QUERY_PROPERTY` 读取 `BusType`：
+3. 通过 `IOCTL_STORAGE_QUERY_PROPERTY` 读取 `BusType`：
    - `BusTypeSd` / `BusTypeMmc`：内置 SD 读卡器，接受；
    - `BusTypeUsb`：USB 读卡器或 U 盘，接受，由内容层过滤；
    - `BusTypeSata` / `BusTypeNvme`：默认拒绝，避免扫描内置数据盘；
-5. 永远排除系统盘（`SystemDrive`）；
-6. 无媒体、无文件系统、无法读取卷信息的盘符跳过。
+4. 永远排除系统盘（`SystemDrive`）；
+5. 无媒体、无文件系统、无法读取卷信息的盘符跳过。
+
+候选卷只负责盘符；卡片稳定标识另由 `source/cardid.py` 使用
+`GetVolumeInformationW` 读取卷序列号、卷标与容量。
 
 ### 7.2 内置读卡器
 
@@ -944,7 +894,7 @@ Windows 只保留 `watch`，不设计服务或自动触发。
 
 - 没有 `DCIM`；
 - 有 `DCIM` 但没有 DCF 目录；
-- 有 DCF 目录但没有 JPG/RAW。
+- 有 DCF 目录但没有 JPG/RAW/HEIF/视频。
 
 `watch` 忽略后继续等待，不播放失败音，不访问 NAS。
 
@@ -971,7 +921,7 @@ Windows 只保留 `watch`，不设计服务或自动触发。
 1. `lsblk --json`：
    - 读取 `NAME`、`PATH`、`FSTYPE`、`MOUNTPOINT`、`TRAN`、`HOTPLUG`、
      `RM`、`TYPE`、`LABEL`、`UUID`；
-   - 只保留已挂载、文件系统为 exFAT/vfat/NTFS 的卷；
+   - 只保留已挂载、文件系统为 exFAT/vfat/fat/NTFS/ntfs3 的卷；
    - 接受 `TRAN=mmc`、`TRAN=usb`、`RM=1`、`HOTPLUG=1`。
 2. `lsblk` 失败或没有匹配卷时，回退到目录扫描：
    - `/media/<user>`；
@@ -1013,9 +963,10 @@ Windows 只保留 `watch`，不设计服务或自动触发。
 
 任何平台枚举失败时：
 
-- 如果用户传入 `--mount-point`，直接使用该路径；
-- Linux 上记录 WARNING，并回退到默认目录扫描；
-- Windows 上返回空候选，用户使用 `--mount-point` 指定；
+- 如果用户传入 `--mount-point` 或配置 `source.mount_point`，直接使用该路径；
+- Linux 上 `auto` 模式记录 debug 日志并回退到 `source.scan_roots` / 默认目录扫描；
+  `source.discovery: fs` 可显式只走目录扫描；
+- Windows 上枚举失败返回空候选，用户使用 `--mount-point` 指定；
 - 自动触发模式（udev）不使用目录扫描，只使用设备名查找挂载点。
 
 ---
@@ -1059,7 +1010,8 @@ Windows 只保留 `watch`，不设计服务或自动触发。
 - 不跟随符号链接，避免循环；
 - 排序稳定，便于测试和日志复现；
 - `media.include_videos: false` 时跳过视频并汇总告警；
-- 侧车文件（LRV/THM/XML/IDX/CPI 等）不复制，但统计并告警。
+- 已知侧车（LRV/THM/XML/SRT/CPI/MPL/XMP 等）不复制，但统计并告警；
+  `.dat` / `.bin` 等相机辅助文件不参与扫描也不告警。
 
 ### 9.3 目录过滤
 
@@ -1073,7 +1025,8 @@ LOST.DIR
 found.000
 ```
 
-限制递归深度（建议从 `DCIM` 起最多 3 层），避免异常目录结构拖慢扫描。
+限制递归深度（默认从 `DCIM` 起最多 3 层，`PhotoScanner.max_depth=3`），避免异常
+目录结构拖慢扫描。
 
 ### 9.4 对现有链路的影响
 
@@ -1084,7 +1037,8 @@ found.000
 - 快速跳过（`sync/fastskip.py`）仍按路径、大小、mtime、EXIF 时间工作，RAW
   不需要特殊分支；
 - 上传器按文件传输，不关心扩展名；
-- 账本只记录 SHA-256、文件名、大小、EXIF 时间/时区，不记录扩展名语义。
+- 账本记录 SHA-256、相对路径、大小、时间来源/时区与 `kind` 等，详见
+  [`ledger-design.md`](ledger-design.md)。
 
 ---
 
@@ -1229,111 +1183,62 @@ nasphotosync inspect --verbose
 
 #### 已实现的功能
 
-1. **卷信息**
+`inspect` 复用 `source/cardcheck.py::inspect_card` 与
+`source/cardid.py::identify_card`，只输出以下字段：
+
+1. **结构与媒体统计**
    - 挂载点；
-   - 设备路径（Linux）；
-   - 传输类型（mmc/usb/sata/nvme/unknown）；
-   - 文件系统；
-   - UUID / 卷序列号；
-   - 卷标；
-   - 总容量、可用容量；
-   - 是否只读；
-   - 是否被判定为系统盘/网络盘/loop。
-
-2. **结构检查**
    - 根目录是否存在 `DCIM`；
-   - `DCIM` 下所有匹配 DCF 正则的子目录；
-   - 每个 DCF 目录中的媒体文件数量；
-   - 按扩展名统计 `jpg` / `raw` / `heif` / `video`；
-   - 统计侧车文件数量，说明默认不复制；
-   - 非 DCF 目录示例，用于解释为什么被拒绝；
-   - 第一个媒体文件路径（可脱敏显示相对路径）。
+   - `DCIM` 下匹配 DCF 正则的子目录；
+   - 媒体总数与按类别统计 `jpg` / `raw` / `heif` / `video`；
+   - 侧车文件数量（`video_count` 即使被配置关闭也会统计）；
+   - `media.include_videos: false` 时的提示。
 
-3. **EXIF 样本**
-   - 读取前 1–3 个媒体文件的 `Make` / `Model` / `DateTimeOriginal`；
-   - 显示哪个文件读取成功；
-   - 不显示 GPS，不输出完整 EXIF 字典；
-   - `--verbose` 时显示读取失败原因。
+2. **EXIF 摘要**
+   - 从样本中读取 `Make` / `Model` / `DateTimeOriginal`；
+   - 不显示 GPS，不输出完整 EXIF 字典；读取失败时不输出逐项原因。
 
-4. **识别结论**
-   - 同时显示 `strict` / `balanced` / `manual` 三种策略的结果；
-   - 示例：
+3. **识别结论**
+   - 同时显示 `strict` / `balanced` / `manual` 三种策略的接受/拒绝及
+     `balanced` 的原因代码；
+   - 不输出“样本文件路径”“RAW 降级单独一行”等未实现字段；`raw_fallback`
+     在 JSON 中提供。
 
-     ```text
-     strict   : 接受（DCF + JPG + EXIF Make/Model/DateTimeOriginal）
-     balanced : 接受（DCF + JPG）
-     manual   : 接受（存在 DCIM）
-     ```
+4. **卡片标识与容量**
+   - JSON 中提供 `card_id`、`card_id_source`、`card_id_reliable`、
+     `total_bytes`、`free_bytes`；
+   - `--verbose` 在人类可读输出中追加 `Card ID` 一行。
 
-   - 或者：
+5. **退出码**
+   - 指定路径且 `balanced` 判定为相机卡：0；
+   - 非相机卡或没有候选卷：1；
+   - 路径不存在、配置文件加载失败：2；
+   - 不带路径时 `list_candidate_mounts()` 枚举所有候选卷并逐个输出三种策略。
 
-     ```text
-     strict   : 拒绝（EXIF 缺少 DateTimeOriginal）
-     balanced : 接受（DCF + JPG）
-     manual   : 接受（存在 DCIM）
-     ```
-
-   - 如果触发 RAW 降级，明确显示：
-
-     ```text
-     strict   : 降级为 balanced（RAW EXIF 不可读）
-     ```
-
-5. **原因与证据**
-   - 通过原因：DCF 目录、媒体文件、EXIF；
-   - 拒绝原因：无 `DCIM`、无 DCF 目录、无 JPG/RAW、EXIF 缺失、
-     系统盘/网络盘；
-   - 不输出照片内容，不输出 GPS。
-
-6. **卡片标识**
-   - 显示 `CardIdentity.card_id`、来源（`linux_uuid` / `windows_volume`）；
-   - 显示是否可靠；
-   - 如果本地清单已存在该卡，只读显示最近出现时间和照片数量；
-   - 不写清单、不更新数据库。
-
-7. **多卷列表**
-   - 不带路径时，按路径排序列出所有候选卷；
-   - 每张卡一段；
-   - 最后汇总：
-
-     ```text
-     共 3 个候选卷：2 张相机卡，1 个非相机卷
-     ```
-
-8. **退出码**
-   - 指定路径且判定为相机卡（按 `balanced`）：0；
-   - 指定路径且不是相机卡：1；
-   - 不带路径且至少有一张相机卡：0；
-   - 不带路径且没有相机卡：1；
-   - 路径不存在、参数错误、配置错误：2。
+6. **只读与非目标**
+   - 不扫描全部媒体、不计算 SHA-256、不读取账本、不上传、不写清单/数据库、
+     不修改卡、不输出 GPS；
+   - 当前实现**不**输出设备路径、传输类型、文件系统、UUID/卷标、只读状态或
+     系统盘判断（这些属于后续增强，不应作为现有行为依赖）。
 
 #### 输出示例
 
 ```text
-卷: /media/user/ABCD-1234
-设备: /dev/mmcblk0p1
-传输: mmc
-文件系统: exfat
-UUID: ABCD-1234
-卷标: (空)
-容量: 119.2 GiB，可用 113.7 GiB
-只读: 否
-DCIM: 是
-DCF 目录: 100NZ502
-媒体文件: 559 (jpg=550, raw=0, heif=5, video=4)
-侧车文件: 2 个（不复制）
-样本: DCIM/100NZ502/DSC_1608.JPG
-EXIF: NIKON CORPORATION / NIKON Z50_2 / 2026:12:05 15:58:50
-判定:
-  strict   : 接受
-  balanced : 接受
-  manual   : 接受
-原因: DCF 结构 + JPG + EXIF Make/Model/DateTimeOriginal
+Volume: /media/user/ABCD-1234
+  DCIM: yes
+  DCF directories: 100NZ502
+  Media files: 559 (jpg=550, raw=0, heif=5, video=4)
+  Sidecar files: 2 (not copied)
+  EXIF: NIKON CORPORATION / NIKON Z50_2 / 2026-12-05T15:58:50
+  Verdict: strict=accepted balanced=accepted manual=accepted
+  Reason: dcf_media
 ```
 
 #### JSON 输出
 
-`--json` 用于脚本和测试，建议结构：
+`--json` 输出 `{"volumes": [...]}`，每个卷包含 `strict` / `balanced` /
+`manual` 三份相同结构的判定对象；字段由 `cli/output.py::_verdict_payload`
+构造：
 
 ```json
 {
@@ -1341,8 +1246,12 @@ EXIF: NIKON CORPORATION / NIKON Z50_2 / 2026:12:05 15:58:50
     {
       "mount_point": "/media/user/ABCD-1234",
       "strict": {
+        "mount_point": "/media/user/ABCD-1234",
+        "policy": "strict",
         "is_camera": true,
         "reason": "dcf_jpg_raw_exif",
+        "has_dcim": true,
+        "dcf_dirs": ["100NZ502"],
         "media_total": 559,
         "jpg_count": 550,
         "raw_count": 0,
@@ -1350,8 +1259,7 @@ EXIF: NIKON CORPORATION / NIKON Z50_2 / 2026:12:05 15:58:50
         "video_count": 4,
         "sidecar_count": 2,
         "videos_enabled": true,
-        "has_dcim": true,
-        "dcf_dirs": ["100NZ502"],
+        "raw_fallback": false,
         "exif": {
           "make": "NIKON CORPORATION",
           "model": "NIKON Z50_2",
@@ -1359,7 +1267,9 @@ EXIF: NIKON CORPORATION / NIKON Z50_2 / 2026:12:05 15:58:50
         },
         "card_id": "linux-uuid:ABCD-1234",
         "card_id_source": "linux_uuid",
-        "card_id_reliable": true
+        "card_id_reliable": true,
+        "total_bytes": 128000000000,
+        "free_bytes": 122000000000
       },
       "balanced": {"is_camera": true, "reason": "dcf_media"},
       "manual": {"is_camera": true, "reason": "dcf_media"}
@@ -1367,6 +1277,8 @@ EXIF: NIKON CORPORATION / NIKON Z50_2 / 2026:12:05 15:58:50
   ]
 }
 ```
+
+> 示例中 `balanced` / `manual` 省略了重复字段，实际输出三份完整判定对象。
 
 #### 非目标
 
@@ -1380,10 +1292,10 @@ EXIF: NIKON CORPORATION / NIKON Z50_2 / 2026:12:05 15:58:50
 
 ### 11.2 日志约定
 
-- 识别成功：INFO，记录挂载点、DCF 目录、媒体数量、EXIF Make/Model；
-- 非相机卡：INFO 或 DEBUG，记录简要原因（无 DCIM / 无 DCF / 无媒体 /
-  无 EXIF）；
-- `watch` 空闲等待：只记录一次，避免每秒刷屏；
+- 识别成功：INFO 记录挂载点、策略、原因与媒体数量
+  （`Camera SD card detected: ...`）；详细 DCF/EXIF 由 `inspect` 输出；
+- 非相机卡：DEBUG 记录原因（无 `DCIM`、无 DCF、无媒体、EXIF 缺失等），
+  `watch` 轮询命中时只记一次，避免每秒刷屏；
 - 不记录 GPS 坐标；
 - 不记录照片内容；
 - 不记录完整 EXIF 字典。
@@ -1474,9 +1386,9 @@ udev 宽匹配意味着任何 U 盘都可以启动一次 `nasphotosync sync --ud
 | `DCIM/Photos/IMG_0001.JPG` | 拒绝 |
 | `DCIM/100NIKON/notes.txt` | 拒绝 |
 | 大小写混合 `dcim/100nz502/dsc_0001.jpg` | 通过 |
-| 零字节 JPG | 不算媒体文件 |
+| 零字节 JPG | 扫描器跳过；strict 头部校验拒绝；balanced 统计计入 |
 | 符号链接目录 | 不跟随 |
-| 系统盘/网络盘 | 拒绝 |
+| 系统盘/网络盘 | 自动枚举排除；显式路径按内容识别 |
 | 完整克隆卡 | 通过（记录为已知限制） |
 | JPG 有 Make/Model，但无 DateTimeOriginal | strict 拒绝；balanced 通过 |
 | JPG 完全无 EXIF | strict 拒绝；balanced 通过 |
@@ -1579,7 +1491,7 @@ Windows：
 ### Phase 5：文档与验收
 
 - 更新 README 的触发条件、配置、FAQ；
-- 更新 `docs/watch-mode-design.md`；
+- 更新 `docs/dev/design/watch-mode-design.md`；
 - 新增本文档；
 - 实现并文档化 `nasphotosync inspect`；
 - Linux/Windows 实机验收；
@@ -1670,7 +1582,7 @@ Windows：
 
 ## 16. 附录
 
-### 16.1 当前实测卡信息
+### 16.1 早期实测卡信息（2026-12-08）
 
 ```text
 内置读卡器：/dev/mmcblk0p1（mmc）
@@ -1696,13 +1608,14 @@ USB udev：ID_BUS=usb, ID_FS_TYPE=exfat
 | `src/nas_photosync/media/heif.py` | HEIF 文件头与内嵌 EXIF |
 | `src/nas_photosync/media/video_meta.py` | 视频文件头与 `mvhd` 时间 |
 | `src/nas_photosync/source/mounts.py` | 卷枚举，Linux/Windows 平台分支 |
-| `src/nas_photosync/app/config.py` | 配置默认值、`storage.eject_after_sync` 等校验 |
+| `src/nas_photosync/app/config_defaults.py` / `app/config.py` | 默认配置与 `source.*`（含 `source.eject`、`source.discovery`）校验 |
 | `src/nas_photosync/sync/pipeline.py` | 本地识别提前、非相机卡静默处理 |
-| `src/nas_photosync/app/watch.py` | balanced 识别、缓存、U 盘忽略、单卡处理 |
+| `src/nas_photosync/app/watch.py` / `watch_loop.py` | balanced 识别、缓存、U 盘忽略、单卡处理与常驻循环 |
 | `src/nas_photosync/cli/` | `sync --mount-point`、`inspect`、`--udev` |
-| `scripts/99-nas-photosync.rules` | 宽匹配 mmc/USB/ID_DRIVE_FLASH_SD |
-| `scripts/nas-photosync-trigger@.service` | udev 触发服务模板 |
-| `scripts/install-udev.sh` | 安装 udev 规则与服务，并按当前环境渲染路径/用户 |
+| `src/nas_photosync/udev/99-nas-photosync.rules` | 包内宽匹配模板（随 wheel 分发） |
+| `src/nas_photosync/systemd/nas-photosync-trigger@.service` | 包内 udev 触发服务模板 |
+| `scripts/99-nas-photosync.rules`、`scripts/nas-photosync-trigger@.service` | 源码安装副本 |
+| `scripts/install-udev.sh` | 从源码安装 udev 规则与服务，并按当前环境渲染路径/用户 |
 | `scripts/diagnose-udev.sh` | 规则静态检查、U 盘静默/内置读卡器事件监控 |
 
 > 早期版本的扁平模块路径（如 `src/nas_photosync/detector.py`、`main.py`、
@@ -1711,10 +1624,12 @@ USB udev：ID_BUS=usb, ID_FS_TYPE=exfat
 
 ### 16.3 相关配置
 
-当前只需要配置 `watch` 的轮询/稳定等待/超时和
-`storage.eject_after_sync`；完整字段与示例见
-[`docs/user/configuration.md`](../../user/configuration.md)。除此之外不需要配置相机卡容量、
-文件名模式或固定挂载点。
+识别相关字段为 `source.mount_point`、`source.scan_roots`、
+`source.discovery`、`source.card_id`、`source.eject`、`source.watch.*` 与
+`media.include_videos`；完整字段、默认值与示例见
+[`docs/user/configuration.md`](../../user/configuration.md)。不需要配置相机卡容量、
+文件名模式或固定挂载点（显式挂载点可用 `source.mount_point` 或
+`--mount-point`）。
 
 ---
 
@@ -1795,11 +1710,11 @@ U 盘：
 - 完整复制相机卡的 U 盘在内容上无法与真卡区分；
 - 手机卡如果使用 DCF 结构且带 EXIF，可能被识别；
 - 普通 U 盘也会触发 udev 服务，但会被静默拒绝；
-- `storage.eject_after_sync: auto` 成功后卡片会卸载，继续使用需重新插拔或 `udisksctl mount`；
+- `source.eject: auto` 成功后卡片会卸载，继续使用需重新插拔或 `udisksctl mount`；
 - Windows 的 BusType 逻辑已在 2026-12-11 用内置 SDXC 与 USB 读卡器实机验证；
   固定盘读卡器（BusType 读取失败）仍无硬件验证。
 
-### 18.5 当前机器状态
+### 18.5 测试机状态快照（2026-12-11 回归后）
 
 ```text
 内置读卡器：SDXC（BayHubTech，BusType SD），E:\ 已挂载

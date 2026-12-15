@@ -2,12 +2,12 @@
 
 > 文档类型：功能设计（暂缓实现）
 > 状态：下一阶段设计草案；当前版本只支持单卡，未实现、未验证
-> 最后更新：2026-12-11
+> 最后更新：2026-12-15
 > 适用平台：Linux（udev 自动触发 + `watch`）、Windows（`watch`）
 > 相关文档：
 > [`docs/user/supported-cards.md`](../../user/supported-cards.md)（设备识别与单卡限制）、
 > [`docs/README.md`](../../README.md)（文档索引）、
-> [`development.md`](../development.md)（开发手册与路线图）、
+> [`development.md`](../development.md)（开发手册）、
 > [`card-detection-design.md`](card-detection-design.md)、
 > [`watch-mode-design.md`](watch-mode-design.md)、
 > [`fast-skip-design.md`](fast-skip-design.md)

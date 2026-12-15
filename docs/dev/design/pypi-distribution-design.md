@@ -106,9 +106,10 @@
 - 3.12 是当前仍被广泛使用的稳定版本，Ubuntu 24.04、Debian 12/13 等可直接
   使用系统解释器；
 - 依赖（exifread、PyYAML、timezonefinder 9、watchdog）均支持 3.12；
-- 已在 3.12 与 3.13 上跑通完整测试套件，剩余差异仅为测试辅助代码；
-- 继续以 3.14 作为主要开发解释器，CI 覆盖 3.12/3.13/3.14，兼顾新特性与
-  用户面。
+- 0.5.1 发布前已完成 3.12/3.13 兼容；当前 Linux CI 覆盖 3.12/3.13/3.14，
+  Windows CI 覆盖 3.12/3.14，Windows 实机已补充 3.12/3.13/3.14 验证
+  （2026-12-15）；
+- 继续以 3.14 作为主要开发解释器，兼顾新特性与用户面。
 
 配套修改：
 
@@ -145,7 +146,8 @@
   `LICENSE`、`CHANGELOG.md`、`SECURITY.md`、`CONTRIBUTING.md`；
 - 包含 `src/**`、`tests/**`、面向用户的 `scripts/**`、`docker/**`、`docs/**`；
 - 排除项目根目录 `devtools/**`（本地开发/CI/发布验证脚本，不对外分发）；
-- 排除缓存、构建产物、个人笔记、过程文档、覆盖率与数据库。
+- 排除缓存、构建产物、个人笔记、过程文档（如 `docs/dev/archive/**`）、
+  覆盖率与数据库。
 
 实现方式：`[tool.uv.build-backend] source-include` + `source-exclude` +
 默认排除；`devtools/check-sdist.py` 在 CI 与发布前校验必需用户脚本存在
@@ -192,7 +194,7 @@ PyPI 用户没有仓库目录，现有 `scripts/install-udev.sh` 依赖
 | `system uninstall-udev` | 移除 udev 规则与触发服务 |
 | `system install-timers` | 安装每日 reconcile / 每周 audit timer |
 | `system uninstall-timers` | 移除 timer 与服务 |
-| `system status` | 显示已安装文件、服务状态和可执行文件路径 |
+| `system status` | 显示平台、解析到的可执行文件路径与受管文件是否已安装 |
 
 约束：
 
@@ -215,9 +217,11 @@ PyPI 用户没有仓库目录，现有 `scripts/install-udev.sh` 依赖
 - `src/nas_photosync/systemd/nas-photosync-reconcile.service|.timer`
 - `src/nas_photosync/systemd/nas-photosync-audit.service|.timer`
 
-仓库 `scripts/` 下保留同名文件作为源码安装入口；脚本可以改为调用
-`nasphotosync system ...`，避免两套渲染逻辑长期漂移。首批实现先保证两条路径
-生成同样内容，并在测试中比对。
+仓库 `scripts/` 下保留同名模板作为源码安装入口，使用 `@PROJECT_DIR@` 路径；
+`nasphotosync system` 读取包内模板并渲染安装后的可执行文件路径。两条路径不生成
+完全相同的 unit 文本（源码路径 vs 已安装可执行文件路径），分别由
+`tests/integration/test_scripts.py` 与 `tests/app/test_system.py` 覆盖；修改模板时
+需要同步 `src/nas_photosync/` 包内模板与 `scripts/` 副本。
 
 ### 3.7 文档与安装体验
 
@@ -253,7 +257,7 @@ PyPI 用户没有仓库目录，现有 `scripts/install-udev.sh` 依赖
 2. 实现 `system install/uninstall/status`；
 3. 覆盖 root、非 root、`SUDO_USER`、dry-run、备份、幂等、平台分支；
 4. 更新 Linux 桌面/无头文档和命令参考；
-5. 保留 shell 脚本兼容路径，并与 Python 渲染结果对齐。
+5. 保留 shell 脚本兼容路径，并分别覆盖两条安装路径的测试（模板变更需同步两份）。
 
 ### 阶段 D：发布执行（0.5.1 已发布）
 
@@ -307,7 +311,7 @@ PyPI 用户没有仓库目录，现有 `scripts/install-udev.sh` 依赖
 > 0.5.1 已于 2026-12-15 发布到 PyPI；以下保留为发布流程验收基线，未勾选项
 > 的收尾与后续验证统一见 [`../roadmap.md`](../roadmap.md) 第 4 节。
 
-- [ ] tag `vX.Y.Z` 与版本不一致时 workflow 失败；
+- [ ] tag `vX.Y.Z` 与版本不一致时 workflow 失败（实现已具备，待专门用例/演练确认）；
 - [x] 发布前 CI 检查通过，TestPyPI 演练通过后发布 0.5.1；
 - [ ] 发布后 PyPI 页面 README 链接、许可证、Python 版本、分类人工复核；
 - [x] 仓库不包含 PyPI token 或私钥。
@@ -318,7 +322,7 @@ PyPI 用户没有仓库目录，现有 `scripts/install-udev.sh` 依赖
 
 | 风险 | 缓解 |
 |---|---|
-| 3.12 下平台差异未覆盖 | Linux 3.12/3.13/3.14 已测试；Windows 3.12/3.13/3.14 实机补充测试通过（2026-12-15） |
+| 低版本 Python 平台差异未覆盖 | Linux 3.12–3.14 已测试；Windows 3.12–3.14 实机补充测试通过（2026-12-15） |
 | 系统命令误删系统文件 | 固定白名单路径、dry-run、先备份、卸载只删已知文件 |
 | `sudo` 下找不到 `nasphotosync` | 文档给出 `sudo "$(command -v nasphotosync)" ...`；命令支持 `--executable` |
 | PyPI 名称/版本无法撤销 | 先 TestPyPI；正式版发布后只递增 patch，不覆盖 |

@@ -82,8 +82,8 @@ os.fsync(file)
 - POSIX：文件和目录都执行 `fsync`；
 - Windows：文件执行 `fsync`，目录 fsync 跳过（系统不允许按普通方式
   打开目录同步）；
-- 直接上传模式（`use_local_cache: false`）不写本地文件，因此没有本地
-  rename 和 fsync；远端校验仍然生效。
+- 直接上传模式（`transfer.strategy: direct`，或单个超大候选自动回退直传）
+  不写本地文件，因此没有本地 rename 和 fsync；远端校验仍然生效。
 
 实现位置：
 
@@ -143,7 +143,7 @@ min(cache.max_size_gb, 可用空间 - cache.min_free_gb)
 会话命名模式（`<YYYYMMDD_HHMMSS>[-<uuid8>][-batch<NNN>]`）的子目录，避免
 `cache.dir` 误配到主目录等位置时删除无关目录。
 
-直传模式（`use_local_cache: false`）不会创建 staging 目录。
+直传模式（`transfer.strategy: direct`）不会创建 staging 目录。
 
 ---
 
@@ -184,7 +184,8 @@ YYYYMMDD_HHMMSS_mmm_原名__<内容哈希前 8 位>_2.ext
 - 规范名已存在时，先比较文件大小；
 - **冲突复用始终比较远端 SHA-256**，不再依赖 `transfer.verify.mode`；默认
   `size` 模式下也不会把同大小不同内容误判为同一张；
-- 远端 `sha256sum` 不可用、超时或失败时拒绝复用，继续尝试哈希后缀；
+- 目标端 SHA-256（SFTP 为远端 `sha256sum`，本地后端为进程内计算）不可用、
+  超时或失败时拒绝复用，继续尝试哈希后缀；
 - 比较必须使用完整远端路径，不能只用相对名，否则月度目录下会查错位置；
 - 一致时视为幂等重试：删除临时文件，直接使用已有名字写账本；
 - 不一致时继续尝试哈希后缀候选名；
@@ -242,9 +243,9 @@ YYYYMMDD_HHMMSS_mmm_原名__<内容哈希前 8 位>_2.ext
 ### 4.1 配置
 
 ```yaml
-upload:
+transfer:
   verify:
-    mode: size          # off | size | hash | sample
+    mode: size          # off | size | hash | sample（解析器兼容 auto，按 off 处理）
     sample_percent: 10  # 仅 sample 使用
   remote_fsync: auto    # auto | off
 ```
@@ -319,7 +320,7 @@ upload:
 ### 6.1 配置
 
 ```yaml
-upload:
+transfer:
   timeout:
     mode: auto            # auto | fixed
     base_sec: 300
@@ -387,25 +388,26 @@ SFTP 和清理逻辑不需要处理嵌套目录，同时多主机不会共用同
 ### 7.2 过期清理
 
 ```yaml
-upload:
+transfer:
   temp:
     max_age_hours: 72   # 0 关闭
 ```
 
 - 每次同步在第一批上传前执行一次；
-- 远端命令：
-  `find <remote>/.temp -maxdepth 1 -type f -mmin +N -print0`；
-- 使用 NUL 分隔，兼容空格和换行文件名；
+- SFTP 后端命令：
+  `find <remote>/.temp -maxdepth 1 -type f -mmin +N -print0`；使用 NUL 分隔，
+  兼容空格和换行文件名；`find -mmin` 不可用时记 debug 并跳过；
+- `local` 后端直接遍历 `.temp` 目录并按文件 mtime 清理，不需要远端 `find`；
 - 只接受 basename，拒绝路径分隔符，避免越界删除；
-- `find -mmin` 不可用时记 debug 并跳过，不影响同步；
-- 删除按 30 KB 命令长度分块，避免超过远端 shell 限制。
+- SFTP 删除按 30 KB 命令长度分块，避免超过远端 shell 限制。
 
 ### 7.3 批次 journal
 
-本地只追加 JSONL，位于：
+本地只追加 JSONL，默认位于 `state.journal_dir`（缺省为
+`<state.ledger_dir 的上级>/journal`）下：
 
 ```text
-<state.ledger_dir 的上级>/journal/<host_id>/<YYYYMMDDTHHMMSSZ>-<uuid8>.jsonl
+<journal_dir>/<host_id>/<YYYYMMDDTHHMMSSZ>-<uuid8>.jsonl
 ```
 
 ```json

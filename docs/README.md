@@ -143,7 +143,7 @@ docs/
 | PyPI 包名、Python 下限、产物内容、发布通道 | [`dev/design/pypi-distribution-design.md`](dev/design/pypi-distribution-design.md) |
 | 发布检查、版本 bump、TestPyPI/PyPI 操作、回滚 | [`dev/release.md`](dev/release.md) |
 | NAS Docker 验收步骤与结果 | [`dev/test-plans/nas-docker-test-plan.md`](dev/test-plans/nas-docker-test-plan.md) |
-| 验收记录 | [`dev/design/card-detection-design.md`](dev/design/card-detection-design.md) 第 18 节、[`dev/design/watch-mode-design.md`](dev/design/watch-mode-design.md) 第 14.2 节、[`dev/design/verify-card-design.md`](dev/design/verify-card-design.md) 第 12 节、[`dev/test-plans/nas-docker-test-plan.md`](dev/test-plans/nas-docker-test-plan.md) 第 4 节 |
+| 验收记录 | [`dev/design/card-detection-design.md`](dev/design/card-detection-design.md) 第 18 节、[`dev/design/watch-mode-design.md`](dev/design/watch-mode-design.md) 第 14.2.1 节、[`dev/design/verify-card-design.md`](dev/design/verify-card-design.md) 第 16.1 节、[`dev/test-plans/nas-docker-test-plan.md`](dev/test-plans/nas-docker-test-plan.md) 第 4 节 |
 | Windows 回归结果 | [`dev/test-plans/windows-test-plan.md`](dev/test-plans/windows-test-plan.md) 第 8 节 |
 
 设计文档只解释「为什么」和「数据格式」，不重复用户文档的完整配置示例和
@@ -179,20 +179,24 @@ docs/
 | [`dev/design/pypi-distribution-design.md`](dev/design/pypi-distribution-design.md) | 已发布（0.5.1，2026-12-15） | PyPI 发布前置工作、产物、发布通道与系统集成 |
 | [`dev/release.md`](dev/release.md) | 当前 | 发布检查清单与操作步骤 |
 | [`dev/design/multi-card-queue-design.md`](dev/design/multi-card-queue-design.md) | 草案 | 多卡队列未来设计 |
-| [`dev/test-plans/windows-test-plan.md`](dev/test-plans/windows-test-plan.md) | 已执行（2026-12-11 全量回归） | 第 0 节清单、第 8 节结果与验收步骤 |
+| [`dev/test-plans/windows-test-plan.md`](dev/test-plans/windows-test-plan.md) | 已执行（2026-12-11 全量回归；2026-12-15 补充 3.12/3.13/3.14） | 第 0 节清单、第 8 节结果与验收步骤 |
 | [`dev/test-plans/nas-docker-test-plan.md`](dev/test-plans/nas-docker-test-plan.md) | 已执行（2026-12-14 fnOS） | 第 3 节清单、第 4 节结果与未覆盖项 |
+| `dev/archive/*`（本地） | 已归档（不入库） | 本地过程记录与日志；被 `.gitignore` 与 sdist 排除，不作为当前实现依据 |
 
 ---
 
 ## 7. 文档状态约定
 
 - **当前**：与当前代码一致，可作为实现依据；
-- **当前（含历史记录）**：主体为当前实现，文末保留迁移/评审/验收历史；
+- **当前（含历史记录）**：主体为当前实现，明确标记的历史章节只用于追溯；
 - **草案**：尚未实现，不得据此判断当前行为；
+- **参考快照**：外部竞品等会变化的信息，不作为承诺；
 - **历史已验证，重构后待回归**：验收发生在重构之前，结论仍有参考价值，
   但需要在目标平台重新确认；
 - **已执行（日期/范围）**：实机验收已完成，结果记录在对应
-  `test-plans/` 或设计文档的验收章节；验收版本与未覆盖项同样以记录为准。
+  `test-plans/` 或设计文档的验收章节；验收版本与未覆盖项同样以记录为准；
+- **已归档**：本地 `docs/dev/archive/` 下的过程记录，不纳入版本控制与 sdist，
+  不作为当前实现依据。
 
 ---
 
@@ -203,6 +207,7 @@ docs/
 - 新增命令或参数时同时更新 `cli/parser.py` 和 `user/commands.md`；
 - 修改或新增用户文档时同步维护英文镜像，规则见第 9 节；
 - 文档链接由 `tests/test_docs_links.py` 检查；
+- 历史设计、迁移记录和历史验收必须就地标注为历史，不与当前实现混写；
 - 开发文档的维护细则见 [`dev/README.md`](dev/README.md) 第 4、5 节。
 
 ---

@@ -58,6 +58,7 @@ src/nas_photosync/
 │   ├── hooks.py                # 外部命令钩子事件分类、载荷与调度
 │   ├── runner.py               # run() 公共门面：配置→日志→依赖→流水线
 │   ├── services.py             # CLI 服务门面（锁、挂载点、诊断、导入、核验）
+│   ├── system.py               # udev/systemd 安装模板渲染与受管文件操作
 │   ├── doctor.py               # 配置与目标端预检
 │   ├── watch.py                # watch 单次流程（等待、锁、通知、调用 run）
 │   └── watch_loop.py           # watch --loop 常驻流程
@@ -74,7 +75,8 @@ src/nas_photosync/
 │       ├── maintenance.py      # reconcile / audit / restore / ignore
 │       ├── verify.py           # verify-card 只读核验
 │       ├── config.py           # config init / migrate
-│       └── doctor.py           # doctor 预检
+│       ├── doctor.py           # doctor 预检
+│       └── system.py           # system install/uninstall/status
 │
 ├── core/                       # 无 I/O 的模型与常量
 │   ├── version.py              # 静态版本号（唯一来源）
@@ -123,7 +125,8 @@ src/nas_photosync/
 ├── storage/                    # 本地 SQLite
 │   ├── sqlite.py               # 统一连接、PRAGMA、损坏备份
 │   ├── ledger_store.py         # 账本缓存（原 database.py）
-│   └── manifest.py             # 卡片清单
+│   ├── manifest.py             # 卡片清单
+│   └── journal.py              # 上传批次 journal（辅助状态）
 │
 ├── ledger/                     # NAS 只追加账本
 │   └── client.py               # LedgerClient / 账本路径
@@ -157,7 +160,7 @@ src/nas_photosync/
 
 ## 3. 依赖方向
 
-### 3.1 目标依赖
+### 3.1 依赖规则
 
 ```text
 core
@@ -173,7 +176,7 @@ app       → 以上全部（组合根）
 cli       → app, core
 ```
 
-目标约束：
+约束（由 `tests/test_architecture.py` 静态校验）：
 
 - `core/` 不导入任何 `nas_photosync.*` 模块。
 - `storage/` 不导入 `ledger/`、`sync/`、`cli/`。
@@ -185,27 +188,26 @@ cli       → app, core
 - `sync/pipeline.py` 不创建配置、不初始化日志、不装配真实组件；这些由
   `app/runner.py` 与 `app/runtime.py` 完成。
 - `app/watch.py` 提供 `sync_func` 注入点，测试和未来的多卡队列可替换同步函数。
-- 只有 `app/runtime.py` 可以同时依赖所有组件。
+- 只有 `app/runtime.py` 可以同时依赖所有组件并装配真实实现。
 
-### 3.2 实际依赖审计（2026-12-11）
+### 3.2 实际依赖审计（2026-12-15）
 
-下表按源码中的实际导入统计，列出与目标方向的偏差。`⚠` 表示待收敛，
-不代表当前不可运行。
+下表按源码中的实际导入统计；当前与上述规则一致，没有反向跨层依赖。
 
-| 包 | 实际依赖 | 与目标的偏差 |
+| 包 | 实际依赖 | 说明 |
 |---|---|---|
-| `core` | 无 | 无，符合目标 |
+| `core` | 无 | 无内部依赖 |
 | `platforms` | `core` | 无 |
 | `storage` | `core` | 无 |
 | `media` | `core` | 扩展名常量集中在 `core/media.py`，`PhotoFile` 也在 `core`；`media/formats.py` 仅兼容导出 |
-| `source` | `media` | 无反向依赖；未直接使用 `platforms`，不影响分层 |
-| `target` | `core` | 使用 `core/photo.PhotoFile`，不再依赖 `media` |
-| `ledger` | `core`、`target`、`storage` | 导入编排已移到 `sync/import_nas.py` |
-| `sync` | `core`、`source`、`ledger`、`media`、`platforms`、`target`、`storage` | 符合目标，不依赖 `app` |
-| `app` | 以上全部 | 组合根，符合目标 |
-| `cli` | `app`、`core` | 通过 `app/services.py` 访问锁、挂载点、诊断与导入服务 |
+| `source` | `media` | 未直接使用 `platforms`，不影响分层 |
+| `target` | `core` | 使用 `core/photo.PhotoFile`；本地与 SFTP 后端各自实现文件原语 |
+| `ledger` | `core`、`target`、`storage` | 导入编排位于 `sync/import_nas.py` |
+| `sync` | `core`、`source`、`ledger`、`media`、`platforms`、`target`、`storage` | 不依赖 `app` |
+| `app` | 以上全部 | 组合根（另有无 I/O 的根包转发 `cli`） |
+| `cli` | `app`、`core` | 通过 `app/services.py` 访问锁、挂载点、诊断、核验与导入服务 |
 
-包级环检查：**当前无包级循环依赖，也没有反向跨层导入**。2026-12-11 已完成：
+包级环检查：**当前无包级循环依赖，也没有反向跨层导入**。历史重构中已完成：
 
 - `app ↔ sync`：`watch` 编排上移到 `app/watch.py`，`sync` 不再引用 `app`；
 - `app ↔ source`：`source.lifecycle` 改为接收卸载策略字符串，不再引用
@@ -216,9 +218,9 @@ cli       → app, core
   `sync/import_nas.py`；
 - `cli → source/ledger/platforms/sync`：统一改走 `app/services.py` 门面。
 
-大文件也已拆分：`pipeline.py` 约 409 行、`config.py` 约 396 行，阶段逻辑
-分别位于 `sync/verify.py`、`sync/staging.py`、`sync/hashing.py`、`sync/upload.py`，
-配置默认值与解析器位于 `app/config_*.py`。
+阶段逻辑分别位于 `sync/verify.py`、`sync/staging.py`、`sync/hashing.py`、
+`sync/upload.py`，配置默认值与解析器位于 `app/config_*.py`，
+`verify-card` 编排位于 `sync/card_verify.py`。
 
 ---
 
@@ -229,25 +231,28 @@ cli       → app, core
 `SyncPipeline` 按阶段拆分：
 
 ```text
-_resolve_mount
+_resolve_mount / scan_directory
+  → 无照片：NO_PHOTOS（仍走统一出口）
 _prepare_ledger
+_preflight_target
 _identify_card
 _build_plan
+  → dry-run：预览后返回（不哈希、不上传、不写清单）
 _verify_samples
-_stage_and_upload    # use_local_cache: true
-_direct_upload       # use_local_cache: false
-_upload
+_stage_and_upload    # transfer.strategy=stage/auto（本地缓存可用时）
+_direct_upload       # transfer.strategy=direct 或单个超大文件回退直传
+  └─ _hash_candidates → _upload
 ```
 
 `_resolve_mount` 与 `_identify_card` 委托给 `sync/discovery.py`；
 `_verify_samples`、`_stage_and_upload`、`_direct_upload`、`_upload` 只保留薄委托，
 具体阶段实现分别在 `sync/verify.py`、`sync/staging.py`、`sync/hashing.py`、
-`sync/upload.py`。
+`sync/upload.py`。完整阶段说明见 [`development.md`](development.md) 第 4.2 节。
 
 统一出口负责：
 
 - 未预期异常转换为 `SyncStatus.ERROR`；
-- 已识别相机卡时按策略卸载；
+- 已识别相机卡且不是 dry-run 时按 `source.eject` 策略卸载；
 - 关闭清单与本地缓存。
 
 `SyncDeps` 通过工厂延迟创建 `LedgerStore`、`LedgerClient` 和
@@ -321,38 +326,43 @@ _upload
 
 ## 5. 测试结构
 
-测试目录镜像源码包：
+测试目录镜像源码包，并按需保留跨模块/脚本/文档测试：
 
 ```text
 tests/
 ├── conftest.py
-├── test_entrypoint.py
+├── test_architecture.py       # 包依赖方向与无环检查
+├── test_docs_links.py         # 文档相对链接与中英配对
+├── test_entrypoint.py         # 包入口与退出码透传
+├── test_i18n_catalog.py       # 文案目录与代码一致性
+├── test_log_language.py       # 日志固定英文检查
+├── test_packaging.py          # 元数据、模板与 sdist 排除规则
 ├── app/
 ├── cli/
 ├── core/
-├── source/
 ├── integration/
 ├── ledger/
 ├── media/
 ├── platforms/
-├── target/
+├── source/
 ├── storage/
-└── sync/
+├── sync/
+└── target/
 ```
 
 约定：
 
 - 一个源码模块对应一个 `test_<module>.py`；边缘用例放在同目录的
-  `test_<module>_edge.py`，不再使用全局 `test_edge_cases.py`。
+  `test_<module>_edge.py`，不使用全局 `test_edge_cases.py`。
 - 类名对应被测类或函数组，例如 `TestLedgerStore`、`TestSyncPipelineDeps`。
-- 集成测试放在 `tests/integration/`。
-- 测试使用 `--import-mode=importlib` 与 `pythonpath = ["src"]`，不再修改
+- 集成测试放在 `tests/integration/`，覆盖 watch 流程、本地后端、只读卡与脚本。
+- 测试使用 `--import-mode=importlib` 与 `pythonpath = ["src"]`，不修改
   `sys.path`。
-- `SyncPipeline` 支持通过 `SyncDeps` 注入替身，新增 `tests/sync/test_pipeline_deps.py`。
-- `watch_once` 支持 `sync_func` 注入，减少对模块全局变量的 patch。
+- `SyncPipeline` 通过 `SyncDeps` 注入替身；`watch_once` / `watch_loop` 支持
+  `sync_func` 与 `notify_func` 注入，减少模块全局变量 patch。
 - 阶段模块有对应测试文件：`test_discovery.py`、`test_verify.py`、
-  `test_hashing.py`、`test_import_nas.py`、`test_fastskip_models.py`、
-  `test_fastskip_health.py`；共用构造器在 `tests/sync/factories.py`。
+  `test_staging.py`、`test_hashing.py`、`test_upload.py`、`test_card_verify.py`、
+  `test_import_nas.py`、`test_fastskip*.py`；共用构造器在 `tests/sync/factories.py`。
 
 ---
 
@@ -389,10 +399,12 @@ tests/
 ```bash
 uv run pytest
 uv run ruff check .
-uv run ruff format --check src tests
+uv run ruff format --check .
 uv run mypy src
+uv run python devtools/check-docstrings.py
+uv run python devtools/check-coverage.py
+uv run python devtools/check-version.py
 uv build
 ```
 
-当前覆盖率门禁为总体 99%，并由 `devtools/check-coverage.py` 分别检查行/分支
-覆盖率（均 99%）；实际覆盖率以本地或 CI 输出为准。
+覆盖率和完整提交前门禁见 [`development.md`](development.md) 第 2.3、9 节。

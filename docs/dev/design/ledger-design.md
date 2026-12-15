@@ -167,22 +167,23 @@ NAS PhotoSync 因此把三者拆开：
 
 | 模块 | 职责 |
 |---|---|
-| `app/runner.py` + `sync/pipeline.py` | 同步主流程：解析挂载点、拉账本、扫描、筛选、上传、写事件、卸载和提示音 |
+| `app/runner.py` + `sync/pipeline.py` | 同步主流程：解析挂载点、扫描、拉账本、识别卡片、快速跳过、上传、写事件、卸载和提示音 |
 | `cli/` | 命令行解析、命令分发和输出 |
 | `platforms/locking.py` | 跨平台操作锁，串行化同步和维护命令 |
 | `source/cardcheck.py` + `source/detector.py` | 相机卡识别、挂载点查找、挂载/卸载 |
-| `media/scanner.py` | 扫描照片、计算 SHA-256、读取 EXIF |
+| `media/scanner.py` | 扫描媒体、计算 SHA-256、读取 EXIF/容器时间 |
 | `media/timezone.py` | 根据 GPS 或同一天照片推断时区；坐标只在内存中使用 |
 | `media/renamer.py` | 根据拍摄时间生成确定性的远程文件名 |
-| `target/uploader.py` | 通过 SFTP 批量上传，使用临时文件 + 改名保证幂等 |
+| `target/uploader.py` | `UploadEngine`：上传、冲突处理、校验、超时、journal，依赖 `TargetBackend` |
+| `target/local.py` / `target/sftp.py` | 本地目录后端与 SSH/SFTP 后端 |
 | `sync/cache.py` | 可选的本地 SSD 缓存和分批处理 |
+| `storage/journal.py` | 上传批次 journal（辅助清理与排障状态） |
 | `core/events.py` | 账本事件模型、字段校验、JSON 序列化 |
-| `ledger/client.py` | 段拉取、推送、outbox 重试、本地镜像、从 NAS 导入 |
+| `ledger/client.py` | 段拉取、推送、outbox 重试、本地镜像；导入编排在 `sync/import_nas.py` |
 | `storage/ledger_store.py` | `LedgerStore`：可删除重建的 SQLite 缓存 |
 | `target/contracts.py` | `RemoteFile`、`TargetCapabilities`、后端协议与异常 |
-| `target/sftp.py` | `SSHBackend`、`SSHConfig` |
-| `target/__init__.py` | 测试用 `LocalBackend` 与公共导出 |
-| `app/runtime.py` | 根据配置组装账本、缓存、上传器等运行时组件 |
+| `target/__init__.py` | `LocalBackend`、`SSHBackend` 与公共导出 |
+| `app/runtime.py` | 根据配置组装账本、后端、上传器、反馈等运行时组件 |
 | `platforms/feedback.py` | 成功/失败提示音与桌面通知 |
 
 ### 3.2 运行时数据流
@@ -201,22 +202,23 @@ SD 卡文件
   → 本地缓存更新
 ```
 
-账本同步和照片上传是两条独立的远程访问路径：
+账本同步和照片上传是两条独立的访问路径：
 
-- 照片通过 SFTP 上传到 `destination.photos_root`；
-- 账本通过 SSH 写入 `destination.ledger_root`，照片应用不会索引账本目录。
+- 照片通过当前 `TargetBackend`（SFTP 或本地目录）写入照片根；
+- 账本通过同一后端写入账本根，照片应用不会索引账本目录。
 
-### 3.3 NAS 端依赖
+### 3.3 目标端依赖
 
-NAS PhotoSync 不在 NAS 上运行 Python，但需要的命令必须存在：
+NAS PhotoSync 不在 NAS 上安装 Python 或 agent；依赖随后端不同：
 
 | 场景 | 依赖 |
 |---|---|
-| 正常同步 | `ssh`、`sftp`、`find`、`mkdir`、`cat`、`mv` |
-| `reconcile` / `audit --hash` | `find`、`sha256sum`；可选 `nice`、`ionice` |
-| `ledger import --from-nas` / `audit --adopt` | 额外需要 `exiftool` |
+| `backend: local` | 不需要 SSH 命令；照片与账本目录在本机可读写 |
+| SFTP 正常同步 | 远端 `ssh`、`sftp`、`find`、`mkdir`、`cat`、`mv` |
+| SFTP `reconcile` / `audit --hash` | `find`、`sha256sum`；可选 `nice`、`ionice` |
+| SFTP `ledger import --from-nas` / `audit --adopt` | 额外需要 `exiftool` |
 
-`list_files` 使用 `find -printf`，因此 NAS 需要 GNU find。账本目录和照片目录都必须是执行 SSH 的用户可读写的路径。
+SFTP 的 `list_files` 使用 `find -printf`，因此需要 GNU find；账本目录和照片目录都必须是执行 SSH 的用户可读写的路径。本地后端在进程内完成文件操作（`ledger import` 依赖本机提供的解析能力，见用户文档）。
 
 ---
 
@@ -246,24 +248,28 @@ NAS PhotoSync 不在 NAS 上运行 Python，但需要的命令必须存在：
 - 每个主机只写自己的 `ledger/<host_id>/`，读取时合并所有主机目录；
 - 段文件一旦推送成功就不再修改；
 - 每个段附带一个 `.sha256` 边车文件，内容是该段文本的 SHA-256；
-- 单段建议不超过约 1000 个事件；上传或迁移可以按 `segment_max_events` 分片；
-- 账本目录建议权限 `700`，属主为执行 SSH 的用户；
-- `CAMERA_PHOTOS_OLD` 是此前人工上传的副本，**不扫描、不采纳、不校验**，不属于 NAS PhotoSync 管理范围。
+- 单段上限由 `ledger.segment_max_events` 控制，默认 500；
+- 账本目录建议权限 `700`，属主为执行同步的用户；
+- `CAMERA_PHOTOS_OLD` 等历史人工副本不进入当前账本模型；迁移说明见附录 A。
 
 ### 4.2 本地
 
 ```text
 ~/.local/share/nas-photosync/
-├── cache.db                 # SQLite 缓存，可删除重建
+├── cache.db                 # 账本 SQLite 缓存，可删除重建
+├── manifest.db              # 卡片清单 SQLite，默认与 cache.db 同目录
 ├── ledger/                  # 已推送段的本地镜像
 │   ├── host-a/
 │   └── host-b/
 ├── outbox/                  # 尚未成功推送到 NAS 的段
 │   └── <host_id>/
+├── journal/                 # 上传批次 journal（默认在 ledger 上级）
 ├── host_id                  # 本机稳定 ID
-├── nas-photosync.lock            # 本地操作锁
+├── nas-photosync.lock       # 本地操作锁
 └── logs/                    # 日志（实际日志路径由配置决定）
 ```
+
+以上路径都可用 `state.*` 覆盖；默认从 `state.dir` 派生。
 
 本地镜像不是装饰：NAS 暂时不可用时，它可以支撑 `rebuild` 和部分审计；同时它也是账本的第二份副本。
 
@@ -281,8 +287,8 @@ NAS PhotoSync 不在 NAS 上运行 Python，但需要的命令必须存在：
 
 ```text
 本地生成 outbox/<host_id>/<name>.jsonl
-  → SSH 写入远端 <name>.jsonl.tmp.<pid>
-  → mv 到 <name>.jsonl
+  → 通过目标后端写入远端 <name>.jsonl.tmp.<pid>
+  → 原子改名为 <name>.jsonl
   → 写入 <name>.jsonl.sha256
   → 移入本地镜像 ledger/<host_id>/
   → 记录 ledger_segments
@@ -391,8 +397,6 @@ forgotten：用户明确要求重新处理，允许上传
 
 因此删除其中一个文件时，`reconcile` 仍可能把该哈希标为 `present = 1`，只要另一个位置还存在。
 
-`CAMERA_PHOTOS_OLD` 是人工副本，不进入账本，也不参与 `reconcile`。
-
 ### 5.6 EXIF 时间、时区与 GPS
 
 账本记录：
@@ -462,8 +466,12 @@ CREATE TABLE photo_locations (
 );
 
 CREATE INDEX idx_photos_state ON photos(state);
+CREATE INDEX idx_photos_src_size ON photos(src_name, size);
 CREATE INDEX idx_locations_name ON photo_locations(name);
 ```
+
+旧缓存缺少 `kind` 等新增列时由 `_ensure_columns()` 在本地做简单迁移；数据库
+损坏时 `storage/sqlite.py` 会备份并清掉 WAL/SHM 后重建。
 
 ### 6.3 热路径
 
@@ -499,34 +507,39 @@ SELECT hash FROM photos WHERE state = 'processed';
 ## 7. 一次插卡的完整流程
 
 ```text
-1. CLI 获取本地 flock
-2. 读取配置、host_id
-3. 校验 known_hosts
-4. flush 上次遗留的 outbox
-5. 从 NAS 拉取新段并应用到本地缓存
-6. 计算 processed 集合
-7. 查找 SD 卡挂载点，校验 DCIM、DSC_*.JPG 和容量范围
-8. 扫描照片列表，在 SD 卡上计算 SHA-256
-9. 筛选新照片
-10. 可选：复制到本地 SSD 缓存，读取 EXIF，推断时区
-11. 生成确定性远程文件名，上传到 NAS 照片目录
-12. 为每张真正成功的照片生成 uploaded 事件
-13. 写本地 outbox → 应用缓存 → 推送 NAS → 移入本地镜像
-14. 卸载 SD 卡（如果流程执行到该步骤），播放提示音
+1. CLI 获取本地操作锁（sync 非阻塞；udev 锁冲突按良性跳过返回 0）
+2. 读取配置、解析挂载点/候选卷并本地识别相机卡（非相机卡不访问 NAS）
+3. 扫描 DCIM 媒体列表；空卡直接返回 NO_PHOTOS（仍走统一出口）
+4. 检查目标端主机密钥（本地后端恒通过）
+5. flush 上次遗留的 outbox，从目标端拉取新段并应用到本地缓存
+6. 预检目标照片目录可写
+7. 读取卡片稳定标识，检查克隆卡与全量哈希提醒
+8. 分类 trusted/candidate（L0/L1/L2）；dry-run 在此预览并返回
+9. 滚动校验抽样 trusted；发现不一致则整卡回退全量哈希
+10. 暂存候选到本地缓存并内联计算 SHA-256（或直传模式在卡上计算）
+11. 过滤已处理/重复内容，读取 EXIF/容器时间，推断时区
+12. 生成确定性远程文件名，上传到 NAS 照片目录并校验
+13. 为每张真正成功的照片生成 uploaded 事件
+14. 写本地 outbox → 应用缓存 → 推送 NAS → 移入本地镜像
+15. 统一出口关闭缓存/清单，并按 source.eject 尝试卸载（非 dry-run）
 ```
 
 ### 7.1 顺序保证
 
+- **先本地识别和扫描，再访问 NAS。** 插普通 U 盘或空卡不会产生网络请求。
 - **先拉账本，再判断新照片。** 否则可能漏看其他机器或上次运行的事件。
 - **先上传并校验通过，再写账本。** 不能提前记录“已上传”；校验失败的文件不写 `uploaded` 事件。
 - **先写本地 outbox，再推送 NAS。** 即使推送失败、SD 卡已经拔掉，下次启动也会先重试 outbox。
 - **上传成功但事件尚未写入时崩溃。** 下次会重新上传同一张照片；确定性文件名、临时文件和不覆盖改名使重复上传结果幂等：最终名已存在且内容一致时直接复用，不会覆盖已有文件。
+- **dry-run 仍会拉取账本并做目标可写预检**，但不哈希、不上传、不写清单、不卸载，也不是完全离线模式。
 
 ### 7.2 锁的行为
 
-- `sync` 使用非阻塞锁：已有任务正在运行时立即失败，避免 udev 服务堆积；
-- `status`、`ledger pull/import`、`rebuild`、`reconcile`、`audit`、`restore`、`ignore` 使用阻塞锁：等待同步结束后再执行；
-- 锁文件默认是 `~/.local/share/nas-photosync/nas-photosync.lock`，权限 `600`；
+- `sync` 使用非阻塞锁：已有任务正在运行时立即失败（udev 为良性跳过退出 0，手动为 1），避免 udev 服务堆积；
+- `watch` 空闲等待不持锁，同步阶段使用非阻塞锁（冲突返回 1）；`watch --loop` 遇锁冲突等待下一轮；
+- `status`、`ledger pull/import`、`rebuild`、`reconcile`、`audit`、`restore`、`ignore`、`verify-card` 使用阻塞锁，等待同步结束后再执行；
+- `ledger export`、`config`、`doctor`、`inspect`、`system` 不持有操作锁；
+- 锁文件默认是 `~/.local/share/nas-photosync/nas-photosync.lock`（可用 `state.lock_path` 覆盖），权限 `600`；
 - 进程退出或崩溃时内核自动释放锁，不需要手工清理“死锁”。
 
 ### 7.3 幂等性
@@ -535,16 +548,19 @@ SELECT hash FROM photos WHERE state = 'processed';
   `YYYYMMDD_HHMMSS_mmm_原文件名`；
 - 同一毫秒内出现多个同名文件时，会插入三位计数器：
   `YYYYMMDD_HHMMSS_mmm_001_原文件名`；
-- 上传先写临时文件，按 `transfer.verify.mode` 校验后再放到最终名；
+- 上传先写 `.temp` 临时文件，按 `transfer.verify.mode` 校验后再放到最终名；
 - 只有校验通过的传输结果才生成 `uploaded` 事件；
-- 最终名已存在时不覆盖：内容一致则复用已有文件，内容不一致时使用
-  `原名__<hash8>.扩展名`；
-- 账本事件按 `(hash, rev)` 合并，重复应用不会产生重复状态；
+- 最终名已存在时不覆盖：内容一致（比较远端 SHA-256）则复用已有文件，内容不一致时使用
+  `YYYYMMDD_HHMMSS_mmm_原名__<hash8>.扩展名`（必要时追加 `_2` 等）；
+- 账本事件按 `(rev, ts, host)` 合并，重复应用不会产生重复状态；
 - 重复推送同一个段也是安全的，因为事件合并是幂等的。
 
-### 7.4 一个实现细节
+### 7.4 卸载行为
 
-当前实现中，如果扫描后没有新照片，流程会直接返回并播放成功提示音，不会执行卸载步骤；如果确实上传了照片，上传结束后会尝试卸载 SD 卡。依赖自动卸载的调用方需要了解这一行为。
+流程统一出口在已识别到相机卡且不是 dry-run 时按 `source.eject` 尝试卸载，
+包括空卡（`NO_PHOTOS`）、无新照片和成功上传；`never` 或 `watch --no-eject`
+不卸载，Windows 上调用只会记录不支持提示。卸载失败只记录 WARNING，不改变
+同步结果或退出码。
 
 ---
 
@@ -675,7 +691,9 @@ nasphotosync audit --hash
 - NAS 上存在但账本没有 → `unknown`；
 - 账本有、NAS 全部位置都没有 → 内容已删除（正常，仍然跳过）。
 
-全量审计不改变状态，也不更新 `present`。需要更新目录现状时运行 `reconcile`。
+全量审计支持 `--media photos|videos|all`、`--since DATE`、`--max-size SIZE`
+过滤（过滤同时作用于远端哈希和账本位置比较）。它不改变状态，也不更新
+`present`；需要更新目录现状时运行 `reconcile`。
 
 ### 9.5 adopt
 
@@ -727,8 +745,6 @@ nasphotosync ledger import --from-nas
 - 账本事件只记录相对 `destination.photos_root` 的 `name`，不记录 `root`；
 - 如果未来确实需要多个照片库，再在 schema v2 中引入 `root` 字段。
 
-`CAMERA_PHOTOS_OLD` 是此前人工上传的副本，**不扫描、不采纳、不校验**。
-
 ### 10.2 多机
 
 当前先按单机运行，但格式和目录结构已经为多机留好：
@@ -749,8 +765,9 @@ nasphotosync ledger import --from-nas
 
 ### 11.1 命令
 
-用户命令、参数和退出码以
-[`docs/user/daily-use.md`](../../user/daily-use.md) 和 [`docs/user/ledger-and-recovery.md`](../../user/ledger-and-recovery.md)为准。
+用户命令、参数和退出码以 [`docs/user/commands.md`](../../user/commands.md)、
+[`docs/user/daily-use.md`](../../user/daily-use.md) 和
+[`docs/user/ledger-and-recovery.md`](../../user/ledger-and-recovery.md) 为准。
 与账本直接相关的命令包括：
 
 - `nasphotosync status`：推送 outbox、拉取账本并显示缓存状态；
@@ -759,25 +776,26 @@ nasphotosync ledger import --from-nas
 - `nasphotosync ledger export --out FILE`：导出本地账本镜像；
 - `nasphotosync rebuild`：从本地镜像重建缓存；
 - `nasphotosync reconcile`：扫描 NAS 目录，更新 `present`；
-- `nasphotosync audit` / `--hash` / `--adopt`：快速审计、全量哈希审计、采纳未登记文件；
-- `nasphotosync restore` / `ignore`：写入 `forgotten` / `ignored` 事件。
+- `nasphotosync audit` / `--hash` / `--adopt`（可用 `--media` / `--since` / `--max-size` 过滤）：快速审计、全量哈希审计、采纳未登记文件；
+- `nasphotosync restore` / `ignore`：写入 `forgotten` / `ignored` 事件；
+- `nasphotosync verify-card`：只读备份核验，不改写账本或缓存业务状态。
 
-`python -m nas_photosync <device>` 的旧用法仍然可用；新部署应使用显式 `sync`：
+`python -m nas_photosync` 在无参数时等价于 `sync`；传设备名请使用显式
+`sync <device>`。systemd/udev 模板使用安装后的可执行文件：
 
 ```ini
-ExecStart=/path/to/nas-photosync/.venv/bin/python -m nas_photosync sync %i
+ExecStart=nasphotosync sync --udev %i
 ```
 
-`python -m nas_photosync` 会把 CLI 返回码通过 `SystemExit` 传给 systemd/udev，
-失败不会被伪装成成功。命令实现位置和新增命令步骤见
+`python -m nas_photosync` 同样会把 CLI 返回码通过 `SystemExit` 传给
+systemd/udev，失败不会被伪装成成功。命令实现位置和新增命令步骤见
 [`development.md`](../development.md) 第 6 节。
 
 ### 11.2 配置
 
 字段的完整示例、默认值和用户说明以
-[`docs/user/configuration.md`](../../user/configuration.md)为准；实现侧的默认值、深度合并、
-路径派生和校验规则见
-[`development.md`](../development.md) 第 5 节。
+[`docs/user/configuration.md`](../../user/configuration.md) 为准；实现侧的默认值、
+深度合并、路径派生和校验规则见 [`development.md`](../development.md) 第 5 节。
 
 与账本语义直接相关的字段：
 
@@ -828,13 +846,13 @@ ExecStart=/path/to/nas-photosync/.venv/bin/python -m nas_photosync sync %i
 | 上传后校验失败 | 不改名、不写事件；下次重试，已有目标文件不受影响 |
 | 写 outbox 后、推送 NAS 前崩溃 | outbox 保留，下次启动先 flush |
 | 推送成功、移入本地镜像前崩溃 | 下次从 NAS 拉到该段，重复应用事件是幂等的 |
-| NAS 暂时不可达 | 同步在拉账本阶段失败，不扫描、不上传，播放失败提示音 |
+| NAS 暂时不可达 | 同步在拉账本阶段失败，不上传，播放失败提示音（本地识别与扫描已完成） |
 | 某个段损坏 | 边车校验失败时跳过该段；坏行跳过并告警 |
 | 本地缓存损坏 | 删除 `cache.db`，运行 `rebuild` |
 | 本地镜像损坏 | 运行 `ledger pull --force` 从 NAS 重新拉取 |
 | NAS 和本地镜像同时丢失 | 只能 `ledger import --from-nas` 重建现存照片，已删除记录丢失 |
 | 照片应用改名文件 | `reconcile` 报告 missing；`audit --hash` 可按内容识别并通过 `--adopt` 补登记新名字 |
-| 两台机器同时上传同一张 | 当前按单机运行；最终文件不覆盖，但临时文件同名竞争尚未解决 |
+| 两台机器同时上传同一张 | 最终文件原子不覆盖，临时文件按 `host_id` + `run_id` 隔离；仍可能重复上传并产生重复事件，跨主机锁尚未实现 |
 
 ---
 
@@ -857,10 +875,10 @@ ExecStart=/path/to/nas-photosync/.venv/bin/python -m nas_photosync sync %i
 运行：
 
 ```bash
-.venv/bin/python -m pytest -q
-.venv/bin/ruff check src tests
-.venv/bin/mypy src
-.venv/bin/pre-commit run --all-files
+uv run pytest
+uv run ruff check .
+uv run mypy src
+uv run pre-commit run --all-files
 ```
 
 ### 13.2 端到端测试
@@ -883,7 +901,7 @@ ExecStart=/path/to/nas-photosync/.venv/bin/python -m nas_photosync sync %i
 - 本地锁在真实进程间生效；
 - 测试结束后生产照片数量和测试目录均未受影响。
 
-### 13.4 当前部署基线（截至 2026-12-05）
+### 13.4 历史部署基线（截至 2026-12-05，仅作参考）
 
 | 项目 | 数值 |
 |---|---:|
@@ -943,6 +961,6 @@ nasphotosync audit --hash
 - 旧数据库的 MD5 与新账本不兼容，只作为归档保留；
 - 旧数据库的 `original_path` 不可靠，不作为迁移依据；
 - 旧数据库中的测试记录不会被采纳；
-- `CAMERA_PHOTOS_OLD` 是人工副本，不扫描、不采纳；
+- `CAMERA_PHOTOS_OLD` 等此前人工上传的副本不扫描、不采纳、不校验；
 - 迁移扫描会使用 NAS 上的 `sha256sum` 和 `exiftool`，Ubuntu 端只负责时区解析和事件生成；
 - 迁移完成后，账本记录的是“现存照片”的集合；已删除的历史照片无法通过扫描恢复。
