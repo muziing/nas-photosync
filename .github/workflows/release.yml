@@ -1,0 +1,128 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Publish target"
+        required: true
+        default: testpypi
+        type: choice
+        options:
+          - testpypi
+
+permissions:
+  contents: read
+
+env:
+  PYTHONUTF8: "1"
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build and verify distributions
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+
+      - name: Install Python 3.14
+        run: uv python install 3.14
+
+      - name: Sync dependencies
+        run: uv sync --locked --python 3.14
+
+      - name: Check tag matches version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: uv run python scripts/check-version.py --expect "${GITHUB_REF_NAME#v}"
+
+      - name: Run tests
+        run: uv run pytest --no-cov -q
+
+      - name: Build
+        run: uv build
+
+      - name: Check wheel contents
+        run: uv run python scripts/check-wheel.py dist/*.whl
+
+      - name: Twine check
+        run: uvx twine check dist/*
+
+      - name: Install wheel smoke test
+        run: |
+          TMP_VENV="${RUNNER_TEMP}/wheel-venv"
+          TMP_HOME="${RUNNER_TEMP}/wheel-home"
+          uv venv --python 3.14 "${TMP_VENV}"
+          uv pip install --python "${TMP_VENV}/bin/python" dist/*.whl
+          "${TMP_VENV}/bin/nasphotosync" --version
+          "${TMP_VENV}/bin/nasphotosync" --lang zh-Hans --help >/dev/null
+          mkdir -p "${TMP_HOME}"
+          HOME="${TMP_HOME}" "${TMP_VENV}/bin/nasphotosync" config init >/dev/null
+          HOME="${TMP_HOME}" "${TMP_VENV}/bin/nasphotosync" doctor --offline >/dev/null
+
+      - name: Upload distributions
+        uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  publish-testpypi:
+    name: Publish to TestPyPI
+    if: github.event_name == 'workflow_dispatch'
+    needs: [build]
+    runs-on: ubuntu-latest
+    environment:
+      name: testpypi
+      url: https://test.pypi.org/p/nas-photosync
+    permissions:
+      id-token: write
+    steps:
+      - name: Download distributions
+        uses: actions/download-artifact@v7
+        with:
+          name: dist
+          path: dist
+
+      - name: Publish
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
+          packages-dir: dist/
+          attestations: false
+          print-hash: true
+
+  publish-pypi:
+    name: Publish to PyPI
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build]
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/nas-photosync
+    permissions:
+      id-token: write
+    steps:
+      - name: Download distributions
+        uses: actions/download-artifact@v7
+        with:
+          name: dist
+          path: dist
+
+      - name: Publish
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/
+          attestations: true
+          print-hash: true

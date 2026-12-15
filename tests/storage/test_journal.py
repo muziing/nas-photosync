@@ -290,7 +290,9 @@ class TestPrune:
 
         monkeypatch.setattr(Path, "stat", fake_stat)
         assert journal.prune() == 0
-        assert path.exists()
+        # 不能直接调用 path.exists()：Python 3.12 的 Path.exists() 仍会走
+        # 被替换的 stat 并抛出 OSError；用 iterdir() 确认文件未被删除。
+        assert path.name in {entry.name for entry in journal.host_dir.iterdir()}
 
     def test_unlink_failure_is_reported_but_not_raised(self, tmp_path, monkeypatch):
         """删除失败时返回 0 且不抛异常"""

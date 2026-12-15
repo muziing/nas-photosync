@@ -40,6 +40,16 @@ class TestCLI:
         assert args.command == "sync"
         assert args.device == "sda1"
 
+    def test_version_flag_prints_package_version(self, capsys):
+        """--version 输出包版本并以 0 退出"""
+        import nas_photosync
+
+        with pytest.raises(SystemExit) as exc_info:
+            build_parser().parse_args(["--version"])
+
+        assert exc_info.value.code == 0
+        assert nas_photosync.__version__ in capsys.readouterr().out
+
     def test_default_sync_with_config_before_command(self):
         """--config 在子命令之前"""
         with patch("nas_photosync.cli.parser.cmd_sync", return_value=7) as command:

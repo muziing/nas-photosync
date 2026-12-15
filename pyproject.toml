@@ -1,11 +1,11 @@
 [project]
 name = "nas-photosync"
-version = "0.4.0"
-description = "相机SD卡照片自动同步到NAS的工具"
+version = "0.5.0"
+description = "NAS PhotoSync：相机 SD 卡照片/视频自动同步到 NAS 的工具"
 readme = "README.md"
 license = "GPL-3.0-or-later"
 license-files = ["LICENSE"]
-requires-python = ">=3.14"
+requires-python = ">=3.12"
 authors = [
     { name = "Muzing", email = "muzi2001@foxmail.com" },
 ]
@@ -25,9 +25,12 @@ classifiers = [
     "Operating System :: Microsoft :: Windows",
     "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
     "Topic :: Multimedia :: Graphics",
     "Topic :: System :: Archiving :: Backup",
+    "Typing :: Typed",
 ]
 dependencies = [
     "exifread>=3.5.1",
@@ -45,10 +48,37 @@ Homepage = "https://github.com/muziing/nas-photosync"
 Repository = "https://github.com/muziing/nas-photosync"
 Issues = "https://github.com/muziing/nas-photosync/issues"
 Documentation = "https://github.com/muziing/nas-photosync/tree/master/docs"
+Changelog = "https://github.com/muziing/nas-photosync/blob/master/CHANGELOG.md"
 
 [build-system]
 requires = ["uv_build>=0.13.10,<0.14.0"]
 build-backend = "uv_build"
+
+[tool.uv.build-backend]
+# wheel 只包含 src/nas_photosync 下的运行数据；sdist 额外带上源码审查、
+# 系统脚本、测试与容器示例所需的仓库内容。
+source-include = [
+    "CHANGELOG.md",
+    "CONTRIBUTING.md",
+    "README.en.md",
+    "SECURITY.md",
+    "docker/**",
+    "docs/**",
+    "scripts/**",
+    "tests/**",
+    "uv.lock",
+]
+source-exclude = [
+    ".coverage",
+    ".local-notes/**",
+    ".mypy_cache/**",
+    ".pytest_cache/**",
+    ".ruff_cache/**",
+    "dist/**",
+    "htmlcov/**",
+    "**/__pycache__/**",
+    "**/*.pyc",
+]
 
 [dependency-groups]
 dev = [
@@ -86,7 +116,7 @@ source = ["nas_photosync"]
 fail_under = 99
 
 [tool.mypy]
-python_version = "3.14"
+python_version = "3.12"
 strict = true
 warn_return_any = true
 warn_unused_configs = true
@@ -102,7 +132,7 @@ module = "tests.*"
 disallow_untyped_defs = false
 
 [tool.ruff]
-target-version = "py314"
+target-version = "py312"
 line-length = 88
 
 [tool.ruff.lint]

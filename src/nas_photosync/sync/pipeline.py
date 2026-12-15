@@ -636,7 +636,7 @@ class SyncPipeline:
                 0.0,
                 float(performance.get("cache_min_free_gb", 5.0)),
             )
-        except TypeError, ValueError:
+        except (TypeError, ValueError):
             max_cache_gb = 20.0
             min_free_gb = 5.0
 

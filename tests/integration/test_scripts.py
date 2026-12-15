@@ -248,16 +248,21 @@ def test_windows_config_template(tmp_path: Path) -> None:
     data = yaml.safe_load(text)
     assert isinstance(data, dict)
     assert set(data) >= {
-        "nas",
-        "storage",
-        "watch",
+        "config_version",
+        "destination",
+        "photos",
+        "source",
         "ledger",
-        "database",
+        "state",
         "logging",
-        "sound",
-        "notifications",
-        "performance",
+        "feedback",
+        "transfer",
+        "cache",
+        "fast_skip",
     }
+    assert not {"nas", "storage", "watch", "database", "sound", "performance"} & set(
+        data
+    )
 
     replacements = {
         "__NAS_HOST__": "nas.example.test",

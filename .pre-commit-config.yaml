@@ -49,6 +49,12 @@ repos:
         language: system
         files: ^src/nas_photosync/.*\.py$
         pass_filenames: false
+      - id: version
+        name: version consistency
+        entry: .venv/bin/python scripts/check-version.py
+        language: system
+        pass_filenames: false
+        always_run: true
       - id: shellcheck
         name: shellcheck
         entry: shellcheck -S warning
