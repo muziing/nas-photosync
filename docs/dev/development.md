@@ -707,14 +707,15 @@ scripts/windows/run-win-smoke.ps1             # 自动化冒烟检查
 | 蜂鸣器硬件 | 本机 `winsound.Beep` 可听；专用蜂鸣器设备仍待验证 |
 | 快速跳过与滚动校验 | 已实机验证（Windows 真实卡 L0 1790 命中） |
 | 自动卸载、操作锁冲突 | 已实机验证（Windows 不自动卸载属预期） |
-| Windows `watch` | 已实机验证（2026-12-11，R-01–R-36） |
+| Windows `watch` | 已实机验证（2026-12-11，R-01–R-36；2026-12-15 补充 Python 3.12/3.13/3.14） |
 | NAS Docker 部署（fnOS） | 已实机验证（2026-12-14，D-01–D-21） |
 | 容器内 fast-skip 与热插拔 | 已实机验证（`/run/udev` + `rslave`） |
-| Python 3.12 / 3.13 | 本机全量测试通过；Windows CI 已配置，待推送后确认 |
-| PyPI wheel 安装 | 本机 `uv tool install` 与干净 venv 验证通过（0.5.0） |
-| `system` 系统集成 | 单元测试与 `--dry-run` 通过；真实 udev 安装待实机验收 |
+| Python 3.12 / 3.13 | Linux 全量测试通过；Windows 11 实机全量测试通过（2026-12-15，3.12.10/3.13.17/3.14.10） |
+| PyPI wheel 安装 | 本机 `uv tool install` 与干净 venv 验证通过；Windows 3.12/3.13/3.14 的 TestPyPI 安装验证通过（2026-12-15） |
+| `system` 系统集成 | Windows 上返回 2 已验证；单元测试与 `--dry-run` 通过；真实 Linux udev 安装待实机验收 |
 | 其他 NAS 厂商、ARM64 镜像 | 待验证 |
-| 真实 RAW-only 卡 | 待实机验证 |
+| 真实 RAW-only 卡 | 待实机验证（Windows 合成/复制 NEF 已补充验证） |
+| 纯 HEIF-only / 视频-only 卡 | 待实机验证（Windows 合成样本已补充验证） |
 | 多张相机卡同时插入告警 | 待实机验证 |
 | 多卡队列 | 未实现，见 [`design/multi-card-queue-design.md`](design/multi-card-queue-design.md) |
 

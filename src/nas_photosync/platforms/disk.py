@@ -36,6 +36,8 @@ def is_ssd(path: Path) -> bool:
             ["findmnt", "-n", "-o", "SOURCE", str(path)],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=5,
         )
         if result.returncode != 0:

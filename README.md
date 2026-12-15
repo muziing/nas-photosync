@@ -156,9 +156,10 @@ docker compose -f docker/compose.yaml up -d
 | Linux 桌面：内置 / USB 读卡器 | ✅ 已实机验证 |
 | Linux 桌面：udev 自动触发、声音与通知 | ✅ 已实机验证 |
 | Linux 无头：udev + 系统级挂载 | ✅ 已实机验证 |
-| Windows：`watch`、内置/USB 读卡器 | ✅ 已实机验证（2026-12-11） |
+| Windows：`watch`、内置/USB 读卡器 | ✅ 已实机验证（2026-12-11；2026-12-15 补充 Python 3.12/3.13/3.14） |
 | Windows：Toast 不可用时气泡回退 | ✅ 已实机验证 |
 | 真实 RAW-only 卡 | ⏳ 待实机验证（混合 JPG+NEF 已通过） |
+| 纯 HEIF-only / 纯视频-only 卡 | ⏳ 待实机验证（合成样本已通过） |
 | 多张相机卡同时插入 | ⏳ 待实机验证 |
 | 多卡队列 | ❌ 当前版本未实现 |
 

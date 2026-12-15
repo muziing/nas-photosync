@@ -4,6 +4,19 @@
 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循
 `MAJOR.MINOR.PATCH`；0.x 阶段的 MINOR 版本可能包含行为调整。
 
+## [Unreleased]
+
+### 修复
+
+- Windows 上子进程输出统一按 UTF-8 解码并替换非法字节，修复首次同步清理远端
+  临时文件时因 GBK 代码页解码 UTF-8 输出而抛 `UnicodeDecodeError` 的问题；
+- 日志 handler 过滤 `exifread` 输出的 GPS 字段调试记录，避免排障日志泄露拍摄位置；
+- 补充对应单元测试（远端 UTF-8 解码、EXIF GPS 日志过滤）；
+- `inspect --json` 语言一致性测试忽略随时间变化的磁盘容量字段，避免偶发失败；
+- 符号链接扫描测试在无创建符号链接权限的 Windows 会话中跳过（WinError 1314）；
+- 修复 Windows 上 `mypy src` 的 3 条 POSIX 属性错误（`pwd`/`grp` 仅 Linux 调用并
+  兼容 Windows typeshed，`locale.LC_MESSAGES` 缺失时回退默认类别），新增对应语言探测测试。
+
 ## [0.5.0] - 2026-12-15
 
 ### 新增

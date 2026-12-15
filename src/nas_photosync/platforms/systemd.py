@@ -80,8 +80,12 @@ def resolve_run_user(
             "cannot determine the run user; use sudo from a normal account "
             "or pass --user"
         )
+    # Windows 的 typeshed 把 pwd/grp 视为空模块；本函数只在 Linux 上调用。
+    # 用 getattr 取函数，避免在 Linux mypy 上留下无用的 type: ignore。
+    getpwnam = getattr(pwd, "getpwnam")  # noqa: B009 - Windows typeshed 未暴露
+    getgrgid = getattr(grp, "getgrgid")  # noqa: B009 - Windows typeshed 未暴露
     try:
-        entry = pwd.getpwnam(name)
+        entry = getpwnam(name)
     except KeyError as exc:
         raise SystemIntegrationError(f"user not found: {name}") from exc
 
@@ -89,7 +93,7 @@ def resolve_run_user(
     if not home.is_dir():
         raise SystemIntegrationError(f"home directory not found: {home}")
     try:
-        group = grp.getgrgid(entry.pw_gid).gr_name
+        group = getgrgid(entry.pw_gid).gr_name
     except KeyError as exc:
         raise SystemIntegrationError(f"primary group not found for: {name}") from exc
     return name, group, home
@@ -111,6 +115,8 @@ def run_command(command: Sequence[str]) -> None:
             check=True,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
         )
     except FileNotFoundError as exc:
         raise SystemIntegrationError(f"command not found: {command[0]}") from exc

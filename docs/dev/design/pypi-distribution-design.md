@@ -278,8 +278,8 @@ PyPI 用户没有仓库目录，现有 `scripts/install-udev.sh` 依赖
 - [x] `nasphotosync --version` 与包版本一致；
 - [x] `nasphotosync --lang zh-Hans --help` 正常显示中文；
 - [x] `config init --profile client-sftp` + `doctor --offline` 在临时 HOME 下通过；
-- [ ] Windows PowerShell 中安装、`watch --timeout 1`、`--help` 正常
-  （由 CI `package-smoke` 覆盖，待推送后确认）。
+- [x] Windows PowerShell 中安装、`watch --timeout 1`、`--help` 正常
+  （2026-12-15 Windows 3.12/3.13/3.14 实机验证）。
 
 ### 5.3 系统集成
 
@@ -306,7 +306,7 @@ PyPI 用户没有仓库目录，现有 `scripts/install-udev.sh` 依赖
 
 | 风险 | 缓解 |
 |---|---|
-| 3.12 下平台差异未覆盖 | Linux 3.12/3.13/3.14 已测试；CI 覆盖 Windows 3.12/3.14，实机回归待补 |
+| 3.12 下平台差异未覆盖 | Linux 3.12/3.13/3.14 已测试；Windows 3.12/3.13/3.14 实机补充测试通过（2026-12-15） |
 | 系统命令误删系统文件 | 固定白名单路径、dry-run、先备份、卸载只删已知文件 |
 | `sudo` 下找不到 `nasphotosync` | 文档给出 `sudo "$(command -v nasphotosync)" ...`；命令支持 `--executable` |
 | PyPI 名称/版本无法撤销 | 先 TestPyPI；正式版发布后只递增 patch，不覆盖 |

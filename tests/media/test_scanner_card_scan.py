@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from nas_photosync.media.scanner import PhotoScanner
 
 
@@ -70,7 +72,14 @@ def test_scan_card_skips_symlinked_media(tmp_path: Path) -> None:
     dcf.mkdir(parents=True)
     real = dcf / "REAL.JPG"
     real.write_bytes(b"jpg")
-    (dcf / "LINK.JPG").symlink_to(real)
+    try:
+        (dcf / "LINK.JPG").symlink_to(real)
+    except OSError as exc:
+        # 未开启开发者模式且非管理员时，Windows 普通会话没有创建符号链接的
+        # 特权（WinError 1314），此时无法构造符号链接样本，跳过而不是判失败。
+        if getattr(exc, "winerror", None) == 1314:
+            pytest.skip("当前 Windows 会话没有创建符号链接的权限")
+        raise
 
     result = PhotoScanner(include_videos=True).scan_card(card)
 

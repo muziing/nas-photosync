@@ -161,6 +161,20 @@ class TestSystemDetection:
         monkeypatch.setattr(locale, "getlocale", fake_getlocale)
         assert i18n._unix_locale_language() == "en"
 
+    def test_unix_locale_without_lc_messages(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """平台没有 LC_MESSAGES 时退回默认类别"""
+        monkeypatch.delattr(locale, "LC_MESSAGES", raising=False)
+
+        def fake_getlocale(category: int | None = None) -> tuple[str, str]:
+            """只接受默认类别，确认没有传入不存在的 LC_MESSAGES"""
+            assert category is None
+            return ("en_US", "UTF-8")
+
+        monkeypatch.setattr(locale, "getlocale", fake_getlocale)
+        assert i18n._unix_locale_language() == "en"
+
     def test_unix_locale_none(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """系统未设置语言时返回 None"""
         monkeypatch.setattr(locale, "getlocale", lambda category=None: (None, None))
