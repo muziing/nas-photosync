@@ -166,11 +166,12 @@ src/nas_photosync/
 ├── app/                        # 进程级装配
 │   ├── config.py               # v2 配置加载、兼容迁移与路径派生
 │   ├── config_defaults.py      # v2 默认配置字典
-│   ├── config_models.py        # Watch/Sound/Notification 设置模型
+│   ├── config_models.py        # Watch/Sound/Notification/Hook 设置模型
 │   ├── config_parsers.py       # 配置值解析与回退
 │   ├── logging.py              # 控制台与滚动文件日志
 │   ├── system.py               # udev/systemd 模板渲染与安装
 │   ├── runtime.py              # 唯一组件装配点
+│   ├── hooks.py                # 外部命令钩子事件分类与调度
 │   ├── runner.py               # run() 公共门面
 │   ├── services.py             # CLI 服务门面
 │   └── watch.py                # watch 单次流程（等待、锁、通知）
@@ -202,6 +203,7 @@ src/nas_photosync/
 │   ├── sound.py                # WAV 合成与声音后端
 │   ├── notify.py               # 桌面通知后端
 │   ├── feedback.py             # 声音与通知组合门面
+│   ├── command.py              # 外部命令钩子子进程执行器
 │   ├── locking.py              # 跨平台操作锁
 │   └── disk.py                 # SSD/介质类型检测
 │

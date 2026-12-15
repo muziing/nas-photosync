@@ -8,8 +8,8 @@
 **简体中文** | [English](en/configuration.md)
 
 本页是 NAS PhotoSync **v2** 配置文件的权威说明。v2 按 `source` /
-`destination` / `transfer` / `state` / `cache` / `feedback` 分组；旧版配置
-会在内存中迁移，并建议执行 `nasphotosync config migrate --write` 写回。
+`destination` / `transfer` / `state` / `cache` / `feedback` / `hooks` 分组；
+旧版配置会在内存中迁移，并建议执行 `nasphotosync config migrate --write` 写回。
 
 平台安装步骤见 [`install-nas.md`](install-nas.md)、
 [`install-linux-desktop.md`](install-linux-desktop.md)、
@@ -370,7 +370,51 @@ feedback:
 
 容器、NAS 本机和无头环境建议把声音与通知设为 `"off"`。
 
-### 9.3 语言与时区
+### 9.3 `hooks`
+
+外部命令钩子用于无头通知推送或同步后集成（例如触发相册扫描），不内置
+任何第三方服务适配器：
+
+```yaml
+hooks:
+  commands:
+    - command: ["/usr/local/bin/nas-photosync-notify"]
+      events: ["failure", "partial"]
+      timeout_sec: 10
+    - command: ["curl", "-fsS", "-X", "POST", "http://immich.local/api/scan"]
+      events: ["success", "partial"]
+      timeout_sec: 10
+```
+
+| 字段 | 默认值 | 说明 |
+|---|---|---|
+| `hooks.commands` | `[]` | 钩子命令列表；空列表表示关闭 |
+| `hooks.commands[].command` | 无（必需） | argv 列表或字符串；字符串用 `shlex.split` 拆分，默认不走 shell |
+| `hooks.commands[].events` | 无（必需） | 订阅事件列表：`success` / `no_photos` / `partial` / `failure` / `dry_run` |
+| `hooks.commands[].timeout_sec` | `10` | 单条命令超时秒数；必须是有限正数 |
+
+事件说明：
+
+| 事件 | 触发条件 |
+|---|---|
+| `success` | 同步完成且 `uploaded > 0`、无失败 |
+| `no_photos` | 空卡或没有新照片 |
+| `partial` | 部分成功：`uploaded > 0` 且存在失败 |
+| `failure` | 非良性失败；也包含 `watch` 配置错误、预检失败、等待超时 |
+| `dry_run` | `--dry-run` 结束；不会被普通 success/failure 订阅收到 |
+
+- 普通 U 盘良性跳过、锁冲突不触发钩子；
+- 任意字段非法的条目会被禁用并记录 warning；
+- 命令通过 stdin 接收 UTF-8 JSON，通过 `NASPHOTOSYNC_*` 环境变量接收字段；
+- 超时、非零退出、命令不存在只记录 warning，不影响同步结果和退出码；
+- 命令 stdout/stderr 被捕获，不会污染 `sync --json`；
+- 推荐使用 argv 列表，尤其在 Windows 上；需要管道/重定向时写包装脚本；
+- 不要在命令行参数中写 token 或主题名，由脚本读取环境变量或受保护文件；
+- 无头推送示例（ntfy）见 [`notifications.md`](notifications.md)；
+- 完整事件载荷与契约见
+  [`../dev/design/command-hooks-design.md`](../dev/design/command-hooks-design.md)。
+
+### 9.4 语言与时区
 
 | 字段 | 默认值 | 说明 |
 |---|---|---|
@@ -504,6 +548,9 @@ feedback:
     notify_ejected: true
     show_mount_point: true
 
+hooks:
+  commands: []
+
 timezone: Asia/Shanghai
 language: auto
 ```
@@ -546,6 +593,18 @@ feedback:
     notify_started: false
     notify_ejected: false
 ```
+
+### 无头通知或同步后集成
+
+```yaml
+hooks:
+  commands:
+    - command: ["/usr/local/bin/nas-photosync-notify"]
+      events: ["failure", "partial"]
+      timeout_sec: 10
+```
+
+包装脚本写法与 ntfy 示例见 [`notifications.md`](notifications.md)。
 
 ### 切换按月目录
 

@@ -9,7 +9,8 @@
 > [`docs/README.md`](../../README.md)（文档索引）、
 > [`development.md`](../development.md)（开发手册）、
 > [`watch-mode-design.md`](watch-mode-design.md)（`watch` 生命周期）、
-> [`card-detection-design.md`](card-detection-design.md)（相机卡识别与 udev）
+> [`card-detection-design.md`](card-detection-design.md)（相机卡识别与 udev）、
+> [`command-hooks-design.md`](command-hooks-design.md)（外部命令钩子）
 
 本文定义 NAS PhotoSync 声音提示与桌面通知的设计与实现。代码已从
 `platforms/audio.py` 迁移到 `platforms/sound.py`、`notify.py`、`session.py`
@@ -593,4 +594,6 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
   见 1.4 非目标）；通知标题本身已带 “NAS PhotoSync：” 前缀，足以识别来源；
 - 是否增加 `nasphotosync feedback-test` 诊断命令，用于现场确认声音/通知是否
   可用；
-- 远距离/无头场景的 ntfy、Webhook 等推送，留待后续设计。
+- 远距离/无头场景通过独立的 `hooks.commands` 外部命令钩子接入 ntfy、Webhook
+  等推送，见 [`command-hooks-design.md`](command-hooks-design.md)；不内置服务
+  适配器，也不与桌面通知开关共用配置。

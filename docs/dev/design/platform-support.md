@@ -84,7 +84,7 @@ NAS 目的地是可控的，建议约定：
 
 - 触发：udev（推荐）或单次 `watch`；
 - NAS：`/etc/fstab`/systemd mount 到 `/mnt/nas`，`backend: local`；或 SSH；
-- 通知：无桌面，使用命令/webhook（计划），不要依赖声音；
+- 通知：无桌面，使用 `hooks.commands` 调用推送脚本（见 [`command-hooks-design.md`](command-hooks-design.md)），不要依赖声音；
 - 审计：可在这台机器或 NAS 本机运行；避免多台机器同时全量哈希；
 - 定时：`nas-photosync-reconcile.timer`、`nas-photosync-audit.timer`。
 

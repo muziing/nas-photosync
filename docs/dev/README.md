@@ -34,6 +34,7 @@
 | [`design/platform-support.md`](design/platform-support.md) | 平台矩阵、源卡/NAS 挂载、macOS 策略 |
 | [`design/media-support.md`](design/media-support.md) | 照片/RAW/HEIF/视频、时间来源、卡识别影响 |
 | [`design/library-integration.md`](design/library-integration.md) | Immich/PhotoPrism 集成、external library、hook |
+| [`design/command-hooks-design.md`](design/command-hooks-design.md) | `hooks.commands` 外部命令钩子、事件、载荷与无头通知接入 |
 | [`design/competitive-reference.md`](design/competitive-reference.md) | 竞品参照、商品化能力与护城河 |
 | [`design/ledger-design.md`](design/ledger-design.md) | 账本、缓存、删除/恢复、对账/审计、多机扩展 |
 | [`design/fast-skip-design.md`](design/fast-skip-design.md) | L0/L1 分类、滚动校验、漏传边界 |
@@ -78,6 +79,7 @@
 | 平台支持矩阵、挂载策略、macOS 策略 | [`design/platform-support.md`](design/platform-support.md) |
 | 照片/HEIF/视频范围 | [`design/media-support.md`](design/media-support.md) |
 | Immich/PhotoPrism 集成 | [`design/library-integration.md`](design/library-integration.md) |
+| 外部命令钩子配置、事件与载荷 | [`design/command-hooks-design.md`](design/command-hooks-design.md) |
 | 竞品参照 | [`design/competitive-reference.md`](design/competitive-reference.md) |
 | 验收记录 | [`design/card-detection-design.md`](design/card-detection-design.md) 第 18 节、[`design/watch-mode-design.md`](design/watch-mode-design.md) 第 14.2 节、[`design/verify-card-design.md`](design/verify-card-design.md) 第 12 节、[`test-plans/nas-docker-test-plan.md`](test-plans/nas-docker-test-plan.md) 第 4 节 |
 | Windows 回归结果 | [`test-plans/windows-test-plan.md`](test-plans/windows-test-plan.md) 第 8 节 |
@@ -101,6 +103,7 @@
 | 改变容器镜像、挂载、权限或分发方式 | [`design/docker-deployment-design.md`](design/docker-deployment-design.md)、`../user/install-nas-docker.md`、重新执行 [`test-plans/nas-docker-test-plan.md`](test-plans/nas-docker-test-plan.md) |
 | 改变支持的照片/HEIF/视频格式 | [`design/media-support.md`](design/media-support.md)、`../user/supported-cards.md` |
 | 改变相册集成策略 | [`design/library-integration.md`](design/library-integration.md) |
+| 改变外部命令钩子 | [`design/command-hooks-design.md`](design/command-hooks-design.md)、`../user/configuration.md` |
 | 改变发布节奏或优先级 | [`roadmap.md`](roadmap.md) |
 | 改变平台安装步骤或前置条件 | 对应的 `../user/install-*.md` |
 | 改变用户可见的同步行为 | `../user/daily-use.md`、相关设计文档 |

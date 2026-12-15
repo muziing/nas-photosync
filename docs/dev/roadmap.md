@@ -35,6 +35,9 @@
 - **可运维性**：`status`、`inspect`、`verify-card`、`ledger pull/import/export`、
   `rebuild`、`reconcile`、`audit`（含媒体/时间/大小过滤）、`restore`、`ignore`、
   `config init/migrate`、`doctor`；
+- **外部命令钩子**：`hooks.commands` 支持同步结果与 watch 控制流事件，
+  可通过 stdin JSON / 环境变量接入无头通知或同步后集成，见
+  [`design/command-hooks-design.md`](design/command-hooks-design.md)；
 - **分发**：PyPI wheel/sdist 与发布 workflow（首次发布后 `uv tool`/`pipx`
   可用）、`nasphotosync system` udev/systemd 安装命令、Docker 镜像与 GHCR
   workflow、离线导入；
@@ -63,43 +66,24 @@
 
 | 项目 | 现状 | 下一步 |
 |---|---|---|
-| 无头通知 | 只有桌面通知/声音；无桌面或需要推送时只能看日志 | 实现 `feedback.notifications.command` MVP，见第 3.1 节 |
 | 实机验收空白 | RAW-only、HEIF-only、视频-only、多卡告警尚未实机验收 | 有对应卡片时补验收，结论写回设计文档 |
 
 ### P2：可选/后续
 
 | 项目 | 说明 |
 |---|---|
-| 跨主机锁/claim | 多机临时文件已隔离、冲突复用强制哈希；仍可能重复上传，见第 3.2 节 |
+| 跨主机锁/claim | 多机临时文件已隔离、冲突复用强制哈希；仍可能重复上传，见第 3.1 节 |
 | 旧平铺 → 月度迁移 | 暂缓；当前允许混存，迁移需同时修复账本 `name` |
 | 多卡队列 | 暂缓；`watch --loop` 已实现为串行等待，见 [`design/multi-card-queue-design.md`](design/multi-card-queue-design.md) |
 | macOS | 不承诺；保留可移植性，购买设备后再评估 |
 | `rclone` backend | 候选；不挂载时覆盖 SMB/WebDAV/S3 |
-| `post_sync_command` | 相册/外部工具集成的逃生口；不绑定任何相册 API |
+| 相册/外部工具集成 | 已由 `hooks.commands` 提供通用逃生口，不绑定任何相册 API |
 
 ---
 
 ## 3. 待实施计划
 
-### 3.1 无头通知（MVP）
-
-目标：无桌面会话时仍能把同步结果推送到手机、Home Assistant 或监控系统。
-
-第一版范围：
-
-- 新增 `feedback.notifications.command`，空字符串表示关闭；
-- 新增 `feedback.notifications.command_events`，默认 `["failure"]`；
-- 新增 `feedback.notifications.command_timeout_sec`，默认 `10`；
-- 命令与桌面通知独立；默认不走 shell，使用 `shlex.split` 或 YAML argv；
-- 通过环境变量和 stdin JSON 传递结构化结果，不要求解析本地化文案；
-- 命令失败只记 WARNING，不影响同步结果和退出码。
-
-后续可选：内置 webhook、heartbeat、systemd `OnFailure=` 示例、ntfy /
-Home Assistant / Discord / Telegram recipe。
-
-安全边界：不把 token 放进命令行；日志不输出完整 URL、token、照片路径或 GPS。
-
-### 3.2 跨主机锁/claim（P2）
+### 3.1 跨主机锁/claim（P2）
 
 现状：多主机临时文件已隔离、冲突复用强制哈希，因此并发不会损坏或误复用；
 但仍可能重复上传，产生重复文件和账本事件。
@@ -136,6 +120,7 @@ Home Assistant / Discord / Telegram recipe。
 | Docker 部署 | [`design/docker-deployment-design.md`](design/docker-deployment-design.md) |
 | PyPI 分发与系统集成命令 | [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md) |
 | 相册集成策略 | [`design/library-integration.md`](design/library-integration.md) |
+| 外部命令钩子、无头通知与同步后集成 | [`design/command-hooks-design.md`](design/command-hooks-design.md) |
 
 ---
 
@@ -145,7 +130,7 @@ Home Assistant / Discord / Telegram recipe。
 |---|---|
 | 原生 WebDAV 后端 | 下一个候选；复用 `UploadEngine`，需处理无服务端哈希与无 fsync |
 | `target_temp` 策略 | 卡 → 目标 `.temp` 流式复制；当前只有 `stage`/`direct` |
-| 跨主机目标锁 | NAS 原子 `mkdir`；见第 3.2 节 |
+| 跨主机目标锁 | NAS 原子 `mkdir`；见第 3.1 节 |
 | 多卡队列 | 暂缓；单卡 |
 | 视频时间来源 | MP4 `mvhd` 已实现；MTS/M2TS 暂回退 mtime |
 | 旧平铺自动迁移 | 暂缓；先混存 |

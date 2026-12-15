@@ -84,24 +84,27 @@ NAS 目录是唯一真相；相册应用是下游视图。
 
 ---
 
-## 5. 可选 `post_sync_command`
+## 5. 可选外部命令钩子
 
-如果用户希望同步后自动触发扫描/上传，可以提供一个通用 hook，而不是内置相册适配：
+如果用户希望同步后自动触发扫描/上传，可以使用通用 `hooks.commands`，
+而不是内置相册适配：
 
 ```yaml
 hooks:
-  post_sync_command: "curl -fsS http://immich.local/api/... || true"
+  commands:
+    - command: ["curl", "-fsS", "-X", "POST", "http://immich.local/api/scan"]
+      events: ["success", "partial"]
+      timeout_sec: 10
 ```
 
-设计约束（尚未实现）：
+约定（已实现，详见 [`command-hooks-design.md`](command-hooks-design.md)）：
 
-- 只在同步成功/部分成功后执行；
-- 通过环境变量传递 `STATUS`、`PHOTO_COUNT`、`VIDEO_COUNT`、`MOUNT_POINT`、
-  `ERROR`；
-- 有超时；
-- hook 失败只记录日志，不改变同步结果和退出码；
-- 不把 API Key 写进本工具配置；由用户脚本自己管理；
-- 默认关闭。
+- 只在订阅的事件（例如 `success` / `partial`）结束后执行；
+- 通过 stdin JSON 和环境变量传递结构化结果；
+- 默认不走 shell，推荐 argv 列表；
+- 有超时；失败只记录日志，不改变同步结果和退出码；
+- 不把 API Key 写进命令行或本工具配置；由用户脚本自己管理；
+- 默认关闭，`hooks.commands: []`。
 
 这比内置 Immich/PhotoPrism 适配更灵活，也不会把项目拖进 API 维护。
 

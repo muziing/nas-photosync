@@ -39,3 +39,12 @@ class NotificationSettings:
     notify_started: bool
     notify_ejected: bool
     show_mount_point: bool
+
+
+@dataclass(frozen=True)
+class HookCommandSettings:
+    """一条外部命令钩子的已校验配置"""
+
+    command: tuple[str, ...]
+    events: tuple[str, ...]
+    timeout_sec: float

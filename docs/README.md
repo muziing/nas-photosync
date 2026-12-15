@@ -91,6 +91,7 @@ docs/
 | [`dev/design/platform-support.md`](dev/design/platform-support.md) | 平台矩阵、源卡/NAS 挂载策略、macOS 兼容策略 |
 | [`dev/design/media-support.md`](dev/design/media-support.md) | 照片/RAW/HEIF/视频范围、时间来源、卡识别影响 |
 | [`dev/design/library-integration.md`](dev/design/library-integration.md) | Immich/PhotoPrism 集成策略、external library、hook |
+| [`dev/design/command-hooks-design.md`](dev/design/command-hooks-design.md) | `hooks.commands` 外部命令钩子、事件契约与无头通知接入 |
 | [`dev/design/competitive-reference.md`](dev/design/competitive-reference.md) | 竞品参照、商品化能力与护城河 |
 | [`dev/design/ledger-design.md`](dev/design/ledger-design.md) | 账本数据模型与恢复语义 |
 | [`dev/design/fast-skip-design.md`](dev/design/fast-skip-design.md) | 快速跳过算法与边界 |
@@ -128,6 +129,7 @@ docs/
 | 平台支持矩阵、挂载策略、macOS 策略 | [`dev/design/platform-support.md`](dev/design/platform-support.md) |
 | 照片/HEIF/视频范围与时间来源 | [`dev/design/media-support.md`](dev/design/media-support.md) |
 | Immich/PhotoPrism 集成策略 | [`dev/design/library-integration.md`](dev/design/library-integration.md) |
+| 外部命令钩子配置、事件与载荷契约 | [`dev/design/command-hooks-design.md`](dev/design/command-hooks-design.md) |
 | 竞品参照与商品化/护城河判断 | [`dev/design/competitive-reference.md`](dev/design/competitive-reference.md) |
 | 账本事件、状态、审计内部语义 | [`dev/design/ledger-design.md`](dev/design/ledger-design.md) |
 | 快速跳过判定与校验策略 | [`dev/design/fast-skip-design.md`](dev/design/fast-skip-design.md) |
@@ -162,6 +164,7 @@ docs/
 | [`dev/design/platform-support.md`](dev/design/platform-support.md) | 当前 | 平台矩阵与 macOS 策略 |
 | [`dev/design/media-support.md`](dev/design/media-support.md) | 已实现（混合卡实机通过） | HEIF 与 DCIM 内视频、时间来源、识别范围 |
 | [`dev/design/library-integration.md`](dev/design/library-integration.md) | 当前（决策） | 不做直接上传；external library/hook |
+| [`dev/design/command-hooks-design.md`](dev/design/command-hooks-design.md) | 已实现 | `hooks.commands` 外部命令钩子与事件契约 |
 | [`dev/design/competitive-reference.md`](dev/design/competitive-reference.md) | 参考快照（2026-12） | 竞品功能会变化，不作为承诺 |
 | [`dev/design/ledger-design.md`](dev/design/ledger-design.md) | 当前 | 账本数据模型与恢复语义 |
 | [`dev/design/fast-skip-design.md`](dev/design/fast-skip-design.md) | 当前（Linux、Windows 均已实测） | 快速跳过算法与边界 |

@@ -53,7 +53,9 @@ specific card reader model: built-in SD slots and any USB card reader work.
   `YYYY-MM` directories to keep a single folder from growing without bound;
   existing flat files are not moved automatically
 - **Sound and notifications**: plays a chime and sends a desktop notification on
-  desktops; falls back to the PC speaker when no desktop session is available
+  desktops; falls back to the PC speaker when no desktop session is available;
+  `hooks.commands` external command hooks support headless push notifications
+  and post-sync integration
 - **Scheduled maintenance**: daily reconciliation and weekly full-hash audits,
   serialized with insert-triggered syncs through a local lock
 - **PyPI install and system integration**: install with `uv tool` / `pipx`;
