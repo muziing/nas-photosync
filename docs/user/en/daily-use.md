@@ -3,7 +3,7 @@
 > Document type: Usage guide
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-15
+> Last updated: 2026-12-16
 
 [简体中文](../daily-use.md) | **English**
 
@@ -300,11 +300,16 @@ Maintenance commands (`status`, `reconcile`, `audit`, ...) wait for the running
 sync to finish, so they never compete with uploads for I/O.
 
 When several computers share one NAS, each machine uses its own `host_id` and
-they may run at the same time. The current version has no cross-host lock, so
-syncing the same card concurrently may duplicate uploads. Concurrent writes
-never overwrite an existing final file; if two machines produce the same name
-with different content, the later upload uses a new name with a content-hash
-suffix. To avoid duplicate uploads, stagger the sync times.
+they may run at the same time. The current version has no cross-host lock: when
+different computers sync different cards concurrently, identical content may be
+transferred twice and produce an extra ledger event; a card moved to another
+computer before the previous computer's ledger update reaches the NAS may also
+be processed again. Concurrent writes never overwrite an existing final file;
+with matching configuration, identical content reuses the existing file, and if
+two machines produce the same name with different content, the later upload
+uses a new name with a content-hash suffix. These cases only add reading and
+transfer time and do not affect data safety, so staggering syncs is usually
+unnecessary.
 
 The multi-card queue is not implemented in the current version; do not rely on
 it.

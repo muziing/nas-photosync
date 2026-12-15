@@ -401,8 +401,9 @@ class SyncPipeline:
         if other_hosts:
             logger.warning(
                 "Multiple hosts share this ledger: %s, %s. Concurrent syncs of "
-                "the same card may upload duplicate files; no cross-host lock is "
-                "implemented. Final files are never overwritten.",
+                "different cards may re-transfer duplicate content and append "
+                "duplicate events; final files are never overwritten. No "
+                "cross-host coordination is implemented.",
                 self.deps.host_id,
                 ", ".join(sorted(other_hosts)),
             )
