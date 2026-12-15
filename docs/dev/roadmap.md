@@ -18,7 +18,7 @@
 
 ## 1. 当前状态
 
-当前版本为 **0.5.1**，已于 2026-12-15 发布到 PyPI；`uv tool install
+当前版本为 **0.5.2**，已于 2026-12-16 发布到 PyPI；`uv tool install
 nas-photosync` 与 `pipx install nas-photosync` 是推荐安装方式，源码安装和
 Docker 镜像继续保留。
 
@@ -53,6 +53,8 @@ Docker 镜像继续保留。
 - 正式 PyPI 的 Linux `pipx` 安装/升级/卸载、PyPI 元数据复核、Linux
   Python 3.12/3.13 真实卡 + NAS 同步，以及 `system install-udev` /
   `install-timers` 真实 root 安装、触发、锁串行与卸载验收（2026-12-16）；
+- PyPI 0.5.2 发布：TestPyPI 演练、正式发布、GitHub Release、GHCR 镜像，以及
+  `uv tool` / `pipx` 安装升级与真实相机卡 + NAS 同步验证（2026-12-16）；
 - NAS Docker 部署（fnOS，D-01–D-21，2026-12-14）；
 - Linux/Windows 单元与集成测试、Python 3.12–3.14 测试矩阵。
 
@@ -94,7 +96,7 @@ Docker 镜像继续保留。
 | 媒体格式与时间来源 | [`design/media-support.md`](design/media-support.md) | 混合卡 HEIF/视频已验收 |
 | `verify-card` 只读核验 | [`design/verify-card-design.md`](design/verify-card-design.md) | 已实现并实机验收 |
 | Docker 部署与热插拔 | [`design/docker-deployment-design.md`](design/docker-deployment-design.md) | fnOS 已实机验收 |
-| PyPI 分发与 `system` 安装命令 | [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md) | 0.5.1 已发布到 PyPI；部分发布后验收见第 4 节 |
+| PyPI 分发与 `system` 安装命令 | [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md) | 0.5.2 已发布到 PyPI（2026-12-16）；发布后验收已完成 |
 | 相册集成策略（external library/index + hook） | [`design/library-integration.md`](design/library-integration.md) | 决策已确认，不内置上传适配 |
 
 ---

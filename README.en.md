@@ -9,7 +9,7 @@
 
 [简体中文](https://github.com/muziing/nas-photosync/blob/master/README.md) | **English**
 
-> **Status: early 0.5.2, preparing the PyPI release.** Install with
+> **Status: early 0.5.2, published on PyPI (2026-12-16).** Install with
 > `uv tool install nas-photosync` or `pipx install nas-photosync`; verified on
 > real Linux and Windows machines. Configuration fields and the command line may
 > still change before the stable release. See
@@ -191,7 +191,7 @@ developer documentation.
 | Windows: `watch`, built-in/USB card reader | ✅ Verified on real hardware (2026-12-11; Python 3.12/3.13/3.14 added 2026-12-15) |
 | Windows: balloon fallback when Toast is unavailable | ✅ Verified on real hardware |
 | NAS Docker (fnOS) | ✅ Verified on real hardware (2026-12-14) |
-| PyPI release | ✅ 0.5.1 published (2026-12-15) |
+| PyPI release | ✅ 0.5.2 published (2026-12-16) |
 | Real RAW-only cards | ⏳ Pending real-hardware verification (mixed JPG+NEF passed) |
 | HEIF-only / video-only cards | ⏳ Pending real-hardware verification (synthetic samples passed) |
 | Multiple camera cards inserted at once | ⏳ Pending real-hardware verification |

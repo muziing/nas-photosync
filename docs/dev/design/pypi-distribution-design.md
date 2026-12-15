@@ -1,7 +1,7 @@
 # PyPI 分发设计
 
 > 文档类型：分发设计
-> 状态：已发布（0.5.1，2026-12-15；发布后 Linux 验收已收尾，详见 `../roadmap.md`）
+> 状态：已发布（0.5.2，2026-12-16；发布后 Linux 验收已收尾，详见 `../roadmap.md`）
 > 适用平台：Linux / Windows
 > 最后更新：2026-12-16
 > 读者：维护者、发布负责人
@@ -53,7 +53,7 @@
 - 中英双语 CLI、`config init/migrate`、`doctor`；
 - CI 已有 Linux/Windows 测试、构建产物；
 - Docker 发布 workflow 已有 tag 触发与 GHCR 推送经验；
-- 准备阶段查询时 PyPI 名称 `nas-photosync` 未被占用；0.5.1 已按本设计发布。
+- 准备阶段查询时 PyPI 名称 `nas-photosync` 未被占用；0.5.1 已按本设计首次发布，0.5.2 沿用同一流程发布。
 
 ### 2.2 阻塞发布的问题
 
@@ -259,11 +259,11 @@ PyPI 用户没有仓库目录，现有 `scripts/install-udev.sh` 依赖
 4. 更新 Linux 桌面/无头文档和命令参考；
 5. 保留 shell 脚本兼容路径，并分别覆盖两条安装路径的测试（模板变更需同步两份）。
 
-### 阶段 D：发布执行（0.5.1 已发布）
+### 阶段 D：发布执行（0.5.2 已发布）
 
 1. [x] 在 PyPI/TestPyPI 配置 trusted publisher 与 GitHub Environment；
-2. [x] 本地全量门禁、版本校验、tag `v0.5.1` 与发布 workflow；
-3. [x] 0.5.1 已发布到 PyPI（2026-12-15）；
+2. [x] 本地全量门禁、版本校验、tag `v0.5.1` / `v0.5.2` 与发布 workflow；
+3. [x] 0.5.1 已发布到 PyPI（2026-12-15）；0.5.2 已发布到 PyPI（2026-12-16），TestPyPI 演练、GitHub Release 与 GHCR 镜像同步完成；
 4. [x] 发布后验收已收尾（2026-12-16）：补充了 Linux `pipx` 安装/升级/卸载、
    正式 PyPI 元数据、Linux Python 3.12/3.13 真实卡同步，并在正式 PyPI 安装
    环境中以 root 完成 `system install-udev` / `install-timers` 的真实安装、
@@ -333,15 +333,20 @@ PyPI 用户没有仓库目录，现有 `scripts/install-udev.sh` 依赖
 
 ### 5.4 发布流程
 
-> 0.5.1 已于 2026-12-15 发布到 PyPI；以下保留为发布流程验收基线，未勾选项
-> 的收尾与后续验证统一见 [`../roadmap.md`](../roadmap.md) 第 4 节。
+> 0.5.1 已于 2026-12-15、0.5.2 已于 2026-12-16 发布到 PyPI；以下保留为发布
+> 流程验收基线，未勾选项的收尾与后续验证统一见
+> [`../roadmap.md`](../roadmap.md) 第 4 节。
 
 - [ ] tag `vX.Y.Z` 与版本不一致时 workflow 失败（实现已具备，待专门用例/演练确认）；
-- [x] 发布前 CI 检查通过，TestPyPI 演练通过后发布 0.5.1；
+- [x] 发布前 CI 检查通过，TestPyPI 演练通过后发布 0.5.1（2026-12-15）与 0.5.2（2026-12-16）；
 - [x] 发布后 PyPI 元数据复核通过（2026-12-16：通过 PyPI JSON API 核对
-  `0.5.1`、`requires-python >=3.12`、`GPL-3.0-or-later`、Python 3.12–3.14
-  分类、项目链接与 README 全部绝对链接；wheel/sdist 大小与 SHA-256 和 PyPI
-  元数据一致。PyPI HTML 页面本次请求被反爬挑战拦截，改用官方 JSON API）；
+  `0.5.1` 与 `0.5.2`、`requires-python >=3.12`、`GPL-3.0-or-later`、Python
+  3.12–3.14 分类、项目链接与 README 全部绝对链接；wheel/sdist 大小与 SHA-256
+  和 PyPI 元数据一致。PyPI HTML 页面本次请求被反爬挑战拦截，改用官方 JSON API）；
+- [x] 0.5.2 发布后验证通过（2026-12-16）：TestPyPI 与正式 PyPI 的
+  `uv tool` / `pipx` 安装和升级检查通过，GitHub Release 与 GHCR 镜像发布成功，
+  Linux 真实相机卡 + NAS 的 `watch` 同步通过（1790 个文件快速跳过、100 张
+  滚动校验通过、退出码 0）；
 - [x] 仓库不包含 PyPI token 或私钥。
 
 ---

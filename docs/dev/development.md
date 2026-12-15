@@ -691,8 +691,8 @@ devtools/windows/run-win-smoke.ps1             # 自动化冒烟检查
 | NAS Docker 部署（fnOS） | 已实机验证（2026-12-14，D-01–D-21） |
 | 容器内 fast-skip 与热插拔 | 已实机验证（`/run/udev` + `rslave`） |
 | Python 3.12–3.14 | Linux CI/全量测试通过；Windows 11 实机全量测试通过（2026-12-15，3.12.10/3.13.17/3.14.10） |
-| PyPI 发布与安装 | 0.5.1 已于 2026-12-15 发布到 PyPI；本机 `uv tool install` 与干净 venv 验证通过；Windows 3.12/3.13/3.14 的 TestPyPI 安装验证通过；Linux `pipx` 与正式 PyPI 后的补充验证待补 |
-| `system` 系统集成 | Windows 上返回 2 已验证；单元测试与 `--dry-run` 通过；真实 Linux udev/timer 安装待实机验收 |
+| PyPI 发布与安装 | 0.5.2 已于 2026-12-16 发布到 PyPI；TestPyPI 演练、`uv tool` / `pipx` 安装升级与 Linux 真实相机卡 + NAS 同步验证通过；GitHub Release 与 GHCR 镜像同步发布 |
+| `system` 系统集成 | Windows 上返回 2 已验证；Linux 使用正式 PyPI 0.5.1 安装环境完成真实 root udev/timer 安装、插卡触发、锁串行、卸载与普通 U 盘静默退出验收（2026-12-16） |
 | 外部命令钩子 | 单元测试与集成测试通过；支持无头通知脚本与同步后集成 |
 | 其他 NAS 厂商、ARM64 镜像 | 待验证 |
 | 真实 RAW-only 卡 | 待实机验证（Windows 合成/复制 NEF 已补充验证） |

@@ -9,7 +9,7 @@
 
 [English](https://github.com/muziing/nas-photosync/blob/master/README.en.md) | **简体中文**
 
-> **状态：0.5.2 早期版本（准备发布到 PyPI）。** 可通过
+> **状态：0.5.2 早期版本（已发布到 PyPI，2026-12-16）。** 可通过
 > `uv tool install nas-photosync` 或 `pipx install nas-photosync` 安装；Linux 与
 > Windows 已实机验证。配置字段和命令行在稳定版前仍可能变化，发布与升级步骤见
 > [`docs/dev/release.md`](https://github.com/muziing/nas-photosync/blob/master/docs/dev/release.md)。
@@ -166,7 +166,7 @@ docker compose -f docker/compose.yaml up -d
 | Windows：`watch`、内置/USB 读卡器 | ✅ 已实机验证（2026-12-11；2026-12-15 补充 Python 3.12/3.13/3.14） |
 | Windows：Toast 不可用时气泡回退 | ✅ 已实机验证 |
 | NAS Docker（fnOS） | ✅ 已实机验证（2026-12-14） |
-| PyPI 发布 | ✅ 0.5.1 已发布（2026-12-15） |
+| PyPI 发布 | ✅ 0.5.2 已发布（2026-12-16） |
 | 真实 RAW-only 卡 | ⏳ 待实机验证（混合 JPG+NEF 已通过） |
 | 纯 HEIF-only / 纯视频-only 卡 | ⏳ 待实机验证（合成样本已通过） |
 | 多张相机卡同时插入 | ⏳ 待实机验证 |
