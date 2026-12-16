@@ -9,230 +9,139 @@
 
 [English](https://github.com/muziing/nas-photosync/blob/master/README.en.md) | **简体中文**
 
-> **状态：0.5.2 早期版本（已发布到 PyPI，2026-12-16）。** 可通过
-> `uv tool install nas-photosync` 或 `pipx install nas-photosync` 安装；Linux 与
-> Windows 已实机验证。配置字段和命令行在稳定版前仍可能变化，发布与升级步骤见
-> [`docs/dev/release.md`](https://github.com/muziing/nas-photosync/blob/master/docs/dev/release.md)。
+**插上相机 SD 卡，新照片和视频自动进入 NAS——永不重复上传，删掉的废片也不会再传回来。**
 
-**把相机 SD 卡里的照片和视频，安全、自动、不重复地同步到 NAS。**
+NAS PhotoSync 是一个面向有 NAS 的摄影爱好者的命令行同步工具：插卡后自动识别
+相机卡，找出还没备份过的照片/视频，校验并上传到 NAS，同时在 NAS 上记一笔
+「账本」。之后无论是重复插卡、换电脑，还是在 NAS 相册里删片，都不会引起重复
+上传。NAS 上不需要安装任何软件——有 SSH/SFTP、WebDAV 或一个可写的挂载目录
+就够了。
 
-NAS PhotoSync 在相机卡插入后识别卡内容、筛选新照片/视频、上传到 NAS，并在 NAS 上
-维护一个只追加账本，避免重复上传。它不依赖特定读卡器型号，内置 SD 卡槽和任意
-USB 读卡器都可以使用。
-
-> **第一次使用？** 从 [`docs/user/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/README.md)
-> 开始，按你的设备和场景选择安装文档即可。
+> **当前状态**：0.5.x 早期版本，已发布到 PyPI，Linux 桌面/无头、Windows 与
+> NAS（fnOS）Docker/WebDAV 均已实机验证；稳定版前配置和命令仍可能调整。
+> 进度与后续方向见 [路线图](https://github.com/muziing/nas-photosync/blob/master/docs/dev/roadmap.md)。
 
 ---
 
-## 功能特性
+## 为什么用它
 
-- **自动触发**：Linux 通过 udev 检测候选存储卷，程序内根据卡内容识别相机卡
-- **本地 `watch` 模式**：不依赖 udev，启动后等待相机卡，同步一次后退出；
-  适合 Linux 桌面和 Windows
-- **内容识别**：用 SHA-256 精确识别照片/视频内容，避免重复上传
-- **媒体格式**：JPG、常见 RAW、HEIF/HEIC/HIF，以及 `DCIM` 内
-  MP4/MOV/M4V/MTS/M2TS 视频
-- **快速跳过**：基于本地卡片清单和账本元数据跳过已上传照片，避免重复读取
-  整张 SD 卡
-- **只读核验**：`verify-card` 逐文件确认卡片是否已安全备份，回答“能否格式化”
-- **NAS 只追加账本**：删除 NAS 照片不会导致下次插卡重传；需要时显式恢复
-- **可重建缓存**：本地 SQLite 只是缓存，可随时从 NAS 账本重建
-- **任意读卡器**：不依赖 USB 读卡器型号；内置 SD 卡槽与 USB 读卡器均可
-- **本地缓存加速**：先把新照片复制到本地 SSD，再批量上传到 NAS
-- **安全上传**：临时文件 + 上传后校验 + 不覆盖改名，避免中断损坏、内容损坏和
-  同名覆盖；中断后可安全重试，不重复上传已完成照片
-- **可选按月分目录**：`photos.layout: monthly` 把新照片放入 `YYYY-MM` 目录，
-  避免单个文件夹文件过多；旧平铺文件不自动迁移
-- **声音与通知**：桌面端播放提示音并发送系统通知；无桌面时回退蜂鸣器；
-  可通过 `hooks.commands` 外部命令钩子接入无头通知推送或同步后集成
-- **定时维护**：每日对账、每周全量哈希审计，与插卡同步通过本地锁串行化
-- **PyPI 安装与系统集成**：`uv tool` / `pipx` 安装；
-  `nasphotosync system` 安装 udev/systemd，无需仓库目录
-- **原生 WebDAV 后端（可选 extra）**：NAS 只开放 WebDAV 时可直接通过
-  HTTP/HTTPS 上传照片并同步账本，支持自签证书校验、流式大文件与冲突不覆盖；
-  安装 `nas-photosync[webdav]` 启用
-- **双语界面**：CLI 帮助、状态输出、桌面通知与安装脚本支持简体中文/英文，
-  按系统语言自动选择；日志固定英文，便于跨语言排障
+- **插卡即同步**：Linux 可装成 udev 自动触发，也可手动 `watch`；读卡器插在
+  NAS 上时可用 Docker 容器常驻监听。内置 SD 卡槽和任意 USB 读卡器都支持；
+- **永不重复上传**：按文件内容（SHA-256）识别身份，已处理过的内容直接跳过，
+  重复插同一张卡不必重新读取整张卡；
+- **删片不重传**：NAS 账本记住「哪些内容处理过」。在相册里删掉废片，下次插卡
+  不会又传回来；想找回时显式执行 `restore`；
+- **换机不丢状态**：账本保存在 NAS 上，本地缓存随时可重建；多台电脑往同一个
+  NAS 同步时共享「已处理」状态；
+- **安全可靠**：源卡始终只读，不删不改不格式化；上传走临时文件 + 上传后校验 +
+  不覆盖，中断后可安全重试；`verify-card` 逐文件核验是否已备份，回答「这张卡
+  能不能格式化」；
+- **反馈省心**：完成后播放提示音、发送桌面通知，无头环境可用命令钩子接入手机
+  推送；界面中英双语，按系统语言自动选择。
+
+支持 JPG、常见 RAW、HEIF/HEIC/HIF，以及 `DCIM` 内的
+MP4/MOV/M4V/MTS/M2TS 视频。普通 U 盘会被静默跳过，不会误触发同步。
 
 ---
 
-## 选择你的使用方式
+## 适合谁
 
-| 你的环境 | 推荐方式 | 前置条件 | 安装文档 |
-|---|---|---|---|
-| Linux 桌面 | udev 自动触发，或手动 `watch` | systemd；udev 模式需登录并自动挂载 | [`docs/user/install-linux-desktop.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/install-linux-desktop.md) |
-| Linux 无头服务器 | udev + 系统级挂载 | `/etc/fstab` 或 systemd mount；无桌面会话 | [`docs/user/install-linux-headless.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/install-linux-headless.md) |
-| Windows 桌面 | 本地 `watch`，单次运行 | Python、uv、OpenSSH Client | [`docs/user/install-windows.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/install-windows.md) |
-| NAS 上 Docker + USB | 容器内 `watch --loop` | Docker、NAS USB 自动挂载 | [`docs/user/install-nas-docker.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/install-nas-docker.md) |
-| NAS 本机/已挂载共享 | `backend: local` | 可写照片与账本目录 | [`docs/user/configuration.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/configuration.md) |
-| NAS 只开放 WebDAV、没有 SSH | `backend: webdav`（可选 extra） | 安装 `nas-photosync[webdav]`，配置 WebDAV 地址与密码文件 | [`docs/user/configuration.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/configuration.md) 第 4.3 节 |
+- 有 NAS（群晖、威联通、飞牛 fnOS、自建 Linux NAS 等），经常用相机拍照/拍视频，
+  想告别「插卡 → 手动复制 → 担心漏传/重复」的重复劳动；
+- 愿意照文档复制命令、修改简单配置，**不需要会写代码**；
+- 照片上传后交给 Immich、PhotoPrism 或 NAS 自带相册扫描管理——本工具只负责
+  把原始文件可靠地送到 NAS 目录。
 
-使用 SSH/SFTP 时需要先准备 NAS 和 SSH；`backend: local` 只需要可写目录；
-`backend: webdav` 只需安装可选 extra 并按第 4.3 节配置：
-[`docs/user/install-nas.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/install-nas.md)。
+**它不做**：相册浏览/AI 搜索、图形界面、相机或手机直连（PTP/MTP）、格式化或
+删除卡内容、通用文件备份。完整边界见
+[项目定位](https://github.com/muziing/nas-photosync/blob/master/docs/dev/design/project-positioning.md)。
 
 ---
 
 ## 快速开始
 
-从 PyPI 安装（推荐；使用 WebDAV 后端时安装 `'nas-photosync[webdav]'`）：
+需要 Python 3.12+ 和 [uv](https://docs.astral.sh/uv/) 或
+[pipx](https://pipx.pypa.io/)：
 
 ```bash
-uv tool install nas-photosync
-# 或者
-pipx install nas-photosync
-
-nasphotosync --version
-nasphotosync config init   # 生成 v2 配置，默认 profile: client-sftp
-nasphotosync doctor        # 配置与目标端预检
-nasphotosync watch
+uv tool install nas-photosync        # 或 pipx install nas-photosync
+nasphotosync config init             # 生成配置模板（默认 SSH/SFTP）
+nasphotosync doctor                  # 预检配置与 NAS 连接
+nasphotosync watch                   # 等待一张卡，同步一次后退出
 ```
 
-需要 Python 3.12 或更高版本、[uv](https://docs.astral.sh/uv/) 或
-[pipx](https://pipx.pypa.io/)，以及 OpenSSH Client（`ssh`、`sftp`、
-`ssh-keygen`；仅 `backend: sftp` 需要）。`backend: webdav` 需要可选依赖
-`httpx`（`nas-photosync[webdav]`）。
+`config init` 还提供其他模板：`--profile client-local`（本地/已挂载目录）、
+`--profile client-webdav`（WebDAV，需安装 `nas-photosync[webdav]`）、
+`--profile nas-docker`（NAS 容器）。通常只需填 NAS 地址、登录凭据和照片/账本
+目录；第一次同步前可先用 `nasphotosync inspect` 和 `watch --dry-run` 只读预览，
+不写任何东西。
 
-从源码运行（开发者）：
-
-```bash
-git clone https://github.com/muziing/nas-photosync.git
-cd nas-photosync
-uv sync                    # 启用 WebDAV 时：uv sync --extra webdav
-uv run nasphotosync config init
-uv run nasphotosync doctor
-uv run nasphotosync watch
-```
-
-至少填写 NAS 地址、用户名、私钥和照片/账本目录：
-
-```yaml
-config_version: 2
-
-destination:
-  backend: sftp                     # sftp | local | webdav
-  photos_root: "/volume1/Photos"
-  ledger_root: "/volume1/.nas-photosync/ledger"
-  sftp:
-    host: "192.168.1.10"
-    port: 22
-    username: "photos"
-    key_path: "~/.ssh/id_ed25519"
-    known_hosts: "~/.ssh/known_hosts"
-
-photos:
-  layout: flat                      # flat | monthly
-```
-
-然后插入相机卡：
-
-```bash
-# 只读诊断，不访问 NAS
-nasphotosync inspect
-
-# 等待一张卡，同步一次后退出
-nasphotosync watch
-```
-
-NAS 上使用容器时，镜像可来自 GHCR 或离线导入：
-
-```bash
-cp docker/compose.example.yaml docker/compose.yaml
-# 修改宿主路径与 UID/GID
-docker compose -f docker/compose.yaml up -d
-```
-
-完整配置字段见 [`docs/user/configuration.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/configuration.md)，
-容器部署见 [`docs/user/install-nas-docker.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/install-nas-docker.md)。
+逐步安装命令请看下方场景表对应的安装文档；全部配置字段见
+[配置参考](https://github.com/muziing/nas-photosync/blob/master/docs/user/configuration.md)。
 
 ---
 
-## 工作流程
+## 选择你的场景
 
-```text
-插入相机卡 → 识别卡内容 → 扫描文件列表
-           → 跳过已上传照片 → 新照片计算 SHA-256
-           → 本地缓存（可选）→ 上传 NAS
-           → 写账本 → 提示音/通知 → 按策略卸载
-```
+找到最接近你情况的一行，打开对应安装文档即可：
 
-从用户视角只有三步：插卡、自动上传、听到提示音或看到通知。内部挂载点解析、
-快速跳过、缓存和账本流程见开发文档。
+| 你的环境 | 使用方式 | 安装文档 |
+|---|---|---|
+| Linux 桌面，想插卡自动同步 | udev 自动触发（或手动 `watch`） | [Linux 桌面](https://github.com/muziing/nas-photosync/blob/master/docs/user/install-linux-desktop.md) |
+| Linux 无头服务器/小主机 | udev + 系统级挂载 | [Linux 无头](https://github.com/muziing/nas-photosync/blob/master/docs/user/install-linux-headless.md) |
+| Windows 10/11 桌面 | 手动 `watch` | [Windows](https://github.com/muziing/nas-photosync/blob/master/docs/user/install-windows.md) |
+| 读卡器长期插在 NAS 上（NAS 支持 Docker） | 容器内 `watch --loop` | [NAS Docker](https://github.com/muziing/nas-photosync/blob/master/docs/user/install-nas-docker.md) |
+| 程序直接跑在 NAS 上，或 NAS 目录已挂载到本机 | `backend: local`，无需 SSH | [配置参考](https://github.com/muziing/nas-photosync/blob/master/docs/user/configuration.md) |
+| NAS 只开放 WebDAV，没有 SSH | `backend: webdav`（可选 extra） | [配置参考 §4.3](https://github.com/muziing/nas-photosync/blob/master/docs/user/configuration.md) |
 
----
-
-## 平台与能力状态
-
-| 能力 | 状态 |
-|---|---|
-| Linux 桌面：内置 / USB 读卡器 | ✅ 已实机验证 |
-| Linux 桌面：udev 自动触发、声音与通知 | ✅ 已实机验证 |
-| Linux 无头：udev + 系统级挂载 | ✅ 已实机验证 |
-| Windows：`watch`、内置/USB 读卡器 | ✅ 已实机验证（2026-12-11；2026-12-15 补充 Python 3.12/3.13/3.14） |
-| Windows：Toast 不可用时气泡回退 | ✅ 已实机验证 |
-| NAS Docker（fnOS） | ✅ 已实机验证（2026-12-14） |
-| 原生 WebDAV 后端（fnOS） | ✅ 已实机验收（2026-12-16；少量条件性未覆盖见测试计划） |
-| PyPI 发布 | ✅ 0.5.2 已发布（2026-12-16） |
-| 真实 RAW-only 卡 | ⏳ 待实机验证（混合 JPG+NEF 已通过） |
-| 纯 HEIF-only / 纯视频-only 卡 | ⏳ 待实机验证（合成样本已通过） |
-| 多张相机卡同时插入 | ⏳ 待实机验证 |
-| 多卡队列 | ❌ 当前版本未实现 |
-
-表中状态只描述当前版本的实际能力，不代表后续计划。各能力的验收记录见
-对应设计文档和 Windows 测试计划；后续方向见
-[`docs/dev/roadmap.md`](https://github.com/muziing/nas-photosync/blob/master/docs/dev/roadmap.md)。
+使用 SSH/SFTP 时，先准备 NAS 账号、目录和 SSH 密钥：
+[NAS 准备](https://github.com/muziing/nas-photosync/blob/master/docs/user/install-nas.md)。
 
 ---
 
 ## 当前限制
 
-以下只说明当前版本的实际行为，不构成后续支持计划：
+- 一次只处理一张卡，暂无多卡队列；
+- 没有图形界面；Windows 只支持手动 `watch`，不自动触发、不自动卸载、不开机自启；
+- 不支持 PTP/MTP，只支持以磁盘形式挂载的读卡器；
+- macOS 未验证、不承诺支持；
+- WebDAV 为可选 extra，依赖远端 shell 的个别高级命令不可用（详见配置参考）。
 
-- **单卡**：不支持多卡队列或并发处理；已有任务运行时，新任务会跳过；
-- **不支持 PTP/MTP**：只支持以磁盘形式挂载的读卡器；
-- **Windows 只支持 `watch`**：不自动触发、不自动卸载、不开机自启；
-- **没有图形界面**：通过命令行、systemd 和桌面通知使用；
-- **从 PyPI 安装**：`uv tool install nas-photosync` 或
-  `pipx install nas-photosync`；只有开发才需要源码目录；
-- **WebDAV 为可选 extra**：需要 `nas-photosync[webdav]`，无远端 shell，
-  `audit --hash --adopt` 与 `ledger import --from-nas` 不支持。
+各项能力的实机验收记录与后续方向见
+[路线图](https://github.com/muziing/nas-photosync/blob/master/docs/dev/roadmap.md)。
 
 ---
 
 ## 文档导航
 
+中文是事实来源；用户文档的英文镜像在 `docs/user/en/`，本页英文版为
+[README.en.md](https://github.com/muziing/nas-photosync/blob/master/README.en.md)。
+
 ### 📖 用户文档
 
-| 文档 | 内容 |
+| 我想…… | 看这里 |
 |---|---|
-| [`docs/user/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/README.md) | 用户入口、场景选择、术语速查 |
-| [`docs/user/install-nas.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/install-nas.md) | NAS、SSH 密钥与 `known_hosts` |
-| [`docs/user/install-linux-desktop.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/install-linux-desktop.md) | Linux 桌面安装与使用 |
-| [`docs/user/install-linux-headless.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/install-linux-headless.md) | Linux 无头安装与使用 |
-| [`docs/user/install-windows.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/install-windows.md) | Windows 安装与使用 |
-| [`docs/user/install-nas-docker.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/install-nas-docker.md) | NAS 上 Docker + USB 读卡器 |
-| [`docs/user/configuration.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/configuration.md) | 配置字段参考 |
-| [`docs/user/commands.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/commands.md) | 命令、参数与退出码 |
-| [`docs/user/daily-use.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/daily-use.md) | 日常使用、快速跳过、日志、卸载 |
-| [`docs/user/notifications.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/notifications.md) | 声音、桌面通知与无头推送 |
-| [`docs/user/ledger-and-recovery.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/ledger-and-recovery.md) | 账本、缓存、恢复、定时维护 |
-| [`docs/user/supported-cards.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/supported-cards.md) | 哪些卡会识别 / 会拒绝 |
-| [`docs/user/troubleshooting.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/troubleshooting.md) | 故障排查与 FAQ |
+| 第一次使用，按场景选安装方式 | [用户入口](https://github.com/muziing/nas-photosync/blob/master/docs/user/README.md) |
+| 准备 NAS、SSH 密钥与目录 | [NAS 准备](https://github.com/muziing/nas-photosync/blob/master/docs/user/install-nas.md) |
+| 查所有配置字段与默认值 | [配置参考](https://github.com/muziing/nas-photosync/blob/master/docs/user/configuration.md) |
+| 查命令、参数与退出码 | [命令参考](https://github.com/muziing/nas-photosync/blob/master/docs/user/commands.md) |
+| 了解日常同步、日志与卸载 | [日常使用](https://github.com/muziing/nas-photosync/blob/master/docs/user/daily-use.md) |
+| 理解账本、恢复、`verify-card` 与定时维护 | [账本与恢复](https://github.com/muziing/nas-photosync/blob/master/docs/user/ledger-and-recovery.md) |
+| 配置声音、通知或无头推送 | [声音与通知](https://github.com/muziing/nas-photosync/blob/master/docs/user/notifications.md) |
+| 判断某张卡/U 盘会不会被识别 | [卡片识别](https://github.com/muziing/nas-photosync/blob/master/docs/user/supported-cards.md) |
+| 遇到问题排查 | [故障排查](https://github.com/muziing/nas-photosync/blob/master/docs/user/troubleshooting.md) |
 
-### 🛠️ 开发文档
+### 🛠️ 开发文档（仅中文）
 
-开发文档目前仅提供中文。
-
-| 文档 | 内容 |
-|---|---|
-| [`docs/dev/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/dev/README.md) | 开发入口、阅读顺序、文档维护约定 |
-| [`docs/dev/development.md`](https://github.com/muziing/nas-photosync/blob/master/docs/dev/development.md) | 开发环境、代码结构、扩展、测试、构建 |
-| [`docs/dev/architecture.md`](https://github.com/muziing/nas-photosync/blob/master/docs/dev/architecture.md) | 包结构与依赖方向 |
-| [`docs/dev/roadmap.md`](https://github.com/muziing/nas-photosync/blob/master/docs/dev/roadmap.md) | 当前进度、待完成事项与候选方向 |
-| [`docs/dev/design/`](https://github.com/muziing/nas-photosync/blob/master/docs/dev/design/) | 账本、快速跳过、卡识别、`watch`、通知、钩子设计 |
-| [`docs/dev/test-plans/windows-test-plan.md`](https://github.com/muziing/nas-photosync/blob/master/docs/dev/test-plans/windows-test-plan.md) | Windows 实机验收 |
-| [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md) | 全局文档索引与单一事实来源 |
+从 [开发入口](https://github.com/muziing/nas-photosync/blob/master/docs/dev/README.md)
+开始：[开发手册](https://github.com/muziing/nas-photosync/blob/master/docs/dev/development.md)
+覆盖环境搭建、代码结构与测试门禁（从源码运行：`git clone` 后 `uv sync`，再
+`uv run nasphotosync …`）；
+[架构](https://github.com/muziing/nas-photosync/blob/master/docs/dev/architecture.md)
+说明包结构与依赖方向；
+[设计文档](https://github.com/muziing/nas-photosync/blob/master/docs/dev/design/)
+解释账本、快速跳过、后端等「为什么」；进度见
+[路线图](https://github.com/muziing/nas-photosync/blob/master/docs/dev/roadmap.md)。
 
 ---
 
