@@ -1,7 +1,7 @@
 # 原生 WebDAV 后端设计
 
 > 文档类型：功能设计
-> 状态：已实现（Phase 0–4 完成，本地 fake 服务端验证通过；fnOS 实机验收待执行）
+> 状态：已实现并完成 fnOS 实机验收（2026-12-16；少量条件未覆盖项见测试计划）
 > 最后更新：2026-12-16
 > 读者：实现、测试、文档与验收原生 WebDAV 后端的维护者
 > 相关文档：
@@ -621,7 +621,7 @@ uv run python devtools/webdav_probe.py \
 | 2 | 已完成（2026-12-16）：`WebDAVClient` / `WebDAVBackend` 认证/TLS、路径编码、`ensure_dir`、`exists`、`list_files`、`read_text`、`write_text_atomic`、`delete_file`、`hash_files`、`run_shell` 拒绝、`test_connection`、`probe_writable` | 后端模块与单元/集成测试 | fake server 覆盖契约、错误分支与畸形 XML，模块覆盖率 100% |
 | 3 | 已完成（2026-12-16）：流式 PUT、`place_no_overwrite`、`remote_size`、`sha256`、临时清理、上传引擎集成测试 | 上传路径与安全测试 | 不覆盖、冲突复用、哈希后缀、失败清理通过 |
 | 4 | 已完成（2026-12-16）：CLI/审计/诊断整合（`audit --hash` 流式、`--adopt` / `import --from-nas` 提前拒绝、doctor 在线原因、watch 预检）、用户与开发文档（中英）、设计文档状态更新 | 完整实现与文档 | 文档链接检查与双语配对通过 |
-| 5 | 待执行：fnOS 实机验收、兼容性修复、全量门禁与提交 | 验收记录、可合并分支 | 按 [`../test-plans/fnos-webdav-test-plan.md`](../test-plans/fnos-webdav-test-plan.md) 执行；ruff/mypy/docstrings/pytest/coverage/pre-commit 全通过 |
+| 5 | 已完成（2026-12-16）：fnOS 实机验收（隔离测试目录已清理）、兼容性确认、全量门禁 | 验收记录、可合并分支 | 结果见 [`../test-plans/fnos-webdav-test-plan.md`](../test-plans/fnos-webdav-test-plan.md) 第 5 节；ruff/mypy/docstrings/pytest/coverage/pre-commit 全通过 |
 
 完成定义：
 
@@ -696,6 +696,17 @@ Phase 0–4 已在本地完成，覆盖范围如下：
   `docs/dev/release.md` 与 [`pypi-distribution-design.md`](pypi-distribution-design.md)
   已同步。
 
-未完成项：fnOS 实机验收（Phase 5）。实机步骤和隔离约束见
-[`../test-plans/fnos-webdav-test-plan.md`](../test-plans/fnos-webdav-test-plan.md)；
-实机结果将在验收后回填该测试计划与本节。
+Phase 5 实机验收已于 2026-12-16 在 fnOS 隔离测试目录完成并清理全部测试文件；
+安装/诊断、首次与二次同步、校验、冲突复用与哈希后缀、不覆盖放置、进程中断与
+journal 恢复、过期临时清理、账本拉取/严格校验、verify-card、reconcile、
+audit --hash、不支持命令拒绝、证书/明文 HTTP/错误 URL/认证失败安全失败、
+流式大文件内存表现及 SFTP 双向共享目录兼容性均通过。补充验收还覆盖了本机
+读卡器内真实相机 SD 卡（可靠 `card_id` 下 L0 快速跳过 1790/1790、0 上传；
+隔离清单副本强制 L0 未命中时 L1 账本元数据 + EXIF 头匹配 1790/1790、0 上传）、
+真实用户名错误密码与不存在用户名（90 秒间隔、401 安全失败、未泄露密码且未
+锁定账号），以及 21 GiB 级大文件的流式上传、哈希校验、远端复核与
+`audit --hash`（内存保持有界、临时文件已清理）。剩余少量无法在现有实机条件
+完全覆盖的条目（403 权限拒绝、非合规服务端忽略 `Overwrite: F`、超过 21 GiB
+或小时级持续传输等）记录在
+[`../test-plans/fnos-webdav-test-plan.md`](../test-plans/fnos-webdav-test-plan.md)
+第 5.2 节。

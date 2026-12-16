@@ -178,14 +178,14 @@ docs/
 | [`dev/design/upload-safety-design.md`](dev/design/upload-safety-design.md) | 当前 | 本地落盘、不覆盖、上传后校验、超时、临时文件与中断恢复 |
 | [`dev/design/photo-layout-design.md`](dev/design/photo-layout-design.md) | 当前 | 平铺/月度目录、时间来源、相对路径与混存 |
 | [`dev/design/backend-architecture.md`](dev/design/backend-architecture.md) | 当前（local / SFTP / WebDAV） | 目标后端契约与扩展方式 |
-| [`dev/design/webdav-backend-design.md`](dev/design/webdav-backend-design.md) | 已实现（Phase 0–4；fnOS 实机验收待执行） | 原生 WebDAV 后端设计与验证记录 |
+| [`dev/design/webdav-backend-design.md`](dev/design/webdav-backend-design.md) | 已实现并完成 fnOS 实机验收（含少量未覆盖项） | 原生 WebDAV 后端设计与验证记录 |
 | [`dev/design/docker-deployment-design.md`](dev/design/docker-deployment-design.md) | 当前（2026-12-14 实机验收） | 镜像结构、挂载与权限、分发、升级回滚 |
 | [`dev/design/pypi-distribution-design.md`](dev/design/pypi-distribution-design.md) | 已发布（0.5.2，2026-12-16） | PyPI 发布前置工作、产物、发布通道与系统集成 |
 | [`dev/release.md`](dev/release.md) | 当前 | 发布检查清单与操作步骤 |
 | [`dev/design/multi-card-queue-design.md`](dev/design/multi-card-queue-design.md) | 草案 | 多卡队列未来设计 |
 | [`dev/test-plans/windows-test-plan.md`](dev/test-plans/windows-test-plan.md) | 已执行（2026-12-11 全量回归；2026-12-15 补充 3.12/3.13/3.14） | 第 0 节清单、第 8 节结果与验收步骤 |
 | [`dev/test-plans/nas-docker-test-plan.md`](dev/test-plans/nas-docker-test-plan.md) | 已执行（2026-12-14 fnOS） | 第 3 节清单、第 4 节结果与未覆盖项 |
-| [`dev/test-plans/fnos-webdav-test-plan.md`](dev/test-plans/fnos-webdav-test-plan.md) | 待执行 | Phase 0 探测已完成，第 5 节待实机回填 |
+| [`dev/test-plans/fnos-webdav-test-plan.md`](dev/test-plans/fnos-webdav-test-plan.md) | 已执行（2026-12-16 fnOS，含未覆盖项） | 第 3 节清单、第 5 节结果与未覆盖项 |
 | `dev/archive/*`（本地） | 已归档（不入库） | 本地过程记录与日志；被 `.gitignore` 与 sdist 排除，不作为当前实现依据 |
 
 ---

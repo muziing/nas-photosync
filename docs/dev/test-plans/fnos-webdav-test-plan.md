@@ -1,7 +1,7 @@
 # fnOS WebDAV 实机验收测试计划
 
 > 文档类型：实机验收测试计划
-> 状态：待执行（Phase 0 探测已完成，Phase 2–4 已通过本地 fake 服务端测试）
+> 状态：已执行（2026-12-16 fnOS 隔离测试目录；已补充真实 SD 卡 L0/L1 快速跳过、错误凭据与 21 GiB 级测试；剩余未覆盖项见第 5.2 节）
 > 最后更新：2026-12-16
 > 读者：执行 fnOS WebDAV 验收的维护者
 > 相关文档：
@@ -161,8 +161,9 @@ destination:
 
 ### I. CLI 与退出码
 
-- [ ] I1. 缺少 `webdav` extra 时各命令返回 2 且无 traceback（`sync`、`watch`、
-      `status`、`ledger pull`、`audit`、`doctor` 等）。
+- [ ] I1. 缺少 `webdav` extra 时各命令无 traceback：`sync`、`watch`、`status`、
+      `ledger pull`、`audit` 等返回 2；`doctor` 按既有约定返回 1 并报告
+      `webdav_extra` error。
 - [ ] I2. `watch` 预检在缺少 extra 或 WebDAV 离线配置非法（如密码文件缺失）
       时拒绝启动并返回 2。
 - [ ] I3. 在线 `doctor --json` 输出合法 JSON，状态与脱敏原因正确。
@@ -192,11 +193,75 @@ destination:
 
 ---
 
-## 5. 验收结论（待实机执行后回填）
+## 5. 验收结论（2026-12-16 执行）
 
-- 执行状态：待执行（2026-12-16 仅完成 Phase 0 探测与本地 fake 服务端验证）。
-- 已确认项：见设计文档 [`../design/webdav-backend-design.md`](../design/webdav-backend-design.md)
-  第 2、6、7、13 节的 Phase 0 脱敏探测记录。
-- 待确认项：实际入口 URL 是否带路径前缀、自签证书续期/更新后的 `ca_file`
-  维护流程、大文件实机吞吐轮廓。
-- 未通过项：暂无（尚未执行）。
+- 执行状态：已在 fnOS 实机上执行；使用 WebDAV 暴露的隔离测试根目录，未触碰
+  既有照片目录，测试完成后已清理全部远程测试文件和目录并确认测试根目录消失。
+- 总体结果：验收检查项全部通过或按预期安全失败；以下场景存在未完全覆盖项。
+
+### 5.1 已通过项
+
+- **A 安装与诊断**：基础安装（无 extra，不含 `httpx`）下 `--help`、`config init
+  --profile client-webdav`、`inspect` 正常；WebDAV 命令提示安装 extra 且返回 2
+  无 traceback；`doctor` 按既有命令约定返回 1 并在 `webdav_extra` 检查项报告
+  error（含安装提示），无 traceback。安装 `[webdav]` extra 后 `httpx` 可用，
+  离线与在线 `doctor` 均符合预期，`doctor --json` 输出合法。
+- **B 首次同步与校验**：包含 JPG、NEF、MP4 的测试卡首次同步成功（3 个文件），
+  二次同步 `uploaded=0` 且无重复账本事件；`verify.mode: hash` 通过流式 GET
+  校验成功；故意提供错误期望哈希时校验失败，最终文件不存在且临时文件清理。
+  另使用本机读卡器内的真实相机 SD 卡（可靠 `card_id`），将既有卡片清单与账本
+  数据复制到隔离测试状态/远端目录：dry-run 与实际同步均得到
+  `Fast-skip classification: trusted=1790 (L0=1790, L1=0), candidate=0`，
+  `uploaded=0`，远端照片目录与账本均无新增，源卡仅只读访问未改动；测试后已
+  清理隔离远端目录。L1 单独场景进一步在隔离清单副本中把该卡全部清单条目的
+  relpath 改写为不匹配路径（保留 `content_hash`，使 L0 全部未命中并回退 L1），
+  保留账本元数据与真实卡 EXIF 头：dry-run 与实际同步均得到
+  `Fast-skip classification: trusted=1790 (L0=0, L1=1790), candidate=0`、
+  `uploaded=0`，远端照片/账本无新增，源卡未改动。
+- **C 冲突与不覆盖**：同名同内容复用已有文件（`verification=hash`、`existing`）；
+  同名同大小不同内容生成 `__<hash8>` 后缀且不修改原文件；直接对已存在目标发
+  `MOVE Overwrite: F` 返回 412 且目标内容与临时源文件保持不变；最终目录无
+  `.temp` 残留。
+- **D 中断、清理与恢复**：强杀同步进程后最终目录无半成品、远端账本无对应事件、
+  本地 journal 保留批次信息，`.temp` 残留部分临时文件；下一次同步启动时按
+  journal 清理残留并成功上传校验。过期 `.temp` 清理只删除旧文件、保留新文件。
+  上传期间修改本地文件 mtime 导致快照检查失败，最终文件不生成且临时文件清理。
+- **E 账本、核验与对账**：新本地状态 `ledger pull` 拉取全部段并校验 `.sha256`；
+  `status` 计数正确；`verify-card` 全量核验通过（4/4 backed up）；`reconcile`
+  发现 4 个文件 present=4/missing=0；篡改独立测试账本的 `.sha256` 边车后严格
+  拉取失败并明确报告校验错误。SFTP 后端读取同一组目录与账本：`verify-card`
+  通过、二次同步 `uploaded=0`；SFTP 新上传 1 张后 WebDAV `reconcile` 拉取新段并
+  识别 5/5，验证双向共享目录兼容。
+- **F 审计**：`audit`、`audit --hash`、`audit --hash --media photos` 正常，
+  过滤与缺失/变化/未登记统计正确；`audit --hash --adopt` 与
+  `ledger import --from-nas` 在入口被拒绝并返回 2，无远端写操作。
+- **G 安全失败**：真实用户名 + 错误密码与不存在用户名分别经 90 秒间隔各测试
+  一次，均返回 401、无 traceback、输出/日志不包含测试密码，失败后正确凭据仍可
+  正常访问且未触发账号锁定；错误端口、错误路径前缀分别映射为连接失败/404 且
+  无 traceback；未信任 `ca_file` 与缺少 `tls_server_name` 分别触发自签证书/
+  主机名校验失败，方案 A（`ca_file` + `tls_server_name`）通过；
+  `verify_tls: false` 产生告警并可用；明文 HTTP 未显式允许时配置拒绝，显式允许
+  后可用并产生告警。
+- **H 大文件与资源表现**：使用合成大视频验证流式上传、远端大小校验、流式 GET
+  SHA-256 与 `audit --hash` 一致性；Python 层峰值分配与进程 RSS 均保持有界，
+  未随文件大小线性增长。补充使用 2 GiB 与 21 GiB 合成大文件（直接上传策略 +
+  `verify.mode: hash`）完成实际上传、流式哈希校验、远端大小与 SHA-256 复核及
+  `audit --hash`；21 GiB 测试中同步与审计进程最大 RSS 约 61–65 MiB，临时文件
+  清理干净，远端大小与哈希一致，测试完成后已删除全部远端/本地临时测试文件。
+- **I CLI 与退出码**：缺失 extra 模拟与真实基础安装下各命令无 traceback；
+  `watch` 对缺失密码文件的非法离线配置在预检阶段拒绝并返回 2；在线
+  `doctor --json` 正常。
+
+### 5.2 未完全覆盖项与说明
+
+- **G5 HTTP 403 权限拒绝**：实测将隔离测试目录改为 0555 后 WebDAV 服务仍可
+  写入与创建子目录（服务权限较高），现有配置下无法通过普通 POSIX 权限位诱导
+  403；403 映射由 fake WebDAV 服务端自动化测试覆盖，未修改 NAS 的 WebDAV
+  共享权限设置。
+- **C 非合规服务端忽略 `Overwrite: F`**：真实 fnOS 服务端按规范返回 412 且放置
+  前预检查生效；模拟服务端忽略 `Overwrite: F` 的场景仅由 fake WebDAV 服务端
+  测试覆盖。
+- **H 超过 21 GiB/小时级持续传输**：已完成 21 GiB 级流式上传、哈希与审计验证
+  （内存有界、临时文件已清理）；未执行超过 21 GiB 或小时级持续传输。
+- **待确认项**：实际部署入口 URL 是否使用路径前缀、自签证书续期后的 `ca_file`
+  维护流程。
