@@ -101,6 +101,7 @@ docs/
 | [`dev/design/audio-notification-design.md`](dev/design/audio-notification-design.md) | 声音与通知后端、降级链、文案 |
 | [`dev/design/upload-safety-design.md`](dev/design/upload-safety-design.md) | 本地落盘、不覆盖改名、上传后校验、超时、临时文件与中断恢复 |
 | [`dev/design/backend-architecture.md`](dev/design/backend-architecture.md) | 目标后端契约、local/SFTP 实现、能力模型与扩展方式 |
+| [`dev/design/webdav-backend-design.md`](dev/design/webdav-backend-design.md) | 原生 WebDAV 后端（草案）：可选依赖、配置、能力、协议语义、探测与验收计划 |
 | [`dev/design/docker-deployment-design.md`](dev/design/docker-deployment-design.md) | 容器镜像结构、运行时挂载与权限、卡片标识、分发与升级 |
 | [`dev/design/pypi-distribution-design.md`](dev/design/pypi-distribution-design.md) | PyPI 包名、Python 下限、产物、trusted publishing、系统集成命令 |
 | [`dev/design/photo-layout-design.md`](dev/design/photo-layout-design.md) | 平铺/月度目录、时间来源、账本相对路径与旧文件混存 |
@@ -139,6 +140,7 @@ docs/
 | 声音/通知后端选择、降级链与文案 | [`dev/design/audio-notification-design.md`](dev/design/audio-notification-design.md) |
 | 本地落盘、不覆盖、上传后校验、超时与中断恢复 | [`dev/design/upload-safety-design.md`](dev/design/upload-safety-design.md) |
 | 目标目录布局、月度目录、账本相对路径 | [`dev/design/photo-layout-design.md`](dev/design/photo-layout-design.md) |
+| 原生 WebDAV 后端配置、能力、上传与账本语义（草案） | [`dev/design/webdav-backend-design.md`](dev/design/webdav-backend-design.md) |
 | 容器镜像结构、挂载契约、权限、分发与升级 | [`dev/design/docker-deployment-design.md`](dev/design/docker-deployment-design.md) |
 | PyPI 包名、Python 下限、产物内容、发布通道 | [`dev/design/pypi-distribution-design.md`](dev/design/pypi-distribution-design.md) |
 | 发布检查、版本 bump、TestPyPI/PyPI 操作、回滚 | [`dev/release.md`](dev/release.md) |
@@ -175,6 +177,7 @@ docs/
 | [`dev/design/upload-safety-design.md`](dev/design/upload-safety-design.md) | 当前 | 本地落盘、不覆盖、上传后校验、超时、临时文件与中断恢复 |
 | [`dev/design/photo-layout-design.md`](dev/design/photo-layout-design.md) | 当前 | 平铺/月度目录、时间来源、相对路径与混存 |
 | [`dev/design/backend-architecture.md`](dev/design/backend-architecture.md) | 当前（local / SFTP） | 目标后端契约与扩展方式 |
+| [`dev/design/webdav-backend-design.md`](dev/design/webdav-backend-design.md) | 草案 | 原生 WebDAV 后端设计，待 Phase 0 探测与实现 |
 | [`dev/design/docker-deployment-design.md`](dev/design/docker-deployment-design.md) | 当前（2026-12-14 实机验收） | 镜像结构、挂载与权限、分发、升级回滚 |
 | [`dev/design/pypi-distribution-design.md`](dev/design/pypi-distribution-design.md) | 已发布（0.5.2，2026-12-16） | PyPI 发布前置工作、产物、发布通道与系统集成 |
 | [`dev/release.md`](dev/release.md) | 当前 | 发布检查清单与操作步骤 |

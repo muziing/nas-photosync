@@ -44,6 +44,7 @@
 | [`design/audio-notification-design.md`](design/audio-notification-design.md) | 音频、桌面通知、蜂鸣器回退、配置模型 |
 | [`design/upload-safety-design.md`](design/upload-safety-design.md) | 本地落盘、不覆盖改名、上传后校验、超时、临时文件与中断恢复 |
 | [`design/backend-architecture.md`](design/backend-architecture.md) | 目标后端契约、local/SFTP、能力模型与扩展 |
+| [`design/webdav-backend-design.md`](design/webdav-backend-design.md) | 原生 WebDAV 后端（草案）、可选依赖、配置、能力与验收计划 |
 | [`design/docker-deployment-design.md`](design/docker-deployment-design.md) | 容器镜像、挂载契约、权限、卡片标识、分发、升级回滚 |
 | [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md) | PyPI 包名、Python 下限、产物内容、trusted publishing、系统集成命令 |
 | [`design/photo-layout-design.md`](design/photo-layout-design.md) | 平铺/月度目录、时间来源、相对路径、混存与验收 |
@@ -69,6 +70,7 @@
 | 声音/通知后端选择与文案 | [`design/audio-notification-design.md`](design/audio-notification-design.md) |
 | 本地落盘、不覆盖、上传后校验、超时与中断恢复 | [`design/upload-safety-design.md`](design/upload-safety-design.md) |
 | 目标目录布局、月度目录、账本相对路径 | [`design/photo-layout-design.md`](design/photo-layout-design.md) |
+| 原生 WebDAV 后端配置、能力、上传与账本语义（草案） | [`design/webdav-backend-design.md`](design/webdav-backend-design.md) |
 | 容器镜像结构、挂载、权限、分发与升级 | [`design/docker-deployment-design.md`](design/docker-deployment-design.md) |
 | PyPI 包名、Python 下限、产物内容、发布通道 | [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md) |
 | 发布检查、版本 bump、TestPyPI/PyPI 操作、回滚 | [`release.md`](release.md) |
@@ -104,6 +106,7 @@
 | 改变项目定位、范围或非目标 | [`design/project-positioning.md`](design/project-positioning.md)、[`roadmap.md`](roadmap.md) |
 | 改变平台支持或挂载策略 | [`design/platform-support.md`](design/platform-support.md)、对应 `../user/install-*.md` |
 | 改变容器镜像、挂载、权限或分发方式 | [`design/docker-deployment-design.md`](design/docker-deployment-design.md)、`../user/install-nas-docker.md`、重新执行 [`test-plans/nas-docker-test-plan.md`](test-plans/nas-docker-test-plan.md) |
+| 改变原生 WebDAV 后端能力或行为 | [`design/webdav-backend-design.md`](design/webdav-backend-design.md)、[`design/backend-architecture.md`](design/backend-architecture.md)、`../user/configuration.md`、`../user/en/configuration.md` |
 | 改变支持的照片/HEIF/视频格式 | [`design/media-support.md`](design/media-support.md)、`../user/supported-cards.md` |
 | 改变相册集成策略 | [`design/library-integration.md`](design/library-integration.md) |
 | 改变外部命令钩子 | [`design/command-hooks-design.md`](design/command-hooks-design.md)、`../user/configuration.md` |
