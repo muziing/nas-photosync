@@ -39,6 +39,9 @@ from nas_photosync.target import (
     WebDAVBackend,
     WebDAVConfig,
 )
+from nas_photosync.target import (
+    TargetUnsupportedError as TargetUnsupportedError,
+)
 from nas_photosync.target.uploader import UploadEngine, UploadTimeouts
 from nas_photosync.target.webdav import (
     WebDAVExtraMissingError as WebDAVExtraMissingError,
@@ -74,8 +77,11 @@ class Runtime:
         return value if isinstance(value, SSHConfig) else None
 
     def close(self) -> None:
-        """释放资源"""
+        """释放存储与目标后端连接资源"""
         self.store.close()
+        close_backend = getattr(self.backend, "close", None)
+        if callable(close_backend):
+            close_backend()
 
     def __enter__(self) -> Runtime:
         """进入上下文并返回自身"""

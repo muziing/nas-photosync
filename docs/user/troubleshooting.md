@@ -188,6 +188,27 @@ chmod 600 ~/.ssh/authorized_keys
 
 不要通过关闭 `strict_host_key_checking` 来绕过主机密钥问题。
 
+### WebDAV 连接、证书与权限
+
+先运行 `nasphotosync doctor`（离线）和 `nasphotosync doctor`（在线）；在线检查
+会报告可达性与脱敏后的错误原因。
+
+| 现象 | 检查 |
+|---|---|
+| 提示缺少 `httpx` / 建议安装 `nas-photosync[webdav]` | 使用带 `[webdav]` 的命令重新安装或升级 |
+| `password file permissions are too open` | 执行 `chmod 600 ~/.config/nas-photosync/webdav.pass` |
+| `url uses plaintext http://` | 改用 `https://`；确需明文时显式设置 `allow_insecure_http: true` 并接受风险 |
+| TLS 证书/主机名校验失败 | 用 `ca_file` 信任导出的 PEM；证书 SAN 只有主机名而 URL 用 IP 时同时设置 `tls_server_name`（例如 `nas-host`） |
+| HTTP 401 | 检查用户名、密码文件与 `auth`（默认 `auto` 会按 401 挑战选择 Basic/Digest） |
+| HTTP 403 | 检查 NAS 账号对 WebDAV 暴露目录的读写权限 |
+| 请求被重定向或 URL 404 | 检查 `destination.webdav.url` 是否包含正确的协议、端口和路径前缀 |
+| 局域网访问误走代理 | 保持 `use_env_proxy: false`（默认），除非确实需要代理 |
+| `audit --hash --adopt` / `ledger import --from-nas` 被拒绝 | WebDAV 不支持远端 shell；改用 `backend: local` 或 `sftp` |
+| 上传/冲突复用比预期慢或流量大 | WebDAV 无服务端 SHA-256；冲突复用、`verify.mode: hash/sample` 与 `audit --hash` 会下载文件计算哈希 |
+
+不要把密码写进 YAML 或命令行，也不要通过关闭 TLS 校验来绕过证书问题，除非
+明确接受中间人风险。
+
 ---
 
 ## 7. 上传失败或中断

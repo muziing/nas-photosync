@@ -261,30 +261,9 @@ class TestWebDAVConfigAndBackend:
         with pytest.raises(WebDAVExtraMissingError):
             WebDAVBackend(_make_config(tmp_path))
 
-    def test_pending_protocol_methods_raise(self, tmp_path: Path) -> None:
-        """Phase 1 尚未实现的协议方法统一抛出 NotImplementedError"""
+    def test_backend_close_releases_client(self, tmp_path: Path) -> None:
+        """close() 委托给内部客户端"""
         backend = WebDAVBackend(_make_config(tmp_path))
-        calls = [
-            lambda: backend.ensure_dir("/photos"),
-            lambda: backend.list_files("/photos"),
-            lambda: backend.read_text("/photos/a"),
-            lambda: backend.write_text_atomic("/photos/a", "x"),
-            lambda: backend.delete_file("/photos/a"),
-            lambda: backend.exists("/photos/a"),
-            lambda: backend.hash_files("/photos"),
-            lambda: backend.test_connection(),
-            lambda: backend.probe_writable("/photos"),
-            lambda: backend.upload(Path("a"), "/photos/a", 10),
-            lambda: backend.upload_many([(Path("a"), "/photos/a")], 10),
-            lambda: backend.place_no_overwrite("/photos/.temp/a", "/photos/a"),
-            lambda: backend.remote_size("/photos/a"),
-            lambda: backend.sha256("/photos/a"),
-            lambda: backend.remove_temp_files(["a"]),
-            lambda: backend.remove_temp_chunk(["'a'"]),
-            lambda: backend.cleanup_stale_temp("/photos/.temp", 1),
-            lambda: backend.file_exists("/photos/a"),
-            lambda: backend.upload_one_sftp(Path("a"), "/photos/a", 10),
-        ]
-        for call in calls:
-            with pytest.raises(NotImplementedError):
-                call()
+        with patch.object(backend._client, "close") as close:
+            backend.close()
+        close.assert_called_once()

@@ -254,20 +254,41 @@ def run_doctor(config: Config, *, online: bool = False) -> dict[str, Any]:
     checks.append(_check_hook_commands(config.hooks.get("commands", []), hook_settings))
 
     if online:
+        backend_obj: object | None = None
         try:
             from nas_photosync.app.runtime import build_backend
 
             backend_obj = build_backend(config)
             reachable = backend_obj.test_connection()
+            if reachable:
+                detail = "reachable"
+            else:
+                reason = getattr(backend_obj, "last_connection_error", None)
+                detail = (
+                    f"unreachable: {reason}"
+                    if isinstance(reason, str) and reason
+                    else "unreachable"
+                )
             checks.append(
                 DoctorCheck(
                     "destination_connection",
                     DOCTOR_OK if reachable else DOCTOR_ERROR,
-                    "reachable" if reachable else "unreachable",
+                    detail,
                 )
             )
         except Exception as exc:  # noqa: BLE001 - 预检不能抛出
             checks.append(DoctorCheck("destination_connection", DOCTOR_ERROR, str(exc)))
+        finally:
+            close_backend = getattr(backend_obj, "close", None)
+            if callable(close_backend):
+                try:
+                    close_backend()
+                except Exception as exc:  # noqa: BLE001 - 清理失败不影响预检结果
+                    import logging
+
+                    logging.getLogger(__name__).debug(
+                        "Failed to close target backend after doctor check: %s", exc
+                    )
 
     statuses = {check.status for check in checks}
     if DOCTOR_ERROR in statuses:

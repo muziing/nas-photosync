@@ -285,7 +285,8 @@ nasphotosync ledger import --from-nas
 ```
 
 扫描 NAS 上已有照片，生成 `adopted` 事件，把现有照片纳入账本。适合首次接管
-一个已有照片目录。
+一个已有照片目录。该命令依赖远端 shell/exiftool，`backend: webdav` 会在入口
+直接拒绝并返回非零退出码，请改用 `backend: local` 或 `sftp`。
 
 ### `ledger export`
 
@@ -336,7 +337,9 @@ nasphotosync audit [--hash] [--adopt] [--media all|photos|videos] \
 | `--max-size` | 跳过大于该大小的文件，例如 `4G`、`512M` |
 
 过滤尽量在远端枚举/哈希前完成。`--adopt` 只采纳通过过滤的文件，被过滤
-掉的账本位置会显示数量。
+掉的账本位置会显示数量。`backend: webdav` 无服务端哈希，`--hash` 会流式下载
+文件在客户端计算（产生下载流量）；`--adopt` 依赖远端 shell，在 WebDAV 下会在
+入口直接拒绝并返回非零退出码，请改用 `backend: local` 或 `sftp`。
 
 示例：
 

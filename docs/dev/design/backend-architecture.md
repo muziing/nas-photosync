@@ -1,8 +1,8 @@
 # 目标后端架构
 
 > 文档类型：设计说明
-> 状态：当前（local / SFTP）
-> 最后更新：2026-12-15
+> 状态：当前（local / SFTP / WebDAV）
+> 最后更新：2026-12-16
 > 读者：需要新增目标后端、调整上传流程或部署到 NAS/容器的开发者
 >
 > 相关文档：
@@ -19,7 +19,8 @@
 
 - `local`：NAS 本机目录、Docker bind mount、OS 已挂载的 SMB/WebDAV/NFS；
 - `sftp`：现有 SSH/SFTP 后端；
-- 未来 `webdav` / `smb` / `ftp` 可按同一契约扩展。
+- `webdav`：原生 HTTP/HTTPS WebDAV 后端（可选依赖 `nas-photosync[webdav]`）；
+- 未来 `smb` / `ftp` 可按同一契约扩展。
 
 非目标：
 
@@ -54,6 +55,7 @@ cli       → app, core
 | `uploader.py` | `UploadEngine`：冲突候选、临时文件、校验、journal 回调、超时 |
 | `local.py` | `LocalBackend`：复制、fsync、硬链接不覆盖、哈希、临时清理 |
 | `sftp.py` | `SSHConfig` / `SSHBackend`：OpenSSH 命令、SFTP 批量、远端校验 |
+| `webdav.py` | `WebDAVConfig` / `WebDAVClient` / `WebDAVBackend`：隔离 `httpx`、流式 PUT/GET、PROPFIND、MOVE 不覆盖、MOVE 替换、临时清理 |
 
 ---
 
@@ -73,28 +75,31 @@ cli       → app, core
 或失败，不能静默改变安全语义。当前实现中：
 
 - `verify-card` 消费 `case_sensitive` 做远端位置大小写匹配；
-- 当前两个已实现后端都声明完整能力集，上传引擎直接调用其上传、冲突放置、
-  校验与清理原语；
+- `local` / `sftp` 声明完整能力集，`webdav` 如实声明缺失的服务端哈希、
+  fsync 与远端 shell；上传引擎直接调用各后端的上传、冲突放置、校验与清理
+  原语；
 - `transfer.require_atomic_rename` 已由上传引擎消费：流水线预检和上传入口都会
   检查 `TargetCapabilities.atomic_no_overwrite`，强制要求且能力缺失时在开始上传
   前返回 `TARGET_UNSUPPORTED` 拒绝运行；设为 `false` 时允许降级并记录一次
   warning；
-- 非 SSH 后端的过期 `.temp` 清理使用目录 mtime，而不是 `find -mmin`。
+- 非 SSH 后端的过期 `.temp` 清理使用目录 mtime，而不是 `find -mmin`；
+- `webdav` 的 `remote_hash=false` 表示服务端不能直接计算哈希；`sha256()` /
+  `hash_files()` 仍实现，但通过流式下载在客户端计算。`remote_shell=false`
+  使 `import-nas` 与 `audit --hash --adopt` 在入口提前拒绝。
 
-当前两个后端的能力声明：
+当前三个后端的能力声明：
 
-| 能力 | `local` | `sftp` |
-|---|---|---|
-| 原子不覆盖放置 | `os.link`（同文件系统硬链接） | `ln`，回退 `mv -n` |
-| 原子替换 | `os.replace` | 远端 `mv -f` |
-| 服务端哈希 | 本地 SHA-256 | `sha256sum -z` |
-| fsync | 文件 + 目录 | `sync -f` 尽力而为 |
-| 递归列目录 / mtime | 直接遍历 / `stat` | `find` / `stat` |
-| shell | 本地子进程 | 远端 shell |
-| 大小写敏感 | 取决于宿主文件系统 | 恒为 `True` |
+| 能力 | `local` | `sftp` | `webdav` |
+|---|---|---|---|
+| 原子不覆盖放置 | `os.link`（同文件系统硬链接） | `ln`，回退 `mv -n` | 预检查 + `MOVE Overwrite: F`（412 视为 exists） |
+| 原子替换 | `os.replace` | 远端 `mv -f` | 临时文件 PUT + `MOVE Overwrite: T` |
+| 服务端哈希 | 本地 SHA-256 | `sha256sum -z` | 无（流式下载客户端计算） |
+| fsync | 文件 + 目录 | `sync -f` 尽力而为 | 无（no-op） |
+| 递归列目录 / mtime | 直接遍历 / `stat` | `find` / `stat` | `PROPFIND Depth: 1` BFS / `getlastmodified`（可缺失） |
+| shell | 本地子进程 | 远端 shell | 不支持（`TargetUnsupportedError`） |
+| 大小写敏感 | 取决于宿主文件系统 | 恒为 `True` | 由 `destination.webdav.case_sensitive` 配置，默认 `True` |
 
-未来的 WebDAV/FTP 后端大概率缺失 `remote_hash`、`remote_fsync` 或
-`atomic_no_overwrite`，届时必须按上表显式降级。
+未来的 FTP 等后端若缺失能力，必须按上表显式降级或在入口拒绝。
 
 ---
 
@@ -124,6 +129,16 @@ UploadEngine
 - `sync -f` 尽力 fsync；
 - `sftp -b` 批量，失败逐文件回退。
 
+`WebDAV` 后端：
+
+- 流式 PUT 上传到 `.temp`，显式 `Content-Length`，不整文件入内存；
+- `HEAD Content-Length`（回退 `PROPFIND`）做 size 校验，`GET` 流式下载回算
+  SHA-256 做 hash 校验与冲突复用；
+- 放置前先 `PROPFIND` 检查最终路径，再用绝对 `Destination` + `Overwrite: F`
+  发 `MOVE`；`412` 视为已存在，超时/断连按失败处理；
+- 临时文件删除失败不影响主结果，过期清理只删除有可解析 mtime 的旧文件；
+- 无远端 shell / fsync / 服务端哈希，相关维护命令按能力提前拒绝或降级。
+
 ---
 
 ## 5. 路径语义
@@ -145,13 +160,16 @@ UploadEngine
 
 ```text
 config.destination.backend
-  ├─ local → LocalBackend(None)
-  ├─ sftp  → SSHBackend(build_ssh_config(config))
-  └─ 其他  → 明确报错（不支持的 backend）
+  ├─ local  → LocalBackend(None)
+  ├─ sftp   → SSHBackend(build_ssh_config(config))
+  ├─ webdav → WebDAVBackend(build_webdav_config(config))
+  └─ 其他   → 明确报错（不支持的 backend）
 ```
 
-`SyncDeps` 持有 `TargetBackend`，不再持有 `ssh_config`；SSH 主机密钥检查
-通过 `backend.check_known_host()` 统一调用，本地后端返回 `True`。
+`WebDAVBackend` 构造时延迟导入 `httpx`，缺失时由 CLI/doctor/watch 转换为安装
+提示，不在基础安装中引入第三方 HTTP 依赖。`SyncDeps` 持有 `TargetBackend`，
+不再持有 `ssh_config`；SSH 主机密钥检查通过 `backend.check_known_host()`
+统一调用，本地与 WebDAV 后端返回 `True`。
 
 ---
 
@@ -183,8 +201,12 @@ config.destination.backend
 
 - `tests/target/test_remote.py`：LocalBackend 文件、传输、清理与错误分支；
 - `tests/target/test_remote_ssh.py`：SSHConfig / SSHBackend 命令构造；
+- `tests/target/test_webdav.py`、`test_webdav_protocol.py`：WebDAV 配置、认证、
+  TLS、路径编码、PROPFIND、哈希、上传引擎集成与错误映射；
 - `tests/target/test_uploader*.py`：UploadEngine 校验、冲突、超时、安全与 journal；
 - `tests/integration/test_local_backend.py`：local 后端端到端、不调用 SSH；
+- `tests/integration/test_webdav_backend.py`：WebDAV 账本往返、CLI 审计拒绝、
+  doctor 与 watch 预检；
 - `tests/app/test_watch_loop.py`：常驻循环、信号、锁冲突；
 - `tests/cli/test_config_commands.py`：config init/migrate；
 - `tests/cli/test_system.py`、`tests/cli/test_cli.py`：doctor 与命令级预检。
@@ -193,7 +215,7 @@ config.destination.backend
 
 ## 9. 后续扩展
 
-新增 WebDAV/SMB/FTP 时：
+新增 SMB/FTP 等后端时：
 
 1. 实现 `TargetBackend` 契约，声明真实能力；
 2. 复用 `UploadEngine`，不复制冲突/校验/临时文件逻辑；
@@ -201,5 +223,7 @@ config.destination.backend
 4. 增加契约测试和真实服务器/容器验收；
 5. 更新 `configuration.md`、平台矩阵和本页能力表。
 
-当前推荐：SMB/WebDAV/NFS 优先由操作系统挂载后使用 `local`；原生 WebDAV
-成本可控，原生 SMB 成本最高，FTP 不作为核心。
+原生 WebDAV 已按同一契约实现（见
+[`webdav-backend-design.md`](webdav-backend-design.md)），既可直连 NAS 的
+WebDAV 入口，也可继续由操作系统挂载后使用 `local`。原生 SMB 成本最高，FTP
+不作为核心。

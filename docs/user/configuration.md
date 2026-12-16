@@ -137,7 +137,7 @@ photos:
 
 | 字段 | 默认值 | 说明 |
 |---|---|---|
-| `destination.backend` | `sftp` | `sftp` / `local`；`webdav` 开发中（需要可选依赖）；`smb`、`ftp` 尚未实现 |
+| `destination.backend` | `sftp` | `sftp` / `local` / `webdav`（WebDAV 需安装 `nas-photosync[webdav]`）；`smb`、`ftp` 尚未实现 |
 | `destination.photos_root` | `/volume1/Photos` | 远程后端使用的 NAS 照片根目录 |
 | `destination.ledger_root` | `/volume1/.nas-photosync/ledger` | 远程后端使用的 NAS 账本目录 |
 
@@ -163,29 +163,66 @@ photos:
 | `destination.sftp.strict_host_key_checking` | `true` | 保持开启 |
 | `destination.sftp.batch_mode` | `true` | 禁止交互式密码提示 |
 
-### 4.3 `destination.webdav`（开发中）
+### 4.3 `destination.webdav`
 
-WebDAV 后端正在开发中：当前分支已提供可选依赖 `nas-photosync[webdav]`、
-`client-webdav` 配置模板与 `doctor` 离线预检，完整上传与账本同步尚未完成，
-暂不建议用于生产同步。安装可选依赖：
+原生 WebDAV 后端通过 HTTP/HTTPS 直接上传照片并同步账本，适合只开放 WebDAV
+而不开放 SSH/SFTP 的 NAS。需要安装可选依赖 `nas-photosync[webdav]`：
 
 ```bash
 uv tool install 'nas-photosync[webdav]'
 pipx install 'nas-photosync[webdav]'
+pip install 'nas-photosync[webdav]'
 ```
+
+升级时请继续使用带 `[webdav]` 的安装命令（或 `--force` 重新安装），避免可选
+依赖被移除。基础安装不包含 `httpx`，仍可正常使用 `sftp` / `local`、
+`--help`、`config init` 与 `doctor --offline`；缺失 extra 时 WebDAV 命令会给出
+安装提示并退出。
 
 | 字段 | 默认值 | 说明 |
 |---|---|---|
-| `destination.webdav.url` | `""` | WebDAV 根地址，必须是 `https://`；`http://` 需显式开启 `allow_insecure_http` |
+| `destination.webdav.url` | `""` | WebDAV 根地址，必须是 `https://`；可带路径前缀；`http://` 需显式开启 `allow_insecure_http` |
 | `destination.webdav.username` | `""` | WebDAV 用户名 |
-| `destination.webdav.password_file` | `""` | 密码文件路径；POSIX 下必须 `chmod 600` |
+| `destination.webdav.password_file` | `""` | 密码文件路径；只保存单行密码，POSIX 下必须 `chmod 600` |
 | `destination.webdav.verify_tls` | `true` | 校验服务端 TLS 证书与主机名；关闭会产生告警，不推荐 |
 | `destination.webdav.ca_file` | `""` | 可选：自签证书或私有 CA 的 PEM 文件路径 |
 | `destination.webdav.tls_server_name` | `""` | 可选：证书 SAN 与访问地址不一致时指定校验与 SNI 主机名 |
 | `destination.webdav.allow_insecure_http` | `false` | 是否显式允许明文 HTTP |
-| `destination.webdav.auth` | `auto` | `auto` / `basic` / `digest` |
+| `destination.webdav.auth` | `auto` | `auto` / `basic` / `digest`；`auto` 根据 401 挑战协商并缓存 |
 | `destination.webdav.case_sensitive` | `true` | 目标路径是否大小写敏感 |
 | `destination.webdav.use_env_proxy` | `false` | 是否使用环境变量代理 |
+
+安全配置要点：
+
+- 密码只放在 `password_file`，不要写进 YAML、命令行或日志。POSIX 下文件权限
+  包含 group/other 位会直接报错，请执行 `chmod 600`；Windows 跳过权限位检查。
+- 推荐保持 `verify_tls: true`。自签证书可导出 PEM 填到 `ca_file`。如果证书
+  SAN 只包含 NAS 主机名（例如 `nas-host`），而 `url` 使用 IP（例如
+  `https://192.168.1.10:5006`），同时设置 `tls_server_name: "nas-host"`：
+  TCP 仍连接 IP，证书校验与 SNI 使用该主机名，不需要修改系统 `hosts`。证书
+  续期后请更新 `ca_file`。
+- `verify_tls: false` 会跳过证书校验并在运行时告警，仅作为显式降级；明文
+  `http://`（例如 `http://192.168.1.10:5005`）默认拒绝，必须显式设置
+  `allow_insecure_http: true`，密码会明文传输，不推荐。
+- `use_env_proxy` 默认为 `false`，避免局域网 NAS 请求误走系统或 Clash 代理；
+  只有确实需要 HTTP 代理时才开启。
+- `url` 可包含路径前缀，`photos_root` / `ledger_root` 是相对该 URL 根的逻辑
+  绝对路径；路径按段进行 UTF-8 URL 编码，包含 `.` / `..` 的路径会被拒绝。
+- 与 `sftp` / `local` 使用相同的照片布局与账本格式，可以共用同一组照片和
+  账本目录。
+
+能力与限制：
+
+- WebDAV 没有服务端 SHA-256：同名冲突复用、`transfer.verify.mode: hash/sample`
+  与 `audit --hash` 会在客户端流式下载文件计算哈希，产生额外下载流量；
+  默认的 `size` 校验只查询远端大小。
+- WebDAV 没有远端 fsync，落盘持久性由服务端负责。
+- WebDAV 不支持远端 shell：`audit --hash --adopt` 与
+  `ledger import --from-nas` 会在入口直接拒绝，请改用 `backend: local`
+  （系统挂载）或 `sftp`。
+- 原子不覆盖依赖服务端 `MOVE Overwrite: F`（放置前还会先检查目标是否存在）；
+  服务端不支持 MOVE 时上传会安全失败，不会回退为覆盖写。当前为单连接顺序
+  上传，不承诺并行吞吐。
 
 ### 4.4 预留后端
 

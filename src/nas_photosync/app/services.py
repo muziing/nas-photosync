@@ -23,6 +23,7 @@ from nas_photosync.sync.import_nas import import_from_nas
 __all__ = [
     "LedgerPushError",
     "LockBusyError",
+    "backend_supports_remote_shell",
     "identify_card",
     "import_from_nas",
     "inspect_card",
@@ -30,6 +31,25 @@ __all__ = [
     "operation_lock",
     "verify_card",
 ]
+
+
+def backend_supports_remote_shell(backend: object) -> bool:
+    """
+    判断目标后端是否声明支持远端 shell
+
+    兼容没有 ``capabilities`` 属性的旧测试替身：缺失时按支持处理，
+    避免破坏既有调用方。
+
+    Args:
+        backend: 目标后端对象
+
+    Returns:
+        ``True`` 表示后台声明支持远端 shell
+    """
+    capabilities = getattr(backend, "capabilities", None)
+    if capabilities is None:
+        return True
+    return bool(getattr(capabilities, "remote_shell", True))
 
 
 def verify_card(

@@ -29,7 +29,7 @@ Limitations:
 - do not run `sudo`, `udisksctl`, or `umount` inside the container;
 - block-device identity may be unavailable in the container, so fast-skip may
   fall back to full hashing;
-- only `backend: local` is supported; native WebDAV/SMB/FTP are not
+- the default image uses the base install with `backend: local`; native WebDAV requires installing the `nas-photosync[webdav]` extra outside the default image, and native SMB/FTP are not
   implemented;
 - the card is never formatted, erased, or automatically ejected.
 

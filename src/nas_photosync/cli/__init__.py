@@ -9,7 +9,10 @@ from __future__ import annotations
 import sys
 
 from nas_photosync.app import i18n
-from nas_photosync.app.runtime import WebDAVExtraMissingError
+from nas_photosync.app.runtime import (
+    TargetUnsupportedError,
+    WebDAVExtraMissingError,
+)
 from nas_photosync.cli.parser import build_parser
 from nas_photosync.core.i18n import tr
 
@@ -45,6 +48,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         return int(args.func(args) or 0)
     except WebDAVExtraMissingError as exc:
+        print(tr("Error: %(error)s", error=exc), file=sys.stderr)
+        return 2
+    except TargetUnsupportedError as exc:
         print(tr("Error: %(error)s", error=exc), file=sys.stderr)
         return 2
 

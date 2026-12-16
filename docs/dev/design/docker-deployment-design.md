@@ -35,7 +35,8 @@
 
 - 容器内挂载/卸载卡片（由 NAS 宿主负责）；
 - 多卡并发队列；跨主机目标锁；
-- 原生 SMB/WebDAV/FTP 后端（当前用 OS 挂载 + `local`）；
+- 默认镜像内的原生 SMB/WebDAV/FTP 后端（WebDAV 通过可选 extra 在非默认环境
+  使用，SMB/FTP 未实现；容器内推荐 OS 挂载 + `local`）；
 - 多架构发布（CI 暂只产出 `linux/amd64`，见第 6 节）。
 
 ---

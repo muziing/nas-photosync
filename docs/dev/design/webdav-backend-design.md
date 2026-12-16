@@ -1,7 +1,7 @@
 # 原生 WebDAV 后端设计
 
 > 文档类型：功能设计
-> 状态：草案（实现中：Phase 0 探测与 Phase 1 配置/打包骨架已完成）
+> 状态：已实现（Phase 0–4 完成，本地 fake 服务端验证通过；fnOS 实机验收待执行）
 > 最后更新：2026-12-16
 > 读者：实现、测试、文档与验收原生 WebDAV 后端的维护者
 > 相关文档：
@@ -618,10 +618,10 @@ uv run python devtools/webdav_probe.py \
 |---|---|---|---|
 | 0 | 已完成：运行 `devtools/webdav_probe.py` 并确认认证、证书路线（方案 A）、MOVE 行为与上传限制 | 探测结果、已更新的设计决策 | 已完成（2026-12-16） |
 | 1 | 已完成：可选依赖打包（pyproject extra、延迟导入、缺失错误路径）、配置解析与校验、`client-webdav` 模板、`doctor` 离线检查、打包元数据校验与基础安装冒烟测试 | 打包与配置骨架、测试 | 已完成（2026-12-16）：基础安装无 httpx 正常；extra 安装可导入 |
-| 2 | `WebDAVBackend` 与 HTTP 客户端只读/账本能力：认证/TLS、路径、`ensure_dir`、`exists`、`list_files`、`read_text`、`write_text_atomic`、`delete_file`、`hash_files`、`run_shell` 拒绝、`test_connection`、`probe_writable` | 后端模块与单元/集成测试 | fake server 覆盖契约与错误分支 |
-| 3 | 上传能力：流式 PUT、`place_no_overwrite`、`remote_size`、`sha256`、临时清理、上传引擎集成测试 | 上传路径与安全测试 | 不覆盖、冲突复用、失败清理通过 |
-| 4 | CLI/审计/诊断整合、用户与开发文档（中英）、发布文档、设计文档状态更新 | 完整实现与文档 | 文档链接检查与双语配对通过 |
-| 5 | fnOS 实机验收、兼容性修复、全量门禁与提交 | 验收记录、可合并分支 | ruff/mypy/docstrings/pytest/coverage/pre-commit 全通过 |
+| 2 | 已完成（2026-12-16）：`WebDAVClient` / `WebDAVBackend` 认证/TLS、路径编码、`ensure_dir`、`exists`、`list_files`、`read_text`、`write_text_atomic`、`delete_file`、`hash_files`、`run_shell` 拒绝、`test_connection`、`probe_writable` | 后端模块与单元/集成测试 | fake server 覆盖契约、错误分支与畸形 XML，模块覆盖率 100% |
+| 3 | 已完成（2026-12-16）：流式 PUT、`place_no_overwrite`、`remote_size`、`sha256`、临时清理、上传引擎集成测试 | 上传路径与安全测试 | 不覆盖、冲突复用、哈希后缀、失败清理通过 |
+| 4 | 已完成（2026-12-16）：CLI/审计/诊断整合（`audit --hash` 流式、`--adopt` / `import --from-nas` 提前拒绝、doctor 在线原因、watch 预检）、用户与开发文档（中英）、设计文档状态更新 | 完整实现与文档 | 文档链接检查与双语配对通过 |
+| 5 | 待执行：fnOS 实机验收、兼容性修复、全量门禁与提交 | 验收记录、可合并分支 | 按 [`../test-plans/fnos-webdav-test-plan.md`](../test-plans/fnos-webdav-test-plan.md) 执行；ruff/mypy/docstrings/pytest/coverage/pre-commit 全通过 |
 
 完成定义：
 
@@ -668,3 +668,34 @@ uv run python devtools/webdav_probe.py \
   竞态仍依赖服务端 MOVE 的原子性；
 - 明文 HTTP 与 `verify_tls: false` 属于显式降级，会降低凭据与传输安全；
 - 当前单连接串行上传，不承诺并行吞吐。
+
+---
+
+## 14. 实现与本地验证记录（2026-12-16）
+
+Phase 0–4 已在本地完成，覆盖范围如下：
+
+- 协议实现集中在 `src/nas_photosync/target/webdav.py`：`WebDAVClient` 延迟加载
+  `httpx`，负责认证协商、TLS 上下文与 `sni_hostname`、路径编码、状态码映射、
+  流式 PUT/GET；`WebDAVBackend` 实现完整 `TargetBackend` 契约与临时清理。
+- 上传与放置：流式 PUT 显式携带 `Content-Length`；放置前 `PROPFIND` 预检查 +
+  `MOVE Overwrite: F`；`412` 映射为 `exists`；超时/断连按失败处理不猜测成功；
+  `write_text_atomic` 使用临时文件 + `MOVE Overwrite: T` 并在失败时清理。
+- 客户端哈希：`sha256()` / `hash_files()` / 冲突复用与 `audit --hash` 均流式
+  GET 计算；`hash_files` 先按扩展名、mtime、size 过滤，单文件 404 跳过，
+  认证/网络/5xx/断连中止。
+- CLI/诊断：`audit --hash --adopt` 与 `ledger import --from-nas` 在入口按
+  `remote_shell=false` 提前拒绝；`import_from_nas` 共享入口做防御性检查；
+  `doctor` 在线检查返回脱敏原因并关闭客户端；`watch` 预检校验 WebDAV 配置与
+  可选依赖。
+- 测试：`tests/target/webdav_fake.py` 提供仅标准库的内存 fake WebDAV 服务端；
+  `tests/target/test_webdav_protocol.py` 覆盖协议、契约、错误与上传引擎集成；
+  `tests/integration/test_webdav_backend.py` 覆盖账本往返、CLI 拒绝、doctor 与
+  watch 预检；`tests/app/test_webdav_config.py` 覆盖配置与可选依赖。
+- 用户文档（中英）、[`backend-architecture.md`](backend-architecture.md)、
+  `docs/dev/release.md` 与 [`pypi-distribution-design.md`](pypi-distribution-design.md)
+  已同步。
+
+未完成项：fnOS 实机验收（Phase 5）。实机步骤和隔离约束见
+[`../test-plans/fnos-webdav-test-plan.md`](../test-plans/fnos-webdav-test-plan.md)；
+实机结果将在验收后回填该测试计划与本节。

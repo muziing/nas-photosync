@@ -162,8 +162,8 @@ HOME="$TMP_HOME" "$TMP_HOME/.local/bin/nasphotosync" doctor --offline
 ```
 
 基础安装冒烟应确认环境中没有安装 `httpx`，且 `nasphotosync` 可正常运行。
-发布包含 WebDAV 可选后端时，再在另一个干净环境安装 extra，安装日志应包含
-`httpx`，命令可正常执行：
+WebDAV 后端已作为可选 extra 实现；发布时必须再在另一个干净环境安装 extra，
+安装日志应包含 `httpx`，命令可正常执行：
 
 ```bash
 TMP_HOME="$(mktemp -d)"

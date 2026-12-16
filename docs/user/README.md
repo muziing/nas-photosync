@@ -59,12 +59,13 @@
 | 读卡器长期插在 **NAS** 上，NAS 支持 Docker（如飞牛 fnOS） | 容器内 `watch --loop` | 容器持续监听挂载进来的卡目录，适合 NAS USB 场景 | [`install-nas-docker.md`](install-nas-docker.md) |
 | 有一台常开的 **Linux 无头服务器/小主机** | udev + 系统级挂载 | 无桌面环境自动挂载并同步，适合长期插卡 | [`install-linux-headless.md`](install-linux-headless.md) |
 | 程序直接跑在 NAS 上，或目录已经挂载成本地文件夹，**不想用 SSH** | `backend: local` | 直接读写本地/挂载目录，不需要远程登录 | [`configuration.md`](configuration.md) |
+| NAS 只开放 **WebDAV**，没有 SSH/SFTP | `backend: webdav`（可选 extra） | 通过 HTTP/HTTPS 原生 WebDAV 上传与同步账本；无服务端哈希/fsync/远端 shell | [`configuration.md`](configuration.md) 第 4.3 节 |
 
 **还不知道选哪个？**
 
 - 只有一台常用电脑：Linux 选桌面安装，Windows 选 Windows 安装；
 - 想让 NAS 自己读卡：读卡器能插在 NAS 上且支持 Docker，选 NAS Docker；否则在常用电脑上运行；
-- 不想配置 SSH：先确认系统已经挂载 NAS 目录，再按 `configuration.md` 使用 `backend: local`。
+- 不想配置 SSH：先确认系统已经挂载 NAS 目录，再按 `configuration.md` 使用 `backend: local`；NAS 只开放 WebDAV 时可按第 4.3 节使用 `backend: webdav`。
 
 > 无论哪种方式，如果使用 SSH/SFTP，都需要先准备 NAS 账号、目录和 SSH 密钥，见
 > [`install-nas.md`](install-nas.md)。使用本地目录（`backend: local`）可跳过 SSH，
@@ -94,7 +95,7 @@ pipx install nas-photosync
 nasphotosync --version
 nasphotosync config init                        # SSH/SFTP 默认模板
 nasphotosync config init --profile client-local # 本地目录或已挂载共享
-nasphotosync config init --profile client-webdav # WebDAV 模板（开发中）
+nasphotosync config init --profile client-webdav # WebDAV 模板（需安装 webdav extra）
 nasphotosync config init --profile nas-docker   # NAS 容器模板
 nasphotosync doctor
 ```

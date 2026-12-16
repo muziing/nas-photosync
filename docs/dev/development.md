@@ -336,7 +336,8 @@ nasphotosync / python -m nas_photosync
   （YAML 未加引号的 `off` 解析为 `False` 时按 `off` 处理）。
 - `media.include_videos` 必须是 YAML 布尔值，否则回退 `true`；
   `photos.layout` 只接受 `flat` / `monthly`；`destination.backend` 解析
-  `sftp` / `local` / 预留的 `webdav` / `smb` / `ftp`，预留值在
+  `sftp` / `local` / `webdav` / 预留的 `smb` / `ftp`；WebDAV 通过可选 extra
+  `nas-photosync[webdav]` 延迟加载 `httpx`，`smb` / `ftp` 在
   `build_backend()` 阶段明确报错。
 - `transfer.strategy`：`auto` / `stage` / `direct`；`transfer.verify.mode`：
   `off` / `size` / `hash` / `sample`（解析器兼容 `auto`，但上传引擎按 `off`

@@ -91,7 +91,7 @@ Docker 镜像继续保留。
 | 声音、桌面通知与蜂鸣器降级 | [`design/audio-notification-design.md`](design/audio-notification-design.md) | Linux/Windows 已实测 |
 | 外部命令钩子与无头通知接入 | [`design/command-hooks-design.md`](design/command-hooks-design.md) | 代码与自动化测试完成 |
 | 上传安全、不覆盖、校验、中断恢复 | [`design/upload-safety-design.md`](design/upload-safety-design.md) | 已实现 |
-| 目标后端 `local` / `sftp` | [`design/backend-architecture.md`](design/backend-architecture.md) | 已实现；其他原生后端为候选 |
+| 目标后端 `local` / `sftp` / `webdav` | [`design/backend-architecture.md`](design/backend-architecture.md) | 已实现；WebDAV 为可选 extra，Phase 0–4 已完成，fnOS 实机验收待执行 |
 | 照片目录布局 `flat` / `monthly` | [`design/photo-layout-design.md`](design/photo-layout-design.md) | 已实现 |
 | 媒体格式与时间来源 | [`design/media-support.md`](design/media-support.md) | 混合卡 HEIF/视频已验收 |
 | `verify-card` 只读核验 | [`design/verify-card-design.md`](design/verify-card-design.md) | 已实现并实机验收 |
@@ -147,7 +147,7 @@ Docker 镜像继续保留。
 |---|---|---|
 | 并发与多机 | 多机并发协调/claim（P2，低优先级） | 同一张物理卡不会同时插入两台机器，典型部署是每次只把一张卡插入一台机器、多张卡也逐张处理；真实并发是多台机器各自同步不同的卡，或同一张卡在前一跳账本未同步时换机，结果至多是重复读取/传输和重复事件，不会损坏或覆盖。候选方向是 NAS 原子 `mkdir` 协调并处理 stale/TTL、NFS/SMB 原子性与续期；只有实际观察到重复耗时成为问题时再评估 |
 | 触发与队列 | 多卡顺序队列 | 已有草案 [`design/multi-card-queue-design.md`](design/multi-card-queue-design.md)；当前单卡 + `watch --loop` 串行等待，需确认是否有足够多卡需求 |
-| 目标后端 | 原生 WebDAV 后端 | 下一个候选；复用 `UploadEngine`，但需显式处理无服务端哈希、无 fsync、非原子不覆盖的降级；当前推荐 OS 挂载 + `local` |
+| 目标后端 | 原生 WebDAV 后端 | 已实现（可选 extra，Phase 0–4）；剩余 fnOS 实机验收见 [`test-plans/fnos-webdav-test-plan.md`](test-plans/fnos-webdav-test-plan.md)；仍可继续用 OS 挂载 + `local` |
 | 目标后端 | `rclone` backend | 候选；用于不挂载时覆盖 SMB/WebDAV/S3，尚未做需求与安全语义评估 |
 | 目标后端 | 原生 SMB / FTP 后端 | 仅保留配置占位，未实现；SMB 成本最高，FTP 不作为核心候选 |
 | 上传策略 | `target_temp` 卡 → 目标 `.temp` 流式策略 | 当前只有 `stage`/`direct`；需评估目标端权限、校验与中断恢复复杂度 |
