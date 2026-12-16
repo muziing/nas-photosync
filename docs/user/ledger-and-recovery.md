@@ -108,6 +108,8 @@ nasphotosync ledger import --from-nas
 ```
 
 扫描 NAS 照片目录，为现有文件生成 `adopted` 事件。适合首次接管已有照片库。
+该命令依赖远端 shell，`backend: webdav` 会在入口直接拒绝并返回非零退出码；
+需要改用 `backend: local`（系统挂载）或 `sftp` 执行。
 
 ### 重建本地缓存
 
@@ -134,13 +136,15 @@ nasphotosync audit --hash
 nasphotosync audit --hash --adopt
 ```
 
-在 NAS 上计算全部照片的 SHA-256，检查：
+校验全部远端照片的 SHA-256（`local`/SFTP 在目标端计算，WebDAV 流式下载到
+客户端计算），检查：
 
 - 缺失：账本有、NAS 上没有；
 - 内容变化：同名文件内容与账本不一致；
 - 未登记：NAS 上有、账本没有。
 
-`--adopt` 会把未登记文件纳入账本。
+`--adopt` 会把未登记文件纳入账本，但依赖远端 shell；WebDAV 后端不支持，需改用
+`local` 或 `sftp`。
 
 ### 核验卡片是否已备份（`verify-card`）
 
@@ -174,7 +178,7 @@ Ubuntu / Debian 等 systemd 系统可以安装两个 timer：
 | timer | 时间 | 作用 |
 |---|---|---|
 | `nas-photosync-reconcile.timer` | 每天 03:00 | 扫描 NAS 目录，更新 `present` |
-| `nas-photosync-audit.timer` | 每周一 04:00 | 在 NAS 上计算全量 SHA-256 |
+| `nas-photosync-audit.timer` | 每周一 04:00 | 计算全量 SHA-256（WebDAV 为流式下载计算） |
 
 安装（推荐 PyPI 安装用户使用 `system` 命令；源码目录也可使用
 `sudo scripts/install-timers.sh`）：
@@ -249,7 +253,8 @@ nasphotosync ledger import --from-nas
 
 这会为现存照片生成 `adopted` 事件。已经被删除的照片没有文件可扫描，其历史
 记录无法恢复；如果 SD 卡里还保留这些照片，下一次同步会把它们当作新照片重新
-上传。这是账本方案唯一的硬边界。
+上传。这是账本方案唯一的硬边界。`backend: webdav` 不支持该命令，需改用
+`local` 挂载或 `sftp` 完成导入。
 
 因此：
 

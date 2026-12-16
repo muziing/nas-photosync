@@ -3,7 +3,7 @@
 > 文档类型：排障指南
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-15
+> 最后更新：2026-12-16
 
 **简体中文** | [English](en/troubleshooting.md)
 
@@ -201,6 +201,8 @@ chmod 600 ~/.ssh/authorized_keys
 | TLS 证书/主机名校验失败 | 用 `ca_file` 信任导出的 PEM；证书 SAN 只有主机名而 URL 用 IP 时同时设置 `tls_server_name`（例如 `nas-host`） |
 | HTTP 401 | 检查用户名、密码文件与 `auth`（默认 `auto` 会按 401 挑战选择 Basic/Digest） |
 | HTTP 403 | 检查 NAS 账号对 WebDAV 暴露目录的读写权限 |
+| HTTP 405 / 501，或上传时 `MOVE` 不可用 | 服务端可能不支持所需 WebDAV 方法；上传会安全失败，确认服务端支持 `MKCOL`、`PUT`、`MOVE` 与 `Overwrite: F` |
+| HTTP 413 / 507 | 文件超过服务端上传限制或 NAS 空间不足；检查服务端限制/可用空间，或改用 `local` / `sftp` |
 | 请求被重定向或 URL 404 | 检查 `destination.webdav.url` 是否包含正确的协议、端口和路径前缀 |
 | 局域网访问误走代理 | 保持 `use_env_proxy: false`（默认），除非确实需要代理 |
 | `audit --hash --adopt` / `ledger import --from-nas` 被拒绝 | WebDAV 不支持远端 shell；改用 `backend: local` 或 `sftp` |
@@ -225,8 +227,9 @@ chmod 600 ~/.ssh/authorized_keys
 
 - 校验失败的文件不会改名，也不会写账本，可以直接重新同步；
 - 先检查 NAS 空间、磁盘健康、网络稳定性和 `transfer.verify.mode`；
-- 如果只有 `hash` 模式失败而 `size` 正常，可能是 NAS 缺少 `sha256sum`
-  或哈希超时，可临时改为 `size` 并查看日志。
+- 如果使用 SFTP 且只有 `hash` 模式失败而 `size` 正常，可能是 NAS 缺少
+  `sha256sum` 或哈希超时，可临时改为 `size` 并查看日志；如果使用 WebDAV，
+  检查网络稳定性与下载超时，必要时调低校验并发负载或临时改用 `size`。
 
 如果日志出现“上传超时（N 秒）”：
 
@@ -247,7 +250,7 @@ chmod 600 ~/.ssh/authorized_keys
 
 如果提示“无法写入 NAS 目标目录”：
 
-- 检查 `destination.photos_root` 是否存在、SSH 用户是否有写权限；
+- 检查 `destination.photos_root` 是否存在、SFTP/WebDAV 使用的 NAS 账号是否有写权限；
 - 目标目录不存在时，程序会检查其父目录是否可写，并由上传阶段创建；
 - 这是同步失败，udev 模式也会返回非零退出码，不会按普通 U 盘良性跳过。
 
@@ -303,7 +306,7 @@ nasphotosync audit --hash
 |---|---|
 | `not_uploaded` | 运行 `nasphotosync sync` 上传新文件 |
 | `forgotten` | 运行 `nasphotosync sync`；必要时先 `restore` |
-| `missing_on_nas` | NAS 文件被删除或改名；`restore` 后重新同步，或 `audit --adopt` 修复位置 |
+| `missing_on_nas` | NAS 文件被删除或改名；`restore` 后重新同步，或使用 `local`/`sftp` 时用 `audit --adopt` 修复位置（WebDAV 不支持 `--adopt`） |
 | `remote_size_mismatch` | NAS 文件可能截断/被替换；运行 `nasphotosync audit --hash` 检查 |
 | `out_of_scope` | 文件在 `DCIM` 外（如 Sony `PRIVATE/M4ROOT`），本工具不会自动同步；先手工复制或移入同步范围 |
 | `ignored` | 默认放行；如需严格检查，加 `--strict-ignored`，或 `restore` 该文件 |
@@ -312,7 +315,7 @@ nasphotosync audit --hash
 | `presence_unknown` | `--offline` 缺少本地存在性信息；联网运行 `verify-card` 或先 `reconcile` |
 | `empty` | 0 字节媒体文件；检查源文件是否损坏 |
 | `unknown` | 查看问题详情或日志后重新核验 |
-| `incomplete` + `nas_unreachable` | 检查网络、`known_hosts`；或先运行 `status` |
+| `incomplete` + `nas_unreachable` | 检查网络；SFTP 检查 `known_hosts`，WebDAV 检查 URL、证书/密码与 extra；或先运行 `status` |
 | `incomplete` + `ledger_incomplete` | 账本段不完整或本地镜像异常；先运行 `ledger pull --force`/`status` |
 
 只有 `SAFE TO FORMAT` 且退出码为 0 才格式化卡片。`verify-card` 本身不会

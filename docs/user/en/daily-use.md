@@ -76,7 +76,7 @@ operations handle them recursively.
 `--dry-run` prints a per-item `source -> target` preview without hashing,
 uploading or writing the manifest. It still loads the configuration, pulls the
 NAS ledger and checks that the target directory is writable, so dry-run also
-fails when the NAS is unreachable or the host key is missing.
+fails when the NAS is unreachable or, with SFTP, when the host key is missing.
 
 ---
 
@@ -216,8 +216,10 @@ transfer:
     mode: hash
 ```
 
-`hash` runs SHA-256 on every file on the NAS and adds noticeable I/O for large
-videos. `sample` compares size for all files and hashes a deterministic
+`hash` verifies SHA-256 of every remote file: `local` and SFTP compute it on the
+target side, which adds noticeable NAS I/O for large videos; WebDAV has no
+server-side hash and streams the file to the client, adding download traffic and
+time. `sample` compares size for all files and hashes a deterministic
 percentage, which is a middle ground. See section 6 (`transfer`) of
 [`configuration.md`](configuration.md) for all values.
 
@@ -320,8 +322,8 @@ it.
 
 Common failures:
 
-- the NAS is unreachable or SSH authentication fails;
-- the host key is missing from `known_hosts`;
+- the NAS is unreachable, or SSH/WebDAV authentication or TLS verification fails;
+- the SFTP host key is missing from `known_hosts`;
 - an upload is interrupted;
 - the local cache runs out of space.
 

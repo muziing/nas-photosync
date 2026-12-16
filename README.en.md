@@ -67,6 +67,10 @@ any specific card reader model: built-in SD slots and any USB card reader work.
   serialized with insert-triggered syncs through a local lock
 - **PyPI install and system integration**: install with `uv tool` / `pipx`;
   `nasphotosync system` installs udev/systemd units without a repo checkout
+- **Native WebDAV backend (optional extra)**: when a NAS only exposes WebDAV,
+  upload photos and sync the ledger directly over HTTP/HTTPS with self-signed
+  certificate verification, streaming large files, and no-overwrite conflict
+  handling; enable it by installing `nas-photosync[webdav]`
 - **Bilingual interface**: CLI help, status output, desktop notifications and
   install scripts support English and Simplified Chinese, selected from the
   system language; logs stay in English for cross-language troubleshooting
@@ -82,16 +86,19 @@ any specific card reader model: built-in SD slots and any USB card reader work.
 | Windows desktop | Local `watch`, single run | Python, uv, OpenSSH Client | [`docs/user/en/install-windows.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/install-windows.md) |
 | Docker on a NAS + USB | In-container `watch --loop` | Docker, NAS USB automount | [`docs/user/en/install-nas-docker.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/install-nas-docker.md) |
 | NAS host or mounted share | `backend: local` | Writable photo and ledger directories | [`docs/user/en/configuration.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/configuration.md) |
+| NAS only exposes WebDAV, without SSH | `backend: webdav` (optional extra) | Install `nas-photosync[webdav]` and configure the WebDAV URL and password file | Section 4.3 of [`docs/user/en/configuration.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/configuration.md) |
 
 SSH/SFTP setups require a prepared NAS and SSH first; `backend: local` only needs
-writable directories:
+writable directories; `backend: webdav` only needs the optional extra and the
+configuration from section 4.3:
 [`docs/user/en/install-nas.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/install-nas.md).
 
 ---
 
 ## Quick start
 
-Install from PyPI (recommended):
+Install from PyPI (recommended; use `'nas-photosync[webdav]'` for the WebDAV
+backend):
 
 ```bash
 uv tool install nas-photosync
@@ -106,14 +113,15 @@ nasphotosync watch
 
 Requires Python 3.12 or newer, [uv](https://docs.astral.sh/uv/) or
 [pipx](https://pipx.pypa.io/), and OpenSSH Client (`ssh`, `sftp`, `ssh-keygen`;
-only needed for `backend: sftp`).
+only needed for `backend: sftp`). The `backend: webdav` backend requires the
+optional `httpx` dependency (`nas-photosync[webdav]`).
 
 Run from source (developers):
 
 ```bash
 git clone https://github.com/muziing/nas-photosync.git
 cd nas-photosync
-uv sync
+uv sync                    # for WebDAV: uv sync --extra webdav
 uv run nasphotosync config init
 uv run nasphotosync doctor
 uv run nasphotosync watch
@@ -126,7 +134,7 @@ directories:
 config_version: 2
 
 destination:
-  backend: sftp                     # sftp | local
+  backend: sftp                     # sftp | local | webdav
   photos_root: "/volume1/Photos"
   ledger_root: "/volume1/.nas-photosync/ledger"
   sftp:
@@ -191,6 +199,7 @@ developer documentation.
 | Windows: `watch`, built-in/USB card reader | ✅ Verified on real hardware (2026-12-11; Python 3.12/3.13/3.14 added 2026-12-15) |
 | Windows: balloon fallback when Toast is unavailable | ✅ Verified on real hardware |
 | NAS Docker (fnOS) | ✅ Verified on real hardware (2026-12-14) |
+| Native WebDAV backend (fnOS) | ✅ Verified on real hardware (2026-12-16; a few conditional gaps are documented in the test plan) |
 | PyPI release | ✅ 0.5.2 published (2026-12-16) |
 | Real RAW-only cards | ⏳ Pending real-hardware verification (mixed JPG+NEF passed) |
 | HEIF-only / video-only cards | ⏳ Pending real-hardware verification (synthetic samples passed) |
@@ -217,7 +226,10 @@ not imply future support:
 - **No graphical interface**: used through the command line, systemd and
   desktop notifications;
 - **Install via PyPI**: `uv tool install nas-photosync` or
-  `pipx install nas-photosync`; a source checkout is only needed for development.
+  `pipx install nas-photosync`; a source checkout is only needed for development;
+- **WebDAV is an optional extra**: install `nas-photosync[webdav]`; it has no
+  remote shell, so `audit --hash --adopt` and `ledger import --from-nas` are not
+  supported.
 
 ---
 

@@ -4,7 +4,7 @@
 > 状态：当前 `watch` 设计；相机卡识别细节以
 > [`card-detection-design.md`](card-detection-design.md) 为准。
 > Windows 已于 2026-12-11 完成当前版本实机回归（见 14.2.1）。
-> 最后更新：2026-12-15
+> 最后更新：2026-12-16
 > 适用平台：普通 Linux 桌面、Windows 10/11
 >
 > 本文只描述 `watch` 的生命周期、CLI、锁、卸载和平台差异。DCF/EXIF 识别
@@ -46,7 +46,8 @@ nasphotosync watch
 
 - Linux 与 Windows 同版交付；
 - Linux 普通用户无需 root，不依赖 udev / systemd；
-- Windows 普通用户无需安装系统服务，只依赖系统 OpenSSH Client；
+- Windows 普通用户无需安装系统服务；SFTP 后端依赖系统 OpenSSH Client，
+  `local` 不需要，`webdav` 需要可选 `[webdav]` extra 与外部 HTTP 依赖；
 - 复用现有扫描、哈希、缓存、上传、账本与数据库逻辑；
 - 不破坏既有 udev / systemd / 手动 `sync` 行为。
 
@@ -60,7 +61,8 @@ nasphotosync watch
 - PTP/MTP 相机协议，仅支持以磁盘形式挂载的读卡器；
 - NAS → 本地反向同步；
 - 修改 NAS 端账本格式；
-- 密码认证，或关闭 SSH 主机密钥校验；
+- SSH 密码认证，或关闭 SSH 主机密钥校验（WebDAV 使用 `password_file`，
+  不属于 SSH 认证）；
 - 引入 `psutil`、`pyudev`、`paramiko` 等新运行时依赖。
 
 默认 `watch` 是单次模式：等待 → 识别 → 同步 → 退出，不会继续等待下一张卡；
@@ -144,7 +146,7 @@ source:
 |---|---|
 | 0 | 同步完成；包括没有新照片、空卡 |
 | 1 | 检测到卡但同步失败 |
-| 2 | 参数、配置或 OpenSSH 环境错误 |
+| 2 | 参数、配置或环境错误（如缺少 OpenSSH 命令、缺少 WebDAV extra 或 WebDAV 离线配置非法） |
 | 3 | `--timeout` 到期仍未检测到有效卡 |
 | 130 | 用户 Ctrl+C 中断 |
 
@@ -160,7 +162,7 @@ source:
   │
   ├─ 校验 watch 配置
   ├─ 应用 --no-eject 覆盖
-  ├─ 启动预检（local 跳过；sftp 检查 OpenSSH/私钥/known_hosts）
+  ├─ 启动预检（local 跳过；sftp 检查 OpenSSH/私钥/known_hosts；webdav 检查 extra/离线配置）
   │
   ▼
 扫描候选卷 ──发现有效卡──┐
@@ -271,6 +273,7 @@ source:
 | `src/nas_photosync/app/config.py` | `watch` 配置默认值、校验与临时覆盖 |
 | `src/nas_photosync/platforms/locking.py` | 跨平台操作锁 |
 | `src/nas_photosync/target/sftp.py` | SSH/SFTP 命令构造、主机密钥检查、平台差异 |
+| `src/nas_photosync/target/webdav.py` | WebDAV 配置校验、协议客户端与后端（延迟加载 httpx） |
 | `src/nas_photosync/target/contracts.py` | 目标后端契约、能力声明与异常 |
 | `src/nas_photosync/target/uploader.py` | 批量上传、Windows 单文件回退、远端 `mv` 超时处理 |
 | `src/nas_photosync/platforms/feedback.py` | 成功/失败提示音与桌面通知，桌面音频优先、蜂鸣器回退 |
@@ -514,9 +517,11 @@ Windows 需要：
 
 - Python 3.12+（PyPI/wheel 安装，或源码开发时另需 uv）；
 - 系统 OpenSSH Client：`ssh`、`sftp`、`ssh-keygen`（仅 `backend: sftp` 需要）；
-- SSH 私钥，默认 `C:\Users\<用户>\.ssh\id_ed25519`；
-- `known_hosts`，默认 `C:\Users\<用户>\.ssh\known_hosts`；
-- 可达的 NAS，且 NAS 已加入本机公钥。
+- SSH 私钥，默认 `C:\Users\<用户>\.ssh\id_ed25519`（仅 `backend: sftp` 需要）；
+- `known_hosts`，默认 `C:\Users\<用户>\.ssh\known_hosts`（仅 `backend: sftp` 需要）；
+- 使用 `backend: webdav` 时需可选依赖 `nas-photosync[webdav]`（`httpx`）、
+  `destination.webdav` 合法离线配置与 WebDAV 密码文件，不需要 OpenSSH；
+- 可达的 NAS，且 NAS 已加入本机公钥（SFTP）或已配置 WebDAV 账号（WebDAV）。
 
 缺少 OpenSSH 命令时 `watch` 启动即退出 2，并提示安装方向；私钥或
 `known_hosts` 缺失时只告警，真正同步时失败并退出 1。
@@ -526,7 +531,8 @@ Windows 需要：
 - 始终使用 `StrictHostKeyChecking=yes`；
 - 始终使用 `BatchMode=yes`，不交互式询问密码；
 - 不使用 `StrictHostKeyChecking=no`；
-- 不引入密码认证；
+- 不引入 SSH 密码认证（WebDAV 使用单独权限受限的 `password_file`，不属于
+  SSH 登录）；
 - 远程路径始终使用 POSIX 风格；
 - 本地路径在 sftp 批处理中使用 `Path.as_posix()`。
 

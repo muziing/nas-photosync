@@ -13,7 +13,7 @@
 
 - Python 3.12+（本地开发推荐 3.14）
 - [uv](https://docs.astral.sh/uv/)
-- OpenSSH Client（`ssh`、`sftp`、`ssh-keygen`）
+- OpenSSH Client（`ssh`、`sftp`、`ssh-keygen`；仅 `backend: sftp` / SFTP 相关测试需要）
 - Linux 开发 udev 功能时需要 systemd；只开发 `watch` 模式不需要 root
 - Windows 开发 `watch` 模式需要系统 OpenSSH Client
 
@@ -84,7 +84,7 @@ src/nas_photosync/
 ├── ledger/      NAS 账本客户端
 ├── media/       EXIF、扫描、哈希、时区、重命名
 ├── platforms/   操作系统差异
-├── target/      目标端后端（local/SFTP）与上传引擎
+├── target/      目标端后端（local/SFTP/WebDAV）与上传引擎
 ├── storage/     本地 SQLite、账本缓存、卡片清单
 └── sync/        同步流水线与各阶段
 ```
@@ -95,7 +95,8 @@ src/nas_photosync/
 - `sync/` 不导入 `app/`；
 - `cli/` 只依赖 `app/` 和 `core/`；
 - `media/` 不导入 `source/`；
-- `target/`、`ledger/` 不导入 `media/`；
+- `target/`、`ledger/` 不导入 `media/`；WebDAV 可选依赖 `httpx` 延迟加载，
+  测试使用内存 fake 服务端，不访问真实 NAS；
 - 平台差异放在 `platforms/`，不要在业务层直接判断 `sys.platform`；
 - `tests/test_architecture.py` 会检查依赖方向和循环依赖；包结构完整清单见
   [`docs/dev/architecture.md`](docs/dev/architecture.md)。

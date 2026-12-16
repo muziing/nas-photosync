@@ -2,7 +2,7 @@
 
 > 文档类型：项目定位 / 范围说明
 > 状态：当前
-> 最后更新：2026-12-15
+> 最后更新：2026-12-16
 > 读者：维护者、贡献者、评估是否使用本项目的用户
 >
 > 相关文档：
@@ -35,7 +35,7 @@
 - 在 NAS 相册里删掉废片后，下次插卡为什么不会又传回来？
 - 本地 SQLite 损坏、删除或换一台电脑后，如何知道哪些内容已经处理过？
 - 多台电脑都往同一个 NAS 同步时，如何共享「已处理」状态？
-- NAS 上不想安装 Python、Docker、agent，只有 SSH 或一个挂载目录，能否工作？
+- NAS 上不想安装 Python、Docker、agent，只有 SSH、WebDAV 或一个挂载目录，能否工作？
 - 相机卡在同步过程中被拔出、文件变化或目标文件重名时，如何不丢数据、不覆盖？
 
 NAS PhotoSync 用「内容哈希 + NAS 只追加账本」回答这些问题。
@@ -46,7 +46,7 @@ NAS PhotoSync 用「内容哈希 + NAS 只追加账本」回答这些问题。
 
 ### 3.1 目标用户
 
-- 有 NAS（SSH，或 SMB/WebDAV/NFS 挂载）的摄影爱好者、半专业用户；
+- 有 NAS（SSH、原生 WebDAV，或 SMB/WebDAV/NFS 挂载）的摄影爱好者、半专业用户；
 - 使用 Linux 无头服务器、Linux 桌面或 Windows 桌面；
 - 接受 CLI/YAML，不需要图形界面；
 - 在意「不重复上传、删片不重传、换机不丢状态」，而不只是「把卡拷空」；
@@ -72,8 +72,8 @@ NAS PhotoSync 用「内容哈希 + NAS 只追加账本」回答这些问题。
 4. **删片不重传**：NAS 上的文件被删除后，账本仍保留「已处理」事实；需要重传必须
    显式执行 `restore`。
 5. **多机共享**：每台机器只写自己的 `ledger/<host_id>/`，读取时合并所有主机目录。
-6. **NAS 零 agent**：NAS 只需要 SSH 或一个可写挂载目录，不要求安装 Python、Docker
-   或本项目的服务。
+6. **NAS 零 agent**：NAS 只需要 SSH、可访问的 WebDAV 服务或一个可写挂载目录，
+   不要求安装 Python、Docker 或本项目的服务。
 7. **源卡只读**：不删除、不改名、不写入、不格式化相机卡。
 8. **失败不记账本**：上传/校验失败时不得追加 `uploaded` 事件，避免「账本说有、
    NAS 上没有」。
@@ -101,7 +101,7 @@ NAS PhotoSync 用「内容哈希 + NAS 只追加账本」回答这些问题。
 | 视频 | `DCIM` 内 MP4/MOV/M4V/MTS/M2TS；不做专业电影格式 |
 | 哈希与去重 | SHA-256；快速跳过；`--full-hash` |
 | NAS 账本 | 只追加段、outbox、`adopt/reconcile/audit/restore/ignore/rebuild` |
-| 上传 | SSH/SFTP 与本地目录（`backend: local`）；原子写入、上传后校验 |
+| 上传 | SSH/SFTP、本地目录（`backend: local`）与原生 WebDAV（`backend: webdav`，可选 `[webdav]` extra）；原子写入、上传后校验 |
 | 目录组织 | 平铺与按月份目录（已实现） |
 | 反馈 | 桌面通知、声音、蜂鸣器回退；`hooks.commands` 外部命令钩子支持无头推送与同步后集成 |
 | 卸载 | Linux 自动卸载；Windows 手动弹出 |
@@ -142,7 +142,7 @@ NAS PhotoSync 用「内容哈希 + NAS 只追加账本」回答这些问题。
 | 边界 | 决策 | 状态 |
 |---|---|---|
 | 源设备 | 相机卡（DCIM/DCF），拒绝普通 U 盘 | 已确认 |
-| 目的地 | 单个 NAS 根目录；SSH 或本地挂载 | 已确认 |
+| 目的地 | 单个 NAS 根目录；SSH、原生 WebDAV 或本地挂载 | 已确认 |
 | 状态真相 | NAS 账本；本地缓存可重建 | 已确认 |
 | 卡写操作 | 只读，不删/不改/不格式化 | 已确认 |
 | UI | CLI + systemd/udev + 通知 | 已确认 |

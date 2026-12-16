@@ -3,7 +3,7 @@
 > 文档类型：配置字段参考
 > 状态：当前（v2）
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-15
+> 最后更新：2026-12-16
 
 **简体中文** | [English](en/configuration.md)
 
@@ -179,6 +179,26 @@ pip install 'nas-photosync[webdav]'
 `--help`、`config init` 与 `doctor --offline`；缺失 extra 时 WebDAV 命令会给出
 安装提示并退出。
 
+最小配置示例（也可用 `config init --profile client-webdav` 生成）：
+
+```yaml
+destination:
+  backend: webdav
+  photos_root: "/Photos"
+  ledger_root: "/.nas-photosync/ledger"
+  webdav:
+    url: "https://192.168.1.10:5006"
+    username: "your-nas-user"
+    password_file: "~/.config/nas-photosync/webdav.pass"
+    verify_tls: true
+    ca_file: ""
+    tls_server_name: ""
+    allow_insecure_http: false
+    auth: "auto"
+    case_sensitive: true
+    use_env_proxy: false
+```
+
 | 字段 | 默认值 | 说明 |
 |---|---|---|
 | `destination.webdav.url` | `""` | WebDAV 根地址，必须是 `https://`；可带路径前缀；`http://` 需显式开启 `allow_insecure_http` |
@@ -186,7 +206,7 @@ pip install 'nas-photosync[webdav]'
 | `destination.webdav.password_file` | `""` | 密码文件路径；只保存单行密码，POSIX 下必须 `chmod 600` |
 | `destination.webdav.verify_tls` | `true` | 校验服务端 TLS 证书与主机名；关闭会产生告警，不推荐 |
 | `destination.webdav.ca_file` | `""` | 可选：自签证书或私有 CA 的 PEM 文件路径 |
-| `destination.webdav.tls_server_name` | `""` | 可选：证书 SAN 与访问地址不一致时指定校验与 SNI 主机名 |
+| `destination.webdav.tls_server_name` | `""` | 可选：证书 SAN 与访问地址不一致时指定校验与 SNI 主机名；仅 `verify_tls: true` 时允许设置 |
 | `destination.webdav.allow_insecure_http` | `false` | 是否显式允许明文 HTTP |
 | `destination.webdav.auth` | `auto` | `auto` / `basic` / `digest`；`auto` 根据 401 挑战协商并缓存 |
 | `destination.webdav.case_sensitive` | `true` | 目标路径是否大小写敏感 |
@@ -194,8 +214,18 @@ pip install 'nas-photosync[webdav]'
 
 安全配置要点：
 
-- 密码只放在 `password_file`，不要写进 YAML、命令行或日志。POSIX 下文件权限
-  包含 group/other 位会直接报错，请执行 `chmod 600`；Windows 跳过权限位检查。
+- 密码只放在 `password_file`，不要写进 YAML、命令行或日志。文件内容为单行
+  密码，POSIX 下权限包含 group/other 位会直接报错，请执行 `chmod 600`；
+  Windows 跳过权限位检查，只需创建单行密码文件。POSIX 下可这样生成：
+
+  ```bash
+  mkdir -p ~/.config/nas-photosync
+  read -rsp 'WebDAV password: ' WEBDAV_PASSWORD; echo
+  (umask 077; printf '%s\n' "$WEBDAV_PASSWORD" \
+    > ~/.config/nas-photosync/webdav.pass)
+  unset WEBDAV_PASSWORD
+  chmod 600 ~/.config/nas-photosync/webdav.pass
+  ```
 - 推荐保持 `verify_tls: true`。自签证书可导出 PEM 填到 `ca_file`。如果证书
   SAN 只包含 NAS 主机名（例如 `nas-host`），而 `url` 使用 IP（例如
   `https://192.168.1.10:5006`），同时设置 `tls_server_name: "nas-host"`：
@@ -223,6 +253,8 @@ pip install 'nas-photosync[webdav]'
 - 原子不覆盖依赖服务端 `MOVE Overwrite: F`（放置前还会先检查目标是否存在）；
   服务端不支持 MOVE 时上传会安全失败，不会回退为覆盖写。当前为单连接顺序
   上传，不承诺并行吞吐。
+- 单文件上传沿用 `transfer.timeout.*`；元数据查询与流式下载使用客户端内置的
+  连接/读空闲超时，不限制持续有数据进展的长传输。
 
 ### 4.4 预留后端
 
@@ -307,11 +339,13 @@ pip install 'nas-photosync[webdav]'
 - `strategy: direct`：在卡上计算哈希后直接上传；
 - `strategy: auto`：当前等同于 `stage`；单个候选文件超过本地缓存有效上限时，
   本次运行会自动切换为直传；
-- `verify.mode: hash` 需要目标端支持 SHA-256；本地/SFTP 支持；
+- 所有目标后端都支持 `verify.mode: hash` 与 `sample`：`local` 与 SFTP 在目标端
+  计算 SHA-256，WebDAV 通过流式下载到客户端计算（会产生额外下载流量与耗时）；
 - `verify.mode: size` 只能发现截断或空文件；
 - `require_atomic_rename: true` 时，目标端不支持原子不覆盖会拒绝运行并返回
   `target_unsupported`，避免退化为可能覆盖的安全语义；设为 `false` 时允许
-  降级继续上传，并在日志中记录告警（现有 `local` / `sftp` 后端均支持）。
+  降级继续上传，并在日志中记录告警（现有 `local`、`sftp`、`webdav` 后端
+  均支持）。
 
 校验方式：
 
@@ -319,7 +353,7 @@ pip install 'nas-photosync[webdav]'
 |---|---|---|
 | `off` | 只看传输命令退出码 | 最低 |
 | `size` | 比较目标文件大小（默认） | 低 |
-| `hash` | 在目标端计算 SHA-256 | 最高 |
+| `hash` | 校验远端文件 SHA-256：`local`/SFTP 在目标端计算，WebDAV 流式下载到客户端计算 | 最高 |
 | `sample` | 全部比大小，按比例哈希 | 中 |
 
 ---

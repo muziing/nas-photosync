@@ -3,7 +3,7 @@
 > Document type: User documentation entry
 > Status: Current
 > Audience: Users syncing camera photos to a NAS with NAS PhotoSync
-> Last updated: 2026-12-15
+> Last updated: 2026-12-16
 
 [简体中文](../README.md) | **English**
 
@@ -100,8 +100,12 @@ pipx install nas-photosync
 ```
 
 Requires Python 3.12 or newer, and [uv](https://docs.astral.sh/uv/) or
-[pipx](https://pipx.pypa.io/); Linux udev/systemd needs systemd; Windows `watch`
-needs the system OpenSSH Client. Follow your platform guide for the exact
+[pipx](https://pipx.pypa.io/); Linux udev/systemd needs systemd; the SFTP
+backend needs the system OpenSSH Client. With `backend: webdav`, install the
+optional `nas-photosync[webdav]` extra (for example
+`uv tool install 'nas-photosync[webdav]'`) and prepare the WebDAV user name,
+single-line password file, and certificate settings; see section 4.3 of
+[`configuration.md`](configuration.md). Follow your platform guide for the exact
 preparation steps.
 
 ### Generate configuration and run preflight
@@ -120,7 +124,8 @@ Choose the template you need (an existing file is only overwritten with
 for the first configuration. Usually you only need to fill in:
 
 - the NAS address or local mount path;
-- username and SSH private key (for `backend: sftp`);
+- username and SSH private key (for `backend: sftp`), or WebDAV URL, user name,
+  password file, and certificate settings (for `backend: webdav`);
 - the photo directory and ledger directory.
 
 ### Check safely before the first real sync
@@ -167,8 +172,9 @@ sudo "$(command -v nasphotosync)" system uninstall-udev
 sudo "$(command -v nasphotosync)" system uninstall-timers
 ```
 
-Source checkouts upgrade with `git pull` + `uv sync`; container image upgrades
-follow [`install-nas-docker.md`](install-nas-docker.md) by changing the image tag.
+Source checkouts upgrade with `git pull` + `uv sync` (use `uv sync --extra webdav`
+for WebDAV); container image upgrades follow
+[`install-nas-docker.md`](install-nas-docker.md) by changing the image tag.
 
 ---
 
@@ -219,6 +225,9 @@ imply future support:
   are not connected directly;
 - **Windows supports `watch` only**: no auto-trigger, no auto-eject, no start on
   boot;
+- **Native WebDAV is an optional extra**: no server-side hash, fsync, or remote
+  shell; `audit --hash --adopt` and `ledger import --from-nas` are unsupported,
+  so use `local` or `sftp` for those commands;
 - **No graphical interface**: used through terminal commands, systemd services,
   and desktop notifications;
 - **macOS is untested / not promised**: only Linux and Windows are supported;
@@ -238,6 +247,7 @@ imply future support:
 | Card reader | Device that connects an SD card to a computer or NAS; built-in card slots count |
 | Terminal / command line | A text window where commands are typed; commands in the guides can be copied and pasted |
 | SSH | A way to log in to another computer (your NAS) over the network; `backend: local` does not need it |
+| WebDAV | An HTTP/HTTPS file access protocol; when the NAS only exposes WebDAV, use the native `backend: webdav` (requires the optional extra) |
 | Ledger | Append-only record on the NAS of "which photo content has been processed"; the source of truth for deduplication |
 | Local cache | Temporary database and card manifest on your computer; rebuildable and not the source of truth |
 | Fast skip | Skips uploaded photos using the local manifest and ledger metadata to avoid re-reading the card |
@@ -262,7 +272,9 @@ imply future support:
 
 1. **First time**: for SSH/SFTP read [`install-nas.md`](install-nas.md), then
    open your platform guide from the table above; Docker or `backend: local`
-   users can go straight to their guide;
+   users can go straight to their guide; for `backend: webdav`, install the extra
+   and configure it as described in section 4.3 of
+   [`configuration.md`](configuration.md);
 2. **Already installed**: go straight to [`daily-use.md`](daily-use.md) and
    [`configuration.md`](configuration.md);
 3. **Verify a card before formatting**: see `verify-card` in

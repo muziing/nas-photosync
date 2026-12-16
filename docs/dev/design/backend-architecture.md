@@ -38,7 +38,7 @@ core
   ↑
 platforms → core
 storage   → core
-target    → core                   # local/sftp 各自实现文件原语
+target    → core                   # local/sftp/webdav 各自实现文件原语
 media     → core
 source    → media
 ledger    → core, target, storage
@@ -177,11 +177,11 @@ config.destination.backend
 
 | 部署形态 | 触发 | 目标后端 | 说明 |
 |---|---|---|---|
-| Linux 桌面 | udev 或手动 `watch` | `sftp` 或 `local` | 卡由桌面自动挂载 |
-| Linux 无头 | udev + 系统级挂载 | `sftp` 或 `local` | 见 `install-linux-headless.md` |
-| Windows 桌面 | 手动 `watch` | `sftp`（或本地目录 `local`） | 不自动卸载、不开机自启 |
+| Linux 桌面 | udev 或手动 `watch` | `sftp`、`local` 或 `webdav` | 卡由桌面自动挂载；WebDAV 需安装 `[webdav]` extra |
+| Linux 无头 | udev + 系统级挂载 | `sftp`、`local` 或 `webdav` | 见 `install-linux-headless.md`；WebDAV 需安装 `[webdav]` extra |
+| Windows 桌面 | 手动 `watch` | `sftp`、`local` 或 `webdav` | 不自动卸载、不开机自启；WebDAV 需安装 `[webdav]` extra |
 | NAS 本机 | 手动或 systemd timer | `local` | 卡由 NAS 挂载 |
-| NAS 容器 | `watch --loop` | `local` | bind mount + 只读卡目录，不使用 privileged |
+| NAS 容器 | `watch --loop` | `local`（默认镜像；不内置 WebDAV extra） | bind mount + 只读卡目录，不使用 privileged |
 
 容器部署的镜像结构、挂载契约、权限模型、卡片标识与分发方式见
 [`docker-deployment-design.md`](docker-deployment-design.md)；用户步骤见
@@ -203,6 +203,9 @@ config.destination.backend
 - `tests/target/test_remote_ssh.py`：SSHConfig / SSHBackend 命令构造；
 - `tests/target/test_webdav.py`、`test_webdav_protocol.py`：WebDAV 配置、认证、
   TLS、路径编码、PROPFIND、哈希、上传引擎集成与错误映射；
+- `tests/target/webdav_fake.py`：仅标准库的内存 fake WebDAV 服务端，不访问真实
+  NAS；`tests/integration/test_webdav_packaging.py` 覆盖可选依赖与 wheel 契约，
+  `tests/integration/test_webdav_probe.py` 覆盖实机探测脚本；
 - `tests/target/test_uploader*.py`：UploadEngine 校验、冲突、超时、安全与 journal；
 - `tests/integration/test_local_backend.py`：local 后端端到端、不调用 SSH；
 - `tests/integration/test_webdav_backend.py`：WebDAV 账本往返、CLI 审计拒绝、

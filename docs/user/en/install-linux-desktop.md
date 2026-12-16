@@ -3,7 +3,7 @@
 > Document type: Platform installation guide
 > Status: Current
 > Platforms: Linux desktop (systemd, udisks2)
-> Last updated: 2026-12-15
+> Last updated: 2026-12-16
 
 [简体中文](../install-linux-desktop.md) | **English**
 
@@ -17,8 +17,9 @@ This page covers the two ways to run NAS PhotoSync on a Linux desktop:
 Both can coexist: users who already installed the udev setup can still run
 `nasphotosync watch` manually.
 
-> Complete the NAS and SSH preparation first:
-> [`install-nas.md`](install-nas.md).
+> For SSH/SFTP, complete the NAS and SSH preparation first:
+> [`install-nas.md`](install-nas.md). For `backend: webdav`, see section 4.3 of
+> [`configuration.md`](configuration.md); SSH is not needed.
 
 ---
 
@@ -45,9 +46,9 @@ You need:
   recommended);
 - Python 3.12 or newer;
 - [uv](https://docs.astral.sh/uv/) or [pipx](https://pipx.pypa.io/);
-- OpenSSH Client (`ssh`, `sftp`, `ssh-keygen`);
+- OpenSSH Client (`ssh`, `sftp`, `ssh-keygen`; only needed for `backend: sftp`);
 - the key and `known_hosts` preparation from
-  [`install-nas.md`](install-nas.md) completed.
+  [`install-nas.md`](install-nas.md) completed (only needed for `backend: sftp`).
 
 Install from PyPI (recommended):
 
@@ -58,6 +59,9 @@ pipx install nas-photosync
 
 nasphotosync --version
 ```
+
+For `backend: webdav`, install `'nas-photosync[webdav]'` instead and configure it
+as described in section 4.3 of [`configuration.md`](configuration.md).
 
 If `nasphotosync: command not found` appears, add `~/.local/bin` to `PATH`;
 uv users can run `uv tool update-shell` and reopen the terminal.

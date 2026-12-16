@@ -68,8 +68,8 @@ nasphotosync watch
 长期混存，`reconcile`、`audit` 和恢复操作都会递归处理。
 
 `--dry-run` 会逐项打印 `source -> target` 预览，不计算哈希、不上传、不写清单。
-它仍会读取配置、拉取 NAS 账本并检查目标目录可写性，因此 NAS 不可达或缺少
-主机密钥时 dry-run 也会失败。
+它仍会读取配置、拉取 NAS 账本并检查目标目录可写性，因此 NAS 不可达，或
+使用 SFTP 时缺少主机密钥，dry-run 也会失败。
 
 ---
 
@@ -190,9 +190,11 @@ transfer:
     mode: hash
 ```
 
-`hash` 会在 NAS 上计算每个文件的 SHA-256，大视频会明显增加 NAS 的 I/O 和
-耗时。`sample` 对全部文件比较大小，再按比例做哈希，是两者之间的折中。
-详细取值见 [`configuration.md`](configuration.md) 第 6 节 `transfer`。
+`hash` 会校验每个远端文件的 SHA-256：`local` 与 SFTP 在目标端计算，大视频会
+明显增加 NAS 的 I/O 和耗时；WebDAV 无服务端哈希，会流式下载到客户端计算，
+增加下载流量与耗时。`sample` 对全部文件比较大小，再按比例做哈希，是两者
+之间的折中。详细取值见 [`configuration.md`](configuration.md) 第 6 节
+`transfer`。
 
 ---
 
@@ -284,8 +286,8 @@ nasphotosync watch --no-eject
 
 常见失败：
 
-- NAS 不可达或 SSH 认证失败；
-- `known_hosts` 缺少主机密钥；
+- NAS 不可达，或 SSH/WebDAV 认证、TLS 证书校验失败；
+- SFTP 的 `known_hosts` 缺少主机密钥；
 - 上传中断；
 - 本地缓存空间不足。
 

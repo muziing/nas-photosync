@@ -173,9 +173,10 @@ webdav = ["httpx>=0.29,<1"]
 - CI/发布阶段分别验证基础安装与 `nas-photosync[webdav]` 安装；
 - 默认 Docker 镜像保持基础安装，不自动增加镜像体积；
 - WebDAV 协议层、上传/账本语义与可选依赖错误路径已在 Phase 2–4 实现，本地
-  fake WebDAV 服务端测试覆盖；fnOS 实机验收按
+  fake WebDAV 服务端测试覆盖；fnOS 实机验收已于 2026-12-16 完成，结果与
+  少量条件性未覆盖项见
   [`../test-plans/fnos-webdav-test-plan.md`](../test-plans/fnos-webdav-test-plan.md)
-  执行。
+  第 5 节。
 
 ### 3.5 发布通道
 

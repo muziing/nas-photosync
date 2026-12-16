@@ -3,7 +3,7 @@
 > 文档类型：平台安装指南
 > 状态：当前
 > 适用平台：Windows 10 / 11 桌面
-> 最后更新：2026-12-15
+> 最后更新：2026-12-16
 
 **简体中文** | [English](en/install-windows.md)
 
@@ -14,7 +14,9 @@ Windows 上 NAS PhotoSync 只支持本地 `watch` 模式：
 - 不自动卸载或弹出 SD 卡；
 - 不支持 PTP/MTP，只支持以磁盘形式挂载的读卡器。
 
-> 先完成 NAS 与 SSH 准备：[`install-nas.md`](install-nas.md)。
+> 使用 SSH/SFTP 时先完成 NAS 与 SSH 准备：[`install-nas.md`](install-nas.md)；
+> 使用 `backend: webdav` 时见 [`configuration.md`](configuration.md) 第 4.3 节，
+> 不需要 SSH。
 
 ---
 
@@ -43,6 +45,8 @@ uv --version
 
 ### 1.3 OpenSSH Client
 
+（仅 `backend: sftp` 需要；只使用 `backend: webdav` 或 `local` 时可跳过本小节。）
+
 打开「设置 → 应用 → 可选功能 → 添加可选功能」，搜索并安装
 「OpenSSH Client」。确认三个命令都可用：
 
@@ -68,6 +72,9 @@ pipx install nas-photosync
 nasphotosync --version
 ```
 
+使用 `backend: webdav` 时请安装 `'nas-photosync[webdav]'`（`uv tool` 与
+`pipx` 同理），并按 [`configuration.md`](configuration.md) 第 4.3 节配置。
+
 如果提示找不到 `nasphotosync`，执行 `uv tool update-shell` 后重新打开终端，
 或把 `%USERPROFILE%\.local\bin` 加入 `PATH`。
 
@@ -82,7 +89,7 @@ uv run nasphotosync --version
 
 ---
 
-## 3. 准备 SSH 密钥与 known_hosts
+## 3. 准备 SSH 密钥与 known_hosts（仅 `backend: sftp` 需要）
 
 ### 3.1 生成密钥
 

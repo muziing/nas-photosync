@@ -3,7 +3,7 @@
 > Document type: Command reference
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-15
+> Last updated: 2026-12-16
 
 [简体中文](../commands.md) | **English**
 
@@ -229,8 +229,8 @@ It first pushes the local outbox and pulls the NAS ledger, then prints:
 - the number of segments;
 - the 10 most recent records.
 
-It requires the NAS to be reachable and the host key to be present in
-`known_hosts`.
+It requires the NAS to be reachable; with the SFTP backend, the host key must
+also be present in `known_hosts`.
 
 ### 5.1 Machine-readable output (`status --json`)
 
@@ -272,7 +272,7 @@ stdout contains exactly one JSON object:
   `name` may be `null`;
 - `detail`: error description, an empty string on success.
 
-When the host key is missing a JSON object is still printed: `status` is
+When the SFTP host key is missing a JSON object is still printed: `status` is
 `error`, `detail` explains why, and the exit code is 1; `counts`, `segments`
 and `recent` come from the local cache without contacting the NAS.
 
@@ -347,7 +347,7 @@ nasphotosync audit [--hash] [--adopt] [--media all|photos|videos] \
 | Option | Description |
 |---|---|
 | none | List ledger segments and their state |
-| `--hash` | Compute SHA-256 on the NAS, checking missing files, changed content and unregistered files |
+| `--hash` | Verify remote photo SHA-256 and check missing files, changed content, and unregistered files; backends with a remote shell compute it on the NAS, while WebDAV streams files to the client |
 | `--adopt` | Adopt unregistered files that pass the filters (usually with `--hash`) |
 | `--media` | `all` (default), `photos` or `videos`; `photos` includes JPG/RAW/HEIF |
 | `--since` | Only audit files modified on or after this date, for example `2026-12-01` |
@@ -414,7 +414,7 @@ Ignored content is never uploaded again.
 |---|---|
 | 0 | Sync finished, including no new photos, empty cards, and benign skips under udev |
 | 1 | Sync failed, or the lock is held |
-| 2 | `watch` argument / configuration / environment error (such as missing OpenSSH commands) |
+| 2 | `watch` argument / configuration / environment error (such as missing OpenSSH commands, missing WebDAV extra, or invalid WebDAV offline configuration) |
 | 3 | `watch --timeout` expired |
 | 130 | Interrupted by the user with Ctrl+C |
 
@@ -434,8 +434,8 @@ usually return:
 | Exit code | Meaning |
 |---|---|
 | 0 | Success |
-| 1 | Runtime failure: lock held, NAS unreachable, host key missing from `known_hosts`, ... |
-| 2 | Invalid arguments |
+| 1 | Runtime failure: lock held, NAS unreachable, SFTP host key missing from `known_hosts`, ... |
+| 2 | Invalid arguments, missing WebDAV extra, or a command that requires remote-shell support the current backend lacks |
 
 ---
 
@@ -487,7 +487,11 @@ nasphotosync doctor --offline
 ```
 
 `doctor` checks the config version, target backend, photo/ledger directories,
-state/cache directories, source paths, host id, and `hooks.commands`. `--offline`
+state/cache directories, source paths, host id, and `hooks.commands`. With
+`backend: webdav`, it additionally checks `destination.webdav` configuration,
+the user name/password file, CA/TLS combination, the `httpx` extra, and safety
+switches (`verify_tls: false` or plaintext HTTP produce a warning); online mode
+then reports a sanitized reachability or authentication reason. `--offline`
 avoids contacting the target and is suitable for container health checks.
 
 Exit code: `0` when there is no error (warnings allowed), `1` when an error is

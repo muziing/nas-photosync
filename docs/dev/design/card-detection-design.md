@@ -5,7 +5,7 @@
 > `watch` 与两种读卡器已于 2026-12-11 回归；HEIF 与 DCIM 内视频已于
 > 2026-12-14 在 Nikon Z50 II 混合卡实机通过；纯 HEIF-only/视频-only、
 > RAW-only、多卡告警待验收）
-> 最后更新：2026-12-15
+> 最后更新：2026-12-16
 > 适用平台：Linux（udev 自动触发 + `watch`）、Windows（仅 `watch`）
 > 相关文档：
 > [`docs/user/README.md`](../../user/README.md)（用户文档入口）、
@@ -804,7 +804,7 @@ systemd 启动 nasphotosync sync --udev <device>
 ```text
 nasphotosync watch
   ↓
-启动预检（backend=local 跳过；sftp 检查 OpenSSH/私钥/known_hosts）
+启动预检（backend=local 跳过；sftp 检查 OpenSSH/私钥/known_hosts；webdav 检查 extra/离线配置）
   ↓
 枚举候选卷
   ├─ 没有有效卡 → 继续等待，直到 timeout

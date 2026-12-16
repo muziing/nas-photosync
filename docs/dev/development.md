@@ -3,7 +3,7 @@
 > 文档类型：开发文档 / 技术手册
 > 状态：当前实现
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-15
+> 最后更新：2026-12-16
 > 读者：维护者、贡献者、需要在本地调试或扩展 NAS PhotoSync 的开发者
 >
 > 相关文档：
@@ -50,7 +50,9 @@ README.md（知道工具做什么）
 - [uv](https://docs.astral.sh/uv/) 管理虚拟环境和依赖。
 - Linux 开发 udev 自动触发时需要 systemd；只开发 `watch` 模式不需要 root。
 - Windows 开发 `watch` 模式需要系统 OpenSSH Client（`ssh`、`sftp`、
-  `ssh-keygen`）；`backend: local` 不需要 SSH。
+  `ssh-keygen`，仅 SFTP 后端需要）；`backend: local` 不需要 SSH；
+  `backend: webdav` 不需要 OpenSSH，但需要可选依赖 `httpx`（dev 依赖组已包含，
+  源码方式也可用 `uv sync --extra webdav`）。
 
 ### 2.2 初始化
 
@@ -186,7 +188,7 @@ sudo journalctl -u nas-photosync-trigger@* -f
 | 媒体格式、元数据、命名与时区 | `media/`（扩展名常量在 `core/media.py`） |
 | 本地 SQLite、清单与 journal | `storage/sqlite.py`、`storage/ledger_store.py`、`storage/manifest.py`、`storage/journal.py` |
 | NAS 账本与导入 | `ledger/client.py`、`sync/import_nas.py` |
-| 目标后端与上传引擎 | `target/contracts.py`、`target/local.py`、`target/sftp.py`、`target/uploader.py` |
+| 目标后端与上传引擎 | `target/contracts.py`、`target/local.py`、`target/sftp.py`、`target/webdav.py`、`target/uploader.py` |
 | 系统集成模板与安装 | `app/system.py`、`platforms/systemd.py`、包内 `systemd/`、`udev/` |
 | `watch` 单次/常驻与反馈 | `app/watch.py`、`app/watch_loop.py`、`platforms/feedback.py`、`platforms/sound.py`、`platforms/notify.py` |
 | 只读核验 | `core/verify.py`、`media/scanner.py`、`sync/card_verify.py`、`cli/commands/verify.py` |
@@ -229,9 +231,10 @@ nasphotosync / python -m nas_photosync
 - `app/runner.run()` 负责参数校验、配置加载、日志初始化、依赖装配，交给
   `SyncPipeline` 后在结果边界发送桌面通知与外部命令钩子。
 - `app/runtime.py` 是唯一的“配置 → 组件”映射点：`build_ssh_config`、
-  `build_backend`、`build_ledger_paths`、`build_uploader`、`build_notifier`、
-  `build_feedback`、`build_sync_deps`、`build_card_verify_session`、
-  `build_runtime`。
+  `build_webdav_config`、`build_backend`、`build_ledger_paths`、
+  `build_uploader`、`build_notifier`、`build_feedback`、`build_sync_deps`、
+  `build_card_verify_session`、`build_runtime`；`build_backend` 的 `webdav`
+  分支延迟导入 `httpx`，缺失时由 CLI/doctor/watch 转为安装提示。
 
 ### 4.2 同步阶段
 
@@ -633,6 +636,12 @@ tests/
 - `tests/integration/test_watch_flow.py` 使用临时目录模拟 SD 卡和本地模拟
   NAS，覆盖 watch 端到端流程、status 并发和退出码；`test_local_backend.py`
   覆盖本地后端；`test_read_only_card.py` 验证源卡只读。
+- WebDAV 协议测试使用 `tests/target/webdav_fake.py` 提供的仅标准库内存 fake
+  服务端，不访问真实 NAS；`tests/target/test_webdav.py`、
+  `tests/target/test_webdav_protocol.py` 覆盖配置/协议/上传引擎，
+  `tests/app/test_webdav_config.py` 覆盖配置解析与 CLI 缺失 extra，
+  `tests/integration/test_webdav_backend.py` 覆盖账本往返与 doctor/watch 预检，
+  `tests/integration/test_webdav_packaging.py` 覆盖可选依赖打包契约。
 
 ### 9.3 测试分层
 
@@ -641,7 +650,7 @@ tests/
 | 单元测试 | `tests/<package>/` | 纯函数、边界、异常分支、平台分支 |
 | 集成测试 | `tests/integration/` | watch 流程、锁、退出码、模拟 NAS |
 | 脚本/部署 | `tests/integration/test_scripts.py` | shell、systemd、udev、Windows 配置、安装/卸载冒烟 |
-| 实机测试 | 手工 / 脚本 | udev、真实读卡器、真实 NAS、Windows |
+| 实机测试 | 手工 / 脚本 | udev、真实读卡器、真实 NAS、Windows、WebDAV（`devtools/webdav_probe.py` + [`test-plans/fnos-webdav-test-plan.md`](test-plans/fnos-webdav-test-plan.md)） |
 
 平台分支测试要显式设置 `IS_WINDOWS` 或使用平台专属文件，避免在 Linux 上
 误跑 Windows 分支；涉及真实盘符的测试要隔离候选卷。
@@ -662,6 +671,18 @@ sudo scripts/diagnose-udev.sh
 
 # 脚本静态检查（bash/systemd/udev/PowerShell 配置）
 uv run pytest tests/integration/test_scripts.py -q --no-cov
+
+# WebDAV 协议/后端/配置/打包定向测试（不访问真实 NAS）
+uv run pytest tests/target/test_webdav.py tests/target/test_webdav_protocol.py \
+  tests/app/test_webdav_config.py tests/integration/test_webdav_backend.py \
+  tests/integration/test_webdav_packaging.py -q --no-cov
+
+# WebDAV 实机探测（仅操作显式指定的测试根目录，地址与密码按实际替换）
+uv run python devtools/webdav_probe.py \
+  --url https://192.168.1.10:5006 \
+  --username your-nas-user \
+  --password-file ~/.config/nas-photosync/webdav.pass \
+  --test-root /WebDAVTest
 ```
 
 Windows 验收工具：
@@ -690,6 +711,7 @@ devtools/windows/run-win-smoke.ps1             # 自动化冒烟检查
 | `verify-card` 只读核验 | 已实机验收（2026-12-15，Nikon Z50 II；详见 `verify-card-design.md` 第 16.1 节） |
 | Windows `watch` | 已实机验证（2026-12-11，R-01–R-36；2026-12-15 补充 Python 3.12/3.13/3.14） |
 | NAS Docker 部署（fnOS） | 已实机验证（2026-12-14，D-01–D-21） |
+| 原生 WebDAV 后端（fnOS） | 已实机验收（2026-12-16，隔离测试目录）；少量条件性未覆盖项与部署注意事项见 [`test-plans/fnos-webdav-test-plan.md`](test-plans/fnos-webdav-test-plan.md) 第 5.2、5.3 节 |
 | 容器内 fast-skip 与热插拔 | 已实机验证（`/run/udev` + `rslave`） |
 | Python 3.12–3.14 | Linux CI/全量测试通过；Windows 11 实机全量测试通过（2026-12-15，3.12.10/3.13.17/3.14.10） |
 | PyPI 发布与安装 | 0.5.2 已于 2026-12-16 发布到 PyPI；TestPyPI 演练、`uv tool` / `pipx` 安装升级与 Linux 真实相机卡 + NAS 同步验证通过；GitHub Release 与 GHCR 镜像同步发布 |
@@ -945,8 +967,10 @@ docker run --rm --user 1000:1001 --group-add 1000 \
   桌面通知、会话探测与降级链。
 - [`design/upload-safety-design.md`](design/upload-safety-design.md)：本地落盘、
   不覆盖、上传后校验、超时、临时文件与中断恢复。
-- [`design/backend-architecture.md`](design/backend-architecture.md)：local/SFTP 后端
-  契约、能力模型与扩展方式。
+- [`design/backend-architecture.md`](design/backend-architecture.md)：local/SFTP/WebDAV
+  后端契约、能力模型与扩展方式。
+- [`design/webdav-backend-design.md`](design/webdav-backend-design.md)：原生 WebDAV
+  后端设计、可选依赖、协议与验收计划。
 - [`design/verify-card-design.md`](design/verify-card-design.md)：只读备份核验。
 - [`design/command-hooks-design.md`](design/command-hooks-design.md)：外部命令钩子与
   事件契约。

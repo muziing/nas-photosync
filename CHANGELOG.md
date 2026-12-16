@@ -4,6 +4,25 @@
 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循
 `MAJOR.MINOR.PATCH`；0.x 阶段的 MINOR 版本可能包含行为调整。
 
+## [Unreleased]
+
+### 新增
+
+- 新增原生 WebDAV 目标后端（可选依赖 `nas-photosync[webdav]`）：支持
+  `destination.backend: webdav`、`config init --profile client-webdav`、
+  HTTP/HTTPS 流式上传与下载哈希、临时文件 + `MOVE Overwrite: F` 不覆盖放置、
+  自签证书校验与 `tls_server_name`、代理开关、账本同步、`verify-card`、
+  `reconcile`、`audit --hash`，以及 `doctor`/`watch` 的 WebDAV 预检；
+- WebDAV 无远端 shell：`audit --hash --adopt` 与 `ledger import --from-nas`
+  在入口明确拒绝；无服务端哈希时冲突复用、`verify.mode: hash/sample` 与
+  `audit --hash` 通过流式下载在客户端计算；
+- 新增 `devtools/webdav_probe.py` 实机探测脚本与 `client-webdav` 配置模板。
+
+### 文档
+
+- 补充原生 WebDAV 后端设计、fnOS 实机验收测试计划，以及中英文用户文档中的
+  WebDAV 安装、配置、能力限制与排障说明。
+
 ## [0.5.2] - 2026-12-16
 
 ### 新增
