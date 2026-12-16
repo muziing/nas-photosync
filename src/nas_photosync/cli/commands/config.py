@@ -17,9 +17,15 @@ from nas_photosync.app.config import LEGACY_ONLY_CONFIG_KEYS, Config
 # 配置模板
 PROFILE_CLIENT_SFTP = "client-sftp"
 PROFILE_CLIENT_LOCAL = "client-local"
+PROFILE_CLIENT_WEBDAV = "client-webdav"
 PROFILE_NAS_DOCKER = "nas-docker"
 
-PROFILES = (PROFILE_CLIENT_SFTP, PROFILE_CLIENT_LOCAL, PROFILE_NAS_DOCKER)
+PROFILES = (
+    PROFILE_CLIENT_SFTP,
+    PROFILE_CLIENT_LOCAL,
+    PROFILE_CLIENT_WEBDAV,
+    PROFILE_NAS_DOCKER,
+)
 
 
 def _default_config_path() -> Path:
@@ -46,6 +52,27 @@ def _apply_profile(config: Config, profile: str) -> None:
                 "local": {
                     "photos_dir": photos_dir,
                     "ledger_dir": ledger_dir,
+                },
+            }
+        )
+        return
+    if profile == PROFILE_CLIENT_WEBDAV:
+        config._config["destination"].update(
+            {
+                "backend": "webdav",
+                "photos_root": "/Photos",
+                "ledger_root": "/.nas-photosync/ledger",
+                "webdav": {
+                    "url": "https://YOUR_NAS_HOST:5006",
+                    "username": "YOUR_NAS_USER",
+                    "password_file": "~/.config/nas-photosync/webdav.pass",
+                    "verify_tls": True,
+                    "ca_file": "",
+                    "tls_server_name": "",
+                    "allow_insecure_http": False,
+                    "auth": "auto",
+                    "case_sensitive": True,
+                    "use_env_proxy": False,
                 },
             }
         )

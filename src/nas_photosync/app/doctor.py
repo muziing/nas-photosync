@@ -88,6 +88,66 @@ def _check_hook_commands(
     )
 
 
+def _check_webdav_config(config: Config) -> list[DoctorCheck]:
+    """
+    检查 WebDAV 后端配置、可选依赖与安全开关
+
+    Args:
+        config: 配置对象
+
+    Returns:
+        若干预检结果
+    """
+    from nas_photosync.app.runtime import build_webdav_config
+    from nas_photosync.target.webdav import WEBDAV_EXTRA_INSTALL_HINT, httpx_available
+
+    checks: list[DoctorCheck] = []
+    try:
+        build_webdav_config(config)
+    except (OSError, ValueError) as exc:
+        checks.append(DoctorCheck("webdav_config", DOCTOR_ERROR, str(exc)))
+    else:
+        checks.append(
+            DoctorCheck(
+                "webdav_config",
+                DOCTOR_OK,
+                "url, username, password_file and TLS settings are valid",
+            )
+        )
+    if httpx_available():
+        checks.append(DoctorCheck("webdav_extra", DOCTOR_OK, "httpx available"))
+    else:
+        checks.append(
+            DoctorCheck(
+                "webdav_extra",
+                DOCTOR_ERROR,
+                "WebDAV backend requires the optional dependency httpx; "
+                f"install with: {WEBDAV_EXTRA_INSTALL_HINT}",
+            )
+        )
+    url = config.webdav_url.lower()
+    if not config.webdav_verify_tls:
+        checks.append(
+            DoctorCheck(
+                "webdav_tls",
+                DOCTOR_WARNING,
+                "verify_tls is false; server certificate is not verified",
+            )
+        )
+    elif url.startswith("http://") and config.webdav_allow_insecure_http:
+        checks.append(
+            DoctorCheck(
+                "webdav_tls",
+                DOCTOR_WARNING,
+                "allow_insecure_http is enabled; credentials are sent over "
+                "plaintext HTTP",
+            )
+        )
+    else:
+        checks.append(DoctorCheck("webdav_tls", DOCTOR_OK, "TLS verification enabled"))
+    return checks
+
+
 def run_doctor(config: Config, *, online: bool = False) -> dict[str, Any]:
     """
     执行配置与目标端预检
@@ -117,7 +177,7 @@ def run_doctor(config: Config, *, online: bool = False) -> dict[str, Any]:
     )
 
     backend = config.destination_backend
-    if backend in {"sftp", "local"}:
+    if backend in {"sftp", "local", "webdav"}:
         checks.append(DoctorCheck("destination_backend", DOCTOR_OK, backend))
     else:
         checks.append(
@@ -127,6 +187,9 @@ def run_doctor(config: Config, *, online: bool = False) -> dict[str, Any]:
                 f"{backend} is not implemented yet",
             )
         )
+
+    if backend == "webdav":
+        checks.extend(_check_webdav_config(config))
 
     if backend == "local":
         checks.append(

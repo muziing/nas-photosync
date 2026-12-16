@@ -12,6 +12,7 @@ from nas_photosync.app.i18n import available_languages
 from nas_photosync.cli.commands.config import (
     PROFILE_CLIENT_LOCAL,
     PROFILE_CLIENT_SFTP,
+    PROFILE_CLIENT_WEBDAV,
     PROFILE_NAS_DOCKER,
     cmd_config_init,
     cmd_config_migrate,
@@ -328,7 +329,12 @@ def build_parser() -> argparse.ArgumentParser:
     init_parser = config_sub.add_parser("init", help=tr("Create a config template"))
     init_parser.add_argument(
         "--profile",
-        choices=[PROFILE_CLIENT_SFTP, PROFILE_CLIENT_LOCAL, PROFILE_NAS_DOCKER],
+        choices=[
+            PROFILE_CLIENT_SFTP,
+            PROFILE_CLIENT_LOCAL,
+            PROFILE_CLIENT_WEBDAV,
+            PROFILE_NAS_DOCKER,
+        ],
         default=PROFILE_CLIENT_SFTP,
         help=tr("Configuration profile"),
     )

@@ -106,9 +106,10 @@ preparation steps.
 
 ```bash
 nasphotosync --version
-nasphotosync config init                         # default SSH/SFTP template
-nasphotosync config init --profile client-local  # local directory or mounted share
-nasphotosync config init --profile nas-docker    # NAS container template
+nasphotosync config init                          # default SSH/SFTP template
+nasphotosync config init --profile client-local   # local directory or mounted share
+nasphotosync config init --profile client-webdav  # WebDAV template (under development)
+nasphotosync config init --profile nas-docker     # NAS container template
 nasphotosync doctor
 ```
 

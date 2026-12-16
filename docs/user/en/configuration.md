@@ -33,6 +33,7 @@ Generate a template:
 ```bash
 nasphotosync config init --profile client-sftp
 nasphotosync config init --profile client-local
+nasphotosync config init --profile client-webdav
 nasphotosync config init --profile nas-docker
 ```
 
@@ -127,7 +128,7 @@ SMB/WebDAV/NFS shares already mounted by the operating system.
 
 | Key | Default | Description |
 |---|---|---|
-| `destination.backend` | `sftp` | `sftp` or `local`; other backends are reserved |
+| `destination.backend` | `sftp` | `sftp` or `local`; `webdav` is under development (optional extra); `smb` and `ftp` are not implemented |
 | `destination.photos_root` | `/volume1/Photos` | NAS photo root for remote backends |
 | `destination.ledger_root` | `/volume1/.nas-photosync/ledger` | NAS ledger root |
 
@@ -154,11 +155,37 @@ explicitly avoids confusion between container paths and NAS logical paths.
 | `destination.sftp.strict_host_key_checking` | `true` | Keep enabled |
 | `destination.sftp.batch_mode` | `true` | Disable interactive password prompts |
 
-### 4.3 Reserved backends
+### 4.3 `destination.webdav` (under development)
 
-The `destination.webdav`, `destination.smb`, and `destination.ftp` blocks are
-reserved; runtime rejects them as "not implemented". To use SMB/WebDAV/NFS,
-mount the share in the operating system and use `backend: local`.
+The native WebDAV backend is under development: this branch provides the
+optional `nas-photosync[webdav]` extra, the `client-webdav` configuration
+template, and offline `doctor` checks; uploads and ledger synchronization are
+not complete yet and the backend is not recommended for production sync. Install
+the optional extra:
+
+```bash
+uv tool install 'nas-photosync[webdav]'
+pipx install 'nas-photosync[webdav]'
+```
+
+| Key | Default | Description |
+|---|---|---|
+| `destination.webdav.url` | `""` | WebDAV root URL; must be `https://`, or `http://` only with explicit `allow_insecure_http` |
+| `destination.webdav.username` | `""` | WebDAV user name |
+| `destination.webdav.password_file` | `""` | Password file path; must be `chmod 600` on POSIX |
+| `destination.webdav.verify_tls` | `true` | Verify server TLS certificate and host name; disabling warns and is not recommended |
+| `destination.webdav.ca_file` | `""` | Optional PEM file for a self-signed certificate or private CA |
+| `destination.webdav.tls_server_name` | `""` | Optional host name override for certificate verification and SNI when SAN does not match the URL host |
+| `destination.webdav.allow_insecure_http` | `false` | Explicitly allow plaintext HTTP |
+| `destination.webdav.auth` | `auto` | `auto` / `basic` / `digest` |
+| `destination.webdav.case_sensitive` | `true` | Whether target paths are case-sensitive |
+| `destination.webdav.use_env_proxy` | `false` | Whether to use environment HTTP proxies |
+
+### 4.4 Reserved backends
+
+The `destination.smb` and `destination.ftp` blocks are reserved; runtime rejects
+them as "not implemented". To use SMB/NFS, mount the share in the operating
+system and use `backend: local`.
 
 ---
 
@@ -484,6 +511,12 @@ destination:
     username: ""
     password_file: ""
     verify_tls: true
+    ca_file: ""
+    tls_server_name: ""
+    allow_insecure_http: false
+    auth: auto
+    case_sensitive: true
+    use_env_proxy: false
   smb:
     server: ""
     share: ""

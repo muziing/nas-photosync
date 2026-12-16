@@ -72,7 +72,7 @@
   "Number of photos to spot-check this run; 0 disables (default from config)": "本次滚动校验数量，0 表示关闭（默认使用配置）",
   "Only --from-nas is supported": "当前只支持 --from-nas",
   "Only check this mount point, for example /media/user/SD_CARD or E:\\": "只检查指定挂载点，如 /media/user/SD_CARD 或 E:\\",
-  "OpenSSH commands are missing or the environment is incomplete; check the terminal log.": "缺少 OpenSSH 命令或环境不完整，请查看终端日志。",
+  "Preflight failed; check the terminal log.": "启动预检失败，请查看终端日志。",
   "Output file path": "输出文件路径",
   "Poll interval must be greater than 0, current value: %(value)g": "轮询间隔必须大于 0，当前值: %(value)g",
   "Not enough free space for the local cache": "本地缓存可用空间不足",

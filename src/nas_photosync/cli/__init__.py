@@ -9,7 +9,9 @@ from __future__ import annotations
 import sys
 
 from nas_photosync.app import i18n
+from nas_photosync.app.runtime import WebDAVExtraMissingError
 from nas_photosync.cli.parser import build_parser
+from nas_photosync.core.i18n import tr
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -40,7 +42,11 @@ def main(argv: list[str] | None = None) -> int:
             return 2
 
     # 配置加载后会在 get_config 中按配置重新归并语言
-    return int(args.func(args) or 0)
+    try:
+        return int(args.func(args) or 0)
+    except WebDAVExtraMissingError as exc:
+        print(tr("Error: %(error)s", error=exc), file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

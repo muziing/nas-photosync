@@ -166,9 +166,22 @@ def _preflight(config: Config) -> bool:
     backend = config.destination_backend
     if backend == "local":
         return True
+    if backend == "webdav":
+        from nas_photosync.target.webdav import (
+            WebDAVExtraMissingError,
+            load_httpx,
+        )
+
+        try:
+            load_httpx()
+        except WebDAVExtraMissingError as exc:
+            logger.error("%s", exc)
+            return False
+        return True
     if backend != "sftp":
         logger.error(
-            "destination.backend %r is not implemented yet; use 'sftp' or 'local'",
+            "destination.backend %r is not implemented yet; "
+            "use 'sftp', 'local' or 'webdav'",
             backend,
         )
         return False
@@ -537,14 +550,9 @@ def watch_once(
             config,
             notify_func,
             tr("watch preflight failed"),
-            tr(
-                "OpenSSH commands are missing or the environment is "
-                "incomplete; check the terminal log."
-            ),
+            tr("Preflight failed; check the terminal log."),
             hook_status=HOOK_WATCH_STATUS_PREFLIGHT_FAILED,
-            hook_detail=(
-                "OpenSSH commands are missing or the environment is incomplete"
-            ),
+            hook_detail="watch preflight failed",
         )
         return 2
 

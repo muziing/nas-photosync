@@ -460,6 +460,7 @@ sudo journalctl -u nas-photosync-trigger@* -f
 ```bash
 nasphotosync config init --profile client-sftp
 nasphotosync config init --profile client-local
+nasphotosync config init --profile client-webdav
 nasphotosync config init --profile nas-docker
 nasphotosync config migrate --dry-run
 nasphotosync config migrate --write

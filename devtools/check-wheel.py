@@ -112,6 +112,23 @@ def check_wheel(path: Path) -> list[str]:
             errors.append("metadata Requires-Python is not >=3.12")
         if not re.search(r"^Version: " + re.escape(version) + r"$", text, re.MULTILINE):
             errors.append(f"metadata version does not match {version}")
+        if not re.search(
+            r"^Provides-Extra:\s*webdav\s*$", text, re.MULTILINE | re.IGNORECASE
+        ):
+            errors.append("metadata missing Provides-Extra: webdav")
+        extra_requirement = re.compile(
+            r"^Requires-Dist:.*\bhttpx\b.*;\s*extra\s*==\s*['\"]webdav['\"]\s*$",
+            re.MULTILINE | re.IGNORECASE,
+        )
+        if extra_requirement.search(text) is None:
+            errors.append("metadata missing webdav extra httpx requirement")
+        for line in text.splitlines():
+            if not line.lower().startswith("requires-dist:"):
+                continue
+            requirement = line.split(":", 1)[1].strip()
+            name = re.split(r"[\s<>=!~;\[]", requirement, maxsplit=1)[0].lower()
+            if name == "httpx" and "extra ==" not in requirement.lower():
+                errors.append("metadata httpx must only be required by webdav extra")
     return errors
 
 

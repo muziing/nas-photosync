@@ -107,7 +107,7 @@ class TestLocalBackendEndToEnd:
     def test_unsupported_backend_fails_fast(self, tmp_path):
         """尚未实现的后端在装配时给出明确错误"""
         config = make_config(tmp_path)
-        config._config["destination"]["backend"] = "webdav"
+        config._config["destination"]["backend"] = "smb"
 
         with pytest.raises(ValueError, match="not implemented"):
             run(mount_point=make_card(tmp_path), config=config)
