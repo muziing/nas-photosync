@@ -78,9 +78,10 @@ class TestPasswordFile:
     def test_crlf_and_no_trailing_newline(self, tmp_path: Path) -> None:
         """兼容 CRLF 与没有末尾换行的密码文件"""
         crlf = tmp_path / "crlf"
-        crlf.write_text("secret-pass\r\n", encoding="utf-8")
+        # 使用二进制写入，避免 Windows 文本模式把已有的 \r\n 再转换成 \r\r\n
+        crlf.write_bytes(b"secret-pass\r\n")
         plain = tmp_path / "plain"
-        plain.write_text("secret-pass", encoding="utf-8")
+        plain.write_bytes(b"secret-pass")
         if os.name != "nt":
             crlf.chmod(0o600)
             plain.chmod(0o600)
@@ -129,9 +130,11 @@ class TestPasswordFile:
         path.write_text("secret\n", encoding="utf-8")
         if os.name != "nt":
             path.chmod(0o600)
+        # 强制走 POSIX 分支，确保 Windows CI 也覆盖 stat 失败的映射
         with (
             patch.object(Path, "is_file", return_value=True),
             patch.object(Path, "stat", side_effect=OSError("stat failed")),
+            patch("nas_photosync.target.webdav.sys.platform", "linux"),
         ):
             with pytest.raises(ValueError, match="cannot stat password file"):
                 load_password_file(str(path))
