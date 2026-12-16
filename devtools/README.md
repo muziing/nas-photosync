@@ -13,8 +13,9 @@
 | `check-docstrings.py` | 检查 `src/nas_photosync` 模块/类/函数 docstring 覆盖率 |
 | `check-version.py` | 校验 `pyproject.toml`、`core/version.py` 与期望 tag 版本一致 |
 | `check-coverage.py` | 读取 `.coverage`，分别检查行/分支覆盖率门禁 |
-| `check-wheel.py` | 检查 wheel 必需运行数据、禁止内容与 metadata |
+| `check-wheel.py` | 检查 wheel 必需运行数据、禁止内容与 metadata（含 `webdav` extra 与基础依赖隔离） |
 | `check-sdist.py` | 检查 sdist 必需用户脚本，拒绝个人笔记、过程文档与 `devtools/` |
+| `webdav_probe.py` | 原生 WebDAV 实机探测：TLS/认证/PROPFIND/MOVE 语义与上传限制，只操作指定测试根目录 |
 | `windows/setup-win-e2e.ps1` | 创建 Windows 实机验收的隔离目录与测试配置 |
 | `windows/run-win-smoke.ps1` | Windows 自动化冒烟检查（不访问真实 NAS/读卡器） |
 | `windows/config.win-e2e.example.yaml` | Windows 实机验收配置模板 |
