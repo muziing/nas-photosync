@@ -178,14 +178,9 @@ def watch_loop(
             config,
             notify_func,
             tr("watch preflight failed"),
-            tr(
-                "OpenSSH commands are missing or the environment is "
-                "incomplete; check the terminal log."
-            ),
+            tr("Preflight failed; check the terminal log."),
             hook_status=HOOK_WATCH_STATUS_PREFLIGHT_FAILED,
-            hook_detail=(
-                "OpenSSH commands are missing or the environment is incomplete"
-            ),
+            hook_detail="watch preflight failed",
         )
         return 2
 

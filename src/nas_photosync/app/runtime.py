@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -35,8 +36,20 @@ from nas_photosync.target import (
     SSHBackend,
     SSHConfig,
     TargetBackend,
+    WebDAVBackend,
+    WebDAVConfig,
 )
 from nas_photosync.target.uploader import UploadEngine, UploadTimeouts
+from nas_photosync.target.webdav import (
+    WebDAVExtraMissingError as WebDAVExtraMissingError,
+)
+from nas_photosync.target.webdav import (
+    load_password_file,
+    normalize_webdav_url,
+    validate_ca_file,
+)
+
+logger = logging.getLogger(__name__)
 
 # 兼容旧测试与调用方；新代码应使用 ``UploadEngine``
 NASUploader = UploadEngine
@@ -87,6 +100,60 @@ def build_ssh_config(config: Config) -> SSHConfig:
     )
 
 
+def build_webdav_config(config: Config) -> WebDAVConfig:
+    """
+    根据配置构建并校验 WebDAV 连接参数
+
+    Args:
+        config: 配置对象
+
+    Returns:
+        已校验的 :class:`WebDAVConfig`
+
+    Raises:
+        ValueError: URL、用户名、密码文件、CA 文件或 TLS 组合配置非法
+    """
+    allow_insecure_http = config.webdav_allow_insecure_http
+    url = normalize_webdav_url(
+        config.webdav_url,
+        allow_insecure_http=allow_insecure_http,
+    )
+    username = config.webdav_username
+    if not username:
+        raise ValueError("destination.webdav.username is required")
+    password = load_password_file(config.webdav_password_file)
+    ca_file = validate_ca_file(config.webdav_ca_file)
+    verify_tls = config.webdav_verify_tls
+    tls_server_name = config.webdav_tls_server_name
+    if tls_server_name and not verify_tls:
+        raise ValueError(
+            "destination.webdav.tls_server_name requires "
+            "destination.webdav.verify_tls: true"
+        )
+    if not verify_tls:
+        logger.warning(
+            "destination.webdav.verify_tls is false; TLS certificate verification "
+            "is disabled"
+        )
+    if allow_insecure_http and url.startswith("http://"):
+        logger.warning(
+            "destination.webdav.allow_insecure_http is true; WebDAV credentials "
+            "will be sent over plaintext HTTP"
+        )
+    return WebDAVConfig(
+        url=url,
+        username=username,
+        password=password,
+        verify_tls=verify_tls,
+        ca_file=ca_file,
+        tls_server_name=tls_server_name,
+        allow_insecure_http=allow_insecure_http,
+        auth=config.webdav_auth,
+        case_sensitive=config.webdav_case_sensitive,
+        use_env_proxy=config.webdav_use_env_proxy,
+    )
+
+
 def build_ledger_paths(config: Config) -> tuple[LedgerPaths, str]:
     """根据配置构建账本路径与主机 ID"""
     ledger_config = config.ledger
@@ -125,8 +192,11 @@ def build_backend(config: Config) -> TargetBackend:
         return LocalBackend(None)
     if backend == "sftp":
         return SSHBackend(build_ssh_config(config))
+    if backend == "webdav":
+        return WebDAVBackend(build_webdav_config(config))
     raise ValueError(
-        f"destination.backend {backend!r} is not implemented yet; use 'sftp' or 'local'"
+        f"destination.backend {backend!r} is not implemented yet; "
+        "use 'sftp', 'local' or 'webdav'"
     )
 
 

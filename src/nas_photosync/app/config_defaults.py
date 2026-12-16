@@ -52,6 +52,12 @@ def default_config() -> dict[str, Any]:
                 "username": "",
                 "password_file": "",
                 "verify_tls": True,
+                "ca_file": "",
+                "tls_server_name": "",
+                "allow_insecure_http": False,
+                "auth": "auto",
+                "case_sensitive": True,
+                "use_env_proxy": False,
             },
             "smb": {
                 "server": "",

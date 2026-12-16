@@ -108,7 +108,7 @@ class TestDoctor:
         """未实现后端在 doctor 中明确报错"""
         path = tmp_path / "config.yaml"
         config = Config(str(path))
-        config._config["destination"]["backend"] = "webdav"
+        config._config["destination"]["backend"] = "smb"
         config.save()
         capsys.readouterr()
 
@@ -203,7 +203,7 @@ class TestDoctorBranches:
         """目录不可写与在线预检异常都返回 error"""
         path = tmp_path / "config.yaml"
         config = Config(str(path))
-        config._config["destination"]["backend"] = "webdav"
+        config._config["destination"]["backend"] = "smb"
         config._config["source"]["scan_roots"] = [str(tmp_path)]
         config.save()
         capsys.readouterr()

@@ -37,6 +37,7 @@ nasphotosync watch --config ~/nas-photosync.yaml
 ```bash
 nasphotosync config init --profile client-sftp
 nasphotosync config init --profile client-local
+nasphotosync config init --profile client-webdav
 nasphotosync config init --profile nas-docker
 ```
 
@@ -136,7 +137,7 @@ photos:
 
 | 字段 | 默认值 | 说明 |
 |---|---|---|
-| `destination.backend` | `sftp` | `sftp` / `local`；`webdav`、`smb`、`ftp` 尚未实现 |
+| `destination.backend` | `sftp` | `sftp` / `local`；`webdav` 开发中（需要可选依赖）；`smb`、`ftp` 尚未实现 |
 | `destination.photos_root` | `/volume1/Photos` | 远程后端使用的 NAS 照片根目录 |
 | `destination.ledger_root` | `/volume1/.nas-photosync/ledger` | 远程后端使用的 NAS 账本目录 |
 
@@ -162,11 +163,35 @@ photos:
 | `destination.sftp.strict_host_key_checking` | `true` | 保持开启 |
 | `destination.sftp.batch_mode` | `true` | 禁止交互式密码提示 |
 
-### 4.3 预留后端
+### 4.3 `destination.webdav`（开发中）
 
-`destination.webdav`、`destination.smb`、`destination.ftp` 已有配置占位，
-但当前运行时会明确报错“未实现”。需要使用 SMB/WebDAV/NFS 时，优先在操作
-系统层挂载，然后使用 `backend: local`。
+WebDAV 后端正在开发中：当前分支已提供可选依赖 `nas-photosync[webdav]`、
+`client-webdav` 配置模板与 `doctor` 离线预检，完整上传与账本同步尚未完成，
+暂不建议用于生产同步。安装可选依赖：
+
+```bash
+uv tool install 'nas-photosync[webdav]'
+pipx install 'nas-photosync[webdav]'
+```
+
+| 字段 | 默认值 | 说明 |
+|---|---|---|
+| `destination.webdav.url` | `""` | WebDAV 根地址，必须是 `https://`；`http://` 需显式开启 `allow_insecure_http` |
+| `destination.webdav.username` | `""` | WebDAV 用户名 |
+| `destination.webdav.password_file` | `""` | 密码文件路径；POSIX 下必须 `chmod 600` |
+| `destination.webdav.verify_tls` | `true` | 校验服务端 TLS 证书与主机名；关闭会产生告警，不推荐 |
+| `destination.webdav.ca_file` | `""` | 可选：自签证书或私有 CA 的 PEM 文件路径 |
+| `destination.webdav.tls_server_name` | `""` | 可选：证书 SAN 与访问地址不一致时指定校验与 SNI 主机名 |
+| `destination.webdav.allow_insecure_http` | `false` | 是否显式允许明文 HTTP |
+| `destination.webdav.auth` | `auto` | `auto` / `basic` / `digest` |
+| `destination.webdav.case_sensitive` | `true` | 目标路径是否大小写敏感 |
+| `destination.webdav.use_env_proxy` | `false` | 是否使用环境变量代理 |
+
+### 4.4 预留后端
+
+`destination.smb`、`destination.ftp` 已有配置占位，但当前运行时会明确报错
+“未实现”。需要使用 SMB/NFS 时，优先在操作系统层挂载，然后使用
+`backend: local`。
 
 ---
 
@@ -474,6 +499,12 @@ destination:
     username: ""
     password_file: ""
     verify_tls: true
+    ca_file: ""
+    tls_server_name: ""
+    allow_insecure_http: false
+    auth: auto
+    case_sensitive: true
+    use_env_proxy: false
   smb:
     server: ""
     share: ""

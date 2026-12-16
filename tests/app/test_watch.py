@@ -499,7 +499,7 @@ class TestWatchPreflightAndOverrides:
 
         notification = notify.call_args.args[0]
         assert notification.title == "NAS PhotoSync：watch 启动预检失败"
-        assert "OpenSSH" in notification.body
+        assert "预检失败" in notification.body
         assert notification.urgency == "critical"
 
     def test_missing_key_only_warns(self, watch_config, clock, tmp_path, caplog):
@@ -598,5 +598,21 @@ def test_preflight_local_backend_skips_openssh(tmp_path):
 def test_preflight_rejects_unimplemented_backend(tmp_path):
     """未实现后端在 watch 预检阶段拒绝"""
     config = Config(config_path=str(tmp_path / "config.yaml"))
+    config._config["destination"]["backend"] = "smb"
+    assert watch._preflight(config) is False
+
+
+def test_preflight_webdav_checks_optional_dependency(tmp_path, monkeypatch):
+    """webdav 预检检查可选依赖，缺失时拒绝启动"""
+    from nas_photosync.target.webdav import WebDAVExtraMissingError
+
+    config = Config(config_path=str(tmp_path / "config.yaml"))
     config._config["destination"]["backend"] = "webdav"
+    assert watch._preflight(config) is True
+
+    def missing_httpx():
+        """模拟未安装 webdav extra"""
+        raise WebDAVExtraMissingError("install webdav extra")
+
+    monkeypatch.setattr("nas_photosync.target.webdav.load_httpx", missing_httpx)
     assert watch._preflight(config) is False

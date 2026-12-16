@@ -72,6 +72,9 @@ PHOTO_LAYOUTS = frozenset({"flat", "monthly"})
 # 目标后端
 DESTINATION_BACKENDS = frozenset({"sftp", "local", "webdav", "smb", "ftp"})
 
+# WebDAV 认证方式
+WEBDAV_AUTH_MODES = frozenset({"auto", "basic", "digest"})
+
 # 本地缓存策略
 TRANSFER_STRATEGIES = frozenset({"auto", "stage", "direct"})
 
@@ -548,6 +551,83 @@ class Config:
             "destination.backend",
             DESTINATION_BACKENDS,
             "sftp",
+        )
+
+    @property
+    def webdav(self) -> dict[str, Any]:
+        """WebDAV 后端配置字典"""
+        value = self.destination.get("webdav", {})
+        return value if isinstance(value, dict) else {}
+
+    @property
+    def webdav_url(self) -> str:
+        """WebDAV 根地址"""
+        return str(self.webdav.get("url", "") or "").strip()
+
+    @property
+    def webdav_username(self) -> str:
+        """WebDAV 用户名"""
+        return str(self.webdav.get("username", "") or "").strip()
+
+    @property
+    def webdav_password_file(self) -> str:
+        """WebDAV 密码文件路径"""
+        return str(self.webdav.get("password_file", "") or "").strip()
+
+    @property
+    def webdav_ca_file(self) -> str:
+        """WebDAV CA/自签证书文件路径"""
+        return str(self.webdav.get("ca_file", "") or "").strip()
+
+    @property
+    def webdav_tls_server_name(self) -> str:
+        """WebDAV TLS 校验与 SNI 使用的主机名"""
+        return str(self.webdav.get("tls_server_name", "") or "").strip()
+
+    @property
+    def webdav_verify_tls(self) -> bool:
+        """是否校验 WebDAV 服务端 TLS 证书"""
+        return _parse_bool(
+            self.webdav.get("verify_tls", True),
+            "destination.webdav.verify_tls",
+            True,
+        )
+
+    @property
+    def webdav_allow_insecure_http(self) -> bool:
+        """是否显式允许明文 HTTP WebDAV"""
+        return _parse_bool(
+            self.webdav.get("allow_insecure_http", False),
+            "destination.webdav.allow_insecure_http",
+            False,
+        )
+
+    @property
+    def webdav_auth(self) -> str:
+        """WebDAV 认证方式：``auto`` / ``basic`` / ``digest``"""
+        return _parse_choice(
+            self.webdav.get("auth", "auto"),
+            "destination.webdav.auth",
+            WEBDAV_AUTH_MODES,
+            "auto",
+        )
+
+    @property
+    def webdav_case_sensitive(self) -> bool:
+        """WebDAV 目标路径是否大小写敏感"""
+        return _parse_bool(
+            self.webdav.get("case_sensitive", True),
+            "destination.webdav.case_sensitive",
+            True,
+        )
+
+    @property
+    def webdav_use_env_proxy(self) -> bool:
+        """WebDAV 是否使用环境变量代理"""
+        return _parse_bool(
+            self.webdav.get("use_env_proxy", False),
+            "destination.webdav.use_env_proxy",
+            False,
         )
 
     # ------------------------------------------------------------------

@@ -130,7 +130,8 @@ uvx twine check dist/*
 ```
 
 `devtools/check-wheel.py` 会检查 wheel 的必需数据、禁止内容和 metadata
-（名称、Python 下限、版本）；`devtools/check-sdist.py` 会检查 sdist 的必需用户
+（名称、Python 下限、版本，以及 `webdav` 可选依赖的 `Provides-Extra` /
+`Requires-Dist` 与基础依赖隔离）；`devtools/check-sdist.py` 会检查 sdist 的必需用户
 脚本，并拒绝个人笔记、`docs/dev/archive/` 过程文档、`devtools/` 开发脚本、
 缓存、覆盖率与数据库文件。
 需要人工复核时：
@@ -158,6 +159,17 @@ HOME="$TMP_HOME" "$TMP_HOME/.local/bin/nasphotosync" --version
 HOME="$TMP_HOME" "$TMP_HOME/.local/bin/nasphotosync" --lang zh-Hans --help
 HOME="$TMP_HOME" "$TMP_HOME/.local/bin/nasphotosync" config init
 HOME="$TMP_HOME" "$TMP_HOME/.local/bin/nasphotosync" doctor --offline
+```
+
+基础安装冒烟应确认环境中没有安装 `httpx`，且 `nasphotosync` 可正常运行。
+发布包含 WebDAV 可选后端时，再在另一个干净环境安装 extra，安装日志应包含
+`httpx`，命令可正常执行：
+
+```bash
+TMP_HOME="$(mktemp -d)"
+HOME="$TMP_HOME" uv tool install --force 'nas-photosync[webdav]'
+HOME="$TMP_HOME" "$TMP_HOME/.local/bin/nasphotosync" --version
+HOME="$TMP_HOME" "$TMP_HOME/.local/bin/nasphotosync" config init --profile client-webdav
 ```
 
 Windows 至少要验证：

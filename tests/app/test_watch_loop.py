@@ -73,7 +73,7 @@ class TestWatchLoop:
     def test_preflight_failure_returns_two(self, tmp_path):
         """预检失败返回 2"""
         config = make_config(tmp_path)
-        config._config["destination"]["backend"] = "webdav"
+        config._config["destination"]["backend"] = "smb"
         assert watch_loop(config) == 2
 
     def test_wait_for_removal_returns_after_settle(self, tmp_path, monkeypatch):

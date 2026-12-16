@@ -92,9 +92,10 @@ pipx install nas-photosync
 
 ```bash
 nasphotosync --version
-nasphotosync config init                    # SSH/SFTP 默认模板
-nasphotosync config init --profile client-local  # 本地目录或已挂载共享
-nasphotosync config init --profile nas-docker    # NAS 容器模板
+nasphotosync config init                        # SSH/SFTP 默认模板
+nasphotosync config init --profile client-local # 本地目录或已挂载共享
+nasphotosync config init --profile client-webdav # WebDAV 模板（开发中）
+nasphotosync config init --profile nas-docker   # NAS 容器模板
 nasphotosync doctor
 ```
 

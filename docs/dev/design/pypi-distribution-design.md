@@ -153,6 +153,26 @@
 默认排除；`devtools/check-sdist.py` 在 CI 与发布前校验必需用户脚本存在
 且 `devtools/` 不得进入 sdist。
 
+### 3.4.1 可选依赖（`webdav` extra）
+
+WebDAV 后端使用 `httpx`，作为可选依赖分发以保持基础安装精简：
+
+```toml
+[project.optional-dependencies]
+webdav = ["httpx>=0.29,<1"]
+```
+
+- 基础安装不安装 httpx 及其传递依赖；WebDAV 源码仍随基础 wheel 分发
+  （只占几十 KB），不拆独立发行包；
+- `target/webdav.py` 顶层不导入 httpx，只在构造 WebDAV 后端时通过加载函数
+  延迟导入；缺失时抛出带 `pip install 'nas-photosync[webdav]'` 提示的错误；
+- `doctor --offline` 在 `backend: webdav` 时报告可选依赖缺失，但 `--help`、
+  `config init`、`sftp`/`local` 流程不受影响；
+- `devtools/check-wheel.py` 检查 `Provides-Extra: webdav` 与带
+  `extra == 'webdav'` marker 的 `Requires-Dist`，并确认基础依赖不含 httpx；
+- CI/发布阶段分别验证基础安装与 `nas-photosync[webdav]` 安装；
+- 默认 Docker 镜像保持基础安装，不自动增加镜像体积。
+
 ### 3.5 发布通道
 
 | 通道 | 触发 | 用途 |

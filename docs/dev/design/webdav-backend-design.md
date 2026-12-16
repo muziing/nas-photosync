@@ -1,7 +1,7 @@
 # 原生 WebDAV 后端设计
 
 > 文档类型：功能设计
-> 状态：草案（Phase 0 探测已完成，待实现）
+> 状态：草案（实现中：Phase 0 探测与 Phase 1 配置/打包骨架已完成）
 > 最后更新：2026-12-16
 > 读者：实现、测试、文档与验收原生 WebDAV 后端的维护者
 > 相关文档：
@@ -617,7 +617,7 @@ uv run python devtools/webdav_probe.py \
 | 阶段 | 内容 | 交付物 | 依赖/退出条件 |
 |---|---|---|---|
 | 0 | 已完成：运行 `devtools/webdav_probe.py` 并确认认证、证书路线（方案 A）、MOVE 行为与上传限制 | 探测结果、已更新的设计决策 | 已完成（2026-12-16） |
-| 1 | 可选依赖打包：pyproject extra、延迟导入、缺失错误路径、配置模板、doctor 离线检查、打包元数据校验与 CI 冒烟 | 打包与配置骨架、测试 | 基础安装无 httpx 正常；extra 安装可导入 |
+| 1 | 已完成：可选依赖打包（pyproject extra、延迟导入、缺失错误路径）、配置解析与校验、`client-webdav` 模板、`doctor` 离线检查、打包元数据校验与基础安装冒烟测试 | 打包与配置骨架、测试 | 已完成（2026-12-16）：基础安装无 httpx 正常；extra 安装可导入 |
 | 2 | `WebDAVBackend` 与 HTTP 客户端只读/账本能力：认证/TLS、路径、`ensure_dir`、`exists`、`list_files`、`read_text`、`write_text_atomic`、`delete_file`、`hash_files`、`run_shell` 拒绝、`test_connection`、`probe_writable` | 后端模块与单元/集成测试 | fake server 覆盖契约与错误分支 |
 | 3 | 上传能力：流式 PUT、`place_no_overwrite`、`remote_size`、`sha256`、临时清理、上传引擎集成测试 | 上传路径与安全测试 | 不覆盖、冲突复用、失败清理通过 |
 | 4 | CLI/审计/诊断整合、用户与开发文档（中英）、发布文档、设计文档状态更新 | 完整实现与文档 | 文档链接检查与双语配对通过 |
