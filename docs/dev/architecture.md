@@ -3,7 +3,7 @@
 > 文档类型：架构分册
 > 状态：当前实现
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-15
+> 最后更新：2026-12-16
 > 读者：需要理解包结构、依赖方向或运行时装配的开发者
 >
 > 相关文档：
@@ -132,10 +132,11 @@ src/nas_photosync/
 │   └── client.py               # LedgerClient / 账本路径
 │
 ├── target/                     # 目标端传输
-│   ├── __init__.py             # LocalBackend 与公共导出
+│   ├── __init__.py             # LocalBackend / SSHBackend / WebDAVBackend 与公共导出
 │   ├── contracts.py            # RemoteFile / TargetCapabilities / 协议与异常
 │   ├── local.py                # LocalBackend（本地目录/挂载共享）
 │   ├── sftp.py                 # SSHConfig / SSHBackend
+│   ├── webdav.py               # WebDAVConfig / WebDAVClient / WebDAVBackend（延迟加载 httpx）
 │   └── uploader.py             # UploadEngine / NASUploader 兼容门面
 │
 └── sync/                       # 同步编排
@@ -201,7 +202,7 @@ cli       → app, core
 | `storage` | `core` | 无 |
 | `media` | `core` | 扩展名常量集中在 `core/media.py`，`PhotoFile` 也在 `core`；`media/formats.py` 仅兼容导出 |
 | `source` | `media` | 未直接使用 `platforms`，不影响分层 |
-| `target` | `core` | 使用 `core/photo.PhotoFile`；本地与 SFTP 后端各自实现文件原语 |
+| `target` | `core` | 使用 `core/photo.PhotoFile`；本地、SFTP 与 WebDAV 后端各自实现文件原语，WebDAV 的 `httpx` 延迟导入 |
 | `ledger` | `core`、`target`、`storage` | 导入编排位于 `sync/import_nas.py` |
 | `sync` | `core`、`source`、`ledger`、`media`、`platforms`、`target`、`storage` | 不依赖 `app` |
 | `app` | 以上全部 | 组合根（另有无 I/O 的根包转发 `cli`） |
@@ -263,7 +264,8 @@ _direct_upload       # transfer.strategy=direct 或单个超大文件回退直�
 `app/runtime.py` 是唯一的配置到组件映射点：
 
 - `build_ssh_config`（仅 SFTP 后端）
-- `build_backend`（按 `destination.backend` 返回 `LocalBackend` 或 `SSHBackend`）
+- `build_webdav_config`（仅 WebDAV 后端，校验 URL、密码文件与 TLS 配置）
+- `build_backend`（按 `destination.backend` 返回 `LocalBackend`、`SSHBackend` 或 `WebDAVBackend`）
 - `build_ledger_paths`
 - `build_uploader`
 - `build_notifier` / `build_feedback`

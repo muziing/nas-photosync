@@ -3,7 +3,7 @@
 > Document type: Installation prerequisites
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-15
+> Last updated: 2026-12-16
 
 [简体中文](../install-nas.md) | **English**
 
@@ -17,8 +17,9 @@ NAS PhotoSync supports three targets:
   the optional `nas-photosync[webdav]` extra, for NAS devices without SSH.
 
 This page uses SSH/SFTP as the example; see section 2.2 of
-[`configuration.md`](configuration.md) for `local`. If you upload over SSH from a
-Linux desktop, headless Linux host or Windows, complete this page first.
+[`configuration.md`](configuration.md) for `local` and section 4.3 for the native
+`webdav` backend. If you upload over SSH from a Linux desktop, headless Linux
+host or Windows, complete this page first.
 
 When you are done, continue with the guide for your platform:
 

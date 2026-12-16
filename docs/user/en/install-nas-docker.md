@@ -3,7 +3,7 @@
 > Document type: installation guide
 > Status: current (verified on fnOS, 2026-12-14)
 > Platforms: Docker-capable NAS (fnOS / Synology / QNAP, etc.)
-> Last updated: 2026-12-15
+> Last updated: 2026-12-16
 
 [简体中文](../install-nas-docker.md) | **English**
 
@@ -29,8 +29,11 @@ Limitations:
 - do not run `sudo`, `udisksctl`, or `umount` inside the container;
 - block-device identity may be unavailable in the container, so fast-skip may
   fall back to full hashing;
-- the default image uses the base install with `backend: local`; native WebDAV requires installing the `nas-photosync[webdav]` extra outside the default image, and native SMB/FTP are not
-  implemented;
+- the default image uses the base install (without the `httpx` extra needed by
+  WebDAV) and supports `backend: local` and `sftp`; using native
+  `backend: webdav` inside the container requires building a custom image with
+  the `[webdav]` extra (not enabled in the default image or Compose, and outside
+  the default Docker acceptance scope); native SMB/FTP are not implemented;
 - the card is never formatted, erased, or automatically ejected.
 
 Verified environment: fnOS (Debian 12), Docker 28.5.2, Compose v2.40.3,

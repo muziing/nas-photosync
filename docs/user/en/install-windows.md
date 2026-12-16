@@ -3,7 +3,7 @@
 > Document type: Platform installation guide
 > Status: Current
 > Platforms: Windows 10 / 11 desktop
-> Last updated: 2026-12-15
+> Last updated: 2026-12-16
 
 [简体中文](../install-windows.md) | **English**
 
@@ -14,8 +14,9 @@ On Windows, NAS PhotoSync supports local `watch` mode only:
 - it never ejects or pops the SD card;
 - PTP/MTP is not supported; only readers mounted as disks work.
 
-> Complete the NAS and SSH preparation first:
-> [`install-nas.md`](install-nas.md).
+> For SSH/SFTP, complete the NAS and SSH preparation first:
+> [`install-nas.md`](install-nas.md). For `backend: webdav`, see section 4.3 of
+> [`configuration.md`](configuration.md); SSH is not needed.
 
 ---
 
@@ -44,6 +45,9 @@ uv --version
 
 ### 1.3 OpenSSH Client
 
+(Only needed for `backend: sftp`; skip this section for `backend: webdav` or
+`local`.)
+
 Open "Settings → Apps → Optional features → Add an optional feature", search for
 "OpenSSH Client" and install it. Verify that all three commands are available:
 
@@ -69,6 +73,9 @@ pipx install nas-photosync
 nasphotosync --version
 ```
 
+For `backend: webdav`, install `'nas-photosync[webdav]'` instead and configure it
+as described in section 4.3 of [`configuration.md`](configuration.md).
+
 If `nasphotosync` is not found, run `uv tool update-shell` and reopen the
 terminal, or add `%USERPROFILE%\.local\bin` to `PATH`.
 
@@ -83,7 +90,7 @@ uv run nasphotosync --version
 
 ---
 
-## 3. Prepare the SSH key and known_hosts
+## 3. Prepare the SSH key and known_hosts (only for `backend: sftp`)
 
 ### 3.1 Generate a key
 

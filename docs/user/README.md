@@ -3,7 +3,7 @@
 > 文档类型：用户文档入口
 > 状态：当前
 > 读者：使用 NAS PhotoSync 同步相机照片的用户
-> 最后更新：2026-12-15
+> 最后更新：2026-12-16
 
 **简体中文** | [English](en/README.md)
 
@@ -86,8 +86,11 @@ pipx install nas-photosync
 ```
 
 需要 Python 3.12 或更高版本，以及 [uv](https://docs.astral.sh/uv/) 或
-[pipx](https://pipx.pypa.io/)；Linux udev/systemd 需要 systemd；Windows 使用
-`watch` 时需要系统 OpenSSH Client。具体准备步骤以平台安装文档为准。
+[pipx](https://pipx.pypa.io/)；Linux udev/systemd 需要 systemd；使用 SFTP
+后端时需要系统 OpenSSH Client。使用 `backend: webdav` 时请安装可选依赖
+`nas-photosync[webdav]`（例如 `uv tool install 'nas-photosync[webdav]'`），
+并准备 WebDAV 用户名、单行密码文件与证书配置，详见
+[`configuration.md`](configuration.md) 第 4.3 节。具体准备步骤以平台安装文档为准。
 
 ### 生成配置并预检
 
@@ -104,7 +107,8 @@ nasphotosync doctor
 文档和 `configuration.md` 修改配置，通常只需要填：
 
 - NAS 地址或本地挂载路径；
-- 登录用户名和 SSH 私钥（使用 `backend: sftp` 时）；
+- 登录用户名和 SSH 私钥（使用 `backend: sftp` 时），或 WebDAV URL、用户名、
+  密码文件与证书配置（使用 `backend: webdav` 时）；
 - 照片保存目录和账本目录。
 
 ### 先做安全验证，再开始第一次同步
@@ -148,8 +152,8 @@ sudo "$(command -v nasphotosync)" system uninstall-udev
 sudo "$(command -v nasphotosync)" system uninstall-timers
 ```
 
-源码运行使用 `git pull` + `uv sync`；容器镜像升级按
-[`install-nas-docker.md`](install-nas-docker.md) 更换镜像标签。
+源码运行使用 `git pull` + `uv sync`（启用 WebDAV 时用 `uv sync --extra webdav`）；
+容器镜像升级按 [`install-nas-docker.md`](install-nas-docker.md) 更换镜像标签。
 
 ---
 
@@ -194,6 +198,8 @@ sudo "$(command -v nasphotosync)" system uninstall-timers
 - **一次只处理一张卡**：不支持多卡队列或并发处理；已有任务运行时，新任务会跳过；
 - **不支持 PTP/MTP**：只支持以磁盘形式挂载的读卡器，不直接连接相机或手机；
 - **Windows 只支持 `watch`**：不提供自动触发、自动卸载和开机自启；
+- **原生 WebDAV 为可选 extra**：无服务端哈希/fsync/远端 shell；`audit --hash --adopt`
+  与 `ledger import --from-nas` 不支持，需改用 `local` 或 `sftp`；
 - **没有图形界面**：通过终端命令、systemd 服务和桌面通知使用；
 - **macOS 未验证/不承诺**：目前只验证 Linux 和 Windows；macOS 可保留可移植性但不在支持范围；
 - **特殊卡片验收**：真实 RAW-only、纯 HEIF-only、纯视频-only 卡和多卡同时插入仍在补实机验收；混合卡上的 RAW/HEIF/视频已验证。
@@ -209,6 +215,7 @@ sudo "$(command -v nasphotosync)" system uninstall-timers
 | 读卡器 | 把 SD 卡接到电脑或 NAS 上的设备；内置卡槽也算 |
 | 终端 / 命令行 | 输入文字命令的黑框窗口；安装文档里的命令可以复制粘贴执行 |
 | SSH | 通过网络登录另一台电脑（这里是 NAS）的方式；`backend: local` 不需要 |
+| WebDAV | 基于 HTTP/HTTPS 的文件访问协议；NAS 只开放 WebDAV 时可用原生 `backend: webdav`（需安装可选 extra） |
 | 账本 | NAS 上记录“哪些照片内容已经处理过”的只追加文件，是判断去重的唯一依据 |
 | 本地缓存 | 自己电脑上的临时数据库和卡片清单，可删除重建，不影响 NAS 上的照片和账本 |
 | 快速跳过 | 根据本地清单和账本信息跳过已上传照片，避免每次都重新读取整张卡 |
@@ -230,7 +237,7 @@ sudo "$(command -v nasphotosync)" system uninstall-timers
 
 ## 下一步
 
-1. **第一次使用**：使用 SSH/SFTP 时先读 [`install-nas.md`](install-nas.md)，再按上方表格进入你的平台安装文档；使用 Docker 或 `backend: local` 可直接进入对应文档；
+1. **第一次使用**：使用 SSH/SFTP 时先读 [`install-nas.md`](install-nas.md)，再按上方表格进入你的平台安装文档；使用 Docker 或 `backend: local` 可直接进入对应文档；使用 `backend: webdav` 时先按 [`configuration.md`](configuration.md) 第 4.3 节安装 extra 并配置；
 2. **刚安装完成**：直接看 [`daily-use.md`](daily-use.md) 和 [`configuration.md`](configuration.md)；
 3. **想确认卡片能否格式化**：看 [`ledger-and-recovery.md`](ledger-and-recovery.md) 的 `verify-card`；
 4. **遇到问题**：先看 [`troubleshooting.md`](troubleshooting.md)，或回到平台安装文档核对步骤。

@@ -3,7 +3,7 @@
 > Document type: configuration reference
 > Status: current (v2)
 > Platforms: Linux / Windows
-> Last updated: 2026-12-15
+> Last updated: 2026-12-16
 
 [简体中文](../configuration.md) | **English**
 
@@ -172,6 +172,27 @@ optional dependency is not removed. Base installs do not include `httpx` and
 still provide `sftp` / `local`, `--help`, `config init`, and offline `doctor`;
 WebDAV commands print an install hint and exit when the extra is missing.
 
+Minimal configuration example (or generate it with
+`config init --profile client-webdav`):
+
+```yaml
+destination:
+  backend: webdav
+  photos_root: "/Photos"
+  ledger_root: "/.nas-photosync/ledger"
+  webdav:
+    url: "https://192.168.1.10:5006"
+    username: "your-nas-user"
+    password_file: "~/.config/nas-photosync/webdav.pass"
+    verify_tls: true
+    ca_file: ""
+    tls_server_name: ""
+    allow_insecure_http: false
+    auth: "auto"
+    case_sensitive: true
+    use_env_proxy: false
+```
+
 | Key | Default | Description |
 |---|---|---|
 | `destination.webdav.url` | `""` | WebDAV root URL; must be `https://` (may include a path prefix), or `http://` only with explicit `allow_insecure_http` |
@@ -179,7 +200,7 @@ WebDAV commands print an install hint and exit when the extra is missing.
 | `destination.webdav.password_file` | `""` | Password file path containing one line; must be `chmod 600` on POSIX |
 | `destination.webdav.verify_tls` | `true` | Verify server TLS certificate and host name; disabling warns and is not recommended |
 | `destination.webdav.ca_file` | `""` | Optional PEM file for a self-signed certificate or private CA |
-| `destination.webdav.tls_server_name` | `""` | Optional host name override for certificate verification and SNI when SAN does not match the URL host |
+| `destination.webdav.tls_server_name` | `""` | Optional host name override for certificate verification and SNI when SAN does not match the URL host; requires `verify_tls: true` |
 | `destination.webdav.allow_insecure_http` | `false` | Explicitly allow plaintext HTTP |
 | `destination.webdav.auth` | `auto` | `auto` / `basic` / `digest`; `auto` negotiates from the 401 challenge and caches the choice |
 | `destination.webdav.case_sensitive` | `true` | Whether target paths are case-sensitive |
@@ -188,8 +209,19 @@ WebDAV commands print an install hint and exit when the extra is missing.
 Security notes:
 
 - Keep the password only in `password_file`, never in YAML, the command line, or
-  logs. On POSIX the file must not grant group/other permissions (`chmod 600`);
-  Windows skips the permission-bit check.
+  logs. The file contains one password line. On POSIX it must not grant
+  group/other permissions (`chmod 600`); Windows skips the permission-bit check
+  and only needs a single-line password file. On POSIX you can create it without
+  echoing the password:
+
+  ```bash
+  mkdir -p ~/.config/nas-photosync
+  read -rsp 'WebDAV password: ' WEBDAV_PASSWORD; echo
+  (umask 077; printf '%s\n' "$WEBDAV_PASSWORD" \
+    > ~/.config/nas-photosync/webdav.pass)
+  unset WEBDAV_PASSWORD
+  chmod 600 ~/.config/nas-photosync/webdav.pass
+  ```
 - Keep `verify_tls: true`. For a self-signed certificate, export it as PEM to
   `ca_file`. If the certificate SAN only contains the NAS host name (for example
   `nas-host`) while `url` uses an IP (for example
@@ -223,6 +255,9 @@ Capabilities and limitations:
   before placement); if MOVE is unsupported uploads fail safely and never fall
   back to overwriting. Uploads use one sequential connection and do not promise
   parallel throughput.
+- Single-file uploads use `transfer.timeout.*`; metadata queries and streaming
+  downloads use the client's built-in connect/read-idle timeouts and do not cap
+  long transfers that keep making progress.
 
 ### 4.4 Reserved backends
 
@@ -312,13 +347,15 @@ container genuinely cannot read the UUID (see
 - `direct`: hash on the card and upload directly;
 - `auto`: currently equivalent to `stage`; if a single candidate exceeds the
   effective local cache limit, that run automatically switches to direct upload;
-- `verify.mode: hash` requires target-side SHA-256; local/SFTP support it;
+- All target backends support `verify.mode: hash` and `sample`: `local` and SFTP
+  compute SHA-256 on the target side, while WebDAV streams the file to the
+  client to compute it (adding download traffic and time);
 - `verify.mode: size` only detects truncation or empty files;
 - `require_atomic_rename: true` refuses to run with status
   `target_unsupported` when the backend cannot place files atomically without
   overwriting, avoiding silent degradation of the safety semantics; set it to
   `false` to allow the degraded upload with a logged warning (the current
-  `local` and `sftp` backends both support it).
+  `local`, `sftp`, and `webdav` backends all support it).
 
 Verification modes:
 
@@ -326,7 +363,7 @@ Verification modes:
 |---|---|---|
 | `off` | Only check the transfer command exit code | Lowest |
 | `size` | Compare the target file size (default) | Low |
-| `hash` | Compute SHA-256 on the target | Highest |
+| `hash` | Verify the remote file SHA-256: on-target for `local`/SFTP, streamed to the client for WebDAV | Highest |
 | `sample` | Compare size for all files and hash a percentage | Medium |
 
 ---

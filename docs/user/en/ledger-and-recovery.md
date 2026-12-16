@@ -119,6 +119,9 @@ nasphotosync ledger import --from-nas
 
 Scans the NAS photo directory and emits `adopted` events for existing files. This
 is the right tool when taking over an existing photo library for the first time.
+The command requires a remote shell; `backend: webdav` rejects it at the entry
+point with a non-zero exit code, so use `backend: local` (OS mount) or `sftp`
+instead.
 
 ### Rebuild the local cache
 
@@ -147,13 +150,15 @@ nasphotosync audit --hash
 nasphotosync audit --hash --adopt
 ```
 
-Computes SHA-256 for every photo on the NAS and checks for:
+Verifies SHA-256 for every remote photo (`local`/SFTP compute it on the target
+side; WebDAV streams the file to the client) and checks for:
 
 - missing: in the ledger but not on the NAS;
 - changed content: a same-named file whose content differs from the ledger;
 - unregistered: on the NAS but not in the ledger.
 
-`--adopt` brings unregistered files into the ledger.
+`--adopt` brings unregistered files into the ledger, but requires a remote shell;
+the WebDAV backend does not support it, so use `local` or `sftp` instead.
 
 ### Verify that a card is backed up (`verify-card`)
 
@@ -190,7 +195,7 @@ systemd-based distributions such as Ubuntu and Debian can install two timers:
 | Timer | Schedule | Purpose |
 |---|---|---|
 | `nas-photosync-reconcile.timer` | Daily at 03:00 | Scans the NAS directory and refreshes `present` |
-| `nas-photosync-audit.timer` | Mondays at 04:00 | Computes a full SHA-256 on the NAS |
+| `nas-photosync-audit.timer` | Mondays at 04:00 | Computes a full SHA-256 (WebDAV streams files to the client) |
 
 Install (PyPI users should prefer the `system` command; source checkouts can
 also use `sudo scripts/install-timers.sh`):
@@ -269,7 +274,8 @@ nasphotosync ledger import --from-nas
 This emits `adopted` events for the existing photos. Photos that were already
 deleted have no file to scan, so their history cannot be recovered; if those
 photos still exist on the SD card, the next sync treats them as new and uploads
-them again. This is the one hard boundary of the ledger design.
+them again. This is the one hard boundary of the ledger design. `backend: webdav`
+does not support this command; use `local` (OS mount) or `sftp` to import.
 
 Therefore:
 

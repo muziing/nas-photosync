@@ -17,7 +17,7 @@ NAS PhotoSync 把相机 SD 卡中的照片和视频同步到 NAS：
 - 识别插入的存储卷，根据卡内 `DCIM` / DCF / JPG/RAW/HEIF/视频 / EXIF 或容器头判断是否为相机卡；
 - 用 SHA-256 识别媒体内容，避免重复上传；
 - 通过本地卡片清单和 NAS 账本元数据实现快速跳过；
-- 通过 SSH/SFTP 或本地目录上传到 NAS；
+- 通过 SSH/SFTP、原生 WebDAV（可选 extra）或本地目录上传到 NAS；
 - 在 NAS 上维护只追加账本，记录「哪些内容已经处理过」；
 - 通过提示音、桌面通知、桌面卸载等反馈用户。
 
@@ -47,7 +47,8 @@ NAS PhotoSync 把相机 SD 卡中的照片和视频同步到 NAS：
 | 相机卡识别、udev、卷枚举、`inspect` | `docs/dev/design/card-detection-design.md` |
 | `watch` 生命周期、锁、卸载、平台差异 | `docs/dev/design/watch-mode-design.md` |
 | 声音、通知、蜂鸣器降级链 | `docs/dev/design/audio-notification-design.md` |
-| 目标后端契约、local/SFTP 能力差异 | `docs/dev/design/backend-architecture.md` |
+| 目标后端契约、local/SFTP/WebDAV 能力差异 | `docs/dev/design/backend-architecture.md` |
+| 原生 WebDAV 后端设计与验收 | `docs/dev/design/webdav-backend-design.md`、`docs/dev/test-plans/fnos-webdav-test-plan.md` |
 | 容器镜像、挂载、权限、分发与升级 | `docs/dev/design/docker-deployment-design.md` |
 | Windows 实机回归 | `docs/dev/test-plans/windows-test-plan.md` |
 | NAS Docker 实机验收 | `docs/dev/test-plans/nas-docker-test-plan.md` |
@@ -131,7 +132,7 @@ src/nas_photosync/
 ├── ledger/          NAS 账本客户端
 ├── media/           EXIF、扫描、哈希、时区、重命名
 ├── platforms/       操作系统差异（锁、声音、通知、会话、磁盘）
-├── target/          目标端后端（local/SFTP）与上传引擎
+├── target/          目标端后端（local/SFTP/WebDAV）与上传引擎
 ├── storage/         本地 SQLite、账本缓存、卡片清单
 └── sync/            同步流水线与各阶段
 ```
@@ -162,7 +163,9 @@ cli       → app, core
 - `cli/` 只依赖 `app/` 和 `core/`，不直接依赖 `source/`、`ledger/`、
   `platforms/`、`sync/`；
 - `media/` 不导入 `source/`；
-- `target/`、`ledger/` 不导入 `media/`；
+- `target/`、`ledger/` 不导入 `media/`；WebDAV 通过可选 extra
+  `nas-photosync[webdav]` 延迟加载 `httpx`，测试使用 `tests/target/webdav_fake.py`
+  内存 fake 服务端，不访问真实 NAS；
 - 只有 `app/runtime.py` 可以同时依赖所有组件并装配真实实现；
 - `sync/pipeline.py` 不创建配置、不初始化日志、不装配真实组件；
 - 包级不得有循环依赖。`tests/test_architecture.py` 会检查依赖方向和无环。

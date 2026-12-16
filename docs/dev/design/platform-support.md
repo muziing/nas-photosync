@@ -17,10 +17,10 @@
 
 | 平台 | 触发方式 | 目的地 | 状态 | 说明 |
 |---|---|---|---|---|
-| Linux 无头服务器 | udev；或单次 `watch` | SSH；本地目录（已实现） | ✅ 已实机验证 | 主力场景；systemd timer 做对账/审计 |
-| Linux 桌面 | udev；或单次 `watch` | SSH；本地目录（已实现） | ✅ 已实机验证 | 桌面通知/声音可用；注意 GVFS 挂载可见性 |
-| Windows 桌面 | 单次 `watch`（登录时调度） | SSH；本地目录（已实现） | ✅ 已实机验证（`watch`） | 不自动触发、不自动卸载、不开机自启 |
-| 飞牛 OS（fnOS） | SSH；NAS 上手动 `sync`；Docker `watch --loop` | SSH；本地目录 | ✅ SSH 与 Docker 场景均已实机验证（2026-12-14） | 容器不运行 udev；卡需宿主挂载；细节见 [`docker-deployment-design.md`](docker-deployment-design.md) |
+| Linux 无头服务器 | udev；或单次 `watch` | SSH；本地目录；WebDAV（可选 extra） | ✅ 已实机验证 | 主力场景；systemd timer 做对账/审计；WebDAV 无远端 shell |
+| Linux 桌面 | udev；或单次 `watch` | SSH；本地目录；WebDAV（可选 extra） | ✅ 已实机验证 | 桌面通知/声音可用；注意 GVFS 挂载可见性 |
+| Windows 桌面 | 单次 `watch`（登录时调度） | SSH；本地目录；WebDAV（可选 extra） | ✅ 已实机验证（`watch`） | 不自动触发、不自动卸载、不开机自启 |
+| 飞牛 OS（fnOS） | SSH；NAS 上手动 `sync`；Docker `watch --loop` | SSH；本地目录；WebDAV（可选 extra，2026-12-16 实机验收） | ✅ SSH、WebDAV 与 Docker 场景均已实机验证（Docker 2026-12-14，WebDAV 2026-12-16） | 容器不运行 udev；卡需宿主挂载；WebDAV 细节见 [`../test-plans/fnos-webdav-test-plan.md`](../test-plans/fnos-webdav-test-plan.md)，Docker 见 [`docker-deployment-design.md`](docker-deployment-design.md) |
 | macOS | 手动 `sync --mount-point` 可能可用 | SSH；本地挂载 | ❌ 未测试/不承诺 | 不写 macOS 适配代码；保留可移植性 |
 
 ---
@@ -62,7 +62,9 @@ NAS 目的地是可控的，建议约定：
   所有机器一致；账本里的 `name` 相对 `photos_root`，才能跨机器解释；
 - `destination.local.photos_dir` / `ledger_dir` 是「这台机器把 NAS 挂在哪里」，
   使用 `backend: local` 时生效，可以每台不同；
-- `backend: sftp` 时由 `destination.sftp` 指定 SSH 目标，不依赖本机挂载点。
+- `backend: sftp` 时由 `destination.sftp` 指定 SSH 目标，不依赖本机挂载点；
+- `backend: webdav` 时由 `destination.webdav` 指定 WebDAV URL/认证/TLS，
+  `photos_root` / `ledger_root` 是相对该 URL 根的逻辑路径，不依赖本机挂载点。
 
 不统一本机挂载点也能工作，只是配置更复杂；统一挂载点只降低心智负担。
 
@@ -106,6 +108,9 @@ NAS 目的地是可控的，建议约定：
 ### 3.4 飞牛 OS（fnOS）
 
 - SSH backend：已实机验证；
+- 原生 `backend: webdav`：2026-12-16 完成隔离测试目录实机验收，结果与少量
+  条件性未覆盖项见 [`../test-plans/fnos-webdav-test-plan.md`](../test-plans/fnos-webdav-test-plan.md)
+  第 5 节；不需要 SSH 或系统挂载；
 - NAS 本机 + `backend: local`：已实机验证（含 Docker bind mount）；
 - Docker：容器内 `watch --loop` + `backend: local`，2026-12-14 完成 D-01–D-21
   实机验收，见 [`../test-plans/nas-docker-test-plan.md`](../test-plans/nas-docker-test-plan.md)；
@@ -159,7 +164,7 @@ NAS 目的地是可控的，建议约定：
 6. NFD/大小写边界测试；
 7. 实机验收文档与支持矩阵更新。
 
-核心哈希、账本、快速跳过、SSH/local 后端不需要重写。
+核心哈希、账本、快速跳过、SSH/local/WebDAV 后端不需要重写。
 
 ### 4.5 CI
 

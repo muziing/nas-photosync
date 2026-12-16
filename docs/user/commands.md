@@ -3,7 +3,7 @@
 > 文档类型：命令参考
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-15
+> 最后更新：2026-12-16
 
 **简体中文** | [English](en/commands.md)
 
@@ -221,7 +221,7 @@ nasphotosync status
 - 段数量；
 - 最近 10 条记录。
 
-需要 NAS 可达且 `known_hosts` 中有主机密钥。
+需要 NAS 可达；使用 SFTP 后端时还需要 `known_hosts` 中有主机密钥。
 
 ### 5.1 机器可读输出（`status --json`）
 
@@ -262,8 +262,8 @@ stdout 只输出一个 JSON 对象：
   缺失时回退事件时间，`tz`/`name` 可能为 `null`；
 - `detail`：错误描述，成功时为空字符串。
 
-主机密钥缺失时仍输出 JSON：`status` 为 `error`，`detail` 说明原因，退出码
-为 1；`counts`/`segments`/`recent` 来自本地缓存，未访问 NAS。
+SFTP 主机密钥缺失时仍输出 JSON：`status` 为 `error`，`detail` 说明原因，
+退出码为 1；`counts`/`segments`/`recent` 来自本地缓存，未访问 NAS。
 
 ---
 
@@ -330,7 +330,7 @@ nasphotosync audit [--hash] [--adopt] [--media all|photos|videos] \
 | 参数 | 说明 |
 |---|---|
 | 无参数 | 列出账本段和状态 |
-| `--hash` | 在 NAS 上计算 SHA-256，检查缺失、内容变化和未登记文件 |
+| `--hash` | 校验远端照片 SHA-256，检查缺失、内容变化和未登记文件；支持远端 shell 的后端在 NAS 上计算，WebDAV 流式下载到客户端计算 |
 | `--adopt` | 采纳通过过滤的未登记文件（通常与 `--hash` 一起用） |
 | `--media` | `all`（默认）/ `photos` / `videos`；`photos` 包含 JPG/RAW/HEIF |
 | `--since` | 只审计该日期之后修改的文件，例如 `2026-12-01` |
@@ -394,7 +394,7 @@ nasphotosync ignore --path FILE
 |---|---|
 | 0 | 同步完成；包括无新照片、空卡、udev 下的良性跳过 |
 | 1 | 同步失败，或锁被占用 |
-| 2 | `watch` 的参数/配置/环境错误（如缺少 OpenSSH 命令） |
+| 2 | `watch` 的参数/配置/环境错误（如缺少 OpenSSH 命令、缺少 WebDAV extra 或 WebDAV 离线配置非法） |
 | 3 | `watch --timeout` 到期 |
 | 130 | 用户按下 Ctrl+C |
 
@@ -414,8 +414,8 @@ nasphotosync ignore --path FILE
 | 退出码 | 含义 |
 |---|---|
 | 0 | 成功 |
-| 1 | 锁被占用、NAS 不可达、`known_hosts` 缺少主机密钥等运行失败 |
-| 2 | 参数错误 |
+| 1 | 锁被占用、NAS 不可达、SFTP 的 `known_hosts` 缺少主机密钥等运行失败 |
+| 2 | 参数错误、缺少 WebDAV extra，或命令依赖当前后端不支持的远端 shell 能力 |
 
 ---
 
@@ -466,8 +466,10 @@ nasphotosync doctor --offline
 ```
 
 `doctor` 检查配置版本、目标后端、照片/账本目录、状态与缓存目录、源设备
-路径、主机标识和 `hooks.commands` 配置。`--offline` 不连接目标端，适合容器
-健康检查。
+路径、主机标识和 `hooks.commands` 配置。`backend: webdav` 还会检查
+`destination.webdav` 配置、用户名/密码文件、CA/TLS 组合、`httpx` extra 与
+安全开关（`verify_tls: false` 或明文 HTTP 会报告 warning），在线模式再报告
+脱敏后的可达性或认证原因。`--offline` 不连接目标端，适合容器健康检查。
 
 退出码：`0` 表示无 error（允许 warning），`1` 表示存在 error。
 

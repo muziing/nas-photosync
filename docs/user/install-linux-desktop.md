@@ -3,7 +3,7 @@
 > 文档类型：平台安装指南
 > 状态：当前
 > 适用平台：Linux 桌面（systemd、udisks2）
-> 最后更新：2026-12-15
+> 最后更新：2026-12-16
 
 **简体中文** | [English](en/install-linux-desktop.md)
 
@@ -14,7 +14,9 @@
 
 两种方式可以同时存在：已经安装 udev 的用户仍然可以临时运行 `nasphotosync watch`。
 
-> 先完成 NAS 与 SSH 准备：[`install-nas.md`](install-nas.md)。
+> 使用 SSH/SFTP 时先完成 NAS 与 SSH 准备：[`install-nas.md`](install-nas.md)；
+> 使用 `backend: webdav` 时见 [`configuration.md`](configuration.md) 第 4.3 节，
+> 不需要 SSH。
 
 ---
 
@@ -40,8 +42,8 @@
 - Linux 桌面（推荐 Ubuntu 等使用 systemd + udisks2 的发行版）；
 - Python 3.12 或更高版本；
 - [uv](https://docs.astral.sh/uv/) 或 [pipx](https://pipx.pypa.io/)；
-- OpenSSH Client（`ssh`、`sftp`、`ssh-keygen`）；
-- 已完成 [`install-nas.md`](install-nas.md) 的密钥与 `known_hosts` 准备。
+- OpenSSH Client（`ssh`、`sftp`、`ssh-keygen`；仅 `backend: sftp` 需要）；
+- 已完成 [`install-nas.md`](install-nas.md) 的密钥与 `known_hosts` 准备（仅 `backend: sftp` 需要）。
 
 从 PyPI 安装（推荐）：
 
@@ -52,6 +54,9 @@ pipx install nas-photosync
 
 nasphotosync --version
 ```
+
+使用 `backend: webdav` 时请安装 `'nas-photosync[webdav]'`（`uv tool` 与
+`pipx` 同理），并按 [`configuration.md`](configuration.md) 第 4.3 节配置。
 
 如果提示 `nasphotosync: command not found`，把 `~/.local/bin` 加入 `PATH`；
 uv 用户也可以执行 `uv tool update-shell` 后重新打开终端。

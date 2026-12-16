@@ -84,9 +84,10 @@
 | Immich/PhotoPrism 集成 | [`design/library-integration.md`](design/library-integration.md) |
 | 外部命令钩子配置、事件与载荷 | [`design/command-hooks-design.md`](design/command-hooks-design.md) |
 | 竞品参照 | [`design/competitive-reference.md`](design/competitive-reference.md) |
-| 验收记录 | [`design/card-detection-design.md`](design/card-detection-design.md) 第 18 节、[`design/watch-mode-design.md`](design/watch-mode-design.md) 第 14.2.1 节、[`design/verify-card-design.md`](design/verify-card-design.md) 第 16.1 节、[`test-plans/nas-docker-test-plan.md`](test-plans/nas-docker-test-plan.md) 第 4 节 |
+| 验收记录 | [`design/card-detection-design.md`](design/card-detection-design.md) 第 18 节、[`design/watch-mode-design.md`](design/watch-mode-design.md) 第 14.2.1 节、[`design/verify-card-design.md`](design/verify-card-design.md) 第 16.1 节、[`test-plans/nas-docker-test-plan.md`](test-plans/nas-docker-test-plan.md) 第 4 节、[`test-plans/fnos-webdav-test-plan.md`](test-plans/fnos-webdav-test-plan.md) 第 5 节 |
 | Windows 回归结果 | [`test-plans/windows-test-plan.md`](test-plans/windows-test-plan.md) 第 8 节 |
 | NAS Docker 验收结果 | [`test-plans/nas-docker-test-plan.md`](test-plans/nas-docker-test-plan.md) 第 4 节 |
+| fnOS WebDAV 验收结果 | [`test-plans/fnos-webdav-test-plan.md`](test-plans/fnos-webdav-test-plan.md) 第 5 节 |
 
 设计文档只解释「为什么」和「数据格式」，不复制用户文档的完整配置示例和
 命令清单；需要时使用相对链接。

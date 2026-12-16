@@ -3,7 +3,7 @@
 > Document type: Troubleshooting guide
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-15
+> Last updated: 2026-12-16
 
 [简体中文](../troubleshooting.md) | **English**
 
@@ -207,6 +207,8 @@ the online check reports reachability and a sanitized error reason.
 | TLS certificate/host name verification fails | Trust the exported PEM via `ca_file`; when the SAN only contains a host name but the URL uses an IP, also set `tls_server_name` (for example `nas-host`) |
 | HTTP 401 | Check the user name, password file, and `auth` (default `auto` negotiates Basic/Digest from the 401 challenge) |
 | HTTP 403 | Check that the NAS account can read/write the WebDAV-exposed directory |
+| HTTP 405 / 501, or `MOVE` unsupported during upload | The server may lack required WebDAV methods; uploads fail safely, so confirm it supports `MKCOL`, `PUT`, `MOVE`, and `Overwrite: F` |
+| HTTP 413 / 507 | File exceeds the server upload limit or the NAS is out of space; check the server limit/free space or use `local` / `sftp` instead |
 | Redirected request or URL 404 | Check protocol, port, and path prefix in `destination.webdav.url` |
 | LAN requests go through a proxy | Keep `use_env_proxy: false` (default) unless a proxy is required |
 | `audit --hash --adopt` / `ledger import --from-nas` rejected | WebDAV has no remote shell; use `backend: local` or `sftp` |
@@ -236,8 +238,10 @@ remote SHA-256:
   simply run the sync again;
 - check NAS free space, disk health, network stability and
   `transfer.verify.mode`;
-- if only `hash` fails while `size` works, the NAS may lack `sha256sum` or the
-  hash timed out; temporarily switch to `size` and inspect the log.
+- if using SFTP and only `hash` fails while `size` works, the NAS may lack
+  `sha256sum` or the hash timed out; temporarily switch to `size` and inspect
+  the log. With WebDAV, check network stability and download timeouts, then
+  temporarily switch to `size` if needed.
 
 If the log reports `upload timed out after N seconds`:
 
@@ -262,7 +266,7 @@ photo directory:
 
 If the log reports that the NAS target directory is not writable:
 
-- check that `destination.photos_root` exists and the SSH user can write to it;
+- check that `destination.photos_root` exists and the NAS account used by SFTP/WebDAV can write to it;
 - when the target directory does not exist, the program checks its parent
   directory and creates the target during upload;
 - this is a sync failure; udev mode also returns a non-zero exit code and does
@@ -329,7 +333,7 @@ Read the state in the report first; do not format the card directly:
 |---|---|
 | `not_uploaded` | Run `nasphotosync sync` to upload new files |
 | `forgotten` | Run `nasphotosync sync`; use `restore` first if needed |
-| `missing_on_nas` | The NAS file was deleted or renamed; `restore` and sync again, or repair the location with `audit --adopt` |
+| `missing_on_nas` | The NAS file was deleted or renamed; `restore` and sync again, or repair the location with `audit --adopt` when using `local`/`sftp` (WebDAV does not support `--adopt`) |
 | `remote_size_mismatch` | The NAS file may be truncated/replaced; run `nasphotosync audit --hash` |
 | `out_of_scope` | The file is outside `DCIM` (for example Sony `PRIVATE/M4ROOT`); this tool does not sync it automatically; copy it or move it into the sync scope |
 | `ignored` | Allowed by default; for a strict check, add `--strict-ignored`, or `restore` the file |
@@ -338,7 +342,7 @@ Read the state in the report first; do not format the card directly:
 | `presence_unknown` | `--offline` lacks local presence information; run online `verify-card` or `reconcile` first |
 | `empty` | Zero-byte media file; check whether the source file is damaged |
 | `unknown` | Inspect the issue details or log and verify again |
-| `incomplete` + `nas_unreachable` | Check the network and `known_hosts`, or run `status` first |
+| `incomplete` + `nas_unreachable` | Check the network; for SFTP check `known_hosts`; for WebDAV check URL, certificate/password, and the extra; or run `status` first |
 | `incomplete` + `ledger_incomplete` | The ledger or local mirror is incomplete; run `ledger pull --force` / `status` first |
 
 Format the card only on `SAFE TO FORMAT` with exit code 0. `verify-card` does

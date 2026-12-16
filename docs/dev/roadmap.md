@@ -30,6 +30,8 @@ Docker 镜像继续保留。
   MP4/MOV/M4V/MTS/M2TS 视频；HEIF 内嵌 EXIF、MP4 `mvhd` 容器时间；
 - **上传安全**：本地 SSD staging、内联哈希、临时文件、不覆盖改名、上传后
   校验、`.temp`/批次 journal、中断恢复、源卡变化检测；
+- **目标后端**：`sftp`、`local` 与原生可选 `webdav`（`nas-photosync[webdav]`
+  extra；流式上传/下载哈希、MOVE 不覆盖、自签证书校验与账本共享）；
 - **目录布局**：`flat` 与 `monthly`，账本记录相对路径；
 - **反馈与集成**：桌面声音/通知/蜂鸣器降级；`hooks.commands` 外部命令钩子
   支持同步结果与 watch 控制流事件，可用于无头推送或同步后触发扫描；
@@ -56,6 +58,8 @@ Docker 镜像继续保留。
 - PyPI 0.5.2 发布：TestPyPI 演练、正式发布、GitHub Release、GHCR 镜像，以及
   `uv tool` / `pipx` 安装升级与真实相机卡 + NAS 同步验证（2026-12-16）；
 - NAS Docker 部署（fnOS，D-01–D-21，2026-12-14）；
+- 原生 WebDAV 后端（fnOS，2026-12-16；少量条件性未覆盖项与部署注意事项见
+  [`test-plans/fnos-webdav-test-plan.md`](test-plans/fnos-webdav-test-plan.md)）；
 - Linux/Windows 单元与集成测试、Python 3.12–3.14 测试矩阵。
 
 ---
@@ -147,7 +151,6 @@ Docker 镜像继续保留。
 |---|---|---|
 | 并发与多机 | 多机并发协调/claim（P2，低优先级） | 同一张物理卡不会同时插入两台机器，典型部署是每次只把一张卡插入一台机器、多张卡也逐张处理；真实并发是多台机器各自同步不同的卡，或同一张卡在前一跳账本未同步时换机，结果至多是重复读取/传输和重复事件，不会损坏或覆盖。候选方向是 NAS 原子 `mkdir` 协调并处理 stale/TTL、NFS/SMB 原子性与续期；只有实际观察到重复耗时成为问题时再评估 |
 | 触发与队列 | 多卡顺序队列 | 已有草案 [`design/multi-card-queue-design.md`](design/multi-card-queue-design.md)；当前单卡 + `watch --loop` 串行等待，需确认是否有足够多卡需求 |
-| 目标后端 | 原生 WebDAV 后端 | 已实现（可选 extra）并完成 fnOS 实机验收（2026-12-16，少量条件性未覆盖，见 [`test-plans/fnos-webdav-test-plan.md`](test-plans/fnos-webdav-test-plan.md)）；仍可继续用 OS 挂载 + `local` |
 | 目标后端 | `rclone` backend | 候选；用于不挂载时覆盖 SMB/WebDAV/S3，尚未做需求与安全语义评估 |
 | 目标后端 | 原生 SMB / FTP 后端 | 仅保留配置占位，未实现；SMB 成本最高，FTP 不作为核心候选 |
 | 上传策略 | `target_temp` 卡 → 目标 `.temp` 流式策略 | 当前只有 `stage`/`direct`；需评估目标端权限、校验与中断恢复复杂度 |

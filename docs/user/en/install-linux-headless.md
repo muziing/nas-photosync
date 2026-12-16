@@ -3,7 +3,7 @@
 > Document type: Platform installation guide
 > Status: Current
 > Platforms: Headless Linux server / NAS host (no desktop session)
-> Last updated: 2026-12-15
+> Last updated: 2026-12-16
 
 [简体中文](../install-linux-headless.md) | **English**
 
@@ -19,8 +19,9 @@ no desktop session, which creates key differences from the desktop setup:
   generally unavailable;
 - installing the scheduled reconciliation and audit timers is recommended.
 
-> Complete the NAS and SSH preparation first:
-> [`install-nas.md`](install-nas.md).
+> For SSH/SFTP, complete the NAS and SSH preparation first:
+> [`install-nas.md`](install-nas.md). For `backend: webdav`, see section 4.3 of
+> [`configuration.md`](configuration.md); SSH is not needed.
 
 ---
 
@@ -43,10 +44,10 @@ no desktop session, which creates key differences from the desktop setup:
 - a Linux server using systemd and udev;
 - Python 3.12 or newer;
 - [uv](https://docs.astral.sh/uv/) or [pipx](https://pipx.pypa.io/);
-- OpenSSH Client (`ssh`, `sftp`, `ssh-keygen`);
+- OpenSSH Client (`ssh`, `sftp`, `ssh-keygen`; only needed for `backend: sftp`);
 - a normal runtime user (do not run NAS PhotoSync as root);
 - the key and `known_hosts` preparation from
-  [`install-nas.md`](install-nas.md) completed;
+  [`install-nas.md`](install-nas.md) completed (only needed for `backend: sftp`);
 - a stable, predictable mount point for the camera card.
 
 ---
@@ -61,6 +62,9 @@ uv tool install nas-photosync
 pipx install nas-photosync
 nasphotosync --version
 ```
+
+For `backend: webdav`, install `'nas-photosync[webdav]'` instead and configure it
+as described in section 4.3 of [`configuration.md`](configuration.md).
 
 Run from source (developers):
 
@@ -266,8 +270,8 @@ On a headless server, install the two systemd timers:
 
 - `nas-photosync-reconcile.timer`: scans the NAS photo directory daily at 03:00
   and refreshes `present`;
-- `nas-photosync-audit.timer`: computes SHA-256 for every photo on the NAS every
-  Monday at 04:00.
+- `nas-photosync-audit.timer`: verifies SHA-256 for every photo (streamed to the
+  client with WebDAV) every Monday at 04:00.
 
 ```bash
 sudo "$(command -v nasphotosync)" system install-timers

@@ -49,6 +49,9 @@ USB 读卡器都可以使用。
 - **定时维护**：每日对账、每周全量哈希审计，与插卡同步通过本地锁串行化
 - **PyPI 安装与系统集成**：`uv tool` / `pipx` 安装；
   `nasphotosync system` 安装 udev/systemd，无需仓库目录
+- **原生 WebDAV 后端（可选 extra）**：NAS 只开放 WebDAV 时可直接通过
+  HTTP/HTTPS 上传照片并同步账本，支持自签证书校验、流式大文件与冲突不覆盖；
+  安装 `nas-photosync[webdav]` 启用
 - **双语界面**：CLI 帮助、状态输出、桌面通知与安装脚本支持简体中文/英文，
   按系统语言自动选择；日志固定英文，便于跨语言排障
 
@@ -63,15 +66,17 @@ USB 读卡器都可以使用。
 | Windows 桌面 | 本地 `watch`，单次运行 | Python、uv、OpenSSH Client | [`docs/user/install-windows.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/install-windows.md) |
 | NAS 上 Docker + USB | 容器内 `watch --loop` | Docker、NAS USB 自动挂载 | [`docs/user/install-nas-docker.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/install-nas-docker.md) |
 | NAS 本机/已挂载共享 | `backend: local` | 可写照片与账本目录 | [`docs/user/configuration.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/configuration.md) |
+| NAS 只开放 WebDAV、没有 SSH | `backend: webdav`（可选 extra） | 安装 `nas-photosync[webdav]`，配置 WebDAV 地址与密码文件 | [`docs/user/configuration.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/configuration.md) 第 4.3 节 |
 
-使用 SSH/SFTP 时需要先准备 NAS 和 SSH；`backend: local` 只需要可写目录：
+使用 SSH/SFTP 时需要先准备 NAS 和 SSH；`backend: local` 只需要可写目录；
+`backend: webdav` 只需安装可选 extra 并按第 4.3 节配置：
 [`docs/user/install-nas.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/install-nas.md)。
 
 ---
 
 ## 快速开始
 
-从 PyPI 安装（推荐）：
+从 PyPI 安装（推荐；使用 WebDAV 后端时安装 `'nas-photosync[webdav]'`）：
 
 ```bash
 uv tool install nas-photosync
@@ -86,14 +91,15 @@ nasphotosync watch
 
 需要 Python 3.12 或更高版本、[uv](https://docs.astral.sh/uv/) 或
 [pipx](https://pipx.pypa.io/)，以及 OpenSSH Client（`ssh`、`sftp`、
-`ssh-keygen`；仅 `backend: sftp` 需要）。
+`ssh-keygen`；仅 `backend: sftp` 需要）。`backend: webdav` 需要可选依赖
+`httpx`（`nas-photosync[webdav]`）。
 
 从源码运行（开发者）：
 
 ```bash
 git clone https://github.com/muziing/nas-photosync.git
 cd nas-photosync
-uv sync
+uv sync                    # 启用 WebDAV 时：uv sync --extra webdav
 uv run nasphotosync config init
 uv run nasphotosync doctor
 uv run nasphotosync watch
@@ -105,7 +111,7 @@ uv run nasphotosync watch
 config_version: 2
 
 destination:
-  backend: sftp                     # sftp | local
+  backend: sftp                     # sftp | local | webdav
   photos_root: "/volume1/Photos"
   ledger_root: "/volume1/.nas-photosync/ledger"
   sftp:
@@ -166,6 +172,7 @@ docker compose -f docker/compose.yaml up -d
 | Windows：`watch`、内置/USB 读卡器 | ✅ 已实机验证（2026-12-11；2026-12-15 补充 Python 3.12/3.13/3.14） |
 | Windows：Toast 不可用时气泡回退 | ✅ 已实机验证 |
 | NAS Docker（fnOS） | ✅ 已实机验证（2026-12-14） |
+| 原生 WebDAV 后端（fnOS） | ✅ 已实机验收（2026-12-16；少量条件性未覆盖见测试计划） |
 | PyPI 发布 | ✅ 0.5.2 已发布（2026-12-16） |
 | 真实 RAW-only 卡 | ⏳ 待实机验证（混合 JPG+NEF 已通过） |
 | 纯 HEIF-only / 纯视频-only 卡 | ⏳ 待实机验证（合成样本已通过） |
@@ -187,7 +194,9 @@ docker compose -f docker/compose.yaml up -d
 - **Windows 只支持 `watch`**：不自动触发、不自动卸载、不开机自启；
 - **没有图形界面**：通过命令行、systemd 和桌面通知使用；
 - **从 PyPI 安装**：`uv tool install nas-photosync` 或
-  `pipx install nas-photosync`；只有开发才需要源码目录。
+  `pipx install nas-photosync`；只有开发才需要源码目录；
+- **WebDAV 为可选 extra**：需要 `nas-photosync[webdav]`，无远端 shell，
+  `audit --hash --adopt` 与 `ledger import --from-nas` 不支持。
 
 ---
 

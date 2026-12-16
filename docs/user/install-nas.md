@@ -3,7 +3,7 @@
 > 文档类型：安装前置条件
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-15
+> 最后更新：2026-12-16
 
 **简体中文** | [English](en/install-nas.md)
 
@@ -15,8 +15,9 @@ NAS PhotoSync 支持三种目标端：
   `nas-photosync[webdav]`，适合没有开放 SSH 的 NAS。
 
 本页以 SSH/SFTP 为例；`local` 目标端的配置见
-[`configuration.md`](configuration.md) 第 2.2 节。无论使用 Linux 桌面、
-Linux 无头还是 Windows，通过 SSH 上传时都需要先完成本页准备。
+[`configuration.md`](configuration.md) 第 2.2 节，原生 `webdav` 目标端的
+安装与配置见同一文档第 4.3 节。无论使用 Linux 桌面、Linux 无头还是
+Windows，通过 SSH 上传时都需要先完成本页准备。
 
 完成后，进入对应平台文档：
 

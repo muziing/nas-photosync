@@ -2,7 +2,7 @@
 
 > 文档类型：设计说明
 > 状态：当前（2026-12-14 已在 fnOS 实机验收）
-> 最后更新：2026-12-15
+> 最后更新：2026-12-16
 > 读者：维护容器镜像、调整部署方式或排查 NAS 容器问题的开发者
 >
 > 相关文档：
@@ -35,8 +35,9 @@
 
 - 容器内挂载/卸载卡片（由 NAS 宿主负责）；
 - 多卡并发队列；跨主机目标锁；
-- 默认镜像内的原生 SMB/WebDAV/FTP 后端（WebDAV 通过可选 extra 在非默认环境
-  使用，SMB/FTP 未实现；容器内推荐 OS 挂载 + `local`）；
+- 默认镜像内的原生 WebDAV/SMB/FTP 后端（WebDAV 依赖可选 `httpx` extra，
+  不在默认镜像安装；如需容器内使用需自行构建带 extra 的镜像，或继续在容器内
+  OS 挂载 + `local`；SMB/FTP 未实现）；
 - 多架构发布（CI 暂只产出 `linux/amd64`，见第 6 节）。
 
 ---
@@ -99,7 +100,8 @@ ARG UV_IMAGE / ARG PYTHON_IMAGE        # 默认上游地址，可按网络环境
   `destination.local.ledger_dir`、`state.dir`、`cache.dir` 全部是**容器内路径**；
   宿主真实路径只出现在 compose 的挂载左侧。
 - 账本事件里的 `name` 始终相对照片根目录，因此同一份 NAS 账本可以同时被
-  SSH/SFTP 上传与容器 local 上传复用，不会因为部署方式切换而重传。
+  SSH/SFTP、原生 WebDAV 上传与容器 local 上传复用，不会因为部署方式切换而
+  重传。
 
 ---
 

@@ -17,10 +17,10 @@
 
 ## 1. 背景与目标
 
-当前已实现的目标后端为 `local` 与 `sftp`。部分 NAS（尤其是家用 NAS 和
-fnOS）提供 WebDAV 入口，但没有开放 SSH/SFTP，或者在客户端上配置系统挂载
-不方便。本设计新增第三个原生后端 `webdav`，直接通过 HTTP/HTTPS 使用 NAS
-的 WebDAV 服务完成照片上传、账本同步、核验与审计。
+已有目标后端为 `local` 与 `sftp`。部分 NAS（尤其是家用 NAS 和 fnOS）提供
+WebDAV 入口，但没有开放 SSH/SFTP，或者在客户端上配置系统挂载不方便。本设计
+新增第三个原生后端 `webdav`，直接通过 HTTP/HTTPS 使用 NAS 的 WebDAV 服务
+完成照片上传、账本同步、核验与审计。
 
 目标：
 
@@ -280,8 +280,7 @@ WebDAV 使用，则可省略 `tls_server_name`；`tls_server_name` 能力仍保�
 
 说明：`remote_hash=false` 描述的是“服务端不能直接计算哈希”这一事实；
 WebDAV 后端仍实现 `sha256()` 与 `hash_files()`，但通过下载内容在客户端计算。
-实现完成后需同步更新 [`backend-architecture.md`](backend-architecture.md) 的
-能力表。
+该能力表已同步到 [`backend-architecture.md`](backend-architecture.md)。
 
 ---
 
@@ -594,7 +593,7 @@ uv run python devtools/webdav_probe.py \
 
 ### 11.3 验收场景
 
-实现完成后按以下场景执行并记录结果：
+实机验收已按以下场景执行并记录结果（详见测试计划第 5 节）：
 
 1. 基础安装（无 extra）与安装 `[webdav]` 后的命令/诊断行为；
 2. `doctor --offline` 与在线 `doctor`；

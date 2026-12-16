@@ -65,7 +65,7 @@ NAS PhotoSync 的目标是：相机 SD 卡插入后，把新照片自动上传�
 - 删除 NAS 照片不会自动触发重传；
 - 支持显式恢复和显式忽略；
 - 能对 NAS 照片做目录对账和全量内容校验；
-- NAS 不需要运行 Python，只需要 SSH 和少量命令行工具。
+- NAS 不需要运行 Python，只需要 SSH 和少量命令行工具，或可访问的 WebDAV 服务。
 
 **非目标：**
 
@@ -175,7 +175,7 @@ NAS PhotoSync 因此把三者拆开：
 | `media/timezone.py` | 根据 GPS 或同一天照片推断时区；坐标只在内存中使用 |
 | `media/renamer.py` | 根据拍摄时间生成确定性的远程文件名 |
 | `target/uploader.py` | `UploadEngine`：上传、冲突处理、校验、超时、journal，依赖 `TargetBackend` |
-| `target/local.py` / `target/sftp.py` | 本地目录后端与 SSH/SFTP 后端 |
+| `target/local.py` / `target/sftp.py` / `target/webdav.py` | 本地目录、SSH/SFTP 与原生 WebDAV 后端 |
 | `sync/cache.py` | 可选的本地 SSD 缓存和分批处理 |
 | `storage/journal.py` | 上传批次 journal（辅助清理与排障状态） |
 | `core/events.py` | 账本事件模型、字段校验、JSON 序列化 |
@@ -204,7 +204,7 @@ SD 卡文件
 
 账本同步和照片上传是两条独立的访问路径：
 
-- 照片通过当前 `TargetBackend`（SFTP 或本地目录）写入照片根；
+- 照片通过当前 `TargetBackend`（SFTP、本地目录或原生 WebDAV）写入照片根；
 - 账本通过同一后端写入账本根，照片应用不会索引账本目录。
 
 ### 3.3 目标端依赖
@@ -217,8 +217,9 @@ NAS PhotoSync 不在 NAS 上安装 Python 或 agent；依赖随后端不同：
 | SFTP 正常同步 | 远端 `ssh`、`sftp`、`find`、`mkdir`、`cat`、`mv` |
 | SFTP `reconcile` / `audit --hash` | `find`、`sha256sum`；可选 `nice`、`ionice` |
 | SFTP `ledger import --from-nas` / `audit --adopt` | 额外需要 `exiftool` |
+| `backend: webdav` | 可访问的 NAS WebDAV 服务与客户端可选依赖 `httpx`；无远端 shell，`audit --hash`/冲突复用需流式下载计算哈希；`ledger import --from-nas` / `audit --adopt` 在入口拒绝 |
 
-SFTP 的 `list_files` 使用 `find -printf`，因此需要 GNU find；账本目录和照片目录都必须是执行 SSH 的用户可读写的路径。本地后端在进程内完成文件操作（`ledger import` 依赖本机提供的解析能力，见用户文档）。
+SFTP 的 `list_files` 使用 `find -printf`，因此需要 GNU find；账本目录和照片目录都必须是执行 SSH 的用户可读写的路径。本地后端在进程内完成文件操作（`ledger import` 依赖本机提供的解析能力，见用户文档）。WebDAV 后端通过 `PROPFIND Depth: 1` 递归列目录、`PROPFIND`/`HEAD` 读取元数据，账本段使用临时文件 `PUT` + `MOVE Overwrite: T` 原子替换；账本目录和照片目录都必须是 WebDAV 账号可读写的路径。
 
 ---
 
