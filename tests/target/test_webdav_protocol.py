@@ -1,0 +1,1648 @@
+"""
+WebDAV 协议层、后端契约与上传引擎集成测试
+
+使用本地 fake WebDAV 服务端覆盖认证、TLS、路径编码、错误映射、目录/账本
+原语、流式哈希、上传与不覆盖放置，不访问真实 NAS。
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import ssl
+import subprocess
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+from unittest.mock import patch
+
+import httpx
+import pytest
+
+from nas_photosync.target.contracts import (
+    TARGET_UNKNOWN,
+    TARGET_UNWRITABLE,
+    TARGET_WRITABLE,
+    TargetAuthError,
+    TargetPermissionError,
+    TargetUnavailableError,
+    TargetUnsupportedError,
+)
+from nas_photosync.target.uploader import UploadEngine, UploadItem
+from nas_photosync.target.webdav import (
+    WebDAVBackend,
+    WebDAVConfig,
+    WebDAVExtraMissingError,
+    _encode_remote_path,
+    _is_tls_error,
+    _map_http_status,
+    _parse_dav_xml,
+    _parse_http_date,
+    load_password_file,
+    normalize_remote_path,
+)
+from tests.target.webdav_fake import (
+    PASSWORD,
+    USERNAME,
+    FakeWebDAVServer,
+    FakeWebDAVState,
+)
+
+SHOULD_SKIP_OPENSSL = (
+    os.name == "nt"
+    or subprocess.run(
+        ["sh", "-c", "command -v openssl"],
+        capture_output=True,
+        check=False,
+    ).returncode
+    != 0
+)
+
+
+@dataclass
+class StubResponse:
+    """用于直接注入后端内部方法的轻量响应对象"""
+
+    status_code: int
+    content: bytes = b""
+    headers: dict[str, str] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        """补齐预检查需要的响应头访问方法"""
+        self.headers = {key.lower(): value for key, value in self.headers.items()}
+
+
+@pytest.fixture
+def make_backend(tmp_path: Path) -> Callable[..., WebDAVBackend]:
+    """构造连接 fake 服务端的 WebDAV 后端工厂，测试结束时关闭连接"""
+    created: list[WebDAVBackend] = []
+
+    def factory(
+        server: FakeWebDAVServer,
+        *,
+        suffix: str = "",
+        username: str = USERNAME,
+        password: str = PASSWORD,
+        **overrides: object,
+    ) -> WebDAVBackend:
+        """创建指向指定 fake 服务端的后端"""
+        password_file = tmp_path / f"password-{len(created)}.txt"
+        password_file.write_text(password + "\n", encoding="utf-8")
+        if os.name != "nt":
+            password_file.chmod(0o600)
+        values: dict[str, object] = {
+            "url": server.url + suffix,
+            "username": username,
+            "password": load_password_file(str(password_file)),
+            "allow_insecure_http": True,
+        }
+        values.update(overrides)
+        backend = WebDAVBackend(WebDAVConfig(**values))  # type: ignore[arg-type]
+        created.append(backend)
+        return backend
+
+    yield factory
+    for backend in created:
+        backend.close()
+
+
+def _sha256(content: bytes) -> str:
+    """计算测试内容 SHA-256"""
+    return hashlib.sha256(content).hexdigest()
+
+
+class TestPathAndDateHelpers:
+    """路径规范化、URL 编码与 HTTP 日期解析"""
+
+    def test_normalize_remote_path(self) -> None:
+        """相对路径自动补斜杠，重复斜杠合并"""
+        assert normalize_remote_path("Photos//2026-12/") == "/Photos/2026-12"
+        assert normalize_remote_path("/") == "/"
+
+    @pytest.mark.parametrize(
+        ("raw", "match"),
+        [
+            ("", "must not be empty"),
+            ("/Photos/\x00a", "NUL"),
+            ("/Photos/../etc", "\\.\\."),
+            ("/Photos/./a", "\\."),
+        ],
+    )
+    def test_normalize_remote_path_rejects(self, raw: str, match: str) -> None:
+        """空路径、NUL 与路径穿越均拒绝"""
+        with pytest.raises(ValueError, match=match):
+            normalize_remote_path(raw)
+
+    def test_encode_remote_path(self) -> None:
+        """逐段 UTF-8 URL 编码保留斜杠"""
+        assert _encode_remote_path("/") == "/"
+        assert (
+            _encode_remote_path("/Photos/中文 空间 #1.txt")
+            == "/Photos/%E4%B8%AD%E6%96%87%20%E7%A9%BA%E9%97%B4%20%231.txt"
+        )
+
+    def test_parse_http_date(self) -> None:
+        """HTTP-date 解析成功/缺失/非法/朴素时间"""
+        assert _parse_http_date("Wed, 16 Dec 2026 00:00:00 GMT") is not None
+        assert _parse_http_date(None) is None
+        assert _parse_http_date("   ") is None
+        assert _parse_http_date("not-a-date") is None
+        assert _parse_http_date("Wed, 16 Dec 2026 00:00:00") is not None
+
+    def test_parse_http_date_none_result(self, monkeypatch) -> None:
+        """解析函数返回 None 时保持缺失"""
+        monkeypatch.setattr(
+            "nas_photosync.target.webdav.parsedate_to_datetime",
+            lambda _value: None,
+        )
+        assert _parse_http_date("Wed, 16 Dec 2026 00:00:00 GMT") is None
+
+
+class TestXmlAndErrors:
+    """DAV XML 解析与 HTTP 状态映射"""
+
+    def test_parse_dav_xml_properties_and_privileges(self) -> None:
+        """解析大小、mtime、集合与权限属性"""
+        xml = b"""<?xml version="1.0"?>
+        <D:multistatus xmlns:D="DAV:">
+          <D:sync-token>token</D:sync-token>
+          <D:response>
+            <D:href>/Photos/</D:href>
+            <D:propstat>
+              <D:unknown-child/>
+              <D:prop>
+                <D:resourcetype><D:collection/><D:other/></D:resourcetype>
+                <D:getcontentlength>bad</D:getcontentlength>
+              </D:prop>
+              <D:status>HTTP/1.1 200 OK</D:status>
+            </D:propstat>
+          </D:response>
+          <D:response>
+            <D:href>/Photos/a.jpg</D:href>
+            <D:propstat>
+              <D:status>HTTP/1.1 200 OK</D:status>
+              <D:prop>
+                <D:resourcetype/>
+                <D:getcontentlength>12</D:getcontentlength>
+                <D:getlastmodified>Wed, 16 Dec 2026 00:00:00 GMT</D:getlastmodified>
+                <D:unknown/>
+              </D:prop>
+            </D:propstat>
+            <D:propstat>
+              <D:prop><D:getcontentlength>99</D:getcontentlength></D:prop>
+              <D:status>HTTP/1.1 404 Not Found</D:status>
+            </D:propstat>
+            <D:propstat>
+              <D:status>HTTP/1.1 403 Forbidden</D:status>
+            </D:propstat>
+            <D:unknown-child/>
+          </D:response>
+          <D:response>
+            <D:href>/Photos/privilege</D:href>
+            <D:propstat>
+              <D:prop>
+                <D:current-user-privilege-set>
+                  <D:privilege><D:read/></D:privilege>
+                  <D:privilege/>
+                  <D:privilege><D:write-content/></D:privilege>
+                </D:current-user-privilege-set>
+              </D:prop>
+            </D:propstat>
+          </D:response>
+          <D:response>
+            <D:prop><D:resourcetype/></D:prop>
+          </D:response>
+          <D:response>
+            <D:href>   </D:href>
+          </D:response>
+        </D:multistatus>"""
+        entries = _parse_dav_xml(xml)
+        assert len(entries) == 3
+        assert entries[0].is_collection is True
+        assert entries[0].has_size is False
+        assert entries[1].size == 12
+        assert entries[1].has_size is True
+        assert entries[1].mtime is not None
+        assert entries[2].has_privilege_set is True
+        assert entries[2].privileges == frozenset({"read", "write-content"})
+
+    def test_parse_dav_xml_invalid_mtime_and_negative_size(self) -> None:
+        """非法 mtime 与负大小均降级"""
+        xml = b"""<D:multistatus xmlns:D="DAV:">
+        <D:response>
+          <D:href>/a</D:href>
+          <D:propstat>
+            <D:prop>
+              <D:getcontentlength>-5</D:getcontentlength>
+              <D:getlastmodified>bad</D:getlastmodified>
+            </D:prop>
+          </D:propstat>
+        </D:response></D:multistatus>"""
+        entry = _parse_dav_xml(xml)[0]
+        assert entry.has_size is False
+        assert entry.mtime is None
+
+    def test_parse_dav_xml_malformed(self) -> None:
+        """畸形 XML 抛出明确错误"""
+        with pytest.raises(TargetUnavailableError, match="malformed XML"):
+            _parse_dav_xml(b"<not-xml")
+
+    def test_parse_dav_xml_unexpected_root(self) -> None:
+        """非 multistatus 根元素不被当作空目录"""
+        with pytest.raises(TargetUnavailableError, match="unexpected XML root"):
+            _parse_dav_xml(b"<D:foo xmlns:D='DAV:'/>")
+
+    def test_map_http_status(self) -> None:
+        """各关键状态码映射到对应异常类型"""
+        assert isinstance(_map_http_status(401, "GET", "/a"), TargetAuthError)
+        assert isinstance(_map_http_status(403, "GET", "/a"), TargetPermissionError)
+        not_found = _map_http_status(404, "GET", "/a")
+        assert isinstance(not_found, TargetUnavailableError)
+        assert "404" in str(not_found)
+        assert isinstance(_map_http_status(405, "MOVE", "/a"), TargetUnsupportedError)
+        assert isinstance(_map_http_status(501, "MOVE", "/a"), TargetUnsupportedError)
+        for status, match in [
+            (302, "redirect"),
+            (400, "rejected"),
+            (409, "rejected"),
+            (413, "too large"),
+            (507, "insufficient storage"),
+            (500, "server error"),
+            (418, "HTTP 418"),
+        ]:
+            error = _map_http_status(status, "GET", "/a")
+            assert isinstance(error, TargetUnavailableError)
+            assert match in str(error)
+
+    def test_is_tls_error(self) -> None:
+        """TLS 错误与普通网络错误区分"""
+        assert _is_tls_error(ssl.SSLError("boom")) is True
+        assert _is_tls_error(RuntimeError("certificate verify failed")) is True
+        inner = ssl.SSLError("inner")
+        outer = RuntimeError("connect failed")
+        outer.__cause__ = inner
+        assert _is_tls_error(outer) is True
+        assert _is_tls_error(RuntimeError("connection refused")) is False
+        loop = RuntimeError("plain")
+        loop.__cause__ = loop
+        assert _is_tls_error(loop) is False
+
+
+class TestClientAuthAndTransport:
+    """认证协商、路径前缀、重定向与错误映射"""
+
+    def test_auto_basic_auth_and_prefix_path(
+        self,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """auto 模式首次 401 后选择 Basic 并缓存"""
+        state = FakeWebDAVState(prefix="/dav")
+        state.add_file("/dav/Photos/中文 空间 #1.jpg", b"data")
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server, suffix="/dav")
+            files = backend.list_files("/Photos")
+            assert [item.path for item in files] == ["中文 空间 #1.jpg"]
+            assert backend._client._auth_kind == "basic"
+            assert any(
+                method == "PROPFIND" and raw == "/dav/Photos"
+                for method, raw in state.raw_requests
+            )
+            assert backend._client._auth is not None
+
+    def test_url_encoding_in_raw_request(
+        self,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """特殊字符路径按段编码后发出"""
+        state = FakeWebDAVState()
+        state.add_file("/Photos/中文 空间 #1.jpg", b"data")
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+            assert backend.read_text("/Photos/中文 空间 #1.jpg") == "data"
+            encoded = [raw for method, raw in state.raw_requests if method == "GET"]
+            assert encoded
+            assert "%E4%B8%AD%E6%96%87%20%E7%A9%BA%E9%97%B4%20%231.jpg" in encoded[0]
+
+    def test_explicit_basic_and_digest(
+        self,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """显式 basic/digest 直接工作"""
+        state = FakeWebDAVState(auth_scheme="basic")
+        state.add_file("/Photos/a.txt", b"ok")
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server, auth="basic")
+            assert backend.read_text("/Photos/a.txt") == "ok"
+
+        digest_state = FakeWebDAVState(auth_scheme="digest")
+        digest_state.add_file("/Photos/a.txt", b"ok")
+        with FakeWebDAVServer(digest_state) as server:
+            backend = make_backend(server, auth="digest")
+            assert backend.read_text("/Photos/a.txt") == "ok"
+
+    def test_auto_digest_negotiation(
+        self,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """auto 模式遇到 Digest 挑战选择 DigestAuth"""
+        state = FakeWebDAVState(auth_scheme="digest")
+        state.add_file("/Photos/a.txt", b"ok")
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server, auth="auto")
+            assert backend.read_text("/Photos/a.txt") == "ok"
+            assert backend._client._auth_kind == "digest"
+
+    def test_auto_unknown_auth_scheme(
+        self,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """auto 模式遇到不支持的挑战抛出认证错误"""
+        state = FakeWebDAVState(auth_scheme="unknown")
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server, auth="auto")
+            with pytest.raises(TargetAuthError, match="no supported scheme"):
+                backend.exists("/Photos")
+
+    def test_no_auth_server_allows_auto(
+        self,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """服务端不要求认证时 auto 保持无认证也可用"""
+        state = FakeWebDAVState(auth_scheme="none")
+        state.add_file("/Photos/a.txt", b"ok")
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server, auth="auto")
+            assert backend.read_text("/Photos/a.txt") == "ok"
+            assert backend._client._auth is None
+
+    def test_wrong_password_maps_to_auth_error(
+        self,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """错误密码返回 401 映射为 TargetAuthError"""
+        state = FakeWebDAVState()
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server, password="wrong")
+            with pytest.raises(TargetAuthError, match="HTTP 401"):
+                backend.ensure_dir("/Photos")
+
+    def test_redirect_is_rejected(
+        self,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """3xx 不跟随并给出修正 URL 的提示"""
+        state = FakeWebDAVState()
+        state.redirect = True
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+            with pytest.raises(TargetUnavailableError, match="redirect"):
+                backend.exists("/Photos")
+
+    def test_connection_failure_maps_to_unavailable(
+        self,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """连接失败映射为 TargetUnavailableError"""
+        state = FakeWebDAVState()
+        with FakeWebDAVServer(state) as server:
+            port = server.port
+        # 服务已关闭，连接被拒绝
+        config = WebDAVConfig(
+            url=f"http://127.0.0.1:{port}",
+            username=USERNAME,
+            password=PASSWORD,
+            allow_insecure_http=True,
+        )
+        backend = WebDAVBackend(config)
+        try:
+            with pytest.raises(TargetUnavailableError, match="failed"):
+                backend.exists("/Photos")
+        finally:
+            backend.close()
+
+    def test_ca_file_parse_error(self, tmp_path: Path) -> None:
+        """ca_file 无法解析时构造后端给出清晰错误"""
+        ca_file = tmp_path / "bad.pem"
+        ca_file.write_text("NOT A CERT\n", encoding="utf-8")
+        config = WebDAVConfig(
+            url="https://127.0.0.1:1",
+            username=USERNAME,
+            password=PASSWORD,
+            ca_file=str(ca_file),
+        )
+        with pytest.raises(ValueError, match="failed to load WebDAV ca_file"):
+            WebDAVBackend(config)
+
+    def test_missing_httpx_at_backend_construction(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """构造后端时延迟加载失败给出 extra 提示"""
+        config = WebDAVConfig(
+            url="http://127.0.0.1:1",
+            username=USERNAME,
+            password=PASSWORD,
+            allow_insecure_http=True,
+        )
+
+        def missing() -> object:
+            raise WebDAVExtraMissingError("missing")
+
+        monkeypatch.setattr("nas_photosync.target.webdav.load_httpx", missing)
+        with pytest.raises(WebDAVExtraMissingError, match="missing"):
+            WebDAVBackend(config)
+
+    def test_use_env_proxy_and_sni_extensions(self, tmp_path: Path) -> None:
+        """use_env_proxy 与 tls_server_name 传入底层 httpx 客户端/扩展"""
+        config = WebDAVConfig(
+            url="https://127.0.0.1:1",
+            username=USERNAME,
+            password=PASSWORD,
+            tls_server_name="nas-host",
+            use_env_proxy=True,
+        )
+        backend = WebDAVBackend(config)
+        try:
+            assert backend._client._client._trust_env is True  # type: ignore[attr-defined]
+            assert backend._client._extensions() == {"sni_hostname": "nas-host"}
+        finally:
+            backend.close()
+
+    def test_timeout_exception_mapping(
+        self,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """请求与流式下载超时映射为 TargetUnavailableError"""
+        state = FakeWebDAVState()
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+
+            def raise_timeout(*args: object, **kwargs: object) -> object:
+                raise httpx.ReadTimeout("slow")
+
+            with patch.object(
+                backend._client._client, "request", side_effect=raise_timeout
+            ):
+                with pytest.raises(TargetUnavailableError, match="timed out"):
+                    backend.exists("/Photos")
+            with patch.object(
+                backend._client._client, "stream", side_effect=raise_timeout
+            ):
+                with pytest.raises(TargetUnavailableError, match="timed out"):
+                    list(backend._client.iter_content("/Photos/a"))
+
+            class TimeoutStream:
+                """模拟解压/读取阶段抛出原生 TimeoutError 的流"""
+
+                def __enter__(self) -> Any:
+                    """返回带失败迭代器的伪响应"""
+                    response = StubResponse(200)
+                    response.iter_bytes = self.iter_bytes  # type: ignore[attr-defined]
+                    return response
+
+                def __exit__(self, *exc_info: object) -> None:
+                    """退出上下文"""
+                    return None
+
+                def iter_bytes(self, _chunk_size: int) -> Any:
+                    """迭代时抛出 TimeoutError"""
+                    raise TimeoutError("read timeout")
+
+            with patch.object(
+                backend._client._client,
+                "stream",
+                side_effect=lambda *a, **k: TimeoutStream(),
+            ):
+                with pytest.raises(TargetUnavailableError, match="timed out"):
+                    list(backend._client.iter_content("/Photos/a"))
+
+    def test_tls_exception_mapping(
+        self,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """TLS 异常映射为 TargetAuthError"""
+        state = FakeWebDAVState()
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+
+            def raise_tls(*args: object, **kwargs: object) -> object:
+                raise httpx.ConnectError("certificate verify failed")
+
+            with patch.object(
+                backend._client._client, "request", side_effect=raise_tls
+            ):
+                with pytest.raises(TargetAuthError, match="TLS verification"):
+                    backend.exists("/Photos")
+
+            with patch.object(backend._client._client, "stream", side_effect=raise_tls):
+                with pytest.raises(TargetAuthError, match="TLS verification"):
+                    list(backend._client.iter_content("/Photos/a"))
+
+    @pytest.mark.skipif(SHOULD_SKIP_OPENSSL, reason="需要 openssl 生成测试证书")
+    def test_tls_untrusted_trusted_and_server_name(
+        self,
+        tmp_path: Path,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """自签证书默认拒绝，ca_file 信任，tls_server_name 覆盖 SAN"""
+        cert_path = tmp_path / "cert.pem"
+        key_path = tmp_path / "key.pem"
+        generated = subprocess.run(
+            [
+                "openssl",
+                "req",
+                "-x509",
+                "-newkey",
+                "rsa:2048",
+                "-keyout",
+                str(key_path),
+                "-out",
+                str(cert_path),
+                "-days",
+                "1",
+                "-nodes",
+                "-subj",
+                "/CN=nas-host",
+                "-addext",
+                "subjectAltName=DNS:nas-host",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+        if generated.returncode != 0:
+            pytest.skip(f"无法生成测试证书: {generated.stderr}")
+
+        state = FakeWebDAVState()
+        state.add_file("/Photos/a.txt", b"ok")
+        server = FakeWebDAVServer(state)
+        server.wrap_tls(str(cert_path), str(key_path))
+        with server:
+            https_url = f"https://127.0.0.1:{server.port}"
+            untrusted = WebDAVBackend(
+                WebDAVConfig(
+                    url=https_url,
+                    username=USERNAME,
+                    password=PASSWORD,
+                )
+            )
+            try:
+                with pytest.raises(TargetAuthError):
+                    untrusted.exists("/Photos/a.txt")
+            finally:
+                untrusted.close()
+
+            trusted = WebDAVBackend(
+                WebDAVConfig(
+                    url=https_url,
+                    username=USERNAME,
+                    password=PASSWORD,
+                    ca_file=str(cert_path),
+                    tls_server_name="nas-host",
+                )
+            )
+            try:
+                assert trusted.read_text("/Photos/a.txt") == "ok"
+            finally:
+                trusted.close()
+
+            wrong_name = WebDAVBackend(
+                WebDAVConfig(
+                    url=https_url,
+                    username=USERNAME,
+                    password=PASSWORD,
+                    ca_file=str(cert_path),
+                )
+            )
+            try:
+                with pytest.raises(TargetAuthError):
+                    wrong_name.exists("/Photos/a.txt")
+            finally:
+                wrong_name.close()
+
+            insecure = WebDAVBackend(
+                WebDAVConfig(
+                    url=https_url,
+                    username=USERNAME,
+                    password=PASSWORD,
+                    verify_tls=False,
+                )
+            )
+            try:
+                assert insecure.read_text("/Photos/a.txt") == "ok"
+            finally:
+                insecure.close()
+
+
+class TestReadAndDirectoryOperations:
+    """ensure_dir、exists、list_files、读写信件与删除"""
+
+    def test_ensure_dir_recursive_cached_and_405(
+        self,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """递归 MKCOL、405 视为存在并缓存已确认目录"""
+        state = FakeWebDAVState(prefix="/dav")
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server, suffix="/dav")
+            backend.ensure_dir("/")
+            assert "/dav/Photos/2026-12" not in state.dirs
+            backend.ensure_dir("/Photos/2026-12")
+            assert "/dav/Photos/2026-12" in state.dirs
+            count = len(state.requests)
+            backend.ensure_dir("/Photos/2026-12")
+            assert len(state.requests) == count
+            backend.ensure_dir("/Photos")  # 已缓存或返回 405 均应成功
+            assert len(state.requests) == count
+            # 新后端对已存在目录收到 405 同样成功
+            another = make_backend(server, suffix="/dav")
+            another.ensure_dir("/Photos/2026-12")
+            assert any(
+                method == "MKCOL" and path == "/dav/Photos/2026-12"
+                for method, path, _headers in state.requests
+            )
+
+    def test_ensure_dir_error_mapping(
+        self,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """MKCOL 错误按状态码映射"""
+        state = FakeWebDAVState()
+        state.method_status_overrides["MKCOL"] = 403
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+            with pytest.raises(TargetPermissionError):
+                backend.ensure_dir("/Photos")
+
+    def test_exists_variants(
+        self,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """exists 区分 200/207、404、405/501 回退 HEAD 与错误"""
+        state = FakeWebDAVState()
+        state.add_file("/Photos/a.txt", b"ok")
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+            assert backend.exists("/Photos/a.txt") is True
+            assert backend.file_exists("/Photos/a.txt") is True
+            assert backend.exists("/Photos/missing") is False
+
+            state.status_overrides[("PROPFIND", "/Photos/a.txt")] = 405
+            assert backend.exists("/Photos/a.txt") is True
+            state.status_overrides[("PROPFIND", "/Photos/missing")] = 501
+            assert backend.exists("/Photos/missing") is False
+            state.status_overrides[("PROPFIND", "/Photos/a.txt")] = 405
+            state.status_overrides[("HEAD", "/Photos/a.txt")] = 403
+            with pytest.raises(TargetPermissionError):
+                backend.exists("/Photos/a.txt")
+            del state.status_overrides[("PROPFIND", "/Photos/a.txt")]
+            del state.status_overrides[("HEAD", "/Photos/a.txt")]
+            state.status_overrides[("PROPFIND", "/Photos/a.txt")] = 403
+            with pytest.raises(TargetPermissionError):
+                backend.exists("/Photos/a.txt")
+            state.status_overrides[("PROPFIND", "/Photos/a.txt")] = 401
+            with pytest.raises(TargetAuthError):
+                backend.exists("/Photos/a.txt")
+
+    def test_list_files_recursive_filters_and_href_styles(
+        self,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """递归列目录跳过 .temp，支持后缀过滤与多种 href 风格"""
+        for style in (
+            "encoded_absolute",
+            "decoded_absolute",
+            "absolute_url",
+            "relative",
+        ):
+            state = FakeWebDAVState()
+            state.href_style = style
+            state.add_file("/Photos/a.jpg", b"a")
+            state.add_file("/Photos/sub/b.jsonl", b"b")
+            state.add_file("/Photos/.temp/hidden.jpg", b"h")
+            state.add_file("/Photos/sub/.temp/nested.txt", b"n")
+            with FakeWebDAVServer(state) as server:
+                backend = make_backend(server)
+                all_files = backend.list_files("/Photos")
+                assert [item.path for item in all_files] == [
+                    "a.jpg",
+                    "sub/.temp/nested.txt",
+                    "sub/b.jsonl",
+                ]
+                jsonl = backend.list_files("/Photos", suffix=".jsonl")
+                assert [item.path for item in jsonl] == ["sub/b.jsonl"]
+
+    def test_list_files_404_nested_404_and_errors(
+        self,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """根 404 返回空，嵌套 404 跳过，其他错误与畸形 XML 抛出"""
+        state = FakeWebDAVState()
+        state.add_file("/Photos/a.jpg", b"a")
+        state.add_dir("/Photos/sub")
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+            assert backend.list_files("/Missing") == []
+            state.status_overrides[("PROPFIND", "/Photos/sub")] = 404
+            assert [item.path for item in backend.list_files("/Photos")] == ["a.jpg"]
+            del state.status_overrides[("PROPFIND", "/Photos/sub")]
+            state.status_overrides[("PROPFIND", "/Photos")] = 500
+            with pytest.raises(TargetUnavailableError):
+                backend.list_files("/Photos")
+            del state.status_overrides[("PROPFIND", "/Photos")]
+            state.malformed_propfind = True
+            with pytest.raises(TargetUnavailableError, match="malformed XML"):
+                backend.list_files("/Photos")
+            state.malformed_propfind = False
+            state.unexpected_propfind_root = True
+            with pytest.raises(TargetUnavailableError, match="unexpected XML"):
+                backend.list_files("/Photos")
+
+    def test_list_files_handles_missing_props_and_bad_hrefs(
+        self,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """缺失 size/mtime 降级，非法/越界 href 给出明确错误"""
+        state = FakeWebDAVState(prefix="/dav")
+        state.omit_size = True
+        state.omit_mtime = True
+        state.add_file("/dav/Photos/a.jpg", b"abc")
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server, suffix="/dav")
+            files = backend.list_files("/Photos")
+            assert files[0].size == 0
+            assert files[0].mtime is None
+
+        backend = WebDAVBackend(
+            WebDAVConfig(
+                url="http://127.0.0.1:1/dav",
+                username=USERNAME,
+                password=PASSWORD,
+                allow_insecure_http=True,
+            )
+        )
+        try:
+            assert backend._remote_path_from_href("/dav", "/Photos") == "/"
+            assert (
+                backend._remote_path_from_href("./a.jpg", "/Photos") == "/Photos/a.jpg"
+            )
+            with pytest.raises(TargetUnavailableError, match="escapes"):
+                backend._remote_path_from_href("/outside/a.jpg", "/Photos")
+            with pytest.raises(TargetUnavailableError, match="invalid"):
+                backend._remote_path_from_href("/dav/../evil", "/Photos")
+        finally:
+            backend.close()
+
+    def test_list_files_duplicate_directory_entry(
+        self,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """重复返回同一目录时只遍历一次"""
+        state = FakeWebDAVState()
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+            root_xml = b"""<D:multistatus xmlns:D="DAV:">
+            <D:response><D:href>/Photos/</D:href>
+              <D:propstat><D:prop><D:resourcetype><D:collection/></D:resourcetype>
+              </D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat>
+            </D:response>
+            <D:response><D:href>/Photos/sub/</D:href>
+              <D:propstat><D:prop><D:resourcetype><D:collection/></D:resourcetype>
+              </D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat>
+            </D:response>
+            <D:response><D:href>/Photos/sub/</D:href>
+              <D:propstat><D:prop><D:resourcetype><D:collection/></D:resourcetype>
+              </D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat>
+            </D:response></D:multistatus>"""
+            sub_xml = b"""<D:multistatus xmlns:D="DAV:">
+            <D:response><D:href>/Photos/sub/</D:href>
+              <D:propstat><D:prop><D:resourcetype><D:collection/></D:resourcetype>
+              </D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat>
+            </D:response>
+            <D:response><D:href>/Photos/sub/a.jpg</D:href>
+              <D:propstat><D:prop><D:resourcetype/>
+              <D:getcontentlength>1</D:getcontentlength></D:prop>
+              <D:status>HTTP/1.1 200 OK</D:status></D:propstat>
+            </D:response></D:multistatus>"""
+            with patch.object(
+                backend,
+                "_propfind",
+                side_effect=[StubResponse(207, root_xml), StubResponse(207, sub_xml)],
+            ) as propfind:
+                files = backend.list_files("/Photos")
+            assert [item.path for item in files] == ["sub/a.jpg"]
+            assert propfind.call_count == 2
+
+    def test_list_files_rejects_outside_path(
+        self,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """PROPFIND 返回越出当前目录的路径时中止"""
+        state = FakeWebDAVState()
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+            bad_xml = b"""<D:multistatus xmlns:D="DAV:">
+            <D:response><D:href>/other/a.jpg</D:href>
+            <D:propstat><D:prop><D:resourcetype/>
+            <D:getcontentlength>1</D:getcontentlength></D:prop>
+            <D:status>HTTP/1.1 200 OK</D:status></D:propstat>
+            </D:response></D:multistatus>"""
+            with patch.object(
+                backend,
+                "_propfind",
+                return_value=StubResponse(207, bad_xml),
+            ):
+                with pytest.raises(TargetUnavailableError, match="outside"):
+                    backend.list_files("/Photos")
+
+    def test_read_text_success_invalid_utf8_and_errors(
+        self,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """读取 UTF-8 文本、拒绝非法编码并按状态映射错误"""
+        state = FakeWebDAVState()
+        state.add_file("/Ledger/a.jsonl", "内容\n".encode())
+        state.add_file("/Ledger/bad.jsonl", b"\xff\xfe")
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+            assert backend.read_text("/Ledger/a.jsonl") == "内容\n"
+            with pytest.raises(TargetUnavailableError, match="invalid UTF-8"):
+                backend.read_text("/Ledger/bad.jsonl")
+            with pytest.raises(TargetUnavailableError, match="404"):
+                backend.read_text("/Ledger/missing.jsonl")
+            state.status_overrides[("GET", "/Ledger/a.jsonl")] = 403
+            with pytest.raises(TargetPermissionError):
+                backend.read_text("/Ledger/a.jsonl")
+
+    def test_write_text_atomic_success_and_cleanup(
+        self,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """PUT 临时文件 + MOVE Overwrite: T；失败清理临时文件"""
+        state = FakeWebDAVState()
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+            backend.ensure_dir("/Ledger/host-a")
+            backend.write_text_atomic("/Ledger/host-a/seg.jsonl", "hello\n")
+            assert state.files["/Ledger/host-a/seg.jsonl"] == b"hello\n"
+            assert not [path for path in state.files if ".tmp." in path]
+            move_headers = [
+                headers for method, _path, headers in state.requests if method == "MOVE"
+            ][-1]
+            assert move_headers["Overwrite"] == "T"
+            assert move_headers["Destination"].startswith("http://")
+            assert move_headers["Destination"].endswith("/Ledger/host-a/seg.jsonl")
+
+            # 根目录下的文件父目录为 "/"，不需要创建目录
+            backend.write_text_atomic("/root.jsonl", "root\n")
+            assert state.files["/root.jsonl"] == b"root\n"
+
+            # PUT 失败时不应留下临时文件
+            state.method_status_overrides["PUT"] = 500
+            with pytest.raises(TargetUnavailableError):
+                backend.write_text_atomic("/Ledger/host-a/fail.jsonl", "x")
+            assert "/Ledger/host-a/fail.jsonl" not in state.files
+            del state.method_status_overrides["PUT"]
+
+            # MOVE 失败时清理已写入的临时文件
+            state.method_status_overrides["MOVE"] = 500
+            before = set(state.files)
+            with pytest.raises(TargetUnavailableError):
+                backend.write_text_atomic("/Ledger/host-a/fail2.jsonl", "x")
+            assert set(state.files) == before
+            del state.method_status_overrides["MOVE"]
+
+    def test_delete_file_variants(
+        self,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """DELETE 成功、404 视为成功、403/405 明确失败"""
+        state = FakeWebDAVState()
+        state.add_file("/Photos/a.txt", b"ok")
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+            backend.delete_file("/Photos/a.txt")
+            assert "/Photos/a.txt" not in state.files
+            backend.delete_file("/Photos/missing")
+            state.method_status_overrides["DELETE"] = 403
+            with pytest.raises(TargetPermissionError):
+                backend.delete_file("/Photos/missing")
+            state.method_status_overrides["DELETE"] = 405
+            with pytest.raises(TargetUnsupportedError):
+                backend.delete_file("/Photos/missing")
+
+
+class TestHashConnectionAndPrivileges:
+    """hash_files、test_connection 与 probe_writable"""
+
+    def test_hash_files_filtering_and_streaming(
+        self,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """按扩展名/时间/大小过滤后流式下载计算哈希"""
+        state = FakeWebDAVState()
+        old_time = time.time() - 10000
+        state.add_file("/Photos/a.jpg", b"A" * 5, mtime=time.time())
+        state.add_file("/Photos/b.jpg", b"B" * 50, mtime=old_time)
+        state.add_file("/Photos/large.jpg", b"L" * 100, mtime=time.time())
+        state.add_file("/Photos/c.txt", b"C", mtime=time.time())
+        state.add_file("/Photos/.temp/tmp.jpg", b"T", mtime=time.time())
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+            hashes = backend.hash_files(
+                "/Photos",
+                nice=10,
+                ionice_class=2,
+                extensions=[".JPG"],
+                since=time.time() - 100,
+                max_size=10,
+            )
+            assert hashes == {"a.jpg": _sha256(b"A" * 5)}
+            assert backend.sha256("/Photos/c.txt") == _sha256(b"C")
+
+    def test_hash_files_skip_404_and_abort_errors(
+        self,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """单文件 404 跳过；5xx/403/断连必须中止"""
+        state = FakeWebDAVState()
+        state.add_file("/Photos/a.jpg", b"a")
+        state.add_file("/Photos/b.jpg", b"b")
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+            state.status_overrides[("GET", "/Photos/a.jpg")] = 404
+            assert backend.hash_files("/Photos") == {"b.jpg": _sha256(b"b")}
+            del state.status_overrides[("GET", "/Photos/a.jpg")]
+            state.status_overrides[("GET", "/Photos/a.jpg")] = 403
+            with pytest.raises(TargetPermissionError):
+                backend.hash_files("/Photos")
+            state.status_overrides[("GET", "/Photos/a.jpg")] = 500
+            with pytest.raises(TargetUnavailableError):
+                backend.hash_files("/Photos")
+            del state.status_overrides[("GET", "/Photos/a.jpg")]
+            state.fail_get_after["/Photos/a.jpg"] = 0
+            with pytest.raises(TargetUnavailableError):
+                backend.hash_files("/Photos")
+
+    def test_sha256_failures_return_none(
+        self,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """sha256 在缺失/错误/非法路径时返回 None"""
+        state = FakeWebDAVState()
+        state.add_file("/Photos/a.jpg", b"a")
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+            assert backend.sha256("/Photos/missing") is None
+            state.status_overrides[("GET", "/Photos/a.jpg")] = 500
+            assert backend.sha256("/Photos/a.jpg") is None
+            assert backend.sha256("/Photos/../evil") is None
+
+    def test_test_connection_variants(
+        self,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """test_connection 成功/认证失败/畸形 XML/非成功状态"""
+        state = FakeWebDAVState()
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+            assert backend.test_connection() is True
+            assert backend.last_connection_error is None
+
+            wrong = make_backend(server, password="wrong")
+            assert wrong.test_connection() is False
+            assert wrong.last_connection_error is not None
+            assert "401" in wrong.last_connection_error
+
+            state.malformed_propfind = True
+            assert backend.test_connection() is False
+            assert backend.last_connection_error is not None
+            assert "malformed XML" in backend.last_connection_error
+            state.malformed_propfind = False
+
+            state.status_overrides[("PROPFIND", "/")] = 403
+            assert backend.test_connection() is False
+            assert backend.last_connection_error is not None
+            assert "403" in backend.last_connection_error
+            del state.status_overrides[("PROPFIND", "/")]
+
+    def test_probe_writable_variants(
+        self,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """权限集推断 writable/unwritable/unknown 及祖先回退"""
+        state = FakeWebDAVState()
+        state.add_dir("/Photos")
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+
+            state.privilege_set = ["read", "write"]
+            assert backend.probe_writable("/Photos/missing/new") == TARGET_WRITABLE
+
+            state.privilege_set = ["read"]
+            assert backend.probe_writable("/Photos") == TARGET_UNWRITABLE
+            state.privilege_set = []
+            assert backend.probe_writable("/Photos") == TARGET_UNWRITABLE
+
+            state.privilege_set = None
+            assert backend.probe_writable("/Photos") == TARGET_UNKNOWN
+            state.privilege_set = ["read", "write"]
+            state.privilege_propstat_error = True
+            assert backend.probe_writable("/Photos") == TARGET_UNKNOWN
+            state.privilege_propstat_error = False
+
+            state.status_overrides[("PROPFIND", "/")] = 404
+            assert backend.probe_writable("/") == TARGET_UNKNOWN
+            del state.status_overrides[("PROPFIND", "/")]
+
+            state.status_overrides[("PROPFIND", "/Photos")] = 500
+            assert backend.probe_writable("/Photos") == TARGET_UNKNOWN
+            del state.status_overrides[("PROPFIND", "/Photos")]
+
+            state.malformed_propfind = True
+            assert backend.probe_writable("/Photos") == TARGET_UNKNOWN
+            state.malformed_propfind = False
+
+            with patch.object(
+                backend,
+                "_propfind",
+                side_effect=TargetUnavailableError("boom"),
+            ):
+                assert backend.probe_writable("/Photos") == TARGET_UNKNOWN
+
+            xml = b"""<D:multistatus xmlns:D="DAV:">
+            <D:response><D:href>../evil</D:href>
+            <D:propstat><D:prop><D:current-user-privilege-set>
+            <D:privilege><D:write/></D:privilege>
+            </D:current-user-privilege-set></D:prop></D:propstat>
+            </D:response>
+            <D:response><D:href>/Other</D:href>
+            <D:propstat><D:prop><D:current-user-privilege-set>
+            <D:privilege><D:write/></D:privilege>
+            </D:current-user-privilege-set></D:prop></D:propstat>
+            </D:response></D:multistatus>"""
+            with patch.object(
+                backend,
+                "_propfind",
+                return_value=StubResponse(207, xml),
+            ):
+                assert backend.probe_writable("/Photos") == TARGET_UNKNOWN
+
+
+class TestUploadAndPlace:
+    """流式上传、不覆盖放置与上传引擎集成"""
+
+    def test_upload_streams_content_with_length(
+        self,
+        tmp_path: Path,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """上传显式携带 Content-Length 且内容完整"""
+        state = FakeWebDAVState()
+        state.add_dir("/Photos/.temp")
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+            local = tmp_path / "big.bin"
+            content = b"0123456789" * 200_000
+            local.write_bytes(content)
+            ok, error = backend.upload(local, "/Photos/.temp/big.bin", 10)
+            assert ok is True
+            assert error is None
+            assert state.files["/Photos/.temp/big.bin"] == content
+            put_headers = [
+                headers for method, _path, headers in state.requests if method == "PUT"
+            ][0]
+            assert put_headers["Content-Length"] == str(len(content))
+
+    def test_upload_failures_and_cleanup(
+        self,
+        tmp_path: Path,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """上传 413、超时、缺失本地文件与非法路径返回结构化失败"""
+        state = FakeWebDAVState()
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+            local = tmp_path / "a.bin"
+            local.write_bytes(b"payload")
+            state.put_limit = 2
+            ok, error = backend.upload(local, "/Photos/.temp/a.bin", 10)
+            assert ok is False
+            assert error is not None and "413" in error
+            assert any(method == "DELETE" for method, _p, _h in state.requests)
+            state.put_limit = None
+
+            ok, error = backend.upload(local, "/Photos/.temp/a.bin", 0)
+            assert ok is False
+            assert error is not None and "timeout" in error.lower()
+
+            ok, error = backend.upload(
+                tmp_path / "missing.bin", "/Photos/.temp/a.bin", 10
+            )
+            assert ok is False and error is not None
+            ok, error = backend.upload(local, "/Photos/../evil", 10)
+            assert ok is False and error is not None
+
+    def test_upload_many_and_one_sftp(
+        self,
+        tmp_path: Path,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """upload_many 顺序上传并在首错停止；upload_one_sftp 委托 upload"""
+        state = FakeWebDAVState()
+        state.add_dir("/Photos/.temp")
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+            first = tmp_path / "a.bin"
+            second = tmp_path / "b.bin"
+            first.write_bytes(b"a")
+            second.write_bytes(b"bb")
+            ok, error = backend.upload_many(
+                [(first, "/Photos/.temp/a.bin"), (second, "/Photos/.temp/b.bin")],
+                10,
+            )
+            assert (ok, error) == (True, None)
+            assert state.files["/Photos/.temp/a.bin"] == b"a"
+            assert state.files["/Photos/.temp/b.bin"] == b"bb"
+
+            missing = tmp_path / "missing.bin"
+            ok, error = backend.upload_many(
+                [(first, "/Photos/.temp/c.bin"), (missing, "/Photos/.temp/d.bin")],
+                10,
+            )
+            assert ok is False and error is not None
+            assert "/Photos/.temp/c.bin" in state.files
+            assert backend.upload_one_sftp(second, "/Photos/.temp/one.bin", 10) == (
+                True,
+                None,
+            )
+            assert backend.upload_many([], 10) == (True, None)
+
+    def test_place_no_overwrite_outcomes(
+        self,
+        tmp_path: Path,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """新放置、已存在、412 竞态、错误与预检查异常"""
+        state = FakeWebDAVState()
+        state.add_dir("/Photos/.temp")
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+            local = tmp_path / "a.bin"
+            local.write_bytes(b"new")
+            assert backend.upload(local, "/Photos/.temp/a.bin", 10)[0] is True
+            status, error = backend.place_no_overwrite(
+                "/Photos/.temp/a.bin", "/Photos/a.bin"
+            )
+            assert (status, error) == ("new", None)
+            assert state.files["/Photos/a.bin"] == b"new"
+            assert "/Photos/.temp/a.bin" not in state.files
+
+            state.add_file("/Photos/existing.bin", b"old")
+            before = len(state.requests)
+            status, error = backend.place_no_overwrite(
+                "/Photos/.temp/a.bin", "/Photos/existing.bin"
+            )
+            assert (status, error) == ("exists", None)
+            assert state.files["/Photos/existing.bin"] == b"old"
+            assert not any(
+                method == "MOVE" for method, _path, _headers in state.requests[before:]
+            )
+
+            state.method_status_overrides["MOVE"] = 412
+            status, error = backend.place_no_overwrite(
+                "/Photos/.temp/a.bin", "/Photos/race.bin"
+            )
+            assert (status, error) == ("exists", None)
+            del state.method_status_overrides["MOVE"]
+
+            state.method_status_overrides["MOVE"] = 405
+            status, error = backend.place_no_overwrite(
+                "/Photos/.temp/a.bin", "/Photos/race.bin"
+            )
+            assert status == "error" and error is not None and "not supported" in error
+            state.method_status_overrides["MOVE"] = 500
+            status, error = backend.place_no_overwrite(
+                "/Photos/.temp/a.bin", "/Photos/race.bin"
+            )
+            assert status == "error" and error is not None and "500" in error
+            del state.method_status_overrides["MOVE"]
+
+            with patch.object(
+                backend, "exists", side_effect=TargetUnavailableError("check failed")
+            ):
+                status, error = backend.place_no_overwrite(
+                    "/Photos/.temp/a.bin", "/Photos/race.bin"
+                )
+            assert status == "error" and error == "check failed"
+
+            with patch.object(
+                backend._client,
+                "request",
+                side_effect=TargetUnavailableError("MOVE timed out"),
+            ):
+                status, error = backend.place_no_overwrite(
+                    "/Photos/.temp/a.bin", "/Photos/race.bin"
+                )
+            assert status == "error" and error == "MOVE timed out"
+
+            status, error = backend.place_no_overwrite(
+                "/Photos/../bad", "/Photos/race.bin"
+            )
+            assert status == "error" and error is not None
+
+    def test_upload_engine_integration(
+        self,
+        tmp_path: Path,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """UploadEngine 首次上传、hash 校验、冲突复用与哈希后缀"""
+        state = FakeWebDAVState()
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+            first = tmp_path / "first.JPG"
+            first_content = b"first-photo"
+            first.write_bytes(first_content)
+            engine = UploadEngine(
+                backend,
+                "/Photos",
+                verify_mode="size",
+                host_id="host-a",
+                run_id="run1",
+            )
+            item = UploadItem(
+                local_path=first,
+                remote_name="2026-12/first.JPG",
+                size=len(first_content),
+                content_hash=_sha256(first_content),
+                expected_size=len(first_content),
+                expected_mtime_ns=first.stat().st_mtime_ns,
+            )
+            outcomes = engine.upload_files_batch_detailed([item])
+            assert len(outcomes) == 1
+            assert outcomes[0].success is True
+            assert outcomes[0].verification == "size"
+            assert state.files["/Photos/2026-12/first.JPG"] == first_content
+            assert not any(path.startswith("/Photos/.temp/") for path in state.files)
+
+            # 相同内容重试：复用最终文件，不重复下载以外的覆盖
+            engine_hash = UploadEngine(
+                backend,
+                "/Photos",
+                verify_mode="hash",
+                host_id="host-a",
+                run_id="run2",
+            )
+            reused = engine_hash.upload_files_batch_detailed([item])[0]
+            assert reused.success is True
+            assert reused.existing is True
+            assert reused.verification == "hash"
+
+            # 同名不同内容：生成哈希后缀，原文件保持不变
+            second = tmp_path / "second.JPG"
+            second_content = b"second-photo-different"
+            second.write_bytes(second_content)
+            conflict = UploadItem(
+                local_path=second,
+                remote_name="2026-12/first.JPG",
+                size=len(second_content),
+                content_hash=_sha256(second_content),
+                expected_size=len(second_content),
+                expected_mtime_ns=second.stat().st_mtime_ns,
+            )
+            outcome = engine_hash.upload_files_batch_detailed([conflict])[0]
+            assert outcome.success is True
+            assert outcome.remote_name == (
+                f"2026-12/first__{_sha256(second_content)[:8]}.JPG"
+            )
+            assert state.files["/Photos/2026-12/first.JPG"] == first_content
+
+    def test_upload_engine_server_ignores_overwrite_f(
+        self,
+        tmp_path: Path,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """服务端忽略 Overwrite: F 时预检查仍阻止覆盖已有文件"""
+        state = FakeWebDAVState(honor_overwrite_f=False)
+        state.add_file("/Photos/2026-12/a.JPG", b"existing")
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+            local = tmp_path / "a.JPG"
+            content = b"different-content"
+            local.write_bytes(content)
+            engine = UploadEngine(
+                backend,
+                "/Photos",
+                verify_mode="size",
+                host_id="host-a",
+                run_id="run1",
+            )
+            item = UploadItem(
+                local_path=local,
+                remote_name="2026-12/a.JPG",
+                size=len(content),
+                content_hash=_sha256(content),
+                expected_size=len(content),
+                expected_mtime_ns=local.stat().st_mtime_ns,
+            )
+            outcome = engine.upload_files_batch_detailed([item])[0]
+            assert outcome.success is True
+            assert state.files["/Photos/2026-12/a.JPG"] == b"existing"
+            assert outcome.remote_name != "2026-12/a.JPG"
+
+    def test_upload_engine_move_timeout_marks_failure(
+        self,
+        tmp_path: Path,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """MOVE 超时返回 error 且不覆盖最终路径"""
+        state = FakeWebDAVState()
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+            local = tmp_path / "a.JPG"
+            content = b"photo"
+            local.write_bytes(content)
+            original_request = backend._client.request
+
+            def fail_move(method: str, remote_path: str, **kwargs: Any) -> Any:
+                if method == "MOVE":
+                    raise TargetUnavailableError("WebDAV MOVE timed out")
+                return original_request(method, remote_path, **kwargs)
+
+            backend._client.request = fail_move  # type: ignore[method-assign]
+            engine = UploadEngine(
+                backend,
+                "/Photos",
+                verify_mode="size",
+                host_id="host-a",
+                run_id="run1",
+            )
+            item = UploadItem(
+                local_path=local,
+                remote_name="a.JPG",
+                size=len(content),
+                content_hash=_sha256(content),
+                expected_size=len(content),
+                expected_mtime_ns=local.stat().st_mtime_ns,
+            )
+            outcome = engine.upload_files_batch_detailed([item])[0]
+            assert outcome.success is False
+            assert outcome.error is not None
+            assert "timed out" in outcome.error
+            assert "/Photos/a.JPG" not in state.files
+            assert not any(path.startswith("/Photos/.temp/") for path in state.files)
+
+
+class TestRemoteSizeAndTempCleanup:
+    """remote_size、临时文件删除与过期清理"""
+
+    def test_remote_size_variants(
+        self,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """HEAD、PROPFIND 回退、缺失/非法/错误处理"""
+        state = FakeWebDAVState()
+        state.add_file("/Photos/a.bin", b"12345")
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+            assert backend.remote_size("/Photos/a.bin") == 5
+            assert backend.remote_size("/Photos/missing") is None
+
+            state.status_overrides[("HEAD", "/Photos/a.bin")] = 500
+            assert backend.remote_size("/Photos/a.bin") is None
+            del state.status_overrides[("HEAD", "/Photos/a.bin")]
+
+            state.omit_head_content_length = True
+            assert backend.remote_size("/Photos/a.bin") == 5
+            state.omit_size = True
+            assert backend.remote_size("/Photos/a.bin") is None
+            state.omit_size = False
+
+            state.status_overrides[("HEAD", "/Photos/a.bin")] = 405
+            assert backend.remote_size("/Photos/a.bin") == 5
+            del state.status_overrides[("HEAD", "/Photos/a.bin")]
+            state.status_overrides[("PROPFIND", "/Photos/a.bin")] = 404
+            assert backend.remote_size("/Photos/a.bin") is None
+            del state.status_overrides[("PROPFIND", "/Photos/a.bin")]
+
+            state.malformed_propfind = True
+            state.omit_head_content_length = True
+            assert backend.remote_size("/Photos/a.bin") is None
+            state.malformed_propfind = False
+            other_xml = b"""<D:multistatus xmlns:D="DAV:">
+            <D:response><D:href>/Other</D:href>
+              <D:propstat><D:prop><D:resourcetype/>
+              <D:getcontentlength>5</D:getcontentlength></D:prop>
+              <D:status>HTTP/1.1 200 OK</D:status></D:propstat>
+            </D:response></D:multistatus>"""
+            with patch.object(
+                backend,
+                "_propfind",
+                return_value=StubResponse(207, other_xml),
+            ):
+                assert backend.remote_size("/Photos/a.bin") is None
+            assert backend.remote_size("/Photos/../bad") is None
+
+    def test_parse_size_text(self) -> None:
+        """Content-Length 文本解析"""
+        assert WebDAVBackend._parse_size_text(None) is None
+        assert WebDAVBackend._parse_size_text("") is None
+        assert WebDAVBackend._parse_size_text("abc") is None
+        assert WebDAVBackend._parse_size_text("-1") is None
+        assert WebDAVBackend._parse_size_text(" 12 ") == 12
+
+    def test_remove_temp_files_filters_and_errors(
+        self,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """仅删除合法 basename，404/错误不计数"""
+        state = FakeWebDAVState()
+        state.add_file("/Photos/.temp/a.jpg", b"a")
+        state.add_file("/Photos/.temp/b.jpg", b"b")
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+            backend.temp_dir = "/Photos/.temp"
+            removed = backend.remove_temp_files(
+                [
+                    "a.jpg",
+                    "..",
+                    ".",
+                    "",
+                    "sub/b.jpg",
+                    "sub\\b.jpg",
+                    "nul\x00name",
+                    "missing.jpg",
+                    "b.jpg",
+                ]
+            )
+            assert removed == 2
+            assert "/Photos/.temp/a.jpg" not in state.files
+            assert "/Photos/.temp/b.jpg" not in state.files
+
+            state.add_file("/Photos/.temp/c.jpg", b"c")
+            state.status_overrides[("DELETE", "/Photos/.temp/c.jpg")] = 403
+            assert backend.remove_temp_files(["c.jpg"]) == 0
+            with patch.object(
+                backend._client,
+                "request",
+                side_effect=TargetUnavailableError("boom"),
+            ):
+                assert backend.remove_temp_files(["a.jpg"]) == 0
+
+    def test_remove_temp_chunk(
+        self,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """解析带引号路径并逐个删除计数"""
+        state = FakeWebDAVState()
+        state.add_file("/Photos/.temp/a.jpg", b"a")
+        state.add_file("/Photos/.temp/b.jpg", b"b")
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+            removed = backend.remove_temp_chunk(
+                [
+                    "'/Photos/.temp/a.jpg'",
+                    '"/Photos/.temp/b.jpg"',
+                    "/Photos/.temp/missing.jpg",
+                    "",
+                    "/Photos/../bad.jpg",
+                ]
+            )
+            assert removed == 2
+            with patch.object(
+                backend._client,
+                "request",
+                side_effect=TargetUnavailableError("boom"),
+            ):
+                assert backend.remove_temp_chunk(["/Photos/.temp/c.jpg"]) == 0
+
+    def test_cleanup_stale_temp_variants(
+        self,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """过期清理只删除可解析 mtime 的旧直接子文件"""
+        state = FakeWebDAVState()
+        old = time.time() - 48 * 3600
+        recent = time.time()
+        state.add_file("/Photos/.temp/old.jpg", b"old", mtime=old)
+        state.add_file("/Photos/.temp/recent.jpg", b"recent", mtime=recent)
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+            assert backend.cleanup_stale_temp("/Photos/.temp", 0) == 0
+            assert backend.cleanup_stale_temp("/Missing/.temp", 1) == 0
+            assert backend.cleanup_stale_temp("/Photos/.temp", 1) == 1
+            assert "/Photos/.temp/old.jpg" not in state.files
+            assert "/Photos/.temp/recent.jpg" in state.files
+
+            state.status_overrides[("PROPFIND", "/Photos/.temp")] = 403
+            assert backend.cleanup_stale_temp("/Photos/.temp", 1) == 0
+            del state.status_overrides[("PROPFIND", "/Photos/.temp")]
+
+            state.malformed_propfind = True
+            assert backend.cleanup_stale_temp("/Photos/.temp", 1) == 0
+            state.malformed_propfind = False
+            assert backend.cleanup_stale_temp("/Photos/../bad", 1) == 0
+
+            state.add_file("/Photos/.temp/fail.jpg", b"x", mtime=old)
+            state.status_overrides[("DELETE", "/Photos/.temp/fail.jpg")] = 403
+            assert backend.cleanup_stale_temp("/Photos/.temp", 1) == 0
+            del state.status_overrides[("DELETE", "/Photos/.temp/fail.jpg")]
+
+            state.omit_mtime = True
+            assert backend.cleanup_stale_temp("/Photos/.temp", 1) == 0
+
+    def test_cleanup_stale_temp_custom_entries(
+        self,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """跳过集合、非直接子路径与非法 href"""
+        state = FakeWebDAVState()
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+            old = time.time() - 200_000
+            from email.utils import formatdate
+
+            date_text = formatdate(old, usegmt=True)
+            xml = f"""<D:multistatus xmlns:D="DAV:">
+            <D:response><D:href>/Photos/.temp/</D:href>
+              <D:propstat><D:prop><D:resourcetype><D:collection/></D:resourcetype>
+              </D:prop></D:propstat></D:response>
+            <D:response><D:href>/Photos/.temp</D:href>
+              <D:propstat><D:prop><D:resourcetype/>
+              <D:getlastmodified>{date_text}</D:getlastmodified></D:prop></D:propstat>
+            </D:response>
+            <D:response><D:href>/Photos/.temp/nested/file.jpg</D:href>
+              <D:propstat><D:prop><D:resourcetype/>
+              <D:getlastmodified>{date_text}</D:getlastmodified></D:prop></D:propstat>
+            </D:response>
+            <D:response><D:href>/Photos/.temp/../bad.jpg</D:href>
+              <D:propstat><D:prop><D:resourcetype/>
+              <D:getlastmodified>{date_text}</D:getlastmodified></D:prop></D:propstat>
+            </D:response>
+            <D:response><D:href>/Photos/.temp/old.jpg</D:href>
+              <D:propstat><D:prop><D:resourcetype/>
+              <D:getlastmodified>{date_text}</D:getlastmodified></D:prop></D:propstat>
+            </D:response></D:multistatus>""".encode()
+            state.add_file("/Photos/.temp/old.jpg", b"old", mtime=old)
+            with patch.object(
+                backend,
+                "_propfind",
+                return_value=StubResponse(207, xml),
+            ):
+                assert backend.cleanup_stale_temp("/Photos/.temp", 1) == 1
+
+
+class TestNoopUploadInterface:
+    """兼容接口与无副作用方法"""
+
+    def test_upload_one_sftp_and_noops(
+        self,
+        tmp_path: Path,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """兼容方法委托普通上传；run_shell 等明确拒绝"""
+        state = FakeWebDAVState()
+        state.add_dir("/Photos/.temp")
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+            local = tmp_path / "a.bin"
+            local.write_bytes(b"abc")
+            ok, error = backend.upload_one_sftp(local, "/Photos/.temp/a.bin", 10)
+            assert (ok, error) == (True, None)
+            assert backend.run_script("echo hi", 1) is None
+            backend.run_sync(["a"])
+            backend.sync_paths(["a"])
+            with pytest.raises(TargetUnsupportedError, match="shell"):
+                backend.run_shell("echo hi")
+            with pytest.raises(TargetUnsupportedError, match="SFTP"):
+                backend.run_sftp_batch(["ls"], 1)
+            assert backend.check_known_host() is True
+            assert backend.capabilities.remote_shell is False
+
+            with patch.object(
+                backend,
+                "delete_file",
+                side_effect=TargetUnavailableError("cleanup failed"),
+            ):
+                backend._delete_best_effort("/Photos/.temp/a.bin")
+
+
+class TestBase64AndStreamHelpers:
+    """上传块读取和基础响应辅助"""
+
+    def test_iter_upload_chunks_timeout(
+        self,
+        tmp_path: Path,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """超时预算在流式块读取时生效"""
+        state = FakeWebDAVState()
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+            local = tmp_path / "a.bin"
+            local.write_bytes(b"abc")
+            with pytest.raises(TimeoutError):
+                list(backend._iter_upload_chunks(local, 0.0))

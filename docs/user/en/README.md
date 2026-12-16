@@ -69,6 +69,7 @@ situation and open its install guide.
 | Card reader stays connected to a **NAS** with Docker (such as fnOS) | In-container `watch --loop` | The container watches the mounted card directory for new cards | [`install-nas-docker.md`](install-nas-docker.md) |
 | Always-on **headless Linux server / small PC** | udev + system-level mount | Automatically mounts and syncs without a desktop session | [`install-linux-headless.md`](install-linux-headless.md) |
 | Program runs on the NAS itself, or the share is already mounted as a folder and you **do not want SSH** | `backend: local` | Reads and writes local/mounted directories without remote login | [`configuration.md`](configuration.md) |
+| The NAS only exposes **WebDAV**, without SSH/SFTP | `backend: webdav` (optional extra) | Uploads and syncs the ledger over native HTTP/HTTPS WebDAV; no server-side hash, fsync, or remote shell | Section 4.3 of [`configuration.md`](configuration.md) |
 
 **Not sure which one to choose?**
 
@@ -77,7 +78,8 @@ situation and open its install guide.
   and the NAS supports Docker; otherwise run on your daily computer;
 - Do not want to configure SSH: make sure the NAS share is already mounted as a
   local folder, then use `backend: local` as described in
-  [`configuration.md`](configuration.md).
+  [`configuration.md`](configuration.md); if the NAS only exposes WebDAV, use
+  `backend: webdav` as described in section 4.3.
 
 > For SSH/SFTP setups, prepare the NAS account, directories, and SSH key first:
 > see [`install-nas.md`](install-nas.md). `backend: local` skips SSH but still
@@ -108,7 +110,7 @@ preparation steps.
 nasphotosync --version
 nasphotosync config init                          # default SSH/SFTP template
 nasphotosync config init --profile client-local   # local directory or mounted share
-nasphotosync config init --profile client-webdav  # WebDAV template (under development)
+nasphotosync config init --profile client-webdav  # WebDAV template (requires webdav extra)
 nasphotosync config init --profile nas-docker     # NAS container template
 nasphotosync doctor
 ```

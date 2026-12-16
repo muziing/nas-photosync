@@ -177,6 +177,13 @@ def _preflight(config: Config) -> bool:
         except WebDAVExtraMissingError as exc:
             logger.error("%s", exc)
             return False
+        from nas_photosync.app.runtime import build_webdav_config
+
+        try:
+            build_webdav_config(config)
+        except (OSError, ValueError) as exc:
+            logger.error("Invalid WebDAV configuration: %s", exc)
+            return False
         return True
     if backend != "sftp":
         logger.error(

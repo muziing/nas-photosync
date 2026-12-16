@@ -128,7 +128,7 @@ SMB/WebDAV/NFS shares already mounted by the operating system.
 
 | Key | Default | Description |
 |---|---|---|
-| `destination.backend` | `sftp` | `sftp` or `local`; `webdav` is under development (optional extra); `smb` and `ftp` are not implemented |
+| `destination.backend` | `sftp` | `sftp`, `local`, or `webdav` (WebDAV requires the `nas-photosync[webdav]` extra); `smb` and `ftp` are not implemented |
 | `destination.photos_root` | `/volume1/Photos` | NAS photo root for remote backends |
 | `destination.ledger_root` | `/volume1/.nas-photosync/ledger` | NAS ledger root |
 
@@ -155,31 +155,74 @@ explicitly avoids confusion between container paths and NAS logical paths.
 | `destination.sftp.strict_host_key_checking` | `true` | Keep enabled |
 | `destination.sftp.batch_mode` | `true` | Disable interactive password prompts |
 
-### 4.3 `destination.webdav` (under development)
+### 4.3 `destination.webdav`
 
-The native WebDAV backend is under development: this branch provides the
-optional `nas-photosync[webdav]` extra, the `client-webdav` configuration
-template, and offline `doctor` checks; uploads and ledger synchronization are
-not complete yet and the backend is not recommended for production sync. Install
-the optional extra:
+The native WebDAV backend uploads photos and synchronizes the ledger directly
+over HTTP/HTTPS, for NAS devices that expose WebDAV but not SSH/SFTP. Install
+the optional `nas-photosync[webdav]` extra:
 
 ```bash
 uv tool install 'nas-photosync[webdav]'
 pipx install 'nas-photosync[webdav]'
+pip install 'nas-photosync[webdav]'
 ```
+
+Keep including `[webdav]` when upgrading (or reinstall with `--force`), so the
+optional dependency is not removed. Base installs do not include `httpx` and
+still provide `sftp` / `local`, `--help`, `config init`, and offline `doctor`;
+WebDAV commands print an install hint and exit when the extra is missing.
 
 | Key | Default | Description |
 |---|---|---|
-| `destination.webdav.url` | `""` | WebDAV root URL; must be `https://`, or `http://` only with explicit `allow_insecure_http` |
+| `destination.webdav.url` | `""` | WebDAV root URL; must be `https://` (may include a path prefix), or `http://` only with explicit `allow_insecure_http` |
 | `destination.webdav.username` | `""` | WebDAV user name |
-| `destination.webdav.password_file` | `""` | Password file path; must be `chmod 600` on POSIX |
+| `destination.webdav.password_file` | `""` | Password file path containing one line; must be `chmod 600` on POSIX |
 | `destination.webdav.verify_tls` | `true` | Verify server TLS certificate and host name; disabling warns and is not recommended |
 | `destination.webdav.ca_file` | `""` | Optional PEM file for a self-signed certificate or private CA |
 | `destination.webdav.tls_server_name` | `""` | Optional host name override for certificate verification and SNI when SAN does not match the URL host |
 | `destination.webdav.allow_insecure_http` | `false` | Explicitly allow plaintext HTTP |
-| `destination.webdav.auth` | `auto` | `auto` / `basic` / `digest` |
+| `destination.webdav.auth` | `auto` | `auto` / `basic` / `digest`; `auto` negotiates from the 401 challenge and caches the choice |
 | `destination.webdav.case_sensitive` | `true` | Whether target paths are case-sensitive |
 | `destination.webdav.use_env_proxy` | `false` | Whether to use environment HTTP proxies |
+
+Security notes:
+
+- Keep the password only in `password_file`, never in YAML, the command line, or
+  logs. On POSIX the file must not grant group/other permissions (`chmod 600`);
+  Windows skips the permission-bit check.
+- Keep `verify_tls: true`. For a self-signed certificate, export it as PEM to
+  `ca_file`. If the certificate SAN only contains the NAS host name (for example
+  `nas-host`) while `url` uses an IP (for example
+  `https://192.168.1.10:5006`), also set `tls_server_name: "nas-host"`: TCP
+  still connects to the IP, while certificate verification and SNI use that
+  host name, without editing system `hosts`. Update `ca_file` after renewal.
+- `verify_tls: false` disables certificate verification and logs a warning; only
+  use it as an explicit downgrade. Plaintext `http://` (for example
+  `http://192.168.1.10:5005`) is rejected by default and requires
+  `allow_insecure_http: true`; credentials travel in plaintext, so it is not
+  recommended.
+- `use_env_proxy` defaults to `false` so LAN NAS requests do not accidentally go
+  through the system or Clash proxy; enable it only when a proxy is required.
+- `url` may include a path prefix; `photos_root` / `ledger_root` are logical
+  absolute paths relative to that URL root. Path segments are UTF-8 URL encoded,
+  and paths containing `.` / `..` are rejected.
+- It shares the same photo layout and ledger format with `sftp` / `local`, so the
+  same photo and ledger directories can be shared between backends.
+
+Capabilities and limitations:
+
+- WebDAV has no server-side SHA-256: same-name conflict reuse,
+  `transfer.verify.mode: hash/sample`, and `audit --hash` stream download files
+  and compute hashes on the client, adding download traffic. Default `size`
+  verification only queries remote size.
+- WebDAV has no remote fsync; durability depends on the server.
+- WebDAV has no remote shell: `audit --hash --adopt` and
+  `ledger import --from-nas` are rejected at the entry point; use
+  `backend: local` (OS mount) or `sftp` instead.
+- Atomic no-overwrite depends on server `MOVE Overwrite: F` (plus a pre-check
+  before placement); if MOVE is unsupported uploads fail safely and never fall
+  back to overwriting. Uploads use one sequential connection and do not promise
+  parallel throughput.
 
 ### 4.4 Reserved backends
 

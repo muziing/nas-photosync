@@ -298,7 +298,9 @@ nasphotosync ledger import --from-nas
 
 Scans existing photos on the NAS, emits `adopted` events and brings those photos
 into the ledger. This is the right tool when taking over an existing photo
-directory for the first time.
+directory for the first time. The command requires a remote shell and exiftool;
+`backend: webdav` rejects it at the entry point with a non-zero exit code, so
+use `backend: local` or `sftp` instead.
 
 ### `ledger export`
 
@@ -352,7 +354,11 @@ nasphotosync audit [--hash] [--adopt] [--media all|photos|videos] \
 | `--max-size` | Skip files larger than this size, for example `4G` or `512M` |
 
 Filters are applied as early as possible on the target so large videos are not
-hashed unnecessarily. `--adopt` only adopts files that pass the filters.
+hashed unnecessarily. `--adopt` only adopts files that pass the filters. With
+`backend: webdav`, there is no server-side hash, so `--hash` streams downloads
+files and hashes on the client (adding download traffic); `--adopt` requires a
+remote shell and is rejected at the entry point with a non-zero exit code, so
+use `backend: local` or `sftp` instead.
 
 Examples:
 

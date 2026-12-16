@@ -194,6 +194,28 @@ chmod 600 ~/.ssh/authorized_keys
 
 Never work around host key problems by disabling `strict_host_key_checking`.
 
+### WebDAV connection, certificates, and permissions
+
+Run `nasphotosync doctor` (offline) and `nasphotosync doctor` (online) first;
+the online check reports reachability and a sanitized error reason.
+
+| Symptom | Check |
+|---|---|
+| Missing `httpx` / hint to install `nas-photosync[webdav]` | Reinstall or upgrade with the `[webdav]` extra |
+| `password file permissions are too open` | Run `chmod 600 ~/.config/nas-photosync/webdav.pass` |
+| `url uses plaintext http://` | Switch to `https://`; if plaintext is truly required, set `allow_insecure_http: true` explicitly and accept the risk |
+| TLS certificate/host name verification fails | Trust the exported PEM via `ca_file`; when the SAN only contains a host name but the URL uses an IP, also set `tls_server_name` (for example `nas-host`) |
+| HTTP 401 | Check the user name, password file, and `auth` (default `auto` negotiates Basic/Digest from the 401 challenge) |
+| HTTP 403 | Check that the NAS account can read/write the WebDAV-exposed directory |
+| Redirected request or URL 404 | Check protocol, port, and path prefix in `destination.webdav.url` |
+| LAN requests go through a proxy | Keep `use_env_proxy: false` (default) unless a proxy is required |
+| `audit --hash --adopt` / `ledger import --from-nas` rejected | WebDAV has no remote shell; use `backend: local` or `sftp` |
+| Uploads/conflict reuse are slower or use more traffic | WebDAV has no server-side SHA-256; conflict reuse, `verify.mode: hash/sample`, and `audit --hash` download files to hash them |
+
+Never put the password in YAML or the command line, and do not disable TLS
+verification to work around certificate problems unless you explicitly accept
+the man-in-the-middle risk.
+
 ---
 
 ## 7. Upload fails or is interrupted

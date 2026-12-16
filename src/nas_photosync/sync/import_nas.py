@@ -33,7 +33,11 @@ from nas_photosync.media.formats import (
 from nas_photosync.media.renamer import original_filename
 from nas_photosync.media.timezone import TimezoneResolver
 from nas_photosync.storage.ledger_store import LedgerStore
-from nas_photosync.target import TEMP_DIR_NAME, RemoteBackend
+from nas_photosync.target import (
+    TEMP_DIR_NAME,
+    RemoteBackend,
+    TargetUnsupportedError,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -99,6 +103,12 @@ def import_from_nas(
     Returns:
         统计信息
     """
+    capabilities = getattr(backend, "capabilities", None)
+    if capabilities is not None and not getattr(capabilities, "remote_shell", True):
+        raise TargetUnsupportedError(
+            "Importing existing NAS photos requires remote shell support; "
+            "use backend local or sftp instead"
+        )
     logger.info("Scanning NAS photos: %s", photo_root)
     if extensions is None and since is None and max_size is None:
         hashes = backend.hash_files(photo_root)

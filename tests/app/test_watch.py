@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -603,12 +604,26 @@ def test_preflight_rejects_unimplemented_backend(tmp_path):
 
 
 def test_preflight_webdav_checks_optional_dependency(tmp_path, monkeypatch):
-    """webdav 预检检查可选依赖，缺失时拒绝启动"""
+    """webdav 预检检查可选依赖与离线配置，缺失/非法时拒绝启动"""
     from nas_photosync.target.webdav import WebDAVExtraMissingError
 
+    password_file = tmp_path / "webdav.pass"
+    password_file.write_text("secret\n", encoding="utf-8")
+    if os.name != "nt":
+        password_file.chmod(0o600)
     config = Config(config_path=str(tmp_path / "config.yaml"))
     config._config["destination"]["backend"] = "webdav"
+    config._config["destination"]["webdav"].update(
+        {
+            "url": "https://nas.example.test:5006",
+            "username": "tester",
+            "password_file": str(password_file),
+        }
+    )
     assert watch._preflight(config) is True
+
+    config._config["destination"]["webdav"]["password_file"] = str(tmp_path / "missing")
+    assert watch._preflight(config) is False
 
     def missing_httpx():
         """模拟未安装 webdav extra"""

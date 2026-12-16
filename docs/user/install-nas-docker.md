@@ -27,7 +27,7 @@
 - 容器不负责挂载/卸载 SD 卡，也不运行 udev；
 - 不要在容器内执行 `sudo`、`udisksctl` 或 `umount`；
 - 不保证容器能看到宿主块设备，卡片稳定标识可能退化为全量哈希；
-- 当前只使用 `backend: local`；WebDAV/SMB/FTP 原生后端尚未实现；
+- 默认镜像只使用基础安装与 `backend: local`；原生 WebDAV 需在宿主/非默认环境安装 `nas-photosync[webdav]` extra，SMB/FTP 原生后端尚未实现；
 - 不自动擦卡、不自动弹出。
 
 已验证环境：飞牛 fnOS（Debian 12）、Docker 28.5.2、Compose v2.40.3、

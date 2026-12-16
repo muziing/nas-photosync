@@ -1,27 +1,47 @@
 """
 WebDAV 目标后端
 
-本模块提供原生 WebDAV 后端的配置模型、可选依赖加载与后端骨架。
-HTTP 协议操作将在后续阶段实现；当前阶段只负责配置校验、依赖缺失提示、
-能力声明与运行时装配，确保未安装 ``webdav`` extra 的基础安装不受影响。
+本模块提供原生 WebDAV 后端的配置模型、HTTP 协议客户端与 ``WebDAVBackend``
+实现。``httpx`` 是可选依赖，只有构造后端或客户端时才会延迟加载；基础安装
+不会因为导入本模块而引入 HTTP 客户端依赖。
+
+协议层只使用标准 WebDAV 方法（PROPFIND/MKCOL/PUT/GET/HEAD/DELETE/MOVE），
+不依赖 NAS 私有扩展。所有大文件上传与下载哈希均按块流式处理，避免把整个
+文件读入内存。
 """
 
 from __future__ import annotations
 
+import hashlib
 import importlib
 import logging
+import posixpath
+import ssl
 import subprocess
 import sys
-from collections.abc import Collection, Sequence
+import time
+import uuid
+import xml.etree.ElementTree as ET
+from collections import deque
+from collections.abc import Callable, Collection, Iterator, Sequence
 from dataclasses import dataclass, field
+from datetime import UTC
+from email.utils import parsedate_to_datetime
 from pathlib import Path
-from typing import Any, NoReturn
-from urllib.parse import unquote, urlsplit
+from typing import Any
+from urllib.parse import quote, unquote, urlsplit
 
 from nas_photosync.target.contracts import (
+    TARGET_UNKNOWN,
+    TARGET_UNWRITABLE,
+    TARGET_WRITABLE,
     TEMP_DIR_NAME,
     RemoteFile,
+    TargetAuthError,
     TargetCapabilities,
+    TargetError,
+    TargetPermissionError,
+    TargetUnavailableError,
     TargetUnsupportedError,
 )
 
@@ -30,9 +50,43 @@ logger = logging.getLogger(__name__)
 # 可选依赖缺失时的安装提示
 WEBDAV_EXTRA_INSTALL_HINT = "pip install 'nas-photosync[webdav]'"
 
+# 流式上传/下载与哈希使用的块大小
+_CHUNK_SIZE = 1024 * 1024
+
+# 客户端固定超时（秒）：连接与单次读写空闲超时，不限制持续有进展的长传输
+_DEFAULT_CONNECT_TIMEOUT = 10.0
+_DEFAULT_READ_TIMEOUT = 60.0
+_DEFAULT_WRITE_TIMEOUT = 60.0
+_DEFAULT_POOL_TIMEOUT = 10.0
+
+# WebDAV XML 命名空间与常用请求体
+_DAV_NS = "DAV:"
+_XML_PROPFIND_BODY = (
+    b'<?xml version="1.0" encoding="utf-8"?>\n'
+    b'<d:propfind xmlns:d="DAV:">\n'
+    b"  <d:prop>\n"
+    b"    <d:resourcetype/>\n"
+    b"    <d:getcontentlength/>\n"
+    b"    <d:getlastmodified/>\n"
+    b"  </d:prop>\n"
+    b"</d:propfind>\n"
+)
+_XML_PRIVILEGE_BODY = (
+    b'<?xml version="1.0" encoding="utf-8"?>\n'
+    b'<d:propfind xmlns:d="DAV:">\n'
+    b"  <d:prop>\n"
+    b"    <d:current-user-privilege-set/>\n"
+    b"  </d:prop>\n"
+    b"</d:propfind>\n"
+)
+
 
 class WebDAVExtraMissingError(RuntimeError):
     """WebDAV 可选依赖 httpx 缺失"""
+
+
+class _WebDAVNotFoundError(TargetUnavailableError):
+    """WebDAV 目标资源不存在（HTTP 404）"""
 
 
 @dataclass(frozen=True)
@@ -68,6 +122,32 @@ class WebDAVConfig:
 
     use_env_proxy: bool = False
     """是否信任环境变量中的 HTTP 代理"""
+
+
+@dataclass(frozen=True)
+class _DAVEntry:
+    """PROPFIND multistatus 中的单个资源条目"""
+
+    href: str
+    """服务端返回的原始 href"""
+
+    is_collection: bool
+    """是否为集合（目录）"""
+
+    size: int
+    """文件字节数；缺失或非法时为 0"""
+
+    mtime: float | None
+    """最后修改时间；缺失或无法解析时为 ``None``"""
+
+    has_size: bool = False
+    """响应中是否包含有效的 getcontentlength"""
+
+    has_privilege_set: bool = False
+    """响应中是否包含 current-user-privilege-set"""
+
+    privileges: frozenset[str] = field(default_factory=frozenset)
+    """权限集中的应用权限名（小写）"""
 
 
 def load_httpx() -> Any:
@@ -233,41 +313,588 @@ def validate_ca_file(path_text: str) -> str:
     return str(path)
 
 
-def _pending_operation(method: str) -> NoReturn:
+def normalize_remote_path(raw_path: str) -> str:
     """
-    标记尚未实现的后端协议方法
+    规范化 WebDAV 逻辑绝对路径并拒绝路径穿越
 
     Args:
-        method: 方法名称
+        raw_path: 逻辑远程路径，例如 ``/Photos/2026-12/a.JPG``
+
+    Returns:
+        以 ``/`` 开头且不含空段、``.``、``..`` 的路径
 
     Raises:
-        NotImplementedError: 当前阶段尚未实现协议操作
+        ValueError: 路径为空、包含 NUL 或包含 ``.`` / ``..`` 段
     """
-    raise NotImplementedError(
-        f"WebDAV backend method {method} is not implemented yet; "
-        "protocol operations are scheduled for Phase 2/3"
+    text = str(raw_path or "").strip()
+    if not text:
+        raise ValueError("WebDAV path must not be empty")
+    if "\x00" in text:
+        raise ValueError("WebDAV path must not contain NUL bytes")
+    if not text.startswith("/"):
+        text = "/" + text
+    segments = [segment for segment in text.split("/") if segment]
+    for segment in segments:
+        if segment in {".", ".."}:
+            raise ValueError(
+                f"WebDAV path must not contain . or .. segments: {raw_path!r}"
+            )
+    return "/" + "/".join(segments)
+
+
+def _encode_remote_path(normalized: str) -> str:
+    """
+    把规范化逻辑路径逐段进行 UTF-8 URL 编码
+
+    Args:
+        normalized: 已规范化的绝对逻辑路径
+
+    Returns:
+        保留前导斜杠的 URL 编码路径
+    """
+    if normalized == "/":
+        return "/"
+    segments = [segment for segment in normalized.split("/") if segment]
+    return "/" + "/".join(quote(segment, safe="") for segment in segments)
+
+
+def _parse_http_date(value: str | None) -> float | None:
+    """
+    解析 WebDAV 的 HTTP-date 时间戳
+
+    Args:
+        value: ``getlastmodified`` 文本
+
+    Returns:
+        Unix 时间戳；缺失或无法解析时返回 ``None``
+    """
+    if not value or not value.strip():
+        return None
+    try:
+        parsed = parsedate_to_datetime(value.strip())
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if parsed is None:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    return parsed.timestamp()
+
+
+def _local_name(tag: str) -> str:
+    """
+    提取 XML 标签的本地名称
+
+    Args:
+        tag: ElementTree 标签，例如 ``{DAV:}response``
+
+    Returns:
+        去掉命名空间后的本地名称
+    """
+    return tag.rsplit("}", 1)[-1]
+
+
+def _propstat_success(status_text: str) -> bool:
+    """
+    判断 propstat 的 HTTP 状态是否为成功
+
+    Args:
+        status_text: ``HTTP/1.1 200 OK`` 形式的文本；空字符串视为成功
+
+    Returns:
+        ``True`` 表示该 propstat 应被采用
+    """
+    if not status_text.strip():
+        return True
+    return "200" in status_text.split()
+
+
+def _parse_dav_xml(payload: bytes) -> list[_DAVEntry]:
+    """
+    解析 PROPFIND multistatus XML 响应
+
+    Args:
+        payload: 原始 XML 字节
+
+    Returns:
+        资源条目列表
+
+    Raises:
+        TargetUnavailableError: XML 畸形或结构无法解析
+    """
+    try:
+        root = ET.fromstring(payload)
+    except ET.ParseError as exc:
+        raise TargetUnavailableError(
+            f"WebDAV returned malformed XML response: {exc}"
+        ) from exc
+    if _local_name(root.tag) != "multistatus":
+        raise TargetUnavailableError(
+            "WebDAV returned unexpected XML root element "
+            f"{_local_name(root.tag)!r}; expected multistatus"
+        )
+
+    entries: list[_DAVEntry] = []
+    for response_node in root:
+        if _local_name(response_node.tag) != "response":
+            continue
+        href_node = None
+        for child in response_node:
+            if _local_name(child.tag) == "href":
+                href_node = child
+                break
+        if href_node is None or not (href_node.text or "").strip():
+            logger.debug("Ignoring WebDAV multistatus response without href")
+            continue
+
+        is_collection = False
+        size = 0
+        has_size = False
+        mtime: float | None = None
+        has_privilege_set = False
+        privileges: set[str] = set()
+        for propstat in response_node:
+            if _local_name(propstat.tag) != "propstat":
+                continue
+            status_text = ""
+            prop_node = None
+            for child in propstat:
+                local = _local_name(child.tag)
+                if local == "status":
+                    status_text = child.text or ""
+                elif local == "prop":
+                    prop_node = child
+            if prop_node is None or not _propstat_success(status_text):
+                continue
+            for prop in prop_node:
+                local = _local_name(prop.tag)
+                if local == "resourcetype":
+                    for nested in prop:
+                        if _local_name(nested.tag) == "collection":
+                            is_collection = True
+                elif local == "getcontentlength":
+                    text = (prop.text or "").strip()
+                    try:
+                        parsed_size = int(text)
+                    except ValueError:
+                        parsed_size = -1
+                    if parsed_size >= 0:
+                        size = parsed_size
+                        has_size = True
+                elif local == "getlastmodified":
+                    parsed_mtime = _parse_http_date(prop.text)
+                    if parsed_mtime is not None:
+                        mtime = parsed_mtime
+                elif local == "current-user-privilege-set":
+                    has_privilege_set = True
+                    for privilege in prop.iter():
+                        if _local_name(privilege.tag) != "privilege":
+                            continue
+                        for action in privilege:
+                            privileges.add(_local_name(action.tag).lower())
+        entries.append(
+            _DAVEntry(
+                href=(href_node.text or "").strip(),
+                is_collection=is_collection,
+                size=size,
+                mtime=mtime,
+                has_size=has_size,
+                has_privilege_set=has_privilege_set,
+                privileges=frozenset(privileges),
+            )
+        )
+    return entries
+
+
+def _is_tls_error(exc: BaseException) -> bool:
+    """
+    判断异常链是否由 TLS 证书/握手错误导致
+
+    Args:
+        exc: 捕获到的异常
+
+    Returns:
+        ``True`` 表示应按认证/TLS 错误映射
+    """
+    seen: set[int] = set()
+    current: BaseException | None = exc
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        if isinstance(current, ssl.SSLError):
+            return True
+        message = str(current).lower()
+        if "certificate verify failed" in message or "ssl" in message:
+            return True
+        current = current.__cause__ or current.__context__
+    return False
+
+
+def _map_http_status(status: int, method: str, remote_path: str) -> TargetError:
+    """
+    把 WebDAV HTTP 状态码映射为项目统一的目标端异常
+
+    Args:
+        status: HTTP 状态码
+        method: HTTP 方法
+        remote_path: 逻辑远程路径（不含凭据）
+
+    Returns:
+        对应的 :class:`TargetError` 实例
+    """
+    context = f"{method} {remote_path}"
+    if status == 401:
+        return TargetAuthError(f"WebDAV authentication failed (HTTP 401) for {context}")
+    if status == 403:
+        return TargetPermissionError(
+            f"WebDAV permission denied (HTTP 403) for {context}"
+        )
+    if status == 404:
+        return _WebDAVNotFoundError(
+            f"WebDAV resource not found (HTTP 404) for {context}"
+        )
+    if status in {405, 501}:
+        return TargetUnsupportedError(
+            f"WebDAV operation not supported (HTTP {status}) for {context}"
+        )
+    if 300 <= status < 400:
+        return TargetUnavailableError(
+            f"WebDAV redirect not followed (HTTP {status}) for {context}; "
+            "check destination.webdav.url"
+        )
+    if status == 400 or status == 409:
+        return TargetUnavailableError(
+            f"WebDAV request rejected (HTTP {status}) for {context}"
+        )
+    if status == 413:
+        return TargetUnavailableError(
+            f"WebDAV request entity too large (HTTP 413) for {context}"
+        )
+    if status == 507:
+        return TargetUnavailableError(
+            f"WebDAV insufficient storage (HTTP 507) for {context}"
+        )
+    if 500 <= status < 600:
+        return TargetUnavailableError(
+            f"WebDAV server error (HTTP {status}) for {context}"
+        )
+    return TargetUnavailableError(
+        f"WebDAV request failed (HTTP {status}) for {context}"
     )
 
 
-class WebDAVBackend:
-    """原生 WebDAV 目标后端骨架
-
-    当前阶段实现配置保存、可选依赖检查与能力声明；文件传输与账本原语将在
-    后续阶段补齐。
-    """
+class WebDAVClient:
+    """封装 httpx 的 WebDAV 协议客户端"""
 
     def __init__(self, config: WebDAVConfig) -> None:
         """
-        保存配置并确认可选依赖可用
+        构造复用一个连接的同步 HTTP 客户端
+
+        Args:
+            config: 已校验的 WebDAV 配置
+
+        Raises:
+            WebDAVExtraMissingError: 未安装 httpx
+            ValueError: CA 文件无法加载
+        """
+        httpx = load_httpx()
+        self._httpx: Any = httpx
+        self.config = config
+        self._base_url = config.url
+        self._base_path = unquote(urlsplit(config.url).path).rstrip("/")
+        ssl_context = self._build_ssl_context()
+        self._default_timeout = httpx.Timeout(
+            connect=_DEFAULT_CONNECT_TIMEOUT,
+            read=_DEFAULT_READ_TIMEOUT,
+            write=_DEFAULT_WRITE_TIMEOUT,
+            pool=_DEFAULT_POOL_TIMEOUT,
+        )
+        self._client: Any = httpx.Client(
+            verify=ssl_context,
+            follow_redirects=False,
+            trust_env=config.use_env_proxy,
+            timeout=self._default_timeout,
+            headers={"User-Agent": "nas-photosync-webdav/1.0"},
+        )
+        self._auth: Any = None
+        self._auth_kind: str | None = None
+        if config.auth == "basic":
+            self._auth = httpx.BasicAuth(config.username, config.password)
+            self._auth_kind = "basic"
+        elif config.auth == "digest":
+            self._auth = httpx.DigestAuth(config.username, config.password)
+            self._auth_kind = "digest"
+
+    def _build_ssl_context(self) -> ssl.SSLContext:
+        """
+        根据配置构造 TLS 上下文
+
+        Returns:
+            SSLContext
+
+        Raises:
+            ValueError: CA 文件解析失败
+        """
+        if not self.config.verify_tls:
+            context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+            context.check_hostname = False
+            context.verify_mode = ssl.CERT_NONE
+            return context
+        context = ssl.create_default_context()
+        if self.config.ca_file:
+            try:
+                context.load_verify_locations(cafile=self.config.ca_file)
+            except (OSError, ssl.SSLError) as exc:
+                raise ValueError(
+                    f"failed to load WebDAV ca_file {self.config.ca_file}: {exc}"
+                ) from exc
+        return context
+
+    def close(self) -> None:
+        """关闭底层 HTTP 连接池"""
+        self._client.close()
+
+    def _extensions(self) -> dict[str, Any]:
+        """返回每个请求附带的 httpx 扩展（例如 SNI 主机名覆盖）"""
+        if self.config.tls_server_name:
+            return {"sni_hostname": self.config.tls_server_name}
+        return {}
+
+    def url_for(self, remote_path: str) -> str:
+        """
+        把逻辑远程路径映射为包含 URL 前缀的绝对 URL
+
+        Args:
+            remote_path: 逻辑远程路径
+
+        Returns:
+            绝对 URL 字符串
+        """
+        normalized = normalize_remote_path(remote_path)
+        if normalized == "/":
+            return self._base_url + "/"
+        return self._base_url + _encode_remote_path(normalized)
+
+    def _timeout_for(self, timeout: float | None) -> Any:
+        """
+        返回请求使用的 httpx 超时对象
+
+        Args:
+            timeout: 单次请求超时秒数；``None`` 使用固定默认超时
+
+        Returns:
+            httpx.Timeout 实例
+        """
+        if timeout is None:
+            return self._default_timeout
+        value = max(0.001, float(timeout))
+        connect = min(_DEFAULT_CONNECT_TIMEOUT, value)
+        pool = min(_DEFAULT_POOL_TIMEOUT, value)
+        return self._httpx.Timeout(
+            connect=connect,
+            read=value,
+            write=value,
+            pool=pool,
+        )
+
+    def _negotiate_auth(self, response: Any) -> None:
+        """
+        根据 401 的 WWW-Authenticate 挑战选择认证方式并缓存
+
+        Args:
+            response: 返回 401 的 httpx 响应
+
+        Raises:
+            TargetAuthError: 服务端未提供受支持的认证方式
+        """
+        challenges = response.headers.get_list("www-authenticate")
+        text = " ".join(challenges).lower()
+        if "digest" in text:
+            self._auth = self._httpx.DigestAuth(
+                self.config.username, self.config.password
+            )
+            self._auth_kind = "digest"
+        elif "basic" in text:
+            self._auth = self._httpx.BasicAuth(
+                self.config.username, self.config.password
+            )
+            self._auth_kind = "basic"
+        else:
+            raise TargetAuthError(
+                "WebDAV server requires authentication but offered no supported scheme"
+            )
+        logger.debug("WebDAV authentication scheme selected: %s", self._auth_kind)
+
+    def request(
+        self,
+        method: str,
+        remote_path: str,
+        *,
+        headers: dict[str, str] | None = None,
+        content: bytes | None = None,
+        content_factory: Callable[[], Any] | None = None,
+        timeout: float | None = None,
+    ) -> Any:
+        """
+        发送一个 WebDAV 请求并在 auto 模式下按挑战协商认证
+
+        Args:
+            method: HTTP 方法
+            remote_path: 逻辑远程路径
+            headers: 附加请求头
+            content: 可重放的固定请求体
+            content_factory: 流式请求体工厂；认证重试时会重新调用
+            timeout: 超时秒数；``None`` 使用默认超时
+
+        Returns:
+            httpx 响应对象
+
+        Raises:
+            TargetAuthError: TLS 校验失败或认证挑战不受支持
+            TargetUnavailableError: 网络失败或超时
+        """
+        normalized = normalize_remote_path(remote_path)
+        url = self.url_for(normalized)
+        request_headers = dict(headers or {})
+        request_timeout = self._timeout_for(timeout)
+        extensions = self._extensions()
+        httpx = self._httpx
+        for attempt in range(2):
+            try:
+                payload = content_factory() if content_factory is not None else content
+                response = self._client.request(
+                    method,
+                    url,
+                    headers=request_headers,
+                    content=payload,
+                    auth=self._auth,
+                    timeout=request_timeout,
+                    extensions=extensions,
+                )
+            except self._httpx.TimeoutException as exc:
+                raise TargetUnavailableError(
+                    f"WebDAV {method} timed out for {normalized}: {exc}"
+                ) from exc
+            except TimeoutError as exc:
+                raise TargetUnavailableError(
+                    f"WebDAV {method} timed out for {normalized}: {exc}"
+                ) from exc
+            except httpx.HTTPError as exc:
+                if _is_tls_error(exc):
+                    raise TargetAuthError(
+                        f"WebDAV TLS verification failed for {normalized}: {exc}"
+                    ) from exc
+                raise TargetUnavailableError(
+                    f"WebDAV {method} failed for {normalized}: {exc}"
+                ) from exc
+            if (
+                response.status_code == 401
+                and self.config.auth == "auto"
+                and self._auth is None
+                and attempt == 0
+            ):
+                self._negotiate_auth(response)
+                response.close()
+                continue
+            return response
+        raise TargetAuthError(  # pragma: no cover - 循环必然会在第一次重试后返回
+            f"WebDAV authentication negotiation failed for {normalized}"
+        )
+
+    def iter_content(
+        self,
+        remote_path: str,
+        *,
+        timeout: float | None = None,
+        chunk_size: int = _CHUNK_SIZE,
+    ) -> Iterator[bytes]:
+        """
+        流式 GET 下载远端文件内容
+
+        Args:
+            remote_path: 逻辑远程路径
+            timeout: 超时秒数；``None`` 使用默认超时
+            chunk_size: 每次产出的字节块大小
+
+        Yields:
+            文件内容块
+
+        Raises:
+            TargetError: 状态码、网络、认证或超时错误
+        """
+        normalized = normalize_remote_path(remote_path)
+        url = self.url_for(normalized)
+        request_timeout = self._timeout_for(timeout)
+        extensions = self._extensions()
+        httpx = self._httpx
+        for attempt in range(2):
+            try:
+                with self._client.stream(
+                    "GET",
+                    url,
+                    auth=self._auth,
+                    timeout=request_timeout,
+                    extensions=extensions,
+                ) as response:
+                    if (
+                        response.status_code == 401
+                        and self.config.auth == "auto"
+                        and self._auth is None
+                        and attempt == 0
+                    ):
+                        self._negotiate_auth(response)
+                        continue
+                    if response.status_code != 200:
+                        raise _map_http_status(response.status_code, "GET", normalized)
+                    yield from response.iter_bytes(chunk_size)
+                    return
+            except TargetError:
+                raise
+            except self._httpx.TimeoutException as exc:
+                raise TargetUnavailableError(
+                    f"WebDAV GET timed out for {normalized}: {exc}"
+                ) from exc
+            except TimeoutError as exc:
+                raise TargetUnavailableError(
+                    f"WebDAV GET timed out for {normalized}: {exc}"
+                ) from exc
+            except httpx.HTTPError as exc:
+                if _is_tls_error(exc):
+                    raise TargetAuthError(
+                        f"WebDAV TLS verification failed for {normalized}: {exc}"
+                    ) from exc
+                raise TargetUnavailableError(
+                    f"WebDAV GET failed for {normalized}: {exc}"
+                ) from exc
+        raise TargetAuthError(  # pragma: no cover - 循环必然会在第一次重试后返回
+            f"WebDAV authentication negotiation failed for {normalized}"
+        )
+
+
+class WebDAVBackend:
+    """原生 WebDAV 目标后端"""
+
+    def __init__(self, config: WebDAVConfig) -> None:
+        """
+        保存配置并创建协议客户端
 
         Args:
             config: 已校验的 WebDAV 连接配置
+
+        Raises:
+            WebDAVExtraMissingError: 未安装 httpx
+            ValueError: CA 文件无法加载
         """
-        load_httpx()
         self.config = config
+        self._client = WebDAVClient(config)
+        self._confirmed_dirs: set[str] = set()
         self.temp_dir = TEMP_DIR_NAME
         self.remote_sync_available: bool | None = False
         self._ssh_base_cmd_override: list[str] | None = None
+        self.last_connection_error: str | None = None
+
+    def close(self) -> None:
+        """释放 HTTP 连接池资源"""
+        self._client.close()
 
     @property
     def capabilities(self) -> TargetCapabilities:
@@ -308,42 +935,298 @@ class WebDAVBackend:
         del command, timeout
         raise TargetUnsupportedError("WebDAV backend does not support remote shells")
 
-    def run_sftp_batch(
-        self, commands: list[str], timeout: int
-    ) -> subprocess.CompletedProcess[bytes]:
-        """WebDAV 没有 SFTP 批处理接口"""
-        del commands, timeout
-        raise TargetUnsupportedError("WebDAV backend does not support SFTP batches")
+    def _propfind(
+        self,
+        remote_path: str,
+        depth: str,
+        body: bytes = _XML_PROPFIND_BODY,
+    ) -> Any:
+        """
+        发送 PROPFIND 请求
+
+        Args:
+            remote_path: 逻辑远程路径
+            depth: ``0`` 或 ``1``
+            body: XML 请求体
+
+        Returns:
+            httpx 响应对象
+        """
+        return self._client.request(
+            "PROPFIND",
+            remote_path,
+            headers={
+                "Depth": str(depth),
+                "Content-Type": "application/xml; charset=utf-8",
+            },
+            content=body,
+        )
+
+    def _remote_path_from_href(self, href: str, request_path: str) -> str:
+        """
+        把 multistatus 中的 href 转换为逻辑远程路径
+
+        Args:
+            href: 服务端返回的 href
+            request_path: 当前 PROPFIND 请求的逻辑路径
+
+        Returns:
+            相对于配置 URL 根的规范化逻辑路径
+
+        Raises:
+            TargetUnavailableError: href 落在配置的 URL 根之外
+        """
+        parsed = urlsplit(href.strip())
+        decoded_path = unquote(parsed.path)
+        if decoded_path in {".", "./"}:
+            return normalize_remote_path(request_path)
+        if decoded_path.startswith("./"):
+            decoded_path = decoded_path[2:]
+        prefix = self._client._base_path
+        if not decoded_path.startswith("/"):
+            request_full = f"{prefix}{request_path}" if prefix else request_path
+            base = request_full if request_full.endswith("/") else request_full + "/"
+            decoded_path = base + decoded_path
+        try:
+            normalized = normalize_remote_path(decoded_path)
+        except ValueError as exc:
+            raise TargetUnavailableError(
+                f"WebDAV response href is invalid: {href!r}: {exc}"
+            ) from exc
+        if prefix:
+            if normalized == prefix:
+                return "/"
+            if not normalized.startswith(prefix + "/"):
+                raise TargetUnavailableError(
+                    "WebDAV response href escapes the configured URL root"
+                )
+            normalized = normalized[len(prefix) :] or "/"
+        return normalized
+
+    def _delete_best_effort(self, remote_path: str) -> None:
+        """尽力删除临时文件，失败只记录 debug 日志"""
+        try:
+            self.delete_file(remote_path)
+        except Exception as exc:  # noqa: BLE001 - 清理失败不能掩盖主结果
+            logger.debug("Failed to remove WebDAV temp file %s: %s", remote_path, exc)
 
     def ensure_dir(self, remote_dir: str) -> None:
-        """确保目标目录存在（协议实现待后续阶段）"""
-        del remote_dir
-        _pending_operation("ensure_dir")
+        """
+        递归确保远端目录存在
+
+        Args:
+            remote_dir: 逻辑远程目录
+
+        Raises:
+            TargetError: 认证、权限或服务端错误
+        """
+        normalized = normalize_remote_path(remote_dir)
+        if normalized == "/":
+            return
+        current = ""
+        for segment in [item for item in normalized.split("/") if item]:
+            current += "/" + segment
+            if current in self._confirmed_dirs:
+                continue
+            response = self._client.request("MKCOL", current)
+            status = response.status_code
+            if 200 <= status < 300 or status == 405:
+                self._confirmed_dirs.add(current)
+                continue
+            raise _map_http_status(status, "MKCOL", current)
 
     def list_files(self, remote_dir: str, suffix: str = "") -> list[RemoteFile]:
-        """列出目录文件（协议实现待后续阶段）"""
-        del remote_dir, suffix
-        _pending_operation("list_files")
+        """
+        递归列出目录下的文件，跳过顶层 ``.temp`` 目录
+
+        Args:
+            remote_dir: 逻辑远程根目录
+            suffix: 只保留完整相对路径以该后缀结尾的文件
+
+        Returns:
+            按相对路径排序的文件列表
+
+        Raises:
+            TargetError: 认证、权限、网络或 XML 解析错误
+        """
+        root = normalize_remote_path(remote_dir)
+        files: list[RemoteFile] = []
+        queue: deque[str] = deque([root])
+        visited: set[str] = {root}
+        while queue:
+            current = queue.popleft()
+            response = self._propfind(current, "1")
+            status = response.status_code
+            if status == 404:
+                if current == root:
+                    return []
+                continue
+            if status not in {200, 207}:
+                raise _map_http_status(status, "PROPFIND", current)
+            for entry in _parse_dav_xml(response.content):
+                path = self._remote_path_from_href(entry.href, current)
+                if path == current:
+                    continue
+                relative = posixpath.relpath(path, root)
+                if relative == ".." or relative.startswith("../"):
+                    raise TargetUnavailableError(
+                        "WebDAV PROPFIND returned a path outside the requested "
+                        "directory"
+                    )
+                if relative.split("/", 1)[0] == TEMP_DIR_NAME:
+                    continue
+                if entry.is_collection:
+                    if path not in visited:
+                        visited.add(path)
+                        queue.append(path)
+                    continue
+                if suffix and not relative.endswith(suffix):
+                    continue
+                files.append(
+                    RemoteFile(
+                        path=relative,
+                        size=entry.size,
+                        mtime=entry.mtime,
+                    )
+                )
+        return sorted(files, key=lambda item: item.path)
 
     def read_text(self, remote_path: str) -> str:
-        """读取远端文本（协议实现待后续阶段）"""
-        del remote_path
-        _pending_operation("read_text")
+        """
+        读取远端文本文件
+
+        Args:
+            remote_path: 逻辑远程路径
+
+        Returns:
+            UTF-8 文本内容
+
+        Raises:
+            TargetUnavailableError: 文件不存在、非 UTF-8 或网络错误
+            TargetAuthError: 认证失败
+            TargetPermissionError: 权限不足
+        """
+        normalized = normalize_remote_path(remote_path)
+        response = self._client.request("GET", normalized)
+        if response.status_code != 200:
+            raise _map_http_status(response.status_code, "GET", normalized)
+        try:
+            text: str = response.content.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise TargetUnavailableError(
+                f"WebDAV GET {normalized} returned invalid UTF-8: {exc}"
+            ) from exc
+        return text
 
     def write_text_atomic(self, remote_path: str, content: str) -> None:
-        """原子写入远端文本（协议实现待后续阶段）"""
-        del remote_path, content
-        _pending_operation("write_text_atomic")
+        """
+        通过临时文件 PUT + MOVE Overwrite: T 原子替换远端文本
+
+        Args:
+            remote_path: 最终逻辑远程路径
+            content: 文本内容
+
+        Raises:
+            TargetError: 父目录创建、写入或移动失败
+        """
+        normalized = normalize_remote_path(remote_path)
+        parent = posixpath.dirname(normalized)
+        if parent and parent != "/":
+            self.ensure_dir(parent)
+        tmp_path = f"{normalized}.tmp.{uuid.uuid4().hex}"
+        try:
+            put_response = self._client.request(
+                "PUT",
+                tmp_path,
+                headers={"Content-Type": "text/plain; charset=utf-8"},
+                content=content.encode("utf-8"),
+            )
+            if not 200 <= put_response.status_code < 300:
+                raise _map_http_status(put_response.status_code, "PUT", tmp_path)
+            destination = self._client.url_for(normalized)
+            move_response = self._client.request(
+                "MOVE",
+                tmp_path,
+                headers={
+                    "Destination": destination,
+                    "Overwrite": "T",
+                },
+            )
+            if not 200 <= move_response.status_code < 300:
+                raise _map_http_status(move_response.status_code, "MOVE", normalized)
+        except Exception:
+            self._delete_best_effort(tmp_path)
+            raise
 
     def delete_file(self, remote_path: str) -> None:
-        """删除远端文件（协议实现待后续阶段）"""
-        del remote_path
-        _pending_operation("delete_file")
+        """
+        删除远端文件；404 视为成功
+
+        Args:
+            remote_path: 逻辑远程路径
+
+        Raises:
+            TargetError: 认证、权限或不支持
+        """
+        normalized = normalize_remote_path(remote_path)
+        response = self._client.request("DELETE", normalized)
+        if 200 <= response.status_code < 300 or response.status_code == 404:
+            return
+        raise _map_http_status(response.status_code, "DELETE", normalized)
 
     def exists(self, remote_path: str) -> bool:
-        """判断远端路径是否存在（协议实现待后续阶段）"""
-        del remote_path
-        _pending_operation("exists")
+        """
+        判断远端路径是否存在
+
+        Args:
+            remote_path: 逻辑远程路径
+
+        Returns:
+            存在返回 ``True``；仅 404 返回 ``False``
+
+        Raises:
+            TargetError: 认证、权限、网络错误或 PROPFIND 不支持
+        """
+        normalized = normalize_remote_path(remote_path)
+        response = self._propfind(normalized, "0")
+        status = response.status_code
+        if status in {200, 207}:
+            return True
+        if status == 404:
+            return False
+        if status in {405, 501}:
+            head = self._client.request("HEAD", normalized)
+            if 200 <= head.status_code < 300:
+                return True
+            if head.status_code == 404:
+                return False
+            raise _map_http_status(head.status_code, "HEAD", normalized)
+        raise _map_http_status(status, "PROPFIND", normalized)
+
+    def file_exists(self, remote_path: str) -> bool:
+        """判断目标文件是否存在（兼容上传引擎接口）"""
+        return self.exists(remote_path)
+
+    def _hash_remote_stream(
+        self,
+        remote_path: str,
+        *,
+        timeout: float | None = None,
+    ) -> str:
+        """
+        流式下载远端文件并计算 SHA-256
+
+        Args:
+            remote_path: 标准化后的逻辑远程路径
+            timeout: 超时秒数
+
+        Returns:
+            小写十六进制摘要
+        """
+        digest = hashlib.sha256()
+        for chunk in self._client.iter_content(remote_path, timeout=timeout):
+            digest.update(chunk)
+        return digest.hexdigest()
 
     def hash_files(
         self,
@@ -355,73 +1238,458 @@ class WebDAVBackend:
         since: float | None = None,
         max_size: int | None = None,
     ) -> dict[str, str]:
-        """计算远端文件哈希（协议实现待后续阶段）"""
-        del remote_dir, nice, ionice_class, extensions, since, max_size
-        _pending_operation("hash_files")
+        """
+        通过流式下载计算目录下文件的 SHA-256
+
+        Args:
+            remote_dir: 逻辑远程目录
+            nice: 忽略（无法作用于远端）
+            ionice_class: 忽略（无法作用于远端）
+            extensions: 只哈希这些扩展名（小写、带点）
+            since: 只哈希修改时间不早于该时间戳的文件
+            max_size: 只哈希不超过该字节数的文件
+
+        Returns:
+            相对路径到小写十六进制摘要的映射
+
+        Raises:
+            TargetError: 认证、网络或服务端错误；单文件 404 会跳过
+        """
+        del nice, ionice_class
+        root = normalize_remote_path(remote_dir)
+        allowed = {item.lower() for item in extensions} if extensions else None
+        candidates: list[RemoteFile] = []
+        for item in self.list_files(root):
+            if allowed is not None and (
+                posixpath.splitext(item.path)[1].lower() not in allowed
+            ):
+                continue
+            if since is not None and item.mtime is not None and item.mtime < since:
+                continue
+            if max_size is not None and item.size > max_size:
+                continue
+            candidates.append(item)
+        logger.info(
+            "WebDAV has no server-side SHA-256; downloading %s file(s) under %s "
+            "to compute hashes",
+            len(candidates),
+            root,
+        )
+        hashes: dict[str, str] = {}
+        for item in candidates:
+            remote_path = posixpath.join(root, item.path)
+            try:
+                hashes[item.path] = self._hash_remote_stream(remote_path)
+            except _WebDAVNotFoundError:
+                logger.debug(
+                    "Skipping disappeared WebDAV file during hash: %s", item.path
+                )
+                continue
+            except TargetError as exc:
+                logger.error("Failed to hash WebDAV file %s: %s", item.path, exc)
+                raise
+        return hashes
 
     def test_connection(self) -> bool:
-        """测试目标端连接（协议实现待后续阶段）"""
-        _pending_operation("test_connection")
+        """
+        使用轻量 PROPFIND 检查根 URL 可达与认证成功
+
+        Returns:
+            ``True`` 表示 WebDAV 根可访问；错误原因记录在日志和
+            ``last_connection_error`` 中
+        """
+        self.last_connection_error = None
+        try:
+            response = self._propfind("/", "0")
+            if response.status_code not in {200, 207}:
+                error = _map_http_status(response.status_code, "PROPFIND", "/")
+                self.last_connection_error = str(error)
+                logger.error("WebDAV connection test failed: %s", error)
+                return False
+            _parse_dav_xml(response.content)
+        except TargetError as exc:
+            self.last_connection_error = str(exc)
+            logger.error("WebDAV connection test failed: %s", exc)
+            return False
+        return True
 
     def probe_writable(self, remote_path: str) -> str:
-        """探测目标目录可写性（协议实现待后续阶段）"""
-        del remote_path
-        _pending_operation("probe_writable")
+        """
+        通过 current-user-privilege-set 推断最近存在目录是否可写
+
+        Args:
+            remote_path: 目标目录逻辑路径
+
+        Returns:
+            ``writable`` / ``unwritable`` / ``unknown``
+        """
+        candidate = normalize_remote_path(remote_path)
+        while True:
+            try:
+                response = self._propfind(candidate, "0", _XML_PRIVILEGE_BODY)
+            except TargetError as exc:
+                logger.warning(
+                    "Failed to probe WebDAV write privileges for %s: %s",
+                    candidate,
+                    exc,
+                )
+                return TARGET_UNKNOWN
+            status = response.status_code
+            if status == 404:
+                if candidate == "/":
+                    return TARGET_UNKNOWN
+                candidate = posixpath.dirname(candidate) or "/"
+                continue
+            if status not in {200, 207}:
+                logger.warning(
+                    "WebDAV privilege PROPFIND returned HTTP %s for %s",
+                    status,
+                    candidate,
+                )
+                return TARGET_UNKNOWN
+            try:
+                entries = _parse_dav_xml(response.content)
+            except TargetError as exc:
+                logger.warning(
+                    "Failed to parse WebDAV privilege response for %s: %s",
+                    candidate,
+                    exc,
+                )
+                return TARGET_UNKNOWN
+            for entry in entries:
+                try:
+                    entry_path = self._remote_path_from_href(entry.href, candidate)
+                except TargetError:
+                    continue
+                if entry_path != candidate:
+                    continue
+                if not entry.has_privilege_set:
+                    return TARGET_UNKNOWN
+                if entry.privileges & {"write", "write-content"}:
+                    return TARGET_WRITABLE
+                return TARGET_UNWRITABLE
+            return TARGET_UNKNOWN
+
+    def _iter_upload_chunks(self, local_path: Path, deadline: float) -> Iterator[bytes]:
+        """
+        按块读取本地文件用于流式上传，并检查总耗时预算
+
+        Args:
+            local_path: 本地文件路径
+            deadline: 单调时钟截止时间
+
+        Yields:
+            文件内容块
+
+        Raises:
+            TimeoutError: 超过上传总耗时预算
+        """
+        with local_path.open("rb") as handle:
+            while True:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("WebDAV upload exceeded timeout budget")
+                chunk = handle.read(_CHUNK_SIZE)
+                if not chunk:
+                    break
+                yield chunk
 
     def upload(
         self, local_path: Path, remote_path: str, timeout: int
     ) -> tuple[bool, str | None]:
-        """上传单个文件（协议实现待后续阶段）"""
-        del local_path, remote_path, timeout
-        _pending_operation("upload")
+        """
+        以流式 PUT 上传单个文件到远端临时路径
+
+        Args:
+            local_path: 本地文件路径
+            remote_path: 远端目标路径
+            timeout: 单文件超时秒数
+
+        Returns:
+            ``(是否成功, 错误信息)``；失败时尽力删除远端临时文件
+        """
+        try:
+            normalized = normalize_remote_path(remote_path)
+            size = local_path.stat().st_size
+        except (OSError, ValueError) as exc:
+            return False, str(exc)
+        deadline = time.monotonic() + max(0.0, float(timeout))
+
+        def make_stream() -> Iterator[bytes]:
+            """为每次请求尝试创建新的流式上传迭代器"""
+            return self._iter_upload_chunks(local_path, deadline)
+
+        try:
+            response = self._client.request(
+                "PUT",
+                normalized,
+                headers={
+                    "Content-Type": "application/octet-stream",
+                    "Content-Length": str(size),
+                },
+                content_factory=make_stream,
+                timeout=timeout,
+            )
+            if not 200 <= response.status_code < 300:
+                error = str(_map_http_status(response.status_code, "PUT", normalized))
+                self._delete_best_effort(normalized)
+                return False, error
+            return True, None
+        except Exception as exc:  # noqa: BLE001 - 单文件失败返回结构化错误
+            self._delete_best_effort(normalized)
+            return False, str(exc)
 
     def upload_many(
         self, items: Sequence[tuple[Path, str]], timeout: int
     ) -> tuple[bool, str | None]:
-        """批量上传文件（协议实现待后续阶段）"""
-        del items, timeout
-        _pending_operation("upload_many")
+        """顺序上传多个文件并复用 HTTP 连接"""
+        for local_path, remote_path in items:
+            ok, error = self.upload(local_path, remote_path, timeout)
+            if not ok:
+                return False, error
+        return True, None
 
     def place_no_overwrite(
         self, temp_path: str, final_path: str
     ) -> tuple[str, str | None]:
-        """不覆盖放置最终文件（协议实现待后续阶段）"""
-        del temp_path, final_path
-        _pending_operation("place_no_overwrite")
+        """
+        预检查后使用 MOVE Overwrite: F 放置最终文件，目标存在时绝不覆盖
+
+        Args:
+            temp_path: 临时文件逻辑路径
+            final_path: 最终文件逻辑路径
+
+        Returns:
+            ``("new", None)`` / ``("exists", None)`` / ``("error", 错误信息)``
+        """
+        try:
+            normalized_temp = normalize_remote_path(temp_path)
+            normalized_final = normalize_remote_path(final_path)
+            if self.exists(normalized_final):
+                return "exists", None
+        except (TargetError, ValueError) as exc:
+            return "error", str(exc)
+        try:
+            destination = self._client.url_for(normalized_final)
+            response = self._client.request(
+                "MOVE",
+                normalized_temp,
+                headers={
+                    "Destination": destination,
+                    "Overwrite": "F",
+                },
+            )
+        except Exception as exc:  # noqa: BLE001 - 超时/断连结果不确定，按失败处理
+            return "error", str(exc)
+        status = response.status_code
+        if 200 <= status < 300:
+            return "new", None
+        if status == 412:
+            return "exists", None
+        return "error", str(_map_http_status(status, "MOVE", normalized_final))
+
+    @staticmethod
+    def _parse_size_text(text: str | None) -> int | None:
+        """解析 Content-Length 文本为非负整数"""
+        if text is None:
+            return None
+        trimmed = text.strip()
+        if not trimmed or not trimmed.isdigit():
+            return None
+        return int(trimmed)
 
     def remote_size(self, remote_path: str) -> int | None:
-        """读取远端文件大小（协议实现待后续阶段）"""
-        del remote_path
-        _pending_operation("remote_size")
+        """
+        读取远端文件大小，优先 HEAD Content-Length，回退 PROPFIND
+
+        Args:
+            remote_path: 逻辑远程路径
+
+        Returns:
+            字节数；无法读取时返回 ``None``
+        """
+        try:
+            normalized = normalize_remote_path(remote_path)
+            response = self._client.request("HEAD", normalized)
+            status = response.status_code
+            if 200 <= status < 300:
+                size = self._parse_size_text(response.headers.get("content-length"))
+                if size is not None:
+                    return size
+                # HEAD 成功但缺少/非法 Content-Length，继续回退 PROPFIND
+            elif status == 404:
+                return None
+            elif status not in {405, 501}:
+                logger.debug("WebDAV HEAD returned HTTP %s for %s", status, normalized)
+                return None
+            propfind = self._propfind(normalized, "0")
+            if propfind.status_code not in {200, 207}:
+                return None
+            for entry in _parse_dav_xml(propfind.content):
+                if self._remote_path_from_href(entry.href, normalized) == normalized:
+                    return entry.size if entry.has_size else None
+        except (TargetError, ValueError) as exc:
+            logger.debug("Failed to read WebDAV file size for %s: %s", remote_path, exc)
+            return None
+        return None
 
     def sha256(self, remote_path: str, timeout: int | None = None) -> str | None:
-        """计算远端文件 SHA-256（协议实现待后续阶段）"""
-        del remote_path, timeout
-        _pending_operation("sha256")
+        """
+        流式下载远端文件并计算 SHA-256
+
+        Args:
+            remote_path: 逻辑远程路径
+            timeout: 超时秒数
+
+        Returns:
+            小写十六进制摘要；失败时记录日志并返回 ``None``
+        """
+        try:
+            normalized = normalize_remote_path(remote_path)
+            return self._hash_remote_stream(normalized, timeout=timeout)
+        except (TargetError, ValueError) as exc:
+            logger.warning(
+                "Failed to compute WebDAV SHA-256 for %s: %s", remote_path, exc
+            )
+            return None
 
     def remove_temp_files(self, names: Sequence[str], chunk_chars: int = 30000) -> int:
-        """删除指定临时文件（协议实现待后续阶段）"""
-        del names, chunk_chars
-        _pending_operation("remove_temp_files")
+        """
+        删除 ``.temp`` 下的指定临时文件，仅接受纯 basename
+
+        Args:
+            names: 临时文件名（不含目录）
+            chunk_chars: 兼容参数，WebDAV 不使用命令长度分块
+
+        Returns:
+            实际删除（2xx）的文件数量；404 忽略
+        """
+        del chunk_chars
+        base = str(getattr(self, "temp_dir", TEMP_DIR_NAME) or TEMP_DIR_NAME)
+        removed = 0
+        for name in names:
+            if (
+                not name
+                or name in {".", ".."}
+                or "/" in name
+                or "\\" in name
+                or "\x00" in name
+            ):
+                logger.debug("Ignoring invalid WebDAV temp file name: %r", name)
+                continue
+            remote_path = f"{base}/{name}"
+            try:
+                response = self._client.request(
+                    "DELETE", normalize_remote_path(remote_path)
+                )
+            except (TargetError, ValueError) as exc:
+                logger.debug(
+                    "Failed to remove WebDAV temp file %s: %s", remote_path, exc
+                )
+                continue
+            if 200 <= response.status_code < 300:
+                removed += 1
+            elif response.status_code != 404:
+                logger.debug(
+                    "Failed to remove WebDAV temp file %s: HTTP %s",
+                    remote_path,
+                    response.status_code,
+                )
+        return removed
 
     def remove_temp_chunk(self, quoted_paths: Sequence[str]) -> int:
-        """批量删除临时文件（协议实现待后续阶段）"""
-        del quoted_paths
-        _pending_operation("remove_temp_chunk")
+        """
+        解析引号内的远端临时路径后逐个删除并计数
+
+        Args:
+            quoted_paths: 带或不带单/双引号的远端路径列表
+
+        Returns:
+            实际删除（2xx）的文件数量
+        """
+        removed = 0
+        for raw in quoted_paths:
+            text = str(raw).strip()
+            if len(text) >= 2 and text[0] == text[-1] and text[0] in {"'", '"'}:
+                text = text[1:-1]
+            if not text:
+                continue
+            try:
+                normalized = normalize_remote_path(text)
+                response = self._client.request("DELETE", normalized)
+            except (TargetError, ValueError) as exc:
+                logger.debug("Failed to remove WebDAV temp path %s: %s", raw, exc)
+                continue
+            if 200 <= response.status_code < 300:
+                removed += 1
+        return removed
 
     def cleanup_stale_temp(self, temp_dir: str, max_age_hours: float) -> int:
-        """清理过期临时文件（协议实现待后续阶段）"""
-        del temp_dir, max_age_hours
-        _pending_operation("cleanup_stale_temp")
+        """
+        清理临时目录中 mtime 可解析且早于阈值的直接子文件
 
-    def file_exists(self, remote_path: str) -> bool:
-        """判断目标文件是否存在（协议实现待后续阶段）"""
-        del remote_path
-        _pending_operation("file_exists")
+        Args:
+            temp_dir: 临时目录逻辑路径
+            max_age_hours: 保留小时数；<= 0 关闭
+
+        Returns:
+            成功删除的文件数量
+        """
+        if max_age_hours <= 0:
+            return 0
+        try:
+            normalized_dir = normalize_remote_path(temp_dir)
+            response = self._propfind(normalized_dir, "1")
+            if response.status_code == 404:
+                return 0
+            if response.status_code not in {200, 207}:
+                logger.warning(
+                    "WebDAV temp cleanup PROPFIND returned HTTP %s for %s",
+                    response.status_code,
+                    normalized_dir,
+                )
+                return 0
+            entries = _parse_dav_xml(response.content)
+        except (TargetError, ValueError) as exc:
+            logger.warning("Failed to list WebDAV temp directory %s: %s", temp_dir, exc)
+            return 0
+        deadline = time.time() - max_age_hours * 3600
+        removed = 0
+        for entry in entries:
+            if entry.is_collection:
+                continue
+            try:
+                path = self._remote_path_from_href(entry.href, normalized_dir)
+            except TargetError:
+                continue
+            if path == normalized_dir:
+                continue
+            if posixpath.dirname(path) != normalized_dir:
+                continue
+            if entry.mtime is None or entry.mtime >= deadline:
+                continue
+            try:
+                self.delete_file(path)
+            except TargetError as exc:
+                logger.debug("Failed to delete stale WebDAV temp %s: %s", path, exc)
+                continue
+            removed += 1
+        if removed:
+            logger.info(
+                "Removed %s stale WebDAV temp file(s) older than %.1f h",
+                removed,
+                max_age_hours,
+            )
+        return removed
+
+    def run_sftp_batch(
+        self, commands: list[str], timeout: int
+    ) -> subprocess.CompletedProcess[bytes]:
+        """WebDAV 没有 SFTP 批处理接口"""
+        del commands, timeout
+        raise TargetUnsupportedError("WebDAV backend does not support SFTP batches")
 
     def upload_one_sftp(
         self, local_path: Path, remote_path: str, timeout: int
     ) -> tuple[bool, str | None]:
-        """兼容单文件传输接口（协议实现待后续阶段）"""
-        del local_path, remote_path, timeout
-        _pending_operation("upload_one_sftp")
+        """兼容单文件传输接口，委托给流式 PUT 上传"""
+        return self.upload(local_path, remote_path, timeout)

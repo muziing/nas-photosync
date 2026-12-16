@@ -150,7 +150,7 @@ docker compose run --rm nas-photosync \
 | 大文件/视频上传、长时间运行 | 未验证 |
 | 容器重建后的完整状态恢复 | 部分验证（`host_id` 保持） |
 | 仅图形界面操作（fnOS Docker GUI） | 未按 GUI 流程验收 |
-| 原生 SMB/WebDAV 后端 | 未实现，推荐 OS 挂载 + `local` |
+| 原生 SMB/FTP 后端 | 未实现，推荐 OS 挂载 + `local` |
 | 跨主机目标锁、多卡队列 | 未实现 |
 
 ---

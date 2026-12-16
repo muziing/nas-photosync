@@ -7,10 +7,12 @@
 
 **简体中文** | [English](en/install-nas.md)
 
-NAS PhotoSync 支持两种目标端：
+NAS PhotoSync 支持三种目标端：
 
 - `backend: sftp`：通过 SSH/SFTP 访问 NAS，不要求 NAS 安装 Python；
-- `backend: local`：直接写入 NAS 本机目录或操作系统已挂载的共享目录。
+- `backend: local`：直接写入 NAS 本机目录或操作系统已挂载的共享目录；
+- `backend: webdav`：通过原生 WebDAV（HTTP/HTTPS）访问 NAS，需要可选依赖
+  `nas-photosync[webdav]`，适合没有开放 SSH 的 NAS。
 
 本页以 SSH/SFTP 为例；`local` 目标端的配置见
 [`configuration.md`](configuration.md) 第 2.2 节。无论使用 Linux 桌面、
@@ -187,7 +189,7 @@ ssh -p 22 -i "$env:USERPROFILE\.ssh\id_ed25519" YOUR_NAS_USER@YOUR_NAS_HOST "ech
 - Linux 无头用户继续读 [`install-linux-headless.md`](install-linux-headless.md)；
 - Windows 用户继续读 [`install-windows.md`](install-windows.md)；
 - NAS 上 Docker + USB 读卡器直接读 [`install-nas-docker.md`](install-nas-docker.md)（不需要 SSH）；
-- 使用 `backend: local` 时不需要 SSH，按 [`configuration.md`](configuration.md) 配置即可。
+- 使用 `backend: local` 时不需要 SSH，按 [`configuration.md`](configuration.md) 配置即可；使用 `backend: webdav` 时按同一文档第 4.3 节安装 extra 并配置密码文件、证书与 WebDAV 地址。
 
 配置字段的完整说明见 [`configuration.md`](configuration.md)。
 

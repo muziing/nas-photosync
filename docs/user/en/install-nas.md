@@ -7,12 +7,14 @@
 
 [简体中文](../install-nas.md) | **English**
 
-NAS PhotoSync supports two targets:
+NAS PhotoSync supports three targets:
 
 - `backend: sftp`: access the NAS over SSH/SFTP; no Python is required on the
   NAS;
 - `backend: local`: write directly to a NAS-local directory or a share already
-  mounted by the operating system.
+  mounted by the operating system;
+- `backend: webdav`: access the NAS natively over WebDAV (HTTP/HTTPS), requiring
+  the optional `nas-photosync[webdav]` extra, for NAS devices without SSH.
 
 This page uses SSH/SFTP as the example; see section 2.2 of
 [`configuration.md`](configuration.md) for `local`. If you upload over SSH from a
@@ -202,7 +204,10 @@ When this page is complete:
 - Windows users continue with [`install-windows.md`](install-windows.md);
 - NAS Docker + USB reader users go directly to
   [`install-nas-docker.md`](install-nas-docker.md) (no SSH needed);
-- `backend: local` users do not need SSH; configure it as described in
+- `backend: local` users do not need SSH; `backend: webdav` users install the
+  extra and configure the password file, certificate, and WebDAV URL as
+  described in section 4.3 of [`configuration.md`](configuration.md), and then
+  configure the target as described in
   [`configuration.md`](configuration.md).
 
 See [`configuration.md`](configuration.md) for the complete field reference.

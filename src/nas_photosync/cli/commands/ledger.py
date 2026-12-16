@@ -12,7 +12,11 @@ from pathlib import Path
 
 from nas_photosync.app.logging import setup_logging
 from nas_photosync.app.runtime import build_runtime
-from nas_photosync.app.services import LedgerPushError, import_from_nas
+from nas_photosync.app.services import (
+    LedgerPushError,
+    backend_supports_remote_shell,
+    import_from_nas,
+)
 from nas_photosync.cli.context import get_config
 from nas_photosync.cli.decorators import _locked
 from nas_photosync.cli.output import (
@@ -76,6 +80,16 @@ def cmd_ledger_import(args: argparse.Namespace) -> int:
         print(tr("Only --from-nas is supported"))
         return 2
     with build_runtime(config) as runtime:
+        if not backend_supports_remote_shell(runtime.backend):
+            print(
+                tr(
+                    "This operation requires a backend with remote shell support; "
+                    "%(backend)s does not support it. Use backend: local or sftp "
+                    "instead.",
+                    backend=config.destination_backend,
+                )
+            )
+            return 2
         if not _ensure_known_host(runtime):
             return 1
         try:
