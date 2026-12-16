@@ -9,274 +9,172 @@
 
 [简体中文](https://github.com/muziing/nas-photosync/blob/master/README.md) | **English**
 
-> **Status: early 0.5.2, published on PyPI (2026-12-16).** Install with
-> `uv tool install nas-photosync` or `pipx install nas-photosync`; verified on
-> real Linux and Windows machines. Configuration fields and the command line may
-> still change before the stable release. See
-> [`docs/dev/release.md`](https://github.com/muziing/nas-photosync/blob/master/docs/dev/release.md)
-> for release and upgrade steps.
+**Insert your camera SD card and new photos and videos flow into your NAS
+automatically — never uploaded twice, and deleted shots never come back.**
 
-**Sync photos and videos from camera SD cards to your NAS safely, automatically,
-and without duplicates.**
+NAS PhotoSync is a command-line sync tool for photographers who own a NAS:
+when a card is inserted it identifies the camera card, finds photos/videos that
+have not been backed up yet, verifies and uploads them to the NAS, and records
+them in a "ledger" kept on the NAS. Re-inserting the same card, switching
+computers, or deleting photos on the NAS never causes duplicate uploads.
+Nothing needs to be installed on the NAS itself — SSH/SFTP, WebDAV, or a
+writable mounted directory is enough.
 
-When a camera card is inserted, NAS PhotoSync identifies the card by its content,
-selects new photos and DCIM videos, uploads them to the NAS, and maintains an
-append-only ledger on the NAS so nothing is uploaded twice. It does not depend on
-any specific card reader model: built-in SD slots and any USB card reader work.
-
-> **New here?** Start with
-> [`docs/user/en/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/README.md)
-> and choose the install guide for your device and workflow.
+> **Current status**: early 0.5.x release, published on PyPI and verified on
+> real Linux desktop/headless, Windows, and NAS (fnOS) Docker/WebDAV hardware;
+> configuration and commands may still change before the stable release. See
+> the [roadmap](https://github.com/muziing/nas-photosync/blob/master/docs/dev/roadmap.md)
+> for progress and future directions.
 
 ---
 
-## Features
+## Why use it
 
-- **Automatic triggering**: on Linux, udev detects candidate volumes and the
-  program decides whether it is a camera card based on its content
-- **Local `watch` mode**: works without udev; waits for a camera card, syncs
-  once, then exits — suitable for Linux desktops and Windows
-- **Content-based identity**: SHA-256 identifies photo/video content precisely,
-  so duplicates are never uploaded twice
-- **Media formats**: JPG, common RAW, HEIF/HEIC/HIF, and MP4/MOV/M4V/MTS/M2TS
-  video inside `DCIM`
-- **Fast skip**: skips photos already uploaded based on the local card manifest
-  and ledger metadata, avoiding a full re-read of the SD card
-- **Read-only verification**: `verify-card` proves file by file whether the card
-  is safely backed up and answers "is it safe to format?"
-- **Append-only NAS ledger**: deleting photos on the NAS does not cause them to
-  be re-uploaded on the next insert; restore explicitly when needed
-- **Rebuildable cache**: the local SQLite database is only a cache and can be
-  rebuilt from the NAS ledger at any time
-- **Any card reader**: no dependency on a USB card reader model; built-in SD
-  slots and USB readers both work
-- **Local cache acceleration**: new photos are copied to a local SSD first, then
-  uploaded to the NAS in batches
-- **Safe uploads**: temporary file plus post-upload verification and a
-  no-overwrite rename, so an interrupted or corrupted transfer never leaves a
-  bad final file and an existing file is never replaced; retrying after an
-  interruption is safe and does not upload completed photos again
-- **Optional monthly folders**: `photos.layout: monthly` puts new photos under
-  `YYYY-MM` directories to keep a single folder from growing without bound;
-  existing flat files are not moved automatically
-- **Sound and notifications**: plays a chime and sends a desktop notification on
-  desktops; falls back to the PC speaker when no desktop session is available;
-  `hooks.commands` external command hooks support headless push notifications
-  and post-sync integration
-- **Scheduled maintenance**: daily reconciliation and weekly full-hash audits,
-  serialized with insert-triggered syncs through a local lock
-- **PyPI install and system integration**: install with `uv tool` / `pipx`;
-  `nasphotosync system` installs udev/systemd units without a repo checkout
-- **Native WebDAV backend (optional extra)**: when a NAS only exposes WebDAV,
-  upload photos and sync the ledger directly over HTTP/HTTPS with self-signed
-  certificate verification, streaming large files, and no-overwrite conflict
-  handling; enable it by installing `nas-photosync[webdav]`
-- **Bilingual interface**: CLI help, status output, desktop notifications and
-  install scripts support English and Simplified Chinese, selected from the
-  system language; logs stay in English for cross-language troubleshooting
+- **Sync on insert**: on Linux it can run as a udev auto-trigger or a manual
+  `watch`; with the reader plugged into the NAS, a Docker container can listen
+  continuously. Built-in SD slots and any USB card reader work;
+- **No duplicate uploads**: identity is the file content (SHA-256), so
+  already-processed content is skipped directly — re-inserting the same card
+  does not re-read the whole card;
+- **Deleted shots stay deleted**: the NAS ledger remembers what has been
+  processed. Deleting rejects in your album will not bring them back on the
+  next insert; run `restore` explicitly when you want them back;
+- **State survives a new PC**: the ledger lives on the NAS and the local cache
+  can be rebuilt at any time; multiple computers syncing to the same NAS share
+  the "already processed" state;
+- **Safe by design**: the source card is always read-only — never written,
+  renamed, or formatted; uploads use a temporary file plus post-upload
+  verification and never overwrite, so retrying after an interruption is safe;
+  `verify-card` checks file by file whether the card is backed up, answering
+  "is it safe to format this card?";
+- **Friendly feedback**: a chime and a desktop notification when done; headless
+  setups can hook into phone push notifications via command hooks; the
+  interface is bilingual (English/Chinese), chosen from the system language.
+
+Supports JPG, common RAW, HEIF/HEIC/HIF, and MP4/MOV/M4V/MTS/M2TS video inside
+`DCIM`. Ordinary USB flash drives are silently skipped and never trigger a sync.
 
 ---
 
-## Choose your setup
+## Who it is for
 
-| Your environment | Recommended approach | Prerequisites | Install guide |
-|---|---|---|---|
-| Linux desktop | udev auto-trigger, or manual `watch` | systemd; udev mode needs a logged-in session with automount | [`docs/user/en/install-linux-desktop.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/install-linux-desktop.md) |
-| Headless Linux server | udev + system-level mount | `/etc/fstab` or a systemd mount unit; no desktop session | [`docs/user/en/install-linux-headless.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/install-linux-headless.md) |
-| Windows desktop | Local `watch`, single run | Python, uv, OpenSSH Client | [`docs/user/en/install-windows.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/install-windows.md) |
-| Docker on a NAS + USB | In-container `watch --loop` | Docker, NAS USB automount | [`docs/user/en/install-nas-docker.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/install-nas-docker.md) |
-| NAS host or mounted share | `backend: local` | Writable photo and ledger directories | [`docs/user/en/configuration.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/configuration.md) |
-| NAS only exposes WebDAV, without SSH | `backend: webdav` (optional extra) | Install `nas-photosync[webdav]` and configure the WebDAV URL and password file | Section 4.3 of [`docs/user/en/configuration.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/configuration.md) |
+- You own a NAS (Synology, QNAP, fnOS, a self-built Linux NAS, ...) and shoot
+  photos/videos with a camera regularly, and want to end the "insert card →
+  copy manually → worry about misses/duplicates" routine;
+- You are happy to copy commands from a guide and edit a simple configuration
+  — **no coding required**;
+- After upload, your photos are scanned by Immich, PhotoPrism, or the NAS's
+  built-in album app — this tool only delivers the original files reliably
+  into a NAS folder.
 
-SSH/SFTP setups require a prepared NAS and SSH first; `backend: local` only needs
-writable directories; `backend: webdav` only needs the optional extra and the
-configuration from section 4.3:
-[`docs/user/en/install-nas.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/install-nas.md).
+**It does not do**: album browsing/AI search, a graphical interface, direct
+camera or phone connections (PTP/MTP), formatting or deleting card content, or
+general file backup. See
+[project positioning](https://github.com/muziing/nas-photosync/blob/master/docs/dev/design/project-positioning.md)
+for the full scope.
 
 ---
 
 ## Quick start
 
-Install from PyPI (recommended; use `'nas-photosync[webdav]'` for the WebDAV
-backend):
+Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/) or
+[pipx](https://pipx.pypa.io/):
 
 ```bash
-uv tool install nas-photosync
-# or
-pipx install nas-photosync
-
-nasphotosync --version
-nasphotosync config init   # v2 config, default profile: client-sftp
-nasphotosync doctor        # config/target preflight
-nasphotosync watch
+uv tool install nas-photosync        # or pipx install nas-photosync
+nasphotosync config init             # generate a config template (SSH/SFTP by default)
+nasphotosync doctor                  # preflight config and NAS connectivity
+nasphotosync watch                   # wait for one card, sync once, then exit
 ```
 
-Requires Python 3.12 or newer, [uv](https://docs.astral.sh/uv/) or
-[pipx](https://pipx.pypa.io/), and OpenSSH Client (`ssh`, `sftp`, `ssh-keygen`;
-only needed for `backend: sftp`). The `backend: webdav` backend requires the
-optional `httpx` dependency (`nas-photosync[webdav]`).
+`config init` also offers other templates: `--profile client-local` (local or
+mounted directory), `--profile client-webdav` (WebDAV, install
+`nas-photosync[webdav]`), and `--profile nas-docker` (NAS container). Usually
+you only fill in the NAS address, credentials, and the photo/ledger
+directories; before the first sync you can preview read-only with
+`nasphotosync inspect` and `watch --dry-run`, which write nothing.
 
-Run from source (developers):
-
-```bash
-git clone https://github.com/muziing/nas-photosync.git
-cd nas-photosync
-uv sync                    # for WebDAV: uv sync --extra webdav
-uv run nasphotosync config init
-uv run nasphotosync doctor
-uv run nasphotosync watch
-```
-
-At minimum, fill in the NAS address, username, private key, and photo/ledger
-directories:
-
-```yaml
-config_version: 2
-
-destination:
-  backend: sftp                     # sftp | local | webdav
-  photos_root: "/volume1/Photos"
-  ledger_root: "/volume1/.nas-photosync/ledger"
-  sftp:
-    host: "192.168.1.10"
-    port: 22
-    username: "photos"
-    key_path: "~/.ssh/id_ed25519"
-    known_hosts: "~/.ssh/known_hosts"
-
-photos:
-  layout: flat                      # flat | monthly
-```
-
-Then insert a camera card:
-
-```bash
-# Read-only diagnostics, no NAS access
-nasphotosync inspect
-
-# Wait for one card, sync once, then exit
-nasphotosync watch
-```
-
-On a NAS, the image can come from GHCR or an offline import:
-
-```bash
-cp docker/compose.example.yaml docker/compose.yaml
-# edit host paths and UID/GID
-docker compose -f docker/compose.yaml up -d
-```
-
-See [`docs/user/en/configuration.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/configuration.md) for the
-complete set of configuration fields, and
-[`docs/user/en/install-nas-docker.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/install-nas-docker.md) for
-the container deployment.
+For step-by-step install commands, follow the install guide for your scenario
+in the table below; all configuration fields are in the
+[configuration reference](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/configuration.md).
 
 ---
 
-## How it works
+## Choose your scenario
 
-```text
-camera card inserted → identify card content → scan file list
-                     → skip uploaded photos → hash new photos with SHA-256
-                     → local cache (optional) → upload to NAS
-                     → write ledger → chime/notification → unmount by policy
-```
+Find the row closest to your situation and open its install guide:
 
-From the user's point of view there are only three steps: insert the card, wait
-for the upload, then hear the chime or see the notification. Mount point
-resolution, fast skip, caching and ledger internals are covered in the
-developer documentation.
+| Your environment | How it runs | Install guide |
+|---|---|---|
+| Linux desktop, sync automatically on insert | udev auto-trigger (or manual `watch`) | [Linux desktop](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/install-linux-desktop.md) |
+| Headless Linux server / mini PC | udev + system-level mount | [Headless Linux](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/install-linux-headless.md) |
+| Windows 10/11 desktop | Manual `watch` | [Windows](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/install-windows.md) |
+| Reader plugged into the NAS permanently (NAS supports Docker) | In-container `watch --loop` | [NAS Docker](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/install-nas-docker.md) |
+| Running directly on the NAS, or the NAS folder is already mounted locally | `backend: local`, no SSH needed | [Configuration](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/configuration.md) |
+| NAS only exposes WebDAV, no SSH | `backend: webdav` (optional extra) | [Configuration §4.3](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/configuration.md) |
 
----
-
-## Platform and capability status
-
-| Capability | Status |
-|---|---|
-| Linux desktop: built-in / USB card reader | ✅ Verified on real hardware |
-| Linux desktop: udev auto-trigger, sound and notifications | ✅ Verified on real hardware |
-| Headless Linux: udev + system-level mount | ✅ Verified on real hardware |
-| Windows: `watch`, built-in/USB card reader | ✅ Verified on real hardware (2026-12-11; Python 3.12/3.13/3.14 added 2026-12-15) |
-| Windows: balloon fallback when Toast is unavailable | ✅ Verified on real hardware |
-| NAS Docker (fnOS) | ✅ Verified on real hardware (2026-12-14) |
-| Native WebDAV backend (fnOS) | ✅ Verified on real hardware (2026-12-16; a few conditional gaps are documented in the test plan) |
-| PyPI release | ✅ 0.5.2 published (2026-12-16) |
-| Real RAW-only cards | ⏳ Pending real-hardware verification (mixed JPG+NEF passed) |
-| HEIF-only / video-only cards | ⏳ Pending real-hardware verification (synthetic samples passed) |
-| Multiple camera cards inserted at once | ⏳ Pending real-hardware verification |
-| Multi-card queue | ❌ Not implemented in the current version |
-
-The statuses above describe what the current version actually does; they are not
-a roadmap. Acceptance records for each capability live in the corresponding
-design documents and the Windows test plan; future directions are in
-[`docs/dev/roadmap.md`](https://github.com/muziing/nas-photosync/blob/master/docs/dev/roadmap.md).
+For SSH/SFTP, first prepare the NAS account, directories, and SSH keys:
+[NAS preparation](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/install-nas.md).
 
 ---
 
 ## Current limitations
 
-The following describes the actual behavior of the current version only and does
-not imply future support:
+- One card at a time; no multi-card queue yet;
+- No graphical interface; Windows supports manual `watch` only — no
+  auto-trigger, no auto-eject, no start on boot;
+- No PTP/MTP: only readers mounted as disks are supported;
+- macOS is unverified and not promised;
+- WebDAV is an optional extra; a few advanced commands that need a remote
+  shell are unavailable there (see the configuration reference).
 
-- **Single card**: no multi-card queue or concurrency; while a job is running,
-  new ones are skipped;
-- **No PTP/MTP**: only readers mounted as disks are supported;
-- **Windows supports `watch` only**: no auto-trigger, no auto-unmount, no
-  start on boot;
-- **No graphical interface**: used through the command line, systemd and
-  desktop notifications;
-- **Install via PyPI**: `uv tool install nas-photosync` or
-  `pipx install nas-photosync`; a source checkout is only needed for development;
-- **WebDAV is an optional extra**: install `nas-photosync[webdav]`; it has no
-  remote shell, so `audit --hash --adopt` and `ledger import --from-nas` are not
-  supported.
+Real-hardware acceptance records and future directions are in the
+[roadmap](https://github.com/muziing/nas-photosync/blob/master/docs/dev/roadmap.md).
 
 ---
 
 ## Documentation
 
+Chinese is the source of truth; English mirrors of the user docs live in
+`docs/user/en/`, and the Chinese source of this page is
+[README.md](https://github.com/muziing/nas-photosync/blob/master/README.md).
+
 ### 📖 User documentation
 
-| Document | Contents |
+| I want to... | Read |
 |---|---|
-| [`docs/user/en/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/README.md) | User entry point, scenario selection, glossary |
-| [`docs/user/en/install-nas.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/install-nas.md) | NAS, SSH keys and `known_hosts` |
-| [`docs/user/en/install-linux-desktop.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/install-linux-desktop.md) | Linux desktop install and usage |
-| [`docs/user/en/install-linux-headless.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/install-linux-headless.md) | Headless Linux install and usage |
-| [`docs/user/en/install-windows.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/install-windows.md) | Windows install and usage |
-| [`docs/user/en/install-nas-docker.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/install-nas-docker.md) | Docker + USB reader on a NAS |
-| [`docs/user/en/configuration.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/configuration.md) | Configuration field reference |
-| [`docs/user/en/commands.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/commands.md) | Commands, options and exit codes |
-| [`docs/user/en/daily-use.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/daily-use.md) | Daily use, fast skip, logs, ejecting |
-| [`docs/user/en/notifications.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/notifications.md) | Sound, desktop notifications and headless push |
-| [`docs/user/en/ledger-and-recovery.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/ledger-and-recovery.md) | Ledger, cache, recovery, scheduled maintenance |
-| [`docs/user/en/supported-cards.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/supported-cards.md) | Which cards are accepted or rejected |
-| [`docs/user/en/troubleshooting.md`](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/troubleshooting.md) | Troubleshooting and FAQ |
+| Get started and pick an install path for my setup | [User entry point](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/README.md) |
+| Prepare the NAS, SSH keys, and directories | [NAS preparation](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/install-nas.md) |
+| Look up configuration fields and defaults | [Configuration reference](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/configuration.md) |
+| Look up commands, options, and exit codes | [Command reference](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/commands.md) |
+| Understand daily sync, logs, and ejecting | [Daily use](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/daily-use.md) |
+| Understand the ledger, recovery, `verify-card`, and scheduled maintenance | [Ledger and recovery](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/ledger-and-recovery.md) |
+| Configure sound, notifications, or headless push | [Sound and notifications](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/notifications.md) |
+| Check whether a card or USB drive will be recognized | [Card detection](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/supported-cards.md) |
+| Troubleshoot a problem | [Troubleshooting](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/troubleshooting.md) |
 
-### 🛠️ Developer documentation
+### 🛠️ Developer documentation (Chinese only)
 
-Developer documentation is currently available in Chinese only.
-
-| Document | Contents |
-|---|---|
-| [`docs/dev/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/dev/README.md) | Developer entry point, reading order, doc conventions |
-| [`docs/dev/development.md`](https://github.com/muziing/nas-photosync/blob/master/docs/dev/development.md) | Development environment, code structure, extending, testing, building |
-| [`docs/dev/architecture.md`](https://github.com/muziing/nas-photosync/blob/master/docs/dev/architecture.md) | Package structure and dependency direction |
-| [`docs/dev/roadmap.md`](https://github.com/muziing/nas-photosync/blob/master/docs/dev/roadmap.md) | Current progress, pending work and candidate directions |
-| [`docs/dev/design/`](https://github.com/muziing/nas-photosync/blob/master/docs/dev/design/) | Ledger, fast skip, card detection, `watch`, notification and hook designs |
-| [`docs/dev/test-plans/windows-test-plan.md`](https://github.com/muziing/nas-photosync/blob/master/docs/dev/test-plans/windows-test-plan.md) | Windows acceptance on real hardware |
-| [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md) | Global documentation index and single sources of truth |
+Start from the [developer entry point](https://github.com/muziing/nas-photosync/blob/master/docs/dev/README.md):
+the [development guide](https://github.com/muziing/nas-photosync/blob/master/docs/dev/development.md)
+covers environment setup, code structure, and quality gates (run from source:
+`git clone`, then `uv sync`, then `uv run nasphotosync …`);
+[architecture](https://github.com/muziing/nas-photosync/blob/master/docs/dev/architecture.md)
+explains the package layout and dependency rules; the
+[design documents](https://github.com/muziing/nas-photosync/blob/master/docs/dev/design/)
+explain the "why" behind the ledger, fast skip, backends, and more; progress is
+in the [roadmap](https://github.com/muziing/nas-photosync/blob/master/docs/dev/roadmap.md).
 
 ---
 
 ## Contributing
 
-- Development setup, quality gates, code style and commit conventions:
+- Development setup, quality gates, code style, and commit conventions:
   [`CONTRIBUTING.md`](https://github.com/muziing/nas-photosync/blob/master/CONTRIBUTING.md) (Chinese only for now);
 - Security issues and vulnerability disclosure: [`SECURITY.md`](https://github.com/muziing/nas-photosync/blob/master/SECURITY.md)
   (Chinese only for now);
 - Before committing, make sure no real NAS addresses, private keys,
-  `known_hosts` entries, photos or ledger data end up in the repository.
+  `known_hosts` entries, photos, or ledger data end up in the repository.
 
 ---
 
