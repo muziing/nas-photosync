@@ -3,7 +3,7 @@
 > 文档类型：排障指南
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-16
+> 最后更新：2026-12-18
 
 本页按症状组织。先做下面的快速诊断，再跳到对应章节。
 
@@ -77,8 +77,9 @@ sudo journalctl -u nas-photosync-trigger@* -n 100 --no-pager
 
    日志中出现「已有 NAS PhotoSync 任务正在运行」时，本次插入会被跳过。
 
-无头环境还需要确认 `/etc/fstab` 或 systemd mount 已正确挂载，并且能在约
-10 秒内完成。
+无头环境还需要确认挂载可用：使用 `system install-udev --automount` 时检查
+automount drop-in 是否安装，并查看 journal 中 `udev-mount` 的英文错误；使用
+`/etc/fstab` 或 systemd mount 时确认挂载能在约 10 秒内完成。
 
 ---
 
@@ -386,7 +387,10 @@ udisksctl unmount -b /dev/sda1
 findmnt /media/user/SD_CARD
 ```
 
-无头服务器建议设置 `source.eject: "never"`，手动管理挂载。
+使用 `system install-udev --automount` 时，helper 创建的挂载由 systemd 服务在
+退出时自动卸载，建议设置 `source.eject: "never"`，并查看
+`journalctl -u 'nas-photosync-trigger@*'` 中的 `udev-unmount` 日志。未启用
+automount 的无头服务器可设置 `source.eject: "never"` 并手动管理挂载。
 
 ---
 

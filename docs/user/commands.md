@@ -3,7 +3,7 @@
 > 文档类型：命令参考
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-16
+> 最后更新：2026-12-18
 
 NAS PhotoSync 的命令入口是 `nasphotosync`。从 PyPI 安装后可以直接运行；在源码
 目录中则使用 `uv run nasphotosync ...` 或先激活虚拟环境。
@@ -578,9 +578,9 @@ sudo "$(command -v nasphotosync)" system install-udev
 
 | 子命令 | 作用 |
 |---|---|
-| `system status` | 显示受管规则/单元是否已安装，以及可执行文件路径 |
-| `system install-udev` | 安装 udev 规则与触发服务 |
-| `system uninstall-udev` | 移除 udev 规则与触发服务 |
+| `system status` | 显示受管规则/单元及 automount drop-in 是否已安装，以及可执行文件路径 |
+| `system install-udev` | 安装 udev 规则与触发服务；`--automount` 同时启用只读自动挂载和同步后自动卸载 |
+| `system uninstall-udev` | 移除 udev 规则、触发服务与 automount drop-in |
 | `system install-timers` | 安装并启用每日对账、每周审计 timer |
 | `system uninstall-timers` | 停止、禁用并移除 timer |
 
@@ -591,11 +591,16 @@ sudo "$(command -v nasphotosync)" system install-udev
 | `--user USER` | `install-*` 的服务运行用户；默认 `SUDO_USER` |
 | `--executable PATH` | `install-*` / `status` 使用的 `nasphotosync` 绝对路径；默认自动查找 |
 | `--dry-run` | `install-*` / `uninstall-*` 只显示将写入或移除的文件与命令 |
+| `--automount` | 仅 `install-udev`：同时生成 `nas-photosync-trigger@.service.d/50-automount.conf` drop-in |
 
 行为：
 
 - 重复安装是幂等的，内容相同的文件不会重写；
 - 内容不同时先保存 `<文件名>.bak.<时间戳>` 备份；
+- `install-udev --automount` 会在同步前以 root 将候选 USB/mmc 分区只读挂载到
+  `/run/nas-photosync/mnt/<设备名>`，并在服务退出时自动卸载；换卡不需要改 fstab；
+- 不带 `--automount` 重装会保留已有 drop-in；`uninstall-udev` 会清理它；
+- automount 模式下建议配置 `source.eject: never`，卸载由服务生命周期负责；
 - 卸载只删除本工具管理的固定路径，不删除配置、账本或照片；
 - 渲染后的服务使用已安装命令的绝对路径，不依赖仓库或 `.venv`；
 - 失败返回 1；平台、权限或参数错误返回 2。

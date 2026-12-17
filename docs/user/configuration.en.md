@@ -3,7 +3,7 @@
 > Document type: configuration reference
 > Status: current (v2)
 > Platforms: Linux / Windows
-> Last updated: 2026-12-16
+> Last updated: 2026-12-18
 
 This page is the authoritative reference for the **v2** configuration. v2 is
 grouped by `source`, `destination`, `transfer`, `state`, `cache`, `feedback`,
@@ -288,7 +288,9 @@ deployments; with `source.watch.loop` enabled, `watch` waits for the card to be
 removed after each sync and then waits for the next card.
 
 Set `source.eject: never` on a NAS host, in containers, and for mounted network
-shares.
+shares. On headless servers using `system install-udev --automount`, also set it
+to `never`: the systemd service lifecycle owns mounting and unmounting, including
+benign non-camera cards and empty cards that never contact the NAS.
 
 `source.card_id: off` skips block-device UUID reads, at the cost of disabling
 fast-skip entirely: every insertion re-hashes everything. In containers, mount

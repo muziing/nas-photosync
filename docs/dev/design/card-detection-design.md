@@ -5,7 +5,7 @@
 > `watch` 与两种读卡器已于 2026-12-11 回归；HEIF 与 DCIM 内视频已于
 > 2026-12-14 在 Nikon Z50 II 混合卡实机通过；纯 HEIF-only/视频-only、
 > RAW-only、多卡告警待验收）
-> 最后更新：2026-12-16
+> 最后更新：2026-12-18
 > 适用平台：Linux（udev 自动触发 + `watch`）、Windows（仅 `watch`）
 > 相关文档：
 > [`docs/user/README.md`](../../user/README.md)（用户文档入口）、
@@ -845,6 +845,52 @@ run() 统一出口按 source.eject 卸载（Windows 不操作）
 | 常驻 | 每次插入触发一次 | 单次退出；`--loop` 可常驻 |
 | 推荐场景 | 无头 Linux、长期自动同步 | 桌面 Linux、Windows、排障 |
 
+### 6.7 可选：udev 自动挂载与卸载（`--automount`）
+
+无头系统没有桌面 udisks2 自动挂载，逐张卡写 `/etc/fstab` UUID 条目也无法
+覆盖新卡。自 2026-12-18 起提供可选的 automount 能力：
+
+- 默认 `system install-udev` 保持原有行为（只安装规则与触发服务）；
+- `system install-udev --automount` 额外生成 drop-in：
+
+  ```text
+  /etc/systemd/system/nas-photosync-trigger@.service.d/50-automount.conf
+  ```
+
+  内容为：
+
+  ```ini
+  [Unit]
+  After=dev-%i.device
+
+  [Service]
+  ExecStartPre=+@EXECUTABLE@ system udev-mount %i
+  ExecStopPost=+@EXECUTABLE@ system udev-unmount %i
+  ```
+
+- systemd 的 `+` 前缀以 root 权限执行挂载/卸载 helper，`ExecStart` 同步主体
+  仍以 `@RUN_USER@` 普通用户运行；
+- `system udev-mount <device>` 与 `udev-unmount <device>` 是内部 CLI 入口，
+  底层实现在 `platforms/mounting.py` 与 `app/udev_mount.py`；
+- `udev-mount` 校验设备名、块设备、文件系统（exfat/vfat/ntfs）与候选可移动
+  属性（usb/mmc、RM/HOTPLUG 或 `ID_DRIVE_FLASH_SD=1`），将设备只读挂载到
+  `/run/nas-photosync/mnt/<device>`，选项固定为 `ro,nosuid,nodev,noexec`；
+- 设备已由 fstab/udisks2 挂载时 helper 跳过挂载，且清理时只卸载 helper 自己
+  创建的挂载点；不会误卸载其他管理者挂载；
+- `ExecStopPost` 在同步成功、无新照片、非相机卡、锁冲突和失败时都会执行；
+  设备已拔除或本来未挂载按良性跳过，实际 `umount` 失败返回非零并写 journal；
+- 宽匹配下普通 U 盘会临时只读挂载，strict 识别拒绝并退出 0，随后服务自动
+  卸载，不访问 NAS；
+- automount 模式下挂载生命周期由服务独占，建议配置 `source.eject: never`
+  避免程序重复尝试卸载；不使用 `--automount` 时 `source.eject` 语义不变；
+- 不带 `--automount` 重装不删除已有 drop-in；`uninstall-udev` 同时移除
+  drop-in 与空目录；
+- 源码部署副本位于
+  `scripts/nas-photosync-trigger@.service.d/50-automount.conf`，通过
+  `scripts/install-udev.sh --automount` 安装；
+- 本功能不引入 USB VID/PID 白名单，遵守 D-01（按卡内容而非读卡器识别）；
+  后续如需要安全加固，可在此基础上增加可选的读卡器过滤。
+
 ---
 
 ## 7. Windows `watch`
@@ -1614,8 +1660,11 @@ USB udev：ID_BUS=usb, ID_FS_TYPE=exfat
 | `src/nas_photosync/cli/` | `sync --mount-point`、`inspect`、`--udev` |
 | `src/nas_photosync/udev/99-nas-photosync.rules` | 包内宽匹配模板（随 wheel 分发） |
 | `src/nas_photosync/systemd/nas-photosync-trigger@.service` | 包内 udev 触发服务模板 |
+| `src/nas_photosync/systemd/nas-photosync-trigger@.service.d/50-automount.conf` | 包内可选自动挂载/卸载 drop-in 模板 |
+| `src/nas_photosync/platforms/mounting.py` / `app/udev_mount.py` | 自动挂载/卸载设备校验、只读挂载与清理 |
 | `scripts/99-nas-photosync.rules`、`scripts/nas-photosync-trigger@.service` | 源码安装副本 |
-| `scripts/install-udev.sh` | 从源码安装 udev 规则与服务，并按当前环境渲染路径/用户 |
+| `scripts/nas-photosync-trigger@.service.d/50-automount.conf` | 源码 automount drop-in 副本 |
+| `scripts/install-udev.sh` | 从源码安装 udev 规则与服务，并按当前环境渲染路径/用户；`--automount` 启用自动挂载 |
 | `scripts/diagnose-udev.sh` | 规则静态检查、U 盘静默/内置读卡器事件监控 |
 
 > 早期版本的扁平模块路径（如 `src/nas_photosync/detector.py`、`main.py`、

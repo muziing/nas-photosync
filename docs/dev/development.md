@@ -3,7 +3,7 @@
 > 文档类型：开发文档 / 技术手册
 > 状态：当前实现
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-16
+> 最后更新：2026-12-18
 > 读者：维护者、贡献者、需要在本地调试或扩展 NAS PhotoSync 的开发者
 >
 > 相关文档：
@@ -410,9 +410,12 @@ nasphotosync / python -m nas_photosync
 `verify-card`、`doctor` 支持 `--json`。
 
 `system` 命令只做系统集成：模板位于包内 `src/nas_photosync/systemd/` 与
-`src/nas_photosync/udev/`（`scripts/` 保留同名源码安装模板），渲染与写文件在
-`app/system.py`，root/用户解析和 `systemctl`/`udevadm` 调用在
-`platforms/systemd.py`；CLI 不直接导入 `platforms`，只通过 `app.system` 访问。
+`src/nas_photosync/udev/`（`scripts/` 保留同名源码安装模板，含 automount
+drop-in），渲染与写文件在 `app/system.py`，root/用户解析和
+`systemctl`/`udevadm` 调用在 `platforms/systemd.py`；`--automount` 生成
+`nas-photosync-trigger@.service.d/50-automount.conf`，其
+`system udev-mount` / `udev-unmount` 内部入口由 `app/udev_mount.py` 调用
+`platforms/mounting.py` 完成只读挂载和卸载清理；CLI 不直接导入 `platforms`。
 
 ### 6.2 代码分工
 
@@ -579,7 +582,9 @@ Linux 间按大小写不敏感兼容，存在仅大小写不同歧义时回退�
   `system install-udev` 或 `scripts/install-udev.sh` 渲染）；
 - 服务模板注入 `XDG_RUNTIME_DIR` / `DBUS_SESSION_BUS_ADDRESS`，用户已登录时
   可播放桌面声音并发送通知；未登录时自动降级；`TimeoutStartSec=infinity`；
-- 桌面端要求卡已被系统挂载；登录界面不会自动挂载，此时服务等待后良性退出；
+- 无头服务器可加 `--automount` 安装 drop-in，在 `ExecStartPre` 以 root 只读
+  挂载到 `/run/nas-photosync/mnt/<device>`，在 `ExecStopPost` 自动卸载；
+- 默认 udev 模式仍要求卡已被系统挂载；登录界面不会自动挂载，此时服务等待后良性退出；
 - 程序内识别相机卡，普通 U 盘静默退出，不访问 NAS、不响铃；
 - 已有任务持锁时，新进程输出 WARNING 后退出 0，不排队。
 

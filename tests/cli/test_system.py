@@ -56,7 +56,7 @@ class TestSystemParser:
     """system 子命令参数解析"""
 
     def test_install_options(self):
-        """install 子命令支持 dry-run/user/executable"""
+        """install 子命令支持 dry-run/user/executable/automount"""
         args = build_parser().parse_args(
             [
                 "system",
@@ -66,13 +66,29 @@ class TestSystemParser:
                 "alice",
                 "--executable",
                 "/opt/bin/nasphotosync",
+                "--automount",
             ]
         )
         assert args.system_command == "install-udev"
         assert args.dry_run is True
         assert args.user == "alice"
         assert args.executable == "/opt/bin/nasphotosync"
+        assert args.automount is True
         assert args.func is command.cmd_system
+
+    def test_udev_helper_parsers(self):
+        """内部 udev-mount / udev-unmount 接收设备名"""
+        mount_args = build_parser().parse_args(["system", "udev-mount", "sdb1"])
+        assert mount_args.system_command == "udev-mount"
+        assert mount_args.device == "sdb1"
+        assert mount_args.func is command.cmd_system
+
+        unmount_args = build_parser().parse_args(
+            ["system", "udev-unmount", "mmcblk0p1"]
+        )
+        assert unmount_args.system_command == "udev-unmount"
+        assert unmount_args.device == "mmcblk0p1"
+        assert unmount_args.func is command.cmd_system
 
     def test_status_options(self):
         """status 支持显式可执行文件"""
@@ -154,18 +170,53 @@ class TestSystemDispatch:
         monkeypatch.setattr(command, "build_context", lambda *_args: context)
         calls: list[object] = []
 
-        def fake_install(ctx, *, dry_run):
-            calls.append((ctx, dry_run))
+        def fake_install(ctx, *, dry_run, automount):
+            calls.append((ctx, dry_run, automount))
             return _report()
 
         monkeypatch.setattr(command, "install_udev", fake_install)
 
-        assert command.cmd_system(_args("install-udev")) == 0
-        assert calls == [(context, False)]
+        assert command.cmd_system(_args("install-udev", automount=True)) == 0
+        assert calls == [(context, False, True)]
         output = capsys.readouterr().out
         assert "创建" in output
         assert "备份" in output
         assert "udev 规则与触发服务已安装" in output
+
+    def test_udev_mount_dispatch(self, monkeypatch):
+        """udev-mount 以 root 执行并转发设备名"""
+        monkeypatch.setattr(command.system_app, "is_linux", lambda: True)
+        monkeypatch.setattr(command.system_app, "is_root", lambda: True)
+        calls: list[str] = []
+        monkeypatch.setattr(
+            command,
+            "mount_udev_device",
+            lambda device: calls.append(device) or 0,
+        )
+
+        assert command.cmd_system(_args("udev-mount", device="sdb1")) == 0
+        assert calls == ["sdb1"]
+
+    def test_udev_unmount_dispatch(self, monkeypatch):
+        """udev-unmount 以 root 执行并转发设备名"""
+        monkeypatch.setattr(command.system_app, "is_linux", lambda: True)
+        monkeypatch.setattr(command.system_app, "is_root", lambda: True)
+        calls: list[str] = []
+        monkeypatch.setattr(
+            command,
+            "unmount_udev_device",
+            lambda device: calls.append(device) or 0,
+        )
+
+        assert command.cmd_system(_args("udev-unmount", device="sdb1")) == 0
+        assert calls == ["sdb1"]
+
+    def test_udev_mount_requires_root(self, monkeypatch, capsys):
+        """非 root 手工调用 helper 返回 2"""
+        monkeypatch.setattr(command.system_app, "is_linux", lambda: True)
+        monkeypatch.setattr(command.system_app, "is_root", lambda: False)
+        assert command.cmd_system(_args("udev-mount", device="sdb1")) == 2
+        assert "sudo" in capsys.readouterr().out
 
     def test_install_timers(self, monkeypatch, capsys):
         """安装定时任务"""

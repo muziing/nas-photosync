@@ -3,6 +3,7 @@
 #
 # 安装 udev 规则与 systemd 触发服务，并按当前项目路径、运行用户渲染
 # 服务模板，避免把开发机路径原样带到其他环境。
+# 传入 --automount 时额外安装只读自动挂载/卸载 drop-in。
 
 set -euo pipefail
 
@@ -14,6 +15,28 @@ UNIT_DIR="/etc/systemd/system"
 # shellcheck source=scripts/_install-common.sh
 source "$SCRIPT_DIR/_install-common.sh"
 
+AUTOMOUNT=0
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --automount)
+            AUTOMOUNT=1
+            shift
+            ;;
+        -h | --help)
+            msg install_udev_usage
+            exit 0
+            ;;
+        *)
+            msg install_udev_unknown_option "$1" >&2
+            exit 2
+            ;;
+    esac
+done
+
+DROPIN_DIR="$UNIT_DIR/nas-photosync-trigger@.service.d"
+DROPIN_FILE="$DROPIN_DIR/50-automount.conf"
+DROPIN_TEMPLATE="$SCRIPT_DIR/nas-photosync-trigger@.service.d/50-automount.conf"
+
 echo "=========================================="
 msg install_udev_title
 echo "=========================================="
@@ -22,7 +45,15 @@ echo
 nasphotosync_require_root
 nasphotosync_resolve_run_user
 
-for source in "$SCRIPT_DIR/99-nas-photosync.rules" "$SCRIPT_DIR/nas-photosync-trigger@.service"; do
+REQUIRED_FILES=(
+    "$SCRIPT_DIR/99-nas-photosync.rules"
+    "$SCRIPT_DIR/nas-photosync-trigger@.service"
+)
+if [ "$AUTOMOUNT" -eq 1 ]; then
+    REQUIRED_FILES+=("$DROPIN_TEMPLATE")
+fi
+
+for source in "${REQUIRED_FILES[@]}"; do
     if [ ! -f "$source" ]; then
         msg install_udev_missing_file "$source"
         exit 1
@@ -42,8 +73,18 @@ nasphotosync_render_unit \
     "$SCRIPT_DIR/nas-photosync-trigger@.service" \
     "$UNIT_DIR/nas-photosync-trigger@.service" \
     "$PROJECT_DIR"
-systemctl daemon-reload
 msg install_udev_installed_unit "$UNIT_DIR/nas-photosync-trigger@.service"
+
+if [ "$AUTOMOUNT" -eq 1 ]; then
+    mkdir -p "$DROPIN_DIR"
+    nasphotosync_render_unit \
+        "$DROPIN_TEMPLATE" \
+        "$DROPIN_FILE" \
+        "$PROJECT_DIR"
+    msg install_udev_installed_automount "$DROPIN_FILE"
+fi
+
+systemctl daemon-reload
 msg install_udev_run_user "$RUN_USER" "$RUN_HOME"
 
 # 重新加载 udev 规则

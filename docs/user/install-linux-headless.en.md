@@ -3,14 +3,17 @@
 > Document type: Platform installation guide
 > Status: Current
 > Platforms: Headless Linux server / NAS host (no desktop session)
-> Last updated: 2026-12-16
+> Last updated: 2026-12-18
 
 This page is for Linux machines without a desktop environment, such as a NAS, a
 home server or a small remote box. These systems have no udisks2 automounting and
 no desktop session, which creates key differences from the desktop setup:
 
-- camera cards must be mounted through a **system-level mechanism**, such as
-  `/etc/fstab` or a systemd `.mount` unit;
+- prefer `system install-udev --automount`, which lets the udev service mount
+  any exFAT/vfat/NTFS camera card read-only and unmount it after sync, with no
+  per-card `/etc/fstab` entry;
+- without automount, camera cards must still be mounted through a **system-level
+  mechanism**, such as `/etc/fstab` or a systemd `.mount` unit;
 - use **udev auto-trigger**; running `watch` as a long-term service is not
   recommended;
 - sound usually falls back to the mainboard buzzer and desktop notifications are
@@ -27,12 +30,12 @@ no desktop session, which creates key differences from the desktop setup:
 
 | Aspect | Linux desktop | Headless Linux |
 |---|---|---|
-| Card mounting | udisks2 automount after login | `/etc/fstab` or a systemd `.mount` unit |
+| Card mounting | udisks2 automount after login | Recommended `--automount`, or `/etc/fstab` / systemd `.mount` |
 | Trigger | udev or manual `watch` | udev |
 | Login required | Yes in udev mode | No |
 | Sound | Desktop audio preferred | Buzzer fallback |
 | Desktop notifications | Available with a session | Usually unavailable |
-| Ejecting | `udisksctl unmount` | udisks2 may be missing; set the policy explicitly |
+| Ejecting | `udisksctl unmount` | automount mode unmounts via the service, or manage manually |
 | Scheduled maintenance | Optional | Recommended |
 
 ---
@@ -46,7 +49,8 @@ no desktop session, which creates key differences from the desktop setup:
 - a normal runtime user (do not run NAS PhotoSync as root);
 - the key and `known_hosts` preparation from
   [`install-nas.md`](install-nas.md) completed (only needed for `backend: sftp`);
-- a stable, predictable mount point for the camera card.
+- either the built-in automount or a stable, predictable manual mount point for
+  the camera card.
 
 ---
 
@@ -100,14 +104,31 @@ directories above and the SSH key.
 
 ---
 
-## 4. Configure a system-level mount
+## 4. Configure automatic mounting (recommended)
 
-This is the most important step for a headless setup. Do not rely on desktop
-automounting.
+Headless systems have no desktop automounting. Prefer the built-in automount:
+add `--automount` when installing the udev integration in section 5. The service
+mounts candidate card partitions **read-only** at
+`/run/nas-photosync/mnt/<device>` as root before sync, and unmounts them when the
+service exits:
 
-### 4.1 Find the card UUID
+- a different SD card with a new UUID needs no configuration changes;
+- mount options are fixed to `ro,nosuid,nodev,noexec`, so the source card is
+  never written;
+- an ordinary USB drive is briefly mounted read-only, rejected by strict card
+  detection, then unmounted; it never reaches the NAS;
+- if a device is already mounted by old `/etc/fstab`, a systemd `.mount` unit or
+  udisks2, the helper skips its own mount and never unmounts a mount it does not
+  own; remove old per-card fstab entries when enabling automount;
+- in automount mode the systemd service lifecycle owns mounting and unmounting.
+  Set `source.eject: never` to avoid a redundant eject attempt by the program.
+  If you want to keep the card mounted after sync, do not use `--automount` and
+  use a manual mount instead.
 
-With the camera card inserted:
+### 4.1 Manual fixed mounts (without automount)
+
+Without the built-in automount you must prepare a system-level mount yourself.
+First find the card UUID with the card inserted:
 
 ```bash
 lsblk -f
@@ -116,7 +137,7 @@ lsblk -f
 Note the `UUID` and the file system type of the camera card partition (usually
 exfat, vfat or ntfs).
 
-### 4.2 Add an /etc/fstab entry
+#### Add an /etc/fstab entry
 
 ```bash
 sudo mkdir -p /mnt/camera-card
@@ -148,7 +169,7 @@ sudo mount -a
 findmnt /mnt/camera-card
 ```
 
-### 4.3 Optional: use a systemd mount unit
+#### Optional: use a systemd mount unit
 
 If you prefer not to touch `/etc/fstab`, create a
 `mnt-camera\x2dcard.mount` unit with the same effect. The point is: **when the
@@ -162,28 +183,34 @@ treats a timeout as a benign skip.
 
 ## 5. Install the udev auto-trigger
 
+Headless servers should enable automatic mounting and unmounting:
+
 ```bash
 # Must be run as a normal user through sudo; the service runs as SUDO_USER
-sudo "$(command -v nasphotosync)" system install-udev
+sudo "$(command -v nasphotosync)" system install-udev --automount
 ```
+
+Without `--automount`, only the udev rule and trigger service are installed and
+the card must already be mounted by the system.
 
 The command installs and renders:
 
 ```text
 /etc/udev/rules.d/99-nas-photosync.rules
 /etc/systemd/system/nas-photosync-trigger@.service
+/etc/systemd/system/nas-photosync-trigger@.service.d/50-automount.conf  # --automount only
 ```
 
 Preview the files first if you prefer:
 
 ```bash
-nasphotosync system install-udev --dry-run --user "$USER" \
+nasphotosync system install-udev --automount --dry-run --user "$USER" \
   --executable "$(command -v nasphotosync)"
 ```
 
-From a source checkout you can still use `sudo scripts/install-udev.sh`. After
-installation, unplug the card reader, wait 3 seconds, then insert the camera card
-again.
+From a source checkout you can still use
+`sudo scripts/install-udev.sh --automount`. After installation, unplug the card
+reader, wait 3 seconds, then insert the camera card again.
 
 ### Verify
 
@@ -241,15 +268,17 @@ See [`notifications.md`](notifications.md) for details.
 
 ## 8. Eject policy
 
-Headless environments usually lack udisks2, so
-`source.eject: "auto"` may fail to eject. Choose as needed:
+With `install-udev --automount`, the helper-owned read-only mount is unmounted
+by the systemd service when it exits, whether the sync succeeds, finds no new
+photos, sees a non-camera card or fails. Set:
 
 ```yaml
 source:
-  eject: "never"    # Recommended: manage the mount manually
+  eject: "never"    # Recommended: avoid a duplicate attempt; the service unmounts
 ```
 
-Or:
+Without automount, cards are managed by fstab/udisks and headless systems often
+lack usable udisks2 permissions. Use:
 
 ```yaml
 source:
@@ -258,7 +287,7 @@ source:
 
 `always` depends on the service user having passwordless `sudo umount`
 permission; without it the eject fails and is logged, but the sync result is
-unaffected.
+unaffected. Manual mounts can keep `never` and manage unmounting yourself.
 
 ---
 
@@ -314,12 +343,15 @@ nasphotosync status
 
 ## 11. Acceptance checklist
 
-- [ ] `findmnt /mnt/camera-card` shows the camera card;
+- [ ] with automount enabled: after inserting a card, `findmnt /dev/<device>`
+      shows it mounted at `/run/nas-photosync/mnt/<device>` with `ro` options;
+- [ ] the mount is unmounted automatically after sync;
+- [ ] a new SD card with a different UUID mounts and syncs without config changes;
 - [ ] `nasphotosync inspect` recognizes the camera card;
 - [ ] a manual `nasphotosync sync --mount-point` completes the upload;
 - [ ] inserting a card triggers udev automatically and the log shows the device;
-- [ ] an ordinary USB drive is not uploaded, not chimed, and never reaches the
-      NAS;
+- [ ] an ordinary USB drive is not uploaded, not chimed, never reaches the NAS,
+      and is automatically unmounted;
 - [ ] buzzer or sound behavior matches expectations;
 - [ ] the timers are enabled and visible in `systemctl list-timers`;
 - [ ] re-inserting a card does not upload again.
@@ -330,13 +362,21 @@ nasphotosync status
 
 - **The service does not trigger after inserting a card**: check the udev rule,
   `diagnose-udev.sh` and `journalctl`;
-- **The service triggers but cannot find the mount point**: check `/etc/fstab`,
-  `findmnt`, and whether the mount completes within 10 seconds;
+- **The service triggers but cannot find the mount point**: check whether the
+  automount drop-in
+  `/etc/systemd/system/nas-photosync-trigger@.service.d/50-automount.conf` is
+  installed and inspect `udev-mount` errors in
+  `journalctl -u 'nas-photosync-trigger@*'`; for manual mounts check
+  `/etc/fstab`, `findmnt`, and whether the mount completes within 10 seconds;
+- **Automount fails**: verify the file system is exfat/vfat/ntfs and the device
+  is a USB/mmc or Flash-SD candidate, then inspect the helper's English error in
+  the journal;
 - **Cannot reach the NAS**: run `ssh` manually as the service user to verify the
   key and `known_hosts`;
 - **No sound**: check whether `beep` exists or `/dev/console` is writable;
-- **The card is not ejected**: headless environments usually lack udisks2; set
-  `never` or configure passwordless `sudo umount`.
+- **The card is not ejected**: in automount mode check `udev-unmount` in
+  `journalctl -u 'nas-photosync-trigger@*'`; for manual mounts set `never` or
+  configure passwordless `sudo umount`.
 
 See [`troubleshooting.md`](troubleshooting.md) for full troubleshooting.
 

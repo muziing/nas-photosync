@@ -24,6 +24,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RULES_FILE="/etc/udev/rules.d/99-nas-photosync.rules"
 SERVICE_FILE="/etc/systemd/system/nas-photosync-trigger@.service"
+AUTOMOUNT_FILE="/etc/systemd/system/nas-photosync-trigger@.service.d/50-automount.conf"
 
 # shellcheck source=scripts/_i18n.sh
 source "$SCRIPT_DIR/_i18n.sh"
@@ -122,6 +123,21 @@ else
         msg diagnose_exec_missing "$EXEC_PATH"
         msg diagnose_exec_hint
         FAILED=1
+    fi
+
+    if [ -f "$AUTOMOUNT_FILE" ]; then
+        msg diagnose_automount_enabled "$AUTOMOUNT_FILE"
+        AUTOMOUNT_EXEC="$(sed -n \
+            's/^ExecStartPre=+\([^ ]*\).*/\1/p' "$AUTOMOUNT_FILE" |
+            head -n 1)"
+        if [ -n "$AUTOMOUNT_EXEC" ] && [ -x "$AUTOMOUNT_EXEC" ]; then
+            msg diagnose_exec_ok "$AUTOMOUNT_EXEC"
+        else
+            msg diagnose_exec_missing "$AUTOMOUNT_EXEC"
+            FAILED=1
+        fi
+    else
+        msg diagnose_automount_disabled
     fi
 fi
 

@@ -28,6 +28,7 @@ REQUIRED_SUFFIXES = (
     "nas_photosync/locales/zh-Hans.json",
     "nas_photosync/udev/99-nas-photosync.rules",
     "nas_photosync/systemd/nas-photosync-trigger@.service",
+    "nas_photosync/systemd/nas-photosync-trigger@.service.d/50-automount.conf",
     "nas_photosync/systemd/nas-photosync-reconcile.service",
     "nas_photosync/systemd/nas-photosync-reconcile.timer",
     "nas_photosync/systemd/nas-photosync-audit.service",

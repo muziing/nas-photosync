@@ -21,6 +21,16 @@ msg_common_home_not_found() {
 msg_install_udev_title() {
     printf 'NAS PhotoSync udev rule installer\n'
 }
+msg_install_udev_usage() {
+    printf 'Usage: sudo %s [--automount]\n' "$0"
+    printf '  --automount  Also enable read-only automount and unmount after sync\n'
+}
+msg_install_udev_unknown_option() {
+    printf 'Error: unknown option %s\n' "$1"
+}
+msg_install_udev_installed_automount() {
+    printf '  ✓ Installed automount drop-in to %s\n' "$1"
+}
 msg_install_udev_missing_file() {
     printf 'Error: missing install file %s\n' "$1"
 }
@@ -163,6 +173,12 @@ msg_uninstall_udev_removed() {
 msg_uninstall_udev_file_missing() {
     printf '  - Service file does not exist; skipping\n'
 }
+msg_uninstall_udev_dropin_removed() {
+    printf '  ✓ Automount drop-in removed\n'
+}
+msg_uninstall_udev_dropin_missing() {
+    printf '  - Automount drop-in does not exist; skipping\n'
+}
 msg_uninstall_udev_step3() {
     printf '[3/3] Removing the udev rule...\n'
 }
@@ -254,6 +270,12 @@ msg_diagnose_service_missing() {
 }
 msg_diagnose_service_exists() {
     printf '  ✓ Service file exists: %s\n' "$1"
+}
+msg_diagnose_automount_enabled() {
+    printf '  ✓ Automount drop-in enabled: %s\n' "$1"
+}
+msg_diagnose_automount_disabled() {
+    printf '  - Automount drop-in not enabled (using existing system mounts)\n'
 }
 msg_diagnose_unit_syntax_ok() {
     printf '  ✓ systemd unit syntax check passed\n'

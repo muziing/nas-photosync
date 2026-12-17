@@ -3,7 +3,7 @@
 > Document type: Troubleshooting guide
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-16
+> Last updated: 2026-12-18
 
 This page is organized by symptom. Run the quick diagnostics below first, then
 jump to the matching section.
@@ -79,8 +79,10 @@ Check in order:
 
    When the log shows a job is already running, this insert is skipped.
 
-On headless systems, also confirm that `/etc/fstab` or a systemd mount unit
-mounts the card correctly and completes within about 10 seconds.
+On headless systems, also confirm mounting works: with
+`system install-udev --automount`, check that the automount drop-in is installed
+and inspect `udev-mount` errors in the journal; with `/etc/fstab` or a systemd
+mount unit, confirm the mount completes within about 10 seconds.
 
 ---
 
@@ -415,8 +417,10 @@ udisksctl unmount -b /dev/sda1
 findmnt /media/user/SD_CARD
 ```
 
-On a headless server, prefer `source.eject: "never"` and manage the
-mount manually.
+With `system install-udev --automount`, the helper-owned mount is unmounted by
+the systemd service when it exits. Prefer `source.eject: "never"` and inspect
+`udev-unmount` in `journalctl -u 'nas-photosync-trigger@*'`. Without automount,
+a headless server can set `source.eject: "never"` and manage mounting manually.
 
 ---
 

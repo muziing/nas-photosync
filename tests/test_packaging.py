@@ -83,6 +83,7 @@ class TestPackagedData:
         for name in (
             "udev/99-nas-photosync.rules",
             "systemd/nas-photosync-trigger@.service",
+            "systemd/nas-photosync-trigger@.service.d/50-automount.conf",
             "systemd/nas-photosync-reconcile.service",
             "systemd/nas-photosync-reconcile.timer",
             "systemd/nas-photosync-audit.service",

@@ -26,6 +26,7 @@ SystemIntegrationError = systemd.SystemIntegrationError
 # 包内模板路径
 UDEV_RULE_TEMPLATE = "udev/99-nas-photosync.rules"
 TRIGGER_UNIT_TEMPLATE = "systemd/nas-photosync-trigger@.service"
+AUTOMOUNT_DROPIN_TEMPLATE = "systemd/nas-photosync-trigger@.service.d/50-automount.conf"
 TIMER_TEMPLATES = (
     "systemd/nas-photosync-reconcile.service",
     "systemd/nas-photosync-reconcile.timer",
@@ -36,6 +37,8 @@ TIMER_TEMPLATES = (
 # 已安装文件名
 UDEV_RULE_NAME = "99-nas-photosync.rules"
 TRIGGER_UNIT_NAME = "nas-photosync-trigger@.service"
+AUTOMOUNT_DROPIN_DIR_NAME = "nas-photosync-trigger@.service.d"
+AUTOMOUNT_DROPIN_NAME = "50-automount.conf"
 TIMER_FILE_NAMES = (
     systemd.RECONCILE_SERVICE,
     systemd.RECONCILE_TIMER,
@@ -310,12 +313,43 @@ def remove_file(path: Path, *, dry_run: bool) -> FileAction:
     return FileAction(path=path, action=ACTION_REMOVE)
 
 
+def automount_dropin_path(unit_dir: Path) -> Path:
+    """
+    返回 automount drop-in 的目标路径
+
+    Args:
+        unit_dir: systemd 单元目录
+
+    Returns:
+        ``<unit_dir>/nas-photosync-trigger@.service.d/50-automount.conf``
+    """
+    return unit_dir / AUTOMOUNT_DROPIN_DIR_NAME / AUTOMOUNT_DROPIN_NAME
+
+
+def _remove_empty_dir(path: Path, *, dry_run: bool) -> None:
+    """
+    删除卸载后遗留的空目录
+
+    Args:
+        path: 待清理目录
+        dry_run: 为 ``True`` 时不修改文件系统
+    """
+    if dry_run or not path.is_dir():
+        return
+    try:
+        path.rmdir()
+    except OSError:
+        # 目录非空或权限变化时保留原状，不影响卸载结果
+        return
+
+
 def install_udev(
     context: SystemContext,
     *,
     unit_dir: Path = systemd.UNIT_DIR,
     rules_dir: Path = systemd.UDEV_RULES_DIR,
     dry_run: bool = False,
+    automount: bool = False,
 ) -> InstallReport:
     """
     安装 udev 规则与触发服务
@@ -325,6 +359,7 @@ def install_udev(
         unit_dir: systemd 单元目录
         rules_dir: udev 规则目录
         dry_run: 只预览，不写文件、不执行命令
+        automount: 为 ``True`` 时同时写入自动挂载/卸载 drop-in
 
     Returns:
         安装报告
@@ -341,6 +376,14 @@ def install_udev(
             dry_run=dry_run,
         ),
     ]
+    if automount:
+        actions.append(
+            write_file(
+                automount_dropin_path(unit_dir),
+                render_template(read_template(AUTOMOUNT_DROPIN_TEMPLATE), context),
+                dry_run=dry_run,
+            )
+        )
     commands = [
         ["udevadm", "control", "--reload-rules"],
         ["systemctl", "daemon-reload"],
@@ -358,7 +401,7 @@ def uninstall_udev(
     dry_run: bool = False,
 ) -> InstallReport:
     """
-    移除 udev 规则与触发服务
+    移除 udev 规则、触发服务与自动挂载 drop-in
 
     Args:
         unit_dir: systemd 单元目录
@@ -368,13 +411,16 @@ def uninstall_udev(
     Returns:
         卸载报告；没有任何受管文件时不执行重载命令
     """
+    dropin = automount_dropin_path(unit_dir)
     actions = [
         remove_file(rules_dir / UDEV_RULE_NAME, dry_run=dry_run),
         remove_file(unit_dir / TRIGGER_UNIT_NAME, dry_run=dry_run),
+        remove_file(dropin, dry_run=dry_run),
     ]
     if all(action.action == ACTION_MISSING for action in actions):
         return InstallReport(actions=actions, dry_run=dry_run)
 
+    _remove_empty_dir(dropin.parent, dry_run=dry_run)
     commands = [
         ["udevadm", "control", "--reload-rules"],
         ["systemctl", "daemon-reload"],
@@ -483,11 +529,12 @@ def managed_paths(
         rules_dir: udev 规则目录
 
     Returns:
-        规则、触发服务与定时任务单元路径
+        规则、触发服务、自动挂载 drop-in 与定时任务单元路径
     """
     return [
         rules_dir / UDEV_RULE_NAME,
         unit_dir / TRIGGER_UNIT_NAME,
+        automount_dropin_path(unit_dir),
         *(unit_dir / name for name in TIMER_FILE_NAMES),
     ]
 

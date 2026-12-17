@@ -382,6 +382,11 @@ def build_parser() -> argparse.ArgumentParser:
         help=tr("Install the udev rule and trigger service"),
     )
     _add_system_install_options(install_udev_parser)
+    install_udev_parser.add_argument(
+        "--automount",
+        action="store_true",
+        help=tr("Automatically mount card partitions read-only and unmount after sync"),
+    )
 
     uninstall_udev_parser = system_sub.add_parser(
         "uninstall-udev",
@@ -421,6 +426,21 @@ def build_parser() -> argparse.ArgumentParser:
         help=tr("Path to the installed nasphotosync executable"),
     )
     system_status_parser.set_defaults(func=cmd_system)
+
+    # 内部辅助命令：由 automount drop-in 以 root 权限调用
+    udev_mount_parser = system_sub.add_parser(
+        "udev-mount",
+        help=argparse.SUPPRESS,
+    )
+    udev_mount_parser.add_argument("device")
+    udev_mount_parser.set_defaults(func=cmd_system)
+
+    udev_unmount_parser = system_sub.add_parser(
+        "udev-unmount",
+        help=argparse.SUPPRESS,
+    )
+    udev_unmount_parser.add_argument("device")
+    udev_unmount_parser.set_defaults(func=cmd_system)
 
     ignore_parser = subparsers.add_parser("ignore", help=tr("Ignore a photo"))
     ignore_parser.add_argument("hash", nargs="?")
