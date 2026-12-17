@@ -3,8 +3,9 @@
 > 文档类型：功能设计
 > 状态：已实现（Linux 识别、udev、U 盘、卸载、快速跳过已验收；Windows
 > `watch` 与两种读卡器已于 2026-12-11 回归；HEIF 与 DCIM 内视频已于
-> 2026-12-14 在 Nikon Z50 II 混合卡实机通过；纯 HEIF-only/视频-only、
-> RAW-only、多卡告警待验收）
+> 2026-12-14 在 Nikon Z50 II 混合卡实机通过；`--automount` 自动挂载/卸载
+> 自动化测试完成、待发布版本实机验收；纯 HEIF-only/视频-only、RAW-only、
+> 多卡告警待验收）
 > 最后更新：2026-12-18
 > 适用平台：Linux（udev 自动触发 + `watch`）、Windows（仅 `watch`）
 > 相关文档：
@@ -848,7 +849,8 @@ run() 统一出口按 source.eject 卸载（Windows 不操作）
 ### 6.7 可选：udev 自动挂载与卸载（`--automount`）
 
 无头系统没有桌面 udisks2 自动挂载，逐张卡写 `/etc/fstab` UUID 条目也无法
-覆盖新卡。自 2026-12-18 起提供可选的 automount 能力：
+覆盖新卡。自 2026-12-18 起提供可选的 automount 能力（代码与自动化测试已完成，
+尚未在发布版本上完成实机验收）：
 
 - 默认 `system install-udev` 保持原有行为（只安装规则与触发服务）；
 - `system install-udev --automount` 额外生成 drop-in：
@@ -883,6 +885,8 @@ run() 统一出口按 source.eject 卸载（Windows 不操作）
   卸载，不访问 NAS；
 - automount 模式下挂载生命周期由服务独占，建议配置 `source.eject: never`
   避免程序重复尝试卸载；不使用 `--automount` 时 `source.eject` 语义不变；
+  即使 `source.eject: never`，服务退出时仍会卸载 helper 自己创建的挂载；该
+  卸载发生在程序退出之后，不会触发 `notify_ejected` 通知；
 - 不带 `--automount` 重装不删除已有 drop-in；`uninstall-udev` 同时移除
   drop-in 与空目录；
 - 源码部署副本位于
@@ -1753,6 +1757,7 @@ U 盘：
 | P-04 | 真实 RAW-only 卡 | 未实机验证 | 本轮真实卡含 18 个 NEF，随 JPG 上传成功；仍无 RAW-only 卡 |
 | P-05 | 多张相机卡同时插入 | 未实机验证 | 当前单卡；需第二张卡验证“只处理第一张 + WARNING” |
 | P-06 | 多卡队列 | 未实现 | 见 [`multi-card-queue-design.md`](multi-card-queue-design.md) |
+| P-07 | udev `--automount` 自动挂载/卸载实机验收 | 自动化测试完成（2026-12-18）；待发布版本实机验证 | 需验证不同 UUID 新卡、普通 U 盘只读挂载后清理、同步失败仍卸载与 journal 日志 |
 
 ### 18.4 已知限制
 

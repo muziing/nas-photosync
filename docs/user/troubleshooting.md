@@ -70,8 +70,9 @@ sudo journalctl -u nas-photosync-trigger@* -n 100 --no-pager
 
 6. **卡是否已被系统挂载**
 
-   udev 服务只能在卡已挂载时同步。桌面环境需要用户已登录；Ubuntu 登录界面
-   不会自动挂载可移动介质。
+   使用 `install-udev --automount` 时由服务自己在同步前只读挂载候选卡分区；
+   未启用 automount 时，udev 服务只能在卡已被系统挂载时同步。桌面环境需要
+   用户已登录；Ubuntu 登录界面不会自动挂载可移动介质。
 
 7. **是否已有任务占锁**
 
@@ -140,7 +141,15 @@ systemctl status udisks2
 udisksctl mount -b /dev/sda1
 ```
 
-Linux 无头：
+Linux 无头（启用 `--automount` 时）：
+
+```bash
+ls -l /etc/systemd/system/nas-photosync-trigger@.service.d/50-automount.conf
+sudo journalctl -u 'nas-photosync-trigger@*' -n 100 --no-pager
+```
+
+查看 journal 中 `udev-mount` 的英文错误，确认文件系统是 exfat/vfat/ntfs 且
+设备属于 USB/mmc 可移动候选卷。若使用手工挂载（未启用 automount），检查：
 
 ```bash
 sudo mount -a
@@ -364,7 +373,8 @@ GPS 只在内存中使用，不写入账本和日志。
    ```
 
 3. 检查 `notify_started`、`notify_no_photos`、`notify_ejected` 开关；
-4. 普通 U 盘和 Ctrl+C 不会发通知，这是预期行为；
+4. 普通 U 盘和 Ctrl+C 不会发通知，这是预期行为；无头 `--automount` 由服务在
+   程序退出后清理挂载，也不会发送卸载通知；
 5. Windows 11 未注册 AUMID 时会回退气泡通知，属于已知行为；
 6. 使用 `hooks.commands` 做无头推送时，检查配置事件是否匹配以及日志中的
    `Hook #...` 警告。
@@ -581,6 +591,12 @@ sudo "$(command -v nasphotosync)" system uninstall-timers
 
   ```bash
   sudo "$(command -v nasphotosync)" system install-udev
+  ```
+
+  无头服务器需要自动挂载/卸载时加 `--automount`：
+
+  ```bash
+  sudo "$(command -v nasphotosync)" system install-udev --automount
   ```
 
 - 直接以 root 登录且没有 `SUDO_USER` 时，用 `--user YOUR_USER` 指定服务用户；

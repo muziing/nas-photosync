@@ -2,7 +2,7 @@
 
 > 文档类型：功能设计
 > 状态：当前（Linux 桌面与 udev 登录态实测通过；Windows 声音与通知 2026-12-11 实机验证）
-> 最后更新：2026-12-15
+> 最后更新：2026-12-18
 > 适用平台：Linux 桌面、无头 Linux、Windows（声音与 watch 通知）
 > 相关文档：
 > [`docs/user/README.md`](../../user/README.md)（用户文档入口）、
@@ -177,9 +177,10 @@ feedback:
   平台默认。
 - `notify_started`：识别到相机卡并开始同步时通知，避免用户不知道程序已启动。
 - `notify_no_photos`：空卡、无新照片时是否提示“没有新照片”。
-- `notify_ejected`：同步结束且实际卸载 SD 卡后通知，并在正文提示关闭自动卸载的
-  配置/参数方式（当前配置字段 `source.eject: "never"` 与 `--no-eject`），帮助
-  用户保留卡片。
+- `notify_ejected`：同步结束且程序按 `source.eject` 实际卸载 SD 卡后通知，并在
+  正文提示关闭自动卸载的配置/参数方式（当前配置字段 `source.eject: "never"` 与
+  `--no-eject`），帮助用户保留卡片。无头 `--automount` 的 helper 挂载在程序
+  退出后由 systemd 服务清理，不经过程序卸载流程，因此不会发送卸载通知。
 - `show_mount_point`：正文是否包含挂载点，便于定位是哪张卡。
 
 良性跳过（普通 U 盘、`NOT_CAMERA_CARD` 等）永远不通知，不做成配置项，
@@ -404,7 +405,7 @@ class Feedback:
 | 事件 | 配置开关 | 触发条件 |
 |---|---|---|
 | 开始同步 | `notify_started` | 识别到相机卡后、扫描照片前 |
-| 自动卸载 | `notify_ejected` | 卸载成功；`never`、dry-run 或卸载失败时不发 |
+| 自动卸载 | `notify_ejected` | 程序按 `source.eject` 卸载成功；`never`、dry-run、卸载失败或 automount 服务侧清理时不发 |
 
 生命周期通知同样受 `feedback.notifications.mode` 和桌面会话可用性约束；普通 U 盘在
 识别阶段就被拒绝，不会收到“开始同步”通知。
@@ -439,11 +440,13 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 
 桌面端还有一个与声音无关的挂载限制：
 
-- udev 服务只能同步**已经被系统挂载**的卡；
+- 默认 udev 服务只能同步**已经被系统挂载**的卡；
 - Ubuntu 登录界面不会自动挂载可移动介质，用户未登录时插卡，
   `findmnt` 等待约 10 秒后仍找不到挂载点，服务按良性跳过退出；
 - 因此桌面端要正常使用 udev 模式，必须在用户登录后插卡，或让卡在注销前
-  已经挂载；无头服务器通过系统级挂载方式不受影响。
+  已经挂载；无头服务器通过系统级挂载方式，或使用
+  `system install-udev --automount` 由服务在同步前只读挂载，不受登录状态
+  限制（automount 的卸载在进程退出后由服务完成，不发送卸载通知）。
 
 ---
 

@@ -100,7 +100,8 @@ nasphotosync config init
 
 无头系统没有桌面自动挂载。推荐使用 NAS PhotoSync 内置的 automount：在第 5
 节安装 udev 集成时加 `--automount`，服务会在同步前以 root 权限把候选卡分区
-**只读**挂载到 `/run/nas-photosync/mnt/<设备名>`，并在同步结束后自动卸载：
+**只读**挂载到 `/run/nas-photosync/mnt/<设备名>`，并在触发服务退出时（无论
+同步结果如何）自动卸载：
 
 - 换一张不同 UUID 的新 SD 卡也无需修改任何配置；
 - 挂载选项固定为 `ro,nosuid,nodev,noexec`，不会写入源卡；
@@ -224,7 +225,8 @@ nasphotosync sync --mount-point /mnt/camera-card
 ```
 
 如果只想验证一次完整流程，用 `nasphotosync sync --mount-point` 即可，不需要
-等待轮询。
+等待轮询。启用 `--automount` 时，正常插卡会自动只读挂载并触发同步，无需手动
+指定 `/mnt/camera-card`；手动命令主要用于未启用 automount 或临时诊断。
 
 ---
 
@@ -309,6 +311,9 @@ sudo journalctl -u nas-photosync-trigger@* -f
 tail -f ~/.local/share/nas-photosync/logs/nasphotosync.log
 nasphotosync status
 ```
+
+journal 同时包含 `udev-mount` / `udev-unmount` helper 的英文挂载、卸载与失败
+日志；应用日志文件只记录同步主体的日志。
 
 ---
 

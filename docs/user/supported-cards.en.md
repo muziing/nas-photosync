@@ -3,7 +3,7 @@
 > Document type: Usage guide
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-15
+> Last updated: 2026-12-18
 
 NAS PhotoSync does not depend on a card reader model; it decides whether a card
 is a camera card from its content. This page describes the detection rules, the
@@ -84,7 +84,9 @@ an empty card to be rejected. Sidecars are not copied by default, but
 
 In udev mode an ordinary USB drive may still start the service once, but strict
 detection rejects it: it exits silently, plays no chime and never contacts the
-NAS.
+NAS. With `install-udev --automount`, an ordinary USB drive is first mounted
+read-only by the helper, then automatically unmounted when the service exits
+after rejecting it.
 
 ---
 

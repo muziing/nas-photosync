@@ -3,7 +3,7 @@
 > 文档类型：架构分册
 > 状态：当前实现
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-16
+> 最后更新：2026-12-18
 > 读者：需要理解包结构、依赖方向或运行时装配的开发者
 >
 > 相关文档：
@@ -59,6 +59,7 @@ src/nas_photosync/
 │   ├── runner.py               # run() 公共门面：配置→日志→依赖→流水线
 │   ├── services.py             # CLI 服务门面（锁、挂载点、诊断、导入、核验）
 │   ├── system.py               # udev/systemd 安装模板渲染与受管文件操作
+│   ├── udev_mount.py           # udev 自动挂载/卸载 CLI 入口与退出码转换
 │   ├── doctor.py               # 配置与目标端预检
 │   ├── watch.py                # watch 单次流程（等待、锁、通知、调用 run）
 │   └── watch_loop.py           # watch --loop 常驻流程
@@ -89,11 +90,12 @@ src/nas_photosync/
 
 ├── locales/                    # 用户可见文案的 JSON 目录
 │   └── zh-Hans.json            # 英文 msgid → 简体中文
-├── systemd/                    # 随 wheel 分发的 systemd 单元模板
+├── systemd/                    # 随 wheel 分发的 systemd 单元模板（含 automount drop-in）
 ├── udev/                       # 随 wheel 分发的 udev 规则模板
 │
 ├── platforms/                  # 操作系统差异
 │   ├── systemd.py              # root/运行用户解析与 systemctl/udevadm 调用
+│   ├── mounting.py             # udev 设备校验、只读挂载与卸载清理
 │   ├── session.py              # 桌面会话探测
 │   ├── sound.py                # WAV 合成与声音后端
 │   ├── notify.py               # 桌面通知后端
@@ -324,6 +326,31 @@ _direct_upload       # transfer.strategy=direct 或单个超大文件回退直�
 - **Shell 脚本**：`scripts/i18n/en.sh` 与 `zh-Hans.sh` 提供 `msg_*` 函数，
   `_i18n.sh` 负责检测与加载；`sudo` 下会读取 `SUDO_USER` 的配置回落。
 
+### 4.7 udev 自动挂载与卸载
+
+`system install-udev --automount` 在包内模板
+`systemd/nas-photosync-trigger@.service.d/50-automount.conf` 渲染 drop-in：
+
+- `ExecStartPre=+... system udev-mount %i` 与
+  `ExecStopPost=+... system udev-unmount %i` 通过 systemd `+` 前缀以 root
+  执行内部 helper，同步主体 `ExecStart` 仍以运行用户执行；
+- CLI 入口在 `cli/commands/system.py`（内部 `udev-mount` / `udev-unmount`，
+  不对外文档化），编排与退出码/英文输出在 `app/udev_mount.py`；
+- 设备名、块设备节点、exfat/vfat/ntfs 文件系统、USB/mmc/可移动/`ID_DRIVE_FLASH_SD`
+  校验以及 `mount -o ro,nosuid,nodev,noexec` / `findmnt` / `umount` 调用全部在
+  `platforms/mounting.py`；
+- 挂载点为 `/run/nas-photosync/mnt/<device>`；已由 fstab/udisks2 挂载时跳过，
+  清理阶段只卸载 helper 自己的挂载点；普通 U 盘被临时只读挂载后由 strict
+  识别拒绝并随服务退出卸载；
+- `source.eject` 不控制 helper 挂载；服务退出后的卸载发生在程序退出之后，
+  因此不触发 `notify_ejected`；
+- `app/system.py` 的 `install_udev(..., automount=...)` 与
+  `uninstall_udev()` 负责 drop-in 创建/删除和空目录清理，`system status` 与
+  `managed_paths` 包含该受管路径。
+
+设计与安全边界见 [`design/card-detection-design.md`](design/card-detection-design.md)
+第 6.7 节。
+
 ---
 
 ## 5. 测试结构
@@ -365,6 +392,10 @@ tests/
 - 阶段模块有对应测试文件：`test_discovery.py`、`test_verify.py`、
   `test_staging.py`、`test_hashing.py`、`test_upload.py`、`test_card_verify.py`、
   `test_import_nas.py`、`test_fastskip*.py`；共用构造器在 `tests/sync/factories.py`。
+- 系统集成的 automount helper 由 `tests/platforms/test_mounting.py`、
+  `tests/app/test_udev_mount.py`、`tests/app/test_system.py`、
+  `tests/cli/test_system.py` 与 `tests/integration/test_scripts.py` 覆盖；
+  测试通过临时根目录/模拟 `_run` 校验，不挂载真实设备。
 
 ---
 

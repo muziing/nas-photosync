@@ -3,7 +3,7 @@
 > Document type: Usage guide
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-15
+> Last updated: 2026-12-18
 
 NAS PhotoSync reports sync results through sound and desktop notifications. Both
 are auxiliary feedback: even when the audio service or notification daemon is
@@ -100,7 +100,7 @@ feedback:
 | Upload succeeded | `NAS PhotoSync: sync complete` | Shows the upload count |
 | No new photos | `NAS PhotoSync: no new photos` | Controlled by `notify_no_photos` |
 | Sync failed | `NAS PhotoSync: sync failed` | Uses `critical` urgency, carries the reason and log path |
-| Card ejected automatically | `NAS PhotoSync: SD card ejected` | Only after an actual eject, controlled by `notify_ejected` |
+| Card ejected automatically | `NAS PhotoSync: SD card ejected` | Only after the program actually ejects via `source.eject`, controlled by `notify_ejected`; headless `--automount` cleans up after the process exits and does not send this notification |
 | `watch` preflight failed | `NAS PhotoSync: watch preflight failed` | OpenSSH missing or environment incomplete |
 | `watch` wait timed out | `NAS PhotoSync: wait timed out` | `--timeout` expired |
 | `dry-run` finished | `NAS PhotoSync: [dry-run] scan complete` | Scan only, no upload |
@@ -137,7 +137,9 @@ Notification titles and bodies follow the interface language (`language`,
   shortcut), Windows 11 silently drops the toast and the program falls back to a
   balloon notification, which may appear as "Windows PowerShell 5.1";
 - does not depend on D-Bus;
-- Windows never ejects the card, so there is never an eject notification.
+- Windows never ejects the card, so there is never an eject notification;
+- headless Linux `--automount` lets the systemd service unmount after the
+  program exits, so no eject notification is sent.
 
 ### 2.4 Fewer notifications
 

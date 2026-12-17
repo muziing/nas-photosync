@@ -1,9 +1,9 @@
 # PyPI 分发设计
 
 > 文档类型：分发设计
-> 状态：已发布（0.5.2，2026-12-16；发布后 Linux 验收已收尾，详见 `../roadmap.md`）
+> 状态：已发布（0.5.2，2026-12-16；发布后 Linux 验收已收尾）；工作区新增未发布的 `--automount` drop-in（自动化测试完成，待发布后实机验收）
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-16
+> 最后更新：2026-12-18
 > 读者：维护者、发布负责人
 >
 > 相关文档：
@@ -215,8 +215,8 @@ PyPI 用户没有仓库目录，现有 `scripts/install-udev.sh` 依赖
 
 | 命令 | 作用 |
 |---|---|
-| `system install-udev` | 安装 udev 规则与触发服务 |
-| `system uninstall-udev` | 移除 udev 规则与触发服务 |
+| `system install-udev` | 安装 udev 规则与触发服务；`--automount` 同时生成只读自动挂载/卸载 drop-in |
+| `system uninstall-udev` | 移除 udev 规则、触发服务与 automount drop-in |
 | `system install-timers` | 安装每日 reconcile / 每周 audit timer |
 | `system uninstall-timers` | 移除 timer 与服务 |
 | `system status` | 显示平台、解析到的可执行文件路径与受管文件是否已安装 |
@@ -232,6 +232,10 @@ PyPI 用户没有仓库目录，现有 `scripts/install-udev.sh` 依赖
 - 安装前若目标文件存在且内容不同，先备份为 `.bak.<时间戳>`；
 - 卸载只删除本工具管理的固定路径，不删除配置、账本、照片；
 - 所有写操作支持 `--dry-run`，输出将执行的命令与目标路径；
+- `install-udev --automount` 额外写入
+  `nas-photosync-trigger@.service.d/50-automount.conf`，以 systemd `+` 前缀调用
+  `system udev-mount` / `udev-unmount` 内部 helper；不带该参数重装保留已有
+  drop-in，`uninstall-udev` 清理它；
 - 命令失败返回 1，参数/平台/权限错误返回 2；
 - 用户可见文案走 `tr()`，日志保持英文。
 
@@ -239,6 +243,8 @@ PyPI 用户没有仓库目录，现有 `scripts/install-udev.sh` 依赖
 
 - `src/nas_photosync/udev/99-nas-photosync.rules`
 - `src/nas_photosync/systemd/nas-photosync-trigger@.service`
+- `src/nas_photosync/systemd/nas-photosync-trigger@.service.d/50-automount.conf`
+  （可选 `--automount` drop-in）
 - `src/nas_photosync/systemd/nas-photosync-reconcile.service|.timer`
 - `src/nas_photosync/systemd/nas-photosync-audit.service|.timer`
 
@@ -305,7 +311,8 @@ PyPI 用户没有仓库目录，现有 `scripts/install-udev.sh` 依赖
 
 - [x] `uv build` 成功，wheel/sdist 名称与版本正确；
 - [x] `twine check` 通过；
-- [x] wheel 含 `locales/zh-Hans.json`、`py.typed`、6 个 udev/systemd 模板；
+- [x] wheel 含 `locales/zh-Hans.json`、`py.typed`、7 个 udev/systemd 模板
+  （含 automount drop-in）；
 - [x] wheel 不含 `tests/`、`docs/`、`scripts/`、缓存或数据库；
 - [x] sdist 含 `docs/`、面向用户的 `scripts/`、`tests/`、`docker/`，不含
   `devtools/`，且能独立构建；
@@ -342,6 +349,12 @@ PyPI 用户没有仓库目录，现有 `scripts/install-udev.sh` 依赖
   两个服务，均 `Result=success`、`ExecMainStatus=0`，检测为非相机卡静默退出，
   无 NAS/上传/账本/反馈/卸载日志且 U 盘保持挂载；正式 PyPI 0.5.1 的
   `sync --udev sda1/sda2 --json` 均返回 `not_camera_card`、`exit_code=0`；
+- [x] `system install-udev --automount` / `uninstall-udev` 的 drop-in 生成、
+  幂等保留、移除空目录与 helper 挂载/卸载校验有自动化测试覆盖
+  （`tests/app/test_system.py`、`tests/platforms/test_mounting.py`、
+  `tests/app/test_udev_mount.py`、`tests/integration/test_scripts.py`）；
+- [ ] `--automount` 在发布版本的 Linux 无头实机上验证换卡自动挂载、普通 U 盘
+  清理和同步失败后卸载（待下一次发布验收）；
 - [x] `sudo nasphotosync system install-timers` 真实启用两个 timer（2026-12-16
   在正式 PyPI 的 pipx 安装环境中以 root 实测）：两个 timer 均为 `enabled` /
   `active`，`systemctl list-timers` 显示每日 03 点与每周一 04 点计划；真实

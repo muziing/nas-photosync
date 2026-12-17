@@ -3,7 +3,7 @@
 > 文档类型：发布操作手册
 > 状态：当前
 > 适用平台：Linux / Windows（发布机）
-> 最后更新：2026-12-16
+> 最后更新：2026-12-18
 > 读者：维护者、发布负责人
 >
 > 相关文档：
@@ -227,7 +227,9 @@ nasphotosync watch --timeout 1
    ```
 
 6. 在 Linux 桌面执行一次 `sudo nasphotosync system install-udev` +
-   插卡同步；在 Windows 执行一次 `watch`。
+   插卡同步；在无头 Linux 上执行 `sudo nasphotosync system install-udev
+   --automount --dry-run` 并在实机验证插卡自动只读挂载与自动卸载；在 Windows
+   执行一次 `watch`。
 
 ---
 

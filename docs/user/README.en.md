@@ -3,7 +3,7 @@
 > Document type: User documentation entry
 > Status: Current
 > Audience: Users syncing camera photos to a NAS with NAS PhotoSync
-> Last updated: 2026-12-16
+> Last updated: 2026-12-18
 
 ---
 
@@ -65,7 +65,7 @@ situation and open its install guide.
 | Linux computer, occasional use | Local `watch` mode | Run once, wait for a card, sync, then exit; no always-on service needed | [`install-linux-desktop.md`](install-linux-desktop.md) |
 | Daily **Windows 10/11** | Local `watch` mode | Manual run or a login task; stable and simple | [`install-windows.md`](install-windows.md) |
 | Card reader stays connected to a **NAS** with Docker (such as fnOS) | In-container `watch --loop` | The container watches the mounted card directory for new cards | [`install-nas-docker.md`](install-nas-docker.md) |
-| Always-on **headless Linux server / small PC** | udev + system-level mount | Automatically mounts and syncs without a desktop session | [`install-linux-headless.md`](install-linux-headless.md) |
+| Always-on **headless Linux server / small PC** | udev + `--automount` automount/unmount | Read-only mounts new cards and unmounts after sync without a desktop session | [`install-linux-headless.md`](install-linux-headless.md) |
 | Program runs on the NAS itself, or the share is already mounted as a folder and you **do not want SSH** | `backend: local` | Reads and writes local/mounted directories without remote login | [`configuration.md`](configuration.md) |
 | The NAS only exposes **WebDAV**, without SSH/SFTP | `backend: webdav` (optional extra) | Uploads and syncs the ledger over native HTTP/HTTPS WebDAV; no server-side hash, fsync, or remote shell | Section 4.3 of [`configuration.md`](configuration.md) |
 

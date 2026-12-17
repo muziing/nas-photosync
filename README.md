@@ -88,7 +88,7 @@ nasphotosync watch                   # 等待一张卡，同步一次后退出
 | 你的环境 | 使用方式 | 安装文档 |
 |---|---|---|
 | Linux 桌面，想插卡自动同步 | udev 自动触发（或手动 `watch`） | [Linux 桌面](https://github.com/muziing/nas-photosync/blob/master/docs/user/install-linux-desktop.md) |
-| Linux 无头服务器/小主机 | udev + 系统级挂载 | [Linux 无头](https://github.com/muziing/nas-photosync/blob/master/docs/user/install-linux-headless.md) |
+| Linux 无头服务器/小主机 | udev + `--automount` 自动挂载/卸载（或系统级挂载） | [Linux 无头](https://github.com/muziing/nas-photosync/blob/master/docs/user/install-linux-headless.md) |
 | Windows 10/11 桌面 | 手动 `watch` | [Windows](https://github.com/muziing/nas-photosync/blob/master/docs/user/install-windows.md) |
 | 读卡器长期插在 NAS 上（NAS 支持 Docker） | 容器内 `watch --loop` | [NAS Docker](https://github.com/muziing/nas-photosync/blob/master/docs/user/install-nas-docker.md) |
 | 程序直接跑在 NAS 上，或 NAS 目录已挂载到本机 | `backend: local`，无需 SSH | [配置参考](https://github.com/muziing/nas-photosync/blob/master/docs/user/configuration.md) |

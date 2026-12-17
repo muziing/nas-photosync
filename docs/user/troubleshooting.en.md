@@ -71,9 +71,10 @@ Check in order:
 
 6. **Has the system mounted the card?**
 
-   The udev service can only sync when the card is mounted. Desktop
-   environments need a logged-in user; the Ubuntu login screen does not
-   automount removable media.
+   With `install-udev --automount`, the service itself mounts candidate card
+   partitions read-only before sync. Without automount, the udev service can
+   only sync when the card is already mounted. Desktop environments need a
+   logged-in user; the Ubuntu login screen does not automount removable media.
 
 7. **Is the lock already held?**
 
@@ -146,7 +147,16 @@ systemctl status udisks2
 udisksctl mount -b /dev/sda1
 ```
 
-Headless Linux:
+Headless Linux (with `--automount` enabled):
+
+```bash
+ls -l /etc/systemd/system/nas-photosync-trigger@.service.d/50-automount.conf
+sudo journalctl -u 'nas-photosync-trigger@*' -n 100 --no-pager
+```
+
+Inspect the English `udev-mount` errors in the journal and confirm the file
+system is exfat/vfat/ntfs and the device is a USB/mmc removable candidate. For a
+manual mount (without automount), check:
 
 ```bash
 sudo mount -a
@@ -393,7 +403,9 @@ GPS is used in memory only and is never written to the ledger or the logs.
    ```
 
 3. check the `notify_started`, `notify_no_photos` and `notify_ejected` switches;
-4. ordinary USB drives and Ctrl+C never notify; this is expected;
+4. ordinary USB drives and Ctrl+C never notify; this is expected; headless
+   `--automount` cleans up mounts after the program exits and also sends no eject
+   notification;
 5. on Windows 11 without a registered AUMID, toasts fall back to balloons; this
    is known behavior;
 6. when using `hooks.commands` for headless push, check that the configured
@@ -621,6 +633,12 @@ sudo "$(command -v nasphotosync)" system uninstall-timers
 
   ```bash
   sudo "$(command -v nasphotosync)" system install-udev
+  ```
+
+  Headless servers that need automount/unmount should add `--automount`:
+
+  ```bash
+  sudo "$(command -v nasphotosync)" system install-udev --automount
   ```
 
 - When running directly as root without `SUDO_USER`, pass `--user YOUR_USER`;

@@ -3,7 +3,7 @@
 > 文档类型：使用指南
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-16
+> 最后更新：2026-12-18
 
 本文说明安装完成后的日常操作：第一次同步、重复插卡、快速跳过、日志、卸载
 和并发限制。命令参数见 [`commands.md`](commands.md)，配置字段见
@@ -207,7 +207,7 @@ nasphotosync status
 # 文件日志
 tail -f ~/.local/share/nas-photosync/logs/nasphotosync.log
 
-# udev 服务日志（Linux）
+# udev 服务日志（Linux；含自动挂载/卸载 helper 输出）
 sudo journalctl -u nas-photosync-trigger@* -f
 
 # 定时维护日志（Linux）
@@ -233,10 +233,20 @@ sudo journalctl -u nas-photosync-audit -n 100 --no-pager
 
 ## 6. 卸载 SD 卡
 
-默认 `source.eject: auto`：
+Linux 无头服务器如果安装时使用了 `system install-udev --automount`，挂载和
+卸载由 systemd 服务独占管理：
+
+- 同步前 helper 将候选分区只读挂载到 `/run/nas-photosync/mnt/<设备名>`；
+- 无论同步成功、无新照片、非相机卡还是失败，服务退出时都会自动卸载；
+- 这种服务侧卸载不经过程序的 `source.eject`，也不由程序发送“SD 卡已自动
+  卸载”通知；建议配置 `source.eject: "never"` 避免重复尝试；
+- 若希望同步后保留挂载，不要使用 `--automount`。
+
+不使用 automount 时由程序按 `source.eject` 卸载。默认 `auto`：
 
 - Linux 桌面：尝试 `udisksctl unmount`；
-- Linux 无头：可能没有 udisks2，卸载可能失败；
+- Linux 无头：卡由 fstab/systemd mount 或 udisks 挂载，若没有可用 udisks2 则
+  `auto` 可能失败，建议设为 `never` 或使用 `--automount`；
 - Windows：不执行卸载。
 
 如果要保留挂载：
@@ -252,8 +262,8 @@ source:
 nasphotosync watch --no-eject
 ```
 
-实际卸载后，如果 `notify_ejected` 为 `true`，会发送一条通知说明如何关闭该
-行为。
+由程序实际卸载后，如果 `notify_ejected` 为 `true`，会发送一条通知说明如何
+关闭该行为；automount 服务自动清理挂载时不会发送此通知。
 
 ---
 

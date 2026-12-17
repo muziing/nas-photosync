@@ -3,7 +3,7 @@
 > Document type: Platform installation guide
 > Status: Current
 > Platforms: Linux desktop (systemd, udisks2)
-> Last updated: 2026-12-16
+> Last updated: 2026-12-18
 
 This page covers the two ways to run NAS PhotoSync on a Linux desktop:
 
@@ -251,9 +251,9 @@ udevadm info --query=property --name=/dev/mmcblk0p1
 
 ### 5.3 Prerequisites for udev triggering
 
-The udev service can only sync when the SD card is **already mounted by the
-system**. Desktop environments usually mount removable media automatically
-through udisks2, with two important limitations:
+Without `--automount`, the udev service can only sync when the SD card is
+**already mounted by the system**. Desktop environments usually mount removable
+media automatically through udisks2, with two important limitations:
 
 - **The user must be logged in**: the Ubuntu login screen does not automount
   removable media. If a card is inserted while logged out, the service waits
@@ -261,9 +261,13 @@ through udisks2, with two important limitations:
 - **The card must have a supported file system**: NAS PhotoSync supports exFAT,
   vfat/FAT and NTFS.
 
-If you need syncing without a logged-in session, use the headless Linux setup
-with a system-level mount through `/etc/fstab` or a systemd mount unit:
-[`install-linux-headless.md`](install-linux-headless.md).
+If you need syncing without a logged-in session, use the headless Linux setup,
+for example `sudo nasphotosync system install-udev --automount` for read-only
+automount/unmount, or a system-level mount through `/etc/fstab` or a systemd
+mount unit; see [`install-linux-headless.md`](install-linux-headless.en.md).
+On desktops udisks2 mounts cards automatically, so `--automount` is usually
+unnecessary; if enabled, the service mounts read-only and unmounts when it
+exits, so desktop eject/notification behavior differs from the default.
 
 ### 5.4 What the udev rule matches
 
@@ -276,7 +280,8 @@ The current rule is deliberately broad and matches:
 
 Ordinary USB drives also start the service, but the strict detection inside the
 program rejects them: it exits silently, plays no chime and never contacts the
-NAS.
+NAS. With `--automount`, the helper briefly mounts ordinary USB drives read-only
+and unmounts them when the service exits after rejection.
 
 ---
 
@@ -300,6 +305,12 @@ source:
 ```
 
 Or add `--no-eject` for a single run.
+
+If the desktop machine also installed the `--automount` drop-in, mounts owned by
+the helper are read-only and unmounted by the systemd service when it exits;
+`source.eject` no longer controls those mounts and the program's eject
+notification is not sent. Headless `--automount` setups should set
+`source.eject: never`.
 
 ---
 

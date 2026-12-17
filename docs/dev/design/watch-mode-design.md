@@ -4,7 +4,7 @@
 > 状态：当前 `watch` 设计；相机卡识别细节以
 > [`card-detection-design.md`](card-detection-design.md) 为准。
 > Windows 已于 2026-12-11 完成当前版本实机回归（见 14.2.1）。
-> 最后更新：2026-12-16
+> 最后更新：2026-12-18
 > 适用平台：普通 Linux 桌面、Windows 10/11
 >
 > 本文只描述 `watch` 的生命周期、CLI、锁、卸载和平台差异。DCF/EXIF 识别
@@ -508,6 +508,13 @@ Windows 细节：
 - 卸载失败不影响同步结果，只记录 warning；
 - Windows 返回“不支持”，不抛异常，不自动弹出 SD 卡；
 - 原 udev 模式仍可使用 `always` 获得 `sudo umount` 回退能力。
+
+> 无头 Linux 可选的 `system install-udev --automount` 不由 `source.eject` 控制：
+> helper 在服务 `ExecStartPre` 中只读挂载到 `/run/nas-photosync/mnt/<device>`，
+> 在 `ExecStopPost` 中卸载（无论同步结果、非相机卡或失败），发生在程序退出
+> 之后，因此不会经过 `_maybe_eject_card()` 或触发 `notify_ejected`。automount
+> 模式建议仍将 `source.eject` 设为 `never` 以避免程序重复尝试。详见
+> [`card-detection-design.md`](card-detection-design.md) 第 6.7 节。
 
 ## 12. SSH 安全策略与 Windows 前置条件
 

@@ -3,7 +3,7 @@
 > Document type: Usage guide
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-16
+> Last updated: 2026-12-18
 
 This page covers everyday operation after installation: the first sync, repeated
 card inserts, fast skip, logs, ejecting and concurrency limits. Options are
@@ -235,7 +235,7 @@ nasphotosync status
 # File log
 tail -f ~/.local/share/nas-photosync/logs/nasphotosync.log
 
-# udev service log (Linux)
+# udev service log (Linux; includes automount/unmount helper output)
 sudo journalctl -u nas-photosync-trigger@* -f
 
 # Scheduled maintenance logs (Linux)
@@ -261,10 +261,24 @@ decision; that decision is based on the `processed` state in the ledger.
 
 ## 6. Ejecting the SD card
 
-With the default `source.eject: auto`:
+If a headless Linux server was set up with `system install-udev --automount`,
+the systemd service lifecycle exclusively owns mounting and unmounting:
+
+- before sync, the helper mounts candidate partitions read-only at
+  `/run/nas-photosync/mnt/<device>`;
+- when the service exits, it unmounts them whether the sync succeeded, found no
+  new photos, saw a non-camera card, or failed;
+- this service-side unmount does not go through `source.eject` and does not send
+  the program's "SD card ejected" notification; set `source.eject: "never"` to
+  avoid a redundant attempt;
+- if you want the card to stay mounted after sync, do not use `--automount`.
+
+Without automount, the program ejects according to `source.eject` (default
+`auto`):
 
 - Linux desktop: tries `udisksctl unmount`;
-- headless Linux: udisks2 may be missing, so ejecting may fail;
+- headless Linux: the card is mounted by fstab/systemd mount or udisks; without
+  usable udisks2, `auto` may fail, so prefer `never` or use `--automount`;
 - Windows: never ejects.
 
 To keep the card mounted:
@@ -280,8 +294,9 @@ Or for a single run:
 nasphotosync watch --no-eject
 ```
 
-After an actual eject, if `notify_ejected` is `true`, a notification explains how
-to turn this behavior off.
+After the program actually ejects the card, if `notify_ejected` is `true`, a
+notification explains how to turn this behavior off. Automount service cleanup
+does not send this notification.
 
 ---
 

@@ -3,7 +3,7 @@
 > 文档类型：开发文档入口
 > 状态：当前
 > 读者：维护者、贡献者、需要修改或调试 NAS PhotoSync 的开发者
-> 最后更新：2026-12-16
+> 最后更新：2026-12-18
 
 > **读者提示**：本目录面向需要研究内部原理、修改代码或参与维护的开发者。
 > 只想安装和使用 NAS PhotoSync，请先阅读 [用户指南](../user/README.md)。
@@ -42,7 +42,7 @@
 | [`design/ledger-design.md`](design/ledger-design.md) | 账本、缓存、删除/恢复、对账/审计、多机扩展 |
 | [`design/fast-skip-design.md`](design/fast-skip-design.md) | L0/L1 分类、滚动校验、漏传边界 |
 | [`design/verify-card-design.md`](design/verify-card-design.md) | `verify-card` 只读备份核验、判定模型、输出与验收 |
-| [`design/card-detection-design.md`](design/card-detection-design.md) | DCF/EXIF/容器头识别、udev、卷枚举、`inspect`、验收记录 |
+| [`design/card-detection-design.md`](design/card-detection-design.md) | DCF/EXIF/容器头识别、udev、`--automount` 自动挂载/卸载、卷枚举、`inspect`、验收记录 |
 | [`design/watch-mode-design.md`](design/watch-mode-design.md) | 单次/常驻循环、锁、卸载、平台差异、Windows 验收 |
 | [`design/audio-notification-design.md`](design/audio-notification-design.md) | 音频、桌面通知、蜂鸣器回退、配置模型 |
 | [`design/upload-safety-design.md`](design/upload-safety-design.md) | 本地落盘、不覆盖改名、上传后校验、超时、临时文件与中断恢复 |
@@ -69,7 +69,7 @@
 | 账本的用户语义与恢复操作 | [`../user/ledger-and-recovery.md`](../user/ledger-and-recovery.md) |
 | 账本事件、状态、审计内部语义 | [`design/ledger-design.md`](design/ledger-design.md) |
 | 快速跳过算法与边界 | [`design/fast-skip-design.md`](design/fast-skip-design.md) |
-| 相机卡识别规则、udev、卷枚举 | [`design/card-detection-design.md`](design/card-detection-design.md) |
+| 相机卡识别规则、udev、自动挂载/卸载、卷枚举 | [`design/card-detection-design.md`](design/card-detection-design.md) |
 | `watch` 生命周期、锁、卸载、平台差异 | [`design/watch-mode-design.md`](design/watch-mode-design.md) |
 | 声音/通知后端选择与文案 | [`design/audio-notification-design.md`](design/audio-notification-design.md) |
 | 本地落盘、不覆盖、上传后校验、超时与中断恢复 | [`design/upload-safety-design.md`](design/upload-safety-design.md) |
@@ -107,7 +107,7 @@
 | 改变上传安全/缓存/journal 语义 | [`design/upload-safety-design.md`](design/upload-safety-design.md)、[`design/fast-skip-design.md`](design/fast-skip-design.md)、[`development.md`](development.md) |
 | 改变 `verify-card` 判定或输出 | [`design/verify-card-design.md`](design/verify-card-design.md)、[`../user/commands.md`](../user/commands.md)、[`../user/ledger-and-recovery.md`](../user/ledger-and-recovery.md) |
 | 改变 Python 版本下限、包元数据或产物内容 | [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md)、[`release.md`](release.md)、`pyproject.toml`、`README*` |
-| 改变系统集成（udev/systemd）安装方式 | [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md)、`../user/install-linux-*.md` |
+| 改变系统集成（udev/systemd）安装方式或自动挂载/卸载 | [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md)、[`design/card-detection-design.md`](design/card-detection-design.md)、`../user/install-linux-*.md`、`../user/commands.md` |
 | 改变项目定位、范围或非目标 | [`design/project-positioning.md`](design/project-positioning.md)、[`roadmap.md`](roadmap.md) |
 | 改变平台支持或挂载策略 | [`design/platform-support.md`](design/platform-support.md)、对应 `../user/install-*.md` |
 | 改变容器镜像、挂载、权限或分发方式 | [`design/docker-deployment-design.md`](design/docker-deployment-design.md)、`../user/install-nas-docker.md`、重新执行 [`test-plans/nas-docker-test-plan.md`](test-plans/nas-docker-test-plan.md) |
