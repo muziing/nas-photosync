@@ -5,8 +5,6 @@
 > Audience: Users syncing camera photos to a NAS with NAS PhotoSync
 > Last updated: 2026-12-16
 
-[简体中文](../README.md) | **English**
-
 ---
 
 ## What is NAS PhotoSync?
@@ -190,8 +188,10 @@ From the user's perspective there are only four steps:
 
 Internally, each photo is read from the card completely once; the local cache is
 only an index and acceleration layer. The NAS ledger is the source of truth for
-what has been processed. See [`../../dev/README.md`](../../dev/README.md) for
-implementation details.
+what has been processed.
+
+> **Want to understand the internals?** Implementation and design documents are
+> written for developers; see [`../dev/README.md`](../dev/README.md).
 
 ---
 
@@ -260,8 +260,9 @@ imply future support:
 
 ## Language and documentation
 
-- Chinese is the source of truth; English mirrors live under `docs/user/en/`,
-  matching Chinese files one-to-one (switch language at [简体中文](../README.md));
+- Chinese is the source of truth; English mirrors live next to the Chinese
+  files in `docs/user/` with an `.en.md` suffix, matching Chinese files
+  one-to-one (the documentation site provides a language switcher);
 - CLI help, status output, desktop notifications, and install scripts support
   English and Simplified Chinese, selectable with `language` or `--lang`;
 - program logs are always in English for cross-language troubleshooting.

@@ -114,7 +114,7 @@ nasphotosync watch                   # 等待一张卡，同步一次后退出
 
 ## 文档导航
 
-中文是事实来源；用户文档的英文镜像在 `docs/user/en/`，本页英文版为
+中文是事实来源；用户文档的英文镜像与中文同目录、以 `.en.md` 结尾，本页英文版为
 [README.en.md](https://github.com/muziing/nas-photosync/blob/master/README.en.md)。
 
 ### 📖 用户文档

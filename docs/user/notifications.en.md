@@ -5,8 +5,6 @@
 > Platforms: Linux / Windows
 > Last updated: 2026-12-15
 
-[简体中文](../notifications.md) | **English**
-
 NAS PhotoSync reports sync results through sound and desktop notifications. Both
 are auxiliary feedback: even when the audio service or notification daemon is
 unavailable, the sync still completes normally and only the degradation reason is
@@ -170,7 +168,7 @@ Hooks are independent of sound and desktop notifications; turning desktop
 notifications off does not disable hooks.
 
 See section 9.3 of [`configuration.md`](configuration.md) and
-[`../../dev/design/command-hooks-design.md`](../../dev/design/command-hooks-design.md)
+[`../dev/design/command-hooks-design.md`](../dev/design/command-hooks-design.md)
 for full configuration and the JSON contract.
 
 ### 3.1 Events and payload

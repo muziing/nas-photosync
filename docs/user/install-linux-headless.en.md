@@ -5,8 +5,6 @@
 > Platforms: Headless Linux server / NAS host (no desktop session)
 > Last updated: 2026-12-16
 
-[简体中文](../install-linux-headless.md) | **English**
-
 This page is for Linux machines without a desktop environment, such as a NAS, a
 home server or a small remote box. These systems have no udisks2 automounting and
 no desktop session, which creates key differences from the desktop setup:

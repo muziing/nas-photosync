@@ -5,8 +5,6 @@
 > 适用平台：支持 Docker 的 NAS（fnOS / Synology / QNAP 等）
 > 最后更新：2026-12-16
 
-**简体中文** | [English](en/install-nas-docker.md)
-
 本页说明如何把 USB 读卡器插在 NAS 上，并让 NAS PhotoSync 在容器中直接
 读取卡、写入 NAS 本地照片目录与账本目录。该场景使用 `backend: local`，
 不需要 SSH。

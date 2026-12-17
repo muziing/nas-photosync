@@ -5,8 +5,6 @@
 > Platforms: Linux / Windows
 > Last updated: 2026-12-16
 
-[简体中文](../configuration.md) | **English**
-
 This page is the authoritative reference for the **v2** configuration. v2 is
 grouped by `source`, `destination`, `transfer`, `state`, `cache`, `feedback`,
 and `hooks`. Legacy files are migrated in memory; persist the migration with
@@ -539,7 +537,7 @@ Events:
 - See [`notifications.md`](notifications.md) for the headless push example
   (ntfy);
 - See
-  [`../../dev/design/command-hooks-design.md`](../../dev/design/command-hooks-design.md)
+  [`../dev/design/command-hooks-design.md`](../dev/design/command-hooks-design.md)
   for the complete payload and contract.
 
 ### 9.4 Language and time zone

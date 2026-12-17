@@ -5,8 +5,6 @@
 > Platforms: Linux / Windows
 > Last updated: 2026-12-16
 
-[简体中文](../commands.md) | **English**
-
 The command entry point is `nasphotosync`. After installing from PyPI you can run
 it directly; in a source checkout use `uv run nasphotosync ...` or activate the
 virtual environment first.

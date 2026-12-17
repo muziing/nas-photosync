@@ -5,8 +5,6 @@
 > 读者：使用 NAS PhotoSync 同步相机照片的用户
 > 最后更新：2026-12-16
 
-**简体中文** | [English](en/README.md)
-
 ---
 
 ## NAS PhotoSync 是什么？
@@ -167,8 +165,10 @@ sudo "$(command -v nasphotosync)" system uninstall-timers
 4. 播放提示音、发送桌面通知，并按配置决定是否卸载 SD 卡。
 
 从软件角度，照片内容只从卡上完整读取一次；本地缓存只是加速和索引，真正决定
-“哪些内容处理过”的是 NAS 上的账本。详细内部实现见
-[`../dev/README.md`](../dev/README.md)。
+“哪些内容处理过”的是 NAS 上的账本。
+
+> **想了解内部原理？** 详细实现与设计文档面向开发者，见
+> [`../dev/README.md`](../dev/README.md)。
 
 ---
 
@@ -228,7 +228,7 @@ sudo "$(command -v nasphotosync)" system uninstall-timers
 
 ## 语言与文档说明
 
-- 中文是事实来源，英文镜像位于 [`en/README.md`](en/README.md)，文件名与中文逐篇对应；
+- 中文是事实来源，英文镜像与中文同目录、以 `.en.md` 结尾（如 `README.en.md`），文件名与中文逐篇对应；文档站点会自动提供语言切换；
 - CLI 帮助、配置状态、桌面通知和安装脚本支持简体中文/英文，可通过 `language`
   配置或 `--lang` 切换；
 - 程序日志固定使用英文，便于跨语言排障和检索。

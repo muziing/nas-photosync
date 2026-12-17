@@ -4,7 +4,7 @@
 > 状态：已实现
 > 最后更新：2026-12-16
 > 相关文档：
-> [`docs/README.md`](../../README.md)（文档索引）、
+> [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)（文档索引）、
 > [`development.md`](../development.md)（开发手册）、
 > [`ledger-design.md`](ledger-design.md)（账本与恢复语义）、
 > [`fast-skip-design.md`](fast-skip-design.md)（源卡滚动校验）

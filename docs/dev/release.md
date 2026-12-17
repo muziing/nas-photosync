@@ -90,7 +90,7 @@ gh --version          # 可选，用于查看 workflow 运行
 ## 2. 版本与变更准备
 
 1. 确认 `CHANGELOG.md` 的 `Unreleased` 已整理，写清用户可见变化；
-2. 确认 `docs/user/` 与 `docs/user/en/` 已同步；
+2. 确认 `docs/user/` 中文文档与同目录 `.en.md` 英文镜像已同步；
 3. 更新版本号：
 
    ```bash

@@ -5,7 +5,7 @@
 > 最后更新：2026-12-15
 > 相关文档：
 > [`docs/user/README.md`](../../user/README.md)（用户文档入口）、
-> [`docs/README.md`](../../README.md)（文档索引）、
+> [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)（文档索引）、
 > [`development.md`](../development.md)（开发手册）、
 > [`ledger-design.md`](ledger-design.md)
 

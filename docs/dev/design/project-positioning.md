@@ -6,7 +6,7 @@
 > 读者：维护者、贡献者、评估是否使用本项目的用户
 >
 > 相关文档：
-> [`../../README.md`](../../README.md)（文档总索引）、
+> [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)（文档总索引）、
 > [`../roadmap.md`](../roadmap.md)（路线图与优先级）、
 > [`platform-support.md`](platform-support.md)（平台支持矩阵）、
 > [`media-support.md`](media-support.md)（照片、HEIF、视频范围）、

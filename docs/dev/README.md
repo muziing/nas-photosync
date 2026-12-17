@@ -5,6 +5,9 @@
 > 读者：维护者、贡献者、需要修改或调试 NAS PhotoSync 的开发者
 > 最后更新：2026-12-16
 
+> **读者提示**：本目录面向需要研究内部原理、修改代码或参与维护的开发者。
+> 只想安装和使用 NAS PhotoSync，请先阅读 [用户指南](../user/README.md)。
+
 本目录面向要修改 NAS PhotoSync 代码的人，回答「怎么开发、代码在哪、改哪里、
 怎么验证」。用户安装、配置和使用说明在 [`../user/README.md`](../user/README.md)。
 
@@ -108,7 +111,7 @@
 | 改变项目定位、范围或非目标 | [`design/project-positioning.md`](design/project-positioning.md)、[`roadmap.md`](roadmap.md) |
 | 改变平台支持或挂载策略 | [`design/platform-support.md`](design/platform-support.md)、对应 `../user/install-*.md` |
 | 改变容器镜像、挂载、权限或分发方式 | [`design/docker-deployment-design.md`](design/docker-deployment-design.md)、`../user/install-nas-docker.md`、重新执行 [`test-plans/nas-docker-test-plan.md`](test-plans/nas-docker-test-plan.md) |
-| 改变原生 WebDAV 后端能力或行为 | [`design/webdav-backend-design.md`](design/webdav-backend-design.md)、[`design/backend-architecture.md`](design/backend-architecture.md)、`../user/configuration.md`、`../user/en/configuration.md` |
+| 改变原生 WebDAV 后端能力或行为 | [`design/webdav-backend-design.md`](design/webdav-backend-design.md)、[`design/backend-architecture.md`](design/backend-architecture.md)、`../user/configuration.md`、`../user/configuration.en.md` |
 | 改变支持的照片/HEIF/视频格式 | [`design/media-support.md`](design/media-support.md)、`../user/supported-cards.md` |
 | 改变相册集成策略 | [`design/library-integration.md`](design/library-integration.md) |
 | 改变外部命令钩子 | [`design/command-hooks-design.md`](design/command-hooks-design.md)、`../user/configuration.md` |
@@ -136,8 +139,8 @@
 
 - 用户文档不解释内部算法和数据模型；需要时链接到 `design/`；
 - 开发文档不复制完整的用户配置表和命令清单；需要时链接到 `../user/`；
-- 用户文档的英文镜像放在 `../user/en/` 同名文件，中文先行、英文同步；
-  本目录开发文档只保留中文，语言规则见 [`../README.md`](../README.md) 第 9 节；
+- 用户文档的英文镜像放在 `../user/` 同目录、以 `.en.md` 结尾，中文先行、英文同步；
+  本目录开发文档只保留中文，语言规则见 [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md) 第 9 节；
 - 使用相对链接，不写死仓库绝对路径；
 - 历史迁移、实施记录和评审结论必须在所在章节或文档头部明确标记为历史，
   不再作为当前实现依据；本地过程文档放 `docs/dev/archive/`（已被 `.gitignore`
@@ -146,6 +149,7 @@
 
   ```bash
   uv run pytest tests/test_docs_links.py -q --no-cov
+  uv run mkdocs build --strict
   ```
 
 - 模块/类/函数 docstring 由 `devtools/check-docstrings.py` 检查，pre-commit

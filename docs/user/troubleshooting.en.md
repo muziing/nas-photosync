@@ -5,8 +5,6 @@
 > Platforms: Linux / Windows
 > Last updated: 2026-12-16
 
-[简体中文](../troubleshooting.md) | **English**
-
 This page is organized by symptom. Run the quick diagnostics below first, then
 jump to the matching section.
 
@@ -552,7 +550,7 @@ The full symptom table for container issues (card not visible, full hashing,
 permission denied, log growth, broken hot-plug) is in
 [`install-nas-docker.md`](install-nas-docker.md) section 8. The image layout,
 permission model, and distribution are described in
-[`../../dev/design/docker-deployment-design.md`](../../dev/design/docker-deployment-design.md).
+[`../dev/design/docker-deployment-design.md`](../dev/design/docker-deployment-design.md).
 
 ---
 

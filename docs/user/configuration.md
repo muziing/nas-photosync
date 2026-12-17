@@ -5,8 +5,6 @@
 > 适用平台：Linux / Windows
 > 最后更新：2026-12-16
 
-**简体中文** | [English](en/configuration.md)
-
 本页是 NAS PhotoSync **v2** 配置文件的权威说明。v2 按 `source` /
 `destination` / `transfer` / `state` / `cache` / `feedback` / `hooks` 分组；
 旧版配置会在内存中迁移，并建议执行 `nasphotosync config migrate --write` 写回。

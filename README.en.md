@@ -4,8 +4,8 @@
 [![PyPI](https://img.shields.io/pypi/v/nas-photosync?logo=pypi&logoColor=white)](https://pypi.org/project/nas-photosync/)
 [![Python](https://img.shields.io/pypi/pyversions/nas-photosync?logo=python&logoColor=white)](https://pypi.org/project/nas-photosync/)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg?logo=gnu&logoColor=white)](https://github.com/muziing/nas-photosync/blob/master/LICENSE)
-[![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20Windows-2F6FEB?logo=linux&logoColor=white)](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/supported-cards.md)
-[![Docs](https://img.shields.io/badge/Docs-%E4%B8%AD%E6%96%87%20%7C%20English-0A7EA4?logo=readthedocs&logoColor=white)](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/README.md)
+[![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20Windows-2F6FEB?logo=linux&logoColor=white)](https://github.com/muziing/nas-photosync/blob/master/docs/user/supported-cards.en.md)
+[![Docs](https://img.shields.io/badge/Docs-%E4%B8%AD%E6%96%87%20%7C%20English-0A7EA4?logo=readthedocs&logoColor=white)](https://github.com/muziing/nas-photosync/blob/master/docs/user/README.en.md)
 
 [简体中文](https://github.com/muziing/nas-photosync/blob/master/README.md) | **English**
 
@@ -96,7 +96,7 @@ directories; before the first sync you can preview read-only with
 
 For step-by-step install commands, follow the install guide for your scenario
 in the table below; all configuration fields are in the
-[configuration reference](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/configuration.md).
+[configuration reference](https://github.com/muziing/nas-photosync/blob/master/docs/user/configuration.en.md).
 
 ---
 
@@ -106,15 +106,15 @@ Find the row closest to your situation and open its install guide:
 
 | Your environment | How it runs | Install guide |
 |---|---|---|
-| Linux desktop, sync automatically on insert | udev auto-trigger (or manual `watch`) | [Linux desktop](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/install-linux-desktop.md) |
-| Headless Linux server / mini PC | udev + system-level mount | [Headless Linux](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/install-linux-headless.md) |
-| Windows 10/11 desktop | Manual `watch` | [Windows](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/install-windows.md) |
-| Reader plugged into the NAS permanently (NAS supports Docker) | In-container `watch --loop` | [NAS Docker](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/install-nas-docker.md) |
-| Running directly on the NAS, or the NAS folder is already mounted locally | `backend: local`, no SSH needed | [Configuration](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/configuration.md) |
-| NAS only exposes WebDAV, no SSH | `backend: webdav` (optional extra) | [Configuration §4.3](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/configuration.md) |
+| Linux desktop, sync automatically on insert | udev auto-trigger (or manual `watch`) | [Linux desktop](https://github.com/muziing/nas-photosync/blob/master/docs/user/install-linux-desktop.en.md) |
+| Headless Linux server / mini PC | udev + system-level mount | [Headless Linux](https://github.com/muziing/nas-photosync/blob/master/docs/user/install-linux-headless.en.md) |
+| Windows 10/11 desktop | Manual `watch` | [Windows](https://github.com/muziing/nas-photosync/blob/master/docs/user/install-windows.en.md) |
+| Reader plugged into the NAS permanently (NAS supports Docker) | In-container `watch --loop` | [NAS Docker](https://github.com/muziing/nas-photosync/blob/master/docs/user/install-nas-docker.en.md) |
+| Running directly on the NAS, or the NAS folder is already mounted locally | `backend: local`, no SSH needed | [Configuration](https://github.com/muziing/nas-photosync/blob/master/docs/user/configuration.en.md) |
+| NAS only exposes WebDAV, no SSH | `backend: webdav` (optional extra) | [Configuration §4.3](https://github.com/muziing/nas-photosync/blob/master/docs/user/configuration.en.md) |
 
 For SSH/SFTP, first prepare the NAS account, directories, and SSH keys:
-[NAS preparation](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/install-nas.md).
+[NAS preparation](https://github.com/muziing/nas-photosync/blob/master/docs/user/install-nas.en.md).
 
 ---
 
@@ -135,23 +135,23 @@ Real-hardware acceptance records and future directions are in the
 
 ## Documentation
 
-Chinese is the source of truth; English mirrors of the user docs live in
-`docs/user/en/`, and the Chinese source of this page is
+Chinese is the source of truth; English mirrors of the user docs live next to
+the Chinese files with an `.en.md` suffix, and the Chinese source of this page is
 [README.md](https://github.com/muziing/nas-photosync/blob/master/README.md).
 
 ### 📖 User documentation
 
 | I want to... | Read |
 |---|---|
-| Get started and pick an install path for my setup | [User entry point](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/README.md) |
-| Prepare the NAS, SSH keys, and directories | [NAS preparation](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/install-nas.md) |
-| Look up configuration fields and defaults | [Configuration reference](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/configuration.md) |
-| Look up commands, options, and exit codes | [Command reference](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/commands.md) |
-| Understand daily sync, logs, and ejecting | [Daily use](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/daily-use.md) |
-| Understand the ledger, recovery, `verify-card`, and scheduled maintenance | [Ledger and recovery](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/ledger-and-recovery.md) |
-| Configure sound, notifications, or headless push | [Sound and notifications](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/notifications.md) |
-| Check whether a card or USB drive will be recognized | [Card detection](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/supported-cards.md) |
-| Troubleshoot a problem | [Troubleshooting](https://github.com/muziing/nas-photosync/blob/master/docs/user/en/troubleshooting.md) |
+| Get started and pick an install path for my setup | [User entry point](https://github.com/muziing/nas-photosync/blob/master/docs/user/README.en.md) |
+| Prepare the NAS, SSH keys, and directories | [NAS preparation](https://github.com/muziing/nas-photosync/blob/master/docs/user/install-nas.en.md) |
+| Look up configuration fields and defaults | [Configuration reference](https://github.com/muziing/nas-photosync/blob/master/docs/user/configuration.en.md) |
+| Look up commands, options, and exit codes | [Command reference](https://github.com/muziing/nas-photosync/blob/master/docs/user/commands.en.md) |
+| Understand daily sync, logs, and ejecting | [Daily use](https://github.com/muziing/nas-photosync/blob/master/docs/user/daily-use.en.md) |
+| Understand the ledger, recovery, `verify-card`, and scheduled maintenance | [Ledger and recovery](https://github.com/muziing/nas-photosync/blob/master/docs/user/ledger-and-recovery.en.md) |
+| Configure sound, notifications, or headless push | [Sound and notifications](https://github.com/muziing/nas-photosync/blob/master/docs/user/notifications.en.md) |
+| Check whether a card or USB drive will be recognized | [Card detection](https://github.com/muziing/nas-photosync/blob/master/docs/user/supported-cards.en.md) |
+| Troubleshoot a problem | [Troubleshooting](https://github.com/muziing/nas-photosync/blob/master/docs/user/troubleshooting.en.md) |
 
 ### 🛠️ Developer documentation (Chinese only)
 

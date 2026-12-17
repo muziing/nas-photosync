@@ -5,8 +5,6 @@
 > 适用平台：Linux / Windows
 > 最后更新：2026-12-15
 
-**简体中文** | [English](en/supported-cards.md)
-
 NAS PhotoSync 不依赖读卡器型号，而是根据卡内内容判断是否为相机卡。本页说明
 识别规则、会接受和会拒绝的设备，以及如何用 `inspect` 排查。
 

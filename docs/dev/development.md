@@ -8,7 +8,7 @@
 >
 > 相关文档：
 > [`docs/user/README.md`](../user/README.md)（用户文档）、
-> [`docs/README.md`](../README.md)（文档索引）、
+> [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)（文档索引）、
 > [`architecture.md`](architecture.md)（架构分册）、
 > [`design/ledger-design.md`](design/ledger-design.md)、
 > [`design/fast-skip-design.md`](design/fast-skip-design.md)、
@@ -84,6 +84,10 @@ uv run pytest --testmon
 
 # 只检查文档相对链接（不参与覆盖率统计）
 uv run pytest tests/test_docs_links.py -q --no-cov
+
+# 文档站点本地预览 / 严格构建
+uv run mkdocs serve
+uv run mkdocs build --strict
 
 # 检查模块/类/函数 docstring 覆盖率
 uv run python devtools/check-docstrings.py
@@ -658,8 +662,8 @@ tests/
 ### 9.4 脚本与实机验收
 
 脚本分为面向用户的 `scripts/` 与项目根目录仅开发使用的 `devtools/`；
-清单和分发约定见 [`scripts/README.md`](../../scripts/README.md) 与
-[`devtools/README.md`](../../devtools/README.md)。`devtools/` 不随 sdist
+清单和分发约定见 [`scripts/README.md`](https://github.com/muziing/nas-photosync/blob/master/scripts/README.md) 与
+[`devtools/README.md`](https://github.com/muziing/nas-photosync/blob/master/devtools/README.md)。`devtools/` 不随 sdist
 分发；原先依赖生产 NAS 配置、已与 v2 配置/输出不匹配的
 `scripts/e2e-test.sh` 已移除，端到端流程由
 `tests/integration/test_watch_flow.py` 使用模拟卡和本地目标覆盖。
@@ -775,7 +779,7 @@ uvx twine check dist/*
 
 ### 10.3 发布
 
-PyPI 发布由 [`.github/workflows/release.yml`](../../.github/workflows/release.yml)
+PyPI 发布由 [`.github/workflows/release.yml`](https://github.com/muziing/nas-photosync/blob/master/.github/workflows/release.yml)
 执行：
 
 - 推送 `v*` tag → 构建、校验、发布到 PyPI；
@@ -836,7 +840,7 @@ docker run --rm --user 1000:1001 --group-add 1000 \
 约定：
 
 - 本地补丁镜像使用 `-local` 等后缀，不覆盖发布 tag；
-- 发布镜像由 [`.github/workflows/docker.yml`](../../.github/workflows/docker.yml)
+- 发布镜像由 [`.github/workflows/docker.yml`](https://github.com/muziing/nas-photosync/blob/master/.github/workflows/docker.yml)
   在推送 `v*` 标签时构建并推送到 GHCR（当前仅 `linux/amd64`）；
 - 构建需要网络（基础镜像 + PyPI），运行期不联网；
 - 修改 Dockerfile、compose 或容器权限模型后，必须重跑
@@ -874,9 +878,9 @@ docker run --rm --user 1000:1001 --group-add 1000 \
 ### 11.3 文档
 
 - 用户可见行为变化：更新 `docs/user/` 下对应文档（安装、命令、日常使用等）。
-- 用户文档保持中英双语：中文是事实来源，英文镜像放 `docs/user/en/` 同名文件；
+- 用户文档保持中英双语：中文是事实来源，英文镜像放 `docs/user/` 同目录、以 `.en.md` 结尾；
   开发文档、设计文档和测试计划只保留中文。规则见
-  [`../README.md`](../README.md) 第 9 节。
+  [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md) 第 9 节。
 - 开发流程、模块职责、扩展方式变化：更新本文；包结构与依赖方向变化更新
   `architecture.md`；当前进度/待办变化更新 `roadmap.md`。
 - 数据格式、算法、恢复语义变化：更新对应设计文档；验收结论变化更新设计文档的
@@ -887,7 +891,8 @@ docker run --rm --user 1000:1001 --group-add 1000 \
   提交跟踪。
 - 修改文档后运行 `uv run pytest tests/test_docs_links.py -q --no-cov`，确保相对
   链接有效且中英文档配对完整；涉及架构约束时同时运行
-  `tests/test_architecture.py`。
+  `tests/test_architecture.py`；修改导航、站点结构或文档后运行
+  `uv run mkdocs build --strict`，确保站点构建无告警。
 
 ### 11.4 分支与 Pull Request
 
@@ -949,7 +954,7 @@ docker run --rm --user 1000:1001 --group-add 1000 \
 ## 13. 参考文档
 
 - [`docs/user/README.md`](../user/README.md)：用户安装、配置、使用、FAQ。
-- [`docs/README.md`](../README.md)：文档索引与单一事实来源。
+- [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)：文档索引与单一事实来源。
 - [`roadmap.md`](roadmap.md)：路线图、优先级、非目标。
 - [`design/project-positioning.md`](design/project-positioning.md)：定位、目标用户、边界。
 - [`design/platform-support.md`](design/platform-support.md)：平台矩阵、macOS 策略、挂载。
