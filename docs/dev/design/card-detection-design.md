@@ -9,7 +9,7 @@
 > 适用平台：Linux（udev 自动触发 + `watch`）、Windows（仅 `watch`）
 > 相关文档：
 > [`docs/user/README.md`](../../user/README.md)（用户文档入口）、
-> [`docs/README.md`](../../README.md)（文档索引）、
+> [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)（文档索引）、
 > [`development.md`](../development.md)（开发手册）、
 > [`watch-mode-design.md`](watch-mode-design.md)、
 > [`fast-skip-design.md`](fast-skip-design.md)、

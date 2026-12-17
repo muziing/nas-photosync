@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+
+{#
+  当英文站点缺少对应翻译页面时，mkdocs-static-i18n 会回退到中文源文件。
+  此时在页面顶部显示提示，避免英文读者误以为页面内容就是英文。
+#}
+{% block announce %}
+  {% if i18n_file_locale is defined and i18n_page_locale is defined and i18n_file_locale != i18n_page_locale %}
+    <span>This page has not been translated into English yet. Showing the Chinese original.</span>
+  {% endif %}
+{% endblock %}

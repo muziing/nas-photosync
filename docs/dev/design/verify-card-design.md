@@ -1150,7 +1150,7 @@ uv run pre-commit run --all-files
 | [`../../user/ledger-and-recovery.md`](../../user/ledger-and-recovery.md) + `en/ledger-and-recovery.md` | 说明 `missing/ignored/forgotten` 对核验结论的影响 |
 | [`../../user/troubleshooting.md`](../../user/troubleshooting.md) + `en/troubleshooting.md` | 增加“verify-card 报 not safe/incomplete 怎么办” |
 | [`../roadmap.md`](../roadmap.md) | 状态已同步为“已实现并实机验收” |
-| [`../../README.md`](../../README.md) / `README.en.md` | 如作为卖点，加入“格式化前只读确认” |
+| [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md) / `README.en.md` | 如作为卖点，加入“格式化前只读确认” |
 | 本设计文档 | 更新状态、验收记录、与实现差异 |
 
 文档链接检查：

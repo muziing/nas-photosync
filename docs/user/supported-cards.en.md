@@ -5,14 +5,12 @@
 > Platforms: Linux / Windows
 > Last updated: 2026-12-15
 
-[简体中文](../supported-cards.md) | **English**
-
 NAS PhotoSync does not depend on a card reader model; it decides whether a card
 is a camera card from its content. This page describes the detection rules, the
 devices that are accepted or rejected, and how to investigate with `inspect`.
 
 The complete rules and implementation details are in
-[`../../dev/design/card-detection-design.md`](../../dev/design/card-detection-design.md)
+[`../dev/design/card-detection-design.md`](../dev/design/card-detection-design.md)
 (Chinese).
 
 ---

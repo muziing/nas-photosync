@@ -5,12 +5,10 @@
 > Platforms: Linux / Windows
 > Last updated: 2026-12-16
 
-[简体中文](../ledger-and-recovery.md) | **English**
-
 This page explains how NAS PhotoSync decides whether a photo "has already been
 processed", and how to delete, restore, reconcile, audit and schedule
 maintenance. The complete data model is designed in
-[`../../dev/design/ledger-design.md`](../../dev/design/ledger-design.md)
+[`../dev/design/ledger-design.md`](../dev/design/ledger-design.md)
 (Chinese).
 
 ---

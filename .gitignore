@@ -61,3 +61,6 @@ Thumbs.db
 # 内部过程文档（不公开）
 docs/dev/progress.md
 docs/dev/archive/
+
+# 文档站点构建输出
+site/

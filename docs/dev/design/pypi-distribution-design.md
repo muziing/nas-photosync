@@ -12,7 +12,7 @@
 > [`../../user/install-windows.md`](../../user/install-windows.md)、
 > [`../../user/commands.md`](../../user/commands.md)、
 > [`docker-deployment-design.md`](docker-deployment-design.md)、
-> [`../../README.md`](../../README.md)
+> [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)
 
 ---
 

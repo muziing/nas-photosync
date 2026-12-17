@@ -27,9 +27,11 @@ MARKDOWN_ROOTS = (
     REPO_ROOT / "docs",
 )
 
-# 用户文档中文源目录；英文镜像固定放在 user/en/ 下，文件名与中文一一对应
+# 用户文档中文源目录；英文镜像与中文同目录，采用 ``文件名.en.md`` 后缀形式，
+# 文件名主体与中文一一对应
 USER_DOCS_DIR = REPO_ROOT / "docs" / "user"
-EN_USER_DOCS_DIR = USER_DOCS_DIR / "en"
+EN_DOCS_SUFFIX = ".en.md"
+LEGACY_EN_DOCS_DIR = USER_DOCS_DIR / "en"
 
 # 尚未完成英文翻译的中文文档（仓库根目录相对路径）。
 # 每完成一篇翻译就从这里删除对应条目，全部完成时该集合应为空；
@@ -104,10 +106,15 @@ def _chinese_user_docs() -> list[Path]:
     收集需要有英文镜像的中文用户文档
 
     Returns:
-        根 ``README.md`` 与 ``docs/user/`` 顶层的 Markdown 文件；
-        ``docs/user/en/`` 下的英文镜像不在其中
+        根 ``README.md`` 与 ``docs/user/`` 顶层的中文 Markdown 文件；
+        以 ``.en.md`` 结尾的英文镜像不在其中
     """
-    return [REPO_ROOT / "README.md", *sorted(USER_DOCS_DIR.glob("*.md"))]
+    chinese = [
+        path
+        for path in sorted(USER_DOCS_DIR.glob("*.md"))
+        if not path.name.endswith(EN_DOCS_SUFFIX)
+    ]
+    return [REPO_ROOT / "README.md", *chinese]
 
 
 def _english_counterpart(path: Path) -> Path:
@@ -118,12 +125,12 @@ def _english_counterpart(path: Path) -> Path:
         path: 中文文档路径
 
     Returns:
-        根 ``README.md`` 对应 ``README.en.md``，用户文档对应 ``docs/user/en/``
-        下的同名文件
+        根 ``README.md`` 对应 ``README.en.md``，用户文档对应同目录下
+        文件名主体相同、以 ``.en.md`` 结尾的英文镜像
     """
     if path == REPO_ROOT / "README.md":
         return REPO_ROOT / "README.en.md"
-    return EN_USER_DOCS_DIR / path.name
+    return USER_DOCS_DIR / f"{path.stem}{EN_DOCS_SUFFIX}"
 
 
 def _bullets(items: list[str]) -> str:
@@ -154,9 +161,10 @@ def _is_pending_english_target(target: Path) -> bool:
     Returns:
         缺失但属于待翻译英文镜像时为 True
     """
-    if target.parent != EN_USER_DOCS_DIR:
+    if target.parent != USER_DOCS_DIR or not target.name.endswith(EN_DOCS_SUFFIX):
         return False
-    return f"docs/user/{target.name}" in PENDING_EN_TRANSLATIONS
+    source_name = target.name.removesuffix(EN_DOCS_SUFFIX) + ".md"
+    return f"docs/user/{source_name}" in PENDING_EN_TRANSLATIONS
 
 
 def test_english_docs_mirror_chinese_sources() -> None:
@@ -173,7 +181,10 @@ def test_english_docs_mirror_chinese_sources() -> None:
     ]
     stale = sorted(PENDING_EN_TRANSLATIONS - chinese.keys())
 
-    english_names = {path.name for path in EN_USER_DOCS_DIR.glob("*.md")}
+    english_names = {
+        path.name.removesuffix(EN_DOCS_SUFFIX) + ".md"
+        for path in USER_DOCS_DIR.glob(f"*{EN_DOCS_SUFFIX}")
+    }
     chinese_user_names = {
         path.name for path in chinese.values() if path != REPO_ROOT / "README.md"
     }
@@ -191,6 +202,11 @@ def test_english_docs_mirror_chinese_sources() -> None:
         problems.append("以下英文文档没有对应的中文源文件:\n" + _bullets(orphan))
 
     assert not problems, "\n\n".join(problems)
+
+
+def test_legacy_english_docs_directory_is_removed() -> None:
+    """英文镜像统一使用 .en.md 后缀，不再保留 docs/user/en/ 目录"""
+    assert not LEGACY_EN_DOCS_DIR.exists()
 
 
 def test_markdown_relative_links_exist() -> None:

@@ -1,0 +1,185 @@
+site_name: NAS PhotoSync
+site_description: 相机 SD 卡照片/视频自动同步到 NAS 的工具的文档
+# 部署前替换为实际文档站点域名，用于生成正确的 canonical / sitemap
+site_url: https://docs.example.com/
+repo_url: https://github.com/muziing/nas-photosync
+repo_name: muziing/nas-photosync
+edit_uri: edit/master/docs/
+
+docs_dir: docs
+
+hooks:
+  - hooks/cjk_linebreak.py
+
+extra_css:
+  - assets/stylesheets/extra.css
+
+# 仓库内部文档与本地归档不发布到文档站点
+exclude_docs: |
+  /README.md
+  /dev/archive/**
+
+theme:
+  name: material
+  custom_dir: overrides
+  language: zh
+  # 不加载 Google Fonts，避免中国大陆访问时被外部字体请求阻塞
+  font: false
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - toc.follow
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      accent: indigo
+      toggle:
+        icon: material/brightness-7
+        name: 切换到深色模式
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      accent: indigo
+      toggle:
+        icon: material/brightness-4
+        name: 切换到浅色模式
+
+plugins:
+  - search
+  - i18n:
+      docs_structure: suffix
+      fallback_to_default: true
+      reconfigure_search: true
+      languages:
+        - locale: zh
+          name: 简体中文
+          default: true
+          build: true
+        - locale: en
+          name: English
+          build: true
+          nav_translations:
+            首页: Home
+            用户指南: User Guide
+            开始使用: Getting Started
+            选择安装方式: Choose an Installation Path
+            准备 NAS 与 SSH: Prepare NAS and SSH
+            Linux 桌面: Linux Desktop
+            Linux 无头服务器: Headless Linux
+            Windows 桌面: Windows Desktop
+            NAS 上的 Docker: Docker on NAS
+            配置与命令: Configuration and Commands
+            配置参考: Configuration Reference
+            命令参考: Command Reference
+            日常使用: Daily Use
+            日常操作: Daily Tasks
+            声音与桌面通知: Sound and Notifications
+            设备识别: Device Detection
+            账本、缓存与恢复: Ledger, Cache, and Recovery
+            故障排查: Troubleshooting
+            开发者文档: Developer Documentation
+            开发入门: Getting Started
+            开发文档入口: Developer Documentation
+            开发手册: Development Handbook
+            架构: Architecture
+            核心机制: Core Mechanisms
+            账本设计: Ledger Design
+            快速跳过设计: Fast Skip Design
+            上传安全设计: Upload Safety Design
+            相机卡识别设计: Card Detection Design
+            watch 模式设计: Watch Mode Design
+            verify-card 设计: Verify-Card Design
+            媒体支持设计: Media Support Design
+            照片目录设计: Photo Layout Design
+            平台与集成: Platforms and Integrations
+            平台支持: Platform Support
+            后端架构: Backend Architecture
+            原生 WebDAV 后端: WebDAV Backend
+            Docker 部署设计: Docker Deployment Design
+            声音与通知设计: Audio and Notification Design
+            图库集成: Library Integration
+            命令钩子设计: Command Hooks Design
+            PyPI 分发设计: PyPI Distribution Design
+            流程与规划: Process and Planning
+            路线图: Roadmap
+            发布流程: Release Process
+            项目定位: Project Positioning
+            竞品参考: Competitive Reference
+            多卡队列草案（未实现）: Multi-Card Queue Draft (Not Implemented)
+            测试与验收: Testing and Acceptance
+            Windows 回归测试计划: Windows Regression Test Plan
+            NAS Docker 验收计划: NAS Docker Test Plan
+            fnOS WebDAV 验收计划: fnOS WebDAV Test Plan
+
+nav:
+  - 首页: index.md
+  - 用户指南:
+      - 开始使用:
+          - 选择安装方式: user/README.md
+          - 准备 NAS 与 SSH: user/install-nas.md
+          - Linux 桌面: user/install-linux-desktop.md
+          - Linux 无头服务器: user/install-linux-headless.md
+          - Windows 桌面: user/install-windows.md
+          - NAS 上的 Docker: user/install-nas-docker.md
+      - 配置与命令:
+          - 配置参考: user/configuration.md
+          - 命令参考: user/commands.md
+      - 日常使用:
+          - 日常操作: user/daily-use.md
+          - 声音与桌面通知: user/notifications.md
+          - 设备识别: user/supported-cards.md
+          - 账本、缓存与恢复: user/ledger-and-recovery.md
+      - 故障排查: user/troubleshooting.md
+  - 开发者文档:
+      - 开发入门:
+          - 开发文档入口: dev/README.md
+          - 开发手册: dev/development.md
+          - 架构: dev/architecture.md
+      - 核心机制:
+          - 账本设计: dev/design/ledger-design.md
+          - 快速跳过设计: dev/design/fast-skip-design.md
+          - 上传安全设计: dev/design/upload-safety-design.md
+          - 相机卡识别设计: dev/design/card-detection-design.md
+          - watch 模式设计: dev/design/watch-mode-design.md
+          - verify-card 设计: dev/design/verify-card-design.md
+          - 媒体支持设计: dev/design/media-support.md
+          - 照片目录设计: dev/design/photo-layout-design.md
+      - 平台与集成:
+          - 平台支持: dev/design/platform-support.md
+          - 后端架构: dev/design/backend-architecture.md
+          - 原生 WebDAV 后端: dev/design/webdav-backend-design.md
+          - Docker 部署设计: dev/design/docker-deployment-design.md
+          - 声音与通知设计: dev/design/audio-notification-design.md
+          - 图库集成: dev/design/library-integration.md
+          - 命令钩子设计: dev/design/command-hooks-design.md
+          - PyPI 分发设计: dev/design/pypi-distribution-design.md
+      - 流程与规划:
+          - 路线图: dev/roadmap.md
+          - 发布流程: dev/release.md
+          - 项目定位: dev/design/project-positioning.md
+          - 竞品参考: dev/design/competitive-reference.md
+          - 多卡队列草案（未实现）: dev/design/multi-card-queue-design.md
+      - 测试与验收:
+          - Windows 回归测试计划: dev/test-plans/windows-test-plan.md
+          - NAS Docker 验收计划: dev/test-plans/nas-docker-test-plan.md
+          - fnOS WebDAV 验收计划: dev/test-plans/fnos-webdav-test-plan.md
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.tasklist:
+      custom_checkbox: true

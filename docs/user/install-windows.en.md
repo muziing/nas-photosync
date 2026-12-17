@@ -5,8 +5,6 @@
 > Platforms: Windows 10 / 11 desktop
 > Last updated: 2026-12-16
 
-[简体中文](../install-windows.md) | **English**
-
 On Windows, NAS PhotoSync supports local `watch` mode only:
 
 - you must start the command first, then insert the camera card;

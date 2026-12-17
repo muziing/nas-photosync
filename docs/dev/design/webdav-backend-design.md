@@ -11,7 +11,7 @@
 > [`pypi-distribution-design.md`](pypi-distribution-design.md)（可选依赖与分发）、
 > [`../architecture.md`](../architecture.md)（分层与依赖方向）、
 > [`../development.md`](../development.md)（开发与测试约定）、
-> [`../../README.md`](../../README.md)（文档索引）
+> [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)（文档索引）
 
 ---
 

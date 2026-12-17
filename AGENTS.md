@@ -115,6 +115,10 @@ uv run pre-commit run --all-files
 # 文档链接检查
 uv run pytest tests/test_docs_links.py -q --no-cov
 
+# 文档站点本地预览 / 严格构建
+uv run mkdocs serve
+uv run mkdocs build --strict
+
 # 构建
 uv build
 ```
@@ -322,14 +326,16 @@ uv run pytest tests/integration/test_scripts.py -q
   `docs/dev/README.md` 中建立入口；
 - 文档标题下保留元数据：文档类型、状态、最后更新；
 - 使用相对链接，不写死仓库绝对路径；
-- **用户文档必须中英双语**：中文是事实来源，英文镜像放在 `docs/user/en/`
-  同名文件，根入口英文为 `README.en.md`；`docs/dev/` 及设计/测试文档只保留
+- **用户文档必须中英双语**：中文是事实来源，英文镜像与中文同目录、以
+  `.en.md` 结尾（如 `docs/user/install-nas.en.md`），根入口英文为
+  `README.en.md`；`docs/dev/` 及设计/测试文档只保留
   中文，不做翻译；翻译完成后从 `tests/test_docs_links.py` 的
   `PENDING_EN_TRANSLATIONS` 中删除对应条目；
 - 修改后运行：
 
   ```bash
   uv run pytest tests/test_docs_links.py -q --no-cov
+  uv run mkdocs build --strict
   ```
 
 ### 7.6 修改打包或发布

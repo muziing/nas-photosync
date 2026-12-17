@@ -5,8 +5,6 @@
 > 适用平台：Linux / Windows
 > 最后更新：2026-12-16
 
-**简体中文** | [English](en/daily-use.md)
-
 本文说明安装完成后的日常操作：第一次同步、重复插卡、快速跳过、日志、卸载
 和并发限制。命令参数见 [`commands.md`](commands.md)，配置字段见
 [`configuration.md`](configuration.md)。

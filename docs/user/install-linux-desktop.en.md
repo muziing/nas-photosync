@@ -5,8 +5,6 @@
 > Platforms: Linux desktop (systemd, udisks2)
 > Last updated: 2026-12-16
 
-[简体中文](../install-linux-desktop.md) | **English**
-
 This page covers the two ways to run NAS PhotoSync on a Linux desktop:
 
 - **Local `watch` mode**: no root, no udev; it waits for one camera card, syncs

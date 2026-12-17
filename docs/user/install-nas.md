@@ -5,8 +5,6 @@
 > 适用平台：Linux / Windows
 > 最后更新：2026-12-16
 
-**简体中文** | [English](en/install-nas.md)
-
 NAS PhotoSync 支持三种目标端：
 
 - `backend: sftp`：通过 SSH/SFTP 访问 NAS，不要求 NAS 安装 Python；

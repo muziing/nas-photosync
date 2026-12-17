@@ -5,8 +5,6 @@
 > Platforms: Linux / Windows
 > Last updated: 2026-12-16
 
-[简体中文](../daily-use.md) | **English**
-
 This page covers everyday operation after installation: the first sync, repeated
 card inserts, fast skip, logs, ejecting and concurrency limits. Options are
 documented in [`commands.md`](commands.md), fields in
@@ -120,7 +118,7 @@ Recommendations:
   ledger.
 
 How fast skip works and the residual risks are described in
-[`../../dev/design/fast-skip-design.md`](../../dev/design/fast-skip-design.md)
+[`../dev/design/fast-skip-design.md`](../dev/design/fast-skip-design.md)
 (Chinese).
 
 ### 3.1 Read-only verification before formatting

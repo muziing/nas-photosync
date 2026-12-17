@@ -1,0 +1,16 @@
+/*
+ * 文档头部元信息块：把紧跟在一级标题后的引用块按行显示，避免多行内容挤成一段。
+ * 其余正文中的引用块不受影响。
+ */
+.md-typeset h1 + blockquote {
+  margin-top: -0.2rem;
+  padding: 0.35rem 0.8rem;
+  border-left-color: var(--md-default-fg-color--lighter);
+  color: var(--md-default-fg-color--light);
+  font-size: 0.76rem;
+}
+
+.md-typeset h1 + blockquote p {
+  margin: 0;
+  white-space: pre-line;
+}

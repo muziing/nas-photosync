@@ -5,8 +5,6 @@
 > 适用平台：Linux / Windows
 > 最后更新：2026-12-16
 
-**简体中文** | [English](en/commands.md)
-
 NAS PhotoSync 的命令入口是 `nasphotosync`。从 PyPI 安装后可以直接运行；在源码
 目录中则使用 `uv run nasphotosync ...` 或先激活虚拟环境。
 

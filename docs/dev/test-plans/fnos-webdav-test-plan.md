@@ -9,7 +9,7 @@
 > [`../design/backend-architecture.md`](../design/backend-architecture.md)（能力模型）、
 > [`../../user/configuration.md`](../../user/configuration.md)（用户配置）、
 > [`../../user/commands.md`](../../user/commands.md)（命令与退出码）、
-> [`../../README.md`](../../README.md)（文档索引）
+> [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)（文档索引）
 
 ---
 

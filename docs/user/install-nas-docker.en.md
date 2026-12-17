@@ -5,8 +5,6 @@
 > Platforms: Docker-capable NAS (fnOS / Synology / QNAP, etc.)
 > Last updated: 2026-12-16
 
-[简体中文](../install-nas-docker.md) | **English**
-
 This page covers a USB card reader attached to the NAS and NAS PhotoSync
 running in a container. The container reads the card and writes to NAS-local
 photo and ledger directories with `backend: local`; SSH is not required.
@@ -38,8 +36,8 @@ Limitations:
 
 Verified environment: fnOS (Debian 12), Docker 28.5.2, Compose v2.40.3,
 x86_64, exfat card. Other NAS vendors and ARM are not yet verified; see
-[`../../dev/design/docker-deployment-design.md`](../../dev/design/docker-deployment-design.md)
-and [`../../dev/test-plans/nas-docker-test-plan.md`](../../dev/test-plans/nas-docker-test-plan.md).
+[`../dev/design/docker-deployment-design.md`](../dev/design/docker-deployment-design.md)
+and [`../dev/test-plans/nas-docker-test-plan.md`](../dev/test-plans/nas-docker-test-plan.md).
 
 ---
 
