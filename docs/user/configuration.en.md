@@ -289,8 +289,10 @@ removed after each sync and then waits for the next card.
 
 Set `source.eject: never` on a NAS host, in containers, and for mounted network
 shares. On headless servers using `system install-udev --automount`, also set it
-to `never`: the systemd service lifecycle owns mounting and unmounting, including
-benign non-camera cards and empty cards that never contact the NAS.
+to `never`: the systemd service lifecycle owns mounting and unmounting, even when
+`source.eject` is `never`, the service still unmounts the helper-owned mount
+when it exits. Benign non-camera cards and empty cards that never contact the NAS
+are cleaned up the same way.
 
 `source.card_id: off` skips block-device UUID reads, at the cost of disabling
 fast-skip entirely: every insertion re-hashes everything. In containers, mount
@@ -718,6 +720,11 @@ The template uses `backend: local`, `/photos`, `/ledger`, `/state`, `/cache` and
 source:
   eject: never
 ```
+
+Note: with the headless `system install-udev --automount` mode, the service
+lifecycle exclusively owns mounts and unmounts even when `source.eject` is
+`never`. To keep the card mounted, do not enable `--automount`; use fstab/udisks
+or a manual mount instead.
 
 ### Reduce insert notifications
 

@@ -289,8 +289,9 @@ destination:
 
 `source.eject`：容器、NAS 本机和网络共享场景建议设为 `never`。无头服务器
 使用 `system install-udev --automount` 时也建议设为 `never`，因为挂载和卸载
-由 systemd 服务生命周期负责；程序不访问 NAS 的非相机卡和空卡同样会由服务
-清理自动挂载。
+由 systemd 服务生命周期负责；即使 `source.eject` 为 `never`，服务仍会在退出时
+卸载 helper 自己创建的挂载。程序不访问 NAS 的非相机卡和空卡同样会由服务清理
+自动挂载。
 
 `source.card_id: off` 会跳过块设备 UUID 读取，代价是快速跳过完全失效、
 每次插卡都全量哈希。容器场景应优先只读挂载 `/run/udev` 以保留卡片标识；
@@ -698,6 +699,10 @@ nasphotosync config init --profile nas-docker
 source:
   eject: never
 ```
+
+注意：无头环境使用 `system install-udev --automount` 时，挂载由服务生命周期
+独占管理，即使 `source.eject` 为 `never` 也会在服务退出时卸载；要保留挂载请
+不要启用 `--automount`，改用 fstab/udisks 或手工挂载。
 
 ### 减少插卡通知
 

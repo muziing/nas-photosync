@@ -110,7 +110,7 @@ Headless systems have no desktop automounting. Prefer the built-in automount:
 add `--automount` when installing the udev integration in section 5. The service
 mounts candidate card partitions **read-only** at
 `/run/nas-photosync/mnt/<device>` as root before sync, and unmounts them when the
-service exits:
+trigger service exits (regardless of the sync result):
 
 - a different SD card with a new UUID needs no configuration changes;
 - mount options are fixed to `ro,nosuid,nodev,noexec`, so the source card is
@@ -247,7 +247,10 @@ nasphotosync sync --mount-point /mnt/camera-card
 ```
 
 If you only want to validate the full flow once, use
-`nasphotosync sync --mount-point`; there is no need to wait for polling.
+`nasphotosync sync --mount-point`; there is no need to wait for polling. With
+`--automount` enabled, inserting a card mounts it read-only and triggers sync
+automatically without a manual `/mnt/camera-card`; the manual commands are for
+setups without automount or temporary diagnostics.
 
 ---
 
@@ -338,6 +341,10 @@ sudo journalctl -u nas-photosync-trigger@* -f
 tail -f ~/.local/share/nas-photosync/logs/nasphotosync.log
 nasphotosync status
 ```
+
+The journal also contains the English mount, unmount and failure messages from
+the `udev-mount` / `udev-unmount` helpers; the application log file only records
+the sync process itself.
 
 ---
 

@@ -107,7 +107,7 @@ Find the row closest to your situation and open its install guide:
 | Your environment | How it runs | Install guide |
 |---|---|---|
 | Linux desktop, sync automatically on insert | udev auto-trigger (or manual `watch`) | [Linux desktop](https://github.com/muziing/nas-photosync/blob/master/docs/user/install-linux-desktop.en.md) |
-| Headless Linux server / mini PC | udev + system-level mount | [Headless Linux](https://github.com/muziing/nas-photosync/blob/master/docs/user/install-linux-headless.en.md) |
+| Headless Linux server / mini PC | udev + `--automount` automount/unmount (or system-level mount) | [Headless Linux](https://github.com/muziing/nas-photosync/blob/master/docs/user/install-linux-headless.en.md) |
 | Windows 10/11 desktop | Manual `watch` | [Windows](https://github.com/muziing/nas-photosync/blob/master/docs/user/install-windows.en.md) |
 | Reader plugged into the NAS permanently (NAS supports Docker) | In-container `watch --loop` | [NAS Docker](https://github.com/muziing/nas-photosync/blob/master/docs/user/install-nas-docker.en.md) |
 | Running directly on the NAS, or the NAS folder is already mounted locally | `backend: local`, no SSH needed | [Configuration](https://github.com/muziing/nas-photosync/blob/master/docs/user/configuration.en.md) |

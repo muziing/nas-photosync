@@ -2,7 +2,7 @@
 
 > 文档类型：设计说明
 > 状态：当前（local / SFTP / WebDAV）
-> 最后更新：2026-12-16
+> 最后更新：2026-12-18
 > 读者：需要新增目标后端、调整上传流程或部署到 NAS/容器的开发者
 >
 > 相关文档：
@@ -178,7 +178,7 @@ config.destination.backend
 | 部署形态 | 触发 | 目标后端 | 说明 |
 |---|---|---|---|
 | Linux 桌面 | udev 或手动 `watch` | `sftp`、`local` 或 `webdav` | 卡由桌面自动挂载；WebDAV 需安装 `[webdav]` extra |
-| Linux 无头 | udev + 系统级挂载 | `sftp`、`local` 或 `webdav` | 见 `install-linux-headless.md`；WebDAV 需安装 `[webdav]` extra |
+| Linux 无头 | udev（可加 `--automount` 自动只读挂载/卸载）或系统级挂载 | `sftp`、`local` 或 `webdav` | 见 `install-linux-headless.md`；WebDAV 需安装 `[webdav]` extra |
 | Windows 桌面 | 手动 `watch` | `sftp`、`local` 或 `webdav` | 不自动卸载、不开机自启；WebDAV 需安装 `[webdav]` extra |
 | NAS 本机 | 手动或 systemd timer | `local` | 卡由 NAS 挂载 |
 | NAS 容器 | `watch --loop` | `local`（默认镜像；不内置 WebDAV extra） | bind mount + 只读卡目录，不使用 privileged |

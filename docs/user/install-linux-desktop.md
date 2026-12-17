@@ -3,7 +3,7 @@
 > 文档类型：平台安装指南
 > 状态：当前
 > 适用平台：Linux 桌面（systemd、udisks2）
-> 最后更新：2026-12-16
+> 最后更新：2026-12-18
 
 本文覆盖 Linux 桌面上的两种运行方式：
 
@@ -238,15 +238,19 @@ udevadm info --query=property --name=/dev/mmcblk0p1
 
 ### 5.3 udev 触发的前提
 
-udev 服务只能在 SD 卡**已经被系统挂载**时同步。桌面环境通常由 udisks2
-自动挂载可移动介质，但有两个重要限制：
+默认（未启用 `--automount`）的 udev 服务只能在 SD 卡**已经被系统挂载**时
+同步。桌面环境通常由 udisks2 自动挂载可移动介质，但有两个重要限制：
 
 - **用户必须已登录**：Ubuntu 登录界面不会自动挂载可移动介质。未登录时插卡，
   服务会等待约 10 秒后良性退出，不上传、不响铃、不通知；
 - **卡必须有可识别的文件系统**：NAS PhotoSync 支持 exFAT、vfat/FAT、NTFS。
 
-如果未登录也必须同步，请改用 Linux 无头方案，通过 `/etc/fstab` 或 systemd
-mount 做系统级挂载：[`install-linux-headless.md`](install-linux-headless.md)。
+如果未登录也必须同步，请改用 Linux 无头方案，例如通过
+`sudo nasphotosync system install-udev --automount` 启用只读自动挂载/卸载，
+或使用 `/etc/fstab` / systemd mount 做系统级挂载，详见
+[`install-linux-headless.md`](install-linux-headless.md)。桌面环境由 udisks2
+自动挂载，通常不需要 `--automount`；如果额外启用，挂载由服务只读创建并在
+服务退出时卸载，桌面 eject/通知行为会与默认桌面模式不同。
 
 ### 5.4 udev 规则匹配范围
 
@@ -258,7 +262,8 @@ mount 做系统级挂载：[`install-linux-headless.md`](install-linux-headless.
 - 无分区表的 superfloppy 卡。
 
 普通 U 盘也会启动服务，但程序内的 strict 识别会拒绝它，静默退出，不响铃，
-也不访问 NAS。
+也不访问 NAS。启用 `--automount` 时普通 U 盘会先由 helper 临时只读挂载，识别
+拒绝后随服务退出自动卸载。
 
 ---
 
@@ -281,6 +286,10 @@ source:
 ```
 
 或本次运行加 `--no-eject`。
+
+如果桌面机也安装了 `--automount` drop-in，则 helper 自己创建的只读挂载由
+systemd 服务在退出时卸载，此时 `source.eject` 不再控制这类挂载，且不会发送
+程序的自动卸载通知；建议无头 `--automount` 模式配置 `source.eject: never`。
 
 ---
 

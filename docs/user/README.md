@@ -3,7 +3,7 @@
 > 文档类型：用户文档入口
 > 状态：当前
 > 读者：使用 NAS PhotoSync 同步相机照片的用户
-> 最后更新：2026-12-16
+> 最后更新：2026-12-18
 
 ---
 
@@ -55,7 +55,7 @@
 | 用 Linux 电脑但只是偶尔同步 | 本地 `watch` 模式 | 手动运行一次，等待插卡后同步并退出，不需要常驻服务 | [`install-linux-desktop.md`](install-linux-desktop.md) |
 | 日常用 **Windows 10/11** | 本地 `watch` 模式 | Windows 下手动运行或配合登录任务，稳定简单 | [`install-windows.md`](install-windows.md) |
 | 读卡器长期插在 **NAS** 上，NAS 支持 Docker（如飞牛 fnOS） | 容器内 `watch --loop` | 容器持续监听挂载进来的卡目录，适合 NAS USB 场景 | [`install-nas-docker.md`](install-nas-docker.md) |
-| 有一台常开的 **Linux 无头服务器/小主机** | udev + 系统级挂载 | 无桌面环境自动挂载并同步，适合长期插卡 | [`install-linux-headless.md`](install-linux-headless.md) |
+| 有一台常开的 **Linux 无头服务器/小主机** | udev + `--automount` 自动挂载/卸载 | 无桌面环境自动只读挂载新卡、同步后自动卸载，适合长期插卡 | [`install-linux-headless.md`](install-linux-headless.md) |
 | 程序直接跑在 NAS 上，或目录已经挂载成本地文件夹，**不想用 SSH** | `backend: local` | 直接读写本地/挂载目录，不需要远程登录 | [`configuration.md`](configuration.md) |
 | NAS 只开放 **WebDAV**，没有 SSH/SFTP | `backend: webdav`（可选 extra） | 通过 HTTP/HTTPS 原生 WebDAV 上传与同步账本；无服务端哈希/fsync/远端 shell | [`configuration.md`](configuration.md) 第 4.3 节 |
 

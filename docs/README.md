@@ -2,7 +2,7 @@
 
 > 文档类型：文档总索引
 > 状态：当前
-> 最后更新：2026-12-17
+> 最后更新：2026-12-18
 
 本文是 NAS PhotoSync 的文档地图，按读者角色和任务分流。用户文档和开发文档
 已经分到两套目录，避免把设计文档当用户手册，也避免在多个文档中寻找同一个
@@ -67,7 +67,7 @@ docs/
 | [`user/README.md`](user/README.md) | 用户入口、场景选择、任务索引、术语 |
 | [`user/install-nas.md`](user/install-nas.md) | NAS 账号、SSH 密钥、`known_hosts`、目录权限 |
 | [`user/install-linux-desktop.md`](user/install-linux-desktop.md) | Linux 桌面安装、`watch` 与 udev、桌面行为 |
-| [`user/install-linux-headless.md`](user/install-linux-headless.md) | 无头安装、系统级挂载、udev、定时维护 |
+| [`user/install-linux-headless.md`](user/install-linux-headless.md) | 无头安装、`--automount` 自动挂载/卸载、系统级挂载、udev、定时维护 |
 | [`user/install-windows.md`](user/install-windows.md) | Windows 安装、OpenSSH、盘符、平台限制 |
 | [`user/install-nas-docker.md`](user/install-nas-docker.md) | NAS 上 Docker、USB 挂载、容器状态与健康检查 |
 | [`user/configuration.md`](user/configuration.md) | 配置字段、默认值、取值、适用平台、常见改法 |
@@ -102,7 +102,7 @@ docs/
 | [`dev/design/ledger-design.md`](dev/design/ledger-design.md) | 账本数据模型与恢复语义 |
 | [`dev/design/fast-skip-design.md`](dev/design/fast-skip-design.md) | 快速跳过算法与边界 |
 | [`dev/design/verify-card-design.md`](dev/design/verify-card-design.md) | `verify-card` 只读备份核验、判定模型、输出与验收 |
-| [`dev/design/card-detection-design.md`](dev/design/card-detection-design.md) | 相机卡识别、udev、卷枚举、`inspect` |
+| [`dev/design/card-detection-design.md`](dev/design/card-detection-design.md) | 相机卡识别、udev、`--automount` 自动挂载/卸载、卷枚举、`inspect` |
 | [`dev/design/watch-mode-design.md`](dev/design/watch-mode-design.md) | `watch` 生命周期、锁、卸载、平台差异 |
 | [`dev/design/audio-notification-design.md`](dev/design/audio-notification-design.md) | 声音与通知后端、降级链、文案 |
 | [`dev/design/upload-safety-design.md`](dev/design/upload-safety-design.md) | 本地落盘、不覆盖改名、上传后校验、超时、临时文件与中断恢复 |
@@ -142,7 +142,7 @@ docs/
 | 账本事件、状态、审计内部语义 | [`dev/design/ledger-design.md`](dev/design/ledger-design.md) |
 | 快速跳过判定与校验策略 | [`dev/design/fast-skip-design.md`](dev/design/fast-skip-design.md) |
 | `verify-card` 判定、输出与验收 | [`dev/design/verify-card-design.md`](dev/design/verify-card-design.md) |
-| 相机卡识别规则、udev、卷枚举 | [`dev/design/card-detection-design.md`](dev/design/card-detection-design.md) |
+| 相机卡识别规则、udev、自动挂载/卸载、卷枚举 | [`dev/design/card-detection-design.md`](dev/design/card-detection-design.md) |
 | `watch` 等待、锁、卸载、平台差异 | [`dev/design/watch-mode-design.md`](dev/design/watch-mode-design.md) |
 | 声音/通知后端选择、降级链与文案 | [`dev/design/audio-notification-design.md`](dev/design/audio-notification-design.md) |
 | 本地落盘、不覆盖、上传后校验、超时与中断恢复 | [`dev/design/upload-safety-design.md`](dev/design/upload-safety-design.md) |

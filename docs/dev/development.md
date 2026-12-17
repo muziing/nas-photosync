@@ -189,11 +189,12 @@ sudo journalctl -u nas-photosync-trigger@* -f
 | 运行时装配与 CLI 门面 | `app/runtime.py`、`app/runner.py`、`app/services.py`、`app/hooks.py` |
 | 参数解析与命令实现 | `cli/parser.py`、`cli/commands/*.py`、`cli/context.py`、`cli/decorators.py` |
 | 相机卡识别、挂载与卸载 | `source/cardcheck.py`、`source/detector.py`、`source/cardid.py`、`source/mounts.py`、`source/lifecycle.py` |
+| udev 自动挂载/卸载 helper | `platforms/mounting.py`、`app/udev_mount.py`、`app/system.py`、`systemd/nas-photosync-trigger@.service.d/50-automount.conf` |
 | 媒体格式、元数据、命名与时区 | `media/`（扩展名常量在 `core/media.py`） |
 | 本地 SQLite、清单与 journal | `storage/sqlite.py`、`storage/ledger_store.py`、`storage/manifest.py`、`storage/journal.py` |
 | NAS 账本与导入 | `ledger/client.py`、`sync/import_nas.py` |
 | 目标后端与上传引擎 | `target/contracts.py`、`target/local.py`、`target/sftp.py`、`target/webdav.py`、`target/uploader.py` |
-| 系统集成模板与安装 | `app/system.py`、`platforms/systemd.py`、包内 `systemd/`、`udev/` |
+| 系统集成模板与安装 | `app/system.py`、`app/udev_mount.py`、`platforms/systemd.py`、`platforms/mounting.py`、包内 `systemd/`、`udev/` |
 | `watch` 单次/常驻与反馈 | `app/watch.py`、`app/watch_loop.py`、`platforms/feedback.py`、`platforms/sound.py`、`platforms/notify.py` |
 | 只读核验 | `core/verify.py`、`media/scanner.py`、`sync/card_verify.py`、`cli/commands/verify.py` |
 
@@ -398,9 +399,10 @@ nasphotosync / python -m nas_photosync
 | `nasphotosync ignore <hash>` / `--path FILE` | 忽略某个哈希或文件 | 阻塞 |
 | `nasphotosync config init [--profile ...]` / `config migrate` | 生成 v2 配置或迁移旧配置 | 无锁 |
 | `nasphotosync doctor [--offline] [--json]` | 配置与目标端预检 | 无锁 |
-| `nasphotosync system install-udev` / `uninstall-udev` | 安装/移除 udev 规则与触发服务 | 无锁 |
+| `nasphotosync system install-udev` / `uninstall-udev` | 安装/移除 udev 规则与触发服务；`--automount` 额外生成 automount drop-in | 无锁 |
 | `nasphotosync system install-timers` / `uninstall-timers` | 安装/移除定时维护单元 | 无锁 |
-| `nasphotosync system status` | 查看系统集成安装状态 | 无锁 |
+| `nasphotosync system status` | 查看系统集成安装状态（含 automount drop-in） | 无锁 |
+| `nasphotosync system udev-mount` / `udev-unmount` | 内部 helper：由 automount drop-in 以 root 调用，只读挂载/清理卸载 | 无锁 |
 
 全局参数：`--version`、`--config`、`--lang`。`--config` 可放在子命令之前，
 `watch` 也支持放在子命令之后。`sync` / `watch` 共享参数：`--full-hash`、
@@ -676,6 +678,8 @@ tests/
 ```bash
 # Linux udev 安装与诊断（源码目录）
 sudo scripts/install-udev.sh
+# 无头自动挂载/卸载：
+sudo scripts/install-udev.sh --automount
 sudo scripts/diagnose-udev.sh
 
 # 脚本静态检查（bash/systemd/udev/PowerShell 配置）
@@ -712,6 +716,7 @@ devtools/windows/run-win-smoke.ps1             # 自动化冒烟检查
 | Linux 内置 mmc / USB 读卡器识别 | 已实机验证 |
 | 普通 U 盘拒绝、udev 静默退出 | 已实机验证 |
 | 相机卡 udev 自动触发 | 已实机验证 |
+| udev `--automount` 自动挂载/卸载（helper、drop-in、普通 U 盘清理） | 代码与自动化测试完成；待发布版本实机验收 |
 | Linux 桌面声音与系统通知 | 已实机验证（watch 与 udev 登录态；未登录受挂载限制） |
 | Windows 声音与桌面通知 | 已实机验证（2026-12-11；Toast 未注册 AUMID 时自动回退气泡） |
 | 蜂鸣器硬件 | 本机 `winsound.Beep` 可听；专用蜂鸣器设备仍待验证 |
@@ -752,7 +757,8 @@ uv build
 `[project.scripts]` 注册 `nasphotosync = "nas_photosync:main"`。
 
 wheel 只包含运行所需内容：`nas_photosync/**`、`locales/**`、`py.typed`、
-`systemd/**` 与 `udev/**` 模板。sdist 通过
+`systemd/**`（含 `nas-photosync-trigger@.service.d/50-automount.conf`）与
+`udev/**` 模板。sdist 通过
 `[tool.uv.build-backend] source-include` 额外包含 `docs/`、面向用户的
 `scripts/`、`tests/` 和 `docker/`，用于源码审查、用户脚本和独立构建；
 `devtools/**` 以及本地过程文档 `docs/dev/archive/**`、`docs/dev/progress.md`
@@ -800,9 +806,9 @@ PyPI 发布由 [`.github/workflows/release.yml`](https://github.com/muziing/nas-
 
 | 脚本 | 作用 |
 |---|---|
-| `scripts/install-udev.sh` | 安装 udev 规则与 systemd 服务模板 |
-| `scripts/uninstall-udev.sh` | 移除 udev 规则与服务 |
-| `scripts/diagnose-udev.sh` | 静态检查 udev 安装状态，或实时监控设备事件 |
+| `scripts/install-udev.sh` | 安装 udev 规则、systemd 服务模板与 `--automount` drop-in |
+| `scripts/uninstall-udev.sh` | 移除 udev 规则、服务与 automount drop-in |
+| `scripts/diagnose-udev.sh` | 静态检查 udev 安装状态（含 automount helper 路径），或实时监控设备事件 |
 | `scripts/install-timers.sh` | 安装每日对账/每周审计 timer |
 | `scripts/uninstall-timers.sh` | 移除 timer，不删除数据 |
 | `scripts/nas-photosync-watch.sh` | Linux 源码目录 watch 启动脚本 |
@@ -815,8 +821,12 @@ PyPI 发布由 [`.github/workflows/release.yml`](https://github.com/muziing/nas-
 函数。安装后仍建议运行 `sudo scripts/diagnose-udev.sh` 确认规则命中。
 
 PyPI 安装用户没有仓库目录，应使用 `nasphotosync system install-udev` /
-`install-timers`；模板随 wheel 分发，渲染逻辑在 `app/system.py`，
-`platforms/systemd.py` 负责 root/用户解析与 `systemctl`/`udevadm` 调用。
+`install-timers`；模板随 wheel 分发（含
+`systemd/nas-photosync-trigger@.service.d/50-automount.conf`），渲染逻辑在
+`app/system.py`，`platforms/systemd.py` 负责 root/用户解析与
+`systemctl`/`udevadm` 调用；`--automount` 的 `system udev-mount` /
+`udev-unmount` 内部入口通过 `app/udev_mount.py` 调用
+`platforms/mounting.py` 完成只读挂载和卸载。
 `scripts/` 下的 shell 安装脚本保留给源码运行和兼容旧流程；开发、CI 与
 发布校验脚本统一放在 `devtools/`，不随 sdist 分发。
 

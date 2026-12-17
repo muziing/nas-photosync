@@ -26,7 +26,7 @@ NAS PhotoSync 把相机 SD 卡中的照片和视频同步到 NAS：
 | 场景 | 触发方式 | 关键限制 |
 |---|---|---|
 | Linux 桌面 | udev 或手动 `watch` | udev 模式需要用户登录并自动挂载 |
-| Linux 无头 | udev | 需要 `/etc/fstab` 或 systemd mount 系统级挂载 |
+| Linux 无头 | udev（可加 `--automount` 自动只读挂载/卸载） | 未启用 automount 时需要 `/etc/fstab` 或 systemd mount 系统级挂载 |
 | Windows 桌面 | `watch` | 不自动触发、不自动卸载、不开机自启 |
 | NAS 本机 / 容器 | 手动或容器内 `watch --loop` | 容器不跑 udev，卡需宿主挂载 |
 
@@ -44,7 +44,7 @@ NAS PhotoSync 把相机 SD 卡中的照片和视频同步到 NAS：
 | 包结构、依赖方向、运行时装配 | `docs/dev/architecture.md` |
 | 账本数据模型、删除/恢复、对账/审计 | `docs/dev/design/ledger-design.md` |
 | 快速跳过 L0/L1/L2、漏传边界 | `docs/dev/design/fast-skip-design.md` |
-| 相机卡识别、udev、卷枚举、`inspect` | `docs/dev/design/card-detection-design.md` |
+| 相机卡识别、udev、自动挂载/卸载（`--automount`）、卷枚举、`inspect` | `docs/dev/design/card-detection-design.md` |
 | `watch` 生命周期、锁、卸载、平台差异 | `docs/dev/design/watch-mode-design.md` |
 | 声音、通知、蜂鸣器降级链 | `docs/dev/design/audio-notification-design.md` |
 | 目标后端契约、local/SFTP/WebDAV 能力差异 | `docs/dev/design/backend-architecture.md` |
@@ -300,7 +300,8 @@ uv run pytest tests/integration/test_scripts.py -q
 ### 7.3 修改平台行为
 
 - Linux udev / systemd / 挂载：同时检查包内 `src/nas_photosync/udev/`、
-  `src/nas_photosync/systemd/`、`app/system.py`、`scripts/` 副本、
+  `src/nas_photosync/systemd/`（含 `nas-photosync-trigger@.service.d/50-automount.conf`）、
+  `app/system.py`、`app/udev_mount.py`、`platforms/mounting.py`、`scripts/` 副本、
   `source/mounts.py`、`source/` 和 `docs/user/install-linux-*.md`；
 - Windows 行为：检查 `platforms/` 分支、`docs/user/install-windows.md` 和
   `docs/dev/test-plans/windows-test-plan.md`；
@@ -435,6 +436,10 @@ refactor: 收敛配置解析与运行时装配
   放弃快速跳过，不是容器默认建议；
 - fnOS 等 NAS 的外接存储可能需要 `group_add` 附加组与 `/vol00` 穿越位，
   不要用 `chmod 777` 解决；
+- `system install-udev` 默认不自动挂载；无头自动挂载/卸载通过显式 `--automount`
+  安装 drop-in，由 `system udev-mount` / `udev-unmount` 以 root 只读挂载到
+  `/run/nas-photosync/mnt/<device>` 并在服务退出时清理；automount 模式建议
+  `source.eject: never`，且卸载不触发 `notify_ejected`；
 - compose 示例不含 `build:`；升级靠镜像 tag，NAS 上不要用 `up --build`；
 - 修改文档后必须跑链接检查，移动文件后要修所有相对链接和 service/script 中的路径；
 - pre-commit 的 end-of-file-fixer 会修改文件，提交失败时重新 add 即可。

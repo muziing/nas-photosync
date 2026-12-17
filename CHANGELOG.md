@@ -8,6 +8,14 @@
 
 ### 新增
 
+- 新增可选的无头 udev 自动挂载/卸载：`nasphotosync system install-udev
+  --automount` 生成 systemd drop-in，在触发服务 `ExecStartPre` 以 root 将
+  候选 exFAT/vfat/NTFS USB/mmc 分区只读挂载到
+  `/run/nas-photosync/mnt/<device>`，在 `ExecStopPost` 自动卸载（无论同步
+  成功、无新照片、非相机卡或失败）；换卡无需逐张配置 `/etc/fstab` UUID，
+  已由 fstab/udisks2 挂载的设备跳过且不误卸载；源码脚本
+  `scripts/install-udev.sh --automount` 同步支持；automount 模式建议
+  `source.eject: never`，服务侧卸载不触发 `notify_ejected`；
 - 新增原生 WebDAV 目标后端（可选依赖 `nas-photosync[webdav]`）：支持
   `destination.backend: webdav`、`config init --profile client-webdav`、
   HTTP/HTTPS 流式上传与下载哈希、临时文件 + `MOVE Overwrite: F` 不覆盖放置、
@@ -21,7 +29,10 @@
 ### 文档
 
 - 补充原生 WebDAV 后端设计、fnOS 实机验收测试计划，以及中英文用户文档中的
-  WebDAV 安装、配置、能力限制与排障说明。
+  WebDAV 安装、配置、能力限制与排障说明；
+- 全面同步 `--automount` 自动挂载/卸载的中英文用户文档（无头安装、命令、
+  配置、日常使用、通知、支持设备、排障与 README）以及开发文档（架构、开发
+  手册、设计文档、发布检查与路线图）。
 
 ## [0.5.2] - 2026-12-16
 

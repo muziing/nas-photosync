@@ -2,7 +2,7 @@
 
 > 文档类型：路线图
 > 状态：当前（方向性说明，不代表版本承诺）
-> 最后更新：2026-12-16
+> 最后更新：2026-12-18
 > 读者：维护者、贡献者、需要判断项目现状与下一步方向的用户
 >
 > 相关文档：
@@ -35,8 +35,9 @@ Docker 镜像继续保留。
 - **目录布局**：`flat` 与 `monthly`，账本记录相对路径；
 - **反馈与集成**：桌面声音/通知/蜂鸣器降级；`hooks.commands` 外部命令钩子
   支持同步结果与 watch 控制流事件，可用于无头推送或同步后触发扫描；
-- **平台**：Linux udev/systemd 自动触发、Linux/Windows 单次 `watch`、
-  `watch --loop` 常驻、Linux 自动卸载；Windows 不自动卸载；
+- **平台**：Linux udev/systemd 自动触发、可选 `--automount` 只读自动挂载/
+  服务退出自动卸载（自动化测试完成，待发布版本实机验收）、Linux/Windows 单次
+  `watch`、`watch --loop` 常驻、Linux 自动卸载；Windows 不自动卸载；
 - **运维命令**：`status`、`inspect`、`verify-card`、`ledger pull/import/export`、
   `rebuild`、`reconcile`、`audit`（含媒体/时间/大小过滤）、`restore`、`ignore`、
   `config init/migrate`、`doctor`；
@@ -90,7 +91,7 @@ Docker 镜像继续保留。
 |---|---|---|
 | 账本、删除/恢复、审计、多机合并 | [`design/ledger-design.md`](design/ledger-design.md) | 已实现；跨主机并发协调为低优先级候选 |
 | 快速跳过与滚动校验 | [`design/fast-skip-design.md`](design/fast-skip-design.md) | Linux、Windows 已实测 |
-| 相机卡识别、udev、卷枚举、`inspect` | [`design/card-detection-design.md`](design/card-detection-design.md) | Linux 已验收；Windows `watch` 已回归 |
+| 相机卡识别、udev、`--automount` 自动挂载/卸载、卷枚举、`inspect` | [`design/card-detection-design.md`](design/card-detection-design.md) | 基础识别与 udev Linux 已验收；Windows `watch` 已回归；`--automount` 代码与自动化测试完成、待发布版本实机验收 |
 | `watch` 生命周期与平台差异 | [`design/watch-mode-design.md`](design/watch-mode-design.md) | Linux/Windows 已验收 |
 | 声音、桌面通知与蜂鸣器降级 | [`design/audio-notification-design.md`](design/audio-notification-design.md) | Linux/Windows 已实测 |
 | 外部命令钩子与无头通知接入 | [`design/command-hooks-design.md`](design/command-hooks-design.md) | 代码与自动化测试完成 |
@@ -117,6 +118,7 @@ Docker 镜像继续保留。
 | 正式 PyPI 安装补充验证 | 已完成（2026-12-16）：临时 `HOME`/`PIPX_HOME` 中从正式 PyPI 用 `pipx`（Python 3.14.10）安装 `0.5.1`、`pipx upgrade`（已最新）、强制重装、卸载，并确认可执行文件移除且配置/状态保留；PyPI JSON API 核对版本、Python 下限、许可证、分类、项目链接、README 绝对链接及 wheel/sdist SHA-256 | 无；发布新版本时按 `release.md` 复核升级 |
 | `system install-udev` 真实 Linux 安装 | 已完成（2026-12-16，正式 PyPI pipx 环境 + root）：真实安装更新原有源码版规则/服务并生成备份，路径指向已安装命令；重复安装幂等；`udevadm trigger --action=add` 模拟插卡成功触发服务并完成 1790 文件快速跳过、100 张滚动校验与自动卸载；`uninstall-udev` 移除受管文件；测试后恢复原源码版文件且 SHA-256 与测试前一致。实体普通 U 盘（Samsung Flash Drive，NTFS + vfat 双分区）插入后 udev 自动触发两个服务实例，均 `Result=success`、`ExecMainStatus=0`，检测为非相机卡后静默跳过，无 NAS/上传/账本/反馈/卸载日志，U 盘保持挂载；正式 PyPI 0.5.1 的 `sync --udev sda1/sda2 --json` 均返回 `not_camera_card`、`exit_code=0` | 无 |
 | `system install-timers` 真实启用 | 已完成（2026-12-16，正式 PyPI pipx 环境 + root）：两个 timer `enabled`/`active`，`list-timers` 显示每日 03 点与每周一 04 点计划；真实 `reconcile.service` 运行成功；持锁时服务为 `activating`，释放后 `Result=success`、`ExecMainStatus=0`；`uninstall-timers` 移除 4 个单元且账本文件数与配置 SHA-256 不变，配置/缓存/账本保留；测试后恢复测试前状态（timer 不存在、原 udev 文件恢复） | 无 |
+| `system install-udev --automount` 实机验收 | 代码、drop-in/helper 与安装脚本自动化测试已完成（2026-12-18）；尚未在新版本实机验证 | 发布后在 Linux 无头机验证不同 UUID 新卡自动挂载、普通 U 盘临时只读挂载后清理、同步失败仍卸载及 journal 日志 |
 
 ### 4.2 实机验收缺口（P1，具备硬件时补）
 

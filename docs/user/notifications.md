@@ -3,7 +3,7 @@
 > 文档类型：使用指南
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-15
+> 最后更新：2026-12-18
 
 NAS PhotoSync 通过声音和桌面通知告诉你同步结果。它们都是辅助反馈：即使音频服务
 或通知守护不可用，同步也会正常完成，只在日志中记录降级原因。
@@ -98,7 +98,7 @@ feedback:
 | 上传成功 | `NAS PhotoSync：同步完成` | 显示上传数量 |
 | 没有新照片 | `NAS PhotoSync：没有新照片` | 由 `notify_no_photos` 控制 |
 | 同步失败 | `NAS PhotoSync：同步失败` | 使用 `critical` 紧急度，带原因和日志路径 |
-| 自动卸载卡片 | `NAS PhotoSync：SD 卡已自动卸载` | 仅实际卸载后发送，由 `notify_ejected` 控制 |
+| 自动卸载卡片 | `NAS PhotoSync：SD 卡已自动卸载` | 仅程序按 `source.eject` 实际卸载后发送，由 `notify_ejected` 控制；无头 `--automount` 由服务在进程退出后清理挂载，不触发此通知 |
 | `watch` 预检失败 | `NAS PhotoSync：watch 启动预检失败` | 缺少 OpenSSH 或环境不完整 |
 | `watch` 等待超时 | `NAS PhotoSync：等待超时` | `--timeout` 到期 |
 | `dry-run` 完成 | `NAS PhotoSync：[dry-run] 扫描完成` | 只扫描不上传 |
@@ -132,7 +132,9 @@ feedback:
   会静默丢弃 Toast，程序自动回退为气泡通知，系统里可能显示为
   「Windows PowerShell 5.1」；
 - 不依赖 D-Bus；
-- Windows 不自动卸载卡片，因此不会出现卸载通知。
+- Windows 不自动卸载卡片，因此不会出现卸载通知；
+- Linux 无头的 `--automount` 由 systemd 服务在程序退出后卸载挂载，程序已退出，
+  不会发送卸载通知。
 
 ### 2.4 减少通知条数
 
