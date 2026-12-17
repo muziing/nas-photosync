@@ -42,6 +42,7 @@ REQUIRED_FILES = (
     "scripts/diagnose-udev.sh",
     "scripts/export-image.sh",
     "scripts/install-udev.sh",
+    "scripts/nas-photosync-trigger@.service.d/50-automount.conf",
     "scripts/nas-photosync-watch.sh",
     "scripts/nas-photosync-watch.cmd",
     "scripts/i18n/en.sh",

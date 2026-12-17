@@ -105,6 +105,7 @@ class TestTemplates:
         [
             system.UDEV_RULE_TEMPLATE,
             system.TRIGGER_UNIT_TEMPLATE,
+            system.AUTOMOUNT_DROPIN_TEMPLATE,
             *system.TIMER_TEMPLATES,
         ],
     )
@@ -255,6 +256,54 @@ class TestInstallUdev:
         assert system.TOKEN_RE.search(rule) is None
         assert f"ExecStart={context.executable}" in unit
         assert f"User={context.user}" in unit
+        assert not system.automount_dropin_path(tmp_path / "units").exists()
+
+    def test_install_automount(self, context, tmp_path, monkeypatch):
+        """启用 automount 时写入 drop-in 且不残留占位符"""
+        monkeypatch.setattr(systemd, "reload_udev", lambda: None)
+        monkeypatch.setattr(systemd, "reload_systemd", lambda: None)
+
+        report = system.install_udev(
+            context,
+            unit_dir=tmp_path / "units",
+            rules_dir=tmp_path / "rules",
+            automount=True,
+        )
+
+        assert [action.action for action in report.actions] == [
+            system.ACTION_CREATE,
+            system.ACTION_CREATE,
+            system.ACTION_CREATE,
+        ]
+        dropin = system.automount_dropin_path(tmp_path / "units")
+        text = dropin.read_text(encoding="utf-8")
+        assert system.TOKEN_RE.search(text) is None
+        assert f"ExecStartPre=+{context.executable} system udev-mount %i" in text
+        assert f"ExecStopPost=+{context.executable} system udev-unmount %i" in text
+
+    def test_install_without_automount_preserves_dropin(
+        self, context, tmp_path, monkeypatch
+    ):
+        """不带 --automount 重新安装不删除已有 drop-in"""
+        monkeypatch.setattr(systemd, "reload_udev", lambda: None)
+        monkeypatch.setattr(systemd, "reload_systemd", lambda: None)
+        system.install_udev(
+            context,
+            unit_dir=tmp_path / "units",
+            rules_dir=tmp_path / "rules",
+            automount=True,
+        )
+        dropin = system.automount_dropin_path(tmp_path / "units")
+        before = dropin.read_text(encoding="utf-8")
+
+        report = system.install_udev(
+            context,
+            unit_dir=tmp_path / "units",
+            rules_dir=tmp_path / "rules",
+        )
+
+        assert len(report.actions) == 2
+        assert dropin.read_text(encoding="utf-8") == before
 
     def test_install_dry_run(self, context, tmp_path, monkeypatch):
         """预览模式不写文件、不重载"""
@@ -273,16 +322,35 @@ class TestInstallUdev:
         assert report.dry_run is True
         assert not (tmp_path / "rules" / system.UDEV_RULE_NAME).exists()
         assert not (tmp_path / "units" / system.TRIGGER_UNIT_NAME).exists()
+        assert not system.automount_dropin_path(tmp_path / "units").exists()
+
+    def test_install_automount_dry_run(self, context, tmp_path, monkeypatch):
+        """automount 预览模式同样不写 drop-in"""
+        monkeypatch.setattr(systemd, "reload_udev", lambda: None)
+        monkeypatch.setattr(systemd, "reload_systemd", lambda: None)
+        report = system.install_udev(
+            context,
+            unit_dir=tmp_path / "units",
+            rules_dir=tmp_path / "rules",
+            automount=True,
+            dry_run=True,
+        )
+        assert len(report.actions) == 3
+        assert all(action.action == system.ACTION_CREATE for action in report.actions)
+        assert not system.automount_dropin_path(tmp_path / "units").exists()
 
     def test_uninstall(self, context, tmp_path, monkeypatch):
-        """删除已安装文件并重载"""
+        """删除已安装文件与 drop-in 并重载"""
         monkeypatch.setattr(systemd, "reload_udev", lambda: None)
         monkeypatch.setattr(systemd, "reload_systemd", lambda: None)
         system.install_udev(
             context,
             unit_dir=tmp_path / "units",
             rules_dir=tmp_path / "rules",
+            automount=True,
         )
+        dropin = system.automount_dropin_path(tmp_path / "units")
+        assert dropin.exists()
         calls: list[str] = []
         monkeypatch.setattr(systemd, "reload_udev", lambda: calls.append("udev"))
         monkeypatch.setattr(systemd, "reload_systemd", lambda: calls.append("systemd"))
@@ -295,7 +363,31 @@ class TestInstallUdev:
         assert [action.action for action in report.actions] == [
             system.ACTION_REMOVE,
             system.ACTION_REMOVE,
+            system.ACTION_REMOVE,
         ]
+        assert not dropin.exists()
+        assert not dropin.parent.exists()
+
+    def test_uninstall_keeps_non_empty_dropin_dir(self, context, tmp_path, monkeypatch):
+        """drop-in 目录中还有其他文件时只删除受管文件"""
+        monkeypatch.setattr(systemd, "reload_udev", lambda: None)
+        monkeypatch.setattr(systemd, "reload_systemd", lambda: None)
+        system.install_udev(
+            context,
+            unit_dir=tmp_path / "units",
+            rules_dir=tmp_path / "rules",
+            automount=True,
+        )
+        dropin = system.automount_dropin_path(tmp_path / "units")
+        extra = dropin.parent / "custom.conf"
+        extra.write_text("[Service]\n", encoding="utf-8")
+
+        system.uninstall_udev(
+            unit_dir=tmp_path / "units",
+            rules_dir=tmp_path / "rules",
+        )
+        assert not dropin.exists()
+        assert extra.exists()
 
     def test_uninstall_when_missing(self, tmp_path, monkeypatch):
         """没有受管文件时不执行命令"""
@@ -334,6 +426,32 @@ class TestInstallUdev:
         )
         assert report.dry_run is True
         assert (tmp_path / "units" / system.TRIGGER_UNIT_NAME).exists()
+
+    def test_uninstall_automount_dry_run_keeps_dropin(
+        self, context, tmp_path, monkeypatch
+    ):
+        """预览卸载不删除 drop-in 或目录"""
+        monkeypatch.setattr(systemd, "reload_udev", lambda: None)
+        monkeypatch.setattr(systemd, "reload_systemd", lambda: None)
+        system.install_udev(
+            context,
+            unit_dir=tmp_path / "units",
+            rules_dir=tmp_path / "rules",
+            automount=True,
+        )
+        dropin = system.automount_dropin_path(tmp_path / "units")
+        report = system.uninstall_udev(
+            unit_dir=tmp_path / "units",
+            rules_dir=tmp_path / "rules",
+            dry_run=True,
+        )
+        assert report.dry_run is True
+        assert dropin.exists()
+        assert dropin.parent.exists()
+
+    def test_remove_empty_dir_missing(self, tmp_path):
+        """目录不存在时静默跳过清理"""
+        system._remove_empty_dir(tmp_path / "missing", dry_run=False)
 
 
 class TestInstallTimers:
@@ -436,14 +554,15 @@ class TestHelpers:
     """辅助函数"""
 
     def test_managed_paths(self, tmp_path):
-        """受管路径包含规则、触发服务与四个定时单元"""
+        """受管路径包含规则、触发服务、automount drop-in 与四个定时单元"""
         paths = system.managed_paths(
             unit_dir=tmp_path / "units",
             rules_dir=tmp_path / "rules",
         )
         assert paths[0] == tmp_path / "rules" / system.UDEV_RULE_NAME
         assert paths[1] == tmp_path / "units" / system.TRIGGER_UNIT_NAME
-        assert len(paths) == 6
+        assert paths[2] == system.automount_dropin_path(tmp_path / "units")
+        assert len(paths) == 7
 
     def test_command_text(self):
         """命令格式化为可读文本"""

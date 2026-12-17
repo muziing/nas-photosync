@@ -95,6 +95,18 @@ def _current_group() -> str:
     return grp.getgrgid(os.getgid()).gr_name
 
 
+def _render_automount_dropin(target_dir: Path) -> Path:
+    """把源码 automount drop-in 渲染到临时 systemd 目录。"""
+    template = SCRIPTS_DIR / "nas-photosync-trigger@.service.d" / "50-automount.conf"
+    destination = target_dir / "nas-photosync-trigger@.service.d" / "50-automount.conf"
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    text = template.read_text(encoding="utf-8").replace(
+        "@PROJECT_DIR@", str(PROJECT_ROOT)
+    )
+    destination.write_text(text, encoding="utf-8")
+    return destination
+
+
 def _render_units(target_dir: Path) -> list[Path]:
     """把单元模板按当前项目路径和用户渲染到临时目录。"""
     user = getpass.getuser()
@@ -194,7 +206,7 @@ def test_check_sdist_script_detects_forbidden_content(tmp_path: Path) -> None:
 
 
 def test_systemd_units_verify(tmp_path: Path) -> None:
-    """按当前环境渲染后的 unit 文件必须通过 systemd-analyze verify。"""
+    """按当前环境渲染后的 unit 与 automount drop-in 必须通过 verify。"""
     if sys.platform != "linux":
         pytest.skip("systemd 检查仅适用于 Linux")
 
@@ -205,6 +217,7 @@ def test_systemd_units_verify(tmp_path: Path) -> None:
         pytest.skip("未找到 .venv，跳过 ExecStart 可执行文件检查")
 
     units = _render_units(tmp_path)
+    _render_automount_dropin(tmp_path)
     result = _run(
         [
             systemd_analyze,
@@ -219,15 +232,25 @@ def test_systemd_units_verify(tmp_path: Path) -> None:
 
 
 def test_unit_execstart_paths_exist(tmp_path: Path) -> None:
-    """渲染后的 ExecStart 第一个参数必须是真实存在的可执行文件。"""
+    """渲染后的 ExecStart/ExecStartPre/ExecStopPost 路径必须真实存在。"""
     if sys.platform != "linux":
-        pytest.skip("systemd 单元路径检查仅适用于 Linux")
+        pytest.skip("systemd 路径检查仅适用于 Linux")
 
-    for unit in _render_units(tmp_path):
+    units = [*_render_units(tmp_path), _render_automount_dropin(tmp_path)]
+    prefixes = (
+        "ExecStart=",
+        "ExecStartPre=",
+        "ExecStartPost=",
+        "ExecStopPost=",
+    )
+    for unit in units:
+        if not (PROJECT_ROOT / ".venv" / "bin" / "python").exists():
+            pytest.skip("未找到 .venv，跳过 ExecStart 可执行文件检查")
         for line in unit.read_text(encoding="utf-8").splitlines():
-            if not line.startswith("ExecStart="):
+            if not line.startswith(prefixes):
                 continue
-            command = line.removeprefix("ExecStart=").split()[0]
+            value = line.split("=", 1)[1].strip()
+            command = value.split()[0].lstrip("+-!:")
             assert Path(command).exists(), f"{unit.name} 引用了不存在的 {command}"
 
 
@@ -445,10 +468,14 @@ def test_install_uninstall_smoke() -> None:
         export PATH="$TMP_DIR/bin:$PATH"
 
         "$PROJECT_DIR/scripts/install-udev.sh" >/dev/null
+        test ! -e /etc/systemd/system/nas-photosync-trigger@.service.d/50-automount.conf
+
+        "$PROJECT_DIR/scripts/install-udev.sh" --automount >/dev/null
         "$PROJECT_DIR/scripts/install-timers.sh" >/dev/null
 
         test -f /etc/udev/rules.d/99-nas-photosync.rules
         test -f /etc/systemd/system/nas-photosync-trigger@.service
+        test -f /etc/systemd/system/nas-photosync-trigger@.service.d/50-automount.conf
         test -f /etc/systemd/system/nas-photosync-reconcile.service
         test -f /etc/systemd/system/nas-photosync-reconcile.timer
         test -f /etc/systemd/system/nas-photosync-audit.service
@@ -463,6 +490,18 @@ def test_install_uninstall_smoke() -> None:
             /etc/systemd/system/nas-photosync-trigger@.service
         grep -Fqx "Environment=HOME=$RUN_HOME" \
             /etc/systemd/system/nas-photosync-trigger@.service
+        EXPECTED_PRE="ExecStartPre=+$PROJECT_DIR/.venv/bin/python"
+        EXPECTED_PRE="$EXPECTED_PRE -m nas_photosync system udev-mount %i"
+        grep -Fqx "$EXPECTED_PRE" \
+            /etc/systemd/system/nas-photosync-trigger@.service.d/50-automount.conf
+        EXPECTED_STOP="ExecStopPost=+$PROJECT_DIR/.venv/bin/python"
+        EXPECTED_STOP="$EXPECTED_STOP -m nas_photosync system udev-unmount %i"
+        grep -Fqx "$EXPECTED_STOP" \
+            /etc/systemd/system/nas-photosync-trigger@.service.d/50-automount.conf
+        if grep -q '@PROJECT_DIR@' \
+            /etc/systemd/system/nas-photosync-trigger@.service.d/50-automount.conf; then
+            exit 1
+        fi
 
         if command -v systemd-analyze >/dev/null 2>&1; then
             systemd-analyze verify --man=no --generators=no \
@@ -478,6 +517,8 @@ def test_install_uninstall_smoke() -> None:
 
         test ! -e /etc/udev/rules.d/99-nas-photosync.rules
         test ! -e /etc/systemd/system/nas-photosync-trigger@.service
+        test ! -e /etc/systemd/system/nas-photosync-trigger@.service.d/50-automount.conf
+        test ! -d /etc/systemd/system/nas-photosync-trigger@.service.d
         test ! -e /etc/systemd/system/nas-photosync-reconcile.service
         test ! -e /etc/systemd/system/nas-photosync-reconcile.timer
         test ! -e /etc/systemd/system/nas-photosync-audit.service
@@ -503,6 +544,20 @@ def test_install_uninstall_smoke() -> None:
     assert "journalctl" not in result.stdout, (
         "卸载脚本不应清理系统 journal：\n" + result.stdout
     )
+
+
+def test_install_udev_script_help_and_unknown_option() -> None:
+    """源码安装脚本支持 --help 与未知参数退出码"""
+    if sys.platform != "linux":
+        pytest.skip("部署 shell 脚本仅适用于 Linux")
+
+    help_result = _run([str(SCRIPTS_DIR / "install-udev.sh"), "--help"])
+    assert help_result.returncode == 0, help_result.stderr
+    assert "--automount" in help_result.stdout
+
+    bad_result = _run([str(SCRIPTS_DIR / "install-udev.sh"), "--bogus"])
+    assert bad_result.returncode == 2
+    assert "bogus" in bad_result.stdout + bad_result.stderr
 
 
 @requires_dev_scripts

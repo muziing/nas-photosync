@@ -10,6 +10,7 @@
   "  Segments: %(n)d": "  段数量: %(n)d",
   "  Verdict: strict=%(strict)s balanced=%(balanced)s manual=%(manual)s": "  判定: strict=%(strict)s balanced=%(balanced)s manual=%(manual)s",
   "Adopt unregistered files on the NAS": "采纳 NAS 上未登记的文件",
+  "Automatically mount card partitions read-only and unmount after sync": "自动以只读方式挂载卡片分区，并在同步结束后卸载",
   "Adopting unregistered files...": "采纳未登记文件...",
   "Adoption complete: %(events)d events, %(segments)d segments": "采纳完成: %(events)d 个事件，%(segments)d 个段",
   "Adoption failed: %(error)s": "采纳失败: %(error)s",

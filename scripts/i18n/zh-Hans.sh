@@ -21,6 +21,16 @@ msg_common_home_not_found() {
 msg_install_udev_title() {
     printf 'NAS PhotoSync udev 规则安装程序\n'
 }
+msg_install_udev_usage() {
+    printf '用法: sudo %s [--automount]\n' "$0"
+    printf '  --automount  同时启用只读自动挂载和同步后自动卸载\n'
+}
+msg_install_udev_unknown_option() {
+    printf '错误：未知参数 %s\n' "$1"
+}
+msg_install_udev_installed_automount() {
+    printf '  ✓ 已安装自动挂载配置到 %s\n' "$1"
+}
 msg_install_udev_missing_file() {
     printf '错误：缺少安装文件 %s\n' "$1"
 }
@@ -163,6 +173,12 @@ msg_uninstall_udev_removed() {
 msg_uninstall_udev_file_missing() {
     printf '  - 服务文件不存在，跳过\n'
 }
+msg_uninstall_udev_dropin_removed() {
+    printf '  ✓ 自动挂载配置已移除\n'
+}
+msg_uninstall_udev_dropin_missing() {
+    printf '  - 自动挂载配置不存在，跳过\n'
+}
 msg_uninstall_udev_step3() {
     printf '[3/3] 移除 udev 规则...\n'
 }
@@ -254,6 +270,12 @@ msg_diagnose_service_missing() {
 }
 msg_diagnose_service_exists() {
     printf '  ✓ 服务文件存在：%s\n' "$1"
+}
+msg_diagnose_automount_enabled() {
+    printf '  ✓ 已启用自动挂载 drop-in：%s\n' "$1"
+}
+msg_diagnose_automount_disabled() {
+    printf '  - 未启用自动挂载 drop-in（依赖系统已有挂载）\n'
 }
 msg_diagnose_unit_syntax_ok() {
     printf '  ✓ systemd 单元语法检查通过\n'

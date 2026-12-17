@@ -3,12 +3,15 @@
 > 文档类型：平台安装指南
 > 状态：当前
 > 适用平台：Linux 无头服务器 / NAS 主机（无桌面会话）
-> 最后更新：2026-12-16
+> 最后更新：2026-12-18
 
 本文适用于没有桌面环境的 Linux 机器，例如 NAS、家庭服务器、远程小主机。
 这类环境没有 udisks2 自动挂载，也没有桌面会话，因此与桌面方案有关键区别：
 
-- 必须通过 `/etc/fstab`、systemd `.mount` 等**系统级方式**挂载相机卡；
+- 推荐使用 `system install-udev --automount`，由 udev 服务自动只读挂载任意
+  exFAT/vfat/NTFS 相机卡并在同步结束后卸载，无需逐张卡写 `/etc/fstab`；
+- 不使用 automount 时，仍可通过 `/etc/fstab`、systemd `.mount` 等**系统级方式**
+  手工挂载相机卡；
 - 使用 **udev 自动触发**，不推荐把 `watch` 当作长期服务；
 - 声音通常回退到主板蜂鸣器，桌面通知一般不可用；
 - 推荐安装定时对账和审计任务。
@@ -23,12 +26,12 @@
 
 | 项目 | Linux 桌面 | Linux 无头 |
 |---|---|---|
-| 卡片挂载 | 登录后由 udisks2 自动挂载 | `/etc/fstab` 或 systemd `.mount` |
+| 卡片挂载 | 登录后由 udisks2 自动挂载 | 推荐的 `--automount`，或 `/etc/fstab` / systemd `.mount` |
 | 触发方式 | udev 或手动 `watch` | udev |
 | 需要登录 | udev 模式需要 | 不需要 |
 | 声音 | 桌面音频优先 | 蜂鸣器兜底 |
 | 桌面通知 | 有会话时可用 | 通常不可用 |
-| 卸载 | `udisksctl unmount` | 可能没有 udisks2，建议明确设置策略 |
+| 卸载 | `udisksctl unmount` | automount 模式由服务自动卸载，或手工管理 |
 | 定时维护 | 可选 | 推荐 |
 
 ---
@@ -41,7 +44,7 @@
 - OpenSSH Client（`ssh`、`sftp`、`ssh-keygen`；仅 `backend: sftp` 需要）；
 - 一个普通运行用户（不要用 root 运行 NAS PhotoSync）；
 - 已完成 [`install-nas.md`](install-nas.md) 的密钥与 `known_hosts` 准备（仅 `backend: sftp` 需要）；
-- 相机卡有稳定、可预测的挂载点。
+- 准备使用内置 automount，或为相机卡准备稳定、可预测的手工挂载点。
 
 ---
 
@@ -93,11 +96,26 @@ nasphotosync config init
 
 ---
 
-## 4. 配置系统级挂载
+## 4. 配置自动挂载（推荐）
 
-这是无头方案最关键的一步。不要依赖桌面自动挂载。
+无头系统没有桌面自动挂载。推荐使用 NAS PhotoSync 内置的 automount：在第 5
+节安装 udev 集成时加 `--automount`，服务会在同步前以 root 权限把候选卡分区
+**只读**挂载到 `/run/nas-photosync/mnt/<设备名>`，并在同步结束后自动卸载：
 
-### 4.1 找到卡片 UUID
+- 换一张不同 UUID 的新 SD 卡也无需修改任何配置；
+- 挂载选项固定为 `ro,nosuid,nodev,noexec`，不会写入源卡；
+- 普通 U 盘会被临时只读挂载，程序识别为非相机卡后静默退出并自动卸载，不访问
+  NAS；
+- 如果设备已被旧的 `/etc/fstab`、systemd `.mount` 或 udisks2 挂载，helper 会跳过
+  自己的挂载且不会卸载他人的挂载；因此启用 automount 后建议移除旧的逐卡 fstab
+  条目，避免重复挂载；
+- automount 模式下挂载和卸载由 systemd 服务生命周期负责，建议将
+  `source.eject` 设为 `never`，避免程序再尝试一次自己的卸载。若希望同步后保留
+  挂载，请不要使用 `--automount`，改用下面的手工挂载方式。
+
+### 4.1 手工固定挂载（不启用 automount 时）
+
+如果不使用内置 automount，则需要自己准备系统级挂载点。先找到卡片 UUID：
 
 插入相机卡后：
 
@@ -107,7 +125,7 @@ lsblk -f
 
 记下相机卡分区的 `UUID` 和文件系统类型（通常是 exfat、vfat 或 ntfs）。
 
-### 4.2 写入 /etc/fstab
+#### 写入 /etc/fstab
 
 ```bash
 sudo mkdir -p /mnt/camera-card
@@ -134,7 +152,7 @@ sudo mount -a
 findmnt /mnt/camera-card
 ```
 
-### 4.3 可选：使用 systemd mount 单元
+#### 可选：使用 systemd mount 单元
 
 如果不想改 `/etc/fstab`，也可以创建 `mnt-camera\x2dcard.mount` 单元，效果相同。
 关键是：**udev 服务触发时，卡必须已经挂载，或能在约 10 秒内完成挂载。**
@@ -145,27 +163,32 @@ NAS PhotoSync 的 udev 流程会等待挂载点最多 10 秒；超时后按良�
 
 ## 5. 安装 udev 自动触发
 
+无头服务器推荐同时启用自动挂载与自动卸载：
+
 ```bash
 # 必须以普通用户身份通过 sudo 运行；服务以 SUDO_USER 身份运行
-sudo "$(command -v nasphotosync)" system install-udev
+sudo "$(command -v nasphotosync)" system install-udev --automount
 ```
+
+不带 `--automount` 时只安装 udev 规则和触发服务，要求卡已由系统挂载。
 
 命令会安装并渲染：
 
 ```text
 /etc/udev/rules.d/99-nas-photosync.rules
 /etc/systemd/system/nas-photosync-trigger@.service
+/etc/systemd/system/nas-photosync-trigger@.service.d/50-automount.conf  # 仅 --automount
 ```
 
 可先预览将写入的内容：
 
 ```bash
-nasphotosync system install-udev --dry-run --user "$USER" \
+nasphotosync system install-udev --automount --dry-run --user "$USER" \
   --executable "$(command -v nasphotosync)"
 ```
 
-从源码目录运行时仍可使用 `sudo scripts/install-udev.sh`。安装后拔出读卡器，
-等待 3 秒，再重新插入相机卡。
+从源码目录运行时仍可使用 `sudo scripts/install-udev.sh --automount`。安装后
+拔出读卡器，等待 3 秒，再重新插入相机卡。
 
 ### 验证
 
@@ -220,15 +243,17 @@ nasphotosync sync --mount-point /mnt/camera-card
 
 ## 8. 卸载策略
 
-无头环境通常没有 udisks2，`source.eject: "auto"` 可能无法卸载。
-按需选择：
+使用 `install-udev --automount` 时，helper 创建的只读挂载由 systemd 服务在
+退出时自动卸载，无论同步成功、无新照片、非相机卡还是失败都会执行清理。此时
+建议配置：
 
 ```yaml
 source:
-  eject: "never"    # 推荐：手动管理挂载
+  eject: "never"    # 推荐：避免程序重复尝试卸载，服务会负责清理
 ```
 
-或：
+如果不使用 automount，卡由 fstab/udisks 管理，则无头环境通常没有可用桌面
+会话的 udisks2 权限，可按需选择：
 
 ```yaml
 source:
@@ -236,7 +261,7 @@ source:
 ```
 
 `always` 依赖服务用户具备免密 `sudo umount` 权限；没有配置时卸载会失败并
-记录日志，但不会影响同步结果。
+记录日志，但不会影响同步结果。手工挂载时也可以设为 `never` 自行管理。
 
 ---
 
@@ -289,11 +314,14 @@ nasphotosync status
 
 ## 11. 验收清单
 
-- [ ] `findmnt /mnt/camera-card` 能看到相机卡；
+- [ ] 启用 automount 时：插卡后 `findmnt /dev/<设备>` 显示挂载在
+      `/run/nas-photosync/mnt/<设备名>`，且选项包含 `ro`；
+- [ ] 同步结束后该挂载已自动卸载；
+- [ ] 更换一张不同 UUID 的 SD 卡无需修改配置也能自动挂载并同步；
 - [ ] `nasphotosync inspect` 能识别相机卡；
 - [ ] 手动 `nasphotosync sync --mount-point` 能完成上传；
 - [ ] udev 插卡能自动触发，日志中能看到本次设备；
-- [ ] 普通 U 盘不会上传、不会响铃、不访问 NAS；
+- [ ] 普通 U 盘不会上传、不会响铃、不访问 NAS，并会被自动卸载；
 - [ ] 蜂鸣器或声音行为符合预期；
 - [ ] 定时器已启用，`systemctl list-timers` 可见；
 - [ ] 重新插卡不会重复上传。
@@ -303,10 +331,16 @@ nasphotosync status
 ## 12. 常见问题
 
 - **插卡后服务没有触发**：检查 udev 规则、`diagnose-udev.sh`、`journalctl`；
-- **服务触发但找不到挂载点**：检查 `/etc/fstab`、`findmnt`、挂载是否在 10 秒内完成；
+- **服务触发但找不到挂载点**：检查是否安装 automount drop-in
+  `/etc/systemd/system/nas-photosync-trigger@.service.d/50-automount.conf`，
+  查看 `journalctl -u 'nas-photosync-trigger@*'` 中 `udev-mount` 报错；手工挂载
+  场景检查 `/etc/fstab`、`findmnt`、挂载是否在 10 秒内完成；
+- **automount 挂载失败**：确认文件系统是 exfat/vfat/ntfs、设备是 USB/mmc 或
+  Flash-SD 候选卷，并查看 journal 中 helper 输出的英文错误；
 - **无法连接 NAS**：在服务用户下手工执行 `ssh` 验证密钥和 `known_hosts`；
 - **没有声音**：确认 `beep` 是否存在或 `/dev/console` 是否可写；
-- **卡没有被卸载**：无头环境通常没有 udisks2，设置 `never` 或配置免密 `sudo umount`。
+- **卡没有被卸载**：automount 模式检查 `journalctl -u 'nas-photosync-trigger@*'`
+  的 `udev-unmount` 日志；手工挂载模式设置 `never` 或配置免密 `sudo umount`。
 
 完整排障见 [`troubleshooting.md`](troubleshooting.md)。
 

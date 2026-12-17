@@ -3,7 +3,7 @@
 > 文档类型：配置字段参考
 > 状态：当前（v2）
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-16
+> 最后更新：2026-12-18
 
 本页是 NAS PhotoSync **v2** 配置文件的权威说明。v2 按 `source` /
 `destination` / `transfer` / `state` / `cache` / `feedback` / `hooks` 分组；
@@ -287,7 +287,10 @@ destination:
 > `manual`，`sync` 无设备时使用 `strict`、显式设备使用 `balanced`。详见
 > [`supported-cards.md`](supported-cards.md)。
 
-`source.eject`：容器、NAS 本机和网络共享场景建议设为 `never`。
+`source.eject`：容器、NAS 本机和网络共享场景建议设为 `never`。无头服务器
+使用 `system install-udev --automount` 时也建议设为 `never`，因为挂载和卸载
+由 systemd 服务生命周期负责；程序不访问 NAS 的非相机卡和空卡同样会由服务
+清理自动挂载。
 
 `source.card_id: off` 会跳过块设备 UUID 读取，代价是快速跳过完全失效、
 每次插卡都全量哈希。容器场景应优先只读挂载 `/run/udev` 以保留卡片标识；

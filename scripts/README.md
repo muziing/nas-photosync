@@ -10,8 +10,8 @@
 
 | 文件 | 作用 |
 |---|---|
-| `install-udev.sh` | 从源码目录安装 udev 规则与 systemd 触发服务 |
-| `uninstall-udev.sh` | 移除 udev 规则与触发服务，不删除数据 |
+| `install-udev.sh` | 从源码目录安装 udev 规则与 systemd 触发服务；`--automount` 同时安装只读自动挂载 drop-in |
+| `uninstall-udev.sh` | 移除 udev 规则、触发服务与 automount drop-in，不删除数据 |
 | `diagnose-udev.sh` | 静态检查 udev/systemd 安装状态，或 `--monitor` 监控设备事件 |
 | `install-timers.sh` | 安装每日 reconcile / 每周 audit 的 systemd timer |
 | `uninstall-timers.sh` | 移除维护 timer 与单元，不删除账本或照片 |
@@ -20,6 +20,7 @@
 | `export-image.sh` | 将本地 Docker 镜像导出为离线可导入的 `.tar.gz` |
 | `99-nas-photosync.rules` | udev 规则模板 |
 | `nas-photosync-*.service`、`*.timer` | systemd 服务与定时器模板 |
+| `nas-photosync-trigger@.service.d/50-automount.conf` | 可选自动挂载/卸载 drop-in 模板 |
 | `_i18n.sh`、`i18n/*.sh` | 用户脚本公共语言检测与中英文消息目录 |
 | `_install-common.sh` | 安装脚本公共 root 检查、用户解析与单元渲染函数 |
 

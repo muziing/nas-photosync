@@ -26,6 +26,10 @@ from nas_photosync.app.system import (
     uninstall_timers,
     uninstall_udev,
 )
+from nas_photosync.app.udev_mount import (
+    mount_udev_device,
+    unmount_udev_device,
+)
 from nas_photosync.core.i18n import tr
 
 logger = logging.getLogger(__name__)
@@ -116,10 +120,20 @@ def cmd_system(args: argparse.Namespace) -> int:
     if not _require_privileges(dry_run):
         return 2
 
+    if action in {"udev-mount", "udev-unmount"}:
+        device = str(getattr(args, "device", ""))
+        if action == "udev-mount":
+            return mount_udev_device(device)
+        return unmount_udev_device(device)
+
     try:
         if action == "install-udev":
             context = build_context(args.user, args.executable)
-            report = install_udev(context, dry_run=dry_run)
+            report = install_udev(
+                context,
+                dry_run=dry_run,
+                automount=bool(getattr(args, "automount", False)),
+            )
             message = tr("udev rules and trigger service installed.")
         elif action == "uninstall-udev":
             report = uninstall_udev(dry_run=dry_run)
