@@ -20,8 +20,8 @@
 # 2. 只读检查识别结果，不访问 NAS
 nasphotosync inspect
 
-# 3. 只扫描、不上传，确认候选数量
-nasphotosync watch --dry-run
+# 3. 只扫描、不上传，确认候选数量（完全离线，不访问 NAS）
+nasphotosync preview
 
 # 4. 真正同步
 nasphotosync watch
@@ -65,9 +65,16 @@ nasphotosync watch
 切换布局只影响以后上传的照片，旧平铺文件不会自动移动；两种布局可以
 长期混存，`reconcile`、`audit` 和恢复操作都会递归处理。
 
-`--dry-run` 会逐项打印 `source -> target` 预览，不计算哈希、不上传、不写清单。
-它仍会读取配置、拉取 NAS 账本并检查目标目录可写性，因此 NAS 不可达，或
-使用 SFTP 时缺少主机密钥，dry-run 也会失败。
+`nasphotosync preview` 是**完全离线**的本地预览：逐项打印 `source -> target`
+和目标目录汇总，不访问 NAS、不构建目标后端、不要求 SSH/WebDAV 凭据，也不
+计算哈希、不上传、不写清单/账本/outbox/缓存，不播放声音、不发送通知、不卸载。
+它只读取本地已有的缓存和清单；缺失或损坏时按全部候选预览并给出警告，
+因此结果只是本地状态估计，未包含 NAS 最新账本，候选数可能偏多。
+
+`sync --dry-run` 和 `watch --dry-run` 则是**在线只读预演**：会读取 NAS 最新
+账本并检查目标目录可写性，但同样不哈希、不上传、不写清单，也不会向 NAS
+写入（不推送 outbox、不创建远端目录）。NAS 不可达或缺少主机密钥时仍会失败；
+这种情况请改用 `nasphotosync preview`。
 
 ---
 
@@ -328,8 +335,11 @@ nasphotosync watch --mount-point /media/user/SD_CARD
 # 只诊断识别
 nasphotosync inspect
 
-# 只扫描不上传
-nasphotosync watch --dry-run
+# 本地只读预览（不访问 NAS）
+nasphotosync preview
+
+# 在线只读预演（读取 NAS 最新账本但不写入）
+nasphotosync sync --dry-run
 
 # 全量哈希
 nasphotosync sync --full-hash

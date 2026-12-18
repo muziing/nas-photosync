@@ -72,6 +72,7 @@ src/nas_photosync/
 │   ├── output.py               # status/inspect 输出
 │   └── commands/
 │       ├── sync.py             # sync / watch / inspect
+│       ├── preview.py          # preview 本地只读预览命令
 │       ├── ledger.py           # status / ledger pull,import,export / rebuild
 │       ├── maintenance.py      # reconcile / audit / restore / ignore
 │       ├── verify.py           # verify-card 只读核验
@@ -86,6 +87,7 @@ src/nas_photosync/
 │   ├── media.py                # 媒体扩展名与 photo/video 类型判断
 │   ├── photo.py                # PhotoFile 共享数据模型（kind/time_source）
 │   ├── results.py              # SyncResult / SyncStatus
+│   ├── preview.py              # preview 结果模型、状态与稳定 warning code
 │   └── verify.py               # verify-card 结论、状态与计数模型
 
 ├── locales/                    # 用户可见文案的 JSON 目录
@@ -145,6 +147,7 @@ src/nas_photosync/
     ├── pipeline.py             # SyncRequest / SyncDeps / SyncPipeline
     ├── discovery.py            # 挂载点解析与卡片识别
     ├── verify.py               # 滚动校验阶段
+    ├── preview.py              # preview 本地只读预览编排（不访问 NAS）
     ├── card_verify.py          # verify-card 只读核验流程
     ├── staging.py              # 本地暂存、内联哈希、过滤与上传阶段
     ├── hashing.py              # 直传模式：候选哈希、去重、清单更新
@@ -240,7 +243,7 @@ _prepare_ledger
 _preflight_target
 _identify_card
 _build_plan
-  → dry-run：预览后返回（不哈希、不上传、不写清单）
+  → dry-run：在线只读预演，预览后返回（不哈希、不上传、不写清单、不向 NAS 写入）
 _verify_samples
 _stage_and_upload    # transfer.strategy=stage/auto（本地缓存可用时）
 _direct_upload       # transfer.strategy=direct 或单个超大文件回退直传
@@ -261,6 +264,10 @@ _direct_upload       # transfer.strategy=direct 或单个超大文件回退直�
 `SyncDeps` 通过工厂延迟创建 `LedgerStore`、`LedgerClient` 和
 `ManifestStore`，保持非相机卡场景不访问 NAS 的行为。
 
+完全离线的 `preview` 不走 `SyncPipeline`：`sync/preview.py` 只装配源卡识别、
+扫描、重命名和只读本地状态读取，不构建目标后端、账本客户端或上传器，也不
+调用 `Feedback`/外部钩子；详见 [`design/preview-design.md`](design/preview-design.md)。
+
 ### 4.2 运行时装配
 
 `app/runtime.py` 是唯一的配置到组件映射点：
@@ -271,6 +278,7 @@ _direct_upload       # transfer.strategy=direct 或单个超大文件回退直�
 - `build_ledger_paths`
 - `build_uploader`
 - `build_notifier` / `build_feedback`
+- `build_preview_deps`（`preview` 的纯本地只读依赖，不构建目标后端）
 - `build_sync_deps`
 - `build_card_verify_session`（`verify-card` 的只读组件会话）
 - `build_runtime`

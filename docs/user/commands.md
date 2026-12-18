@@ -62,7 +62,7 @@ nasphotosync [选项]              # 等价于 sync
 | `--full-hash` | 强制对所有照片计算完整 SHA-256 |
 | `--no-fast-path` | 等价于 `--full-hash` |
 | `--verify-sample N` | 本次滚动校验的 trusted 照片数量，0 表示关闭 |
-| `--dry-run` | 只扫描和分类，预览 source → target，不哈希、不上传、不写清单 |
+| `--dry-run` | 在线只读预演：读取 NAS 最新账本并检查目标可写性，预览 source → target；不哈希、不上传、不写清单，也不向 NAS 写入（不推送 outbox、不创建远端目录）。完全离线预览请用 `preview` |
 | `--json` | 在 stdout 输出机器可读 JSON；日志仍写 stderr 和日志文件 |
 
 示例：
@@ -146,7 +146,7 @@ nasphotosync watch [选项]
 | `--full-hash` | 强制完整 SHA-256 |
 | `--no-fast-path` | 等价于 `--full-hash` |
 | `--verify-sample N` | 本次滚动校验数量 |
-| `--dry-run` | 只扫描和分类，预览 source → target，不哈希、不上传、不写清单 |
+| `--dry-run` | 在线只读预演：读取 NAS 最新账本并检查目标可写性，预览 source → target；不哈希、不上传、不写清单，也不向 NAS 写入。完全离线预览请用 `preview` |
 | `--loop` | 常驻循环：同步后等待卡片移除，再等待下一张卡（容器/NAS 模式） |
 | `--config PATH` | 配置文件，可放在 `watch` 前或后 |
 
@@ -404,6 +404,14 @@ nasphotosync ignore --path FILE
 | 1 | 没有识别到相机卡 |
 | 2 | 路径不存在或配置加载失败 |
 
+### `preview`
+
+| 退出码 | 含义 |
+|---|---|
+| 0 | 预览成功，包括空相机卡 |
+| 1 | 非相机卡、找不到挂载点或本地读取错误 |
+| 2 | 参数冲突（`DEVICE` 与 `--mount-point` 同时指定） |
+
 ### 维护命令
 
 `status`、`ledger`、`rebuild`、`reconcile`、`audit`、`restore`、`ignore`
@@ -604,6 +612,86 @@ sudo "$(command -v nasphotosync)" system install-udev
 - 卸载只删除本工具管理的固定路径，不删除配置、账本或照片；
 - 渲染后的服务使用已安装命令的绝对路径，不依赖仓库或 `.venv`；
 - 失败返回 1；平台、权限或参数错误返回 2。
+
+---
+
+## 19. `preview`：本地目标路径预览
+
+```bash
+nasphotosync preview [DEVICE] [选项]
+```
+
+完全离线的本地预览：不访问 NAS、不构建目标后端、不要求 OpenSSH 或 WebDAV
+extra/密码文件/host key；不哈希、不上传、不写清单、账本、outbox 或缓存，
+不卸载卡片，也不播放声音、发送通知或触发外部钩子。
+
+| 参数 | 说明 |
+|---|---|
+| `DEVICE` | 设备名称，如 `sda1`；使用 balanced 识别，只处理该设备 |
+| `--mount-point PATH` | 显式指定挂载点（manual 策略），跳过卷枚举 |
+| `--full-hash` | 忽略本地快速跳过，把所有照片作为候选预览（不计算哈希） |
+| `--no-fast-path` | 等价于 `--full-hash` |
+| `--json` | stdout 输出机器可读 JSON；日志仍写 stderr 和日志文件 |
+
+不指定设备或挂载点时自动枚举候选卷并使用 strict 策略，与 `sync` 一致。
+`DEVICE` 与 `--mount-point` 不能同时指定。
+
+示例：
+
+```bash
+nasphotosync preview
+nasphotosync preview sda1
+nasphotosync preview --mount-point /media/user/SD_CARD
+nasphotosync preview --mount-point E:\
+nasphotosync preview --json
+```
+
+输出包含挂载点、卡片标识、本地缓存/清单是否可用、快速跳过分类统计、
+source → target 预览（默认最多显示 100 条）和目标目录汇总。它只读取本地
+已有的 `cache.db` 与 `manifest.db`；两者缺失或损坏时不会创建或修复，而是
+降级为“全部候选”并给出 warning。由于没有拉取 NAS 最新账本，分类结果只是
+本地状态估计，候选数量可能比在线同步时更多。
+
+与 `sync --dry-run` / `watch --dry-run` 的区别：
+
+| 命令 | 访问 NAS | 说明 |
+|---|---|---|
+| `preview` | 否 | 完全本地、只读；离线或 NAS 不可达时使用 |
+| `sync --dry-run` / `watch --dry-run` | 是（只读） | 在线预演：读取最新账本并检查目标可写；不向 NAS 写入，不哈希/上传/写清单 |
+
+### 19.1 机器可读输出（`preview --json`）
+
+stdout 只输出一个 JSON 对象：
+
+```json
+{
+  "schema_version": 1,
+  "status": "success",
+  "exit_code": 0,
+  "mount_point": "/run/media/user/SD_CARD",
+  "card_id": "linux-uuid:ABCD-1234",
+  "card_identity_source": "linux_uuid",
+  "card_reliable": true,
+  "offline": true,
+  "layout": "monthly",
+  "local_state": {
+    "cache_available": true,
+    "processed_hashes": 1790,
+    "manifest_available": true,
+    "manifest_initialized": true
+  },
+  "counts": {"total": 737, "trusted": 737, "candidate": 0, "l0": 737, "l1": 0},
+  "candidates": [],
+  "warnings": [],
+  "detail": ""
+}
+```
+
+`status` 取值：`success`、`no_photos`、`not_camera_card`、`mount_not_found`、
+`error`。`warnings` 是稳定英文 code（如 `local_cache_missing`、
+`manifest_missing`、`manifest_uninitialized`），永不翻译；`candidates` 包含
+全部候选（不按人类输出的 100 条截断），字段为 `source`、`target`、`size`。
+JSON 字段名、状态值、warning code 与退出码永不翻译。
 
 ---
 

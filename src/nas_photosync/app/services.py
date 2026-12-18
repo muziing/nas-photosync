@@ -11,7 +11,8 @@ from __future__ import annotations
 from pathlib import Path
 
 from nas_photosync.app.config import Config
-from nas_photosync.app.runtime import build_card_verify_session
+from nas_photosync.app.runtime import build_card_verify_session, build_preview_deps
+from nas_photosync.core.preview import PreviewResult
 from nas_photosync.core.verify import CardVerifyResult, VerifyMode
 from nas_photosync.ledger.client import LedgerPushError
 from nas_photosync.platforms.locking import LockBusyError, operation_lock
@@ -19,6 +20,7 @@ from nas_photosync.source.cardcheck import inspect_card
 from nas_photosync.source.cardid import identify_card
 from nas_photosync.source.mounts import list_candidate_mounts
 from nas_photosync.sync.import_nas import import_from_nas
+from nas_photosync.sync.preview import PreviewRequest, build_preview
 
 __all__ = [
     "LedgerPushError",
@@ -29,6 +31,7 @@ __all__ = [
     "inspect_card",
     "list_candidate_mounts",
     "operation_lock",
+    "preview_card",
     "verify_card",
 ]
 
@@ -50,6 +53,39 @@ def backend_supports_remote_shell(backend: object) -> bool:
     if capabilities is None:
         return True
     return bool(getattr(capabilities, "remote_shell", True))
+
+
+def preview_card(
+    config: Config,
+    *,
+    device_name: str | None,
+    mount_point: Path | None,
+    policy: str | None,
+    full_hash: bool,
+) -> PreviewResult:
+    """
+    执行完全离线的本地预览
+
+    Args:
+        config: 配置对象
+        device_name: 显式设备名
+        mount_point: 显式挂载点
+        policy: 卡片识别策略
+        full_hash: 是否把所有媒体都作为候选预览（不计算哈希）
+
+    Returns:
+        :class:`PreviewResult`
+    """
+    deps = build_preview_deps(config)
+    return build_preview(
+        deps,
+        PreviewRequest(
+            device_name=device_name,
+            mount_point=mount_point,
+            policy=policy,
+            full_hash=full_hash,
+        ),
+    )
 
 
 def verify_card(

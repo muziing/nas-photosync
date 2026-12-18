@@ -102,6 +102,7 @@ docs/
 | [`dev/design/ledger-design.md`](dev/design/ledger-design.md) | 账本数据模型与恢复语义 |
 | [`dev/design/fast-skip-design.md`](dev/design/fast-skip-design.md) | 快速跳过算法与边界 |
 | [`dev/design/verify-card-design.md`](dev/design/verify-card-design.md) | `verify-card` 只读备份核验、判定模型、输出与验收 |
+| [`dev/design/preview-design.md`](dev/design/preview-design.md) | 本地 `preview` 只读预览、离线 dry-run 语义与文档同步清单 |
 | [`dev/design/card-detection-design.md`](dev/design/card-detection-design.md) | 相机卡识别、udev、`--automount` 自动挂载/卸载、卷枚举、`inspect` |
 | [`dev/design/watch-mode-design.md`](dev/design/watch-mode-design.md) | `watch` 生命周期、锁、卸载、平台差异 |
 | [`dev/design/audio-notification-design.md`](dev/design/audio-notification-design.md) | 声音与通知后端、降级链、文案 |
@@ -142,6 +143,7 @@ docs/
 | 账本事件、状态、审计内部语义 | [`dev/design/ledger-design.md`](dev/design/ledger-design.md) |
 | 快速跳过判定与校验策略 | [`dev/design/fast-skip-design.md`](dev/design/fast-skip-design.md) |
 | `verify-card` 判定、输出与验收 | [`dev/design/verify-card-design.md`](dev/design/verify-card-design.md) |
+| `preview` 本地预览、离线 dry-run 与相关文档同步要求 | [`dev/design/preview-design.md`](dev/design/preview-design.md) |
 | 相机卡识别规则、udev、自动挂载/卸载、卷枚举 | [`dev/design/card-detection-design.md`](dev/design/card-detection-design.md) |
 | `watch` 等待、锁、卸载、平台差异 | [`dev/design/watch-mode-design.md`](dev/design/watch-mode-design.md) |
 | 声音/通知后端选择、降级链与文案 | [`dev/design/audio-notification-design.md`](dev/design/audio-notification-design.md) |
@@ -178,6 +180,7 @@ docs/
 | [`dev/design/ledger-design.md`](dev/design/ledger-design.md) | 当前 | 账本数据模型与恢复语义 |
 | [`dev/design/fast-skip-design.md`](dev/design/fast-skip-design.md) | 当前（Linux、Windows 均已实测） | 快速跳过算法与边界 |
 | [`dev/design/verify-card-design.md`](dev/design/verify-card-design.md) | 已实现并实机验收（2026-12-15） | 只读核验卡片是否已安全备份 |
+| [`dev/design/preview-design.md`](dev/design/preview-design.md) | 已实现（2026-12-18） | 本地 `preview` 命令、离线 dry-run 语义与文档同步清单 |
 | [`dev/design/card-detection-design.md`](dev/design/card-detection-design.md) | 已实现并实机验收（含历史迁移记录；`--automount` 主链路 2026-12-18） | 相机卡识别、自动触发与自动挂载/卸载 |
 | [`dev/design/watch-mode-design.md`](dev/design/watch-mode-design.md) | 当前 `watch` 流程 | `watch` 生命周期与平台差异 |
 | [`dev/design/audio-notification-design.md`](dev/design/audio-notification-design.md) | 当前 | 声音与桌面通知设计 |

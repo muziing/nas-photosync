@@ -17,7 +17,12 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from nas_photosync.core.events import utc_now_iso
-from nas_photosync.storage.sqlite import backup_corrupt, close_quietly, connect
+from nas_photosync.storage.sqlite import (
+    backup_corrupt,
+    close_quietly,
+    connect,
+    connect_readonly,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -63,14 +68,25 @@ def _now_iso() -> str:
 class ManifestStore:
     """本地卡片清单 SQLite 存储"""
 
-    def __init__(self, db_path: str | Path) -> None:
+    def __init__(self, db_path: str | Path, *, read_only: bool = False) -> None:
         """
         初始化清单存储
 
         Args:
             db_path: SQLite 文件路径
+            read_only: 为 ``True`` 时以只读模式打开已有清单，不创建目录、
+                不初始化或修复 schema，供 ``preview`` 等只读命令使用
         """
         self.db_path = Path(db_path).expanduser()
+        self.read_only = read_only
+        if read_only:
+            try:
+                self._conn = connect_readonly(self.db_path)
+                self._validate_readonly_schema()
+            except Exception:
+                close_quietly(getattr(self, "_conn", None))
+                raise
+            return
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         try:
             self._conn = connect(self.db_path)
@@ -87,6 +103,19 @@ class ManifestStore:
             # schema 版本过新等非损坏错误也必须关闭连接后再抛出
             close_quietly(getattr(self, "_conn", None))
             raise
+
+    def _validate_readonly_schema(self) -> None:
+        """
+        校验只读清单具备预览所需的表
+
+        只执行 ``SELECT ... LIMIT 1`` 探针，不写入任何数据；表缺失或损坏时
+        抛出异常，由调用方降级为无本地清单。
+
+        Raises:
+            sqlite3.DatabaseError: 清单损坏或 schema 不兼容
+        """
+        self._conn.execute("SELECT card_id FROM cards LIMIT 1").fetchall()
+        self._conn.execute("SELECT card_id, relpath FROM card_files LIMIT 1").fetchall()
 
     def _init_schema(self) -> None:
         """初始化表结构"""

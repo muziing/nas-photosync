@@ -31,6 +31,7 @@ from nas_photosync.cli.commands.maintenance import (
     cmd_reconcile,
     cmd_restore,
 )
+from nas_photosync.cli.commands.preview import cmd_preview
 from nas_photosync.cli.commands.sync import cmd_inspect, cmd_sync, cmd_watch
 from nas_photosync.cli.commands.system import cmd_system
 from nas_photosync.cli.commands.verify import cmd_verify_card
@@ -185,6 +186,31 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     watch_parser.set_defaults(func=cmd_watch)
+
+    preview_parser = subparsers.add_parser(
+        "preview",
+        help=tr("Preview target paths locally without contacting the NAS (read-only)"),
+    )
+    preview_parser.add_argument(
+        "device", nargs="?", help=tr("Device name, for example sda1")
+    )
+    preview_parser.add_argument(
+        "--mount-point",
+        default=None,
+        help=tr("Use this mount point and skip volume enumeration"),
+    )
+    preview_parser.add_argument(
+        "--full-hash",
+        action="store_true",
+        help=tr("Treat every photo as a candidate for preview (no hashing)"),
+    )
+    preview_parser.add_argument(
+        "--no-fast-path",
+        action="store_true",
+        help=tr("Same as --full-hash for preview (no hashing)"),
+    )
+    preview_parser.add_argument("--json", action="store_true", help=tr("Emit JSON"))
+    preview_parser.set_defaults(func=cmd_preview)
 
     inspect_parser = subparsers.add_parser(
         "inspect",

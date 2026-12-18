@@ -112,6 +112,7 @@ Docker 镜像继续保留。
 | Docker 部署与热插拔 | [`design/docker-deployment-design.md`](design/docker-deployment-design.md) | fnOS 已实机验收 |
 | PyPI 分发与 `system` 安装命令 | [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md) | 0.6.0 已发布到 PyPI（2026-12-18）；发布后验收已完成 |
 | 相册集成策略（external library/index + hook） | [`design/library-integration.md`](design/library-integration.md) | 决策已确认，不内置上传适配 |
+| `preview` 本地只读预览与在线 dry-run 收紧 | [`design/preview-design.md`](design/preview-design.md) | 已实现（2026-12-18）：完全离线、只读本地缓存/清单、不触发反馈/钩子；在线 dry-run 不再向 NAS 写入 |
 
 ---
 

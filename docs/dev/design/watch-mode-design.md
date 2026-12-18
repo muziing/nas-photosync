@@ -108,7 +108,7 @@ nasphotosync watch --config ~/nas-photosync.yaml
 | `--loop` | 配置 `source.watch.loop`，默认 `false` | 常驻循环等待下一张卡 |
 | `--full-hash` / `--no-fast-path` | 无 | 强制本次对全部媒体计算 SHA-256 |
 | `--verify-sample N` | 配置 `fast_skip.verify_sample` | 本次滚动校验数量；`0` 关闭 |
-| `--dry-run` | 无 | 只扫描分类预览，不哈希、不上传、不写清单 |
+| `--dry-run` | 无 | 在线只读预演：读取 NAS 最新账本并检查目标可写性，扫描分类预览 source → target；不哈希、不上传、不写清单，也不向 NAS 写入（不推送 outbox、不创建远端目录）。完全离线预览请使用独立的 `preview` 命令 |
 | `--config PATH` | 默认配置 | 可放在子命令前后 |
 
 `--loop` 之外不提供 `--continuous`、`--skip-existing`、`--retry`。

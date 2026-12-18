@@ -44,6 +44,32 @@ def connect(db_path: Path) -> sqlite3.Connection:
     return conn
 
 
+def connect_readonly(db_path: Path) -> sqlite3.Connection:
+    """
+    以只读模式打开已有 SQLite 数据库
+
+    用于 ``preview`` 等只读命令：不创建文件、不修改 schema、不执行 WAL
+    切换等可能写文件的 PRAGMA。数据库不存在或不可读时由 sqlite3 抛出错误，
+    调用方负责降级。
+
+    Args:
+        db_path: 已存在的数据库文件路径
+
+    Returns:
+        已配置 ``row_factory`` 和只读参数的连接
+    """
+    uri = f"{db_path.resolve().as_uri()}?mode=ro"
+    conn = sqlite3.connect(uri, uri=True)
+    try:
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA busy_timeout=5000")
+        conn.execute("PRAGMA foreign_keys=ON")
+    except BaseException:
+        conn.close()
+        raise
+    return conn
+
+
 def close_quietly(conn: sqlite3.Connection | None) -> None:
     """
     尽力关闭连接，忽略关闭阶段的错误

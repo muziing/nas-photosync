@@ -74,8 +74,8 @@ nasphotosync watch                   # 等待一张卡，同步一次后退出
 `config init` 还提供其他模板：`--profile client-local`（本地/已挂载目录）、
 `--profile client-webdav`（WebDAV，需安装 `nas-photosync[webdav]`）、
 `--profile nas-docker`（NAS 容器）。通常只需填 NAS 地址、登录凭据和照片/账本
-目录；第一次同步前可先用 `nasphotosync inspect` 和 `watch --dry-run` 只读预览，
-不写任何东西。
+目录；第一次同步前可先用 `nasphotosync inspect` 和 `nasphotosync preview` 只读预览，
+完全本地、不访问 NAS、不写任何东西。
 
 逐步安装命令请看下方场景表对应的安装文档；全部配置字段见
 [配置参考](https://github.com/muziing/nas-photosync/blob/master/docs/user/configuration.md)。

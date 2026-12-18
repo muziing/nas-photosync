@@ -66,7 +66,7 @@ automatically.
 | `--full-hash` | Force a full SHA-256 for every photo |
 | `--no-fast-path` | Same as `--full-hash` |
 | `--verify-sample N` | Number of trusted photos to spot-check this run; 0 disables |
-| `--dry-run` | Scan and classify only; preview source → target; no hashing, upload or manifest writes |
+| `--dry-run` | Online read-only rehearsal: reads the latest NAS ledger and checks target writability, previews source → target; no hashing, upload, manifest writes, or NAS writes (no outbox push, no remote directory creation). For a fully offline preview use `preview` |
 | `--json` | Emit machine-readable JSON on stdout; logs still go to stderr and the log file |
 
 Examples:
@@ -151,7 +151,7 @@ nasphotosync watch [options]
 | `--full-hash` | Force a full SHA-256 |
 | `--no-fast-path` | Same as `--full-hash` |
 | `--verify-sample N` | Spot-check count for this run |
-| `--dry-run` | Scan and classify only; preview source → target; no hashing, upload or manifest writes |
+| `--dry-run` | Online read-only rehearsal: reads the latest NAS ledger and checks target writability, previews source → target; no hashing, upload, manifest writes, or NAS writes. For a fully offline preview use `preview` |
 | `--loop` | Keep waiting for cards after each sync (container/NAS mode) |
 | `--config PATH` | Configuration file; allowed before or after `watch` |
 
@@ -424,6 +424,14 @@ Ignored content is never uploaded again.
 | 1 | No camera card detected |
 | 2 | The path does not exist or the configuration failed to load |
 
+### `preview`
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Preview succeeded, including an empty camera card |
+| 1 | Not a camera card, mount point not found, or local read error |
+| 2 | Argument conflict (`DEVICE` and `--mount-point` given together) |
+
 ### Maintenance commands
 
 `status`, `ledger`, `rebuild`, `reconcile`, `audit`, `restore` and `ignore`
@@ -638,6 +646,88 @@ Behavior:
 - Rendered services use the absolute installed command path and do not depend on
   a repository or `.venv`;
 - Failures return 1; platform, permission or usage errors return 2.
+
+---
+
+## 19. `preview`: local target path preview
+
+```bash
+nasphotosync preview [DEVICE] [options]
+```
+
+A fully offline local preview: it never contacts the NAS, does not build a target
+backend, and does not need OpenSSH, the WebDAV extra, a password file, or host
+keys. It does not hash, upload, write manifests/ledgers/outbox/cache, eject the
+card, play sounds, send desktop notifications, or run external hooks.
+
+| Option | Description |
+|---|---|
+| `DEVICE` | Device name such as `sda1`; uses balanced detection for that device |
+| `--mount-point PATH` | Explicit mount point (manual policy), skips volume enumeration |
+| `--full-hash` | Ignore local fast skip and treat every photo as a candidate for preview (no hashing) |
+| `--no-fast-path` | Same as `--full-hash` |
+| `--json` | Emit machine-readable JSON on stdout; logs still go to stderr and the log file |
+
+Without a device or mount point, it enumerates candidate volumes with the same
+strict policy as `sync`. `DEVICE` and `--mount-point` cannot be used together.
+
+Examples:
+
+```bash
+nasphotosync preview
+nasphotosync preview sda1
+nasphotosync preview --mount-point /media/user/SD_CARD
+nasphotosync preview --mount-point E:\
+nasphotosync preview --json
+```
+
+The output includes the mount point, card identity, local cache/manifest
+availability, fast-skip classification counts, a source → target preview (100
+items by default), and a target directory summary. It only reads existing local
+`cache.db` and `manifest.db`; missing or unreadable files are neither created
+nor repaired, and classification degrades to “all candidates” with warnings.
+Because it does not pull the latest NAS ledger, classification is a local-state
+estimate and may show more candidates than an online sync.
+
+| Command | NAS access | Description |
+|---|---|---|
+| `preview` | No | Fully local and read-only; use when offline or the NAS is unreachable |
+| `sync --dry-run` / `watch --dry-run` | Yes (read-only) | Online rehearsal: reads the latest ledger and checks target writability; never writes to the NAS, hashes, uploads, or writes the manifest |
+
+### 19.1 Machine-readable output (`preview --json`)
+
+stdout contains exactly one JSON object:
+
+```json
+{
+  "schema_version": 1,
+  "status": "success",
+  "exit_code": 0,
+  "mount_point": "/run/media/user/SD_CARD",
+  "card_id": "linux-uuid:ABCD-1234",
+  "card_identity_source": "linux_uuid",
+  "card_reliable": true,
+  "offline": true,
+  "layout": "monthly",
+  "local_state": {
+    "cache_available": true,
+    "processed_hashes": 1790,
+    "manifest_available": true,
+    "manifest_initialized": true
+  },
+  "counts": {"total": 737, "trusted": 737, "candidate": 0, "l0": 737, "l1": 0},
+  "candidates": [],
+  "warnings": [],
+  "detail": ""
+}
+```
+
+`status` is one of `success`, `no_photos`, `not_camera_card`, `mount_not_found`,
+`error`. `warnings` contains stable English codes (such as
+`local_cache_missing`, `manifest_missing`, `manifest_uninitialized`) that are
+never translated. `candidates` contains all candidates (not truncated to the
+human 100-item limit) with `source`, `target`, and `size`. JSON field names,
+status values, warning codes, and exit codes are never translated.
 
 ---
 

@@ -169,8 +169,8 @@ nasphotosync watch --full-hash
 # Additionally spot-check 200 trusted photos this run
 nasphotosync watch --verify-sample 200
 
-# Scan and classify only: no hashing, no upload, no manifest writes
-nasphotosync watch --dry-run
+# Local read-only preview: no NAS access, no hashing, no upload, no writes
+nasphotosync preview
 
 # --config may appear before or after the subcommand
 nasphotosync --config ~/nas-photosync.yaml watch

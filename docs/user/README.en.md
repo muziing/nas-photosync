@@ -132,8 +132,8 @@ for the first configuration. Usually you only need to fill in:
 # Read-only card check; no NAS access and no writes
 nasphotosync inspect
 
-# Scan and preview target names only; no upload and no manifest writes
-nasphotosync watch --dry-run
+# Fully local preview of target names and candidate counts: no NAS access, no upload, no writes
+nasphotosync preview
 
 # Wait for one card and sync once
 nasphotosync watch
@@ -207,6 +207,7 @@ what has been processed.
 | Configure sound, desktop notifications, or headless push | [`notifications.md`](notifications.md) |
 | Check whether a card or USB drive will be recognized | [`supported-cards.md`](supported-cards.md) |
 | Verify whether a card is safely backed up / safe to format | [`ledger-and-recovery.md`](ledger-and-recovery.md) (`verify-card`) |
+| Preview target paths and candidates without NAS access | [`commands.md`](commands.md) (`preview`) |
 | Understand the ledger, cache, recovery, reconciliation, and maintenance | [`ledger-and-recovery.md`](ledger-and-recovery.md) |
 | Install/uninstall udev, systemd, or timers | [`commands.md`](commands.md) `system` section, platform guides |
 | Upgrade or uninstall the program | "Install, upgrade, and uninstall" on this page |
@@ -255,6 +256,7 @@ imply future support:
 | udev / systemd | Linux system service mechanisms for auto-triggering on insert and scheduled maintenance; the guide configures them for you |
 | Docker | Container runtime; useful for long-running operation on a NAS without installing Python on the NAS itself |
 | `verify-card` | Read-only verification command: checks file by file whether the card is safely backed up |
+| `preview` | Fully offline local preview: scans, classifies, and previews target paths without NAS access or state writes |
 
 ---
 

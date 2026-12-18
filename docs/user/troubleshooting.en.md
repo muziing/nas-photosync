@@ -16,6 +16,9 @@ jump to the matching section.
 # 1. Is the card recognized? No NAS access.
 nasphotosync inspect
 
+# 1.1 Offline preview of target paths and candidate counts? No NAS access.
+nasphotosync preview
+
 # 2. Is the ledger and cache state healthy?
 nasphotosync status
 

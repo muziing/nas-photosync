@@ -101,7 +101,7 @@ feedback:
 | 自动卸载卡片 | `NAS PhotoSync：SD 卡已自动卸载` | 仅程序按 `source.eject` 实际卸载后发送，由 `notify_ejected` 控制；无头 `--automount` 由服务在进程退出后清理挂载，不触发此通知 |
 | `watch` 预检失败 | `NAS PhotoSync：watch 启动预检失败` | 缺少 OpenSSH 或环境不完整 |
 | `watch` 等待超时 | `NAS PhotoSync：等待超时` | `--timeout` 到期 |
-| `dry-run` 完成 | `NAS PhotoSync：[dry-run] 扫描完成` | 只扫描不上传 |
+| `dry-run` 完成 | `NAS PhotoSync：[dry-run] 扫描完成` | `sync/watch --dry-run` 在线只读预演完成；`preview` 不发送通知也不播放声音 |
 
 不会发送通知的情况：
 
@@ -173,7 +173,7 @@ feedback:
 | `no_photos` | 空卡或没有新照片 |
 | `partial` | 部分成功：有上传也有失败 |
 | `failure` | 非良性失败，以及 `watch` 配置错误、预检失败、等待超时 |
-| `dry_run` | `--dry-run` 结束（需显式订阅） |
+| `dry_run` | `--dry-run` 结束（需显式订阅）；`preview` 不触发任何钩子 |
 
 普通 U 盘良性跳过和锁冲突不会触发钩子。事件名、JSON 字段和环境变量不随
 界面语言翻译，适合脚本稳定解析。
