@@ -4,6 +4,10 @@
 # 源卡目录只读挂载；镜像同时保留 OpenSSH Client，便于在容器中使用 sftp 后端，
 # 并安装 exiftool，使容器内可以直接运行 `ledger import --from-nas`。
 #
+# 原生 WebDAV 后端是可选的边缘路径：默认镜像不安装 `[webdav]` extra；
+# 只有显式传入 `--build-arg WITH_WEBDAV=1` 时才安装 httpx。容器在 NAS
+# 本机运行时仍优先使用 `backend: local`。
+#
 # 说明：
 # - 不使用 BuildKit `# syntax` 指示行：本文件没有 BuildKit 专属语法，去掉后
 #   构建不再需要额外从 docker.io 拉取 `docker/dockerfile` frontend 镜像；
@@ -45,8 +49,16 @@ COPY --from=uv /uv /uvx /bin/
 COPY pyproject.toml uv.lock README.md LICENSE ./
 COPY src ./src
 
-RUN uv sync --frozen --no-dev --no-editable \
-    && mkdir -p /config /state /cache /photos /ledger /cards \
+# 默认保持基础安装；仅显式传入 WITH_WEBDAV=1 时安装原生 WebDAV 所需的 httpx。
+ARG WITH_WEBDAV=0
+
+RUN set -eu; \
+    case "${WITH_WEBDAV}" in \
+        0) uv sync --frozen --no-dev --no-editable ;; \
+        1) uv sync --frozen --no-dev --no-editable --extra webdav ;; \
+        *) echo "WITH_WEBDAV must be 0 or 1" >&2; exit 2 ;; \
+    esac; \
+    mkdir -p /config /state /cache /photos /ledger /cards \
     && chown -R photosync:photosync /app /config /state /cache /photos /ledger /cards
 
 USER photosync

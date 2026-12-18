@@ -2,7 +2,7 @@
 
 > 文档类型：设计说明
 > 状态：当前（2026-12-14 已在 fnOS 实机验收）
-> 最后更新：2026-12-16
+> 最后更新：2026-12-18
 > 读者：维护容器镜像、调整部署方式或排查 NAS 容器问题的开发者
 >
 > 相关文档：
@@ -35,9 +35,10 @@
 
 - 容器内挂载/卸载卡片（由 NAS 宿主负责）；
 - 多卡并发队列；跨主机目标锁；
-- 默认镜像内的原生 WebDAV 后端（依赖可选 `httpx` extra，不在默认镜像安装；
-  如需容器内使用需自行构建带 extra 的镜像，或继续在容器内 OS 挂载 +
-  `local`）；原生 SMB/FTP 后端已明确不做；
+- 官方发布带原生 WebDAV 后端的独立镜像 tag：默认镜像保持基础安装，不包含
+  可选 `httpx` extra；仅提供 `WITH_WEBDAV=1` 本地构建参数，不发布官方
+  `-webdav` tag。容器在 NAS 本机运行时仍优先使用 `backend: local`；原生
+  WebDAV 容器属于边缘补充场景，原生 SMB/FTP 后端已明确不做；
 - 多架构发布（CI 暂只产出 `linux/amd64`，见第 6 节）。
 
 ---
@@ -54,7 +55,8 @@ ARG UV_IMAGE / ARG PYTHON_IMAGE        # 默认上游地址，可按网络环境
        ├─ groupadd/useradd photosync（UID/GID 可由 PUID/PGID 覆盖）
        ├─ COPY --from=uv /uv /uvx /bin/
        ├─ COPY pyproject.toml uv.lock README.md LICENSE src
-       ├─ uv sync --frozen --no-dev --no-editable
+       ├─ ARG WITH_WEBDAV=0（默认只做基础 uv sync；=1 时额外 --extra webdav）
+       ├─ uv sync --frozen --no-dev --no-editable [--extra webdav]
        └─ ENTRYPOINT nasphotosync；CMD watch --loop --config /config/config.yaml
 ```
 
@@ -68,6 +70,8 @@ ARG UV_IMAGE / ARG PYTHON_IMAGE        # 默认上游地址，可按网络环境
 | 保留 `exiftool` | `ledger import --from-nas` 在容器内即可运行，不依赖宿主机 |
 | 保留 `openssh-client` | sftp 后端仍可在容器中使用；local 后端不需要，但保留兼容 |
 | 非 root 用户 | 以 `user: "1000:1001"` 之类的宿主 UID/GID 运行，避免照片变成 root 所有 |
+| `WITH_WEBDAV` 只接受 `0/1` | 默认 `0` 保持基础安装；显式 `1` 才安装 `[webdav]` extra；非法值构建失败，避免误以为已装 httpx |
+| 不发布官方 `-webdav` tag | 主力 Docker 场景是 NAS 本机 `local`；WebDAV 容器只是边缘补充，不增加发布与支持矩阵 |
 
 镜像体积参考（含 exiftool）：磁盘约 704 MB，`docker save | gzip -1` 后
 约 190 MB。构建需要网络（两个基础镜像 + PyPI），**运行期不需要**。
@@ -157,11 +161,18 @@ ARG UV_IMAGE / ARG PYTHON_IMAGE        # 默认上游地址，可按网络环境
 | GHCR 预构建 | [`.github/workflows/docker.yml`](https://github.com/muziing/nas-photosync/blob/master/.github/workflows/docker.yml)：推送 `v*` 标签触发 buildx，产出 `:<version>`、`:<major>.<minor>`、`:latest` | NAS 可访问 `ghcr.io`（或镜像站） |
 | 离线导入 | [`scripts/export-image.sh`](https://github.com/muziing/nas-photosync/blob/master/scripts/export-image.sh)：`docker save \| gzip -1`，再 `docker load` | NAS 不联网、内网部署 |
 | 本地构建 | `docker build`（网络受限时配合 `--build-arg` 与 `--network host`） | 开发验证、定制镜像 |
+| 可选 WebDAV 构建 | `docker build --build-arg WITH_WEBDAV=1 -t nas-photosync:<version>-local-webdav .` | 容器不在 NAS 本机或目标目录无法方便 bind mount 的边缘场景 |
 
 版本约定：
 
 - 发布镜像的 tag 由 CI 从 Git 标签生成；**本地补丁镜像使用 `-local` 等后缀**，
-  不覆盖发布 tag（例如 `nas-photosync:0.6.0-local`）；
+  不覆盖发布 tag（例如 `nas-photosync:0.6.0-local`、
+  `nas-photosync:0.6.0-local-webdav`）；
+- 不发布官方 `-webdav` 镜像 tag；需要容器内 WebDAV 的用户自行使用
+  `--build-arg WITH_WEBDAV=1` 构建，并优先评估是否直接使用 `local`；
+- 离线导出脚本 `scripts/export-image.sh` 的默认文件名保留完整 tag，
+  例如 `nas-photosync:0.6.0-local-webdav` 导出为
+  `nas-photosync-0.6.0-local-webdav.tar.gz`；
 - compose 用 `NAS_PHOTOSYNC_IMAGE` 变量指定镜像，默认拉取 GHCR 的 `latest`；
 - 仅构建 `linux/amd64`。要支持 ARM NAS 时改 workflow 的 `PLATFORMS` 并确认
   QEMU/binfmt，依赖 `numpy` 等 wheel 在 arm64 上的可用性。
@@ -208,9 +219,11 @@ x86_64 / exfat 卡 64 GB）：
 | 健康检查 | `healthy` |
 | 热插拔 | 拔插后自动发现并再次同步 |
 | compose `up/stop/down` | 正常，无残留容器 |
+| Dockerfile 默认 / `WITH_WEBDAV=1` 两种构建 | 2026-12-18 本地构建并通过 `devtools/check-docker-image.py`：默认镜像无 httpx，WebDAV 镜像可导入 httpx，非法参数构建失败；CI 冒烟 workflow 已接入 |
 
 未验证：
 
+- 容器内原生 WebDAV 连接真实 NAS 的实机同步（本轮只验证镜像构建与依赖内容，不改变默认验收范围）；
 - 其他 NAS 厂商（群晖、威联通）与不同 UID 映射；
 - ARM64 架构；
 - 大文件/视频、长时间运行（>24h）、容器重建后的完整恢复；
@@ -229,6 +242,7 @@ x86_64 / exfat 卡 64 GB）：
 | 不在容器内跑 udev | 容器没有 systemd/udev 管理权限，越权风险高 | 热插拔依赖 bind propagation |
 | 日志轮转放在 compose | 由部署方决定保留策略，应用不绑定宿主机 | 用户必须显式配置 |
 | NAS 内路径 + 相对账本 | SSH 与 Docker 共享账本，切换部署方式不重传 | 要求照片根目录语义一致 |
+| WebDAV extra 只做本地构建参数，不发布官方 tag | 主力 Docker 场景是 NAS 本机 `local`；WebDAV 只覆盖容器不在 NAS 本机或目标挂载受限的边缘场景，避免增加发布/测试矩阵 | 需要 WebDAV 的用户需自行构建；若后续出现明确需求再扩展发布矩阵 |
 
 ---
 

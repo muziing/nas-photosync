@@ -1,8 +1,8 @@
 # NAS Docker 实机验收指南
 
 > 文档类型：实机验收指南
-> 状态：2026-12-14 fnOS 首轮验收完成（D-01–D-21）
-> 最后更新：2026-12-14
+> 状态：2026-12-14 fnOS 首轮验收完成（D-01–D-21）；2026-12-18 增加可选 WebDAV 镜像内容检查（D-05b）
+> 最后更新：2026-12-18
 > 读者：维护者、需要复现 NAS 容器部署的用户
 >
 > 相关文档：
@@ -61,6 +61,7 @@
 | D-03 | 镜像内工具 | `exiftool -ver` 有输出；`nasphotosync --help` 正常 | [x] 通过（13.25） |
 | D-04 | compose 解析 | `docker compose config` 无错误，挂载点与用户正确 | [x] 通过 |
 | D-05 | `doctor --offline --json` | 全部 `ok`，退出码 0 | [x] 通过 |
+| D-05b | 可选 WebDAV 镜像内容（本轮新增） | 默认镜像不含 httpx；`WITH_WEBDAV=1` 镜像可导入 httpx；不发布官方 `-webdav` tag | [x] 本地验证通过（2026-12-18，`check-docker-image.py`；CI 冒烟已接入） |
 
 复现命令（在仓库根目录构建，NAS 上执行其余步骤）：
 
@@ -146,6 +147,7 @@ docker compose run --rm nas-photosync \
 | 项目 | 状态 |
 |---|---|
 | 群晖 / 威联通等其他 NAS | 未验证 |
+| 容器内 WebDAV 连接真实 NAS 同步 | 未验证（仅验证镜像构建与依赖内容；容器在 NAS 本机仍优先 `local`） |
 | ARM64 镜像 | 未构建 |
 | 大文件/视频上传、长时间运行 | 未验证 |
 | 容器重建后的完整状态恢复 | 部分验证（`host_id` 保持） |
@@ -157,7 +159,8 @@ docker compose run --rm nas-photosync \
 
 ## 6. 复现检查表（下次交付前）
 
-- [ ] 仓库 Dockerfile 构建成功，镜像 tag 带 `-local` 等后缀，不覆盖发布 tag；
+- [ ] 仓库 Dockerfile 构建成功，镜像 tag 带 `-local` / `-local-webdav` 等后缀，不覆盖发布 tag；
+- [ ] 默认镜像不含 httpx；如验证 WebDAV 变体，`WITH_WEBDAV=1` 镜像通过 `devtools/check-docker-image.py`；
 - [ ] `doctor --offline` 全部 `ok`；
 - [ ] 容器内四个可写目录与照片库写入探针通过；
 - [ ] `inspect` 识别为相机卡，媒体数与卡一致；

@@ -3,7 +3,7 @@
 > Document type: installation guide
 > Status: current (verified on fnOS, 2026-12-14)
 > Platforms: Docker-capable NAS (fnOS / Synology / QNAP, etc.)
-> Last updated: 2026-12-16
+> Last updated: 2026-12-18
 
 This page covers a USB card reader attached to the NAS and NAS PhotoSync
 running in a container. The container reads the card and writes to NAS-local
@@ -29,9 +29,10 @@ Limitations:
   fall back to full hashing;
 - the default image uses the base install (without the `httpx` extra needed by
   WebDAV) and supports `backend: local` and `sftp`; using native `backend: webdav`
-  inside the container requires building a custom image with the `[webdav]`
-  extra (not enabled in the default image or Compose, and outside the default
-  Docker acceptance scope); native SMB/FTP backends are not provided;
+  inside the container requires building an image with
+  `--build-arg WITH_WEBDAV=1` (no official `-webdav` tag is published), and
+  `backend: local` remains preferred when the container runs on the NAS itself;
+  native SMB/FTP backends are not provided;
 - the card is never formatted, erased, or automatically ejected.
 
 Verified environment: fnOS (Debian 12), Docker 28.5.2, Compose v2.40.3,
@@ -155,7 +156,52 @@ NAS_PHOTOSYNC_IMAGE=nas-photosync:local \
 To change the default user inside the image, add
 `--build-arg PUID=... --build-arg PGID=...` at build time.
 
-### 4.3 Offline import (NAS has no network)
+### 4.3 Optional: native WebDAV inside the container
+
+When the container runs on the NAS itself, prefer `backend: local`. Consider
+this path only when the container runs on another host or cannot conveniently
+bind-mount the target photo/ledger directories. No official `-webdav` image tag
+is published; build it yourself:
+
+```bash
+docker build --build-arg WITH_WEBDAV=1 \
+  -t nas-photosync:0.6.0-local-webdav .
+
+NAS_PHOTOSYNC_IMAGE=nas-photosync:0.6.0-local-webdav \
+  docker compose -f docker/compose.yaml up -d
+```
+
+Configuration and mount notes:
+
+- on a machine with `nasphotosync` installed, run
+  `nasphotosync config init --profile client-webdav` to generate a template,
+  set `destination.backend` to `webdav`, and place it at `config/config.yaml`;
+- put the password file at host `config/webdav.pass` (container path
+  `/config/webdav.pass`), run `chmod 600` on the host, and never put the
+  password in YAML; make sure the container UID can read it;
+- put a self-signed CA for `ca_file` under `config/` as well and use the
+  container path `/config/<ca-file-name>`;
+- set `destination.webdav.url` to the NAS LAN address; do not use `127.0.0.1`,
+  which points to the container itself;
+- the WebDAV backend does not use `/photos` or `/ledger` target directories,
+  but `/config`, `/state`, `/cache`, and read-only `/cards` are still required;
+  `/config` can stay read-only;
+- check inside the container before syncing:
+
+  ```bash
+  docker exec nas-photosync nasphotosync --config /config/config.yaml \
+    doctor --offline --json
+  ```
+
+  `webdav_extra`, `webdav_config`, and related checks should report ok;
+- WebDAV has no remote shell, so `ledger import --from-nas` and
+  `audit --hash --adopt` are unavailable with the WebDAV backend; this is an
+  expected limitation;
+- for offline distribution, run
+  `scripts/export-image.sh -t nas-photosync:0.6.0-local-webdav`; the default
+  output is `nas-photosync-0.6.0-local-webdav.tar.gz`.
+
+### 4.4 Offline import (NAS has no network)
 
 Export a compressed tarball on any machine that already has the image:
 
@@ -175,7 +221,7 @@ NAS_PHOTOSYNC_IMAGE=nas-photosync:0.6.0 \
 Only image layers are transferred: `/config`, `/state`, the photo directory, and
 the ledger directory must be prepared separately.
 
-### 4.4 Run with docker run
+### 4.5 Run with docker run
 
 ```bash
 docker run -d \
@@ -202,7 +248,7 @@ nasphotosync watch --loop --config /config/config.yaml
 `--loop` waits for card removal after each sync, then waits for the next card.
 A card that stays inserted is not synced repeatedly.
 
-### 4.5 Building with restricted network
+### 4.6 Building with restricted network
 
 The image defaults to the upstream `python:3.14-slim` and
 `ghcr.io/astral-sh/uv:0.13.14` images, and does not depend on the BuildKit
@@ -312,6 +358,10 @@ the container unhealthy.
 | Base image pull times out during build | configure a daemon proxy, or use `--build-arg PYTHON_IMAGE=` to point at a mirror |
 | `ghcr.io` is unreachable | `--build-arg UV_IMAGE=ghcr.m.daocloud.io/astral-sh/uv:0.13.14`, or use a daemon proxy |
 | Container unhealthy | inspect `doctor --offline --json` checks |
+| `webdav_extra` error under a WebDAV config | are you using the default slim image? Use an image built with `WITH_WEBDAV=1` |
+| WebDAV password-file permission error | host `config/webdav.pass` must be `600` and readable by the container UID |
+| Container cannot connect to WebDAV | use the NAS LAN address, not `127.0.0.1`; verify container network reachability |
+| `ledger import --from-nas` / `audit --hash --adopt` rejected under WebDAV | WebDAV has no remote shell; expected limitation; use `local` or SSH if needed |
 
 ## Next steps
 

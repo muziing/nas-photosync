@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""
+校验已构建 Docker 镜像的默认/WebDAV 变体内容
+
+用法::
+
+    python devtools/check-docker-image.py --variant default nas-photosync:local
+    python devtools/check-docker-image.py --variant webdav nas-photosync:local-webdav
+
+检查项：
+
+- 通用：``nasphotosync --version`` 与 ``exiftool -ver`` 可正常执行；
+- ``default``：镜像内不存在 ``httpx``，保证默认镜像保持精简；
+- ``webdav``：镜像内可以导入 ``httpx`` 且 ``httpx_available()`` 为真。
+
+脚本只依赖标准库，需要本机有可用的 Docker daemon。CI 的实际镜像构建
+冒烟与本地手工验证共用此脚本。
+"""
+
+from __future__ import annotations
+
+import argparse
+import shutil
+import subprocess
+import sys
+from collections.abc import Sequence
+
+
+def _run_docker(args: list[str]) -> subprocess.CompletedProcess[str]:
+    """
+    执行一条 docker 命令并返回结果
+
+    Args:
+        args: 传给 ``docker`` 的参数列表（不含 ``docker`` 本身）
+
+    Returns:
+        包含返回码、标准输出和标准错误的 CompletedProcess
+    """
+    return subprocess.run(
+        ["docker", *args],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+        timeout=120,
+    )
+
+
+def _check_command(
+    image: str,
+    description: str,
+    entrypoint: str,
+    command: Sequence[str],
+) -> list[str]:
+    """
+    执行一条镜像内检查命令并收集错误
+
+    Args:
+        image: 待检查的本地镜像引用
+        description: 失败时写入错误列表的说明
+        entrypoint: 覆盖镜像入口的可执行文件
+        command: 传给入口可执行文件的参数
+
+    Returns:
+        错误消息列表；空列表表示该检查通过
+    """
+    result = _run_docker(["run", "--rm", "--entrypoint", entrypoint, image, *command])
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout).strip()
+        suffix = f": {detail}" if detail else ""
+        return [f"{description}{suffix}"]
+    return []
+
+
+def check_image(image: str, variant: str) -> list[str]:
+    """
+    按变体执行镜像内容检查
+
+    Args:
+        image: 待检查的本地镜像引用
+        variant: ``default`` 或 ``webdav``
+
+    Returns:
+        错误消息列表；空列表表示镜像通过全部检查
+
+    Raises:
+        ValueError: 当 ``variant`` 不是已知变体时
+    """
+    errors: list[str] = []
+    errors.extend(
+        _check_command(
+            image,
+            "nasphotosync --version failed",
+            "nasphotosync",
+            ("--version",),
+        )
+    )
+    errors.extend(
+        _check_command(
+            image,
+            "exiftool -ver failed",
+            "exiftool",
+            ("-ver",),
+        )
+    )
+    if variant == "default":
+        errors.extend(
+            _check_command(
+                image,
+                "default image must not contain httpx",
+                "python",
+                (
+                    "-c",
+                    "import importlib.util, sys; "
+                    "sys.exit(0 if importlib.util.find_spec('httpx') is None else 1)",
+                ),
+            )
+        )
+    elif variant == "webdav":
+        errors.extend(
+            _check_command(
+                image,
+                "webdav image must expose httpx and httpx_available()",
+                "python",
+                (
+                    "-c",
+                    "import httpx; "
+                    "from nas_photosync.target.webdav import httpx_available; "
+                    "raise SystemExit(0 if httpx_available() else 1)",
+                ),
+            )
+        )
+    else:
+        raise ValueError(f"unknown variant: {variant}")
+    return errors
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """
+    命令行入口
+
+    Args:
+        argv: 命令行参数列表；None 表示使用 ``sys.argv[1:]``
+
+    Returns:
+        进程退出码：0 通过，1 检查失败或环境缺失，2 参数错误
+    """
+    parser = argparse.ArgumentParser(
+        description="校验 NAS PhotoSync Docker 镜像的默认/WebDAV 变体"
+    )
+    parser.add_argument(
+        "--variant",
+        choices=("default", "webdav"),
+        required=True,
+        help="镜像变体",
+    )
+    parser.add_argument("image", help="本地镜像引用，例如 nas-photosync:local")
+    args = parser.parse_args(argv)
+
+    if shutil.which("docker") is None:
+        print("Error: docker command not found", file=sys.stderr)
+        return 1
+
+    errors = check_image(args.image, args.variant)
+    if errors:
+        for error in errors:
+            print(f"FAIL: {error}", file=sys.stderr)
+        return 1
+    print(f"PASS: {args.variant} image {args.image} meets expectations")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

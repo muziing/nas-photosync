@@ -2,12 +2,15 @@
 #
 # 触发方式：
 #   - 推送 v* 标签（例如 v0.3.2）时构建并推送到 GHCR；
-#   - 也可以在 Actions 页面手动触发（workflow_dispatch）。
+#   - 也可以在 Actions 页面手动触发（workflow_dispatch）；
+#   - Pull Request 修改 Docker 相关文件时只运行镜像内容冒烟，不推送镜像。
 #
 # 产物：
 #   ghcr.io/<owner>/<repo>:<version>、:<major>.<minor>、:latest
 #
 # 说明：
+#   - 默认镜像保持基础安装；WebDAV extra 只提供本地构建参数，
+#     不发布官方 `-webdav` tag；
 #   - 目前只构建 linux/amd64（NAS 主流架构）；需要 ARM 时把 PLATFORMS 改成
 #     linux/amd64,linux/arm64，同时确认运行环境已启用 QEMU/binfmt；
 #   - 镜像本身自带 venv 与依赖，运行期不需要联网，也不需要目标机器构建。
@@ -18,6 +21,14 @@ on:
   push:
     tags:
       - "v*"
+  pull_request:
+    paths:
+      - "Dockerfile"
+      - ".dockerignore"
+      - "pyproject.toml"
+      - "uv.lock"
+      - "devtools/check-docker-image.py"
+      - ".github/workflows/docker.yml"
   workflow_dispatch:
 
 permissions:
@@ -29,8 +40,53 @@ env:
   PLATFORMS: linux/amd64
 
 jobs:
+  smoke:
+    name: Smoke test image variants
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build default image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: ${{ env.PLATFORMS }}
+          push: false
+          load: true
+          tags: nas-photosync:ci-default
+          cache-from: type=gha,scope=docker-ci-default
+          cache-to: type=gha,mode=max,scope=docker-ci-default
+
+      - name: Check default image contents
+        run: python3 devtools/check-docker-image.py --variant default nas-photosync:ci-default
+
+      - name: Build WebDAV variant image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: ${{ env.PLATFORMS }}
+          push: false
+          load: true
+          tags: nas-photosync:ci-webdav
+          build-args: |
+            WITH_WEBDAV=1
+          cache-from: |
+            type=gha,scope=docker-ci-default
+            type=gha,scope=docker-ci-webdav
+          cache-to: type=gha,mode=max,scope=docker-ci-webdav
+
+      - name: Check WebDAV variant image contents
+        run: python3 devtools/check-docker-image.py --variant webdav nas-photosync:ci-webdav
+
   publish:
     name: Build and push image
+    if: github.event_name != 'pull_request'
+    needs: [smoke]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

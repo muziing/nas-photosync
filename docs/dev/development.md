@@ -853,6 +853,14 @@ PyPI 安装用户没有仓库目录，应使用 `nasphotosync system install-ude
 # 本地构建（网络受限时加 --network host 与代理 build-arg）
 docker build -t nas-photosync:0.6.0-local .
 
+# 可选：构建带 WebDAV extra 的本地镜像（不发布官方 -webdav tag）
+docker build --build-arg WITH_WEBDAV=1 \
+  -t nas-photosync:0.6.0-local-webdav .
+python3 devtools/check-docker-image.py --variant default \
+  nas-photosync:0.6.0-local
+python3 devtools/check-docker-image.py --variant webdav \
+  nas-photosync:0.6.0-local-webdav
+
 # 离线导出 / 目标机导入
 scripts/export-image.sh -t nas-photosync:0.6.0-local
 gunzip -c nas-photosync-0.6.0-local.tar.gz | docker load
@@ -866,9 +874,12 @@ docker run --rm --user 1000:1001 --group-add 1000 \
 
 约定：
 
-- 本地补丁镜像使用 `-local` 等后缀，不覆盖发布 tag；
+- 本地补丁镜像使用 `-local` / `-local-webdav` 等后缀，不覆盖发布 tag；
+- 默认镜像不含 WebDAV extra；容器内使用 WebDAV 时通过 `WITH_WEBDAV=1`
+  自行构建，不发布官方 `-webdav` tag；
 - 发布镜像由 [`.github/workflows/docker.yml`](https://github.com/muziing/nas-photosync/blob/master/.github/workflows/docker.yml)
-  在推送 `v*` 标签时构建并推送到 GHCR（当前仅 `linux/amd64`）；
+  在推送 `v*` 标签时构建并推送到 GHCR（当前仅 `linux/amd64`）；修改
+  Docker 相关文件时该 workflow 在 PR 上运行两种镜像的构建冒烟检查；
 - 构建需要网络（基础镜像 + PyPI），运行期不联网；
 - 修改 Dockerfile、compose 或容器权限模型后，必须重跑
   [`test-plans/nas-docker-test-plan.md`](test-plans/nas-docker-test-plan.md)。

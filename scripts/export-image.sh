@@ -79,11 +79,15 @@ if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
     exit 1
 fi
 
-# 默认输出名由镜像引用推导：把 `/`、`:`、`@` 换成 `-`，只保留末段版本号，
-# 例如 nas-photosync:0.3.1 → nas-photosync-0.3.1.tar.gz
+# 默认输出名由镜像引用推导：取镜像名最后一段并把 `:`、`@` 换成 `-`，
+# 保留完整 tag，避免版本号或 `-local-webdav` 后缀丢失导致文件碰撞。
+# 例如：
+#   ghcr.io/muziing/nas-photosync:latest → nas-photosync-latest.tar.gz
+#   nas-photosync:0.6.0-local-webdav → nas-photosync-0.6.0-local-webdav.tar.gz
 if [ -z "$OUTPUT" ]; then
-    safe_ref="$(printf '%s' "$IMAGE" | tr '/:@' '---')"
-    OUTPUT="nas-photosync-${safe_ref##*-}.tar.gz"
+    image_tail="${IMAGE##*/}"
+    safe_tail="$(printf '%s' "$image_tail" | tr ':@' '--')"
+    OUTPUT="${safe_tail}.tar.gz"
 fi
 
 if [ -e "$OUTPUT" ] && [ "$FORCE" -ne 1 ]; then

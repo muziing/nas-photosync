@@ -3,7 +3,7 @@
 > 文档类型：安装指南
 > 状态：当前（2026-12-14 已在 fnOS 实机验收）
 > 适用平台：支持 Docker 的 NAS（fnOS / Synology / QNAP 等）
-> 最后更新：2026-12-16
+> 最后更新：2026-12-18
 
 本页说明如何把 USB 读卡器插在 NAS 上，并让 NAS PhotoSync 在容器中直接
 读取卡、写入 NAS 本地照片目录与账本目录。该场景使用 `backend: local`，
@@ -25,7 +25,7 @@
 - 容器不负责挂载/卸载 SD 卡，也不运行 udev；
 - 不要在容器内执行 `sudo`、`udisksctl` 或 `umount`；
 - 不保证容器能看到宿主块设备，卡片稳定标识可能退化为全量哈希；
-- 默认镜像为基础安装（不含 WebDAV 所需的 `httpx` extra），可使用 `backend: local` 与 `sftp`；在容器内使用原生 `backend: webdav` 需自行构建带 `[webdav]` extra 的镜像（默认镜像与 Compose 未启用，也不在默认 Docker 验收范围）；不提供原生 SMB/FTP 后端；
+- 默认镜像为基础安装（不含 WebDAV 所需的 `httpx` extra），可使用 `backend: local` 与 `sftp`；在容器内使用原生 `backend: webdav` 需自行使用 `--build-arg WITH_WEBDAV=1` 构建镜像，项目不发布官方 `-webdav` tag；容器在 NAS 本机运行时仍优先使用 `backend: local`；不提供原生 SMB/FTP 后端；
 - 不自动擦卡、不自动弹出。
 
 已验证环境：飞牛 fnOS（Debian 12）、Docker 28.5.2、Compose v2.40.3、
@@ -149,7 +149,48 @@ NAS_PHOTOSYNC_IMAGE=nas-photosync:local \
 
 需要改镜像内的默认用户时，构建时追加 `--build-arg PUID=... --build-arg PGID=...`。
 
-### 4.3 离线导入镜像（NAS 不联网）
+### 4.3 可选：在容器内使用原生 WebDAV
+
+容器运行在 NAS 本机时仍优先使用 `backend: local`。只有在容器不在 NAS 本机，
+或无法方便地把目标照片/账本目录 bind mount 进容器时，才需要考虑这条路径。
+项目不发布官方 `-webdav` 镜像 tag，需要自行构建：
+
+```bash
+docker build --build-arg WITH_WEBDAV=1 \
+  -t nas-photosync:0.6.0-local-webdav .
+
+NAS_PHOTOSYNC_IMAGE=nas-photosync:0.6.0-local-webdav \
+  docker compose -f docker/compose.yaml up -d
+```
+
+配置与挂载要点：
+
+- 在已安装 `nasphotosync` 的机器上执行
+  `nasphotosync config init --profile client-webdav` 生成模板，把
+  `destination.backend` 设为 `webdav` 后放到 `config/config.yaml`；
+- 密码文件放在宿主 `config/webdav.pass`（容器内 `/config/webdav.pass`），
+  宿主上执行 `chmod 600`，不要写进 YAML；确保运行容器的 UID 能读取该文件；
+- 自签证书的 `ca_file` 同样放在 `config/` 下，使用容器内路径
+  `/config/<证书文件名>`；
+- `destination.webdav.url` 使用 NAS 的局域网地址，不能写 `127.0.0.1`
+  （容器内的 `127.0.0.1` 指向容器自己）；
+- WebDAV 后端不使用 `/photos`、`/ledger` 目标目录，但 `/config`、`/state`、
+  `/cache` 和只读 `/cards` 仍需按前文挂载；保持 `/config` 只读即可；
+- 使用前在容器内检查：
+
+  ```bash
+  docker exec nas-photosync nasphotosync --config /config/config.yaml \
+    doctor --offline --json
+  ```
+
+  `webdav_extra`、`webdav_config` 等检查应为 ok；
+- WebDAV 无远端 shell，`ledger import --from-nas` 与
+  `audit --hash --adopt` 在 WebDAV 后端下不可用，属于预期限制；
+- 离线分发同样可执行
+  `scripts/export-image.sh -t nas-photosync:0.6.0-local-webdav`，默认生成
+  `nas-photosync-0.6.0-local-webdav.tar.gz`。
+
+### 4.4 离线导入镜像（NAS 不联网）
 
 在任意已构建镜像的机器上导出压缩包：
 
@@ -168,7 +209,7 @@ NAS_PHOTOSYNC_IMAGE=nas-photosync:0.6.0 \
 
 该方式只迁移镜像层：`/config`、`/state`、照片目录和账本目录仍要单独准备。
 
-### 4.4 直接使用 docker run
+### 4.5 直接使用 docker run
 
 ```bash
 docker run -d \
@@ -195,7 +236,7 @@ nasphotosync watch --loop --config /config/config.yaml
 `--loop` 会在每次同步后等待卡片移除，再等待下一张卡；卡一直插着时不会
 重复同步。
 
-### 4.5 构建时网络受限
+### 4.6 构建时网络受限
 
 镜像默认使用上游地址 `python:3.14-slim` 与 `ghcr.io/astral-sh/uv:0.13.14`，
 并且不依赖 BuildKit 的 `docker/dockerfile` frontend 镜像。如果 NAS 或本机无法
@@ -300,6 +341,10 @@ docker exec nas-photosync nasphotosync status --json
 | 构建时拉取基础镜像超时 | 给 daemon 配代理，或用 `--build-arg PYTHON_IMAGE=` 指向镜像站 |
 | `ghcr.io` 不可达 | `--build-arg UV_IMAGE=ghcr.m.daocloud.io/astral-sh/uv:0.13.14`，或走 daemon 代理 |
 | 容器反复 unhealthy | `doctor --offline --json` 的具体 check |
+| WebDAV 配置下 `webdav_extra` 报错 | 是否误用了默认精简镜像；需使用 `WITH_WEBDAV=1` 自行构建的镜像 |
+| WebDAV 密码文件权限错误 | 宿主 `config/webdav.pass` 是否为 `600` 且容器 UID 可读 |
+| 容器内无法连接 WebDAV | URL 是否使用 NAS 局域网地址而非 `127.0.0.1`，容器网络是否可达 |
+| WebDAV 下 `ledger import --from-nas` / `audit --hash --adopt` 被拒绝 | WebDAV 无远端 shell，属于预期限制；需要时改用 `local` 或 SSH |
 
 ---
 

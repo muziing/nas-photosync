@@ -15,6 +15,7 @@
 | `check-coverage.py` | 读取 `.coverage`，分别检查行/分支覆盖率门禁 |
 | `check-wheel.py` | 检查 wheel 必需运行数据、禁止内容与 metadata（含 `webdav` extra 与基础依赖隔离） |
 | `check-sdist.py` | 检查 sdist 必需用户脚本，拒绝个人笔记、过程文档与 `devtools/` |
+| `check-docker-image.py` | 校验本地构建的默认镜像不含 httpx、`WITH_WEBDAV=1` 镜像可导入 httpx |
 | `webdav_probe.py` | 原生 WebDAV 实机探测：TLS/认证/PROPFIND/MOVE 语义与上传限制，只操作指定测试根目录 |
 | `windows/setup-win-e2e.ps1` | 创建 Windows 实机验收的隔离目录与测试配置 |
 | `windows/run-win-smoke.ps1` | Windows 自动化冒烟检查（不访问真实 NAS/读卡器） |
@@ -39,6 +40,10 @@ uv run python devtools/check-coverage.py
 uv build
 uv run python devtools/check-wheel.py dist/*.whl
 uv run python devtools/check-sdist.py dist/*.tar.gz
+
+# 本地镜像内容校验（需要 Docker）
+python3 devtools/check-docker-image.py --variant default nas-photosync:local
+python3 devtools/check-docker-image.py --variant webdav nas-photosync:local-webdav
 ```
 
 Windows 验收工具的使用步骤见

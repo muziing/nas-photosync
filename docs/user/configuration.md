@@ -173,7 +173,9 @@ pip install 'nas-photosync[webdav]'
 ```
 
 升级时请继续使用带 `[webdav]` 的安装命令（或 `--force` 重新安装），避免可选
-依赖被移除。基础安装不包含 `httpx`，仍可正常使用 `sftp` / `local`、
+依赖被移除。容器内使用该后端需用 `--build-arg WITH_WEBDAV=1` 自行构建镜像，
+见 [`install-nas-docker.md`](install-nas-docker.md) 第 4.3 节。基础安装不包含
+`httpx`，仍可正常使用 `sftp` / `local`、
 `--help`、`config init` 与 `doctor --offline`；缺失 extra 时 WebDAV 命令会给出
 安装提示并退出。
 
