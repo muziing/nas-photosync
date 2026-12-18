@@ -446,6 +446,10 @@ refactor: 收敛配置解析与运行时装配
   `source.eject: never`，且卸载不触发 `notify_ejected`；
 - compose 示例不含 `build:`；升级靠镜像 tag，NAS 上不要用 `up --build`；
 - 修改文档后必须跑链接检查，移动文件后要修所有相对链接和 service/script 中的路径；
+- `uv sync --locked` 默认只安装 dev 组，会移除 `docs` 组（mkdocs-material、
+  mkdocs-static-i18n），导致 `mkdocs build --strict` 报
+  “Unrecognised theme name: 'material'”；用 `uv sync --locked --group docs`
+  或 `--all-groups` 恢复；
 - pre-commit 的 end-of-file-fixer 会修改文件，提交失败时重新 add 即可。
 
 ---
