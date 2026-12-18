@@ -85,6 +85,5 @@ fast_skip:
   full_hash_interval_days: 0
 
 audit:
-  hash_mode: "auto"
   nice: 19
   ionice_class: 3

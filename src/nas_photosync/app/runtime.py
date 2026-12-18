@@ -196,7 +196,7 @@ def build_backend(config: Config) -> TargetBackend:
         目标后端实例
 
     Raises:
-        ValueError: 后端尚未实现或配置缺失
+        ValueError: 后端不受支持（如 smb/ftp）或配置缺失
     """
     backend = config.destination_backend
     if backend == "local":

@@ -331,9 +331,9 @@ NAS PhotoSync 不提供原生 SMB/FTP 后端，也不再保留配置占位；`de
 | `transfer.timeout.base_sec` | `300` | 基础预算或固定超时 |
 | `transfer.timeout.min_speed_mib_s` | `2.0` | 自动模式的吞吐下限 |
 | `transfer.timeout.max_sec` | `21600` | 自动模式的单文件上限 |
-| `transfer.rename.timeout_sec` | `60` | 单次远端最终放置/改名尝试的超时（秒） |
-| `transfer.rename.retries` | `1` | 改名失败后的额外重试次数；`0` 表示不重试 |
-| `transfer.rename.retry_backoff_sec` | `1.0` | 每次改名重试前的固定等待（秒） |
+| `transfer.rename.timeout_sec` | `60` | 单次远端最终放置/改名尝试的超时（秒）；必须为正数 |
+| `transfer.rename.retries` | `1` | 改名失败后的额外重试次数；非负整数，`0` 表示不重试 |
+| `transfer.rename.retry_backoff_sec` | `1.0` | 每次改名重试前的固定等待（秒）；非负，`0` 表示立即重试 |
 | `transfer.temp.max_age_hours` | `72` | 远端 `.temp` 清理阈值 |
 | `transfer.remote_fsync` | `auto` | `auto` / `off` |
 | `transfer.require_atomic_rename` | `true` | 要求目标端原子不覆盖放置；不满足时拒绝运行 |
@@ -356,10 +356,13 @@ NAS PhotoSync 不提供原生 SMB/FTP 后端，也不再保留配置占位；`de
   降级继续上传，并在日志中记录告警（现有 `local`、`sftp`、`webdav` 后端
   均支持）；
 - `transfer.rename.*` 控制照片最终放置（SFTP `ln`/`mv -n`、WebDAV
-  `MOVE Overwrite: F`）的超时与重试。超时/断连/5xx 后先探测最终与临时文件的
-  状态，只有确认临时文件仍在且最终文件不存在时才重试；最终文件已存在时绝不
-  覆盖，继续走冲突复用或哈希后缀。探测失败或重试耗尽会失败并清理临时文件，
-  下次同步可安全恢复。账本段写入（覆盖式替换）不适用该重试策略。
+  `MOVE Overwrite: F`）的超时与重试；`local` 后端是本地文件系统硬链接，
+  不受该策略影响。SFTP 超时/非零退出、WebDAV 超时/断连/408/429/5xx 后先探测
+  最终与临时文件的状态，只有确认临时文件仍在且最终文件不存在时才重试；
+  最终文件已存在时绝不覆盖，继续走冲突复用或哈希后缀。重试耗尽会尽力清理
+  临时文件并让该照片失败（不写账本），下次同步重新上传；若最终文件实际已
+  存在，则通过冲突复用或哈希后缀恢复。非法取值会告警并回退默认值。
+  账本段写入（覆盖式替换）不适用该重试策略。
 
 校验方式：
 

@@ -347,7 +347,7 @@ nasphotosync audit [--hash] [--adopt] [--media all|photos|videos] \
 | Option | Description |
 |---|---|
 | none | List ledger segments and their state |
-| `--hash` | Verify remote photo SHA-256 and check missing files, changed content, and unregistered files; backends with a remote shell compute it on the NAS, while WebDAV streams files to the client |
+| `--hash` | Verify remote photo SHA-256 and check missing files, changed content, and unregistered files; backends with a remote shell compute it on the target side, while WebDAV streams files to the client |
 | `--adopt` | Adopt unregistered files that pass the filters (usually with `--hash`) |
 | `--media` | `all` (default), `photos` or `videos`; `photos` includes JPG/RAW/HEIF |
 | `--since` | Only audit files modified on or after this date, for example `2026-12-01` |
@@ -357,9 +357,9 @@ Filters are applied as early as possible on the target so large videos are not
 hashed unnecessarily. `--adopt` only adopts files that pass the filters. With
 `backend: webdav`, there is no server-side hash, so `--hash` streams downloads
 files and hashes on the client (adding download traffic); when combined with
-`--adopt`, each candidate file is downloaded only once, and only unregistered
-files are parsed locally for metadata, using temporary disk space for the
-largest single file.
+`--adopt`, each candidate file is downloaded only once (temporary disk space
+must hold the largest single file), and only unregistered files are additionally
+parsed locally for metadata.
 
 Examples:
 

@@ -642,7 +642,7 @@ nasphotosync ignore --path /path/to/DSC_1234.JPG
 |---|---|---|---|
 | `rebuild` | 清空本地缓存，回放本地账本镜像 | 秒级 | 否 |
 | `reconcile` | 扫 NAS 目录，更新 `present` | 只读目录，秒级 | 否 |
-| `audit --hash` | 在 NAS 上读文件算 SHA-256 | 14 GB 约 0.5–2 分钟 | 否；`--adopt` 会追加事件 |
+| `audit --hash` | 校验远端照片 SHA-256：`local`/SFTP 在目标端计算；WebDAV 流式下载到客户端计算 | local/SFTP 14 GB 约 0.5–2 分钟；WebDAV 取决于带宽 | 否；`--adopt` 会追加事件 |
 
 ### 9.2 rebuild
 
@@ -685,7 +685,9 @@ nasphotosync audit
 nasphotosync audit --hash
 ```
 
-在 NAS 本地计算照片的 SHA-256，避免把 14 GB 照片拉回 PC。检查结果：
+`local`/SFTP 在目标端计算照片的 SHA-256，避免把 14 GB 照片拉回 PC；
+`backend: webdav` 无服务端哈希，会流式下载到客户端计算（见第 3.3 节），
+耗时与流量取决于带宽。检查结果：
 
 - 已知位置文件缺失 → `missing`；
 - 已知位置存在但哈希不同 → `content changed`；

@@ -134,7 +134,7 @@ For a local-only preview without NAS access, run: nasphotosync preview
 | 退出码 | 场景 |
 |---:|---|
 | `0` | 预览成功（包括没有新照片、空相机卡） |
-| `1` | 非相机卡、找不到挂载点、扫描/读取失败、锁不可获得以外的本地错误 |
+| `1` | 非相机卡、找不到挂载点、扫描/读取失败等本地错误；锁获取异常（`LockBusyError`）也返回 1。锁被占用时阻塞等待，不视为错误 |
 | `2` | 参数冲突、配置加载失败等用法错误 |
 
 `preview` 不会出现 `NAS_UNREACHABLE`、`HOST_KEY_MISSING`、
@@ -214,7 +214,7 @@ Mount point: /run/media/user/CARD
 Card ID: linux-uuid:ABCD-1234
 Offline preview: using local cache only (processed=1790, manifest=available)
 Fast-skip classification: total=737, trusted=737 (L0=737, L1=0), candidate=0
-2026-12-14 00:12:56  /run/media/user/CARD/DCIM/100NZ502/DSC_2598.HIF -> /volume1/Photos/2026-12/DSC_2598.HIF
+/run/media/user/CARD/DCIM/100NZ502/DSC_2598.HIF -> /volume1/Photos/2026-12/DSC_2598.HIF
 Target directories: 2026-12: 1
 ```
 
@@ -257,7 +257,8 @@ stdout 只输出一个 JSON 对象；日志仍写 stderr/日志文件。建议 s
       "size": 5675549
     }
   ],
-  "warnings": []
+  "warnings": [],
+  "detail": ""
 }
 ```
 
@@ -369,7 +370,9 @@ L0/L1 分类（不哈希、不滚动校验、不写清单）
   文件；断言不修改数据库内容、mtime 和不写 outbox/manifest；
 - 分类与路径：L0/L1 trusted、候选、`flat`/`monthly`、EXIF 缺失回退 mtime、
   单文件 EXIF/重命名异常不中断、目标目录汇总、超过 100 条截断；
-- 非相机卡/设备不存在/空卡/多卡提示/锁冲突退出码与输出；
+- 非相机卡/设备不存在/空卡/多卡提示与退出码输出；锁语义：`preview` 使用阻塞
+  操作锁（占用时等待），锁获取异常返回 1；阻塞等待与 `LockBusyError` 分支由
+  共享 `@_locked` 装饰器测试与本命令测试共同覆盖；
 - 无反馈/无钩子：不播放声音、不发送通知、不触发 hooks、不卸载；
 - JSON schema：字段集合、状态值、warning code、退出码、错误路径；
 - 在线 dry-run 收紧：不调用 `flush_outbox`；普通 `pull` 传 `read_only=True`

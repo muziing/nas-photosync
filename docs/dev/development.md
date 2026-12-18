@@ -356,8 +356,10 @@ nasphotosync / python -m nas_photosync
   在 `build_backend()`、`doctor` 与 `watch` 预检阶段给出“不支持”错误。
 - `transfer.strategy`：`auto` / `stage` / `direct`；`transfer.verify.mode`：
   `off` / `size` / `hash` / `sample`（废弃的 `auto` 会告警并回退 `size`）；
-  `transfer.verify.sample_percent` 0–100；`transfer.timeout.*` 与
-  `transfer.temp.max_age_hours` 在解析层回退默认值；`transfer.remote_fsync`
+  `transfer.verify.sample_percent` 0–100；`transfer.timeout.*`、
+  `transfer.rename.*`（`timeout_sec` 正数、`retries` 非负整数、
+  `retry_backoff_sec` 非负秒数）与 `transfer.temp.max_age_hours` 在解析层
+  回退默认值并告警；`transfer.remote_fsync`
   只接受 `auto` / `off`；`transfer.require_atomic_rename` 由上传引擎在预检和
   上传入口消费，后端缺少 `atomic_no_overwrite` 时拒绝上传并返回
   `TARGET_UNSUPPORTED`，设为 `false` 则降级并记录告警。

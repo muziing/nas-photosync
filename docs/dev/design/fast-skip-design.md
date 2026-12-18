@@ -2,7 +2,7 @@
 
 > 文档类型：功能设计
 > 状态：已实现（Linux、Windows 均已实机验证）
-> 最后更新：2026-12-15
+> 最后更新：2026-12-18
 > 相关文档：
 > [`docs/user/README.md`](../../user/README.md)（用户文档入口）、
 > [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)（文档索引）、

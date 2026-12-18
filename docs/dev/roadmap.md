@@ -31,7 +31,8 @@ Docker 镜像继续保留。
 - **上传安全**：本地 SSD staging、内联哈希、临时文件、不覆盖改名、上传后
   校验、`.temp`/批次 journal、中断恢复、源卡变化检测；
 - **目标后端**：`sftp`、`local` 与原生可选 `webdav`（`nas-photosync[webdav]`
-  extra；流式上传/下载哈希、MOVE 不覆盖、自签证书校验与账本共享）；
+  extra；流式上传/下载哈希、MOVE 不覆盖、自签证书校验、账本共享与客户端
+  流式导入/采纳）；
 - **目录布局**：`flat` 与 `monthly`，账本记录相对路径；
 - **反馈与集成**：桌面声音/通知/蜂鸣器降级；`hooks.commands` 外部命令钩子
   支持同步结果与 watch 控制流事件，可用于无头推送或同步后触发扫描；
@@ -39,13 +40,14 @@ Docker 镜像继续保留。
   服务退出自动卸载（已完成无头 Ubuntu 26.04 主链路实机验收，2026-12-18）、
   Linux/Windows 单次 `watch`、`watch --loop` 常驻、Linux 自动卸载；Windows
   不自动卸载；
-- **运维命令**：`status`、`inspect`、`verify-card`、`ledger pull/import/export`、
-  `rebuild`、`reconcile`、`audit`（含媒体/时间/大小过滤）、`restore`、`ignore`、
-  `config init/migrate`、`doctor`；
+- **运维命令**：`status`、`inspect`、`preview`（完全离线本地预览）、
+  `verify-card`、`ledger pull/import/export`、`rebuild`、`reconcile`、
+  `audit`（含媒体/时间/大小过滤）、`restore`、`ignore`、`config init/migrate`、
+  `doctor`；
 - **分发与系统集成**：PyPI wheel/sdist、Trusted Publishing、`nasphotosync system`
   udev/systemd 安装命令、Docker 镜像与 GHCR workflow、离线导入；
-- **机器可读与双语**：`sync --json`、`status --json`、`verify-card --json`；
-  CLI/通知/安装脚本中英双语，日志固定英文。
+- **机器可读与双语**：`sync --json`、`status --json`、`verify-card --json`、
+  `preview --json`；CLI/通知/安装脚本中英双语，日志固定英文。
 
 已完成的主要实机验收：
 
@@ -104,8 +106,8 @@ Docker 镜像继续保留。
 | `watch` 生命周期与平台差异 | [`design/watch-mode-design.md`](design/watch-mode-design.md) | Linux/Windows 已验收 |
 | 声音、桌面通知与蜂鸣器降级 | [`design/audio-notification-design.md`](design/audio-notification-design.md) | Linux/Windows 已实测 |
 | 外部命令钩子与无头通知接入 | [`design/command-hooks-design.md`](design/command-hooks-design.md) | 代码与自动化测试完成 |
-| 上传安全、不覆盖、校验、中断恢复 | [`design/upload-safety-design.md`](design/upload-safety-design.md) | 已实现 |
-| 目标后端 `local` / `sftp` / `webdav` | [`design/backend-architecture.md`](design/backend-architecture.md) | 已实现；WebDAV 为可选 extra，Phase 5 fnOS 实机验收已完成（少量条件性未覆盖，见测试计划） |
+| 上传安全、不覆盖、校验、中断恢复 | [`design/upload-safety-design.md`](design/upload-safety-design.md) | 已实现；含远端改名超时与安全重试（`transfer.rename.*`，探测状态后才重试，绝不覆盖最终文件） |
+| 目标后端 `local` / `sftp` / `webdav` | [`design/backend-architecture.md`](design/backend-architecture.md) | 已实现；WebDAV 为可选 extra，Phase 5 fnOS 实机验收已完成；客户端导入/采纳由自动化测试覆盖，fnOS 实机复测待补（见测试计划） |
 | 照片目录布局 `flat` / `monthly` | [`design/photo-layout-design.md`](design/photo-layout-design.md) | 已实现 |
 | 媒体格式与时间来源 | [`design/media-support.md`](design/media-support.md) | 混合卡 HEIF/视频已验收 |
 | `verify-card` 只读核验 | [`design/verify-card-design.md`](design/verify-card-design.md) | 已实现并实机验收 |
@@ -173,7 +175,6 @@ Docker 镜像继续保留。
 | 平台 | 多架构 Docker 镜像（arm64） | 当前 CI 只出 `linux/amd64`；需确认目标 NAS 硬件与构建成本 |
 | 平台 | macOS 适配 | 不承诺；保留可移植性，买 Mac 后再评估 `/Volumes`、`diskutil`、`launchd` 等 |
 | 快速跳过 | RAW/固定大小格式专门策略、阶段计时基线 | 当前正确性已覆盖；性能优化与更强内容指纹属于待评估改进 |
-| 脚本与运维 | 远端 `mv` 超时/重试策略 | 已实现 `transfer.rename.*`：可配置单次改名超时、重试次数与退避；探测状态后才安全重试，仍绝不覆盖最终文件 |
 
 ---
 

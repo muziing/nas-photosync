@@ -80,7 +80,7 @@ WebDAV 已覆盖“NAS 不支持或不想开启 SSH”的使用场景；原生 S
 | 账本 `LedgerClient` | `ensure_dir`、`exists`、`list_files(suffix=".jsonl")`、`read_text`、`write_text_atomic`、`.sha256` 边车 | 递归列目录；PUT 临时文件 + `MOVE Overwrite: T`；自动创建父子目录 |
 | `verify-card` / `reconcile` | 递归 `list_files`、`capabilities.case_sensitive` | `PROPFIND Depth: 1` 逐层遍历；大小写能力可配置 |
 | `audit --hash` | `hash_files` | 支持：流式 GET 逐文件计算；先按元数据过滤再下载 |
-| `audit --hash --adopt` / `ledger import --from-nas` | `list_files`、`download_file`、`hash_files`、媒体解析 | 无远端 shell：逐个流式下载到本地临时文件，客户端计算 SHA-256 并解析 EXIF/容器时间；`audit --hash --adopt` 仅对未知路径解析元数据且单次下载 |
+| `audit --hash --adopt` / `ledger import --from-nas` | `list_files`、`download_file`、媒体解析 | 无远端 shell：逐个流式下载到本地临时文件，客户端计算 SHA-256 并解析 EXIF/容器时间；`audit --hash --adopt` 仅对未知路径解析元数据且单次下载 |
 | `doctor` | `test_connection`、配置与路径检查 | 增加 WebDAV 配置、密码文件、证书与在线连接检查 |
 | 上传预检 | `transfer.require_atomic_rename` 与 `TargetCapabilities` | WebDAV 依赖服务端 MOVE 支持；不支持时安全失败 |
 
@@ -456,7 +456,7 @@ shell 时由 `sync/remote_scan.py` 通过 `list_files` 与 `download_file` 完�
 
 ### 8.7 审计、导入与能力降级
 
-- `audit`（不带 `--hash`）：正常支持，使用账本与 `list_files`；
+- `audit`（不带 `--hash`）：正常支持，只拉取账本并列出段与本地状态；
 - `audit --hash`：支持，但会流式下载全部（或过滤后的）远端照片计算哈希，
   文档和日志需提示带宽代价；
 - `ledger import --from-nas`：无远端 shell 时用 `sync/remote_scan.py` 的客户端
@@ -735,8 +735,9 @@ Phase 0–4 已在本地完成，覆盖范围如下：
   覆盖单次 GET、403 失败不落账本与账本 adopted 事件。
 - 测试：`tests/target/webdav_fake.py` 提供仅标准库的内存 fake WebDAV 服务端；
   `tests/target/test_webdav_protocol.py` 覆盖协议、契约、错误与上传引擎集成；
-  `tests/integration/test_webdav_backend.py` 覆盖账本往返、CLI 拒绝、doctor 与
-  watch 预检；`tests/app/test_webdav_config.py` 覆盖配置与可选依赖。
+  `tests/integration/test_webdav_backend.py` 覆盖账本往返、单次下载的审计
+  采纳/导入、失败不写账本、CLI 目标端错误捕获、doctor 与 watch 预检；
+  `tests/app/test_webdav_config.py` 覆盖配置与可选依赖。
 - 用户文档（中英）、[`backend-architecture.md`](backend-architecture.md)、
   `docs/dev/release.md` 与 [`pypi-distribution-design.md`](pypi-distribution-design.md)
   已同步。
