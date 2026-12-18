@@ -3,7 +3,7 @@
 > Document type: Platform installation guide
 > Status: Current
 > Platforms: Windows 10 / 11 desktop
-> Last updated: 2026-12-16
+> Last updated: 2026-12-18
 
 On Windows, NAS PhotoSync supports local `watch` mode only:
 

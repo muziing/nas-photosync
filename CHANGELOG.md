@@ -3,6 +3,47 @@
 本文件记录用户可见的变化。格式参考
 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循
 `MAJOR.MINOR.PATCH`；0.x 阶段的 MINOR 版本可能包含行为调整。
+只记录软件行为与分发变化；文档同步随对应功能交付，不单列条目。
+
+## [Unreleased]
+
+### 新增
+
+- 新增 `preview` 完全离线本地预览命令：扫描相机卡，基于本地账本缓存与卡片
+  清单分类，输出 source → target 预览与目标目录汇总；不访问 NAS、不构建目标
+  后端、不要求 OpenSSH/WebDAV extra/密码文件/host key，不哈希、不写任何状态、
+  不卸载、不播放声音、不通知、不触发外部钩子；支持 `DEVICE`、`--mount-point`、
+  `--full-hash`/`--no-fast-path` 与 `--json`（稳定 schema）；本地缓存/清单缺失
+  或损坏时安全降级为「全部候选」并给出稳定 warning code；
+- WebDAV 后端支持 `audit --hash --adopt` 与 `ledger import --from-nas`：
+  无远端 shell 时由客户端流式下载计算 SHA-256 并解析元数据，每个候选文件只
+  下载一次，临时文件用后即删；临时磁盘需容纳最大单文件，会产生下载流量；
+- 新增 `transfer.rename.timeout_sec`（默认 60）、`transfer.rename.retries`
+  （默认 1，额外重试次数）、`transfer.rename.retry_backoff_sec`（默认 1.0，
+  固定退避）：远端最终放置/改名超时或不确定错误后先探测最终与临时文件状态，
+  仅确认临时仍在且最终不存在时才重试，绝不覆盖已有最终文件；
+- Docker 镜像新增可选构建参数 `WITH_WEBDAV=1`：默认镜像保持基础安装
+  （不含 httpx），仅显式传入时安装 `[webdav]` extra，非法值构建失败；
+  不发布官方 `-webdav` tag；CI 对默认/WebDAV 两种镜像变体做构建冒烟。
+
+### 变更
+
+- 在线 `sync --dry-run` / `watch --dry-run` 收紧为远端零写入：不再推送
+  outbox、不再创建远端账本目录，账本拉取与目标可写预检均为只读；NAS 不可达
+  或主机密钥缺失时提示改用完全离线的 `preview`；
+- `source.policy`、`audit.hash_mode`、`destination.smb`、`destination.ftp`
+  占位废弃：加载时告警并忽略，`config migrate --write` 可清理；
+- `destination.backend: smb/ftp` 明确报「不支持」错误，不再静默回退 SFTP：
+  原生 SMB/FTP 后端确认不做，NAS 不开 SSH 时用 `webdav`，SMB/NFS 用操作系统
+  挂载 + `local`；
+- `transfer.verify.mode: auto` 废弃：加载时告警并回退默认 `size` 校验
+  （不再按 `off` 静默处理）；
+- udev/systemd 集成模板统一为包内单一来源（`src/nas_photosync/udev/`、
+  `src/nas_photosync/systemd/`）：源码安装脚本直接读取包内模板，`scripts/`
+  不再保留副本；渲染改用 `@CLI_COMMAND@`/`@CLI_BIN_DIR@` 占位符，校验无残留
+  占位符后原子替换目标单元；
+- `scripts/export-image.sh` 默认输出名保留完整镜像 tag，避免版本号或
+  `-local-webdav` 后缀丢失导致文件碰撞。
 
 ## [0.6.0] - 2026-12-18
 
@@ -26,19 +67,6 @@
   `audit --hash` 通过流式下载在客户端计算；
 - 新增 `devtools/webdav_probe.py` 实机探测脚本与 `client-webdav` 配置模板。
 
-### 文档
-
-- 新增 MkDocs Material 双语文档站点与站点首页，重写根 README 为面向用户的
-  产品介绍，并将英文用户文档统一为同目录 `.en.md` 镜像布局；
-- 补充原生 WebDAV 后端设计、fnOS 实机验收测试计划，以及中英文用户文档中的
-  WebDAV 安装、配置、能力限制与排障说明；
-- 全面同步 `--automount` 自动挂载/卸载的中英文用户文档（无头安装、命令、
-  配置、日常使用、通知、支持设备、排障与 README）以及开发文档（架构、开发
-  手册、设计文档、发布检查与路线图）；
-- 记录 2026-12-18 无头 Ubuntu 26.04 实机验收结果（root 安装 drop-in、只读
-  自动挂载、同步后服务退出自动卸载及系统集成恢复），覆盖边界与自动化测试
-  分工见 `docs/dev/design/card-detection-design.md` 第 18.6 节。
-
 ## [0.5.2] - 2026-12-16
 
 ### 新增
@@ -58,13 +86,9 @@
 - 整理 `scripts/`：面向用户的安装、诊断、启动与镜像导出脚本及公共库保留在
   `scripts/` 并随 sdist 分发；开发、CI、发布校验脚本和 Windows 验收工具统一
   迁到项目根目录 `devtools/`，不进入 sdist；
-- 新增 `scripts/README.md` 与 `devtools/README.md` 分别登记用户脚本和开发
-  工具的用途与分发约定；
 - 上传引擎在预检和上传入口真正执行 `transfer.require_atomic_rename`：目标
   后端缺少原子不覆盖能力时返回 `target_unsupported` 并拒绝上传，设为 `false`
-  时记录警告并允许降级；
-- 全面校准中英文用户文档、开发文档与路线图，补充多机共享账本场景说明、
-  0.5.1 发布后验收记录以及系统集成/普通 U 盘实机验收结果。
+  时记录警告并允许降级。
 
 ### 修复
 
@@ -107,8 +131,6 @@
 ### 变更
 
 - `requires-python` 从 `>=3.14` 调整为 `>=3.12`，支持 Python 3.12/3.13/3.14；
-- 用户文档改为 PyPI 安装优先，并统一使用 v2 配置字段
-  （`destination.*`、`source.eject`、`transfer.*`、`feedback.*`、`cache.*`）；
 - README 链接改为绝对地址，保证 PyPI 项目页可用。
 
 ### 修复
@@ -189,3 +211,17 @@
 - SFTP 上传、本地缓存、缓存重建；
 - `status`、`reconcile`、`audit`、`restore`、`ignore` 等维护命令；
 - 快速跳过、udev/systemd 自动触发、声音与桌面通知。
+
+<!-- 版本对比链接；0.5.0 未打 tag，使用其发布提交 df88e63 作为边界 -->
+
+[Unreleased]: https://github.com/muziing/nas-photosync/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/muziing/nas-photosync/compare/v0.5.2...v0.6.0
+[0.5.2]: https://github.com/muziing/nas-photosync/compare/v0.5.1...v0.5.2
+[0.5.1]: https://github.com/muziing/nas-photosync/compare/df88e6383166d09ee007e1647348350c6fb3f8b3...v0.5.1
+[0.5.0]: https://github.com/muziing/nas-photosync/compare/v0.4.0...df88e6383166d09ee007e1647348350c6fb3f8b3
+[0.4.0]: https://github.com/muziing/nas-photosync/compare/v0.3.1...v0.4.0
+[0.3.1]: https://github.com/muziing/nas-photosync/compare/v0.3.0...v0.3.1
+[0.3.0]: https://github.com/muziing/nas-photosync/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/muziing/nas-photosync/compare/v0.1.1...v0.2.0
+[0.1.1]: https://github.com/muziing/nas-photosync/compare/v0.1.0...v0.1.1
+[0.1.0]: https://github.com/muziing/nas-photosync/releases/tag/v0.1.0

@@ -197,6 +197,7 @@ Common reasons:
 | Connection timeout | Wrong host or port, firewall or network problem |
 | Prompts for a password | `batch_mode` was disabled, or the key was not accepted |
 | The configured private key is missing | Wrong `key_path`, or incorrect Windows path syntax |
+| `destination.backend 'smb'/'ftp' is not supported` | Native SMB/FTP backends are explicitly not provided; use `backend: webdav` when the NAS has no SSH, or mount the SMB/NFS share via the OS and use `backend: local` |
 
 NAS-side permissions:
 
@@ -273,8 +274,9 @@ If the log reports `Remote rename not completed`:
   temp file states and retries only when the temp file still exists and the
   final file is absent, never overwriting an existing final file;
 - on a slow NAS, consider raising `timeout_sec` or `retries`; exhausted retries
-  clean up the temp file and fail that photo, and the next sync recovers via
-  conflict reuse or the hash suffix without data loss;
+  make a best effort to clean up the temp file and fail that photo (no ledger
+  event), and the next sync uploads it again; if the remote final file actually
+  exists, conflict reuse or the hash suffix recovers it without data loss;
 - if the log says the remote rename state cannot be confirmed, check network
   and NAS reachability first, then run the sync again.
 

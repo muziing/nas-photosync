@@ -3,7 +3,7 @@
 > Document type: Usage guide
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-16
+> Last updated: 2026-12-18
 
 This page explains how NAS PhotoSync decides whether a photo "has already been
 processed", and how to delete, restore, reconcile, audit and schedule
@@ -157,9 +157,9 @@ side; WebDAV streams the file to the client) and checks for:
 - unregistered: on the NAS but not in the ledger.
 
 `--adopt` brings unregistered files into the ledger. Under WebDAV it is combined
-with `--hash` into one streaming pass: each candidate file is downloaded once,
-and only unregistered files are parsed for metadata, using temporary disk space
-for the largest single file.
+with `--hash` into one streaming pass: each candidate file is downloaded once
+(temporary disk space must hold the largest single file); only unregistered
+files are additionally parsed for metadata.
 
 ### Verify that a card is backed up (`verify-card`)
 

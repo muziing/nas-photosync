@@ -8,9 +8,10 @@
 from __future__ import annotations
 
 import json
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from nas_photosync.app.config import Config
 from nas_photosync.cli import main
@@ -27,6 +28,7 @@ from nas_photosync.core.preview import (
     PreviewResult,
     PreviewStatus,
 )
+from nas_photosync.platforms.locking import LockBusyError, operation_lock
 
 PREVIEW_KEYS = {
     "schema_version",
@@ -200,6 +202,46 @@ def test_preview_command_exception_becomes_json_error(tmp_path, capsys):
     assert code == 1
     assert payload["status"] == "error"
     assert "preview failed: boom" in payload["detail"]
+
+
+def test_preview_uses_blocking_operation_lock(tmp_path):
+    """preview 使用阻塞操作锁，与写状态的同步/维护任务串行化"""
+    config = make_config(tmp_path)
+    card = make_card(tmp_path)
+    seen: dict[str, bool] = {}
+
+    @contextmanager
+    def spy_lock(path, *, blocking=True):
+        """记录阻塞参数后委托真实操作锁"""
+        seen["blocking"] = blocking
+        with operation_lock(path, blocking=blocking):
+            yield
+
+    with patch("nas_photosync.cli.decorators.operation_lock", spy_lock):
+        code = main(
+            [
+                "--config",
+                str(config.config_path),
+                "preview",
+                "--mount-point",
+                str(card),
+            ]
+        )
+    assert code == 0
+    assert seen["blocking"] is True
+
+
+def test_preview_lock_error_returns_one(tmp_path, capsys):
+    """锁获取异常返回 1；--json 模式错误走 stderr，保持 stdout 纯净"""
+    config = make_config(tmp_path)
+    lock = MagicMock()
+    lock.__enter__.side_effect = LockBusyError("another operation holds the lock")
+    with patch("nas_photosync.cli.decorators.operation_lock", return_value=lock):
+        code = main(["--config", str(config.config_path), "preview", "--json"])
+    captured = capsys.readouterr()
+    assert code == 1
+    assert captured.out == ""
+    assert "another operation holds the lock" in captured.err
 
 
 def test_preview_command_non_camera_exit_one(tmp_path, capsys):

@@ -189,6 +189,7 @@ ssh-keygen -F "[YOUR_NAS_HOST]:2222"
 | 连接超时 | 主机、端口、防火墙或网络错误 |
 | 提示输入密码 | `batch_mode` 被关闭，或密钥未被接受 |
 | 找不到配置中的私钥 | `key_path` 路径错误，Windows 路径写法不对 |
+| `destination.backend 'smb'/'ftp' is not supported` | 原生 SMB/FTP 后端明确不做；NAS 不开 SSH 时用 `backend: webdav`，SMB/NFS 共享用操作系统挂载后配 `backend: local` |
 
 NAS 侧权限：
 
@@ -256,8 +257,9 @@ chmod 600 ~/.ssh/authorized_keys
 - 最终放置/改名使用 `transfer.rename.timeout_sec`、`retries` 与
   `retry_backoff_sec`；超时或断连后会先探测最终/临时文件，确认临时仍在且
   最终不存在才重试，绝不覆盖已有最终文件；
-- 慢 NAS 可适当增大 `timeout_sec` 或 `retries`；重试耗尽会清理临时文件并让
-  该照片失败，下次同步会通过冲突复用或哈希后缀恢复，不会丢数据；
+- 慢 NAS 可适当增大 `timeout_sec` 或 `retries`；重试耗尽会尽力清理临时文件并
+  让该照片失败（不写账本），下次同步重新上传；若远端最终文件实际已存在，
+  则通过冲突复用或哈希后缀恢复，不会丢数据；
 - 若日志显示无法确认远端改名结果，先检查网络和 NAS 可达性，再重新运行同步。
 
 如果怀疑 NAS 照片目录里还有上次中断留下的临时文件：

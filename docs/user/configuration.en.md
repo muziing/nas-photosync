@@ -345,9 +345,9 @@ container genuinely cannot read the UUID (see
 | `transfer.timeout.base_sec` | `300` | Base budget or fixed timeout |
 | `transfer.timeout.min_speed_mib_s` | `2.0` | Assumed minimum throughput |
 | `transfer.timeout.max_sec` | `21600` | Per-file upper bound |
-| `transfer.rename.timeout_sec` | `60` | Timeout for one remote final-placement/rename attempt (seconds) |
-| `transfer.rename.retries` | `1` | Extra retries after a failed rename; `0` disables retries |
-| `transfer.rename.retry_backoff_sec` | `1.0` | Fixed wait before each rename retry (seconds) |
+| `transfer.rename.timeout_sec` | `60` | Timeout for one remote final-placement/rename attempt (seconds); must be positive |
+| `transfer.rename.retries` | `1` | Extra retries after a failed rename; non-negative integer, `0` disables retries |
+| `transfer.rename.retry_backoff_sec` | `1.0` | Fixed wait before each rename retry (seconds); non-negative, `0` retries immediately |
 | `transfer.temp.max_age_hours` | `72` | Stale `.temp` cleanup |
 | `transfer.remote_fsync` | `auto` | `auto` or `off` |
 | `transfer.require_atomic_rename` | `true` | Require atomic no-overwrite placement; refuse to run when unsupported |
@@ -371,13 +371,18 @@ container genuinely cannot read the UUID (see
   `false` to allow the degraded upload with a logged warning (the current
   `local`, `sftp`, and `webdav` backends all support it);
 - `transfer.rename.*` controls the timeout and retries for final photo
-  placement (SFTP `ln`/`mv -n`, WebDAV `MOVE Overwrite: F`). After a timeout,
-  disconnect, or 5xx, the backend probes the final and temp file states and
-  retries only when the temp file still exists and the final file is absent;
-  an existing final file is never overwritten and continues through conflict
-  reuse or the hash suffix. Probe failure or exhausted retries fail the photo
-  and clean up the temp file; the next sync can recover safely. Ledger segment
-  writes (overwrite replacement) are outside this retry policy.
+  placement (SFTP `ln`/`mv -n`, WebDAV `MOVE Overwrite: F`); the `local`
+  backend uses a local filesystem hard link and is not affected by this
+  policy. After an SFTP timeout/non-zero exit or a WebDAV
+  timeout/disconnect/408/429/5xx, the backend probes the final and temp file
+  states and retries only when the temp file still exists and the final file
+  is absent; an existing final file is never overwritten and continues through
+  conflict reuse or the hash suffix. Exhausted retries make a best effort to
+  clean up the temp file and fail the photo (no ledger event); the next sync
+  uploads it again, or recovers via conflict reuse/the hash suffix if the
+  final file actually exists. Invalid values warn and fall back to the
+  defaults. Ledger segment writes (overwrite replacement) are outside this
+  retry policy.
 
 Verification modes:
 
