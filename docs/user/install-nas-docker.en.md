@@ -160,15 +160,15 @@ To change the default user inside the image, add
 Export a compressed tarball on any machine that already has the image:
 
 ```bash
-scripts/export-image.sh -t nas-photosync:0.5.2
-# writes nas-photosync-0.5.2.tar.gz (about 190 MB)
+scripts/export-image.sh -t nas-photosync:0.6.0
+# writes nas-photosync-0.6.0.tar.gz (about 190 MB)
 ```
 
 Copy it to the NAS, load it, and start the container:
 
 ```bash
-gunzip -c /tmp/nas-photosync-0.5.2.tar.gz | docker load
-NAS_PHOTOSYNC_IMAGE=nas-photosync:0.5.2 \
+gunzip -c /tmp/nas-photosync-0.6.0.tar.gz | docker load
+NAS_PHOTOSYNC_IMAGE=nas-photosync:0.6.0 \
   docker compose -f docker/compose.yaml up -d
 ```
 

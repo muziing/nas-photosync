@@ -17,7 +17,7 @@ NAS PhotoSync 是一个面向有 NAS 的摄影爱好者的命令行同步工具�
 上传。NAS 上不需要安装任何软件——有 SSH/SFTP、WebDAV 或一个可写的挂载目录
 就够了。
 
-> **当前状态**：0.5.x 早期版本，已发布到 PyPI，Linux 桌面/无头、Windows 与
+> **当前状态**：0.6.x 早期版本，已发布到 PyPI，Linux 桌面/无头、Windows 与
 > NAS（fnOS）Docker/WebDAV 均已实机验证；稳定版前配置和命令仍可能调整。
 > 进度与后续方向见 [路线图](https://github.com/muziing/nas-photosync/blob/master/docs/dev/roadmap.md)。
 

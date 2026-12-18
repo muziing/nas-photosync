@@ -20,7 +20,7 @@ computers, or deleting photos on the NAS never causes duplicate uploads.
 Nothing needs to be installed on the NAS itself — SSH/SFTP, WebDAV, or a
 writable mounted directory is enough.
 
-> **Current status**: early 0.5.x release, published on PyPI and verified on
+> **Current status**: early 0.6.x release, published on PyPI and verified on
 > real Linux desktop/headless, Windows, and NAS (fnOS) Docker/WebDAV hardware;
 > configuration and commands may still change before the stable release. See
 > the [roadmap](https://github.com/muziing/nas-photosync/blob/master/docs/dev/roadmap.md)

@@ -105,7 +105,7 @@ NAS PhotoSync 用「内容哈希 + NAS 只追加账本」回答这些问题。
 | 目录组织 | 平铺与按月份目录（已实现） |
 | 反馈 | 桌面通知、声音、蜂鸣器回退；`hooks.commands` 外部命令钩子支持无头推送与同步后集成 |
 | 卸载 | Linux 自动卸载（无头可用 `--automount` 由服务只读挂载并在退出时卸载）；Windows 手动弹出 |
-| 分发 | PyPI 主分发（0.5.2）；Docker 可选；源码供开发 |
+| 分发 | PyPI 主分发（0.6.0）；Docker 可选；源码供开发 |
 
 ---
 
@@ -152,7 +152,7 @@ NAS PhotoSync 用「内容哈希 + NAS 只追加账本」回答这些问题。
 | 媒体 | JPG/RAW/HEIF + DCIM 内常见视频；专业格式不做 | 已实现（混合卡实机通过；纯 RAW/HEIF/视频待验收） |
 | 目录布局 | flat 默认；monthly 可选 | 已实现 |
 | 上传后校验 | 已实现（`transfer.verify.mode`） | 已确认 |
-| 分发 | PyPI 主分发（0.5.2）；Docker 可选 | 已确认 |
+| 分发 | PyPI 主分发（0.6.0）；Docker 可选 | 已确认 |
 | 机器可读输出 | 保留 `--json`（不是 MHL/PDF） | 已确认 |
 | 相册集成 | 不直接上传；external library/index + `hooks.commands` 外部命令钩子 | 已确认；钩子已实现，见 [`command-hooks-design.md`](command-hooks-design.md) |
 

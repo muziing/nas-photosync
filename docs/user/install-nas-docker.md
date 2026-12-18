@@ -154,15 +154,15 @@ NAS_PHOTOSYNC_IMAGE=nas-photosync:local \
 在任意已构建镜像的机器上导出压缩包：
 
 ```bash
-scripts/export-image.sh -t nas-photosync:0.5.2
-# 生成 nas-photosync-0.5.2.tar.gz（约 190 MB）
+scripts/export-image.sh -t nas-photosync:0.6.0
+# 生成 nas-photosync-0.6.0.tar.gz（约 190 MB）
 ```
 
 拷贝到 NAS 后载入并启动：
 
 ```bash
-gunzip -c /tmp/nas-photosync-0.5.2.tar.gz | docker load
-NAS_PHOTOSYNC_IMAGE=nas-photosync:0.5.2 \
+gunzip -c /tmp/nas-photosync-0.6.0.tar.gz | docker load
+NAS_PHOTOSYNC_IMAGE=nas-photosync:0.6.0 \
   docker compose -f docker/compose.yaml up -d
 ```
 
