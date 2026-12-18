@@ -134,7 +134,7 @@ hooks:
   "device": null,
   "detail": "1 source file(s) changed during sync",
   "host_id": "host-a1b2c3d4",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "time": "2026-12-15T12:00:00Z"
 }
 ```

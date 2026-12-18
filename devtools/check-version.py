@@ -11,7 +11,7 @@
 用法::
 
     python devtools/check-version.py
-    python devtools/check-version.py --expect 0.6.0
+    python devtools/check-version.py --expect 0.7.0
 """
 
 from __future__ import annotations

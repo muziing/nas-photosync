@@ -166,13 +166,13 @@ ARG UV_IMAGE / ARG PYTHON_IMAGE        # 默认上游地址，可按网络环境
 版本约定：
 
 - 发布镜像的 tag 由 CI 从 Git 标签生成；**本地补丁镜像使用 `-local` 等后缀**，
-  不覆盖发布 tag（例如 `nas-photosync:0.6.0-local`、
-  `nas-photosync:0.6.0-local-webdav`）；
+  不覆盖发布 tag（例如 `nas-photosync:0.7.0-local`、
+  `nas-photosync:0.7.0-local-webdav`）；
 - 不发布官方 `-webdav` 镜像 tag；需要容器内 WebDAV 的用户自行使用
   `--build-arg WITH_WEBDAV=1` 构建，并优先评估是否直接使用 `local`；
 - 离线导出脚本 `scripts/export-image.sh` 的默认文件名保留完整 tag，
-  例如 `nas-photosync:0.6.0-local-webdav` 导出为
-  `nas-photosync-0.6.0-local-webdav.tar.gz`；
+  例如 `nas-photosync:0.7.0-local-webdav` 导出为
+  `nas-photosync-0.7.0-local-webdav.tar.gz`；
 - compose 用 `NAS_PHOTOSYNC_IMAGE` 变量指定镜像，默认拉取 GHCR 的 `latest`；
 - 仅构建 `linux/amd64`。要支持 ARM NAS 时改 workflow 的 `PLATFORMS` 并确认
   QEMU/binfmt，依赖 `numpy` 等 wheel 在 arm64 上的可用性。

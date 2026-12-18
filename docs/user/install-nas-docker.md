@@ -157,9 +157,9 @@ NAS_PHOTOSYNC_IMAGE=nas-photosync:local \
 
 ```bash
 docker build --build-arg WITH_WEBDAV=1 \
-  -t nas-photosync:0.6.0-local-webdav .
+  -t nas-photosync:0.7.0-local-webdav .
 
-NAS_PHOTOSYNC_IMAGE=nas-photosync:0.6.0-local-webdav \
+NAS_PHOTOSYNC_IMAGE=nas-photosync:0.7.0-local-webdav \
   docker compose -f docker/compose.yaml up -d
 ```
 
@@ -188,23 +188,23 @@ NAS_PHOTOSYNC_IMAGE=nas-photosync:0.6.0-local-webdav \
   会由客户端流式下载文件计算哈希与元数据，可能产生较大下载流量，并需要
   `/tmp`（或系统临时目录）足以容纳最大单文件；
 - 离线分发同样可执行
-  `scripts/export-image.sh -t nas-photosync:0.6.0-local-webdav`，默认生成
-  `nas-photosync-0.6.0-local-webdav.tar.gz`。
+  `scripts/export-image.sh -t nas-photosync:0.7.0-local-webdav`，默认生成
+  `nas-photosync-0.7.0-local-webdav.tar.gz`。
 
 ### 4.4 离线导入镜像（NAS 不联网）
 
 在任意已构建镜像的机器上导出压缩包：
 
 ```bash
-scripts/export-image.sh -t nas-photosync:0.6.0
-# 生成 nas-photosync-0.6.0.tar.gz（约 190 MB）
+scripts/export-image.sh -t nas-photosync:0.7.0
+# 生成 nas-photosync-0.7.0.tar.gz（约 190 MB）
 ```
 
 拷贝到 NAS 后载入并启动：
 
 ```bash
-gunzip -c /tmp/nas-photosync-0.6.0.tar.gz | docker load
-NAS_PHOTOSYNC_IMAGE=nas-photosync:0.6.0 \
+gunzip -c /tmp/nas-photosync-0.7.0.tar.gz | docker load
+NAS_PHOTOSYNC_IMAGE=nas-photosync:0.7.0 \
   docker compose -f docker/compose.yaml up -d
 ```
 

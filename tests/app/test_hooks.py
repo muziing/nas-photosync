@@ -116,7 +116,7 @@ class TestPayloadHelpers:
             "failed": 1,
             "mount_point": None,
             "host_id": "host-1",
-            "version": "0.6.0",
+            "version": "0.7.0",
         }
 
         env = _build_environment(payload)
@@ -131,7 +131,7 @@ class TestPayloadHelpers:
         assert env["NASPHOTOSYNC_FAILED"] == "1"
         assert env["NASPHOTOSYNC_MOUNT_POINT"] == ""
         assert env["NASPHOTOSYNC_HOST_ID"] == "host-1"
-        assert env["NASPHOTOSYNC_VERSION"] == "0.6.0"
+        assert env["NASPHOTOSYNC_VERSION"] == "0.7.0"
 
 
 class TestHookDispatcher:
