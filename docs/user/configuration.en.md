@@ -434,8 +434,12 @@ If the result is not positive, the sync fails before copying.
 |---|---|---|---|
 | `photos.layout` | `flat` | `flat` / `monthly` | Target directory layout |
 
-`monthly` creates `YYYY-MM` subdirectories from the capture month. Existing flat
-files are not migrated automatically.
+`monthly` creates `YYYY-MM` subdirectories from the capture month.
+`photos.layout` only affects future uploads: changing it does not move existing
+files, and there is no migration or reorganization tool for existing files.
+`flat` and `monthly` may coexist long-term without affecting sync, reconcile,
+audit or restore. Choose the layout at the start and avoid frequent switching;
+do not move NAS files manually to simulate a migration.
 
 ### 8.2 `media`
 
@@ -751,6 +755,10 @@ example.
 photos:
   layout: monthly
 ```
+
+> Note: switching affects only future uploads. Existing files are not moved and
+> there is no layout migration tool. Old and new layouts will coexist; if you
+> want a uniform directory structure, choose the layout at the start.
 
 ### Slow link or large videos
 

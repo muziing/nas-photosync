@@ -165,7 +165,6 @@ Docker 镜像继续保留。
 | 触发与队列 | 多卡顺序队列 | 已有草案 [`design/multi-card-queue-design.md`](design/multi-card-queue-design.md)；当前单卡 + `watch --loop` 串行等待，需确认是否有足够多卡需求 |
 | 目标后端 | `rclone` backend | 候选；用于不挂载时覆盖 SMB/WebDAV/S3，尚未做需求与安全语义评估 |
 | 上传策略 | `target_temp` 卡 → 目标 `.temp` 流式策略 | 当前只有 `stage`/`direct`；需评估目标端权限、校验与中断恢复复杂度 |
-| 目录迁移 | 旧平铺 → 月度目录一次性迁移 | 暂缓；当前允许混存；迁移需同时修复账本 `name`、`photo_locations` 与冲突语义 |
 | 媒体 | MTS/M2TS 容器时间解析 | 当前 MP4/MOV/M4V 解析 `mvhd`，MTS/M2TS 回退 mtime；需评估是否值得解析复杂容器 |
 | 媒体 | `include_sidecars` 配置 | 默认不复制侧车文件，`inspect`/`sync` 会统计告警；未来可按需增加开关 |
 | 媒体 | Sony XAVC/AVCHD/`MP_ROOT` 目录 | 当前只扫描 `DCIM`；属于独立范围扩展，需另行评估 |
@@ -183,7 +182,6 @@ Docker 镜像继续保留。
 ### 6.1 当前明确暂缓
 
 - 多卡顺序队列（单卡优先）；
-- 旧平铺自动迁移（允许混存）；
 - 多架构镜像（arm64）；
 - 平台适配中的 macOS 功能开发与测试；
 - 大范围性能优化和算法重写。
@@ -206,6 +204,8 @@ Docker 镜像继续保留。
 - Immich/PhotoPrism 直接上传；
 - 原生 SMB/FTP 后端：NAS 不开 SSH 时用 WebDAV，SMB/NFS 用操作系统挂载 +
   `local`；
+- 存量目录布局迁移/重排：布局只影响新上传，`flat` 与 `monthly` 混存受支持，
+  见 [`design/photo-layout-design.md`](design/photo-layout-design.md) 第 8 节；
 - Windows 自动卸载。
 
 ---
