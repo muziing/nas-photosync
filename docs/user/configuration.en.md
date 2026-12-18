@@ -249,9 +249,10 @@ Capabilities and limitations:
   and compute hashes on the client, adding download traffic. Default `size`
   verification only queries remote size.
 - WebDAV has no remote fsync; durability depends on the server.
-- WebDAV has no remote shell: `audit --hash --adopt` and
-  `ledger import --from-nas` are rejected at the entry point; use
-  `backend: local` (OS mount) or `sftp` instead.
+- WebDAV has no remote shell: `ledger import --from-nas` and
+  `audit --hash --adopt` stream each candidate file to the client to compute
+  hashes and parse metadata, requiring extra download traffic and local
+  temporary disk space for the largest single file.
 - Atomic no-overwrite depends on server `MOVE Overwrite: F` (plus a pre-check
   before placement); if MOVE is unsupported uploads fail safely and never fall
   back to overwriting. Uploads use one sequential connection and do not promise

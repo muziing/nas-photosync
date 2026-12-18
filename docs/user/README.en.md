@@ -227,8 +227,9 @@ imply future support:
 - **Windows supports `watch` only**: no auto-trigger, no auto-eject, no start on
   boot;
 - **Native WebDAV is an optional extra**: no server-side hash, fsync, or remote
-  shell; `audit --hash --adopt` and `ledger import --from-nas` are unsupported,
-  so use `local` or `sftp` for those commands;
+  shell; hash verification, `ledger import --from-nas`, and `audit --hash --adopt`
+  stream files to the client and need local temporary disk space for the largest
+  file;
 - **No graphical interface**: used through terminal commands, systemd services,
   and desktop notifications;
 - **macOS is untested / not promised**: only Linux and Windows are supported;

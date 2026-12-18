@@ -106,7 +106,7 @@ nasphotosync watch                   # 等待一张卡，同步一次后退出
 - 没有图形界面；Windows 只支持手动 `watch`，不自动触发、不自动卸载、不开机自启；
 - 不支持 PTP/MTP，只支持以磁盘形式挂载的读卡器；
 - macOS 未验证、不承诺支持；
-- WebDAV 为可选 extra，依赖远端 shell 的个别高级命令不可用（详见配置参考）。
+- WebDAV 为可选 extra，无服务端哈希/fsync；哈希校验、账本导入与采纳由客户端流式下载完成（详见配置参考）。
 
 各项能力的实机验收记录与后续方向见
 [路线图](https://github.com/muziing/nas-photosync/blob/master/docs/dev/roadmap.md)。

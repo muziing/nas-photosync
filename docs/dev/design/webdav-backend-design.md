@@ -1,7 +1,7 @@
 # 原生 WebDAV 后端设计
 
 > 文档类型：功能设计
-> 状态：已实现并完成 fnOS 实机验收（2026-12-16；少量条件性未覆盖项与部署注意事项见测试计划）
+> 状态：已实现并完成 fnOS 实机验收（2026-12-16）；客户端导入/采纳于 2026-12-18 补齐并由自动化测试覆盖，fnOS 实机复测待补（少量条件性未覆盖项与部署注意事项见测试计划）
 > 最后更新：2026-12-18
 > 读者：实现、测试、文档与验收原生 WebDAV 后端的维护者
 > 相关文档：
@@ -32,6 +32,8 @@ WebDAV 已覆盖“NAS 不支持或不想开启 SSH”的使用场景；原生 S
   依赖；
 - 默认强制 HTTPS 与证书校验，支持自签证书的显式信任配置；
 - 大文件上传、下载哈希均采用流式处理，不把整文件读入内存；
+- 无远端 shell 时，`ledger import --from-nas` 与 `audit --hash --adopt` 通过
+  `list_files` + 流式下载到本地临时文件完成客户端哈希与元数据解析；
 - 与 `local` / `sftp` 共用相同的照片布局、账本格式与账本语义；
 - 在 fnOS（`http://192.168.1.10:5005` / `https://192.168.1.10:5006`）
   上完成实机探测与验收。
@@ -57,7 +59,7 @@ WebDAV 已覆盖“NAS 不支持或不想开启 SSH”的使用场景；原生 S
 | 明文 HTTP | 默认拒绝 `http://`；必须显式配置 `allow_insecure_http: true` 才允许运行 |
 | 环境代理 | 默认 `use_env_proxy: false`，避免局域网 NAS 请求误走系统/Clash 代理 |
 | 冲突复用 | 接受通过流式 `GET` 下载目标文件并本地计算 SHA-256；保持上传引擎现有语义 |
-| 审计哈希 | `audit --hash` 支持流式下载计算；`audit --hash --adopt` 与 `ledger import --from-nas` 明确不支持 |
+| 审计与导入 | `audit --hash` 支持流式下载计算；`audit --hash --adopt` 与 `ledger import --from-nas` 采用客户端扫描：单次下载计算哈希并解析元数据，需要本地临时磁盘空间 |
 | 原子不覆盖 | 实机实测 `MOVE Overwrite: F` 通过后声明 `atomic_no_overwrite=true`；放置前增加存在性预检查；保留服务端 MOVE 原子性的已知限制说明 |
 | 认证方式 | 实机只声明 Basic；`auth: auto` 协商兼容 Basic/Digest（Phase 0 实测为 Basic） |
 | 原子移动 | 实机实测 `MOVE Overwrite: F` 目标存在返回 412 且原文件不变，`Overwrite: T` 返回 204；确认声明 `atomic_no_overwrite=true` |
@@ -78,7 +80,7 @@ WebDAV 已覆盖“NAS 不支持或不想开启 SSH”的使用场景；原生 S
 | 账本 `LedgerClient` | `ensure_dir`、`exists`、`list_files(suffix=".jsonl")`、`read_text`、`write_text_atomic`、`.sha256` 边车 | 递归列目录；PUT 临时文件 + `MOVE Overwrite: T`；自动创建父子目录 |
 | `verify-card` / `reconcile` | 递归 `list_files`、`capabilities.case_sensitive` | `PROPFIND Depth: 1` 逐层遍历；大小写能力可配置 |
 | `audit --hash` | `hash_files` | 支持：流式 GET 逐文件计算；先按元数据过滤再下载 |
-| `audit --hash --adopt` / `ledger import --from-nas` | `hash_files`、`run_shell` | 依赖远端 shell 与 `exiftool`，明确不支持并前置拒绝 |
+| `audit --hash --adopt` / `ledger import --from-nas` | `list_files`、`download_file`、`hash_files`、媒体解析 | 无远端 shell：逐个流式下载到本地临时文件，客户端计算 SHA-256 并解析 EXIF/容器时间；`audit --hash --adopt` 仅对未知路径解析元数据且单次下载 |
 | `doctor` | `test_connection`、配置与路径检查 | 增加 WebDAV 配置、密码文件、证书与在线连接检查 |
 | 上传预检 | `transfer.require_atomic_rename` 与 `TargetCapabilities` | WebDAV 依赖服务端 MOVE 支持；不支持时安全失败 |
 
@@ -285,7 +287,10 @@ WebDAV 使用，则可省略 `tls_server_name`；`tls_server_name` 能力仍保�
 
 说明：`remote_hash=false` 描述的是“服务端不能直接计算哈希”这一事实；
 WebDAV 后端仍实现 `sha256()` 与 `hash_files()`，但通过下载内容在客户端计算。
-该能力表已同步到 [`backend-architecture.md`](backend-architecture.md)。
+`remote_shell=false` 只表示不能在服务端执行命令，不再阻止导入/采纳：无远端
+shell 时由 `sync/remote_scan.py` 通过 `list_files` 与 `download_file` 完成客户端
+扫描，能力声明保持不变（不伪造服务端哈希或 fsync）。该能力表已同步到
+[`backend-architecture.md`](backend-architecture.md)。
 
 ---
 
@@ -347,6 +352,10 @@ WebDAV 后端仍实现 `sha256()` 与 `hash_files()`，但通过下载内容在�
   - `mtime` 解析失败或缺失为 `None`；
   - 404 根目录返回空列表，认证/网络错误抛出；
 - **`read_text(remote_path)`**：GET，严格 UTF-8 解码；失败时按错误映射抛出；
+- **`download_file(remote_path, local_path)`**：通过 `GET` 流式写入本地文件，
+  逐块处理不整文件入内存，返回实际写入字节数；不依赖 HTTP Range；本地写入
+  失败抛出 `OSError`，部分文件由调用方清理；认证/权限/404/网络错误沿用统一
+  错误映射；
 - **`write_text_atomic(remote_path, content)`**：
   1. 递归确保父目录存在；
   2. PUT 到同目录临时路径（唯一名，不匹配 `.jsonl` 后缀）；
@@ -437,17 +446,23 @@ WebDAV 后端仍实现 `sha256()` 与 `hash_files()`，但通过下载内容在�
 - `ensure_dir` 对 `ledger_root/<host_id>` 自动递归创建，不能假设
   `write_text_atomic` 的父目录已存在；
 - 账本与照片的严格拉取、校验和恢复不依赖远端 shell；
-- `import-nas` / `audit --adopt` 需要的 `run_shell` 不可用。
+- `import-nas` / `audit --adopt` 不需要 `run_shell`：无远端 shell 时改走客户端
+  流式扫描路径，有远端 shell 的 `local`/`sftp` 保留 `exiftool` 路径。
 
 ### 8.7 审计、导入与能力降级
 
 - `audit`（不带 `--hash`）：正常支持，使用账本与 `list_files`；
 - `audit --hash`：支持，但会流式下载全部（或过滤后的）远端照片计算哈希，
   文档和日志需提示带宽代价；
-- `audit --hash --adopt` 与 `ledger import --from-nas`：在命令入口检查
-  `capabilities.remote_shell`，不支持时直接打印清晰错误并返回非零退出码，
-  提示改用 `local` 挂载或 `sftp`；同时在共享层 `import_from_nas` 入口做防御性
-  检查，避免将来漏掉命令入口；
+- `ledger import --from-nas`：无远端 shell 时用 `sync/remote_scan.py` 的客户端
+  扫描路径，逐个流式下载候选文件到本地临时文件，计算哈希并按 `media` 模块
+  解析 EXIF/GPS/HEIF/视频容器时间；元数据解析失败回退 mtime，全部成功后才
+  追加 adopted 事件；`local`/`sftp` 继续使用 `sha256sum + exiftool`；
+- `audit --hash --adopt`：无远端 shell 时使用单次组合扫描，每个候选文件只下载
+  一次，所有文件算 SHA-256，仅账本未知路径额外解析元数据，同时产出审计统计
+  与 adopted 事件；`audit --hash` 不带 `--adopt` 保持纯哈希路径；超时/断连/
+  认证/权限错误中止且不写事件，列举后消失的 404 单文件跳过并记录 warning；
+  本地临时文件在单个文件处理后删除，峰值空间约为最大单文件；
 - `verify-card` / `reconcile`：正常支持，依赖递归 `list_files`；
 - CLI 需要捕获 `TargetUnsupportedError` 等目标端错误，避免 traceback 直接
   暴露给用户。
@@ -489,9 +504,11 @@ WebDAV 后端仍实现 `sha256()` 与 `hash_files()`，但通过下载内容在�
 | `src/nas_photosync/app/runtime.py` | `build_backend` 增加 `webdav` 分支并局部导入；处理缺失依赖错误 |
 | `src/nas_photosync/app/doctor.py` | 允许 webdav 后端；增加配置/密码文件/证书/extra/在线连接检查 |
 | `src/nas_photosync/cli/commands/config.py`、`cli/parser.py` | 新增 `client-webdav` 模板与 profile 选项 |
-| `src/nas_photosync/cli/commands/ledger.py`、`maintenance.py` | 前置拒绝 `import --from-nas` 与 `audit --hash --adopt`；捕获不支持错误 |
-| `src/nas_photosync/sync/import_nas.py` | 入口检查 `remote_shell` 能力并明确失败 |
-| `src/nas_photosync/cli` 公共错误处理位置 | 缺失 extra、目标端错误转可读输出与退出码（按现有命令约定） |
+| `src/nas_photosync/cli/commands/ledger.py`、`maintenance.py` | 移除 `remote_shell` 入口拒绝；`audit --hash --adopt` 在无远端 shell 时走单次组合扫描；捕获目标端错误 |
+| `src/nas_photosync/sync/import_nas.py` | 按 `remote_shell` 选择远端 `exiftool` 或客户端扫描；新增未知路径批量采纳入口 |
+| `src/nas_photosync/sync/remote_scan.py` | 新增无远端 shell 客户端扫描：`list_files` 过滤、单次流式下载、本地哈希、客户端 EXIF/GPS/HEIF/视频元数据解析、临时文件清理 |
+| `src/nas_photosync/target/contracts.py`、各后端 | 增加 `TargetNotFoundError` 与 `download_file(remote_path, local_path)` 流式下载原语 |
+| `src/nas_photosync/cli` 公共错误处理位置 | 缺失 extra、目标端不支持/不可达/认证等错误转可读输出与退出码（按现有命令约定） |
 | `devtools/check-wheel.py` | 校验 extra metadata 与基础依赖不含 httpx |
 | 文档与测试 | 新增设计与验收文档、用户文档中英、发布文档与测试 |
 
@@ -531,8 +548,11 @@ WebDAV 后端仍实现 `sha256()` 与 `hash_files()`，但通过下载内容在�
 - **账本集成**：`LedgerClient` 推/拉、`.sha256` 校验、父目录自动创建、严格
   拉取、`verify-card` 与 `reconcile` 依赖的递归列目录；
 - **能力与 CLI**：`audit --hash` 成功路径、`audit --hash --adopt` 与
-  `ledger import --from-nas` 被提前拒绝、`doctor --offline` 检查项、
-  `client-webdav` 模板；
+  `ledger import --from-nas` 通过 fake WebDAV 单次下载完成（每个文件一次 GET、
+  未知路径才解析元数据、过滤文件不下载、403 失败不写账本）、`doctor --offline`
+  检查项、`client-webdav` 模板；
+- **客户端扫描**：JPEG EXIF+GPS、HEIF、MP4 `moov` 在尾部、MTS/mtime 回退、
+  元数据解析失败降级、404 跳过、网络/本地错误中止与临时文件清理；
 - **可选依赖**：未安装/模拟缺失 httpx 时各命令的可读错误；`--help`、
   `config init`、`doctor --offline` 在基础安装下正常；
 - **打包**：wheel metadata extra 校验、基础安装干净环境冒烟、安装 extra 后
@@ -607,7 +627,8 @@ uv run python devtools/webdav_probe.py \
 5. 上传中断/断网后无最终半成品，`.temp` 残留由下次清理；
 6. 账本推送/拉取、严格校验、`verify-card`、`reconcile`；
 7. `audit --hash` 流式下载审计；`audit --hash --adopt` 与 `import-nas`
-   被明确拒绝；
+   通过客户端流式扫描完成，每个文件只下载一次，403/断连失败不写账本，临时
+   文件清理干净（自动化已覆盖；fnOS 实机复测待有 NAS 网络时补做）；
 8. 错误密码、错误 URL、无权限目录、证书错误时的明确失败且不写账本；
 9. 大视频流式上传与哈希，内存占用保持有界；
 10. 与 SFTP 共享同一组照片/账本目录时的兼容性；
@@ -626,6 +647,7 @@ uv run python devtools/webdav_probe.py \
 | 3 | 已完成（2026-12-16）：流式 PUT、`place_no_overwrite`、`remote_size`、`sha256`、临时清理、上传引擎集成测试 | 上传路径与安全测试 | 不覆盖、冲突复用、哈希后缀、失败清理通过 |
 | 4 | 已完成（2026-12-16）：CLI/审计/诊断整合（`audit --hash` 流式、`--adopt` / `import --from-nas` 提前拒绝、doctor 在线原因、watch 预检）、用户与开发文档（中英）、设计文档状态更新 | 完整实现与文档 | 文档链接检查与双语配对通过 |
 | 5 | 已完成（2026-12-16）：fnOS 实机验收（隔离测试目录已清理）、兼容性确认、全量门禁 | 验收记录、可合并分支 | 结果见 [`../test-plans/fnos-webdav-test-plan.md`](../test-plans/fnos-webdav-test-plan.md) 第 5 节；ruff/mypy/docstrings/pytest/coverage/pre-commit 全通过 |
+| 6 | 已完成（2026-12-18）：新增流式 `download_file` 原语与客户端扫描；`ledger import --from-nas`、`audit --hash --adopt` 支持 WebDAV 单次下载采纳；文档与 fake 自动化测试同步 | 客户端导入/采纳路径 | 自动化门禁通过；fnOS 实机复测因无 NAS 网络留待补做 |
 
 完成定义：
 
@@ -669,7 +691,11 @@ uv run python devtools/webdav_probe.py \
 - WebDAV 无服务端 SHA-256：冲突复用、`verify.mode: hash/sample` 与
   `audit --hash` 需要下载内容，存在带宽代价；
 - WebDAV 无 fsync：落盘持久性依赖服务端；
-- WebDAV 无远端 shell：`import-nas` 与 `audit --hash --adopt` 不支持；
+- WebDAV 无远端 shell：`import-nas` 与 `audit --hash --adopt` 需要客户端逐个
+  流式下载全部候选文件（哈希本身所需），产生与 `audit --hash` 同级的全量
+  下载流量；本地临时磁盘需容纳最大单文件；元数据解析使用客户端 `media`
+  模块，覆盖 JPEG/RAW EXIF、HEIF、MP4/MOV 与 MTS mtime 回退，部分 exiftool
+  可读的额外标签不在客户端解析范围内；
 - `atomic_no_overwrite` 依赖服务端 MOVE 语义：单机顺序场景由存在性预检查
   与 `Overwrite: F` 保护；多主机并发向同一最终路径放置不同内容时，极端
   竞态仍依赖服务端 MOVE 的原子性；
@@ -691,10 +717,14 @@ Phase 0–4 已在本地完成，覆盖范围如下：
 - 客户端哈希：`sha256()` / `hash_files()` / 冲突复用与 `audit --hash` 均流式
   GET 计算；`hash_files` 先按扩展名、mtime、size 过滤，单文件 404 跳过，
   认证/网络/5xx/断连中止。
-- CLI/诊断：`audit --hash --adopt` 与 `ledger import --from-nas` 在入口按
-  `remote_shell=false` 提前拒绝；`import_from_nas` 共享入口做防御性检查；
-  `doctor` 在线检查返回脱敏原因并关闭客户端；`watch` 预检校验 WebDAV 配置与
-  可选依赖。
+- CLI/诊断（2026-12-16）：`audit --hash --adopt` 与 `ledger import --from-nas`
+  最初按 `remote_shell=false` 提前拒绝；`doctor` 在线检查返回脱敏原因并关闭
+  客户端；`watch` 预检校验 WebDAV 配置与可选依赖。
+- 客户端导入/采纳（2026-12-18）：新增 `RemoteBackend.download_file()` 与
+  `sync/remote_scan.py`；`import_from_nas` 按 `remote_shell` 选择远端 `exiftool`
+  或客户端扫描；`audit --hash --adopt` 在无远端 shell 时合并为单次下载扫描，
+  仅未知路径解析元数据；失败不写事件、临时文件逐个清理；fake WebDAV 集成测试
+  覆盖单次 GET、403 失败不落账本与账本 adopted 事件。
 - 测试：`tests/target/webdav_fake.py` 提供仅标准库的内存 fake WebDAV 服务端；
   `tests/target/test_webdav_protocol.py` 覆盖协议、契约、错误与上传引擎集成；
   `tests/integration/test_webdav_backend.py` 覆盖账本往返、CLI 拒绝、doctor 与

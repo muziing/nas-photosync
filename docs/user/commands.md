@@ -283,8 +283,10 @@ nasphotosync ledger import --from-nas
 ```
 
 扫描 NAS 上已有照片，生成 `adopted` 事件，把现有照片纳入账本。适合首次接管
-一个已有照片目录。该命令依赖远端 shell/exiftool，`backend: webdav` 会在入口
-直接拒绝并返回非零退出码，请改用 `backend: local` 或 `sftp`。
+一个已有照片目录。`local` / SFTP 通过远端 shell 调用 `sha256sum` 与 `exiftool`；
+`backend: webdav` 无远端 shell，会逐个流式下载候选文件到本地临时文件，计算
+SHA-256 并用客户端解析 EXIF/容器时间，因此会产生全量下载流量，且本地临时
+磁盘空间需足以容纳最大单文件。
 
 ### `ledger export`
 
@@ -336,8 +338,8 @@ nasphotosync audit [--hash] [--adopt] [--media all|photos|videos] \
 
 过滤尽量在远端枚举/哈希前完成。`--adopt` 只采纳通过过滤的文件，被过滤
 掉的账本位置会显示数量。`backend: webdav` 无服务端哈希，`--hash` 会流式下载
-文件在客户端计算（产生下载流量）；`--adopt` 依赖远端 shell，在 WebDAV 下会在
-入口直接拒绝并返回非零退出码，请改用 `backend: local` 或 `sftp`。
+文件在客户端计算（产生下载流量）；与 `--adopt` 合用时每个候选文件只下载一次，
+仅未登记文件额外在本地解析元数据并占用最大单文件临时磁盘空间。
 
 示例：
 
@@ -421,7 +423,7 @@ nasphotosync ignore --path FILE
 |---|---|
 | 0 | 成功 |
 | 1 | 锁被占用、NAS 不可达、SFTP 的 `known_hosts` 缺少主机密钥等运行失败 |
-| 2 | 参数错误、缺少 WebDAV extra，或命令依赖当前后端不支持的远端 shell 能力 |
+| 2 | 参数错误、缺少 WebDAV extra，或当前后端不支持某项必需能力 |
 
 ---
 

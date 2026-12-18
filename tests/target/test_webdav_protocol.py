@@ -26,6 +26,7 @@ from nas_photosync.target.contracts import (
     TARGET_UNWRITABLE,
     TARGET_WRITABLE,
     TargetAuthError,
+    TargetNotFoundError,
     TargetPermissionError,
     TargetUnavailableError,
     TargetUnsupportedError,
@@ -1628,6 +1629,60 @@ class TestNoopUploadInterface:
                 side_effect=TargetUnavailableError("cleanup failed"),
             ):
                 backend._delete_best_effort("/Photos/.temp/a.bin")
+
+
+class TestWebDAVDownloadFile:
+    """流式下载到本地文件测试"""
+
+    def test_download_success(
+        self,
+        tmp_path: Path,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """成功下载写入本地文件并返回字节数"""
+        state = FakeWebDAVState()
+        state.add_file("/Photos/a.jpg", b"photo-data")
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+            destination = tmp_path / "downloads" / "a.jpg"
+            assert backend.download_file("/Photos/a.jpg", destination) == 10
+            assert destination.read_bytes() == b"photo-data"
+            assert any(method == "GET" for method, _path, _headers in state.requests)
+
+    def test_download_error_mapping_and_local_error(
+        self,
+        tmp_path: Path,
+        make_backend: Callable[..., WebDAVBackend],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """404/403/5xx 与本地写入错误正确传播，且兼容无 close 迭代器"""
+        state = FakeWebDAVState()
+        state.add_file("/Photos/a.jpg", b"abc")
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+            destination = tmp_path / "a.jpg"
+            with pytest.raises(TargetNotFoundError):
+                backend.download_file("/Photos/missing", destination)
+
+            state.status_overrides[("GET", "/Photos/a.jpg")] = 403
+            with pytest.raises(TargetPermissionError):
+                backend.download_file("/Photos/a.jpg", destination)
+
+            state.status_overrides[("GET", "/Photos/a.jpg")] = 500
+            with pytest.raises(TargetUnavailableError):
+                backend.download_file("/Photos/a.jpg", destination)
+
+            directory = tmp_path / "as-dir"
+            directory.mkdir()
+            with pytest.raises(OSError):
+                backend.download_file("/Photos/a.jpg", directory)
+
+            monkeypatch.setattr(
+                backend._client,
+                "iter_content",
+                lambda _path: iter([b"abc"]),
+            )
+            assert backend.download_file("/Photos/a.jpg", destination) == 3
 
 
 class TestBase64AndStreamHelpers:

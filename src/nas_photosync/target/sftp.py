@@ -28,6 +28,7 @@ from nas_photosync.target.contracts import (
     TEMP_DIR_NAME,
     RemoteFile,
     TargetCapabilities,
+    TargetUnavailableError,
 )
 
 logger = logging.getLogger(__name__)
@@ -44,6 +45,9 @@ REMOTE_EXISTS_TIMEOUT_SECONDS = 10
 
 # 远端 stat / sha256sum 等查询命令的默认超时
 REMOTE_QUERY_TIMEOUT_SECONDS = 60
+
+# 远端文件下载的默认超时；大文件持续有进展时由 SFTP 自身控制传输
+REMOTE_DOWNLOAD_TIMEOUT_SECONDS = 3600
 
 # 远端尽力 fsync 的超时；不支持时快速放弃，不影响上传结果
 REMOTE_SYNC_TIMEOUT_SECONDS = 30
@@ -317,6 +321,47 @@ class SSHBackend:
     def delete_file(self, remote_path: str) -> None:
         """删除远程文件"""
         self._run(f"rm -f {shlex.quote(remote_path)}")
+
+    def download_file(self, remote_path: str, local_path: Path) -> int:
+        """
+        使用 SFTP 批处理流式下载远程文件到本地路径
+
+        Args:
+            remote_path: 远程文件路径（POSIX 风格）
+            local_path: 本地目标文件路径
+
+        Returns:
+            实际写入的字节数
+
+        Raises:
+            TargetUnavailableError: SFTP 执行失败或超时
+            OSError: 本地文件读取失败
+        """
+        target = Path(local_path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        command = f'get "{remote_path}" "{target.as_posix()}"'
+        try:
+            result = self.run_sftp_batch(
+                [command], timeout=REMOTE_DOWNLOAD_TIMEOUT_SECONDS
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise TargetUnavailableError(
+                f"SFTP download timed out for {remote_path}"
+            ) from exc
+        except OSError as exc:
+            raise TargetUnavailableError(
+                f"SFTP download failed for {remote_path}: {exc}"
+            ) from exc
+        if result.returncode != 0:
+            stderr = (
+                result.stderr.decode(errors="replace")
+                if isinstance(result.stderr, bytes)
+                else str(result.stderr)
+            )
+            raise TargetUnavailableError(
+                f"SFTP download failed for {remote_path}: {stderr.strip()}"
+            )
+        return target.stat().st_size
 
     def exists(self, remote_path: str) -> bool:
         """判断远程路径是否存在"""

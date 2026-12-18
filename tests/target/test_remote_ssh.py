@@ -14,7 +14,11 @@ from unittest.mock import patch
 import pytest
 
 import nas_photosync.target.sftp as remote_module
-from nas_photosync.target import SSHBackend, SSHConfig
+from nas_photosync.target import (
+    SSHBackend,
+    SSHConfig,
+    TargetUnavailableError,
+)
 
 
 def make_config(tmp_path: Path) -> SSHConfig:
@@ -289,3 +293,57 @@ def test_hash_files_applies_audit_filters(tmp_path: Path):
     assert "-iname '*.mp4'" in command
     assert "-size -1025c" in command
     assert "-newermt @100" in command
+
+
+class TestSSHDownloadFile:
+    """SFTP 下载原语测试"""
+
+    def test_download_success(self, tmp_path: Path) -> None:
+        """成功下载返回文件大小"""
+        backend = SSHBackend(make_config(tmp_path))
+        destination = tmp_path / "out" / "a.jpg"
+
+        def fake_batch(
+            commands: list[str], timeout: int
+        ) -> subprocess.CompletedProcess[bytes]:
+            """模拟 SFTP get 写入本地文件"""
+            assert commands == [f'get "/photos/a.jpg" "{destination.as_posix()}"']
+            assert timeout > 0
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes(b"data")
+            return subprocess.CompletedProcess(
+                args=[], returncode=0, stdout=b"", stderr=b""
+            )
+
+        with patch.object(backend, "run_sftp_batch", side_effect=fake_batch):
+            assert backend.download_file("/photos/a.jpg", destination) == 4
+        assert destination.read_bytes() == b"data"
+
+    def test_download_failure_modes(self, tmp_path: Path) -> None:
+        """超时、执行异常与非零退出均映射为目标端不可用"""
+        backend = SSHBackend(make_config(tmp_path))
+        destination = tmp_path / "a.jpg"
+
+        with patch.object(
+            backend,
+            "run_sftp_batch",
+            side_effect=subprocess.TimeoutExpired("sftp", 1),
+        ):
+            with pytest.raises(TargetUnavailableError, match="timed out"):
+                backend.download_file("/photos/a.jpg", destination)
+
+        with patch.object(backend, "run_sftp_batch", side_effect=OSError("missing")):
+            with pytest.raises(TargetUnavailableError, match="failed"):
+                backend.download_file("/photos/a.jpg", destination)
+
+        bytes_error = subprocess.CompletedProcess(
+            args=[], returncode=1, stdout=b"", stderr=b"denied\n"
+        )
+        with patch.object(backend, "run_sftp_batch", return_value=bytes_error):
+            with pytest.raises(TargetUnavailableError, match="denied"):
+                backend.download_file("/photos/a.jpg", destination)
+
+        str_error = completed(returncode=1, stderr="text error\n")
+        with patch.object(backend, "run_sftp_batch", return_value=str_error):
+            with pytest.raises(TargetUnavailableError, match="text error"):
+                backend.download_file("/photos/a.jpg", destination)

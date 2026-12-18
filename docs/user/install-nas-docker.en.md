@@ -195,8 +195,9 @@ Configuration and mount notes:
 
   `webdav_extra`, `webdav_config`, and related checks should report ok;
 - WebDAV has no remote shell, so `ledger import --from-nas` and
-  `audit --hash --adopt` are unavailable with the WebDAV backend; this is an
-  expected limitation;
+  `audit --hash --adopt` stream files to the client to compute hashes and
+  metadata; expect extra download traffic and ensure `/tmp` (or the system
+  temporary directory) can hold the largest single file;
 - for offline distribution, run
   `scripts/export-image.sh -t nas-photosync:0.6.0-local-webdav`; the default
   output is `nas-photosync-0.6.0-local-webdav.tar.gz`.
@@ -361,7 +362,7 @@ the container unhealthy.
 | `webdav_extra` error under a WebDAV config | are you using the default slim image? Use an image built with `WITH_WEBDAV=1` |
 | WebDAV password-file permission error | host `config/webdav.pass` must be `600` and readable by the container UID |
 | Container cannot connect to WebDAV | use the NAS LAN address, not `127.0.0.1`; verify container network reachability |
-| `ledger import --from-nas` / `audit --hash --adopt` rejected under WebDAV | WebDAV has no remote shell; expected limitation; use `local` or SSH if needed |
+| `ledger import --from-nas` / `audit --hash --adopt` is slow or runs out of temporary space under WebDAV | WebDAV has no remote shell and streams each file to a local temporary file; check network bandwidth and container temporary space, or use `local` / SSH |
 
 ## Next steps
 

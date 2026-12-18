@@ -128,8 +128,9 @@ For SSH/SFTP, first prepare the NAS account, directories, and SSH keys:
   auto-trigger, no auto-eject, no start on boot;
 - No PTP/MTP: only readers mounted as disks are supported;
 - macOS is unverified and not promised;
-- WebDAV is an optional extra; a few advanced commands that need a remote
-  shell are unavailable there (see the configuration reference).
+- WebDAV is an optional extra with no server-side hashing or fsync; hash
+  verification, ledger import, and adoption stream downloads to the client
+  (see the configuration reference).
 
 Real-hardware acceptance records and future directions are in the
 [roadmap](https://github.com/muziing/nas-photosync/blob/master/docs/dev/roadmap.md).

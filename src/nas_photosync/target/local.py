@@ -29,6 +29,7 @@ from nas_photosync.target.contracts import (
     TEMP_DIR_NAME,
     RemoteFile,
     TargetCapabilities,
+    TargetNotFoundError,
     TargetUnsupportedError,
 )
 
@@ -120,6 +121,40 @@ class LocalBackend:
     def delete_file(self, remote_path: str) -> None:
         """删除本地映射文件"""
         self._local_path(remote_path).unlink(missing_ok=True)
+
+    def download_file(self, remote_path: str, local_path: Path) -> int:
+        """
+        流式复制本地映射文件到指定本地路径
+
+        Args:
+            remote_path: 逻辑远端路径
+            local_path: 本地目标文件路径
+
+        Returns:
+            实际写入的字节数
+
+        Raises:
+            TargetNotFoundError: 源文件不存在
+            OSError: 本地读写失败
+        """
+        source = self._local_path(remote_path)
+        target = Path(local_path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        total = 0
+        try:
+            handle = open(source, "rb")
+        except FileNotFoundError as exc:
+            raise TargetNotFoundError(
+                f"Local file not found for download: {remote_path}"
+            ) from exc
+        with handle, open(target, "wb") as destination:
+            while True:
+                chunk = handle.read(_CHUNK_SIZE)
+                if not chunk:
+                    break
+                destination.write(chunk)
+                total += len(chunk)
+        return total
 
     def exists(self, remote_path: str) -> bool:
         """判断本地映射路径是否存在"""

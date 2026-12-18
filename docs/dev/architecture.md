@@ -153,7 +153,8 @@ src/nas_photosync/
     ├── hashing.py              # 直传模式：候选哈希、去重、清单更新
     ├── upload.py               # 直传模式：EXIF 补读、批次上传
     ├── outcome.py              # 成功/失败结果汇总与提示音
-    ├── import_nas.py           # 从 NAS 已有照片生成账本
+    ├── import_nas.py           # 从 NAS 已有照片生成账本（有 shell 用 exiftool，无 shell 走客户端扫描）
+    ├── remote_scan.py          # 无远端 shell：流式下载、本地哈希与客户端元数据解析
     ├── batch.py                # 去重、时区、事件、批次上传
     ├── manifest_sync.py        # 扫描结果→清单写入策略
     ├── fastskip.py             # 快速跳过分类主流程
@@ -399,7 +400,8 @@ tests/
   `sync_func` 与 `notify_func` 注入，减少模块全局变量 patch。
 - 阶段模块有对应测试文件：`test_discovery.py`、`test_verify.py`、
   `test_staging.py`、`test_hashing.py`、`test_upload.py`、`test_card_verify.py`、
-  `test_import_nas.py`、`test_fastskip*.py`；共用构造器在 `tests/sync/factories.py`。
+  `test_import_nas.py`、`test_remote_scan.py`、`test_fastskip*.py`；共用构造器在
+  `tests/sync/factories.py`。
 - 系统集成的 automount helper 由 `tests/platforms/test_mounting.py`、
   `tests/app/test_udev_mount.py`、`tests/app/test_system.py`、
   `tests/cli/test_system.py` 与 `tests/integration/test_scripts.py` 覆盖；

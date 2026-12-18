@@ -247,9 +247,9 @@ destination:
   与 `audit --hash` 会在客户端流式下载文件计算哈希，产生额外下载流量；
   默认的 `size` 校验只查询远端大小。
 - WebDAV 没有远端 fsync，落盘持久性由服务端负责。
-- WebDAV 不支持远端 shell：`audit --hash --adopt` 与
-  `ledger import --from-nas` 会在入口直接拒绝，请改用 `backend: local`
-  （系统挂载）或 `sftp`。
+- WebDAV 不支持远端 shell：`ledger import --from-nas` 与
+  `audit --hash --adopt` 由客户端逐个流式下载文件计算哈希并解析元数据，
+  需要额外下载流量和足以容纳最大单文件的本地临时磁盘空间。
 - 原子不覆盖依赖服务端 `MOVE Overwrite: F`（放置前还会先检查目标是否存在）；
   服务端不支持 MOVE 时上传会安全失败，不会回退为覆盖写。当前为单连接顺序
   上传，不承诺并行吞吐。

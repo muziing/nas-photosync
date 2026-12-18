@@ -52,7 +52,7 @@ cli       → app, core
 
 | 模块 | 职责 |
 |---|---|
-| `contracts.py` | `RemoteFile`、`TargetCapabilities`、异常、`RemoteBackend` / `UploadBackend` / `TargetBackend` |
+| `contracts.py` | `RemoteFile`、`TargetCapabilities`、异常（含 `TargetNotFoundError`）、`RemoteBackend` / `UploadBackend` / `TargetBackend`、`download_file` 契约 |
 | `uploader.py` | `UploadEngine`：冲突候选、临时文件、校验、journal 回调、超时 |
 | `local.py` | `LocalBackend`：复制、fsync、硬链接不覆盖、哈希、临时清理 |
 | `sftp.py` | `SSHConfig` / `SSHBackend`：OpenSSH 命令、SFTP 批量、远端校验 |
@@ -86,7 +86,10 @@ cli       → app, core
 - 非 SSH 后端的过期 `.temp` 清理使用目录 mtime，而不是 `find -mmin`；
 - `webdav` 的 `remote_hash=false` 表示服务端不能直接计算哈希；`sha256()` /
   `hash_files()` 仍实现，但通过流式下载在客户端计算。`remote_shell=false`
-  使 `import-nas` 与 `audit --hash --adopt` 在入口提前拒绝。
+  只表示没有远端 shell，不再阻止 `import-nas` 与 `audit --hash --adopt`：
+  无 shell 后端通过 `RemoteBackend.download_file()` 流式下载到本地临时文件，
+  由 `sync/remote_scan.py` 计算哈希并解析元数据；有 shell 的 `local`/`sftp`
+  保留 `exiftool` 路径。
 
 当前三个后端的能力声明：
 
@@ -98,6 +101,7 @@ cli       → app, core
 | fsync | 文件 + 目录 | `sync -f` 尽力而为 | 无（no-op） |
 | 递归列目录 / mtime | 直接遍历 / `stat` | `find` / `stat` | `PROPFIND Depth: 1` BFS / `getlastmodified`（可缺失） |
 | shell | 本地子进程 | 远端 shell | 不支持（`TargetUnsupportedError`） |
+| 流式下载到本地文件 | 本地复制 | `sftp get` 批处理 | 流式 `GET`（`download_file`，无 Range 依赖） |
 | 大小写敏感 | 取决于宿主文件系统 | 恒为 `True` | 由 `destination.webdav.case_sensitive` 配置，默认 `True` |
 
 任何未来新增的后端若缺失能力，必须按上表显式降级或在入口拒绝。
@@ -138,7 +142,8 @@ UploadEngine
 - 放置前先 `PROPFIND` 检查最终路径，再用绝对 `Destination` + `Overwrite: F`
   发 `MOVE`；`412` 视为已存在，超时/断连按失败处理；
 - 临时文件删除失败不影响主结果，过期清理只删除有可解析 mtime 的旧文件；
-- 无远端 shell / fsync / 服务端哈希，相关维护命令按能力提前拒绝或降级。
+- 无远端 shell / fsync / 服务端哈希；上传校验、`audit --hash` 与账本导入/采纳
+  均通过流式下载在客户端计算哈希，导入/采纳的临时文件占用最大单文件空间。
 
 ---
 
@@ -209,8 +214,10 @@ config.destination.backend
   `tests/integration/test_webdav_probe.py` 覆盖实机探测脚本；
 - `tests/target/test_uploader*.py`：UploadEngine 校验、冲突、超时、安全与 journal；
 - `tests/integration/test_local_backend.py`：local 后端端到端、不调用 SSH；
-- `tests/integration/test_webdav_backend.py`：WebDAV 账本往返、CLI 审计拒绝、
-  doctor 与 watch 预检；
+- `tests/sync/test_remote_scan.py`：无远端 shell 客户端扫描、过滤、元数据解析与
+  临时文件清理；
+- `tests/integration/test_webdav_backend.py`：WebDAV 账本往返、单次下载审计采纳/
+  导入、失败不写账本、doctor 与 watch 预检；
 - `tests/app/test_watch_loop.py`：常驻循环、信号、锁冲突；
 - `tests/cli/test_config_commands.py`：config init/migrate；
 - `tests/cli/test_system.py`、`tests/cli/test_cli.py`：doctor 与命令级预检。

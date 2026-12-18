@@ -184,8 +184,9 @@ NAS_PHOTOSYNC_IMAGE=nas-photosync:0.6.0-local-webdav \
   ```
 
   `webdav_extra`、`webdav_config` 等检查应为 ok；
-- WebDAV 无远端 shell，`ledger import --from-nas` 与
-  `audit --hash --adopt` 在 WebDAV 后端下不可用，属于预期限制；
+- WebDAV 无远端 shell，`ledger import --from-nas` 与 `audit --hash --adopt`
+  会由客户端流式下载文件计算哈希与元数据，可能产生较大下载流量，并需要
+  `/tmp`（或系统临时目录）足以容纳最大单文件；
 - 离线分发同样可执行
   `scripts/export-image.sh -t nas-photosync:0.6.0-local-webdav`，默认生成
   `nas-photosync-0.6.0-local-webdav.tar.gz`。
@@ -344,7 +345,7 @@ docker exec nas-photosync nasphotosync status --json
 | WebDAV 配置下 `webdav_extra` 报错 | 是否误用了默认精简镜像；需使用 `WITH_WEBDAV=1` 自行构建的镜像 |
 | WebDAV 密码文件权限错误 | 宿主 `config/webdav.pass` 是否为 `600` 且容器 UID 可读 |
 | 容器内无法连接 WebDAV | URL 是否使用 NAS 局域网地址而非 `127.0.0.1`，容器网络是否可达 |
-| WebDAV 下 `ledger import --from-nas` / `audit --hash --adopt` 被拒绝 | WebDAV 无远端 shell，属于预期限制；需要时改用 `local` 或 SSH |
+| WebDAV 下 `ledger import --from-nas` / `audit --hash --adopt` 很慢或临时空间不足 | WebDAV 无远端 shell，需逐个流式下载文件；检查网络带宽与容器临时目录空间，或改用 `local` / SSH |
 
 ---
 

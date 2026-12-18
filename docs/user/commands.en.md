@@ -296,9 +296,11 @@ nasphotosync ledger import --from-nas
 
 Scans existing photos on the NAS, emits `adopted` events and brings those photos
 into the ledger. This is the right tool when taking over an existing photo
-directory for the first time. The command requires a remote shell and exiftool;
-`backend: webdav` rejects it at the entry point with a non-zero exit code, so
-use `backend: local` or `sftp` instead.
+directory for the first time. `local` / SFTP use a remote shell to run
+`sha256sum` and `exiftool`; `backend: webdav` has no remote shell, so it streams
+each candidate file to a local temporary file, hashes it, and parses EXIF or
+container time on the client. This downloads the whole candidate set and needs
+local temporary disk space for the largest single file.
 
 ### `ledger export`
 
@@ -354,9 +356,10 @@ nasphotosync audit [--hash] [--adopt] [--media all|photos|videos] \
 Filters are applied as early as possible on the target so large videos are not
 hashed unnecessarily. `--adopt` only adopts files that pass the filters. With
 `backend: webdav`, there is no server-side hash, so `--hash` streams downloads
-files and hashes on the client (adding download traffic); `--adopt` requires a
-remote shell and is rejected at the entry point with a non-zero exit code, so
-use `backend: local` or `sftp` instead.
+files and hashes on the client (adding download traffic); when combined with
+`--adopt`, each candidate file is downloaded only once, and only unregistered
+files are parsed locally for metadata, using temporary disk space for the
+largest single file.
 
 Examples:
 
@@ -441,7 +444,7 @@ usually return:
 |---|---|
 | 0 | Success |
 | 1 | Runtime failure: lock held, NAS unreachable, SFTP host key missing from `known_hosts`, ... |
-| 2 | Invalid arguments, missing WebDAV extra, or a command that requires remote-shell support the current backend lacks |
+| 2 | Invalid arguments, missing WebDAV extra, or a required capability the current backend lacks |
 
 ---
 

@@ -195,7 +195,7 @@ sudo journalctl -u nas-photosync-trigger@* -f
 | udev 自动挂载/卸载 helper | `platforms/mounting.py`、`app/udev_mount.py`、`app/system.py`、`systemd/nas-photosync-trigger@.service.d/50-automount.conf` |
 | 媒体格式、元数据、命名与时区 | `media/`（扩展名常量在 `core/media.py`） |
 | 本地 SQLite、清单与 journal | `storage/sqlite.py`、`storage/ledger_store.py`、`storage/manifest.py`、`storage/journal.py` |
-| NAS 账本与导入 | `ledger/client.py`、`sync/import_nas.py` |
+| NAS 账本与导入 | `ledger/client.py`、`sync/import_nas.py`、`sync/remote_scan.py` |
 | 目标后端与上传引擎 | `target/contracts.py`、`target/local.py`、`target/sftp.py`、`target/webdav.py`、`target/uploader.py` |
 | 系统集成模板与安装 | `app/system.py`、`app/udev_mount.py`、`platforms/systemd.py`、`platforms/mounting.py`、包内 `systemd/`、`udev/` |
 | `watch` 单次/常驻与反馈 | `app/watch.py`、`app/watch_loop.py`、`platforms/feedback.py`、`platforms/sound.py`、`platforms/notify.py` |
@@ -665,7 +665,9 @@ tests/
   服务端，不访问真实 NAS；`tests/target/test_webdav.py`、
   `tests/target/test_webdav_protocol.py` 覆盖配置/协议/上传引擎，
   `tests/app/test_webdav_config.py` 覆盖配置解析与 CLI 缺失 extra，
-  `tests/integration/test_webdav_backend.py` 覆盖账本往返与 doctor/watch 预检，
+  `tests/sync/test_remote_scan.py` 覆盖无远端 shell 的客户端下载扫描、元数据
+  解析与临时文件清理，`tests/integration/test_webdav_backend.py` 覆盖账本往返、
+  单次下载审计采纳/导入、失败不写账本、doctor 与 watch 预检，
   `tests/integration/test_webdav_packaging.py` 覆盖可选依赖打包契约。
 
 ### 9.3 测试分层
@@ -739,7 +741,7 @@ devtools/windows/run-win-smoke.ps1             # 自动化冒烟检查
 | `verify-card` 只读核验 | 已实机验收（2026-12-15，Nikon Z50 II；详见 `verify-card-design.md` 第 16.1 节） |
 | Windows `watch` | 已实机验证（2026-12-11，R-01–R-36；2026-12-15 补充 Python 3.12/3.13/3.14） |
 | NAS Docker 部署（fnOS） | 已实机验证（2026-12-14，D-01–D-21） |
-| 原生 WebDAV 后端（fnOS） | 已实机验收（2026-12-16，隔离测试目录）；少量条件性未覆盖项与部署注意事项见 [`test-plans/fnos-webdav-test-plan.md`](test-plans/fnos-webdav-test-plan.md) 第 5.2、5.3 节 |
+| 原生 WebDAV 后端（fnOS） | 已实机验收（2026-12-16，隔离测试目录）；客户端导入/采纳于 2026-12-18 补齐并仅由自动化覆盖，fnOS 实机复测待补；少量条件性未覆盖项与部署注意事项见 [`test-plans/fnos-webdav-test-plan.md`](test-plans/fnos-webdav-test-plan.md) 第 5.2、5.3 节 |
 | 容器内 fast-skip 与热插拔 | 已实机验证（`/run/udev` + `rslave`） |
 | Python 3.12–3.14 | Linux CI/全量测试通过；Windows 11 实机全量测试通过（2026-12-15，3.12.10/3.13.17/3.14.10） |
 | PyPI 发布与安装 | 0.6.0 已于 2026-12-18 发布到 PyPI；TestPyPI 演练、`uv tool` / `pipx`（含 `[webdav]` extra）安装及配置模板验证通过；GitHub Release 与 GHCR 镜像同步发布 |

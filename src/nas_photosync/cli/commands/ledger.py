@@ -14,7 +14,7 @@ from nas_photosync.app.logging import setup_logging
 from nas_photosync.app.runtime import build_runtime
 from nas_photosync.app.services import (
     LedgerPushError,
-    backend_supports_remote_shell,
+    TargetError,
     import_from_nas,
 )
 from nas_photosync.cli.context import get_config
@@ -80,16 +80,6 @@ def cmd_ledger_import(args: argparse.Namespace) -> int:
         print(tr("Only --from-nas is supported"))
         return 2
     with build_runtime(config) as runtime:
-        if not backend_supports_remote_shell(runtime.backend):
-            print(
-                tr(
-                    "This operation requires a backend with remote shell support; "
-                    "%(backend)s does not support it. Use backend: local or sftp "
-                    "instead.",
-                    backend=config.destination_backend,
-                )
-            )
-            return 2
         if not _ensure_known_host(runtime):
             return 1
         try:
@@ -101,9 +91,10 @@ def cmd_ledger_import(args: argparse.Namespace) -> int:
                 config.timezone,
                 runtime.host_id,
             )
-        except (LedgerPushError, RuntimeError, ValueError) as exc:
-            # 远程命令失败、JSON 输出异常或推送失败都属于可预期的运行失败，
-            # 不能让堆栈直接暴露给用户；已写入 outbox 的段会由下次同步重试。
+        except (LedgerPushError, TargetError, RuntimeError, ValueError, OSError) as exc:
+            # 远程命令失败、流式下载/网络错误、JSON 输出异常或推送失败都
+            # 属于可预期的运行失败，不能让堆栈直接暴露给用户；已写入
+            # outbox 的段会由下次同步重试。
             print(tr("Import failed: %(error)s", error=exc))
             return 1
         print(
