@@ -704,16 +704,16 @@ ACTION=="add", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", \
 
 ### 6.2 systemd 服务
 
-服务模板保持一次性任务模型（包内
-`src/nas_photosync/systemd/nas-photosync-trigger@.service`，`scripts/` 保留
-源码安装副本；占位符由 `nasphotosync system install-udev` 或
-`scripts/install-udev.sh` 渲染）：
+服务模板保持一次性任务模型（唯一模板在包内
+`src/nas_photosync/systemd/nas-photosync-trigger@.service`；
+`nasphotosync system install-udev` 与 `scripts/install-udev.sh` 都读取并渲染
+该文件）：
 
 ```ini
 [Service]
 Type=oneshot
 ExecStartPre=/bin/sleep 2
-ExecStart=@EXECUTABLE@ sync --udev %i
+ExecStart=@CLI_COMMAND@ sync --udev %i
 TimeoutStartSec=infinity
 WorkingDirectory=@RUN_HOME@
 User=@RUN_USER@
@@ -866,8 +866,8 @@ Ubuntu 26.04 主链路实机验收均已完成，见 18.6）：
   After=dev-%i.device
 
   [Service]
-  ExecStartPre=+@EXECUTABLE@ system udev-mount %i
-  ExecStopPost=+@EXECUTABLE@ system udev-unmount %i
+  ExecStartPre=+@CLI_COMMAND@ system udev-mount %i
+  ExecStopPost=+@CLI_COMMAND@ system udev-unmount %i
   ```
 
 - systemd 的 `+` 前缀以 root 权限执行挂载/卸载 helper，`ExecStart` 同步主体
@@ -889,9 +889,8 @@ Ubuntu 26.04 主链路实机验收均已完成，见 18.6）：
   卸载发生在程序退出之后，不会触发 `notify_ejected` 通知；
 - 不带 `--automount` 重装不删除已有 drop-in；`uninstall-udev` 同时移除
   drop-in 与空目录；
-- 源码部署副本位于
-  `scripts/nas-photosync-trigger@.service.d/50-automount.conf`，通过
-  `scripts/install-udev.sh --automount` 安装；
+- 源码安装脚本 `scripts/install-udev.sh --automount` 直接读取并渲染同一包内
+  drop-in 模板；
 - 本功能不引入 USB VID/PID 白名单，遵守 D-01（按卡内容而非读卡器识别）；
   后续如需要安全加固，可在此基础上增加可选的读卡器过滤。
 
@@ -1666,13 +1665,11 @@ USB udev：ID_BUS=usb, ID_FS_TYPE=exfat
 | `src/nas_photosync/sync/pipeline.py` | 本地识别提前、非相机卡静默处理 |
 | `src/nas_photosync/app/watch.py` / `watch_loop.py` | balanced 识别、缓存、U 盘忽略、单卡处理与常驻循环 |
 | `src/nas_photosync/cli/` | `sync --mount-point`、`inspect`、`--udev` |
-| `src/nas_photosync/udev/99-nas-photosync.rules` | 包内宽匹配模板（随 wheel 分发） |
-| `src/nas_photosync/systemd/nas-photosync-trigger@.service` | 包内 udev 触发服务模板 |
-| `src/nas_photosync/systemd/nas-photosync-trigger@.service.d/50-automount.conf` | 包内可选自动挂载/卸载 drop-in 模板 |
+| `src/nas_photosync/udev/99-nas-photosync.rules` | 唯一宽匹配模板（随 wheel/sdist 分发；源码脚本直接读取） |
+| `src/nas_photosync/systemd/nas-photosync-trigger@.service` | 唯一 udev 触发服务模板 |
+| `src/nas_photosync/systemd/nas-photosync-trigger@.service.d/50-automount.conf` | 唯一可选自动挂载/卸载 drop-in 模板 |
 | `src/nas_photosync/platforms/mounting.py` / `app/udev_mount.py` | 自动挂载/卸载设备校验、只读挂载与清理 |
-| `scripts/99-nas-photosync.rules`、`scripts/nas-photosync-trigger@.service` | 源码安装副本 |
-| `scripts/nas-photosync-trigger@.service.d/50-automount.conf` | 源码 automount drop-in 副本 |
-| `scripts/install-udev.sh` | 从源码安装 udev 规则与服务，并按当前环境渲染路径/用户；`--automount` 启用自动挂载 |
+| `scripts/install-udev.sh` | 从源码安装 udev 规则与服务，读取包内模板并渲染路径/用户；`--automount` 启用自动挂载 |
 | `scripts/diagnose-udev.sh` | 规则静态检查、U 盘静默/内置读卡器事件监控 |
 
 > 早期版本的扁平模块路径（如 `src/nas_photosync/detector.py`、`main.py`、

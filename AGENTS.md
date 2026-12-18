@@ -301,8 +301,9 @@ uv run pytest tests/integration/test_scripts.py -q
 
 - Linux udev / systemd / 挂载：同时检查包内 `src/nas_photosync/udev/`、
   `src/nas_photosync/systemd/`（含 `nas-photosync-trigger@.service.d/50-automount.conf`）、
-  `app/system.py`、`app/udev_mount.py`、`platforms/mounting.py`、`scripts/` 副本、
-  `source/mounts.py`、`source/` 和 `docs/user/install-linux-*.md`；
+  `app/system.py`、`app/udev_mount.py`、`platforms/mounting.py`、`scripts/` 安装脚本
+  （读取包内模板并共用占位符契约）、`source/mounts.py`、`source/` 和
+  `docs/user/install-linux-*.md`；
 - Windows 行为：检查 `platforms/` 分支、`docs/user/install-windows.md` 和
   `docs/dev/test-plans/windows-test-plan.md`；
 - 修改部署脚本后运行 `tests/integration/test_scripts.py`，确保 shellcheck、

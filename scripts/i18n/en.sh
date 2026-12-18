@@ -16,6 +16,9 @@ msg_common_require_non_root() {
 msg_common_home_not_found() {
     printf 'Error: home directory of user %s not found\n' "$1"
 }
+msg_common_unknown_template_token() {
+    printf 'Error: unresolved template placeholder %s in %s\n' "$1" "$2"
+}
 
 # install-udev.sh
 msg_install_udev_title() {

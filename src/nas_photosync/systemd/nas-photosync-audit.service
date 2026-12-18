@@ -1,5 +1,6 @@
 # NAS PhotoSync 每周全量哈希审计服务
-# 由 nasphotosync system install-timers 安装。
+# 本模板随包分发，由 `nasphotosync system install-timers` 或
+# `scripts/install-timers.sh` 渲染并安装。
 
 [Unit]
 Description=NAS PhotoSync - weekly full hash audit
@@ -14,9 +15,9 @@ Group=@RUN_GROUP@
 WorkingDirectory=@RUN_HOME@
 Environment=HOME=@RUN_HOME@
 Environment=TZ=Asia/Shanghai
-Environment=PATH=@EXECUTABLE_DIR@:/usr/local/bin:/usr/bin:/bin
+Environment=PATH=@CLI_BIN_DIR@:/usr/local/bin:/usr/bin:/bin
 # 在 NAS 上计算 SHA-256，低优先级运行，避免影响照片应用
-ExecStart=@EXECUTABLE@ audit --hash
+ExecStart=@CLI_COMMAND@ audit --hash
 Nice=19
 IOSchedulingClass=idle
 TimeoutStartSec=3h

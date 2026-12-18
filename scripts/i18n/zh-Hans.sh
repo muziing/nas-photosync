@@ -16,6 +16,9 @@ msg_common_require_non_root() {
 msg_common_home_not_found() {
     printf '错误：找不到用户 %s 的主目录\n' "$1"
 }
+msg_common_unknown_template_token() {
+    printf '错误：模板 %2$s 中存在未替换的占位符 %1$s\n' "$1" "$2"
+}
 
 # install-udev.sh
 msg_install_udev_title() {

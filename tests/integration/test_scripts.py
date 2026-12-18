@@ -33,10 +33,17 @@ from pathlib import Path
 import pytest
 import yaml
 
+from nas_photosync.app import system as system_integration
 from nas_photosync.app.config import Config
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS_DIR = PROJECT_ROOT / "scripts"
+TEMPLATE_ROOT = PROJECT_ROOT / "src" / "nas_photosync"
+SYSTEMD_TEMPLATE_DIR = TEMPLATE_ROOT / "systemd"
+UDEV_RULE = TEMPLATE_ROOT / "udev" / "99-nas-photosync.rules"
+AUTOMOUNT_TEMPLATE = (
+    SYSTEMD_TEMPLATE_DIR / "nas-photosync-trigger@.service.d" / "50-automount.conf"
+)
 DEV_SCRIPTS_DIR = PROJECT_ROOT / "devtools"
 WINDOWS_DEV_DIR = DEV_SCRIPTS_DIR / "windows"
 DEV_SCRIPTS_AVAILABLE = DEV_SCRIPTS_DIR.is_dir()
@@ -45,7 +52,18 @@ SHELL_SCRIPTS = sorted(SCRIPTS_DIR.glob("*.sh")) + sorted(
     (SCRIPTS_DIR / "i18n").glob("*.sh")
 )
 PYTHON_SCRIPTS = sorted(DEV_SCRIPTS_DIR.glob("*.py"))
-UNIT_FILES = sorted(SCRIPTS_DIR.glob("*.service")) + sorted(SCRIPTS_DIR.glob("*.timer"))
+UNIT_FILES = sorted(SYSTEMD_TEMPLATE_DIR.glob("*.service")) + sorted(
+    SYSTEMD_TEMPLATE_DIR.glob("*.timer")
+)
+ALL_TEMPLATE_FILES = [UDEV_RULE, *UNIT_FILES, AUTOMOUNT_TEMPLATE]
+TEMPLATE_TOKEN_RE = re.compile(r"@[A-Z][A-Z0-9_]*@")
+SUPPORTED_TEMPLATE_TOKENS = {
+    "@CLI_COMMAND@",
+    "@CLI_BIN_DIR@",
+    "@RUN_USER@",
+    "@RUN_GROUP@",
+    "@RUN_HOME@",
+}
 
 WINDOWS_TEMPLATE = WINDOWS_DEV_DIR / "config.win-e2e.example.yaml"
 
@@ -95,34 +113,38 @@ def _current_group() -> str:
     return grp.getgrgid(os.getgid()).gr_name
 
 
+def _render_context() -> system_integration.SystemContext:
+    """构造使用项目虚拟环境 Python 的 Python 渲染上下文。"""
+    return system_integration.SystemContext(
+        executable=PROJECT_ROOT / ".venv" / "bin" / "python",
+        user=getpass.getuser(),
+        group=_current_group(),
+        home=Path.home(),
+    )
+
+
 def _render_automount_dropin(target_dir: Path) -> Path:
-    """把源码 automount drop-in 渲染到临时 systemd 目录。"""
-    template = SCRIPTS_DIR / "nas-photosync-trigger@.service.d" / "50-automount.conf"
+    """用包内渲染器把 automount drop-in 渲染到临时 systemd 目录。"""
     destination = target_dir / "nas-photosync-trigger@.service.d" / "50-automount.conf"
     destination.parent.mkdir(parents=True, exist_ok=True)
-    text = template.read_text(encoding="utf-8").replace(
-        "@PROJECT_DIR@", str(PROJECT_ROOT)
+    rendered = system_integration.render_template(
+        AUTOMOUNT_TEMPLATE.read_text(encoding="utf-8"),
+        _render_context(),
     )
-    destination.write_text(text, encoding="utf-8")
+    destination.write_text(rendered, encoding="utf-8")
     return destination
 
 
 def _render_units(target_dir: Path) -> list[Path]:
-    """把单元模板按当前项目路径和用户渲染到临时目录。"""
-    user = getpass.getuser()
-    home = str(Path.home())
-    group = _current_group()
+    """用包内渲染器把单元模板渲染到临时目录。"""
+    context = _render_context()
     rendered: list[Path] = []
 
     for unit in UNIT_FILES:
-        text = unit.read_text(encoding="utf-8")
-        text = text.replace("@PROJECT_DIR@", str(PROJECT_ROOT))
-        text = re.sub(r"^User=@RUN_USER@$", f"User={user}", text, flags=re.MULTILINE)
-        text = re.sub(
-            r"^Group=@RUN_GROUP@$", f"Group={group}", text, flags=re.MULTILINE
+        text = system_integration.render_template(
+            unit.read_text(encoding="utf-8"),
+            context,
         )
-        text = text.replace("HOME=@RUN_HOME@", f"HOME={home}")
-
         destination = target_dir / unit.name
         destination.write_text(text, encoding="utf-8")
         rendered.append(destination)
@@ -263,7 +285,7 @@ def test_timer_calendar_expressions() -> None:
     if systemd_analyze is None:
         pytest.skip("未找到 systemd-analyze")
 
-    for timer in sorted(SCRIPTS_DIR.glob("*.timer")):
+    for timer in sorted(SYSTEMD_TEMPLATE_DIR.glob("*.timer")):
         for line in timer.read_text(encoding="utf-8").splitlines():
             if not line.startswith("OnCalendar="):
                 continue
@@ -287,15 +309,42 @@ def test_udev_rules_verify() -> None:
     if probe.returncode != 0:
         pytest.skip("当前 udevadm 不支持 verify")
 
-    result = _run([udevadm, "verify", str(SCRIPTS_DIR / "99-nas-photosync.rules")])
+    result = _run([udevadm, "verify", str(UDEV_RULE)])
     assert result.returncode == 0, result.stdout + result.stderr
 
 
 def test_udev_rules_trigger_service() -> None:
     """所有 udev 规则都应触发 nas-photosync-trigger@%k.service。"""
-    text = (SCRIPTS_DIR / "99-nas-photosync.rules").read_text(encoding="utf-8")
+    text = UDEV_RULE.read_text(encoding="utf-8")
     trigger = 'SYSTEMD_WANTS}="nas-photosync-trigger@%k.service"'
     assert text.count(trigger) == 5
+
+
+def test_scripts_have_no_duplicate_templates() -> None:
+    """系统集成模板只能存在于包内，scripts/ 不得保留副本。"""
+    assert list(SCRIPTS_DIR.glob("*.service")) == []
+    assert list(SCRIPTS_DIR.glob("*.timer")) == []
+    assert list(SCRIPTS_DIR.glob("*.rules")) == []
+    assert not (SCRIPTS_DIR / "nas-photosync-trigger@.service.d").exists()
+
+
+def test_template_placeholder_contract() -> None:
+    """所有模板只能使用 Python 与 Shell 共同支持的占位符。"""
+    found: set[str] = set()
+    for template in ALL_TEMPLATE_FILES:
+        found.update(TEMPLATE_TOKEN_RE.findall(template.read_text(encoding="utf-8")))
+    assert found <= SUPPORTED_TEMPLATE_TOKENS
+
+
+def test_python_render_all_templates_without_leftover() -> None:
+    """Python 渲染器能处理全部模板且不残留占位符。"""
+    context = _render_context()
+    for template in ALL_TEMPLATE_FILES:
+        rendered = system_integration.render_template(
+            template.read_text(encoding="utf-8"),
+            context,
+        )
+        assert TEMPLATE_TOKEN_RE.search(rendered) is None, template.name
 
 
 @requires_dev_scripts
@@ -371,7 +420,7 @@ def test_install_common_render_unit(tmp_path: Path) -> None:
         pytest.skip("未找到 bash")
 
     destination = tmp_path / "nas-photosync-trigger@.service"
-    fake_project = tmp_path / "another project" / "NAS PhotoSync"
+    fake_project = tmp_path / "another project" / "NAS & PhotoSync"
     script = textwrap.dedent(
         """
         set -euo pipefail
@@ -380,7 +429,7 @@ def test_install_common_render_unit(tmp_path: Path) -> None:
         RUN_HOME="/home/tester"
         RUN_GROUP="testers"
         nasphotosync_render_unit \
-            "$PROJECT_DIR/scripts/nas-photosync-trigger@.service" \
+            "$PROJECT_DIR/src/nas_photosync/systemd/nas-photosync-trigger@.service" \
             "$DESTINATION" \
             "$FAKE_PROJECT"
         """
@@ -394,12 +443,87 @@ def test_install_common_render_unit(tmp_path: Path) -> None:
     assert result.returncode == 0, result.stdout + result.stderr
 
     text = destination.read_text(encoding="utf-8")
-    assert "@PROJECT_DIR@" not in text
-    assert f"ExecStart={fake_project}/.venv/bin/python" in text
-    assert f"WorkingDirectory={fake_project}" in text
+    assert TEMPLATE_TOKEN_RE.search(text) is None
+    assert (
+        f"ExecStart={fake_project}/.venv/bin/python -m nas_photosync sync --udev %i"
+        in text
+    )
+    expected_path = (
+        f"Environment=PATH={fake_project}/.venv/bin:/usr/local/bin:/usr/bin:/bin"
+    )
+    assert expected_path in text
+    assert "WorkingDirectory=/home/tester" in text
     assert "User=tester" in text
     assert "Group=testers" in text
     assert "Environment=HOME=/home/tester" in text
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="仅适用于 bash")
+@pytest.mark.parametrize(
+    "template",
+    ALL_TEMPLATE_FILES,
+    ids=lambda path: path.name,
+)
+def test_shell_render_all_templates_without_leftover(
+    template: Path, tmp_path: Path
+) -> None:
+    """Shell 渲染器能处理全部包内模板且不残留占位符。"""
+    bash = shutil.which("bash")
+    if bash is None:
+        pytest.skip("未找到 bash")
+
+    destination = tmp_path / template.name
+    script = textwrap.dedent(
+        """
+        set -euo pipefail
+        source "$PROJECT_DIR/scripts/_install-common.sh"
+        RUN_USER="tester"
+        RUN_HOME="/home/tester"
+        RUN_GROUP="testers"
+        nasphotosync_render_unit "$TEMPLATE" "$DESTINATION" "$FAKE_PROJECT"
+        """
+    )
+    environment = os.environ.copy()
+    environment["PROJECT_DIR"] = str(PROJECT_ROOT)
+    environment["TEMPLATE"] = str(template)
+    environment["DESTINATION"] = str(destination)
+    environment["FAKE_PROJECT"] = str(tmp_path / "project")
+    result = _run([bash, "-c", script], env=environment)
+    assert result.returncode == 0, result.stdout + result.stderr
+    text = destination.read_text(encoding="utf-8")
+    assert TEMPLATE_TOKEN_RE.search(text) is None
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="仅适用于 bash")
+def test_shell_render_rejects_unknown_token(tmp_path: Path) -> None:
+    """Shell 渲染器遇到未知占位符时报错且不留下目标文件。"""
+    bash = shutil.which("bash")
+    if bash is None:
+        pytest.skip("未找到 bash")
+
+    template = tmp_path / "bad.service"
+    template.write_text("ExecStart=@UNKNOWN@\n", encoding="utf-8")
+    destination = tmp_path / "out.service"
+    script = textwrap.dedent(
+        """
+        set -euo pipefail
+        source "$PROJECT_DIR/scripts/_install-common.sh"
+        RUN_USER="tester"
+        RUN_HOME="/home/tester"
+        RUN_GROUP="testers"
+        nasphotosync_render_unit "$TEMPLATE" "$DESTINATION" "$PROJECT_DIR"
+        """
+    )
+    environment = os.environ.copy()
+    environment["PROJECT_DIR"] = str(PROJECT_ROOT)
+    environment["TEMPLATE"] = str(template)
+    environment["DESTINATION"] = str(destination)
+    environment["NASPHOTOSYNC_LANG"] = "en"
+    result = _run([bash, "-c", script], env=environment)
+    assert result.returncode == 1
+    assert "unresolved template placeholder @UNKNOWN@" in result.stdout
+    assert not destination.exists()
+    assert list(tmp_path.glob("out.service.tmp.*")) == []
 
 
 def test_watch_launcher_help() -> None:
@@ -490,6 +614,20 @@ def test_install_uninstall_smoke() -> None:
             /etc/systemd/system/nas-photosync-trigger@.service
         grep -Fqx "Environment=HOME=$RUN_HOME" \
             /etc/systemd/system/nas-photosync-trigger@.service
+        grep -Fqx "WorkingDirectory=$RUN_HOME" \
+            /etc/systemd/system/nas-photosync-trigger@.service
+        grep -Fqx "WorkingDirectory=$RUN_HOME" \
+            /etc/systemd/system/nas-photosync-reconcile.service
+        grep -Fqx "WorkingDirectory=$RUN_HOME" \
+            /etc/systemd/system/nas-photosync-audit.service
+        EXPECTED_RECONCILE="ExecStart=$PROJECT_DIR/.venv/bin/python"
+        EXPECTED_RECONCILE="$EXPECTED_RECONCILE -m nas_photosync reconcile"
+        grep -Fqx "$EXPECTED_RECONCILE" \
+            /etc/systemd/system/nas-photosync-reconcile.service
+        EXPECTED_AUDIT="ExecStart=$PROJECT_DIR/.venv/bin/python"
+        EXPECTED_AUDIT="$EXPECTED_AUDIT -m nas_photosync audit --hash"
+        grep -Fqx "$EXPECTED_AUDIT" \
+            /etc/systemd/system/nas-photosync-audit.service
         EXPECTED_PRE="ExecStartPre=+$PROJECT_DIR/.venv/bin/python"
         EXPECTED_PRE="$EXPECTED_PRE -m nas_photosync system udev-mount %i"
         grep -Fqx "$EXPECTED_PRE" \
@@ -498,10 +636,19 @@ def test_install_uninstall_smoke() -> None:
         EXPECTED_STOP="$EXPECTED_STOP -m nas_photosync system udev-unmount %i"
         grep -Fqx "$EXPECTED_STOP" \
             /etc/systemd/system/nas-photosync-trigger@.service.d/50-automount.conf
-        if grep -q '@PROJECT_DIR@' \
-            /etc/systemd/system/nas-photosync-trigger@.service.d/50-automount.conf; then
-            exit 1
-        fi
+        for installed in \
+            /etc/udev/rules.d/99-nas-photosync.rules \
+            /etc/systemd/system/nas-photosync-trigger@.service \
+            /etc/systemd/system/nas-photosync-trigger@.service.d/50-automount.conf \
+            /etc/systemd/system/nas-photosync-reconcile.service \
+            /etc/systemd/system/nas-photosync-reconcile.timer \
+            /etc/systemd/system/nas-photosync-audit.service \
+            /etc/systemd/system/nas-photosync-audit.timer; do
+            if grep -qE '@[A-Z][A-Z0-9_]*@' "$installed"; then
+                echo "unresolved placeholder in $installed"
+                exit 1
+            fi
+        done
 
         if command -v systemd-analyze >/dev/null 2>&1; then
             systemd-analyze verify --man=no --generators=no \

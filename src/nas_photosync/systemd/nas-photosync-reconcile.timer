@@ -1,5 +1,6 @@
 # NAS PhotoSync 每日对账 timer
-# 由 nasphotosync system install-timers 安装。
+# 本模板随包分发，由 `nasphotosync system install-timers` 或
+# `scripts/install-timers.sh` 渲染并安装。
 
 [Unit]
 Description=NAS PhotoSync - daily reconcile timer

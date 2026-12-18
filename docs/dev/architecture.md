@@ -92,8 +92,8 @@ src/nas_photosync/
 
 ├── locales/                    # 用户可见文案的 JSON 目录
 │   └── zh-Hans.json            # 英文 msgid → 简体中文
-├── systemd/                    # 随 wheel 分发的 systemd 单元模板（含 automount drop-in）
-├── udev/                       # 随 wheel 分发的 udev 规则模板
+├── systemd/                    # systemd 单元模板唯一来源（含 automount drop-in）
+├── udev/                       # udev 规则模板唯一来源
 │
 ├── platforms/                  # 操作系统差异
 │   ├── systemd.py              # root/运行用户解析与 systemctl/udevadm 调用

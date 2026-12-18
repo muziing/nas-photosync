@@ -1,8 +1,9 @@
 # 用户脚本目录说明
 
-本目录存放随 sdist 分发的面向用户的脚本、udev/systemd 模板和公共库，
-不包含开发或发布验证工具。`devtools/` 是仓库根目录下的开发者工具目录，
-不随 sdist、wheel 或容器镜像分发。
+本目录存放随 sdist 分发的面向用户的脚本和公共库，不包含开发或发布验证工具。
+udev/systemd 模板的唯一来源是 `src/nas_photosync/udev/` 与
+`src/nas_photosync/systemd/`，源码安装脚本直接读取包内模板。
+`devtools/` 是仓库根目录下的开发者工具目录，不随 sdist、wheel 或容器镜像分发。
 
 ---
 
@@ -18,11 +19,8 @@
 | `nas-photosync-watch.sh` | Linux 源码目录中的 `watch` 启动脚本 |
 | `nas-photosync-watch.cmd` | Windows 源码目录中的 `watch` 启动脚本 |
 | `export-image.sh` | 将本地 Docker 镜像导出为离线可导入的 `.tar.gz` |
-| `99-nas-photosync.rules` | udev 规则模板 |
-| `nas-photosync-*.service`、`*.timer` | systemd 服务与定时器模板 |
-| `nas-photosync-trigger@.service.d/50-automount.conf` | 可选自动挂载/卸载 drop-in 模板 |
 | `_i18n.sh`、`i18n/*.sh` | 用户脚本公共语言检测与中英文消息目录 |
-| `_install-common.sh` | 安装脚本公共 root 检查、用户解析与单元渲染函数 |
+| `_install-common.sh` | 安装脚本公共 root 检查、用户解析与包内模板渲染函数 |
 
 用户已经通过 PyPI 安装时，优先使用 `nasphotosync system install-udev` /
 `install-timers`；本目录的安装脚本只为源码运行和兼容旧流程保留。
@@ -36,6 +34,8 @@
   `devtools/**` 做 `source-exclude`；
 - 因此 sdist 只包含面向用户的脚本，wheel 不包含任何 `scripts/` 或
   `devtools/` 文件；
-- `devtools/check-sdist.py` 会检查必需用户脚本存在并拒绝 `devtools/` 内容；
+- sdist 同时包含 `src/nas_photosync/`，`scripts/install-*.sh` 从其中直接读取
+  udev/systemd 模板，不再在 `scripts/` 保留副本；
+- `devtools/check-sdist.py` 会检查必需用户脚本与包内模板存在并拒绝 `devtools/` 内容；
 - 不含专用硬件和真实 NAS 的脚本检查由
   `tests/integration/test_scripts.py` 覆盖。

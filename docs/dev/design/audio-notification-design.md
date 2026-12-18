@@ -424,8 +424,8 @@ class Feedback:
 
 ### 5.4 udev 服务环境
 
-`src/nas_photosync/systemd/nas-photosync-trigger@.service`（`scripts/` 保留
-源码安装副本）包含：
+`src/nas_photosync/systemd/nas-photosync-trigger@.service`（唯一模板，
+`scripts/` 源码安装脚本直接读取）包含：
 
 ```ini
 Environment=XDG_RUNTIME_DIR=/run/user/%U
@@ -574,7 +574,7 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 - [x] 新增 `platforms/feedback.py`，删除 `platforms/audio.py`；
 - [x] 修改 `app/config.py`：新配置段、dataclass、校验；
 - [x] 修改 `app/runtime.py`、`app/runner.py`、`sync/pipeline.py`；
-- [x] 修改服务模板（包内与 `scripts/` 副本）注入会话环境；
+- [x] 修改包内服务模板（源码脚本共用同一模板）注入会话环境；
 - [x] 增加同步开始与自动卸载通知，支持独立开关；
 - [x] 增加 Windows PowerShell Toast 与气泡通知回退；
 - [x] 2026-12-11 增加 AUMID 注册检测，修复 Toast 静默失败不回退的问题；
