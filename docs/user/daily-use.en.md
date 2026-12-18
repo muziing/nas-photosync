@@ -67,9 +67,20 @@ After a sync:
 | `monthly` | `/volume1/Photos/2026-12/20261201_171230_000_DSC_1607.JPG` |
 
 `monthly` groups by the photo's local capture time: EXIF first, file mtime as a
-fallback. Changing the layout only affects future uploads; existing flat files
-are not moved. Both layouts may coexist, and `reconcile`, `audit` and restore
+fallback. Changing the layout only affects future uploads; existing files are
+not moved. Both layouts may coexist, and `reconcile`, `audit` and restore
 operations handle them recursively.
+
+> **Choose the layout when you first set up the library, and avoid changing it
+> frequently.** This tool does not provide a way to migrate or reorganize
+> existing files: changing `photos.layout` only changes the path of future
+> uploads, and existing files stay where they are. Repeated switching leaves the
+> library with a long-term mixture of flat files and monthly directories.
+> Mixing is safe and does not affect sync, deduplication, reconcile, audit or
+> restore, but if you want one uniform layout, decide at the start based on the
+> expected library size and your photo app's preferences. Do not manually move
+> NAS files to simulate a migration: the ledger keeps the old locations, and
+> `audit` / `reconcile` will report them as missing or unknown.
 
 `nasphotosync preview` is a **fully offline** local preview: it prints a
 per-item `source -> target` preview and a target directory summary without

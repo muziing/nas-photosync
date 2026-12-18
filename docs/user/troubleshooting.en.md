@@ -542,6 +542,17 @@ identical content reuses the existing file and does not create a duplicate.
 capture month and always named `YYYY-MM`. Switching back to `flat` affects only
 future uploads; existing files are not moved.
 
+### Q: Why did my old photos not move after changing `photos.layout`?
+
+Changing the layout only affects future uploads. This tool does not provide a
+migration or reorganization capability for existing files; old files stay where
+they are, and a mixture of flat files and monthly directories is a normal,
+supported state that does not affect sync, deduplication, reconcile, audit or
+restore. Choose the layout at the start, avoid frequent switching, and do not
+manually move NAS files to simulate a migration: the ledger's old locations are
+not updated automatically, and `audit` / `reconcile` may report them as missing
+or unknown.
+
 ### Q: Do I need to re-hash after switching computers?
 
 A new computer has no local manifest, so the first run hashes everything and

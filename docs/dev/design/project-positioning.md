@@ -102,7 +102,7 @@ NAS PhotoSync 用「内容哈希 + NAS 只追加账本」回答这些问题。
 | 哈希与去重 | SHA-256；快速跳过；`--full-hash` |
 | NAS 账本 | 只追加段、outbox、`adopt/reconcile/audit/restore/ignore/rebuild` |
 | 上传 | SSH/SFTP、本地目录（`backend: local`）与原生 WebDAV（`backend: webdav`，可选 `[webdav]` extra）；原子写入、上传后校验 |
-| 目录组织 | 平铺与按月份目录（已实现） |
+| 目录组织 | 平铺与按月份目录（已实现；布局只影响新上传，混存受支持） |
 | 反馈 | 桌面通知、声音、蜂鸣器回退；`hooks.commands` 外部命令钩子支持无头推送与同步后集成 |
 | 卸载 | Linux 自动卸载（无头可用 `--automount` 由服务只读挂载并在退出时卸载）；Windows 手动弹出 |
 | 分发 | PyPI 主分发（0.6.0）；Docker 可选；源码供开发 |
@@ -126,13 +126,13 @@ NAS PhotoSync 用「内容哈希 + NAS 只追加账本」回答这些问题。
 | Windows 自动卸载 | 手动弹出即可 |
 | Immich/PhotoPrism 直接上传 | 只上传到 NAS 目录；相册应用自己扫描（见集成文档） |
 | 原生 SMB/FTP 后端 | NAS 不支持或不想开启 SSH 时使用 WebDAV；SMB/NFS 使用操作系统挂载 + `backend: local`。开发原生 SMB/FTP 成本高、收益低 |
+| 存量目录布局迁移/重排 | 目录布局是上传时的路径策略，只影响新上传；`flat` 与 `monthly` 混存受支持，不提供自动迁移或一次性迁移工具（见 [`photo-layout-design.md`](photo-layout-design.md) 第 8 节） |
 
 ### 7.2 暂缓/待定
 
 | 项目 | 状态 | 说明 |
 |---|---|---|
 | 多卡队列 | 暂缓 | 当前单卡；设计草案见 [`multi-card-queue-design.md`](multi-card-queue-design.md) |
-| 旧平铺 → 月度目录自动迁移 | 暂缓 | 先允许两种布局混存；需要时用一次性脚本，且必须修复账本 name |
 | macOS 支持 | 不承诺 | 不做功能实现和测试；保留可移植性，买 Mac 后再评估 |
 | `rclone` backend | 候选 | 不想挂载时覆盖 SMB/WebDAV/S3 |
 
@@ -152,7 +152,7 @@ NAS PhotoSync 用「内容哈希 + NAS 只追加账本」回答这些问题。
 | 触发 | Linux udev；Linux/Windows `watch`（单次或 `--loop`） | 已确认 |
 | 并发 | 单卡；多卡队列暂缓 | 已确认 |
 | 媒体 | JPG/RAW/HEIF + DCIM 内常见视频；专业格式不做 | 已实现（混合卡实机通过；纯 RAW/HEIF/视频待验收） |
-| 目录布局 | flat 默认；monthly 可选 | 已实现 |
+| 目录布局 | flat 默认；monthly 可选；只影响新上传，混存合法，不提供存量迁移/重排 | 已实现；边界已确认 |
 | 上传后校验 | 已实现（`transfer.verify.mode`） | 已确认 |
 | 分发 | PyPI 主分发（0.6.0）；Docker 可选 | 已确认 |
 | 机器可读输出 | 保留 `--json`（不是 MHL/PDF） | 已确认 |
