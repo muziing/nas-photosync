@@ -348,7 +348,8 @@ def test_preview_human_error_no_photos_and_empty_candidates(capsys):
         )
     )
     out = capsys.readouterr().out
-    assert "/card" in out
+    # Windows 下 Path("/card") 渲染为反斜杠，按平台实际字符串断言
+    assert str(Path("/card")) in out
     assert "card-1" in out
     assert "没有照片" in out or "No photos" in out
 
