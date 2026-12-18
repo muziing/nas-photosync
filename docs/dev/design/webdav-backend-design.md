@@ -2,7 +2,7 @@
 
 > 文档类型：功能设计
 > 状态：已实现并完成 fnOS 实机验收（2026-12-16；少量条件性未覆盖项与部署注意事项见测试计划）
-> 最后更新：2026-12-16
+> 最后更新：2026-12-18
 > 读者：实现、测试、文档与验收原生 WebDAV 后端的维护者
 > 相关文档：
 > [`backend-architecture.md`](backend-architecture.md)（后端契约与能力模型）、
@@ -141,8 +141,10 @@ uv tool install 'nas-photosync[webdav]'
   `Requires-Dist`；同时确认基础依赖不包含 `httpx`；
 - `docs/dev/release.md` 增加 `nas-photosync[webdav]` 的构建与干净安装冒烟；
 - `docs/dev/design/pypi-distribution-design.md` 记录可选依赖策略；
-- 默认 Docker 镜像保持基础安装，不自动装 extra；若未来容器支持 WebDAV，
-  再通过构建参数或独立镜像决定；
+- 默认 Docker 镜像保持基础安装，不自动装 extra；容器内使用 WebDAV 时通过
+  `docker build --build-arg WITH_WEBDAV=1` 自行构建可选镜像（tag 使用
+  `-local-webdav` 等后缀），不发布官方 `-webdav` tag；容器在 NAS 本机运行时
+  仍优先使用 `backend: local`；
 - 用户文档（中英）补充 extra 安装、升级时保留 extra 的命令与说明。
 
 ---

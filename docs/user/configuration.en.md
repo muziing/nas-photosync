@@ -166,8 +166,11 @@ pip install 'nas-photosync[webdav]'
 ```
 
 Keep including `[webdav]` when upgrading (or reinstall with `--force`), so the
-optional dependency is not removed. Base installs do not include `httpx` and
-still provide `sftp` / `local`, `--help`, `config init`, and offline `doctor`;
+optional dependency is not removed. To use this backend in a container, build
+the image yourself with `--build-arg WITH_WEBDAV=1`; see
+[`install-nas-docker.en.md`](install-nas-docker.en.md) section 4.3. Base
+installs do not include `httpx` and still provide `sftp` / `local`, `--help`,
+`config init`, and offline `doctor`;
 WebDAV commands print an install hint and exit when the extra is missing.
 
 Minimal configuration example (or generate it with

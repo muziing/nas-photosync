@@ -171,7 +171,8 @@ webdav = ["httpx>=0.29,<1"]
 - `devtools/check-wheel.py` 检查 `Provides-Extra: webdav` 与带
   `extra == 'webdav'` marker 的 `Requires-Dist`，并确认基础依赖不含 httpx；
 - CI/发布阶段分别验证基础安装与 `nas-photosync[webdav]` 安装；
-- 默认 Docker 镜像保持基础安装，不自动增加镜像体积；
+- 默认 Docker 镜像保持基础安装，不自动增加镜像体积；容器内使用原生 WebDAV
+  通过 `WITH_WEBDAV=1` 构建参数自行构建，不发布官方 `-webdav` 镜像 tag；
 - WebDAV 协议层、上传/账本语义与可选依赖错误路径已在 Phase 2–4 实现，本地
   fake WebDAV 服务端测试覆盖；fnOS 实机验收已于 2026-12-16 完成，结果与
   少量条件性未覆盖项见

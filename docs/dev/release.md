@@ -216,7 +216,9 @@ nasphotosync watch --timeout 1
    git push origin v0.6.0
    ```
 
-3. `release.yml` 会构建 → 校验 → 发布 PyPI；`docker.yml` 同时构建 GHCR 镜像；
+3. `release.yml` 会构建 → 校验 → 发布 PyPI；`docker.yml` 同时构建默认 GHCR
+   镜像（仍只发布 `<version>`、`<major>.<minor>`、`:latest`，不发布官方
+   `-webdav` tag；WebDAV extra 仅通过本地 `WITH_WEBDAV=1` 构建启用）；
 4. 在 GitHub Releases 中根据 `CHANGELOG.md` 写发布说明；
 5. 发布后验证：
 
