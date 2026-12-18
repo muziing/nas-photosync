@@ -19,12 +19,13 @@
 
 - `local`：NAS 本机目录、Docker bind mount、OS 已挂载的 SMB/WebDAV/NFS；
 - `sftp`：现有 SSH/SFTP 后端；
-- `webdav`：原生 HTTP/HTTPS WebDAV 后端（可选依赖 `nas-photosync[webdav]`）；
-- 未来 `smb` / `ftp` 可按同一契约扩展。
+- `webdav`：原生 HTTP/HTTPS WebDAV 后端（可选依赖 `nas-photosync[webdav]`）。
 
 非目标：
 
 - 不在 NAS 上安装 agent；
+- 不做原生 `smb` / `ftp` 后端：WebDAV 已覆盖 NAS 不支持或不想开启 SSH 的
+  场景，SMB/NFS 由操作系统挂载后使用 `local`，单独实现协议成本高、收益低；
 - 不做多目标/第二份副本；
 - 不引入并行上传；
 - 不把协议差异泄漏到 `sync/`。
@@ -99,7 +100,7 @@ cli       → app, core
 | shell | 本地子进程 | 远端 shell | 不支持（`TargetUnsupportedError`） |
 | 大小写敏感 | 取决于宿主文件系统 | 恒为 `True` | 由 `destination.webdav.case_sensitive` 配置，默认 `True` |
 
-未来的 FTP 等后端若缺失能力，必须按上表显式降级或在入口拒绝。
+任何未来新增的后端若缺失能力，必须按上表显式降级或在入口拒绝。
 
 ---
 
@@ -216,9 +217,14 @@ config.destination.backend
 
 ---
 
-## 9. 后续扩展
+## 9. 后续扩展与协议决策
 
-新增 SMB/FTP 等后端时：
+当前目标后端为 `local`、`sftp` 与原生 `webdav`。原生 SMB/FTP 后端已明确不做：
+WebDAV 已经覆盖“NAS 不支持或不想开启 SSH”的场景，几乎所有 NAS 都提供
+WebDAV；SMB/NFS 可以继续由操作系统挂载后使用 `local`。再实现原生 SMB/FTP
+协议的原子不覆盖、校验、权限与测试成本远高于实际收益，因此不再保留配置占位，
+也不作为待实现功能。若确有新的目标协议需求，先重新评估需求与安全语义，再按
+以下步骤扩展：
 
 1. 实现 `TargetBackend` 契约，声明真实能力；
 2. 复用 `UploadEngine`，不复制冲突/校验/临时文件逻辑；
@@ -228,5 +234,4 @@ config.destination.backend
 
 原生 WebDAV 已按同一契约实现（见
 [`webdav-backend-design.md`](webdav-backend-design.md)），既可直连 NAS 的
-WebDAV 入口，也可继续由操作系统挂载后使用 `local`。原生 SMB 成本最高，FTP
-不作为核心。
+WebDAV 入口，也可继续由操作系统挂载后使用 `local`。

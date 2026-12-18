@@ -426,8 +426,11 @@ refactor: 收敛配置解析与运行时装配
 ## 11. 常见坑
 
 - 全局指南提到 black/flake8，但本项目统一用 Ruff；不要运行或新增 black/flake8 配置；
-- `source.policy` 与 `audit.hash_mode` 是预留字段，不改变实际行为；
-  `transfer.verify.mode: auto` 会被上传引擎按 `off` 处理，不要宣传为自动选择；
+- `source.policy`、`audit.hash_mode` 与 `destination.smb` / `destination.ftp`
+  占位已废弃；加载时会告警并忽略，`config migrate --write` 可清理；
+  `transfer.verify.mode: auto` 已废弃，会告警并回退 `size`（不再按 `off`）；
+- 原生 SMB/FTP 后端已明确不做：NAS 不开 SSH 时用 `backend: webdav`，SMB/NFS
+  用操作系统挂载 + `backend: local`；不要在文档中把它们写成待实现功能；
 - `state.database`、`state.manifest` 是缓存，不是真相来源；`state.outbox_dir` 不能随意删；
 - `nasphotosync` 无子命令时等价于 `sync`，不是 `watch`；
 - 默认 `watch` 是单次模式；udev 模式需要卡已挂载；常驻用 `watch --loop`

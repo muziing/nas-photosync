@@ -274,6 +274,26 @@ class TestMigrateV2:
         assert path.read_text(encoding="utf-8") == original
         assert not (tmp_path / "config.yaml.bak").exists()
 
+    def test_v2_with_deprecated_fields_is_cleaned(self, tmp_path, capsys):
+        """v2 配置含废弃字段时也能迁移清理并保留备份"""
+        path = tmp_path / "config.yaml"
+        path.write_text(
+            "config_version: 2\n"
+            "source:\n  policy: balanced\n"
+            "audit:\n  hash_mode: auto\n"
+            "destination:\n  smb:\n    server: nas\n  ftp:\n    host: nas\n",
+            encoding="utf-8",
+        )
+
+        assert cmd_config_migrate(_args(path, dry_run=False)) == 0
+        assert (tmp_path / "config.yaml.bak").exists()
+        loaded = yaml.safe_load(path.read_text(encoding="utf-8"))
+        assert "policy" not in loaded["source"]
+        assert "hash_mode" not in loaded["audit"]
+        assert "smb" not in loaded["destination"]
+        assert "ftp" not in loaded["destination"]
+        assert "migrated" in capsys.readouterr().out.lower()
+
     def test_parser_accepts_write_flag(self):
         """文档中的 --write 参数应被接受"""
         from nas_photosync.cli.parser import build_parser

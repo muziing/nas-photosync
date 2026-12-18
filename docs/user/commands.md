@@ -459,7 +459,9 @@ nasphotosync config migrate --write
 ```
 
 `config init` 生成 v2 模板；已有文件默认不覆盖，使用 `--force`。`config
-migrate` 会把旧版配置写回 v2，并保留 `config.yaml.bak`。
+migrate` 会把旧版配置写回 v2，并清理已废弃的 `source.policy`、
+`audit.hash_mode`、`destination.smb` / `destination.ftp` 占位，同时保留
+`config.yaml.bak`。
 
 ---
 

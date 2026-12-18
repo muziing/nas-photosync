@@ -193,7 +193,7 @@ source:
   （URL、密码文件、CA/TLS 组合），非法或缺失时记录错误并返回退出码 2；
 - `destination.backend == "sftp"` 时检查 `ssh`、`sftp`、`ssh-keygen` 是否存在；
   缺失任一命令记录安装提示并返回退出码 2；
-- 其他未实现后端（`smb` / `ftp`）记录未实现错误并返回 2；
+- 不支持的 `smb` / `ftp` 后端记录错误并提示改用 `webdav` 或 `local`，返回 2；
 - 检查配置的 SSH 私钥和 `known_hosts`（仅 SFTP 后端）；缺失只告警，真正同步时
   由 `run()` 返回失败；
 - 预检不访问网络，不要求 NAS 在线。

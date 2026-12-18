@@ -125,6 +125,7 @@ NAS PhotoSync 用「内容哈希 + NAS 只追加账本」回答这些问题。
 | 专业视频格式（MXF/CRM/ProRes RAW 等） | 只支持常见消费级格式 |
 | Windows 自动卸载 | 手动弹出即可 |
 | Immich/PhotoPrism 直接上传 | 只上传到 NAS 目录；相册应用自己扫描（见集成文档） |
+| 原生 SMB/FTP 后端 | NAS 不支持或不想开启 SSH 时使用 WebDAV；SMB/NFS 使用操作系统挂载 + `backend: local`。开发原生 SMB/FTP 成本高、收益低 |
 
 ### 7.2 暂缓/待定
 
@@ -142,7 +143,8 @@ NAS PhotoSync 用「内容哈希 + NAS 只追加账本」回答这些问题。
 | 边界 | 决策 | 状态 |
 |---|---|---|
 | 源设备 | 相机卡（DCIM/DCF），拒绝普通 U 盘 | 已确认 |
-| 目的地 | 单个 NAS 根目录；SSH、原生 WebDAV 或本地挂载 | 已确认 |
+| 目的地 | 单个 NAS 根目录；SSH/SFTP、原生 WebDAV 或本地挂载 | 已确认 |
+| 目标协议 | 原生支持 SFTP、WebDAV；原生 SMB/FTP 不做 | 已确认 |
 | 状态真相 | NAS 账本；本地缓存可重建 | 已确认 |
 | 卡写操作 | 只读，不删/不改/不格式化 | 已确认 |
 | UI | CLI + systemd/udev + 通知 | 已确认 |

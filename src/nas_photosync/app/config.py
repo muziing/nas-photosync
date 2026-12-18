@@ -58,7 +58,7 @@ HOOK_EVENTS = frozenset({"success", "no_photos", "partial", "failure", "dry_run"
 HOOK_COMMAND_DEFAULT_TIMEOUT_SEC = 10.0
 
 # 上传后校验模式
-UPLOAD_VERIFY_MODES = frozenset({"off", "size", "hash", "sample", "auto"})
+UPLOAD_VERIFY_MODES = frozenset({"off", "size", "hash", "sample"})
 
 # 远端 fsync 策略
 REMOTE_FSYNC_MODES = frozenset({"auto", "off"})
@@ -69,8 +69,11 @@ UPLOAD_TIMEOUT_MODES = frozenset({"auto", "fixed"})
 # 照片目录布局
 PHOTO_LAYOUTS = frozenset({"flat", "monthly"})
 
-# 目标后端
-DESTINATION_BACKENDS = frozenset({"sftp", "local", "webdav", "smb", "ftp"})
+# 支持的目标后端
+DESTINATION_BACKENDS = frozenset({"sftp", "local", "webdav"})
+
+# 已明确不提供原生实现的后端名称；保留专门识别以给出清晰错误
+UNSUPPORTED_DESTINATION_BACKENDS = frozenset({"smb", "ftp"})
 
 # WebDAV 认证方式
 WEBDAV_AUTH_MODES = frozenset({"auto", "basic", "digest"})
@@ -162,6 +165,53 @@ def _legacy_get(config: Any, key: str) -> Any:
 
 class ConfigVersionError(ValueError):
     """配置文件版本不受支持或无法迁移"""
+
+
+def deprecated_config_keys(loaded: dict[str, Any]) -> list[str]:
+    """
+    找出配置中已废弃或不再支持的键路径
+
+    Args:
+        loaded: 从 YAML 读取的原始配置字典
+
+    Returns:
+        已废弃键的点号路径列表；用于加载告警与迁移清理
+    """
+    keys: list[str] = []
+    source = loaded.get("source")
+    if isinstance(source, dict) and "policy" in source:
+        keys.append("source.policy")
+    audit = loaded.get("audit")
+    if isinstance(audit, dict) and "hash_mode" in audit:
+        keys.append("audit.hash_mode")
+    destination = loaded.get("destination")
+    if isinstance(destination, dict):
+        for backend in ("smb", "ftp"):
+            if backend in destination:
+                keys.append(f"destination.{backend}")
+    return keys
+
+
+def _strip_deprecated_config_keys(loaded: dict[str, Any]) -> None:
+    """
+    从原始配置字典中移除已废弃键
+
+    这些字段不改变程序行为；移除后再与默认配置合并，可避免废弃内容继续
+    被写出到新配置。非字典分组保持原样，交给后续合并逻辑处理。
+
+    Args:
+        loaded: 从 YAML 读取的原始配置字典
+    """
+    source = loaded.get("source")
+    if isinstance(source, dict):
+        source.pop("policy", None)
+    audit = loaded.get("audit")
+    if isinstance(audit, dict):
+        audit.pop("hash_mode", None)
+    destination = loaded.get("destination")
+    if isinstance(destination, dict):
+        destination.pop("smb", None)
+        destination.pop("ftp", None)
 
 
 def _migrate_legacy_config(loaded: dict[str, Any]) -> dict[str, Any]:
@@ -423,6 +473,14 @@ class Config:
         if not isinstance(loaded, dict):
             loaded = {}
 
+        for key in deprecated_config_keys(loaded):
+            logger.warning(
+                "Configuration key %s is deprecated and ignored; "
+                "remove it from the config file",
+                key,
+            )
+        _strip_deprecated_config_keys(loaded)
+
         if "config_version" not in loaded and LEGACY_CONFIG_KEYS.intersection(loaded):
             logger.warning(
                 "Legacy configuration detected; migrating in memory. Run "
@@ -545,9 +603,18 @@ class Config:
 
     @property
     def destination_backend(self) -> str:
-        """目标后端名称"""
+        """目标后端名称
+
+        ``smb`` / ``ftp`` 已明确不提供原生实现；保留原值返回，由运行时装配、
+        doctor 与 watch 预检给出清晰的“不支持”错误，避免静默回退到 SFTP。
+        """
+        raw = self.destination.get("backend", "sftp")
+        if isinstance(raw, str):
+            normalized = raw.strip().lower()
+            if normalized in UNSUPPORTED_DESTINATION_BACKENDS:
+                return normalized
         return _parse_choice(
-            self.destination.get("backend", "sftp"),
+            raw,
             "destination.backend",
             DESTINATION_BACKENDS,
             "sftp",
@@ -995,9 +1062,19 @@ class Config:
 
     @property
     def upload_verify_mode(self) -> str:
-        """上传后校验模式"""
+        """上传后校验模式
+
+        历史配置中的 ``auto`` 已废弃，不再按 ``off`` 静默处理；这里显式告警
+        并回退到默认的 ``size`` 校验。
+        """
+        raw = self.upload_verify.get("mode", "size")
+        if isinstance(raw, str) and raw.strip().lower() == "auto":
+            logger.warning(
+                "transfer.verify.mode 'auto' is deprecated; falling back to 'size'"
+            )
+            return "size"
         return _parse_choice(
-            self.upload_verify.get("mode", "size"),
+            raw,
             "transfer.verify.mode",
             UPLOAD_VERIFY_MODES,
             "size",

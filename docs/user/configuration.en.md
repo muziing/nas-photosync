@@ -126,7 +126,7 @@ SMB/WebDAV/NFS shares already mounted by the operating system.
 
 | Key | Default | Description |
 |---|---|---|
-| `destination.backend` | `sftp` | `sftp`, `local`, or `webdav` (WebDAV requires the `nas-photosync[webdav]` extra); `smb` and `ftp` are not implemented |
+| `destination.backend` | `sftp` | `sftp`, `local`, or `webdav` (WebDAV requires the `nas-photosync[webdav]` extra); native `smb` and `ftp` are not supported |
 | `destination.photos_root` | `/volume1/Photos` | NAS photo root for remote backends |
 | `destination.ledger_root` | `/volume1/.nas-photosync/ledger` | NAS ledger root |
 
@@ -257,11 +257,14 @@ Capabilities and limitations:
   downloads use the client's built-in connect/read-idle timeouts and do not cap
   long transfers that keep making progress.
 
-### 4.4 Reserved backends
+### 4.4 Unsupported SMB/FTP backends
 
-The `destination.smb` and `destination.ftp` blocks are reserved; runtime rejects
-them as "not implemented". To use SMB/NFS, mount the share in the operating
-system and use `backend: local`.
+NAS PhotoSync does not provide native SMB/FTP backends and no longer keeps
+config placeholders; setting `destination.backend` to `smb` or `ftp` fails with
+a clear error. To use SMB/NFS, mount the share in the operating system and use
+`backend: local`. When the NAS does not offer or you do not want to enable SSH,
+prefer the native `backend: webdav`, which covers the no-SSH scenario for almost
+all NAS devices.
 
 ---
 
@@ -272,7 +275,6 @@ system and use `backend: local`.
 | `source.mount_point` | `""` | Explicit mount point; empty means discover |
 | `source.scan_roots` | `[]` | Extra roots such as `["/cards"]` |
 | `source.discovery` | `auto` | `auto`, `lsblk`, or `fs` |
-| `source.policy` | `balanced` | Reserved field; the command entry point chooses the actual strategy (see below) |
 | `source.eject` | `auto` | `auto`, `always`, or `never` |
 | `source.card_id` | `auto` | `auto` or `off` |
 
@@ -300,11 +302,13 @@ fast-skip entirely: every insertion re-hashes everything. In containers, mount
 container genuinely cannot read the UUID (see
 [`install-nas-docker.md`](install-nas-docker.md) section 2).
 
-> `source.policy` is currently a reserved field. The actual detection strategy
-> is chosen by the command entry point: udev uses `strict`, automatic `watch`
-> enumeration uses `balanced`, explicit `--mount-point` uses `manual`, and
-> `sync` uses `strict` without a device and `balanced` with an explicit device.
-> See [`supported-cards.md`](supported-cards.md).
+> The detection strategy is chosen by the command entry point: udev uses
+> `strict`, automatic `watch` enumeration uses `balanced`, explicit
+> `--mount-point` uses `manual`, and `sync` uses `strict` without a device and
+> `balanced` with an explicit device. The legacy `source.policy` key is
+> deprecated and ignored with a warning; run
+> `nasphotosync config migrate --write` to remove it. See
+> [`supported-cards.md`](supported-cards.md).
 
 > YAML 1.1 parses unquoted `off` / `no` as booleans. The parser treats `False`
 > as `off` and `True` as `on`, so `card_id: off` and `card_id: "off"` are
@@ -341,9 +345,10 @@ container genuinely cannot read the UUID (see
 | `transfer.remote_fsync` | `auto` | `auto` or `off` |
 | `transfer.require_atomic_rename` | `true` | Require atomic no-overwrite placement; refuse to run when unsupported |
 
-> The parser also accepts `transfer.verify.mode: auto`, but the current upload
-> engine treats `auto` as `off`; do not use it. Write `size`, `hash`, or
-> `sample` explicitly when verification is desired.
+> `transfer.verify.mode: auto` is deprecated and is no longer silently treated
+> as `off`; configuring `auto` logs a warning and falls back to the default
+> `size` verification. Write `off`, `size`, `hash`, or `sample` explicitly when
+> a different strength is desired.
 
 - `stage`: copy to the local SSD cache first, then upload;
 - `direct`: hash on the card and upload directly;
@@ -452,9 +457,12 @@ photos and are unaffected. Video-only directory layouts such as
 
 | Key | Default | Description |
 |---|---|---|
-| `audit.hash_mode` | `auto` | Reserved field; `audit --hash` currently follows target capabilities and changing this does not take effect |
 | `audit.nice` | `19` | nice value for remote hashing |
 | `audit.ionice_class` | `3` | ionice class for remote hashing |
+
+`audit --hash` always follows target capabilities and has no extra mode switch.
+The legacy `audit.hash_mode` key is deprecated and ignored with a warning; run
+`nasphotosync config migrate --write` to remove it.
 
 `nice` / `ionice` only apply to backends with a remote shell.
 
@@ -562,7 +570,6 @@ source:
   mount_point: ""
   scan_roots: []
   discovery: auto
-  policy: balanced
   eject: auto
   card_id: auto
   watch:
@@ -599,18 +606,6 @@ destination:
     auth: auto
     case_sensitive: true
     use_env_proxy: false
-  smb:
-    server: ""
-    share: ""
-    username: ""
-    password_file: ""
-    domain: ""
-  ftp:
-    host: ""
-    port: 21
-    username: ""
-    password_file: ""
-    tls: true
 
 photos:
   layout: flat
@@ -660,7 +655,6 @@ fast_skip:
   full_hash_interval_days: 0
 
 audit:
-  hash_mode: auto
   nice: 19
   ionice_class: 3
 

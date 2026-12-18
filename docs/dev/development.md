@@ -350,13 +350,13 @@ nasphotosync / python -m nas_photosync
   `source.scan_roots` 必须为列表；`source.card_id` 只接受 `auto` / `off`
   （YAML 未加引号的 `off` 解析为 `False` 时按 `off` 处理）。
 - `media.include_videos` 必须是 YAML 布尔值，否则回退 `true`；
-  `photos.layout` 只接受 `flat` / `monthly`；`destination.backend` 解析
-  `sftp` / `local` / `webdav` / 预留的 `smb` / `ftp`；WebDAV 通过可选 extra
-  `nas-photosync[webdav]` 延迟加载 `httpx`，`smb` / `ftp` 在
-  `build_backend()` 阶段明确报错。
+  `photos.layout` 只接受 `flat` / `monthly`；`destination.backend` 只支持
+  `sftp` / `local` / `webdav`；WebDAV 通过可选 extra
+  `nas-photosync[webdav]` 延迟加载 `httpx`；`smb` / `ftp` 已明确不做原生后端，
+  在 `build_backend()`、`doctor` 与 `watch` 预检阶段给出“不支持”错误。
 - `transfer.strategy`：`auto` / `stage` / `direct`；`transfer.verify.mode`：
-  `off` / `size` / `hash` / `sample`（解析器兼容 `auto`，但上传引擎按 `off`
-  处理）；`transfer.verify.sample_percent` 0–100；`transfer.timeout.*` 与
+  `off` / `size` / `hash` / `sample`（废弃的 `auto` 会告警并回退 `size`）；
+  `transfer.verify.sample_percent` 0–100；`transfer.timeout.*` 与
   `transfer.temp.max_age_hours` 在解析层回退默认值；`transfer.remote_fsync`
   只接受 `auto` / `off`；`transfer.require_atomic_rename` 由上传引擎在预检和
   上传入口消费，后端缺少 `atomic_no_overwrite` 时拒绝上传并返回
@@ -366,7 +366,10 @@ nasphotosync / python -m nas_photosync
 - `feedback.sound.*` / `feedback.notifications.*` 通过 `sound_settings()` /
   `notification_settings()` 校验并回退默认值；`hooks.commands` 由
   `hook_command_settings()` 逐条校验，非法条目整条禁用。
-- `source.policy` 与 `audit.hash_mode` 目前是预留字段，不改变命令入口或审计行为。
+- 历史配置中的 `source.policy`、`audit.hash_mode` 以及
+  `destination.smb` / `destination.ftp` 占位已废弃：加载时记录告警并在内存中
+  移除，不改变命令入口策略或审计行为；`config migrate --write` 可清理并保留
+  备份。
 
 ### 5.3 新增配置项
 

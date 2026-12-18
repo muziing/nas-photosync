@@ -290,7 +290,7 @@ class TestRuntimeBackend:
             build_backend(config)
 
     def test_unsupported_backend_mentions_webdav(self, tmp_path: Path) -> None:
-        """smb/ftp 仍未实现，错误提示列出可用后端"""
+        """smb/ftp 不支持，错误提示列出可用后端"""
         config = Config(config_path=str(tmp_path / "config.yaml"))
         config._config["destination"]["backend"] = "smb"
         with pytest.raises(ValueError, match="sftp.*local.*webdav"):

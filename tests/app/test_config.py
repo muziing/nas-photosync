@@ -2,12 +2,14 @@
 配置模块测试
 """
 
+import logging
 from pathlib import Path
 
 import pytest
 import yaml
 
 from nas_photosync.app.config import Config
+from nas_photosync.app.config_defaults import default_config
 
 
 class TestConfig:
@@ -307,6 +309,15 @@ class TestConfig:
         assert config.upload_verify_mode == "size"
         assert config.upload_verify_sample_percent == 10
         assert config.upload_remote_fsync == "auto"
+
+    def test_upload_verify_auto_deprecated_falls_back_size(self, tmp_path, caplog):
+        """verify.mode: auto 已废弃，告警并回退 size，而非静默按 off"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        config._config["transfer"]["verify"]["mode"] = " AUTO "
+
+        with caplog.at_level(logging.WARNING):
+            assert config.upload_verify_mode == "size"
+        assert "transfer.verify.mode 'auto' is deprecated" in caplog.text
 
     def test_upload_verify_off_yaml_boolean(self, tmp_path):
         """YAML 把未加引号的 off 解析为布尔值时仍按 off 处理"""
@@ -698,6 +709,59 @@ class TestConfigV2Compatibility:
         path.write_text("config_version: 2\nsource:\n  card_id: on\n", encoding="utf-8")
         config = Config(str(path))
         assert config.source_card_id == "auto"
+
+    def test_default_config_excludes_deprecated_fields(self, tmp_path):
+        """新生成默认配置不再包含废弃字段与 SMB/FTP 占位"""
+        defaults = default_config()
+        assert "policy" not in defaults["source"]
+        assert "hash_mode" not in defaults["audit"]
+        assert "smb" not in defaults["destination"]
+        assert "ftp" not in defaults["destination"]
+
+        path = tmp_path / "config.yaml"
+        Config(str(path))
+        loaded = yaml.safe_load(path.read_text(encoding="utf-8"))
+        assert "policy" not in loaded["source"]
+        assert "hash_mode" not in loaded["audit"]
+        assert "smb" not in loaded["destination"]
+        assert "ftp" not in loaded["destination"]
+
+    def test_deprecated_fields_warn_and_are_ignored(self, tmp_path, caplog):
+        """旧配置中的废弃字段记录告警并在内存中移除"""
+        path = tmp_path / "config.yaml"
+        path.write_text(
+            "config_version: 2\n"
+            "source:\n  policy: strict\n"
+            "audit:\n  hash_mode: full\n"
+            "destination:\n  smb:\n    server: nas\n  ftp:\n    host: nas\n",
+            encoding="utf-8",
+        )
+
+        with caplog.at_level(logging.WARNING):
+            config = Config(str(path))
+
+        for key in (
+            "source.policy",
+            "audit.hash_mode",
+            "destination.smb",
+            "destination.ftp",
+        ):
+            assert f"Configuration key {key} is deprecated and ignored" in caplog.text
+        assert "policy" not in config.source
+        assert "hash_mode" not in config.audit
+        assert "smb" not in config.destination
+        assert "ftp" not in config.destination
+
+    def test_deprecated_key_detection_ignores_non_mapping_groups(self, tmp_path):
+        """废弃键检测遇到非字典分组时不报错"""
+        path = tmp_path / "config.yaml"
+        path.write_text(
+            "config_version: 2\nsource: text\naudit: []\ndestination: false\n",
+            encoding="utf-8",
+        )
+        config = Config(str(path))
+        assert config.source == {}
+        assert config.destination_backend == "sftp"
 
     def test_source_discovery_values_and_invalid_scan_roots(self, tmp_path):
         """source.discovery 校验与 scan_roots 类型保护"""
