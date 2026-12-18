@@ -440,13 +440,13 @@ class TestNASUploader:
 
         def mock_run_side_effect(cmd, **kwargs):
             if "mv" in command_text(cmd):
-                assert (
-                    kwargs.get("timeout") == uploader_module.REMOTE_MOVE_TIMEOUT_SECONDS
-                )
+                assert kwargs.get("timeout") == 60.0
                 raise subprocess.TimeoutExpired(cmd, kwargs.get("timeout", 60))
             result = MagicMock()
-            # 最终文件存在，临时文件已被移走
-            result.returncode = 1 if ".temp" in command_text(cmd) else 0
+            # 探测脚本：最终文件存在（YES），临时文件已消失（NO）
+            result.returncode = 0
+            result.stdout = "NO" if ".temp" in command_text(cmd) else "YES"
+            result.stderr = ""
             return result
 
         with patch("subprocess.run", side_effect=mock_run_side_effect):

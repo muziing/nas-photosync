@@ -345,6 +345,9 @@ container genuinely cannot read the UUID (see
 | `transfer.timeout.base_sec` | `300` | Base budget or fixed timeout |
 | `transfer.timeout.min_speed_mib_s` | `2.0` | Assumed minimum throughput |
 | `transfer.timeout.max_sec` | `21600` | Per-file upper bound |
+| `transfer.rename.timeout_sec` | `60` | Timeout for one remote final-placement/rename attempt (seconds) |
+| `transfer.rename.retries` | `1` | Extra retries after a failed rename; `0` disables retries |
+| `transfer.rename.retry_backoff_sec` | `1.0` | Fixed wait before each rename retry (seconds) |
 | `transfer.temp.max_age_hours` | `72` | Stale `.temp` cleanup |
 | `transfer.remote_fsync` | `auto` | `auto` or `off` |
 | `transfer.require_atomic_rename` | `true` | Require atomic no-overwrite placement; refuse to run when unsupported |
@@ -366,7 +369,15 @@ container genuinely cannot read the UUID (see
   `target_unsupported` when the backend cannot place files atomically without
   overwriting, avoiding silent degradation of the safety semantics; set it to
   `false` to allow the degraded upload with a logged warning (the current
-  `local`, `sftp`, and `webdav` backends all support it).
+  `local`, `sftp`, and `webdav` backends all support it);
+- `transfer.rename.*` controls the timeout and retries for final photo
+  placement (SFTP `ln`/`mv -n`, WebDAV `MOVE Overwrite: F`). After a timeout,
+  disconnect, or 5xx, the backend probes the final and temp file states and
+  retries only when the temp file still exists and the final file is absent;
+  an existing final file is never overwritten and continues through conflict
+  reuse or the hash suffix. Probe failure or exhausted retries fail the photo
+  and clean up the temp file; the next sync can recover safely. Ledger segment
+  writes (overwrite replacement) are outside this retry policy.
 
 Verification modes:
 
@@ -636,6 +647,10 @@ transfer:
     base_sec: 300
     min_speed_mib_s: 2.0
     max_sec: 21600
+  rename:
+    timeout_sec: 60
+    retries: 1
+    retry_backoff_sec: 1.0
   temp:
     max_age_hours: 72
   remote_fsync: auto

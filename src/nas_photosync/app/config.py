@@ -1134,6 +1134,39 @@ class Config:
         return max(self.upload_timeout_base_sec, maximum)
 
     @property
+    def rename_policy(self) -> dict[str, Any]:
+        """获取远端重命名超时与重试配置"""
+        value = self.transfer.get("rename", {})
+        return value if isinstance(value, dict) else {}
+
+    @property
+    def rename_timeout_sec(self) -> float:
+        """单次远端改名尝试的超时秒数"""
+        return _parse_positive_float(
+            self.rename_policy.get("timeout_sec", 60),
+            "transfer.rename.timeout_sec",
+            default=60.0,
+        )
+
+    @property
+    def rename_retries(self) -> int:
+        """远端改名失败后的额外重试次数"""
+        return _parse_non_negative_int(
+            self.rename_policy.get("retries", 1),
+            "transfer.rename.retries",
+            default=1,
+        )
+
+    @property
+    def rename_retry_backoff_sec(self) -> float:
+        """远端改名每次重试前的固定等待秒数"""
+        return _parse_non_negative_seconds(
+            self.rename_policy.get("retry_backoff_sec", 1.0),
+            "transfer.rename.retry_backoff_sec",
+            default=1.0,
+        )
+
+    @property
     def upload_temp(self) -> dict[str, Any]:
         """获取远端临时文件清理配置"""
         value = self.transfer.get("temp", {})

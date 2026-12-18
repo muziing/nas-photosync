@@ -545,24 +545,144 @@ class SSHBackend:
         quoted = shlex.quote(remote_path)
         return f"[ -e {quoted} ] || [ -L {quoted} ]"
 
+    def _probe_exists(
+        self,
+        remote_path: str,
+        *,
+        timeout: float = REMOTE_EXISTS_TIMEOUT_SECONDS,
+    ) -> bool:
+        """
+        严格探测远端路径是否存在，无法判断时抛出异常
+
+        与 :meth:`file_exists` 不同，本方法不会把超时或连接错误当作
+        “不存在”，供改名失败后的结果判定使用。
+
+        Args:
+            remote_path: 远端 POSIX 路径
+            timeout: 探测命令超时秒数
+
+        Returns:
+            存在返回 ``True``，确认不存在返回 ``False``
+
+        Raises:
+            TargetUnavailableError: 探测超时、命令失败或输出异常
+        """
+        expression = self._exists_expression(remote_path)
+        script = f"if {expression}; then echo YES; else echo NO; fi"
+        try:
+            result = subprocess.run(
+                self._base_cmd() + [script],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=timeout,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise TargetUnavailableError(
+                f"Remote existence probe failed for {remote_path}: {exc}"
+            ) from exc
+        if result.returncode != 0:
+            stderr = (result.stderr or "").strip()
+            raise TargetUnavailableError(
+                f"Remote existence probe failed for {remote_path}: "
+                f"{stderr or f'return code {result.returncode}'}"
+            )
+        lines = [line.strip() for line in (result.stdout or "").splitlines() if line]
+        if lines and lines[-1] == "YES":
+            return True
+        if lines and lines[-1] == "NO":
+            return False
+        raise TargetUnavailableError(
+            f"Unexpected remote existence probe output for {remote_path}: "
+            f"{lines[-1] if lines else '<empty>'}"
+        )
+
+    def _classify_uncertain_place(
+        self,
+        temp_path: str,
+        final_path: str,
+        detail: str,
+    ) -> tuple[str, str | None]:
+        """
+        改名结果不确定时探测最终/临时文件并分类
+
+        Args:
+            temp_path: 远端临时文件路径
+            final_path: 远端最终文件路径
+            detail: 原始不确定错误描述
+
+        Returns:
+            ``("new", None)`` / ``("exists", None)`` / ``("retry", detail)`` /
+            ``("error", 错误信息)``
+        """
+        try:
+            final_exists = self._probe_exists(final_path)
+            temp_exists = self._probe_exists(temp_path)
+        except TargetUnavailableError as exc:
+            logger.warning(
+                "Failed to inspect remote rename state for %s after %s: %s",
+                final_path,
+                detail,
+                exc,
+            )
+            return "error", f"{detail}; 无法确认远端改名结果: {exc}"
+        if final_exists and not temp_exists:
+            logger.warning(
+                "Remote rename result was uncertain (%s) but the target exists; "
+                "treating as success: %s",
+                detail,
+                final_path,
+            )
+            return "new", None
+        if final_exists and temp_exists:
+            logger.warning(
+                "Remote rename result was uncertain (%s) and both target and temp "
+                "exist: %s",
+                detail,
+                final_path,
+            )
+            return "exists", None
+        if temp_exists:
+            logger.warning(
+                "Remote rename did not complete (%s); temp still exists and target "
+                "is absent: %s",
+                detail,
+                final_path,
+            )
+            return "retry", detail
+        return "error", detail
+
     def place_no_overwrite(
-        self, temp_path: str, final_path: str
+        self,
+        temp_path: str,
+        final_path: str,
+        *,
+        timeout: float | None = None,
     ) -> tuple[str, str | None]:
         """
         尝试把临时文件放到最终路径，目标存在时绝不覆盖
 
         优先使用硬链接原子创建目标名；目标已存在时 ``ln`` 会失败，不存在
-        竞态窗口。文件系统不支持硬链接时回退到 ``mv -n``。
+        竞态窗口。文件系统不支持硬链接时回退到 ``mv -n``。超时或传输级
+        失败后探测最终/临时文件状态，区分成功、已存在、可安全重试与失败。
 
         Args:
             temp_path: 临时文件路径
             final_path: 最终文件路径
+            timeout: 单次改名尝试超时秒数；``None`` 使用默认值 60 秒
 
         Returns:
             ``("new", None)`` 表示改名成功；
             ``("exists", None)`` 表示目标已存在；
+            ``("retry", 错误信息)`` 表示确认临时文件仍在且最终文件不存在；
             ``("error", 错误信息)`` 表示无法判断或执行失败
         """
+        effective_timeout = (
+            REMOTE_MOVE_TIMEOUT_SECONDS
+            if timeout is None
+            else max(0.001, float(timeout))
+        )
         quoted_temp = shlex.quote(temp_path)
         quoted_final = shlex.quote(final_path)
         exists = self._exists_expression(final_path)
@@ -586,29 +706,21 @@ class SSHBackend:
                 text=True,
                 encoding="utf-8",
                 errors="replace",
-                timeout=REMOTE_MOVE_TIMEOUT_SECONDS,
+                timeout=effective_timeout,
             )
         except subprocess.TimeoutExpired:
-            # 慢 NAS 上改名可能已经完成，只是命令没有返回；用最终文件和
-            # 临时文件的存在性判断结果，避免把成功误报为失败。
-            final_exists = self.file_exists(final_path)
-            temp_exists = self.file_exists(temp_path)
-            if final_exists and not temp_exists:
-                logger.warning(
-                    "Remote rename timed out but the target exists; treating as "
-                    "success: %s",
-                    final_path,
-                )
-                return "new", None
-            if final_exists and temp_exists:
-                return "exists", None
-            return "error", f"远端改名超时（{REMOTE_MOVE_TIMEOUT_SECONDS} 秒）"
+            return self._classify_uncertain_place(
+                temp_path,
+                final_path,
+                f"远端改名超时（{effective_timeout:g} 秒）",
+            )
         except Exception as exc:
             return "error", str(exc)
 
         if result.returncode != 0:
             stderr = (result.stderr or "").strip()
-            return "error", stderr or f"远端改名失败（返回码 {result.returncode}）"
+            detail = stderr or f"远端改名失败（返回码 {result.returncode}）"
+            return self._classify_uncertain_place(temp_path, final_path, detail)
 
         output = (result.stdout or "").strip().splitlines()
         status = output[-1].strip() if output else ""

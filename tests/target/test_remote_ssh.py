@@ -295,6 +295,164 @@ def test_hash_files_applies_audit_filters(tmp_path: Path):
     assert "-newermt @100" in command
 
 
+class TestSSHPlaceNoOverwrite:
+    """SFTP 不覆盖放置的超时、探测与重试状态测试"""
+
+    def test_uses_configured_timeout(self, tmp_path: Path) -> None:
+        """改名命令使用调用方传入的超时"""
+        backend = SSHBackend(make_config(tmp_path))
+        with patch(
+            "nas_photosync.target.sftp.subprocess.run",
+            return_value=completed("NEW"),
+        ) as run:
+            status, error = backend.place_no_overwrite(
+                "/photos/.temp/a.JPG",
+                "/photos/a.JPG",
+                timeout=12.5,
+            )
+        assert (status, error) == ("new", None)
+        assert run.call_args.kwargs["timeout"] == 12.5
+
+    @pytest.mark.parametrize(
+        ("final_exists", "temp_exists", "expected"),
+        [
+            (True, False, "new"),
+            (True, True, "exists"),
+            (False, True, "retry"),
+            (False, False, "error"),
+        ],
+    )
+    def test_timeout_probe_quadrants(
+        self,
+        tmp_path: Path,
+        final_exists: bool,
+        temp_exists: bool,
+        expected: str,
+    ) -> None:
+        """超时后按最终/临时文件存在性分类结果"""
+        backend = SSHBackend(make_config(tmp_path))
+
+        def fake_run(cmd, **kwargs):
+            """模拟改名超时与后续探测输出"""
+            text = " ".join(str(part) for part in cmd)
+            if "ln --" in text:
+                raise subprocess.TimeoutExpired(cmd, kwargs.get("timeout", 60))
+            exists = temp_exists if ".temp" in text else final_exists
+            return completed("YES" if exists else "NO")
+
+        with patch(
+            "nas_photosync.target.sftp.subprocess.run",
+            side_effect=fake_run,
+        ):
+            status, error = backend.place_no_overwrite(
+                "/photos/.temp/a.JPG",
+                "/photos/a.JPG",
+                timeout=3,
+            )
+
+        assert status == expected
+        if expected == "error":
+            assert error is not None and "超时" in error
+        elif expected == "retry":
+            assert error is not None and "超时" in error
+        else:
+            assert error is None
+
+    def test_transport_nonzero_probe_retry(self, tmp_path: Path) -> None:
+        """SSH 传输级非零退出经探测确认临时仍在时返回 retry"""
+        backend = SSHBackend(make_config(tmp_path))
+
+        def fake_run(cmd, **kwargs):
+            """改名命令返回 255，探测显示最终不存在、临时存在"""
+            text = " ".join(str(part) for part in cmd)
+            if "ln --" in text:
+                return completed(returncode=255, stderr="connection lost\n")
+            return completed("YES" if ".temp" in text else "NO")
+
+        with patch(
+            "nas_photosync.target.sftp.subprocess.run",
+            side_effect=fake_run,
+        ):
+            status, error = backend.place_no_overwrite(
+                "/photos/.temp/a.JPG",
+                "/photos/a.JPG",
+            )
+        assert status == "retry"
+        assert error == "connection lost"
+
+    def test_probe_failure_returns_error(self, tmp_path: Path) -> None:
+        """改名超时后探测失败返回错误且不重试"""
+        backend = SSHBackend(make_config(tmp_path))
+
+        def fake_run(cmd, **kwargs):
+            """改名超时，后续探测返回失败"""
+            text = " ".join(str(part) for part in cmd)
+            if "ln --" in text:
+                raise subprocess.TimeoutExpired(cmd, kwargs.get("timeout", 60))
+            return completed(returncode=1, stderr="probe failed\n")
+
+        with patch(
+            "nas_photosync.target.sftp.subprocess.run",
+            side_effect=fake_run,
+        ):
+            status, error = backend.place_no_overwrite(
+                "/photos/.temp/a.JPG",
+                "/photos/a.JPG",
+            )
+        assert status == "error"
+        assert error is not None
+        assert "无法确认" in error
+        assert "probe failed" in error
+
+    def test_explicit_script_error_does_not_probe(self, tmp_path: Path) -> None:
+        """脚本明确返回 ERROR 时不探测也不返回 retry"""
+        backend = SSHBackend(make_config(tmp_path))
+        with patch(
+            "nas_photosync.target.sftp.subprocess.run",
+            return_value=completed("ERROR"),
+        ) as run:
+            status, error = backend.place_no_overwrite(
+                "/photos/.temp/a.JPG",
+                "/photos/a.JPG",
+            )
+        assert status == "error"
+        assert error is not None and "无法判断" in error
+        assert run.call_count == 1
+
+    def test_file_exists_success_and_missing(self, tmp_path: Path) -> None:
+        """file_exists 按命令返回码判断存在性"""
+        backend = SSHBackend(make_config(tmp_path))
+        with patch(
+            "nas_photosync.target.sftp.subprocess.run",
+            return_value=completed(returncode=0),
+        ):
+            assert backend.file_exists("/photos/a.JPG") is True
+        with patch(
+            "nas_photosync.target.sftp.subprocess.run",
+            return_value=completed(returncode=1),
+        ):
+            assert backend.file_exists("/photos/missing.JPG") is False
+
+    def test_probe_exists_errors(self, tmp_path: Path) -> None:
+        """严格探测的超时、OSError、非零、空输出与异常输出均抛错"""
+        backend = SSHBackend(make_config(tmp_path))
+        cases = [
+            subprocess.TimeoutExpired("ssh", 10),
+            OSError("ssh missing"),
+            completed(returncode=1, stderr="denied\n"),
+            completed(""),
+            completed("MAYBE"),
+        ]
+        for case in cases:
+            with patch(
+                "nas_photosync.target.sftp.subprocess.run",
+                side_effect=case if isinstance(case, BaseException) else None,
+                return_value=case if not isinstance(case, BaseException) else None,
+            ):
+                with pytest.raises(TargetUnavailableError, match="probe|Unexpected"):
+                    backend._probe_exists("/photos/a.JPG")
+
+
 class TestSSHDownloadFile:
     """SFTP 下载原语测试"""
 

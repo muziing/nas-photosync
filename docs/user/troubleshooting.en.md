@@ -266,6 +266,18 @@ If the log reports `upload timed out after N seconds`:
 - temporary files are removed best-effort after a timeout; just run the sync
   again and do not stitch `.temp` files together manually.
 
+If the log reports `Remote rename not completed`:
+
+- final placement/rename uses `transfer.rename.timeout_sec`, `retries`, and
+  `retry_backoff_sec`; after a timeout or disconnect it probes the final and
+  temp file states and retries only when the temp file still exists and the
+  final file is absent, never overwriting an existing final file;
+- on a slow NAS, consider raising `timeout_sec` or `retries`; exhausted retries
+  clean up the temp file and fail that photo, and the next sync recovers via
+  conflict reuse or the hash suffix without data loss;
+- if the log says the remote rename state cannot be confirmed, check network
+  and NAS reachability first, then run the sync again.
+
 If you suspect temporary files from an earlier interruption remain in the NAS
 photo directory:
 

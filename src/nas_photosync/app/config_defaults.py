@@ -82,6 +82,11 @@ def default_config() -> dict[str, Any]:
                 "min_speed_mib_s": 2.0,
                 "max_sec": 21600,
             },
+            "rename": {
+                "timeout_sec": 60,
+                "retries": 1,
+                "retry_backoff_sec": 1.0,
+            },
             "temp": {
                 "max_age_hours": 72,
             },

@@ -36,6 +36,11 @@ def make_config(tmp_path: Path) -> Config:
         "max_sec": 7200,
     }
     config._config["transfer"]["temp"] = {"max_age_hours": 24}
+    config._config["transfer"]["rename"] = {
+        "timeout_sec": 45,
+        "retries": 2,
+        "retry_backoff_sec": 0.5,
+    }
     return config
 
 
@@ -60,6 +65,9 @@ class TestBuildRuntime:
         assert runtime.uploader.timeouts.base_sec == 900
         assert runtime.uploader.timeouts.min_speed_mib_s == 1.5
         assert runtime.uploader.timeouts.max_sec == 7200
+        assert runtime.uploader.rename_policy.timeout_sec == 45.0
+        assert runtime.uploader.rename_policy.retries == 2
+        assert runtime.uploader.rename_policy.retry_backoff_sec == 0.5
         assert runtime.uploader.require_atomic_rename is True
         assert runtime.host_id
         assert runtime.uploader.temp_name("a.JPG").startswith(runtime.host_id + "-")

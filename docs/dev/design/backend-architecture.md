@@ -140,10 +140,17 @@ UploadEngine
 - `HEAD Content-Length`（回退 `PROPFIND`）做 size 校验，`GET` 流式下载回算
   SHA-256 做 hash 校验与冲突复用；
 - 放置前先 `PROPFIND` 检查最终路径，再用绝对 `Destination` + `Overwrite: F`
-  发 `MOVE`；`412` 视为已存在，超时/断连按失败处理；
+  发 `MOVE`；`412` 视为已存在，超时/断连/5xx 后短超时探测最终与临时文件
+  状态，确认可安全重试时返回 `retry`，由上传引擎按 `transfer.rename.*`
+  策略重试；任何情况下都不覆盖最终文件；
 - 临时文件删除失败不影响主结果，过期清理只删除有可解析 mtime 的旧文件；
 - 无远端 shell / fsync / 服务端哈希；上传校验、`audit --hash` 与账本导入/采纳
   均通过流式下载在客户端计算哈希，导入/采纳的临时文件占用最大单文件空间。
+
+`place_no_overwrite(temp_path, final_path, *, timeout=None)` 的单次尝试由各后端
+实现超时与结果分类，返回 `new` / `exists` / `retry` / `error`；重试循环由
+`UploadEngine` 按 `RenamePolicy`（`transfer.rename.*`）统一执行。账本段
+`write_text_atomic` 使用覆盖式替换语义，不纳入该重试策略。
 
 ---
 
