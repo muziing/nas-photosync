@@ -874,25 +874,25 @@ sdist 的 `src/nas_photosync/` 读取模板；开发、CI 与发布校验脚本�
 
 ```bash
 # 本地构建（网络受限时加 --network host 与代理 build-arg）
-docker build -t nas-photosync:0.6.0-local .
+docker build -t nas-photosync:0.7.0-local .
 
 # 可选：构建带 WebDAV extra 的本地镜像（不发布官方 -webdav tag）
 docker build --build-arg WITH_WEBDAV=1 \
-  -t nas-photosync:0.6.0-local-webdav .
+  -t nas-photosync:0.7.0-local-webdav .
 python3 devtools/check-docker-image.py --variant default \
-  nas-photosync:0.6.0-local
+  nas-photosync:0.7.0-local
 python3 devtools/check-docker-image.py --variant webdav \
-  nas-photosync:0.6.0-local-webdav
+  nas-photosync:0.7.0-local-webdav
 
 # 离线导出 / 目标机导入
-scripts/export-image.sh -t nas-photosync:0.6.0-local
-gunzip -c nas-photosync-0.6.0-local.tar.gz | docker load
+scripts/export-image.sh -t nas-photosync:0.7.0-local
+gunzip -c nas-photosync-0.7.0-local.tar.gz | docker load
 
 # 容器内诊断（示例路径）
 docker run --rm --user 1000:1001 --group-add 1000 \
   -v ./config:/config:ro -v ./state:/state -v ./cache:/cache \
   -v ./photos:/photos -v ./ledger:/ledger \
-  nas-photosync:0.6.0-local --config /config/config.yaml doctor --offline --json
+  nas-photosync:0.7.0-local --config /config/config.yaml doctor --offline --json
 ```
 
 约定：

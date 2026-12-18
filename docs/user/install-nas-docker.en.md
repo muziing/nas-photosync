@@ -165,9 +165,9 @@ is published; build it yourself:
 
 ```bash
 docker build --build-arg WITH_WEBDAV=1 \
-  -t nas-photosync:0.6.0-local-webdav .
+  -t nas-photosync:0.7.0-local-webdav .
 
-NAS_PHOTOSYNC_IMAGE=nas-photosync:0.6.0-local-webdav \
+NAS_PHOTOSYNC_IMAGE=nas-photosync:0.7.0-local-webdav \
   docker compose -f docker/compose.yaml up -d
 ```
 
@@ -199,23 +199,23 @@ Configuration and mount notes:
   metadata; expect extra download traffic and ensure `/tmp` (or the system
   temporary directory) can hold the largest single file;
 - for offline distribution, run
-  `scripts/export-image.sh -t nas-photosync:0.6.0-local-webdav`; the default
-  output is `nas-photosync-0.6.0-local-webdav.tar.gz`.
+  `scripts/export-image.sh -t nas-photosync:0.7.0-local-webdav`; the default
+  output is `nas-photosync-0.7.0-local-webdav.tar.gz`.
 
 ### 4.4 Offline import (NAS has no network)
 
 Export a compressed tarball on any machine that already has the image:
 
 ```bash
-scripts/export-image.sh -t nas-photosync:0.6.0
-# writes nas-photosync-0.6.0.tar.gz (about 190 MB)
+scripts/export-image.sh -t nas-photosync:0.7.0
+# writes nas-photosync-0.7.0.tar.gz (about 190 MB)
 ```
 
 Copy it to the NAS, load it, and start the container:
 
 ```bash
-gunzip -c /tmp/nas-photosync-0.6.0.tar.gz | docker load
-NAS_PHOTOSYNC_IMAGE=nas-photosync:0.6.0 \
+gunzip -c /tmp/nas-photosync-0.7.0.tar.gz | docker load
+NAS_PHOTOSYNC_IMAGE=nas-photosync:0.7.0 \
   docker compose -f docker/compose.yaml up -d
 ```
 
