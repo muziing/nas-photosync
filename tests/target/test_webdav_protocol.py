@@ -1255,6 +1255,151 @@ class TestUploadAndPlace:
             )
             assert status == "error" and error is not None
 
+    def test_place_timeout_after_success_is_new(
+        self,
+        tmp_path: Path,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """MOVE 实际成功但响应超时，探测后按 new 处理并传递超时"""
+        state = FakeWebDAVState()
+        state.add_file("/Photos/.temp/a.bin", b"new")
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+            original = backend._client.request
+            move_timeouts: list[object] = []
+
+            def fake_request(method, remote_path, **kwargs):
+                """真实执行 MOVE 后模拟响应超时"""
+                if method == "MOVE":
+                    move_timeouts.append(kwargs.get("timeout"))
+                    original(method, remote_path, **kwargs)
+                    raise TargetUnavailableError("MOVE timed out")
+                return original(method, remote_path, **kwargs)
+
+            with patch.object(backend._client, "request", side_effect=fake_request):
+                status, error = backend.place_no_overwrite(
+                    "/Photos/.temp/a.bin",
+                    "/Photos/a.bin",
+                    timeout=12.5,
+                )
+            assert (status, error) == ("new", None)
+            assert state.files["/Photos/a.bin"] == b"new"
+            assert "/Photos/.temp/a.bin" not in state.files
+            assert move_timeouts == [12.5]
+
+    def test_place_uncertain_probe_quadrants(
+        self,
+        tmp_path: Path,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """MOVE 不确定后按最终/临时状态分类 retry、exists 与 error"""
+        state = FakeWebDAVState()
+        state.add_file("/Photos/.temp/retry.bin", b"new")
+        state.add_file("/Photos/.temp/exists.bin", b"new")
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+            original = backend._client.request
+
+            def fake_request(method, remote_path, **kwargs):
+                """MOVE 前失败；exists 场景模拟并发目标出现"""
+                if method == "MOVE":
+                    if remote_path.endswith("/exists.bin"):
+                        state.add_file("/Photos/exists.bin", b"concurrent")
+                    raise TargetUnavailableError("MOVE timed out")
+                return original(method, remote_path, **kwargs)
+
+            with patch.object(backend._client, "request", side_effect=fake_request):
+                status, error = backend.place_no_overwrite(
+                    "/Photos/.temp/retry.bin", "/Photos/retry.bin"
+                )
+                assert status == "retry"
+                assert error == "MOVE timed out"
+                assert "/Photos/.temp/retry.bin" in state.files
+                assert "/Photos/retry.bin" not in state.files
+
+                status, error = backend.place_no_overwrite(
+                    "/Photos/.temp/exists.bin", "/Photos/exists.bin"
+                )
+                assert (status, error) == ("exists", None)
+                assert state.files["/Photos/exists.bin"] == b"concurrent"
+                assert "/Photos/.temp/exists.bin" in state.files
+
+                status, error = backend.place_no_overwrite(
+                    "/Photos/.temp/missing.bin", "/Photos/missing.bin"
+                )
+                assert status == "error"
+                assert error == "MOVE timed out"
+
+    def test_place_5xx_probe_retry_and_probe_failure(
+        self,
+        tmp_path: Path,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """503 经探测返回 retry；探测失败返回 error 且不猜测成功"""
+        state = FakeWebDAVState()
+        state.add_file("/Photos/.temp/a.bin", b"new")
+        state.method_status_overrides["MOVE"] = 503
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+            status, error = backend.place_no_overwrite(
+                "/Photos/.temp/a.bin", "/Photos/a.bin"
+            )
+            assert status == "retry"
+            assert error is not None and "503" in error
+
+            del state.method_status_overrides["MOVE"]
+            original_request = backend._client.request
+
+            def fail_move(method, remote_path, **kwargs):
+                """模拟 MOVE 超时"""
+                if method == "MOVE":
+                    raise TargetUnavailableError("MOVE timed out")
+                return original_request(method, remote_path, **kwargs)
+
+            with (
+                patch.object(backend._client, "request", side_effect=fail_move),
+                patch.object(
+                    backend,
+                    "_exists_with_timeout",
+                    side_effect=[
+                        False,
+                        TargetUnavailableError("probe failed"),
+                    ],
+                ),
+            ):
+                status, error = backend.place_no_overwrite(
+                    "/Photos/.temp/a.bin", "/Photos/a.bin"
+                )
+            assert status == "error"
+            assert error is not None
+            assert "MOVE timed out" in error
+            assert "无法确认" in error
+
+    def test_place_move_auth_error_does_not_probe(
+        self,
+        tmp_path: Path,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """MOVE 明确认证错误时直接返回 error，不探测不重试"""
+        state = FakeWebDAVState()
+        state.add_file("/Photos/.temp/a.bin", b"new")
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+            original = backend._client.request
+
+            def fail_auth(method, remote_path, **kwargs):
+                """MOVE 时抛出认证错误"""
+                if method == "MOVE":
+                    raise TargetAuthError("auth expired")
+                return original(method, remote_path, **kwargs)
+
+            with patch.object(backend._client, "request", side_effect=fail_auth):
+                status, error = backend.place_no_overwrite(
+                    "/Photos/.temp/a.bin", "/Photos/a.bin"
+                )
+            assert status == "error"
+            assert error == "auth expired"
+
     def test_upload_engine_integration(
         self,
         tmp_path: Path,

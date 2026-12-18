@@ -43,7 +43,11 @@ from nas_photosync.target import (
 from nas_photosync.target import (
     TargetUnsupportedError as TargetUnsupportedError,
 )
-from nas_photosync.target.uploader import UploadEngine, UploadTimeouts
+from nas_photosync.target.uploader import (
+    RenamePolicy,
+    UploadEngine,
+    UploadTimeouts,
+)
 from nas_photosync.target.webdav import (
     WebDAVExtraMissingError as WebDAVExtraMissingError,
 )
@@ -236,6 +240,11 @@ def build_uploader(
             base_sec=config.upload_timeout_base_sec,
             min_speed_mib_s=config.upload_min_speed_mib_s,
             max_sec=config.upload_timeout_max_sec,
+        ),
+        rename_policy=RenamePolicy(
+            timeout_sec=config.rename_timeout_sec,
+            retries=config.rename_retries,
+            retry_backoff_sec=config.rename_retry_backoff_sec,
         ),
         temp_max_age_hours=config.upload_temp_max_age_hours,
         host_id=host_id,

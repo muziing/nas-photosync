@@ -60,6 +60,9 @@ _DEFAULT_READ_TIMEOUT = 60.0
 _DEFAULT_WRITE_TIMEOUT = 60.0
 _DEFAULT_POOL_TIMEOUT = 10.0
 
+# 改名结果不确定时探测最终/临时文件状态的短超时
+_EXISTS_PROBE_TIMEOUT = 10.0
+
 # WebDAV XML 命名空间与常用请求体
 _DAV_NS = "DAV:"
 _XML_PROPFIND_BODY = (
@@ -937,6 +940,8 @@ class WebDAVBackend:
         remote_path: str,
         depth: str,
         body: bytes = _XML_PROPFIND_BODY,
+        *,
+        timeout: float | None = None,
     ) -> Any:
         """
         发送 PROPFIND 请求
@@ -945,6 +950,7 @@ class WebDAVBackend:
             remote_path: 逻辑远程路径
             depth: ``0`` 或 ``1``
             body: XML 请求体
+            timeout: 请求超时秒数；``None`` 使用客户端默认超时
 
         Returns:
             httpx 响应对象
@@ -957,6 +963,7 @@ class WebDAVBackend:
                 "Content-Type": "application/xml; charset=utf-8",
             },
             content=body,
+            timeout=timeout,
         )
 
     def _remote_path_from_href(self, href: str, request_path: str) -> str:
@@ -1171,6 +1178,41 @@ class WebDAVBackend:
             return
         raise _map_http_status(response.status_code, "DELETE", normalized)
 
+    def _exists_with_timeout(
+        self,
+        remote_path: str,
+        *,
+        timeout: float | None,
+    ) -> bool:
+        """
+        按指定超时判断远端路径是否存在
+
+        Args:
+            remote_path: 逻辑远程路径
+            timeout: 请求超时秒数；``None`` 使用客户端默认超时
+
+        Returns:
+            存在返回 ``True``；仅 404 返回 ``False``
+
+        Raises:
+            TargetError: 认证、权限、网络错误或 PROPFIND 不支持
+        """
+        normalized = normalize_remote_path(remote_path)
+        response = self._propfind(normalized, "0", timeout=timeout)
+        status = response.status_code
+        if status in {200, 207}:
+            return True
+        if status == 404:
+            return False
+        if status in {405, 501}:
+            head = self._client.request("HEAD", normalized, timeout=timeout)
+            if 200 <= head.status_code < 300:
+                return True
+            if head.status_code == 404:
+                return False
+            raise _map_http_status(head.status_code, "HEAD", normalized)
+        raise _map_http_status(status, "PROPFIND", normalized)
+
     def exists(self, remote_path: str) -> bool:
         """
         判断远端路径是否存在
@@ -1184,21 +1226,7 @@ class WebDAVBackend:
         Raises:
             TargetError: 认证、权限、网络错误或 PROPFIND 不支持
         """
-        normalized = normalize_remote_path(remote_path)
-        response = self._propfind(normalized, "0")
-        status = response.status_code
-        if status in {200, 207}:
-            return True
-        if status == 404:
-            return False
-        if status in {405, 501}:
-            head = self._client.request("HEAD", normalized)
-            if 200 <= head.status_code < 300:
-                return True
-            if head.status_code == 404:
-                return False
-            raise _map_http_status(head.status_code, "HEAD", normalized)
-        raise _map_http_status(status, "PROPFIND", normalized)
+        return self._exists_with_timeout(remote_path, timeout=None)
 
     def file_exists(self, remote_path: str) -> bool:
         """判断目标文件是否存在（兼容上传引擎接口）"""
@@ -1476,18 +1504,89 @@ class WebDAVBackend:
                 return False, error
         return True, None
 
+    def _classify_uncertain_move(
+        self,
+        temp_path: str,
+        final_path: str,
+        detail: str,
+    ) -> tuple[str, str | None]:
+        """
+        MOVE 结果不确定时探测最终/临时文件并分类
+
+        Args:
+            temp_path: 标准化临时文件路径
+            final_path: 标准化最终文件路径
+            detail: 原始不确定错误描述
+
+        Returns:
+            ``("new", None)`` / ``("exists", None)`` / ``("retry", detail)`` /
+            ``("error", 错误信息)``
+        """
+        try:
+            final_exists = self._exists_with_timeout(
+                final_path,
+                timeout=_EXISTS_PROBE_TIMEOUT,
+            )
+            temp_exists = self._exists_with_timeout(
+                temp_path,
+                timeout=_EXISTS_PROBE_TIMEOUT,
+            )
+        except (TargetError, ValueError) as exc:
+            logger.warning(
+                "Failed to inspect WebDAV rename state for %s after %s: %s",
+                final_path,
+                detail,
+                exc,
+            )
+            return "error", f"{detail}; 无法确认远端改名结果: {exc}"
+        if final_exists and not temp_exists:
+            logger.warning(
+                "WebDAV MOVE result was uncertain (%s) but the target exists; "
+                "treating as success: %s",
+                detail,
+                final_path,
+            )
+            return "new", None
+        if final_exists and temp_exists:
+            logger.warning(
+                "WebDAV MOVE result was uncertain (%s) and both target and temp "
+                "exist: %s",
+                detail,
+                final_path,
+            )
+            return "exists", None
+        if temp_exists:
+            logger.warning(
+                "WebDAV MOVE did not complete (%s); temp still exists and target "
+                "is absent: %s",
+                detail,
+                final_path,
+            )
+            return "retry", detail
+        return "error", detail
+
     def place_no_overwrite(
-        self, temp_path: str, final_path: str
+        self,
+        temp_path: str,
+        final_path: str,
+        *,
+        timeout: float | None = None,
     ) -> tuple[str, str | None]:
         """
         预检查后使用 MOVE Overwrite: F 放置最终文件，目标存在时绝不覆盖
 
+        超时、断连或服务端 5xx/408/429 时通过短超时 PROPFIND 探测最终文件
+        与临时文件状态，区分成功、已存在、可安全重试与无法判断；明确错误
+        响应直接返回，不重试。
+
         Args:
             temp_path: 临时文件逻辑路径
             final_path: 最终文件逻辑路径
+            timeout: 单次 MOVE 尝试超时秒数；``None`` 使用客户端默认超时
 
         Returns:
-            ``("new", None)`` / ``("exists", None)`` / ``("error", 错误信息)``
+            ``("new", None)`` / ``("exists", None)`` / ``("retry", 错误信息)`` /
+            ``("error", 错误信息)``
         """
         try:
             normalized_temp = normalize_remote_path(temp_path)
@@ -1496,6 +1595,7 @@ class WebDAVBackend:
                 return "exists", None
         except (TargetError, ValueError) as exc:
             return "error", str(exc)
+        effective_timeout = None if timeout is None else max(0.001, float(timeout))
         try:
             destination = self._client.url_for(normalized_final)
             response = self._client.request(
@@ -1505,14 +1605,28 @@ class WebDAVBackend:
                     "Destination": destination,
                     "Overwrite": "F",
                 },
+                timeout=effective_timeout,
             )
-        except Exception as exc:  # noqa: BLE001 - 超时/断连结果不确定，按失败处理
+        except TargetUnavailableError as exc:
+            return self._classify_uncertain_move(
+                normalized_temp,
+                normalized_final,
+                str(exc),
+            )
+        except Exception as exc:  # noqa: BLE001 - 认证/权限等明确错误按失败处理
             return "error", str(exc)
         status = response.status_code
         if 200 <= status < 300:
             return "new", None
         if status == 412:
             return "exists", None
+        if status in {408, 429} or 500 <= status < 600:
+            detail = str(_map_http_status(status, "MOVE", normalized_final))
+            return self._classify_uncertain_move(
+                normalized_temp,
+                normalized_final,
+                detail,
+            )
         return "error", str(_map_http_status(status, "MOVE", normalized_final))
 
     @staticmethod

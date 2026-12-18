@@ -20,6 +20,7 @@ from nas_photosync.media.scanner import PhotoFile
 from nas_photosync.target import SSHConfig, TargetCapabilities
 from nas_photosync.target.uploader import (
     NASUploader,
+    RenamePolicy,
     UploadEngine,
     UploadItem,
     iter_conflict_candidates,
@@ -122,7 +123,7 @@ class TestTryPlace:
         assert error is not None
 
     def test_command_failure_returns_stderr(self, tmp_path):
-        """命令失败时返回 stderr"""
+        """传输级命令失败后探测失败，错误信息保留 stderr"""
         uploader = make_uploader(tmp_path)
         with patch(
             "subprocess.run",
@@ -130,7 +131,7 @@ class TestTryPlace:
         ):
             status, error = uploader._try_place_no_overwrite("/a.temp", "/a")
         assert status == "error"
-        assert error == "rename failed"
+        assert error is not None and "rename failed" in error
 
     def test_timeout_target_exists_temp_missing_is_new(self, tmp_path):
         """超时但目标存在、临时文件消失，按改名成功处理"""
@@ -139,7 +140,7 @@ class TestTryPlace:
             patch("subprocess.run", side_effect=subprocess.TimeoutExpired("ssh", 60)),
             patch.object(
                 uploader.backend,
-                "file_exists",
+                "_probe_exists",
                 side_effect=[True, False],
             ),
         ):
@@ -150,7 +151,7 @@ class TestTryPlace:
         uploader = make_uploader(tmp_path)
         with (
             patch("subprocess.run", side_effect=subprocess.TimeoutExpired("ssh", 60)),
-            patch.object(uploader.backend, "file_exists", side_effect=[True, True]),
+            patch.object(uploader.backend, "_probe_exists", side_effect=[True, True]),
         ):
             assert uploader._try_place_no_overwrite("/a.temp", "/a") == (
                 "exists",
@@ -162,7 +163,7 @@ class TestTryPlace:
         uploader = make_uploader(tmp_path)
         with (
             patch("subprocess.run", side_effect=subprocess.TimeoutExpired("ssh", 60)),
-            patch.object(uploader.backend, "file_exists", side_effect=[False, False]),
+            patch.object(uploader.backend, "_probe_exists", side_effect=[False, False]),
         ):
             status, error = uploader._try_place_no_overwrite("/a.temp", "/a")
         assert status == "error"
@@ -175,6 +176,142 @@ class TestTryPlace:
             status, error = uploader._try_place_no_overwrite("/a.temp", "/a")
         assert status == "error"
         assert error == "ssh crashed"
+
+
+class TestRenameRetry:
+    """远端最终放置重试策略测试"""
+
+    def test_retry_then_new_sleeps_and_passes_timeout(self, tmp_path):
+        """retry 后按策略等待并再次尝试，成功返回 new"""
+        uploader = make_uploader(
+            tmp_path,
+            rename_policy=RenamePolicy(
+                timeout_sec=7.5,
+                retries=1,
+                retry_backoff_sec=0.5,
+            ),
+        )
+        with (
+            patch.object(
+                uploader.backend,
+                "place_no_overwrite",
+                side_effect=[("retry", "timed out"), ("new", None)],
+            ) as place,
+            patch.object(uploader_module.time, "sleep") as sleep,
+        ):
+            status, error = uploader._try_place_no_overwrite("/a.temp", "/a")
+
+        assert (status, error) == ("new", None)
+        assert place.call_count == 2
+        assert place.call_args.kwargs == {"timeout": 7.5}
+        sleep.assert_called_once_with(0.5)
+
+    def test_retry_exhausted_returns_error(self, tmp_path):
+        """重试次数耗尽后返回包含尝试次数的错误"""
+        uploader = make_uploader(
+            tmp_path,
+            rename_policy=RenamePolicy(
+                timeout_sec=5.0,
+                retries=2,
+                retry_backoff_sec=0.0,
+            ),
+        )
+        with (
+            patch.object(
+                uploader.backend,
+                "place_no_overwrite",
+                return_value=("retry", "timeout detail"),
+            ) as place,
+            patch.object(uploader_module.time, "sleep") as sleep,
+        ):
+            status, error = uploader._try_place_no_overwrite("/a.temp", "/a")
+
+        assert status == "error"
+        assert error is not None
+        assert "已尝试 3 次" in error
+        assert "timeout detail" in error
+        assert place.call_count == 3
+        sleep.assert_not_called()
+
+    def test_non_retry_status_does_not_sleep(self, tmp_path):
+        """exists 与明确 error 立即返回，不等待不重试"""
+        uploader = make_uploader(
+            tmp_path,
+            rename_policy=RenamePolicy(timeout_sec=10.0, retries=3),
+        )
+        with (
+            patch.object(
+                uploader.backend,
+                "place_no_overwrite",
+                return_value=("exists", None),
+            ) as place,
+            patch.object(uploader_module.time, "sleep") as sleep,
+        ):
+            assert uploader._try_place_no_overwrite("/a.temp", "/a") == (
+                "exists",
+                None,
+            )
+        place.assert_called_once()
+        sleep.assert_not_called()
+
+        with patch.object(
+            uploader.backend,
+            "place_no_overwrite",
+            return_value=("error", "denied"),
+        ) as place:
+            assert uploader._try_place_no_overwrite("/a.temp", "/a") == (
+                "error",
+                "denied",
+            )
+        place.assert_called_once()
+
+    def test_retry_then_exists_reuses_conflict_content(self, tmp_path):
+        """retry 后探测为 exists 时仍走完整哈希冲突复用"""
+        uploader = make_uploader(
+            tmp_path,
+            rename_policy=RenamePolicy(
+                timeout_sec=10.0,
+                retries=1,
+                retry_backoff_sec=0.0,
+            ),
+        )
+        item = make_item(tmp_path)
+        with (
+            patch.object(uploader, "_verify_temp", return_value=(True, "size", None)),
+            patch.object(
+                uploader.backend,
+                "place_no_overwrite",
+                side_effect=[("retry", "timeout"), ("exists", None)],
+            ) as place,
+            patch.object(uploader, "_same_content", return_value=True),
+        ):
+            outcome = uploader._finalize_item(item, "/photos/.temp/a")
+
+        assert outcome.success is True
+        assert outcome.existing is True
+        assert outcome.verification == "hash"
+        assert place.call_count == 2
+
+    def test_max_attempts_never_below_one(self):
+        """负 retries 也至少尝试一次"""
+        assert RenamePolicy(retries=-5).max_attempts == 1
+        assert RenamePolicy(retries=0).max_attempts == 1
+        assert RenamePolicy(retries=2).max_attempts == 3
+
+    def test_retry_without_error_detail_uses_fallback(self, tmp_path):
+        """retry 未附带错误详情时使用兜底文案"""
+        uploader = make_uploader(
+            tmp_path,
+            rename_policy=RenamePolicy(retries=0),
+        )
+        with patch.object(
+            uploader.backend,
+            "place_no_overwrite",
+            return_value=("retry", None),
+        ):
+            status, error = uploader._try_place_no_overwrite("/a.temp", "/a")
+        assert status == "error"
+        assert error is not None and "未知错误" in error
 
 
 class TestFinalizeItem:

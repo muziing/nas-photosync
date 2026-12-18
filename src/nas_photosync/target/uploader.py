@@ -38,10 +38,6 @@ BATCH_TIMEOUT_FLOOR_SECONDS = 600
 BATCH_TIMEOUT_SLACK_RATIO = 1.2
 BATCH_TIMEOUT_OVERHEAD_SECONDS = 120
 
-# 远端 mv 是元数据操作，正常情况下很快；慢 NAS 或网络抖动时 10 秒过短，
-# 会导致文件已重命名成功但命令超时，从而误报上传失败。
-REMOTE_MOVE_TIMEOUT_SECONDS = 60
-
 # 超时后检查最终文件是否存在时使用的较短超时
 REMOTE_EXISTS_TIMEOUT_SECONDS = 10
 
@@ -225,6 +221,27 @@ def iter_conflict_candidates(
         yield f"{stem}__{hash_suffix}_{index}{extension}"
 
 
+@dataclass(frozen=True)
+class RenamePolicy:
+    """
+    远端文件最终放置的超时与重试策略
+
+    Attributes:
+        timeout_sec: 单次改名尝试的超时秒数
+        retries: 首次失败后的额外重试次数；``0`` 表示不重试
+        retry_backoff_sec: 每次重试前的固定等待秒数；``0`` 表示立即重试
+    """
+
+    timeout_sec: float = 60.0
+    retries: int = 1
+    retry_backoff_sec: float = 1.0
+
+    @property
+    def max_attempts(self) -> int:
+        """计算总尝试次数（至少 1 次）"""
+        return max(1, int(self.retries) + 1)
+
+
 class UploadEngine:
     """NAS 上传器"""
 
@@ -237,6 +254,7 @@ class UploadEngine:
         verify_sample_percent: int = 10,
         remote_fsync: str = "auto",
         timeouts: UploadTimeouts | None = None,
+        rename_policy: RenamePolicy | None = None,
         temp_max_age_hours: float = 72.0,
         host_id: str = "",
         run_id: str | None = None,
@@ -252,6 +270,7 @@ class UploadEngine:
             verify_sample_percent: ``sample`` 模式下执行哈希校验的百分比
             remote_fsync: 远端 fsync 策略：``auto`` 尽力而为，``off`` 跳过
             timeouts: 单文件/批次上传超时策略；``None`` 使用默认自动策略
+            rename_policy: 远端最终放置超时与重试策略；``None`` 使用默认值
             temp_max_age_hours: 远端 ``.temp`` 过期清理阈值（小时）；
                 ``0`` 表示关闭
             host_id: 账本主机标识；与 ``run_id`` 一起用于隔离多主机的远端
@@ -278,6 +297,7 @@ class UploadEngine:
             remote_fsync if remote_fsync in REMOTE_FSYNC_MODES else "auto"
         )
         self.timeouts = timeouts or UploadTimeouts()
+        self.rename_policy = rename_policy or RenamePolicy()
         self.temp_max_age_hours = max(0.0, float(temp_max_age_hours))
         # 远端临时文件名前缀；为空时保持旧行为（仅 basename），便于
         # 兼容测试和未配置 host_id 的调用方。生产装配始终传入 host_id。
@@ -401,8 +421,52 @@ class UploadEngine:
     def _try_place_no_overwrite(
         self, temp_path: str, final_path: str
     ) -> tuple[str, str | None]:
-        """把临时文件放到最终路径，目标存在时绝不覆盖"""
-        return self.backend.place_no_overwrite(temp_path, final_path)
+        """
+        把临时文件放到最终路径，目标存在时绝不覆盖，并按策略安全重试
+
+        只有后端在不确定错误后探测确认“临时文件仍在、最终文件不存在”时
+        才返回 ``retry``；每次尝试仍然使用不覆盖放置原语，最终文件存在时
+        返回 ``exists`` 交给冲突复用或哈希后缀处理。
+
+        Args:
+            temp_path: 远端临时文件路径
+            final_path: 远端最终文件路径
+
+        Returns:
+            ``("new", None)`` / ``("exists", None)`` / ``("error", 错误信息)``
+        """
+        policy = self.rename_policy
+        attempts = policy.max_attempts
+        timeout = max(0.001, float(policy.timeout_sec))
+        backoff = max(0.0, float(policy.retry_backoff_sec))
+        last_error: str | None = None
+        for attempt in range(1, attempts + 1):
+            status, error = self.backend.place_no_overwrite(
+                temp_path,
+                final_path,
+                timeout=timeout,
+            )
+            if status != "retry":
+                return status, error
+            last_error = error
+            if attempt >= attempts:
+                break
+            logger.warning(
+                "Remote rename not completed for %s (attempt %s/%s, timeout=%s s): "
+                "%s; retrying in %s s",
+                final_path,
+                attempt,
+                attempts,
+                timeout,
+                error or "<unknown>",
+                backoff,
+            )
+            if backoff > 0:
+                time.sleep(backoff)
+        return (
+            "error",
+            f"远端改名未完成（已尝试 {attempts} 次）: {last_error or '未知错误'}",
+        )
 
     def _remote_size(self, remote_path: str) -> int | None:
         """读取目标文件大小"""
@@ -1269,6 +1333,7 @@ class NASUploader(UploadEngine):
         verify_sample_percent: int = 10,
         remote_fsync: str = "auto",
         timeouts: UploadTimeouts | None = None,
+        rename_policy: RenamePolicy | None = None,
         temp_max_age_hours: float = 72.0,
         host_id: str = "",
         run_id: str | None = None,
@@ -1284,6 +1349,7 @@ class NASUploader(UploadEngine):
             verify_sample_percent: ``sample`` 模式的哈希校验百分比
             remote_fsync: 远端 fsync 策略
             timeouts: 单文件/批次超时策略
+            rename_policy: 远端最终放置超时与重试策略
             temp_max_age_hours: 远端 ``.temp`` 过期清理阈值
             host_id: 账本主机标识
             run_id: 本次运行标识
@@ -1296,6 +1362,7 @@ class NASUploader(UploadEngine):
             verify_sample_percent=verify_sample_percent,
             remote_fsync=remote_fsync,
             timeouts=timeouts,
+            rename_policy=rename_policy,
             temp_max_age_hours=temp_max_age_hours,
             host_id=host_id,
             run_id=run_id,

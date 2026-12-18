@@ -282,9 +282,14 @@ class LocalBackend:
         return True, None
 
     def place_no_overwrite(
-        self, temp_path: str, final_path: str
+        self,
+        temp_path: str,
+        final_path: str,
+        *,
+        timeout: float | None = None,
     ) -> tuple[str, str | None]:
-        """使用硬链接原子创建最终文件，目标存在时绝不覆盖"""
+        """使用硬链接原子创建最终文件，目标存在时绝不覆盖（忽略超时）"""
+        del timeout
         temp = self._local_path(temp_path)
         final = self._local_path(final_path)
         try:

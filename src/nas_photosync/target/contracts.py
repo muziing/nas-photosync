@@ -238,9 +238,26 @@ class UploadBackend(Protocol):
         ...
 
     def place_no_overwrite(
-        self, temp_path: str, final_path: str
+        self,
+        temp_path: str,
+        final_path: str,
+        *,
+        timeout: float | None = None,
     ) -> tuple[str, str | None]:
-        """把临时文件放到最终路径，目标存在时绝不覆盖"""
+        """把临时文件放到最终路径，目标存在时绝不覆盖
+
+        Args:
+            temp_path: 远端临时文件路径
+            final_path: 远端最终文件路径
+            timeout: 单次改名尝试的超时秒数；``None`` 使用后端默认值
+
+        Returns:
+            ``("new", None)``：确认最终文件由本次操作创建；
+            ``("exists", None)``：确认目标已存在且未覆盖；
+            ``("retry", 错误信息)``：结果不确定但探测确认临时文件仍在、
+            最终文件不存在，可安全重试；
+            ``("error", 错误信息)``：明确失败或状态无法判断，不应自动重试
+        """
         ...
 
     def remote_size(self, remote_path: str) -> int | None:

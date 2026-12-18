@@ -393,6 +393,54 @@ class TestConfig:
         assert config.upload_temp == {}
         assert config.upload_timeout_mode == "auto"
 
+    def test_rename_policy_defaults_and_values(self, tmp_path):
+        """重命名策略默认值与合法配置读取"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        assert config.rename_policy == {
+            "timeout_sec": 60,
+            "retries": 1,
+            "retry_backoff_sec": 1.0,
+        }
+        assert config.rename_timeout_sec == 60.0
+        assert config.rename_retries == 1
+        assert config.rename_retry_backoff_sec == 1.0
+
+        config._config["transfer"]["rename"] = {
+            "timeout_sec": 12.5,
+            "retries": 3,
+            "retry_backoff_sec": 0,
+        }
+        assert config.rename_timeout_sec == 12.5
+        assert config.rename_retries == 3
+        assert config.rename_retry_backoff_sec == 0.0
+
+    def test_rename_policy_invalid_values_fall_back(self, tmp_path):
+        """非法重命名策略配置回退默认值"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        config._config["transfer"]["rename"] = {
+            "timeout_sec": 0,
+            "retries": -1,
+            "retry_backoff_sec": -2,
+        }
+        assert config.rename_timeout_sec == 60.0
+        assert config.rename_retries == 1
+        assert config.rename_retry_backoff_sec == 1.0
+
+        config._config["transfer"]["rename"] = {
+            "timeout_sec": "soon",
+            "retries": "many",
+            "retry_backoff_sec": "later",
+        }
+        assert config.rename_timeout_sec == 60.0
+        assert config.rename_retries == 1
+        assert config.rename_retry_backoff_sec == 1.0
+
+        config._config["transfer"]["rename"] = "invalid"
+        assert config.rename_policy == {}
+        assert config.rename_timeout_sec == 60.0
+        assert config.rename_retries == 1
+        assert config.rename_retry_backoff_sec == 1.0
+
     def test_journal_dir_follows_ledger_local_dir(self, tmp_path):
         """journal 目录位于账本本地目录的上级"""
         config = Config(config_path=str(tmp_path / "config.yaml"))

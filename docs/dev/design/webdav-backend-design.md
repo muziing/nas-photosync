@@ -191,8 +191,10 @@ destination:
 | `use_env_proxy` | `false` | 传给 httpx 的 `trust_env`；默认 `false` 避免环境代理影响局域网 NAS |
 
 不新增独立的 WebDAV 超时配置：单文件上传超时沿用 `transfer.timeout.*`；
-元数据查询与默认流式读取使用客户端内的固定合理超时（连接超时和单次
-读空闲超时，不限制持续有数据进展的长传输）。
+最终放置改名超时与重试统一沿用 `transfer.rename.*`（见
+[`upload-safety-design.md`](upload-safety-design.md) 第 3.8 节）；元数据查询与
+默认流式读取使用客户端内的固定合理超时（连接超时和单次读空闲超时，不限制
+持续有数据进展的长传输）。
 
 ### 5.3 路径语义
 
@@ -394,15 +396,18 @@ shell 时由 `sync/remote_scan.py` 通过 `list_files` 与 `download_file` 完�
     临时路径；不把整个文件读入内存；
 - **`upload_many(items, timeout)`**：顺序逐个调用 `upload`，复用连接；首个
   失败即返回失败（语义与现有后端一致）；
-- **`place_no_overwrite(temp_path, final_path)`**：
+- **`place_no_overwrite(temp_path, final_path, timeout=None)`**：
   1. 先用 `exists(final_path)` 检查；已存在直接返回 `("exists", None)`，
      避免服务端忽略 `Overwrite: F` 时覆盖已有文件；
-  2. 不存在则发 `MOVE`，带 `Destination: <最终路径绝对 URL>` 与
-     `Overwrite: F`；
-  3. 2xx 返回 `("new", None)`；412 返回 `("exists", None)`；405/501 返回
-     `("error", 明确不支持)`；其他错误返回 `("error", 详情)`；
-  4. 超时/断连结果不确定时返回 `error`，不猜测成功；下一次幂等重试会通过
-     冲突复用或哈希后缀安全处理；
+  2. 不存在则发 `MOVE`，带 `Destination: <最终路径绝对 URL>`、`Overwrite: F`
+     与传入的单次超时；
+  3. 2xx 返回 `("new", None)`；412 返回 `("exists", None)`；401/403、
+     405/501、400/409、413/507、重定向等明确响应返回 `error` 或 `exists`，
+     不探测不重试；
+  4. 超时、断连（`TargetUnavailableError`）或 HTTP 408/429/5xx 时使用 10 秒级
+     短超时 `PROPFIND` 探测最终/临时文件：最终存在且临时消失返回 `new`；两者
+     都存在返回 `exists`；最终不存在且临时存在返回 `retry`（由上传引擎按
+     `transfer.rename.*` 重试）；两者都不存在或探测失败返回 `error`；
   5. 任何情况下都不使用 `Overwrite: T` 做最终照片放置；
 - **`remote_size(remote_path)`**：HEAD 读取 `Content-Length`，缺失或无效时
   回退 `PROPFIND Depth: 0` 的 `getcontentlength`；无法读取返回 `None`；
@@ -544,7 +549,8 @@ shell 时由 `sync/remote_scan.py` 通过 `list_files` 与 `download_file` 完�
   校验；
 - **上传引擎集成**：用 fake server 驱动完整 `UploadEngine`：首次上传、
   校验 size/hash、同名冲突相同内容复用、不同内容哈希后缀、不覆盖已有目标、
-  服务端忽略 `Overwrite: F` 时不覆盖、MOVE 超时按失败处理；
+  服务端忽略 `Overwrite: F` 时不覆盖、MOVE 超时/断连/5xx 后探测分类与
+  可配置超时/重试；
 - **账本集成**：`LedgerClient` 推/拉、`.sha256` 校验、父目录自动创建、严格
   拉取、`verify-card` 与 `reconcile` 依赖的递归列目录；
 - **能力与 CLI**：`audit --hash` 成功路径、`audit --hash --adopt` 与
@@ -712,8 +718,10 @@ Phase 0–4 已在本地完成，覆盖范围如下：
   `httpx`，负责认证协商、TLS 上下文与 `sni_hostname`、路径编码、状态码映射、
   流式 PUT/GET；`WebDAVBackend` 实现完整 `TargetBackend` 契约与临时清理。
 - 上传与放置：流式 PUT 显式携带 `Content-Length`；放置前 `PROPFIND` 预检查 +
-  `MOVE Overwrite: F`；`412` 映射为 `exists`；超时/断连按失败处理不猜测成功；
-  `write_text_atomic` 使用临时文件 + `MOVE Overwrite: T` 并在失败时清理。
+  `MOVE Overwrite: F`；`412` 映射为 `exists`；超时/断连/5xx 后短超时探测
+  最终与临时文件并返回 `new`/`exists`/`retry`/`error`，由上传引擎按
+  `transfer.rename.*` 策略安全重试且绝不覆盖；`write_text_atomic` 使用临时
+  文件 + `MOVE Overwrite: T` 并在失败时清理（不纳入改名重试策略）。
 - 客户端哈希：`sha256()` / `hash_files()` / 冲突复用与 `audit --hash` 均流式
   GET 计算；`hash_files` 先按扩展名、mtime、size 过滤，单文件 404 跳过，
   认证/网络/5xx/断连中止。
