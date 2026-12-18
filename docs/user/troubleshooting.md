@@ -216,8 +216,8 @@ chmod 600 ~/.ssh/authorized_keys
 | HTTP 413 / 507 | 文件超过服务端上传限制或 NAS 空间不足；检查服务端限制/可用空间，或改用 `local` / `sftp` |
 | 请求被重定向或 URL 404 | 检查 `destination.webdav.url` 是否包含正确的协议、端口和路径前缀 |
 | 局域网访问误走代理 | 保持 `use_env_proxy: false`（默认），除非确实需要代理 |
-| `audit --hash --adopt` / `ledger import --from-nas` 被拒绝 | WebDAV 不支持远端 shell；改用 `backend: local` 或 `sftp` |
-| 上传/冲突复用比预期慢或流量大 | WebDAV 无服务端 SHA-256；冲突复用、`verify.mode: hash/sample` 与 `audit --hash` 会下载文件计算哈希 |
+| `audit --hash --adopt` / `ledger import --from-nas` 下载慢或临时磁盘不足 | WebDAV 无服务端哈希/远端 shell，会逐个流式下载候选文件到本地临时文件；确认带宽与临时空间，或改用 `local` / `sftp` |
+| 上传/冲突复用比预期慢或流量大 | WebDAV 无服务端 SHA-256；冲突复用、`verify.mode: hash/sample`、`audit --hash` 与账本导入/采纳会下载文件计算哈希 |
 
 不要把密码写进 YAML 或命令行，也不要通过关闭 TLS 校验来绕过证书问题，除非
 明确接受中间人风险。
@@ -317,7 +317,7 @@ nasphotosync audit --hash
 |---|---|
 | `not_uploaded` | 运行 `nasphotosync sync` 上传新文件 |
 | `forgotten` | 运行 `nasphotosync sync`；必要时先 `restore` |
-| `missing_on_nas` | NAS 文件被删除或改名；`restore` 后重新同步，或使用 `local`/`sftp` 时用 `audit --adopt` 修复位置（WebDAV 不支持 `--adopt`） |
+| `missing_on_nas` | NAS 文件被删除或改名；`restore` 后重新同步，或用 `audit --adopt` 修复位置 |
 | `remote_size_mismatch` | NAS 文件可能截断/被替换；运行 `nasphotosync audit --hash` 检查 |
 | `out_of_scope` | 文件在 `DCIM` 外（如 Sony `PRIVATE/M4ROOT`），本工具不会自动同步；先手工复制或移入同步范围 |
 | `ignored` | 默认放行；如需严格检查，加 `--strict-ignored`，或 `restore` 该文件 |

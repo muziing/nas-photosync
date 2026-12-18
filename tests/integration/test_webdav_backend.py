@@ -7,6 +7,7 @@ WebDAV 后端集成、账本往返与 CLI/诊断整合测试
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -26,7 +27,11 @@ from nas_photosync.ledger.client import (
 )
 from nas_photosync.storage.ledger_store import LedgerStore
 from nas_photosync.sync.import_nas import import_from_nas
-from nas_photosync.target import TargetCapabilities, TargetUnsupportedError
+from nas_photosync.target import (
+    TargetCapabilities,
+    TargetUnavailableError,
+    TargetUnsupportedError,
+)
 from nas_photosync.target.webdav import WebDAVBackend, WebDAVConfig
 from tests.target.webdav_fake import (
     PASSWORD,
@@ -214,13 +219,14 @@ class TestWebDAVCLIAndDiagnostics:
                 for method, path, _headers in state.requests
             )
 
-    def test_audit_hash_adopt_rejected_without_network(
+    def test_audit_hash_adopt_downloads_once(
         self,
         tmp_path: Path,
         capsys: pytest.CaptureFixture[str],
     ) -> None:
-        """WebDAV 不支持 audit --hash --adopt，入口提前拒绝"""
+        """WebDAV 下 audit --hash --adopt 单次下载并生成 adopted 事件"""
         state = FakeWebDAVState()
+        state.add_file("/Photos/2026-12/a.jpg", b"photo-data")
         with FakeWebDAVServer(state) as server:
             config = _webdav_config(tmp_path, server.url)
             code = main(
@@ -233,17 +239,33 @@ class TestWebDAVCLIAndDiagnostics:
                 ]
             )
             output = capsys.readouterr().out
-            assert code == 2
-            assert "local" in output and "sftp" in output
-            assert state.requests == []
+            assert code == 0, output
+            get_requests = [
+                path for method, path, _headers in state.requests if method == "GET"
+            ]
+            assert get_requests == ["/Photos/2026-12/a.jpg"]
+            ledger_files = [
+                path
+                for path in state.files
+                if path.startswith("/Ledger/") and path.endswith(".jsonl")
+            ]
+            assert ledger_files
+            events = [
+                json.loads(line)
+                for line in state.files[ledger_files[0]].decode().splitlines()
+            ]
+            assert events[0]["event"] == "adopted"
+            assert events[0]["name"] == "2026-12/a.jpg"
 
-    def test_ledger_import_from_nas_rejected_without_network(
+    def test_ledger_import_from_nas_downloads_and_writes_ledger(
         self,
         tmp_path: Path,
         capsys: pytest.CaptureFixture[str],
     ) -> None:
-        """WebDAV 不支持 ledger import --from-nas，入口提前拒绝"""
+        """WebDAV 下 ledger import --from-nas 流式下载并生成 adopted 事件"""
         state = FakeWebDAVState()
+        state.add_file("/Photos/a.jpg", b"photo-a")
+        state.add_file("/Photos/b.jpg", b"photo-b")
         with FakeWebDAVServer(state) as server:
             config = _webdav_config(tmp_path, server.url)
             code = main(
@@ -256,23 +278,98 @@ class TestWebDAVCLIAndDiagnostics:
                 ]
             )
             output = capsys.readouterr().out
-            assert code == 2
-            assert "local" in output and "sftp" in output
-            assert state.requests == []
+            assert code == 0, output
+            get_paths = [
+                path for method, path, _headers in state.requests if method == "GET"
+            ]
+            assert sorted(get_paths) == ["/Photos/a.jpg", "/Photos/b.jpg"]
+            ledger_files = [
+                path
+                for path in state.files
+                if path.startswith("/Ledger/") and path.endswith(".jsonl")
+            ]
+            assert ledger_files
+            events = [
+                json.loads(line)
+                for line in state.files[ledger_files[0]].decode().splitlines()
+            ]
+            assert {event["name"] for event in events} == {"a.jpg", "b.jpg"}
+            assert {event["event"] for event in events} == {"adopted"}
 
-    def test_import_from_nas_defensive_capability_check(self) -> None:
-        """共享导入入口遇到 remote_shell=false 时拒绝"""
+    def test_audit_hash_adopt_failure_returns_one(
+        self,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """WebDAV 下 audit --hash --adopt 下载失败返回 1 且不写账本"""
+        state = FakeWebDAVState()
+        state.add_file("/Photos/a.jpg", b"photo-data")
+        state.status_overrides[("GET", "/Photos/a.jpg")] = 403
+        with FakeWebDAVServer(state) as server:
+            config = _webdav_config(tmp_path, server.url)
+            code = main(
+                [
+                    "--config",
+                    str(config.config_path),
+                    "audit",
+                    "--hash",
+                    "--adopt",
+                ]
+            )
+            output = capsys.readouterr().out
+            assert code == 1
+            assert "Traceback" not in output
+            assert not any(
+                path.startswith("/Ledger/") and path.endswith(".jsonl")
+                for path in state.files
+            )
+
+    def test_ledger_import_from_nas_permission_failure_writes_nothing(
+        self,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """WebDAV 下载遇到 403 时明确失败且不写账本"""
+        state = FakeWebDAVState()
+        state.add_file("/Photos/a.jpg", b"photo-a")
+        state.status_overrides[("GET", "/Photos/a.jpg")] = 403
+        with FakeWebDAVServer(state) as server:
+            config = _webdav_config(tmp_path, server.url)
+            code = main(
+                [
+                    "--config",
+                    str(config.config_path),
+                    "ledger",
+                    "import",
+                    "--from-nas",
+                ]
+            )
+            output = capsys.readouterr().out
+            assert code == 1
+            assert "Traceback" not in output
+            assert not any(
+                path.startswith("/Ledger/") and path.endswith(".jsonl")
+                for path in state.files
+            )
+
+    def test_import_from_nas_client_scan_without_capabilities(self) -> None:
+        """remote_shell=false 时共享导入入口走客户端扫描而非拒绝"""
         backend = MagicMock()
         backend.capabilities = TargetCapabilities(remote_shell=False)
-        with pytest.raises(TargetUnsupportedError, match="remote shell"):
-            import_from_nas(
-                backend,
-                MagicMock(),
-                MagicMock(),
-                "/Photos",
-                "Asia/Shanghai",
-                "host-a",
-            )
+        backend.list_files.return_value = []
+        client = MagicMock()
+        client.paths.segment_max_events = 500
+        store = MagicMock()
+        stats = import_from_nas(
+            backend,
+            client,
+            store,
+            "/Photos",
+            "Asia/Shanghai",
+            "host-a",
+        )
+        assert stats == {"hashes": 0, "events": 0, "segments": 0}
+        backend.download_file.assert_not_called()
 
     def test_import_from_nas_accepts_backend_without_capabilities(self) -> None:
         """没有 capabilities 属性的旧测试替身仍按支持处理"""
@@ -337,6 +434,21 @@ class TestWebDAVCLIAndDiagnostics:
         assert main(["doctor", "--offline"]) == 2
         captured = capsys.readouterr()
         assert "not supported here" in captured.err
+        assert "Traceback" not in captured.err + captured.out
+
+    def test_cli_catches_target_error(
+        self,
+        capsys: pytest.CaptureFixture[str],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """CLI 顶层捕获其他目标端错误并返回 1"""
+        monkeypatch.setattr(
+            "nas_photosync.cli.parser.cmd_doctor",
+            lambda _args: (_ for _ in ()).throw(TargetUnavailableError("network down")),
+        )
+        assert main(["doctor", "--offline"]) == 1
+        captured = capsys.readouterr()
+        assert "network down" in captured.err
         assert "Traceback" not in captured.err + captured.out
 
     def test_watch_preflight_validates_webdav_config(self, tmp_path: Path) -> None:

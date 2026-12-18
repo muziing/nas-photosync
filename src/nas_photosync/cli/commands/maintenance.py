@@ -18,8 +18,10 @@ from nas_photosync.app.logging import setup_logging
 from nas_photosync.app.runtime import build_runtime
 from nas_photosync.app.services import (
     LedgerPushError,
+    TargetError,
     backend_supports_remote_shell,
     import_from_nas,
+    scan_and_adopt_unknown,
 )
 from nas_photosync.cli.context import get_config
 from nas_photosync.cli.decorators import _locked
@@ -234,16 +236,6 @@ def cmd_audit(args: argparse.Namespace) -> int:
     extensions = None if media == "all" else extensions_for_media(media)
 
     with build_runtime(config) as runtime:
-        if args.adopt and not backend_supports_remote_shell(runtime.backend):
-            print(
-                tr(
-                    "This operation requires a backend with remote shell support; "
-                    "%(backend)s does not support it. Use backend: local or sftp "
-                    "instead.",
-                    backend=config.destination_backend,
-                )
-            )
-            return 2
         if not _ensure_known_host(runtime):
             return 1
         runtime.ledger.pull()
@@ -261,7 +253,46 @@ def cmd_audit(args: argparse.Namespace) -> int:
         ionice_value = config.audit.get("ionice_class")
         nice_arg = int(nice_value) if nice_value is not None else None
         ionice_arg = int(ionice_value) if ionice_value is not None else None
-        if extensions is None and since is None and max_size is None:
+
+        locations = runtime.store.audit_locations()
+        if not isinstance(locations, list):
+            locations = runtime.store.all_locations()
+        known, filtered_locations = _filter_known_locations(
+            locations,
+            extensions=extensions,
+            since=since,
+            max_size=max_size,
+        )
+        client_adopt = bool(
+            args.adopt and not backend_supports_remote_shell(runtime.backend)
+        )
+        adopt_stats: dict[str, int] | None = None
+        if client_adopt:
+            # 无远端 shell 时合并扫描与采纳：每个文件只下载一次，仅未知
+            # 路径解析元数据，避免 audit hash 后再下载一遍整个照片库。
+            try:
+                actual, adopt_stats = scan_and_adopt_unknown(
+                    runtime.backend,
+                    runtime.ledger,
+                    runtime.store,
+                    photo_root,
+                    config.timezone,
+                    runtime.host_id,
+                    known_names=set(known),
+                    extensions=extensions,
+                    since=since,
+                    max_size=max_size,
+                )
+            except (
+                LedgerPushError,
+                TargetError,
+                RuntimeError,
+                ValueError,
+                OSError,
+            ) as exc:
+                print(tr("Adoption failed: %(error)s", error=exc))
+                return 1
+        elif extensions is None and since is None and max_size is None:
             actual = runtime.backend.hash_files(
                 photo_root,
                 nice=nice_arg,
@@ -276,16 +307,6 @@ def cmd_audit(args: argparse.Namespace) -> int:
                 since=since,
                 max_size=max_size,
             )
-
-        locations = runtime.store.audit_locations()
-        if not isinstance(locations, list):
-            locations = runtime.store.all_locations()
-        known, filtered_locations = _filter_known_locations(
-            locations,
-            extensions=extensions,
-            since=since,
-            max_size=max_size,
-        )
 
         missing = [name for name in known if name not in actual]
         changed = [
@@ -311,21 +332,31 @@ def cmd_audit(args: argparse.Namespace) -> int:
 
         if args.adopt and unknown:
             print(tr("Adopting unregistered files..."))
-            try:
-                stats = import_from_nas(
-                    runtime.backend,
-                    runtime.ledger,
-                    runtime.store,
-                    photo_root,
-                    config.timezone,
-                    runtime.host_id,
-                    extensions=extensions,
-                    since=since,
-                    max_size=max_size,
-                )
-            except (LedgerPushError, RuntimeError, ValueError) as exc:
-                print(tr("Adoption failed: %(error)s", error=exc))
-                return 1
+            if client_adopt:
+                assert adopt_stats is not None
+                stats = adopt_stats
+            else:
+                try:
+                    stats = import_from_nas(
+                        runtime.backend,
+                        runtime.ledger,
+                        runtime.store,
+                        photo_root,
+                        config.timezone,
+                        runtime.host_id,
+                        extensions=extensions,
+                        since=since,
+                        max_size=max_size,
+                    )
+                except (
+                    LedgerPushError,
+                    TargetError,
+                    RuntimeError,
+                    ValueError,
+                    OSError,
+                ) as exc:
+                    print(tr("Adoption failed: %(error)s", error=exc))
+                    return 1
             print(
                 tr(
                     "Adoption complete: %(events)d events, %(segments)d segments",

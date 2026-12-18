@@ -106,8 +106,9 @@ nasphotosync ledger import --from-nas
 ```
 
 扫描 NAS 照片目录，为现有文件生成 `adopted` 事件。适合首次接管已有照片库。
-该命令依赖远端 shell，`backend: webdav` 会在入口直接拒绝并返回非零退出码；
-需要改用 `backend: local`（系统挂载）或 `sftp` 执行。
+`local` / SFTP 在目标端调用 `sha256sum` 与 `exiftool`；`backend: webdav` 会逐个
+流式下载候选文件到本地临时文件，在客户端计算哈希并解析元数据，因此需要
+足够下载流量与容纳最大单文件的本地临时空间。
 
 ### 重建本地缓存
 
@@ -141,8 +142,8 @@ nasphotosync audit --hash --adopt
 - 内容变化：同名文件内容与账本不一致；
 - 未登记：NAS 上有、账本没有。
 
-`--adopt` 会把未登记文件纳入账本，但依赖远端 shell；WebDAV 后端不支持，需改用
-`local` 或 `sftp`。
+`--adopt` 会把未登记文件纳入账本；在 WebDAV 下与 `--hash` 合并为单次流式下载：
+每个候选文件只下载一次，仅未登记文件额外解析元数据并占用最大单文件临时空间。
 
 ### 核验卡片是否已备份（`verify-card`）
 
@@ -251,8 +252,8 @@ nasphotosync ledger import --from-nas
 
 这会为现存照片生成 `adopted` 事件。已经被删除的照片没有文件可扫描，其历史
 记录无法恢复；如果 SD 卡里还保留这些照片，下一次同步会把它们当作新照片重新
-上传。这是账本方案唯一的硬边界。`backend: webdav` 不支持该命令，需改用
-`local` 挂载或 `sftp` 完成导入。
+上传。这是账本方案唯一的硬边界。`backend: webdav` 也可执行该命令，但会逐个
+流式下载现存照片到本地临时文件计算哈希与元数据，需要足够带宽与本地临时空间。
 
 因此：
 

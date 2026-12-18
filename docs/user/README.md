@@ -199,8 +199,9 @@ sudo "$(command -v nasphotosync)" system uninstall-timers
 - **一次只处理一张卡**：不支持多卡队列或并发处理；已有任务运行时，新任务会跳过；
 - **不支持 PTP/MTP**：只支持以磁盘形式挂载的读卡器，不直接连接相机或手机；
 - **Windows 只支持 `watch`**：不提供自动触发、自动卸载和开机自启；
-- **原生 WebDAV 为可选 extra**：无服务端哈希/fsync/远端 shell；`audit --hash --adopt`
-  与 `ledger import --from-nas` 不支持，需改用 `local` 或 `sftp`；
+- **原生 WebDAV 为可选 extra**：无服务端哈希/fsync/远端 shell；哈希校验、
+  `ledger import --from-nas` 与 `audit --hash --adopt` 由客户端流式下载文件完成，
+  需要足够容纳最大单文件的本地临时磁盘空间；
 - **没有图形界面**：通过终端命令、systemd 服务和桌面通知使用；
 - **macOS 未验证/不承诺**：目前只验证 Linux 和 Windows；macOS 可保留可移植性但不在支持范围；
 - **特殊卡片验收**：真实 RAW-only、纯 HEIF-only、纯视频-only 卡和多卡同时插入仍在补实机验收；混合卡上的 RAW/HEIF/视频已验证。

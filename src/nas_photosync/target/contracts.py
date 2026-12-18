@@ -87,6 +87,10 @@ class TargetUnavailableError(TargetError):
     """目标端不可达：网络失败、超时或服务未启动"""
 
 
+class TargetNotFoundError(TargetUnavailableError):
+    """目标端文件或目录不存在（例如 HTTP 404）"""
+
+
 class TargetAuthError(TargetError):
     """目标端认证失败：凭据错误、主机密钥缺失或登录被拒绝"""
 
@@ -133,6 +137,22 @@ class RemoteBackend(Protocol):
 
     def delete_file(self, remote_path: str) -> None:
         """删除目标文件"""
+        ...
+
+    def download_file(self, remote_path: str, local_path: Path) -> int:
+        """流式下载远端文件到本地路径
+
+        Args:
+            remote_path: 逻辑远端路径
+            local_path: 本地目标文件路径
+
+        Returns:
+            实际写入的字节数
+
+        Raises:
+            TargetError: 目标端不存在、认证、权限或网络错误
+            OSError: 本地文件写入失败
+        """
         ...
 
     def exists(self, remote_path: str) -> bool:

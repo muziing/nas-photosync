@@ -14,7 +14,7 @@ from unittest.mock import patch
 import pytest
 
 import nas_photosync.target.sftp as remote_module
-from nas_photosync.target import LocalBackend, SSHConfig
+from nas_photosync.target import LocalBackend, SSHConfig, TargetNotFoundError
 
 
 class TestSSHConfig:
@@ -208,6 +208,18 @@ class TestLocalBackend:
 
         hashes = backend.hash_files("/photos")
         assert hashes == {"a.JPG": hashlib.sha256(b"hello").hexdigest()}
+
+    def test_download_file(self, tmp_path):
+        """下载原语复制文件并返回字节数，缺失文件抛出不存在错误"""
+        backend = LocalBackend(tmp_path / "nas")
+        backend.ensure_dir("/photos")
+        (tmp_path / "nas" / "photos" / "a.JPG").write_bytes(b"hello")
+        destination = tmp_path / "dest" / "a.JPG"
+
+        assert backend.download_file("/photos/a.JPG", destination) == 5
+        assert destination.read_bytes() == b"hello"
+        with pytest.raises(TargetNotFoundError, match="not found"):
+            backend.download_file("/photos/missing", tmp_path / "missing")
 
 
 class TestLocalBackendEdges:

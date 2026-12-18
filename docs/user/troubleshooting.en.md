@@ -224,8 +224,8 @@ the online check reports reachability and a sanitized error reason.
 | HTTP 413 / 507 | File exceeds the server upload limit or the NAS is out of space; check the server limit/free space or use `local` / `sftp` instead |
 | Redirected request or URL 404 | Check protocol, port, and path prefix in `destination.webdav.url` |
 | LAN requests go through a proxy | Keep `use_env_proxy: false` (default) unless a proxy is required |
-| `audit --hash --adopt` / `ledger import --from-nas` rejected | WebDAV has no remote shell; use `backend: local` or `sftp` |
-| Uploads/conflict reuse are slower or use more traffic | WebDAV has no server-side SHA-256; conflict reuse, `verify.mode: hash/sample`, and `audit --hash` download files to hash them |
+| `audit --hash --adopt` / `ledger import --from-nas` is slow or runs out of temporary disk | WebDAV has no server-side hash or remote shell and streams each candidate file to a local temporary file; check bandwidth and temporary space, or use `local` / `sftp` |
+| Uploads/conflict reuse are slower or use more traffic | WebDAV has no server-side SHA-256; conflict reuse, `verify.mode: hash/sample`, `audit --hash`, and ledger import/adoption download files to hash them |
 
 Never put the password in YAML or the command line, and do not disable TLS
 verification to work around certificate problems unless you explicitly accept
@@ -346,7 +346,7 @@ Read the state in the report first; do not format the card directly:
 |---|---|
 | `not_uploaded` | Run `nasphotosync sync` to upload new files |
 | `forgotten` | Run `nasphotosync sync`; use `restore` first if needed |
-| `missing_on_nas` | The NAS file was deleted or renamed; `restore` and sync again, or repair the location with `audit --adopt` when using `local`/`sftp` (WebDAV does not support `--adopt`) |
+| `missing_on_nas` | The NAS file was deleted or renamed; `restore` and sync again, or repair the location with `audit --adopt` |
 | `remote_size_mismatch` | The NAS file may be truncated/replaced; run `nasphotosync audit --hash` |
 | `out_of_scope` | The file is outside `DCIM` (for example Sony `PRIVATE/M4ROOT`); this tool does not sync it automatically; copy it or move it into the sync scope |
 | `ignored` | Allowed by default; for a strict check, add `--strict-ignored`, or `restore` the file |

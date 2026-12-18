@@ -27,8 +27,9 @@ from nas_photosync.sync.import_nas import (
     _parse_exif_datetime,
     _parse_file_modify_date,
     import_from_nas,
+    scan_and_adopt_unknown,
 )
-from nas_photosync.target import LocalBackend
+from nas_photosync.target import LocalBackend, TargetCapabilities
 
 
 def h(value: str) -> str:
@@ -372,3 +373,80 @@ def test_import_passes_audit_filters_to_hash_files():
         max_size=1024,
     )
     assert stats["hashes"] == 0
+
+
+class NoShellImportBackend(LocalBackend):
+    """声明无远端 shell 的本地后端"""
+
+    @property
+    def capabilities(self) -> TargetCapabilities:
+        """声明无远端 shell 能力"""
+        return TargetCapabilities(remote_shell=False)
+
+
+def test_import_without_remote_shell_uses_client_scan(tmp_path, make_heif):
+    """无远端 shell 时通过客户端下载解析并生成 adopted 事件"""
+    photos = tmp_path / "nas" / "photos"
+    photos.mkdir(parents=True)
+    make_heif(photos / "a.heic")
+    backend = NoShellImportBackend(tmp_path / "nas")
+    paths = LedgerPaths(
+        remote_root="/ledger",
+        local_root=tmp_path / "local",
+        outbox_dir=tmp_path / "outbox",
+        host_id="host-1",
+        verify_segments=False,
+    )
+    store = LedgerStore(tmp_path / "cache.db")
+    client = LedgerClient(backend, paths, store)
+
+    stats = import_from_nas(
+        backend,
+        client,
+        store,
+        "/photos",
+        "Asia/Shanghai",
+        "host-1",
+    )
+
+    assert stats == {"hashes": 1, "events": 1, "segments": 1}
+    location = store.all_locations()[0]
+    assert location["name"] == "a.heic"
+    photo = store.get_photo(location["hash"])
+    assert photo is not None
+    assert photo["exif_time"] == "2026-12-01T17:12:30"
+    assert photo["time_source"] == "exif"
+    store.close()
+
+
+def test_scan_and_adopt_unknown_only_adopts_unknown(tmp_path, make_heif):
+    """单次扫描计算全部哈希但只为未知路径生成 adopted 事件"""
+    photos = tmp_path / "nas" / "photos"
+    photos.mkdir(parents=True)
+    make_heif(photos / "known.heic")
+    make_heif(photos / "unknown.heic")
+    backend = NoShellImportBackend(tmp_path / "nas")
+    paths = LedgerPaths(
+        remote_root="/ledger",
+        local_root=tmp_path / "local",
+        outbox_dir=tmp_path / "outbox",
+        host_id="host-1",
+        verify_segments=False,
+    )
+    store = LedgerStore(tmp_path / "cache.db")
+    client = LedgerClient(backend, paths, store)
+
+    hashes, stats = scan_and_adopt_unknown(
+        backend,
+        client,
+        store,
+        "/photos",
+        "Asia/Shanghai",
+        "host-1",
+        known_names={"known.heic"},
+    )
+
+    assert set(hashes) == {"known.heic", "unknown.heic"}
+    assert stats == {"hashes": 2, "events": 1, "segments": 1}
+    assert [item["name"] for item in store.all_locations()] == ["unknown.heic"]
+    store.close()

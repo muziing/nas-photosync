@@ -19,12 +19,14 @@ from nas_photosync.platforms.locking import LockBusyError, operation_lock
 from nas_photosync.source.cardcheck import inspect_card
 from nas_photosync.source.cardid import identify_card
 from nas_photosync.source.mounts import list_candidate_mounts
-from nas_photosync.sync.import_nas import import_from_nas
+from nas_photosync.sync.import_nas import import_from_nas, scan_and_adopt_unknown
 from nas_photosync.sync.preview import PreviewRequest, build_preview
+from nas_photosync.target import TargetError
 
 __all__ = [
     "LedgerPushError",
     "LockBusyError",
+    "TargetError",
     "backend_supports_remote_shell",
     "identify_card",
     "import_from_nas",
@@ -32,6 +34,7 @@ __all__ = [
     "list_candidate_mounts",
     "operation_lock",
     "preview_card",
+    "scan_and_adopt_unknown",
     "verify_card",
 ]
 

@@ -117,9 +117,10 @@ nasphotosync ledger import --from-nas
 
 Scans the NAS photo directory and emits `adopted` events for existing files. This
 is the right tool when taking over an existing photo library for the first time.
-The command requires a remote shell; `backend: webdav` rejects it at the entry
-point with a non-zero exit code, so use `backend: local` (OS mount) or `sftp`
-instead.
+`local` / SFTP run `sha256sum` and `exiftool` on the target; `backend: webdav`
+streams each candidate file to a local temporary file and computes the hash and
+metadata on the client, so it needs enough download bandwidth and local
+temporary disk space for the largest single file.
 
 ### Rebuild the local cache
 
@@ -155,8 +156,10 @@ side; WebDAV streams the file to the client) and checks for:
 - changed content: a same-named file whose content differs from the ledger;
 - unregistered: on the NAS but not in the ledger.
 
-`--adopt` brings unregistered files into the ledger, but requires a remote shell;
-the WebDAV backend does not support it, so use `local` or `sftp` instead.
+`--adopt` brings unregistered files into the ledger. Under WebDAV it is combined
+with `--hash` into one streaming pass: each candidate file is downloaded once,
+and only unregistered files are parsed for metadata, using temporary disk space
+for the largest single file.
 
 ### Verify that a card is backed up (`verify-card`)
 
@@ -273,7 +276,9 @@ This emits `adopted` events for the existing photos. Photos that were already
 deleted have no file to scan, so their history cannot be recovered; if those
 photos still exist on the SD card, the next sync treats them as new and uploads
 them again. This is the one hard boundary of the ledger design. `backend: webdav`
-does not support this command; use `local` (OS mount) or `sftp` to import.
+can run this command too, but streams each existing photo to a local temporary
+file to compute its hash and metadata, so it needs enough bandwidth and local
+temporary disk space.
 
 Therefore:
 

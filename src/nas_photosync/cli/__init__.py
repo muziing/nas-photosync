@@ -13,6 +13,7 @@ from nas_photosync.app.runtime import (
     TargetUnsupportedError,
     WebDAVExtraMissingError,
 )
+from nas_photosync.app.services import TargetError
 from nas_photosync.cli.parser import build_parser
 from nas_photosync.core.i18n import tr
 
@@ -53,6 +54,9 @@ def main(argv: list[str] | None = None) -> int:
     except TargetUnsupportedError as exc:
         print(tr("Error: %(error)s", error=exc), file=sys.stderr)
         return 2
+    except TargetError as exc:
+        print(tr("Error: %(error)s", error=exc), file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

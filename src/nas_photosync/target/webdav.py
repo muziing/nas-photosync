@@ -40,6 +40,7 @@ from nas_photosync.target.contracts import (
     TargetAuthError,
     TargetCapabilities,
     TargetError,
+    TargetNotFoundError,
     TargetPermissionError,
     TargetUnavailableError,
     TargetUnsupportedError,
@@ -83,10 +84,6 @@ _XML_PRIVILEGE_BODY = (
 
 class WebDAVExtraMissingError(RuntimeError):
     """WebDAV 可选依赖 httpx 缺失"""
-
-
-class _WebDAVNotFoundError(TargetUnavailableError):
-    """WebDAV 目标资源不存在（HTTP 404）"""
 
 
 @dataclass(frozen=True)
@@ -549,7 +546,7 @@ def _map_http_status(status: int, method: str, remote_path: str) -> TargetError:
             f"WebDAV permission denied (HTTP 403) for {context}"
         )
     if status == 404:
-        return _WebDAVNotFoundError(
+        return TargetNotFoundError(
             f"WebDAV resource not found (HTTP 404) for {context}"
         )
     if status in {405, 501}:
@@ -1207,6 +1204,37 @@ class WebDAVBackend:
         """判断目标文件是否存在（兼容上传引擎接口）"""
         return self.exists(remote_path)
 
+    def download_file(self, remote_path: str, local_path: Path) -> int:
+        """
+        通过流式 GET 下载远端文件到本地路径
+
+        Args:
+            remote_path: 逻辑远端路径
+            local_path: 本地目标文件路径
+
+        Returns:
+            实际写入的字节数
+
+        Raises:
+            TargetError: 认证、权限、网络或服务端错误
+            OSError: 本地文件写入失败
+        """
+        normalized = normalize_remote_path(remote_path)
+        target = Path(local_path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        total = 0
+        iterator = self._client.iter_content(normalized)
+        try:
+            with open(target, "wb") as handle:
+                for chunk in iterator:
+                    handle.write(chunk)
+                    total += len(chunk)
+        finally:
+            close = getattr(iterator, "close", None)
+            if callable(close):
+                close()
+        return total
+
     def _hash_remote_stream(
         self,
         remote_path: str,
@@ -1280,7 +1308,7 @@ class WebDAVBackend:
             remote_path = posixpath.join(root, item.path)
             try:
                 hashes[item.path] = self._hash_remote_stream(remote_path)
-            except _WebDAVNotFoundError:
+            except TargetNotFoundError:
                 logger.debug(
                     "Skipping disappeared WebDAV file during hash: %s", item.path
                 )

@@ -2,7 +2,7 @@
 
 > 文档类型：功能设计 / 数据模型
 > 状态：已实现并用于生产
-> 最后更新：2026-12-16
+> 最后更新：2026-12-18
 > 适用范围：NAS 端账本、本地缓存、删除语义、重建/审计、多机扩展、一次性迁移
 >
 > 相关文档：
@@ -217,7 +217,7 @@ NAS PhotoSync 不在 NAS 上安装 Python 或 agent；依赖随后端不同：
 | SFTP 正常同步 | 远端 `ssh`、`sftp`、`find`、`mkdir`、`cat`、`mv` |
 | SFTP `reconcile` / `audit --hash` | `find`、`sha256sum`；可选 `nice`、`ionice` |
 | SFTP `ledger import --from-nas` / `audit --adopt` | 额外需要 `exiftool` |
-| `backend: webdav` | 可访问的 NAS WebDAV 服务与客户端可选依赖 `httpx`；无远端 shell，`audit --hash`/冲突复用需流式下载计算哈希；`ledger import --from-nas` / `audit --adopt` 在入口拒绝 |
+| `backend: webdav` | 可访问的 NAS WebDAV 服务与客户端可选依赖 `httpx`；无远端 shell，`audit --hash`/冲突复用需流式下载计算哈希；`ledger import --from-nas` / `audit --adopt` 同样流式下载到本地临时文件，由客户端解析元数据，需容纳最大单文件的临时空间 |
 
 SFTP 的 `list_files` 使用 `find -printf`，因此需要 GNU find；账本目录和照片目录都必须是执行 SSH 的用户可读写的路径。本地后端在进程内完成文件操作（`ledger import` 依赖本机提供的解析能力，见用户文档）。WebDAV 后端通过 `PROPFIND Depth: 1` 递归列目录、`PROPFIND`/`HEAD` 读取元数据，账本段使用临时文件 `PUT` + `MOVE Overwrite: T` 原子替换；账本目录和照片目录都必须是 WebDAV 账号可读写的路径。
 
@@ -704,6 +704,12 @@ nasphotosync audit --hash --adopt
 
 在发现 `unknown` 文件后，可以扫描 NAS 照片目录、计算哈希、生成 `adopted` 事件，把未登记文件补入账本。这个操作会追加事件，不会删除或改写已有事件。
 
+有远端 shell 的 `local`/`sftp` 继续调用 `sha256sum` 与 `exiftool`；无远端 shell
+的 `webdav` 在 `--hash --adopt` 时合并为单次流式扫描：每个候选文件只下载一次，
+所有文件计算 SHA-256，仅账本未知路径额外解析元数据并生成 adopted 事件，避免
+二次下载整个照片库。认证/权限/网络错误中止且不写事件；单独消失的 404 文件跳过
+并记录日志；本地临时文件逐个删除。
+
 ### 9.6 账本丢失后的恢复边界
 
 ```bash
@@ -969,5 +975,5 @@ nasphotosync audit --hash
 - 旧数据库的 `original_path` 不可靠，不作为迁移依据；
 - 旧数据库中的测试记录不会被采纳；
 - `CAMERA_PHOTOS_OLD` 等此前人工上传的副本不扫描、不采纳、不校验；
-- 迁移扫描会使用 NAS 上的 `sha256sum` 和 `exiftool`，Ubuntu 端只负责时区解析和事件生成；
+- 迁移扫描在有远端 shell 时使用 NAS 上的 `sha256sum` 和 `exiftool`；无远端 shell（WebDAV）时由客户端流式下载文件计算哈希并解析 EXIF/GPS/HEIF/视频容器时间，Ubuntu 端负责时区解析和事件生成；
 - 迁移完成后，账本记录的是“现存照片”的集合；已删除的历史照片无法通过扫描恢复。
