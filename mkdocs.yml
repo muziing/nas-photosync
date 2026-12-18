@@ -95,6 +95,7 @@ plugins:
             相机卡识别设计: Card Detection Design
             watch 模式设计: Watch Mode Design
             verify-card 设计: Verify-Card Design
+            预览与离线 dry-run 设计: Preview and Offline Dry-Run Design
             媒体支持设计: Media Support Design
             照片目录设计: Photo Layout Design
             平台与集成: Platforms and Integrations
@@ -148,6 +149,7 @@ nav:
           - 相机卡识别设计: dev/design/card-detection-design.md
           - watch 模式设计: dev/design/watch-mode-design.md
           - verify-card 设计: dev/design/verify-card-design.md
+          - 预览与离线 dry-run 设计: dev/design/preview-design.md
           - 媒体支持设计: dev/design/media-support.md
           - 照片目录设计: dev/design/photo-layout-design.md
       - 平台与集成:

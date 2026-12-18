@@ -226,7 +226,8 @@ class LedgerClient:
         if strict:
             return self._pull_strict(read_only=read_only)
 
-        self.backend.ensure_dir(self.paths.remote_root)
+        if not read_only:
+            self.backend.ensure_dir(self.paths.remote_root)
         applied = self._apply_local_mirror()
 
         remote_files = self.backend.list_files(self.paths.remote_root, suffix=".jsonl")

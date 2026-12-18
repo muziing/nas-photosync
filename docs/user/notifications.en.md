@@ -103,7 +103,7 @@ feedback:
 | Card ejected automatically | `NAS PhotoSync: SD card ejected` | Only after the program actually ejects via `source.eject`, controlled by `notify_ejected`; headless `--automount` cleans up after the process exits and does not send this notification |
 | `watch` preflight failed | `NAS PhotoSync: watch preflight failed` | OpenSSH missing or environment incomplete |
 | `watch` wait timed out | `NAS PhotoSync: wait timed out` | `--timeout` expired |
-| `dry-run` finished | `NAS PhotoSync: [dry-run] scan complete` | Scan only, no upload |
+| `dry-run` finished | `NAS PhotoSync: [dry-run] scan complete` | `sync/watch --dry-run` online read-only rehearsal finished; `preview` sends no notification and plays no sound |
 
 No notification is sent for:
 
@@ -181,7 +181,7 @@ for full configuration and the JSON contract.
 | `no_photos` | Empty card or no new photos |
 | `partial` | Partial success: some files uploaded, some failed |
 | `failure` | Non-benign failure; also `watch` config errors, preflight failures and wait timeouts |
-| `dry_run` | `--dry-run` finished (must be subscribed explicitly) |
+| `dry_run` | `--dry-run` finished (must be subscribed explicitly); `preview` triggers no hooks |
 
 Benign skips such as ordinary USB drives and lock contention never trigger
 hooks. Event names, JSON keys and environment variable names are never

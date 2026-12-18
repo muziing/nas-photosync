@@ -373,6 +373,11 @@ class SyncPipeline:
                 "Target authentication is not trusted. For SSH, verify the NAS "
                 "host key and add it to known_hosts first."
             )
+            if self._request.dry_run:
+                logger.info(
+                    "For a local-only preview without NAS access, run: "
+                    "nasphotosync preview"
+                )
             self.deps.feedback.play_failure()
             return SyncResult(
                 status=SyncStatus.HOST_KEY_MISSING,
@@ -380,13 +385,19 @@ class SyncPipeline:
                 mount_point=self._detected_mount,
             )
 
-        pushed = self._ledger.flush_outbox()
-        if pushed:
-            logger.info("Retried pushing %s outbox segments", pushed)
+        if not self._request.dry_run:
+            pushed = self._ledger.flush_outbox()
+            if pushed:
+                logger.info("Retried pushing %s outbox segments", pushed)
         try:
-            fetched = self._ledger.pull()
+            fetched = self._ledger.pull(read_only=self._request.dry_run)
         except Exception as exc:
             logger.error("Ledger pull failed: %s", exc)
+            if self._request.dry_run:
+                logger.info(
+                    "For a local-only preview without NAS access, run: "
+                    "nasphotosync preview"
+                )
             self.deps.feedback.play_failure()
             return SyncResult(
                 status=SyncStatus.NAS_UNREACHABLE,

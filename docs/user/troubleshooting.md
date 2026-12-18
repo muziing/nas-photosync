@@ -15,6 +15,9 @@
 # 1. 卡片是否被识别？不访问 NAS
 nasphotosync inspect
 
+# 1.1 离线时预览目标路径和候选数量？不访问 NAS
+nasphotosync preview
+
 # 2. 账本与缓存状态是否正常？
 nasphotosync status
 

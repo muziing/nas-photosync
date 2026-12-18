@@ -42,6 +42,7 @@
 | [`design/ledger-design.md`](design/ledger-design.md) | 账本、缓存、删除/恢复、对账/审计、多机扩展 |
 | [`design/fast-skip-design.md`](design/fast-skip-design.md) | L0/L1 分类、滚动校验、漏传边界 |
 | [`design/verify-card-design.md`](design/verify-card-design.md) | `verify-card` 只读备份核验、判定模型、输出与验收 |
+| [`design/preview-design.md`](design/preview-design.md) | 本地 `preview` 只读预览、离线 dry-run 语义与文档同步清单 |
 | [`design/card-detection-design.md`](design/card-detection-design.md) | DCF/EXIF/容器头识别、udev、`--automount` 自动挂载/卸载、卷枚举、`inspect`、验收记录 |
 | [`design/watch-mode-design.md`](design/watch-mode-design.md) | 单次/常驻循环、锁、卸载、平台差异、Windows 验收 |
 | [`design/audio-notification-design.md`](design/audio-notification-design.md) | 音频、桌面通知、蜂鸣器回退、配置模型 |
@@ -81,6 +82,7 @@
 | 开发环境、测试、构建、约定 | [`development.md`](development.md) |
 | 包结构与依赖方向 | [`architecture.md`](architecture.md) |
 | 当前进度、待完成事项、候选与暂缓/非目标 | [`roadmap.md`](roadmap.md) |
+| `preview` 本地预览、离线 dry-run 语义与文档同步要求 | [`design/preview-design.md`](design/preview-design.md) |
 | 项目定位、目标用户、非目标 | [`design/project-positioning.md`](design/project-positioning.md) |
 | 平台支持矩阵、挂载策略、macOS 策略 | [`design/platform-support.md`](design/platform-support.md) |
 | 照片/HEIF/视频范围 | [`design/media-support.md`](design/media-support.md) |

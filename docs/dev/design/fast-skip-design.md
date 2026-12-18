@@ -407,7 +407,7 @@ P_miss ≈ p_name × p_size × p_time
 | `src/nas_photosync/sync/hashing.py` + `upload.py` | 直传模式：卡上哈希与直接上传 |
 | `src/nas_photosync/sync/verify.py` | 滚动校验抽样与不一致时整卡回退 |
 | `src/nas_photosync/sync/manifest_sync.py` | 扫描结果写回清单（卡片、trusted、哈希条目） |
-| `src/nas_photosync/cli/parser.py` + `app/runner.py` + `app/watch.py` | 提供 `--full-hash`、`--no-fast-path`、`--verify-sample`、`--dry-run` 等入口 |
+| `src/nas_photosync/cli/parser.py` + `app/runner.py` + `app/watch.py` + `cli/commands/preview.py` | 提供 `--full-hash`、`--no-fast-path`、`--verify-sample`、`--dry-run` 与本地 `preview` 等入口 |
 
 本设计不改变 `core/events.py`、`ledger/client.py` 的账本格式和恢复语义，
 也不改变 `target/uploader.py` 的上传方式。
@@ -420,7 +420,7 @@ P_miss ≈ p_name × p_size × p_time
 
 - Linux 实卡验证：559 张已处理照片，L0 命中 559，候选 0；
 - 滚动校验 50 张，全部一致；
-- 全量模式、dry-run、跨卡隔离、退化回退、清单损坏恢复均有测试。
+- 全量模式、dry-run、`preview` 离线分类（只读本地缓存/清单，缺失或损坏时降级为全部候选）、跨卡隔离、退化回退、清单损坏恢复均有测试。
 
 - Windows 实机验证（2026-12-11）：真实卡 1790 张，二次运行 L0 命中 1790，
   候选 0，滚动校验 50 张一致；见

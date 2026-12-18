@@ -31,6 +31,7 @@ from nas_photosync.storage.manifest import ManifestStore
 from nas_photosync.sync.card_verify import CardVerifier
 from nas_photosync.sync.manifest_sync import _open_manifest
 from nas_photosync.sync.pipeline import SyncDeps
+from nas_photosync.sync.preview import PreviewDeps
 from nas_photosync.target import (
     LocalBackend,
     SSHBackend,
@@ -344,6 +345,32 @@ def build_sync_deps(config: Config) -> SyncDeps:
         ledger_factory=make_ledger,
         manifest_factory=make_manifest,
         journal_dir=config.journal_dir,
+    )
+
+
+def build_preview_deps(config: Config) -> PreviewDeps:
+    """
+    构建 ``preview`` 所需的本地依赖
+
+    预览完全不访问 NAS：这里不构建目标后端、不生成账本路径或主机 ID，
+    也不构造账本客户端/上传器，只装配源卡识别、扫描与重命名组件。
+
+    Args:
+        config: 配置对象
+
+    Returns:
+        :class:`PreviewDeps`
+    """
+    return PreviewDeps(
+        config=config,
+        detector=SDCardDetector(),
+        scanner=PhotoScanner(
+            include_videos=config.include_videos,
+            timezone=config.timezone,
+        ),
+        renamer=PhotoRenamer(timezone=config.timezone, layout=config.photo_layout),
+        database_path=config.database_path,
+        manifest_path=config.manifest_path,
     )
 
 

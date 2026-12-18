@@ -510,7 +510,7 @@ hooks:
 | `no_photos` | 空卡或没有新照片 |
 | `partial` | 部分成功：`uploaded > 0` 且存在失败 |
 | `failure` | 非良性失败；也包含 `watch` 配置错误、预检失败、等待超时 |
-| `dry_run` | `--dry-run` 结束；不会被普通 success/failure 订阅收到 |
+| `dry_run` | `sync/watch --dry-run` 结束；不会被普通 success/failure 订阅收到。`preview` 是本地只读诊断，不触发任何钩子 |
 
 - 普通 U 盘良性跳过、锁冲突不触发钩子；
 - 任意字段非法的条目会被禁用并记录 warning；
@@ -758,8 +758,8 @@ nasphotosync status
 # 只读检查卡识别
 nasphotosync inspect
 
-# 只扫描、不上传
-nasphotosync watch --dry-run
+# 本地只读预览（不访问 NAS、不写状态）
+nasphotosync preview
 ```
 
 如果命令报配置错误，先检查 YAML 缩进、引号和路径是否存在；旧配置可以

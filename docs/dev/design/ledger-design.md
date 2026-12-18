@@ -512,10 +512,10 @@ SELECT hash FROM photos WHERE state = 'processed';
 2. 读取配置、解析挂载点/候选卷并本地识别相机卡（非相机卡不访问 NAS）
 3. 扫描 DCIM 媒体列表；空卡直接返回 NO_PHOTOS（仍走统一出口）
 4. 检查目标端主机密钥（本地后端恒通过）
-5. flush 上次遗留的 outbox，从目标端拉取新段并应用到本地缓存
+5. 非 dry-run 时 flush 上次遗留的 outbox；从目标端拉取新段并应用到本地缓存（dry-run 以 read_only 方式拉取）
 6. 预检目标照片目录可写
 7. 读取卡片稳定标识，检查克隆卡与全量哈希提醒
-8. 分类 trusted/candidate（L0/L1/L2）；dry-run 在此预览并返回
+8. 分类 trusted/candidate（L0/L1/L2）；dry-run 在此预览并返回；完全离线预览由 `preview` 使用本地缓存/清单完成，不访问 NAS
 9. 滚动校验抽样 trusted；发现不一致则整卡回退全量哈希
 10. 暂存候选到本地缓存并内联计算 SHA-256（或直传模式在卡上计算）
 11. 过滤已处理/重复内容，读取 EXIF/容器时间，推断时区
@@ -532,7 +532,7 @@ SELECT hash FROM photos WHERE state = 'processed';
 - **先上传并校验通过，再写账本。** 不能提前记录“已上传”；校验失败的文件不写 `uploaded` 事件。
 - **先写本地 outbox，再推送 NAS。** 即使推送失败、SD 卡已经拔掉，下次启动也会先重试 outbox。
 - **上传成功但事件尚未写入时崩溃。** 下次会重新上传同一张照片；确定性文件名、临时文件和不覆盖改名使重复上传结果幂等：最终名已存在且内容一致时直接复用，不会覆盖已有文件。
-- **dry-run 仍会拉取账本并做目标可写预检**，但不哈希、不上传、不写清单、不卸载，也不是完全离线模式。
+- **`sync/watch --dry-run` 是在线只读预演**：会拉取（`read_only`）账本并做只读目标可写预检，但不推送 outbox、不创建远端目录、不哈希、不上传、不写清单、不卸载；完全离线、只读本地缓存/清单的预览由 `preview` 命令提供。
 
 ### 7.2 锁的行为
 
@@ -776,6 +776,7 @@ nasphotosync ledger import --from-nas
 [`docs/user/ledger-and-recovery.md`](../../user/ledger-and-recovery.md) 为准。
 与账本直接相关的命令包括：
 
+- `nasphotosync preview`：完全离线的本地预览，只读本地缓存/清单，不访问 NAS；
 - `nasphotosync status`：推送 outbox、拉取账本并显示缓存状态；
 - `nasphotosync ledger pull` / `--force`：拉取账本，`--force` 重新下载所有段；
 - `nasphotosync ledger import --from-nas`：从 NAS 已有照片生成 `adopted` 事件；

@@ -1,0 +1,425 @@
+"""
+``preview`` 命令与输出测试
+
+覆盖 CLI 参数、人类可读/JSON 输出、退出码、完全离线运行、错误处理,
+以及不触发 feedback/hooks/卸载的约束。
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import datetime
+from pathlib import Path
+from unittest.mock import patch
+
+from nas_photosync.app.config import Config
+from nas_photosync.cli import main
+from nas_photosync.cli.commands.preview import cmd_preview
+from nas_photosync.cli.output import (
+    _preview_payload,
+    _preview_warning_label,
+    _print_preview_human,
+)
+from nas_photosync.cli.parser import build_parser
+from nas_photosync.core.preview import (
+    PREVIEW_WARNING_ITEM_FAILED,
+    PreviewItem,
+    PreviewResult,
+    PreviewStatus,
+)
+
+PREVIEW_KEYS = {
+    "schema_version",
+    "status",
+    "exit_code",
+    "mount_point",
+    "card_id",
+    "card_identity_source",
+    "card_reliable",
+    "offline",
+    "layout",
+    "local_state",
+    "counts",
+    "candidates",
+    "warnings",
+    "detail",
+}
+
+
+def make_card(root: Path) -> Path:
+    """创建最小相机卡目录"""
+    card = root / "card"
+    dcf = card / "DCIM" / "100TEST"
+    dcf.mkdir(parents=True)
+    (dcf / "DSC_0001.JPG").write_bytes(b"\xff\xd8\xff\xe0" + b"photo" * 20)
+    return card
+
+
+def make_config(tmp_path: Path) -> Config:
+    """构造隔离配置；backend 保持默认 SFTP 但不应被访问"""
+    config = Config(config_path=str(tmp_path / "config.yaml"))
+    config._config["destination"]["photos_root"] = "/photos"
+    config._config["photos"]["layout"] = "monthly"
+    config._config["source"]["eject"] = "always"
+    config._config["state"]["dir"] = str(tmp_path / "state")
+    config._config["cache"]["dir"] = str(tmp_path / "cache")
+    config._config["logging"]["file"] = str(tmp_path / "logs" / "test.log")
+    config._config["feedback"]["sound"]["mode"] = "off"
+    config._config["feedback"]["notifications"]["mode"] = "off"
+    config.save()
+    return config
+
+
+def read_json(capsys) -> dict:
+    """读取 stdout JSON"""
+    return json.loads(capsys.readouterr().out)
+
+
+def test_parser_accepts_preview_options():
+    """preview 注册设备、挂载点、快速跳过与 JSON 参数"""
+    args = build_parser().parse_args(
+        ["preview", "sda1", "--mount-point", "/mnt/card", "--full-hash", "--json"]
+    )
+    assert args.command == "preview"
+    assert args.device == "sda1"
+    assert args.mount_point == "/mnt/card"
+    assert args.full_hash is True
+    assert args.no_fast_path is False
+    assert args.json is True
+
+
+def test_preview_offline_success_human_and_json(tmp_path, capsys):
+    """preview 在无 NAS 配置/无状态文件时可完成并输出人类与 JSON 结果"""
+    config = make_config(tmp_path)
+    card = make_card(tmp_path)
+
+    code = main(
+        [
+            "--config",
+            str(config.config_path),
+            "preview",
+            "--mount-point",
+            str(card),
+        ]
+    )
+    human = capsys.readouterr().out
+    assert code == 0
+    assert "离线预览" in human
+    assert "-> /photos/" in human
+    assert "目标目录" in human
+    assert "本地账本缓存" in human
+    assert not (tmp_path / "state" / "cache.db").exists()
+    assert not (tmp_path / "state" / "manifest.db").exists()
+
+    code = main(
+        [
+            "--config",
+            str(config.config_path),
+            "preview",
+            "--mount-point",
+            str(card),
+            "--json",
+        ]
+    )
+    payload = read_json(capsys)
+    assert code == 0
+    assert set(payload) == PREVIEW_KEYS
+    assert payload["schema_version"] == 1
+    assert payload["status"] == "success"
+    assert payload["exit_code"] == 0
+    assert payload["offline"] is True
+    assert payload["layout"] == "monthly"
+    assert payload["mount_point"] == str(card)
+    assert payload["counts"]["total"] == 1
+    assert payload["counts"]["candidate"] == 1
+    assert payload["local_state"] == {
+        "cache_available": False,
+        "processed_hashes": 0,
+        "manifest_available": False,
+        "manifest_initialized": False,
+    }
+    assert payload["candidates"][0]["source"].endswith("DSC_0001.JPG")
+    assert payload["candidates"][0]["target"].startswith("/photos/2026-")
+    assert "local_cache_missing" in payload["warnings"]
+    assert "manifest_missing" in payload["warnings"]
+    assert payload["detail"] == ""
+
+
+def test_preview_device_and_mount_conflict_human_and_json(tmp_path, capsys):
+    """设备与显式挂载点互斥，返回 2 并支持 JSON"""
+    config = make_config(tmp_path)
+    code = main(
+        [
+            "--config",
+            str(config.config_path),
+            "preview",
+            "sda1",
+            "--mount-point",
+            str(tmp_path),
+        ]
+    )
+    assert code == 2
+    assert "cannot be used together" in capsys.readouterr().out
+
+    code = main(
+        [
+            "--config",
+            str(config.config_path),
+            "preview",
+            "sda1",
+            "--mount-point",
+            str(tmp_path),
+            "--json",
+        ]
+    )
+    payload = read_json(capsys)
+    assert code == 2
+    assert payload["status"] == "error"
+    assert payload["exit_code"] == 2
+    assert "cannot be used together" in payload["detail"]
+
+
+def test_preview_command_exception_becomes_json_error(tmp_path, capsys):
+    """预览服务异常转为结构化 error 结果"""
+    config = make_config(tmp_path)
+    with patch(
+        "nas_photosync.cli.commands.preview.preview_card",
+        side_effect=RuntimeError("boom"),
+    ):
+        code = main(
+            [
+                "--config",
+                str(config.config_path),
+                "preview",
+                "--mount-point",
+                str(tmp_path),
+                "--json",
+            ]
+        )
+    payload = read_json(capsys)
+    assert code == 1
+    assert payload["status"] == "error"
+    assert "preview failed: boom" in payload["detail"]
+
+
+def test_preview_command_non_camera_exit_one(tmp_path, capsys):
+    """非相机目录返回 1 并输出人类可读错误"""
+    config = make_config(tmp_path)
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    code = main(
+        [
+            "--config",
+            str(config.config_path),
+            "preview",
+            "--mount-point",
+            str(plain),
+        ]
+    )
+    output = capsys.readouterr().out
+    assert code == 1
+    assert "not a camera" in output.lower() or "No camera" in output
+
+
+def test_preview_device_policy_with_auto_discovery(tmp_path, capsys):
+    """无参数 preview 使用 strict 策略自动枚举候选卷"""
+    config = make_config(tmp_path)
+    with (
+        patch(
+            "nas_photosync.cli.commands.preview.preview_card",
+            return_value=PreviewResult(
+                status=PreviewStatus.NO_PHOTOS,
+                mount_point=tmp_path / "card",
+                layout="flat",
+                detail="No photos on the SD card",
+            ),
+        ) as preview_mock,
+    ):
+        assert main(["--config", str(config.config_path), "preview"]) == 0
+    kwargs = preview_mock.call_args.kwargs
+    assert kwargs["policy"] == "strict"
+    assert kwargs["mount_point"] is None
+    assert kwargs["full_hash"] is False
+
+
+def test_preview_device_balanced_policy(tmp_path):
+    """显式设备名使用 balanced 策略"""
+    config = make_config(tmp_path)
+    with patch(
+        "nas_photosync.cli.commands.preview.preview_card",
+        return_value=PreviewResult(status=PreviewStatus.NO_PHOTOS),
+    ) as preview_mock:
+        main(["--config", str(config.config_path), "preview", "sda1"])
+    kwargs = preview_mock.call_args.kwargs
+    assert kwargs["policy"] == "balanced"
+    assert kwargs["device_name"] == "sda1"
+    assert kwargs["mount_point"] is None
+
+
+def test_preview_command_direct_call_no_fast_path(tmp_path):
+    """--no-fast-path 映射为 full_hash，且命令函数可独立调用"""
+    config = make_config(tmp_path)
+    args = build_parser().parse_args(
+        [
+            "--config",
+            str(config.config_path),
+            "preview",
+            "--mount-point",
+            str(tmp_path),
+            "--no-fast-path",
+        ]
+    )
+    with patch(
+        "nas_photosync.cli.commands.preview.preview_card",
+        return_value=PreviewResult(status=PreviewStatus.NO_PHOTOS),
+    ) as preview_mock:
+        assert cmd_preview(args) == 0
+    assert preview_mock.call_args.kwargs["full_hash"] is True
+
+
+def test_preview_human_error_no_photos_and_empty_candidates(capsys):
+    """人类输出覆盖错误、空卡、无候选、未知 warning 与截断"""
+    _print_preview_human(
+        PreviewResult(
+            status=PreviewStatus.ERROR,
+            layout="flat",
+            detail="boom",
+        )
+    )
+    assert "boom" in capsys.readouterr().out
+
+    _print_preview_human(
+        PreviewResult(
+            status=PreviewStatus.ERROR,
+            mount_point=Path("/card"),
+            layout="flat",
+        )
+    )
+    assert "error" in capsys.readouterr().out
+
+    _print_preview_human(
+        PreviewResult(
+            status=PreviewStatus.NO_PHOTOS,
+            mount_point=Path("/card"),
+            card_id="card-1",
+            layout="flat",
+        )
+    )
+    out = capsys.readouterr().out
+    assert "/card" in out
+    assert "card-1" in out
+    assert "没有照片" in out or "No photos" in out
+
+    _print_preview_human(
+        PreviewResult(
+            status=PreviewStatus.SUCCESS,
+            mount_point=Path("/card"),
+            card_id="card-1",
+            layout="flat",
+            manifest_available=False,
+            cache_available=False,
+            warnings=("unknown_code", PREVIEW_WARNING_ITEM_FAILED),
+        )
+    )
+    out = capsys.readouterr().out
+    assert "unknown_code" in out
+    assert "没有需要预览的新照片" in out
+    assert "不可用" in out
+
+    candidates = tuple(
+        PreviewItem(
+            source=Path(f"/card/DCIM/100TEST/IMG_{index:04d}.JPG"),
+            target=f"/photos/2026-12/IMG_{index:04d}.JPG",
+            size=1,
+            relative_path=f"2026-12/IMG_{index:04d}.JPG",
+        )
+        for index in range(101)
+    )
+    _print_preview_human(
+        PreviewResult(
+            status=PreviewStatus.SUCCESS,
+            mount_point=Path("/card"),
+            layout="monthly",
+            total=101,
+            trusted=0,
+            candidate_count=101,
+            l0=0,
+            l1=0,
+            candidates=candidates,
+            manifest_available=True,
+        )
+    )
+    out = capsys.readouterr().out
+    assert "另有 1 个候选未显示" in out
+    assert "目标目录: 2026-12: 101" in out
+
+
+def test_preview_payload_and_warning_labels():
+    """JSON payload 支持覆盖退出码；所有 warning code 有中文标签"""
+    result = PreviewResult(
+        status=PreviewStatus.SUCCESS,
+        layout="flat",
+        candidates=(
+            PreviewItem(source=Path("/a.JPG"), target="/photos/a.JPG", size=3),
+        ),
+    )
+    payload = _preview_payload(result, exit_code=2)
+    assert payload["exit_code"] == 2
+    assert payload["candidates"][0]["size"] == 3
+
+    for code in (
+        "local_cache_missing",
+        "local_cache_unreadable",
+        "manifest_missing",
+        "manifest_unreadable",
+        "manifest_uninitialized",
+        "preview_item_failed",
+    ):
+        assert _preview_warning_label(code)
+    assert _preview_warning_label("custom") == "custom"
+
+
+def test_preview_does_not_use_feedback_or_hooks(tmp_path):
+    """preview 不调用 feedback、hooks，也不卸载"""
+    config = make_config(tmp_path)
+    card = make_card(tmp_path)
+    with (
+        patch("nas_photosync.app.runner.run") as run_mock,
+        patch("nas_photosync.app.hooks.emit_sync_result_hooks") as hooks_mock,
+        patch("nas_photosync.platforms.feedback.Feedback") as feedback_mock,
+        patch("nas_photosync.platforms.feedback.Feedback.notify_result") as notify_mock,
+    ):
+        code = main(
+            [
+                "--config",
+                str(config.config_path),
+                "preview",
+                "--mount-point",
+                str(card),
+            ]
+        )
+    assert code == 0
+    run_mock.assert_not_called()
+    hooks_mock.assert_not_called()
+    feedback_mock.assert_not_called()
+    notify_mock.assert_not_called()
+
+
+def test_preview_output_uses_photo_time_for_monthly(tmp_path, capsys):
+    """月度布局目标目录按本地拍摄时间/回退 mtime 生成"""
+    config = make_config(tmp_path)
+    card = make_card(tmp_path)
+    photo_path = card / "DCIM" / "100TEST" / "DSC_0001.JPG"
+    # 写入可解析 EXIF 的简单 JPG 并不现实，这里验证 mtime 回退路径即可
+    assert datetime.fromtimestamp(photo_path.stat().st_mtime).year >= 2020
+    code = main(
+        [
+            "--config",
+            str(config.config_path),
+            "preview",
+            "--mount-point",
+            str(card),
+        ]
+    )
+    assert code == 0
+    assert "2026-" in capsys.readouterr().out or "/photos/20" in ""

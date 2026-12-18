@@ -524,7 +524,7 @@ Events:
 | `no_photos` | Empty card or no new photos |
 | `partial` | Partial success: `uploaded > 0` with failures |
 | `failure` | Non-benign failure; also covers `watch` config errors, preflight failures and wait timeouts |
-| `dry_run` | `--dry-run` finished; ordinary success/failure subscribers do not receive it |
+| `dry_run` | `sync/watch --dry-run` finished; ordinary success/failure subscribers do not receive it. `preview` is a local read-only diagnostic and triggers no hooks |
 
 - Benign skips such as ordinary USB drives and lock contention do not trigger
   hooks;
@@ -781,8 +781,8 @@ nasphotosync status
 # Read-only card detection
 nasphotosync inspect
 
-# Scan only, do not upload
-nasphotosync watch --dry-run
+# Local read-only preview (no NAS access, no writes)
+nasphotosync preview
 ```
 
 If a command reports a configuration error, check YAML indentation, quoting and

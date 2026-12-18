@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import json
+import posixpath
 import shutil
 from dataclasses import asdict
 from pathlib import Path
@@ -15,6 +16,16 @@ from typing import Any
 from nas_photosync.app.runtime import Runtime
 from nas_photosync.app.services import identify_card, inspect_card
 from nas_photosync.core.i18n import tr
+from nas_photosync.core.preview import (
+    PREVIEW_WARNING_CACHE_MISSING,
+    PREVIEW_WARNING_CACHE_UNREADABLE,
+    PREVIEW_WARNING_ITEM_FAILED,
+    PREVIEW_WARNING_MANIFEST_MISSING,
+    PREVIEW_WARNING_MANIFEST_UNINITIALIZED,
+    PREVIEW_WARNING_MANIFEST_UNREADABLE,
+    PreviewResult,
+    PreviewStatus,
+)
 from nas_photosync.core.results import SyncResult, SyncStatus
 from nas_photosync.core.verify import (
     CardVerifyResult,
@@ -200,6 +211,158 @@ def _verify_card_error_payload(
     payload = _verify_card_payload(result)
     payload["exit_code"] = exit_code
     return payload
+
+
+def _preview_warning_label(code: str) -> str:
+    """
+    把稳定 warning code 映射为本地化文案
+
+    Args:
+        code: 稳定英文 warning code
+
+    Returns:
+        已本地化的 warning 说明；未知 code 原样返回
+    """
+    if code == PREVIEW_WARNING_CACHE_MISSING:
+        return tr("Local ledger cache not found; treating all photos as candidates")
+    if code == PREVIEW_WARNING_CACHE_UNREADABLE:
+        return tr("Local ledger cache is unreadable; treating all photos as candidates")
+    if code == PREVIEW_WARNING_MANIFEST_MISSING:
+        return tr("Local card manifest not found; fast skip is degraded")
+    if code == PREVIEW_WARNING_MANIFEST_UNREADABLE:
+        return tr("Local card manifest is unreadable; fast skip is degraded")
+    if code == PREVIEW_WARNING_MANIFEST_UNINITIALIZED:
+        return tr("Card manifest is not initialized; all photos are candidates")
+    if code == PREVIEW_WARNING_ITEM_FAILED:
+        return tr("Some candidates could not be previewed due to path errors")
+    return code
+
+
+def _preview_payload(
+    result: PreviewResult,
+    *,
+    exit_code: int | None = None,
+) -> dict[str, Any]:
+    """
+    构造 ``preview --json`` 的稳定 schema
+
+    Args:
+        result: 预览结果
+        exit_code: 覆盖退出码；为 ``None`` 时使用结果自身退出码
+
+    Returns:
+        机器可读 JSON 对象
+    """
+    return {
+        "schema_version": 1,
+        "status": result.status.value,
+        "exit_code": result.exit_code if exit_code is None else exit_code,
+        "mount_point": str(result.mount_point) if result.mount_point else None,
+        "card_id": result.card_id,
+        "card_identity_source": result.card_identity_source,
+        "card_reliable": result.card_reliable,
+        "offline": True,
+        "layout": result.layout,
+        "local_state": {
+            "cache_available": result.cache_available,
+            "processed_hashes": result.processed_hashes,
+            "manifest_available": result.manifest_available,
+            "manifest_initialized": result.manifest_initialized,
+        },
+        "counts": {
+            "total": result.total,
+            "trusted": result.trusted,
+            "candidate": result.candidate_count,
+            "l0": result.l0,
+            "l1": result.l1,
+        },
+        "candidates": [
+            {
+                "source": str(item.source),
+                "target": item.target,
+                "size": item.size,
+            }
+            for item in result.candidates
+        ],
+        "warnings": list(result.warnings),
+        "detail": result.detail,
+    }
+
+
+def _print_preview_human(result: PreviewResult) -> None:
+    """
+    打印本地预览的人类可读输出
+
+    Args:
+        result: 预览结果
+    """
+    if result.mount_point is not None:
+        print(tr("Mount point: %(path)s", path=result.mount_point))
+    if result.status in {
+        PreviewStatus.NOT_CAMERA_CARD,
+        PreviewStatus.MOUNT_NOT_FOUND,
+        PreviewStatus.ERROR,
+    }:
+        detail = result.detail or result.status.value
+        print(tr("Error: %(error)s", error=detail))
+        return
+    if result.card_id:
+        print(tr("Card ID: %(card_id)s", card_id=result.card_id))
+    if result.status is PreviewStatus.NO_PHOTOS:
+        print(tr("No photos on the SD card"))
+        return
+
+    manifest_state = tr("available") if result.manifest_available else tr("unavailable")
+    print(
+        tr(
+            "Offline preview: using local cache only "
+            "(processed=%(processed)d, manifest=%(manifest)s)",
+            processed=result.processed_hashes,
+            manifest=manifest_state,
+        )
+    )
+    print(
+        tr(
+            "Fast-skip classification: total=%(total)d, trusted=%(trusted)d "
+            "(L0=%(l0)d, L1=%(l1)d), candidate=%(candidate)d",
+            total=result.total,
+            trusted=result.trusted,
+            l0=result.l0,
+            l1=result.l1,
+            candidate=result.candidate_count,
+        )
+    )
+    for warning in result.warnings:
+        print(
+            tr(
+                "Warning: %(warning)s",
+                warning=_preview_warning_label(warning),
+            )
+        )
+
+    directories: dict[str, int] = {}
+    shown = 0
+    for item in result.candidates:
+        relative = item.relative_path or item.target
+        directory = posixpath.dirname(relative) or "."
+        directories[directory] = directories.get(directory, 0) + 1
+        if shown < 100:
+            print(f"{item.source} -> {item.target}")
+            shown += 1
+    if result.candidate_count > shown:
+        print(
+            tr(
+                "... and %(n)d more candidate(s) not shown",
+                n=result.candidate_count - shown,
+            )
+        )
+    if result.candidate_count == 0:
+        print(tr("No new photos to preview"))
+        return
+    summary = ", ".join(
+        f"{name}: {count}" for name, count in sorted(directories.items())
+    )
+    print(tr("Target directories: %(summary)s", summary=summary or "-"))
 
 
 def _host_key_error(runtime: Runtime) -> str:

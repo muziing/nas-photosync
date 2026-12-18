@@ -26,6 +26,18 @@ from nas_photosync.sync.manifest_sync import (
 logger = logging.getLogger(__name__)
 
 
+def _signal_failure(feedback: Feedback | None, udev_mode: bool) -> None:
+    """
+    在非 udev 模式下播放失败提示音
+
+    Args:
+        feedback: 声音/通知门面；``None`` 表示调用方不需要反馈（如 preview）
+        udev_mode: 是否由 udev 触发；udev 模式不播放失败音
+    """
+    if not udev_mode and feedback is not None:
+        feedback.play_failure()
+
+
 def resolve_mount(
     *,
     device_name: str | None,
@@ -33,7 +45,7 @@ def resolve_mount(
     udev_mode: bool,
     policy: str | None,
     detector: SDCardDetector,
-    feedback: Feedback,
+    feedback: Feedback | None,
     udev_mount_retry_timeout: float,
     configured_mount_point: str = "",
     scan_roots: list[str] | None = None,
@@ -49,7 +61,7 @@ def resolve_mount(
         udev_mode: 是否由 udev 触发
         policy: 识别策略；``None`` 使用 balanced
         detector: 卡检测器
-        feedback: 声音/通知门面
+        feedback: 声音/通知门面；``None`` 表示静默调用（供本地预览使用）
         udev_mount_retry_timeout: udev 模式等待挂载点就绪的最长秒数
         configured_mount_point: 配置中的显式挂载点；空表示自动发现
         scan_roots: 额外扫描根目录
@@ -72,8 +84,7 @@ def resolve_mount(
         )
         if found is None:
             logger.warning("Could not find the mount point for device %s", device_name)
-            if not udev_mode:
-                feedback.play_failure()
+            _signal_failure(feedback, udev_mode)
             return None, SyncResult(
                 status=SyncStatus.MOUNT_NOT_FOUND,
                 message=f"Could not find the mount point for device {device_name}",
@@ -94,8 +105,7 @@ def resolve_mount(
         )
         if not volume_candidates:
             logger.error("No usable candidate mount points found")
-            if not udev_mode:
-                feedback.play_failure()
+            _signal_failure(feedback, udev_mode)
             return None, SyncResult(
                 status=SyncStatus.NOT_CAMERA_CARD,
                 message="No usable candidate mount points found",
@@ -134,8 +144,7 @@ def resolve_mount(
                 "No camera SD card detected among the candidate volumes: %s",
                 ", ".join(str(item) for item in volume_candidates),
             )
-            if not udev_mode:
-                feedback.play_failure()
+            _signal_failure(feedback, udev_mode)
             return None, SyncResult(
                 status=SyncStatus.NOT_CAMERA_CARD,
                 message="No camera SD card detected",
@@ -148,8 +157,7 @@ def resolve_mount(
         include_videos=include_videos,
     ):
         logger.info("No camera SD card detected; skipping: %s", resolved_mount)
-        if not udev_mode:
-            feedback.play_failure()
+        _signal_failure(feedback, udev_mode)
         return None, SyncResult(
             status=SyncStatus.NOT_CAMERA_CARD,
             message="No camera SD card detected",

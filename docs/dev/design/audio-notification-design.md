@@ -398,7 +398,9 @@ class Feedback:
 | 失败状态 | 任意 | 是（`critical`） |
 | `benign`（普通 U 盘等） | 任意 | 否 |
 
-`--dry-run` 归入成功类通知，标题带 `[dry-run]` 前缀。
+`sync --dry-run` / `watch --dry-run` 归入成功类通知，标题带 `[dry-run]` 前缀。
+`preview` 是独立的本地只读诊断命令，不调用 `Feedback`：不播放声音、不发送
+桌面通知、不触发外部钩子。
 
 生命周期通知：
 

@@ -21,8 +21,8 @@ Work through these steps in order:
 # 2. Read-only detection check, no NAS access
 nasphotosync inspect
 
-# 3. Scan only, no upload, to confirm the candidate count
-nasphotosync watch --dry-run
+# 3. Scan only, no upload, to confirm the candidate count (fully offline, no NAS access)
+nasphotosync preview
 
 # 4. Sync for real
 nasphotosync watch
@@ -71,10 +71,20 @@ fallback. Changing the layout only affects future uploads; existing flat files
 are not moved. Both layouts may coexist, and `reconcile`, `audit` and restore
 operations handle them recursively.
 
-`--dry-run` prints a per-item `source -> target` preview without hashing,
-uploading or writing the manifest. It still loads the configuration, pulls the
-NAS ledger and checks that the target directory is writable, so dry-run also
-fails when the NAS is unreachable or, with SFTP, when the host key is missing.
+`nasphotosync preview` is a **fully offline** local preview: it prints a
+per-item `source -> target` preview and a target directory summary without
+contacting the NAS, building a target backend, or requiring SSH/WebDAV
+credentials. It does not hash, upload, write manifests/ledgers/outbox/cache,
+play sounds, send notifications, or eject the card. It only reads existing local
+cache and manifest files; when they are missing or unreadable, classification
+falls back to all candidates with warnings. The result is therefore a local
+estimate and may show more candidates than an online sync.
+
+`sync --dry-run` and `watch --dry-run` are **online read-only rehearsals**: they
+read the latest NAS ledger and check target writability, but still do not hash,
+upload, or write the manifest, and never write to the NAS (no outbox push, no
+remote directory creation). They still fail when the NAS is unreachable or the
+SFTP host key is missing; use `nasphotosync preview` in that case.
 
 ---
 
@@ -371,8 +381,11 @@ nasphotosync watch --mount-point /media/user/SD_CARD
 # Detection diagnostics only
 nasphotosync inspect
 
-# Scan only, no upload
-nasphotosync watch --dry-run
+# Local read-only preview (no NAS access)
+nasphotosync preview
+
+# Online read-only rehearsal (reads the latest NAS ledger without writing)
+nasphotosync sync --dry-run
 
 # Full hash
 nasphotosync sync --full-hash

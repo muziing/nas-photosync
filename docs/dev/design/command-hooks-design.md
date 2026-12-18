@@ -77,7 +77,7 @@ hooks:
 | `no_photos` | 空卡或没有新照片，`uploaded == 0` 且没有失败 |
 | `partial` | 部分成功：`uploaded > 0` 且存在失败 |
 | `failure` | 非良性失败且没有上传成功内容 |
-| `dry_run` | `--dry-run` 运行结束 |
+| `dry_run` | `sync --dry-run` / `watch --dry-run` 运行结束；`preview` 不触发任何钩子 |
 
 判定顺序：
 
@@ -176,7 +176,8 @@ NASPHOTOSYNC_VERSION
   一次事件；
 - `watch` / `watch --loop` 的同步结果仍由 `runner.run()` 触发；控制流失败由
   watch 流程触发；
-- `status`、`audit`、`reconcile`、`ledger`、`verify-card` 等维护命令不触发；
+- `status`、`audit`、`reconcile`、`ledger`、`verify-card`、`preview` 等维护/诊断
+  命令不触发；
 - 命令使用 `subprocess.run` 同步执行，不经过 shell；
 - 匹配事件的命令按配置顺序串行执行，执行期间仍持有同步操作锁；
 - 每条命令独立超时，默认 10 秒；多条命令最坏延迟为超时之和；

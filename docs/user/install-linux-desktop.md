@@ -158,8 +158,8 @@ nasphotosync watch --full-hash
 # 本次额外滚动校验 200 张 trusted 照片
 nasphotosync watch --verify-sample 200
 
-# 只扫描和分类，不哈希、不上传、不写清单
-nasphotosync watch --dry-run
+# 本地只读预览：不访问 NAS、不哈希、不上传、不写状态
+nasphotosync preview
 
 # 配置文件可放在子命令之前或之后
 nasphotosync --config ~/nas-photosync.yaml watch

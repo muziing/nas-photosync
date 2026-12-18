@@ -153,7 +153,10 @@ uv run nasphotosync watch --mount-point /media/user/SD_CARD --no-eject
 uv run nasphotosync inspect
 uv run nasphotosync inspect /media/user/SD_CARD --json --verbose
 
-# 只分类，不哈希、不上传、不写清单；仍会拉取账本做分类，不是离线模式
+# 完全离线本地预览：不访问 NAS，不写任何状态
+uv run nasphotosync preview
+
+# 在线只读预演：会只读拉取 NAS 最新账本并检查目标可写，不写 NAS/清单
 uv run nasphotosync sync --dry-run
 
 # 只读备份核验与预检
@@ -250,18 +253,22 @@ nasphotosync / python -m nas_photosync
 |---|---|---|
 | 1 | `_resolve_mount` | 解析设备名/显式挂载点/候选卷，识别相机卡；udev 模式把非相机卡和挂载点消失视为良性跳过 |
 | 2 | `scan_directory` | 扫描 `DCIM` 下的 JPG/RAW/HEIF 与视频，仅读目录和文件元数据；空卡直接返回 `NO_PHOTOS` |
-| 3 | `_prepare_ledger` | 检查目标端主机密钥（本地后端恒通过）、推送 outbox、拉取账本、读取已处理哈希与元数据；多主机共享账本时告警 |
+| 3 | `_prepare_ledger` | 检查目标端主机密钥（本地后端恒通过）；非 dry-run 时推送 outbox、拉取账本；dry-run 以只读方式拉取且不推送 outbox；读取已处理哈希与元数据；多主机共享账本时告警 |
 | 4 | `_preflight_target` | 检查后端能力与目标照片目录可写；缺少强制要求的原子不覆盖能力返回 `TARGET_UNSUPPORTED`，明确不可写返回 `TARGET_UNWRITABLE`，无法判断仅告警 |
 | 5 | `_identify_card` | 读取卡片稳定标识；容量与历史不一致时视为克隆卡并全量哈希；全量哈希过期时告警 |
 | 6 | `_build_plan` | 调用 `classify_photos` 做 L0/L1 分类；清单不可用时全部作为候选 |
-| 7 | dry-run 出口 | 预览目标路径与目录汇总；不哈希、不上传、不写清单，直接返回统计 |
+| 7 | dry-run 出口 | 在线只读预演：预览目标路径与目录汇总；不哈希、不上传、不写清单、不向 NAS 写入。完全离线预览由独立的 `preview` 命令完成 |
 | 8 | `_verify_samples` | 滚动校验 trusted 照片；发现不一致时整卡回退全量哈希 |
 | 9 | `_stage_and_upload` | 本地缓存可用（`transfer.strategy` 为 `auto`/`stage`）时：分批暂存候选照片并内联计算 SHA-256，过滤已处理/重复内容，只为要上传的照片落盘校验，再读 EXIF、上传、写账本、按条件清理缓存 |
 | 10 | `_direct_upload` | 直传模式（`transfer.strategy: direct`，或单个候选超过缓存上限自动回退）时：先在卡上计算候选哈希并去重，再读 EXIF 并直传 |
 
-注意：dry-run 仍会执行扫描、`_prepare_ledger` 与 `_preflight_target`，因此
-**不是完全离线模式**；它只是不计算整文件哈希、不上传、不写清单。第 8–10 阶段
-实现分别在 `sync/verify.py`、`sync/staging.py`、`sync/hashing.py`、
+注意：在线 `dry-run` 仍会执行扫描、只读 `_prepare_ledger` 与只读
+`_preflight_target`，因此**不是完全离线模式**；它只是不计算整文件哈希、
+不上传、不写清单，也不向 NAS 写入（不推送 outbox、不创建远端目录）。完全
+离线预览走 `nasphotosync preview`：由 `sync/preview.py` 编排，只读本地
+`cache.db`/`manifest.db`，不构建目标后端、不访问 NAS、不触发反馈或钩子，
+输出与 `--json` schema 见 [`design/preview-design.md`](design/preview-design.md)。
+第 8–10 阶段实现分别在 `sync/verify.py`、`sync/staging.py`、`sync/hashing.py`、
 `sync/upload.py`；`SyncPipeline` 中的同名方法只保留薄委托。
 
 统一出口负责：
@@ -387,6 +394,7 @@ nasphotosync / python -m nas_photosync
 | `nasphotosync sync [device]` | 同步一张卡；无参数时枚举候选卷 | 非阻塞 |
 | `nasphotosync watch` | 等待一张卡并同步一次；`--loop` 常驻 | 空闲不持锁，同步时非阻塞 |
 | `nasphotosync inspect [path]` | 只读识别诊断 | 不持锁 |
+| `nasphotosync preview [device]` | 完全离线本地预览目标路径与候选（只读本地状态，不访问 NAS） | 阻塞 |
 | `nasphotosync verify-card [path]` | 只读备份核验（`--quick` / `--offline` / `--strict-ignored`） | 阻塞 |
 | `nasphotosync status` | 推送 outbox、拉取账本、显示缓存状态 | 阻塞 |
 | `nasphotosync ledger pull [--force]` | 拉取账本并显示状态 | 阻塞 |
@@ -408,8 +416,9 @@ nasphotosync / python -m nas_photosync
 `watch` 也支持放在子命令之后。`sync` / `watch` 共享参数：`--full-hash`、
 `--no-fast-path`、`--verify-sample N`、`--dry-run`；`watch` 另有 `--timeout`、
 `--interval`、`--mount-point`、`--no-eject`、`--loop`；`sync` 另有
-`--mount-point`、`--json` 和内部 `--udev`。`inspect`、`status`、
-`verify-card`、`doctor` 支持 `--json`。
+`--mount-point`、`--json` 和内部 `--udev`。`preview` 支持 `DEVICE`、
+`--mount-point`、`--full-hash`/`--no-fast-path` 与 `--json`。`inspect`、`status`、
+`verify-card`、`preview`、`doctor` 支持 `--json`。
 
 `system` 命令只做系统集成：模板位于包内 `src/nas_photosync/systemd/` 与
 `src/nas_photosync/udev/`（`scripts/` 保留同名源码安装模板，含 automount

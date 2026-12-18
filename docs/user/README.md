@@ -115,8 +115,8 @@ nasphotosync doctor
 # 只读检查相机卡是否会被识别，不访问 NAS、不写任何东西
 nasphotosync inspect
 
-# 只扫描分类、预览目标文件名，不上传、不写清单
-nasphotosync watch --dry-run
+# 完全本地预览目标文件名与候选统计，不访问 NAS、不上传、不写任何状态
+nasphotosync preview
 
 # 正式等待一张卡并同步一次
 nasphotosync watch
@@ -184,6 +184,7 @@ sudo "$(command -v nasphotosync)" system uninstall-timers
 | 配置声音、桌面通知或手机无头推送 | [`notifications.md`](notifications.md) |
 | 判断某张卡或 U 盘会不会被识别 | [`supported-cards.md`](supported-cards.md) |
 | 核验卡片是否已安全备份、能否格式化 | [`ledger-and-recovery.md`](ledger-and-recovery.md)（`verify-card`） |
+| 在无 NAS/离线环境下预览目标路径和候选 | [`commands.md`](commands.md)（`preview`） |
 | 理解账本、缓存、恢复、对账和定时维护 | [`ledger-and-recovery.md`](ledger-and-recovery.md) |
 | 安装/卸载 udev、systemd 或定时任务 | [`commands.md`](commands.md)「system」章节、平台安装文档 |
 | 升级或卸载程序 | 本页「安装、升级与卸载」 |
@@ -223,6 +224,7 @@ sudo "$(command -v nasphotosync)" system uninstall-timers
 | udev / systemd | Linux 的系统服务机制，用来实现插卡自动触发和定时维护；按文档安装即可 |
 | Docker | 容器运行方式；适合在 NAS 上长期运行，不需要在 NAS 上直接安装 Python |
 | `verify-card` | 只读核验命令：逐文件确认卡片内容是否已安全备份 |
+| `preview` | 完全离线的本地预览命令：扫描、分类并预览目标路径，不访问 NAS、不写状态 |
 
 ---
 
