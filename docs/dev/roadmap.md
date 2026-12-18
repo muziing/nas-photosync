@@ -18,7 +18,7 @@
 
 ## 1. 当前状态
 
-当前版本为 **0.5.2**，已于 2026-12-16 发布到 PyPI；`uv tool install
+当前版本为 **0.6.0**，已于 2026-12-18 发布到 PyPI；`uv tool install
 nas-photosync` 与 `pipx install nas-photosync` 是推荐安装方式，源码安装和
 Docker 镜像继续保留。
 
@@ -64,6 +64,9 @@ Docker 镜像继续保留。
   `install-timers` 真实 root 安装、触发、锁串行与卸载验收（2026-12-16）；
 - PyPI 0.5.2 发布：TestPyPI 演练、正式发布、GitHub Release、GHCR 镜像，以及
   `uv tool` / `pipx` 安装升级与真实相机卡 + NAS 同步验证（2026-12-16）；
+- PyPI 0.6.0 发布（2026-12-18）：包含原生 WebDAV 后端与无头 `--automount`，
+  完成 TestPyPI 演练、正式发布、GitHub Release 与 GHCR 镜像发布，并验证
+  `uv tool` / `pipx`（含 `[webdav]` extra）安装、版本与配置模板可用；
 - NAS Docker 部署（fnOS，D-01–D-21，2026-12-14）；
 - 原生 WebDAV 后端（fnOS，2026-12-16；少量条件性未覆盖项与部署注意事项见
   [`test-plans/fnos-webdav-test-plan.md`](test-plans/fnos-webdav-test-plan.md)）；
@@ -107,7 +110,7 @@ Docker 镜像继续保留。
 | 媒体格式与时间来源 | [`design/media-support.md`](design/media-support.md) | 混合卡 HEIF/视频已验收 |
 | `verify-card` 只读核验 | [`design/verify-card-design.md`](design/verify-card-design.md) | 已实现并实机验收 |
 | Docker 部署与热插拔 | [`design/docker-deployment-design.md`](design/docker-deployment-design.md) | fnOS 已实机验收 |
-| PyPI 分发与 `system` 安装命令 | [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md) | 0.5.2 已发布到 PyPI（2026-12-16）；发布后验收已完成 |
+| PyPI 分发与 `system` 安装命令 | [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md) | 0.6.0 已发布到 PyPI（2026-12-18）；发布后验收已完成 |
 | 相册集成策略（external library/index + hook） | [`design/library-integration.md`](design/library-integration.md) | 决策已确认，不内置上传适配 |
 
 ---
@@ -124,7 +127,7 @@ Docker 镜像继续保留。
 | 正式 PyPI 安装补充验证 | 已完成（2026-12-16）：临时 `HOME`/`PIPX_HOME` 中从正式 PyPI 用 `pipx`（Python 3.14.10）安装 `0.5.1`、`pipx upgrade`（已最新）、强制重装、卸载，并确认可执行文件移除且配置/状态保留；PyPI JSON API 核对版本、Python 下限、许可证、分类、项目链接、README 绝对链接及 wheel/sdist SHA-256 | 无；发布新版本时按 `release.md` 复核升级 |
 | `system install-udev` 真实 Linux 安装 | 已完成（2026-12-16，正式 PyPI pipx 环境 + root）：真实安装更新原有源码版规则/服务并生成备份，路径指向已安装命令；重复安装幂等；`udevadm trigger --action=add` 模拟插卡成功触发服务并完成 1790 文件快速跳过、100 张滚动校验与自动卸载；`uninstall-udev` 移除受管文件；测试后恢复原源码版文件且 SHA-256 与测试前一致。实体普通 U 盘（Samsung Flash Drive，NTFS + vfat 双分区）插入后 udev 自动触发两个服务实例，均 `Result=success`、`ExecMainStatus=0`，检测为非相机卡后静默跳过，无 NAS/上传/账本/反馈/卸载日志，U 盘保持挂载；正式 PyPI 0.5.1 的 `sync --udev sda1/sda2 --json` 均返回 `not_camera_card`、`exit_code=0` | 无 |
 | `system install-timers` 真实启用 | 已完成（2026-12-16，正式 PyPI pipx 环境 + root）：两个 timer `enabled`/`active`，`list-timers` 显示每日 03 点与每周一 04 点计划；真实 `reconcile.service` 运行成功；持锁时服务为 `activating`，释放后 `Result=success`、`ExecMainStatus=0`；`uninstall-timers` 移除 4 个单元且账本文件数与配置 SHA-256 不变，配置/缓存/账本保留；测试后恢复测试前状态（timer 不存在、原 udev 文件恢复） | 无 |
-| `system install-udev --automount` 实机验收 | 已完成主链路实机验收（2026-12-18，无头 Ubuntu 26.04 + 本地构建 wheel + 测试 venv）：root 安装 drop-in、停用逐卡 fstab、udevadm trigger 触发、只读挂载 `/dev/sdb1`、strict 识别、1790 张 trusted 快速跳过、50 张滚动校验、服务退出自动卸载均通过，测试后恢复原系统集成与配置；详见 [`design/card-detection-design.md`](design/card-detection-design.md) 第 18.6 节 | 无；正式发布时按 `release.md` 常规复核；不同 UUID 换卡、普通 U 盘清理与同步失败卸载由自动化测试覆盖，具备物理硬件时可补实机 |
+| `system install-udev --automount` 实机验收 | 已完成主链路实机验收（2026-12-18，无头 Ubuntu 26.04 + 本地构建 wheel + 测试 venv）：root 安装 drop-in、停用逐卡 fstab、udevadm trigger 触发、只读挂载 `/dev/sdb1`、strict 识别、1790 张 trusted 快速跳过、50 张滚动校验、服务退出自动卸载均通过，测试后恢复原系统集成与配置；详见 [`design/card-detection-design.md`](design/card-detection-design.md) 第 18.6 节 | 无；0.6.0 已随版本发布；不同 UUID 换卡、普通 U 盘清理与同步失败卸载由自动化测试覆盖，具备物理硬件时可补实机 |
 
 ### 4.2 实机验收缺口（P1，具备硬件时补）
 
