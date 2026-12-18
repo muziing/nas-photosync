@@ -246,7 +246,7 @@ udevadm info --query=property --name=/dev/mmcblk0p1
 - **卡必须有可识别的文件系统**：NAS PhotoSync 支持 exFAT、vfat/FAT、NTFS。
 
 如果未登录也必须同步，请改用 Linux 无头方案，例如通过
-`sudo nasphotosync system install-udev --automount` 启用只读自动挂载/卸载，
+`sudo "$(command -v nasphotosync)" system install-udev --automount` 启用只读自动挂载/卸载，
 或使用 `/etc/fstab` / systemd mount 做系统级挂载，详见
 [`install-linux-headless.md`](install-linux-headless.md)。桌面环境由 udisks2
 自动挂载，通常不需要 `--automount`；如果额外启用，挂载由服务只读创建并在
