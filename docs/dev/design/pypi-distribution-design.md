@@ -207,8 +207,8 @@ Trusted Publishing：
 
 ### 3.6 系统集成
 
-PyPI 用户没有仓库目录，现有 `scripts/install-udev.sh` 依赖
-`@PROJECT_DIR@/.venv/bin/python`，不能直接复用。
+PyPI 用户没有仓库目录，源码脚本 `scripts/install-udev.sh` 依赖项目
+`.venv/bin/python -m nas_photosync`，不能直接复用。
 
 **决策：新增 `nasphotosync system` 命令组，模板随 wheel 分发。**
 
@@ -249,11 +249,14 @@ PyPI 用户没有仓库目录，现有 `scripts/install-udev.sh` 依赖
 - `src/nas_photosync/systemd/nas-photosync-reconcile.service|.timer`
 - `src/nas_photosync/systemd/nas-photosync-audit.service|.timer`
 
-仓库 `scripts/` 下保留同名模板作为源码安装入口，使用 `@PROJECT_DIR@` 路径；
-`nasphotosync system` 读取包内模板并渲染安装后的可执行文件路径。两条路径不生成
-完全相同的 unit 文本（源码路径 vs 已安装可执行文件路径），分别由
-`tests/integration/test_scripts.py` 与 `tests/app/test_system.py` 覆盖；修改模板时
-需要同步 `src/nas_photosync/` 包内模板与 `scripts/` 副本。
+上述包内模板是唯一来源，`scripts/` 不再保留模板副本：
+`nasphotosync system` 通过 `importlib.resources` 读取模板并渲染安装后的可执行
+文件路径；源码安装脚本从仓库或 sdist 的 `src/nas_photosync/` 直接读取同一模板，
+把 `@CLI_COMMAND@` / `@CLI_BIN_DIR@` 渲染为项目 `.venv` 下的 Python 命令与目录。
+两条路径不生成完全相同的 unit 文本（已安装可执行文件路径 vs 项目虚拟环境命令），
+但共享 `@RUN_USER@`、`@RUN_GROUP@`、`@RUN_HOME@` 等占位符契约，分别由
+`tests/integration/test_scripts.py` 与 `tests/app/test_system.py` 覆盖；模板契约
+测试还会禁止 `scripts/` 重新出现重复模板，并校验两种渲染器都不残留占位符。
 
 ### 3.7 文档与安装体验
 
@@ -289,7 +292,7 @@ PyPI 用户没有仓库目录，现有 `scripts/install-udev.sh` 依赖
 2. 实现 `system install/uninstall/status`；
 3. 覆盖 root、非 root、`SUDO_USER`、dry-run、备份、幂等、平台分支；
 4. 更新 Linux 桌面/无头文档和命令参考；
-5. 保留 shell 脚本兼容路径，并分别覆盖两条安装路径的测试（模板变更需同步两份）。
+5. 保留 shell 脚本兼容路径，与包内共用同一模板并分别覆盖两条安装路径的测试。
 
 ### 阶段 D：发布执行（0.6.0 已发布）
 

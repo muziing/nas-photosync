@@ -122,7 +122,7 @@ class TestTemplates:
     def test_render_replaces_all_tokens(self, context: system.SystemContext):
         """渲染后不残留占位符"""
         rendered = system.render_template(
-            "@EXECUTABLE@ @EXECUTABLE_DIR@ @RUN_USER@ @RUN_GROUP@ @RUN_HOME@",
+            "@CLI_COMMAND@ @CLI_BIN_DIR@ @RUN_USER@ @RUN_GROUP@ @RUN_HOME@",
             context,
         )
         assert str(context.executable) in rendered

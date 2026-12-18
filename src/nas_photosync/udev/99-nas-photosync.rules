@@ -5,8 +5,8 @@
 # nasphotosync 在程序内完成。普通 U 盘会触发服务，但会静默退出，不响铃，
 # 也不会访问 NAS。
 #
-# 本文件由 `nasphotosync system install-udev` 写入
-# /etc/udev/rules.d/99-nas-photosync.rules。
+# 本模板随包分发，由 `nasphotosync system install-udev` 或
+# `scripts/install-udev.sh` 渲染并写入 /etc/udev/rules.d/99-nas-photosync.rules。
 
 # 1. 内置 mmc/SD 读卡器（分区）
 ACTION=="add", SUBSYSTEM=="block", ENV{DEVTYPE}=="partition", \

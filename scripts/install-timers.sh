@@ -34,6 +34,7 @@ nasphotosync_require_root
 nasphotosync_resolve_run_user
 
 VENV_PY="$PROJECT_DIR/.venv/bin/python"
+TEMPLATE_DIR="$(nasphotosync_template_root "$PROJECT_DIR")/systemd"
 
 if [ ! -x "$VENV_PY" ]; then
     msg install_timers_venv_missing "$VENV_PY"
@@ -42,10 +43,10 @@ if [ ! -x "$VENV_PY" ]; then
 fi
 
 for unit in \
-    "$SCRIPT_DIR/$RECONCILE_SERVICE" \
-    "$SCRIPT_DIR/$RECONCILE_TIMER" \
-    "$SCRIPT_DIR/$AUDIT_SERVICE" \
-    "$SCRIPT_DIR/$AUDIT_TIMER"; do
+    "$TEMPLATE_DIR/$RECONCILE_SERVICE" \
+    "$TEMPLATE_DIR/$RECONCILE_TIMER" \
+    "$TEMPLATE_DIR/$AUDIT_SERVICE" \
+    "$TEMPLATE_DIR/$AUDIT_TIMER"; do
     if [ ! -f "$unit" ]; then
         msg install_timers_missing_unit "$unit"
         exit 1
@@ -63,10 +64,10 @@ install_unit() {
 
 msg install_timers_step1
 mkdir -p "$UNIT_DIR"
-install_unit "$SCRIPT_DIR/$RECONCILE_SERVICE"
-install_unit "$SCRIPT_DIR/$RECONCILE_TIMER"
-install_unit "$SCRIPT_DIR/$AUDIT_SERVICE"
-install_unit "$SCRIPT_DIR/$AUDIT_TIMER"
+install_unit "$TEMPLATE_DIR/$RECONCILE_SERVICE"
+install_unit "$TEMPLATE_DIR/$RECONCILE_TIMER"
+install_unit "$TEMPLATE_DIR/$AUDIT_SERVICE"
+install_unit "$TEMPLATE_DIR/$AUDIT_TIMER"
 echo
 
 msg install_timers_step2

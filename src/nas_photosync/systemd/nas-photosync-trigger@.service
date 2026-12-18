@@ -1,7 +1,8 @@
 # NAS PhotoSync 触发服务模板
 # 由 udev 规则触发，用于处理 SD 卡照片上传。
 #
-# 本文件由 `nasphotosync system install-udev` 渲染并写入
+# 本模板随包分发，由 `nasphotosync system install-udev` 或
+# `scripts/install-udev.sh` 渲染并写入
 # /etc/systemd/system/nas-photosync-trigger@.service。
 
 [Unit]
@@ -14,14 +15,14 @@ Type=oneshot
 # 等待设备完全就绪
 ExecStartPre=/bin/sleep 2
 # 运行已安装的 nasphotosync；不依赖仓库或虚拟环境路径
-ExecStart=@EXECUTABLE@ sync --udev %i
+ExecStart=@CLI_COMMAND@ sync --udev %i
 # 同步可能耗时较长；不要用 systemd 默认 90 秒超时杀死持锁进程
 TimeoutStartSec=infinity
 WorkingDirectory=@RUN_HOME@
 User=@RUN_USER@
 Group=@RUN_GROUP@
 Environment=HOME=@RUN_HOME@
-Environment=PATH=@EXECUTABLE_DIR@:/usr/local/bin:/usr/bin:/bin
+Environment=PATH=@CLI_BIN_DIR@:/usr/local/bin:/usr/bin:/bin
 Environment=TZ=Asia/Shanghai
 # 桌面会话环境：用户已登录时用于播放提示音和发送通知；未登录时路径不存在，
 # NAS PhotoSync 会自动降级到蜂鸣器，不影响同步。

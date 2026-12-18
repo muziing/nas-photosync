@@ -423,9 +423,10 @@ nasphotosync / python -m nas_photosync
 `--mount-point`、`--full-hash`/`--no-fast-path` 与 `--json`。`inspect`、`status`、
 `verify-card`、`preview`、`doctor` 支持 `--json`。
 
-`system` 命令只做系统集成：模板位于包内 `src/nas_photosync/systemd/` 与
-`src/nas_photosync/udev/`（`scripts/` 保留同名源码安装模板，含 automount
-drop-in），渲染与写文件在 `app/system.py`，root/用户解析和
+`system` 命令只做系统集成：模板唯一来源位于包内
+`src/nas_photosync/systemd/` 与 `src/nas_photosync/udev/`（含 automount
+drop-in），`scripts/` 下的源码安装脚本直接读取同一份模板；Python 渲染与写文件
+在 `app/system.py`，源码脚本渲染在 `scripts/_install-common.sh`，root/用户解析和
 `systemctl`/`udevadm` 调用在 `platforms/systemd.py`；`--automount` 生成
 `nas-photosync-trigger@.service.d/50-automount.conf`，其
 `system udev-mount` / `udev-unmount` 内部入口由 `app/udev_mount.py` 调用
@@ -589,11 +590,12 @@ Linux 间按大小写不敏感兼容，存在仅大小写不同歧义时回退�
 
 ### 8.3 Linux 自动触发
 
-- 包内 `src/nas_photosync/udev/99-nas-photosync.rules`（`scripts/` 保留源码
-  安装副本）宽匹配 mmc、USB 存储、`ID_DRIVE_FLASH_SD` 以及 superfloppy 卡；
+- 包内唯一模板 `src/nas_photosync/udev/99-nas-photosync.rules`（源码安装脚本
+  直接读取同一文件）宽匹配 mmc、USB 存储、`ID_DRIVE_FLASH_SD` 以及 superfloppy 卡；
 - udev 触发 `nas-photosync-trigger@<device>.service`；
 - 服务执行安装后的 `nasphotosync sync --udev %i`（模板占位符由
-  `system install-udev` 或 `scripts/install-udev.sh` 渲染）；
+  `system install-udev` 或 `scripts/install-udev.sh` 分别渲染为已安装可执行文件
+  或项目 `.venv/bin/python -m nas_photosync`）；
 - 服务模板注入 `XDG_RUNTIME_DIR` / `DBUS_SESSION_BUS_ADDRESS`，用户已登录时
   可播放桌面声音并发送通知；未登录时自动降级；`TimeoutStartSec=infinity`；
 - 无头服务器可加 `--automount` 安装 drop-in，在 `ExecStartPre` 以 root 只读
@@ -832,6 +834,22 @@ PyPI 发布由 [`.github/workflows/release.yml`](https://github.com/muziing/nas-
 两者共用 `scripts/_install-common.sh` 中的 root 检查、用户解析和单元渲染
 函数。安装后仍建议运行 `sudo scripts/diagnose-udev.sh` 确认规则命中。
 
+系统集成模板只有一份：包内 `src/nas_photosync/udev/` 与
+`src/nas_photosync/systemd/`（sdist 与 wheel 都包含，含 automount drop-in）。
+模板只使用以下占位符，由两条安装路径分别渲染：
+
+| 占位符 | `nasphotosync system` | 源码安装脚本 |
+|---|---|---|
+| `@CLI_COMMAND@` | 安装后的 `nasphotosync` 绝对路径 | `<项目>/.venv/bin/python -m nas_photosync` |
+| `@CLI_BIN_DIR@` | 可执行文件所在目录 | `<项目>/.venv/bin` |
+| `@RUN_USER@` / `@RUN_GROUP@` | 运行用户/主组 | `SUDO_USER` 的用户/主组 |
+| `@RUN_HOME@` | 运行用户主目录 | `SUDO_USER` 主目录 |
+
+两条路径渲染后都校验不得残留未知占位符；`scripts/` 不再保留模板副本，
+模板契约由 `tests/integration/test_scripts.py` 和 `tests/app/test_system.py`
+覆盖。新增占位符时必须同时更新 `app/system.py`、`scripts/_install-common.sh`
+与契约测试。
+
 PyPI 安装用户没有仓库目录，应使用 `nasphotosync system install-udev` /
 `install-timers`；模板随 wheel 分发（含
 `systemd/nas-photosync-trigger@.service.d/50-automount.conf`），渲染逻辑在
@@ -839,8 +857,9 @@ PyPI 安装用户没有仓库目录，应使用 `nasphotosync system install-ude
 `systemctl`/`udevadm` 调用；`--automount` 的 `system udev-mount` /
 `udev-unmount` 内部入口通过 `app/udev_mount.py` 调用
 `platforms/mounting.py` 完成只读挂载和卸载。
-`scripts/` 下的 shell 安装脚本保留给源码运行和兼容旧流程；开发、CI 与
-发布校验脚本统一放在 `devtools/`，不随 sdist 分发。
+`scripts/` 下的 shell 安装脚本保留给源码运行和兼容旧流程，直接从仓库或
+sdist 的 `src/nas_photosync/` 读取模板；开发、CI 与发布校验脚本统一放在
+`devtools/`，不随 sdist 分发。
 
 ### 10.5 容器镜像
 

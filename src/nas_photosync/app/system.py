@@ -227,8 +227,8 @@ def render_template(template: str, context: SystemContext) -> str:
         SystemIntegrationError: 渲染后仍有未知占位符
     """
     rendered = (
-        template.replace("@EXECUTABLE@", str(context.executable))
-        .replace("@EXECUTABLE_DIR@", str(context.executable_dir))
+        template.replace("@CLI_COMMAND@", str(context.executable))
+        .replace("@CLI_BIN_DIR@", str(context.executable_dir))
         .replace("@RUN_USER@", context.user)
         .replace("@RUN_GROUP@", context.group)
         .replace("@RUN_HOME@", str(context.home))

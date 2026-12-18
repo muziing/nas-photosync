@@ -33,9 +33,12 @@ while [ "$#" -gt 0 ]; do
     esac
 done
 
+TEMPLATE_ROOT="$(nasphotosync_template_root "$PROJECT_DIR")"
+RULE_TEMPLATE="$TEMPLATE_ROOT/udev/99-nas-photosync.rules"
+TRIGGER_TEMPLATE="$TEMPLATE_ROOT/systemd/nas-photosync-trigger@.service"
 DROPIN_DIR="$UNIT_DIR/nas-photosync-trigger@.service.d"
 DROPIN_FILE="$DROPIN_DIR/50-automount.conf"
-DROPIN_TEMPLATE="$SCRIPT_DIR/nas-photosync-trigger@.service.d/50-automount.conf"
+DROPIN_TEMPLATE="$TEMPLATE_ROOT/systemd/nas-photosync-trigger@.service.d/50-automount.conf"
 
 echo "=========================================="
 msg install_udev_title
@@ -46,8 +49,8 @@ nasphotosync_require_root
 nasphotosync_resolve_run_user
 
 REQUIRED_FILES=(
-    "$SCRIPT_DIR/99-nas-photosync.rules"
-    "$SCRIPT_DIR/nas-photosync-trigger@.service"
+    "$RULE_TEMPLATE"
+    "$TRIGGER_TEMPLATE"
 )
 if [ "$AUTOMOUNT" -eq 1 ]; then
     REQUIRED_FILES+=("$DROPIN_TEMPLATE")
@@ -63,14 +66,14 @@ done
 # 安装 udev 规则
 msg install_udev_step1
 mkdir -p "$RULES_DIR"
-install -m 644 "$SCRIPT_DIR/99-nas-photosync.rules" "$RULES_DIR/99-nas-photosync.rules"
+install -m 644 "$RULE_TEMPLATE" "$RULES_DIR/99-nas-photosync.rules"
 msg install_udev_installed_rule "$RULES_DIR/99-nas-photosync.rules"
 
 # 安装并渲染 systemd 服务
 msg install_udev_step2
 mkdir -p "$UNIT_DIR"
 nasphotosync_render_unit \
-    "$SCRIPT_DIR/nas-photosync-trigger@.service" \
+    "$TRIGGER_TEMPLATE" \
     "$UNIT_DIR/nas-photosync-trigger@.service" \
     "$PROJECT_DIR"
 msg install_udev_installed_unit "$UNIT_DIR/nas-photosync-trigger@.service"
