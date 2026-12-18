@@ -262,7 +262,7 @@ media automatically through udisks2, with two important limitations:
   vfat/FAT and NTFS.
 
 If you need syncing without a logged-in session, use the headless Linux setup,
-for example `sudo nasphotosync system install-udev --automount` for read-only
+for example `sudo "$(command -v nasphotosync)" system install-udev --automount` for read-only
 automount/unmount, or a system-level mount through `/etc/fstab` or a systemd
 mount unit; see [`install-linux-headless.md`](install-linux-headless.en.md).
 On desktops udisks2 mounts cards automatically, so `--automount` is usually

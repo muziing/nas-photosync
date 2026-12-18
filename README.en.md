@@ -31,8 +31,10 @@ writable mounted directory is enough.
 ## Why use it
 
 - **Sync on insert**: on Linux it can run as a udev auto-trigger or a manual
-  `watch`; with the reader plugged into the NAS, a Docker container can listen
-  continuously. Built-in SD slots and any USB card reader work;
+  `watch`; headless hosts can add `--automount` for read-only automatic mounting
+  and post-sync unmounting; with the reader plugged into the NAS, a Docker
+  container can listen continuously. Built-in SD slots and any USB card reader
+  work;
 - **No duplicate uploads**: identity is the file content (SHA-256), so
   already-processed content is skipped directly — re-inserting the same card
   does not re-read the whole card;

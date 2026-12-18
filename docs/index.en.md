@@ -3,7 +3,7 @@
 > Document type: Documentation home
 > Status: Current
 > Audience: Software users and project developers
-> Last updated: 2026-12-17
+> Last updated: 2026-12-18
 
 **Insert a camera SD card and securely sync new photos and videos to your NAS.**
 The same content is never uploaded twice, and photos deleted in your NAS photo
@@ -28,7 +28,10 @@ library do not come back on the next insert.
 - **Safe retries**: write a temporary file, verify after upload, never overwrite the target;
 - **Read-only card handling**: never writes, renames, deletes, or formats the camera card;
 - **Regular USB drives are skipped silently**: the NAS is contacted only for camera cards;
-- **Multiple platforms**: Linux desktop, headless Linux servers, Windows desktop, and Docker on NAS.
+- **Multiple platforms**: Linux desktop, headless Linux servers (with optional
+  read-only automount/unmount), Windows desktop, and Docker on NAS;
+- **Multiple target backends**: SSH/SFTP, local or already-mounted directories,
+  and an optional native WebDAV backend.
 
 ---
 
