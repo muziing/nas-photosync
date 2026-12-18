@@ -178,7 +178,7 @@ docs/
 | [`dev/design/ledger-design.md`](dev/design/ledger-design.md) | 当前 | 账本数据模型与恢复语义 |
 | [`dev/design/fast-skip-design.md`](dev/design/fast-skip-design.md) | 当前（Linux、Windows 均已实测） | 快速跳过算法与边界 |
 | [`dev/design/verify-card-design.md`](dev/design/verify-card-design.md) | 已实现并实机验收（2026-12-15） | 只读核验卡片是否已安全备份 |
-| [`dev/design/card-detection-design.md`](dev/design/card-detection-design.md) | 当前（含历史迁移记录） | 相机卡识别与自动触发 |
+| [`dev/design/card-detection-design.md`](dev/design/card-detection-design.md) | 已实现并实机验收（含历史迁移记录；`--automount` 主链路 2026-12-18） | 相机卡识别、自动触发与自动挂载/卸载 |
 | [`dev/design/watch-mode-design.md`](dev/design/watch-mode-design.md) | 当前 `watch` 流程 | `watch` 生命周期与平台差异 |
 | [`dev/design/audio-notification-design.md`](dev/design/audio-notification-design.md) | 当前 | 声音与桌面通知设计 |
 | [`dev/design/upload-safety-design.md`](dev/design/upload-safety-design.md) | 当前 | 本地落盘、不覆盖、上传后校验、超时、临时文件与中断恢复 |

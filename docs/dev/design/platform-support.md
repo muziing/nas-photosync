@@ -17,7 +17,7 @@
 
 | 平台 | 触发方式 | 目的地 | 状态 | 说明 |
 |---|---|---|---|---|
-| Linux 无头服务器 | udev（可选 `--automount` 自动只读挂载/卸载）；或单次 `watch` | SSH；本地目录；WebDAV（可选 extra） | ✅ 已实机验证 | 主力场景；`--automount` 自动化测试通过、待发布版本实机验收；systemd timer 做对账/审计；WebDAV 无远端 shell |
+| Linux 无头服务器 | udev（可选 `--automount` 自动只读挂载/卸载）；或单次 `watch` | SSH；本地目录；WebDAV（可选 extra） | ✅ 已实机验证 | 主力场景；`--automount` 已通过自动化测试与无头 Ubuntu 26.04 主链路实机验收（2026-12-18）；systemd timer 做对账/审计；WebDAV 无远端 shell |
 | Linux 桌面 | udev；或单次 `watch` | SSH；本地目录；WebDAV（可选 extra） | ✅ 已实机验证 | 桌面通知/声音可用；注意 GVFS 挂载可见性 |
 | Windows 桌面 | 单次 `watch`（登录时调度） | SSH；本地目录；WebDAV（可选 extra） | ✅ 已实机验证（`watch`） | 不自动触发、不自动卸载、不开机自启 |
 | 飞牛 OS（fnOS） | SSH；NAS 上手动 `sync`；Docker `watch --loop` | SSH；本地目录；WebDAV（可选 extra，2026-12-16 实机验收） | ✅ SSH、WebDAV 与 Docker 场景均已实机验证（Docker 2026-12-14，WebDAV 2026-12-16） | 容器不运行 udev；卡需宿主挂载；WebDAV 细节见 [`../test-plans/fnos-webdav-test-plan.md`](../test-plans/fnos-webdav-test-plan.md)，Docker 见 [`docker-deployment-design.md`](docker-deployment-design.md) |
@@ -185,8 +185,9 @@ NAS 目的地是可控的，建议约定：
 
 - 单卡；多卡队列暂缓；
 - Windows 无自动触发、无自动卸载；
-- 无头 Linux 自动挂载/卸载已通过 `--automount` 实现并通过自动化测试，尚未在
-  发布版本上完成实机验收；
+- 无头 Linux 自动挂载/卸载已通过 `--automount` 实现，并在无头 Ubuntu 26.04
+  完成主链路实机验收（2026-12-18，本地构建 wheel）；换不同 UUID 卡、普通
+  U 盘清理和同步失败卸载由自动化测试覆盖，具备硬件时可补实机；
 - NAS USB 自动触发暂不承诺；
 - macOS 未测试；
 - `backend: local` 已实现；SMB/NFS 建议由操作系统挂载后使用；原生 WebDAV

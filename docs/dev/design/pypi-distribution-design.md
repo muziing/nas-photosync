@@ -1,7 +1,7 @@
 # PyPI 分发设计
 
 > 文档类型：分发设计
-> 状态：已发布（0.5.2，2026-12-16；发布后 Linux 验收已收尾）；工作区新增未发布的 `--automount` drop-in（自动化测试完成，待发布后实机验收）
+> 状态：已发布（0.5.2，2026-12-16；发布后 Linux 验收已收尾）；工作区新增未发布的 `--automount` drop-in（自动化测试与无头 Ubuntu 26.04 主链路实机验收已完成，待正式版本发布）
 > 适用平台：Linux / Windows
 > 最后更新：2026-12-18
 > 读者：维护者、发布负责人
@@ -353,8 +353,14 @@ PyPI 用户没有仓库目录，现有 `scripts/install-udev.sh` 依赖
   幂等保留、移除空目录与 helper 挂载/卸载校验有自动化测试覆盖
   （`tests/app/test_system.py`、`tests/platforms/test_mounting.py`、
   `tests/app/test_udev_mount.py`、`tests/integration/test_scripts.py`）；
-- [ ] `--automount` 在发布版本的 Linux 无头实机上验证换卡自动挂载、普通 U 盘
-  清理和同步失败后卸载（待下一次发布验收）；
+- [x] `--automount` 在无头 Ubuntu 26.04 实机上以 root 真实安装 drop-in 并验证
+  主链路（2026-12-18，本地构建 wheel + 测试 venv，Python 3.14.4）：停用逐卡
+  fstab 后经 `udevadm trigger` 触发，helper 只读挂载 `/dev/sdb1` 至
+  `/run/nas-photosync/mnt/sdb1`，同步主体以普通用户完成 strict 识别、
+  1790 张 trusted 快速跳过与 50 张滚动校验（无新照片上传），服务退出时 helper
+  自动卸载并正常结束；测试后恢复系统集成与配置原状。换不同 UUID 卡、普通 U
+  盘清理和同步失败卸载由自动化测试覆盖，具备硬件时可补实机；正式发布后按
+  `release.md` 常规复核；
 - [x] `sudo nasphotosync system install-timers` 真实启用两个 timer（2026-12-16
   在正式 PyPI 的 pipx 安装环境中以 root 实测）：两个 timer 均为 `enabled` /
   `active`，`systemctl list-timers` 显示每日 03 点与每周一 04 点计划；真实

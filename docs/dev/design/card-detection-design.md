@@ -4,8 +4,8 @@
 > 状态：已实现（Linux 识别、udev、U 盘、卸载、快速跳过已验收；Windows
 > `watch` 与两种读卡器已于 2026-12-11 回归；HEIF 与 DCIM 内视频已于
 > 2026-12-14 在 Nikon Z50 II 混合卡实机通过；`--automount` 自动挂载/卸载
-> 自动化测试完成、待发布版本实机验收；纯 HEIF-only/视频-only、RAW-only、
-> 多卡告警待验收）
+> 已于 2026-12-18 在无头 Ubuntu 26.04 完成主链路实机验收（见 18.6）；
+> 纯 HEIF-only/视频-only、RAW-only、多卡告警待验收）
 > 最后更新：2026-12-18
 > 适用平台：Linux（udev 自动触发 + `watch`）、Windows（仅 `watch`）
 > 相关文档：
@@ -849,8 +849,8 @@ run() 统一出口按 source.eject 卸载（Windows 不操作）
 ### 6.7 可选：udev 自动挂载与卸载（`--automount`）
 
 无头系统没有桌面 udisks2 自动挂载，逐张卡写 `/etc/fstab` UUID 条目也无法
-覆盖新卡。自 2026-12-18 起提供可选的 automount 能力（代码与自动化测试已完成，
-尚未在发布版本上完成实机验收）：
+覆盖新卡。自 2026-12-18 起提供可选的 automount 能力（代码、自动化测试与无头
+Ubuntu 26.04 主链路实机验收均已完成，见 18.6）：
 
 - 默认 `system install-udev` 保持原有行为（只安装规则与触发服务）；
 - `system install-udev --automount` 额外生成 drop-in：
@@ -1757,7 +1757,7 @@ U 盘：
 | P-04 | 真实 RAW-only 卡 | 未实机验证 | 本轮真实卡含 18 个 NEF，随 JPG 上传成功；仍无 RAW-only 卡 |
 | P-05 | 多张相机卡同时插入 | 未实机验证 | 当前单卡；需第二张卡验证“只处理第一张 + WARNING” |
 | P-06 | 多卡队列 | 未实现 | 见 [`multi-card-queue-design.md`](multi-card-queue-design.md) |
-| P-07 | udev `--automount` 自动挂载/卸载实机验收 | 自动化测试完成（2026-12-18）；待发布版本实机验证 | 需验证不同 UUID 新卡、普通 U 盘只读挂载后清理、同步失败仍卸载与 journal 日志 |
+| P-07 | udev `--automount` 自动挂载/卸载实机验收 | 主链路已实机验收（2026-12-18，无头 Ubuntu 26.04，本地构建 wheel + 测试 venv）：root 安装 drop-in、逐卡 fstab 停用、udevadm trigger 触发、只读挂载、strict 识别、快速跳过、滚动校验、服务退出自动卸载均通过；测试后系统集成完整恢复，详见 18.6 | 不同 UUID 换卡、普通 U 盘临时只读挂载后清理、同步失败仍卸载由自动化测试覆盖，具备对应物理硬件时可补实机验收 |
 
 ### 18.4 已知限制
 
@@ -1777,3 +1777,54 @@ USB 读卡器：已拔出
 U 盘：未插入
 NAS 测试目录：/volume1/.nas-photosync/win-e2e（1797 条照片/账本）
 ```
+
+### 18.6 udev `--automount` 实机验收（2026-12-18）
+
+#### 18.6.1 环境与准备
+
+```text
+无头机：muzing-pc4，Ubuntu 26.04.1 LTS，systemd 259，无桌面会话
+测试版本：本地构建 wheel/sdist（含 --automount，版本号仍为 0.5.2）
+安装方式：~/nas-photosync-automount-test/venv（系统 Python 3.14.4，
+          依赖通过清华镜像源安装）+ 本地 wheel
+相机卡：USB 读卡器，/dev/sdb1，exFAT，UUID=DA0C-005E，
+        1790 个媒体文件（JPG 1772、NEF 18），15.9 GiB
+原系统状态：pipx 安装的 nasphotosync 0.5.2 + 旧触发服务 + 逐卡 fstab
+```
+
+测试前先备份 `/etc/fstab`、udev 规则与触发服务到
+`~/nas-photosync-automount-test/backup/`，备份用户配置，并临时将
+`source.eject` 设为 `never`；测试结束恢复全部文件。
+
+#### 18.6.2 执行步骤与结果
+
+| 步骤 | 命令/操作 | 结果 |
+|---|---|---|
+| 1. 远端自动化测试 | 从 sdist 运行 `tests/platforms/test_mounting.py`、`tests/app/test_udev_mount.py`、`tests/app/test_system.py`、`tests/cli/test_system.py` 与 `tests/integration/test_scripts.py` | 155 passed, 11 skipped（环境条件跳过）；与本地全量门禁结论一致 |
+| 2. 安装新系统集成 | `sudo .../venv/bin/nasphotosync system install-udev --automount --user muzing --executable .../venv/bin/nasphotosync`；此前注释掉 fstab 中的 `UUID=DA0C-005E` 条目 | `unchanged` udev 规则，`update` 触发服务并生成 `.bak`，`create` drop-in；`systemd-analyze verify` 通过 |
+| 3. 触发 udev | `sudo udevadm trigger --action=add --sysname-match=sdb1` | 启动 `nas-photosync-trigger@sdb1.service` |
+| 4. 挂载 helper | `ExecStartPre=+... system udev-mount %i` | journal：`Mounted /dev/sdb1 (exfat) at /run/nas-photosync/mnt/sdb1 with options ro,nosuid,nodev,noexec` |
+| 5. 同步主体 | `ExecStart=... sync --udev sdb1`，以 `muzing` 用户运行 | 找到新挂载点；strict 识别成功（`dcf_jpg_raw_exif`，1790 媒体）；`trusted=1790`、`candidate=0`；滚动校验 50 张通过；结果 `No new photos to upload` |
+| 6. 程序卸载策略 | 配置 `source.eject: never` | 日志：`Configuration disables ejecting after sync` |
+| 7. 服务退出清理 | `ExecStopPost=+... system udev-unmount %i` | journal：`Unmounted /run/nas-photosync/mnt/sdb1 (via udev helper)`；挂载点与临时目录移除；服务 `Deactivated successfully`、`Finished` |
+| 8. 恢复原状 | 运行恢复脚本并核对 | `/etc/fstab` 条目恢复、触发服务路径恢复为 pipx 可执行文件、drop-in 目录移除、`/run/nas-photosync` 清理、`/etc` 备份清理、无遗留挂载；`systemd-analyze verify` 通过 |
+
+#### 18.6.3 安全拒绝路径（非 root 验证）
+
+在不挂载真实设备的前提下，使用真实块设备直接调用底层 helper：
+
+- `/dev/sda2`（ext4 系统盘）被拒绝：`unsupported filesystem type ... ext4`；
+- `/dev/sda`（无文件系统）被拒绝；
+- `../sda2` 路径穿越被拒绝：`invalid device name`；
+- 对 `sda2` 调用 `udev-unmount` 判定为非 helper 挂载，良性跳过，未卸载系统盘；
+- 非 root 调用 `system udev-mount` 返回 2 并提示需要 sudo。
+
+#### 18.6.4 覆盖边界
+
+本次实机验收覆盖了“插卡 → udev 触发 → 只读挂载 → 识别同步 → 服务退出
+自动卸载 → 系统集成恢复”的主链路。以下物理场景没有对应硬件，由自动化测试
+覆盖，后续具备硬件时可补实机确认：
+
+- 更换另一张不同 UUID 的 SD 卡免配置挂载；
+- 普通 U 盘临时只读挂载后由 strict 识别拒绝并自动卸载；
+- NAS 不可达或上传失败时服务退出仍卸载（`ExecStopPost` 逻辑与单元测试覆盖）。
