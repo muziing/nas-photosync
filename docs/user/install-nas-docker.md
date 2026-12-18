@@ -25,7 +25,7 @@
 - 容器不负责挂载/卸载 SD 卡，也不运行 udev；
 - 不要在容器内执行 `sudo`、`udisksctl` 或 `umount`；
 - 不保证容器能看到宿主块设备，卡片稳定标识可能退化为全量哈希；
-- 默认镜像为基础安装（不含 WebDAV 所需的 `httpx` extra），可使用 `backend: local` 与 `sftp`；在容器内使用原生 `backend: webdav` 需自行构建带 `[webdav]` extra 的镜像（默认镜像与 Compose 未启用，也不在默认 Docker 验收范围）；SMB/FTP 原生后端尚未实现；
+- 默认镜像为基础安装（不含 WebDAV 所需的 `httpx` extra），可使用 `backend: local` 与 `sftp`；在容器内使用原生 `backend: webdav` 需自行构建带 `[webdav]` extra 的镜像（默认镜像与 Compose 未启用，也不在默认 Docker 验收范围）；不提供原生 SMB/FTP 后端；
 - 不自动擦卡、不自动弹出。
 
 已验证环境：飞牛 fnOS（Debian 12）、Docker 28.5.2、Compose v2.40.3、

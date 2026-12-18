@@ -164,7 +164,6 @@ Docker 镜像继续保留。
 | 并发与多机 | 多机并发协调/claim（P2，低优先级） | 同一张物理卡不会同时插入两台机器，典型部署是每次只把一张卡插入一台机器、多张卡也逐张处理；真实并发是多台机器各自同步不同的卡，或同一张卡在前一跳账本未同步时换机，结果至多是重复读取/传输和重复事件，不会损坏或覆盖。候选方向是 NAS 原子 `mkdir` 协调并处理 stale/TTL、NFS/SMB 原子性与续期；只有实际观察到重复耗时成为问题时再评估 |
 | 触发与队列 | 多卡顺序队列 | 已有草案 [`design/multi-card-queue-design.md`](design/multi-card-queue-design.md)；当前单卡 + `watch --loop` 串行等待，需确认是否有足够多卡需求 |
 | 目标后端 | `rclone` backend | 候选；用于不挂载时覆盖 SMB/WebDAV/S3，尚未做需求与安全语义评估 |
-| 目标后端 | 原生 SMB / FTP 后端 | 仅保留配置占位，未实现；SMB 成本最高，FTP 不作为核心候选 |
 | 上传策略 | `target_temp` 卡 → 目标 `.temp` 流式策略 | 当前只有 `stage`/`direct`；需评估目标端权限、校验与中断恢复复杂度 |
 | 目录迁移 | 旧平铺 → 月度目录一次性迁移 | 暂缓；当前允许混存；迁移需同时修复账本 `name`、`photo_locations` 与冲突语义 |
 | 媒体 | MTS/M2TS 容器时间解析 | 当前 MP4/MOV/M4V 解析 `mvhd`，MTS/M2TS 回退 mtime；需评估是否值得解析复杂容器 |
@@ -185,7 +184,6 @@ Docker 镜像继续保留。
 
 - 多卡顺序队列（单卡优先）；
 - 旧平铺自动迁移（允许混存）；
-- 原生 SMB/FTP 后端；
 - 多架构镜像（arm64）；
 - 平台适配中的 macOS 功能开发与测试；
 - 大范围性能优化和算法重写。
@@ -206,6 +204,8 @@ Docker 镜像继续保留。
 - MHL/ASC MHL/PDF 报告；
 - 专业视频格式（MXF/CRM/ProRes RAW 等）；
 - Immich/PhotoPrism 直接上传；
+- 原生 SMB/FTP 后端：NAS 不开 SSH 时用 WebDAV，SMB/NFS 用操作系统挂载 +
+  `local`；
 - Windows 自动卸载。
 
 ---

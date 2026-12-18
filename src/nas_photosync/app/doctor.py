@@ -184,7 +184,8 @@ def run_doctor(config: Config, *, online: bool = False) -> dict[str, Any]:
             DoctorCheck(
                 "destination_backend",
                 DOCTOR_ERROR,
-                f"{backend} is not implemented yet",
+                f"{backend} is not supported; use webdav or local with an "
+                "operating-system mount",
             )
         )
 

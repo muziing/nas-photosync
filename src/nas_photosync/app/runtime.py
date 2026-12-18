@@ -202,8 +202,9 @@ def build_backend(config: Config) -> TargetBackend:
     if backend == "webdav":
         return WebDAVBackend(build_webdav_config(config))
     raise ValueError(
-        f"destination.backend {backend!r} is not implemented yet; "
-        "use 'sftp', 'local' or 'webdav'"
+        f"destination.backend {backend!r} is not supported; use 'webdav' or "
+        "'local' with an operating-system mount instead; supported backends: "
+        "'sftp', 'local', 'webdav'"
     )
 
 

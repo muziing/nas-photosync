@@ -18,7 +18,6 @@ def default_config() -> dict[str, Any]:
             "mount_point": "",
             "scan_roots": [],
             "discovery": "auto",
-            "policy": "balanced",
             "eject": "auto",
             "card_id": "auto",
             "watch": {
@@ -58,20 +57,6 @@ def default_config() -> dict[str, Any]:
                 "auth": "auto",
                 "case_sensitive": True,
                 "use_env_proxy": False,
-            },
-            "smb": {
-                "server": "",
-                "share": "",
-                "username": "",
-                "password_file": "",
-                "domain": "",
-            },
-            "ftp": {
-                "host": "",
-                "port": 21,
-                "username": "",
-                "password_file": "",
-                "tls": True,
             },
         },
         "photos": {
@@ -125,7 +110,6 @@ def default_config() -> dict[str, Any]:
             "full_hash_interval_days": 0,
         },
         "audit": {
-            "hash_mode": "auto",
             "nice": 19,
             "ionice_class": 3,
         },

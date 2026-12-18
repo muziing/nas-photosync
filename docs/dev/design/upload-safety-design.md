@@ -252,10 +252,13 @@ YYYYMMDD_HHMMSS_mmm_原名__<内容哈希前 8 位>_2.ext
 ```yaml
 transfer:
   verify:
-    mode: size          # off | size | hash | sample（解析器兼容 auto，按 off 处理）
+    mode: size          # off | size | hash | sample
     sample_percent: 10  # 仅 sample 使用
   remote_fsync: auto    # auto | off
 ```
+
+历史值 `auto` 已废弃：配置加载时记录告警并回退默认的 `size`，不再按 `off`
+静默处理。
 
 - `off`：不校验内容，只依赖传输命令退出码；
 - `size`：比较远端文件大小（默认）；

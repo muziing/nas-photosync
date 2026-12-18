@@ -67,17 +67,17 @@ situation and open its install guide.
 | Card reader stays connected to a **NAS** with Docker (such as fnOS) | In-container `watch --loop` | The container watches the mounted card directory for new cards | [`install-nas-docker.md`](install-nas-docker.md) |
 | Always-on **headless Linux server / small PC** | udev + `--automount` automount/unmount | Read-only mounts new cards and unmounts after sync without a desktop session | [`install-linux-headless.md`](install-linux-headless.md) |
 | Program runs on the NAS itself, or the share is already mounted as a folder and you **do not want SSH** | `backend: local` | Reads and writes local/mounted directories without remote login | [`configuration.md`](configuration.md) |
-| The NAS only exposes **WebDAV**, without SSH/SFTP | `backend: webdav` (optional extra) | Uploads and syncs the ledger over native HTTP/HTTPS WebDAV; no server-side hash, fsync, or remote shell | Section 4.3 of [`configuration.md`](configuration.md) |
+| The NAS does not offer or you **do not want to enable SSH/SFTP** | `backend: webdav` (optional extra) | Uploads and syncs the ledger over native HTTP/HTTPS WebDAV, covering almost all NAS devices; no server-side hash, fsync, or remote shell; alternatively use an OS mount with `local` | Section 4.3 of [`configuration.md`](configuration.md) |
 
 **Not sure which one to choose?**
 
 - Only one daily computer: choose Linux desktop or Windows desktop;
 - Want the NAS to read the card: use NAS Docker if the reader can stay on the NAS
   and the NAS supports Docker; otherwise run on your daily computer;
-- Do not want to configure SSH: make sure the NAS share is already mounted as a
-  local folder, then use `backend: local` as described in
-  [`configuration.md`](configuration.md); if the NAS only exposes WebDAV, use
-  `backend: webdav` as described in section 4.3.
+- Do not want to configure SSH: prefer `backend: webdav` as described in section
+  4.3 of [`configuration.md`](configuration.md); if the NAS share is already
+  mounted as a local folder, you can also use `backend: local`. Native SMB/FTP
+  backends are not provided.
 
 > For SSH/SFTP setups, prepare the NAS account, directories, and SSH key first:
 > see [`install-nas.md`](install-nas.md). `backend: local` skips SSH but still

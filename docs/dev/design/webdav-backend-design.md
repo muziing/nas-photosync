@@ -22,6 +22,9 @@ WebDAV 入口，但没有开放 SSH/SFTP，或者在客户端上配置系统挂�
 新增第三个原生后端 `webdav`，直接通过 HTTP/HTTPS 使用 NAS 的 WebDAV 服务
 完成照片上传、账本同步、核验与审计。
 
+WebDAV 已覆盖“NAS 不支持或不想开启 SSH”的使用场景；原生 SMB/FTP 后端经评估
+不再开发（成本高、收益低），SMB/NFS 继续由操作系统挂载后使用 `local`。
+
 目标：
 
 - 完整实现现有 `TargetBackend` 契约，并如实声明能力；

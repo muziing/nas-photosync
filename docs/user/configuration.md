@@ -135,7 +135,7 @@ photos:
 
 | 字段 | 默认值 | 说明 |
 |---|---|---|
-| `destination.backend` | `sftp` | `sftp` / `local` / `webdav`（WebDAV 需安装 `nas-photosync[webdav]`）；`smb`、`ftp` 尚未实现 |
+| `destination.backend` | `sftp` | `sftp` / `local` / `webdav`（WebDAV 需安装 `nas-photosync[webdav]`）；不支持原生 `smb` / `ftp` |
 | `destination.photos_root` | `/volume1/Photos` | 远程后端使用的 NAS 照片根目录 |
 | `destination.ledger_root` | `/volume1/.nas-photosync/ledger` | 远程后端使用的 NAS 账本目录 |
 
@@ -254,11 +254,12 @@ destination:
 - 单文件上传沿用 `transfer.timeout.*`；元数据查询与流式下载使用客户端内置的
   连接/读空闲超时，不限制持续有数据进展的长传输。
 
-### 4.4 预留后端
+### 4.4 不支持的 SMB/FTP 后端
 
-`destination.smb`、`destination.ftp` 已有配置占位，但当前运行时会明确报错
-“未实现”。需要使用 SMB/NFS 时，优先在操作系统层挂载，然后使用
-`backend: local`。
+NAS PhotoSync 不提供原生 SMB/FTP 后端，也不再保留配置占位；`destination.backend`
+写 `smb` 或 `ftp` 会明确报错。需要 SMB/NFS 时，在操作系统层挂载共享目录后
+使用 `backend: local`；NAS 不支持或不想开启 SSH 时，优先使用原生
+`backend: webdav`，它已覆盖绝大多数 NAS 的无 SSH 场景。
 
 ---
 
@@ -269,7 +270,6 @@ destination:
 | `source.mount_point` | `""` | 显式挂载点；空表示自动发现 |
 | `source.scan_roots` | `[]` | 额外扫描根目录，例如 `["/cards"]` |
 | `source.discovery` | `auto` | `auto` / `lsblk` / `fs` |
-| `source.policy` | `balanced` | 预留字段；当前由命令入口决定实际策略（见下方说明） |
 | `source.eject` | `auto` | `auto` / `always` / `never` |
 | `source.card_id` | `auto` | `auto` / `off` |
 
@@ -282,10 +282,11 @@ destination:
 `source.scan_roots` 与 `source.discovery` 用于容器/NAS 场景；`source.watch.loop`
 启用后，`watch` 会在每次同步后等待卡片移除并继续等待下一张卡。
 
-> `source.policy` 当前是预留字段，实际识别策略由命令入口决定：udev 使用
-> `strict`，`watch` 自动枚举使用 `balanced`，显式 `--mount-point` 使用
-> `manual`，`sync` 无设备时使用 `strict`、显式设备使用 `balanced`。详见
-> [`supported-cards.md`](supported-cards.md)。
+> 识别策略由命令入口决定：udev 使用 `strict`，`watch` 自动枚举使用
+> `balanced`，显式 `--mount-point` 使用 `manual`，`sync` 无设备时使用
+> `strict`、显式设备使用 `balanced`。历史配置中的 `source.policy` 已废弃并会
+> 被忽略，加载时记录告警，可用 `nasphotosync config migrate --write` 清理。
+> 详见 [`supported-cards.md`](supported-cards.md)。
 
 `source.eject`：容器、NAS 本机和网络共享场景建议设为 `never`。无头服务器
 使用 `system install-udev --automount` 时也建议设为 `never`，因为挂载和卸载
@@ -332,8 +333,9 @@ destination:
 | `transfer.remote_fsync` | `auto` | `auto` / `off` |
 | `transfer.require_atomic_rename` | `true` | 要求目标端原子不覆盖放置；不满足时拒绝运行 |
 
-> 配置解析器兼容 `transfer.verify.mode: auto`，但当前上传引擎会把 `auto`
-> 按 `off` 处理，不建议使用；需要校验时请明确写 `size`、`hash` 或 `sample`。
+> `transfer.verify.mode: auto` 已废弃，不再按 `off` 静默处理；配置为 `auto`
+> 时加载会告警并回退到默认的 `size` 校验。需要其他校验强度时请明确写
+> `off`、`size`、`hash` 或 `sample`。
 
 说明：
 
@@ -440,9 +442,12 @@ HEIF/HEIC/HIF 始终作为照片处理，不受该开关影响。视频专用目
 
 | 字段 | 默认值 | 说明 |
 |---|---|---|
-| `audit.hash_mode` | `auto` | 预留字段；当前 `audit --hash` 固定按目标端能力执行，修改不生效 |
 | `audit.nice` | `19` | 远端哈希的 nice 值 |
 | `audit.ionice_class` | `3` | 远端哈希的 ionice 等级 |
+
+`audit --hash` 始终按目标端能力执行哈希校验，没有额外的模式开关；历史配置中
+的 `audit.hash_mode` 已废弃并被忽略，加载时记录告警，可用
+`nasphotosync config migrate --write` 清理。
 
 `nice` / `ionice` 只在支持远端 shell 的后端生效。
 
@@ -541,7 +546,6 @@ source:
   mount_point: ""
   scan_roots: []
   discovery: auto
-  policy: balanced
   eject: auto
   card_id: auto
   watch:
@@ -578,18 +582,6 @@ destination:
     auth: auto
     case_sensitive: true
     use_env_proxy: false
-  smb:
-    server: ""
-    share: ""
-    username: ""
-    password_file: ""
-    domain: ""
-  ftp:
-    host: ""
-    port: 21
-    username: ""
-    password_file: ""
-    tls: true
 
 photos:
   layout: flat
@@ -639,7 +631,6 @@ fast_skip:
   full_hash_interval_days: 0
 
 audit:
-  hash_mode: auto
   nice: 19
   ionice_class: 3
 

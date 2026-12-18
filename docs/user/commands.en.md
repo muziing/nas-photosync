@@ -479,8 +479,9 @@ nasphotosync config migrate --write
 ```
 
 `config init` writes a v2 template; an existing file is not overwritten unless
-`--force` is given. `config migrate` rewrites a legacy file as v2 and keeps a
-`config.yaml.bak` backup.
+`--force` is given. `config migrate` rewrites a legacy file as v2 and removes
+the deprecated `source.policy`, `audit.hash_mode`, and `destination.smb` /
+`destination.ftp` placeholders, keeping a `config.yaml.bak` backup.
 
 ---
 

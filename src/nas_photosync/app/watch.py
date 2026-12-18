@@ -185,10 +185,10 @@ def _preflight(config: Config) -> bool:
             logger.error("Invalid WebDAV configuration: %s", exc)
             return False
         return True
-    if backend != "sftp":
+    if backend in {"smb", "ftp"}:
         logger.error(
-            "destination.backend %r is not implemented yet; "
-            "use 'sftp', 'local' or 'webdav'",
+            "destination.backend %r is not supported; use 'webdav' or "
+            "'local' with an operating-system mount instead",
             backend,
         )
         return False

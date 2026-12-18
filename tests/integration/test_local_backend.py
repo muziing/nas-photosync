@@ -105,9 +105,9 @@ class TestLocalBackendEndToEnd:
         assert second.uploaded == 0
 
     def test_unsupported_backend_fails_fast(self, tmp_path):
-        """尚未实现的后端在装配时给出明确错误"""
+        """不支持的 SMB/FTP 后端在装配时给出明确错误"""
         config = make_config(tmp_path)
         config._config["destination"]["backend"] = "smb"
 
-        with pytest.raises(ValueError, match="not implemented"):
+        with pytest.raises(ValueError, match="not supported"):
             run(mount_point=make_card(tmp_path), config=config)

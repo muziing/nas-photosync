@@ -28,10 +28,10 @@ Limitations:
 - block-device identity may be unavailable in the container, so fast-skip may
   fall back to full hashing;
 - the default image uses the base install (without the `httpx` extra needed by
-  WebDAV) and supports `backend: local` and `sftp`; using native
-  `backend: webdav` inside the container requires building a custom image with
-  the `[webdav]` extra (not enabled in the default image or Compose, and outside
-  the default Docker acceptance scope); native SMB/FTP are not implemented;
+  WebDAV) and supports `backend: local` and `sftp`; using native `backend: webdav`
+  inside the container requires building a custom image with the `[webdav]`
+  extra (not enabled in the default image or Compose, and outside the default
+  Docker acceptance scope); native SMB/FTP backends are not provided;
 - the card is never formatted, erased, or automatically ejected.
 
 Verified environment: fnOS (Debian 12), Docker 28.5.2, Compose v2.40.3,
