@@ -716,7 +716,7 @@ devtools/windows/run-win-smoke.ps1             # 自动化冒烟检查
 | Linux 内置 mmc / USB 读卡器识别 | 已实机验证 |
 | 普通 U 盘拒绝、udev 静默退出 | 已实机验证 |
 | 相机卡 udev 自动触发 | 已实机验证 |
-| udev `--automount` 自动挂载/卸载（helper、drop-in、普通 U 盘清理） | 代码与自动化测试完成；待发布版本实机验收 |
+| udev `--automount` 自动挂载/卸载（helper、drop-in） | 已实机验收主链路（2026-12-18，无头 Ubuntu 26.04，本地构建 wheel：root 安装 drop-in、只读挂载、strict 识别、快速跳过、服务退出自动卸载，测试后恢复）；换不同 UUID 卡、普通 U 盘清理与同步失败卸载由自动化测试覆盖 |
 | Linux 桌面声音与系统通知 | 已实机验证（watch 与 udev 登录态；未登录受挂载限制） |
 | Windows 声音与桌面通知 | 已实机验证（2026-12-11；Toast 未注册 AUMID 时自动回退气泡） |
 | 蜂鸣器硬件 | 本机 `winsound.Beep` 可听；专用蜂鸣器设备仍待验证 |
