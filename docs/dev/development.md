@@ -746,7 +746,7 @@ devtools/windows/run-win-smoke.ps1             # 自动化冒烟检查
 | 原生 WebDAV 后端（fnOS） | 已实机验收（2026-12-16，隔离测试目录）；客户端导入/采纳于 2026-12-18 补齐并仅由自动化覆盖，fnOS 实机复测待补；少量条件性未覆盖项与部署注意事项见 [`test-plans/fnos-webdav-test-plan.md`](test-plans/fnos-webdav-test-plan.md) 第 5.2、5.3 节 |
 | 容器内 fast-skip 与热插拔 | 已实机验证（`/run/udev` + `rslave`） |
 | Python 3.12–3.14 | Linux CI/全量测试通过；Windows 11 实机全量测试通过（2026-12-15，3.12.10/3.13.17/3.14.10） |
-| PyPI 发布与安装 | 0.6.0 已于 2026-12-18 发布到 PyPI；TestPyPI 演练、`uv tool` / `pipx`（含 `[webdav]` extra）安装及配置模板验证通过；GitHub Release 与 GHCR 镜像同步发布 |
+| PyPI 发布与安装 | 0.7.0 已于 2026-12-18 发布到 PyPI；TestPyPI 演练、`uv tool` / `pipx` 安装及版本验证通过；GitHub Release 与 GHCR 镜像同步发布 |
 | `system` 系统集成 | Windows 上返回 2 已验证；Linux 使用正式 PyPI 0.5.1 安装环境完成真实 root udev/timer 安装、插卡触发、锁串行、卸载与普通 U 盘静默退出验收（2026-12-16） |
 | 外部命令钩子 | 单元测试与集成测试通过；支持无头通知脚本与同步后集成 |
 | 其他 NAS 厂商、ARM64 镜像 | 待验证 |

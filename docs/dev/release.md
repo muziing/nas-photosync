@@ -15,8 +15,8 @@
 本文只描述发布操作。包名、Python 下限、产物内容和 trusted publishing 的
 设计理由见 [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md)。
 
-> 当前状态：0.5.1 已于 2026-12-15、0.5.2 已于 2026-12-16、0.6.0 已于
-> 2026-12-18 发布到 PyPI（0.6.0 已完成 TestPyPI 演练、GitHub Release 与 GHCR
+> 当前状态：0.5.1 已于 2026-12-15、0.5.2 已于 2026-12-16、0.6.0 与 0.7.0 已于
+> 2026-12-18 发布到 PyPI（0.7.0 已完成 TestPyPI 演练、GitHub Release 与 GHCR
 > 镜像发布）。下面的首次发布配置步骤保留给后续维护者或重建发布环境时参考；
 > 后续实机验收缺口见 [`roadmap.md`](roadmap.md) 第 4 节。
 

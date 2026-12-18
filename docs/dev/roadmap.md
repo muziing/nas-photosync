@@ -18,7 +18,7 @@
 
 ## 1. 当前状态
 
-当前版本为 **0.6.0**，已于 2026-12-18 发布到 PyPI；`uv tool install
+当前版本为 **0.7.0**，已于 2026-12-18 发布到 PyPI；`uv tool install
 nas-photosync` 与 `pipx install nas-photosync` 是推荐安装方式，源码安装和
 Docker 镜像继续保留。
 
@@ -69,6 +69,10 @@ Docker 镜像继续保留。
 - PyPI 0.6.0 发布（2026-12-18）：包含原生 WebDAV 后端与无头 `--automount`，
   完成 TestPyPI 演练、正式发布、GitHub Release 与 GHCR 镜像发布，并验证
   `uv tool` / `pipx`（含 `[webdav]` extra）安装、版本与配置模板可用；
+- PyPI 0.7.0 发布（2026-12-18）：包含 `preview` 本地预览、WebDAV 客户端
+  流式导入/采纳、`transfer.rename.*` 改名安全重试与 `WITH_WEBDAV` 构建参数，
+  完成 TestPyPI 演练、正式发布、GitHub Release 与 GHCR 镜像发布，并验证
+  `uv tool` / `pipx` 安装与版本可用；
 - NAS Docker 部署（fnOS，D-01–D-21，2026-12-14）；
 - 原生 WebDAV 后端（fnOS，2026-12-16；少量条件性未覆盖项与部署注意事项见
   [`test-plans/fnos-webdav-test-plan.md`](test-plans/fnos-webdav-test-plan.md)）；
@@ -112,7 +116,7 @@ Docker 镜像继续保留。
 | 媒体格式与时间来源 | [`design/media-support.md`](design/media-support.md) | 混合卡 HEIF/视频已验收 |
 | `verify-card` 只读核验 | [`design/verify-card-design.md`](design/verify-card-design.md) | 已实现并实机验收 |
 | Docker 部署与热插拔 | [`design/docker-deployment-design.md`](design/docker-deployment-design.md) | fnOS 已实机验收 |
-| PyPI 分发与 `system` 安装命令 | [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md) | 0.6.0 已发布到 PyPI（2026-12-18）；发布后验收已完成 |
+| PyPI 分发与 `system` 安装命令 | [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md) | 0.7.0 已发布到 PyPI（2026-12-18）；发布后验收已完成 |
 | 相册集成策略（external library/index + hook） | [`design/library-integration.md`](design/library-integration.md) | 决策已确认，不内置上传适配 |
 | `preview` 本地只读预览与在线 dry-run 收紧 | [`design/preview-design.md`](design/preview-design.md) | 已实现（2026-12-18）：完全离线、只读本地缓存/清单、不触发反馈/钩子；在线 dry-run 不再向 NAS 写入 |
 
