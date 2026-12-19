@@ -189,7 +189,7 @@ ssh-keygen -F "[YOUR_NAS_HOST]:2222"
 | `Permission denied (publickey)` | 公钥没有加入 NAS 的 `authorized_keys`，或权限不对 |
 | `Host key verification failed` | `known_hosts` 缺少或主机密钥变化 |
 | 连接超时 | 主机、端口、防火墙或网络错误 |
-| 提示输入密码 | `batch_mode` 被关闭，或密钥未被接受 |
+| 提示输入密码 | 密钥未被接受（`batch_mode: false` 会被配置校验拒绝，不再允许交互提示） |
 | 找不到配置中的私钥 | `key_path` 路径错误，Windows 路径写法不对 |
 | `destination.backend 'smb'/'ftp' is not supported` | 原生 SMB/FTP 后端明确不做；NAS 不开 SSH 时用 `backend: webdav`，SMB/NFS 共享用操作系统挂载后配 `backend: local` |
 
@@ -200,7 +200,8 @@ chmod 700 ~/.ssh
 chmod 600 ~/.ssh/authorized_keys
 ```
 
-不要通过关闭 `strict_host_key_checking` 来绕过主机密钥问题。
+不要通过关闭 `strict_host_key_checking` 来绕过主机密钥问题；显式配置为 `false`
+会被 `doctor` 与 `watch` 预检拒绝。
 
 ### WebDAV 连接、证书与权限
 

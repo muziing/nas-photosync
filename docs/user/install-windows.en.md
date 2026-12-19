@@ -118,7 +118,9 @@ ssh-keygen -F "[YOUR_NAS_HOST]:2222"
 
 NAS PhotoSync always uses `StrictHostKeyChecking=yes` and `BatchMode=yes`: it
 never disables host key verification and never prompts for a password
-interactively.
+interactively. Setting `strict_host_key_checking: false` or `batch_mode: false`
+is rejected by configuration validation; non-boolean or empty values fall back
+to `true` with a warning.
 
 ### 3.3 Verify
 

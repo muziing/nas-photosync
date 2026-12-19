@@ -957,7 +957,12 @@ systemd/udev，失败不会被伪装成成功。命令实现位置和新增命�
 
 ### 11.3 安全约定
 
-- SSH 使用固定 `known_hosts`，不使用 `StrictHostKeyChecking=no`；
+- SSH 使用固定 `known_hosts`，`destination.sftp.strict_host_key_checking` 与
+  `batch_mode` 必须保持 `true`：显式 `false` 会被配置校验直接拒绝（`doctor`
+  与 `watch` 预检报错，`SSHConfig` 直接构造同样拒绝），非法/空布尔值回退
+  `true` 并告警；主机与用户名禁止以 `-` 开头或包含空白/控制字符，端口必须
+  为 1–65535 的整数；POSIX 连接复用控制套接字放在用户专属 `0700` 目录
+  （`$XDG_RUNTIME_DIR/nas-photosync`，含 `%C`）；
 - `host_id` 只允许 `[A-Za-z0-9._-]{1,64}` 且非 `.`/`..`；远端账本列表与
   本地镜像/outbox 路径都经过校验和包含性检查，不信任远端返回的路径；
 - 本地数据目录建议 `700`，数据库、账本段、锁文件建议 `600`；

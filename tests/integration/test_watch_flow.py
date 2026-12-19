@@ -130,7 +130,7 @@ def integration_env(tmp_path, monkeypatch):
             "username": "tester",
             "key_path": str(tmp_path / "id_ed25519"),
             "known_hosts": str(tmp_path / "known_hosts"),
-            "strict_host_key_checking": False,
+            "strict_host_key_checking": True,
             "batch_mode": True,
         }
     )

@@ -8,7 +8,8 @@ SSH/SFTP 目标后端
   shell 解释；
 - 所有远端路径使用 POSIX 风格字符串；SFTP 批处理参数拒绝控制字符、双引号、
   反斜杠、通配符与 ``..`` 段，并用双引号安全引用；
-- 默认校验主机密钥，不在自动化流程中关闭 ``StrictHostKeyChecking``。
+- 始终校验主机密钥并启用 ``BatchMode=yes``，构造配置时拒绝关闭
+  ``StrictHostKeyChecking`` 或交互式提示。
 
 上传器仍然复用本模块的 ``SSHConfig`` 构造命令；后续会把传输原语也收敛到
 这里，使 ``target/uploader.py`` 与具体协议解耦。
@@ -28,7 +29,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from nas_photosync.core.filenames import contains_control_character
-from nas_photosync.core.fsutil import open_regular_file
+from nas_photosync.core.fsutil import ensure_private_dir, open_regular_file
 from nas_photosync.target.contracts import (
     TEMP_DIR_NAME,
     RemoteFile,
@@ -142,17 +143,92 @@ def _sftp_transfer_command(verb: str, source: str, destination: str) -> str:
     return f"{verb} {_quote_sftp_path(source)} {_quote_sftp_path(destination)}"
 
 
+def _validate_ssh_field(
+    value: str,
+    label: str,
+    *,
+    forbidden: str,
+) -> None:
+    """
+    校验 SSH 连接字段并拒绝选项注入与不可信字符
+
+    OpenSSH 会把以 ``-`` 开头的目标/用户参数当作命令行选项，因此这里拒绝
+    以 ``-`` 开头的字段、空值、空白、控制字符/代理项以及分隔符等特殊字符；
+    验证失败时抛出 :class:`ValueError`。
+
+    Args:
+        value: 待校验的字段值
+        label: 字段名称，用于错误信息
+        forbidden: 额外禁止出现的字符集合
+
+    Raises:
+        ValueError: 字段类型、取值或字符集不合法
+    """
+    if not isinstance(value, str):
+        raise ValueError(f"{label} must be a string, got {type(value).__name__}")
+    if not value:
+        raise ValueError(f"{label} must not be empty")
+    if value.startswith("-"):
+        raise ValueError(f"{label} must not start with '-': {value!r}")
+    if contains_control_character(value) or any(char.isspace() for char in value):
+        raise ValueError(
+            f"{label} must not contain whitespace or control characters: {value!r}"
+        )
+    for char in forbidden:
+        if char in value:
+            raise ValueError(
+                f"{label} contains forbidden character {char!r}: {value!r}"
+            )
+
+
 def _default_control_path() -> str:
     """
-    计算 SSH 连接复用的控制套接字路径
+    计算 SSH 连接复用的用户专属控制套接字路径
 
-    使用跨平台临时目录，避免在非 Linux 系统上硬编码 ``/tmp``。
-    Windows 不会使用该路径（连接复用已禁用）。
+    POSIX 下优先使用 ``$XDG_RUNTIME_DIR`` 下的私有目录（权限 ``0700``），
+    缺失或不可用时回退到临时目录下按用户 UID 隔离的私有目录；路径包含
+    OpenSSH ``%C`` 哈希占位符，避免可预测的共享套接字路径。Windows 不使用
+    该路径（连接复用已禁用），只返回临时目录下的占位路径，不创建目录。
 
     Returns:
-        形如 ``<临时目录>/nas-photosync-ssh-%r@%h:%p`` 的字符串
+        形如 ``<私有目录>/ssh-%C`` 的字符串
+
+    Raises:
+        OSError: 所有候选目录都无法创建为安全的私有目录
     """
-    return str(Path(tempfile.gettempdir()) / "nas-photosync-ssh-%r@%h:%p")
+    if IS_WINDOWS:
+        return str(Path(tempfile.gettempdir()) / "nas-photosync-ssh-%C")
+    candidates: list[Path] = []
+    runtime_dir = os.environ.get("XDG_RUNTIME_DIR", "").strip()
+    if runtime_dir:
+        runtime_path = Path(runtime_dir)
+        if runtime_path.is_absolute():
+            candidates.append(runtime_path / "nas-photosync")
+        else:
+            logger.warning(
+                "Ignoring non-absolute XDG_RUNTIME_DIR for SSH control socket: %r",
+                runtime_dir,
+            )
+    uid = getattr(os, "getuid", lambda: "user")()
+    candidates.append(Path(tempfile.gettempdir()) / f"nas-photosync-{uid}")
+    last_error: OSError | None = None
+    for directory in candidates:
+        try:
+            ensure_private_dir(
+                directory,
+                mode=0o700,
+                purpose="SSH control socket",
+            )
+        except OSError as exc:
+            last_error = exc
+            logger.warning(
+                "Cannot use SSH control path directory %s: %s; trying fallback",
+                directory,
+                exc,
+            )
+            continue
+        return str(directory / "ssh-%C")
+    raise OSError(f"cannot create private SSH control path directory: {last_error}")
 
 
 def _validate_find_relative_path(relative: str) -> str:
@@ -244,7 +320,9 @@ def _parse_find_nul_entries(stdout: str) -> list[RemoteFile]:
 class SSHConfig:
     """SSH 连接配置
 
-    默认使用固定 known_hosts，不再关闭主机密钥校验。
+    始终使用固定 known_hosts 并校验主机密钥；``strict_host_key_checking`` 与
+    ``batch_mode`` 必须为 ``True``，直接构造也会拒绝关闭，作为配置层校验之外
+    的纵深防御。
     """
 
     host: str
@@ -257,6 +335,31 @@ class SSHConfig:
     connect_timeout: int = 10
     control_path: str = field(default_factory=_default_control_path)
     control_persist: int = 60
+
+    def __post_init__(self) -> None:
+        """
+        校验主机、用户名与 SSH 安全开关
+
+        禁止以 ``-`` 开头（避免被 OpenSSH 当作选项）、空值、空白/控制字符
+        与路径/目标分隔符，防止配置注入命令行选项或构造异常目标字符串；
+        ``strict_host_key_checking`` 或 ``batch_mode`` 不是 ``True`` 时直接
+        拒绝，避免绕过 ``build_ssh_config`` 的配置校验关闭安全保护。
+
+        Raises:
+            ValueError: 主机/用户名不合法，或主机密钥校验/批量模式被关闭
+        """
+        _validate_ssh_field(self.host, "SSH host", forbidden="/\\@")
+        _validate_ssh_field(self.username, "SSH username", forbidden="/\\@:")
+        if self.strict_host_key_checking is not True:
+            raise ValueError(
+                "SSH strict_host_key_checking must remain true; "
+                "host key verification cannot be disabled"
+            )
+        if self.batch_mode is not True:
+            raise ValueError(
+                "SSH batch_mode must remain true; interactive SSH prompts are "
+                "not supported"
+            )
 
     @property
     def target(self) -> str:
@@ -276,8 +379,7 @@ class SSHConfig:
             "-o",
             f"UserKnownHostsFile={self.known_hosts_path}",
             "-o",
-            "StrictHostKeyChecking="
-            + ("yes" if self.strict_host_key_checking else "no"),
+            "StrictHostKeyChecking=yes",
             # 大文件传输可能持续数小时；保活用于尽快发现链路假死，避免等到
             # 单文件超时才失败。60 秒无响应即认为连接已失效。
             "-o",
@@ -298,8 +400,7 @@ class SSHConfig:
                     f"ControlPersist={self.control_persist}",
                 ]
             )
-        if self.batch_mode:
-            options.extend(["-o", "BatchMode=yes"])
+        options.extend(["-o", "BatchMode=yes"])
         return options
 
     def ssh_base_cmd(self) -> list[str]:
@@ -340,11 +441,8 @@ class SSHConfig:
         """检查 known_hosts 中是否存在当前主机密钥
 
         Returns:
-            True 表示存在，False 表示缺失（或被禁用校验）
+            True 表示存在，False 表示缺失
         """
-        if not self.strict_host_key_checking:
-            return True
-
         # OpenSSH 对默认端口 22 使用纯主机名记录，只有非默认端口才使用
         # ``[host]:port`` 形式；这里必须与 known_hosts 的实际写法一致。
         host_key = self.host if self.port == 22 else f"[{self.host}]:{self.port}"

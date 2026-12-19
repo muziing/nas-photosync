@@ -123,8 +123,11 @@ chmod 600 ~/.ssh/authorized_keys
 ## 3. Populate known_hosts
 
 NAS PhotoSync always verifies the NAS host key and never disables
-`StrictHostKeyChecking`. The first connection therefore has to be made by hand so
-you can check the fingerprint and write it into `known_hosts`.
+`StrictHostKeyChecking`. Setting `strict_host_key_checking: false` or
+`batch_mode: false` is rejected by configuration validation; non-boolean or
+empty values fall back to `true` with a warning. The first connection therefore
+has to be made by hand so you can check the fingerprint and write it into
+`known_hosts`.
 
 ```bash
 # Default port: use the host name directly
@@ -187,7 +190,8 @@ permissions or paths first.
 - Keep the private key readable by the current user only (usually `600` on
   Linux);
 - Use a dedicated or restricted account on the NAS; do not use `root`;
-- Keep `strict_host_key_checking: true` and `batch_mode: true`;
+- Keep `strict_host_key_checking: true` and `batch_mode: true` (explicit `false`
+  is rejected and reported by `doctor` and `watch` preflight);
 - Never commit `config.yaml`, private keys or files containing sensitive paths.
 
 ---

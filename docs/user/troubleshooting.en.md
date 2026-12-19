@@ -197,7 +197,7 @@ Common reasons:
 | `Permission denied (publickey)` | The public key is not in `authorized_keys` on the NAS, or the permissions are wrong |
 | `Host key verification failed` | `known_hosts` is missing the key or the host key changed |
 | Connection timeout | Wrong host or port, firewall or network problem |
-| Prompts for a password | `batch_mode` was disabled, or the key was not accepted |
+| Prompts for a password | The key was not accepted (`batch_mode: false` is rejected by configuration validation, so interactive prompts are not allowed) |
 | The configured private key is missing | Wrong `key_path`, or incorrect Windows path syntax |
 | `destination.backend 'smb'/'ftp' is not supported` | Native SMB/FTP backends are explicitly not provided; use `backend: webdav` when the NAS has no SSH, or mount the SMB/NFS share via the OS and use `backend: local` |
 
@@ -208,7 +208,8 @@ chmod 700 ~/.ssh
 chmod 600 ~/.ssh/authorized_keys
 ```
 
-Never work around host key problems by disabling `strict_host_key_checking`.
+Never work around host key problems by disabling `strict_host_key_checking`;
+an explicit `false` is rejected by `doctor` and `watch` preflight.
 
 ### WebDAV connection, certificates, and permissions
 

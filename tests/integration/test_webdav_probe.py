@@ -38,12 +38,19 @@ requires_probe_script = pytest.mark.skipif(
 class FakeWebDAVState:
     """内存 WebDAV 状态：文件字节与目录集合"""
 
-    def __init__(self, *, honor_overwrite_f: bool = True) -> None:
+    def __init__(
+        self,
+        *,
+        honor_overwrite_f: bool = True,
+        malicious_header: bool = False,
+    ) -> None:
         """初始化根目录与测试根目录"""
         self.lock = threading.Lock()
         self.files: dict[str, bytes] = {}
         self.dirs: set[str] = {"/", "/WebDAVTest"}
         self.honor_overwrite_f = honor_overwrite_f
+        self.malicious_header = malicious_header
+        self.request_count = 0
 
     def normalize(self, raw_path: str) -> str:
         """把 URL 路径解码并规范化为无尾斜杠的绝对路径"""
@@ -94,6 +101,8 @@ def _make_handler(state: FakeWebDAVState):
 
         def _authorized(self) -> bool:
             """校验 Basic 认证"""
+            with state.lock:
+                state.request_count += 1
             header = self.headers.get("Authorization", "")
             if header == "Basic dGVzdGVyOnNlY3JldA==":
                 return True
@@ -108,10 +117,11 @@ def _make_handler(state: FakeWebDAVState):
             """OPTIONS 返回 DAV 与 Allow 头"""
             if not self._authorized():
                 return
+            dav_header = "1\x1b[31mFAKE\x1b[0m" if state.malicious_header else "1, 2"
             self._send_empty(
                 200,
                 {
-                    "DAV": "1, 2",
+                    "DAV": dav_header,
                     "Allow": "OPTIONS, PROPFIND, MKCOL, PUT, GET, HEAD, DELETE, MOVE",
                 },
             )
@@ -291,21 +301,20 @@ def _start_server(
     return server, thread
 
 
-def _run_probe(
-    port: int,
+def _run_probe_script(
+    url: str,
     password_file: Path,
     *,
     large_mb: int = 0,
-    scheme: str = "http",
     extra_args: list[str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
-    """执行探测脚本并返回结果"""
+    """以给定 URL 执行探测脚本并返回结果"""
     return subprocess.run(
         [
             sys.executable,
             str(PROBE_SCRIPT),
             "--url",
-            f"{scheme}://127.0.0.1:{port}",
+            url,
             "--username",
             "tester",
             "--password-file",
@@ -328,12 +337,78 @@ def _run_probe(
     )
 
 
+def _run_probe(
+    port: int,
+    password_file: Path,
+    *,
+    large_mb: int = 0,
+    scheme: str = "http",
+    extra_args: list[str] | None = None,
+    allow_insecure_http: bool = True,
+    include_http_flag: bool = True,
+) -> subprocess.CompletedProcess[str]:
+    """执行探测脚本并返回结果"""
+    args = list(extra_args or [])
+    if scheme == "http" and include_http_flag and allow_insecure_http:
+        args.append("--allow-insecure-http")
+    return _run_probe_script(
+        f"{scheme}://127.0.0.1:{port}",
+        password_file,
+        large_mb=large_mb,
+        extra_args=args,
+    )
+
+
 def _write_password_file(path: Path) -> Path:
     """创建权限正确的测试密码文件"""
     path.write_text("secret\n", encoding="utf-8")
     if os.name != "nt":
         path.chmod(0o600)
     return path
+
+
+def _generate_self_signed_cert(tmp_path: Path) -> tuple[Path, Path] | None:
+    """生成测试自签证书；缺少 openssl 或失败时返回 None"""
+    if shutil.which("openssl") is None:
+        return None
+    cert_path = tmp_path / "cert.pem"
+    key_path = tmp_path / "key.pem"
+    generated = subprocess.run(
+        [
+            "openssl",
+            "req",
+            "-x509",
+            "-newkey",
+            "rsa:2048",
+            "-keyout",
+            str(key_path),
+            "-out",
+            str(cert_path),
+            "-days",
+            "1",
+            "-nodes",
+            "-subj",
+            "/CN=127.0.0.1",
+            "-addext",
+            "subjectAltName=IP:127.0.0.1",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    if generated.returncode != 0:
+        return None
+    return cert_path, key_path
+
+
+def _wrap_server_tls(
+    server: ThreadingHTTPServer, cert_path: Path, key_path: Path
+) -> None:
+    """把已启动的 HTTP 服务包装为 TLS"""
+    server_context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    server_context.load_cert_chain(str(cert_path), str(key_path))
+    server.socket = server_context.wrap_socket(server.socket, server_side=True)
 
 
 @requires_probe_script
@@ -388,6 +463,57 @@ def test_probe_detects_server_ignoring_overwrite_f(tmp_path: Path) -> None:
 
 
 @requires_probe_script
+def test_probe_rejects_plain_http_without_explicit_flag(tmp_path: Path) -> None:
+    """HTTP 默认拒绝发送凭据且不发起任何请求"""
+    state = FakeWebDAVState()
+    server, thread = _start_server(state)
+    try:
+        password_file = _write_password_file(tmp_path / "password.txt")
+        result = _run_probe(
+            server.server_address[1],
+            password_file,
+            scheme="http",
+            allow_insecure_http=False,
+            include_http_flag=False,
+        )
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "[FAIL] 传输安全" in result.stdout
+    assert "--allow-insecure-http" in result.stdout
+    assert "拒绝发送" in result.stdout
+    assert state.request_count == 0
+    assert state.files == {}
+
+
+@requires_probe_script
+def test_probe_allows_plain_http_with_explicit_flag(tmp_path: Path) -> None:
+    """显式 --allow-insecure-http 才允许明文探测并产生告警"""
+    state = FakeWebDAVState()
+    server, thread = _start_server(state)
+    try:
+        password_file = _write_password_file(tmp_path / "password.txt")
+        result = _run_probe(
+            server.server_address[1],
+            password_file,
+            scheme="http",
+            allow_insecure_http=True,
+        )
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "[WARN] 传输安全" in result.stdout
+    assert "--allow-insecure-http" in result.stdout
+    assert state.request_count > 0
+
+
+@requires_probe_script
 @pytest.mark.skipif(
     shutil.which("openssl") is None,
     reason="需要 openssl 生成测试自签证书",
@@ -395,41 +521,15 @@ def test_probe_detects_server_ignoring_overwrite_f(tmp_path: Path) -> None:
 def test_probe_self_signed_certificate_with_and_without_ca_file(
     tmp_path: Path,
 ) -> None:
-    """自签证书应能在 ca_file 信任时通过，并在未信任时继续诊断"""
-    cert_path = tmp_path / "cert.pem"
-    key_path = tmp_path / "key.pem"
-    generated = subprocess.run(
-        [
-            "openssl",
-            "req",
-            "-x509",
-            "-newkey",
-            "rsa:2048",
-            "-keyout",
-            str(key_path),
-            "-out",
-            str(cert_path),
-            "-days",
-            "1",
-            "-nodes",
-            "-subj",
-            "/CN=127.0.0.1",
-            "-addext",
-            "subjectAltName=IP:127.0.0.1",
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=30,
-    )
-    if generated.returncode != 0:
-        pytest.skip(f"无法生成测试证书: {generated.stderr}")
+    """自签证书信任时通过；未信任时必须 FAIL 且不发送任何 HTTP 凭据"""
+    generated = _generate_self_signed_cert(tmp_path)
+    if generated is None:
+        pytest.skip("无法生成测试证书")
+    cert_path, key_path = generated
 
     state = FakeWebDAVState()
     server, thread = _start_server(state)
-    server_context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    server_context.load_cert_chain(str(cert_path), str(key_path))
-    server.socket = server_context.wrap_socket(server.socket, server_side=True)
+    _wrap_server_tls(server, cert_path, key_path)
     try:
         password_file = _write_password_file(tmp_path / "password.txt")
         trusted = _run_probe(
@@ -438,6 +538,7 @@ def test_probe_self_signed_certificate_with_and_without_ca_file(
             scheme="https",
             extra_args=["--ca-file", str(cert_path)],
         )
+        state.request_count = 0
         untrusted = _run_probe(
             server.server_address[1],
             password_file,
@@ -451,9 +552,93 @@ def test_probe_self_signed_certificate_with_and_without_ca_file(
     assert trusted.returncode == 0, trusted.stdout + trusted.stderr
     assert "证书校验通过" in trusted.stdout
     assert "证书 SAN 匹配当前访问主机" in trusted.stdout
-    assert untrusted.returncode == 0, untrusted.stdout + untrusted.stderr
+    assert untrusted.returncode == 1, untrusted.stdout + untrusted.stderr
+    assert "[FAIL] TLS" in untrusted.stdout
     assert "证书校验未通过" in untrusted.stdout
+    assert "不会向未验证的连接发送凭据" in untrusted.stdout
     assert "证书 SAN 匹配当前主机" in untrusted.stdout
+    assert state.request_count == 0
+
+
+@requires_probe_script
+@pytest.mark.skipif(
+    shutil.which("openssl") is None,
+    reason="需要 openssl 生成测试自签证书",
+)
+def test_probe_insecure_flag_allows_self_signed_with_warning(
+    tmp_path: Path,
+) -> None:
+    """显式 --insecure 才允许跳过证书校验，并产生告警"""
+    generated = _generate_self_signed_cert(tmp_path)
+    if generated is None:
+        pytest.skip("无法生成测试证书")
+    cert_path, key_path = generated
+
+    state = FakeWebDAVState()
+    server, thread = _start_server(state)
+    _wrap_server_tls(server, cert_path, key_path)
+    try:
+        password_file = _write_password_file(tmp_path / "password.txt")
+        result = _run_probe(
+            server.server_address[1],
+            password_file,
+            scheme="https",
+            extra_args=["--insecure"],
+        )
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "[WARN] TLS" in result.stdout
+    assert "已显式使用 --insecure" in result.stdout
+    assert state.request_count > 0
+
+
+@requires_probe_script
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://user:topsecret@127.0.0.1:1",
+        "https://user:topsecret",
+        "https://user:pass@127.0.0.1:bad:topsecret",
+        "ftp://user:topsecret@127.0.0.1",
+        "https://user:topsecret@127.0.0.1:bad",
+        "https://user:topsecret@[bad",
+    ],
+)
+def test_probe_errors_redact_url_credentials(tmp_path: Path, url: str) -> None:
+    """错误 URL 输出不泄露凭据或底层解析异常文本"""
+    password_file = _write_password_file(tmp_path / "password.txt")
+    result = _run_probe_script(url, password_file)
+
+    combined = result.stdout + result.stderr
+    assert result.returncode == 1, combined
+    assert "topsecret" not in combined
+    assert "user:topsecret" not in combined
+    assert url not in combined
+    assert "Port could not" not in combined
+
+
+@requires_probe_script
+def test_probe_escapes_control_characters_in_server_headers(
+    tmp_path: Path,
+) -> None:
+    """服务端响应头中的控制字符在打印前必须转义"""
+    state = FakeWebDAVState(malicious_header=True)
+    server, thread = _start_server(state)
+    try:
+        password_file = _write_password_file(tmp_path / "password.txt")
+        result = _run_probe(server.server_address[1], password_file)
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "\x1b" not in result.stdout
+    assert r"\x1b[31mFAKE" in result.stdout
 
 
 @requires_probe_script
@@ -468,3 +653,50 @@ def test_probe_rejects_world_readable_password_file(tmp_path: Path) -> None:
 
     assert result.returncode == 2
     assert "chmod 600" in result.stderr
+
+
+@requires_probe_script
+@pytest.mark.skipif(os.name == "nt", reason="POSIX 符号链接测试")
+def test_probe_rejects_symlink_password_file(tmp_path: Path) -> None:
+    """密码文件是符号链接时拒绝读取"""
+    target = tmp_path / "real-password.txt"
+    target.write_text("secret\n", encoding="utf-8")
+    target.chmod(0o600)
+    link = tmp_path / "password-link.txt"
+    link.symlink_to(target)
+
+    result = _run_probe(1, link)
+
+    assert result.returncode == 2
+    assert "密码文件不能是符号链接" in result.stderr
+
+
+@requires_probe_script
+@pytest.mark.skipif(os.name == "nt", reason="POSIX 符号链接测试")
+def test_probe_rejects_password_parent_symlink(tmp_path: Path) -> None:
+    """密码文件父目录是符号链接时拒绝读取"""
+    real_dir = tmp_path / "real"
+    real_dir.mkdir()
+    password = real_dir / "password.txt"
+    password.write_text("secret\n", encoding="utf-8")
+    password.chmod(0o600)
+    link_dir = tmp_path / "linked"
+    link_dir.symlink_to(real_dir, target_is_directory=True)
+
+    result = _run_probe(1, link_dir / "password.txt")
+
+    assert result.returncode == 2
+    assert "密码文件路径不能包含符号链接" in result.stderr
+
+
+@requires_probe_script
+@pytest.mark.skipif(os.name == "nt", reason="FIFO 仅 POSIX")
+def test_probe_rejects_fifo_password_file_without_blocking(tmp_path: Path) -> None:
+    """密码文件是 FIFO 时非阻塞打开并拒绝，不挂起进程"""
+    fifo = tmp_path / "password.fifo"
+    os.mkfifo(fifo)
+
+    result = _run_probe(1, fifo)
+
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert "不是普通文件" in result.stderr

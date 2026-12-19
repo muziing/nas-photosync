@@ -98,16 +98,35 @@ class TestSSHConfig:
             run.return_value.stdout = ""
             assert config.check_known_host() is False
 
-    def test_check_known_host_disabled(self):
-        """关闭校验时直接通过"""
-        config = SSHConfig(
-            host="nas.local",
-            port=2222,
-            username="user",
-            key_path="~/.ssh/id_ed25519",
-            strict_host_key_checking=False,
-        )
-        assert config.check_known_host() is True
+    def test_rejects_disabled_host_key_checking(self):
+        """直接构造也拒绝关闭主机密钥校验"""
+        with pytest.raises(ValueError, match="strict_host_key_checking must remain"):
+            SSHConfig(
+                host="nas.local",
+                port=2222,
+                username="user",
+                key_path="~/.ssh/id_ed25519",
+                strict_host_key_checking=False,
+            )
+
+    def test_rejects_non_bool_security_flags(self):
+        """直接构造拒绝非 True 的布尔安全开关"""
+        with pytest.raises(ValueError, match="strict_host_key_checking must remain"):
+            SSHConfig(
+                host="nas.local",
+                port=2222,
+                username="user",
+                key_path="~/.ssh/id_ed25519",
+                strict_host_key_checking=1,  # type: ignore[arg-type]
+            )
+        with pytest.raises(ValueError, match="batch_mode must remain"):
+            SSHConfig(
+                host="nas.local",
+                port=2222,
+                username="user",
+                key_path="~/.ssh/id_ed25519",
+                batch_mode=None,  # type: ignore[arg-type]
+            )
 
     def test_windows_disables_connection_multiplexing(self, monkeypatch):
         """Windows 平台不生成 ControlMaster/ControlPath/ControlPersist"""
@@ -129,17 +148,160 @@ class TestSSHConfig:
             assert "StrictHostKeyChecking=yes" in cmd
             assert "BatchMode=yes" in cmd
 
-    def test_control_path_uses_temp_directory(self, monkeypatch):
-        """ControlPath 默认基于跨平台临时目录，而非硬编码 /tmp"""
-        monkeypatch.setattr(remote_module.tempfile, "gettempdir", lambda: "/custom/tmp")
+    def test_control_path_uses_private_xdg_runtime_directory(
+        self, monkeypatch, tmp_path
+    ):
+        """POSIX ControlPath 默认使用 XDG_RUNTIME_DIR 下的 0700 目录并含 %C"""
+        runtime = tmp_path / "runtime"
+        runtime.mkdir(mode=0o700)
+        monkeypatch.setenv("XDG_RUNTIME_DIR", str(runtime))
         config = SSHConfig(
             host="nas.local",
             port=2222,
             username="user",
             key_path="~/.ssh/id_ed25519",
         )
-        expected = str(Path("/custom/tmp") / "nas-photosync-ssh-%r@%h:%p")
-        assert config.control_path == expected
+        expected_dir = runtime / "nas-photosync"
+        assert config.control_path == str(expected_dir / "ssh-%C")
+        assert "%C" in config.control_path
+        assert expected_dir.is_dir()
+        if os.name != "nt":
+            assert expected_dir.stat().st_mode & 0o777 == 0o700
+
+    def test_control_path_falls_back_to_uid_temp_directory(self, monkeypatch, tmp_path):
+        """XDG_RUNTIME_DIR 缺失时回退到按 UID 隔离的 0700 临时目录"""
+        monkeypatch.delenv("XDG_RUNTIME_DIR", raising=False)
+        temp_root = tmp_path / "tmp"
+        temp_root.mkdir()
+        monkeypatch.setattr(
+            remote_module.tempfile, "gettempdir", lambda: str(temp_root)
+        )
+        uid = getattr(os, "getuid", lambda: "user")()
+        expected_dir = temp_root / f"nas-photosync-{uid}"
+        config = SSHConfig(
+            host="nas.local",
+            port=2222,
+            username="user",
+            key_path="~/.ssh/id_ed25519",
+        )
+        assert config.control_path == str(expected_dir / "ssh-%C")
+        assert expected_dir.is_dir()
+        if os.name != "nt":
+            assert expected_dir.stat().st_mode & 0o777 == 0o700
+
+    def test_control_path_falls_back_when_xdg_directory_unusable(
+        self, monkeypatch, tmp_path, caplog
+    ):
+        """XDG_RUNTIME_DIR 下目标不是目录时告警并回退"""
+        runtime = tmp_path / "runtime"
+        runtime.mkdir()
+        (runtime / "nas-photosync").write_text("not a directory", encoding="utf-8")
+        monkeypatch.setenv("XDG_RUNTIME_DIR", str(runtime))
+        temp_root = tmp_path / "tmp"
+        temp_root.mkdir()
+        monkeypatch.setattr(
+            remote_module.tempfile, "gettempdir", lambda: str(temp_root)
+        )
+        uid = getattr(os, "getuid", lambda: "user")()
+        with caplog.at_level(logging.WARNING):
+            config = SSHConfig(
+                host="nas.local",
+                port=2222,
+                username="user",
+                key_path="~/.ssh/id_ed25519",
+            )
+        assert config.control_path == str(temp_root / f"nas-photosync-{uid}" / "ssh-%C")
+        assert "Cannot use SSH control path directory" in caplog.text
+
+    def test_control_path_ignores_relative_xdg_runtime_dir(
+        self, monkeypatch, tmp_path, caplog
+    ):
+        """非绝对的 XDG_RUNTIME_DIR 被忽略并回退到私有临时目录"""
+        monkeypatch.setenv("XDG_RUNTIME_DIR", "relative/runtime")
+        temp_root = tmp_path / "tmp"
+        temp_root.mkdir()
+        monkeypatch.setattr(
+            remote_module.tempfile, "gettempdir", lambda: str(temp_root)
+        )
+        uid = getattr(os, "getuid", lambda: "user")()
+        with caplog.at_level(logging.WARNING):
+            config = SSHConfig(
+                host="nas.local",
+                port=2222,
+                username="user",
+                key_path="~/.ssh/id_ed25519",
+            )
+        assert config.control_path == str(temp_root / f"nas-photosync-{uid}" / "ssh-%C")
+        assert "non-absolute XDG_RUNTIME_DIR" in caplog.text
+
+    def test_control_path_raises_when_no_private_directory_available(
+        self, monkeypatch, tmp_path
+    ):
+        """所有候选目录都无法安全创建时抛出 OSError"""
+        monkeypatch.delenv("XDG_RUNTIME_DIR", raising=False)
+        temp_root = tmp_path / "tmp"
+        temp_root.mkdir()
+        monkeypatch.setattr(
+            remote_module.tempfile, "gettempdir", lambda: str(temp_root)
+        )
+        uid = getattr(os, "getuid", lambda: "user")()
+        (temp_root / f"nas-photosync-{uid}").write_text("file", encoding="utf-8")
+        with pytest.raises(OSError, match="cannot create private SSH control"):
+            SSHConfig(
+                host="nas.local",
+                port=2222,
+                username="user",
+                key_path="~/.ssh/id_ed25519",
+            )
+
+    @pytest.mark.parametrize(
+        ("field", "value", "match"),
+        [
+            ("host", "-oProxyCommand=evil", "must not start with"),
+            ("username", "-oProxyCommand=evil", "must not start with"),
+            ("host", "", "must not be empty"),
+            ("username", "", "must not be empty"),
+            ("host", "nas local", "whitespace or control"),
+            ("host", "nas\nlocal", "whitespace or control"),
+            ("host", "nas\x1b[31m", "whitespace or control"),
+            ("username", "user name", "whitespace or control"),
+            ("username", "user\tname", "whitespace or control"),
+            ("username", "user\x00name", "whitespace or control"),
+            ("host", "user@nas", "forbidden character"),
+            ("username", "user@host", "forbidden character"),
+            ("host", "nas/path", "forbidden character"),
+            ("username", r"domain\user", "forbidden character"),
+            ("username", "user:pass", "forbidden character"),
+        ],
+    )
+    def test_rejects_unsafe_host_and_username(self, field, value, match):
+        """主机/用户名以 - 开头、含空白/控制字符或分隔符时拒绝"""
+        kwargs = {
+            "host": "nas.local",
+            "port": 22,
+            "username": "user",
+            "key_path": "~/.ssh/id_ed25519",
+        }
+        kwargs[field] = value
+        with pytest.raises(ValueError, match=match):
+            SSHConfig(**kwargs)
+
+    def test_rejects_non_string_host_and_username(self):
+        """非字符串主机/用户名直接报错"""
+        with pytest.raises(ValueError, match="must be a string"):
+            SSHConfig(
+                host=123,  # type: ignore[arg-type]
+                port=22,
+                username="user",
+                key_path="~/.ssh/id_ed25519",
+            )
+        with pytest.raises(ValueError, match="must be a string"):
+            SSHConfig(
+                host="nas.local",
+                port=22,
+                username=123,  # type: ignore[arg-type]
+                key_path="~/.ssh/id_ed25519",
+            )
 
     def test_check_known_host_ssh_keygen_missing(self, caplog):
         """ssh-keygen 缺失时返回 False 并给出明确安装提示"""
@@ -156,17 +318,16 @@ class TestSSHConfig:
         assert "ssh-keygen" in caplog.text
         assert "OpenSSH" in caplog.text
 
-    def test_batch_mode_can_be_disabled(self):
-        """batch_mode=False 时不添加 BatchMode 选项"""
-        config = SSHConfig(
-            host="nas.local",
-            port=22,
-            username="user",
-            key_path="~/.ssh/id_ed25519",
-            batch_mode=False,
-        )
-
-        assert not any("BatchMode" in part for part in config.ssh_base_cmd())
+    def test_rejects_disabled_batch_mode(self):
+        """直接构造也拒绝关闭 BatchMode"""
+        with pytest.raises(ValueError, match="batch_mode must remain"):
+            SSHConfig(
+                host="nas.local",
+                port=22,
+                username="user",
+                key_path="~/.ssh/id_ed25519",
+                batch_mode=False,
+            )
 
 
 class TestLocalBackend:

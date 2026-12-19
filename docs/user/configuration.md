@@ -161,13 +161,17 @@ photos:
 
 | 字段 | 默认值 | 说明 |
 |---|---|---|
-| `destination.sftp.host` | `YOUR_NAS_HOST` | NAS 主机名或 IP |
-| `destination.sftp.port` | `22` | SSH 端口 |
-| `destination.sftp.username` | `YOUR_NAS_USER` | SSH 用户名 |
+| `destination.sftp.host` | `YOUR_NAS_HOST` | NAS 主机名或 IP；不能以 `-` 开头，不能含空白、控制字符或 `/`、`\`、`@` |
+| `destination.sftp.port` | `22` | SSH 端口；必须是 1–65535 的整数（拒绝布尔、浮点、字符串、越界值与空值） |
+| `destination.sftp.username` | `YOUR_NAS_USER` | SSH 用户名；不能以 `-` 开头，不能含空白、控制字符或 `/`、`\`、`@`、`:` |
 | `destination.sftp.key_path` | `~/.ssh/id_ed25519` | 私钥路径 |
 | `destination.sftp.known_hosts` | `~/.ssh/known_hosts` | 主机密钥文件 |
-| `destination.sftp.strict_host_key_checking` | `true` | 保持开启 |
-| `destination.sftp.batch_mode` | `true` | 禁止交互式密码提示 |
+| `destination.sftp.strict_host_key_checking` | `true` | 必须保持 `true`；显式 `false` 会被拒绝（`doctor` 与 `watch` 预检报错），非布尔值或空值回退 `true` 并告警 |
+| `destination.sftp.batch_mode` | `true` | 必须保持 `true`（禁止交互式密码提示）；显式 `false` 会被拒绝，非布尔值或空值回退 `true` 并告警 |
+
+POSIX 下 SSH 连接复用的控制套接字默认放在 `$XDG_RUNTIME_DIR/nas-photosync`
+（权限 `0700`，路径含 `%C`）；目录缺失或不可用时回退到临时目录下按用户 UID
+隔离的 `0700` 目录。Windows 不使用 SSH 连接复用。
 
 ### 4.3 `destination.webdav`
 
@@ -211,7 +215,7 @@ destination:
 |---|---|---|
 | `destination.webdav.url` | `""` | WebDAV 根地址，必须是 `https://`；可带路径前缀；`http://` 需显式开启 `allow_insecure_http` |
 | `destination.webdav.username` | `""` | WebDAV 用户名 |
-| `destination.webdav.password_file` | `""` | 密码文件路径；只保存单行密码，POSIX 下必须 `chmod 600` |
+| `destination.webdav.password_file` | `""` | 密码文件路径；只保存单行密码，POSIX 下必须 `chmod 600`；拒绝符号链接、属主不符与权限过宽的文件 |
 | `destination.webdav.verify_tls` | `true` | 校验服务端 TLS 证书与主机名；关闭会产生告警，不推荐 |
 | `destination.webdav.ca_file` | `""` | 可选：自签证书或私有 CA 的 PEM 文件路径 |
 | `destination.webdav.tls_server_name` | `""` | 可选：证书 SAN 与访问地址不一致时指定校验与 SNI 主机名；仅 `verify_tls: true` 时允许设置 |

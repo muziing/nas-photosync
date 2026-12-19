@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from nas_photosync.app.config import Config
+from nas_photosync.app.config_parsers import _parse_bool
 from nas_photosync.core.verify import VerifyMode
 from nas_photosync.ledger.client import (
     LedgerClient,
@@ -98,16 +99,82 @@ class Runtime:
 
 
 def build_ssh_config(config: Config) -> SSHConfig:
-    """根据配置构建 SSH 连接参数"""
+    """
+    根据配置构建 SSH 连接参数
+
+    布尔安全开关统一通过 ``_parse_bool`` 解析：YAML ``null``、字符串
+    ``"false"`` 或其他非法值回退为安全默认 ``True`` 并记录告警。显式配置
+    ``strict_host_key_checking: false`` 或 ``batch_mode: false`` 按 fail-closed
+    原则直接拒绝，保持“主机密钥始终校验、不支持交互式提示”的项目承诺。
+
+    Args:
+        config: 配置对象
+
+    Returns:
+        已校验的 :class:`SSHConfig`
+
+    Raises:
+        ValueError: 安全开关被显式关闭、主机/用户名为空或包含不安全字符、
+            字段类型非法
+    """
     nas_config = config.nas
+    strict_host_key_checking = _parse_bool(
+        nas_config.get("strict_host_key_checking", True),
+        "destination.sftp.strict_host_key_checking",
+        True,
+    )
+    if not strict_host_key_checking:
+        logger.warning(
+            "destination.sftp.strict_host_key_checking: false is not allowed; "
+            "host key verification must remain enabled"
+        )
+        raise ValueError(
+            "destination.sftp.strict_host_key_checking: false is not allowed; "
+            "host key verification must remain enabled: true"
+        )
+    batch_mode = _parse_bool(
+        nas_config.get("batch_mode", True),
+        "destination.sftp.batch_mode",
+        True,
+    )
+    if not batch_mode:
+        logger.warning(
+            "destination.sftp.batch_mode: false is not allowed; interactive "
+            "SSH prompts are not supported"
+        )
+        raise ValueError(
+            "destination.sftp.batch_mode: false is not allowed; batch_mode "
+            "must remain true to prevent interactive SSH prompts"
+        )
+    host = nas_config.get("host", "")
+    username = nas_config.get("username", "")
+    if not isinstance(host, str):
+        raise ValueError(
+            f"destination.sftp.host must be a string, got {type(host).__name__}"
+        )
+    if not isinstance(username, str):
+        raise ValueError(
+            f"destination.sftp.username must be a string, got {type(username).__name__}"
+        )
+    port_value = nas_config.get("port")
+    if isinstance(port_value, bool) or not isinstance(port_value, int):
+        raise ValueError(
+            "destination.sftp.port must be an integer between 1 and 65535, "
+            f"got {port_value!r}"
+        )
+    if not 1 <= port_value <= 65535:
+        raise ValueError(
+            f"destination.sftp.port must be between 1 and 65535, got {port_value!r}"
+        )
+    port = port_value
     return SSHConfig(
-        host=str(nas_config["host"]),
-        port=int(nas_config["port"]),
-        username=str(nas_config["username"]),
+        host=host,
+        port=port,
+        username=username,
         key_path=str(nas_config["key_path"]),
         known_hosts=str(nas_config.get("known_hosts", "~/.ssh/known_hosts")),
-        strict_host_key_checking=bool(nas_config.get("strict_host_key_checking", True)),
-        batch_mode=bool(nas_config.get("batch_mode", True)),
+        strict_host_key_checking=strict_host_key_checking,
+        batch_mode=batch_mode,
     )
 
 

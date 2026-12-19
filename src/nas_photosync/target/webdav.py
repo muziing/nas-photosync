@@ -12,12 +12,14 @@ WebDAV 目标后端
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import importlib
 import logging
 import os
 import posixpath
 import ssl
+import stat
 import subprocess
 import sys
 import time
@@ -189,6 +191,11 @@ def load_password_file(path_text: str) -> str:
     """
     读取并校验 WebDAV 密码文件
 
+    通过 ``open_regular_file``（``O_NOFOLLOW`` + 打开后 ``fstat``）安全打开
+    普通文件，避免 ``stat`` 后再按路径打开的 TOCTOU 与符号链接替换；读取前
+    在已打开的描述符上校验属主（POSIX）与权限位，之后才读取内容。Windows
+    跳过 POSIX 权限位/属主检查。
+
     Args:
         path_text: 配置文件中的密码文件路径
 
@@ -196,32 +203,66 @@ def load_password_file(path_text: str) -> str:
         去掉末尾一个换行后的密码文本
 
     Raises:
-        ValueError: 路径为空、文件不存在、权限过宽、内容为空或多行
+        ValueError: 路径为空、文件不存在/不是普通文件/是符号链接、权限过宽、
+            属主不匹配、内容为空或多行
     """
     raw_path = str(path_text or "").strip()
     if not raw_path:
         raise ValueError("destination.webdav.password_file is required")
     path = Path(raw_path).expanduser()
-    if not path.is_file():
+    try:
+        fd = open_regular_file(
+            path,
+            os.O_RDONLY,
+            enforce_mode=None,
+            purpose="password file",
+        )
+    except FileNotFoundError as exc:
         raise ValueError(
             f"password file does not exist or is not a regular file: {path}"
-        )
-    if sys.platform != "win32":
-        try:
-            mode = path.stat().st_mode
-        except OSError as exc:
-            raise ValueError(f"cannot stat password file {path}: {exc}") from exc
-        if mode & 0o077:
+        ) from exc
+    except OSError as exc:
+        message = str(exc)
+        lowered = message.lower()
+        if (
+            exc.errno == errno.ELOOP
+            or "symlink" in lowered
+            or "symbolic link" in lowered
+        ):
+            raise ValueError(f"password file must not be a symlink: {path}") from exc
+        if "not a regular file" in lowered or "no such file" in lowered:
             raise ValueError(
-                f"password file permissions are too open ({oct(mode & 0o777)}); "
-                f"run chmod 600 {path}"
-            )
+                f"password file does not exist or is not a regular file: {path}"
+            ) from exc
+        raise ValueError(f"cannot read password file {path}: {message}") from exc
     try:
-        # 使用 newline="" 保留原始 CRLF，避免 universal newline 提前转换
-        with path.open("r", encoding="utf-8", newline="") as handle:
-            text = handle.read()
-    except (OSError, UnicodeError) as exc:
-        raise ValueError(f"cannot read password file {path}: {exc}") from exc
+        try:
+            info = os.fstat(fd)
+        except OSError as exc:
+            raise ValueError(f"cannot read password file {path}: {exc}") from exc
+        if sys.platform != "win32":
+            expected_uid = os.geteuid()
+            if info.st_uid != expected_uid:
+                raise ValueError(
+                    f"password file is owned by uid {info.st_uid}, expected "
+                    f"{expected_uid}: {path}"
+                )
+            mode = stat.S_IMODE(info.st_mode)
+            if mode & 0o077:
+                raise ValueError(
+                    f"password file permissions are too open ({oct(mode)}); "
+                    f"run chmod 600 {path}"
+                )
+        try:
+            # 使用 newline="" 保留原始 CRLF，避免 universal newline 提前转换
+            with os.fdopen(fd, "r", encoding="utf-8", newline="") as handle:
+                fd = -1
+                text = handle.read()
+        except (OSError, UnicodeError) as exc:
+            raise ValueError(f"cannot read password file {path}: {exc}") from exc
+    finally:
+        if fd >= 0:
+            os.close(fd)
     if text.endswith("\r\n"):
         text = text[:-2]
     elif text.endswith("\n"):
@@ -236,6 +277,10 @@ def load_password_file(path_text: str) -> str:
 def normalize_webdav_url(raw_url: str, *, allow_insecure_http: bool) -> str:
     """
     校验并规范化 WebDAV 根 URL
+
+    错误信息只使用固定脱敏文案，不回显原始 URL，也不拼接底层解析异常文本，
+    避免 URL 中误填的 userinfo（用户名/密码）或误当成端口的片段被写入异常、
+    日志或 `doctor` 输出。
 
     Args:
         raw_url: 配置中的 WebDAV URL
@@ -253,15 +298,14 @@ def normalize_webdav_url(raw_url: str, *, allow_insecure_http: bool) -> str:
     try:
         parts = urlsplit(text)
         _ = parts.port
-    except ValueError as exc:
-        raise ValueError(f"invalid destination.webdav.url: {raw_url!r}: {exc}") from exc
+        hostname = parts.hostname
+    except ValueError:
+        raise ValueError("invalid destination.webdav.url") from None
     scheme = parts.scheme.lower()
     if scheme not in {"http", "https"}:
-        raise ValueError(
-            f"destination.webdav.url must use http:// or https://: {raw_url!r}"
-        )
-    if not parts.hostname:
-        raise ValueError(f"destination.webdav.url has no host: {raw_url!r}")
+        raise ValueError("destination.webdav.url must use http:// or https://")
+    if not hostname:
+        raise ValueError("destination.webdav.url has no host")
     if parts.username is not None or parts.password is not None:
         raise ValueError(
             "destination.webdav.url must not include credentials; "
@@ -279,9 +323,7 @@ def normalize_webdav_url(raw_url: str, *, allow_insecure_http: bool) -> str:
     segments = [segment for segment in (parts.path or "").split("/") if segment]
     for segment in segments:
         if unquote(segment) in {".", ".."}:
-            raise ValueError(
-                f"destination.webdav.url must not contain . or .. segments: {raw_url!r}"
-            )
+            raise ValueError("destination.webdav.url must not contain . or .. segments")
     path = "/" + "/".join(segments) if segments else ""
     return f"{scheme}://{parts.netloc}{path}"
 

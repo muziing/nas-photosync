@@ -193,6 +193,14 @@ def _preflight(config: Config) -> bool:
         )
         return False
 
+    from nas_photosync.app.runtime import build_ssh_config
+
+    try:
+        build_ssh_config(config)
+    except (OSError, ValueError) as exc:
+        logger.error("Invalid SFTP configuration: %s", exc)
+        return False
+
     missing = _check_openssh_commands()
     if missing:
         logger.error(

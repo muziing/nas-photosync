@@ -18,8 +18,13 @@ WebDAV 实机探测脚本
 - 脚本只在该测试根目录下创建唯一命名的 `.nasphotosync-probe-<uuid>`
   目录，所有写操作与清理都限制在该目录内；
 - 不扫描、不修改测试根目录之外的内容；
+- TLS 证书校验失败标记 `FAIL` 并立即停止后续 HTTP 请求，绝不向未验证的
+  连接发送凭据；只有显式 `--insecure` 才允许跳过证书校验；
+- 明文 `http://` 默认拒绝发送凭据并标记 `FAIL`，只有显式
+  `--allow-insecure-http` 才允许继续诊断；
 - 不打印密码或 Authorization 请求头；密码只通过权限为 ``0600`` 的
-  `--password-file` 读取；
+  `--password-file` 安全打开读取（拒绝符号链接与属主不符），输出服务端
+  响应/证书字段前转义控制字符；
 - 密码错误测试会故意失败登录，可能触发 NAS 账号锁定，因此脚本不执行
   错误密码测试，只在输出中记录未带认证时的 401 挑战。
 
@@ -38,6 +43,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import errno
 import hashlib
 import http.client
 import ipaddress
@@ -47,6 +53,7 @@ import secrets
 import shutil
 import socket
 import ssl
+import stat
 import subprocess
 import sys
 import time
@@ -54,7 +61,7 @@ import uuid
 import xml.etree.ElementTree as ET
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from typing import Any
 from urllib.parse import quote, unquote, urlsplit
 
@@ -88,6 +95,67 @@ STATUS_FAIL = "FAIL"
 STATUS_WARN = "WARN"
 STATUS_INFO = "INFO"
 STATUS_SKIP = "SKIP"
+
+
+def _escape_control(value: object) -> str:
+    """
+    转义不可信文本中的控制字符、代理项与 Unicode 行分隔符
+
+    服务端响应头/状态行与证书字段可能包含换行、ESC 等控制字符；打印或
+    写入结果前统一转义为可见的 ``\\xNN`` / ``\\uNNNN`` 序列，避免污染终端
+    或伪造输出行。
+
+    Args:
+        value: 待转义文本
+
+    Returns:
+        不含控制字符的可见文本
+    """
+    result: list[str] = []
+    for char in str(value):
+        code = ord(char)
+        if (
+            code < 0x20
+            or 0x7F <= code <= 0x9F
+            or code in {0x2028, 0x2029}
+            or 0xD800 <= code <= 0xDFFF
+        ):
+            if code <= 0xFF:
+                result.append(f"\\x{code:02x}")
+            else:
+                result.append(f"\\u{code:04x}")
+        else:
+            result.append(char)
+    return "".join(result)
+
+
+def _redact_url(raw_url: str) -> str:
+    """
+    生成用于展示的脱敏 URL
+
+    去掉 userinfo（用户名/密码），仅保留协议、主机、端口与路径，并转义
+    控制字符；无法解析时返回固定占位而不回显原文。
+
+    Args:
+        raw_url: 原始 URL
+
+    Returns:
+        不含凭据且已转义控制字符的展示文本
+    """
+    try:
+        parts = urlsplit(raw_url)
+        hostname = parts.hostname or ""
+        port = parts.port
+    except ValueError:
+        return "<invalid URL>"
+    netloc = hostname
+    if ":" in hostname and not hostname.startswith("["):
+        netloc = f"[{hostname}]"
+    if port is not None:
+        netloc = f"{netloc}:{port}"
+    if parts.username is not None or parts.password is not None:
+        netloc = f"***@{netloc}"
+    return _escape_control(f"{parts.scheme}://{netloc}{parts.path or ''}")
 
 
 class ProbeError(RuntimeError):
@@ -743,22 +811,113 @@ class WebDAVClient:
         return response
 
 
+def _reject_password_parent_symlinks(path: Path) -> None:
+    """
+    拒绝密码文件路径中已存在的父级符号链接
+
+    Args:
+        path: 已展开的密码文件路径
+
+    Raises:
+        ProbeError: 某个已存在父级组件是符号链接
+    """
+    if os.name == "nt":
+        return
+    path_obj = path if path.is_absolute() else Path.cwd() / path
+    for parent in reversed(path_obj.parents):
+        try:
+            info = os.lstat(parent)
+        except FileNotFoundError:
+            break
+        if stat.S_ISLNK(info.st_mode):
+            raise ProbeError(f"密码文件路径不能包含符号链接: {path}")
+
+
 def _load_password_file(path_text: str) -> str:
-    """读取并校验密码文件权限与内容"""
-    path = os.path.expanduser(path_text)
-    if not os.path.isfile(path):
-        raise ProbeError(f"密码文件不存在或不是普通文件: {path}")
-    if os.name != "nt":
-        mode = os.stat(path).st_mode
-        if mode & 0o077:
-            raise ProbeError(
-                f"密码文件权限过宽（{oct(mode & 0o777)}），请执行 chmod 600 {path}"
-            )
+    """
+    安全读取并校验密码文件权限、属主与内容
+
+    使用 ``os.open(O_RDONLY|O_NOFOLLOW)`` 打开文件，随后在已打开的描述符上
+    用 ``fstat`` 校验普通文件、属主（POSIX）与权限位后再读取，避免
+    ``stat``/``isfile`` 后按路径打开的 TOCTOU 与符号链接替换；Windows 在
+    缺少 ``O_NOFOLLOW`` 时先 ``lstat`` 拒绝符号链接并用 ``fstat`` 核对
+    inode/device。
+
+    Args:
+        path_text: 密码文件路径，支持 ``~``
+
+    Returns:
+        去掉末尾一个换行后的密码文本
+
+    Raises:
+        ProbeError: 路径为空、文件缺失/非普通文件/符号链接、权限过宽、
+            属主不符或内容非法
+    """
+    expanded = str(path_text or "").strip()
+    if not expanded:
+        raise ProbeError("密码文件路径不能为空")
+    path = Path(os.path.expanduser(expanded))
+    _reject_password_parent_symlinks(path)
+    flags = (
+        os.O_RDONLY
+        | getattr(os, "O_NOFOLLOW", 0)
+        | getattr(os, "O_CLOEXEC", 0)
+        | getattr(os, "O_NONBLOCK", 0)
+        | getattr(os, "O_BINARY", 0)
+    )
+    pre_info: os.stat_result | None = None
+    if not getattr(os, "O_NOFOLLOW", 0):
+        try:
+            pre_info = os.lstat(path)
+        except FileNotFoundError as exc:
+            raise ProbeError(f"密码文件不存在或不是普通文件: {path}") from exc
+        if stat.S_ISLNK(pre_info.st_mode):
+            raise ProbeError(f"密码文件不能是符号链接: {path}")
+        if not stat.S_ISREG(pre_info.st_mode):
+            raise ProbeError(f"密码文件不存在或不是普通文件: {path}")
     try:
-        with open(path, encoding="utf-8") as handle:
-            text = handle.read()
-    except (OSError, UnicodeError) as exc:
-        raise ProbeError(f"无法读取密码文件 {path}: {exc}") from exc
+        fd = os.open(path, flags)
+    except FileNotFoundError as exc:
+        raise ProbeError(f"密码文件不存在或不是普通文件: {path}") from exc
+    except OSError as exc:
+        lowered = str(exc).lower()
+        if (
+            getattr(exc, "errno", None) == errno.ELOOP
+            or "symlink" in lowered
+            or "symbolic link" in lowered
+        ):
+            raise ProbeError(f"密码文件不能是符号链接: {path}") from exc
+        raise ProbeError(f"密码文件不存在或不是普通文件: {path}: {exc}") from exc
+    try:
+        info = os.fstat(fd)
+        if pre_info is not None and (pre_info.st_ino, pre_info.st_dev) != (
+            info.st_ino,
+            info.st_dev,
+        ):
+            raise ProbeError(f"密码文件在打开期间发生变化: {path}")
+        if not stat.S_ISREG(info.st_mode):
+            raise ProbeError(f"密码文件不存在或不是普通文件: {path}")
+        if os.name != "nt":
+            expected_uid = os.geteuid()
+            if info.st_uid != expected_uid:
+                raise ProbeError(
+                    f"密码文件属主 uid {info.st_uid} 与当前用户 {expected_uid} 不符: "
+                    f"{path}"
+                )
+            mode = stat.S_IMODE(info.st_mode)
+            if mode & 0o077:
+                raise ProbeError(
+                    f"密码文件权限过宽（{oct(mode)}），请执行 chmod 600 {path}"
+                )
+        try:
+            with os.fdopen(fd, "r", encoding="utf-8", newline="") as handle:
+                fd = -1
+                text = handle.read()
+        except (OSError, UnicodeError) as exc:
+            raise ProbeError(f"无法读取密码文件 {path}: {exc}") from exc
+    finally:
+        if fd >= 0:
+            os.close(fd)
     if text.endswith("\r\n"):
         text = text[:-2]
     elif text.endswith("\n"):
@@ -771,17 +930,25 @@ def _load_password_file(path_text: str) -> str:
 
 
 def _parse_url(raw_url: str) -> tuple[str, str, int, str, str]:
-    """解析并校验 WebDAV URL，返回 scheme/host/port/netloc/base_path"""
+    """解析并校验 WebDAV URL，返回 scheme/host/port/netloc/base_path
+
+    错误信息使用固定脱敏文案，不回显原始 URL，也不拼接底层解析异常文本，
+    避免误填的 userinfo 凭据或误当成端口的片段泄露到终端或日志。
+    """
     try:
         parts = urlsplit(raw_url)
-    except ValueError as exc:
-        raise ProbeError(f"URL 无法解析: {raw_url!r}: {exc}") from exc
+    except ValueError:
+        raise ProbeError("URL 无法解析") from None
     scheme = parts.scheme.lower()
     if scheme not in {"http", "https"}:
-        raise ProbeError(f"URL 必须是 http:// 或 https://: {raw_url!r}")
-    if not parts.hostname:
-        raise ProbeError(f"URL 缺少主机名: {raw_url!r}")
-    if parts.username or parts.password:
+        raise ProbeError("URL 必须是 http:// 或 https://")
+    try:
+        hostname = parts.hostname
+    except ValueError:
+        raise ProbeError("URL 无法解析") from None
+    if not hostname:
+        raise ProbeError("URL 缺少主机名")
+    if parts.username is not None or parts.password is not None:
         raise ProbeError(
             "URL 不允许包含用户名或密码，请使用 --username 与 --password-file"
         )
@@ -789,8 +956,8 @@ def _parse_url(raw_url: str) -> tuple[str, str, int, str, str]:
         raise ProbeError("URL 不允许包含查询参数或锚点")
     try:
         port = parts.port or (443 if scheme == "https" else 80)
-    except ValueError as exc:
-        raise ProbeError(f"URL 端口无效: {raw_url!r}: {exc}") from exc
+    except ValueError:
+        raise ProbeError("URL 端口无效") from None
     raw_path = parts.path or ""
     if raw_path and raw_path != "/":
         segments = [segment for segment in raw_path.split("/") if segment]
@@ -803,7 +970,7 @@ def _parse_url(raw_url: str) -> tuple[str, str, int, str, str]:
         )
     else:
         base_path = ""
-    return scheme, parts.hostname, port, parts.netloc, base_path
+    return scheme, hostname, port, parts.netloc, base_path
 
 
 class ProbeSession:
@@ -820,6 +987,7 @@ class ProbeSession:
         ca_file: str | None,
         insecure: bool,
         large_mb: int,
+        allow_insecure_http: bool = False,
     ) -> None:
         """保存探测参数并初始化结果列表"""
         self.url = url
@@ -830,6 +998,7 @@ class ProbeSession:
         self.ca_file = os.path.expanduser(ca_file) if ca_file else None
         self.insecure = insecure
         self.large_mb = large_mb
+        self.allow_insecure_http = allow_insecure_http
         self.results: list[CheckResult] = []
         self.client: WebDAVClient | None = None
         self.tls_report: TlsReport | None = None
@@ -839,9 +1008,13 @@ class ProbeSession:
         self.auth_notes: list[str] = []
 
     def record(self, name: str, status: str, detail: str) -> None:
-        """记录并打印一项探测结果"""
-        self.results.append(CheckResult(name=name, status=status, detail=detail))
-        print(f"[{status}] {name}: {detail}", flush=True)
+        """记录并打印一项探测结果，输出前转义控制字符"""
+        safe_name = _escape_control(name)
+        safe_detail = _escape_control(detail)
+        self.results.append(
+            CheckResult(name=safe_name, status=status, detail=safe_detail)
+        )
+        print(f"[{status}] {safe_name}: {safe_detail}", flush=True)
 
     def request(
         self,
@@ -990,19 +1163,31 @@ class ProbeSession:
 
     def run(self) -> bool:
         """执行完整探测流程"""
-        print(f"\n=== 探测 {self.url} ===", flush=True)
+        print(f"\n=== 探测 {_redact_url(self.url)} ===", flush=True)
         try:
             scheme, host, port, netloc, base_path = _parse_url(self.url)
         except ProbeError as exc:
             self.record("URL 解析", STATUS_FAIL, str(exc))
             return False
-        print(f"[INFO] 目标: {scheme}://{host}:{port}{base_path or ''}", flush=True)
+        print(
+            f"[INFO] 目标: {_escape_control(scheme)}://{_escape_control(host)}:"
+            f"{port}{_escape_control(base_path or '')}",
+            flush=True,
+        )
         if scheme == "http":
+            if not self.allow_insecure_http:
+                self.record(
+                    "传输安全",
+                    STATUS_FAIL,
+                    "使用明文 HTTP 且未显式指定 --allow-insecure-http；"
+                    "已拒绝发送用户名和密码",
+                )
+                return False
             self.record(
                 "传输安全",
                 STATUS_WARN,
-                "使用明文 HTTP，用户名和密码会明文经过网络；正式后端需要显式"
-                " allow_insecure_http: true 才允许",
+                "已通过 --allow-insecure-http 显式允许明文 HTTP，用户名和密码会"
+                "明文经过网络；正式后端还需要显式 allow_insecure_http: true",
             )
         # 先检查测试根路径，避免后续任何写操作
         try:
@@ -1018,24 +1203,32 @@ class ProbeSession:
             )
             return False
         self.test_root = normalized_test_root.rstrip("/") or "/"
+        abort_after_tls = False
         try:
             if scheme == "https":
                 self._probe_and_setup_tls(host, port)
-            ssl_context = self._build_operation_ssl_context()
-            self.client = WebDAVClient(
-                scheme=scheme,
-                host=host,
-                port=port,
-                netloc=netloc,
-                base_path=base_path,
-                username=self.username,
-                password=self.password,
-                timeout=self.timeout,
-                ssl_context=ssl_context,
-            )
-            if self._check_connection_and_auth() and self._check_test_root():
-                self._create_probe_dir()
-                self._run_protocol_checks()
+                if (
+                    self.tls_report is not None
+                    and not self.tls_report.verified
+                    and not self.insecure
+                ):
+                    abort_after_tls = True
+            if not abort_after_tls:
+                ssl_context = self._build_operation_ssl_context()
+                self.client = WebDAVClient(
+                    scheme=scheme,
+                    host=host,
+                    port=port,
+                    netloc=netloc,
+                    base_path=base_path,
+                    username=self.username,
+                    password=self.password,
+                    timeout=self.timeout,
+                    ssl_context=ssl_context,
+                )
+                if self._check_connection_and_auth() and self._check_test_root():
+                    self._create_probe_dir()
+                    self._run_protocol_checks()
         except ProbeError as exc:
             self.record("探测执行", STATUS_FAIL, str(exc))
         finally:
@@ -1054,28 +1247,29 @@ class ProbeSession:
             insecure=self.insecure,
         )
         self.tls_report = report
-        print(
-            f"[INFO] 证书 SHA-256 指纹: {report.fingerprint_sha256 or '<未知>'}",
-            flush=True,
-        )
+        fingerprint = _escape_control(report.fingerprint_sha256 or "<未知>")
+        print(f"[INFO] 证书 SHA-256 指纹: {fingerprint}", flush=True)
         if report.subject:
-            print(f"[INFO] Subject: {report.subject}", flush=True)
+            print(f"[INFO] Subject: {_escape_control(report.subject)}", flush=True)
         if report.issuer:
-            print(f"[INFO] Issuer: {report.issuer}", flush=True)
+            print(f"[INFO] Issuer: {_escape_control(report.issuer)}", flush=True)
         if report.not_before or report.not_after:
             print(
-                f"[INFO] 有效期: {report.not_before or '<未知>'} ~ "
-                f"{report.not_after or '<未知>'}",
+                f"[INFO] 有效期: {_escape_control(report.not_before or '<未知>')} ~ "
+                f"{_escape_control(report.not_after or '<未知>')}",
                 flush=True,
             )
         san_display = (
-            ", ".join(report.san_entries) if report.san_entries else "<无法读取或缺失>"
+            ", ".join(_escape_control(item) for item in report.san_entries)
+            if report.san_entries
+            else "<无法读取或缺失>"
         )
         print(f"[INFO] SAN: {san_display}", flush=True)
+        safe_host = _escape_control(host)
         if report.san_matches_host is True:
-            print(f"[INFO] 证书 SAN 匹配当前访问主机: {host}", flush=True)
+            print(f"[INFO] 证书 SAN 匹配当前访问主机: {safe_host}", flush=True)
         elif report.san_matches_host is False:
-            print(f"[WARN] 证书 SAN 不包含当前访问主机: {host}", flush=True)
+            print(f"[WARN] 证书 SAN 不包含当前访问主机: {safe_host}", flush=True)
         else:
             print("[WARN] 无法确认证书 SAN 是否匹配当前主机", flush=True)
         if self.insecure:
@@ -1093,9 +1287,10 @@ class ProbeSession:
         else:
             self.record(
                 "TLS",
-                STATUS_WARN,
-                f"证书校验未通过：{report.error}；后续请求将仅用于诊断地跳过"
-                "证书校验（不代表推荐配置）",
+                STATUS_FAIL,
+                f"证书校验未通过：{report.error}；已停止后续请求，不会向未验证的"
+                "连接发送凭据。请使用 --ca-file 信任证书，或仅诊断时显式使用 "
+                "--insecure",
             )
             if report.san_matches_host is False:
                 print(
@@ -1113,11 +1308,13 @@ class ProbeSession:
 
     def _build_operation_ssl_context(self) -> ssl.SSLContext:
         """根据 TLS 探测结果决定后续请求使用的 SSL 上下文"""
-        verify = not self.insecure
-        if self.tls_report is not None and not self.tls_report.verified:
-            verify = False
-        if not verify:
+        if self.insecure:
             return _make_ssl_context(verify=False, ca_file=None)
+        if self.tls_report is not None and not self.tls_report.verified:
+            raise ProbeError(
+                "TLS 证书校验未通过，拒绝继续发送凭据；请使用 --ca-file 信任证书，"
+                "或仅诊断时显式使用 --insecure"
+            )
         return _make_ssl_context(verify=True, ca_file=self.ca_file)
 
     def _check_connection_and_auth(self) -> bool:
@@ -1131,7 +1328,7 @@ class ProbeSession:
         if self.client.first_challenge_headers:
             print(
                 "[INFO] 未认证请求返回的 WWW-Authenticate: "
-                + " | ".join(self.client.first_challenge_headers),
+                + _escape_control(" | ".join(self.client.first_challenge_headers)),
                 flush=True,
             )
         if self.client.auth_kind is None:
@@ -1139,7 +1336,7 @@ class ProbeSession:
         else:
             print(
                 "[INFO] 服务端声明的认证方式: "
-                + ", ".join(self.client.advertised_schemes)
+                + _escape_control(", ".join(self.client.advertised_schemes))
                 + f"；探测脚本选择: {self.client.auth_kind}",
                 flush=True,
             )
@@ -1708,7 +1905,10 @@ class ProbeSession:
         if self.tls_report is not None:
             if self.tls_report.verified:
                 if self.ca_file:
-                    print(f"建议 TLS: verify_tls: true 且 ca_file 指向 {self.ca_file}")
+                    print(
+                        "建议 TLS: verify_tls: true 且 ca_file 指向 "
+                        f"{_escape_control(self.ca_file)}"
+                    )
                 else:
                     print("建议 TLS: verify_tls: true（当前系统信任库已通过校验）")
             elif self.insecure:
@@ -1720,7 +1920,8 @@ class ProbeSession:
                 )
         if self.client is not None and self.client.auth_kind:
             print(
-                f"认证方式: 服务端声明 {self.client.advertised_schemes}，"
+                "认证方式: 服务端声明 "
+                f"{_escape_control(self.client.advertised_schemes)}，"
                 f"探测使用 {self.client.auth_kind}；后端默认 auth: auto 可按挑战协商"
             )
         move_results = [
@@ -1765,7 +1966,12 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--insecure",
         action="store_true",
-        help="跳过 TLS 证书校验（仅用于诊断，会有明确告警）",
+        help="显式跳过 TLS 证书校验（仅用于诊断，会有明确告警；默认校验失败即停止）",
+    )
+    parser.add_argument(
+        "--allow-insecure-http",
+        action="store_true",
+        help="显式允许 http:// 明文发送凭据（默认拒绝，仅用于诊断，会有明确告警）",
     )
     parser.add_argument(
         "--large-mb",
@@ -1795,7 +2001,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         password = _load_password_file(args.password_file)
     except ProbeError as exc:
-        print(f"错误: {exc}", file=sys.stderr)
+        print(f"错误: {_escape_control(exc)}", file=sys.stderr)
         return 2
     overall_ok = True
     for url in args.url:
@@ -1808,11 +2014,12 @@ def main(argv: list[str] | None = None) -> int:
             ca_file=args.ca_file,
             insecure=args.insecure,
             large_mb=args.large_mb,
+            allow_insecure_http=args.allow_insecure_http,
         )
         try:
             ok = session.run()
         except Exception as exc:  # noqa: BLE001 - 探测脚本顶层兜底
-            print(f"[FAIL] 未预期错误: {exc}", file=sys.stderr)
+            print(f"[FAIL] 未预期错误: {_escape_control(exc)}", file=sys.stderr)
             ok = False
         overall_ok = overall_ok and ok
     return 0 if overall_ok else 1

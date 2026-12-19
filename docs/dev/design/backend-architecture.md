@@ -136,7 +136,24 @@ UploadEngine
   `sftp put`，不再走旧版 OpenSSH `scp` 的远端 shell 路径解释；
 - 批处理 put/get 路径先经严格校验（拒绝控制字符、双引号、反斜杠、glob
   通配符与 `..` 段）再用双引号引用；`run_sftp_batch` 同时拒绝空命令或含
-  控制字符的命令行，避免批处理文件被拆行注入。
+  控制字符的命令行，避免批处理文件被拆行注入；
+- SSH 参数安全：`build_ssh_config` 用 `_parse_bool` 解析
+  `strict_host_key_checking` / `batch_mode`，YAML `null`、字符串或非法值回退
+  `true` 并告警；显式 `false` 按 fail-closed 拒绝（`doctor` 与 `watch` 预检
+  报错），`SSHConfig` 直接构造也拒绝非 `True` 的开关作为纵深防御，命令参数
+  始终包含 `StrictHostKeyChecking=yes` 与 `BatchMode=yes`；`host` /
+  `username` 禁止以 `-` 开头、空白/控制字符及分隔符，避免被 OpenSSH 当作
+  选项；端口严格校验为 1–65535 的整数（拒绝布尔、浮点、字符串与越界值）；
+  POSIX `ControlPath` 默认位于用户专属 `$XDG_RUNTIME_DIR/nas-photosync`
+  私有目录（`0700`，包含 `%C`），缺失或不可用时回退到临时目录下按 UID 隔离
+  的 `0700` 目录。
+
+`WebDAV` 后端配置安全：`normalize_webdav_url` 的解析/校验错误使用固定脱敏
+文案，不回显原始 URL、userinfo 凭据或底层解析异常文本，避免凭据进入异常/
+日志/`doctor` 输出；`load_password_file` 通过 `open_regular_file`
+（`O_NOFOLLOW` + `fstat`）打开后再校验 POSIX 属主与权限（`chmod 600`），
+符号链接错误（含 `ELOOP` / `symbolic link`）映射为固定文案，拒绝符号链接与
+过宽权限，Windows 跳过权限位检查。
 
 `WebDAV` 后端：
 
@@ -253,6 +270,9 @@ config.destination.backend
 - `tests/target/test_local_security.py`：LocalBackend 符号链接跳过、根目录
   包含性、原子写 `0o600` 与敏感清理分支；
 - `tests/target/test_remote_ssh.py`：SSHConfig / SSHBackend 命令构造；
+- `tests/app/test_ssh_config_security.py`：SSH 安全开关、主机/用户名校验、
+  `doctor` 与 `watch` 预检拒绝非法 SFTP 配置；
+- `tests/target/test_remote.py`：ControlPath 用户专属目录/回退与权限、SSH 字段校验；
 - `tests/target/test_sftp_safety.py`：恶意/畸形文件名的 SFTP 批处理注入拒绝、
   单条命令断言与 POSIX 上传统一走 `sftp put`；
 - `tests/target/test_webdav.py`、`test_webdav_protocol.py`：WebDAV 配置、认证、
