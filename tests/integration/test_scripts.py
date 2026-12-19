@@ -190,6 +190,41 @@ def test_python_script_compiles(script: Path) -> None:
 
 
 @requires_dev_scripts
+def test_check_windows_compat_script(tmp_path: Path) -> None:
+    """Windows 兼容性静态检查能通过当前测试并发现非法 UTF-8 收集阶段调用"""
+    script = DEV_SCRIPTS_DIR / "check-windows-compat.py"
+    result = _run([sys.executable, str(script)], cwd=PROJECT_ROOT)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+    bad = tmp_path / "test_bad.py"
+    bad.write_text(
+        "import os\nCASES = [os.fsdecode(b'bad\\xff.JPG')]\n",
+        encoding="utf-8",
+    )
+    result = _run(
+        [sys.executable, str(script), "--root", str(bad)],
+        cwd=PROJECT_ROOT,
+    )
+    assert result.returncode == 1
+    assert "fsdecode" in result.stderr
+
+    clean = tmp_path / "test_clean.py"
+    clean.write_text(
+        "import pytest\n"
+        "posix_only = pytest.mark.skipif(False, reason='demo')\n"
+        "@posix_only\n"
+        "def test_ok():\n"
+        "    assert True\n",
+        encoding="utf-8",
+    )
+    result = _run(
+        [sys.executable, str(script), "--root", str(clean)],
+        cwd=PROJECT_ROOT,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+@requires_dev_scripts
 def test_check_docstrings_script(tmp_path: Path) -> None:
     """docstring 检查器必须通过当前源码，并能发现缺失 docstring。"""
     script = DEV_SCRIPTS_DIR / "check-docstrings.py"

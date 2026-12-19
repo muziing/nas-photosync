@@ -123,8 +123,8 @@ class TestSftpPathRejection:
     def test_upload_rejects_unsafe_local_path(self, tmp_path: Path) -> None:
         """本地源路径含双引号/换行/控制字符时上传失败且不启动命令"""
         backend = _backend(tmp_path)
+        # 路径校验在打开源文件之前完成；不实际创建 Windows 非法文件名
         bad_local = tmp_path / 'bad"local.JPG'
-        bad_local.write_bytes(b"data")
 
         with patch("nas_photosync.target.sftp.subprocess.run") as run:
             ok, error = backend.upload_one_sftp(bad_local, "/photos/indexed.jpg", 10)

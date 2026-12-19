@@ -482,6 +482,10 @@ class TestLocalMirrorAndOutboxContainment:
         finally:
             store.close()
 
+    @pytest.mark.skipif(
+        os.name != "posix",
+        reason="POSIX filesystem is required for control-character file names",
+    )
     def test_flush_outbox_ignores_invalid_segment_name(self, tmp_path: Path) -> None:
         """outbox 中包含控制字符的段名被忽略"""
         _, _, store, client = _make_client(tmp_path)

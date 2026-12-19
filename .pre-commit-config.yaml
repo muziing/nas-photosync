@@ -57,6 +57,12 @@ repos:
         language: system
         pass_filenames: false
         always_run: true
+      - id: windows-compat
+        name: windows compatibility
+        entry: .venv/bin/python devtools/check-windows-compat.py
+        language: system
+        files: ^tests/.*\.py$
+        pass_filenames: false
       - id: shellcheck
         name: shellcheck
         entry: shellcheck -S warning
