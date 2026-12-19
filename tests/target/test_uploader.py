@@ -37,13 +37,20 @@ def command_text(cmd: list[str]) -> str:
     return " ".join(str(part) for part in cmd)
 
 
+def sftp_batch_lines(cmd: list[str]) -> list[str] | None:
+    """读取 sftp -b 批处理文件的内容行；非 sftp 命令返回 None"""
+    if "sftp" not in cmd or "-b" not in cmd:
+        return None
+    batch_path = Path(cmd[cmd.index("-b") + 1])
+    return batch_path.read_text(encoding="utf-8").splitlines()
+
+
 class TestNASUploader:
     """NAS上传器测试"""
 
     @pytest.fixture(autouse=True)
     def posix_platform(self, monkeypatch):
-        """默认显式测试 POSIX scp 分支；Windows 测试自行覆盖为 True"""
-        monkeypatch.setattr(remote_module, "IS_WINDOWS", False)
+        """默认显式测试 POSIX 分支；Windows 测试自行覆盖为 True"""
         monkeypatch.setattr(remote_module, "IS_WINDOWS", False)
 
     @pytest.fixture
@@ -134,7 +141,7 @@ class TestNASUploader:
 
     def test_upload_file_success(self, uploader, sample_photo):
         """测试上传文件成功"""
-        # 模拟scp和ssh命令成功
+        # 模拟 sftp 和 ssh 命令成功
         mock_result = ok_result()
 
         with patch("subprocess.run", return_value=mock_result):
@@ -143,11 +150,11 @@ class TestNASUploader:
             )
             assert result is True
 
-    def test_upload_file_scp_failure(self, uploader, sample_photo):
-        """测试scp上传失败"""
+    def test_upload_file_sftp_failure(self, uploader, sample_photo):
+        """测试 SFTP 单文件上传失败"""
         mock_result = MagicMock()
         mock_result.returncode = 1
-        mock_result.stderr = b"scp failed"
+        mock_result.stderr = b"sftp failed"
 
         with patch("subprocess.run", return_value=mock_result):
             result = uploader.upload_file(
@@ -159,7 +166,9 @@ class TestNASUploader:
         """测试上传超时"""
         import subprocess
 
-        with patch("subprocess.run", side_effect=subprocess.TimeoutExpired("scp", 300)):
+        with patch(
+            "subprocess.run", side_effect=subprocess.TimeoutExpired("sftp", 300)
+        ):
             result = uploader.upload_file(
                 sample_photo.path, "20261112_231637_810_DSC_0001.JPG"
             )
@@ -300,21 +309,15 @@ class TestNASUploader:
                 )
             )
 
-        # 模拟 SFTP 批量上传失败，回退到逐个上传
-        # 让第2个和第4个文件的scp失败
+        # 模拟 SFTP 批量上传失败，回退到逐个 SFTP 上传；让第 2 个和第 4 个失败
         def mock_run_side_effect(*args, **kwargs):
             cmd = args[0] if args else kwargs.get("args", [])
-
-            # SFTP 批量上传失败
-            if "sftp" in cmd:
-                return failed_result(b"sftp failed")
-
-            # 回退到 SCP 逐个上传
-            if "scp" in cmd:
-                cmd_str = command_text(cmd)
-                if "DSC_0001.JPG" in cmd_str or "DSC_0003.JPG" in cmd_str:
-                    return failed_result(b"scp failed")
-
+            lines = sftp_batch_lines(cmd)
+            if lines is not None:
+                if len(lines) > 1:
+                    return failed_result(b"sftp batch failed")
+                if any(name in lines[0] for name in ("DSC_0001.JPG", "DSC_0003.JPG")):
+                    return failed_result(b"sftp put failed")
             return ok_result()
 
         def rename_func(filename, mtime):
@@ -370,20 +373,15 @@ class TestNASUploader:
                 )
             )
 
-        # 模拟 SFTP 批量上传失败，回退到逐个上传
+        # 模拟 SFTP 批量上传失败，回退到逐个 SFTP 上传，让 DSC_0002.JPG 失败
         def mock_run_side_effect(*args, **kwargs):
             cmd = args[0] if args else kwargs.get("args", [])
-
-            # SFTP 批量上传失败
-            if "sftp" in cmd:
-                return failed_result(b"sftp failed")
-
-            # 回退到 SCP 逐个上传，让 DSC_0002.JPG 失败
-            if "scp" in cmd:
-                cmd_str = command_text(cmd)
-                if "DSC_0002.JPG" in cmd_str:
-                    return failed_result(b"scp failed")
-
+            lines = sftp_batch_lines(cmd)
+            if lines is not None:
+                if len(lines) > 1:
+                    return failed_result(b"sftp batch failed")
+                if "DSC_0002.JPG" in lines[0]:
+                    return failed_result(b"sftp put failed")
             return ok_result()
 
         def rename_func(filename, mtime):
@@ -411,8 +409,8 @@ class TestNASUploader:
             assert success == 5
             assert fail == 0
 
-    def test_sftp_batch_fallback_to_scp(self, uploader, tmp_path):
-        """测试 SFTP 批量上传失败时回退到 SCP 逐个上传"""
+    def test_sftp_batch_fallback_to_single_sftp(self, uploader, tmp_path):
+        """测试 SFTP 批量上传失败时回退到逐个 SFTP 上传"""
         # 创建示例照片
         files = [
             (tmp_path / "DSC_0001.JPG", "renamed_0001.JPG"),
@@ -421,12 +419,12 @@ class TestNASUploader:
         for path, _ in files:
             path.write_bytes(b"fake_data")
 
-        # 模拟 SFTP 失败，SCP 成功
+        # 模拟批量 SFTP 失败，逐个 SFTP put 成功
         def mock_run_side_effect(*args, **kwargs):
             cmd = args[0] if args else kwargs.get("args", [])
-
-            if "sftp" in cmd:
-                return failed_result(b"sftp failed")
+            lines = sftp_batch_lines(cmd)
+            if lines is not None and len(lines) > 1:
+                return failed_result(b"sftp batch failed")
             return ok_result()
 
         with patch("subprocess.run", side_effect=mock_run_side_effect):
@@ -498,11 +496,7 @@ class TestNASUploader:
         def mock_run_side_effect(*args, **kwargs):
             cmd = args[0] if args else kwargs.get("args", [])
 
-            # scp 上传成功
-            if "scp" in cmd:
-                return ok_result()
-
-            # mv 重命名失败
+            # mv 重命名失败；其余（SFTP 上传）成功
             if "mv" in command_text(cmd):
                 return failed_result(b"rename failed")
 
@@ -554,14 +548,16 @@ class TestNASUploader:
         for path, _ in files:
             path.write_bytes(b"fake_data")
 
+        sftp_calls = 0
+
         def mock_run_side_effect(*args, **kwargs):
+            nonlocal sftp_calls
             cmd = args[0] if args else kwargs.get("args", [])
-
-            # SFTP 抛出异常
-            if "sftp" in cmd:
-                raise RuntimeError("unexpected sftp error")
-
-            # SCP 回退成功
+            if sftp_batch_lines(cmd) is not None:
+                sftp_calls += 1
+                # 第一次是批量上传，抛出异常；后续逐个回退成功
+                if sftp_calls == 1:
+                    raise RuntimeError("unexpected sftp error")
             return ok_result()
 
         with patch("subprocess.run", side_effect=mock_run_side_effect):

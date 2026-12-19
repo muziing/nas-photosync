@@ -1,7 +1,7 @@
 """
 上传超时与吞吐日志测试
 
-覆盖按文件大小动态计算超时、批次超时汇总、单文件 scp/sftp 超时参数、
+覆盖按文件大小动态计算超时、批次超时汇总、单文件 SFTP 超时参数、
 批次超时回退和吞吐日志。
 """
 
@@ -110,7 +110,7 @@ class TestTimeoutSelection:
 
     @pytest.fixture(autouse=True)
     def posix_platform(self, monkeypatch):
-        """默认使用 POSIX scp 分支"""
+        """固定为 POSIX 平台"""
         monkeypatch.setattr(sftp_module, "IS_WINDOWS", False)
 
     def test_file_timeout_uses_item_size(self, tmp_path):
@@ -144,8 +144,8 @@ class TestTimeoutSelection:
         # 单项 400 秒，合计 800 秒，乘 1.2 再加 120 秒
         assert uploader._batch_timeout(items) == 1080
 
-    def test_scp_uses_computed_timeout(self, tmp_path):
-        """scp 上传把计算出的超时传给 subprocess"""
+    def test_sftp_uses_computed_timeout(self, tmp_path):
+        """单文件 SFTP 上传把计算出的超时传给 subprocess"""
         uploader = make_uploader(
             tmp_path,
             timeouts=UploadTimeouts(base_sec=300, min_speed_mib_s=2.0),
@@ -155,6 +155,7 @@ class TestTimeoutSelection:
             assert uploader._upload_to_temp(item, "/photos/.temp/a.JPG") == (True, None)
 
         assert run.call_args.kwargs["timeout"] == 300 + 1024
+        assert run.call_args.args[0][0] == "sftp"
 
     def test_sftp_single_uses_computed_timeout(self, tmp_path, monkeypatch):
         """sftp 单文件上传使用传入的超时"""
@@ -177,7 +178,7 @@ class TestTimeoutSelection:
         item = make_item(tmp_path)
         with patch(
             "subprocess.run",
-            side_effect=subprocess.TimeoutExpired("scp", 42),
+            side_effect=subprocess.TimeoutExpired("sftp", 42),
         ):
             ok, error = uploader._upload_to_temp(item, "/photos/.temp/a.JPG")
 

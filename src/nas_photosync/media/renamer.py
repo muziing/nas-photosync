@@ -9,7 +9,14 @@ import posixpath
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+from nas_photosync.core.filenames import MAX_FILENAME_BYTES, sanitize_filename
+
 logger = logging.getLogger(__name__)
+
+# 重命名后文件名中最多可能增加的前缀字节数：
+# ``YYYYMMDD_HHMMSS_mmm_001_`` = 24 个 ASCII 字节。原文件名按此预算截断，
+# 保证加上时间戳与冲突计数器后仍不超过常见文件系统 255 字节限制。
+_RENAMED_PREFIX_RESERVE_BYTES = 24
 
 # 照片目录布局
 LAYOUT_FLAT = "flat"
@@ -85,6 +92,10 @@ class PhotoRenamer:
         格式: YYYYMMDD_HHMMSS_mmm_原文件名
         例如: 20261112_231637_810_DSC_0001.JPG
 
+        原始文件名会经过统一的安全规范化：控制字符与路径分隔符直接拒绝，
+        Windows 非法字符替换为 ``_``，保留名加前缀，超长部分按 UTF-8 字节
+        截断并保留扩展名，保证最终文件名不超过 255 字节。
+
         Args:
             original_filename: 原始文件名
             photo_time: 照片时间，可以是Unix时间戳(float)或datetime对象
@@ -92,6 +103,9 @@ class PhotoRenamer:
 
         Returns:
             新文件名
+
+        Raises:
+            InvalidFilenameError: 原始文件名包含控制字符或路径分隔符
         """
         # 统一转换为datetime对象
         if isinstance(photo_time, datetime):
@@ -114,8 +128,21 @@ class PhotoRenamer:
         if counter > 0:
             timestamp_part += f"_{counter:03d}"
 
+        # 防御性规范化原始文件名：拒绝控制字符与路径分隔符，替换 Windows
+        # 非法字符并按字节截断，确保最终远端正/暂存路径可落盘且不携带注入字符。
+        # 无论当前是否带计数器都预留最大前缀，保证同一原文件名在不同计数器下
+        # 的规范化部分保持一致。
+        prefix_bytes = max(
+            _RENAMED_PREFIX_RESERVE_BYTES,
+            len(timestamp_part.encode("utf-8")) + 1,
+        )
+        safe_original = sanitize_filename(
+            original_filename,
+            max_bytes=MAX_FILENAME_BYTES - prefix_bytes,
+        )
+
         # 组合新文件名
-        new_filename = f"{timestamp_part}_{original_filename}"
+        new_filename = f"{timestamp_part}_{safe_original}"
 
         return new_filename
 
@@ -157,6 +184,10 @@ class PhotoRenamer:
 
         Returns:
             新的唯一相对路径；``monthly`` 布局包含 ``YYYY-MM/`` 前缀
+
+        Raises:
+            InvalidFilenameError: 原始文件名包含控制字符或路径分隔符
+            ValueError: 同名计数器超过上限仍无法生成唯一名称
         """
         counter = 0
 

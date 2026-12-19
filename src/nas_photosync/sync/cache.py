@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+from nas_photosync.core.filenames import MAX_FILENAME_BYTES, sanitize_filename
 from nas_photosync.core.photo import PhotoFile
 from nas_photosync.platforms import disk, fs
 
@@ -22,6 +23,10 @@ logger = logging.getLogger(__name__)
 
 # 复制与哈希共用的读取块大小
 COPY_CHUNK_SIZE = 1024 * 1024
+
+# 暂存阶段临时文件后缀；计算暂存名时预留其字节数，保证 ``.part`` 文件
+# 同样不超过单个文件名 255 字节限制。
+_PART_SUFFIX = ".part"
 
 # 暂存会话目录命名：<YYYYMMDD_HHMMSS>[-<uuid8>][-batch<NNN>]。
 # 只清理符合该模式的目录，避免 cache_dir 误配时删除无关目录。
@@ -60,16 +65,28 @@ def _staged_name(index: int, filename: str) -> str:
     写进账本。
 
     这里加固定宽度序号前缀：前缀宽度固定时，``序号 + "-" + basename``
-    的拼接是单射，不会与原始文件名或其它序号冲突。
+    的拼接是单射，不会与原始文件名或其它序号冲突。basename 会经过统一
+    文件名规范化，拒绝控制字符/路径分隔符并按字节长度截断，确保暂存路径
+    跨平台可落盘且不携带终端控制或注入字符。
 
     Args:
         index: 会话内递增的文件序号（从 1 开始）
         filename: 原始文件名（basename）
 
     Returns:
-        会话内唯一的暂存文件名
+        会话内唯一且安全的暂存文件名
+
+    Raises:
+        InvalidFilenameError: 文件名包含控制字符或路径分隔符
+        ValueError: 序号前缀占满长度上限
     """
-    return f"{index:05d}-{filename}"
+    prefix = f"{index:05d}-"
+    reserved_bytes = len(prefix.encode("utf-8")) + len(_PART_SUFFIX)
+    safe_name = sanitize_filename(
+        filename,
+        max_bytes=MAX_FILENAME_BYTES - reserved_bytes,
+    )
+    return f"{prefix}{safe_name}"
 
 
 @dataclass
@@ -387,14 +404,16 @@ class LocalCache:
         Raises:
             SourceChangedError: 源文件在复制前或复制中大小/mtime 变化
             OSError: 读取源文件或写入暂存目录失败
+            InvalidFilenameError: 文件名包含控制字符或路径分隔符
         """
         if self._session_dir is None:
             raise RuntimeError("No cache session created; call create_session() first")
 
-        # 会话内唯一的暂存路径，避免不同 DCIM 子目录的同名文件互相覆盖
+        # 会话内唯一的暂存路径，避免不同 DCIM 子目录的同名文件互相覆盖；
+        # _staged_name 同时完成文件名安全校验与跨平台规范化。
         self._staged_seq += 1
         staged_path = self._session_dir / _staged_name(self._staged_seq, photo.filename)
-        part_path = staged_path.with_name(f"{staged_path.name}.part")
+        part_path = staged_path.with_name(f"{staged_path.name}{_PART_SUFFIX}")
         digest = hashlib.sha256()
 
         try:
@@ -482,7 +501,9 @@ class LocalCache:
         return CachedPhoto(
             original_path=photo.path,
             cached_path=staged.staged_path,
-            filename=photo.filename,
+            # 对调用方传入的 filename 再做一次防御性规范化，避免未经过扫描器
+            # 的 PhotoFile 把控制字符或 Windows 非法字符带入后续重命名。
+            filename=sanitize_filename(photo.filename),
             size=photo.size,
             modification_time=photo.modification_time,
             content_hash=staged.content_hash,

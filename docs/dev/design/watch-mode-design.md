@@ -337,7 +337,7 @@ def run(
 | 桌面通知 | `notify-send`，缺失时 `gdbus` | PowerShell WinRT Toast，失败回退 `NotifyIcon` 气泡 |
 | SSD 检测 | `findmnt` / sysfs | 无可靠信息时保守返回 `True` |
 | SSH 连接复用 | 启用 `ControlMaster` / `ControlPath` / `ControlPersist` | 禁用，避免套接字路径与盘符歧义 |
-| 单文件上传 | `scp` | `sftp put`，避免 `C:\...` 冒号歧义 |
+| 单文件上传 | `sftp put` | `sftp put`，避免 `C:\...` 冒号歧义与 `scp` 远端 shell 风险 |
 | 同步后卸载 | 按策略尝试 | 不操作 |
 
 > 声音与系统通知的实现细节见
@@ -561,9 +561,10 @@ OpenSSH 对默认端口 22 使用纯主机名记录，只有非默认端口才�
 - Windows 下禁用 `ControlMaster` / `ControlPath` / `ControlPersist`；
 - POSIX 保持连接复用；
 - `ControlPath` 默认基于临时目录生成，不硬编码 `/tmp`；
-- Windows 单文件上传使用 `sftp put`，避免 `scp` 把 `C:\...` 的盘符冒号
-  解释为远程主机分隔符；
-- 批量上传仍使用一个 SFTP 批处理文件，本地路径统一转换为 POSIX 形式；
+- 所有平台单文件与批量上传统一使用 `sftp put`，避免旧版 OpenSSH `scp`
+  把远端路径交给远端 shell 解释，也避免 `C:\...` 的盘符冒号歧义；
+- 批量上传使用一个 SFTP 批处理文件，本地路径统一转换为 POSIX 形式；路径
+  参数经过控制字符/引号/通配符/`..` 校验后再双引号引用；
 - 远端改名超时与重试由 `transfer.rename.*` 配置（见
   [`upload-safety-design.md`](upload-safety-design.md) 第 3.8 节）；
   超时/断连后通过短超时探测最终与临时文件状态：目标存在时按成功/已存在
