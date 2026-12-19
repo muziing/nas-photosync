@@ -790,6 +790,7 @@ class TestMaintenanceLedgerFailures:
 
         config = self._config(tmp_path)
         runtime = _fake_runtime()
+        runtime.host_id = "host-1"
         runtime.store.next_rev.return_value = 1
         runtime.ledger.append.side_effect = LedgerPushError("offline")
         with patch(
@@ -808,6 +809,7 @@ class TestMaintenanceLedgerFailures:
 
         config = self._config(tmp_path)
         runtime = _fake_runtime()
+        runtime.host_id = "host-1"
         runtime.store.next_rev.return_value = 1
         runtime.ledger.append.side_effect = LedgerPushError("offline")
         with patch(
@@ -819,6 +821,48 @@ class TestMaintenanceLedgerFailures:
         output = capsys.readouterr().out
         assert "outbox" in output
         assert "Traceback" not in output
+
+    def test_restore_revision_limit_is_reported_without_traceback(
+        self, tmp_path, capsys
+    ):
+        """restore 达到 rev 上限时返回 1 且不输出堆栈"""
+        from nas_photosync.core.events import RevisionLimitError
+
+        config = self._config(tmp_path)
+        runtime = _fake_runtime()
+        runtime.host_id = "host-1"
+        runtime.store.next_rev.side_effect = RevisionLimitError("limit")
+        with patch(
+            "nas_photosync.cli.commands.maintenance.build_runtime",
+            return_value=runtime,
+        ):
+            code = main(["--config", str(config.config_path), "restore", "a" * 64])
+        assert code == 1
+        output = capsys.readouterr().out
+        assert ("revision limit" in output) or ("修订号" in output)
+        assert "Traceback" not in output
+        runtime.ledger.append.assert_not_called()
+
+    def test_ignore_revision_limit_is_reported_without_traceback(
+        self, tmp_path, capsys
+    ):
+        """ignore 达到 rev 上限时返回 1 且不输出堆栈"""
+        from nas_photosync.core.events import RevisionLimitError
+
+        config = self._config(tmp_path)
+        runtime = _fake_runtime()
+        runtime.host_id = "host-1"
+        runtime.store.next_rev.side_effect = RevisionLimitError("limit")
+        with patch(
+            "nas_photosync.cli.commands.maintenance.build_runtime",
+            return_value=runtime,
+        ):
+            code = main(["--config", str(config.config_path), "ignore", "a" * 64])
+        assert code == 1
+        output = capsys.readouterr().out
+        assert ("revision limit" in output) or ("修订号" in output)
+        assert "Traceback" not in output
+        runtime.ledger.append.assert_not_called()
 
     def test_import_remote_failure_returns_one(self, tmp_path, capsys):
         """ledger import 远程命令失败时返回 1，不抛出堆栈"""

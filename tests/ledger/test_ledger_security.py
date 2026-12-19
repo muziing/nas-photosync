@@ -35,6 +35,12 @@ from tests.target.webdav_fake import (
     FakeWebDAVState,
 )
 
+
+def _write_exact(path, text: str) -> None:
+    """按 UTF-8 精确字节写入，避免 Windows 文本模式转换换行"""
+    path.write_bytes(text.encode("utf-8"))
+
+
 HASH = "a" * 64
 
 
@@ -103,7 +109,8 @@ def _write_remote_segment(
     text = content if content is not None else _content()
     path = tmp_path / "nas" / "ledger" / relative
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+    _write_exact(path, text)
+    _write_exact(path.with_name(path.name + ".sha256"), _sha256(text) + "\n")
     return text
 
 
@@ -272,7 +279,7 @@ class TestRemoteListRejection:
         """LocalBackend 拒绝解析后越出 root 的路径"""
         backend = LocalBackend(tmp_path / "nas")
         outside = tmp_path / "outside.txt"
-        outside.write_text("keep", encoding="utf-8")
+        _write_exact(outside, "keep")
         with pytest.raises(ValueError, match="escapes"):
             backend.read_text("/../outside.txt")
         with pytest.raises(ValueError, match="escapes"):
@@ -289,7 +296,7 @@ class TestLocalMirrorAndOutboxContainment:
             pytest.skip("symlink privilege is not guaranteed on Windows")
         _write_remote_segment(tmp_path)
         outside = tmp_path / "outside.jsonl"
-        outside.write_text("keep", encoding="utf-8")
+        _write_exact(outside, "keep")
         _, paths, store, client = _make_client(tmp_path)
         try:
             mirror_dir = paths.local_root / "host-1"
@@ -306,7 +313,7 @@ class TestLocalMirrorAndOutboxContainment:
             pytest.skip("symlink privilege is not guaranteed on Windows")
         _write_remote_segment(tmp_path)
         outside = tmp_path / "outside.tmp"
-        outside.write_text("keep", encoding="utf-8")
+        _write_exact(outside, "keep")
         _, paths, store, client = _make_client(tmp_path)
         try:
             mirror_dir = paths.local_root / "host-1"
@@ -385,7 +392,7 @@ class TestLocalMirrorAndOutboxContainment:
             pytest.skip("symlink privilege is not guaranteed on Windows")
         _write_remote_segment(tmp_path)
         outside = tmp_path / "outside.tmp"
-        outside.write_text("keep", encoding="utf-8")
+        _write_exact(outside, "keep")
         _, paths, store, client = _make_client(tmp_path)
         try:
             mirror_dir = paths.local_root / "host-1"
@@ -406,7 +413,7 @@ class TestLocalMirrorAndOutboxContainment:
         try:
             nested = paths.local_root / "host-1" / "sub" / "seg.jsonl"
             nested.parent.mkdir(parents=True)
-            nested.write_text(_content(), encoding="utf-8")
+            _write_exact(nested, _content())
             with pytest.raises(LedgerPullError, match="invalid local mirror segment"):
                 client.pull(strict=True, read_only=True)
         finally:
@@ -455,7 +462,7 @@ class TestLocalMirrorAndOutboxContainment:
         try:
             nested = paths.local_root / "host-1" / "sub" / "seg.jsonl"
             nested.parent.mkdir(parents=True)
-            nested.write_text(_content(), encoding="utf-8")
+            _write_exact(nested, _content())
             assert client._apply_local_mirror() == 0
             assert store.count() == 0
         finally:
@@ -483,7 +490,7 @@ class TestLocalMirrorAndOutboxContainment:
         try:
             host_outbox = tmp_path / "outbox" / "host-1"
             host_outbox.mkdir(parents=True)
-            (host_outbox / "bad\nname.jsonl").write_text(_content(), encoding="utf-8")
+            _write_exact(host_outbox / "bad\nname.jsonl", _content())
             assert client.flush_outbox() == 0
         finally:
             store.close()
@@ -493,7 +500,7 @@ class TestLocalMirrorAndOutboxContainment:
         _, _, store, client = _make_client(tmp_path)
         try:
             outside = tmp_path / "outside.jsonl"
-            outside.write_text(_content(), encoding="utf-8")
+            _write_exact(outside, _content())
             with pytest.raises(LedgerPathError):
                 client._push_file(outside, "host-1/seg.jsonl")
             assert outside.exists()
@@ -530,7 +537,7 @@ class TestHostIdValidation:
     ) -> None:
         """本地 host_id 文件内容非法时重新生成并告警"""
         host_file = tmp_path / "host_id"
-        host_file.write_text("../evil\n", encoding="utf-8")
+        _write_exact(host_file, "../evil\n")
         with caplog.at_level("WARNING"):
             value = load_or_create_host_id(tmp_path / "ledger")
         assert validate_host_id(value) == value
@@ -543,7 +550,7 @@ class TestHostIdValidation:
     ) -> None:
         """本地 host_id 文件存在但为空时也记录告警并重新生成"""
         host_file = tmp_path / "host_id"
-        host_file.write_text("  \n", encoding="utf-8")
+        _write_exact(host_file, "  \n")
         with caplog.at_level("WARNING"):
             value = load_or_create_host_id(tmp_path / "ledger")
         assert validate_host_id(value) == value

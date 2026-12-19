@@ -33,7 +33,7 @@ from nas_photosync.core.filenames import (
     validate_basename,
     validate_host_id,
 )
-from nas_photosync.storage.ledger_store import LedgerStore
+from nas_photosync.storage.ledger_store import LedgerStore, parse_checksum_digest
 from nas_photosync.target import RemoteBackend
 from nas_photosync.target.contracts import RemoteFile
 
@@ -286,8 +286,98 @@ def new_segment_name(now: datetime | None = None) -> str:
 
 
 def _sha256_text(content: str) -> str:
-    """计算文本的 SHA-256"""
+    """计算文本 UTF-8 字节的 SHA-256"""
     return hashlib.sha256(content.encode("utf-8")).hexdigest()
+
+
+def _sha256_candidates(data: bytes) -> set[str]:
+    """
+    生成原始字节与换行规范化形式对应的候选摘要
+
+    Args:
+        data: 原始字节
+
+    Returns:
+        包含原始、LF 规范化（如适用）与 CRLF 形式（如适用）的摘要集合
+    """
+    candidates = {hashlib.sha256(data).hexdigest()}
+    lf = data.replace(b"\r\n", b"\n")
+    if lf != data:
+        candidates.add(hashlib.sha256(lf).hexdigest())
+    crlf = lf.replace(b"\n", b"\r\n")
+    if crlf != data:
+        candidates.add(hashlib.sha256(crlf).hexdigest())
+    return candidates
+
+
+def _sha256_text_candidates(content: str) -> set[str]:
+    """计算文本内容的候选 SHA-256 集合（兼容到手的 CRLF/LF 文本）"""
+    return _sha256_candidates(content.encode("utf-8"))
+
+
+def _sha256_file_candidates(path: Path) -> tuple[str, set[str]]:
+    """
+    计算文件原始摘要以及换行规范化后的候选摘要
+
+    Args:
+        path: 待计算文件
+
+    Returns:
+        ``(原始字节摘要, 可接受的摘要集合)``
+    """
+    data = path.read_bytes()
+    raw = hashlib.sha256(data).hexdigest()
+    return raw, _sha256_candidates(data)
+
+
+def _read_text_exact(path: Path) -> str:
+    """按原始换行读取文本，不做平台换行转换"""
+    with open(path, encoding="utf-8", newline="") as handle:
+        return handle.read()
+
+
+def _write_text_exact(path: Path, content: str) -> None:
+    """按原始换行写入文本，避免 Windows 把 LF 转成 CRLF"""
+    with open(path, "w", encoding="utf-8", newline="") as handle:
+        handle.write(content)
+
+
+def _parse_outbox_events(content: str, relative: str) -> list[LedgerEvent]:
+    """
+    严格解析 outbox 段内容
+
+    outbox 段必须先完整通过 JSONL 与事件 schema 校验，才允许写入缓存、
+    推送或移出 outbox；空段、缺少结尾换行（疑似截断）或任意非法事件都会
+    导致整段被拒绝并保留。
+
+    Args:
+        content: 段文本
+        relative: 段相对路径，用于错误信息
+
+    Returns:
+        按行解析出的事件列表（至少一个）
+
+    Raises:
+        ValueError: 段为空、疑似截断或包含非法事件
+    """
+    if not content:
+        raise ValueError("outbox segment is empty")
+    if not content.endswith("\n"):
+        raise ValueError("outbox segment appears truncated (missing trailing newline)")
+    events: list[LedgerEvent] = []
+    for line_no, line in enumerate(content.splitlines(), 1):
+        stripped = line.strip()
+        if not stripped:
+            continue
+        try:
+            events.append(LedgerEvent.from_json(stripped))
+        except Exception as exc:
+            raise ValueError(
+                f"invalid outbox line {line_no} in {relative}: {exc}"
+            ) from exc
+    if not events:
+        raise ValueError("outbox segment contains no events")
+    return events
 
 
 class LedgerClient:
@@ -429,9 +519,156 @@ class LedgerClient:
             validated.append((relative, item))
         return validated
 
+    def _local_sidecar_path(self, segment: Path) -> Path:
+        """返回本地镜像段对应的 ``.sha256`` 边车路径"""
+        return segment.with_name(segment.name + ".sha256")
+
+    def _verify_local_segment(
+        self, segment: Path, relative: str
+    ) -> tuple[bool, str, set[str], bool]:
+        """
+        校验本地镜像段的文件内容摘要
+
+        优先使用 SQLite 中记录的段摘要与同目录 ``.sha256`` 边车；两者都
+        存在时必须都一致。返回是否通过、实际原始摘要、可接受的候选摘要
+        集合（原始字节/LF/CRLF 形式），以及是否存在任何可校验的摘要依据。
+
+        Args:
+            segment: 本地镜像段文件
+            relative: 相对本地镜像根的路径
+
+        Returns:
+            ``(是否通过, 实际摘要, 候选摘要集合, 是否有校验依据)``
+        """
+        actual, actual_candidates = _sha256_file_candidates(segment)
+        expected: list[tuple[str, str]] = []
+        record = self.store.get_segment(relative)
+        if record is not None and record.get("sha256"):
+            expected.append(("recorded", str(record["sha256"])))
+        sidecar = self._local_sidecar_path(segment)
+        try:
+            self._ensure_contained(self._local_root, sidecar, "local")
+        except LedgerPathError as exc:
+            logger.error(
+                "Rejected local ledger checksum sidecar for %s: %s", relative, exc
+            )
+            return False, actual, actual_candidates, True
+        if sidecar.exists() or sidecar.is_symlink():
+            try:
+                checksum_text = _read_text_exact(sidecar)
+            except (OSError, UnicodeError) as exc:
+                logger.error(
+                    "Failed to read local ledger checksum sidecar for %s: %s",
+                    relative,
+                    exc,
+                )
+                return False, actual, actual_candidates, True
+            digest = parse_checksum_digest(checksum_text)
+            if digest is None:
+                logger.error("Invalid local ledger checksum sidecar for %s", relative)
+                return False, actual, actual_candidates, True
+            expected.append(("sidecar", digest))
+        if not expected:
+            return True, actual, actual_candidates, False
+        for source, digest in expected:
+            if digest not in actual_candidates:
+                logger.error(
+                    "Local ledger segment verification failed for %s "
+                    "(%s expected %s, got %s)",
+                    relative,
+                    source,
+                    digest,
+                    actual,
+                )
+                return False, actual, actual_candidates, True
+        return True, actual, actual_candidates, True
+
+    def _record_local_segment(
+        self,
+        relative: str,
+        local_path: Path,
+        size: int,
+        digest: str,
+    ) -> None:
+        """
+        记录段摘要并尽力写入本地镜像 ``.sha256`` 边车
+
+        Args:
+            relative: 相对本地镜像根的路径
+            local_path: 本地镜像段文件
+            size: 文件大小
+            digest: 内容 SHA-256
+        """
+        self.store.record_segment(relative, size, digest)
+        sidecar = self._local_sidecar_path(local_path)
+        tmp_path = sidecar.with_name(
+            f"{sidecar.name}.tmp.{os.getpid()}.{uuid.uuid4().hex}"
+        )
+        try:
+            self._ensure_contained(self._local_root, sidecar, "local")
+            self._ensure_contained(self._local_root, tmp_path, "local")
+            _write_text_exact(tmp_path, digest + "\n")
+            os.replace(tmp_path, sidecar)
+        except (LedgerPathError, OSError) as exc:
+            self._remove_temp_file(tmp_path)
+            logger.warning(
+                "Failed to write local ledger checksum sidecar for %s: %s",
+                relative,
+                exc,
+            )
+
+    def _fsync_directory(self, path: Path) -> None:
+        """尽力同步目录项；平台不支持时只记录 debug 日志"""
+        try:
+            fd = os.open(path, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+        except OSError as exc:
+            logger.debug("Cannot open directory for fsync %s: %s", path, exc)
+            return
+        try:
+            os.fsync(fd)
+        except OSError as exc:
+            logger.debug("Failed to fsync directory %s: %s", path, exc)
+        finally:
+            os.close(fd)
+
+    def _write_outbox_segment(self, path: Path, content: str) -> None:
+        """
+        原子写入 outbox 段
+
+        先在同目录创建独占临时文件并 fsync，再以 ``os.replace`` 替换目标
+        并尽力同步目录；失败时清理临时文件，避免留下截断段。
+
+        Args:
+            path: outbox 段最终路径
+            content: 完整 JSONL 文本
+
+        Raises:
+            LedgerPathError: 目标或临时路径越界
+            OSError: 写入、fsync 或替换失败
+        """
+        self._ensure_contained(self._outbox_root, path, "outbox")
+        tmp_path = path.with_name(f".{path.name}.tmp.{os.getpid()}.{uuid.uuid4().hex}")
+        self._ensure_contained(self._outbox_root, tmp_path, "outbox")
+        try:
+            fd = os.open(
+                tmp_path,
+                os.O_WRONLY | os.O_CREAT | os.O_EXCL,
+                0o600,
+            )
+            with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
+                handle.write(content)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(tmp_path, path)
+            self._fsync_directory(path.parent)
+        except BaseException:
+            self._remove_temp_file(tmp_path)
+            raise
+
     def _apply_local_mirror(self) -> int:
-        """应用本地镜像里尚未处理的合法段；越界或异常路径跳过并告警"""
+        """应用本地镜像里尚未处理的段；回放前校验已记录摘要/边车"""
         applied = 0
+        failed = 0
         for segment in sorted(self._local_root.rglob("*.jsonl")):
             relative = segment.relative_to(self._local_root).as_posix()
             try:
@@ -444,24 +681,89 @@ class LedgerClient:
                 continue
             if self.store.segment_seen(relative):
                 continue
+            try:
+                ok, digest, _candidates, had_evidence = self._verify_local_segment(
+                    segment, relative
+                )
+            except OSError as exc:
+                failed += 1
+                logger.error("Cannot read local mirror segment %s: %s", relative, exc)
+                continue
+            if not ok:
+                failed += 1
+                logger.error(
+                    "Skipping local mirror segment %s because verification failed",
+                    relative,
+                )
+                continue
+            if not had_evidence:
+                logger.warning(
+                    "Replaying local mirror segment %s without a recorded digest "
+                    "or sidecar",
+                    relative,
+                )
             self.store.apply_segment_file(segment)
-            self.store.record_segment(relative, segment.stat().st_size)
+            self._record_local_segment(
+                relative,
+                segment,
+                segment.stat().st_size,
+                digest,
+            )
             applied += 1
+        if failed:
+            logger.error(
+                "Skipped %s local mirror segment(s) that failed verification",
+                failed,
+            )
         return applied
 
-    def _verify_remote_segment(self, remote_path: str, content: str) -> bool:
-        """校验远程段的 .sha256 边车文件"""
-        if not self.paths.verify_segments:
-            return True
+    def _read_remote_checksum(self, remote_path: str) -> str | None:
+        """
+        读取远端段 ``.sha256`` 边车并返回合法摘要
+
+        Args:
+            remote_path: 远端段路径
+
+        Returns:
+            小写 64 位十六进制摘要；边车缺失或格式非法时返回 ``None``
+        """
         try:
             checksum_text = self.backend.read_text(remote_path + ".sha256")
-        except Exception:
-            logger.warning("Segment is missing its checksum file: %s", remote_path)
-            return False
+        except Exception as exc:
+            logger.error(
+                "Segment is missing its checksum file: %s (%s)", remote_path, exc
+            )
+            return None
+        expected = parse_checksum_digest(checksum_text)
+        if expected is None:
+            logger.error("Segment checksum file is invalid: %s", remote_path)
+        return expected
 
-        expected = checksum_text.strip().split()[0] if checksum_text.strip() else ""
+    def _verify_remote_segment(
+        self,
+        remote_path: str,
+        content: str,
+        *,
+        strict: bool = False,
+    ) -> bool:
+        """
+        校验远程段的 ``.sha256`` 边车文件
+
+        Args:
+            remote_path: 远端段路径
+            content: 段文本
+            strict: 为 True 时即使配置关闭 ``verify_segments`` 也强制校验
+
+        Returns:
+            校验是否通过
+        """
+        if not self.paths.verify_segments and not strict:
+            return True
+        expected = self._read_remote_checksum(remote_path)
+        if expected is None:
+            return False
         actual = _sha256_text(content)
-        if expected != actual:
+        if expected not in _sha256_text_candidates(content):
             logger.error(
                 "Segment verification failed: %s (expected %s, got %s)",
                 remote_path,
@@ -496,9 +798,15 @@ class LedgerClient:
         if strict:
             return self._pull_strict(read_only=read_only)
 
+        if not self.paths.verify_segments:
+            logger.warning(
+                "Ledger segment checksum verification is disabled by "
+                "ledger.verify_segments=false"
+            )
         if not read_only:
             self.backend.ensure_dir(self.paths.remote_root)
         applied = self._apply_local_mirror()
+        failed_verification = 0
 
         remote_files = self.backend.list_files(self.paths.remote_root, suffix=".jsonl")
         validated_remote = self._validate_remote_entries(remote_files, strict=False)
@@ -513,13 +821,79 @@ class LedgerClient:
             except LedgerPathError as exc:
                 logger.error("Rejected local mirror path %r: %s", relative, exc)
                 continue
-            if not force and local_path.exists():
-                self.store.apply_segment_file(local_path)
-                self.store.record_segment(relative, local_path.stat().st_size)
-                applied += 1
-                continue
-
             remote_path = self.remote_path(relative)
+            if not force and local_path.exists():
+                try:
+                    local_ok, local_digest, local_candidates, had_evidence = (
+                        self._verify_local_segment(local_path, relative)
+                    )
+                except OSError as exc:
+                    local_ok, local_digest, local_candidates, had_evidence = (
+                        False,
+                        "",
+                        set(),
+                        False,
+                    )
+                    logger.error(
+                        "Cannot read local mirror segment %s: %s", relative, exc
+                    )
+                if local_ok and had_evidence:
+                    self.store.apply_segment_file(local_path)
+                    self._record_local_segment(
+                        relative,
+                        local_path,
+                        local_path.stat().st_size,
+                        local_digest,
+                    )
+                    applied += 1
+                    continue
+                if local_ok and not had_evidence:
+                    if not self.paths.verify_segments:
+                        logger.warning(
+                            "Applying unverified local mirror segment %s "
+                            "(ledger.verify_segments=false)",
+                            relative,
+                        )
+                        self.store.apply_segment_file(local_path)
+                        self._record_local_segment(
+                            relative,
+                            local_path,
+                            local_path.stat().st_size,
+                            local_digest,
+                        )
+                        applied += 1
+                        continue
+                    expected = self._read_remote_checksum(remote_path)
+                    if expected is not None and expected in local_candidates:
+                        logger.warning(
+                            "Applying local mirror segment %s verified against "
+                            "the remote checksum sidecar",
+                            relative,
+                        )
+                        self.store.apply_segment_file(local_path)
+                        self._record_local_segment(
+                            relative,
+                            local_path,
+                            local_path.stat().st_size,
+                            local_digest,
+                        )
+                        applied += 1
+                        continue
+                    if expected is None:
+                        failed_verification += 1
+                        continue
+                    logger.error(
+                        "Local mirror segment %s does not match the remote "
+                        "checksum sidecar; re-downloading",
+                        relative,
+                    )
+                else:
+                    logger.error(
+                        "Local mirror segment %s failed verification; "
+                        "re-downloading from the remote ledger",
+                        relative,
+                    )
+
             try:
                 content = self.backend.read_text(remote_path)
             except Exception as exc:
@@ -527,13 +901,14 @@ class LedgerClient:
                 continue
 
             if not self._verify_remote_segment(remote_path, content):
+                failed_verification += 1
                 continue
 
             tmp_path = local_path.with_name(f"{local_path.name}.tmp.{os.getpid()}")
             try:
                 self._ensure_contained(self._local_root, tmp_path, "local")
                 local_path.parent.mkdir(parents=True, exist_ok=True)
-                tmp_path.write_text(content, encoding="utf-8")
+                _write_text_exact(tmp_path, content)
                 os.replace(tmp_path, local_path)
             except LedgerPathError as exc:
                 logger.error("Rejected local temp path %r: %s", tmp_path, exc)
@@ -546,13 +921,20 @@ class LedgerClient:
                 continue
 
             self.store.apply_segment_file(local_path)
-            self.store.record_segment(
+            self._record_local_segment(
                 relative,
+                local_path,
                 local_path.stat().st_size,
                 _sha256_text(content),
             )
             applied += 1
 
+        if failed_verification:
+            logger.error(
+                "Skipped %s ledger segment(s) because integrity or checksum "
+                "verification failed",
+                failed_verification,
+            )
         if applied:
             logger.info("Applied %s ledger segments", applied)
         return applied
@@ -624,6 +1006,11 @@ class LedgerClient:
             )
 
         applied = 0
+        if not self.paths.verify_segments:
+            logger.warning(
+                "ledger.verify_segments=false is ignored in strict mode; "
+                "checksum verification remains enforced"
+            )
         for relative, _remote_file in sorted(
             validated_remote, key=lambda item: item[0]
         ):
@@ -635,7 +1022,7 @@ class LedgerClient:
                     f"cannot read ledger segment {relative}: {exc}"
                 ) from exc
 
-            if not self._verify_remote_segment(remote_path, content):
+            if not self._verify_remote_segment(remote_path, content, strict=True):
                 raise LedgerPullError(
                     f"ledger segment checksum verification failed: {relative}"
                 )
@@ -655,7 +1042,7 @@ class LedgerClient:
                 ) from exc
             try:
                 local_path.parent.mkdir(parents=True, exist_ok=True)
-                tmp_path.write_text(content, encoding="utf-8")
+                _write_text_exact(tmp_path, content)
                 os.replace(tmp_path, local_path)
             except OSError as exc:
                 self._remove_temp_file(tmp_path)
@@ -669,8 +1056,9 @@ class LedgerClient:
                 raise LedgerPullError(
                     f"invalid ledger segment {relative}: {exc}"
                 ) from exc
-            self.store.record_segment(
+            self._record_local_segment(
                 relative,
+                local_path,
                 local_path.stat().st_size,
                 _sha256_text(content),
             )
@@ -684,11 +1072,17 @@ class LedgerClient:
     # ------------------------------------------------------------------
 
     def _push_file(self, local_path: Path, relative: str) -> None:
-        """推送单个段到 NAS，并移动到本地镜像"""
-        validate_ledger_relative_path(relative)
+        """推送本机 outbox 段到 NAS，并移动到本地镜像"""
+        validated = validate_ledger_relative_path(relative)
+        host_part = validated.split("/", 1)[0]
+        if host_part != self._host_id:
+            raise LedgerPathError(
+                f"refusing to push a ledger segment for another host: {relative!r}"
+            )
         self._ensure_contained(self._outbox_root, local_path, "outbox")
-        content = local_path.read_text(encoding="utf-8")
-        remote_path = self.remote_path(relative)
+        content = _read_text_exact(local_path)
+        _parse_outbox_events(content, validated)
+        remote_path = self.remote_path(validated)
 
         self.backend.write_text_atomic(remote_path, content)
         if self.paths.verify_segments:
@@ -697,11 +1091,12 @@ class LedgerClient:
                 _sha256_text(content) + "\n",
             )
 
-        mirror_path = self.local_path(relative)
+        mirror_path = self.local_path(validated)
         mirror_path.parent.mkdir(parents=True, exist_ok=True)
         os.replace(local_path, mirror_path)
-        self.store.record_segment(
-            relative,
+        self._record_local_segment(
+            validated,
+            mirror_path,
             mirror_path.stat().st_size,
             _sha256_text(content),
         )
@@ -724,6 +1119,7 @@ class LedgerClient:
 
         pushed: list[str] = []
         failed: list[str] = []
+        invalid: list[str] = []
         chunk_size = max(1, self.paths.segment_max_events)
         for start in range(0, len(events), chunk_size):
             chunk = events[start : start + chunk_size]
@@ -735,7 +1131,17 @@ class LedgerClient:
             outbox_path = self.outbox_path(name)
             outbox_path.parent.mkdir(parents=True, exist_ok=True)
             content = "\n".join(event.to_json() for event in chunk) + "\n"
-            outbox_path.write_text(content, encoding="utf-8")
+            try:
+                _parse_outbox_events(content, relative)
+            except ValueError as exc:
+                logger.error(
+                    "Refusing to write invalid serialized ledger segment %s: %s",
+                    relative,
+                    exc,
+                )
+                invalid.append(relative)
+                continue
+            self._write_outbox_segment(outbox_path, content)
 
             # 先应用本地缓存，保证即使推送失败，本地判断也正确
             self.store.apply_events(chunk)
@@ -750,10 +1156,15 @@ class LedgerClient:
             pushed.append(relative)
             logger.info("Pushed ledger segment %s (%s events)", relative, len(chunk))
 
-        if failed:
-            raise LedgerPushError(
-                "以下账本段推送失败，已保留在 outbox: " + ", ".join(failed)
-            )
+        if failed or invalid:
+            reasons: list[str] = []
+            if invalid:
+                reasons.append("以下账本段序列化校验失败: " + ", ".join(invalid))
+            if failed:
+                reasons.append(
+                    "以下账本段推送失败，已保留在 outbox: " + ", ".join(failed)
+                )
+            raise LedgerPushError("; ".join(reasons))
         return pushed
 
     def flush_outbox(self) -> int:
@@ -764,12 +1175,18 @@ class LedgerClient:
             成功推送的段数量
         """
         host_outbox = self._outbox_root / self._host_id
+        if host_outbox.is_symlink():
+            logger.error("Refusing to flush outbox: host directory is a symlink")
+            return 0
         try:
             self._ensure_contained(self._outbox_root, host_outbox, "outbox")
         except LedgerPathError as exc:
             logger.error("Refusing to flush outbox: %s", exc)
             return 0
         if not host_outbox.exists():
+            return 0
+        if not host_outbox.is_dir():
+            logger.error("Refusing to flush outbox: host path is not a directory")
             return 0
 
         pushed = 0
@@ -783,8 +1200,38 @@ class LedgerClient:
                     "Ignoring invalid outbox segment %r: %s", segment.name, exc
                 )
                 continue
+            if segment.is_symlink() or not segment.is_file():
+                logger.error(
+                    "Refusing to flush outbox segment %s: not a regular file",
+                    relative,
+                )
+                continue
             try:
-                self.store.apply_segment_file(segment)
+                self._ensure_contained(self._outbox_root, segment, "outbox")
+            except LedgerPathError as exc:
+                logger.error("Refusing to flush outbox segment %s: %s", relative, exc)
+                continue
+            try:
+                content = _read_text_exact(segment)
+            except (OSError, UnicodeError) as exc:
+                logger.error(
+                    "Failed to read outbox segment %s (kept for retry): %s",
+                    relative,
+                    exc,
+                )
+                continue
+            try:
+                events = _parse_outbox_events(content, relative)
+            except ValueError as exc:
+                logger.error(
+                    "Refusing to push invalid or truncated outbox segment %s "
+                    "(kept for retry): %s",
+                    relative,
+                    exc,
+                )
+                continue
+            try:
+                self.store.apply_events(events)
                 self._push_file(segment, relative)
             except Exception as exc:
                 logger.warning(

@@ -540,3 +540,14 @@ def test_hash_files_skips_large_files(tmp_path):
 
     hashes = backend.hash_files("/photos", max_size=10)
     assert set(hashes) == {"small.JPG"}
+
+
+def test_local_backend_preserves_crlf_text(tmp_path):
+    """LocalBackend 读写文本保留原始换行，不做 CRLF 转换"""
+    backend = LocalBackend(tmp_path)
+    content = '{"a":1}\r\n{"b":2}\r\n'
+    backend.write_text_atomic("/ledger/host/seg.jsonl", content)
+    assert (tmp_path / "ledger" / "host" / "seg.jsonl").read_bytes() == (
+        content.encode("utf-8")
+    )
+    assert backend.read_text("/ledger/host/seg.jsonl") == content

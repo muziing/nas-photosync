@@ -11,7 +11,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from nas_photosync.core.events import EVENT_UPLOADED
+from nas_photosync.core.events import EVENT_UPLOADED, RevisionLimitError
 from nas_photosync.ledger.client import LedgerPushError
 from nas_photosync.media.scanner import PhotoFile
 from nas_photosync.storage.journal import UploadJournal
@@ -202,6 +202,15 @@ class TestBatchHelpers:
 
         assert (stats.success, stats.failed) == (1, 0)
         store.close()
+
+    def test_events_from_results_skips_rev_limit(self, tmp_path, caplog):
+        """rev 达到上限时记录错误并跳过事件，不向上抛出"""
+        store = MagicMock()
+        store.next_rev.side_effect = RevisionLimitError("limit reached")
+        photo = make_photo(tmp_path, "a")
+        with caplog.at_level("ERROR"):
+            assert _events_from_results([make_result(photo)], store, "host-1") == []
+        assert "revision limit reached" in caplog.text
 
     def test_events_from_results_skips_unverified(self, tmp_path):
         """未通过校验的成功结果不生成账本事件"""

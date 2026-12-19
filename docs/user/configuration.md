@@ -3,7 +3,7 @@
 > 文档类型：配置字段参考
 > 状态：当前（v2）
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-18
+> 最后更新：2026-12-19
 
 本页是 NAS PhotoSync **v2** 配置文件的权威说明。v2 按 `source` /
 `destination` / `transfer` / `state` / `cache` / `feedback` / `hooks` 分组；
@@ -382,7 +382,7 @@ NAS PhotoSync 不提供原生 SMB/FTP 后端，也不再保留配置占位；`de
 | 字段 | 默认值 | 说明 |
 |---|---|---|
 | `ledger.host_id` | `""` | 主机标识；空则自动生成；非空必须匹配 `[A-Za-z0-9._-]{1,64}` 且不能为 `.`/`..` |
-| `ledger.verify_segments` | `true` | 拉取时校验 `.sha256` |
+| `ledger.verify_segments` | `true` | 普通拉取时校验 `.sha256`；严格拉取（如 `verify-card`）始终强制校验并忽略 `false` |
 | `ledger.segment_max_events` | `500` | 单段最大事件数 |
 
 非空的 `ledger.host_id` 会用作 outbox、journal、远端账本子目录和临时文件
@@ -393,7 +393,10 @@ NAS PhotoSync 不提供原生 SMB/FTP 后端，也不再保留配置占位；`de
 自动迁移或删除，需要按告警人工确认或清理。
 
 NAS 账本根目录由 `destination.ledger_root`（远程）或
-`destination.local.ledger_dir`（本地）决定。
+`destination.local.ledger_dir`（本地）决定。`ledger.verify_segments: false`
+只影响普通拉取并会记录告警；严格拉取（`verify-card` 等）始终校验段摘要，
+缺边车或摘要不一致会按不完整/失败处理。账本事件字段与路径会严格校验，
+outbox 原子落盘并在推送前整段校验；截断/非法的 outbox 段会保留并报错。
 
 ### 7.2 `state`
 

@@ -1,7 +1,7 @@
 # 安全加固待办事项
 
 > 文档类型：开发计划 / 安全加固待办
-> 状态：进行中（SEC-01～SEC-04 已完成，S0 阶段完成；其余待开始；根据 2026-12-19 本地安全审计整理）
+> 状态：进行中（SEC-01～SEC-05 已完成，S0 阶段完成、S1 首批已启动；其余待开始；根据 2026-12-19 本地安全审计整理）
 > 最后更新：2026-12-19
 > 读者：维护者、贡献者、负责分批实施安全修复的开发者
 >
@@ -73,7 +73,7 @@
 | SEC-02 | S0 | 高 | 账本拉取路径穿越、远端列表解析与 `host_id` 校验 | `ledger/client.py`、`target/sftp.py`、`storage/journal.py` | 已完成 |
 | SEC-03 | S0 | 高 | 自动挂载 root helper 与安装脚本信任边界 | `systemd/` 模板、`app/system.py`、`platforms/mounting.py`、`scripts/` | 已完成 |
 | SEC-04 | S0 | 高 | CI/发布供应链固定与最小权限 | `.github/workflows/`、`pyproject.toml`、`.pre-commit-config.yaml` | 已完成 |
-| SEC-05 | S1 | 高/中 | 账本完整性、事件 schema 与 outbox 原子性 | `ledger/client.py`、`storage/ledger_store.py`、`core/events.py`、`sync/card_verify.py` | 待开始 |
+| SEC-05 | S1 | 高/中 | 账本完整性、事件 schema 与 outbox 原子性 | `ledger/client.py`、`storage/ledger_store.py`、`core/events.py`、`sync/card_verify.py` | 已完成 |
 | SEC-06 | S1 | 中 | 本地敏感文件权限、配置原子写、锁与临时文件 | `sync/cache.py`、`storage/`、`app/logging.py`、`app/config.py`、`platforms/locking.py`、`cli/commands/ledger.py` | 待开始 |
 | SEC-07 | S1 | 中 | SSH/WebDAV 校验、凭据处理与探测工具 | `app/runtime.py`、`target/sftp.py`、`target/webdav.py`、`app/doctor.py`、`devtools/webdav_probe.py` | 待开始 |
 | SEC-08 | S1 | 中 | 外部命令、挂载与脚本参数加固 | `target/local.py`、`sync/import_nas.py`、`source/detector.py`、`platforms/`、`scripts/`、`app/system.py` | 待开始 |
@@ -432,26 +432,111 @@ Python；单元 `PATH` 把 `@CLI_BIN_DIR@` 放在首位；root 安装脚本 `sou
 推送并移出 outbox；`verify-card` 仅依赖远端列表大小。
 
 **修复提案**（先做信任边界决策：是否引入签名/哈希链，或明确共享账本写入者可信）
-- [ ] `LedgerEvent` 严格校验字段类型与范围：`size` 非负 `int`（排除 `bool`）、
+- [x] `LedgerEvent` 严格校验字段类型与范围：`size` 非负 `int`（排除 `bool`）、
   `name` 为规范相对 POSIX 路径且拒绝 `..`/绝对路径/NUL、`src`/`exif_time`/
   `taken_at`/`tz` 类型与长度校验、`rev` 上界与一致约束；
-- [ ] `storage/ledger_store.py:apply_events` / `apply_segment_file` 对非法事件
+- [x] `storage/ledger_store.py:apply_events` / `apply_segment_file` 对非法事件
   不再导致 SQLite 绑定崩溃；非 strict 跳过时汇总可见告警/错误；
-- [ ] outbox 改为同目录临时文件 + fsync + `os.replace` 原子落盘；
+- [x] outbox 改为同目录临时文件 + fsync + `os.replace` 原子落盘；
   `flush_outbox` 推送前严格整段解析校验，截断/非法段保留并报错，不推送、不移出；
-- [ ] 普通 `pull` 校验失败/缺失边车时显式告警或失败；`_apply_local_mirror` 与
+- [x] 普通 `pull` 校验失败/缺失边车时显式告警或失败；`_apply_local_mirror` 与
   `rebuild_from_mirror` 回放前校验已记录摘要/边车；严格模式忽略
   `verify_segments: false` 或明确拒绝该组合；
-- [ ] 评估账本段哈希链/签名/HMAC 方案（多主机共享时至少隔离每主机写入权限），
+- [x] 评估账本段哈希链/签名/HMAC 方案（多主机共享时至少隔离每主机写入权限），
   将结论写入 `design/ledger-design.md`；
-- [ ] `verify-card` 文档明确被攻陷 NAS 不提供可信备份证明；可选增加内容抽样/
+- [x] `verify-card` 文档明确被攻陷 NAS 不提供可信备份证明；可选增加内容抽样/
   全量哈希校验模式并明确代价。
 
 **验收**
-- [ ] 新增损坏/恶意账本事件、截断 outbox、并发/崩溃模拟测试；
-- [ ] 测试确认坏段不会被静默消费、截断段不会覆盖/移动已有事件；
-- [ ] 更新 `design/ledger-design.md`、`design/verify-card-design.md` 与
+- [x] 新增损坏/恶意账本事件、截断 outbox、并发/崩溃模拟测试；
+- [x] 测试确认坏段不会被静默消费、截断段不会覆盖/移动已有事件；
+- [x] 更新 `design/ledger-design.md`、`design/verify-card-design.md` 与
   `docs/user/ledger-and-recovery.md`（中英，如用户可见行为变化）。
+
+**实现记录（2026-12-19）**
+- 提交：`da6da17` `fix(security): 加固账本事件校验、outbox 原子性与镜像完整性`
+- 实现：
+  - `core/events.py`：`LedgerEvent` 严格校验字段类型（排除 `bool` 整数）、范围
+    （`size` 非负且 ≤`2^63-1`、`rev` 1..1_000_000、字符串长度/控制字符）、
+    `name` 规范相对 POSIX 路径（拒绝绝对/`..`/空段/反斜杠/冒号/NUL/控制字符/
+    代理项，组件 ≤255 字节、总长 ≤1024 字节）、`src`/`exif_time`/`taken_at`/
+    `tz`/`kind`/`host`/`note` 类型与格式校验以及事件一致性（`forgotten` 禁止
+    `name`、上传事件必填字段）；`from_dict` 不做隐式类型转换，兼容既有合法 v1
+    事件；
+  - `storage/ledger_store.py`：`apply_events` 写 SQLite 前重新校验事件，非法事件
+    跳过并汇总 ERROR 告警、严格模式抛 `ValueError`，不再触发绑定崩溃；
+    `apply_segment_file` 跳过非法行/非 UTF-8 段并记录逐行与汇总告警，严格模式
+    失败；`rebuild_from_mirror` 清空前保存已记录摘要，逐段校验摘要与 `.sha256`
+    边车，坏段不进入缓存（旧镜像无摘要/边车时告警后兼容回放并补记摘要）；
+  - `ledger/client.py`：outbox 改为同目录独占临时文件 + `fsync` +
+    `os.replace` + 尽力目录 fsync；`flush_outbox` 推送前严格整段解析
+    （非空、结尾换行、逐行 schema 校验），截断/非法段保留并报错，不应用、不
+    推送、不移出/覆盖远端段；普通 `pull` 边车缺失/非法/不一致时 ERROR +
+    跳过汇总，不再静默；严格拉取始终校验边车（忽略 `verify_segments: false`
+    并告警）；本地镜像回放前校验 SQLite 记录摘要与本地边车，`pull` 不一致时
+    重新下载校验；写入/拉取维护本地 `.jsonl.sha256` 边车；`_push_file` 只允许
+    写本机 `host_id` 目录；
+  - `sync/card_verify.py` / `cli/commands/verify.py`：在线核验新增稳定警告
+    `remote_content_not_hashed` 与中英文人类可读提示，明确未重新计算 NAS 内容
+    哈希及被攻陷 NAS 可伪造账本与文件；未新增远端内容哈希模式（`audit --hash`
+    成本与信任边界相同）；
+  - 新增测试：`tests/core/test_events_strict.py`、
+    `tests/storage/test_ledger_store_security.py`、
+    `tests/ledger/test_ledger_integrity.py`，覆盖损坏/恶意事件、字段类型与路径、
+    截断/非法 outbox、崩溃/替换失败模拟、不覆盖远端已有段、普通/严格拉取校验、
+    `verify_segments=false` 严格模式、本地镜像/`rebuild` 摘要与边车校验、越界
+    与本地写入失败路径；更新既有测试适配严格校验与边车要求。
+- 设计决策：不引入账本哈希链/签名/HMAC（会破坏现有 v1 段兼容性与多主机写入
+  设计，且同目录边车在拥有账本写权限的攻击者面前无法提供密码学证明）；采用
+  “分段 `.sha256` + 本地记录摘要/边车 + 严格模式强制校验 + 每主机目录写入
+  隔离”的最小方案，威胁边界与多主机 NAS ACL 建议写入
+  `docs/dev/design/ledger-design.md` §4.5；`verify-card` 文档明确被攻陷 NAS
+  不提供可信备份证明并修改 `docs/dev/design/verify-card-design.md`。
+- 验证：`uv run pytest`（2427 passed、5 skipped；总行覆盖 99.74%、分支覆盖
+  99.39%，`core/events.py`、`storage/ledger_store.py`、`ledger/client.py`、
+  `sync/card_verify.py`、`cli/commands/verify.py` 均 100%）、`uv run ruff check .`、
+  `uv run ruff format --check .`、`uv run mypy src`、
+  `uv run python devtools/check-docstrings.py`、
+  `uv run pytest tests/test_docs_links.py -q --no-cov`、
+  `uv run mkdocs build --strict`、`pre-commit run --all-files`（含 pytest/coverage）
+  全部通过；未访问真实 NAS/SD 卡或执行系统安装。
+- 文档：同步 `docs/dev/design/ledger-design.md`（§4.3/§4.5/§5.2/§11.2/§12/§13/§14）、
+  `docs/dev/design/verify-card-design.md`（§3.4/§7.2/§8.3/§9/§10.3/§15/§18）、
+  `docs/user/configuration.md` / `configuration.en.md`、
+  `docs/user/commands.md` / `commands.en.md`、
+  `docs/user/ledger-and-recovery.md` / `ledger-and-recovery.en.md`。
+- 审查修复（2026-12-19）：提交 `f3d7c2e`
+  `fix(security): 修复 SEC-05 审查发现的换行、rev 上限与 outbox 校验`
+  - 本地镜像段/边车与 `LocalBackend` 文本读写统一 `newline=""`，确保 Windows
+    不把 LF 转成 CRLF；摘要校验接受原始字节/LF 规范化/CRLF 候选摘要，覆盖
+    pull、严格拉取、`_verify_local_segment`、`rebuild_from_mirror` 与 CRLF
+    回归测试；
+  - `LedgerStore.next_rev` 在 `rev >= MAX_REV` 时抛出 `RevisionLimitError`；
+    同步批次记录错误并跳过，`restore` / `ignore` 与 `import --from-nas` /
+    `audit --adopt` 安全失败且不构造非法事件，补边界测试；
+  - `flush_outbox` 在读取/应用前校验 outbox 主机目录与段路径/符号链接/常规
+    文件，`append` 写入 outbox 与推送前复核序列化 JSONL；补并发写入与并发
+    flush 测试；文档补充 SEC-01 前含冒号等旧 `name`/`src` 事件的兼容边界；
+  - 验证：`uv run pytest`（2449 passed、5 skipped；总行覆盖 99.74%、分支覆盖
+    99.39%，修改的核心模块 100%）、`ruff check` / `ruff format --check` /
+    `mypy src` / `check-docstrings.py`、`tests/test_docs_links.py`、
+    `mkdocs build --strict`、`pre-commit run --all-files` 全部通过。
+- 复审修复（2026-12-19）：提交 `c3b1c18`
+  `fix(security): 修复 SEC-05 复审的候选摘要与跨平台测试兼容`
+  - `_verify_local_segment` 返回可接受候选摘要集合，`pull` 复用本地镜像时按
+    候选集合匹配远端边车（不再直接比较原始摘要），补“CRLF 本地镜像 + LF
+    远端边车复用成功”回归测试；
+  - 账本/存储相关测试统一精确字节写入（`write_bytes`/`_write_exact`），避免
+    Windows 默认文本模式写 CRLF 导致 LF 摘要断言失败；
+  - `cmd_restore` 上限错误改为报告当前触发哈希；`ledger-design.md` §4.5 记录
+    账本段/outbox 当前整段读入内存的边界，流式读取与行/段大小上限由 SEC-10
+    跟进确认；
+  - 验证：`uv run pytest`（2450 passed、5 skipped；总行覆盖 99.74%、分支覆盖
+    99.39%，`core/events.py`、`storage/ledger_store.py`、`ledger/client.py`、
+    `sync/batch.py`、`sync/import_nas.py`、`cli/commands/maintenance.py` 均
+    100%）、`ruff check` / `ruff format --check` / `mypy src` /
+    `check-docstrings.py`、`tests/test_docs_links.py`、`mkdocs build --strict`、
+    `pre-commit run --all-files` 全部通过。
 
 ---
 
@@ -577,7 +662,8 @@ Python；单元 `PATH` 把 `@CLI_BIN_DIR@` 放在首位；root 安装脚本 `sou
 
 **来源**：审计 M-10、低危项 9
 **问题摘要**：EXIF 读取整文件无上限；HEIF 可遍历大量 Exif item 放大读取；WebDAV
-XML/账本段/下载无大小上限；journal 全量读入内存。
+XML/账本段/下载无大小上限；journal 全量读入内存。备注：SEC-05 已记录账本段/
+outbox 当前整段读入内存边界，其流式读取与行/段大小上限由本项一并跟进确认。
 
 **修复提案**
 - [ ] `media/exif.py` 所有 EXIF 路径统一读取固定上限文件头到 `BytesIO`，显式

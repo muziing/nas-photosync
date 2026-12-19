@@ -277,6 +277,7 @@ class TestFullMode:
         assert result.remote_checked is True
         assert result.remote.present == 1
         assert result.issues == ()
+        assert "remote_content_not_hashed" in result.warnings
 
     def test_not_uploaded(self, tmp_path, monkeypatch):
         """哈希不在账本中时返回 not_safe"""
@@ -445,6 +446,7 @@ class TestOfflineMode:
         assert result.verdict is VerifyVerdict.LIKELY_SAFE
         assert result.remote_checked is False
         assert "offline_presence_not_checked" in result.warnings
+        assert "remote_content_not_hashed" not in result.warnings
 
     def test_unknown_presence(self, tmp_path, monkeypatch):
         """缓存 present=NULL 时 incomplete"""

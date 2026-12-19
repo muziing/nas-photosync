@@ -21,6 +21,11 @@ from nas_photosync.storage.ledger_store import LedgerStore
 from nas_photosync.target import LocalBackend
 
 
+def _write_exact(path: Path, text: str) -> None:
+    """按 UTF-8 精确字节写入，避免 Windows 文本模式转换换行"""
+    path.write_bytes(text.encode("utf-8"))
+
+
 def h(value: str) -> str:
     return hashlib.sha256(value.encode()).hexdigest()
 
@@ -107,7 +112,7 @@ class TestPushPullEdges:
         _, paths, store, client = build_client(tmp_path)
         mirror = paths.local_root / "host-1" / "segment.jsonl"
         mirror.parent.mkdir(parents=True)
-        mirror.write_text(make_event("a").to_json() + "\n", encoding="utf-8")
+        _write_exact(mirror, make_event("a").to_json() + "\n")
         store.record_segment("host-1/segment.jsonl", mirror.stat().st_size)
 
         assert client._apply_local_mirror() == 0
@@ -118,12 +123,15 @@ class TestPushPullEdges:
         backend, paths, store, client = build_client(tmp_path)
         event = make_event("a")
         backend.ensure_dir("/ledger/host-1")
+        content = event.to_json() + "\n"
+        backend.write_text_atomic("/ledger/host-1/segment.jsonl", content)
         backend.write_text_atomic(
-            "/ledger/host-1/segment.jsonl", event.to_json() + "\n"
+            "/ledger/host-1/segment.jsonl.sha256",
+            hashlib.sha256(content.encode("utf-8")).hexdigest() + "\n",
         )
         local = paths.local_root / "host-1" / "segment.jsonl"
         local.parent.mkdir(parents=True)
-        local.write_text(event.to_json() + "\n", encoding="utf-8")
+        _write_exact(local, event.to_json() + "\n")
         monkeypatch.setattr(client, "_apply_local_mirror", lambda: 0)
 
         assert client.pull() == 1
@@ -143,9 +151,7 @@ class TestPushPullEdges:
         store = LedgerStore(tmp_path / "cache.db")
         client = LedgerClient(backend, paths, store)
         backend.ensure_dir("/ledger/host-1")
-        (tmp_path / "nas" / "ledger" / "host-1" / "segment.jsonl").write_text(
-            "x\n", encoding="utf-8"
-        )
+        _write_exact(tmp_path / "nas" / "ledger" / "host-1" / "segment.jsonl", "x\n")
 
         assert client.pull() == 0
         store.close()
@@ -184,7 +190,7 @@ class TestPushPullEdges:
         client = LedgerClient(backend, paths, store)
         outbox = tmp_path / "outbox" / "host-1" / "segment.jsonl"
         outbox.parent.mkdir(parents=True)
-        outbox.write_text(make_event("a").to_json() + "\n", encoding="utf-8")
+        _write_exact(outbox, make_event("a").to_json() + "\n")
 
         assert client.flush_outbox() == 0
         assert outbox.exists()
@@ -197,7 +203,7 @@ class TestHostIdEdge:
     def test_empty_host_id_file_is_regenerated(self, tmp_path):
         """host_id 文件为空时生成新值"""
         host_file = tmp_path / "host_id"
-        host_file.write_text("\n", encoding="utf-8")
+        _write_exact(host_file, "\n")
 
         value = load_or_create_host_id(tmp_path / "ledger")
 

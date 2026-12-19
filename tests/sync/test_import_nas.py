@@ -17,7 +17,9 @@ import pytest
 from nas_photosync.core.events import (
     EVENT_FORGOTTEN,
     EVENT_UPLOADED,
+    MAX_REV,
     LedgerEvent,
+    RevisionLimitError,
     utc_now_iso,
 )
 from nas_photosync.ledger.client import LedgerClient, LedgerPaths
@@ -251,6 +253,50 @@ class TestImportEdges:
         # 没有 EXIF 时间的事件 exif_time 为空
         assert store.get_photo(h("b"))["exif_time"] is None  # type: ignore[index]
         store.close()
+
+    def test_import_rejects_rev_limit(self, tmp_path):
+        """已有 forgotten 且 rev 达上限时明确失败而不是构造非法事件"""
+        hashes = {"a.JPG": h("a")}
+        exif = [
+            {
+                "SourceFile": "/photos/a.JPG",
+                "DateTimeOriginal": "2026:12:01 17:12:30",
+                "FileSize": 100,
+            }
+        ]
+        backend = FakeNASBackend(tmp_path / "nas", hashes, exif)
+        paths = LedgerPaths(
+            remote_root="/ledger",
+            local_root=tmp_path / "local",
+            outbox_dir=tmp_path / "outbox",
+            host_id="host-1",
+            verify_segments=False,
+        )
+        store = LedgerStore(tmp_path / "cache.db")
+        client = LedgerClient(backend, paths, store)
+        store.apply_events(
+            [
+                LedgerEvent(
+                    event=EVENT_FORGOTTEN,
+                    hash=h("a"),
+                    rev=MAX_REV,
+                    host="host-1",
+                    ts=utc_now_iso(),
+                )
+            ]
+        )
+        try:
+            with pytest.raises(RevisionLimitError, match="revision limit reached"):
+                import_from_nas(
+                    backend,
+                    client,
+                    store,
+                    "/photos",
+                    "Asia/Shanghai",
+                    "host-1",
+                )
+        finally:
+            store.close()
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="依赖 POSIX 可执行脚本")

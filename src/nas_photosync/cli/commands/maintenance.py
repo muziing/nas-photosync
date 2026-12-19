@@ -30,6 +30,7 @@ from nas_photosync.core.events import (
     EVENT_FORGOTTEN,
     EVENT_IGNORED,
     LedgerEvent,
+    RevisionLimitError,
     utc_now_iso,
 )
 from nas_photosync.core.i18n import tr
@@ -386,11 +387,22 @@ def cmd_restore(args: argparse.Namespace) -> int:
 
         events = []
         for content_hash in hashes:
+            try:
+                rev = runtime.store.next_rev(content_hash)
+            except RevisionLimitError as exc:
+                logger.error("Cannot restore %s: %s", content_hash, exc)
+                print(
+                    tr(
+                        "Error: cannot restore %(hash)s: ledger revision limit reached",
+                        hash=content_hash,
+                    )
+                )
+                return 1
             events.append(
                 LedgerEvent(
                     event=EVENT_FORGOTTEN,
                     hash=content_hash,
-                    rev=runtime.store.next_rev(content_hash),
+                    rev=rev,
                     host=runtime.host_id,
                     ts=utc_now_iso(),
                     note="manual-restore",
@@ -438,10 +450,21 @@ def cmd_ignore(args: argparse.Namespace) -> int:
             print(tr("Provide a hash or --path"))
             return 2
 
+        try:
+            rev = runtime.store.next_rev(content_hash)
+        except RevisionLimitError as exc:
+            logger.error("Cannot ignore %s: %s", content_hash, exc)
+            print(
+                tr(
+                    "Error: cannot ignore: ledger revision limit reached for %(hash)s",
+                    hash=content_hash,
+                )
+            )
+            return 1
         event = LedgerEvent(
             event=EVENT_IGNORED,
             hash=content_hash,
-            rev=runtime.store.next_rev(content_hash),
+            rev=rev,
             host=runtime.host_id,
             ts=utc_now_iso(),
             name=name,

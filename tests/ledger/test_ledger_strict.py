@@ -17,6 +17,12 @@ from nas_photosync.ledger.client import LedgerClient, LedgerPaths, LedgerPullErr
 from nas_photosync.storage.ledger_store import LedgerStore
 from nas_photosync.target.local import LocalBackend
 
+
+def _write_exact(path, text: str) -> None:
+    """按 UTF-8 精确字节写入，避免 Windows 文本模式转换换行"""
+    path.write_bytes(text.encode("utf-8"))
+
+
 HASH = "a" * 64
 
 
@@ -72,12 +78,9 @@ def _write_segment(
     """写入远端段和可选的校验边车"""
     path = backend.root / "ledger" / relative  # type: ignore[operator]
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(content, encoding="utf-8")
+    _write_exact(path, content)
     if checksum is not None:
-        path.with_name(path.name + ".sha256").write_text(
-            checksum + "\n",
-            encoding="utf-8",
-        )
+        _write_exact(path.with_name(path.name + ".sha256"), checksum + "\n")
 
 
 def test_strict_pull_applies_verified_segment(
@@ -117,7 +120,7 @@ def test_strict_pull_missing_remote_root_with_local_mirror(
     """远端根缺失但本地有段时拒绝给出结论"""
     local_segment = ledger_paths.local_root / "host" / "seg.jsonl"
     local_segment.parent.mkdir(parents=True)
-    local_segment.write_text(_event().to_json() + "\n", encoding="utf-8")
+    _write_exact(local_segment, _event().to_json() + "\n")
     client = LedgerClient(backend, ledger_paths, store)
 
     with pytest.raises(LedgerPullError, match="missing"):
@@ -133,7 +136,7 @@ def test_strict_pull_empty_remote_with_local_mirror(
     (backend.root / "ledger").mkdir(parents=True)  # type: ignore[operator]
     local_segment = ledger_paths.local_root / "host" / "seg.jsonl"
     local_segment.parent.mkdir(parents=True)
-    local_segment.write_text(_event().to_json() + "\n", encoding="utf-8")
+    _write_exact(local_segment, _event().to_json() + "\n")
     client = LedgerClient(backend, ledger_paths, store)
 
     with pytest.raises(LedgerPullError, match="empty"):
@@ -168,12 +171,13 @@ def test_strict_pull_rejects_missing_checksum(
         client.pull(strict=True, read_only=True)
 
 
-def test_strict_pull_can_disable_segment_checksum(
+def test_strict_pull_ignores_disabled_segment_checksum(
     ledger_paths: LedgerPaths,
     backend: LocalBackend,
     store: LedgerStore,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """关闭 verify_segments 时允许缺少边车"""
+    """严格模式忽略 verify_segments=false：缺少边车仍然失败并告警"""
     content = _event().to_json() + "\n"
     _write_segment(backend, content)
     paths = LedgerPaths(
@@ -185,7 +189,32 @@ def test_strict_pull_can_disable_segment_checksum(
     )
     client = LedgerClient(backend, paths, store)
 
+    with caplog.at_level("WARNING"):
+        with pytest.raises(LedgerPullError, match="checksum"):
+            client.pull(strict=True, read_only=True)
+    assert "ignored in strict mode" in caplog.text
+    assert store.count() == 0
+
+
+def test_strict_pull_checksum_succeeds_when_config_disabled(
+    ledger_paths: LedgerPaths,
+    backend: LocalBackend,
+    store: LedgerStore,
+) -> None:
+    """严格模式在 verify_segments=false 时仍按有效边车校验通过"""
+    content = _event().to_json() + "\n"
+    _write_segment(backend, content, checksum=_sha256(content))
+    paths = LedgerPaths(
+        remote_root=ledger_paths.remote_root,
+        local_root=ledger_paths.local_root,
+        outbox_dir=ledger_paths.outbox_dir,
+        host_id=ledger_paths.host_id,
+        verify_segments=False,
+    )
+    client = LedgerClient(backend, paths, store)
+
     assert client.pull(strict=True, read_only=True) == 1
+    assert store.get_photo(HASH) is not None
 
 
 def test_strict_pull_rejects_invalid_json(
@@ -264,7 +293,7 @@ def test_strict_pull_rejects_local_extra_segment(
     _write_segment(backend, content, checksum=_sha256(content))
     extra = ledger_paths.local_root / "host" / "extra.jsonl"
     extra.parent.mkdir(parents=True)
-    extra.write_text(content, encoding="utf-8")
+    _write_exact(extra, content)
     client = LedgerClient(backend, ledger_paths, store)
 
     with pytest.raises(LedgerPullError, match="not present"):

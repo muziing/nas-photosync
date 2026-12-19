@@ -243,7 +243,13 @@ class TestLedgerStoreEdges:
         """低版本事件不会覆盖较新状态"""
         store = LedgerStore(tmp_path / "cache.db")
         newer = make_event("a", rev=2)
-        older = make_event("a", rev=1, event=EVENT_FORGOTTEN)
+        older = LedgerEvent(
+            event=EVENT_FORGOTTEN,
+            hash=newer.hash,
+            rev=1,
+            host="test-host",
+            ts=utc_now_iso(),
+        )
         store.apply_events([newer, older])
 
         photo = store.get_photo(newer.hash)
