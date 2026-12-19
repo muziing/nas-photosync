@@ -7,6 +7,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +15,7 @@ from nas_photosync.app.logging import setup_logging
 from nas_photosync.app.runner import run
 from nas_photosync.app.services import (
     LockBusyError,
+    LockPathError,
     list_candidate_mounts,
     operation_lock,
 )
@@ -27,6 +29,7 @@ from nas_photosync.cli.output import (
     _verdict_payload,
 )
 from nas_photosync.core.i18n import tr
+from nas_photosync.core.results import SyncResult, SyncStatus
 
 logger = logging.getLogger(__name__)
 
@@ -86,6 +89,22 @@ def cmd_sync(args: argparse.Namespace) -> int:
                 verify_sample=args.verify_sample,
                 dry_run=args.dry_run,
             )
+    except LockPathError as exc:
+        logger.error("Cannot use local operation lock: %s", exc)
+        if as_json:
+            _print_json(
+                _sync_payload(
+                    SyncResult(
+                        status=SyncStatus.ERROR,
+                        message="Cannot use local operation lock",
+                        detail=str(exc),
+                        mount_point=mount_point,
+                    )
+                )
+            )
+        else:
+            print(tr("Error: %(error)s", error=exc), file=sys.stderr)
+        return 1
     except LockBusyError:
         if args.udev:
             detail = (

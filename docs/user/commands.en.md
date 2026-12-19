@@ -417,8 +417,8 @@ Ignored content is never uploaded again.
 | Exit code | Meaning |
 |---|---|
 | 0 | Sync finished, including no new photos, empty cards, and benign skips under udev |
-| 1 | Sync failed, or the lock is held |
-| 2 | `watch` argument / configuration / environment error (such as missing OpenSSH commands, missing WebDAV extra, or invalid WebDAV offline configuration) |
+| 1 | Sync failed, the lock is held, or the lock path is unusable |
+| 2 | Argument / configuration / environment error (such as an invalid target backend configuration, or for `watch`: missing OpenSSH commands, missing WebDAV extra, or invalid WebDAV offline configuration) |
 | 3 | `watch --timeout` expired |
 | 130 | Interrupted by the user with Ctrl+C |
 
@@ -446,8 +446,8 @@ usually return:
 | Exit code | Meaning |
 |---|---|
 | 0 | Success |
-| 1 | Runtime failure: lock held, NAS unreachable, SFTP host key missing from `known_hosts`, ... |
-| 2 | Invalid arguments, missing WebDAV extra, or a required capability the current backend lacks |
+| 1 | Runtime failure: lock held or lock path unusable, NAS unreachable, SFTP host key missing from `known_hosts`, ... |
+| 2 | Invalid arguments, invalid target backend configuration, missing WebDAV extra, or a required capability the current backend lacks |
 
 ---
 
@@ -459,7 +459,8 @@ usually return:
 - maintenance commands use a blocking lock and wait for a running sync to finish;
 - on POSIX, the lock parent directory is restricted to `0700` when locking; the
   lock file is opened with `O_NOFOLLOW`, verified as a regular file owned by the
-  current user, and set to `0600`; a symlinked lock path fails safely;
+  current user, and set to `0600`; a symlinked or unusable lock path fails
+  safely with a readable non-zero error and no traceback;
 - the current version has no multi-card concurrency or queue.
 
 ---
@@ -570,7 +571,7 @@ The human-readable report shows:
 |---|---|
 | 0 | `safe`: all supported media in the sync scope are present on the NAS according to the ledger |
 | 1 | `likely_safe` / `not_safe` / `incomplete` / `error` |
-| 2 | Usage error: path, arguments, or ambiguous multiple cards |
+| 2 | Usage/configuration error: path, arguments, ambiguous multiple cards, or invalid target backend configuration |
 
 Only `safe` returns 0. `--quick` and `--offline` return 1 even when they find
 no problems, because their result is limited. Treat `safe` as the only

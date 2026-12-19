@@ -15,7 +15,11 @@ from nas_photosync.app.runtime import build_card_verify_session, build_preview_d
 from nas_photosync.core.preview import PreviewResult
 from nas_photosync.core.verify import CardVerifyResult, VerifyMode
 from nas_photosync.ledger.client import LedgerPushError
-from nas_photosync.platforms.locking import LockBusyError, operation_lock
+from nas_photosync.platforms.locking import (
+    LockBusyError,
+    LockPathError,
+    operation_lock,
+)
 from nas_photosync.source.cardcheck import inspect_card
 from nas_photosync.source.cardid import identify_card
 from nas_photosync.source.mounts import list_candidate_mounts
@@ -26,6 +30,7 @@ from nas_photosync.target import TargetError
 __all__ = [
     "LedgerPushError",
     "LockBusyError",
+    "LockPathError",
     "TargetError",
     "backend_supports_remote_shell",
     "identify_card",

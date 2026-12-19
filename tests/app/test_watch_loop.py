@@ -185,6 +185,21 @@ class TestWatchLoop:
 
         assert watch_loop(config) == 0
 
+    def test_lock_path_error_returns_two(self, tmp_path, monkeypatch):
+        """锁路径不可用时 loop 立即返回 2，不继续等待"""
+        from nas_photosync.platforms.locking import LockPathError
+
+        config = make_config(tmp_path)
+        card = tmp_path / "card"
+        card.mkdir()
+        monkeypatch.setattr(loop_module, "_wait_for_card", lambda *a, **k: card)
+
+        def broken_lock(_config):
+            raise LockPathError("Cannot use lock file /bad/lock")
+
+        monkeypatch.setattr(loop_module, "_sync_lock", broken_lock)
+        assert watch_loop(config, sync_func=MagicMock()) == 2
+
     def test_wait_for_removal_resets_when_present(self, tmp_path, monkeypatch):
         """卡片仍存在时重置消失计时，停止信号可退出"""
         config = make_config(tmp_path)

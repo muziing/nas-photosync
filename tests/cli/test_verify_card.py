@@ -281,6 +281,36 @@ def test_human_output_is_localized_and_json_is_stable(tmp_path, capsys) -> None:
     assert payloads[0] == payloads[1]
 
 
+def test_config_error_json_returns_two_without_traceback(tmp_path, capsys) -> None:
+    """目标后端配置非法时 verify-card 返回 2 与结构化错误 JSON"""
+    card = make_card(tmp_path)
+    config = Config(config_path=str(tmp_path / "config.yaml"))
+    config._config["destination"]["sftp"]["strict_host_key_checking"] = False
+    config._config["state"]["dir"] = str(tmp_path / "state")
+    config._config["state"]["ledger_dir"] = str(tmp_path / "state" / "ledger")
+    config._config["state"]["outbox_dir"] = str(tmp_path / "state" / "outbox")
+    config._config["logging"]["file"] = str(tmp_path / "logs" / "test.log")
+    config.save()
+
+    code = main(
+        [
+            "--config",
+            str(config.config_path),
+            "verify-card",
+            "--json",
+            str(card),
+        ]
+    )
+
+    captured = capsys.readouterr()
+    payload = json.loads(captured.out)
+    assert code == 2
+    assert payload["status"] == "error"
+    assert payload["exit_code"] == 2
+    assert "strict_host_key_checking" in payload["detail"]
+    assert "Traceback" not in captured.err + captured.out
+
+
 def test_verify_card_does_not_modify_card(tmp_path) -> None:
     """full 核验不修改卡上文件"""
     card = make_card(tmp_path)

@@ -220,6 +220,23 @@ class TestDoctorAndWatchPreflight:
         assert detail in checks["sftp_config"]["detail"]
         assert report["status"] == DOCTOR_ERROR
 
+    def test_doctor_online_invalid_sftp_config_does_not_repeat_warning(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """在线 doctor 复用首次校验结果，不重复构建后端或重复告警"""
+        config = _make_sftp_config(tmp_path)
+        config._config["destination"]["sftp"]["strict_host_key_checking"] = False
+        with caplog.at_level(logging.WARNING):
+            report = run_doctor(config, online=True)
+        checks = {check["name"]: check for check in report["checks"]}
+        assert checks["sftp_config"]["status"] == DOCTOR_ERROR
+        assert checks["destination_connection"]["status"] == DOCTOR_ERROR
+        assert (
+            checks["destination_connection"]["detail"]
+            == checks["sftp_config"]["detail"]
+        )
+        assert caplog.text.count("strict_host_key_checking: false is not allowed") == 1
+
     def test_watch_preflight_accepts_valid_sftp_config(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

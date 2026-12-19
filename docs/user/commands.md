@@ -395,8 +395,8 @@ nasphotosync ignore --path FILE
 | 退出码 | 含义 |
 |---|---|
 | 0 | 同步完成；包括无新照片、空卡、udev 下的良性跳过 |
-| 1 | 同步失败，或锁被占用 |
-| 2 | `watch` 的参数/配置/环境错误（如缺少 OpenSSH 命令、缺少 WebDAV extra 或 WebDAV 离线配置非法） |
+| 1 | 同步失败、锁被占用或锁路径不可用 |
+| 2 | 参数/配置/环境错误（如目标后端配置非法，或 `watch` 缺少 OpenSSH 命令、缺少 WebDAV extra 或 WebDAV 离线配置非法） |
 | 3 | `watch --timeout` 到期 |
 | 130 | 用户按下 Ctrl+C |
 
@@ -424,8 +424,8 @@ nasphotosync ignore --path FILE
 | 退出码 | 含义 |
 |---|---|
 | 0 | 成功 |
-| 1 | 锁被占用、NAS 不可达、SFTP 的 `known_hosts` 缺少主机密钥等运行失败 |
-| 2 | 参数错误、缺少 WebDAV extra，或当前后端不支持某项必需能力 |
+| 1 | 锁被占用或锁路径不可用、NAS 不可达、SFTP 的 `known_hosts` 缺少主机密钥等运行失败 |
+| 2 | 参数错误、目标后端配置非法、缺少 WebDAV extra，或当前后端不支持某项必需能力 |
 
 ---
 
@@ -436,7 +436,8 @@ nasphotosync ignore --path FILE
 - `watch` 只在真正同步时加锁；
 - 维护命令使用阻塞锁，会等待当前同步结束后执行；
 - POSIX 下锁父目录在加锁时收紧为 `0700`；锁文件以 `O_NOFOLLOW` 打开并校验为
-  当前用户所有的普通文件，权限为 `0600`，符号链接锁路径会安全失败；
+  当前用户所有的普通文件，权限为 `0600`；符号链接或不可用锁路径会安全失败，
+  以可读错误返回非零状态且不输出堆栈；
 - 当前版本不支持多卡并发或队列。
 
 ---
@@ -538,7 +539,7 @@ nasphotosync verify-card --strict-ignored
 |---|---|
 | 0 | `safe`：同步范围内的受支持媒体都已按账本存在于 NAS |
 | 1 | `likely_safe` / `not_safe` / `incomplete` / `error` |
-| 2 | 参数、路径、多卡歧义等用法错误 |
+| 2 | 参数、路径、多卡歧义、目标后端配置非法等用法/配置错误 |
 
 只有 `safe` 返回 0；`--quick` 和 `--offline` 即使没有发现故障也返回 1，
 因为它们是有限结论。请把 `safe` 理解为“可以格式化”的唯一自动判定。

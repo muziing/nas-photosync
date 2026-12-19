@@ -170,6 +170,69 @@ class TestCollectMedia:
         assert _collect_media([tmp_path]) == ([], [], 0, 0)
 
 
+class TestUnsafeEntryNames:
+    """识别阶段跳过同步扫描会拒绝的危险文件名"""
+
+    def test_collect_media_skips_unsafe_names(self, tmp_path, monkeypatch):
+        entries = [
+            FakeEntry("DSC_0001.JPG"),
+            FakeEntry("evil\nname.JPG"),
+            FakeEntry("bad\\slash.NEF"),
+            FakeEntry("raw\udcff.JPG"),
+        ]
+        monkeypatch.setattr(
+            cardcheck.os,
+            "scandir",
+            lambda _path: FakeScandir(entries),
+        )
+        raw, jpgs, jpg_count, raw_count = _collect_media([tmp_path])
+        assert raw == []
+        assert jpgs == [Path("/fake/DSC_0001.JPG")]
+        assert jpg_count == 1
+        assert raw_count == 0
+
+    def test_collect_extra_media_skips_unsafe_names(self, tmp_path, monkeypatch):
+        from nas_photosync.source.cardcheck import _collect_extra_media
+
+        entries = [
+            FakeEntry("A.HIF"),
+            FakeEntry("evil\n.B.HIF"),
+            FakeEntry("clip.MP4"),
+            FakeEntry("bad\x1b.MP4"),
+        ]
+        monkeypatch.setattr(
+            cardcheck.os,
+            "scandir",
+            lambda _path: FakeScandir(entries),
+        )
+        heif, video, heif_count, video_count = _collect_extra_media([tmp_path])
+        assert heif == [Path("/fake/A.HIF")]
+        assert video == [Path("/fake/clip.MP4")]
+        assert heif_count == 1
+        assert video_count == 1
+
+    def test_sidecars_and_unknown_files_skip_unsafe_names(self, tmp_path, monkeypatch):
+        from nas_photosync.source.cardcheck import _count_sidecars
+
+        entries = [
+            FakeEntry("DSC_0001.XMP"),
+            FakeEntry("bad\n.XMP"),
+        ]
+        monkeypatch.setattr(
+            cardcheck.os,
+            "scandir",
+            lambda _path: FakeScandir(entries),
+        )
+        assert _count_sidecars([tmp_path]) == 1
+
+        monkeypatch.setattr(
+            cardcheck.os,
+            "scandir",
+            lambda _path: FakeScandir([FakeEntry("bad\ntext.txt")]),
+        )
+        assert _has_unknown_files([tmp_path]) is False
+
+
 class TestHasUnknownFiles:
     """未知文件检测异常分支"""
 

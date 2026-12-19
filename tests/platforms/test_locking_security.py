@@ -70,9 +70,11 @@ def test_symlink_lock_file_is_rejected(tmp_path: Path) -> None:
     lock_path = tmp_path / "nas-photosync.lock"
     lock_path.symlink_to(outside)
 
-    with pytest.raises(OSError):
+    with pytest.raises(locking.LockPathError) as exc_info:
         with locking.operation_lock(lock_path, blocking=False):
             pass
+    assert "Cannot use lock file" in str(exc_info.value)
+    assert isinstance(exc_info.value, OSError)
     assert outside.read_text(encoding="utf-8") == "keep\n"
 
 

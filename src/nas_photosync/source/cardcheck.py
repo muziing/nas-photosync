@@ -27,6 +27,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from nas_photosync.core.filenames import InvalidFilenameError, sanitize_filename
 from nas_photosync.media import heif, video_meta
 from nas_photosync.media.exif import ExifInfo, read_exif_info
 from nas_photosync.media.formats import (
@@ -128,6 +129,27 @@ def _is_regular_file(path: Path) -> bool:
         return False
 
 
+def _is_safe_entry_name(name: str) -> bool:
+    """
+    判断 DCF 目录项名称是否符合统一文件名安全规则
+
+    与 :mod:`nas_photosync.media.scanner` 保持一致：含控制字符、路径分隔符
+    或非法 UTF-8 代理项的目录项会在同步扫描时被跳过，识别阶段也不应把它们
+    计入媒体、侧车或未知文件统计，避免 ``inspect`` 与 ``sync`` 计数不一致。
+
+    Args:
+        name: 目录项名称
+
+    Returns:
+        规范化成功返回 ``True``；属于同步会跳过的危险名称时返回 ``False``
+    """
+    try:
+        sanitize_filename(name)
+    except InvalidFilenameError:
+        return False
+    return True
+
+
 def _dcf_dirs(dcim: Path) -> list[Path]:
     """
     列出 ``DCIM`` 下的 DCF 子目录
@@ -182,6 +204,8 @@ def _collect_media(
                             continue
                     except OSError:
                         continue
+                    if not _is_safe_entry_name(entry.name):
+                        continue
                     ext = os.path.splitext(entry.name)[1].lower()
                     if ext in JPG_EXTENSIONS:
                         jpg_count += 1
@@ -228,6 +252,8 @@ def _collect_extra_media(
                             continue
                     except OSError:
                         continue
+                    if not _is_safe_entry_name(entry.name):
+                        continue
                     ext = os.path.splitext(entry.name)[1].lower()
                     if ext in HEIF_EXTENSIONS:
                         heif_count += 1
@@ -263,6 +289,8 @@ def _count_sidecars(dcf_dirs: list[Path]) -> int:
                             continue
                     except OSError:
                         continue
+                    if not _is_safe_entry_name(entry.name):
+                        continue
                     ext = os.path.splitext(entry.name)[1].lower()
                     if ext in SIDECAR_EXTENSIONS:
                         count += 1
@@ -289,6 +317,8 @@ def _has_unknown_files(dcf_dirs: list[Path]) -> bool:
                         if not entry.is_file(follow_symlinks=False):
                             continue
                     except OSError:
+                        continue
+                    if not _is_safe_entry_name(entry.name):
                         continue
                     ext = os.path.splitext(entry.name)[1].lower()
                     if ext not in MEDIA_EXTENSIONS and ext not in AUXILIARY_EXTENSIONS:

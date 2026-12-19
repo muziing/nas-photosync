@@ -17,6 +17,13 @@ from typing import Any
 from nas_photosync.app.config import Config
 from nas_photosync.app.config_models import HookCommandSettings
 from nas_photosync.core.filenames import InvalidHostIdError, validate_host_id
+from nas_photosync.target import (
+    SSHBackend,
+    SSHConfig,
+    TargetBackend,
+    WebDAVBackend,
+    WebDAVConfig,
+)
 
 # 检查状态
 DOCTOR_OK = "ok"
@@ -144,34 +151,40 @@ def _check_hook_commands(
     )
 
 
-def _check_sftp_config(config: Config) -> DoctorCheck:
+def _check_sftp_config(config: Config) -> tuple[DoctorCheck, SSHConfig | None]:
     """
     检查 SFTP 后端的主机、用户名与 SSH 安全开关
 
     通过 :func:`build_ssh_config` 复用与同步相同的校验逻辑：显式关闭主机
     密钥校验或批量模式、主机/用户名以 ``-`` 开头或含空白/控制字符时报告
-    错误；非法/空布尔值回退安全默认并记录告警。
+    错误；非法/空布尔值回退安全默认并记录告警。返回已校验配置供在线连接
+    检查复用，避免重复校验与重复告警。
 
     Args:
         config: 配置对象
 
     Returns:
-        单条预检结果
+        ``(预检结果, 已校验 SSH 配置或 None)``
     """
     from nas_photosync.app.runtime import build_ssh_config
 
     try:
-        build_ssh_config(config)
+        ssh_config = build_ssh_config(config)
     except (OSError, ValueError) as exc:
-        return DoctorCheck("sftp_config", DOCTOR_ERROR, str(exc))
-    return DoctorCheck(
-        "sftp_config",
-        DOCTOR_OK,
-        "host, username and SSH security settings are valid",
+        return DoctorCheck("sftp_config", DOCTOR_ERROR, str(exc)), None
+    return (
+        DoctorCheck(
+            "sftp_config",
+            DOCTOR_OK,
+            "host, username and SSH security settings are valid",
+        ),
+        ssh_config,
     )
 
 
-def _check_webdav_config(config: Config) -> list[DoctorCheck]:
+def _check_webdav_config(
+    config: Config,
+) -> tuple[list[DoctorCheck], WebDAVConfig | None]:
     """
     检查 WebDAV 后端配置、可选依赖与安全开关
 
@@ -179,14 +192,16 @@ def _check_webdav_config(config: Config) -> list[DoctorCheck]:
         config: 配置对象
 
     Returns:
-        若干预检结果
+        ``(预检结果列表, 已校验 WebDAV 配置或 None)``；配置对象供在线连接
+        检查复用，避免重复校验与重复告警
     """
     from nas_photosync.app.runtime import build_webdav_config
     from nas_photosync.target.webdav import WEBDAV_EXTRA_INSTALL_HINT, httpx_available
 
     checks: list[DoctorCheck] = []
+    webdav_config: WebDAVConfig | None = None
     try:
-        build_webdav_config(config)
+        webdav_config = build_webdav_config(config)
     except (OSError, ValueError) as exc:
         checks.append(DoctorCheck("webdav_config", DOCTOR_ERROR, str(exc)))
     else:
@@ -228,7 +243,7 @@ def _check_webdav_config(config: Config) -> list[DoctorCheck]:
         )
     else:
         checks.append(DoctorCheck("webdav_tls", DOCTOR_OK, "TLS verification enabled"))
-    return checks
+    return checks, webdav_config
 
 
 def run_doctor(config: Config, *, online: bool = False) -> dict[str, Any]:
@@ -295,11 +310,22 @@ def run_doctor(config: Config, *, online: bool = False) -> dict[str, Any]:
             )
         )
 
+    sftp_config: SSHConfig | None = None
+    webdav_config: WebDAVConfig | None = None
+    backend_config_error: str | None = None
     if backend == "sftp":
-        checks.append(_check_sftp_config(config))
+        sftp_check, sftp_config = _check_sftp_config(config)
+        checks.append(sftp_check)
+        if sftp_check.status == DOCTOR_ERROR:
+            backend_config_error = sftp_check.detail
 
     if backend == "webdav":
-        checks.extend(_check_webdav_config(config))
+        webdav_checks, webdav_config = _check_webdav_config(config)
+        checks.extend(webdav_checks)
+        for check in webdav_checks:
+            if check.name == "webdav_config" and check.status == DOCTOR_ERROR:
+                backend_config_error = check.detail
+                break
 
     if backend == "local":
         checks.append(
@@ -372,28 +398,44 @@ def run_doctor(config: Config, *, online: bool = False) -> dict[str, Any]:
     checks.append(_check_hook_commands(config.hooks.get("commands", []), hook_settings))
 
     if online:
-        backend_obj: object | None = None
+        backend_obj: TargetBackend | None = None
         try:
-            from nas_photosync.app.runtime import build_backend
-
-            backend_obj = build_backend(config)
-            reachable = backend_obj.test_connection()
-            if reachable:
-                detail = "reachable"
+            if backend_config_error is not None:
+                # 配置校验失败时不再重复构建后端（避免重复告警）；连接检查
+                # 直接复用同一条可读错误。
+                checks.append(
+                    DoctorCheck(
+                        "destination_connection",
+                        DOCTOR_ERROR,
+                        backend_config_error,
+                    )
+                )
             else:
-                reason = getattr(backend_obj, "last_connection_error", None)
-                detail = (
-                    f"unreachable: {reason}"
-                    if isinstance(reason, str) and reason
-                    else "unreachable"
+                if backend == "sftp" and sftp_config is not None:
+                    backend_obj = SSHBackend(sftp_config)
+                elif backend == "webdav" and webdav_config is not None:
+                    backend_obj = WebDAVBackend(webdav_config)
+                else:
+                    from nas_photosync.app.runtime import build_backend
+
+                    backend_obj = build_backend(config)
+                reachable = backend_obj.test_connection()
+                if reachable:
+                    detail = "reachable"
+                else:
+                    reason = getattr(backend_obj, "last_connection_error", None)
+                    detail = (
+                        f"unreachable: {reason}"
+                        if isinstance(reason, str) and reason
+                        else "unreachable"
+                    )
+                checks.append(
+                    DoctorCheck(
+                        "destination_connection",
+                        DOCTOR_OK if reachable else DOCTOR_ERROR,
+                        detail,
+                    )
                 )
-            checks.append(
-                DoctorCheck(
-                    "destination_connection",
-                    DOCTOR_OK if reachable else DOCTOR_ERROR,
-                    detail,
-                )
-            )
         except Exception as exc:  # noqa: BLE001 - 预检不能抛出
             checks.append(DoctorCheck("destination_connection", DOCTOR_ERROR, str(exc)))
         finally:

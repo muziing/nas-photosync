@@ -35,7 +35,11 @@ from nas_photosync.app.runner import run
 from nas_photosync.app.runtime import build_notifier
 from nas_photosync.core.i18n import tr
 from nas_photosync.core.results import SyncResult
-from nas_photosync.platforms.locking import LockBusyError, operation_lock
+from nas_photosync.platforms.locking import (
+    LockBusyError,
+    LockPathError,
+    operation_lock,
+)
 from nas_photosync.platforms.notify import Notification
 from nas_photosync.source.detector import SDCardDetector
 from nas_photosync.source.mounts import list_candidate_mounts
@@ -623,6 +627,9 @@ def watch_once(
                 verify_sample=verify_sample,
                 dry_run=dry_run,
             )
+    except LockPathError as exc:
+        logger.error("Cannot use local operation lock: %s", exc)
+        return 2
     except LockBusyError:
         logger.warning(
             "Another NAS PhotoSync job is running; multi-card/concurrency is "
