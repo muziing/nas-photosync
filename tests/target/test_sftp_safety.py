@@ -135,8 +135,8 @@ class TestSftpPathRejection:
     def test_download_rejects_surrogateescape_paths(self, tmp_path: Path) -> None:
         """非法 UTF-8 字节路径映射为 TargetUnavailableError 而非编码异常"""
         backend = _backend(tmp_path)
-        remote = os.fsdecode(b"/photos/bad\xff.JPG")
-        local = tmp_path / os.fsdecode(b"out\xff.JPG")
+        remote = "/photos/bad\udcff.JPG"
+        local = tmp_path / "out\udcff.JPG"
         with (
             patch.object(backend, "run_sftp_batch") as batch,
             pytest.raises(TargetUnavailableError, match="Unsafe SFTP download path"),
@@ -154,8 +154,8 @@ class TestSftpPathRejection:
         backend = _backend(tmp_path)
         local = tmp_path / "src.JPG"
         local.write_bytes(b"data")
-        bad_local = tmp_path / os.fsdecode(b"src\xff.JPG")
-        bad_remote = os.fsdecode(b"/photos/bad\xff.JPG")
+        bad_local = tmp_path / "src\udcff.JPG"
+        bad_remote = "/photos/bad\udcff.JPG"
 
         with patch("nas_photosync.target.sftp.subprocess.run") as run:
             ok_many, error_many = backend.upload_many([(local, bad_remote)], 10)
@@ -190,7 +190,7 @@ class TestSftpBatchSafety:
     def test_run_sftp_batch_rejects_surrogate_command(self, tmp_path: Path) -> None:
         """命令含代理项时抛 SftpPathError，不会在写 UTF-8 批处理文件时崩溃"""
         backend = _backend(tmp_path)
-        command = "put " + os.fsdecode(b'"/tmp/bad\xff.JPG" "/photos/a.JPG"')
+        command = 'put "/tmp/bad\udcff.JPG" "/photos/a.JPG"'
         with (
             patch("nas_photosync.target.sftp.subprocess.run") as run,
             pytest.raises(SftpPathError),

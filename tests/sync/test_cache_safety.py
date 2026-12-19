@@ -7,7 +7,6 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import pytest
@@ -112,7 +111,7 @@ class TestCacheFilenameSafety:
         cache = _make_cache(tmp_path)
         source = tmp_path / "safe-source.JPG"
         source.write_bytes(b"photo-bytes")
-        filename = os.fsdecode(b"bad\xff.JPG")
+        filename = "bad\udcff.JPG"
 
         with pytest.raises(InvalidFilenameError):
             cache.stage_photo(_make_photo(source, filename))
