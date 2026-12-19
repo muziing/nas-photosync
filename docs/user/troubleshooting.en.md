@@ -3,7 +3,7 @@
 > Document type: Troubleshooting guide
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-18
+> Last updated: 2026-12-19
 
 This page is organized by symptom. Run the quick diagnostics below first, then
 jump to the matching section.
@@ -154,12 +154,14 @@ Headless Linux (with `--automount` enabled):
 
 ```bash
 ls -l /etc/systemd/system/nas-photosync-trigger@.service.d/50-automount.conf
+ls -l /usr/libexec/nas-photosync/nas-photosync-udev-helper
 sudo journalctl -u 'nas-photosync-trigger@*' -n 100 --no-pager
 ```
 
-Inspect the English `udev-mount` errors in the journal and confirm the file
-system is exfat/vfat/ntfs and the device is a USB/mmc removable candidate. For a
-manual mount (without automount), check:
+Confirm the helper exists, is owned by root and is executable (0755). Inspect
+the English `udev-mount` errors in the journal and confirm the file system is
+exfat/vfat/ntfs and the device is a USB/mmc removable candidate. For a manual
+mount (without automount), check:
 
 ```bash
 sudo mount -a
@@ -687,7 +689,13 @@ sudo "$(command -v nasphotosync)" system uninstall-timers
   ```
 
 - When running directly as root without `SUDO_USER`, pass `--user YOUR_USER`;
-  installing the service as root is refused.
+  installing the service as root is refused;
+- If a source script reports `untrusted path`, a script, message or template is a
+  symlink, has an untrusted owner or is group/world-writable (non-private group);
+  fix ownership and permissions and retry;
+- `--automount` installs and `system status` tracks the managed helper
+  `/usr/libexec/nas-photosync/nas-photosync-udev-helper`; uninstalling removes
+  the file and empty directory.
 
 ---
 

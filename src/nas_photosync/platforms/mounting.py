@@ -1,11 +1,14 @@
+#!/usr/bin/python3 -I
 """
 Linux udev 自动挂载与卸载的底层操作
 
 本模块只处理 Linux 块设备的只读挂载和卸载：校验设备名、文件系统类型与
-可移动设备属性，通过 ``mount`` / ``umount`` / ``findmnt`` / ``lsblk`` /
-``udevadm`` 完成实际操作。错误统一转换为 :class:`MountHelperError`，由上层
-命令入口决定退出码并写入 systemd journal，不读取用户配置，也不直接向终端
-输出文本。
+可移动设备属性，通过绝对路径的 ``/usr/bin/mount`` / ``/usr/bin/umount`` /
+``/usr/bin/findmnt`` / ``/usr/bin/lsblk`` / ``/usr/bin/udevadm`` 完成实际
+操作。文件同时作为 root 所有的独立 helper 安装源（带
+``#!/usr/bin/python3 -I`` shebang），只依赖标准库并使用最小干净子进程环境，
+不读取用户配置，也不直接向终端输出文本；错误统一转换为
+:class:`MountHelperError`，由上层命令入口决定退出码并写入 systemd journal。
 """
 
 from __future__ import annotations
@@ -15,6 +18,7 @@ import os
 import re
 import stat
 import subprocess
+import sys
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -30,6 +34,21 @@ ALLOWED_FILESYSTEMS = frozenset({"exfat", "vfat", "ntfs"})
 
 # 只读挂载选项：源卡永远只读消费，避免误写并降低自动挂载风险
 MOUNT_OPTIONS = "ro,nosuid,nodev,noexec"
+
+# 特权 helper 只调用固定的绝对路径系统工具，避免 PATH 劫持
+LSBLK_EXECUTABLE = "/usr/bin/lsblk"
+UDEVADM_EXECUTABLE = "/usr/bin/udevadm"
+FINDMNT_EXECUTABLE = "/usr/bin/findmnt"
+MOUNT_EXECUTABLE = "/usr/bin/mount"
+UMOUNT_EXECUTABLE = "/usr/bin/umount"
+
+# helper 外部命令使用的最小环境：不继承调用方的 PATH 或动态链接器变量
+CLEAN_PATH = "/usr/sbin:/usr/bin:/sbin:/bin"
+_CLEAN_SUBPROCESS_ENV = {
+    "PATH": CLEAN_PATH,
+    "LC_ALL": "C",
+    "LANG": "C",
+}
 
 # 设备名必须是单个内核块设备名，禁止路径分隔符和路径穿越
 _DEVICE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
@@ -74,6 +93,9 @@ def _run(command: Sequence[str]) -> subprocess.CompletedProcess[str]:
     Raises:
         MountHelperError: 命令不存在或无法执行
     """
+    if not command or not command[0].startswith("/"):
+        executable = command[0] if command else ""
+        raise MountHelperError(f"command must be an absolute path: {executable}")
     try:
         return subprocess.run(
             list(command),
@@ -82,6 +104,7 @@ def _run(command: Sequence[str]) -> subprocess.CompletedProcess[str]:
             text=True,
             encoding="utf-8",
             errors="replace",
+            env=dict(_CLEAN_SUBPROCESS_ENV),
         )
     except (FileNotFoundError, OSError) as exc:
         raise MountHelperError(f"command unavailable: {command[0]}: {exc}") from exc
@@ -187,7 +210,7 @@ def _read_lsblk_info(device_path: Path) -> BlockDeviceInfo:
     """
     result = _run(
         [
-            "lsblk",
+            LSBLK_EXECUTABLE,
             "--json",
             "--nodeps",
             "--output",
@@ -231,7 +254,14 @@ def _read_udev_properties(device_path: Path) -> dict[str, str]:
         udev 属性键值对
     """
     try:
-        result = _run(["udevadm", "info", "--query=property", f"--name={device_path}"])
+        result = _run(
+            [
+                UDEVADM_EXECUTABLE,
+                "info",
+                "--query=property",
+                f"--name={device_path}",
+            ]
+        )
     except MountHelperError:
         return {}
     if result.returncode != 0:
@@ -291,7 +321,7 @@ def _find_mount_targets(source: Path) -> list[str]:
     """
     result = _run(
         [
-            "findmnt",
+            FINDMNT_EXECUTABLE,
             "--raw",
             "--noheadings",
             "--output",
@@ -379,7 +409,7 @@ def mount_udev_device(
 
     result = _run(
         [
-            "mount",
+            MOUNT_EXECUTABLE,
             "-o",
             MOUNT_OPTIONS,
             str(device_path),
@@ -429,10 +459,49 @@ def unmount_udev_device(
         _remove_empty_dir(mount_point)
         return f"Device {device} is not mounted by the udev helper; nothing to unmount"
 
-    result = _run(["umount", str(mount_point)])
+    result = _run([UMOUNT_EXECUTABLE, str(mount_point)])
     if result.returncode != 0:
         raise MountHelperError(
             f"unmount failed for {mount_point}: {_command_detail(result)}"
         )
     _remove_empty_dir(mount_point)
     return f"Unmounted {mount_point} (via udev helper)"
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """
+    受保护 udev helper 的命令行入口
+
+    安装后的独立 helper 只接受 ``mount`` / ``unmount`` 与单个设备名参数，
+    成功时向 stdout 输出英文结果，失败时向 stderr 输出错误并返回 1；参数
+    错误返回 2，便于 systemd journal 诊断。
+
+    Args:
+        argv: 参数列表；默认使用 ``sys.argv[1:]``
+
+    Returns:
+        进程退出码：0 成功、1 操作失败、2 参数错误
+    """
+    args = list(sys.argv[1:] if argv is None else argv)
+    if len(args) != 2 or args[0] not in {"mount", "unmount"}:
+        print(
+            "usage: nas-photosync-udev-helper {mount|unmount} <device>",
+            file=sys.stderr,
+        )
+        return 2
+    action, device = args
+    prefix = "udev-mount" if action == "mount" else "udev-unmount"
+    try:
+        if action == "mount":
+            message = mount_udev_device(device)
+        else:
+            message = unmount_udev_device(device)
+    except MountHelperError as exc:
+        print(f"{prefix}: {exc}", file=sys.stderr)
+        return 1
+    print(message)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

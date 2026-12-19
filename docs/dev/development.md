@@ -192,7 +192,7 @@ sudo journalctl -u nas-photosync-trigger@* -f
 | 运行时装配与 CLI 门面 | `app/runtime.py`、`app/runner.py`、`app/services.py`、`app/hooks.py` |
 | 参数解析与命令实现 | `cli/parser.py`、`cli/commands/*.py`、`cli/context.py`、`cli/decorators.py` |
 | 相机卡识别、挂载与卸载 | `source/cardcheck.py`、`source/detector.py`、`source/cardid.py`、`source/mounts.py`、`source/lifecycle.py` |
-| udev 自动挂载/卸载 helper | `platforms/mounting.py`、`app/udev_mount.py`、`app/system.py`、`systemd/nas-photosync-trigger@.service.d/50-automount.conf` |
+| udev 自动挂载/卸载 helper | `platforms/mounting.py`（同时安装为 `/usr/libexec/nas-photosync/nas-photosync-udev-helper`）、`app/udev_mount.py`、`app/system.py`、`systemd/nas-photosync-trigger@.service.d/50-automount.conf` |
 | 媒体格式、元数据、命名与时区 | `media/`（扩展名常量在 `core/media.py`） |
 | 本地 SQLite、清单与 journal | `storage/sqlite.py`、`storage/ledger_store.py`、`storage/manifest.py`、`storage/journal.py` |
 | NAS 账本与导入 | `ledger/client.py`、`sync/import_nas.py`、`sync/remote_scan.py` |
@@ -412,10 +412,10 @@ nasphotosync / python -m nas_photosync
 | `nasphotosync ignore <hash>` / `--path FILE` | 忽略某个哈希或文件 | 阻塞 |
 | `nasphotosync config init [--profile ...]` / `config migrate` | 生成 v2 配置或迁移旧配置 | 无锁 |
 | `nasphotosync doctor [--offline] [--json]` | 配置与目标端预检 | 无锁 |
-| `nasphotosync system install-udev` / `uninstall-udev` | 安装/移除 udev 规则与触发服务；`--automount` 额外生成 automount drop-in | 无锁 |
+| `nasphotosync system install-udev` / `uninstall-udev` | 安装/移除 udev 规则与触发服务；`--automount` 额外安装 root 所有的受保护 helper 与 automount drop-in | 无锁 |
 | `nasphotosync system install-timers` / `uninstall-timers` | 安装/移除定时维护单元 | 无锁 |
-| `nasphotosync system status` | 查看系统集成安装状态（含 automount drop-in） | 无锁 |
-| `nasphotosync system udev-mount` / `udev-unmount` | 内部 helper：由 automount drop-in 以 root 调用，只读挂载/清理卸载 | 无锁 |
+| `nasphotosync system status` | 查看系统集成安装状态（含 automount helper 与 drop-in） | 无锁 |
+| `nasphotosync system udev-mount` / `udev-unmount` | 内部兼容/诊断入口：保留供手工以 root 调用，automount drop-in 已改用独立受保护 helper | 无锁 |
 
 全局参数：`--version`、`--config`、`--lang`。`--config` 可放在子命令之前，
 `watch` 也支持放在子命令之后。`sync` / `watch` 共享参数：`--full-hash`、
@@ -428,11 +428,16 @@ nasphotosync / python -m nas_photosync
 `system` 命令只做系统集成：模板唯一来源位于包内
 `src/nas_photosync/systemd/` 与 `src/nas_photosync/udev/`（含 automount
 drop-in），`scripts/` 下的源码安装脚本直接读取同一份模板；Python 渲染与写文件
-在 `app/system.py`，源码脚本渲染在 `scripts/_install-common.sh`，root/用户解析和
-`systemctl`/`udevadm` 调用在 `platforms/systemd.py`；`--automount` 生成
-`nas-photosync-trigger@.service.d/50-automount.conf`，其
-`system udev-mount` / `udev-unmount` 内部入口由 `app/udev_mount.py` 调用
-`platforms/mounting.py` 完成只读挂载和卸载清理；CLI 不直接导入 `platforms`。
+在 `app/system.py`，源码脚本渲染与源文件属主/权限校验在
+`scripts/_install-common.sh`，root/用户解析和 `systemctl`/`udevadm` 调用在
+`platforms/systemd.py`；`--automount` 安装 root 所有的受保护 helper
+`/usr/libexec/nas-photosync/nas-photosync-udev-helper`（内容为
+`platforms/mounting.py` 副本，带 `/usr/bin/python3 -I` shebang）并生成
+`nas-photosync-trigger@.service.d/50-automount.conf`；drop-in root 前缀使用干净
+`PATH` 调用 helper，底层只读挂载与卸载逻辑在 `platforms/mounting.py`（只调用
+绝对路径系统工具），内部兼容入口 `app/udev_mount.py` 保留用于手工诊断；CLI
+不直接导入 `platforms`。模板渲染拒绝控制字符并转义 `%`，临时文件使用
+`mkstemp`/`mktemp`。
 
 ### 6.2 代码分工
 
@@ -600,8 +605,11 @@ Linux 间按大小写不敏感兼容，存在仅大小写不同歧义时回退�
   或项目 `.venv/bin/python -m nas_photosync`）；
 - 服务模板注入 `XDG_RUNTIME_DIR` / `DBUS_SESSION_BUS_ADDRESS`，用户已登录时
   可播放桌面声音并发送通知；未登录时自动降级；`TimeoutStartSec=infinity`；
-- 无头服务器可加 `--automount` 安装 drop-in，在 `ExecStartPre` 以 root 只读
-  挂载到 `/run/nas-photosync/mnt/<device>`，在 `ExecStopPost` 自动卸载；
+- 无头服务器可加 `--automount` 安装受保护 helper 与 drop-in，在
+  `ExecStartPre` 以 root、干净 `PATH` 只读挂载到
+  `/run/nas-photosync/mnt/<device>`，在 `ExecStopPost` 自动卸载；
+- 触发服务模板的运行 `PATH` 固定为 `/usr/sbin:/usr/bin:/sbin:/bin`，不含用户
+  可写目录或 `@CLI_BIN_DIR@`；
 - 默认 udev 模式仍要求卡已被系统挂载；登录界面不会自动挂载，此时服务等待后良性退出；
 - 程序内识别相机卡，普通 U 盘静默退出，不访问 NAS、不响铃；
 - 已有任务持锁时，新进程输出 WARNING 后退出 0，不排队。
@@ -734,7 +742,7 @@ devtools/windows/run-win-smoke.ps1             # 自动化冒烟检查
 | Linux 内置 mmc / USB 读卡器识别 | 已实机验证 |
 | 普通 U 盘拒绝、udev 静默退出 | 已实机验证 |
 | 相机卡 udev 自动触发 | 已实机验证 |
-| udev `--automount` 自动挂载/卸载（helper、drop-in） | 已实机验收主链路（2026-12-18，无头 Ubuntu 26.04，本地构建 wheel：root 安装 drop-in、只读挂载、strict 识别、快速跳过、服务退出自动卸载，测试后恢复）；换不同 UUID 卡、普通 U 盘清理与同步失败卸载由自动化测试覆盖 |
+| udev `--automount` 自动挂载/卸载（helper、drop-in） | 已实机验收主链路（2026-12-18，无头 Ubuntu 26.04，本地构建 wheel：root 安装 drop-in、只读挂载、strict 识别、快速跳过、服务退出自动卸载，测试后恢复）；SEC-03 后改为 root 所有独立 helper 与干净 PATH，并支持旧 drop-in 自动迁移（2026-12-19，渲染/权限/绝对命令/迁移路径自动化覆盖；实机复验建议见 `design/card-detection-design.md` 18.7）；换不同 UUID 卡、普通 U 盘清理与同步失败卸载由自动化测试覆盖 |
 | Linux 桌面声音与系统通知 | 已实机验证（watch 与 udev 登录态；未登录受挂载限制） |
 | Windows 声音与桌面通知 | 已实机验证（2026-12-11；Toast 未注册 AUMID 时自动回退气泡） |
 | 蜂鸣器硬件 | 本机 `winsound.Beep` 可听；专用蜂鸣器设备仍待验证 |
@@ -824,8 +832,8 @@ PyPI 发布由 [`.github/workflows/release.yml`](https://github.com/muziing/nas-
 
 | 脚本 | 作用 |
 |---|---|
-| `scripts/install-udev.sh` | 安装 udev 规则、systemd 服务模板与 `--automount` drop-in |
-| `scripts/uninstall-udev.sh` | 移除 udev 规则、服务与 automount drop-in |
+| `scripts/install-udev.sh` | 安装 udev 规则、systemd 服务模板；`--automount` 安装受保护 helper 与 drop-in |
+| `scripts/uninstall-udev.sh` | 移除 udev 规则、服务、automount drop-in 与受保护 helper |
 | `scripts/diagnose-udev.sh` | 静态检查 udev 安装状态（含 automount helper 路径），或实时监控设备事件 |
 | `scripts/install-timers.sh` | 安装每日对账/每周审计 timer |
 | `scripts/uninstall-timers.sh` | 移除 timer，不删除数据 |
@@ -835,8 +843,17 @@ PyPI 发布由 [`.github/workflows/release.yml`](https://github.com/muziing/nas-
 
 `install-udev.sh` 与 `install-timers.sh` 都会按当前项目路径、`SUDO_USER`
 及其主目录/主组渲染单元模板，不再把开发机路径原样复制到 `/etc`。
-两者共用 `scripts/_install-common.sh` 中的 root 检查、用户解析和单元渲染
-函数。安装后仍建议运行 `sudo scripts/diagnose-udev.sh` 确认规则命中。
+两者共用 `scripts/_install-common.sh` 中的 root 检查、用户解析、源文件属主/
+权限校验和单元渲染函数。脚本在任何 `source` 之前及公共函数内部都会校验
+脚本目录及其全部父目录链（直到 `/`，含项目根目录）、公共脚本、消息目录与模板
+不是符号链接、属主可信（root 或安装用户）且不是世界可写/非私有组可写；组可写
+仅在本机私有主组（组名等于属主且无成员）时兼容。父目录链校验阻止共享仓库中
+其他用户重命名替换 `scripts/` 目录的 TOCTOU；残余竞态仅限 root 或主动执行
+`sudo` 的安装用户修改自己拥有的文件（该用户本身就是安装授权主体），因此源码
+脚本不复制到 root 目录执行，而是以完整链校验限制可修改主体。Shell 渲染器显式
+检查 ASCII/C1 控制字符、`sed` 失败通过子 shell `EXIT` trap 清理临时文件；
+特权命令使用 `/usr/bin/...` 绝对路径并设置干净 `PATH`。安装后仍建议运行
+`sudo scripts/diagnose-udev.sh` 确认规则命中。
 
 系统集成模板只有一份：包内 `src/nas_photosync/udev/` 与
 `src/nas_photosync/systemd/`（sdist 与 wheel 都包含，含 automount drop-in）。
@@ -848,19 +865,22 @@ PyPI 发布由 [`.github/workflows/release.yml`](https://github.com/muziing/nas-
 | `@CLI_BIN_DIR@` | 可执行文件所在目录 | `<项目>/.venv/bin` |
 | `@RUN_USER@` / `@RUN_GROUP@` | 运行用户/主组 | `SUDO_USER` 的用户/主组 |
 | `@RUN_HOME@` | 运行用户主目录 | `SUDO_USER` 主目录 |
+| `@UDEV_HELPER@` | `/usr/libexec/nas-photosync/nas-photosync-udev-helper` | 同左（固定 root helper 路径） |
 
-两条路径渲染后都校验不得残留未知占位符；`scripts/` 不再保留模板副本，
-模板契约由 `tests/integration/test_scripts.py` 和 `tests/app/test_system.py`
-覆盖。新增占位符时必须同时更新 `app/system.py`、`scripts/_install-common.sh`
-与契约测试。
+两条路径渲染后都校验不得残留未知占位符，并拒绝占位符取值中的控制字符、
+把 `%` 转义为 `%%`；`scripts/` 不再保留模板副本，模板契约由
+`tests/integration/test_scripts.py` 和 `tests/app/test_system.py` 覆盖。新增
+占位符时必须同时更新 `app/system.py`、`scripts/_install-common.sh` 与契约测试。
 
 PyPI 安装用户没有仓库目录，应使用 `nasphotosync system install-udev` /
 `install-timers`；模板随 wheel 分发（含
 `systemd/nas-photosync-trigger@.service.d/50-automount.conf`），渲染逻辑在
 `app/system.py`，`platforms/systemd.py` 负责 root/用户解析与
-`systemctl`/`udevadm` 调用；`--automount` 的 `system udev-mount` /
-`udev-unmount` 内部入口通过 `app/udev_mount.py` 调用
-`platforms/mounting.py` 完成只读挂载和卸载。
+`systemctl`/`udevadm` 调用；`--automount` 把包内 `platforms/mounting.py` 安装
+为 root 所有的 `/usr/libexec/nas-photosync/nas-photosync-udev-helper`，由干净
+`PATH` 的 drop-in root 前缀调用，不执行用户可写 venv 中的 Python；内部
+`system udev-mount` / `udev-unmount` 入口通过 `app/udev_mount.py` 保留用于
+手工诊断与兼容。
 `scripts/` 下的 shell 安装脚本保留给源码运行和兼容旧流程，直接从仓库或
 sdist 的 `src/nas_photosync/` 读取模板；开发、CI 与发布校验脚本统一放在
 `devtools/`，不随 sdist 分发。

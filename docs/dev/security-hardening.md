@@ -1,7 +1,7 @@
 # 安全加固待办事项
 
 > 文档类型：开发计划 / 安全加固待办
-> 状态：进行中（SEC-01、SEC-02 已完成，其余待开始；根据 2026-12-19 本地安全审计整理）
+> 状态：进行中（SEC-01、SEC-02、SEC-03 已完成，其余待开始；根据 2026-12-19 本地安全审计整理）
 > 最后更新：2026-12-19
 > 读者：维护者、贡献者、负责分批实施安全修复的开发者
 >
@@ -71,7 +71,7 @@
 |---|---|---|---|---|---|
 | SEC-01 | S0 | 高 | SFTP 批处理命令注入与文件名输入校验 | `target/sftp.py`、`media/renamer.py`、`media/scanner.py`、`sync/cache.py` | 已完成 |
 | SEC-02 | S0 | 高 | 账本拉取路径穿越、远端列表解析与 `host_id` 校验 | `ledger/client.py`、`target/sftp.py`、`storage/journal.py` | 已完成 |
-| SEC-03 | S0 | 高 | 自动挂载 root helper 与安装脚本信任边界 | `systemd/` 模板、`app/system.py`、`platforms/mounting.py`、`scripts/` | 待开始 |
+| SEC-03 | S0 | 高 | 自动挂载 root helper 与安装脚本信任边界 | `systemd/` 模板、`app/system.py`、`platforms/mounting.py`、`scripts/` | 已完成 |
 | SEC-04 | S0 | 高 | CI/发布供应链固定与最小权限 | `.github/workflows/`、`pyproject.toml`、`.pre-commit-config.yaml` | 待开始 |
 | SEC-05 | S1 | 高/中 | 账本完整性、事件 schema 与 outbox 原子性 | `ledger/client.py`、`storage/ledger_store.py`、`core/events.py`、`sync/card_verify.py` | 待开始 |
 | SEC-06 | S1 | 中 | 本地敏感文件权限、配置原子写、锁与临时文件 | `sync/cache.py`、`storage/`、`app/logging.py`、`app/config.py`、`platforms/locking.py`、`cli/commands/ledger.py` | 待开始 |
@@ -215,32 +215,110 @@ SFTP `list_files` 以换行/制表符解析 `find` 输出；`host_id` 可含路�
 
 ### SEC-03 [S0 / 高] 自动挂载 root helper 与安装脚本信任边界
 
-**来源**：审计 H-3、低危项 2/7
+**来源**：审计 H-3、低危项 2
 **问题摘要**：`--automount` drop-in 的 `+` 命令以 root 执行用户可写 venv/项目中的
 Python；单元 `PATH` 把 `@CLI_BIN_DIR@` 放在首位；root 安装脚本 `source` 用户可写
 仓库文件并依赖 PATH。
 
 **修复提案**（先做设计决策：安装路径/helper 形态）
-- [ ] 评估并选定方案：root helper 改为 root 所有的独立可执行文件（如
+- [x] 评估并选定方案：root helper 改为 root 所有的独立可执行文件（如
   `/usr/libexec/nas-photosync/`）或 systemd mount unit/受限 helper；**禁止 root
   执行用户可写 venv/项目目录**；
-- [ ] 修改 `systemd/nas-photosync-trigger@.service` 与
+- [x] 修改 `systemd/nas-photosync-trigger@.service` 与
   `50-automount.conf` 模板：root 前缀使用干净 PATH（不含用户可写目录），
   `ExecStartPre`/`ExecStopPost` 调用受保护的 helper；
-- [ ] `platforms/mounting.py` 使用绝对路径调用 `mount`/`umount`/`findmnt`/`lsblk`/
+- [x] `platforms/mounting.py` 使用绝对路径调用 `mount`/`umount`/`findmnt`/`lsblk`/
   `udevadm`，避免 PATH 查找；`app/system.py` 渲染时转义/拒绝换行与 `%`，临时文件
   使用 `mkstemp`/`O_EXCL`；
-- [ ] `scripts/install-udev.sh`、`install-timers.sh`、`_install-common.sh`、
+- [x] `scripts/install-udev.sh`、`install-timers.sh`、`_install-common.sh`、
   `diagnose-udev.sh` 校验模板与 `source` 文件的所有者/权限，特权命令使用绝对路径；
-- [ ] 更新安装/卸载逻辑与测试（含无头 Ubuntu 实机验收计划；不执行真实系统修改的
+- [x] 更新安装/卸载逻辑与测试（含无头 Ubuntu 实机验收计划；不执行真实系统修改的
   单元测试覆盖渲染与命令构造）。
 
 **验收**
-- [ ] 静态/单元测试断言 root 前缀中不存在用户可写路径、PATH 不包含
+- [x] 静态/单元测试断言 root 前缀中不存在用户可写路径、PATH 不包含
   `@CLI_BIN_DIR@`；
-- [ ] 渲染模板拒绝含换行/NUL/`%` 的路径或正确转义；
-- [ ] 文档明确 `--automount` 的安全前提、安装目录权限与卸载行为；如需实机验收，
+- [x] 渲染模板拒绝含换行/NUL/`%` 的路径或正确转义；
+- [x] 文档明确 `--automount` 的安全前提、安装目录权限与卸载行为；如需实机验收，
   更新 `design/card-detection-design.md` 验收章节与测试计划。
+
+**实现记录（2026-12-19）**
+- 提交：`55492cb` `fix(security): 加固 udev 自动挂载 helper 与安装脚本信任边界`
+- 设计决策：选用 root 所有的独立可执行 helper
+  `/usr/libexec/nas-photosync/nas-photosync-udev-helper`（目录/文件 0755、属主
+  root）。安装时复制包内 `platforms/mounting.py`（自包含、仅标准库），首行为
+  `#!/usr/bin/python3 -I`，由系统 Python 隔离执行；不导入用户可写 venv/项目
+  代码。`--automount` drop-in 的 `ExecStartPre`/`ExecStopPost` 使用
+  `/usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin` 调用 helper；触发服务模板
+  `PATH` 固定为系统目录并移除 `@CLI_BIN_DIR@`。`system udev-mount` /
+  `udev-unmount` CLI 保留为内部兼容/手工诊断入口但 drop-in 不再调用；
+  `uninstall-udev` 同时移除 helper 与空目录。源码脚本属主/权限策略为 root 或
+  `SUDO_USER`/当前用户所有、拒绝符号链接与世界可写，组可写仅在私有主组
+  （组名等于属主且无成员）时兼容。
+- 实现：`platforms/mounting.py` 固定 `/usr/bin/{mount,umount,findmnt,lsblk,udevadm}`
+  绝对路径、拒绝相对命令并传入最小干净子进程环境，新增独立 `main()`；
+  `app/system.py` 渲染拒绝 ASCII/C1 控制字符（含换行/NUL）、`%` 转义为 `%%`，
+  临时文件改用 `mkstemp`+fsync+原子替换，校验/收紧 helper 目录与目标属主/权限；
+  Shell 渲染器同样拒绝控制字符、转义 `%`、使用 `mktemp`；`_install-common.sh`、
+  安装/卸载/诊断脚本在 `source` 前校验脚本目录/公共文件/消息目录/模板属主与
+  权限，设置干净 `PATH` 并使用 `/usr/bin/...` 绝对特权命令；补全中英文 shell
+  消息目录与新测试。
+- 验证：`uv run pytest`（2242 collected，2237 passed、5 skipped；总行覆盖
+  99.73%、分支覆盖 99.35%，`app/system.py` 与 `platforms/mounting.py` 100%）、
+  `uv run ruff check .`、`uv run ruff format --check .`、`uv run mypy src`、
+  `uv run python devtools/check-docstrings.py`、
+  `uv run pytest tests/test_docs_links.py -q --no-cov`、
+  `uv run mkdocs build --strict`、`shellcheck -S warning scripts/*.sh scripts/i18n/*.sh`、
+  `pre-commit run`（含 pytest/coverage）全部通过；`tests/integration/test_scripts.py`
+  的 mount namespace 冒烟在本机因环境不支持 user namespace 跳过。
+- 文档：同步 `docs/dev/design/card-detection-design.md`（含 18.6.5/18.7）、
+  `architecture.md`、`development.md`、`pypi-distribution-design.md`、
+  `scripts/README.md` 与用户文档 `install-linux-headless` / `install-linux-desktop` /
+  `commands` / `troubleshooting` 中英镜像。
+- 风险/遗留：本次未做真实系统安装或真实挂载，无头实机升级时建议按设计文档
+  18.7 与用户无头验收清单复核 helper 权限及挂载/卸载日志；手工以 sudo 运行
+  用户可写源码目录中的脚本仍是用户主动授权行为，权限校验用于阻止共享/被其他
+  用户篡改的源文件。
+- 审查修复（2026-12-19）：提交 `b31f852`
+  `fix(security): 修复 SEC-03 审查发现的升级迁移与信任链问题`
+  - 不带 `--automount` 的升级重装也会检查受管 drop-in：包含旧
+    `system udev-mount`/`udev-unmount` 或用户可写 CLI 路径时自动安装受保护
+    helper 并重写 drop-in（CLI 记录英文告警，Python 与 Shell 均保留
+    `.bak.<时间戳>` 备份），安全的自定义 drop-in 保持不变；补充中英升级说明
+    与回归测试；
+  - `platforms/systemd.py` 固定 `/usr/bin/systemctl`、`/usr/bin/udevadm` 绝对
+    路径，拒绝相对命令并传入最小干净环境；`app/system.py` 的
+    `InstallReport.commands` 展示命令同步为绝对路径；
+  - Shell 安装/卸载/诊断脚本在 `source` 前校验脚本目录及全部父目录链到 `/`
+    （含项目根目录）的属主/写权限，拒绝非私有组/他人可写；残余竞态窗口仅限
+    root 或主动 sudo 的授权安装用户（已写入设计/开发文档）；
+  - Shell 渲染显式检查 ASCII/C1 控制字符（不依赖 locale `[:cntrl:]`），渲染/
+    `sed` 失败通过子 shell `EXIT` trap 清理临时文件；SEC-03 来源按审计修正为
+    H-3、低危项 2；
+  - 验证：`uv run pytest`（2257 collected，2252 passed、5 skipped；总行覆盖
+    99.73%、分支覆盖 99.35%，`app/system.py`、`platforms/systemd.py`、
+    `platforms/mounting.py` 100%）、`ruff check`、`ruff format --check`、
+    `mypy src`、`check-docstrings.py`、`shellcheck -S warning`、
+    `tests/test_docs_links.py`、`mkdocs build --strict`、`pre-commit run`
+    （含 pytest/coverage）全部通过；mount namespace 冒烟仍因环境不支持
+    user namespace 跳过。
+- 复审修复（2026-12-19）：提交 `300abf6`
+  `fix(security): 修复 SEC-03 复审的 drop-in 迁移误判与脚本转义`
+  - `_dropin_needs_migration` 改为识别全部 `Exec[A-Za-z]*=` 指令并按首命令
+    token 精确匹配当前 CLI 路径，移除 `executable_dir` 子串检查；保留
+    `system udev-mount/udev-unmount` 与用户可写目录标记判定，避免
+    `/usr/bin/nasphotosync` 误迁移新格式 `/usr/bin/env` drop-in 或安全
+    `/usr/bin/*` 自定义指令；已补对应回归测试；
+  - 恢复 5 个脚本中被写成单引号内真实换行的 `printf '...%s\n'` 格式串；
+  - Shell 旧 drop-in 自动迁移补齐与 Python 一致的 `.bak.<时间戳>` 备份，
+    中英文升级说明与设计文档同步；
+  - 验证：`uv run pytest`（2260 collected，2255 passed、5 skipped；总行覆盖
+    99.73%、分支覆盖 99.35%，`app/system.py`、`platforms/systemd.py`、
+    `platforms/mounting.py` 100%）、`ruff check`、`ruff format --check`、
+    `mypy src`、`check-docstrings.py`、`shellcheck -S warning`、
+    `tests/test_docs_links.py`、`mkdocs build --strict`、`pre-commit run`
+    （含 pytest/coverage）全部通过；mount namespace 冒烟仍因环境不支持
+    user namespace 跳过。
 
 ---
 

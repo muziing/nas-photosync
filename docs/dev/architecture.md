@@ -338,13 +338,29 @@ _direct_upload       # transfer.strategy=direct 或单个超大文件回退直�
 ### 4.7 udev 自动挂载与卸载
 
 `system install-udev --automount` 在包内模板
-`systemd/nas-photosync-trigger@.service.d/50-automount.conf` 渲染 drop-in：
+`systemd/nas-photosync-trigger@.service.d/50-automount.conf` 渲染 drop-in，并把
+包内 `platforms/mounting.py` 安装为 root 所有的独立 helper
+`/usr/libexec/nas-photosync/nas-photosync-udev-helper`：
 
-- `ExecStartPre=+... system udev-mount %i` 与
-  `ExecStopPost=+... system udev-unmount %i` 通过 systemd `+` 前缀以 root
-  执行内部 helper，同步主体 `ExecStart` 仍以运行用户执行；
+- drop-in 的 `ExecStartPre`/`ExecStopPost` 使用 systemd `+` 前缀，以
+  `/usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin` 和固定 helper 路径调用
+  `mount %i` / `unmount %i`；root 前缀不含用户可写路径或 `@CLI_BIN_DIR@`，
+  同步主体 `ExecStart` 仍以运行用户执行；触发服务模板的 `PATH` 固定为系统
+  目录；
+- helper 带 `#!/usr/bin/python3 -I` shebang，自包含且只依赖标准库；内部只调用
+  `/usr/bin/{lsblk,udevadm,findmnt,mount,umount}` 绝对路径，并为子进程设置
+  最小干净环境；`app/system.py` 与 `scripts/_install-common.sh` 在渲染时拒绝
+  换行/NUL/控制字符并转义 `%`，临时文件使用 `mkstemp`/`mktemp`；
+- `platforms/systemd.py` 执行 `systemctl`/`udevadm` 时固定使用
+  `/usr/bin/systemctl` / `/usr/bin/udevadm` 绝对路径、拒绝相对命令并只传入
+  最小干净环境；`app/system.py` 的 `InstallReport.commands` 展示同样使用绝对
+  路径；
+- 不带 `--automount` 重装会检查已有受管 drop-in；若包含旧
+  `system udev-mount`/`udev-unmount` 或用户可写 CLI 路径则自动安装 helper 并
+  重写 drop-in（保留备份），安全自定义内容保持不变；
 - CLI 入口在 `cli/commands/system.py`（内部 `udev-mount` / `udev-unmount`，
-  不对外文档化），编排与退出码/英文输出在 `app/udev_mount.py`；
+  保留用于手工诊断与兼容，drop-in 不再调用），编排与退出码/英文输出在
+  `app/udev_mount.py`；
 - 设备名、块设备节点、exfat/vfat/ntfs 文件系统、USB/mmc/可移动/`ID_DRIVE_FLASH_SD`
   校验以及 `mount -o ro,nosuid,nodev,noexec` / `findmnt` / `umount` 调用全部在
   `platforms/mounting.py`；
@@ -354,8 +370,14 @@ _direct_upload       # transfer.strategy=direct 或单个超大文件回退直�
 - `source.eject` 不控制 helper 挂载；服务退出后的卸载发生在程序退出之后，
   因此不触发 `notify_ejected`；
 - `app/system.py` 的 `install_udev(..., automount=...)` 与
-  `uninstall_udev()` 负责 drop-in 创建/删除和空目录清理，`system status` 与
-  `managed_paths` 包含该受管路径。
+  `uninstall_udev()` 负责 helper、drop-in 的创建/删除、权限校验与空目录清理，
+  `system status` 与 `managed_paths` 包含 helper 与 drop-in 路径；
+- 源码脚本 `scripts/_install-common.sh` 在 `source` 公共脚本前校验脚本目录及
+  全部父目录链到 `/`、公共文件、消息目录与模板的属主/权限，显式检查 C1 控制
+  字符并用 EXIT trap 清理渲染临时文件，特权命令使用绝对路径；
+  `install-udev.sh` 支持 --automount 或旧 drop-in 自动迁移，卸载脚本同步移除
+  helper。父目录链校验消除了其他用户重命名替换 scripts 目录的竞态，残余窗口
+  仅限 root 或主动 sudo 的安装用户修改自身文件（该用户本身是安装授权主体）。
 
 设计与安全边界见 [`design/card-detection-design.md`](design/card-detection-design.md)
 第 6.7 节。
@@ -402,10 +424,12 @@ tests/
   `test_staging.py`、`test_hashing.py`、`test_upload.py`、`test_card_verify.py`、
   `test_import_nas.py`、`test_remote_scan.py`、`test_fastskip*.py`；共用构造器在
   `tests/sync/factories.py`。
-- 系统集成的 automount helper 由 `tests/platforms/test_mounting.py`、
-  `tests/app/test_udev_mount.py`、`tests/app/test_system.py`、
-  `tests/cli/test_system.py` 与 `tests/integration/test_scripts.py` 覆盖；
-  测试通过临时根目录/模拟 `_run` 校验，不挂载真实设备。
+- 系统集成的 automount root helper 与模板渲染由
+  `tests/platforms/test_mounting.py`、`tests/app/test_udev_mount.py`、
+  `tests/app/test_system.py`、`tests/cli/test_system.py` 与
+  `tests/integration/test_scripts.py` 覆盖；测试通过临时根目录/模拟 `_run`
+  校验绝对命令、干净环境、渲染转义、helper 属主/权限与卸载清理，不挂载真实
+  设备。
 
 ---
 

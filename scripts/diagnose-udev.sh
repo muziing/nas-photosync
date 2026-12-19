@@ -4,7 +4,7 @@
 # 默认执行静态检查：
 #   - 检查 udev 规则与 systemd 触发服务是否已安装；
 #   - 校验 udev 规则、systemd 单元语法；
-#   - 检查单元中的 Python 解释器路径是否存在；
+#   - 检查单元中的 Python 解释器与受保护挂载 helper 是否存在；
 #   - 列出 USB / mmc 候选存储设备；
 #   - 以 root 运行时，对候选分区执行 udevadm test，确认会触发
 #     nas-photosync-trigger@ 服务。
@@ -20,15 +20,105 @@
 # 因此规则匹配检查只在 root 下执行，其余静态检查不受影响。
 
 set -euo pipefail
+PATH="/usr/sbin:/usr/bin:/sbin:/bin"
+export PATH
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="$(cd "$(/usr/bin/dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 RULES_FILE="/etc/udev/rules.d/99-nas-photosync.rules"
 SERVICE_FILE="/etc/systemd/system/nas-photosync-trigger@.service"
 AUTOMOUNT_FILE="/etc/systemd/system/nas-photosync-trigger@.service.d/50-automount.conf"
+UDEVADM="/usr/bin/udevadm"
+SYSTEMD_ANALYZE="/usr/bin/systemd-analyze"
+LSBLK="/usr/bin/lsblk"
 
-# shellcheck source=scripts/_i18n.sh
-source "$SCRIPT_DIR/_i18n.sh"
-nasphotosync_i18n_init "$SCRIPT_DIR"
+# 在 source 任何仓库脚本前校验脚本目录与公共文件的所有者/权限
+_nasphotosync_bootstrap_guard_one() {
+    local path="$1"
+    local kind="$2"
+    local owner gid mode allowed=""
+    local numeric_mode owner_name group_entry group_name members
+
+    if [ "$kind" = "file" ]; then
+        if [ ! -f "$path" ] || [ -L "$path" ]; then
+            printf 'Error: refusing untrusted path (owner or permissions): %s\n' \
+                "$path" >&2
+            exit 1
+        fi
+    else
+        if [ ! -d "$path" ] || [ -L "$path" ]; then
+            printf 'Error: refusing untrusted path (owner or permissions): %s\n' \
+                "$path" >&2
+            exit 1
+        fi
+    fi
+    owner="$(/usr/bin/stat -c '%u' -- "$path")"
+    gid="$(/usr/bin/stat -c '%g' -- "$path")"
+    mode="$(/usr/bin/stat -c '%a' -- "$path")"
+    if [ "$EUID" -eq 0 ]; then
+        if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != "root" ]; then
+            allowed="$(/usr/bin/id -u -- "$SUDO_USER" 2>/dev/null || true)"
+        fi
+    else
+        allowed="$(/usr/bin/id -u)"
+    fi
+    numeric_mode=$((8#$mode))
+    if [ $((numeric_mode & 8#002)) -ne 0 ] ||
+        { [ "$owner" -ne 0 ] && [ "$owner" != "$allowed" ]; }; then
+        printf 'Error: refusing untrusted path (owner or permissions): %s\n' \
+            "$path" >&2
+        exit 1
+    fi
+    if [ $((numeric_mode & 8#020)) -ne 0 ]; then
+        owner_name="$(/usr/bin/id -nu "$owner" 2>/dev/null || true)"
+        group_entry="$(/usr/bin/getent group "$gid" 2>/dev/null || true)"
+        group_name="${group_entry%%:*}"
+        members="${group_entry##*:}"
+        if [ -z "$owner_name" ] ||
+            [ "$group_name" != "$owner_name" ] ||
+            [ -n "$members" ]; then
+            printf 'Error: refusing untrusted path (owner or permissions): %s\n' \
+                "$path" >&2
+            exit 1
+        fi
+    fi
+}
+
+_nasphotosync_bootstrap_guard() {
+    local path="$1"
+    local kind="$2"
+    local current parent
+
+    _nasphotosync_bootstrap_guard_one "$path" "$kind"
+    if [ "$kind" = "dir" ]; then
+        current="$path"
+    else
+        current="${path%/*}"
+        if [ -z "$current" ]; then
+            current="/"
+        fi
+    fi
+    while :; do
+        _nasphotosync_bootstrap_guard_one "$current" dir
+        if [ "$current" = "/" ]; then
+            break
+        fi
+        parent="${current%/*}"
+        if [ -z "$parent" ]; then
+            parent="/"
+        fi
+        if [ "$parent" = "$current" ]; then
+            _nasphotosync_bootstrap_guard_one "/" dir
+            break
+        fi
+        current="$parent"
+    done
+}
+
+_nasphotosync_bootstrap_guard "$SCRIPT_DIR" dir
+_nasphotosync_bootstrap_guard "$SCRIPT_DIR/_install-common.sh" file
+
+# shellcheck source=scripts/_install-common.sh
+source "$SCRIPT_DIR/_install-common.sh"
 
 usage() {
     msg diagnose_usage
@@ -61,8 +151,8 @@ done
 if [ "$MONITOR" -eq 1 ]; then
     msg diagnose_monitor_start
     echo
-    udevadm monitor --environment --udev --subsystem-match=block |
-        grep --line-buffered -E \
+    "$UDEVADM" monitor --environment --udev --subsystem-match=block |
+        /usr/bin/grep --line-buffered -E \
             '^(UDEV|ACTION=|DEVNAME=|DEVTYPE=|ID_FS_TYPE=|ID_DRIVE_FLASH_SD=)'
     exit 0
 fi
@@ -82,9 +172,8 @@ if [ ! -f "$RULES_FILE" ]; then
     FAILED=1
 else
     msg diagnose_rule_exists "$RULES_FILE"
-    if command -v udevadm >/dev/null 2>&1 &&
-        udevadm verify --help >/dev/null 2>&1; then
-        if udevadm verify "$RULES_FILE"; then
+    if [ -x "$UDEVADM" ] && "$UDEVADM" verify --help >/dev/null 2>&1; then
+        if "$UDEVADM" verify "$RULES_FILE"; then
             msg diagnose_rule_syntax_ok
         else
             msg diagnose_rule_syntax_fail
@@ -103,8 +192,8 @@ if [ ! -f "$SERVICE_FILE" ]; then
     FAILED=1
 else
     msg diagnose_service_exists "$SERVICE_FILE"
-    if command -v systemd-analyze >/dev/null 2>&1; then
-        if systemd-analyze verify --man=no --generators=no "$SERVICE_FILE"; then
+    if [ -x "$SYSTEMD_ANALYZE" ]; then
+        if "$SYSTEMD_ANALYZE" verify --man=no --generators=no "$SERVICE_FILE"; then
             msg diagnose_unit_syntax_ok
         else
             msg diagnose_unit_syntax_fail
@@ -114,7 +203,7 @@ else
         msg diagnose_systemd_analyze_missing
     fi
 
-    EXEC_LINE="$(grep -m1 '^ExecStart=' "$SERVICE_FILE" || true)"
+    EXEC_LINE="$(/usr/bin/grep -m1 '^ExecStart=' "$SERVICE_FILE" || true)"
     EXEC_PATH="${EXEC_LINE#ExecStart=}"
     EXEC_PATH="${EXEC_PATH%% *}"
     if [ -n "$EXEC_PATH" ] && [ -x "$EXEC_PATH" ]; then
@@ -127,9 +216,17 @@ else
 
     if [ -f "$AUTOMOUNT_FILE" ]; then
         msg diagnose_automount_enabled "$AUTOMOUNT_FILE"
-        AUTOMOUNT_EXEC="$(sed -n \
-            's/^ExecStartPre=+\([^ ]*\).*/\1/p' "$AUTOMOUNT_FILE" |
-            head -n 1)"
+        AUTOMOUNT_LINE="$(/usr/bin/grep -m1 '^ExecStartPre=' "$AUTOMOUNT_FILE" || true)"
+        AUTOMOUNT_FIELDS=()
+        read -r -a AUTOMOUNT_FIELDS <<< "$AUTOMOUNT_LINE"
+        AUTOMOUNT_EXEC=""
+        for field in "${AUTOMOUNT_FIELDS[@]}"; do
+            case "$field" in
+                */"$UDEV_HELPER_NAME")
+                    AUTOMOUNT_EXEC="$field"
+                    ;;
+            esac
+        done
         if [ -n "$AUTOMOUNT_EXEC" ] && [ -x "$AUTOMOUNT_EXEC" ]; then
             msg diagnose_exec_ok "$AUTOMOUNT_EXEC"
         else
@@ -143,20 +240,21 @@ fi
 
 # 3. 候选设备
 msg diagnose_check_devices
-if command -v lsblk >/dev/null 2>&1; then
-    lsblk -o NAME,SIZE,FSTYPE,MOUNTPOINT,MODEL,TRAN 2>/dev/null |
-        awk 'NR == 1 || tolower($0) ~ /usb|mmc/' | sed 's/^/  /'
+if [ -x "$LSBLK" ]; then
+    "$LSBLK" -o NAME,SIZE,FSTYPE,MOUNTPOINT,MODEL,TRAN 2>/dev/null |
+        /usr/bin/awk 'NR == 1 || tolower($0) ~ /usb|mmc/' |
+        /usr/bin/sed 's/^/  /'
 else
     msg diagnose_lsblk_missing
 fi
 
 # 未显式指定时，自动选择第一个 USB/mmc 磁盘的第一个分区
-if [ -z "$DEVICE" ] && command -v lsblk >/dev/null 2>&1; then
-    DISK="$(lsblk -d -n -o NAME,TRAN |
-        awk '$2 == "usb" || $2 == "mmc" {print $1; exit}')"
+if [ -z "$DEVICE" ] && [ -x "$LSBLK" ]; then
+    DISK="$("$LSBLK" -d -n -o NAME,TRAN |
+        /usr/bin/awk '$2 == "usb" || $2 == "mmc" {print $1; exit}')"
     if [ -n "$DISK" ]; then
-        DEVICE="$(lsblk -rno NAME,TYPE "/dev/$DISK" |
-            awk '$2 == "part" {print $1; exit}')"
+        DEVICE="$("$LSBLK" -rno NAME,TYPE "/dev/$DISK" |
+            /usr/bin/awk '$2 == "part" {print $1; exit}')"
         if [ -z "$DEVICE" ]; then
             DEVICE="$DISK"
         fi
@@ -176,12 +274,12 @@ elif [ ! -b "/dev/$DEVICE" ]; then
     FAILED=1
 else
     msg diagnose_target_device "$DEVICE"
-    SYSPATH="$(udevadm info -q path -n "/dev/$DEVICE" 2>/dev/null || true)"
+    SYSPATH="$("$UDEVADM" info -q path -n "/dev/$DEVICE" 2>/dev/null || true)"
     if [ -z "$SYSPATH" ]; then
         msg diagnose_syspath_fail
         FAILED=1
-    elif OUTPUT="$(udevadm test "$SYSPATH" 2>&1)"; then
-        if grep -q 'SYSTEMD_WANTS=nas-photosync-trigger@' <<<"$OUTPUT"; then
+    elif OUTPUT="$("$UDEVADM" test "$SYSPATH" 2>&1)"; then
+        if /usr/bin/grep -q 'SYSTEMD_WANTS=nas-photosync-trigger@' <<<"$OUTPUT"; then
             msg diagnose_rule_hit
         else
             msg diagnose_rule_miss

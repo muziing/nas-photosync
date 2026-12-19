@@ -3,7 +3,7 @@
 > 文档类型：平台安装指南
 > 状态：当前
 > 适用平台：Linux 无头服务器 / NAS 主机（无桌面会话）
-> 最后更新：2026-12-18
+> 最后更新：2026-12-19
 
 本文适用于没有桌面环境的 Linux 机器，例如 NAS、家庭服务器、远程小主机。
 这类环境没有 udisks2 自动挂载，也没有桌面会话，因此与桌面方案有关键区别：
@@ -112,7 +112,16 @@ nasphotosync config init
   条目，避免重复挂载；
 - automount 模式下挂载和卸载由 systemd 服务生命周期负责，建议将
   `source.eject` 设为 `never`，避免程序再尝试一次自己的卸载。若希望同步后保留
-  挂载，请不要使用 `--automount`，改用下面的手工挂载方式。
+  挂载，请不要使用 `--automount`，改用下面的手工挂载方式；
+- `--automount` 会安装 root 所有的独立 helper
+  `/usr/libexec/nas-photosync/nas-photosync-udev-helper`（目录与文件均为 root
+  所有、权限 0755）；drop-in 的 root 前缀使用干净
+  `PATH=/usr/sbin:/usr/bin:/sbin:/bin` 调用该 helper，不执行用户虚拟环境或项目
+  目录中的 Python；helper 只依赖系统 Python 标准库并只调用绝对路径系统工具；
+- 安装/卸载必须以 root 通过 `sudo` 运行。源码安装/卸载/诊断脚本会拒绝符号
+  链接、属主不是 root/安装用户、或组/其他可写（非私有主组）的脚本、消息与模板
+  文件，并用绝对路径调用特权命令；渲染模板时会拒绝控制字符并将 `%` 转义；
+- `uninstall-udev` 同时移除 helper 文件与空目录，不删除配置、账本或照片。
 
 ### 4.1 手工固定挂载（不启用 automount 时）
 
@@ -179,6 +188,7 @@ sudo "$(command -v nasphotosync)" system install-udev --automount
 /etc/udev/rules.d/99-nas-photosync.rules
 /etc/systemd/system/nas-photosync-trigger@.service
 /etc/systemd/system/nas-photosync-trigger@.service.d/50-automount.conf  # 仅 --automount
+/usr/libexec/nas-photosync/nas-photosync-udev-helper  # 仅 --automount，root 所有 0755
 ```
 
 可先预览将写入的内容：
@@ -190,6 +200,24 @@ nasphotosync system install-udev --automount --dry-run --user "$USER" \
 
 从源码目录运行时仍可使用 `sudo scripts/install-udev.sh --automount`。安装后
 拔出读卡器，等待 3 秒，再重新插入相机卡。
+
+### 从旧版本升级（SEC-03 自动挂载迁移）
+
+旧版本安装的 automount drop-in 会以 root 调用用户虚拟环境中的
+`nasphotosync system udev-mount`，属于不安全路径。新版本的
+`system install-udev` 与 `scripts/install-udev.sh` 即使**不带** `--automount`
+重装，也会检查已有受管 drop-in
+`nas-photosync-trigger@.service.d/50-automount.conf`：
+
+- 若仍包含 `system udev-mount`/`udev-unmount` 或用户可写 CLI 路径，会记录
+  英文告警（Python 安装）并自动安装受保护 helper、重写该 drop-in；Python 与
+  Shell 安装都会把旧内容备份为 `.bak.<时间戳>`；
+- 安全的自定义 drop-in（例如非 root 自定义指令或不引用用户可写目录）保持
+  不变，其他 drop-in 文件不受影响；
+- 也可以显式运行 `sudo "$(command -v nasphotosync)" system install-udev --automount`
+  主动安装/迁移 helper 与 drop-in；
+- 迁移完成后确认 `/usr/libexec/nas-photosync/nas-photosync-udev-helper` 属主为
+  root、权限 0755。
 
 ### 验证
 
@@ -319,6 +347,8 @@ journal 同时包含 `udev-mount` / `udev-unmount` helper 的英文挂载、卸�
 
 ## 11. 验收清单
 
+- [ ] 启用 automount 时：`ls -l /usr/libexec/nas-photosync/nas-photosync-udev-helper`
+      为 root 所有且可执行，drop-in root 前缀不含用户可写路径；
 - [ ] 启用 automount 时：插卡后 `findmnt /dev/<设备>` 显示挂载在
       `/run/nas-photosync/mnt/<设备名>`，且选项包含 `ro`；
 - [ ] 同步结束后该挂载已自动卸载；
@@ -341,7 +371,11 @@ journal 同时包含 `udev-mount` / `udev-unmount` helper 的英文挂载、卸�
   查看 `journalctl -u 'nas-photosync-trigger@*'` 中 `udev-mount` 报错；手工挂载
   场景检查 `/etc/fstab`、`findmnt`、挂载是否在 10 秒内完成；
 - **automount 挂载失败**：确认文件系统是 exfat/vfat/ntfs、设备是 USB/mmc 或
-  Flash-SD 候选卷，并查看 journal 中 helper 输出的英文错误；
+  Flash-SD 候选卷，并查看 journal 中 helper 输出的英文错误；同时确认
+  `/usr/libexec/nas-photosync/nas-photosync-udev-helper` 存在且属主为 root；
+- **安装脚本报 untrusted path**：源码脚本检测到脚本目录、`_install-common.sh`、
+  `_i18n.sh`、消息目录或模板为符号链接/属主不可信/组或其他用户可写（非私有
+  主组），请修正属主与权限后重试；
 - **无法连接 NAS**：在服务用户下手工执行 `ssh` 验证密钥和 `known_hosts`；
 - **没有声音**：确认 `beep` 是否存在或 `/dev/console` 是否可写；
 - **卡没有被卸载**：automount 模式检查 `journalctl -u 'nas-photosync-trigger@*'`

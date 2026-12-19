@@ -44,7 +44,7 @@ nasphotosync_lang_from_sudo_config() {
     config="$home/.config/nas-photosync/config.yaml"
     [ -f "$config" ] || return 0
 
-    value="$(grep -m1 '^language:' "$config" || true)"
+    value="$(/usr/bin/grep -m1 '^language:' "$config" || true)"
     value="${value#language:}"
     value="${value//[[:space:]]/}"
     value="${value//\"/}"
@@ -57,7 +57,7 @@ nasphotosync_lang_from_sudo_config() {
 nasphotosync_lang_from_default_locale() {
     local value
     [ -f /etc/default/locale ] || return 0
-    value="$(grep -m1 '^LANG=' /etc/default/locale || true)"
+    value="$(/usr/bin/grep -m1 '^LANG=' /etc/default/locale || true)"
     value="${value#LANG=}"
     value="${value//\"/}"
     nasphotosync_normalize_lang "$value"

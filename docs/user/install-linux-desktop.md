@@ -3,7 +3,7 @@
 > 文档类型：平台安装指南
 > 状态：当前
 > 适用平台：Linux 桌面（systemd、udisks2）
-> 最后更新：2026-12-18
+> 最后更新：2026-12-19
 
 本文覆盖 Linux 桌面上的两种运行方式：
 
@@ -213,7 +213,21 @@ sudo "$(command -v nasphotosync)" system uninstall-udev
 ```
 
 从源码目录安装时，仍可使用 `sudo scripts/install-udev.sh`；两种方式写入的规则
-内容一致。
+内容一致。源码脚本会校验脚本、消息与模板的属主/权限（拒绝符号链接、不可信
+属主和非私有组可写文件），特权命令使用绝对路径，并在渲染模板时拒绝控制字符、
+转义 `%`。
+
+启用 `--automount` 时还会安装 root 所有的独立 helper
+`/usr/libexec/nas-photosync/nas-photosync-udev-helper`（0755）；drop-in root
+前缀使用干净 `PATH=/usr/sbin:/usr/bin:/sbin:/bin` 调用它，不执行用户虚拟环境
+或项目目录中的 Python；`uninstall-udev` 会一并移除 helper 与空目录。
+
+从旧版本升级时，即使重装不带 `--automount`，安装命令也会检测受管 drop-in
+`nas-photosync-trigger@.service.d/50-automount.conf`：若仍包含旧
+`system udev-mount`/`udev-unmount` 或用户可写 CLI 路径，会自动安装受保护
+helper 并重写该 drop-in（Python 与 Shell 安装均保留 `.bak.<时间戳>` 备份）；
+安全的自定义 drop-in 保持不变。也可显式运行
+`sudo "$(command -v nasphotosync)" system install-udev --automount` 主动迁移。
 
 安装后拔出读卡器，等待 3 秒，再重新插入相机卡。
 

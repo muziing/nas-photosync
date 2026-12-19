@@ -77,6 +77,13 @@ class TestPackagedData:
         marker = resources.files("nas_photosync").joinpath("py.typed")
         assert marker.is_file()
 
+    def test_udev_helper_source_is_packaged(self):
+        """受保护 udev helper 的来源模块随 wheel 分发且带隔离 shebang"""
+        source = resources.files("nas_photosync").joinpath("platforms", "mounting.py")
+        assert source.is_file()
+        text = source.read_text(encoding="utf-8")
+        assert text.startswith("#!/usr/bin/python3 -I\n")
+
     def test_system_integration_templates_are_packaged(self):
         """udev/systemd 模板必须随 wheel 分发，供 system 命令读取"""
         root = resources.files("nas_photosync")

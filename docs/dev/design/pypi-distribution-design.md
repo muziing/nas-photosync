@@ -233,10 +233,15 @@ PyPI 用户没有仓库目录，源码脚本 `scripts/install-udev.sh` 依赖项
 - 安装前若目标文件存在且内容不同，先备份为 `.bak.<时间戳>`；
 - 卸载只删除本工具管理的固定路径，不删除配置、账本、照片；
 - 所有写操作支持 `--dry-run`，输出将执行的命令与目标路径；
-- `install-udev --automount` 额外写入
-  `nas-photosync-trigger@.service.d/50-automount.conf`，以 systemd `+` 前缀调用
-  `system udev-mount` / `udev-unmount` 内部 helper；不带该参数重装保留已有
-  drop-in，`uninstall-udev` 清理它；
+- `install-udev --automount` 额外安装 root 所有的独立 helper
+  `/usr/libexec/nas-photosync/nas-photosync-udev-helper`（包内
+  `platforms/mounting.py` 副本，0755，属主 root）并写入
+  `nas-photosync-trigger@.service.d/50-automount.conf`；drop-in 的
+  `ExecStartPre`/`ExecStopPost` 使用 `/usr/bin/env -i
+  PATH=/usr/sbin:/usr/bin:/sbin:/bin` 调用 helper，不执行用户可写 venv/项目
+  路径中的 Python；不带该参数重装会保留安全的自定义 drop-in 与 helper，若检测
+  到旧 `system udev-mount`/用户 CLI 路径则自动迁移并记录告警；`uninstall-udev`
+  清理它们；模板渲染拒绝控制字符并转义 `%`，临时文件使用 `mkstemp`；
 - 命令失败返回 1，参数/平台/权限错误返回 2；
 - 用户可见文案走 `tr()`，日志保持英文。
 
@@ -252,11 +257,15 @@ PyPI 用户没有仓库目录，源码脚本 `scripts/install-udev.sh` 依赖项
 上述包内模板是唯一来源，`scripts/` 不再保留模板副本：
 `nasphotosync system` 通过 `importlib.resources` 读取模板并渲染安装后的可执行
 文件路径；源码安装脚本从仓库或 sdist 的 `src/nas_photosync/` 直接读取同一模板，
-把 `@CLI_COMMAND@` / `@CLI_BIN_DIR@` 渲染为项目 `.venv` 下的 Python 命令与目录。
+把 `@CLI_COMMAND@` / `@CLI_BIN_DIR@` 渲染为项目 `.venv` 下的 Python 命令与目录；
+`@UDEV_HELPER@` 固定渲染为 `/usr/libexec/nas-photosync/nas-photosync-udev-helper`。
 两条路径不生成完全相同的 unit 文本（已安装可执行文件路径 vs 项目虚拟环境命令），
 但共享 `@RUN_USER@`、`@RUN_GROUP@`、`@RUN_HOME@` 等占位符契约，分别由
 `tests/integration/test_scripts.py` 与 `tests/app/test_system.py` 覆盖；模板契约
-测试还会禁止 `scripts/` 重新出现重复模板，并校验两种渲染器都不残留占位符。
+测试还会禁止 `scripts/` 重新出现重复模板，并校验两种渲染器都不残留占位符、
+拒绝 ASCII/C1 控制字符并正确转义 `%`。源码脚本在 `source` 前校验脚本/模板
+属主与权限、父目录链到 `/`，显式检查 C1 控制字符并用 trap 清理失败临时文件，
+特权命令使用绝对路径与干净环境。
 
 ### 3.7 文档与安装体验
 
@@ -353,10 +362,13 @@ PyPI 用户没有仓库目录，源码脚本 `scripts/install-udev.sh` 依赖项
   两个服务，均 `Result=success`、`ExecMainStatus=0`，检测为非相机卡静默退出，
   无 NAS/上传/账本/反馈/卸载日志且 U 盘保持挂载；正式 PyPI 0.5.1 的
   `sync --udev sda1/sda2 --json` 均返回 `not_camera_card`、`exit_code=0`；
-- [x] `system install-udev --automount` / `uninstall-udev` 的 drop-in 生成、
-  幂等保留、移除空目录与 helper 挂载/卸载校验有自动化测试覆盖
-  （`tests/app/test_system.py`、`tests/platforms/test_mounting.py`、
+- [x] `system install-udev --automount` / `uninstall-udev` 的 drop-in 与 root
+  所有独立 helper 生成、幂等保留、移除空目录与 helper 挂载/卸载校验有自动化
+  测试覆盖（`tests/app/test_system.py`、`tests/platforms/test_mounting.py`、
   `tests/app/test_udev_mount.py`、`tests/integration/test_scripts.py`）；
+  SEC-03（2026-12-19）后自动化验证 root 前缀干净 PATH/固定 helper、渲染转义、
+  helper 属主权限与卸载清理，实机主链路复验建议见
+  `design/card-detection-design.md` 18.7；
 - [x] `--automount` 在无头 Ubuntu 26.04 实机上以 root 真实安装 drop-in 并验证
   主链路（2026-12-18，本地构建 wheel + 测试 venv，Python 3.14.4）：停用逐卡
   fstab 后经 `udevadm trigger` 触发，helper 只读挂载 `/dev/sdb1` 至
