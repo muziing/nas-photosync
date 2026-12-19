@@ -397,7 +397,7 @@ def test_automount_root_prefix_has_no_user_writable_paths() -> None:
         if line.startswith(("ExecStartPre=+", "ExecStopPost=+"))
     ]
     assert len(root_lines) == 2
-    helper = "/usr/libexec/nas-photosync/nas-photosync-udev-helper"
+    helper = str(context.udev_helper)
     for line in root_lines:
         assert line.startswith(
             "ExecStartPre=+/usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin "

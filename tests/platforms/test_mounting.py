@@ -210,7 +210,7 @@ class TestLsblkParsing:
                 "--nodeps",
                 "--output",
                 "FSTYPE,TRAN,RM,HOTPLUG",
-                "/dev/sdb1",
+                str(Path("/dev/sdb1")),
             ]
         ]
         assert info == _info(

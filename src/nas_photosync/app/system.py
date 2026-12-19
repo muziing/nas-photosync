@@ -529,8 +529,10 @@ def _dropin_needs_migration(content: str, context: SystemContext) -> bool:
     Returns:
         需要自动迁移重写时返回 ``True``
     """
-    executable = str(context.executable)
-    secure_helper = str(context.udev_helper)
+    # drop-in 使用 systemd/POSIX 路径语法；Windows 上测试传入 Path 时也应按
+    # POSIX 分隔符比较，避免反斜杠被 shlex 当作转义符。
+    executable = context.executable.as_posix()
+    secure_helper = context.udev_helper.as_posix()
     for raw_line in content.splitlines():
         line = raw_line.strip()
         if _EXEC_DIRECTIVE_RE.match(line) is None:

@@ -288,7 +288,12 @@ Linux 开发机通过不代表 Windows CI 通过；安全加固与文件名处�
   `chmod`/`umask`/属主检查等测试必须带 `posix_only`/`skipif` 或运行时
   `pytest.skip`（Windows 普通会话通常没有创建符号链接的权限）；
 - **不要假设路径分隔符与大小写**：优先 `Path` 比较或 `.as_posix()`，不要
-  硬编码 `/` 拼接/断言；比较大小写不敏感路径时按平台处理；
+  硬编码 `/` 拼接/断言；比较大小写不敏感路径时按平台处理；systemd/udev 等
+  POSIX 文本路径在比较或渲染前使用 `.as_posix()`；
+- **文件身份快照**：Windows 的 `DirEntry.stat()` 可能返回
+  `st_ino`/`st_dev` 为 0，与 `Path.lstat()`/`os.fstat()` 的真实值不一致；
+  需要 inode/device 快照时必须回退 `lstat()` 或显式按平台处理，避免被误判为
+  "扫描期间文件变化"；
 - **编码与输出**：CI 设置 `PYTHONUTF8=1`，子进程与文件读写显式指定
   `encoding="utf-8"` / `newline=""`，JSON/机器输出保持 ASCII 安全或显式
   转义，避免 cp1252/终端编码导致 `UnicodeEncodeError`；日志与断言不要

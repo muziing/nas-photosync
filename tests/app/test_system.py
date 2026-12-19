@@ -482,7 +482,7 @@ class TestInstallUdev:
         dropin = system.automount_dropin_path(tmp_path / "units")
         dropin.parent.mkdir(parents=True)
         dropin.write_text(
-            f"[Service]\nExecStartPre=+{opt_executable} custom-mount %i\n",
+            f"[Service]\nExecStartPre=+{opt_executable.as_posix()} custom-mount %i\n",
             encoding="utf-8",
         )
 
@@ -497,7 +497,7 @@ class TestInstallUdev:
         assert len(report.actions) == 4
         text = dropin.read_text(encoding="utf-8")
         assert "custom-mount" not in text
-        assert str(opt_executable) not in text
+        assert opt_executable.as_posix() not in text
 
     def test_install_without_automount_no_migration_for_usr_bin_cli(
         self, context, tmp_path, monkeypatch
