@@ -129,10 +129,11 @@ class TestSSHBackendCommands:
         assert capabilities.mtime is True
 
     def test_list_files_without_suffix(self, backend):
-        """未指定后缀时递归查找并跳过 .temp"""
+        """未指定后缀时递归查找、使用 NUL 分隔并跳过 .temp"""
+        stdout = "a.JPG\x0010\x001700000000.5\x00sub/b.JPG\x0020\x001700000000.25\x00"
         with patch(
             "nas_photosync.target.sftp.subprocess.run",
-            return_value=completed("a.JPG\t10\nsub/b.JPG\t20\n"),
+            return_value=completed(stdout),
         ) as run:
             files = backend.list_files("/photos")
 
@@ -140,14 +141,27 @@ class TestSSHBackendCommands:
         assert "-name" not in command
         assert ".temp" in command
         assert "-prune" in command
+        assert "-printf '%P\\0%s\\0%T@\\0'" in command
+        assert run.call_args.kwargs["errors"] == "surrogateescape"
         assert [(item.path, item.size, item.mtime) for item in files] == [
-            ("a.JPG", 10, None),
-            ("sub/b.JPG", 20, None),
+            ("a.JPG", 10, 1700000000.5),
+            ("sub/b.JPG", 20, 1700000000.25),
         ]
+
+    def test_list_files_accepts_legal_utf8_filename(self, backend):
+        """合法 UTF-8（中文）文件名正常返回"""
+        stdout = "照片 2026/照片.JPG\x0010\x001700000000\x00"
+        with patch(
+            "nas_photosync.target.sftp.subprocess.run",
+            return_value=completed(stdout),
+        ):
+            files = backend.list_files("/photos")
+
+        assert [item.path for item in files] == ["照片 2026/照片.JPG"]
 
     def test_list_files_parses_mtime_and_invalid_mtime(self, backend):
         """第三列是 mtime；无法解析时保留文件但 mtime 为 None"""
-        stdout = "a.JPG\t10\t1700000000.5\nb.JPG\t20\tbad\n"
+        stdout = "a.JPG\x0010\x001700000000.5\x00b.JPG\x0020\x00bad\x00"
         with patch(
             "nas_photosync.target.sftp.subprocess.run", return_value=completed(stdout)
         ):
@@ -158,18 +172,56 @@ class TestSSHBackendCommands:
             ("b.JPG", None),
         ]
 
-    def test_list_files_with_suffix_parses_edge_lines(self, backend):
-        """后缀过滤与空行、非数字大小、空路径等异常行"""
-        stdout = "\n\t5\nno-size\tnot-a-number\n.limit\t3\n"
+    def test_list_files_suffix_and_invalid_size_field(self, backend):
+        """后缀参数透传；非法大小按 0 容错，分号/特殊字符路径按 NUL 保留"""
+        stdout = "no-size\x00not-a-number\x00bad-mtime\x00.limit\x003\x001.5\x00"
         with patch(
             "nas_photosync.target.sftp.subprocess.run", return_value=completed(stdout)
-        ):
+        ) as run:
             files = backend.list_files("/photos", suffix=".JPG")
 
-        assert [(item.path, item.size) for item in files] == [
-            ("no-size", 0),
-            (".limit", 3),
+        command = run.call_args.args[0][-1]
+        assert "-name '*.JPG'" in command
+        assert [(item.path, item.size, item.mtime) for item in files] == [
+            ("no-size", 0, None),
+            (".limit", 3, 1.5),
         ]
+
+    def test_list_files_empty_output(self, backend):
+        """远端没有匹配文件时返回空列表"""
+        with patch(
+            "nas_photosync.target.sftp.subprocess.run", return_value=completed("")
+        ):
+            assert backend.list_files("/photos") == []
+
+    @pytest.mark.parametrize(
+        "stdout",
+        [
+            "a.JPG\t10\t1700000000.5\n",
+            "a.JPG\x0010\x001700000000.5",
+            "a.JPG\x0010\x00",
+            "/etc/passwd\x0010\x001700000000\x00",
+            "../evil.jsonl\x0010\x001700000000\x00",
+            "host/../../evil\x0010\x001700000000\x00",
+            "a/./b\x0010\x001700000000\x00",
+            "a//b\x0010\x001700000000\x00",
+            "a\\b\x0010\x001700000000\x00",
+            "bad\nname\x0010\x001700000000\x00",
+            "bad\tname\x0010\x001700000000\x00",
+            "bad\udcff.name\x0010\x001700000000\x00",
+            "bad\ufffd.name\x0010\x001700000000\x00",
+            "\x0010\x001700000000\x00",
+            "host/seg.jsonl\x0010\x001700000000\x00incomplete\x00",
+        ],
+    )
+    def test_list_files_rejects_malformed_or_unsafe_output(self, backend, stdout):
+        """伪造/越界路径、换行/制表符、非法字节与残缺 NUL 结构整体拒绝"""
+        with patch(
+            "nas_photosync.target.sftp.subprocess.run",
+            return_value=completed(stdout),
+        ):
+            with pytest.raises(TargetUnavailableError):
+                backend.list_files("/photos")
 
     def test_read_text(self, backend):
         """读取远程文本文件"""

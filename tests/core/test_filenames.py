@@ -15,10 +15,12 @@ import pytest
 from nas_photosync.core.filenames import (
     MAX_FILENAME_BYTES,
     InvalidFilenameError,
+    InvalidHostIdError,
     contains_control_character,
     is_control_character,
     sanitize_filename,
     validate_basename,
+    validate_host_id,
 )
 
 
@@ -209,3 +211,37 @@ class TestSanitizeFilename:
         assert ":" not in result
         assert not result.endswith(".")
         assert len(result.encode("utf-8")) <= 48
+
+
+class TestValidateHostId:
+    """主机标识校验测试"""
+
+    @pytest.mark.parametrize(
+        "value",
+        ["a", "host-1", "host_a.b", "A" * 64, "abc.def-ghi_jkl"],
+    )
+    def test_accepts_valid_host_ids(self, value: str) -> None:
+        """字母、数字、点、下划线、连字符且非路径特殊项均通过"""
+        assert validate_host_id(value) == value
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            "",
+            ".",
+            "..",
+            "a/b",
+            "a\\b",
+            "bad name",
+            "a:b",
+            "A" * 65,
+            "bad\nname",
+            "bad\x00name",
+            "中文",
+            "\ud800",
+        ],
+    )
+    def test_rejects_invalid_host_ids(self, value: str) -> None:
+        """空值、路径特殊项、非法字符、超长与代理项全部拒绝"""
+        with pytest.raises(InvalidHostIdError):
+            validate_host_id(value)

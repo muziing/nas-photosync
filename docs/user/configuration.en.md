@@ -401,9 +401,20 @@ Verification modes:
 
 | Key | Default | Description |
 |---|---|---|
-| `ledger.host_id` | `""` | Host identifier; generated when empty |
+| `ledger.host_id` | `""` | Host identifier; generated when empty; when set it must match `[A-Za-z0-9._-]{1,64}` and not be `.`/`..` |
 | `ledger.verify_segments` | `true` | Verify `.sha256` when pulling |
 | `ledger.segment_max_events` | `500` | Maximum events per segment |
+
+A non-empty `ledger.host_id` is used as a path component for the outbox,
+journal, remote ledger host directory and temporary-file prefix. It only
+accepts 1–64 letters, digits, `.`, `_` and `-`, and must not be `.` or `..`;
+an invalid configured value is rejected with an error, YAML `null` means not
+configured (auto-generated), and other non-string types are rejected. If the
+existing local `host_id` file is invalid, empty or unreadable, a warning is
+logged and a new valid identifier is generated. After regeneration, local
+mirror, outbox and journal directories belonging to the old identifier are not
+migrated or deleted automatically; review or clean them manually based on the
+warning.
 
 The NAS ledger root is `destination.ledger_root` for remote backends, or
 `destination.local.ledger_dir` for `backend: local`.

@@ -154,6 +154,91 @@ def _default_control_path() -> str:
     return str(Path(tempfile.gettempdir()) / "nas-photosync-ssh-%r@%h:%p")
 
 
+def _validate_find_relative_path(relative: str) -> str:
+    """
+    校验远端 ``find %P`` 输出的相对路径
+
+    拒绝空路径、绝对路径、反斜杠、控制字符/代理项以及空段、``.``、
+    ``..`` 等非规范路径，避免被攻陷的远端服务端伪造列表项或路径穿越。
+
+    Args:
+        relative: ``find`` 输出的相对路径
+
+    Returns:
+        原样返回合法相对路径
+
+    Raises:
+        TargetUnavailableError: 路径为空、越界、包含控制字符/代理项或非法字节
+    """
+    if not relative:
+        raise TargetUnavailableError("SFTP find output contains an empty path")
+    if relative.startswith("/"):
+        raise TargetUnavailableError(
+            f"SFTP find output contains an absolute path: {relative!r}"
+        )
+    if "\\" in relative:
+        raise TargetUnavailableError(
+            f"SFTP find output contains a backslash path: {relative!r}"
+        )
+    if contains_control_character(relative):
+        raise TargetUnavailableError(
+            f"SFTP find output contains control character or surrogate in path: "
+            f"{relative!r}"
+        )
+    if "\ufffd" in relative:
+        raise TargetUnavailableError(
+            f"SFTP find output contains undecodable replacement character in path: "
+            f"{relative!r}"
+        )
+    if any(part in {"", ".", ".."} for part in relative.split("/")):
+        raise TargetUnavailableError(
+            f"SFTP find output contains non-canonical or escaping path: {relative!r}"
+        )
+    return relative
+
+
+def _parse_find_nul_entries(stdout: str) -> list[RemoteFile]:
+    """
+    严格解析 NUL 分隔的 ``find -printf '%P\\\\0%s\\\\0%T@\\\\0'`` 输出
+
+    每个条目固定由路径、大小、修改时间三个字段组成；缺少结尾 NUL、字段数
+    不是 3 的倍数或路径不合法时整体拒绝，避免按行/制表符拆分被换行、制表符
+    文件名或伪造输出污染。大小/修改时间无法解析时保持原有的容错语义
+    （大小按 0、mtime 按 ``None``）。
+
+    Args:
+        stdout: ``find`` 命令的标准输出
+
+    Returns:
+        解析后的远端文件列表
+
+    Raises:
+        TargetUnavailableError: 输出结构异常或包含越界/非法路径
+    """
+    if not stdout:
+        return []
+    if not stdout.endswith("\0"):
+        raise TargetUnavailableError("SFTP find output is not NUL-terminated")
+    tokens = stdout[:-1].split("\0")
+    if len(tokens) % 3 != 0:
+        raise TargetUnavailableError(
+            f"SFTP find output contains incomplete entry ({len(tokens)} fields)"
+        )
+    files: list[RemoteFile] = []
+    for index in range(0, len(tokens), 3):
+        relative = _validate_find_relative_path(tokens[index])
+        try:
+            size = int(tokens[index + 1])
+        except ValueError:
+            size = 0
+        try:
+            mtime: float | None = float(tokens[index + 2])
+        except ValueError:
+            mtime = None
+        files.append(RemoteFile(path=relative, size=size, mtime=mtime))
+    return files
+
+
 @dataclass(frozen=True)
 class SSHConfig:
     """SSH 连接配置
@@ -328,15 +413,28 @@ class SSHBackend:
         timeout: int = 60,
         input_text: str | None = None,
         check: bool = True,
+        errors: str = "replace",
     ) -> subprocess.CompletedProcess[str]:
-        """执行远程 shell 命令"""
+        """
+        执行远程 shell 命令
+
+        Args:
+            command: 远端 shell 命令
+            timeout: 超时秒数
+            input_text: 传给远端命令的标准输入
+            check: 非零退出时是否抛出 RuntimeError
+            errors: stdout/stderr 的 UTF-8 解码错误处理策略
+
+        Returns:
+            ``subprocess.run`` 的执行结果
+        """
         result = subprocess.run(
             self.config.ssh_base_cmd() + [command],
             input=input_text,
             capture_output=True,
             text=True,
             encoding="utf-8",
-            errors="replace",
+            errors=errors,
             timeout=timeout,
         )
         if check and result.returncode != 0:
@@ -355,7 +453,23 @@ class SSHBackend:
         self._run(f"mkdir -p {shlex.quote(remote_dir)}")
 
     def list_files(self, remote_dir: str, suffix: str = "") -> list[RemoteFile]:
-        """列出目录下递归的文件，跳过内部 ``.temp`` 目录"""
+        """
+        列出目录下递归的文件，跳过内部 ``.temp`` 目录
+
+        使用 NUL 分隔的 ``find -printf`` 输出，避免文件名中的换行、制表符
+        伪造多行条目；每个条目都严格校验为规范相对路径，越界或异常条目
+        整体拒绝。
+
+        Args:
+            remote_dir: 远端目录（POSIX 路径）
+            suffix: 只保留以该后缀结尾的文件
+
+        Returns:
+            远端文件列表
+
+        Raises:
+            TargetUnavailableError: 远端输出结构异常或包含越界/非法路径
+        """
         root = posixpath.normpath(remote_dir)
         temp_dir = posixpath.join(root, TEMP_DIR_NAME)
         command = (
@@ -363,28 +477,12 @@ class SSHBackend:
         )
         if suffix:
             command += f" -name {shlex.quote('*' + suffix)}"
-        command += " -printf '%P\\t%s\\t%T@\\n'"
+        command += " -printf '%P\\0%s\\0%T@\\0'"
 
-        result = self._run(command)
-        files: list[RemoteFile] = []
-        for line in result.stdout.splitlines():
-            if not line:
-                continue
-            parts = line.split("\t")
-            if not parts[0]:
-                continue
-            try:
-                size = int(parts[1]) if len(parts) > 1 else 0
-            except ValueError:
-                size = 0
-            mtime: float | None = None
-            if len(parts) > 2:
-                try:
-                    mtime = float(parts[2])
-                except ValueError:
-                    mtime = None
-            files.append(RemoteFile(path=parts[0], size=size, mtime=mtime))
-        return files
+        # 使用 surrogateescape 保留非法 UTF-8 字节的代理项表示；后续路径校验
+        # 会拒绝代理项，而不是像 errors="replace" 那样静默替换成 U+FFFD。
+        result = self._run(command, errors="surrogateescape")
+        return _parse_find_nul_entries(result.stdout)
 
     def read_text(self, remote_path: str) -> str:
         """读取远程文本文件"""

@@ -23,6 +23,7 @@ from nas_photosync.core.events import (
     EVENT_UPLOADED,
     LedgerEvent,
 )
+from nas_photosync.core.filenames import InvalidHostIdError
 from nas_photosync.core.photo import PhotoFile
 from nas_photosync.core.verify import FileState, VerifyMode, VerifyVerdict
 from nas_photosync.ledger.client import LedgerPullError
@@ -37,6 +38,23 @@ from nas_photosync.storage.manifest import (
 from nas_photosync.sync.card_verify import CardVerifier, _hash_photo, _media_counts
 from nas_photosync.target.contracts import RemoteFile
 from nas_photosync.target.local import LocalBackend
+
+
+def test_card_verifier_rejects_invalid_host_id(tmp_path: Path) -> None:
+    """CardVerifier 初始化时校验 host_id，拒绝路径穿越"""
+    with pytest.raises(InvalidHostIdError):
+        CardVerifier(
+            scanner=MagicMock(),
+            store=MagicMock(),
+            backend=MagicMock(),
+            ledger=None,
+            manifest=None,
+            photo_root="/photos",
+            videos_enabled=True,
+            outbox_dir=tmp_path,
+            host_id="../evil",
+            case_sensitive=True,
+        )
 
 
 @dataclass

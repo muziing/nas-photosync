@@ -11,6 +11,9 @@ import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import pytest
+
+from nas_photosync.core.filenames import InvalidHostIdError
 from nas_photosync.storage.journal import (
     JOURNAL_RETENTION_DAYS,
     JournalItem,
@@ -21,6 +24,13 @@ from nas_photosync.storage.journal import (
 def make_journal(tmp_path: Path, **kwargs) -> UploadJournal:
     """创建测试 journal"""
     return UploadJournal(tmp_path / "journal", "host-1", **kwargs)
+
+
+def test_invalid_host_id_is_rejected(tmp_path: Path) -> None:
+    """非法 host_id 在初始化时拒绝，避免 host_dir 路径穿越"""
+    with pytest.raises(InvalidHostIdError):
+        UploadJournal(tmp_path / "journal", "../evil")
+    assert not (tmp_path / "journal").exists()
 
 
 def make_items() -> list[JournalItem]:
