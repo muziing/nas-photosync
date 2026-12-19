@@ -242,5 +242,8 @@
   "Warning: %(warning)s": "警告：%(warning)s",
   "... and %(n)d more candidate(s) not shown": "... 另有 %(n)d 个候选未显示",
   "No new photos to preview": "没有需要预览的新照片",
-  "Target directories: %(summary)s": "目标目录: %(summary)s"
+  "Target directories: %(summary)s": "目标目录: %(summary)s",
+  "Remote file contents were not re-hashed; only presence and size were checked. A compromised NAS can forge both the ledger and its files.": "未重新计算 NAS 端文件内容哈希，仅校验了存在与大小；被攻陷的 NAS 可以同时伪造账本与文件。",
+  "Error: cannot ignore: ledger revision limit reached for %(hash)s": "错误: 无法忽略: 哈希 %(hash)s 的账本修订号已达上限",
+  "Error: cannot restore %(hash)s: ledger revision limit reached": "错误: 无法恢复哈希 %(hash)s: 账本修订号已达上限"
 }

@@ -23,8 +23,10 @@ from zoneinfo import ZoneInfo
 
 from nas_photosync.core.events import (
     EVENT_ADOPTED,
+    MAX_REV,
     STATE_PROCESSED,
     LedgerEvent,
+    RevisionLimitError,
     utc_now_iso,
 )
 from nas_photosync.ledger.client import LedgerClient
@@ -280,6 +282,11 @@ def _build_adopted_events(
             rev = int(existing["rev"])
         else:
             rev = int(existing["rev"]) + 1
+        if rev > MAX_REV:
+            raise RevisionLimitError(
+                f"ledger revision limit reached for hash {content_hash} "
+                f"(max rev {MAX_REV})"
+            )
 
         events.append(
             LedgerEvent(

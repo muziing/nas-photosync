@@ -7,7 +7,9 @@ SQLite 只作为可重建的缓存，不作为真相来源。
 
 from __future__ import annotations
 
+import hashlib
 import logging
+import re
 import sqlite3
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -17,9 +19,20 @@ from typing import Any
 from nas_photosync.core.events import (
     EVENT_ADOPTED,
     EVENT_UPLOADED,
+    MAX_REV,
     STATE_PROCESSED,
     LedgerEvent,
+    RevisionLimitError,
     utc_now_iso,
+)
+from nas_photosync.core.filenames import (
+    MAX_FILENAME_BYTES,
+    InvalidFilenameError,
+    InvalidHostIdError,
+    contains_control_character,
+    sanitize_filename,
+    validate_basename,
+    validate_host_id,
 )
 from nas_photosync.storage.sqlite import (
     backup_corrupt,
@@ -29,6 +42,151 @@ from nas_photosync.storage.sqlite import (
 )
 
 logger = logging.getLogger(__name__)
+
+_SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
+
+
+def parse_checksum_digest(text: str) -> str | None:
+    """
+    解析 ``.sha256`` 边车文本的首个字段
+
+    Args:
+        text: 边车文件内容
+
+    Returns:
+        合法的小写 64 位 SHA-256；为空或格式非法时返回 ``None``
+    """
+    parts = text.strip().split()
+    if not parts:
+        return None
+    candidate = parts[0]
+    if _SHA256_PATTERN.fullmatch(candidate) is None:
+        return None
+    return candidate
+
+
+def _sha256_file_candidates(path: Path) -> tuple[str, set[str]]:
+    """
+    计算文件原始摘要以及换行规范化后的候选摘要
+
+    Windows 文本写入可能把 ``\n`` 转成 ``\r\n``，旧镜像与远端边车可能
+    记录 LF 或 CRLF 任一形式的摘要；这里同时接受原始字节、LF 规范化与
+    CRLF 形式，避免同一逻辑内容因换行风格不同被误判为损坏。
+
+    Args:
+        path: 待计算文件
+
+    Returns:
+        ``(原始字节摘要, 可接受的摘要集合)``
+    """
+    data = path.read_bytes()
+    raw = hashlib.sha256(data).hexdigest()
+    candidates = {raw}
+    lf = data.replace(b"\r\n", b"\n")
+    if lf != data:
+        candidates.add(hashlib.sha256(lf).hexdigest())
+    crlf = lf.replace(b"\n", b"\r\n")
+    if crlf != data:
+        candidates.add(hashlib.sha256(crlf).hexdigest())
+    return raw, candidates
+
+
+def _validated_event(event: object) -> LedgerEvent:
+    """
+    在写入 SQLite 前重新校验事件对象
+
+    即使调用方绕过 dataclass 构造（例如伪造对象或篡改属性），也要保证
+    进入 SQLite 绑定的字段类型、范围与路径均合法，避免绑定异常或状态污染。
+
+    Args:
+        event: 待写入的事件对象
+
+    Returns:
+        通过校验的新 :class:`LedgerEvent`
+
+    Raises:
+        ValueError: 事件不是 ``LedgerEvent`` 或字段非法
+    """
+    if not isinstance(event, LedgerEvent):
+        raise ValueError("event is not a LedgerEvent instance")
+    try:
+        data = event.to_dict()
+        return LedgerEvent.from_dict(data)
+    except (AttributeError, TypeError, ValueError) as exc:
+        raise ValueError(f"invalid ledger event: {exc}") from exc
+
+
+def _validate_mirror_relative(relative: str) -> str:
+    """
+    校验本地镜像段相对路径
+
+    本地镜像位于可信本机磁盘，仍按纵深防御只接受
+    ``<host_id>/<segment>.jsonl`` 的规范相对路径。
+
+    Args:
+        relative: 相对本地镜像根的路径
+
+    Returns:
+        原样返回合法路径
+
+    Raises:
+        ValueError: 路径不安全或结构不合法
+    """
+    if (
+        not relative
+        or contains_control_character(relative)
+        or relative.startswith("/")
+        or "\\" in relative
+    ):
+        raise ValueError(f"unsafe mirror path: {relative!r}")
+    parts = relative.split("/")
+    if len(parts) != 2:
+        raise ValueError(f"mirror path must be <host_id>/<segment>.jsonl: {relative!r}")
+    host, segment = parts
+    try:
+        validate_host_id(host)
+    except InvalidHostIdError as exc:
+        raise ValueError(f"invalid mirror host id: {relative!r}") from exc
+    try:
+        validate_basename(segment)
+        sanitized = sanitize_filename(segment)
+    except InvalidFilenameError as exc:
+        raise ValueError(f"invalid mirror segment name: {relative!r}") from exc
+    if sanitized != segment or len(segment.encode("utf-8")) > MAX_FILENAME_BYTES:
+        raise ValueError(f"mirror segment name is not portable: {relative!r}")
+    if not segment.endswith(".jsonl") or segment == ".jsonl":
+        raise ValueError(f"mirror segment must end with .jsonl: {relative!r}")
+    return relative
+
+
+def _read_mirror_sidecar(segment: Path, mirror_root: Path) -> str | None:
+    """
+    读取并校验本地镜像段的 ``.sha256`` 边车
+
+    Args:
+        segment: 段文件路径
+        mirror_root: 镜像根目录
+
+    Returns:
+        边车摘要；边车不存在时返回 ``None``
+
+    Raises:
+        ValueError: 边车越界、不可读、为空或格式非法
+    """
+    sidecar = segment.with_name(segment.name + ".sha256")
+    if not sidecar.exists() and not sidecar.is_symlink():
+        return None
+    if not sidecar.resolve().is_relative_to(mirror_root.resolve()):
+        raise ValueError(f"mirror sidecar escapes its root: {sidecar.name!r}")
+    try:
+        with open(sidecar, encoding="utf-8", newline="") as handle:
+            text = handle.read()
+    except (OSError, UnicodeError) as exc:
+        raise ValueError(f"cannot read mirror sidecar {sidecar.name!r}: {exc}") from exc
+    digest = parse_checksum_digest(text)
+    if digest is None:
+        raise ValueError(f"invalid mirror sidecar checksum file: {sidecar.name!r}")
+    return digest
 
 
 @dataclass(frozen=True)
@@ -177,22 +335,48 @@ class LedgerStore:
     # 事件写入
     # ------------------------------------------------------------------
 
-    def apply_events(self, events: Iterable[LedgerEvent]) -> int:
+    def apply_events(
+        self,
+        events: Iterable[LedgerEvent],
+        *,
+        strict: bool = False,
+    ) -> int:
         """
         合并账本事件
 
         状态按 ``rev`` 取最新；同 ``rev`` 时按 ``(ts, host)`` 兜底。
-        所有事件的文件位置都会合并到 ``photo_locations``。
+        所有事件的文件位置都会合并到 ``photo_locations``。写入前会重新校验
+        每个事件；非严格模式跳过非法事件并汇总告警，避免 SQLite 绑定崩溃。
 
         Args:
             events: 账本事件
+            strict: 为 ``True`` 时遇到非法事件直接抛出 ``ValueError``
 
         Returns:
             实际更新状态的事件数量
+
+        Raises:
+            ValueError: ``strict=True`` 且事件字段非法
         """
+        validated: list[LedgerEvent] = []
+        invalid = 0
+        for raw_event in events:
+            try:
+                validated.append(_validated_event(raw_event))
+            except ValueError as exc:
+                if strict:
+                    raise
+                invalid += 1
+                logger.warning("Skipping invalid ledger event: %s", exc)
+        if invalid:
+            logger.error(
+                "Skipped %s invalid ledger event(s) while applying events",
+                invalid,
+            )
+
         updated = 0
         with self._conn:
-            for event in events:
+            for event in validated:
                 current = self._conn.execute(
                     "SELECT rev, state, event_ts, host FROM photos WHERE hash = ?",
                     (event.hash,),
@@ -288,8 +472,8 @@ class LedgerStore:
         """
         回放一个 JSONL 段文件
 
-        默认跳过无法解析的行并记录警告；``strict=True`` 时改为抛出
-        ``ValueError``，供 ``verify-card`` 要求完整账本时使用。
+        默认跳过无法解析的行并记录逐行与汇总告警；``strict=True`` 时改为抛出
+        ``ValueError``，供严格拉取与 ``verify-card`` 要求完整账本时使用。
 
         Args:
             path: 段文件路径
@@ -299,25 +483,48 @@ class LedgerStore:
             实际合并的事件数量
 
         Raises:
-            ValueError: ``strict=True`` 且存在无法解析的行
+            ValueError: ``strict=True`` 且存在无法解析的行或非法编码
         """
         events: list[LedgerEvent] = []
-        with open(path, encoding="utf-8") as handle:
-            for line_no, line in enumerate(handle, 1):
-                line = line.strip()
-                if not line:
-                    continue
-                try:
-                    events.append(LedgerEvent.from_json(line))
-                except Exception as exc:
-                    if strict:
-                        raise ValueError(
-                            f"invalid ledger line {path}:{line_no}: {exc}"
-                        ) from exc
-                    logger.warning(
-                        "Skipping invalid ledger line %s:%s: %s", path, line_no, exc
-                    )
-        return self.apply_events(events)
+        invalid = 0
+        try:
+            with open(path, encoding="utf-8", newline="") as handle:
+                for line_no, line in enumerate(handle, 1):
+                    stripped = line.strip()
+                    if not stripped:
+                        continue
+                    try:
+                        events.append(LedgerEvent.from_json(stripped))
+                    except Exception as exc:
+                        if strict:
+                            raise ValueError(
+                                f"invalid ledger line {path}:{line_no}: {exc}"
+                            ) from exc
+                        invalid += 1
+                        logger.warning(
+                            "Skipping invalid ledger line %s:%s: %s",
+                            path,
+                            line_no,
+                            exc,
+                        )
+        except UnicodeError as exc:
+            if strict:
+                raise ValueError(
+                    f"invalid ledger segment encoding {path}: {exc}"
+                ) from exc
+            logger.error(
+                "Skipping ledger segment %s because it is not valid UTF-8: %s",
+                path,
+                exc,
+            )
+            return 0
+        if invalid:
+            logger.error(
+                "Skipped %s invalid ledger line(s) while replaying %s",
+                invalid,
+                path,
+            )
+        return self.apply_events(events, strict=strict)
 
     # ------------------------------------------------------------------
     # 查询
@@ -366,13 +573,30 @@ class LedgerStore:
         return dict(row) if row else None
 
     def next_rev(self, content_hash: str) -> int:
-        """获取某个哈希的下一个状态版本号"""
+        """
+        获取某个哈希的下一个状态版本号
+
+        Args:
+            content_hash: 内容哈希
+
+        Returns:
+            下一个可用的 ``rev``；未知哈希返回 1
+
+        Raises:
+            RevisionLimitError: 当前 ``rev`` 已达到 ``MAX_REV``，无法继续递增
+        """
         row = self._conn.execute(
             "SELECT rev FROM photos WHERE hash = ?", (content_hash,)
         ).fetchone()
         if row is None:
             return 1
-        return int(row["rev"]) + 1
+        current = int(row["rev"])
+        if current >= MAX_REV:
+            raise RevisionLimitError(
+                f"ledger revision limit reached for hash {content_hash} "
+                f"(max rev {MAX_REV})"
+            )
+        return current + 1
 
     def count(self) -> int:
         """照片哈希总数"""
@@ -475,6 +699,14 @@ class LedgerStore:
         ).fetchone()
         return row is not None
 
+    def get_segment(self, path: str) -> dict[str, Any] | None:
+        """获取单个已记录段的元数据"""
+        row = self._conn.execute(
+            "SELECT path, size, sha256, fetched_at FROM ledger_segments WHERE path = ?",
+            (path,),
+        ).fetchone()
+        return dict(row) if row else None
+
     def record_segment(self, path: str, size: int, sha256: str | None = None) -> None:
         """记录已处理的段"""
         with self._conn:
@@ -560,26 +792,97 @@ class LedgerStore:
         """
         从本地账本镜像重建缓存
 
+        回放前先读取已记录的段摘要并校验段内容与可选 ``.sha256`` 边车：
+        摘要不一致或边车损坏的段会被跳过并报错，不会进入缓存；既无记录
+        摘要也无边车的旧镜像段会记录告警后回放，并在回放后补记摘要。
+
         Args:
             mirror_root: 本地账本根目录（包含 ``<host>/*.jsonl``）
 
         Returns:
-            回放的段数量
+            实际回放的段数量
         """
         mirror_root = Path(mirror_root).expanduser()
+        recorded_rows = {str(row["path"]): row for row in self.list_segments()}
         with self._conn:
             self._conn.execute("DELETE FROM photos")
             self._conn.execute("DELETE FROM photo_locations")
             self._conn.execute("DELETE FROM ledger_segments")
 
         segments = sorted(mirror_root.rglob("*.jsonl"))
+        replayed = 0
+        failed = 0
+        unverified = 0
         for segment in segments:
-            self.apply_segment_file(segment)
             relative = segment.relative_to(mirror_root).as_posix()
-            self.record_segment(
-                relative,
-                segment.stat().st_size,
-            )
+            try:
+                _validate_mirror_relative(relative)
+                if not segment.resolve().is_relative_to(mirror_root.resolve()):
+                    raise ValueError(f"mirror segment escapes its root: {relative!r}")
+                actual, actual_candidates = _sha256_file_candidates(segment)
+                size = segment.stat().st_size
+                sidecar_digest = _read_mirror_sidecar(segment, mirror_root)
+            except (OSError, ValueError) as exc:
+                failed += 1
+                logger.error(
+                    "Skipping unsafe or unreadable local mirror segment %r: %s",
+                    relative,
+                    exc,
+                )
+                continue
 
-        logger.info("Replayed %s segments from the local mirror", len(segments))
-        return len(segments)
+            recorded = recorded_rows.get(relative)
+            recorded_digest = (
+                str(recorded["sha256"])
+                if recorded is not None and recorded["sha256"]
+                else None
+            )
+            verified = False
+            if recorded_digest is not None:
+                verified = True
+                if recorded_digest not in actual_candidates:
+                    failed += 1
+                    logger.error(
+                        "Local mirror segment %s failed recorded checksum "
+                        "verification (expected %s, got %s)",
+                        relative,
+                        recorded_digest,
+                        actual,
+                    )
+                    continue
+            if sidecar_digest is not None:
+                verified = True
+                if sidecar_digest not in actual_candidates:
+                    failed += 1
+                    logger.error(
+                        "Local mirror segment %s failed sidecar checksum "
+                        "verification (expected %s, got %s)",
+                        relative,
+                        sidecar_digest,
+                        actual,
+                    )
+                    continue
+            if not verified:
+                unverified += 1
+                logger.warning(
+                    "Replaying local mirror segment %s without a recorded "
+                    "digest or sidecar",
+                    relative,
+                )
+            self.apply_segment_file(segment)
+            self.record_segment(relative, size, actual)
+            replayed += 1
+
+        if failed:
+            logger.error(
+                "Skipped %s local mirror segment(s) during rebuild because "
+                "verification failed",
+                failed,
+            )
+        if unverified:
+            logger.warning(
+                "Replayed %s local mirror segment(s) without prior verification data",
+                unverified,
+            )
+        logger.info("Replayed %s segments from the local mirror", replayed)
+        return replayed

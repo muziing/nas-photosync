@@ -113,15 +113,19 @@ class LocalBackend:
         return files
 
     def read_text(self, remote_path: str) -> str:
-        """读取本地映射文件"""
-        return self._local_path(remote_path).read_text(encoding="utf-8")
+        """读取本地映射文件（保留原始换行，不做平台换行转换）"""
+        with open(
+            self._local_path(remote_path), encoding="utf-8", newline=""
+        ) as handle:
+            return handle.read()
 
     def write_text_atomic(self, remote_path: str, content: str) -> None:
-        """原子写入本地映射文件"""
+        """原子写入本地映射文件（保留 LF，不做平台换行转换）"""
         path = self._local_path(remote_path)
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp_path = path.with_name(f"{path.name}.tmp.{os.getpid()}")
-        tmp_path.write_text(content, encoding="utf-8")
+        with open(tmp_path, "w", encoding="utf-8", newline="") as handle:
+            handle.write(content)
         os.replace(tmp_path, path)
 
     def delete_file(self, remote_path: str) -> None:

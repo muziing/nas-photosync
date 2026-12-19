@@ -81,7 +81,8 @@ Docker 镜像继续保留。
 
 > 2026-12-19 完成一轮本地静态安全审计，另见 §4.4 安全加固待办（S0/S1/S2
 > 阶段）。S0 项涉及本机执行、本地文件越界、root 信任边界与发布供应链，已在
-> 2026-12-19 全部完成；S1/S2 剩余项继续按清单推进，该清单不代表当前功能回退。
+> 2026-12-19 全部完成；S1 的 SEC-05 已完成，其余 S1/S2 项继续按清单推进，
+> 该清单不代表当前功能回退。
 
 ---
 
@@ -169,12 +170,13 @@ Docker 镜像继续保留。
 `docs/dev/archive/2026-12-19-security-audit-report.md`，不入库）；发现的
 可执行待办、验收项与实现记录统一维护在
 [`security-hardening.md`](security-hardening.md)。截至本日已完成 S0 阶段：
-SEC-01、SEC-02、SEC-03、SEC-04 全部完成，其余工作包状态仍为“待开始”。
+SEC-01、SEC-02、SEC-03、SEC-04 全部完成，S1 首批的 SEC-05 已完成；
+其余工作包状态仍为“待开始”。
 
 | 批次 | 阶段 | 主题 | 待办入口 | 状态 |
 |---|---|---|---|---|
 | 第一批：信任边界与发布链 | S0（对应 P0 投入） | SEC-01 SFTP 批处理命令注入与文件名校验；SEC-02 账本路径穿越与 `host_id` 校验；SEC-03 自动挂载 root helper 与安装脚本信任边界；SEC-04 CI/发布供应链固定 | [`security-hardening.md`](security-hardening.md) §3 SEC-01～SEC-04 | 已完成（SEC-01、SEC-02、SEC-03、SEC-04 均已完成；S0 阶段完成） |
-| 第二批：核心加固 | S1（对应 P1 投入） | SEC-05 账本完整性与 outbox 原子性；SEC-06 本地文件权限/配置/锁；SEC-07 SSH/WebDAV 校验与凭据；SEC-08 外部命令、挂载与脚本参数；SEC-09 Docker 工作流与镜像；SEC-10 输入资源上限；SEC-11 文件名与终端/日志转义；SEC-12 快速跳过与 `verify-card` 信任边界 | [`security-hardening.md`](security-hardening.md) §3 SEC-05～SEC-12 | 待开始 |
+| 第二批：核心加固 | S1（对应 P1 投入） | SEC-05 账本完整性与 outbox 原子性；SEC-06 本地文件权限/配置/锁；SEC-07 SSH/WebDAV 校验与凭据；SEC-08 外部命令、挂载与脚本参数；SEC-09 Docker 工作流与镜像；SEC-10 输入资源上限；SEC-11 文件名与终端/日志转义；SEC-12 快速跳过与 `verify-card` 信任边界 | [`security-hardening.md`](security-hardening.md) §3 SEC-05～SEC-12 | 进行中（SEC-05 已完成；SEC-06～SEC-12 待开始） |
 | 第三批：纵深防御与收尾 | S2（对应 P2 投入） | SEC-13 数值解析、watch 信号与 Windows 开发脚本健壮性；SEC-14 Compose、发布标签与文档/验收收尾 | [`security-hardening.md`](security-hardening.md) §3 SEC-13、SEC-14 | 待开始 |
 
 执行规则：

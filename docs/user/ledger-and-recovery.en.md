@@ -3,7 +3,7 @@
 > Document type: Usage guide
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-18
+> Last updated: 2026-12-19
 
 This page explains how NAS PhotoSync decides whether a photo "has already been
 processed", and how to delete, restore, reconcile, audit and schedule
@@ -53,6 +53,52 @@ to the ledger or logs. Ledger locations are paths relative to
 
 The ledger is append-only: restoring does not delete the old event but appends a
 `forgotten` event.
+
+### 3.1 Verification, corruption and outbox safety
+
+- Every ledger segment has a `.sha256` sidecar; strict pulls such as
+  `verify-card` **always** verify sidecars and ignore
+  `ledger.verify_segments: false`. Normal pulls explicitly report and skip
+  segments with missing, malformed or mismatched checksums instead of silently
+  continuing;
+- Before replaying the local ledger mirror, the recorded SQLite digest and the
+  local `.sha256` sidecar are verified; mismatched segments are not applied,
+  `ledger pull` tries to re-download them from the NAS, and `rebuild` skips and
+  reports them. Legacy mirror segments with neither digest nor sidecar are
+  replayed with a warning and then get their digest recorded;
+- Ledger events are strictly validated for field types, numeric ranges and
+  paths (rejecting `..`, absolute paths, backslashes, control characters,
+  ...). Corrupted or malicious events no longer crash the local cache: normal
+  mode skips them with per-line and summary warnings while strict mode fails;
+- Outbox segments are written to a same-directory temporary file, fsynced and
+  atomically replaced; `flush_outbox` strictly parses the whole segment before
+  pushing. Truncated or invalid segments stay in the outbox with an error and
+  are never applied, pushed, moved out or used to overwrite an existing NAS
+  segment with the same name;
+- Each host only writes its own `ledger/<host_id>/` directory. If multiple
+  hosts do not trust each other, configure separate NAS accounts/ACLs so each
+  host can only write its own `<host_id>/` directory;
+- Local mirror segments and sidecars preserve original newlines on read/write,
+  and Windows no longer converts LF to CRLF; `flush_outbox` rejects symlinked
+  or escaping outbox segments before reading/applying them, and `append`
+  revalidates the serialized JSONL before pushing;
+- Per-hash state revision `rev` is capped at 1,000,000: once the limit is
+  reached, `restore` / `ignore` or sync report an explicit error and either
+  skip safely or return 1 instead of writing an invalid event;
+- **Legacy ledger compatibility boundary**: events written before SEC-01 whose
+  `name`/`src` contain a colon, backslash, control character, `..` or an
+  absolute path are rejected by the new schema: normal replay warns and skips
+  them, while strict pulls and `verify-card` report incomplete. Review them
+  manually if needed and use `audit --hash --adopt` to re-register existing
+  photos.
+
+**Trust boundary**: these checks detect transport/storage corruption,
+truncation, partial writes, accidental single-file changes and path forgery,
+but the co-located `.sha256` sidecar and segment can be replaced together by
+anyone with ledger write access. A compromised NAS or ledger writer can forge
+valid events, sidecars and photo files; therefore neither the ledger nor
+`verify-card` provides a trusted backup proof against a compromised NAS. Keep
+an independent trusted copy or NAS-side snapshots for important photos.
 
 ---
 
@@ -175,9 +221,13 @@ same size. `--quick` and `--offline` provide limited results and never return
 `safe`.
 
 It never writes the card, appends to the ledger, updates `present`, uploads or
-formats; `present` is still maintained by `reconcile`. See
-[`commands.md`](commands.md) section 17 for the full verdict, options, JSON
-fields and exit codes.
+formats; `present` is still maintained by `reconcile`. By default it only
+confirms that the ledger has the content and that matching-size locations exist
+on the NAS; it does not recompute NAS-side file content hashes, and online
+results carry the `remote_content_not_hashed` warning. A compromised NAS can
+forge both the ledger and files, so `safe` is not an independent trusted backup
+proof. See [`commands.md`](commands.md) section 17 for the full verdict,
+options, JSON fields and exit codes.
 
 ### Export the local ledger
 

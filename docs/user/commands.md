@@ -519,7 +519,7 @@ nasphotosync verify-card --strict-ignored
 - 同步范围内的照片/视频数量；
 - 已备份、未上传、已忘记、已忽略、NAS 上缺失、远端大小不一致、超出范围、
   无法读取等计数；
-- 侧车文件、视频配置和未推送 outbox 的警告；
+- 侧车文件、视频配置、未推送 outbox 以及未重新计算 NAS 内容哈希的警告；
 - 最终结论：`SAFE TO FORMAT`、`LIKELY SAFE`、`NOT SAFE`、`INCOMPLETE` 或
   `ERROR`。
 
@@ -541,8 +541,13 @@ nasphotosync verify-card --strict-ignored
 - 侧车文件只统计和警告，不阻止 `safe`；
 - `ignored` 文件默认视为用户已决定不备份，不阻止 `safe`；需要严格时加
   `--strict-ignored`；
-- 默认只校验 NAS 文件存在和大小，不重新计算 NAS 端哈希；需要时运行
-  `nasphotosync audit --hash`。
+- 默认只校验 NAS 文件存在和大小，不重新计算 NAS 端哈希；在线结果会带
+  `remote_content_not_hashed` 警告并提示该限制；需要内容一致性检查时可运行
+  `nasphotosync audit --hash`（需可信 NAS 前提）；
+- `safe` 只表示“与当前 NAS 账本及目录状态一致”，**被攻陷的 NAS 可以同时伪造
+  账本、`.sha256` 边车和同大小文件**，因此不提供独立于 NAS 的可信备份证明；
+- 在线核验使用严格拉取：即使配置 `ledger.verify_segments: false` 也强制校验
+  账本段边车；缺失或校验失败时返回 `incomplete`。
 
 ### 17.1 机器可读输出（`verify-card --json`）
 

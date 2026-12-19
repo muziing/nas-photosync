@@ -144,6 +144,16 @@ def test_human_output_not_safe_with_issues_and_warnings(capsys) -> None:
     assert "请不要格式化" in output
 
 
+def test_human_output_reports_unhashed_remote_content(capsys) -> None:
+    """在线结果提示未重新计算 NAS 端内容哈希与 NAS 被攻陷边界"""
+    result = make_result(VerifyVerdict.SAFE, state=FileState.BACKED_UP)
+    result.warnings = ("remote_content_not_hashed",)
+    _print_human(result)
+    output = capsys.readouterr().out
+    assert "未重新计算 NAS 端文件内容哈希" in output
+    assert "被攻陷的 NAS" in output
+
+
 def test_human_output_truncates_and_verbose(capsys) -> None:
     """默认截断 20 条，verbose 输出全部"""
     result = make_result(VerifyVerdict.NOT_SAFE, state=FileState.NOT_UPLOADED, count=21)

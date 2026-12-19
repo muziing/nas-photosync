@@ -314,6 +314,7 @@ class CardVerifier:
             self._set_remote_files(remote_files)
             self._remote_checked = True
             self._remote_counts.checked = True
+            warnings.append("remote_content_not_hashed")
 
         self._locations = self._build_locations()
 

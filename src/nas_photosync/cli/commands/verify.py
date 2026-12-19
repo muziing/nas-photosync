@@ -328,6 +328,14 @@ def _print_human(result: CardVerifyResult, *, verbose: bool = False) -> None:
         print(tr("Quick mode cannot trust the card manifest; run without --quick."))
     if "remote_size_not_checked" in result.warnings:
         print(tr("The NAS-side file size was not checked."))
+    if "remote_content_not_hashed" in result.warnings:
+        print(
+            tr(
+                "Remote file contents were not re-hashed; only presence and "
+                "size were checked. A compromised NAS can forge both the "
+                "ledger and its files."
+            )
+        )
 
     print(
         tr(

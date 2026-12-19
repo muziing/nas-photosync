@@ -2,7 +2,7 @@
 
 > 文档类型：功能设计
 > 状态：已实现并实机验收（2026-12-15）
-> 最后更新：2026-12-18
+> 最后更新：2026-12-19
 > 读者：维护者、贡献者、准备格式化相机卡的用户
 >
 > 相关文档：
@@ -169,6 +169,26 @@
 路径和数量，用户可以自行复制或移入同步范围后再核验。即使某个超范围文件的
 内容恰好与账本中的哈希相同，本工具也不为它背书：它没有经过同步路径，位置、
 命名和元数据语义都不在保证范围内。
+
+### 3.4 信任边界与被攻陷 NAS
+
+`verify-card` 的 `safe` 是与**受信任的 NAS 账本和 NAS 目录状态**一致性的
+检查，不是独立于 NAS 的密码学备份证明：
+
+- 在线模式只拉取并校验账本段（`.sha256` 边车）以及确认 NAS 上位置存在、
+  大小匹配；它**不会**重新计算 NAS 端文件内容哈希；
+- 被攻陷的 NAS（或拥有账本/照片目录写权限的攻击者）可以同时伪造符合
+  schema 的账本事件、`.sha256` 边车和同大小照片文件，从而仍让
+  `verify-card` 给出 `safe`；因此**被攻陷的 NAS 不提供可信备份证明**；
+- 本地账本镜像与 SQLite 缓存同样不是对抗本机恶意写入者的证明，只用于
+  发现损坏/截断和加速；
+- 在线结果会带稳定警告 `remote_content_not_hashed`，人类可读输出也明确
+  提示“未重新计算 NAS 端内容哈希、被攻陷 NAS 可同时伪造账本与文件”；
+- 如果 NAS 可信但希望额外确认内容一致性，可使用现有 `audit --hash`
+  （local/SFTP 在目标端计算，WebDAV 流式下载）；它同样不能防御被攻陷的
+  NAS，只能是额外的一致性检查。当前未给 `verify-card` 增加远端内容全量
+  哈希开关：代价与 `audit --hash` 相同（WebDAV 需下载全部照片），且不能
+  提升“被攻陷 NAS”场景的可信度，后续如有可信硬件/远端哈希需求再评估。
 
 ---
 
@@ -449,8 +469,8 @@ nasphotosync verify-card --json
     不继续给出 `safe`；
   - 严格模式还应确认本地镜像中的段与已记录的 `.sha256` 一致；不一致时
     重新下载，仍失败则 `incomplete`；
-  - `ledger.verify_segments: false` 时允许退化为 JSONL 解析校验；为 `true`
-    但边车缺失时按 `incomplete` 处理，不静默跳过；
+  - 严格模式始终强制校验边车：`ledger.verify_segments: false` 会被忽略并
+    记录告警，边车缺失或损坏时按 `incomplete` 处理，不静默跳过；
   - 使用已实现的 `LedgerClient.pull(strict=True, read_only=True)` 完成严格只读
     拉取与完整性检查。
 - 拉取失败、主机密钥缺失、NAS 不可达：
@@ -742,6 +762,7 @@ JSON 使用 `ensure_ascii=True` 序列化，保证 Windows 旧控制台或非 UT
 | `quick_mode_not_authoritative` | 使用了 `--quick`，不是最终确认 |
 | `offline_presence_not_checked` | 使用了 `--offline`，未实际检查 NAS |
 | `remote_size_not_checked` | 离线模式或账本缺少 size，未校验远端大小 |
+| `remote_content_not_hashed` | 在线模式只确认 NAS 位置存在与大小，未重新计算远端内容哈希；被攻陷 NAS 不可信 |
 | `empty_media_present` | 存在 0 字节媒体文件 |
 | `manifest_missing` | quick 模式没有清单 |
 | `manifest_unreliable` | 卡片标识不可靠或清单记录异常 |
@@ -820,6 +841,7 @@ JSON 使用 `ensure_ascii=True` 序列化，保证 Windows 旧控制台或非 UT
 | NAS 不可达 | `incomplete` / `nas_unreachable` | 检查网络/主机密钥，或用 `--offline` |
 | 账本段拉取不完整 | `incomplete` / `ledger_incomplete` | 不猜测；修复后重试 |
 | NAS 账本根丢失但本地镜像有段 | `incomplete` / `ledger_missing_on_nas` | 账本是真相；先恢复/重建账本 |
+| 被攻陷的 NAS 伪造账本、边车与同大小文件 | 可能误报 `safe` | 不提供可信备份证明；需独立的可信副本或可信存储 |
 | outbox 有未推送事件 | `incomplete` / `outbox_pending` | 先运行 `status` 推送 outbox |
 | 侧车文件存在 | 警告 `sidecars_present` | 不阻止 `safe`，但明确不覆盖 |
 | 未知扩展名存在 | 警告 `unsupported_present` | 不参与结论 |
@@ -875,11 +897,14 @@ JSON 使用 `ensure_ascii=True` 序列化，保证 Windows 旧控制台或非 UT
 - full 模式哈希的是“读取当时”的内容；读取期间文件若被修改，会被
   `changed_during_scan` 捕获，但极端情况下仍可能读到混合内容；
 - 默认只校验 NAS 文件存在与大小，不校验远端内容哈希；需要时运行
-  `audit --hash`；
+  `audit --hash`（但它也不防御被攻陷的 NAS）；在线结果带
+  `remote_content_not_hashed` 警告；
 - quick 模式信任清单中曾完整哈希且元数据未变的条目，若有人为保留
   size/mtime 修改内容，无法发现；
 - 侧车文件不在保证范围内；
-- 账本本身若被误删/损坏，核验结论也随之失真；账本是真相来源。
+- 账本本身若被误删/损坏，核验结论也随之失真；账本是真相来源；
+- 被攻陷的 NAS 或拥有账本写权限者可以伪造账本、边车与照片，`verify-card`
+  不能提供独立于 NAS 的可信备份证明；`safe` 只在可信 NAS 前提下有意义。
 
 ---
 
@@ -1205,7 +1230,8 @@ uv run pytest tests/test_docs_links.py -q --no-cov
 | 侧车是否阻止 `safe` | 否，仅警告 | 本工具明确不复制侧车；阻止会让大量卡永远无法安全 |
 | `out_of_scope` 是否阻止 `safe` | 是 | 本工具没有备份这些媒体，不能替用户担保 |
 | 是否校验 NAS 远端大小 | 是 | 成本低，能发现截断/替换 |
-| 是否默认校验 NAS 远端哈希 | 否 | 成本高；由 `audit --hash` 负责 |
+| 是否默认校验 NAS 远端哈希 | 否 | 成本高（WebDAV 需下载全部内容），且不能防御被攻陷 NAS；由 `audit --hash` 负责 |
+| 是否新增 verify-card 远端全量哈希模式 | 本次不新增 | 与 `audit --hash` 成本/信任边界相同；在线结果以 `remote_content_not_hashed` 和文档明确边界 |
 | 是否扫描整张卡找范围外媒体 | 是 | Sony/AVCHD 等目录必须被发现，否则会误报安全 |
 | 是否更新清单 `verified_ts` | 否 | 保持只读；full 模式下次仍会重新哈希 |
 | 是否更新 `present` | 否 | 保持只读；在线检查在内存中完成 |
@@ -1260,4 +1286,14 @@ uv run pytest tests/test_docs_links.py -q --no-cov
 `verify-card` 是“格式化前的只读安检”：默认现场完整哈希卡上每个受支持
 媒体文件，逐文件对照 NAS 账本与远端位置；只有全部证明存在且一致时才返回
 `safe`。它不修复、不上传、不写卡、不写账本，`quick` / `offline` 只提供
-明确标注的有限结论。
+明确标注的有限结论。在线结论以受信任的 NAS 账本和目录状态为前提，被攻陷的
+NAS 不提供可信备份证明。
+
+## 18. SEC-05 加固记录（2026-12-19）
+
+- 严格只读拉取始终忽略 `ledger.verify_segments: false` 并强制校验段
+  `.sha256` 边车；缺失/损坏边车返回 `incomplete` / `ledger_incomplete`；
+- 在线核验结果新增稳定警告 `remote_content_not_hashed`，人类可读输出明确
+  提示未重新计算 NAS 端内容哈希以及被攻陷 NAS 可伪造账本与文件；
+- 文档明确 `verify-card` 不是被攻陷 NAS 场景下的可信备份证明；未新增远端
+  内容哈希模式，保留现有 `audit --hash` 作为可信 NAS 前提下的内容一致性检查。

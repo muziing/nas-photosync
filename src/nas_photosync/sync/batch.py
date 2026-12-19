@@ -13,7 +13,12 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from nas_photosync.core.events import EVENT_UPLOADED, LedgerEvent, utc_now_iso
+from nas_photosync.core.events import (
+    EVENT_UPLOADED,
+    LedgerEvent,
+    RevisionLimitError,
+    utc_now_iso,
+)
 from nas_photosync.core.photo import PhotoFile
 from nas_photosync.ledger.client import LedgerClient, LedgerPushError
 from nas_photosync.media.renamer import PhotoRenamer
@@ -155,11 +160,16 @@ def _events_from_results(
             # 配置时区，和月度目录、taken_at 保持一致。
             exif_time = result.photo_time.replace(tzinfo=None).isoformat()
 
+        try:
+            rev = store.next_rev(photo.content_hash)
+        except RevisionLimitError as exc:
+            logger.error("Cannot write ledger entry; revision limit reached: %s", exc)
+            continue
         events.append(
             LedgerEvent(
                 event=EVENT_UPLOADED,
                 hash=photo.content_hash,
-                rev=store.next_rev(photo.content_hash),
+                rev=rev,
                 host=host_id,
                 ts=utc_now_iso(),
                 name=result.remote_name,

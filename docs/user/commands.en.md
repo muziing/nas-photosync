@@ -545,7 +545,8 @@ The human-readable report shows:
 - the number of photos/videos in the sync scope;
 - counts for backed up, not uploaded, forgotten, ignored, missing on NAS,
   remote size mismatch, out of scope, unreadable, and other states;
-- warnings for sidecars, disabled videos, and pending outbox segments;
+- warnings for sidecars, disabled videos, pending outbox segments, and that NAS
+  content hashes were not recomputed;
 - a final verdict: `SAFE TO FORMAT`, `LIKELY SAFE`, `NOT SAFE`, `INCOMPLETE`,
   or `ERROR`.
 
@@ -570,7 +571,15 @@ Scope:
 - ignored files are treated as an explicit decision not to back them up and do
   not block `safe` by default; use `--strict-ignored` for a stricter result;
 - by default the NAS file presence and size are checked, but NAS-side hashes
-  are not recomputed; use `nasphotosync audit --hash` for that.
+  are not recomputed; online results carry the `remote_content_not_hashed`
+  warning and state this limitation; use `nasphotosync audit --hash` for a
+  content check (under the assumption that the NAS is trusted);
+- `safe` only means "consistent with the current NAS ledger and directory
+  state"; **a compromised NAS can forge the ledger, `.sha256` sidecars and
+  same-size files**, so this is not an independent trusted backup proof;
+- online verification uses a strict pull: even if `ledger.verify_segments` is
+  `false`, ledger segment sidecars are verified; missing or failing checksums
+  return `incomplete`.
 
 ### 17.1 Machine-readable output (`verify-card --json`)
 

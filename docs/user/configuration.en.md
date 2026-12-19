@@ -3,7 +3,7 @@
 > Document type: configuration reference
 > Status: current (v2)
 > Platforms: Linux / Windows
-> Last updated: 2026-12-18
+> Last updated: 2026-12-19
 
 This page is the authoritative reference for the **v2** configuration. v2 is
 grouped by `source`, `destination`, `transfer`, `state`, `cache`, `feedback`,
@@ -402,7 +402,7 @@ Verification modes:
 | Key | Default | Description |
 |---|---|---|
 | `ledger.host_id` | `""` | Host identifier; generated when empty; when set it must match `[A-Za-z0-9._-]{1,64}` and not be `.`/`..` |
-| `ledger.verify_segments` | `true` | Verify `.sha256` when pulling |
+| `ledger.verify_segments` | `true` | Verify `.sha256` on normal pulls; strict pulls (e.g. `verify-card`) always verify and ignore `false` |
 | `ledger.segment_max_events` | `500` | Maximum events per segment |
 
 A non-empty `ledger.host_id` is used as a path component for the outbox,
@@ -417,7 +417,13 @@ migrated or deleted automatically; review or clean them manually based on the
 warning.
 
 The NAS ledger root is `destination.ledger_root` for remote backends, or
-`destination.local.ledger_dir` for `backend: local`.
+`destination.local.ledger_dir` for `backend: local`. Setting
+`ledger.verify_segments: false` only affects normal pulls and logs a warning;
+strict pulls (such as `verify-card`) always verify segment checksums and treat
+missing or mismatched sidecars as incomplete/failed. Ledger event fields and
+paths are strictly validated, and outbox segments are written atomically and
+parsed strictly before pushing; truncated or invalid outbox segments are kept
+and reported as errors.
 
 ### 7.2 `state`
 
