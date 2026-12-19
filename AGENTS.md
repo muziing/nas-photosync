@@ -3,7 +3,7 @@
 > 本文件面向在本仓库工作的 AI agent 和贡献者，说明项目背景、代码地图、
 > 必须遵守的规则和常见坑。
 >
-> 最后更新：2026-12-18
+> 最后更新：2026-12-19
 >
 > 如果本文件与全局 `~/.config/opencode/AGENTS.md` 冲突，以本文件为准。
 > 特别注意：**本项目使用 Ruff，不使用 black / flake8 / isort 独立命令。**
@@ -41,6 +41,7 @@ NAS PhotoSync 把相机 SD 卡中的照片和视频同步到 NAS：
 |---|---|
 | 用户安装、配置、命令、排障 | `docs/user/`，入口 `docs/user/README.md` |
 | 开发环境、常用命令、代码结构、扩展步骤 | `docs/dev/development.md` |
+| 安全加固待办、阶段与验收项 | `docs/dev/security-hardening.md`、`docs/dev/roadmap.md` §4.4 |
 | 包结构、依赖方向、运行时装配 | `docs/dev/architecture.md` |
 | 账本数据模型、删除/恢复、对账/审计 | `docs/dev/design/ledger-design.md` |
 | 快速跳过 L0/L1/L2、漏传边界 | `docs/dev/design/fast-skip-design.md` |

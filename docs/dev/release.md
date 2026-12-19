@@ -3,10 +3,11 @@
 > 文档类型：发布操作手册
 > 状态：当前
 > 适用平台：Linux / Windows（发布机）
-> 最后更新：2026-12-18
+> 最后更新：2026-12-19
 > 读者：维护者、发布负责人
 >
 > 相关文档：
+> [`security-hardening.md`](security-hardening.md)（安全加固待办与发布安全门禁）、
 > [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md)、
 > [`development.md`](development.md)、
 > [`../user/install-linux-desktop.md`](../user/install-linux-desktop.md)、
@@ -109,6 +110,11 @@ gh --version          # 可选，用于查看 workflow 运行
 ---
 
 ## 3. 发布前门禁
+
+发布前先检查安全加固状态：对照 [`security-hardening.md`](security-hardening.md)
+确认 S0 项已完成；如确有原因暂缓，必须在发布记录中写明暂缓项、原因与风险，
+并同步更新 [`roadmap.md`](roadmap.md) §4.4 和本文件日志。不得在 S0 项未确认的
+情况下直接发布。
 
 在干净工作区执行：
 

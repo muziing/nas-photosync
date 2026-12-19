@@ -3,7 +3,7 @@
 > 文档类型：开发文档入口
 > 状态：当前
 > 读者：维护者、贡献者、需要修改或调试 NAS PhotoSync 的开发者
-> 最后更新：2026-12-18
+> 最后更新：2026-12-19
 
 > **读者提示**：本目录面向需要研究内部原理、修改代码或参与维护的开发者。
 > 只想安装和使用 NAS PhotoSync，请先阅读 [用户指南](../user/README.md)。
@@ -20,6 +20,7 @@
   → development.md          能跑起来、找到代码
   → architecture.md         理解分层、依赖方向和运行时装配
   → roadmap.md              知道当前优先级、计划和暂缓项
+  → security-hardening.md   了解安全加固待办、阶段与验收要求
   → design/*.md             按任务阅读对应设计
 ```
 
@@ -32,6 +33,7 @@
 | [`development.md`](development.md) | 开发环境、常用命令、代码结构、扩展方式、测试、构建、开发约定 |
 | [`architecture.md`](architecture.md) | 包结构、依赖方向、运行时装配、测试结构 |
 | [`roadmap.md`](roadmap.md) | 当前进度、已完成、待完成、候选/待评估、暂缓与非目标 |
+| [`security-hardening.md`](security-hardening.md) | 安全加固待办、S0/S1/S2 阶段划分、验收项与实现记录 |
 | [`release.md`](release.md) | 发布前门禁、版本 bump、TestPyPI/PyPI 操作、回滚 |
 | [`design/project-positioning.md`](design/project-positioning.md) | 定位、目标用户、核心不变量、范围与非目标 |
 | [`design/platform-support.md`](design/platform-support.md) | 平台矩阵、源卡/NAS 挂载、macOS 策略 |
@@ -82,6 +84,7 @@
 | 开发环境、测试、构建、约定 | [`development.md`](development.md) |
 | 包结构与依赖方向 | [`architecture.md`](architecture.md) |
 | 当前进度、待完成事项、候选与暂缓/非目标 | [`roadmap.md`](roadmap.md) |
+| 安全加固待办、阶段、验收项与完成状态 | [`security-hardening.md`](security-hardening.md) |
 | `preview` 本地预览、离线 dry-run 语义与文档同步要求 | [`design/preview-design.md`](design/preview-design.md) |
 | 项目定位、目标用户、非目标 | [`design/project-positioning.md`](design/project-positioning.md) |
 | 平台支持矩阵、挂载策略、macOS 策略 | [`design/platform-support.md`](design/platform-support.md) |
@@ -118,6 +121,7 @@
 | 改变相册集成策略 | [`design/library-integration.md`](design/library-integration.md) |
 | 改变外部命令钩子 | [`design/command-hooks-design.md`](design/command-hooks-design.md)、`../user/configuration.md` |
 | 改变发布节奏或优先级 | [`roadmap.md`](roadmap.md) |
+| 完成安全加固项或改变安全边界 | [`security-hardening.md`](security-hardening.md) 对应项与状态、相关设计/用户文档、[`roadmap.md`](roadmap.md) §4.4 |
 | 改变平台安装步骤或前置条件 | 对应的 `../user/install-*.md` |
 | 改变用户可见的同步行为 | `../user/daily-use.md`、相关设计文档 |
 | 改变账本/恢复语义 | `../user/ledger-and-recovery.md`、`design/ledger-design.md` |

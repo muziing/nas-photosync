@@ -1,0 +1,490 @@
+# 安全加固待办事项
+
+> 文档类型：开发计划 / 安全加固待办
+> 状态：待执行（根据 2026-12-19 本地安全审计整理；尚未开始系统性修复）
+> 最后更新：2026-12-19
+> 读者：维护者、贡献者、负责分批实施安全修复的开发者
+>
+> 相关文档：
+> [`roadmap.md`](roadmap.md)（路线图与阶段状态）、
+> [`development.md`](development.md)（开发流程与验证命令）、
+> [`design/ledger-design.md`](design/ledger-design.md)、
+> [`design/backend-architecture.md`](design/backend-architecture.md)、
+> [`design/upload-safety-design.md`](design/upload-safety-design.md)、
+> [`design/card-detection-design.md`](design/card-detection-design.md)、
+> [`design/verify-card-design.md`](design/verify-card-design.md)、
+> [`design/fast-skip-design.md`](design/fast-skip-design.md)、
+> [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md)
+
+---
+
+## 1. 定位与使用方式
+
+本文件是 **安全加固主题的受跟踪待办清单**，用于把 2026-12-19 本地静态安全审计的
+发现拆成可逐批实施、可独立验证、可逐步勾选的工作包。审计原始报告保存在本地归档
+`docs/dev/archive/2026-12-19-security-audit-report.md`（本地过程文档，不纳入版本控制
+与 sdist）；本文件只保留可执行的待办、验收要求和状态。
+
+使用约定：
+
+- **每次只做一个工作包或一个明确子项**，代码、测试、文档和设计文档放在同一
+  PR/提交中；
+- 完成一项后勾选对应复选框，并在该项下补一行实现记录（日期、提交、验证命令/
+  结果）；同时更新 `roadmap.md` §4.4 的阶段状态；
+- 本文件不是“当前已实现行为”的说明；具体实现完成后，行为细节应写回对应
+  `design/*-design.md` 与必要的用户文档（中英）；
+- 如果修复改变了用户可见行为（例如拒绝危险文件名、关闭校验的配置被禁止、
+  挂载权限变化），必须同步 `docs/user/` 中文与 `.en.md` 镜像；
+- 每次完成工作包后至少运行：
+  `uv run pytest`、`uv run ruff check .`、`uv run ruff format --check .`、
+  `uv run mypy src`、`uv run python devtools/check-docstrings.py`、
+  `uv run pytest tests/test_docs_links.py -q --no-cov`、`uv run mkdocs build --strict`。
+
+### 1.1 阶段与状态
+
+为避免与路线图的“功能投入优先级”混淆，安全加固使用 **S0 / S1 / S2** 阶段：
+
+| 阶段 | 含义 | 建议节奏 |
+|---|---|---|
+| **S0** | 立即处理：直接影响本机执行、本地文件越界、root 信任边界或发布供应链 | 下一版本前完成，不与新功能并行拖延 |
+| **S1** | 下一阶段核心加固：中危问题与高频攻击面 | S0 后分批完成 |
+| **S2** | 后续纵深防御与健壮性加固 | 按发布节奏穿插 |
+
+单项状态：`待开始` / `进行中` / `已完成` / `已讨论暂缓`。
+
+### 1.2 威胁模型与决策原则
+
+- 不可信输入：SD 卡/本地目录中的文件名、EXIF/容器内容、NAS 上已有文件名、
+  远端 SFTP/WebDAV 服务端响应；
+- 远端信任边界：被攻陷的 NAS/SFTP/WebDAV 服务端不等于可信备份证明；
+- 本机多用户/共享目录：缓存照片、SQLite、日志、outbox、配置默认权限不能
+  假设单用户安全；
+- 配置默认视为本地用户控制，但错误配置（如 YAML `null`、以 `-` 开头的路径）
+  应安全失败或显式告警，而不是静默降级；
+- 修复优先选择**拒绝/安全失败（fail-closed）**，而不是静默忽略或自动降级。
+
+---
+
+## 2. 总览表
+
+| ID | 阶段 | 严重度 | 主题 | 主要位置 | 状态 |
+|---|---|---|---|---|---|
+| SEC-01 | S0 | 高 | SFTP 批处理命令注入与文件名输入校验 | `target/sftp.py`、`media/renamer.py`、`media/scanner.py`、`sync/cache.py` | 待开始 |
+| SEC-02 | S0 | 高 | 账本拉取路径穿越、远端列表解析与 `host_id` 校验 | `ledger/client.py`、`target/sftp.py`、`storage/journal.py` | 待开始 |
+| SEC-03 | S0 | 高 | 自动挂载 root helper 与安装脚本信任边界 | `systemd/` 模板、`app/system.py`、`platforms/mounting.py`、`scripts/` | 待开始 |
+| SEC-04 | S0 | 高 | CI/发布供应链固定与最小权限 | `.github/workflows/`、`pyproject.toml`、`.pre-commit-config.yaml` | 待开始 |
+| SEC-05 | S1 | 高/中 | 账本完整性、事件 schema 与 outbox 原子性 | `ledger/client.py`、`storage/ledger_store.py`、`core/events.py`、`sync/card_verify.py` | 待开始 |
+| SEC-06 | S1 | 中 | 本地敏感文件权限、配置原子写、锁与临时文件 | `sync/cache.py`、`storage/`、`app/logging.py`、`app/config.py`、`platforms/locking.py`、`cli/commands/ledger.py` | 待开始 |
+| SEC-07 | S1 | 中 | SSH/WebDAV 校验、凭据处理与探测工具 | `app/runtime.py`、`target/sftp.py`、`target/webdav.py`、`app/doctor.py`、`devtools/webdav_probe.py` | 待开始 |
+| SEC-08 | S1 | 中 | 外部命令、挂载与脚本参数加固 | `target/local.py`、`sync/import_nas.py`、`source/detector.py`、`platforms/`、`scripts/`、`app/system.py` | 待开始 |
+| SEC-09 | S1 | 中 | Docker 工作流权限、构建上下文与镜像固定 | `.github/workflows/docker.yml`、`.dockerignore`、`Dockerfile`、`devtools/check-docker-image.py` | 待开始 |
+| SEC-10 | S1 | 中 | 媒体/网络不可信输入资源上限 | `media/exif.py`、`media/heif.py`、`target/webdav.py`、`storage/journal.py` | 待开始 |
+| SEC-11 | S1 | 中 | 文件名跨平台清洗与终端/日志控制字符转义 | `media/renamer.py`、`media/scanner.py`、`cli/output.py`、`cli/commands/`、`app/logging.py` | 待开始 |
+| SEC-12 | S1 | 中 | 快速跳过与 `verify-card` 信任边界 | `sync/fastskip.py`、`sync/card_verify.py`、`storage/manifest.py`、`docs/user/` | 待开始 |
+| SEC-13 | S2 | 低/中 | 数值解析、watch 信号与 Windows 开发脚本健壮性 | `app/config_parsers.py`、`cli/parser.py`、`app/watch_loop.py`、`devtools/windows/` | 待开始 |
+| SEC-14 | S2 | 低 | Docker Compose、发布标签与文档/验收收尾 | `docker/compose.example.yaml`、`.github/workflows/`、`docs/` | 待开始 |
+
+---
+
+## 3. 详细待办
+
+### SEC-01 [S0 / 高] SFTP 批处理命令注入与文件名输入校验
+
+**来源**：审计 H-1、M-5（输入部分）
+**问题摘要**：`put`/`get` 批处理行用双引号直接拼接，原始文件名可含换行、双引号
+或控制字符，导致额外 SFTP 命令（上传/下载/删除/改名等）。
+
+**修复提案**
+- [ ] 先在测试中固定行为：对来自卡片/本地/远端的文件名做统一规范化与安全校验，
+  明确拒绝或替换的字符集合（至少拒绝 `\r`、`\n`、NUL、控制字符；对 `"`、`\`、
+  `/`、路径分隔符做拒绝或安全替换）；
+- [ ] 处理 Windows 兼容问题（`: `、尾随空格/点、保留设备名、超长文件名），避免
+  生成无法在目标文件系统落盘或语义异常的路径；
+- [ ] 重写 `target/sftp.py` 的 `upload_many`、`upload_one_sftp`、`download_file`
+  参数构造：不直接拼接未转义的批处理行；对路径做严格验证/安全引用，拒绝换行与
+  引号；必要时调整 `run_sftp_batch` 接口；
+- [ ] 在 `media/scanner.py`、`media/renamer.py`、`sync/cache.py` 的入口做防御性
+  校验，确保暂存路径与远端相对路径不携带控制字符；
+- [ ] 评估 POSIX `scp` 路径（`target/sftp.py:1077-1080`）在旧版 OpenSSH 下的
+  远端 shell 解释风险，必要时限制字符集或显式使用 SFTP 传输。
+
+**验收**
+- [ ] 新增恶意文件名测试：`\n`、`\r`、`"`、`'`、`\`、`..`、NUL、ANSI ESC、
+  Windows 保留名、超长名；
+- [ ] 测试确认批处理文件中只会出现预期的单条命令，本地/远端不会产生越界读写；
+- [ ] 若用户可见行为变化（拒绝/重命名文件），同步 `docs/user/` 中英与相关设计
+  文档。
+
+---
+
+### SEC-02 [S0 / 高] 账本拉取路径穿越、远端列表解析与 `host_id` 校验
+
+**来源**：审计 H-2、M-10（host_id）
+**问题摘要**：`LedgerClient.local_path/remote_path` 直接拼接远端 `RemoteFile.path`；
+SFTP `list_files` 以换行/制表符解析 `find` 输出；`host_id` 可含路径穿越字符。
+
+**修复提案**
+- [ ] 在 `ledger/client.py` 增加集中路径校验函数：仅接受规范化 POSIX 相对路径，
+  拒绝绝对路径、空段、`.`、`..`、NUL、反斜杠；校验结果必须形如
+  `<host_id>/<segment>.jsonl`，并在拼接本地路径后做 `resolve().is_relative_to`
+  包含性检查；
+- [ ] `pull()` 与 `_pull_strict()`（含 `read_only` 分支）所有远端列表项都通过上述
+  校验；普通 `pull` 至少强制 `.jsonl` 后缀；
+- [ ] `target/sftp.py:list_files` 改用 NUL 分隔输出（如 `find ... -printf
+  '%P\0%s\0%T@\0'`）并严格解析，拒绝越界/异常路径条目；
+- [ ] 校验 `host_id`（配置与本地 `host_id` 文件）符合 `[A-Za-z0-9._-]{1,64}` 且
+  非 `.`/`..`；不合法时配置报错/重新生成并记录告警；
+- [ ] 检查 `storage/journal.py` 的 `host_dir`、`ledger/client.py` 的 outbox 与
+  远端 `relative` 拼接、`target/uploader.py` 的 `.temp` 前缀均使用校验后的
+  `host_id`。
+
+**验收**
+- [ ] 单元测试覆盖伪造 SFTP `find` 输出（绝对路径、`../`、含换行/制表符文件名）、
+  WebDAV/Local 越界路径、非法 `host_id` 配置；
+- [ ] 测试确认越界请求被拒绝且本地镜像/outbox 之外文件不会被写入/移动；
+- [ ] 更新 `design/ledger-design.md` 中路径与信任边界说明。
+
+---
+
+### SEC-03 [S0 / 高] 自动挂载 root helper 与安装脚本信任边界
+
+**来源**：审计 H-3、低危项 2/7
+**问题摘要**：`--automount` drop-in 的 `+` 命令以 root 执行用户可写 venv/项目中的
+Python；单元 `PATH` 把 `@CLI_BIN_DIR@` 放在首位；root 安装脚本 `source` 用户可写
+仓库文件并依赖 PATH。
+
+**修复提案**（先做设计决策：安装路径/helper 形态）
+- [ ] 评估并选定方案：root helper 改为 root 所有的独立可执行文件（如
+  `/usr/libexec/nas-photosync/`）或 systemd mount unit/受限 helper；**禁止 root
+  执行用户可写 venv/项目目录**；
+- [ ] 修改 `systemd/nas-photosync-trigger@.service` 与
+  `50-automount.conf` 模板：root 前缀使用干净 PATH（不含用户可写目录），
+  `ExecStartPre`/`ExecStopPost` 调用受保护的 helper；
+- [ ] `platforms/mounting.py` 使用绝对路径调用 `mount`/`umount`/`findmnt`/`lsblk`/
+  `udevadm`，避免 PATH 查找；`app/system.py` 渲染时转义/拒绝换行与 `%`，临时文件
+  使用 `mkstemp`/`O_EXCL`；
+- [ ] `scripts/install-udev.sh`、`install-timers.sh`、`_install-common.sh`、
+  `diagnose-udev.sh` 校验模板与 `source` 文件的所有者/权限，特权命令使用绝对路径；
+- [ ] 更新安装/卸载逻辑与测试（含无头 Ubuntu 实机验收计划；不执行真实系统修改的
+  单元测试覆盖渲染与命令构造）。
+
+**验收**
+- [ ] 静态/单元测试断言 root 前缀中不存在用户可写路径、PATH 不包含
+  `@CLI_BIN_DIR@`；
+- [ ] 渲染模板拒绝含换行/NUL/`%` 的路径或正确转义；
+- [ ] 文档明确 `--automount` 的安全前提、安装目录权限与卸载行为；如需实机验收，
+  更新 `design/card-detection-design.md` 验收章节与测试计划。
+
+---
+
+### SEC-04 [S0 / 高] CI/发布供应链固定与最小权限
+
+**来源**：审计 H-4、低危项 11/12
+**问题摘要**：所有 GitHub Actions 使用可变 tag/分支；发布构建 job 用 `uvx` 临时
+执行 `twine`；`uv_build` 为版本范围；release 工作流权限/标签保护不足。
+
+**修复提案**
+- [ ] 将 `.github/workflows/ci.yml`、`docker.yml`、`release.yml` 中所有 `uses:`
+  固定到完整 40 位 commit SHA，并在注释中保留版本号；启用 Dependabot/Renovate
+  定期更新（更新需人工审核 diff）；
+- [ ] 把 `twine` 加入 `pyproject.toml` 的锁定 `dev` 依赖组，发布与 CI 改用
+  `uv run --locked twine check`；移除 `uvx twine`；
+- [ ] 固定 `[build-system]` 中 `uv_build` 为精确版本并在锁文件中约束；记录 Python
+  工具链版本/校验策略；
+- [ ] 收紧发布工作流：限制 `pypi`/`testpypi` environment 审批与 tag 保护；发布前
+  校验 tag 源自受保护分支/签名策略（在 `release.md` 固化操作要求）；
+- [ ] 评估是否为 `dist/` 制品生成并在 publish job 前复核 SHA-256；
+- [ ] `.pre-commit-config.yaml` 的 hook `rev` 固定 commit SHA，`additional_dependencies`
+  使用精确版本，避免本地执行 mutable 供应链代码。
+
+**验收**
+- [ ] 审核 workflow 文件不存在浮动 `@vN`/`@release/...` 引用（或明确记录例外与
+  理由）；
+- [ ] release/CI 门禁命令改为锁定依赖后全部通过；
+- [ ] 更新 `docs/dev/release.md` 与 `design/pypi-distribution-design.md` 的发布
+  门禁/供应链说明。
+
+---
+
+### SEC-05 [S1 / 高-中] 账本完整性、事件 schema 与 outbox 原子性
+
+**来源**：审计 M-1、M-2
+**问题摘要**：边车与段同目录可同时被替换；`verify_segments: false`/本地镜像/
+`rebuild` 校验不足；账本事件字段类型/路径校验不足；outbox 非原子写，截断段会被
+推送并移出 outbox；`verify-card` 仅依赖远端列表大小。
+
+**修复提案**（先做信任边界决策：是否引入签名/哈希链，或明确共享账本写入者可信）
+- [ ] `LedgerEvent` 严格校验字段类型与范围：`size` 非负 `int`（排除 `bool`）、
+  `name` 为规范相对 POSIX 路径且拒绝 `..`/绝对路径/NUL、`src`/`exif_time`/
+  `taken_at`/`tz` 类型与长度校验、`rev` 上界与一致约束；
+- [ ] `storage/ledger_store.py:apply_events` / `apply_segment_file` 对非法事件
+  不再导致 SQLite 绑定崩溃；非 strict 跳过时汇总可见告警/错误；
+- [ ] outbox 改为同目录临时文件 + fsync + `os.replace` 原子落盘；
+  `flush_outbox` 推送前严格整段解析校验，截断/非法段保留并报错，不推送、不移出；
+- [ ] 普通 `pull` 校验失败/缺失边车时显式告警或失败；`_apply_local_mirror` 与
+  `rebuild_from_mirror` 回放前校验已记录摘要/边车；严格模式忽略
+  `verify_segments: false` 或明确拒绝该组合；
+- [ ] 评估账本段哈希链/签名/HMAC 方案（多主机共享时至少隔离每主机写入权限），
+  将结论写入 `design/ledger-design.md`；
+- [ ] `verify-card` 文档明确被攻陷 NAS 不提供可信备份证明；可选增加内容抽样/
+  全量哈希校验模式并明确代价。
+
+**验收**
+- [ ] 新增损坏/恶意账本事件、截断 outbox、并发/崩溃模拟测试；
+- [ ] 测试确认坏段不会被静默消费、截断段不会覆盖/移动已有事件；
+- [ ] 更新 `design/ledger-design.md`、`design/verify-card-design.md` 与
+  `docs/user/ledger-and-recovery.md`（中英，如用户可见行为变化）。
+
+---
+
+### SEC-06 [S1 / 中] 本地敏感文件权限、配置原子写、锁与临时文件
+
+**来源**：审计 M-4、低危项 7/8/9
+**问题摘要**：缓存照片、SQLite、journal、outbox、日志、配置通常按 umask 创建；
+锁/临时文件存在符号链接与 TOCTOU；`config init --force` 先删后写；`LocalBackend`
+与源文件读取存在符号链接跟随边界。
+
+**修复提案**
+- [ ] 状态/缓存/日志/outbox 目录初始化强制 `0o700`（已有目录检查并修正/告警），
+  文件使用 `os.open(..., O_CREAT|O_EXCL|O_NOFOLLOW, 0o600)` 或 `mkstemp` 后保留权限；
+- [ ] `app/logging.py` 日志 handler 使用自定义 `opener` 创建 0600 文件；`doctor`
+  检查配置/状态/缓存目录权限与所有者；
+- [ ] `app/config.py` 配置保存改为同目录临时文件 + fsync + `os.replace`；`config
+  init --force` 先写临时文件成功后再替换，不预先 unlink；
+- [ ] `platforms/locking.py` 使用 `O_NOFOLLOW`（及 `O_CLOEXEC`）+ `fstat` 校验
+  普通文件/属主 + `fchmod(fd, 0o600)`，避免对路径二次解析；
+- [ ] 账本拉取临时文件、`LocalBackend.write_text_atomic`、缓存 `.part`、安装临时
+  文件改用随机名/`mkstemp`/`O_EXCL`；清理前确认普通文件；
+- [ ] `LocalBackend(root=...)` 增加 `resolve().is_relative_to(root)` 约束，目录枚举
+  使用 `lstat`/`scandir(follow_symlinks=False)` 跳过符号链接文件；
+- [ ] 源文件扫描后复制/哈希前使用 `O_NOFOLLOW` 打开并校验 `fstat` inode/size/
+  mtime 与扫描记录一致；
+- [ ] journal/账本导出采用流式读取、行数/大小上限，导出使用 0600 + 原子替换。
+
+**验收**
+- [ ] 测试在严格 umask（022/002）和多用户临时目录下验证新建文件/目录权限；
+- [ ] 测试符号链接预置场景（锁文件、配置、临时文件、缓存 `.part`）不会写穿
+  目标文件；
+- [ ] 测试 `config init --force` 在保存失败时保留原配置。
+
+---
+
+### SEC-07 [S1 / 中] SSH/WebDAV 校验、凭据处理与探测工具
+
+**来源**：审计 M-3、M-8、低危项 5/6
+**问题摘要**：SSH `strict_host_key_checking`/`batch_mode` 可被 `false`/`null` 静默
+降级且文档称“始终开启”；`username`/`host` 未校验；WebDAV URL 错误信息可能回显
+内嵌凭据，密码文件有 TOCTOU；`webdav_probe.py` 校验失败自动关闭 TLS 并发送密码。
+
+**修复提案**（先做决策：保留还是移除关闭主机密钥校验配置）
+- [ ] `build_ssh_config` 使用 `_parse_bool`：非法/空值回退 `True` 并告警；
+  `strict_host_key_checking: false`/`batch_mode: false` 在 `doctor` 与 `watch`
+  预检强告警（或按决策直接拒绝）；
+- [ ] 校验 `host`、`username` 不以 `-` 开头、无空白/控制字符，必要时限制主机名/
+  用户名格式；`ControlPath` 改用用户专属 `$XDG_RUNTIME_DIR` 0700 目录并包含 `%C`；
+- [ ] WebDAV `normalize_webdav_url` 错误信息脱敏，不输出含 userinfo 的原始 URL；
+  密码文件使用 `os.open(O_RDONLY|O_NOFOLLOW)` + `fstat` 校验权限/属主后再读取；
+- [ ] `devtools/webdav_probe.py`：TLS 校验失败标 `FAIL` 并停止发送凭据；只有显式
+  `--insecure` 才允许关闭证书校验；`http://` 需显式 `--allow-insecure-http` 或
+  拒绝发送凭据；打印响应/证书字段前转义控制字符；密码文件用同一安全打开方式；
+- [ ] 同步修正 `docs/user/install-*.md`（中英）与 `design/ledger-design.md` 等
+  关于 `StrictHostKeyChecking`/`BatchMode` 的措辞。
+
+**验收**
+- [ ] 配置测试覆盖 `false`、`null`、字符串 `"false"`、非法值、`-` 开头字段；
+- [ ] 探测工具测试覆盖 TLS 失败不自动降级、HTTP 默认拒绝凭据、错误 URL 脱敏；
+- [ ] 文档链接检查与 mkdocs strict 构建通过。
+
+---
+
+### SEC-08 [S1 / 中] 外部命令、挂载与脚本参数加固
+
+**来源**：审计 M-6、M-7、低危项 1/2/3/4
+**问题摘要**：`LocalBackend.run_shell(shell=True)`；`sudo mount/umount` 缺 `--`
+且未验证卸载目标；自动挂载点权限过宽；SFTP 远程命令/通知/声音缺 `--`；
+`export-image.sh` trap 注入与可预测临时文件；systemd 模板渲染转义不足。
+
+**修复提案**
+- [ ] 移除 `LocalBackend.run_shell(shell=True)`，本地 `exiftool` 导入改为 argv 列表
+  调用并加 `--`，校验 `photo_root` 为绝对路径、非 `-` 开头、无 NUL；
+- [ ] `source/detector.py` 的 `mount`/`umount` 参数前加 `--`，校验挂载点为绝对路径、
+  非 `-` 开头且来自候选设备；删除或加固未使用的 `mount_sd_card`；
+- [ ] `platforms/mounting.py` 挂载根目录 0700，按运行用户设置 `uid/gid/umask=077`
+  （或 `fmask/dmask`）；评估私有 mount namespace 的可行性；
+- [ ] 远程 shell 命令统一强制绝对 POSIX 路径并加 `--`（`mkdir -p --`、`find --`、
+  `rm -f --` 等，注意目标 NAS shell 兼容性）；
+- [ ] `notify-send`/`gdbus` 与音频播放器参数前加 `--`，音频路径使用绝对路径；
+- [ ] `scripts/export-image.sh` 改用 `mktemp` + 固定 cleanup 函数，不再把变量拼入
+  `trap` 字符串；`docker`/`mkdir`/`mv` 操作数加 `--`；
+- [ ] `app/system.py` 与 `scripts/_install-common.sh` 模板渲染拒绝换行/NUL/控制
+  字符，正确转义 `%`（`%%`）与路径，临时文件用 `mkstemp`/`O_EXCL`。
+
+**验收**
+- [ ] 单元测试覆盖 `-` 开头路径、含 `&`/引号的 `--mount-point`、`--` 参数断言、
+  模板特殊字符拒绝/转义；
+- [ ] shellcheck 与 `tests/integration/test_scripts.py` 通过；
+- [ ] 更新相关设计文档与用户安装/配置说明（如挂载权限行为变化）。
+
+---
+
+### SEC-09 [S1 / 中] Docker 工作流权限、构建上下文与镜像固定
+
+**来源**：审计 M-9、低危项 14
+**问题摘要**：`docker.yml` 顶层 `packages: write` 被 PR smoke 继承；`docker run`
+未隔离网络/能力；`.dockerignore` 漏排除本地笔记与敏感文件；基础镜像/apt 未固定；
+使用 `--frozen`。
+
+**修复提案**
+- [ ] `docker.yml` 顶层只保留 `contents: read`，在 `publish` job 单独声明
+  `packages: write`；PR smoke 拆分为无凭据、最小权限 job；
+- [ ] `smoke` 的 `docker run` 增加 `--network none --cap-drop ALL --read-only
+  --security-opt no-new-privileges` 等隔离（按镜像检查需求确认可写临时目录）；
+- [ ] 补齐 `.dockerignore`（`.local-notes/`、`.env*`、`.vscode/`、`.idea/`、
+  `config/`、`*.db*`、`*.sqlite*`、`__pycache__/`、`*.pyc`、`*.pem`、`*.key`、
+  `*.log` 等），并与 `.gitignore` 对齐审查；
+- [ ] 固定基础镜像 digest（通过构建参数便于集中升级），评估 apt 版本固定或可信
+  snapshot；
+- [ ] `Dockerfile` 改用 `uv sync --locked --no-dev --no-editable`；
+- [ ] 评估 Compose 增加 `read_only: true`、`cap_drop: ["ALL"]` 等运行期加固。
+
+**验收**
+- [ ] workflow YAML/shellcheck/动作固定 SHA 审核通过；
+- [ ] `check-docker-image.py` 与镜像冒烟测试通过；
+- [ ] 更新 `design/docker-deployment-design.md`、`docs/dev/release.md` 与用户
+  Docker 文档（如行为变化）。
+
+---
+
+### SEC-10 [S1 / 中] 媒体/网络不可信输入资源上限
+
+**来源**：审计 M-10、低危项 9
+**问题摘要**：EXIF 读取整文件无上限；HEIF 可遍历大量 Exif item 放大读取；WebDAV
+XML/账本段/下载无大小上限；journal 全量读入内存。
+
+**修复提案**
+- [ ] `media/exif.py` 所有 EXIF 路径统一读取固定上限文件头到 `BytesIO`，显式
+  `extract_thumbnail=False`，并捕获解析异常；
+- [ ] `media/heif.py` 限制检查的 Exif item 数量（如 1–4 个）与累计读取字节预算，
+  校验 `iloc` extent 边界/重叠，尽早停止；
+- [ ] WebDAV 响应设置最大字节数/条目数/深度上限（PROPFIND XML、账本段 `read_text`、
+  下载临时文件硬上限）；必要时评估 `defusedxml` 但新增依赖前先说明理由；
+- [ ] `storage/journal.py` 与 `ledger export` 改用流式逐行读取并设置行数/文件大小
+  限制；
+- [ ] `sync/remote_scan.py` 对下载大小设置硬上限（不仅依赖服务端自报大小）。
+
+**验收**
+- [ ] 新增畸形/超大 EXIF、HEIF 多 item、超大 XML/账本段/下载、巨大 journal 测试
+  （用小型阈值注入，不生成真实大文件）；
+- [ ] 测试确认在预算耗尽时安全失败/跳过并记录英文日志；
+- [ ] 更新 `design/media-support.md`、`design/webdav-backend-design.md` 中的边界
+  说明。
+
+---
+
+### SEC-11 [S1 / 中] 文件名跨平台清洗与终端/日志控制字符转义
+
+**来源**：审计 M-5、低危项 1/5
+**问题摘要**：原始文件名直接进入路径与日志/终端输出；控制字符可伪造日志或终端
+输出，Windows/NTFS 存在 ADS/保留名/尾随字符问题。
+
+**修复提案**
+- [ ] 与 SEC-01 共用统一文件名清洗函数：拒绝/替换控制字符、路径分隔符、ADS
+  冒号，处理保留设备名、尾随空格/点、按字节长度截断并保留扩展名；
+- [ ] 人类可读输出（`preview`、`verify-card`、`inspect`、`status`、`reconcile`、
+  `audit`、`system` 等）与日志 formatter 对文件名/路径/EXIF/错误文本做控制字符
+  转义或 `repr`；保留正常路径可读性；
+- [ ] 审查 JSON 输出保持转义安全，补充控制字符样例测试；
+- [ ] 复核 `ExifGpsFilter` 覆盖范围，避免异常文本/第三方日志带出 GPS 或敏感信息。
+
+**验收**
+- [ ] 测试文件名含 `\x1b`、`\r`、`\n` 时人类可读输出与日志不产生原始控制字符；
+- [ ] 测试 Windows 保留名/ADS/尾随点文件名按既定策略处理；
+- [ ] 文档说明文件名清洗策略与用户可见影响。
+
+---
+
+### SEC-12 [S1 / 中] 快速跳过与 `verify-card` 信任边界
+
+**来源**：审计 M-11、M-1（verify-card 部分）
+**问题摘要**：L0/L1 依赖本地清单元数据或大小/mtime；`verify-card` 依赖远端列表
+与账本；需明确信任边界并收紧本地篡改面。
+
+**修复提案**
+- [ ] 明确并文档化快速跳过 L0/L1 的信任边界：适用场景、被篡改卡/本地清单的
+  风险、如何强制全量哈希（配置/命令）；
+- [ ] 评估并实现提高可信度的低成本改进（如仅信任近期 verified 条目、更多元数据、
+  可配置抽样比例、检测 manifest 权限异常）；
+- [ ] `verify-card` 输出/文档区分“远端大小确认”与“内容哈希确认”，明确被攻陷
+  NAS 场景下的限制；
+- [ ] 收紧 manifest/SQLite 权限（与 SEC-06 联动）；
+- [ ] 同步更新 `docs/user/verify-card` 相关说明（`docs/user/ledger-and-recovery.md`
+  或 `commands.md`）与设计文档。
+
+**验收**
+- [ ] 测试覆盖同大小同 mtime 替换后的行为与用户选择全量哈希的路径；
+- [ ] 文档明确 `verify-card --quick`/在线模式不会下载全部内容校验；
+- [ ] 更新 `design/fast-skip-design.md`、`design/verify-card-design.md`。
+
+---
+
+### SEC-13 [S2 / 低-中] 数值解析、watch 信号与 Windows 开发脚本健壮性
+
+**来源**：审计低危项 10/13
+**问题摘要**：配置/CLI 数值解析接受 `NaN`/`Infinity`、异常未捕获；信号处理器内
+写日志、长 sleep 不响应 SIGTERM；Windows setup 脚本直接向 YAML 替换参数。
+
+**修复提案**
+- [ ] `app/config_parsers.py`、`cli/parser.py`、`cli/commands/maintenance.py`（及
+  `_parse_size` 等）统一使用 `math.isfinite` 与合理范围校验，捕获 `OverflowError`；
+- [ ] `app/watch_loop.py` 对 `loop_interval_sec`/`removed_settle_sec` 等做安全解析；
+  信号处理器只设置停止标志，不在信号处理器内记录日志；评估可中断等待/分段 sleep；
+- [ ] `devtools/windows/setup-win-e2e.ps1` 校验参数拒绝换行/控制字符，或改用安全
+  YAML 序列化方式生成测试配置；
+- [ ] 补充异常配置与信号处理回归测试。
+
+**验收**
+- [ ] `nan`/`inf`/非法字符串/负数/超大值测试覆盖配置与 CLI 入口；
+- [ ] Windows 脚本参数含换行/引号时拒绝或安全转义；
+- [ ] 相关文档/开发脚本说明同步。
+
+---
+
+### SEC-14 [S2 / 低] Docker Compose、发布标签与文档/验收收尾
+
+**来源**：审计低危项 11/14、总体收尾建议
+**问题摘要**：预发布 tag 可能覆盖 `latest`；Compose 可进一步只读/降权；各工作包
+完成后需要统一更新文档、状态与验收记录。
+
+**修复提案**
+- [ ] Docker `metadata-action` 限制 `latest` 仅在稳定 semver 生成，预发布使用明确
+  的预发布 tag；评估镜像 provenance/SBOM 输出；
+- [ ] `docker/compose.example.yaml` 增加 `read_only: true`、`cap_drop: ["ALL"]` 等
+  可行加固，同步用户 Docker 文档与验收结论；
+- [ ] 每次完成 SEC 工作包后：勾选本文件项、补实现记录、更新 `roadmap.md` §4.4
+  阶段状态、更新对应 `design/*-design.md`/用户文档（中英）；
+- [ ] 在 `docs/dev/release.md` 发布门禁中加入“确认 S0 安全项已完成或明确暂缓”，
+  避免带阻断项发布。
+
+**验收**
+- [ ] 发布文档、路线图、文档索引与 mkdocs 导航一致且链接检查通过；
+- [ ] Compose 变更后按需重新执行 `docs/dev/test-plans/nas-docker-test-plan.md`；
+- [ ] 本地归档报告保留（不入库），不把过程日志提交到仓库。
+
+---
+
+## 4. 建议执行顺序与检查点
+
+1. **第一批（S0）**：SEC-01 → SEC-02 → SEC-03 → SEC-04。
+   - 这四项完成后在 `roadmap.md` §4.4 标记 S0 阶段完成，再考虑新功能开发。
+2. **第二批（S1）**：SEC-05、SEC-06、SEC-07、SEC-08 可与 SEC-09、SEC-10 并行
+   拆分 PR；SEC-11 与 SEC-12 依赖 SEC-01 的清洗函数与文档口径，放其后。
+3. **第三批（S2）**：SEC-13、SEC-14 与发布前检查、文档收尾一起完成。
+
+每完成一个工作包，检查：
+
+- [ ] 对应审计发现是否全部覆盖，且没有引入用户可见行为与文档不一致；
+- [ ] 新增/修改代码有中文 docstring 与类型注解；
+- [ ] 定向测试 + 全量测试、ruff、mypy、docstring、覆盖率、docs links、mkdocs
+      strict 全部通过；
+- [ ] 设计文档/用户文档（中英）/路线图状态已同步；
+- [ ] 未提交真实 NAS 地址、私钥、日志、数据库或本地归档文件。
