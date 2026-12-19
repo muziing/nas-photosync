@@ -270,9 +270,43 @@ uv run pre-commit run --all-files
 - 修改配置解析时，覆盖默认值、合法值、非法值回退和配置合并；
 - 修改 CLI 时，覆盖参数解析、退出码和关键输出。
 
+### Windows CI 兼容性（同样适用于本地开发）
+
+Linux 开发机通过不代表 Windows CI 通过；安全加固与文件名处理测试曾多次
+在 Windows 收集/运行阶段失败，修改 `tests/` 或平台相关代码时必须注意：
+
+- **禁止用 `os.fsdecode`/`os.fsencode` 处理非法 UTF-8 字节**：Windows 不会
+  产生 POSIX 的 surrogateescape 代理项，`os.fsdecode(b"bad\xff.JPG")` 在
+  模块导入或 `parametrize` 收集阶段直接抛 `UnicodeDecodeError`。测试代理项
+  直接使用 `"bad\udcff.JPG"` 字符串，或放在 `os.name == "posix"` 分支 /
+  `@posix_only` 测试中；
+- **Windows 文件系统不能创建非法文件名**：换行/ESC 等控制字符、
+  `< > : " / \ | ? *`、尾随空格/点与保留设备名（`CON`、`NUL` 等）只能在
+  纯函数测试或 fake 目录项中测试；确实需要在临时目录创建此类文件时，用
+  `@pytest.mark.skipif(os.name != "posix", ...)` 跳过 Windows；
+- **POSIX 特殊能力必须显式跳过**：`symlink_to`、`os.symlink`、`os.mkfifo`、
+  `chmod`/`umask`/属主检查等测试必须带 `posix_only`/`skipif` 或运行时
+  `pytest.skip`（Windows 普通会话通常没有创建符号链接的权限）；
+- **不要假设路径分隔符与大小写**：优先 `Path` 比较或 `.as_posix()`，不要
+  硬编码 `/` 拼接/断言；比较大小写不敏感路径时按平台处理；
+- **编码与输出**：CI 设置 `PYTHONUTF8=1`，子进程与文件读写显式指定
+  `encoding="utf-8"` / `newline=""`，JSON/机器输出保持 ASCII 安全或显式
+  转义，避免 cp1252/终端编码导致 `UnicodeEncodeError`；日志与断言不要
+  直接输出原始代理项/控制字符；
+- 修改测试后本地运行静态检查：
+
+  ```bash
+  uv run python devtools/check-windows-compat.py
+  ```
+
+  该脚本已接入 pre-commit 与 CI quality job，可拦截非法 UTF-8 `fsdecode`、
+  未保护的符号链接/FIFO 调用及控制字符路径拼接；最终仍以 Windows CI 实跑
+  为准。
+
 常用定向命令：
 
 ```bash
+uv run python devtools/check-windows-compat.py
 uv run pytest tests/app/test_config.py -q
 uv run pytest tests/sync/ -q
 uv run pytest tests/integration/test_scripts.py -q
@@ -451,7 +485,10 @@ refactor: 收敛配置解析与运行时装配
   mkdocs-static-i18n），导致 `mkdocs build --strict` 报
   “Unrecognised theme name: 'material'”；用 `uv sync --locked --group docs`
   或 `--all-groups` 恢复；
-- pre-commit 的 end-of-file-fixer 会修改文件，提交失败时重新 add 即可。
+- pre-commit 的 end-of-file-fixer 会修改文件，提交失败时重新 add 即可；
+- Windows CI 高频失败：`os.fsdecode` 非法 UTF-8 收集期报错、在 Windows
+  创建控制字符/冒号/引号/换行文件名、未加 POSIX 跳过的符号链接/FIFO/chmod
+  测试、硬编码 `/` 路径或依赖终端编码；检测与约定见 §6「Windows CI 兼容性」。
 
 ---
 

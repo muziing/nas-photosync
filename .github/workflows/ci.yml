@@ -53,6 +53,9 @@ jobs:
       - name: Version consistency
         run: uv run --locked python devtools/check-version.py
 
+      - name: Windows compatibility checks
+        run: uv run --locked python devtools/check-windows-compat.py
+
       - name: Architecture and docs links
         run: uv run --locked pytest tests/test_docs_links.py tests/test_architecture.py -q --no-cov
 
