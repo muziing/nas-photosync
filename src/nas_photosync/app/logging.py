@@ -7,11 +7,14 @@
 from __future__ import annotations
 
 import logging
+import os
 import sys
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
+from typing import Any
 
 from nas_photosync.app.config import Config
+from nas_photosync.core.fsutil import ensure_private_dir, open_regular_file
 
 
 def _close_handlers(logger: logging.Logger) -> None:
@@ -27,6 +30,41 @@ def _close_handlers(logger: logging.Logger) -> None:
     for handler in list(logger.handlers):
         logger.removeHandler(handler)
         handler.close()
+
+
+class PrivateRotatingFileHandler(RotatingFileHandler):
+    """以私有权限（``0o600``）打开日志文件的滚动文件处理器"""
+
+    def _open(self) -> Any:
+        """
+        以 ``O_NOFOLLOW`` 与 ``0o600`` 打开日志文件
+
+        已有日志文件会被收紧到 ``0o600``；路径为符号链接时拒绝写入，
+        避免日志被写穿到其他文件。滚动后新文件同样通过本方法打开。
+
+        Returns:
+            文件流对象
+
+        Raises:
+            OSError: 日志文件无法打开或不是真实普通文件
+        """
+        fd = open_regular_file(
+            Path(self.baseFilename),
+            os.O_WRONLY | os.O_CREAT | os.O_APPEND,
+            create_mode=0o600,
+            enforce_mode=0o600,
+            purpose="log file",
+        )
+        try:
+            return os.fdopen(
+                fd,
+                self.mode,
+                encoding=self.encoding,
+                errors=self.errors,
+            )
+        except BaseException:
+            os.close(fd)
+            raise
 
 
 class ExifGpsFilter(logging.Filter):
@@ -58,7 +96,13 @@ def setup_logging(config: Config) -> None:
     raw_log_file = str(log_config.get("file", "") or "").strip()
     log_file = Path(raw_log_file).expanduser() if raw_log_file else None
     if log_file is not None:
-        log_file.parent.mkdir(parents=True, exist_ok=True)
+        state_dir = Path(
+            str(config.state.get("dir", "~/.local/share/nas-photosync"))
+        ).expanduser()
+        if log_file.parent != state_dir and log_file.is_relative_to(state_dir):
+            # 默认日志位于状态目录下；先确保状态根同样为私有目录
+            ensure_private_dir(state_dir, mode=0o700, purpose="state")
+        ensure_private_dir(log_file.parent, mode=0o700, purpose="log")
 
     level = getattr(logging, str(log_config["level"]).upper(), logging.INFO)
 
@@ -79,7 +123,7 @@ def setup_logging(config: Config) -> None:
     root_logger.addHandler(console_handler)
 
     if log_file is not None:
-        file_handler = RotatingFileHandler(
+        file_handler = PrivateRotatingFileHandler(
             log_file,
             maxBytes=int(log_config["max_size_mb"]) * 1024 * 1024,
             backupCount=int(log_config["backup_count"]),

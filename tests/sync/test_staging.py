@@ -7,7 +7,6 @@
 
 from __future__ import annotations
 
-import builtins
 import hashlib
 import logging
 import os
@@ -161,15 +160,16 @@ class TestStagingReadCount:
         monkeypatch.setattr("nas_photosync.sync.cache.disk.is_ssd", lambda path: True)
 
         reads: Counter[str] = Counter()
-        real_open = builtins.open
+        import nas_photosync.sync.cache as cache_module
 
-        def counting_open(file, mode="r", *args, **kwargs):
-            if isinstance(file, Path) and "r" in mode and "+" not in mode:
-                if card in file.parents:
-                    reads[file.name] += 1
-            return real_open(file, mode, *args, **kwargs)
+        real_open_regular = cache_module.open_regular_file
 
-        monkeypatch.setattr(builtins, "open", counting_open)
+        def counting_open_regular(path, flags, **kwargs):
+            if isinstance(path, Path) and card in path.parents:
+                reads[path.name] += 1
+            return real_open_regular(path, flags, **kwargs)
+
+        monkeypatch.setattr(cache_module, "open_regular_file", counting_open_regular)
 
         result = run_staging([first, second], deps, mount_point=card)
 

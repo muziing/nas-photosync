@@ -82,6 +82,12 @@ The ledger is append-only: restoring does not delete the old event but appends a
   and Windows no longer converts LF to CRLF; `flush_outbox` rejects symlinked
   or escaping outbox segments before reading/applying them, and `append`
   revalidates the serialized JSONL before pushing;
+- On POSIX, state, local mirror, outbox and journal directories are initialized
+  as `0700`, while SQLite/WAL/SHM, manifests, `host_id`, ledger
+  segments/sidecars, outbox, journal and the lock file are `0600`; temporary
+  files use random names/`O_EXCL`/`O_NOFOLLOW`, symlink segments are skipped
+  during pulls, rebuilds and `ledger export`, and preset symlinks are never
+  written through;
 - Per-hash state revision `rev` is capped at 1,000,000: once the limit is
   reached, `restore` / `ignore` or sync report an explicit error and either
   skip safely or return 1 instead of writing an invalid event;
@@ -235,7 +241,8 @@ options, JSON fields and exit codes.
 nasphotosync ledger export --out ~/nas-photosync-ledger.jsonl
 ```
 
-Merges all local segments into one file for backup or analysis.
+Merges all local segments into one file for backup or analysis. The exported
+file is written atomically with mode `0600`; symlink segments are skipped.
 
 ---
 

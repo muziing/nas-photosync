@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import logging
 import math
+import os
 import shlex
+import stat
 from pathlib import Path
 from typing import Any
 
@@ -37,6 +39,12 @@ from nas_photosync.app.config_parsers import (
     parse_language,
 )
 from nas_photosync.core.filenames import InvalidHostIdError
+from nas_photosync.core.fsutil import (
+    IS_WINDOWS,
+    atomic_write_text,
+    ensure_private_dir,
+    open_regular_file,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -469,6 +477,7 @@ class Config:
             self._save_config()
             return
 
+        self._check_existing_permissions()
         with open(self.config_path, encoding="utf-8") as handle:
             loaded = yaml.safe_load(handle)
         if not isinstance(loaded, dict):
@@ -491,17 +500,78 @@ class Config:
 
         self._config = _deep_merge(defaults, loaded)
 
-    def _save_config(self) -> None:
-        """保存配置文件"""
-        self.config_path.parent.mkdir(parents=True, exist_ok=True)
-        with open(self.config_path, "w", encoding="utf-8") as handle:
-            yaml.dump(
-                self._config,
-                handle,
-                allow_unicode=True,
-                default_flow_style=False,
-                sort_keys=False,
+    def _check_existing_permissions(self) -> None:
+        """
+        加载已有配置前告警并尽力收紧过宽权限
+
+        配置文件可能包含 NAS 主机、用户名与密码文件路径等敏感信息。POSIX
+        下若已有文件对 group/other 可读，则尝试收紧到 ``0o600`` 并告警；
+        只读挂载或权限不足时仅告警并继续加载，不影响正常使用。
+
+        符号链接配置只告警不跟随修改，后续保存会原子替换链接本身。
+        """
+        if IS_WINDOWS:
+            return
+        try:
+            info = self.config_path.lstat()
+        except OSError:
+            return
+        if stat.S_ISLNK(info.st_mode):
+            logger.warning(
+                "Config path %s is a symlink; reading its target without modifying it",
+                self.config_path,
             )
+            return
+        if not stat.S_ISREG(info.st_mode):
+            return
+        mode = stat.S_IMODE(info.st_mode)
+        if not mode & 0o077:
+            return
+        try:
+            fd = open_regular_file(
+                self.config_path,
+                os.O_RDONLY,
+                enforce_mode=0o600,
+                purpose="config file",
+            )
+        except OSError as exc:
+            logger.warning(
+                "Config file %s has permissions %04o broader than 0600 and "
+                "could not be tightened: %s",
+                self.config_path,
+                mode,
+                exc,
+            )
+            return
+        os.close(fd)
+        logger.warning(
+            "Tightened config file permissions for %s from %04o to 0600",
+            self.config_path,
+            mode,
+        )
+
+    def _save_config(self) -> None:
+        """
+        原子保存配置文件
+
+        配置文件可能包含 NAS 主机、用户名与密码文件路径等敏感信息：父目录
+        收紧为 ``0o700``，内容先写入同目录随机临时文件并 fsync，再通过
+        ``os.replace`` 原子替换目标文件（权限 ``0o600``）。序列化或写入失败
+        时原配置保持不变，且符号链接目标文件不会被写穿。
+        """
+        if self.config_path.parent != Path("."):
+            ensure_private_dir(
+                self.config_path.parent,
+                mode=0o700,
+                purpose="config",
+            )
+        content = yaml.dump(
+            self._config,
+            allow_unicode=True,
+            default_flow_style=False,
+            sort_keys=False,
+        )
+        atomic_write_text(self.config_path, content, mode=0o600)
 
     def save(self) -> None:
         """把当前配置写回文件"""

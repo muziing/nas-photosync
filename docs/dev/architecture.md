@@ -80,12 +80,13 @@ src/nas_photosync/
 │       ├── doctor.py           # doctor 预检
 │       └── system.py           # system install/uninstall/status
 │
-├── core/                       # 无 I/O 的模型与常量
+├── core/                       # 模型、常量与仅依赖标准库的跨层安全文件原语
 │   ├── version.py              # 静态版本号（唯一来源）
 │   ├── events.py               # 账本事件模型、kind/time_source、UTC 时间
 │   ├── i18n.py                 # tr()/trn() 内存查表，缺翻译回落英文
 │   ├── media.py                # 媒体扩展名与 photo/video 类型判断
-│   ├── photo.py                # PhotoFile 共享数据模型（kind/time_source）
+│   ├── photo.py                # PhotoFile 共享数据模型与 fstat 快照比较
+│   ├── fsutil.py               # 私有目录/文件权限、O_NOFOLLOW、原子写与安全遍历
 │   ├── results.py              # SyncResult / SyncStatus
 │   ├── preview.py              # preview 结果模型、状态与稳定 warning code
 │   └── verify.py               # verify-card 结论、状态与计数模型
@@ -185,7 +186,11 @@ cli       → app, core
 
 约束（由 `tests/test_architecture.py` 静态校验）：
 
-- `core/` 不导入任何 `nas_photosync.*` 模块。
+- `core/` 不导入任何 `nas_photosync.*` 模块；`core/fsutil.py` 只使用标准库，
+  为各层提供统一的私有权限、`O_NOFOLLOW`/`O_NONBLOCK` 普通文件打开与父级符号
+  链接拒绝（保留原始 `..` 组件；平台不支持 `O_NOFOLLOW` 时以 `lstat` + `fstat`
+  身份复核替代；支持传入可信根前缀跳过根锚点但继续拒绝根以下符号链接）、
+  原子写与符号链接安全遍历原语。
 - `storage/` 不导入 `ledger/`、`sync/`、`cli/`。
 - `media/` 不导入 `source/`；设备识别通过 `media/exif.py`、`media/heif.py`、
   `media/video_meta.py`、`media/paths.py` 使用媒体能力。
@@ -203,7 +208,7 @@ cli       → app, core
 
 | 包 | 实际依赖 | 说明 |
 |---|---|---|
-| `core` | 无 | 无内部依赖 |
+| `core` | 无 | 无内部依赖；`core/fsutil.py` 是各层共享的标准库文件安全原语 |
 | `platforms` | `core` | 无 |
 | `storage` | `core` | 无 |
 | `media` | `core` | 扩展名常量集中在 `core/media.py`，`PhotoFile` 也在 `core`；`media/formats.py` 仅兼容导出 |
@@ -300,7 +305,9 @@ _direct_upload       # transfer.strategy=direct 或单个超大文件回退直�
 - JPG/RAW EXIF 解析在 `media/exif.py`；HEIF/视频时间分别由
   `media/heif.py`、`media/video_meta.py` 读取，统一经 `media/metadata.py`
   分发；扩展名与媒体类型常量在 `core/media.py`。
-- SQLite 连接、PRAGMA 与损坏备份统一在 `storage/sqlite.py`。
+- SQLite 连接、PRAGMA 与损坏备份统一在 `storage/sqlite.py`；状态/缓存/日志/
+  outbox 目录与本地敏感文件权限、`O_NOFOLLOW` 与原子写原语统一在
+  `core/fsutil.py`，避免各层重复实现或直接按 umask 创建敏感文件。
 - 大小写不敏感路径查找统一在 `media/paths.py`。
 - SSD 检测从缓存模块移到 `platforms/disk.py`。
 - `NASUploader` 保留为 `UploadEngine` + `SSHBackend` 的兼容门面，新代码应

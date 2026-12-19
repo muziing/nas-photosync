@@ -182,7 +182,23 @@ SFTP `list_files` 改用以 NUL 分隔的 `find` 输出，避免恶意远端文�
   控制字符、代理项/非法字节与 `U+FFFD` 条目（合法 UTF-8 文件名保持可解析）；
 - 账本客户端对所有后端的远端列表项统一校验 `<host_id>/<segment>.jsonl` 规范
   相对路径，并在拼接本地镜像/outbox 后做包含性检查；`LocalBackend(root=...)`
-  也拒绝解析后越出配置根目录的路径。
+  也拒绝解析后越出配置根目录的路径；
+- `LocalBackend` 的 `list_files`/`hash_files` 使用不跟随符号链接的遍历（跳过
+  符号链接目录/文件与非普通文件，且始终限制在 `root` 内）；`_local_path`
+  逐段 `lstat` 拒绝中间/最终符号链接与非目录组件，避免根内 `.temp -> photos`
+  等重定向。`root` 自身作为信任锚（允许把根目录指向挂载目录或符号链接目录，
+  不检查根自身），只检查根以下的路径组件，并在调用 `open_regular_file` 时
+  传入可信根前缀以免误拒符号链接根；`root=None` 时对绝对/相对路径分别从
+  文件系统根或当前目录逐段校验（含首个相对组件）；`read_text`、
+  `sha256`、`sync_paths`、`download_file` 与 `upload` 以 `O_NOFOLLOW` 打开并
+  校验普通文件，临时清理只删除普通文件；`cleanup_stale_temp`/
+  `remove_temp_files`/`remove_temp_chunk` 在 POSIX 下通过已校验的目录 fd
+  （`O_DIRECTORY|O_NOFOLLOW`）枚举与删除，并拒绝解析后偏离预期临时目录的
+  路径；`place_no_overwrite` 通过已校验 fd、目录 fd 与
+  `os.link(..., follow_symlinks=False)` 创建硬链接，放置后校验最终 inode/
+  device 与临时 fd 一致；`write_text_atomic` 使用同目录随机临时文件 + `fsync`
+  + `os.replace` 原子替换，文件权限为 `0o600`（`_local_path` 预先拒绝符号链接
+  目标）；上传临时文件仍保留目标端默认权限，避免改变 NAS 上照片的共享权限。
 
 `LocalBackend(None)` 表示按绝对路径直接访问；传入 `root` 时用于测试隔离。
 
@@ -234,6 +250,8 @@ config.destination.backend
 ## 8. 测试
 
 - `tests/target/test_remote.py`：LocalBackend 文件、传输、清理与错误分支；
+- `tests/target/test_local_security.py`：LocalBackend 符号链接跳过、根目录
+  包含性、原子写 `0o600` 与敏感清理分支；
 - `tests/target/test_remote_ssh.py`：SSHConfig / SSHBackend 命令构造；
 - `tests/target/test_sftp_safety.py`：恶意/畸形文件名的 SFTP 批处理注入拒绝、
   单条命令断言与 POSIX 上传统一走 `sftp put`；

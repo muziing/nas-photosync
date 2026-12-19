@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import stat
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -23,6 +24,11 @@ from pathlib import Path
 from typing import Any
 
 from nas_photosync.core.filenames import validate_host_id
+from nas_photosync.core.fsutil import (
+    ensure_private_dir,
+    open_regular_file,
+    remove_regular_file,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -242,9 +248,16 @@ class UploadJournal:
         removed = 0
         for path in sorted(self.host_dir.glob("*.jsonl")):
             try:
-                modified = datetime.fromtimestamp(path.stat().st_mtime, tz=UTC)
+                info = path.lstat()
             except OSError as exc:
                 logger.debug("Failed to stat journal %s: %s", path, exc)
+                continue
+            if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
+                continue
+            try:
+                modified = datetime.fromtimestamp(info.st_mtime, tz=UTC)
+            except (OSError, OverflowError, ValueError) as exc:
+                logger.debug("Failed to read journal mtime %s: %s", path, exc)
                 continue
             if modified >= deadline:
                 continue
@@ -276,8 +289,16 @@ class UploadJournal:
             写入成功返回 ``True``
         """
         try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            with open(path, "a", encoding="utf-8") as handle:
+            ensure_private_dir(self.root, mode=0o700, purpose="journal")
+            ensure_private_dir(path.parent, mode=0o700, purpose="journal")
+            fd = open_regular_file(
+                path,
+                os.O_WRONLY | os.O_CREAT | os.O_APPEND,
+                create_mode=0o600,
+                enforce_mode=0o600,
+                purpose="journal file",
+            )
+            with os.fdopen(fd, "a", encoding="utf-8") as handle:
                 handle.write(json.dumps(record, ensure_ascii=False) + "\n")
                 handle.flush()
                 os.fsync(handle.fileno())
@@ -298,9 +319,17 @@ class UploadJournal:
             文件不存在或删除成功返回 ``True``
         """
         try:
-            path.unlink(missing_ok=True)
+            info = path.lstat()
+        except FileNotFoundError:
+            return True
         except OSError as exc:
-            logger.warning("Failed to remove journal %s: %s", path, exc)
+            logger.warning("Failed to inspect journal %s: %s", path, exc)
+            return False
+        if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
+            logger.warning("Refusing to remove non-regular journal file: %s", path)
+            return False
+        if not remove_regular_file(path):
+            logger.warning("Failed to remove journal %s", path)
             return False
         logger.debug("%s removed: %s", reason, path)
         return True
@@ -316,8 +345,15 @@ class UploadJournal:
             解析成功的记录列表；读取失败时返回已解析部分
         """
         try:
-            lines = path.read_text(encoding="utf-8").splitlines()
-        except OSError as exc:
+            fd = open_regular_file(
+                path,
+                os.O_RDONLY,
+                enforce_mode=None,
+                purpose="journal file",
+            )
+            with os.fdopen(fd, encoding="utf-8") as handle:
+                lines = handle.read().splitlines()
+        except (OSError, UnicodeError) as exc:
             logger.warning("Failed to read upload journal %s: %s", path, exc)
             return []
 

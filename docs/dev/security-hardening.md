@@ -1,7 +1,7 @@
 # 安全加固待办事项
 
 > 文档类型：开发计划 / 安全加固待办
-> 状态：进行中（SEC-01～SEC-05 已完成，S0 阶段完成、S1 首批已启动；其余待开始；根据 2026-12-19 本地安全审计整理）
+> 状态：进行中（SEC-01～SEC-06 已完成，S0 阶段完成、S1 已推进到 SEC-06；其余待开始；根据 2026-12-19 本地安全审计整理）
 > 最后更新：2026-12-19
 > 读者：维护者、贡献者、负责分批实施安全修复的开发者
 >
@@ -74,7 +74,7 @@
 | SEC-03 | S0 | 高 | 自动挂载 root helper 与安装脚本信任边界 | `systemd/` 模板、`app/system.py`、`platforms/mounting.py`、`scripts/` | 已完成 |
 | SEC-04 | S0 | 高 | CI/发布供应链固定与最小权限 | `.github/workflows/`、`pyproject.toml`、`.pre-commit-config.yaml` | 已完成 |
 | SEC-05 | S1 | 高/中 | 账本完整性、事件 schema 与 outbox 原子性 | `ledger/client.py`、`storage/ledger_store.py`、`core/events.py`、`sync/card_verify.py` | 已完成 |
-| SEC-06 | S1 | 中 | 本地敏感文件权限、配置原子写、锁与临时文件 | `sync/cache.py`、`storage/`、`app/logging.py`、`app/config.py`、`platforms/locking.py`、`cli/commands/ledger.py` | 待开始 |
+| SEC-06 | S1 | 中 | 本地敏感文件权限、配置原子写、锁与临时文件 | `sync/cache.py`、`storage/`、`app/logging.py`、`app/config.py`、`platforms/locking.py`、`cli/commands/ledger.py` | 已完成 |
 | SEC-07 | S1 | 中 | SSH/WebDAV 校验、凭据处理与探测工具 | `app/runtime.py`、`target/sftp.py`、`target/webdav.py`、`app/doctor.py`、`devtools/webdav_probe.py` | 待开始 |
 | SEC-08 | S1 | 中 | 外部命令、挂载与脚本参数加固 | `target/local.py`、`sync/import_nas.py`、`source/detector.py`、`platforms/`、`scripts/`、`app/system.py` | 待开始 |
 | SEC-09 | S1 | 中 | Docker 工作流权限、构建上下文与镜像固定 | `.github/workflows/docker.yml`、`.dockerignore`、`Dockerfile`、`devtools/check-docker-image.py` | 待开始 |
@@ -548,27 +548,134 @@ Python；单元 `PATH` 把 `@CLI_BIN_DIR@` 放在首位；root 安装脚本 `sou
 与源文件读取存在符号链接跟随边界。
 
 **修复提案**
-- [ ] 状态/缓存/日志/outbox 目录初始化强制 `0o700`（已有目录检查并修正/告警），
+- [x] 状态/缓存/日志/outbox 目录初始化强制 `0o700`（已有目录检查并修正/告警），
   文件使用 `os.open(..., O_CREAT|O_EXCL|O_NOFOLLOW, 0o600)` 或 `mkstemp` 后保留权限；
-- [ ] `app/logging.py` 日志 handler 使用自定义 `opener` 创建 0600 文件；`doctor`
+- [x] `app/logging.py` 日志 handler 使用自定义 `opener` 创建 0600 文件；`doctor`
   检查配置/状态/缓存目录权限与所有者；
-- [ ] `app/config.py` 配置保存改为同目录临时文件 + fsync + `os.replace`；`config
+- [x] `app/config.py` 配置保存改为同目录临时文件 + fsync + `os.replace`；`config
   init --force` 先写临时文件成功后再替换，不预先 unlink；
-- [ ] `platforms/locking.py` 使用 `O_NOFOLLOW`（及 `O_CLOEXEC`）+ `fstat` 校验
+- [x] `platforms/locking.py` 使用 `O_NOFOLLOW`（及 `O_CLOEXEC`）+ `fstat` 校验
   普通文件/属主 + `fchmod(fd, 0o600)`，避免对路径二次解析；
-- [ ] 账本拉取临时文件、`LocalBackend.write_text_atomic`、缓存 `.part`、安装临时
+- [x] 账本拉取临时文件、`LocalBackend.write_text_atomic`、缓存 `.part`、安装临时
   文件改用随机名/`mkstemp`/`O_EXCL`；清理前确认普通文件；
-- [ ] `LocalBackend(root=...)` 增加 `resolve().is_relative_to(root)` 约束，目录枚举
+- [x] `LocalBackend(root=...)` 增加 `resolve().is_relative_to(root)` 约束，目录枚举
   使用 `lstat`/`scandir(follow_symlinks=False)` 跳过符号链接文件；
-- [ ] 源文件扫描后复制/哈希前使用 `O_NOFOLLOW` 打开并校验 `fstat` inode/size/
+- [x] 源文件扫描后复制/哈希前使用 `O_NOFOLLOW` 打开并校验 `fstat` inode/size/
   mtime 与扫描记录一致；
-- [ ] journal/账本导出采用流式读取、行数/大小上限，导出使用 0600 + 原子替换。
+- [x] journal/账本导出采用流式读取、行数/大小上限，导出使用 0600 + 原子替换。
+  （本次已完成 `ledger export` 流式读取、0600 原子替换与符号链接防护；journal
+  与单段/总行数、字节上限按 SEC-10 边界统一实现，见下）
 
 **验收**
-- [ ] 测试在严格 umask（022/002）和多用户临时目录下验证新建文件/目录权限；
-- [ ] 测试符号链接预置场景（锁文件、配置、临时文件、缓存 `.part`）不会写穿
+- [x] 测试在严格 umask（022/002）和多用户临时目录下验证新建文件/目录权限；
+- [x] 测试符号链接预置场景（锁文件、配置、临时文件、缓存 `.part`）不会写穿
   目标文件；
-- [ ] 测试 `config init --force` 在保存失败时保留原配置。
+- [x] 测试 `config init --force` 在保存失败时保留原配置。
+
+**实现记录（2026-12-19）**
+- 提交：`dc82cf2` `fix(security): 加固本地敏感文件权限、配置原子写与锁`
+- 实现：新增 `core/fsutil.py` 统一私有目录/文件原语（目录默认 `0o700`，
+  已存在宽松目录收紧并告警，拒绝符号链接/非目录/非当前用户属主；文件以
+  `O_NOFOLLOW|O_CLOEXEC` 打开、校验普通文件并 `fchmod(0o600)`；随机临时文件
+  `mkstemp` + `fsync` + `os.replace`；清理前确认普通文件；`os.walk` 不跟随
+  符号链接只返回真实普通文件）。
+  - 状态/缓存/日志/outbox/journal/镜像目录初始化强制 `0o700`，SQLite（含
+    WAL/SHM 边车）、manifest、`host_id`、缓存照片、journal、outbox、日志、
+    配置、锁文件为 `0o600`；日志 handler 使用自定义安全 `_open`，拒绝符号链接；
+  - `Config` 保存改为同目录随机临时文件 + `fsync` + `os.replace`，`config init
+    --force` 不预先 `unlink`，保存失败保留原配置；`config migrate` 备份同样
+    `0o600` 原子写入；
+  - `platforms/locking.py` 父目录收紧 `0o700`，锁文件 `O_NOFOLLOW`/`O_CLOEXEC`
+    打开后 `fstat` 校验普通文件与属主，再对 fd `fchmod(0o600)`，移除路径二次
+    `chmod`；
+  - 账本拉取/镜像/边车/outbox 写入改用随机临时文件原子写，本地镜像与 outbox
+    枚举跳过符号链接；`LocalBackend` 保持 `resolve().is_relative_to(root)`，
+    枚举/哈希使用 `lstat`/不跟随符号链接遍历，`write_text_atomic` 改为 `0o600`
+    随机临时文件原子替换，上传/下载/读取/哈希使用 `O_NOFOLLOW`，临时清理只删
+    普通文件；
+  - 扫描记录 `inode`/`device` 快照；`stage_photo`、`PhotoScanner.calculate_hashes`
+    与 `card_verify._hash_photo` 复制/哈希前以 `O_NOFOLLOW` 打开并用 `fstat`
+    校验 size/mtime/inode/device 及读取前后一致性；
+  - `doctor` 增加配置/配置目录/状态/缓存权限、属主与符号链接告警（Windows
+    跳过 POSIX 权限位检查）；`ledger export` 改为逐行流式读取、`0o600` 原子
+    替换并跳过符号链接段；
+  - **与 SEC-10 的边界**：`storage/journal.py` 的整文件读取与 `ledger export`
+    的单段/总行数、字节上限仍按 SEC-10（媒体/网络不可信输入资源上限）统一
+    实现；SEC-06 已覆盖导出权限、原子替换与符号链接防护，未在本项引入行数/
+    大小阈值。
+- 补充提交：`3e56c4b` `fix(security): 加固状态目录下日志初始化的状态根权限`
+  （默认日志位于 `state.dir` 下时先将状态根目录收紧为 `0o700`，再创建日志目录
+  与文件；补充权限测试）。
+- 验证：`uv run pytest`（2548 passed, 5 skipped；行覆盖 99.81%、分支覆盖
+  99.41%，新增/修改模块覆盖率 100%）、`uv run ruff check .`、`uv run ruff
+  format --check .`、`uv run mypy src`、`uv run python devtools/check-docstrings.py`、
+  `uv run pytest tests/test_docs_links.py -q --no-cov`、`uv run mkdocs build
+  --strict`、`pre-commit run`（含 pytest/coverage）全部通过。
+- 审查修复（2026-12-19）：提交 `8f32f0d`
+  `fix(security): 修复 SEC-06 审查发现的直传与本地后端边界`
+  - 直传源文件：`_source_unchanged` 改用 `O_NOFOLLOW` 打开 + `photo_stat_mismatch`；
+    `UploadItem` 增加 inode/device 快照，`_local_file_changed` 用 `O_NOFOLLOW`
+    复核；WebDAV 从已校验 fd 流式 PUT 并在请求后复核同一 fd 元数据；SFTP 传输
+    前后以 `O_NOFOLLOW` 校验普通文件与快照，拒绝符号链接/传输期替换；
+  - 本地后端：`_local_path` 逐段 `lstat` 拒绝中间/最终符号链接与非目录组件
+    （含 `root=None`）；`.temp -> photos/database/ledger` 不再被清理、删除、
+    上传或硬链接放置；清理/删除使用已校验目录 fd（`O_DIRECTORY|O_NOFOLLOW`），
+    `place_no_overwrite` 使用目录 fd + `follow_symlinks=False` 并在放置后校验
+    最终 inode/device；
+  - 补充加固：`open_regular_file` 加 `O_NONBLOCK` 防止 FIFO 阻塞、拒绝父级
+    符号链接并在私有文件场景校验属主；已有配置 0644 加载时告警并尽力收紧
+    （只读挂载安全降级）；本地镜像/边车/段读取与只读 SQLite 统一 `O_NOFOLLOW`；
+    `app/system.py` 原子写复用 `core.fsutil.atomic_writer`；`doctor` 对
+    `--config config.yaml` 规范化路径并跳过 `.` 目录权限误报；补充日志滚动/
+    `delay=True` 测试并同步 `roadmap.md` 进展为 SEC-05、SEC-06；
+  - 验证：`uv run pytest`（2592 passed, 5 skipped；行覆盖 99.69%、分支覆盖
+    99.29%）、`uv run ruff check .`、`uv run ruff format --check .`、
+    `uv run mypy src`、`uv run python devtools/check-docstrings.py`、
+    `uv run pytest tests/test_docs_links.py -q --no-cov`、`uv run mkdocs build
+    --strict`、`pre-commit run`（含 pytest/coverage）全部通过。
+- 复审修复（2026-12-19）：提交 `ccf4f8e`
+  `fix(security): 修复 SEC-06 复审的跨平台符号链接与路径边界`
+  - `core/fsutil.py`：无 `O_NOFOLLOW`（如 Windows）时先 `lstat` 拒绝最终
+    符号链接，打开后以 `fstat` 复核 inode/device 身份防止检查后被替换；
+    父级符号链接检查保留原始 `..` 组件（不做 `abspath` 词法折叠）并覆盖
+    Windows；统一使用导入时 `Path` 实现避免运行期 `os.name` 替换问题；
+  - `LocalBackend`：`root=None` 从首组件逐段校验相对/绝对路径（含相对
+    `link/.temp` 重定向）；明确 `root` 自身为信任锚允许挂载/符号链接根；
+    `upload` 仅在已成功打开目标后失败清理，源文件打开失败不删除既有目标；
+    Windows 硬链接不传 `follow_symlinks=False`（仅 POSIX 分支传参）；
+    `write_text_atomic` 文档与拒绝符号链接行为同步；
+  - `connect_readonly` 复用 `open_regular_file` 校验并改用 `abspath` URI 减少
+    `lstat -> resolve` TOCTOU；补充 Windows fallback、`..` 绕过、相对路径
+    绕过、上传目标保留、只读 SQLite 父级符号链接、0755 cwd doctor、WebDAV
+    毫秒级 mtime 等回归测试；
+  - 验证：`uv run pytest`（2599 passed, 5 skipped；行覆盖 99.67%、分支覆盖
+    99.29%）、`uv run ruff check .`、`uv run ruff format --check .`、
+    `uv run mypy src`、`uv run python devtools/check-docstrings.py`、
+    `uv run pytest tests/test_docs_links.py -q --no-cov`、`uv run mkdocs build
+    --strict`、`pre-commit run`（含 pytest/coverage）全部通过。
+- 三审修复（2026-12-19）：提交 `229a588`
+  `fix(security): 支持符号链接根锚点并修正 Windows 测试标记`
+  - `open_regular_file`/`_reject_symlink_parents` 增加 `trusted_root` 参数：
+    跳过可信根自身及其祖先的符号链接检查，仍逐段拒绝根以下任何符号链接并
+    校验词法与解析包含性；
+  - `LocalBackend` 对根映射路径（`read_text`、`hash_files`、`sha256`、
+    `upload`、`place_no_overwrite`、`download_file`、`sync_paths`）传入
+    `trusted_root=self.root`，符号链接根下功能正常且根以下符号链接继续拒绝；
+    补充符号链接根下 `read_text`/`upload`/`place_no_overwrite`/
+    `write_text_atomic` 与 `trusted_root` 越界/根内符号链接测试；
+  - `tests/core/test_fsutil.py` 的 Windows 父级符号链接测试标记
+    `@posix_only` 并使用 `target_is_directory=True`，避免 Windows 上直接创建
+    目录符号链接失败；
+  - 验证：`uv run pytest`（2600 passed, 5 skipped；行覆盖 99.66%、分支覆盖
+    99.27%）、`uv run ruff check .`、`uv run ruff format --check .`、
+    `uv run mypy src`、`uv run python devtools/check-docstrings.py`、
+    `uv run pytest tests/test_docs_links.py -q --no-cov`、`uv run mkdocs build
+    --strict`、`pre-commit run`（含 pytest/coverage）全部通过。
+- 文档：同步 `docs/dev/architecture.md`、`docs/dev/design/ledger-design.md`、
+  `backend-architecture.md`、`upload-safety-design.md`、
+  `fast-skip-design.md`、`card-detection-design.md` 与
+  `docs/user/configuration.md` / `.en.md`、`docs/user/commands.md` / `.en.md`、
+  `docs/user/ledger-and-recovery.md` / `.en.md`。
 
 ---
 

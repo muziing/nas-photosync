@@ -6,8 +6,11 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from unittest.mock import MagicMock, patch
+
+import pytest
 
 from nas_photosync.core.photo import PhotoFile
 from nas_photosync.core.results import SyncStatus
@@ -230,3 +233,73 @@ class TestDirectUploadSourceChange:
         assert "source file" in result.detail
         assert process.call_args.args[0] == []
         feedback.play_failure.assert_called_once()
+
+
+class TestDirectSourceSafety:
+    """直传源文件符号链接与 inode/device 快照校验"""
+
+    @pytest.mark.parametrize("field", ["inode", "device"])
+    def test_inode_or_device_change_detected(self, tmp_path, field):
+        """扫描快照 inode/device 不一致时拒绝直传"""
+        source = tmp_path / "a.JPG"
+        source.write_bytes(b"data")
+        stat = source.stat()
+        values = {
+            "path": source,
+            "filename": source.name,
+            "size": stat.st_size,
+            "modification_time": stat.st_mtime,
+            "modification_time_ns": stat.st_mtime_ns,
+            "inode": stat.st_ino,
+            "device": stat.st_dev,
+        }
+        values[field] = int(values[field]) + 1
+        photo = PhotoFile(**values)
+        assert _source_unchanged(photo) is False
+
+    @pytest.mark.skipif(os.name != "posix", reason="POSIX symlink semantics")
+    def test_symlink_source_is_rejected(self, tmp_path):
+        """源路径被替换为符号链接时拒绝直传且不读取目标"""
+        real = tmp_path / "real.JPG"
+        real.write_bytes(b"data")
+        link = tmp_path / "link.JPG"
+        link.symlink_to(real)
+        stat = real.stat()
+        photo = PhotoFile(
+            path=link,
+            filename=link.name,
+            size=stat.st_size,
+            modification_time=stat.st_mtime,
+            modification_time_ns=stat.st_mtime_ns,
+            inode=stat.st_ino,
+            device=stat.st_dev,
+        )
+        assert _source_unchanged(photo) is False
+
+
+def test_source_fstat_error_is_changed(tmp_path, monkeypatch):
+    """打开后 fstat 失败时按源文件变化处理"""
+    import nas_photosync.sync.upload as upload_module
+
+    source = tmp_path / "a.JPG"
+    source.write_bytes(b"data")
+    stat = source.stat()
+    photo = PhotoFile(
+        path=source,
+        filename=source.name,
+        size=stat.st_size,
+        modification_time=stat.st_mtime,
+        modification_time_ns=stat.st_mtime_ns,
+    )
+    real_fstat = upload_module.os.fstat
+    calls = 0
+
+    def fail_second_fstat(fd: int):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise OSError("fstat failed")
+        return real_fstat(fd)
+
+    monkeypatch.setattr(upload_module.os, "fstat", fail_second_fstat)
+    assert _source_unchanged(photo) is False

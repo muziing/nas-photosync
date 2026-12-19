@@ -1083,7 +1083,8 @@ Windows 只保留 `watch`，不设计服务或自动触发。
 - 大小写不敏感；
 - 仅接受普通文件；
 - 文件大小必须大于 0；
-- 不跟随符号链接，避免循环；
+- 不跟随符号链接，避免循环；扫描记录 size/mtime_ns/inode/device 快照，后续
+  复制或哈希时以 `O_NOFOLLOW` 打开并用 `fstat` 复核，防止扫描后源路径被替换；
 - 排序稳定，便于测试和日志复现；
 - `media.include_videos: false` 时跳过视频并汇总告警；
 - 已知侧车（LRV/THM/XML/SRT/CPI/MPL/XMP 等）不复制，但统计并告警；

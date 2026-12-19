@@ -1846,3 +1846,84 @@ class TestBase64AndStreamHelpers:
             local.write_bytes(b"abc")
             with pytest.raises(TimeoutError):
                 list(backend._iter_upload_chunks(local, 0.0))
+
+
+class TestUploadSourceSecurity:
+    """WebDAV 上传源文件符号链接与上传期变化检测"""
+
+    @pytest.mark.skipif(os.name != "posix", reason="POSIX symlink semantics")
+    def test_upload_rejects_symlink_source(
+        self,
+        tmp_path: Path,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """符号链接源文件被拒绝且不写穿目标"""
+        state = FakeWebDAVState()
+        state.add_dir("/Photos/.temp")
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+            real = tmp_path / "real.bin"
+            real.write_bytes(b"data")
+            link = tmp_path / "link.bin"
+            link.symlink_to(real)
+            ok, error = backend.upload(link, "/Photos/.temp/a.bin", 10)
+        assert ok is False and error is not None
+        assert "/Photos/.temp/a.bin" not in state.files
+        assert real.read_bytes() == b"data"
+
+    def test_upload_detects_source_changed_during_stream(
+        self,
+        tmp_path: Path,
+        make_backend: Callable[..., WebDAVBackend],
+        monkeypatch,
+    ) -> None:
+        """从校验 fd 读取后若文件元数据变化则删除远端临时文件并失败"""
+        state = FakeWebDAVState()
+        state.add_dir("/Photos/.temp")
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+            local = tmp_path / "a.bin"
+            local.write_bytes(b"payload")
+            original = backend._iter_fd_chunks
+
+            def mutating(fd: int, deadline: float):
+                yield from original(fd, deadline)
+                info = local.stat()
+                os.utime(local, ns=(info.st_atime_ns, info.st_mtime_ns + 1_000_000_000))
+
+            monkeypatch.setattr(backend, "_iter_fd_chunks", mutating)
+            ok, error = backend.upload(local, "/Photos/.temp/a.bin", 10)
+        assert ok is False
+        assert "Local file changed during upload" in (error or "")
+        assert "/Photos/.temp/a.bin" not in state.files
+
+    def test_upload_fstat_failure_cleans_remote_temp(
+        self,
+        tmp_path: Path,
+        make_backend: Callable[..., WebDAVBackend],
+        monkeypatch,
+    ) -> None:
+        """打开源 fd 后 fstat 失败返回错误并清理远端临时文件"""
+        state = FakeWebDAVState()
+        state.add_dir("/Photos/.temp")
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+            local = tmp_path / "a.bin"
+            local.write_bytes(b"payload")
+            import nas_photosync.target.webdav as webdav_module
+
+            real_fstat = webdav_module.os.fstat
+            calls = 0
+
+            def fail_second_fstat(fd: int):
+                nonlocal calls
+                calls += 1
+                if calls == 2:
+                    raise OSError("fstat failed")
+                return real_fstat(fd)
+
+            monkeypatch.setattr(webdav_module.os, "fstat", fail_second_fstat)
+            ok, error = backend.upload(local, "/Photos/.temp/a.bin", 10)
+        assert ok is False
+        assert "fstat failed" in (error or "")
+        assert "/Photos/.temp/a.bin" not in state.files

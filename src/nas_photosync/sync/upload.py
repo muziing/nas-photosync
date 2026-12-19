@@ -11,9 +11,11 @@
 from __future__ import annotations
 
 import logging
+import os
 from pathlib import Path
 
-from nas_photosync.core.photo import PhotoFile
+from nas_photosync.core.fsutil import open_regular_file
+from nas_photosync.core.photo import PhotoFile, photo_stat_mismatch
 from nas_photosync.core.results import SyncResult, SyncStatus
 from nas_photosync.ledger.client import LedgerClient
 from nas_photosync.media.renamer import PhotoRenamer
@@ -37,20 +39,25 @@ def _source_unchanged(photo: PhotoFile) -> bool:
         photo: 扫描阶段记录的照片
 
     Returns:
-        ``True`` 表示大小和 mtime 未变化；无法读取时返回 ``False``
+        ``True`` 表示文件仍是扫描时的普通文件且大小、mtime、inode、
+        device 均未变化；符号链接或无法读取时返回 ``False``
     """
     try:
-        stat = photo.path.stat()
+        fd = open_regular_file(
+            photo.path,
+            os.O_RDONLY,
+            enforce_mode=None,
+            purpose="source photo",
+        )
     except OSError:
         return False
-    if stat.st_size != photo.size:
+    try:
+        info = os.fstat(fd)
+    except OSError:
         return False
-    if (
-        photo.modification_time_ns is not None
-        and stat.st_mtime_ns != photo.modification_time_ns
-    ):
-        return False
-    return True
+    finally:
+        os.close(fd)
+    return photo_stat_mismatch(photo, info) is None
 
 
 def _cleanup_previous_uploads(

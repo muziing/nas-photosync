@@ -44,6 +44,18 @@ nasphotosync config migrate --write
 
 A `config.yaml.bak` backup is kept.
 
+On POSIX, the config directory is restricted to `0700` and the config file and
+migration backup to `0600`; saving uses a same-directory random temporary file,
+`fsync` and atomic replacement. If `config init --force` fails while saving,
+the original config is preserved, and a symlink at the config path is replaced
+instead of writing through it. State, cache, outbox, journal and log
+directories are also restricted to `0700` when initialized, while SQLite/WAL/SHM
+files, manifests, `host_id`, ledger segments/sidecars, outbox, journal, cached
+photos and log files are `0600`. When an existing config is readable by
+group/other, loading warns and tries to tighten it to `0600`; if tightening is
+impossible (for example on a read-only mount), it only warns and continues
+loading. Windows does not apply POSIX permission-bit semantics.
+
 ---
 
 ## 2. Minimal configuration
@@ -438,7 +450,11 @@ and reported as errors.
 | `state.lock_path` | `""` | Operation lock override |
 
 Empty values derive from `state.dir`. The outbox holds events not yet pushed to
-the NAS; **do not delete it casually**.
+the NAS; **do not delete it casually**. On POSIX, the state directory and local
+mirror/outbox/journal directories are restricted to `0700` and sensitive files
+inside them to `0600`; `doctor` reports overly broad permissions, owner
+mismatches or symlinks for config, state and cache paths as warnings (Windows
+skips permission-bit checks).
 
 ### 7.3 `cache`
 
@@ -519,6 +535,10 @@ The legacy `audit.hash_mode` key is deprecated and ignored with a warning; run
 | `logging.file` | `~/.local/share/nas-photosync/logs/nasphotosync.log` | Log file; empty means stdout/stderr only |
 | `logging.max_size_mb` | `10` | Maximum size per log file |
 | `logging.backup_count` | `5` | Rotated log files to keep |
+
+On POSIX, the log directory is `0700`, and log files plus newly rotated files
+are `0600`; existing loose log files are tightened, and a symlinked log path is
+refused.
 
 ### 9.2 `feedback`
 

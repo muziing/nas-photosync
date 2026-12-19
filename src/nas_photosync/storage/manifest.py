@@ -22,6 +22,7 @@ from nas_photosync.storage.sqlite import (
     close_quietly,
     connect,
     connect_readonly,
+    secure_database_files,
 )
 
 logger = logging.getLogger(__name__)
@@ -168,6 +169,7 @@ class ManifestStore:
                 f"Manifest schema version is too new: {version} > {SCHEMA_VERSION}"
             )
         self._conn.commit()
+        secure_database_files(self.db_path)
 
     def close(self) -> None:
         """关闭数据库连接"""

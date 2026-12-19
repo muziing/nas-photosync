@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import stat
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -30,6 +31,60 @@ class DoctorCheck:
     name: str
     status: str
     detail: str
+
+
+def _check_private_path(
+    path: Path,
+    name: str,
+    *,
+    directory: bool,
+) -> DoctorCheck:
+    """
+    检查本地敏感文件/目录的权限与所有者
+
+    配置、状态、缓存等本地敏感路径要求仅当前用户可访问（文件 ``0600``、
+    目录 ``0700``），且属主为当前用户、不得是符号链接。Windows 不适用
+    POSIX 权限位语义，直接跳过。
+
+    Args:
+        path: 待检查路径
+        name: 检查项名称
+        directory: ``True`` 表示期望目录，``False`` 表示期望普通文件
+
+    Returns:
+        单条预检结果；权限过宽、属主不匹配或符号链接均记为告警
+    """
+    if os.name == "nt":
+        return DoctorCheck(
+            name, DOCTOR_OK, "permission check not applicable on Windows"
+        )
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return DoctorCheck(name, DOCTOR_OK, f"{path} does not exist yet")
+    except OSError as exc:
+        return DoctorCheck(name, DOCTOR_ERROR, str(exc))
+
+    problems: list[str] = []
+    if stat.S_ISLNK(info.st_mode):
+        problems.append("path is a symlink")
+    elif directory and not stat.S_ISDIR(info.st_mode):
+        problems.append("path is not a directory")
+    elif not directory and not stat.S_ISREG(info.st_mode):
+        problems.append("path is not a regular file")
+    if not stat.S_ISLNK(info.st_mode):
+        mode = stat.S_IMODE(info.st_mode)
+        if mode & 0o077:
+            limit = "0700" if directory else "0600"
+            problems.append(f"permissions {mode:04o} are broader than {limit}")
+    expected_uid = int(os.geteuid())
+    if int(info.st_uid) != expected_uid:
+        problems.append(
+            f"owner uid {info.st_uid} does not match current user uid {expected_uid}"
+        )
+    if problems:
+        return DoctorCheck(name, DOCTOR_WARNING, f"{path}: " + "; ".join(problems))
+    return DoctorCheck(name, DOCTOR_OK, str(path))
 
 
 def _check_writable_directory(path: Path, name: str) -> DoctorCheck:
@@ -161,14 +216,37 @@ def run_doctor(config: Config, *, online: bool = False) -> dict[str, Any]:
         包含 ``status``、``checks`` 和配置摘要的字典
     """
     checks: list[DoctorCheck] = []
+    config_dir_raw = config.config_path.parent
+    config_path = (
+        config.config_path
+        if config.config_path.is_absolute()
+        else config.config_path.absolute()
+    )
 
     checks.append(
         DoctorCheck(
             "config_file",
-            DOCTOR_OK if config.config_path.exists() else DOCTOR_WARNING,
+            DOCTOR_OK if config_path.exists() else DOCTOR_WARNING,
             str(config.config_path),
         )
     )
+    checks.append(
+        _check_private_path(config_path, "config_permissions", directory=False)
+    )
+    if config_dir_raw == Path("."):
+        checks.append(
+            DoctorCheck(
+                "config_dir_permissions",
+                DOCTOR_OK,
+                "current working directory not checked for --config in cwd",
+            )
+        )
+    else:
+        checks.append(
+            _check_private_path(
+                config_path.parent, "config_dir_permissions", directory=True
+            )
+        )
     checks.append(
         DoctorCheck(
             "config_version",
@@ -204,12 +282,14 @@ def run_doctor(config: Config, *, online: bool = False) -> dict[str, Any]:
     state_dir = Path(
         config.state.get("dir", "~/.local/share/nas-photosync")
     ).expanduser()
+    cache_dir = Path(config.cache.get("dir", "~/.cache/nas-photosync")).expanduser()
     checks.append(_check_writable_directory(state_dir, "state_dir"))
+    checks.append(_check_writable_directory(cache_dir, "cache_dir"))
     checks.append(
-        _check_writable_directory(
-            Path(config.cache.get("dir", "~/.cache/nas-photosync")).expanduser(),
-            "cache_dir",
-        )
+        _check_private_path(state_dir, "state_dir_permissions", directory=True)
+    )
+    checks.append(
+        _check_private_path(cache_dir, "cache_dir_permissions", directory=True)
     )
 
     mount_point = str(config.source.get("mount_point", "") or "").strip()

@@ -7,7 +7,6 @@
 from __future__ import annotations
 
 import argparse
-import shutil
 from pathlib import Path
 
 import yaml
@@ -17,6 +16,7 @@ from nas_photosync.app.config import (
     Config,
     deprecated_config_keys,
 )
+from nas_photosync.core.fsutil import atomic_write_bytes
 
 # 配置模板
 PROFILE_CLIENT_SFTP = "client-sftp"
@@ -110,9 +110,8 @@ def cmd_config_init(args: argparse.Namespace) -> int:
         print(f"Config already exists: {path}; use --force to overwrite")
         return 2
 
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if path.exists():
-        path.unlink()
+    # 不预先删除旧配置：Config.save 先写同目录临时文件并 fsync，成功后再
+    # 原子替换；磁盘满/权限失败时保留原有配置。
     config = Config(str(path))
     _apply_profile(config, args.profile)
     config.save()
@@ -147,7 +146,8 @@ def cmd_config_migrate(args: argparse.Namespace) -> int:
         return 0
 
     backup = path.with_suffix(path.suffix + ".bak")
-    shutil.copy2(path, backup)
+    # 备份同样采用 0600 原子写入，避免预置符号链接或宽松权限泄露配置。
+    atomic_write_bytes(backup, path.read_bytes(), mode=0o600)
     config = Config(str(path))
     config.save()
     print(f"Migrated config: {path} (backup: {backup})")

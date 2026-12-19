@@ -304,3 +304,74 @@ class TestSftpBatchSafety:
         assert calls[0][0] == "sftp"
         assert all(call[0] != "scp" for call in calls)
         assert batches == [f'put "{local.as_posix()}" "/photos/a.JPG"']
+
+
+class TestSftpSourceSecurity:
+    """SFTP 上传源符号链接与传输期变化检测"""
+
+    @pytest.mark.skipif(os.name != "posix", reason="POSIX symlink semantics")
+    def test_upload_rejects_symlink_source(self, tmp_path: Path) -> None:
+        """local 源路径是符号链接时不启动 sftp 且不读目标"""
+        backend = _backend(tmp_path)
+        real = tmp_path / "real.JPG"
+        real.write_bytes(b"data")
+        link = tmp_path / "link.JPG"
+        link.symlink_to(real)
+        with patch("nas_photosync.target.sftp.subprocess.run") as run:
+            ok, error = backend.upload(link, "/photos/a.JPG", 10)
+        assert ok is False
+        assert error is not None
+        run.assert_not_called()
+        assert real.read_bytes() == b"data"
+
+    def test_upload_detects_source_changed_after_transfer(self, tmp_path: Path) -> None:
+        """传输后源文件被改写时返回失败"""
+        backend = _backend(tmp_path)
+        local = tmp_path / "a.JPG"
+        local.write_bytes(b"data")
+
+        def fake_run(cmd, **kwargs):
+            local.write_bytes(b"changed")
+            return _completed_bytes()
+
+        with patch("nas_photosync.target.sftp.subprocess.run", side_effect=fake_run):
+            ok, error = backend.upload_one_sftp(local, "/photos/a.JPG", 10)
+        assert ok is False
+        assert "changed during upload" in (error or "")
+
+    def test_upload_many_detects_source_changed_after_transfer(
+        self, tmp_path: Path
+    ) -> None:
+        """批量传输后任一源文件变化都返回失败"""
+        backend = _backend(tmp_path)
+        first = tmp_path / "a.JPG"
+        second = tmp_path / "b.JPG"
+        first.write_bytes(b"a")
+        second.write_bytes(b"b")
+
+        def fake_run(cmd, **kwargs):
+            second.write_bytes(b"changed")
+            return _completed_bytes()
+
+        with patch("nas_photosync.target.sftp.subprocess.run", side_effect=fake_run):
+            ok, error = backend.upload_many(
+                [(first, "/photos/a.JPG"), (second, "/photos/b.JPG")], 10
+            )
+        assert ok is False
+        assert "changed during upload" in (error or "")
+
+
+def test_upload_detects_source_removed_after_transfer(tmp_path: Path) -> None:
+    """传输后源文件消失或变为符号链接时无痕返回失败"""
+    backend = _backend(tmp_path)
+    local = tmp_path / "a.JPG"
+    local.write_bytes(b"data")
+
+    def fake_run(cmd, **kwargs):
+        local.unlink()
+        return _completed_bytes()
+
+    with patch("nas_photosync.target.sftp.subprocess.run", side_effect=fake_run):
+        ok, error = backend.upload_one_sftp(local, "/photos/a.JPG", 10)
+    assert ok is False
+    assert "changed during upload" in (error or "")

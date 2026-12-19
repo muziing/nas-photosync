@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 import pytest
 
+import nas_photosync.target.local as local_module
 import nas_photosync.target.sftp as remote_module
 from nas_photosync.target import LocalBackend, SSHConfig, TargetNotFoundError
 
@@ -312,7 +313,8 @@ class TestLocalBackendTransport:
         )
 
         monkeypatch.setattr(
-            "os.link", lambda *args: (_ for _ in ()).throw(OSError("no link"))
+            "os.link",
+            lambda *args, **kwargs: (_ for _ in ()).throw(OSError("no link")),
         )
         status, error = backend.place_no_overwrite(
             "/photos/.temp/a.JPG", "/photos/b.JPG"
@@ -480,32 +482,42 @@ class TestLocalBackendErrorBranches:
         (temp_dir / "a.JPG").write_bytes(b"a")
         backend.temp_dir = "/photos/.temp"
 
-        monkeypatch.setattr(
-            Path, "unlink", lambda self: (_ for _ in ()).throw(OSError("x"))
-        )
+        real_unlink = local_module.os.unlink
+
+        def fail_unlink(*args, **kwargs):
+            raise OSError("x")
+
+        monkeypatch.setattr(local_module.os, "unlink", fail_unlink)
         assert backend.remove_temp_files(["a.JPG"]) == 0
 
         assert backend.remove_temp_chunk(["/photos/.temp/missing.JPG"]) == 0
-        monkeypatch.setattr(
-            Path, "unlink", lambda self: (_ for _ in ()).throw(OSError("x"))
-        )
         assert backend.remove_temp_chunk(["/photos/.temp/a.JPG"]) == 0
+        monkeypatch.setattr(local_module.os, "unlink", real_unlink)
 
     def test_cleanup_stale_temp_stat_failure(self, tmp_path, monkeypatch):
-        """扫描临时文件时 stat 失败不中断清理"""
+        """扫描临时文件时 lstat 或 os.stat(dir_fd) 失败不中断清理"""
         backend = LocalBackend(tmp_path / "nas")
         temp_dir = backend.root / "photos" / ".temp"
         temp_dir.mkdir(parents=True)
-        (temp_dir / "a.JPG").write_bytes(b"a")
+        stale = temp_dir / "a.JPG"
+        stale.write_bytes(b"a")
+        real_lstat = Path.lstat
+        real_stat = local_module.os.stat
 
-        # Python 3.12 的 Path.exists() 会把 follow_symlinks 传给 stat，
-        # 因此替代实现必须接受额外关键字参数。
-        monkeypatch.setattr(
-            Path,
-            "stat",
-            lambda self, **_kwargs: (_ for _ in ()).throw(OSError("x")),
-        )
+        def fail_lstat(self: Path):
+            if self == stale:
+                raise OSError("lstat failed")
+            return real_lstat(self)
+
+        def fail_stat(path, *args, **kwargs):
+            if path == stale.name and kwargs.get("dir_fd") is not None:
+                raise OSError("dirfd stat failed")
+            return real_stat(path, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "lstat", fail_lstat)
+        monkeypatch.setattr(local_module.os, "stat", fail_stat)
         assert backend.cleanup_stale_temp("/photos/.temp", 1) == 0
+        assert stale.exists()
 
 
 def test_hash_files_applies_audit_filters(tmp_path):

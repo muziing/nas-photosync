@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import os
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from pathlib import Path
@@ -25,13 +26,14 @@ from nas_photosync.core.events import (
     STATE_PROCESSED,
 )
 from nas_photosync.core.filenames import validate_host_id
+from nas_photosync.core.fsutil import open_regular_file
 from nas_photosync.core.media import (
     HEIF_EXTENSIONS,
     JPG_EXTENSIONS,
     RAW_EXTENSIONS,
     extension_of,
 )
-from nas_photosync.core.photo import PhotoFile
+from nas_photosync.core.photo import PhotoFile, photo_stat_mismatch
 from nas_photosync.core.verify import (
     CardVerifyResult,
     FileState,
@@ -116,6 +118,9 @@ def _hash_photo(photo: PhotoFile) -> tuple[str | None, str]:
     """
     读取文件内容并计算 SHA-256，同时检测文件是否在读取期间变化
 
+    以 ``O_NOFOLLOW`` 打开源文件并通过 ``fstat`` 校验扫描快照与读取前后
+    的 inode/大小/mtime，避免扫描后源路径被替换为符号链接或其他文件。
+
     Args:
         photo: 待哈希的媒体文件
 
@@ -123,18 +128,36 @@ def _hash_photo(photo: PhotoFile) -> tuple[str | None, str]:
         ``(哈希, 错误说明)``；成功时错误说明为空字符串
     """
     try:
-        before = photo.path.stat()
-        digest = hashlib.sha256()
-        with open(photo.path, "rb") as handle:
-            while chunk := handle.read(1024 * 1024):
-                digest.update(chunk)
-        after = photo.path.stat()
+        fd = open_regular_file(
+            photo.path,
+            os.O_RDONLY,
+            enforce_mode=None,
+            purpose="source photo",
+        )
     except OSError as exc:
         return None, f"read error: {exc}"
 
-    if (before.st_size, before.st_mtime_ns) != (
-        after.st_size,
-        after.st_mtime_ns,
+    try:
+        before = os.fstat(fd)
+        if photo_stat_mismatch(photo, before) is not None:
+            return None, "file changed during scan"
+        digest = hashlib.sha256()
+        with os.fdopen(fd, "rb") as handle:
+            fd = -1
+            while chunk := handle.read(1024 * 1024):
+                digest.update(chunk)
+            after = os.fstat(handle.fileno())
+    except OSError as exc:
+        return None, f"read error: {exc}"
+    finally:
+        if fd >= 0:
+            os.close(fd)
+
+    if (
+        after.st_size != before.st_size
+        or after.st_mtime_ns != before.st_mtime_ns
+        or after.st_ino != before.st_ino
+        or after.st_dev != before.st_dev
     ):
         return None, "file changed during scan"
     return digest.hexdigest(), ""

@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -31,3 +32,35 @@ class PhotoFile:
     # 时间来源：None 表示旧调用方未设置，由上传器按 EXIF 是否存在回退；
     # 新扫描结果会显式写入 exif / container / mtime。
     time_source: str | None = None
+    # 扫描时的 inode/设备号快照；用于复制或哈希前确认打开的文件仍是同一对象。
+    # 旧调用方或缓存照片不设置时为 None，此时只校验大小与 mtime。
+    inode: int | None = None
+    device: int | None = None
+
+
+def photo_stat_mismatch(photo: PhotoFile, info: os.stat_result) -> str | None:
+    """
+    比较已打开文件描述符的 ``fstat`` 结果与扫描快照
+
+    用于缩小“扫描后源文件被替换或改写”的 TOCTOU 窗口：调用方应以
+    ``O_NOFOLLOW`` 打开文件并传入该 fd 的 ``fstat`` 结果。
+
+    Args:
+        photo: 扫描阶段生成的 :class:`PhotoFile`
+        info: 已打开文件描述符的 ``os.fstat`` 结果
+
+    Returns:
+        不一致原因（英文，供日志与错误信息使用）；一致时返回 ``None``
+    """
+    if photo.size != info.st_size:
+        return f"size changed ({photo.size} -> {info.st_size})"
+    if (
+        photo.modification_time_ns is not None
+        and info.st_mtime_ns != photo.modification_time_ns
+    ):
+        return "mtime changed"
+    if photo.inode is not None and info.st_ino != photo.inode:
+        return f"inode changed ({photo.inode} -> {info.st_ino})"
+    if photo.device is not None and info.st_dev != photo.device:
+        return f"device changed ({photo.device} -> {info.st_dev})"
+    return None

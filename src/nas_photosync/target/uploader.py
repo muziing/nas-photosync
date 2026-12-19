@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import os
 import posixpath
 import shlex
 import subprocess
@@ -22,6 +23,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from nas_photosync.core.filenames import InvalidHostIdError, validate_host_id
+from nas_photosync.core.fsutil import open_regular_file
 from nas_photosync.core.photo import PhotoFile
 from nas_photosync.target import TEMP_DIR_NAME
 from nas_photosync.target.contracts import UploadBackend
@@ -138,6 +140,8 @@ class UploadItem:
     # 旧调用方或测试可以不传，此时跳过复核。
     expected_size: int | None = None
     expected_mtime_ns: int | None = None
+    expected_inode: int | None = None
+    expected_device: int | None = None
 
 
 @dataclass(frozen=True)
@@ -726,46 +730,83 @@ class UploadEngine:
         return outcome
 
     @staticmethod
-    def _local_snapshot(local_path: Path) -> tuple[int, int | None]:
+    def _local_snapshot(
+        local_path: Path,
+    ) -> tuple[int, int | None, int | None, int | None]:
         """
-        读取本地文件上传前快照
+        以 ``O_NOFOLLOW`` 读取本地文件上传前快照
 
         Args:
             local_path: 本地文件路径
 
         Returns:
-            ``(size, mtime_ns)``；文件不可读时返回 ``(0, None)``
+            ``(size, mtime_ns, inode, device)``；文件不可读或不是普通文件时
+            返回 ``(0, None, None, None)``
         """
         try:
-            stat = local_path.stat()
+            fd = open_regular_file(
+                local_path,
+                os.O_RDONLY,
+                enforce_mode=None,
+                purpose="upload source file",
+            )
         except OSError:
-            return 0, None
-        return stat.st_size, stat.st_mtime_ns
+            return 0, None, None, None
+        try:
+            info = os.fstat(fd)
+        except OSError:
+            return 0, None, None, None
+        finally:
+            os.close(fd)
+        return info.st_size, info.st_mtime_ns, info.st_ino, info.st_dev
 
     @staticmethod
     def _local_file_changed(item: UploadItem) -> bool:
         """
         判断本地待上传文件是否在上传期间发生变化
 
+        通过 ``O_NOFOLLOW`` 重新打开并校验普通文件，比较大小、mtime、
+        inode 与 device；符号链接替换或任何字段变化都视为已变化。
+
         Args:
             item: 待上传文件
 
         Returns:
-            ``True`` 表示文件大小/mtime 变化或无法读取；没有快照时返回
-            ``False``，保持旧调用方兼容
+            ``True`` 表示文件变化、被替换为符号链接或无法读取；没有快照
+            时返回 ``False``，保持旧调用方兼容
         """
-        if item.expected_size is None and item.expected_mtime_ns is None:
+        if (
+            item.expected_size is None
+            and item.expected_mtime_ns is None
+            and item.expected_inode is None
+            and item.expected_device is None
+        ):
             return False
         try:
-            stat = item.local_path.stat()
+            fd = open_regular_file(
+                item.local_path,
+                os.O_RDONLY,
+                enforce_mode=None,
+                purpose="upload source file",
+            )
         except OSError:
             return True
-        if item.expected_size is not None and stat.st_size != item.expected_size:
+        try:
+            info = os.fstat(fd)
+        except OSError:
+            return True
+        finally:
+            os.close(fd)
+        if item.expected_size is not None and info.st_size != item.expected_size:
             return True
         if (
             item.expected_mtime_ns is not None
-            and stat.st_mtime_ns != item.expected_mtime_ns
+            and info.st_mtime_ns != item.expected_mtime_ns
         ):
+            return True
+        if item.expected_inode is not None and info.st_ino != item.expected_inode:
+            return True
+        if item.expected_device is not None and info.st_dev != item.expected_device:
             return True
         return False
 
@@ -1025,13 +1066,15 @@ class UploadEngine:
         Returns:
             ``(是否成功, 错误信息)``
         """
-        size, mtime_ns = self._local_snapshot(local_path)
+        size, mtime_ns, inode, device = self._local_snapshot(local_path)
         item = UploadItem(
             local_path=local_path,
             remote_name=remote_filename,
             size=size,
             expected_size=size,
             expected_mtime_ns=mtime_ns,
+            expected_inode=inode,
+            expected_device=device,
         )
         outcome = self._upload_one_item(item)
         return outcome.success, outcome.error
@@ -1064,7 +1107,7 @@ class UploadEngine:
                 items.append(entry)
                 continue
             local_path, remote_name = entry
-            size, mtime_ns = UploadEngine._local_snapshot(local_path)
+            size, mtime_ns, inode, device = UploadEngine._local_snapshot(local_path)
             items.append(
                 UploadItem(
                     local_path=local_path,
@@ -1072,6 +1115,8 @@ class UploadEngine:
                     size=size,
                     expected_size=size,
                     expected_mtime_ns=mtime_ns,
+                    expected_inode=inode,
+                    expected_device=device,
                 )
             )
         return items
@@ -1281,7 +1326,7 @@ class UploadEngine:
 
         upload_items: list[UploadItem] = []
         for task in tasks:
-            size, mtime_ns = self._local_snapshot(task.local_path)
+            size, mtime_ns, inode, device = self._local_snapshot(task.local_path)
             upload_items.append(
                 UploadItem(
                     local_path=task.local_path,
@@ -1290,6 +1335,8 @@ class UploadEngine:
                     content_hash=task.photo.content_hash,
                     expected_size=size,
                     expected_mtime_ns=mtime_ns,
+                    expected_inode=inode,
+                    expected_device=device,
                 )
             )
         outcomes = self.upload_files_batch_detailed(upload_items)

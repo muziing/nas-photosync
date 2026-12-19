@@ -274,6 +274,13 @@ SFTP 的 `list_files` 使用 `find -printf`，因此需要 GNU find；账本目�
 
 本地镜像不是装饰：NAS 暂时不可用时，它可以支撑 `rebuild` 和部分审计；同时它也是账本的第二份副本。
 
+在 POSIX 下，状态目录、本地镜像、outbox、journal 与日志目录在初始化时强制为
+`0o700`，已有宽松目录会收紧并记录告警；状态目录内的 SQLite（含 WAL/SHM 边车）、
+manifest、`host_id`、镜像段与 `.sha256` 边车、outbox 段、journal 与锁文件均为
+`0o600`（创建时不受进程 umask 影响）。创建/写入使用 `O_NOFOLLOW`、`O_EXCL` 或
+`mkstemp` 随机临时文件并校验普通文件/属主，清理前只删除确认是普通文件的临时
+路径，不会跟随预置符号链接写穿目标。
+
 `host_id` 在配置为空时首次生成，格式为 `<主机名>-<8位随机十六进制>`，并写入 `host_id` 文件供后续复用。`host_id` 必须是 `[A-Za-z0-9._-]{1,64}` 且不能为 `.` 或 `..`：配置中显式指定非法值时直接报错（`null` 视为未配置，其他非字符串类型报错）；本地 `host_id` 文件内容非法、为空或不可读时记录告警并重新生成；自动生成时主机名中的非法字符会替换为连字符，长度也会收敛到上限。重新生成会切换到新的 `<host_id>` 目录，旧标识对应的本地镜像、outbox 与 journal 目录**不会自动迁移或删除**，告警会提示用户按需人工确认或清理。
 
 ### 4.3 段的命名和原子写入
@@ -288,7 +295,7 @@ SFTP 的 `list_files` 使用 `find -printf`，因此需要 GNU find；账本目�
 
 ```text
 生成完整 JSONL 内容
-  → 在 outbox 同目录创建独占临时文件（0600）
+  → 在 outbox 同目录创建随机临时文件（mkstemp，0600）
   → 写入并 flush + fsync
   → os.replace 原子替换为 <name>.jsonl
   → 尽力 fsync 目录项
@@ -313,6 +320,10 @@ flush_outbox 读取 outbox/<host_id>/<name>.jsonl
 ```
 
 读取方只匹配 `*.jsonl`，因此 `.tmp` 文件不会被当成完整段。段先落临时文件再改名，避免读到半个段。
+本地镜像拉取/严格拉取的段写入与 `.sha256` 边车同样使用同目录随机临时文件
+（0600）+ `fsync` + `os.replace`；清理前确认目标是普通文件。`ledger export` 改为
+流式逐行读取并按 `0o600` + 原子替换写出，跳过符号链接段且输出路径为符号链接时
+只替换链接本身。
 `flush_outbox` 的严格解析在缓存应用和远端推送之前执行，确保截断段不会被
 当作有效事件消费，也不会覆盖远端同名段或从 outbox 移出。在读取/解析任何
 段之前，先校验主机 outbox 目录不能是符号链接且必须是目录、每个段必须是
@@ -334,7 +345,8 @@ flush_outbox 读取 outbox/<host_id>/<name>.jsonl
 - `LedgerClient` 统一校验账本段相对路径，只接受形如 `<host_id>/<segment>.jsonl` 的规范化 POSIX 相对路径；拒绝绝对路径、空段、`.`、`..`、NUL/控制字符/代理项、反斜杠、多余层级以及非 `.jsonl` 后缀；段名还必须 ≤255 UTF-8 字节且满足 `core/filenames.py` 的 `sanitize_filename` 跨平台规则（拒绝 Windows 非法字符、保留设备名、尾随空格/点）；
 - 普通 `pull`、严格 `_pull_strict`（含 `read_only` 分支）都会校验远端列表中的每个条目：普通拉取对非法条目记录 ERROR 并跳过（不写入本地），严格拉取直接抛出 `LedgerPullError`；拼接本地镜像、临时文件与 outbox 路径后使用 `resolve().is_relative_to(root)` 校验，越界符号链接或路径不会被写入、覆盖或移动；本地写入/替换出现 `OSError` 时普通拉取告警跳过、严格拉取转换为 `LedgerPullError` 并尽力清理临时文件；
 - SFTP `list_files` 使用 NUL 分隔的 `find -printf '%P\0%s\0%T@\0'` 输出并以 `surrogateescape` 解码、严格解析，拒绝不完整结构、绝对路径、`..`、反斜杠、含换行/制表符等控制字符、代理项/非法字节或 `U+FFFD` 的条目；WebDAV 与本地后端的列表结果同样在账本客户端校验，`LocalBackend(root=...)` 也会拒绝解析后越出配置根目录的路径；
-- `storage/journal.py` 的 `host_dir`、outbox 目录、远端 `<host_id>/` 相对路径以及上传临时文件前缀 `.temp` 使用的都是经过校验的 `host_id`（上传 `run_id` 与 `CardVerifier` 也做防御性校验）。
+- `storage/journal.py` 的 `host_dir`、outbox 目录、远端 `<host_id>/` 相对路径以及上传临时文件前缀 `.temp` 使用的都是经过校验的 `host_id`（上传 `run_id` 与 `CardVerifier` 也做防御性校验）；
+- 本地镜像、outbox 与 journal 的目录枚举使用 `lstat`/`scandir(follow_symlinks=False)`（`core/fsutil.iter_regular_files`）跳过符号链接目录/文件与非普通文件；`LedgerStore.rebuild_from_mirror`、`LedgerClient._apply_local_mirror`/`_pull_strict` 与 `ledger export` 都不会读取或回放符号链接段；本地镜像段、`.sha256` 边车、outbox 段与文本读取统一经 `core/fsutil.open_regular_file`（`O_NOFOLLOW` + `O_NONBLOCK` + 普通文件校验）打开；只读 SQLite 连接（`preview`）同样校验数据库与 WAL/SHM 边车不是符号链接或非普通文件。
 
 该边界只阻止**路径穿越和越界写入/移动**，不等同于内容完整性保证；内容校验、
 事件 schema 与多主机写入边界见 §4.5 与 §5.2。
@@ -367,7 +379,8 @@ flush_outbox 读取 outbox/<host_id>/<name>.jsonl
   `apply_segment_file`、`rebuild_from_mirror`、`flush_outbox` 与摘要计算仍把
   整个段文件读入内存/按整段文本处理；账本段、outbox 段与单行的大小上限及
   流式读取由 SEC-10（媒体/网络不可信输入资源上限）统一跟进，本项不改变该
-  边界。
+  边界。SEC-06 已将 `ledger export` 改为流式逐行读取并加固输出权限/原子替换，
+  但未引入单段/总行数与字节上限，仍由 SEC-10 统一实现。
 - **rev 上限安全失败**：`LedgerStore.next_rev` 在已缓存 `rev >= MAX_REV`
   时抛出 `RevisionLimitError`（`ValueError` 子类），不再返回越界值；同步
   批次记录 ERROR 并跳过该事件，`restore` / `ignore` 返回退出码 1 并向用户
@@ -656,7 +669,7 @@ SELECT hash FROM photos WHERE state = 'processed';
 - `watch` 空闲等待不持锁，同步阶段使用非阻塞锁（冲突返回 1）；`watch --loop` 遇锁冲突等待下一轮；
 - `status`、`ledger pull/import`、`rebuild`、`reconcile`、`audit`、`restore`、`ignore`、`verify-card` 使用阻塞锁，等待同步结束后再执行；
 - `ledger export`、`config`、`doctor`、`inspect`、`system` 不持有操作锁；
-- 锁文件默认是 `~/.local/share/nas-photosync/nas-photosync.lock`（可用 `state.lock_path` 覆盖），权限 `600`；
+- 锁文件默认是 `~/.local/share/nas-photosync/nas-photosync.lock`（可用 `state.lock_path` 覆盖），父目录在加锁时收紧为 `0o700`；锁文件以 `O_NOFOLLOW`/`O_CLOEXEC` 打开并通过 `fstat` 校验为当前用户所有的普通文件，再对已打开 fd 执行 `fchmod(0o600)`，不按路径二次 `chmod`，符号链接锁路径会安全失败；
 - 进程退出或崩溃时内核自动释放锁，不需要手工清理“死锁”。
 
 ### 7.3 幂等性

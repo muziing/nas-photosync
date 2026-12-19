@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import os
 import re
 import sqlite3
 from collections.abc import Iterable
@@ -34,11 +35,13 @@ from nas_photosync.core.filenames import (
     validate_basename,
     validate_host_id,
 )
+from nas_photosync.core.fsutil import iter_regular_files, open_regular_file
 from nas_photosync.storage.sqlite import (
     backup_corrupt,
     close_quietly,
     connect,
     connect_readonly,
+    secure_database_files,
 )
 
 logger = logging.getLogger(__name__)
@@ -79,7 +82,19 @@ def _sha256_file_candidates(path: Path) -> tuple[str, set[str]]:
     Returns:
         ``(原始字节摘要, 可接受的摘要集合)``
     """
-    data = path.read_bytes()
+    fd = open_regular_file(
+        path,
+        os.O_RDONLY,
+        enforce_mode=None,
+        purpose="ledger mirror segment",
+    )
+    try:
+        with os.fdopen(fd, "rb") as handle:
+            fd = -1
+            data = handle.read()
+    finally:
+        if fd >= 0:
+            os.close(fd)
     raw = hashlib.sha256(data).hexdigest()
     candidates = {raw}
     lf = data.replace(b"\r\n", b"\n")
@@ -178,11 +193,22 @@ def _read_mirror_sidecar(segment: Path, mirror_root: Path) -> str | None:
         return None
     if not sidecar.resolve().is_relative_to(mirror_root.resolve()):
         raise ValueError(f"mirror sidecar escapes its root: {sidecar.name!r}")
+    fd = -1
     try:
-        with open(sidecar, encoding="utf-8", newline="") as handle:
+        fd = open_regular_file(
+            sidecar,
+            os.O_RDONLY,
+            enforce_mode=None,
+            purpose="mirror sidecar",
+        )
+        with os.fdopen(fd, encoding="utf-8", newline="") as handle:
+            fd = -1
             text = handle.read()
     except (OSError, UnicodeError) as exc:
         raise ValueError(f"cannot read mirror sidecar {sidecar.name!r}: {exc}") from exc
+    finally:
+        if fd >= 0:
+            os.close(fd)
     digest = parse_checksum_digest(text)
     if digest is None:
         raise ValueError(f"invalid mirror sidecar checksum file: {sidecar.name!r}")
@@ -294,6 +320,7 @@ class LedgerStore:
         )
         self._ensure_columns()
         self._conn.commit()
+        secure_database_files(self.db_path)
 
     def _validate_readonly_schema(self) -> None:
         """
@@ -487,8 +514,16 @@ class LedgerStore:
         """
         events: list[LedgerEvent] = []
         invalid = 0
+        fd = -1
         try:
-            with open(path, encoding="utf-8", newline="") as handle:
+            fd = open_regular_file(
+                path,
+                os.O_RDONLY,
+                enforce_mode=None,
+                purpose="ledger segment",
+            )
+            with os.fdopen(fd, encoding="utf-8", newline="") as handle:
+                fd = -1
                 for line_no, line in enumerate(handle, 1):
                     stripped = line.strip()
                     if not stripped:
@@ -518,6 +553,9 @@ class LedgerStore:
                 exc,
             )
             return 0
+        finally:
+            if fd >= 0:
+                os.close(fd)
         if invalid:
             logger.error(
                 "Skipped %s invalid ledger line(s) while replaying %s",
@@ -809,7 +847,7 @@ class LedgerStore:
             self._conn.execute("DELETE FROM photo_locations")
             self._conn.execute("DELETE FROM ledger_segments")
 
-        segments = sorted(mirror_root.rglob("*.jsonl"))
+        segments = iter_regular_files(mirror_root, ".jsonl")
         replayed = 0
         failed = 0
         unverified = 0
