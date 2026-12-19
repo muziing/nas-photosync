@@ -1,8 +1,8 @@
 # 原生 WebDAV 后端设计
 
 > 文档类型：功能设计
-> 状态：已实现并完成 fnOS 实机验收（2026-12-16）；客户端导入/采纳于 2026-12-18 补齐并由自动化测试覆盖，fnOS 实机复测待补（少量条件性未覆盖项与部署注意事项见测试计划）
-> 最后更新：2026-12-18
+> 状态：已实现并完成 fnOS 实机验收（2026-12-16）；客户端导入/采纳于 2026-12-18 补齐，2026-12-19 完成 F4/F5 与路径前缀、并发 MOVE、上传超时、容器 WebDAV、403 权限拒绝补充实机复测（少量条件性未覆盖项与部署注意事项见测试计划）
+> 最后更新：2026-12-19
 > 读者：实现、测试、文档与验收原生 WebDAV 后端的维护者
 > 相关文档：
 > [`backend-architecture.md`](backend-architecture.md)（后端契约与能力模型）、
@@ -633,8 +633,8 @@ uv run python devtools/webdav_probe.py \
 5. 上传中断/断网后无最终半成品，`.temp` 残留由下次清理；
 6. 账本推送/拉取、严格校验、`verify-card`、`reconcile`；
 7. `audit --hash` 流式下载审计；`audit --hash --adopt` 与 `import-nas`
-   通过客户端流式扫描完成，每个文件只下载一次，403/断连失败不写账本，临时
-   文件清理干净（自动化已覆盖；fnOS 实机复测待有 NAS 网络时补做）；
+   通过客户端流式扫描完成，每个文件只下载一次，断连失败不写账本，临时文件
+   清理干净（2026-12-19 fnOS 实机复测通过；403 映射由 fake 自动化覆盖）；
 8. 错误密码、错误 URL、无权限目录、证书错误时的明确失败且不写账本；
 9. 大视频流式上传与哈希，内存占用保持有界；
 10. 与 SFTP 共享同一组照片/账本目录时的兼容性；
@@ -653,7 +653,7 @@ uv run python devtools/webdav_probe.py \
 | 3 | 已完成（2026-12-16）：流式 PUT、`place_no_overwrite`、`remote_size`、`sha256`、临时清理、上传引擎集成测试 | 上传路径与安全测试 | 不覆盖、冲突复用、哈希后缀、失败清理通过 |
 | 4 | 已完成（2026-12-16）：CLI/审计/诊断整合（`audit --hash` 流式、`--adopt` / `import --from-nas` 提前拒绝、doctor 在线原因、watch 预检）、用户与开发文档（中英）、设计文档状态更新 | 完整实现与文档 | 文档链接检查与双语配对通过 |
 | 5 | 已完成（2026-12-16）：fnOS 实机验收（隔离测试目录已清理）、兼容性确认、全量门禁 | 验收记录、可合并分支 | 结果见 [`../test-plans/fnos-webdav-test-plan.md`](../test-plans/fnos-webdav-test-plan.md) 第 5 节；ruff/mypy/docstrings/pytest/coverage/pre-commit 全通过 |
-| 6 | 已完成（2026-12-18）：新增流式 `download_file` 原语与客户端扫描；`ledger import --from-nas`、`audit --hash --adopt` 支持 WebDAV 单次下载采纳；文档与 fake 自动化测试同步 | 客户端导入/采纳路径 | 自动化门禁通过；fnOS 实机复测因无 NAS 网络留待补做 |
+| 6 | 已完成（2026-12-18；2026-12-19 fnOS 实机复测）：新增流式 `download_file` 原语与客户端扫描；`ledger import --from-nas`、`audit --hash --adopt` 支持 WebDAV 单次下载采纳；文档与 fake 自动化测试同步 | 客户端导入/采纳路径 | 自动化门禁通过；F4/F5 实机复测通过，断连失败与临时清理已验证（见测试计划 5.4 节） |
 
 完成定义：
 
@@ -686,7 +686,8 @@ uv run python devtools/webdav_probe.py \
 部署注意事项（非实现前置条件，不阻塞验收）：
 
 - WebDAV 入口 URL 是否带路径前缀取决于实际部署；后端支持路径前缀且自动化
-  测试已覆盖，本次探测与验收使用根 URL；
+  测试已覆盖，2026-12-16 探测与首轮验收使用根 URL，2026-12-19 补充实机验证
+  带路径前缀入口的 doctor、sync、`audit --hash --adopt` 与 status；
 - 默认自签证书续期或重新生成后需重新导出 PEM 并更新 `ca_file`，用户文档已
   给出维护说明；
 - 导入 SAN 包含当前访问主机名/IP 的自定义证书是可选的部署优化，不属于实现
