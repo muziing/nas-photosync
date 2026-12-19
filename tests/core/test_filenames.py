@@ -24,6 +24,13 @@ from nas_photosync.core.filenames import (
 )
 
 
+def _invalid_utf8_name() -> str:
+    """返回跨平台的非法 UTF-8 代理项名称（Windows 无法 fsdecode 非法字节）"""
+    if os.name == "posix":
+        return os.fsdecode(b"bad\xff.JPG")
+    return "bad\udcff.JPG"
+
+
 class TestControlCharacters:
     """控制字符判定测试"""
 
@@ -47,7 +54,7 @@ class TestControlCharacters:
         assert is_control_character("\ud800") is True
         assert is_control_character("\udcff") is True
         assert is_control_character("\udfff") is True
-        assert contains_control_character(os.fsdecode(b"bad\xff.JPG")) is True
+        assert contains_control_character(_invalid_utf8_name()) is True
 
     def test_contains_control_character(self) -> None:
         """整串检查命中任意控制字符即返回 True"""
@@ -75,7 +82,7 @@ class TestValidateBasename:
 
     @pytest.mark.parametrize(
         "name",
-        ["\ud800", "bad\udcff.JPG", os.fsdecode(b"bad\xff.JPG")],
+        ["\ud800", _invalid_utf8_name()],
     )
     def test_rejects_surrogateescape_names(self, name: str) -> None:
         """代理项字符不会被 encode("utf-8") 崩溃，而是统一按非法名拒绝"""

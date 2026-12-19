@@ -7,7 +7,6 @@
 
 from __future__ import annotations
 
-import os
 from datetime import datetime
 
 import pytest
@@ -42,7 +41,7 @@ class TestRenamerFilenameSafety:
         "name",
         [
             "\ud800name.JPG",
-            os.fsdecode(b"bad\xff.JPG"),
+            "bad\udcff.JPG",
         ],
     )
     def test_rejects_surrogate_names(self, name: str) -> None:

@@ -15,6 +15,11 @@ import pytest
 
 from nas_photosync.media.scanner import PhotoScanner
 
+posix_only = pytest.mark.skipif(
+    os.name != "posix",
+    reason="POSIX filesystem is required for control-character/raw byte names",
+)
+
 
 def _write_raw_named_file(directory: Path, raw_name: bytes, data: bytes) -> None:
     """按原始字节文件名创建文件，用于模拟非法 UTF-8 文件名"""
@@ -29,6 +34,7 @@ def _write_raw_named_file(directory: Path, raw_name: bytes, data: bytes) -> None
 class TestScannerFilenameSafety:
     """扫描入口的文件名校验与规范化测试"""
 
+    @posix_only
     def test_scan_directory_skips_control_names_and_sanitizes_printable(
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
@@ -69,6 +75,7 @@ class TestScannerFilenameSafety:
             photo.filename for photo in photos
         }
 
+    @posix_only
     def test_scan_card_skips_unsafe_names_in_out_of_scope(
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
