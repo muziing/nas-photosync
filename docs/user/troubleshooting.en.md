@@ -385,6 +385,23 @@ not upload or repair anything; rerun it after fixing the cause.
 - neither: use `timezone` from the configuration;
 - file name format: `YYYYMMDD_HHMMSS_mmm_<original-name>`.
 
+Before writing to the NAS, original file names are normalized with the same
+cross-platform safety rules:
+
+- files whose names contain control characters (newline, carriage return, NUL,
+  ESC, etc.), invalid UTF-8 bytes (decoded by the file system as
+  surrogateescape surrogates), or path separators (`/`, `\`) are skipped during
+  scanning with a warning and are not uploaded;
+- printable characters that are illegal on Windows (`: < > " | ? *`) and square
+  brackets (`[`, `]`) are replaced with `_`, trailing spaces and dots are
+  removed, and Windows reserved device names (such as `CON`, `NUL`, or `COM1`)
+  get a leading `_`;
+- names longer than 255 bytes are truncated by UTF-8 bytes while keeping the
+  extension and a short digest suffix so they stay distinguishable;
+- files on the source card are never renamed or modified; these rules only
+  affect target names on the NAS, while the ledger `src` records the safe name
+  seen during scanning.
+
 If the time zone is wrong:
 
 ```yaml

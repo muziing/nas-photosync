@@ -3,8 +3,11 @@ SSH/SFTP 目标后端
 
 把 NAS 的 SSH 连接参数与文件操作封装在 ``SSHBackend`` 中：
 
-- 使用 OpenSSH 的 ``ssh`` / ``scp`` / ``sftp``，不要求 NAS 安装 Python；
-- 所有远端路径使用 POSIX 风格字符串；
+- 使用 OpenSSH 的 ``ssh`` / ``sftp``，不要求 NAS 安装 Python；文件上传统一走
+  ``sftp put`` 批处理（不再用 ``scp``），避免旧版 OpenSSH 把远端路径交给远端
+  shell 解释；
+- 所有远端路径使用 POSIX 风格字符串；SFTP 批处理参数拒绝控制字符、双引号、
+  反斜杠、通配符与 ``..`` 段，并用双引号安全引用；
 - 默认校验主机密钥，不在自动化流程中关闭 ``StrictHostKeyChecking``。
 
 上传器仍然复用本模块的 ``SSHConfig`` 构造命令；后续会把传输原语也收敛到
@@ -24,6 +27,7 @@ from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from nas_photosync.core.filenames import contains_control_character
 from nas_photosync.target.contracts import (
     TEMP_DIR_NAME,
     RemoteFile,
@@ -32,6 +36,16 @@ from nas_photosync.target.contracts import (
 )
 
 logger = logging.getLogger(__name__)
+
+# SFTP 批处理路径参数中额外拒绝的字符：双引号会破坏引用；反斜杠在不同
+# OpenSSH 版本中的转义行为不一致；通配符会触发 glob 展开导致一次命令
+# 操作多个文件。控制字符（含换行）由统一控制字符检查拒绝。
+_SFTP_FORBIDDEN_PATH_CHARS = frozenset('"\\*?[]')
+
+
+class SftpPathError(ValueError):
+    """SFTP 批处理路径或命令包含不安全的字符或结构"""
+
 
 # 运行平台标识，便于测试替换
 IS_WINDOWS = sys.platform == "win32"
@@ -54,6 +68,77 @@ REMOTE_SYNC_TIMEOUT_SECONDS = 30
 
 # 单次 rm 命令允许的最大参数长度，避免超过远端 shell 限制
 REMOVE_TEMP_CHUNK_CHARS = 30000
+
+
+def _validate_sftp_batch_path(path: str) -> str:
+    """
+    校验 SFTP 批处理 put/get 参数路径
+
+    拒绝空路径、控制字符（换行/回车/NUL/ESC 等）、代理项（POSIX 非法 UTF-8
+    字节的 surrogateescape 表示，防止批处理文件 UTF-8 编码崩溃）、双引号、
+    反斜杠、通配符以及 ``..`` 路径段，确保批处理文件中的一行只会包含预期
+    的单条命令，不会被拆行注入、glob 展开或越界访问。
+
+    Args:
+        path: 本地或远端路径字符串
+
+    Returns:
+        原样返回通过校验的路径
+
+    Raises:
+        SftpPathError: 路径包含不安全字符、空路径或父目录段
+    """
+    if not path:
+        raise SftpPathError("SFTP path is empty")
+    if contains_control_character(path):
+        raise SftpPathError(
+            f"SFTP path contains control character or surrogate: {path!r}"
+        )
+    for char in path:
+        if char in _SFTP_FORBIDDEN_PATH_CHARS:
+            raise SftpPathError(
+                f"SFTP path contains forbidden character {char!r}: {path!r}"
+            )
+    if ".." in path.split("/"):
+        raise SftpPathError(f"SFTP path contains parent directory segment: {path!r}")
+    return path
+
+
+def _quote_sftp_path(path: str) -> str:
+    """
+    对已校验的 SFTP 批处理路径做双引号引用
+
+    Args:
+        path: 本地或远端路径
+
+    Returns:
+        形如 ``"/path/with space.JPG"`` 的安全批处理参数
+
+    Raises:
+        SftpPathError: 路径未通过 :func:`_validate_sftp_batch_path` 校验
+    """
+    return f'"{_validate_sftp_batch_path(path)}"'
+
+
+def _sftp_transfer_command(verb: str, source: str, destination: str) -> str:
+    """
+    构造单条 SFTP put/get 批处理命令
+
+    路径先经过严格校验再用双引号引用；由于双引号、反斜杠与控制字符已被
+    拒绝，引用结果不会产生额外行、转义歧义或额外命令。
+
+    Args:
+        verb: ``put`` 或 ``get``
+        source: 源路径
+        destination: 目标路径
+
+    Returns:
+        单行 SFTP 批处理命令
+
+    Raises:
+        SftpPathError: 任一参数路径不安全
+    """
+    return f"{verb} {_quote_sftp_path(source)} {_quote_sftp_path(destination)}"
 
 
 def _default_control_path() -> str:
@@ -98,7 +183,7 @@ class SSHConfig:
         return Path(self.known_hosts).expanduser()
 
     def _common_options(self) -> list[str]:
-        """ssh/scp/sftp 共用的连接选项"""
+        """ssh/sftp 共用的连接选项"""
         options = [
             "-o",
             f"ConnectTimeout={self.connect_timeout}",
@@ -144,7 +229,7 @@ class SSHConfig:
         ]
 
     def scp_base_cmd(self) -> list[str]:
-        """构建 SCP 基础命令"""
+        """构建 SCP 基础命令（保留兼容；文件上传已统一改用 SFTP put）"""
         return [
             "scp",
             "-P",
@@ -338,8 +423,11 @@ class SSHBackend:
             OSError: 本地文件读取失败
         """
         target = Path(local_path)
+        try:
+            command = _sftp_transfer_command("get", remote_path, target.as_posix())
+        except SftpPathError as exc:
+            raise TargetUnavailableError(f"Unsafe SFTP download path: {exc}") from exc
         target.parent.mkdir(parents=True, exist_ok=True)
-        command = f'get "{remote_path}" "{target.as_posix()}"'
         try:
             result = self.run_sftp_batch(
                 [command], timeout=REMOTE_DOWNLOAD_TIMEOUT_SECONDS
@@ -969,13 +1057,29 @@ class SSHBackend:
         """
         通过临时批处理文件执行 SFTP 命令
 
+        防御性校验每条命令：拒绝空命令以及包含控制字符（含 ``\\n``/``\\r``/
+        NUL）或代理项（非法 UTF-8 字节）的命令，防止调用方绕过路径构造函数
+        拼接额外批处理行，或在写批处理文件时触发 UTF-8 编码异常。
+
         Args:
             commands: SFTP 批处理命令列表（每行一条）
             timeout: 超时时间（秒）
 
         Returns:
             ``subprocess.run`` 的执行结果
+
+        Raises:
+            SftpPathError: 命令为空或包含控制字符/代理项字符
         """
+        for command in commands:
+            if not command:
+                raise SftpPathError("SFTP batch command is empty")
+            if contains_control_character(command):
+                raise SftpPathError(
+                    "SFTP batch command contains control character or surrogate: "
+                    f"{command!r}"
+                )
+
         with tempfile.NamedTemporaryFile(
             mode="w", suffix=".sftp", delete=False, encoding="utf-8"
         ) as handle:
@@ -1005,11 +1109,11 @@ class SSHBackend:
         Returns:
             ``(是否成功, 错误信息)``
         """
-        commands = [
-            f'put "{local_path.as_posix()}" "{remote_path}"'
-            for local_path, remote_path in items
-        ]
         try:
+            commands = [
+                _sftp_transfer_command("put", local_path.as_posix(), remote_path)
+                for local_path, remote_path in items
+            ]
             result = self.run_sftp_batch(commands, timeout=timeout)
         except subprocess.TimeoutExpired:
             return False, f"上传超时（{timeout} 秒）"
@@ -1039,8 +1143,8 @@ class SSHBackend:
         Returns:
             ``(是否成功, 错误信息)``
         """
-        command = f'put "{local_path.as_posix()}" "{remote_path}"'
         try:
+            command = _sftp_transfer_command("put", local_path.as_posix(), remote_path)
             result = self.run_sftp_batch([command], timeout=timeout)
         except subprocess.TimeoutExpired:
             return False, f"上传超时（{timeout} 秒）"
@@ -1070,29 +1174,7 @@ class SSHBackend:
         Returns:
             ``(是否成功, 错误信息)``
         """
-        if IS_WINDOWS:
-            # Windows 下禁用 scp，避免盘符冒号被解释为 host:path
-            return self.upload_one_sftp(local_path, remote_path, timeout)
-
-        scp_cmd = self.config.scp_base_cmd() + [
-            str(local_path),
-            f"{self.config.username}@{self.config.host}:{remote_path}",
-        ]
-        try:
-            result = subprocess.run(
-                scp_cmd,
-                capture_output=True,
-                timeout=timeout,
-            )
-        except subprocess.TimeoutExpired:
-            return False, f"上传超时（{timeout} 秒）"
-        except Exception as exc:
-            return False, str(exc)
-        if result.returncode != 0:
-            stderr = (
-                result.stderr.decode(errors="replace")
-                if isinstance(result.stderr, bytes)
-                else str(result.stderr)
-            )
-            return False, stderr
-        return True, None
+        # 所有平台统一使用 SFTP put 批处理：旧版 OpenSSH 的 scp 默认通过
+        # 远端 shell 解释远端路径，恶意文件名可触发命令注入；SFTP 协议本身
+        # 不做 shell 解释，且批处理参数经过严格校验与引用。
+        return self.upload_one_sftp(local_path, remote_path, timeout)

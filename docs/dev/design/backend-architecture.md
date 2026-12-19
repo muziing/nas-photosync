@@ -2,7 +2,7 @@
 
 > 文档类型：设计说明
 > 状态：当前（local / SFTP / WebDAV）
-> 最后更新：2026-12-18
+> 最后更新：2026-12-19
 > 读者：需要新增目标后端、调整上传流程或部署到 NAS/容器的开发者
 >
 > 相关文档：
@@ -132,7 +132,11 @@ UploadEngine
 - 优先 `ln`，回退 `mv -n`；
 - `sha256sum -z` 校验；
 - `sync -f` 尽力 fsync；
-- `sftp -b` 批量，失败逐文件回退。
+- `sftp -b` 批量，失败逐文件回退；单文件与批量上传在所有平台统一使用
+  `sftp put`，不再走旧版 OpenSSH `scp` 的远端 shell 路径解释；
+- 批处理 put/get 路径先经严格校验（拒绝控制字符、双引号、反斜杠、glob
+  通配符与 `..` 段）再用双引号引用；`run_sftp_batch` 同时拒绝空命令或含
+  控制字符的命令行，避免批处理文件被拆行注入。
 
 `WebDAV` 后端：
 
@@ -161,7 +165,14 @@ UploadEngine
 - 本地后端：`destination.local.photos_dir` / `local.ledger_dir` 是本机/
   容器内实际目录；
 - 账本事件中的 `name` 始终是相对照片根目录的路径，因此两类后端可以共享
-  同一账本。
+  同一账本；
+- 来自卡片、本地或远端的文件名经过 `core/filenames.py` 统一规范化：扫描器
+  拒绝控制字符、非法 UTF-8 字节（surrogateescape 代理项）/路径分隔符，重命名器
+  替换 Windows 非法可打印字符与 glob 方括号、去掉尾随空格/点、处理保留设备名
+  并按 UTF-8 字节截断（保留扩展名，最终不超过 255 字节）；本地缓存暂存路径
+  同样经过规范化并预留 `.part` 后缀长度；
+- SFTP 批处理参数携带 `/` 作为路径分隔符，但拒绝控制字符、代理项、引号、
+  反斜杠、通配符与 `..` 段，远端下载路径和本地临时目标都受同样约束。
 
 `LocalBackend(None)` 表示按绝对路径直接访问；传入 `root` 时用于测试隔离。
 
@@ -214,6 +225,8 @@ config.destination.backend
 
 - `tests/target/test_remote.py`：LocalBackend 文件、传输、清理与错误分支；
 - `tests/target/test_remote_ssh.py`：SSHConfig / SSHBackend 命令构造；
+- `tests/target/test_sftp_safety.py`：恶意/畸形文件名的 SFTP 批处理注入拒绝、
+  单条命令断言与 POSIX 上传统一走 `sftp put`；
 - `tests/target/test_webdav.py`、`test_webdav_protocol.py`：WebDAV 配置、认证、
   TLS、路径编码、PROPFIND、哈希、上传引擎集成与错误映射；
 - `tests/target/webdav_fake.py`：仅标准库的内存 fake WebDAV 服务端，不访问真实

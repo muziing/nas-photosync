@@ -617,7 +617,7 @@ Linux 间按大小写不敏感兼容，存在仅大小写不同歧义时回退�
 | 桌面通知 | `notify-send`，缺失时 `gdbus` | PowerShell WinRT Toast，失败回退 `NotifyIcon` 气泡 |
 | SSD 检测 | `findmnt` / sysfs（`platforms/disk.py`） | 无可靠信息时保守返回 `True` |
 | SSH 连接复用 | `ControlMaster` / `ControlPath` / `ControlPersist` | 禁用 |
-| 单文件上传 | `scp` | `sftp put`，避免 `C:\...` 冒号歧义 |
+| 单文件上传 | `sftp put` | `sftp put`，避免 `scp` 远端 shell 注入与 `C:\...` 冒号歧义 |
 | 常驻循环 | `watch --loop`（SIGTERM/SIGINT） | 非推荐目标（信号语义有限） |
 
 > 声音与系统通知的实现细节、配置字段和降级规则见

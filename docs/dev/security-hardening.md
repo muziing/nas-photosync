@@ -1,7 +1,7 @@
 # 安全加固待办事项
 
 > 文档类型：开发计划 / 安全加固待办
-> 状态：待执行（根据 2026-12-19 本地安全审计整理；尚未开始系统性修复）
+> 状态：进行中（SEC-01 已完成，其余待开始；根据 2026-12-19 本地安全审计整理）
 > 最后更新：2026-12-19
 > 读者：维护者、贡献者、负责分批实施安全修复的开发者
 >
@@ -69,7 +69,7 @@
 
 | ID | 阶段 | 严重度 | 主题 | 主要位置 | 状态 |
 |---|---|---|---|---|---|
-| SEC-01 | S0 | 高 | SFTP 批处理命令注入与文件名输入校验 | `target/sftp.py`、`media/renamer.py`、`media/scanner.py`、`sync/cache.py` | 待开始 |
+| SEC-01 | S0 | 高 | SFTP 批处理命令注入与文件名输入校验 | `target/sftp.py`、`media/renamer.py`、`media/scanner.py`、`sync/cache.py` | 已完成 |
 | SEC-02 | S0 | 高 | 账本拉取路径穿越、远端列表解析与 `host_id` 校验 | `ledger/client.py`、`target/sftp.py`、`storage/journal.py` | 待开始 |
 | SEC-03 | S0 | 高 | 自动挂载 root helper 与安装脚本信任边界 | `systemd/` 模板、`app/system.py`、`platforms/mounting.py`、`scripts/` | 待开始 |
 | SEC-04 | S0 | 高 | CI/发布供应链固定与最小权限 | `.github/workflows/`、`pyproject.toml`、`.pre-commit-config.yaml` | 待开始 |
@@ -95,25 +95,55 @@
 或控制字符，导致额外 SFTP 命令（上传/下载/删除/改名等）。
 
 **修复提案**
-- [ ] 先在测试中固定行为：对来自卡片/本地/远端的文件名做统一规范化与安全校验，
+- [x] 先在测试中固定行为：对来自卡片/本地/远端的文件名做统一规范化与安全校验，
   明确拒绝或替换的字符集合（至少拒绝 `\r`、`\n`、NUL、控制字符；对 `"`、`\`、
   `/`、路径分隔符做拒绝或安全替换）；
-- [ ] 处理 Windows 兼容问题（`: `、尾随空格/点、保留设备名、超长文件名），避免
+- [x] 处理 Windows 兼容问题（`: `、尾随空格/点、保留设备名、超长文件名），避免
   生成无法在目标文件系统落盘或语义异常的路径；
-- [ ] 重写 `target/sftp.py` 的 `upload_many`、`upload_one_sftp`、`download_file`
+- [x] 重写 `target/sftp.py` 的 `upload_many`、`upload_one_sftp`、`download_file`
   参数构造：不直接拼接未转义的批处理行；对路径做严格验证/安全引用，拒绝换行与
   引号；必要时调整 `run_sftp_batch` 接口；
-- [ ] 在 `media/scanner.py`、`media/renamer.py`、`sync/cache.py` 的入口做防御性
+- [x] 在 `media/scanner.py`、`media/renamer.py`、`sync/cache.py` 的入口做防御性
   校验，确保暂存路径与远端相对路径不携带控制字符；
-- [ ] 评估 POSIX `scp` 路径（`target/sftp.py:1077-1080`）在旧版 OpenSSH 下的
+- [x] 评估 POSIX `scp` 路径（`target/sftp.py:1077-1080`）在旧版 OpenSSH 下的
   远端 shell 解释风险，必要时限制字符集或显式使用 SFTP 传输。
 
 **验收**
-- [ ] 新增恶意文件名测试：`\n`、`\r`、`"`、`'`、`\`、`..`、NUL、ANSI ESC、
+- [x] 新增恶意文件名测试：`\n`、`\r`、`"`、`'`、`\`、`..`、NUL、ANSI ESC、
   Windows 保留名、超长名；
-- [ ] 测试确认批处理文件中只会出现预期的单条命令，本地/远端不会产生越界读写；
-- [ ] 若用户可见行为变化（拒绝/重命名文件），同步 `docs/user/` 中英与相关设计
+- [x] 测试确认批处理文件中只会出现预期的单条命令，本地/远端不会产生越界读写；
+- [x] 若用户可见行为变化（拒绝/重命名文件），同步 `docs/user/` 中英与相关设计
   文档。
+
+**实现记录（2026-12-19）**
+- 提交：`0bfedbf` `fix(security): 修复 SFTP 批处理命令注入与文件名校验`
+- 实现：新增 `core/filenames.py` 统一规范化（拒绝控制字符/路径分隔符；替换
+  Windows 非法可打印字符；清理尾随空格/点；Windows 保留设备名前加 `_`；按
+  UTF-8 字节截断并保留扩展名）。扫描、重命名、暂存与 SFTP 边界均使用统一校验；
+  暂存名预留序号前缀与 `.part` 后缀，最终文件名 ≤255 字节。`target/sftp.py`
+  批处理 put/get 路径严格校验并双引号引用，拒绝控制字符、双引号、反斜杠、
+  glob 通配符与 `..`；`run_sftp_batch` 拒绝空命令/控制字符命令。所有平台上传
+  统一改用 `sftp put`，移除旧版 OpenSSH `scp` 的远端 shell 路径风险。
+- 验证：`uv run pytest`（2084 passed, 5 skipped；行覆盖 99.70%、分支覆盖 99.33%，
+  新增/修改模块覆盖率 100%）、`uv run ruff check .`、`uv run ruff format --check .`、
+  `uv run mypy src`、`uv run python devtools/check-docstrings.py`、
+  `uv run pytest tests/test_docs_links.py -q --no-cov`、`uv run mkdocs build --strict`、
+  `pre-commit run`（含 pytest/coverage）全部通过。
+- 文档：同步 `docs/user/troubleshooting.md` / `troubleshooting.en.md` 与
+  `docs/dev/design/backend-architecture.md`、`upload-safety-design.md`、
+  `watch-mode-design.md`、`docs/dev/development.md`。
+- 审查修复（2026-12-19）：提交 `ea64891`
+  `fix(security): 加固非法 UTF-8 文件名与 SFTP 路径校验`
+  - 拒绝 surrogateescape 代理项字符（`U+D800`–`U+DFFF`），扫描器按约定跳过并
+    告警，修复非法 UTF-8 文件名导致的 `UnicodeEncodeError` 与整卡扫描中断；
+  - SFTP 批处理路径与命令行复用同一非法字符校验并抛出 `SftpPathError`，
+    `download_file` 映射为 `TargetUnavailableError`，补充非法字节回归测试；
+  - 统一 `[`、`]` glob 通配符清洗规则，修正恒真测试断言并清理过时 `scp`
+    测试描述；
+  - 验证：`uv run pytest`（2097 passed, 5 skipped；行覆盖 99.70%、分支覆盖
+    99.33%）、`ruff check`、`ruff format --check`、`mypy src`、
+    `check-docstrings.py`、`docs_links`、`mkdocs build --strict`、
+    `pre-commit run` 全部通过。
 
 ---
 

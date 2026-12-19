@@ -64,7 +64,9 @@ class TestUploaderEdgeCases:
         local_file = tmp_path / "test.JPG"
         local_file.write_bytes(b"data")
 
-        with patch("subprocess.run", side_effect=subprocess.TimeoutExpired("scp", 300)):
+        with patch(
+            "subprocess.run", side_effect=subprocess.TimeoutExpired("sftp", 300)
+        ):
             result = uploader.upload_file(local_file, "test.JPG")
             assert result is False
 

@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from nas_photosync.core.filenames import InvalidFilenameError, sanitize_filename
 from nas_photosync.core.photo import PhotoFile
 from nas_photosync.media import exif, metadata
 from nas_photosync.media.formats import (
@@ -46,6 +47,27 @@ SKIP_DIR_NAMES = frozenset(
 
 # 从 DCIM 起最多递归层数
 DEFAULT_MAX_DEPTH = 3
+
+
+def _safe_media_name(name: str) -> str | None:
+    """
+    规范化扫描到的单个文件名
+
+    含控制字符、路径分隔符或无法构成合法 basename 的名称直接跳过并记录
+    告警，避免进入暂存路径或远端相对路径；可打印的跨平台非法字符按统一
+    规则替换。
+
+    Args:
+        name: 扫描得到的目录项名称
+
+    Returns:
+        规范化后的安全文件名；不安全时返回 ``None``
+    """
+    try:
+        return sanitize_filename(name)
+    except InvalidFilenameError as exc:
+        logger.warning("Skipping unsafe file name %r: %s", name, exc)
+        return None
 
 
 @dataclass
@@ -205,7 +227,10 @@ class PhotoScanner:
                 except OSError:
                     continue
 
-                ext = extension_of(name)
+                safe_name = _safe_media_name(name)
+                if safe_name is None:
+                    continue
+                ext = extension_of(safe_name)
                 if ext in MEDIA_EXTENSIONS:
                     kind = media_kind(ext) or MEDIA_KIND_PHOTO
                     if kind == MEDIA_KIND_VIDEO and not self.include_videos:
@@ -214,7 +239,7 @@ class PhotoScanner:
                         continue
                     photo = PhotoFile(
                         path=path,
-                        filename=name,
+                        filename=safe_name,
                         size=stat.st_size,
                         modification_time=stat.st_mtime,
                         modification_time_ns=stat.st_mtime_ns,
@@ -289,7 +314,10 @@ class PhotoScanner:
                     except OSError:
                         continue
 
-                    ext = os.path.splitext(entry.name)[1].lower()
+                    safe_name = _safe_media_name(entry.name)
+                    if safe_name is None:
+                        continue
+                    ext = os.path.splitext(safe_name)[1].lower()
                     path = Path(entry.path)
                     try:
                         stat = entry.stat(follow_symlinks=False)
@@ -316,7 +344,7 @@ class PhotoScanner:
                     photos.append(
                         PhotoFile(
                             path=path,
-                            filename=entry.name,
+                            filename=safe_name,
                             size=stat.st_size,
                             modification_time=stat.st_mtime,
                             modification_time_ns=stat.st_mtime_ns,
