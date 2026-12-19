@@ -590,6 +590,10 @@ class LocalBackend:
                 except OSError:
                     pass
                 return "error", "local final path changed during placement"
+            # Windows 上打开的文件默认不允许删除；先关闭临时文件句柄再移除
+            # 目录项，否则硬链接放置成功后 .temp 中会残留临时文件名。
+            os.close(temp_fd)
+            temp_fd = -1
             if not remove_regular_file(temp):
                 logger.debug("Failed to remove local temp file after link: %s", temp)
             return "new", None
