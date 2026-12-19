@@ -379,8 +379,9 @@ def build_hook_dispatcher(
         return HookDispatcher((), host_id="")
     resolved_host_id = host_id
     if resolved_host_id is None:
-        configured = str(config.ledger.get("host_id", "") or "").strip()
-        resolved_host_id = load_or_create_host_id(config.ledger_local_dir, configured)
+        resolved_host_id = load_or_create_host_id(
+            config.ledger_local_dir, config.ledger_host_id
+        )
     return HookDispatcher(hooks, host_id=resolved_host_id)
 
 

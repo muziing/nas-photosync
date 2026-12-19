@@ -21,6 +21,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from nas_photosync.core.filenames import InvalidHostIdError, validate_host_id
 from nas_photosync.core.photo import PhotoFile
 from nas_photosync.target import TEMP_DIR_NAME
 from nas_photosync.target.contracts import UploadBackend
@@ -372,11 +373,22 @@ class UploadEngine:
         Returns:
             ``<host_id>-<run_id>``；``host_id`` 为空时返回空字符串，
             保持旧的 basename 临时文件名行为
+
+        Raises:
+            InvalidHostIdError: 非空 ``host_id`` 或显式 ``run_id`` 不符合
+                安全主机标识字符规则
         """
         normalized_host = str(host_id or "").strip()
         if not normalized_host:
             return ""
-        token = str(run_id or uuid.uuid4().hex[:8]).strip()
+        normalized_host = validate_host_id(normalized_host)
+        raw_run_id = str(run_id or uuid.uuid4().hex[:8]).strip()
+        try:
+            token = validate_host_id(raw_run_id)
+        except InvalidHostIdError as exc:
+            raise InvalidHostIdError(
+                f"invalid upload run_id {raw_run_id!r}: {exc}"
+            ) from exc
         return f"{normalized_host}-{token}"
 
     def check_known_host(self) -> bool:

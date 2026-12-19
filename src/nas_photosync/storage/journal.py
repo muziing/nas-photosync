@@ -22,6 +22,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from nas_photosync.core.filenames import validate_host_id
+
 logger = logging.getLogger(__name__)
 
 # journal 记录格式版本
@@ -74,14 +76,17 @@ class UploadJournal:
             root: journal 根目录
             host_id: 主机标识，用作子目录名
             retention_days: 保留天数
+
+        Raises:
+            InvalidHostIdError: ``host_id`` 不符合允许的字符集合或长度
         """
         self.root = Path(root).expanduser()
-        self.host_id = host_id
+        self.host_id = validate_host_id(host_id)
         self.retention_days = max(0, int(retention_days))
 
     @property
     def host_dir(self) -> Path:
-        """当前主机的 journal 目录"""
+        """当前主机的 journal 目录（host_id 已在初始化时校验）"""
         return self.root / self.host_id
 
     def _path(self, batch_id: str) -> Path:

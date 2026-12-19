@@ -381,9 +381,16 @@ NAS PhotoSync 不提供原生 SMB/FTP 后端，也不再保留配置占位；`de
 
 | 字段 | 默认值 | 说明 |
 |---|---|---|
-| `ledger.host_id` | `""` | 主机标识；空则自动生成 |
+| `ledger.host_id` | `""` | 主机标识；空则自动生成；非空必须匹配 `[A-Za-z0-9._-]{1,64}` 且不能为 `.`/`..` |
 | `ledger.verify_segments` | `true` | 拉取时校验 `.sha256` |
 | `ledger.segment_max_events` | `500` | 单段最大事件数 |
+
+非空的 `ledger.host_id` 会用作 outbox、journal、远端账本子目录和临时文件
+前缀的路径组件，只接受 1–64 位字母、数字、`.`、`_`、`-`，不能是 `.` 或
+`..`；非法配置会直接报错，YAML `null` 视为未配置（自动生成），其他非字符串
+类型会报错。已有本地 `host_id` 文件内容非法、为空或不可读时会记录告警并重新
+生成合法标识；重新生成后旧标识对应的本地镜像、outbox 和 journal 目录不会
+自动迁移或删除，需要按告警人工确认或清理。
 
 NAS 账本根目录由 `destination.ledger_root`（远程）或
 `destination.local.ledger_dir`（本地）决定。

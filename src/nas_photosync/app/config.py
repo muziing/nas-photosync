@@ -36,6 +36,7 @@ from nas_photosync.app.config_parsers import (
     _parse_watch_number,
     parse_language,
 )
+from nas_photosync.core.filenames import InvalidHostIdError
 
 logger = logging.getLogger(__name__)
 
@@ -839,6 +840,30 @@ class Config:
         """获取账本配置"""
         value = self._config.get("ledger", {})
         return value if isinstance(value, dict) else {}
+
+    @property
+    def ledger_host_id(self) -> str:
+        """
+        获取配置中显式指定的主机标识
+
+        ``null``/空字符串视为未配置（自动生成），与 doctor/hooks 的语义保持
+        一致；其他非字符串类型（数字、布尔、列表、映射）直接报错，避免被
+        ``str(None)`` 之类隐式转换误当成合法标识。
+
+        Returns:
+            去除首尾空白后的主机标识；未配置时返回空字符串
+
+        Raises:
+            InvalidHostIdError: 配置值不是字符串或 ``null``
+        """
+        raw = self.ledger.get("host_id", "")
+        if raw is None:
+            return ""
+        if not isinstance(raw, str):
+            raise InvalidHostIdError(
+                f"ledger.host_id must be a string or null, got {type(raw).__name__}"
+            )
+        return raw.strip()
 
     @property
     def storage(self) -> dict[str, Any]:

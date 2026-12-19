@@ -15,6 +15,7 @@ import pytest
 from nas_photosync.app.config import Config
 from nas_photosync.cli import build_parser, main
 from nas_photosync.cli.output import _ensure_known_host, _print_status
+from nas_photosync.core.filenames import InvalidHostIdError
 from nas_photosync.core.results import SyncResult, SyncStatus
 from nas_photosync.platforms.locking import operation_lock
 
@@ -68,6 +69,17 @@ class TestCLI:
     def test_ledger_requires_subcommand(self):
         """ledger 没有子命令时返回错误码"""
         assert main(["ledger"]) == 2
+
+    def test_invalid_host_id_prints_error_and_returns_2(self, capsys):
+        """非法 host_id 配置作为用户错误返回 2，不输出 traceback"""
+        with patch(
+            "nas_photosync.cli.parser.cmd_sync",
+            side_effect=InvalidHostIdError("invalid host_id '../evil'"),
+        ):
+            assert main(["--config", "/tmp/test.yaml", "sync"]) == 2
+        err = capsys.readouterr().err
+        assert "invalid host_id" in err
+        assert "Traceback" not in err
 
     def test_sync_fails_fast_when_lock_busy(self, tmp_path):
         """已有操作持锁时，sync 非阻塞并返回错误"""

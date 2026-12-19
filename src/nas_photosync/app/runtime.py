@@ -172,7 +172,7 @@ def build_ledger_paths(config: Config) -> tuple[LedgerPaths, str]:
     outbox_dir = config.ledger_outbox_dir
     host_id = load_or_create_host_id(
         local_dir,
-        str(ledger_config.get("host_id", "")),
+        config.ledger_host_id,
     )
     paths = LedgerPaths(
         remote_root=config.ledger_root,

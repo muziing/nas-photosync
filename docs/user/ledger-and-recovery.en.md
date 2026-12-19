@@ -294,7 +294,12 @@ Therefore:
 `ledger.host_id` is generated automatically by default and records where events
 come from. When several computers share one NAS ledger:
 
-- leave `host_id` empty so each machine generates its own identity;
+- leave `host_id` empty so each machine generates its own identity; if set
+  explicitly, use only 1–64 letters, digits, `.`, `_` and `-`, and never `.` or
+  `..` (invalid configuration is rejected); an invalid existing `host_id` file
+  is reported with a warning and regenerated, and local mirror, outbox and
+  journal directories for the old identifier are not migrated or deleted
+  automatically (review or clean them manually based on the warning);
 - every machine pulls the same ledger, so once a photo is uploaded and recorded
   in the ledger by one machine, another machine will not upload it again;
 - the current version has no cross-host lock: several computers sharing one NAS

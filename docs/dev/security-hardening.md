@@ -1,7 +1,7 @@
 # 安全加固待办事项
 
 > 文档类型：开发计划 / 安全加固待办
-> 状态：进行中（SEC-01 已完成，其余待开始；根据 2026-12-19 本地安全审计整理）
+> 状态：进行中（SEC-01、SEC-02 已完成，其余待开始；根据 2026-12-19 本地安全审计整理）
 > 最后更新：2026-12-19
 > 读者：维护者、贡献者、负责分批实施安全修复的开发者
 >
@@ -70,7 +70,7 @@
 | ID | 阶段 | 严重度 | 主题 | 主要位置 | 状态 |
 |---|---|---|---|---|---|
 | SEC-01 | S0 | 高 | SFTP 批处理命令注入与文件名输入校验 | `target/sftp.py`、`media/renamer.py`、`media/scanner.py`、`sync/cache.py` | 已完成 |
-| SEC-02 | S0 | 高 | 账本拉取路径穿越、远端列表解析与 `host_id` 校验 | `ledger/client.py`、`target/sftp.py`、`storage/journal.py` | 待开始 |
+| SEC-02 | S0 | 高 | 账本拉取路径穿越、远端列表解析与 `host_id` 校验 | `ledger/client.py`、`target/sftp.py`、`storage/journal.py` | 已完成 |
 | SEC-03 | S0 | 高 | 自动挂载 root helper 与安装脚本信任边界 | `systemd/` 模板、`app/system.py`、`platforms/mounting.py`、`scripts/` | 待开始 |
 | SEC-04 | S0 | 高 | CI/发布供应链固定与最小权限 | `.github/workflows/`、`pyproject.toml`、`.pre-commit-config.yaml` | 待开始 |
 | SEC-05 | S1 | 高/中 | 账本完整性、事件 schema 与 outbox 原子性 | `ledger/client.py`、`storage/ledger_store.py`、`core/events.py`、`sync/card_verify.py` | 待开始 |
@@ -149,30 +149,67 @@
 
 ### SEC-02 [S0 / 高] 账本拉取路径穿越、远端列表解析与 `host_id` 校验
 
-**来源**：审计 H-2、M-10（host_id）
+**来源**：审计 H-2
 **问题摘要**：`LedgerClient.local_path/remote_path` 直接拼接远端 `RemoteFile.path`；
 SFTP `list_files` 以换行/制表符解析 `find` 输出；`host_id` 可含路径穿越字符。
 
 **修复提案**
-- [ ] 在 `ledger/client.py` 增加集中路径校验函数：仅接受规范化 POSIX 相对路径，
+- [x] 在 `ledger/client.py` 增加集中路径校验函数：仅接受规范化 POSIX 相对路径，
   拒绝绝对路径、空段、`.`、`..`、NUL、反斜杠；校验结果必须形如
   `<host_id>/<segment>.jsonl`，并在拼接本地路径后做 `resolve().is_relative_to`
   包含性检查；
-- [ ] `pull()` 与 `_pull_strict()`（含 `read_only` 分支）所有远端列表项都通过上述
+- [x] `pull()` 与 `_pull_strict()`（含 `read_only` 分支）所有远端列表项都通过上述
   校验；普通 `pull` 至少强制 `.jsonl` 后缀；
-- [ ] `target/sftp.py:list_files` 改用 NUL 分隔输出（如 `find ... -printf
+- [x] `target/sftp.py:list_files` 改用 NUL 分隔输出（如 `find ... -printf
   '%P\0%s\0%T@\0'`）并严格解析，拒绝越界/异常路径条目；
-- [ ] 校验 `host_id`（配置与本地 `host_id` 文件）符合 `[A-Za-z0-9._-]{1,64}` 且
+- [x] 校验 `host_id`（配置与本地 `host_id` 文件）符合 `[A-Za-z0-9._-]{1,64}` 且
   非 `.`/`..`；不合法时配置报错/重新生成并记录告警；
-- [ ] 检查 `storage/journal.py` 的 `host_dir`、`ledger/client.py` 的 outbox 与
+- [x] 检查 `storage/journal.py` 的 `host_dir`、`ledger/client.py` 的 outbox 与
   远端 `relative` 拼接、`target/uploader.py` 的 `.temp` 前缀均使用校验后的
   `host_id`。
 
 **验收**
-- [ ] 单元测试覆盖伪造 SFTP `find` 输出（绝对路径、`../`、含换行/制表符文件名）、
+- [x] 单元测试覆盖伪造 SFTP `find` 输出（绝对路径、`../`、含换行/制表符文件名）、
   WebDAV/Local 越界路径、非法 `host_id` 配置；
-- [ ] 测试确认越界请求被拒绝且本地镜像/outbox 之外文件不会被写入/移动；
-- [ ] 更新 `design/ledger-design.md` 中路径与信任边界说明。
+- [x] 测试确认越界请求被拒绝且本地镜像/outbox 之外文件不会被写入/移动；
+- [x] 更新 `design/ledger-design.md` 中路径与信任边界说明。
+
+**实现记录（2026-12-19）**
+- 提交：`82006da` `fix(security): 加固账本路径校验、SFTP 列表解析与 host_id`
+- 实现：`core/filenames.py` 新增 `validate_host_id`（`[A-Za-z0-9._-]{1,64}`、
+  非 `.`/`..`）；`ledger/client.py` 新增 `validate_ledger_relative_path` 与
+  `LedgerPathError`，所有远端列表项在普通/严格/只读拉取中均校验，普通拉取对
+  非法项记录 ERROR 并跳过、严格模式抛出 `LedgerPullError`；本地镜像、临时文件、
+  outbox 与推送目标均做 `resolve().is_relative_to` 包含性检查；`host_id` 配置
+  非法直接报错，本地文件非法/为空/不可读时告警并重新生成，主机名生成时清洗；
+  `storage/journal.py`、`ledger` outbox、`target/uploader.py` 临时前缀统一使用
+  校验后的 `host_id`；SFTP `list_files` 改用 `%P\0%s\0%T@\0` 并严格解析三元组，
+  拒绝绝对路径、`..`、反斜杠、控制字符与越界路径；`LocalBackend` 拒绝越出
+  root 的路径；`doctor` 校验配置的 `host_id`，CLI 将非法 host_id 作为用户
+  错误返回 2。
+- 验证：`uv run pytest`（2172 passed, 5 skipped；行/分支覆盖均达到门禁）、
+  `uv run ruff check .`、`uv run ruff format --check .`、`uv run mypy src`、
+  `uv run python devtools/check-docstrings.py`、
+  `uv run pytest tests/test_docs_links.py -q --no-cov`、
+  `uv run mkdocs build --strict`、`pre-commit run --all-files` 全部通过。
+- 文档：同步 `docs/dev/design/ledger-design.md`、
+  `docs/dev/design/backend-architecture.md` 与
+  `docs/user/configuration.md` / `configuration.en.md`、
+  `docs/user/ledger-and-recovery.md` / `ledger-and-recovery.en.md`。
+- 审查修复（2026-12-19）：提交 `144fe82`
+  `fix(security): 修复 SEC-02 审查发现的边界问题`
+  - 本地 `host_id` 文件存在但为空时同样记录告警；账本段名限制 ≤255 UTF-8 字节并复用
+    `sanitize_filename` 跨平台文件名规则；普通拉取捕获本地写入/替换 `OSError` 并告警
+    跳过、严格拉取转换为 `LedgerPullError`，同时尽力清理失败临时文件；
+  - SFTP `list_files` 使用 `surrogateescape` 解码，拒绝代理项/非法字节与 `U+FFFD`，
+    同时保持合法 UTF-8 文件名可解析；`ledger.host_id` 统一为字符串或 `null`
+    （`null` 自动生成、其他非字符串类型报错），`run_id` 与 `CardVerifier` 的
+    `host_id` 增加防御性校验；旧 `host_id` 非法重新生成时告警说明旧镜像/outbox/
+    journal 目录不会自动迁移或清理；
+  - 修正任务来源为审计 H-2；
+  - 验证：`uv run pytest`（2193 passed, 5 skipped；总覆盖 99.64%）、
+    `ruff check`、`ruff format --check`、`mypy src`、`check-docstrings.py`、
+    `docs_links`、`mkdocs build --strict`、`pre-commit run --all-files` 全部通过。
 
 ---
 

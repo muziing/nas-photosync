@@ -11,19 +11,25 @@
 - 把 Windows 非法字符（``: < > " | ? *``）与 glob 通配符（``[``、``]``）
   替换为下划线，并处理 ADS、尾随空格/点、保留设备名与超长文件名；
 - 按 UTF-8 字节数确定性截断并保留扩展名，避免超出常见文件系统 255 字节
-  的单个文件名限制。
+  的单个文件名限制；
+- 校验账本等场景使用的 ``host_id`` 标识，只接受字母、数字、点、下划线和
+  连字符，防止标识被用作路径时发生穿越。
 
-这些函数都是纯函数，不访问文件系统；``media``、``sync``、``target`` 等
-上层包都可以导入，不会引入反向依赖。
+这些函数都是纯函数，不访问文件系统；``media``、``sync``、``target``、
+``storage``、``ledger`` 等上层包都可以导入，不会引入反向依赖。
 """
 
 from __future__ import annotations
 
 import hashlib
 import posixpath
+import re
 
 # 常见文件系统（ext4、NTFS、exFAT 等）对单个文件名组件的保守字节上限
 MAX_FILENAME_BYTES = 255
+
+# 主机标识允许的字符集合与长度上限
+_HOST_ID_PATTERN = re.compile(r"[A-Za-z0-9._-]{1,64}")
 
 # Windows 不允许出现在文件名中的可打印字符；替换为下划线。
 # 冒号同时避免 NTFS 的 ADS（``name:stream``）语义；方括号与星号/问号
@@ -47,6 +53,10 @@ _WINDOWS_RESERVED_NAMES = frozenset(
 
 class InvalidFilenameError(ValueError):
     """文件名包含控制字符、路径分隔符或非法结构"""
+
+
+class InvalidHostIdError(ValueError):
+    """主机标识不符合允许的字符集合、长度或路径特殊项限制"""
 
 
 def is_control_character(char: str) -> bool:
@@ -112,6 +122,31 @@ def validate_basename(name: str) -> str:
     if contains_control_character(name):
         raise InvalidFilenameError(f"filename contains control character: {name!r}")
     return name
+
+
+def validate_host_id(value: str) -> str:
+    """
+    严格校验主机标识
+
+    主机标识会被用作本地镜像、outbox、journal 与远端账本目录的路径组件，
+    因此只允许 ``[A-Za-z0-9._-]{1,64}``，并额外拒绝 ``.`` 与 ``..``，避免
+    路径穿越或隐藏目录语义。
+
+    Args:
+        value: 待校验的主机标识
+
+    Returns:
+        原样返回合法的主机标识
+
+    Raises:
+        InvalidHostIdError: 标识为空、超长、包含非法字符或为 ``.`` / ``..``
+    """
+    if not _HOST_ID_PATTERN.fullmatch(value) or value in {".", ".."}:
+        raise InvalidHostIdError(
+            f"invalid host_id {value!r}: expected 1-64 characters from "
+            "[A-Za-z0-9._-] and not '.' or '..'"
+        )
+    return value
 
 
 def _truncate_utf8(text: str, max_bytes: int) -> str:

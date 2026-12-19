@@ -1156,6 +1156,22 @@ class TestMonthlyLayout:
         uploader = make_uploader(tmp_path, host_id="host-a", run_id="deadbeef")
         assert uploader.temp_name("2026-12/a.JPG") == "host-a-deadbeef-a.JPG"
 
+    def test_invalid_host_id_is_rejected(self, tmp_path):
+        """临时文件前缀拒绝含路径穿越或非法字符的 host_id"""
+        with pytest.raises(ValueError, match="host_id"):
+            make_uploader(tmp_path, host_id="../evil", run_id="deadbeef")
+        with pytest.raises(ValueError, match="host_id"):
+            make_uploader(tmp_path, host_id="bad host", run_id="deadbeef")
+
+    def test_invalid_run_id_is_rejected(self, tmp_path):
+        """显式 run_id 同样拒绝路径穿越或非法字符"""
+        with pytest.raises(ValueError, match="run_id"):
+            make_uploader(tmp_path, host_id="host-a", run_id="../evil")
+        with pytest.raises(ValueError, match="run_id"):
+            make_uploader(tmp_path, host_id="host-a", run_id="bad/run")
+        with pytest.raises(ValueError, match="run_id"):
+            make_uploader(tmp_path, host_id="host-a", run_id=".")
+
     def test_temp_name_hashes_long_basename(self, tmp_path):
         """超长 basename 使用哈希截断，避免超过文件名限制"""
         uploader = make_uploader(tmp_path, host_id="host-a", run_id="deadbeef")

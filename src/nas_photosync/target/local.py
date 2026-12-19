@@ -70,10 +70,16 @@ class LocalBackend:
         )
 
     def _local_path(self, remote_path: str) -> Path:
-        """把目标绝对路径映射到本地路径"""
+        """把目标绝对路径映射到本地路径，并确保结果不越出配置根目录"""
         if self.root is None:
             return Path(str(remote_path))
-        return self.root / str(remote_path).lstrip("/")
+        relative = str(remote_path).lstrip("/")
+        candidate = self.root / relative
+        if not candidate.resolve().is_relative_to(self.root.resolve()):
+            raise ValueError(
+                f"local backend path escapes configured root: {remote_path!r}"
+            )
+        return candidate
 
     # ------------------------------------------------------------------
     # 文件存储

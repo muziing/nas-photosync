@@ -24,6 +24,7 @@ from nas_photosync.core.events import (
     STATE_FORGOTTEN,
     STATE_PROCESSED,
 )
+from nas_photosync.core.filenames import validate_host_id
 from nas_photosync.core.media import (
     HEIF_EXTENSIONS,
     JPG_EXTENSIONS,
@@ -179,7 +180,7 @@ class CardVerifier:
         self._photo_root = photo_root
         self._videos_enabled = videos_enabled
         self._outbox_dir = outbox_dir
-        self._host_id = host_id
+        self._host_id = validate_host_id(host_id) if host_id else ""
         self._case_sensitive = case_sensitive
 
         self._locations: dict[str, list[str]] = {}

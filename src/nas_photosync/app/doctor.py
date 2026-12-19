@@ -15,6 +15,7 @@ from typing import Any
 
 from nas_photosync.app.config import Config
 from nas_photosync.app.config_models import HookCommandSettings
+from nas_photosync.core.filenames import InvalidHostIdError, validate_host_id
 
 # 检查状态
 DOCTOR_OK = "ok"
@@ -242,14 +243,20 @@ def run_doctor(config: Config, *, online: bool = False) -> dict[str, Any]:
                 )
             )
 
-    host_id = str(config.ledger.get("host_id", "") or "").strip()
-    checks.append(
-        DoctorCheck(
-            "host_id",
-            DOCTOR_OK,
-            host_id or "auto (persisted under state.dir)",
+    try:
+        host_id = config.ledger_host_id
+        if host_id:
+            validate_host_id(host_id)
+    except InvalidHostIdError as exc:
+        checks.append(DoctorCheck("host_id", DOCTOR_ERROR, str(exc)))
+    else:
+        checks.append(
+            DoctorCheck(
+                "host_id",
+                DOCTOR_OK,
+                host_id or "auto (persisted under state.dir)",
+            )
         )
-    )
 
     hook_settings = config.hook_command_settings()
     checks.append(_check_hook_commands(config.hooks.get("commands", []), hook_settings))

@@ -6,8 +6,17 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from nas_photosync.app.config import Config
-from nas_photosync.app.runtime import Runtime, build_notifier, build_runtime
+from nas_photosync.app.doctor import DOCTOR_ERROR, DOCTOR_OK, run_doctor
+from nas_photosync.app.runtime import (
+    Runtime,
+    build_ledger_paths,
+    build_notifier,
+    build_runtime,
+)
+from nas_photosync.core.filenames import InvalidHostIdError
 from nas_photosync.ledger.client import LedgerClient
 from nas_photosync.platforms.feedback import Feedback
 from nas_photosync.platforms.notify import DesktopNotifier
@@ -46,6 +55,62 @@ def make_config(tmp_path: Path) -> Config:
 
 class TestBuildRuntime:
     """build_runtime 装配测试"""
+
+    def test_invalid_host_id_config_is_rejected(self, tmp_path):
+        """配置中的非法 host_id 在构建账本路径时直接报错"""
+        config = make_config(tmp_path)
+        config._config["ledger"]["host_id"] = "../evil"
+        with pytest.raises(InvalidHostIdError):
+            build_ledger_paths(config)
+
+    def test_null_or_non_string_host_id_config(self, tmp_path):
+        """YAML null 等价于未配置自动生成；非字符串类型显式拒绝"""
+        config = make_config(tmp_path)
+        config._config["ledger"]["host_id"] = None
+        assert config.ledger_host_id == ""
+        paths, host_id = build_ledger_paths(config)
+        assert host_id != "None"
+        assert paths.host_id == host_id
+
+        config._config["ledger"]["host_id"] = 123
+        with pytest.raises(InvalidHostIdError, match="must be a string or null"):
+            build_ledger_paths(config)
+
+    def test_host_id_property_trims_configured_value(self, tmp_path):
+        """字符串 host_id 去除首尾空白后返回"""
+        config = make_config(tmp_path)
+        config._config["ledger"]["host_id"] = "  host-1  "
+        assert config.ledger_host_id == "host-1"
+
+    def test_doctor_checks_configured_host_id(self, tmp_path):
+        """doctor 报告合法/非法/非字符串 host_id 配置"""
+        config = make_config(tmp_path)
+        config._config["state"]["dir"] = str(tmp_path / "state")
+        config._config["cache"]["dir"] = str(tmp_path / "cache")
+        config._config["source"]["scan_roots"] = [str(tmp_path)]
+        config._config["ledger"]["host_id"] = "good-host"
+        report = run_doctor(config, online=False)
+        host_check = next(
+            check for check in report["checks"] if check["name"] == "host_id"
+        )
+        assert host_check["status"] == DOCTOR_OK
+        assert host_check["detail"] == "good-host"
+
+        config._config["ledger"]["host_id"] = "bad host"
+        report = run_doctor(config, online=False)
+        host_check = next(
+            check for check in report["checks"] if check["name"] == "host_id"
+        )
+        assert host_check["status"] == DOCTOR_ERROR
+        assert "host_id" in host_check["detail"]
+
+        config._config["ledger"]["host_id"] = 123
+        report = run_doctor(config, online=False)
+        host_check = next(
+            check for check in report["checks"] if check["name"] == "host_id"
+        )
+        assert host_check["status"] == DOCTOR_ERROR
+        assert "must be a string or null" in host_check["detail"]
 
     def test_builds_and_releases_components(self, tmp_path):
         """构建运行时并可通过上下文管理器释放"""
