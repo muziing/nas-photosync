@@ -12,7 +12,11 @@ import sys
 from collections.abc import Callable
 from functools import wraps
 
-from nas_photosync.app.services import LockBusyError, operation_lock
+from nas_photosync.app.services import (
+    LockBusyError,
+    LockPathError,
+    operation_lock,
+)
 from nas_photosync.cli.context import get_config
 from nas_photosync.core.i18n import tr
 
@@ -43,7 +47,7 @@ def _locked(blocking: bool) -> Callable[[CommandFunc], CommandFunc]:
             try:
                 with operation_lock(config.lock_path, blocking=blocking):
                     return func(args)
-            except LockBusyError as exc:
+            except (LockBusyError, LockPathError) as exc:
                 logger.error("%s", exc)
                 # --json 模式下 stdout 必须保持纯净，错误信息改走 stderr
                 stream = sys.stderr if getattr(args, "json", False) else sys.stdout

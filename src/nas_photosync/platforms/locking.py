@@ -44,6 +44,10 @@ class LockBusyError(RuntimeError):
     """另一个 NAS PhotoSync 操作正在持有本地锁"""
 
 
+class LockPathError(OSError):
+    """锁文件路径不可用：符号链接、非普通文件、属主不符或无法打开"""
+
+
 if sys.platform == "win32":
     import msvcrt
 
@@ -193,40 +197,44 @@ def operation_lock(
 
     Raises:
         LockBusyError: 非阻塞模式下锁已被其他进程占用
+        LockPathError: 锁父目录或锁文件路径非法、为符号链接、属主不符或无法打开
     """
-    # 锁父目录必须是当前用户私有的 0700 目录；已有宽松目录会被收紧并告警。
-    ensure_private_dir(path.parent, mode=0o700, purpose="lock")
-
     # 使用 O_NOFOLLOW/O_CLOEXEC 打开，随后只对已打开的 fd 做 fstat/fchmod，
-    # 避免路径二次解析导致符号链接或 TOCTOU 写穿。
+    # 避免路径二次解析导致符号链接或 TOCTOU 写穿。路径层/权限层错误统一
+    # 转换为 LockPathError（OSError 子类），让调用方区分锁冲突与锁不可用。
     fd = -1
     try:
-        fd = open_regular_file(
-            path,
-            os.O_RDWR | os.O_CREAT,
-            create_mode=LOCK_FILE_MODE,
-            enforce_mode=None,
-            purpose="lock file",
-        )
-        info = os.fstat(fd)
-        if not IS_WINDOWS and info.st_uid != os.geteuid():
-            raise OSError(
-                f"Lock file is owned by uid {info.st_uid}, expected {os.geteuid()}: "
-                f"{path}"
+        try:
+            # 锁父目录必须是当前用户私有的 0700 目录；已有宽松目录会被收紧并告警。
+            ensure_private_dir(path.parent, mode=0o700, purpose="lock")
+            fd = open_regular_file(
+                path,
+                os.O_RDWR | os.O_CREAT,
+                create_mode=LOCK_FILE_MODE,
+                enforce_mode=None,
+                purpose="lock file",
             )
-        if not IS_WINDOWS:
-            try:
-                os.fchmod(fd, LOCK_FILE_MODE)
-            except OSError:
-                # 权限调整失败不应影响加锁本身（如文件系统不支持 chmod）
-                logger.debug(
-                    "Cannot adjust lock file permissions: %s", path, exc_info=True
+            info = os.fstat(fd)
+            if not IS_WINDOWS and info.st_uid != os.geteuid():
+                raise OSError(
+                    f"Lock file is owned by uid {info.st_uid}, expected "
+                    f"{os.geteuid()}: {path}"
                 )
-        handle = os.fdopen(fd, "r+", encoding="utf-8")
-        fd = -1
-    finally:
-        if fd >= 0:
-            os.close(fd)
+            if not IS_WINDOWS:
+                try:
+                    os.fchmod(fd, LOCK_FILE_MODE)
+                except OSError:
+                    # 权限调整失败不应影响加锁本身（如文件系统不支持 chmod）
+                    logger.debug(
+                        "Cannot adjust lock file permissions: %s", path, exc_info=True
+                    )
+            handle = os.fdopen(fd, "r+", encoding="utf-8")
+            fd = -1
+        finally:
+            if fd >= 0:
+                os.close(fd)
+    except OSError as exc:
+        raise LockPathError(f"Cannot use lock file {path}: {exc}") from exc
     try:
         _acquire_platform_lock(handle, blocking=blocking, path=path)
     except BaseException:

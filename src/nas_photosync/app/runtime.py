@@ -64,6 +64,10 @@ logger = logging.getLogger(__name__)
 NASUploader = UploadEngine
 
 
+class TargetConfigError(ValueError):
+    """目标后端配置校验失败（可由用户修正的配置错误）"""
+
+
 @dataclass
 class Runtime:
     """一组运行时组件"""
@@ -263,16 +267,22 @@ def build_backend(config: Config) -> TargetBackend:
         目标后端实例
 
     Raises:
-        ValueError: 后端不受支持（如 smb/ftp）或配置缺失
+        TargetConfigError: 后端不受支持（如 smb/ftp）、配置缺失或后端配置校验失败
+        WebDAVExtraMissingError: WebDAV 可选依赖 httpx 未安装
     """
     backend = config.destination_backend
     if backend == "local":
         return LocalBackend(None)
-    if backend == "sftp":
-        return SSHBackend(build_ssh_config(config))
-    if backend == "webdav":
-        return WebDAVBackend(build_webdav_config(config))
-    raise ValueError(
+    try:
+        if backend == "sftp":
+            return SSHBackend(build_ssh_config(config))
+        if backend == "webdav":
+            return WebDAVBackend(build_webdav_config(config))
+    except (OSError, ValueError) as exc:
+        # 配置校验错误统一包装为可被 CLI 转换为用户错误（退出码 2）的
+        # 专用异常，同时保留 ValueError 基类以兼容既有调用与测试。
+        raise TargetConfigError(str(exc)) from None
+    raise TargetConfigError(
         f"destination.backend {backend!r} is not supported; use 'webdav' or "
         "'local' with an operating-system mount instead; supported backends: "
         "'sftp', 'local', 'webdav'"

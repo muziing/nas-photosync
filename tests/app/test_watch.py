@@ -299,6 +299,26 @@ class TestWatchDetection:
             dry_run=False,
         )
 
+    def test_lock_path_error_returns_two(
+        self, watch_config, clock, card, monkeypatch, caplog
+    ):
+        """锁路径不可用时 watch 返回 2 并记录错误，不调用同步"""
+        from nas_photosync.platforms.locking import LockPathError
+
+        def broken_lock(_config):
+            raise LockPathError("Cannot use lock file /bad/lock")
+
+        sync_mock = MagicMock(return_value=success_result(card))
+        monkeypatch.setattr(watch, "_sync_lock", broken_lock)
+        with (
+            patch("nas_photosync.app.watch.list_candidate_mounts", return_value=[card]),
+            patch("nas_photosync.app.watch._is_valid_card", return_value=True),
+            caplog.at_level(logging.ERROR),
+        ):
+            assert watch.watch_once(watch_config, sync_func=sync_mock) == 2
+        assert "Cannot use local operation lock" in caplog.text
+        sync_mock.assert_not_called()
+
     def test_sync_func_injection_avoids_patch(self, watch_config, clock, card):
         """通过 sync_func 注入同步函数，避免 patch 模块全局变量"""
         sync_mock = MagicMock(return_value=success_result(card))

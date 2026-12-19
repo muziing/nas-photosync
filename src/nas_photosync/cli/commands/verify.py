@@ -12,6 +12,7 @@ import logging
 from pathlib import Path
 
 from nas_photosync.app.logging import setup_logging
+from nas_photosync.app.runtime import TargetConfigError
 from nas_photosync.app.services import (
     inspect_card,
     list_candidate_mounts,
@@ -242,6 +243,17 @@ def cmd_verify_card(args: argparse.Namespace) -> int:
             mode=mode,
             offline=bool(args.offline),
             strict_ignored=bool(args.strict_ignored),
+        )
+    except TargetConfigError as exc:
+        # 配置校验失败属于用户可修正错误：返回用法/配置退出码 2，
+        # 不把堆栈或底层异常链暴露给用户。
+        logger.error("Invalid target configuration: %s", exc)
+        return _fail(
+            args,
+            tr("Error: cannot verify card: %(error)s", error=exc),
+            f"verify-card failed: {exc}",
+            2,
+            mount,
         )
     except Exception as exc:  # noqa: BLE001 - 命令层统一转成结构化结果
         logger.exception("verify-card failed")

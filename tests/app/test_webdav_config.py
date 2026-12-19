@@ -16,6 +16,7 @@ from nas_photosync.app.config import Config
 from nas_photosync.app.config_defaults import default_config
 from nas_photosync.app.doctor import DOCTOR_ERROR, DOCTOR_OK, DOCTOR_WARNING, run_doctor
 from nas_photosync.app.runtime import (
+    TargetConfigError,
     build_backend,
     build_webdav_config,
 )
@@ -294,6 +295,31 @@ class TestRuntimeBackend:
         config = Config(config_path=str(tmp_path / "config.yaml"))
         config._config["destination"]["backend"] = "smb"
         with pytest.raises(ValueError, match="sftp.*local.*webdav"):
+            build_backend(config)
+
+    def test_build_backend_wraps_config_errors_without_secret_leak(
+        self, tmp_path: Path
+    ) -> None:
+        """后端配置校验失败包装为 TargetConfigError，脱敏且不保留异常链"""
+        config = _make_webdav_config(
+            tmp_path,
+            webdav_overrides={
+                "url": "https://tester:top-secret@nas.example.test:bad-port"
+            },
+        )
+        with pytest.raises(
+            TargetConfigError, match="invalid destination.webdav.url"
+        ) as exc_info:
+            build_backend(config)
+        assert isinstance(exc_info.value, ValueError)
+        assert exc_info.value.__cause__ is None
+        assert "top-secret" not in str(exc_info.value)
+
+    def test_build_backend_wraps_sftp_config_error(self, tmp_path: Path) -> None:
+        """SFTP 安全开关校验失败同样包装为 TargetConfigError"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        config._config["destination"]["sftp"]["strict_host_key_checking"] = False
+        with pytest.raises(TargetConfigError, match="strict_host_key_checking"):
             build_backend(config)
 
 

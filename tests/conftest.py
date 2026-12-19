@@ -7,6 +7,7 @@ pytest 公共配置与共享 fixture
 
 from __future__ import annotations
 
+import logging
 from unittest.mock import MagicMock
 
 import pytest
@@ -31,6 +32,26 @@ def silence_watch_notifications(monkeypatch: pytest.MonkeyPatch) -> None:
     """
     stub = MagicMock()
     monkeypatch.setattr(watch_module, "build_notifier", lambda config: stub)
+
+
+@pytest.fixture(autouse=True)
+def reset_root_logging_handlers() -> None:
+    """
+    每个测试结束后清理根 logger 的 handler
+
+    ``setup_logging`` 会把 handler 绑定到当前测试捕获的 stderr 流；若不在
+    测试结束后关闭并移除，后续测试在调用 ``setup_logging`` 之前记录日志时
+    可能写入已关闭的流并输出 ``--- Logging error ---``。
+    """
+    yield
+    root = logging.getLogger()
+    for handler in list(root.handlers):
+        root.removeHandler(handler)
+        try:
+            handler.close()
+        except Exception:  # noqa: BLE001 - 测试清理不能掩盖原始失败
+            pass
+    root.setLevel(logging.WARNING)
 
 
 @pytest.fixture(autouse=True)

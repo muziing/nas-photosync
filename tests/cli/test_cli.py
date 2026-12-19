@@ -5,6 +5,8 @@
 from __future__ import annotations
 
 import hashlib
+import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -80,6 +82,108 @@ class TestCLI:
         err = capsys.readouterr().err
         assert "invalid host_id" in err
         assert "Traceback" not in err
+
+    def _make_invalid_sftp_config(self, tmp_path) -> Config:
+        """创建因显式关闭主机密钥校验而非法的 SFTP 配置"""
+        config = self._make_config(tmp_path)
+        config._config["destination"]["sftp"]["strict_host_key_checking"] = False
+        config.save()
+        return config
+
+    @pytest.mark.parametrize(
+        "command",
+        [
+            ["status"],
+            ["ledger", "pull"],
+            ["audit"],
+            ["reconcile"],
+        ],
+    )
+    def test_invalid_target_config_returns_two_without_traceback(
+        self, tmp_path, capsys, command
+    ):
+        """非法目标后端配置在维护命令中返回 2 且不输出堆栈"""
+        config = self._make_invalid_sftp_config(tmp_path)
+        code = main(["--config", str(config.config_path), *command])
+        captured = capsys.readouterr()
+        assert code == 2
+        assert "strict_host_key_checking" in captured.err
+        assert "Traceback" not in captured.err + captured.out
+
+    def test_sync_invalid_target_config_returns_two_without_traceback(
+        self, tmp_path, capsys
+    ):
+        """同步遇到非法目标后端配置时返回 2 且不输出堆栈"""
+        config = self._make_invalid_sftp_config(tmp_path)
+        card = tmp_path / "card"
+        card.mkdir()
+        code = main(
+            [
+                "--config",
+                str(config.config_path),
+                "sync",
+                "--mount-point",
+                str(card),
+            ]
+        )
+        captured = capsys.readouterr()
+        assert code == 2
+        assert "strict_host_key_checking" in captured.err
+        assert "Traceback" not in captured.err + captured.out
+
+    @pytest.mark.skipif(os.name != "posix", reason="需要 POSIX 符号链接语义")
+    def test_symlink_lock_path_returns_one_without_traceback(self, tmp_path, capsys):
+        """符号链接锁路径在维护命令中安全失败且不输出堆栈"""
+        config = self._make_config(tmp_path)
+        config.lock_path.parent.mkdir(mode=0o700, exist_ok=True)
+        victim = tmp_path / "victim"
+        victim.write_text("keep\n", encoding="utf-8")
+        config.lock_path.symlink_to(victim)
+
+        code = main(["--config", str(config.config_path), "status"])
+
+        captured = capsys.readouterr()
+        assert code == 1
+        assert "Cannot use lock file" in captured.out
+        assert "Traceback" not in captured.err + captured.out
+        assert victim.read_text(encoding="utf-8") == "keep\n"
+
+    @pytest.mark.skipif(os.name != "posix", reason="需要 POSIX 符号链接语义")
+    @pytest.mark.parametrize("as_json", [False, True])
+    def test_sync_symlink_lock_path_returns_one_without_traceback(
+        self, tmp_path, capsys, as_json
+    ):
+        """同步遇到符号链接锁路径时返回 1，JSON 模式保持合法输出"""
+        config = self._make_config(tmp_path)
+        config.lock_path.parent.mkdir(mode=0o700, exist_ok=True)
+        victim = tmp_path / "victim"
+        victim.write_text("keep\n", encoding="utf-8")
+        config.lock_path.symlink_to(victim)
+        card = tmp_path / "card"
+        card.mkdir()
+        args = [
+            "--config",
+            str(config.config_path),
+            "sync",
+            "--mount-point",
+            str(card),
+        ]
+        if as_json:
+            args.append("--json")
+
+        code = main(args)
+
+        captured = capsys.readouterr()
+        assert code == 1
+        assert "Traceback" not in captured.err + captured.out
+        if as_json:
+            payload = json.loads(captured.out)
+            assert payload["status"] == "error"
+            assert payload["exit_code"] == 1
+            assert "lock" in payload["detail"].lower()
+        else:
+            assert "Cannot use lock file" in captured.err
+        assert victim.read_text(encoding="utf-8") == "keep\n"
 
     def test_sync_fails_fast_when_lock_busy(self, tmp_path):
         """已有操作持锁时，sync 非阻塞并返回错误"""

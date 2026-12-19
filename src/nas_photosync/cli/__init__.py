@@ -10,6 +10,7 @@ import sys
 
 from nas_photosync.app import i18n
 from nas_photosync.app.runtime import (
+    TargetConfigError,
     TargetUnsupportedError,
     WebDAVExtraMissingError,
 )
@@ -50,6 +51,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         return int(args.func(args) or 0)
     except WebDAVExtraMissingError as exc:
+        print(tr("Error: %(error)s", error=exc), file=sys.stderr)
+        return 2
+    except TargetConfigError as exc:
         print(tr("Error: %(error)s", error=exc), file=sys.stderr)
         return 2
     except TargetUnsupportedError as exc:
