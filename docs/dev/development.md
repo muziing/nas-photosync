@@ -112,8 +112,8 @@ uv run python devtools/check-coverage.py
 # 全部 pre-commit 检查
 uv run pre-commit run --all-files
 
-# 构建 wheel 与 sdist
-uv build
+# 构建 wheel 与 sdist（先 uv sync --locked 安装锁定的 uv-build 后端）
+uv build --no-build-isolation
 ```
 
 质量门禁：
@@ -776,7 +776,7 @@ Windows `watch` 明细见 [`design/watch-mode-design.md`](design/watch-mode-desi
 ### 10.1 构建
 
 ```bash
-uv build
+uv build --no-build-isolation
 ```
 
 产物在 `dist/`：wheel 与 sdist。项目使用 `uv_build` 后端；
@@ -799,8 +799,17 @@ uv run python devtools/check-wheel.py dist/*.whl
 
 # 检查 sdist 必需内容并排除过程文档、缓存与敏感文件（CI 使用）
 uv run python devtools/check-sdist.py dist/*.tar.gz
-uvx twine check dist/*
+uv run --locked twine check dist/*
 ```
+
+构建后端 `uv_build` 在 `[build-system]` 中精确固定为 `0.13.14`，并由
+`dev` 依赖组的 `uv-build==0.13.14` 与 `uv.lock` 记录哈希；PEP 517 隔离构建
+不读取 `uv.lock`，因此先 `uv sync --locked` 再用
+`uv build --no-build-isolation` 复用锁文件哈希约束的后端。`twine` 也在
+`dev` 组锁定，发布/CI 使用 `uv run --locked twine check`，不使用 `uvx`
+临时解析发布工具。运行时依赖均声明兼容上界，避免用户侧解析到不兼容大版本。
+workflow 中所有 Actions 固定完整 commit SHA，pre-commit
+hook `rev` 同样固定 SHA，依赖更新由 Dependabot 每周创建 PR 后人工审核。
 
 ### 10.2 版本号
 

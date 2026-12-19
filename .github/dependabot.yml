@@ -1,0 +1,26 @@
+# Dependabot 依赖更新配置
+#
+# 安全策略（SEC-04）：
+# - GitHub Actions 固定完整 commit SHA，由 Dependabot 每周检查上游新版本；
+# - uv.lock 锁定运行/开发依赖与固定版本的构建后端，由 Dependabot 每周检查更新；
+# - 所有自动创建的 PR 都必须人工审核 diff 后合并，不自动合并；
+# - pre-commit hook 的 rev 不在 Dependabot 支持范围内，需人工定期检查并审核。
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "security"
+
+  - package-ecosystem: "uv"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "security"

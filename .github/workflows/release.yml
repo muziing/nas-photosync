@@ -30,11 +30,22 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # actions/checkout v7
+        with:
+          # 需要完整历史以校验 tag 源自 master 受保护分支
+          fetch-depth: 0
+
+      - name: Verify tag commit is on master
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          git fetch --no-tags origin master:refs/remotes/origin/master
+          TAG_COMMIT="refs/tags/${GITHUB_REF_NAME}^{commit}"
+          git merge-base --is-ancestor "${TAG_COMMIT}" origin/master
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@v10.4.2
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # astral-sh/setup-uv v10.4.2
         with:
+          version: "0.13.14"
           enable-cache: true
 
       - name: Install Python 3.14
@@ -45,22 +56,22 @@ jobs:
 
       - name: Check tag matches version
         if: startsWith(github.ref, 'refs/tags/v')
-        run: uv run python devtools/check-version.py --expect "${GITHUB_REF_NAME#v}"
+        run: uv run --locked python devtools/check-version.py --expect "${GITHUB_REF_NAME#v}"
 
       - name: Run tests
-        run: uv run pytest --no-cov -q
+        run: uv run --locked pytest --no-cov -q
 
       - name: Build
-        run: uv build
+        run: uv build --no-build-isolation
 
       - name: Check wheel contents
-        run: uv run python devtools/check-wheel.py dist/*.whl
+        run: uv run --locked python devtools/check-wheel.py dist/*.whl
 
       - name: Check sdist contents
-        run: uv run python devtools/check-sdist.py dist/*.tar.gz
+        run: uv run --locked python devtools/check-sdist.py dist/*.tar.gz
 
       - name: Twine check
-        run: uvx twine check dist/*
+        run: uv run --locked twine check dist/*
 
       - name: Install wheel smoke test
         run: |
@@ -74,16 +85,26 @@ jobs:
           HOME="${TMP_HOME}" "${TMP_VENV}/bin/nasphotosync" config init >/dev/null
           HOME="${TMP_HOME}" "${TMP_VENV}/bin/nasphotosync" doctor --offline >/dev/null
 
+      - name: Generate SHA-256 checksums
+        run: sha256sum dist/*.whl dist/*.tar.gz > SHA256SUMS
+
       - name: Upload distributions
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # actions/upload-artifact v7
         with:
           name: dist
           path: dist/
           if-no-files-found: error
 
+      - name: Upload checksums
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # actions/upload-artifact v7
+        with:
+          name: checksums
+          path: SHA256SUMS
+          if-no-files-found: error
+
   publish-testpypi:
     name: Publish to TestPyPI
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.target == 'testpypi'
     needs: [build]
     runs-on: ubuntu-latest
     environment:
@@ -93,13 +114,22 @@ jobs:
       id-token: write
     steps:
       - name: Download distributions
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131  # actions/download-artifact v7
         with:
           name: dist
           path: dist
 
+      - name: Download checksums
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131  # actions/download-artifact v7
+        with:
+          name: checksums
+          path: .
+
+      - name: Verify SHA-256 checksums
+        run: sha256sum -c SHA256SUMS
+
       - name: Publish
-        uses: pypa/gh-action-pypi-publish@release/v1
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # pypa/gh-action-pypi-publish release/v1
         with:
           repository-url: https://test.pypi.org/legacy/
           packages-dir: dist/
@@ -108,7 +138,7 @@ jobs:
 
   publish-pypi:
     name: Publish to PyPI
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: [build]
     runs-on: ubuntu-latest
     environment:
@@ -118,13 +148,22 @@ jobs:
       id-token: write
     steps:
       - name: Download distributions
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131  # actions/download-artifact v7
         with:
           name: dist
           path: dist
 
+      - name: Download checksums
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131  # actions/download-artifact v7
+        with:
+          name: checksums
+          path: .
+
+      - name: Verify SHA-256 checksums
+        run: sha256sum -c SHA256SUMS
+
       - name: Publish
-        uses: pypa/gh-action-pypi-publish@release/v1
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # pypa/gh-action-pypi-publish release/v1
         with:
           packages-dir: dist/
           attestations: true

@@ -33,11 +33,11 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
-    "exifread>=3.5.1",
-    "pyyaml>=6.0",
-    "timezonefinder>=9.0.0",
-    "tzdata>=2024.1; sys_platform == 'win32'",
-    "watchdog>=3.0.0",
+    "exifread>=3.5.1,<4",
+    "pyyaml>=6.0,<7",
+    "timezonefinder>=9.0.0,<10",
+    "tzdata>=2024.1,<2027; sys_platform == 'win32'",
+    "watchdog>=3.0.0,<8",
 ]
 
 [project.optional-dependencies]
@@ -54,7 +54,7 @@ Documentation = "https://github.com/muziing/nas-photosync/tree/master/docs"
 Changelog = "https://github.com/muziing/nas-photosync/blob/master/CHANGELOG.md"
 
 [build-system]
-requires = ["uv_build>=0.13.10,<0.14.0"]
+requires = ["uv_build==0.13.14"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
@@ -100,7 +100,10 @@ dev = [
     "mypy>=1.18.0",
     "ruff>=0.14.0",
     "pre-commit>=3.6.0",
+    "twine>=7.0.0",
     "types-pyyaml>=6.0.0",
+    # 与 [build-system] 的 uv_build==0.13.14 保持一致，由 uv.lock 记录哈希
+    "uv-build==0.13.14",
 ]
 docs = [
     "mkdocs-material>=9.8.2",

@@ -158,7 +158,7 @@ ARG UV_IMAGE / ARG PYTHON_IMAGE        # 默认上游地址，可按网络环境
 
 | 渠道 | 实现 | 适用 |
 |---|---|---|
-| GHCR 预构建 | [`.github/workflows/docker.yml`](https://github.com/muziing/nas-photosync/blob/master/.github/workflows/docker.yml)：推送 `v*` 标签触发 buildx，产出 `:<version>`、`:<major>.<minor>`、`:latest` | NAS 可访问 `ghcr.io`（或镜像站） |
+| GHCR 预构建 | [`.github/workflows/docker.yml`](https://github.com/muziing/nas-photosync/blob/master/.github/workflows/docker.yml)：推送 `v*` 标签触发 buildx，产出 `:<version>`、`:<major>.<minor>`、`:latest`；所有 Actions 固定完整 commit SHA，由 Dependabot 每周更新并人工审核（[`release.md`](../release.md)） | NAS 可访问 `ghcr.io`（或镜像站） |
 | 离线导入 | [`scripts/export-image.sh`](https://github.com/muziing/nas-photosync/blob/master/scripts/export-image.sh)：`docker save \| gzip -1`，再 `docker load` | NAS 不联网、内网部署 |
 | 本地构建 | `docker build`（网络受限时配合 `--build-arg` 与 `--network host`） | 开发验证、定制镜像 |
 | 可选 WebDAV 构建 | `docker build --build-arg WITH_WEBDAV=1 -t nas-photosync:<version>-local-webdav .` | 容器不在 NAS 本机或目标目录无法方便 bind mount 的边缘场景 |
