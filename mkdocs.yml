@@ -163,6 +163,7 @@ nav:
           - PyPI 分发设计: dev/design/pypi-distribution-design.md
       - 流程与规划:
           - 路线图: dev/roadmap.md
+          - 安全加固待办: dev/security-hardening.md
           - 发布流程: dev/release.md
           - 项目定位: dev/design/project-positioning.md
           - 竞品参考: dev/design/competitive-reference.md
