@@ -147,7 +147,7 @@ docker compose run --rm nas-photosync \
 | 项目 | 状态 |
 |---|---|
 | 群晖 / 威联通等其他 NAS | 未验证 |
-| 容器内 WebDAV 连接真实 NAS 同步 | 未验证（仅验证镜像构建与依赖内容；容器在 NAS 本机仍优先 `local`） |
+| 容器内 WebDAV 连接真实 NAS 同步 | 部分验证（2026-12-19 开发机 Docker 0.7.0 `WITH_WEBDAV=1` 镜像连接真实 fnOS WebDAV 完成 sync/hash 校验/二次跳过/`audit --hash --adopt`；未在 NAS 本机 Docker 复测） |
 | ARM64 镜像 | 未构建 |
 | 大文件/视频上传、长时间运行 | 未验证 |
 | 容器重建后的完整状态恢复 | 部分验证（`host_id` 保持） |

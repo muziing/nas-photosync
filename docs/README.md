@@ -2,7 +2,7 @@
 
 > 文档类型：文档总索引
 > 状态：当前
-> 最后更新：2026-12-18
+> 最后更新：2026-12-19
 
 本文是 NAS PhotoSync 的文档地图，按读者角色和任务分流。用户文档和开发文档
 已经分到两套目录，避免把设计文档当用户手册，也避免在多个文档中寻找同一个
@@ -52,6 +52,7 @@ docs/
     development.md           开发手册
     architecture.md          架构
     roadmap.md               路线图与优先级
+    security-hardening.md    安全加固待办与阶段
     release.md               发布检查与操作步骤
     design/                  功能设计
     test-plans/              实机验收
@@ -92,6 +93,7 @@ docs/
 | [`dev/development.md`](dev/development.md) | 开发环境、常用命令、代码结构、扩展、测试、构建、约定 |
 | [`dev/architecture.md`](dev/architecture.md) | 包结构、依赖方向、运行时装配 |
 | [`dev/roadmap.md`](dev/roadmap.md) | 当前状态、已完成、待完成、候选/待评估、暂缓与非目标 |
+| [`dev/security-hardening.md`](dev/security-hardening.md) | 安全加固待办、S0/S1/S2 阶段、验收项与实现记录 |
 | [`dev/release.md`](dev/release.md) | 发布前检查、版本与 tag、TestPyPI/PyPI 步骤、回滚 |
 | [`dev/design/project-positioning.md`](dev/design/project-positioning.md) | 定位、目标用户、核心不变量、范围与非目标 |
 | [`dev/design/platform-support.md`](dev/design/platform-support.md) | 平台矩阵、源卡/NAS 挂载策略、macOS 兼容策略 |
@@ -134,6 +136,7 @@ docs/
 | 开发环境、测试、构建、开发约定 | [`dev/development.md`](dev/development.md) |
 | 包结构与依赖方向 | [`dev/architecture.md`](dev/architecture.md) |
 | 当前进度、已完成、待完成、候选/待评估、暂缓与非目标 | [`dev/roadmap.md`](dev/roadmap.md) |
+| 安全加固待办、阶段、验收项与完成状态 | [`dev/security-hardening.md`](dev/security-hardening.md) |
 | 项目定位、目标用户、核心不变量、非目标 | [`dev/design/project-positioning.md`](dev/design/project-positioning.md) |
 | 平台支持矩阵、挂载策略、macOS 策略 | [`dev/design/platform-support.md`](dev/design/platform-support.md) |
 | 照片/HEIF/视频范围与时间来源 | [`dev/design/media-support.md`](dev/design/media-support.md) |
@@ -171,6 +174,7 @@ docs/
 | [`dev/development.md`](dev/development.md) | 当前 | 开发流程、代码结构、测试、构建、开发约定 |
 | [`dev/architecture.md`](dev/architecture.md) | 当前 | 包结构、依赖规则、运行时装配 |
 | [`dev/roadmap.md`](dev/roadmap.md) | 当前（方向性） | 当前进度、待完成、候选、暂缓与非目标；不承诺版本时间 |
+| [`dev/security-hardening.md`](dev/security-hardening.md) | 待执行（安全加固待办） | 安全审计发现的可执行待办、阶段与验收项；完成后逐项更新状态与设计文档 |
 | [`dev/design/project-positioning.md`](dev/design/project-positioning.md) | 当前 | 定位、范围、非目标 |
 | [`dev/design/platform-support.md`](dev/design/platform-support.md) | 当前 | 平台矩阵与 macOS 策略 |
 | [`dev/design/media-support.md`](dev/design/media-support.md) | 已实现（混合卡实机通过） | HEIF 与 DCIM 内视频、时间来源、识别范围 |
@@ -187,14 +191,14 @@ docs/
 | [`dev/design/upload-safety-design.md`](dev/design/upload-safety-design.md) | 当前 | 本地落盘、不覆盖、上传后校验、超时、临时文件与中断恢复 |
 | [`dev/design/photo-layout-design.md`](dev/design/photo-layout-design.md) | 当前 | 平铺/月度目录、时间来源、相对路径与混存 |
 | [`dev/design/backend-architecture.md`](dev/design/backend-architecture.md) | 当前（local / SFTP / WebDAV） | 目标后端契约与扩展方式 |
-| [`dev/design/webdav-backend-design.md`](dev/design/webdav-backend-design.md) | 已实现并完成 fnOS 实机验收；客户端导入/采纳 2026-12-18 补齐，fnOS 实机复测待补 | 原生 WebDAV 后端设计与验证记录 |
+| [`dev/design/webdav-backend-design.md`](dev/design/webdav-backend-design.md) | 已实现并完成 fnOS 实机验收；客户端导入/采纳 2026-12-18 补齐，2026-12-19 实机复测通过 | 原生 WebDAV 后端设计与验证记录 |
 | [`dev/design/docker-deployment-design.md`](dev/design/docker-deployment-design.md) | 当前（2026-12-14 实机验收） | 镜像结构、挂载与权限、分发、升级回滚 |
 | [`dev/design/pypi-distribution-design.md`](dev/design/pypi-distribution-design.md) | 已发布（0.7.0，2026-12-18） | PyPI 发布前置工作、产物、发布通道与系统集成 |
 | [`dev/release.md`](dev/release.md) | 当前 | 发布检查清单与操作步骤 |
 | [`dev/design/multi-card-queue-design.md`](dev/design/multi-card-queue-design.md) | 草案 | 多卡队列未来设计 |
 | [`dev/test-plans/windows-test-plan.md`](dev/test-plans/windows-test-plan.md) | 已执行（2026-12-11 全量回归；2026-12-15 补充 3.12/3.13/3.14） | 第 0 节清单、第 8 节结果与验收步骤 |
 | [`dev/test-plans/nas-docker-test-plan.md`](dev/test-plans/nas-docker-test-plan.md) | 已执行（2026-12-14 fnOS） | 第 3 节清单、第 4 节结果与未覆盖项 |
-| [`dev/test-plans/fnos-webdav-test-plan.md`](dev/test-plans/fnos-webdav-test-plan.md) | 已执行（2026-12-16 fnOS）；客户端导入/采纳变更的实机复测待补 | 第 3 节清单、第 5 节结果与部署说明 |
+| [`dev/test-plans/fnos-webdav-test-plan.md`](dev/test-plans/fnos-webdav-test-plan.md) | 已执行（2026-12-16 fnOS；2026-12-19 补做 F4/F5 及补充覆盖，验收清单全部实机通过） | 第 3 节清单、第 5 节结果与部署说明 |
 | `dev/archive/*`（本地） | 已归档（不入库） | 本地过程记录与日志；被 `.gitignore` 与 sdist 排除，不作为当前实现依据 |
 
 ---

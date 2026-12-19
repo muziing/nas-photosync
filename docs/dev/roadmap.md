@@ -2,10 +2,11 @@
 
 > 文档类型：路线图
 > 状态：当前（方向性说明，不代表版本承诺）
-> 最后更新：2026-12-18
+> 最后更新：2026-12-19
 > 读者：维护者、贡献者、需要判断项目现状与下一步方向的用户
 >
 > 相关文档：
+> [`security-hardening.md`](security-hardening.md)（安全加固待办与阶段）、
 > [`design/project-positioning.md`](design/project-positioning.md)（定位与非目标）、
 > [`design/platform-support.md`](design/platform-support.md)（平台矩阵）、
 > [`design/media-support.md`](design/media-support.md)（媒体范围）、
@@ -22,7 +23,7 @@
 nas-photosync` 与 `pipx install nas-photosync` 是推荐安装方式，源码安装和
 Docker 镜像继续保留。
 
-当前 **P0（可信拷贝底线）没有未完成项**。以下能力已经实现并有自动化测试：
+当前 **P0（可信拷贝底线）在功能交付上没有未完成项**。以下能力已经实现并有自动化测试：
 
 - **同步核心**：相机卡识别、SHA-256 去重、NAS 只追加账本、删片不重传、
   快速跳过（L0/L1/L2）、滚动校验、缓存可重建；
@@ -78,6 +79,10 @@ Docker 镜像继续保留。
   [`test-plans/fnos-webdav-test-plan.md`](test-plans/fnos-webdav-test-plan.md)）；
 - Linux/Windows 单元与集成测试、Python 3.12–3.14 测试矩阵。
 
+> 2026-12-19 完成一轮本地静态安全审计，另见 §4.4 安全加固待办（S0/S1/S2
+> 阶段）。S0 项涉及本机执行、本地文件越界、root 信任边界与发布供应链，建议在
+> 下一版本前完成；该清单不代表当前功能回退，但属于当前优先于新功能的加固工作。
+
 ---
 
 ## 2. 状态与优先级约定
@@ -111,7 +116,7 @@ Docker 镜像继续保留。
 | 声音、桌面通知与蜂鸣器降级 | [`design/audio-notification-design.md`](design/audio-notification-design.md) | Linux/Windows 已实测 |
 | 外部命令钩子与无头通知接入 | [`design/command-hooks-design.md`](design/command-hooks-design.md) | 代码与自动化测试完成 |
 | 上传安全、不覆盖、校验、中断恢复 | [`design/upload-safety-design.md`](design/upload-safety-design.md) | 已实现；含远端改名超时与安全重试（`transfer.rename.*`，探测状态后才重试，绝不覆盖最终文件） |
-| 目标后端 `local` / `sftp` / `webdav` | [`design/backend-architecture.md`](design/backend-architecture.md) | 已实现；WebDAV 为可选 extra，Phase 5 fnOS 实机验收已完成；客户端导入/采纳由自动化测试覆盖，fnOS 实机复测待补（见测试计划） |
+| 目标后端 `local` / `sftp` / `webdav` | [`design/backend-architecture.md`](design/backend-architecture.md) | 已实现；WebDAV 为可选 extra，Phase 5 fnOS 实机验收已完成；客户端导入/采纳于 2026-12-19 完成 fnOS 实机复测（见测试计划） |
 | 照片目录布局 `flat` / `monthly` | [`design/photo-layout-design.md`](design/photo-layout-design.md) | 已实现 |
 | 媒体格式与时间来源 | [`design/media-support.md`](design/media-support.md) | 混合卡 HEIF/视频已验收 |
 | `verify-card` 只读核验 | [`design/verify-card-design.md`](design/verify-card-design.md) | 已实现并实机验收 |
@@ -157,6 +162,28 @@ Docker 镜像继续保留。
 | Docker 大视频/长时间运行 | 未验证直传大视频与 >24h 常驻 | 按需补 Docker 验收 |
 | 容器重建后的完整状态恢复 | 仅验证 `host_id` 保持 | 补 `/state`、`/cache`、outbox、journal 恢复验证 |
 | fnOS Docker GUI 流程 | 只按 SSH + Compose/CLI 验收 | 按 GUI 流程补验收 |
+
+### 4.4 安全加固（S0/S1/S2，待分批执行）
+
+2026-12-19 完成一轮本地静态安全审计（报告保存在本地
+`docs/dev/archive/2026-12-19-security-audit-report.md`，不入库）；发现的
+可执行待办、验收项与实现记录统一维护在
+[`security-hardening.md`](security-hardening.md)。截至本日尚未开始系统性修复，
+各工作包状态为“待开始”。
+
+| 批次 | 阶段 | 主题 | 待办入口 | 状态 |
+|---|---|---|---|---|
+| 第一批：信任边界与发布链 | S0（对应 P0 投入） | SEC-01 SFTP 批处理命令注入与文件名校验；SEC-02 账本路径穿越与 `host_id` 校验；SEC-03 自动挂载 root helper 与安装脚本信任边界；SEC-04 CI/发布供应链固定 | [`security-hardening.md`](security-hardening.md) §3 SEC-01～SEC-04 | 待开始 |
+| 第二批：核心加固 | S1（对应 P1 投入） | SEC-05 账本完整性与 outbox 原子性；SEC-06 本地文件权限/配置/锁；SEC-07 SSH/WebDAV 校验与凭据；SEC-08 外部命令、挂载与脚本参数；SEC-09 Docker 工作流与镜像；SEC-10 输入资源上限；SEC-11 文件名与终端/日志转义；SEC-12 快速跳过与 `verify-card` 信任边界 | [`security-hardening.md`](security-hardening.md) §3 SEC-05～SEC-12 | 待开始 |
+| 第三批：纵深防御与收尾 | S2（对应 P2 投入） | SEC-13 数值解析、watch 信号与 Windows 开发脚本健壮性；SEC-14 Compose、发布标签与文档/验收收尾 | [`security-hardening.md`](security-hardening.md) §3 SEC-13、SEC-14 | 待开始 |
+
+执行规则：
+
+- 每完成一个工作包，在 [`security-hardening.md`](security-hardening.md) 勾选
+  复选框并补实现记录，同时更新本表状态；
+- 涉及用户可见行为变化时同步 `docs/user/` 中英镜像与对应设计文档；
+- 发布前遵循 [`release.md`](release.md) 中新增的安全门禁：确认 S0 项已完成或
+  明确记录暂缓理由。
 
 ---
 
@@ -219,7 +246,9 @@ Docker 镜像继续保留。
 
 ### 7.1 发布原则
 
-- 每次发布先保证 P0 安全项，再谈新功能；
+- 每次发布先保证 P0 安全项，再谈新功能；安全加固待办按
+  [`security-hardening.md`](security-hardening.md) 的 S0/S1/S2 阶段推进，发布前
+  确认 S0 项已完成或明确记录暂缓理由；
 - 用户可见行为变化同步更新 `docs/user/`（中英）与 `docs/dev/` 对应设计；
 - 路线图是方向性说明，不承诺版本时间；发布操作见 [`release.md`](release.md)；
 - 推送、打 tag 与合并 PR 需要当次明确授权。

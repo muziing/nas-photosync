@@ -3,7 +3,7 @@
 > 文档类型：开发文档 / 技术手册
 > 状态：当前实现
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-18
+> 最后更新：2026-12-19
 > 读者：维护者、贡献者、需要在本地调试或扩展 NAS PhotoSync 的开发者
 >
 > 相关文档：
@@ -743,7 +743,7 @@ devtools/windows/run-win-smoke.ps1             # 自动化冒烟检查
 | `verify-card` 只读核验 | 已实机验收（2026-12-15，Nikon Z50 II；详见 `verify-card-design.md` 第 16.1 节） |
 | Windows `watch` | 已实机验证（2026-12-11，R-01–R-36；2026-12-15 补充 Python 3.12/3.13/3.14） |
 | NAS Docker 部署（fnOS） | 已实机验证（2026-12-14，D-01–D-21） |
-| 原生 WebDAV 后端（fnOS） | 已实机验收（2026-12-16，隔离测试目录）；客户端导入/采纳于 2026-12-18 补齐并仅由自动化覆盖，fnOS 实机复测待补；少量条件性未覆盖项与部署注意事项见 [`test-plans/fnos-webdav-test-plan.md`](test-plans/fnos-webdav-test-plan.md) 第 5.2、5.3 节 |
+| 原生 WebDAV 后端（fnOS） | 已实机验收（2026-12-16，隔离测试目录）；客户端导入/采纳于 2026-12-18 补齐，2026-12-19 完成 fnOS 实机复测（F4/F5）；少量条件性未覆盖项与部署注意事项见 [`test-plans/fnos-webdav-test-plan.md`](test-plans/fnos-webdav-test-plan.md) 第 5.2、5.3、5.4 节 |
 | 容器内 fast-skip 与热插拔 | 已实机验证（`/run/udev` + `rslave`） |
 | Python 3.12–3.14 | Linux CI/全量测试通过；Windows 11 实机全量测试通过（2026-12-15，3.12.10/3.13.17/3.14.10） |
 | PyPI 发布与安装 | 0.7.0 已于 2026-12-18 发布到 PyPI；TestPyPI 演练、`uv tool` / `pipx` 安装及版本验证通过；GitHub Release 与 GHCR 镜像同步发布 |
@@ -943,7 +943,8 @@ docker run --rm --user 1000:1001 --group-add 1000 \
   开发文档、设计文档和测试计划只保留中文。规则见
   [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md) 第 9 节。
 - 开发流程、模块职责、扩展方式变化：更新本文；包结构与依赖方向变化更新
-  `architecture.md`；当前进度/待办变化更新 `roadmap.md`。
+  `architecture.md`；当前进度/待办变化更新 `roadmap.md`；安全加固进度与状态更新
+  [`security-hardening.md`](security-hardening.md)。
 - 数据格式、算法、恢复语义变化：更新对应设计文档；验收结论变化更新设计文档的
   验收章节或 `test-plans/`，其他文档只链接，不复制。
 - 每篇文档头部保留“文档类型 / 状态 / 最后更新 / 相关文档”。
@@ -1000,8 +1001,10 @@ docker run --rm --user 1000:1001 --group-add 1000 \
 ## 12. 路线图
 
 当前进度、已完成、待完成、候选/待评估、暂缓项和非目标统一维护在
-[`roadmap.md`](roadmap.md)，本页不再重复列表，避免两处漂移。
+[`roadmap.md`](roadmap.md)，安全加固待办与阶段维护在
+[`security-hardening.md`](security-hardening.md)，本页不再重复列表，避免两处漂移。
 
+- 安全加固待办：[`security-hardening.md`](security-hardening.md)
 - 项目定位与非目标：[`design/project-positioning.md`](design/project-positioning.md)
 - 平台支持矩阵：[`design/platform-support.md`](design/platform-support.md)
 - 媒体格式范围：[`design/media-support.md`](design/media-support.md)
