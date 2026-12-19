@@ -15,13 +15,13 @@ import shlex
 import shutil
 import stat
 import sys
-import tempfile
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from importlib import resources
 from pathlib import Path
 
+from nas_photosync.core.fsutil import atomic_writer
 from nas_photosync.platforms import systemd
 
 logger = logging.getLogger(__name__)
@@ -293,37 +293,18 @@ def _atomic_write(path: Path, content: str, *, mode: int = 0o644) -> None:
     """
     以随机临时文件 + 原子替换写入文本
 
-    使用 ``mkstemp`` 在当前目录独占创建临时文件，写入并 fsync 后设置权限
-    再原子替换目标，避免可预测临时文件路径被预置符号链接利用。
+    复用 ``core.fsutil.atomic_writer``：在同目录独占创建随机临时文件，
+    写入并 fsync 后对 fd 设置权限再原子替换目标，失败时只清理确认是普通
+    文件的临时路径（``remove_regular_file``），避免可预测路径或预置符号
+    链接被利用。
 
     Args:
         path: 目标路径
         content: 文件内容
         mode: 目标文件权限，默认 0644
     """
-    path.parent.mkdir(parents=True, exist_ok=True)
-    handle: int | None = None
-    temporary: Path | None = None
-    try:
-        handle, name = tempfile.mkstemp(
-            dir=path.parent,
-            prefix=f".{path.name}.",
-            suffix=".tmp",
-        )
-        temporary = Path(name)
-        with os.fdopen(handle, "w", encoding="utf-8") as stream:
-            handle = None
-            stream.write(content)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.chmod(temporary, mode)
-        os.replace(temporary, path)
-    except BaseException:
-        if handle is not None:
-            os.close(handle)
-        if temporary is not None:
-            temporary.unlink(missing_ok=True)
-        raise
+    with atomic_writer(path, mode=mode) as stream:
+        stream.write(content.encode("utf-8"))
 
 
 def write_file(
@@ -362,7 +343,7 @@ def write_file(
 
     backup = path.with_name(f"{path.name}.bak.{_timestamp()}")
     if not dry_run:
-        backup.write_text(current, encoding="utf-8")
+        _atomic_write(backup, current, mode=mode)
         _atomic_write(path, content, mode=mode)
     return FileAction(path=path, action=ACTION_UPDATE, backup=backup)
 

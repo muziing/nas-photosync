@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import importlib
 import logging
+import os
 import posixpath
 import ssl
 import subprocess
@@ -31,6 +32,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote, unquote, urlsplit
 
+from nas_photosync.core.fsutil import open_regular_file
 from nas_photosync.target.contracts import (
     TARGET_UNKNOWN,
     TARGET_UNWRITABLE,
@@ -1426,9 +1428,35 @@ class WebDAVBackend:
                 return TARGET_UNWRITABLE
             return TARGET_UNKNOWN
 
+    @staticmethod
+    def _iter_fd_chunks(fd: int, deadline: float) -> Iterator[bytes]:
+        """
+        从已校验文件描述符按块读取上传内容
+
+        Args:
+            fd: 已打开且校验为普通文件的本地文件描述符
+            deadline: 单调时钟截止时间
+
+        Yields:
+            文件内容块
+
+        Raises:
+            TimeoutError: 超过上传总耗时预算
+        """
+        while True:
+            if time.monotonic() >= deadline:
+                raise TimeoutError("WebDAV upload exceeded timeout budget")
+            chunk = os.read(fd, _CHUNK_SIZE)
+            if not chunk:
+                break
+            yield chunk
+
     def _iter_upload_chunks(self, local_path: Path, deadline: float) -> Iterator[bytes]:
         """
         按块读取本地文件用于流式上传，并检查总耗时预算
+
+        以 ``O_NOFOLLOW`` 打开并校验普通文件后从同一 fd 读取，避免上传
+        期间路径被替换为符号链接。
 
         Args:
             local_path: 本地文件路径
@@ -1440,20 +1468,27 @@ class WebDAVBackend:
         Raises:
             TimeoutError: 超过上传总耗时预算
         """
-        with local_path.open("rb") as handle:
-            while True:
-                if time.monotonic() >= deadline:
-                    raise TimeoutError("WebDAV upload exceeded timeout budget")
-                chunk = handle.read(_CHUNK_SIZE)
-                if not chunk:
-                    break
-                yield chunk
+        fd = open_regular_file(
+            local_path,
+            os.O_RDONLY,
+            enforce_mode=None,
+            purpose="upload source file",
+        )
+        try:
+            os.lseek(fd, 0, os.SEEK_SET)
+            yield from self._iter_fd_chunks(fd, deadline)
+        finally:
+            os.close(fd)
 
     def upload(
         self, local_path: Path, remote_path: str, timeout: int
     ) -> tuple[bool, str | None]:
         """
         以流式 PUT 上传单个文件到远端临时路径
+
+        源文件以 ``O_NOFOLLOW`` 打开并校验为普通文件，上传请求始终从该
+        已校验 fd 流式读取；请求结束后再次校验同一 fd 的元数据快照，避免
+        上传期间文件被修改或替换。
 
         Args:
             local_path: 本地文件路径
@@ -1465,34 +1500,65 @@ class WebDAVBackend:
         """
         try:
             normalized = normalize_remote_path(remote_path)
-            size = local_path.stat().st_size
+            fd = open_regular_file(
+                local_path,
+                os.O_RDONLY,
+                enforce_mode=None,
+                purpose="upload source file",
+            )
         except (OSError, ValueError) as exc:
             return False, str(exc)
-        deadline = time.monotonic() + max(0.0, float(timeout))
-
-        def make_stream() -> Iterator[bytes]:
-            """为每次请求尝试创建新的流式上传迭代器"""
-            return self._iter_upload_chunks(local_path, deadline)
-
         try:
-            response = self._client.request(
-                "PUT",
-                normalized,
-                headers={
-                    "Content-Type": "application/octet-stream",
-                    "Content-Length": str(size),
-                },
-                content_factory=make_stream,
-                timeout=timeout,
+            info = os.fstat(fd)
+            size = info.st_size
+            snapshot = (
+                info.st_size,
+                info.st_mtime_ns,
+                info.st_ino,
+                info.st_dev,
             )
-            if not 200 <= response.status_code < 300:
-                error = str(_map_http_status(response.status_code, "PUT", normalized))
+            deadline = time.monotonic() + max(0.0, float(timeout))
+
+            def make_stream() -> Iterator[bytes]:
+                """为每次请求尝试重置 fd 偏移并返回新的流式迭代器"""
+                os.lseek(fd, 0, os.SEEK_SET)
+                return self._iter_fd_chunks(fd, deadline)
+
+            try:
+                response = self._client.request(
+                    "PUT",
+                    normalized,
+                    headers={
+                        "Content-Type": "application/octet-stream",
+                        "Content-Length": str(size),
+                    },
+                    content_factory=make_stream,
+                    timeout=timeout,
+                )
+                if not 200 <= response.status_code < 300:
+                    error = str(
+                        _map_http_status(response.status_code, "PUT", normalized)
+                    )
+                    self._delete_best_effort(normalized)
+                    return False, error
+                after = os.fstat(fd)
+                if (
+                    after.st_size,
+                    after.st_mtime_ns,
+                    after.st_ino,
+                    after.st_dev,
+                ) != snapshot:
+                    self._delete_best_effort(normalized)
+                    return False, "Local file changed during upload"
+                return True, None
+            except Exception as exc:  # noqa: BLE001 - 单文件失败返回结构化错误
                 self._delete_best_effort(normalized)
-                return False, error
-            return True, None
-        except Exception as exc:  # noqa: BLE001 - 单文件失败返回结构化错误
+                return False, str(exc)
+        except OSError as exc:
             self._delete_best_effort(normalized)
             return False, str(exc)
+        finally:
+            os.close(fd)
 
     def upload_many(
         self, items: Sequence[tuple[Path, str]], timeout: int

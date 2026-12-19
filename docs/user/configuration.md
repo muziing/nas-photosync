@@ -48,6 +48,14 @@ nasphotosync config migrate --write
 
 迁移会保留 `config.yaml.bak`。
 
+在 POSIX 下，配置目录会收紧为 `0700`，配置文件与迁移备份为 `0600`；保存配置
+使用同目录随机临时文件、`fsync` 与原子替换，`config init --force` 保存失败时
+保留原配置，配置路径是符号链接时只替换链接本身而不会写穿目标。状态、缓存、
+outbox、journal 与日志目录初始化时也会收紧为 `0700`，其中的 SQLite/WAL/SHM、
+manifest、`host_id`、账本段/边车、outbox、journal、缓存照片与日志文件为 `0600`。
+已有配置对 group/other 可读时，加载会告警并尽力收紧到 `0600`；只读挂载等无法
+收紧的情况只告警并继续加载。Windows 不应用 POSIX 权限位语义。
+
 ---
 
 ## 2. 最小配置
@@ -411,7 +419,9 @@ outbox 原子落盘并在推送前整段校验；截断/非法的 outbox 段会�
 | `state.lock_path` | `""` | 操作锁覆盖路径 |
 
 为空时从 `state.dir` 派生；`outbox` 保存尚未推送的账本事件，**不要随意
-删除**。
+删除**。POSIX 下状态目录及其中的本地镜像/outbox/journal 目录会收紧为 `0700`，
+内部敏感文件为 `0600`；`doctor` 会检查配置、状态与缓存路径的权限过宽、属主
+不匹配或符号链接并报告 warning（Windows 跳过权限位检查）。
 
 ### 7.3 `cache`
 
@@ -489,6 +499,9 @@ HEIF/HEIC/HIF 始终作为照片处理，不受该开关影响。视频专用目
 | `logging.file` | `~/.local/share/nas-photosync/logs/nasphotosync.log` | 日志文件；空字符串表示只写 stdout/stderr |
 | `logging.max_size_mb` | `10` | 单个日志文件上限 |
 | `logging.backup_count` | `5` | 历史日志数量 |
+
+POSIX 下日志目录为 `0700`，日志文件与滚动后的新文件为 `0600`；已有宽松权限的
+日志文件会收紧，日志路径是符号链接时拒绝写入。
 
 ### 9.2 `feedback`
 

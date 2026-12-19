@@ -46,25 +46,26 @@ def stages_files(cache: LocalCache) -> list[str]:
     return sorted(path.name for path in session.iterdir())
 
 
-def _patch_second_stat(
+def _patch_second_fstat(
     monkeypatch: pytest.MonkeyPatch,
     target: Path,
     mutate,
 ) -> None:
-    """让指定路径的第二次 stat 返回修改后的结果"""
-    real_stat = Path.stat
+    """让源文件 fd 的第三次 fstat（复制后检查）返回修改后的结果"""
+    real_fstat = os.fstat
+    target_inode = target.stat().st_ino
     calls = 0
 
-    def fake_stat(self, *args, **kwargs):
+    def fake_fstat(fd: int):
         nonlocal calls
-        result = real_stat(self, *args, **kwargs)
-        if self == target:
+        result = real_fstat(fd)
+        if result.st_ino == target_inode:
             calls += 1
-            if calls == 2:
+            if calls == 3:
                 return mutate(result)
         return result
 
-    monkeypatch.setattr(Path, "stat", fake_stat)
+    monkeypatch.setattr(cache_module.os, "fstat", fake_fstat)
 
 
 def _fail_second_stat(
@@ -77,7 +78,7 @@ def _fail_second_stat(
     def mutate(_result):
         raise error
 
-    _patch_second_stat(monkeypatch, target, mutate)
+    _patch_second_fstat(monkeypatch, target, mutate)
 
 
 def _change_second_stat_mtime(monkeypatch: pytest.MonkeyPatch, target: Path) -> None:
@@ -88,7 +89,7 @@ def _change_second_stat_mtime(monkeypatch: pytest.MonkeyPatch, target: Path) -> 
         values[8] += 1  # st_mtime 秒
         return os.stat_result(values)
 
-    _patch_second_stat(monkeypatch, target, mutate)
+    _patch_second_fstat(monkeypatch, target, mutate)
 
 
 class TestLocalCache:

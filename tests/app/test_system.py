@@ -311,7 +311,7 @@ class TestFileOperations:
         def fail_mkstemp(*_args, **_kwargs):
             raise OSError("mkstemp failed")
 
-        monkeypatch.setattr(system.tempfile, "mkstemp", fail_mkstemp)
+        monkeypatch.setattr("nas_photosync.core.fsutil.tempfile.mkstemp", fail_mkstemp)
         path = tmp_path / "file.conf"
         with pytest.raises(OSError, match="mkstemp failed"):
             system._atomic_write(path, "data")

@@ -329,10 +329,10 @@ class TestMirrorVerification:
         (host_dir / "seg.jsonl").symlink_to(outside)
         store = LedgerStore(tmp_path / "cache.db")
         try:
-            with caplog.at_level("ERROR"):
+            with caplog.at_level("WARNING"):
                 assert store.rebuild_from_mirror(mirror) == 0
             assert store.count() == 0
-            assert "escapes its root" in caplog.text
+            assert "Skipping symlink or non-regular file" in caplog.text
         finally:
             store.close()
 
@@ -434,7 +434,7 @@ class TestMirrorCrlf:
     def test_read_mirror_sidecar_uses_exact_newlines(
         self, tmp_path, monkeypatch
     ) -> None:
-        import builtins
+        import nas_photosync.storage.ledger_store as store_module
 
         lf_content = _event("a").to_json() + "\n"
         crlf_content = lf_content.replace("\n", "\r\n")
@@ -446,17 +446,17 @@ class TestMirrorCrlf:
         sidecar = segment.with_name(segment.name + ".sha256")
         sidecar.write_bytes((digest + "\r\n").encode("utf-8"))
         seen: list[str | None] = []
-        real_open = builtins.open
+        real_fdopen = store_module.os.fdopen
 
-        def spy(file, mode="r", *args, **kwargs):
-            if Path(file) == sidecar:
+        def spy(fd, *args, **kwargs):
+            if kwargs.get("newline") == "":
                 seen.append(kwargs.get("newline"))
-            return real_open(file, mode, *args, **kwargs)
+            return real_fdopen(fd, *args, **kwargs)
 
         store = LedgerStore(tmp_path / "cache.db")
         try:
-            monkeypatch.setattr(builtins, "open", spy)
+            monkeypatch.setattr(store_module.os, "fdopen", spy)
             assert store.rebuild_from_mirror(mirror) == 1
-            assert seen == [""]
+            assert seen and all(value == "" for value in seen)
         finally:
             store.close()

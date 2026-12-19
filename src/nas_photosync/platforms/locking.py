@@ -29,6 +29,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import IO
 
+from nas_photosync.core.fsutil import IS_WINDOWS, ensure_private_dir, open_regular_file
+
 logger = logging.getLogger(__name__)
 
 # 锁文件权限：仅当前用户可读写（Windows 下 chmod 语义有限）
@@ -192,17 +194,39 @@ def operation_lock(
     Raises:
         LockBusyError: 非阻塞模式下锁已被其他进程占用
     """
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    # 锁父目录必须是当前用户私有的 0700 目录；已有宽松目录会被收紧并告警。
+    ensure_private_dir(path.parent, mode=0o700, purpose="lock")
 
-    # 使用 os.open 创建文件，确保新文件权限为 600
-    fd = os.open(path, os.O_RDWR | os.O_CREAT, LOCK_FILE_MODE)
+    # 使用 O_NOFOLLOW/O_CLOEXEC 打开，随后只对已打开的 fd 做 fstat/fchmod，
+    # 避免路径二次解析导致符号链接或 TOCTOU 写穿。
+    fd = -1
     try:
-        os.chmod(path, LOCK_FILE_MODE)
-    except OSError:
-        # 权限调整失败不应影响加锁本身（Windows 下 chmod 能力有限）
-        logger.debug("Cannot adjust lock file permissions: %s", path, exc_info=True)
-
-    handle = os.fdopen(fd, "r+", encoding="utf-8")
+        fd = open_regular_file(
+            path,
+            os.O_RDWR | os.O_CREAT,
+            create_mode=LOCK_FILE_MODE,
+            enforce_mode=None,
+            purpose="lock file",
+        )
+        info = os.fstat(fd)
+        if not IS_WINDOWS and info.st_uid != os.geteuid():
+            raise OSError(
+                f"Lock file is owned by uid {info.st_uid}, expected {os.geteuid()}: "
+                f"{path}"
+            )
+        if not IS_WINDOWS:
+            try:
+                os.fchmod(fd, LOCK_FILE_MODE)
+            except OSError:
+                # 权限调整失败不应影响加锁本身（如文件系统不支持 chmod）
+                logger.debug(
+                    "Cannot adjust lock file permissions: %s", path, exc_info=True
+                )
+        handle = os.fdopen(fd, "r+", encoding="utf-8")
+        fd = -1
+    finally:
+        if fd >= 0:
+            os.close(fd)
     try:
         _acquire_platform_lock(handle, blocking=blocking, path=path)
     except BaseException:

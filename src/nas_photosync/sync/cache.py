@@ -16,7 +16,12 @@ from datetime import datetime
 from pathlib import Path
 
 from nas_photosync.core.filenames import MAX_FILENAME_BYTES, sanitize_filename
-from nas_photosync.core.photo import PhotoFile
+from nas_photosync.core.fsutil import (
+    ensure_private_dir,
+    open_regular_file,
+    remove_regular_file,
+)
+from nas_photosync.core.photo import PhotoFile, photo_stat_mismatch
 from nas_photosync.platforms import disk, fs
 
 logger = logging.getLogger(__name__)
@@ -48,9 +53,20 @@ def _hash_file(path: Path, chunk_size: int = COPY_CHUNK_SIZE) -> str:
         十六进制 SHA-256 摘要
     """
     digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for chunk in iter(lambda: handle.read(chunk_size), b""):
-            digest.update(chunk)
+    fd = open_regular_file(
+        path,
+        os.O_RDONLY,
+        enforce_mode=None,
+        purpose="cached file",
+    )
+    try:
+        with os.fdopen(fd, "rb") as handle:
+            fd = -1
+            for chunk in iter(lambda: handle.read(chunk_size), b""):
+                digest.update(chunk)
+    finally:
+        if fd >= 0:
+            os.close(fd)
     return digest.hexdigest()
 
 
@@ -194,8 +210,8 @@ class LocalCache:
         Raises:
             CacheSpaceError: 可用空间减去保留空间后没有余量
         """
-        # 确保缓存目录存在
-        self.cache_dir.mkdir(parents=True, exist_ok=True)
+        # 确保缓存目录存在且仅当前用户可访问
+        ensure_private_dir(self.cache_dir, mode=0o700, purpose="cache")
 
         # 获取磁盘使用情况
         stat = shutil.disk_usage(self.cache_dir)
@@ -270,7 +286,8 @@ class LocalCache:
             会话目录路径
         """
         self._session_dir = self.cache_dir / session_id
-        self._session_dir.mkdir(parents=True, exist_ok=True)
+        ensure_private_dir(self.cache_dir, mode=0o700, purpose="cache")
+        ensure_private_dir(self._session_dir, mode=0o700, purpose="cache session")
         self._staged_seq = 0
         logger.info("Created cache session: %s", self._session_dir)
         return self._session_dir
@@ -415,44 +432,82 @@ class LocalCache:
         staged_path = self._session_dir / _staged_name(self._staged_seq, photo.filename)
         part_path = staged_path.with_name(f"{staged_path.name}{_PART_SUFFIX}")
         digest = hashlib.sha256()
+        src_fd = -1
+        dst_fd = -1
 
         try:
-            before = photo.path.stat()
-            if before.st_size != photo.size:
-                raise SourceChangedError(
-                    f"Source file size changed before copy: {photo.path} "
-                    f"({photo.size} -> {before.st_size})"
-                )
-            if (
-                photo.modification_time_ns is not None
-                and before.st_mtime_ns != photo.modification_time_ns
-            ):
-                raise SourceChangedError(
-                    f"Source file mtime changed before copy: {photo.path}"
-                )
-
-            with open(photo.path, "rb") as src, open(part_path, "wb") as dst:
-                while chunk := src.read(COPY_CHUNK_SIZE):
-                    dst.write(chunk)
-                    digest.update(chunk)
-                dst.flush()
-
             try:
-                after = photo.path.stat()
+                src_fd = open_regular_file(
+                    photo.path,
+                    os.O_RDONLY,
+                    enforce_mode=None,
+                    purpose="source photo",
+                )
+            except FileNotFoundError:
+                raise
             except OSError as exc:
                 raise SourceChangedError(
-                    f"Source file disappeared during copy: {photo.path}"
+                    f"Source file cannot be opened safely: {photo.path}: {exc}"
                 ) from exc
+
+            before = os.fstat(src_fd)
+            reason = photo_stat_mismatch(photo, before)
+            if reason is not None:
+                if reason.startswith("size changed"):
+                    raise SourceChangedError(
+                        f"Source file size changed before copy: {photo.path} "
+                        f"({photo.size} -> {before.st_size})"
+                    )
+                if reason == "mtime changed":
+                    raise SourceChangedError(
+                        f"Source file mtime changed before copy: {photo.path}"
+                    )
+                raise SourceChangedError(
+                    f"Source file changed before copy: {photo.path} ({reason})"
+                )
+
+            dst_fd = open_regular_file(
+                part_path,
+                os.O_WRONLY | os.O_CREAT | os.O_EXCL,
+                create_mode=0o600,
+                enforce_mode=0o600,
+                purpose="cache part file",
+            )
+            src_handle = os.fdopen(src_fd, "rb")
+            src_fd = -1
+            try:
+                dst_handle = os.fdopen(dst_fd, "wb")
+            except BaseException:
+                src_handle.close()
+                raise
+            dst_fd = -1
+            with src_handle, dst_handle:
+                while chunk := src_handle.read(COPY_CHUNK_SIZE):
+                    dst_handle.write(chunk)
+                    digest.update(chunk)
+                dst_handle.flush()
+                try:
+                    after = os.fstat(src_handle.fileno())
+                except OSError as exc:
+                    raise SourceChangedError(
+                        f"Source file disappeared during copy: {photo.path}"
+                    ) from exc
             if (
                 after.st_size != before.st_size
                 or after.st_mtime_ns != before.st_mtime_ns
+                or after.st_ino != before.st_ino
+                or after.st_dev != before.st_dev
             ):
                 raise SourceChangedError(
                     f"Source file changed during copy: {photo.path}"
                 )
         except Exception:
-            # 失败时不留半成品
-            part_path.unlink(missing_ok=True)
+            # 失败时不留半成品，且只删除确认是普通文件的临时文件
+            if src_fd >= 0:
+                os.close(src_fd)
+            if dst_fd >= 0:
+                os.close(dst_fd)
+            remove_regular_file(part_path)
             raise
 
         photo.content_hash = digest.hexdigest()
@@ -481,9 +536,18 @@ class LocalCache:
             OSError: 落盘、读回校验或改名失败；失败时删除 ``.part``
         """
         try:
-            # 重新打开只为 fsync：stage_photo 已关闭写入句柄
-            with open(staged.part_path, "rb+") as handle:
-                os.fsync(handle.fileno())
+            # 重新打开只为 fsync：stage_photo 已关闭写入句柄；O_NOFOLLOW
+            # 与普通文件校验避免临时文件路径被替换为符号链接。
+            fd = open_regular_file(
+                staged.part_path,
+                os.O_RDWR,
+                enforce_mode=0o600,
+                purpose="cache part file",
+            )
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
 
             copied_hash = _hash_file(staged.part_path)
             if copied_hash != staged.content_hash:
@@ -494,7 +558,7 @@ class LocalCache:
 
             fs.atomic_replace(staged.part_path, staged.staged_path)
         except Exception:
-            staged.part_path.unlink(missing_ok=True)
+            remove_regular_file(staged.part_path)
             raise
 
         photo = staged.photo
@@ -526,7 +590,7 @@ class LocalCache:
         Args:
             staged: 要丢弃的暂存结果
         """
-        staged.part_path.unlink(missing_ok=True)
+        remove_regular_file(staged.part_path)
 
     def cleanup(self) -> bool:
         """
@@ -560,8 +624,12 @@ class LocalCache:
 
         total_size = 0
         for file_path in self._session_dir.iterdir():
-            if file_path.is_file():
-                total_size += file_path.stat().st_size
+            try:
+                info = file_path.lstat()
+            except OSError:
+                continue
+            if not file_path.is_symlink() and file_path.is_file():
+                total_size += info.st_size
 
         return total_size
 

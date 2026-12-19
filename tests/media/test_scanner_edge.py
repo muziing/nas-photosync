@@ -99,7 +99,7 @@ class TestScannerEdgeCases:
         photo1 = PhotoFile(
             path=tmp_path / "DSC_0001.JPG",
             filename="DSC_0001.JPG",
-            size=100,
+            size=5,
             modification_time=1000.0,
         )
         photo1.path.write_bytes(b"data1")

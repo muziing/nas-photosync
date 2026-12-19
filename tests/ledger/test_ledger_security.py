@@ -307,8 +307,8 @@ class TestLocalMirrorAndOutboxContainment:
         finally:
             store.close()
 
-    def test_pull_rejects_local_temp_symlink_escape(self, tmp_path: Path) -> None:
-        """本地镜像临时文件路径为越界符号链接时拒绝写入"""
+    def test_pull_ignores_preset_temp_symlink(self, tmp_path: Path) -> None:
+        """旧式可预测临时路径被预置符号链接时不影响随机临时文件写入"""
         if os.name == "nt":
             pytest.skip("symlink privilege is not guaranteed on Windows")
         _write_remote_segment(tmp_path)
@@ -320,9 +320,9 @@ class TestLocalMirrorAndOutboxContainment:
             mirror_dir.mkdir(parents=True)
             tmp_link = mirror_dir / f"seg.jsonl.tmp.{os.getpid()}"
             tmp_link.symlink_to(outside)
-            assert client.pull() == 0
+            assert client.pull() == 1
             assert outside.read_text(encoding="utf-8") == "keep"
-            assert not (mirror_dir / "seg.jsonl").exists()
+            assert (mirror_dir / "seg.jsonl").is_file()
         finally:
             store.close()
 
@@ -384,10 +384,8 @@ class TestLocalMirrorAndOutboxContainment:
         """调用静态临时文件清理辅助方法"""
         client._remove_temp_file(path)
 
-    def test_strict_pull_rejects_local_temp_symlink_escape(
-        self, tmp_path: Path
-    ) -> None:
-        """严格拉取遇到越界临时文件符号链接时抛出 LedgerPullError"""
+    def test_strict_pull_ignores_preset_temp_symlink(self, tmp_path: Path) -> None:
+        """严格拉取的随机临时文件不会写穿预置的旧式临时文件符号链接"""
         if os.name == "nt":
             pytest.skip("symlink privilege is not guaranteed on Windows")
         _write_remote_segment(tmp_path)
@@ -399,9 +397,9 @@ class TestLocalMirrorAndOutboxContainment:
             mirror_dir.mkdir(parents=True)
             tmp_link = mirror_dir / f"seg.jsonl.tmp.{os.getpid()}"
             tmp_link.symlink_to(outside)
-            with pytest.raises(LedgerPullError, match="invalid local temp path"):
-                client.pull(strict=True, read_only=True)
+            assert client.pull(strict=True, read_only=True) == 1
             assert outside.read_text(encoding="utf-8") == "keep"
+            assert (mirror_dir / "seg.jsonl").is_file()
         finally:
             store.close()
 

@@ -33,6 +33,13 @@ from nas_photosync.core.filenames import (
     validate_basename,
     validate_host_id,
 )
+from nas_photosync.core.fsutil import (
+    atomic_write_text,
+    ensure_private_dir,
+    iter_regular_files,
+    open_regular_file,
+    remove_regular_file,
+)
 from nas_photosync.storage.ledger_store import LedgerStore, parse_checksum_digest
 from nas_photosync.target import RemoteBackend
 from nas_photosync.target.contracts import RemoteFile
@@ -234,7 +241,19 @@ def load_or_create_host_id(local_root: Path, configured: str = "") -> str:
     host_id_file = Path(local_root).expanduser().parent / "host_id"
     if host_id_file.exists():
         try:
-            value = host_id_file.read_text(encoding="utf-8").strip()
+            fd = open_regular_file(
+                host_id_file,
+                os.O_RDONLY,
+                enforce_mode=None,
+                purpose="host_id file",
+            )
+            try:
+                with os.fdopen(fd, encoding="utf-8", newline="") as handle:
+                    fd = -1
+                    value = handle.read().strip()
+            finally:
+                if fd >= 0:
+                    os.close(fd)
         except (OSError, UnicodeError) as exc:
             logger.warning(
                 "Failed to read host_id file %s: %s; regenerating a new host_id. "
@@ -273,8 +292,8 @@ def load_or_create_host_id(local_root: Path, configured: str = "") -> str:
             label,
         )
     value = f"{label}-{uuid.uuid4().hex[:8]}"
-    host_id_file.parent.mkdir(parents=True, exist_ok=True)
-    host_id_file.write_text(value + "\n", encoding="utf-8")
+    ensure_private_dir(host_id_file.parent, mode=0o700, purpose="state")
+    atomic_write_text(host_id_file, value + "\n", mode=0o600)
     return value
 
 
@@ -319,27 +338,51 @@ def _sha256_file_candidates(path: Path) -> tuple[str, set[str]]:
     """
     计算文件原始摘要以及换行规范化后的候选摘要
 
+    使用 ``O_NOFOLLOW`` 打开并校验普通文件，拒绝符号链接本地镜像段。
+
     Args:
         path: 待计算文件
 
     Returns:
         ``(原始字节摘要, 可接受的摘要集合)``
     """
-    data = path.read_bytes()
+    fd = open_regular_file(
+        path,
+        os.O_RDONLY,
+        enforce_mode=None,
+        purpose="local ledger segment",
+    )
+    try:
+        with os.fdopen(fd, "rb") as handle:
+            fd = -1
+            data = handle.read()
+    finally:
+        if fd >= 0:
+            os.close(fd)
     raw = hashlib.sha256(data).hexdigest()
     return raw, _sha256_candidates(data)
 
 
 def _read_text_exact(path: Path) -> str:
-    """按原始换行读取文本，不做平台换行转换"""
-    with open(path, encoding="utf-8", newline="") as handle:
-        return handle.read()
+    """
+    按原始换行读取文本，不做平台换行转换
 
-
-def _write_text_exact(path: Path, content: str) -> None:
-    """按原始换行写入文本，避免 Windows 把 LF 转成 CRLF"""
-    with open(path, "w", encoding="utf-8", newline="") as handle:
-        handle.write(content)
+    使用 ``O_NOFOLLOW`` 打开并校验普通文件，供本地镜像段、边车与 outbox
+    读取路径统一复用。
+    """
+    fd = open_regular_file(
+        path,
+        os.O_RDONLY,
+        enforce_mode=None,
+        purpose="local ledger file",
+    )
+    try:
+        with os.fdopen(fd, encoding="utf-8", newline="") as handle:
+            fd = -1
+            return handle.read()
+    finally:
+        if fd >= 0:
+            os.close(fd)
 
 
 def _parse_outbox_events(content: str, relative: str) -> list[LedgerEvent]:
@@ -396,8 +439,8 @@ class LedgerClient:
         self._host_id = validate_host_id(paths.host_id)
         self._local_root = Path(paths.local_root).expanduser()
         self._outbox_root = Path(paths.outbox_dir).expanduser()
-        self._local_root.mkdir(parents=True, exist_ok=True)
-        self._outbox_root.mkdir(parents=True, exist_ok=True)
+        ensure_private_dir(self._local_root, mode=0o700, purpose="local mirror")
+        ensure_private_dir(self._outbox_root, mode=0o700, purpose="outbox")
 
     # ------------------------------------------------------------------
     # 路径
@@ -448,10 +491,8 @@ class LedgerClient:
         Args:
             path: 待清理的临时文件路径
         """
-        try:
-            path.unlink(missing_ok=True)
-        except OSError as exc:
-            logger.debug("Failed to remove ledger temp file %s: %s", path, exc)
+        if not remove_regular_file(path):
+            logger.debug("Refusing or failing to remove ledger temp file %s", path)
 
     def known_host_ids(self) -> set[str]:
         """
@@ -601,16 +642,11 @@ class LedgerClient:
         """
         self.store.record_segment(relative, size, digest)
         sidecar = self._local_sidecar_path(local_path)
-        tmp_path = sidecar.with_name(
-            f"{sidecar.name}.tmp.{os.getpid()}.{uuid.uuid4().hex}"
-        )
         try:
             self._ensure_contained(self._local_root, sidecar, "local")
-            self._ensure_contained(self._local_root, tmp_path, "local")
-            _write_text_exact(tmp_path, digest + "\n")
-            os.replace(tmp_path, sidecar)
+            ensure_private_dir(local_path.parent, mode=0o700, purpose="local mirror")
+            atomic_write_text(sidecar, digest + "\n", mode=0o600)
         except (LedgerPathError, OSError) as exc:
-            self._remove_temp_file(tmp_path)
             logger.warning(
                 "Failed to write local ledger checksum sidecar for %s: %s",
                 relative,
@@ -647,29 +683,14 @@ class LedgerClient:
             OSError: 写入、fsync 或替换失败
         """
         self._ensure_contained(self._outbox_root, path, "outbox")
-        tmp_path = path.with_name(f".{path.name}.tmp.{os.getpid()}.{uuid.uuid4().hex}")
-        self._ensure_contained(self._outbox_root, tmp_path, "outbox")
-        try:
-            fd = os.open(
-                tmp_path,
-                os.O_WRONLY | os.O_CREAT | os.O_EXCL,
-                0o600,
-            )
-            with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
-                handle.write(content)
-                handle.flush()
-                os.fsync(handle.fileno())
-            os.replace(tmp_path, path)
-            self._fsync_directory(path.parent)
-        except BaseException:
-            self._remove_temp_file(tmp_path)
-            raise
+        ensure_private_dir(path.parent, mode=0o700, purpose="outbox")
+        atomic_write_text(path, content, mode=0o600)
 
     def _apply_local_mirror(self) -> int:
         """应用本地镜像里尚未处理的段；回放前校验已记录摘要/边车"""
         applied = 0
         failed = 0
-        for segment in sorted(self._local_root.rglob("*.jsonl")):
+        for segment in iter_regular_files(self._local_root, ".jsonl"):
             relative = segment.relative_to(self._local_root).as_posix()
             try:
                 validate_ledger_relative_path(relative)
@@ -904,17 +925,12 @@ class LedgerClient:
                 failed_verification += 1
                 continue
 
-            tmp_path = local_path.with_name(f"{local_path.name}.tmp.{os.getpid()}")
             try:
-                self._ensure_contained(self._local_root, tmp_path, "local")
-                local_path.parent.mkdir(parents=True, exist_ok=True)
-                _write_text_exact(tmp_path, content)
-                os.replace(tmp_path, local_path)
-            except LedgerPathError as exc:
-                logger.error("Rejected local temp path %r: %s", tmp_path, exc)
-                continue
+                ensure_private_dir(
+                    local_path.parent, mode=0o700, purpose="local mirror"
+                )
+                atomic_write_text(local_path, content, mode=0o600)
             except OSError as exc:
-                self._remove_temp_file(tmp_path)
                 logger.error(
                     "Failed to write local ledger segment %s: %s", relative, exc
                 )
@@ -957,7 +973,7 @@ class LedgerClient:
             LedgerPullError: 远端账本状态异常或段读取/校验失败
         """
         local_segments: list[tuple[str, Path]] = []
-        for path in sorted(self._local_root.rglob("*.jsonl")):
+        for path in iter_regular_files(self._local_root, ".jsonl"):
             relative = path.relative_to(self._local_root).as_posix()
             try:
                 validate_ledger_relative_path(relative)
@@ -1033,19 +1049,12 @@ class LedgerClient:
                 raise LedgerPullError(
                     f"invalid local mirror path {relative!r}: {exc}"
                 ) from exc
-            tmp_path = local_path.with_name(f"{local_path.name}.tmp.{os.getpid()}")
             try:
-                self._ensure_contained(self._local_root, tmp_path, "local")
-            except LedgerPathError as exc:
-                raise LedgerPullError(
-                    f"invalid local temp path {relative!r}: {exc}"
-                ) from exc
-            try:
-                local_path.parent.mkdir(parents=True, exist_ok=True)
-                _write_text_exact(tmp_path, content)
-                os.replace(tmp_path, local_path)
+                ensure_private_dir(
+                    local_path.parent, mode=0o700, purpose="local mirror"
+                )
+                atomic_write_text(local_path, content, mode=0o600)
             except OSError as exc:
-                self._remove_temp_file(tmp_path)
                 raise LedgerPullError(
                     f"cannot write local ledger segment {relative}: {exc}"
                 ) from exc
@@ -1092,7 +1101,7 @@ class LedgerClient:
             )
 
         mirror_path = self.local_path(validated)
-        mirror_path.parent.mkdir(parents=True, exist_ok=True)
+        ensure_private_dir(mirror_path.parent, mode=0o700, purpose="local mirror")
         os.replace(local_path, mirror_path)
         self._record_local_segment(
             validated,
@@ -1129,7 +1138,7 @@ class LedgerClient:
             )
 
             outbox_path = self.outbox_path(name)
-            outbox_path.parent.mkdir(parents=True, exist_ok=True)
+            ensure_private_dir(outbox_path.parent, mode=0o700, purpose="outbox")
             content = "\n".join(event.to_json() for event in chunk) + "\n"
             try:
                 _parse_outbox_events(content, relative)

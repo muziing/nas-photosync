@@ -67,6 +67,10 @@
 - 本地镜像段/边车按原始换行读写，Windows 不会把 LF 转成 CRLF；
   `flush_outbox` 在读取/应用前拒绝符号链接或越界的 outbox 段，`append` 在
   推送前复核整段序列化 JSONL；
+- POSIX 下状态目录、本地镜像、outbox 与 journal 目录初始化为 `0700`，其中的
+  SQLite/WAL/SHM、manifest、`host_id`、账本段/边车、outbox、journal 与锁文件为
+  `0600`；临时文件使用随机名/`O_EXCL`/`O_NOFOLLOW`，符号链接段在拉取、重建与
+  `ledger export` 时被跳过，预置符号链接不会被写穿；
 - 每个哈希的状态版本 `rev` 上限为 1,000,000：达到上限后 `restore` / `ignore`
   或同步会明确报错并安全跳过/返回 1，不会写入非法事件；
 - **旧账本兼容边界**：SEC-01 之前写入的事件若在 `name`/`src` 中含冒号、反斜杠、
@@ -295,6 +299,8 @@ nasphotosync ledger import --from-nas
 
 - 不要把账本目录放在临时存储；
 - 建议定期备份 NAS 账本目录（`destination.ledger_root` 或 `destination.local.ledger_dir`）；
+  `ledger export --out FILE` 生成的合并导出文件为 `0600` 原子写入，适合作为
+  备份输入或分析材料；
 - 不要把账本目录和照片目录混在一起，避免误删。
 
 ---

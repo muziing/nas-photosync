@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 from pathlib import Path
 
 from nas_photosync.app.logging import setup_logging
@@ -23,6 +24,11 @@ from nas_photosync.cli.output import (
     _ensure_known_host,
     _host_key_error,
     _print_status,
+)
+from nas_photosync.core.fsutil import (
+    atomic_writer,
+    iter_regular_files,
+    open_regular_file,
 )
 from nas_photosync.core.i18n import tr
 
@@ -111,19 +117,39 @@ def cmd_ledger_import(args: argparse.Namespace) -> int:
 
 
 def cmd_ledger_export(args: argparse.Namespace) -> int:
-    """导出本地账本镜像"""
+    """
+    导出本地账本镜像
+
+    逐行流式读取本地镜像段并写入随机临时文件，完成后 fsync 并原子替换到
+    输出路径（权限 ``0o600``）；符号链接段会被跳过，输出路径若是符号链接只会
+    替换链接本身而不会写穿目标。单段/总大小与行数上限统一由 SEC-10 处理。
+    """
     config = get_config(args)
     setup_logging(config)
     with build_runtime(config) as runtime:
         output = Path(args.out).expanduser()
-        output.parent.mkdir(parents=True, exist_ok=True)
+        segments = iter_regular_files(runtime.paths.local_root, ".jsonl")
         count = 0
-        with open(output, "w", encoding="utf-8") as target:
-            for segment in sorted(runtime.paths.local_root.rglob("*.jsonl")):
-                text = segment.read_text(encoding="utf-8")
-                target.write(text)
-                if not text.endswith("\n"):
-                    target.write("\n")
+        with atomic_writer(output, mode=0o600) as target:
+            for segment in segments:
+                fd = open_regular_file(
+                    segment,
+                    os.O_RDONLY,
+                    enforce_mode=None,
+                    purpose="ledger export segment",
+                )
+                try:
+                    with os.fdopen(fd, "r", encoding="utf-8") as handle:
+                        fd = -1
+                        ends_with_newline = False
+                        for line in handle:
+                            target.write(line.encode("utf-8"))
+                            ends_with_newline = line.endswith("\n")
+                        if not ends_with_newline:
+                            target.write(b"\n")
+                finally:
+                    if fd >= 0:
+                        os.close(fd)
                 count += 1
         print(tr("Exported %(n)d segments to %(path)s", n=count, path=output))
     return 0

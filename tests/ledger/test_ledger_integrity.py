@@ -7,7 +7,6 @@
 
 from __future__ import annotations
 
-import builtins
 import hashlib
 import os
 import threading
@@ -667,9 +666,9 @@ class TestPullVerification:
         directory = paths.local_root / "host-1" / "seg.jsonl"
         directory.mkdir(parents=True)
         try:
-            with caplog.at_level("ERROR"):
-                assert client._apply_local_mirror() == 0
-            assert "Cannot read local mirror segment" in caplog.text
+            assert client._apply_local_mirror() == 0
+            assert store.count() == 0
+            assert directory.is_dir()
         finally:
             store.close()
 
@@ -980,27 +979,13 @@ class TestCrlfIntegrity:
         finally:
             store.close()
 
-    def test_local_text_helpers_disable_newline_translation(
-        self, tmp_path, monkeypatch
-    ) -> None:
+    def test_local_text_helpers_disable_newline_translation(self, tmp_path) -> None:
         _, _, store, _client = _make_client(tmp_path)
         path = tmp_path / "sample.txt"
-        modes: dict[str, str | None] = {}
-        real_open = builtins.open
-
-        def spy(file, mode="r", *args, **kwargs):
-            target = kwargs.get("newline")
-            if Path(file) == path:
-                modes[str(mode)] = target
-            return real_open(file, mode, *args, **kwargs)
-
         try:
-            monkeypatch.setattr(builtins, "open", spy)
-            ledger_module._write_text_exact(path, "a\nb\n")
-            assert ledger_module._read_text_exact(path) == "a\nb\n"
-            assert modes["w"] == ""
-            assert modes["r"] == ""
-            assert path.read_bytes() == b"a\nb\n"
+            ledger_module.atomic_write_text(path, "a\r\nb\n")
+            assert ledger_module._read_text_exact(path) == "a\r\nb\n"
+            assert path.read_bytes() == b"a\r\nb\n"
         finally:
             store.close()
 

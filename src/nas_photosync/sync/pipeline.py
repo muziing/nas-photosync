@@ -17,6 +17,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Protocol
 
+from nas_photosync.core.fsutil import ensure_private_dir
 from nas_photosync.core.photo import PhotoFile
 from nas_photosync.core.results import SyncResult, SyncStatus
 from nas_photosync.ledger.client import LedgerClient, LedgerPaths
@@ -649,7 +650,7 @@ class SyncPipeline:
             str(performance.get("cache_dir", "~/.cache/nas-photosync"))
         ).expanduser()
         try:
-            cache_dir.mkdir(parents=True, exist_ok=True)
+            ensure_private_dir(cache_dir, mode=0o700, purpose="cache")
             usage = shutil.disk_usage(cache_dir)
         except OSError as exc:
             logger.warning(

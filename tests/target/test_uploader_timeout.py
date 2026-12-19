@@ -151,6 +151,7 @@ class TestTimeoutSelection:
             timeouts=UploadTimeouts(base_sec=300, min_speed_mib_s=2.0),
         )
         item = make_item(tmp_path, size=2 * 1024 * _MIB)
+        item.local_path.write_bytes(b"x")
         with patch("subprocess.run", return_value=command_result()) as run:
             assert uploader._upload_to_temp(item, "/photos/.temp/a.JPG") == (True, None)
 
@@ -161,6 +162,7 @@ class TestTimeoutSelection:
         """sftp 单文件上传使用传入的超时"""
         monkeypatch.setattr(sftp_module, "IS_WINDOWS", True)
         uploader = make_uploader(tmp_path)
+        (tmp_path / "a.JPG").write_bytes(b"x")
         with patch.object(
             uploader.backend, "run_sftp_batch", return_value=command_result()
         ) as run:
@@ -176,6 +178,7 @@ class TestTimeoutSelection:
             timeouts=UploadTimeouts(mode="fixed", base_sec=42),
         )
         item = make_item(tmp_path)
+        item.local_path.write_bytes(b"x")
         with patch(
             "subprocess.run",
             side_effect=subprocess.TimeoutExpired("sftp", 42),
@@ -199,6 +202,7 @@ class TestBatchTimeout:
         caplog.set_level(logging.INFO)
         uploader = make_uploader(tmp_path)
         items = [make_item(tmp_path)]
+        items[0].local_path.write_bytes(b"x")
         with (
             patch.object(uploader, "_ensure_remote_dir", return_value=True),
             patch.object(
@@ -222,6 +226,7 @@ class TestBatchTimeout:
         caplog.set_level(logging.INFO)
         uploader = make_uploader(tmp_path)
         item = make_item(tmp_path, size=2 * 1024 * _MIB)
+        item.local_path.write_bytes(b"x")
         outcome = UploadOutcome(
             item=item,
             remote_name=item.remote_name,

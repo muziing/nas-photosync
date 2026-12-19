@@ -309,7 +309,10 @@ nasphotosync ledger export --out FILE
 ```
 
 Merges every `.jsonl` segment of the local ledger mirror into one file, for
-backup or analysis.
+backup or analysis. Export reads segments line by line and writes through a
+random temporary file + `fsync` + atomic replacement with mode `0600`; symlink
+segments are skipped, and if the output path is a symlink only the link itself
+is replaced without writing through to its target.
 
 ---
 
@@ -454,6 +457,9 @@ usually return:
   returns 0 when another job is running, while a manual run returns 1;
 - `watch` only takes the lock while actually syncing;
 - maintenance commands use a blocking lock and wait for a running sync to finish;
+- on POSIX, the lock parent directory is restricted to `0700` when locking; the
+  lock file is opened with `O_NOFOLLOW`, verified as a regular file owned by the
+  current user, and set to `0600`; a symlinked lock path fails safely;
 - the current version has no multi-card concurrency or queue.
 
 ---
@@ -482,9 +488,13 @@ nasphotosync config migrate --write
 ```
 
 `config init` writes a v2 template; an existing file is not overwritten unless
-`--force` is given. `config migrate` rewrites a legacy file as v2 and removes
-the deprecated `source.policy`, `audit.hash_mode`, and `destination.smb` /
-`destination.ftp` placeholders, keeping a `config.yaml.bak` backup.
+`--force` is given. Config saves use a same-directory random temporary file +
+`fsync` + atomic replacement; on POSIX the file is `0600` and its directory is
+`0700`. If saving with `--force` fails, the original config is preserved; a
+symlink at `config.yaml` is replaced rather than followed. `config migrate`
+rewrites a legacy file as v2 and removes the deprecated `source.policy`,
+`audit.hash_mode`, and `destination.smb` / `destination.ftp` placeholders,
+keeping a `0600` `config.yaml.bak` backup.
 
 ---
 
@@ -497,7 +507,11 @@ nasphotosync doctor --offline
 ```
 
 `doctor` checks the config version, target backend, photo/ledger directories,
-state/cache directories, source paths, host id, and `hooks.commands`. With
+state/cache directories, source paths, host id, and `hooks.commands`. On POSIX
+it also checks the config file, config directory, state directory and cache
+directory for overly broad permissions (files must have no group/other bits and
+directories should be `0700` or stricter), owner mismatch and symlinks; broad
+permissions, owner mismatch or symlinks produce warnings. With
 `backend: webdav`, it additionally checks `destination.webdav` configuration,
 the user name/password file, CA/TLS combination, the `httpx` extra, and safety
 switches (`verify_tls: false` or plaintext HTTP produce a warning); online mode

@@ -105,7 +105,9 @@ class TestBegin:
         def fail_open(*args, **kwargs):
             raise OSError("read-only")
 
-        monkeypatch.setattr("builtins.open", fail_open)
+        monkeypatch.setattr(
+            "nas_photosync.storage.journal.open_regular_file", fail_open
+        )
         assert journal.begin([], "/photos") is None
 
     def test_retention_days_negative_clamped(self, tmp_path):

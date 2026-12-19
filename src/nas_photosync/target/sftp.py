@@ -28,6 +28,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from nas_photosync.core.filenames import contains_control_character
+from nas_photosync.core.fsutil import open_regular_file
 from nas_photosync.target.contracts import (
     TEMP_DIR_NAME,
     RemoteFile,
@@ -1194,11 +1195,63 @@ class SSHBackend:
         finally:
             Path(batch_file).unlink(missing_ok=True)
 
+    @staticmethod
+    def _local_source_snapshot(local_path: Path) -> tuple[int, int, int, int]:
+        """
+        以 ``O_NOFOLLOW`` 打开本地源文件并记录上传快照
+
+        Args:
+            local_path: 本地源文件路径
+
+        Returns:
+            ``(size, mtime_ns, inode, device)``
+
+        Raises:
+            OSError: 文件不可读、为符号链接或不是普通文件
+        """
+        fd = open_regular_file(
+            local_path,
+            os.O_RDONLY,
+            enforce_mode=None,
+            purpose="upload source file",
+        )
+        try:
+            info = os.fstat(fd)
+        finally:
+            os.close(fd)
+        return info.st_size, info.st_mtime_ns, info.st_ino, info.st_dev
+
+    @staticmethod
+    def _local_source_unchanged(
+        local_path: Path,
+        expected: tuple[int, int, int, int],
+    ) -> str | None:
+        """
+        在传输后复核本地源文件仍与传输前快照一致
+
+        Args:
+            local_path: 本地源文件路径
+            expected: 传输前快照
+
+        Returns:
+            一致时返回 ``None``；变化或无法安全读取时返回错误信息
+        """
+        try:
+            actual = SSHBackend._local_source_snapshot(local_path)
+        except OSError as exc:
+            return f"Local source file changed during upload: {local_path}: {exc}"
+        if actual != expected:
+            return f"Local source file changed during upload: {local_path}"
+        return None
+
     def upload_many(
         self, items: Sequence[tuple[Path, str]], timeout: int
     ) -> tuple[bool, str | None]:
         """
         通过一个 SFTP 批处理文件批量上传
+
+        传输前后均以 ``O_NOFOLLOW`` 打开并校验普通文件与 inode/size/mtime/
+        device 快照，符号链接或传输期间被替换的源文件会安全失败。
 
         Args:
             items: ``(本地路径, 目标临时路径)`` 列表
@@ -1207,11 +1260,14 @@ class SSHBackend:
         Returns:
             ``(是否成功, 错误信息)``
         """
+        snapshots: list[tuple[int, int, int, int]] = []
         try:
             commands = [
                 _sftp_transfer_command("put", local_path.as_posix(), remote_path)
                 for local_path, remote_path in items
             ]
+            for local_path, _remote_path in items:
+                snapshots.append(self._local_source_snapshot(local_path))
             result = self.run_sftp_batch(commands, timeout=timeout)
         except subprocess.TimeoutExpired:
             return False, f"上传超时（{timeout} 秒）"
@@ -1225,6 +1281,10 @@ class SSHBackend:
                 else str(result.stderr)
             )
             return False, stderr
+        for (local_path, _remote_path), expected in zip(items, snapshots, strict=True):
+            error = self._local_source_unchanged(local_path, expected)
+            if error is not None:
+                return False, error
         return True, None
 
     def upload_one_sftp(
@@ -1232,6 +1292,9 @@ class SSHBackend:
     ) -> tuple[bool, str | None]:
         """
         使用 SFTP ``put`` 上传单个文件
+
+        传输前后均以 ``O_NOFOLLOW`` 校验源文件为普通文件且快照未变化，
+        拒绝符号链接与传输期间替换。
 
         Args:
             local_path: 本地文件路径
@@ -1243,6 +1306,7 @@ class SSHBackend:
         """
         try:
             command = _sftp_transfer_command("put", local_path.as_posix(), remote_path)
+            expected = self._local_source_snapshot(local_path)
             result = self.run_sftp_batch([command], timeout=timeout)
         except subprocess.TimeoutExpired:
             return False, f"上传超时（{timeout} 秒）"
@@ -1256,6 +1320,9 @@ class SSHBackend:
                 else str(result.stderr)
             )
             return False, stderr
+        error = self._local_source_unchanged(local_path, expected)
+        if error is not None:
+            return False, error
         return True, None
 
     def upload(

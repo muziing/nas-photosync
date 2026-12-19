@@ -294,7 +294,9 @@ SHA-256 并用客户端解析 EXIF/容器时间，因此会产生全量下载流
 nasphotosync ledger export --out FILE
 ```
 
-把本地账本镜像的所有 `.jsonl` 段合并导出到一个文件，便于备份或分析。
+把本地账本镜像的所有 `.jsonl` 段合并导出到一个文件，便于备份或分析。导出采用
+流式读取、随机临时文件 + `fsync` + 原子替换，输出文件权限为 `0600`；符号链接
+段会被跳过，输出路径若是符号链接只替换链接本身而不会写穿目标。
 
 ---
 
@@ -433,6 +435,8 @@ nasphotosync ignore --path FILE
   返回 1；
 - `watch` 只在真正同步时加锁；
 - 维护命令使用阻塞锁，会等待当前同步结束后执行；
+- POSIX 下锁父目录在加锁时收紧为 `0700`；锁文件以 `O_NOFOLLOW` 打开并校验为
+  当前用户所有的普通文件，权限为 `0600`，符号链接锁路径会安全失败；
 - 当前版本不支持多卡并发或队列。
 
 ---
@@ -460,10 +464,12 @@ nasphotosync config migrate --dry-run
 nasphotosync config migrate --write
 ```
 
-`config init` 生成 v2 模板；已有文件默认不覆盖，使用 `--force`。`config
-migrate` 会把旧版配置写回 v2，并清理已废弃的 `source.policy`、
+`config init` 生成 v2 模板；已有文件默认不覆盖，使用 `--force`。配置保存采用
+同目录随机临时文件 + `fsync` + 原子替换，POSIX 下配置文件为 `0600`、配置目录为
+`0700`；`--force` 保存失败时保留原配置，`config.yaml` 为符号链接时只替换链接
+本身。`config migrate` 会把旧版配置写回 v2，并清理已废弃的 `source.policy`、
 `audit.hash_mode`、`destination.smb` / `destination.ftp` 占位，同时保留
-`config.yaml.bak`。
+`0600` 的 `config.yaml.bak`。
 
 ---
 
@@ -476,7 +482,10 @@ nasphotosync doctor --offline
 ```
 
 `doctor` 检查配置版本、目标后端、照片/账本目录、状态与缓存目录、源设备
-路径、主机标识和 `hooks.commands` 配置。`backend: webdav` 还会检查
+路径、主机标识和 `hooks.commands` 配置。POSIX 下还会检查配置、配置目录、状态
+与缓存目录的权限（文件应无 group/other 位、目录应为 `0700` 或更严格）、属主
+是否当前用户、是否为符号链接；过宽权限、属主不匹配或符号链接报告 warning。
+`backend: webdav` 还会检查
 `destination.webdav` 配置、用户名/密码文件、CA/TLS 组合、`httpx` extra 与
 安全开关（`verify_tls: false` 或明文 HTTP 会报告 warning），在线模式再报告
 脱敏后的可达性或认证原因。`--offline` 不连接目标端，适合容器健康检查。

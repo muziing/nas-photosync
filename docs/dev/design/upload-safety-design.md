@@ -77,6 +77,11 @@ os.fsync(file)
 
 失败时删除 `.part`，该照片按缓存失败处理，不进入上传批次。
 
+本地缓存与敏感状态文件的安全约束（SEC-06）：缓存根目录与会话目录为 `0o700`，
+`.part` 与最终缓存照片为 `0o600`；`.part` 以 `O_CREAT|O_EXCL|O_NOFOLLOW` 打开，
+预置符号链接不会写穿目标；源文件与暂存副本以 `O_NOFOLLOW` 打开并校验为普通
+文件，清理前只删除确认是普通文件的临时路径。
+
 ### 2.3 平台差异
 
 - POSIX：文件和目录都执行 `fsync`；
@@ -100,14 +105,21 @@ os.fsync(file)
 
 处理分三层：
 
-1. **staging 复制前/后**：`stage_photo` 比较源文件 `st_size` 和
-   `st_mtime_ns` 与扫描快照；不一致时抛出 `SourceChangedError`，删除
-   `.part`，该文件失败，不写账本；
-2. **直传模式上传前**：`upload_direct` 检查当前 stat 是否仍等于扫描快照；
-   不一致的文件跳过并计入失败；候选哈希读取失败时整次同步返回
-   `upload_failed`，不会当作“没有新照片”静默成功；
-3. **最终放置前**：`UploadItem` 保存上传开始时的本地文件快照，
-   `_finalize_item` 再次 stat；变化时删除远端临时文件，不放置最终文件。
+1. **扫描与打开源文件前/后**：扫描阶段记录 `size`/`mtime_ns`/`inode`/`device`
+   快照；`stage_photo`、`PhotoScanner.calculate_hashes` 与 `verify-card` 的
+   `_hash_photo` 均以 `O_NOFOLLOW` 打开源文件，并通过已打开 fd 的 `fstat`
+   校验快照（大小、mtime、inode、device）与读取前后一致性；不一致或源路径
+   被替换为符号链接时拒绝该文件，删除 `.part`，不写账本；
+2. **直传模式上传前**：`upload_direct` 的 `_source_unchanged` 以
+   `O_NOFOLLOW` 打开源文件并用 `photo_stat_mismatch` 校验 size/mtime/
+   inode/device 与扫描快照一致；不一致、符号链接或无法读取的文件跳过并计入
+   失败；候选哈希读取失败时整次同步返回 `upload_failed`，不会当作“没有新照片”
+   静默成功；
+3. **直传传输与最终放置前**：`UploadItem` 通过 `O_NOFOLLOW` 记录
+   size/mtime/inode/device 快照，`_finalize_item` 再次用 `O_NOFOLLOW` 校验，
+   变化时删除远端临时文件，不放置最终文件；WebDAV 从已校验 fd 流式 PUT 并在
+   请求后复核同一 fd 的元数据快照，SFTP 在传输前后以 `O_NOFOLLOW` 复核源
+   快照并拒绝符号链接或传输期间被替换的本地源文件。
 
 卡片身份在上传前再次识别：`card_id` 或容量/卷标变化时返回
 `SOURCE_CHANGED`，不开始上传；上传完成后再次识别变化只记录 WARNING，
@@ -532,6 +544,9 @@ transfer:
 - 启动时读取所有 journal，未标记 `uploaded` 的项对应的临时文件名交给
   上传器精确删除；旧 journal 没有 `temp` 字段时回退使用 `name`；
 - 超过 14 天的 journal 自动裁剪；
+- journal 根目录与 `<host_id>/` 目录为 `0o700`，journal 文件为 `0o600`；
+  journal 写入与读取使用 `O_NOFOLLOW` 并拒绝符号链接/非普通文件，删除前确认
+  目标是普通文件；
 - journal 是辅助状态：损坏行、权限错误、写入失败只记 WARNING，绝不阻断
   同步，也不是账本真相。
 
