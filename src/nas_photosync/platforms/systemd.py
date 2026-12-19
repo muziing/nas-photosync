@@ -17,6 +17,21 @@ from pathlib import Path
 UNIT_DIR = Path("/etc/systemd/system")
 UDEV_RULES_DIR = Path("/etc/udev/rules.d")
 
+# root 安装/卸载只调用固定绝对路径的系统工具，不通过继承 PATH 查找
+SYSTEMCTL_EXECUTABLE = "/usr/bin/systemctl"
+UDEVADM_EXECUTABLE = "/usr/bin/udevadm"
+CLEAN_PATH = "/usr/sbin:/usr/bin:/sbin:/bin"
+_CLEAN_SUBPROCESS_ENV = {
+    "PATH": CLEAN_PATH,
+    "LC_ALL": "C",
+    "LANG": "C",
+}
+
+# root 所有的自动挂载 helper 安装目录与文件名；不得位于用户可写路径
+UDEV_HELPER_DIR = Path("/usr/libexec/nas-photosync")
+UDEV_HELPER_NAME = "nas-photosync-udev-helper"
+UDEV_HELPER_PATH = UDEV_HELPER_DIR / UDEV_HELPER_NAME
+
 # 定时任务单元名称
 RECONCILE_SERVICE = "nas-photosync-reconcile.service"
 RECONCILE_TIMER = "nas-photosync-reconcile.timer"
@@ -101,14 +116,20 @@ def resolve_run_user(
 
 def run_command(command: Sequence[str]) -> None:
     """
-    执行系统命令并检查返回码
+    以固定绝对路径和最小干净环境执行系统命令
+
+    拒绝相对命令名，避免 root 执行安装/卸载时被继承 PATH 中的同名程序劫持；
+    子进程只接收最小 ``PATH`` 与 C locale，不继承动态链接器或用户环境变量。
 
     Args:
-        command: 命令与参数列表，不经过 shell
+        command: 命令与参数列表，不经过 shell；``command[0]`` 必须是绝对路径
 
     Raises:
-        SystemIntegrationError: 命令不存在、超时或返回非零
+        SystemIntegrationError: 命令不是绝对路径、不存在或返回非零
     """
+    if not command or not command[0].startswith("/"):
+        executable = command[0] if command else ""
+        raise SystemIntegrationError(f"command must be an absolute path: {executable}")
     try:
         subprocess.run(
             list(command),
@@ -117,6 +138,7 @@ def run_command(command: Sequence[str]) -> None:
             text=True,
             encoding="utf-8",
             errors="replace",
+            env=dict(_CLEAN_SUBPROCESS_ENV),
         )
     except FileNotFoundError as exc:
         raise SystemIntegrationError(f"command not found: {command[0]}") from exc
@@ -134,12 +156,12 @@ def run_command(command: Sequence[str]) -> None:
 
 def reload_systemd() -> None:
     """重新加载 systemd 单元"""
-    run_command(["systemctl", "daemon-reload"])
+    run_command([SYSTEMCTL_EXECUTABLE, "daemon-reload"])
 
 
 def reload_udev() -> None:
     """重新加载 udev 规则"""
-    run_command(["udevadm", "control", "--reload-rules"])
+    run_command([UDEVADM_EXECUTABLE, "control", "--reload-rules"])
 
 
 def enable_timers(units: Sequence[str] = TIMER_UNITS) -> None:
@@ -149,7 +171,7 @@ def enable_timers(units: Sequence[str] = TIMER_UNITS) -> None:
     Args:
         units: timer 单元名称
     """
-    run_command(["systemctl", "enable", "--now", *units])
+    run_command([SYSTEMCTL_EXECUTABLE, "enable", "--now", *units])
 
 
 def disable_timers(units: Sequence[str] = TIMER_UNITS) -> None:
@@ -159,4 +181,4 @@ def disable_timers(units: Sequence[str] = TIMER_UNITS) -> None:
     Args:
         units: timer 单元名称
     """
-    run_command(["systemctl", "disable", "--now", *units])
+    run_command([SYSTEMCTL_EXECUTABLE, "disable", "--now", *units])

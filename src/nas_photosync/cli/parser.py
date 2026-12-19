@@ -453,7 +453,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     system_status_parser.set_defaults(func=cmd_system)
 
-    # 内部辅助命令：由 automount drop-in 以 root 权限调用
+    # 内部兼容/诊断入口：drop-in 使用安装到 /usr/libexec 的独立 helper
     udev_mount_parser = system_sub.add_parser(
         "udev-mount",
         help=argparse.SUPPRESS,

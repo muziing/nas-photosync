@@ -3,7 +3,7 @@
 > Document type: Platform installation guide
 > Status: Current
 > Platforms: Linux desktop (systemd, udisks2)
-> Last updated: 2026-12-18
+> Last updated: 2026-12-19
 
 This page covers the two ways to run NAS PhotoSync on a Linux desktop:
 
@@ -224,7 +224,27 @@ sudo "$(command -v nasphotosync)" system uninstall-udev
 ```
 
 From a source checkout you can still use `sudo scripts/install-udev.sh`; both
-paths install the same udev rule.
+paths install the same udev rule. Source scripts validate ownership and
+permissions of scripts, messages and templates (rejecting symlinks, untrusted
+owners and non-private group-writable files), call privileged commands by
+absolute path, reject control characters when rendering templates and escape
+`%`.
+
+Enabling `--automount` also installs the root-owned standalone helper
+`/usr/libexec/nas-photosync/nas-photosync-udev-helper` (mode 0755); the drop-in
+root prefix invokes it with a clean `PATH=/usr/sbin:/usr/bin:/sbin:/bin` and never
+executes Python from a user-writable virtualenv or project directory.
+`uninstall-udev` removes the helper and empty directory as well.
+
+When upgrading from an older version, even a reinstall without `--automount`
+inspects the managed drop-in
+`nas-photosync-trigger@.service.d/50-automount.conf`: if it still contains the
+legacy `system udev-mount`/`udev-unmount` invocation or a user-writable CLI path,
+the installer automatically installs the protected helper and rewrites the
+drop-in (both Python and shell installers keep a `.bak.<timestamp>` backup).
+Safe custom drop-ins are preserved. You can also
+explicitly run
+`sudo "$(command -v nasphotosync)" system install-udev --automount` to migrate.
 
 After installation, unplug the card reader, wait 3 seconds, then insert the
 camera card again.

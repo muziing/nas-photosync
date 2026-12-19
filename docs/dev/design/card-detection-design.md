@@ -6,7 +6,7 @@
 > 2026-12-14 在 Nikon Z50 II 混合卡实机通过；`--automount` 自动挂载/卸载
 > 已于 2026-12-18 在无头 Ubuntu 26.04 完成主链路实机验收（见 18.6）；
 > 纯 HEIF-only/视频-only、RAW-only、多卡告警待验收）
-> 最后更新：2026-12-18
+> 最后更新：2026-12-19
 > 适用平台：Linux（udev 自动触发 + `watch`）、Windows（仅 `watch`）
 > 相关文档：
 > [`docs/user/README.md`](../../user/README.md)（用户文档入口）、
@@ -719,6 +719,7 @@ WorkingDirectory=@RUN_HOME@
 User=@RUN_USER@
 Group=@RUN_GROUP@
 Environment=HOME=@RUN_HOME@
+Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin
 Environment=TZ=Asia/Shanghai
 Environment=XDG_RUNTIME_DIR=/run/user/%U
 Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
@@ -853,7 +854,9 @@ run() 统一出口按 source.eject 卸载（Windows 不操作）
 Ubuntu 26.04 主链路实机验收均已完成，见 18.6）：
 
 - 默认 `system install-udev` 保持原有行为（只安装规则与触发服务）；
-- `system install-udev --automount` 额外生成 drop-in：
+- `system install-udev --automount` 额外安装 root 所有的独立 helper
+  `/usr/libexec/nas-photosync/nas-photosync-udev-helper`（目录 0755、文件
+  0755，属主 root），并生成 drop-in：
 
   ```text
   /etc/systemd/system/nas-photosync-trigger@.service.d/50-automount.conf
@@ -866,14 +869,20 @@ Ubuntu 26.04 主链路实机验收均已完成，见 18.6）：
   After=dev-%i.device
 
   [Service]
-  ExecStartPre=+@CLI_COMMAND@ system udev-mount %i
-  ExecStopPost=+@CLI_COMMAND@ system udev-unmount %i
+  ExecStartPre=+/usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin @UDEV_HELPER@ mount %i
+  ExecStopPost=+/usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin @UDEV_HELPER@ unmount %i
   ```
 
 - systemd 的 `+` 前缀以 root 权限执行挂载/卸载 helper，`ExecStart` 同步主体
-  仍以 `@RUN_USER@` 普通用户运行；
-- `system udev-mount <device>` 与 `udev-unmount <device>` 是内部 CLI 入口，
-  底层实现在 `platforms/mounting.py` 与 `app/udev_mount.py`；
+  仍以 `@RUN_USER@` 普通用户运行；触发服务模板的 `PATH` 固定为
+  `/usr/sbin:/usr/bin:/sbin:/bin`，不包含 `@CLI_BIN_DIR@` 或用户可写目录；
+- helper 是包内 `platforms/mounting.py` 的自包含副本，带
+  `#!/usr/bin/python3 -I` shebang，只依赖系统 Python 标准库和绝对路径
+  `/usr/bin/{lsblk,udevadm,findmnt,mount,umount}`，不导入用户可写 venv、项目
+  目录或 site-packages 中的任何代码；子进程环境固定为最小 `PATH`/`LC_ALL`；
+- `nasphotosync system udev-mount` / `udev-unmount` 内部 CLI 入口保留用于手工
+  诊断与兼容，但 drop-in 不再调用它；底层逻辑仍统一维护在
+  `platforms/mounting.py`（helper 即该文件副本）与 `app/udev_mount.py`；
 - `udev-mount` 校验设备名、块设备、文件系统（exfat/vfat/ntfs）与候选可移动
   属性（usb/mmc、RM/HOTPLUG 或 `ID_DRIVE_FLASH_SD=1`），将设备只读挂载到
   `/run/nas-photosync/mnt/<device>`，选项固定为 `ro,nosuid,nodev,noexec`；
@@ -887,10 +896,28 @@ Ubuntu 26.04 主链路实机验收均已完成，见 18.6）：
   避免程序重复尝试卸载；不使用 `--automount` 时 `source.eject` 语义不变；
   即使 `source.eject: never`，服务退出时仍会卸载 helper 自己创建的挂载；该
   卸载发生在程序退出之后，不会触发 `notify_ejected` 通知；
-- 不带 `--automount` 重装不删除已有 drop-in；`uninstall-udev` 同时移除
-  drop-in 与空目录；
+- 安全前提与安装边界（2026-12-19，SEC-03）：
+  - 安装/卸载必须以 root 运行；`system install-udev --automount` 与源码脚本
+    安装 helper 时要求目标目录不是符号链接、归安装用户（root）所有，权限为
+    0755；已有组/其他可写目录会被收紧，属主不可信则安全失败；
+  - Python 与 Shell 模板渲染器拒绝占位符取值中的换行、NUL 和其他控制字符，
+    并将字面量 `%` 转义为 `%%`，防止 systemd 指令/说明符注入；临时文件使用
+    `mkstemp`/`mktemp` 随机名原子替换；
+  - 源码安装/卸载/诊断脚本在 `source` 公共脚本与消息目录之前校验脚本目录、
+    全部父目录链（直到 `/`，含 `PROJECT_DIR`）、公共文件、消息目录与模板的
+    属主和权限：世界可写、非 root/安装用户所有、或非私有主组可写的路径会被
+    拒绝；特权命令使用 `/usr/bin/...` 绝对路径；
+  - Shell 渲染器显式按字节检查 ASCII/C1 控制字符、在子 shell `trap EXIT` 中
+    清理临时文件，`sed` 失败时输出错误并清理；
+  - 脚本运行前设置干净 `PATH=/usr/sbin:/usr/bin:/sbin:/bin`；
+- 不带 `--automount` 重装会检查受管 drop-in 内容：若仍包含旧版
+  `system udev-mount`/`udev-unmount` 或 root 前缀引用用户可写 CLI 路径，则自动
+  安装受保护 helper 并重写 drop-in（CLI 记录英文告警；Python 与 Shell 安装
+  均备份 `.bak.<时间戳>`）；安全的自定义 drop-in 保持不变；不带该参数重装不会
+  删除已有安全 drop-in 与 helper；`uninstall-udev` 同时移除 drop-in、helper
+  文件与空目录（目录内存在其他文件时保留目录）；源码卸载脚本同样移除 helper；
 - 源码安装脚本 `scripts/install-udev.sh --automount` 直接读取并渲染同一包内
-  drop-in 模板；
+  drop-in 模板，并复制同一包内 `platforms/mounting.py` 为受保护 helper；
 - 本功能不引入 USB VID/PID 白名单，遵守 D-01（按卡内容而非读卡器识别）；
   后续如需要安全加固，可在此基础上增加可选的读卡器过滤。
 
@@ -1406,7 +1433,10 @@ udev 宽匹配意味着任何 U 盘都可以启动一次 `nasphotosync sync --ud
 - 不播放失败音；
 - 不写账本；
 - 不修改卡内容；
-- 服务以普通用户运行，不使用 root。
+- 服务同步主体以普通用户运行，不使用 root；
+- `--automount` 的 root 前缀只执行安装到 `/usr/libexec/nas-photosync/` 的
+  root 所有 helper，使用干净 `PATH`，不执行用户可写目录中的 Python；helper
+  仅按设备名与只读挂载选项操作，不读取卡内文件内容。
 
 仍需注意：如果攻击者构造一张符合 DCF + JPG/RAW + EXIF 的恶意卡，自动
 模式会把它当作相机卡上传。本阶段接受该风险；更高安全性场景建议使用
@@ -1668,8 +1698,8 @@ USB udev：ID_BUS=usb, ID_FS_TYPE=exfat
 | `src/nas_photosync/udev/99-nas-photosync.rules` | 唯一宽匹配模板（随 wheel/sdist 分发；源码脚本直接读取） |
 | `src/nas_photosync/systemd/nas-photosync-trigger@.service` | 唯一 udev 触发服务模板 |
 | `src/nas_photosync/systemd/nas-photosync-trigger@.service.d/50-automount.conf` | 唯一可选自动挂载/卸载 drop-in 模板 |
-| `src/nas_photosync/platforms/mounting.py` / `app/udev_mount.py` | 自动挂载/卸载设备校验、只读挂载与清理 |
-| `scripts/install-udev.sh` | 从源码安装 udev 规则与服务，读取包内模板并渲染路径/用户；`--automount` 启用自动挂载 |
+| `src/nas_photosync/platforms/mounting.py` / `app/udev_mount.py` | 自动挂载/卸载设备校验、只读挂载与清理；`mounting.py` 同时作为 root helper 源文件安装到 `/usr/libexec/nas-photosync/nas-photosync-udev-helper` |
+| `scripts/install-udev.sh` | 从源码安装 udev 规则与服务，校验源文件属主/权限，读取包内模板并渲染路径/用户；`--automount` 安装受保护 helper 并启用自动挂载 |
 | `scripts/diagnose-udev.sh` | 规则静态检查、U 盘静默/内置读卡器事件监控 |
 
 > 早期版本的扁平模块路径（如 `src/nas_photosync/detector.py`、`main.py`、
@@ -1829,3 +1859,48 @@ NAS 测试目录：/volume1/.nas-photosync/win-e2e（1797 条照片/账本）
 - 更换另一张不同 UUID 的 SD 卡免配置挂载；
 - 普通 U 盘临时只读挂载后由 strict 识别拒绝并自动卸载；
 - NAS 不可达或上传失败时服务退出仍卸载（`ExecStopPost` 逻辑与单元测试覆盖）。
+
+#### 18.6.5 SEC-03 后的说明（2026-12-19）
+
+上述实机验收记录于 2026-12-19 安全加固之前：当时 drop-in 以 root 调用
+`<venv>/bin/nasphotosync system udev-mount`。SEC-03 后 drop-in 改为干净
+`PATH` 下调用 root 所有的
+`/usr/libexec/nas-photosync/nas-photosync-udev-helper`，其内容就是
+`platforms/mounting.py`（挂载校验、只读选项与卸载逻辑未变），并且
+`uninstall-udev` 会移除 helper。自动化测试覆盖了 root 前缀路径、helper
+属主/权限、渲染转义与命令构造（见 18.7）；建议下次在无头实机升级时按用户
+文档验收清单复核一次 helper 安装权限与挂载/卸载日志。
+
+### 18.7 自动挂载 root helper 安全加固验证（2026-12-19，SEC-03）
+
+本次未执行真实系统修改或真实挂载，验证全部由自动化测试与静态检查完成：
+
+- `tests/app/test_system.py`：断言 drop-in 的 `ExecStartPre`/`ExecStopPost`
+  使用 `/usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin` 与固定 helper 路径、
+  不含 `@CLI_BIN_DIR@` 或用户 CLI 路径；默认上下文下 root 前缀不含项目/venv
+  路径；渲染拒绝换行、NUL、控制字符与 C1 控制字符并把 `%` 转义为 `%%`；
+  helper 目录/目标拒绝符号链接、不可信属主并收紧权限，临时文件使用随机名；
+  `uninstall-udev` 清理 helper 与空目录；
+- `tests/platforms/test_mounting.py`：断言 `mount`/`umount`/`findmnt`/`lsblk`/
+  `udevadm` 均使用 `/usr/bin/...` 绝对路径，`_run` 拒绝相对命令并只传入干净
+  最小环境；覆盖 helper 独立 `main()` 与 `#!/usr/bin/python3 -I` shebang；
+- `tests/integration/test_scripts.py`：断言 shell 渲染器替换
+  `@UDEV_HELPER@`、root 前缀不使用用户路径、`%` 转义、ASCII/C1 控制字符拒绝、
+  `sed` 失败清理临时文件、不可信模板/父目录链（`/tmp`）拒绝、旧 drop-in
+  检测；mount namespace 冒烟脚本（环境支持时）验证旧 drop-in 迁移、helper
+  安装权限/内容与卸载清理；
+- `uv run ruff check .`、`ruff format --check`、`mypy src`、
+  `check-docstrings.py`、`shellcheck -S warning scripts/*.sh`、文档链接与
+  `mkdocs build --strict` 全部通过。
+
+审查修复（2026-12-19）：不带 `--automount` 升级重装会自动检测并迁移旧版
+不安全 drop-in；`platforms/systemd.py` 改用 `/usr/bin/systemctl` /
+`/usr/bin/udevadm` 绝对路径与最小干净环境（`InstallReport` 展示命令同步）；
+Shell 与 Python 安装/展示路径校验覆盖父目录链；Shell 渲染显式检查 C1 控制
+字符并用 EXIT trap 清理临时文件。
+
+实机复验建议（具备无头 Linux 与相机卡时执行，不属于自动化门禁）：
+`sudo nasphotosync system install-udev --automount` 后确认
+`/usr/libexec/nas-photosync/nas-photosync-udev-helper` 属主为 `root:root`、
+权限 755，drop-in 根前缀使用干净 `PATH`，插卡仍只读挂载并在服务退出后卸载；
+`sudo nasphotosync system uninstall-udev` 后 helper 文件与空目录被移除。

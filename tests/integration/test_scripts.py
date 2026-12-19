@@ -63,6 +63,7 @@ SUPPORTED_TEMPLATE_TOKENS = {
     "@RUN_USER@",
     "@RUN_GROUP@",
     "@RUN_HOME@",
+    "@UDEV_HELPER@",
 }
 
 WINDOWS_TEMPLATE = WINDOWS_DEV_DIR / "config.win-e2e.example.yaml"
@@ -347,6 +348,44 @@ def test_python_render_all_templates_without_leftover() -> None:
         assert TEMPLATE_TOKEN_RE.search(rendered) is None, template.name
 
 
+def test_automount_root_prefix_has_no_user_writable_paths() -> None:
+    """root 前缀使用干净 PATH 与固定 root helper，不包含用户可写 CLI 路径。"""
+    template_text = AUTOMOUNT_TEMPLATE.read_text(encoding="utf-8")
+    assert "@CLI_COMMAND@" not in template_text
+    assert "@CLI_BIN_DIR@" not in template_text
+
+    context = _render_context()
+    rendered = system_integration.render_template(template_text, context)
+    root_lines = [
+        line
+        for line in rendered.splitlines()
+        if line.startswith(("ExecStartPre=+", "ExecStopPost=+"))
+    ]
+    assert len(root_lines) == 2
+    helper = "/usr/libexec/nas-photosync/nas-photosync-udev-helper"
+    for line in root_lines:
+        assert line.startswith(
+            "ExecStartPre=+/usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin "
+        ) or line.startswith(
+            "ExecStopPost=+/usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin "
+        )
+        assert helper in line
+        assert str(context.executable) not in line
+        assert str(context.executable_dir) not in line
+        assert ".venv" not in line
+        assert "@CLI_BIN_DIR@" not in line
+
+    trigger = system_integration.render_template(
+        (SYSTEMD_TEMPLATE_DIR / "nas-photosync-trigger@.service").read_text(
+            encoding="utf-8"
+        ),
+        context,
+    )
+    assert "@CLI_BIN_DIR@" not in trigger
+    assert "Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin" in trigger
+    assert f"Environment=PATH={context.executable_dir}" not in trigger
+
+
 @requires_dev_scripts
 def test_windows_config_template(tmp_path: Path) -> None:
     """Windows 测试配置模板的占位符和字段必须能被项目 Config 解析。"""
@@ -448,10 +487,8 @@ def test_install_common_render_unit(tmp_path: Path) -> None:
         f"ExecStart={fake_project}/.venv/bin/python -m nas_photosync sync --udev %i"
         in text
     )
-    expected_path = (
-        f"Environment=PATH={fake_project}/.venv/bin:/usr/local/bin:/usr/bin:/bin"
-    )
-    assert expected_path in text
+    assert "Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin" in text
+    assert f"Environment=PATH={fake_project}/.venv/bin" not in text
     assert "WorkingDirectory=/home/tester" in text
     assert "User=tester" in text
     assert "Group=testers" in text
@@ -526,6 +563,289 @@ def test_shell_render_rejects_unknown_token(tmp_path: Path) -> None:
     assert list(tmp_path.glob("out.service.tmp.*")) == []
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="仅适用于 bash")
+def test_shell_render_automount_uses_protected_helper(tmp_path: Path) -> None:
+    """Shell 渲染的 automount drop-in 使用干净 PATH 与 root helper 路径。"""
+    bash = shutil.which("bash")
+    if bash is None:
+        pytest.skip("未找到 bash")
+
+    destination = tmp_path / "50-automount.conf"
+    script = textwrap.dedent(
+        """
+        set -euo pipefail
+        source "$PROJECT_DIR/scripts/_install-common.sh"
+        RUN_USER="tester"
+        RUN_HOME="/home/tester"
+        RUN_GROUP="testers"
+        nasphotosync_render_unit \
+            "$TEMPLATE" "$DESTINATION" "$FAKE_PROJECT"
+        """
+    )
+    environment = os.environ.copy()
+    environment["PROJECT_DIR"] = str(PROJECT_ROOT)
+    environment["TEMPLATE"] = str(AUTOMOUNT_TEMPLATE)
+    environment["DESTINATION"] = str(destination)
+    environment["FAKE_PROJECT"] = str(tmp_path / "project")
+    result = _run([bash, "-c", script], env=environment)
+    assert result.returncode == 0, result.stdout + result.stderr
+    text = destination.read_text(encoding="utf-8")
+    assert TEMPLATE_TOKEN_RE.search(text) is None
+    helper = "/usr/libexec/nas-photosync/nas-photosync-udev-helper"
+    prefix = "PATH=/usr/sbin:/usr/bin:/sbin:/bin"
+    assert f"ExecStartPre=+/usr/bin/env -i {prefix} {helper} mount %i" in text
+    assert f"ExecStopPost=+/usr/bin/env -i {prefix} {helper} unmount %i" in text
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="仅适用于 bash")
+def test_shell_render_escapes_percent(tmp_path: Path) -> None:
+    """Shell 渲染器把取值中的 % 转义为 %%，保留模板自身的 %i。"""
+    bash = shutil.which("bash")
+    if bash is None:
+        pytest.skip("未找到 bash")
+
+    destination = tmp_path / "unit.service"
+    fake_project = tmp_path / "50% project"
+    script = textwrap.dedent(
+        """
+        set -euo pipefail
+        source "$PROJECT_DIR/scripts/_install-common.sh"
+        RUN_USER="tester"
+        RUN_HOME="/home/tester"
+        RUN_GROUP="testers"
+        nasphotosync_render_unit \
+            "$PROJECT_DIR/src/nas_photosync/systemd/nas-photosync-trigger@.service" \
+            "$DESTINATION" "$FAKE_PROJECT"
+        """
+    )
+    environment = os.environ.copy()
+    environment["PROJECT_DIR"] = str(PROJECT_ROOT)
+    environment["DESTINATION"] = str(destination)
+    environment["FAKE_PROJECT"] = str(fake_project)
+    result = _run([bash, "-c", script], env=environment)
+    assert result.returncode == 0, result.stdout + result.stderr
+    text = destination.read_text(encoding="utf-8")
+    assert f"ExecStart={fake_project}".replace("%", "%%") in text
+    assert "sync --udev %i" in text
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="仅适用于 bash")
+def test_shell_render_rejects_control_characters(tmp_path: Path) -> None:
+    """Shell 渲染器拒绝占位符取值中的换行/控制字符且不留下目标文件。"""
+    bash = shutil.which("bash")
+    if bash is None:
+        pytest.skip("未找到 bash")
+
+    destination = tmp_path / "out.service"
+    script = textwrap.dedent(
+        """
+        set -euo pipefail
+        source "$PROJECT_DIR/scripts/_install-common.sh"
+        RUN_USER="tester"
+        RUN_HOME=$'/home/tester\nExecStart=/bin/sh'
+        RUN_GROUP="testers"
+        nasphotosync_render_unit \
+            "$PROJECT_DIR/src/nas_photosync/systemd/nas-photosync-trigger@.service" \
+            "$DESTINATION" "$PROJECT_DIR"
+        """
+    )
+    environment = os.environ.copy()
+    environment["PROJECT_DIR"] = str(PROJECT_ROOT)
+    environment["DESTINATION"] = str(destination)
+    environment["NASPHOTOSYNC_LANG"] = "en"
+    result = _run([bash, "-c", script], env=environment)
+    assert result.returncode == 1
+    assert "control characters" in result.stderr
+    assert not destination.exists()
+    assert list(tmp_path.glob("out.service.tmp.*")) == []
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="仅适用于 bash")
+def test_shell_render_rejects_c1_control_characters(tmp_path: Path) -> None:
+    """Shell 渲染器显式拒绝 UTF-8 C1 控制字符。"""
+    bash = shutil.which("bash")
+    if bash is None:
+        pytest.skip("未找到 bash")
+
+    destination = tmp_path / "out.service"
+    script = textwrap.dedent(
+        """
+        set -euo pipefail
+        source "$PROJECT_DIR/scripts/_install-common.sh"
+        RUN_USER="tester"
+        RUN_HOME=$'/home/tester\xc2\x85'
+        RUN_GROUP="testers"
+        nasphotosync_render_unit \
+            "$PROJECT_DIR/src/nas_photosync/systemd/nas-photosync-trigger@.service" \
+            "$DESTINATION" "$PROJECT_DIR"
+        """
+    )
+    environment = os.environ.copy()
+    environment["PROJECT_DIR"] = str(PROJECT_ROOT)
+    environment["DESTINATION"] = str(destination)
+    environment["NASPHOTOSYNC_LANG"] = "en"
+    result = _run([bash, "-c", script], env=environment)
+    assert result.returncode == 1
+    assert "control characters" in result.stderr
+    assert not destination.exists()
+    assert list(tmp_path.glob("out.service.tmp.*")) == []
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="仅适用于 bash")
+def test_shell_render_cleans_temp_on_sed_failure(tmp_path: Path) -> None:
+    """sed 读取模板失败时通过 trap 清理临时文件。"""
+    if os.geteuid() == 0:
+        pytest.skip("root 用户仍可读取 000 权限文件")
+    bash = shutil.which("bash")
+    if bash is None:
+        pytest.skip("未找到 bash")
+
+    template = tmp_path / "unreadable.service"
+    template.write_text("ExecStart=@CLI_COMMAND@\n", encoding="utf-8")
+    template.chmod(0o000)
+    destination = tmp_path / "out.service"
+    script = textwrap.dedent(
+        """
+        set -euo pipefail
+        source "$PROJECT_DIR/scripts/_install-common.sh"
+        RUN_USER="tester"
+        RUN_HOME="/home/tester"
+        RUN_GROUP="testers"
+        nasphotosync_render_unit "$TEMPLATE" "$DESTINATION" "$PROJECT_DIR"
+        """
+    )
+    environment = os.environ.copy()
+    environment["PROJECT_DIR"] = str(PROJECT_ROOT)
+    environment["TEMPLATE"] = str(template)
+    environment["DESTINATION"] = str(destination)
+    environment["NASPHOTOSYNC_LANG"] = "en"
+    result = _run([bash, "-c", script], env=environment)
+    assert result.returncode == 1
+    assert "failed to render template" in result.stderr
+    assert not destination.exists()
+    assert list(tmp_path.glob("out.service.tmp.*")) == []
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="仅适用于 bash")
+def test_shell_trusted_ancestors_checks_parent_chain(tmp_path: Path) -> None:
+    """父目录链校验拒绝位于世界可写 /tmp 下的脚本目录。"""
+    bash = shutil.which("bash")
+    if bash is None:
+        pytest.skip("未找到 bash")
+
+    script = textwrap.dedent(
+        """
+        set -euo pipefail
+        source "$PROJECT_DIR/scripts/_install-common.sh"
+        nasphotosync_assert_trusted_ancestors "$TARGET_DIR"
+        """
+    )
+    ok_env = os.environ.copy()
+    ok_env["PROJECT_DIR"] = str(PROJECT_ROOT)
+    ok_env["TARGET_DIR"] = str(SCRIPTS_DIR)
+    ok_env["NASPHOTOSYNC_LANG"] = "en"
+    assert _run([bash, "-c", script], env=ok_env).returncode == 0
+
+    bad_env = ok_env.copy()
+    bad_dir = tmp_path / "repo" / "scripts"
+    bad_dir.mkdir(parents=True)
+    bad_env["TARGET_DIR"] = str(bad_dir)
+    result = _run([bash, "-c", script], env=bad_env)
+    assert result.returncode == 1
+    assert "untrusted path" in result.stderr
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="仅适用于 bash")
+@pytest.mark.parametrize(
+    ("content", "expected"),
+    [
+        (
+            "ExecStartPre=+/home/alice/.venv/bin/python -m nas_photosync "
+            "system udev-mount %i\n",
+            "unsafe",
+        ),
+        ("ExecStartPre=+/opt/custom/helper mount %i\n", "safe"),
+        ("ExecStart=/opt/custom/helper\nExecStartPre=+/bin/true\n", "safe"),
+        ("ExecStartPre=+/tmp/user-helper mount %i\n", "unsafe"),
+    ],
+)
+def test_shell_dropin_legacy_detection(
+    tmp_path: Path, content: str, expected: str
+) -> None:
+    """Shell 检测旧版 system udev-mount 与用户可写 root 前缀。"""
+    bash = shutil.which("bash")
+    if bash is None:
+        pytest.skip("未找到 bash")
+
+    dropin = tmp_path / "50-automount.conf"
+    dropin.write_text(content, encoding="utf-8")
+    script = textwrap.dedent(
+        """
+        source "$PROJECT_DIR/scripts/_install-common.sh"
+        if nasphotosync_dropin_is_unsafe "$DROPIN"; then
+            echo unsafe
+        else
+            echo safe
+        fi
+        """
+    )
+    environment = os.environ.copy()
+    environment["PROJECT_DIR"] = str(PROJECT_ROOT)
+    environment["DROPIN"] = str(dropin)
+    result = _run([bash, "-c", script], env=environment)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == expected
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="仅适用于 bash")
+def test_shell_render_rejects_untrusted_template(tmp_path: Path) -> None:
+    """组/其他用户可写的模板被拒绝渲染。"""
+    bash = shutil.which("bash")
+    if bash is None:
+        pytest.skip("未找到 bash")
+
+    template = tmp_path / "unit.service"
+    template.write_text("ExecStart=@CLI_COMMAND@\n", encoding="utf-8")
+    template.chmod(0o666)
+    destination = tmp_path / "out.service"
+    script = textwrap.dedent(
+        """
+        set -euo pipefail
+        source "$PROJECT_DIR/scripts/_install-common.sh"
+        RUN_USER="tester"
+        RUN_HOME="/home/tester"
+        RUN_GROUP="testers"
+        nasphotosync_render_unit "$TEMPLATE" "$DESTINATION" "$PROJECT_DIR"
+        """
+    )
+    environment = os.environ.copy()
+    environment["PROJECT_DIR"] = str(PROJECT_ROOT)
+    environment["TEMPLATE"] = str(template)
+    environment["DESTINATION"] = str(destination)
+    environment["NASPHOTOSYNC_LANG"] = "en"
+    result = _run([bash, "-c", script], env=environment)
+    assert result.returncode == 1
+    assert "untrusted path" in result.stderr
+    assert not destination.exists()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="仅适用于 bash")
+def test_install_scripts_reject_world_writable_common(tmp_path: Path) -> None:
+    """安装脚本在 source 公共文件前拒绝其他用户可写的文件。"""
+    bash = shutil.which("bash")
+    if bash is None:
+        pytest.skip("未找到 bash")
+
+    fake_project = tmp_path / "project"
+    shutil.copytree(SCRIPTS_DIR, fake_project / "scripts")
+    common = fake_project / "scripts" / "_install-common.sh"
+    common.chmod(0o666)
+    result = _run([bash, str(fake_project / "scripts" / "install-udev.sh"), "--help"])
+    assert result.returncode == 1
+    assert "untrusted path" in result.stderr
+    assert "Usage:" not in result.stdout
+
+
 def test_watch_launcher_help() -> None:
     """Linux watch 启动脚本应能透传 --help 并以 0 退出。"""
     if sys.platform != "linux":
@@ -575,6 +895,9 @@ def test_install_uninstall_smoke() -> None:
         if ! mount -t tmpfs none /etc/udev/rules.d; then
             exit 77
         fi
+        if ! mount -t tmpfs none /usr/libexec; then
+            exit 77
+        fi
 
         export SUDO_USER="$SMOKE_USER"
         TMP_DIR="$(mktemp -d)"
@@ -589,10 +912,40 @@ def test_install_uninstall_smoke() -> None:
             chmod +x "$TMP_DIR/bin/$command"
         done
 
-        export PATH="$TMP_DIR/bin:$PATH"
+        # 脚本用绝对路径调用特权命令；在私有 mount namespace 中把伪命令绑定到 /usr/bin
+        mount --bind "$TMP_DIR/bin/systemctl" /usr/bin/systemctl || exit 77
+        mount --bind "$TMP_DIR/bin/udevadm" /usr/bin/udevadm || exit 77
+
+        export PATH="/usr/sbin:/usr/bin:/sbin:/bin"
 
         "$PROJECT_DIR/scripts/install-udev.sh" >/dev/null
         test ! -e /etc/systemd/system/nas-photosync-trigger@.service.d/50-automount.conf
+        test ! -e /usr/libexec/nas-photosync/nas-photosync-udev-helper
+
+        # 模拟旧版不安全 drop-in；不带 --automount 重装也必须自动迁移
+        DROPIN_DIR=/etc/systemd/system/nas-photosync-trigger@.service.d
+        DROPIN_FILE="$DROPIN_DIR/50-automount.conf"
+        mkdir -p "$DROPIN_DIR"
+        LEGACY_CMD="$PROJECT_DIR/.venv/bin/python -m nas_photosync system udev-mount %i"
+        printf '[Service]\nExecStartPre=+%s\n' "$LEGACY_CMD" > "$DROPIN_FILE"
+        "$PROJECT_DIR/scripts/install-udev.sh" >/dev/null
+        HELPER=/usr/libexec/nas-photosync/nas-photosync-udev-helper
+        test -x "$HELPER"
+        if grep -q 'system udev-mount' "$DROPIN_FILE"; then
+            echo "legacy drop-in was not migrated"
+            exit 1
+        fi
+        CLEAN_PREFIX="PATH=/usr/sbin:/usr/bin:/sbin:/bin"
+        grep -Fqx "ExecStartPre=+/usr/bin/env -i $CLEAN_PREFIX $HELPER mount %i" \
+            "$DROPIN_FILE"
+        BACKUP_COUNT=0
+        for backup in "$DROPIN_FILE".bak.*; do
+            if [ -f "$backup" ]; then
+                BACKUP_COUNT=$((BACKUP_COUNT + 1))
+                grep -q 'system udev-mount' "$backup"
+            fi
+        done
+        test "$BACKUP_COUNT" -ge 1
 
         "$PROJECT_DIR/scripts/install-udev.sh" --automount >/dev/null
         "$PROJECT_DIR/scripts/install-timers.sh" >/dev/null
@@ -600,6 +953,9 @@ def test_install_uninstall_smoke() -> None:
         test -f /etc/udev/rules.d/99-nas-photosync.rules
         test -f /etc/systemd/system/nas-photosync-trigger@.service
         test -f /etc/systemd/system/nas-photosync-trigger@.service.d/50-automount.conf
+        test "$(stat -c '%u' "$HELPER")" = 0
+        test "$(stat -c '%a' "$HELPER")" = 755
+        cmp -s "$PROJECT_DIR/src/nas_photosync/platforms/mounting.py" "$HELPER"
         test -f /etc/systemd/system/nas-photosync-reconcile.service
         test -f /etc/systemd/system/nas-photosync-reconcile.timer
         test -f /etc/systemd/system/nas-photosync-audit.service
@@ -628,14 +984,14 @@ def test_install_uninstall_smoke() -> None:
         EXPECTED_AUDIT="$EXPECTED_AUDIT -m nas_photosync audit --hash"
         grep -Fqx "$EXPECTED_AUDIT" \
             /etc/systemd/system/nas-photosync-audit.service
-        EXPECTED_PRE="ExecStartPre=+$PROJECT_DIR/.venv/bin/python"
-        EXPECTED_PRE="$EXPECTED_PRE -m nas_photosync system udev-mount %i"
-        grep -Fqx "$EXPECTED_PRE" \
-            /etc/systemd/system/nas-photosync-trigger@.service.d/50-automount.conf
-        EXPECTED_STOP="ExecStopPost=+$PROJECT_DIR/.venv/bin/python"
-        EXPECTED_STOP="$EXPECTED_STOP -m nas_photosync system udev-unmount %i"
-        grep -Fqx "$EXPECTED_STOP" \
-            /etc/systemd/system/nas-photosync-trigger@.service.d/50-automount.conf
+        grep -Fqx "Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin" \
+            /etc/systemd/system/nas-photosync-trigger@.service
+        CLEAN_PREFIX="PATH=/usr/sbin:/usr/bin:/sbin:/bin"
+        EXPECTED_PRE="ExecStartPre=+/usr/bin/env -i $CLEAN_PREFIX $HELPER mount %i"
+        DROPIN=/etc/systemd/system/nas-photosync-trigger@.service.d/50-automount.conf
+        grep -Fqx "$EXPECTED_PRE" "$DROPIN"
+        EXPECTED_STOP="ExecStopPost=+/usr/bin/env -i $CLEAN_PREFIX $HELPER unmount %i"
+        grep -Fqx "$EXPECTED_STOP" "$DROPIN"
         for installed in \
             /etc/udev/rules.d/99-nas-photosync.rules \
             /etc/systemd/system/nas-photosync-trigger@.service \
@@ -666,6 +1022,8 @@ def test_install_uninstall_smoke() -> None:
         test ! -e /etc/systemd/system/nas-photosync-trigger@.service
         test ! -e /etc/systemd/system/nas-photosync-trigger@.service.d/50-automount.conf
         test ! -d /etc/systemd/system/nas-photosync-trigger@.service.d
+        test ! -e /usr/libexec/nas-photosync/nas-photosync-udev-helper
+        test ! -d /usr/libexec/nas-photosync
         test ! -e /etc/systemd/system/nas-photosync-reconcile.service
         test ! -e /etc/systemd/system/nas-photosync-reconcile.timer
         test ! -e /etc/systemd/system/nas-photosync-audit.service

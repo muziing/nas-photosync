@@ -3,7 +3,7 @@
 > 文档类型：排障指南
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-18
+> 最后更新：2026-12-19
 
 本页按症状组织。先做下面的快速诊断，再跳到对应章节。
 
@@ -148,10 +148,12 @@ Linux 无头（启用 `--automount` 时）：
 
 ```bash
 ls -l /etc/systemd/system/nas-photosync-trigger@.service.d/50-automount.conf
+ls -l /usr/libexec/nas-photosync/nas-photosync-udev-helper
 sudo journalctl -u 'nas-photosync-trigger@*' -n 100 --no-pager
 ```
 
-查看 journal 中 `udev-mount` 的英文错误，确认文件系统是 exfat/vfat/ntfs 且
+确认 helper 文件存在、属主为 root 且可执行（0755）。查看 journal 中
+`udev-mount` 的英文错误，确认文件系统是 exfat/vfat/ntfs 且
 设备属于 USB/mmc 可移动候选卷。若使用手工挂载（未启用 automount），检查：
 
 ```bash
@@ -635,7 +637,12 @@ sudo "$(command -v nasphotosync)" system uninstall-timers
   ```
 
 - 直接以 root 登录且没有 `SUDO_USER` 时，用 `--user YOUR_USER` 指定服务用户；
-  不能把服务安装到 root 下。
+  不能把服务安装到 root 下；
+- 源码脚本报 `untrusted path` 时，说明脚本/消息/模板文件是符号链接、属主不可信
+  或组/其他用户可写（非私有主组）；修正属主与权限后重试；
+- `--automount` 安装或 `system status` 检查 helper 时，受管路径为
+  `/usr/libexec/nas-photosync/nas-photosync-udev-helper`；卸载会同时移除该文件
+  与空目录。
 
 ---
 

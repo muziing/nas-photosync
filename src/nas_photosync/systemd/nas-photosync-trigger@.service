@@ -22,7 +22,7 @@ WorkingDirectory=@RUN_HOME@
 User=@RUN_USER@
 Group=@RUN_GROUP@
 Environment=HOME=@RUN_HOME@
-Environment=PATH=@CLI_BIN_DIR@:/usr/local/bin:/usr/bin:/bin
+Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin
 Environment=TZ=Asia/Shanghai
 # 桌面会话环境：用户已登录时用于播放提示音和发送通知；未登录时路径不存在，
 # NAS PhotoSync 会自动降级到蜂鸣器，不影响同步。

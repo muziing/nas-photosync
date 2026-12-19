@@ -19,6 +19,15 @@ msg_common_home_not_found() {
 msg_common_unknown_template_token() {
     printf 'Error: unresolved template placeholder %s in %s\n' "$1" "$2"
 }
+msg_common_untrusted_path() {
+    printf 'Error: refusing to use untrusted path (owner or permissions): %s\n' "$1"
+}
+msg_common_invalid_template_value() {
+    printf 'Error: template value for %s contains control characters\n' "$1"
+}
+msg_common_render_failed() {
+    printf 'Error: failed to render template %s to %s\n' "$1" "$2"
+}
 
 # install-udev.sh
 msg_install_udev_title() {
@@ -33,6 +42,12 @@ msg_install_udev_unknown_option() {
 }
 msg_install_udev_installed_automount() {
     printf '  ✓ Installed automount drop-in to %s\n' "$1"
+}
+msg_install_udev_installed_helper() {
+    printf '  ✓ Installed protected udev helper to %s\n' "$1"
+}
+msg_install_udev_migrated_legacy_dropin() {
+    printf '  ✓ Migrated legacy automount drop-in to protected udev helper: %s\n' "$1"
 }
 msg_install_udev_missing_file() {
     printf 'Error: missing install file %s\n' "$1"
@@ -181,6 +196,12 @@ msg_uninstall_udev_dropin_removed() {
 }
 msg_uninstall_udev_dropin_missing() {
     printf '  - Automount drop-in does not exist; skipping\n'
+}
+msg_uninstall_udev_helper_removed() {
+    printf '  ✓ Protected udev helper removed\n'
+}
+msg_uninstall_udev_helper_missing() {
+    printf '  - Protected udev helper does not exist; skipping\n'
 }
 msg_uninstall_udev_step3() {
     printf '[3/3] Removing the udev rule...\n'

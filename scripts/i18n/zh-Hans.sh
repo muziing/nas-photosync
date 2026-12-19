@@ -19,6 +19,15 @@ msg_common_home_not_found() {
 msg_common_unknown_template_token() {
     printf '错误：模板 %2$s 中存在未替换的占位符 %1$s\n' "$1" "$2"
 }
+msg_common_untrusted_path() {
+    printf '错误：拒绝使用不受信任的路径（属主或权限不安全）：%s\n' "$1"
+}
+msg_common_invalid_template_value() {
+    printf '错误：占位符 %s 的取值包含控制字符\n' "$1"
+}
+msg_common_render_failed() {
+    printf '错误：渲染模板 %s 到 %s 失败\n' "$1" "$2"
+}
 
 # install-udev.sh
 msg_install_udev_title() {
@@ -33,6 +42,12 @@ msg_install_udev_unknown_option() {
 }
 msg_install_udev_installed_automount() {
     printf '  ✓ 已安装自动挂载配置到 %s\n' "$1"
+}
+msg_install_udev_installed_helper() {
+    printf '  ✓ 已安装受保护的 udev helper 到 %s\n' "$1"
+}
+msg_install_udev_migrated_legacy_dropin() {
+    printf '  ✓ 已将旧版自动挂载 drop-in 迁移为受保护 udev helper：%s\n' "$1"
 }
 msg_install_udev_missing_file() {
     printf '错误：缺少安装文件 %s\n' "$1"
@@ -181,6 +196,12 @@ msg_uninstall_udev_dropin_removed() {
 }
 msg_uninstall_udev_dropin_missing() {
     printf '  - 自动挂载配置不存在，跳过\n'
+}
+msg_uninstall_udev_helper_removed() {
+    printf '  ✓ 已移除受保护的 udev helper\n'
+}
+msg_uninstall_udev_helper_missing() {
+    printf '  - 受保护的 udev helper 不存在，跳过\n'
 }
 msg_uninstall_udev_step3() {
     printf '[3/3] 移除 udev 规则...\n'

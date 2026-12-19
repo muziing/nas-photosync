@@ -101,31 +101,50 @@ class TestResolveRunUser:
 class TestRunCommand:
     """系统命令封装"""
 
-    def test_success(self):
-        """普通命令执行成功"""
-        systemd.run_command(["true"])
+    def test_success(self, monkeypatch):
+        """普通命令以最小干净环境执行成功"""
+        captured: dict[str, object] = {}
+
+        def fake_run(command, **kwargs):
+            captured["command"] = command
+            captured["kwargs"] = kwargs
+
+        monkeypatch.setattr(systemd.subprocess, "run", fake_run)
+        systemd.run_command(["/usr/bin/true"])
+        assert captured["command"] == ["/usr/bin/true"]
+        env = captured["kwargs"]["env"]
+        assert env["PATH"] == systemd.CLEAN_PATH
+        assert env["LC_ALL"] == "C"
+        assert "LD_PRELOAD" not in env
+
+    @pytest.mark.parametrize("command", [[], ["true"], ["systemctl", "daemon-reload"]])
+    def test_relative_command_rejected(self, command):
+        """相对命令名在调用前拒绝"""
+        with pytest.raises(systemd.SystemIntegrationError, match="absolute path"):
+            systemd.run_command(command)
 
     def test_missing_command(self):
         """命令不存在"""
         with pytest.raises(systemd.SystemIntegrationError, match="command not found"):
-            systemd.run_command(["definitely-not-a-real-command"])
+            systemd.run_command(["/usr/bin/definitely-not-a-real-command"])
 
     def test_non_zero_exit_reports_stderr(self):
         """非零返回码带出 stderr"""
         with pytest.raises(systemd.SystemIntegrationError, match="failed"):
-            systemd.run_command(["sh", "-c", "echo boom >&2; exit 3"])
+            systemd.run_command(["/bin/sh", "-c", "echo boom >&2; exit 3"])
 
     def test_non_zero_exit_without_output(self, monkeypatch):
         """非零返回码没有输出时也给出可读错误"""
+        command = [systemd.SYSTEMCTL_EXECUTABLE, "daemon-reload"]
         monkeypatch.setattr(
             subprocess,
             "run",
             lambda *_args, **_kwargs: (_ for _ in ()).throw(
-                subprocess.CalledProcessError(1, ["systemctl", "daemon-reload"])
+                subprocess.CalledProcessError(1, command)
             ),
         )
         with pytest.raises(systemd.SystemIntegrationError, match="command failed"):
-            systemd.run_command(["systemctl", "daemon-reload"])
+            systemd.run_command(command)
 
     def test_os_error_is_wrapped(self, monkeypatch):
         """底层 OSError 转换为系统集成错误"""
@@ -135,29 +154,37 @@ class TestRunCommand:
             lambda *_args, **_kwargs: (_ for _ in ()).throw(OSError("denied")),
         )
         with pytest.raises(systemd.SystemIntegrationError, match="cannot run"):
-            systemd.run_command(["systemctl", "daemon-reload"])
+            systemd.run_command([systemd.SYSTEMCTL_EXECUTABLE, "daemon-reload"])
 
 
 class TestCommandWrappers:
     """重载与定时器包装函数"""
 
     def test_reload_commands(self, monkeypatch):
-        """重载 systemd 与 udev"""
+        """重载 systemd 与 udev 使用绝对路径"""
         calls: list[list[str]] = []
         monkeypatch.setattr(systemd, "run_command", calls.append)
         systemd.reload_systemd()
         systemd.reload_udev()
         assert calls == [
-            ["systemctl", "daemon-reload"],
-            ["udevadm", "control", "--reload-rules"],
+            [systemd.SYSTEMCTL_EXECUTABLE, "daemon-reload"],
+            [systemd.UDEVADM_EXECUTABLE, "control", "--reload-rules"],
         ]
 
     def test_timer_commands(self, monkeypatch):
-        """启用与禁用定时器使用固定单元"""
+        """启用与禁用定时器使用绝对路径和固定单元"""
         calls: list[list[str]] = []
         monkeypatch.setattr(systemd, "run_command", calls.append)
         systemd.enable_timers()
         systemd.disable_timers()
-        assert calls[0][:3] == ["systemctl", "enable", "--now"]
-        assert calls[1][:3] == ["systemctl", "disable", "--now"]
+        assert calls[0][:3] == [
+            systemd.SYSTEMCTL_EXECUTABLE,
+            "enable",
+            "--now",
+        ]
+        assert calls[1][:3] == [
+            systemd.SYSTEMCTL_EXECUTABLE,
+            "disable",
+            "--now",
+        ]
         assert list(systemd.TIMER_UNITS) == calls[0][3:]

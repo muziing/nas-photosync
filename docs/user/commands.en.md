@@ -3,7 +3,7 @@
 > Document type: Command reference
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-18
+> Last updated: 2026-12-19
 
 The command entry point is `nasphotosync`. After installing from PyPI you can run
 it directly; in a source checkout use `uv run nasphotosync ...` or activate the
@@ -620,7 +620,7 @@ sudo "$(command -v nasphotosync)" system install-udev
 
 | Subcommand | Purpose |
 |---|---|
-| `system status` | Show whether managed rules/units and the automount drop-in are installed and where the executable is |
+| `system status` | Show whether managed rules/units, the automount helper and drop-in are installed and where the executable is |
 | `system install-udev` | Install the udev rule and trigger service; `--automount` also enables read-only automount and post-sync unmount |
 | `system uninstall-udev` | Remove the udev rule, trigger service and automount drop-in |
 | `system install-timers` | Install and enable the daily reconcile and weekly audit timers |
@@ -633,17 +633,27 @@ Common options:
 | `--user USER` | Service run user for `install-*`; defaults to `SUDO_USER` |
 | `--executable PATH` | Absolute `nasphotosync` path for `install-*` / `status`; detected automatically by default |
 | `--dry-run` | For `install-*` / `uninstall-*`, show files and commands without writing or removing |
-| `--automount` | For `install-udev` only: also install the `nas-photosync-trigger@.service.d/50-automount.conf` drop-in |
+| `--automount` | For `install-udev` only: also install the root-owned protected helper and the `nas-photosync-trigger@.service.d/50-automount.conf` drop-in |
 
 Behavior:
 
 - Reinstalling is idempotent; unchanged files are not rewritten;
 - A differing file is backed up as `<name>.bak.<timestamp>` first;
-- `install-udev --automount` mounts candidate USB/mmc partitions read-only as
-  root at `/run/nas-photosync/mnt/<device>` before sync and unmounts them when
-  the service exits; new cards need no fstab changes;
-- Reinstalling without `--automount` preserves an existing drop-in;
-  `uninstall-udev` removes it;
+- `install-udev --automount` installs the root-owned standalone helper
+  `/usr/libexec/nas-photosync/nas-photosync-udev-helper` (directory/file mode
+  0755), then mounts candidate USB/mmc partitions read-only as root with a clean
+  `PATH=/usr/sbin:/usr/bin:/sbin:/bin` at `/run/nas-photosync/mnt/<device>` before
+  sync and unmounts them when the service exits; new cards need no fstab changes;
+  the drop-in root prefix never executes Python from a user-writable directory;
+- Reinstalling without `--automount` preserves an existing safe drop-in and
+  helper; if it detects a legacy `system udev-mount`/`udev-unmount` invocation or
+  a user-writable CLI path, it automatically installs the protected helper and
+  rewrites the drop-in (backing up the old content as `.bak.<timestamp>`); safe
+  custom drop-ins are preserved; `uninstall-udev` removes them and the empty
+  directory;
+- Template rendering rejects newlines, NUL and control characters and escapes
+  `%` as `%%`; rendering and writes use random temporary files with atomic
+  replacement;
 - In automount mode set `source.eject: never`; the service lifecycle owns unmount;
 - Uninstall only removes the fixed paths managed by this tool and never deletes
   configuration, ledger or photos;

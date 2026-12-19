@@ -2,8 +2,9 @@
 udev 自动挂载/卸载命令入口
 
 把底层 :mod:`nas_photosync.platforms.mounting` 的结果转换为 CLI 退出码和
-英文日志输出；由 systemd 触发服务的 ``ExecStartPre`` / ``ExecStopPost``
-以 root 权限调用，不读取用户配置，也不初始化用户日志文件。
+英文日志输出；保留为内部兼容/手工诊断入口。automount drop-in 的 root 前缀
+已改为调用安装到 ``/usr/libexec/nas-photosync/`` 的独立受保护 helper，不再
+经由用户可写环境的 CLI；本入口不读取用户配置，也不初始化用户日志文件。
 """
 
 from __future__ import annotations

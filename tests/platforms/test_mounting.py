@@ -8,8 +8,10 @@
 from __future__ import annotations
 
 import json
+import runpy
 import stat
 import subprocess
+import sys
 import types
 from pathlib import Path
 
@@ -47,13 +49,27 @@ class TestRun:
     """外部命令执行封装"""
 
     def test_success(self, monkeypatch):
-        """成功返回 CompletedProcess"""
-        monkeypatch.setattr(
-            mounting.subprocess,
-            "run",
-            lambda *_args, **_kwargs: _completed(stdout="ok"),
-        )
-        assert mounting._run(["echo", "ok"]).stdout == "ok"
+        """成功返回 CompletedProcess 并使用干净环境"""
+        captured: dict[str, object] = {}
+
+        def fake_run(command, **kwargs):
+            captured["command"] = command
+            captured["kwargs"] = kwargs
+            return _completed(stdout="ok")
+
+        monkeypatch.setattr(mounting.subprocess, "run", fake_run)
+        assert mounting._run(["/bin/echo", "ok"]).stdout == "ok"
+        assert captured["command"] == ["/bin/echo", "ok"]
+        env = captured["kwargs"]["env"]
+        assert env["PATH"] == mounting.CLEAN_PATH
+        assert env["LC_ALL"] == "C"
+        assert "LD_PRELOAD" not in env
+
+    @pytest.mark.parametrize("command", [[], ["echo", "ok"], ["relative/tool"]])
+    def test_relative_command_rejected(self, command):
+        """非绝对路径命令在调用前拒绝"""
+        with pytest.raises(mounting.MountHelperError, match="absolute path"):
+            mounting._run(command)
 
     @pytest.mark.parametrize("error", [FileNotFoundError("missing"), OSError("bad")])
     def test_unavailable_command(self, monkeypatch, error):
@@ -64,7 +80,7 @@ class TestRun:
 
         monkeypatch.setattr(mounting.subprocess, "run", fake_run)
         with pytest.raises(mounting.MountHelperError, match="command unavailable"):
-            mounting._run(["missing-command"])
+            mounting._run(["/usr/bin/missing-command"])
 
 
 class TestCommandDetail:
@@ -168,7 +184,7 @@ class TestLsblkParsing:
     """lsblk 输出解析"""
 
     def test_success(self, monkeypatch):
-        """解析文件系统、传输类型与布尔标记"""
+        """解析文件系统、传输类型与布尔标记，命令使用绝对路径"""
         payload = {
             "blockdevices": [
                 {
@@ -179,10 +195,24 @@ class TestLsblkParsing:
                 }
             ]
         }
-        monkeypatch.setattr(
-            mounting, "_run", lambda _cmd: _completed(stdout=json.dumps(payload))
-        )
+        commands: list[list[str]] = []
+
+        def fake_run(command):
+            commands.append(list(command))
+            return _completed(stdout=json.dumps(payload))
+
+        monkeypatch.setattr(mounting, "_run", fake_run)
         info = mounting._read_lsblk_info(Path("/dev/sdb1"))
+        assert commands == [
+            [
+                mounting.LSBLK_EXECUTABLE,
+                "--json",
+                "--nodeps",
+                "--output",
+                "FSTYPE,TRAN,RM,HOTPLUG",
+                "/dev/sdb1",
+            ]
+        ]
         assert info == _info(
             fstype="exfat",
             tran="usb",
@@ -227,13 +257,20 @@ class TestUdevProperties:
     """udev 属性读取"""
 
     def test_parse_properties(self, monkeypatch):
-        """解析 KEY=VALUE 行并跳过无等号行"""
+        """解析 KEY=VALUE 行并跳过无等号行，命令使用绝对路径"""
         stdout = "ID_DRIVE_FLASH_SD=1\nIGNORED LINE\nID_FS_TYPE=exfat\n"
-        monkeypatch.setattr(mounting, "_run", lambda _cmd: _completed(stdout=stdout))
+        commands: list[list[str]] = []
+
+        def fake_run(command):
+            commands.append(list(command))
+            return _completed(stdout=stdout)
+
+        monkeypatch.setattr(mounting, "_run", fake_run)
         assert mounting._read_udev_properties(Path("/dev/sdb1")) == {
             "ID_DRIVE_FLASH_SD": "1",
             "ID_FS_TYPE": "exfat",
         }
+        assert commands[0][0] == mounting.UDEVADM_EXECUTABLE
 
     def test_command_failure_returns_empty(self, monkeypatch):
         """udevadm 失败时返回空字典"""
@@ -315,13 +352,16 @@ class TestFindMountTargets:
     """findmnt 挂载点查询"""
 
     def test_lists_targets(self, monkeypatch):
-        """多行输出去除空行"""
-        monkeypatch.setattr(
-            mounting,
-            "_run",
-            lambda _cmd: _completed(stdout="/mnt/a\n\n/mnt/b\n"),
-        )
+        """多行输出去除空行，命令使用绝对路径"""
+        commands: list[list[str]] = []
+
+        def fake_run(command):
+            commands.append(list(command))
+            return _completed(stdout="/mnt/a\n\n/mnt/b\n")
+
+        monkeypatch.setattr(mounting, "_run", fake_run)
         assert mounting._find_mount_targets(Path("/dev/sdb1")) == ["/mnt/a", "/mnt/b"]
+        assert commands[0][0] == mounting.FINDMNT_EXECUTABLE
 
     def test_not_mounted(self, monkeypatch):
         """返回码 1 表示未挂载"""
@@ -511,7 +551,7 @@ class TestMountUdevDevice:
         assert f"Mounted {device_root / 'sdb1'} (exfat) at {mount_point}" in result
         assert commands == [
             [
-                "mount",
+                mounting.MOUNT_EXECUTABLE,
                 "-o",
                 mounting.MOUNT_OPTIONS,
                 str(device_root / "sdb1"),
@@ -611,7 +651,7 @@ class TestUnmountUdevDevice:
             device_root=tmp_path / "dev",
         )
         assert "Unmounted" in result
-        assert commands == [["umount", str(mount_point)]]
+        assert commands == [[mounting.UMOUNT_EXECUTABLE, str(mount_point)]]
         assert not mount_point.exists()
         assert device_path == tmp_path / "dev" / "sdb1"
 
@@ -635,3 +675,66 @@ class TestUnmountUdevDevice:
                 device_root=tmp_path / "dev",
             )
         assert mount_point.exists()
+
+
+class TestHelperMain:
+    """受保护 helper 的独立命令行入口"""
+
+    def test_shebang_uses_isolated_system_python(self):
+        """helper 源文件首行使用系统 Python 且启用 -I 隔离模式"""
+        first_line = Path(mounting.__file__).read_text(encoding="utf-8").splitlines()[0]
+        assert first_line == "#!/usr/bin/python3 -I"
+
+    @pytest.mark.parametrize(
+        "argv",
+        [["mount"], ["mount", "sdb1", "extra"], ["bogus", "sdb1"]],
+    )
+    def test_invalid_arguments(self, argv, capsys):
+        """参数数量或动作非法时返回 2 并输出用法"""
+        assert mounting.main(argv) == 2
+        assert "usage:" in capsys.readouterr().err
+
+    def test_mount_success(self, monkeypatch, capsys):
+        """mount 动作成功输出结果并返回 0"""
+        monkeypatch.setattr(mounting, "mount_udev_device", lambda device: f"m:{device}")
+        assert mounting.main(["mount", "sdb1"]) == 0
+        assert capsys.readouterr().out.strip() == "m:sdb1"
+
+    def test_unmount_success(self, monkeypatch, capsys):
+        """unmount 动作成功输出结果并返回 0"""
+        monkeypatch.setattr(
+            mounting, "unmount_udev_device", lambda device: f"u:{device}"
+        )
+        assert mounting.main(["unmount", "sdb1"]) == 0
+        assert capsys.readouterr().out.strip() == "u:sdb1"
+
+    def test_mount_failure(self, monkeypatch, capsys):
+        """mount 失败输出 udev-mount 前缀并返回 1"""
+
+        def fail(_device):
+            raise mounting.MountHelperError("broken")
+
+        monkeypatch.setattr(mounting, "mount_udev_device", fail)
+        assert mounting.main(["mount", "sdb1"]) == 1
+        captured = capsys.readouterr()
+        assert "udev-mount: broken" in captured.err
+        assert captured.out == ""
+
+    def test_unmount_failure(self, monkeypatch, capsys):
+        """unmount 失败输出 udev-unmount 前缀并返回 1"""
+
+        def fail(_device):
+            raise mounting.MountHelperError("busy")
+
+        monkeypatch.setattr(mounting, "unmount_udev_device", fail)
+        assert mounting.main(["unmount", "sdb1"]) == 1
+        captured = capsys.readouterr()
+        assert "udev-unmount: busy" in captured.err
+        assert captured.out == ""
+
+    def test_script_entrypoint_runs_main(self, monkeypatch):
+        """作为脚本直接运行时执行 main 并以 SystemExit 返回退出码"""
+        monkeypatch.setattr(sys, "argv", ["nas-photosync-udev-helper"])
+        with pytest.raises(SystemExit) as exc_info:
+            runpy.run_path(str(Path(mounting.__file__)), run_name="__main__")
+        assert exc_info.value.code == 2

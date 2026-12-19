@@ -3,7 +3,7 @@
 > Document type: Platform installation guide
 > Status: Current
 > Platforms: Headless Linux server / NAS host (no desktop session)
-> Last updated: 2026-12-18
+> Last updated: 2026-12-19
 
 This page is for Linux machines without a desktop environment, such as a NAS, a
 home server or a small remote box. These systems have no udisks2 automounting and
@@ -123,7 +123,20 @@ trigger service exits (regardless of the sync result):
 - in automount mode the systemd service lifecycle owns mounting and unmounting.
   Set `source.eject: never` to avoid a redundant eject attempt by the program.
   If you want to keep the card mounted after sync, do not use `--automount` and
-  use a manual mount instead.
+  use a manual mount instead;
+- `--automount` installs a root-owned standalone helper at
+  `/usr/libexec/nas-photosync/nas-photosync-udev-helper` (directory and file
+  owned by root, mode 0755); the drop-in root prefix uses a clean
+  `PATH=/usr/sbin:/usr/bin:/sbin:/bin` to invoke it and never executes Python
+  from a user-writable virtualenv or project directory; the helper uses only the
+  system Python standard library and absolute system tool paths;
+- installation and uninstallation must run as root through `sudo`. Source
+  install/uninstall/diagnostic scripts reject symlinks, untrusted owners, and
+  group/world-writable (non-private-group) scripts, messages and templates, and
+  call privileged commands by absolute path; template rendering rejects control
+  characters and escapes `%`;
+- `uninstall-udev` also removes the helper file and empty directory, and never
+  deletes configuration, ledger or photos.
 
 ### 4.1 Manual fixed mounts (without automount)
 
@@ -199,6 +212,7 @@ The command installs and renders:
 /etc/udev/rules.d/99-nas-photosync.rules
 /etc/systemd/system/nas-photosync-trigger@.service
 /etc/systemd/system/nas-photosync-trigger@.service.d/50-automount.conf  # --automount only
+/usr/libexec/nas-photosync/nas-photosync-udev-helper  # --automount only, root-owned 0755
 ```
 
 Preview the files first if you prefer:
@@ -211,6 +225,29 @@ nasphotosync system install-udev --automount --dry-run --user "$USER" \
 From a source checkout you can still use
 `sudo scripts/install-udev.sh --automount`. After installation, unplug the card
 reader, wait 3 seconds, then insert the camera card again.
+
+### Upgrading from older versions (SEC-03 automount migration)
+
+Automount drop-ins installed by older versions ran
+`nasphotosync system udev-mount` as root from the user-writable virtualenv,
+which is an unsafe path. The new `system install-udev` and
+`scripts/install-udev.sh` inspect the managed drop-in
+`nas-photosync-trigger@.service.d/50-automount.conf` even when reinstalling
+**without** `--automount`:
+
+- if it still contains `system udev-mount`/`udev-unmount` or a user-writable CLI
+  path, the installer logs an English warning (Python path) and automatically
+  installs the protected helper and rewrites the drop-in; both the Python and
+  Shell installers back up the old content as `.bak.<timestamp>`;
+- safe custom drop-ins (for example non-root custom directives that do not
+  reference user-writable paths) are left unchanged, as are other files in the
+  drop-in directory;
+- you can also explicitly run
+  `sudo "$(command -v nasphotosync)" system install-udev --automount` to install
+  or migrate the helper and drop-in;
+- after migration, verify that
+  `/usr/libexec/nas-photosync/nas-photosync-udev-helper` is owned by root with
+  mode 0755.
 
 ### Verify
 
@@ -350,6 +387,9 @@ the sync process itself.
 
 ## 11. Acceptance checklist
 
+- [ ] with automount enabled:
+      `ls -l /usr/libexec/nas-photosync/nas-photosync-udev-helper` is owned by root
+      and executable, and the drop-in root prefix contains no user-writable path;
 - [ ] with automount enabled: after inserting a card, `findmnt /dev/<device>`
       shows it mounted at `/run/nas-photosync/mnt/<device>` with `ro` options;
 - [ ] the mount is unmounted automatically after sync;
@@ -376,8 +416,12 @@ the sync process itself.
   `journalctl -u 'nas-photosync-trigger@*'`; for manual mounts check
   `/etc/fstab`, `findmnt`, and whether the mount completes within 10 seconds;
 - **Automount fails**: verify the file system is exfat/vfat/ntfs and the device
-  is a USB/mmc or Flash-SD candidate, then inspect the helper's English error in
-  the journal;
+  is a USB/mmc or Flash-SD candidate, inspect the helper's English error in the
+  journal, and confirm `/usr/libexec/nas-photosync/nas-photosync-udev-helper`
+  exists and is owned by root;
+- **Install script reports untrusted path**: a source script detected a symlink,
+  untrusted owner, or group/world-writable (non-private-group) script, message or
+  template; fix ownership and permissions and retry;
 - **Cannot reach the NAS**: run `ssh` manually as the service user to verify the
   key and `known_hosts`;
 - **No sound**: check whether `beep` exists or `/dev/console` is writable;
