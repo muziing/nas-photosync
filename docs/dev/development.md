@@ -717,6 +717,7 @@ uv run pytest tests/target/test_webdav.py tests/target/test_webdav_protocol.py \
   tests/integration/test_webdav_packaging.py -q --no-cov
 
 # WebDAV 实机探测（仅操作显式指定的测试根目录，地址与密码按实际替换）
+# 默认严格校验 TLS，校验失败即 FAIL 且不发送凭据；仅诊断时显式加 --insecure
 uv run python devtools/webdav_probe.py \
   --url https://192.168.1.10:5006 \
   --username your-nas-user \

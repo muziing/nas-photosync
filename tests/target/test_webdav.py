@@ -7,6 +7,7 @@ Phase 1 的协议方法占位行为。
 
 from __future__ import annotations
 
+import errno
 import os
 from pathlib import Path
 from unittest.mock import patch
@@ -124,23 +125,109 @@ class TestPasswordFile:
         with pytest.raises(ValueError, match="single line"):
             load_password_file(str(multi))
 
-    def test_stat_and_read_errors(self, tmp_path: Path, monkeypatch) -> None:
-        """stat 或读取失败转换为清晰的配置错误"""
+    def test_open_and_read_errors(self, tmp_path: Path) -> None:
+        """安全打开或读取失败转换为清晰的配置错误"""
         path = tmp_path / "password"
         path.write_text("secret\n", encoding="utf-8")
         if os.name != "nt":
             path.chmod(0o600)
-        # 强制走 POSIX 分支，确保 Windows CI 也覆盖 stat 失败的映射
-        with (
-            patch.object(Path, "is_file", return_value=True),
-            patch.object(Path, "stat", side_effect=OSError("stat failed")),
-            patch("nas_photosync.target.webdav.sys.platform", "linux"),
+        with patch(
+            "nas_photosync.target.webdav.open_regular_file",
+            side_effect=OSError("open failed"),
         ):
-            with pytest.raises(ValueError, match="cannot stat password file"):
-                load_password_file(str(path))
-        with patch.object(Path, "open", side_effect=OSError("read failed")):
             with pytest.raises(ValueError, match="cannot read password file"):
                 load_password_file(str(path))
+        with patch(
+            "nas_photosync.target.webdav.os.fdopen",
+            side_effect=OSError("read failed"),
+        ):
+            with pytest.raises(ValueError, match="cannot read password file"):
+                load_password_file(str(path))
+
+    def test_directory_is_not_a_password_file(self, tmp_path: Path) -> None:
+        """目录路径按“不存在或不是普通文件”拒绝"""
+        with pytest.raises(ValueError, match="does not exist or is not a regular file"):
+            load_password_file(str(tmp_path))
+
+    def test_fstat_error_is_reported(self, tmp_path: Path) -> None:
+        """打开后 fstat 失败转换为配置错误"""
+        path = tmp_path / "password"
+        path.write_text("secret\n", encoding="utf-8")
+        if os.name != "nt":
+            path.chmod(0o600)
+        real_fstat = os.fstat
+        calls = {"count": 0}
+
+        def flaky_fstat(fd: int):
+            """首次调用放行给 open_regular_file，第二次模拟失败"""
+            calls["count"] += 1
+            if calls["count"] == 1:
+                return real_fstat(fd)
+            raise OSError("fstat failed")
+
+        with patch("nas_photosync.target.webdav.os.fstat", side_effect=flaky_fstat):
+            with pytest.raises(ValueError, match="cannot read password file"):
+                load_password_file(str(path))
+
+    def test_invalid_utf8_content_is_rejected(self, tmp_path: Path) -> None:
+        """非 UTF-8 密码文件报错且不泄露内容"""
+        path = tmp_path / "password"
+        path.write_bytes(b"\xff\xfe")
+        if os.name != "nt":
+            path.chmod(0o600)
+        with pytest.raises(ValueError, match="cannot read password file"):
+            load_password_file(str(path))
+
+    @pytest.mark.skipif(os.name == "nt", reason="POSIX 符号链接测试")
+    def test_rejects_symlink(self, tmp_path: Path) -> None:
+        """符号链接密码文件直接拒绝，不跟随到目标文件"""
+        target = tmp_path / "real-password"
+        target.write_text("secret\n", encoding="utf-8")
+        target.chmod(0o600)
+        link = tmp_path / "password-link"
+        link.symlink_to(target)
+        with pytest.raises(ValueError, match="password file must not be a symlink"):
+            load_password_file(str(link))
+
+    def test_rejects_eloop_symlink_error(self, tmp_path: Path, monkeypatch) -> None:
+        """O_NOFOLLOW 的 ELOOP 错误映射为固定的符号链接文案"""
+        path = tmp_path / "password"
+        path.write_text("secret\n", encoding="utf-8")
+
+        def raise_eloop(*args, **kwargs):
+            """模拟 Linux O_NOFOLLOW 打开符号链接时的 ELOOP"""
+            raise OSError(errno.ELOOP, "Too many levels of symbolic links")
+
+        monkeypatch.setattr(
+            "nas_photosync.target.webdav.open_regular_file", raise_eloop
+        )
+        with pytest.raises(ValueError, match="password file must not be a symlink"):
+            load_password_file(str(path))
+
+    @pytest.mark.skipif(os.name == "nt", reason="POSIX 父级符号链接测试")
+    def test_rejects_symlink_parent_directory(self, tmp_path: Path) -> None:
+        """密码文件位于符号链接父目录时拒绝"""
+        real_dir = tmp_path / "real"
+        real_dir.mkdir()
+        password = real_dir / "password"
+        password.write_text("secret\n", encoding="utf-8")
+        password.chmod(0o600)
+        link_dir = tmp_path / "linked"
+        link_dir.symlink_to(real_dir, target_is_directory=True)
+        with pytest.raises(ValueError, match="password file must not be a symlink"):
+            load_password_file(str(link_dir / "password"))
+
+    @pytest.mark.skipif(os.name == "nt", reason="POSIX 属主检查")
+    def test_rejects_wrong_owner(self, tmp_path: Path, monkeypatch) -> None:
+        """POSIX 下属主不是当前用户时拒绝读取"""
+        path = tmp_path / "password"
+        path.write_text("secret\n", encoding="utf-8")
+        path.chmod(0o600)
+        monkeypatch.setattr(
+            "nas_photosync.target.webdav.os.geteuid", lambda: os.getuid() + 1
+        )
+        with pytest.raises(ValueError, match="owned by uid"):
+            load_password_file(str(path))
 
 
 class TestNormalizeUrl:
@@ -190,6 +277,29 @@ class TestNormalizeUrl:
         for url, match in cases:
             with pytest.raises(ValueError, match=match):
                 normalize_webdav_url(url, allow_insecure_http=False)
+
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "https://user:topsecret@nas.example.test:bad",
+            "https://user:topsecret",
+            "https://user:pass@nas.example.test:bad:topsecret",
+            "ftp://user:topsecret@nas.example.test",
+            "https://user:topsecret@nas.example.test/../evil",
+            "https://user:topsecret@",
+            "https://user:topsecret@[bad",
+        ],
+    )
+    def test_error_messages_do_not_echo_credentials(self, url: str) -> None:
+        """非法 URL 的错误信息使用固定文案，不包含凭据或底层异常文本"""
+        with pytest.raises(ValueError) as excinfo:
+            normalize_webdav_url(url, allow_insecure_http=False)
+        message = str(excinfo.value)
+        assert "topsecret" not in message
+        assert "user:topsecret" not in message
+        assert url not in message
+        assert "Port could not" not in message
+        assert excinfo.value.__cause__ is None
 
 
 class TestValidateCaFile:

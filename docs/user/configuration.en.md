@@ -157,13 +157,18 @@ explicitly avoids confusion between container paths and NAS logical paths.
 
 | Key | Default | Description |
 |---|---|---|
-| `destination.sftp.host` | `YOUR_NAS_HOST` | NAS host name or IP |
-| `destination.sftp.port` | `22` | SSH port |
-| `destination.sftp.username` | `YOUR_NAS_USER` | SSH user |
+| `destination.sftp.host` | `YOUR_NAS_HOST` | NAS host name or IP; must not start with `-` and must not contain whitespace, control characters, `/`, `\` or `@` |
+| `destination.sftp.port` | `22` | SSH port; must be an integer from 1 to 65535 (booleans, floats, strings, out-of-range and empty values are rejected) |
+| `destination.sftp.username` | `YOUR_NAS_USER` | SSH user; must not start with `-` and must not contain whitespace, control characters, `/`, `\`, `@` or `:` |
 | `destination.sftp.key_path` | `~/.ssh/id_ed25519` | Private key path |
 | `destination.sftp.known_hosts` | `~/.ssh/known_hosts` | Host key file |
-| `destination.sftp.strict_host_key_checking` | `true` | Keep enabled |
-| `destination.sftp.batch_mode` | `true` | Disable interactive password prompts |
+| `destination.sftp.strict_host_key_checking` | `true` | Must stay `true`; explicit `false` is rejected (reported by `doctor` and `watch` preflight), non-boolean or empty values fall back to `true` with a warning |
+| `destination.sftp.batch_mode` | `true` | Must stay `true` (no interactive password prompts); explicit `false` is rejected, non-boolean or empty values fall back to `true` with a warning |
+
+On POSIX, the SSH connection-multiplexing control socket lives under
+`$XDG_RUNTIME_DIR/nas-photosync` (mode `0700`, path includes `%C`); when that
+directory is missing or unusable it falls back to a per-UID `0700` directory
+under the temporary directory. Windows does not use SSH connection reuse.
 
 ### 4.3 `destination.webdav`
 
@@ -210,7 +215,7 @@ destination:
 |---|---|---|
 | `destination.webdav.url` | `""` | WebDAV root URL; must be `https://` (may include a path prefix), or `http://` only with explicit `allow_insecure_http` |
 | `destination.webdav.username` | `""` | WebDAV user name |
-| `destination.webdav.password_file` | `""` | Password file path containing one line; must be `chmod 600` on POSIX |
+| `destination.webdav.password_file` | `""` | Password file path containing one line; must be `chmod 600` on POSIX; symlinks, wrong owners and over-permissive files are rejected |
 | `destination.webdav.verify_tls` | `true` | Verify server TLS certificate and host name; disabling warns and is not recommended |
 | `destination.webdav.ca_file` | `""` | Optional PEM file for a self-signed certificate or private CA |
 | `destination.webdav.tls_server_name` | `""` | Optional host name override for certificate verification and SNI when SAN does not match the URL host; requires `verify_tls: true` |

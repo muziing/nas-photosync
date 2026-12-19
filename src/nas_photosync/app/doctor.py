@@ -144,6 +144,33 @@ def _check_hook_commands(
     )
 
 
+def _check_sftp_config(config: Config) -> DoctorCheck:
+    """
+    检查 SFTP 后端的主机、用户名与 SSH 安全开关
+
+    通过 :func:`build_ssh_config` 复用与同步相同的校验逻辑：显式关闭主机
+    密钥校验或批量模式、主机/用户名以 ``-`` 开头或含空白/控制字符时报告
+    错误；非法/空布尔值回退安全默认并记录告警。
+
+    Args:
+        config: 配置对象
+
+    Returns:
+        单条预检结果
+    """
+    from nas_photosync.app.runtime import build_ssh_config
+
+    try:
+        build_ssh_config(config)
+    except (OSError, ValueError) as exc:
+        return DoctorCheck("sftp_config", DOCTOR_ERROR, str(exc))
+    return DoctorCheck(
+        "sftp_config",
+        DOCTOR_OK,
+        "host, username and SSH security settings are valid",
+    )
+
+
 def _check_webdav_config(config: Config) -> list[DoctorCheck]:
     """
     检查 WebDAV 后端配置、可选依赖与安全开关
@@ -267,6 +294,9 @@ def run_doctor(config: Config, *, online: bool = False) -> dict[str, Any]:
                 "operating-system mount",
             )
         )
+
+    if backend == "sftp":
+        checks.append(_check_sftp_config(config))
 
     if backend == "webdav":
         checks.extend(_check_webdav_config(config))

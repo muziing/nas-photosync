@@ -115,8 +115,10 @@ chmod 600 ~/.ssh/authorized_keys
 
 ## 3. 写入 known_hosts
 
-NAS PhotoSync 始终校验 NAS 主机密钥，不会关闭 `StrictHostKeyChecking`。首次连接时
-需要人工核对指纹并写入 `known_hosts`。
+NAS PhotoSync 始终校验 NAS 主机密钥，不会关闭 `StrictHostKeyChecking`。配置中
+`strict_host_key_checking: false` 或 `batch_mode: false` 会被配置校验直接拒绝，
+非布尔值或空值会回退为 `true` 并记录告警。首次连接时需要人工核对指纹并写入
+`known_hosts`。
 
 ```bash
 # 默认端口：直接使用主机名
@@ -175,7 +177,7 @@ ssh -p 22 -i "$env:USERPROFILE\.ssh\id_ed25519" YOUR_NAS_USER@YOUR_NAS_HOST "ech
 - 不要把密码写进配置文件；NAS PhotoSync 不读取密码字段；
 - 私钥权限应保持仅当前用户可读（Linux 下通常是 `600`）；
 - NAS 上建议使用专用用户或受限制账号，不要用 `root`；
-- 保持 `strict_host_key_checking: true` 和 `batch_mode: true`；
+- 保持 `strict_host_key_checking: true` 和 `batch_mode: true`（显式 `false` 会被拒绝，`doctor` 与 `watch` 预检会报错）；
 - 不要提交 `config.yaml`、私钥或包含敏感路径的文件到版本库。
 
 ---

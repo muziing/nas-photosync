@@ -55,7 +55,7 @@ WebDAV 已覆盖“NAS 不支持或不想开启 SSH”的使用场景；原生 S
 |---|---|
 | 依赖分发方式 | 使用可选依赖 `nas-photosync[webdav]`，不拆独立包；可选依赖为 `httpx` |
 | HTTP 客户端 | 使用 `httpx`（BSD 许可，与项目 GPL-3.0-or-later 兼容） |
-| 密码存储 | 仅从 `password_file` 读取，不把密码写入 YAML；POSIX 下文件权限包含 group/other 位（非 `0600`）时直接报错，要求 `chmod 600`；Windows 跳过 POSIX 权限检查 |
+| 密码存储 | 仅从 `password_file` 读取，不把密码写入 YAML；使用 `O_NOFOLLOW` + `fstat` 安全打开并校验普通文件、属主与权限，POSIX 下文件权限包含 group/other 位（非 `0600`）或属主不符时直接报错，要求 `chmod 600`；拒绝符号链接；Windows 跳过 POSIX 权限位检查 |
 | 明文 HTTP | 默认拒绝 `http://`；必须显式配置 `allow_insecure_http: true` 才允许运行 |
 | 环境代理 | 默认 `use_env_proxy: false`，避免局域网 NAS 请求误走系统/Clash 代理 |
 | 冲突复用 | 接受通过流式 `GET` 下载目标文件并本地计算 SHA-256；保持上传引擎现有语义 |
@@ -181,7 +181,7 @@ destination:
 |---|---|---|
 | `url` | `""` | 必填；必须是绝对 `http://` 或 `https://` URL；禁止 userinfo、query、fragment；去掉末尾多余 `/`，保留路径前缀 |
 | `username` | `""` | 必填非空字符串 |
-| `password_file` | `""` | 必填；展开 `~`；读取 UTF-8 文本，仅去掉末尾一个换行；内容为空报错；POSIX 下 `mode & 0o077 != 0` 直接报错并要求 `chmod 600`；Windows 跳过权限检查 |
+| `password_file` | `""` | 必填；展开 `~`；以 `O_NOFOLLOW` + `fstat` 安全打开并校验普通文件、属主（POSIX）与权限后再读取 UTF-8 文本，仅去掉末尾一个换行；内容为空报错；拒绝符号链接；POSIX 下 `mode & 0o077 != 0` 直接报错并要求 `chmod 600`；Windows 跳过权限检查 |
 | `verify_tls` | `true` | `true` 时校验服务端证书与主机名；设为 `false` 时输出 warning，文档标注不推荐 |
 | `ca_file` | `""` | 可选；指向 PEM 证书/CA；加载到 SSL 上下文（与系统信任库合并）；文件不存在或解析失败给出明确错误 |
 | `tls_server_name` | `""` | 可选；连接地址是 IP 但证书 SAN/CN 是其他主机名时，显式指定校验与 SNI 使用的主机名（例如证书 SAN 中的 `nas-host`）；只能用于 `verify_tls: true`；实现上通过 httpx/httpcore 的 `sni_hostname` 请求扩展传入，TCP 仍连接 `url` 的主机 |
@@ -253,6 +253,18 @@ WebDAV 使用，则可省略 `tls_server_name`；`tls_server_name` 能力仍保�
 其他 SAN 与访问地址不一致的通用 WebDAV 服务端。
 
 探测脚本只读取证书信息并输出主题、SAN、有效期等，不修改证书。
+
+探测脚本的安全行为（SEC-07）：
+
+- TLS 证书校验失败时标记 `FAIL` 并立即停止后续 HTTP 请求，不向未验证的连接
+  发送用户名/密码；只有显式 `--insecure` 才允许跳过证书校验并产生明确告警；
+- 明文 `http://` 默认拒绝发送凭据并标记 `FAIL`，只有显式
+  `--allow-insecure-http` 才允许继续诊断并产生告警；
+- 打印服务端响应头/状态以及证书主题、颁发者、有效期、SAN 等字段前转义
+  控制字符，错误 URL 展示与错误信息使用固定脱敏文案，不输出 userinfo 凭据
+  或底层解析异常文本；
+- 密码文件使用与后端相同的安全打开方式（`O_NOFOLLOW` + `fstat`，校验权限与
+  属主，拒绝符号链接）。
 
 ### 6.3 实机证书情况（2026-12-16 Phase 0，脱敏）
 
@@ -475,8 +487,11 @@ shell 时由 `sync/remote_scan.py` 通过 `list_files` 与 `download_file` 完�
 ### 8.8 安全与日志红线
 
 - 密码仅存在内存与权限为 `0600` 的 `password_file`；不在 YAML、命令行参数、
-  日志、异常、`doctor --json` 中输出；
-- 拒绝 `url` 内嵌凭据；HTTP 明文默认拒绝，显式开启时 warning；
+  日志、异常、`doctor --json` 中输出；读取密码文件使用 `O_NOFOLLOW` + `fstat`
+  安全打开，拒绝符号链接、属主不符与过宽权限；
+- 拒绝 `url` 内嵌凭据；URL 解析/校验错误使用固定脱敏文案，不回显原始 URL、
+  userinfo 凭据或底层解析异常文本（例如误漏 `@` 时被当作端口的内容），避免
+  凭据泄露到异常、日志或 `doctor` 输出；HTTP 明文默认拒绝，显式开启时 warning；
 - `verify_tls: false` 必须 warning，文档不推荐；
 - 不记录 GPS 或照片内容；错误信息中保留方法、脱敏路径、HTTP 状态码，便于
   排障但不泄露凭据；
@@ -540,7 +555,8 @@ shell 时由 `sync/remote_scan.py` 通过 `list_files` 与 `download_file` 完�
 ### 10.2 单元与集成测试
 
 - **配置**：默认值、合法值、非法值回退、缺失 URL/用户名/密码文件、密码
-  文件权限过宽报错、`ca_file` 缺失、HTTP 默认拒绝与显式允许；
+  文件权限过宽/符号链接/属主不符报错、非法 URL 错误脱敏、`ca_file` 缺失、
+  HTTP 默认拒绝与显式允许；
 - **客户端协议**：URL 编码与路径前缀、Basic/Digest 协商、代理开关、TLS
   配置构造、XML 解析与 404/403 区分、畸形 XML、重定向拒绝；
 - **契约方法**：`ensure_dir` 幂等/405、`list_files` 递归与 `.temp` 跳过、
@@ -609,6 +625,10 @@ uv run python devtools/webdav_probe.py \
     触发 NAS 管理员账号锁定；
 11. 环境代理变量存在时请求是否正确绕过（验证默认
     `use_env_proxy: false` 的必要性）。
+
+探测默认校验证书且校验失败即停止后续请求、不发送凭据；只有显式 `--insecure`
+才允许跳过校验。若需探测明文 HTTP 端口，必须显式传入 `--allow-insecure-http`，
+否则脚本拒绝发送凭据并返回失败。
 
 探测结果确定认证方式默认值、证书配置路线、MOVE 能力与上传限制后，回写
 本文档第 2、5、6、7 节并冻结实现范围。

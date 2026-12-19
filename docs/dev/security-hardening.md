@@ -1,7 +1,7 @@
 # 安全加固待办事项
 
 > 文档类型：开发计划 / 安全加固待办
-> 状态：进行中（SEC-01～SEC-06 已完成，S0 阶段完成、S1 已推进到 SEC-06；其余待开始；根据 2026-12-19 本地安全审计整理）
+> 状态：进行中（SEC-01～SEC-07 已完成，S0 阶段完成、S1 已推进到 SEC-07；其余待开始；根据 2026-12-19 本地安全审计整理）
 > 最后更新：2026-12-19
 > 读者：维护者、贡献者、负责分批实施安全修复的开发者
 >
@@ -75,7 +75,7 @@
 | SEC-04 | S0 | 高 | CI/发布供应链固定与最小权限 | `.github/workflows/`、`pyproject.toml`、`.pre-commit-config.yaml` | 已完成 |
 | SEC-05 | S1 | 高/中 | 账本完整性、事件 schema 与 outbox 原子性 | `ledger/client.py`、`storage/ledger_store.py`、`core/events.py`、`sync/card_verify.py` | 已完成 |
 | SEC-06 | S1 | 中 | 本地敏感文件权限、配置原子写、锁与临时文件 | `sync/cache.py`、`storage/`、`app/logging.py`、`app/config.py`、`platforms/locking.py`、`cli/commands/ledger.py` | 已完成 |
-| SEC-07 | S1 | 中 | SSH/WebDAV 校验、凭据处理与探测工具 | `app/runtime.py`、`target/sftp.py`、`target/webdav.py`、`app/doctor.py`、`devtools/webdav_probe.py` | 待开始 |
+| SEC-07 | S1 | 中 | SSH/WebDAV 校验、凭据处理与探测工具 | `app/runtime.py`、`target/sftp.py`、`target/webdav.py`、`app/doctor.py`、`devtools/webdav_probe.py` | 已完成 |
 | SEC-08 | S1 | 中 | 外部命令、挂载与脚本参数加固 | `target/local.py`、`sync/import_nas.py`、`source/detector.py`、`platforms/`、`scripts/`、`app/system.py` | 待开始 |
 | SEC-09 | S1 | 中 | Docker 工作流权限、构建上下文与镜像固定 | `.github/workflows/docker.yml`、`.dockerignore`、`Dockerfile`、`devtools/check-docker-image.py` | 待开始 |
 | SEC-10 | S1 | 中 | 媒体/网络不可信输入资源上限 | `media/exif.py`、`media/heif.py`、`target/webdav.py`、`storage/journal.py` | 待开始 |
@@ -687,23 +687,87 @@ Python；单元 `PATH` 把 `@CLI_BIN_DIR@` 放在首位；root 安装脚本 `sou
 内嵌凭据，密码文件有 TOCTOU；`webdav_probe.py` 校验失败自动关闭 TLS 并发送密码。
 
 **修复提案**（先做决策：保留还是移除关闭主机密钥校验配置）
-- [ ] `build_ssh_config` 使用 `_parse_bool`：非法/空值回退 `True` 并告警；
+- [x] `build_ssh_config` 使用 `_parse_bool`：非法/空值回退 `True` 并告警；
   `strict_host_key_checking: false`/`batch_mode: false` 在 `doctor` 与 `watch`
   预检强告警（或按决策直接拒绝）；
-- [ ] 校验 `host`、`username` 不以 `-` 开头、无空白/控制字符，必要时限制主机名/
+- [x] 校验 `host`、`username` 不以 `-` 开头、无空白/控制字符，必要时限制主机名/
   用户名格式；`ControlPath` 改用用户专属 `$XDG_RUNTIME_DIR` 0700 目录并包含 `%C`；
-- [ ] WebDAV `normalize_webdav_url` 错误信息脱敏，不输出含 userinfo 的原始 URL；
+- [x] WebDAV `normalize_webdav_url` 错误信息脱敏，不输出含 userinfo 的原始 URL；
   密码文件使用 `os.open(O_RDONLY|O_NOFOLLOW)` + `fstat` 校验权限/属主后再读取；
-- [ ] `devtools/webdav_probe.py`：TLS 校验失败标 `FAIL` 并停止发送凭据；只有显式
+- [x] `devtools/webdav_probe.py`：TLS 校验失败标 `FAIL` 并停止发送凭据；只有显式
   `--insecure` 才允许关闭证书校验；`http://` 需显式 `--allow-insecure-http` 或
   拒绝发送凭据；打印响应/证书字段前转义控制字符；密码文件用同一安全打开方式；
-- [ ] 同步修正 `docs/user/install-*.md`（中英）与 `design/ledger-design.md` 等
+- [x] 同步修正 `docs/user/install-*.md`（中英）与 `design/ledger-design.md` 等
   关于 `StrictHostKeyChecking`/`BatchMode` 的措辞。
 
 **验收**
-- [ ] 配置测试覆盖 `false`、`null`、字符串 `"false"`、非法值、`-` 开头字段；
-- [ ] 探测工具测试覆盖 TLS 失败不自动降级、HTTP 默认拒绝凭据、错误 URL 脱敏；
-- [ ] 文档链接检查与 mkdocs strict 构建通过。
+- [x] 配置测试覆盖 `false`、`null`、字符串 `"false"`、非法值、`-` 开头字段；
+- [x] 探测工具测试覆盖 TLS 失败不自动降级、HTTP 默认拒绝凭据、错误 URL 脱敏；
+- [x] 文档链接检查与 mkdocs strict 构建通过。
+
+**实现记录（2026-12-19）**
+- 提交：`d537380` `fix(security): 加固 SSH/WebDAV 校验、凭据处理与探测工具`
+- 设计决策：`strict_host_key_checking` / `batch_mode` 选择 fail-closed 直接拒绝
+  显式 `false`（而非仅告警），与文档“始终严格校验主机密钥、不交互提示”的承诺
+  保持一致；YAML `null`、字符串 `"false"` 与其他非布尔/非法值经 `_parse_bool`
+  回退 `true` 并记录告警；`Config` 仍可加载旧配置，由 `build_ssh_config`、
+  `doctor` 与 `watch` 预检明确报错。`ControlPath` 采用
+  `$XDG_RUNTIME_DIR/nas-photosync/ssh-%C`（0700），缺失/不可用时回退到临时目录
+  下按 UID 隔离的 `nas-photosync-<uid>/ssh-%C`（0700），全部失败则报错。
+- 实现：`build_ssh_config` 使用 `_parse_bool` 并拒绝显式 `false`、校验 port 为
+  整数；`SSHConfig` 校验主机/用户名不以 `-` 开头、无空白/控制字符/代理项与
+  分隔符（`/\@`，用户名另含 `:`）；ControlPath 目录通过 `ensure_private_dir`
+  校验属主/符号链接/权限；`doctor` 新增 `sftp_config` 检查，`watch` 预检复用同一
+  配置校验；`normalize_webdav_url` 所有解析/校验错误使用固定脱敏文案，不回显
+  原始 URL、userinfo 或底层异常文本；
+  `load_password_file` 复用 `open_regular_file`（`O_NOFOLLOW` + 打开后 `fstat`）
+  校验普通文件、POSIX 属主与权限后再读取，拒绝符号链接与符号链接父目录；
+  `devtools/webdav_probe.py` TLS 校验失败标记 `FAIL` 并停止全部后续 HTTP 请求，
+  仅显式 `--insecure` 可跳过校验；HTTP 默认拒绝发送凭据并新增
+  `--allow-insecure-http` 显式开关；URL 展示/错误与服务端响应/证书字段输出前
+  转义控制字符；密码文件采用同样的安全打开与属主/权限校验。
+- 测试：新增 `tests/app/test_ssh_config_security.py` 覆盖 `false`、`null`、字符串
+  `"false"`、非法值、`-` 开头 host/username、空白/控制字符及 `doctor`/`watch`
+  预检；`tests/target/test_remote.py` 覆盖 ControlPath XDG/UID 回退、0700 权限与
+  全部失败报错；`tests/target/test_webdav.py` 覆盖密码文件符号链接/父级符号链接/
+  属主/权限/读取错误与 URL 错误脱敏；`tests/integration/test_webdav_probe.py`
+  覆盖 TLS 失败不降级且零请求、HTTP 默认拒绝与显式允许、`--insecure`、错误 URL
+  脱敏、密码文件符号链接与控制字符转义。
+- 验证：`uv run pytest`（2692 passed, 5 skipped；行覆盖 99.66%、分支覆盖
+  99.27%，新增/修改模块 `target/sftp.py`、`target/webdav.py`、`app/runtime.py`
+  行/分支覆盖率 100%）、`uv run ruff check .`、`uv run ruff format --check .`、
+  `uv run mypy src`、`uv run python devtools/check-docstrings.py`、
+  `uv run pytest tests/test_docs_links.py -q --no-cov`、
+  `uv run mkdocs build --strict`、`pre-commit run --all-files`（含 pytest/coverage）
+  全部通过；未访问真实 NAS/SD 卡或执行系统安装。
+- 文档：同步 `docs/user/install-nas.md` / `.en.md`、`install-windows.md` /
+  `.en.md`、`configuration.md` / `.en.md`、`troubleshooting.md` / `.en.md`、
+  `docs/dev/design/backend-architecture.md`、`webdav-backend-design.md`、
+  `ledger-design.md`、`docs/dev/development.md` 与 `devtools/README.md`。
+- 审查修复（2026-12-19）：提交 `005a1a9`
+  `fix(security): 修复 SEC-07 审查发现的 URL 脱敏与边界问题`
+  - `normalize_webdav_url` 与 `webdav_probe._parse_url` 的解析/端口异常改为固定
+    脱敏文案并使用 `from None` 避免异常链暴露凭据，覆盖漏写 `@`
+    （`https://user:topsecret`）、畸形端口（`https://user:pass@host:bad:pass`）
+    等用例；URL 测试同时断言不包含底层 `Port could not...` 文本与异常原因；
+  - WebDAV 密码文件打开错误同时识别 `errno.ELOOP`、`symlink` 与 `symbolic link`
+    并映射为固定文案 `password file must not be a symlink`；测试改为断言固定
+    文案并补充 ELOOP 模拟用例，避免 `tmp_path` 含测试名造成假阳性；探测脚本
+    密码文件打开增加 `O_NONBLOCK`（与 `fsutil` 一致）并补 FIFO 非阻塞拒绝测试；
+  - `build_ssh_config` 严格校验 `port` 为 1–65535 的非 `bool` 整数（拒绝字符串、
+    浮点、越界与空值）；`SSHConfig` 直接构造也拒绝非 `True` 的
+    `strict_host_key_checking` / `batch_mode`，命令始终输出
+    `StrictHostKeyChecking=yes` 与 `BatchMode=yes`；补端口与直接构造回归测试；
+  - 验证：`uv run pytest`（2713 passed, 5 skipped；行覆盖 99.66%、分支覆盖
+    99.27%，`target/sftp.py`、`target/webdav.py`、`app/runtime.py` 行/分支覆盖率
+    100%）、`uv run ruff check .`、`uv run ruff format --check .`、
+    `uv run mypy src`、`uv run python devtools/check-docstrings.py`、
+    `uv run pytest tests/test_docs_links.py tests/test_docs_site.py -q --no-cov`、
+    `uv run mkdocs build --strict`、`uv run pre-commit run --all-files`（含
+    pytest/coverage）全部通过；
+  - 文档：同步 `docs/dev/design/backend-architecture.md`、
+    `webdav-backend-design.md`、`ledger-design.md` 与 `docs/user/configuration.md`
+    / `.en.md` 的 URL 固定脱敏文案、符号链接错误映射、端口与直接构造校验说明。
 
 ---
 
