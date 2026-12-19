@@ -1,7 +1,7 @@
 # 安全加固待办事项
 
 > 文档类型：开发计划 / 安全加固待办
-> 状态：进行中（SEC-01、SEC-02、SEC-03 已完成，其余待开始；根据 2026-12-19 本地安全审计整理）
+> 状态：进行中（SEC-01～SEC-04 已完成，S0 阶段完成；其余待开始；根据 2026-12-19 本地安全审计整理）
 > 最后更新：2026-12-19
 > 读者：维护者、贡献者、负责分批实施安全修复的开发者
 >
@@ -72,7 +72,7 @@
 | SEC-01 | S0 | 高 | SFTP 批处理命令注入与文件名输入校验 | `target/sftp.py`、`media/renamer.py`、`media/scanner.py`、`sync/cache.py` | 已完成 |
 | SEC-02 | S0 | 高 | 账本拉取路径穿越、远端列表解析与 `host_id` 校验 | `ledger/client.py`、`target/sftp.py`、`storage/journal.py` | 已完成 |
 | SEC-03 | S0 | 高 | 自动挂载 root helper 与安装脚本信任边界 | `systemd/` 模板、`app/system.py`、`platforms/mounting.py`、`scripts/` | 已完成 |
-| SEC-04 | S0 | 高 | CI/发布供应链固定与最小权限 | `.github/workflows/`、`pyproject.toml`、`.pre-commit-config.yaml` | 待开始 |
+| SEC-04 | S0 | 高 | CI/发布供应链固定与最小权限 | `.github/workflows/`、`pyproject.toml`、`.pre-commit-config.yaml` | 已完成 |
 | SEC-05 | S1 | 高/中 | 账本完整性、事件 schema 与 outbox 原子性 | `ledger/client.py`、`storage/ledger_store.py`、`core/events.py`、`sync/card_verify.py` | 待开始 |
 | SEC-06 | S1 | 中 | 本地敏感文件权限、配置原子写、锁与临时文件 | `sync/cache.py`、`storage/`、`app/logging.py`、`app/config.py`、`platforms/locking.py`、`cli/commands/ledger.py` | 待开始 |
 | SEC-07 | S1 | 中 | SSH/WebDAV 校验、凭据处理与探测工具 | `app/runtime.py`、`target/sftp.py`、`target/webdav.py`、`app/doctor.py`、`devtools/webdav_probe.py` | 待开始 |
@@ -329,25 +329,98 @@ Python；单元 `PATH` 把 `@CLI_BIN_DIR@` 放在首位；root 安装脚本 `sou
 执行 `twine`；`uv_build` 为版本范围；release 工作流权限/标签保护不足。
 
 **修复提案**
-- [ ] 将 `.github/workflows/ci.yml`、`docker.yml`、`release.yml` 中所有 `uses:`
+- [x] 将 `.github/workflows/ci.yml`、`docker.yml`、`release.yml` 中所有 `uses:`
   固定到完整 40 位 commit SHA，并在注释中保留版本号；启用 Dependabot/Renovate
   定期更新（更新需人工审核 diff）；
-- [ ] 把 `twine` 加入 `pyproject.toml` 的锁定 `dev` 依赖组，发布与 CI 改用
+- [x] 把 `twine` 加入 `pyproject.toml` 的锁定 `dev` 依赖组，发布与 CI 改用
   `uv run --locked twine check`；移除 `uvx twine`；
-- [ ] 固定 `[build-system]` 中 `uv_build` 为精确版本并在锁文件中约束；记录 Python
+- [x] 固定 `[build-system]` 中 `uv_build` 为精确版本并在锁文件中约束；记录 Python
   工具链版本/校验策略；
-- [ ] 收紧发布工作流：限制 `pypi`/`testpypi` environment 审批与 tag 保护；发布前
+- [x] 收紧发布工作流：限制 `pypi`/`testpypi` environment 审批与 tag 保护；发布前
   校验 tag 源自受保护分支/签名策略（在 `release.md` 固化操作要求）；
-- [ ] 评估是否为 `dist/` 制品生成并在 publish job 前复核 SHA-256；
-- [ ] `.pre-commit-config.yaml` 的 hook `rev` 固定 commit SHA，`additional_dependencies`
+- [x] 评估是否为 `dist/` 制品生成并在 publish job 前复核 SHA-256；
+- [x] `.pre-commit-config.yaml` 的 hook `rev` 固定 commit SHA，`additional_dependencies`
   使用精确版本，避免本地执行 mutable 供应链代码。
 
 **验收**
-- [ ] 审核 workflow 文件不存在浮动 `@vN`/`@release/...` 引用（或明确记录例外与
+- [x] 审核 workflow 文件不存在浮动 `@vN`/`@release/...` 引用（或明确记录例外与
   理由）；
-- [ ] release/CI 门禁命令改为锁定依赖后全部通过；
-- [ ] 更新 `docs/dev/release.md` 与 `design/pypi-distribution-design.md` 的发布
+- [x] release/CI 门禁命令改为锁定依赖后全部通过；
+- [x] 更新 `docs/dev/release.md` 与 `design/pypi-distribution-design.md` 的发布
   门禁/供应链说明。
+
+**实现记录（2026-12-19）**
+- 提交：`522230d` `fix(security): 固定 CI 与发布供应链并收紧发布权限`
+- 实现：所有 workflow `uses:` 固定 40 位 commit SHA（通过 `git ls-remote` 核实
+  上游 tag/branch 实际提交）并保留版本注释；新增 `.github/dependabot.yml` 每周
+  检查 `github-actions` 与 `uv` 更新并要求人工审核；`setup-uv` 固定
+  `version: "0.13.14"`。`twine>=7.0.0` 加入 `dev` 组并由 `uv.lock` 锁定 7.0.0，
+  CI/发布改为 `uv run --locked twine check`，移除 `uvx twine`。`[build-system]`
+  精确固定 `uv_build==0.13.14`，`dev` 组加入 `uv-build==0.13.14`，
+  `uv.lock` 记录 0.13.14 与哈希；release 使用 `fetch-depth: 0` 校验 tag 提交
+  是 `origin/master` 祖先且 tag 与版本一致；构建后生成 `SHA256SUMS` 作为独立
+  artifact（不放入 `dist/`，避免被 PyPI action 上传），`publish-*` 在发布前
+  `sha256sum -c` 复核；`build` 保持 `contents: read`，`publish-*` 仅
+  `id-token: write`；`release.md` 固化 environment 人工审批、`master` 分支保护、
+  `v*` tag 保护与签名 tag、Dependabot/人工审核操作要求。pre-commit hook `rev`
+  固定 commit SHA 并保留版本注释，mypy `additional_dependencies` 固定为
+  `uv.lock` 中的精确版本（`types-pyyaml==6.0.12.20261206`、`exifread==3.5.1`、
+  `timezonefinder==9.2.0`）。新增 `tests/test_supply_chain.py` 覆盖 SHA 固定、
+  锁定工具、checksum/tag 校验、pre-commit 与 Dependabot 契约。
+- 验证：`uv lock --check`、`uv sync --locked --python 3.14`（含 docs 组）、
+  `uv run --locked pytest`（2268 passed, 5 skipped；总覆盖率 99.64%，行
+  99.73%、分支 99.35%）、`ruff check .`、`ruff format --check .`、`mypy src`、
+  `devtools/check-docstrings.py`、`devtools/check-version.py`、
+  `tests/test_docs_links.py` + `test_architecture.py` + `test_supply_chain.py`、
+  `mkdocs build --strict`、`pre-commit run --all-files`（含 pytest/coverage）全部
+  通过；`uv build` + `check-wheel.py` + `check-sdist.py` +
+  `uv run --locked twine check` 通过；workflow/dependabot YAML 语法与所有
+  `uses:` 40 位 SHA 格式已用 PyYAML 与测试校验。
+- 文档：同步 `docs/dev/release.md`、`docs/dev/development.md`、
+  `docs/dev/design/pypi-distribution-design.md`（§3.5/§3.5.1/§5.4/§6）、
+  `docs/dev/design/docker-deployment-design.md`、`AGENTS.md` 与
+  `docs/dev/security-hardening.md`、`docs/dev/roadmap.md` §4.4。
+- 决策/风险：GitHub 仓库侧的 environment required reviewers、`master` 分支保护、
+  `v*` tag 保护与签名/GPG 校验属于仓库设置，无法由代码直接强制，已在
+  `release.md` 固化操作要求并由 workflow 校验 tag 祖先/版本与 checksum 作为
+  技术兜底；Dependabot 不支持 pre-commit hook 更新，需人工定期检查（已在
+  `.github/dependabot.yml` 注释说明）；Docker `latest`/预发布 tag 语义与 workflow
+  权限进一步拆分保留给 SEC-09/SEC-14，未在本次重复修改。本次未实际触发线上
+  GitHub Actions 发布演练；首次发布时需按 `release.md` 复核 environment 审批与
+  checksum artifact 行为。
+- 审查修复（2026-12-19）：提交 `51a16a4`
+  `fix(security): 修复 SEC-04 审查发现的依赖上界与发布隔离问题`
+  - 审计低危项 12 运行时依赖上界补齐：`exifread>=3.5.1,<4`、`pyyaml>=6.0,<7`、
+    `timezonefinder>=9.0.0,<10`、`watchdog>=3.0.0,<8`、
+    `tzdata>=2024.1,<2027; sys_platform == 'win32'`，WebDAV extra 维持
+    `httpx>=0.29,<1`；`uv.lock` 同步记录新约束，已锁定版本均满足；策略写入
+    `release.md` 与 `design/pypi-distribution-design.md`；
+  - 发布事件隔离：`publish-pypi` 仅允许
+    `github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')`，
+    `publish-testpypi` 限制
+    `github.event_name == 'workflow_dispatch' && github.event.inputs.target == 'testpypi'`，
+    消除手动触发 tag ref 时同时发布 TestPyPI 与正式 PyPI 的路径；
+  - CI/发布所有 `uv run` 统一使用 `--locked`；修正 PEP 517 后端约束表述：
+    `uv build` 的隔离构建不读取 `uv.lock`，CI/发布改为
+    `uv build --no-build-isolation`，实际复用 `uv sync --locked` 按锁文件哈希
+    安装的 dev 组 `uv-build==0.13.14`；
+  - release `build` 将 tag 祖先校验前移到依赖同步/测试之前，`SHA256SUMS`
+    移到 wheel 冒烟之后、上传之前最后生成；Action 版本注释改为包含完整仓库名
+    （如 `# pypa/gh-action-pypi-publish release/v1`）；
+  - 测试补充运行时依赖上界、发布事件隔离、CI `--locked`/非隔离构建、同仓库
+    多文件 SHA 一致性、步骤顺序与注释可追溯性断言；
+  - 验证：`uv lock --check`、`uv sync --locked --python 3.14`（含 docs 组）、
+    `uv run --locked pytest`（2269 passed, 5 skipped；总覆盖 99.64%，行 99.73%、
+    分支 99.35%）、`ruff check .`、`ruff format --check .`、`mypy src`、
+    `devtools/check-docstrings.py`、`devtools/check-version.py`、
+    `tests/test_docs_links.py` + `tests/test_architecture.py` +
+    `tests/test_supply_chain.py`、`mkdocs build --strict`、
+    `pre-commit run --all-files` 全部通过；`uv build --no-build-isolation` +
+    `check-wheel.py` + `check-sdist.py` + `uv run --locked twine check` 通过；
+    workflow/dependabot YAML 语法与 40 位 SHA 格式校验通过。
+  - 文档：同步 `docs/dev/release.md`、`docs/dev/development.md`、
+    `docs/dev/design/pypi-distribution-design.md` 与
+    `docs/dev/security-hardening.md`。
 
 ---
 

@@ -3,8 +3,9 @@
 
 repos:
   # 通用的 pre-commit hooks
+  # hook rev 固定到完整 commit SHA，升级时需人工审核 diff 并同步注释版本号
   - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v6.0.0
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c  # v6.0.0
     hooks:
       - id: trailing-whitespace
         args: [--markdown-linebreak-ext=md]
@@ -20,7 +21,7 @@ repos:
 
   # Ruff 代码格式化和检查
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.6
+    rev: 9026c9127e153371d7a78dfcb0c45ae2046a3d10  # v0.17.6
     hooks:
       # 运行 ruff 检查
       - id: ruff
@@ -30,14 +31,15 @@ repos:
 
   # MyPy 类型检查
   - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: v2.4.1
+    rev: ad26ebfa797fcb9b8f83275937c1c1d6e126719c  # v2.4.1
     hooks:
       - id: mypy
         args: [--strict, --config-file=pyproject.toml]
         additional_dependencies:
-          - types-pyyaml>=6.0.0
-          - exifread>=3.5.0
-          - timezonefinder>=9.0.0
+          # 精确版本与 uv.lock 保持一致，避免 pre-commit 隔离环境解析变动版本
+          - types-pyyaml==6.0.12.20261206
+          - exifread==3.5.1
+          - timezonefinder==9.2.0
         files: ^src/
 
   # 本地质量检查：docstring、shellcheck、pytest、覆盖率

@@ -3,7 +3,7 @@
 > 文档类型：分发设计
 > 状态：已发布（0.7.0，2026-12-18；含 `preview` 本地预览、WebDAV 客户端流式导入/采纳、`transfer.rename.*` 改名重试与 `WITH_WEBDAV` 构建参数，自动化测试与 CI 全矩阵验证已完成）
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-18
+> 最后更新：2026-12-19
 > 读者：维护者、发布负责人
 >
 > 相关文档：
@@ -75,7 +75,8 @@
 
 - 不引入 `hatch-vcs` 或动态版本：`uv_build` 不支持 `dynamic = ["version"]`，
   为保持后端简单，继续使用静态版本 + 一致性检查；
-- 不把 `packaging`、`twine` 作为运行时依赖，只在 CI 临时安装；
+- 不把 `packaging`、`twine` 作为运行时依赖；`twine` 放入锁定 `dev` 依赖组，
+  CI/发布统一使用 `uv run --locked twine check`，不再用 `uvx` 临时解析；
 - 不为 PyPI 单独维护一份 `README.pypi.md`：直接修正根 README 的链接，
   避免两份介绍漂移；
 - 不发布 `-stubs` 包，只增加 `py.typed`。
@@ -197,13 +198,44 @@ Trusted Publishing：
 
 发布前在 CI 内完成：
 
-1. `uv build`；
-2. 校验 tag 与 `pyproject.toml`/`core/version.py` 版本一致；
-3. `twine check dist/*`；
+1. 先校验 tag 提交是受保护分支 `master` 的祖先，且 tag 与
+   `pyproject.toml`/`core/version.py` 版本一致；
+2. `uv sync --locked` 后执行 `uv build --no-build-isolation`（`uv_build==0.13.14`
+   在 `[build-system]` 精确固定，并由 `dev` 组 `uv-build==0.13.14` +
+   `uv.lock` 记录哈希；PEP 517 隔离构建不读取 `uv.lock`，非隔离构建复用
+   锁文件安装的后端，避免按版本范围重新解析）；
+3. `uv run --locked twine check dist/*`；
 4. 从 wheel 在干净虚拟环境安装，运行 `nasphotosync --version`、
    `--help`、`config init` + `doctor --offline`；
 5. 检查 wheel 内 `locales/zh-Hans.json`、`py.typed`、system 模板存在；
-6. 检查 sdist 能构建出同样的 wheel。
+6. 检查 sdist 能构建出同样的 wheel；
+7. 冒烟完成后再为 `dist/*.whl` 与 `dist/*.tar.gz` 生成 `SHA256SUMS`
+   独立制品，发布 job 下载制品后先用 `sha256sum -c SHA256SUMS` 复核再上传；
+8. 正式 PyPI 发布仅在 `push` `v*` tag 事件触发；`workflow_dispatch`
+   （`target=testpypi`）只发布 TestPyPI，避免演练同时触发正式发布。
+
+### 3.5.1 发布供应链与最小权限（SEC-04）
+
+- `.github/workflows/ci.yml`、`docker.yml`、`release.yml` 中所有 `uses:` 固定
+  完整 40 位 commit SHA，注释保留版本号；`.github/dependabot.yml` 每周检查
+  `github-actions` 与 `uv` 更新，PR 必须人工审核后合并；
+- `twine` 在 `dev` 组由 `uv.lock` 锁定；CI/发布禁止 `uvx twine`；
+- 运行时依赖统一声明兼容上界（`exifread<4`、`pyyaml<7`、`timezonefinder<10`、
+  `watchdog<8`、`tzdata<2027`，WebDAV extra `httpx<1`），`uv.lock` 锁定
+  已测试的精确版本与哈希；
+- `[build-system]` 精确固定 `uv_build==0.13.14`，dev 组同步固定并锁定；
+  CI/发布用 `uv build --no-build-isolation` 复用 `uv sync --locked` 安装的
+  锁文件后端（隔离构建不读取 `uv.lock`）；CI 的 `setup-uv` 固定
+  `version: "0.13.14"`；Python 3.12–3.14 由 uv 安装托管构建（uv 按内置清单
+  校验下载哈希），正式构建使用 3.14；
+- `.pre-commit-config.yaml` 的 hook `rev` 固定 commit SHA，
+  `additional_dependencies` 使用与 `uv.lock` 一致的精确版本；
+- 发布工作流限制权限：`build` 只有 `contents: read`，`publish-*` 仅申请
+  `id-token: write`，分别受 `pypi` / `testpypi` environment 约束；仓库侧还需
+  配置 environment 人工审批、`master` 分支保护与 `v*` tag 保护，并优先使用
+  签名 tag（操作要求固化在 [`../release.md`](../release.md)）。workflow 侧强制
+  校验 tag 提交位于 `master` 历史、tag 与版本一致，并在发布前复核制品
+  `SHA256SUMS`。
 
 ### 3.6 系统集成
 
@@ -322,7 +354,7 @@ PyPI 用户没有仓库目录，源码脚本 `scripts/install-udev.sh` 依赖项
 
 ### 5.1 产物
 
-- [x] `uv build` 成功，wheel/sdist 名称与版本正确；
+- [x] `uv sync --locked` 后 `uv build --no-build-isolation` 成功，wheel/sdist 名称与版本正确；
 - [x] `twine check` 通过；
 - [x] wheel 含 `locales/zh-Hans.json`、`py.typed`、7 个 udev/systemd 模板
   （含 automount drop-in）；
@@ -398,6 +430,11 @@ PyPI 用户没有仓库目录，源码脚本 `scripts/install-udev.sh` 依赖项
 > [`../roadmap.md`](../roadmap.md) 第 4 节。
 
 - [ ] tag `vX.Y.Z` 与版本不一致时 workflow 失败（实现已具备，待专门用例/演练确认）；
+- [x] 发布供应链固定与最小权限（SEC-04，2026-12-19）：Actions 固定 commit SHA
+  并启用 Dependabot、`twine` 与 `uv_build` 锁定、pre-commit rev 固定 SHA、
+  release 校验 tag 祖先/版本并生成复核 `SHA256SUMS`；`tests/test_supply_chain.py`
+  与 workflow 静态检查覆盖；仓库侧 environment 审批/分支与 tag 保护需按
+  [`../release.md`](../release.md) 配置；
 - [x] 发布前 CI 检查通过，TestPyPI 演练通过后发布 0.5.1（2026-12-15）、0.5.2（2026-12-16）、0.6.0 与 0.7.0（2026-12-18）；
 - [x] 发布后 PyPI 元数据复核通过（2026-12-16：通过 PyPI JSON API 核对
   `0.5.1` 与 `0.5.2`、`requires-python >=3.12`、`GPL-3.0-or-later`、Python
@@ -429,6 +466,8 @@ PyPI 用户没有仓库目录，源码脚本 `scripts/install-udev.sh` 依赖项
 | `sudo` 下找不到 `nasphotosync` | 文档给出 `sudo "$(command -v nasphotosync)" ...`；命令支持 `--executable` |
 | PyPI 名称/版本无法撤销 | 先 TestPyPI；正式版发布后只递增 patch，不覆盖 |
 | 发布 workflow 权限过大 | 只给 `id-token: write`，发布 job 与构建 job 分离，使用 environment |
+| 上游 Action/发布工具被篡改或移动 | Actions 固定 40 位 commit SHA + Dependabot 人工审核；`twine`/`uv_build` 精确锁定；pre-commit hook 固定 SHA 与精确依赖；发布前复核 `SHA256SUMS` |
+| 任意 `v*` tag 触发自动发布 | `pypi` environment 人工审批 + `master` 分支保护 + `v*` tag 保护与签名策略；workflow 校验 tag 提交位于 `master` 历史并与版本一致 |
 | README 链接在 PyPI 失效 | 全部改为 GitHub 绝对 URL，CI 检查根 README 不含相对 docs 链接 |
 
 回滚：

@@ -24,11 +24,12 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # actions/checkout v7
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@v10.4.2
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # astral-sh/setup-uv v10.4.2
         with:
+          version: "0.13.14"
           enable-cache: true
 
       - name: Install Python 3.14
@@ -38,25 +39,25 @@ jobs:
         run: uv sync --locked --python 3.14 --group docs
 
       - name: Ruff check
-        run: uv run ruff check .
+        run: uv run --locked ruff check .
 
       - name: Ruff format check
-        run: uv run ruff format --check .
+        run: uv run --locked ruff format --check .
 
       - name: Mypy
-        run: uv run mypy src
+        run: uv run --locked mypy src
 
       - name: Docstring check
-        run: uv run python devtools/check-docstrings.py
+        run: uv run --locked python devtools/check-docstrings.py
 
       - name: Version consistency
-        run: uv run python devtools/check-version.py
+        run: uv run --locked python devtools/check-version.py
 
       - name: Architecture and docs links
-        run: uv run pytest tests/test_docs_links.py tests/test_architecture.py -q --no-cov
+        run: uv run --locked pytest tests/test_docs_links.py tests/test_architecture.py -q --no-cov
 
       - name: Build documentation site
-        run: uv run mkdocs build --strict
+        run: uv run --locked mkdocs build --strict
 
   test-linux:
     name: Test (Linux, ${{ matrix.python }})
@@ -68,11 +69,12 @@ jobs:
         python: ["3.12", "3.13", "3.14"]
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # actions/checkout v7
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@v10.4.2
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # astral-sh/setup-uv v10.4.2
         with:
+          version: "0.13.14"
           enable-cache: true
 
       - name: Install Python ${{ matrix.python }}
@@ -83,15 +85,15 @@ jobs:
 
       - name: Pytest with coverage
         if: matrix.python == '3.14'
-        run: uv run pytest
+        run: uv run --locked pytest
 
       - name: Pytest without coverage
         if: matrix.python != '3.14'
-        run: uv run pytest --no-cov
+        run: uv run --locked pytest --no-cov
 
       - name: Coverage gate
         if: matrix.python == '3.14'
-        run: uv run python devtools/check-coverage.py
+        run: uv run --locked python devtools/check-coverage.py
 
   test-windows:
     name: Test (Windows, ${{ matrix.python }})
@@ -103,11 +105,12 @@ jobs:
         python: ["3.12", "3.14"]
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # actions/checkout v7
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@v10.4.2
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # astral-sh/setup-uv v10.4.2
         with:
+          version: "0.13.14"
           enable-cache: true
 
       - name: Install Python ${{ matrix.python }}
@@ -117,7 +120,7 @@ jobs:
         run: uv sync --locked --python ${{ matrix.python }}
 
       - name: Pytest without coverage
-        run: uv run pytest --no-cov
+        run: uv run --locked pytest --no-cov
 
   build:
     name: Build artifacts
@@ -126,30 +129,34 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # actions/checkout v7
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@v10.4.2
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # astral-sh/setup-uv v10.4.2
         with:
+          version: "0.13.14"
           enable-cache: true
 
       - name: Install Python 3.14
         run: uv python install 3.14
 
+      - name: Sync dependencies
+        run: uv sync --locked --python 3.14
+
       - name: Build
-        run: uv build
+        run: uv build --no-build-isolation
 
       - name: Version consistency
-        run: uv run python devtools/check-version.py
+        run: uv run --locked python devtools/check-version.py
 
       - name: Check wheel contents
-        run: uv run python devtools/check-wheel.py dist/*.whl
+        run: uv run --locked python devtools/check-wheel.py dist/*.whl
 
       - name: Check sdist contents
-        run: uv run python devtools/check-sdist.py dist/*.tar.gz
+        run: uv run --locked python devtools/check-sdist.py dist/*.tar.gz
 
       - name: Twine check
-        run: uvx twine check dist/*
+        run: uv run --locked twine check dist/*
 
       - name: Install wheel smoke test
         run: |
@@ -164,7 +171,7 @@ jobs:
           HOME="${TMP_HOME}" "${TMP_VENV}/bin/nasphotosync" doctor --offline >/dev/null
 
       - name: Upload artifacts
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # actions/upload-artifact v7
         with:
           name: dist
           path: dist/
@@ -177,15 +184,16 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Set up uv
-        uses: astral-sh/setup-uv@v10.4.2
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # astral-sh/setup-uv v10.4.2
         with:
+          version: "0.13.14"
           enable-cache: true
 
       - name: Install Python 3.14
         run: uv python install 3.14
 
       - name: Download artifacts
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131  # actions/download-artifact v7
         with:
           name: dist
           path: dist

@@ -67,24 +67,62 @@ Repository 和 Workflow，Environment 填 `testpypi`。
 - 如果改用 API token 手工上传，登录方式是在 `twine upload` 提示用户名时输入
   `__token__`，密码输入 PyPI token；这不是本项目的默认流程。
 
-### 1.3 GitHub Environment
+### 1.3 GitHub Environment、受保护分支与标签
 
-在仓库 Settings → Environments 中创建两个 environment：
+在仓库 Settings → Environments 中创建两个 environment，并启用人工审批：
 
 - `pypi`：在 “Deployment branches and tags” 中选择
-  “Selected branches and tags”，只添加 tag 规则 `v*`；
-- `testpypi`：允许 `master` 分支或手动触发。
+  “Selected branches and tags”，只添加 tag 规则 `v*`；在
+  “Required reviewers” 中添加至少一名维护者，避免任意 `v*` tag 未经人工确认
+  自动发布；
+- `testpypi`：允许 `master` 分支或手动触发，建议同样配置 required reviewers；
+- environment 名称必须与 PyPI/TestPyPI 页面填写的完全一致（区分大小写）。
 
-environment 名称必须与 PyPI/TestPyPI 页面填写的完全一致（区分大小写）。
 不需要在 GitHub 保存 PyPI API token；workflow 使用 OIDC 临时凭据。
+
+仓库保护（Settings → Branches / Rules / Tags）：
+
+- `master` 启用分支保护/规则集：禁止 force push 与删除；要求 PR 与至少一名
+  维护者审批；要求 CI 状态检查通过后才能合并；
+- 添加 tag 保护规则 `v*`（或 ruleset）：只有维护者可创建/更新/删除发布 tag，
+  禁止普通协作者移动或删除已发布 tag；
+- 发布 tag 与发布提交优先使用 GPG/SSH 签名（`git tag -s vX.Y.Z`、签名提交），
+  并在本地用 `git tag -v vX.Y.Z` 验证；合并 PR 使用已签名提交或维护者签名 tag；
+- 发布 workflow 会在 `build` job 中校验 tag 提交是 `origin/master` 的祖先，
+  并校验 tag 与 `pyproject.toml`/`core/version.py` 版本一致；这不能替代
+  仓库级分支保护与 tag 保护，必须把两者一起配置；
+- Actions 与 uv/pre-commit 依赖由 Dependabot 每周检查（`.github/dependabot.yml`），
+  所有自动更新 PR 必须人工审核 diff 后再合并；pre-commit hook `rev` 与
+  `additional_dependencies` 需人工定期检查并审核。
 
 ### 1.4 本地工具
 
 ```bash
-uv --version
-uvx twine --version
-gh --version          # 可选，用于查看 workflow 运行
+uv --version                  # 推荐 0.13.14，与 CI/setup-uv 固定版本一致
+uv run --locked twine --version
+gh --version                  # 可选，用于查看 workflow 运行
 ```
+
+发布工具链策略（SEC-04）：
+
+- GitHub Actions 的 `uses:` 全部固定完整 40 位 commit SHA（注释保留版本号），
+  Dependabot 每周更新并人工审核；
+- `twine` 位于 `dev` 依赖组并由 `uv.lock` 锁定，CI/发布使用
+  `uv run --locked twine check dist/*`，禁止 `uvx twine` 临时解析；
+- 运行时依赖声明兼容上界（如 `exifread>=3.5.1,<4`、`pyyaml>=6.0,<7`、
+  `timezonefinder>=9.0.0,<10`、`watchdog>=3.0.0,<8`、`tzdata<2027`，
+  WebDAV extra `httpx>=0.29,<1`），避免用户侧解析到未验证的大版本；
+- `[build-system]` 精确固定 `uv_build==0.13.14`，dev 组同步固定
+  `uv-build==0.13.14` 并由 `uv.lock` 记录哈希；PEP 517 隔离构建不会读取
+  `uv.lock`，因此 CI/发布先 `uv sync --locked` 再用
+  `uv build --no-build-isolation`，实际使用锁文件哈希安装的 dev 组后端；
+  CI 通过 `setup-uv` 固定 `version: "0.13.14"`；
+- Python 测试矩阵覆盖 3.12/3.13/3.14，正式构建使用 3.14；CI 由 uv 安装
+  托管 Python（uv 按内置清单校验下载哈希），补丁版本允许随安全更新浮动；
+- pre-commit hook `rev` 固定 40 位 commit SHA，mypy hook 的
+  `additional_dependencies` 精确版本与 `uv.lock` 保持一致；
+- release `build` job 生成 `SHA256SUMS` 制品，`publish-*` job 在发布前用
+  `sha256sum -c` 复核，校验和不放入 `dist/`，避免被 PyPI 发布 action 误上传。
 
 ---
 
@@ -105,7 +143,9 @@ gh --version          # 可选，用于查看 workflow 运行
    uv run python devtools/check-version.py
    ```
 
-5. 更新 README 中的版本徽章/状态行（如果写死了版本号）。
+5. 更新 README 中的版本徽章/状态行（如果写死了版本号）；
+6. 确认没有浮动的 `@vN`/`@release/...` Action 引用或 `uvx` 发布工具调用
+   （`tests/test_supply_chain.py` 与 CI 会检查）。
 
 ---
 
@@ -119,6 +159,7 @@ gh --version          # 可选，用于查看 workflow 运行
 在干净工作区执行：
 
 ```bash
+uv lock --check
 uv sync --locked
 uv run ruff check .
 uv run ruff format --check .
@@ -128,11 +169,13 @@ uv run python devtools/check-version.py
 uv run pytest
 uv run python devtools/check-coverage.py
 uv run pytest tests/test_docs_links.py -q --no-cov
+uv run pytest tests/test_supply_chain.py -q --no-cov
 uv run pre-commit run --all-files
-uv build
-uv run python devtools/check-wheel.py dist/*.whl
-uv run python devtools/check-sdist.py dist/*.tar.gz
-uvx twine check dist/*
+uv build --no-build-isolation
+uv run --locked python devtools/check-wheel.py dist/*.whl
+uv run --locked python devtools/check-sdist.py dist/*.tar.gz
+uv run --locked twine check dist/*
+sha256sum dist/*.whl dist/*.tar.gz > SHA256SUMS
 ```
 
 `devtools/check-wheel.py` 会检查 wheel 的必需数据、禁止内容和 metadata
@@ -218,14 +261,24 @@ nasphotosync watch --timeout 1
 2. 打 tag 并推送（需要当次明确授权）：
 
    ```bash
-   git tag -a v0.7.0 -m "NAS PhotoSync 0.7.0"
+   git tag -s v0.7.0 -m "NAS PhotoSync 0.7.0"
+   git tag -v v0.7.0   # 验证签名
    git push origin v0.7.0
    ```
 
-3. `release.yml` 会构建 → 校验 → 发布 PyPI；`docker.yml` 同时构建默认 GHCR
-   镜像（仍只发布 `<version>`、`<major>.<minor>`、`:latest`，不发布官方
-   `-webdav` tag；WebDAV extra 仅通过本地 `WITH_WEBDAV=1` 构建启用）；
-4. 在 GitHub Releases 中根据 `CHANGELOG.md` 写发布说明；
+   如本机未配置签名密钥，可临时使用 `git tag -a`，但应尽快补齐签名策略并在
+   发布记录中注明；tag 保护规则与 environment 审批仍必须生效。
+
+3. `release.yml` 仅在 `push` `v*` tag 事件触发正式 PyPI 发布；
+   `workflow_dispatch`（`target=testpypi`）只用于 TestPyPI 演练，不会同时
+   触发正式发布。构建前先校验 tag 提交位于 `master` 历史，再校验 tag 与版本
+   一致，然后构建 → `twine check`（锁定依赖与后端）→ 冒烟后在最后一步生成
+   `SHA256SUMS` → 经 `pypi` environment 人工审批、发布前 `sha256sum -c`
+   复核后发布 PyPI；`docker.yml` 同时构建默认 GHCR 镜像（仍只发布
+   `<version>`、`<major>.<minor>`、`:latest`，不发布官方 `-webdav` tag；
+   WebDAV extra 仅通过本地 `WITH_WEBDAV=1` 构建启用）；
+4. 在 GitHub Releases 中根据 `CHANGELOG.md` 写发布说明；确认发布前后的
+   `SHA256SUMS` 与 PyPI JSON API 中的 `digests.sha256` 一致；
 5. 发布后验证：
 
    ```bash

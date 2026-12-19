@@ -350,7 +350,7 @@ uv run pytest tests/integration/test_scripts.py -q
 - 修改 wheel 内容、模板或 metadata 后运行 `uv build`、
   `uv run python devtools/check-wheel.py dist/*.whl`、
   `uv run python devtools/check-sdist.py dist/*.tar.gz` 和
-  `uvx twine check dist/*`；
+  `uv run --locked twine check dist/*`；
 - 发布、打 tag、push 都需要用户当次明确授权；默认只提交到本地分支。
 
 ### 7.7 修改容器镜像或 Docker 部署
