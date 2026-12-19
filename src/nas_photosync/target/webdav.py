@@ -234,6 +234,16 @@ def load_password_file(path_text: str) -> str:
             raise ValueError(
                 f"password file does not exist or is not a regular file: {path}"
             ) from exc
+        # Windows 对目录使用 O_RDONLY 会返回 Permission denied；目录显然不是
+        # 密码文件，统一按“不是普通文件”报告，避免误导为权限配置问题。
+        try:
+            is_directory = path.is_dir()
+        except OSError:
+            is_directory = False
+        if is_directory:
+            raise ValueError(
+                f"password file does not exist or is not a regular file: {path}"
+            ) from exc
         raise ValueError(f"cannot read password file {path}: {message}") from exc
     try:
         try:

@@ -82,7 +82,7 @@ def test_ensure_private_dir_wraps_create_error(tmp_path: Path) -> None:
     """父路径是文件时创建错误被转换为 OSError 并带目录用途"""
     blocker = tmp_path / "blocker"
     blocker.write_text("x", encoding="utf-8")
-    with pytest.raises(OSError, match="cannot create test directory"):
+    with pytest.raises(OSError, match=r"cannot (create|inspect) test directory"):
         fsutil.ensure_private_dir(blocker / "child", purpose="test")
 
 

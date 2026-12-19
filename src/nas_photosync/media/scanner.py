@@ -332,6 +332,17 @@ class PhotoScanner:
                     except OSError as exc:
                         logger.error("Cannot read file %s: %s", path, exc)
                         continue
+                    if stat.st_ino == 0 and stat.st_dev == 0:
+                        # Windows 的 DirEntry.stat 可能返回 inode/device 为 0，
+                        # 与后续 lstat/fstat 快照比较不一致；改用 lstat 获取
+                        # 真实文件索引与卷序列号。
+                        try:
+                            stat = path.lstat()
+                        except OSError as exc:
+                            logger.error("Cannot read file %s: %s", path, exc)
+                            continue
+                        if not stat_module.S_ISREG(stat.st_mode):
+                            continue
 
                     if ext not in MEDIA_EXTENSIONS:
                         if ext in SIDECAR_EXTENSIONS:

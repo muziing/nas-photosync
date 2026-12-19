@@ -50,6 +50,89 @@ def test_scan_records_inode_and_device(tmp_path: Path) -> None:
     assert photos[0].device == info.st_dev
 
 
+class _ZeroInodeEntry:
+    """模拟 Windows DirEntry.stat 返回 inode/device 为 0 的目录项"""
+
+    def __init__(self, path: Path) -> None:
+        self.name = path.name
+        self.path = str(path)
+        self._stat = path.stat()
+
+    def is_dir(self, follow_symlinks: bool = False) -> bool:
+        return False
+
+    def is_file(self, follow_symlinks: bool = False) -> bool:
+        return True
+
+    def stat(self, follow_symlinks: bool = False) -> SimpleNamespace:
+        return SimpleNamespace(
+            st_ino=0,
+            st_dev=0,
+            st_size=self._stat.st_size,
+            st_mtime=self._stat.st_mtime,
+            st_mtime_ns=self._stat.st_mtime_ns,
+        )
+
+
+class _FakeScandir:
+    """仅返回给定目录项的 scandir 替身"""
+
+    def __init__(self, entries: list[_ZeroInodeEntry]) -> None:
+        self._entries = entries
+
+    def __enter__(self) -> list[_ZeroInodeEntry]:
+        return self._entries
+
+    def __exit__(self, *exc_info: object) -> bool:
+        return False
+
+
+def test_scan_falls_back_to_lstat_when_dirent_identity_is_zero(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """DirEntry 不提供真实 inode/device 时改用 lstat 获取一致快照"""
+    file_path = tmp_path / "DSC_0001.JPG"
+    file_path.write_bytes(b"photo")
+    info = file_path.lstat()
+    entry = _ZeroInodeEntry(file_path)
+    monkeypatch.setattr(scanner_module.os, "scandir", lambda _p: _FakeScandir([entry]))
+
+    photos = PhotoScanner().scan_directory(tmp_path)
+
+    assert len(photos) == 1
+    assert photos[0].inode == info.st_ino
+    assert photos[0].device == info.st_dev
+
+
+def test_scan_skips_when_identity_fallback_lstat_fails(
+    tmp_path: Path, monkeypatch, caplog
+) -> None:
+    """回退 lstat 失败时记录错误并跳过该文件"""
+    file_path = tmp_path / "DSC_0001.JPG"
+    file_path.write_bytes(b"photo")
+    entry = _ZeroInodeEntry(file_path)
+    entry.path = str(tmp_path / "missing.JPG")
+    monkeypatch.setattr(scanner_module.os, "scandir", lambda _p: _FakeScandir([entry]))
+
+    with caplog.at_level("ERROR"):
+        photos = PhotoScanner().scan_directory(tmp_path)
+
+    assert photos == []
+    assert "Cannot read file" in caplog.text
+
+
+def test_scan_skips_when_identity_fallback_is_not_regular(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """回退 lstat 发现非普通文件时跳过"""
+    directory = tmp_path / "DSC_0001.JPG"
+    directory.mkdir()
+    entry = _ZeroInodeEntry(directory)
+    monkeypatch.setattr(scanner_module.os, "scandir", lambda _p: _FakeScandir([entry]))
+
+    assert PhotoScanner().scan_directory(tmp_path) == []
+
+
 def test_scan_card_stat_error_is_skipped(tmp_path: Path, monkeypatch) -> None:
     """scan_card 遍历遇到 lstat 失败时跳过该文件"""
     notes = tmp_path / "notes.txt"
