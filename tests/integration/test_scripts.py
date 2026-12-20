@@ -628,7 +628,10 @@ def test_shell_render_automount_uses_protected_helper(tmp_path: Path) -> None:
     assert TEMPLATE_TOKEN_RE.search(text) is None
     helper = "/usr/libexec/nas-photosync/nas-photosync-udev-helper"
     prefix = "PATH=/usr/sbin:/usr/bin:/sbin:/bin"
-    assert f"ExecStartPre=+/usr/bin/env -i {prefix} {helper} mount %i" in text
+    assert (
+        f"ExecStartPre=+/usr/bin/env -i {prefix} {helper} mount %i tester testers"
+        in text
+    )
     assert f"ExecStopPost=+/usr/bin/env -i {prefix} {helper} unmount %i" in text
 
 
@@ -802,6 +805,17 @@ def test_shell_trusted_ancestors_checks_parent_chain(tmp_path: Path) -> None:
         ("ExecStartPre=+/opt/custom/helper mount %i\n", "safe"),
         ("ExecStart=/opt/custom/helper\nExecStartPre=+/bin/true\n", "safe"),
         ("ExecStartPre=+/tmp/user-helper mount %i\n", "unsafe"),
+        (
+            "ExecStartPre=+/usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin "
+            "/usr/libexec/nas-photosync/nas-photosync-udev-helper mount %i\n",
+            "unsafe",
+        ),
+        (
+            "ExecStartPre=+/usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin "
+            "/usr/libexec/nas-photosync/nas-photosync-udev-helper mount %i "
+            "tester testers\n",
+            "safe",
+        ),
     ],
 )
 def test_shell_dropin_legacy_detection(
@@ -971,8 +985,11 @@ def test_install_uninstall_smoke() -> None:
             exit 1
         fi
         CLEAN_PREFIX="PATH=/usr/sbin:/usr/bin:/sbin:/bin"
-        grep -Fqx "ExecStartPre=+/usr/bin/env -i $CLEAN_PREFIX $HELPER mount %i" \
-            "$DROPIN_FILE"
+        SMOKE_GROUP="$(id -gn "$SMOKE_USER")"
+        EXPECTED_LEGACY_PRE="ExecStartPre=+/usr/bin/env -i $CLEAN_PREFIX"
+        EXPECTED_LEGACY_PRE="$EXPECTED_LEGACY_PRE $HELPER mount %i"
+        EXPECTED_LEGACY_PRE="$EXPECTED_LEGACY_PRE $SMOKE_USER $SMOKE_GROUP"
+        grep -Fqx "$EXPECTED_LEGACY_PRE" "$DROPIN_FILE"
         BACKUP_COUNT=0
         for backup in "$DROPIN_FILE".bak.*; do
             if [ -f "$backup" ]; then
@@ -1022,7 +1039,8 @@ def test_install_uninstall_smoke() -> None:
         grep -Fqx "Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin" \
             /etc/systemd/system/nas-photosync-trigger@.service
         CLEAN_PREFIX="PATH=/usr/sbin:/usr/bin:/sbin:/bin"
-        EXPECTED_PRE="ExecStartPre=+/usr/bin/env -i $CLEAN_PREFIX $HELPER mount %i"
+        EXPECTED_PRE="ExecStartPre=+/usr/bin/env -i $CLEAN_PREFIX"
+        EXPECTED_PRE="$EXPECTED_PRE $HELPER mount %i $SUDO_USER $SMOKE_GROUP"
         DROPIN=/etc/systemd/system/nas-photosync-trigger@.service.d/50-automount.conf
         grep -Fqx "$EXPECTED_PRE" "$DROPIN"
         EXPECTED_STOP="ExecStopPost=+/usr/bin/env -i $CLEAN_PREFIX $HELPER unmount %i"
@@ -1229,3 +1247,75 @@ def test_install_script_error_is_localized() -> None:
     )
     assert chinese.returncode == 1
     assert "错误：此脚本需要 root 权限运行" in chinese.stdout
+
+
+@requires_dev_scripts
+def test_windows_setup_script_validates_and_escapes_parameters() -> None:
+    """setup-win-e2e.ps1 必须拒绝控制字符并安全转义写入 YAML 的参数"""
+    script = (WINDOWS_DEV_DIR / "setup-win-e2e.ps1").read_text(encoding="utf-8-sig")
+
+    assert "function Assert-SafeParameterValue" in script
+    assert "-lt 0x20" in script
+    assert "-eq 0x7F" in script
+    assert "function Convert-ToYamlString" in script
+    assert ".Replace('\\', '\\\\')" in script
+    assert ".Replace('\"', '\\\"')" in script
+    for name in (
+        "TestRoot",
+        "ConfigPath",
+        "NasHost",
+        "NasUser",
+        "KeyPath",
+        "KnownHosts",
+        "RemoteRoot",
+    ):
+        pattern = rf"Assert-SafeParameterValue -Name '{name}' -Value \${name}"
+        assert re.search(pattern, script), f"missing validation for {name}"
+    assert "1-65535" in script
+    for placeholder, variable in (
+        ("__NAS_HOST__", "NasHostYaml"),
+        ("__NAS_USER__", "NasUserYaml"),
+        ("__KEY_PATH__", "KeyPathYaml"),
+        ("__KNOWN_HOSTS__", "KnownHostsYaml"),
+        ("__TEST_ROOT__", "TestRootYaml"),
+        ("__REMOTE_ROOT__", "RemoteRootYaml"),
+    ):
+        assert f"$Content.Replace('{placeholder}', ${variable})" in script
+    assert "$Content.Replace('__NAS_HOST__', $NasHost)" not in script
+    assert "$Content.Replace('__NAS_USER__', $NasUser)" not in script
+    assert "$Content.Replace('__REMOTE_ROOT__', $RemoteRoot)" not in script
+
+
+@requires_dev_scripts
+def test_windows_setup_script_runtime_validation(tmp_path: Path) -> None:
+    """有 PowerShell 时实际验证换行被拒绝、引号被安全转义"""
+    powershell = shutil.which("pwsh") or shutil.which("powershell")
+    if powershell is None:
+        pytest.skip("未找到 pwsh/powershell")
+    script = WINDOWS_DEV_DIR / "setup-win-e2e.ps1"
+
+    rejected_root = tmp_path / "rejected"
+    command = (
+        f"& '{script}' -TestRoot '{rejected_root}' -NasHost ('nas' + [char]10 + 'host')"
+    )
+    result = _run(
+        [powershell, "-NoProfile", "-NonInteractive", "-Command", command],
+        timeout=60,
+    )
+    assert result.returncode != 0
+    assert "控制字符" in result.stdout + result.stderr
+    assert not rejected_root.exists()
+
+    quoted_root = tmp_path / "quoted root"
+    command = (
+        f"& '{script}' -TestRoot '{quoted_root}' "
+        "-NasHost 'na\"me' -NasUser 'us(er)' -Force"
+    )
+    result = _run(
+        [powershell, "-NoProfile", "-NonInteractive", "-Command", command],
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    data = yaml.safe_load((quoted_root / "config.yaml").read_text(encoding="utf-8"))
+    assert data["destination"]["sftp"]["host"] == 'na"me'
+    assert data["destination"]["sftp"]["username"] == "us(er)"

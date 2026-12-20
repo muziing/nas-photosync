@@ -1066,3 +1066,142 @@ class TestConcurrentLedgerOperations:
         remote = LockedLocalBackend(shared_root).list_files("/ledger", suffix=".jsonl")
         assert [item.path for item in remote] == ["host-1/seg.jsonl"]
         assert len(list(local_root.rglob("*.jsonl"))) == 1
+
+
+class TestLedgerResourceLimits:
+    """本地账本段/outbox 大小、行数上限"""
+
+    def test_local_segment_read_and_hash_size_limit(
+        self, tmp_path, monkeypatch
+    ) -> None:
+        path = tmp_path / "seg.jsonl"
+        _write_exact(path, _content("a"))
+        monkeypatch.setattr(ledger_module, "MAX_LEDGER_SEGMENT_BYTES", 10)
+        with pytest.raises(OSError, match="exceeds size limit"):
+            ledger_module._read_text_exact(path)
+        with pytest.raises(OSError, match="exceeds size limit"):
+            ledger_module._sha256_file_candidates(path)
+
+    def test_parse_outbox_events_size_line_and_line_byte_limits(
+        self, tmp_path, monkeypatch
+    ) -> None:
+        valid = _content("a")
+        monkeypatch.setattr(ledger_module, "MAX_LEDGER_SEGMENT_BYTES", 10)
+        with pytest.raises(ValueError, match="size limit"):
+            ledger_module._parse_outbox_events(valid, "host-1/seg.jsonl")
+
+        monkeypatch.setattr(ledger_module, "MAX_LEDGER_SEGMENT_BYTES", 10**6)
+        monkeypatch.setattr(ledger_module, "MAX_LEDGER_SEGMENT_LINES", 1)
+        with pytest.raises(ValueError, match="line limit"):
+            ledger_module._parse_outbox_events(valid * 2, "host-1/seg.jsonl")
+
+        monkeypatch.setattr(ledger_module, "MAX_LEDGER_SEGMENT_LINES", 100)
+        monkeypatch.setattr(ledger_module, "MAX_LEDGER_LINE_BYTES", 5)
+        with pytest.raises(ValueError, match="exceeds 5 bytes"):
+            ledger_module._parse_outbox_events(valid, "host-1/seg.jsonl")
+
+    def test_flush_outbox_keeps_oversized_segment(
+        self, tmp_path, monkeypatch, caplog
+    ) -> None:
+        backend, paths, store, client = _make_client(tmp_path)
+        segment = paths.outbox_dir / "host-1" / "seg.jsonl"
+        segment.parent.mkdir(parents=True)
+        _write_exact(segment, _content("a"))
+        monkeypatch.setattr(ledger_module, "MAX_LEDGER_SEGMENT_BYTES", 10)
+        try:
+            with caplog.at_level("ERROR"):
+                assert client.flush_outbox() == 0
+            assert segment.exists()
+            assert "Failed to read outbox segment" in caplog.text
+            assert not (tmp_path / "nas" / "ledger" / "host-1" / "seg.jsonl").exists()
+        finally:
+            store.close()
+
+
+class TestLedgerRemoteReadLimits:
+    """远端账本段/边车读取上限与各后端对齐"""
+
+    def test_read_text_caps_aligned_across_backends(self) -> None:
+        """WebDAV/SFTP/Local read_text 与账本段上限统一为 16 MiB"""
+        import nas_photosync.target.local as local_module
+        import nas_photosync.target.sftp as sftp_module
+        import nas_photosync.target.webdav as webdav_module
+
+        assert local_module.MAX_TEXT_RESPONSE_BYTES == (
+            ledger_module.MAX_LEDGER_SEGMENT_BYTES
+        )
+        assert sftp_module.MAX_TEXT_RESPONSE_BYTES == (
+            ledger_module.MAX_LEDGER_SEGMENT_BYTES
+        )
+        assert webdav_module.MAX_TEXT_RESPONSE_BYTES == (
+            ledger_module.MAX_LEDGER_SEGMENT_BYTES
+        )
+        assert (
+            local_module.MAX_SIDECAR_RESPONSE_BYTES
+            == sftp_module.MAX_SIDECAR_RESPONSE_BYTES
+            == webdav_module.MAX_SIDECAR_RESPONSE_BYTES
+            == ledger_module.MAX_LEDGER_SIDECAR_BYTES
+        )
+
+    def test_pull_rejects_oversized_remote_segment(
+        self, tmp_path, monkeypatch, caplog
+    ) -> None:
+        """普通拉取跳过超限远端段并告警，严格拉取抛出 LedgerPullError"""
+        _, _, store, client = _make_client(tmp_path)
+        content = _content("a")
+        _write_remote(
+            tmp_path,
+            content,
+            checksum=_sha256_text(content),
+        )
+        try:
+            monkeypatch.setattr(ledger_module, "MAX_LEDGER_SEGMENT_BYTES", 10)
+            with caplog.at_level("ERROR"):
+                assert client.pull() == 0
+            assert "Rejected oversized ledger segment" in caplog.text
+            with pytest.raises(
+                ledger_module.LedgerPullError, match="exceeds size limit"
+            ):
+                client.pull(strict=True)
+        finally:
+            store.close()
+
+    def test_remote_sidecar_smaller_limit_and_local_read_max_bytes(
+        self, tmp_path, monkeypatch, caplog
+    ) -> None:
+        """远端边车使用更小上限；_read_text_exact 支持显式 max_bytes"""
+        _, _, store, client = _make_client(tmp_path)
+        content = _content("a")
+        _write_remote(
+            tmp_path,
+            content,
+            checksum=_sha256_text(content),
+        )
+        try:
+            monkeypatch.setattr(ledger_module, "MAX_LEDGER_SIDECAR_BYTES", 10)
+            with caplog.at_level("ERROR"):
+                assert client.pull() == 0
+            assert "checksum file exceeds size limit" in caplog.text
+            with pytest.raises(
+                ledger_module.LedgerPullError, match="checksum verification failed"
+            ):
+                client.pull(strict=True)
+
+            path = tmp_path / "sidecar.txt"
+            _write_exact(path, "0123456789")
+            with pytest.raises(OSError, match="exceeds size limit"):
+                ledger_module._read_text_exact(path, max_bytes=4)
+        finally:
+            store.close()
+
+    def test_oversized_host_id_file_is_regenerated(
+        self, tmp_path, monkeypatch, caplog
+    ) -> None:
+        """host_id 文件超过小上限时告警并重新生成合法值"""
+        host_file = tmp_path / "host_id"
+        host_file.write_bytes(b"x" * 2048)
+        monkeypatch.setattr(ledger_module, "MAX_HOST_ID_FILE_BYTES", 16)
+        with caplog.at_level("WARNING"):
+            value = ledger_module.load_or_create_host_id(tmp_path / "ledger")
+        assert "Failed to read host_id file" in caplog.text
+        assert ledger_module.validate_host_id(value)

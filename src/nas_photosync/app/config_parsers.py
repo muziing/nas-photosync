@@ -8,11 +8,39 @@ from __future__ import annotations
 
 import copy
 import logging
+import math
 from typing import Any
 
 from nas_photosync.app.i18n import AUTO, negotiate
 
 logger = logging.getLogger(__name__)
+
+# 单次数值配置允许的最大秒数（10 年），用于拒绝明显异常的超大值
+MAX_DURATION_SECONDS = 10 * 365 * 24 * 60 * 60
+
+# 整数配置允许的最大值（带符号 32 位整数上限），避免异常大整数影响循环或资源分配
+MAX_CONFIG_INT = 2**31 - 1
+
+
+def _to_finite_float(value: Any) -> float | None:
+    """
+    把原始配置值转换为有限浮点数
+
+    Args:
+        value: 原始配置值
+
+    Returns:
+        有限浮点数；布尔值、类型错误、转换溢出或 ``NaN``/``Infinity`` 时返回 ``None``
+    """
+    if isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if not math.isfinite(number):
+        return None
+    return number
 
 
 def parse_language(value: Any) -> str:
@@ -58,12 +86,15 @@ def _parse_watch_number(
         校验通过的浮点数
 
     Raises:
-        ValueError: 不是数字或超出允许范围
+        ValueError: 不是有限数字、超出合理范围或不满足最小值要求
     """
-    try:
-        number = float(value)
-    except (TypeError, ValueError) as exc:
-        raise ValueError(f"{name} must be a number, current value: {value!r}") from exc
+    number = _to_finite_float(value)
+    if number is None:
+        raise ValueError(f"{name} must be a finite number, current value: {value!r}")
+    if number > MAX_DURATION_SECONDS:
+        raise ValueError(
+            f"{name} must be <= {MAX_DURATION_SECONDS}, current value: {number}"
+        )
 
     valid = number > minimum if exclusive else number >= minimum
     if not valid:
@@ -74,11 +105,29 @@ def _parse_watch_number(
     return number
 
 
+def _parse_watch_override(value: Any) -> float | None:
+    """
+    安全转换 CLI 或调用方传入的 watch 秒数
+
+    Args:
+        value: 原始覆盖值
+
+    Returns:
+        有限浮点数；类型错误、非有限或绝对值超过 ``MAX_DURATION_SECONDS`` 时
+        返回 ``None``
+    """
+    number = _to_finite_float(value)
+    if number is None or abs(number) > MAX_DURATION_SECONDS:
+        return None
+    return number
+
+
 def _parse_non_negative_int(
     value: Any,
     name: str,
     *,
     default: int,
+    maximum: int | None = MAX_CONFIG_INT,
 ) -> int:
     """
     解析非负整数配置
@@ -87,13 +136,19 @@ def _parse_non_negative_int(
         value: 原始配置值
         name: 配置项名称，用于错误信息
         default: 非法值回退值
+        maximum: 允许的最大值；``None`` 表示不设上限（由调用方另行裁剪）
 
     Returns:
-        非负整数；非法值回退到 ``default`` 并记录警告
+        非负整数；非法值、负数或超大值回退到 ``default`` 并记录警告
     """
+    if isinstance(value, bool):
+        logger.warning(
+            "%s is not an integer: %r; falling back to %s", name, value, default
+        )
+        return default
     try:
         number = int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         logger.warning(
             "%s is not an integer: %r; falling back to %s", name, value, default
         )
@@ -101,6 +156,15 @@ def _parse_non_negative_int(
     if number < 0:
         logger.warning(
             "%s must not be negative: %s; falling back to %s", name, number, default
+        )
+        return default
+    if maximum is not None and number > maximum:
+        logger.warning(
+            "%s is too large: %s (maximum %s); falling back to %s",
+            name,
+            number,
+            maximum,
+            default,
         )
         return default
     return number
@@ -150,19 +214,19 @@ def _parse_positive_float(
         default: 非法值回退值
 
     Returns:
-        正浮点数；非法值或非正数回退到 ``default`` 并记录警告
+        正浮点数；非法值、非正数或超出合理范围回退到 ``default`` 并记录警告
     """
-    try:
-        number = float(value)
-    except (TypeError, ValueError):
+    number = _to_finite_float(value)
+    if number is None:
         logger.warning(
-            "%s is not a number: %r; falling back to %s", name, value, default
+            "%s is not a finite number: %r; falling back to %s", name, value, default
         )
         return default
-    if number <= 0:
+    if number <= 0 or number > MAX_DURATION_SECONDS:
         logger.warning(
-            "%s must be greater than 0: %s; falling back to %s",
+            "%s must be greater than 0 and <= %s: %s; falling back to %s",
             name,
+            MAX_DURATION_SECONDS,
             number,
             default,
         )
@@ -258,13 +322,12 @@ def _parse_volume(value: Any, name: str, default: float) -> float:
         default: 非法值回退值
 
     Returns:
-        合法音量；越界或非数字时回退到 ``default`` 并记录警告
+        合法音量；越界、非有限或非数字时回退到 ``default`` 并记录警告
     """
-    try:
-        volume = float(value)
-    except (TypeError, ValueError):
+    volume = _to_finite_float(value)
+    if volume is None:
         logger.warning(
-            "%s is not a number: %r; falling back to %s", name, value, default
+            "%s is not a finite number: %r; falling back to %s", name, value, default
         )
         return default
     if not 0.0 <= volume <= 1.0:
@@ -288,18 +351,21 @@ def _parse_non_negative_seconds(value: Any, name: str, default: float) -> float:
         default: 非法值回退值
 
     Returns:
-        非负秒数；非法值回退到 ``default`` 并记录警告
+        非负秒数；非法值、负数或超出合理范围回退到 ``default`` 并记录警告
     """
-    try:
-        seconds = float(value)
-    except (TypeError, ValueError):
+    seconds = _to_finite_float(value)
+    if seconds is None:
         logger.warning(
-            "%s is not a number: %r; falling back to %s", name, value, default
+            "%s is not a finite number: %r; falling back to %s", name, value, default
         )
         return default
-    if seconds < 0:
+    if seconds < 0 or seconds > MAX_DURATION_SECONDS:
         logger.warning(
-            "%s must not be negative: %s; falling back to %s", name, seconds, default
+            "%s must be between 0 and %s: %s; falling back to %s",
+            name,
+            MAX_DURATION_SECONDS,
+            seconds,
+            default,
         )
         return default
     return seconds

@@ -63,6 +63,7 @@ class FakeWebDAVState:
         self.put_limit: int | None = None
         self.fail_get_after: dict[str, int] = {}
         self.honor_auth = True
+        self.content_encoding: str | None = None
 
     def normalize(self, raw_path: str) -> str:
         """把 URL 路径解码并规范化为无末尾斜杠的绝对路径"""
@@ -385,7 +386,12 @@ def _make_handler(state: FakeWebDAVState):
                 self.wfile.flush()
                 self.close_connection = True
                 return
-            self._send_bytes(200, content)
+            headers = (
+                {"Content-Encoding": state.content_encoding}
+                if state.content_encoding
+                else None
+            )
+            self._send_bytes(200, content, headers)
 
         def do_HEAD(self) -> None:
             """返回文件元信息"""

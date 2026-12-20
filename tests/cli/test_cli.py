@@ -1142,3 +1142,75 @@ def test_audit_reports_filtered_locations(tmp_path, capsys):
             == 0
         )
     assert "被过滤的账本位置: 1" in capsys.readouterr().out
+
+
+class TestCliNumericValidation:
+    """CLI 数值参数对 NaN/Infinity/负数/超大值的拒绝"""
+
+    @pytest.mark.parametrize(
+        ("option", "value"),
+        [
+            ("--timeout", "nan"),
+            ("--timeout", "inf"),
+            ("--timeout", "-inf"),
+            ("--timeout", "1e999"),
+            ("--timeout", "-1"),
+            ("--timeout", "abc"),
+            ("--timeout", str(10**400)),
+            ("--interval", "nan"),
+            ("--interval", "inf"),
+            ("--interval", "1e999"),
+            ("--interval", "0"),
+            ("--interval", "-1"),
+            ("--interval", "abc"),
+            ("--interval", str(10**400)),
+        ],
+    )
+    def test_watch_numeric_options_reject_invalid(self, option, value, capsys):
+        """watch 的 --timeout/--interval 拒绝非有限、负数、0 间隔与超大值"""
+        parser = build_parser()
+        with pytest.raises(SystemExit) as exc_info:
+            parser.parse_args(["watch", option, value])
+        assert exc_info.value.code == 2
+        assert option in capsys.readouterr().err
+
+    @pytest.mark.parametrize("value", ["abc", "-1", str(10**400), str(2**31)])
+    @pytest.mark.parametrize("command", ["sync", "watch"])
+    def test_verify_sample_rejects_invalid(self, command, value, capsys):
+        """--verify-sample 拒绝负数和超大整数"""
+        parser = build_parser()
+        with pytest.raises(SystemExit) as exc_info:
+            parser.parse_args([command, "--verify-sample", value])
+        assert exc_info.value.code == 2
+        assert "--verify-sample" in capsys.readouterr().err
+
+    def test_watch_numeric_options_accept_boundaries(self):
+        """合法边界值可正常解析"""
+        parser = build_parser()
+        args = parser.parse_args(
+            ["watch", "--timeout", "0", "--interval", "0.001", "--verify-sample", "0"]
+        )
+        assert args.timeout == 0.0
+        assert args.interval == 0.001
+        assert args.verify_sample == 0
+
+
+@pytest.mark.parametrize("bad_size", ["0", "-1", "9" * 400 + "G"])
+def test_audit_invalid_max_size_returns_two_without_runtime(tmp_path, bad_size):
+    """audit 的超大/非法 --max-size 在访问 NAS 前返回 2"""
+    config = Config(config_path=str(tmp_path / "config.yaml"))
+    with patch("nas_photosync.cli.commands.maintenance.build_runtime") as build_mock:
+        assert (
+            main(
+                [
+                    "--config",
+                    str(config.config_path),
+                    "audit",
+                    "--hash",
+                    "--max-size",
+                    bad_size,
+                ]
+            )
+            == 2
+        )
+    build_mock.assert_not_called()

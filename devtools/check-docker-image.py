@@ -13,6 +13,11 @@
 - ``default``：镜像内不存在 ``httpx``，保证默认镜像保持精简；
 - ``webdav``：镜像内可以导入 ``httpx`` 且 ``httpx_available()`` 为真。
 
+每次检查都在隔离容器中执行：禁用网络（``--network none``）、丢弃全部
+capabilities（``--cap-drop ALL``）、根文件系统只读（``--read-only``）、
+禁止提权（``--security-opt no-new-privileges:true``），仅提供可写的
+``/tmp`` tmpfs 供临时文件使用。
+
 脚本只依赖标准库，需要本机有可用的 Docker daemon。CI 的实际镜像构建
 冒烟与本地手工验证共用此脚本。
 """
@@ -65,7 +70,27 @@ def _check_command(
     Returns:
         错误消息列表；空列表表示该检查通过
     """
-    result = _run_docker(["run", "--rm", "--entrypoint", entrypoint, image, *command])
+    # 隔离参数保持最小权限：无网络、无 capability、只读根文件系统、禁止提权；
+    # 仅挂载可写 /tmp tmpfs 以满足解释器/工具可能产生的临时文件需求。
+    result = _run_docker(
+        [
+            "run",
+            "--rm",
+            "--network",
+            "none",
+            "--cap-drop",
+            "ALL",
+            "--read-only",
+            "--security-opt",
+            "no-new-privileges:true",
+            "--tmpfs",
+            "/tmp:rw,nosuid,nodev,noexec,size=64m,mode=1777",
+            "--entrypoint",
+            entrypoint,
+            image,
+            *command,
+        ]
+    )
     if result.returncode != 0:
         detail = (result.stderr or result.stdout).strip()
         suffix = f": {detail}" if detail else ""

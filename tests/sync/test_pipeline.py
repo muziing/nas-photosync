@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import os
 from contextlib import ExitStack
 from datetime import UTC, datetime
 from pathlib import Path
@@ -607,6 +608,123 @@ class TestRun:
             assert result.status is SyncStatus.SUCCESS
             assert result.uploaded == 1
             assert result.exit_code == 0
+
+    @pytest.mark.skipif(
+        os.name != "posix",
+        reason="POSIX permission semantics are required",
+    )
+    def test_run_untrusted_cache_rebuilds_and_does_not_skip_or_persist(
+        self, mock_config, tmp_path
+    ):
+        """缓存权限异常时丢弃注入 processed 行、重新上传且不写已验证清单"""
+        card_root = Path(mock_config.card_root)
+        dcf = card_root / "DCIM" / "100NZ502"
+        dcf.mkdir(parents=True)
+        photo_path = dcf / "DSC_0001.JPG"
+        content = b"injected-processed-photo"
+        photo_path.write_bytes(content)
+        content_hash = hashlib.sha256(content).hexdigest()
+
+        store = LedgerStore(mock_config.database["path"])
+        store.apply_events(
+            [
+                LedgerEvent(
+                    event=EVENT_UPLOADED,
+                    hash=content_hash,
+                    rev=1,
+                    host="evil",
+                    ts=utc_now_iso(),
+                    name="evil.JPG",
+                    size=len(content),
+                    src="DSC_0001.JPG",
+                    exif_time="2026-12-01T17:12:30",
+                    tz="Asia/Shanghai",
+                    taken_at="2026-12-01T09:12:30Z",
+                    time_source="exif",
+                )
+            ]
+        )
+        store.close()
+        cache_path = Path(mock_config.database["path"])
+        os.chmod(cache_path, 0o644)
+
+        manifest = ManifestStore(mock_config.manifest_path)
+        manifest.upsert_card(
+            CardRecord(
+                card_id="linux-uuid:test-card",
+                identity_source="linux_uuid",
+                reliable=True,
+                label="SD",
+                total_bytes=1024,
+                initialized=True,
+                first_seen_ts="2026-12-01T00:00:00Z",
+                last_seen_ts="2026-12-01T00:00:00Z",
+            )
+        )
+        manifest.close()
+
+        def fake_hash(photos):
+            for item in photos:
+                item.content_hash = hashlib.sha256(item.path.read_bytes()).hexdigest()
+            return photos
+
+        def fake_upload(photos, *args, **kwargs):
+            return [make_result(photos[0])]
+
+        patches = self._patch_common(mock_config)
+        with (
+            patches[0],
+            patches[1],
+            patches[2],
+            patch(
+                "nas_photosync.app.runtime.LedgerClient.pull", return_value=0
+            ) as pull,
+            patches[4],
+            patches[5],
+            patches[6],
+            patch(
+                "nas_photosync.sync.discovery.identify_card",
+                return_value=CardIdentity(
+                    card_id="linux-uuid:test-card",
+                    source="linux_uuid",
+                    reliable=True,
+                ),
+            ),
+            patch(
+                "nas_photosync.app.runtime.PhotoScanner.calculate_hashes",
+                side_effect=fake_hash,
+            ),
+            patch(
+                "nas_photosync.app.runtime.PhotoScanner.read_exif_from_photos",
+                side_effect=lambda photos: photos,
+            ),
+            patch(
+                "nas_photosync.app.runtime.NASUploader.upload_files_detailed",
+                side_effect=fake_upload,
+            ) as upload,
+            patch("nas_photosync.app.runtime.SDCardDetector.unmount_sd_card"),
+            patch("nas_photosync.app.runtime.Feedback"),
+        ):
+            result = run(mount_point=card_root)
+
+        assert result.status is SyncStatus.SUCCESS
+        assert result.uploaded == 1
+        upload.assert_called_once()
+        pull.assert_called_once_with(strict=True, read_only=False)
+
+        reopened = LedgerStore(cache_path)
+        try:
+            assert reopened.trusted_permissions is True
+            assert content_hash not in reopened.processed_hashes()
+        finally:
+            reopened.close()
+
+        manifest = ManifestStore(mock_config.manifest_path)
+        try:
+            relpath = normalize_relpath(photo_path, card_root)
+            assert manifest.get_entry("linux-uuid:test-card", relpath) is None
+        finally:
+            manifest.close()
 
     def test_run_upload_failure(self, mock_config, tmp_path):
         """上传失败时播放失败音"""

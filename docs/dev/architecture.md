@@ -3,7 +3,7 @@
 > 文档类型：架构分册
 > 状态：当前实现
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-18
+> 最后更新：2026-12-20
 > 读者：需要理解包结构、依赖方向或运行时装配的开发者
 >
 > 相关文档：
@@ -53,7 +53,7 @@ src/nas_photosync/
 │   ├── config_models.py        # Watch/Sound/Notification/Hook 设置模型
 │   ├── config_parsers.py       # 配置值解析与回退
 │   ├── i18n.py                 # 语言协商、目录加载与激活
-│   ├── logging.py              # 日志初始化（固定英文，写 stderr）
+│   ├── logging.py              # 日志初始化、安全格式化与敏感 EXIF 过滤
 │   ├── runtime.py              # 唯一装配点：sync / verify-card / 运行时组件
 │   ├── hooks.py                # 外部命令钩子事件分类、载荷与调度
 │   ├── runner.py               # run() 公共门面：配置→日志→依赖→流水线
@@ -69,7 +69,7 @@ src/nas_photosync/
 │   ├── parser.py               # 参数解析
 │   ├── context.py              # 配置对象缓存与语言归并
 │   ├── decorators.py           # 操作锁装饰器
-│   ├── output.py               # status/inspect 输出
+│   ├── output.py               # sync/status/inspect/preview/verify-card 等输出辅助
 │   └── commands/
 │       ├── sync.py             # sync / watch / inspect
 │       ├── preview.py          # preview 本地只读预览命令
@@ -81,11 +81,12 @@ src/nas_photosync/
 │       └── system.py           # system install/uninstall/status
 │
 ├── core/                       # 模型、常量与仅依赖标准库的跨层安全文件原语
-│   ├── version.py              # 静态版本号（唯一来源）
+│   ├── version.py              # 静态版本号（与 pyproject.toml 双处同步，check-version 校验）
 │   ├── events.py               # 账本事件模型、kind/time_source、UTC 时间
 │   ├── i18n.py                 # tr()/trn() 内存查表，缺翻译回落英文
 │   ├── media.py                # 媒体扩展名与 photo/video 类型判断
 │   ├── photo.py                # PhotoFile 共享数据模型与 fstat 快照比较
+│   ├── filenames.py            # 跨平台文件名清洗、host_id 校验与控制字符转义
 │   ├── fsutil.py               # 私有目录/文件权限、O_NOFOLLOW、原子写与安全遍历
 │   ├── results.py              # SyncResult / SyncStatus
 │   ├── preview.py              # preview 结果模型、状态与稳定 warning code
@@ -154,7 +155,7 @@ src/nas_photosync/
     ├── hashing.py              # 直传模式：候选哈希、去重、清单更新
     ├── upload.py               # 直传模式：EXIF 补读、批次上传
     ├── outcome.py              # 成功/失败结果汇总与提示音
-    ├── import_nas.py           # 从 NAS 已有照片生成账本（有 shell 用 exiftool，无 shell 走客户端扫描）
+    ├── import_nas.py           # 从 NAS 已有照片生成账本（local/SFTP 用 exiftool，WebDAV 走客户端扫描）
     ├── remote_scan.py          # 无远端 shell：流式下载、本地哈希与客户端元数据解析
     ├── batch.py                # 去重、时区、事件、批次上传
     ├── manifest_sync.py        # 扫描结果→清单写入策略
@@ -177,7 +178,7 @@ platforms → core
 storage   → core
 target    → core
 media     → core
-source    → media
+source    → core, media
 ledger    → core, target, storage
 sync      → core, platforms, media, source, storage, target, ledger
 app       → 以上全部（组合根）
@@ -208,11 +209,11 @@ cli       → app, core
 
 | 包 | 实际依赖 | 说明 |
 |---|---|---|
-| `core` | 无 | 无内部依赖；`core/fsutil.py` 是各层共享的标准库文件安全原语 |
+| `core` | 无 | 无内部依赖；`core/fsutil.py` 是共享文件安全原语，`core/filenames.py` 是文件名清洗与输出转义单一来源 |
 | `platforms` | `core` | 无 |
 | `storage` | `core` | 无 |
 | `media` | `core` | 扩展名常量集中在 `core/media.py`，`PhotoFile` 也在 `core`；`media/formats.py` 仅兼容导出 |
-| `source` | `media` | 未直接使用 `platforms`，不影响分层 |
+| `source` | `core`、`media` | 使用 `core` 的文件名/模型与 `media` 的扫描、元数据能力；未直接使用 `platforms`，不影响分层 |
 | `target` | `core` | 使用 `core/photo.PhotoFile`；本地、SFTP 与 WebDAV 后端各自实现文件原语，WebDAV 的 `httpx` 延迟导入 |
 | `ledger` | `core`、`target`、`storage` | 导入编排位于 `sync/import_nas.py` |
 | `sync` | `core`、`source`、`ledger`、`media`、`platforms`、`target`、`storage` | 不依赖 `app` |
@@ -259,7 +260,8 @@ _direct_upload       # transfer.strategy=direct 或单个超大文件回退直�
 `_resolve_mount` 与 `_identify_card` 委托给 `sync/discovery.py`；
 `_verify_samples`、`_stage_and_upload`、`_direct_upload`、`_upload` 只保留薄委托，
 具体阶段实现分别在 `sync/verify.py`、`sync/staging.py`、`sync/hashing.py`、
-`sync/upload.py`。完整阶段说明见 [`development.md`](development.md) 第 4.2 节。
+`sync/upload.py`。阶段职责与 dry-run/preview 边界以上文流程与
+[`design/preview-design.md`](design/preview-design.md) 为准。
 
 统一出口负责：
 
@@ -308,6 +310,10 @@ _direct_upload       # transfer.strategy=direct 或单个超大文件回退直�
 - SQLite 连接、PRAGMA 与损坏备份统一在 `storage/sqlite.py`；状态/缓存/日志/
   outbox 目录与本地敏感文件权限、`O_NOFOLLOW` 与原子写原语统一在
   `core/fsutil.py`，避免各层重复实现或直接按 umask 创建敏感文件。
+- 跨平台文件名清洗、`host_id` 校验与控制字符转义统一在
+  `core/filenames.py`（`sanitize_filename`、`escape_control_characters`），
+  扫描/重命名/暂存/SFTP 边界、CLI 人类可读输出与 `app/logging.py` 的
+  `SafeFormatter` 共用，避免各处重复实现或遗漏转义。
 - 大小写不敏感路径查找统一在 `media/paths.py`。
 - SSD 检测从缓存模块移到 `platforms/disk.py`。
 - `NASUploader` 保留为 `UploadEngine` + `SSHBackend` 的兼容门面，新代码应
@@ -337,7 +343,8 @@ _direct_upload       # transfer.strategy=direct 或单个超大文件回退直�
   配置文件；配置加载后再叠加 `language`。
 - **翻译方式**：英文原文即 msgid，用户可见文案调用 `tr()`/`trn()`；缺翻译
   回落英文。繁体暂由别名映射到简体，注册 `zh-Hant` 即可扩展。
-- **日志固定英文**：日志不调用 `tr()`，并写入 stderr；`--json` 输出、配置键、
+- **日志以英文为主**：核心流程日志不调用 `tr()`，并写入 stderr（少数组件/后端
+  错误细节可能保留原语言）；`--json` 输出、配置键、
   退出码与账本格式永不翻译。
 - **Shell 脚本**：`scripts/i18n/en.sh` 与 `zh-Hans.sh` 提供 `msg_*` 函数，
   `_i18n.sh` 负责检测与加载；`sudo` 下会读取 `SUDO_USER` 的配置回落。
@@ -351,9 +358,9 @@ _direct_upload       # transfer.strategy=direct 或单个超大文件回退直�
 
 - drop-in 的 `ExecStartPre`/`ExecStopPost` 使用 systemd `+` 前缀，以
   `/usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin` 和固定 helper 路径调用
-  `mount %i` / `unmount %i`；root 前缀不含用户可写路径或 `@CLI_BIN_DIR@`，
-  同步主体 `ExecStart` 仍以运行用户执行；触发服务模板的 `PATH` 固定为系统
-  目录；
+  `mount %i @RUN_USER@ @RUN_GROUP@` / `unmount %i`；root 前缀不含用户可写
+  路径或 `@CLI_BIN_DIR@`，同步主体 `ExecStart` 仍以运行用户执行；触发服务
+  模板的 `PATH` 固定为系统目录；
 - helper 带 `#!/usr/bin/python3 -I` shebang，自包含且只依赖标准库；内部只调用
   `/usr/bin/{lsblk,udevadm,findmnt,mount,umount}` 绝对路径，并为子进程设置
   最小干净环境；`app/system.py` 与 `scripts/_install-common.sh` 在渲染时拒绝
@@ -363,17 +370,21 @@ _direct_upload       # transfer.strategy=direct 或单个超大文件回退直�
   最小干净环境；`app/system.py` 的 `InstallReport.commands` 展示同样使用绝对
   路径；
 - 不带 `--automount` 重装会检查已有受管 drop-in；若包含旧
-  `system udev-mount`/`udev-unmount` 或用户可写 CLI 路径则自动安装 helper 并
-  重写 drop-in（保留备份），安全自定义内容保持不变；
+  `system udev-mount`/`udev-unmount`、用户可写 CLI 路径，或 SEC-03 helper
+  调用缺少运行用户/组参数则自动安装 helper 并重写 drop-in（保留备份），安全
+  自定义内容保持不变；
 - CLI 入口在 `cli/commands/system.py`（内部 `udev-mount` / `udev-unmount`，
   保留用于手工诊断与兼容，drop-in 不再调用），编排与退出码/英文输出在
   `app/udev_mount.py`；
 - 设备名、块设备节点、exfat/vfat/ntfs 文件系统、USB/mmc/可移动/`ID_DRIVE_FLASH_SD`
-  校验以及 `mount -o ro,nosuid,nodev,noexec` / `findmnt` / `umount` 调用全部在
-  `platforms/mounting.py`；
-- 挂载点为 `/run/nas-photosync/mnt/<device>`；已由 fstab/udisks2 挂载时跳过，
-  清理阶段只卸载 helper 自己的挂载点；普通 U 盘被临时只读挂载后由 strict
-  识别拒绝并随服务退出卸载；
+  校验以及 `mount -o ro,nosuid,nodev,noexec,uid=<uid>,gid=<gid>,umask=077 --`
+  / `findmnt` / `umount --` 调用全部在 `platforms/mounting.py`；
+- 挂载根目录由 helper/root 所有、权限 `0711`（仅可遍历），挂载点由 helper
+  所有 `0700`，卡内文件通过 `uid/gid/umask=077` 授权的运行用户访问；目录创建/
+  收紧基于 `O_DIRECTORY|O_NOFOLLOW` fd 的 `fstat`/`fchown`/`fchmod`，挂载前
+  复核 fd 与路径 inode 防替换；已由 fstab/udisks2 挂载时跳过，清理阶段只卸载
+  helper 自己的挂载点；普通 U 盘被临时只读挂载后由 strict 识别拒绝并随服务
+  退出卸载；
 - `source.eject` 不控制 helper 挂载；服务退出后的卸载发生在程序退出之后，
   因此不触发 `notify_ejected`；
 - `app/system.py` 的 `install_udev(..., automount=...)` 与
@@ -400,10 +411,12 @@ tests/
 ├── conftest.py
 ├── test_architecture.py       # 包依赖方向与无环检查
 ├── test_docs_links.py         # 文档相对链接与中英配对
+├── test_docs_site.py          # 文档站点导航/翻译配置检查
 ├── test_entrypoint.py         # 包入口与退出码透传
 ├── test_i18n_catalog.py       # 文案目录与代码一致性
-├── test_log_language.py       # 日志固定英文检查
+├── test_log_language.py       # 日志语言检查
 ├── test_packaging.py          # 元数据、模板与 sdist 排除规则
+├── test_supply_chain.py       # CI/发布供应链固定与权限检查
 ├── app/
 ├── cli/
 ├── core/
@@ -433,10 +446,11 @@ tests/
   `tests/sync/factories.py`。
 - 系统集成的 automount root helper 与模板渲染由
   `tests/platforms/test_mounting.py`、`tests/app/test_udev_mount.py`、
-  `tests/app/test_system.py`、`tests/cli/test_system.py` 与
-  `tests/integration/test_scripts.py` 覆盖；测试通过临时根目录/模拟 `_run`
-  校验绝对命令、干净环境、渲染转义、helper 属主/权限与卸载清理，不挂载真实
-  设备。
+  `tests/app/test_system.py`、`tests/cli/test_system.py`、`tests/source/test_detector.py`
+  与 `tests/integration/test_scripts.py` 覆盖；测试通过临时根目录/模拟 `_run`
+  校验绝对命令、干净环境、渲染转义、`--` 参数、挂载根 `0711`/挂载点 `0700`/
+  uid/gid/umask=077、目录 fd 竞态复核与 helper 属主/权限/卸载清理，不挂载
+  真实设备。
 
 ---
 
@@ -470,15 +484,11 @@ tests/
 
 ## 8. 验证命令
 
-```bash
-uv run pytest
-uv run ruff check .
-uv run ruff format --check .
-uv run mypy src
-uv run python devtools/check-docstrings.py
-uv run python devtools/check-coverage.py
-uv run python devtools/check-version.py
-uv build
-```
+开发环境、常用测试与提交前门禁统一见 [`development.md`](development.md)
+第 2、9 节；修改架构或依赖边界时至少运行：
 
-覆盖率和完整提交前门禁见 [`development.md`](development.md) 第 2.3、9 节。
+```bash
+uv run pytest tests/test_architecture.py -q --no-cov
+uv run ruff check .
+uv run mypy src
+```

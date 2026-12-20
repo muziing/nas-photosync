@@ -53,6 +53,13 @@ _HOST_LABEL_MAX_CHARS = 55
 # 主机名中不属于 host_id 允许字符集合的连续片段统一折叠为连字符
 _HOST_LABEL_INVALID_CHARS = re.compile(r"[^A-Za-z0-9._-]+")
 
+# 账本段/outbox 读取上限：避免不可信超大段或单行占满内存/CPU
+MAX_LEDGER_SEGMENT_BYTES = 16 * 1024 * 1024
+MAX_LEDGER_SEGMENT_LINES = 100_000
+MAX_LEDGER_LINE_BYTES = 1024 * 1024
+MAX_LEDGER_SIDECAR_BYTES = 4096
+MAX_HOST_ID_FILE_BYTES = 1024
+
 
 class LedgerPushError(RuntimeError):
     """账本段推送失败"""
@@ -248,9 +255,15 @@ def load_or_create_host_id(local_root: Path, configured: str = "") -> str:
                 purpose="host_id file",
             )
             try:
+                info = os.fstat(fd)
+                if info.st_size > MAX_HOST_ID_FILE_BYTES:
+                    raise OSError(
+                        f"host_id file exceeds size limit of "
+                        f"{MAX_HOST_ID_FILE_BYTES} bytes: {host_id_file}"
+                    )
                 with os.fdopen(fd, encoding="utf-8", newline="") as handle:
                     fd = -1
-                    value = handle.read().strip()
+                    value = handle.read(MAX_HOST_ID_FILE_BYTES + 1).strip()
             finally:
                 if fd >= 0:
                     os.close(fd)
@@ -353,6 +366,12 @@ def _sha256_file_candidates(path: Path) -> tuple[str, set[str]]:
         purpose="local ledger segment",
     )
     try:
+        info = os.fstat(fd)
+        if info.st_size > MAX_LEDGER_SEGMENT_BYTES:
+            raise OSError(
+                f"local ledger segment exceeds size limit "
+                f"({info.st_size} > {MAX_LEDGER_SEGMENT_BYTES} bytes): {path}"
+            )
         with os.fdopen(fd, "rb") as handle:
             fd = -1
             data = handle.read()
@@ -363,13 +382,28 @@ def _sha256_file_candidates(path: Path) -> tuple[str, set[str]]:
     return raw, _sha256_candidates(data)
 
 
-def _read_text_exact(path: Path) -> str:
+def _read_text_exact(
+    path: Path,
+    *,
+    max_bytes: int | None = None,
+) -> str:
     """
     按原始换行读取文本，不做平台换行转换
 
-    使用 ``O_NOFOLLOW`` 打开并校验普通文件，供本地镜像段、边车与 outbox
-    读取路径统一复用。
+    使用 ``O_NOFOLLOW`` 打开并校验普通文件，并在读取前按大小上限拒绝超大
+    本地账本段、边车或 outbox 段；边车可传更小的 ``max_bytes``。
+
+    Args:
+        path: 文件路径
+        max_bytes: 可选大小上限；``None`` 使用 :data:`MAX_LEDGER_SEGMENT_BYTES`
+
+    Returns:
+        UTF-8 文本内容
+
+    Raises:
+        OSError: 打开/读取失败或文件超过大小上限
     """
+    limit = MAX_LEDGER_SEGMENT_BYTES if max_bytes is None else max(0, int(max_bytes))
     fd = open_regular_file(
         path,
         os.O_RDONLY,
@@ -377,6 +411,12 @@ def _read_text_exact(path: Path) -> str:
         purpose="local ledger file",
     )
     try:
+        info = os.fstat(fd)
+        if info.st_size > limit:
+            raise OSError(
+                f"local ledger file exceeds size limit "
+                f"({info.st_size} > {limit} bytes): {path}"
+            )
         with os.fdopen(fd, encoding="utf-8", newline="") as handle:
             fd = -1
             return handle.read()
@@ -405,10 +445,24 @@ def _parse_outbox_events(content: str, relative: str) -> list[LedgerEvent]:
     """
     if not content:
         raise ValueError("outbox segment is empty")
+    if len(content.encode("utf-8")) > MAX_LEDGER_SEGMENT_BYTES:
+        raise ValueError(
+            f"outbox segment exceeds size limit of {MAX_LEDGER_SEGMENT_BYTES} bytes"
+        )
     if not content.endswith("\n"):
         raise ValueError("outbox segment appears truncated (missing trailing newline)")
+    lines = content.splitlines()
+    if len(lines) > MAX_LEDGER_SEGMENT_LINES:
+        raise ValueError(
+            f"outbox segment exceeds line limit of {MAX_LEDGER_SEGMENT_LINES}"
+        )
     events: list[LedgerEvent] = []
-    for line_no, line in enumerate(content.splitlines(), 1):
+    for line_no, line in enumerate(lines, 1):
+        if len(line.encode("utf-8")) > MAX_LEDGER_LINE_BYTES:
+            raise ValueError(
+                f"outbox line {line_no} in {relative} exceeds "
+                f"{MAX_LEDGER_LINE_BYTES} bytes"
+            )
         stripped = line.strip()
         if not stripped:
             continue
@@ -596,7 +650,9 @@ class LedgerClient:
             return False, actual, actual_candidates, True
         if sidecar.exists() or sidecar.is_symlink():
             try:
-                checksum_text = _read_text_exact(sidecar)
+                checksum_text = _read_text_exact(
+                    sidecar, max_bytes=MAX_LEDGER_SIDECAR_BYTES
+                )
             except (OSError, UnicodeError) as exc:
                 logger.error(
                     "Failed to read local ledger checksum sidecar for %s: %s",
@@ -753,6 +809,13 @@ class LedgerClient:
         except Exception as exc:
             logger.error(
                 "Segment is missing its checksum file: %s (%s)", remote_path, exc
+            )
+            return None
+        if len(checksum_text.encode("utf-8")) > MAX_LEDGER_SIDECAR_BYTES:
+            logger.error(
+                "Segment checksum file exceeds size limit of %s bytes: %s",
+                MAX_LEDGER_SIDECAR_BYTES,
+                remote_path,
             )
             return None
         expected = parse_checksum_digest(checksum_text)
@@ -920,6 +983,16 @@ class LedgerClient:
             except Exception as exc:
                 logger.error("Failed to pull ledger segment %s: %s", remote_path, exc)
                 continue
+            content_size = len(content.encode("utf-8"))
+            if content_size > MAX_LEDGER_SEGMENT_BYTES:
+                failed_verification += 1
+                logger.error(
+                    "Rejected oversized ledger segment %s (%s > %s bytes)",
+                    remote_path,
+                    content_size,
+                    MAX_LEDGER_SEGMENT_BYTES,
+                )
+                continue
 
             if not self._verify_remote_segment(remote_path, content):
                 failed_verification += 1
@@ -1037,6 +1110,18 @@ class LedgerClient:
                 raise LedgerPullError(
                     f"cannot read ledger segment {relative}: {exc}"
                 ) from exc
+            content_size = len(content.encode("utf-8"))
+            if content_size > MAX_LEDGER_SEGMENT_BYTES:
+                logger.error(
+                    "Rejected oversized ledger segment %s (%s > %s bytes)",
+                    relative,
+                    content_size,
+                    MAX_LEDGER_SEGMENT_BYTES,
+                )
+                raise LedgerPullError(
+                    f"ledger segment {relative} exceeds size limit of "
+                    f"{MAX_LEDGER_SEGMENT_BYTES} bytes"
+                )
 
             if not self._verify_remote_segment(remote_path, content, strict=True):
                 raise LedgerPullError(

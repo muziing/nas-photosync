@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import cast
 
 from nas_photosync.app.config import Config
+from nas_photosync.app.config_parsers import _parse_watch_override
 from nas_photosync.app.hooks import (
     HOOK_WATCH_STATUS_CONFIG_ERROR,
     HOOK_WATCH_STATUS_PREFLIGHT_FAILED,
@@ -48,6 +49,9 @@ logger = logging.getLogger(__name__)
 
 # watch 启动预检需要的 OpenSSH 命令
 REQUIRED_OPENSSH_COMMANDS = ("ssh", "sftp", "ssh-keygen")
+
+# 可中断等待的单段最大休眠秒数，用于缩短 SIGTERM 响应延迟
+INTERRUPTIBLE_SLEEP_STEP = 0.25
 
 
 def _emit_watch_hook(
@@ -129,6 +133,37 @@ def _monotonic() -> float:
 def _sleep(seconds: float) -> None:
     """休眠指定秒数，单独封装便于测试替换"""
     time.sleep(seconds)
+
+
+def _sleep_interruptible(
+    seconds: float,
+    should_stop: Callable[[], bool],
+    *,
+    sleep_func: Callable[[float], None] | None = None,
+) -> bool:
+    """
+    分段休眠，并在收到停止请求时尽快返回
+
+    Args:
+        seconds: 计划休眠秒数（非负）
+        should_stop: 停止标志检查函数
+        sleep_func: 休眠实现；``None`` 时使用模块内 :func:`_sleep`
+
+    Returns:
+        ``True`` 表示休眠前或休眠期间已请求停止
+    """
+    if should_stop():
+        return True
+    sleep = _sleep if sleep_func is None else sleep_func
+    remaining = max(0.0, seconds)
+    while True:
+        step = min(remaining, INTERRUPTIBLE_SLEEP_STEP)
+        sleep(step)
+        if remaining <= step:
+            return should_stop()
+        remaining -= step
+        if should_stop():
+            return True
 
 
 def _check_openssh_commands() -> list[str]:
@@ -313,6 +348,7 @@ def _confirm_settle(
     *,
     policy: str = "balanced",
     include_videos: bool = True,
+    should_stop: Callable[[], bool] | None = None,
 ) -> bool:
     """
     等待挂载稳定后再次确认候选卡
@@ -323,15 +359,19 @@ def _confirm_settle(
         settle_sec: 稳定等待秒数
         policy: 识别策略
         include_videos: 视频是否参与识别
+        should_stop: 停止信号检查；提供时稳定等待可被中断
 
     Returns:
-        二次确认是否仍为有效相机卡
+        二次确认是否仍为有效相机卡；等待期间收到停止请求时返回 ``False``
     """
     if settle_sec > 0:
         logger.info(
             "Waiting %.1f seconds for the mount to settle: %s", settle_sec, mount_point
         )
-        _sleep(settle_sec)
+        if should_stop is None:
+            _sleep(settle_sec)
+        elif _sleep_interruptible(settle_sec, should_stop):
+            return False
     return _is_valid_card(
         detector,
         mount_point,
@@ -363,10 +403,10 @@ def _wait_for_card(
         interval: 轮询间隔秒数
         settle_sec: 首次识别后的稳定等待秒数
         policy: 识别策略
+        should_stop: 停止信号检查；提供时等待可被中断
 
     Returns:
-        已通过稳定确认的挂载点；超时未找到时返回 ``None``
-
+        已通过稳定确认的挂载点；超时或收到停止请求时返回 ``None``
 
     Raises:
         KeyboardInterrupt: 用户按下 Ctrl+C
@@ -399,8 +439,11 @@ def _wait_for_card(
                 settle_sec,
                 policy=policy,
                 include_videos=config.include_videos,
+                should_stop=should_stop,
             ):
                 return chosen
+            if should_stop is not None and should_stop():
+                return None
             logger.info(
                 "Card removed or invalid during settle wait; continuing to wait"
             )
@@ -414,13 +457,20 @@ def _wait_for_card(
                 waiting_logged = True
 
         if deadline is None:
-            _sleep(interval)
+            if should_stop is None:
+                _sleep(interval)
+            elif _sleep_interruptible(interval, should_stop):
+                return None
             continue
 
         remaining = deadline - _monotonic()
         if remaining <= 0:
             return None
-        _sleep(min(interval, remaining))
+        delay = min(interval, remaining)
+        if should_stop is None:
+            _sleep(delay)
+        elif _sleep_interruptible(delay, should_stop):
+            return None
 
 
 @contextmanager
@@ -514,9 +564,41 @@ def watch_once(
         )
         return 2
 
-    poll_interval = settings.poll_interval_sec if interval is None else float(interval)
-    wait_timeout = settings.timeout_sec if timeout is None else float(timeout)
+    poll_interval = (
+        settings.poll_interval_sec
+        if interval is None
+        else _parse_watch_override(interval)
+    )
+    wait_timeout = (
+        settings.timeout_sec if timeout is None else _parse_watch_override(timeout)
+    )
 
+    if poll_interval is None:
+        logger.error("Poll interval must be a finite number within range: %r", interval)
+        _notify_watch_issue(
+            config,
+            notify_func,
+            tr("watch argument error"),
+            tr("Poll interval must be a finite number within range"),
+            hook_status=HOOK_WATCH_STATUS_CONFIG_ERROR,
+            hook_detail=(
+                f"poll interval must be a finite number within range: {interval!r}"
+            ),
+        )
+        return 2
+    if wait_timeout is None:
+        logger.error("Wait timeout must be a finite number within range: %r", timeout)
+        _notify_watch_issue(
+            config,
+            notify_func,
+            tr("watch argument error"),
+            tr("Wait timeout must be a finite number within range"),
+            hook_status=HOOK_WATCH_STATUS_CONFIG_ERROR,
+            hook_detail=(
+                f"wait timeout must be a finite number within range: {timeout!r}"
+            ),
+        )
+        return 2
     if poll_interval <= 0:
         logger.error(
             "Poll interval must be greater than 0, current value: %s", poll_interval

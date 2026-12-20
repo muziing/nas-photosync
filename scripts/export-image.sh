@@ -27,7 +27,7 @@ nasphotosync_i18n_init "$SCRIPT_DIR"
 
 # 显示帮助
 usage() {
-    msg export_usage "$(basename "$0")" "$DEFAULT_IMAGE"
+    msg export_usage "$(/usr/bin/basename -- "$0")" "$DEFAULT_IMAGE"
 }
 
 # 解析命令行参数
@@ -74,7 +74,7 @@ if ! command -v docker >/dev/null 2>&1; then
     exit 1
 fi
 
-if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
+if ! docker image inspect -- "$IMAGE" >/dev/null 2>&1; then
     msg export_missing_image "$IMAGE" >&2
     exit 1
 fi
@@ -95,18 +95,26 @@ if [ -e "$OUTPUT" ] && [ "$FORCE" -ne 1 ]; then
     exit 1
 fi
 
-# 先写临时文件：中途失败不会覆盖已有产物，也不会留下半截 tar.gz
-PARTIAL="${OUTPUT}.part"
-# shellcheck disable=SC2064  # 这里希望在展开时固定住路径
-trap "rm -f '$PARTIAL'" EXIT
+# 先写随机临时文件：中途失败不会覆盖已有产物，也不会留下半截 tar.gz；
+# cleanup 为固定函数，不把路径变量拼入 trap 字符串，避免引号逃逸执行命令。
+PARTIAL=""
+cleanup() {
+    local path="${PARTIAL:-}"
+    if [ -n "$path" ] && [ -f "$path" ] && [ ! -L "$path" ]; then
+        rm -f -- "$path"
+    fi
+}
+trap cleanup EXIT
 
 msg export_start "$IMAGE" "$OUTPUT"
-mkdir -p "$(dirname "$OUTPUT")"
-docker save "$IMAGE" | gzip -1 >"$PARTIAL"
-mv "$PARTIAL" "$OUTPUT"
+mkdir -p -- "$(dirname -- "$OUTPUT")"
+PARTIAL="$(mktemp -- "${OUTPUT}.part.XXXXXX")"
+docker save -- "$IMAGE" | gzip -1 >"$PARTIAL"
+mv -f -- "$PARTIAL" "$OUTPUT"
+PARTIAL=""
 trap - EXIT
 
-msg export_done "$OUTPUT" "$(du -h "$OUTPUT" | cut -f1)"
+msg export_done "$OUTPUT" "$(du -h -- "$OUTPUT" | /usr/bin/cut -f1)"
 msg export_next_scp "$OUTPUT"
-msg export_next_load "$(basename "$OUTPUT")"
+msg export_next_load "$(/usr/bin/basename -- "$OUTPUT")"
 msg export_next_tag "$IMAGE"

@@ -145,13 +145,35 @@ def test_human_output_not_safe_with_issues_and_warnings(capsys) -> None:
 
 
 def test_human_output_reports_unhashed_remote_content(capsys) -> None:
-    """在线结果提示未重新计算 NAS 端内容哈希与 NAS 被攻陷边界"""
+    """在线结果区分远端大小确认与内容哈希确认，并说明被攻陷 NAS 边界"""
     result = make_result(VerifyVerdict.SAFE, state=FileState.BACKED_UP)
     result.warnings = ("remote_content_not_hashed",)
     _print_human(result)
     output = capsys.readouterr().out
+    assert "远端大小确认" in output
     assert "未重新计算 NAS 端文件内容哈希" in output
+    assert "内容哈希确认" in output
     assert "被攻陷的 NAS" in output
+
+
+def test_human_output_reports_untrusted_manifest_permissions(capsys) -> None:
+    """清单权限异常降级时输出明确提示"""
+    result = make_result(VerifyVerdict.INCOMPLETE, state=FileState.UNVERIFIED)
+    result.warnings = ("manifest_permissions_untrusted",)
+    _print_human(result)
+    output = capsys.readouterr().out
+    assert "卡片清单" in output
+    assert "权限或属主不安全" in output
+
+
+def test_human_output_reports_untrusted_ledger_cache_permissions(capsys) -> None:
+    """本地账本缓存权限异常降级时输出明确提示"""
+    result = make_result(VerifyVerdict.INCOMPLETE, state=FileState.UNVERIFIED)
+    result.warnings = ("ledger_cache_permissions_untrusted",)
+    _print_human(result)
+    output = capsys.readouterr().out
+    assert "本地账本缓存" in output
+    assert "权限或属主不安全" in output
 
 
 def test_human_output_truncates_and_verbose(capsys) -> None:
