@@ -15,6 +15,10 @@
     所有测试数据都放在 -TestRoot 下，默认 D:\NAS PhotoSync\nas-photosync-win-test，
     不会写入生产配置、生产缓存或 NAS 生产照片目录。
 
+    参数校验：会写入配置或作为路径使用的参数若包含换行、控制字符会直接报错，
+    且不会创建任何测试目录；写入双引号 YAML 字符串前会转义反斜杠与双引号，
+    端口必须在 1-65535 之间。
+
 .PARAMETER TestRoot
     测试数据根目录。默认 D:\NAS PhotoSync\nas-photosync-win-test。
 
@@ -64,12 +68,47 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$RemoteRoot = $RemoteRoot.TrimEnd('/')
+
+function Assert-SafeParameterValue {
+    param(
+        [string]$Name,
+        [AllowNull()][string]$Value
+    )
+    if ($null -eq $Value) {
+        return
+    }
+    foreach ($Character in $Value.ToCharArray()) {
+        $CodePoint = [int][char]$Character
+        if (($CodePoint -lt 0x20) -or ($CodePoint -eq 0x7F)) {
+            $Hex = $CodePoint.ToString('X4')
+            throw "参数 $Name 不能包含换行或控制字符 (U+$Hex)。"
+        }
+    }
+}
+
+function Convert-ToYamlString {
+    param([string]$Value)
+    # 写入双引号 YAML 标量前转义反斜杠与双引号，避免参数改写配置结构
+    return $Value.Replace('\', '\\').Replace('"', '\"')
+}
 
 function Convert-ToYamlPath {
     param([string]$Path)
-    return $Path.Replace('\', '/')
+    $Normalized = $Path.Replace('\', '/')
+    return Convert-ToYamlString $Normalized
 }
+
+# 先校验所有会写入配置或路径的参数，失败时不创建任何目录或文件
+Assert-SafeParameterValue -Name 'TestRoot' -Value $TestRoot
+Assert-SafeParameterValue -Name 'NasHost' -Value $NasHost
+Assert-SafeParameterValue -Name 'NasUser' -Value $NasUser
+Assert-SafeParameterValue -Name 'KeyPath' -Value $KeyPath
+Assert-SafeParameterValue -Name 'KnownHosts' -Value $KnownHosts
+Assert-SafeParameterValue -Name 'RemoteRoot' -Value $RemoteRoot
+if (($NasPort -lt 1) -or ($NasPort -gt 65535)) {
+    throw "NAS 端口必须在 1-65535 之间: $NasPort"
+}
+$RemoteRoot = $RemoteRoot.TrimEnd('/')
 
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $TemplatePath = Join-Path $PSScriptRoot 'config.win-e2e.example.yaml'
@@ -81,6 +120,7 @@ if (-not (Test-Path -LiteralPath $TemplatePath)) {
 if ([string]::IsNullOrWhiteSpace($ConfigPath)) {
     $ConfigPath = Join-Path $TestRoot 'config.yaml'
 }
+Assert-SafeParameterValue -Name 'ConfigPath' -Value $ConfigPath
 
 if ((Test-Path -LiteralPath $ConfigPath) -and (-not $Force)) {
     throw "测试配置已存在: $ConfigPath。如需覆盖请加 -Force。"
@@ -125,15 +165,18 @@ $UsbReadme = Join-Path $TestRoot 'USB_DRIVE\Documents\readme.txt'
 $TestRootYaml = Convert-ToYamlPath (Resolve-Path -LiteralPath $TestRoot).Path
 $KeyPathYaml = Convert-ToYamlPath $KeyPath
 $KnownHostsYaml = Convert-ToYamlPath $KnownHosts
+$NasHostYaml = Convert-ToYamlString $NasHost
+$NasUserYaml = Convert-ToYamlString $NasUser
+$RemoteRootYaml = Convert-ToYamlString $RemoteRoot
 
 $Content = Get-Content -LiteralPath $TemplatePath -Raw -Encoding UTF8
-$Content = $Content.Replace('__NAS_HOST__', $NasHost)
+$Content = $Content.Replace('__NAS_HOST__', $NasHostYaml)
 $Content = $Content.Replace('__NAS_PORT__', [string]$NasPort)
-$Content = $Content.Replace('__NAS_USER__', $NasUser)
+$Content = $Content.Replace('__NAS_USER__', $NasUserYaml)
 $Content = $Content.Replace('__KEY_PATH__', $KeyPathYaml)
 $Content = $Content.Replace('__KNOWN_HOSTS__', $KnownHostsYaml)
 $Content = $Content.Replace('__TEST_ROOT__', $TestRootYaml)
-$Content = $Content.Replace('__REMOTE_ROOT__', $RemoteRoot)
+$Content = $Content.Replace('__REMOTE_ROOT__', $RemoteRootYaml)
 
 if ($Content -match '__[A-Z0-9_]+__') {
     throw '配置模板中仍有未替换的占位符，请检查脚本参数。'

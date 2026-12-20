@@ -61,7 +61,7 @@ nasphotosync [选项]              # 等价于 sync
 | `--mount-point PATH` | 显式指定挂载点，跳过卷枚举 |
 | `--full-hash` | 强制对所有照片计算完整 SHA-256 |
 | `--no-fast-path` | 等价于 `--full-hash` |
-| `--verify-sample N` | 本次滚动校验的 trusted 照片数量，0 表示关闭 |
+| `--verify-sample N` | 本次滚动校验的 trusted 照片数量，0 表示关闭；必须是非负整数，最大 `2147483647` |
 | `--dry-run` | 在线只读预演：读取 NAS 最新账本并检查目标可写性，预览 source → target；不哈希、不上传、不写清单，也不向 NAS 写入（不推送 outbox、不创建远端目录）。完全离线预览请用 `preview` |
 | `--json` | 在 stdout 输出机器可读 JSON；日志仍写 stderr 和日志文件 |
 
@@ -139,13 +139,13 @@ nasphotosync watch [选项]
 
 | 参数 | 说明 |
 |---|---|
-| `--timeout SEC` | 等待超时；0 表示无限；默认使用 `source.watch.timeout_sec` |
-| `--interval SEC` | 轮询间隔；默认使用 `source.watch.poll_interval_sec` |
+| `--timeout SEC` | 等待超时；0 表示无限；必须是有限非负数（最大 `315360000` 秒）；默认使用 `source.watch.timeout_sec` |
+| `--interval SEC` | 轮询间隔；必须是有限正数（最大 `315360000` 秒）；默认使用 `source.watch.poll_interval_sec` |
 | `--mount-point PATH` | 只检查指定挂载点，不做平台枚举 |
 | `--no-eject` | 本次运行不卸载 SD 卡 |
 | `--full-hash` | 强制完整 SHA-256 |
 | `--no-fast-path` | 等价于 `--full-hash` |
-| `--verify-sample N` | 本次滚动校验数量 |
+| `--verify-sample N` | 本次滚动校验数量；必须是非负整数，最大 `2147483647` |
 | `--dry-run` | 在线只读预演：读取 NAS 最新账本并检查目标可写性，预览 source → target；不哈希、不上传、不写清单，也不向 NAS 写入。完全离线预览请用 `preview` |
 | `--loop` | 常驻循环：同步后等待卡片移除，再等待下一张卡（容器/NAS 模式） |
 | `--config PATH` | 配置文件，可放在 `watch` 前或后 |
@@ -172,7 +172,11 @@ nasphotosync watch --loop --mount-point /cards
 - 真正同步时使用本地锁；单次模式锁被占用时退出码 1，
   `--loop` 会记录警告并等待下一轮；
 - 多张有效卡只处理路径排序第一张；
-- `--loop` 收到 `SIGTERM` 返回 0，`SIGINT` 返回 130。
+- `--loop` 收到 `SIGTERM` 返回 0，`SIGINT` 返回 130；信号处理器只设置停止标志，
+  等待阶段使用短分段休眠以尽快响应信号。
+
+`--timeout` / `--interval` / `--verify-sample` 的 `NaN`、`Infinity`、非法字符、
+负数、0 间隔或超大值会由参数解析直接报错（退出码 2）。
 
 ---
 

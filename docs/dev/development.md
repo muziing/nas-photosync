@@ -426,6 +426,11 @@ nasphotosync / python -m nas_photosync
 `--mount-point`、`--full-hash`/`--no-fast-path` 与 `--json`。`inspect`、`status`、
 `verify-card`、`preview`、`doctor` 支持 `--json`。
 
+`watch --timeout` / `--interval` 必须是有限数值（上限 10 年 / `315360000` 秒，
+`--interval` 与配置 `poll_interval_sec` 必须大于 0），`--verify-sample` 必须是
+非负 32 位整数；`NaN`、`Infinity`、非法字符串、负数或超大值由参数解析直接报错
+（退出码 2）。配置侧对应的解析规则见 `app/config_parsers.py`。
+
 `system` 命令只做系统集成：模板唯一来源位于包内
 `src/nas_photosync/systemd/` 与 `src/nas_photosync/udev/`（含 automount
 drop-in），`scripts/` 下的源码安装脚本直接读取同一份模板；Python 渲染与写文件

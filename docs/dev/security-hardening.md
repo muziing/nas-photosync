@@ -1,7 +1,7 @@
 # 安全加固待办事项
 
 > 文档类型：开发计划 / 安全加固待办
-> 状态：进行中（SEC-01～SEC-12 已完成，S0 与 S1 阶段完成；SEC-13/SEC-14 待开始；根据 2026-12-19 本地安全审计整理）
+> 状态：进行中（SEC-01～SEC-13 已完成，S0 与 S1 阶段完成；SEC-14 待开始；根据 2026-12-19 本地安全审计整理）
 > 最后更新：2026-12-20
 > 读者：维护者、贡献者、负责分批实施安全修复的开发者
 >
@@ -81,7 +81,7 @@
 | SEC-10 | S1 | 中 | 媒体/网络不可信输入资源上限 | `media/exif.py`、`media/heif.py`、`target/webdav.py`、`storage/journal.py` | 已完成 |
 | SEC-11 | S1 | 中 | 文件名跨平台清洗与终端/日志控制字符转义 | `media/renamer.py`、`media/scanner.py`、`cli/output.py`、`cli/commands/`、`app/logging.py` | 已完成 |
 | SEC-12 | S1 | 中 | 快速跳过与 `verify-card` 信任边界 | `sync/fastskip.py`、`sync/card_verify.py`、`storage/manifest.py`、`docs/user/` | 已完成 |
-| SEC-13 | S2 | 低/中 | 数值解析、watch 信号与 Windows 开发脚本健壮性 | `app/config_parsers.py`、`cli/parser.py`、`app/watch_loop.py`、`devtools/windows/` | 待开始 |
+| SEC-13 | S2 | 低/中 | 数值解析、watch 信号与 Windows 开发脚本健壮性 | `app/config_parsers.py`、`cli/parser.py`、`app/watch_loop.py`、`devtools/windows/` | 已完成 |
 | SEC-14 | S2 | 低 | Docker Compose、发布标签与文档/验收收尾 | `docker/compose.example.yaml`、`.github/workflows/`、`docs/` | 待开始 |
 
 ---
@@ -1374,18 +1374,46 @@ outbox 当前整段读入内存边界，其流式读取与行/段大小上限由
 写日志、长 sleep 不响应 SIGTERM；Windows setup 脚本直接向 YAML 替换参数。
 
 **修复提案**
-- [ ] `app/config_parsers.py`、`cli/parser.py`、`cli/commands/maintenance.py`（及
+- [x] `app/config_parsers.py`、`cli/parser.py`、`cli/commands/maintenance.py`（及
   `_parse_size` 等）统一使用 `math.isfinite` 与合理范围校验，捕获 `OverflowError`；
-- [ ] `app/watch_loop.py` 对 `loop_interval_sec`/`removed_settle_sec` 等做安全解析；
+- [x] `app/watch_loop.py` 对 `loop_interval_sec`/`removed_settle_sec` 等做安全解析；
   信号处理器只设置停止标志，不在信号处理器内记录日志；评估可中断等待/分段 sleep；
-- [ ] `devtools/windows/setup-win-e2e.ps1` 校验参数拒绝换行/控制字符，或改用安全
+- [x] `devtools/windows/setup-win-e2e.ps1` 校验参数拒绝换行/控制字符，或改用安全
   YAML 序列化方式生成测试配置；
-- [ ] 补充异常配置与信号处理回归测试。
+- [x] 补充异常配置与信号处理回归测试。
 
 **验收**
-- [ ] `nan`/`inf`/非法字符串/负数/超大值测试覆盖配置与 CLI 入口；
-- [ ] Windows 脚本参数含换行/引号时拒绝或安全转义；
-- [ ] 相关文档/开发脚本说明同步。
+- [x] `nan`/`inf`/非法字符串/负数/超大值测试覆盖配置与 CLI 入口；
+- [x] Windows 脚本参数含换行/引号时拒绝或安全转义；
+- [x] 相关文档/开发脚本说明同步。
+
+**实现记录（2026-12-20）**
+- 提交：`76dfeaa` `fix(security): 加固数值解析与 watch 信号及 Windows 脚本参数`
+- 实现：`config_parsers.py` 统一有限浮点转换（拒绝布尔值、`NaN`/`Infinity`、
+  `OverflowError`，秒数上限 10 年 / `315360000` 秒，整数上限 `2147483647`），
+  `watch_settings` 纳入 `loop_interval_sec`/`removed_settle_sec` 校验，其余浮点/
+  秒数/音量配置非法/超大回退默认并告警，`verified_ttl_days` 保留既有裁剪语义；
+  `cli/parser.py` 的 `--timeout`/`--interval`/`--verify-sample` 在参数解析阶段拒绝
+  非有限、负数、0 间隔、非法字符串与超大值；`maintenance.py` 的 `_parse_size`
+  拒绝溢出/超大值（上限 2^63-1 字节），`audit.nice`/`ionice_class` 严格整数范围
+  校验并告警忽略非法值；`watch.py`/`watch_loop.py` 增加最长 0.25 秒分段可中断
+  休眠，信号处理器只设置停止标志与退出码，信号日志移到处理器之外；Windows
+  `setup-win-e2e.ps1` 在创建任何目录前拒绝换行/控制字符并校验端口 1–65535，
+  写入双引号 YAML 前转义反斜杠与双引号。
+- 测试：新增配置/CLI `nan`/`inf`/非法字符串/负数/布尔/溢出/超大值与超限回归、
+  `_parse_size` 溢出边界、watch 可中断等待与信号处理器不写日志/分段响应、Windows
+  脚本静态断言与有 PowerShell 时的实际参数校验/引号转义测试。
+- 验证：`uv run pytest`（3136 passed, 6 skipped；行覆盖 99.71%、分支覆盖 99.30%，
+  修改模块 `config_parsers.py`/`config_models.py`/`cli/parser.py`/
+  `cli/commands/maintenance.py` 100%）、`uv run ruff check .`、
+  `uv run ruff format --check .`、`uv run mypy src`、
+  `uv run python devtools/check-docstrings.py`、
+  `uv run python devtools/check-windows-compat.py`、
+  `uv run pytest tests/test_docs_links.py -q --no-cov`、
+  `uv run mkdocs build --strict`、`pre-commit run`（含 pytest/coverage）全部通过。
+- 文档：同步 `docs/user/configuration.md` / `.en.md`、`docs/user/commands.md` /
+  `.en.md`、`docs/dev/design/watch-mode-design.md`、`docs/dev/development.md`、
+  `docs/dev/test-plans/windows-test-plan.md`、`devtools/README.md`。
 
 ---
 

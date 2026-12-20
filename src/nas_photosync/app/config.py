@@ -1030,10 +1030,24 @@ class Config:
             minimum=0.0,
             exclusive=False,
         )
+        loop_interval = _parse_watch_number(
+            watch.get("loop_interval_sec", 10.0),
+            "source.watch.loop_interval_sec",
+            minimum=0.0,
+            exclusive=False,
+        )
+        removed_settle = _parse_watch_number(
+            watch.get("removed_settle_sec", 5.0),
+            "source.watch.removed_settle_sec",
+            minimum=0.0,
+            exclusive=False,
+        )
         return WatchSettings(
             poll_interval_sec=poll_interval,
             settle_sec=settle,
             timeout_sec=timeout,
+            loop_interval_sec=loop_interval,
+            removed_settle_sec=removed_settle,
         )
 
     def sound_settings(self) -> SoundSettings:
@@ -1331,6 +1345,7 @@ class Config:
             self.fast_skip.get("verified_ttl_days", 0),
             "fast_skip.verified_ttl_days",
             default=0,
+            maximum=None,
         )
         if value > MAX_VERIFIED_TTL_DAYS:
             logger.warning(

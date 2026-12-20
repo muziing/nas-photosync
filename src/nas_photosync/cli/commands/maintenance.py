@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import logging
+import math
 import posixpath
 import re
 from datetime import UTC, datetime
@@ -49,6 +50,9 @@ _SIZE_UNITS = {
     "t": 1024**4,
 }
 
+# 文件大小参数上限（字节），避免浮点溢出或超出文件系统可表示范围
+_MAX_SIZE_BYTES = 2**63 - 1
+
 
 def _parse_size(text: str) -> int:
     """
@@ -61,16 +65,63 @@ def _parse_size(text: str) -> int:
         字节数
 
     Raises:
-        ValueError: 格式不支持或结果不是正数
+        ValueError: 格式不支持、结果不是正数或超出合理范围
     """
     match = _SIZE_RE.match(text)
     if match is None:
         raise ValueError(f"invalid size: {text!r}")
     number = float(match.group(1))
     multiplier = _SIZE_UNITS[match.group(2).lower()]
-    value = int(number * multiplier)
+    if not math.isfinite(number):
+        raise ValueError(f"size is too large: {text!r}")
+    scaled = number * multiplier
+    if not math.isfinite(scaled) or scaled > _MAX_SIZE_BYTES:
+        raise ValueError(f"size is too large: {text!r}")
+    value = int(scaled)
     if value <= 0:
         raise ValueError(f"size must be positive: {text!r}")
+    return value
+
+
+def _parse_optional_int(
+    value: object,
+    *,
+    name: str,
+    minimum: int,
+    maximum: int,
+) -> int | None:
+    """
+    解析可选整数配置
+
+    Args:
+        value: 原始配置值
+        name: 配置项名称，用于日志
+        minimum: 允许的最小值
+        maximum: 允许的最大值
+
+    Returns:
+        合法整数；未配置返回 ``None``，非法类型或越界时告警并返回 ``None``
+    """
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int):
+        logger.warning(
+            "%s must be an integer between %s and %s: %r; ignoring",
+            name,
+            minimum,
+            maximum,
+            value,
+        )
+        return None
+    if not minimum <= value <= maximum:
+        logger.warning(
+            "%s must be between %s and %s: %s; ignoring",
+            name,
+            minimum,
+            maximum,
+            value,
+        )
+        return None
     return value
 
 
@@ -260,10 +311,18 @@ def cmd_audit(args: argparse.Namespace) -> int:
                 path=escape_control_characters(photo_root),
             )
         )
-        nice_value = config.audit.get("nice")
-        ionice_value = config.audit.get("ionice_class")
-        nice_arg = int(nice_value) if nice_value is not None else None
-        ionice_arg = int(ionice_value) if ionice_value is not None else None
+        nice_arg = _parse_optional_int(
+            config.audit.get("nice"),
+            name="audit.nice",
+            minimum=-20,
+            maximum=19,
+        )
+        ionice_arg = _parse_optional_int(
+            config.audit.get("ionice_class"),
+            name="audit.ionice_class",
+            minimum=0,
+            maximum=3,
+        )
 
         locations = runtime.store.audit_locations()
         if not isinstance(locations, list):
