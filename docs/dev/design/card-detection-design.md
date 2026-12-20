@@ -319,6 +319,8 @@ Windows 只保留 `watch`，不设计服务或自动触发。候选盘符通过 
 
 卷枚举是识别的候选集来源，权威实现位于 `source/mounts.py`。`watch` 与 `sync` 共用同一套枚举规则；`watch-mode-design.md` 不再重复本节。
 
+`source/mounts.py` 以冻结 dataclass `VolumeInfo` 表示只读卷与设备信息，字段包括 `mount_point`、`discovery`（`lsblk` / `fs` / `windows` / `manual`）、`device`、`transport`、`filesystem`、`label`、`volume_id`、`volume_id_kind`（`uuid` / `serial` / `None`）、`read_only` 与 `system_disk`。`list_candidate_volumes()` 返回完整候选卷信息，`list_candidate_mounts()` 保持原签名并从同一结果提取 `mount_point`，避免两套枚举实现漂移；`describe_volume()` 对显式路径做 best-effort 只读查询。所有元数据查询失败只记录 debug 日志并返回 `None` 字段，不执行挂载、卸载、写入命令或访问 NAS，也不会让调用方失败。
+
 ### 8.1 Linux
 
 按 `source.discovery` 工作：
@@ -327,13 +329,13 @@ Windows 只保留 `watch`，不设计服务或自动触发。候选盘符通过 
 - `lsblk`：只使用块设备枚举。
 - `fs`：只扫描 `source.scan_roots` 或默认根目录的直接子目录。
 
-`lsblk` 读取 `NAME`、`PATH`、`FSTYPE`、`MOUNTPOINT`、`TRAN`、`HOTPLUG`、`RM`、`TYPE`、`LABEL`、`UUID`；只保留已挂载、文件系统为 exFAT/vfat/fat/NTFS/ntfs3 的卷；接受 `TRAN=mmc`、`TRAN=usb`、`RM=1`、`HOTPLUG=1`。默认目录扫描根为 `/media/<user>`、`/run/media/<user>`、`/mnt`；显式 `source.scan_roots` 存在时也会扫描其直接子目录和根目录本身。目录扫描只扫描直接子目录，不递归；根目录不存在、不是目录或权限不足时跳过；单个目录项读取失败不影响其他候选；结果去重并按字符串排序；不执行 `mount`、`sudo` 或 `findmnt`。
+`lsblk` 读取 `NAME`、`PATH`、`FSTYPE`、`MOUNTPOINT`、`TRAN`、`HOTPLUG`、`RM`、`TYPE`、`LABEL`、`UUID`、`RO`；只保留已挂载、文件系统为 exFAT/vfat/fat/NTFS/ntfs3 的卷；接受 `TRAN=mmc`、`TRAN=usb`、`RM=1`、`HOTPLUG=1`。`VolumeInfo` 将 `PATH`（缺失时回退 `NAME`）作为设备标识、`TRAN` 与 `FSTYPE` 规范化为小写、`UUID` 作为卷标识并标记 `volume_id_kind=uuid`、`RO` 作为只读状态、挂载点命中系统挂载排除集合时标记 `system_disk`；`fs` 目录扫描回退无法获得元数据，字段为 `None` 且 `discovery=fs`。默认目录扫描根为 `/media/<user>`、`/run/media/<user>`、`/mnt`；显式 `source.scan_roots` 存在时也会扫描其直接子目录和根目录本身。目录扫描只扫描直接子目录，不递归；根目录不存在、不是目录或权限不足时跳过；单个目录项读取失败不影响其他候选；结果按挂载点去重（优先保留先出现的块设备元数据）并按字符串排序；不执行 `mount`、`sudo` 或 `findmnt`。`describe_volume()` 复用同一次 `lsblk --json` 节点结构，按挂载点匹配显式路径并保留调用方指定的 `discovery=manual`；匹配不到或查询失败时仅返回挂载点与发现来源。
 
 排除根文件系统、`/boot`、`/home` 等系统挂载，`nfs`/`cifs`/`sshfs` 等网络文件系统，`loop`/`squashfs`/`tmpfs`/`overlay`，以及非可移动的 SATA/NVMe 数据盘（除非用户显式 `--mount-point`）。内置 SD 卡槽的 mmc 设备 `removable` 可能为 0，不能用 `removable` 单独过滤，必须接受 `TRAN=mmc` 或 udev 的 SD 标记。`ID_DRIVE_FLASH_SD` 由 udev 规则使用，不参与 `lsblk` 卷枚举。
 
 ### 8.2 Windows
 
-通过 `ctypes` 调用 `GetLogicalDrives()` 获取盘符位掩码，`GetDriveTypeW()` 获取盘符类型：`DRIVE_REMOVABLE` 接受；`DRIVE_FIXED` 继续看 BusType；`DRIVE_REMOTE`/`DRIVE_CDROM`/`DRIVE_RAMDISK`/无效盘拒绝。BusType 通过 `IOCTL_STORAGE_QUERY_PROPERTY` 读取：SD/MMC 接受，USB 接受并由内容层过滤，SATA/NVMe 默认拒绝。永远排除系统盘；无媒体、无文件系统、无法读取卷信息的盘符跳过。候选卷只负责盘符；卡片稳定标识另由 `source/cardid.py` 读取卷序列号、卷标与容量。
+通过 `ctypes` 调用 `GetLogicalDrives()` 获取盘符位掩码，`GetDriveTypeW()` 获取盘符类型：`DRIVE_REMOVABLE` 接受；`DRIVE_FIXED` 继续看 BusType；`DRIVE_REMOTE`/`DRIVE_CDROM`/`DRIVE_RAMDISK`/无效盘拒绝。BusType 通过 `IOCTL_STORAGE_QUERY_PROPERTY` 读取：SD/MMC 接受，USB 接受并由内容层过滤，SATA/NVMe 默认拒绝。永远排除系统盘；无媒体、无文件系统、无法读取卷信息的盘符跳过。候选卷只负责盘符；卡片稳定标识另由 `source/cardid.py` 读取卷序列号、卷标与容量。`VolumeInfo` 在枚举候选时复用 `GetDriveTypeW()`、BusType 与 `GetVolumeInformationW()`：设备标识为盘符（如 `E:`），传输类型由 BusType 映射为小写名称（如 `usb` / `mmc` / `sd` / `sata` / `nvme`），文件系统与卷标来自卷信息并规范化为小写文件系统，卷序列号格式化为 8 位大写十六进制并标记 `volume_id_kind=serial`，`read_only` 取 `FILE_READ_ONLY_VOLUME` 标志，系统盘通过 `SystemDrive` 判断。卷信息 API 不可用或失败时相关字段为 `None`，不影响盘符枚举；`describe_volume()` 对显式盘符执行同样的 best-effort 查询，非盘符路径或 API 失败时字段为 `None`。
 
 ### 8.3 回退策略
 
@@ -387,9 +389,11 @@ Windows 只保留 `watch`，不设计服务或自动触发。候选盘符通过 
 
 ## 11. `inspect` 与日志
 
-`inspect` 是只读诊断命令，复用生产识别逻辑，但不扫描全部照片、不计算哈希、不访问 NAS、不写账本、不修改卡内容。它输出结构与媒体统计、EXIF 摘要、三种策略的接受/拒绝及原因、卡片标识与容量；命令形式、参数、退出码和 JSON 字段以 [`../../user/commands.md`](../../user/commands.md) 为准。
+`inspect` 是只读诊断命令，复用生产识别逻辑，但不扫描全部照片、不计算哈希、不访问 NAS、不写账本、不修改卡内容。它输出卷与设备元数据、结构与媒体统计、EXIF 摘要、三种策略的接受/拒绝及原因、卡片标识与容量；命令形式、参数、退出码和 JSON 字段以 [`../../user/commands.md`](../../user/commands.md) 为准。
 
-`inspect` 的非目标：不扫描全部照片；不计算 SHA-256；不读取账本；不上传；不修改卡、清单或数据库；不显示 GPS；不替代 `status` / `audit`。当前不输出设备路径、传输类型、文件系统、UUID/卷标、只读状态或系统盘判断；这些属于后续增强，不应作为现有行为依赖。
+卷与设备元数据通过 `app/services.py` 门面调用 `source/mounts.py` 的 `describe_volume()`（显式路径）或 `list_candidate_volumes()`（自动枚举）。JSON 在保留 `mount_point` 与 `strict` / `balanced` / `manual` 原有结构的前提下，在每个卷对象顶层追加 `volume` 对象，包含 `discovery`、`device`、`transport`、`filesystem`、`label`、`volume_id`、`volume_id_kind`、`read_only`、`system_disk`；字段缺失统一为 `null` 且不省略 key，字段名与取值不翻译，只追加不改变既有字段语义。人类可读输出在 `Volume:` 后增加简要元数据行（设备、传输、文件系统），`--verbose` 额外显示卷标、卷标识、只读状态、系统盘判断与发现来源；缺失值显示 `-`，所有路径、卷标和元数据字符串都经 `escape_control_characters()` 转义。每个卷只计算一次卡片标识与容量，再复用于三种策略判定，减少重复外部命令；查询失败只记 debug 日志，不改变退出码或识别结果。
+
+`inspect` 的非目标：不扫描全部照片；不计算 SHA-256；不读取账本；不上传；不修改卡、清单或数据库；不显示 GPS；不替代 `status` / `audit`。设备路径、传输类型、文件系统、UUID/卷标、只读状态与系统盘判断作为只读诊断信息提供，但不改变卷枚举或识别策略。
 
 日志约定：识别成功记录 INFO（挂载点、策略、原因、媒体数量）；非相机卡记录 DEBUG 原因，`watch` 轮询命中时只记一次，避免每秒刷屏；不记录 GPS 坐标、照片内容或完整 EXIF 字典。详细 DCF/EXIF 由 `inspect` 输出。
 

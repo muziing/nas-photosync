@@ -179,7 +179,7 @@ nasphotosync inspect [PATH] [--json] [--verbose]
 |---|---|
 | `PATH` | 挂载点或盘符；不指定则枚举候选卷 |
 | `--json` | 输出机器可读 JSON |
-| `--verbose` | 输出更多诊断信息，如卡片标识 |
+| `--verbose` | 输出更多诊断信息，如卡片标识、卷标、卷标识、只读状态、系统盘判断与发现来源 |
 
 示例：
 
@@ -191,9 +191,31 @@ nasphotosync inspect --json
 nasphotosync inspect /media/user/SD_CARD --json --verbose
 ```
 
-输出会给出 strict / balanced / manual 三种识别结果和拒绝原因，并统计jpg / raw / heif / video / 侧车文件数量；`media.include_videos: false` 时会显示视频已被配置关闭。识别规则与设备范围见 [`supported-cards.md`](supported-cards.md)。
+输出会给出 strict / balanced / manual 三种识别结果和拒绝原因，并统计jpg / raw / heif / video / 侧车文件数量；`media.include_videos: false` 时会显示视频已被配置关闭。`Volume:` 后默认显示设备、传输类型与文件系统等简要卷信息，`--verbose` 额外显示卷标、卷标识、只读状态、系统盘判断与发现来源；这些元数据以只读、best-effort 方式读取（Linux 使用 `lsblk`，Windows 使用系统只读 API），无法获取的字段显示 `-`，查询失败不会让命令失败，也不会访问 NAS。识别规则与设备范围见 [`supported-cards.md`](supported-cards.md)。
 
-`--json` 在 stdout 输出单个对象 `{"volumes": [...]}`；每个卷包含`mount_point` 与 `strict` / `balanced` / `manual` 三个判定对象。判定对象包含`policy`、`is_camera`、`reason`、`has_dcim`、`dcf_dirs`、`media_total`、`jpg_count`、`raw_count`、`heif_count`、`video_count`、`sidecar_count`、`videos_enabled`、`raw_fallback`、`exif`（`make` / `model` / `datetime_original` 或 `null`）、`card_id`、`card_id_source`、`card_id_reliable`、`total_bytes` 和 `free_bytes`；JSON 字段名与状态值永不翻译。
+`--json` 在 stdout 输出单个对象 `{"volumes": [...]}`；每个卷包含`mount_point`、顶层 `volume` 对象与 `strict` / `balanced` / `manual` 三个判定对象。`volume` 对象固定包含 `discovery`（`lsblk` / `fs` / `windows` / `manual`）、`device`、`transport`、`filesystem`、`label`、`volume_id`、`volume_id_kind`（`uuid` / `serial` / `null`）、`read_only` 与 `system_disk`，字段缺失统一输出 `null` 且不省略 key。判定对象包含`policy`、`is_camera`、`reason`、`has_dcim`、`dcf_dirs`、`media_total`、`jpg_count`、`raw_count`、`heif_count`、`video_count`、`sidecar_count`、`videos_enabled`、`raw_fallback`、`exif`（`make` / `model` / `datetime_original` 或 `null`）、`card_id`、`card_id_source`、`card_id_reliable`、`total_bytes` 和 `free_bytes`；JSON 字段名与状态值永不翻译。
+
+`volume` 对象示例：
+
+```json
+{
+  "mount_point": "/media/user/SD_CARD",
+  "volume": {
+    "discovery": "lsblk",
+    "device": "/dev/sda1",
+    "transport": "usb",
+    "filesystem": "exfat",
+    "label": "EOS_DIGITAL",
+    "volume_id": "ABCD-1234",
+    "volume_id_kind": "uuid",
+    "read_only": false,
+    "system_disk": false
+  },
+  "strict": { "...": "..." },
+  "balanced": { "...": "..." },
+  "manual": { "...": "..." }
+}
+```
 
 ---
 

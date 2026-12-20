@@ -15,7 +15,7 @@ import pytest
 
 import nas_photosync.source.mounts as mounts
 from nas_photosync.app.config import Config
-from nas_photosync.source.mounts import list_candidate_mounts
+from nas_photosync.source.mounts import VolumeInfo, list_candidate_mounts
 
 
 @pytest.fixture
@@ -37,7 +37,7 @@ class TestLinuxMounts:
     def posix_platform(self, monkeypatch):
         """在任意平台上显式测试 Linux 候选卷扫描分支"""
         monkeypatch.setattr(mounts, "IS_WINDOWS", False)
-        monkeypatch.setattr(mounts, "_list_linux_volumes", lambda: [])
+        monkeypatch.setattr(mounts, "_linux_volume_infos", lambda: [])
 
     def test_discovers_direct_subdirectories(self, config, tmp_path, monkeypatch):
         """只扫描根目录的直接子目录，忽略普通文件"""
@@ -368,7 +368,11 @@ class TestDiscoveryModes:
         """lsblk 模式只返回块设备枚举结果"""
         volume = tmp_path / "volume"
         monkeypatch.setattr(mounts, "IS_WINDOWS", False)
-        monkeypatch.setattr(mounts, "_list_linux_volumes", lambda: [volume])
+        monkeypatch.setattr(
+            mounts,
+            "_linux_volume_infos",
+            lambda: [VolumeInfo(volume, discovery="lsblk")],
+        )
 
         assert list_candidate_mounts(discovery="lsblk") == [volume]
 
@@ -379,7 +383,11 @@ class TestDiscoveryModes:
         child = root / "card1"
         child.mkdir(parents=True)
         monkeypatch.setattr(mounts, "IS_WINDOWS", False)
-        monkeypatch.setattr(mounts, "_list_linux_volumes", lambda: [volume])
+        monkeypatch.setattr(
+            mounts,
+            "_linux_volume_infos",
+            lambda: [VolumeInfo(volume, discovery="lsblk")],
+        )
 
         result = list_candidate_mounts([root], discovery="auto")
 

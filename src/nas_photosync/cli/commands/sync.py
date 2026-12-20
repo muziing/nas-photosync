@@ -15,17 +15,20 @@ from nas_photosync.app.runner import run
 from nas_photosync.app.services import (
     LockBusyError,
     LockPathError,
-    list_candidate_mounts,
+    VolumeInfo,
+    describe_volume,
+    list_candidate_volumes,
     operation_lock,
 )
 from nas_photosync.app.watch import watch_once
 from nas_photosync.app.watch_loop import watch_loop
 from nas_photosync.cli.context import get_config
 from nas_photosync.cli.output import (
+    _inspect_verdicts,
     _lock_busy_payload,
     _print_json,
     _sync_payload,
-    _verdict_payload,
+    _volume_payload,
 )
 from nas_photosync.core.filenames import escape_control_characters
 from nas_photosync.core.i18n import tr
@@ -45,6 +48,53 @@ def _verdict_label(is_camera: bool) -> str:
         已本地化的“接受/拒绝”文案
     """
     return tr("accepted") if is_camera else tr("rejected")
+
+
+def _metadata_text(value: str | None) -> str:
+    """
+    格式化可能缺失的卷元数据字段
+
+    Args:
+        value: 原始字段值
+
+    Returns:
+        控制字符已转义的值；缺失时返回 ``-``
+    """
+    if not value:
+        return "-"
+    return escape_control_characters(value)
+
+
+def _tri_state_text(value: bool | None) -> str:
+    """
+    格式化三态布尔字段
+
+    Args:
+        value: ``True`` / ``False`` / ``None``
+
+    Returns:
+        已本地化的“是/否”或缺失占位符 ``-``
+    """
+    if value is None:
+        return "-"
+    return tr("yes") if value else tr("no")
+
+
+def _volume_id_text(info: VolumeInfo) -> str:
+    """
+    格式化卷标识与类型
+
+    Args:
+        info: 卷与设备元数据
+
+    Returns:
+        控制字符已转义的标识文本；缺失时返回 ``-``
+    """
+    if not info.volume_id:
+        return "-"
+    if info.volume_id_kind:
+        return escape_control_characters(f"{info.volume_id} ({info.volume_id_kind})")
+    return escape_control_characters(info.volume_id)
 
 
 def cmd_sync(args: argparse.Namespace) -> int:
@@ -211,34 +261,25 @@ def cmd_inspect(args: argparse.Namespace) -> int:
                 )
             )
             return 2
-        paths = [path]
+        volumes = [describe_volume(path)]
     else:
-        paths = list_candidate_mounts()
-        if not paths:
+        volumes = list_candidate_volumes()
+        if not volumes:
             print(tr("No candidate volumes found"))
             return 1
 
     payloads: list[dict[str, Any]] = []
     any_camera = False
-    for path in paths:
-        strict = _verdict_payload(
-            path,
-            "strict",
-            include_videos=include_videos,
-        )
-        balanced = _verdict_payload(
-            path,
-            "balanced",
-            include_videos=include_videos,
-        )
-        manual = _verdict_payload(
-            path,
-            "manual",
-            include_videos=include_videos,
-        )
+    for info in volumes:
+        path = info.mount_point
+        verdicts = _inspect_verdicts(path, include_videos=include_videos)
+        strict = verdicts["strict"]
+        balanced = verdicts["balanced"]
+        manual = verdicts["manual"]
         any_camera = any_camera or bool(balanced["is_camera"])
         item = {
             "mount_point": str(path),
+            "volume": _volume_payload(info),
             "strict": strict,
             "balanced": balanced,
             "manual": manual,
@@ -253,6 +294,32 @@ def cmd_inspect(args: argparse.Namespace) -> int:
                     path=escape_control_characters(str(path)),
                 )
             )
+            print(
+                tr(
+                    "  Device: %(device)s  Transport: %(transport)s  "
+                    "Filesystem: %(filesystem)s",
+                    device=_metadata_text(info.device),
+                    transport=_metadata_text(info.transport),
+                    filesystem=_metadata_text(info.filesystem),
+                )
+            )
+            if args.verbose:
+                print(
+                    tr(
+                        "  Label: %(label)s  Volume ID: %(volume_id)s",
+                        label=_metadata_text(info.label),
+                        volume_id=_volume_id_text(info),
+                    )
+                )
+                print(
+                    tr(
+                        "  Read-only: %(read_only)s  System disk: %(system_disk)s  "
+                        "Discovery: %(discovery)s",
+                        read_only=_tri_state_text(info.read_only),
+                        system_disk=_tri_state_text(info.system_disk),
+                        discovery=_metadata_text(info.discovery),
+                    )
+                )
             has_dcim = tr("yes") if balanced["has_dcim"] else tr("no")
             print(tr("  DCIM: %(value)s", value=has_dcim))
             dcf_dirs = ", ".join(

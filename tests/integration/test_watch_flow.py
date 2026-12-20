@@ -175,7 +175,7 @@ def integration_env(tmp_path, monkeypatch):
     # Windows 实机上如果插着真实 SD 卡，盘符枚举会混入 E:\ 等真实卷；
     # 集成测试必须只扫描临时 mount_root，避免访问真实卡。
     monkeypatch.setattr(mounts, "IS_WINDOWS", False)
-    monkeypatch.setattr(mounts, "_list_linux_volumes", lambda: [])
+    monkeypatch.setattr(mounts, "_linux_volume_infos", lambda: [])
     monkeypatch.setattr(mounts, "_default_linux_roots", lambda: [mount_root.parent])
 
     # 账本走本地后端，避免真实 SSH
