@@ -193,7 +193,7 @@ docs/
 | [`dev/design/backend-architecture.md`](dev/design/backend-architecture.md) | 当前（local / SFTP / WebDAV） | 目标后端契约与扩展方式 |
 | [`dev/design/webdav-backend-design.md`](dev/design/webdav-backend-design.md) | 已实现并完成 fnOS 实机验收；客户端导入/采纳 2026-12-18 补齐，2026-12-19 实机复测通过 | 原生 WebDAV 后端设计与验证记录 |
 | [`dev/design/docker-deployment-design.md`](dev/design/docker-deployment-design.md) | 当前（2026-12-14 实机验收；2026-12-19 开发机 Docker WebDAV 部分验证与 SEC-09 加固；2026-12-20 SEC-14 加固） | 镜像结构、挂载与权限、分发、标签与 attestation、升级回滚 |
-| [`dev/design/pypi-distribution-design.md`](dev/design/pypi-distribution-design.md) | 已发布（0.7.0，2026-12-18） | PyPI 发布前置工作、产物、发布通道与系统集成 |
+| [`dev/design/pypi-distribution-design.md`](dev/design/pypi-distribution-design.md) | 已发布（0.8.0，2026-12-20） | PyPI 发布前置工作、产物、发布通道与系统集成 |
 | [`dev/release.md`](dev/release.md) | 当前 | 发布检查清单与操作步骤 |
 | [`dev/design/multi-card-queue-design.md`](dev/design/multi-card-queue-design.md) | 草案 | 多卡队列未来设计 |
 | [`dev/test-plans/windows-test-plan.md`](dev/test-plans/windows-test-plan.md) | 已执行（2026-12-11 全量回归；2026-12-15 补充 3.12/3.13/3.14） | 第 0 节清单、第 8 节结果（8.1 历史模板、8.2 当前结果）与验收步骤 |

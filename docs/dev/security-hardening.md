@@ -110,8 +110,9 @@ SFTP/WebDAV 服务端响应均视为不可信输入；被攻陷的 NAS 不等于
 - 运行时依赖补齐兼容上界并同步 `uv.lock`；release 工作流限制发布事件、tag
   祖先与版本一致性，SHA256SUMS 独立产物并在上传前复核。
 - environment 审批、分支/tag 保护与签名属于仓库外部设置，操作要求固化在
-  [`release.md`](release.md)；SEC-04 加固 workflow 后尚未再触发线上发布/TestPyPI
-  演练（0.7.0 的 TestPyPI 演练在 SEC-04 加固前完成）。
+  [`release.md`](release.md)；SEC-04 加固后的发布 workflow 已于 2026-12-20
+  随 0.8.0 的 TestPyPI 演练、正式 PyPI 发布、SSH 签名 tag `v0.8.0`（GitHub
+  验证为 verified）与 GHCR 镜像发布完成线上验证。
 
 ### SEC-05 账本完整性、事件 schema 与 outbox 原子性
 
@@ -243,4 +244,4 @@ SFTP/WebDAV 服务端响应均视为不可信输入；被攻陷的 NAS 不等于
   [`design/card-detection-design.md`](design/card-detection-design.md) 第 18.9 节。
 - 维护要求：修改安全边界、用户可见拒绝/权限行为或发布流程时，同步更新对应
   `design/*-design.md`、`docs/user/` 中英镜像与 [`release.md`](release.md)；
-  Windows 实机 PowerShell 脚本或线上 Actions 发布演练的边界保持透明记录。
+  Windows 实机 PowerShell 脚本等未覆盖边界保持透明记录。

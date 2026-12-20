@@ -19,7 +19,7 @@
 
 ## 1. 当前状态
 
-当前版本为 **0.7.0**，已于 2026-12-18 发布到 PyPI；`uv tool install
+当前版本为 **0.8.0**，已于 2026-12-20 发布到 PyPI；`uv tool install
 nas-photosync` 与 `pipx install nas-photosync` 是推荐安装方式，源码安装和
 Docker 镜像继续保留。
 
@@ -75,6 +75,12 @@ Docker 镜像继续保留。
   流式导入/采纳、`transfer.rename.*` 改名安全重试与 `WITH_WEBDAV` 构建参数，
   完成 TestPyPI 演练、正式发布、GitHub Release 与 GHCR 镜像发布，并验证
   `uv tool` / `pipx` 安装与版本可用；
+- PyPI 0.8.0 发布（2026-12-20）：包含 SEC-01～SEC-14 安全加固、Windows 与
+  错误处理修复、容器与发布供应链加固，完成 SEC-03/SEC-08 加固后 root 自动
+  挂载实机复验（见 [`design/card-detection-design.md`](design/card-detection-design.md)
+  第 18.9 节）、TestPyPI 演练、正式发布、SSH 签名 tag `v0.8.0`、GitHub
+  Release 与 GHCR 镜像发布，并验证 `uv tool` / `pipx` 从正式 PyPI 安装与
+  版本可用；
 - NAS Docker 部署（fnOS，D-01–D-21，2026-12-14）；
 - 原生 WebDAV 后端（fnOS，2026-12-16；2026-12-19 补做客户端导入/采纳 F4/F5 及
   补充覆盖；少量条件性未覆盖项与部署注意事项见
@@ -123,7 +129,7 @@ Docker 镜像继续保留。
 | 媒体格式与时间来源 | [`design/media-support.md`](design/media-support.md) | 混合卡 HEIF/视频已验收 |
 | `verify-card` 只读核验 | [`design/verify-card-design.md`](design/verify-card-design.md) | 已实现并实机验收 |
 | Docker 部署与热插拔 | [`design/docker-deployment-design.md`](design/docker-deployment-design.md) | fnOS 已实机验收 |
-| PyPI 分发与 `system` 安装命令 | [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md) | 0.7.0 已发布到 PyPI（2026-12-18）；发布后验收已完成 |
+| PyPI 分发与 `system` 安装命令 | [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md) | 0.8.0 已发布到 PyPI（2026-12-20）；发布后验收已完成 |
 | 相册集成策略（external library/index + hook） | [`design/library-integration.md`](design/library-integration.md) | 决策已确认，不内置上传适配 |
 | `preview` 本地只读预览与在线 dry-run 收紧 | [`design/preview-design.md`](design/preview-design.md) | 已实现（2026-12-18）：完全离线、只读本地缓存/清单、不触发反馈/钩子；在线 dry-run 不再向 NAS 写入 |
 
@@ -173,7 +179,8 @@ S2（纵深防御与收尾：SEC-13、SEC-14）。最终实现摘要、验证结
 维护在 [`security-hardening.md`](security-hardening.md)；其中 SEC-03/SEC-08
 加固后的 root 自动挂载已于 2026-12-20 在无头 Ubuntu 26.04 实机复验通过，
 详见 [`design/card-detection-design.md`](design/card-detection-design.md) 第
-18.9 节。审计原始报告与逐轮评审过程记录仅保存在本地
+18.9 节；SEC-04 加固后的发布 workflow 也已随 0.8.0 的 TestPyPI 演练与正式
+PyPI/GHCR 发布完成线上验证。审计原始报告与逐轮评审过程记录仅保存在本地
 `docs/dev/archive/`，不纳入版本控制。
 
 发布前仍遵循 [`release.md`](release.md) 的安全门禁：确认适用安全项已完成，

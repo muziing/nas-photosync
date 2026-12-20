@@ -15,12 +15,13 @@
 
 本文只描述发布操作。包名、Python 下限、产物内容和 trusted publishing 的
 设计理由见 [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md)。
-示例命令中的 `0.7.0` 是当前版本示例，实际执行时替换为本次发布版本。
+示例命令中的 `0.8.0` 是当前版本示例，实际执行时替换为本次发布版本。
 
 > 当前状态：0.5.1 已于 2026-12-15、0.5.2 已于 2026-12-16、0.6.0 与 0.7.0 已于
-> 2026-12-18 发布到 PyPI（0.7.0 已完成 TestPyPI 演练、GitHub Release 与 GHCR
-> 镜像发布）。下面的首次发布配置步骤保留给后续维护者或重建发布环境时参考；
-> 后续实机验收缺口见 [`roadmap.md`](roadmap.md) 第 4 节。
+> 2026-12-18、0.8.0 已于 2026-12-20 发布到 PyPI（0.8.0 已完成 TestPyPI 演练、
+> SSH 签名 tag `v0.8.0`、GitHub Release 与 GHCR 镜像发布）。下面的首次发布
+> 配置步骤保留给后续维护者或重建发布环境时参考；后续实机验收缺口见
+> [`roadmap.md`](roadmap.md) 第 4 节。
 
 ---
 
@@ -148,7 +149,7 @@ gh --version                  # 可选，用于查看 workflow 运行
 3. 更新版本号：
 
    ```bash
-   uv version --bump minor     # 例如 0.7.0 -> 0.8.0；按实际变更选择，自动更新 pyproject.toml 与 uv.lock
+   uv version --bump minor     # 例如 0.8.0 -> 0.9.0；按实际变更选择，自动更新 pyproject.toml 与 uv.lock
    $EDITOR src/nas_photosync/core/version.py   # 同步 __version__
    ```
 
@@ -294,13 +295,13 @@ nasphotosync watch --timeout 1
    ```bash
    uv tool install --default-index https://test.pypi.org/simple/ \
      --index https://pypi.org/simple/ --index-strategy unsafe-best-match \
-     --force nas-photosync==0.7.0
+     --force nas-photosync==0.8.0
    nasphotosync --version
    nasphotosync --help
    ```
 
 4. 检查 TestPyPI 页面：README 链接、许可证、Python 版本、分类、文件列表；
-5. 发现元数据问题先修代码，重新 bump 一个预发布版本（如 `0.7.0rc2`），
+5. 发现元数据问题先修代码，重新 bump 一个预发布版本（如 `0.8.0rc2`），
    不要覆盖已上传文件。
 
 ---
@@ -311,9 +312,9 @@ nasphotosync watch --timeout 1
 2. 打 tag 并推送（需要当次明确授权）：
 
    ```bash
-   git tag -s v0.7.0 -m "NAS PhotoSync 0.7.0"
-   git tag -v v0.7.0   # 验证签名
-   git push origin v0.7.0
+   git tag -s v0.8.0 -m "NAS PhotoSync 0.8.0"
+   git tag -v v0.8.0   # 验证签名
+   git push origin v0.8.0
    ```
 
    如本机未配置签名密钥，可临时使用 `git tag -a`，但应尽快补齐签名策略并在
@@ -335,8 +336,8 @@ nasphotosync watch --timeout 1
 5. 发布后验证：
 
    ```bash
-   uv tool install --force nas-photosync==0.7.0
-   pipx install --force nas-photosync==0.7.0
+   uv tool install --force nas-photosync==0.8.0
+   pipx install --force nas-photosync==0.8.0
    nasphotosync --version
    ```
 
