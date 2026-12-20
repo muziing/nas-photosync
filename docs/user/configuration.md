@@ -7,7 +7,8 @@
 
 本页是 NAS PhotoSync **v2** 配置文件的权威说明。v2 按 `source` /
 `destination` / `transfer` / `state` / `cache` / `feedback` / `hooks` 分组；
-旧版配置会在内存中迁移，并建议执行 `nasphotosync config migrate --write` 写回。
+旧版配置会在内存中迁移，并建议执行 `nasphotosync config migrate` 写回
+（默认写回；`--write` 为显式写法，`--dry-run` 只预览）。
 
 平台安装步骤见 [`install-nas.md`](install-nas.md)、
 [`install-linux-desktop.md`](install-linux-desktop.md)、
@@ -42,11 +43,11 @@ nasphotosync config init --profile nas-docker
 迁移旧配置：
 
 ```bash
-nasphotosync config migrate --dry-run
-nasphotosync config migrate --write
+nasphotosync config migrate --dry-run   # 只检查是否需要迁移
+nasphotosync config migrate             # 写回（默认）
 ```
 
-迁移会保留 `config.yaml.bak`。
+迁移会保留 `config.yaml.bak`；`--write` 是显式写回的等价选项。
 
 POSIX 下配置目录为 `0700`，配置文件与迁移备份为 `0600`；保存配置采用原子
 替换，失败时保留原配置。状态、缓存、outbox、journal 与日志目录为 `0700`，
@@ -109,7 +110,7 @@ photos:
 - 加载时与内置 v2 默认值深度合并，缺少字段自动补齐；
 - 检测到旧版顶层键（`nas`、`photos`、`ledger`、`storage`、`database`、
   `performance`、`upload` 等）时，会在内存中迁移并记录 warning；
-- 迁移只发生在内存；需要写回时执行 `nasphotosync config migrate --write`；
+- 迁移只发生在内存；需要写回时执行 `nasphotosync config migrate`（默认写回，`--write` 为显式等价写法）；
 - 多数非法值会回退默认值并记录 warning；`watch` 参数非法会报错退出，
   `hooks.commands` 中任意字段非法的条目会被整条禁用并记录 warning；
 - 数值字段拒绝 `NaN`/`Infinity`、转换溢出和明显超大值：`watch` 相关秒数配置
@@ -302,7 +303,7 @@ NAS PhotoSync 不提供原生 SMB/FTP 后端，也不再保留配置占位；`de
 > 识别策略由命令入口决定：udev 使用 `strict`，`watch` 自动枚举使用
 > `balanced`，显式 `--mount-point` 使用 `manual`，`sync` 无设备时使用
 > `strict`、显式设备使用 `balanced`。历史配置中的 `source.policy` 已废弃并会
-> 被忽略，加载时记录告警，可用 `nasphotosync config migrate --write` 清理。
+> 被忽略，加载时记录告警，可用 `nasphotosync config migrate` 清理。
 > 详见 [`supported-cards.md`](supported-cards.md)。
 
 `source.eject`：容器、NAS 本机和网络共享场景建议设为 `never`。无头服务器
@@ -346,11 +347,11 @@ NAS PhotoSync 不提供原生 SMB/FTP 后端，也不再保留配置占位；`de
 |---|---|---|
 | `transfer.strategy` | `auto` | `auto` / `stage` / `direct` |
 | `transfer.verify.mode` | `size` | `off` / `size` / `hash` / `sample` |
-| `transfer.verify.sample_percent` | `10` | `sample` 模式的哈希百分比 |
+| `transfer.verify.sample_percent` | `10` | `sample` 模式的哈希百分比（0–100 整数） |
 | `transfer.timeout.mode` | `auto` | `auto` / `fixed` |
 | `transfer.timeout.base_sec` | `300` | 基础预算或固定超时 |
 | `transfer.timeout.min_speed_mib_s` | `2.0` | 自动模式的吞吐下限 |
-| `transfer.timeout.max_sec` | `21600` | 自动模式的单文件上限 |
+| `transfer.timeout.max_sec` | `21600` | 自动模式的单文件上限（实际至少取 `max(base_sec, max_sec)`） |
 | `transfer.rename.timeout_sec` | `60` | 单次远端最终放置/改名尝试的超时（秒）；必须为正数 |
 | `transfer.rename.retries` | `1` | 改名失败后的额外重试次数；非负整数，`0` 表示不重试 |
 | `transfer.rename.retry_backoff_sec` | `1.0` | 每次改名重试前的固定等待（秒）；非负，`0` 表示立即重试 |
@@ -429,8 +430,10 @@ NAS 账本根目录由 `destination.ledger_root`（远程）或
 | `state.lock_path` | `""` | 操作锁覆盖路径 |
 
 为空时从 `state.dir` 派生；`outbox` 保存尚未推送的账本事件，**不要随意
-删除**。POSIX 下状态目录及本地镜像/outbox/journal 目录为 `0700`，敏感文件为
-`0600`；`doctor` 会检查权限、属主和符号链接异常（Windows 跳过权限位检查）。
+删除**。修改 `state.dir` 只影响状态相关路径，不会自动改变 `logging.file`
+和 `cache.dir` 的默认值（它们各自有独立默认路径）。POSIX 下状态目录及本地
+镜像/outbox/journal 目录为 `0700`，敏感文件为 `0600`；`doctor` 会检查权限、
+属主和符号链接异常（Windows 跳过权限位检查）。
 
 ### 7.3 `cache`
 
@@ -481,7 +484,7 @@ HEIF/HEIC/HIF 始终作为照片处理，不受该开关影响。视频专用目
 |---|---|---|
 | `fast_skip.known` | `auto` | `auto` 启用，`off` 关闭（全部走完整 SHA-256） |
 | `fast_skip.verify_sample` | `50` | 每次滚动校验数量；0 关闭 |
-| `fast_skip.full_hash_interval_days` | `0` | 全量哈希提醒间隔；0 关闭 |
+| `fast_skip.full_hash_interval_days` | `0` | 全量哈希提醒间隔（天）；只记录提醒日志，不自动触发全量哈希；0 关闭 |
 | `fast_skip.verified_ttl_days` | `0` | 仅信任最近 N 天内完整确认过的清单条目；0 关闭时间窗口 |
 
 快速跳过只信任本地清单中曾完整计算 SHA-256 的条目；`verified_ttl_days` 可
@@ -500,7 +503,7 @@ HEIF/HEIC/HIF 始终作为照片处理，不受该开关影响。视频专用目
 
 `audit --hash` 始终按目标端能力执行哈希校验，没有额外的模式开关；历史配置中
 的 `audit.hash_mode` 已废弃并被忽略，加载时记录告警，可用
-`nasphotosync config migrate --write` 清理。
+`nasphotosync config migrate` 清理。
 
 `nice` / `ionice` 只在支持远端 shell 的后端生效；`nice` 必须是 `-20`–`19` 的
 整数，`ionice_class` 必须是 `0`–`3` 的整数，非法类型或越界值会记录 warning 并
@@ -768,15 +771,8 @@ feedback:
 
 ### 无头通知或同步后集成
 
-```yaml
-hooks:
-  commands:
-    - command: ["/usr/local/bin/nas-photosync-notify"]
-      events: ["failure", "partial"]
-      timeout_sec: 10
-```
-
-包装脚本写法与 ntfy 示例见 [`notifications.md`](notifications.md)。
+配置块、事件语义与校验规则见本页第 9.3 节；包装脚本写法与 ntfy 示例见
+[`notifications.md`](notifications.md)。
 
 ### 切换按月目录
 
@@ -814,7 +810,7 @@ nasphotosync status
 # 只读检查卡识别
 nasphotosync inspect
 
-# 本地只读预览（不访问 NAS、不写状态）
+# 本地只读预览（不访问 NAS、不写业务状态）
 nasphotosync preview
 ```
 
@@ -823,4 +819,4 @@ nasphotosync preview
 
 ---
 
-**相关**：[用户文档入口](README.md) · [命令参考](commands.md) · [配置参考](configuration.md) · [故障排查](troubleshooting.md)
+**相关**：[用户文档入口](README.md) · [命令参考](commands.md) · [故障排查](troubleshooting.md)

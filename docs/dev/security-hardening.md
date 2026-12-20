@@ -92,7 +92,8 @@ SFTP/WebDAV 服务端响应均视为不可信输入；被攻陷的 NAS 不等于
   使用 `mkstemp` 并原子替换；安装/卸载/诊断脚本校验脚本目录与父目录链属主/
   写权限，特权命令使用绝对路径。
 - 旧不安全 drop-in 自动迁移并保留 `.bak.<时间戳>`，安全自定义保留。挂载目录
-  与卸载候选校验在 SEC-08 进一步收紧；未做真实 root 安装/挂载实机验收。
+  与卸载候选校验在 SEC-08 进一步收紧；SEC-03/SEC-08 改造后未再做真实 root
+  安装/挂载的实机复验（2026-12-18 的 automount 主链路验收在加固前完成）。
 
 ### SEC-04 CI/发布供应链固定与最小权限
 
@@ -102,7 +103,8 @@ SFTP/WebDAV 服务端响应均视为不可信输入；被攻陷的 NAS 不等于
 - 运行时依赖补齐兼容上界并同步 `uv.lock`；release 工作流限制发布事件、tag
   祖先与版本一致性，SHA256SUMS 独立产物并在上传前复核。
 - environment 审批、分支/tag 保护与签名属于仓库外部设置，操作要求固化在
-  [`release.md`](release.md)；未实际触发线上发布演练。
+  [`release.md`](release.md)；SEC-04 加固 workflow 后尚未再触发线上发布/TestPyPI
+  演练（0.7.0 的 TestPyPI 演练在 SEC-04 加固前完成）。
 
 ### SEC-05 账本完整性、事件 schema 与 outbox 原子性
 

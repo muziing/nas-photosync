@@ -34,6 +34,8 @@
 需要 Python 3.12+、[uv](https://docs.astral.sh/uv/) 或 [pipx](https://pipx.pypa.io/)；
 使用 `backend: sftp` 还需要 OpenSSH Client（`ssh`、`sftp`、`ssh-keygen`）并完成
 [`install-nas.md`](install-nas.md)。udev 模式需要 systemd 与 udisks2。
+若使用 `backend: local` 执行 `ledger import --from-nas` 或 `audit --hash --adopt`，
+还需本机安装 `exiftool`；SFTP 所需工具在 NAS 侧（见 [`install-nas.md`](install-nas.md)）。
 
 ```bash
 uv tool install nas-photosync

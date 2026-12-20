@@ -4,7 +4,7 @@
 > 状态：当前 `watch` 设计；相机卡识别细节以
 > [`card-detection-design.md`](card-detection-design.md) 为准。
 > Windows 已于 2026-12-11 完成当前版本实机回归（见 14.2.1）。
-> 最后更新：2026-12-18
+> 最后更新：2026-12-20
 > 适用平台：普通 Linux 桌面、Windows 10/11
 >
 > 本文只描述 `watch` 的生命周期、CLI、锁、卸载和平台差异。DCF/EXIF 识别
@@ -494,7 +494,7 @@ Windows 细节：
 - `watch` 空闲等待不持锁，因此 `status` 不被阻塞；
 - `watch` 同步阶段遇忙立即退出 1，不排队、不等待；当前版本只支持单卡；
 - `watch --loop` 同步阶段遇忙记录日志并等待下一轮；
-- `verify-card` 与维护任务默认阻塞等待；`inspect` / `doctor` / `system` 不持锁；
+- `verify-card`、`preview` 与维护任务默认阻塞等待；`inspect` / `doctor` / `system` 不持锁；
 - 进程退出或崩溃时由操作系统释放锁，不产生“死锁文件”。
 
 ## 11. 卸载策略
@@ -568,7 +568,8 @@ OpenSSH 对默认端口 22 使用纯主机名记录，只有非默认端口才�
 
 - Windows 下禁用 `ControlMaster` / `ControlPath` / `ControlPersist`；
 - POSIX 保持连接复用；
-- `ControlPath` 默认基于临时目录生成，不硬编码 `/tmp`；
+- `ControlPath` 优先使用 `$XDG_RUNTIME_DIR/nas-photosync`（`0700` 私有目录），
+  缺失或不可用时回退到按 UID 隔离的临时私有目录，不直接硬编码 `/tmp`；
 - 所有平台单文件与批量上传统一使用 `sftp put`，避免旧版 OpenSSH `scp`
   把远端路径交给远端 shell 解释，也避免 `C:\...` 的盘符冒号歧义；
 - 批量上传使用一个 SFTP 批处理文件，本地路径统一转换为 POSIX 形式；路径

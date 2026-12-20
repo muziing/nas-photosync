@@ -7,8 +7,8 @@
 
 This page covers everyday operation after installation: the first sync, repeated
 card inserts, fast skip, logs, ejecting and concurrency limits. Options are
-documented in [`commands.md`](commands.md), fields in
-[`configuration.md`](configuration.md).
+documented in [`commands.en.md`](commands.en.md), fields in
+[`configuration.en.md`](configuration.en.md).
 
 ---
 
@@ -30,7 +30,7 @@ nasphotosync watch
 
 `watch` waits for one card, syncs once after detection, then exits. On a Linux
 desktop you can also use the udev auto-trigger, see
-[`install-linux-desktop.md`](install-linux-desktop.md).
+[`install-linux-desktop.en.md`](install-linux-desktop.en.md).
 
 On the first run, with no local card manifest, every photo gets a full SHA-256
 and the manifest is built. This is expected; inserting the same card again later
@@ -87,7 +87,7 @@ the NAS, does not hash, upload, write manifest/ledger/outbox/cache files, play
 sounds, send notifications, or eject the card. It only reads existing local
 cache and manifest files; when they are missing or unreadable it falls back to
 all candidates with warnings, so the result is a local estimate that may show
-more candidates than online sync. See [`commands.md`](commands.md) section 19.
+more candidates than online sync. See [`commands.en.md`](commands.en.md) section 19.
 
 `sync --dry-run` and `watch --dry-run` are **online read-only rehearsals**: they
 read the latest NAS ledger and check target writability, but do not upload or
@@ -155,7 +155,8 @@ Recommendations:
 - the first use, a new machine, or a deleted manifest naturally results in one
   full hash;
 - before formatting an SD card, sync first and then run
-  `nasphotosync verify-card`; format only on `SAFE TO FORMAT`;
+  `nasphotosync verify-card`; format only on the `SAFE TO FORMAT` verdict
+  (Chinese UI: "可以格式化") with exit code 0;
 - if you suspect something was skipped or the card/machine was tampered with,
   run `sync --full-hash` (or `--no-fast-path`, or persistently set
   `fast_skip.known: "off"`) rather than deleting the ledger.
@@ -165,15 +166,16 @@ Recommendations:
 After syncing and before formatting the card, run the read-only
 `nasphotosync verify-card`. The default mode computes SHA-256 of the card
 contents on the spot and checks them against the ledger and NAS locations; only
-when all files are confirmed does it print `SAFE TO FORMAT` and return 0.
-`--quick` and `--offline` are limited self-checks (at most `likely_safe`).
-Online verification only confirms NAS presence and size, not NAS content hashes;
-use `audit --hash` for a content consistency check.
+when all files are confirmed does it print `SAFE TO FORMAT` (Chinese UI:
+"可以格式化") and return 0. `--quick` and `--offline` are limited self-checks
+(at most `likely_safe`). Online verification only confirms NAS presence and
+size, not NAS content hashes; use `audit --hash` for a content consistency
+check.
 
 `verify-card` never writes the card, uploads, appends to the ledger, formats, or
-ejects. See [`commands.md`](commands.md) section 17 for full rules, options,
+ejects. See [`commands.en.md`](commands.en.md) section 17 for full rules, options,
 JSON fields and exit codes, and
-[`ledger-and-recovery.md`](ledger-and-recovery.md) for ledger recovery.
+[`ledger-and-recovery.en.md`](ledger-and-recovery.en.md) for ledger recovery.
 
 ---
 
@@ -184,23 +186,26 @@ With the default `transfer.strategy: auto`:
 - new photos are copied to the local SSD cache before uploading to the NAS;
 - SHA-256 is computed while copying, so each candidate file is read from the
   card only once;
-- photos already recorded in the ledger, or with duplicate content, are only
-  hashed and their temporary files are deleted right away;
+- photos already recorded in the ledger, or with duplicate content, do not keep
+  a final cache file; their temporary `.part` is deleted right away (they still
+  briefly use temporary disk space while the batch is being staged);
 - cache files are written to a temporary file, synced and verified before an
   atomic rename, so a power loss cannot leave a partial final file;
 - batches are split automatically beyond `cache.max_size_gb`, and
   `cache.min_free_gb` is always kept free for the system; the sync fails before
   copying when there is not enough space;
-- the cache is cleaned up according to `cache.cleanup_on_success` only after every
-  upload succeeded and passed the configured post-upload verification; failures,
-  unverified uploads and a changed source card keep the cache with a logged reason;
+- cleanup is per batch: only after a batch uploads everything successfully and
+  passes the configured post-upload verification is it cleaned according to
+  `cache.cleanup_on_success`; failures, unverified uploads and a changed source
+  card keep that batch with a logged reason;
 - cache sessions older than `cache.retention_days` are removed at the start of
   the next sync;
 - upload timeouts are derived from file size and the log records the elapsed
   time and average throughput per file or batch;
 - temporary files on the NAS are removed best-effort after a failed upload,
-  verification or rename, and leftovers from an earlier interruption are
-  cleaned at the start of the next sync;
+  verification or rename; on the next run that enters the upload stage,
+  journal-recorded leftovers are cleaned immediately and other stale `.temp`
+  files are cleaned according to `transfer.temp.max_age_hours`;
 - an existing file on the NAS is never overwritten: identical content is
   reused, while different content gets a new name with a content-hash suffix.
 
@@ -237,16 +242,17 @@ transfer:
 `hash` verifies SHA-256 of every remote file: `local` and SFTP compute it on the
 target side, which adds noticeable NAS I/O for large videos; WebDAV has no
 server-side hash and streams the file to the client, adding download traffic and
-time. `sample` compares size for all files and hashes a deterministic
-percentage, which is a middle ground. See section 6 (`transfer`) of
-[`configuration.md`](configuration.md) for all values.
+time. `sample` compares size for all files and hashes a percentage of them,
+which is a middle ground. See section 6 (`transfer`) of
+[`configuration.en.md`](configuration.en.md) for all values.
 
 ---
 
 ## 5. Status and logs
 
-Logs are always in English to simplify cross-language troubleshooting;
-only interface text follows `language`.
+Logs are mainly in English to simplify cross-language troubleshooting; a few
+low-level component or backend errors may contain Chinese or original system
+messages. Interface text follows `language`.
 
 ```bash
 # Ledger cache status
@@ -263,19 +269,10 @@ sudo journalctl -u nas-photosync-reconcile -n 100 --no-pager
 sudo journalctl -u nas-photosync-audit -n 100 --no-pager
 ```
 
-`status` shows:
-
-| Field | Meaning |
-|---|---|
-| `total` | Total number of contents in the ledger |
-| `processed` | Processed and no longer uploaded |
-| `forgotten` | Explicitly restored, so re-upload is allowed |
-| `present` | Known locations currently present on the NAS |
-| `missing` | Known locations currently absent from the NAS |
-| `unknown_presence` | Locations not yet reconciled |
-
-`present` / `missing` are reporting only and never affect the "upload or not"
-decision; that decision is based on the `processed` state in the ledger.
+The `status` output fields are documented in [`commands.en.md`](commands.en.md)
+section 5. `present` / `missing` are reporting only and never affect the
+"upload or not" decision; that decision is based on the `processed` state in the
+ledger.
 
 ---
 
@@ -329,7 +326,8 @@ The current version **does not support a multi-card queue or concurrency**:
 - a manual `sync` returns 1 when the lock is held;
 - `watch` logs a warning and returns 1 when the lock is held;
 - with several valid cards inserted at once, `watch` processes only the first by
-  path order and logs and ignores the rest.
+  path order and logs and ignores the rest;
+- see [`commands.en.md`](commands.en.md) section 13 for the complete lock rules.
 
 Maintenance commands (`status`, `reconcile`, `audit`, ...) wait for the running
 sync to finish, so they never compete with uploads for I/O.
@@ -371,16 +369,16 @@ Retrying after an interruption is safe: already renamed files are reused by
 content hash, photos already in the ledger are skipped, and leftover `.temp`
 files are cleaned automatically. After a failed upload, do not rush to delete
 the local cache or the ledger; the retained cache helps the retry. See
-[`ledger-and-recovery.md`](ledger-and-recovery.md) for details on the ledger and
+[`ledger-and-recovery.en.md`](ledger-and-recovery.en.md) for details on the ledger and
 recovery.
 
 ---
 
 ## 9. Common task entry points
 
-Common command examples live in [`commands.md`](commands.md); restore and ignore
-operations are covered in [`ledger-and-recovery.md`](ledger-and-recovery.md).
+Common command examples live in [`commands.en.md`](commands.en.md); restore and ignore
+operations are covered in [`ledger-and-recovery.en.md`](ledger-and-recovery.en.md).
 
 ---
 
-**Related**: [user documentation](README.md) · [commands](commands.md) · [configuration](configuration.md) · [troubleshooting](troubleshooting.md)
+**Related**: [User guide](README.en.md) · [Command reference](commands.en.md) · [Configuration](configuration.en.md) · [Troubleshooting](troubleshooting.en.md)

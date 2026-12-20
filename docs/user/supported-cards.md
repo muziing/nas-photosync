@@ -3,7 +3,7 @@
 > 文档类型：使用指南
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-18
+> 最后更新：2026-12-20
 
 NAS PhotoSync 不依赖读卡器型号，而是根据卡内内容判断是否为相机卡。本页说明
 识别规则、会接受和会拒绝的设备，以及如何用 `inspect` 排查。
@@ -30,8 +30,8 @@ NAS PhotoSync 不依赖读卡器型号，而是根据卡内内容判断是否为
 
 | 策略 | 使用场景 | 要求 |
 |---|---|---|
-| `strict` | udev 自动触发 | DCF 媒体 + 完整相机 EXIF，或有效 HEIF/视频文件头；RAW 可降级 |
-| `balanced` | `watch` 自动枚举 | DCF 媒体即可；允许只有 DCF 目录的空相机卡 |
+| `strict` | udev 自动触发；`sync`/`preview` 无设备自动枚举 | DCF 媒体 + 完整相机 EXIF，或有效 HEIF/视频文件头；RAW 可降级 |
+| `balanced` | `watch` 自动枚举；`sync`/`preview` 显式指定 `DEVICE` | DCF 媒体即可；允许只有 DCF 目录的空相机卡 |
 | `manual` | 显式 `--mount-point` | 只要存在 `DCIM` 即可 |
 
 `inspect` 会同时给出三种策略的结果，方便判断「为什么没有被识别」。
@@ -45,8 +45,8 @@ NAS PhotoSync 不依赖读卡器型号，而是根据卡内内容判断是否为
 - 符合 DCF 结构、包含 JPG/RAW/HEIF 的相机卡；
 - `DCIM` 内含 MP4/MOV/M4V/MTS/M2TS 的相机卡或纯视频卡；
 - 只有 DCF 子目录的空相机卡（`balanced` / `manual`）；
-- 以磁盘形式挂载的读卡器，包括部分被 Windows 识别为固定盘的读卡器
-  （必要时显式指定盘符）。
+- 以磁盘形式挂载的读卡器，包括部分被 Windows 识别为固定盘的读卡器（设计上
+  支持，必要时显式指定盘符；此类硬件仍在待实机验收清单中）。
 
 支持的媒体扩展名：
 
@@ -57,9 +57,10 @@ NAS PhotoSync 不依赖读卡器型号，而是根据卡内内容判断是否为
 | HEIF | `.hif`、`.heic`、`.heif` |
 | 视频（仅 DCIM） | `.mp4`、`.mov`、`.m4v`、`.mts`、`.m2ts` |
 
-相机在 DCF 目录中生成的 `.dat`、`.bin`、`.log`、`.mrk`、`.idx`、`.db`、
-`.xml`、`.thm`、`.lrv`、`.cpi` 等辅助/侧车文件不会导致空卡被拒绝；默认
-不复制侧车文件，但 `inspect`/`sync` 会统计并告警。
+相机在 DCF 目录中生成的辅助/侧车文件（`.dat`、`.bin`、`.log`、`.mrk`、
+`.idx`、`.db`，以及 `.lrv`、`.xml`、`.thm`、`.srt`、`.cpi`、`.mpl`、`.xmp`、
+`.smi`、`.prv`、`.trv`、`.mpf`）不会导致空卡被拒绝；默认不复制侧车文件，但
+`inspect`/`sync` 会统计并告警。
 
 ---
 
@@ -100,7 +101,8 @@ NAS PhotoSync 不依赖读卡器型号，而是根据卡内内容判断是否为
 - `DCIM` 内 MP4/MOV/M4V/MTS/M2TS 已支持；MTS/M2TS 时间暂按文件 mtime；
 - 混合 JPG/视频/HEIF 卡已在 Nikon Z50 II 实机通过；纯 HEIF-only 或纯视频
   卡仍待实机验收；
-- 当前不给 RAW/视频单独做快速通道，RAW 也走完整哈希。
+- RAW/视频与其他受支持媒体共用 L0/L1 快速跳过；首次出现或新文件仍走完整
+  SHA-256。
 
 ---
 
@@ -146,9 +148,7 @@ nasphotosync inspect /media/user/SD_CARD --json --verbose
 
 - udev 同时插入多张卡时，已有任务运行会让新任务跳过；
 - `watch` 只处理路径排序第一张，其余记录日志后忽略；
-- 不支持多卡队列或并发。
-
-当前版本未实现多卡队列，请不要依赖。
+- 不支持多卡队列或并发，请不要依赖未来会引入队列。
 
 ---
 

@@ -56,7 +56,7 @@ docs/
     release.md               发布检查与操作步骤
     design/                  功能设计
     test-plans/              实机验收
-    archive/                 本地归档（不入库，构建时排除）
+    archive/                 本地归档（不入库，构建时排除；含本地 README 索引与 logs/）
 ```
 
 ---
@@ -181,40 +181,43 @@ docs/
 | [`dev/design/library-integration.md`](dev/design/library-integration.md) | 当前（决策） | 不做直接上传；external library/hook |
 | [`dev/design/command-hooks-design.md`](dev/design/command-hooks-design.md) | 已实现 | `hooks.commands` 外部命令钩子与事件契约 |
 | [`dev/design/competitive-reference.md`](dev/design/competitive-reference.md) | 参考快照（2026-12） | 竞品功能会变化，不作为承诺 |
-| [`dev/design/ledger-design.md`](dev/design/ledger-design.md) | 当前 | 账本数据模型与恢复语义 |
-| [`dev/design/fast-skip-design.md`](dev/design/fast-skip-design.md) | 当前（Linux、Windows 均已实测） | 快速跳过算法与边界 |
-| [`dev/design/verify-card-design.md`](dev/design/verify-card-design.md) | 已实现并实机验收（2026-12-15） | 只读核验卡片是否已安全备份 |
+| [`dev/design/ledger-design.md`](dev/design/ledger-design.md) | 已实现并用于生产 | 账本数据模型与恢复语义 |
+| [`dev/design/fast-skip-design.md`](dev/design/fast-skip-design.md) | 已实现（Linux、Windows 均已实测） | 快速跳过算法与边界 |
+| [`dev/design/verify-card-design.md`](dev/design/verify-card-design.md) | 已实现并实机验收（2026-12-15）；2026-12-19/20 SEC-05/SEC-12 加固 | 只读核验卡片是否已安全备份 |
 | [`dev/design/preview-design.md`](dev/design/preview-design.md) | 已实现（2026-12-18） | 本地 `preview` 命令、离线 dry-run 语义与文档同步清单 |
 | [`dev/design/card-detection-design.md`](dev/design/card-detection-design.md) | 已实现并实机验收（含历史迁移记录；`--automount` 主链路 2026-12-18） | 相机卡识别、自动触发与自动挂载/卸载 |
-| [`dev/design/watch-mode-design.md`](dev/design/watch-mode-design.md) | 当前 `watch` 流程 | `watch` 生命周期与平台差异 |
+| [`dev/design/watch-mode-design.md`](dev/design/watch-mode-design.md) | 当前 `watch` 设计 | `watch` 生命周期与平台差异 |
 | [`dev/design/audio-notification-design.md`](dev/design/audio-notification-design.md) | 当前 | 声音与桌面通知设计 |
-| [`dev/design/upload-safety-design.md`](dev/design/upload-safety-design.md) | 当前 | 本地落盘、不覆盖、上传后校验、超时、临时文件与中断恢复 |
-| [`dev/design/photo-layout-design.md`](dev/design/photo-layout-design.md) | 当前 | 平铺/月度目录、时间来源、相对路径与混存 |
+| [`dev/design/upload-safety-design.md`](dev/design/upload-safety-design.md) | 已实现 | 本地落盘、不覆盖、上传后校验、超时、临时文件与中断恢复 |
+| [`dev/design/photo-layout-design.md`](dev/design/photo-layout-design.md) | 已实现 | 平铺/月度目录、时间来源、相对路径与混存 |
 | [`dev/design/backend-architecture.md`](dev/design/backend-architecture.md) | 当前（local / SFTP / WebDAV） | 目标后端契约与扩展方式 |
 | [`dev/design/webdav-backend-design.md`](dev/design/webdav-backend-design.md) | 已实现并完成 fnOS 实机验收；客户端导入/采纳 2026-12-18 补齐，2026-12-19 实机复测通过 | 原生 WebDAV 后端设计与验证记录 |
-| [`dev/design/docker-deployment-design.md`](dev/design/docker-deployment-design.md) | 当前（2026-12-14 实机验收；2026-12-19/20 SEC-09/SEC-14 加固） | 镜像结构、挂载与权限、分发、标签与 attestation、升级回滚 |
+| [`dev/design/docker-deployment-design.md`](dev/design/docker-deployment-design.md) | 当前（2026-12-14 实机验收；2026-12-19 开发机 Docker WebDAV 部分验证与 SEC-09 加固；2026-12-20 SEC-14 加固） | 镜像结构、挂载与权限、分发、标签与 attestation、升级回滚 |
 | [`dev/design/pypi-distribution-design.md`](dev/design/pypi-distribution-design.md) | 已发布（0.7.0，2026-12-18） | PyPI 发布前置工作、产物、发布通道与系统集成 |
 | [`dev/release.md`](dev/release.md) | 当前 | 发布检查清单与操作步骤 |
 | [`dev/design/multi-card-queue-design.md`](dev/design/multi-card-queue-design.md) | 草案 | 多卡队列未来设计 |
-| [`dev/test-plans/windows-test-plan.md`](dev/test-plans/windows-test-plan.md) | 已执行（2026-12-11 全量回归；2026-12-15 补充 3.12/3.13/3.14） | 第 0 节清单、第 8 节结果与验收步骤 |
-| [`dev/test-plans/nas-docker-test-plan.md`](dev/test-plans/nas-docker-test-plan.md) | 已执行（2026-12-14 fnOS；2026-12-19/20 补充 D-05c/D-05d 本地验证） | 第 3 节清单、第 4 节结果与未覆盖项 |
-| [`dev/test-plans/fnos-webdav-test-plan.md`](dev/test-plans/fnos-webdav-test-plan.md) | 已执行（2026-12-16 fnOS；2026-12-19 补做 F4/F5 及补充覆盖，验收清单全部实机通过） | 第 3 节清单、第 5 节结果与部署说明 |
+| [`dev/test-plans/windows-test-plan.md`](dev/test-plans/windows-test-plan.md) | 已执行（2026-12-11 全量回归；2026-12-15 补充 3.12/3.13/3.14） | 第 0 节清单、第 8 节结果（8.1 历史模板、8.2 当前结果）与验收步骤 |
+| [`dev/test-plans/nas-docker-test-plan.md`](dev/test-plans/nas-docker-test-plan.md) | 已执行（2026-12-14 fnOS；2026-12-18 补充 D-05b；2026-12-19/20 补充 D-05c/D-05d 本地验证与开发机 Docker WebDAV 部分验证） | 第 3 节清单、第 4 节结果、第 5 节未覆盖与后续 |
+| [`dev/test-plans/fnos-webdav-test-plan.md`](dev/test-plans/fnos-webdav-test-plan.md) | 已执行（2026-12-16 fnOS；2026-12-19 补做 F4/F5 及补充覆盖，验收清单实机通过；仅 F5 GET 403 分支与不合规 `Overwrite: F` 场景由 fake 覆盖） | 第 3 节清单、第 5 节结果与部署说明 |
 | `dev/archive/*`（本地） | 已归档（不入库） | 本地过程记录与日志；被 `.gitignore` 与 sdist 排除，不作为当前实现依据 |
 
 ---
 
 ## 7. 文档状态约定
 
-- **当前**：与当前代码一致，可作为实现依据；
+- **当前 / 当前实现**：与当前代码一致，可作为实现依据；
 - **当前（含历史记录）**：主体为当前实现，明确标记的历史章节只用于追溯；
-- **草案**：尚未实现，不得据此判断当前行为；
+- **已实现 / 已完成 / 已发布（日期或范围）**：对应能力已交付并通过记录在案的
+  测试或验收；验收版本、未覆盖项与边界以文档中的记录为准；
+- **已执行（日期/范围）**：实机验收已完成，结果记录在对应
+  `test-plans/` 或设计文档的验收章节；
+- **草案**：尚未实现，不得据此判断当前行为；路线图中的“待完成/候选/暂缓”
+  状态以 `roadmap.md` 为准；
 - **参考快照**：外部竞品等会变化的信息，不作为承诺；
 - **历史已验证，重构后待回归**：验收发生在重构之前，结论仍有参考价值，
   但需要在目标平台重新确认；
-- **已执行（日期/范围）**：实机验收已完成，结果记录在对应
-  `test-plans/` 或设计文档的验收章节；验收版本与未覆盖项同样以记录为准；
-- **已归档**：本地 `docs/dev/archive/` 下的过程记录，不纳入版本控制与 sdist，
-  不作为当前实现依据。
+- **已归档 / 已归档并标注历史**：本地 `docs/dev/archive/` 下的过程记录，
+  不纳入版本控制与 sdist，不作为当前实现依据。
 
 ---
 
@@ -224,10 +227,17 @@ docs/
 - 新增配置字段时同时更新 `config_defaults.py` 和 `user/configuration.md`；
 - 新增命令或参数时同时更新 `cli/parser.py` 和 `user/commands.md`；
 - 修改或新增用户文档时同步维护英文镜像（同目录 `.en.md`），规则见第 9 节；
-- 文档链接由 `tests/test_docs_links.py` 检查；
+- 文档链接由 `tests/test_docs_links.py` 检查；站点内互相链接使用相对链接，
+  但引用不进入文档站点的仓库文件（如本文件、`AGENTS.md`、`scripts/README.md`、
+  `.github/workflows/*`）时使用 GitHub 仓库绝对 URL，避免 MkDocs 把未发布
+  文件视为断链；
 - 文档站点配置在 `mkdocs.yml`，本地预览用 `uv run mkdocs serve`，构建校验用
-  `uv run mkdocs build --strict`；`docs/README.md` 与 `docs/dev/archive/**`
-  不进入站点；
+  `uv run mkdocs build --strict`（先 `uv sync --locked --group docs` 安装
+  文档依赖）；`docs/README.md` 与 `docs/dev/archive/**` 不进入站点；
+  `mkdocs.yml` 的 `site_url` 当前是占位地址，公开部署文档站点前必须替换为
+  真实域名；
+- 用户文档英文镜像中的相对链接指向同目录的 `.en.md` 镜像；仅开发文档保持
+  中文链接；
 - 历史设计、迁移记录和历史验收必须就地标注为历史，不与当前实现混写；
 - 开发文档的维护细则见 [`dev/README.md`](dev/README.md) 第 4、5 节；
 - 平台安装文档只保留本平台特有步骤，通用 SSH、配置、命令、日志与排障引用单一
@@ -253,8 +263,11 @@ docs/
   中文文档登记在 `PENDING_EN_TRANSLATIONS` 中，每完成一篇就删除对应条目；
 - **不改的东西**：代码注释和 docstring 仍只使用中文；CLI 帮助、状态输出与
   通知文案中英双语，且永不翻译 `--json` 输出、配置键、退出码与账本格式；
-- **日志固定英文**：日志用于排障和检索，不随界面语言切换；用户可见文案才走
-  `tr()`；
+- **日志以英文为主**：日志用于排障和检索，核心流程日志不随界面语言切换，
+  新增日志应使用英文；少数组件或后端错误细节可能保留中文或系统原文；
+  用户可见文案才走 `tr()`；
 - **Shell 脚本同样双语**：安装/诊断脚本使用 `scripts/i18n/` 下的消息目录，
-  优先级与 CLI 一致；`sudo` 下环境变量被重置时，会读取 `SUDO_USER` 的
-  NAS PhotoSync 配置中的 `language`。
+  优先级与 CLI 基本一致但无 `--lang`：`NASPHOTOSYNC_LANG` >
+  `LC_ALL`/`LC_MESSAGES`/`LANGUAGE`/`LANG` > `SUDO_USER` 配置中的 `language` >
+  `/etc/default/locale` > 英文；环境变量被 `sudo` 重置时会回落读取
+  `SUDO_USER` 的 NAS PhotoSync 配置（细节见 `scripts/_i18n.sh`）。

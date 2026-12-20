@@ -77,13 +77,17 @@
 
 ## 4. 文档维护约定
 
-- 所有文档在标题下保留元数据：
+- `docs/` 下的中文文档（用户、开发、设计、验收计划）在标题下保留元数据：
 
   ```markdown
   > 文档类型：
   > 状态：
   > 最后更新：
   ```
+
+  仓库根 `README.md`、`CONTRIBUTING.md`、`CHANGELOG.md` 等项目门面文件不强制
+  使用该元数据；`docs/dev/archive/` 下的本地归档必须同时标明归档状态与
+  历史性质；
 
 - 用户文档不解释内部算法、数据模型和系统调用；需要时链接到 `design/`；
 - 用户文档从用户任务出发组织内容：平台安装文档只保留本平台特有步骤，通用 SSH、
@@ -93,7 +97,11 @@
   本目录开发文档只保留中文，语言规则见
   [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)
   第 9 节；
-- 使用相对链接，不写死仓库绝对路径；
+- 站点内互相链接使用相对链接；引用不进入文档站点的仓库文件（如
+  [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)、
+  `scripts/README.md`、`.github/workflows/*`）时使用 GitHub 仓库绝对 URL，
+  规则见 [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)
+  第 8 节；
 - 历史迁移、实施记录和评审结论必须在所在章节或文档头部明确标记为历史，
   不再作为当前实现依据；本地过程文档放 `docs/dev/archive/`（已被 `.gitignore`
   和 sdist 排除），不提交跟踪；

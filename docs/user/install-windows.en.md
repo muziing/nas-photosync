@@ -5,10 +5,11 @@
 > Platforms: Windows 10/11
 > Last updated: 2026-12-20
 
-Windows uses local `watch` mode: run it once, wait for one card, sync, then exit.
-Windows has no udev auto-trigger, automatic eject or startup integration; for
-long-running use, start `nasphotosync watch` manually or via a Windows Task
-Scheduler login task.
+Windows uses local `watch` mode: one run waits for one card, syncs once, then
+exits (single-shot). Windows has no built-in auto-trigger, automatic eject, or
+startup integration; for long-running unattended use, configure Windows Task
+Scheduler to repeat single-shot `nasphotosync watch` at logon or on a schedule
+(each run handles one card); `--loop` is not recommended on Windows.
 
 ---
 
@@ -18,7 +19,9 @@ Scheduler login task.
 - [uv](https://docs.astral.sh/uv/) or [pipx](https://pipx.pypa.io/);
 - For `backend: sftp`, the “OpenSSH Client” optional feature (`ssh`, `sftp`,
   `ssh-keygen`) from Settings → System → Optional features. `backend: local` and
-  `backend: webdav` do not need OpenSSH.
+  `backend: webdav` do not need OpenSSH; if `backend: local` will run
+  `ledger import --from-nas` or `audit --hash --adopt`, `exiftool` is also
+  needed locally.
 
 Check in PowerShell:
 
@@ -50,7 +53,7 @@ If `nasphotosync: command not found` appears, add `%USERPROFILE%\.local\bin` to
 ## 3. SSH keys and known_hosts (`backend: sftp` only)
 
 Follow the “SSH keys” and “known_hosts” sections of
-[`install-nas.md`](install-nas.md), which include PowerShell commands, then
+[`install-nas.en.md`](install-nas.en.md), which include PowerShell commands, then
 verify:
 
 ```powershell
@@ -59,7 +62,7 @@ ssh -p 22 -i "$env:USERPROFILE\.ssh\id_ed25519" YOUR_NAS_USER@YOUR_NAS_HOST "ech
 
 Skip this section for `backend: local` or `backend: webdav`; WebDAV only needs a
 URL, username, password file and TLS settings (see
-[`configuration.md`](configuration.md) section 4.3).
+[`configuration.en.md`](configuration.en.md) section 4.3).
 
 ---
 
@@ -74,14 +77,14 @@ nasphotosync doctor --offline
 
 The default config path is
 `C:\Users\<username>\.config\nas-photosync\config.yaml`. Fill in the destination,
-photo root and ledger root; see [`configuration.md`](configuration.md) for the
+photo root and ledger root; see [`configuration.en.md`](configuration.en.md) for the
 minimum examples and all fields.
 
 ---
 
 ## 5. First sync
 
-Check detection and target paths first without uploading or writing state:
+Check detection and target paths first without uploading or writing database/business state:
 
 ```powershell
 nasphotosync inspect
@@ -104,14 +107,14 @@ nasphotosync watch --full-hash           # force full SHA-256
 nasphotosync watch --verify-sample 200   # spot-check 200 trusted photos
 ```
 
-See [`commands.md`](commands.md) for all options and exit codes, and
-[`daily-use.md`](daily-use.md) for daily use and re-inserting the same card.
+See [`commands.en.md`](commands.en.md) for all options and exit codes, and
+[`daily-use.en.md`](daily-use.en.md) for daily use and re-inserting the same card.
 
 ---
 
 ## 6. Windows behavior
 
-- NO automatic trigger, automatic eject, startup integration or PTP/MTP;
+- No automatic trigger, automatic eject, startup integration, or PTP/MTP;
 - Auto-detection enumerates drive letters; pass `--mount-point E:\` to select one;
 - Config and state default under `%USERPROFILE%`; logs default to
   `%USERPROFILE%\.local\share\nas-photosync\logs\nasphotosync.log`;
@@ -129,7 +132,7 @@ nasphotosync status
 Get-Content "$env:USERPROFILE\.local\share\nas-photosync\logs\nasphotosync.log" -Tail 50
 ```
 
-Logs are always English; see [`daily-use.md`](daily-use.md) for `status` fields
+Logs are mainly English; see [`daily-use.en.md`](daily-use.en.md) for `status` fields
 and log details.
 
 ---
@@ -139,12 +142,12 @@ and log details.
 - [ ] `nasphotosync inspect` recognizes the camera card;
 - [ ] `nasphotosync watch` uploads photos and exits 0;
 - [ ] Re-inserting the same card does not upload duplicates;
-- [ ] An ordinary USB drive is ignored silently;
+- [ ] An ordinary USB drive is ignored silently (no upload, no chime);
 - [ ] Sound and notifications behave as expected;
 - [ ] `nasphotosync status` shows processed / present counts.
 
-Troubleshooting: [`troubleshooting.md`](troubleshooting.md).
+Troubleshooting: [`troubleshooting.en.md`](troubleshooting.en.md).
 
 ---
 
-**Related**: [User guide](README.md) · [Command reference](commands.md) · [Configuration](configuration.md) · [Troubleshooting](troubleshooting.md)
+**Related**: [User guide](README.en.md) · [Command reference](commands.en.md) · [Configuration](configuration.en.md) · [Troubleshooting](troubleshooting.en.md)

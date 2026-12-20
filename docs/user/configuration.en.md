@@ -8,12 +8,13 @@
 This page is the authoritative reference for the **v2** configuration. v2 is
 grouped by `source`, `destination`, `transfer`, `state`, `cache`, `feedback`,
 and `hooks`. Legacy files are migrated in memory; persist the migration with
-`nasphotosync config migrate --write`.
+`nasphotosync config migrate` (writes by default; `--write` is explicit, and
+`--dry-run` only previews).
 
-For installation steps see [`install-nas.md`](install-nas.md),
-[`install-linux-desktop.md`](install-linux-desktop.md),
-[`install-linux-headless.md`](install-linux-headless.md), and
-[`install-windows.md`](install-windows.md).
+For installation steps see [`install-nas.en.md`](install-nas.en.md),
+[`install-linux-desktop.en.md`](install-linux-desktop.en.md),
+[`install-linux-headless.en.md`](install-linux-headless.en.md), and
+[`install-windows.en.md`](install-windows.en.md).
 
 ---
 
@@ -24,7 +25,12 @@ For installation steps see [`install-nas.md`](install-nas.md),
 | Linux | `~/.config/nas-photosync/config.yaml` |
 | Windows | `C:\Users\<user>\.config\nas-photosync\config.yaml` |
 
-The file is created on first run. You can also pass `--config` explicitly.
+The file is created on first run. You can also pass `--config` explicitly:
+
+```bash
+nasphotosync --config ~/nas-photosync.yaml watch
+nasphotosync watch --config ~/nas-photosync.yaml
+```
 
 Generate a template:
 
@@ -38,11 +44,11 @@ nasphotosync config init --profile nas-docker
 Migrate a legacy file:
 
 ```bash
-nasphotosync config migrate --dry-run
-nasphotosync config migrate --write
+nasphotosync config migrate --dry-run   # only check whether migration is needed
+nasphotosync config migrate             # write back (default)
 ```
 
-A `config.yaml.bak` backup is kept.
+A `config.yaml.bak` backup is kept; `--write` is an explicit equivalent.
 
 On POSIX the config directory is `0700` and the config file and migration backup
 are `0600`; config is saved atomically and a failed save preserves the original
@@ -93,24 +99,33 @@ photos:
   layout: flat
 ```
 
-`backend: local` covers running directly on the NAS, Docker bind mounts, and
-SMB/WebDAV/NFS shares already mounted by the operating system.
+`backend: local` suits:
+
+- the program running directly on the NAS;
+- Docker bind-mounting photo and ledger directories into the container;
+- SMB/WebDAV/NFS shares already mounted by the operating system.
 
 ---
 
 ## 3. Loading and migration
 
-- YAML is deep-merged with v2 defaults;
-- legacy top-level keys are migrated in memory with a warning;
-- run `config migrate --write` to persist the v2 format;
-- mostly invalid values fall back to defaults and log a warning; invalid `watch`
+- the configuration file is YAML;
+- loading deep-merges it with built-in v2 defaults, filling missing fields
+  automatically;
+- legacy top-level keys (`nas`, `photos`, `ledger`, `storage`, `database`,
+  `performance`, `upload`, etc.) are migrated in memory with a warning;
+- migration only happens in memory; run `nasphotosync config migrate` (writes
+  by default; `--write` is an explicit equivalent) to persist the v2 format;
+- most invalid values fall back to defaults and log a warning; invalid `watch`
   settings make the command exit with an error, and any entry in
   `hooks.commands` with an invalid field is disabled as a whole with a warning;
 - numeric fields reject `NaN`/`Infinity`, conversion overflow and clearly
   oversized values: `watch` seconds settings fail with exit code 2, while other
   float/seconds/volume settings fall back to defaults with a warning. Integer
   settings are capped at `2147483647` and float seconds at 10 years
-  (`315360000` seconds).
+  (`315360000` seconds);
+- configuration changes take effect on the next run; no reinstallation is
+  needed.
 
 ### 3.1 Migration map (v1 → v2)
 
@@ -191,7 +206,7 @@ optional dependency is not removed. To use this backend in a container, build
 the image yourself with `--build-arg WITH_WEBDAV=1`; see
 [`install-nas-docker.en.md`](install-nas-docker.en.md) section 4.3. Base
 installs do not include `httpx` and still provide `sftp` / `local`, `--help`,
-`config init`, and offline `doctor`;
+`config init`, and `doctor --offline`;
 WebDAV commands print an install hint and exit when the extra is missing.
 
 Minimal configuration example (or generate it with
@@ -325,15 +340,15 @@ are cleaned up the same way.
 fast-skip entirely: every insertion re-hashes everything. In containers, mount
 `/run/udev` read-only to keep the card identity; only use `off` when the
 container genuinely cannot read the UUID (see
-[`install-nas-docker.md`](install-nas-docker.md) section 2).
+[`install-nas-docker.en.md`](install-nas-docker.en.md) section 2).
 
 > The detection strategy is chosen by the command entry point: udev uses
 > `strict`, automatic `watch` enumeration uses `balanced`, explicit
 > `--mount-point` uses `manual`, and `sync` uses `strict` without a device and
 > `balanced` with an explicit device. The legacy `source.policy` key is
 > deprecated and ignored with a warning; run
-> `nasphotosync config migrate --write` to remove it. See
-> [`supported-cards.md`](supported-cards.md).
+> `nasphotosync config migrate` to remove it. See
+> [`supported-cards.en.md`](supported-cards.en.md).
 
 > YAML 1.1 parses unquoted `off` / `no` as booleans. The parser treats `False`
 > as `off` and `True` as `on`, so `card_id: off` and `card_id: "off"` are
@@ -367,11 +382,11 @@ instead of silently accepting an abnormal interval.
 |---|---|---|
 | `transfer.strategy` | `auto` | `auto`, `stage`, or `direct` |
 | `transfer.verify.mode` | `size` | `off`, `size`, `hash`, or `sample` |
-| `transfer.verify.sample_percent` | `10` | Hash sample percentage |
+| `transfer.verify.sample_percent` | `10` | Hash sample percentage (integer 0–100) |
 | `transfer.timeout.mode` | `auto` | `auto` or `fixed` |
 | `transfer.timeout.base_sec` | `300` | Base budget or fixed timeout |
 | `transfer.timeout.min_speed_mib_s` | `2.0` | Assumed minimum throughput |
-| `transfer.timeout.max_sec` | `21600` | Per-file upper bound |
+| `transfer.timeout.max_sec` | `21600` | Per-file upper bound in automatic mode (effective bound is at least `max(base_sec, max_sec)`) |
 | `transfer.rename.timeout_sec` | `60` | Timeout for one remote final-placement/rename attempt (seconds); must be positive |
 | `transfer.rename.retries` | `1` | Extra retries after a failed rename; non-negative integer, `0` disables retries |
 | `transfer.rename.retry_backoff_sec` | `1.0` | Fixed wait before each rename retry (seconds); non-negative, `0` retries immediately |
@@ -458,7 +473,9 @@ integrity, corruption handling and outbox semantics are described in
 | `state.lock_path` | `""` | Operation lock override |
 
 Empty values derive from `state.dir`. The outbox holds events not yet pushed to
-the NAS; **do not delete it casually**. On POSIX the state directory and local
+the NAS; **do not delete it casually**. Changing `state.dir` only affects state
+paths and does not change the defaults of `logging.file` or `cache.dir` (each
+has its own default path). On POSIX the state directory and local
 mirror/outbox/journal directories are `0700` and sensitive files are `0600`;
 `doctor` reports permission, ownership and symlink anomalies (Windows skips
 permission-bit checks).
@@ -515,7 +532,7 @@ photos and are unaffected. Video-only directory layouts such as
 |---|---|---|
 | `fast_skip.known` | `auto` | `auto` enables, `off` disables (all photos get a full SHA-256) |
 | `fast_skip.verify_sample` | `50` | Trusted photos spot-checked per run; `0` disables |
-| `fast_skip.full_hash_interval_days` | `0` | Full-hash reminder interval; `0` disables |
+| `fast_skip.full_hash_interval_days` | `0` | Full-hash reminder interval in days; only logs a reminder, never triggers a full hash automatically; `0` disables |
 | `fast_skip.verified_ttl_days` | `0` | Trust manifest entries fully verified within the last N days; `0` disables the window |
 
 Fast skip only trusts local manifest entries that were fully hashed before;
@@ -536,7 +553,7 @@ see [`daily-use.en.md`](daily-use.en.md) section 3 for the full trust boundary.
 
 `audit --hash` always follows target capabilities and has no extra mode switch.
 The legacy `audit.hash_mode` key is deprecated and ignored with a warning; run
-`nasphotosync config migrate --write` to remove it.
+`nasphotosync config migrate` to remove it.
 
 `nice` / `ionice` only apply to backends with a remote shell; `nice` must be an
 integer in `-20`–`19` and `ionice_class` an integer in `0`–`3`. Invalid types
@@ -576,8 +593,8 @@ feedback:
     show_mount_point: true
 ```
 
-On containers, NAS-local runs and headless systems, set sound and notifications
-to `"off"`.
+In containers, on NAS-local runs, and on headless systems, set sound and
+notifications to `"off"`.
 
 ### 9.3 `hooks`
 
@@ -625,7 +642,7 @@ Events:
   pipes or redirection are needed;
 - Do not put tokens or topic names in command arguments; read them from
   environment variables or a protected file in the script;
-- See [`notifications.md`](notifications.md) for the headless push example
+- See [`notifications.en.md`](notifications.en.md) for the headless push example
   (ntfy);
 - See
   [`../dev/design/command-hooks-design.md`](../dev/design/command-hooks-design.md)
@@ -815,16 +832,9 @@ feedback:
 
 ### Headless notifications or post-sync integration
 
-```yaml
-hooks:
-  commands:
-    - command: ["/usr/local/bin/nas-photosync-notify"]
-      events: ["failure", "partial"]
-      timeout_sec: 10
-```
-
-See [`notifications.md`](notifications.md) for the wrapper script and ntfy
-example.
+See §9.3 on this page for the configuration block, event semantics, and
+validation rules, and [`notifications.en.md`](notifications.en.md) for the wrapper
+script and ntfy example.
 
 ### Switch to monthly directories
 
@@ -863,7 +873,7 @@ nasphotosync status
 # Read-only card detection
 nasphotosync inspect
 
-# Local read-only preview (no NAS access, no writes)
+# Local read-only preview (no NAS access, no business-state writes)
 nasphotosync preview
 ```
 
@@ -873,4 +883,4 @@ paths first. For legacy files, inspect the migration with
 
 ---
 
-**Related**: [user documentation](README.md) · [commands](commands.md) · [configuration](configuration.md) · [troubleshooting](troubleshooting.md)
+**Related**: [User guide](README.en.md) · [Command reference](commands.en.md) · [Troubleshooting](troubleshooting.en.md)

@@ -38,10 +38,10 @@ uv run python devtools/check-windows-compat.py
 uv run pytest
 uv run python devtools/check-coverage.py
 
-# 构建产物校验
-uv build
-uv run python devtools/check-wheel.py dist/*.whl
-uv run python devtools/check-sdist.py dist/*.tar.gz
+# 构建产物校验（先 uv sync --locked 安装锁定的 uv-build 后端）
+uv build --no-build-isolation
+uv run --locked python devtools/check-wheel.py dist/*.whl
+uv run --locked python devtools/check-sdist.py dist/*.tar.gz
 
 # 本地镜像内容校验（需要 Docker）
 python3 devtools/check-docker-image.py --variant default nas-photosync:local
@@ -54,4 +54,4 @@ python3 devtools/check-docker-image.py --variant webdav nas-photosync:local-webd
 配置文件。
 
 Windows 验收工具的使用步骤见
-`docs/dev/test-plans/windows-test-plan.md`。
+[`docs/dev/test-plans/windows-test-plan.md`](../docs/dev/test-plans/windows-test-plan.md)。

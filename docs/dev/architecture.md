@@ -69,7 +69,7 @@ src/nas_photosync/
 │   ├── parser.py               # 参数解析
 │   ├── context.py              # 配置对象缓存与语言归并
 │   ├── decorators.py           # 操作锁装饰器
-│   ├── output.py               # status/inspect 输出
+│   ├── output.py               # sync/status/inspect/preview/verify-card 等输出辅助
 │   └── commands/
 │       ├── sync.py             # sync / watch / inspect
 │       ├── preview.py          # preview 本地只读预览命令
@@ -81,7 +81,7 @@ src/nas_photosync/
 │       └── system.py           # system install/uninstall/status
 │
 ├── core/                       # 模型、常量与仅依赖标准库的跨层安全文件原语
-│   ├── version.py              # 静态版本号（唯一来源）
+│   ├── version.py              # 静态版本号（与 pyproject.toml 双处同步，check-version 校验）
 │   ├── events.py               # 账本事件模型、kind/time_source、UTC 时间
 │   ├── i18n.py                 # tr()/trn() 内存查表，缺翻译回落英文
 │   ├── media.py                # 媒体扩展名与 photo/video 类型判断
@@ -178,7 +178,7 @@ platforms → core
 storage   → core
 target    → core
 media     → core
-source    → media
+source    → core, media
 ledger    → core, target, storage
 sync      → core, platforms, media, source, storage, target, ledger
 app       → 以上全部（组合根）
@@ -213,7 +213,7 @@ cli       → app, core
 | `platforms` | `core` | 无 |
 | `storage` | `core` | 无 |
 | `media` | `core` | 扩展名常量集中在 `core/media.py`，`PhotoFile` 也在 `core`；`media/formats.py` 仅兼容导出 |
-| `source` | `media` | 未直接使用 `platforms`，不影响分层 |
+| `source` | `core`、`media` | 使用 `core` 的文件名/模型与 `media` 的扫描、元数据能力；未直接使用 `platforms`，不影响分层 |
 | `target` | `core` | 使用 `core/photo.PhotoFile`；本地、SFTP 与 WebDAV 后端各自实现文件原语，WebDAV 的 `httpx` 延迟导入 |
 | `ledger` | `core`、`target`、`storage` | 导入编排位于 `sync/import_nas.py` |
 | `sync` | `core`、`source`、`ledger`、`media`、`platforms`、`target`、`storage` | 不依赖 `app` |
@@ -343,7 +343,8 @@ _direct_upload       # transfer.strategy=direct 或单个超大文件回退直�
   配置文件；配置加载后再叠加 `language`。
 - **翻译方式**：英文原文即 msgid，用户可见文案调用 `tr()`/`trn()`；缺翻译
   回落英文。繁体暂由别名映射到简体，注册 `zh-Hant` 即可扩展。
-- **日志固定英文**：日志不调用 `tr()`，并写入 stderr；`--json` 输出、配置键、
+- **日志以英文为主**：核心流程日志不调用 `tr()`，并写入 stderr（少数组件/后端
+  错误细节可能保留原语言）；`--json` 输出、配置键、
   退出码与账本格式永不翻译。
 - **Shell 脚本**：`scripts/i18n/en.sh` 与 `zh-Hans.sh` 提供 `msg_*` 函数，
   `_i18n.sh` 负责检测与加载；`sudo` 下会读取 `SUDO_USER` 的配置回落。
@@ -410,10 +411,12 @@ tests/
 ├── conftest.py
 ├── test_architecture.py       # 包依赖方向与无环检查
 ├── test_docs_links.py         # 文档相对链接与中英配对
+├── test_docs_site.py          # 文档站点导航/翻译配置检查
 ├── test_entrypoint.py         # 包入口与退出码透传
 ├── test_i18n_catalog.py       # 文案目录与代码一致性
-├── test_log_language.py       # 日志固定英文检查
+├── test_log_language.py       # 日志语言检查
 ├── test_packaging.py          # 元数据、模板与 sdist 排除规则
+├── test_supply_chain.py       # CI/发布供应链固定与权限检查
 ├── app/
 ├── cli/
 ├── core/

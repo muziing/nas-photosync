@@ -29,7 +29,7 @@
 | outbox | `~/.local/share/nas-photosync/outbox` | 尚未成功推送到 NAS 的事件 | **不要删除** |
 | SQLite 缓存 | `~/.local/share/nas-photosync/cache.db` | 加速查询、保存状态 | 可删除后重建 |
 | 卡片清单 | `cache.db` 同目录的 `manifest.db` | 快速跳过用的本地清单 | 可删除，下次全量哈希 |
-| 照片 | `destination.photos_root` | 照片内容本体；`photos.layout` 决定平铺或 `YYYY-MM` 月度目录 | 由用户管理 |
+| 照片 | 远程后端为 `destination.photos_root`；`local` 后端优先 `destination.local.photos_dir`（为空回退 `photos_root`） | 照片内容本体；`photos.layout` 决定平铺或 `YYYY-MM` 月度目录 | 由用户管理 |
 
 账本以内容哈希识别照片/视频，并记录拍摄时间与时区；GPS 坐标只在内存中使用，
 不会写入账本或日志。账本中的文件位置是相对 `destination.photos_root` 的路径；
@@ -39,11 +39,14 @@
 
 ## 3. 账本语义
 
-| 状态 | 含义 | 下次同步是否上传 |
+账本持久状态只有 `processed` 与 `forgotten`；`ignored` 是 `processed` 状态下
+最近一次事件为显式忽略的语义标记，不是独立持久状态。
+
+| 事件/状态 | 含义 | 下次同步是否上传 |
 |---|---|---|
-| `processed` | 已上传、已采纳或已被忽略 | 否 |
+| `uploaded` / `adopted` → `processed` | 已上传或已采纳 | 否 |
+| `ignored` → 仍为 `processed` | 用户显式忽略 | 否 |
 | `forgotten` | 用户显式要求重新处理 | 是 |
-| `ignored` | 用户显式忽略 | 否 |
 
 账本是只追加的：恢复不会删除旧事件，而是追加一个 `forgotten` 事件。
 
@@ -108,16 +111,8 @@ nasphotosync restore --missing --yes
 nasphotosync status
 ```
 
-会先推送 outbox、拉取 NAS 账本，再显示：
-
-| 字段 | 含义 |
-|---|---|
-| `total` | 账本中的内容总数 |
-| `processed` | 已处理 |
-| `forgotten` | 已恢复、允许重新上传 |
-| `present` | 已知位置当前存在 |
-| `missing` | 已知位置当前不存在 |
-| `unknown_presence` | 尚未对账 |
+会先推送 outbox、拉取 NAS 账本，再显示账本计数与最近记录；字段说明见
+[`commands.md`](commands.md) 第 5 节。
 
 ### 拉取账本
 
@@ -143,8 +138,9 @@ nasphotosync ledger import --from-nas
 nasphotosync rebuild
 ```
 
-从本地账本镜像回放，重建 SQLite；随后尝试拉取远端最新段并校验 NAS 文件。
-远端不可达时，本地回放仍会执行。
+从本地账本镜像回放，重建 SQLite；随后尝试拉取并校验远端账本段、列出 NAS
+照片目录并更新 `present`（不做远端文件内容哈希校验）。远端不可达时，本地
+回放仍会执行。
 
 ### 目录对账
 
@@ -181,8 +177,9 @@ nasphotosync verify-card --json
 ```
 
 `verify-card` 从卡这一侧回答“是否可以格式化”：默认现场计算卡上内容的完整
-SHA-256，并确认所有文件已登记、NAS 位置存在且大小一致时才返回 `safe`。
-`--quick` 和 `--offline` 只提供有限结论，不会给出 `safe`。
+SHA-256，并确认所有文件已登记、NAS 位置存在且大小一致时才返回 `safe`
+（人类输出为 `SAFE TO FORMAT` / 中文“可以格式化”）。`--quick` 和 `--offline`
+只提供有限结论，不会给出 `safe`。
 
 它不会写卡、追加账本、更新 `present`、上传或格式化；`present` 仍由
 `reconcile` 维护。在线核验对 NAS 只做“远端大小确认”，不重新计算 NAS 内容
@@ -196,7 +193,8 @@ SHA-256，并确认所有文件已登记、NAS 位置存在且大小一致时才
 nasphotosync ledger export --out ~/nas-photosync-ledger.jsonl
 ```
 
-把所有本地段合并成一个文件，便于备份或分析。
+把所有本地段合并成一个文件，便于备份或分析；输出权限和导出上限见
+[`commands.md`](commands.md) 第 6 节。
 
 ---
 

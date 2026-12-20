@@ -75,7 +75,8 @@ nasphotosync watch                   # 等待一张卡，同步一次后退出
 `--profile client-webdav`（WebDAV，需安装 `nas-photosync[webdav]`）、
 `--profile nas-docker`（NAS 容器）。通常只需填 NAS 地址、登录凭据和照片/账本
 目录；第一次同步前可先用 `nasphotosync inspect` 和 `nasphotosync preview` 只读预览，
-完全本地、不访问 NAS、不写任何东西。
+完全本地、不访问 NAS、不写清单/账本/缓存等业务状态（`preview` 仅可能创建或更新
+本地操作锁与日志）。
 
 逐步安装命令请看下方场景表对应的安装文档；全部配置字段见
 [配置参考](https://github.com/muziing/nas-photosync/blob/master/docs/user/configuration.md)。
@@ -148,8 +149,8 @@ nasphotosync watch                   # 等待一张卡，同步一次后退出
 
 ## 参与贡献
 
-- 开发环境、测试门禁、代码风格和提交规范见 [`CONTRIBUTING.md`](https://github.com/muziing/nas-photosync/blob/master/CONTRIBUTING.md)；
-- 安全问题和漏洞披露方式见 [`SECURITY.md`](https://github.com/muziing/nas-photosync/blob/master/SECURITY.md)；
+- 开发环境、测试门禁、代码风格和提交规范见 [`CONTRIBUTING.md`](https://github.com/muziing/nas-photosync/blob/master/CONTRIBUTING.md)（目前仅中文）；
+- 安全问题和漏洞披露方式见 [`SECURITY.md`](https://github.com/muziing/nas-photosync/blob/master/SECURITY.md)（目前仅中文）；
 - 提交前请确保没有把真实 NAS 地址、私钥、`known_hosts`、照片或账本数据带入仓库。
 
 ---
