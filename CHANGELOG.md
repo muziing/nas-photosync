@@ -5,29 +5,50 @@
 `MAJOR.MINOR.PATCH`；0.x 阶段的 MINOR 版本可能包含行为调整。
 只记录软件行为与分发变化；文档同步随对应功能交付，不单列条目。
 
-## [Unreleased]
+## [0.8.0] - 2026-12-20
+
+### 新增
+
+- 新增 `fast_skip.verified_ttl_days`（默认 0）：限制快速跳过对历史已确认条目
+  的信任时间窗口；过期或时间异常条目不再快速跳过，`verify-card --quick`
+  会将其记为未验证；
+- `verify-card` 增加更明确的警告，区分远端仅确认文件存在与大小、未重新核对
+  内容哈希的情况，并提示不可信的卡片清单或本地缓存；`--quick` 与 `--offline`
+  模式的最高结论为 `likely_safe`。
 
 ### 变更
 
-- 收紧输入与路径校验：SFTP 批处理传输改用严格校验后的 `sftp put`，拒绝
-  控制字符、危险文件名与越界账本路径；Windows 非法文件名字符替换为 `_`、
-  保留设备名加前缀；终端、日志与 JSON 输出对控制字符做可见转义；
-- 收紧连接与凭据安全：显式 `strict_host_key_checking: false` 或
-  `batch_mode: false` 会被配置校验、`doctor` 与 `watch` 预检拒绝；校验 SSH
-  主机/用户名/端口与 WebDAV URL、密码文件权限/属主/符号链接，WebDAV 客户端
-  对异常或过大响应设置资源上限并安全失败；
-- 收紧本地状态与缓存权限：POSIX 下配置、状态、缓存、日志、outbox、journal
-  与锁文件使用 `0700`/`0600` 与原子写；权限或属主异常的本地缓存/清单会被
-  拒绝信任、隔离重建（必要时从 NAS 严格账本重建）并禁用本轮快速跳过；
-  `verify-card --quick` 输出对应的不可信权限警告；
-- 配置与 CLI 数值解析拒绝 `NaN`/`Infinity`、布尔、溢出与超范围值；
-  `watch --loop` 等待使用可中断短休眠，`SIGTERM` 退出 0、`SIGINT` 退出 130；
-- 容器与分发加固：Docker 基础镜像固定到上游 digest，Compose 示例增加只读
-  根文件系统、丢弃 capability、`pids_limit: 256` 与 `container_name`；
-  镜像发布对预发布版本只发布明确版本 tag，并附带 provenance 与 SBOM
-  attestation；
-- `fast_skip.verified_ttl_days`（默认 0）可限制 L0 快速跳过与
-  `verify-card --quick` 信任条目的有效时间窗口。
+- 文件名与路径校验更严格：危险或非法文件名会被跳过或规范化，异常字符会在
+  终端、日志与 JSON 输出中安全转义，日志不记录 GPS 位置；
+- `host_id` 与账本校验更严格：非法旧 `host_id` 会告警并重新生成，旧本地
+  状态不自动迁移；损坏或截断的账本/outbox 内容会保留但不推送，`verify-card`
+  始终校验远端分段摘要；
+- 本地敏感文件和目录权限自动收紧，权限或属主异常的缓存、清单会被隔离重建
+  并暂时禁用快速跳过；`config init --force` 与 `config migrate` 失败时保留
+  原配置，`doctor` 增加权限、属主与符号链接检查；
+- SSH/WebDAV 连接校验更严格：显式关闭连接安全保护或交互式密码提示的配置会
+  被拒绝，SSH/WebDAV 地址、端口与密码文件权限/符号链接会被校验；WebDAV、
+  SFTP 以及媒体、账本等不可信输入增加资源上限并安全失败；
+- 配置与 CLI 数值解析拒绝 `NaN`/`Infinity`、布尔、溢出和超范围值；`watch`
+  非法间隔会以退出码 2 失败，`watch --loop` 支持信号中断（`SIGTERM` 退出 0、
+  `SIGINT` 退出 130）；Windows 安装脚本拒绝控制字符并正确转义参数；
+- 自动挂载安全边界收紧：`--automount` 使用独立的 root helper，只读挂载并
+  收紧目录权限，拒绝路径穿越和非候选设备；已由 fstab/udisks 挂载的设备跳过
+  且不误卸载，旧不安全配置自动迁移并备份，`uninstall-udev` 一并清理 helper；
+  外部命令改用绝对路径与 `--` 参数；
+- 容器与分发加固：Docker 镜像基础固定 digest，`/app` 不可写，Compose 示例
+  默认只读根文件系统并限制权限与进程数；预发布镜像只发布明确版本 tag 并
+  附带 provenance/SBOM；PyPI/Docker 发布前校验 tag 来源与版本一致，发布产物
+  附带并复核校验和。
+
+### 修复
+
+- 修复 Windows 上文件身份判断不一致导致同步/`verify-card` 误判文件变化，
+  以及本地后端上传后临时文件残留；
+- 修复配置校验失败、`verify-card --json` 出错、锁路径不可用等情况下的错误
+  输出与退出码，避免打印堆栈或输出损坏的 JSON；
+- 修正 `inspect`/卡片识别统计与 `sync`/`preview` 计数不一致，以及 `doctor`
+  在线检查重复校验与重复告警。
 
 ## [0.7.0] - 2026-12-18
 
@@ -238,7 +259,7 @@
 
 <!-- 版本对比链接；0.5.0 未打 tag，使用其发布提交 df88e63 作为边界 -->
 
-[Unreleased]: https://github.com/muziing/nas-photosync/compare/v0.7.0...HEAD
+[0.8.0]: https://github.com/muziing/nas-photosync/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/muziing/nas-photosync/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/muziing/nas-photosync/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/muziing/nas-photosync/compare/v0.5.1...v0.5.2
