@@ -127,10 +127,13 @@ after rejecting it.
 Use the read-only `nasphotosync inspect` command to diagnose detection without
 contacting the NAS; see sections 4 and 12 of
 [`commands.en.md`](commands.en.md) for options, output fields and exit codes. Add
-`--verbose` to see more detailed rejection reasons and card identity; when
-automatic enumeration misses a card (including readers reported as fixed disks),
-passing the mount point or drive letter explicitly checks it with the `manual`
-strategy.
+`--verbose` to see more detailed rejection reasons and card identity as well as
+the label, volume ID, read-only state, system-disk status and discovery source
+(device, transport and filesystem are shown by default too); when automatic
+enumeration misses a card (including readers reported as fixed disks), passing
+the mount point or drive letter explicitly checks it with the `manual` strategy.
+If volume metadata lookup fails, it only shows `-` and does not affect detection
+results or exit codes.
 
 ---
 

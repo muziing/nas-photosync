@@ -202,7 +202,7 @@ No NAS access, no uploads, no database writes.
 |---|---|
 | `PATH` | Mount point or drive letter; enumerates candidate volumes when omitted |
 | `--json` | Emit machine-readable JSON |
-| `--verbose` | Emit more diagnostics, such as the card identity |
+| `--verbose` | Emit more diagnostics, such as the card identity, label, volume ID, read-only state, system-disk status and discovery source |
 
 Examples:
 
@@ -216,18 +216,49 @@ nasphotosync inspect /media/user/SD_CARD --json --verbose
 
 The output reports the strict / balanced / manual verdicts, rejection reasons,
 and jpg / raw / heif / video / sidecar counts. When
-`media.include_videos: false`, it also shows that videos are disabled. See
-[`supported-cards.en.md`](supported-cards.en.md) for detection rules and
-supported devices.
+`media.include_videos: false`, it also shows that videos are disabled. After
+`Volume:`, a brief metadata line shows the device, transport and filesystem by
+default; `--verbose` additionally shows the label, volume ID, read-only state,
+system-disk status and discovery source. This metadata is read-only and
+best-effort (using `lsblk` on Linux and read-only system APIs on Windows);
+unavailable fields are shown as `-`, query failures never fail the command, and
+no NAS access is performed. See [`supported-cards.en.md`](supported-cards.en.md)
+for detection rules and supported devices.
 
 `--json` prints a single object `{"volumes": [...]}` on stdout; each volume
-contains `mount_point` and the three verdict objects `strict` / `balanced` /
-`manual`. Each verdict object contains `policy`, `is_camera`, `reason`,
-`has_dcim`, `dcf_dirs`, `media_total`, `jpg_count`, `raw_count`, `heif_count`,
-`video_count`, `sidecar_count`, `videos_enabled`, `raw_fallback`, `exif` (`make` /
-`model` / `datetime_original`, or `null`), `card_id`, `card_id_source`,
-`card_id_reliable`, `total_bytes`, and `free_bytes`. JSON field names and status
-values are never translated.
+contains `mount_point`, a top-level `volume` object, and the three verdict
+objects `strict` / `balanced` / `manual`. The `volume` object always contains
+`discovery` (`lsblk` / `fs` / `windows` / `manual`), `device`, `transport`,
+`filesystem`, `label`, `volume_id`, `volume_id_kind` (`uuid` / `serial` /
+`null`), `read_only`, and `system_disk`; missing fields are emitted as `null`
+and keys are never omitted. Each verdict object contains `policy`, `is_camera`,
+`reason`, `has_dcim`, `dcf_dirs`, `media_total`, `jpg_count`, `raw_count`,
+`heif_count`, `video_count`, `sidecar_count`, `videos_enabled`, `raw_fallback`,
+`exif` (`make` / `model` / `datetime_original`, or `null`), `card_id`,
+`card_id_source`, `card_id_reliable`, `total_bytes`, and `free_bytes`. JSON
+field names and status values are never translated.
+
+Example `volume` object:
+
+```json
+{
+  "mount_point": "/media/user/SD_CARD",
+  "volume": {
+    "discovery": "lsblk",
+    "device": "/dev/sda1",
+    "transport": "usb",
+    "filesystem": "exfat",
+    "label": "EOS_DIGITAL",
+    "volume_id": "ABCD-1234",
+    "volume_id_kind": "uuid",
+    "read_only": false,
+    "system_disk": false
+  },
+  "strict": { "...": "..." },
+  "balanced": { "...": "..." },
+  "manual": { "...": "..." }
+}
+```
 
 ---
 

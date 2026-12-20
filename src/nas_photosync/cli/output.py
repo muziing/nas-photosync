@@ -14,7 +14,12 @@ from pathlib import Path
 from typing import Any
 
 from nas_photosync.app.runtime import Runtime
-from nas_photosync.app.services import identify_card, inspect_card
+from nas_photosync.app.services import (
+    CardIdentity,
+    VolumeInfo,
+    identify_card,
+    inspect_card,
+)
 from nas_photosync.core.filenames import escape_control_characters
 from nas_photosync.core.i18n import tr
 from nas_photosync.core.preview import (
@@ -493,27 +498,54 @@ def _print_status(
             )
 
 
+def _read_disk_usage(path: Path) -> tuple[int | None, int | None]:
+    """
+    读取挂载点容量
+
+    Args:
+        path: 挂载点路径
+
+    Returns:
+        ``(total_bytes, free_bytes)``；读取失败时均为 ``None``
+    """
+    try:
+        usage = shutil.disk_usage(path)
+        return usage.total, usage.free
+    except OSError:
+        return None, None
+
+
 def _verdict_payload(
     path: Path,
     policy: str,
     *,
     include_videos: bool = True,
+    measurement: tuple[CardIdentity, int | None, int | None] | None = None,
 ) -> dict[str, Any]:
-    """构造 inspect 的 JSON 片段"""
+    """
+    构造 inspect 的单个策略 JSON 片段
+
+    Args:
+        path: 挂载点路径
+        policy: 识别策略
+        include_videos: 视频是否参与识别
+        measurement: 已读取的 ``(card, total_bytes, free_bytes)``；为 ``None`` 时
+            现查，供批量构造三种策略时复用
+
+    Returns:
+        策略判定与卡片信息 JSON 对象
+    """
     verdict = inspect_card(
         path,
         policy=policy,
         use_cache=False,
         include_videos=include_videos,
     )
-    card = identify_card(path)
-    try:
-        usage = shutil.disk_usage(path)
-        total_bytes: int | None = usage.total
-        free_bytes: int | None = usage.free
-    except OSError:
-        total_bytes = None
-        free_bytes = None
+    if measurement is None:
+        card = identify_card(path)
+        total_bytes, free_bytes = _read_disk_usage(path)
+    else:
+        card, total_bytes, free_bytes = measurement
     return {
         "mount_point": str(path),
         "policy": policy,
@@ -547,4 +579,60 @@ def _verdict_payload(
         "card_id_reliable": card.reliable,
         "total_bytes": total_bytes,
         "free_bytes": free_bytes,
+    }
+
+
+def _inspect_verdicts(
+    path: Path,
+    *,
+    include_videos: bool = True,
+) -> dict[str, dict[str, Any]]:
+    """
+    构造 inspect 的 strict / balanced / manual 三个判定片段
+
+    每个卷只读取一次卡片标识与容量，再复用到三个策略，减少重复外部命令。
+
+    Args:
+        path: 挂载点路径
+        include_videos: 视频是否参与识别
+
+    Returns:
+        以策略名为键的 JSON 对象字典
+    """
+    card = identify_card(path)
+    total_bytes, free_bytes = _read_disk_usage(path)
+    measurement = (card, total_bytes, free_bytes)
+    return {
+        policy: _verdict_payload(
+            path,
+            policy,
+            include_videos=include_videos,
+            measurement=measurement,
+        )
+        for policy in ("strict", "balanced", "manual")
+    }
+
+
+def _volume_payload(info: VolumeInfo) -> dict[str, Any]:
+    """
+    构造 inspect 的顶层 ``volume`` 对象
+
+    字段缺失统一输出 ``None``，不省略 key；字段名稳定且不翻译。
+
+    Args:
+        info: 卷与设备元数据
+
+    Returns:
+        固定字段集合的 JSON 对象
+    """
+    return {
+        "discovery": info.discovery,
+        "device": info.device,
+        "transport": info.transport,
+        "filesystem": info.filesystem,
+        "label": info.label,
+        "volume_id": info.volume_id,
+        "volume_id_kind": info.volume_id_kind,
+        "read_only": info.read_only,
+        "system_disk": info.system_disk,
     }

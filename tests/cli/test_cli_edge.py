@@ -20,6 +20,7 @@ from nas_photosync.media.exif import ExifInfo
 from nas_photosync.platforms.locking import operation_lock
 from nas_photosync.source.cardcheck import CardVerdict
 from nas_photosync.source.cardid import CardIdentity
+from nas_photosync.source.mounts import VolumeInfo
 
 
 def make_config(tmp_path: Path) -> Config:
@@ -102,7 +103,7 @@ class TestInspectBranches:
     def test_no_candidate_mounts_returns_one(self, tmp_path):
         config = make_config(tmp_path)
         with patch(
-            "nas_photosync.cli.commands.sync.list_candidate_mounts",
+            "nas_photosync.cli.commands.sync.list_candidate_volumes",
             return_value=[],
         ):
             assert main(["--config", str(config.config_path), "inspect"]) == 1
@@ -299,7 +300,7 @@ class TestMaintenanceBranches:
 
         with patch.object(
             sync_module,
-            "list_candidate_mounts",
-            return_value=[tmp_path],
+            "list_candidate_volumes",
+            return_value=[VolumeInfo(tmp_path, discovery="fs")],
         ):
             assert main(["--config", str(config.config_path), "inspect"]) == 0
