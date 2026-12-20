@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from nas_photosync.app.config import Config
+from nas_photosync.app.config_models import NotificationSettings
 from nas_photosync.app.config_parsers import _parse_bool
 from nas_photosync.core.verify import VerifyMode
 from nas_photosync.ledger.client import (
@@ -359,17 +360,20 @@ def build_notifier(config: Config) -> DesktopNotifier:
     )
 
 
-def build_feedback(config: Config) -> Feedback:
+def _build_feedback_backends(
+    config: Config,
+) -> tuple[SoundPlayer, DesktopNotifier, NotificationSettings]:
     """
-    根据配置构建声音与桌面通知反馈
+    构建声音与通知后端并返回通知设置
 
-    桌面会话只探测一次，同时供声音和通知后端使用；无会话时后端自行降级。
+    桌面会话只探测一次，同时供声音和通知后端使用，避免两个通道看到不一致
+    的会话状态。
 
     Args:
         config: 配置对象
 
     Returns:
-        :class:`Feedback` 实例
+        ``(声音播放器, 桌面通知器, 通知设置)``
     """
     sound_settings = config.sound_settings()
     notification_settings = config.notification_settings()
@@ -387,6 +391,36 @@ def build_feedback(config: Config) -> Feedback:
         session=session,
         default_timeout_sec=notification_settings.timeout_sec,
     )
+    return sound, notifier, notification_settings
+
+
+def build_feedback_backends(config: Config) -> tuple[SoundPlayer, DesktopNotifier]:
+    """
+    根据配置构建声音与通知后端，供 ``feedback-test`` 诊断复用
+
+    Args:
+        config: 配置对象
+
+    Returns:
+        ``(声音播放器, 桌面通知器)``
+    """
+    sound, notifier, _ = _build_feedback_backends(config)
+    return sound, notifier
+
+
+def build_feedback(config: Config) -> Feedback:
+    """
+    根据配置构建声音与桌面通知反馈
+
+    桌面会话只探测一次，同时供声音和通知后端使用；无会话时后端自行降级。
+
+    Args:
+        config: 配置对象
+
+    Returns:
+        :class:`Feedback` 实例
+    """
+    sound, notifier, notification_settings = _build_feedback_backends(config)
 
     raw_log_path = str(config.logging.get("file", "") or "").strip()
     log_path = str(Path(raw_log_path).expanduser()) if raw_log_path else ""

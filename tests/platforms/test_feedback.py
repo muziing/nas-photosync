@@ -7,8 +7,12 @@ from __future__ import annotations
 from unittest.mock import MagicMock, patch
 
 from nas_photosync.app import i18n as app_i18n
+from nas_photosync.core.feedback import (
+    FeedbackBackendResult,
+    FeedbackChannelStatus,
+)
 from nas_photosync.core.results import SyncResult, SyncStatus
-from nas_photosync.platforms.feedback import Feedback
+from nas_photosync.platforms.feedback import Feedback, diagnose_feedback_channels
 from nas_photosync.platforms.notify import Notification
 
 
@@ -366,3 +370,147 @@ class TestEnglishNotifications:
         feedback, _, notifier = make_feedback()
         feedback.notify_result(SyncResult(status=SyncStatus.SUCCESS))
         assert sent_notification(notifier).body.startswith("No new photos to upload")
+
+
+class TestFeedbackDiagnostics:
+    """反馈诊断编排测试"""
+
+    @staticmethod
+    def _players(mode: str = "auto") -> tuple[MagicMock, MagicMock]:
+        """构造带模式与结果方法的替身后端"""
+        sound = MagicMock()
+        sound.mode = mode
+        notifier = MagicMock()
+        notifier.mode = mode
+        return sound, notifier
+
+    def test_selected_and_unselected_channels(self):
+        """未选通道标记 not_tested，选中通道调用测试方法"""
+        sound, notifier = self._players()
+        sound.test_pattern.return_value = FeedbackBackendResult(
+            FeedbackChannelStatus.OK,
+            "buzzer:beep",
+        )
+        notifier.test_notification.return_value = FeedbackBackendResult(
+            FeedbackChannelStatus.DISABLED,
+            None,
+            "notification mode is off",
+        )
+
+        result = diagnose_feedback_channels(
+            sound=sound,
+            notifier=notifier,
+            test_sound=True,
+            test_notifications=False,
+            check_only=False,
+        )
+
+        assert result.sound.selected is True
+        assert result.sound.status is FeedbackChannelStatus.OK
+        assert result.sound.backend == "buzzer:beep"
+        assert result.notifications.selected is False
+        assert result.notifications.status is FeedbackChannelStatus.NOT_TESTED
+        assert result.notifications.mode == "auto"
+        assert result.notifications.backend is None
+        assert result.status == "ok"
+        assert result.exit_code == 0
+        sound.test_pattern.assert_called_once_with()
+        sound.probe.assert_not_called()
+        notifier.test_notification.assert_not_called()
+
+    def test_check_only_uses_probe_without_sending_notification(self):
+        """check-only 使用 probe，不构造或发送通知"""
+        sound, notifier = self._players()
+        sound.probe.return_value = FeedbackBackendResult(
+            FeedbackChannelStatus.OK,
+            "desktop:pw-play",
+        )
+        notifier.probe.return_value = FeedbackBackendResult(
+            FeedbackChannelStatus.UNAVAILABLE,
+            None,
+            "no desktop session",
+        )
+
+        result = diagnose_feedback_channels(
+            sound=sound,
+            notifier=notifier,
+            test_sound=True,
+            test_notifications=True,
+            check_only=True,
+        )
+
+        assert result.check_only is True
+        assert result.sound.status is FeedbackChannelStatus.OK
+        assert result.notifications.status is FeedbackChannelStatus.UNAVAILABLE
+        assert result.status == "failed"
+        assert result.exit_code == 1
+        sound.probe.assert_called_once_with()
+        sound.test_pattern.assert_not_called()
+        notifier.probe.assert_called_once_with()
+        notifier.test_notification.assert_not_called()
+
+    def test_channel_exceptions_are_isolated(self):
+        """单通道异常转为 failed，不影响另一通道结果"""
+        sound, notifier = self._players()
+        sound.test_pattern.side_effect = RuntimeError("boom")
+        notifier.test_notification.return_value = FeedbackBackendResult(
+            FeedbackChannelStatus.OK,
+            "notify-send",
+        )
+
+        result = diagnose_feedback_channels(
+            sound=sound,
+            notifier=notifier,
+            test_sound=True,
+            test_notifications=True,
+            check_only=False,
+        )
+
+        assert result.sound.status is FeedbackChannelStatus.FAILED
+        assert result.sound.backend is None
+        assert result.sound.detail == "sound test failed: boom"
+        assert result.notifications.status is FeedbackChannelStatus.OK
+        assert result.exit_code == 1
+
+        sound2, notifier2 = self._players()
+        sound2.probe.return_value = FeedbackBackendResult(
+            FeedbackChannelStatus.OK,
+            "buzzer:beep",
+        )
+        notifier2.probe.side_effect = RuntimeError("dbus down")
+        check = diagnose_feedback_channels(
+            sound=sound2,
+            notifier=notifier2,
+            test_sound=True,
+            test_notifications=True,
+            check_only=True,
+        )
+        assert check.notifications.status is FeedbackChannelStatus.FAILED
+        assert check.notifications.detail == "notification test failed: dbus down"
+        assert check.sound.status is FeedbackChannelStatus.OK
+
+    def test_test_notification_title_uses_prefix_and_no_mount_point(self):
+        """测试通知标题带项目前缀且不含挂载点等隐私信息"""
+        app_i18n.activate("en")
+        sound, notifier = self._players()
+        sound.test_pattern.return_value = FeedbackBackendResult(
+            FeedbackChannelStatus.OK,
+            "buzzer:beep",
+        )
+        notifier.test_notification.return_value = FeedbackBackendResult(
+            FeedbackChannelStatus.OK,
+            "notify-send",
+        )
+
+        diagnose_feedback_channels(
+            sound=sound,
+            notifier=notifier,
+            test_sound=False,
+            test_notifications=True,
+            check_only=False,
+        )
+
+        notification = notifier.test_notification.call_args.args[0]
+        assert notification.title == "NAS PhotoSync: feedback test"
+        assert notification.body == "Test notification from NAS PhotoSync"
+        assert "Mount point" not in notification.body

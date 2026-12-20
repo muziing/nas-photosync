@@ -12,6 +12,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import nas_photosync.platforms.notify as notify_module
+from nas_photosync.core.feedback import FeedbackChannelStatus
 from nas_photosync.platforms.notify import DesktopNotifier, Notification
 from nas_photosync.platforms.session import DesktopSession
 
@@ -396,3 +397,221 @@ class TestNotificationContent:
         env = run.call_args.kwargs["env"]
         assert env["XDG_RUNTIME_DIR"] == str(tmp_path)
         assert env["DBUS_SESSION_BUS_ADDRESS"] == f"unix:path={tmp_path / 'bus'}"
+
+
+class TestNotifyDiagnostics:
+    """结果化的通知探测与测试测试"""
+
+    def test_command_error_detail_variants(self):
+        """子进程异常转换为简短英文细节"""
+        assert (
+            notify_module._command_error_detail(
+                subprocess.CalledProcessError(3, ["cmd"])
+            )
+            == "exit code 3"
+        )
+        assert (
+            notify_module._command_error_detail(subprocess.TimeoutExpired(["cmd"], 1))
+            == "timed out"
+        )
+        assert notify_module._command_error_detail(OSError("denied")) == "denied"
+        assert notify_module._command_error_detail(RuntimeError()) == "RuntimeError"
+
+    def test_off_probe_and_test_are_disabled(self, tmp_path):
+        """off 模式探测与测试均为 disabled"""
+        notifier = make_notifier(tmp_path, mode="off")
+        for result in (
+            notifier.probe(),
+            notifier.test_notification(Notification("标题", "正文")),
+        ):
+            assert result.status is FeedbackChannelStatus.DISABLED
+            assert result.backend is None
+            assert "off" in result.detail
+
+    def test_linux_probe_branches(self, tmp_path):
+        """Linux 通知探测覆盖无会话、优先级与后端缺失"""
+        no_session = make_notifier(tmp_path, session=None)
+        result = no_session.probe()
+        assert result.status is FeedbackChannelStatus.UNAVAILABLE
+        assert result.detail == "no desktop session"
+
+        always = make_notifier(tmp_path, session=None, mode="always")
+        with patch(
+            "nas_photosync.platforms.notify.shutil.which",
+            side_effect=lambda name: (
+                "/usr/bin/notify-send" if name == "notify-send" else None
+            ),
+        ):
+            ok = always.probe()
+        assert ok.status is FeedbackChannelStatus.OK
+        assert ok.backend == "notify-send"
+
+        with patch(
+            "nas_photosync.platforms.notify.shutil.which",
+            side_effect=lambda name: "/usr/bin/gdbus" if name == "gdbus" else None,
+        ):
+            gdbus = make_notifier(tmp_path).probe()
+        assert gdbus.status is FeedbackChannelStatus.OK
+        assert gdbus.backend == "gdbus"
+
+        with patch("nas_photosync.platforms.notify.shutil.which", return_value=None):
+            none = make_notifier(tmp_path).probe()
+        assert none.status is FeedbackChannelStatus.UNAVAILABLE
+        assert none.detail == "no notification backend available"
+
+        with patch(
+            "nas_photosync.platforms.notify.shutil.which",
+            side_effect=RuntimeError("boom"),
+        ):
+            failed = make_notifier(tmp_path).probe()
+        assert failed.status is FeedbackChannelStatus.FAILED
+        assert failed.detail == "notification probe failed: boom"
+
+    def test_linux_test_notification_results(self, tmp_path):
+        """Linux 实际测试覆盖成功、回退、全失败与无会话"""
+        notification = Notification("标题", "正文")
+
+        no_session = make_notifier(tmp_path, session=None)
+        with patch("nas_photosync.platforms.notify.subprocess.run") as run:
+            result = no_session.test_notification(notification)
+        assert result.status is FeedbackChannelStatus.UNAVAILABLE
+        assert result.detail == "no desktop session"
+        run.assert_not_called()
+
+        with (
+            patch(
+                "nas_photosync.platforms.notify.shutil.which",
+                return_value="/usr/bin/notify-send",
+            ),
+            patch("nas_photosync.platforms.notify.subprocess.run") as run,
+        ):
+            ok = make_notifier(tmp_path).test_notification(notification)
+        assert ok.status is FeedbackChannelStatus.OK
+        assert ok.backend == "notify-send"
+        run.assert_called_once()
+
+        def which_both(name):
+            return f"/usr/bin/{name}"
+
+        def run_fallback(argv, **kwargs):
+            if argv[0] == "notify-send":
+                raise subprocess.CalledProcessError(1, argv)
+            return MagicMock(returncode=0)
+
+        with (
+            patch(
+                "nas_photosync.platforms.notify.shutil.which",
+                side_effect=which_both,
+            ),
+            patch(
+                "nas_photosync.platforms.notify.subprocess.run",
+                side_effect=run_fallback,
+            ),
+        ):
+            fallback = make_notifier(tmp_path).test_notification(notification)
+        assert fallback.status is FeedbackChannelStatus.OK
+        assert fallback.backend == "gdbus"
+
+        with (
+            patch(
+                "nas_photosync.platforms.notify.shutil.which",
+                side_effect=which_both,
+            ),
+            patch(
+                "nas_photosync.platforms.notify.subprocess.run",
+                side_effect=subprocess.CalledProcessError(2, "gdbus"),
+            ),
+        ):
+            failed = make_notifier(tmp_path).test_notification(notification)
+        assert failed.status is FeedbackChannelStatus.FAILED
+        assert failed.backend == "gdbus"
+        assert "exit code 2" in failed.detail
+
+        with patch("nas_photosync.platforms.notify.shutil.which", return_value=None):
+            missing = make_notifier(tmp_path).test_notification(notification)
+        assert missing.status is FeedbackChannelStatus.UNAVAILABLE
+        assert missing.backend is None
+        assert missing.detail == "no notification backend available"
+
+        broken = make_notifier(tmp_path)
+        with patch.object(broken, "_prepare", side_effect=RuntimeError()):
+            unexpected = broken.test_notification(notification)
+        assert unexpected.status is FeedbackChannelStatus.FAILED
+        assert unexpected.detail == "notification test failed: RuntimeError"
+
+    def test_windows_probe_and_test_results(self, tmp_path):
+        """Windows 探测与测试覆盖 Toast、气泡回退与失败"""
+        windows = make_notifier(tmp_path, session=None, platform="win32")
+        notification = Notification("标题", "正文")
+
+        with patch("nas_photosync.platforms.notify.shutil.which", return_value=None):
+            missing = windows.probe()
+        assert missing.status is FeedbackChannelStatus.UNAVAILABLE
+        assert missing.detail == "PowerShell not found"
+
+        with (
+            patch(
+                "nas_photosync.platforms.notify.shutil.which",
+                return_value="powershell",
+            ),
+            patch("nas_photosync.platforms.notify.subprocess.run") as run,
+        ):
+            probe = windows.probe()
+        assert probe.status is FeedbackChannelStatus.OK
+        assert probe.backend == "windows-toast"
+        assert "registered AUMID" in probe.detail
+        assert "balloon" in probe.detail
+        run.assert_not_called()
+
+        with (
+            patch(
+                "nas_photosync.platforms.notify.shutil.which",
+                return_value="powershell",
+            ),
+            patch("nas_photosync.platforms.notify.subprocess.run") as run,
+        ):
+            toast = windows.test_notification(notification)
+        assert toast.status is FeedbackChannelStatus.OK
+        assert toast.backend == "windows-toast"
+        run.assert_called_once()
+
+        with (
+            patch(
+                "nas_photosync.platforms.notify.shutil.which",
+                return_value="powershell",
+            ),
+            patch(
+                "nas_photosync.platforms.notify.subprocess.run",
+                side_effect=subprocess.CalledProcessError(1, "powershell"),
+            ),
+            patch("nas_photosync.platforms.notify.subprocess.Popen") as popen,
+        ):
+            balloon = windows.test_notification(notification)
+        assert balloon.status is FeedbackChannelStatus.OK
+        assert balloon.backend == "windows-balloon"
+        popen.assert_called_once()
+
+        with (
+            patch(
+                "nas_photosync.platforms.notify.shutil.which",
+                return_value="powershell",
+            ),
+            patch(
+                "nas_photosync.platforms.notify.subprocess.run",
+                side_effect=subprocess.CalledProcessError(1, "powershell"),
+            ),
+            patch(
+                "nas_photosync.platforms.notify.subprocess.Popen",
+                side_effect=OSError("cannot start"),
+            ),
+        ):
+            failed = windows.test_notification(notification)
+        assert failed.status is FeedbackChannelStatus.FAILED
+        assert failed.backend == "windows-balloon"
+        assert "windows-toast failed: exit code 1" in failed.detail
+        assert "windows-balloon failed: cannot start" in failed.detail
+
+        with patch("nas_photosync.platforms.notify.shutil.which", return_value=None):
+            no_ps = windows.test_notification(notification)
+        assert no_ps.status is FeedbackChannelStatus.UNAVAILABLE
+        assert no_ps.backend is None

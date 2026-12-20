@@ -210,20 +210,33 @@ feedback:
 
 ## 5. 排查
 
+声音或通知没有反应时，先运行本地诊断命令（不访问 NAS、不读写账本、不扫描卡片、不获取操作锁、不触发外部钩子）：
+
+```bash
+nasphotosync feedback-test                # 实际测试声音与桌面通知
+nasphotosync feedback-test --check-only   # 只检查配置、会话与后端可用性
+nasphotosync feedback-test --sound --json
+nasphotosync feedback-test --notification --json
+```
+
+`--check-only` 不播放、不发送、不生成 WAV 缓存，只探测配置、桌面会话、命令/设备是否存在。实际测试或探测成功只表示测试已交给所选后端（或后端看起来可用），**不能保证你一定听到或看到了提示**，尤其是 Windows Toast/通知中心；仍应以实际听感/屏幕和日志为准。参数、退出码 0/1/2 与固定 JSON schema 见 [`commands.md`](commands.md) 第 20 节。
+
 ### 没有声音
 
-1. 检查 `feedback.sound.mode` 是否被设为 `"off"` 或 `"desktop"`；
-2. Linux 桌面确认命令存在：`command -v pw-play paplay aplay beep`；
-3. 确认有桌面会话，或允许写入 `/dev/console`；
-4. Windows 确认使用 `auto` 或 `buzzer`，`desktop` 在 Windows 下不播放。
+1. 运行 `nasphotosync feedback-test --sound`，查看声音通道的 `mode`、`status`、`backend` 与 `detail`（`disabled` 表示配置为 `off` 或 `success_pattern` 为 `none`）；
+2. 检查 `feedback.sound.mode` 是否被设为 `"off"` 或 `"desktop"`；`desktop` 模式在无桌面会话或播放器不可用时不会回退蜂鸣器；
+3. Linux 桌面确认命令存在：`command -v pw-play paplay aplay beep`；无桌面或桌面失败时确认 `beep` 可用或 `/dev/console` 可写；
+4. Windows 确认使用 `auto` 或 `buzzer`，`desktop` 在 Windows 下不播放；确认 `winsound` 可用；
+5. 查看日志中的音频失败或降级信息。
 
 ### 没有通知
 
-1. 检查 `feedback.notifications.mode` 是否为 `"off"`；
-2. Linux 确认桌面通知守护正在运行，`notify-send "test" "hello"` 可测试；
-3. 检查对应事件开关，例如 `notify_started`、`notify_no_photos`；
-4. Windows 11 未注册 AUMID 时 Toast 会回退气泡，属于已知行为；
-5. 普通 U 盘和 Ctrl+C 不会发送通知，这是预期行为。
+1. 运行 `nasphotosync feedback-test --notification`，查看通知通道的 `mode`、`status`、`backend` 与 `detail`（例如 Linux `auto` 且无桌面会话会报告 `unavailable` / `no desktop session`）；
+2. 检查 `feedback.notifications.mode` 是否为 `"off"`；
+3. Linux 确认桌面通知守护正在运行，`notify-send "test" "hello"` 可测试；`notify-send` 不可用时程序会尝试 `gdbus`；
+4. 检查对应事件开关，例如 `notify_started`、`notify_no_photos`；
+5. Windows 11 未注册 AUMID 时 Toast 会回退气泡（可能显示为 PowerShell），属于已知行为；`feedback-test` 报告成功后仍以屏幕实际显示为准；
+6. 普通 U 盘和 Ctrl+C 不会发送通知，这是预期行为。
 
 ### 外部命令钩子没有执行
 

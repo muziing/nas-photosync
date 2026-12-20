@@ -13,6 +13,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 import nas_photosync.platforms.sound as sound_module
+from nas_photosync.core.feedback import FeedbackChannelStatus
 from nas_photosync.platforms.session import DesktopSession
 from nas_photosync.platforms.sound import SoundPlayer
 
@@ -385,3 +386,357 @@ class TestWindowsSound:
 def test_all_patterns_are_defined(pattern):
     """所有配置允许的音调模式都有定义"""
     assert pattern in sound_module.TONES
+
+
+class TestSoundDiagnostics:
+    """结果化的探测与测试方法测试"""
+
+    def test_command_error_detail_variants(self):
+        """子进程异常转换为简短英文细节"""
+        assert (
+            sound_module._command_error_detail(
+                subprocess.CalledProcessError(7, ["cmd"])
+            )
+            == "exit code 7"
+        )
+        assert (
+            sound_module._command_error_detail(subprocess.TimeoutExpired(["cmd"], 1))
+            == "timed out"
+        )
+        assert sound_module._command_error_detail(OSError("denied")) == "denied"
+        assert sound_module._command_error_detail(RuntimeError()) == "RuntimeError"
+
+    def test_off_none_and_unsupported_modes_are_disabled(self, tmp_path):
+        """off、none 与未知模式探测/测试均报告 disabled"""
+        off = make_player(tmp_path, mode="off")
+        for result in (
+            off.probe(),
+            off.test_pattern(),
+            make_player(tmp_path, success_pattern="none").probe(),
+            make_player(tmp_path, success_pattern="none").test_pattern(),
+        ):
+            assert result.status is FeedbackChannelStatus.DISABLED
+            assert result.backend is None
+
+        bogus_linux = make_player(tmp_path, mode="bogus")
+        assert bogus_linux.probe().status is FeedbackChannelStatus.DISABLED
+        assert bogus_linux.test_pattern().status is FeedbackChannelStatus.DISABLED
+        bogus_windows = make_player(tmp_path, mode="bogus", platform="win32")
+        assert bogus_windows.probe().status is FeedbackChannelStatus.DISABLED
+        assert bogus_windows.test_pattern().status is FeedbackChannelStatus.DISABLED
+        assert "unsupported" in bogus_linux.probe().detail
+
+    def test_probe_desktop_player_without_side_effects(self, tmp_path):
+        """check-only 只探测命令存在，不创建 WAV 也不执行播放"""
+        player = make_player(tmp_path)
+        with (
+            patch(
+                "nas_photosync.platforms.sound.shutil.which",
+                side_effect=lambda name: "/bin/pw-play" if name == "pw-play" else None,
+            ),
+            patch("nas_photosync.platforms.sound.subprocess.run") as run,
+        ):
+            result = player.probe()
+        assert result.status is FeedbackChannelStatus.OK
+        assert result.backend == "desktop:pw-play"
+        assert result.detail == ""
+        run.assert_not_called()
+        assert not (tmp_path / "sounds").exists()
+
+    def test_probe_desktop_unavailable_and_volume_zero(self, tmp_path):
+        """桌面会话缺失、播放器缺失或音量为 0 的报告"""
+        no_session = make_player(tmp_path, mode="desktop", session=None)
+        result = no_session.probe()
+        assert result.status is FeedbackChannelStatus.UNAVAILABLE
+        assert result.detail == "no desktop session"
+
+        with patch("nas_photosync.platforms.sound.shutil.which", return_value=None):
+            no_player = make_player(tmp_path, mode="desktop").probe()
+        assert no_player.status is FeedbackChannelStatus.UNAVAILABLE
+        assert no_player.detail == "no desktop audio player available"
+
+        with patch("nas_photosync.platforms.sound.shutil.which", return_value=None):
+            zero_volume = make_player(tmp_path, mode="desktop", volume=0.0).probe()
+        assert zero_volume.status is FeedbackChannelStatus.FAILED
+        assert zero_volume.detail == "volume is 0"
+
+    def test_probe_auto_and_buzzer_fallbacks(self, tmp_path):
+        """auto 回退蜂鸣器、控制台探测与完全不可用"""
+
+        def which(name):
+            return "/bin/beep" if name == "beep" else None
+
+        with patch("nas_photosync.platforms.sound.shutil.which", side_effect=which):
+            result = make_player(tmp_path).probe()
+        assert result.status is FeedbackChannelStatus.OK
+        assert result.backend == "buzzer:beep"
+
+        with (
+            patch("nas_photosync.platforms.sound.shutil.which", return_value=None),
+            patch("nas_photosync.platforms.sound.os.path.exists", return_value=True),
+            patch("nas_photosync.platforms.sound.os.access", return_value=True),
+            patch("builtins.open") as mock_open,
+        ):
+            console = make_player(tmp_path, mode="buzzer").probe()
+        assert console.status is FeedbackChannelStatus.OK
+        assert console.backend == "buzzer:console"
+        mock_open.assert_not_called()
+
+        with (
+            patch("nas_photosync.platforms.sound.shutil.which", return_value=None),
+            patch("nas_photosync.platforms.sound.os.path.exists", return_value=True),
+            patch("nas_photosync.platforms.sound.os.access", return_value=False),
+        ):
+            unavailable = make_player(tmp_path, session=None).probe()
+        assert unavailable.status is FeedbackChannelStatus.UNAVAILABLE
+        assert unavailable.detail == "no buzzer backend available"
+
+        with (
+            patch("nas_photosync.platforms.sound.shutil.which", return_value=None),
+            patch("nas_photosync.platforms.sound.os.path.exists", return_value=False),
+        ):
+            missing = make_player(tmp_path, session=None).probe()
+        assert missing.status is FeedbackChannelStatus.UNAVAILABLE
+
+    def test_probe_windows_branches(self, tmp_path):
+        """Windows 探测覆盖可用、导入失败、缺少 Beep 与 desktop 不支持"""
+        windows = make_player(tmp_path, platform="win32", session=None)
+        fake_winsound = MagicMock()
+
+        with patch.object(
+            sound_module.importlib, "import_module", return_value=fake_winsound
+        ):
+            ok = windows.probe()
+        assert ok.status is FeedbackChannelStatus.OK
+        assert ok.backend == "windows:winsound"
+        fake_winsound.Beep.assert_not_called()
+
+        with patch.object(
+            sound_module.importlib,
+            "import_module",
+            side_effect=ImportError("no winsound"),
+        ):
+            missing = windows.probe()
+        assert missing.status is FeedbackChannelStatus.UNAVAILABLE
+        assert "winsound" in missing.detail
+
+        with patch.object(
+            sound_module.importlib,
+            "import_module",
+            return_value=type("FakeWinsound", (), {"Beep": None})(),
+        ):
+            no_beep = windows.probe()
+        assert no_beep.status is FeedbackChannelStatus.UNAVAILABLE
+        assert no_beep.detail == "winsound.Beep unavailable"
+
+        desktop = make_player(tmp_path, platform="win32", session=None, mode="desktop")
+        assert desktop.probe().status is FeedbackChannelStatus.UNAVAILABLE
+        assert desktop.test_pattern().status is FeedbackChannelStatus.UNAVAILABLE
+        assert "Windows" in desktop.probe().detail
+
+    def test_test_pattern_desktop_success_and_failure(self, tmp_path):
+        """实际桌面测试报告成功后端或失败细节"""
+        player = make_player(tmp_path, mode="desktop")
+        with (
+            patch(
+                "nas_photosync.platforms.sound.shutil.which",
+                side_effect=lambda name: "/bin/pw-play" if name == "pw-play" else None,
+            ),
+            patch("nas_photosync.platforms.sound.subprocess.run") as run,
+        ):
+            ok = player.test_pattern()
+        assert ok.status is FeedbackChannelStatus.OK
+        assert ok.backend == "desktop:pw-play"
+        run.assert_called_once()
+
+        failing = make_player(tmp_path, mode="desktop")
+        with (
+            patch(
+                "nas_photosync.platforms.sound.shutil.which",
+                side_effect=lambda name: "/bin/pw-play" if name == "pw-play" else None,
+            ),
+            patch(
+                "nas_photosync.platforms.sound.subprocess.run",
+                side_effect=subprocess.CalledProcessError(1, "pw-play"),
+            ),
+        ):
+            failed = failing.test_pattern()
+        assert failed.status is FeedbackChannelStatus.FAILED
+        assert failed.backend == "desktop:pw-play"
+        assert "pw-play" in failed.detail
+
+        with patch("nas_photosync.platforms.sound.shutil.which", return_value=None):
+            no_player = make_player(tmp_path, mode="desktop").test_pattern()
+        assert no_player.status is FeedbackChannelStatus.UNAVAILABLE
+        assert no_player.detail == "no desktop audio player available"
+
+        no_session = make_player(tmp_path, mode="desktop", session=None)
+        result = no_session.test_pattern()
+        assert result.status is FeedbackChannelStatus.UNAVAILABLE
+        assert result.detail == "no desktop session"
+
+        zero = make_player(tmp_path, mode="desktop", volume=0.0).test_pattern()
+        assert zero.status is FeedbackChannelStatus.FAILED
+        assert zero.detail == "volume is 0"
+
+        broken_player = make_player(
+            tmp_path,
+            mode="desktop",
+            cache_dir=tmp_path / "broken-sounds",
+        )
+        with patch.object(
+            broken_player, "_write_wav", side_effect=OSError("disk full")
+        ):
+            broken = broken_player.test_pattern()
+        assert broken.status is FeedbackChannelStatus.FAILED
+        assert broken.detail == "failed to generate chime WAV"
+
+    def test_test_pattern_auto_desktop_success_skips_buzzer(self, tmp_path):
+        """auto 模式桌面播放成功时直接返回桌面后端"""
+        with (
+            patch(
+                "nas_photosync.platforms.sound.shutil.which",
+                side_effect=lambda name: "/bin/pw-play" if name == "pw-play" else None,
+            ),
+            patch("nas_photosync.platforms.sound.subprocess.run") as run,
+        ):
+            result = make_player(tmp_path).test_pattern()
+        assert result.status is FeedbackChannelStatus.OK
+        assert result.backend == "desktop:pw-play"
+        run.assert_called_once()
+
+    def test_test_pattern_auto_fallback_and_buzzer_results(self, tmp_path):
+        """auto 桌面失败回退蜂鸣器，以及蜂鸣器/控制台结果"""
+
+        def run_with_desktop_failure(argv, **kwargs):
+            """模拟桌面播放器失败、beep 成功"""
+            if argv[0] == "pw-play":
+                raise subprocess.CalledProcessError(1, argv[0])
+            return MagicMock(returncode=0)
+
+        with (
+            patch(
+                "nas_photosync.platforms.sound.shutil.which",
+                side_effect=lambda name: (
+                    f"/bin/{name}" if name in {"pw-play", "beep"} else None
+                ),
+            ),
+            patch(
+                "nas_photosync.platforms.sound.subprocess.run",
+                side_effect=run_with_desktop_failure,
+            ),
+            patch("nas_photosync.platforms.sound.time.sleep"),
+        ):
+            fallback = make_player(tmp_path).test_pattern()
+        assert fallback.status is FeedbackChannelStatus.OK
+        assert fallback.backend == "buzzer:beep"
+
+        with (
+            patch(
+                "nas_photosync.platforms.sound.shutil.which",
+                side_effect=lambda name: "/bin/beep" if name == "beep" else None,
+            ),
+            patch("nas_photosync.platforms.sound.time.sleep"),
+            patch("nas_photosync.platforms.sound.subprocess.run") as run,
+        ):
+            beep = make_player(tmp_path, mode="buzzer").test_pattern()
+        assert beep.status is FeedbackChannelStatus.OK
+        assert beep.backend == "buzzer:beep"
+        run.assert_called()
+
+        with (
+            patch("nas_photosync.platforms.sound.shutil.which", return_value=None),
+            patch("nas_photosync.platforms.sound.os.path.exists", return_value=True),
+            patch("nas_photosync.platforms.sound.os.access", return_value=True),
+            patch("builtins.open", create=True) as mock_open,
+        ):
+            console = make_player(tmp_path, session=None).test_pattern()
+        assert console.status is FeedbackChannelStatus.OK
+        assert console.backend == "buzzer:console"
+        mock_open.assert_called_once_with("/dev/console", "w")
+
+        with (
+            patch(
+                "nas_photosync.platforms.sound.shutil.which",
+                side_effect=lambda name: "/bin/beep" if name == "beep" else None,
+            ),
+            patch(
+                "nas_photosync.platforms.sound.subprocess.run",
+                side_effect=subprocess.CalledProcessError(1, "beep"),
+            ),
+            patch("builtins.open", create=True) as mock_open,
+        ):
+            beep_fallback = make_player(tmp_path, mode="buzzer").test_pattern()
+        assert beep_fallback.status is FeedbackChannelStatus.OK
+        assert beep_fallback.backend == "buzzer:console"
+        mock_open.assert_called_once_with("/dev/console", "w")
+
+        with (
+            patch(
+                "nas_photosync.platforms.sound.shutil.which",
+                side_effect=lambda name: "/bin/beep" if name == "beep" else None,
+            ),
+            patch(
+                "nas_photosync.platforms.sound.subprocess.run",
+                side_effect=subprocess.CalledProcessError(1, "beep"),
+            ),
+            patch("builtins.open", side_effect=OSError("denied")),
+        ):
+            both_failed = make_player(tmp_path, mode="buzzer").test_pattern()
+        assert both_failed.status is FeedbackChannelStatus.FAILED
+        assert both_failed.backend == "buzzer:console"
+        assert "console bell failed" in both_failed.detail
+
+    def test_test_pattern_windows_results(self, tmp_path):
+        """Windows 实际测试报告 winsound 成功、导入失败与调用失败"""
+        player = make_player(tmp_path, platform="win32", session=None)
+        fake_winsound = MagicMock()
+        with (
+            patch.object(
+                sound_module.importlib, "import_module", return_value=fake_winsound
+            ),
+            patch("nas_photosync.platforms.sound.time.sleep"),
+        ):
+            ok = player.test_pattern()
+        assert ok.status is FeedbackChannelStatus.OK
+        assert ok.backend == "windows:winsound"
+        assert fake_winsound.Beep.call_count == len(sound_module.TONES["rising"])
+
+        with patch.object(
+            sound_module.importlib,
+            "import_module",
+            side_effect=ImportError("no winsound"),
+        ):
+            missing = player.test_pattern()
+        assert missing.status is FeedbackChannelStatus.UNAVAILABLE
+        assert "winsound" in missing.detail
+
+        failing = MagicMock()
+        failing.Beep.side_effect = OSError("no sound")
+        with patch.object(
+            sound_module.importlib, "import_module", return_value=failing
+        ):
+            failed = player.test_pattern()
+        assert failed.status is FeedbackChannelStatus.FAILED
+        assert failed.backend == "windows:winsound"
+        assert "winsound.Beep failed" in failed.detail
+
+    def test_probe_and_test_unexpected_exceptions_are_structured(self, tmp_path):
+        """底层异常转为 failed 结果而不是抛出"""
+        player = make_player(tmp_path, mode="buzzer")
+        with patch(
+            "nas_photosync.platforms.sound.shutil.which",
+            side_effect=subprocess.TimeoutExpired("beep", 1),
+        ):
+            probe = player.probe()
+        assert probe.status is FeedbackChannelStatus.FAILED
+        assert "sound probe failed: timed out" == probe.detail
+
+        with patch.object(
+            player,
+            "_play_buzzer_result",
+            side_effect=subprocess.CalledProcessError(7, "beep"),
+        ):
+            test = player.test_pattern()
+        assert test.status is FeedbackChannelStatus.FAILED
+        assert test.detail == "sound test failed: exit code 7"

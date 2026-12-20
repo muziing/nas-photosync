@@ -312,5 +312,21 @@
   "WebDAV (requires the webdav optional dependency)": "WebDAV（需要安装 webdav 可选依赖）",
   "Photo time zone": "照片时区",
   "IANA time zone used when photos have no time zone information.": "当照片没有时区信息时使用的 IANA 时区。",
-  "Save these changes?": "是否保存这些更改？"
+  "Save these changes?": "是否保存这些更改？",
+  "Diagnose sound and desktop notifications locally": "在本地诊断声音与桌面通知",
+  "Test only the sound channel": "只测试声音通道",
+  "Test only the desktop notification channel": "只测试桌面通知通道",
+  "Check configuration and backend availability without playing, sending, or generating WAV cache": "只检查配置与后端可用性，不播放、不发送、不生成 WAV 缓存",
+  "feedback test": "反馈测试",
+  "Test notification from NAS PhotoSync": "来自 NAS PhotoSync 的测试通知",
+  "check only": "仅检查",
+  "live test": "实际测试",
+  "Feedback test (%(mode)s)": "反馈诊断（%(mode)s）",
+  "Sound": "声音",
+  "Notifications": "通知",
+  "Check only: no sound was played, no notification was sent, and no WAV cache was generated.": "仅检查：未播放声音、未发送通知，也未生成 WAV 缓存。",
+  "Probe success only means the backend looks available; it does not prove you can actually hear or see it.": "探测成功只表示后端看起来可用，不代表你一定能听到或看到提示。",
+  "A successful result only means the test was handed to the selected backend; it does not guarantee you actually heard or saw it.": "成功只表示测试已交给所选后端，并不保证你一定听到或看到了提示。",
+  "%(channel)s: not tested (not selected)": "%(channel)s: 未测试（未选择）",
+  "%(channel)s: mode=%(mode)s, status=%(status)s, backend=%(backend)s, detail=%(detail)s": "%(channel)s: 模式=%(mode)s，状态=%(status)s，后端=%(backend)s，详情=%(detail)s"
 }

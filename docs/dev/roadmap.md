@@ -18,7 +18,7 @@
 
 当前版本为 **0.8.0**，已于 2026-12-20 发布到 PyPI；推荐安装方式是 `uv tool install nas-photosync` 或 `pipx install nas-photosync`，源码运行和 Docker 镜像继续保留。
 
-当前 **P0（可信拷贝底线）在功能交付上没有未完成项**。核心能力已经实现并有自动化测试：相机卡内容识别、SHA-256 去重、NAS 只追加账本、删片不重传、快速跳过与滚动校验、本地缓存可重建、上传安全与中断恢复、`local`/`sftp`/可选 `webdav` 后端、flat/monthly 目录布局、桌面声音/通知/蜂鸣器降级、外部命令钩子、Linux udev/`--automount`、Linux/Windows `watch` 与 `watch --loop`、只读 `inspect`/`preview`/`verify-card`、账本维护命令、PyPI 分发与系统集成命令、机器可读输出和中英双语用户文案。
+当前 **P0（可信拷贝底线）在功能交付上没有未完成项**。核心能力已经实现并有自动化测试：相机卡内容识别、SHA-256 去重、NAS 只追加账本、删片不重传、快速跳过与滚动校验、本地缓存可重建、上传安全与中断恢复、`local`/`sftp`/可选 `webdav` 后端、flat/monthly 目录布局、桌面声音/通知/蜂鸣器降级、外部命令钩子、Linux udev/`--automount`、Linux/Windows `watch` 与 `watch --loop`、只读 `inspect`/`preview`/`verify-card`、本地反馈诊断 `feedback-test`、账本维护命令、PyPI 分发与系统集成命令、机器可读输出和中英双语用户文案。
 
 主要实机验收已经完成：Linux 卡片识别/udev/普通 U 盘拒绝/自动卸载/快速跳过、无头 `--automount` 主链路及 SEC-03/SEC-08 加固后复验、Windows `watch` 回归与多 Python 版本补充验证、混合卡 HEIF/视频、`verify-card`、正式 PyPI 安装与系统集成、NAS Docker、fnOS WebDAV。详细步骤、环境、结果和未覆盖项统一见 [`test-plans/`](test-plans/README.md) 与对应设计文档；本页不复制验收日志。
 
@@ -54,7 +54,7 @@ SEC-01～SEC-14（S0/S1/S2）已全部完成，最终安全边界见 [`security-
 | 快速跳过与滚动校验 | [`design/fast-skip-design.md`](design/fast-skip-design.md) | Linux/Windows 已实测 |
 | 相机卡识别、udev、`--automount`、卷枚举、`inspect` | [`design/card-detection-design.md`](design/card-detection-design.md) | 主链路已验收；物理多卡同时插入仍待补 |
 | `watch` 生命周期与平台差异 | [`design/watch-mode-design.md`](design/watch-mode-design.md) | Linux/Windows 已验收 |
-| 声音、桌面通知与蜂鸣器降级 | [`design/audio-notification-design.md`](design/audio-notification-design.md) | Linux/Windows 已实测 |
+| 声音、桌面通知与蜂鸣器降级、`feedback-test` 诊断 | [`design/audio-notification-design.md`](design/audio-notification-design.md) | Linux/Windows 已实测 |
 | 外部命令钩子与无头通知接入 | [`design/command-hooks-design.md`](design/command-hooks-design.md) | 同步结果与 watch 控制流事件 |
 | 上传安全、不覆盖、校验、中断恢复 | [`design/upload-safety-design.md`](design/upload-safety-design.md) | 含远端改名超时与安全重试 |
 | 目标后端 `local` / `sftp` / `webdav` | [`design/backend-architecture.md`](design/backend-architecture.md)、[`design/webdav-backend-design.md`](design/webdav-backend-design.md) | WebDAV 为可选 extra，fnOS 已验收 |
@@ -114,7 +114,6 @@ SEC-01～SEC-14 已全部完成，最终实现摘要、安全边界与维护要�
 | 媒体 | `include_sidecars` 配置 | 默认不复制侧车文件，`inspect`/`sync` 会统计告警；未来可按需增加开关 |
 | 媒体 | Sony XAVC/AVCHD/`MP_ROOT` 目录 | 当前只扫描 `DCIM`；属于独立范围扩展，需另行评估 |
 | 钩子 | `started` / `ejected` 事件 | 第一版只提供 sync 结果和 watch 失败事件；名字已保留，按需追加 |
-| 诊断 | `nasphotosync feedback-test` | 是否增加现场确认声音/通知可用性的诊断命令，尚未决定 |
 | 平台 | 多架构 Docker 镜像（arm64） | 当前 CI 只出 `linux/amd64`；需确认目标 NAS 硬件与构建成本 |
 | 平台 | macOS 适配 | 不承诺；保留可移植性，买 Mac 后再评估 `/Volumes`、`diskutil`、`launchd` 等 |
 | 快速跳过 | RAW/固定大小格式专门策略、阶段计时基线 | 当前正确性已覆盖；性能优化与更强内容指纹属于待评估改进 |

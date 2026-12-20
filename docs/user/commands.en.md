@@ -494,6 +494,14 @@ Ignored content is never uploaded again.
 | 1 | Not a camera card, mount point not found, or local read error |
 | 2 | Argument conflict (`DEVICE` and `--mount-point` given together) |
 
+### `feedback-test`
+
+| Exit code | Meaning |
+|---|---|
+| 0 | No selected channel is `unavailable`/`failed` (`ok`, `disabled`, and `not_tested` are allowed) |
+| 1 | At least one selected channel is `unavailable` or `failed` |
+| 2 | Argument error, configuration load/validation failure, or command-level error |
+
 ### Maintenance commands
 
 `status`, `ledger`, `rebuild`, `reconcile`, `audit`, `restore` and `ignore`
@@ -916,6 +924,69 @@ mutually exclusive and their sum is not guaranteed to equal the totals; use
 (unaffected by `--limit` or `--verbose` and not truncated to the human limit)
 with `source`, `target`, and `size`. JSON field names, status values, warning
 codes, reason codes, and exit codes are never translated.
+
+---
+
+## 20. `feedback-test`: local feedback diagnostics
+
+```bash
+nasphotosync feedback-test [--sound] [--notification] [--check-only] [--json]
+```
+
+A fully local diagnostic command for checking why sound or desktop notifications
+are not working: it never contacts the NAS, reads or writes the ledger, scans a
+card, takes the operation lock, or runs external hooks. It is only run manually
+and is never wired into udev, `watch`, or automatic sync flows.
+
+| Option | Description |
+|---|---|
+| No channel flag | Test both sound and desktop notifications |
+| `--sound` | Test only the sound channel |
+| `--notification` | Test only the desktop notification channel; if given with `--sound`, both are tested |
+| `--check-only` | Check configuration, desktop session, and backend command/device availability only; do not play, send, or generate WAV cache |
+| `--json` | Emit fixed-schema JSON on stdout; logs still go to stderr and the log file |
+
+- Sound diagnostics use the configured `success_pattern`; `feedback.sound.mode: off` or a `none` pattern is reported as `disabled`; the existing desktop audio → buzzer/console fallback chain and Windows `winsound` logic are reused.
+- Notification diagnostics send one test notification whose title starts with `NAS PhotoSync`; it does not reuse sync results and contains no mount point or photo privacy data. The Linux `notify-send` → `gdbus` chain and Windows Toast → balloon fallback are reused.
+- `--check-only` only probes configuration/session/command/device availability: it generates no WAV, plays nothing, and sends nothing; finding a command does not prove the user can actually hear or see a prompt. On Windows it only checks PowerShell availability; Toast requires a registered AUMID, so a live test may fall back to balloon notification, and `detail` notes this possibility.
+- In live mode, success only means the test was handed to the selected backend (the command succeeded or the backend started); it does not guarantee the notification was actually visible, especially with Windows Toast / the notification center.
+
+Exit codes: `0` when no selected channel is `unavailable`/`failed` (`ok`, `disabled`, and `not_tested` are allowed); `1` when at least one selected channel is `unavailable`/`failed`; `2` for argument errors, configuration load/validation failures, or command-level errors. All exceptions become structured results and never print a traceback.
+
+### 20.1 Machine-readable output (`feedback-test --json`)
+
+stdout contains exactly one JSON object with a fixed schema:
+
+```json
+{
+  "schema_version": 1,
+  "status": "ok",
+  "exit_code": 0,
+  "check_only": false,
+  "channels": {
+    "sound": {
+      "selected": true,
+      "mode": "auto",
+      "status": "ok",
+      "backend": "buzzer:beep",
+      "detail": ""
+    },
+    "notifications": {
+      "selected": true,
+      "mode": "auto",
+      "status": "unavailable",
+      "backend": null,
+      "detail": "no desktop session"
+    }
+  }
+}
+```
+
+- `status`: `ok`, `failed`, or `error`; `exit_code` matches the process exit code;
+- each channel always carries `selected`, `mode`, `status`, `backend`, and `detail`; channel `status` is one of `ok`, `disabled`, `unavailable`, `failed`, `not_tested`;
+- unselected channels still appear in `channels` with `selected: false` and `status: "not_tested"`; errors such as a failed configuration load use the same fixed structure with `status: "error"` and `exit_code: 2`;
+- `backend` is a stable English identifier (`desktop:pw-play`, `buzzer:beep`, `buzzer:console`, `windows:winsound`, `notify-send`, `gdbus`, `windows-toast`, `windows-balloon`, and so on) or `null` when unavailable; `detail` is an English technical detail, empty on success;
+- JSON field names, status values, channel names, and backend identifiers are never translated; human-readable output follows the interface language.
 
 ---
 

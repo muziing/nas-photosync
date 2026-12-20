@@ -250,24 +250,56 @@ feedback:
 
 ## 5. Troubleshooting
 
+When sound or notifications do nothing, start with the local diagnostic command
+(no NAS access, ledger reads/writes, card scan, operation lock, or external
+hooks):
+
+```bash
+nasphotosync feedback-test                # live test of sound and desktop notifications
+nasphotosync feedback-test --check-only   # check config, session, and backend availability only
+nasphotosync feedback-test --sound --json
+nasphotosync feedback-test --notification --json
+```
+
+`--check-only` plays nothing, sends nothing, and generates no WAV cache; it only
+probes configuration, desktop session, and command/device existence. A successful
+live test or probe only means the test was handed to the selected backend (or the
+backend looks available); **it does not guarantee you actually heard or saw a
+notification**, especially with Windows Toast / the notification center. Always
+confirm with actual sound/display and logs. Options, exit codes 0/1/2, and the
+fixed JSON schema are documented in section 20 of [`commands.en.md`](commands.en.md).
+
 ### No sound
 
-1. check whether `feedback.sound.mode` is set to `"off"` or `"desktop"`;
-2. on a Linux desktop, confirm the commands exist:
-   `command -v pw-play paplay aplay beep`;
-3. confirm a desktop session exists, or that `/dev/console` is writable;
-4. on Windows, use `auto` or `buzzer`; `desktop` never plays on Windows.
+1. run `nasphotosync feedback-test --sound` and check the sound channel's
+   `mode`, `status`, `backend`, and `detail` (`disabled` means `mode: off` or
+   `success_pattern: none`);
+2. check whether `feedback.sound.mode` is set to `"off"` or `"desktop"`;
+   `desktop` mode does not fall back to the buzzer when no desktop session or
+   player is available;
+3. on a Linux desktop, confirm the commands exist:
+   `command -v pw-play paplay aplay beep`; without a desktop or after desktop
+   playback failure, confirm `beep` is usable or `/dev/console` is writable;
+4. on Windows, use `auto` or `buzzer`; `desktop` never plays on Windows, and
+   confirm `winsound` is available;
+5. check the log for audio command failures or degradation messages.
 
 ### No notifications
 
-1. check whether `feedback.notifications.mode` is `"off"`;
-2. on Linux, confirm the desktop notification daemon is running; test with
-   `notify-send "test" "hello"`;
-3. check the per-event switches, such as `notify_started` and
+1. run `nasphotosync feedback-test --notification` and check the notification
+   channel's `mode`, `status`, `backend`, and `detail` (for example, Linux
+   `auto` without a desktop session reports `unavailable` /
+   `no desktop session`);
+2. check whether `feedback.notifications.mode` is `"off"`;
+3. on Linux, confirm the desktop notification daemon is running; test with
+   `notify-send "test" "hello"`; when `notify-send` is unavailable the program
+   tries `gdbus`;
+4. check the per-event switches, such as `notify_started` and
    `notify_no_photos`;
-4. on Windows 11 without a registered AUMID, toasts fall back to balloons; this
-   is known behavior;
-5. ordinary USB drives and Ctrl+C never send notifications; this is expected.
+5. on Windows 11 without a registered AUMID, toasts fall back to balloons
+   (which may appear as PowerShell); this is known behavior, and even a
+   successful `feedback-test` still needs visual confirmation on screen;
+6. ordinary USB drives and Ctrl+C never send notifications; this is expected.
 
 ### External command hooks do not run
 

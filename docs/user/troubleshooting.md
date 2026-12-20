@@ -353,13 +353,17 @@ GPS 只在内存中使用，不写入账本和日志。
 
 ## 10. 没有声音
 
-先检查 `feedback.sound.mode` 不是 `"off"` 或 `"desktop"`（Windows 下`desktop` 不播放），并查看日志中的音频失败或降级信息；后端选择、命令降级链和完整排查见 [`notifications.md`](notifications.md) 第 5 节。
+先运行 `nasphotosync feedback-test --sound` 查看声音通道的模式、状态、实际后端和失败原因；只想检查配置/会话/命令而不播放时加 `--check-only`。该命令不访问 NAS、不读写账本、不获取操作锁，参数与退出码见 [`commands.md`](commands.md) 第 20 节。请记住诊断成功只表示测试已交给所选后端，不保证你一定实际听到。
+
+同时检查 `feedback.sound.mode` 不是 `"off"` 或 `"desktop"`（Windows 下 `desktop` 不播放），并查看日志中的音频失败或降级信息；后端选择、命令降级链和完整排查见 [`notifications.md`](notifications.md) 第 5 节。
 
 ---
 
 ## 11. 没有通知
 
-先检查 `feedback.notifications.mode` 和事件开关；普通 U 盘、Ctrl+C 与无头`--automount` 的自动清理不会发送通知，属于预期行为。模式、事件开关、Windows Toast 回退和钩子排查见 [`notifications.md`](notifications.md) 第 5 节。
+先运行 `nasphotosync feedback-test --notification` 查看通知通道的模式、状态、实际后端和失败原因；只想检查配置/会话/命令而不发送时加 `--check-only`。命令参数与退出码见 [`commands.md`](commands.md) 第 20 节。诊断成功只表示测试已交给所选后端或后端可用，不能保证屏幕一定显示，Windows Toast/通知中心尤其如此。
+
+同时检查 `feedback.notifications.mode` 和事件开关；普通 U 盘、Ctrl+C 与无头 `--automount` 的自动清理不会发送通知，属于预期行为。模式、事件开关、Windows Toast 回退和钩子排查见 [`notifications.md`](notifications.md) 第 5 节。
 
 ---
 
