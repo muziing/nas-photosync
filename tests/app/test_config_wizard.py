@@ -780,13 +780,14 @@ class TestAdditionalCoverage:
             config._config["destination"]["backend"] = backend
             assert config_validation.missing_required_fields(config)
 
-    def test_local_directory_no_existing_parent(self, monkeypatch):
+    def test_local_directory_no_existing_parent(self, monkeypatch, tmp_path):
         """绝对路径不存在任何已存在祖先时报告错误"""
         from pathlib import Path
 
         monkeypatch.setattr(Path, "exists", lambda _self: False)
+        target = str(tmp_path / "nonexistent" / "x")
         with pytest.raises(ValueError, match="no existing parent"):
-            config_validation.validate_local_directory("/nonexistent/x", "p")
+            config_validation.validate_local_directory(target, "p")
 
     def test_dict_helpers_and_usable(self):
         """_dict_get 缺失、_dict_set 覆盖非字典、_is_usable 非字符串"""
