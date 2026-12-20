@@ -109,7 +109,12 @@ SMB/WebDAV/NFS shares already mounted by the operating system.
 - run `config migrate --write` to persist the v2 format;
 - mostly invalid values fall back to defaults and log a warning; invalid `watch`
   settings make the command exit with an error, and any entry in
-  `hooks.commands` with an invalid field is disabled as a whole with a warning.
+  `hooks.commands` with an invalid field is disabled as a whole with a warning;
+- numeric fields reject `NaN`/`Infinity`, conversion overflow and clearly
+  oversized values: `watch` seconds settings fail with exit code 2, while other
+  float/seconds/volume settings fall back to defaults with a warning. Integer
+  settings are capped at `2147483647` and float seconds at 10 years
+  (`315360000` seconds).
 
 ### 3.1 Migration map (v1 → v2)
 
@@ -357,6 +362,12 @@ container genuinely cannot read the UUID (see
 | `source.watch.loop_interval_sec` | `10.0` | Idle interval between loop rounds |
 | `source.watch.removed_settle_sec` | `5.0` | Card-removal confirmation time |
 
+All `source.watch.*` seconds fields must be finite and no greater than 10 years
+(`315360000` seconds); `poll_interval_sec` must be greater than 0 and the other
+fields must not be negative. `NaN`, `Infinity`, invalid strings, negative
+numbers or oversized values make `watch` fail before starting with exit code 2
+instead of silently accepting an abnormal interval.
+
 ---
 
 ## 6. `transfer`
@@ -549,7 +560,9 @@ that run, and staged hashes are not written to the manifest as verified. See
 The legacy `audit.hash_mode` key is deprecated and ignored with a warning; run
 `nasphotosync config migrate --write` to remove it.
 
-`nice` / `ionice` only apply to backends with a remote shell.
+`nice` / `ionice` only apply to backends with a remote shell; `nice` must be an
+integer in `-20`–`19` and `ionice_class` an integer in `0`–`3`. Invalid types
+or out-of-range values are logged as a warning and ignored.
 
 ---
 

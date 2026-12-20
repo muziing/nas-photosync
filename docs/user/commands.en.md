@@ -65,7 +65,7 @@ automatically.
 | `--mount-point PATH` | Use the given mount point and skip volume enumeration |
 | `--full-hash` | Force a full SHA-256 for every photo |
 | `--no-fast-path` | Same as `--full-hash` |
-| `--verify-sample N` | Number of trusted photos to spot-check this run; 0 disables |
+| `--verify-sample N` | Number of trusted photos to spot-check this run; 0 disables; must be a non-negative integer up to `2147483647` |
 | `--dry-run` | Online read-only rehearsal: reads the latest NAS ledger and checks target writability, previews source → target; no hashing, upload, manifest writes, or NAS writes (no outbox push, no remote directory creation). For a fully offline preview use `preview` |
 | `--json` | Emit machine-readable JSON on stdout; logs still go to stderr and the log file |
 
@@ -144,13 +144,13 @@ nasphotosync watch [options]
 
 | Option | Description |
 |---|---|
-| `--timeout SEC` | Wait timeout; 0 means no limit; defaults to `source.watch.timeout_sec` |
-| `--interval SEC` | Polling interval; defaults to `source.watch.poll_interval_sec` |
+| `--timeout SEC` | Wait timeout; 0 means no limit; must be a finite non-negative number up to `315360000` seconds; defaults to `source.watch.timeout_sec` |
+| `--interval SEC` | Polling interval; must be a finite positive number up to `315360000` seconds; defaults to `source.watch.poll_interval_sec` |
 | `--mount-point PATH` | Only check the given mount point, skip platform enumeration |
 | `--no-eject` | Do not eject the SD card this run |
 | `--full-hash` | Force a full SHA-256 |
 | `--no-fast-path` | Same as `--full-hash` |
-| `--verify-sample N` | Spot-check count for this run |
+| `--verify-sample N` | Spot-check count for this run; must be a non-negative integer up to `2147483647` |
 | `--dry-run` | Online read-only rehearsal: reads the latest NAS ledger and checks target writability, previews source → target; no hashing, upload, manifest writes, or NAS writes. For a fully offline preview use `preview` |
 | `--loop` | Keep waiting for cards after each sync (container/NAS mode) |
 | `--config PATH` | Configuration file; allowed before or after `watch` |
@@ -180,7 +180,13 @@ Key behavior:
 - the actual sync takes the local lock; single-shot mode exits with code 1 when
   it is held, while `--loop` logs a warning and waits for the next round;
 - with several valid cards, only the first by path order is processed;
-- in `--loop` mode, `SIGTERM` returns 0 and `SIGINT` returns 130.
+- in `--loop` mode, `SIGTERM` returns 0 and `SIGINT` returns 130; the signal
+  handler only sets the stop flag, and waits use short segments so the loop
+  exits promptly.
+
+`NaN`, `Infinity`, invalid characters, negative numbers, a zero interval or
+oversized values for `--timeout` / `--interval` / `--verify-sample` are
+rejected by argument parsing with exit code 2.
 
 ---
 

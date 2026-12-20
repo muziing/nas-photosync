@@ -48,5 +48,10 @@ python3 devtools/check-docker-image.py --variant default nas-photosync:local
 python3 devtools/check-docker-image.py --variant webdav nas-photosync:local-webdav
 ```
 
+`windows/setup-win-e2e.ps1` 会先校验会写入配置或作为路径使用的参数，拒绝
+换行与控制字符并校验 `-NasPort` 在 1–65535 之间；写入模板的双引号 YAML 字符串
+前会转义反斜杠与双引号，避免参数值改写配置结构。校验失败时不会创建测试目录或
+配置文件。
+
 Windows 验收工具的使用步骤见
 `docs/dev/test-plans/windows-test-plan.md`。

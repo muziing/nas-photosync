@@ -1247,3 +1247,75 @@ def test_install_script_error_is_localized() -> None:
     )
     assert chinese.returncode == 1
     assert "错误：此脚本需要 root 权限运行" in chinese.stdout
+
+
+@requires_dev_scripts
+def test_windows_setup_script_validates_and_escapes_parameters() -> None:
+    """setup-win-e2e.ps1 必须拒绝控制字符并安全转义写入 YAML 的参数"""
+    script = (WINDOWS_DEV_DIR / "setup-win-e2e.ps1").read_text(encoding="utf-8-sig")
+
+    assert "function Assert-SafeParameterValue" in script
+    assert "-lt 0x20" in script
+    assert "-eq 0x7F" in script
+    assert "function Convert-ToYamlString" in script
+    assert ".Replace('\\', '\\\\')" in script
+    assert ".Replace('\"', '\\\"')" in script
+    for name in (
+        "TestRoot",
+        "ConfigPath",
+        "NasHost",
+        "NasUser",
+        "KeyPath",
+        "KnownHosts",
+        "RemoteRoot",
+    ):
+        pattern = rf"Assert-SafeParameterValue -Name '{name}' -Value \${name}"
+        assert re.search(pattern, script), f"missing validation for {name}"
+    assert "1-65535" in script
+    for placeholder, variable in (
+        ("__NAS_HOST__", "NasHostYaml"),
+        ("__NAS_USER__", "NasUserYaml"),
+        ("__KEY_PATH__", "KeyPathYaml"),
+        ("__KNOWN_HOSTS__", "KnownHostsYaml"),
+        ("__TEST_ROOT__", "TestRootYaml"),
+        ("__REMOTE_ROOT__", "RemoteRootYaml"),
+    ):
+        assert f"$Content.Replace('{placeholder}', ${variable})" in script
+    assert "$Content.Replace('__NAS_HOST__', $NasHost)" not in script
+    assert "$Content.Replace('__NAS_USER__', $NasUser)" not in script
+    assert "$Content.Replace('__REMOTE_ROOT__', $RemoteRoot)" not in script
+
+
+@requires_dev_scripts
+def test_windows_setup_script_runtime_validation(tmp_path: Path) -> None:
+    """有 PowerShell 时实际验证换行被拒绝、引号被安全转义"""
+    powershell = shutil.which("pwsh") or shutil.which("powershell")
+    if powershell is None:
+        pytest.skip("未找到 pwsh/powershell")
+    script = WINDOWS_DEV_DIR / "setup-win-e2e.ps1"
+
+    rejected_root = tmp_path / "rejected"
+    command = (
+        f"& '{script}' -TestRoot '{rejected_root}' -NasHost ('nas' + [char]10 + 'host')"
+    )
+    result = _run(
+        [powershell, "-NoProfile", "-NonInteractive", "-Command", command],
+        timeout=60,
+    )
+    assert result.returncode != 0
+    assert "控制字符" in result.stdout + result.stderr
+    assert not rejected_root.exists()
+
+    quoted_root = tmp_path / "quoted root"
+    command = (
+        f"& '{script}' -TestRoot '{quoted_root}' "
+        "-NasHost 'na\"me' -NasUser 'us(er)' -Force"
+    )
+    result = _run(
+        [powershell, "-NoProfile", "-NonInteractive", "-Command", command],
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    data = yaml.safe_load((quoted_root / "config.yaml").read_text(encoding="utf-8"))
+    assert data["destination"]["sftp"]["host"] == 'na"me'
+    assert data["destination"]["sftp"]["username"] == "us(er)"

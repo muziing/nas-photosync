@@ -114,6 +114,9 @@ photos:
 - 迁移只发生在内存；需要写回时执行 `nasphotosync config migrate --write`；
 - 多数非法值会回退默认值并记录 warning；`watch` 参数非法会报错退出，
   `hooks.commands` 中任意字段非法的条目会被整条禁用并记录 warning；
+- 数值字段拒绝 `NaN`/`Infinity`、转换溢出和明显超大值：`watch` 相关秒数配置
+  直接报错退出（退出码 2），其他浮点/秒数/音量配置回退默认值并记录 warning；
+  整数配置上限为 `2147483647`，浮点秒数上限为 10 年（`315360000` 秒）；
 - 修改配置后下一次运行即生效，不需要重新安装。
 
 ### 3.1 v1 → v2 迁移表
@@ -336,6 +339,11 @@ NAS PhotoSync 不提供原生 SMB/FTP 后端，也不再保留配置占位；`de
 | `source.watch.loop_interval_sec` | `10.0` | 循环空闲间隔 |
 | `source.watch.removed_settle_sec` | `5.0` | 卡移除确认时间 |
 
+`source.watch.*` 的秒数字段必须是有限数值且不超过 10 年（`315360000` 秒）；
+`poll_interval_sec` 必须大于 0，其余字段不得为负。`NaN`、`Infinity`、非法
+字符串、负数或超大值会使 `watch` 在启动前报错并以退出码 2 结束，不会静默接受
+异常间隔。
+
 ---
 
 ## 6. `transfer`：上传与校验
@@ -507,7 +515,9 @@ HEIF/HEIC/HIF 始终作为照片处理，不受该开关影响。视频专用目
 的 `audit.hash_mode` 已废弃并被忽略，加载时记录告警，可用
 `nasphotosync config migrate --write` 清理。
 
-`nice` / `ionice` 只在支持远端 shell 的后端生效。
+`nice` / `ionice` 只在支持远端 shell 的后端生效；`nice` 必须是 `-20`–`19` 的
+整数，`ionice_class` 必须是 `0`–`3` 的整数，非法类型或越界值会记录 warning 并
+忽略。
 
 ---
 

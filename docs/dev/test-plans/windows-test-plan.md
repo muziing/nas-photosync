@@ -187,6 +187,9 @@ powershell -ExecutionPolicy Bypass -File devtools\windows\setup-win-e2e.ps1 `
 
 脚本会：
 
+- 校验会写入配置或作为路径使用的参数：拒绝换行/控制字符（失败时不创建任何
+  测试目录或配置），`-NasPort` 必须在 1–65535 之间；写入双引号 YAML 字符串前
+  转义反斜杠与双引号，避免参数值改写配置结构；
 - 从模板生成 `config.yaml`；
 - 创建模拟卡 `SD_CARD`（3 张假 JPG）、空卡 `EMPTY_CARD`、普通 U 盘
   `USB_DRIVE`；
