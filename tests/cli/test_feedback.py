@@ -9,7 +9,10 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -26,7 +29,9 @@ from nas_photosync.core.feedback import (
     FeedbackTestResult,
 )
 from nas_photosync.core.filenames import is_control_character
+from nas_photosync.platforms.notify import DesktopNotifier
 from nas_photosync.platforms.session import DesktopSession
+from nas_photosync.platforms.sound import SoundPlayer
 
 PAYLOAD_KEYS = {"schema_version", "status", "exit_code", "check_only", "channels"}
 CHANNEL_KEYS = {"selected", "mode", "status", "backend", "detail"}
@@ -69,6 +74,34 @@ def make_session(tmp_path: Path) -> DesktopSession:
 def read_json(capsys: pytest.CaptureFixture[str]) -> dict:
     """读取并解析 stdout JSON"""
     return json.loads(capsys.readouterr().out)
+
+
+@contextmanager
+def force_linux_feedback_platform() -> Iterator[None]:
+    """
+    在跨平台 CLI 测试中固定反馈后端按 Linux 分支运行
+
+    本组测试断言的是 Linux 后端选择结果（桌面音频/蜂鸣器、notify-send、
+    无桌面会话时的通知 unavailable）；Windows 平台分支已由 platforms 层
+    的 platform="win32" 测试覆盖。
+
+    Yields:
+        ``None``
+    """
+
+    def make_sound(**kwargs: Any) -> SoundPlayer:
+        """构造固定按 Linux 分支运行的声音播放器"""
+        return SoundPlayer(**kwargs, platform="linux")
+
+    def make_notifier(**kwargs: Any) -> DesktopNotifier:
+        """构造固定按 Linux 分支运行的通知器"""
+        return DesktopNotifier(**kwargs, platform="linux")
+
+    with (
+        patch("nas_photosync.app.runtime.SoundPlayer", side_effect=make_sound),
+        patch("nas_photosync.app.runtime.DesktopNotifier", side_effect=make_notifier),
+    ):
+        yield
 
 
 def assert_no_raw_controls(text: str) -> None:
@@ -174,6 +207,7 @@ def test_check_only_json_no_side_effects(tmp_path, capsys, monkeypatch) -> None:
         return None
 
     with (
+        force_linux_feedback_platform(),
         patch(
             "nas_photosync.app.runtime.detect_desktop_session",
             return_value=make_session(tmp_path),
@@ -233,6 +267,7 @@ def test_sound_only_selects_sound_channel(tmp_path, capsys, monkeypatch) -> None
     config = make_config(tmp_path, sound_mode="buzzer")
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "xdg-cache"))
     with (
+        force_linux_feedback_platform(),
         patch(
             "nas_photosync.app.runtime.detect_desktop_session",
             return_value=None,
@@ -276,6 +311,7 @@ def test_notification_only_failure_returns_one(tmp_path, capsys) -> None:
     """--notification 只测试通知；无会话时 unavailable 且退出码 1"""
     config = make_config(tmp_path)
     with (
+        force_linux_feedback_platform(),
         patch(
             "nas_photosync.app.runtime.detect_desktop_session",
             return_value=None,
