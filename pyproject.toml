@@ -54,7 +54,7 @@ Documentation = "https://github.com/muziing/nas-photosync/tree/master/docs"
 Changelog = "https://github.com/muziing/nas-photosync/blob/master/CHANGELOG.md"
 
 [build-system]
-requires = ["uv_build==0.13.14"]
+requires = ["uv_build==0.13.16"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
@@ -102,8 +102,8 @@ dev = [
     "pre-commit>=3.6.0",
     "twine>=7.0.0",
     "types-pyyaml>=6.0.0",
-    # 与 [build-system] 的 uv_build==0.13.14 保持一致，由 uv.lock 记录哈希
-    "uv-build==0.13.14",
+    # 与 [build-system] 的 uv_build==0.13.16 保持一致，由 uv.lock 记录哈希
+    "uv-build==0.13.16",
 ]
 docs = [
     "mkdocs-material>=9.8.2",
