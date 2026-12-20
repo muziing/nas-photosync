@@ -25,8 +25,9 @@
 - 不连接相机或手机直接取照片（不支持 PTP/MTP，只使用读卡器/存储卡）；
 - 不格式化、不删除、不修改你的相机卡。
 
-> **第一次使用不用担心操作复杂**：平台安装文档会给出可以逐条复制的命令；先用
-> 只读诊断确认软件能识别你的卡，再开始第一次同步。
+> **第一次使用不用担心操作复杂**：按 [`quickstart.md`](quickstart.md) 一步步
+> 完成安装、交互式配置和首次同步；先用只读诊断确认软件能识别你的卡，再开始
+> 第一次同步。
 
 ---
 
@@ -73,8 +74,6 @@
 
 ## 第二步：安装、初始化并验证
 
-### 安装程序
-
 推荐从 PyPI 安装（在终端里执行，复制一条即可）：
 
 ```bash
@@ -88,42 +87,24 @@ pipx install nas-photosync
 后端时需要系统 OpenSSH Client。使用 `backend: webdav` 时请安装可选依赖
 `nas-photosync[webdav]`（例如 `uv tool install 'nas-photosync[webdav]'`），
 并准备 WebDAV 用户名、单行密码文件与证书配置，详见
-[`configuration.md`](configuration.md) 第 4.3 节。具体准备步骤以平台安装文档为准。
+[`configuration.md`](configuration.md) 第 4.3 节。
 
-### 生成配置并预检
-
-```bash
-nasphotosync --version
-nasphotosync config init                        # SSH/SFTP 默认模板
-nasphotosync config init --profile client-local # 本地目录或已挂载共享
-nasphotosync config init --profile client-webdav # WebDAV 模板（使用该后端需 webdav extra）
-nasphotosync config init --profile nas-docker   # NAS 容器模板
-nasphotosync doctor
-```
-
-按需选择一种模板（已存在配置时需加 `--force` 才允许写入；会保留未被模板覆盖的旧字段）。首次运行时按平台安装
-文档和 `configuration.md` 修改配置，通常只需要填：
-
-- NAS 地址或本地挂载路径；
-- 登录用户名和 SSH 私钥（使用 `backend: sftp` 时），或 WebDAV URL、用户名、
-  密码文件与证书配置（使用 `backend: webdav` 时）；
-- 照片保存目录和账本目录。
-
-### 先做安全验证，再开始第一次同步
+安装完成后，推荐用交互式向导填写必填配置，然后做预检和第一次同步：
 
 ```bash
-# 只读检查相机卡是否会被识别，不访问 NAS、不上传、不写数据库
-nasphotosync inspect
-
-# 完全本地预览目标文件名与候选统计，不访问 NAS、不上传、不写业务状态
-nasphotosync preview
-
-# 正式等待一张卡并同步一次
-nasphotosync watch
+nasphotosync config init --interactive   # 按提示选择后端、填写必填项和时区
+nasphotosync doctor                      # 配置与 NAS 连接预检
+nasphotosync inspect                     # 只读检查相机卡，不访问 NAS
+nasphotosync watch                       # 等待一张卡并同步一次
+nasphotosync verify-card                 # 同步后只读核验卡片是否已安全备份
 ```
 
-第一次成功后，可以再运行 `nasphotosync verify-card` 核对卡内文件是否都已安全
-备份，确认无误后你再自行决定是否格式化卡片。
+**完整的逐步说明见 [`quickstart.md`](quickstart.md)**。NAS Docker 场景的
+`/config` 是只读挂载，不能使用交互式向导，请改用
+`nasphotosync config init --profile nas-docker` 生成模板，见
+[`install-nas-docker.md`](install-nas-docker.md)；非交互环境也可以
+`config init --profile ...` 生成模板后按平台安装文档和
+[`configuration.md`](configuration.md) 手工填写（模板中的必填项默认为空）。
 
 ---
 
@@ -177,6 +158,7 @@ sudo "$(command -v nasphotosync)" system uninstall-timers
 
 | 我想…… | 看这里 |
 |---|---|
+| 第一次使用，想最快完成安装、配置和首次同步 | [`quickstart.md`](quickstart.md) |
 | 第一次使用，准备 NAS、目录和 SSH 密钥 | [`install-nas.md`](install-nas.md) |
 | 在我的 Linux / Windows / NAS Docker 上安装 | 上方「第一步」中的平台文档 |
 | 查看所有配置字段、默认值和修改示例 | [`configuration.md`](configuration.md) |
@@ -241,7 +223,7 @@ sudo "$(command -v nasphotosync)" system uninstall-timers
 
 ## 下一步
 
-1. **第一次使用**：使用 SSH/SFTP 时先读 [`install-nas.md`](install-nas.md)，再按上方表格进入你的平台安装文档；使用 Docker 或 `backend: local` 可直接进入对应文档；使用 `backend: webdav` 时先按 [`configuration.md`](configuration.md) 第 4.3 节安装 extra 并配置；
-2. **刚安装完成**：直接看 [`daily-use.md`](daily-use.md) 和 [`configuration.md`](configuration.md)；
+1. **第一次使用**：从 [`quickstart.md`](quickstart.md) 开始；使用 SSH/SFTP 时先读 [`install-nas.md`](install-nas.md)，再按上方表格进入你的平台安装文档；使用 Docker 或 `backend: local` 可直接进入对应文档；使用 `backend: webdav` 时先按 [`configuration.md`](configuration.md) 第 4.3 节安装 extra 并配置；
+2. **刚安装完成**：运行 `nasphotosync config init --interactive` 完成配置，再看 [`daily-use.md`](daily-use.md) 和 [`configuration.md`](configuration.md)；
 3. **想确认卡片能否格式化**：看 [`ledger-and-recovery.md`](ledger-and-recovery.md) 的 `verify-card`；
 4. **遇到问题**：先看 [`troubleshooting.md`](troubleshooting.md)，或回到平台安装文档核对步骤。

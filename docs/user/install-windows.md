@@ -66,14 +66,18 @@ ssh -p 22 -i "$env:USERPROFILE\.ssh\id_ed25519" YOUR_NAS_USER@YOUR_NAS_HOST "ech
 ## 4. 生成配置
 
 ```powershell
-nasphotosync config init
-# 本地目录/已挂载盘符：nasphotosync config init --profile client-local
-# WebDAV：nasphotosync config init --profile client-webdav
+nasphotosync config init --interactive
 nasphotosync doctor --offline
 ```
 
-配置文件默认位于 `C:\Users\<用户名>\.config\nas-photosync\config.yaml`。按实际
-情况填写目标端、照片目录和账本目录；最小配置示例和全部字段见
+在 PowerShell 中运行 `nasphotosync config init --interactive`，按提示选择目标
+后端（SSH/SFTP、本地目录或 WebDAV）、填写必填项和时区；向导会做只读连通性
+检查并保存到 `C:\Users\<用户名>\.config\nas-photosync\config.yaml`。完整流程见
+[`quickstart.md`](quickstart.md)。
+
+非交互环境也可以生成模板后手工填写（模板中的必填项默认为空），例如
+`nasphotosync config init --profile client-local` 或
+`nasphotosync config init --profile client-webdav`；最小配置示例和全部字段见
 [`configuration.md`](configuration.md)。
 
 ---

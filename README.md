@@ -66,19 +66,22 @@ MP4/MOV/M4V/MTS/M2TS 视频。普通 U 盘会被静默跳过，不会误触发�
 
 ```bash
 uv tool install nas-photosync        # 或 pipx install nas-photosync
-nasphotosync config init             # 生成配置模板（默认 SSH/SFTP）
-nasphotosync doctor                  # 预检配置与 NAS 连接
-nasphotosync watch                   # 等待一张卡，同步一次后退出
+nasphotosync config init --interactive  # 交互式填写必填项和时区
+nasphotosync doctor                     # 预检配置与 NAS 连接
+nasphotosync watch                      # 等待一张卡，同步一次后退出
 ```
 
-`config init` 还提供其他模板：`--profile client-local`（本地/已挂载目录）、
-`--profile client-webdav`（WebDAV，需安装 `nas-photosync[webdav]`）、
-`--profile nas-docker`（NAS 容器）。通常只需填 NAS 地址、登录凭据和照片/账本
-目录；第一次同步前可先用 `nasphotosync inspect` 和 `nasphotosync preview` 只读预览，
-完全本地、不访问 NAS、不写清单/账本/缓存等业务状态（`preview` 仅可能创建或更新
-本地操作锁与日志）。
+`config init --interactive` 会按所选后端（SSH/SFTP、本地目录或 WebDAV）只问
+必填项，并做只读连通性检查；已有配置可原地编辑。NAS Docker 的 `/config` 只读，
+请在宿主机用 `--profile nas-docker` 生成模板；非交互环境也可用
+`--profile client-local`、`--profile client-webdav`（WebDAV 需安装
+`nas-photosync[webdav]`）等模板后手工填写。第一次同步前可先用
+`nasphotosync inspect` 和 `nasphotosync preview` 只读预览，完全本地、不访问 NAS、
+不写清单/账本/缓存等业务状态（`preview` 仅可能创建或更新本地操作锁与日志）。
 
-逐步安装命令请看下方场景表对应的安装文档；全部配置字段见
+完整的逐步安装、配置和首次同步流程见
+[快速上手](https://github.com/muziing/nas-photosync/blob/master/docs/user/quickstart.md)；
+逐步安装命令请看下方场景表对应的安装文档，全部配置字段见
 [配置参考](https://github.com/muziing/nas-photosync/blob/master/docs/user/configuration.md)。
 
 ---
@@ -123,6 +126,7 @@ nasphotosync watch                   # 等待一张卡，同步一次后退出
 
 | 我想…… | 看这里 |
 |---|---|
+| 第一次使用，快速完成安装、配置和首次同步 | [快速上手](https://github.com/muziing/nas-photosync/blob/master/docs/user/quickstart.md) |
 | 第一次使用，按场景选安装方式 | [用户入口](https://github.com/muziing/nas-photosync/blob/master/docs/user/README.md) |
 | 准备 NAS、SSH 密钥与目录 | [NAS 准备](https://github.com/muziing/nas-photosync/blob/master/docs/user/install-nas.md) |
 | 查所有配置字段与默认值 | [配置参考](https://github.com/muziing/nas-photosync/blob/master/docs/user/configuration.md) |

@@ -24,12 +24,12 @@
 
 | 数据 | 默认位置 | 作用 | 能否删除 |
 |---|---|---|---|
-| NAS 账本 | 远程后端为 `destination.ledger_root`（默认 `/volume1/.nas-photosync/ledger`）；`local` 后端为 `destination.local.ledger_dir` | 「处理过」的唯一真相 | 不能随意删除 |
+| NAS 账本 | 远程后端为 `destination.ledger_root`（推荐/示例路径 `/volume1/.nas-photosync/ledger`，需自行配置）；`local` 后端为 `destination.local.ledger_dir` | 「处理过」的唯一真相 | 不能随意删除 |
 | 本地账本镜像 | `~/.local/share/nas-photosync/ledger` | NAS 账本的本地副本 | 可重新拉取 |
 | outbox | `~/.local/share/nas-photosync/outbox` | 尚未成功推送到 NAS 的事件 | **不要删除** |
 | SQLite 缓存 | `~/.local/share/nas-photosync/cache.db` | 加速查询、保存状态 | 可删除后重建 |
 | 卡片清单 | `cache.db` 同目录的 `manifest.db` | 快速跳过用的本地清单 | 可删除，下次全量哈希 |
-| 照片 | 远程后端为 `destination.photos_root`；`local` 后端优先 `destination.local.photos_dir`（为空回退 `photos_root`） | 照片内容本体；`photos.layout` 决定平铺或 `YYYY-MM` 月度目录 | 由用户管理 |
+| 照片 | 远程后端为 `destination.photos_root`；`local` 后端优先 `destination.local.photos_dir`（为空且 `destination.photos_root` 已配置时回退到后者） | 照片内容本体；`photos.layout` 决定平铺或 `YYYY-MM` 月度目录 | 由用户管理 |
 
 账本以内容哈希识别照片/视频，并记录拍摄时间与时区；GPS 坐标只在内存中使用，
 不会写入账本或日志。账本中的文件位置是相对 `destination.photos_root` 的路径；

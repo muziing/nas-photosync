@@ -45,11 +45,16 @@ uv tool install nas-photosync
 # 或：pipx install 'nas-photosync[webdav]'
 
 nasphotosync --version
-nasphotosync config init
+nasphotosync config init --interactive
 ```
 
-编辑 `~/.config/nas-photosync/config.yaml`（字段见
-[`configuration.md`](configuration.md)）。systemd 服务和定时器以安装时的
+在交互式终端（例如 SSH 会话）运行 `nasphotosync config init --interactive`，
+按提示选择后端、填写必填项和时区，并执行只读连通性检查；配置保存在
+`~/.config/nas-photosync/config.yaml`。完整流程见
+[`quickstart.md`](quickstart.md)。没有交互式 TTY 时可改用
+`nasphotosync config init --profile ...` 生成模板（必填项留空），再按
+[`configuration.md`](configuration.md) 编辑并运行 `nasphotosync doctor`。
+systemd 服务和定时器以安装时的
 `SUDO_USER` 身份运行，因此该用户必须是配置、状态、缓存和 SSH 密钥的所有者：
 
 ```text

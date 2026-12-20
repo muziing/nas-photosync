@@ -499,6 +499,7 @@ sudo journalctl -u nas-photosync-trigger@* -f
 ## 15. `config`: generate and migrate configuration
 
 ```bash
+nasphotosync config init --interactive
 nasphotosync config init --profile client-sftp
 nasphotosync config init --profile client-local
 nasphotosync config init --profile client-webdav
@@ -507,17 +508,88 @@ nasphotosync config migrate --dry-run
 nasphotosync config migrate
 ```
 
-`config init` writes a v2 template; an existing file is left untouched and the
-command returns 2 unless `--force` is given. `--force` applies the selected
-profile fields on top of the existing configuration, so old fields not covered
-by the profile are preserved rather than reset to a blank template; back up and
-remove the config file first if you want a completely fresh template.
+### 15.1 Templates and non-interactive mode
+
+`config init` (without `--interactive`) writes a v2 template; an existing file
+is left untouched and the command returns 2 unless `--force` is given. `--force`
+applies the selected profile fields on top of the existing configuration, so old
+fields not covered by the profile are preserved rather than reset to a blank
+template; back up and remove the config file first if you want a completely
+fresh template.
+
+The default config and all templates leave every field that **you must provide**
+as an empty string `""`; they no longer write placeholders/example values such as
+`YOUR_NAS_HOST`, `YOUR_NAS_USER`, or `/volume1/...`. Fields with real recommended
+defaults keep them (for example port `22`, `key_path` `~/.ssh/id_ed25519`,
+`known_hosts` `~/.ssh/known_hosts`, `verify_tls: true`). The `client-local`
+template only sets `backend` to `local` and no longer prefills local directories;
+`client-webdav` only sets `backend` to `webdav` and no longer prefills the URL,
+user name, password file, or photo/ledger roots. Fill those required fields
+later, otherwise `doctor`, `watch`, and `sync` report an unconfigured error and
+suggest `nasphotosync config init --interactive`. Legacy placeholders
+`YOUR_NAS_HOST`, `YOUR_NAS_USER`, and `https://YOUR_NAS_HOST:5006` in old configs
+are also treated as unconfigured.
+
+`--profile nas-docker` is the container template: it uses `backend: local` with
+fixed container paths `/photos`, `/ledger`, `/state`, `/cache`, and `/cards`, and
+enables `watch.loop` while disabling eject and desktop feedback. The container's
+`/config` is mounted read-only, so the interactive wizard cannot be used inside
+the container; run `config init --profile nas-docker` on the NAS host, edit the
+template there, and place it at `config/config.yaml`.
+
 Configuration is saved atomically; on POSIX the file is `0600` and its directory
 is `0700`, and a failed save preserves the original config. `config migrate`
 writes the migrated v2 configuration by default (`--write` is an explicit
 equivalent) and removes deprecated fields while keeping a `0600`
 `config.yaml.bak` backup; with `--dry-run` it only reports whether migration is
 needed without modifying the file.
+
+### 15.2 Interactive configuration wizard (`--interactive`)
+
+```bash
+nasphotosync config init --interactive
+```
+
+`--interactive` runs the configuration wizard and is recommended for first-time
+setup and editing an existing config:
+
+- Requires both stdin and stdout to be an interactive TTY; non-interactive
+  environments error and suggest `nasphotosync config init --profile <name>` (exit
+  code 2);
+- `--profile` preselects the backend; `--profile nas-docker` is rejected (exit
+  code 2) with a message that Docker config is mounted read-only and to generate
+  a template on the NAS host with `config init --profile nas-docker`;
+- Without `--profile`, choose the backend from a menu: `sftp`, `local`, or
+  `webdav`;
+- Asks only for the current backend's required fields and the time zone; invalid
+  input is re-prompted, and a final offline validation runs after all inputs;
+- New configs are not prefilled with fake values; an existing config is edited in
+  place with current values as defaults (Enter keeps them), only wizard fields
+  are modified, all other fields are preserved, legacy placeholders are treated
+  as unconfigured, and an invalid old value must be re-entered;
+- Field validation includes: SFTP host/user format; private key file exists,
+  readable, and POSIX mode `0600` (default path `~/.ssh/id_ed25519`); local
+  directories are absolute and the nearest existing ancestor is writable; WebDAV
+  URL/username required and the password file must be created beforehand by the
+  user (single-line password, `chmod 600` on POSIX, rejecting missing files,
+  symlinks, wrong owners, and over-permissive files) while **the wizard never
+  asks for, echoes, or writes the password content**; WebDAV photo/ledger root
+  prompts default to `/Photos` and `/.nas-photosync/ledger`; the time zone
+  defaults to the detected system IANA time zone, accepted with Enter or another
+  valid IANA name;
+- After inputs, a read-only connectivity test runs: an SSH echo test for SFTP or
+  `PROPFIND Depth: 0` for WebDAV; no directory creation, upload, or writes. If
+  the test fails, it prints a warning, still saves the config, and tells you to
+  run `nasphotosync doctor`;
+- Before saving, a change summary is shown; when editing an existing config it
+  asks `Y/n` to confirm. With no changes it reports the config unchanged and does
+  not rewrite the file; `Ctrl+C` or EOF cancels without writing. When editing a
+  legacy v1/deprecated config, a `config.yaml.bak` backup is created before
+  saving;
+- Saves the full default config with your values (atomic write, POSIX `0600`) and
+  prints next steps: `doctor`, `inspect`, `watch`;
+- Exit codes: `0` saved or unchanged; `1` cancelled or save declined; `2` error
+  or unsupported profile (including non-TTY and `--profile nas-docker`).
 
 ---
 

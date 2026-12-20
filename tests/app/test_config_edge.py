@@ -61,7 +61,7 @@ class TestConfigEdgeCases:
 
         config = Config(config_path=str(config_path))
         # 非法旧分组被忽略，v2 默认值继续生效；非法新分组回退为空字典
-        assert config.nas["host"] == "YOUR_NAS_HOST"
+        assert config.nas["host"] == ""
         assert config.storage["eject_after_sync"] == "auto"
         assert config.logging == {}
         assert config.sound["mode"] == "auto"

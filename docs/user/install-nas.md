@@ -46,7 +46,10 @@ Windows，通过 SSH 上传时都需要先完成本页准备。
 - `backend: local` 在运行机器上调用 `exiftool` 完成导入/采纳（Docker 镜像已内置）；
 - `backend: webdav` 由客户端流式下载并使用内置解析器，不依赖 `exiftool`。
 
-NAS PhotoSync 默认使用的路径示例：
+配置示例（以下主机、用户名和路径都是**示例值**，不是默认自动生成的值；实际
+配置推荐在完成本页准备后运行 `nasphotosync config init --interactive`，向导会
+询问主机、用户名、私钥、照片目录和账本目录，并做只读连通性检查，详见
+[`quickstart.md`](quickstart.md)）：
 
 ```yaml
 config_version: 2
@@ -66,7 +69,10 @@ photos:
   layout: flat
 ```
 
-这些只是示例，请按你的 NAS 实际目录修改。注意：
+默认配置与 `config init --profile ...` 模板中的必填项（`photos_root`、
+`ledger_root`、`sftp.host`、`sftp.username`）默认为空字符串；旧模板遗留的
+`YOUR_NAS_HOST` / `YOUR_NAS_USER` 占位符会被视为未配置。请按你的 NAS 实际
+情况通过向导或手工填写。注意：
 
 - `destination.photos_root` 是**照片上传目录**；
 - `photos.layout` 控制平铺或 `YYYY-MM` 月度目录；

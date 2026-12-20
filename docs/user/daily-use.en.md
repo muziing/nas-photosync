@@ -59,7 +59,9 @@ After a sync:
 
 ### 2.1 Target directory layout
 
-`photos.layout` controls the directory structure on the NAS:
+`photos.layout` controls the directory structure on the NAS. The
+`/volume1/Photos` prefix in the examples below is only an example root; the real
+path depends on your configured `destination.photos_root`:
 
 | Value | Example |
 |---|---|

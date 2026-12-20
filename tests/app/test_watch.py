@@ -63,6 +63,10 @@ def watch_config(tmp_path, monkeypatch):
     key_path.write_text("fake-key", encoding="utf-8")
     known_hosts = tmp_path / "known_hosts"
     known_hosts.write_text("fake-host-key", encoding="utf-8")
+    config._config["destination"]["photos_root"] = "/photos"
+    config._config["destination"]["ledger_root"] = "/ledger"
+    config._config["destination"]["sftp"]["host"] = "nas.local"
+    config._config["destination"]["sftp"]["username"] = "user"
     config._config["destination"]["sftp"]["key_path"] = str(key_path)
     config._config["destination"]["sftp"]["known_hosts"] = str(known_hosts)
 
@@ -613,6 +617,10 @@ def test_preflight_local_backend_skips_openssh(tmp_path):
     """local 后端不要求 OpenSSH"""
     config = Config(config_path=str(tmp_path / "config.yaml"))
     config._config["destination"]["backend"] = "local"
+    config._config["destination"]["local"] = {
+        "photos_dir": str(tmp_path / "photos"),
+        "ledger_dir": str(tmp_path / "ledger"),
+    }
     assert watch._preflight(config) is True
 
 
@@ -633,6 +641,8 @@ def test_preflight_webdav_checks_optional_dependency(tmp_path, monkeypatch):
         password_file.chmod(0o600)
     config = Config(config_path=str(tmp_path / "config.yaml"))
     config._config["destination"]["backend"] = "webdav"
+    config._config["destination"]["photos_root"] = "/Photos"
+    config._config["destination"]["ledger_root"] = "/.nas-photosync/ledger"
     config._config["destination"]["webdav"].update(
         {
             "url": "https://nas.example.test:5006",

@@ -68,6 +68,7 @@ plugins:
             首页: Home
             用户指南: User Guide
             开始使用: Getting Started
+            快速上手: Quick Start
             选择安装方式: Choose an Installation Path
             准备 NAS 与 SSH: Prepare NAS and SSH
             Linux 桌面: Linux Desktop
@@ -123,6 +124,7 @@ nav:
   - 首页: index.md
   - 用户指南:
       - 开始使用:
+          - 快速上手: user/quickstart.md
           - 选择安装方式: user/README.md
           - 准备 NAS 与 SSH: user/install-nas.md
           - Linux 桌面: user/install-linux-desktop.md

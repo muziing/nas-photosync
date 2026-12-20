@@ -14,7 +14,7 @@
 
 | 角色 | 入口 | 说明 |
 |---|---|---|
-| 软件用户 | [`user/README.md`](user/README.md) | 安装、配置、日常使用、账本恢复、排障 |
+| 软件用户 | [`user/README.md`](user/README.md)、[`user/quickstart.md`](user/quickstart.md) | 安装、配置、日常使用、账本恢复、排障 |
 | English readers | [`../README.en.md`](../README.en.md)、[`user/README.en.md`](user/README.en.md) | 项目门面英文版；用户文档英文镜像已完整 |
 | 开发者 / 维护者 | [`dev/README.md`](dev/README.md) | 开发环境、架构、设计、测试、构建、进度 |
 | 只想快速了解项目 | [`../README.md`](../README.md) | 项目简介、平台选择、快速开始 |
@@ -34,6 +34,7 @@ docs/
   index.en.md                站点首页（英文镜像）
   user/                      用户文档（中文，事实来源）
     README.md                用户入口与模式选择
+    quickstart.md            快速上手：安装、交互式配置、首次同步
     install-nas.md           NAS / SSH 通用准备
     install-linux-desktop.md Linux 桌面
     install-linux-headless.md Linux 无头
@@ -66,6 +67,7 @@ docs/
 | 文档 | 权威范围 |
 |---|---|
 | [`user/README.md`](user/README.md) | 用户入口、场景选择、任务索引、术语 |
+| [`user/quickstart.md`](user/quickstart.md) | 快速上手：安装、`config init --interactive` 交互式配置、预检与首次同步 |
 | [`user/install-nas.md`](user/install-nas.md) | NAS 账号、SSH 密钥、`known_hosts`、目录权限 |
 | [`user/install-linux-desktop.md`](user/install-linux-desktop.md) | Linux 桌面安装、`watch` 与 udev、桌面行为 |
 | [`user/install-linux-headless.md`](user/install-linux-headless.md) | 无头安装、`--automount` 自动挂载/卸载、系统级挂载、udev、定时维护 |
@@ -125,6 +127,7 @@ docs/
 
 | 事实 | 唯一权威来源 |
 |---|---|
+| 首次安装、交互式配置与首次同步流程 | [`user/quickstart.md`](user/quickstart.md) |
 | 安装步骤、平台前置条件、平台差异 | [`user/install-*.md`](user/README.md) |
 | 配置字段、默认值、适用平台 | [`user/configuration.md`](user/configuration.md) |
 | 用户命令、参数、退出码 | [`user/commands.md`](user/commands.md) |

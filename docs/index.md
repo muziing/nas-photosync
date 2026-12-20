@@ -35,6 +35,7 @@
 
 ## 文档入口
 
+- [快速上手](user/quickstart.md)：安装、交互式配置、预检与第一次同步；
 - [用户指南](user/README.md)：安装、配置、命令、日常使用、账本恢复、通知和故障排查；
 - [开发者文档](dev/README.md)：开发手册、架构、功能设计、测试验收和发布流程；
 - [项目总览（GitHub）](https://github.com/muziing/nas-photosync)：源码仓库与问题反馈。

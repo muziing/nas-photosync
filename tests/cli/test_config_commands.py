@@ -127,9 +127,8 @@ class TestConfigInitProfiles:
         assert cmd_config_init(_args(path, profile="client-local", force=False)) == 0
         config = Config(str(path))
         assert config.destination_backend == "local"
-        # 目录按当前平台规范化：Windows 使用反斜杠，不能断言 POSIX 分隔符
-        assert Path(config.photo_root).parts[-2:] == ("nas", "photos")
-        assert Path(config.ledger_root).parts[-2:] == ("nas", "ledger")
+        assert config.destination["local"]["photos_dir"] == ""
+        assert config.destination["local"]["ledger_dir"] == ""
 
     def test_force_overwrites(self, tmp_path):
         """--force 覆盖已有文件"""
@@ -300,3 +299,72 @@ class TestMigrateV2:
 
         args = build_parser().parse_args(["config", "migrate", "--write"])
         assert args.write is True
+
+
+class TestConfigInitInteractive:
+    """config init --interactive 的 CLI 适配"""
+
+    def test_parser_accepts_interactive_flag(self):
+        """parser 接受 --interactive 参数"""
+        from nas_photosync.cli.parser import build_parser
+
+        args = build_parser().parse_args(["config", "init", "--interactive"])
+        assert args.interactive is True
+
+    def test_non_tty_rejects_interactive(self, tmp_path, capsys, monkeypatch):
+        """非交互终端直接报错并提示模板用法"""
+        import nas_photosync.cli.commands.config as config_command
+
+        path = tmp_path / "config.yaml"
+        monkeypatch.setattr(config_command, "_interactive_terminal", lambda: False)
+        assert (
+            cmd_config_init(
+                _args(path, profile="client-sftp", force=False, interactive=True)
+            )
+            == 2
+        )
+        assert not path.exists()
+        output = capsys.readouterr().out
+        assert "interactive terminal" in output or "交互式终端" in output
+
+    def test_interactive_calls_wizard(self, tmp_path, monkeypatch):
+        """TTY 环境调用 app 层向导并转发 profile"""
+        import nas_photosync.cli.commands.config as config_command
+
+        path = tmp_path / "config.yaml"
+        seen: dict[str, object] = {}
+
+        def fake_wizard(target, *, profile=None, input_fn=None, output_fn=None):
+            """记录参数并返回成功码"""
+            seen["target"] = target
+            seen["profile"] = profile
+            return 0
+
+        monkeypatch.setattr(config_command, "_interactive_terminal", lambda: True)
+        monkeypatch.setattr(config_command, "run_config_wizard", fake_wizard)
+        args = _args(path, profile="client-local", force=False, interactive=True)
+        assert cmd_config_init(args) == 0
+        assert seen == {"target": path, "profile": "client-local"}
+
+    def test_interactive_terminal_helper(self, monkeypatch):
+        """终端检查同时要求 stdin 与 stdout 为 TTY"""
+        import sys
+
+        import nas_photosync.cli.commands.config as config_command
+
+        class Stream:
+            """可控 isatty 的假流"""
+
+            def __init__(self, tty: bool):
+                """保存返回值"""
+                self.tty = tty
+
+            def isatty(self) -> bool:
+                """返回预设值"""
+                return self.tty
+
+        monkeypatch.setattr(sys, "stdin", Stream(True))
+        monkeypatch.setattr(sys, "stdout", Stream(True))
+        assert config_command._interactive_terminal() is True
+        monkeypatch.setattr(sys, "stdout", Stream(False))
+        assert config_command._interactive_terminal() is False

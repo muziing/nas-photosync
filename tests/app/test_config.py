@@ -23,12 +23,12 @@ class TestConfig:
         # 验证配置文件已创建
         assert config_path.exists()
 
-        # 验证默认配置项
-        assert config.nas["host"] == "YOUR_NAS_HOST"
+        # 验证默认配置项：需要用户填写的字段统一留空
+        assert config.nas["host"] == ""
         assert config.nas["port"] == 22
         assert "remote_path" not in config.nas
-        assert config.photos["root"] == "/volume1/Photos"
-        assert config.photo_root == "/volume1/Photos"
+        assert config.photos["root"] == ""
+        assert config.photo_root == ""
         assert config.photos["layout"] == "flat"
         assert config.photo_layout == "flat"
         assert config.include_videos is True
@@ -38,7 +38,7 @@ class TestConfig:
         assert config.storage["eject_after_sync"] == "auto"
         assert config.logging["level"] == "INFO"
         assert config.database["path"].endswith("cache.db")
-        assert config.ledger_root == "/volume1/.nas-photosync/ledger"
+        assert config.ledger_root == ""
         assert config.audit["nice"] == 19
         assert config.audit["ionice_class"] == 3
         assert config.upload["verify"]["mode"] == "size"
@@ -60,7 +60,7 @@ class TestConfig:
 
         config = Config(config_path=str(config_path))
 
-        assert config.nas["host"] == "YOUR_NAS_HOST"
+        assert config.nas["host"] == ""
 
     def test_load_existing_config(self, tmp_path):
         """测试加载已存在的配置文件"""
@@ -125,7 +125,7 @@ class TestConfig:
         config_path = tmp_path / "config.yaml"
         config = Config(config_path=str(config_path))
 
-        assert config.get("nas.host") == "YOUR_NAS_HOST"
+        assert config.get("nas.host") == ""
         assert config.get("nas.port") == 22
         assert config.get("logging.level") == "INFO"
         assert config.get("nonexistent.key", "default") == "default"
@@ -175,11 +175,11 @@ class TestConfig:
         config._config["photos"]["layout"] = "yearly"
         assert config.photo_layout == "flat"
 
-    def test_photo_root_empty_falls_back(self, tmp_path, caplog):
-        """photos.root 为空时回退默认目录并告警"""
+    def test_photo_root_empty_is_unconfigured(self, tmp_path, caplog):
+        """photos.root 为空时保持为空并告警提示配置"""
         config = Config(config_path=str(tmp_path / "config.yaml"))
         config._config["destination"]["photos_root"] = "   "
-        assert config.photo_root == "/volume1/Photos"
+        assert config.photo_root == ""
         assert "photos.root is empty" in caplog.text
 
     def test_photos_section_not_mapping(self, tmp_path):
@@ -187,7 +187,7 @@ class TestConfig:
         config = Config(config_path=str(tmp_path / "config.yaml"))
         config._config["photos"] = "monthly"
         assert config.photos == {}
-        assert config.photo_root == "/volume1/Photos"
+        assert config.photo_root == ""
         assert config.photo_layout == "flat"
 
     def test_eject_after_sync_default(self, tmp_path):
@@ -630,9 +630,9 @@ class TestConfigV2Compatibility:
         """get 同时支持旧点号路径与新分组"""
         config = Config(config_path=str(tmp_path / "config.yaml"))
 
-        assert config.get("photos.root") == "/volume1/Photos"
+        assert config.get("photos.root") == ""
         assert config.get("photos.layout") == "flat"
-        assert config.get("ledger.remote_path") == "/volume1/.nas-photosync/ledger"
+        assert config.get("ledger.remote_path") == ""
         assert config.get("storage.eject_after_sync") == "auto"
         assert config.get("watch.poll_interval_sec") == 1.0
         assert config.get("upload.verify.mode") == "size"
@@ -716,8 +716,8 @@ class TestConfigV2Compatibility:
 
         config._config["destination"]["photos_root"] = ""
         config._config["destination"]["ledger_root"] = ""
-        assert config.photo_root == "/volume1/Photos"
-        assert config.ledger_root == "/volume1/.nas-photosync/ledger"
+        assert config.photo_root == ""
+        assert config.ledger_root == ""
 
     def test_transfer_settings_and_invalid_fallbacks(self, tmp_path):
         """传输策略与原子改名配置的合法值与回退"""
@@ -756,8 +756,8 @@ class TestConfigV2Compatibility:
             encoding="utf-8",
         )
         config = Config(str(path))
-        assert config.photo_root == "/volume1/Photos"
-        assert config.ledger_root == "/volume1/.nas-photosync/ledger"
+        assert config.photo_root == ""
+        assert config.ledger_root == ""
         assert config.database_path.name == "cache.db"
         assert config.performance["max_cache_size_gb"] == 20
 

@@ -49,6 +49,7 @@
 | 改动类型 | 需要更新 |
 |---|---|
 | 新增 / 修改配置字段 | `src/nas_photosync/app/config_defaults.py`、`../user/configuration.md`；需要校验时更新 `config.py` / `config_parsers.py` / `config_models.py` |
+| 改变必填项、默认模板或交互式配置向导 | `config_defaults.py`、`config_validation.py`、`config_wizard.py`、`../user/configuration.md`、`../user/commands.md`、`../user/quickstart.md` |
 | 新增 / 修改 CLI 命令或参数 | `src/nas_photosync/cli/parser.py`、`cli/commands/`、`../user/commands.md` |
 | 改变同步流水线阶段或结果状态 | `sync/pipeline.py` 与阶段模块、[`architecture.md`](architecture.md)、[`development.md`](development.md)、对应设计文档、`../user/commands.md` |
 | 改变上传安全/缓存/journal 语义 | [`design/upload-safety-design.md`](design/upload-safety-design.md)、[`design/fast-skip-design.md`](design/fast-skip-design.md)、[`development.md`](development.md) |

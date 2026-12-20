@@ -211,6 +211,17 @@ chmod 600 ~/.ssh/authorized_keys
 Never work around host key problems by disabling `strict_host_key_checking`;
 an explicit `false` is rejected by `doctor` and `watch` preflight.
 
+### Empty required fields, legacy template placeholders, or interactive configuration errors
+
+| Symptom | Check / fix |
+|---|---|
+| `doctor`, `watch`, or `sync` reports a field `is not configured` and suggests `nasphotosync config init --interactive` | The current backend's required field is an empty string; run `nasphotosync config init --interactive`, or edit `~/.config/nas-photosync/config.yaml`, then rerun `nasphotosync doctor` |
+| The config still contains old-template `YOUR_NAS_HOST` / `YOUR_NAS_USER` / `https://YOUR_NAS_HOST:5006` | The program treats legacy placeholders as unconfigured; refill those fields with the interactive wizard (it does not treat placeholders as valid old values) |
+| `config init --interactive` says an interactive terminal is required | Run it in a real terminal (or SSH session); non-interactive scripts/cron should generate a template with `nasphotosync config init --profile <name>` and fill it in manually |
+| `--interactive --profile nas-docker` is rejected | Docker mounts `/config` read-only, so the wizard is not available; run `nasphotosync config init --profile nas-docker` on the NAS host to generate the template and edit `config/config.yaml` |
+| The wizard warns that connectivity check failed but saved the config | This is the expected read-only probe warning; run `nasphotosync doctor` as suggested to check network, SSH key, or WebDAV settings |
+| The config file is unchanged after cancelling the wizard | `Ctrl+C`, EOF, or declining to save writes nothing; answer `Y` (or press Enter) to confirm saving |
+
 ### WebDAV connection, certificates, and permissions
 
 Run `nasphotosync doctor --offline` and `nasphotosync doctor` (online) first;
@@ -597,8 +608,11 @@ docker inspect -f '{{json .Mounts}}' nas-photosync
 
 The full symptom table for container issues (card not visible, full hashing,
 permission denied, log growth, broken hot-plug) is in
-[`install-nas-docker.en.md`](install-nas-docker.en.md) section 8. The image layout,
-permission model, and distribution are described in
+[`install-nas-docker.en.md`](install-nas-docker.en.md) section 8. `/config` is
+read-only inside the container, so `config init --interactive` cannot run there;
+generate and edit the config on the NAS host with
+`config init --profile nas-docker`. The image layout, permission model, and
+distribution are described in
 [`../dev/design/docker-deployment-design.md`](../dev/design/docker-deployment-design.md).
 
 ---

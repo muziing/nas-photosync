@@ -20,6 +20,10 @@ def make_config(tmp_path) -> Config:
     """构造 watch 配置，避免访问真实资源"""
     config = Config(config_path=str(tmp_path / "config.yaml"))
     config._config["destination"]["backend"] = "local"
+    config._config["destination"]["local"] = {
+        "photos_dir": str(tmp_path / "photos"),
+        "ledger_dir": str(tmp_path / "ledger"),
+    }
     config._config["feedback"]["sound"]["mode"] = "off"
     config._config["feedback"]["notifications"]["mode"] = "off"
     config._config["state"]["dir"] = str(tmp_path / "state")

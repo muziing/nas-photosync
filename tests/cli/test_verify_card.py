@@ -287,6 +287,11 @@ def test_config_error_json_returns_two_without_traceback(tmp_path, capsys) -> No
     """目标后端配置非法时 verify-card 返回 2 与结构化错误 JSON"""
     card = make_card(tmp_path)
     config = Config(config_path=str(tmp_path / "config.yaml"))
+    config._config["destination"]["photos_root"] = "/photos"
+    config._config["destination"]["ledger_root"] = "/ledger"
+    config._config["destination"]["sftp"].update(
+        {"host": "nas.local", "username": "user"}
+    )
     config._config["destination"]["sftp"]["strict_host_key_checking"] = False
     config._config["state"]["dir"] = str(tmp_path / "state")
     config._config["state"]["ledger_dir"] = str(tmp_path / "state" / "ledger")
