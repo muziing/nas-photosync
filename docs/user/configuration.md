@@ -3,7 +3,7 @@
 > 文档类型：配置字段参考
 > 状态：当前（v2）
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-20
+> 最后更新：2026-12-21
 
 本页是 NAS PhotoSync **v2** 配置文件的权威说明。v2 按 `source` / `destination` / `transfer` / `state` / `cache` / `feedback` / `hooks` 分组；旧版配置会在内存中迁移，并建议执行 `nasphotosync config migrate` 写回（默认写回；`--write` 为显式写法，`--dry-run` 只预览）。
 
@@ -497,7 +497,7 @@ hooks:
 |---|---|---|
 | `hooks.commands` | `[]` | 钩子命令列表；空列表表示关闭 |
 | `hooks.commands[].command` | 无（必需） | argv 列表或字符串；字符串用 `shlex.split` 拆分，默认不走 shell |
-| `hooks.commands[].events` | 无（必需） | 订阅事件列表：`success` / `no_photos` / `partial` / `failure` / `dry_run` |
+| `hooks.commands[].events` | 无（必需） | 订阅事件列表：`success` / `no_photos` / `partial` / `failure` / `dry_run` / `started` / `ejected` |
 | `hooks.commands[].timeout_sec` | `10` | 单条命令超时秒数；必须是有限正数 |
 
 事件说明：
@@ -509,11 +509,16 @@ hooks:
 | `partial` | 部分成功：`uploaded > 0` 且存在失败 |
 | `failure` | 非良性失败；也包含 `watch` 配置错误、预检失败、等待超时 |
 | `dry_run` | `sync/watch --dry-run` 结束；不会被普通 success/failure 订阅收到。`preview` 是本地只读诊断，不触发任何钩子 |
+| `started` | 已识别到相机卡、取得同步执行权后、开始扫描前；空卡也触发，`watch` / `watch --loop` / `sync --udev` 同样适用；dry-run、非相机卡、锁冲突与 watch 控制流失败不触发 |
+| `ejected` | 程序实际成功自动卸载相机卡之后；`source.eject: never` / `--no-eject`、dry-run、卸载失败、Windows 与无头 `--automount` 服务退出后的清理不触发 |
 
+- 每次同步最多触发一次 `started`、最多一次 `ejected`；顺序固定为 `started` → 同步结果事件 → `ejected`（仅实际卸载成功时）；
+- `started` 与 `ejected` 沿用同步结果事件的完整载荷字段集合：`event` 与 `status` 同为 `started` / `ejected`，`exit_code` 为 0，计数为 0，`verification_mode` 为 `off`，`dry_run` / `benign` 为 false，`device` 在显式提供设备名时填充、否则为 `null`；
+- `started` 钩子在持有同步操作锁时同步执行，最坏耗时为匹配命令超时之和，会推迟扫描开始；建议为 `started` 订阅使用较短超时或快速脚本；
 - 普通 U 盘良性跳过、锁冲突不触发钩子；
 - 任意字段非法的条目会被禁用并记录 warning；
 - 命令通过 stdin 接收 UTF-8 JSON，通过 `NASPHOTOSYNC_*` 环境变量接收字段；
-- 超时、非零退出、命令不存在只记录 warning，不影响同步结果和退出码；
+- 超时、非零退出、命令不存在只记录 warning，不影响同步结果和退出码，也不阻断后续结果或 `ejected` 事件；
 - 命令 stdout/stderr 被捕获，不会污染 `sync --json`；
 - 推荐使用 argv 列表，尤其在 Windows 上；需要管道/重定向时写包装脚本；
 - 不要在命令行参数中写 token 或主题名，由脚本读取环境变量或受保护文件；

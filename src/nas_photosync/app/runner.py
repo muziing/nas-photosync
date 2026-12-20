@@ -11,7 +11,7 @@ import logging
 from pathlib import Path
 
 from nas_photosync.app.config import Config
-from nas_photosync.app.hooks import emit_sync_result_hooks
+from nas_photosync.app.hooks import emit_ejected_hooks, emit_sync_result_hooks
 from nas_photosync.app.logging import setup_logging
 from nas_photosync.app.runtime import build_sync_deps
 from nas_photosync.core.results import SyncResult
@@ -90,4 +90,14 @@ def run(
         )
     except Exception as exc:  # noqa: BLE001 - 外部钩子不得影响同步结果
         logger.warning("Failed to execute external hook commands: %s", exc)
+    if result.ejected:
+        try:
+            emit_ejected_hooks(
+                config,
+                result,
+                device=device_name or result.device,
+                host_id=deps.host_id,
+            )
+        except Exception as exc:  # noqa: BLE001 - 外部钩子不得影响同步结果
+            logger.warning("Failed to execute external ejected hook commands: %s", exc)
     return result

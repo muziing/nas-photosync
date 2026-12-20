@@ -2,7 +2,7 @@
 
 > 文档类型：路线图
 > 状态：当前（方向性说明，不代表版本承诺）
-> 最后更新：2026-12-20
+> 最后更新：2026-12-21
 > 读者：维护者、贡献者、需要判断项目现状与下一步方向的开发者
 >
 > 相关文档：
@@ -55,7 +55,7 @@ SEC-01～SEC-14（S0/S1/S2）已全部完成，最终安全边界见 [`security-
 | 相机卡识别、udev、`--automount`、卷枚举、`inspect` | [`design/card-detection-design.md`](design/card-detection-design.md) | 主链路已验收；物理多卡同时插入仍待补 |
 | `watch` 生命周期与平台差异 | [`design/watch-mode-design.md`](design/watch-mode-design.md) | Linux/Windows 已验收 |
 | 声音、桌面通知与蜂鸣器降级、`feedback-test` 诊断 | [`design/audio-notification-design.md`](design/audio-notification-design.md) | Linux/Windows 已实测 |
-| 外部命令钩子与无头通知接入 | [`design/command-hooks-design.md`](design/command-hooks-design.md) | 同步结果与 watch 控制流事件 |
+| 外部命令钩子与无头通知接入 | [`design/command-hooks-design.md`](design/command-hooks-design.md) | 同步结果、`started`/`ejected` 生命周期与 watch 控制流事件 |
 | 上传安全、不覆盖、校验、中断恢复 | [`design/upload-safety-design.md`](design/upload-safety-design.md) | 含远端改名超时与安全重试 |
 | 目标后端 `local` / `sftp` / `webdav` | [`design/backend-architecture.md`](design/backend-architecture.md)、[`design/webdav-backend-design.md`](design/webdav-backend-design.md) | WebDAV 为可选 extra，fnOS 已验收 |
 | 照片目录布局 `flat` / `monthly` | [`design/photo-layout-design.md`](design/photo-layout-design.md) | 混存受支持，不提供存量迁移 |
@@ -113,7 +113,6 @@ SEC-01～SEC-14 已全部完成，最终实现摘要、安全边界与维护要�
 | 媒体 | MTS/M2TS 容器时间解析 | 当前 MP4/MOV/M4V 解析 `mvhd`，MTS/M2TS 回退 mtime；需评估是否值得解析复杂容器 |
 | 媒体 | `include_sidecars` 配置 | 默认不复制侧车文件，`inspect`/`sync` 会统计告警；未来可按需增加开关 |
 | 媒体 | Sony XAVC/AVCHD/`MP_ROOT` 目录 | 当前只扫描 `DCIM`；属于独立范围扩展，需另行评估 |
-| 钩子 | `started` / `ejected` 事件 | 第一版只提供 sync 结果和 watch 失败事件；名字已保留，按需追加 |
 | 平台 | 多架构 Docker 镜像（arm64） | 当前 CI 只出 `linux/amd64`；需确认目标 NAS 硬件与构建成本 |
 | 平台 | macOS 适配 | 不承诺；保留可移植性，买 Mac 后再评估 `/Volumes`、`diskutil`、`launchd` 等 |
 | 快速跳过 | RAW/固定大小格式专门策略、阶段计时基线 | 当前正确性已覆盖；性能优化与更强内容指纹属于待评估改进 |

@@ -3,7 +3,7 @@
 > 文档类型：使用指南
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-20
+> 最后更新：2026-12-21
 
 NAS PhotoSync 通过声音和桌面通知告诉你同步结果。它们都是辅助反馈：即使音频服务或通知守护不可用，同步也会正常完成，只在日志中记录降级原因。
 
@@ -109,7 +109,7 @@ beep → /dev/console
 
 ### 3.1 事件与载荷
 
-`hooks.commands` 支持同步结果事件 `success`、`no_photos`、`partial`、`failure` 和在线预演事件 `dry_run`；`preview` 不触发任何钩子，普通 U 盘良性跳过和锁冲突也不会触发。每次匹配时命令从 stdin 收到一个 UTF-8 JSON 对象，并带有 `NASPHOTOSYNC_*` 环境变量；事件名、JSON 字段和环境变量名不随界面语言翻译，适合脚本稳定解析。完整事件条件、载荷字段、环境变量列表与执行语义见 [`configuration.md`](configuration.md) 第 9.3 节和[`../dev/design/command-hooks-design.md`](../dev/design/command-hooks-design.md)。
+`hooks.commands` 支持同步结果事件 `success`、`no_photos`、`partial`、`failure`，在线预演事件 `dry_run`，以及生命周期事件 `started`（已识别相机卡、开始扫描前）和 `ejected`（程序实际成功自动卸载后）。`started` 也适用于空卡、`sync --udev`、`watch` 与 `watch --loop`；dry-run、非相机卡、普通 U 盘良性跳过、锁冲突、`source.eject: never` / `--no-eject`、卸载失败、Windows 与无头 `--automount` 服务退出后的清理都不会触发对应生命周期事件。`preview` 不触发任何钩子。每次匹配时命令从 stdin 收到一个 UTF-8 JSON 对象，并带有 `NASPHOTOSYNC_*` 环境变量；事件名、JSON 字段和环境变量名不随界面语言翻译，适合脚本稳定解析。同一同步的钩子顺序为 `started` → 同步结果事件 → `ejected`（仅实际卸载成功时），`started` 钩子持锁执行，过长脚本会推迟扫描开始。完整事件条件、载荷字段、环境变量列表与执行语义见 [`configuration.md`](configuration.md) 第 9.3 节和[`../dev/design/command-hooks-design.md`](../dev/design/command-hooks-design.md)。
 
 ### 3.2 ntfy 接入示例
 
@@ -241,7 +241,7 @@ nasphotosync feedback-test --notification --json
 ### 外部命令钩子没有执行
 
 1. 运行 `nasphotosync doctor` 查看 `hooks` 检查项；非法条目会被禁用并给出 warning；
-2. 确认配置里订阅了对应事件，例如 `dry_run` 必须显式订阅，良性跳过不会触发；
+2. 确认配置里订阅了对应事件，例如 `dry_run` 必须显式订阅，良性跳过不会触发；`started` 不会在 dry-run/非相机卡/锁冲突时触发，`ejected` 只在实际卸载成功后触发；
 3. 检查日志中是否有 `Hook #...` 的 warning（超时、非零退出、命令不存在等）；
 4. 手动执行包装脚本并检查权限，确保命令位于 udev/systemd 服务的 `PATH` 中；
 5. 需要调试输出时把日志级别临时调为 `DEBUG`，但仍不要向 stdout 打印 token。

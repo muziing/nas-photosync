@@ -37,6 +37,7 @@ class TestSyncResult:
         assert result.failed == 0
         assert result.message == ""
         assert result.mount_point is None
+        assert result.ejected is False
 
     @pytest.mark.parametrize(
         "status",
@@ -76,3 +77,8 @@ class TestSyncResult:
         assert result.uploaded == 3
         assert result.failed == 2
         assert result.mount_point == Path("/media/user/SD_CARD")
+
+    def test_ejected_is_internal_and_keeps_exit_code(self):
+        """ejected 字段不影响成功/失败退出码"""
+        assert SyncResult(status=SyncStatus.SUCCESS, ejected=True).exit_code == 0
+        assert SyncResult(status=SyncStatus.ERROR, ejected=True).exit_code == 1

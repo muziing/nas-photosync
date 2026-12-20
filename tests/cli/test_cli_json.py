@@ -120,6 +120,24 @@ class TestSyncJson:
         assert payload["detail"] == ""
         assert payload["exit_code"] == 0
 
+    def test_ejected_is_internal_and_not_in_json_schema(self, tmp_path, capsys):
+        """ejected 是内部字段，不加入 sync --json 输出 schema"""
+        config = make_config(tmp_path)
+        result = SyncResult(
+            status=SyncStatus.SUCCESS,
+            uploaded=1,
+            mount_point=tmp_path / "card",
+            ejected=True,
+        )
+
+        with patch("nas_photosync.cli.commands.sync.run", return_value=result):
+            code = main(["--config", str(config.config_path), "sync", "--json"])
+
+        payload = read_json(capsys)
+        assert code == 0
+        assert set(payload) == SYNC_KEYS
+        assert "ejected" not in payload
+
     def test_failure_keeps_exit_code_and_detail(self, tmp_path, capsys):
         """上传失败时输出失败状态与 detail，退出码仍为 1"""
         config = make_config(tmp_path)

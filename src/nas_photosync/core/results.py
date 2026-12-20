@@ -69,6 +69,9 @@ class SyncResult:
         device: 相关设备名；仅 ``mount_not_found`` 等少数状态使用
         detail: 附带的技术细节（例如异常文本），通常不翻译
         benign: 是否按“良性跳过”处理；为 ``True`` 时退出码为 0
+        ejected: 程序是否在本次同步结束后实际成功卸载了相机卡。这是内部
+            生命周期状态，不加入 ``sync --json`` 输出 schema；用于在同步
+            结果事件之后触发 ``ejected`` 外部钩子。
     """
 
     status: SyncStatus
@@ -82,6 +85,7 @@ class SyncResult:
     device: str | None = None
     detail: str = ""
     benign: bool = False
+    ejected: bool = False
 
     @property
     def exit_code(self) -> int:
