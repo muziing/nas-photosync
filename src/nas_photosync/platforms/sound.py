@@ -166,13 +166,15 @@ class SoundPlayer:
         if wav_path is None:
             return False
 
+        # 传给播放器的路径必须为绝对路径，并用 -- 结束选项解析
+        absolute_wav_path = str(wav_path.resolve())
         for command in DESKTOP_PLAYERS:
             if shutil.which(command) is None:
                 continue
             argv = [command]
             if command == "aplay":
                 argv.append("-q")
-            argv.append(str(wav_path))
+            argv.extend(["--", absolute_wav_path])
             try:
                 subprocess.run(
                     argv,

@@ -3,7 +3,7 @@
 > 文档类型：用户文档入口
 > 状态：当前
 > 读者：使用 NAS PhotoSync 同步相机照片的用户
-> 最后更新：2026-12-18
+> 最后更新：2026-12-20
 
 ---
 
@@ -53,11 +53,11 @@
 |---|---|---|---|
 | 日常用 **Linux 电脑**（Ubuntu、Debian 等），想插卡就自动同步 | udev 自动触发 | 插上卡后系统自动开始，最适合日常使用 | [`install-linux-desktop.md`](install-linux-desktop.md) |
 | 用 Linux 电脑但只是偶尔同步 | 本地 `watch` 模式 | 手动运行一次，等待插卡后同步并退出，不需要常驻服务 | [`install-linux-desktop.md`](install-linux-desktop.md) |
-| 日常用 **Windows 10/11** | 本地 `watch` 模式 | Windows 下手动运行或配合登录任务，稳定简单 | [`install-windows.md`](install-windows.md) |
+| 日常用 **Windows 10/11** | 本地 `watch` 模式 | 每次运行处理一张卡；手动运行或用任务计划定时重复单次 `watch` | [`install-windows.md`](install-windows.md) |
 | 读卡器长期插在 **NAS** 上，NAS 支持 Docker（如飞牛 fnOS） | 容器内 `watch --loop` | 容器持续监听挂载进来的卡目录，适合 NAS USB 场景 | [`install-nas-docker.md`](install-nas-docker.md) |
 | 有一台常开的 **Linux 无头服务器/小主机** | udev + `--automount` 自动挂载/卸载 | 无需桌面会话，自动只读挂载新卡并在同步后卸载 | [`install-linux-headless.md`](install-linux-headless.md) |
 | 程序直接跑在 NAS 上，或目录已经挂载成本地文件夹，**不想用 SSH** | `backend: local` | 直接读写本地/挂载目录，不需要远程登录 | [`configuration.md`](configuration.md) |
-| NAS 不支持或**不希望开启 SSH/SFTP** | `backend: webdav`（可选 extra） | 通过 HTTP/HTTPS 原生 WebDAV 上传与同步账本，覆盖绝大多数 NAS；无服务端哈希/fsync/远端 shell；也可改为 OS 挂载 + `local` | [`configuration.md`](configuration.md) 第 4.3 节 |
+| NAS 不支持或**不希望开启 SSH/SFTP** | `backend: webdav`（可选 extra） | 通过 HTTP/HTTPS 原生 WebDAV 上传与同步账本，覆盖绝大多数 NAS；无服务端哈希与远端命令能力；也可改为 OS 挂载 + `local` | [`configuration.md`](configuration.md) 第 4.3 节 |
 
 **还不知道选哪个？**
 
@@ -96,12 +96,12 @@ pipx install nas-photosync
 nasphotosync --version
 nasphotosync config init                        # SSH/SFTP 默认模板
 nasphotosync config init --profile client-local # 本地目录或已挂载共享
-nasphotosync config init --profile client-webdav # WebDAV 模板（需安装 webdav extra）
+nasphotosync config init --profile client-webdav # WebDAV 模板（使用该后端需 webdav extra）
 nasphotosync config init --profile nas-docker   # NAS 容器模板
 nasphotosync doctor
 ```
 
-按需选择一种模板（已存在配置时加 `--force` 才会覆盖）。首次运行时按平台安装
+按需选择一种模板（已存在配置时需加 `--force` 才允许写入；会保留未被模板覆盖的旧字段）。首次运行时按平台安装
 文档和 `configuration.md` 修改配置，通常只需要填：
 
 - NAS 地址或本地挂载路径；
@@ -112,10 +112,10 @@ nasphotosync doctor
 ### 先做安全验证，再开始第一次同步
 
 ```bash
-# 只读检查相机卡是否会被识别，不访问 NAS、不写任何东西
+# 只读检查相机卡是否会被识别，不访问 NAS、不上传、不写数据库
 nasphotosync inspect
 
-# 完全本地预览目标文件名与候选统计，不访问 NAS、不上传、不写任何状态
+# 完全本地预览目标文件名与候选统计，不访问 NAS、不上传、不写业务状态
 nasphotosync preview
 
 # 正式等待一张卡并同步一次
@@ -164,8 +164,9 @@ sudo "$(command -v nasphotosync)" system uninstall-timers
 3. 校验并上传到 NAS，在 NAS 账本中登记；
 4. 播放提示音、发送桌面通知，并按配置决定是否卸载 SD 卡。
 
-从软件角度，照片内容只从卡上完整读取一次；本地缓存只是加速和索引，真正决定
-“哪些内容处理过”的是 NAS 上的账本。
+在默认缓存流程下，每张候选照片只从卡上完整读取一次（`transfer.strategy: direct`
+直传模式会先哈希再读取上传）；本地缓存只是加速和索引，真正决定“哪些内容处理过”
+的是 NAS 上的账本。
 
 > **想了解内部原理？** 详细实现与设计文档面向开发者，见
 > [`../dev/README.md`](../dev/README.md)。
@@ -199,7 +200,7 @@ sudo "$(command -v nasphotosync)" system uninstall-timers
 - **一次只处理一张卡**：不支持多卡队列或并发处理；已有任务运行时，新任务会跳过；
 - **不支持 PTP/MTP**：只支持以磁盘形式挂载的读卡器，不直接连接相机或手机；
 - **Windows 只支持 `watch`**：不提供自动触发、自动卸载和开机自启；
-- **原生 WebDAV 为可选 extra**：无服务端哈希/fsync/远端 shell；哈希校验、
+- **原生 WebDAV 为可选 extra**：无服务端哈希与远端命令能力；哈希校验、
   `ledger import --from-nas` 与 `audit --hash --adopt` 由客户端流式下载文件完成，
   需要足够容纳最大单文件的本地临时磁盘空间；
 - **没有图形界面**：通过终端命令、systemd 服务和桌面通知使用；
@@ -221,11 +222,11 @@ sudo "$(command -v nasphotosync)" system uninstall-timers
 | 账本 | NAS 上记录“哪些照片内容已经处理过”的只追加文件，是判断去重的唯一依据 |
 | 本地缓存 | 自己电脑上的临时数据库和卡片清单，可删除重建，不影响 NAS 上的照片和账本 |
 | 快速跳过 | 根据本地清单和账本信息跳过已上传照片，避免每次都重新读取整张卡 |
-| `watch` | “等待相机卡”的命令：启动后等一张卡出现，同步完成后退出或继续等待 |
+| `watch` | “等待相机卡”的命令：启动后等一张卡出现，同步完成后退出（加 `--loop` 则继续等待下一张卡） |
 | udev / systemd | Linux 的系统服务机制，用来实现插卡自动触发和定时维护；按文档安装即可 |
 | Docker | 容器运行方式；适合在 NAS 上长期运行，不需要在 NAS 上直接安装 Python |
 | `verify-card` | 只读核验命令：逐文件确认卡片内容是否已安全备份 |
-| `preview` | 完全离线的本地预览命令：扫描、分类并预览目标路径，不访问 NAS、不写状态 |
+| `preview` | 完全离线的本地预览命令：扫描、分类并预览目标路径，不访问 NAS、不写业务状态（仅可能创建或更新本地操作锁与日志） |
 
 ---
 
@@ -234,7 +235,7 @@ sudo "$(command -v nasphotosync)" system uninstall-timers
 - 中文是事实来源，英文镜像与中文同目录、以 `.en.md` 结尾（如 `README.en.md`），文件名与中文逐篇对应；文档站点会自动提供语言切换；
 - CLI 帮助、配置状态、桌面通知和安装脚本支持简体中文/英文，可通过 `language`
   配置或 `--lang` 切换；
-- 程序日志固定使用英文，便于跨语言排障和检索。
+- 程序日志主体以英文为主，便于跨语言排障和检索；少数组件/后端错误细节可能保留中文或原文。
 
 ---
 

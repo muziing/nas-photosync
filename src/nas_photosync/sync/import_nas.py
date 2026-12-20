@@ -15,9 +15,9 @@ from __future__ import annotations
 import json
 import logging
 import posixpath
-import shlex
 from collections.abc import Collection
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -29,6 +29,7 @@ from nas_photosync.core.events import (
     RevisionLimitError,
     utc_now_iso,
 )
+from nas_photosync.core.filenames import contains_control_character
 from nas_photosync.ledger.client import LedgerClient
 from nas_photosync.media.formats import (
     MEDIA_KIND_PHOTO,
@@ -101,6 +102,35 @@ def _always_parse_metadata(_relative: str) -> bool:
     return True
 
 
+def _validate_photo_root(photo_root: str) -> str:
+    """
+    校验导入/采纳使用的照片根目录
+
+    要求为非空绝对路径（POSIX 逻辑路径 ``/...`` 或宿主平台绝对路径）、
+    不以 ``-`` 开头且不含控制字符/NUL，避免路径被目标端命令当作选项解析。
+
+    Args:
+        photo_root: 照片根目录字符串
+
+    Returns:
+        原样返回通过校验的路径
+
+    Raises:
+        ValueError: 路径为空、非绝对路径、以 ``-`` 开头或含控制字符
+    """
+    if not photo_root:
+        raise ValueError("photo root must not be empty")
+    if photo_root.startswith("-"):
+        raise ValueError(f"photo root must not start with '-': {photo_root!r}")
+    if contains_control_character(photo_root):
+        raise ValueError(
+            f"photo root contains control character or surrogate: {photo_root!r}"
+        )
+    if not (photo_root.startswith("/") or Path(photo_root).is_absolute()):
+        raise ValueError(f"photo root must be an absolute path: {photo_root!r}")
+    return photo_root
+
+
 def _scan_with_remote_shell(
     backend: RemoteBackend,
     photo_root: str,
@@ -122,6 +152,7 @@ def _scan_with_remote_shell(
     Returns:
         ``(相对路径到哈希的映射, 已准备的照片记录)``
     """
+    photo_root = _validate_photo_root(photo_root)
     logger.info("Scanning NAS photos: %s", photo_root)
     if extensions is None and since is None and max_size is None:
         hashes = backend.hash_files(photo_root)
@@ -134,17 +165,8 @@ def _scan_with_remote_shell(
         )
     logger.info("SHA-256 complete: %s files", len(hashes))
 
-    exiftool_cmd = (
-        # exiftool 在部分文件只有轻微错误时返回 1，但 stdout 仍是可解析的 JSON；
-        # 只有返回码大于 1 才视为致命失败（例如 exiftool 不存在或参数错误）。
-        "{ exiftool -j -n "
-        "-DateTimeOriginal -CreateDate -ModifyDate -FileModifyDate "
-        "-GPSLatitude -GPSLongitude -FileSize -r "
-        f"{shlex.quote(photo_root)}; code=$?; "
-        'if [ "$code" -gt 1 ]; then exit "$code"; fi; }'
-    )
     logger.info("Reading EXIF: %s", photo_root)
-    exif_output = backend.run_shell(exiftool_cmd, timeout=1800)
+    exif_output = backend.run_exiftool(photo_root, 1800)
     exif_entries = json.loads(exif_output or "[]")
     exif_by_relative: dict[str, dict[str, Any]] = {}
     for entry in exif_entries:
@@ -361,6 +383,7 @@ def import_from_nas(
     Returns:
         统计信息
     """
+    photo_root = _validate_photo_root(photo_root)
     if _supports_remote_shell(backend):
         hashes, prepared = _scan_with_remote_shell(
             backend,
@@ -432,6 +455,7 @@ def scan_and_adopt_unknown(
     Returns:
         ``(全部候选文件哈希, 采纳统计)``
     """
+    photo_root = _validate_photo_root(photo_root)
     known = set(known_names)
 
     def should_parse(relative: str) -> bool:

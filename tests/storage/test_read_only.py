@@ -71,6 +71,7 @@ def test_ledger_store_read_only_missing_or_corrupt(tmp_path):
 
     corrupt = tmp_path / "corrupt.db"
     corrupt.write_bytes(b"not sqlite")
+    corrupt.chmod(0o600)
     with pytest.raises(sqlite3.DatabaseError):
         LedgerStore(corrupt, read_only=True)
     assert corrupt.read_bytes() == b"not sqlite"
@@ -84,6 +85,7 @@ def test_ledger_store_read_only_old_schema_rejected(tmp_path):
     conn.execute("CREATE TABLE photos (hash TEXT)")
     conn.commit()
     conn.close()
+    path.chmod(0o600)
 
     with pytest.raises(sqlite3.OperationalError):
         LedgerStore(path, read_only=True)
@@ -112,6 +114,7 @@ def test_manifest_store_read_only_missing_or_corrupt(tmp_path):
 
     corrupt = tmp_path / "corrupt.db"
     corrupt.write_bytes(b"not sqlite")
+    corrupt.chmod(0o600)
     with pytest.raises(sqlite3.DatabaseError):
         ManifestStore(corrupt, read_only=True)
     assert corrupt.read_bytes() == b"not sqlite"
@@ -125,6 +128,7 @@ def test_manifest_store_read_only_missing_tables_rejected(tmp_path):
     conn.execute("CREATE TABLE other (id INTEGER)")
     conn.commit()
     conn.close()
+    path.chmod(0o600)
 
-    with pytest.raises(sqlite3.OperationalError):
+    with pytest.raises(sqlite3.DatabaseError):
         ManifestStore(path, read_only=True)

@@ -16,6 +16,7 @@ from nas_photosync.app.config import (
     Config,
     deprecated_config_keys,
 )
+from nas_photosync.core.filenames import escape_control_characters
 from nas_photosync.core.fsutil import atomic_write_bytes
 
 # 配置模板
@@ -106,8 +107,9 @@ def _apply_profile(config: Config, profile: str) -> None:
 def cmd_config_init(args: argparse.Namespace) -> int:
     """生成 v2 配置模板"""
     path = Path(args.config or _default_config_path()).expanduser()
+    display_path = escape_control_characters(str(path))
     if path.exists() and not args.force:
-        print(f"Config already exists: {path}; use --force to overwrite")
+        print(f"Config already exists: {display_path}; use --force to overwrite")
         return 2
 
     # 不预先删除旧配置：Config.save 先写同目录临时文件并 fsync，成功后再
@@ -115,21 +117,23 @@ def cmd_config_init(args: argparse.Namespace) -> int:
     config = Config(str(path))
     _apply_profile(config, args.profile)
     config.save()
-    print(f"Created config: {path} (profile: {args.profile})")
+    profile = escape_control_characters(str(args.profile))
+    print(f"Created config: {display_path} (profile: {profile})")
     return 0
 
 
 def cmd_config_migrate(args: argparse.Namespace) -> int:
     """把旧版配置迁移为 v2，并保留备份"""
     path = Path(args.config or _default_config_path()).expanduser()
+    display_path = escape_control_characters(str(path))
     if not path.exists():
-        print(f"Config not found: {path}")
+        print(f"Config not found: {display_path}")
         return 2
 
     with open(path, encoding="utf-8") as handle:
         loaded = yaml.safe_load(handle)
     if not isinstance(loaded, dict):
-        print(f"Config is not a mapping: {path}")
+        print(f"Config is not a mapping: {display_path}")
         return 2
 
     legacy = (
@@ -138,11 +142,11 @@ def cmd_config_migrate(args: argparse.Namespace) -> int:
         or bool(deprecated_config_keys(loaded))
     )
     if not legacy:
-        print(f"Config is already v2: {path}")
+        print(f"Config is already v2: {display_path}")
         return 0
 
     if args.dry_run:
-        print(f"Would migrate config: {path}")
+        print(f"Would migrate config: {display_path}")
         return 0
 
     backup = path.with_suffix(path.suffix + ".bak")
@@ -150,5 +154,8 @@ def cmd_config_migrate(args: argparse.Namespace) -> int:
     atomic_write_bytes(backup, path.read_bytes(), mode=0o600)
     config = Config(str(path))
     config.save()
-    print(f"Migrated config: {path} (backup: {backup})")
+    print(
+        f"Migrated config: {display_path} "
+        f"(backup: {escape_control_characters(str(backup))})"
+    )
     return 0

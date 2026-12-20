@@ -24,9 +24,11 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import threading
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any, BinaryIO
 
 from nas_photosync.core.filenames import contains_control_character
 from nas_photosync.core.fsutil import ensure_private_dir, open_regular_file
@@ -70,6 +72,182 @@ REMOTE_SYNC_TIMEOUT_SECONDS = 30
 
 # 单次 rm 命令允许的最大参数长度，避免超过远端 shell 限制
 REMOVE_TEMP_CHUNK_CHARS = 30000
+
+# 远端文本/边车读取的统一字节上限（与账本段上限对齐）
+MAX_TEXT_RESPONSE_BYTES = 16 * 1024 * 1024
+MAX_SIDECAR_RESPONSE_BYTES = 4096
+
+# 流式命令本地读取块大小与 stderr 捕获上限
+_STREAM_CHUNK_SIZE = 64 * 1024
+_MAX_STDERR_CAPTURE_BYTES = 64 * 1024
+
+
+def _terminate_process(process: Any) -> None:
+    """
+    尽力终止子进程并忽略已退出等错误
+
+    Args:
+        process: ``subprocess.Popen`` 兼容对象
+    """
+    try:
+        process.kill()
+    except OSError:
+        pass
+
+
+def _close_stream(stream: Any) -> None:
+    """
+    尽力关闭子进程流
+
+    Args:
+        stream: 具有可选 ``close`` 方法的流对象
+    """
+    close = getattr(stream, "close", None)
+    if callable(close):
+        try:
+            close()
+        except OSError:
+            pass
+
+
+def _read_stderr_bounded(
+    stream: Any,
+    chunks: list[bytes],
+    *,
+    max_bytes: int = _MAX_STDERR_CAPTURE_BYTES,
+) -> None:
+    """
+    后台持续排空 stderr，但只保留前 ``max_bytes`` 字节
+
+    防止被攻陷的远端向 stderr 写入大量数据造成管道阻塞或本地内存放大。
+
+    Args:
+        stream: stderr 流
+        chunks: 收集截断后 stderr 字节的列表
+        max_bytes: 最多保留的字节数
+    """
+    if stream is None:
+        return
+    total = 0
+    try:
+        while True:
+            chunk = stream.read(_STREAM_CHUNK_SIZE)
+            if not chunk:
+                break
+            if total < max_bytes:
+                keep = chunk[: max_bytes - total]
+                if keep:
+                    chunks.append(keep)
+                    total += len(keep)
+    except (OSError, ValueError):
+        return
+
+
+def _run_process_bounded(
+    argv: Sequence[str],
+    *,
+    timeout: float,
+    max_bytes: int,
+    sink: BinaryIO | None = None,
+) -> tuple[int, bytes, bytes, int, bool, bool]:
+    """
+    启动子进程并流式读取 stdout，限制实际读取字节与总超时
+
+    支持直接写入本地 sink（下载大文件）或收集 stdout（读取文本）。超过
+    ``max_bytes`` 时立即终止子进程，不把超限内容写入 sink；超时由看门狗线程
+    终止子进程。返回 ``(returncode, stdout, stderr, total_bytes, exceeded,
+    timed_out)``。
+
+    Args:
+        argv: 完整命令行参数列表
+        timeout: 总超时秒数
+        max_bytes: 允许从 stdout 读取的最大字节数
+        sink: 可选的本地二进制写入目标；为 ``None`` 时收集 stdout
+
+    Returns:
+        ``(returncode, stdout_bytes, stderr_bytes, total_bytes, exceeded, timed_out)``
+
+    Raises:
+        OSError: 无法启动子进程
+    """
+    limit = max(0, int(max_bytes))
+    process = subprocess.Popen(
+        list(argv),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    stdout_stream = getattr(process, "stdout", None)
+    stderr_stream = getattr(process, "stderr", None)
+    stdout_chunks: list[bytes] = []
+    stderr_chunks: list[bytes] = []
+
+    stderr_thread = threading.Thread(
+        target=_read_stderr_bounded,
+        args=(stderr_stream, stderr_chunks),
+        daemon=True,
+    )
+    stderr_thread.start()
+    done = False
+    timed_out = False
+
+    def on_timeout() -> None:
+        """超时后终止仍在运行的子进程"""
+        nonlocal timed_out
+        if done:
+            return
+        poll = getattr(process, "poll", None)
+        if callable(poll):
+            try:
+                if poll() is not None:
+                    return
+            except OSError:
+                pass
+        timed_out = True
+        _terminate_process(process)
+
+    timer = threading.Timer(timeout, on_timeout)
+    timer.daemon = True
+    timer.start()
+    total = 0
+    exceeded = False
+    returncode = -1
+    try:
+        if stdout_stream is not None:
+            while True:
+                chunk = stdout_stream.read(_STREAM_CHUNK_SIZE)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > limit:
+                    exceeded = True
+                    logger.error(
+                        "Remote command output exceeded size limit of %s bytes",
+                        limit,
+                    )
+                    _terminate_process(process)
+                    break
+                if sink is not None:
+                    sink.write(chunk)
+                else:
+                    stdout_chunks.append(chunk)
+        returncode = process.wait()
+        done = True
+    except BaseException:
+        _terminate_process(process)
+        raise
+    finally:
+        timer.cancel()
+        stderr_thread.join(timeout=5)
+        _close_stream(stdout_stream)
+        _close_stream(stderr_stream)
+    return (
+        returncode,
+        b"".join(stdout_chunks),
+        b"".join(stderr_chunks),
+        total,
+        exceeded,
+        timed_out,
+    )
 
 
 def _validate_sftp_batch_path(path: str) -> str:
@@ -120,6 +298,66 @@ def _quote_sftp_path(path: str) -> str:
         SftpPathError: 路径未通过 :func:`_validate_sftp_batch_path` 校验
     """
     return f'"{_validate_sftp_batch_path(path)}"'
+
+
+def _validate_remote_shell_path(path: str, *, label: str = "remote path") -> str:
+    """
+    校验远程 shell 命令使用的路径
+
+    要求为非空绝对 POSIX 路径、不含控制字符/代理项或 NUL，并拒绝空段、
+    ``.`` 与 ``..`` 等非规范路径段。绝对路径前缀配合命令中的 ``--`` 可
+    防止配置路径以 ``-`` 开头时被远端命令解析为选项。
+
+    Args:
+        path: 待校验的远端路径
+        label: 错误信息中的字段名称
+
+    Returns:
+        原样返回通过校验的路径
+
+    Raises:
+        SftpPathError: 路径为空、非绝对、含控制字符或非规范路径段
+    """
+    if not isinstance(path, str) or not path:
+        raise SftpPathError(f"{label} must not be empty")
+    if contains_control_character(path):
+        raise SftpPathError(
+            f"{label} contains control character or surrogate: {path!r}"
+        )
+    if not path.startswith("/"):
+        raise SftpPathError(f"{label} must be an absolute POSIX path: {path!r}")
+    if path != "/" and any(part in {"", ".", ".."} for part in path.split("/")[1:]):
+        raise SftpPathError(f"{label} contains non-canonical path segment: {path!r}")
+    return path
+
+
+def _normalize_quoted_remote_paths(paths: Sequence[str]) -> list[str]:
+    """
+    解析已引用或原始远端路径列表并统一重新引用
+
+    兼容调用方传入 ``shlex.quote`` 结果或原始绝对路径：逐项解析为单个
+    参数后校验为绝对 POSIX 路径，再使用 :func:`shlex.quote` 重新引用。
+
+    Args:
+        paths: 已引用或原始路径列表
+
+    Returns:
+        安全引用的路径列表
+
+    Raises:
+        SftpPathError: 任一元素无法解析为单个绝对 POSIX 路径
+    """
+    quoted: list[str] = []
+    for entry in paths:
+        try:
+            tokens = shlex.split(entry)
+        except ValueError as exc:
+            raise SftpPathError(f"invalid quoted remote path: {entry!r}") from exc
+        if len(tokens) != 1:
+            raise SftpPathError(f"invalid quoted remote path: {entry!r}")
+        validated = _validate_remote_shell_path(tokens[0])
+        quoted.append(shlex.quote(validated))
+    return quoted
 
 
 def _sftp_transfer_command(verb: str, source: str, destination: str) -> str:
@@ -547,9 +785,44 @@ class SSHBackend:
         """在远程执行 shell 命令并返回 stdout"""
         return self._run(command, timeout=timeout).stdout
 
+    def run_exiftool(self, photo_root: str, timeout: int) -> str:
+        """
+        在远端以安全参数调用 ``exiftool`` 读取照片元数据
+
+        路径必须为绝对 POSIX 路径并安全引用，命令中用 ``--`` 结束选项解析；
+        ``exiftool`` 在部分文件轻微错误时返回 1，此时 stdout 仍可能是可解析
+        JSON，只有返回码大于 1 才视为致命失败。
+
+        Args:
+            photo_root: 远端照片根目录（绝对 POSIX 路径）
+            timeout: 命令超时秒数
+
+        Returns:
+            ``exiftool`` 的标准输出 JSON 文本
+
+        Raises:
+            SftpPathError: 路径不是合法绝对 POSIX 路径
+            RuntimeError: 远端命令返回码大于 1
+        """
+        root = _validate_remote_shell_path(photo_root, label="photo root")
+        script = (
+            "exiftool -j -n "
+            "-DateTimeOriginal -CreateDate -ModifyDate -FileModifyDate "
+            "-GPSLatitude -GPSLongitude -FileSize -r -- "
+            f"{shlex.quote(root)}"
+        )
+        result = self._run(script, timeout=timeout, check=False)
+        if result.returncode > 1:
+            stderr = (result.stderr or "").strip()
+            raise RuntimeError(
+                f"Remote exiftool failed ({result.returncode}): {script}\n{stderr}"
+            )
+        return result.stdout
+
     def ensure_dir(self, remote_dir: str) -> None:
-        """确保远程目录存在"""
-        self._run(f"mkdir -p {shlex.quote(remote_dir)}")
+        """确保远程目录存在（绝对路径并使用 ``mkdir -p --``）"""
+        directory = _validate_remote_shell_path(remote_dir, label="remote dir")
+        self._run(f"mkdir -p -- {shlex.quote(directory)}")
 
     def list_files(self, remote_dir: str, suffix: str = "") -> list[RemoteFile]:
         """
@@ -569,10 +842,12 @@ class SSHBackend:
         Raises:
             TargetUnavailableError: 远端输出结构异常或包含越界/非法路径
         """
-        root = posixpath.normpath(remote_dir)
+        validated = _validate_remote_shell_path(remote_dir, label="remote dir")
+        root = posixpath.normpath(validated)
         temp_dir = posixpath.join(root, TEMP_DIR_NAME)
         command = (
-            f"find {shlex.quote(root)} -path {shlex.quote(temp_dir)} -prune -o -type f"
+            f"find -- {shlex.quote(root)} -path {shlex.quote(temp_dir)} -prune -o "
+            "-type f"
         )
         if suffix:
             command += f" -name {shlex.quote('*' + suffix)}"
@@ -584,39 +859,210 @@ class SSHBackend:
         return _parse_find_nul_entries(result.stdout)
 
     def read_text(self, remote_path: str) -> str:
-        """读取远程文本文件"""
-        return self._run(f"cat -- {shlex.quote(remote_path)}").stdout
-
-    def write_text_atomic(self, remote_path: str, content: str) -> None:
-        """原子写入远程文本文件"""
-        parent = posixpath.dirname(remote_path)
-        if parent:
-            self.ensure_dir(parent)
-
-        tmp_path = f"{remote_path}.tmp.{os.getpid()}"
-        self._run(
-            f"cat > {shlex.quote(tmp_path)}",
-            input_text=content,
-        )
-        self._run(f"mv -f {shlex.quote(tmp_path)} {shlex.quote(remote_path)}")
-
-    def delete_file(self, remote_path: str) -> None:
-        """删除远程文件"""
-        self._run(f"rm -f {shlex.quote(remote_path)}")
-
-    def download_file(self, remote_path: str, local_path: Path) -> int:
         """
-        使用 SFTP 批处理流式下载远程文件到本地路径
+        读取远程文本文件（绝对路径并使用 ``cat --``）
+
+        通过有界流式子进程读取 stdout，实际字节超过
+        :data:`MAX_TEXT_RESPONSE_BYTES`（16 MiB）时立即终止远端命令并安全
+        失败，避免被攻陷的 NAS 返回超大文本耗尽内存。
 
         Args:
-            remote_path: 远程文件路径（POSIX 风格）
-            local_path: 本地目标文件路径
+            remote_path: 远程文本文件绝对 POSIX 路径
+
+        Returns:
+            UTF-8 文本内容
+
+        Raises:
+            SftpPathError: 路径不是合法绝对 POSIX 路径
+            TargetUnavailableError: 超过大小上限、超时或子进程启动失败
+            RuntimeError: 远端命令非零退出
+        """
+        path = _validate_remote_shell_path(remote_path, label="remote file")
+        limit = (
+            MAX_SIDECAR_RESPONSE_BYTES
+            if path.endswith(".sha256")
+            else MAX_TEXT_RESPONSE_BYTES
+        )
+        command = f"cat -- {shlex.quote(path)}"
+        try:
+            returncode, stdout, stderr, _total, exceeded, timed_out = (
+                _run_process_bounded(
+                    self._base_cmd() + [command],
+                    timeout=REMOTE_QUERY_TIMEOUT_SECONDS,
+                    max_bytes=limit,
+                )
+            )
+        except OSError as exc:
+            raise TargetUnavailableError(
+                f"SSH read failed for {remote_path}: {exc}"
+            ) from exc
+        if timed_out:
+            raise TargetUnavailableError(f"Remote command timed out for {remote_path}")
+        if exceeded:
+            logger.error(
+                "Remote text file %s exceeds size limit of %s bytes",
+                remote_path,
+                limit,
+            )
+            raise TargetUnavailableError(
+                f"Remote file exceeds size limit of {limit} bytes: {remote_path}"
+            )
+        if returncode != 0:
+            stderr_text = stderr.decode("utf-8", errors="replace").strip()
+            raise RuntimeError(
+                f"Remote command failed ({returncode}): {command}\n{stderr_text}"
+            )
+        return stdout.decode("utf-8", errors="replace")
+
+    def write_text_atomic(self, remote_path: str, content: str) -> None:
+        """原子写入远程文本文件（绝对路径，命令使用 ``--``）"""
+        path = _validate_remote_shell_path(remote_path, label="remote file")
+        parent = posixpath.dirname(path)
+        if parent and parent != "/":
+            self.ensure_dir(parent)
+
+        tmp_path = f"{path}.tmp.{os.getpid()}"
+        self._run(
+            f"cat -- > {shlex.quote(tmp_path)}",
+            input_text=content,
+        )
+        self._run(f"mv -f -- {shlex.quote(tmp_path)} {shlex.quote(path)}")
+
+    def delete_file(self, remote_path: str) -> None:
+        """删除远程文件（绝对路径并使用 ``rm -f --``）"""
+        path = _validate_remote_shell_path(remote_path, label="remote file")
+        self._run(f"rm -f -- {shlex.quote(path)}")
+
+    @staticmethod
+    def _cleanup_partial_download(target: Path) -> None:
+        """
+        尽力删除超限或失败的部分下载文件
+
+        Args:
+            target: 本地目标文件路径
+        """
+        try:
+            target.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+    def _download_file_streaming(
+        self,
+        remote_path: str,
+        target: Path,
+        max_bytes: int,
+    ) -> int:
+        """
+        通过有界流式 ``ssh cat`` 下载远程文件并提前中止超限传输
+
+        读取实际字节数并在写入 sink 前检查上限；超过 ``max_bytes`` 时立即
+        终止子进程、删除部分文件并安全失败，不依赖服务端自报大小。下载完成
+        后仍保留本地文件大小校验作为兜底。
+
+        Args:
+            remote_path: 已通过 SFTP 路径校验的远程路径
+            target: 本地目标文件路径
+            max_bytes: 实际下载字节硬上限
 
         Returns:
             实际写入的字节数
 
         Raises:
-            TargetUnavailableError: SFTP 执行失败或超时
+            TargetUnavailableError: 超时、非零退出、启动失败或超过上限
+            OSError: 本地目标文件写入失败
+        """
+        limit = max(0, int(max_bytes))
+        command = f"cat -- {shlex.quote(remote_path)}"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        fd = open_regular_file(
+            target,
+            os.O_WRONLY | os.O_CREAT | os.O_TRUNC,
+            create_mode=0o600,
+            enforce_mode=0o600,
+            purpose="download target",
+        )
+        try:
+            with os.fdopen(fd, "wb") as sink:
+                fd = -1
+                try:
+                    (
+                        returncode,
+                        _stdout,
+                        stderr,
+                        total,
+                        exceeded,
+                        timed_out,
+                    ) = _run_process_bounded(
+                        self._base_cmd() + [command],
+                        timeout=REMOTE_DOWNLOAD_TIMEOUT_SECONDS,
+                        max_bytes=limit,
+                        sink=sink,
+                    )
+                except OSError as exc:
+                    raise TargetUnavailableError(
+                        f"SFTP download failed for {remote_path}: {exc}"
+                    ) from exc
+        finally:
+            if fd >= 0:
+                os.close(fd)
+        if timed_out:
+            self._cleanup_partial_download(target)
+            raise TargetUnavailableError(f"SFTP download timed out for {remote_path}")
+        if exceeded:
+            logger.error(
+                "SFTP download for %s exceeded size limit of %s bytes",
+                remote_path,
+                limit,
+            )
+            self._cleanup_partial_download(target)
+            raise TargetUnavailableError(
+                f"SFTP download exceeded size limit of {limit} bytes: {remote_path}"
+            )
+        if returncode != 0:
+            stderr_text = stderr.decode("utf-8", errors="replace").strip()
+            self._cleanup_partial_download(target)
+            raise TargetUnavailableError(
+                f"SFTP download failed for {remote_path}: {stderr_text}"
+            )
+        size = target.stat().st_size
+        if size > limit:
+            logger.error(
+                "SFTP download for %s exceeded size limit of %s bytes after "
+                "transfer (%s bytes)",
+                remote_path,
+                limit,
+                size,
+            )
+            self._cleanup_partial_download(target)
+            raise TargetUnavailableError(
+                f"SFTP download exceeded size limit of {limit} bytes: {remote_path}"
+            )
+        return size
+
+    def download_file(
+        self,
+        remote_path: str,
+        local_path: Path,
+        *,
+        max_bytes: int | None = None,
+    ) -> int:
+        """
+        下载远程文件到本地路径
+
+        未提供 ``max_bytes`` 时使用 SFTP 批处理 ``get``；提供 ``max_bytes``
+        时改用有界流式 ``ssh cat`` 读取，在写入本地文件前逐块检查实际上限，
+        超限立即终止远端命令并删除部分文件。两种路径都保留落盘后大小兜底。
+
+        Args:
+            remote_path: 远程文件路径（POSIX 风格）
+            local_path: 本地目标文件路径
+            max_bytes: 可选实际下载字节上限
+
+        Returns:
+            实际写入的字节数
+
+        Raises:
+            TargetUnavailableError: SFTP 执行失败、超时或超过大小上限
             OSError: 本地文件读取失败
         """
         target = Path(local_path)
@@ -624,6 +1070,8 @@ class SSHBackend:
             command = _sftp_transfer_command("get", remote_path, target.as_posix())
         except SftpPathError as exc:
             raise TargetUnavailableError(f"Unsafe SFTP download path: {exc}") from exc
+        if max_bytes is not None:
+            return self._download_file_streaming(remote_path, target, max_bytes)
         target.parent.mkdir(parents=True, exist_ok=True)
         try:
             result = self.run_sftp_batch(
@@ -649,9 +1097,10 @@ class SSHBackend:
         return target.stat().st_size
 
     def exists(self, remote_path: str) -> bool:
-        """判断远程路径是否存在"""
+        """判断远程路径是否存在（绝对 POSIX 路径）"""
+        path = _validate_remote_shell_path(remote_path, label="remote path")
         result = self._run(
-            f"test -e {shlex.quote(remote_path)}",
+            f"test -e {shlex.quote(path)}",
             check=False,
         )
         return result.returncode == 0
@@ -676,7 +1125,8 @@ class SSHBackend:
             prefix += f"ionice -c {int(ionice_class)} "
         if nice is not None:
             prefix += f"nice -n {int(nice)} "
-        root = posixpath.normpath(remote_dir)
+        validated = _validate_remote_shell_path(remote_dir, label="remote dir")
+        root = posixpath.normpath(validated)
         temp_dir = posixpath.join(root, TEMP_DIR_NAME)
         conditions: list[str] = []
         if extensions:
@@ -693,8 +1143,8 @@ class SSHBackend:
         if condition_text:
             condition_text = f" {condition_text}"
         command = (
-            prefix + f"find {shlex.quote(root)} -path {shlex.quote(temp_dir)} "
-            f"-prune -o -type f{condition_text} -exec sha256sum -z {{}} +"
+            prefix + f"find -- {shlex.quote(root)} -path {shlex.quote(temp_dir)} "
+            f"-prune -o -type f{condition_text} -exec sha256sum -z -- {{}} +"
         )
         result = self._run(command, timeout=3600)
         hashes: dict[str, str] = {}
@@ -749,13 +1199,14 @@ class SSHBackend:
         Returns:
             ``writable`` / ``unwritable`` / ``unknown``
         """
-        root = shlex.quote(remote_path)
+        path = _validate_remote_shell_path(remote_path, label="remote dir")
+        root = shlex.quote(path)
         # 目标目录可能不存在；上传器使用 mkdir -p，因此应向上找到最近的
         # 已存在祖先目录再判断可写性，避免多级缺失时误报 UNWRITABLE。
         script = (
             f"probe={root}\n"
             'while [ ! -d "$probe" ]; do\n'
-            '  parent=$(dirname "$probe")\n'
+            '  parent=$(dirname -- "$probe")\n'
             '  if [ "$parent" = "$probe" ]; then break; fi\n'
             "  probe=$parent\n"
             "done\n"
@@ -813,7 +1264,8 @@ class SSHBackend:
         Returns:
             文件存在返回 ``True``；命令失败或超时返回 ``False``
         """
-        cmd = self._base_cmd() + ["test", "-e", shlex.quote(remote_path)]
+        path = _validate_remote_shell_path(remote_path, label="remote file")
+        cmd = self._base_cmd() + ["test", "-e", shlex.quote(path)]
         try:
             result = subprocess.run(
                 cmd,
@@ -827,7 +1279,8 @@ class SSHBackend:
     @staticmethod
     def _exists_expression(remote_path: str) -> str:
         """构造同时识别普通文件与符号链接的 shell 判断表达式"""
-        quoted = shlex.quote(remote_path)
+        path = _validate_remote_shell_path(remote_path, label="remote path")
+        quoted = shlex.quote(path)
         return f"[ -e {quoted} ] || [ -L {quoted} ]"
 
     def _probe_exists(
@@ -968,8 +1421,14 @@ class SSHBackend:
             if timeout is None
             else max(0.001, float(timeout))
         )
-        quoted_temp = shlex.quote(temp_path)
-        quoted_final = shlex.quote(final_path)
+        validated_temp = _validate_remote_shell_path(
+            temp_path, label="remote temp path"
+        )
+        validated_final = _validate_remote_shell_path(
+            final_path, label="remote final path"
+        )
+        quoted_temp = shlex.quote(validated_temp)
+        quoted_final = shlex.quote(validated_final)
         exists = self._exists_expression(final_path)
         script = (
             f"if {exists}; then echo EXISTS; exit 0; fi\n"
@@ -1025,7 +1484,8 @@ class SSHBackend:
         Returns:
             文件字节数；无法读取时返回 ``None``
         """
-        quoted = shlex.quote(remote_path)
+        path = _validate_remote_shell_path(remote_path, label="remote file")
+        quoted = shlex.quote(path)
         script = f"stat -c %s -- {quoted} 2>/dev/null || wc -c < {quoted}"
         output = self.run_script(script, REMOTE_QUERY_TIMEOUT_SECONDS)
         if output is None:
@@ -1048,7 +1508,8 @@ class SSHBackend:
         Returns:
             小写十六进制摘要；无法计算时返回 ``None``
         """
-        quoted = shlex.quote(remote_path)
+        path = _validate_remote_shell_path(remote_path, label="remote file")
+        quoted = shlex.quote(path)
         output = self.run_script(
             f"sha256sum -z -- {quoted}",
             timeout or REMOTE_QUERY_TIMEOUT_SECONDS,
@@ -1081,7 +1542,8 @@ class SSHBackend:
         chunk: list[str] = []
         chunk_length = 0
         for path in paths:
-            quoted = shlex.quote(path)
+            validated = _validate_remote_shell_path(path, label="remote file")
+            quoted = shlex.quote(validated)
             if chunk and chunk_length + len(quoted) > 30000:
                 self.run_sync(chunk)
                 chunk = []
@@ -1099,7 +1561,8 @@ class SSHBackend:
         """
         if not quoted_paths:
             return
-        script = "sync -f -- " + " ".join(quoted_paths)
+        validated = _normalize_quoted_remote_paths(quoted_paths)
+        script = "sync -f -- " + " ".join(validated)
         try:
             result = subprocess.run(
                 self._base_cmd() + [script],
@@ -1150,7 +1613,11 @@ class SSHBackend:
         chunk: list[str] = []
         chunk_length = 0
         for name in valid_names:
-            quoted = shlex.quote(f"{self._temp_dir}/{name}")
+            temp_path = _validate_remote_shell_path(
+                f"{self._temp_dir}/{name}",
+                label="remote temp file",
+            )
+            quoted = shlex.quote(temp_path)
             if chunk and chunk_length + len(quoted) > chunk_chars:
                 removed += self.remove_temp_chunk(chunk)
                 chunk = []
@@ -1177,11 +1644,12 @@ class SSHBackend:
         """
         if not quoted_paths:
             return 0
+        validated = _normalize_quoted_remote_paths(quoted_paths)
         # 只在文件确实存在时删除并计数，避免 journal 保留期内每次运行都
         # 把“尝试删除”误报为“已清理”。
         script = (
             "n=0\n"
-            f"for p in {' '.join(quoted_paths)}; do\n"
+            f"for p in {' '.join(validated)}; do\n"
             '  if [ -e "$p" ] || [ -L "$p" ]; then\n'
             '    rm -f -- "$p" 2>/dev/null && n=$((n+1))\n'
             "  fi\n"
@@ -1229,8 +1697,9 @@ class SSHBackend:
             return 0
 
         minutes = max(1, int(max_age_hours * 60))
-        quoted_dir = shlex.quote(temp_dir)
-        script = f"find {quoted_dir} -maxdepth 1 -type f -mmin +{minutes} -print0"
+        validated_dir = _validate_remote_shell_path(temp_dir, label="remote temp dir")
+        quoted_dir = shlex.quote(validated_dir)
+        script = f"find -- {quoted_dir} -maxdepth 1 -type f -mmin +{minutes} -print0"
         output = self.run_script(script, REMOTE_QUERY_TIMEOUT_SECONDS)
         if output is None:
             logger.debug("Stale temp cleanup is unavailable on the remote host")

@@ -51,7 +51,11 @@ from nas_photosync.media.scanner import CardScan, PhotoScanner
 from nas_photosync.source.cardid import CardIdentity, identify_card
 from nas_photosync.storage.ledger_store import LedgerStore
 from nas_photosync.storage.manifest import ManifestStore
-from nas_photosync.sync.fastskip_models import normalize_relpath, photo_mtime_ns
+from nas_photosync.sync.fastskip_models import (
+    normalize_relpath,
+    photo_mtime_ns,
+    verified_ts_problem,
+)
 from nas_photosync.target.contracts import RemoteFile, TargetBackend
 
 logger = logging.getLogger(__name__)
@@ -179,6 +183,7 @@ class CardVerifier:
         outbox_dir: Path | None,
         host_id: str,
         case_sensitive: bool,
+        verified_ttl_days: int = 0,
     ) -> None:
         """
         初始化核验器
@@ -194,6 +199,8 @@ class CardVerifier:
             outbox_dir: 本地 outbox 根目录
             host_id: 当前主机标识
             case_sensitive: 目标端路径是否大小写敏感
+            verified_ttl_days: quick 模式信任的 ``verified_ts`` 最长有效天数；
+                ``0`` 表示只要求存在合法时间戳而不限制时间窗口
         """
         self._scanner = scanner
         self._store = store
@@ -205,6 +212,7 @@ class CardVerifier:
         self._outbox_dir = outbox_dir
         self._host_id = validate_host_id(host_id) if host_id else ""
         self._case_sensitive = case_sensitive
+        self._verified_ttl_days = max(0, verified_ttl_days)
 
         self._locations: dict[str, list[str]] = {}
         self._remote_by_name: dict[str, RemoteFile] | None = None
@@ -238,6 +246,9 @@ class CardVerifier:
             :class:`CardVerifyResult`
         """
         warnings: list[str] = []
+        cache_untrusted = getattr(self._store, "trusted_permissions", True) is False
+        if cache_untrusted:
+            warnings.append("ledger_cache_permissions_untrusted")
         outbox_pending = self._count_outbox()
         if outbox_pending:
             warnings.append("outbox_pending")
@@ -286,6 +297,9 @@ class CardVerifier:
                 )
             try:
                 self._ledger.pull(strict=True, read_only=True)
+                if cache_untrusted and mode == VerifyMode.FULL:
+                    # 缓存打开时已清空并由严格拉取重建；完整模式可恢复信任
+                    self._store.mark_strict_rebuild_complete()
             except LedgerPullError as exc:
                 logger.error("Strict ledger pull failed: %s", exc)
                 return self._make_result(
@@ -559,8 +573,17 @@ class CardVerifier:
             所有文件的判定结果
         """
         self._manifest_counts.used = self._manifest is not None
+        if getattr(self._store, "trusted_permissions", True) is False:
+            warnings.append("ledger_cache_permissions_untrusted")
+            self._manifest_counts.unverified = len(photos)
+            return [self._unverified_verdict(photo, mount_point) for photo in photos]
         if self._manifest is None:
             warnings.append("manifest_missing")
+            self._manifest_counts.unverified = len(photos)
+            return [self._unverified_verdict(photo, mount_point) for photo in photos]
+
+        if getattr(self._manifest, "trusted_permissions", True) is False:
+            warnings.append("manifest_permissions_untrusted")
             self._manifest_counts.unverified = len(photos)
             return [self._unverified_verdict(photo, mount_point) for photo in photos]
 
@@ -594,7 +617,11 @@ class CardVerifier:
                 or entry.size != photo.size
                 or entry.mtime_ns != photo_mtime_ns(photo)
                 or not entry.content_hash
-                or not entry.verified_ts
+                or verified_ts_problem(
+                    entry.verified_ts,
+                    ttl_days=self._verified_ttl_days,
+                )
+                is not None
             ):
                 self._manifest_counts.unverified += 1
                 verdicts.append(self._unverified_verdict(photo, mount_point))

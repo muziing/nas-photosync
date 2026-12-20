@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import logging
 import sys
 from contextlib import nullcontext
 from pathlib import Path
@@ -16,6 +17,7 @@ import pytest
 
 import nas_photosync.app.watch_loop as loop_module
 from nas_photosync.app.config import Config
+from nas_photosync.app.watch import INTERRUPTIBLE_SLEEP_STEP
 from nas_photosync.app.watch_loop import _wait_for_removal, watch_loop
 from nas_photosync.core.results import SyncResult, SyncStatus
 
@@ -247,3 +249,222 @@ class TestWatchLoop:
             policy="manual",
             should_stop=lambda: False,
         )
+
+
+class TestWatchLoopRobustness:
+    """watch --loop 数值配置与信号/等待健壮性"""
+
+    @pytest.mark.parametrize(
+        ("key", "value"),
+        [
+            ("loop_interval_sec", float("nan")),
+            ("loop_interval_sec", float("inf")),
+            ("loop_interval_sec", 10**400),
+            ("loop_interval_sec", 1e12),
+            ("removed_settle_sec", float("nan")),
+            ("removed_settle_sec", -1),
+            ("removed_settle_sec", 1e12),
+        ],
+    )
+    def test_invalid_loop_config_returns_two(self, tmp_path, key, value):
+        """非法 loop_interval_sec/removed_settle_sec 配置返回 2"""
+        config = make_config(tmp_path)
+        config._config["source"]["watch"][key] = value
+        notify = MagicMock()
+        with pytest.MonkeyPatch.context() as mp:
+            mp.setattr(loop_module, "_notify_watch_issue", notify)
+            assert watch_loop(config) == 2
+        assert notify.call_args.kwargs["hook_status"] == "watch_config_error"
+
+    @pytest.mark.parametrize(
+        "kwargs",
+        [
+            {"interval": float("nan")},
+            {"interval": float("inf")},
+            {"interval": 1e12},
+            {"interval": 10**400},
+            {"timeout": float("nan")},
+            {"timeout": float("inf")},
+            {"timeout": 1e12},
+            {"timeout": 10**400},
+        ],
+    )
+    def test_non_finite_override_returns_two(self, tmp_path, kwargs):
+        """NaN/Infinity/溢出/超大的 CLI 覆盖值返回 2"""
+        config = make_config(tmp_path)
+        hook = MagicMock()
+        with pytest.MonkeyPatch.context() as mp:
+            mp.setattr(loop_module, "_emit_watch_hook", hook)
+            assert watch_loop(config, **kwargs) == 2
+        assert hook.call_args.kwargs["status"] == "watch_config_error"
+
+    def test_wait_for_removal_interruptible_sleep(self, tmp_path, monkeypatch):
+        """等待卡片移除的轮询分段可被停止请求中断"""
+        config = make_config(tmp_path)
+        detector = MagicMock()
+        card = tmp_path / "card"
+        slept: list[float] = []
+        stopped = {"value": False}
+
+        def fake_sleep(seconds: float) -> None:
+            """记录分段休眠并在首次休眠后请求停止"""
+            slept.append(seconds)
+            stopped["value"] = True
+
+        monkeypatch.setattr(loop_module, "_scan_candidates", lambda *a, **k: [card])
+        monkeypatch.setattr(loop_module, "_sleep", fake_sleep)
+        _wait_for_removal(
+            config,
+            detector,
+            card,
+            settle_sec=0,
+            interval=5,
+            policy="manual",
+            should_stop=lambda: stopped["value"],
+        )
+        assert slept == [INTERRUPTIBLE_SLEEP_STEP]
+
+    @POSIX_SIGNALS_ONLY
+    def test_lock_busy_wait_is_interruptible_and_logs_outside_handler(
+        self, tmp_path, monkeypatch, caplog
+    ):
+        """锁冲突的长等待按短分段响应 SIGTERM，且信号日志在处理器外记录"""
+        import os
+        import signal
+
+        from nas_photosync.platforms.locking import LockBusyError
+
+        config = make_config(tmp_path)
+        config._config["source"]["watch"]["loop_interval_sec"] = 30.0
+        card = tmp_path / "card"
+        card.mkdir()
+        slept: list[float] = []
+
+        def busy_lock(config):
+            raise LockBusyError("busy")
+
+        in_kill = {"active": False}
+        logged: list[str] = []
+        original_info = loop_module.logger.info
+
+        def guarded_info(message, *args, **kwargs):
+            """信号处理器执行期间禁止记录日志"""
+            if in_kill["active"]:
+                raise AssertionError("signal handler must not log")
+            logged.append(str(message))
+            original_info(message, *args, **kwargs)
+
+        def fake_sleep(seconds):
+            slept.append(seconds)
+            in_kill["active"] = True
+            try:
+                os.kill(os.getpid(), signal.SIGTERM)
+            finally:
+                in_kill["active"] = False
+
+        monkeypatch.setattr(loop_module, "_wait_for_card", lambda *a, **k: card)
+        monkeypatch.setattr(loop_module, "_sync_lock", busy_lock)
+        monkeypatch.setattr(loop_module, "_sleep", fake_sleep)
+        monkeypatch.setattr(loop_module.logger, "info", guarded_info)
+
+        with caplog.at_level(logging.INFO):
+            assert watch_loop(config) == 0
+
+        assert slept == [INTERRUPTIBLE_SLEEP_STEP]
+        assert any("Received signal" in message for message in logged)
+
+    def test_wait_for_removal_returns_immediately_when_stopped(self, tmp_path):
+        """进入等待移除前已停止时不做扫描和休眠"""
+        config = make_config(tmp_path)
+        slept: list[float] = []
+        with pytest.MonkeyPatch.context() as mp:
+            mp.setattr(
+                loop_module,
+                "_scan_candidates",
+                lambda *a, **k: pytest.fail("should not scan"),
+            )
+            mp.setattr(loop_module, "_sleep", slept.append)
+            _wait_for_removal(
+                config,
+                MagicMock(),
+                tmp_path / "card",
+                settle_sec=0,
+                interval=1,
+                policy="manual",
+                should_stop=lambda: True,
+            )
+        assert slept == []
+
+    def test_lock_busy_waits_then_syncs(self, tmp_path, monkeypatch):
+        """锁冲突时等待下一轮并在锁可用后继续同步"""
+        from nas_photosync.platforms.locking import LockBusyError
+
+        config = make_config(tmp_path)
+        config._config["source"]["watch"]["loop_interval_sec"] = 0.0
+        card = tmp_path / "card"
+        card.mkdir()
+        attempts = {"count": 0}
+
+        def lock(_config):
+            attempts["count"] += 1
+            if attempts["count"] == 1:
+                raise LockBusyError("busy")
+            return nullcontext()
+
+        sync = MagicMock(return_value=SyncResult(status=SyncStatus.SUCCESS))
+        monkeypatch.setattr(loop_module, "_wait_for_card", lambda *a, **k: card)
+        monkeypatch.setattr(loop_module, "_sync_lock", lock)
+        monkeypatch.setattr(loop_module, "_sleep", lambda seconds: None)
+        assert watch_loop(config, max_iterations=1, sync_func=sync) == 0
+        assert attempts["count"] == 2
+        assert sync.call_count == 1
+
+    def test_keyboard_interrupt_during_sync_returns_130(self, tmp_path, monkeypatch):
+        """同步阶段 Ctrl+C 返回 130"""
+        config = make_config(tmp_path)
+        card = tmp_path / "card"
+        card.mkdir()
+        monkeypatch.setattr(loop_module, "_wait_for_card", lambda *a, **k: card)
+        monkeypatch.setattr(loop_module, "_sync_lock", lambda config: nullcontext())
+        sync = MagicMock(side_effect=KeyboardInterrupt)
+        assert watch_loop(config, sync_func=sync) == 130
+
+    @POSIX_SIGNALS_ONLY
+    def test_sigterm_during_removal_wait_stops(self, tmp_path, monkeypatch):
+        """同步后在等待卡片移除期间收到 SIGTERM 时退出"""
+        import os
+        import signal
+
+        config = make_config(tmp_path)
+        card = tmp_path / "card"
+        card.mkdir()
+        monkeypatch.setattr(loop_module, "_wait_for_card", lambda *a, **k: card)
+        monkeypatch.setattr(loop_module, "_sync_lock", lambda config: nullcontext())
+        monkeypatch.setattr(
+            loop_module,
+            "_wait_for_removal",
+            lambda *a, **k: os.kill(os.getpid(), signal.SIGTERM),
+        )
+        sync = MagicMock(return_value=SyncResult(status=SyncStatus.SUCCESS))
+        assert watch_loop(config, sync_func=sync) == 0
+
+    @POSIX_SIGNALS_ONLY
+    def test_sigterm_during_post_removal_sleep_stops(self, tmp_path, monkeypatch):
+        """卡片移除后空闲等待期间收到 SIGTERM 时退出"""
+        import os
+        import signal
+
+        config = make_config(tmp_path)
+        config._config["source"]["watch"]["loop_interval_sec"] = 30.0
+        card = tmp_path / "card"
+        card.mkdir()
+        monkeypatch.setattr(loop_module, "_wait_for_card", lambda *a, **k: card)
+        monkeypatch.setattr(loop_module, "_sync_lock", lambda config: nullcontext())
+        monkeypatch.setattr(loop_module, "_wait_for_removal", lambda *a, **k: None)
+        monkeypatch.setattr(
+            loop_module,
+            "_sleep",
+            lambda seconds: os.kill(os.getpid(), signal.SIGTERM),
+        )
+        sync = MagicMock(return_value=SyncResult(status=SyncStatus.SUCCESS))
+        assert watch_loop(config, sync_func=sync) == 0

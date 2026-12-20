@@ -3,7 +3,7 @@
 > Document type: installation guide
 > Status: current (verified on fnOS, 2026-12-14)
 > Platforms: Docker-capable NAS (fnOS / Synology / QNAP, etc.)
-> Last updated: 2026-12-18
+> Last updated: 2026-12-20
 
 This page covers a USB card reader attached to the NAS and NAS PhotoSync
 running in a container. The container reads the card and writes to NAS-local
@@ -17,7 +17,8 @@ Suitable when:
 
 - the NAS auto-mounts USB storage to a directory;
 - that directory can be bind-mounted read-only into the container;
-- photo and ledger directories live on persistent NAS storage;
+- photo and ledger directories live on persistent NAS storage and can be
+  bind-mounted or stored in named volumes;
 - the image is built once and reused: the NAS only pulls or imports it, and the
   running container needs no outbound network.
 
@@ -59,6 +60,19 @@ Example layout:
 The container runs as `1000:1000` by default. Override `user:` in Compose or
 build with matching `PUID`/`PGID` values.
 
+The example Compose file enables runtime hardening: the container root
+filesystem is read-only (`read_only: true`), all Linux capabilities are dropped
+(`cap_drop: ["ALL"]`), the container is limited to 256 processes
+(`pids_limit: 256`, reducing fork-bomb or runaway-process risk), and
+`no-new-privileges:true` is set. The program directory `/app` is not writable,
+`/config` is mounted read-only, and only the mounted `/state`, `/cache`,
+`/photos`, `/ledger`, and `/tmp` are writable. `/tmp` is a 64 MB tmpfs by
+default (`noexec,nosuid,nodev,mode=1777`). If WebDAV import or verification
+inside the container needs to stage a larger single file, increase the `tmpfs`
+size in Compose or use a dedicated persistent volume. The single `watch`
+process plus a few short-lived child processes fit easily within
+`pids_limit: 256`; raise it only if your setup genuinely needs more.
+
 Mounting `/run/udev` read-only lets `findmnt` inside the container read the
 card's filesystem UUID. With a stable card identity, `fast-skip` can hit and a
 re-inserted card syncs in seconds. Without it the identity degrades to
@@ -77,6 +91,8 @@ without granting directory listing.
 ---
 
 ## 3. Generate the configuration
+
+On a machine with `nasphotosync` installed (either PyPI or a source checkout):
 
 ```bash
 nasphotosync config init --profile nas-docker
@@ -119,6 +135,7 @@ feedback:
 
 `discovery: fs` avoids relying on `lsblk` inside the container. `eject: never`
 prevents any unmount attempt. `logging.file: ""` logs to stdout/stderr only.
+Sound and notifications are turned off because there is no desktop environment.
 
 ---
 
@@ -135,6 +152,12 @@ cp docker/compose.example.yaml docker/compose.yaml
 # edit NAS paths and UID/GID in docker/compose.yaml
 docker compose -f docker/compose.yaml up -d
 ```
+
+GHCR publishes `:<version>`, `:<major>.<minor>`, and `:latest` for stable
+releases; prereleases (for example `0.8.0rc1`) only publish an explicit
+`:<version>` prerelease tag and never move `:latest`. `latest` tracks stable
+releases only; pin `image` or `NAS_PHOTOSYNC_IMAGE` to a specific version tag
+for reproducible deployments.
 
 If `ghcr.io` is unreachable, pull through a mirror and re-tag it (the tag must
 match the `image` in your compose file):
@@ -178,7 +201,10 @@ Configuration and mount notes:
   set `destination.backend` to `webdav`, and place it at `config/config.yaml`;
 - put the password file at host `config/webdav.pass` (container path
   `/config/webdav.pass`), run `chmod 600` on the host, and never put the
-  password in YAML; make sure the container UID can read it;
+  password in YAML; make sure the container UID can read it; change
+  `destination.webdav.password_file` in the template to `/config/webdav.pass`
+  (the template default `~/.config/nas-photosync/webdav.pass` does not point
+  into the mounted `config/` inside the container);
 - put a self-signed CA for `ca_file` under `config/` as well and use the
   container path `/config/<ca-file-name>`;
 - set `destination.webdav.url` to the NAS LAN address; do not use `127.0.0.1`,
@@ -197,7 +223,8 @@ Configuration and mount notes:
 - WebDAV has no remote shell, so `ledger import --from-nas` and
   `audit --hash --adopt` stream files to the client to compute hashes and
   metadata; expect extra download traffic and ensure `/tmp` (or the system
-  temporary directory) can hold the largest single file;
+  temporary directory) can hold the largest single file; the example Compose
+  file defaults `/tmp` to a 64 MB tmpfs, adjust it as described above;
 - for offline distribution, run
   `scripts/export-image.sh -t nas-photosync:0.7.0-local-webdav`; the default
   output is `nas-photosync-0.7.0-local-webdav.tar.gz`.
@@ -228,6 +255,11 @@ the ledger directory must be prepared separately.
 docker run -d \
   --name nas-photosync \
   --restart unless-stopped \
+  --read-only \
+  --cap-drop ALL \
+  --pids-limit 256 \
+  --security-opt no-new-privileges:true \
+  --tmpfs /tmp:rw,nosuid,nodev,noexec,size=64m,mode=1777 \
   --user 1000:1000 \
   -e TZ=Asia/Shanghai \
   -v "$PWD/config:/config:ro" \
@@ -235,7 +267,7 @@ docker run -d \
   -v "$PWD/cache:/cache" \
   -v /volume1/Photos:/photos \
   -v /volume1/.nas-photosync/ledger:/ledger \
-  -v /volumeUSB1:/cards:ro \
+  -v /volumeUSB1:/cards:ro,rslave \
   -v /run/udev:/run/udev:ro \
   ghcr.io/muziing/nas-photosync:latest
 ```
@@ -251,10 +283,17 @@ A card that stays inserted is not synced repeatedly.
 
 ### 4.6 Building with restricted network
 
-The image defaults to the upstream `python:3.14-slim` and
-`ghcr.io/astral-sh/uv:0.13.14` images, and does not depend on the BuildKit
-`docker/dockerfile` frontend image. If the NAS or the build host cannot reach
-Docker Hub / ghcr.io directly, you have two options:
+The image defaults to base images pinned to upstream multi-architecture
+digests:
+
+```text
+python:3.14-slim@sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76
+ghcr.io/astral-sh/uv:0.13.14@sha256:c27ad011934a5ce853963fef628d402706dac38f6621bf9ccdae416e8fb225e8
+```
+
+and does not depend on the BuildKit `docker/dockerfile` frontend image. If the
+NAS or the build host cannot reach Docker Hub / ghcr.io directly, you have two
+options:
 
 1. **Configure a proxy for the Docker daemon** (recommended; covers `docker.io`,
    `ghcr.io`, and Compose builds):
@@ -280,12 +319,15 @@ Docker Hub / ghcr.io directly, you have two options:
 
    ```bash
    docker build \
-     --build-arg PYTHON_IMAGE=docker.m.daocloud.io/library/python:3.14-slim \
-     --build-arg UV_IMAGE=ghcr.m.daocloud.io/astral-sh/uv:0.13.14 \
+     --build-arg PYTHON_IMAGE=docker.m.daocloud.io/library/python:3.14-slim@sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76 \
+     --build-arg UV_IMAGE=ghcr.m.daocloud.io/astral-sh/uv:0.13.14@sha256:c27ad011934a5ce853963fef628d402706dac38f6621bf9ccdae416e8fb225e8 \
      -t nas-photosync:local .
    ```
 
-   For Compose builds, put the same values into `build.args`.
+   For Compose builds, put the same values into `build.args`. Keep the
+   `@sha256:` digest when overriding the mirror; do not fall back to a mutable
+   tag. If a mirror serves a different digest, verify it with
+   `docker buildx imagetools inspect <image:tag>` before pinning.
 
 Notes:
 
@@ -325,11 +367,13 @@ device. Do not use `--privileged` just for hot-plug.
 - `/state` must be persistent: SQLite, manifest, ledger mirror, outbox,
   journal, and `host_id` live there;
 - do not delete `/state/outbox`; it holds ledger events not yet pushed;
-- the NAS ledger remains the source of truth; local state can be rebuilt;
+- the NAS ledger remains the source of truth; if `/state` is lost, the cache can
+  be rebuilt from the ledger;
 - the image ships `exiftool`, so you can run
   `nasphotosync --config /config/config.yaml ledger import --from-nas`
   inside the container to record existing NAS photos as `adopted` events;
-- upgrading the image only needs a container restart.
+- upgrading the image only needs a container restart; configuration and state
+  are not deleted automatically.
 
 ---
 
@@ -341,8 +385,8 @@ docker exec nas-photosync nasphotosync --config /config/config.yaml doctor --off
 docker exec nas-photosync nasphotosync status --json
 ```
 
-The image includes a `HEALTHCHECK` running `doctor --offline`. An error makes
-the container unhealthy.
+The image includes a `HEALTHCHECK` running `doctor --offline`; configuration or
+directory errors make `doctor` return 1 and mark the container unhealthy.
 
 ---
 
@@ -356,20 +400,24 @@ the container unhealthy.
 | Container cannot read the card | permissions on `/vol00` and parents; on fnOS add the `Administrators` group via `group_add` |
 | Write failures | container UID/GID permissions on `/photos` and `/ledger` |
 | Ledger push failures | `/state` is persistent; outbox is retained |
-| Base image pull times out during build | configure a daemon proxy, or use `--build-arg PYTHON_IMAGE=` to point at a mirror |
-| `ghcr.io` is unreachable | `--build-arg UV_IMAGE=ghcr.m.daocloud.io/astral-sh/uv:0.13.14`, or use a daemon proxy |
+| Base image pull times out during build | configure a daemon proxy, or use `--build-arg PYTHON_IMAGE=docker.m.daocloud.io/library/python:3.14-slim@sha256:...` to point at a mirror (keep the digest) |
+| `ghcr.io` is unreachable | `--build-arg UV_IMAGE=ghcr.m.daocloud.io/astral-sh/uv:0.13.14@sha256:...`, or use a daemon proxy |
+| `Read-only file system` inside the container | only mounted `/state`, `/cache`, `/photos`, `/ledger`, and `/tmp` are writable; verify those mounts and enlarge the `/tmp` tmpfs if needed |
+| `latest` did not change after a prerelease | prereleases only publish an explicit prerelease tag and do not move `latest`; set `NAS_PHOTOSYNC_IMAGE=...:<version>` |
 | Container unhealthy | inspect `doctor --offline --json` checks |
 | `webdav_extra` error under a WebDAV config | are you using the default slim image? Use an image built with `WITH_WEBDAV=1` |
 | WebDAV password-file permission error | host `config/webdav.pass` must be `600` and readable by the container UID |
 | Container cannot connect to WebDAV | use the NAS LAN address, not `127.0.0.1`; verify container network reachability |
 | `ledger import --from-nas` / `audit --hash --adopt` is slow or runs out of temporary space under WebDAV | WebDAV has no remote shell and streams each file to a local temporary file; check network bandwidth and container temporary space, or use `local` / SSH |
 
+---
+
 ## Next steps
 
-- Configuration fields: [`configuration.md`](configuration.md)
+- Configuration fields: [`configuration.en.md`](configuration.en.md)
 - Read-only diagnostics inside the container: `nasphotosync inspect`
-- Ledger semantics: [`ledger-and-recovery.md`](ledger-and-recovery.md)
+- Ledger semantics: [`ledger-and-recovery.en.md`](ledger-and-recovery.en.md)
 
 ---
 
-**Related**: [user documentation](README.md) · [commands](commands.md) · [configuration](configuration.md) · [troubleshooting](troubleshooting.md)
+**Related**: [User guide](README.en.md) · [Command reference](commands.en.md) · [Configuration](configuration.en.md) · [Troubleshooting](troubleshooting.en.md)

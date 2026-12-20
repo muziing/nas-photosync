@@ -5,13 +5,37 @@
 `MAJOR.MINOR.PATCH`；0.x 阶段的 MINOR 版本可能包含行为调整。
 只记录软件行为与分发变化；文档同步随对应功能交付，不单列条目。
 
+## [Unreleased]
+
+### 变更
+
+- 收紧输入与路径校验：SFTP 批处理传输改用严格校验后的 `sftp put`，拒绝
+  控制字符、危险文件名与越界账本路径；Windows 非法文件名字符替换为 `_`、
+  保留设备名加前缀；终端、日志与 JSON 输出对控制字符做可见转义；
+- 收紧连接与凭据安全：显式 `strict_host_key_checking: false` 或
+  `batch_mode: false` 会被配置校验、`doctor` 与 `watch` 预检拒绝；校验 SSH
+  主机/用户名/端口与 WebDAV URL、密码文件权限/属主/符号链接，WebDAV 客户端
+  对异常或过大响应设置资源上限并安全失败；
+- 收紧本地状态与缓存权限：POSIX 下配置、状态、缓存、日志、outbox、journal
+  与锁文件使用 `0700`/`0600` 与原子写；权限或属主异常的本地缓存/清单会被
+  拒绝信任、隔离重建（必要时从 NAS 严格账本重建）并禁用本轮快速跳过；
+  `verify-card --quick` 输出对应的不可信权限警告；
+- 配置与 CLI 数值解析拒绝 `NaN`/`Infinity`、布尔、溢出与超范围值；
+  `watch --loop` 等待使用可中断短休眠，`SIGTERM` 退出 0、`SIGINT` 退出 130；
+- 容器与分发加固：Docker 基础镜像固定到上游 digest，Compose 示例增加只读
+  根文件系统、丢弃 capability、`pids_limit: 256` 与 `container_name`；
+  镜像发布对预发布版本只发布明确版本 tag，并附带 provenance 与 SBOM
+  attestation；
+- `fast_skip.verified_ttl_days`（默认 0）可限制 L0 快速跳过与
+  `verify-card --quick` 信任条目的有效时间窗口。
+
 ## [0.7.0] - 2026-12-18
 
 ### 新增
 
 - 新增 `preview` 完全离线本地预览命令：扫描相机卡，基于本地账本缓存与卡片
   清单分类，输出 source → target 预览与目标目录汇总；不访问 NAS、不构建目标
-  后端、不要求 OpenSSH/WebDAV extra/密码文件/host key，不哈希、不写任何状态、
+  后端、不要求 OpenSSH/WebDAV extra/密码文件/host key，不哈希、不写清单/账本/outbox/缓存等业务状态（仅可能创建或更新本地操作锁与日志）、
   不卸载、不播放声音、不通知、不触发外部钩子；支持 `DEVICE`、`--mount-point`、
   `--full-hash`/`--no-fast-path` 与 `--json`（稳定 schema）；本地缓存/清单缺失
   或损坏时安全降级为「全部候选」并给出稳定 warning code；

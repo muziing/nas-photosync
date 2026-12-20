@@ -8,6 +8,8 @@ offline、账本状态、远端位置、侧车、超范围媒体和失败路径�
 from __future__ import annotations
 
 import hashlib
+import os
+import stat
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -80,6 +82,7 @@ def make_env(
     outbox_pending: bool = False,
     card_reliable: bool = True,
     videos_enabled: bool = True,
+    verified_ttl_days: int = 0,
 ) -> Iterator[Env]:
     """构造隔离的核验环境"""
     card_root = tmp_path / "card"
@@ -126,6 +129,7 @@ def make_env(
         outbox_dir=outbox,
         host_id="host",
         case_sensitive=True,
+        verified_ttl_days=verified_ttl_days,
     )
     env = Env(
         card_root=card_root,
@@ -479,6 +483,28 @@ class TestQuickMode:
         assert result.manifest.verified == 1
         assert "quick_mode_not_authoritative" in result.warnings
 
+    def test_same_size_same_mtime_replacement(self, tmp_path, monkeypatch):
+        """同大小同 mtime 替换会骗过 quick，但默认 full 模式能发现"""
+        with make_env(tmp_path, monkeypatch) as env:
+            manifest = make_manifest(tmp_path, env)
+            env.verifier._manifest = manifest
+            env.manifest = manifest
+            add_uploaded(env)
+            source = env.card_root / "DCIM" / "100TEST" / "IMG_0001.JPG"
+            info = source.stat()
+            source.write_bytes(b"photo-two")
+            os.utime(source, ns=(info.st_atime_ns, info.st_mtime_ns))
+            assert source.stat().st_size == info.st_size
+            assert source.stat().st_mtime_ns == info.st_mtime_ns
+
+            quick = verify(env, mode=VerifyMode.QUICK)
+            full = verify(env, mode=VerifyMode.FULL)
+
+        assert quick.verdict is VerifyVerdict.LIKELY_SAFE
+        assert quick.counts.backed_up == 1
+        assert full.verdict is VerifyVerdict.NOT_SAFE
+        assert full.counts.not_uploaded == 1
+
     def test_manifest_missing(self, tmp_path, monkeypatch):
         """quick 没有清单时 incomplete"""
         with make_env(tmp_path, monkeypatch) as env:
@@ -510,6 +536,133 @@ class TestQuickMode:
 
         assert result.verdict is VerifyVerdict.INCOMPLETE
         assert "manifest_unreliable" in result.warnings
+
+    def test_future_verified_timestamp_rejected(self, tmp_path, monkeypatch):
+        """明显超前当前时间的 verified_ts 在 quick 中按未验证处理"""
+        with make_env(tmp_path, monkeypatch) as env:
+            manifest = make_manifest(tmp_path, env)
+            entry = manifest.get_entry("card-1", "DCIM/100TEST/IMG_0001.JPG")
+            assert entry is not None
+            manifest.upsert_entry(
+                ManifestEntry(
+                    card_id="card-1",
+                    relpath=entry.relpath,
+                    size=entry.size,
+                    mtime_ns=entry.mtime_ns,
+                    content_hash=entry.content_hash,
+                    source=entry.source,
+                    verified_ts="9999-01-01T00:00:00Z",
+                    first_seen_ts=entry.first_seen_ts,
+                    last_seen_ts=entry.last_seen_ts,
+                )
+            )
+            env.verifier._manifest = manifest
+            env.manifest = manifest
+            add_uploaded(env)
+            result = verify(env, mode=VerifyMode.QUICK)
+
+        assert result.verdict is VerifyVerdict.INCOMPLETE
+        assert result.counts.unverified == 1
+        assert result.manifest.verified == 0
+
+    def test_ledger_cache_permission_anomaly_rejects_quick(self, tmp_path, monkeypatch):
+        """本地账本缓存权限异常时 quick 拒绝信任并回退为未验证"""
+        if os.name != "posix":
+            pytest.skip("POSIX permission semantics are required")
+        with make_env(tmp_path, monkeypatch) as env:
+            manifest = make_manifest(tmp_path, env)
+            env.verifier._manifest = manifest
+            env.manifest = manifest
+            add_uploaded(env)
+            cache_path = env.store.db_path
+            env.store.close()
+            os.chmod(cache_path, 0o644)
+            reopened = LedgerStore(cache_path)
+            try:
+                assert reopened.trusted_permissions is False
+                env.verifier._store = reopened
+                result = verify(env, mode=VerifyMode.QUICK)
+            finally:
+                reopened.close()
+
+        assert result.verdict is VerifyVerdict.INCOMPLETE
+        assert result.counts.unverified == 1
+        assert "ledger_cache_permissions_untrusted" in result.warnings
+
+    def test_full_mode_rebuild_clears_untrusted_marker_after_strict_pull(
+        self, tmp_path, monkeypatch
+    ):
+        """全量在线核验在严格拉取成功后清除缓存不可信标记"""
+        if os.name != "posix":
+            pytest.skip("POSIX permission semantics are required")
+        with make_env(tmp_path, monkeypatch) as env:
+            add_uploaded(env)
+            cache_path = env.store.db_path
+            env.store.close()
+            os.chmod(cache_path, 0o644)
+            reopened = LedgerStore(cache_path)
+            try:
+                assert reopened.trusted_permissions is False
+                env.verifier._store = reopened
+                result = verify(env)
+                assert "ledger_cache_permissions_untrusted" in result.warnings
+                assert reopened.trusted_permissions is True
+            finally:
+                reopened.close()
+
+        assert result.verdict is VerifyVerdict.NOT_SAFE
+        assert result.counts.not_uploaded == 1
+
+    def test_stale_verified_entry_rejected_by_ttl(self, tmp_path, monkeypatch):
+        """配置 verified TTL 后过期的已确认条目按未验证处理"""
+        with make_env(tmp_path, monkeypatch, verified_ttl_days=10) as env:
+            manifest = make_manifest(tmp_path, env)
+            entry = manifest.get_entry("card-1", "DCIM/100TEST/IMG_0001.JPG")
+            assert entry is not None
+            manifest.upsert_entry(
+                ManifestEntry(
+                    card_id="card-1",
+                    relpath=entry.relpath,
+                    size=entry.size,
+                    mtime_ns=entry.mtime_ns,
+                    content_hash=entry.content_hash,
+                    source=entry.source,
+                    verified_ts="2020-01-01T00:00:00Z",
+                    first_seen_ts=entry.first_seen_ts,
+                    last_seen_ts=entry.last_seen_ts,
+                )
+            )
+            env.verifier._manifest = manifest
+            env.manifest = manifest
+            add_uploaded(env)
+            result = verify(env, mode=VerifyMode.QUICK)
+
+        assert result.verdict is VerifyVerdict.INCOMPLETE
+        assert result.counts.unverified == 1
+        assert result.manifest.verified == 0
+
+    def test_manifest_permission_anomaly_rejects_quick(self, tmp_path, monkeypatch):
+        """清单权限异常时 quick 拒绝信任并给出稳定 warning"""
+        if os.name != "posix":
+            pytest.skip("POSIX permission semantics are required")
+
+        with make_env(tmp_path, monkeypatch) as env:
+            # 先确认 quick 模式在权限异常时降级，且打开时会收紧权限
+            manifest = make_manifest(tmp_path, env)
+            manifest_path = manifest.db_path
+            manifest.close()
+            env.manifest = None
+            os.chmod(manifest_path, 0o644)
+            reopened = ManifestStore(manifest_path)
+            env.verifier._manifest = reopened
+            env.manifest = reopened
+            add_uploaded(env)
+            result = verify(env, mode=VerifyMode.QUICK)
+
+            assert result.verdict is VerifyVerdict.INCOMPLETE
+            assert result.counts.unverified == 1
+            assert "manifest_permissions_untrusted" in result.warnings
+            assert stat.S_IMODE(manifest_path.stat().st_mode) == 0o600
 
 
 class TestBranches:

@@ -278,6 +278,7 @@ class TestConfig:
         assert config.fast_skip_known == "auto"
         assert config.verify_sample == 50
         assert config.full_hash_interval_days == 0
+        assert config.verified_ttl_days == 0
         assert config.fast_skip["known"] == "auto"
 
     def test_upload_verify_defaults(self, tmp_path):
@@ -479,10 +480,38 @@ class TestConfig:
         config._config["fast_skip"]["known"] = "sometimes"
         config._config["fast_skip"]["verify_sample"] = -1
         config._config["fast_skip"]["full_hash_interval_days"] = "soon"
+        config._config["fast_skip"]["verified_ttl_days"] = -5
 
         assert config.fast_skip_known == "auto"
         assert config.verify_sample == 50
         assert config.full_hash_interval_days == 0
+        assert config.verified_ttl_days == 0
+
+    def test_fast_skip_verified_ttl_days_reads_value(self, tmp_path):
+        """verified_ttl_days 接受非负整数"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        config._config["fast_skip"]["verified_ttl_days"] = 30
+        assert config.verified_ttl_days == 30
+
+    def test_fast_skip_verified_ttl_days_rejects_overflow_and_huge_values(
+        self, tmp_path, caplog
+    ):
+        """超大或溢出值回退默认值并告警，不触发 timedelta 溢出"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        config._config["fast_skip"]["verified_ttl_days"] = float("inf")
+        config._config["fast_skip"]["verify_sample"] = float("inf")
+        with caplog.at_level(logging.WARNING):
+            assert config.verified_ttl_days == 0
+            assert config.verify_sample == 50
+        assert "is not an integer" in caplog.text
+
+        config._config["fast_skip"]["verified_ttl_days"] = 10**100
+        caplog.clear()
+        with caplog.at_level(logging.WARNING):
+            assert config.verified_ttl_days == 36500
+        assert "is too large" in caplog.text
+        assert "clamping to the maximum" in caplog.text
+        assert "fast_skip.verified_ttl_days" in caplog.text
 
     def test_old_performance_fast_skip_fields_are_ignored(self, tmp_path):
         """旧 performance 下的快速跳过字段不再读取"""
@@ -846,3 +875,94 @@ def test_include_videos_invalid_value_falls_back_true(tmp_path):
     )
     config = Config(config_path=str(config_path))
     assert config.include_videos is True
+
+
+class TestNumericConfigRobustness:
+    """数值配置对 NaN/Infinity/溢出/超大值的防御"""
+
+    def test_watch_settings_loop_fields(self, tmp_path):
+        """loop_interval_sec 与 removed_settle_sec 纳入 watch_settings 校验"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        settings = config.watch_settings()
+        assert settings.loop_interval_sec == 10.0
+        assert settings.removed_settle_sec == 5.0
+
+        config._config["source"]["watch"]["loop_interval_sec"] = 1.5
+        config._config["source"]["watch"]["removed_settle_sec"] = 0
+        settings = config.watch_settings()
+        assert settings.loop_interval_sec == 1.5
+        assert settings.removed_settle_sec == 0.0
+
+    @pytest.mark.parametrize(
+        ("key", "value"),
+        [
+            ("poll_interval_sec", float("nan")),
+            ("poll_interval_sec", float("inf")),
+            ("poll_interval_sec", "nan"),
+            ("poll_interval_sec", 10**400),
+            ("poll_interval_sec", 1e12),
+            ("poll_interval_sec", True),
+            ("settle_sec", float("nan")),
+            ("settle_sec", float("inf")),
+            ("settle_sec", 10**400),
+            ("timeout_sec", float("nan")),
+            ("timeout_sec", float("inf")),
+            ("timeout_sec", "inf"),
+            ("timeout_sec", 1e12),
+            ("loop_interval_sec", float("nan")),
+            ("loop_interval_sec", float("inf")),
+            ("loop_interval_sec", 10**400),
+            ("removed_settle_sec", float("nan")),
+            ("removed_settle_sec", -1),
+            ("removed_settle_sec", 1e12),
+        ],
+    )
+    def test_watch_settings_rejects_non_finite_and_huge_values(
+        self, tmp_path, key, value
+    ):
+        """watch 配置拒绝 NaN/Infinity/溢出/负数/超大值"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        config._config["source"]["watch"][key] = value
+        with pytest.raises(ValueError):
+            config.watch_settings()
+
+    @pytest.mark.parametrize(
+        "bad",
+        [float("nan"), float("inf"), 10**400, 1e12, "soon", None, True],
+    )
+    def test_float_settings_fall_back_on_invalid(self, tmp_path, bad, caplog):
+        """正浮点/非负秒数/音量遇到非有限或超大值回退默认并告警"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        config._config["transfer"]["rename"]["timeout_sec"] = bad
+        config._config["transfer"]["rename"]["retry_backoff_sec"] = bad
+        config._config["transfer"]["timeout"]["min_speed_mib_s"] = bad
+        config._config["transfer"]["temp"]["max_age_hours"] = bad
+        config._config["feedback"]["notifications"]["timeout_sec"] = bad
+        config._config["feedback"]["sound"]["volume"] = bad
+        with caplog.at_level(logging.WARNING):
+            assert config.rename_timeout_sec == 60.0
+            assert config.rename_retry_backoff_sec == 1.0
+            assert config.upload_min_speed_mib_s == 2.0
+            assert config.upload_temp_max_age_hours == 72.0
+            assert config.notification_settings().timeout_sec == 6.0
+            assert config.sound_settings().volume == 0.8
+        assert "falling back" in caplog.text
+
+    @pytest.mark.parametrize("bad", [10**100, 10**400, float("inf"), True])
+    def test_int_settings_fall_back_on_huge_values(self, tmp_path, bad, caplog):
+        """整数配置遇到超大/溢出值回退默认并告警"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        config._config["transfer"]["timeout"]["base_sec"] = bad
+        config._config["transfer"]["timeout"]["max_sec"] = bad
+        config._config["transfer"]["rename"]["retries"] = bad
+        config._config["transfer"]["verify"]["sample_percent"] = bad
+        config._config["fast_skip"]["verify_sample"] = bad
+        config._config["fast_skip"]["full_hash_interval_days"] = bad
+        with caplog.at_level(logging.WARNING):
+            assert config.upload_timeout_base_sec == 300
+            assert config.upload_timeout_max_sec == 21600
+            assert config.rename_retries == 1
+            assert config.upload_verify_sample_percent == 10
+            assert config.verify_sample == 50
+            assert config.full_hash_interval_days == 0
+        assert "falling back" in caplog.text

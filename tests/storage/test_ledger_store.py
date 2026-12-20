@@ -394,6 +394,7 @@ class TestMediaKindStorage:
         )
         conn.commit()
         conn.close()
+        db_path.chmod(0o600)
 
         store = LedgerStore(db_path)
         columns = {

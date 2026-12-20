@@ -193,6 +193,8 @@ def test_end_to_end_safe_and_missing(tmp_path, capsys) -> None:
     assert payload["status"] == "safe"
     assert payload["counts"]["backed_up"] == 1
     assert payload["remote_checked"] is True
+    assert payload["remote"]["content_hashed"] is False
+    assert "remote_content_not_hashed" in payload["warnings"]
     assert payload["issues"] == []
 
     remote_files = [

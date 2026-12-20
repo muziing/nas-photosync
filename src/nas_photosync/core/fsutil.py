@@ -43,6 +43,10 @@ _O_NONBLOCK = getattr(os, "O_NONBLOCK", 0)
 _PATH_TYPE = type(Path("__nas_photosync__"))
 
 
+class InsecurePrivatePathError(OSError):
+    """私有路径的权限、属主或文件类型不符合安全要求"""
+
+
 def ensure_private_dir(
     path: Path,
     *,

@@ -59,6 +59,7 @@ def make_config(
     config = MagicMock()
     config.fast_skip_known = "auto"
     config.full_hash_interval_days = 0
+    config.verified_ttl_days = 0
     config.source_card_id = "auto"
     config.source_mount_point = ""
     config.source_scan_roots = []
@@ -126,7 +127,7 @@ def test_preview_uses_local_cache_and_manifest_l0(tmp_path):
     """本地缓存+已初始化清单命中 L0 时不再列为候选"""
     card = make_card_root(tmp_path)
     deps = make_deps(tmp_path, card)
-    deps.database_path.parent.mkdir(parents=True)
+    deps.database_path.parent.mkdir(parents=True, mode=0o700)
     photo = next((card / "DCIM" / "100TEST").glob("*.JPG"))
     stat = photo.stat()
     content_hash = hashlib.sha256(photo.read_bytes()).hexdigest()
@@ -173,7 +174,7 @@ def test_preview_uses_local_cache_and_manifest_l0(tmp_path):
             mtime_ns=stat.st_mtime_ns,
             content_hash=content_hash,
             source="full_hash",
-            verified_ts=None,
+            verified_ts="2026-12-01T00:00:00Z",
             first_seen_ts="2026-12-01T00:00:00Z",
             last_seen_ts="2026-12-01T00:00:00Z",
         )
