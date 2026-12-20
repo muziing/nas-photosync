@@ -113,8 +113,8 @@ gh --version                  # 可选，用于查看 workflow 运行
 - 运行时依赖声明兼容上界（如 `exifread>=3.5.1,<4`、`pyyaml>=6.0,<7`、
   `timezonefinder>=9.0.0,<10`、`watchdog>=3.0.0,<8`、`tzdata<2027`，
   WebDAV extra `httpx>=0.29,<1`），避免用户侧解析到未验证的大版本；
-- `[build-system]` 精确固定 `uv_build==0.13.14`，dev 组同步固定
-  `uv-build==0.13.14` 并由 `uv.lock` 记录哈希；PEP 517 隔离构建不会读取
+- `[build-system]` 精确固定 `uv_build==0.13.16`，dev 组同步固定
+  `uv-build==0.13.16` 并由 `uv.lock` 记录哈希；PEP 517 隔离构建不会读取
   `uv.lock`，因此 CI/发布先 `uv sync --locked` 再用
   `uv build --no-build-isolation`，实际使用锁文件哈希安装的 dev 组后端；
   CI 通过 `setup-uv` 固定 `version: "0.13.14"`；

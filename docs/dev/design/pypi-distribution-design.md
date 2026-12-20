@@ -200,8 +200,8 @@ Trusted Publishing：
 
 1. 先校验 tag 提交是受保护分支 `master` 的祖先，且 tag 与
    `pyproject.toml`/`core/version.py` 版本一致；
-2. `uv sync --locked` 后执行 `uv build --no-build-isolation`（`uv_build==0.13.14`
-   在 `[build-system]` 精确固定，并由 `dev` 组 `uv-build==0.13.14` +
+2. `uv sync --locked` 后执行 `uv build --no-build-isolation`（`uv_build==0.13.16`
+   在 `[build-system]` 精确固定，并由 `dev` 组 `uv-build==0.13.16` +
    `uv.lock` 记录哈希；PEP 517 隔离构建不读取 `uv.lock`，非隔离构建复用
    锁文件安装的后端，避免按版本范围重新解析）；
 3. `uv run --locked twine check dist/*`；
@@ -223,7 +223,7 @@ Trusted Publishing：
 - 运行时依赖统一声明兼容上界（`exifread<4`、`pyyaml<7`、`timezonefinder<10`、
   `watchdog<8`、`tzdata<2027`，WebDAV extra `httpx<1`），`uv.lock` 锁定
   已测试的精确版本与哈希；
-- `[build-system]` 精确固定 `uv_build==0.13.14`，dev 组同步固定并锁定；
+- `[build-system]` 精确固定 `uv_build==0.13.16`，dev 组同步固定并锁定；
   CI/发布用 `uv build --no-build-isolation` 复用 `uv sync --locked` 安装的
   锁文件后端（隔离构建不读取 `uv.lock`）；CI 的 `setup-uv` 固定
   `version: "0.13.14"`；Python 3.12–3.14 由 uv 安装托管构建（uv 按内置清单
