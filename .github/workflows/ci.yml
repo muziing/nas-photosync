@@ -169,8 +169,11 @@ jobs:
           uv pip install --python "${TMP_VENV}/bin/python" dist/*.whl
           "${TMP_VENV}/bin/nasphotosync" --version
           "${TMP_VENV}/bin/nasphotosync" --lang zh-Hans --help >/dev/null
-          mkdir -p "${TMP_HOME}"
-          HOME="${TMP_HOME}" "${TMP_VENV}/bin/nasphotosync" config init >/dev/null
+          mkdir -p "${TMP_HOME}/photos" "${TMP_HOME}/ledger"
+          HOME="${TMP_HOME}" "${TMP_VENV}/bin/nasphotosync" config init --profile client-local >/dev/null
+          CONFIG="${TMP_HOME}/.config/nas-photosync/config.yaml"
+          sed -i "s|^    photos_dir: ''$|    photos_dir: '${TMP_HOME}/photos'|" "${CONFIG}"
+          sed -i "s|^    ledger_dir: ''$|    ledger_dir: '${TMP_HOME}/ledger'|" "${CONFIG}"
           HOME="${TMP_HOME}" "${TMP_VENV}/bin/nasphotosync" doctor --offline >/dev/null
 
       - name: Upload artifacts

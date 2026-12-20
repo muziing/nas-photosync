@@ -131,7 +131,7 @@ webdav = ["httpx>=0.29,<1"]
 1. tag 提交必须是受保护分支 `master` 的祖先，且 tag 与 `pyproject.toml` / `core/version.py` 版本一致；
 2. `uv sync --locked` 后执行 `uv build --no-build-isolation`：`[build-system]` 精确固定 `uv_build==0.13.16`，dev 组同步固定并由 `uv.lock` 记录哈希；PEP 517 隔离构建不读取 `uv.lock`，非隔离构建复用锁文件安装的后端，避免按版本范围重新解析；
 3. `uv run --locked twine check dist/*`：`twine` 位于锁定的 `dev` 依赖组，不用 `uvx` 临时解析发布工具；
-4. 从 wheel 在干净虚拟环境安装，冒烟 `--version`、`--help`、`config init` + `doctor --offline`；检查 wheel 必需数据（语言文件、`py.typed`、system 模板），并验证 sdist 能构建出同样的 wheel；
+4. 从 wheel 在干净虚拟环境安装，冒烟 `--version`、`--help`、`config init --profile client-local` 填写临时可写目录后 `doctor --offline` 通过（默认模板必填项为空，未填写时 `doctor --offline` 按预期报错）；检查 wheel 必需数据（语言文件、`py.typed`、system 模板），并验证 sdist 能构建出同样的 wheel；
 5. 为 `dist/*.whl` 与 `dist/*.tar.gz` 生成独立 `SHA256SUMS` 制品，发布 job 上传前用 `sha256sum -c SHA256SUMS` 复核；校验和不放入 `dist/`，避免被发布 action 误上传。
 
 ### 6.3 供应链加固（SEC-04）设计影响
