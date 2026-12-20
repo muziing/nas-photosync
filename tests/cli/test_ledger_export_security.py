@@ -119,3 +119,56 @@ def test_export_closes_fd_when_segment_fdopen_fails(
     with pytest.raises(OSError, match="read fdopen failed"):
         _run_export(tmp_path, local_root, output)
     assert [p.name for p in tmp_path.iterdir() if p.name.startswith(".")] == []
+
+
+@posix_only
+def test_export_limits_fail_closed_and_keep_previous_output(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    """段大小/行数/单行/总字节超限时返回 1、清理临时文件并保留原输出"""
+    import nas_photosync.cli.commands.ledger as ledger_command
+
+    local_root = tmp_path / "ledger"
+    local_root.mkdir()
+    (local_root / "a.jsonl").write_text("line-1\nline-2\n", encoding="utf-8")
+    output = tmp_path / "export.jsonl"
+    output.write_text("keep\n", encoding="utf-8")
+
+    cases = [
+        ("MAX_LEDGER_EXPORT_SEGMENT_BYTES", 5, "size limit"),
+        ("MAX_LEDGER_EXPORT_LINES", 1, "line limit"),
+        ("MAX_LEDGER_EXPORT_LINE_BYTES", 5, "line exceeds"),
+        ("MAX_LEDGER_EXPORT_TOTAL_BYTES", 5, "total size limit"),
+    ]
+    for constant, value, match in cases:
+        monkeypatch.setattr(ledger_command, "MAX_LEDGER_EXPORT_SEGMENT_BYTES", 1000)
+        monkeypatch.setattr(ledger_command, "MAX_LEDGER_EXPORT_LINES", 1000)
+        monkeypatch.setattr(ledger_command, "MAX_LEDGER_EXPORT_LINE_BYTES", 1000)
+        monkeypatch.setattr(ledger_command, "MAX_LEDGER_EXPORT_TOTAL_BYTES", 1000)
+        monkeypatch.setattr(ledger_command, constant, value)
+        assert _run_export(tmp_path, local_root, output) == 1
+        captured = capsys.readouterr()
+        assert match in captured.err
+        assert "Ledger export aborted" in captured.err
+        assert output.read_text(encoding="utf-8") == "keep\n"
+        assert [p for p in tmp_path.iterdir() if p.name.startswith(".")] == []
+
+
+@posix_only
+def test_export_added_newline_counts_toward_total_limit(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    """缺少结尾换行时补写的换行也计入总字节上限"""
+    import nas_photosync.cli.commands.ledger as ledger_command
+
+    local_root = tmp_path / "ledger"
+    local_root.mkdir()
+    (local_root / "a.jsonl").write_text("abc", encoding="utf-8")
+    output = tmp_path / "export.jsonl"
+    monkeypatch.setattr(ledger_command, "MAX_LEDGER_EXPORT_SEGMENT_BYTES", 1000)
+    monkeypatch.setattr(ledger_command, "MAX_LEDGER_EXPORT_LINES", 1000)
+    monkeypatch.setattr(ledger_command, "MAX_LEDGER_EXPORT_LINE_BYTES", 1000)
+    monkeypatch.setattr(ledger_command, "MAX_LEDGER_EXPORT_TOTAL_BYTES", 3)
+    assert _run_export(tmp_path, local_root, output) == 1
+    assert "total size limit" in capsys.readouterr().err
+    assert not output.exists()

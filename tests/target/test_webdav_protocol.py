@@ -36,6 +36,7 @@ from nas_photosync.target.webdav import (
     WebDAVBackend,
     WebDAVConfig,
     WebDAVExtraMissingError,
+    _content_length,
     _encode_remote_path,
     _is_tls_error,
     _map_http_status,
@@ -484,7 +485,7 @@ class TestClientAuthAndTransport:
                 raise httpx.ReadTimeout("slow")
 
             with patch.object(
-                backend._client._client, "request", side_effect=raise_timeout
+                backend._client._client, "stream", side_effect=raise_timeout
             ):
                 with pytest.raises(TargetUnavailableError, match="timed out"):
                     backend.exists("/Photos")
@@ -493,6 +494,19 @@ class TestClientAuthAndTransport:
             ):
                 with pytest.raises(TargetUnavailableError, match="timed out"):
                     list(backend._client.iter_content("/Photos/a"))
+
+            with patch.object(
+                backend._client._client, "stream", side_effect=raise_timeout
+            ):
+                with pytest.raises(TargetUnavailableError, match="timed out"):
+                    backend.ensure_dir("/Photos")
+            with patch.object(
+                backend._client._client,
+                "stream",
+                side_effect=TimeoutError("native timeout"),
+            ):
+                with pytest.raises(TargetUnavailableError, match="timed out"):
+                    backend.ensure_dir("/Another")
 
             class TimeoutStream:
                 """模拟解压/读取阶段抛出原生 TimeoutError 的流"""
@@ -531,15 +545,24 @@ class TestClientAuthAndTransport:
             def raise_tls(*args: object, **kwargs: object) -> object:
                 raise httpx.ConnectError("certificate verify failed")
 
-            with patch.object(
-                backend._client._client, "request", side_effect=raise_tls
-            ):
+            with patch.object(backend._client._client, "stream", side_effect=raise_tls):
                 with pytest.raises(TargetAuthError, match="TLS verification"):
                     backend.exists("/Photos")
 
             with patch.object(backend._client._client, "stream", side_effect=raise_tls):
                 with pytest.raises(TargetAuthError, match="TLS verification"):
                     list(backend._client.iter_content("/Photos/a"))
+
+            with patch.object(backend._client._client, "stream", side_effect=raise_tls):
+                with pytest.raises(TargetAuthError, match="TLS verification"):
+                    backend.ensure_dir("/Photos")
+            with patch.object(
+                backend._client._client,
+                "stream",
+                side_effect=httpx.ConnectError("network down"),
+            ):
+                with pytest.raises(TargetUnavailableError, match="failed"):
+                    backend.ensure_dir("/Another")
 
     @pytest.mark.skipif(SHOULD_SKIP_OPENSSL, reason="需要 openssl 生成测试证书")
     def test_tls_untrusted_trusted_and_server_name(
@@ -1927,3 +1950,450 @@ class TestUploadSourceSecurity:
         assert ok is False
         assert "fstat failed" in (error or "")
         assert "/Photos/.temp/a.bin" not in state.files
+
+
+class TestWebDAVResourceLimits:
+    """WebDAV 不可信响应大小、深度、条目与 XML 放大防护"""
+
+    @staticmethod
+    def _context(response: Any):
+        """构造只有上下文协议的伪响应"""
+
+        class Context:
+            """最小上下文包装"""
+
+            def __enter__(self) -> Any:
+                """返回伪响应"""
+                return response
+
+            def __exit__(self, *exc_info: object) -> None:
+                """退出上下文"""
+                return None
+
+        return Context()
+
+    def test_parse_dav_xml_size_dtd_depth_elements_and_entries(
+        self, monkeypatch, caplog
+    ) -> None:
+        """XML 字节上限、DTD/实体拒绝、深度/元素/条目上限均安全失败"""
+        import logging
+
+        import nas_photosync.target.webdav as webdav_module
+
+        base = (
+            b'<D:multistatus xmlns:D="DAV:">'
+            b"<D:response><D:href>/a</D:href></D:response>"
+            b"<D:response><D:href>/b</D:href></D:response>"
+            b"</D:multistatus>"
+        )
+        with caplog.at_level(logging.ERROR):
+            monkeypatch.setattr(webdav_module, "MAX_PROPFIND_XML_BYTES", 10)
+            with pytest.raises(TargetUnavailableError, match="size limit"):
+                _parse_dav_xml(base)
+        assert "exceeds size limit" in caplog.text
+        caplog.clear()
+
+        monkeypatch.setattr(webdav_module, "MAX_PROPFIND_XML_BYTES", len(base) + 100)
+        for payload, match in [
+            (
+                b'<!DOCTYPE x [<!ENTITY a "b">]><D:multistatus xmlns:D="DAV:"/>',
+                "DTD",
+            ),
+            (
+                b'<D:multistatus xmlns:D="DAV:"><!ENTITY a "b"/></D:multistatus>',
+                "DTD",
+            ),
+        ]:
+            with caplog.at_level(logging.ERROR):
+                with pytest.raises(TargetUnavailableError, match=match):
+                    _parse_dav_xml(payload)
+
+        monkeypatch.setattr(webdav_module, "MAX_XML_DEPTH", 1)
+        with pytest.raises(TargetUnavailableError, match="nesting depth"):
+            _parse_dav_xml(base)
+
+        monkeypatch.setattr(webdav_module, "MAX_XML_DEPTH", 100)
+        monkeypatch.setattr(webdav_module, "MAX_XML_ELEMENTS", 1)
+        with pytest.raises(TargetUnavailableError, match="element count"):
+            _parse_dav_xml(base)
+
+        monkeypatch.setattr(webdav_module, "MAX_XML_ELEMENTS", 1000)
+        monkeypatch.setattr(webdav_module, "MAX_PROPFIND_ENTRIES", 1)
+        with pytest.raises(TargetUnavailableError, match="too many entries"):
+            _parse_dav_xml(base)
+
+        assert _content_length(StubResponse(200)) is None
+        assert (
+            _content_length(StubResponse(200, headers={"Content-Length": "bad"}))
+            is None
+        )
+        assert (
+            _content_length(StubResponse(200, headers={"Content-Length": "12"})) == 12
+        )
+
+    def test_list_files_depth_and_total_entry_limits(
+        self,
+        make_backend: Callable[..., WebDAVBackend],
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        """目录遍历深度与总条目数超过上限时安全失败并记录英文日志"""
+        import logging
+
+        import nas_photosync.target.webdav as webdav_module
+
+        state = FakeWebDAVState()
+        state.add_file("/Photos/sub/a.jpg", b"a")
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+            monkeypatch.setattr(webdav_module, "MAX_PROPFIND_DEPTH", 0)
+            with caplog.at_level(logging.ERROR):
+                with pytest.raises(TargetUnavailableError, match="maximum depth"):
+                    backend.list_files("/Photos")
+            assert "exceeded maximum depth" in caplog.text
+            caplog.clear()
+
+            monkeypatch.setattr(webdav_module, "MAX_PROPFIND_DEPTH", 64)
+            monkeypatch.setattr(webdav_module, "MAX_LISTED_ENTRIES", 1)
+            with caplog.at_level(logging.ERROR):
+                with pytest.raises(TargetUnavailableError, match="maximum entry count"):
+                    backend.list_files("/Photos")
+            assert "exceeded maximum entry count" in caplog.text
+
+    def test_propfind_response_size_limit_in_client_and_xml(
+        self,
+        make_backend: Callable[..., WebDAVBackend],
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        """PROPFIND 流式读取按 Content-Length 与累计字节上限拒绝超大响应"""
+        import logging
+
+        import nas_photosync.target.webdav as webdav_module
+
+        state = FakeWebDAVState()
+        state.add_dir("/Photos")
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+            monkeypatch.setattr(webdav_module, "MAX_PROPFIND_XML_BYTES", 10)
+            with caplog.at_level(logging.ERROR):
+                with pytest.raises(TargetUnavailableError, match="exceeds size limit"):
+                    backend.list_files("/Photos")
+            assert "exceeds size limit" in caplog.text
+            caplog.clear()
+
+            monkeypatch.setattr(webdav_module, "MAX_PROPFIND_XML_BYTES", 1024)
+
+            class ChunkedResponse:
+                """无 Content-Length 且持续产出超大块的伪响应"""
+
+                status_code = 207
+                headers: dict[str, str] = {}
+
+                def iter_bytes(self) -> Any:
+                    """产出两个超过上限的小块"""
+                    yield b"12345"
+                    yield b"67890"
+
+            with patch.object(
+                backend._client._client,
+                "stream",
+                return_value=self._context(ChunkedResponse()),
+            ):
+                monkeypatch.setattr(webdav_module, "MAX_PROPFIND_XML_BYTES", 3)
+                with caplog.at_level(logging.ERROR):
+                    with pytest.raises(
+                        TargetUnavailableError, match="exceeds size limit"
+                    ):
+                        backend.exists("/Photos")
+            assert "exceeds size limit" in caplog.text
+
+            monkeypatch.setattr(webdav_module, "MAX_PROPFIND_XML_BYTES", 1024)
+            monkeypatch.setattr(webdav_module, "MAX_TEXT_RESPONSE_BYTES", 1024)
+            response = backend._client.request(
+                "PROPFIND",
+                "/Photos",
+                headers={"Depth": "0"},
+                content=b"",
+                max_response_bytes=1024,
+            )
+            assert response.close() is None
+
+    def test_propfind_native_timeout_maps_to_unavailable(
+        self, make_backend: Callable[..., WebDAVBackend]
+    ) -> None:
+        """有界 PROPFIND 流式读取阶段的原生 TimeoutError 映射为不可用"""
+        state = FakeWebDAVState()
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+            with patch.object(
+                backend._client._client,
+                "stream",
+                side_effect=TimeoutError("socket timeout"),
+            ):
+                with pytest.raises(TargetUnavailableError, match="timed out"):
+                    backend.exists("/Photos")
+
+    def test_read_text_and_download_size_limits(
+        self,
+        tmp_path: Path,
+        make_backend: Callable[..., WebDAVBackend],
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        """账本文本与下载临时文件实际字节超过上限时安全失败"""
+        import logging
+
+        import nas_photosync.target.webdav as webdav_module
+
+        state = FakeWebDAVState()
+        state.add_file("/Ledger/a.jsonl", b"0123456789")
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+            monkeypatch.setattr(webdav_module, "MAX_TEXT_RESPONSE_BYTES", 4)
+            with caplog.at_level(logging.ERROR):
+                with pytest.raises(TargetUnavailableError, match="text response limit"):
+                    backend.read_text("/Ledger/a.jsonl")
+            assert "text response limit" in caplog.text
+            caplog.clear()
+
+            monkeypatch.setattr(webdav_module, "MAX_TEXT_RESPONSE_BYTES", 1024)
+            with patch.object(
+                backend._client, "iter_content", return_value=iter([b"ok"])
+            ):
+                assert backend.read_text("/Ledger/a.jsonl") == "ok"
+            monkeypatch.setattr(webdav_module, "MAX_DOWNLOAD_BYTES", 4)
+            destination = tmp_path / "a.bin"
+            with caplog.at_level(logging.ERROR):
+                with pytest.raises(TargetUnavailableError, match="exceeds size limit"):
+                    backend.download_file("/Ledger/a.jsonl", destination)
+            assert "exceeds size limit" in caplog.text
+            caplog.clear()
+
+            monkeypatch.setattr(webdav_module, "MAX_DOWNLOAD_BYTES", 1024)
+            with caplog.at_level(logging.ERROR):
+                with pytest.raises(
+                    TargetUnavailableError, match="exceeded download size limit"
+                ):
+                    backend.download_file("/Ledger/a.jsonl", destination, max_bytes=4)
+            assert "exceeded download size limit" in caplog.text
+            assert destination.read_bytes() == b""
+
+            class StreamingResponse:
+                """无 Content-Length 且分块超过 max_bytes 的伪响应"""
+
+                status_code = 200
+                headers: dict[str, str] = {}
+
+                def iter_bytes(self, _chunk_size: int) -> Any:
+                    """产出一个超限块"""
+                    yield b"ab"
+                    yield b"cd"
+
+            with patch.object(
+                backend._client._client,
+                "stream",
+                return_value=self._context(StreamingResponse()),
+            ):
+                with caplog.at_level(logging.ERROR):
+                    with pytest.raises(
+                        TargetUnavailableError, match="exceeds size limit"
+                    ):
+                        list(
+                            backend._client.iter_content("/Ledger/a.jsonl", max_bytes=3)
+                        )
+            assert "exceeds size limit" in caplog.text
+
+
+class TestWebDAVRequestHardening:
+    """非流式请求有界读取、解压防护与 XML 编码绕过"""
+
+    def test_non_streaming_request_is_bounded_and_rejects_compression(
+        self, make_backend: Callable[..., WebDAVBackend], monkeypatch, caplog
+    ) -> None:
+        """MKCOL/PUT/MOVE/DELETE 等默认走流式有界读取并拒绝压缩响应"""
+        import logging
+
+        import nas_photosync.target.webdav as webdav_module
+
+        state = FakeWebDAVState()
+        state.add_dir("/Photos")
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+
+            class LargeResponse:
+                status_code = 201
+                headers = {"content-length": "10"}
+
+                def iter_raw(self):
+                    yield b"0123456789"
+
+            with patch.object(
+                backend._client._client,
+                "stream",
+                return_value=TestWebDAVResourceLimits._context(LargeResponse()),
+            ):
+                monkeypatch.setattr(webdav_module, "MAX_DEFAULT_RESPONSE_BYTES", 4)
+                with caplog.at_level(logging.ERROR):
+                    with pytest.raises(TargetUnavailableError, match="size limit"):
+                        backend._client.request("MKCOL", "/Photos/new")
+            assert "exceeds size limit" in caplog.text
+            caplog.clear()
+
+            class CompressedResponse:
+                status_code = 201
+                headers = {"content-encoding": "gzip"}
+
+                def iter_raw(self):
+                    yield b"compressed"
+
+            with patch.object(
+                backend._client._client,
+                "stream",
+                return_value=TestWebDAVResourceLimits._context(CompressedResponse()),
+            ):
+                with caplog.at_level(logging.ERROR):
+                    with pytest.raises(
+                        TargetUnavailableError, match="content encoding"
+                    ):
+                        backend._client.request("DELETE", "/Photos/x")
+            assert "content encoding" in caplog.text
+
+            assert backend._client._client.headers["accept-encoding"] == "identity"
+
+    def test_xml_rejects_utf16_bom_and_non_utf8_declarations(
+        self, monkeypatch, caplog
+    ) -> None:
+        """UTF-16/UTF-32、BOM、NUL 与非 UTF-8 声明在 DTD 检测前拒绝"""
+        import logging
+
+        base = (
+            '<D:multistatus xmlns:D="DAV:">'
+            "<D:response><D:href>/a</D:href></D:response>"
+            "</D:multistatus>"
+        )
+        malicious = (
+            '<?xml version="1.0" encoding="UTF-16"?>'
+            '<!DOCTYPE x [<!ENTITY a "b">]>' + base
+        )
+        payloads = [
+            (malicious.encode("utf-16"), "UTF-8"),
+            (base.encode("utf-16le"), "NUL"),
+            (base.encode("utf-16be"), "NUL"),
+            (("\ufeff" + base).encode("utf-8"), "UTF-8"),  # UTF-8 BOM
+            (
+                ('<?xml version="1.0" encoding="ISO-8859-1"?>' + base).encode("utf-8"),
+                "UTF-8",
+            ),
+            (b"\xff\xfe\x00", "UTF-8"),
+            (b"\xff", "UTF-8"),
+        ]
+        for payload, match in payloads:
+            with caplog.at_level(logging.ERROR):
+                with pytest.raises(TargetUnavailableError, match=match):
+                    _parse_dav_xml(payload)
+        # 合法 UTF-8 声明仍可解析
+        assert (
+            len(
+                _parse_dav_xml(f'<?xml version="1.0" encoding="UTF-8"?>{base}'.encode())
+            )
+            == 1
+        )
+
+
+def test_webdav_read_text_uses_smaller_sidecar_limit(
+    make_backend: Callable[..., WebDAVBackend], monkeypatch, caplog
+) -> None:
+    """WebDAV `.sha256` 边车读取使用更小的 4 KiB 上限"""
+    import logging
+
+    import nas_photosync.target.webdav as webdav_module
+
+    state = FakeWebDAVState()
+    state.add_file("/Ledger/seg.jsonl.sha256", b"0123456789")
+    with FakeWebDAVServer(state) as server:
+        backend = make_backend(server)
+        monkeypatch.setattr(webdav_module, "MAX_TEXT_RESPONSE_BYTES", 1024)
+        monkeypatch.setattr(webdav_module, "MAX_SIDECAR_RESPONSE_BYTES", 4)
+        with caplog.at_level(logging.ERROR):
+            with pytest.raises(TargetUnavailableError, match="text response limit"):
+                backend.read_text("/Ledger/seg.jsonl.sha256")
+        assert "text response limit" in caplog.text
+
+
+class TestWebDAVGetEncodingAndHead:
+    """GET 流解压防护与 HEAD 大小语义"""
+
+    def test_get_stream_rejects_non_identity_content_encoding(
+        self,
+        tmp_path: Path,
+        make_backend: Callable[..., WebDAVBackend],
+        caplog,
+    ) -> None:
+        """所有 GET 流拒绝 gzip 等非 identity 编码而不自动解压"""
+        import logging
+
+        state = FakeWebDAVState()
+        state.add_file("/Photos/a.txt", b"hello")
+        state.content_encoding = "gzip"
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+            with caplog.at_level(logging.ERROR):
+                with pytest.raises(TargetUnavailableError, match="content encoding"):
+                    list(backend._client.iter_content("/Photos/a.txt"))
+            assert "unsupported content encoding" in caplog.text
+            with pytest.raises(TargetUnavailableError, match="content encoding"):
+                backend.read_text("/Photos/a.txt")
+            with pytest.raises(TargetUnavailableError, match="content encoding"):
+                backend.download_file("/Photos/a.txt", tmp_path / "a.txt")
+            assert backend.sha256("/Photos/a.txt") is None
+
+    def test_get_stream_prefers_iter_raw_without_decompression(
+        self, make_backend: Callable[..., WebDAVBackend]
+    ) -> None:
+        """GET 流优先使用 iter_raw 读取原始字节，不调用自动解压的 iter_bytes"""
+        state = FakeWebDAVState()
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+
+            class RawOnlyResponse:
+                status_code = 200
+                headers: dict[str, str] = {}
+
+                def iter_raw(self, _chunk_size: int | None = None):
+                    """产出一个原始字节块"""
+                    yield b"raw-bytes"
+
+                def iter_bytes(self, _chunk_size: int | None = None):
+                    """不应被调用"""
+                    raise AssertionError("iter_bytes must not be used")
+
+            with patch.object(
+                backend._client._client,
+                "stream",
+                return_value=TestWebDAVResourceLimits._context(RawOnlyResponse()),
+            ):
+                assert list(backend._client.iter_content("/Photos/a.txt")) == [
+                    b"raw-bytes"
+                ]
+
+    def test_head_ignores_response_size_limit_for_large_file(
+        self,
+        make_backend: Callable[..., WebDAVBackend],
+    ) -> None:
+        """超过 64 KiB 默认响应上限的文件 HEAD/remote_size/exists 仍正常"""
+        import nas_photosync.target.webdav as webdav_module
+
+        size = webdav_module.MAX_DEFAULT_RESPONSE_BYTES + 1
+        state = FakeWebDAVState()
+        state.add_file("/Photos/big.bin", b"x" * size)
+        with FakeWebDAVServer(state) as server:
+            backend = make_backend(server)
+            assert backend.remote_size("/Photos/big.bin") == size
+            assert backend.exists("/Photos/big.bin") is True
+            state.status_overrides[("PROPFIND", "/Photos/big.bin")] = 405
+            assert backend.exists("/Photos/big.bin") is True
+            head = backend._client.request("HEAD", "/Photos/big.bin")
+            assert head.status_code == 200
+            assert head.content == b""
+            assert head.headers.get("content-length") == str(size)

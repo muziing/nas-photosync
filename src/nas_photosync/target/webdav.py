@@ -18,6 +18,7 @@ import importlib
 import logging
 import os
 import posixpath
+import re
 import ssl
 import stat
 import subprocess
@@ -66,6 +67,24 @@ _DEFAULT_POOL_TIMEOUT = 10.0
 
 # 改名结果不确定时探测最终/临时文件状态的短超时
 _EXISTS_PROBE_TIMEOUT = 10.0
+
+# WebDAV 不可信响应资源上限（阈值常量可在测试中替换，便于用小样本验证）
+MAX_PROPFIND_XML_BYTES = 2 * 1024 * 1024
+MAX_PROPFIND_ENTRIES = 10000
+MAX_PROPFIND_DEPTH = 64
+MAX_LISTED_ENTRIES = 100000
+MAX_XML_DEPTH = 64
+MAX_XML_ELEMENTS = 100000
+MAX_TEXT_RESPONSE_BYTES = 16 * 1024 * 1024
+MAX_SIDECAR_RESPONSE_BYTES = 4096
+MAX_DEFAULT_RESPONSE_BYTES = 64 * 1024
+MAX_DOWNLOAD_BYTES = 32 * 1024 * 1024 * 1024
+
+# XML 声明中的编码名；WebDAV 响应只接受 UTF-8（无 BOM/无 NUL）
+_XML_DECLARATION_ENCODING = re.compile(
+    r"^\s*<\?xml[^>]*\bencoding\s*=\s*['\"]([^'\"]+)['\"]",
+    re.IGNORECASE,
+)
 
 # WebDAV XML 命名空间与常用请求体
 _DAV_NS = "DAV:"
@@ -126,6 +145,24 @@ class WebDAVConfig:
 
     use_env_proxy: bool = False
     """是否信任环境变量中的 HTTP 代理"""
+
+
+@dataclass(frozen=True)
+class _BoundedResponse:
+    """已完成有界读取并关闭底层流的轻量 HTTP 响应"""
+
+    status_code: int
+    """HTTP 状态码"""
+
+    headers: Any
+    """响应头对象（httpx.Headers 或测试桩）"""
+
+    content: bytes
+    """已读取的响应体字节；超限时在读取前失败"""
+
+    def close(self) -> None:
+        """响应体已读取完成，关闭操作无事可做"""
+        return None
 
 
 @dataclass(frozen=True)
@@ -435,6 +472,68 @@ def _parse_http_date(value: str | None) -> float | None:
     return parsed.timestamp()
 
 
+def _content_length(response: Any) -> int | None:
+    """
+    解析响应的 ``Content-Length`` 头
+
+    Args:
+        response: HTTP 响应对象
+
+    Returns:
+        非负整数长度；缺失或非法时返回 ``None``
+    """
+    raw = response.headers.get("content-length")
+    if raw is None:
+        return None
+    trimmed = str(raw).strip()
+    if not trimmed or not trimmed.isdigit():
+        return None
+    return int(trimmed)
+
+
+def _iter_response_raw(
+    response: Any,
+    chunk_size: int | None = None,
+) -> Iterator[bytes]:
+    """
+    优先按未解压原始字节迭代响应体
+
+    真实 httpx 响应提供 ``iter_raw``，可避免自动解压放大；测试桩可能只实现
+    ``iter_bytes``，此时回退到 ``iter_bytes``。
+
+    Args:
+        response: 流式 HTTP 响应对象
+        chunk_size: 可选读取块大小；``None`` 使用响应默认块大小
+
+    Yields:
+        响应体字节块
+    """
+    raw = getattr(response, "iter_raw", None)
+    if callable(raw):
+        if chunk_size is None:
+            yield from raw()
+        else:
+            yield from raw(chunk_size)
+        return
+    if chunk_size is None:
+        yield from response.iter_bytes()
+    else:
+        yield from response.iter_bytes(chunk_size)
+
+
+def _response_encoding(response: Any) -> str:
+    """
+    返回响应 Content-Encoding（小写）
+
+    Args:
+        response: HTTP 响应对象
+
+    Returns:
+        小写编码名；缺失或空白时返回空字符串
+    """
+    return str(response.headers.get("content-encoding", "") or "").strip().lower()
+
+
 def _local_name(tag: str) -> str:
     """
     提取 XML 标签的本地名称
@@ -463,9 +562,95 @@ def _propstat_success(status_text: str) -> bool:
     return "200" in status_text.split()
 
 
+def _validate_xml_limits(root: ET.Element) -> None:
+    """
+    校验 XML 树的最大深度与元素数量
+
+    使用显式栈迭代遍历，避免递归处理恶意深层 XML；超过任一上限时安全失败。
+
+    Args:
+        root: 已解析的 XML 根元素
+
+    Raises:
+        TargetUnavailableError: 嵌套深度或元素数量超过上限
+    """
+    count = 0
+    stack: list[tuple[ET.Element, int]] = [(root, 1)]
+    while stack:
+        node, depth = stack.pop()
+        count += 1
+        if depth > MAX_XML_DEPTH:
+            logger.error(
+                "WebDAV XML response exceeds maximum nesting depth %s",
+                MAX_XML_DEPTH,
+            )
+            raise TargetUnavailableError(
+                f"WebDAV XML response exceeds maximum nesting depth {MAX_XML_DEPTH}"
+            )
+        if count > MAX_XML_ELEMENTS:
+            logger.error(
+                "WebDAV XML response exceeds maximum element count %s",
+                MAX_XML_ELEMENTS,
+            )
+            raise TargetUnavailableError(
+                f"WebDAV XML response exceeds maximum element count {MAX_XML_ELEMENTS}"
+            )
+        stack.extend((child, depth + 1) for child in node)
+
+
+def _decode_dav_xml(payload: bytes) -> str:
+    """
+    校验并解码 WebDAV XML 响应为 UTF-8 文本
+
+    只接受无 BOM、无 NUL 的 UTF-8 文档，并校验 XML 声明的 ``encoding``
+    只能是 UTF-8；拒绝 UTF-16/UTF-32 BOM、UTF-16/UTF-32 无 BOM 字节模式与
+    其他编码声明，避免在检测 DTD/实体前被换编码绕过。
+
+    Args:
+        payload: 原始 XML 字节
+
+    Returns:
+        UTF-8 解码后的文本
+
+    Raises:
+        TargetUnavailableError: 含 BOM/NUL、不是合法 UTF-8 或声明了非 UTF-8 编码
+    """
+    if payload.startswith((b"\xef\xbb\xbf", b"\xff\xfe", b"\xfe\xff")):
+        logger.error("WebDAV XML response uses a BOM or non-UTF-8 encoding")
+        raise TargetUnavailableError("WebDAV XML response must be UTF-8 without BOM")
+    if b"\x00" in payload:
+        logger.error("WebDAV XML response contains NUL bytes (non-UTF-8 encoding)")
+        raise TargetUnavailableError(
+            "WebDAV XML response must be UTF-8 without NUL bytes"
+        )
+    try:
+        text = payload.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        logger.error("WebDAV XML response is not valid UTF-8: %s", exc)
+        raise TargetUnavailableError("WebDAV XML response must be valid UTF-8") from exc
+    match = _XML_DECLARATION_ENCODING.match(text)
+    if match is not None:
+        declared = match.group(1).strip().lower()
+        if declared not in {"utf-8", "utf8"}:
+            logger.error(
+                "WebDAV XML response declares unsupported encoding %r",
+                declared,
+            )
+            raise TargetUnavailableError(
+                f"WebDAV XML response uses unsupported encoding {declared!r}; "
+                "only UTF-8 is accepted"
+            )
+    return text
+
+
 def _parse_dav_xml(payload: bytes) -> list[_DAVEntry]:
     """
     解析 PROPFIND multistatus XML 响应
+
+    响应在进入 XML 解析前先做字节上限、UTF-8 编码与 DTD/ENTITY 拒绝：标准库
+    ``ElementTree`` 不解析外部实体，但先拒绝非 UTF-8/BOM 文档避免换编码绕过
+    检测，并显式拒绝 DTD/实体声明，配合大小、深度、元素数与条目数上限即可
+    防御实体/深度/条目放大，避免引入额外依赖。
 
     Args:
         payload: 原始 XML 字节
@@ -474,14 +659,32 @@ def _parse_dav_xml(payload: bytes) -> list[_DAVEntry]:
         资源条目列表
 
     Raises:
-        TargetUnavailableError: XML 畸形或结构无法解析
+        TargetUnavailableError: XML 过大、非 UTF-8/含 BOM、含 DTD/实体声明、
+            畸形、过深或条目过多
     """
+    if len(payload) > MAX_PROPFIND_XML_BYTES:
+        logger.error(
+            "WebDAV XML response exceeds size limit (%s > %s bytes)",
+            len(payload),
+            MAX_PROPFIND_XML_BYTES,
+        )
+        raise TargetUnavailableError(
+            f"WebDAV XML response exceeds size limit of {MAX_PROPFIND_XML_BYTES} bytes"
+        )
+    text = _decode_dav_xml(payload)
+    lowered = text.lower()
+    if "<!doctype" in lowered or "<!entity" in lowered:
+        logger.error("WebDAV XML response contains DTD or entity declarations")
+        raise TargetUnavailableError(
+            "WebDAV XML response contains forbidden DTD or entity declarations"
+        )
     try:
         root = ET.fromstring(payload)
     except ET.ParseError as exc:
         raise TargetUnavailableError(
             f"WebDAV returned malformed XML response: {exc}"
         ) from exc
+    _validate_xml_limits(root)
     if _local_name(root.tag) != "multistatus":
         raise TargetUnavailableError(
             "WebDAV returned unexpected XML root element "
@@ -492,6 +695,15 @@ def _parse_dav_xml(payload: bytes) -> list[_DAVEntry]:
     for response_node in root:
         if _local_name(response_node.tag) != "response":
             continue
+        if len(entries) >= MAX_PROPFIND_ENTRIES:
+            logger.error(
+                "WebDAV multistatus exceeds maximum entry count %s",
+                MAX_PROPFIND_ENTRIES,
+            )
+            raise TargetUnavailableError(
+                "WebDAV multistatus response contains too many entries "
+                f"(limit {MAX_PROPFIND_ENTRIES})"
+            )
         href_node = None
         for child in response_node:
             if _local_name(child.tag) == "href":
@@ -667,7 +879,10 @@ class WebDAVClient:
             follow_redirects=False,
             trust_env=config.use_env_proxy,
             timeout=self._default_timeout,
-            headers={"User-Agent": "nas-photosync-webdav/1.0"},
+            headers={
+                "User-Agent": "nas-photosync-webdav/1.0",
+                "Accept-Encoding": "identity",
+            },
         )
         self._auth: Any = None
         self._auth_kind: str | None = None
@@ -787,6 +1002,7 @@ class WebDAVClient:
         content: bytes | None = None,
         content_factory: Callable[[], Any] | None = None,
         timeout: float | None = None,
+        max_response_bytes: int | None = None,
     ) -> Any:
         """
         发送一个 WebDAV 请求并在 auto 模式下按挑战协商认证
@@ -798,32 +1014,160 @@ class WebDAVClient:
             content: 可重放的固定请求体
             content_factory: 流式请求体工厂；认证重试时会重新调用
             timeout: 超时秒数；``None`` 使用默认超时
+            max_response_bytes: 响应体字节上限；未提供时使用较小的默认
+                上限（仍走流式有界读取）
 
         Returns:
-            httpx 响应对象
+            轻量 :class:`_BoundedResponse`
 
         Raises:
             TargetAuthError: TLS 校验失败或认证挑战不受支持
-            TargetUnavailableError: 网络失败或超时
+            TargetUnavailableError: 网络失败、超时或响应超过大小上限
         """
         normalized = normalize_remote_path(remote_path)
         url = self.url_for(normalized)
         request_headers = dict(headers or {})
         request_timeout = self._timeout_for(timeout)
         extensions = self._extensions()
+        limit = (
+            MAX_DEFAULT_RESPONSE_BYTES
+            if max_response_bytes is None
+            else max(0, int(max_response_bytes))
+        )
+        return self._request_bounded(
+            method,
+            normalized,
+            url,
+            headers=request_headers,
+            content=content,
+            content_factory=content_factory,
+            request_timeout=request_timeout,
+            extensions=extensions,
+            max_response_bytes=limit,
+        )
+
+    def _request_bounded(
+        self,
+        method: str,
+        normalized: str,
+        url: str,
+        *,
+        headers: dict[str, str],
+        content: bytes | None,
+        content_factory: Callable[[], Any] | None,
+        request_timeout: Any,
+        extensions: dict[str, Any],
+        max_response_bytes: int,
+    ) -> _BoundedResponse:
+        """
+        使用流式响应发送请求并限制响应体字节数
+
+        Args:
+            method: HTTP 方法
+            normalized: 规范化后的逻辑远程路径
+            url: 完整请求 URL
+            headers: 请求头
+            content: 固定请求体
+            content_factory: 流式请求体工厂
+            request_timeout: httpx 超时对象
+            extensions: httpx 请求扩展
+            max_response_bytes: 允许读取的最大响应体字节数
+
+        Returns:
+            轻量有界响应对象
+
+        Raises:
+            TargetAuthError: TLS 校验失败或认证挑战不受支持
+            TargetUnavailableError: 网络失败、超时或响应超过大小上限
+        """
         httpx = self._httpx
         for attempt in range(2):
             try:
                 payload = content_factory() if content_factory is not None else content
-                response = self._client.request(
+                with self._client.stream(
                     method,
                     url,
-                    headers=request_headers,
+                    headers=headers,
                     content=payload,
                     auth=self._auth,
                     timeout=request_timeout,
                     extensions=extensions,
-                )
+                ) as response:
+                    if (
+                        response.status_code == 401
+                        and self.config.auth == "auto"
+                        and self._auth is None
+                        and attempt == 0
+                    ):
+                        self._negotiate_auth(response)
+                        continue
+                    if method == "HEAD":
+                        # HEAD 的 Content-Length 表示目标文件大小而非响应体大小，
+                        # 且没有需要读取的 body；忽略大小限制并直接返回状态/头
+                        return _BoundedResponse(
+                            status_code=response.status_code,
+                            headers=response.headers,
+                            content=b"",
+                        )
+                    if 200 <= response.status_code < 300:
+                        encoding = _response_encoding(response)
+                        if encoding and encoding != "identity":
+                            logger.error(
+                                "WebDAV %s response for %s uses unsupported "
+                                "content encoding %r",
+                                method,
+                                normalized,
+                                encoding,
+                            )
+                            raise TargetUnavailableError(
+                                f"WebDAV {method} response for {normalized} uses "
+                                f"unsupported content encoding {encoding!r}"
+                            )
+                        declared = _content_length(response)
+                        if declared is not None and declared > max_response_bytes:
+                            logger.error(
+                                "WebDAV %s response for %s exceeds size limit "
+                                "(%s > %s bytes)",
+                                method,
+                                normalized,
+                                declared,
+                                max_response_bytes,
+                            )
+                            raise TargetUnavailableError(
+                                f"WebDAV {method} response for {normalized} "
+                                f"exceeds size limit of {max_response_bytes} bytes"
+                            )
+                        chunks: list[bytes] = []
+                        total = 0
+                        for chunk in _iter_response_raw(response):
+                            total += len(chunk)
+                            if total > max_response_bytes:
+                                logger.error(
+                                    "WebDAV %s response for %s exceeds size limit "
+                                    "(%s bytes)",
+                                    method,
+                                    normalized,
+                                    max_response_bytes,
+                                )
+                                raise TargetUnavailableError(
+                                    f"WebDAV {method} response for {normalized} "
+                                    "exceeds size limit of "
+                                    f"{max_response_bytes} bytes"
+                                )
+                            chunks.append(chunk)
+                        return _BoundedResponse(
+                            status_code=response.status_code,
+                            headers=response.headers,
+                            content=b"".join(chunks),
+                        )
+                    # 错误/非成功状态不读取可能超大的响应体，调用方只按状态映射
+                    return _BoundedResponse(
+                        status_code=response.status_code,
+                        headers=response.headers,
+                        content=b"",
+                    )
+            except TargetError:
+                raise
             except self._httpx.TimeoutException as exc:
                 raise TargetUnavailableError(
                     f"WebDAV {method} timed out for {normalized}: {exc}"
@@ -840,16 +1184,6 @@ class WebDAVClient:
                 raise TargetUnavailableError(
                     f"WebDAV {method} failed for {normalized}: {exc}"
                 ) from exc
-            if (
-                response.status_code == 401
-                and self.config.auth == "auto"
-                and self._auth is None
-                and attempt == 0
-            ):
-                self._negotiate_auth(response)
-                response.close()
-                continue
-            return response
         raise TargetAuthError(  # pragma: no cover - 循环必然会在第一次重试后返回
             f"WebDAV authentication negotiation failed for {normalized}"
         )
@@ -860,6 +1194,7 @@ class WebDAVClient:
         *,
         timeout: float | None = None,
         chunk_size: int = _CHUNK_SIZE,
+        max_bytes: int | None = None,
     ) -> Iterator[bytes]:
         """
         流式 GET 下载远端文件内容
@@ -868,18 +1203,24 @@ class WebDAVClient:
             remote_path: 逻辑远程路径
             timeout: 超时秒数；``None`` 使用默认超时
             chunk_size: 每次产出的字节块大小
+            max_bytes: 可选的本次响应字节上限；与全局硬上限取较小值
 
         Yields:
             文件内容块
 
         Raises:
-            TargetError: 状态码、网络、认证或超时错误
+            TargetError: 状态码、网络、认证、超时或响应超过大小上限
         """
         normalized = normalize_remote_path(remote_path)
         url = self.url_for(normalized)
         request_timeout = self._timeout_for(timeout)
         extensions = self._extensions()
         httpx = self._httpx
+        limit = (
+            MAX_DOWNLOAD_BYTES
+            if max_bytes is None
+            else min(max(0, int(max_bytes)), MAX_DOWNLOAD_BYTES)
+        )
         for attempt in range(2):
             try:
                 with self._client.stream(
@@ -899,7 +1240,43 @@ class WebDAVClient:
                         continue
                     if response.status_code != 200:
                         raise _map_http_status(response.status_code, "GET", normalized)
-                    yield from response.iter_bytes(chunk_size)
+                    encoding = _response_encoding(response)
+                    if encoding and encoding != "identity":
+                        logger.error(
+                            "WebDAV GET %s uses unsupported content encoding %r",
+                            normalized,
+                            encoding,
+                        )
+                        raise TargetUnavailableError(
+                            f"WebDAV GET {normalized} uses unsupported content "
+                            f"encoding {encoding!r}"
+                        )
+                    declared = _content_length(response)
+                    if declared is not None and declared > limit:
+                        logger.error(
+                            "WebDAV GET %s exceeds size limit (%s > %s bytes)",
+                            normalized,
+                            declared,
+                            limit,
+                        )
+                        raise TargetUnavailableError(
+                            f"WebDAV GET {normalized} exceeds size limit of "
+                            f"{limit} bytes"
+                        )
+                    total = 0
+                    for chunk in _iter_response_raw(response, chunk_size):
+                        total += len(chunk)
+                        if total > limit:
+                            logger.error(
+                                "WebDAV GET %s exceeds size limit (%s bytes)",
+                                normalized,
+                                limit,
+                            )
+                            raise TargetUnavailableError(
+                                f"WebDAV GET {normalized} exceeds size limit of "
+                                f"{limit} bytes"
+                            )
+                        yield chunk
                     return
             except TargetError:
                 raise
@@ -1023,6 +1400,7 @@ class WebDAVBackend:
             },
             content=body,
             timeout=timeout,
+            max_response_bytes=MAX_PROPFIND_XML_BYTES,
         )
 
     def _remote_path_from_href(self, href: str, request_path: str) -> str:
@@ -1114,10 +1492,21 @@ class WebDAVBackend:
         """
         root = normalize_remote_path(remote_dir)
         files: list[RemoteFile] = []
-        queue: deque[str] = deque([root])
+        queue: deque[tuple[str, int]] = deque([(root, 0)])
         visited: set[str] = {root}
+        listed_entries = 0
         while queue:
-            current = queue.popleft()
+            current, depth = queue.popleft()
+            if depth > MAX_PROPFIND_DEPTH:
+                logger.error(
+                    "WebDAV listing exceeded maximum depth %s at %s",
+                    MAX_PROPFIND_DEPTH,
+                    current,
+                )
+                raise TargetUnavailableError(
+                    "WebDAV directory listing exceeded maximum depth "
+                    f"{MAX_PROPFIND_DEPTH}"
+                )
             response = self._propfind(current, "1")
             status = response.status_code
             if status == 404:
@@ -1126,7 +1515,18 @@ class WebDAVBackend:
                 continue
             if status not in {200, 207}:
                 raise _map_http_status(status, "PROPFIND", current)
-            for entry in _parse_dav_xml(response.content):
+            entries = _parse_dav_xml(response.content)
+            listed_entries += len(entries)
+            if listed_entries > MAX_LISTED_ENTRIES:
+                logger.error(
+                    "WebDAV listing exceeded maximum entry count %s",
+                    MAX_LISTED_ENTRIES,
+                )
+                raise TargetUnavailableError(
+                    "WebDAV directory listing exceeded maximum entry count "
+                    f"{MAX_LISTED_ENTRIES}"
+                )
+            for entry in entries:
                 path = self._remote_path_from_href(entry.href, current)
                 if path == current:
                     continue
@@ -1141,7 +1541,7 @@ class WebDAVBackend:
                 if entry.is_collection:
                     if path not in visited:
                         visited.add(path)
-                        queue.append(path)
+                        queue.append((path, depth + 1))
                     continue
                 if suffix and not relative.endswith(suffix):
                     continue
@@ -1158,6 +1558,9 @@ class WebDAVBackend:
         """
         读取远端文本文件
 
+        使用流式 GET 并限制响应字节数，避免不可信服务端返回超大账本段或边车
+        导致内存耗尽。
+
         Args:
             remote_path: 逻辑远程路径
 
@@ -1165,16 +1568,40 @@ class WebDAVBackend:
             UTF-8 文本内容
 
         Raises:
-            TargetUnavailableError: 文件不存在、非 UTF-8 或网络错误
+            TargetUnavailableError: 文件不存在、超过大小上限、非 UTF-8 或网络错误
             TargetAuthError: 认证失败
             TargetPermissionError: 权限不足
         """
         normalized = normalize_remote_path(remote_path)
-        response = self._client.request("GET", normalized)
-        if response.status_code != 200:
-            raise _map_http_status(response.status_code, "GET", normalized)
+        limit = (
+            MAX_SIDECAR_RESPONSE_BYTES
+            if normalized.endswith(".sha256")
+            else MAX_TEXT_RESPONSE_BYTES
+        )
+        chunks: list[bytes] = []
+        total = 0
+        iterator = self._client.iter_content(normalized)
         try:
-            text: str = response.content.decode("utf-8")
+            for chunk in iterator:
+                total += len(chunk)
+                if total > limit:
+                    logger.error(
+                        "WebDAV GET %s exceeded text response limit (%s bytes)",
+                        normalized,
+                        limit,
+                    )
+                    raise TargetUnavailableError(
+                        f"WebDAV GET {normalized} exceeded text response limit of "
+                        f"{limit} bytes"
+                    )
+                chunks.append(chunk)
+        finally:
+            close = getattr(iterator, "close", None)
+            if callable(close):
+                close()
+        data = b"".join(chunks)
+        try:
+            text: str = data.decode("utf-8")
         except UnicodeDecodeError as exc:
             raise TargetUnavailableError(
                 f"WebDAV GET {normalized} returned invalid UTF-8: {exc}"
@@ -1291,22 +1718,37 @@ class WebDAVBackend:
         """判断目标文件是否存在（兼容上传引擎接口）"""
         return self.exists(remote_path)
 
-    def download_file(self, remote_path: str, local_path: Path) -> int:
+    def download_file(
+        self,
+        remote_path: str,
+        local_path: Path,
+        *,
+        max_bytes: int | None = None,
+    ) -> int:
         """
         通过流式 GET 下载远端文件到本地路径
+
+        写入前逐块检查实际下载字节数，提供不依赖服务端自报大小的硬上限；
+        超限时在写入超限块前失败，避免本地临时文件无限增长。
 
         Args:
             remote_path: 逻辑远端路径
             local_path: 本地目标文件路径
+            max_bytes: 可选本次下载字节上限；与全局硬上限取较小值
 
         Returns:
             实际写入的字节数
 
         Raises:
-            TargetError: 认证、权限、网络或服务端错误
+            TargetError: 认证、权限、网络、服务端错误或超过大小上限
             OSError: 本地文件写入失败
         """
         normalized = normalize_remote_path(remote_path)
+        limit = (
+            MAX_DOWNLOAD_BYTES
+            if max_bytes is None
+            else min(max(0, int(max_bytes)), MAX_DOWNLOAD_BYTES)
+        )
         target = Path(local_path)
         target.parent.mkdir(parents=True, exist_ok=True)
         total = 0
@@ -1314,8 +1756,18 @@ class WebDAVBackend:
         try:
             with open(target, "wb") as handle:
                 for chunk in iterator:
-                    handle.write(chunk)
                     total += len(chunk)
+                    if total > limit:
+                        logger.error(
+                            "WebDAV GET %s exceeded download size limit (%s bytes)",
+                            normalized,
+                            limit,
+                        )
+                        raise TargetUnavailableError(
+                            f"WebDAV GET {normalized} exceeded download size limit "
+                            f"of {limit} bytes"
+                        )
+                    handle.write(chunk)
         finally:
             close = getattr(iterator, "close", None)
             if callable(close):

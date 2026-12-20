@@ -1,7 +1,7 @@
 # 安全加固待办事项
 
 > 文档类型：开发计划 / 安全加固待办
-> 状态：进行中（SEC-01～SEC-09 已完成，S0 阶段完成、S1 已推进到 SEC-09；其余待开始；根据 2026-12-19 本地安全审计整理）
+> 状态：进行中（SEC-01～SEC-10 已完成，S0 阶段完成、S1 已推进到 SEC-10；其余待开始；根据 2026-12-19 本地安全审计整理）
 > 最后更新：2026-12-19
 > 读者：维护者、贡献者、负责分批实施安全修复的开发者
 >
@@ -78,7 +78,7 @@
 | SEC-07 | S1 | 中 | SSH/WebDAV 校验、凭据处理与探测工具 | `app/runtime.py`、`target/sftp.py`、`target/webdav.py`、`app/doctor.py`、`devtools/webdav_probe.py` | 已完成 |
 | SEC-08 | S1 | 中 | 外部命令、挂载与脚本参数加固 | `target/local.py`、`sync/import_nas.py`、`source/detector.py`、`platforms/`、`scripts/`、`app/system.py` | 已完成 |
 | SEC-09 | S1 | 中 | Docker 工作流权限、构建上下文与镜像固定 | `.github/workflows/docker.yml`、`.dockerignore`、`Dockerfile`、`devtools/check-docker-image.py` | 已完成 |
-| SEC-10 | S1 | 中 | 媒体/网络不可信输入资源上限 | `media/exif.py`、`media/heif.py`、`target/webdav.py`、`storage/journal.py` | 待开始 |
+| SEC-10 | S1 | 中 | 媒体/网络不可信输入资源上限 | `media/exif.py`、`media/heif.py`、`target/webdav.py`、`storage/journal.py` | 已完成 |
 | SEC-11 | S1 | 中 | 文件名跨平台清洗与终端/日志控制字符转义 | `media/renamer.py`、`media/scanner.py`、`cli/output.py`、`cli/commands/`、`app/logging.py` | 待开始 |
 | SEC-12 | S1 | 中 | 快速跳过与 `verify-card` 信任边界 | `sync/fastskip.py`、`sync/card_verify.py`、`storage/manifest.py`、`docs/user/` | 待开始 |
 | SEC-13 | S2 | 低/中 | 数值解析、watch 信号与 Windows 开发脚本健壮性 | `app/config_parsers.py`、`cli/parser.py`、`app/watch_loop.py`、`devtools/windows/` | 待开始 |
@@ -984,22 +984,119 @@ XML/账本段/下载无大小上限；journal 全量读入内存。备注：SEC-
 outbox 当前整段读入内存边界，其流式读取与行/段大小上限由本项一并跟进确认。
 
 **修复提案**
-- [ ] `media/exif.py` 所有 EXIF 路径统一读取固定上限文件头到 `BytesIO`，显式
+- [x] `media/exif.py` 所有 EXIF 路径统一读取固定上限文件头到 `BytesIO`，显式
   `extract_thumbnail=False`，并捕获解析异常；
-- [ ] `media/heif.py` 限制检查的 Exif item 数量（如 1–4 个）与累计读取字节预算，
+- [x] `media/heif.py` 限制检查的 Exif item 数量（如 1–4 个）与累计读取字节预算，
   校验 `iloc` extent 边界/重叠，尽早停止；
-- [ ] WebDAV 响应设置最大字节数/条目数/深度上限（PROPFIND XML、账本段 `read_text`、
+- [x] WebDAV 响应设置最大字节数/条目数/深度上限（PROPFIND XML、账本段 `read_text`、
   下载临时文件硬上限）；必要时评估 `defusedxml` 但新增依赖前先说明理由；
-- [ ] `storage/journal.py` 与 `ledger export` 改用流式逐行读取并设置行数/文件大小
+- [x] `storage/journal.py` 与 `ledger export` 改用流式逐行读取并设置行数/文件大小
   限制；
-- [ ] `sync/remote_scan.py` 对下载大小设置硬上限（不仅依赖服务端自报大小）。
+- [x] `sync/remote_scan.py` 对下载大小设置硬上限（不仅依赖服务端自报大小）。
 
 **验收**
-- [ ] 新增畸形/超大 EXIF、HEIF 多 item、超大 XML/账本段/下载、巨大 journal 测试
+- [x] 新增畸形/超大 EXIF、HEIF 多 item、超大 XML/账本段/下载、巨大 journal 测试
   （用小型阈值注入，不生成真实大文件）；
-- [ ] 测试确认在预算耗尽时安全失败/跳过并记录英文日志；
-- [ ] 更新 `design/media-support.md`、`design/webdav-backend-design.md` 中的边界
+- [x] 测试确认在预算耗尽时安全失败/跳过并记录英文日志；
+- [x] 更新 `design/media-support.md`、`design/webdav-backend-design.md` 中的边界
   说明。
+
+**实现记录（2026-12-19）**
+- 提交：`177de23` `fix(security): 限制媒体与网络不可信输入资源消耗`
+- 实现：
+  - `media/exif.py` 三个读取路径统一经 `_read_exif_tags` 只读取前
+    `MAX_EXIF_BYTES`（2 MiB）到 `io.BytesIO`，显式 `details=False`、
+    `extract_thumbnail=False`，捕获打开/解析异常并降级为 `None`/空元组；
+  - `media/heif.py` 最多检查 `MAX_EXIF_ITEMS_TO_INSPECT`（4）个 Exif item，
+    `iinf`/`iloc` 条目上限 10000，单 item 4 MiB、累计读取预算 8 MiB；`iloc`
+    只接受单 extent 与 construction 0/1，校验文件/`idat` 负载边界并拒绝重叠
+    extent，预算耗尽或重叠时提前停止并记录英文 debug 日志；
+  - `target/webdav.py` PROPFIND 改为流式有界读取（Content-Length 提前拒绝 +
+    累计实际字节 2 MiB），XML 解析前拒绝 DTD/`<!ENTITY`，并校验字节上限、
+    嵌套深度 64、元素数 100000、单响应条目 10000；经显式栈迭代避免递归；
+    `list_files` 增加目录深度 64 与总条目 100000 上限；`read_text` 流式读取
+    上限（审查后统一为 16 MiB、`.sha256` 边车 4 KiB）；`iter_content`/
+    `download_file` 对实际读取字节施加 32 GiB 硬上限并支持调用方更小
+    `max_bytes`；超限均记录英文 ERROR 并抛出 `TargetUnavailableError`。
+    **defusedxml 评估**：标准库 `ElementTree` 不解析外部实体，显式拒绝
+    DTD/实体声明并叠加字节/深度/元素/条目上限已能防御实体/深度/条目放大，
+    避免新增运行时依赖，因此本次不引入 `defusedxml`；
+  - `storage/journal.py` 改为流式逐行读取并限制文件 16 MiB、100000 行，超限
+    跳过/停止并记录英文告警；`cli/commands/ledger.py` 的 `ledger export`
+    流式逐行读取并限制单段 16 MiB、总量 64 MiB、行数 1,000,000、单行 1 MiB，
+    超限返回退出码 1、清理临时输出并保留原目标文件；同时按 SEC-05 记录的边界
+    补齐 `storage/ledger_store.py`、`ledger/client.py` 对本地账本段/outbox 的
+    读取前大小、行数与单行上限（超限严格模式失败、非严格/outbox 保留并告警）；
+  - `sync/remote_scan.py` 增加单文件 32 GiB 实际下载硬上限：支持的后端传递
+    `max_bytes` 提前失败，不支持的后端在下载后按本地临时文件实际大小与哈希
+    读取预算二次拒绝，不依赖服务端自报 `RemoteFile.size`；`LocalBackend`、
+    `SSHBackend`、`WebDAVBackend` 的 `download_file` 均支持 `max_bytes` 并按
+    上限校验/清理部分文件；
+  - 所有阈值均为模块级常量，测试以小型阈值注入；日志为英文，不生成真实大文件。
+- 验证：`uv run pytest`（2906 collected，2901 passed、5 skipped；总行覆盖率
+  99.69%、分支覆盖率 99.35%，`devtools/check-coverage.py` 通过；
+  `media/exif.py`、`storage/journal.py`、`ledger/client.py`、
+  `sync/remote_scan.py`、`target/contracts.py`、`target/webdav.py`、
+  `target/sftp.py` 均 100%，其余修改模块新增上限逻辑均被覆盖）、
+  `uv run ruff check .`、`uv run ruff format --check .`、`uv run mypy src`、
+  `uv run python devtools/check-docstrings.py`、
+  `uv run python devtools/check-windows-compat.py`、
+  `uv run pytest tests/test_docs_links.py tests/test_docs_site.py -q --no-cov`、
+  `uv run mkdocs build --strict`、`pre-commit run`（含 pytest/coverage）全部通过。
+- 文档：同步 `docs/dev/design/media-support.md`、`webdav-backend-design.md`、
+  `ledger-design.md` 与 `docs/user/commands.md` / `commands.en.md`，并更新
+  `docs/dev/security-hardening.md` 与 `docs/dev/roadmap.md` §4.4。
+- 决策/风险：WebDAV 与远端扫描默认单文件硬上限为 32 GiB，超过上限安全失败而
+  非截断（SFTP/local 仍可用；如需更大文件需调整常量）；XML 采用标准库安全解析
+  加 DTD/实体拒绝与大小/深度/元素/条目限制，未引入 `defusedxml`；本次未执行
+  真实 NAS/SD 卡大文件或恶意样本实测。
+- 审查修复（2026-12-19）：提交 `1bc1b51`
+  `fix(security): 修复 SEC-10 审查发现的响应与读取边界`
+  - WebDAV 非流式请求（MKCOL/PUT/MOVE/DELETE/HEAD 等）默认也走
+    `_request_bounded` 流式有界读取（默认 64 KiB），不再使用
+    `httpx.request()` 全量读入/自动解压；客户端发送 `Accept-Encoding: identity`、
+    拒绝非 identity `Content-Encoding` 并优先用 `iter_raw()` 按原始字节计数；
+  - `_parse_dav_xml` 在 DTD/ENTITY 检测前校验编码：拒绝 UTF-8/UTF-16/UTF-32
+    BOM、NUL 字节与非 UTF-8 编码声明，仅接受 UTF-8（可带 `utf-8` 声明），
+    防止 UTF-16 等换编码绕过检测后由解析器展开内部实体；
+  - 所有后端 `read_text` 按统一 16 MiB 账本段上限限流（WebDAV/SFTP/Local
+    对齐 WebDAV 原 4 MiB 与账本 16 MiB 的不一致；`.sha256` 边车使用 4 KiB
+    更小上限），`LedgerClient` 在校验/哈希/写盘前再按段 16 MiB、边车 4 KiB
+    校验远端结果；`LedgerStore._read_mirror_sidecar` 读取前以 `fstat` 限制
+    边车 4 KiB；
+  - SFTP `read_text` 与带 `max_bytes` 的 `download_file` 改为有界流式
+    `ssh cat`：逐块累计实际字节并在写入本地文件前超限终止子进程、看门狗
+    超时终止、后台有界排空 stderr；保留落盘后本地大小兜底与部分文件清理，
+    使“支持的后端提前失败”对 WebDAV/SFTP/Local 均成立；
+  - 顺带修复 `media/exif.py` 读取与标签后处理全部包在异常处理内、
+    `ledger/client.py` 的 `host_id` 文件加 1 KiB 读取上限；
+  - 验证：`uv run pytest`（2923 collected，2918 passed、5 skipped；总行覆盖率
+    99.66%、分支覆盖率 99.23%，`devtools/check-coverage.py` 通过）、
+    `uv run ruff check .`、`uv run ruff format --check .`、`uv run mypy src`、
+    `uv run python devtools/check-docstrings.py`、
+    `uv run python devtools/check-windows-compat.py`、
+    `tests/test_docs_links.py` + `tests/test_docs_site.py`、
+    `uv run mkdocs build --strict`、`pre-commit run`（含 pytest/coverage）全部通过；
+  - 文档：同步 `docs/dev/design/webdav-backend-design.md` 与
+    `ledger-design.md` 的上限/编码/读取边界说明。
+- 复审修复（2026-12-19）：提交 `008db58`
+  `fix(security): 修复 SEC-10 复审发现的 GET 编码与 HEAD 边界`
+  - `WebDAVClient.iter_content()`（覆盖 `read_text`、`download_file`、
+    `sha256` 哈希等所有 GET 流）同样先校验 `_response_encoding` 并拒绝非
+    `identity` 的 `Content-Encoding`，改用 `iter_raw()`（兼容测试桩回退
+    `iter_bytes`）按原始字节计数，杜绝服务端忽略 `Accept-Encoding: identity`
+    时自动解压膨胀；
+  - `_request_bounded` 对 `HEAD` 请求忽略响应体与 `Content-Length` 大小限制
+    且不读取 body，避免大文件 HEAD 的 `Content-Length` 被误当响应体超限导致
+    `remote_size()`、上传校验与 `exists()` 的 PROPFIND 405/501 HEAD 回退失败；
+  - 新增 GET+gzip 拒绝/原始流优先、超过 64 KiB 文件的 HEAD/`remote_size`/
+    `exists` 回退与 fake server `Content-Encoding` 注入回归测试，并补充设计
+    文档中 XML 仅 UTF-8 的兼容性与 HEAD 语义说明；
+  - 验证：`uv run pytest`（2926 collected，2921 passed、5 skipped；总行覆盖率
+    99.66%、分支覆盖率 99.24%，`devtools/check-coverage.py` 通过）、
+    `ruff check` / `ruff format --check` / `mypy src` / `check-docstrings.py` /
+    `check-windows-compat.py`、`tests/test_docs_links.py`、`mkdocs build --strict`、
+    `pre-commit run`（含 pytest/coverage）全部通过。
 
 ---
 

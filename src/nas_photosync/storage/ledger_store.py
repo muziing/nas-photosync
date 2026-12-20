@@ -48,6 +48,12 @@ logger = logging.getLogger(__name__)
 
 _SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 
+# 账本段回放/摘要计算资源上限：避免超大或海量行段占满内存/CPU
+MAX_LEDGER_SEGMENT_BYTES = 16 * 1024 * 1024
+MAX_LEDGER_SEGMENT_LINES = 100_000
+MAX_LEDGER_LINE_BYTES = 1024 * 1024
+MAX_LEDGER_SIDECAR_BYTES = 4096
+
 
 def parse_checksum_digest(text: str) -> str | None:
     """
@@ -89,6 +95,12 @@ def _sha256_file_candidates(path: Path) -> tuple[str, set[str]]:
         purpose="ledger mirror segment",
     )
     try:
+        info = os.fstat(fd)
+        if info.st_size > MAX_LEDGER_SEGMENT_BYTES:
+            raise OSError(
+                f"ledger segment exceeds size limit "
+                f"({info.st_size} > {MAX_LEDGER_SEGMENT_BYTES} bytes): {path}"
+            )
         with os.fdopen(fd, "rb") as handle:
             fd = -1
             data = handle.read()
@@ -201,6 +213,12 @@ def _read_mirror_sidecar(segment: Path, mirror_root: Path) -> str | None:
             enforce_mode=None,
             purpose="mirror sidecar",
         )
+        info = os.fstat(fd)
+        if info.st_size > MAX_LEDGER_SIDECAR_BYTES:
+            raise ValueError(
+                f"mirror sidecar exceeds size limit of "
+                f"{MAX_LEDGER_SIDECAR_BYTES} bytes: {sidecar.name!r}"
+            )
         with os.fdopen(fd, encoding="utf-8", newline="") as handle:
             fd = -1
             text = handle.read()
@@ -522,9 +540,38 @@ class LedgerStore:
                 enforce_mode=None,
                 purpose="ledger segment",
             )
+            info = os.fstat(fd)
+            if info.st_size > MAX_LEDGER_SEGMENT_BYTES:
+                message = (
+                    f"ledger segment exceeds size limit "
+                    f"({info.st_size} > {MAX_LEDGER_SEGMENT_BYTES} bytes): {path}"
+                )
+                if strict:
+                    raise ValueError(message)
+                logger.error("Skipping oversized ledger segment: %s", message)
+                return 0
             with os.fdopen(fd, encoding="utf-8", newline="") as handle:
                 fd = -1
                 for line_no, line in enumerate(handle, 1):
+                    if line_no > MAX_LEDGER_SEGMENT_LINES:
+                        message = (
+                            f"ledger segment exceeds line limit "
+                            f"({MAX_LEDGER_SEGMENT_LINES} lines): {path}"
+                        )
+                        if strict:
+                            raise ValueError(message)
+                        logger.error("Skipping oversized ledger segment: %s", message)
+                        return 0
+                    if len(line.encode("utf-8")) > MAX_LEDGER_LINE_BYTES:
+                        message = (
+                            f"ledger line {path}:{line_no} exceeds "
+                            f"{MAX_LEDGER_LINE_BYTES} bytes"
+                        )
+                        if strict:
+                            raise ValueError(message)
+                        invalid += 1
+                        logger.warning("Skipping oversized ledger line: %s", message)
+                        continue
                     stripped = line.strip()
                     if not stripped:
                         continue

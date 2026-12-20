@@ -375,12 +375,20 @@ flush_outbox 读取 outbox/<host_id>/<name>.jsonl
 - **本机写入隔离**：`LedgerClient._push_file` 只允许推送路径属于本机
   `ledger.host_id` 的子目录，拒绝写入其他主机目录；每台机器只写自己的
   `ledger/<host_id>/`，读取时合并所有主机目录。
-- **已知边界（由 SEC-10 跟进）**：当前事件校验限制单字段/路径长度，但
-  `apply_segment_file`、`rebuild_from_mirror`、`flush_outbox` 与摘要计算仍把
-  整个段文件读入内存/按整段文本处理；账本段、outbox 段与单行的大小上限及
-  流式读取由 SEC-10（媒体/网络不可信输入资源上限）统一跟进，本项不改变该
-  边界。SEC-06 已将 `ledger export` 改为流式逐行读取并加固输出权限/原子替换，
-  但未引入单段/总行数与字节上限，仍由 SEC-10 统一实现。
+- **段/outbox 资源上限（SEC-10 已实现）**：账本段、outbox 段与单行的读取
+  受模块常量约束（默认单段 16 MiB、100,000 行、单行 1 MiB；测试可注入小
+  阈值）；`apply_segment_file` 超限时非严格模式记录英文 ERROR 并跳过该段、
+  严格模式抛出 `ValueError`，行数超限同样整段跳过，单行超限按非法行处理；
+  `LedgerClient._sha256_file_candidates`、`_read_text_exact` 与
+  `_parse_outbox_events` 在整文件读取前校验大小，超限 outbox 保留并等待人工
+  处理；`storage/journal.py` 改为流式逐行读取并限制文件大小（16 MiB）与行数
+  （100,000），超限跳过/停止并记录英文告警；`ledger export` 流式逐行读取并
+  限制单段 16 MiB、总量 64 MiB、1,000,000 行与单行 1 MiB，超限返回退出码 1
+  并清理临时输出、保留原目标文件。所有后端 `read_text` 均按 16 MiB 账本段
+  上限限流（WebDAV/SFTP/Local 统一对齐；`.sha256` 边车使用 4 KiB 更小上限），
+  `LedgerClient` 在哈希/写盘前再次校验实际段文本大小与边车 4 KiB 上限；
+  `LedgerStore._read_mirror_sidecar` 读取前以 `fstat` 限制边车 4 KiB；WebDAV
+  详见 [`webdav-backend-design.md`](webdav-backend-design.md)。
 - **rev 上限安全失败**：`LedgerStore.next_rev` 在已缓存 `rev >= MAX_REV`
   时抛出 `RevisionLimitError`（`ValueError` 子类），不再返回越界值；同步
   批次记录 ERROR 并跳过该事件，`restore` / `ignore` 返回退出码 1 并向用户

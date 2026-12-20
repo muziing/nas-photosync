@@ -382,3 +382,33 @@ class TestWebDAVConfigAndBackend:
         with patch.object(backend._client, "close") as close:
             backend.close()
         close.assert_called_once()
+
+
+def test_password_file_permission_error_directory_detection(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """打开失败且路径是目录或 is_dir 失败时给出对应错误"""
+    path = tmp_path / "password"
+    path.write_text("secret\n", encoding="utf-8")
+    if os.name != "nt":
+        path.chmod(0o600)
+
+    def deny_open(*args, **kwargs):
+        """模拟权限拒绝"""
+        raise OSError(errno.EACCES, "permission denied")
+
+    with patch("nas_photosync.target.webdav.open_regular_file", deny_open):
+        with pytest.raises(ValueError, match="does not exist or is not a regular file"):
+            load_password_file(str(tmp_path))
+
+        real_is_dir = Path.is_dir
+
+        def broken_is_dir(self: Path) -> bool:
+            """模拟 is_dir 失败"""
+            if self == path:
+                raise OSError("stat failed")
+            return real_is_dir(self)
+
+        monkeypatch.setattr(Path, "is_dir", broken_is_dir)
+        with pytest.raises(ValueError, match="cannot read password file"):
+            load_password_file(str(path))

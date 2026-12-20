@@ -206,6 +206,32 @@ destination:
   共享同一账本格式；
 - 拒绝 `url` 中携带凭据；日志中的 URL 与请求路径不得包含密码或 Authorization。
 
+### 5.3.1 不可信响应资源上限（SEC-10）
+
+远端 WebDAV 服务端响应视为不可信输入，客户端设置以下硬上限（模块级常量，
+测试可注入小阈值）：
+
+| 项目 | 默认上限 | 行为 |
+|---|---|---|
+| 所有请求响应（默认非 PROPFIND） | 64 KiB 小上限 | `request()` 默认走流式有界读取（不再用 `httpx.request()` 全量读入/自动解压）；客户端发送 `Accept-Encoding: identity`，遇到非 identity `Content-Encoding` 直接拒绝；`iter_raw()` 计入原始字节，超限即失败 |
+| PROPFIND XML 字节数 | 2 MiB | 网络层按 `Content-Length` 与累计原始读取字节校验，超限即失败；`_parse_dav_xml` 也独立校验字节上限 |
+| PROPFIND 单响应条目数 | 10000 | 超过时抛出 `TargetUnavailableError`，不返回截断结果 |
+| 目录遍历深度 / 总条目数 | 64 / 100000 | BFS 队列记录深度并累计条目；超限安全失败 |
+| XML 嵌套深度 / 元素数 | 64 / 100000 | 用显式栈迭代校验，防御深度/元素数量放大 |
+| XML 编码 | 仅 UTF-8 | 解析前拒绝 UTF-8/UTF-16/UTF-32 BOM、NUL 字节与非 UTF-8 声明；`encoding` 只接受 `utf-8`，避免 UTF-16 等换编码绕过 DTD 检测后触发实体展开 |
+| DTD/ENTITY 声明 | 拒绝 | UTF-8 解码后检测 `<!DOCTYPE` / `<!ENTITY`（忽略大小写）；标准库 `ElementTree` 不解析外部实体，但显式拒绝配合大小/深度/元素/条目上限已能防御实体/深度/条目放大，因此不引入 `defusedxml` 额外运行时依赖 |
+| 文本响应 (`read_text`) | 16 MiB（`.sha256` 边车 4 KiB） | 用于账本段与 `.sha256` 边车，与账本段读取上限对齐；流式读取累计超限即失败，不回显内容 |
+| 下载临时文件 (`download_file`) / 所有 GET 流 | 32 GiB 硬上限 | 逐块累计实际读取字节并在写入前拒绝超限块；`Content-Length` 仅用于提前拒绝、不能替代实际计数；调用方可传更小 `max_bytes` |
+| 客户端远端扫描下载 | 32 GiB 硬上限 | `sync/remote_scan.py` 不依赖 `RemoteFile.size`：支持的后端传递 `max_bytes` 提前失败，后端不支持时在下载后按本地临时文件实际大小和读取预算再次拒绝 |
+
+非法 XML、超限响应、DTD/实体声明与超限下载均抛出 `TargetUnavailableError`
+并记录英文 ERROR 日志；`list_files` 不把空/截断结果当作空目录，避免账本误判。
+
+兼容性说明：WebDAV XML 响应必须是无 BOM、无 NUL 的 UTF-8（可在声明中写
+`encoding="utf-8"`）；非 UTF-8 或带 BOM 的 XML 会被拒绝而不是猜测编码或
+自动转换。HEAD 请求没有响应体，其 `Content-Length` 表示目标文件大小，因此
+不套用非 HEAD 默认 64 KiB 响应体上限。
+
 ### 5.4 模板与诊断
 
 - 新增 `config init --profile client-webdav` 模板，填入 `backend: webdav`、
@@ -365,11 +391,13 @@ shell 时由 `sync/remote_scan.py` 通过 `list_files` 与 `download_file` 完�
   - `suffix` 过滤按完整相对路径后缀执行；
   - `mtime` 解析失败或缺失为 `None`；
   - 404 根目录返回空列表，认证/网络错误抛出；
-- **`read_text(remote_path)`**：GET，严格 UTF-8 解码；失败时按错误映射抛出；
-- **`download_file(remote_path, local_path)`**：通过 `GET` 流式写入本地文件，
-  逐块处理不整文件入内存，返回实际写入字节数；不依赖 HTTP Range；本地写入
-  失败抛出 `OSError`，部分文件由调用方清理；认证/权限/404/网络错误沿用统一
-  错误映射；
+- **`read_text(remote_path)`**：流式 GET 并按 16 MiB 文本响应上限（`.sha256`
+  边车 4 KiB）累计字节，严格 UTF-8 解码；超限、失败时按错误映射抛出；
+- **`download_file(remote_path, local_path, max_bytes=None)`**：通过 `GET`
+  流式写入本地文件，逐块处理不整文件入内存，返回实际写入字节数；实际累计
+  字节受 32 GiB 硬上限（或调用方更小的 `max_bytes`）约束，不依赖服务端自报
+  大小或 HTTP Range；本地写入失败抛出 `OSError`，部分文件由调用方清理；
+  认证/权限/404/网络错误/超限沿用统一错误映射；
 - **`write_text_atomic(remote_path, content)`**：
   1. 递归确保父目录存在；
   2. PUT 到同目录临时路径（唯一名，不匹配 `.jsonl` 后缀）；
@@ -729,6 +757,10 @@ uv run python devtools/webdav_probe.py \
   与 `Overwrite: F` 保护；多主机并发向同一最终路径放置不同内容时，极端
   竞态仍依赖服务端 MOVE 的原子性；
 - 明文 HTTP 与 `verify_tls: false` 属于显式降级，会降低凭据与传输安全；
+- 响应资源上限（非 PROPFIND 默认 64 KiB、PROPFIND XML 2 MiB/10000 条目/
+  深度 64、文本 16 MiB/边车 4 KiB、单文件下载 32 GiB）用于防御不可信服务端/
+  损坏响应与解压放大；超过上限时安全失败而不是截断继续，合法超大视频可使用
+  SFTP/local 或按需调整代码常量；
 - 当前单连接串行上传，不承诺并行吞吐。
 
 ---

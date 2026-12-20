@@ -224,12 +224,18 @@ class TestSSHBackendCommands:
                 backend.list_files("/photos")
 
     def test_read_text(self, backend):
-        """读取远程文本文件"""
-        with patch(
-            "nas_photosync.target.sftp.subprocess.run",
-            return_value=completed("content"),
-        ):
+        """读取远程文本文件走有界流式命令"""
+        with patch.object(
+            remote_module,
+            "_run_process_bounded",
+            return_value=(0, b"content", b"", 7, False, False),
+        ) as bounded:
             assert backend.read_text("/ledger/a.jsonl") == "content"
+        argv = bounded.call_args.args[0]
+        assert argv[-1] == "cat -- /ledger/a.jsonl"
+        assert bounded.call_args.kwargs["max_bytes"] == (
+            remote_module.MAX_TEXT_RESPONSE_BYTES
+        )
 
     def test_write_text_atomic_creates_parent(self, backend):
         """写入带父目录的远程文件时先创建目录"""
@@ -350,12 +356,13 @@ class TestSSHBackendCommands:
             backend.list_files("/photos")
             list_cmd = run.call_args.args[0][-1]
 
-        with patch(
-            "nas_photosync.target.sftp.subprocess.run",
-            return_value=completed("hi"),
-        ) as run:
+        with patch.object(
+            remote_module,
+            "_run_process_bounded",
+            return_value=(0, b"hi", b"", 2, False, False),
+        ) as bounded:
             backend.read_text("/photos/a.JPG")
-            read_cmd = run.call_args.args[0][-1]
+            read_cmd = bounded.call_args.args[0][-1]
 
         with patch(
             "nas_photosync.target.sftp.subprocess.run",

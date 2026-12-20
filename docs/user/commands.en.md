@@ -317,7 +317,11 @@ Merges every `.jsonl` segment of the local ledger mirror into one file, for
 backup or analysis. Export reads segments line by line and writes through a
 random temporary file + `fsync` + atomic replacement with mode `0600`; symlink
 segments are skipped, and if the output path is a symlink only the link itself
-is replaced without writing through to its target.
+is replaced without writing through to its target. To bound corrupted or
+amplified local mirrors, export limits each segment to 16 MiB, total output to
+64 MiB, lines to 1,000,000, and each line to 1 MiB; exceeding a limit exits
+with code 1, removes the temporary output, keeps any existing output file, and
+logs the reason in English.
 
 ---
 
