@@ -203,6 +203,17 @@ chmod 600 ~/.ssh/authorized_keys
 不要通过关闭 `strict_host_key_checking` 来绕过主机密钥问题；显式配置为 `false`
 会被 `doctor` 与 `watch` 预检拒绝。
 
+### 必填项为空、旧模板占位符或交互式配置错误
+
+| 现象 | 检查/处理 |
+|---|---|
+| `doctor`、`watch` 或 `sync` 报某个字段 `is not configured`，并提示运行 `nasphotosync config init --interactive` | 当前后端的必填项为空字符串；运行 `nasphotosync config init --interactive` 填写，或编辑 `~/.config/nas-photosync/config.yaml` 后重新执行 `nasphotosync doctor` |
+| 配置里仍是旧模板的 `YOUR_NAS_HOST` / `YOUR_NAS_USER` / `https://YOUR_NAS_HOST:5006` | 程序把旧占位符视为未配置；用交互式向导重新填写这些字段（向导不会把占位符当作有效旧值） |
+| `config init --interactive` 提示需要交互式终端 | 在真实终端（或 SSH 会话）运行；脚本、cron 等非交互环境改用 `nasphotosync config init --profile <name>` 生成模板后手工填写 |
+| `--interactive --profile nas-docker` 被拒绝 | Docker 的 `/config` 是只读挂载，向导不适用；在 NAS 宿主机运行 `nasphotosync config init --profile nas-docker` 生成模板并编辑 `config/config.yaml` |
+| 向导最后提示连通性检查失败但仍保存了配置 | 这是预期的只读探测警告；按提示运行 `nasphotosync doctor` 检查网络、SSH 密钥或 WebDAV 配置 |
+| 向导取消后配置文件没有变化 | `Ctrl+C`、EOF 或拒绝保存都会不写入配置；确认保存时回答 `Y`（或直接回车） |
+
 ### WebDAV 连接、证书与权限
 
 先运行 `nasphotosync doctor --offline`（离线）和 `nasphotosync doctor`（在线）；
@@ -542,6 +553,8 @@ docker inspect -f '{{json .Mounts}}' nas-photosync
 
 常见症状（容器读不到卡、每次全量哈希、权限拒绝、日志增长、热插拔失效）的
 完整对照表见 [`install-nas-docker.md`](install-nas-docker.md) 第 8 节；
+容器内 `/config` 只读，不能运行 `config init --interactive`，请在 NAS 宿主机用
+`config init --profile nas-docker` 生成并编辑配置；
 镜像结构、权限模型与分发方式见
 [`../dev/design/docker-deployment-design.md`](../dev/design/docker-deployment-design.md)。
 

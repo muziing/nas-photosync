@@ -270,6 +270,15 @@ def build_backend(config: Config) -> TargetBackend:
         TargetConfigError: 后端不受支持（如 smb/ftp）、配置缺失或后端配置校验失败
         WebDAVExtraMissingError: WebDAV 可选依赖 httpx 未安装
     """
+    from nas_photosync.app.config_validation import missing_required_fields
+
+    missing_fields = missing_required_fields(config)
+    if missing_fields:
+        raise TargetConfigError(
+            "missing required configuration: "
+            + ", ".join(item.key for item in missing_fields)
+            + "; run `nasphotosync config init --interactive`"
+        )
     backend = config.destination_backend
     if backend == "local":
         return LocalBackend(None)

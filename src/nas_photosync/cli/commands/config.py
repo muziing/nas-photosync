@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
 
 import yaml
@@ -16,8 +17,10 @@ from nas_photosync.app.config import (
     Config,
     deprecated_config_keys,
 )
+from nas_photosync.app.config_wizard import run_config_wizard
 from nas_photosync.core.filenames import escape_control_characters
 from nas_photosync.core.fsutil import atomic_write_bytes
+from nas_photosync.core.i18n import tr
 
 # 配置模板
 PROFILE_CLIENT_SFTP = "client-sftp"
@@ -49,38 +52,10 @@ def _apply_profile(config: Config, profile: str) -> None:
     if profile == PROFILE_CLIENT_SFTP:
         return
     if profile == PROFILE_CLIENT_LOCAL:
-        photos_dir = str(Path.home() / "nas" / "photos")
-        ledger_dir = str(Path.home() / "nas" / "ledger")
-        config._config["destination"].update(
-            {
-                "backend": "local",
-                "local": {
-                    "photos_dir": photos_dir,
-                    "ledger_dir": ledger_dir,
-                },
-            }
-        )
+        config._config["destination"].update({"backend": "local"})
         return
     if profile == PROFILE_CLIENT_WEBDAV:
-        config._config["destination"].update(
-            {
-                "backend": "webdav",
-                "photos_root": "/Photos",
-                "ledger_root": "/.nas-photosync/ledger",
-                "webdav": {
-                    "url": "https://YOUR_NAS_HOST:5006",
-                    "username": "YOUR_NAS_USER",
-                    "password_file": "~/.config/nas-photosync/webdav.pass",
-                    "verify_tls": True,
-                    "ca_file": "",
-                    "tls_server_name": "",
-                    "allow_insecure_http": False,
-                    "auth": "auto",
-                    "case_sensitive": True,
-                    "use_env_proxy": False,
-                },
-            }
-        )
+        config._config["destination"].update({"backend": "webdav"})
         return
 
     config._config["destination"].update(
@@ -104,10 +79,31 @@ def _apply_profile(config: Config, profile: str) -> None:
     config._config["feedback"]["notifications"]["mode"] = "off"
 
 
+def _interactive_terminal() -> bool:
+    """
+    判断当前终端是否可以运行交互式向导
+
+    Returns:
+        ``True`` 表示标准输入与标准输出都是交互式 TTY
+    """
+    return bool(sys.stdin.isatty() and sys.stdout.isatty())
+
+
 def cmd_config_init(args: argparse.Namespace) -> int:
-    """生成 v2 配置模板"""
+    """生成 v2 配置模板；带 ``--interactive`` 时运行交互式向导"""
     path = Path(args.config or _default_config_path()).expanduser()
     display_path = escape_control_characters(str(path))
+    if getattr(args, "interactive", False):
+        if not _interactive_terminal():
+            print(
+                tr(
+                    "Interactive configuration requires an interactive terminal; "
+                    "use nasphotosync config init --profile <name> in "
+                    "non-interactive environments."
+                )
+            )
+            return 2
+        return run_config_wizard(path, profile=getattr(args, "profile", None))
     if path.exists() and not args.force:
         print(f"Config already exists: {display_path}; use --force to overwrite")
         return 2

@@ -318,6 +318,11 @@ class TestRuntimeBackend:
     def test_build_backend_wraps_sftp_config_error(self, tmp_path: Path) -> None:
         """SFTP 安全开关校验失败同样包装为 TargetConfigError"""
         config = Config(config_path=str(tmp_path / "config.yaml"))
+        config._config["destination"]["photos_root"] = "/photos"
+        config._config["destination"]["ledger_root"] = "/ledger"
+        config._config["destination"]["sftp"].update(
+            {"host": "nas.local", "username": "user"}
+        )
         config._config["destination"]["sftp"]["strict_host_key_checking"] = False
         with pytest.raises(TargetConfigError, match="strict_host_key_checking"):
             build_backend(config)
@@ -411,11 +416,11 @@ class TestConfigProfileAndCLI:
         )
         config = Config(str(path))
         assert config.destination_backend == "webdav"
-        assert config.photo_root == "/Photos"
-        assert config.ledger_root == "/.nas-photosync/ledger"
-        assert config.webdav_url == "https://YOUR_NAS_HOST:5006"
-        assert config.webdav_username == "YOUR_NAS_USER"
-        assert config.webdav_password_file.endswith("webdav.pass")
+        assert config.photo_root == ""
+        assert config.ledger_root == ""
+        assert config.webdav_url == ""
+        assert config.webdav_username == ""
+        assert config.webdav_password_file == ""
         assert config.webdav_verify_tls is True
         assert config.webdav_allow_insecure_http is False
         assert config.webdav_auth == "auto"

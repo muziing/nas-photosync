@@ -51,15 +51,21 @@ nasphotosync --version
 # uv tool install 'nas-photosync[webdav]'
 # pipx install 'nas-photosync[webdav]'
 
-nasphotosync config init
+nasphotosync config init --interactive
 ```
 
-Edit `~/.config/nas-photosync/config.yaml` and fill in the target backend,
-photo directory, and ledger directory using [`configuration.en.md`](configuration.en.md).
-If `nasphotosync: command not found`
-appears, add `~/.local/bin` to `PATH`, or run `uv tool update-shell` and reopen the
-terminal. Source installs are covered in
-[`../dev/development.md`](../dev/development.md).
+Run `nasphotosync config init --interactive` in an interactive terminal; it
+asks you to choose the target backend (SSH/SFTP, local directory, or WebDAV),
+fill in required fields and the time zone, runs a read-only connectivity check,
+and saves the config to `~/.config/nas-photosync/config.yaml`. See
+[`quickstart.en.md`](quickstart.en.md) for the complete flow. In non-interactive
+environments you can also generate a template, for example
+`nasphotosync config init --profile client-sftp` (or `client-local` /
+`client-webdav`); required fields in the template are blank and must be filled
+using [`configuration.en.md`](configuration.en.md), then run
+`nasphotosync doctor`. If `nasphotosync: command not found` appears, add
+`~/.local/bin` to `PATH`, or run `uv tool update-shell` and reopen the terminal.
+Source installs are covered in [`../dev/development.md`](../dev/development.md).
 
 ---
 

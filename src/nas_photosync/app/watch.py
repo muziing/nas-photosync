@@ -202,6 +202,17 @@ def _preflight(config: Config) -> bool:
     Returns:
         ``True`` 表示可以继续等待；``False`` 表示环境错误，应退出 2
     """
+    from nas_photosync.app.config_validation import missing_required_fields
+
+    missing_fields = missing_required_fields(config)
+    if missing_fields:
+        logger.error(
+            "Missing required configuration: %s. Run "
+            "`nasphotosync config init --interactive`.",
+            ", ".join(item.key for item in missing_fields),
+        )
+        return False
+
     backend = config.destination_backend
     if backend == "local":
         return True

@@ -76,13 +76,21 @@ x86_64、exfat 卡。其他 NAS 厂商与 ARM 架构尚未验证；设计与验�
 
 ## 3. 生成配置
 
-在已安装 `nasphotosync` 的机器上（PyPI 安装或源码目录均可）：
+容器内的 `/config` 以只读方式挂载，因此**交互式配置向导不适用于容器配置**：
+既不能在容器内写入 `/config`，`--interactive --profile nas-docker` 也会被拒绝并
+提示在 NAS 宿主机上生成模板。
+
+请在一台已安装 `nasphotosync` 的机器上（或 NAS 宿主机；PyPI 安装或源码目录
+均可）生成模板：
 
 ```bash
 nasphotosync config init --profile nas-docker
 ```
 
-把生成的 `config.yaml` 放到 `config/config.yaml`，重点检查：
+`nas-docker` 模板已固定使用容器路径 `/photos`、`/ledger`、`/state`、`/cache`、
+`/cards`，不需要填写目标目录；其他客户端模板会留空必填项，需要自行填写。
+把生成的 `config.yaml` 放到宿主机的 `config/config.yaml`，按需在宿主机上编辑并
+重点检查：
 
 ```yaml
 config_version: 2
@@ -180,13 +188,12 @@ NAS_PHOTOSYNC_IMAGE=nas-photosync:0.7.0-local-webdav \
 配置与挂载要点：
 
 - 在已安装 `nasphotosync` 的机器上执行
-  `nasphotosync config init --profile client-webdav` 生成模板，把
-  `destination.backend` 设为 `webdav` 后放到 `config/config.yaml`；
+  `nasphotosync config init --profile client-webdav` 生成模板（该模板只把后端
+  设为 `webdav`，URL、用户名、密码文件、照片目录和账本目录留空），在宿主机上
+  补全后放到 `config/config.yaml`；不要依赖容器内只读 `/config` 运行交互式向导；
 - 密码文件放在宿主 `config/webdav.pass`（容器内 `/config/webdav.pass`），
   宿主上执行 `chmod 600`，不要写进 YAML；确保运行容器的 UID 能读取该文件；
-  把模板中的 `destination.webdav.password_file` 改为 `/config/webdav.pass`
-  （模板默认的 `~/.config/nas-photosync/webdav.pass` 在容器内不会指向挂载的
-  `config/`）；
+  把 `destination.webdav.password_file` 填为 `/config/webdav.pass`；
 - 自签证书的 `ca_file` 同样放在 `config/` 下，使用容器内路径
   `/config/<证书文件名>`；
 - `destination.webdav.url` 使用 NAS 的局域网地址，不能写 `127.0.0.1`
@@ -378,6 +385,8 @@ docker exec nas-photosync nasphotosync status --json
 | WebDAV 配置下 `webdav_extra` 报错 | 是否误用了默认精简镜像；需使用 `WITH_WEBDAV=1` 自行构建的镜像 |
 | WebDAV 密码文件权限错误 | 宿主 `config/webdav.pass` 是否为 `600` 且容器 UID 可读 |
 | 容器内无法连接 WebDAV | URL 是否使用 NAS 局域网地址而非 `127.0.0.1`，容器网络是否可达 |
+| 容器内无法运行 `config init --interactive`，或提示 profile 不支持 | 容器 `/config` 只读，向导不适用于容器；在 NAS 宿主机用 `config init --profile nas-docker` 生成模板并编辑宿主机 `config/config.yaml` |
+| `doctor --offline` 报告必填项未配置 | 宿主 `config/config.yaml` 的必填项为空或仍是旧占位符；按报错补齐，`nas-docker` 模板容器路径已固定 |
 | WebDAV 下 `ledger import --from-nas` / `audit --hash --adopt` 很慢或临时空间不足 | WebDAV 无远端 shell，需逐个流式下载文件；检查网络带宽与容器临时目录空间，或改用 `local` / SSH |
 
 ---

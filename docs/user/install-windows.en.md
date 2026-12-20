@@ -69,16 +69,21 @@ URL, username, password file and TLS settings (see
 ## 4. Configuration
 
 ```powershell
-nasphotosync config init
-# Local directory / mounted drive: nasphotosync config init --profile client-local
-# WebDAV: nasphotosync config init --profile client-webdav
+nasphotosync config init --interactive
 nasphotosync doctor --offline
 ```
 
-The default config path is
-`C:\Users\<username>\.config\nas-photosync\config.yaml`. Fill in the destination,
-photo root and ledger root; see [`configuration.en.md`](configuration.en.md) for the
-minimum examples and all fields.
+Run `nasphotosync config init --interactive` in PowerShell; it asks you to choose
+the target backend (SSH/SFTP, local directory, or WebDAV), fill in required
+fields and the time zone, runs a read-only connectivity check, and saves the
+config to `C:\Users\<username>\.config\nas-photosync\config.yaml`. See
+[`quickstart.en.md`](quickstart.en.md) for the complete flow.
+
+In non-interactive environments you can also generate a template and fill it in
+manually (required fields default to blank), for example
+`nasphotosync config init --profile client-local` or
+`nasphotosync config init --profile client-webdav`; see
+[`configuration.en.md`](configuration.en.md) for minimum examples and all fields.
 
 ---
 

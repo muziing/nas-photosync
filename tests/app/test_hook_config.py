@@ -235,6 +235,11 @@ class TestDoctorHookCheck:
 
         path = tmp_path / "config.yaml"
         config = Config(str(path))
+        config._config["destination"]["photos_root"] = "/photos"
+        config._config["destination"]["ledger_root"] = "/ledger"
+        config._config["destination"]["sftp"].update(
+            {"host": "nas.local", "username": "user"}
+        )
         config._config["hooks"]["commands"] = [
             {"command": ["definitely-missing-hook-xyz"], "events": ["failure"]}
         ]

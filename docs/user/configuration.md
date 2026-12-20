@@ -24,14 +24,93 @@
 | Linux | `~/.config/nas-photosync/config.yaml` |
 | Windows | `C:\Users\<用户名>\.config\nas-photosync\config.yaml` |
 
-首次运行会自动创建配置。也可以显式指定：
+首次运行时程序会在默认路径创建配置骨架，但**必填字段默认为空**，需要先用
+`nasphotosync config init --interactive` 填写或手工编辑。也可以在命令中显式指定
+其他路径：
 
 ```bash
 nasphotosync --config ~/nas-photosync.yaml watch
 nasphotosync watch --config ~/nas-photosync.yaml
 ```
 
-生成模板：
+### 1.1 必填项与推荐默认值
+
+> **重要**：默认配置和 `nasphotosync config init --profile ...` 生成的模板会把
+> 所有**必须由你提供**的字段留为空字符串 `""`，不会写入虚构的主机名、用户名或
+> `/volume1/...` 路径。必填项仍为空，或仍保留旧模板占位符（`YOUR_NAS_HOST`、
+> `YOUR_NAS_USER`、`https://YOUR_NAS_HOST:5006`）时，程序会视为未配置：
+> `doctor`、`watch` 与 `sync` 会明确报错并提示运行
+> `nasphotosync config init --interactive`。
+
+各后端必须由你配置的字段：
+
+| 后端 | 必须由你填写的字段 | 说明 |
+|---|---|---|
+| `sftp`（默认） | `destination.sftp.host`、`destination.sftp.username`、`destination.photos_root`、`destination.ledger_root` | 主机和用户名不能为空或旧占位符；照片与账本目录必须是绝对路径。`destination.sftp.key_path` 有真实默认值 `~/.ssh/id_ed25519`，但对应私钥文件必须存在、可读，POSIX 下权限不宽于 `0600` |
+| `local` | `destination.local.photos_dir`、`destination.local.ledger_dir` | 两者都为空时视为未配置；`local` 只在 `destination.photos_root` / `destination.ledger_root` 已配置时才会回退使用它们（见 4.1 节） |
+| `webdav` | `destination.webdav.url`、`destination.webdav.username`、`destination.webdav.password_file`、`destination.photos_root`、`destination.ledger_root` | 密码文件必须由你自行准备，向导只校验路径，不会询问或写入密码 |
+
+以下字段为空表示**自动或派生**，不是未配置，也不会触发错误：
+
+- `source.mount_point`：空表示自动发现相机卡；
+- `state.database`、`state.manifest`、`state.ledger_dir`、`state.outbox_dir`、
+  `state.journal_dir`、`state.lock_path`：空表示从 `state.dir` 派生；
+- `ledger.host_id`：空表示自动生成；
+- `logging.file`：空表示只写 stdout/stderr；
+- `destination.webdav.ca_file`、`destination.webdav.tls_server_name`：空表示不使用
+  额外 CA 或主机名覆盖。
+
+其他设置都有真实的推荐默认值（例如 `destination.sftp.port: 22`、
+`destination.sftp.key_path: ~/.ssh/id_ed25519`、
+`destination.sftp.known_hosts: ~/.ssh/known_hosts`、
+`destination.webdav.verify_tls: true`），通常不需要修改。
+
+### 1.2 交互式配置向导
+
+首次配置以及后续编辑已推荐使用交互式向导：
+
+```bash
+nasphotosync config init --interactive
+```
+
+- 需要标准输入和标准输出都是交互式终端（TTY）；非交互环境会报错并提示改用
+  `nasphotosync config init --profile <name>`（退出码 2）；
+- 只询问所选后端的必填字段和时区；可通过 `--profile` 预选后端。
+  `--profile nas-docker` 会被拒绝：容器内的 `/config` 是只读挂载，请在 NAS
+  宿主机上用 `nasphotosync config init --profile nas-docker` 生成模板后编辑；
+- 新配置：后端通过菜单选择 `sftp` / `local` / `webdav`；必填项不会预填虚构值，
+  每项校验失败会重新询问，输入完成后还会做一次最终离线校验；
+- 已有配置：原地编辑，当前值作为默认值（回车保留），只修改向导负责的字段，
+  其他设置保持不变；旧版占位符视为未配置；已有非法值必须重新输入；
+- 字段校验：
+  - SFTP 主机/用户名拒绝空白、控制字符和非法字符；私钥路径默认
+    `~/.ssh/id_ed25519`，校验文件存在、为普通文件、可读且 POSIX 权限为 `0600`
+    （不能有 group/other 权限）；远端目录必须是 `/` 开头的绝对路径；
+  - 本地目录展开 `~` 后必须是绝对路径，最近的已存在上级目录必须可写；目录本身
+    可以尚不存在；
+  - WebDAV URL 默认要求 `https://`（除非已有配置显式允许明文 HTTP）、用户名和
+    密码文件必填。**密码文件必须由用户提前自行创建**：内容为单行密码，POSIX 下
+    `chmod 600`；向导会拒绝不存在的文件、符号链接、属主不符与权限过宽的文件。
+    **出于隐私与安全设计，向导不会询问、回显或写入密码本身**，只询问并校验文件
+    路径；照片目录和账本目录的提示默认值分别为 `/Photos` 和
+    `/.nas-photosync/ledger`；
+  - 时区默认使用检测到的系统 IANA 时区（无法检测时回退 `Asia/Shanghai`），
+    回车接受，也可输入其他合法的 IANA 时区名；
+- 输入完成后执行**只读**连通性探测：SFTP 做 SSH echo 测试，WebDAV 发送
+  `PROPFIND Depth: 0`；不创建目录、不上传、不写入。探测失败时只打印警告，**仍会
+  保存配置**，并提示运行 `nasphotosync doctor` 排障；
+- 保存前显示变更摘要；编辑已有配置时询问 `Y/n` 确认保存。没有任何变化时提示
+  配置未变且不重写文件；`Ctrl+C` 或输入结束（EOF）会取消且不写入配置。编辑
+  旧版 v1 或含已废弃字段的配置时，保存前会创建 `config.yaml.bak` 备份；
+- 保存完整默认配置并写入输入值，采用原子替换，POSIX 下配置文件为 `0600`；
+  保存后打印下一步提示：`doctor`、`inspect`、`watch`；
+- 退出码：`0` 已保存或无需修改；`1` 用户取消或拒绝保存；`2` 错误或不支持的
+  profile。
+
+### 1.3 生成模板与迁移旧配置
+
+非交互生成模板（`--profile ...` 模板把必填项留为空字符串，需自行填写；已有
+文件默认拒绝写入，加 `--force` 才会在现有配置上应用 profile 并保留其他字段）：
 
 ```bash
 nasphotosync config init --profile client-sftp
@@ -39,6 +118,10 @@ nasphotosync config init --profile client-local
 nasphotosync config init --profile client-webdav
 nasphotosync config init --profile nas-docker
 ```
+
+`nas-docker` profile 使用固定的容器路径 `/photos`、`/ledger`、`/state`、
+`/cache`、`/cards`，不适用于交互式向导；详见
+[`install-nas-docker.md`](install-nas-docker.md)。
 
 迁移旧配置：
 
@@ -58,6 +141,11 @@ POSIX 下配置目录为 `0700`，配置文件与迁移备份为 `0600`；保存
 ---
 
 ## 2. 最小配置
+
+> 下面示例中的 `/volume1/Photos`、`192.168.1.10`、`photos`、`/mnt/nas/...`
+> 等都是**示例值**，不是默认配置自动生成的值。默认配置与模板中的必填项为空
+> 字符串；请按你的 NAS 实际情况填写，或直接用
+> `nasphotosync config init --interactive` 逐步生成。
 
 ### 2.1 通过 SSH/SFTP 上传（默认）
 
@@ -146,8 +234,12 @@ photos:
 | 字段 | 默认值 | 说明 |
 |---|---|---|
 | `destination.backend` | `sftp` | `sftp` / `local` / `webdav`（WebDAV 需安装 `nas-photosync[webdav]`）；不支持原生 `smb` / `ftp` |
-| `destination.photos_root` | `/volume1/Photos` | 远程后端使用的 NAS 照片根目录 |
-| `destination.ledger_root` | `/volume1/.nas-photosync/ledger` | 远程后端使用的 NAS 账本目录 |
+| `destination.photos_root` | `""` | 远程后端使用的 NAS 照片根目录；必填，为空时 `doctor`/`watch`/`sync` 报错并提示运行交互式配置（不再自动回退 `/volume1/Photos`） |
+| `destination.ledger_root` | `""` | 远程后端使用的 NAS 账本目录；必填，为空时同样报未配置错误（不再自动回退 `/volume1/.nas-photosync/ledger`） |
+
+`destination.photos_root` 与 `destination.ledger_root` 是示例和推荐路径
+`/volume1/Photos`、`/volume1/.nas-photosync/ledger` 对应的字段，但默认值和模板
+均为空字符串，必须由你填写。
 
 ### 4.1 `destination.local`
 
@@ -156,8 +248,10 @@ photos:
 | `destination.local.photos_dir` | `""` | 本地/容器内照片目录 |
 | `destination.local.ledger_dir` | `""` | 本地/容器内账本目录 |
 
-`backend: local` 时优先使用这两个目录；为空时回退到 `photos_root` /
-`ledger_root`。建议显式填写，避免容器路径与 NAS 逻辑路径混淆。
+`backend: local` 时优先使用这两个目录；当它们为空且 `destination.photos_root` /
+`destination.ledger_root` **已配置**时，才回退到后两者。如果对应字段也为空，则
+视为未配置并报错，不会再静默回退到 `/volume1/...`。建议显式填写，避免容器
+路径与 NAS 逻辑路径混淆。
 
 `destination.photos_root`（远程后端）与 `destination.local.photos_dir`
 （`local` 后端）在 `ledger import --from-nas` 与 `audit --hash --adopt` 中必须
@@ -167,10 +261,10 @@ photos:
 
 | 字段 | 默认值 | 说明 |
 |---|---|---|
-| `destination.sftp.host` | `YOUR_NAS_HOST` | NAS 主机名或 IP；不能以 `-` 开头，不能含空白、控制字符或 `/`、`\`、`@` |
+| `destination.sftp.host` | `""` | NAS 主机名或 IP；必填，为空或旧占位符 `YOUR_NAS_HOST` 均视为未配置；不能以 `-` 开头，不能含空白、控制字符或 `/`、`\`、`@` |
 | `destination.sftp.port` | `22` | SSH 端口；必须是 1–65535 的整数（拒绝布尔、浮点、字符串、越界值与空值） |
-| `destination.sftp.username` | `YOUR_NAS_USER` | SSH 用户名；不能以 `-` 开头，不能含空白、控制字符或 `/`、`\`、`@`、`:` |
-| `destination.sftp.key_path` | `~/.ssh/id_ed25519` | 私钥路径 |
+| `destination.sftp.username` | `""` | SSH 用户名；必填，为空或旧占位符 `YOUR_NAS_USER` 均视为未配置；不能以 `-` 开头，不能含空白、控制字符或 `/`、`\`、`@`、`:` |
+| `destination.sftp.key_path` | `~/.ssh/id_ed25519` | 私钥路径；向导会校验文件存在、可读，POSIX 下权限不宽于 `0600` |
 | `destination.sftp.known_hosts` | `~/.ssh/known_hosts` | 主机密钥文件 |
 | `destination.sftp.strict_host_key_checking` | `true` | 必须保持 `true`；显式 `false` 会被拒绝（`doctor` 与 `watch` 预检报错），非布尔值或空值回退 `true` 并告警 |
 | `destination.sftp.batch_mode` | `true` | 必须保持 `true`（禁止交互式密码提示）；显式 `false` 会被拒绝，非布尔值或空值回退 `true` 并告警 |
@@ -195,7 +289,10 @@ pip install 'nas-photosync[webdav]'
 `--help`、`config init` 与 `doctor --offline`；缺失 extra 时 WebDAV 命令会给出
 安装提示并退出。
 
-最小配置示例（也可用 `config init --profile client-webdav` 生成）：
+最小配置示例（推荐用 `config init --interactive` 选择 WebDAV 逐步生成，或先
+用 `config init --profile client-webdav` 生成模板再填写；示例中的 URL、用户名、
+密码文件路径和 `/Photos`、`/.nas-photosync/ledger` 都是示例值，不是默认生成的
+配置值）：
 
 ```yaml
 destination:
@@ -230,9 +327,12 @@ destination:
 
 安全配置要点：
 
-- 密码只放在 `password_file`，不要写进 YAML、命令行或日志。文件内容为单行
-  密码，POSIX 下权限包含 group/other 位会直接报错，请执行 `chmod 600`；
-  Windows 跳过权限位检查，只需创建单行密码文件。POSIX 下可这样生成：
+- 密码只放在 `password_file`，不要写进 YAML、命令行或日志。该文件必须由你
+  **提前自行准备**：交互式向导只询问并校验密码文件路径，**不会询问、回显或
+  写入密码本身**（隐私与安全设计），并会拒绝符号链接、属主不符和权限过宽的
+  文件。文件内容为单行密码，POSIX 下权限包含 group/other 位会直接报错，请执行
+  `chmod 600`；Windows 跳过权限位检查，只需创建单行密码文件。POSIX 下可这样
+  生成：
 
   ```bash
   mkdir -p ~/.config/nas-photosync
@@ -592,7 +692,7 @@ hooks:
 
 | 字段 | 默认值 | 说明 |
 |---|---|---|
-| `timezone` | `Asia/Shanghai` | 无法从 GPS 推断时使用的 IANA 时区 |
+| `timezone` | `Asia/Shanghai` | 无法从 GPS 推断时使用的 IANA 时区；交互式向导默认使用检测到的系统 IANA 时区，回车接受或输入其他合法时区名 |
 | `language` | `auto` | `auto` / `en` / `zh-Hans` |
 
 ---
@@ -618,15 +718,15 @@ source:
 
 destination:
   backend: sftp
-  photos_root: /volume1/Photos
-  ledger_root: /volume1/.nas-photosync/ledger
+  photos_root: ""
+  ledger_root: ""
   local:
     photos_dir: ""
     ledger_dir: ""
   sftp:
-    host: YOUR_NAS_HOST
+    host: ""
     port: 22
-    username: YOUR_NAS_USER
+    username: ""
     key_path: ~/.ssh/id_ed25519
     known_hosts: ~/.ssh/known_hosts
     strict_host_key_checking: true
@@ -740,14 +840,24 @@ destination:
     ledger_dir: /mnt/nas/.nas-photosync/ledger
 ```
 
+### 首次配置或编辑已有配置（交互式向导）
+
+```bash
+nasphotosync config init --interactive
+```
+
+向导只询问必填项和时区，支持已有配置原地编辑，并在保存前做只读连通性检查。
+
 ### 容器内运行（模板）
 
 ```bash
 nasphotosync config init --profile nas-docker
 ```
 
-该模板使用 `backend: local`、`/photos`、`/ledger`、`/state`、`/cache`、
-`/cards`，并启用 `watch.loop`、关闭 eject 与桌面反馈。
+该模板使用 `backend: local`、固定容器路径 `/photos`、`/ledger`、`/state`、
+`/cache`、`/cards`，并启用 `watch.loop`、关闭 eject 与桌面反馈。NAS Docker 的
+`/config` 是只读挂载，不能使用 `--interactive`；请在宿主机生成模板后编辑，见
+[`install-nas-docker.md`](install-nas-docker.md)。
 
 ### 保留 SD 卡，不自动卸载
 
@@ -815,7 +925,10 @@ nasphotosync preview
 ```
 
 如果命令报配置错误，先检查 YAML 缩进、引号和路径是否存在；旧配置可以
-先运行 `nasphotosync config migrate --dry-run` 查看迁移结果。
+先运行 `nasphotosync config migrate --dry-run` 查看迁移结果。若提示某个必填项
+`is not configured`，或旧模板里仍有 `YOUR_NAS_HOST` / `YOUR_NAS_USER` 等占位符，
+运行 `nasphotosync config init --interactive` 重新填写（或编辑
+`~/.config/nas-photosync/config.yaml`），再执行 `nasphotosync doctor` 验证。
 
 ---
 

@@ -47,11 +47,18 @@ uv tool install nas-photosync
 # or: pipx install 'nas-photosync[webdav]'
 
 nasphotosync --version
-nasphotosync config init
+nasphotosync config init --interactive
 ```
 
-Edit `~/.config/nas-photosync/config.yaml` (fields in
-[`configuration.en.md`](configuration.en.md)). systemd services and timers run as the
+Run `nasphotosync config init --interactive` in an interactive terminal (for
+example an SSH session); it asks you to choose the backend, fill in required
+fields and the time zone, and runs a read-only connectivity check; the config is
+saved to `~/.config/nas-photosync/config.yaml`. See
+[`quickstart.en.md`](quickstart.en.md) for the complete flow. Without an
+interactive TTY, generate a template with
+`nasphotosync config init --profile ...` (required fields are blank), edit it
+using [`configuration.en.md`](configuration.en.md), and run
+`nasphotosync doctor`. systemd services and timers run as the
 `SUDO_USER` present at installation time, so that user must own the config, state,
 cache and SSH keys:
 

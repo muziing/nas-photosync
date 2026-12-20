@@ -80,6 +80,7 @@ def mock_config(tmp_path, monkeypatch):
     config._config["destination"]["sftp"]["username"] = "testuser"
     config._config["destination"]["sftp"]["key_path"] = str(tmp_path / "key")
     config._config["destination"]["photos_root"] = "/photos"
+    config._config["destination"]["ledger_root"] = "/ledger"
     config._config["logging"]["file"] = str(tmp_path / "test.log")
     config._config["logging"]["level"] = "INFO"
     config._config["feedback"]["sound"]["mode"] = "off"

@@ -84,21 +84,26 @@ Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/) or
 
 ```bash
 uv tool install nas-photosync        # or pipx install nas-photosync
-nasphotosync config init             # generate a config template (SSH/SFTP by default)
-nasphotosync doctor                  # preflight config and NAS connectivity
-nasphotosync watch                   # wait for one card, sync once, then exit
+nasphotosync config init --interactive  # interactively fill required fields and time zone
+nasphotosync doctor                     # preflight config and NAS connectivity
+nasphotosync watch                      # wait for one card, sync once, then exit
 ```
 
-`config init` also offers other templates: `--profile client-local` (local or
-mounted directory), `--profile client-webdav` (WebDAV, install
-`nas-photosync[webdav]`), and `--profile nas-docker` (NAS container). Usually
-you only fill in the NAS address, credentials, and the photo/ledger
-directories; before the first sync you can preview read-only with
-`nasphotosync inspect` and `nasphotosync preview`, which stay fully local, never
-contact the NAS, and write no manifest/ledger/cache business state (`preview`
-may only create or update the local operation lock and log file).
+`config init --interactive` asks only for the required fields of the chosen
+backend (SSH/SFTP, local directory, or WebDAV) and runs a read-only connectivity
+check; an existing configuration can be edited in place. NAS Docker mounts
+`/config` read-only, so generate a template on the host with
+`--profile nas-docker`; non-interactive setups can also generate a template with
+`--profile client-local` or `--profile client-webdav` (WebDAV needs
+`nas-photosync[webdav]`) and fill it in manually. Before the first sync you can
+preview read-only with `nasphotosync inspect` and `nasphotosync preview`, which
+stay fully local, never contact the NAS, and write no manifest/ledger/cache
+business state (`preview` may only create or update the local operation lock and
+log file).
 
-For step-by-step install commands, follow the install guide for your scenario
+For the complete step-by-step install, configuration, and first-sync flow, see
+the [Quick Start](https://github.com/muziing/nas-photosync/blob/master/docs/user/quickstart.en.md);
+for step-by-step install commands, follow the install guide for your scenario
 in the table below; all configuration fields are in the
 [configuration reference](https://github.com/muziing/nas-photosync/blob/master/docs/user/configuration.en.md).
 
@@ -148,6 +153,7 @@ the Chinese files with an `.en.md` suffix, and the Chinese source of this page i
 
 | I want to... | Read |
 |---|---|
+| Get started quickly: install, configure, and complete the first sync | [Quick Start](https://github.com/muziing/nas-photosync/blob/master/docs/user/quickstart.en.md) |
 | Get started and pick an install path for my setup | [User entry point](https://github.com/muziing/nas-photosync/blob/master/docs/user/README.en.md) |
 | Prepare the NAS, SSH keys, and directories | [NAS preparation](https://github.com/muziing/nas-photosync/blob/master/docs/user/install-nas.en.md) |
 | Look up configuration fields and defaults | [Configuration reference](https://github.com/muziing/nas-photosync/blob/master/docs/user/configuration.en.md) |

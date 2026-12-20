@@ -28,12 +28,12 @@ maintenance. The complete data model is designed in
 
 | Data | Default location | Purpose | Safe to delete? |
 |---|---|---|---|
-| NAS ledger | `destination.ledger_root` for remote backends (default `/volume1/.nas-photosync/ledger`); `destination.local.ledger_dir` for `local` | The only truth about "processed" | No — do not delete casually |
+| NAS ledger | `destination.ledger_root` for remote backends (example/recommended path `/volume1/.nas-photosync/ledger`, configure it yourself); `destination.local.ledger_dir` for `local` | The only truth about "processed" | No — do not delete casually |
 | Local ledger mirror | `~/.local/share/nas-photosync/ledger` | Local copy of the NAS ledger | Can be pulled again |
 | outbox | `~/.local/share/nas-photosync/outbox` | Events not yet pushed to the NAS | **Do not delete** |
 | SQLite cache | `~/.local/share/nas-photosync/cache.db` | Speeds up queries, stores state | Can be deleted and rebuilt |
 | Card manifest | `manifest.db` next to `cache.db` | Local manifest for fast skip | Can be deleted; next run hashes everything |
-| Photos | `destination.photos_root` for remote backends; `destination.local.photos_dir` for `local` (falls back to `photos_root` when empty) | The photo content itself; `photos.layout` selects flat or `YYYY-MM` folders | Managed by the user |
+| Photos | `destination.photos_root` for remote backends; `destination.local.photos_dir` for `local` (falls back to `photos_root` when empty and `destination.photos_root` is configured) | The photo content itself; `photos.layout` selects flat or `YYYY-MM` folders | Managed by the user |
 
 The ledger identifies photos/videos by content hash and records the capture
 time and time zone; GPS coordinates are used in memory only and never written

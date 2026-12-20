@@ -92,13 +92,22 @@ without granting directory listing.
 
 ## 3. Generate the configuration
 
-On a machine with `nasphotosync` installed (either PyPI or a source checkout):
+`/config` is mounted read-only inside the container, so the **interactive
+configuration wizard is not available for container configuration**: you cannot
+write to `/config` inside the container, and `--interactive --profile nas-docker`
+is rejected with a message to generate the template on the NAS host.
+
+On a machine with `nasphotosync` installed (or the NAS host; either PyPI or a
+source checkout), generate the template:
 
 ```bash
 nasphotosync config init --profile nas-docker
 ```
 
-Copy the result to `config/config.yaml` and verify:
+The `nas-docker` template already fixes the container paths `/photos`, `/ledger`,
+`/state`, `/cache`, and `/cards`, so no target directories need filling; other
+client templates leave required fields blank for you to fill. Copy the result to
+the host's `config/config.yaml`, edit it on the host as needed, and verify:
 
 ```yaml
 config_version: 2
@@ -197,14 +206,15 @@ NAS_PHOTOSYNC_IMAGE=nas-photosync:0.7.0-local-webdav \
 Configuration and mount notes:
 
 - on a machine with `nasphotosync` installed, run
-  `nasphotosync config init --profile client-webdav` to generate a template,
-  set `destination.backend` to `webdav`, and place it at `config/config.yaml`;
+  `nasphotosync config init --profile client-webdav` to generate a template (it
+  only sets the backend to `webdav` and leaves the URL, username, password file,
+  photo root, and ledger root blank); fill them in on the host and place the
+  file at `config/config.yaml`; do not rely on running the interactive wizard
+  against the read-only `/config` inside the container;
 - put the password file at host `config/webdav.pass` (container path
   `/config/webdav.pass`), run `chmod 600` on the host, and never put the
-  password in YAML; make sure the container UID can read it; change
-  `destination.webdav.password_file` in the template to `/config/webdav.pass`
-  (the template default `~/.config/nas-photosync/webdav.pass` does not point
-  into the mounted `config/` inside the container);
+  password in YAML; make sure the container UID can read it; set
+  `destination.webdav.password_file` to `/config/webdav.pass`;
 - put a self-signed CA for `ca_file` under `config/` as well and use the
   container path `/config/<ca-file-name>`;
 - set `destination.webdav.url` to the NAS LAN address; do not use `127.0.0.1`,
@@ -408,6 +418,8 @@ directory errors make `doctor` return 1 and mark the container unhealthy.
 | `webdav_extra` error under a WebDAV config | are you using the default slim image? Use an image built with `WITH_WEBDAV=1` |
 | WebDAV password-file permission error | host `config/webdav.pass` must be `600` and readable by the container UID |
 | Container cannot connect to WebDAV | use the NAS LAN address, not `127.0.0.1`; verify container network reachability |
+| Cannot run `config init --interactive` in the container, or the profile is rejected | `/config` is read-only in the container and the wizard is not available there; generate the template on the NAS host with `config init --profile nas-docker` and edit host `config/config.yaml` |
+| `doctor --offline` reports required fields unconfigured | Required fields in host `config/config.yaml` are empty or still legacy placeholders; fill them as reported (`nas-docker` template container paths are already fixed) |
 | `ledger import --from-nas` / `audit --hash --adopt` is slow or runs out of temporary space under WebDAV | WebDAV has no remote shell and streams each file to a local temporary file; check network bandwidth and container temporary space, or use `local` / SSH |
 
 ---

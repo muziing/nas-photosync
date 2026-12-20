@@ -470,6 +470,7 @@ sudo journalctl -u nas-photosync-trigger@* -f
 ## 15. `config`：生成与迁移配置
 
 ```bash
+nasphotosync config init --interactive
 nasphotosync config init --profile client-sftp
 nasphotosync config init --profile client-local
 nasphotosync config init --profile client-webdav
@@ -478,13 +479,69 @@ nasphotosync config migrate --dry-run
 nasphotosync config migrate
 ```
 
-`config init` 生成 v2 模板；已有文件默认不写入并返回 2，加 `--force` 才允许
-写入。`--force` 会在现有配置基础上应用所选 profile 的字段，未被 profile 覆盖
-的旧字段会保留，不会把配置完全重置为空白模板；需要彻底重置时请先备份并删除
-配置文件再执行 `config init`。配置以原子方式保存，POSIX 下配置文件为 `0600`、
-配置目录为 `0700`；保存失败时保留原配置。`config migrate` 默认写回迁移后的
-v2 配置（`--write` 是显式等价写法），并清理已废弃字段，同时保留 `0600` 的
-`config.yaml.bak`；加 `--dry-run` 只检查是否需要迁移，不修改文件。
+### 15.1 模板与非交互模式
+
+`config init`（不带 `--interactive`）生成 v2 模板；已有文件默认不写入并返回 2，
+加 `--force` 才允许写入。`--force` 会在现有配置基础上应用所选 profile 的字段，
+未被 profile 覆盖的旧字段会保留，不会把配置完全重置为空白模板；需要彻底重置时
+请先备份并删除配置文件再执行 `config init`。
+
+默认配置和所有模板都会把所有**必须由你填写**的字段留为空字符串 `""`，不再写入
+`YOUR_NAS_HOST` / `YOUR_NAS_USER` 或 `/volume1/...` 之类的占位符/示例值；
+有真实推荐默认值的字段仍会保留（例如端口 `22`、`key_path`
+`~/.ssh/id_ed25519`、`known_hosts` `~/.ssh/known_hosts`、`verify_tls: true`）。
+`client-local` 模板只把后端设为 `local`，不再预填本地目录；`client-webdav`
+只把后端设为 `webdav`，不再预填 URL、用户名、密码文件或照片/账本目录；这些
+必填项需要你稍后填写，否则 `doctor`、`watch` 和 `sync` 会报未配置错误并提示运行
+`nasphotosync config init --interactive`。旧配置中遗留的 `YOUR_NAS_HOST`、
+`YOUR_NAS_USER`、`https://YOUR_NAS_HOST:5006` 占位符同样视为未配置。
+
+`--profile nas-docker` 是容器专用模板：固定使用 `backend: local` 和容器路径
+`/photos`、`/ledger`、`/state`、`/cache`、`/cards`，并启用 `watch.loop`、关闭
+eject 与桌面反馈。容器内 `/config` 是只读挂载，不能在容器内使用交互式向导；
+请在 NAS 宿主机上执行 `config init --profile nas-docker` 生成模板后编辑，再放到
+`config/config.yaml`。
+
+配置以原子方式保存，POSIX 下配置文件为 `0600`、配置目录为 `0700`；保存失败时
+保留原配置。`config migrate` 默认写回迁移后的 v2 配置（`--write` 是显式等价
+写法），并清理已废弃字段，同时保留 `0600` 的 `config.yaml.bak`；加 `--dry-run`
+只检查是否需要迁移，不修改文件。
+
+### 15.2 交互式配置向导（`--interactive`）
+
+```bash
+nasphotosync config init --interactive
+```
+
+`--interactive` 运行配置向导，推荐用于首次配置和编辑已有配置：
+
+- 需要标准输入与标准输出都是交互式 TTY；非交互环境会报错并提示改用
+  `nasphotosync config init --profile <name>`（退出码 2）；
+- `--profile` 可预选后端；`--profile nas-docker` 会被拒绝（退出码 2），提示
+  Docker 配置以只读方式挂载，请在 NAS 宿主机上用
+  `config init --profile nas-docker` 生成模板；
+- 未指定 `--profile` 时通过菜单选择后端：`sftp`、`local` 或 `webdav`；
+- 只询问当前后端的必填字段和时区，校验失败会重新询问，全部输入后做一次最终
+  离线校验；
+- 新建配置不预填虚构值；已有配置原地编辑，当前值作为默认值（回车保留），只
+  修改向导负责的字段、保留其他字段，旧占位符视为未配置，已有非法值需重新输入；
+- 字段校验包括：SFTP 主机/用户名格式，私钥文件存在、可读且 POSIX 权限为
+  `0600`（默认路径 `~/.ssh/id_ed25519`）；本地目录为绝对路径且最近的已存在上级
+  目录可写；WebDAV URL/用户名必填，密码文件必须由用户提前自行创建（单行密码，
+  POSIX 下 `chmod 600`，拒绝缺失文件、符号链接、属主不符和权限过宽），**向导
+  从不询问、回显或写入密码内容**；WebDAV 照片/账本目录提示默认值为 `/Photos`
+  和 `/.nas-photosync/ledger`；时区默认使用检测到的系统 IANA 时区，回车接受或
+  输入其他合法 IANA 名称；
+- 输入完成后执行只读连通性测试：SFTP 做 SSH echo 测试，WebDAV 发送
+  `PROPFIND Depth: 0`，不创建目录、不上传、不写入；测试失败只打印警告并仍保存
+  配置，同时提示运行 `nasphotosync doctor`；
+- 保存前显示变更摘要；编辑已有配置时询问 `Y/n` 确认。没有变化时提示配置未变并
+  不重写文件；`Ctrl+C` 或 EOF 会取消且不写入配置；编辑旧版 v1/含废弃字段的配置
+  时，保存前创建 `config.yaml.bak` 备份；
+- 保存完整默认配置与输入值（原子写入，POSIX `0600`），并打印下一步提示：
+  `doctor`、`inspect`、`watch`；
+- 退出码：`0` 保存成功或无需修改；`1` 用户取消或拒绝保存；`2` 错误或不支持的
+  profile（包括非 TTY 与 `--profile nas-docker`）。
 
 ---
 

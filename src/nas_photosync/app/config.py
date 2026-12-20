@@ -97,9 +97,6 @@ SOURCE_DISCOVERY_MODES = frozenset({"auto", "lsblk", "fs"})
 # 卡片标识读取方式
 CARD_ID_MODES = frozenset({"auto", "off"})
 
-# 照片根目录默认值；只在配置缺失或为空时使用
-DEFAULT_PHOTO_ROOT = "/volume1/Photos"
-
 # 旧版配置中需要迁移的顶层键
 LEGACY_CONFIG_KEYS = frozenset(
     {
@@ -451,13 +448,17 @@ def _parse_hook_command(index: int, raw: Any) -> HookCommandSettings | None:
 class Config:
     """配置类"""
 
-    def __init__(self, config_path: str | None = None) -> None:
+    def __init__(
+        self, config_path: str | None = None, *, create_if_missing: bool = True
+    ) -> None:
         """
         初始化配置
 
         Args:
             config_path: 配置文件路径，默认使用
                 ``~/.config/nas-photosync/config.yaml``
+            create_if_missing: 文件不存在时是否立即写入默认配置；交互向导
+                读取配置时传 ``False``，避免在用户确认前落盘
         """
         if config_path is None:
             resolved_path: Path = (
@@ -468,6 +469,7 @@ class Config:
 
         self.config_path: Path = resolved_path
         self._config: dict[str, Any] = {}
+        self._create_if_missing = create_if_missing
         self._load_config()
 
     def _load_config(self) -> None:
@@ -475,7 +477,8 @@ class Config:
         defaults = self._get_default_config()
         if not self.config_path.exists():
             self._config = defaults
-            self._save_config()
+            if self._create_if_missing:
+                self._save_config()
             return
 
         self._check_existing_permissions()
@@ -841,10 +844,10 @@ class Config:
         raw = str(destination.get("photos_root", "") or "").strip()
         if not raw:
             logger.warning(
-                "photos.root is empty (destination.photos_root); falling back to %s",
-                DEFAULT_PHOTO_ROOT,
+                "photos.root is empty (destination.photos_root); configure it with "
+                "`nasphotosync config init --interactive`"
             )
-            return DEFAULT_PHOTO_ROOT
+            return ""
         return raw
 
     @property
@@ -858,7 +861,11 @@ class Config:
                 return raw
         raw = str(destination.get("ledger_root", "") or "").strip()
         if not raw:
-            return "/volume1/.nas-photosync/ledger"
+            logger.warning(
+                "destination.ledger_root is empty; configure it with "
+                "`nasphotosync config init --interactive`"
+            )
+            return ""
         return raw
 
     @property

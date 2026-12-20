@@ -38,6 +38,8 @@ def _make_sftp_config(tmp_path: Path) -> Config:
     key_path.write_text("fake-key", encoding="utf-8")
     known_hosts.write_text("fake-host", encoding="utf-8")
     config._config["destination"]["backend"] = "sftp"
+    config._config["destination"]["photos_root"] = "/photos"
+    config._config["destination"]["ledger_root"] = "/ledger"
     config._config["destination"]["sftp"].update(
         {
             "host": "nas.local",

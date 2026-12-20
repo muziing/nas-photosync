@@ -16,6 +16,7 @@ from typing import Any
 
 from nas_photosync.app.config import Config
 from nas_photosync.app.config_models import HookCommandSettings
+from nas_photosync.app.config_validation import missing_required_fields
 from nas_photosync.core.filenames import InvalidHostIdError, validate_host_id
 from nas_photosync.target import (
     SSHBackend,
@@ -310,16 +311,31 @@ def run_doctor(config: Config, *, online: bool = False) -> dict[str, Any]:
             )
         )
 
+    missing_fields = missing_required_fields(config)
+    if missing_fields:
+        checks.append(
+            DoctorCheck(
+                "required_fields",
+                DOCTOR_ERROR,
+                "; ".join(item.key for item in missing_fields)
+                + "; run `nasphotosync config init --interactive`",
+            )
+        )
+
     sftp_config: SSHConfig | None = None
     webdav_config: WebDAVConfig | None = None
     backend_config_error: str | None = None
-    if backend == "sftp":
+    if missing_fields:
+        backend_config_error = "missing required configuration: " + ", ".join(
+            item.key for item in missing_fields
+        )
+    elif backend == "sftp":
         sftp_check, sftp_config = _check_sftp_config(config)
         checks.append(sftp_check)
         if sftp_check.status == DOCTOR_ERROR:
             backend_config_error = sftp_check.detail
 
-    if backend == "webdav":
+    if not missing_fields and backend == "webdav":
         webdav_checks, webdav_config = _check_webdav_config(config)
         checks.extend(webdav_checks)
         for check in webdav_checks:
@@ -327,7 +343,7 @@ def run_doctor(config: Config, *, online: bool = False) -> dict[str, Any]:
                 backend_config_error = check.detail
                 break
 
-    if backend == "local":
+    if not missing_fields and backend == "local":
         checks.append(
             _check_writable_directory(Path(config.photo_root), "local_photos_dir")
         )

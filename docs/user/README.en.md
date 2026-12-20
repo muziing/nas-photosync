@@ -33,9 +33,10 @@ It does not:
   mounted card);
 - format, delete, or modify your camera card.
 
-> **New user? You do not need to understand everything first.** Each platform
-> guide gives commands you can copy and paste; start with read-only diagnostics,
-> then run your first sync when you are ready.
+> **New user? You do not need to understand everything first.** Follow
+> [`quickstart.en.md`](quickstart.en.md) to install, configure interactively, and
+> run your first sync step by step; start with read-only diagnostics, then run
+> your first sync when you are ready.
 
 ---
 
@@ -87,8 +88,6 @@ situation and open its install guide.
 
 ## Step 2: install, initialize, and verify
 
-### Install the program
-
 Install from PyPI (copy one command into a terminal):
 
 ```bash
@@ -103,46 +102,27 @@ backend needs the system OpenSSH Client. With `backend: webdav`, install the
 optional `nas-photosync[webdav]` extra (for example
 `uv tool install 'nas-photosync[webdav]'`) and prepare the WebDAV user name,
 single-line password file, and certificate settings; see section 4.3 of
-[`configuration.en.md`](configuration.en.md). Follow your platform guide for the exact
-preparation steps.
+[`configuration.en.md`](configuration.en.md).
 
-### Generate configuration and run preflight
-
-```bash
-nasphotosync --version
-nasphotosync config init                          # default SSH/SFTP template
-nasphotosync config init --profile client-local   # local directory or mounted share
-nasphotosync config init --profile client-webdav  # WebDAV template (the backend needs the webdav extra)
-nasphotosync config init --profile nas-docker     # NAS container template
-nasphotosync doctor
-```
-
-Choose the template you need (an existing file requires `--force` to be written;
-fields not covered by the template are preserved). Follow the platform guide and
-[`configuration.en.md`](configuration.en.md) for the first configuration.
-Usually you only need to fill in:
-
-- the NAS address or local mount path;
-- username and SSH private key (for `backend: sftp`), or WebDAV URL, user name,
-  password file, and certificate settings (for `backend: webdav`);
-- the photo directory and ledger directory.
-
-### Check safely before the first real sync
+After installation, fill in the required settings with the interactive wizard,
+then run preflight and your first sync:
 
 ```bash
-# Read-only card check; no NAS access, no upload, no database writes
-nasphotosync inspect
-
-# Fully local preview of target names and candidate counts: no NAS access, no upload, no business-state writes
-nasphotosync preview
-
-# Wait for one card and sync once
-nasphotosync watch
+nasphotosync config init --interactive   # choose backend, enter required fields and time zone
+nasphotosync doctor                      # configuration and NAS connectivity preflight
+nasphotosync inspect                     # read-only card check, no NAS access
+nasphotosync watch                       # wait for one card and sync once
+nasphotosync verify-card                 # read-only verification after sync
 ```
 
-After the first successful sync, run `nasphotosync verify-card` to confirm every
-file on the card is safely backed up. Formatting the card is still your own
-decision.
+**For the complete step-by-step guide, see
+[`quickstart.en.md`](quickstart.en.md).** NAS Docker mounts `/config`
+read-only and cannot use the interactive wizard; use
+`nasphotosync config init --profile nas-docker` to generate a template instead,
+as described in [`install-nas-docker.en.md`](install-nas-docker.en.md). In
+non-interactive environments you can also generate a template with
+`config init --profile ...` and fill in the blank required fields manually using
+your platform guide and [`configuration.en.md`](configuration.en.md).
 
 ---
 
@@ -201,6 +181,7 @@ NAS ledger is the source of truth for what has been processed.
 
 | I want to... | Read |
 |---|---|
+| Get started quickly: install, configure, and complete the first sync | [`quickstart.en.md`](quickstart.en.md) |
 | Prepare the NAS, directories, and SSH key for first use | [`install-nas.en.md`](install-nas.en.md) |
 | Install on Linux / Windows / NAS Docker | the platform guides in "Step 1" above |
 | See every configuration field, default, and example | [`configuration.en.md`](configuration.en.md) |
@@ -277,12 +258,14 @@ imply future support:
 
 ## Next steps
 
-1. **First time**: for SSH/SFTP read [`install-nas.en.md`](install-nas.en.md), then
-   open your platform guide from the table above; Docker or `backend: local`
-   users can go straight to their guide; for `backend: webdav`, install the extra
-   and configure it as described in section 4.3 of
+1. **First time**: start with [`quickstart.en.md`](quickstart.en.md); for
+   SSH/SFTP read [`install-nas.en.md`](install-nas.en.md), then open your
+   platform guide from the table above; Docker or `backend: local` users can go
+   straight to their guide; for `backend: webdav`, install the extra and
+   configure it as described in section 4.3 of
    [`configuration.en.md`](configuration.en.md);
-2. **Already installed**: go straight to [`daily-use.en.md`](daily-use.en.md) and
+2. **Already installed**: run `nasphotosync config init --interactive` to finish
+   configuration, then read [`daily-use.en.md`](daily-use.en.md) and
    [`configuration.en.md`](configuration.en.md);
 3. **Verify a card before formatting**: see `verify-card` in
    [`ledger-and-recovery.en.md`](ledger-and-recovery.en.md);

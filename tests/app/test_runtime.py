@@ -32,6 +32,8 @@ def make_config(tmp_path: Path) -> Config:
     config._config["state"]["database"] = str(tmp_path / "state" / "cache.db")
     config._config["state"]["ledger_dir"] = str(tmp_path / "state" / "ledger")
     config._config["state"]["outbox_dir"] = str(tmp_path / "state" / "outbox")
+    config._config["destination"]["photos_root"] = "/photos"
+    config._config["destination"]["ledger_root"] = "/ledger"
     config._config["destination"]["sftp"]["host"] = "nas.local"
     config._config["destination"]["sftp"]["username"] = "user"
     config._config["destination"]["sftp"]["key_path"] = str(tmp_path / "key")

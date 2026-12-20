@@ -259,6 +259,10 @@ class TestCLI:
     def _make_config(self, tmp_path) -> Config:
         """创建带隔离数据目录的配置"""
         config = Config(config_path=str(tmp_path / "config.yaml"))
+        config._config["destination"]["photos_root"] = "/photos"
+        config._config["destination"]["ledger_root"] = "/ledger"
+        config._config["destination"]["sftp"]["host"] = "nas.local"
+        config._config["destination"]["sftp"]["username"] = "user"
         config._config["state"]["ledger_dir"] = str(tmp_path / "state" / "ledger")
         config._config["state"]["outbox_dir"] = str(tmp_path / "state" / "outbox")
         config._config["logging"]["file"] = str(tmp_path / "logs" / "nasphotosync.log")

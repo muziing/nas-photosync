@@ -31,16 +31,16 @@ def default_config() -> dict[str, Any]:
         },
         "destination": {
             "backend": "sftp",
-            "photos_root": "/volume1/Photos",
-            "ledger_root": "/volume1/.nas-photosync/ledger",
+            "photos_root": "",
+            "ledger_root": "",
             "local": {
                 "photos_dir": "",
                 "ledger_dir": "",
             },
             "sftp": {
-                "host": "YOUR_NAS_HOST",
+                "host": "",
                 "port": 22,
-                "username": "YOUR_NAS_USER",
+                "username": "",
                 "key_path": "~/.ssh/id_ed25519",
                 "known_hosts": "~/.ssh/known_hosts",
                 "strict_host_key_checking": True,

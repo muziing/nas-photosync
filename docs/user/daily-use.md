@@ -54,7 +54,8 @@ nasphotosync watch
 
 ### 2.1 目标目录布局
 
-`photos.layout` 决定 NAS 上的目录结构：
+`photos.layout` 决定 NAS 上的目录结构。下表中的 `/volume1/Photos` 只是示例
+根目录，实际路径取决于你配置的 `destination.photos_root`：
 
 | 取值 | 示例 |
 |---|---|

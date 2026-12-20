@@ -46,11 +46,16 @@ nasphotosync --version
 # uv tool install 'nas-photosync[webdav]'
 # pipx install 'nas-photosync[webdav]'
 
-nasphotosync config init
+nasphotosync config init --interactive
 ```
 
-配置文件在 `~/.config/nas-photosync/config.yaml`，按安装文档和
-[`configuration.md`](configuration.md) 填写目标端、照片目录和账本目录即可。
+在交互式终端运行 `nasphotosync config init --interactive`，按提示选择目标后端
+（SSH/SFTP、本地目录或 WebDAV）、填写必填项和时区；向导会做只读连通性检查，
+并把配置保存到 `~/.config/nas-photosync/config.yaml`。完整流程见
+[`quickstart.md`](quickstart.md)。非交互环境也可以生成模板，例如
+`nasphotosync config init --profile client-sftp`（或 `client-local` /
+`client-webdav`）；模板中的必填项默认为空，需要按
+[`configuration.md`](configuration.md) 填写，再运行 `nasphotosync doctor`。
 提示 `nasphotosync: command not found` 时，把 `~/.local/bin` 加入 `PATH`，或执行
 `uv tool update-shell` 后重开终端。从源码运行见
 [`../dev/development.md`](../dev/development.md)。

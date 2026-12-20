@@ -33,6 +33,10 @@ def make_config(tmp_path: Path) -> Config:
     """构造不会真实等待或访问 NAS 的配置"""
     config = Config(config_path=str(tmp_path / "config.yaml"))
     config._config["destination"]["backend"] = "local"
+    config._config["destination"]["local"] = {
+        "photos_dir": str(tmp_path / "photos"),
+        "ledger_dir": str(tmp_path / "ledger"),
+    }
     config._config["source"]["eject"] = "never"
     config._config["source"]["watch"].update(
         {

@@ -449,6 +449,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help=tr("Overwrite an existing configuration file"),
     )
+    init_parser.add_argument(
+        "--interactive",
+        action="store_true",
+        help=tr("Interactively fill required settings (or edit an existing config)"),
+    )
     init_parser.set_defaults(func=cmd_config_init)
 
     migrate_parser = config_sub.add_parser(
