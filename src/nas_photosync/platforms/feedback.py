@@ -10,6 +10,14 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
+from nas_photosync.core.feedback import (
+    CHANNEL_NOTIFICATIONS,
+    CHANNEL_SOUND,
+    FeedbackBackendResult,
+    FeedbackChannelResult,
+    FeedbackChannelStatus,
+    FeedbackTestResult,
+)
 from nas_photosync.core.i18n import tr, trn
 from nas_photosync.core.results import SyncResult, SyncStatus
 from nas_photosync.platforms.notify import DesktopNotifier, Notification
@@ -274,3 +282,137 @@ class Feedback:
         if not self.show_mount_point or result.mount_point is None:
             return body
         return f"{body}\n{tr('Mount point: %(path)s', path=result.mount_point)}"
+
+
+def diagnose_feedback_channels(
+    *,
+    sound: SoundPlayer,
+    notifier: DesktopNotifier,
+    test_sound: bool,
+    test_notifications: bool,
+    check_only: bool,
+) -> FeedbackTestResult:
+    """
+    编排声音与桌面通知通道的诊断测试
+
+    每个通道独立捕获异常，保证一个后端故障不会阻止另一个通道报告结果；
+    未选中的通道保留配置模式并标记为 ``not_tested``。
+
+    Args:
+        sound: 已装配的声音播放器
+        notifier: 已装配的桌面通知器
+        test_sound: 是否测试声音通道
+        test_notifications: 是否测试桌面通知通道
+        check_only: 是否只探测而不实际播放/发送
+
+    Returns:
+        :class:`FeedbackTestResult`
+    """
+    sound_result = _test_sound_channel(
+        sound,
+        selected=test_sound,
+        check_only=check_only,
+    )
+    notification_result = _test_notification_channel(
+        notifier,
+        selected=test_notifications,
+        check_only=check_only,
+    )
+    return FeedbackTestResult(
+        sound=sound_result,
+        notifications=notification_result,
+        check_only=check_only,
+    )
+
+
+def _test_sound_channel(
+    sound: SoundPlayer,
+    *,
+    selected: bool,
+    check_only: bool,
+) -> FeedbackChannelResult:
+    """
+    执行声音通道探测或实际测试
+
+    Args:
+        sound: 声音播放器
+        selected: 是否选择该通道
+        check_only: 是否只探测
+
+    Returns:
+        声音通道结果
+    """
+    if not selected:
+        return FeedbackChannelResult(
+            channel=CHANNEL_SOUND,
+            selected=False,
+            mode=sound.mode,
+            status=FeedbackChannelStatus.NOT_TESTED,
+        )
+    try:
+        backend_result = sound.probe() if check_only else sound.test_pattern()
+    except Exception as exc:  # noqa: BLE001 - 诊断异常转为结构化失败
+        backend_result = FeedbackBackendResult(
+            status=FeedbackChannelStatus.FAILED,
+            detail=f"sound test failed: {exc}",
+        )
+    return FeedbackChannelResult(
+        channel=CHANNEL_SOUND,
+        selected=True,
+        mode=sound.mode,
+        status=backend_result.status,
+        backend=backend_result.backend,
+        detail=backend_result.detail,
+    )
+
+
+def _test_notification_channel(
+    notifier: DesktopNotifier,
+    *,
+    selected: bool,
+    check_only: bool,
+) -> FeedbackChannelResult:
+    """
+    执行桌面通知通道探测或实际测试
+
+    Args:
+        notifier: 桌面通知器
+        selected: 是否选择该通道
+        check_only: 是否只探测
+
+    Returns:
+        桌面通知通道结果
+    """
+    if not selected:
+        return FeedbackChannelResult(
+            channel=CHANNEL_NOTIFICATIONS,
+            selected=False,
+            mode=notifier.mode,
+            status=FeedbackChannelStatus.NOT_TESTED,
+        )
+    try:
+        if check_only:
+            backend_result = notifier.probe()
+        else:
+            backend_result = notifier.test_notification(
+                Notification(
+                    title=tr(
+                        "NAS PhotoSync: %(title)s",
+                        title=tr("feedback test"),
+                    ),
+                    body=tr("Test notification from NAS PhotoSync"),
+                )
+            )
+    except Exception as exc:  # noqa: BLE001 - 诊断异常转为结构化失败
+        backend_result = FeedbackBackendResult(
+            status=FeedbackChannelStatus.FAILED,
+            detail=f"notification test failed: {exc}",
+        )
+    return FeedbackChannelResult(
+        channel=CHANNEL_NOTIFICATIONS,
+        selected=True,
+        mode=notifier.mode,
+        status=backend_result.status,
+        backend=backend_result.backend,
+        detail=backend_result.detail,
+    )

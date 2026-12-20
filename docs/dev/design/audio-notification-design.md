@@ -60,19 +60,22 @@
 
 ```text
 core/results.py: SyncResult
+core/feedback.py: FeedbackTestResult / FeedbackChannelResult / 状态枚举
         ↑
 platforms/
   ├─ session.py    # 桌面会话探测
-  ├─ sound.py      # WAV 合成、播放命令链、蜂鸣器回退
-  ├─ notify.py     # 桌面通知后端
-  └─ feedback.py   # 组合门面：声音与通知
+  ├─ sound.py      # WAV 合成、播放命令链、蜂鸣器回退、探测/结果化测试
+  ├─ notify.py     # 桌面通知后端、探测/结果化测试
+  └─ feedback.py   # 组合门面：声音与通知、诊断编排
         ↑
 sync/pipeline.py   # 即时声音
 app/runner.py      # 结果通知
 app/watch*.py      # watch 控制流通知
+app/services.py    # feedback_test 服务门面
+cli/commands/feedback.py  # feedback-test 命令
 ```
 
-组合门面负责声音与通知的统一入口：成功/失败声音由流水线调用；开始同步通知在识别到相机卡后、扫描前调用；结果通知由 runner 在流水线结束后调用一次；卸载通知在程序实际卸载成功后调用。通知不在流水线的十几个失败分支里重复发送。装配由 `app/runtime.py` 完成，桌面会话只探测一次；watch 控制流通知通过注入点保持可测试。
+组合门面负责声音与通知的统一入口：成功/失败声音由流水线调用；开始同步通知在识别到相机卡后、扫描前调用；结果通知由 runner 在流水线结束后调用一次；卸载通知在程序实际卸载成功后调用。通知不在流水线的十几个失败分支里重复发送。装配由 `app/runtime.py` 完成，桌面会话只探测一次；watch 控制流通知通过注入点保持可测试。显式诊断命令 `feedback-test` 复用同一套后端构建与降级链，但通过结果化的探测/测试方法返回结构化状态，不改变同步路径上的吞异常行为。
 
 ### 4.1 会话探测
 
@@ -87,6 +90,20 @@ app/watch*.py      # watch 控制流通知
 Linux 首选标准通知命令，缺失时回退 D-Bus 通知接口；命令参数使用选项终止符，避免标题/正文以 `-` 开头被当作选项。音频播放器参数同样使用选项终止符并传入绝对路径。Windows 不需要 Linux D-Bus 会话：直接使用 PowerShell WinRT Toast；失败时回退 WinForms 气泡通知。优先 Windows PowerShell 5.1，其次 PowerShell 7；PowerShell 7 的 WinRT 类型加载可能失败，Toast 会回退气泡，但开始菜单应用枚举与 WinForms 可用，退出码不受影响。Toast 通过编码命令传递，标题/正文以 UTF-8 Base64 嵌入，避免引号与多行文本破坏 PowerShell 语法。
 
 Windows 11 对未注册 AUMID 的 Toast 会静默丢弃：调用成功但横幅和通知中心都不出现。因此发送前先确认应用是否出现在开始菜单应用列表，未注册时以非零退出触发气泡回退。判定通知是否可见时，以屏幕/通知中心实际显示为准，不能只看退出码。不发送 sound hint，避免通知守护再播放一次声音造成双重提示。标题/正文截断，避免超长；不写入 GPS、完整照片路径等敏感信息。通知命令把消息交给系统通知中心后退出，不受一次性服务回收影响。
+
+### 4.4 反馈诊断命令
+
+`nasphotosync feedback-test [--sound] [--notification] [--check-only] [--json]` 是显式本地诊断命令，只由用户手动运行，不接入 udev/watch/同步自动流程。它不访问 NAS、不读写账本、不扫描卡片、不获取操作锁、不触发外部钩子；默认测试声音与桌面通知两个通道，指定 `--sound` 或 `--notification` 时只测试选中通道。
+
+为避免污染同步反馈“异常只记日志、不外抛”的约束，核心结果模型放在 `core/feedback.py`：
+
+- 通道状态固定为 `ok` / `disabled` / `unavailable` / `failed` / `not_tested`；
+- `FeedbackChannelResult` 记录通道名（`sound` / `notifications`）、`selected`、配置 `mode`、`status`、实际 `backend`（如 `desktop:pw-play`、`buzzer:beep`、`buzzer:console`、`windows:winsound`、`notify-send`、`gdbus`、`windows-toast`、`windows-balloon`）与英文 `detail`；
+- `FeedbackTestResult` 组合两个通道、`check_only` 与顶层 `status` / `exit_code`；错误时通道保持固定结构，`status: "error"`、`exit_code: 2`。
+
+`platforms/sound.py` 与 `platforms/notify.py` 新增结果化的 `probe()` / `test_pattern()` / `test_notification()` 路径，并复用各自现有播放器链、蜂鸣器/控制台回退与 Linux `notify-send`→`gdbus`、Windows Toast→气泡回退逻辑；现有 `play()` / `notify()` 保持同步行为不变，仍只记录日志、不影响同步结果与退出码。`--check-only` 只检查配置、桌面会话与命令/设备存在性，不播放、不发送、不生成 WAV 缓存；探测成功只表示后端看起来可用，不等于用户一定听到或看到提示。Windows 下 `--check-only` 只确认 PowerShell 可用，Toast 仍需要已注册 AUMID，实际测试可能回退到气泡通知，因此探测结果的 `detail` 会明确提示这一降级可能。
+
+退出码：`0` 表示没有选中的通道处于 `unavailable`/`failed`（允许 `ok`、`disabled`、`not_tested`）；`1` 表示至少一个选中通道为 `unavailable`/`failed`；`2` 表示参数错误、配置加载/校验失败或命令级错误。`--json` 使用固定 schema（`schema_version`、`status`、`exit_code`、`check_only`、`channels`），未选中的通道仍输出且为 `selected: false`、`status: "not_tested"`；字段名、状态值与后端标识永不翻译，错误也输出固定结构 JSON 且 stdout 保持纯净。
 
 ---
 
@@ -129,7 +146,7 @@ Windows 11 对未注册 AUMID 的 Toast 会静默丢弃：调用成功但横幅�
 
 ## 7. 测试与验收入口
 
-自动化测试覆盖会话探测、WAV 合成/缓存/命令链/超时回退、通知命令与 D-Bus 回退、Windows Toast/气泡回退与 AUMID 检测、文本截断、模式选择、通知抑制、异常不外抛、watch 控制流通知与配置关闭声音/通知；测试中不依赖真实声卡、通知守护或蜂鸣器，使用替身替换命令查找、子进程与会话探测。测试入口见 [`../development.md`](../development.md)，本文不维护测试文件清单或手工验收矩阵。
+自动化测试覆盖会话探测、WAV 合成/缓存/命令链/超时回退、通知命令与 D-Bus 回退、Windows Toast/气泡回退与 AUMID 检测、文本截断、模式选择、通知抑制、异常不外抛、watch 控制流通知、配置关闭声音/通知，以及 `feedback-test` 的探测/结果化分支、check-only 无副作用、退出码、固定 JSON schema 与错误处理；测试中不依赖真实声卡、通知守护或蜂鸣器，使用替身替换命令查找、子进程与会话探测。测试入口见 [`../development.md`](../development.md)，本文不维护测试文件清单或手工验收矩阵。
 
 Linux 桌面与 udev 登录态、Windows 声音与通知已完成实机验证；Windows 回归结果与 BLOCKED 项见 [`../test-plans/windows-test-plan.md`](../test-plans/windows-test-plan.md)。尚未验证的专用蜂鸣器硬件、已注册 AUMID 的 Toast 等缺口见 [`../roadmap.md`](../roadmap.md)。
 
@@ -139,5 +156,5 @@ Linux 桌面与 udev 登录态、Windows 声音与通知已完成实机验证；
 
 - 通知停留时间在 Linux 与 Windows 上都只能近似控制。
 - Windows Toast 在未注册 AUMID 时会被系统静默丢弃，因此发送前检查注册状态并回退气泡；回退气泡在系统中显示为 PowerShell 名称，不带 NAS PhotoSync 图标。不做 AUMID 注册（需要创建带应用 ID 的开始菜单快捷方式）；通知标题本身已带项目前缀，足以识别来源。
-- 是否增加反馈诊断命令，用于现场确认声音/通知是否可用，尚未决定。
+- 已实现本地反馈诊断命令 `nasphotosync feedback-test`（状态模型、退出码、JSON schema 与 `--check-only` 语义见第 4.4 节，用户用法见 [`../../user/commands.md`](../../user/commands.md) 与 [`../../user/notifications.md`](../../user/notifications.md)）。诊断结果只表示测试已交给所选后端或后端可用，不能保证用户实际看到/听到提示，尤其是 Windows Toast/通知中心；现场排查仍需以屏幕/听感与日志为准。后续如扩展更多通道或审计后端，应保持 JSON 字段只追加、状态值稳定不翻译。
 - 远距离/无头场景通过独立的 `hooks.commands` 外部命令钩子接入推送服务，见 [`command-hooks-design.md`](command-hooks-design.md)；不内置服务适配器，也不与桌面通知开关共用配置。

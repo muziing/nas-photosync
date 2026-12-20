@@ -11,10 +11,16 @@ from __future__ import annotations
 from pathlib import Path
 
 from nas_photosync.app.config import Config
-from nas_photosync.app.runtime import build_card_verify_session, build_preview_deps
+from nas_photosync.app.runtime import (
+    build_card_verify_session,
+    build_feedback_backends,
+    build_preview_deps,
+)
+from nas_photosync.core.feedback import FeedbackTestResult
 from nas_photosync.core.preview import PreviewResult
 from nas_photosync.core.verify import CardVerifyResult, VerifyMode
 from nas_photosync.ledger.client import LedgerPushError
+from nas_photosync.platforms.feedback import diagnose_feedback_channels
 from nas_photosync.platforms.locking import (
     LockBusyError,
     LockPathError,
@@ -41,6 +47,7 @@ __all__ = [
     "VolumeInfo",
     "backend_supports_remote_shell",
     "describe_volume",
+    "feedback_test",
     "identify_card",
     "import_from_nas",
     "inspect_card",
@@ -139,3 +146,35 @@ def verify_card(
             offline=offline,
             strict_ignored=strict_ignored,
         )
+
+
+def feedback_test(
+    config: Config,
+    *,
+    test_sound: bool,
+    test_notifications: bool,
+    check_only: bool,
+) -> FeedbackTestResult:
+    """
+    执行完全本地的声音/桌面通知诊断
+
+    只装配反馈后端并探测或实际测试，不访问 NAS、不读写账本、不扫描
+    卡片、不获取操作锁，也不触发外部钩子。
+
+    Args:
+        config: 配置对象
+        test_sound: 是否测试声音通道
+        test_notifications: 是否测试桌面通知通道
+        check_only: 是否只探测而不实际播放/发送
+
+    Returns:
+        :class:`FeedbackTestResult`
+    """
+    sound, notifier = build_feedback_backends(config)
+    return diagnose_feedback_channels(
+        sound=sound,
+        notifier=notifier,
+        test_sound=test_sound,
+        test_notifications=test_notifications,
+        check_only=check_only,
+    )

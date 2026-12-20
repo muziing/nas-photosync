@@ -20,6 +20,7 @@ from nas_photosync.cli.commands.config import (
     cmd_config_migrate,
 )
 from nas_photosync.cli.commands.doctor import cmd_doctor
+from nas_photosync.cli.commands.feedback import cmd_feedback_test
 from nas_photosync.cli.commands.ledger import (
     cmd_ledger_export,
     cmd_ledger_import,
@@ -306,6 +307,35 @@ def build_parser() -> argparse.ArgumentParser:
     )
     preview_parser.add_argument("--json", action="store_true", help=tr("Emit JSON"))
     preview_parser.set_defaults(func=cmd_preview)
+
+    feedback_parser = subparsers.add_parser(
+        "feedback-test",
+        help=tr("Diagnose sound and desktop notifications locally"),
+    )
+    feedback_parser.add_argument(
+        "--sound",
+        action="store_true",
+        help=tr("Test only the sound channel"),
+    )
+    feedback_parser.add_argument(
+        "--notification",
+        action="store_true",
+        help=tr("Test only the desktop notification channel"),
+    )
+    feedback_parser.add_argument(
+        "--check-only",
+        action="store_true",
+        help=tr(
+            "Check configuration and backend availability without playing, "
+            "sending, or generating WAV cache"
+        ),
+    )
+    feedback_parser.add_argument(
+        "--json",
+        action="store_true",
+        help=tr("Emit JSON"),
+    )
+    feedback_parser.set_defaults(func=cmd_feedback_test)
 
     inspect_parser = subparsers.add_parser(
         "inspect",

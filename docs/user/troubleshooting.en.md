@@ -435,8 +435,16 @@ GPS is used in memory only and is never written to the ledger or the logs.
 
 ## 10. No sound
 
-First check that `feedback.sound.mode` is not `"off"` or `"desktop"` (`desktop`
-never plays on Windows), and check the log for audio command failures or
+First run `nasphotosync feedback-test --sound` to see the sound channel's mode,
+status, selected backend, and failure reason; add `--check-only` to check only
+configuration/session/commands without playing. The command never contacts the
+NAS, reads or writes the ledger, or takes the operation lock; see section 20 of
+[`commands.en.md`](commands.en.md) for options and exit codes. Remember that a
+successful diagnostic only means the test was handed to the selected backend; it
+does not guarantee you actually heard a sound.
+
+Also check that `feedback.sound.mode` is not `"off"` or `"desktop"` (`desktop`
+never plays on Windows), and inspect the log for audio command failures or
 degradation messages; see section 5 of
 [`notifications.en.md`](notifications.en.md) for backend selection, command
 fallback chains and full troubleshooting.
@@ -445,7 +453,15 @@ fallback chains and full troubleshooting.
 
 ## 11. No notifications
 
-First check `feedback.notifications.mode` and the event switches; ordinary USB
+First run `nasphotosync feedback-test --notification` to see the notification
+channel's mode, status, selected backend, and failure reason; add `--check-only`
+to check only configuration/session/commands without sending. See section 20 of
+[`commands.en.md`](commands.en.md) for options and exit codes. A successful
+diagnostic only means the test was handed to the selected backend or the backend
+looks available; it does not guarantee anything is visible on screen, especially
+with Windows Toast / the notification center.
+
+Also check `feedback.notifications.mode` and the event switches; ordinary USB
 drives, Ctrl+C and headless `--automount` cleanup never send notifications, and
 this is expected. See section 5 of
 [`notifications.en.md`](notifications.en.md) for modes, event switches, Windows

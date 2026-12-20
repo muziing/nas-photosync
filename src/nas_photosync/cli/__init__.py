@@ -17,9 +17,43 @@ from nas_photosync.app.runtime import (
     WebDAVExtraMissingError,
 )
 from nas_photosync.app.services import TargetError
+from nas_photosync.cli.commands.feedback import emit_feedback_argument_error
 from nas_photosync.cli.parser import build_parser
 from nas_photosync.core.filenames import InvalidHostIdError, escape_control_characters
 from nas_photosync.core.i18n import tr
+
+
+def _is_feedback_test_json(args_list: list[str]) -> bool:
+    """
+    判断解析失败的参数是否针对 ``feedback-test --json``
+
+    跳过全局 ``--config``/``--lang`` 及其值后找到子命令；只有子命令是
+    ``feedback-test`` 且后续参数包含 ``--json`` 时返回 ``True``。
+
+    Args:
+        args_list: 命令行参数列表
+
+    Returns:
+        需要输出结构化参数错误 JSON 时返回 ``True``
+    """
+    index = 0
+    command: str | None = None
+    while index < len(args_list):
+        token = args_list[index]
+        if token in {"--config", "--lang"}:
+            index += 2
+            continue
+        if token.startswith(("--config=", "--lang=")):
+            index += 1
+            continue
+        if token.startswith("-"):
+            index += 1
+            continue
+        command = token
+        break
+    if command != "feedback-test":
+        return False
+    return "--json" in args_list[index + 1 :]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -46,7 +80,12 @@ def main(argv: list[str] | None = None) -> int:
     i18n.setup_startup(args_list)
 
     parser = build_parser()
-    args = parser.parse_args(args_list)
+    try:
+        args = parser.parse_args(args_list)
+    except SystemExit as exc:
+        if exc.code == 2 and _is_feedback_test_json(args_list):
+            return emit_feedback_argument_error(args_list)
+        raise
 
     if not hasattr(args, "func"):
         if args.command is None:

@@ -24,6 +24,7 @@ import wave
 from array import array
 from pathlib import Path
 
+from nas_photosync.core.feedback import FeedbackBackendResult, FeedbackChannelStatus
 from nas_photosync.platforms.session import DesktopSession, session_environment
 
 logger = logging.getLogger(__name__)
@@ -59,6 +60,27 @@ DESKTOP_PLAYERS: tuple[str, ...] = ("pw-play", "paplay", "aplay")
 
 # 单次播放超时，避免提示音拖慢同步流程
 PLAY_TIMEOUT_SEC = 3.0
+
+# 无头 Linux 控制台响铃设备
+CONSOLE_PATH = "/dev/console"
+
+
+def _command_error_detail(exc: BaseException) -> str:
+    """
+    把子进程异常转换为简短英文细节
+
+    Args:
+        exc: 捕获到的异常
+
+    Returns:
+        不含完整命令行的简短失败原因，避免把缓存路径或 PowerShell 脚本写入结果
+    """
+    if isinstance(exc, subprocess.CalledProcessError):
+        return f"exit code {exc.returncode}"
+    if isinstance(exc, subprocess.TimeoutExpired):
+        return "timed out"
+    text = str(exc).strip()
+    return text or type(exc).__name__
 
 
 def _default_cache_dir() -> Path:
@@ -121,10 +143,7 @@ class SoundPlayer:
         if self.mode == "off":
             return
 
-        tones = TONES.get(pattern)
-        if tones is None:
-            logger.warning("Unknown chime pattern: %r; falling back to rising", pattern)
-            tones = TONES["rising"]
+        tones = self._tones_for(pattern)
         if not tones:
             return
 
@@ -148,9 +167,251 @@ class SoundPlayer:
         except Exception as exc:  # noqa: BLE001 - 提示音不得影响主流程
             logger.debug("Failed to play chime: %s", exc)
 
+    def probe(self, pattern: str | None = None) -> FeedbackBackendResult:
+        """
+        探测当前配置下可用的声音后端，不播放也不生成 WAV
+
+        Args:
+            pattern: 待检查的音调模式；默认使用 ``success_pattern``
+
+        Returns:
+            结构化后端探测结果，不抛出异常
+        """
+        if self.mode == "off":
+            return FeedbackBackendResult(
+                FeedbackChannelStatus.DISABLED,
+                None,
+                "sound mode is off",
+            )
+        requested = self.success_pattern if pattern is None else pattern
+        if not self._tones_for(requested):
+            return FeedbackBackendResult(
+                FeedbackChannelStatus.DISABLED,
+                None,
+                "chime pattern is none",
+            )
+        try:
+            if self._is_windows():
+                if self.mode == "desktop":
+                    return FeedbackBackendResult(
+                        FeedbackChannelStatus.UNAVAILABLE,
+                        None,
+                        "desktop audio is not supported on Windows",
+                    )
+                if self.mode in {"auto", "buzzer"}:
+                    return self._probe_windows()
+                return FeedbackBackendResult(
+                    FeedbackChannelStatus.DISABLED,
+                    None,
+                    "unsupported sound mode",
+                )
+
+            if self.mode == "desktop":
+                if self.session is None:
+                    return FeedbackBackendResult(
+                        FeedbackChannelStatus.UNAVAILABLE,
+                        None,
+                        "no desktop session",
+                    )
+                return self._probe_desktop()
+
+            if self.mode == "auto" and self.session is not None:
+                desktop = self._probe_desktop()
+                if desktop.status is FeedbackChannelStatus.OK:
+                    return desktop
+
+            if self.mode in {"auto", "buzzer"}:
+                return self._probe_buzzer()
+            return FeedbackBackendResult(
+                FeedbackChannelStatus.DISABLED,
+                None,
+                "unsupported sound mode",
+            )
+        except Exception as exc:  # noqa: BLE001 - 诊断不得抛出异常
+            return FeedbackBackendResult(
+                FeedbackChannelStatus.FAILED,
+                None,
+                f"sound probe failed: {_command_error_detail(exc)}",
+            )
+
+    def test_pattern(self, pattern: str | None = None) -> FeedbackBackendResult:
+        """
+        实际播放提示音并返回结果化诊断
+
+        使用与 :meth:`play` 相同的模式选择与降级链，但把最终后端或失败原因
+        返回给调用方，供 ``feedback-test`` 报告；不向调用方抛出异常。
+
+        Args:
+            pattern: 待测试的音调模式；默认使用 ``success_pattern``
+
+        Returns:
+            结构化后端测试结果
+        """
+        if self.mode == "off":
+            return FeedbackBackendResult(
+                FeedbackChannelStatus.DISABLED,
+                None,
+                "sound mode is off",
+            )
+        requested = self.success_pattern if pattern is None else pattern
+        tones = self._tones_for(requested)
+        if not tones:
+            return FeedbackBackendResult(
+                FeedbackChannelStatus.DISABLED,
+                None,
+                "chime pattern is none",
+            )
+        try:
+            if self._is_windows():
+                if self.mode == "desktop":
+                    return FeedbackBackendResult(
+                        FeedbackChannelStatus.UNAVAILABLE,
+                        None,
+                        "desktop audio is not supported on Windows",
+                    )
+                if self.mode in {"auto", "buzzer"}:
+                    return self._play_windows_result(tones)
+                return FeedbackBackendResult(
+                    FeedbackChannelStatus.DISABLED,
+                    None,
+                    "unsupported sound mode",
+                )
+
+            if self.mode == "desktop":
+                if self.session is None:
+                    return FeedbackBackendResult(
+                        FeedbackChannelStatus.UNAVAILABLE,
+                        None,
+                        "no desktop session",
+                    )
+                desktop = self._play_desktop_result(requested)
+                if desktop.status is not FeedbackChannelStatus.OK:
+                    logger.debug(
+                        "Desktop audio unavailable and mode=desktop; skipping chime"
+                    )
+                return desktop
+
+            if self.mode == "auto" and self.session is not None:
+                desktop = self._play_desktop_result(requested)
+                if desktop.status is FeedbackChannelStatus.OK:
+                    return desktop
+
+            if self.mode in {"auto", "buzzer"}:
+                return self._play_buzzer_result(tones)
+            return FeedbackBackendResult(
+                FeedbackChannelStatus.DISABLED,
+                None,
+                "unsupported sound mode",
+            )
+        except Exception as exc:  # noqa: BLE001 - 诊断不得抛出异常
+            return FeedbackBackendResult(
+                FeedbackChannelStatus.FAILED,
+                None,
+                f"sound test failed: {_command_error_detail(exc)}",
+            )
+
+    def _tones_for(self, pattern: str) -> list[tuple[int, float]]:
+        """
+        解析音调模式，未知模式回退 ``rising`` 并记录警告
+
+        Args:
+            pattern: 音调模式名称
+
+        Returns:
+            音调列表；``none`` 返回空列表
+        """
+        tones = TONES.get(pattern)
+        if tones is None:
+            logger.warning("Unknown chime pattern: %r; falling back to rising", pattern)
+            return TONES["rising"]
+        return tones
+
     def _is_windows(self) -> bool:
         """判断当前是否按 Windows 分支运行"""
         return self._platform == "win32"
+
+    def _probe_desktop(self) -> FeedbackBackendResult:
+        """
+        探测桌面音频播放器，不生成 WAV、不执行命令
+
+        Returns:
+            结构化后端探测结果
+        """
+        if self.volume <= 0:
+            return FeedbackBackendResult(
+                FeedbackChannelStatus.FAILED,
+                None,
+                "volume is 0",
+            )
+        for command in DESKTOP_PLAYERS:
+            if shutil.which(command) is not None:
+                return FeedbackBackendResult(
+                    FeedbackChannelStatus.OK,
+                    f"desktop:{command}",
+                )
+        return FeedbackBackendResult(
+            FeedbackChannelStatus.UNAVAILABLE,
+            None,
+            "no desktop audio player available",
+        )
+
+    def _probe_windows(self) -> FeedbackBackendResult:
+        """
+        探测 Windows ``winsound`` 是否可用，不调用 ``Beep``
+
+        Returns:
+            结构化后端探测结果
+        """
+        try:
+            winsound = importlib.import_module("winsound")
+        except Exception as exc:  # noqa: BLE001 - 导入失败转为结构化结果
+            return FeedbackBackendResult(
+                FeedbackChannelStatus.UNAVAILABLE,
+                None,
+                f"winsound unavailable: {_command_error_detail(exc)}",
+            )
+        if not callable(getattr(winsound, "Beep", None)):
+            return FeedbackBackendResult(
+                FeedbackChannelStatus.UNAVAILABLE,
+                None,
+                "winsound.Beep unavailable",
+            )
+        return FeedbackBackendResult(
+            FeedbackChannelStatus.OK,
+            "windows:winsound",
+        )
+
+    def _probe_buzzer(self) -> FeedbackBackendResult:
+        """
+        探测蜂鸣器命令与控制台设备，不实际发声
+
+        Returns:
+            结构化后端探测结果
+        """
+        if shutil.which("beep") is not None:
+            return FeedbackBackendResult(
+                FeedbackChannelStatus.OK,
+                "buzzer:beep",
+            )
+        if self._console_bell_available():
+            return FeedbackBackendResult(
+                FeedbackChannelStatus.OK,
+                "buzzer:console",
+            )
+        return FeedbackBackendResult(
+            FeedbackChannelStatus.UNAVAILABLE,
+            None,
+            "no buzzer backend available",
+        )
+
+    def _console_bell_available(self) -> bool:
+        """
+        检查控制台响铃设备是否存在且可写，不实际打开写入
+
+        Returns:
+            设备存在且当前进程可写时返回 ``True``
+        """
+        return os.path.exists(CONSOLE_PATH) and os.access(CONSOLE_PATH, os.W_OK)
 
     def _play_desktop(self, pattern: str) -> bool:
         """
@@ -162,15 +423,40 @@ class SoundPlayer:
         Returns:
             ``True`` 表示已成功播放；``False`` 表示需要回退
         """
+        result = self._play_desktop_result(pattern)
+        return result.status is FeedbackChannelStatus.OK
+
+    def _play_desktop_result(self, pattern: str) -> FeedbackBackendResult:
+        """
+        尝试使用桌面音频播放 WAV 并返回结果化状态
+
+        Args:
+            pattern: 音调模式
+
+        Returns:
+            结构化后端测试结果
+        """
+        if self.volume <= 0:
+            return FeedbackBackendResult(
+                FeedbackChannelStatus.FAILED,
+                None,
+                "volume is 0",
+            )
         wav_path = self._wav_for(pattern)
         if wav_path is None:
-            return False
+            return FeedbackBackendResult(
+                FeedbackChannelStatus.FAILED,
+                None,
+                "failed to generate chime WAV",
+            )
 
         # 传给播放器的路径必须为绝对路径，并用 -- 结束选项解析
         absolute_wav_path = str(wav_path.resolve())
+        attempted: str | None = None
         for command in DESKTOP_PLAYERS:
             if shutil.which(command) is None:
                 continue
+            attempted = command
             argv = [command]
             if command == "aplay":
                 argv.append("-q")
@@ -183,7 +469,10 @@ class SoundPlayer:
                     capture_output=True,
                     env=session_environment(self.session),
                 )
-                return True
+                return FeedbackBackendResult(
+                    FeedbackChannelStatus.OK,
+                    f"desktop:{command}",
+                )
             except (OSError, subprocess.SubprocessError) as exc:
                 self._warn_once(
                     f"desktop:{command}",
@@ -191,7 +480,17 @@ class SoundPlayer:
                     command,
                     exc,
                 )
-        return False
+        if attempted is None:
+            return FeedbackBackendResult(
+                FeedbackChannelStatus.UNAVAILABLE,
+                None,
+                "no desktop audio player available",
+            )
+        return FeedbackBackendResult(
+            FeedbackChannelStatus.FAILED,
+            f"desktop:{attempted}",
+            f"desktop audio player failed: {attempted}",
+        )
 
     def _play_buzzer(self, tones: list[tuple[int, float]]) -> None:
         """
@@ -200,9 +499,22 @@ class SoundPlayer:
         Args:
             tones: 音调列表，每项为（频率 Hz，持续秒）
         """
+        self._play_buzzer_result(tones)
+
+    def _play_buzzer_result(
+        self, tones: list[tuple[int, float]]
+    ) -> FeedbackBackendResult:
+        """
+        使用主板蜂鸣器或控制台响铃播放并返回结果
+
+        Args:
+            tones: 音调列表，每项为（频率 Hz，持续秒）
+
+        Returns:
+            结构化后端测试结果
+        """
         if shutil.which("beep") is None:
-            self._console_bell()
-            return
+            return self._console_bell_result()
 
         for frequency, duration in tones:
             duration_ms = max(1, int(duration * 1000))
@@ -219,9 +531,12 @@ class SoundPlayer:
                     "beep 播放失败: %s，回退为控制台响铃",
                     exc,
                 )
-                self._console_bell()
-                return
+                return self._console_bell_result()
             time.sleep(TONE_GAP_SECONDS)
+        return FeedbackBackendResult(
+            FeedbackChannelStatus.OK,
+            "buzzer:beep",
+        )
 
     def _play_windows(self, tones: list[tuple[int, float]]) -> None:
         """
@@ -230,11 +545,29 @@ class SoundPlayer:
         Args:
             tones: 音调列表，每项为（频率 Hz，持续秒）
         """
+        self._play_windows_result(tones)
+
+    def _play_windows_result(
+        self, tones: list[tuple[int, float]]
+    ) -> FeedbackBackendResult:
+        """
+        使用 ``winsound.Beep`` 播放并返回结果化状态
+
+        Args:
+            tones: 音调列表，每项为（频率 Hz，持续秒）
+
+        Returns:
+            结构化后端测试结果
+        """
         try:
             winsound = importlib.import_module("winsound")
-        except ImportError as exc:
+        except Exception as exc:  # noqa: BLE001 - 导入失败转为结构化结果
             logger.debug("winsound unavailable: %s", exc)
-            return
+            return FeedbackBackendResult(
+                FeedbackChannelStatus.UNAVAILABLE,
+                None,
+                f"winsound unavailable: {_command_error_detail(exc)}",
+            )
 
         try:
             for frequency, duration in tones:
@@ -242,14 +575,37 @@ class SoundPlayer:
                 time.sleep(TONE_GAP_SECONDS)
         except Exception as exc:  # noqa: BLE001 - Windows 无提示音时静默降级
             logger.debug("Failed to play Windows chime: %s", exc)
+            return FeedbackBackendResult(
+                FeedbackChannelStatus.FAILED,
+                "windows:winsound",
+                f"winsound.Beep failed: {_command_error_detail(exc)}",
+            )
+        return FeedbackBackendResult(
+            FeedbackChannelStatus.OK,
+            "windows:winsound",
+        )
 
-    def _console_bell(self) -> None:
-        """向 ``/dev/console`` 写响铃字符，作为最后的蜂鸣回退"""
+    def _console_bell_result(self) -> FeedbackBackendResult:
+        """
+        向 ``/dev/console`` 写响铃字符并返回结果
+
+        Returns:
+            结构化后端测试结果
+        """
         try:
-            with open("/dev/console", "w") as console:
+            with open(CONSOLE_PATH, "w") as console:
                 console.write("\a")
         except OSError as exc:
             logger.debug("Console bell failed: %s", exc)
+            return FeedbackBackendResult(
+                FeedbackChannelStatus.FAILED,
+                "buzzer:console",
+                f"console bell failed: {_command_error_detail(exc)}",
+            )
+        return FeedbackBackendResult(
+            FeedbackChannelStatus.OK,
+            "buzzer:console",
+        )
 
     def _warn_once(self, key: str, message: str, *args: object) -> None:
         """同一后端失败只记录一次警告，避免日志刷屏"""

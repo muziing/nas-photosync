@@ -415,6 +415,14 @@ nasphotosync ignore --path FILE
 | 1 | 非相机卡、找不到挂载点或本地读取错误 |
 | 2 | 参数冲突（`DEVICE` 与 `--mount-point` 同时指定） |
 
+### `feedback-test`
+
+| 退出码 | 含义 |
+|---|---|
+| 0 | 没有选中的通道处于 `unavailable`/`failed`（允许 `ok`、`disabled`、`not_tested`） |
+| 1 | 至少一个选中的通道为 `unavailable` 或 `failed` |
+| 2 | 参数错误、配置加载/校验失败或命令级错误 |
+
 ### 维护命令
 
 `status`、`ledger`、`rebuild`、`reconcile`、`audit`、`restore`、`ignore`通常返回：
@@ -705,6 +713,66 @@ stdout 只输出一个 JSON 对象：
 ```
 
 `status` 取值：`success`、`no_photos`、`not_camera_card`、`mount_not_found`、`error`。`warnings` 是稳定英文 code（如 `local_cache_missing`、`manifest_missing`、`manifest_uninitialized`），永不翻译；`classification.reasons` 是按键排序的分类原因诊断计数（`schema_version` 保持 `1`，只追加字段），错误、空卡、非相机卡等早返回场景也会输出空对象 `{}`；原因计数不保证互斥，也不保证求和等于总数，真正总量以 `counts` 为准。`candidates` 包含全部候选（不受 `--limit` 或 `--verbose` 影响，不按人类输出截断），字段为 `source`、`target`、`size`。JSON 字段名、状态值、warning code、原因 code 与退出码永不翻译。
+
+---
+
+## 20. `feedback-test`：本地反馈诊断
+
+```bash
+nasphotosync feedback-test [--sound] [--notification] [--check-only] [--json]
+```
+
+完全本地的反馈诊断命令，用于现场确认声音或桌面通知为何不工作：不访问 NAS、不读写账本、不扫描卡片、不获取操作锁、不触发外部钩子；只能手动运行，不接入 udev、`watch` 或同步自动流程。
+
+| 参数 | 说明 |
+|---|---|
+| 无通道开关 | 同时测试声音与桌面通知 |
+| `--sound` | 只测试声音通道 |
+| `--notification` | 只测试桌面通知通道；与 `--sound` 同时指定时两个都测试 |
+| `--check-only` | 只检查配置、桌面会话与后端命令/设备可用性；不播放、不发送、不生成 WAV 缓存 |
+| `--json` | stdout 输出固定 schema JSON；日志仍写 stderr 和日志文件 |
+
+- 声音诊断使用配置的 `success_pattern`；`feedback.sound.mode: off` 或音调模式为 `none` 标记为 `disabled`；复用桌面音频 → 蜂鸣器/控制台的现有降级链与 Windows `winsound` 逻辑。
+- 通知诊断发送一条标题以 `NAS PhotoSync` 开头的测试通知，不复用同步结果，也不含挂载点或照片隐私信息；复用 Linux `notify-send` → `gdbus` 与 Windows Toast → 气泡通知回退。
+- `--check-only` 只探测配置/会话/命令/设备存在性，不生成 WAV、不播放、不发送；探测到命令不等于用户一定能听到或看到提示。Windows 下只检查 PowerShell 可用性；Toast 需要已注册 AUMID，实际测试可能回退为气泡通知，`detail` 会提示这一可能。
+- 实际测试成功只表示测试已交给所选后端（命令成功或后端已启动），不能保证用户实际看见通知，尤其是 Windows Toast/通知中心。
+
+退出码：`0` 表示没有选中的通道处于 `unavailable`/`failed`（允许 `ok`、`disabled`、`not_tested`）；`1` 表示至少一个选中通道为 `unavailable`/`failed`；`2` 表示参数错误、配置加载/校验失败或命令级错误。所有异常都转为结构化结果，不输出 traceback。
+
+### 20.1 机器可读输出（`feedback-test --json`）
+
+stdout 只输出一个 JSON 对象，使用固定 schema：
+
+```json
+{
+  "schema_version": 1,
+  "status": "ok",
+  "exit_code": 0,
+  "check_only": false,
+  "channels": {
+    "sound": {
+      "selected": true,
+      "mode": "auto",
+      "status": "ok",
+      "backend": "buzzer:beep",
+      "detail": ""
+    },
+    "notifications": {
+      "selected": true,
+      "mode": "auto",
+      "status": "unavailable",
+      "backend": null,
+      "detail": "no desktop session"
+    }
+  }
+}
+```
+
+- `status`：`ok`、`failed` 或 `error`；`exit_code` 与实际进程退出码一致；
+- 每个通道固定包含 `selected`、`mode`、`status`、`backend`、`detail`；通道状态为 `ok`、`disabled`、`unavailable`、`failed`、`not_tested`；
+- 未选中的通道仍出现在 `channels` 中，`selected` 为 `false`、`status` 为 `not_tested`；配置加载失败等错误也输出同样的固定结构，`status` 为 `error`、`exit_code` 为 `2`；
+- `backend` 是稳定英文标识（如 `desktop:pw-play`、`buzzer:beep`、`buzzer:console`、`windows:winsound`、`notify-send`、`gdbus`、`windows-toast`、`windows-balloon`），不可用时为 `null`；`detail` 为英文技术细节，成功时为空字符串；
+- JSON 字段名、状态值、通道名与后端标识永不翻译；人类可读输出跟随界面语言。
 
 ---
 
