@@ -3,7 +3,7 @@
 > Document type: configuration reference
 > Status: current (v2)
 > Platforms: Linux / Windows
-> Last updated: 2026-12-19
+> Last updated: 2026-12-20
 
 This page is the authoritative reference for the **v2** configuration. v2 is
 grouped by `source`, `destination`, `transfer`, `state`, `cache`, `feedback`,
@@ -44,17 +44,13 @@ nasphotosync config migrate --write
 
 A `config.yaml.bak` backup is kept.
 
-On POSIX, the config directory is restricted to `0700` and the config file and
-migration backup to `0600`; saving uses a same-directory random temporary file,
-`fsync` and atomic replacement. If `config init --force` fails while saving,
-the original config is preserved, and a symlink at the config path is replaced
-instead of writing through it. State, cache, outbox, journal and log
-directories are also restricted to `0700` when initialized, while SQLite/WAL/SHM
-files, manifests, `host_id`, ledger segments/sidecars, outbox, journal, cached
-photos and log files are `0600`. When an existing config is readable by
-group/other, loading warns and tries to tighten it to `0600`; if tightening is
-impossible (for example on a read-only mount), it only warns and continues
-loading. Windows does not apply POSIX permission-bit semantics.
+On POSIX the config directory is `0700` and the config file and migration backup
+are `0600`; config is saved atomically and a failed save preserves the original
+file. State, cache, outbox, journal and log directories are `0700`, and sensitive
+files such as databases, manifests, ledger files, cached photos and log files
+are `0600`. Existing configs with broad permissions warn and are tightened when
+possible; read-only mounts still load with a warning. Windows does not apply
+POSIX permission-bit semantics.
 
 ---
 
@@ -160,11 +156,8 @@ explicitly avoids confusion between container paths and NAS logical paths.
 
 For `ledger import --from-nas` and `audit --hash --adopt`,
 `destination.photos_root` (remote backends) and
-`destination.local.photos_dir` (`local` backend) must be absolute paths (POSIX
-`/...` or a local absolute path), must not start with `-`, and must not contain
-control characters/NUL. `local` invokes `exiftool` with an argv list and `--`
-before the path; SFTP remote shell commands likewise require absolute POSIX paths
-and use `--`.
+`destination.local.photos_dir` (`local` backend) must be absolute paths that do
+not start with `-` and contain no control characters.
 
 ### 4.2 `destination.sftp`
 
@@ -178,10 +171,8 @@ and use `--`.
 | `destination.sftp.strict_host_key_checking` | `true` | Must stay `true`; explicit `false` is rejected (reported by `doctor` and `watch` preflight), non-boolean or empty values fall back to `true` with a warning |
 | `destination.sftp.batch_mode` | `true` | Must stay `true` (no interactive password prompts); explicit `false` is rejected, non-boolean or empty values fall back to `true` with a warning |
 
-On POSIX, the SSH connection-multiplexing control socket lives under
-`$XDG_RUNTIME_DIR/nas-photosync` (mode `0700`, path includes `%C`); when that
-directory is missing or unusable it falls back to a per-UID `0700` directory
-under the temporary directory. Windows does not use SSH connection reuse.
+On POSIX, SSH connection reuse uses a private per-user directory; Windows does
+not use SSH connection reuse.
 
 ### 4.3 `destination.webdav`
 
@@ -326,7 +317,7 @@ removed after each sync and then waits for the next card.
 Set `source.eject: never` on a NAS host, in containers, and for mounted network
 shares. On headless servers using `system install-udev --automount`, also set it
 to `never`: the systemd service lifecycle owns mounting and unmounting, even when
-`source.eject` is `never`, the service still unmounts the helper-owned mount
+`source.eject` is `never`, the service still unmounts its own mount
 when it exits. Benign non-camera cards and empty cards that never contact the NAS
 are cleaned up the same way.
 
@@ -441,25 +432,18 @@ Verification modes:
 | `ledger.verify_segments` | `true` | Verify `.sha256` on normal pulls; strict pulls (e.g. `verify-card`) always verify and ignore `false` |
 | `ledger.segment_max_events` | `500` | Maximum events per segment |
 
-A non-empty `ledger.host_id` is used as a path component for the outbox,
-journal, remote ledger host directory and temporary-file prefix. It only
-accepts 1–64 letters, digits, `.`, `_` and `-`, and must not be `.` or `..`;
-an invalid configured value is rejected with an error, YAML `null` means not
-configured (auto-generated), and other non-string types are rejected. If the
-existing local `host_id` file is invalid, empty or unreadable, a warning is
-logged and a new valid identifier is generated. After regeneration, local
-mirror, outbox and journal directories belonging to the old identifier are not
-migrated or deleted automatically; review or clean them manually based on the
-warning.
+`ledger.host_id` only accepts 1–64 letters, digits, `.`, `_` and `-`, and must
+not be `.` or `..`; invalid values are rejected, and YAML `null` or empty means
+auto-generated. An invalid existing local `host_id` is regenerated with a
+warning; old mirror, outbox and journal directories are not migrated
+automatically and need manual cleanup based on the warning.
 
 The NAS ledger root is `destination.ledger_root` for remote backends, or
 `destination.local.ledger_dir` for `backend: local`. Setting
 `ledger.verify_segments: false` only affects normal pulls and logs a warning;
-strict pulls (such as `verify-card`) always verify segment checksums and treat
-missing or mismatched sidecars as incomplete/failed. Ledger event fields and
-paths are strictly validated, and outbox segments are written atomically and
-parsed strictly before pushing; truncated or invalid outbox segments are kept
-and reported as errors.
+strict pulls such as `verify-card` always verify segment checksums. Ledger
+integrity, corruption handling and outbox semantics are described in
+[`ledger-and-recovery.md`](ledger-and-recovery.en.md).
 
 ### 7.2 `state`
 
@@ -474,11 +458,10 @@ and reported as errors.
 | `state.lock_path` | `""` | Operation lock override |
 
 Empty values derive from `state.dir`. The outbox holds events not yet pushed to
-the NAS; **do not delete it casually**. On POSIX, the state directory and local
-mirror/outbox/journal directories are restricted to `0700` and sensitive files
-inside them to `0600`; `doctor` reports overly broad permissions, owner
-mismatches or symlinks for config, state and cache paths as warnings (Windows
-skips permission-bit checks).
+the NAS; **do not delete it casually**. On POSIX the state directory and local
+mirror/outbox/journal directories are `0700` and sensitive files are `0600`;
+`doctor` reports permission, ownership and symlink anomalies (Windows skips
+permission-bit checks).
 
 ### 7.3 `cache`
 
@@ -535,19 +518,14 @@ photos and are unaffected. Video-only directory layouts such as
 | `fast_skip.full_hash_interval_days` | `0` | Full-hash reminder interval; `0` disables |
 | `fast_skip.verified_ttl_days` | `0` | Trust manifest entries fully verified within the last N days; `0` disables the window |
 
-Fast skip only trusts local manifest entries that were fully hashed before
-(a valid `verified_ts`); `verified_ttl_days` further limits their validity.
-Expired or clearly future-dated entries do not use L0, and `verify-card --quick`
-marks them as `unverified`. The value must be a non-negative integer; values
-above 36500 days (about 100 years) are clamped to 36500 with a warning; `0`
-disables the time window. This setting does not change the immediate full-hash
-behavior of `--full-hash` / `--no-fast-path`. On POSIX the manifest and ledger
-cache databases, WAL/SHM sidecars and parent directory must stay
-`0600`/`0700`, owned by the current user and free of symlinks; any permission
-anomaly is logged and tightened, and during sync the untrusted ledger cache is
-cleared and rebuilt from the strict remote ledger, fast skip is disabled for
-that run, and staged hashes are not written to the manifest as verified. See
-[`daily-use.md`](daily-use.md) section 3 for the full trust boundary.
+Fast skip only trusts local manifest entries that were fully hashed before;
+`verified_ttl_days` limits their validity. Expired or clearly future-dated
+entries do not use L0, and `verify-card --quick` marks them as `unverified`. The
+value must be a non-negative integer; values above 36500 days are clamped with a
+warning; `0` disables the time window. This setting does not change
+`--full-hash` / `--no-fast-path`. Permission or ownership anomalies in the
+manifest or ledger cache are warned about, tightened and degrade to a full hash;
+see [`daily-use.en.md`](daily-use.en.md) section 3 for the full trust boundary.
 
 ### 8.4 `audit`
 
@@ -577,9 +555,8 @@ or out-of-range values are logged as a warning and ignored.
 | `logging.max_size_mb` | `10` | Maximum size per log file |
 | `logging.backup_count` | `5` | Rotated log files to keep |
 
-On POSIX, the log directory is `0700`, and log files plus newly rotated files
-are `0600`; existing loose log files are tightened, and a symlinked log path is
-refused.
+On POSIX the log directory is `0700` and log files are `0600`; a symlinked log
+path is refused.
 
 ### 9.2 `feedback`
 

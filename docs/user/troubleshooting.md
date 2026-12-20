@@ -3,7 +3,7 @@
 > 文档类型：排障指南
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-19
+> 最后更新：2026-12-20
 
 本页按症状组织。先做下面的快速诊断，再跳到对应章节。
 
@@ -81,9 +81,9 @@ sudo journalctl -u nas-photosync-trigger@* -n 100 --no-pager
 
    日志中出现「已有 NAS PhotoSync 任务正在运行」时，本次插入会被跳过。
 
-无头环境还需要确认挂载可用：使用 `system install-udev --automount` 时检查
-automount drop-in 是否安装，并查看 journal 中 `udev-mount` 的英文错误；使用
-`/etc/fstab` 或 systemd mount 时确认挂载能在约 10 秒内完成。
+无头环境还需要确认挂载可用：使用 `system install-udev --automount` 时运行
+`system status` 检查自动挂载配置并查看 journal 中的英文错误；使用 `/etc/fstab`
+或 systemd mount 时确认挂载能在约 10 秒内完成。
 
 ---
 
@@ -147,14 +147,13 @@ udisksctl mount -b /dev/sda1
 Linux 无头（启用 `--automount` 时）：
 
 ```bash
-ls -l /etc/systemd/system/nas-photosync-trigger@.service.d/50-automount.conf
-ls -l /usr/libexec/nas-photosync/nas-photosync-udev-helper
+sudo "$(command -v nasphotosync)" system status
 sudo journalctl -u 'nas-photosync-trigger@*' -n 100 --no-pager
 ```
 
-确认 helper 文件存在、属主为 root 且可执行（0755）。查看 journal 中
-`udev-mount` 的英文错误，确认文件系统是 exfat/vfat/ntfs 且
-设备属于 USB/mmc 可移动候选卷。若使用手工挂载（未启用 automount），检查：
+查看 journal 中的英文挂载错误，确认文件系统是 exfat/vfat/ntfs 且设备属于
+USB/mmc 可移动候选卷；必要时用 `system status` 检查自动挂载服务是否完整。
+若使用手工挂载（未启用 automount），检查：
 
 ```bash
 sudo mount -a
@@ -368,16 +367,11 @@ nasphotosync audit --hash
 - 源卡上的文件不会被重命名或修改，这些规则只影响 NAS 目标文件名；含特殊
   字符的原始文件名仍以扫描到的安全名称写入账本 `src`。
 
-终端、日志与 JSON 输出会对不可信文本做控制字符转义：
+终端输出、日志和 JSON 会对不可信文本做安全转义：
 
-- `preview`、`verify-card`、`inspect`、`status`、`reconcile`、`audit`、
-  `restore`、`ignore`、`system`、`doctor`、`config`、`ledger` 等人类可读输出
-  和日志中，文件名、路径、EXIF 文本及错误信息里的控制字符（ESC、换行、回车、
-  制表符、NUL 等）会显示为 `\x1b`、`\n`、`\r`、`\t`、`\x00` 等可见转义；
-  普通路径保持原样可读；
-- `--json` 输出始终是合法 JSON，控制字符使用标准 JSON 转义（如 `\u001b`、
-  `\n`），解析后仍是原始文本；
-- 日志同样不会输出 GPS 坐标、序列号、所有者、作者或版权等敏感 EXIF 字段。
+- 人类可读输出与日志中的控制字符显示为可见转义，普通路径保持可读；
+- `--json` 输出始终是合法 JSON，字段名、状态值和 warning code 不翻译；
+- 日志不会输出 GPS 坐标、序列号、所有者、作者或版权等敏感 EXIF 字段。
 
 如果时区不对：
 
@@ -438,10 +432,10 @@ udisksctl unmount -b /dev/sda1
 findmnt /media/user/SD_CARD
 ```
 
-使用 `system install-udev --automount` 时，helper 创建的挂载由 systemd 服务在
-退出时自动卸载，建议设置 `source.eject: "never"`，并查看
-`journalctl -u 'nas-photosync-trigger@*'` 中的 `udev-unmount` 日志。未启用
-automount 的无头服务器可设置 `source.eject: "never"` 并手动管理挂载。
+使用 `system install-udev --automount` 时，服务创建的挂载由 systemd 在退出时
+自动卸载，建议设置 `source.eject: "never"`，并查看
+`journalctl -u 'nas-photosync-trigger@*'` 中的卸载日志。未启用 automount 的
+无头服务器可设置 `source.eject: "never"` 并手动管理挂载。
 
 ---
 
@@ -650,11 +644,10 @@ sudo "$(command -v nasphotosync)" system uninstall-timers
 
 - 直接以 root 登录且没有 `SUDO_USER` 时，用 `--user YOUR_USER` 指定服务用户；
   不能把服务安装到 root 下；
-- 源码脚本报 `untrusted path` 时，说明脚本/消息/模板文件是符号链接、属主不可信
-  或组/其他用户可写（非私有主组）；修正属主与权限后重试；
-- `--automount` 安装或 `system status` 检查 helper 时，受管路径为
-  `/usr/libexec/nas-photosync/nas-photosync-udev-helper`；卸载会同时移除该文件
-  与空目录。
+- 源码安装脚本提示路径不可信时，按提示检查脚本、消息与模板文件的属主和写权限，
+  修正后重试；
+- `--automount` 的受管文件会在 `system uninstall-udev` 时一并移除，不影响配置、
+  账本或照片。
 
 ---
 

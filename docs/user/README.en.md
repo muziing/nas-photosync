@@ -3,7 +3,7 @@
 > Document type: User documentation entry
 > Status: Current
 > Audience: Users syncing camera photos to a NAS with NAS PhotoSync
-> Last updated: 2026-12-18
+> Last updated: 2026-12-20
 
 ---
 
@@ -67,7 +67,7 @@ situation and open its install guide.
 | Card reader stays connected to a **NAS** with Docker (such as fnOS) | In-container `watch --loop` | The container watches the mounted card directory for new cards | [`install-nas-docker.md`](install-nas-docker.md) |
 | Always-on **headless Linux server / small PC** | udev + `--automount` automount/unmount | Read-only mounts new cards and unmounts after sync without a desktop session | [`install-linux-headless.md`](install-linux-headless.md) |
 | Program runs on the NAS itself, or the share is already mounted as a folder and you **do not want SSH** | `backend: local` | Reads and writes local/mounted directories without remote login | [`configuration.md`](configuration.md) |
-| The NAS does not offer or you **do not want to enable SSH/SFTP** | `backend: webdav` (optional extra) | Uploads and syncs the ledger over native HTTP/HTTPS WebDAV, covering almost all NAS devices; no server-side hash, fsync, or remote shell; alternatively use an OS mount with `local` | Section 4.3 of [`configuration.md`](configuration.md) |
+| The NAS does not offer or you **do not want to enable SSH/SFTP** | `backend: webdav` (optional extra) | Uploads and syncs the ledger over native HTTP/HTTPS WebDAV, covering almost all NAS devices; no server-side hash or remote command capability; alternatively use an OS mount with `local` | Section 4.3 of [`configuration.md`](configuration.md) |
 
 **Not sure which one to choose?**
 
@@ -226,10 +226,10 @@ imply future support:
   are not connected directly;
 - **Windows supports `watch` only**: no auto-trigger, no auto-eject, no start on
   boot;
-- **Native WebDAV is an optional extra**: no server-side hash, fsync, or remote
-  shell; hash verification, `ledger import --from-nas`, and `audit --hash --adopt`
-  stream files to the client and need local temporary disk space for the largest
-  file;
+- **Native WebDAV is an optional extra**: no server-side hash or remote command
+  capability; hash verification, `ledger import --from-nas`, and
+  `audit --hash --adopt` stream files to the client and need local temporary disk
+  space for the largest file;
 - **No graphical interface**: used through terminal commands, systemd services,
   and desktop notifications;
 - **macOS is untested / not promised**: only Linux and Windows are supported;

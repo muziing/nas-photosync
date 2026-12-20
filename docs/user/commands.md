@@ -287,14 +287,10 @@ nasphotosync ledger import --from-nas
 ```
 
 扫描 NAS 上已有照片，生成 `adopted` 事件，把现有照片纳入账本。适合首次接管
-一个已有照片目录。`local` 在进程内计算 SHA-256，并以 argv 列表（不经过
-shell、路径前加 `--`）调用本机 `exiftool`；SFTP 通过远端 shell 调用
-`sha256sum` 与 `exiftool`（远端路径必须为绝对 POSIX 路径，命令使用 `--`）；
-`backend: webdav` 无远端 shell，会逐个流式下载候选文件到本地临时文件，计算
-SHA-256 并用客户端解析 EXIF/容器时间，因此会产生全量下载流量，且本地临时
-磁盘空间需足以容纳最大单文件。`ledger import --from-nas` 与
-`audit --hash --adopt` 要求照片根目录为绝对路径（POSIX `/...` 或本地绝对
-路径），不能以 `-` 开头或含控制字符，否则会拒绝执行。
+已有照片目录。`local` 与 SFTP 在目标端计算哈希和元数据；`backend: webdav`
+无远端 shell，会逐个流式下载到本地临时文件后计算，需要额外下载流量和容纳
+最大单文件的临时磁盘空间。照片根目录必须是绝对路径，不能以 `-` 开头或包含
+控制字符。
 
 ### `ledger export`
 
@@ -302,12 +298,10 @@ SHA-256 并用客户端解析 EXIF/容器时间，因此会产生全量下载流
 nasphotosync ledger export --out FILE
 ```
 
-把本地账本镜像的所有 `.jsonl` 段合并导出到一个文件，便于备份或分析。导出采用
-流式读取、随机临时文件 + `fsync` + 原子替换，输出文件权限为 `0600`；符号链接
-段会被跳过，输出路径若是符号链接只替换链接本身而不会写穿目标。为防御损坏或
-被放大的本地镜像，导出对单段 16 MiB、总量 64 MiB、行数 1,000,000 与单行
-1 MiB 设置上限；超限时返回退出码 1、清理临时输出并保留原目标文件，日志中
-记录英文错误原因。
+把本地账本镜像的所有 `.jsonl` 段合并导出到一个文件，便于备份或分析。输出
+文件权限为 `0600`，采用安全写入，失败时保留原目标文件。为防止损坏或被放大
+的本地镜像，单段上限 16 MiB、总量 64 MiB、总行数 1,000,000、单行 1 MiB；
+超限时返回退出码 1 并清理临时输出。符号链接段会被跳过。
 
 ---
 
@@ -446,9 +440,8 @@ nasphotosync ignore --path FILE
   返回 1；
 - `watch` 只在真正同步时加锁；
 - 维护命令使用阻塞锁，会等待当前同步结束后执行；
-- POSIX 下锁父目录在加锁时收紧为 `0700`；锁文件以 `O_NOFOLLOW` 打开并校验为
-  当前用户所有的普通文件，权限为 `0600`；符号链接或不可用锁路径会安全失败，
-  以可读错误返回非零状态且不输出堆栈；
+- 锁文件权限为 `0600`；符号链接或不可用锁路径会安全失败并返回可读错误，
+  不会输出堆栈；
 - 当前版本不支持多卡并发或队列。
 
 ---
@@ -457,13 +450,10 @@ nasphotosync ignore --path FILE
 
 - `watch` 和手动 `sync` 写入 `logging.file`；
 - udev 和 systemd timer 同时写入 journal；
-- 人类可读输出与日志中的文件名、路径、EXIF 文本和错误信息会把控制字符
-  （ESC、换行、回车、制表符、NUL 等）转义为 `\x1b`、`\n`、`\r`、`\t`、
-  `\x00` 等可见序列，普通路径保持可读，避免伪造日志或污染终端；
-- exifread 调试日志会过滤 GPS 坐标以及序列号、所有者、作者、版权等敏感
-  EXIF 字段；
-- `--json` 输出始终是合法 JSON，控制字符使用标准 JSON 转义（如
-  `\u001b`、`\n`），解析后恢复原始文本。
+- 输出与日志中的控制字符（ESC、换行、制表符、NUL 等）会转义为可见序列，
+  避免污染终端或伪造日志行；
+- 日志不会记录 GPS 坐标以及序列号、所有者、作者、版权等敏感 EXIF 字段；
+- `--json` 输出始终是合法 JSON；字段名、状态值和 warning code 不翻译。
 
 ```bash
 tail -f ~/.local/share/nas-photosync/logs/nasphotosync.log
@@ -483,11 +473,9 @@ nasphotosync config migrate --dry-run
 nasphotosync config migrate --write
 ```
 
-`config init` 生成 v2 模板；已有文件默认不覆盖，使用 `--force`。配置保存采用
-同目录随机临时文件 + `fsync` + 原子替换，POSIX 下配置文件为 `0600`、配置目录为
-`0700`；`--force` 保存失败时保留原配置，`config.yaml` 为符号链接时只替换链接
-本身。`config migrate` 会把旧版配置写回 v2，并清理已废弃的 `source.policy`、
-`audit.hash_mode`、`destination.smb` / `destination.ftp` 占位，同时保留
+`config init` 生成 v2 模板；已有文件默认不覆盖，使用 `--force`。配置以原子
+方式保存，POSIX 下配置文件为 `0600`、配置目录为 `0700`；保存失败时保留原
+配置。`config migrate` 会把旧版配置写回 v2，并清理已废弃字段，同时保留
 `0600` 的 `config.yaml.bak`。
 
 ---
@@ -501,15 +489,10 @@ nasphotosync doctor --offline
 ```
 
 `doctor` 检查配置版本、目标后端、照片/账本目录、状态与缓存目录、源设备
-路径、主机标识和 `hooks.commands` 配置。POSIX 下还会检查配置、配置目录、状态
-与缓存目录以及数据库/清单文件（`database_permissions`、
-`manifest_permissions`）的权限（文件应无 group/other 位、目录应为 `0700` 或
-更严格）、属主是否当前用户、是否为符号链接；过宽权限、属主不匹配或符号链接
-报告 warning。
-`backend: webdav` 还会检查
-`destination.webdav` 配置、用户名/密码文件、CA/TLS 组合、`httpx` extra 与
-安全开关（`verify_tls: false` 或明文 HTTP 会报告 warning），在线模式再报告
-脱敏后的可达性或认证原因。`--offline` 不连接目标端，适合容器健康检查。
+路径、主机标识和 `hooks.commands` 配置。POSIX 下还会检查配置、状态/缓存目录
+与数据库/清单文件的权限、属主和符号链接，异常报告 warning。`backend: webdav`
+还会检查 WebDAV 配置、密码文件、TLS 组合、可选依赖与安全开关；在线模式再
+报告脱敏后的可达性或认证原因。`--offline` 不连接目标端，适合容器健康检查。
 
 退出码：`0` 表示无 error（允许 warning），`1` 表示存在 error。
 
@@ -582,13 +565,11 @@ nasphotosync verify-card --strict-ignored
   `--quick`，最终确认请运行默认 full 模式；
 - `safe` 只表示“与当前 NAS 账本及目录状态一致”，**被攻陷的 NAS 可以同时伪造
   账本、`.sha256` 边车和同大小文件**，因此不提供独立于 NAS 的可信备份证明；
-- `--quick` 时若清单数据库/边车/父目录权限或属主异常（可恢复异常会隔离重建
-  为全新空清单并作废伪造条目）会拒绝信任清单并给出
-  `manifest_permissions_untrusted` 警告；若本地账本缓存（`cache.db`/WAL/SHM）
-  权限异常或 schema 非受控则给出 `ledger_cache_permissions_untrusted` 并回退为
-  未验证，整体为 `incomplete`/`unverified`；
-- 在线核验使用严格拉取：即使配置 `ledger.verify_segments: false` 也强制校验
-  账本段边车；缺失或校验失败时返回 `incomplete`。
+- `--quick` 时若本地清单或账本缓存权限/属主异常，会拒绝信任并分别给出
+  `manifest_permissions_untrusted` / `ledger_cache_permissions_untrusted`
+  警告，相关文件回退为 `unverified`，整体为 `incomplete`；
+- 在线核验始终严格校验账本段摘要（忽略 `ledger.verify_segments: false`）；
+  缺失或校验失败时返回 `incomplete`。
 
 ### 17.1 机器可读输出（`verify-card --json`）
 
@@ -638,9 +619,9 @@ sudo "$(command -v nasphotosync)" system install-udev
 
 | 子命令 | 作用 |
 |---|---|
-| `system status` | 显示受管规则/单元、automount helper 与 drop-in 是否已安装，以及可执行文件路径 |
+| `system status` | 显示受管规则、触发服务与自动挂载配置是否已安装，以及可执行文件路径 |
 | `system install-udev` | 安装 udev 规则与触发服务；`--automount` 同时启用只读自动挂载和同步后自动卸载 |
-| `system uninstall-udev` | 移除 udev 规则、触发服务与 automount drop-in |
+| `system uninstall-udev` | 移除 udev 规则、触发服务与自动挂载配置 |
 | `system install-timers` | 安装并启用每日对账、每周审计 timer |
 | `system uninstall-timers` | 停止、禁用并移除 timer |
 
@@ -651,26 +632,19 @@ sudo "$(command -v nasphotosync)" system install-udev
 | `--user USER` | `install-*` 的服务运行用户；默认 `SUDO_USER` |
 | `--executable PATH` | `install-*` / `status` 使用的 `nasphotosync` 绝对路径；默认自动查找 |
 | `--dry-run` | `install-*` / `uninstall-*` 只显示将写入或移除的文件与命令 |
-| `--automount` | 仅 `install-udev`：同时安装 root 所有的受保护 helper 与 `nas-photosync-trigger@.service.d/50-automount.conf` drop-in |
+| `--automount` | 仅 `install-udev`：同时启用只读自动挂载与同步后自动卸载 |
 
 行为：
 
-- 重复安装是幂等的，内容相同的文件不会重写；
-- 内容不同时先保存 `<文件名>.bak.<时间戳>` 备份；
-- `install-udev --automount` 会安装 root 所有的独立 helper
-  `/usr/libexec/nas-photosync/nas-photosync-udev-helper`（目录/文件 0755），并在
-  同步前以 root、干净 `PATH=/usr/sbin:/usr/bin:/sbin:/bin` 将候选 USB/mmc 分区
-  只读挂载到 `/run/nas-photosync/mnt/<设备名>`，在服务退出时自动卸载；换卡不
-  需要改 fstab；drop-in 的 root 前缀不执行用户可写目录中的 Python；
-- 不带 `--automount` 重装会保留已有安全 drop-in 与 helper；若检测到旧版
-  `system udev-mount`/`udev-unmount` 或用户可写 CLI 路径的 drop-in，会自动安装
-  受保护 helper 并重写 drop-in（旧内容备份为 `.bak.<时间戳>`）；安全的自定义
-  drop-in 保持不变；`uninstall-udev` 会清理它们（以及空目录）；
-- 模板渲染拒绝换行/NUL/控制字符并把 `%` 转义为 `%%`；渲染和写入使用随机临时
-  文件原子替换；
+- 重复安装是幂等的，内容相同的文件不会重写；内容变化时先保存
+  `<文件名>.bak.<时间戳>` 备份；
+- `install-udev --automount` 会在同步前只读挂载候选卡到
+  `/run/nas-photosync/mnt/<设备名>`，服务退出时自动卸载；换卡不需要修改
+  fstab。具体行为与升级迁移见 [`install-linux-headless.md`](install-linux-headless.md)；
+- 旧版本安装的受管自动挂载配置会在重装或升级时自动迁移并保留备份，安全的
+  自定义配置保持不变；
 - automount 模式下建议配置 `source.eject: never`，卸载由服务生命周期负责；
-- 卸载只删除本工具管理的固定路径，不删除配置、账本或照片；
-- 渲染后的服务使用已安装命令的绝对路径，不依赖仓库或 `.venv`；
+- 卸载只删除本工具管理的路径，不删除配置、账本或照片；
 - 失败返回 1；平台、权限或参数错误返回 2。
 
 ---
@@ -683,8 +657,7 @@ nasphotosync preview [DEVICE] [选项]
 
 完全离线的本地预览：不访问 NAS、不构建目标后端、不要求 OpenSSH 或 WebDAV
 extra/密码文件/host key；不哈希、不上传、不写清单、账本、outbox 或缓存业务
-数据（发现缓存权限异常时仅写入内部不可信隔离标记并降级为不使用该缓存），
-不卸载卡片，也不播放声音、发送通知或触发外部钩子。
+数据，不卸载卡片，也不播放声音、发送通知或触发外部钩子。
 
 | 参数 | 说明 |
 |---|---|

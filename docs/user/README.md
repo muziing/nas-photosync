@@ -3,7 +3,7 @@
 > 文档类型：用户文档入口
 > 状态：当前
 > 读者：使用 NAS PhotoSync 同步相机照片的用户
-> 最后更新：2026-12-18
+> 最后更新：2026-12-20
 
 ---
 
@@ -57,7 +57,7 @@
 | 读卡器长期插在 **NAS** 上，NAS 支持 Docker（如飞牛 fnOS） | 容器内 `watch --loop` | 容器持续监听挂载进来的卡目录，适合 NAS USB 场景 | [`install-nas-docker.md`](install-nas-docker.md) |
 | 有一台常开的 **Linux 无头服务器/小主机** | udev + `--automount` 自动挂载/卸载 | 无需桌面会话，自动只读挂载新卡并在同步后卸载 | [`install-linux-headless.md`](install-linux-headless.md) |
 | 程序直接跑在 NAS 上，或目录已经挂载成本地文件夹，**不想用 SSH** | `backend: local` | 直接读写本地/挂载目录，不需要远程登录 | [`configuration.md`](configuration.md) |
-| NAS 不支持或**不希望开启 SSH/SFTP** | `backend: webdav`（可选 extra） | 通过 HTTP/HTTPS 原生 WebDAV 上传与同步账本，覆盖绝大多数 NAS；无服务端哈希/fsync/远端 shell；也可改为 OS 挂载 + `local` | [`configuration.md`](configuration.md) 第 4.3 节 |
+| NAS 不支持或**不希望开启 SSH/SFTP** | `backend: webdav`（可选 extra） | 通过 HTTP/HTTPS 原生 WebDAV 上传与同步账本，覆盖绝大多数 NAS；无服务端哈希与远端命令能力；也可改为 OS 挂载 + `local` | [`configuration.md`](configuration.md) 第 4.3 节 |
 
 **还不知道选哪个？**
 
@@ -199,7 +199,7 @@ sudo "$(command -v nasphotosync)" system uninstall-timers
 - **一次只处理一张卡**：不支持多卡队列或并发处理；已有任务运行时，新任务会跳过；
 - **不支持 PTP/MTP**：只支持以磁盘形式挂载的读卡器，不直接连接相机或手机；
 - **Windows 只支持 `watch`**：不提供自动触发、自动卸载和开机自启；
-- **原生 WebDAV 为可选 extra**：无服务端哈希/fsync/远端 shell；哈希校验、
+- **原生 WebDAV 为可选 extra**：无服务端哈希与远端命令能力；哈希校验、
   `ledger import --from-nas` 与 `audit --hash --adopt` 由客户端流式下载文件完成，
   需要足够容纳最大单文件的本地临时磁盘空间；
 - **没有图形界面**：通过终端命令、systemd 服务和桌面通知使用；
