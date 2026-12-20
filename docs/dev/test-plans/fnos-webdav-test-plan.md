@@ -15,28 +15,21 @@
 
 ## 1. 目的与范围
 
-在 fnOS 实机上验证原生 WebDAV 后端（`nas-photosync[webdav]`）的照片上传、
-校验、不覆盖冲突处理、账本同步、审计、诊断与错误安全失败，并确认与既有
-`local` / `sftp` 行为兼容。
+在 fnOS 实机上验证原生 WebDAV 后端（`nas-photosync[webdav]`）的照片上传、校验、不覆盖冲突处理、账本同步、审计、诊断与错误安全失败，并确认与既有`local` / `sftp` 行为兼容。
 
-本测试计划只记录通用步骤与脱敏结论；不得把真实 NAS IP、用户名、密码、
-测试根路径、证书指纹/私钥或本地配置写入仓库、日志或提交历史。文档示例
-统一使用 `192.168.1.10`、`nas-host`、`your-nas-user` 等占位值。
+本测试计划只记录通用步骤与脱敏结论；不得把真实 NAS IP、用户名、密码、测试根路径、证书指纹/私钥或本地配置写入仓库、日志或提交历史。文档示例统一使用 `192.168.1.10`、`nas-host`、`your-nas-user` 等占位值。
 
 ---
 
 ## 2. 前置条件与隔离约束
 
 - 使用 `nas-photosync[webdav]` 安装；另准备一个未安装 extra 的基础环境做对照；
-- 由用户在 fnOS 上限制 WebDAV 暴露范围，验收只使用明确指定的专用测试目录，
-  例如逻辑路径 `/WebDAVTest/Photos` 与 `/WebDAVTest/Ledger`；
+- 由用户在 fnOS 上限制 WebDAV 暴露范围，验收只使用明确指定的专用测试目录，例如逻辑路径 `/WebDAVTest/Photos` 与 `/WebDAVTest/Ledger`；
 - 不操作既有照片库或其他目录，不删除测试脚本未创建的文件；
 - 密码文件本地创建并以 `0600` 权限保存，输入密码时不回显、不写入配置；
 - 默认使用证书方案 A：`verify_tls: true` + `ca_file`（导出的 PEM）+
   `tls_server_name: "nas-host"`（设置为证书 SAN 中的 NAS 主机名）；
-- WebDAV 入口 URL 可以是 `https://192.168.1.10:5006` 或带路径前缀的形式，
-  以实际暴露地址为准；明文 `http://192.168.1.10:5005` 仅用于显式开启
-  `allow_insecure_http: true` 的降级验证；
+- WebDAV 入口 URL 可以是 `https://192.168.1.10:5006` 或带路径前缀的形式，以实际暴露地址为准；明文 `http://192.168.1.10:5005` 仅用于显式开启`allow_insecure_http: true` 的降级验证；
 - 实机期间不修改 NAS 挂载配置、WebDAV 暴露范围或系统证书。
 
 配置模板可先通过以下命令生成，再填写占位值：
@@ -70,11 +63,9 @@ destination:
 
 ## 3. 验收检查清单
 
-执行时逐项记录：命令、预期、实际结果（脱敏）、是否通过、备注。每项完成后
-清理自己创建的测试文件，除非该项明确要求保留以验证恢复。
+执行时逐项记录：命令、预期、实际结果（脱敏）、是否通过、备注。每项完成后清理自己创建的测试文件，除非该项明确要求保留以验证恢复。
 
-已执行的实机结果见第 5 节；`[x]` 表示已在 fnOS 实机验证通过，`[ ]` 表示受
-现有实机条件限制、未能直接在实机复现，已由自动化测试覆盖并在条目内注明。
+已执行的实机结果见第 5 节；`[x]` 表示已在 fnOS 实机验证通过，`[ ]` 表示受现有实机条件限制、未能直接在实机复现，已由自动化测试覆盖并在条目内注明。
 
 ### A. 安装与基础诊断
 
@@ -206,166 +197,53 @@ destination:
 
 ## 5. 验收结论（2026-12-16 执行；2026-12-19 补做 F4/F5 实机复测）
 
-- 执行状态：已在 fnOS 实机上执行；使用 WebDAV 暴露的隔离测试根目录，未触碰
-  既有照片目录，测试完成后已清理全部远程测试文件和目录并确认测试根目录消失。
-  2026-12-19 在隔离测试目录补做 F4/F5 复测（见 5.4 节），测试后同样已清理全部
-  远程测试文件与目录，原有共享目录内容未改动。
+- 执行状态：已在 fnOS 实机上执行；使用 WebDAV 暴露的隔离测试根目录，未触碰既有照片目录，测试完成后已清理全部远程测试文件和目录并确认测试根目录消失。2026-12-19 在隔离测试目录补做 F4/F5 复测（见 5.4 节），测试后同样已清理全部远程测试文件与目录，原有共享目录内容未改动。
 - 总体结果：验收检查项全部通过或按预期安全失败；以下场景存在未完全覆盖项。
 
 ### 5.1 已通过项
 
 - **A 安装与诊断**：基础安装（无 extra，不含 `httpx`）下 `--help`、`config init
-  --profile client-webdav`、`inspect` 正常；WebDAV 命令提示安装 extra 且返回 2
-  无 traceback；`doctor` 按既有命令约定返回 1 并在 `webdav_extra` 检查项报告
-  error（含安装提示），无 traceback。安装 `[webdav]` extra 后 `httpx` 可用，
-  离线与在线 `doctor` 均符合预期，`doctor --json` 输出合法。
-- **B 首次同步与校验**：包含 JPG、NEF、MP4 的测试卡首次同步成功（3 个文件），
-  二次同步 `uploaded=0` 且无重复账本事件；`verify.mode: hash` 通过流式 GET
-  校验成功；故意提供错误期望哈希时校验失败，最终文件不存在且临时文件清理。
-  另使用本机读卡器内的真实相机 SD 卡（可靠 `card_id`），将既有卡片清单与账本
-  数据复制到隔离测试状态/远端目录：dry-run 与实际同步均得到
-  `Fast-skip classification: trusted=1790 (L0=1790, L1=0), candidate=0`，
-  `uploaded=0`，远端照片目录与账本均无新增，源卡仅只读访问未改动；测试后已
-  清理隔离远端目录。L1 单独场景进一步在隔离清单副本中把该卡全部清单条目的
-  relpath 改写为不匹配路径（保留 `content_hash`，使 L0 全部未命中并回退 L1），
-  保留账本元数据与真实卡 EXIF 头：dry-run 与实际同步均得到
-  `Fast-skip classification: trusted=1790 (L0=0, L1=1790), candidate=0`、
-  `uploaded=0`，远端照片/账本无新增，源卡未改动。
-- **C 冲突与不覆盖**：同名同内容复用已有文件（`verification=hash`、`existing`）；
-  同名同大小不同内容生成 `__<hash8>` 后缀且不修改原文件；直接对已存在目标发
-  `MOVE Overwrite: F` 返回 412 且目标内容与临时源文件保持不变；最终目录无
-  `.temp` 残留。
-- **D 中断、清理与恢复**：强杀同步进程后最终目录无半成品、远端账本无对应事件、
-  本地 journal 保留批次信息，`.temp` 残留部分临时文件；下一次同步启动时按
-  journal 清理残留并成功上传校验。过期 `.temp` 清理只删除旧文件、保留新文件。
-  上传期间修改本地文件 mtime 导致快照检查失败，最终文件不生成且临时文件清理。
-- **E 账本、核验与对账**：新本地状态 `ledger pull` 拉取全部段并校验 `.sha256`；
-  `status` 计数正确；`verify-card` 全量核验通过（4/4 backed up）；`reconcile`
-  发现 4 个文件 present=4/missing=0；篡改独立测试账本的 `.sha256` 边车后严格
-  拉取失败并明确报告校验错误。SFTP 后端读取同一组目录与账本：`verify-card`
-  通过、二次同步 `uploaded=0`；SFTP 新上传 1 张后 WebDAV `reconcile` 拉取新段并
-  识别 5/5，验证双向共享目录兼容。
-- **F 审计、导入与采纳（2026-12-16 记录，2026-12-18 变更，2026-12-19 实机复测）**：
-  `audit`、`audit --hash`、`audit --hash --media photos` 正常，过滤与缺失/
-  变化/未登记统计正确；2026-12-16 时 `audit --hash --adopt` 与
-  `ledger import --from-nas` 在入口被拒绝并返回 2。2026-12-18 起两者改为客户端
-  流式扫描：每个候选文件只下载一次，未知路径才解析元数据。2026-12-19 已在
-  fnOS 隔离测试目录完成 F4/F5 实机复测：`ledger import --from-nas` 与
-  `audit --hash --adopt` 均生成正确 `adopted` 事件、统计与边车校验，下载中途
-  断连安全失败且不写账本、本地临时文件无残留（详见 5.4 节）；403 响应映射仍由
-  fake WebDAV 自动化覆盖（见 5.2 节）。
-- **G 安全失败**：真实用户名 + 错误密码与不存在用户名分别经 90 秒间隔各测试
-  一次，均返回 401、无 traceback、输出/日志不包含测试密码，失败后正确凭据仍可
-  正常访问且未触发账号锁定；错误端口、错误路径前缀分别映射为连接失败/404 且
-  无 traceback；未信任 `ca_file` 与缺少 `tls_server_name` 分别触发自签证书/
-  主机名校验失败，方案 A（`ca_file` + `tls_server_name`）通过；
-  `verify_tls: false` 产生告警并可用；明文 HTTP 未显式允许时配置拒绝，显式允许
-  后可用并产生告警。
+  --profile client-webdav`、`inspect` 正常；WebDAV 命令提示安装 extra 且返回 2无 traceback；`doctor` 按既有命令约定返回 1 并在 `webdav_extra` 检查项报告error（含安装提示），无 traceback。安装 `[webdav]` extra 后 `httpx` 可用，离线与在线 `doctor` 均符合预期，`doctor --json` 输出合法。
+- **B 首次同步与校验**：包含 JPG、NEF、MP4 的测试卡首次同步成功（3 个文件），二次同步 `uploaded=0` 且无重复账本事件；`verify.mode: hash` 通过流式 GET校验成功；故意提供错误期望哈希时校验失败，最终文件不存在且临时文件清理。另使用本机读卡器内的真实相机 SD 卡（可靠 `card_id`），将既有卡片清单与账本数据复制到隔离测试状态/远端目录：dry-run 与实际同步均得到`Fast-skip classification: trusted=1790 (L0=1790, L1=0), candidate=0`，`uploaded=0`，远端照片目录与账本均无新增，源卡仅只读访问未改动；测试后已清理隔离远端目录。L1 单独场景进一步在隔离清单副本中把该卡全部清单条目的relpath 改写为不匹配路径（保留 `content_hash`，使 L0 全部未命中并回退 L1），保留账本元数据与真实卡 EXIF 头：dry-run 与实际同步均得到`Fast-skip classification: trusted=1790 (L0=0, L1=1790), candidate=0`、`uploaded=0`，远端照片/账本无新增，源卡未改动。
+- **C 冲突与不覆盖**：同名同内容复用已有文件（`verification=hash`、`existing`）；同名同大小不同内容生成 `__<hash8>` 后缀且不修改原文件；直接对已存在目标发`MOVE Overwrite: F` 返回 412 且目标内容与临时源文件保持不变；最终目录无`.temp` 残留。
+- **D 中断、清理与恢复**：强杀同步进程后最终目录无半成品、远端账本无对应事件、本地 journal 保留批次信息，`.temp` 残留部分临时文件；下一次同步启动时按journal 清理残留并成功上传校验。过期 `.temp` 清理只删除旧文件、保留新文件。上传期间修改本地文件 mtime 导致快照检查失败，最终文件不生成且临时文件清理。
+- **E 账本、核验与对账**：新本地状态 `ledger pull` 拉取全部段并校验 `.sha256`；`status` 计数正确；`verify-card` 全量核验通过（4/4 backed up）；`reconcile`发现 4 个文件 present=4/missing=0；篡改独立测试账本的 `.sha256` 边车后严格拉取失败并明确报告校验错误。SFTP 后端读取同一组目录与账本：`verify-card`通过、二次同步 `uploaded=0`；SFTP 新上传 1 张后 WebDAV `reconcile` 拉取新段并识别 5/5，验证双向共享目录兼容。
+- **F 审计、导入与采纳（2026-12-16 记录，2026-12-18 变更，2026-12-19 实机复测）**：`audit`、`audit --hash`、`audit --hash --media photos` 正常，过滤与缺失/变化/未登记统计正确；2026-12-16 时 `audit --hash --adopt` 与`ledger import --from-nas` 在入口被拒绝并返回 2。2026-12-18 起两者改为客户端流式扫描：每个候选文件只下载一次，未知路径才解析元数据。2026-12-19 已在fnOS 隔离测试目录完成 F4/F5 实机复测：`ledger import --from-nas` 与`audit --hash --adopt` 均生成正确 `adopted` 事件、统计与边车校验，下载中途断连安全失败且不写账本、本地临时文件无残留（详见 5.4 节）；403 响应映射仍由fake WebDAV 自动化覆盖（见 5.2 节）。
+- **G 安全失败**：真实用户名 + 错误密码与不存在用户名分别经 90 秒间隔各测试一次，均返回 401、无 traceback、输出/日志不包含测试密码，失败后正确凭据仍可正常访问且未触发账号锁定；错误端口、错误路径前缀分别映射为连接失败/404 且无 traceback；未信任 `ca_file` 与缺少 `tls_server_name` 分别触发自签证书/主机名校验失败，方案 A（`ca_file` + `tls_server_name`）通过；`verify_tls: false` 产生告警并可用；明文 HTTP 未显式允许时配置拒绝，显式允许后可用并产生告警。
 - **H 大文件与资源表现**：使用合成大视频验证流式上传、远端大小校验、流式 GET
-  SHA-256 与 `audit --hash` 一致性；Python 层峰值分配与进程 RSS 均保持有界，
-  未随文件大小线性增长。补充使用 2 GiB 与 21 GiB 合成大文件（直接上传策略 +
-  `verify.mode: hash`）完成实际上传、流式哈希校验、远端大小与 SHA-256 复核及
-  `audit --hash`；21 GiB 测试中同步与审计进程最大 RSS 约 61–65 MiB，临时文件
-  清理干净，远端大小与哈希一致，测试完成后已删除全部远端/本地临时测试文件。
-  大文件传输以 21 GiB 级为验证上限，视为通过；更大文件与小时级持续传输复用
-  同一流式代码路径，不单独执行实机测试。
-- **I CLI 与退出码**：缺失 extra 模拟与真实基础安装下各命令无 traceback；
-  `watch` 对缺失密码文件的非法离线配置在预检阶段拒绝并返回 2；在线
-  `doctor --json` 正常。
+  SHA-256 与 `audit --hash` 一致性；Python 层峰值分配与进程 RSS 均保持有界，未随文件大小线性增长。补充使用 2 GiB 与 21 GiB 合成大文件（直接上传策略 +
+  `verify.mode: hash`）完成实际上传、流式哈希校验、远端大小与 SHA-256 复核及`audit --hash`；21 GiB 测试中同步与审计进程最大 RSS 约 61–65 MiB，临时文件清理干净，远端大小与哈希一致，测试完成后已删除全部远端/本地临时测试文件。大文件传输以 21 GiB 级为验证上限，视为通过；更大文件与小时级持续传输复用同一流式代码路径，不单独执行实机测试。
+- **I CLI 与退出码**：缺失 extra 模拟与真实基础安装下各命令无 traceback；`watch` 对缺失密码文件的非法离线配置在预检阶段拒绝并返回 2；在线`doctor --json` 正常。
 
 ### 5.2 条件性未覆盖项与说明
 
-以下项目受 fnOS 现有实机条件限制，未能在实机直接复现或构造，已由自动化测试
-覆盖，不阻塞验收：
+以下项目受 fnOS 现有实机条件限制，未能在实机直接复现或构造，已由自动化测试覆盖，不阻塞验收：
 
-- **F5 导入/采纳 GET 403 分支**：2026-12-19 已通过隔离目录不可变属性实测
-  写入 403（G5，见 5.5 节），但 GET 403 仍无法在现有 fnOS 配置下诱导：普通
-  `chmod 000` 后 WebDAV GET 仍返回 200（服务权限较高），且 `chattr +i` 只阻止
-  写入不阻止读取。`ledger import --from-nas` / `audit --hash --adopt` 的 GET
-  403 映射继续由 fake WebDAV 服务端自动化测试覆盖；未修改 NAS 的 WebDAV 共享
-  权限或用户权限。F5 断连失败与临时清理已由 5.4 节实机覆盖。
-- **C 非合规服务端忽略 `Overwrite: F`**：真实 fnOS 服务端按规范返回 412 且放置
-  前预检查生效；模拟服务端忽略 `Overwrite: F` 的场景仅由 fake WebDAV 服务端
-  测试覆盖。
+- **F5 导入/采纳 GET 403 分支**：2026-12-19 已通过隔离目录不可变属性实测写入 403（G5，见 5.5 节），但 GET 403 仍无法在现有 fnOS 配置下诱导：普通`chmod 000` 后 WebDAV GET 仍返回 200（服务权限较高），且 `chattr +i` 只阻止写入不阻止读取。`ledger import --from-nas` / `audit --hash --adopt` 的 GET
+  403 映射继续由 fake WebDAV 服务端自动化测试覆盖；未修改 NAS 的 WebDAV 共享权限或用户权限。F5 断连失败与临时清理已由 5.4 节实机覆盖。
+- **C 非合规服务端忽略 `Overwrite: F`**：真实 fnOS 服务端按规范返回 412 且放置前预检查生效；模拟服务端忽略 `Overwrite: F` 的场景仅由 fake WebDAV 服务端测试覆盖。
 
 ### 5.3 部署注意事项（非验收阻断项）
 
 以下事项属于实际部署和运维选择，不影响本次验收结论：
 
-- **入口 URL 路径前缀**：2026-12-16 探测与首轮验收使用根 URL；2026-12-19 已补充
-  带路径前缀入口的实机验证（doctor、首次/二次 sync、`audit --hash --adopt`、
-  `status --json` 均通过，见 5.5 节）。实际部署按用户配置文档填写即可。
-- **自签证书续期后的 `ca_file` 维护**：证书续期或重新生成后需重新导出 PEM 并
-  更新 `ca_file`，用户文档已给出运维说明。若使用 SAN 包含当前访问主机名的
-  自定义证书可省略 `tls_server_name`；无法维护 `ca_file` 时也可显式使用
-  `verify_tls: false`（产生告警、降低安全性）。这些均为可选部署方式，不是
-  实现前置条件，也不影响方案 A 的验收结论。
+- **入口 URL 路径前缀**：2026-12-16 探测与首轮验收使用根 URL；2026-12-19 已补充带路径前缀入口的实机验证（doctor、首次/二次 sync、`audit --hash --adopt`、`status --json` 均通过，见 5.5 节）。实际部署按用户配置文档填写即可。
+- **自签证书续期后的 `ca_file` 维护**：证书续期或重新生成后需重新导出 PEM 并更新 `ca_file`，用户文档已给出运维说明。若使用 SAN 包含当前访问主机名的自定义证书可省略 `tls_server_name`；无法维护 `ca_file` 时也可显式使用`verify_tls: false`（产生告警、降低安全性）。这些均为可选部署方式，不是实现前置条件，也不影响方案 A 的验收结论。
 
 ### 5.4 2026-12-19 F4/F5 实机复测记录
 
-- **环境与隔离**：fnOS WebDAV 隔离测试目录（文档示例逻辑路径
-  `/WebDAVTest/Photos`、`/WebDAVTest/Ledger`），Python 3.14.10、
-  nas-photosync 0.7.0、证书方案 A（`ca_file` + `tls_server_name`）；每次测试
-  使用独立本地临时状态/缓存/日志目录，测试完成后已清理全部远程测试文件与
-  目录，原有共享目录内容未改动。
-- **F5 `ledger import --from-nas`**：远端照片目录预置 4 个媒体文件（2 张真实
-  JPEG 含 EXIF `DateTimeOriginal`、1 个含 EXIF 的最小 HEIF、1 个 `moov` 位于
-  尾部的最小 MP4）；命令退出码 0，输出 `4 个哈希, 4 个事件, 1 个段`。请求日志
-  显示每个文件仅 1 次 GET（共 4 次），生成账本段事件均为 `adopted`，
-  SHA-256/大小、JPEG/HEIF EXIF 时间、MP4 容器时间、`tz`、`time_source`、
-  `kind` 均正确，`.sha256` 边车与段实际 SHA-256 一致。另用全新本地状态严格
-  `ledger pull` 拉取 2 个段（含 F4 追加段）校验通过，`total=processed=5`；
-  `audit --hash` 复核 5/5，缺失/变化/未登记均为 0。远端照片字节未变化，本地
-  临时目录无 `nas-photosync-remote-*` 残留。
-- **F4 `audit --hash --adopt`**：在已有 4 个已登记路径基础上新增 1 个未登记
-  路径后执行；日志显示计算 5 个候选文件哈希、仅 1 个文件解析元数据，每个候选
-  文件仅 1 次 GET（共 5 次）；退出码 0，统计为 `NAS 文件: 5`、`账本位置: 4`、
-  `缺失: 0`、`内容变化: 0`、`未登记: 1`，仅对新路径生成 1 个 `adopted` 事件
-  与 1 个账本段，未重复采纳旧路径。
-- **F5 断连安全失败**：使用本地 TCP 透传代理（不终止 TLS）在首个候选文件 GET
-  传输中途强制断开（服务端方向约 60 KiB 后关闭连接）；`ledger import --from-nas`
-  退出码 1，输出明确 `导入失败: WebDAV GET failed ... peer closed connection
-  without sending complete message body`，无 traceback；失败后远端账本目录
-  不存在/为空，本地状态未产生账本段或 outbox，临时目录无
-  `nas-photosync-remote-*` 残留。
-- **403 限制**：与 5.2 节 G5 相同，隔离目录内文件 `chmod 000` 后 WebDAV GET
-  仍返回 200，无法在 fnOS 实机构造 403；403 响应映射仍由 fake WebDAV 服务端
-  自动化测试覆盖。
+- **环境与隔离**：fnOS WebDAV 隔离测试目录（文档示例逻辑路径`/WebDAVTest/Photos`、`/WebDAVTest/Ledger`），Python 3.14.10、nas-photosync 0.7.0、证书方案 A（`ca_file` + `tls_server_name`）；每次测试使用独立本地临时状态/缓存/日志目录，测试完成后已清理全部远程测试文件与目录，原有共享目录内容未改动。
+- **F5 `ledger import --from-nas`**：远端照片目录预置 4 个媒体文件（2 张真实JPEG 含 EXIF `DateTimeOriginal`、1 个含 EXIF 的最小 HEIF、1 个 `moov` 位于尾部的最小 MP4）；命令退出码 0，输出 `4 个哈希, 4 个事件, 1 个段`。请求日志显示每个文件仅 1 次 GET（共 4 次），生成账本段事件均为 `adopted`，SHA-256/大小、JPEG/HEIF EXIF 时间、MP4 容器时间、`tz`、`time_source`、`kind` 均正确，`.sha256` 边车与段实际 SHA-256 一致。另用全新本地状态严格`ledger pull` 拉取 2 个段（含 F4 追加段）校验通过，`total=processed=5`；`audit --hash` 复核 5/5，缺失/变化/未登记均为 0。远端照片字节未变化，本地临时目录无 `nas-photosync-remote-*` 残留。
+- **F4 `audit --hash --adopt`**：在已有 4 个已登记路径基础上新增 1 个未登记路径后执行；日志显示计算 5 个候选文件哈希、仅 1 个文件解析元数据，每个候选文件仅 1 次 GET（共 5 次）；退出码 0，统计为 `NAS 文件: 5`、`账本位置: 4`、`缺失: 0`、`内容变化: 0`、`未登记: 1`，仅对新路径生成 1 个 `adopted` 事件与 1 个账本段，未重复采纳旧路径。
+- **F5 断连安全失败**：使用本地 TCP 透传代理（不终止 TLS）在首个候选文件 GET传输中途强制断开（服务端方向约 60 KiB 后关闭连接）；`ledger import --from-nas`退出码 1，输出明确 `导入失败: WebDAV GET failed ... peer closed connection
+  without sending complete message body`，无 traceback；失败后远端账本目录不存在/为空，本地状态未产生账本段或 outbox，临时目录无`nas-photosync-remote-*` 残留。
+- **403 限制**：与 5.2 节 G5 相同，隔离目录内文件 `chmod 000` 后 WebDAV GET仍返回 200，无法在 fnOS 实机构造 403；403 响应映射仍由 fake WebDAV 服务端自动化测试覆盖。
 
 ### 5.5 2026-12-19 补充实机验证记录
 
-- **带路径前缀的入口 URL**：使用带路径前缀的 WebDAV 根地址（逻辑照片/账本
-  路径仍为隔离测试目录 `/WebDAVTest/Photos`、`/WebDAVTest/Ledger`）验证：
-  `doctor --offline` 与在线 `doctor` 可达；模拟相机卡首次 `sync` 成功上传 1 张
-  JPEG 且远端 SHA-256 与源文件一致，提交账本段与 `.sha256` 边车；二次 `sync`
-  无新增上传/账本事件；向远端追加 1 个未登记文件后 `audit --hash --adopt`
-  得到 `NAS 文件 2 / 账本位置 1 / 缺失 0 / 变化 0 / 未登记 1` 并采纳 1 个事件；
-  `status --json` 输出合法且 `total=processed=2`。
-- **认证与代理开关**：显式 `auth: basic` 的在线 `doctor` 与 `ledger pull` 均
-  通过；`use_env_proxy: false` 时设置不可达代理环境变量仍可正常连接；
-  `use_env_proxy: true` 时同一环境变量下 `doctor` 明确返回不可达且无 traceback；
-  fnOS 仅提供 Basic，显式 `auth: digest` 返回认证失败（退出码 1、无 traceback），
-  符合预期。
-- **并发 MOVE 不覆盖语义**：两个独立客户端对同一最终路径并发发送
-  `MOVE Overwrite: F`（连续 5 轮），每轮均为 1 个 `201` + 1 个 `412`，最终文件
-  内容与成功方一致，失败方临时文件保持不变，未出现覆盖或损坏。
-- **H3 上传超时故障注入**：使用本地 HTTPS 故障注入代理（临时测试 CA 终止客户端
-  TLS，上游连接真实 fnOS 并校验证书）在隔离目录触发真实超时：首次批量 PUT
-  返回 500 进入逐文件回退，回退 PUT 不转发并保持无响应超过固定超时 2 秒。
-  `sync` 退出码 1，日志明确 `WebDAV PUT timed out ... timeout=2 s`、无
-  traceback；最终照片、远端账本和 `.temp` 均无残留，未误报成功。注：首次批量
-  上传沿用既有上传安全设计的批次超时下限（日志显示 batch timeout 600 s），
-  本次未等待 600 秒构造批量通道超时，超时语义与清理在逐文件上传路径验证。
-- **G5 写入 403 权限拒绝**：由用户以 `sudo chattr +i` 对隔离测试目录设置
-  不可变属性后，经 WebDAV PUT 返回 403；使用真实模拟卡执行 `sync`，退出码 1，
-  日志明确 `WebDAV permission denied (HTTP 403) for PUT ...`、无 traceback；
-  最终照片与 `.temp` 无残留，远端账本目录无段、本地无 ledger/outbox 段，确认
-  403 映射为权限错误、上传安全失败且不写账本。测试后已删除远端账本测试目录，
-  隔离目录由用户移除不可变属性并清理。
-- **容器内 WebDAV 真实 NAS 同步**：在开发机 Docker 构建当前 0.7.0 的
-  `WITH_WEBDAV=1` 镜像并通过 `devtools/check-docker-image.py --variant webdav`；
-  以非 root 用户、`--network host` 挂载隔离配置、状态、缓存和只读模拟卡，设置
-  `verify.mode: hash` 对真实 fnOS WebDAV 执行 `sync`：首次上传 1 张并哈希校验
-  通过，二次同步跳过（0 新增），`status --json` 正常，`audit --hash` 无差异；
-  追加未登记文件后容器内 `audit --hash --adopt` 成功采纳 1 个事件。测试后已
-  删除远端隔离文件、临时镜像与本地临时目录；未在 NAS 本机 Docker 上复测。
+- **带路径前缀的入口 URL**：使用带路径前缀的 WebDAV 根地址（逻辑照片/账本路径仍为隔离测试目录 `/WebDAVTest/Photos`、`/WebDAVTest/Ledger`）验证：`doctor --offline` 与在线 `doctor` 可达；模拟相机卡首次 `sync` 成功上传 1 张JPEG 且远端 SHA-256 与源文件一致，提交账本段与 `.sha256` 边车；二次 `sync`无新增上传/账本事件；向远端追加 1 个未登记文件后 `audit --hash --adopt`得到 `NAS 文件 2 / 账本位置 1 / 缺失 0 / 变化 0 / 未登记 1` 并采纳 1 个事件；`status --json` 输出合法且 `total=processed=2`。
+- **认证与代理开关**：显式 `auth: basic` 的在线 `doctor` 与 `ledger pull` 均通过；`use_env_proxy: false` 时设置不可达代理环境变量仍可正常连接；`use_env_proxy: true` 时同一环境变量下 `doctor` 明确返回不可达且无 traceback；fnOS 仅提供 Basic，显式 `auth: digest` 返回认证失败（退出码 1、无 traceback），符合预期。
+- **并发 MOVE 不覆盖语义**：两个独立客户端对同一最终路径并发发送`MOVE Overwrite: F`（连续 5 轮），每轮均为 1 个 `201` + 1 个 `412`，最终文件内容与成功方一致，失败方临时文件保持不变，未出现覆盖或损坏。
+- **H3 上传超时故障注入**：使用本地 HTTPS 故障注入代理（临时测试 CA 终止客户端TLS，上游连接真实 fnOS 并校验证书）在隔离目录触发真实超时：首次批量 PUT返回 500 进入逐文件回退，回退 PUT 不转发并保持无响应超过固定超时 2 秒。`sync` 退出码 1，日志明确 `WebDAV PUT timed out ... timeout=2 s`、无traceback；最终照片、远端账本和 `.temp` 均无残留，未误报成功。注：首次批量上传沿用既有上传安全设计的批次超时下限（日志显示 batch timeout 600 s），本次未等待 600 秒构造批量通道超时，超时语义与清理在逐文件上传路径验证。
+- **G5 写入 403 权限拒绝**：由用户以 `sudo chattr +i` 对隔离测试目录设置不可变属性后，经 WebDAV PUT 返回 403；使用真实模拟卡执行 `sync`，退出码 1，日志明确 `WebDAV permission denied (HTTP 403) for PUT ...`、无 traceback；最终照片与 `.temp` 无残留，远端账本目录无段、本地无 ledger/outbox 段，确认403 映射为权限错误、上传安全失败且不写账本。测试后已删除远端账本测试目录，隔离目录由用户移除不可变属性并清理。
+- **容器内 WebDAV 真实 NAS 同步**：在开发机 Docker 构建当前 0.7.0 的`WITH_WEBDAV=1` 镜像并通过 `devtools/check-docker-image.py --variant webdav`；以非 root 用户、`--network host` 挂载隔离配置、状态、缓存和只读模拟卡，设置`verify.mode: hash` 对真实 fnOS WebDAV 执行 `sync`：首次上传 1 张并哈希校验通过，二次同步跳过（0 新增），`status --json` 正常，`audit --hash` 无差异；追加未登记文件后容器内 `audit --hash --adopt` 成功采纳 1 个事件。测试后已删除远端隔离文件、临时镜像与本地临时目录；未在 NAS 本机 Docker 上复测。

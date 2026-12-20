@@ -19,9 +19,7 @@
 
 ## 0. 一句话理解
 
-照片文件保存在 NAS 照片目录里；NAS 上的只追加账本记录“每个内容哈希是否处理过”；
-本地 SQLite 只是可删除重建的缓存。删除 NAS 照片不会删除账本事件，因此不会重传；
-需要重传时，必须显式执行 `restore`。
+照片文件保存在 NAS 照片目录里；NAS 上的只追加账本记录“每个内容哈希是否处理过”；本地 SQLite 只是可删除重建的缓存。删除 NAS 照片不会删除账本事件，因此不会重传；需要重传时，必须显式执行 `restore`。
 
 ---
 
@@ -108,11 +106,9 @@ NAS PhotoSync 因此把三者拆开：
 
 这条不变量直接决定了两件事：
 
-1. **删除 NAS 照片不删除账本事件。**
-   用户在照片应用里删掉废片后，文件消失，但 `uploaded` 事件仍然存在。插卡时 NAS PhotoSync 看到该哈希已经是 `processed`，因此跳过，不重传。
+1. **删除 NAS 照片不删除账本事件。**用户在照片应用里删掉废片后，文件消失，但 `uploaded` 事件仍然存在。插卡时 NAS PhotoSync 看到该哈希已经是 `processed`，因此跳过，不重传。
 
-2. **账本丢失后只能恢复“现存照片”，不能恢复已删除照片的记录。**
-   用 NAS 目录重建账本时，只能为当前还在目录里的照片生成事件；已经删除的照片没有文件可供扫描，其“处理过”的记录无法恢复。这是本方案唯一的硬边界，详见 §9.6。
+2. **账本丢失后只能恢复“现存照片”，不能恢复已删除照片的记录。**用 NAS 目录重建账本时，只能为当前还在目录里的照片生成事件；已经删除的照片没有文件可供扫描，其“处理过”的记录无法恢复。这是本方案唯一的硬边界，详见 §9.6。
 
 ### 2.3 照片字节只做单向同步
 
@@ -270,18 +266,11 @@ SFTP 的 `list_files` 使用 `find -printf`，因此需要 GNU find；账本目�
 └── logs/                    # 日志（实际日志路径由配置决定）
 ```
 
-状态目录、SQLite/清单、账本镜像、outbox、journal 与锁路径由 `state.*` 派生或
-覆盖；日志路径由 `logging.file` 控制，`local` 后端的目标目录由
-`destination.local.photos_dir` / `ledger_dir` 控制，均不随 `state.dir` 改变。
+状态目录、SQLite/清单、账本镜像、outbox、journal 与锁路径由 `state.*` 派生或覆盖；日志路径由 `logging.file` 控制，`local` 后端的目标目录由`destination.local.photos_dir` / `ledger_dir` 控制，均不随 `state.dir` 改变。
 
 本地镜像不是装饰：NAS 暂时不可用时，它可以支撑 `rebuild` 和部分审计；同时它也是账本的第二份副本。
 
-在 POSIX 下，状态目录、本地镜像、outbox、journal 与日志目录在初始化时强制为
-`0o700`，已有宽松目录会收紧并记录告警；状态目录内的 SQLite（含 WAL/SHM 边车）、
-manifest、`host_id`、镜像段与 `.sha256` 边车、outbox 段、journal 与锁文件均为
-`0o600`（创建时不受进程 umask 影响）。创建/写入使用 `O_NOFOLLOW`、`O_EXCL` 或
-`mkstemp` 随机临时文件并校验普通文件/属主，清理前只删除确认是普通文件的临时
-路径，不会跟随预置符号链接写穿目标。
+在 POSIX 下，状态目录、本地镜像、outbox、journal 与日志目录在初始化时强制为`0o700`，已有宽松目录会收紧并记录告警；状态目录内的 SQLite（含 WAL/SHM 边车）、manifest、`host_id`、镜像段与 `.sha256` 边车、outbox 段、journal 与锁文件均为`0o600`（创建时不受进程 umask 影响）。创建/写入使用 `O_NOFOLLOW`、`O_EXCL` 或`mkstemp` 随机临时文件并校验普通文件/属主，清理前只删除确认是普通文件的临时路径，不会跟随预置符号链接写穿目标。
 
 `host_id` 在配置为空时首次生成，格式为 `<主机名>-<8位随机十六进制>`，并写入 `host_id` 文件供后续复用。`host_id` 必须是 `[A-Za-z0-9._-]{1,64}` 且不能为 `.` 或 `..`：配置中显式指定非法值时直接报错（`null` 视为未配置，其他非字符串类型报错）；本地 `host_id` 文件内容非法、为空或不可读时记录告警并重新生成；自动生成时主机名中的非法字符会替换为连字符，长度也会收敛到上限。重新生成会切换到新的 `<host_id>` 目录，旧标识对应的本地镜像、outbox 与 journal 目录**不会自动迁移或删除**，告警会提示用户按需人工确认或清理。
 
@@ -303,8 +292,7 @@ manifest、`host_id`、镜像段与 `.sha256` 边车、outbox 段、journal 与�
   → 尽力 fsync 目录项
 ```
 
-任何一步失败都会清理临时文件并保留/不创建目标段，不会留下截断的
-`*.jsonl`。`append` 写 outbox 失败时不会把这些事件应用到本地缓存。
+任何一步失败都会清理临时文件并保留/不创建目标段，不会留下截断的`*.jsonl`。`append` 写 outbox 失败时不会把这些事件应用到本地缓存。
 
 推送/移出 outbox 过程：
 
@@ -321,24 +309,9 @@ flush_outbox 读取 outbox/<host_id>/<name>.jsonl
   → 删除 outbox 文件（移动完成）
 ```
 
-读取方只匹配 `*.jsonl`，因此 `.tmp` 文件不会被当成完整段。段先落临时文件再改名，避免读到半个段。
-本地镜像拉取/严格拉取的段写入与 `.sha256` 边车同样使用同目录随机临时文件
-（0600）+ `fsync` + `os.replace`；清理前确认目标是普通文件。`ledger export` 改为
-流式逐行读取并按 `0o600` + 原子替换写出，跳过符号链接段且输出路径为符号链接时
-只替换链接本身。
-`flush_outbox` 的严格解析在缓存应用和远端推送之前执行，确保截断段不会被
-当作有效事件消费，也不会覆盖远端同名段或从 outbox 移出。在读取/解析任何
-段之前，先校验主机 outbox 目录不能是符号链接且必须是目录、每个段必须是
-常规文件（拒绝符号链接）且解析后仍在 outbox 根内；`append` 在写入 outbox
-之前同样复核整段序列化后的 JSONL/schema，失败时不创建段、不应用缓存、不
-推送。
+读取方只匹配 `*.jsonl`，因此 `.tmp` 文件不会被当成完整段。段先落临时文件再改名，避免读到半个段。本地镜像拉取/严格拉取的段写入与 `.sha256` 边车同样使用同目录随机临时文件（0600）+ `fsync` + `os.replace`；清理前确认目标是普通文件。`ledger export` 改为流式逐行读取并按 `0o600` + 原子替换写出，跳过符号链接段且输出路径为符号链接时只替换链接本身。`flush_outbox` 的严格解析在缓存应用和远端推送之前执行，确保截断段不会被当作有效事件消费，也不会覆盖远端同名段或从 outbox 移出。在读取/解析任何段之前，先校验主机 outbox 目录不能是符号链接且必须是目录、每个段必须是常规文件（拒绝符号链接）且解析后仍在 outbox 根内；`append` 在写入 outbox之前同样复核整段序列化后的 JSONL/schema，失败时不创建段、不应用缓存、不推送。
 
-本地镜像写入（拉取、推送、重建回放）同时维护 `ledger_segments.sha256` 与
-同目录 `<segment>.jsonl.sha256` 边车；旧镜像缺少二者时按兼容路径回放并记录
-告警，回放后补记摘要，但摘要/边车存在且不一致时拒绝回放。本地镜像段/边车
-读写统一使用 `newline=""`（不做平台换行转换），Windows 写入保持 LF，摘要
-与实际落盘字节一致；校验同时接受原始字节、LF 规范化与 CRLF 形式的候选
-摘要，以兼容旧 Windows 镜像或远端边车的换行差异。
+本地镜像写入（拉取、推送、重建回放）同时维护 `ledger_segments.sha256` 与同目录 `<segment>.jsonl.sha256` 边车；旧镜像缺少二者时按兼容路径回放并记录告警，回放后补记摘要，但摘要/边车存在且不一致时拒绝回放。本地镜像段/边车读写统一使用 `newline=""`（不做平台换行转换），Windows 写入保持 LF，摘要与实际落盘字节一致；校验同时接受原始字节、LF 规范化与 CRLF 形式的候选摘要，以兼容旧 Windows 镜像或远端边车的换行差异。
 
 ### 4.4 路径校验与信任边界
 
@@ -350,18 +323,9 @@ flush_outbox 读取 outbox/<host_id>/<name>.jsonl
 - `storage/journal.py` 的 `host_dir`、outbox 目录、远端 `<host_id>/` 相对路径以及上传临时文件前缀 `.temp` 使用的都是经过校验的 `host_id`（上传 `run_id` 与 `CardVerifier` 也做防御性校验）；
 - 本地镜像、outbox 与 journal 的目录枚举使用 `lstat`/`scandir(follow_symlinks=False)`（`core/fsutil.iter_regular_files`）跳过符号链接目录/文件与非普通文件；`LedgerStore.rebuild_from_mirror`、`LedgerClient._apply_local_mirror`/`_pull_strict` 与 `ledger export` 都不会读取或回放符号链接段；本地镜像段、`.sha256` 边车、outbox 段与文本读取统一经 `core/fsutil.open_regular_file`（`O_NOFOLLOW` + `O_NONBLOCK` + 普通文件校验）打开；只读 SQLite 连接（`preview`）同样校验数据库与 WAL/SHM 边车不是符号链接或非普通文件。
 
-该边界只阻止**路径穿越和越界写入/移动**，不等同于内容完整性保证；内容校验、
-事件 schema 与多主机写入边界见 §4.5 与 §5.2。
+该边界只阻止**路径穿越和越界写入/移动**，不等同于内容完整性保证；内容校验、事件 schema 与多主机写入边界见 §4.5 与 §5.2。
 
-**本地缓存隔离与 schema 复核**：本地 SQLite 缓存（`cache.db`）权限/属主异常
-或 schema 出现预置 trigger/view/未知对象（包括 `sqliteX*` 伪装名称及通过
-`writable_schema` 预置的 `sqlite_evil`/`SQLITE_evil`；仅白名单放行真实内部
-对象 `sqlite_sequence`、`sqlite_stat1`–`sqlite_stat4` 与
-`sqlite_autoindex_` 前缀索引）时，会删除旧数据库与 WAL/SHM/journal
-并重建为全新受控 schema，同时写入 `cache.db.untrusted` 持久化标记；标记覆盖只读打开、
-dry-run、`verify-card` 与后续所有打开命令，只有严格拉取/重建成功并复核 schema
-后才清除。硬路径问题（符号链接/非普通文件/属主不匹配/父目录符号链接）会在
-`connect` 抛错前先尝试安全写入标记，且不跟随父目录符号链接。
+**本地缓存隔离与 schema 复核**：本地 SQLite 缓存（`cache.db`）权限/属主异常或 schema 出现预置 trigger/view/未知对象（包括 `sqliteX*` 伪装名称及通过`writable_schema` 预置的 `sqlite_evil`/`SQLITE_evil`；仅白名单放行真实内部对象 `sqlite_sequence`、`sqlite_stat1`–`sqlite_stat4` 与`sqlite_autoindex_` 前缀索引）时，会删除旧数据库与 WAL/SHM/journal并重建为全新受控 schema，同时写入 `cache.db.untrusted` 持久化标记；标记覆盖只读打开、dry-run、`verify-card` 与后续所有打开命令，只有严格拉取/重建成功并复核 schema后才清除。硬路径问题（符号链接/非普通文件/属主不匹配/父目录符号链接）会在`connect` 抛错前先尝试安全写入标记，且不跟随父目录符号链接。
 
 ### 4.5 账本完整性、威胁边界与哈希链/签名评估
 
@@ -369,43 +333,13 @@ dry-run、`verify-card` 与后续所有打开命令，只有严格拉取/重建�
 
 **已实现的完整性检查**
 
-- **事件 schema 严格校验**：远端/本地段逐行按 §5.2 校验；`apply_events`
-  在写入 SQLite 前再次校验事件对象，非法事件不会导致 SQLite 绑定崩溃；
-  非严格模式跳过并汇总 ERROR 告警，严格模式抛出 `ValueError`。
-- **远端段校验**：`pull(strict=True)`（`verify-card` 与严格拉取）**始终**要求
-  并校验 `<segment>.jsonl.sha256`，即使配置 `ledger.verify_segments: false`
-  也会忽略该开关并记录告警（fail-closed）。普通 `pull` 在开关为 true 时
-  校验边车；缺失、格式非法或摘要不一致时记录 ERROR、跳过该段并输出跳过汇总，
-  不再静默继续。`verify_segments: false` 只影响普通拉取并会记录告警。
-- **本地镜像回放**：`_apply_local_mirror` 与 `pull` 复用本地段前，校验
-  `ledger_segments` 中记录的摘要以及同目录 `.sha256` 边车（存在时必须一致）；
-  不一致时跳过并尝试从远端重新下载校验；`rebuild_from_mirror` 在清空缓存
-  前保存已记录摘要，回放前逐段校验摘要与边车，不一致的段不进入缓存。旧镜像
-  既无记录摘要也无边车时记录告警并回放，随后补记摘要。
-- **outbox 原子性与严格消费**：见 §4.3；截断或含非法事件的段保留在 outbox，
-  不应用、不推送、不移出。
-- **本机写入隔离**：`LedgerClient._push_file` 只允许推送路径属于本机
-  `ledger.host_id` 的子目录，拒绝写入其他主机目录；每台机器只写自己的
-  `ledger/<host_id>/`，读取时合并所有主机目录。
-- **段/outbox 资源上限（SEC-10 已实现）**：账本段、outbox 段与单行的读取
-  受模块常量约束（默认单段 16 MiB、100,000 行、单行 1 MiB；测试可注入小
-  阈值）；`apply_segment_file` 超限时非严格模式记录英文 ERROR 并跳过该段、
-  严格模式抛出 `ValueError`，行数超限同样整段跳过，单行超限按非法行处理；
-  `LedgerClient._sha256_file_candidates`、`_read_text_exact` 与
-  `_parse_outbox_events` 在整文件读取前校验大小，超限 outbox 保留并等待人工
-  处理；`storage/journal.py` 改为流式逐行读取并限制文件大小（16 MiB）与行数
-  （100,000），超限跳过/停止并记录英文告警；`ledger export` 流式逐行读取并
-  限制单段 16 MiB、总量 64 MiB、1,000,000 行与单行 1 MiB，超限返回退出码 1
-  并清理临时输出、保留原目标文件。所有后端 `read_text` 均按 16 MiB 账本段
-  上限限流（WebDAV/SFTP/Local 统一对齐；`.sha256` 边车使用 4 KiB 更小上限），
-  `LedgerClient` 在哈希/写盘前再次校验实际段文本大小与边车 4 KiB 上限；
-  `LedgerStore._read_mirror_sidecar` 读取前以 `fstat` 限制边车 4 KiB；WebDAV
-  详见 [`webdav-backend-design.md`](webdav-backend-design.md)。
-- **rev 上限安全失败**：`LedgerStore.next_rev` 在已缓存 `rev >= MAX_REV`
-  时抛出 `RevisionLimitError`（`ValueError` 子类），不再返回越界值；同步
-  批次记录 ERROR 并跳过该事件，`restore` / `ignore` 返回退出码 1 并向用户
-  报告修订号上限，`ledger import --from-nas` / `audit --hash --adopt` 同样明确失败
-  而不是构造非法事件。
+- **事件 schema 严格校验**：远端/本地段逐行按 §5.2 校验；`apply_events`在写入 SQLite 前再次校验事件对象，非法事件不会导致 SQLite 绑定崩溃；非严格模式跳过并汇总 ERROR 告警，严格模式抛出 `ValueError`。
+- **远端段校验**：`pull(strict=True)`（`verify-card` 与严格拉取）**始终**要求并校验 `<segment>.jsonl.sha256`，即使配置 `ledger.verify_segments: false`也会忽略该开关并记录告警（fail-closed）。普通 `pull` 在开关为 true 时校验边车；缺失、格式非法或摘要不一致时记录 ERROR、跳过该段并输出跳过汇总，不再静默继续。`verify_segments: false` 只影响普通拉取并会记录告警。
+- **本地镜像回放**：`_apply_local_mirror` 与 `pull` 复用本地段前，校验`ledger_segments` 中记录的摘要以及同目录 `.sha256` 边车（存在时必须一致）；不一致时跳过并尝试从远端重新下载校验；`rebuild_from_mirror` 在清空缓存前保存已记录摘要，回放前逐段校验摘要与边车，不一致的段不进入缓存。旧镜像既无记录摘要也无边车时记录告警并回放，随后补记摘要。
+- **outbox 原子性与严格消费**：见 §4.3；截断或含非法事件的段保留在 outbox，不应用、不推送、不移出。
+- **本机写入隔离**：`LedgerClient._push_file` 只允许推送路径属于本机`ledger.host_id` 的子目录，拒绝写入其他主机目录；每台机器只写自己的`ledger/<host_id>/`，读取时合并所有主机目录。
+- **段/outbox 资源上限（SEC-10 已实现）**：账本段、outbox 段与单行的读取受模块常量约束（默认单段 16 MiB、100,000 行、单行 1 MiB；测试可注入小阈值）；`apply_segment_file` 超限时非严格模式记录英文 ERROR 并跳过该段、严格模式抛出 `ValueError`，行数超限同样整段跳过，单行超限按非法行处理；`LedgerClient._sha256_file_candidates`、`_read_text_exact` 与`_parse_outbox_events` 在整文件读取前校验大小，超限 outbox 保留并等待人工处理；`storage/journal.py` 改为流式逐行读取并限制文件大小（16 MiB）与行数（100,000），超限跳过/停止并记录英文告警；`ledger export` 流式逐行读取并限制单段 16 MiB、总量 64 MiB、1,000,000 行与单行 1 MiB，超限返回退出码 1并清理临时输出、保留原目标文件。所有后端 `read_text` 均按 16 MiB 账本段上限限流（WebDAV/SFTP/Local 统一对齐；`.sha256` 边车使用 4 KiB 更小上限），`LedgerClient` 在哈希/写盘前再次校验实际段文本大小与边车 4 KiB 上限；`LedgerStore._read_mirror_sidecar` 读取前以 `fstat` 限制边车 4 KiB；WebDAV详见 [`webdav-backend-design.md`](webdav-backend-design.md)。
+- **rev 上限安全失败**：`LedgerStore.next_rev` 在已缓存 `rev >= MAX_REV`时抛出 `RevisionLimitError`（`ValueError` 子类），不再返回越界值；同步批次记录 ERROR 并跳过该事件，`restore` / `ignore` 返回退出码 1 并向用户报告修订号上限，`ledger import --from-nas` / `audit --hash --adopt` 同样明确失败而不是构造非法事件。
 
 **哈希链 / 签名 / HMAC 评估与决策**
 
@@ -418,18 +352,10 @@ dry-run、`verify-card` 与后续所有打开命令，只有严格拉取/重建�
 
 **威胁边界（明确写入承诺）**
 
-- NAS 上的账本目录、`.sha256` 边车和照片目录都假设由可信同步账号/管理员
-  维护；被攻陷的 NAS、拥有账本写权限的本地用户或其他主机可以替换段与边车、
-  伪造符合 schema 的事件，甚至伪造照片文件。
-- 因此账本完整性加固**不能**提供针对恶意账本写入者的密码学证明；
-  `verify-card` 与账本只能证明“按当前可信 NAS 上的账本和文件状态一致”，
-  不能作为被攻陷 NAS 场景下的可信备份证明（见 `verify-card-design.md`）。
-- 多主机共享同一账本时，应用层已强制每台主机只写自己的 `<host_id>/`
-  子目录；若主机之间互不信任，建议在 NAS/文件系统层为每台主机配置独立
-  账号/ACL，只授予其对应 `<host_id>/` 目录的写权限（其他主机目录只读），
-  以隔离每主机写入权限。当前单机共享账号部署无法仅靠协议区分主机。
-- 旧版合法 v1 事件保持兼容：缺失的可选字段（如 `kind`、`size`）按既有规则
-  缺省读取；非法字段、越界数值与危险路径会被拒绝。
+- NAS 上的账本目录、`.sha256` 边车和照片目录都假设由可信同步账号/管理员维护；被攻陷的 NAS、拥有账本写权限的本地用户或其他主机可以替换段与边车、伪造符合 schema 的事件，甚至伪造照片文件。
+- 因此账本完整性加固**不能**提供针对恶意账本写入者的密码学证明；`verify-card` 与账本只能证明“按当前可信 NAS 上的账本和文件状态一致”，不能作为被攻陷 NAS 场景下的可信备份证明（见 `verify-card-design.md`）。
+- 多主机共享同一账本时，应用层已强制每台主机只写自己的 `<host_id>/`子目录；若主机之间互不信任，建议在 NAS/文件系统层为每台主机配置独立账号/ACL，只授予其对应 `<host_id>/` 目录的写权限（其他主机目录只读），以隔离每主机写入权限。当前单机共享账号部署无法仅靠协议区分主机。
+- 旧版合法 v1 事件保持兼容：缺失的可选字段（如 `kind`、`size`）按既有规则缺省读取；非法字段、越界数值与危险路径会被拒绝。
 
 ---
 
@@ -495,19 +421,9 @@ dry-run、`verify-card` 与后续所有打开命令，只有严格拉取/重建�
 | `kind` | 否 | `photo` 或 `video`；旧事件缺省按 `photo` 读取 |
 | `note` | 否 | 备注或原因，≤512 字符且无控制字符 |
 
-反序列化不做字符串/整数隐式转换：类型错误、缺失必填字段、越界数值和非法
-路径都会被拒绝。旧版合法 v1 事件（省略可选字段或 `kind`）保持兼容。段回放
-时，非严格模式跳过非法行并记录逐行 WARNING 与汇总 ERROR；严格模式遇到任意
-非法行（或非 UTF-8 段）抛出 `ValueError`。`apply_events` 在写 SQLite 前再次
-校验事件对象，非法事件被跳过并汇总告警，不会触发绑定异常。
+反序列化不做字符串/整数隐式转换：类型错误、缺失必填字段、越界数值和非法路径都会被拒绝。旧版合法 v1 事件（省略可选字段或 `kind`）保持兼容。段回放时，非严格模式跳过非法行并记录逐行 WARNING 与汇总 ERROR；严格模式遇到任意非法行（或非 UTF-8 段）抛出 `ValueError`。`apply_events` 在写 SQLite 前再次校验事件对象，非法事件被跳过并汇总告警，不会触发绑定异常。
 
-**兼容边界（SEC-01 之前的旧事件）**：SEC-01 之前写入的 v1 事件如果在
-`name` 或 `src` 中含有冒号（Windows ADS/盘符语义）、反斜杠、控制字符、
-`..`/绝对路径或其他不符合新路径规则的字符，会被新 schema 拒绝——不在
-“现有合法账本”兼容范围内。普通回放会逐行并汇总告警后跳过这些事件，严格
-拉取/`verify-card` 会把所在段视为非法并返回失败/`incomplete`；它们不会进入
-位置表或状态。确有历史数据需要恢复时，应先人工审查并修正账本（或通过
-`audit --hash --adopt` 为现存照片补登记），不能依赖静默接受危险路径。
+**兼容边界（SEC-01 之前的旧事件）**：SEC-01 之前写入的 v1 事件如果在`name` 或 `src` 中含有冒号（Windows ADS/盘符语义）、反斜杠、控制字符、`..`/绝对路径或其他不符合新路径规则的字符，会被新 schema 拒绝——不在“现有合法账本”兼容范围内。普通回放会逐行并汇总告警后跳过这些事件，严格拉取/`verify-card` 会把所在段视为非法并返回失败/`incomplete`；它们不会进入位置表或状态。确有历史数据需要恢复时，应先人工审查并修正账本（或通过`audit --hash --adopt` 为现存照片补登记），不能依赖静默接受危险路径。
 
 ### 5.3 状态只有两种
 
@@ -532,8 +448,7 @@ forgotten：用户明确要求重新处理，允许上传
 - 合并时取 `rev` 最大的事件决定状态；
 - `rev` 相同但状态不同，按 `(ts, host)` 的字典序决定，较晚的事件胜出；
 - 位置信息独立合并：所有 `uploaded` / `adopted` 事件的 `(hash, name)` 都会进入位置表，即使该事件不是最终状态事件；
-- `rev` 合法范围为 `1..1_000_000`（`MAX_REV`）；达到上限后 `next_rev` 显式
-  抛出 `RevisionLimitError`，调用方安全失败（见 §4.5），避免构造越界事件。
+- `rev` 合法范围为 `1..1_000_000`（`MAX_REV`）；达到上限后 `next_rev` 显式抛出 `RevisionLimitError`，调用方安全失败（见 §4.5），避免构造越界事件。
 
 这使多机时钟有偏差时，也不会因为事件到达顺序不同而把 `forgotten` 和 `uploaded` 的先后关系搞反。
 
@@ -542,8 +457,7 @@ forgotten：用户明确要求重新处理，允许上传
 当前只管理 `destination.photos_root` 一个照片根。如果同一内容在根目录下出现两次（例如平铺旧文件与月度新文件），账本仍然按哈希去重：
 
 - `photos` 按哈希记录状态；
-- `photo_locations` 记录该哈希出现过的所有 `(hash, name)`，`name` 是相对
-  `destination.photos_root` 的路径。
+- `photo_locations` 记录该哈希出现过的所有 `(hash, name)`，`name` 是相对`destination.photos_root` 的路径。
 
 因此删除其中一个文件时，`reconcile` 仍可能把该哈希标为 `present = 1`，只要另一个位置还存在。
 
@@ -551,8 +465,7 @@ forgotten：用户明确要求重新处理，允许上传
 
 账本记录：
 
-- `exif_time`：来源拍摄时间（照片 EXIF 或视频容器时间，按配置时区转为
-  本地 naive 时间）；
+- `exif_time`：来源拍摄时间（照片 EXIF 或视频容器时间，按配置时区转为本地 naive 时间）；
 - `tz`：解析出的 IANA 时区；
 - `taken_at`：按 `tz` 归一化后的 UTC 时间；
 - `time_source`：`exif` / `container` / `mtime`；
@@ -564,9 +477,7 @@ forgotten：用户明确要求重新处理，允许上传
 2. 如果照片没有 GPS，但同一天的其他照片已经推断出时区，则继承该时区；
 3. 如果仍无法推断，使用配置中的默认 `timezone`。
 
-没有 EXIF 或容器时间时，使用文件修改时间，并把 `time_source` 设为 `mtime`。
-MP4/MOV/M4V 的 `mvhd` 是 UTC，写入前按配置时区转换；`container` 来源的
-时间在多机部署中要求所有主机同时升级。
+没有 EXIF 或容器时间时，使用文件修改时间，并把 `time_source` 设为 `mtime`。MP4/MOV/M4V 的 `mvhd` 是 UTC，写入前按配置时区转换；`container` 来源的时间在多机部署中要求所有主机同时升级。
 
 **不记录 GPS 坐标。** GPS 只在推断时区时于内存中使用。原因是账本是明文、只追加、会在 NAS、本地镜像、多台机器和备份中复制的文件；坐标一旦写入就很难真正删除。日志同样不打印精确坐标，只记录“已读取 GPS”或“推断失败”。
 
@@ -620,8 +531,7 @@ CREATE INDEX idx_photos_src_size ON photos(src_name, size);
 CREATE INDEX idx_locations_name ON photo_locations(name);
 ```
 
-旧缓存缺少 `kind` 等新增列时由 `_ensure_columns()` 在本地做简单迁移；数据库
-损坏时 `storage/sqlite.py` 会备份并清掉 WAL/SHM 后重建。
+旧缓存缺少 `kind` 等新增列时由 `_ensure_columns()` 在本地做简单迁移；数据库损坏时 `storage/sqlite.py` 会备份并清掉 WAL/SHM 后重建。
 
 ### 6.3 热路径
 
@@ -694,23 +604,17 @@ SELECT hash FROM photos WHERE state = 'processed';
 
 ### 7.3 幂等性
 
-- 远程文件名由“拍摄时间 + 原文件名”确定，格式为
-  `YYYYMMDD_HHMMSS_mmm_原文件名`；
-- 同一毫秒内出现多个同名文件时，会插入三位计数器：
-  `YYYYMMDD_HHMMSS_mmm_001_原文件名`；
+- 远程文件名由“拍摄时间 + 原文件名”确定，格式为`YYYYMMDD_HHMMSS_mmm_原文件名`；
+- 同一毫秒内出现多个同名文件时，会插入三位计数器：`YYYYMMDD_HHMMSS_mmm_001_原文件名`；
 - 上传先写 `.temp` 临时文件，按 `transfer.verify.mode` 校验后再放到最终名；
 - 只有校验通过的传输结果才生成 `uploaded` 事件；
-- 最终名已存在时不覆盖：内容一致（比较远端 SHA-256）则复用已有文件，内容不一致时使用
-  `YYYYMMDD_HHMMSS_mmm_原名__<hash8>.扩展名`（必要时追加 `_2` 等）；
+- 最终名已存在时不覆盖：内容一致（比较远端 SHA-256）则复用已有文件，内容不一致时使用`YYYYMMDD_HHMMSS_mmm_原名__<hash8>.扩展名`（必要时追加 `_2` 等）；
 - 账本事件按 `(rev, ts, host)` 合并，重复应用不会产生重复状态；
 - 重复推送同一个段也是安全的，因为事件合并是幂等的。
 
 ### 7.4 卸载行为
 
-流程统一出口在已识别到相机卡且不是 dry-run 时按 `source.eject` 尝试卸载，
-包括空卡（`NO_PHOTOS`）、无新照片和成功上传；`never` 或 `watch --no-eject`
-不卸载，Windows 上调用只会记录不支持提示。卸载失败只记录 WARNING，不改变
-同步结果或退出码。
+流程统一出口在已识别到相机卡且不是 dry-run 时按 `source.eject` 尝试卸载，包括空卡（`NO_PHOTOS`）、无新照片和成功上传；`never` 或 `watch --no-eject`不卸载，Windows 上调用只会记录不支持提示。卸载失败只记录 WARNING，不改变同步结果或退出码。
 
 ---
 
@@ -834,18 +738,14 @@ nasphotosync audit
 nasphotosync audit --hash
 ```
 
-`local`/SFTP 在目标端计算照片的 SHA-256，避免把 14 GB 照片拉回 PC；
-`backend: webdav` 无服务端哈希，会流式下载到客户端计算（见第 3.3 节），
-耗时与流量取决于带宽。检查结果：
+`local`/SFTP 在目标端计算照片的 SHA-256，避免把 14 GB 照片拉回 PC；`backend: webdav` 无服务端哈希，会流式下载到客户端计算（见第 3.3 节），耗时与流量取决于带宽。检查结果：
 
 - 已知位置文件缺失 → `missing`；
 - 已知位置存在但哈希不同 → `content changed`；
 - NAS 上存在但账本没有 → `unknown`；
 - 账本有、NAS 全部位置都没有 → 内容已删除（正常，仍然跳过）。
 
-全量审计支持 `--media photos|videos|all`、`--since DATE`、`--max-size SIZE`
-过滤（过滤同时作用于远端哈希和账本位置比较）。它不改变状态，也不更新
-`present`；需要更新目录现状时运行 `reconcile`。
+全量审计支持 `--media photos|videos|all`、`--since DATE`、`--max-size SIZE`过滤（过滤同时作用于远端哈希和账本位置比较）。它不改变状态，也不更新`present`；需要更新目录现状时运行 `reconcile`。
 
 ### 9.5 adopt
 
@@ -855,12 +755,7 @@ nasphotosync audit --hash --adopt
 
 在发现 `unknown` 文件后，可以扫描 NAS 照片目录、计算哈希、生成 `adopted` 事件，把未登记文件补入账本。这个操作会追加事件，不会删除或改写已有事件。
 
-`local` 在进程内哈希并以 argv 列表调用本机 `exiftool`（无 shell），`sftp`
-通过远端 shell 调用 `sha256sum` 与 `exiftool`（绝对路径 + `--`）；无远端 shell
-的 `webdav` 在 `--hash --adopt` 时合并为单次流式扫描：每个候选文件只下载一次，
-所有文件计算 SHA-256，仅账本未知路径额外解析元数据并生成 adopted 事件，避免
-二次下载整个照片库。认证/权限/网络错误中止且不写事件；单独消失的 404 文件跳过
-并记录日志；本地临时文件逐个删除。
+`local` 在进程内哈希并以 argv 列表调用本机 `exiftool`（无 shell），`sftp`通过远端 shell 调用 `sha256sum` 与 `exiftool`（绝对路径 + `--`）；无远端 shell的 `webdav` 在 `--hash --adopt` 时合并为单次流式扫描：每个候选文件只下载一次，所有文件计算 SHA-256，仅账本未知路径额外解析元数据并生成 adopted 事件，避免二次下载整个照片库。认证/权限/网络错误中止且不写事件；单独消失的 404 文件跳过并记录日志；本地临时文件逐个删除。
 
 ### 9.6 账本丢失后的恢复边界
 
@@ -910,18 +805,13 @@ nasphotosync ledger import --from-nas
 
 - 每台机器有稳定的 `host_id`，只写自己的 `ledger/<host_id>/`；
 - 启动时拉取所有主机的段，合并到本地缓存；
-- 上传使用确定性文件名、临时文件和不覆盖改名；重复传输时内容一致则复用，
-  内容不一致时生成哈希后缀新名，不会覆盖已有文件；
+- 上传使用确定性文件名、临时文件和不覆盖改名；重复传输时内容一致则复用，内容不一致时生成哈希后缀新名，不会覆盖已有文件；
 - `rev` 按状态版本合并，多机并发修改同一哈希时按 `(rev, ts, host)` 确定性合并；
-- 同一张物理卡不会同时插入两台机器；典型部署是每次只把一张卡插入其中一台
-  机器，前一跳账本同步到 NAS 后，后一跳会直接跳过已处理内容；
-- 多台机器同时同步不同的卡，或同一张卡在前一跳账本段尚未推送时换到另一台
-  机器，可能重复传输相同内容并产生重复事件，但不会产生两条不同状态；配置
-  一致时相同内容会复用已有最终文件，代价是额外的读取和传输时间；
+- 同一张物理卡不会同时插入两台机器；典型部署是每次只把一张卡插入其中一台机器，前一跳账本同步到 NAS 后，后一跳会直接跳过已处理内容；
+- 多台机器同时同步不同的卡，或同一张卡在前一跳账本段尚未推送时换到另一台机器，可能重复传输相同内容并产生重复事件，但不会产生两条不同状态；配置一致时相同内容会复用已有最终文件，代价是额外的读取和传输时间；
 - 如果两台机器的 `timezone` 配置不同，同一张照片可能生成不同文件名，产生两份内容相同的文件。多机部署时应统一时区配置；必要时可以以后用 `claim` 目录做原子占位。
 
-`claim` 原子占位目前尚未实现，属于后续可选增强，只用于减少多机并发时的
-重复工作，不是数据正确性的前提。
+`claim` 原子占位目前尚未实现，属于后续可选增强，只用于减少多机并发时的重复工作，不是数据正确性的前提。
 
 ---
 
@@ -929,10 +819,7 @@ nasphotosync ledger import --from-nas
 
 ### 11.1 命令
 
-用户命令、参数和退出码以 [`docs/user/commands.md`](../../user/commands.md)、
-[`docs/user/daily-use.md`](../../user/daily-use.md) 和
-[`docs/user/ledger-and-recovery.md`](../../user/ledger-and-recovery.md) 为准。
-与账本直接相关的命令包括：
+用户命令、参数和退出码以 [`docs/user/commands.md`](../../user/commands.md)、[`docs/user/daily-use.md`](../../user/daily-use.md) 和[`docs/user/ledger-and-recovery.md`](../../user/ledger-and-recovery.md) 为准。与账本直接相关的命令包括：
 
 - `nasphotosync preview`：完全离线的本地预览，只读本地缓存/清单，不访问 NAS；
 - `nasphotosync status`：推送 outbox、拉取账本并显示缓存状态；
@@ -945,22 +832,17 @@ nasphotosync ledger import --from-nas
 - `nasphotosync restore` / `ignore`：写入 `forgotten` / `ignored` 事件；
 - `nasphotosync verify-card`：只读备份核验，不改写账本或缓存业务状态。
 
-`python -m nas_photosync` 在无参数时等价于 `sync`；传设备名请使用显式
-`sync <device>`。systemd/udev 模板使用安装后的可执行文件：
+`python -m nas_photosync` 在无参数时等价于 `sync`；传设备名请使用显式`sync <device>`。systemd/udev 模板使用安装后的可执行文件：
 
 ```ini
 ExecStart=nasphotosync sync --udev %i
 ```
 
-`python -m nas_photosync` 同样会把 CLI 返回码通过 `SystemExit` 传给
-systemd/udev，失败不会被伪装成成功。命令实现位置和新增命令步骤见
-[`development.md`](../development.md) 第 6 节。
+`python -m nas_photosync` 同样会把 CLI 返回码通过 `SystemExit` 传给systemd/udev，失败不会被伪装成成功。命令实现位置和新增命令步骤见[`development.md`](../development.md) 第 6 节。
 
 ### 11.2 配置
 
-字段的完整示例、默认值和用户说明以
-[`docs/user/configuration.md`](../../user/configuration.md) 为准；实现侧的默认值、
-深度合并、路径派生和校验规则见 [`development.md`](../development.md) 第 5 节。
+字段的完整示例、默认值和用户说明以[`docs/user/configuration.md`](../../user/configuration.md) 为准；实现侧的默认值、深度合并、路径派生和校验规则见 [`development.md`](../development.md) 第 5 节。
 
 与账本语义直接相关的字段：
 
@@ -978,14 +860,8 @@ systemd/udev，失败不会被伪装成成功。命令实现位置和新增命�
 
 ### 11.3 安全约定
 
-- SSH 使用固定 `known_hosts`，`destination.sftp.strict_host_key_checking` 与
-  `batch_mode` 必须保持 `true`：显式 `false` 会被配置校验直接拒绝（`doctor`
-  与 `watch` 预检报错，`SSHConfig` 直接构造同样拒绝），非法/空布尔值回退
-  `true` 并告警；主机与用户名禁止以 `-` 开头或包含空白/控制字符，端口必须
-  为 1–65535 的整数；POSIX 连接复用控制套接字放在用户专属 `0700` 目录
-  （`$XDG_RUNTIME_DIR/nas-photosync`，含 `%C`）；
-- `host_id` 只允许 `[A-Za-z0-9._-]{1,64}` 且非 `.`/`..`；远端账本列表与
-  本地镜像/outbox 路径都经过校验和包含性检查，不信任远端返回的路径；
+- SSH 使用固定 `known_hosts`，`destination.sftp.strict_host_key_checking` 与`batch_mode` 必须保持 `true`：显式 `false` 会被配置校验直接拒绝（`doctor`与 `watch` 预检报错，`SSHConfig` 直接构造同样拒绝），非法/空布尔值回退`true` 并告警；主机与用户名禁止以 `-` 开头或包含空白/控制字符，端口必须为 1–65535 的整数；POSIX 连接复用控制套接字放在用户专属 `0700` 目录（`$XDG_RUNTIME_DIR/nas-photosync`，含 `%C`）；
+- `host_id` 只允许 `[A-Za-z0-9._-]{1,64}` 且非 `.`/`..`；远端账本列表与本地镜像/outbox 路径都经过校验和包含性检查，不信任远端返回的路径；
 - 本地数据目录建议 `700`，数据库、账本段、锁文件建议 `600`；
 - 账本不记录 GPS，日志不打印坐标；
 - 账本目录放在照片应用管理的目录之外，避免被照片应用索引或误删。
@@ -1001,11 +877,9 @@ systemd/udev，失败不会被伪装成成功。命令实现位置和新增命�
 
 两个 timer 都使用 `Persistent=true`，机器关机错过时间后会在开机后补跑；同时设置随机延迟，避免与其他任务同时启动。
 
-安装、卸载、查看日志和手动触发的具体命令见
-[`docs/user/ledger-and-recovery.md`](../../user/ledger-and-recovery.md) 的“定时维护”一节。
+安装、卸载、查看日志和手动触发的具体命令见[`docs/user/ledger-and-recovery.md`](../../user/ledger-and-recovery.md) 的“定时维护”一节。
 
-设计上的关键点：定时任务和插卡同步共用本地 `flock`。同步遇到其他任务时
-快速失败，维护任务等待同步结束，避免与上传争抢 I/O。
+设计上的关键点：定时任务和插卡同步共用本地 `flock`。同步遇到其他任务时快速失败，维护任务等待同步结束，避免与上传争抢 I/O。
 
 ---
 
@@ -1061,12 +935,9 @@ uv run pre-commit run --all-files
 
 ### 13.2 端到端测试
 
-自动化端到端流程由 `tests/integration/test_watch_flow.py` 覆盖：使用临时目录
-模拟 SD 卡和本地模拟 NAS，测试首次上传、删除后不重传、`reconcile`、`restore`
-后重传、`ignore` 后不上传，以及锁和退出码行为，不读取生产配置或访问真实 NAS。
+自动化端到端流程由 `tests/integration/test_watch_flow.py` 覆盖：使用临时目录模拟 SD 卡和本地模拟 NAS，测试首次上传、删除后不重传、`reconcile`、`restore`后重传、`ignore` 后不上传，以及锁和退出码行为，不读取生产配置或访问真实 NAS。
 
-真实 NAS 与真实读卡器上的验收仍按第 13.3 节和手工验收记录执行；不再维护
-依赖生产配置的手工 `scripts/e2e-test.sh`。
+真实 NAS 与真实读卡器上的验收仍按第 13.3 节和手工验收记录执行；不再维护依赖生产配置的手工 `scripts/e2e-test.sh`。
 
 ### 13.3 真实环境验证
 

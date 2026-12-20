@@ -5,20 +5,13 @@
 > 适用平台：Linux / Windows / NAS Docker
 > 最后更新：2026-12-20
 
-本页给第一次使用 NAS PhotoSync 的你：按顺序完成安装、配置、预检和第一次同步。
-开始前，使用 SSH/SFTP 请先按 [`install-nas.md`](install-nas.md) 准备 NAS 账号、
-目录、SSH 密钥与 `known_hosts`；其他平台的准备工作见
-[`install-linux-desktop.md`](install-linux-desktop.md)、
-[`install-linux-headless.md`](install-linux-headless.md)、
-[`install-windows.md`](install-windows.md) 和
-[`install-nas-docker.md`](install-nas-docker.md)。
+本页给第一次使用 NAS PhotoSync 的你：按顺序完成安装、配置、预检和第一次同步。开始前，使用 SSH/SFTP 请先按 [`install-nas.md`](install-nas.md) 准备 NAS 账号、目录、SSH 密钥与 `known_hosts`；其他平台的准备工作见[`install-linux-desktop.md`](install-linux-desktop.md)、[`install-linux-headless.md`](install-linux-headless.md)、[`install-windows.md`](install-windows.md) 和[`install-nas-docker.md`](install-nas-docker.md)。
 
 ---
 
 ## 1. 安装程序
 
-需要 Python 3.12 或更高版本，以及 [uv](https://docs.astral.sh/uv/) 或
-[pipx](https://pipx.pypa.io/)。复制其中一条命令即可：
+需要 Python 3.12 或更高版本，以及 [uv](https://docs.astral.sh/uv/) 或[pipx](https://pipx.pypa.io/)。复制其中一条命令即可：
 
 ```bash
 uv tool install nas-photosync
@@ -34,11 +27,7 @@ uv tool install 'nas-photosync[webdav]'
 pipx install 'nas-photosync[webdav]'
 ```
 
-Linux udev/systemd 集成需要 systemd；SFTP 后端需要系统 OpenSSH Client。在运行
-机器上使用 `backend: local` 执行 `ledger import --from-nas` 或
-`audit --hash --adopt` 时需要本机 `exiftool`。使用 `backend: webdav` 前，请先按
-[`configuration.md`](configuration.md) 第 4.3 节准备单行密码文件（POSIX 下
-`chmod 600`）。
+Linux udev/systemd 集成需要 systemd；SFTP 后端需要系统 OpenSSH Client。在运行机器上使用 `backend: local` 执行 `ledger import --from-nas` 或`audit --hash --adopt` 时需要本机 `exiftool`。使用 `backend: webdav` 前，请先按[`configuration.md`](configuration.md) 第 4.3 节准备单行密码文件（POSIX 下`chmod 600`）。
 
 ### 1.1 升级与卸载
 
@@ -56,22 +45,16 @@ uv tool uninstall nas-photosync
 pipx uninstall nas-photosync
 ```
 
-使用 WebDAV 后端时，升级后请确认仍安装 `[webdav]` extra；必要时用带 extra 的
-命令重新安装（`uv tool install --force 'nas-photosync[webdav]'`，或
-`pipx install --force 'nas-photosync[webdav]'`），详见
-[`configuration.md`](configuration.md) 第 4.3 节。
+使用 WebDAV 后端时，升级后请确认仍安装 `[webdav]` extra；必要时用带 extra 的命令重新安装（`uv tool install --force 'nas-photosync[webdav]'`，或`pipx install --force 'nas-photosync[webdav]'`），详见[`configuration.md`](configuration.md) 第 4.3 节。
 
-如果安装过 udev/systemd 集成，卸载程序前先移除系统单元（`system` 子命令与选项见
-[`commands.md`](commands.md) 第 18 节，平台差异见 Linux 桌面与无头安装文档）：
+如果安装过 udev/systemd 集成，卸载程序前先移除系统单元（`system` 子命令与选项见[`commands.md`](commands.md) 第 18 节，平台差异见 Linux 桌面与无头安装文档）：
 
 ```bash
 sudo "$(command -v nasphotosync)" system uninstall-udev
 sudo "$(command -v nasphotosync)" system uninstall-timers
 ```
 
-源码运行使用 `git pull` + `uv sync`（启用 WebDAV 时用 `uv sync --extra webdav`）；
-容器镜像升级按 [`install-nas-docker.md`](install-nas-docker.md) 更换镜像标签并重启
-容器。
+源码运行使用 `git pull` + `uv sync`（启用 WebDAV 时用 `uv sync --extra webdav`）；容器镜像升级按 [`install-nas-docker.md`](install-nas-docker.md) 更换镜像标签并重启容器。
 
 ---
 
@@ -83,15 +66,9 @@ sudo "$(command -v nasphotosync)" system uninstall-timers
 nasphotosync config init --interactive
 ```
 
-向导会询问所选后端（`sftp` / `local` / `webdav`）必须由你填写的字段和时区，
-做一次只读连通性检查后保存配置；已有配置会加载后原地修改。字段、校验规则与
-编辑已有配置的完整说明见 [`configuration.md`](configuration.md) 第 1.2 节
-「交互式配置向导」，退出码见 [`commands.md`](commands.md)。
+向导会询问所选后端（`sftp` / `local` / `webdav`）必须由你填写的字段和时区，做一次只读连通性检查后保存配置；已有配置会加载后原地修改。字段、校验规则与编辑已有配置的完整说明见 [`configuration.md`](configuration.md) 第 1.2 节「交互式配置向导」，退出码见 [`commands.md`](commands.md)。
 
-> **NAS Docker 用户**：容器内的 `/config` 是只读挂载，不能使用交互式向导。
-> 请在 NAS 宿主机上用 `nasphotosync config init --profile nas-docker` 生成模板
-> 并编辑后放入 `config/config.yaml`，详见
-> [`install-nas-docker.md`](install-nas-docker.md) 第 3 节。
+> **NAS Docker 用户**：容器内的 `/config` 是只读挂载，不能使用交互式向导。请在 NAS 宿主机上用 `nasphotosync config init --profile nas-docker` 生成模板并编辑后放入 `config/config.yaml`，详见[`install-nas-docker.md`](install-nas-docker.md) 第 3 节。
 
 ---
 
@@ -105,10 +82,7 @@ nasphotosync watch           # 等待一张卡，同步一次后退出
 nasphotosync verify-card     # 同步成功后只读核验卡片是否已安全备份
 ```
 
-`doctor` 报告必填项未配置或连接失败时，先按提示修复配置、网络或 SSH 密钥，再
-重新运行。`watch` 完成一次同步后即可插入同一张卡验证不会重复上传；确认
-`verify-card` 给出安全结论后再自行决定是否格式化卡片，细节见
-[`ledger-and-recovery.md`](ledger-and-recovery.md)。
+`doctor` 报告必填项未配置或连接失败时，先按提示修复配置、网络或 SSH 密钥，再重新运行。`watch` 完成一次同步后即可插入同一张卡验证不会重复上传；确认`verify-card` 给出安全结论后再自行决定是否格式化卡片，细节见[`ledger-and-recovery.md`](ledger-and-recovery.md)。
 
 ---
 
@@ -116,11 +90,7 @@ nasphotosync verify-card     # 同步成功后只读核验卡片是否已安全�
 
 完成本页就足够开始第一次同步了。想进一步了解高级设置和日常使用：
 
-- **配置字段、默认值与修改示例**：[`configuration.md`](configuration.md)。配置
-  文件默认位于 `~/.config/nas-photosync/config.yaml`（Windows 为
-  `C:\Users\<用户名>\.config\nas-photosync\config.yaml`）；可以直接编辑字段，
-  也可以再次运行 `nasphotosync config init --interactive` 原地修改，改完运行
-  `nasphotosync doctor` 验证；
+- **配置字段、默认值与修改示例**：[`configuration.md`](configuration.md)。配置文件默认位于 `~/.config/nas-photosync/config.yaml`（Windows 为`C:\Users\<用户名>\.config\nas-photosync\config.yaml`）；可以直接编辑字段，也可以再次运行 `nasphotosync config init --interactive` 原地修改，改完运行`nasphotosync doctor` 验证；
 - **全部命令、参数与退出码**：[`commands.md`](commands.md)；
 - **声音、桌面通知与无头推送**：[`notifications.md`](notifications.md)；
 - **日常操作、日志与卸载**：[`daily-use.md`](daily-use.md)；

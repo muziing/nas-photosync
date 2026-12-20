@@ -19,9 +19,7 @@
 
 ## 1. 架构背景（历史）
 
-以下内容是 2026-12-09 重构前的背景记录，用于解释当前分层为什么存在。
-当前开发约定以本文第 3、4、7 节和
-[`development.md`](development.md) 为准。
+以下内容是 2026-12-09 重构前的背景记录，用于解释当前分层为什么存在。当前开发约定以本文第 3、4、7 节和[`development.md`](development.md) 为准。
 
 NAS PhotoSync 早期将所有模块平铺在 `src/nas_photosync/` 顶层，随着功能增加出现：
 
@@ -187,19 +185,12 @@ cli       → app, core
 
 约束（由 `tests/test_architecture.py` 静态校验）：
 
-- `core/` 不导入任何 `nas_photosync.*` 模块；`core/fsutil.py` 只使用标准库，
-  为各层提供统一的私有权限、`O_NOFOLLOW`/`O_NONBLOCK` 普通文件打开与父级符号
-  链接拒绝（保留原始 `..` 组件；平台不支持 `O_NOFOLLOW` 时以 `lstat` + `fstat`
-  身份复核替代；支持传入可信根前缀跳过根锚点但继续拒绝根以下符号链接）、
-  原子写与符号链接安全遍历原语。
+- `core/` 不导入任何 `nas_photosync.*` 模块；`core/fsutil.py` 只使用标准库，为各层提供统一的私有权限、`O_NOFOLLOW`/`O_NONBLOCK` 普通文件打开与父级符号链接拒绝（保留原始 `..` 组件；平台不支持 `O_NOFOLLOW` 时以 `lstat` + `fstat`身份复核替代；支持传入可信根前缀跳过根锚点但继续拒绝根以下符号链接）、原子写与符号链接安全遍历原语。
 - `storage/` 不导入 `ledger/`、`sync/`、`cli/`。
-- `media/` 不导入 `source/`；设备识别通过 `media/exif.py`、`media/heif.py`、
-  `media/video_meta.py`、`media/paths.py` 使用媒体能力。
+- `media/` 不导入 `source/`；设备识别通过 `media/exif.py`、`media/heif.py`、`media/video_meta.py`、`media/paths.py` 使用媒体能力。
 - `target/`、`ledger/` 不导入 `media/`；共享模型放在 `core/photo.py`。
-- `cli/` 只依赖 `app/` 与 `core/`，不直接依赖 `source/`、`ledger/`、
-  `platforms/` 或 `sync/`。
-- `sync/pipeline.py` 不创建配置、不初始化日志、不装配真实组件；这些由
-  `app/runner.py` 与 `app/runtime.py` 完成。
+- `cli/` 只依赖 `app/` 与 `core/`，不直接依赖 `source/`、`ledger/`、`platforms/` 或 `sync/`。
+- `sync/pipeline.py` 不创建配置、不初始化日志、不装配真实组件；这些由`app/runner.py` 与 `app/runtime.py` 完成。
 - `app/watch.py` 提供 `sync_func` 注入点，测试和未来的多卡队列可替换同步函数。
 - 只有 `app/runtime.py` 可以同时依赖所有组件并装配真实实现。
 
@@ -223,17 +214,12 @@ cli       → app, core
 包级环检查：**当前无包级循环依赖，也没有反向跨层导入**。历史重构中已完成：
 
 - `app ↔ sync`：`watch` 编排上移到 `app/watch.py`，`sync` 不再引用 `app`；
-- `app ↔ source`：`source.lifecycle` 改为接收卸载策略字符串，不再引用
-  `app.config`；
-- `source ↔ media`：扩展名常量集中到 `core/media.py`，`media` 不再引用
-  `source`；
-- `target/ledger → media`：`PhotoFile` 移到 `core`，NAS 导入编排移到
-  `sync/import_nas.py`；
+- `app ↔ source`：`source.lifecycle` 改为接收卸载策略字符串，不再引用`app.config`；
+- `source ↔ media`：扩展名常量集中到 `core/media.py`，`media` 不再引用`source`；
+- `target/ledger → media`：`PhotoFile` 移到 `core`，NAS 导入编排移到`sync/import_nas.py`；
 - `cli → source/ledger/platforms/sync`：统一改走 `app/services.py` 门面。
 
-阶段逻辑分别位于 `sync/verify.py`、`sync/staging.py`、`sync/hashing.py`、
-`sync/upload.py`，配置默认值与解析器位于 `app/config_*.py`，
-`verify-card` 编排位于 `sync/card_verify.py`。
+阶段逻辑分别位于 `sync/verify.py`、`sync/staging.py`、`sync/hashing.py`、`sync/upload.py`，配置默认值与解析器位于 `app/config_*.py`，`verify-card` 编排位于 `sync/card_verify.py`。
 
 ---
 
@@ -257,11 +243,7 @@ _direct_upload       # transfer.strategy=direct 或单个超大文件回退直�
   └─ _hash_candidates → _upload
 ```
 
-`_resolve_mount` 与 `_identify_card` 委托给 `sync/discovery.py`；
-`_verify_samples`、`_stage_and_upload`、`_direct_upload`、`_upload` 只保留薄委托，
-具体阶段实现分别在 `sync/verify.py`、`sync/staging.py`、`sync/hashing.py`、
-`sync/upload.py`。阶段职责与 dry-run/preview 边界以上文流程与
-[`design/preview-design.md`](design/preview-design.md) 为准。
+`_resolve_mount` 与 `_identify_card` 委托给 `sync/discovery.py`；`_verify_samples`、`_stage_and_upload`、`_direct_upload`、`_upload` 只保留薄委托，具体阶段实现分别在 `sync/verify.py`、`sync/staging.py`、`sync/hashing.py`、`sync/upload.py`。阶段职责与 dry-run/preview 边界以上文流程与[`design/preview-design.md`](design/preview-design.md) 为准。
 
 统一出口负责：
 
@@ -269,12 +251,9 @@ _direct_upload       # transfer.strategy=direct 或单个超大文件回退直�
 - 已识别相机卡且不是 dry-run 时按 `source.eject` 策略卸载；
 - 关闭清单与本地缓存。
 
-`SyncDeps` 通过工厂延迟创建 `LedgerStore`、`LedgerClient` 和
-`ManifestStore`，保持非相机卡场景不访问 NAS 的行为。
+`SyncDeps` 通过工厂延迟创建 `LedgerStore`、`LedgerClient` 和`ManifestStore`，保持非相机卡场景不访问 NAS 的行为。
 
-完全离线的 `preview` 不走 `SyncPipeline`：`sync/preview.py` 只装配源卡识别、
-扫描、重命名和只读本地状态读取，不构建目标后端、账本客户端或上传器，也不
-调用 `Feedback`/外部钩子；详见 [`design/preview-design.md`](design/preview-design.md)。
+完全离线的 `preview` 不走 `SyncPipeline`：`sync/preview.py` 只装配源卡识别、扫描、重命名和只读本地状态读取，不构建目标后端、账本客户端或上传器，也不调用 `Feedback`/外部钩子；详见 [`design/preview-design.md`](design/preview-design.md)。
 
 ### 4.2 运行时装配
 
@@ -291,114 +270,60 @@ _direct_upload       # transfer.strategy=direct 或单个超大文件回退直�
 - `build_card_verify_session`（`verify-card` 的只读组件会话）
 - `build_runtime`
 
-`SyncDeps` 持有 `TargetBackend`，不再持有 `ssh_config`；`Runtime.backend`
-是当前目标后端，`Runtime.ssh_config` 仅 SFTP 后端有值。后端契约与能力模型见
-[`design/backend-architecture.md`](design/backend-architecture.md)。
+`SyncDeps` 持有 `TargetBackend`，不再持有 `ssh_config`；`Runtime.backend`是当前目标后端，`Runtime.ssh_config` 仅 SFTP 后端有值。后端契约与能力模型见[`design/backend-architecture.md`](design/backend-architecture.md)。
 
 `app/runner.py` 只做参数校验、配置加载、日志初始化、依赖装配和流水线调用。
 
 ### 4.3 CLI
 
-`cli/__init__.py` 只保留 `main()` 和命令分发；参数、输出、锁装饰器和命令实现
-分别位于独立模块。命令按业务域分组，避免单文件继续膨胀。
+`cli/__init__.py` 只保留 `main()` 和命令分发；参数、输出、锁装饰器和命令实现分别位于独立模块。命令按业务域分组，避免单文件继续膨胀。
 
 ### 4.4 去重与收敛
 
-- JPG/RAW EXIF 解析在 `media/exif.py`；HEIF/视频时间分别由
-  `media/heif.py`、`media/video_meta.py` 读取，统一经 `media/metadata.py`
-  分发；扩展名与媒体类型常量在 `core/media.py`。
+- JPG/RAW EXIF 解析在 `media/exif.py`；HEIF/视频时间分别由`media/heif.py`、`media/video_meta.py` 读取，统一经 `media/metadata.py`分发；扩展名与媒体类型常量在 `core/media.py`。
 - SQLite 连接、PRAGMA 与损坏备份统一在 `storage/sqlite.py`；状态/缓存/日志/
-  outbox 目录与本地敏感文件权限、`O_NOFOLLOW` 与原子写原语统一在
-  `core/fsutil.py`，避免各层重复实现或直接按 umask 创建敏感文件。
-- 跨平台文件名清洗、`host_id` 校验与控制字符转义统一在
-  `core/filenames.py`（`sanitize_filename`、`escape_control_characters`），
-  扫描/重命名/暂存/SFTP 边界、CLI 人类可读输出与 `app/logging.py` 的
-  `SafeFormatter` 共用，避免各处重复实现或遗漏转义。
+  outbox 目录与本地敏感文件权限、`O_NOFOLLOW` 与原子写原语统一在`core/fsutil.py`，避免各层重复实现或直接按 umask 创建敏感文件。
+- 跨平台文件名清洗、`host_id` 校验与控制字符转义统一在`core/filenames.py`（`sanitize_filename`、`escape_control_characters`），扫描/重命名/暂存/SFTP 边界、CLI 人类可读输出与 `app/logging.py` 的`SafeFormatter` 共用，避免各处重复实现或遗漏转义。
 - 大小写不敏感路径查找统一在 `media/paths.py`。
 - SSD 检测从缓存模块移到 `platforms/disk.py`。
-- `NASUploader` 保留为 `UploadEngine` + `SSHBackend` 的兼容门面，新代码应
-  直接依赖 `TargetBackend` 与 `UploadEngine`。
+- `NASUploader` 保留为 `UploadEngine` + `SSHBackend` 的兼容门面，新代码应直接依赖 `TargetBackend` 与 `UploadEngine`。
 - `operation_lock` 接收锁文件路径，平台锁不再依赖 `Config`。
 - `list_candidate_mounts()` 不再接收未使用的配置参数。
-- `verify-card` 的只读判定在 `sync/card_verify.py`，通过
-  `build_card_verify_session` 装配；它不进入同步流水线，也不写账本、清单或
-  源卡。
+- `verify-card` 的只读判定在 `sync/card_verify.py`，通过`build_card_verify_session` 装配；它不进入同步流水线，也不写账本、清单或源卡。
 
 ### 4.5 平台模块边界
 
-`source/mounts.py` 与 `source/cardid.py` 仍在一个文件内包含 Linux/Windows
-分支。当前两处逻辑规模有限、共享常量与辅助函数，继续拆分带来的测试 patch
-成本高于收益，因此保留为单一平台适配模块；`platforms/disk.py` 已独立。
+`source/mounts.py` 与 `source/cardid.py` 仍在一个文件内包含 Linux/Windows分支。当前两处逻辑规模有限、共享常量与辅助函数，继续拆分带来的测试 patch成本高于收益，因此保留为单一平台适配模块；`platforms/disk.py` 已独立。
 
 ---
 
 ### 4.6 国际化（i18n）
 
-- **分层**：`core/i18n.py` 只做内存查表；`app/i18n.py` 负责语言协商、
-  `locales/*.json` 加载与 fallback；`cli/context.py` 在配置加载后按
-  `language` 重新归并语言。
+- **分层**：`core/i18n.py` 只做内存查表；`app/i18n.py` 负责语言协商、`locales/*.json` 加载与 fallback；`cli/context.py` 在配置加载后按`language` 重新归并语言。
 - **语言优先级**：`--lang` > `NASPHOTOSYNC_LANG` > 配置 `language` >
   `LC_ALL`/`LC_MESSAGES`/`LANGUAGE`/`LANG` > 系统 UI 语言 > `en`。
-- **两阶段**：构造解析器前只按 CLI/环境/系统设置语言，保证 `--help` 不依赖
-  配置文件；配置加载后再叠加 `language`。
-- **翻译方式**：英文原文即 msgid，用户可见文案调用 `tr()`/`trn()`；缺翻译
-  回落英文。繁体暂由别名映射到简体，注册 `zh-Hant` 即可扩展。
-- **日志以英文为主**：核心流程日志不调用 `tr()`，并写入 stderr（少数组件/后端
-  错误细节可能保留原语言）；`--json` 输出、配置键、
-  退出码与账本格式永不翻译。
-- **Shell 脚本**：`scripts/i18n/en.sh` 与 `zh-Hans.sh` 提供 `msg_*` 函数，
-  `_i18n.sh` 负责检测与加载；`sudo` 下会读取 `SUDO_USER` 的配置回落。
+- **两阶段**：构造解析器前只按 CLI/环境/系统设置语言，保证 `--help` 不依赖配置文件；配置加载后再叠加 `language`。
+- **翻译方式**：英文原文即 msgid，用户可见文案调用 `tr()`/`trn()`；缺翻译回落英文。繁体暂由别名映射到简体，注册 `zh-Hant` 即可扩展。
+- **日志以英文为主**：核心流程日志不调用 `tr()`，并写入 stderr（少数组件/后端错误细节可能保留原语言）；`--json` 输出、配置键、退出码与账本格式永不翻译。
+- **Shell 脚本**：`scripts/i18n/en.sh` 与 `zh-Hans.sh` 提供 `msg_*` 函数，`_i18n.sh` 负责检测与加载；`sudo` 下会读取 `SUDO_USER` 的配置回落。
 
 ### 4.7 udev 自动挂载与卸载
 
-`system install-udev --automount` 在包内模板
-`systemd/nas-photosync-trigger@.service.d/50-automount.conf` 渲染 drop-in，并把
-包内 `platforms/mounting.py` 安装为 root 所有的独立 helper
-`/usr/libexec/nas-photosync/nas-photosync-udev-helper`：
+`system install-udev --automount` 在包内模板`systemd/nas-photosync-trigger@.service.d/50-automount.conf` 渲染 drop-in，并把包内 `platforms/mounting.py` 安装为 root 所有的独立 helper `/usr/libexec/nas-photosync/nas-photosync-udev-helper`：
 
-- drop-in 的 `ExecStartPre`/`ExecStopPost` 使用 systemd `+` 前缀，以
-  `/usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin` 和固定 helper 路径调用
-  `mount %i @RUN_USER@ @RUN_GROUP@` / `unmount %i`；root 前缀不含用户可写
-  路径或 `@CLI_BIN_DIR@`，同步主体 `ExecStart` 仍以运行用户执行；触发服务
-  模板的 `PATH` 固定为系统目录；
-- helper 带 `#!/usr/bin/python3 -I` shebang，自包含且只依赖标准库；内部只调用
-  `/usr/bin/{lsblk,udevadm,findmnt,mount,umount}` 绝对路径，并为子进程设置
-  最小干净环境；`app/system.py` 与 `scripts/_install-common.sh` 在渲染时拒绝
-  换行/NUL/控制字符并转义 `%`，临时文件使用 `mkstemp`/`mktemp`；
-- `platforms/systemd.py` 执行 `systemctl`/`udevadm` 时固定使用
-  `/usr/bin/systemctl` / `/usr/bin/udevadm` 绝对路径、拒绝相对命令并只传入
-  最小干净环境；`app/system.py` 的 `InstallReport.commands` 展示同样使用绝对
-  路径；
-- 不带 `--automount` 重装会检查已有受管 drop-in；若包含旧
-  `system udev-mount`/`udev-unmount`、用户可写 CLI 路径，或 SEC-03 helper
-  调用缺少运行用户/组参数则自动安装 helper 并重写 drop-in（保留备份），安全
-  自定义内容保持不变；
-- CLI 入口在 `cli/commands/system.py`（内部 `udev-mount` / `udev-unmount`，
-  保留用于手工诊断与兼容，drop-in 不再调用），编排与退出码/英文输出在
-  `app/udev_mount.py`；
-- 设备名、块设备节点、exfat/vfat/ntfs 文件系统、USB/mmc/可移动/`ID_DRIVE_FLASH_SD`
-  校验以及 `mount -o ro,nosuid,nodev,noexec,uid=<uid>,gid=<gid>,umask=077 --`
+- drop-in 的 `ExecStartPre`/`ExecStopPost` 使用 systemd `+` 前缀，以`/usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin` 和固定 helper 路径调用`mount %i @RUN_USER@ @RUN_GROUP@` / `unmount %i`；root 前缀不含用户可写路径或 `@CLI_BIN_DIR@`，同步主体 `ExecStart` 仍以运行用户执行；触发服务模板的 `PATH` 固定为系统目录；
+- helper 带 `#!/usr/bin/python3 -I` shebang，自包含且只依赖标准库；内部只调用`/usr/bin/{lsblk,udevadm,findmnt,mount,umount}` 绝对路径，并为子进程设置最小干净环境；`app/system.py` 与 `scripts/_install-common.sh` 在渲染时拒绝换行/NUL/控制字符并转义 `%`，临时文件使用 `mkstemp`/`mktemp`；
+- `platforms/systemd.py` 执行 `systemctl`/`udevadm` 时固定使用`/usr/bin/systemctl` / `/usr/bin/udevadm` 绝对路径、拒绝相对命令并只传入最小干净环境；`app/system.py` 的 `InstallReport.commands` 展示同样使用绝对路径；
+- 不带 `--automount` 重装会检查已有受管 drop-in；若包含旧`system udev-mount`/`udev-unmount`、用户可写 CLI 路径，或 SEC-03 helper调用缺少运行用户/组参数则自动安装 helper 并重写 drop-in（保留备份），安全自定义内容保持不变；
+- CLI 入口在 `cli/commands/system.py`（内部 `udev-mount` / `udev-unmount`，保留用于手工诊断与兼容，drop-in 不再调用），编排与退出码/英文输出在`app/udev_mount.py`；
+- 设备名、块设备节点、exfat/vfat/ntfs 文件系统、USB/mmc/可移动/`ID_DRIVE_FLASH_SD`校验以及 `mount -o ro,nosuid,nodev,noexec,uid=<uid>,gid=<gid>,umask=077 --`
   / `findmnt` / `umount --` 调用全部在 `platforms/mounting.py`；
-- 挂载根目录由 helper/root 所有、权限 `0711`（仅可遍历），挂载点由 helper
-  所有 `0700`，卡内文件通过 `uid/gid/umask=077` 授权的运行用户访问；目录创建/
-  收紧基于 `O_DIRECTORY|O_NOFOLLOW` fd 的 `fstat`/`fchown`/`fchmod`，挂载前
-  复核 fd 与路径 inode 防替换；已由 fstab/udisks2 挂载时跳过，清理阶段只卸载
-  helper 自己的挂载点；普通 U 盘被临时只读挂载后由 strict 识别拒绝并随服务
-  退出卸载；
-- `source.eject` 不控制 helper 挂载；服务退出后的卸载发生在程序退出之后，
-  因此不触发 `notify_ejected`；
-- `app/system.py` 的 `install_udev(..., automount=...)` 与
-  `uninstall_udev()` 负责 helper、drop-in 的创建/删除、权限校验与空目录清理，
-  `system status` 与 `managed_paths` 包含 helper 与 drop-in 路径；
-- 源码脚本 `scripts/_install-common.sh` 在 `source` 公共脚本前校验脚本目录及
-  全部父目录链到 `/`、公共文件、消息目录与模板的属主/权限，显式检查 C1 控制
-  字符并用 EXIT trap 清理渲染临时文件，特权命令使用绝对路径；
-  `install-udev.sh` 支持 --automount 或旧 drop-in 自动迁移，卸载脚本同步移除
-  helper。父目录链校验消除了其他用户重命名替换 scripts 目录的竞态，残余窗口
-  仅限 root 或主动 sudo 的安装用户修改自身文件（该用户本身是安装授权主体）。
+- 挂载根目录由 helper/root 所有、权限 `0711`（仅可遍历），挂载点由 helper所有 `0700`，卡内文件通过 `uid/gid/umask=077` 授权的运行用户访问；目录创建/收紧基于 `O_DIRECTORY|O_NOFOLLOW` fd 的 `fstat`/`fchown`/`fchmod`，挂载前复核 fd 与路径 inode 防替换；已由 fstab/udisks2 挂载时跳过，清理阶段只卸载helper 自己的挂载点；普通 U 盘被临时只读挂载后由 strict 识别拒绝并随服务退出卸载；
+- `source.eject` 不控制 helper 挂载；服务退出后的卸载发生在程序退出之后，因此不触发 `notify_ejected`；
+- `app/system.py` 的 `install_udev(..., automount=...)` 与`uninstall_udev()` 负责 helper、drop-in 的创建/删除、权限校验与空目录清理，`system status` 与 `managed_paths` 包含 helper 与 drop-in 路径；
+- 源码脚本 `scripts/_install-common.sh` 在 `source` 公共脚本前校验脚本目录及全部父目录链到 `/`、公共文件、消息目录与模板的属主/权限，显式检查 C1 控制字符并用 EXIT trap 清理渲染临时文件，特权命令使用绝对路径；`install-udev.sh` 支持 --automount 或旧 drop-in 自动迁移，卸载脚本同步移除helper。父目录链校验消除了其他用户重命名替换 scripts 目录的竞态，残余窗口仅限 root 或主动 sudo 的安装用户修改自身文件（该用户本身是安装授权主体）。
 
-设计与安全边界见 [`design/card-detection-design.md`](design/card-detection-design.md)
-第 6.7 节。
+设计与安全边界见 [`design/card-detection-design.md`](design/card-detection-design.md)第 6.7 节。
 
 ---
 
@@ -432,25 +357,14 @@ tests/
 
 约定：
 
-- 一个源码模块对应一个 `test_<module>.py`；边缘用例放在同目录的
-  `test_<module>_edge.py`，不使用全局 `test_edge_cases.py`。
+- 一个源码模块对应一个 `test_<module>.py`；边缘用例放在同目录的`test_<module>_edge.py`，不使用全局 `test_edge_cases.py`。
 - 类名对应被测类或函数组，例如 `TestLedgerStore`、`TestSyncPipelineDeps`。
 - 集成测试放在 `tests/integration/`，覆盖 watch 流程、本地后端、只读卡与脚本。
-- 测试使用 `--import-mode=importlib` 与 `pythonpath = ["src"]`，不修改
-  `sys.path`。
-- `SyncPipeline` 通过 `SyncDeps` 注入替身；`watch_once` / `watch_loop` 支持
-  `sync_func` 与 `notify_func` 注入，减少模块全局变量 patch。
-- 阶段模块有对应测试文件：`test_discovery.py`、`test_verify.py`、
-  `test_staging.py`、`test_hashing.py`、`test_upload.py`、`test_card_verify.py`、
-  `test_import_nas.py`、`test_remote_scan.py`、`test_fastskip*.py`；共用构造器在
-  `tests/sync/factories.py`。
-- 系统集成的 automount root helper 与模板渲染由
-  `tests/platforms/test_mounting.py`、`tests/app/test_udev_mount.py`、
-  `tests/app/test_system.py`、`tests/cli/test_system.py`、`tests/source/test_detector.py`
-  与 `tests/integration/test_scripts.py` 覆盖；测试通过临时根目录/模拟 `_run`
-  校验绝对命令、干净环境、渲染转义、`--` 参数、挂载根 `0711`/挂载点 `0700`/
-  uid/gid/umask=077、目录 fd 竞态复核与 helper 属主/权限/卸载清理，不挂载
-  真实设备。
+- 测试使用 `--import-mode=importlib` 与 `pythonpath = ["src"]`，不修改`sys.path`。
+- `SyncPipeline` 通过 `SyncDeps` 注入替身；`watch_once` / `watch_loop` 支持`sync_func` 与 `notify_func` 注入，减少模块全局变量 patch。
+- 阶段模块有对应测试文件：`test_discovery.py`、`test_verify.py`、`test_staging.py`、`test_hashing.py`、`test_upload.py`、`test_card_verify.py`、`test_import_nas.py`、`test_remote_scan.py`、`test_fastskip*.py`；共用构造器在`tests/sync/factories.py`。
+- 系统集成的 automount root helper 与模板渲染由`tests/platforms/test_mounting.py`、`tests/app/test_udev_mount.py`、`tests/app/test_system.py`、`tests/cli/test_system.py`、`tests/source/test_detector.py`与 `tests/integration/test_scripts.py` 覆盖；测试通过临时根目录/模拟 `_run`校验绝对命令、干净环境、渲染转义、`--` 参数、挂载根 `0711`/挂载点 `0700`/
+  uid/gid/umask=077、目录 fd 竞态复核与 helper 属主/权限/卸载清理，不挂载真实设备。
 
 ---
 
@@ -472,20 +386,17 @@ tests/
 
 ## 7. 开发约定
 
-- 新增同步阶段时优先在 `SyncPipeline` 中增加私有方法，不在 `app/runner.py`
-  写业务逻辑。
+- 新增同步阶段时优先在 `SyncPipeline` 中增加私有方法，不在 `app/runner.py`写业务逻辑。
 - 新增平台能力放到 `platforms/`，不要在 `sync/` 中直接判断 `sys.platform`。
 - 新增本地 SQLite 存储使用 `storage/sqlite.connect()`，不要重复 PRAGMA。
 - 新增 EXIF/GPS 解析放到 `media/exif.py`。
 - 新增 CLI 子命令在 `cli/commands/` 对应域模块实现，并在 `cli/parser.py` 注册。
 - 修改模块位置时同步更新 `tests/` 的镜像路径与 patch 目标。
-- 用户可见行为变化更新 `docs/user/` 下对应文档；开发流程和扩展方式更新
-  [`development.md`](development.md)；设计语义变化更新对应设计文档。
+- 用户可见行为变化更新 `docs/user/` 下对应文档；开发流程和扩展方式更新[`development.md`](development.md)；设计语义变化更新对应设计文档。
 
 ## 8. 验证命令
 
-开发环境、常用测试与提交前门禁统一见 [`development.md`](development.md)
-第 2、9 节；修改架构或依赖边界时至少运行：
+开发环境、常用测试与提交前门禁统一见 [`development.md`](development.md)第 2、9 节；修改架构或依赖边界时至少运行：
 
 ```bash
 uv run pytest tests/test_architecture.py -q --no-cov

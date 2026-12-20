@@ -5,9 +5,7 @@
 > 适用平台：支持 Docker 的 NAS（fnOS / Synology / QNAP 等）
 > 最后更新：2026-12-20
 
-本页说明如何把 USB 读卡器插在 NAS 上，并让 NAS PhotoSync 在容器中直接
-读取卡、写入 NAS 本地照片目录与账本目录。该场景使用 `backend: local`，
-不需要 SSH。
+本页说明如何把 USB 读卡器插在 NAS 上，并让 NAS PhotoSync 在容器中直接读取卡、写入 NAS 本地照片目录与账本目录。该场景使用 `backend: local`，不需要 SSH。
 
 ---
 
@@ -28,10 +26,7 @@
 - 默认镜像为基础安装（不含 WebDAV 所需的 `httpx` extra），可使用 `backend: local` 与 `sftp`；在容器内使用原生 `backend: webdav` 需自行使用 `--build-arg WITH_WEBDAV=1` 构建镜像，项目不发布官方 `-webdav` tag；容器在 NAS 本机运行时仍优先使用 `backend: local`；不提供原生 SMB/FTP 后端；
 - 不自动擦卡、不自动弹出。
 
-已验证环境：飞牛 fnOS（Debian 12）、Docker 28.5.2、Compose v2.40.3、
-x86_64、exfat 卡。其他 NAS 厂商与 ARM 架构尚未验证；设计与验收细节见
-[`../dev/design/docker-deployment-design.md`](../dev/design/docker-deployment-design.md)
-与 [`../dev/test-plans/nas-docker-test-plan.md`](../dev/test-plans/nas-docker-test-plan.md)。
+已验证环境：飞牛 fnOS（Debian 12）、Docker 28.5.2、Compose v2.40.3、x86_64、exfat 卡。其他 NAS 厂商与 ARM 架构尚未验证；设计与验收细节见[`../dev/design/docker-deployment-design.md`](../dev/design/docker-deployment-design.md)与 [`../dev/test-plans/nas-docker-test-plan.md`](../dev/test-plans/nas-docker-test-plan.md)。
 
 ---
 
@@ -49,49 +44,27 @@ x86_64、exfat 卡。其他 NAS 厂商与 ARM 架构尚未验证；设计与验�
 | USB 卡根 | `/volumeUSB1` | `/cards`（只读） |
 | udev 数据库 | `/run/udev` | `/run/udev`（只读） |
 
-容器内用户 UID/GID 默认 `1000:1000`，需要与 NAS 照片目录的属主匹配。可以
-在 compose 中用 `user:` 覆盖，或在构建时传入 `PUID`/`PGID`。
+容器内用户 UID/GID 默认 `1000:1000`，需要与 NAS 照片目录的属主匹配。可以在 compose 中用 `user:` 覆盖，或在构建时传入 `PUID`/`PGID`。
 
-示例 compose 已启用运行期加固：容器根文件系统只读（`read_only: true`）、
-丢弃全部 Linux capabilities（`cap_drop: ["ALL"]`）、限制容器内进程数为 256
-（`pids_limit: 256`，降低 fork 炸弹或进程失控风险）、`no-new-privileges:true`；
-程序目录 `/app` 不可写，`/config` 以只读方式挂载，只有挂载的 `/state`、
-`/cache`、`/photos`、`/ledger` 与 `/tmp` 可写。`/tmp` 默认是 64 MB 的 tmpfs
-（`noexec,nosuid,nodev,mode=1777`）；若容器内 WebDAV 导入/校验需要临时保存更大
-的单个文件，请调大 compose 的 `tmpfs` 大小或改用专用持久卷。`watch` 单进程加
-少量短时子进程足够使用 `pids_limit: 256`，确有需要时可自行调大。
+示例 compose 已启用运行期加固：容器根文件系统只读（`read_only: true`）、丢弃全部 Linux capabilities（`cap_drop: ["ALL"]`）、限制容器内进程数为 256（`pids_limit: 256`，降低 fork 炸弹或进程失控风险）、`no-new-privileges:true`；程序目录 `/app` 不可写，`/config` 以只读方式挂载，只有挂载的 `/state`、`/cache`、`/photos`、`/ledger` 与 `/tmp` 可写。`/tmp` 默认是 64 MB 的 tmpfs（`noexec,nosuid,nodev,mode=1777`）；若容器内 WebDAV 导入/校验需要临时保存更大的单个文件，请调大 compose 的 `tmpfs` 大小或改用专用持久卷。`watch` 单进程加少量短时子进程足够使用 `pids_limit: 256`，确有需要时可自行调大。
 
-`/run/udev` 只读挂载让容器内的 `findmnt` 能读到卡的文件系统 UUID：有了稳定
-卡片标识，`fast-skip` 才能命中，重复插卡只需几秒。不挂载它时卡片标识会退化为
-`unknown`，每次都做全量哈希（15 GB 卡约 3 分钟），并会向 `/cache` 写入一份
-同等大小的临时数据。如果容器仍读不到 UUID，再把 `source.card_id` 设为 `"off"`
-显式跳过（注意 `off` 意味着放弃 fast-skip）。
+`/run/udev` 只读挂载让容器内的 `findmnt` 能读到卡的文件系统 UUID：有了稳定卡片标识，`fast-skip` 才能命中，重复插卡只需几秒。不挂载它时卡片标识会退化为`unknown`，每次都做全量哈希（15 GB 卡约 3 分钟），并会向 `/cache` 写入一份同等大小的临时数据。如果容器仍读不到 UUID，再把 `source.card_id` 设为 `"off"`显式跳过（注意 `off` 意味着放弃 fast-skip）。
 
-部分 NAS（例如 fnOS）用附加组控制外接存储访问权限；如果容器读不到卡，可用
-`group_add` 追加宿主上对应的组 ID，例如 `group_add: ["1000"]`。此外，外接
-存储的父目录（如 fnOS 的 `/vol00`）必须对容器用户**可穿越**，必要时执行
-`chmod 711 /vol00`（只授予穿越权限，不授予列目录权限）。
+部分 NAS（例如 fnOS）用附加组控制外接存储访问权限；如果容器读不到卡，可用`group_add` 追加宿主上对应的组 ID，例如 `group_add: ["1000"]`。此外，外接存储的父目录（如 fnOS 的 `/vol00`）必须对容器用户**可穿越**，必要时执行`chmod 711 /vol00`（只授予穿越权限，不授予列目录权限）。
 
 ---
 
 ## 3. 生成配置
 
-容器内的 `/config` 以只读方式挂载，因此**交互式配置向导不适用于容器配置**：
-既不能在容器内写入 `/config`，`--interactive --profile nas-docker` 也会被拒绝并
-提示在 NAS 宿主机上生成模板。
+容器内的 `/config` 以只读方式挂载，因此**交互式配置向导不适用于容器配置**：既不能在容器内写入 `/config`，`--interactive --profile nas-docker` 也会被拒绝并提示在 NAS 宿主机上生成模板。
 
-请在一台已安装 `nasphotosync` 的机器上（或 NAS 宿主机；PyPI 安装或源码目录
-均可）生成模板：
+请在一台已安装 `nasphotosync` 的机器上（或 NAS 宿主机；PyPI 安装或源码目录均可）生成模板：
 
 ```bash
 nasphotosync config init --profile nas-docker
 ```
 
-`nas-docker` 模板已固定使用容器路径 `/photos`、`/ledger`、`/state`、`/cache`、
-`/cards`，其余字段按需编辑。交互式向导与字段校验见
-[`configuration.md`](configuration.md) 第 1.2 节，模板生成规则见
-[`commands.md`](commands.md) 第 15 节。把生成的 `config.yaml` 放到宿主机的
-`config/config.yaml`，按需在宿主机上编辑并重点检查：
+`nas-docker` 模板已固定使用容器路径 `/photos`、`/ledger`、`/state`、`/cache`、`/cards`，其余字段按需编辑。交互式向导与字段校验见[`configuration.md`](configuration.md) 第 1.2 节，模板生成规则见[`commands.md`](commands.md) 第 15 节。把生成的 `config.yaml` 放到宿主机的`config/config.yaml`，按需在宿主机上编辑并重点检查：
 
 ```yaml
 config_version: 2
@@ -131,15 +104,13 @@ feedback:
 - `discovery: fs` 只扫描 `scan_roots`，不依赖容器内 `lsblk`；
 - `eject: never` 保证容器不会尝试卸载宿主卡；
 - `logging.file: ""` 让日志只写 stdout/stderr；
-- `feedback` 关闭声音与通知（无桌面环境；完整行为见
-  [`notifications.md`](notifications.md)）。
+- `feedback` 关闭声音与通知（无桌面环境；完整行为见[`notifications.md`](notifications.md)）。
 
 ---
 
 ## 4. 获取镜像并启动容器
 
-镜像只需要构建一次：NAS 上既不需要构建，运行期也不需要联网（Python、venv
-和依赖都已打进镜像）。拿到镜像有三种方式。
+镜像只需要构建一次：NAS 上既不需要构建，运行期也不需要联网（Python、venv和依赖都已打进镜像）。拿到镜像有三种方式。
 
 ### 4.1 从 GHCR 拉取（推荐）
 
@@ -149,13 +120,9 @@ cp docker/compose.example.yaml docker/compose.yaml
 docker compose -f docker/compose.yaml up -d
 ```
 
-GHCR 稳定版本会发布 `:<version>`、`:<major>.<minor>` 与 `:latest`；预发布版本
-（例如 `0.8.0rc1`）只发布明确的 `:<version>` 预发布 tag，不会移动 `:latest`。
-`latest` 只跟随稳定版本；需要可复现部署时可把 `image` 或
-`NAS_PHOTOSYNC_IMAGE` 固定到具体版本 tag。
+GHCR 稳定版本会发布 `:<version>`、`:<major>.<minor>` 与 `:latest`；预发布版本（例如 `0.8.0rc1`）只发布明确的 `:<version>` 预发布 tag，不会移动 `:latest`。`latest` 只跟随稳定版本；需要可复现部署时可把 `image` 或`NAS_PHOTOSYNC_IMAGE` 固定到具体版本 tag。
 
-`ghcr.io` 无法直连时，可以先经镜像站拉取再重新打 tag（tag 必须与 compose 的
-`image` 一致）：
+`ghcr.io` 无法直连时，可以先经镜像站拉取再重新打 tag（tag 必须与 compose 的`image` 一致）：
 
 ```bash
 docker pull ghcr.m.daocloud.io/muziing/nas-photosync:latest
@@ -175,9 +142,7 @@ NAS_PHOTOSYNC_IMAGE=nas-photosync:local \
 
 ### 4.3 可选：在容器内使用原生 WebDAV
 
-容器运行在 NAS 本机时仍优先使用 `backend: local`。只有在容器不在 NAS 本机，
-或无法方便地把目标照片/账本目录 bind mount 进容器时，才需要考虑这条路径。
-项目不发布官方 `-webdav` 镜像 tag，需要自行构建：
+容器运行在 NAS 本机时仍优先使用 `backend: local`。只有在容器不在 NAS 本机，或无法方便地把目标照片/账本目录 bind mount 进容器时，才需要考虑这条路径。项目不发布官方 `-webdav` 镜像 tag，需要自行构建：
 
 ```bash
 docker build --build-arg WITH_WEBDAV=1 \
@@ -189,19 +154,11 @@ NAS_PHOTOSYNC_IMAGE=nas-photosync:0.7.0-local-webdav \
 
 配置与挂载要点：
 
-- 在已安装 `nasphotosync` 的机器上执行
-  `nasphotosync config init --profile client-webdav` 生成模板（该模板只把后端
-  设为 `webdav`，URL、用户名、密码文件、照片目录和账本目录留空），在宿主机上
-  补全后放到 `config/config.yaml`；不要依赖容器内只读 `/config` 运行交互式向导；
-- 密码文件放在宿主 `config/webdav.pass`（容器内 `/config/webdav.pass`），
-  宿主上执行 `chmod 600`，不要写进 YAML；确保运行容器的 UID 能读取该文件；
-  把 `destination.webdav.password_file` 填为 `/config/webdav.pass`；
-- 自签证书的 `ca_file` 同样放在 `config/` 下，使用容器内路径
-  `/config/<证书文件名>`；
-- `destination.webdav.url` 使用 NAS 的局域网地址，不能写 `127.0.0.1`
-  （容器内的 `127.0.0.1` 指向容器自己）；
-- WebDAV 后端不使用 `/photos`、`/ledger` 目标目录，但 `/config`、`/state`、
-  `/cache` 和只读 `/cards` 仍需按前文挂载；保持 `/config` 只读即可；
+- 在已安装 `nasphotosync` 的机器上执行`nasphotosync config init --profile client-webdav` 生成模板（该模板只把后端设为 `webdav`，URL、用户名、密码文件、照片目录和账本目录留空），在宿主机上补全后放到 `config/config.yaml`；不要依赖容器内只读 `/config` 运行交互式向导；
+- 密码文件放在宿主 `config/webdav.pass`（容器内 `/config/webdav.pass`），宿主上执行 `chmod 600`，不要写进 YAML；确保运行容器的 UID 能读取该文件；把 `destination.webdav.password_file` 填为 `/config/webdav.pass`；
+- 自签证书的 `ca_file` 同样放在 `config/` 下，使用容器内路径`/config/<证书文件名>`；
+- `destination.webdav.url` 使用 NAS 的局域网地址，不能写 `127.0.0.1`（容器内的 `127.0.0.1` 指向容器自己）；
+- WebDAV 后端不使用 `/photos`、`/ledger` 目标目录，但 `/config`、`/state`、`/cache` 和只读 `/cards` 仍需按前文挂载；保持 `/config` 只读即可；
 - 使用前在容器内检查：
 
   ```bash
@@ -210,13 +167,8 @@ NAS_PHOTOSYNC_IMAGE=nas-photosync:0.7.0-local-webdav \
   ```
 
   `webdav_extra`、`webdav_config` 等检查应为 ok；
-- WebDAV 无远端 shell，`ledger import --from-nas` 与 `audit --hash --adopt`
-  会由客户端流式下载文件计算哈希与元数据，可能产生较大下载流量，并需要
-  `/tmp`（或系统临时目录）足以容纳最大单文件；compose 示例默认 `/tmp` 为
-  64 MB tmpfs，按上节说明调大；
-- 离线分发同样可执行
-  `scripts/export-image.sh -t nas-photosync:0.7.0-local-webdav`，默认生成
-  `nas-photosync-0.7.0-local-webdav.tar.gz`。
+- WebDAV 无远端 shell，`ledger import --from-nas` 与 `audit --hash --adopt`会由客户端流式下载文件计算哈希与元数据，可能产生较大下载流量，并需要`/tmp`（或系统临时目录）足以容纳最大单文件；compose 示例默认 `/tmp` 为64 MB tmpfs，按上节说明调大；
+- 离线分发同样可执行`scripts/export-image.sh -t nas-photosync:0.7.0-local-webdav`，默认生成`nas-photosync-0.7.0-local-webdav.tar.gz`。
 
 ### 4.4 离线导入镜像（NAS 不联网）
 
@@ -266,8 +218,7 @@ docker run -d \
 nasphotosync watch --loop --config /config/config.yaml
 ```
 
-`--loop` 会在每次同步后等待卡片移除，再等待下一张卡；卡一直插着时不会
-重复同步。
+`--loop` 会在每次同步后等待卡片移除，再等待下一张卡；卡一直插着时不会重复同步。
 
 ### 4.6 构建时网络受限
 
@@ -278,11 +229,9 @@ python:3.14-slim@sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf4252
 ghcr.io/astral-sh/uv:0.13.14@sha256:c27ad011934a5ce853963fef628d402706dac38f6621bf9ccdae416e8fb225e8
 ```
 
-并且不依赖 BuildKit 的 `docker/dockerfile` frontend 镜像。如果 NAS 或本机无法
-直连 Docker Hub / ghcr.io，有两种处理方式：
+并且不依赖 BuildKit 的 `docker/dockerfile` frontend 镜像。如果 NAS 或本机无法直连 Docker Hub / ghcr.io，有两种处理方式：
 
-1. **给 Docker daemon 配置代理**（推荐，同时覆盖 `docker.io`、`ghcr.io` 和
-   Compose 构建）：
+1. **给 Docker daemon 配置代理**（推荐，同时覆盖 `docker.io`、`ghcr.io` 和Compose 构建）：
 
    ```bash
    sudo mkdir -p /etc/systemd/system/docker.service.d
@@ -296,8 +245,7 @@ ghcr.io/astral-sh/uv:0.13.14@sha256:c27ad011934a5ce853963fef628d402706dac38f6621
    sudo systemctl restart docker
    ```
 
-   修改 `Environment=` 后必须 `systemctl restart docker`，`reload` 不会重新读取。
-   用 `docker info` 确认 `HTTP Proxy` / `HTTPS Proxy` 已生效。
+   修改 `Environment=` 后必须 `systemctl restart docker`，`reload` 不会重新读取。用 `docker info` 确认 `HTTP Proxy` / `HTTPS Proxy` 已生效。
 
 2. **不改 daemon，改用构建参数**把基础镜像指向镜像站：
 
@@ -308,17 +256,13 @@ ghcr.io/astral-sh/uv:0.13.14@sha256:c27ad011934a5ce853963fef628d402706dac38f6621
      -t nas-photosync:local .
    ```
 
-   用 Compose 构建时，把同样的参数写进 `build.args`。覆盖镜像地址时应保留
-   `@sha256:` digest，不要退回到可变 tag；如果镜像站提供的 digest 与上游不同，
-   先用 `docker buildx imagetools inspect <镜像:tag>` 核实后再固定。
+   用 Compose 构建时，把同样的参数写进 `build.args`。覆盖镜像地址时应保留`@sha256:` digest，不要退回到可变 tag；如果镜像站提供的 digest 与上游不同，先用 `docker buildx imagetools inspect <镜像:tag>` 核实后再固定。
 
 注意：
 
 - `registry-mirrors` 只影响 `docker.io`，不会代理 `ghcr.io`；
 - 公共镜像站的可用性和速率由第三方维护，仓库默认值保持上游地址，需要时自行覆盖；
-- 构建容器内的 `apt-get` 和 `uv sync` 使用容器自身网络，**不受 daemon 代理影响**；
-  确实需要代理时，要同时传 `--network host`（构建容器与宿主共享 loopback）或把
-  地址换成宿主网关 IP，例如：
+- 构建容器内的 `apt-get` 和 `uv sync` 使用容器自身网络，**不受 daemon 代理影响**；确实需要代理时，要同时传 `--network host`（构建容器与宿主共享 loopback）或把地址换成宿主网关 IP，例如：
 
   ```bash
   docker build --network host \
@@ -333,26 +277,20 @@ ghcr.io/astral-sh/uv:0.13.14@sha256:c27ad011934a5ce853963fef628d402706dac38f6621
 
 Docker bind mount 默认不会把宿主后续发生的挂载事件传入容器。可选方案：
 
-1. **推荐**：把 NAS 的 USB 父目录（例如 `/volumeUSB1`）只读 bind 到
-   `/cards`，并使用 `rslave` 传播；
+1. **推荐**：把 NAS 的 USB 父目录（例如 `/volumeUSB1`）只读 bind 到`/cards`，并使用 `rslave` 传播；
 2. 宿主在卡挂载完成后再启动/重启一次性容器；
 3. 由宿主 udev/systemd 触发一次 `docker run --rm`，而不是常驻循环。
 
-不同 NAS 厂商对 bind propagation 的支持不同，需要实机验证。不要为了热插拔
-给容器 `--privileged`。
+不同 NAS 厂商对 bind propagation 的支持不同，需要实机验证。不要为了热插拔给容器 `--privileged`。
 
 ---
 
 ## 6. 状态、账本与升级
 
-- `/state` 必须持久化：SQLite、manifest、账本镜像、outbox、journal 和
-  `host_id` 都在这里；
+- `/state` 必须持久化：SQLite、manifest、账本镜像、outbox、journal 和`host_id` 都在这里；
 - 不要删除 `/state/outbox`，它保存尚未推送的账本事件；
-- NAS 账本仍是唯一真相，`/state` 丢失后可以从账本重建缓存（语义与恢复操作见
-  [`ledger-and-recovery.md`](ledger-and-recovery.md)）；
-- 镜像内置 `exiftool`，可以在容器内直接执行
-  `nasphotosync --config /config/config.yaml ledger import --from-nas`
-  把 NAS 上已有照片补成 `adopted` 事件；
+- NAS 账本仍是唯一真相，`/state` 丢失后可以从账本重建缓存（语义与恢复操作见[`ledger-and-recovery.md`](ledger-and-recovery.md)）；
+- 镜像内置 `exiftool`，可以在容器内直接执行`nasphotosync --config /config/config.yaml ledger import --from-nas`把 NAS 上已有照片补成 `adopted` 事件；
 - 升级镜像后重启容器即可（更换镜像标签见第 4 节）；配置和 state 不会自动删除。
 
 ---
@@ -365,8 +303,7 @@ docker exec nas-photosync nasphotosync --config /config/config.yaml doctor --off
 docker exec nas-photosync nasphotosync status --json
 ```
 
-镜像自带 `HEALTHCHECK`，默认执行 `doctor --offline`。`doctor` 发现配置或
-目录错误时返回 1，Docker 会标记容器不健康。
+镜像自带 `HEALTHCHECK`，默认执行 `doctor --offline`。`doctor` 发现配置或目录错误时返回 1，Docker 会标记容器不健康。
 
 ---
 
@@ -390,8 +327,7 @@ docker exec nas-photosync nasphotosync status --json
 | 容器内无法运行 `config init --interactive`，或提示 profile 不支持 | 容器 `/config` 只读，向导不适用于容器；在 NAS 宿主机用 `config init --profile nas-docker` 生成模板并编辑宿主机 `config/config.yaml` |
 | WebDAV 下 `ledger import --from-nas` / `audit --hash --adopt` 很慢或临时空间不足 | WebDAV 无远端 shell，需逐个流式下载文件；检查网络带宽与容器 `/tmp` tmpfs 空间，或改用 `local` / SSH |
 
-容器相关问题见本页第 8 节；WebDAV 连接/证书问题、必填项为空、升级与 PATH
-等通用问题见 [`troubleshooting.md`](troubleshooting.md)。
+容器相关问题见本页第 8 节；WebDAV 连接/证书问题、必填项为空、升级与 PATH等通用问题见 [`troubleshooting.md`](troubleshooting.md)。
 
 ---
 

@@ -32,8 +32,7 @@ NAS PhotoSync 原有运行方式面向无头 Ubuntu 系统：
 - systemd 触发一次性同步服务；
 - 程序按设备名查找挂载点，同步后卸载 SD 卡。
 
-这种方式稳定，但要求用户预先安装 udev 规则和 systemd 服务，不适合普通
-Linux 桌面，也无法直接用于 Windows。
+这种方式稳定，但要求用户预先安装 udev 规则和 systemd 服务，不适合普通Linux 桌面，也无法直接用于 Windows。
 
 `watch` 模式提供一种更简单的使用方式：
 
@@ -41,13 +40,11 @@ Linux 桌面，也无法直接用于 Windows。
 nasphotosync watch
 ```
 
-用户先在终端启动程序，再插入相机 SD 卡；程序发现有效卡后同步一次，
-然后退出。核心目标：
+用户先在终端启动程序，再插入相机 SD 卡；程序发现有效卡后同步一次，然后退出。核心目标：
 
 - Linux 与 Windows 同版交付；
 - Linux 普通用户无需 root，不依赖 udev / systemd；
-- Windows 普通用户无需安装系统服务；SFTP 后端依赖系统 OpenSSH Client，
-  `local` 不需要，`webdav` 需要可选 `[webdav]` extra 与外部 HTTP 依赖；
+- Windows 普通用户无需安装系统服务；SFTP 后端依赖系统 OpenSSH Client，`local` 不需要，`webdav` 需要可选 `[webdav]` extra 与外部 HTTP 依赖；
 - 复用现有扫描、哈希、缓存、上传、账本与数据库逻辑；
 - 不破坏既有 udev / systemd / 手动 `sync` 行为。
 
@@ -61,13 +58,10 @@ nasphotosync watch
 - PTP/MTP 相机协议，仅支持以磁盘形式挂载的读卡器；
 - NAS → 本地反向同步；
 - 修改 NAS 端账本格式；
-- SSH 密码认证，或关闭 SSH 主机密钥校验（WebDAV 使用 `password_file`，
-  不属于 SSH 认证）；
+- SSH 密码认证，或关闭 SSH 主机密钥校验（WebDAV 使用 `password_file`，不属于 SSH 认证）；
 - 引入 `psutil`、`pyudev`、`paramiko` 等新运行时依赖。
 
-默认 `watch` 是单次模式：等待 → 识别 → 同步 → 退出，不会继续等待下一张卡；
-`watch --loop`（或 `source.watch.loop: true`）提供常驻等待，见 5.7 节，主要面向
-NAS 本机与容器，Windows 上不作为推荐部署方式。
+默认 `watch` 是单次模式：等待 → 识别 → 同步 → 退出，不会继续等待下一张卡；`watch --loop`（或 `source.watch.loop: true`）提供常驻等待，见 5.7 节，主要面向NAS 本机与容器，Windows 上不作为推荐部署方式。
 
 ## 3. 用户场景
 
@@ -133,16 +127,10 @@ source:
 
 约定：
 
-- 相机卡识别使用 DCF + JPG/RAW/HEIF/视频 + EXIF/容器头，不再检查容量或固定
-  文件名模式；`media.include_videos` 控制视频是否参与识别；
+- 相机卡识别使用 DCF + JPG/RAW/HEIF/视频 + EXIF/容器头，不再检查容量或固定文件名模式；`media.include_videos` 控制视频是否参与识别；
 - `source.eject` 缺省或非法值回退为 `auto`；
 - 配置使用深度合并，缺少的新字段会自动补齐；
-- `watch` 配置在运行前统一校验，数值越界、非有限值（`NaN`/`Infinity`）、转换
-  溢出或类型错误时退出码为 2；所有秒数字段不得超过 10 年（`315360000` 秒），
-  `poll_interval_sec` 必须大于 0，其余不得为负。`--timeout` / `--interval`
-  覆盖值与配置使用同样的有限值与范围约束，`--verify-sample` 必须是非负 32 位
-  整数。完整字段以
-  [`../../user/configuration.md`](../../user/configuration.md) 为准。
+- `watch` 配置在运行前统一校验，数值越界、非有限值（`NaN`/`Infinity`）、转换溢出或类型错误时退出码为 2；所有秒数字段不得超过 10 年（`315360000` 秒），`poll_interval_sec` 必须大于 0，其余不得为负。`--timeout` / `--interval`覆盖值与配置使用同样的有限值与范围约束，`--verify-sample` 必须是非负 32 位整数。完整字段以[`../../user/configuration.md`](../../user/configuration.md) 为准。
 
 ### 4.4 退出码
 
@@ -154,8 +142,7 @@ source:
 | 3 | `--timeout` 到期仍未检测到有效卡 |
 | 130 | 用户 Ctrl+C 中断 |
 
-退出码 2、3 时，如果 `feedback.notifications.mode` 开启，会发送对应的错误/超时
-桌面通知；Ctrl+C（130）不发送。
+退出码 2、3 时，如果 `feedback.notifications.mode` 开启，会发送对应的错误/超时桌面通知；Ctrl+C（130）不发送。
 
 ## 5. 单次 `watch` 行为流程
 
@@ -193,13 +180,10 @@ source:
 ### 5.1 启动预检
 
 - `destination.backend == "local"` 时直接通过，不需要 OpenSSH；
-- `destination.backend == "webdav"` 时检查 `httpx` 可选依赖与离线配置
-  （URL、密码文件、CA/TLS 组合），非法或缺失时记录错误并返回退出码 2；
-- `destination.backend == "sftp"` 时检查 `ssh`、`sftp`、`ssh-keygen` 是否存在；
-  缺失任一命令记录安装提示并返回退出码 2；
+- `destination.backend == "webdav"` 时检查 `httpx` 可选依赖与离线配置（URL、密码文件、CA/TLS 组合），非法或缺失时记录错误并返回退出码 2；
+- `destination.backend == "sftp"` 时检查 `ssh`、`sftp`、`ssh-keygen` 是否存在；缺失任一命令记录安装提示并返回退出码 2；
 - 不支持的 `smb` / `ftp` 后端记录错误并提示改用 `webdav` 或 `local`，返回 2；
-- 检查配置的 SSH 私钥和 `known_hosts`（仅 SFTP 后端）；缺失只告警，真正同步时
-  由 `run()` 返回失败；
+- 检查配置的 SSH 私钥和 `known_hosts`（仅 SFTP 后端）；缺失只告警，真正同步时由 `run()` 返回失败；
 - 预检不访问网络，不要求 NAS 在线。
 
 ### 5.2 启动扫描与轮询
@@ -228,13 +212,10 @@ source:
 
 - 空闲等待期间不持有操作锁，因此 `nasphotosync status` 不会被阻塞；
 - 进入同步前尝试非阻塞加锁；
-- 当前版本只支持单卡：锁被占用时记录“已有 NAS PhotoSync 任务正在运行，
-  当前版本不支持多卡/并发，跳过本次插入”，然后退出 1，不排队等待；
-- 获取锁后调用
-  `run(mount_point=..., config=config, policy=..., full_hash=..., verify_sample=..., dry_run=...)`；
+- 当前版本只支持单卡：锁被占用时记录“已有 NAS PhotoSync 任务正在运行，当前版本不支持多卡/并发，跳过本次插入”，然后退出 1，不排队等待；
+- 获取锁后调用`run(mount_point=..., config=config, policy=..., full_hash=..., verify_sample=..., dry_run=...)`；
 - `run()` 返回结构化 `SyncResult`，`watch` 使用其 `exit_code` 作为退出码；
-- `--no-eject` 通过修改内存中的配置生效，因此必须把已加载的 `Config`
-  直接传给 `run()`，不能让它重新读取配置文件。
+- `--no-eject` 通过修改内存中的配置生效，因此必须把已加载的 `Config`直接传给 `run()`，不能让它重新读取配置文件。
 
 ### 5.6 Ctrl+C
 
@@ -255,17 +236,12 @@ source:
 新增限制：
 
 - 卡片一直插着时不会重复同步；需要拔出后重新插入；
-- `SIGTERM` 返回 0，`SIGINT` 返回 130；信号语义仅 POSIX 有效，Windows 上
-  `os.kill` 会直接终止进程，不作为常驻部署目标；
-- 信号处理器只设置停止标志与退出码，不在处理器内写日志或获取锁；信号日志在
-  处理器之外记录。常驻等待（等待卡片、稳定确认、等待移除、锁冲突与空闲间隔）
-  使用最长 0.25 秒的分段休眠并检查停止标志，收到 `SIGTERM`/`SIGINT` 后尽快
-  退出，不会被长 `loop_interval_sec` 或 `removed_settle_sec` 拖延；
+- `SIGTERM` 返回 0，`SIGINT` 返回 130；信号语义仅 POSIX 有效，Windows 上`os.kill` 会直接终止进程，不作为常驻部署目标；
+- 信号处理器只设置停止标志与退出码，不在处理器内写日志或获取锁；信号日志在处理器之外记录。常驻等待（等待卡片、稳定确认、等待移除、锁冲突与空闲间隔）使用最长 0.25 秒的分段休眠并检查停止标志，收到 `SIGTERM`/`SIGINT` 后尽快退出，不会被长 `loop_interval_sec` 或 `removed_settle_sec` 拖延；
 - 锁冲突时记录日志并等待下一轮，不排队；
 - 预检、配置错误、等待超时仍返回 2/3；
 - 等待移除属于轮询：检测命中降为 DEBUG，只在"发现卡/卡移除"时记录 INFO；
-- 容器中的热插拔与卡片标识依赖见
-  [`docker-deployment-design.md`](docker-deployment-design.md) 第 5 节。
+- 容器中的热插拔与卡片标识依赖见[`docker-deployment-design.md`](docker-deployment-design.md) 第 5 节。
 
 ## 6. 模块架构
 
@@ -348,13 +324,9 @@ def run(
 | 单文件上传 | `sftp put` | `sftp put`，避免 `C:\...` 冒号歧义与 `scp` 远端 shell 风险 |
 | 同步后卸载 | 按策略尝试 | 不操作 |
 
-> 声音与系统通知的实现细节见
-> [`audio-notification-design.md`](audio-notification-design.md)；桌面端优先
-> 使用桌面音频与会话通知，蜂鸣器仅作回退。
+> 声音与系统通知的实现细节见[`audio-notification-design.md`](audio-notification-design.md)；桌面端优先使用桌面音频与会话通知，蜂鸣器仅作回退。
 
-Windows 相关模块通过平台分支或延迟导入实现，不在模块顶层导入
-Windows 专属模块；Linux 上导入 `nas_photosync.cli` 不依赖 `fcntl`、`os.uname`、
-`df`、`findmnt`、`udisksctl`、`sudo`、`beep` 或 `/dev/console`。
+Windows 相关模块通过平台分支或延迟导入实现，不在模块顶层导入Windows 专属模块；Linux 上导入 `nas_photosync.cli` 不依赖 `fcntl`、`os.uname`、`df`、`findmnt`、`udisksctl`、`sudo`、`beep` 或 `/dev/console`。
 
 ## 8. 挂载发现与相机卡识别
 
@@ -362,12 +334,10 @@ Windows 专属模块；Linux 上导入 `nas_photosync.cli` 不依赖 `fcntl`、`
 
 Linux 按 `source.discovery` 枚举：
 
-- `auto`：优先 `lsblk --json` 找 exFAT/vfat/NTFS 且传输类型为 mmc/usb 或可移动/
-  热插拔的挂载卷；没有匹配时回退目录扫描；
+- `auto`：优先 `lsblk --json` 找 exFAT/vfat/NTFS 且传输类型为 mmc/usb 或可移动/热插拔的挂载卷；没有匹配时回退目录扫描；
 - `lsblk`：只使用 `lsblk` 真实卷枚举；
 - `fs`：只扫描 `source.scan_roots` 或默认根目录；
-- 默认根目录：`/media/<当前用户>`、`/run/media/<当前用户>`、`/mnt`；显式
-  `source.scan_roots` 存在时也会扫描其直接子目录和根目录本身；
+- 默认根目录：`/media/<当前用户>`、`/run/media/<当前用户>`、`/mnt`；显式`source.scan_roots` 存在时也会扫描其直接子目录和根目录本身；
 - `--mount-point` / `source.mount_point` 跳过自动枚举。
 
 规则：
@@ -393,27 +363,19 @@ Linux 按 `source.discovery` 枚举：
 - 枚举失败、`windll` 不可用或单个盘符读取失败时安全跳过；
 - 不依赖 `findmnt`、`df`、`udisksctl` 或 `sudo`。
 
-BusType 读取失败时，固定盘不进入候选；用户可改用 `--mount-point`
-显式指定盘符。
+BusType 读取失败时，固定盘不进入候选；用户可改用 `--mount-point`显式指定盘符。
 
 ### 8.3 触发判定
 
-本节只保留 `watch` 的触发摘要，完整规则见
-[`card-detection-design.md`](card-detection-design.md) 第 4 节。
+本节只保留 `watch` 的触发摘要，完整规则见[`card-detection-design.md`](card-detection-design.md) 第 4 节。
 
 有效相机卡必须满足：
 
 1. 路径存在且根目录存在 `DCIM`；
-2. `DCIM` 下存在 DCF 子目录，且其中有媒体文件（JPG/RAW/HEIF，或
-   `media.include_videos` 开启时的视频）；
-3. `strict` 还要求样本具备完整 EXIF，或 HEIF/视频有效容器头；RAW EXIF
-   不可读时允许降级为 `balanced`；`balanced` 还接受只有 DCF 目录的空卡；
-   `manual` 只要求存在 `DCIM`。
+2. `DCIM` 下存在 DCF 子目录，且其中有媒体文件（JPG/RAW/HEIF，或`media.include_videos` 开启时的视频）；
+3. `strict` 还要求样本具备完整 EXIF，或 HEIF/视频有效容器头；RAW EXIF不可读时允许降级为 `balanced`；`balanced` 还接受只有 DCF 目录的空卡；`manual` 只要求存在 `DCIM`。
 
-`watch` 自动枚举时使用 `balanced` 策略，`--mount-point` / `source.mount_point`
-时使用 `manual` 策略；空卡（有 DCF 子目录但没有媒体）会进入同步流程，由扫描
-阶段报告 `NO_PHOTOS` 并返回 0。完整判定见
-[`card-detection-design.md`](card-detection-design.md) 第 4 节。
+`watch` 自动枚举时使用 `balanced` 策略，`--mount-point` / `source.mount_point`时使用 `manual` 策略；空卡（有 DCF 子目录但没有媒体）会进入同步流程，由扫描阶段报告 `NO_PHOTOS` 并返回 0。完整判定见[`card-detection-design.md`](card-detection-design.md) 第 4 节。
 
 ## 9. 同步结果与退出码
 
@@ -460,8 +422,7 @@ BusType 读取失败时，固定盘不进入候选；用户可改用 `--mount-po
 
 ## 10. 锁、并发与维护任务
 
-操作锁把同步、对账、审计、重建和维护命令串行化。锁文件默认位于
-`~/.local/share/nas-photosync/nas-photosync.lock`，即账本本地目录的父目录。
+操作锁把同步、对账、审计、重建和维护命令串行化。锁文件默认位于`~/.local/share/nas-photosync/nas-photosync.lock`，即账本本地目录的父目录。
 
 公共 API：
 
@@ -482,8 +443,7 @@ Windows 细节：
 
 - 统一使用非阻塞标志 `LK_NBLCK`，阻塞语义由 Python 层循环实现；
 - 重试间隔 0.1 秒，允许 Ctrl+C 及时中断；
-- 不能通过 `read()` 判断锁文件是否为空：另一个句柄持有字节范围锁时，
-  读取会抛 `PermissionError`，从而掩盖真正的锁冲突；
+- 不能通过 `read()` 判断锁文件是否为空：另一个句柄持有字节范围锁时，读取会抛 `PermissionError`，从而掩盖真正的锁冲突；
 - 改用 `os.fstat(...).st_size` 判断是否需要初始化锁文件；
 - 锁文件 PID 写入属于辅助信息，Windows 下失败可忽略；
 - 锁文件权限设置失败只记录 debug。
@@ -517,12 +477,7 @@ Windows 细节：
 - Windows 返回“不支持”，不抛异常，不自动弹出 SD 卡；
 - 原 udev 模式仍可使用 `always` 获得 `sudo umount` 回退能力。
 
-> 无头 Linux 可选的 `system install-udev --automount` 不由 `source.eject` 控制：
-> helper 在服务 `ExecStartPre` 中只读挂载到 `/run/nas-photosync/mnt/<device>`，
-> 在 `ExecStopPost` 中卸载（无论同步结果、非相机卡或失败），发生在程序退出
-> 之后，因此不会经过 `_maybe_eject_card()` 或触发 `notify_ejected`。automount
-> 模式建议仍将 `source.eject` 设为 `never` 以避免程序重复尝试。详见
-> [`card-detection-design.md`](card-detection-design.md) 第 6.7 节。
+> 无头 Linux 可选的 `system install-udev --automount` 不由 `source.eject` 控制：helper 在服务 `ExecStartPre` 中只读挂载到 `/run/nas-photosync/mnt/<device>`，在 `ExecStopPost` 中卸载（无论同步结果、非相机卡或失败），发生在程序退出之后，因此不会经过 `_maybe_eject_card()` 或触发 `notify_ejected`。automount模式建议仍将 `source.eject` 设为 `never` 以避免程序重复尝试。详见[`card-detection-design.md`](card-detection-design.md) 第 6.7 节。
 
 ## 12. SSH 安全策略与 Windows 前置条件
 
@@ -534,50 +489,39 @@ Windows 需要：
 - 系统 OpenSSH Client：`ssh`、`sftp`、`ssh-keygen`（仅 `backend: sftp` 需要）；
 - SSH 私钥，默认 `C:\Users\<用户>\.ssh\id_ed25519`（仅 `backend: sftp` 需要）；
 - `known_hosts`，默认 `C:\Users\<用户>\.ssh\known_hosts`（仅 `backend: sftp` 需要）；
-- 使用 `backend: webdav` 时需可选依赖 `nas-photosync[webdav]`（`httpx`）、
-  `destination.webdav` 合法离线配置与 WebDAV 密码文件，不需要 OpenSSH；
+- 使用 `backend: webdav` 时需可选依赖 `nas-photosync[webdav]`（`httpx`）、`destination.webdav` 合法离线配置与 WebDAV 密码文件，不需要 OpenSSH；
 - 可达的 NAS，且 NAS 已加入本机公钥（SFTP）或已配置 WebDAV 账号（WebDAV）。
 
-缺少 OpenSSH 命令时 `watch` 启动即退出 2，并提示安装方向；私钥或
-`known_hosts` 缺失时只告警，真正同步时失败并退出 1。
+缺少 OpenSSH 命令时 `watch` 启动即退出 2，并提示安装方向；私钥或`known_hosts` 缺失时只告警，真正同步时失败并退出 1。
 
 ### 12.2 安全约束
 
 - 始终使用 `StrictHostKeyChecking=yes`；
 - 始终使用 `BatchMode=yes`，不交互式询问密码；
 - 不使用 `StrictHostKeyChecking=no`；
-- 不引入 SSH 密码认证（WebDAV 使用单独权限受限的 `password_file`，不属于
-  SSH 登录）；
+- 不引入 SSH 密码认证（WebDAV 使用单独权限受限的 `password_file`，不属于SSH 登录）；
 - 远程路径始终使用 POSIX 风格；
 - 本地路径在 sftp 批处理中使用 `Path.as_posix()`。
 
 ### 12.3 `known_hosts` 查找规则
 
-OpenSSH 对默认端口 22 使用纯主机名记录，只有非默认端口才使用
-`[host]:port`：
+OpenSSH 对默认端口 22 使用纯主机名记录，只有非默认端口才使用`[host]:port`：
 
 ```text
 22 端口：host
 非 22 端口：[host]:port
 ```
 
-`check_known_host()` 必须按同样规则调用 `ssh-keygen -F`，否则会出现
-`ssh` 可以连接、但 NAS PhotoSync 误报主机密钥缺失的问题。
+`check_known_host()` 必须按同样规则调用 `ssh-keygen -F`，否则会出现`ssh` 可以连接、但 NAS PhotoSync 误报主机密钥缺失的问题。
 
 ### 12.4 Windows 连接与上传差异
 
 - Windows 下禁用 `ControlMaster` / `ControlPath` / `ControlPersist`；
 - POSIX 保持连接复用；
-- `ControlPath` 优先使用 `$XDG_RUNTIME_DIR/nas-photosync`（`0700` 私有目录），
-  缺失或不可用时回退到按 UID 隔离的临时私有目录，不直接硬编码 `/tmp`；
-- 所有平台单文件与批量上传统一使用 `sftp put`，避免旧版 OpenSSH `scp`
-  把远端路径交给远端 shell 解释，也避免 `C:\...` 的盘符冒号歧义；
-- 批量上传使用一个 SFTP 批处理文件，本地路径统一转换为 POSIX 形式；路径
-  参数经过控制字符/引号/通配符/`..` 校验后再双引号引用；
-- 远端改名超时与重试由 `transfer.rename.*` 配置（见
-  [`upload-safety-design.md`](upload-safety-design.md) 第 3.8 节）；
-  超时/断连后通过短超时探测最终与临时文件状态：目标存在时按成功/已存在
-  处理，确认临时仍在且目标不存在时按策略重试，绝不覆盖最终文件。
+- `ControlPath` 优先使用 `$XDG_RUNTIME_DIR/nas-photosync`（`0700` 私有目录），缺失或不可用时回退到按 UID 隔离的临时私有目录，不直接硬编码 `/tmp`；
+- 所有平台单文件与批量上传统一使用 `sftp put`，避免旧版 OpenSSH `scp`把远端路径交给远端 shell 解释，也避免 `C:\...` 的盘符冒号歧义；
+- 批量上传使用一个 SFTP 批处理文件，本地路径统一转换为 POSIX 形式；路径参数经过控制字符/引号/通配符/`..` 校验后再双引号引用；
+- 远端改名超时与重试由 `transfer.rename.*` 配置（见[`upload-safety-design.md`](upload-safety-design.md) 第 3.8 节）；超时/断连后通过短超时探测最终与临时文件状态：目标存在时按成功/已存在处理，确认临时仍在且目标不存在时按策略重试，绝不覆盖最终文件。
 
 ## 13. 失败处理与边界情况
 
@@ -611,17 +555,12 @@ OpenSSH 对默认端口 22 使用纯主机名记录，只有非默认端口才�
 - `results`：状态与退出码映射；
 - `mounts`：Linux 根目录扫描、去重排序、权限异常、Windows 盘符枚举；
 - `detector`：DCF/EXIF 识别策略、平台挂载/卸载；
-- `watch`：超时、启动已插卡、插卡后发现、U 盘忽略、空卡、多卡、锁冲突、
-  同步失败、`--mount-point`、`--no-eject`、Ctrl+C、`local` 后端预检与不支持
-  后端（smb/ftp）预检；
-- `watch_loop`：常驻循环、卡移除确认、信号处理器只设置停止标志、分段可中断
-  等待、锁冲突等待下一轮、非有限/超大配置与覆盖值拒绝；
+- `watch`：超时、启动已插卡、插卡后发现、U 盘忽略、空卡、多卡、锁冲突、同步失败、`--mount-point`、`--no-eject`、Ctrl+C、`local` 后端预检与不支持后端（smb/ftp）预检；
+- `watch_loop`：常驻循环、卡移除确认、信号处理器只设置停止标志、分段可中断等待、锁冲突等待下一轮、非有限/超大配置与覆盖值拒绝；
 - `hooks`：watch 控制流失败事件与异常隔离；
 - `locking`：POSIX 与 Windows 分支、阻塞/非阻塞、权限与锁文件初始化；
-- `remote` / `uploader`：Windows 禁用连接复用、`sftp put` 回退、含空格路径、
-  远端 `mv` 超时后的存在性检查；
-- `tests/integration/test_watch_flow.py`：真实临时目录模拟 SD 卡与本地
-  模拟 NAS，覆盖 watch 端到端流程、`status` 并发和退出码。
+- `remote` / `uploader`：Windows 禁用连接复用、`sftp put` 回退、含空格路径、远端 `mv` 超时后的存在性检查；
+- `tests/integration/test_watch_flow.py`：真实临时目录模拟 SD 卡与本地模拟 NAS，覆盖 watch 端到端流程、`status` 并发和退出码。
 
 Windows 实机全量结果（2026-12-06 重构前基线）：
 
@@ -630,14 +569,11 @@ Windows 实机全量结果（2026-12-06 重构前基线）：
 ruff check / ruff format --check / mypy: 通过
 ```
 
-跳过项为 Windows 不适用的 POSIX 锁文件权限位测试。Linux 上运行同一套
-测试时，POSIX 分支测试执行，Windows 专属测试跳过。重构后测试数量会变化，
-以实际运行为准。
+跳过项为 Windows 不适用的 POSIX 锁文件权限位测试。Linux 上运行同一套测试时，POSIX 分支测试执行，Windows 专属测试跳过。重构后测试数量会变化，以实际运行为准。
 
 ### 14.2 Windows 实机验收（2026-12-06，重构前）
 
-> 本节记录重构前的 Windows 实机验收结果，仅作历史参考；当前版本已在
-> 2026-12-11 重新回归，见 14.2.1。
+> 本节记录重构前的 Windows 实机验收结果，仅作历史参考；当前版本已在2026-12-11 重新回归，见 14.2.1。
 
 | 编号 | 场景 | 结果 |
 |---|---|---|
@@ -662,14 +598,11 @@ W-15 补充确认：
 - `list_candidate_mounts()` 在真实 Windows 上返回 `['E:\\']`；
 - BusType 为 SD/MMC/USB 的固定盘进入候选；
 - `SDCardDetector.detect_camera_sd_card(E:\, policy="balanced")` 为 `True`；
-- 真实 `watch` 运行约 3 分钟完成 1564 张照片的扫描与哈希，未产生上传，
-  退出 0，`E:` 仍保持挂载。
+- 真实 `watch` 运行约 3 分钟完成 1564 张照片的扫描与哈希，未产生上传，退出 0，`E:` 仍保持挂载。
 
 ### 14.2.1 Windows 实机回归（2026-12-11，当前版本）
 
-按 [`windows-test-plan.md`](../test-plans/windows-test-plan.md) 第 0 节 R-01–R-36 执行。
-结论：除 R-06（固定盘读卡器，无硬件，BLOCKED）外全部通过。逐项命令与
-证据见该文档第 8 节。
+按 [`windows-test-plan.md`](../test-plans/windows-test-plan.md) 第 0 节 R-01–R-36 执行。结论：除 R-06（固定盘读卡器，无硬件，BLOCKED）外全部通过。逐项命令与证据见该文档第 8 节。
 
 | 场景 | 结果 |
 |---|---|
@@ -687,24 +620,16 @@ W-15 补充确认：
 
 本轮发现并修复：
 
-- 20 项测试未适配 Windows 平台语义（`os.getuid`、`printf`、`tmp_path / "E:"`、
-  清单相对路径大小写），已按平台条件修正；
-- 未注册 AUMID 的 Toast 在 Windows 11 上被静默丢弃（PowerShell 退出码仍为 0），
-  现发送前检查开始菜单应用列表，未注册时回退 `NotifyIcon` 气泡。
+- 20 项测试未适配 Windows 平台语义（`os.getuid`、`printf`、`tmp_path / "E:"`、清单相对路径大小写），已按平台条件修正；
+- 未注册 AUMID 的 Toast 在 Windows 11 上被静默丢弃（PowerShell 退出码仍为 0），现发送前检查开始菜单应用列表，未注册时回退 `NotifyIcon` 气泡。
 
-2026-12-15 补充：Windows 11 上已用 Python 3.12.10 / 3.13.17 / 3.14.10 完成
-全量 `pytest`、TestPyPI 安装与 `watch` 冒烟；详见
-[`windows-test-plan.md`](../test-plans/windows-test-plan.md) 头部说明。R-06
-（固定盘读卡器）仍无硬件，保持 BLOCKED。
+2026-12-15 补充：Windows 11 上已用 Python 3.12.10 / 3.13.17 / 3.14.10 完成全量 `pytest`、TestPyPI 安装与 `watch` 冒烟；详见[`windows-test-plan.md`](../test-plans/windows-test-plan.md) 头部说明。R-06（固定盘读卡器）仍无硬件，保持 BLOCKED。
 
 ### 14.3 验收环境
 
-- 2026-12-06：Windows 11，Python 3.12.10，uv 0.13.13，OpenSSH 9.5p2；
-  SD 卡 59.6GB / 1564 张 JPG；
-- 2026-12-11：Windows 11 专业版 10.0.26300，Python 3.14.10，uv 0.13.13，
-  OpenSSH_for_Windows_9.5p2；内置 BayHubTech SDXC（BusType SD）+
-  USB Generic MassStorageClass；SD 卡 64GB exFAT / 1790 个媒体文件
-  （1772 JPG + 18 NEF）/ 15.9 GiB；NAS 为局域网 SSH（非默认端口）；
+- 2026-12-06：Windows 11，Python 3.12.10，uv 0.13.13，OpenSSH 9.5p2；SD 卡 59.6GB / 1564 张 JPG；
+- 2026-12-11：Windows 11 专业版 10.0.26300，Python 3.14.10，uv 0.13.13，OpenSSH_for_Windows_9.5p2；内置 BayHubTech SDXC（BusType SD）+
+  USB Generic MassStorageClass；SD 卡 64GB exFAT / 1790 个媒体文件（1772 JPG + 18 NEF）/ 15.9 GiB；NAS 为局域网 SSH（非默认端口）；
 - 测试配置、缓存、日志、账本均位于独立测试目录，NAS 使用隔离目录。
 
 详细命令与记录见 [`windows-test-plan.md`](../test-plans/windows-test-plan.md)。
@@ -716,12 +641,10 @@ W-15 补充确认：
 - Windows 不自动卸载/弹出 SD 卡；
 - 不支持 PTP/MTP 相机，只支持磁盘形式挂载的读卡器；
 - 只处理一张卡，不做并行；
-- 默认单次运行，常驻需 `watch --loop`（主要面向 Linux/NAS 容器，Windows 信号
-  语义有限）；不做托盘、开机自启或 exe 打包；
+- 默认单次运行，常驻需 `watch --loop`（主要面向 Linux/NAS 容器，Windows 信号语义有限）；不做托盘、开机自启或 exe 打包；
 - Windows 长路径仍受系统策略限制；
 - 固定盘通过 BusType 判断，不再由用户开关扩大候选范围；
-- 默认 22 端口的 `known_hosts` 规则由单元测试覆盖，实机验收环境使用
-  非默认端口；规则与 OpenSSH 行为一致；
+- 默认 22 端口的 `known_hosts` 规则由单元测试覆盖，实机验收环境使用非默认端口；规则与 OpenSSH 行为一致；
 - 提示音依赖硬件/系统能力，不可用时静默降级。
 
 未来可考虑：

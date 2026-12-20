@@ -19,77 +19,43 @@
 
 ## 1. 当前状态
 
-当前版本为 **0.8.0**，已于 2026-12-20 发布到 PyPI；`uv tool install
-nas-photosync` 与 `pipx install nas-photosync` 是推荐安装方式，源码安装和
-Docker 镜像继续保留。
+当前版本为 **0.8.0**，已于 2026-12-20 发布到 PyPI；`uv tool install nas-photosync` 与 `pipx install nas-photosync` 是推荐安装方式，源码安装和Docker 镜像继续保留。
 
 当前 **P0（可信拷贝底线）在功能交付上没有未完成项**。以下能力已经实现并有自动化测试：
 
-- **同步核心**：相机卡识别、SHA-256 去重、NAS 只追加账本、删片不重传、
-  快速跳过（L0/L1/L2）、滚动校验、缓存可重建；
-- **媒体**：JPG、常见 RAW、HEIF/HEIC/HIF，以及 `DCIM` 内
-  MP4/MOV/M4V/MTS/M2TS 视频；HEIF 内嵌 EXIF、MP4 `mvhd` 容器时间；
-- **上传安全**：本地 SSD staging、内联哈希、临时文件、不覆盖改名、上传后
-  校验、`.temp`/批次 journal、中断恢复、源卡变化检测；
+- **同步核心**：相机卡识别、SHA-256 去重、NAS 只追加账本、删片不重传、快速跳过（L0/L1/L2）、滚动校验、缓存可重建；
+- **媒体**：JPG、常见 RAW、HEIF/HEIC/HIF，以及 `DCIM` 内MP4/MOV/M4V/MTS/M2TS 视频；HEIF 内嵌 EXIF、MP4 `mvhd` 容器时间；
+- **上传安全**：本地 SSD staging、内联哈希、临时文件、不覆盖改名、上传后校验、`.temp`/批次 journal、中断恢复、源卡变化检测；
 - **目标后端**：`sftp`、`local` 与原生可选 `webdav`（`nas-photosync[webdav]`
-  extra；流式上传/下载哈希、MOVE 不覆盖、自签证书校验、账本共享与客户端
-  流式导入/采纳）；
+  extra；流式上传/下载哈希、MOVE 不覆盖、自签证书校验、账本共享与客户端流式导入/采纳）；
 - **目录布局**：`flat` 与 `monthly`，账本记录相对路径；
-- **反馈与集成**：桌面声音/通知/蜂鸣器降级；`hooks.commands` 外部命令钩子
-  支持同步结果与 watch 控制流事件，可用于无头推送或同步后触发扫描；
-- **平台**：Linux udev/systemd 自动触发、可选 `--automount` 只读自动挂载/
-  服务退出自动卸载（已完成无头 Ubuntu 26.04 主链路实机验收，2026-12-18）、
-  Linux/Windows 单次 `watch`、`watch --loop` 常驻、Linux 自动卸载；Windows
-  不自动卸载；
-- **运维命令**：`status`、`inspect`、`preview`（完全离线本地预览）、
-  `verify-card`、`ledger pull/import/export`、`rebuild`、`reconcile`、
-  `audit`（含媒体/时间/大小过滤）、`restore`、`ignore`、`config init/migrate`、
-  `doctor`；
+- **反馈与集成**：桌面声音/通知/蜂鸣器降级；`hooks.commands` 外部命令钩子支持同步结果与 watch 控制流事件，可用于无头推送或同步后触发扫描；
+- **平台**：Linux udev/systemd 自动触发、可选 `--automount` 只读自动挂载/服务退出自动卸载（已完成无头 Ubuntu 26.04 主链路实机验收，2026-12-18）、Linux/Windows 单次 `watch`、`watch --loop` 常驻、Linux 自动卸载；Windows不自动卸载；
+- **运维命令**：`status`、`inspect`、`preview`（完全离线本地预览）、`verify-card`、`ledger pull/import/export`、`rebuild`、`reconcile`、`audit`（含媒体/时间/大小过滤）、`restore`、`ignore`、`config init/migrate`、`doctor`；
 - **分发与系统集成**：PyPI wheel/sdist、Trusted Publishing、`nasphotosync system`
   udev/systemd 安装命令、Docker 镜像与 GHCR workflow、离线导入；
-- **机器可读与双语**：`sync --json`、`status --json`、`verify-card --json`、
-  `preview --json`、`inspect --json`、`doctor --json`；CLI/通知/安装脚本中英
-  双语，日志主体以英文为主（部分底层错误细节可能保留中文或原文）。
+- **机器可读与双语**：`sync --json`、`status --json`、`verify-card --json`、`preview --json`、`inspect --json`、`doctor --json`；CLI/通知/安装脚本中英双语，日志主体以英文为主（部分底层错误细节可能保留中文或原文）。
 
 已完成的主要实机验收：
 
 - Linux 卡片识别、udev、普通 U 盘拒绝、自动卸载、快速跳过；
-- 无头 Ubuntu 26.04 的 udev `--automount` 主链路（2026-12-18，本地构建
-  wheel + 测试 venv）：root 安装 drop-in、逐卡 fstab 停用、udevadm trigger
-  触发、只读挂载、strict 识别、1790 张快速跳过、50 张滚动校验、服务退出
-  自动卸载，以及测试后系统集成恢复；详见
-  [`design/card-detection-design.md`](design/card-detection-design.md) 第 18.6 节；
-- Windows `watch` 全量回归（2026-12-11），以及 Python 3.12/3.13/3.14
-  实机补充验证（2026-12-15）；
+- 无头 Ubuntu 26.04 的 udev `--automount` 主链路（2026-12-18，本地构建wheel + 测试 venv）：root 安装 drop-in、逐卡 fstab 停用、udevadm trigger触发、只读挂载、strict 识别、1790 张快速跳过、50 张滚动校验、服务退出自动卸载，以及测试后系统集成恢复；详见[`design/card-detection-design.md`](design/card-detection-design.md) 第 18.6 节；
+- Windows `watch` 全量回归（2026-12-11），以及 Python 3.12/3.13/3.14实机补充验证（2026-12-15）；
 - 混合卡上的 HEIF 与 DCIM 视频（Nikon Z50 II，2026-12-14）；
 - `verify-card` 只读核验（2026-12-15）；
 - 正式 PyPI 的 Linux `pipx` 安装/升级/卸载、PyPI 元数据复核、Linux
   Python 3.12/3.13 真实卡 + NAS 同步，以及 `system install-udev` /
   `install-timers` 真实 root 安装、触发、锁串行与卸载验收（2026-12-16）；
-- PyPI 0.5.2 发布：TestPyPI 演练、正式发布、GitHub Release、GHCR 镜像，以及
-  `uv tool` / `pipx` 安装升级与真实相机卡 + NAS 同步验证（2026-12-16）；
-- PyPI 0.6.0 发布（2026-12-18）：包含原生 WebDAV 后端与无头 `--automount`，
-  完成 TestPyPI 演练、正式发布、GitHub Release 与 GHCR 镜像发布，并验证
-  `uv tool` / `pipx`（含 `[webdav]` extra）安装、版本与配置模板可用；
-- PyPI 0.7.0 发布（2026-12-18）：包含 `preview` 本地预览、WebDAV 客户端
-  流式导入/采纳、`transfer.rename.*` 改名安全重试与 `WITH_WEBDAV` 构建参数，
-  完成 TestPyPI 演练、正式发布、GitHub Release 与 GHCR 镜像发布，并验证
-  `uv tool` / `pipx` 安装与版本可用；
-- PyPI 0.8.0 发布（2026-12-20）：包含 SEC-01～SEC-14 安全加固、Windows 与
-  错误处理修复、容器与发布供应链加固，完成 SEC-03/SEC-08 加固后 root 自动
-  挂载实机复验（见 [`design/card-detection-design.md`](design/card-detection-design.md)
-  第 18.9 节）、TestPyPI 演练、正式发布、SSH 签名 tag `v0.8.0`、GitHub
-  Release 与 GHCR 镜像发布，并验证 `uv tool` / `pipx` 从正式 PyPI 安装与
-  版本可用；
+- PyPI 0.5.2 发布：TestPyPI 演练、正式发布、GitHub Release、GHCR 镜像，以及`uv tool` / `pipx` 安装升级与真实相机卡 + NAS 同步验证（2026-12-16）；
+- PyPI 0.6.0 发布（2026-12-18）：包含原生 WebDAV 后端与无头 `--automount`，完成 TestPyPI 演练、正式发布、GitHub Release 与 GHCR 镜像发布，并验证`uv tool` / `pipx`（含 `[webdav]` extra）安装、版本与配置模板可用；
+- PyPI 0.7.0 发布（2026-12-18）：包含 `preview` 本地预览、WebDAV 客户端流式导入/采纳、`transfer.rename.*` 改名安全重试与 `WITH_WEBDAV` 构建参数，完成 TestPyPI 演练、正式发布、GitHub Release 与 GHCR 镜像发布，并验证`uv tool` / `pipx` 安装与版本可用；
+- PyPI 0.8.0 发布（2026-12-20）：包含 SEC-01～SEC-14 安全加固、Windows 与错误处理修复、容器与发布供应链加固，完成 SEC-03/SEC-08 加固后 root 自动挂载实机复验（见 [`design/card-detection-design.md`](design/card-detection-design.md)第 18.9 节）、TestPyPI 演练、正式发布、SSH 签名 tag `v0.8.0`、GitHub
+  Release 与 GHCR 镜像发布，并验证 `uv tool` / `pipx` 从正式 PyPI 安装与版本可用；
 - NAS Docker 部署（fnOS，D-01–D-21，2026-12-14）；
-- 原生 WebDAV 后端（fnOS，2026-12-16；2026-12-19 补做客户端导入/采纳 F4/F5 及
-  补充覆盖；少量条件性未覆盖项与部署注意事项见
-  [`test-plans/fnos-webdav-test-plan.md`](test-plans/fnos-webdav-test-plan.md)）；
+- 原生 WebDAV 后端（fnOS，2026-12-16；2026-12-19 补做客户端导入/采纳 F4/F5 及补充覆盖；少量条件性未覆盖项与部署注意事项见[`test-plans/fnos-webdav-test-plan.md`](test-plans/fnos-webdav-test-plan.md)）；
 - Linux/Windows 单元与集成测试、Python 3.12–3.14 测试矩阵。
 
-> 2026-12-19 本地静态安全审计对应的 SEC-01～SEC-14（S0/S1/S2）已于
-> 2026-12-20 全部完成，最终实现摘要与安全边界见
-> [`security-hardening.md`](security-hardening.md)；这不是功能回退。
+> 2026-12-19 本地静态安全审计对应的 SEC-01～SEC-14（S0/S1/S2）已于2026-12-20 全部完成，最终实现摘要与安全边界见[`security-hardening.md`](security-hardening.md)；这不是功能回退。
 
 ---
 
@@ -137,8 +103,7 @@ Docker 镜像继续保留。
 
 ## 4. 待完成（已确定方向，但尚未完成）
 
-以下事项不阻塞当前版本日常使用，但应在条件具备时收尾，并把结果写回对应设计
-文档或验收记录。
+以下事项不阻塞当前版本日常使用，但应在条件具备时收尾，并把结果写回对应设计文档或验收记录。
 
 ### 4.1 发布后收尾与系统集成验收（P1）
 
@@ -173,25 +138,15 @@ Docker 镜像继续保留。
 
 ### 4.4 安全加固（S0/S1/S2，全部完成）
 
-2026-12-19 本地静态安全审计对应的 SEC-01～SEC-14 已全部完成：
-S0（信任边界与发布链：SEC-01～SEC-04）、S1（核心加固：SEC-05～SEC-12）与
-S2（纵深防御与收尾：SEC-13、SEC-14）。最终实现摘要、验证结论与安全边界统一
-维护在 [`security-hardening.md`](security-hardening.md)；其中 SEC-03/SEC-08
-加固后的 root 自动挂载已于 2026-12-20 在无头 Ubuntu 26.04 实机复验通过，
-详见 [`design/card-detection-design.md`](design/card-detection-design.md) 第
-18.9 节；SEC-04 加固后的发布 workflow 也已随 0.8.0 的 TestPyPI 演练与正式
-PyPI/GHCR 发布完成线上验证。审计原始报告与逐轮评审过程记录仅保存在本地
-`docs/dev/archive/`，不纳入版本控制。
+2026-12-19 本地静态安全审计对应的 SEC-01～SEC-14 已全部完成：S0（信任边界与发布链：SEC-01～SEC-04）、S1（核心加固：SEC-05～SEC-12）与S2（纵深防御与收尾：SEC-13、SEC-14）。最终实现摘要、验证结论与安全边界统一维护在 [`security-hardening.md`](security-hardening.md)；其中 SEC-03/SEC-08加固后的 root 自动挂载已于 2026-12-20 在无头 Ubuntu 26.04 实机复验通过，详见 [`design/card-detection-design.md`](design/card-detection-design.md) 第18.9 节；SEC-04 加固后的发布 workflow 也已随 0.8.0 的 TestPyPI 演练与正式PyPI/GHCR 发布完成线上验证。审计原始报告与逐轮评审过程记录仅保存在本地`docs/dev/archive/`，不纳入版本控制。
 
-发布前仍遵循 [`release.md`](release.md) 的安全门禁：确认适用安全项已完成，
-或明确记录暂缓理由。
+发布前仍遵循 [`release.md`](release.md) 的安全门禁：确认适用安全项已完成，或明确记录暂缓理由。
 
 ---
 
 ## 5. 候选 / 待评估（方向已讨论，尚未承诺）
 
-以下项目没有确定的实现承诺或版本安排；决定要做时，应先更新对应设计文档并
-写清验收标准。当前承诺仍是“不损坏、不误复用”，而不是跨主机去重。
+以下项目没有确定的实现承诺或版本安排；决定要做时，应先更新对应设计文档并写清验收标准。当前承诺仍是“不损坏、不误复用”，而不是跨主机去重。
 
 | 方向 | 项目 | 现状与决策点 |
 |---|---|---|
@@ -219,13 +174,11 @@ PyPI/GHCR 发布完成线上验证。审计原始报告与逐轮评审过程记�
 - 平台适配中的 macOS 功能开发与测试；
 - 大范围性能优化和算法重写。
 
-"暂缓"不等于放弃，只是当前阶段不投入；重新评估时先确认真实需求、数据
-安全边界和验收条件。
+"暂缓"不等于放弃，只是当前阶段不投入；重新评估时先确认真实需求、数据安全边界和验收条件。
 
 ### 6.2 非目标
 
-见 [`design/project-positioning.md`](design/project-positioning.md) 第 7 节。
-核心非目标：
+见 [`design/project-positioning.md`](design/project-positioning.md) 第 7 节。核心非目标：
 
 - 相册/GUI/AI/人脸/标签；
 - PTP/MTP 直连相机或手机；
@@ -237,8 +190,7 @@ PyPI/GHCR 发布完成线上验证。审计原始报告与逐轮评审过程记�
 - Immich/PhotoPrism 直接上传；
 - 原生 SMB/FTP 后端：NAS 不开 SSH 时用 WebDAV，SMB/NFS 用操作系统挂载 +
   `local`；
-- 存量目录布局迁移/重排：布局只影响新上传，`flat` 与 `monthly` 混存受支持，
-  见 [`design/photo-layout-design.md`](design/photo-layout-design.md) 第 8 节；
+- 存量目录布局迁移/重排：布局只影响新上传，`flat` 与 `monthly` 混存受支持，见 [`design/photo-layout-design.md`](design/photo-layout-design.md) 第 8 节；
 - Windows 自动卸载。
 
 ---
@@ -247,9 +199,7 @@ PyPI/GHCR 发布完成线上验证。审计原始报告与逐轮评审过程记�
 
 ### 7.1 发布原则
 
-- 每次发布先保证 P0 安全项，再谈新功能；安全加固 SEC-01～SEC-14（S0/S1/S2）
-  已完成，基线见 [`security-hardening.md`](security-hardening.md)；每次发布仍须
-  按 [`release.md`](release.md) 确认适用安全项已完成或明确记录暂缓理由；
+- 每次发布先保证 P0 安全项，再谈新功能；安全加固 SEC-01～SEC-14（S0/S1/S2）已完成，基线见 [`security-hardening.md`](security-hardening.md)；每次发布仍须按 [`release.md`](release.md) 确认适用安全项已完成或明确记录暂缓理由；
 - 用户可见行为变化同步更新 `docs/user/`（中英）与 `docs/dev/` 对应设计；
 - 路线图是方向性说明，不承诺版本时间；发布操作见 [`release.md`](release.md)；
 - 推送、打 tag 与合并 PR 需要当次明确授权。

@@ -12,11 +12,7 @@
 
 两种方式可以共存：装了 udev 也可以随时临时运行 `nasphotosync watch`。
 
-> 使用 SSH/SFTP 前先完成 [`install-nas.md`](install-nas.md)；使用 `backend: webdav`
-> 见 [`configuration.md`](configuration.md) 第 4.3 节，不需要 SSH；使用已挂载目录时
-> 选 `backend: local`（见同一文档第 2.2 节）。安装、交互式配置与首次同步流程见
-> [`quickstart.md`](quickstart.md)；配置字段统一查
-> [`configuration.md`](configuration.md)。
+> 使用 SSH/SFTP 前先完成 [`install-nas.md`](install-nas.md)；使用 `backend: webdav`见 [`configuration.md`](configuration.md) 第 4.3 节，不需要 SSH；使用已挂载目录时选 `backend: local`（见同一文档第 2.2 节）。安装、交互式配置与首次同步流程见[`quickstart.md`](quickstart.md)；配置字段统一查[`configuration.md`](configuration.md)。
 
 ---
 
@@ -34,24 +30,15 @@
 ## 2. 桌面前置条件
 
 - 使用 udev 自动触发时需要 systemd 与 udisks2（桌面用户登录后由 udisks2 自动挂载可移动介质）；
-- 使用 `backend: sftp` 需要系统 OpenSSH Client（`ssh`、`sftp`、`ssh-keygen`）并完成
-  [`install-nas.md`](install-nas.md)；
-- 使用 `backend: local` 执行 `ledger import --from-nas` 或 `audit --hash --adopt`
-  时需本机安装 `exiftool`（SFTP 所需工具在 NAS 侧，见
-  [`install-nas.md`](install-nas.md)）；
-- 安装程序（Python 3.12+、[uv](https://docs.astral.sh/uv/) 或
-  [pipx](https://pipx.pypa.io/)）、交互式配置、预检与首次同步按
-  [`quickstart.md`](quickstart.md) 执行；配置字段见
-  [`configuration.md`](configuration.md)。
+- 使用 `backend: sftp` 需要系统 OpenSSH Client（`ssh`、`sftp`、`ssh-keygen`）并完成[`install-nas.md`](install-nas.md)；
+- 使用 `backend: local` 执行 `ledger import --from-nas` 或 `audit --hash --adopt`时需本机安装 `exiftool`（SFTP 所需工具在 NAS 侧，见[`install-nas.md`](install-nas.md)）；
+- 安装程序（Python 3.12+、[uv](https://docs.astral.sh/uv/) 或[pipx](https://pipx.pypa.io/)）、交互式配置、预检与首次同步按[`quickstart.md`](quickstart.md) 执行；配置字段见[`configuration.md`](configuration.md)。
 
 ---
 
 ## 3. 方式一：本地 `watch`
 
-偶发同步时直接运行 `nasphotosync watch`：启动时先扫描一次（启动前已插卡也会处理），
-等待一张卡并按 `source.watch.settle_sec` 确认挂载稳定，同步一次后退出；空闲等待
-不持有操作锁，普通 U 盘会被忽略。全部参数、行为要点与退出码见
-[`commands.md`](commands.md) 第 3 节与第 12 节。
+偶发同步时直接运行 `nasphotosync watch`：启动时先扫描一次（启动前已插卡也会处理），等待一张卡并按 `source.watch.settle_sec` 确认挂载稳定，同步一次后退出；空闲等待不持有操作锁，普通 U 盘会被忽略。全部参数、行为要点与退出码见[`commands.md`](commands.md) 第 3 节与第 12 节。
 
 ---
 
@@ -63,8 +50,7 @@
 sudo "$(command -v nasphotosync)" system install-udev
 ```
 
-`command -v` 用于取得当前用户的 `nasphotosync` 绝对路径，避免 `sudo` 的
-`secure_path` 找不到 `~/.local/bin` 中的命令。可先预览将写入的内容：
+`command -v` 用于取得当前用户的 `nasphotosync` 绝对路径，避免 `sudo` 的`secure_path` 找不到 `~/.local/bin` 中的命令。可先预览将写入的内容：
 
 ```bash
 nasphotosync system install-udev --dry-run --user "$USER" \
@@ -79,9 +65,7 @@ nasphotosync system install-udev --dry-run --user "$USER" \
 | `--executable PATH` | 指定 `nasphotosync` 路径；默认自动查找 |
 | `--dry-run` | 只显示将要创建或更新的文件与命令 |
 
-重复安装是幂等的；目标内容变化时会先保留 `.bak.<时间戳>` 备份。源码目录也可
-使用 `sudo scripts/install-udev.sh`，与 `system install-udev` 写入的内容一致。
-卸载：
+重复安装是幂等的；目标内容变化时会先保留 `.bak.<时间戳>` 备份。源码目录也可使用 `sudo scripts/install-udev.sh`，与 `system install-udev` 写入的内容一致。卸载：
 
 ```bash
 sudo "$(command -v nasphotosync)" system uninstall-udev
@@ -89,27 +73,18 @@ sudo "$(command -v nasphotosync)" system uninstall-udev
 
 默认（未启用 `--automount`）的 udev 服务要求卡已被系统挂载：
 
-- 需要桌面用户已登录，由 udisks2 自动挂载可移动介质；未登录时服务等待约 10 秒
-  后良性退出；
+- 需要桌面用户已登录，由 udisks2 自动挂载可移动介质；未登录时服务等待约 10 秒后良性退出；
 - 文件系统需为 exFAT、vfat/FAT 或 NTFS。
 
-如果未登录也要同步，请改用
-[`install-linux-headless.md`](install-linux-headless.md) 的 `--automount` 方案，
-或在桌面机额外启用 `--automount`（由服务只读挂载并在退出时卸载）。
+如果未登录也要同步，请改用[`install-linux-headless.md`](install-linux-headless.md) 的 `--automount` 方案，或在桌面机额外启用 `--automount`（由服务只读挂载并在退出时卸载）。
 
-当前 udev 规则是宽匹配：普通 U 盘也会触发服务，但程序识别为非相机卡后会静默
-退出，不上传、不响铃、不访问 NAS。
+当前 udev 规则是宽匹配：普通 U 盘也会触发服务，但程序识别为非相机卡后会静默退出，不上传、不响铃、不访问 NAS。
 
 ---
 
 ## 5. 同步后的卸载
 
-卸载策略（`auto` / `always` / `never`）的跨平台行为见
-[`daily-use.md`](daily-use.md) 第 5 节，字段取值见
-[`configuration.md`](configuration.md) 第 5 节；`watch --no-eject` 可覆盖本次
-运行，保留挂载也可设 `source.eject: "never"`。桌面机启用 `--automount` 时，由
-服务只读挂载并在退出时卸载，建议把 `source.eject` 设为 `never`；详见
-[`install-linux-headless.md`](install-linux-headless.md)。
+卸载策略（`auto` / `always` / `never`）的跨平台行为见[`daily-use.md`](daily-use.md) 第 5 节，字段取值见[`configuration.md`](configuration.md) 第 5 节；`watch --no-eject` 可覆盖本次运行，保留挂载也可设 `source.eject: "never"`。桌面机启用 `--automount` 时，由服务只读挂载并在退出时卸载，建议把 `source.eject` 设为 `never`；详见[`install-linux-headless.md`](install-linux-headless.md)。
 
 ---
 
@@ -127,10 +102,7 @@ sudo journalctl -u nas-photosync-trigger@* -f
 - [ ] 普通 U 盘不访问 NAS、不响铃，静默退出；
 - [ ] 同步后卡片按 `source.eject` 配置卸载。
 
-日志、状态、声音与通知的完整行为分别见 [`daily-use.md`](daily-use.md) 与
-[`notifications.md`](notifications.md)；首次同步与核验见
-[`quickstart.md`](quickstart.md)；出问题见
-[`troubleshooting.md`](troubleshooting.md)。
+日志、状态、声音与通知的完整行为分别见 [`daily-use.md`](daily-use.md) 与[`notifications.md`](notifications.md)；首次同步与核验见[`quickstart.md`](quickstart.md)；出问题见[`troubleshooting.md`](troubleshooting.md)。
 
 ---
 

@@ -20,8 +20,7 @@
 
 ## 1. 文档定位
 
-本文面向要修改 NAS PhotoSync 代码的人，回答“怎么开发、代码在哪、改哪里、
-怎么验证”。它不重复用户安装步骤，也不替代深度设计文档：
+本文面向要修改 NAS PhotoSync 代码的人，回答“怎么开发、代码在哪、改哪里、怎么验证”。它不重复用户安装步骤，也不替代深度设计文档：
 
 - 安装、配置字段、日常命令、退出码：看 [`docs/user/README.md`](../user/README.md)。
 - 包结构与依赖方向：看 [`architecture.md`](architecture.md)。
@@ -44,15 +43,10 @@ README.md（知道工具做什么）
 
 ### 2.1 环境要求
 
-- Python 3.12 或更高版本（`pyproject.toml` 中 `requires-python = ">=3.12"`）；
-  本地开发推荐 3.14。CI 矩阵：Linux 覆盖 3.12/3.13/3.14，Windows 覆盖
-  3.12/3.14；Windows 3.13 已在 2026-12-15 实机补充验证。
+- Python 3.12 或更高版本（`pyproject.toml` 中 `requires-python = ">=3.12"`）；本地开发推荐 3.14。CI 矩阵：Linux 覆盖 3.12/3.13/3.14，Windows 覆盖3.12/3.14；Windows 3.13 已在 2026-12-15 实机补充验证。
 - [uv](https://docs.astral.sh/uv/) 管理虚拟环境和依赖。
 - Linux 开发 udev 自动触发时需要 systemd；只开发 `watch` 模式不需要 root。
-- Windows 开发 `watch` 模式需要系统 OpenSSH Client（`ssh`、`sftp`、
-  `ssh-keygen`，仅 SFTP 后端需要）；`backend: local` 不需要 SSH；
-  `backend: webdav` 不需要 OpenSSH，但需要可选依赖 `httpx`（dev 依赖组已包含，
-  源码方式也可用 `uv sync --extra webdav`）。
+- Windows 开发 `watch` 模式需要系统 OpenSSH Client（`ssh`、`sftp`、`ssh-keygen`，仅 SFTP 后端需要）；`backend: local` 不需要 SSH；`backend: webdav` 不需要 OpenSSH，但需要可选依赖 `httpx`（dev 依赖组已包含，源码方式也可用 `uv sync --extra webdav`）。
 
 ### 2.2 初始化
 
@@ -63,13 +57,9 @@ source .venv/bin/activate   # 可选；后续命令也可以统一使用 uv run
 pre-commit install
 ```
 
-`uv sync` 会按 `uv.lock` 安装运行与开发依赖。项目固定使用官方 PyPI，
-配置见根目录 `uv.toml`；需要镜像或代理时，可通过 `UV_DEFAULT_INDEX`、
-`HTTPS_PROXY` / `ALL_PROXY` 等环境变量覆盖本地设置。
+`uv sync` 会按 `uv.lock` 安装运行与开发依赖。项目固定使用官方 PyPI，配置见根目录 `uv.toml`；需要镜像或代理时，可通过 `UV_DEFAULT_INDEX`、`HTTPS_PROXY` / `ALL_PROXY` 等环境变量覆盖本地设置。
 
-> `uv sync` / `uv sync --locked` 默认只装 `dev` 组，不装 `docs` 组；
-> 文档站点相关命令（`mkdocs serve`、`mkdocs build --strict`）前请先执行
-> `uv sync --locked --group docs`，否则可能报 `Unrecognised theme name: 'material'`。
+> `uv sync` / `uv sync --locked` 默认只装 `dev` 组，不装 `docs` 组；文档站点相关命令（`mkdocs serve`、`mkdocs build --strict`）前请先执行`uv sync --locked --group docs`，否则可能报 `Unrecognised theme name: 'material'`。
 
 ### 2.3 常用命令
 
@@ -124,16 +114,11 @@ uv build --no-build-isolation
 
 - `pytest` 默认带 `--cov=nas_photosync --cov-branch --cov-report=term-missing
   --cov-report=html`。
-- `pyproject.toml` 中 `[tool.coverage.report] fail_under = 99`，总体覆盖率
-  低于 99% 会失败。
-- `devtools/check-coverage.py` 在 pre-commit 中分别检查行覆盖率与分支覆盖率，
-  当前阈值均为 99%；任一低于阈值即失败。
-- `mypy` 使用 `strict = true`；测试代码通过 overrides 放宽为允许无类型
-  def。
-- `devtools/check-docstrings.py` 要求模块、类、函数（含 dunder 与嵌套函数）
-  docstring 覆盖 100%，在 pre-commit 中执行。
-- `devtools/check-version.py` 在 pre-commit/CI 中校验 `pyproject.toml` 与
-  `core/version.py` 版本一致。
+- `pyproject.toml` 中 `[tool.coverage.report] fail_under = 99`，总体覆盖率低于 99% 会失败。
+- `devtools/check-coverage.py` 在 pre-commit 中分别检查行覆盖率与分支覆盖率，当前阈值均为 99%；任一低于阈值即失败。
+- `mypy` 使用 `strict = true`；测试代码通过 overrides 放宽为允许无类型def。
+- `devtools/check-docstrings.py` 要求模块、类、函数（含 dunder 与嵌套函数）docstring 覆盖 100%，在 pre-commit 中执行。
+- `devtools/check-version.py` 在 pre-commit/CI 中校验 `pyproject.toml` 与`core/version.py` 版本一致。
 - `ruff` 选择 `E/W/F/I/N/UP/B/C4`，行宽 88，双引号。
 - 文档链接与架构检查：`uv run pytest tests/test_docs_links.py
   tests/test_architecture.py -q --no-cov`。
@@ -169,17 +154,13 @@ uv run nasphotosync verify-card
 uv run nasphotosync doctor
 ```
 
-日志默认写入 `~/.local/share/nas-photosync/logs/nasphotosync.log`，同时输出到
-stderr（以英文为主）。排查 udev 触发问题时使用：
+日志默认写入 `~/.local/share/nas-photosync/logs/nasphotosync.log`，同时输出到stderr（以英文为主）。排查 udev 触发问题时使用：
 
 ```bash
 sudo journalctl -u nas-photosync-trigger@* -f
 ```
 
-调试锁冲突时注意：`sync` 使用非阻塞锁；`status`、`ledger pull/import`、
-`rebuild`、`reconcile`、`audit`、`restore`、`ignore`、`verify-card`、`preview`
-等维护/诊断命令使用阻塞锁。`watch` 空闲等待不持锁，只在真正同步时获取非阻塞
-锁；`watch --loop` 遇到锁冲突会等待下一轮。
+调试锁冲突时注意：`sync` 使用非阻塞锁；`status`、`ledger pull/import`、`rebuild`、`reconcile`、`audit`、`restore`、`ignore`、`verify-card`、`preview`等维护/诊断命令使用阻塞锁。`watch` 空闲等待不持锁，只在真正同步时获取非阻塞锁；`watch --loop` 遇到锁冲突会等待下一轮。
 
 ---
 
@@ -187,8 +168,7 @@ sudo journalctl -u nas-photosync-trigger@* -f
 
 ### 3.1 源码定位
 
-完整的包结构、模块职责与测试目录以 [`architecture.md`](architecture.md) 第 2、5
-节为准；本节只列出常见任务的入口，避免两处清单漂移。
+完整的包结构、模块职责与测试目录以 [`architecture.md`](architecture.md) 第 2、5节为准；本节只列出常见任务的入口，避免两处清单漂移。
 
 | 要改什么 | 主要位置 |
 |---|---|
@@ -208,36 +188,23 @@ sudo journalctl -u nas-photosync-trigger@* -f
 
 ### 3.2 依赖约束
 
-依赖方向图和逐包实际依赖见 [`architecture.md`](architecture.md) 第 3 节，由
-`tests/test_architecture.py` 静态校验。开发时重点记住：
+依赖方向图和逐包实际依赖见 [`architecture.md`](architecture.md) 第 3 节，由`tests/test_architecture.py` 静态校验。开发时重点记住：
 
 - `core/` 无内部依赖；`cli/` 只依赖 `app/`、`core/`；
 - `target/`、`ledger/` 不依赖 `media/`；`media/` 不依赖 `source/`；
 - `sync/` 不依赖 `app/`；`app/runtime.py` 是唯一同时装配所有组件的点；
 - 平台差异放 `platforms/` 或既有 `source/mounts.py`、`source/cardid.py`；
-- 新增 EXIF/GPS 解析放 `media/exif.py`；新增 SQLite 存储统一用
-  `storage/sqlite.connect()`。
+- 新增 EXIF/GPS 解析放 `media/exif.py`；新增 SQLite 存储统一用`storage/sqlite.connect()`。
 
 ---
 
 ## 4. 运行时装配与同步流水线
 
-调用入口、运行时装配、同步阶段与关键设计决策统一见
-[`architecture.md`](architecture.md) 第 4 节；`SyncPipeline` 的阶段方法只做
-薄委托，阶段实现位于 `sync/` 各模块。修改同步流程时先确认分层约束：
-`cli/` 不直接依赖业务实现，`sync/` 不依赖 `app/`，只有 `app/runtime.py`
-装配真实组件；dry-run 与完全离线的 `preview` 语义分别见
-[`design/preview-design.md`](design/preview-design.md) 和
-[`../user/commands.md`](../user/commands.md)。
+调用入口、运行时装配、同步阶段与关键设计决策统一见[`architecture.md`](architecture.md) 第 4 节；`SyncPipeline` 的阶段方法只做薄委托，阶段实现位于 `sync/` 各模块。修改同步流程时先确认分层约束：`cli/` 不直接依赖业务实现，`sync/` 不依赖 `app/`，只有 `app/runtime.py`装配真实组件；dry-run 与完全离线的 `preview` 语义分别见[`design/preview-design.md`](design/preview-design.md) 和[`../user/commands.md`](../user/commands.md)。
 
 ### 4.1 结果与退出码
 
-`core/results.py` 定义 `SyncStatus` 与 `SyncResult`；状态取值、JSON 字段与
-退出码映射统一以 [`../user/commands.md`](../user/commands.md) 第 2.1、12 节为
-准，本页不复制状态表。开发时记住：`SyncResult.benign=True` 时退出码强制为 0，
-用于 udev 的非相机卡、挂载点消失等良性跳过场景；`watch` 另有 2（配置/环境
-错误）、3（等待超时）、130（Ctrl+C），详见
-[`design/watch-mode-design.md`](design/watch-mode-design.md)。
+`core/results.py` 定义 `SyncStatus` 与 `SyncResult`；状态取值、JSON 字段与退出码映射统一以 [`../user/commands.md`](../user/commands.md) 第 2.1、12 节为准，本页不复制状态表。开发时记住：`SyncResult.benign=True` 时退出码强制为 0，用于 udev 的非相机卡、挂载点消失等良性跳过场景；`watch` 另有 2（配置/环境错误）、3（等待超时）、130（Ctrl+C），详见[`design/watch-mode-design.md`](design/watch-mode-design.md)。
 
 ---
 
@@ -248,75 +215,36 @@ sudo journalctl -u nas-photosync-trigger@* -f
 `app/config.py` 的 `Config`：
 
 1. 默认路径 `~/.config/nas-photosync/config.yaml`；也可通过 `--config` 指定。
-2. 文件不存在时，写入完整默认配置（默认值定义在
-   `app/config_defaults.py::default_config()`）。
+2. 文件不存在时，写入完整默认配置（默认值定义在`app/config_defaults.py::default_config()`）。
 3. 文件存在时，与默认配置通过 `_deep_merge` 深度合并；缺少的新字段自动补齐。
 4. 非字典 YAML 内容按空配置处理。
-5. 检测到旧版顶层键（`nas`、`storage`、`database`、`performance`、`upload`、
-   旧 `watch`/`sound`/`notifications` 等）时在内存中迁移为 v2 并记录告警；
-   `nasphotosync config migrate` 可写回备份后的 v2 文件。映射见
-   [`docs/user/configuration.md`](../user/configuration.md) 第 3.1 节。
+5. 检测到旧版顶层键（`nas`、`storage`、`database`、`performance`、`upload`、旧 `watch`/`sound`/`notifications` 等）时在内存中迁移为 v2 并记录告警；`nasphotosync config migrate` 可写回备份后的 v2 文件。映射见[`docs/user/configuration.md`](../user/configuration.md) 第 3.1 节。
 
-字段的完整示例和用户说明以 [`docs/user/configuration.md`](../user/configuration.md)
-为准，本文不复制第二份配置清单。
+字段的完整示例和用户说明以 [`docs/user/configuration.md`](../user/configuration.md)为准，本文不复制第二份配置清单。
 
 ### 5.2 关键派生与校验
 
-- `config.manifest_path`：`state.manifest` 为空时使用 `state.database` 同目录下的
-  `manifest.db`；`state.database` 为空时使用 `state.dir/cache.db`。
-- `config.ledger_local_dir` / `ledger_outbox_dir`：缺省为 `state.dir` 下的
-  `ledger/` 与 `outbox/`；`config.journal_dir` 缺省为账本本地目录父目录
-  （即 `state.dir`）下的 `journal/`；`config.lock_path` 缺省为同一父目录下的
-  `nas-photosync.lock`，均可用 `state.*` 显式覆盖。
-- `config.photo_root` / `ledger_root`：`destination.backend == "local"` 时优先取
-  `destination.local.photos_dir` / `ledger_dir`，否则取
-  `destination.photos_root` / `destination.ledger_root`。
-- `watch_settings()`：同时解析校验 `poll_interval_sec > 0`、`settle_sec >= 0`、
-  `timeout_sec >= 0`、`loop_interval_sec >= 0`、`removed_settle_sec >= 0`；非法值
-  抛出 `ValueError`，`watch` 返回 2。`source.watch.loop` 开关由 CLI 读取，
-  `loop_interval_sec` / `removed_settle_sec` 由 `watch_loop` 消费。
-- `source.eject`：只接受 `auto` / `always` / `never`；非法值告警并回退 `auto`。
-  `watch --no-eject` 通过 `Config.override_eject_after_sync()` 只修改内存配置，
-  不写回文件。
-- `source.discovery`：`auto` / `lsblk` / `fs`，非法值回退 `auto`；
-  `source.scan_roots` 必须为列表；`source.card_id` 只接受 `auto` / `off`
-  （YAML 未加引号的 `off` 解析为 `False` 时按 `off` 处理）。
-- `media.include_videos` 必须是 YAML 布尔值，否则回退 `true`；
-  `photos.layout` 只接受 `flat` / `monthly`；`destination.backend` 只支持
-  `sftp` / `local` / `webdav`；WebDAV 通过可选 extra
-  `nas-photosync[webdav]` 延迟加载 `httpx`；`smb` / `ftp` 已明确不做原生后端，
-  在 `build_backend()`、`doctor` 与 `watch` 预检阶段给出“不支持”错误。
-- `transfer.strategy`：`auto` / `stage` / `direct`；`transfer.verify.mode`：
-  `off` / `size` / `hash` / `sample`（废弃的 `auto` 会告警并回退 `size`）；
-  `transfer.verify.sample_percent` 0–100；`transfer.timeout.*`、
-  `transfer.rename.*`（`timeout_sec` 正数、`retries` 非负整数、
-  `retry_backoff_sec` 非负秒数）与 `transfer.temp.max_age_hours` 在解析层
-  回退默认值并告警；`transfer.remote_fsync`
-  只接受 `auto` / `off`；`transfer.require_atomic_rename` 由上传引擎在预检和
-  上传入口消费，后端缺少 `atomic_no_overwrite` 时拒绝上传并返回
-  `TARGET_UNSUPPORTED`，设为 `false` 则降级并记录告警。
-- `fast_skip.known` 只接受 `auto` / `off`；`fast_skip.verify_sample`、
-  `full_hash_interval_days`、`verified_ttl_days` 为非负整数，非法值告警并回退
-  默认值；`verified_ttl_days` 超过 36500 天按上限裁剪并告警。
+- `config.manifest_path`：`state.manifest` 为空时使用 `state.database` 同目录下的`manifest.db`；`state.database` 为空时使用 `state.dir/cache.db`。
+- `config.ledger_local_dir` / `ledger_outbox_dir`：缺省为 `state.dir` 下的`ledger/` 与 `outbox/`；`config.journal_dir` 缺省为账本本地目录父目录（即 `state.dir`）下的 `journal/`；`config.lock_path` 缺省为同一父目录下的`nas-photosync.lock`，均可用 `state.*` 显式覆盖。
+- `config.photo_root` / `ledger_root`：`destination.backend == "local"` 时优先取`destination.local.photos_dir` / `ledger_dir`，否则取`destination.photos_root` / `destination.ledger_root`。
+- `watch_settings()`：同时解析校验 `poll_interval_sec > 0`、`settle_sec >= 0`、`timeout_sec >= 0`、`loop_interval_sec >= 0`、`removed_settle_sec >= 0`；非法值抛出 `ValueError`，`watch` 返回 2。`source.watch.loop` 开关由 CLI 读取，`loop_interval_sec` / `removed_settle_sec` 由 `watch_loop` 消费。
+- `source.eject`：只接受 `auto` / `always` / `never`；非法值告警并回退 `auto`。`watch --no-eject` 通过 `Config.override_eject_after_sync()` 只修改内存配置，不写回文件。
+- `source.discovery`：`auto` / `lsblk` / `fs`，非法值回退 `auto`；`source.scan_roots` 必须为列表；`source.card_id` 只接受 `auto` / `off`（YAML 未加引号的 `off` 解析为 `False` 时按 `off` 处理）。
+- `media.include_videos` 必须是 YAML 布尔值，否则回退 `true`；`photos.layout` 只接受 `flat` / `monthly`；`destination.backend` 只支持`sftp` / `local` / `webdav`；WebDAV 通过可选 extra
+  `nas-photosync[webdav]` 延迟加载 `httpx`；`smb` / `ftp` 已明确不做原生后端，在 `build_backend()`、`doctor` 与 `watch` 预检阶段给出“不支持”错误。
+- `transfer.strategy`：`auto` / `stage` / `direct`；`transfer.verify.mode`：`off` / `size` / `hash` / `sample`（废弃的 `auto` 会告警并回退 `size`）；`transfer.verify.sample_percent` 0–100；`transfer.timeout.*`、`transfer.rename.*`（`timeout_sec` 正数、`retries` 非负整数、`retry_backoff_sec` 非负秒数）与 `transfer.temp.max_age_hours` 在解析层回退默认值并告警；`transfer.remote_fsync`只接受 `auto` / `off`；`transfer.require_atomic_rename` 由上传引擎在预检和上传入口消费，后端缺少 `atomic_no_overwrite` 时拒绝上传并返回`TARGET_UNSUPPORTED`，设为 `false` 则降级并记录告警。
+- `fast_skip.known` 只接受 `auto` / `off`；`fast_skip.verify_sample`、`full_hash_interval_days`、`verified_ttl_days` 为非负整数，非法值告警并回退默认值；`verified_ttl_days` 超过 36500 天按上限裁剪并告警。
 - `feedback.sound.*` / `feedback.notifications.*` 通过 `sound_settings()` /
-  `notification_settings()` 校验并回退默认值；`hooks.commands` 由
-  `hook_command_settings()` 逐条校验，非法条目整条禁用。
-- 历史配置中的 `source.policy`、`audit.hash_mode` 以及
-  `destination.smb` / `destination.ftp` 占位已废弃：加载时记录告警并在内存中
-  移除，不改变命令入口策略或审计行为；`config migrate` 可清理并保留
-  备份。
+  `notification_settings()` 校验并回退默认值；`hooks.commands` 由`hook_command_settings()` 逐条校验，非法条目整条禁用。
+- 历史配置中的 `source.policy`、`audit.hash_mode` 以及`destination.smb` / `destination.ftp` 占位已废弃：加载时记录告警并在内存中移除，不改变命令入口策略或审计行为；`config migrate` 可清理并保留备份。
 
 ### 5.3 新增配置项
 
 1. 在 `app/config_defaults.py::default_config()` 增加默认值。
-2. 需要校验时在 `app/config.py` / `config_parsers.py` / `config_models.py`
-   增加 property 或解析函数，明确非法值的回退/异常策略。
-3. 在 `app/runtime.py` 或 `sync/pipeline.py` 消费该配置；不要在业务模块
-   直接读 YAML。
-4. 更新 [`docs/user/configuration.md`](../user/configuration.md) 的字段说明、默认值
-   与适用平台。
-5. 在 `tests/app/test_config.py` 或 `test_config_edge.py` 增加默认值、非法值、
-   配置合并与迁移测试。
+2. 需要校验时在 `app/config.py` / `config_parsers.py` / `config_models.py`增加 property 或解析函数，明确非法值的回退/异常策略。
+3. 在 `app/runtime.py` 或 `sync/pipeline.py` 消费该配置；不要在业务模块直接读 YAML。
+4. 更新 [`docs/user/configuration.md`](../user/configuration.md) 的字段说明、默认值与适用平台。
+5. 在 `tests/app/test_config.py` 或 `test_config_edge.py` 增加默认值、非法值、配置合并与迁移测试。
 
 ---
 
@@ -324,8 +252,7 @@ sudo journalctl -u nas-photosync-trigger@* -f
 
 ### 6.1 命令树
 
-完整参数、输出与退出码以 [`docs/user/commands.md`](../user/commands.md) 为准；
-下表仅是开发视角的命令域与锁摘要，参数细节不在此重复维护。
+完整参数、输出与退出码以 [`docs/user/commands.md`](../user/commands.md) 为准；下表仅是开发视角的命令域与锁摘要，参数细节不在此重复维护。
 
 | 命令 | 作用 | 锁 |
 |---|---|---|
@@ -350,87 +277,40 @@ sudo journalctl -u nas-photosync-trigger@* -f
 | `nasphotosync system status` | 查看系统集成安装状态（含 automount helper 与 drop-in） | 无锁 |
 | `nasphotosync system udev-mount` / `udev-unmount` | 内部兼容/诊断入口：保留供手工以 root 调用，automount drop-in 已改用独立受保护 helper | 无锁 |
 
-全局参数：`--version`、`--config`、`--lang`。`--config` 可放在子命令之前，
-`watch` 也支持放在子命令之后。`sync` / `watch` 共享参数：`--full-hash`、
-`--no-fast-path`、`--verify-sample N`、`--dry-run`；`watch` 另有 `--timeout`、
-`--interval`、`--mount-point`、`--no-eject`、`--loop`；`sync` 另有
-`--mount-point`、`--json` 和内部 `--udev`。`preview` 支持 `DEVICE`、
-`--mount-point`、`--full-hash`/`--no-fast-path` 与 `--json`。`inspect`、`status`、
-`verify-card`、`doctor` 也支持 `--json`（`watch` 不支持 `--json`）。
+全局参数：`--version`、`--config`、`--lang`。`--config` 可放在子命令之前，`watch` 也支持放在子命令之后。`sync` / `watch` 共享参数：`--full-hash`、`--no-fast-path`、`--verify-sample N`、`--dry-run`；`watch` 另有 `--timeout`、`--interval`、`--mount-point`、`--no-eject`、`--loop`；`sync` 另有`--mount-point`、`--json` 和内部 `--udev`。`preview` 支持 `DEVICE`、`--mount-point`、`--full-hash`/`--no-fast-path` 与 `--json`。`inspect`、`status`、`verify-card`、`doctor` 也支持 `--json`（`watch` 不支持 `--json`）。
 
-`watch --timeout` / `--interval` 必须是有限数值（上限 10 年 / `315360000` 秒，
-`--interval` 与配置 `poll_interval_sec` 必须大于 0），`--verify-sample` 必须是
-非负 32 位整数；`NaN`、`Infinity`、非法字符串、负数或超大值由参数解析直接报错
-（退出码 2）。配置侧对应的解析规则见 `app/config_parsers.py`。
+`watch --timeout` / `--interval` 必须是有限数值（上限 10 年 / `315360000` 秒，`--interval` 与配置 `poll_interval_sec` 必须大于 0），`--verify-sample` 必须是非负 32 位整数；`NaN`、`Infinity`、非法字符串、负数或超大值由参数解析直接报错（退出码 2）。配置侧对应的解析规则见 `app/config_parsers.py`。
 
-`system` 命令只做系统集成：模板唯一来源位于包内
-`src/nas_photosync/systemd/` 与 `src/nas_photosync/udev/`（含 automount
-drop-in），`scripts/` 下的源码安装脚本直接读取同一份模板；Python 渲染与写文件
-在 `app/system.py`，源码脚本渲染与源文件属主/权限校验在
-`scripts/_install-common.sh`，root/用户解析和 `systemctl`/`udevadm` 调用在
-`platforms/systemd.py`；`--automount` 安装 root 所有的受保护 helper
-`/usr/libexec/nas-photosync/nas-photosync-udev-helper`（内容为
-`platforms/mounting.py` 副本，带 `/usr/bin/python3 -I` shebang）并生成
-`nas-photosync-trigger@.service.d/50-automount.conf`；drop-in root 前缀使用干净
-`PATH` 调用 helper 并传入运行用户/组（挂载根 root 所有 `0711`、挂载点 `0700`、
-挂载选项带 `uid/gid/umask=077` 且命令使用 `--`，目录基于 fd 收紧并在 mount
-前复核 inode），底层只读挂载与卸载逻辑在 `platforms/mounting.py`（只调用
-绝对路径系统工具），内部兼容入口 `app/udev_mount.py` 保留用于手工诊断；
-CLI 不直接导入 `platforms`。模板渲染拒绝控制字符并转义 `%`，临时文件使用
-`mkstemp`/`mktemp`。
+`system` 命令只做系统集成：模板唯一来源位于包内`src/nas_photosync/systemd/` 与 `src/nas_photosync/udev/`（含 automount drop-in），`scripts/` 下的源码安装脚本直接读取同一份模板；Python 渲染与写文件在 `app/system.py`，源码脚本渲染与源文件属主/权限校验在`scripts/_install-common.sh`，root/用户解析和 `systemctl`/`udevadm` 调用在`platforms/systemd.py`；`--automount` 安装 root 所有的受保护 helper `/usr/libexec/nas-photosync/nas-photosync-udev-helper`（内容为`platforms/mounting.py` 副本，带 `/usr/bin/python3 -I` shebang）并生成`nas-photosync-trigger@.service.d/50-automount.conf`；drop-in root 前缀使用干净`PATH` 调用 helper 并传入运行用户/组（挂载根 root 所有 `0711`、挂载点 `0700`、挂载选项带 `uid/gid/umask=077` 且命令使用 `--`，目录基于 fd 收紧并在 mount前复核 inode），底层只读挂载与卸载逻辑在 `platforms/mounting.py`（只调用绝对路径系统工具），内部兼容入口 `app/udev_mount.py` 保留用于手工诊断；CLI 不直接导入 `platforms`。模板渲染拒绝控制字符并转义 `%`，临时文件使用`mkstemp`/`mktemp`。
 
 ### 6.2 代码分工
 
 - `cli/parser.py`：只定义子命令和参数，不做 I/O。
-- `cli/commands/`：按业务域实现命令（`sync`、`preview`、`ledger`、
-  `maintenance`、`verify`、`config`、`doctor`、`system`）；不要在
-  `cli/__init__.py` 堆业务逻辑。
+- `cli/commands/`：按业务域实现命令（`sync`、`preview`、`ledger`、`maintenance`、`verify`、`config`、`doctor`、`system`）；不要在`cli/__init__.py` 堆业务逻辑。
 - `cli/context.py`：按参数缓存 `Config`，并在配置加载后重新归并界面语言。
-- `cli/output.py`：`sync`、`status`、`inspect`、`verify-card`、`preview` 等
-  命令的 JSON/人类输出构造辅助（部分命令域模块也直接构造输出）。
+- `cli/output.py`：`sync`、`status`、`inspect`、`verify-card`、`preview` 等命令的 JSON/人类输出构造辅助（部分命令域模块也直接构造输出）。
 - `cli/decorators.py`：维护命令的阻塞锁装饰器。
-- `cmd_sync` 自己管理非阻塞锁，因为 udev 锁冲突要按良性跳过返回 0；
-  `watch` 在同步阶段自行获取非阻塞锁，空闲等待不持锁。
+- `cmd_sync` 自己管理非阻塞锁，因为 udev 锁冲突要按良性跳过返回 0；`watch` 在同步阶段自行获取非阻塞锁，空闲等待不持锁。
 
 ### 6.3 新增子命令
 
 1. 在 `cli/parser.py` 注册子命令和参数，设置 `func`。
 2. 在 `cli/commands/` 对应域模块实现 `cmd_xxx(args)`，返回整数退出码。
-3. 需要串行化时使用 `@_locked(blocking=True/False)` 或显式
-   `operation_lock`。
-4. 需要配置时通过 `cli.context.get_config(args)` 获取配置，再调用
-   `app.runtime` 的构建函数或 `app/services.py` 门面；不要在命令里手工拼装
-   SSH/账本对象。
+3. 需要串行化时使用 `@_locked(blocking=True/False)` 或显式`operation_lock`。
+4. 需要配置时通过 `cli.context.get_config(args)` 获取配置，再调用`app.runtime` 的构建函数或 `app/services.py` 门面；不要在命令里手工拼装SSH/账本对象。
 5. 在 `tests/cli/` 增加参数、退出码与 JSON 输出测试；必要时加集成测试。
-6. 更新 [`docs/user/commands.md`](../user/commands.md) 的命令说明，并同步
-   中英两份用户文档。
+6. 更新 [`docs/user/commands.md`](../user/commands.md) 的命令说明，并同步中英两份用户文档。
 
 ---
 
 ## 7. 数据与持久化
 
-- **NAS 账本**：唯一真相来源，位于 `destination.ledger_root`（本地后端为
-  `destination.local.ledger_dir`），按主机分目录只追加 JSONL 段；事件类型、
-  schema、rev、边车校验与恢复语义见
-  [`design/ledger-design.md`](design/ledger-design.md)。
-- **本地镜像与 outbox**：`state.ledger_dir` 保存已推送段镜像，
-  `state.outbox_dir` 保存尚未推送的段；**不要删除 outbox**，NAS 不可用时可用
-  本地镜像支撑 `rebuild` 与部分审计。
-- **SQLite 缓存**：`storage/ledger_store.py` 的 `LedgerStore` 是可删除重建的
-  缓存（`ledger_segments`、`photos`、`photo_locations`）；损坏时由
-  `storage/sqlite.py` 备份并重建。账本缓存不承担真相来源。
-- **卡片清单**：`storage/manifest.py` 的 `ManifestStore` 记录卡片标识、文件
-  元数据与 `verified_ts`，用于 L0 快速跳过；清单条目必须与账本 `processed`
-  集合交叉验证后才可信，损坏或权限异常会降级全量哈希（见
-  [`design/fast-skip-design.md`](design/fast-skip-design.md)）。
-- **快速跳过**：`sync/fastskip*.py` 实现 L0/L1/L2 分类与健康检查，
-  `sync/verify.py` 执行滚动校验并在不一致时回退全量哈希；字段与用户行为见
-  [`../user/configuration.md`](../user/configuration.md) 与
-  [`../user/daily-use.md`](../user/daily-use.md)。
-- **上传安全与缓存**：本地 staging、内联哈希、不覆盖放置、上传后校验、超时、
-  临时文件、journal 与缓存清理规则见
-  [`design/upload-safety-design.md`](design/upload-safety-design.md)；策略字段
-  说明见 [`../user/configuration.md`](../user/configuration.md)。
+- **NAS 账本**：唯一真相来源，位于 `destination.ledger_root`（本地后端为`destination.local.ledger_dir`），按主机分目录只追加 JSONL 段；事件类型、schema、rev、边车校验与恢复语义见[`design/ledger-design.md`](design/ledger-design.md)。
+- **本地镜像与 outbox**：`state.ledger_dir` 保存已推送段镜像，`state.outbox_dir` 保存尚未推送的段；**不要删除 outbox**，NAS 不可用时可用本地镜像支撑 `rebuild` 与部分审计。
+- **SQLite 缓存**：`storage/ledger_store.py` 的 `LedgerStore` 是可删除重建的缓存（`ledger_segments`、`photos`、`photo_locations`）；损坏时由`storage/sqlite.py` 备份并重建。账本缓存不承担真相来源。
+- **卡片清单**：`storage/manifest.py` 的 `ManifestStore` 记录卡片标识、文件元数据与 `verified_ts`，用于 L0 快速跳过；清单条目必须与账本 `processed`集合交叉验证后才可信，损坏或权限异常会降级全量哈希（见[`design/fast-skip-design.md`](design/fast-skip-design.md)）。
+- **快速跳过**：`sync/fastskip*.py` 实现 L0/L1/L2 分类与健康检查，`sync/verify.py` 执行滚动校验并在不一致时回退全量哈希；字段与用户行为见[`../user/configuration.md`](../user/configuration.md) 与[`../user/daily-use.md`](../user/daily-use.md)。
+- **上传安全与缓存**：本地 staging、内联哈希、不覆盖放置、上传后校验、超时、临时文件、journal 与缓存清理规则见[`design/upload-safety-design.md`](design/upload-safety-design.md)；策略字段说明见 [`../user/configuration.md`](../user/configuration.md)。
 
 ---
 
@@ -440,14 +320,9 @@ CLI 不直接导入 `platforms`。模板渲染拒绝控制字符并转义 `%`，
 
 `source/cardcheck.py` 使用内容识别，不依赖读卡器型号：
 
-- 目录结构：根目录有 `DCIM`，`DCIM` 下存在 DCF 子目录（3 位数字 + 5 位字符）；
-  strict 要求 DCF 目录中有媒体文件（JPG/RAW/HEIF 或 `media.include_videos`
-  开启时的视频），`balanced` 允许只有 DCF 目录的空卡，`manual` 只要求存在
-  `DCIM`；
-- 来源证据：JPG/RAW/HEIF 的完整 EXIF（`Make` / `Model` / `DateTimeOriginal`）
-  或 HEIF/视频的有效容器头；
-- 三种策略：`strict`、`balanced`、`manual`；RAW EXIF 不可读时允许从 `strict`
-  降级为 `balanced` 并告警。
+- 目录结构：根目录有 `DCIM`，`DCIM` 下存在 DCF 子目录（3 位数字 + 5 位字符）；strict 要求 DCF 目录中有媒体文件（JPG/RAW/HEIF 或 `media.include_videos`开启时的视频），`balanced` 允许只有 DCF 目录的空卡，`manual` 只要求存在`DCIM`；
+- 来源证据：JPG/RAW/HEIF 的完整 EXIF（`Make` / `Model` / `DateTimeOriginal`）或 HEIF/视频的有效容器头；
+- 三种策略：`strict`、`balanced`、`manual`；RAW EXIF 不可读时允许从 `strict`降级为 `balanced` 并告警。
 
 策略映射：
 
@@ -460,36 +335,23 @@ CLI 不直接导入 `platforms`。模板渲染拒绝控制字符并转义 `%`，
 | `nasphotosync watch --mount-point PATH` | `manual` |
 | udev `sync --udev %i` | `strict` |
 
-完整的判定表、DCF 正则、EXIF 规则、误识别边界和验收记录见
-[`design/card-detection-design.md`](design/card-detection-design.md)。
+完整的判定表、DCF 正则、EXIF 规则、误识别边界和验收记录见[`design/card-detection-design.md`](design/card-detection-design.md)。
 
 ### 8.2 挂载点与卷枚举
 
-- Linux：`source/mounts.py` 按 `source.discovery` 工作：`auto` 优先
-  `lsblk --json` 枚举真实挂载卷，失败或无匹配时回退；`lsblk` 只使用块设备
-  枚举；`fs` 只扫描 `source.scan_roots` 或 `/media/<user>`、
-  `/run/media/<user>`、`/mnt` 的直接子目录。
-- Windows：通过 `ctypes` 枚举盘符，结合 `GetDriveTypeW` 与 BusType 判断
-  可移动盘/SD/MMC；固定盘 BusType 读取失败时不进入自动候选。
+- Linux：`source/mounts.py` 按 `source.discovery` 工作：`auto` 优先`lsblk --json` 枚举真实挂载卷，失败或无匹配时回退；`lsblk` 只使用块设备枚举；`fs` 只扫描 `source.scan_roots` 或 `/media/<user>`、`/run/media/<user>`、`/mnt` 的直接子目录。
+- Windows：通过 `ctypes` 枚举盘符，结合 `GetDriveTypeW` 与 BusType 判断可移动盘/SD/MMC；固定盘 BusType 读取失败时不进入自动候选。
 - udev 模式按设备名查找挂载点，最多重试 10 秒；
 - `--mount-point` / `source.mount_point` 跳过枚举，直接处理指定路径。
 
 ### 8.3 Linux 自动触发
 
-- 包内唯一模板 `src/nas_photosync/udev/99-nas-photosync.rules`（源码安装脚本
-  直接读取同一文件）宽匹配 mmc、USB 存储、`ID_DRIVE_FLASH_SD` 以及 superfloppy 卡；
+- 包内唯一模板 `src/nas_photosync/udev/99-nas-photosync.rules`（源码安装脚本直接读取同一文件）宽匹配 mmc、USB 存储、`ID_DRIVE_FLASH_SD` 以及 superfloppy 卡；
 - udev 触发 `nas-photosync-trigger@<device>.service`；
-- 服务执行安装后的 `nasphotosync sync --udev %i`（模板占位符由
-  `system install-udev` 或 `scripts/install-udev.sh` 分别渲染为已安装可执行文件
-  或项目 `.venv/bin/python -m nas_photosync`）；
-- 服务模板注入 `XDG_RUNTIME_DIR` / `DBUS_SESSION_BUS_ADDRESS`，用户已登录时
-  可播放桌面声音并发送通知；未登录时自动降级；`TimeoutStartSec=infinity`；
-- 无头服务器可加 `--automount` 安装受保护 helper 与 drop-in，在
-  `ExecStartPre` 以 root、干净 `PATH` 只读挂载到
-  `/run/nas-photosync/mnt/<device>`（挂载根 root 所有 `0711`、挂载点 `0700`、
-  按运行用户 `uid/gid/umask=077`），在 `ExecStopPost` 自动卸载；
-- 触发服务模板的运行 `PATH` 固定为 `/usr/sbin:/usr/bin:/sbin:/bin`，不含用户
-  可写目录或 `@CLI_BIN_DIR@`；
+- 服务执行安装后的 `nasphotosync sync --udev %i`（模板占位符由`system install-udev` 或 `scripts/install-udev.sh` 分别渲染为已安装可执行文件或项目 `.venv/bin/python -m nas_photosync`）；
+- 服务模板注入 `XDG_RUNTIME_DIR` / `DBUS_SESSION_BUS_ADDRESS`，用户已登录时可播放桌面声音并发送通知；未登录时自动降级；`TimeoutStartSec=infinity`；
+- 无头服务器可加 `--automount` 安装受保护 helper 与 drop-in，在`ExecStartPre` 以 root、干净 `PATH` 只读挂载到`/run/nas-photosync/mnt/<device>`（挂载根 root 所有 `0711`、挂载点 `0700`、按运行用户 `uid/gid/umask=077`），在 `ExecStopPost` 自动卸载；
+- 触发服务模板的运行 `PATH` 固定为 `/usr/sbin:/usr/bin:/sbin:/bin`，不含用户可写目录或 `@CLI_BIN_DIR@`；
 - 默认 udev 模式仍要求卡已被系统挂载；登录界面不会自动挂载，此时服务等待后良性退出；
 - 程序内识别相机卡，普通 U 盘静默退出，不访问 NAS、不响铃；
 - 已有任务持锁时，新进程输出 WARNING 后退出 0，不排队。
@@ -508,11 +370,9 @@ CLI 不直接导入 `platforms`。模板渲染拒绝控制字符并转义 `%`，
 | 单文件上传 | `sftp put` | `sftp put`，避免 `scp` 远端 shell 注入与 `C:\...` 冒号歧义 |
 | 常驻循环 | `watch --loop`（SIGTERM/SIGINT） | 非推荐目标（信号语义有限） |
 
-> 声音与系统通知的实现细节、配置字段和降级规则见
-> [`design/audio-notification-design.md`](design/audio-notification-design.md)。
+> 声音与系统通知的实现细节、配置字段和降级规则见[`design/audio-notification-design.md`](design/audio-notification-design.md)。
 
-`watch` 的单次/常驻流程、稳定等待、锁、卸载策略、Ctrl+C 和 Windows 前置条件见
-[`design/watch-mode-design.md`](design/watch-mode-design.md)。
+`watch` 的单次/常驻流程、稳定等待、锁、卸载策略、Ctrl+C 和 Windows 前置条件见[`design/watch-mode-design.md`](design/watch-mode-design.md)。
 
 ---
 
@@ -534,31 +394,17 @@ tests/
 约定：
 
 - 一个源码模块对应一个 `test_<module>.py`；
-- 边缘用例放在同目录的 `test_<module>_edge.py`，不再使用全局
-  `test_edge_cases.py`；
+- 边缘用例放在同目录的 `test_<module>_edge.py`，不再使用全局`test_edge_cases.py`；
 - 类名对应被测类或函数组；
 - 集成测试放在 `tests/integration/`（watch 流程、本地后端、只读卡、脚本）；
-- pytest 使用 `--import-mode=importlib` 与 `pythonpath = ["src"]`，不要修改
-  `sys.path`。
+- pytest 使用 `--import-mode=importlib` 与 `pythonpath = ["src"]`，不要修改`sys.path`。
 
 ### 9.2 依赖注入与替身
 
-- `SyncPipeline` 通过 `SyncDeps` 注入 detector、scanner、uploader、feedback、
-  renamer、resolver、backend、journal_dir 及存储/账本/清单工厂；测试不需要
-  patch 模块全局变量。
-- `watch_once` / `watch_loop` 提供 `sync_func`、`notify_func` 注入点；时钟与
-  休眠也有薄封装便于测试替换。
-- `tests/integration/test_watch_flow.py` 使用临时目录模拟 SD 卡和本地模拟
-  NAS，覆盖 watch 端到端流程、status 并发和退出码；`test_local_backend.py`
-  覆盖本地后端；`test_read_only_card.py` 验证源卡只读。
-- WebDAV 协议测试使用 `tests/target/webdav_fake.py` 提供的仅标准库内存 fake
-  服务端，不访问真实 NAS；`tests/target/test_webdav.py`、
-  `tests/target/test_webdav_protocol.py` 覆盖配置/协议/上传引擎，
-  `tests/app/test_webdav_config.py` 覆盖配置解析与 CLI 缺失 extra，
-  `tests/sync/test_remote_scan.py` 覆盖无远端 shell 的客户端下载扫描、元数据
-  解析与临时文件清理，`tests/integration/test_webdav_backend.py` 覆盖账本往返、
-  单次下载审计采纳/导入、失败不写账本、doctor 与 watch 预检，
-  `tests/integration/test_webdav_packaging.py` 覆盖可选依赖打包契约。
+- `SyncPipeline` 通过 `SyncDeps` 注入 detector、scanner、uploader、feedback、renamer、resolver、backend、journal_dir 及存储/账本/清单工厂；测试不需要patch 模块全局变量。
+- `watch_once` / `watch_loop` 提供 `sync_func`、`notify_func` 注入点；时钟与休眠也有薄封装便于测试替换。
+- `tests/integration/test_watch_flow.py` 使用临时目录模拟 SD 卡和本地模拟NAS，覆盖 watch 端到端流程、status 并发和退出码；`test_local_backend.py`覆盖本地后端；`test_read_only_card.py` 验证源卡只读。
+- WebDAV 协议测试使用 `tests/target/webdav_fake.py` 提供的仅标准库内存 fake服务端，不访问真实 NAS；`tests/target/test_webdav.py`、`tests/target/test_webdav_protocol.py` 覆盖配置/协议/上传引擎，`tests/app/test_webdav_config.py` 覆盖配置解析与 CLI 缺失 extra，`tests/sync/test_remote_scan.py` 覆盖无远端 shell 的客户端下载扫描、元数据解析与临时文件清理，`tests/integration/test_webdav_backend.py` 覆盖账本往返、单次下载审计采纳/导入、失败不写账本、doctor 与 watch 预检，`tests/integration/test_webdav_packaging.py` 覆盖可选依赖打包契约。
 
 ### 9.3 测试分层
 
@@ -569,17 +415,11 @@ tests/
 | 脚本/部署 | `tests/integration/test_scripts.py` | shell、systemd、udev、Windows 配置、安装/卸载冒烟 |
 | 实机测试 | 手工 / 脚本 | udev、真实读卡器、真实 NAS、Windows、WebDAV（`devtools/webdav_probe.py` + [`test-plans/fnos-webdav-test-plan.md`](test-plans/fnos-webdav-test-plan.md)） |
 
-平台分支测试要显式设置 `IS_WINDOWS` 或使用平台专属文件，避免在 Linux 上
-误跑 Windows 分支；涉及真实盘符的测试要隔离候选卷。
+平台分支测试要显式设置 `IS_WINDOWS` 或使用平台专属文件，避免在 Linux 上误跑 Windows 分支；涉及真实盘符的测试要隔离候选卷。
 
 ### 9.4 脚本与实机验收
 
-脚本分为面向用户的 `scripts/` 与项目根目录仅开发使用的 `devtools/`；
-清单和分发约定见 [`scripts/README.md`](https://github.com/muziing/nas-photosync/blob/master/scripts/README.md) 与
-[`devtools/README.md`](https://github.com/muziing/nas-photosync/blob/master/devtools/README.md)。`devtools/` 不随 sdist
-分发；原先依赖生产 NAS 配置、已与 v2 配置/输出不匹配的
-`scripts/e2e-test.sh` 已移除，端到端流程由
-`tests/integration/test_watch_flow.py` 使用模拟卡和本地目标覆盖。
+脚本分为面向用户的 `scripts/` 与项目根目录仅开发使用的 `devtools/`；清单和分发约定见 [`scripts/README.md`](https://github.com/muziing/nas-photosync/blob/master/scripts/README.md) 与[`devtools/README.md`](https://github.com/muziing/nas-photosync/blob/master/devtools/README.md)。`devtools/` 不随 sdist分发；原先依赖生产 NAS 配置、已与 v2 配置/输出不匹配的`scripts/e2e-test.sh` 已移除，端到端流程由`tests/integration/test_watch_flow.py` 使用模拟卡和本地目标覆盖。
 
 ```bash
 # Linux udev 安装与诊断（源码目录）
@@ -613,29 +453,19 @@ devtools/windows/setup-win-e2e.ps1             # 创建隔离测试环境
 devtools/windows/run-win-smoke.ps1             # 自动化冒烟检查
 ```
 
-完整步骤、逐项命令和判定标准见
-[`windows-test-plan.md`](test-plans/windows-test-plan.md)。
+完整步骤、逐项命令和判定标准见[`windows-test-plan.md`](test-plans/windows-test-plan.md)。
 
 ### 9.5 验收状态入口
 
-验收结论统一记录在对应设计文档的验收章节和 `test-plans/`（Windows、NAS
-Docker、fnOS WebDAV）；当前尚未完成的实机验收与优先级见
-[`roadmap.md`](roadmap.md) 第 4 节。开发时不要在本页复制新的验收表，新增或
-变更验收结果请写回上述权威文档并更新 [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)
-的状态表。
+验收结论统一记录在对应设计文档的验收章节和 `test-plans/`（Windows、NAS Docker、fnOS WebDAV）；当前尚未完成的实机验收与优先级见[`roadmap.md`](roadmap.md) 第 4 节。开发时不要在本页复制新的验收表，新增或变更验收结果请写回上述权威文档并更新 [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)的状态表。
 
 常用入口：
 
-- 相机卡识别、udev 与 `--automount`：见
-  [`design/card-detection-design.md`](design/card-detection-design.md) 第 18 节；
-- `watch` / Windows：见 [`design/watch-mode-design.md`](design/watch-mode-design.md)
-  第 14.2.1 节与 [`test-plans/windows-test-plan.md`](test-plans/windows-test-plan.md)；
-- NAS Docker / 容器 WebDAV 部分验证：见
-  [`test-plans/nas-docker-test-plan.md`](test-plans/nas-docker-test-plan.md) 第 4、5 节；
-- 原生 WebDAV：见 [`test-plans/fnos-webdav-test-plan.md`](test-plans/fnos-webdav-test-plan.md)
-  第 5 节；
-- PyPI 发布与安装：见 [`roadmap.md`](roadmap.md) 第 1 节与
-  [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md)；
+- 相机卡识别、udev 与 `--automount`：见[`design/card-detection-design.md`](design/card-detection-design.md) 第 18 节；
+- `watch` / Windows：见 [`design/watch-mode-design.md`](design/watch-mode-design.md)第 14.2.1 节与 [`test-plans/windows-test-plan.md`](test-plans/windows-test-plan.md)；
+- NAS Docker / 容器 WebDAV 部分验证：见[`test-plans/nas-docker-test-plan.md`](test-plans/nas-docker-test-plan.md) 第 4、5 节；
+- 原生 WebDAV：见 [`test-plans/fnos-webdav-test-plan.md`](test-plans/fnos-webdav-test-plan.md)第 5 节；
+- PyPI 发布与安装：见 [`roadmap.md`](roadmap.md) 第 1 节与[`design/pypi-distribution-design.md`](design/pypi-distribution-design.md)；
 - 安全加固验证：见 [`security-hardening.md`](security-hardening.md)。
 
 ---
@@ -648,19 +478,9 @@ Docker、fnOS WebDAV）；当前尚未完成的实机验收与优先级见
 uv build --no-build-isolation
 ```
 
-产物在 `dist/`：wheel 与 sdist。项目使用 `uv_build` 后端；
-`[project.scripts]` 注册 `nasphotosync = "nas_photosync:main"`。
+产物在 `dist/`：wheel 与 sdist。项目使用 `uv_build` 后端；`[project.scripts]` 注册 `nasphotosync = "nas_photosync:main"`。
 
-wheel 只包含运行所需内容：`nas_photosync/**`、`locales/**`、`py.typed`、
-`systemd/**`（含 `nas-photosync-trigger@.service.d/50-automount.conf`）与
-`udev/**` 模板。sdist 通过
-`[tool.uv.build-backend] source-include` 额外包含 `docs/`、面向用户的
-`scripts/`、`tests/`、`docker/`、`hooks/`、`overrides/`、`CHANGELOG.md`、
-`CONTRIBUTING.md`、`README.en.md`、`SECURITY.md`、`mkdocs.yml` 与 `uv.lock`，
-用于源码审查、用户脚本和独立构建（完整清单以 `pyproject.toml` 与
-`devtools/check-sdist.py` 为准）；`devtools/**` 以及本地过程文档
-`docs/dev/archive/**`、`docs/dev/progress.md` 在 `source-exclude` 中排除，
-不会进入对外分发的 sdist。
+wheel 只包含运行所需内容：`nas_photosync/**`、`locales/**`、`py.typed`、`systemd/**`（含 `nas-photosync-trigger@.service.d/50-automount.conf`）与`udev/**` 模板。sdist 通过`[tool.uv.build-backend] source-include` 额外包含 `docs/`、面向用户的`scripts/`、`tests/`、`docker/`、`hooks/`、`overrides/`、`CHANGELOG.md`、`CONTRIBUTING.md`、`README.en.md`、`SECURITY.md`、`mkdocs.yml` 与 `uv.lock`，用于源码审查、用户脚本和独立构建（完整清单以 `pyproject.toml` 与`devtools/check-sdist.py` 为准）；`devtools/**` 以及本地过程文档`docs/dev/archive/**`、`docs/dev/progress.md` 在 `source-exclude` 中排除，不会进入对外分发的 sdist。
 
 ```bash
 # 检查 wheel 内容
@@ -674,66 +494,36 @@ uv run python devtools/check-sdist.py dist/*.tar.gz
 uv run --locked twine check dist/*
 ```
 
-构建后端 `uv_build` 在 `[build-system]` 中精确固定为 `0.13.16`，并由
-`dev` 依赖组的 `uv-build==0.13.16` 与 `uv.lock` 记录哈希；PEP 517 隔离构建
-不读取 `uv.lock`，因此先 `uv sync --locked` 再用
-`uv build --no-build-isolation` 复用锁文件哈希约束的后端。`twine` 也在
-`dev` 组锁定，发布/CI 使用 `uv run --locked twine check`，不使用 `uvx`
-临时解析发布工具。运行时依赖均声明兼容上界，避免用户侧解析到不兼容大版本。
-workflow 中所有 Actions 固定完整 commit SHA，pre-commit
-hook `rev` 同样固定 SHA，依赖更新由 Dependabot 每周创建 PR 后人工审核。
+构建后端 `uv_build` 在 `[build-system]` 中精确固定为 `0.13.16`，并由`dev` 依赖组的 `uv-build==0.13.16` 与 `uv.lock` 记录哈希；PEP 517 隔离构建不读取 `uv.lock`，因此先 `uv sync --locked` 再用`uv build --no-build-isolation` 复用锁文件哈希约束的后端。`twine` 也在`dev` 组锁定，发布/CI 使用 `uv run --locked twine check`，不使用 `uvx`临时解析发布工具。运行时依赖均声明兼容上界，避免用户侧解析到不兼容大版本。workflow 中所有 Actions 固定完整 commit SHA，pre-commit hook `rev` 同样固定 SHA，依赖更新由 Dependabot 每周创建 PR 后人工审核。
 
 ### 10.2 版本号
 
-- 版本号在 `pyproject.toml` 的 `version` 与
-  `src/nas_photosync/core/version.py` 的 `__version__` 双处同步维护；
-  `nas_photosync.__version__` 与 CLI `--version` 都从后者读取；
-- 推荐用 `uv version --bump ...` 更新 `pyproject.toml` 和 `uv.lock`，再同步
-  `core/version.py`；手动改 `pyproject.toml` 后必须运行 `uv lock`；
+- 版本号在 `pyproject.toml` 的 `version` 与`src/nas_photosync/core/version.py` 的 `__version__` 双处同步维护；`nas_photosync.__version__` 与 CLI `--version` 都从后者读取；
+- 推荐用 `uv version --bump ...` 更新 `pyproject.toml` 和 `uv.lock`，再同步`core/version.py`；手动改 `pyproject.toml` 后必须运行 `uv lock`；
 - Git tag 使用 `v<version>`；
-- `devtools/check-version.py` 在 CI 和发布前校验 `pyproject.toml`、`core/version.py`
-  与可选期望 tag 的版本一致性；
+- `devtools/check-version.py` 在 CI 和发布前校验 `pyproject.toml`、`core/version.py`与可选期望 tag 的版本一致性；
 - 发布流程见 [`release.md`](release.md)。
 
 发布前保持版本一致，并更新 `docs/user/` 中受影响的安装/兼容性说明。
 
 ### 10.3 发布
 
-PyPI 发布由 [`.github/workflows/release.yml`](https://github.com/muziing/nas-photosync/blob/master/.github/workflows/release.yml)
-执行：
+PyPI 发布由 [`.github/workflows/release.yml`](https://github.com/muziing/nas-photosync/blob/master/.github/workflows/release.yml)执行：
 
 - 推送 `v*` tag → 构建、校验、发布到 PyPI；
 - 手动触发并输入 `testpypi` → 发布到 TestPyPI；
 - 使用 PyPI Trusted Publishing，不保存 API token；
 - 发布 job 使用 GitHub Environment `pypi` / `testpypi`。
 
-发布检查清单、版本 bump、TestPyPI 演练和回滚步骤见
-[`release.md`](release.md)；设计与决策见
-[`design/pypi-distribution-design.md`](design/pypi-distribution-design.md)。
+发布检查清单、版本 bump、TestPyPI 演练和回滚步骤见[`release.md`](release.md)；设计与决策见[`design/pypi-distribution-design.md`](design/pypi-distribution-design.md)。
 
 ### 10.4 部署脚本
 
-用户脚本的完整清单与职责统一维护在
-[`scripts/README.md`](https://github.com/muziing/nas-photosync/blob/master/scripts/README.md)，
-本页不复制清单。
+用户脚本的完整清单与职责统一维护在[`scripts/README.md`](https://github.com/muziing/nas-photosync/blob/master/scripts/README.md)，本页不复制清单。
 
-`install-udev.sh` 与 `install-timers.sh` 都会按当前项目路径、`SUDO_USER`
-及其主目录/主组渲染单元模板，不再把开发机路径原样复制到 `/etc`。
-两者共用 `scripts/_install-common.sh` 中的 root 检查、用户解析、源文件属主/
-权限校验和单元渲染函数。脚本在任何 `source` 之前及公共函数内部都会校验
-脚本目录及其全部父目录链（直到 `/`，含项目根目录）、公共脚本、消息目录与模板
-不是符号链接、属主可信（root 或安装用户）且不是世界可写/非私有组可写；组可写
-仅在本机私有主组（组名等于属主且无成员）时兼容。父目录链校验阻止共享仓库中
-其他用户重命名替换 `scripts/` 目录的 TOCTOU；残余竞态仅限 root 或主动执行
-`sudo` 的安装用户修改自己拥有的文件（该用户本身就是安装授权主体），因此源码
-脚本不复制到 root 目录执行，而是以完整链校验限制可修改主体。Shell 渲染器显式
-检查 ASCII/C1 控制字符、`sed` 失败通过子 shell `EXIT` trap 清理临时文件；
-特权命令使用 `/usr/bin/...` 绝对路径并设置干净 `PATH`。安装后仍建议运行
-`sudo scripts/diagnose-udev.sh` 确认规则命中。
+`install-udev.sh` 与 `install-timers.sh` 都会按当前项目路径、`SUDO_USER`及其主目录/主组渲染单元模板，不再把开发机路径原样复制到 `/etc`。两者共用 `scripts/_install-common.sh` 中的 root 检查、用户解析、源文件属主/权限校验和单元渲染函数。脚本在任何 `source` 之前及公共函数内部都会校验脚本目录及其全部父目录链（直到 `/`，含项目根目录）、公共脚本、消息目录与模板不是符号链接、属主可信（root 或安装用户）且不是世界可写/非私有组可写；组可写仅在本机私有主组（组名等于属主且无成员）时兼容。父目录链校验阻止共享仓库中其他用户重命名替换 `scripts/` 目录的 TOCTOU；残余竞态仅限 root 或主动执行`sudo` 的安装用户修改自己拥有的文件（该用户本身就是安装授权主体），因此源码脚本不复制到 root 目录执行，而是以完整链校验限制可修改主体。Shell 渲染器显式检查 ASCII/C1 控制字符、`sed` 失败通过子 shell `EXIT` trap 清理临时文件；特权命令使用 `/usr/bin/...` 绝对路径并设置干净 `PATH`。安装后仍建议运行`sudo scripts/diagnose-udev.sh` 确认规则命中。
 
-系统集成模板只有一份：包内 `src/nas_photosync/udev/` 与
-`src/nas_photosync/systemd/`（sdist 与 wheel 都包含，含 automount drop-in）。
-模板只使用以下占位符，由两条安装路径分别渲染：
+系统集成模板只有一份：包内 `src/nas_photosync/udev/` 与`src/nas_photosync/systemd/`（sdist 与 wheel 都包含，含 automount drop-in）。模板只使用以下占位符，由两条安装路径分别渲染：
 
 | 占位符 | `nasphotosync system` | 源码安装脚本 |
 |---|---|---|
@@ -743,30 +533,13 @@ PyPI 发布由 [`.github/workflows/release.yml`](https://github.com/muziing/nas-
 | `@RUN_HOME@` | 运行用户主目录 | `SUDO_USER` 主目录 |
 | `@UDEV_HELPER@` | `/usr/libexec/nas-photosync/nas-photosync-udev-helper` | 同左（固定 root helper 路径） |
 
-两条路径渲染后都校验不得残留未知占位符，并拒绝占位符取值中的控制字符、
-把 `%` 转义为 `%%`；`scripts/` 不再保留模板副本，模板契约由
-`tests/integration/test_scripts.py` 和 `tests/app/test_system.py` 覆盖。新增
-占位符时必须同时更新 `app/system.py`、`scripts/_install-common.sh` 与契约测试。
+两条路径渲染后都校验不得残留未知占位符，并拒绝占位符取值中的控制字符、把 `%` 转义为 `%%`；`scripts/` 不再保留模板副本，模板契约由`tests/integration/test_scripts.py` 和 `tests/app/test_system.py` 覆盖。新增占位符时必须同时更新 `app/system.py`、`scripts/_install-common.sh` 与契约测试。
 
-PyPI 安装用户没有仓库目录，应使用 `nasphotosync system install-udev` /
-`install-timers`；模板随 wheel 分发（含
-`systemd/nas-photosync-trigger@.service.d/50-automount.conf`），渲染逻辑在
-`app/system.py`，`platforms/systemd.py` 负责 root/用户解析与
-`systemctl`/`udevadm` 调用；`--automount` 把包内 `platforms/mounting.py` 安装
-为 root 所有的 `/usr/libexec/nas-photosync/nas-photosync-udev-helper`，由干净
-`PATH` 的 drop-in root 前缀调用，不执行用户可写 venv 中的 Python；内部
-`system udev-mount` / `udev-unmount` 入口通过 `app/udev_mount.py` 保留用于
-手工诊断与兼容。
-`scripts/` 下的 shell 安装脚本保留给源码运行和兼容旧流程，直接从仓库或
-sdist 的 `src/nas_photosync/` 读取模板；开发、CI 与发布校验脚本统一放在
-`devtools/`，不随 sdist 分发。
+PyPI 安装用户没有仓库目录，应使用 `nasphotosync system install-udev` / `install-timers`；模板随 wheel 分发（含`systemd/nas-photosync-trigger@.service.d/50-automount.conf`），渲染逻辑在`app/system.py`，`platforms/systemd.py` 负责 root/用户解析与`systemctl`/`udevadm` 调用；`--automount` 把包内 `platforms/mounting.py` 安装为 root 所有的 `/usr/libexec/nas-photosync/nas-photosync-udev-helper`，由干净`PATH` 的 drop-in root 前缀调用，不执行用户可写 venv 中的 Python；内部`system udev-mount` / `udev-unmount` 入口通过 `app/udev_mount.py` 保留用于手工诊断与兼容。`scripts/` 下的 shell 安装脚本保留给源码运行和兼容旧流程，直接从仓库或sdist 的 `src/nas_photosync/` 读取模板；开发、CI 与发布校验脚本统一放在`devtools/`，不随 sdist 分发。
 
 ### 10.5 容器镜像
 
-镜像结构与运行时契约见
-[`design/docker-deployment-design.md`](design/docker-deployment-design.md)；
-实机验收步骤见
-[`test-plans/nas-docker-test-plan.md`](test-plans/nas-docker-test-plan.md)。
+镜像结构与运行时契约见[`design/docker-deployment-design.md`](design/docker-deployment-design.md)；实机验收步骤见[`test-plans/nas-docker-test-plan.md`](test-plans/nas-docker-test-plan.md)。
 
 ```bash
 # 本地构建（网络受限时加 --network host 与代理 build-arg）
@@ -794,18 +567,12 @@ docker run --rm --user 1000:1001 --group-add 1000 \
 约定：
 
 - 本地补丁镜像使用 `-local` / `-local-webdav` 等后缀，不覆盖发布 tag；
-- 默认镜像不含 WebDAV extra；容器内使用 WebDAV 时通过 `WITH_WEBDAV=1`
-  自行构建，不发布官方 `-webdav` tag；
+- 默认镜像不含 WebDAV extra；容器内使用 WebDAV 时通过 `WITH_WEBDAV=1`自行构建，不发布官方 `-webdav` tag；
 - 基础镜像默认固定 `tag@sha256:` digest，升级时用 `docker buildx imagetools
-  inspect <image:tag>` 核实并同步更新 `Dockerfile` 与 `tests/integration/test_docker_assets.py`；
-  `check-docker-image.py` 使用无网络/只读/无 capability 容器执行检查；
-- 发布镜像由 [`.github/workflows/docker.yml`](https://github.com/muziing/nas-photosync/blob/master/.github/workflows/docker.yml)
-  在推送 `v*` 标签时构建并推送到 GHCR（当前仅 `linux/amd64`）；修改镜像构建
-  相关文件时该 workflow 在 PR 上运行两种镜像的构建冒烟检查（触发路径以
-  `docker.yml` 的 `pull_request.paths` 为准）；
+  inspect <image:tag>` 核实并同步更新 `Dockerfile` 与 `tests/integration/test_docker_assets.py`；`check-docker-image.py` 使用无网络/只读/无 capability 容器执行检查；
+- 发布镜像由 [`.github/workflows/docker.yml`](https://github.com/muziing/nas-photosync/blob/master/.github/workflows/docker.yml)在推送 `v*` 标签时构建并推送到 GHCR（当前仅 `linux/amd64`）；修改镜像构建相关文件时该 workflow 在 PR 上运行两种镜像的构建冒烟检查（触发路径以`docker.yml` 的 `pull_request.paths` 为准）；
 - 构建需要网络（基础镜像 + PyPI），运行期不联网；
-- 修改 Dockerfile、compose 或容器权限模型后，必须重跑
-  [`test-plans/nas-docker-test-plan.md`](test-plans/nas-docker-test-plan.md)。
+- 修改 Dockerfile、compose 或容器权限模型后，必须重跑[`test-plans/nas-docker-test-plan.md`](test-plans/nas-docker-test-plan.md)。
 
 ---
 
@@ -813,24 +580,14 @@ docker run --rm --user 1000:1001 --group-add 1000 \
 
 ### 11.1 代码
 
-- 注释和 docstring 使用中文；所有模块、类、函数（含 dunder 和内部嵌套函数）
-  都必须有 docstring，由 `devtools/check-docstrings.py` 强制检查。
+- 注释和 docstring 使用中文；所有模块、类、函数（含 dunder 和内部嵌套函数）都必须有 docstring，由 `devtools/check-docstrings.py` 强制检查。
 - 使用 `ruff format`，不要手工对齐；行宽 88，双引号。
 - 类型注解按 `mypy --strict` 编写；确实无法标注时使用 `Any` 并说明原因。
-- 异常在流水线边界转换为 `SyncResult`，不要让未预期异常直接冒泡到
-  systemd/udev。
-- 平台差异集中在 `platforms/`；路径处理统一用 `pathlib`，远端路径使用
-  POSIX 风格。
-- 日志以英文为主、信息可操作，不调用 `tr()`；用户可见文案使用 `tr()`/`trn()`，
-  英文原文即 msgid，中文译文放 `locales/zh-Hans.json`。不要记录 GPS 坐标、
-  照片内容或完整 EXIF 字典；EXIF/GPS 异常日志只记录异常类型，不拼接第三方
-  异常文本。人类可读输出与日志统一使用 `core/filenames.py` 的
-  `escape_control_characters` / `app/logging.py` 的 `SafeFormatter` 转义
-  文件名、路径、EXIF 与错误文本中的控制字符，不要直接打印原始控制字符。
-- Shell 脚本的用户可见消息放 `scripts/i18n/en.sh` 与 `scripts/i18n/zh-Hans.sh`，
-  通过 `msg <key> [args]` 调用；英文目录是兜底，新增消息必须同时补两份。
-- 新增同步阶段优先在 `SyncPipeline` 增加私有方法，不在 `app/runner.py`
-  写业务逻辑。
+- 异常在流水线边界转换为 `SyncResult`，不要让未预期异常直接冒泡到systemd/udev。
+- 平台差异集中在 `platforms/`；路径处理统一用 `pathlib`，远端路径使用POSIX 风格。
+- 日志以英文为主、信息可操作，不调用 `tr()`；用户可见文案使用 `tr()`/`trn()`，英文原文即 msgid，中文译文放 `locales/zh-Hans.json`。不要记录 GPS 坐标、照片内容或完整 EXIF 字典；EXIF/GPS 异常日志只记录异常类型，不拼接第三方异常文本。人类可读输出与日志统一使用 `core/filenames.py` 的`escape_control_characters` / `app/logging.py` 的 `SafeFormatter` 转义文件名、路径、EXIF 与错误文本中的控制字符，不要直接打印原始控制字符。
+- Shell 脚本的用户可见消息放 `scripts/i18n/en.sh` 与 `scripts/i18n/zh-Hans.sh`，通过 `msg <key> [args]` 调用；英文目录是兜底，新增消息必须同时补两份。
+- 新增同步阶段优先在 `SyncPipeline` 增加私有方法，不在 `app/runner.py`写业务逻辑。
 
 ### 11.2 测试
 
@@ -842,33 +599,20 @@ docker run --rm --user 1000:1001 --group-add 1000 \
 ### 11.3 文档
 
 - 用户可见行为变化：更新 `docs/user/` 下对应文档（安装、命令、日常使用等）。
-- 用户文档保持中英双语：中文是事实来源，英文镜像放 `docs/user/` 同目录、以 `.en.md` 结尾；
-  开发文档、设计文档和测试计划只保留中文。规则见
-  [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md) 第 9 节。
-- 开发流程、模块职责、扩展方式变化：更新本文；包结构与依赖方向变化更新
-  `architecture.md`；当前进度/待办变化更新 `roadmap.md`；安全加固进度与状态更新
-  [`security-hardening.md`](security-hardening.md)。
-- 数据格式、算法、恢复语义变化：更新对应设计文档；验收结论变化更新设计文档的
-  验收章节或 `test-plans/`，其他文档只链接，不复制。
-- `docs/` 下每篇中文文档头部保留“文档类型 / 状态 / 最后更新”（“相关文档”
-  可选）；根门面文件与归档例外见 [`README.md`](README.md) 第 4 节。
-- 历史决策/迁移过程就地标注“历史”，不再作为当前实现依据；本地过程报告放
-  `docs/dev/archive/`（已被 `.gitignore` 与 sdist 排除），不得混入当前文档或
-  提交跟踪。
-- 修改文档后运行 `uv run pytest tests/test_docs_links.py -q --no-cov`，确保相对
-  链接有效且中英文档配对完整；涉及架构约束时同时运行
-  `tests/test_architecture.py`；修改导航、站点结构或文档后运行
-  `uv run mkdocs build --strict`，确保站点构建无告警。
+- 用户文档保持中英双语：中文是事实来源，英文镜像放 `docs/user/` 同目录、以 `.en.md` 结尾；开发文档、设计文档和测试计划只保留中文。规则见[`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md) 第 9 节。
+- 开发流程、模块职责、扩展方式变化：更新本文；包结构与依赖方向变化更新`architecture.md`；当前进度/待办变化更新 `roadmap.md`；安全加固进度与状态更新[`security-hardening.md`](security-hardening.md)。
+- 数据格式、算法、恢复语义变化：更新对应设计文档；验收结论变化更新设计文档的验收章节或 `test-plans/`，其他文档只链接，不复制。
+- `docs/` 下每篇中文文档头部保留“文档类型 / 状态 / 最后更新”（“相关文档”可选）；根门面文件与归档例外见 [`README.md`](README.md) 第 4 节。
+- 历史决策/迁移过程就地标注“历史”，不再作为当前实现依据；本地过程报告放`docs/dev/archive/`（已被 `.gitignore` 与 sdist 排除），不得混入当前文档或提交跟踪。
+- 修改文档后运行 `uv run pytest tests/test_docs_links.py -q --no-cov`，确保相对链接有效且中英文档配对完整；涉及架构约束时同时运行`tests/test_architecture.py`；修改导航、站点结构或文档后运行`uv run mkdocs build --strict`，确保站点构建无告警。
 
 ### 11.4 分支与 Pull Request
 
-分支模型是单主干：`master` 是唯一长期分支，始终可发布。不建 `develop`、
-`release/*`、`hotfix/*`，也不保留长期存活的特性分支。
+分支模型是单主干：`master` 是唯一长期分支，始终可发布。不建 `develop`、`release/*`、`hotfix/*`，也不保留长期存活的特性分支。
 
 **分支命名与生命周期**
 
-- 前缀与提交类型一致：`feat/`、`fix/`、`docs/`、`refactor/`、`test/`、
-  `ci/`、`chore/`，后接短横线主题，例如 `docs/en-user-docs`；
+- 前缀与提交类型一致：`feat/`、`fix/`、`docs/`、`refactor/`、`test/`、`ci/`、`chore/`，后接短横线主题，例如 `docs/en-user-docs`；
 - 一律从最新 `master` 切出，1～3 天内合并，合并后删除本地与远程分支；
 - 分支存活超过一周，说明应该拆小或先合并一部分。
 
@@ -882,8 +626,7 @@ docker run --rm --user 1000:1001 --group-add 1000 \
 | 纯文档的错别字、链接修正 | 可直接提交 `master`（若仓库已启用分支保护则以实际规则为准） |
 | 依赖关系强（下层不合并上层就编译不过） | 可以堆叠，但不超过 3～4 层 |
 
-堆叠 PR（stack）适合“基础设施 → 迁移 → 收尾”这种必须按顺序合的链条；纯文档
-改动通常没必要堆叠，一个 PR 即可。堆叠层数越多，底层返工时上层重落的成本越高。
+堆叠 PR（stack）适合“基础设施 → 迁移 → 收尾”这种必须按顺序合的链条；纯文档改动通常没必要堆叠，一个 PR 即可。堆叠层数越多，底层返工时上层重落的成本越高。
 
 **合并流程**
 
@@ -894,38 +637,25 @@ docker run --rm --user 1000:1001 --group-add 1000 \
 3. PR 标题即最终提交标题，使用中文约定式提交格式，正文写变更要点和验证结论；
 4. 用 **Rebase and merge** 合并，保持 `master` 线性；不要用 merge commit；
 5. 合并后删除分支，本地 `git switch master && git pull --ff-only`；
-6. 堆叠 PR 从底层往顶层依次合并；若底层提交被改写，用
-   `git rebase --onto origin/master <底层分支>` 重落上层并
-   `git push --force-with-lease`。
+6. 堆叠 PR 从底层往顶层依次合并；若底层提交被改写，用`git rebase --onto origin/master <底层分支>` 重落上层并`git push --force-with-lease`。
 
-分支保护与 tag 保护是发布前置配置（见 [`release.md`](release.md) §1.3）；
-在仓库启用保护之前 CI 是否通过靠自觉。无论是否启用保护，都不要在 CI 红的
-情况下合并，也不要 `--force` 推送 `master`。
+分支保护与 tag 保护是发布前置配置（见 [`release.md`](release.md) §1.3）；在仓库启用保护之前 CI 是否通过靠自觉。无论是否启用保护，都不要在 CI 红的情况下合并，也不要 `--force` 推送 `master`。
 
 ---
 
 ## 12. 路线图
 
-当前进度、已完成、待完成、候选/待评估、暂缓项和非目标统一维护在
-[`roadmap.md`](roadmap.md)，安全加固完成基线与边界维护在
-[`security-hardening.md`](security-hardening.md)，完整设计入口见
-[`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)，
-本页不再重复列表，避免多处漂移。路线图是方向性说明，不代表已承诺的版本时间。
+当前进度、已完成、待完成、候选/待评估、暂缓项和非目标统一维护在[`roadmap.md`](roadmap.md)，安全加固完成基线与边界维护在[`security-hardening.md`](security-hardening.md)，完整设计入口见[`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)，本页不再重复列表，避免多处漂移。路线图是方向性说明，不代表已承诺的版本时间。
 
 ---
 
 ## 13. 参考文档
 
-完整文档地图与单一事实来源统一维护在
-[`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)；
-本页只列开发最常用的入口：
+完整文档地图与单一事实来源统一维护在[`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)；本页只列开发最常用的入口：
 
 - [`docs/user/README.md`](../user/README.md)：用户安装、配置、使用、FAQ。
 - [`architecture.md`](architecture.md)：包结构、依赖方向、装配、测试结构。
 - [`roadmap.md`](roadmap.md)：路线图、优先级、非目标。
 - [`security-hardening.md`](security-hardening.md)：安全加固完成基线与边界。
-- [`design/ledger-design.md`](design/ledger-design.md)、
-  [`design/fast-skip-design.md`](design/fast-skip-design.md)、
-  [`design/card-detection-design.md`](design/card-detection-design.md)、
-  [`design/watch-mode-design.md`](design/watch-mode-design.md)：核心机制设计。
+- [`design/ledger-design.md`](design/ledger-design.md)、[`design/fast-skip-design.md`](design/fast-skip-design.md)、[`design/card-detection-design.md`](design/card-detection-design.md)、[`design/watch-mode-design.md`](design/watch-mode-design.md)：核心机制设计。
 - `design/*-design.md`：按任务查阅的详细设计；`test-plans/`：实机验收。

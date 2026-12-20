@@ -1,176 +1,98 @@
 # 变更日志
 
-本文件记录用户可见的变化。格式参考
-[Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循
-`MAJOR.MINOR.PATCH`；0.x 阶段的 MINOR 版本可能包含行为调整。
-只记录软件行为与分发变化；文档同步随对应功能交付，不单列条目。
+本文件记录用户可见的变化。格式参考[Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循`MAJOR.MINOR.PATCH`；0.x 阶段的 MINOR 版本可能包含行为调整。只记录软件行为与分发变化；文档同步随对应功能交付，不单列条目。
 
 ## [0.8.0] - 2026-12-20
 
 ### 新增
 
-- 新增 `fast_skip.verified_ttl_days`（默认 0）：限制快速跳过对历史已确认条目
-  的信任时间窗口；过期或时间异常条目不再快速跳过，`verify-card --quick`
-  会将其记为未验证；
-- `verify-card` 增加更明确的警告，区分远端仅确认文件存在与大小、未重新核对
-  内容哈希的情况，并提示不可信的卡片清单或本地缓存；`--quick` 与 `--offline`
-  模式的最高结论为 `likely_safe`。
+- 新增 `fast_skip.verified_ttl_days`（默认 0）：限制快速跳过对历史已确认条目的信任时间窗口；过期或时间异常条目不再快速跳过，`verify-card --quick`会将其记为未验证；
+- `verify-card` 增加更明确的警告，区分远端仅确认文件存在与大小、未重新核对内容哈希的情况，并提示不可信的卡片清单或本地缓存；`--quick` 与 `--offline`模式的最高结论为 `likely_safe`。
 
 ### 变更
 
-- 文件名与路径校验更严格：危险或非法文件名会被跳过或规范化，异常字符会在
-  终端、日志与 JSON 输出中安全转义，日志不记录 GPS 位置；
-- `host_id` 与账本校验更严格：非法旧 `host_id` 会告警并重新生成，旧本地
-  状态不自动迁移；损坏或截断的账本/outbox 内容会保留但不推送，`verify-card`
-  始终校验远端分段摘要；
-- 本地敏感文件和目录权限自动收紧，权限或属主异常的缓存、清单会被隔离重建
-  并暂时禁用快速跳过；`config init --force` 与 `config migrate` 失败时保留
-  原配置，`doctor` 增加权限、属主与符号链接检查；
-- SSH/WebDAV 连接校验更严格：显式关闭连接安全保护或交互式密码提示的配置会
-  被拒绝，SSH/WebDAV 地址、端口与密码文件权限/符号链接会被校验；WebDAV、
-  SFTP 以及媒体、账本等不可信输入增加资源上限并安全失败；
-- 配置与 CLI 数值解析拒绝 `NaN`/`Infinity`、布尔、溢出和超范围值；`watch`
-  非法间隔会以退出码 2 失败，`watch --loop` 支持信号中断（`SIGTERM` 退出 0、
-  `SIGINT` 退出 130）；Windows 安装脚本拒绝控制字符并正确转义参数；
-- 自动挂载安全边界收紧：`--automount` 使用独立的 root helper，只读挂载并
-  收紧目录权限，拒绝路径穿越和非候选设备；已由 fstab/udisks 挂载的设备跳过
-  且不误卸载，旧不安全配置自动迁移并备份，`uninstall-udev` 一并清理 helper；
-  外部命令改用绝对路径与 `--` 参数；
-- 容器与分发加固：Docker 镜像基础固定 digest，`/app` 不可写，Compose 示例
-  默认只读根文件系统并限制权限与进程数；预发布镜像只发布明确版本 tag 并
-  附带 provenance/SBOM；PyPI/Docker 发布前校验 tag 来源与版本一致，发布产物
-  附带并复核校验和。
+- 文件名与路径校验更严格：危险或非法文件名会被跳过或规范化，异常字符会在终端、日志与 JSON 输出中安全转义，日志不记录 GPS 位置；
+- `host_id` 与账本校验更严格：非法旧 `host_id` 会告警并重新生成，旧本地状态不自动迁移；损坏或截断的账本/outbox 内容会保留但不推送，`verify-card`始终校验远端分段摘要；
+- 本地敏感文件和目录权限自动收紧，权限或属主异常的缓存、清单会被隔离重建并暂时禁用快速跳过；`config init --force` 与 `config migrate` 失败时保留原配置，`doctor` 增加权限、属主与符号链接检查；
+- SSH/WebDAV 连接校验更严格：显式关闭连接安全保护或交互式密码提示的配置会被拒绝，SSH/WebDAV 地址、端口与密码文件权限/符号链接会被校验；WebDAV、SFTP 以及媒体、账本等不可信输入增加资源上限并安全失败；
+- 配置与 CLI 数值解析拒绝 `NaN`/`Infinity`、布尔、溢出和超范围值；`watch`非法间隔会以退出码 2 失败，`watch --loop` 支持信号中断（`SIGTERM` 退出 0、`SIGINT` 退出 130）；Windows 安装脚本拒绝控制字符并正确转义参数；
+- 自动挂载安全边界收紧：`--automount` 使用独立的 root helper，只读挂载并收紧目录权限，拒绝路径穿越和非候选设备；已由 fstab/udisks 挂载的设备跳过且不误卸载，旧不安全配置自动迁移并备份，`uninstall-udev` 一并清理 helper；外部命令改用绝对路径与 `--` 参数；
+- 容器与分发加固：Docker 镜像基础固定 digest，`/app` 不可写，Compose 示例默认只读根文件系统并限制权限与进程数；预发布镜像只发布明确版本 tag 并附带 provenance/SBOM；PyPI/Docker 发布前校验 tag 来源与版本一致，发布产物附带并复核校验和。
 
 ### 修复
 
-- 修复 Windows 上文件身份判断不一致导致同步/`verify-card` 误判文件变化，
-  以及本地后端上传后临时文件残留；
-- 修复配置校验失败、`verify-card --json` 出错、锁路径不可用等情况下的错误
-  输出与退出码，避免打印堆栈或输出损坏的 JSON；
-- 修正 `inspect`/卡片识别统计与 `sync`/`preview` 计数不一致，以及 `doctor`
-  在线检查重复校验与重复告警。
+- 修复 Windows 上文件身份判断不一致导致同步/`verify-card` 误判文件变化，以及本地后端上传后临时文件残留；
+- 修复配置校验失败、`verify-card --json` 出错、锁路径不可用等情况下的错误输出与退出码，避免打印堆栈或输出损坏的 JSON；
+- 修正 `inspect`/卡片识别统计与 `sync`/`preview` 计数不一致，以及 `doctor`在线检查重复校验与重复告警。
 
 ## [0.7.0] - 2026-12-18
 
 ### 新增
 
-- 新增 `preview` 完全离线本地预览命令：扫描相机卡，基于本地账本缓存与卡片
-  清单分类，输出 source → target 预览与目标目录汇总；不访问 NAS、不构建目标
-  后端、不要求 OpenSSH/WebDAV extra/密码文件/host key，不哈希、不写清单/账本/outbox/缓存等业务状态（仅可能创建或更新本地操作锁与日志）、
-  不卸载、不播放声音、不通知、不触发外部钩子；支持 `DEVICE`、`--mount-point`、
-  `--full-hash`/`--no-fast-path` 与 `--json`（稳定 schema）；本地缓存/清单缺失
-  或损坏时安全降级为「全部候选」并给出稳定 warning code；
-- WebDAV 后端支持 `audit --hash --adopt` 与 `ledger import --from-nas`：
-  无远端 shell 时由客户端流式下载计算 SHA-256 并解析元数据，每个候选文件只
-  下载一次，临时文件用后即删；临时磁盘需容纳最大单文件，会产生下载流量；
-- 新增 `transfer.rename.timeout_sec`（默认 60）、`transfer.rename.retries`
-  （默认 1，额外重试次数）、`transfer.rename.retry_backoff_sec`（默认 1.0，
-  固定退避）：远端最终放置/改名超时或不确定错误后先探测最终与临时文件状态，
-  仅确认临时仍在且最终不存在时才重试，绝不覆盖已有最终文件；
-- Docker 镜像新增可选构建参数 `WITH_WEBDAV=1`：默认镜像保持基础安装
-  （不含 httpx），仅显式传入时安装 `[webdav]` extra，非法值构建失败；
-  不发布官方 `-webdav` tag；CI 对默认/WebDAV 两种镜像变体做构建冒烟。
+- 新增 `preview` 完全离线本地预览命令：扫描相机卡，基于本地账本缓存与卡片清单分类，输出 source → target 预览与目标目录汇总；不访问 NAS、不构建目标后端、不要求 OpenSSH/WebDAV extra/密码文件/host key，不哈希、不写清单/账本/outbox/缓存等业务状态（仅可能创建或更新本地操作锁与日志）、不卸载、不播放声音、不通知、不触发外部钩子；支持 `DEVICE`、`--mount-point`、`--full-hash`/`--no-fast-path` 与 `--json`（稳定 schema）；本地缓存/清单缺失或损坏时安全降级为「全部候选」并给出稳定 warning code；
+- WebDAV 后端支持 `audit --hash --adopt` 与 `ledger import --from-nas`：无远端 shell 时由客户端流式下载计算 SHA-256 并解析元数据，每个候选文件只下载一次，临时文件用后即删；临时磁盘需容纳最大单文件，会产生下载流量；
+- 新增 `transfer.rename.timeout_sec`（默认 60）、`transfer.rename.retries`（默认 1，额外重试次数）、`transfer.rename.retry_backoff_sec`（默认 1.0，固定退避）：远端最终放置/改名超时或不确定错误后先探测最终与临时文件状态，仅确认临时仍在且最终不存在时才重试，绝不覆盖已有最终文件；
+- Docker 镜像新增可选构建参数 `WITH_WEBDAV=1`：默认镜像保持基础安装（不含 httpx），仅显式传入时安装 `[webdav]` extra，非法值构建失败；不发布官方 `-webdav` tag；CI 对默认/WebDAV 两种镜像变体做构建冒烟。
 
 ### 变更
 
-- 在线 `sync --dry-run` / `watch --dry-run` 收紧为远端零写入：不再推送
-  outbox、不再创建远端账本目录，账本拉取与目标可写预检均为只读；NAS 不可达
-  或主机密钥缺失时提示改用完全离线的 `preview`；
-- `source.policy`、`audit.hash_mode`、`destination.smb`、`destination.ftp`
-  占位废弃：加载时告警并忽略，`config migrate --write` 可清理；
-- `destination.backend: smb/ftp` 明确报「不支持」错误，不再静默回退 SFTP：
-  原生 SMB/FTP 后端确认不做，NAS 不开 SSH 时用 `webdav`，SMB/NFS 用操作系统
-  挂载 + `local`；
-- `transfer.verify.mode: auto` 废弃：加载时告警并回退默认 `size` 校验
-  （不再按 `off` 静默处理）；
-- udev/systemd 集成模板统一为包内单一来源（`src/nas_photosync/udev/`、
-  `src/nas_photosync/systemd/`）：源码安装脚本直接读取包内模板，`scripts/`
-  不再保留副本；渲染改用 `@CLI_COMMAND@`/`@CLI_BIN_DIR@` 占位符，校验无残留
-  占位符后原子替换目标单元；
-- `scripts/export-image.sh` 默认输出名保留完整镜像 tag，避免版本号或
-  `-local-webdav` 后缀丢失导致文件碰撞。
+- 在线 `sync --dry-run` / `watch --dry-run` 收紧为远端零写入：不再推送outbox、不再创建远端账本目录，账本拉取与目标可写预检均为只读；NAS 不可达或主机密钥缺失时提示改用完全离线的 `preview`；
+- `source.policy`、`audit.hash_mode`、`destination.smb`、`destination.ftp`占位废弃：加载时告警并忽略，`config migrate --write` 可清理；
+- `destination.backend: smb/ftp` 明确报「不支持」错误，不再静默回退 SFTP：原生 SMB/FTP 后端确认不做，NAS 不开 SSH 时用 `webdav`，SMB/NFS 用操作系统挂载 + `local`；
+- `transfer.verify.mode: auto` 废弃：加载时告警并回退默认 `size` 校验（不再按 `off` 静默处理）；
+- udev/systemd 集成模板统一为包内单一来源（`src/nas_photosync/udev/`、`src/nas_photosync/systemd/`）：源码安装脚本直接读取包内模板，`scripts/`不再保留副本；渲染改用 `@CLI_COMMAND@`/`@CLI_BIN_DIR@` 占位符，校验无残留占位符后原子替换目标单元；
+- `scripts/export-image.sh` 默认输出名保留完整镜像 tag，避免版本号或`-local-webdav` 后缀丢失导致文件碰撞。
 
 ## [0.6.0] - 2026-12-18
 
 ### 新增
 
 - 新增可选的无头 udev 自动挂载/卸载：`nasphotosync system install-udev
-  --automount` 生成 systemd drop-in，在触发服务 `ExecStartPre` 以 root 将
-  候选 exFAT/vfat/NTFS USB/mmc 分区只读挂载到
-  `/run/nas-photosync/mnt/<device>`，在 `ExecStopPost` 自动卸载（无论同步
-  成功、无新照片、非相机卡或失败）；换卡无需逐张配置 `/etc/fstab` UUID，
-  已由 fstab/udisks2 挂载的设备跳过且不误卸载；源码脚本
-  `scripts/install-udev.sh --automount` 同步支持；automount 模式建议
-  `source.eject: never`，服务侧卸载不触发 `notify_ejected`；
-- 新增原生 WebDAV 目标后端（可选依赖 `nas-photosync[webdav]`）：支持
-  `destination.backend: webdav`、`config init --profile client-webdav`、
-  HTTP/HTTPS 流式上传与下载哈希、临时文件 + `MOVE Overwrite: F` 不覆盖放置、
-  自签证书校验与 `tls_server_name`、代理开关、账本同步、`verify-card`、
-  `reconcile`、`audit --hash`，以及 `doctor`/`watch` 的 WebDAV 预检；
-- WebDAV 无远端 shell：`audit --hash --adopt` 与 `ledger import --from-nas`
-  在入口明确拒绝；无服务端哈希时冲突复用、`verify.mode: hash/sample` 与
-  `audit --hash` 通过流式下载在客户端计算；
+  --automount` 生成 systemd drop-in，在触发服务 `ExecStartPre` 以 root 将候选 exFAT/vfat/NTFS USB/mmc 分区只读挂载到`/run/nas-photosync/mnt/<device>`，在 `ExecStopPost` 自动卸载（无论同步成功、无新照片、非相机卡或失败）；换卡无需逐张配置 `/etc/fstab` UUID，已由 fstab/udisks2 挂载的设备跳过且不误卸载；源码脚本`scripts/install-udev.sh --automount` 同步支持；automount 模式建议`source.eject: never`，服务侧卸载不触发 `notify_ejected`；
+- 新增原生 WebDAV 目标后端（可选依赖 `nas-photosync[webdav]`）：支持`destination.backend: webdav`、`config init --profile client-webdav`、HTTP/HTTPS 流式上传与下载哈希、临时文件 + `MOVE Overwrite: F` 不覆盖放置、自签证书校验与 `tls_server_name`、代理开关、账本同步、`verify-card`、`reconcile`、`audit --hash`，以及 `doctor`/`watch` 的 WebDAV 预检；
+- WebDAV 无远端 shell：`audit --hash --adopt` 与 `ledger import --from-nas`在入口明确拒绝；无服务端哈希时冲突复用、`verify.mode: hash/sample` 与`audit --hash` 通过流式下载在客户端计算；
 - 新增 `devtools/webdav_probe.py` 实机探测脚本与 `client-webdav` 配置模板。
 
 ## [0.5.2] - 2026-12-16
 
 ### 新增
 
-- 新增顶层 `hooks.commands` 外部命令钩子，可用于无头通知或同步后触发外部
-  扫描等自动化：支持同步结果事件 `success` / `no_photos` / `partial` /
-  `failure` / `dry_run`，以及 `watch` / `watch --loop` 的失败事件
-  `watch_config_error` / `watch_preflight_failed` / `watch_timeout`；
-- 钩子通过 stdin JSON 与 `NASPHOTOSYNC_*` 环境变量传递结构化载荷；每条命令
-  独立超时，失败或超时只记录日志，不影响同步结果、`watch` 退出码或良性跳过；
-  非法配置条目会整条禁用并记录 WARNING；
-- `doctor` 新增 `hooks` 预检，检查钩子配置是否有效以及可执行文件是否存在于
-  `PATH`。
+- 新增顶层 `hooks.commands` 外部命令钩子，可用于无头通知或同步后触发外部扫描等自动化：支持同步结果事件 `success` / `no_photos` / `partial` /
+  `failure` / `dry_run`，以及 `watch` / `watch --loop` 的失败事件`watch_config_error` / `watch_preflight_failed` / `watch_timeout`；
+- 钩子通过 stdin JSON 与 `NASPHOTOSYNC_*` 环境变量传递结构化载荷；每条命令独立超时，失败或超时只记录日志，不影响同步结果、`watch` 退出码或良性跳过；非法配置条目会整条禁用并记录 WARNING；
+- `doctor` 新增 `hooks` 预检，检查钩子配置是否有效以及可执行文件是否存在于`PATH`。
 
 ### 变更
 
-- 整理 `scripts/`：面向用户的安装、诊断、启动与镜像导出脚本及公共库保留在
-  `scripts/` 并随 sdist 分发；开发、CI、发布校验脚本和 Windows 验收工具统一
-  迁到项目根目录 `devtools/`，不进入 sdist；
-- 上传引擎在预检和上传入口真正执行 `transfer.require_atomic_rename`：目标
-  后端缺少原子不覆盖能力时返回 `target_unsupported` 并拒绝上传，设为 `false`
-  时记录警告并允许降级。
+- 整理 `scripts/`：面向用户的安装、诊断、启动与镜像导出脚本及公共库保留在`scripts/` 并随 sdist 分发；开发、CI、发布校验脚本和 Windows 验收工具统一迁到项目根目录 `devtools/`，不进入 sdist；
+- 上传引擎在预检和上传入口真正执行 `transfer.require_atomic_rename`：目标后端缺少原子不覆盖能力时返回 `target_unsupported` 并拒绝上传，设为 `false`时记录警告并允许降级。
 
 ### 修复
 
-- 修正卸载通知文案误用旧字段名 `storage.eject_after_sync` 的问题，改为当前
-  配置字段 `source.eject`；
-- 修正多机共享 NAS 账本场景的运行时告警与用户文档描述，明确无跨主机锁时
-  只可能增加重复读取/传输和重复事件，不会覆盖或损坏最终文件；
-- 移除已过时的 `scripts/e2e-test.sh`：它仍使用 v1 配置字段和旧版输出文案，
-  且会触及生产配置对应的目标路径；端到端流程由集成测试覆盖。
+- 修正卸载通知文案误用旧字段名 `storage.eject_after_sync` 的问题，改为当前配置字段 `source.eject`；
+- 修正多机共享 NAS 账本场景的运行时告警与用户文档描述，明确无跨主机锁时只可能增加重复读取/传输和重复事件，不会覆盖或损坏最终文件；
+- 移除已过时的 `scripts/e2e-test.sh`：它仍使用 v1 配置字段和旧版输出文案，且会触及生产配置对应的目标路径；端到端流程由集成测试覆盖。
 
 ## [0.5.1] - 2026-12-15
 
 ### 修复
 
-- Windows 上子进程输出统一按 UTF-8 解码并替换非法字节，修复首次同步清理远端
-  临时文件时因 GBK 代码页解码 UTF-8 输出而抛 `UnicodeDecodeError` 的问题；
+- Windows 上子进程输出统一按 UTF-8 解码并替换非法字节，修复首次同步清理远端临时文件时因 GBK 代码页解码 UTF-8 输出而抛 `UnicodeDecodeError` 的问题；
 - 日志 handler 过滤 `exifread` 输出的 GPS 字段调试记录，避免排障日志泄露拍摄位置；
 - 补充对应单元测试（远端 UTF-8 解码、EXIF GPS 日志过滤）；
 - `inspect --json` 语言一致性测试忽略随时间变化的磁盘容量字段，避免偶发失败；
 - 符号链接扫描测试在无创建符号链接权限的 Windows 会话中跳过（WinError 1314）；
-- 修复 Windows 上 `mypy src` 的 3 条 POSIX 属性错误（`pwd`/`grp` 仅 Linux 调用并
-  兼容 Windows typeshed，`locale.LC_MESSAGES` 缺失时回退默认类别），新增对应语言探测测试；
-- sdist 显式排除 `docs/dev/archive/` 与 `docs/dev/progress.md`，并新增
-  `scripts/check-sdist.py` 在 CI/发布流程中检查源码包必需内容与禁止内容。
+- 修复 Windows 上 `mypy src` 的 3 条 POSIX 属性错误（`pwd`/`grp` 仅 Linux 调用并兼容 Windows typeshed，`locale.LC_MESSAGES` 缺失时回退默认类别），新增对应语言探测测试；
+- sdist 显式排除 `docs/dev/archive/` 与 `docs/dev/progress.md`，并新增`scripts/check-sdist.py` 在 CI/发布流程中检查源码包必需内容与禁止内容。
 
 ## [0.5.0] - 2026-12-15
 
 ### 新增
 
-- 正式支持从 PyPI 安装：`uv tool install nas-photosync` / `pipx install`；
-  新增 `--version`、`py.typed`、完整 sdist 与 trusted publishing 发布 workflow；
-- 新增 `nasphotosync system install-udev|uninstall-udev|install-timers|uninstall-timers|status`，
-  让 PyPI 用户在没有仓库目录时也能安装 udev/systemd 集成；
-- HEIF/HEIC/HIF 传输级支持，以及 `DCIM` 内 MP4/MOV/M4V/MTS/M2TS 视频；
-  视频使用 `mvhd` 容器时间，大视频缓存不足时自动直传；
-- `verify-card` 只读核验卡片是否已安全备份，支持 full/quick/offline、
-  `--strict-ignored` 与 JSON 输出；
+- 正式支持从 PyPI 安装：`uv tool install nas-photosync` / `pipx install`；新增 `--version`、`py.typed`、完整 sdist 与 trusted publishing 发布 workflow；
+- 新增 `nasphotosync system install-udev|uninstall-udev|install-timers|uninstall-timers|status`，让 PyPI 用户在没有仓库目录时也能安装 udev/systemd 集成；
+- HEIF/HEIC/HIF 传输级支持，以及 `DCIM` 内 MP4/MOV/M4V/MTS/M2TS 视频；视频使用 `mvhd` 容器时间，大视频缓存不足时自动直传；
+- `verify-card` 只读核验卡片是否已安全备份，支持 full/quick/offline、`--strict-ignored` 与 JSON 输出；
 - `audit --media/--since/--max-size` 过滤，降低全量审计成本。
 
 ### 变更
@@ -188,8 +110,7 @@
 ### 新增
 
 - `backend: local` 本地目录/已挂载共享目标，与 SFTP 共用上传和账本语义；
-- v2 配置分组（`destination`、`source`、`transfer`、`ledger`、`state`、
-  `cache`、`feedback`）与 `config init/migrate`、`doctor` 预检；
+- v2 配置分组（`destination`、`source`、`transfer`、`ledger`、`state`、`cache`、`feedback`）与 `config init/migrate`、`doctor` 预检；
 - `watch --loop` 常驻模式与源扫描根（容器/NAS 场景）；
 - NAS Docker 镜像、GHCR 发布 workflow、离线导入脚本；
 - 容器内只读挂载 `/run/udev` 以恢复卡片标识和快速跳过。

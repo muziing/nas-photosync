@@ -22,28 +22,22 @@
 
 ## 1. 背景与问题
 
-现有 `sync --dry-run` 和 `watch --dry-run` 已经能预览候选照片的目标路径，但它们
-仍然属于“在线预演”：
+现有 `sync --dry-run` 和 `watch --dry-run` 已经能预览候选照片的目标路径，但它们仍然属于“在线预演”：
 
 - 需要检查 SFTP 主机密钥 / WebDAV 配置；
 - 尝试推送本地 outbox（`flush_outbox`）；
 - 拉取 NAS 账本（普通 `pull` 还会 `ensure_dir(remote_root)`）；
 - 检查 NAS 目标目录是否可写。
 
-因此 NAS 不可达、没有网络或缺少认证文件时，`--dry-run` 会直接失败，无法完成
-卡片预检。另一方面，用户又确实需要在线预演——在多机共享账本或准备真正同步前，
-读取 NAS 最新账本、确认目标可写是有价值的。
+因此 NAS 不可达、没有网络或缺少认证文件时，`--dry-run` 会直接失败，无法完成卡片预检。另一方面，用户又确实需要在线预演——在多机共享账本或准备真正同步前，读取 NAS 最新账本、确认目标可写是有价值的。
 
-两种需求并存，但行为差异明显。与其让用户组合 `--dry-run --offline` 两个布尔
-参数，本设计新增一个职责明确的本地命令：
+两种需求并存，但行为差异明显。与其让用户组合 `--dry-run --offline` 两个布尔参数，本设计新增一个职责明确的本地命令：
 
 ```bash
 nasphotosync preview
 ```
 
-它和 `inspect` 一样属于本地诊断命令：不访问 NAS、不要求认证/后端依赖、
-不上传、不写清单/账本/outbox/缓存、不卸载、不播放声音、不发送通知、不触发
-外部钩子。
+它和 `inspect` 一样属于本地诊断命令：不访问 NAS、不要求认证/后端依赖、不上传、不写清单/账本/outbox/缓存、不卸载、不播放声音、不发送通知、不触发外部钩子。
 
 在线预演仍由 `sync --dry-run` / `watch --dry-run` 承担，但收紧为
 **远端零写入**。
@@ -69,12 +63,10 @@ nasphotosync preview
 
 ### 2.2 非目标
 
-- 不新增 `watch --offline` / `watch --loop --offline`；`watch` 保持现有在线
-  预演语义。需要离线查看时由用户显式运行 `preview`；
+- 不新增 `watch --offline` / `watch --loop --offline`；`watch` 保持现有在线预演语义。需要离线查看时由用户显式运行 `preview`；
 - 不读取或修复 NAS 上的账本、照片目录和 `.temp`；
 - 不进行完整 SHA-256、不写清单、不验证抽样、不上传；
-- 不把本地镜像 `state.ledger_dir` 自动回放到 SQLite 缓存（v1 只读现有缓存，
-  见 4.3；后续可评估）；
+- 不把本地镜像 `state.ledger_dir` 自动回放到 SQLite 缓存（v1 只读现有缓存，见 4.3；后续可评估）；
 - 不自动在 NAS 不可达时把 `sync --dry-run` 降级为离线模式（避免掩盖配置错误）。
 
 ---
@@ -96,8 +88,7 @@ nasphotosync preview [DEVICE] [--mount-point PATH] [--full-hash|--no-fast-path] 
 | `preview --mount-point PATH` | `manual` | 显式路径，跳过卷枚举 |
 
 - `DEVICE` 与 `--mount-point` 互斥；同时指定返回 2；
-- `--full-hash` / `--no-fast-path` 保留兼容含义：把全部媒体作为候选进行预览
-  （不计算哈希），便于检查整张卡的目标路径；
+- `--full-hash` / `--no-fast-path` 保留兼容含义：把全部媒体作为候选进行预览（不计算哈希），便于检查整张卡的目标路径；
 - 不提供 `--verify-sample`、`--udev`、`--no-eject`、`--loop` 等同步/等待参数；
 - 全局 `--config`、`--lang` 继续可用。
 
@@ -111,9 +102,7 @@ nasphotosync preview [DEVICE] [--mount-point PATH] [--full-hash|--no-fast-path] 
 | `verify-card` | 默认是（`--offline` 可本地） | 核验卡片是否已安全备份，只读 |
 | `sync` / `watch` | 是 | 真正同步 |
 
-`preview` 与 `sync --dry-run` 输出同类预览信息，差异是数据新鲜度与验证范围。
-如果 `sync --dry-run` 因 NAS 不可达、主机密钥缺失或认证失败而失败，日志中应
-提示：
+`preview` 与 `sync --dry-run` 输出同类预览信息，差异是数据新鲜度与验证范围。如果 `sync --dry-run` 因 NAS 不可达、主机密钥缺失或认证失败而失败，日志中应提示：
 
 ```text
 For a local-only preview without NAS access, run: nasphotosync preview
@@ -121,13 +110,11 @@ For a local-only preview without NAS access, run: nasphotosync preview
 
 ### 3.3 锁与副作用
 
-- 使用**阻塞操作锁**（与 `verify-card` 等只读卡片命令一致），避免与正在写
-  清单/缓存的同步或维护任务并发；
+- 使用**阻塞操作锁**（与 `verify-card` 等只读卡片命令一致），避免与正在写清单/缓存的同步或维护任务并发；
 - 不调用 `Feedback`：不播放开始/成功/失败提示音，不发送桌面通知；
 - 不调用外部钩子；不产生 `dry_run` 事件；
 - 不执行 `source.eject`；
-- 记录常规日志（stderr + 配置的日志文件）作为操作日志；人类可读预览结果
-  输出到 stdout，日志仍走 stderr，保证 `--json` 的 stdout 纯净。
+- 记录常规日志（stderr + 配置的日志文件）作为操作日志；人类可读预览结果输出到 stdout，日志仍走 stderr，保证 `--json` 的 stdout 纯净。
 
 ### 3.4 退出码
 
@@ -137,8 +124,7 @@ For a local-only preview without NAS access, run: nasphotosync preview
 | `1` | 非相机卡、找不到挂载点、扫描/读取失败等本地错误；锁获取异常（`LockBusyError`）也返回 1。锁被占用时阻塞等待，不视为错误 |
 | `2` | 参数冲突、配置加载失败等用法错误 |
 
-`preview` 不会出现 `NAS_UNREACHABLE`、`HOST_KEY_MISSING`、
-`TARGET_UNWRITABLE` 等 NAS 相关状态。
+`preview` 不会出现 `NAS_UNREACHABLE`、`HOST_KEY_MISSING`、`TARGET_UNWRITABLE` 等 NAS 相关状态。
 
 ---
 
@@ -152,54 +138,41 @@ For a local-only preview without NAS access, run: nasphotosync preview
 - 不读取 WebDAV 密码文件、CA 文件；
 - 不检查 OpenSSH 命令、私钥、`known_hosts`；
 - 不创建 `LedgerClient`（从而不创建本地镜像/outbox 目录，不创建 host_id 文件）；
-- 目标路径由配置的 `config.photo_root`（本地后端为 `destination.local.photos_dir`，
-  其他后端为逻辑 `destination.photos_root`）和布局/重命名规则直接推导。
+- 目标路径由配置的 `config.photo_root`（本地后端为 `destination.local.photos_dir`，其他后端为逻辑 `destination.photos_root`）和布局/重命名规则直接推导。
 
 ### 4.2 只读读取本地状态
 
 `preview` 读取两类可选本地状态：
 
-1. `state.database`（默认 `cache.db`）：提供 `processed_hashes` 与
-   `processed_metadata`，用于 L1 分类和 L0 的 processed 交叉验证；
+1. `state.database`（默认 `cache.db`）：提供 `processed_hashes` 与`processed_metadata`，用于 L1 分类和 L0 的 processed 交叉验证；
 2. `state.manifest`（默认 `manifest.db`）：提供卡片记录与 L0/L1 条目。
 
 只读约束：
 
 - 数据库不存在：不创建空库，按“无本地状态”处理；
-- 数据库损坏/版本过新/不可读：不备份、不重建、不修改原文件，记录 warning 并
-  降级为无本地状态；
-- 清单不存在或未初始化：不创建，分类回退为候选（与现有 `_open_manifest(create=False)`
-  语义一致）；
-- 不写 `manifest`、`ledger`、`outbox`、`cache.db` 的业务数据，不更新
-  `verified_ts`、`present`、`last_seen_ts` 等字段。
+- 数据库损坏/版本过新/不可读：不备份、不重建、不修改原文件，记录 warning 并降级为无本地状态；
+- 清单不存在或未初始化：不创建，分类回退为候选（与现有 `_open_manifest(create=False)`语义一致）；
+- 不写 `manifest`、`ledger`、`outbox`、`cache.db` 的业务数据，不更新`verified_ts`、`present`、`last_seen_ts` 等字段。
 
 ### 4.3 分类含义与降级提示
 
-`preview` 复用 `classify_photos()` 的 L0/L1/L2 规则，但只做分类、不做 L2
-哈希与滚动校验（`verify_sample=0`）：
+`preview` 复用 `classify_photos()` 的 L0/L1/L2 规则，但只做分类、不做 L2哈希与滚动校验（`verify_sample=0`）：
 
 - 本地缓存可用且有 manifest 时，可得到本地视角的 trusted/candidate 列表；
-- 缓存或清单缺失、未初始化、不可读时，日志/JSON warnings 明确标注降级，
-  所有照片按候选预览；目标路径仍然有效；
-- 未拉取 NAS 最新账本，其他主机或上次运行尚未同步的事件不可见，因此候选数
-  可能偏多；这不是错误，必须在输出中说明“本地状态估计，非在线确认结果”。
+- 缓存或清单缺失、未初始化、不可读时，日志/JSON warnings 明确标注降级，所有照片按候选预览；目标路径仍然有效；
+- 未拉取 NAS 最新账本，其他主机或上次运行尚未同步的事件不可见，因此候选数可能偏多；这不是错误，必须在输出中说明“本地状态估计，非在线确认结果”。
 
-v1 不把 `state.ledger_dir` 中的本地镜像段自动回放到缓存。如果本地镜像比
-SQLite 缓存更新，用户可以先用 `rebuild` 等本地方式恢复缓存后再预览（`rebuild`
-本身可能需要 NAS，另属维护命令语义）。后续可评估在离线预览中以只读临时库
-回放本地镜像。
+v1 不把 `state.ledger_dir` 中的本地镜像段自动回放到缓存。如果本地镜像比SQLite 缓存更新，用户可以先用 `rebuild` 等本地方式恢复缓存后再预览（`rebuild`本身可能需要 NAS，另属维护命令语义）。后续可评估在离线预览中以只读临时库回放本地镜像。
 
 ### 4.4 目标路径预览
 
 复用现有预览规则：
 
-- 候选项按 `PhotoScanner.read_exif_datetime()` 读取 EXIF/容器时间；失败时
-  回退文件 `mtime`；
+- 候选项按 `PhotoScanner.read_exif_datetime()` 读取 EXIF/容器时间；失败时回退文件 `mtime`；
 - 通过 `PhotoRenamer`（布局 `flat`/`monthly`、配置时区）生成相对路径；
 - `target = posixpath.join(config.photo_root, relative)`；
 - 单项读取/命名失败只跳过该项并记录 warning，不中断整次预览；
-- 人类输出最多展示 100 条，超出显示 `... and N more candidate(s) not shown`；
-  末尾输出目标目录汇总。
+- 人类输出最多展示 100 条，超出显示 `... and N more candidate(s) not shown`；末尾输出目标目录汇总。
 
 ---
 
@@ -264,31 +237,23 @@ stdout 只输出一个 JSON 对象；日志仍写 stderr/日志文件。建议 s
 
 约定：
 
-- `status` 使用现有/明确的稳定值：`success`、`no_photos`、`not_camera_card`、
-  `mount_not_found`、`error`；
+- `status` 使用现有/明确的稳定值：`success`、`no_photos`、`not_camera_card`、`mount_not_found`、`error`；
 - `candidates` 包含全部候选（不按人类输出的 100 条截断）；失败时为空数组；
-- `warnings` 使用稳定英文代码（例如 `local_cache_missing`、
-  `local_cache_unreadable`、`manifest_missing`、`manifest_uninitialized`），
-  不翻译；人类输出再映射为本地化文案；
-- 字段名、状态值、warning code、退出码永不翻译；非 ASCII 使用
-  `json.dumps(..., ensure_ascii=True)` 输出（与现有 `--json` 一致）；
+- `warnings` 使用稳定英文代码（例如 `local_cache_missing`、`local_cache_unreadable`、`manifest_missing`、`manifest_uninitialized`），不翻译；人类输出再映射为本地化文案；
+- 字段名、状态值、warning code、退出码永不翻译；非 ASCII 使用`json.dumps(..., ensure_ascii=True)` 输出（与现有 `--json` 一致）；
 - 不包含 GPS、完整 EXIF 字典或照片内容；`source`/`target` 只包含路径；
-- 错误 JSON（如非相机卡、路径不存在）保持相同顶层字段集合，`candidates=[]`，
-  `detail` 提供英文诊断；配置加载错误沿用 CLI 的退出 2 文本输出约定。
+- 错误 JSON（如非相机卡、路径不存在）保持相同顶层字段集合，`candidates=[]`，`detail` 提供英文诊断；配置加载错误沿用 CLI 的退出 2 文本输出约定。
 
 ### 5.3 与 `sync --dry-run` 的关系
 
-- `sync --dry-run` 继续通过 logger 输出 `dry-run: source -> target` 等日志，
-  不改其现有用户可见格式；
-- 两者共用底层“根据 plan 生成预览条目/目录汇总”的函数，避免 EXIF 回退、布局
-  命名和截断规则分叉。
+- `sync --dry-run` 继续通过 logger 输出 `dry-run: source -> target` 等日志，不改其现有用户可见格式；
+- 两者共用底层“根据 plan 生成预览条目/目录汇总”的函数，避免 EXIF 回退、布局命名和截断规则分叉。
 
 ---
 
 ## 6. 在线 dry-run 语义收紧
 
-即使保留 `sync --dry-run` / `watch --dry-run` 为在线模式，也必须保证它们不会
-向 NAS 写入任何内容：
+即使保留 `sync --dry-run` / `watch --dry-run` 为在线模式，也必须保证它们不会向 NAS 写入任何内容：
 
 1. `_prepare_ledger` 收到 `dry_run` 时跳过 `ledger.flush_outbox()`；
 2. `LedgerClient.pull()` 在普通（非 strict）路径也遵守 `read_only=True`：
@@ -296,18 +261,15 @@ stdout 只输出一个 JSON 对象；日志仍写 stderr/日志文件。建议 s
    - 不向远端写文件，但本地镜像/缓存仍可能更新；严格拉取（`strict=True,
      read_only=True`）同理，`read_only=True` 只跳过远端目录创建；
 3. `_preflight_target` 只做只读检查，不主动写目标目录；
-4. 本地镜像/缓存更新仍允许（它们位于本机且可重建），但 dry-run 仍不写
-   `manifest`、不上传、不写账本事件、不卸载。
+4. 本地镜像/缓存更新仍允许（它们位于本机且可重建），但 dry-run 仍不写`manifest`、不上传、不写账本事件、不卸载。
 
-失败提示：在线 dry-run 遇 NAS 不可达 / 主机密钥缺失 / 认证配置错误时，除原有
-错误外提示可使用 `nasphotosync preview`。
+失败提示：在线 dry-run 遇 NAS 不可达 / 主机密钥缺失 / 认证配置错误时，除原有错误外提示可使用 `nasphotosync preview`。
 
 ---
 
 ## 7. 架构与模块落点
 
-遵循现有依赖方向，`preview` 需要的核心模型放在 `core/`，本地编排放在
-`sync/`，装配与门面在 `app/`，CLI 只在 `cli/`：
+遵循现有依赖方向，`preview` 需要的核心模型放在 `core/`，本地编排放在`sync/`，装配与门面在 `app/`，CLI 只在 `cli/`：
 
 | 位置 | 变更 |
 |---|---|
@@ -362,22 +324,14 @@ L0/L1 分类（不哈希、不滚动校验、不写清单）
 
 ## 9. 测试计划
 
-- CLI 解析：`preview` 基本参数、设备与 `--mount-point` 互斥返回 2、
-  `--full-hash` / `--no-fast-path`、`--json`、`preview` 不接受
-  `--verify-sample`/`--udev`/`--loop`；
-- 离线隔离：mock backend / httpx / OpenSSH 不存在时仍可运行；断言不调用
-  任何 `TargetBackend`、`LedgerClient`、上传器或网络方法；
-- 只读状态：缓存/清单存在时使用其分类；缺失/损坏/只读失败时降级且不创建
-  文件；断言不修改数据库内容、mtime 和不写 outbox/manifest；
-- 分类与路径：L0/L1 trusted、候选、`flat`/`monthly`、EXIF 缺失回退 mtime、
-  单文件 EXIF/重命名异常不中断、目标目录汇总、超过 100 条截断；
-- 非相机卡/设备不存在/空卡/多卡提示与退出码输出；锁语义：`preview` 使用阻塞
-  操作锁（占用时等待），锁获取异常返回 1；阻塞等待与 `LockBusyError` 分支由
-  共享 `@_locked` 装饰器测试与本命令测试共同覆盖；
+- CLI 解析：`preview` 基本参数、设备与 `--mount-point` 互斥返回 2、`--full-hash` / `--no-fast-path`、`--json`、`preview` 不接受`--verify-sample`/`--udev`/`--loop`；
+- 离线隔离：mock backend / httpx / OpenSSH 不存在时仍可运行；断言不调用任何 `TargetBackend`、`LedgerClient`、上传器或网络方法；
+- 只读状态：缓存/清单存在时使用其分类；缺失/损坏/只读失败时降级且不创建文件；断言不修改数据库内容、mtime 和不写 outbox/manifest；
+- 分类与路径：L0/L1 trusted、候选、`flat`/`monthly`、EXIF 缺失回退 mtime、单文件 EXIF/重命名异常不中断、目标目录汇总、超过 100 条截断；
+- 非相机卡/设备不存在/空卡/多卡提示与退出码输出；锁语义：`preview` 使用阻塞操作锁（占用时等待），锁获取异常返回 1；阻塞等待与 `LockBusyError` 分支由共享 `@_locked` 装饰器测试与本命令测试共同覆盖；
 - 无反馈/无钩子：不播放声音、不发送通知、不触发 hooks、不卸载；
 - JSON schema：字段集合、状态值、warning code、退出码、错误路径；
-- 在线 dry-run 收紧：不调用 `flush_outbox`；普通 `pull` 传 `read_only=True`
-  且不调用 `ensure_dir`；本地镜像/缓存行为不回归；
+- 在线 dry-run 收紧：不调用 `flush_outbox`；普通 `pull` 传 `read_only=True`且不调用 `ensure_dir`；本地镜像/缓存行为不回归；
 - 文档链接与中英配对测试；`mkdocs build --strict`。
 
 ---
@@ -410,14 +364,11 @@ L0/L1 分类（不哈希、不滚动校验、不写清单）
 
 ## 11. 验收标准
 
-- [x] `nasphotosync preview` 在无网络、无 NAS、无 OpenSSH/`httpx` extra、无
-  `known_hosts`/WebDAV 密码文件的环境下完成本地预览；
-- [x] 预览过程不调用任何目标端/账本客户端的方法，不产生任何本地状态写操作
-  （日志与锁文件除外）；
+- [x] `nasphotosync preview` 在无网络、无 NAS、无 OpenSSH/`httpx` extra、无`known_hosts`/WebDAV 密码文件的环境下完成本地预览；
+- [x] 预览过程不调用任何目标端/账本客户端的方法，不产生任何本地状态写操作（日志与锁文件除外）；
 - [x] 人类输出和 `--json` 符合第 5 节约定，退出码符合第 3.4 节；
 - [x] 缺失/损坏本地缓存或清单时能安全降级并在输出中提示；
-- [x] 在线 `sync --dry-run` / `watch --dry-run` 不再 flush outbox、不调用
-  `ensure_dir` 创建远端目录，原有预览格式和通知/钩子行为不回归；
+- [x] 在线 `sync --dry-run` / `watch --dry-run` 不再 flush outbox、不调用`ensure_dir` 创建远端目录，原有预览格式和通知/钩子行为不回归；
 - [x] 第 10 节列出的用户/开发文档中英文案已同步，链接检查与站点构建通过；
 - [x] 自动化测试覆盖第 9 节，行/分支覆盖率与 docstring/类型/格式化门禁通过。
 
@@ -426,8 +377,7 @@ L0/L1 分类（不哈希、不滚动校验、不写清单）
 ## 12. 后续可评估扩展
 
 - `watch --dry-run --offline` 或 `preview --watch`：等有实际离线等待需求再评估；
-- 以只读临时库回放 `state.ledger_dir` 本地镜像，提高无 SQLite 缓存时的离线
-  分类准确度；
+- 以只读临时库回放 `state.ledger_dir` 本地镜像，提高无 SQLite 缓存时的离线分类准确度；
 - `preview --json` 增加分类原因统计（`reasons`）等可选字段；只追加不修改已有字段；
 - 结构化预览结果支持 `--verbose` / 自定义预览条数，视用户反馈决定。
 
@@ -437,13 +387,9 @@ L0/L1 分类（不哈希、不滚动校验、不写清单）
 
 - 新增 `core/preview.py`、`sync/preview.py`、`cli/commands/preview.py`；
 - `app/runtime.py` 增加纯本地 `build_preview_deps()`，不构建目标后端/账本；
-- `storage/sqlite.py` 增加 `connect_readonly()`；`LedgerStore` / `ManifestStore`
-  支持只读模式，缺失或损坏时不创建、不备份、不修复；
+- `storage/sqlite.py` 增加 `connect_readonly()`；`LedgerStore` / `ManifestStore`支持只读模式，缺失或损坏时不创建、不备份、不修复；
 - `sync/discovery.resolve_mount()` 支持无反馈调用，供 `preview` 复用识别策略；
-- `sync/pipeline.py` 在线 dry-run 跳过 `flush_outbox()`，并以 `read_only=True`
-  拉取账本，失败时提示改用 `preview`；
+- `sync/pipeline.py` 在线 dry-run 跳过 `flush_outbox()`，并以 `read_only=True`拉取账本，失败时提示改用 `preview`；
 - `ledger/client.py` 普通 `pull()` 遵守 `read_only=True`，跳过 `ensure_dir`；
 - `cli/output.py` 增加 `preview` 人类输出与带 `schema_version: 1` 的 JSON schema；
-- 新增 `tests/sync/test_preview.py`、`tests/cli/test_preview.py`、
-  `tests/storage/test_read_only.py`、`tests/ledger/test_read_only_pull.py`、
-  `tests/sync/test_dry_run_read_only.py`，并同步中英文用户文档与开发设计文档。
+- 新增 `tests/sync/test_preview.py`、`tests/cli/test_preview.py`、`tests/storage/test_read_only.py`、`tests/ledger/test_read_only_pull.py`、`tests/sync/test_dry_run_read_only.py`，并同步中英文用户文档与开发设计文档。

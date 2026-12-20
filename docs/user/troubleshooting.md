@@ -5,8 +5,7 @@
 > 适用平台：Linux / Windows
 > 最后更新：2026-12-20
 
-本页按症状组织。先做下面的快速诊断，再跳到对应章节；NAS Docker 容器部署见
-第 17 节。
+本页按症状组织。先做下面的快速诊断，再跳到对应章节；NAS Docker 容器部署见第 17 节。
 
 ---
 
@@ -80,17 +79,11 @@ sudo journalctl -u nas-photosync-trigger@* -n 100 --no-pager
 
 6. **卡是否已被系统挂载**
 
-   未启用 `--automount` 时，udev 服务只能在卡已被系统挂载时同步；桌面环境
-   需要用户已登录，Ubuntu 登录界面不会自动挂载可移动介质。安装方式与
-   `--automount` 说明见 [`install-linux-desktop.md`](install-linux-desktop.md)
-   和 [`install-linux-headless.md`](install-linux-headless.md)；挂载失败见
-   第 5 节。
+   未启用 `--automount` 时，udev 服务只能在卡已被系统挂载时同步；桌面环境需要用户已登录，Ubuntu 登录界面不会自动挂载可移动介质。安装方式与`--automount` 说明见 [`install-linux-desktop.md`](install-linux-desktop.md)和 [`install-linux-headless.md`](install-linux-headless.md)；挂载失败见第 5 节。
 
 7. **是否已有任务占锁**
 
-   日志中出现 `Another NAS PhotoSync job is processing a card` 或
-   `Another NAS PhotoSync job is running` 时，本次插入会被跳过；锁规则见
-   [`commands.md`](commands.md) 第 13 节。
+   日志中出现 `Another NAS PhotoSync job is processing a card` 或`Another NAS PhotoSync job is running` 时，本次插入会被跳过；锁规则见[`commands.md`](commands.md) 第 13 节。
 
 ---
 
@@ -117,10 +110,7 @@ nasphotosync watch --mount-point /media/user/SD_CARD
 
 ## 4. 相机卡没有被识别
 
-先运行 `nasphotosync inspect --verbose` 查看拒绝原因和卡片标识。哪些设备会被
-识别、哪些会被拒绝以及三种识别策略的要求见
-[`supported-cards.md`](supported-cards.md) 第 3–4 节。自动枚举不到（包括被
-识别为固定盘的读卡器）时，显式传入挂载点或盘符会按 `manual` 策略检查。
+先运行 `nasphotosync inspect --verbose` 查看拒绝原因和卡片标识。哪些设备会被识别、哪些会被拒绝以及三种识别策略的要求见[`supported-cards.md`](supported-cards.md) 第 3–4 节。自动枚举不到（包括被识别为固定盘的读卡器）时，显式传入挂载点或盘符会按 `manual` 策略检查。
 
 ---
 
@@ -142,9 +132,7 @@ sudo "$(command -v nasphotosync)" system status
 sudo journalctl -u 'nas-photosync-trigger@*' -n 100 --no-pager
 ```
 
-查看 journal 中的英文挂载错误，确认文件系统是 exfat/vfat/ntfs 且设备属于
-USB/mmc 可移动候选卷；必要时用 `system status` 检查自动挂载服务是否完整。
-若使用手工挂载（未启用 automount），检查：
+查看 journal 中的英文挂载错误，确认文件系统是 exfat/vfat/ntfs 且设备属于USB/mmc 可移动候选卷；必要时用 `system status` 检查自动挂载服务是否完整。若使用手工挂载（未启用 automount），检查：
 
 ```bash
 sudo mount -a
@@ -190,13 +178,11 @@ chmod 700 ~/.ssh
 chmod 600 ~/.ssh/authorized_keys
 ```
 
-不要通过关闭 `strict_host_key_checking` 来绕过主机密钥问题；显式配置为 `false`
-会被 `doctor` 与 `watch` 预检拒绝。
+不要通过关闭 `strict_host_key_checking` 来绕过主机密钥问题；显式配置为 `false`会被 `doctor` 与 `watch` 预检拒绝。
 
 ### 必填项为空、旧模板占位符或交互式配置错误
 
-必填项与旧占位符规则见 [`configuration.md`](configuration.md) 第 1.1 节；
-向导交互、校验与退出码见 [`configuration.md`](configuration.md) 第 1.2 节。
+必填项与旧占位符规则见 [`configuration.md`](configuration.md) 第 1.1 节；向导交互、校验与退出码见 [`configuration.md`](configuration.md) 第 1.2 节。
 
 | 现象 | 检查/处理 |
 |---|---|
@@ -209,9 +195,7 @@ chmod 600 ~/.ssh/authorized_keys
 
 ### WebDAV 连接、证书与权限
 
-先运行 `nasphotosync doctor --offline`（离线）和 `nasphotosync doctor`（在线）；
-在线检查会报告可达性与脱敏后的错误原因。字段取值与安全约束见
-[`configuration.md`](configuration.md) 第 4.3 节。
+先运行 `nasphotosync doctor --offline`（离线）和 `nasphotosync doctor`（在线）；在线检查会报告可达性与脱敏后的错误原因。字段取值与安全约束见[`configuration.md`](configuration.md) 第 4.3 节。
 
 | 现象 | 检查 |
 |---|---|
@@ -228,8 +212,7 @@ chmod 600 ~/.ssh/authorized_keys
 | `audit --hash --adopt` / `ledger import --from-nas` 下载慢或临时磁盘不足 | WebDAV 无服务端哈希/远端 shell，会逐个流式下载候选文件到本地临时文件；确认带宽与临时空间，或改用 `local` / `sftp` |
 | 上传/冲突复用比预期慢或流量大 | WebDAV 无服务端 SHA-256；冲突复用、`verify.mode: hash/sample`、`audit --hash` 与账本导入/采纳会下载文件计算哈希 |
 
-不要把密码写进 YAML 或命令行，也不要通过关闭 TLS 校验来绕过证书问题，除非
-明确接受中间人风险。
+不要把密码写进 YAML 或命令行，也不要通过关闭 TLS 校验来绕过证书问题，除非明确接受中间人风险。
 
 ---
 
@@ -247,35 +230,24 @@ chmod 600 ~/.ssh/authorized_keys
 
 - 校验失败的文件不会改名，也不会写账本，可以直接重新同步；
 - 先检查 NAS 空间、磁盘健康、网络稳定性和 `transfer.verify.mode`；
-- 如果使用 SFTP 且只有 `hash` 模式失败而 `size` 正常，可能是 NAS 缺少
-  `sha256sum` 或哈希超时，可临时改为 `size` 并查看日志；如果使用 WebDAV，
-  检查网络稳定性与下载超时，必要时暂时改用 `size` 并排查服务端限流/超时。
+- 如果使用 SFTP 且只有 `hash` 模式失败而 `size` 正常，可能是 NAS 缺少`sha256sum` 或哈希超时，可临时改为 `size` 并查看日志；如果使用 WebDAV，检查网络稳定性与下载超时，必要时暂时改用 `size` 并排查服务端限流/超时。
 
 如果日志出现上传或校验超时（如 `上传超时（N 秒）`、`WebDAV ... timed out`）：
 
-- 默认按文件大小和 `transfer.timeout.min_speed_mib_s` 计算超时，大视频不应再
-  固定卡在 300 秒；
-- 链路确实很慢时，调低 `min_speed_mib_s` 或调高 `max_sec`，详见
-  [`configuration.md`](configuration.md) 第 6 节 `transfer`；
-- 超时后临时文件会被尽力删除，重新运行即可，不要手工拼接 NAS 上的
-  `.temp` 文件。
+- 默认按文件大小和 `transfer.timeout.min_speed_mib_s` 计算超时，大视频不应再固定卡在 300 秒；
+- 链路确实很慢时，调低 `min_speed_mib_s` 或调高 `max_sec`，详见[`configuration.md`](configuration.md) 第 6 节 `transfer`；
+- 超时后临时文件会被尽力删除，重新运行即可，不要手工拼接 NAS 上的`.temp` 文件。
 
 如果日志出现“Remote rename not completed”或“远端改名未完成”：
 
-- 最终放置/改名使用 `transfer.rename.timeout_sec`、`retries` 与
-  `retry_backoff_sec`；超时或断连后会先探测最终/临时文件，确认临时仍在且
-  最终不存在才重试，绝不覆盖已有最终文件；
-- 慢 NAS 可适当增大 `timeout_sec` 或 `retries`；重试耗尽会尽力清理临时文件并
-  让该照片失败（不写账本），下次同步重新上传；若远端最终文件实际已存在，
-  则通过冲突复用或哈希后缀恢复，不会丢数据；
+- 最终放置/改名使用 `transfer.rename.timeout_sec`、`retries` 与`retry_backoff_sec`；超时或断连后会先探测最终/临时文件，确认临时仍在且最终不存在才重试，绝不覆盖已有最终文件；
+- 慢 NAS 可适当增大 `timeout_sec` 或 `retries`；重试耗尽会尽力清理临时文件并让该照片失败（不写账本），下次同步重新上传；若远端最终文件实际已存在，则通过冲突复用或哈希后缀恢复，不会丢数据；
 - 若日志显示无法确认远端改名结果，先检查网络和 NAS 可达性，再重新运行同步。
 
 如果怀疑 NAS 照片目录里还有上次中断留下的临时文件：
 
-- 下次进入上传阶段时会立即清理 journal 记录的未完成 `.temp`；没有 journal
-  记录的陈旧 `.temp` 按 `transfer.temp.max_age_hours` 清理；
-- 本地 journal 位于状态目录下的 `journal/`，成功批次不会保留，失败批次约
-  14 天后自动删除；
+- 下次进入上传阶段时会立即清理 journal 记录的未完成 `.temp`；没有 journal记录的陈旧 `.temp` 按 `transfer.temp.max_age_hours` 清理；
+- 本地 journal 位于状态目录下的 `journal/`，成功批次不会保留，失败批次约14 天后自动删除；
 - 不要在同步进行中手工删除 `.temp`，先确认没有正在运行的任务。
 
 如果提示“无法写入 NAS 目标目录”：
@@ -292,13 +264,10 @@ chmod 600 ~/.ssh/authorized_keys
 
 如果日志提示不支持的扩展名或侧车文件（例如 `.TXT`、`.AVI`、`.xml`）：
 
-- 当前版本同步 JPG/JPEG/JPE、常见 RAW、HEIF/HEIC/HIF，以及 `DCIM` 内的
-  MP4/MOV/M4V/MTS/M2TS；`DCIM` 外的视频、侧车文件和其他格式不会上传；
+- 当前版本同步 JPG/JPEG/JPE、常见 RAW、HEIF/HEIC/HIF，以及 `DCIM` 内的MP4/MOV/M4V/MTS/M2TS；`DCIM` 外的视频、侧车文件和其他格式不会上传；
 - 告警只用于提醒卡里还有未处理的内容，不会中断同步。
 
-NAS PhotoSync 对源卡只读：不会写入、删除、重命名或格式化卡片。同步后的
-自动卸载是操作系统卸载，不是擦除。如果怀疑程序改动了卡，请先检查其他
-软件或相机，并保留日志。
+NAS PhotoSync 对源卡只读：不会写入、删除、重命名或格式化卡片。同步后的自动卸载是操作系统卸载，不是擦除。如果怀疑程序改动了卡，请先检查其他软件或相机，并保留日志。
 
 如果提示账本推送失败，事件会保留在本地 `outbox`，下一次会重试。
 
@@ -348,8 +317,7 @@ nasphotosync audit --hash
 | `incomplete` + `nas_unreachable` | 检查网络；SFTP 检查 `known_hosts`，WebDAV 检查 URL、证书/密码与 extra；或先运行 `status` |
 | `incomplete` + `ledger_incomplete` | 账本段不完整或本地镜像异常；先运行 `ledger pull --force`/`status` |
 
-只有 JSON `status` 为 `safe`（人类结论为 `SAFE TO FORMAT` / 中文“可以格式化”）
-且退出码为 0 才格式化卡片。`verify-card` 本身不会上传或修复，修复后需要重新运行。
+只有 JSON `status` 为 `safe`（人类结论为 `SAFE TO FORMAT` / 中文“可以格式化”）且退出码为 0 才格式化卡片。`verify-card` 本身不会上传或修复，修复后需要重新运行。
 
 ---
 
@@ -362,16 +330,10 @@ nasphotosync audit --hash
 
 写入 NAS 前，原始文件名会按统一规则做跨平台安全规范化：
 
-- 包含控制字符（换行、回车、NUL、ESC 等）、非法 UTF-8 字节（文件系统解码为
-  surrogateescape 代理项）或路径分隔符（`/`、`\`）的文件会在扫描时跳过并记录
-  告警，不会被上传；
-- Windows 不允许的可打印字符（`: < > " | ? *`）以及方括号（`[`、`]`）替换为
-  `_`，尾随空格和点会被去掉；Windows 保留设备名（如 `CON`、`NUL`、`COM1`）
-  前会加 `_`；
-- 超过 255 字节的文件名按 UTF-8 字节截断，保留扩展名并追加摘要后缀以尽量
-  保持可区分；
-- 源卡上的文件不会被重命名或修改，这些规则只影响 NAS 目标文件名；含特殊
-  字符的原始文件名仍以扫描到的安全名称写入账本 `src`。
+- 包含控制字符（换行、回车、NUL、ESC 等）、非法 UTF-8 字节（文件系统解码为surrogateescape 代理项）或路径分隔符（`/`、`\`）的文件会在扫描时跳过并记录告警，不会被上传；
+- Windows 不允许的可打印字符（`: < > " | ? *`）以及方括号（`[`、`]`）替换为`_`，尾随空格和点会被去掉；Windows 保留设备名（如 `CON`、`NUL`、`COM1`）前会加 `_`；
+- 超过 255 字节的文件名按 UTF-8 字节截断，保留扩展名并追加摘要后缀以尽量保持可区分；
+- 源卡上的文件不会被重命名或修改，这些规则只影响 NAS 目标文件名；含特殊字符的原始文件名仍以扫描到的安全名称写入账本 `src`。
 
 终端输出、日志和 JSON 会对不可信文本做安全转义：
 
@@ -391,30 +353,21 @@ GPS 只在内存中使用，不写入账本和日志。
 
 ## 10. 没有声音
 
-先检查 `feedback.sound.mode` 不是 `"off"` 或 `"desktop"`（Windows 下
-`desktop` 不播放），并查看日志中的音频失败或降级信息；后端选择、命令降级链
-和完整排查见 [`notifications.md`](notifications.md) 第 5 节。
+先检查 `feedback.sound.mode` 不是 `"off"` 或 `"desktop"`（Windows 下`desktop` 不播放），并查看日志中的音频失败或降级信息；后端选择、命令降级链和完整排查见 [`notifications.md`](notifications.md) 第 5 节。
 
 ---
 
 ## 11. 没有通知
 
-先检查 `feedback.notifications.mode` 和事件开关；普通 U 盘、Ctrl+C 与无头
-`--automount` 的自动清理不会发送通知，属于预期行为。模式、事件开关、Windows
-Toast 回退和钩子排查见 [`notifications.md`](notifications.md) 第 5 节。
+先检查 `feedback.notifications.mode` 和事件开关；普通 U 盘、Ctrl+C 与无头`--automount` 的自动清理不会发送通知，属于预期行为。模式、事件开关、Windows Toast 回退和钩子排查见 [`notifications.md`](notifications.md) 第 5 节。
 
 ---
 
 ## 12. 同步后卡片没有卸载
 
-各策略的跨平台卸载行为见 [`daily-use.md`](daily-use.md) 第 5 节，字段取值见
-[`configuration.md`](configuration.md) 第 5 节。常见原因：Linux `auto` 依赖
-udisks2，缺失时失败；`always` 回退 `sudo umount` 需要权限；Windows 不自动卸载。
+各策略的跨平台卸载行为见 [`daily-use.md`](daily-use.md) 第 5 节，字段取值见[`configuration.md`](configuration.md) 第 5 节。常见原因：Linux `auto` 依赖udisks2，缺失时失败；`always` 回退 `sudo umount` 需要权限；Windows 不自动卸载。
 
-使用 `system install-udev --automount` 时，服务创建的挂载由 systemd 在退出时
-自动卸载，建议设置 `source.eject: "never"`，并查看
-`journalctl -u 'nas-photosync-trigger@*'` 中的卸载日志；具体安装方式见
-[`install-linux-headless.md`](install-linux-headless.md)。也可手动检查：
+使用 `system install-udev --automount` 时，服务创建的挂载由 systemd 在退出时自动卸载，建议设置 `source.eject: "never"`，并查看`journalctl -u 'nas-photosync-trigger@*'` 中的卸载日志；具体安装方式见[`install-linux-headless.md`](install-linux-headless.md)。也可手动检查：
 
 ```bash
 udisksctl unmount -b /dev/sda1
@@ -431,34 +384,25 @@ findmnt /media/user/SD_CARD
 - `Another NAS PhotoSync job is processing a card`：udev 插卡触发被良性跳过；
 - `Another NAS PhotoSync job is running`：手动 `sync` 或并发被拒绝。
 
-锁规则、阻塞/非阻塞行为与并发限制见 [`commands.md`](commands.md) 第 13 节。
-操作锁由系统文件锁实现，进程退出后自动释放，不要手动删除锁文件。
+锁规则、阻塞/非阻塞行为与并发限制见 [`commands.md`](commands.md) 第 13 节。操作锁由系统文件锁实现，进程退出后自动释放，不要手动删除锁文件。
 
 ---
 
 ## 14. 重置本地状态
 
-先停止正在运行的同步。缓存与清单的备份、删除和重建步骤见
-[`ledger-and-recovery.md`](ledger-and-recovery.md) 第 7 节；不要删除 NAS 上的
-账本目录、本地 `outbox`、私钥或 `known_hosts`。
+先停止正在运行的同步。缓存与清单的备份、删除和重建步骤见[`ledger-and-recovery.md`](ledger-and-recovery.md) 第 7 节；不要删除 NAS 上的账本目录、本地 `outbox`、私钥或 `known_hosts`。
 
 ---
 
 ## 15. 日志与退出码
 
-日志位置、日志规则与 journal 查看方式见 [`commands.md`](commands.md) 第 14 节；
-各命令退出码与语义见 [`commands.md`](commands.md) 第 12 节及各命令章节。
+日志位置、日志规则与 journal 查看方式见 [`commands.md`](commands.md) 第 14 节；各命令退出码与语义见 [`commands.md`](commands.md) 第 12 节及各命令章节。
 
 ---
 
 ## 16. 安装、升级与 PATH
 
-安装、升级与卸载步骤见 [`quickstart.md`](quickstart.md)；使用 SSH/SFTP 的 NAS
-侧准备见 [`install-nas.md`](install-nas.md)，各平台准备与配置见
-[`install-linux-desktop.md`](install-linux-desktop.md)、
-[`install-linux-headless.md`](install-linux-headless.md)、
-[`install-windows.md`](install-windows.md) 和
-[`install-nas-docker.md`](install-nas-docker.md)。
+安装、升级与卸载步骤见 [`quickstart.md`](quickstart.md)；使用 SSH/SFTP 的 NAS侧准备见 [`install-nas.md`](install-nas.md)，各平台准备与配置见[`install-linux-desktop.md`](install-linux-desktop.md)、[`install-linux-headless.md`](install-linux-headless.md)、[`install-windows.md`](install-windows.md) 和[`install-nas-docker.md`](install-nas-docker.md)。
 
 ### 16.1 提示 `nasphotosync: command not found`
 
@@ -471,8 +415,7 @@ uv tool dir --bin
 uv tool update-shell
 ```
 
-也可以手动把 `~/.local/bin`（Windows 为 `%USERPROFILE%\.local\bin`）加入
-`PATH`。确认：
+也可以手动把 `~/.local/bin`（Windows 为 `%USERPROFILE%\.local\bin`）加入`PATH`。确认：
 
 ```bash
 nasphotosync --version
@@ -496,8 +439,7 @@ uv tool install --python 3.12 nas-photosync
 
 ### 16.3 `system` 命令提示需要 root 或找不到命令
 
-- `system install-*` / `system uninstall-*` 需要 root；`--dry-run` 和
-  `system status` 不需要；
+- `system install-*` / `system uninstall-*` 需要 root；`--dry-run` 和`system status` 不需要；
 - `sudo` 可能重置 `PATH`，请使用：
 
   ```bash
@@ -510,12 +452,9 @@ uv tool install --python 3.12 nas-photosync
   sudo "$(command -v nasphotosync)" system install-udev --automount
   ```
 
-- 直接以 root 登录且没有 `SUDO_USER` 时，用 `--user YOUR_USER` 指定服务用户；
-  不能把服务安装到 root 下；
-- 源码安装脚本提示路径不可信时，按提示检查脚本、消息与模板文件的属主和写权限，
-  修正后重试；
-- `--automount` 的受管文件会在 `system uninstall-udev` 时一并移除，不影响配置、
-  账本或照片。
+- 直接以 root 登录且没有 `SUDO_USER` 时，用 `--user YOUR_USER` 指定服务用户；不能把服务安装到 root 下；
+- 源码安装脚本提示路径不可信时，按提示检查脚本、消息与模板文件的属主和写权限，修正后重试；
+- `--automount` 的受管文件会在 `system uninstall-udev` 时一并移除，不影响配置、账本或照片。
 
 ---
 
@@ -530,10 +469,7 @@ docker exec nas-photosync nasphotosync --config /config/config.yaml doctor --off
 docker inspect -f '{{json .Mounts}}' nas-photosync
 ```
 
-容器读不到卡、每次全量哈希、权限拒绝、热插拔失效、`/config` 只读无法运行向导等
-常见症状的完整对照表见 [`install-nas-docker.md`](install-nas-docker.md) 第 8 节；
-镜像结构、权限模型与分发方式见
-[`../dev/design/docker-deployment-design.md`](../dev/design/docker-deployment-design.md)。
+容器读不到卡、每次全量哈希、权限拒绝、热插拔失效、`/config` 只读无法运行向导等常见症状的完整对照表见 [`install-nas-docker.md`](install-nas-docker.md) 第 8 节；镜像结构、权限模型与分发方式见[`../dev/design/docker-deployment-design.md`](../dev/design/docker-deployment-design.md)。
 
 ---
 
