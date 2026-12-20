@@ -1,7 +1,7 @@
 # 安全加固待办事项
 
 > 文档类型：开发计划 / 安全加固待办
-> 状态：进行中（SEC-01～SEC-08 已完成，S0 阶段完成、S1 已推进到 SEC-08；其余待开始；根据 2026-12-19 本地安全审计整理）
+> 状态：进行中（SEC-01～SEC-09 已完成，S0 阶段完成、S1 已推进到 SEC-09；其余待开始；根据 2026-12-19 本地安全审计整理）
 > 最后更新：2026-12-19
 > 读者：维护者、贡献者、负责分批实施安全修复的开发者
 >
@@ -77,7 +77,7 @@
 | SEC-06 | S1 | 中 | 本地敏感文件权限、配置原子写、锁与临时文件 | `sync/cache.py`、`storage/`、`app/logging.py`、`app/config.py`、`platforms/locking.py`、`cli/commands/ledger.py` | 已完成 |
 | SEC-07 | S1 | 中 | SSH/WebDAV 校验、凭据处理与探测工具 | `app/runtime.py`、`target/sftp.py`、`target/webdav.py`、`app/doctor.py`、`devtools/webdav_probe.py` | 已完成 |
 | SEC-08 | S1 | 中 | 外部命令、挂载与脚本参数加固 | `target/local.py`、`sync/import_nas.py`、`source/detector.py`、`platforms/`、`scripts/`、`app/system.py` | 已完成 |
-| SEC-09 | S1 | 中 | Docker 工作流权限、构建上下文与镜像固定 | `.github/workflows/docker.yml`、`.dockerignore`、`Dockerfile`、`devtools/check-docker-image.py` | 待开始 |
+| SEC-09 | S1 | 中 | Docker 工作流权限、构建上下文与镜像固定 | `.github/workflows/docker.yml`、`.dockerignore`、`Dockerfile`、`devtools/check-docker-image.py` | 已完成 |
 | SEC-10 | S1 | 中 | 媒体/网络不可信输入资源上限 | `media/exif.py`、`media/heif.py`、`target/webdav.py`、`storage/journal.py` | 待开始 |
 | SEC-11 | S1 | 中 | 文件名跨平台清洗与终端/日志控制字符转义 | `media/renamer.py`、`media/scanner.py`、`cli/output.py`、`cli/commands/`、`app/logging.py` | 待开始 |
 | SEC-12 | S1 | 中 | 快速跳过与 `verify-card` 信任边界 | `sync/fastskip.py`、`sync/card_verify.py`、`storage/manifest.py`、`docs/user/` | 待开始 |
@@ -902,23 +902,77 @@ Python；单元 `PATH` 把 `@CLI_BIN_DIR@` 放在首位；root 安装脚本 `sou
 使用 `--frozen`。
 
 **修复提案**
-- [ ] `docker.yml` 顶层只保留 `contents: read`，在 `publish` job 单独声明
+- [x] `docker.yml` 顶层只保留 `contents: read`，在 `publish` job 单独声明
   `packages: write`；PR smoke 拆分为无凭据、最小权限 job；
-- [ ] `smoke` 的 `docker run` 增加 `--network none --cap-drop ALL --read-only
+- [x] `smoke` 的 `docker run` 增加 `--network none --cap-drop ALL --read-only
   --security-opt no-new-privileges` 等隔离（按镜像检查需求确认可写临时目录）；
-- [ ] 补齐 `.dockerignore`（`.local-notes/`、`.env*`、`.vscode/`、`.idea/`、
+- [x] 补齐 `.dockerignore`（`.local-notes/`、`.env*`、`.vscode/`、`.idea/`、
   `config/`、`*.db*`、`*.sqlite*`、`__pycache__/`、`*.pyc`、`*.pem`、`*.key`、
   `*.log` 等），并与 `.gitignore` 对齐审查；
-- [ ] 固定基础镜像 digest（通过构建参数便于集中升级），评估 apt 版本固定或可信
+- [x] 固定基础镜像 digest（通过构建参数便于集中升级），评估 apt 版本固定或可信
   snapshot；
-- [ ] `Dockerfile` 改用 `uv sync --locked --no-dev --no-editable`；
-- [ ] 评估 Compose 增加 `read_only: true`、`cap_drop: ["ALL"]` 等运行期加固。
+- [x] `Dockerfile` 改用 `uv sync --locked --no-dev --no-editable`；
+- [x] 评估 Compose 增加 `read_only: true`、`cap_drop: ["ALL"]` 等运行期加固。
 
 **验收**
-- [ ] workflow YAML/shellcheck/动作固定 SHA 审核通过；
-- [ ] `check-docker-image.py` 与镜像冒烟测试通过；
-- [ ] 更新 `design/docker-deployment-design.md`、`docs/dev/release.md` 与用户
+- [x] workflow YAML/shellcheck/动作固定 SHA 审核通过；
+- [x] `check-docker-image.py` 与镜像冒烟测试通过；
+- [x] 更新 `design/docker-deployment-design.md`、`docs/dev/release.md` 与用户
   Docker 文档（如行为变化）。
+
+**实现记录（2026-12-19）**
+- 提交：`695f79f` `fix(security): 加固 Docker 工作流权限与镜像固定`
+- 实现：
+  - `.github/workflows/docker.yml` 顶层权限收紧为仅 `contents: read`；`smoke`
+    显式 `contents: read`、不登录任何 registry/不使用 secrets，checkout 设置
+    `persist-credentials: false`；`packages: write` 只授予 `publish` job（同样不保留
+    checkout 凭据）；
+  - `devtools/check-docker-image.py` 所有镜像检查统一使用 `docker run --rm
+    --network none --cap-drop ALL --read-only --security-opt
+    no-new-privileges:true --tmpfs /tmp:rw,nosuid,nodev,noexec,size=64m,mode=1777`，
+    仅开放临时目录；
+  - `.dockerignore` 与 `.gitignore` 对齐补齐 `.local-notes/`、`.env*`、`.vscode/`、
+    `.idea/`、`config/`、`*.db*`、`*.sqlite*`、`__pycache__/`、`*.pyc`、`*.pem`、
+    `*.key`、`*.log` 等敏感/开发产物，并排除 `devtools`、`.github`、`docker` 等
+    构建上下文不需要的内容；
+  - `Dockerfile` 基础镜像固定为
+    `python:3.14-slim@sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76`
+    与 `ghcr.io/astral-sh/uv:0.13.14@sha256:c27ad011934a5ce853963fef628d402706dac38f6621bf9ccdae416e8fb225e8`
+    （2026-12-19 通过 `docker buildx imagetools inspect` 核实上游多架构 index
+    digest），保留全局 ARG 覆盖但要求同时保留 digest；`uv sync --locked --no-dev
+    --no-editable`（默认/WebDAV 分支）；`/app` 保持 root 所有不可写；apt 不精确
+    锁 Debian 版本（评估理由见设计文档）；
+  - `docker/compose.example.yaml` 增加 `read_only: true`、`cap_drop: ["ALL"]`、
+    `/tmp` tmpfs 与已有 `no-new-privileges:true`，文档说明 `/tmp` 大小及 WebDAV
+    大文件调整；
+  - 测试扩展 `tests/integration/test_docker_assets.py` 覆盖基础镜像 digest/
+    `--locked`/`/app` 属主、`.dockerignore` 与 `.gitignore` 对齐、workflow 权限
+    拆分、compose 运行期加固与隔离 `docker run` 参数。
+- 验证：`uv run pytest`（2872 passed、5 skipped；总覆盖 99.56%，行 99.65%、
+  分支 99.27%，`devtools/check-coverage.py` 通过）、`uv run ruff check .`、
+  `uv run ruff format --check .`、`uv run mypy src`、
+  `uv run python devtools/check-docstrings.py`、
+  `devtools/check-windows-compat.py`、
+  `shellcheck -S warning scripts/*.sh scripts/i18n/*.sh`、
+  `tests/test_docs_links.py`、`mkdocs build --strict`、
+  `docker compose -f docker/compose.example.yaml config --quiet`、
+  `pre-commit run --all-files` 全部通过；本机 Docker 实际构建默认与
+  `WITH_WEBDAV=1` 镜像（固定 digest、`uv sync --locked`）并通过隔离模式
+  `check-docker-image.py` 两个变体；只读 + `cap_drop ALL` + `/tmp` tmpfs +
+  `no-new-privileges` 容器内 `doctor --offline --json` 返回 `ok`（退出码 0），
+  `/app` 为 root:root 755 不可写，默认镜像无 `httpx`、WebDAV 镜像 `httpx 0.29.0`。
+- 文档：同步 `docs/dev/design/docker-deployment-design.md`（§2/§3.1/§4/§6/§9/§10）、
+  `docs/dev/release.md`（§1.4/§2/§3）、`docs/dev/development.md`、
+  `docs/dev/test-plans/nas-docker-test-plan.md`（D-05c）、`devtools/README.md`
+  与用户文档 `docs/user/install-nas-docker.md` / `.en.md`，以及
+  `docs/dev/security-hardening.md`、`docs/dev/roadmap.md` §4.4。
+- 决策/风险：基础镜像 digest 为 2026-12-19 核实的上游多架构 index digest，升级需
+  同步更新 Dockerfile 与测试，镜像站覆盖时保留 digest；apt 选择不精确固定 Debian
+  版本（仓库不保留旧版本，安全更新随签名仓库分发，基础镜像已由 digest 固定），
+  未引入 Debian snapshot；Compose 运行期加固已在本项实现，预发布 `latest` 语义与
+  SBOM 仍由 SEC-14 跟进；开发机 Docker 29 的 BuildKit 在本机代理下拉取 digest
+  元数据超时，实际镜像构建使用 `DOCKER_BUILDKIT=0` + daemon 代理完成，未触发线上
+  GitHub Actions，也未在真实 NAS 上复跑只读 Compose 长跑。
 
 ---
 

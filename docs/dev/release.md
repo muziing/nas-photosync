@@ -122,7 +122,14 @@ gh --version                  # 可选，用于查看 workflow 运行
 - pre-commit hook `rev` 固定 40 位 commit SHA，mypy hook 的
   `additional_dependencies` 精确版本与 `uv.lock` 保持一致；
 - release `build` job 生成 `SHA256SUMS` 制品，`publish-*` job 在发布前用
-  `sha256sum -c` 复核，校验和不放入 `dist/`，避免被 PyPI 发布 action 误上传。
+  `sha256sum -c` 复核，校验和不放入 `dist/`，避免被 PyPI 发布 action 误上传；
+- Dockerfile 默认基础镜像固定 `tag@sha256:` digest（同时保留 tag 便于识别版本）；
+  升级基础镜像时先用 `docker buildx imagetools inspect <image:tag>` 核实上游
+  index digest，再同时更新 `Dockerfile` 与 `tests/integration/test_docker_assets.py`，
+  镜像站覆盖 build-arg 时也必须保留 `@sha256:`。`docker.yml` 顶层权限仅
+  `contents: read`，`packages: write` 只授予 `publish` job；PR/标签 smoke 为
+  无凭据最小权限 job，`devtools/check-docker-image.py` 在禁用网络、丢弃全部
+  capability、只读根文件系统和 `no-new-privileges` 的隔离容器中检查镜像内容。
 
 ---
 
@@ -145,7 +152,10 @@ gh --version                  # 可选，用于查看 workflow 运行
 
 5. 更新 README 中的版本徽章/状态行（如果写死了版本号）；
 6. 确认没有浮动的 `@vN`/`@release/...` Action 引用或 `uvx` 发布工具调用
-   （`tests/test_supply_chain.py` 与 CI 会检查）。
+   （`tests/test_supply_chain.py` 与 CI 会检查）；
+7. 如升级 Docker 基础镜像或 `uv` 镜像，按 §1.4 的 digest 流程同步更新
+   `Dockerfile`、测试与设计文档，并重新运行两个镜像变体的构建与
+   `devtools/check-docker-image.py`。
 
 ---
 
@@ -171,6 +181,12 @@ uv run python devtools/check-coverage.py
 uv run pytest tests/test_docs_links.py -q --no-cov
 uv run pytest tests/test_supply_chain.py -q --no-cov
 uv run pre-commit run --all-files
+# 修改 Docker 相关文件时额外执行（需要本机 Docker daemon）
+docker build -t nas-photosync:0.7.0-local .
+docker build --build-arg WITH_WEBDAV=1 -t nas-photosync:0.7.0-local-webdav .
+python3 devtools/check-docker-image.py --variant default nas-photosync:0.7.0-local
+python3 devtools/check-docker-image.py --variant webdav nas-photosync:0.7.0-local-webdav
+docker compose -f docker/compose.example.yaml config --quiet
 uv build --no-build-isolation
 uv run --locked python devtools/check-wheel.py dist/*.whl
 uv run --locked python devtools/check-sdist.py dist/*.tar.gz

@@ -1,8 +1,8 @@
 # NAS Docker 实机验收指南
 
 > 文档类型：实机验收指南
-> 状态：2026-12-14 fnOS 首轮验收完成（D-01–D-21）；2026-12-18 增加可选 WebDAV 镜像内容检查（D-05b）
-> 最后更新：2026-12-18
+> 状态：2026-12-14 fnOS 首轮验收完成（D-01–D-21）；2026-12-18 增加可选 WebDAV 镜像内容检查（D-05b）；2026-12-19 增加 SEC-09 镜像固定与隔离冒烟（D-05c）
+> 最后更新：2026-12-19
 > 读者：维护者、需要复现 NAS 容器部署的用户
 >
 > 相关文档：
@@ -62,6 +62,7 @@
 | D-04 | compose 解析 | `docker compose config` 无错误，挂载点与用户正确 | [x] 通过 |
 | D-05 | `doctor --offline --json` | 全部 `ok`，退出码 0 | [x] 通过 |
 | D-05b | 可选 WebDAV 镜像内容（本轮新增） | 默认镜像不含 httpx；`WITH_WEBDAV=1` 镜像可导入 httpx；不发布官方 `-webdav` tag | [x] 本地验证通过（2026-12-18，`check-docker-image.py`；CI 冒烟已接入） |
+| D-05c | SEC-09 镜像固定与隔离冒烟（2026-12-19） | Dockerfile 基础镜像固定 `tag@sha256:`、`uv sync --locked`、`/app` 非运行用户可写；`check-docker-image.py` 在 `--network none --cap-drop ALL --read-only --security-opt no-new-privileges:true` + `/tmp` tmpfs 容器中通过；compose 启用 `read_only: true`、`cap_drop: ["ALL"]`、`/tmp` tmpfs 与 `no-new-privileges`，只读容器内 `doctor --offline` 通过 | [x] 开发机本地验证通过（未在真实 NAS 长跑复测） |
 
 复现命令（在仓库根目录构建，NAS 上执行其余步骤）：
 
@@ -159,8 +160,9 @@ docker compose run --rm nas-photosync \
 
 ## 6. 复现检查表（下次交付前）
 
-- [ ] 仓库 Dockerfile 构建成功，镜像 tag 带 `-local` / `-local-webdav` 等后缀，不覆盖发布 tag；
-- [ ] 默认镜像不含 httpx；如验证 WebDAV 变体，`WITH_WEBDAV=1` 镜像通过 `devtools/check-docker-image.py`；
+- [ ] 仓库 Dockerfile 构建成功，镜像 tag 带 `-local` / `-local-webdav` 等后缀，不覆盖发布 tag；基础镜像仍固定 `tag@sha256:`；
+- [ ] 默认镜像不含 httpx；如验证 WebDAV 变体，`WITH_WEBDAV=1` 镜像通过 `devtools/check-docker-image.py`（隔离参数）；
+- [ ] compose 使用 `read_only: true`、`cap_drop: ["ALL"]`、`/tmp` tmpfs 与 `no-new-privileges` 时，`docker compose config` 与容器内写入/`doctor --offline` 正常；
 - [ ] `doctor --offline` 全部 `ok`；
 - [ ] 容器内四个可写目录与照片库写入探针通过；
 - [ ] `inspect` 识别为相机卡，媒体数与卡一致；

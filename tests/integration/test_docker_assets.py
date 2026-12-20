@@ -4,10 +4,13 @@ Docker 镜像资产与导出脚本契约检查
 覆盖：
 
 - Dockerfile 的默认基础安装与 ``WITH_WEBDAV=1`` 可选构建分支；
-- Compose 示例默认仍使用 ``local`` 场景镜像，不启用 WebDAV 变体；
-- Docker 发布 workflow 不新增官方 ``-webdav`` tag；
+- 基础镜像 digest 固定、``uv sync --locked`` 与 ``/app`` 只读属主；
+- ``.dockerignore`` 与 ``.gitignore`` 的敏感/开发产物排除对齐；
+- Compose 示例默认仍使用 ``local`` 场景镜像，不启用 WebDAV 变体，
+  并启用只读根文件系统、丢弃 capability 与 tmpfs；
+- Docker 发布 workflow 权限拆分、无凭据 smoke 与不新增官方 ``-webdav`` tag；
 - ``export-image.sh`` 默认输出文件名保留完整 tag；
-- 镜像内容校验脚本的变体检查与失败处理。
+- 镜像内容校验脚本的隔离参数、变体检查与失败处理。
 """
 
 from __future__ import annotations
@@ -27,10 +30,31 @@ import yaml
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DOCKERFILE = PROJECT_ROOT / "Dockerfile"
+DOCKERIGNORE = PROJECT_ROOT / ".dockerignore"
+GITIGNORE = PROJECT_ROOT / ".gitignore"
 COMPOSE_EXAMPLE = PROJECT_ROOT / "docker" / "compose.example.yaml"
 DOCKER_WORKFLOW = PROJECT_ROOT / ".github" / "workflows" / "docker.yml"
 EXPORT_SCRIPT = PROJECT_ROOT / "scripts" / "export-image.sh"
 CHECK_DOCKER_IMAGE = PROJECT_ROOT / "devtools" / "check-docker-image.py"
+
+
+def _ignore_patterns(path: Path) -> set[str]:
+    """
+    读取忽略文件中的非注释模式
+
+    Args:
+        path: ``.gitignore`` 或 ``.dockerignore`` 路径
+
+    Returns:
+        去除空白与注释后的模式集合
+    """
+    patterns: set[str] = set()
+    for line in path.read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        patterns.add(stripped)
+    return patterns
 
 
 def _load_check_docker_image_module():
@@ -50,14 +74,74 @@ def test_dockerfile_webdav_build_arg_is_opt_in() -> None:
 
     assert re.search(r"^ARG WITH_WEBDAV=0$", text, re.MULTILINE)
     assert text.count("--extra webdav") == 1
-    assert re.search(r"0\)\s+uv sync --frozen --no-dev --no-editable ;;", text)
+    assert re.search(r"0\)\s+uv sync --locked --no-dev --no-editable ;;", text)
     assert re.search(
-        r"1\)\s+uv sync --frozen --no-dev --no-editable --extra webdav ;;",
+        r"1\)\s+uv sync --locked --no-dev --no-editable --extra webdav ;;",
         text,
     )
     assert re.search(
         r'\*\)\s+echo "WITH_WEBDAV must be 0 or 1" >&2; exit 2 ;;',
         text,
+    )
+    # --locked 校验 pyproject.toml 与 uv.lock 一致；镜像构建不再使用较弱的 --frozen
+    assert "--frozen" not in text
+    assert text.count("uv sync --locked --no-dev --no-editable") == 2
+
+
+def test_dockerfile_pins_base_images_and_protects_app() -> None:
+    """基础镜像固定 tag 与 digest，镜像内 /app 不归运行用户可写"""
+    text = DOCKERFILE.read_text(encoding="utf-8")
+    digest_re = re.compile(r"^ARG (?P<name>PYTHON_IMAGE|UV_IMAGE)=(?P<ref>\S+)$")
+
+    refs: dict[str, str] = {}
+    for line in text.splitlines():
+        match = digest_re.match(line)
+        if match is not None:
+            refs[match.group("name")] = match.group("ref")
+    assert set(refs) == {"PYTHON_IMAGE", "UV_IMAGE"}
+    for name, ref in refs.items():
+        assert "@sha256:" in ref, f"{name} must be pinned by digest: {ref}"
+        image_and_tag, digest = ref.rsplit("@", 1)
+        assert ":" in image_and_tag, f"{name} must keep an explicit tag: {ref}"
+        assert re.fullmatch(r"sha256:[0-9a-f]{64}", digest), ref
+    assert refs["PYTHON_IMAGE"] == (
+        "python:3.14-slim@sha256:"
+        "f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76"
+    )
+    assert refs["UV_IMAGE"] == (
+        "ghcr.io/astral-sh/uv:0.13.14@sha256:"
+        "c27ad011934a5ce853963fef628d402706dac38f6621bf9ccdae416e8fb225e8"
+    )
+    # /app 保持 root 所有，运行用户只能写显式挂载的持久化目录
+    chown_lines = [line for line in text.splitlines() if "chown" in line]
+    assert chown_lines
+    assert all("/app" not in line for line in chown_lines)
+    assert "/config /state /cache /photos /ledger /cards" in "\n".join(chown_lines)
+
+
+def test_dockerignore_excludes_sensitive_and_dev_artifacts() -> None:
+    """.dockerignore 补齐敏感文件与开发产物，并与 .gitignore 的关键安全项对齐"""
+    dockerignore = _ignore_patterns(DOCKERIGNORE)
+    gitignore = _ignore_patterns(GITIGNORE)
+    required = {
+        ".local-notes/",
+        ".env*",
+        ".vscode/",
+        ".idea/",
+        "config/",
+        "*.db*",
+        "*.sqlite*",
+        "__pycache__/",
+        "*.pyc",
+        "*.pem",
+        "*.key",
+        "*.log",
+    }
+    assert required <= dockerignore
+    assert required <= gitignore
+    # 运行镜像只需要项目元数据、锁文件、README/LICENSE 与源码
+    assert {"pyproject.toml", "uv.lock", "README.md", "LICENSE", "src"}.isdisjoint(
+        dockerignore
     )
 
 
@@ -71,6 +155,16 @@ def test_compose_example_keeps_default_local_image() -> None:
     )
     assert "build" not in service
     assert "webdav" not in str(service["image"]).lower()
+    # 运行期加固：只读根文件系统、丢弃全部 capability、限制提权与 tmpfs 临时目录
+    assert service["read_only"] is True
+    assert service["cap_drop"] == ["ALL"]
+    assert service["security_opt"] == ["no-new-privileges:true"]
+    assert service["user"] == "1000:1000"
+    assert not service.get("privileged", False)
+    tmpfs = service["tmpfs"]
+    assert isinstance(tmpfs, list)
+    assert any(str(entry).startswith("/tmp:") for entry in tmpfs)
+    assert any("mode=1777" in str(entry) for entry in tmpfs)
 
 
 def test_docker_workflow_publishes_only_default_tags() -> None:
@@ -86,6 +180,41 @@ def test_docker_workflow_publishes_only_default_tags() -> None:
 
     smoke_text = yaml.safe_dump(jobs["smoke"]["steps"])
     assert "WITH_WEBDAV=1" in smoke_text
+    assert "--variant default" in smoke_text
+    assert "--variant webdav" in smoke_text
+
+
+def test_docker_workflow_uses_minimal_permissions_and_isolated_smoke() -> None:
+    """顶层只读权限；仅 publish 可写 packages；smoke 无凭据且不持久化 checkout 凭据"""
+    data = yaml.safe_load(DOCKER_WORKFLOW.read_text(encoding="utf-8"))
+    jobs = data["jobs"]
+
+    assert data["permissions"] == {"contents": "read"}
+    assert jobs["smoke"]["permissions"] == {"contents": "read"}
+    assert jobs["publish"]["permissions"] == {
+        "contents": "read",
+        "packages": "write",
+    }
+    assert jobs["publish"]["needs"] == ["smoke"]
+    assert "pull_request" in str(jobs["publish"]["if"])
+
+    smoke_steps = jobs["smoke"]["steps"]
+    smoke_text = yaml.safe_dump(smoke_steps, allow_unicode=True)
+    assert "secrets." not in smoke_text
+    assert "docker/login-action" not in smoke_text
+    assert "push: true" not in smoke_text
+    smoke_checkout = next(
+        step
+        for step in smoke_steps
+        if str(step.get("uses", "")).startswith("actions/checkout@")
+    )
+    assert smoke_checkout["with"]["persist-credentials"] is False
+    publish_checkout = next(
+        step
+        for step in jobs["publish"]["steps"]
+        if str(step.get("uses", "")).startswith("actions/checkout@")
+    )
+    assert publish_checkout["with"]["persist-credentials"] is False
     assert "--variant default" in smoke_text
     assert "--variant webdav" in smoke_text
 
@@ -108,6 +237,16 @@ def test_check_docker_image_variants(monkeypatch: pytest.MonkeyPatch) -> None:
     assert any("find_spec('httpx')" in arg for arg in calls[-1])
     assert module.check_image("example:webdav", "webdav") == []
     assert any("httpx_available" in arg for arg in calls[-1])
+    assert calls
+    for args in calls:
+        assert args[:2] == ["run", "--rm"]
+        assert args[args.index("--network") + 1] == "none"
+        assert args[args.index("--cap-drop") + 1] == "ALL"
+        assert "--read-only" in args
+        assert args[args.index("--security-opt") + 1] == "no-new-privileges:true"
+        tmpfs_value = args[args.index("--tmpfs") + 1]
+        assert tmpfs_value.startswith("/tmp:")
+        assert "mode=1777" in tmpfs_value
 
     def failing_run(args: list[str]):
         """模拟指定命令失败"""

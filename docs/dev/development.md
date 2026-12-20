@@ -933,6 +933,9 @@ docker run --rm --user 1000:1001 --group-add 1000 \
 - 本地补丁镜像使用 `-local` / `-local-webdav` 等后缀，不覆盖发布 tag；
 - 默认镜像不含 WebDAV extra；容器内使用 WebDAV 时通过 `WITH_WEBDAV=1`
   自行构建，不发布官方 `-webdav` tag；
+- 基础镜像默认固定 `tag@sha256:` digest，升级时用 `docker buildx imagetools
+  inspect <image:tag>` 核实并同步更新 `Dockerfile` 与 `tests/integration/test_docker_assets.py`；
+  `check-docker-image.py` 使用无网络/只读/无 capability 容器执行检查；
 - 发布镜像由 [`.github/workflows/docker.yml`](https://github.com/muziing/nas-photosync/blob/master/.github/workflows/docker.yml)
   在推送 `v*` 标签时构建并推送到 GHCR（当前仅 `linux/amd64`）；修改
   Docker 相关文件时该 workflow 在 PR 上运行两种镜像的构建冒烟检查；

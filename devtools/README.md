@@ -15,7 +15,7 @@
 | `check-coverage.py` | 读取 `.coverage`，分别检查行/分支覆盖率门禁 |
 | `check-wheel.py` | 检查 wheel 必需运行数据、禁止内容与 metadata（含 `webdav` extra 与基础依赖隔离） |
 | `check-sdist.py` | 检查 sdist 必需用户脚本，拒绝个人笔记、过程文档与 `devtools/` |
-| `check-docker-image.py` | 校验本地构建的默认镜像不含 httpx、`WITH_WEBDAV=1` 镜像可导入 httpx |
+| `check-docker-image.py` | 在无网络、丢弃全部 capability、只读根文件系统与 `no-new-privileges` 的隔离容器中校验默认镜像不含 httpx、`WITH_WEBDAV=1` 镜像可导入 httpx |
 | `check-windows-compat.py` | 静态检查测试中的 Windows 不兼容模式（非法 UTF-8 `os.fsdecode`、未保护的符号链接/FIFO、控制字符路径） |
 | `webdav_probe.py` | 原生 WebDAV 实机探测：TLS/认证/PROPFIND/MOVE 语义与上传限制，只操作指定测试根目录；TLS 校验失败即标 FAIL 停止发送凭据（仅 `--insecure` 跳过校验），明文 HTTP 需显式 `--allow-insecure-http` |
 | `windows/setup-win-e2e.ps1` | 创建 Windows 实机验收的隔离目录与测试配置 |
