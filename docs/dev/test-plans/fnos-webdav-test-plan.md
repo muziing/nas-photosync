@@ -42,7 +42,7 @@
 
 ### A. 安装与基础诊断
 
-- [x] A1. 基础安装（无 extra）运行 `--help`、`config init --profile client-webdav`、`doctor --offline` 正常；使用 WebDAV 后端执行命令时提示安装 extra 且退出码非零、无 traceback。
+- [x] A1. 基础安装（无 extra）运行 `--help`、`config init --profile client-webdav` 生成模板正常；模板必填项为空时 `doctor --offline` 明确报告未配置并退出非零；使用 WebDAV 后端执行命令时提示安装 extra 且退出码非零、无 traceback。
 - [x] A2. 安装 extra 后 httpx 可用，配置模板可生成。
 - [x] A3. `doctor --offline` 检查后端、WebDAV 配置、extra、TLS 符合预期；错误密码文件权限或缺失 CA 时给出 error/warning。
 - [x] A4. 在线 doctor 返回可达；故意使用错误密码时返回不可达/认证原因（脱敏状态码，不泄露密码），退出码非零。

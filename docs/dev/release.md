@@ -161,10 +161,14 @@ tar tzf dist/nas_photosync-*.tar.gz | grep -E 'devtools/' && exit 1
 
 ```bash
 TMP_HOME="$(mktemp -d)"
+mkdir -p "$TMP_HOME/photos" "$TMP_HOME/ledger"
 HOME="$TMP_HOME" uv tool install --force dist/nas_photosync-*.whl
 HOME="$TMP_HOME" "$TMP_HOME/.local/bin/nasphotosync" --version
 HOME="$TMP_HOME" "$TMP_HOME/.local/bin/nasphotosync" --lang zh-Hans --help
-HOME="$TMP_HOME" "$TMP_HOME/.local/bin/nasphotosync" config init
+HOME="$TMP_HOME" "$TMP_HOME/.local/bin/nasphotosync" config init --profile client-local
+CONFIG="$TMP_HOME/.config/nas-photosync/config.yaml"
+sed -i "s|^    photos_dir: ''\$|    photos_dir: '$TMP_HOME/photos'|" "$CONFIG"
+sed -i "s|^    ledger_dir: ''\$|    ledger_dir: '$TMP_HOME/ledger'|" "$CONFIG"
 HOME="$TMP_HOME" "$TMP_HOME/.local/bin/nasphotosync" doctor --offline
 ```
 
