@@ -459,6 +459,7 @@ def build_preview(deps: PreviewDeps, request: PreviewRequest) -> PreviewResult:
         candidate_count=len(plan.candidates),
         l0=plan.reasons.get("l0", 0),
         l1=plan.reasons.get("l1", 0),
+        classification_reasons=tuple(sorted(plan.reasons.items())),
         candidates=tuple(candidates),
         warnings=tuple(warnings),
     )

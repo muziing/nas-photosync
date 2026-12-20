@@ -23,7 +23,11 @@ from nas_photosync.cli.output import (
 )
 from nas_photosync.core.filenames import escape_control_characters
 from nas_photosync.core.i18n import tr
-from nas_photosync.core.preview import PreviewResult, PreviewStatus
+from nas_photosync.core.preview import (
+    PREVIEW_DEFAULT_LIMIT,
+    PreviewResult,
+    PreviewStatus,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -86,7 +90,11 @@ def cmd_preview(args: argparse.Namespace) -> int:
     if as_json:
         _print_json(_preview_payload(result))
     else:
-        _print_preview_human(result)
+        _print_preview_human(
+            result,
+            limit=int(getattr(args, "limit", PREVIEW_DEFAULT_LIMIT)),
+            verbose=bool(getattr(args, "verbose", False)),
+        )
     if result.exit_code != 0:
         logger.error("Preview failed: %s", result.detail or result.status.value)
     return result.exit_code

@@ -146,6 +146,7 @@ class TestPreviewOutputEscaping:
             layout="monthly",
             total=1,
             candidate_count=1,
+            classification_reasons=(("bad\x1b\r", 2),),
             candidates=(
                 PreviewItem(
                     source=Path("/card/evil\x1b\n.JPG"),
@@ -156,12 +157,13 @@ class TestPreviewOutputEscaping:
             ),
             warnings=("unknown\r\n\x1b",),
         )
-        _print_preview_human(result)
+        _print_preview_human(result, verbose=True)
         out = capsys.readouterr().out
         _assert_no_raw_controls(out)
         assert "card\\x1b[31m" in out
         assert "evil\\x1b\\n.JPG" in out
         assert "dir\\x1b\\n" in out
+        assert "bad\\x1b\\r=2" in out
         assert "unknown\\r\\n\\x1b" in out
 
         error_result = PreviewResult(
@@ -183,6 +185,7 @@ class TestPreviewOutputEscaping:
             card_id="card\x1b",
             layout="flat",
             candidate_count=1,
+            classification_reasons=(("bad\x1b", 1),),
             candidates=(
                 PreviewItem(
                     source=Path("/card/evil\x1b\n.JPG"),
@@ -203,6 +206,7 @@ class TestPreviewOutputEscaping:
         assert payload["candidates"][0]["source"].endswith("evil\x1b\n.JPG")
         assert payload["warnings"] == ["custom\x1b"]
         assert payload["detail"] == "bad\r\x1b"
+        assert payload["classification"]["reasons"] == {"bad\x1b": 1}
 
 
 class TestStatusOutputEscaping:

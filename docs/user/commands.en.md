@@ -828,6 +828,8 @@ maintenance tasks.
 | `--mount-point PATH` | Explicit mount point (manual policy), skips volume enumeration |
 | `--full-hash` | Ignore local fast skip and treat every photo as a candidate for preview (no hashing) |
 | `--no-fast-path` | Same as `--full-hash` |
+| `--limit N` | Maximum number of candidate entries shown in human-readable output; `100` by default, `0` shows only the remaining count and summary; must be a non-negative integer up to `2147483647`; affects human output only (`--json` ignores it) |
+| `--verbose` | Append key-sorted classification reason statistics to human-readable output; affects human output only and does not change JSON |
 | `--json` | Emit machine-readable JSON on stdout; logs still go to stderr and the log file |
 
 Without a device or mount point, it enumerates candidate volumes with the same
@@ -840,16 +842,25 @@ nasphotosync preview
 nasphotosync preview sda1
 nasphotosync preview --mount-point /media/user/SD_CARD
 nasphotosync preview --mount-point E:\
+nasphotosync preview --mount-point /media/user/SD_CARD --limit 20 --verbose
 nasphotosync preview --json
 ```
 
 The output includes the mount point, card identity, local cache/manifest
 availability, fast-skip classification counts, a source → target preview (100
-items by default), and a target directory summary. It only reads existing local
-`cache.db` and `manifest.db`; missing or unreadable files are neither created
-nor repaired, and classification degrades to “all candidates” with warnings.
-Because it does not pull the latest NAS ledger, classification is a local-state
-estimate and may show more candidates than an online sync.
+items by default, adjustable with `--limit`), and a target directory summary.
+When the display limit is reached, the remaining hidden candidate count is still
+shown. `--verbose` additionally prints key-sorted classification reason
+statistics (`code=count`, codes are not translated). These counts are
+diagnostic: they are not mutually exclusive and their sum is not guaranteed to
+equal the total number of media files; for example, a photo that misses L0 and
+then falls through to L1 may contribute to both reasons. Use
+`total`/`trusted`/`candidate`/`l0`/`l1` in `counts` for authoritative totals. It
+only reads existing local `cache.db` and `manifest.db`; missing or unreadable
+files are neither created nor repaired, and classification degrades to “all
+candidates” with warnings. Because it does not pull the latest NAS ledger,
+classification is a local-state estimate and may show more candidates than an
+online sync.
 
 Differences from `sync --dry-run` / `watch --dry-run`: both are read-only
 rehearsals that do not hash, upload, or write the manifest; they differ in whether
@@ -882,6 +893,11 @@ stdout contains exactly one JSON object:
     "manifest_initialized": true
   },
   "counts": {"total": 737, "trusted": 737, "candidate": 0, "l0": 737, "l1": 0},
+  "classification": {
+    "reasons": {
+      "l0": 737
+    }
+  },
   "candidates": [],
   "warnings": [],
   "detail": ""
@@ -891,9 +907,15 @@ stdout contains exactly one JSON object:
 `status` is one of `success`, `no_photos`, `not_camera_card`, `mount_not_found`,
 `error`. `warnings` contains stable English codes (such as
 `local_cache_missing`, `manifest_missing`, `manifest_uninitialized`) that are
-never translated. `candidates` contains all candidates (not truncated to the
-human 100-item limit) with `source`, `target`, and `size`. JSON field names,
-status values, warning codes, and exit codes are never translated.
+never translated. `classification.reasons` is a key-sorted map of diagnostic
+classification reason counts (still `schema_version` `1`; this only appends a
+field). Early returns such as errors, empty cards, and non-camera cards also
+emit an empty object `{}` so the schema stays fixed. Reason counts are not
+mutually exclusive and their sum is not guaranteed to equal the totals; use
+`counts` for authoritative totals. `candidates` contains all candidates
+(unaffected by `--limit` or `--verbose` and not truncated to the human limit)
+with `source`, `target`, and `size`. JSON field names, status values, warning
+codes, reason codes, and exit codes are never translated.
 
 ---
 

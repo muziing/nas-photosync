@@ -645,6 +645,8 @@ nasphotosync preview [DEVICE] [选项]
 | `--mount-point PATH` | 显式指定挂载点（manual 策略），跳过卷枚举 |
 | `--full-hash` | 忽略本地快速跳过，把所有照片作为候选预览（不计算哈希） |
 | `--no-fast-path` | 等价于 `--full-hash` |
+| `--limit N` | 人类可读输出中最多逐条展示的候选数量；默认 `100`，`0` 表示不展示逐条、只显示剩余数量与汇总；必须是非负整数（最大 `2147483647`）；仅影响人类输出，`--json` 忽略该参数 |
+| `--verbose` | 在人类可读输出中追加按 key 排序的分类原因统计；仅影响人类输出，不影响 JSON |
 | `--json` | stdout 输出机器可读 JSON；日志仍写 stderr 和日志文件 |
 
 不指定设备或挂载点时自动枚举候选卷并使用 strict 策略，与 `sync` 一致。`DEVICE` 与 `--mount-point` 不能同时指定。
@@ -656,10 +658,11 @@ nasphotosync preview
 nasphotosync preview sda1
 nasphotosync preview --mount-point /media/user/SD_CARD
 nasphotosync preview --mount-point E:\
+nasphotosync preview --mount-point /media/user/SD_CARD --limit 20 --verbose
 nasphotosync preview --json
 ```
 
-输出包含挂载点、卡片标识、本地缓存/清单是否可用、快速跳过分类统计、source → target 预览（默认最多显示 100 条）和目标目录汇总。它只读取本地已有的 `cache.db` 与 `manifest.db`；两者缺失或损坏时不会创建或修复，而是降级为“全部候选”并给出 warning。由于没有拉取 NAS 最新账本，分类结果只是本地状态估计，候选数量可能比在线同步时更多。
+输出包含挂载点、卡片标识、本地缓存/清单是否可用、快速跳过分类统计、source → target 预览（默认最多显示 100 条，可由 `--limit` 调整）和目标目录汇总。达到展示上限时仍会显示剩余未展示的候选数量。`--verbose` 额外打印按键排序的分类原因统计（`code=count`，code 不翻译）；该统计是诊断性计数，不保证各项互斥，也不保证求和等于媒体总数，例如 L0 未命中后进入 L1 时可能同时计入多个原因；真正的总量以 `total`/`trusted`/`candidate`/`l0`/`l1` 计数为准。它只读取本地已有的 `cache.db` 与 `manifest.db`；两者缺失或损坏时不会创建或修复，而是降级为“全部候选”并给出 warning。由于没有拉取 NAS 最新账本，分类结果只是本地状态估计，候选数量可能比在线同步时更多。
 
 与 `sync --dry-run` / `watch --dry-run` 的区别：两者都是只读预演，不哈希、不上传、不写清单；区别在于是否访问 NAS 并读取最新账本。
 
@@ -690,13 +693,18 @@ stdout 只输出一个 JSON 对象：
     "manifest_initialized": true
   },
   "counts": {"total": 737, "trusted": 737, "candidate": 0, "l0": 737, "l1": 0},
+  "classification": {
+    "reasons": {
+      "l0": 737
+    }
+  },
   "candidates": [],
   "warnings": [],
   "detail": ""
 }
 ```
 
-`status` 取值：`success`、`no_photos`、`not_camera_card`、`mount_not_found`、`error`。`warnings` 是稳定英文 code（如 `local_cache_missing`、`manifest_missing`、`manifest_uninitialized`），永不翻译；`candidates` 包含全部候选（不按人类输出的 100 条截断），字段为 `source`、`target`、`size`。JSON 字段名、状态值、warning code 与退出码永不翻译。
+`status` 取值：`success`、`no_photos`、`not_camera_card`、`mount_not_found`、`error`。`warnings` 是稳定英文 code（如 `local_cache_missing`、`manifest_missing`、`manifest_uninitialized`），永不翻译；`classification.reasons` 是按键排序的分类原因诊断计数（`schema_version` 保持 `1`，只追加字段），错误、空卡、非相机卡等早返回场景也会输出空对象 `{}`；原因计数不保证互斥，也不保证求和等于总数，真正总量以 `counts` 为准。`candidates` 包含全部候选（不受 `--limit` 或 `--verbose` 影响，不按人类输出截断），字段为 `source`、`target`、`size`。JSON 字段名、状态值、warning code、原因 code 与退出码永不翻译。
 
 ---
 
