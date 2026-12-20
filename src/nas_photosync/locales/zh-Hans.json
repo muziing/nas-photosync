@@ -190,7 +190,10 @@
   "Zero-byte media files are present.": "存在 0 字节的媒体文件。",
   "Quick mode has no local manifest; run without --quick.": "快速模式没有本地清单；请去掉 --quick 重新运行。",
   "Quick mode cannot trust the card manifest; run without --quick.": "快速模式无法信任卡片清单；请去掉 --quick 重新运行。",
+  "Quick mode refused to trust the card manifest because its permissions or ownership are insecure; run without --quick.": "快速模式拒绝信任卡片清单：其权限或属主不安全；请去掉 --quick 重新运行。",
+  "Quick mode refused to trust the local ledger cache because its permissions or ownership are insecure; run without --quick.": "快速模式拒绝信任本地账本缓存：其权限或属主不安全；请去掉 --quick 重新运行。",
   "The NAS-side file size was not checked.": "未校验 NAS 端文件大小。",
+  "NAS check confirms file presence and size only (remote size confirmation); remote file contents were not re-hashed (no content hash confirmation). A compromised NAS can forge both the ledger and its files.": "NAS 侧只确认文件存在与大小（远端大小确认），未重新计算 NAS 端文件内容哈希（未做内容哈希确认）；被攻陷的 NAS 可以同时伪造账本和文件。",
   "Write the migrated configuration (default)": "写回迁移后的配置（默认）",
   "Show the program version and exit": "显示程序版本并退出",
   "Install or remove Linux udev/systemd integration": "安装或移除 Linux udev/systemd 系统集成",
@@ -243,7 +246,6 @@
   "... and %(n)d more candidate(s) not shown": "... 另有 %(n)d 个候选未显示",
   "No new photos to preview": "没有需要预览的新照片",
   "Target directories: %(summary)s": "目标目录: %(summary)s",
-  "Remote file contents were not re-hashed; only presence and size were checked. A compromised NAS can forge both the ledger and its files.": "未重新计算 NAS 端文件内容哈希，仅校验了存在与大小；被攻陷的 NAS 可以同时伪造账本与文件。",
   "Error: cannot ignore: ledger revision limit reached for %(hash)s": "错误: 无法忽略: 哈希 %(hash)s 的账本修订号已达上限",
   "Error: cannot restore %(hash)s: ledger revision limit reached": "错误: 无法恢复哈希 %(hash)s: 账本修订号已达上限"
 }

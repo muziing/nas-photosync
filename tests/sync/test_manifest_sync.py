@@ -19,6 +19,9 @@ from nas_photosync.sync.manifest_sync import (
     _update_manifest_after_scan,
     _update_manifest_hashed,
     _upsert_manifest_entry,
+    begin_manifest_pass,
+    finish_manifest_pass,
+    record_hashed_photos,
 )
 
 
@@ -184,6 +187,40 @@ class TestManifestWriters:
 
         entry = manifest.upsert_entry.call_args.args[0]
         assert entry.verified_ts == "2026-12-05T00:00:00Z"
+
+    def test_untrusted_manifest_skips_all_writes(self, tmp_path, caplog):
+        """清单不可信时开始/记录/结束阶段都不写入可信状态"""
+        manifest = MagicMock()
+        manifest.trusted_permissions = False
+        card = self._card()
+
+        with caplog.at_level("WARNING"):
+            begin_manifest_pass(
+                manifest,
+                card=card,
+                mount_point=tmp_path,
+                plan=FastSkipPlan(),
+                now="2026-12-01T00:00:00Z",
+            )
+            record_hashed_photos(
+                manifest,
+                card=card,
+                mount_point=tmp_path,
+                photos=[],
+                now="2026-12-01T00:00:00Z",
+            )
+            finish_manifest_pass(
+                manifest,
+                card=card,
+                now="2026-12-01T00:00:00Z",
+                full_hash=True,
+            )
+
+        manifest.upsert_card.assert_not_called()
+        manifest.upsert_entry.assert_not_called()
+        manifest.mark_initialized.assert_not_called()
+        manifest.mark_full_hash.assert_not_called()
+        assert "manifest is untrusted" in caplog.text
 
     def test_hashed_skips_photo_without_hash(self, tmp_path):
         """未计算哈希的照片不会写入清单"""

@@ -278,6 +278,7 @@ class TestConfig:
         assert config.fast_skip_known == "auto"
         assert config.verify_sample == 50
         assert config.full_hash_interval_days == 0
+        assert config.verified_ttl_days == 0
         assert config.fast_skip["known"] == "auto"
 
     def test_upload_verify_defaults(self, tmp_path):
@@ -479,10 +480,38 @@ class TestConfig:
         config._config["fast_skip"]["known"] = "sometimes"
         config._config["fast_skip"]["verify_sample"] = -1
         config._config["fast_skip"]["full_hash_interval_days"] = "soon"
+        config._config["fast_skip"]["verified_ttl_days"] = -5
 
         assert config.fast_skip_known == "auto"
         assert config.verify_sample == 50
         assert config.full_hash_interval_days == 0
+        assert config.verified_ttl_days == 0
+
+    def test_fast_skip_verified_ttl_days_reads_value(self, tmp_path):
+        """verified_ttl_days 接受非负整数"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        config._config["fast_skip"]["verified_ttl_days"] = 30
+        assert config.verified_ttl_days == 30
+
+    def test_fast_skip_verified_ttl_days_rejects_overflow_and_huge_values(
+        self, tmp_path, caplog
+    ):
+        """超大或溢出值回退默认值并告警，不触发 timedelta 溢出"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        config._config["fast_skip"]["verified_ttl_days"] = float("inf")
+        config._config["fast_skip"]["verify_sample"] = float("inf")
+        with caplog.at_level(logging.WARNING):
+            assert config.verified_ttl_days == 0
+            assert config.verify_sample == 50
+        assert "is not an integer" in caplog.text
+
+        config._config["fast_skip"]["verified_ttl_days"] = 10**100
+        caplog.clear()
+        with caplog.at_level(logging.WARNING):
+            assert config.verified_ttl_days == 36500
+        assert "is too large" in caplog.text
+        assert "clamping to the maximum" in caplog.text
+        assert "fast_skip.verified_ttl_days" in caplog.text
 
     def test_old_performance_fast_skip_fields_are_ignored(self, tmp_path):
         """旧 performance 下的快速跳过字段不再读取"""

@@ -498,8 +498,10 @@ nasphotosync doctor --offline
 
 `doctor` 检查配置版本、目标后端、照片/账本目录、状态与缓存目录、源设备
 路径、主机标识和 `hooks.commands` 配置。POSIX 下还会检查配置、配置目录、状态
-与缓存目录的权限（文件应无 group/other 位、目录应为 `0700` 或更严格）、属主
-是否当前用户、是否为符号链接；过宽权限、属主不匹配或符号链接报告 warning。
+与缓存目录以及数据库/清单文件（`database_permissions`、
+`manifest_permissions`）的权限（文件应无 group/other 位、目录应为 `0700` 或
+更严格）、属主是否当前用户、是否为符号链接；过宽权限、属主不匹配或符号链接
+报告 warning。
 `backend: webdav` 还会检查
 `destination.webdav` 配置、用户名/密码文件、CA/TLS 组合、`httpx` extra 与
 安全开关（`verify_tls: false` 或明文 HTTP 会报告 warning），在线模式再报告
@@ -565,11 +567,22 @@ nasphotosync verify-card --strict-ignored
 - 侧车文件只统计和警告，不阻止 `safe`；
 - `ignored` 文件默认视为用户已决定不备份，不阻止 `safe`；需要严格时加
   `--strict-ignored`；
-- 默认只校验 NAS 文件存在和大小，不重新计算 NAS 端哈希；在线结果会带
-  `remote_content_not_hashed` 警告并提示该限制；需要内容一致性检查时可运行
-  `nasphotosync audit --hash`（需可信 NAS 前提）；
+- **确认强度区分**：默认模式现场对卡上内容计算完整 SHA-256；在线核验对 NAS
+  端只做“远端大小确认”（位置存在且大小匹配），不重新计算 NAS 端内容哈希
+  （即不做“内容哈希确认”），在线结果会带 `remote_content_not_hashed` 警告，
+  JSON 中 `remote.content_hashed` 为 `false`；`--quick` 与在线模式都不会下载
+  全部 NAS 内容做内容哈希校验。需要内容一致性检查时可运行
+  `nasphotosync audit --hash`（同样需可信 NAS 前提，且不能防御被攻陷 NAS）；
+- `--quick` 只使用本地清单中 `verified_ts` 有效（且未超过
+  `fast_skip.verified_ttl_days`）的条目；同大小同 mtime 的内容替换可能骗过
+  `--quick`，最终确认请运行默认 full 模式；
 - `safe` 只表示“与当前 NAS 账本及目录状态一致”，**被攻陷的 NAS 可以同时伪造
   账本、`.sha256` 边车和同大小文件**，因此不提供独立于 NAS 的可信备份证明；
+- `--quick` 时若清单数据库/边车/父目录权限或属主异常（可恢复异常会隔离重建
+  为全新空清单并作废伪造条目）会拒绝信任清单并给出
+  `manifest_permissions_untrusted` 警告；若本地账本缓存（`cache.db`/WAL/SHM）
+  权限异常或 schema 非受控则给出 `ledger_cache_permissions_untrusted` 并回退为
+  未验证，整体为 `incomplete`/`unverified`；
 - 在线核验使用严格拉取：即使配置 `ledger.verify_segments: false` 也强制校验
   账本段边车；缺失或校验失败时返回 `incomplete`。
 
@@ -590,8 +603,8 @@ stdout 只输出一个 JSON 对象，关键字段：
   "mount_point": "/run/media/user/SD_CARD",
   "counts": {"total": 1, "backed_up": 1},
   "media": {"total": 1, "jpg": 1, "raw": 0, "heif": 0, "video": 0},
-  "remote": {"checked": true, "present": 1, "missing": 0, "size_mismatch": 0},
-  "warnings": [],
+  "remote": {"checked": true, "present": 1, "missing": 0, "size_mismatch": 0, "content_hashed": false},
+  "warnings": ["remote_content_not_hashed"],
   "issues": [],
   "detail": ""
 }
@@ -602,7 +615,9 @@ stdout 只输出一个 JSON 对象，关键字段：
 `state`、`hash`、`ledger_state`、`ledger_event`、`nas_names` 和 `detail`。
 示例只列出关键字段；实际 JSON 还包含 `card_id`、`identity_source`、
 `card_reliable`、`remote_checked`、`offline`、`strict_ignored`、`manifest`、
-`sidecars`、`outbox_pending` 等字段。JSON 字段名和状态值永不翻译。
+`sidecars`、`outbox_pending` 等字段；`remote.content_hashed` 固定为 `false`，
+表示只做了远端大小确认、没有做远端内容哈希确认。JSON 字段名和状态值永不
+翻译。
 
 ---
 
@@ -663,7 +678,8 @@ nasphotosync preview [DEVICE] [选项]
 ```
 
 完全离线的本地预览：不访问 NAS、不构建目标后端、不要求 OpenSSH 或 WebDAV
-extra/密码文件/host key；不哈希、不上传、不写清单、账本、outbox 或缓存，
+extra/密码文件/host key；不哈希、不上传、不写清单、账本、outbox 或缓存业务
+数据（发现缓存权限异常时仅写入内部不可信隔离标记并降级为不使用该缓存），
 不卸载卡片，也不播放声音、发送通知或触发外部钩子。
 
 | 参数 | 说明 |

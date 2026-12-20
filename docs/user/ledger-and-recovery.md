@@ -70,7 +70,10 @@
 - POSIX 下状态目录、本地镜像、outbox 与 journal 目录初始化为 `0700`，其中的
   SQLite/WAL/SHM、manifest、`host_id`、账本段/边车、outbox、journal 与锁文件为
   `0600`；临时文件使用随机名/`O_EXCL`/`O_NOFOLLOW`，符号链接段在拉取、重建与
-  `ledger export` 时被跳过，预置符号链接不会被写穿；
+  `ledger export` 时被跳过，预置符号链接不会被写穿；若启动时发现 `cache.db`
+  /WAL/SHM/父目录权限或属主异常，会立即清空本地缓存并写入持久化不可信标记，
+  同步/在线完整核验会从 NAS 严格账本重建，只有严格重建成功后才清除标记；
+  本轮不使用不可信本地 `processed` 跳过上传，也不写入清单验证标记；
 - 每个哈希的状态版本 `rev` 上限为 1,000,000：达到上限后 `restore` / `ignore`
   或同步会明确报错并安全跳过/返回 1，不会写入非法事件；
 - **旧账本兼容边界**：SEC-01 之前写入的事件若在 `name`/`src` 中含冒号、反斜杠、
@@ -197,10 +200,14 @@ nasphotosync verify-card --json
 才返回 `safe`。`--quick` 和 `--offline` 只提供有限结论，不会给出 `safe`。
 
 它不会写卡、追加账本、更新 `present`、上传或格式化；`present` 仍由
-`reconcile` 维护。默认只确认账本记录与 NAS 上位置存在、大小一致，不会重新
-计算 NAS 端文件内容哈希；在线结果带 `remote_content_not_hashed` 警告。被攻陷
-的 NAS 可以伪造账本和文件，因此 `safe` 不提供独立于 NAS 的可信备份证明。
-完整判定、参数、JSON 字段和退出码见 [`commands.md`](commands.md) 第 17 节。
+`reconcile` 维护。默认现场计算卡内容的完整 SHA-256，但对 NAS 端只做“远端
+大小确认”（位置存在、大小一致），不会下载 NAS 内容或重新计算哈希（不做内容
+哈希确认）；在线结果带 `remote_content_not_hashed` 警告，JSON
+`remote.content_hashed` 为 `false`。`--quick` 与在线模式都不会下载全部内容
+校验，且 `--quick` 在清单权限/属主异常或 `verified_ts` 无效/过期时会降级为
+未验证。被攻陷的 NAS 可以伪造账本和文件，因此 `safe` 不提供独立于 NAS 的可信
+备份证明。完整判定、参数、JSON 字段和退出码见 [`commands.md`](commands.md)
+第 17 节。
 
 ### 导出本地账本
 

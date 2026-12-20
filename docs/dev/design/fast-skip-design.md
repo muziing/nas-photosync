@@ -2,7 +2,7 @@
 
 > 文档类型：功能设计
 > 状态：已实现（Linux、Windows 均已实机验证）
-> 最后更新：2026-12-18
+> 最后更新：2026-12-20
 > 相关文档：
 > [`docs/user/README.md`](../../user/README.md)（用户文档入口）、
 > [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)（文档索引）、
@@ -121,12 +121,40 @@ NAS PhotoSync 判断“这张照片是否上传过”时，以文件内容的 SH
 ### 4.2 L0：本地清单精确命中
 
 L0 依赖本地卡片清单。清单记录“某张卡上某个相对路径曾经对应哪个内容
-哈希”。如果路径、大小、mtime 都没有变化，并且该哈希仍是 `processed`，
-就认为文件没有变化，直接跳过内容读取。
+哈希”。如果路径、大小、mtime 都没有变化，该哈希仍是 `processed`，并且
+条目带有合法且未过期的完整哈希确认时间 `verified_ts`，就认为文件没有
+变化，直接跳过内容读取。
 
 L0 的风险是“同一路径下出现了一个新文件，但大小和 mtime 恰好相同”。
 正常相机写卡时几乎不会发生；如果文件被外部工具原地修改且保留全部
-元数据，则属于已知残余风险，由滚动校验和 `--full-hash` 兜底。
+元数据，则属于已知残余风险，由滚动校验、`--full-hash` / `--no-fast-path`
+或 `fast_skip.known: off` 兜底。SEC-12 进一步收紧了本地信任边界：
+
+- 没有 `verified_ts`（例如仅由 L1 推断写入的条目）、时间戳无法解析、明显
+  超前当前时间（超过 5 分钟时钟偏差容忍）或超过
+  `fast_skip.verified_ttl_days` 的条目不能走 L0，会继续尝试 L1 或回退 L2；
+- 清单 SQLite、WAL/SHM 边车及父目录必须为 `0600`/`0700`、属主为当前用户
+  且不是符号链接；连接前发现权限异常会告警并收紧。可恢复的权限/属主/schema
+  异常会立即隔离并重建为全新空清单（丢弃可能注入的 card/entry/trigger），
+  本次运行禁用快速跳过且不写入清单验证状态；硬问题（符号链接/非普通文件/
+  属主不匹配/父目录符号链接）会在 connect 抛错前先尝试安全写入不可信标记
+  （不跟随父目录符号链接），不会在原地重建目标；
+- 本地账本缓存（`cache.db`/WAL/SHM 及其父目录）执行同样的权限/属主/类型
+  检查；即使 `manifest.db` 正常、或 `state.manifest` 指向其他目录，只要
+  缓存数据库权限异常或 schema 包含 trigger/view/未知对象（包括通过
+  `writable_schema` 预置的非白名单 `sqlite_evil`/`SQLITE_evil` 对象），打开时会删除旧
+  数据库与 WAL/SHM 并重建为全新受控 schema（旧缓存可能被注入的 trigger 不会
+  带入严格重建），同时写入持久化不可信标记（`cache.db.untrusted`）。该标记
+  覆盖 dry-run、只读打开（`preview` 拒绝使用）、`verify-card` 以及所有再次
+  打开缓存的命令，只有在清空/重建后通过严格拉取成功并复核 schema 才清除；
+  本次运行禁用 L0/L1 并回退全量哈希，dry-run 也同样先清空再严格拉取
+  （`read_only=True` 只跳过远端目录创建，仍会更新本地镜像与缓存，不能应用
+  到未清理的不可信缓存）；重建/严格拉取失败时失败关闭，不使用本地不可信
+  `processed` 跳过上传，也不把本轮 `staged.hashed` 写入清单并标记为已验证。
+- 清单被隔离重建为全新空清单后，伪造的 `verified_ts`/hash 条目已作废；当前
+  运行实例保持 `trusted_permissions=False`，pipeline 的 `record_manifest_hashes`
+  与 `manifest_sync` 写入都会跳过；下次重新扫描并完整哈希后才由普通流程重建
+  清单条目。
 
 ### 4.3 L1：账本元数据 + EXIF 头
 
@@ -140,7 +168,12 @@ L1 在 L0 不命中时使用，必须同时满足：
 
 满足时只读取 JPEG 头部 EXIF，不读取完整文件。L1 是兜底性的第二层，
 主要用于清单丢失部分信息、文件被移动但内容未变、或者版本升级后的
-兼容场景。
+兼容场景。L1 写入的清单条目 `verified_ts` 为空，不会被下一次运行当作
+L0 精确命中直接跳过；它只能继续走 L1 元数据匹配，直到滚动校验或其他
+完整哈希路径确认内容。
+
+L1 同样依赖账本元数据和本卡清单，不提供对抗被篡改卡/被篡改本机账户的
+证明；它的适用前提与残余风险见 7.4 节。
 
 ### 4.4 L2：完整 SHA-256
 
@@ -153,7 +186,9 @@ L1 在 L0 不命中时使用，必须同时满足：
 - 同一 basename 在当前卡出现多次；
 - EXIF 缺失、读取失败、时间退化；
 - 清单 hash 不在 `processed` 中，例如 `forgotten`；
-- 用户指定 `--full-hash`；
+- 清单条目缺少 `verified_ts`、时间戳非法或超过 `verified_ttl_days`；
+- 清单数据库/边车/父目录权限或属主异常（即使已收紧，本次仍回退 L2）；
+- 用户指定 `--full-hash` / `--no-fast-path` 或配置 `fast_skip.known: off`；
 - 滚动校验发现不一致；
 - 任意内部异常。
 
@@ -268,11 +303,15 @@ EXIF、推断时区、重命名并上传。启用本地缓存（默认）时，L
 - 它不写入 NAS，也不包含 GPS 等敏感信息；
 - 删除或损坏只会导致下一次全量哈希，不会导致漏传；
 - 它与账本缓存分开存放，避免 `rebuild` 清空清单；
-- 在 POSIX 下，状态目录为 `0o700`，清单 SQLite 与 WAL/SHM 边车为 `0o600`
-  （连接时校验为普通文件并拒绝符号链接，已有宽松权限会收紧）；清单的完整
-  信任边界与更多元数据校验由 SEC-12 继续跟进。
+- 在 POSIX 下，状态目录/清单父目录为 `0o700`，清单 SQLite 与 WAL/SHM 边车为
+  `0o600`（连接前校验权限、属主与普通文件，拒绝符号链接；已有宽松权限会在
+  告警后收紧，并让本次运行降级为全量哈希）；`preview` 等只读路径也执行同样的
+  私有权限与属主检查，异常时降级为无清单；`doctor` 检查数据库与清单文件权限；
+- `verified_ts` 缺失/非法或超过 `fast_skip.verified_ttl_days` 的条目不会走
+  L0，详见 7.4 节。
 
-清单中的哈希只有与账本 `processed` 集合交叉验证后才会被 L0 信任。
+清单中的哈希只有与账本 `processed` 集合交叉验证、并且条目曾完整计算过
+SHA-256（`verified_ts` 可用）后才会被 L0 信任。
 
 ### 7.2 为什么需要滚动校验
 
@@ -291,7 +330,14 @@ L0/L1 都是“元数据推断”。即使概率很低，也可能出现误判�
 ### 7.3 全量模式
 
 `--full-hash` 会忽略 L0/L1，对本次扫描到的所有照片计算完整 SHA-256，
-仍然正常去重和上传。它适合：
+仍然正常去重和上传；`--no-fast-path` 是同义别名。也可以长期关闭快速跳过：
+
+```yaml
+fast_skip:
+  known: "off"
+```
+
+它适合：
 
 - 首次使用快速通道前做一次基线；
 - 长时间未做全量校验；
@@ -300,7 +346,40 @@ L0/L1 都是“元数据推断”。即使概率很低，也可能出现误判�
 - 需要更全面的安全检查。
 
 如果用户习惯“同步完成后立刻在相机里格式化”，建议在格式化前运行一次
-全量模式；这是把残余风险压到接近 0 的最实用操作习惯。
+全量模式，并优先运行默认 full 模式的 `verify-card`；这是把残余风险压到
+接近 0 的最实用操作习惯。
+
+### 7.4 信任边界与残余风险（SEC-12）
+
+**适用场景**：单用户可信本机、正常相机写入的 FAT/exFAT SD 卡、卡片未被
+恶意改造；本地状态目录/清单由当前用户独占（POSIX `0700`/`0600`，属主一致，
+无符号链接）。在这个前提下，L0/L1 只用于跳过日常重复插卡的整卡读取，
+新照片和所有歧义路径仍走完整 SHA-256。
+
+**明确不防御的场景**：
+
+| 风险场景 | 影响 | 缓解 |
+|---|---|---|
+| 同路径、同大小、同 mtime 的文件被替换（含刻意保留 mtime/EXIF） | L0/L1 可能误判为旧照片，导致漏传 | 滚动校验发现后整卡回退；`--full-hash` / `--no-fast-path` / `fast_skip.known: off` 强制全量；格式化前用默认 full 模式 `verify-card` |
+| 本地清单或 SQLite（清单/账本缓存）被同机其他用户篡改 | 可能伪造 `processed` 命中、位置或验证时间 | 状态目录 `0700`、SQLite/边车 `0600`、属主与符号链接检查；发现任一数据库权限/schema 异常时告警、收紧权限，删除旧数据库与边车并重建为受控空 schema（移除预置 trigger/view 与伪造条目），账本缓存写入持久化不可信标记（`cache.db.untrusted`），仅严格重建成功并复核 schema 才清除标记；本次不使用本地不可信 `processed` 跳过上传，也不把本轮暂存/哈希结果写入清单 `verified_ts`（重建失败即失败关闭） |
+| 本地清单条目由 L1 推断写入但从未完整哈希 | 不应永久按 L0 信任 | L0 要求有效 `verified_ts`；L1 条目继续按 L1 匹配或等待滚动校验 |
+| 长期未验证的旧清单条目 | 风险随时间累积 | 可选 `fast_skip.verified_ttl_days` 限制验证时间窗口（默认 `0` 关闭以保持兼容；超过 36500 天按上限处理并告警；建议敏感场景设置 30–90 天） |
+| 同一用户账户被攻陷 | 可同时修改卡、清单、账本缓存 | 超出本地快速跳过能力；使用独立可信备份或离线冷备份 |
+
+**已验证但未引入的措施（决策记录）**：
+
+- 不增加清单文件 inode/device 等额外元数据：相机卡多为 FAT/exFAT，
+  inode 由操作系统临时合成，跨挂载点/跨平台不稳定，收益低且可能造成误回退；
+- 不增加文件头内容指纹：需要额外读取每张照片头部，破坏 L0 “零内容读取”的
+  性能目标，且本机恶意攻击者仍可伪造；
+- 不新增抽样比例配置：已有 `fast_skip.verify_sample` 绝对数量（默认 50，
+  `0` 关闭）可按卡大小直接配置，比例在小卡上容易向下取整为 0，语义更不清晰；
+- 强制全量继续复用既有 `--full-hash` / `--no-fast-path` 与
+  `fast_skip.known: off`，不引入新的命令或迁移。
+
+**已知绝对边界**：如果新文件与历史文件在路径、大小、mtime、EXIF 时间上
+全部相同，纯元数据方案无法识别；只能依赖 `--full-hash`、滚动校验或
+`verify-card` 的 full 模式。
 
 ---
 
@@ -402,15 +481,17 @@ P_miss ≈ p_name × p_size × p_time
 | 模块 | 职责 |
 |---|---|
 | `src/nas_photosync/source/cardid.py` | 读取卡片稳定标识；无法识别时安全降级 |
-| `src/nas_photosync/storage/manifest.py` | 本地卡片清单、验证状态、滚动校验选择 |
-| `src/nas_photosync/sync/fastskip.py` | L0/L1 分类、退化检测、统计 |
+| `src/nas_photosync/storage/manifest.py` | 本地卡片清单、验证状态、滚动校验选择、权限异常降级 |
+| `src/nas_photosync/storage/sqlite.py` | SQLite 私有权限/属主校验、收紧告警与只读前检查 |
+| `src/nas_photosync/sync/fastskip.py` | L0/L1 分类、退化检测、`verified_ts` 与权限信任判断、统计 |
+| `src/nas_photosync/sync/fastskip_models.py` | `FastSkipSettings`、`verified_ts` 时间窗口解析 |
 | `src/nas_photosync/media/scanner.py` | 扫描文件、轻量 EXIF 时间读取、完整 SHA-256 |
 | `src/nas_photosync/sync/pipeline.py` | 同步主流程：分类、暂存/哈希、滚动校验、清单更新、全量兜底 |
 | `src/nas_photosync/sync/staging.py` | 候选媒体暂存、内联哈希、已处理/重复内容过滤与上传 |
 | `src/nas_photosync/sync/hashing.py` + `upload.py` | 直传模式：卡上哈希与直接上传 |
 | `src/nas_photosync/sync/verify.py` | 滚动校验抽样与不一致时整卡回退 |
 | `src/nas_photosync/sync/manifest_sync.py` | 扫描结果写回清单（卡片、trusted、哈希条目） |
-| `src/nas_photosync/cli/parser.py` + `app/runner.py` + `app/watch.py` + `cli/commands/preview.py` | 提供 `--full-hash`、`--no-fast-path`、`--verify-sample`、`--dry-run` 与本地 `preview` 等入口 |
+| `src/nas_photosync/cli/parser.py` + `app/runner.py` + `app/watch.py` + `cli/commands/preview.py` | 提供 `--full-hash`、`--no-fast-path`、`--verify-sample`、`--dry-run` 与本地 `preview` 等入口；配置提供 `fast_skip.known` / `verify_sample` / `verified_ttl_days` / `full_hash_interval_days` |
 
 本设计不改变 `core/events.py`、`ledger/client.py` 的账本格式和恢复语义，
 也不改变 `target/uploader.py` 的上传方式。
@@ -441,4 +522,8 @@ P_miss ≈ p_name × p_size × p_time
   纯元数据方案无法识别；
 - 大小写敏感文件系统上仅路径大小写不同的文件会被排除在 L0 之外并重新
   哈希；相机卡为 FAT/exFAT，不适用该场景；
-- 这类场景只能依赖 `--full-hash`，或者未来引入更强的内容指纹。
+- 本地清单、SQLite 缓存与账本缓存的私有权限被破坏、或攻击者已拥有当前
+  用户权限时，快速跳过的本地信任假设不成立；此时会尽量告警/降级，但
+  不能替代独立可信备份；
+- 这类场景只能依赖 `--full-hash` / `--no-fast-path`、`fast_skip.known: off`、
+  滚动校验或未来引入更强的内容指纹。

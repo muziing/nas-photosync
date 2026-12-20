@@ -35,16 +35,33 @@ from nas_photosync.core.filenames import (
     validate_basename,
     validate_host_id,
 )
-from nas_photosync.core.fsutil import iter_regular_files, open_regular_file
+from nas_photosync.core.fsutil import (
+    InsecurePrivatePathError,
+    iter_regular_files,
+    open_regular_file,
+)
 from nas_photosync.storage.sqlite import (
     backup_corrupt,
+    clear_database_untrusted_marker,
     close_quietly,
     connect,
     connect_readonly,
+    database_hard_problems,
+    database_is_marked_untrusted,
+    database_permission_problems,
+    database_untrusted_marker,
+    discard_database_files,
+    mark_database_untrusted,
     secure_database_files,
+    sqlite_schema_problems,
 )
 
 logger = logging.getLogger(__name__)
+
+_CACHE_TABLES = frozenset({"ledger_segments", "photos", "photo_locations"})
+_CACHE_INDEXES = frozenset(
+    {"idx_photos_state", "idx_photos_src_size", "idx_locations_name"}
+)
 
 _SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 
@@ -265,7 +282,24 @@ class LedgerStore:
         """
         self.db_path = Path(db_path).expanduser()
         self.read_only = read_only
+        self.permission_anomalies: tuple[str, ...] = ()
+        problems = database_permission_problems(self.db_path)
+        marked_untrusted = database_is_marked_untrusted(self.db_path)
         if read_only:
+            if problems or marked_untrusted:
+                if problems and not marked_untrusted:
+                    try:
+                        mark_database_untrusted(self.db_path, "; ".join(problems))
+                    except OSError as exc:
+                        logger.warning(
+                            "Failed to persist untrusted cache marker %s: %s",
+                            self.db_path,
+                            exc,
+                        )
+                detail = "; ".join(problems) or "cache is marked untrusted"
+                raise InsecurePrivatePathError(
+                    "ledger cache database is untrusted: " + detail
+                )
             try:
                 self._conn = connect_readonly(self.db_path)
                 self._validate_readonly_schema()
@@ -273,7 +307,41 @@ class LedgerStore:
                 close_quietly(getattr(self, "_conn", None))
                 raise
             return
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        reasons = list(problems)
+        if marked_untrusted:
+            marker = database_untrusted_marker(self.db_path)
+            reasons.append(f"untrusted rebuild marker present: {marker}")
+        untrusted = bool(reasons)
+        self.permission_anomalies = tuple(reasons)
+        if self.permission_anomalies:
+            logger.warning(
+                "Ledger cache database is untrusted; isolating cache: %s",
+                "; ".join(self.permission_anomalies),
+            )
+        hard_problems = database_hard_problems(self.db_path) if untrusted else []
+        if untrusted:
+            try:
+                mark_database_untrusted(
+                    self.db_path,
+                    "; ".join(self.permission_anomalies),
+                )
+            except OSError as exc:
+                logger.warning(
+                    "Failed to persist untrusted cache marker %s: %s",
+                    self.db_path,
+                    exc,
+                )
+            if not hard_problems:
+                # 删除可能带恶意 trigger/view 的旧数据库与边车，交由 connect
+                # 创建全新受控 schema；硬问题（符号链接/属主/非普通文件）
+                # 仍交给 connect 抛出原有安全错误。
+                discard_database_files(self.db_path)
+            else:
+                logger.warning(
+                    "Ledger cache path has hard security problems; refusing "
+                    "to rebuild in place: %s",
+                    "; ".join(hard_problems),
+                )
         try:
             self._conn = connect(self.db_path)
             self._init_schema()
@@ -285,12 +353,113 @@ class LedgerStore:
             )
             close_quietly(getattr(self, "_conn", None))
             backup_corrupt(self.db_path)
-            self._conn = connect(self.db_path)
-            self._init_schema()
+            try:
+                self._conn = connect(self.db_path)
+                self._init_schema()
+            except Exception:
+                close_quietly(getattr(self, "_conn", None))
+                raise
         except Exception:
             # schema 版本过新等非损坏错误也必须关闭连接后再抛出
             close_quietly(getattr(self, "_conn", None))
             raise
+        if untrusted:
+            if not self._schema_is_controlled():
+                close_quietly(self._conn)
+                raise OSError("rebuilt ledger cache schema is not controlled")
+            try:
+                self.clear_cache()
+                mark_database_untrusted(
+                    self.db_path,
+                    "; ".join(self.permission_anomalies),
+                )
+            except Exception:
+                close_quietly(self._conn)
+                raise
+        elif not self._schema_is_controlled():
+            logger.error(
+                "Ledger cache schema contains unexpected objects; discarding "
+                "and recreating: %s",
+                self.db_path,
+            )
+            close_quietly(self._conn)
+            discard_database_files(self.db_path)
+            self.permission_anomalies = (
+                "unexpected SQLite schema objects were detected and removed",
+            )
+            try:
+                mark_database_untrusted(
+                    self.db_path,
+                    self.permission_anomalies[0],
+                )
+            except OSError as exc:
+                logger.warning(
+                    "Failed to persist untrusted cache marker %s: %s",
+                    self.db_path,
+                    exc,
+                )
+            try:
+                self._conn = connect(self.db_path)
+                self._init_schema()
+            except Exception:
+                close_quietly(getattr(self, "_conn", None))
+                raise
+            if not self._schema_is_controlled():
+                close_quietly(self._conn)
+                raise OSError("rebuilt ledger cache schema is not controlled")
+            self.clear_cache()
+
+    @property
+    def trusted_permissions(self) -> bool:
+        """账本缓存是否可信：权限/属主正常且没有待严格重建标记"""
+        return not self.permission_anomalies
+
+    def _schema_is_controlled(self) -> bool:
+        """
+        校验当前缓存 schema 仅包含受控表与索引
+
+        Returns:
+            ``True`` 表示未发现 trigger/view/未知对象；查询失败也按不可信处理
+        """
+        try:
+            problems = sqlite_schema_problems(
+                self._conn,
+                allowed_tables=_CACHE_TABLES,
+                allowed_indexes=_CACHE_INDEXES,
+            )
+        except sqlite3.Error as exc:
+            logger.warning("Cannot inspect ledger cache schema: %s", exc)
+            return False
+        if problems:
+            logger.error(
+                "Ledger cache schema contains unexpected objects: %s",
+                "; ".join(problems),
+            )
+            return False
+        return True
+
+    def mark_strict_rebuild_complete(self) -> None:
+        """
+        标记严格重建完成：复核 schema 后清除持久化不可信标记并恢复信任
+
+        只能在清空缓存后通过严格拉取成功重建数据时调用；schema 异常或清除
+        标记失败时保持不可信状态，下一次打开仍会触发隔离与重建。
+        """
+        if not self._schema_is_controlled():
+            logger.error(
+                "Refusing to clear untrusted cache marker for %s: schema is "
+                "not controlled",
+                self.db_path,
+            )
+            return
+        if not clear_database_untrusted_marker(self.db_path):
+            logger.warning(
+                "Failed to clear untrusted cache marker for %s; "
+                "cache remains untrusted",
+                self.db_path,
+            )
+            return
+        self.permission_anomalies = ()
 
     def _init_schema(self) -> None:
         """初始化表结构"""
@@ -350,6 +519,16 @@ class LedgerStore:
         Raises:
             sqlite3.DatabaseError: 数据库损坏或 schema 不兼容
         """
+        problems = sqlite_schema_problems(
+            self._conn,
+            allowed_tables=_CACHE_TABLES,
+            allowed_indexes=_CACHE_INDEXES,
+        )
+        if problems:
+            raise sqlite3.DatabaseError(
+                "ledger cache schema contains unexpected objects: "
+                + "; ".join(problems)
+            )
         self._conn.execute("SELECT hash FROM photos LIMIT 1").fetchall()
         self._conn.execute(
             "SELECT hash, src_name, size, exif_time, kind FROM photos LIMIT 1"
@@ -682,6 +861,18 @@ class LedgerStore:
                 f"(max rev {MAX_REV})"
             )
         return current + 1
+
+    def clear_cache(self) -> None:
+        """
+        清空本地账本缓存中的数据表
+
+        用于本地 SQLite 缓存权限/属主异常时丢弃可能被篡改的状态，随后由
+        NAS 严格账本重新回放；保留数据库文件、权限与 schema。
+        """
+        with self._conn:
+            self._conn.execute("DELETE FROM photos")
+            self._conn.execute("DELETE FROM photo_locations")
+            self._conn.execute("DELETE FROM ledger_segments")
 
     def count(self) -> int:
         """照片哈希总数"""

@@ -519,9 +519,24 @@ photos and are unaffected. Video-only directory layouts such as
 
 | Key | Default | Description |
 |---|---|---|
-| `fast_skip.known` | `auto` | `auto` enables, `off` disables |
-| `fast_skip.verify_sample` | `50` | Trusted photos spot-checked per run |
+| `fast_skip.known` | `auto` | `auto` enables, `off` disables (all photos get a full SHA-256) |
+| `fast_skip.verify_sample` | `50` | Trusted photos spot-checked per run; `0` disables |
 | `fast_skip.full_hash_interval_days` | `0` | Full-hash reminder interval; `0` disables |
+| `fast_skip.verified_ttl_days` | `0` | Trust manifest entries fully verified within the last N days; `0` disables the window |
+
+Fast skip only trusts local manifest entries that were fully hashed before
+(a valid `verified_ts`); `verified_ttl_days` further limits their validity.
+Expired or clearly future-dated entries do not use L0, and `verify-card --quick`
+marks them as `unverified`. The value must be a non-negative integer; values
+above 36500 days (about 100 years) are clamped to 36500 with a warning; `0`
+disables the time window. This setting does not change the immediate full-hash
+behavior of `--full-hash` / `--no-fast-path`. On POSIX the manifest and ledger
+cache databases, WAL/SHM sidecars and parent directory must stay
+`0600`/`0700`, owned by the current user and free of symlinks; any permission
+anomaly is logged and tightened, and during sync the untrusted ledger cache is
+cleared and rebuilt from the strict remote ledger, fast skip is disabled for
+that run, and staged hashes are not written to the manifest as verified. See
+[`daily-use.md`](daily-use.md) section 3 for the full trust boundary.
 
 ### 8.4 `audit`
 
@@ -731,6 +746,7 @@ fast_skip:
   known: auto
   verify_sample: 50
   full_hash_interval_days: 0
+  verified_ttl_days: 0
 
 audit:
   nice: 19

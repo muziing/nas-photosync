@@ -553,5 +553,6 @@ def build_card_verify_session(
         outbox_dir=paths.outbox_dir,
         host_id=host_id,
         case_sensitive=backend.capabilities.case_sensitive,
+        verified_ttl_days=config.verified_ttl_days,
     )
     return CardVerifySession(verifier=verifier, store=store, manifest=manifest)

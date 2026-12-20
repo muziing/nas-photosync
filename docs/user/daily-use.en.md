@@ -88,14 +88,19 @@ contacting the NAS, building a target backend, or requiring SSH/WebDAV
 credentials. It does not hash, upload, write manifests/ledgers/outbox/cache,
 play sounds, send notifications, or eject the card. It only reads existing local
 cache and manifest files; when they are missing or unreadable, classification
-falls back to all candidates with warnings. The result is therefore a local
-estimate and may show more candidates than an online sync.
+falls back to all candidates with warnings. If cache permissions are abnormal it
+only writes an internal untrusted isolation marker and degrades to not using the
+cache. The result is therefore a local estimate and may show more candidates
+than an online sync.
 
 `sync --dry-run` and `watch --dry-run` are **online read-only rehearsals**: they
 read the latest NAS ledger and check target writability, but still do not hash,
 upload, or write the manifest, and never write to the NAS (no outbox push, no
-remote directory creation). They still fail when the NAS is unreachable or the
-SFTP host key is missing; use `nasphotosync preview` in that case.
+remote directory creation). `read_only=True` only skips remote directory
+creation; local mirror/cache may still be updated. If the local ledger cache is
+untrusted, dry-run clears and strictly rebuilds it first and keeps the untrusted
+marker on failure. They still fail when the NAS is unreachable or the SFTP host
+key is missing; use `nasphotosync preview` in that case.
 
 ---
 
@@ -129,14 +134,56 @@ nasphotosync sync --verify-sample 200
 #   known: "off"
 ```
 
+**Trust boundary and residual risks**:
+
+- Fast skip (L0/L1) is intended for a **single-user trusted machine with an SD
+  card written normally by a camera**. New photos and ambiguous paths still get
+  a full SHA-256; L0 only trusts manifest entries with a valid full-hash
+  confirmation timestamp (`verified_ts`), and metadata-inferred L1 entries are
+  not promoted to L0 on the next run;
+- if a file at the same path with the same size and mtime is replaced by
+  different content (or EXIF time is deliberately preserved), L0/L1 may
+  mistakenly treat it as an old photo and skip uploading it. A normal camera
+  does not write cards this way; this is the known residual risk of pure
+  metadata skipping. Rolling verification detects the mismatch and falls back
+  to a full hash for the card;
+- the local card manifest (`manifest.db`), ledger cache (`cache.db` and
+  WAL/SHM) and parent directory must be private to the current user (POSIX
+  `0700`/`0600`, matching owner, symlinks refused). Even when the manifest is
+  fine or `state.manifest` points elsewhere, any database with insecure
+  permissions is warned about; opening it deletes the old cache database and
+  recreates a fresh controlled schema (removing injected triggers and forged
+  entries). The ledger cache records a persistent untrusted marker; sync and
+  online full verification rebuild from the strict remote ledger (including
+  dry-run; rebuild/verify failure fails closed and keeps the marker) and only a
+  successful strict rebuild with schema recheck clears the marker. Fast skip is
+  disabled for that run (everything falls back to a full hash), and this run's
+  staged/hashed results are not written to the manifest as verified; read-only
+  commands such as `preview` refuse a marked/permission-anomalous cache and
+  degrade to no cache/manifest;
+- `doctor` checks database and manifest file permissions; `verify-card --quick`
+  refuses to trust the manifest when its permissions are insecure or
+  `verified_ts` is invalid/stale with `manifest_permissions_untrusted` warnings,
+  and degrades to unverified with `ledger_cache_permissions_untrusted` when the
+  local ledger cache permissions are insecure;
+- to limit how long old manifest entries remain trusted, set
+  `fast_skip.verified_ttl_days` (default `0` disables the window for
+  compatibility; 30–90 days is a reasonable stricter choice, making expired
+  entries ineligible for L0 and unverified in quick mode; values above 36500
+  days are clamped to the maximum with a warning);
+- if the same user account is compromised, or a compromised NAS forges the
+  ledger and files, neither local fast skip nor `verify-card` provides an
+  independent trusted backup proof.
+
 Recommendations:
 
 - the first use, a new machine, or a deleted manifest naturally results in one
   full hash;
 - before formatting an SD card, sync first and then run
   `nasphotosync verify-card`; format only on `SAFE TO FORMAT`;
-- if you suspect something was skipped, run a full hash rather than deleting the
-  ledger.
+- if you suspect something was skipped or the card/machine was tampered with,
+  run `sync --full-hash` (or `--no-fast-path`, or persistently set
+  `fast_skip.known: "off"`) rather than deleting the ledger.
 
 How fast skip works and the residual risks are described in
 [`../dev/design/fast-skip-design.md`](../dev/design/fast-skip-design.md)
@@ -170,6 +217,21 @@ Key points:
 - sidecar files produce warnings but do not block `safe`;
 - ignored files are allowed by default; use `--strict-ignored` for a stricter
   result;
+- **confirmation strength**: the default full mode computes a full SHA-256 of
+  **the card contents**; online verification performs only **remote size
+  confirmation** on the **NAS side** (presence + size match) and does not
+  download NAS contents to recompute hashes, so results carry the
+  `remote_content_not_hashed` warning. Neither `--quick` nor online mode
+  downloads all NAS content for a content-hash check; use `audit --hash` when a
+  NAS content consistency check is needed (it also cannot defend against a
+  compromised NAS);
+- `--quick` relies only on the local manifest and metadata, performs no content
+  hashing, and never returns `safe`; if content with the same size and mtime is
+  replaced, `--quick` may misclassify it, so use the default full mode for the
+  final confirmation;
+- a compromised NAS can forge the ledger, `.sha256` sidecars and same-size
+  files together, so `safe` is only meaningful against a trusted NAS and is not
+  a trusted backup proof independent of the NAS;
 - the command is read-only: it never writes the card, uploads, appends to the
   ledger, formats, or ejects.
 

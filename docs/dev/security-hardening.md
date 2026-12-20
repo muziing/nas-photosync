@@ -1,8 +1,8 @@
 # 安全加固待办事项
 
 > 文档类型：开发计划 / 安全加固待办
-> 状态：进行中（SEC-01～SEC-11 已完成，S0 阶段完成、S1 已推进到 SEC-11；其余待开始；根据 2026-12-19 本地安全审计整理）
-> 最后更新：2026-12-19
+> 状态：进行中（SEC-01～SEC-12 已完成，S0 与 S1 阶段完成；SEC-13/SEC-14 待开始；根据 2026-12-19 本地安全审计整理）
+> 最后更新：2026-12-20
 > 读者：维护者、贡献者、负责分批实施安全修复的开发者
 >
 > 相关文档：
@@ -80,7 +80,7 @@
 | SEC-09 | S1 | 中 | Docker 工作流权限、构建上下文与镜像固定 | `.github/workflows/docker.yml`、`.dockerignore`、`Dockerfile`、`devtools/check-docker-image.py` | 已完成 |
 | SEC-10 | S1 | 中 | 媒体/网络不可信输入资源上限 | `media/exif.py`、`media/heif.py`、`target/webdav.py`、`storage/journal.py` | 已完成 |
 | SEC-11 | S1 | 中 | 文件名跨平台清洗与终端/日志控制字符转义 | `media/renamer.py`、`media/scanner.py`、`cli/output.py`、`cli/commands/`、`app/logging.py` | 已完成 |
-| SEC-12 | S1 | 中 | 快速跳过与 `verify-card` 信任边界 | `sync/fastskip.py`、`sync/card_verify.py`、`storage/manifest.py`、`docs/user/` | 待开始 |
+| SEC-12 | S1 | 中 | 快速跳过与 `verify-card` 信任边界 | `sync/fastskip.py`、`sync/card_verify.py`、`storage/manifest.py`、`docs/user/` | 已完成 |
 | SEC-13 | S2 | 低/中 | 数值解析、watch 信号与 Windows 开发脚本健壮性 | `app/config_parsers.py`、`cli/parser.py`、`app/watch_loop.py`、`devtools/windows/` | 待开始 |
 | SEC-14 | S2 | 低 | Docker Compose、发布标签与文档/验收收尾 | `docker/compose.example.yaml`、`.github/workflows/`、`docs/` | 待开始 |
 
@@ -1169,20 +1169,201 @@ outbox 当前整段读入内存边界，其流式读取与行/段大小上限由
 与账本；需明确信任边界并收紧本地篡改面。
 
 **修复提案**
-- [ ] 明确并文档化快速跳过 L0/L1 的信任边界：适用场景、被篡改卡/本地清单的
+- [x] 明确并文档化快速跳过 L0/L1 的信任边界：适用场景、被篡改卡/本地清单的
   风险、如何强制全量哈希（配置/命令）；
-- [ ] 评估并实现提高可信度的低成本改进（如仅信任近期 verified 条目、更多元数据、
+- [x] 评估并实现提高可信度的低成本改进（如仅信任近期 verified 条目、更多元数据、
   可配置抽样比例、检测 manifest 权限异常）；
-- [ ] `verify-card` 输出/文档区分“远端大小确认”与“内容哈希确认”，明确被攻陷
+- [x] `verify-card` 输出/文档区分“远端大小确认”与“内容哈希确认”，明确被攻陷
   NAS 场景下的限制；
-- [ ] 收紧 manifest/SQLite 权限（与 SEC-06 联动）；
-- [ ] 同步更新 `docs/user/verify-card` 相关说明（`docs/user/ledger-and-recovery.md`
+- [x] 收紧 manifest/SQLite 权限（与 SEC-06 联动）；
+- [x] 同步更新 `docs/user/verify-card` 相关说明（`docs/user/ledger-and-recovery.md`
   或 `commands.md`）与设计文档。
 
 **验收**
-- [ ] 测试覆盖同大小同 mtime 替换后的行为与用户选择全量哈希的路径；
-- [ ] 文档明确 `verify-card --quick`/在线模式不会下载全部内容校验；
-- [ ] 更新 `design/fast-skip-design.md`、`design/verify-card-design.md`。
+- [x] 测试覆盖同大小同 mtime 替换后的行为与用户选择全量哈希的路径；
+- [x] 文档明确 `verify-card --quick`/在线模式不会下载全部内容校验；
+- [x] 更新 `design/fast-skip-design.md`、`design/verify-card-design.md`。
+
+**实现记录（2026-12-19）**
+- 提交：`f6bf8c4` `fix(security): 明确快速跳过与 verify-card 信任边界`
+- 实现：
+  - `sync/fastskip.py` / `sync/fastskip_models.py`：L0 条目必须带合法
+    `verified_ts`（缺失/非法/过期分别统计 `manifest_unverified` /
+    `manifest_verified_invalid` / `manifest_verified_stale`，继续尝试 L1 或
+    回退 L2）；新增 `fast_skip.verified_ttl_days`（默认 `0` 关闭，保持既有
+    兼容；非负整数校验），pipeline/preview/`verify-card --quick` 统一遵循；
+    L1 元数据推断条目不再在下次被 L0 直接信任；
+  - `storage/sqlite.py` / `manifest.py` / `ledger_store.py`：新增 SQLite
+    数据库/边车/父目录权限、属主、类型检查（`database_permission_problems`），
+    连接前发现历史宽松权限会告警并收紧；manifest 记录
+    `permission_anomalies`/`trusted_permissions`，异常时本次快速跳过回退全量
+    哈希；`preview` 等只读路径拒绝权限/属主/符号链接异常并降级为无清单；
+    `doctor` 新增 `database_permissions` 与 `manifest_permissions` 检查；
+  - `sync/card_verify.py` / `core/verify.py` / `cli/commands/verify.py`：
+    quick 模式增加清单权限异常降级与稳定警告
+    `manifest_permissions_untrusted`，并按 `verified_ts` 有效性与 TTL 过滤；
+    JSON 增加 `remote.content_hashed: false`，人类输出明确区分“远端大小
+    确认”与“内容哈希确认”，沿用 SEC-05 `remote_content_not_hashed` 语义；
+  - 新增 `tests/sync/test_fastskip_security.py` 及既有测试扩展：覆盖同大小
+    同 mtime 替换（L0 残余风险、滚动校验发现、`--full-hash` 重算新哈希、
+    `verify-card --quick` 与 full 差异）、verified 缺失/非法/TTL、清单权限
+    异常降级与只读拒绝、SQLite 权限收紧告警、`verified_ts` 解析与配置校验。
+- 设计决策：不新增清单 inode/额外元数据（FAT/exFAT 上不稳定）、不引入文件头
+  内容指纹（破坏零内容读取性能）、不新增抽样比例配置（已有可配置绝对数量
+  `verify_sample`，比例在小卡上易退化为 0）；强制全量继续复用既有
+  `--full-hash` / `--no-fast-path` / `fast_skip.known: off`，不引入迁移。
+  `verified_ttl_days` 默认 `0` 以不改变既有用户性能，推荐敏感场景设为
+  30–90 天；完整适用场景与残余风险写入 `design/fast-skip-design.md` §7.4。
+- 验证：`uv run pytest`（2984 passed, 5 skipped；总行覆盖 99.67%、分支覆盖
+  99.25%，`storage/sqlite.py`、`storage/manifest.py`、`storage/ledger_store.py`、
+  `sync/fastskip.py`、`sync/fastskip_models.py`、`sync/card_verify.py`、
+  `core/verify.py`、`cli/commands/verify.py` 均 100%）、`uv run ruff check .`、
+  `uv run ruff format --check .`、`uv run mypy src`、
+  `uv run python devtools/check-docstrings.py`、
+  `uv run python devtools/check-windows-compat.py`、
+  `uv run pytest tests/test_docs_links.py tests/test_docs_site.py
+  tests/test_i18n_catalog.py tests/test_log_language.py -q --no-cov`、
+  `uv run mkdocs build --strict`、`pre-commit run`（含 pytest/coverage）全部
+  通过；未访问真实 NAS/SD 卡或执行系统安装。
+- 文档：同步 `docs/dev/design/fast-skip-design.md`、`verify-card-design.md`、
+  `docs/user/daily-use.md` / `.en.md`、`configuration.md` / `.en.md`、
+  `commands.md` / `.en.md`、`ledger-and-recovery.md` / `.en.md` 与
+  `docs/dev/roadmap.md` §4.4。
+- 审查修复（2026-12-19）：提交 `d79a50f`
+  `fix(security): 修复 SEC-12 审查发现的缓存权限与未来时间戳边界`
+  - `LedgerStore` 新增 `trusted_permissions`；pipeline 在账本缓存
+    （`cache.db`/WAL/SHM/父目录）权限异常时回退 L2（即使 `manifest.db` 正常
+    或 `state.manifest` 指向其他目录），`verify-card --quick` 回退
+    `unverified` 并新增稳定警告 `ledger_cache_permissions_untrusted`；
+  - `verified_ts_problem` 将明显超前当前时间（超过 5 分钟时钟偏差容忍）的
+    时间戳判为 `invalid`，防止未来时间戳绕过 `verified_ttl_days`；TTL 设
+    36500 天上限避免 `timedelta` 溢出；`_parse_non_negative_int` 捕获
+    `OverflowError` 并支持上限回退告警，`fast_skip.verified_ttl_days` 超大/
+    溢出值回退默认值并记录警告；
+  - 修正 `commands.md` / `commands.en.md` 与 `verify-card-design.md` 在线
+    JSON 示例的 warnings（包含 `remote_content_not_hashed`）；
+  - 补充回归测试：清单正常但 `cache.db` 0644、`state.manifest` 在其他目录
+    且 `cache.db` 权限异常、quick 缓存权限异常、未来 `verified_ts` 在 L0 与
+    quick 的拒绝、TTL 溢出与超大配置回退；
+  - 验证：`uv run pytest`（2991 passed, 5 skipped；行覆盖 99.67%、分支覆盖
+    99.25%，修改模块 100%）、`ruff check` / `ruff format --check` /
+    `mypy src` / `check-docstrings.py` / `check-windows-compat.py`、
+    `tests/test_architecture.py`、`tests/test_docs_links.py`、
+    `tests/test_docs_site.py`、`tests/test_i18n_catalog.py`、
+    `tests/test_log_language.py`、`mkdocs build --strict`、`pre-commit run`
+    （含 pytest/coverage）全部通过。
+- 第二轮审查修复（2026-12-20）：提交 `5899414`
+  `fix(security): 缓存权限异常时丢弃不可信账本缓存并避免写入已验证清单`
+  - `LedgerStore.clear_cache()` 支持清空本地缓存表；pipeline 在
+    `trusted_permissions is False` 且非 dry-run 时清空 `cache.db` 并从 NAS
+    严格账本重建（`pull(strict=True)`），严格拉取/重建失败即按
+    `NAS_UNREACHABLE` 失败关闭；dry-run 时同样先清空再使用严格拉取
+    （`read_only=True` 仅跳过远端目录创建）；
+  - 本地不可信 `processed` 集合不再用于 L2 去重跳过上传；staging/hashing
+    在缓存不可信时跳过把本轮 `staged.hashed`/候选哈希写入清单
+    `verified_ts`，避免伪造命中结果持久化为已验证；
+  - `fast_skip.verified_ttl_days` 超上限时夹到 36500 天并告警（不再回退为
+    禁用窗口的 `0`），同步更新 `fast-skip-design.md` §4.2/§7.4 与中英文
+    用户文档；
+  - 新增回归测试：注入 processed 行在缓存权限异常时不会跳过上传、缓存重建
+    后注入行消失且清单不写入条目、staging `record_manifest_hashes=False`
+    抑制、dry-run 不可信缓存忽略本地 processed；
+  - 验证：`uv run pytest`（2994 passed, 5 skipped；行覆盖 99.67%、分支覆盖
+    99.25%，修改模块 100%）、`ruff check` / `ruff format --check` /
+    `mypy src` / `check-docstrings.py` / `check-windows-compat.py`、
+    `tests/test_architecture.py`、`tests/test_docs_links.py`、
+    `tests/test_docs_site.py`、`tests/test_i18n_catalog.py`、
+    `tests/test_log_language.py`、`mkdocs build --strict`、`pre-commit run`
+    （含 pytest/coverage）全部通过。
+- 第三轮审查修复（2026-12-20）：提交 `56d305a`
+  `fix(security): 持久化账本缓存不可信标记并在严格重建后清除`
+  - `storage/sqlite.py` 新增持久化不可信标记原语
+    （`cache.db.untrusted`、0600、仅删除真实普通文件）；`LedgerStore`
+    检测到权限/属主/类型异常或已有标记时立即清空缓存并写入标记，跨进程
+    重开后 `trusted_permissions` 仍为 `False`，只有显式
+    `mark_strict_rebuild_complete()`（严格拉取/重建成功后调用）才清除标记；
+  - 只读打开（`preview`）、dry-run、`verify-card`（quick 回退
+    `unverified`；full 在线严格拉取成功后恢复信任，offline 使用已清空缓存
+    安全失败）及其他可写打开命令全部检查/复用该机制；
+  - pipeline dry-run 与普通同步统一先在不可信缓存上清空再严格拉取
+    （`read_only=True` 仍会写本地镜像/缓存，因此不能应用到未清理缓存），
+    严格拉取失败时保留标记并失败关闭；本次运行仍禁用快速跳过且不写清单
+    `verified_ts`；
+  - 修正文档中“严格只读拉取”等不准确表述（`read_only=True` 仅跳过远端
+    目录创建，本地镜像/缓存仍更新），同步更新设计/用户文档中英镜像与
+    `cache.db.untrusted` 隔离说明；
+  - 新增回归测试：先打开收紧后重开 sync 仍不信任注入行、只读异常持久化
+    标记、标记清除失败保持不可信、dry-run 失败保留标记、verify-card full
+    严格拉取成功后清除标记、标记/连接异常分支；修改模块覆盖率 100%；
+  - 验证：`uv run pytest`（3002 passed, 5 skipped；行覆盖 99.67%、分支覆盖
+    99.25%，修改模块 100%）、`ruff check` / `ruff format --check` /
+    `mypy src` / `check-docstrings.py` / `check-windows-compat.py`、
+    `tests/test_architecture.py`、`tests/test_docs_links.py`、
+    `tests/test_docs_site.py`、`tests/test_i18n_catalog.py`、
+    `tests/test_log_language.py`、`mkdocs build --strict`、`pre-commit run`
+    （含 pytest/coverage）全部通过。
+- SEC-12-B 修复（2026-12-20）：提交 `a7c305c`
+  `fix(security): 隔离重建不可信缓存 schema 与清单信任状态`
+  - `storage/sqlite.py` 新增 `database_hard_problems`、
+    `discard_database_files` 与 `sqlite_schema_problems`；不可信标记改为
+    经 `open_regular_file` 安全写入（拒绝父目录符号链接与特殊目标），
+    持久化标记前不跟随链接；
+  - `LedgerStore` 不可信打开时删除旧 `cache.db`+WAL/SHM 并重建全新受控
+    schema，拒绝/清理预置 trigger/view/未知对象；`mark_strict_rebuild_complete`
+    清除标记前复核 schema；属主/非普通文件/父目录异常等硬问题在 connect
+    抛错前先尝试写不可信标记；只读打开同样拒绝带标记、权限异常或非受控
+    schema 的缓存；
+  - `ManifestStore` 增加同类标记/隔离重建：权限/属主/schema 异常时删除旧
+    manifest 与边车并重建全新空清单，作废注入的 card/entry/trigger；当前
+    实例保持 `trusted_permissions=False`，pipeline/staging/hashing 与
+    `manifest_sync` 的 `record_manifest_hashes`/写入均受 manifest 信任状态
+    约束；跨进程重开后不会恢复伪造的 `verified_ts`/hash 条目；
+  - 补充恶意 trigger 回归、schema 复核、只读异常标记不跟随父目录符号链接、
+    硬路径异常先写标记、manifest 伪造条目跨进程重开与各失败分支测试；
+    修改模块覆盖率 100%；
+  - 验证：`uv run pytest`（3019 passed, 5 skipped；行覆盖 99.68%、分支覆盖
+    99.27%，修改模块 100%）、`ruff check` / `ruff format --check` /
+    `mypy src` / `check-docstrings.py` / `check-windows-compat.py`、
+    `tests/test_architecture.py`、`tests/test_docs_links.py`、
+    `tests/test_docs_site.py`、`tests/test_i18n_catalog.py`、
+    `tests/test_log_language.py`、`mkdocs build --strict`、`pre-commit run`
+    （含 pytest/coverage）全部通过。
+- SEC-12-B 终审修复（2026-12-20）：提交 `89be312`
+  `fix(security): 精确校验 SQLite schema 内部对象前缀并处理 journal 边车`
+  - `sqlite_schema_problems` 改为读取全部 `sqlite_master` 对象后在 Python 端
+    精确跳过大小写不敏感的 `sqlite_` 内部前缀，修复 `LIKE 'sqlite_%'` 中 `_`
+    通配符导致 `sqliteXtr`/`sqliteXv`/`sqliteXtable`/`sqliteXidx` 绕过校验的
+    问题；
+  - 补充 `sqliteX*` trigger/view/table/index 回归测试、LedgerStore 严格重建
+    后 trigger 注入验证、ManifestStore 跨进程重开 trigger 注入验证；
+  - 顺带将 `-journal` 边车纳入权限/类型检查、隔离删除与损坏清理；清单不可信
+    时 `ManifestStore.mark_verified` 拒绝写入验证时间；更新设计文档日期与
+    schema 说明；
+  - 验证：`uv run pytest`（3020 passed, 5 skipped；行覆盖 99.68%、分支覆盖
+    99.27%，修改模块 100%）、`ruff check` / `ruff format --check` /
+    `mypy src` / `check-docstrings.py` / `check-windows-compat.py`、
+    `tests/test_architecture.py`、`tests/test_docs_links.py`、
+    `tests/test_docs_site.py`、`tests/test_i18n_catalog.py`、
+    `tests/test_log_language.py`、`mkdocs build --strict`、`pre-commit run`
+    （含 pytest/coverage）全部通过。
+- SEC-12-B 终审二轮修复（2026-12-20）：提交 `75205d5`
+  `fix(security): 白名单放行真实 SQLite 内部对象并完善只读 journal 校验`
+  - `sqlite_schema_problems` 改为白名单：仅放行 `sqlite_sequence`、
+    `sqlite_stat1`–`sqlite_stat4` 与 `sqlite_autoindex_` 前缀索引（精确小写），
+    其他 `sqlite_evil`/`SQLITE_evil` 等对象（包括通过 `PRAGMA
+    writable_schema=ON` 预置的 trigger/view/table/index）全部记为
+    unexpected，阻止绕过校验注入伪造行；
+  - `connect_readonly` 将 `-journal` 纳入只读边车符号链接/类型校验；
+  - 回归测试：`writable_schema` 构造 `sqlite_evil`/`SQLITE_evil` 各类对象
+    返回 problems、LedgerStore 与 ManifestStore 注入隔离及跨进程重开验证、
+    真实内部对象白名单放行、只读 `-journal` 符号链接拒绝；更新设计文档；
+  - 验证：`uv run pytest`（3021 passed, 5 skipped；行覆盖 99.68%、分支覆盖
+    99.27%，修改模块 100%）、`ruff check` / `ruff format --check` /
+    `mypy src` / `check-docstrings.py` / `check-windows-compat.py`、
+    `tests/test_architecture.py`、`tests/test_docs_links.py`、
+    `tests/test_docs_site.py`、`tests/test_i18n_catalog.py`、
+    `tests/test_log_language.py`、`mkdocs build --strict`、`pre-commit run`
+    （含 pytest/coverage）全部通过。
 
 ---
 

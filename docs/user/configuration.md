@@ -480,9 +480,21 @@ HEIF/HEIC/HIF 始终作为照片处理，不受该开关影响。视频专用目
 
 | 字段 | 默认值 | 说明 |
 |---|---|---|
-| `fast_skip.known` | `auto` | `auto` 启用，`off` 关闭 |
-| `fast_skip.verify_sample` | `50` | 每次滚动校验数量 |
+| `fast_skip.known` | `auto` | `auto` 启用，`off` 关闭（全部走完整 SHA-256） |
+| `fast_skip.verify_sample` | `50` | 每次滚动校验数量；0 关闭 |
 | `fast_skip.full_hash_interval_days` | `0` | 全量哈希提醒间隔；0 关闭 |
+| `fast_skip.verified_ttl_days` | `0` | 仅信任最近 N 天内完整确认过的清单条目；0 关闭时间窗口 |
+
+快速跳过只信任本地清单中曾完整计算 SHA-256（`verified_ts` 有效）的条目；
+`verified_ttl_days` 可进一步限制其有效期，过期或明显超前当前时间的条目不会
+走 L0，`verify-card --quick` 也会将其记为 `unverified`。该值必须为非负整数，
+超过 36500 天（约 100 年）会按 36500 天处理并记录告警；`0` 表示不检查时间
+窗口。该配置不改变 `--full-hash` / `--no-fast-path` 的即时全量哈希语义。
+清单与账本缓存数据库、WAL/SHM 边车与父目录在 POSIX 下应保持
+`0600`/`0700`、属主为当前用户且不是符号链接；检测到任一权限异常时会告警、
+收紧，同步时清空不可信账本缓存并从 NAS 严格账本重建，同时当次运行降级为
+全量哈希且不把暂存哈希写入清单验证标记。完整信任边界见
+[`daily-use.md`](daily-use.md) 第 3 节。
 
 ### 8.4 `audit`
 
@@ -682,6 +694,7 @@ fast_skip:
   known: auto
   verify_sample: 50
   full_hash_interval_days: 0
+  verified_ttl_days: 0
 
 audit:
   nice: 19

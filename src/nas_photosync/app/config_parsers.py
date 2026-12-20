@@ -93,7 +93,7 @@ def _parse_non_negative_int(
     """
     try:
         number = int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         logger.warning(
             "%s is not an integer: %r; falling back to %s", name, value, default
         )

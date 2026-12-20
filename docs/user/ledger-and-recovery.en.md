@@ -87,7 +87,13 @@ The ledger is append-only: restoring does not delete the old event but appends a
   segments/sidecars, outbox, journal and the lock file are `0600`; temporary
   files use random names/`O_EXCL`/`O_NOFOLLOW`, symlink segments are skipped
   during pulls, rebuilds and `ledger export`, and preset symlinks are never
-  written through;
+  written through; if `cache.db`/WAL/SHM or its parent directory has insecure
+  permissions or ownership at startup, the local cache is immediately cleared
+  and a persistent untrusted marker is written; sync and online full
+  verification rebuild it from the strict remote ledger and only a successful
+  strict rebuild clears the marker. That run does not use untrusted local
+  `processed` rows to skip uploads and does not write manifest verification
+  markers;
 - Per-hash state revision `rev` is capped at 1,000,000: once the limit is
   reached, `restore` / `ignore` or sync report an explicit error and either
   skip safely or return 1 instead of writing an invalid event;
@@ -229,13 +235,17 @@ same size. `--quick` and `--offline` provide limited results and never return
 `safe`.
 
 It never writes the card, appends to the ledger, updates `present`, uploads or
-formats; `present` is still maintained by `reconcile`. By default it only
-confirms that the ledger has the content and that matching-size locations exist
-on the NAS; it does not recompute NAS-side file content hashes, and online
-results carry the `remote_content_not_hashed` warning. A compromised NAS can
-forge both the ledger and files, so `safe` is not an independent trusted backup
-proof. See [`commands.md`](commands.md) section 17 for the full verdict,
-options, JSON fields and exit codes.
+formats; `present` is still maintained by `reconcile`. By default it computes a
+full SHA-256 of the card contents, but on the NAS side it performs only
+**remote size confirmation** (location exists and size matches); it does not
+download NAS content or recompute hashes (**no content hash confirmation**).
+Online results carry the `remote_content_not_hashed` warning and JSON
+`remote.content_hashed` is `false`. Neither `--quick` nor online mode downloads
+all content for verification, and `--quick` degrades to unverified when the
+manifest permissions/ownership are abnormal or `verified_ts` is invalid/stale.
+A compromised NAS can forge both the ledger and files, so `safe` is not an
+independent trusted backup proof. See [`commands.md`](commands.md) section 17
+for the full verdict, options, JSON fields and exit codes.
 
 ### Export the local ledger
 

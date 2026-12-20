@@ -156,7 +156,8 @@ uv run nasphotosync inspect /media/user/SD_CARD --json --verbose
 # 完全离线本地预览：不访问 NAS，不写任何状态
 uv run nasphotosync preview
 
-# 在线只读预演：会只读拉取 NAS 最新账本并检查目标可写，不写 NAS/清单
+# 在线只读预演：会拉取 NAS 最新账本并检查目标可写，不写 NAS/清单
+# （read_only=True 仅不创建远端目录，本地镜像/缓存仍可能更新）
 uv run nasphotosync sync --dry-run
 
 # 只读备份核验与预检
