@@ -60,7 +60,7 @@ nasphotosync preview
 | FR-2 | 本地完成挂载点解析、相机卡识别、扫描、L0/L1 分类与 source → target 预览 |
 | FR-3 | 只读本地状态：读取已有 `cache.db` 与 `manifest.db`；缺失或损坏时降级，不创建/不修复 |
 | FR-4 | 不依赖目标后端实现：不构建 SSH/WebDAV backend，不要求 OpenSSH、`httpx` extra、密码文件或 `known_hosts` |
-| FR-5 | 不修改源卡、不卸载、不写清单/账本/outbox/本地缓存业务状态 |
+| FR-5 | 不修改源卡、不卸载、不写清单/账本/outbox/本地缓存业务状态（缓存权限异常时仅写入内部不可信隔离标记） |
 | FR-6 | 不播放声音、不发送桌面通知、不触发 `hooks.commands` |
 | FR-7 | 提供人类可读输出与 `--json` 稳定机器输出；退出码可脚本化 |
 | FR-8 | 与 `sync --dry-run` 共享路径预览/重命名逻辑，避免两套结果漂移 |
@@ -293,7 +293,8 @@ stdout 只输出一个 JSON 对象；日志仍写 stderr/日志文件。建议 s
 1. `_prepare_ledger` 收到 `dry_run` 时跳过 `ledger.flush_outbox()`；
 2. `LedgerClient.pull()` 在普通（非 strict）路径也遵守 `read_only=True`：
    - 不调用 `backend.ensure_dir(remote_root)`；
-   - 只执行 `list_files` / `read_text` 等只读操作；
+   - 不向远端写文件，但本地镜像/缓存仍可能更新；严格拉取（`strict=True,
+     read_only=True`）同理，`read_only=True` 只跳过远端目录创建；
 3. `_preflight_target` 只做只读检查，不主动写目标目录；
 4. 本地镜像/缓存更新仍允许（它们位于本机且可重建），但 dry-run 仍不写
    `manifest`、不上传、不写账本事件、不卸载。
@@ -394,7 +395,7 @@ L0/L1 分类（不哈希、不滚动校验、不写清单）
 | `docs/user/notifications.md`、`.en.md` | `dry-run` 完成通知表 | 明确该通知仅针对 `sync --dry-run` / `watch --dry-run`；`preview` 为静默本地诊断，不播放声音/不通知 |
 | `docs/user/troubleshooting.md`、`.en.md` | 无离线预览入口说明 | 增加“NAS 不可达时如何本地预览”的排障/FAQ 条目（指向 `preview`） |
 | `docs/dev/design/card-detection-design.md` §10.1 | `dry-run` 仍读取/拉取账本，“完全离线 dry-run 是后续可优化项” | 更新为已设计 `preview`；说明共享识别策略但本地不再访问 NAS，并更新流程图/入口说明 |
-| `docs/dev/design/ledger-design.md` §7、§11.1 | 步骤 8/7.1 写着 dry-run 仍拉取账本并预检；说明不是完全离线 | 区分在线 `sync --dry-run`（只读拉取、不 flush outbox、不 ensure_dir）与 `preview`（只用本地 cache/manifest）；命令列表加入 `preview` |
+| `docs/dev/design/ledger-design.md` §7、§11.1 | 步骤 8/7.1 写着 dry-run 仍拉取账本并预检；说明不是完全离线 | 区分在线 `sync --dry-run`（拉取时 `read_only=True` 不 ensure_dir/不 flush outbox，但本地镜像/缓存仍可能更新）与 `preview`（只用本地 cache/manifest）；命令列表加入 `preview` |
 | `docs/dev/design/photo-layout-design.md` §9、§10 | `--dry-run` 章节写着仍会拉取账本和检查目标；回归项只有 `--dry-run` | 补充 `preview` 使用同一路径/布局规则且完全本地；回归项加入 `preview` |
 | `docs/dev/design/watch-mode-design.md` | `--dry-run` 参数表与流程按现有在线 dry-run 描述 | 明确 `watch --dry-run` 仍是在线预演（但远端零写入）；`preview` 不属于 watch 模式，v1 不提供 `watch --offline` |
 | `docs/dev/design/audio-notification-design.md` | dry-run 通知/开始通知的行为 | 补充 `preview` 不调用 `Feedback`；现有 dry-run 通知继续适用于 `sync`/`watch --dry-run` |

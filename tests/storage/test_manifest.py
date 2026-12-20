@@ -254,6 +254,7 @@ class TestManifestStore:
         """损坏的清单会备份并重建"""
         path = tmp_path / "manifest.db"
         path.write_bytes(b"not a sqlite database")
+        path.chmod(0o600)
 
         store = ManifestStore(path)
         assert store.count_cards() == 0
@@ -275,6 +276,7 @@ class TestManifestStore:
         conn.execute("PRAGMA user_version = 2")
         conn.commit()
         conn.close()
+        path.chmod(0o600)
 
         with pytest.raises(RuntimeError, match="schema version is too new"):
             ManifestStore(path)

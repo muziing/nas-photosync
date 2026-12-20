@@ -271,7 +271,6 @@ class TestClassify:
             "dcim/100nz502/dsc_0001.jpg",
             size=photo.size,
             mtime_ns=photo_mtime_ns(photo),
-            verified_ts=None,
         )
 
         plan = classify_photos(
@@ -553,7 +552,7 @@ class TestClassify:
             relkey("DCIM/100NZ502/DSC_0001.JPG"),
             size=photo.size,
             mtime_ns=photo_mtime_ns(photo),
-            verified_ts=None,
+            verified_ts="2026-12-01T00:00:00Z",
         )
 
         plan = classify_photos(
@@ -847,7 +846,6 @@ class TestClassifyEdgeBranches:
             relkey("DCIM/100NZ502/DSC_0001.JPG"),
             size=photo.size,
             mtime_ns=photo_mtime_ns(photo),
-            verified_ts=None,
         )
         monkeypatch.setattr(
             store,

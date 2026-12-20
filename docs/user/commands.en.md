@@ -527,10 +527,11 @@ nasphotosync doctor --offline
 
 `doctor` checks the config version, target backend, photo/ledger directories,
 state/cache directories, source paths, host id, and `hooks.commands`. On POSIX
-it also checks the config file, config directory, state directory and cache
-directory for overly broad permissions (files must have no group/other bits and
-directories should be `0700` or stricter), owner mismatch and symlinks; broad
-permissions, owner mismatch or symlinks produce warnings. With
+it also checks the config file, config directory, state directory, cache
+directory and database/manifest files (`database_permissions`,
+`manifest_permissions`) for overly broad permissions (files must have no
+group/other bits and directories should be `0700` or stricter), owner mismatch
+and symlinks; broad permissions, owner mismatch or symlinks produce warnings. With
 `backend: webdav`, it additionally checks `destination.webdav` configuration,
 the user name/password file, CA/TLS combination, the `httpx` extra, and safety
 switches (`verify_tls: false` or plaintext HTTP produce a warning); online mode
@@ -603,13 +604,29 @@ Scope:
 - sidecar files are counted and warned about but do not block `safe`;
 - ignored files are treated as an explicit decision not to back them up and do
   not block `safe` by default; use `--strict-ignored` for a stricter result;
-- by default the NAS file presence and size are checked, but NAS-side hashes
-  are not recomputed; online results carry the `remote_content_not_hashed`
-  warning and state this limitation; use `nasphotosync audit --hash` for a
-  content check (under the assumption that the NAS is trusted);
+- **confirmation strength**: the default mode computes a full SHA-256 of the
+  card contents; online verification performs only **remote size confirmation**
+  on the NAS side (presence + matching size) and does not recompute NAS-side
+  content hashes (no **content hash confirmation**). Online results carry the
+  `remote_content_not_hashed` warning and JSON `remote.content_hashed` is
+  `false`; neither `--quick` nor online mode downloads all NAS content for a
+  content-hash check. Use `nasphotosync audit --hash` for a content check
+  (under the assumption that the NAS is trusted; it also cannot defend against
+  a compromised NAS);
+- `--quick` uses only local manifest entries with a valid `verified_ts` (and
+  within `fast_skip.verified_ttl_days` when configured); content replaced with
+  the same size and mtime may fool `--quick`, so use the default full mode for
+  final confirmation;
 - `safe` only means "consistent with the current NAS ledger and directory
   state"; **a compromised NAS can forge the ledger, `.sha256` sidecars and
   same-size files**, so this is not an independent trusted backup proof;
+- in `--quick`, if the manifest database, sidecars or parent directory have
+  insecure permissions or ownership (recoverable anomalies quarantine and
+  recreate a fresh empty manifest, invalidating forged entries), the manifest
+  is rejected with the `manifest_permissions_untrusted` warning; if the local
+  ledger cache (`cache.db`/WAL/SHM) has insecure permissions or an uncontrolled
+  schema, it degrades to unverified with `ledger_cache_permissions_untrusted`;
+  the result is `incomplete`/`unverified`;
 - online verification uses a strict pull: even if `ledger.verify_segments` is
   `false`, ledger segment sidecars are verified; missing or failing checksums
   return `incomplete`.
@@ -631,8 +648,8 @@ stdout contains one JSON object; key fields:
   "mount_point": "/run/media/user/SD_CARD",
   "counts": {"total": 1, "backed_up": 1},
   "media": {"total": 1, "jpg": 1, "raw": 0, "heif": 0, "video": 0},
-  "remote": {"checked": true, "present": 1, "missing": 0, "size_mismatch": 0},
-  "warnings": [],
+  "remote": {"checked": true, "present": 1, "missing": 0, "size_mismatch": 0, "content_hashed": false},
+  "warnings": ["remote_content_not_hashed"],
   "issues": [],
   "detail": ""
 }
@@ -643,8 +660,10 @@ stdout contains one JSON object; key fields:
 `state`, `hash`, `ledger_state`, `ledger_event`, `nas_names`, and `detail`.
 The example lists only key fields; the actual JSON also includes `card_id`,
 `identity_source`, `card_reliable`, `remote_checked`, `offline`,
-`strict_ignored`, `manifest`, `sidecars`, and `outbox_pending`. JSON field names
-and status values are never translated.
+`strict_ignored`, `manifest`, `sidecars`, and `outbox_pending`;
+`remote.content_hashed` is always `false`, meaning only remote size
+confirmation was performed, not remote content hash confirmation. JSON field
+names and status values are never translated.
 
 ---
 
@@ -713,8 +732,10 @@ nasphotosync preview [DEVICE] [options]
 
 A fully offline local preview: it never contacts the NAS, does not build a target
 backend, and does not need OpenSSH, the WebDAV extra, a password file, or host
-keys. It does not hash, upload, write manifests/ledgers/outbox/cache, eject the
-card, play sounds, send desktop notifications, or run external hooks.
+keys. It does not hash, upload, write manifest/ledger/outbox/cache content (if
+cache permissions are abnormal it only writes an internal untrusted isolation
+marker and degrades to not using that cache), eject the card, play sounds, send
+desktop notifications, or run external hooks.
 
 | Option | Description |
 |---|---|

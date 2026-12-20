@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from nas_photosync.core.photo import PhotoFile
@@ -21,14 +22,27 @@ EXIF_TOP_RATIO_MAX = 0.10
 EXIF_MIN_SAMPLE = 50
 SIZE_DISTINCT_RATIO_MIN = 0.5
 
+# verified_ts 允许的时钟偏差与 TTL 上限（约 100 年），避免巨大配置导致
+# timedelta 溢出或永久绕过时间窗口
+VERIFIED_TS_FUTURE_TOLERANCE = timedelta(minutes=5)
+MAX_VERIFIED_TTL_DAYS = 36500
+
 
 @dataclass(frozen=True)
 class FastSkipSettings:
-    """快速跳过运行参数"""
+    """快速跳过运行参数
+
+    Attributes:
+        enabled: 是否启用快速跳过
+        full_hash: 是否强制全量哈希
+        verify_sample: 本轮滚动校验的 trusted 照片数量
+        verified_ttl_days: verified 条目最长有效天数；``0`` 表示不限制时间
+    """
 
     enabled: bool
     full_hash: bool
     verify_sample: int
+    verified_ttl_days: int = 0
 
 
 @dataclass(frozen=True)
@@ -118,3 +132,45 @@ def photo_mtime_ns(photo: PhotoFile) -> int:
     if photo.modification_time_ns is not None:
         return photo.modification_time_ns
     return int(photo.modification_time * 1_000_000_000)
+
+
+def verified_ts_problem(
+    value: str | None,
+    *,
+    ttl_days: int,
+    now: datetime | None = None,
+) -> str | None:
+    """
+    检查清单条目的完整哈希确认时间是否可用
+
+    L0 与 ``verify-card --quick`` 只信任曾完整计算 SHA-256 的条目。
+    ``verified_ts`` 缺失、无法解析、明显超前当前时间或超过 TTL 时返回对应
+    问题代码，由调用方回退到 L1/L2 或标记未验证；任何歧义都按不可信处理。
+
+    Args:
+        value: 清单中的 ``verified_ts`` 字符串
+        ttl_days: 最长有效天数；``0`` 表示不检查时间窗口
+        now: 当前 UTC 时间；``None`` 时使用系统时钟
+
+    Returns:
+        ``"missing"`` / ``"invalid"`` / ``"stale"``；有效时返回 ``None``
+    """
+    if not value:
+        return "missing"
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return "invalid"
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    current = now if now is not None else datetime.now(UTC)
+    if current.tzinfo is None:
+        current = current.replace(tzinfo=UTC)
+    if parsed - current > VERIFIED_TS_FUTURE_TOLERANCE:
+        return "invalid"
+    if ttl_days <= 0:
+        return None
+    effective_ttl = min(ttl_days, MAX_VERIFIED_TTL_DAYS)
+    if current - parsed > timedelta(days=effective_ttl):
+        return "stale"
+    return None

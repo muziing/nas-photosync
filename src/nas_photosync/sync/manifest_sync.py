@@ -104,6 +104,19 @@ def _card_capacity_mismatch(
     return difference > tolerance
 
 
+def _manifest_is_trusted(manifest: ManifestStore) -> bool:
+    """
+    判断清单当前是否值得信任
+
+    Args:
+        manifest: 本地清单存储
+
+    Returns:
+        ``False`` 表示权限/属主/schema 异常刚刚隔离过，不得写入可信状态
+    """
+    return getattr(manifest, "trusted_permissions", True) is not False
+
+
 def _ensure_card_record(
     manifest: ManifestStore,
     card: CardIdentity,
@@ -258,6 +271,11 @@ def begin_manifest_pass(
     """
     if manifest is None or not card.reliable or card.card_id is None:
         return
+    if not _manifest_is_trusted(manifest):
+        logger.warning(
+            "Skipping manifest update: manifest is untrusted until recreated"
+        )
+        return
 
     _ensure_card_record(manifest, card, now)
     _update_manifest_trusted(
@@ -291,6 +309,9 @@ def record_hashed_photos(
     """
     if manifest is None or not card.reliable or card.card_id is None:
         return
+    if not _manifest_is_trusted(manifest):
+        logger.warning("Skipping manifest hash update: manifest is untrusted")
+        return
 
     _update_manifest_hashed(
         manifest,
@@ -318,6 +339,8 @@ def finish_manifest_pass(
         full_hash: 本轮是否按全量哈希处理
     """
     if manifest is None or not card.reliable or card.card_id is None:
+        return
+    if not _manifest_is_trusted(manifest):
         return
 
     manifest.mark_initialized(card.card_id, now)
