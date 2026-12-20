@@ -3,7 +3,7 @@
 > 文档类型：架构分册
 > 状态：当前实现
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-18
+> 最后更新：2026-12-20
 > 读者：需要理解包结构、依赖方向或运行时装配的开发者
 >
 > 相关文档：
@@ -260,7 +260,8 @@ _direct_upload       # transfer.strategy=direct 或单个超大文件回退直�
 `_resolve_mount` 与 `_identify_card` 委托给 `sync/discovery.py`；
 `_verify_samples`、`_stage_and_upload`、`_direct_upload`、`_upload` 只保留薄委托，
 具体阶段实现分别在 `sync/verify.py`、`sync/staging.py`、`sync/hashing.py`、
-`sync/upload.py`。完整阶段说明见 [`development.md`](development.md) 第 4.2 节。
+`sync/upload.py`。阶段职责与 dry-run/preview 边界以上文流程与
+[`design/preview-design.md`](design/preview-design.md) 为准。
 
 统一出口负责：
 
@@ -480,15 +481,11 @@ tests/
 
 ## 8. 验证命令
 
-```bash
-uv run pytest
-uv run ruff check .
-uv run ruff format --check .
-uv run mypy src
-uv run python devtools/check-docstrings.py
-uv run python devtools/check-coverage.py
-uv run python devtools/check-version.py
-uv build
-```
+开发环境、常用测试与提交前门禁统一见 [`development.md`](development.md)
+第 2、9 节；修改架构或依赖边界时至少运行：
 
-覆盖率和完整提交前门禁见 [`development.md`](development.md) 第 2.3、9 节。
+```bash
+uv run pytest tests/test_architecture.py -q --no-cov
+uv run ruff check .
+uv run mypy src
+```

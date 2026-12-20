@@ -1331,12 +1331,17 @@ uv run pytest tests/test_docs_links.py -q --no-cov
 明确标注的有限结论。在线结论以受信任的 NAS 账本和目录状态为前提，被攻陷的
 NAS 不提供可信备份证明。
 
-## 18. SEC-05 加固记录（2026-12-19）
+## 18. 安全加固记录（SEC-05、SEC-12）
 
 - 严格拉取始终忽略 `ledger.verify_segments: false` 并强制校验段
   `.sha256` 边车；缺失/损坏边车返回 `incomplete` / `ledger_incomplete`；
-  （`read_only=True` 只表示不创建远端目录，本地镜像/缓存仍会被更新）；
-- 在线核验结果新增稳定警告 `remote_content_not_hashed`，人类可读输出明确
-  提示未重新计算 NAS 端内容哈希以及被攻陷 NAS 可伪造账本与文件；
-- 文档明确 `verify-card` 不是被攻陷 NAS 场景下的可信备份证明；未新增远端
-  内容哈希模式，保留现有 `audit --hash` 作为可信 NAS 前提下的内容一致性检查。
+  `read_only=True` 只表示不创建远端目录，本地镜像/缓存仍会被更新；
+- 在线核验结果带稳定警告 `remote_content_not_hashed`，明确远端只做大小确认、
+  未重新计算 NAS 内容哈希；不新增远端内容哈希模式，保留 `audit --hash` 作为
+  可信 NAS 前提下的内容一致性检查；
+- `--quick` 仅信任带合法 `verified_ts`（且未超过 `fast_skip.verified_ttl_days`）
+  的清单条目；清单/缓存权限或属主异常时分别输出
+  `manifest_permissions_untrusted` / `ledger_cache_permissions_untrusted` 并
+  回退为 `unverified`/`incomplete`，不可信清单会被隔离重建；
+- 被攻陷 NAS 可同时伪造账本、边车与同大小文件，`safe` 不提供独立于 NAS 的
+  可信备份证明。最终实现摘要见 [`../security-hardening.md`](../security-hardening.md)。

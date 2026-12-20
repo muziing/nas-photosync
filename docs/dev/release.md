@@ -7,7 +7,7 @@
 > 读者：维护者、发布负责人
 >
 > 相关文档：
-> [`security-hardening.md`](security-hardening.md)（安全加固待办与发布安全门禁）、
+> [`security-hardening.md`](security-hardening.md)（安全加固完成基线与发布安全门禁）、
 > [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md)、
 > [`development.md`](development.md)、
 > [`../user/install-linux-desktop.md`](../user/install-linux-desktop.md)、
