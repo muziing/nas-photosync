@@ -3,7 +3,7 @@
 > 文档类型：分发设计
 > 状态：已发布（0.7.0，2026-12-18；含 `preview` 本地预览、WebDAV 客户端流式导入/采纳、`transfer.rename.*` 改名重试与 `WITH_WEBDAV` 构建参数，自动化测试与 CI 全矩阵验证已完成）
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-19
+> 最后更新：2026-12-20
 > 读者：维护者、发布负责人
 >
 > 相关文档：
@@ -125,9 +125,9 @@
 ### 3.3 版本号
 
 - 采用 `MAJOR.MINOR.PATCH`，0.x 阶段 MINOR 允许包含行为变化；
-- 唯一事实来源仍是 `pyproject.toml` 的 `version`；
-- `src/nas_photosync/core/version.py::__version__` 必须与之一致，由测试和
-  `devtools/check-version.py` 双重检查；`__init__.py` 只做 re-export；
+- 版本号在 `pyproject.toml` 的 `version` 与
+  `src/nas_photosync/core/version.py::__version__` 双处同步维护；两者不一致会由
+  测试和 `devtools/check-version.py` 拦截，`__init__.py` 只做 re-export；
 - Git tag 固定为 `v<version>`，发布 workflow 校验 tag 与版本一致；
 - 首个 PyPI 版本定为 `0.5.1`：包含 Python 3.12 支持、打包完善、
   `system` 命令，足以区别于仅源码可用的 0.4.0。

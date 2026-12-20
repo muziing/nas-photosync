@@ -45,6 +45,7 @@ from nas_photosync.core.fsutil import (
     ensure_private_dir,
     open_regular_file,
 )
+from nas_photosync.sync.fastskip_models import MAX_VERIFIED_TTL_DAYS
 
 logger = logging.getLogger(__name__)
 
@@ -1029,10 +1030,24 @@ class Config:
             minimum=0.0,
             exclusive=False,
         )
+        loop_interval = _parse_watch_number(
+            watch.get("loop_interval_sec", 10.0),
+            "source.watch.loop_interval_sec",
+            minimum=0.0,
+            exclusive=False,
+        )
+        removed_settle = _parse_watch_number(
+            watch.get("removed_settle_sec", 5.0),
+            "source.watch.removed_settle_sec",
+            minimum=0.0,
+            exclusive=False,
+        )
         return WatchSettings(
             poll_interval_sec=poll_interval,
             settle_sec=settle,
             timeout_sec=timeout,
+            loop_interval_sec=loop_interval,
+            removed_settle_sec=removed_settle,
         )
 
     def sound_settings(self) -> SoundSettings:
@@ -1322,6 +1337,25 @@ class Config:
             "fast_skip.full_hash_interval_days",
             default=0,
         )
+
+    @property
+    def verified_ttl_days(self) -> int:
+        """可信清单条目最长有效天数；``0`` 表示不检查时间窗口"""
+        value = _parse_non_negative_int(
+            self.fast_skip.get("verified_ttl_days", 0),
+            "fast_skip.verified_ttl_days",
+            default=0,
+            maximum=None,
+        )
+        if value > MAX_VERIFIED_TTL_DAYS:
+            logger.warning(
+                "fast_skip.verified_ttl_days is too large: %s (maximum %s); "
+                "clamping to the maximum",
+                value,
+                MAX_VERIFIED_TTL_DAYS,
+            )
+            return MAX_VERIFIED_TTL_DAYS
+        return value
 
     @property
     def audit(self) -> dict[str, Any]:

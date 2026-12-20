@@ -37,6 +37,7 @@ def hash_candidates(
     feedback: Feedback,
     detected_mount: Path | None,
     full_hash_effective: bool,
+    record_manifest_hashes: bool = True,
 ) -> tuple[list[PhotoFile], SyncResult | None]:
     """
     计算候选照片哈希、去重并更新清单
@@ -53,6 +54,8 @@ def hash_candidates(
         feedback: 声音/通知门面
         detected_mount: 已识别的挂载点，用于结果对象
         full_hash_effective: 本轮是否按全量哈希处理
+        record_manifest_hashes: 是否把本轮哈希写入清单并标记已验证；
+            本地账本缓存权限异常时为 ``False``
 
     Returns:
         ``(new_photos, result)``；没有新照片时 ``result`` 为成功结果
@@ -97,13 +100,18 @@ def hash_candidates(
     )
 
     now = utc_now_iso()
+    manifest_trusted = manifest is None or (
+        getattr(manifest, "trusted_permissions", True) is not False
+    )
     try:
         _update_manifest_after_scan(
             manifest,
             card=card,
             mount_point=mount_point,
             plan=plan,
-            hashed_photos=candidates,
+            hashed_photos=candidates
+            if record_manifest_hashes and manifest_trusted
+            else [],
             now=now,
             full_hash=full_hash_effective,
         )

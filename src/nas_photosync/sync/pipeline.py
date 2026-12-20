@@ -95,6 +95,11 @@ class PipelineConfig(Protocol):
         ...
 
     @property
+    def verified_ttl_days(self) -> int:
+        """可信清单条目最长有效天数；``0`` 表示不限制"""
+        ...
+
+    @property
     def performance(self) -> dict[str, Any]:
         """性能与缓存配置"""
         ...
@@ -167,6 +172,7 @@ class SyncPipeline:
         self._manifest: ManifestStore | None = None
         self._processed: set[str] = set()
         self._processed_metadata: list[ProcessedMetadata] = []
+        self._cache_untrusted = False
 
     def run(self, request: SyncRequest) -> SyncResult:
         """
@@ -179,6 +185,7 @@ class SyncPipeline:
             结构化同步结果；未预期异常也会转换为 ``SyncStatus.ERROR``
         """
         self._request = request
+        self._cache_untrusted = False
 
         # 与原流程一致：即使未识别到相机卡，也会打开本地缓存并在结束时关闭。
         self._store = self.deps.store_factory()
@@ -309,7 +316,11 @@ class SyncPipeline:
             try:
                 exif_time = self.deps.scanner.read_exif_datetime(photo.path)
             except Exception as exc:  # noqa: BLE001 - 预览失败不能阻断诊断
-                logger.debug("dry-run: failed to read EXIF for %s: %s", photo.path, exc)
+                logger.debug(
+                    "dry-run: failed to read EXIF for %s (%s)",
+                    photo.path,
+                    type(exc).__name__,
+                )
                 exif_time = None
 
             photo_time = (
@@ -390,8 +401,25 @@ class SyncPipeline:
             pushed = self._ledger.flush_outbox()
             if pushed:
                 logger.info("Retried pushing %s outbox segments", pushed)
+
+        cache_untrusted = getattr(self._store, "trusted_permissions", True) is False
+        self._cache_untrusted = cache_untrusted
         try:
-            fetched = self._ledger.pull(read_only=self._request.dry_run)
+            if cache_untrusted:
+                # 缓存权限异常/带待重建标记时可能已被注入伪造 processed 行：
+                # 先清空再严格从远端账本重建；仅重建成功才清除不可信标记。
+                logger.warning(
+                    "Ledger cache is untrusted; discarding the local cache and "
+                    "rebuilding from the strict remote ledger"
+                )
+                self._store.clear_cache()
+                fetched = self._ledger.pull(
+                    strict=True,
+                    read_only=self._request.dry_run,
+                )
+                self._store.mark_strict_rebuild_complete()
+            else:
+                fetched = self._ledger.pull(read_only=self._request.dry_run)
         except Exception as exc:
             logger.error("Ledger pull failed: %s", exc)
             if self._request.dry_run:
@@ -558,8 +586,20 @@ class SyncPipeline:
             enabled=config.fast_skip_known == "auto",
             full_hash=self._request.full_hash,
             verify_sample=effective_verify_sample,
+            verified_ttl_days=config.verified_ttl_days,
         )
-        if self._manifest is None:
+        if self._cache_untrusted or (
+            getattr(self._store, "trusted_permissions", True) is False
+        ):
+            logger.warning(
+                "Ledger cache is untrusted; fast skip is disabled for this run"
+            )
+            plan = FastSkipPlan.candidates_only(
+                photos,
+                reason="ledger_cache_permissions_untrusted",
+                card=card,
+            )
+        elif self._manifest is None:
             plan = FastSkipPlan.candidates_only(
                 photos,
                 reason="manifest_unavailable",
@@ -720,6 +760,14 @@ class SyncPipeline:
             detected_mount=self._detected_mount,
             udev_mode=self._request.udev_mode,
             before_upload=lambda: self._check_card_before_upload(mount_point, card),
+            record_manifest_hashes=not (
+                self._cache_untrusted
+                or getattr(self._store, "trusted_permissions", True) is False
+                or (
+                    self._manifest is not None
+                    and getattr(self._manifest, "trusted_permissions", True) is False
+                )
+            ),
         )
 
     def _direct_upload(
@@ -769,6 +817,14 @@ class SyncPipeline:
             feedback=self.deps.feedback,
             detected_mount=self._detected_mount,
             full_hash_effective=full_hash_effective,
+            record_manifest_hashes=not (
+                self._cache_untrusted
+                or getattr(self._store, "trusted_permissions", True) is False
+                or (
+                    self._manifest is not None
+                    and getattr(self._manifest, "trusted_permissions", True) is False
+                )
+            ),
         )
 
     def _upload(self, new_photos: list[PhotoFile]) -> SyncResult:

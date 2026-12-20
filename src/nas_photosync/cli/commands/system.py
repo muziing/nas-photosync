@@ -30,6 +30,7 @@ from nas_photosync.app.udev_mount import (
     mount_udev_device,
     unmount_udev_device,
 )
+from nas_photosync.core.filenames import escape_control_characters
 from nas_photosync.core.i18n import tr
 
 logger = logging.getLogger(__name__)
@@ -43,26 +44,42 @@ def _print_report(report: InstallReport) -> None:
         report: 文件动作与命令列表
     """
     for action in report.actions:
+        path = escape_control_characters(str(action.path))
         if action.action == ACTION_CREATE:
-            print(tr("create: %(path)s", path=action.path))
+            print(tr("create: %(path)s", path=path))
         elif action.action == ACTION_UPDATE:
-            print(tr("update: %(path)s", path=action.path))
+            print(tr("update: %(path)s", path=path))
         elif action.action == ACTION_REMOVE:
-            print(tr("remove: %(path)s", path=action.path))
+            print(tr("remove: %(path)s", path=path))
         elif action.action == ACTION_MISSING:
-            print(tr("already absent: %(path)s", path=action.path))
+            print(tr("already absent: %(path)s", path=path))
         else:
-            print(tr("unchanged: %(path)s", path=action.path))
+            print(tr("unchanged: %(path)s", path=path))
         if action.backup is not None:
-            print(tr("backup: %(path)s", path=action.backup))
+            print(
+                tr(
+                    "backup: %(path)s",
+                    path=escape_control_characters(str(action.backup)),
+                )
+            )
 
     if report.dry_run:
         for command in report.commands:
-            print(tr("would run: %(command)s", command=command_text(command)))
+            print(
+                tr(
+                    "would run: %(command)s",
+                    command=escape_control_characters(command_text(command)),
+                )
+            )
         print(tr("Dry run: no changes were written."))
     else:
         for command in report.commands:
-            print(tr("ran: %(command)s", command=command_text(command)))
+            print(
+                tr(
+                    "ran: %(command)s",
+                    command=escape_control_characters(command_text(command)),
+                )
+            )
 
 
 def _status(args: argparse.Namespace) -> int:
@@ -81,12 +98,17 @@ def _status(args: argparse.Namespace) -> int:
     except system_app.SystemIntegrationError:
         print(tr("Executable: not found"))
     else:
-        print(tr("Executable: %(path)s", path=executable))
+        print(
+            tr(
+                "Executable: %(path)s",
+                path=escape_control_characters(str(executable)),
+            )
+        )
 
     print(tr("Managed files:"))
     for path in managed_paths():
         label = tr("installed") if path.exists() else tr("missing")
-        print(f"  [{label}] {path}")
+        print(f"  [{label}] {escape_control_characters(str(path))}")
     return 0
 
 
@@ -150,7 +172,12 @@ def cmd_system(args: argparse.Namespace) -> int:
             return 2
     except system_app.SystemIntegrationError as exc:
         logger.error("system integration failed: %s", exc)
-        print(tr("Error: %(error)s", error=exc))
+        print(
+            tr(
+                "Error: %(error)s",
+                error=escape_control_characters(str(exc)),
+            )
+        )
         return 1
 
     _print_report(report)

@@ -375,3 +375,346 @@ def test_upload_detects_source_removed_after_transfer(tmp_path: Path) -> None:
         ok, error = backend.upload_one_sftp(local, "/photos/a.JPG", 10)
     assert ok is False
     assert "changed during upload" in (error or "")
+
+
+class _ChunkedStream:
+    """按固定块大小返回数据的伪管道流"""
+
+    def __init__(
+        self,
+        data: bytes,
+        *,
+        chunk_size: int = 65536,
+        block_event: object | None = None,
+    ) -> None:
+        """保存数据、块大小与可选超时阻塞事件"""
+        self._data = data
+        self._pos = 0
+        self._chunk_size = chunk_size
+        self._block_event = block_event
+        self.closed = False
+
+    def read(self, size: int) -> bytes:
+        """模拟管道读取，可阻塞等待进程被终止"""
+        if self._block_event is not None:
+            self._block_event.wait(2)
+            return b""
+        take = min(size, self._chunk_size, len(self._data) - self._pos)
+        if take <= 0:
+            return b""
+        chunk = self._data[self._pos : self._pos + take]
+        self._pos += take
+        return chunk
+
+    def close(self) -> None:
+        """标记流已关闭"""
+        self.closed = True
+
+
+class _FakeProcess:
+    """可注入 stdout/stderr 与终止行为的伪 Popen 进程"""
+
+    def __init__(
+        self,
+        *,
+        stdout: bytes = b"",
+        stderr: bytes = b"",
+        returncode: int | None = 0,
+        stdout_chunk_size: int = 65536,
+        block_event: object | None = None,
+    ) -> None:
+        """构造伪进程及管道"""
+        import threading
+
+        event = block_event or threading.Event()
+        self.returncode = returncode
+        self._event = event
+        self.stdout = _ChunkedStream(
+            stdout,
+            chunk_size=stdout_chunk_size,
+            block_event=block_event,
+        )
+        self.stderr = _ChunkedStream(stderr)
+        self.killed = False
+        self._blocking = block_event is not None
+
+    def wait(self) -> int:
+        """返回退出码"""
+        return int(self.returncode or 0)
+
+    def poll(self) -> int | None:
+        """返回当前退出状态；阻塞场景返回 None 直到被终止"""
+        if self._blocking and not self.killed:
+            return None
+        return self.returncode
+
+    def kill(self) -> None:
+        """标记已终止并解除阻塞读取"""
+        self.killed = True
+        self.returncode = -9
+        if self._event is not None:
+            self._event.set()
+
+
+class TestSftpDownloadSizeLimit:
+    """SFTP 下载与文本读取有界流式传输"""
+
+    def test_streaming_download_success(self, tmp_path: Path) -> None:
+        """提供 max_bytes 时流式 ssh cat 写入本地文件"""
+        import nas_photosync.target.sftp as sftp_module
+
+        backend = _backend(tmp_path)
+        destination = tmp_path / "out" / "a.JPG"
+        process = _FakeProcess(stdout=b"data")
+        with patch.object(
+            sftp_module.subprocess, "Popen", return_value=process
+        ) as popen:
+            assert (
+                backend.download_file("/photos/a.JPG", destination, max_bytes=100) == 4
+            )
+        argv = popen.call_args.args[0]
+        assert argv[-1] == "cat -- /photos/a.JPG"
+        assert destination.read_bytes() == b"data"
+
+    def test_download_aborts_oversized_before_full_disk_write(
+        self, tmp_path: Path
+    ) -> None:
+        """超过 max_bytes 时立即终止子进程、删除部分文件并安全失败"""
+        import nas_photosync.target.sftp as sftp_module
+
+        backend = _backend(tmp_path)
+        destination = tmp_path / "out" / "big.JPG"
+        process = _FakeProcess(stdout=b"0123456789", stdout_chunk_size=3)
+        with patch.object(sftp_module.subprocess, "Popen", return_value=process):
+            with pytest.raises(TargetUnavailableError, match="exceeded size limit"):
+                backend.download_file("/photos/big.JPG", destination, max_bytes=4)
+        assert process.killed is True
+        assert not destination.exists()
+
+    def test_streaming_download_error_and_timeout_paths(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """非零退出、Popen 失败与超时均映射为 TargetUnavailableError 并清理"""
+        import nas_photosync.target.sftp as sftp_module
+
+        backend = _backend(tmp_path)
+        destination = tmp_path / "out" / "a.JPG"
+
+        denied = _FakeProcess(stderr=b"denied\n", returncode=1)
+        with patch.object(sftp_module.subprocess, "Popen", return_value=denied):
+            with pytest.raises(TargetUnavailableError, match="denied"):
+                backend.download_file("/photos/a.JPG", destination, max_bytes=100)
+        assert not destination.exists()
+
+        with patch.object(
+            sftp_module.subprocess, "Popen", side_effect=OSError("no ssh")
+        ):
+            with pytest.raises(TargetUnavailableError, match="failed"):
+                backend.download_file("/photos/a.JPG", destination, max_bytes=100)
+
+        monkeypatch.setattr(sftp_module, "REMOTE_DOWNLOAD_TIMEOUT_SECONDS", 0.02)
+        timeout_process = _FakeProcess(block_event=__import__("threading").Event())
+        with patch.object(
+            sftp_module.subprocess, "Popen", return_value=timeout_process
+        ):
+            with pytest.raises(TargetUnavailableError, match="timed out"):
+                backend.download_file("/photos/a.JPG", destination, max_bytes=100)
+        assert timeout_process.killed is True
+        assert not destination.exists()
+
+    def test_download_cleanup_failure_is_ignored(self, tmp_path: Path) -> None:
+        """超限后删除部分文件失败时仍抛出大小上限错误"""
+        import nas_photosync.target.sftp as sftp_module
+
+        backend = _backend(tmp_path)
+        destination = tmp_path / "out" / "big.JPG"
+        process = _FakeProcess(stdout=b"0123456789", stdout_chunk_size=3)
+        real_unlink = Path.unlink
+
+        def fail_unlink(self: Path, missing_ok: bool = False) -> None:
+            """仅让目标部分文件删除失败"""
+            if self == destination:
+                raise OSError("locked")
+            real_unlink(self, missing_ok=missing_ok)
+
+        with (
+            patch.object(sftp_module.subprocess, "Popen", return_value=process),
+            patch.object(Path, "unlink", fail_unlink),
+        ):
+            with pytest.raises(TargetUnavailableError, match="exceeded size limit"):
+                backend.download_file("/photos/big.JPG", destination, max_bytes=4)
+        assert destination.exists()
+
+    def test_read_text_streaming_limits_and_errors(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog
+    ) -> None:
+        """read_text 使用有界流式读取，覆盖超限、超时、非零与启动失败"""
+        import logging
+
+        import nas_photosync.target.sftp as sftp_module
+
+        backend = _backend(tmp_path)
+
+        ok_process = _FakeProcess(stdout=b"content")
+        with patch.object(
+            sftp_module.subprocess, "Popen", return_value=ok_process
+        ) as popen:
+            assert backend.read_text("/ledger/a.jsonl") == "content"
+        assert popen.call_args.args[0][-1] == "cat -- /ledger/a.jsonl"
+
+        monkeypatch.setattr(sftp_module, "MAX_TEXT_RESPONSE_BYTES", 4)
+        over_process = _FakeProcess(stdout=b"0123456789", stdout_chunk_size=3)
+        with patch.object(sftp_module.subprocess, "Popen", return_value=over_process):
+            with caplog.at_level(logging.ERROR):
+                with pytest.raises(TargetUnavailableError, match="size limit"):
+                    backend.read_text("/ledger/a.jsonl")
+        assert over_process.killed is True
+        assert "exceeds size limit" in caplog.text
+
+        monkeypatch.setattr(sftp_module, "MAX_TEXT_RESPONSE_BYTES", 1024)
+        with patch.object(
+            sftp_module.subprocess, "Popen", side_effect=OSError("no ssh")
+        ):
+            with pytest.raises(TargetUnavailableError, match="read failed"):
+                backend.read_text("/ledger/a.jsonl")
+
+        denied = _FakeProcess(stderr=b"denied\n", returncode=1)
+        with patch.object(sftp_module.subprocess, "Popen", return_value=denied):
+            with pytest.raises(RuntimeError, match="denied"):
+                backend.read_text("/ledger/a.jsonl")
+
+        monkeypatch.setattr(sftp_module, "REMOTE_QUERY_TIMEOUT_SECONDS", 0.02)
+        timeout_process = _FakeProcess(block_event=__import__("threading").Event())
+        with patch.object(
+            sftp_module.subprocess, "Popen", return_value=timeout_process
+        ):
+            with pytest.raises(TargetUnavailableError, match="timed out"):
+                backend.read_text("/ledger/a.jsonl")
+
+    def test_stderr_capture_is_bounded(self) -> None:
+        """stderr 排空线程只保留有限字节且不阻塞"""
+        import io
+
+        import nas_photosync.target.sftp as sftp_module
+
+        chunks: list[bytes] = []
+        sftp_module._read_stderr_bounded(io.BytesIO(b"0123456789"), chunks, max_bytes=4)
+        assert chunks == [b"0123"]
+
+        class BrokenStream:
+            """读取抛异常的 stderr 流"""
+
+            def read(self, _size: int) -> bytes:
+                """模拟管道错误"""
+                raise OSError("broken")
+
+        sftp_module._read_stderr_bounded(BrokenStream(), chunks, max_bytes=4)
+        assert chunks == [b"0123"]
+        sftp_module._read_stderr_bounded(None, chunks, max_bytes=4)
+        assert chunks == [b"0123"]
+
+
+def test_streaming_download_post_transfer_size_fallback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """流式传输后仍按本地文件实际大小做兜底校验"""
+    import nas_photosync.target.sftp as sftp_module
+
+    backend = _backend(tmp_path)
+    destination = tmp_path / "out" / "fallback.JPG"
+
+    def fake_bounded(argv, *, timeout, max_bytes, sink=None):
+        """模拟传输未报告超限但落盘内容超过上限"""
+        del argv, timeout, max_bytes
+        assert sink is not None
+        sink.write(b"0123456789")
+        return (0, b"", b"", 1, False, False)
+
+    monkeypatch.setattr(sftp_module, "_run_process_bounded", fake_bounded)
+    with pytest.raises(TargetUnavailableError, match="exceeded size limit"):
+        backend.download_file("/photos/a.JPG", destination, max_bytes=4)
+    assert not destination.exists()
+
+
+def test_sftp_read_text_uses_smaller_sidecar_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog
+) -> None:
+    """SFTP `.sha256` 边车读取使用更小的 4 KiB 上限"""
+    import logging
+
+    import nas_photosync.target.sftp as sftp_module
+
+    backend = _backend(tmp_path)
+    monkeypatch.setattr(sftp_module, "MAX_TEXT_RESPONSE_BYTES", 1024)
+    monkeypatch.setattr(sftp_module, "MAX_SIDECAR_RESPONSE_BYTES", 4)
+    process = _FakeProcess(stdout=b"0123456789", stdout_chunk_size=3)
+    with patch.object(sftp_module.subprocess, "Popen", return_value=process):
+        with caplog.at_level(logging.ERROR):
+            with pytest.raises(TargetUnavailableError, match="size limit"):
+                backend.read_text("/ledger/seg.jsonl.sha256")
+    assert process.killed is True
+    assert "exceeds size limit" in caplog.text
+
+
+def test_bounded_process_helper_defensive_branches(tmp_path: Path) -> None:
+    """终止/关闭失败、空 stdout 与 sink 写入异常均不会泄漏进程或掩盖错误"""
+    import io
+
+    import nas_photosync.target.sftp as sftp_module
+
+    class KillFails:
+        """kill 抛 OSError 的进程"""
+
+        def kill(self) -> None:
+            """模拟进程已退出"""
+            raise OSError("gone")
+
+    sftp_module._terminate_process(KillFails())
+
+    class CloseFails:
+        """close 抛 OSError 的流"""
+
+        def close(self) -> None:
+            """模拟关闭失败"""
+            raise OSError("closed")
+
+    sftp_module._close_stream(CloseFails())
+    sftp_module._close_stream(object())
+
+    class NoStdoutProcess:
+        """stdout 为 None 的极简进程"""
+
+        stdout = None
+        stderr = io.BytesIO(b"")
+
+        def wait(self) -> int:
+            """立即成功退出"""
+            return 0
+
+    monkeypatch = pytest.MonkeyPatch()
+    try:
+        monkeypatch.setattr(
+            sftp_module.subprocess,
+            "Popen",
+            lambda *_args, **_kwargs: NoStdoutProcess(),
+        )
+        assert sftp_module._run_process_bounded(["fake"], timeout=1, max_bytes=4)[
+            3:
+        ] == (0, False, False)
+    finally:
+        monkeypatch.undo()
+
+    class SinkFails:
+        """写入抛 OSError 的 sink"""
+
+        def write(self, _data: bytes) -> None:
+            """模拟本地写盘失败"""
+            raise OSError("disk full")
+
+    process = _FakeProcess(stdout=b"data")
+    with patch.object(sftp_module.subprocess, "Popen", return_value=process):
+        with pytest.raises(OSError, match="disk full"):
+            sftp_module._run_process_bounded(
+                ["fake"], timeout=1, max_bytes=10, sink=SinkFails()
+            )
+    assert process.killed is True

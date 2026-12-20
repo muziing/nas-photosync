@@ -880,3 +880,53 @@ def test_root_itself_may_be_symlink_anchor(tmp_path: Path) -> None:
     )
     with pytest.raises(ValueError, match="traverses symlink"):
         backend.read_text("/photos/escape/a.txt")
+
+
+def test_read_text_enforces_size_limit_before_and_during_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """本地 read_text 按 16 MiB 上限（测试注入小阈值）拒绝超大文件"""
+    import types
+
+    from nas_photosync.target import TargetUnavailableError
+
+    backend = LocalBackend(tmp_path / "nas")
+    backend.ensure_dir("/ledger")
+    target = backend.root / "ledger" / "large.txt"
+    target.write_bytes(b"0123456789")
+    monkeypatch.setattr(local_module, "MAX_TEXT_RESPONSE_BYTES", 4)
+    with pytest.raises(TargetUnavailableError, match="exceeds size limit"):
+        backend.read_text("/ledger/large.txt")
+
+    real_fstat = local_module.os.fstat
+
+    def fake_fstat(fd: int):
+        """让 fstat 报告小文件，覆盖读取上限加一字节的兜底分支"""
+        info = real_fstat(fd)
+        return types.SimpleNamespace(
+            st_mode=info.st_mode,
+            st_ino=info.st_ino,
+            st_dev=info.st_dev,
+            st_uid=getattr(info, "st_uid", 0),
+            st_size=1,
+        )
+
+    monkeypatch.setattr(local_module.os, "fstat", fake_fstat)
+    with pytest.raises(TargetUnavailableError, match="exceeds size limit"):
+        backend.read_text("/ledger/large.txt")
+
+
+def test_read_text_uses_smaller_sidecar_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`.sha256` 边车读取使用更小的 4 KiB 上限"""
+    from nas_photosync.target import TargetUnavailableError
+
+    backend = LocalBackend(tmp_path / "nas")
+    backend.ensure_dir("/ledger")
+    sidecar = backend.root / "ledger" / "seg.jsonl.sha256"
+    sidecar.write_bytes(b"a" * 64 + b"\n")
+    monkeypatch.setattr(local_module, "MAX_TEXT_RESPONSE_BYTES", 1024)
+    monkeypatch.setattr(local_module, "MAX_SIDECAR_RESPONSE_BYTES", 8)
+    with pytest.raises(TargetUnavailableError, match="exceeds size limit"):
+        backend.read_text("/ledger/seg.jsonl.sha256")

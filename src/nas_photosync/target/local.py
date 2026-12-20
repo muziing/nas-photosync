@@ -23,6 +23,7 @@ import subprocess
 from collections.abc import Collection, Sequence
 from pathlib import Path
 
+from nas_photosync.core.filenames import contains_control_character
 from nas_photosync.core.fsutil import (
     atomic_write_text,
     iter_regular_files,
@@ -37,6 +38,7 @@ from nas_photosync.target.contracts import (
     RemoteFile,
     TargetCapabilities,
     TargetNotFoundError,
+    TargetUnavailableError,
     TargetUnsupportedError,
 )
 
@@ -44,6 +46,10 @@ logger = logging.getLogger(__name__)
 
 # 本地哈希与复制使用的块大小
 _CHUNK_SIZE = 1024 * 1024
+
+# 本地文本/账本段读取上限（与账本段 16 MiB 上限对齐）
+MAX_TEXT_RESPONSE_BYTES = 16 * 1024 * 1024
+MAX_SIDECAR_RESPONSE_BYTES = 4096
 
 # 固定使用导入时平台的 Path 实现，避免运行期测试替换 os.name 时 pathlib
 # 工厂构造出与当前平台不匹配的路径对象。
@@ -226,9 +232,26 @@ class LocalBackend:
         """
         读取本地映射文件（保留原始换行，不做平台换行转换）
 
-        使用 ``O_NOFOLLOW`` 打开并校验为普通文件。
+        使用 ``O_NOFOLLOW`` 打开并校验为普通文件；读取前按
+        :data:`MAX_TEXT_RESPONSE_BYTES`（16 MiB）限制文件大小并只读取上限
+        加一字节，避免被攻陷的本地/共享 NAS 文件耗尽内存。
+
+        Args:
+            remote_path: 逻辑远端路径
+
+        Returns:
+            UTF-8 文本内容
+
+        Raises:
+            TargetUnavailableError: 文件超过大小上限
+            OSError: 打开或读取失败
         """
         path = self._local_path(remote_path)
+        limit = (
+            MAX_SIDECAR_RESPONSE_BYTES
+            if remote_path.endswith(".sha256")
+            else MAX_TEXT_RESPONSE_BYTES
+        )
         fd = open_regular_file(
             path,
             os.O_RDONLY,
@@ -237,9 +260,21 @@ class LocalBackend:
             trusted_root=self.root,
         )
         try:
-            with os.fdopen(fd, encoding="utf-8", newline="") as handle:
+            info = os.fstat(fd)
+            if info.st_size > limit:
+                raise TargetUnavailableError(
+                    f"Local target file exceeds size limit of "
+                    f"{limit} bytes: {remote_path}"
+                )
+            with os.fdopen(fd, "rb") as handle:
                 fd = -1
-                return handle.read()
+                data = handle.read(limit + 1)
+            if len(data) > limit:
+                raise TargetUnavailableError(
+                    f"Local target file exceeds size limit of "
+                    f"{limit} bytes: {remote_path}"
+                )
+            return data.decode("utf-8")
         finally:
             if fd >= 0:
                 os.close(fd)
@@ -259,24 +294,33 @@ class LocalBackend:
         """删除本地映射文件"""
         self._local_path(remote_path).unlink(missing_ok=True)
 
-    def download_file(self, remote_path: str, local_path: Path) -> int:
+    def download_file(
+        self,
+        remote_path: str,
+        local_path: Path,
+        *,
+        max_bytes: int | None = None,
+    ) -> int:
         """
         流式复制本地映射文件到指定本地路径
 
         Args:
             remote_path: 逻辑远端路径
             local_path: 本地目标文件路径
+            max_bytes: 可选实际复制的字节上限；超出时安全失败
 
         Returns:
             实际写入的字节数
 
         Raises:
             TargetNotFoundError: 源文件不存在
+            TargetUnavailableError: 源文件超过大小上限
             OSError: 本地读写失败
         """
         source = self._local_path(remote_path)
         target = _PATH_TYPE(local_path)
         target.parent.mkdir(parents=True, exist_ok=True)
+        limit = None if max_bytes is None else max(0, int(max_bytes))
         total = 0
         try:
             source_fd = open_regular_file(
@@ -292,6 +336,11 @@ class LocalBackend:
             ) from exc
         target_fd = -1
         try:
+            if limit is not None and os.fstat(source_fd).st_size > limit:
+                raise TargetUnavailableError(
+                    f"Local download exceeded size limit of {limit} bytes: "
+                    f"{remote_path}"
+                )
             target_fd = open_regular_file(
                 target,
                 os.O_WRONLY | os.O_CREAT | os.O_TRUNC,
@@ -308,8 +357,13 @@ class LocalBackend:
                         chunk = handle.read(_CHUNK_SIZE)
                         if not chunk:
                             break
-                        destination.write(chunk)
                         total += len(chunk)
+                        if limit is not None and total > limit:
+                            raise TargetUnavailableError(
+                                f"Local download exceeded size limit of {limit} "
+                                f"bytes: {remote_path}"
+                            )
+                        destination.write(chunk)
         finally:
             if source_fd >= 0:
                 os.close(source_fd)
@@ -321,21 +375,87 @@ class LocalBackend:
         """判断本地映射路径是否存在"""
         return self._local_path(remote_path).exists()
 
-    def run_shell(self, command: str, timeout: int = 60) -> str:
-        """在本地执行 shell 命令（导入/审计等维护命令使用）"""
+    @staticmethod
+    def _validate_exiftool_root(photo_root: str) -> str:
+        """
+        校验本地 ``exiftool`` 导入根目录
+
+        必须是绝对路径（POSIX 逻辑路径 ``/...`` 或宿主平台绝对路径）、
+        不以 ``-`` 开头且不含控制字符/NUL，避免被 ``exiftool`` 当作选项或
+        参数文件解析。
+
+        Args:
+            photo_root: 照片根目录字符串
+
+        Returns:
+            原样返回通过校验的路径
+
+        Raises:
+            ValueError: 路径为空、非绝对路径、以 ``-`` 开头或含控制字符
+        """
+        if not photo_root:
+            raise ValueError("photo root must not be empty")
+        if photo_root.startswith("-"):
+            raise ValueError(f"photo root must not start with '-': {photo_root!r}")
+        if contains_control_character(photo_root):
+            raise ValueError(
+                f"photo root contains control character or surrogate: {photo_root!r}"
+            )
+        is_absolute = photo_root.startswith("/") or _PATH_TYPE(photo_root).is_absolute()
+        if not is_absolute:
+            raise ValueError(f"photo root must be an absolute path: {photo_root!r}")
+        return photo_root
+
+    def run_exiftool(self, photo_root: str, timeout: int = 60) -> str:
+        """
+        以 argv 列表调用本地 ``exiftool`` 读取照片元数据
+
+        不经过 shell：参数固定为 JSON 输出与所需 EXIF/文件字段，路径前加
+        ``--`` 结束选项解析并拒绝相对路径/``-`` 开头等危险输入。``exiftool``
+        在部分文件轻微错误时返回 1，此时 stdout 仍可能是可解析 JSON，只有
+        返回码大于 1 才视为致命失败。
+
+        Args:
+            photo_root: 已校验的照片根目录
+            timeout: 命令超时秒数
+
+        Returns:
+            ``exiftool`` 的标准输出 JSON 文本
+
+        Raises:
+            ValueError: ``photo_root`` 不合法
+            RuntimeError: ``exiftool`` 返回码大于 1
+            OSError: ``exiftool`` 不存在或无法执行
+        """
+        root = self._validate_exiftool_root(photo_root)
+        argv = [
+            "exiftool",
+            "-j",
+            "-n",
+            "-DateTimeOriginal",
+            "-CreateDate",
+            "-ModifyDate",
+            "-FileModifyDate",
+            "-GPSLatitude",
+            "-GPSLongitude",
+            "-FileSize",
+            "-r",
+            "--",
+            root,
+        ]
         result = subprocess.run(
-            command,
-            shell=True,
+            argv,
+            shell=False,
             capture_output=True,
             text=True,
             encoding="utf-8",
             errors="replace",
             timeout=timeout,
         )
-        if result.returncode != 0:
+        if result.returncode > 1:
             raise RuntimeError(
-                f"Local command failed ({result.returncode}): {command}\n"
-                f"{result.stderr}"
+                f"Local exiftool failed ({result.returncode}): "
+                f"{' '.join(argv)}\n{result.stderr}"
             )
         return result.stdout
 

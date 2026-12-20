@@ -113,6 +113,7 @@ def default_config() -> dict[str, Any]:
             "known": "auto",
             "verify_sample": 50,
             "full_hash_interval_days": 0,
+            "verified_ttl_days": 0,
         },
         "audit": {
             "nice": 19,

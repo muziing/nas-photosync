@@ -39,9 +39,17 @@ from nas_photosync.sync.fastskip_models import (
     VerificationMatch,
     normalize_relpath,
     photo_mtime_ns,
+    verified_ts_problem,
 )
 
 logger = logging.getLogger(__name__)
+
+# L0 条目 verified_ts 不可用时的统计原因
+_VERIFIED_PROBLEM_REASONS = {
+    "missing": "manifest_unverified",
+    "invalid": "manifest_verified_invalid",
+    "stale": "manifest_verified_stale",
+}
 
 __all__ = [
     "FastSkipPlan",
@@ -71,6 +79,7 @@ def classify_photos(
     processed_hashes: set[str],
     settings: FastSkipSettings,
     exif_reader: Callable[[Path], datetime | None],
+    now: datetime | None = None,
 ) -> FastSkipPlan:
     """
     按 L0/L1/L2 规则分类照片
@@ -84,6 +93,7 @@ def classify_photos(
         processed_hashes: 已处理内容哈希集合
         settings: 快速跳过参数
         exif_reader: 只读 EXIF 时间的函数
+        now: 当前时间，用于校验 verified 时间窗口；``None`` 使用系统时钟
 
     Returns:
         :class:`FastSkipPlan`
@@ -99,6 +109,13 @@ def classify_photos(
         return FastSkipPlan.candidates_only(
             photos,
             reason="disabled",
+            card=card,
+        )
+
+    if getattr(manifest, "trusted_permissions", True) is False:
+        return FastSkipPlan.candidates_only(
+            photos,
+            reason="manifest_permissions_untrusted",
             card=card,
         )
 
@@ -181,18 +198,27 @@ def classify_photos(
                         l0_entry.content_hash is not None
                         and l0_entry.content_hash in processed_hashes
                     ):
-                        plan.trusted.append(
-                            TrustedMatch(
-                                photo=photo,
-                                relpath=relpath,
-                                content_hash=l0_entry.content_hash,
-                                source=l0_entry.source,
-                                verified_ts=l0_entry.verified_ts,
-                            )
+                        problem = verified_ts_problem(
+                            l0_entry.verified_ts,
+                            ttl_days=settings.verified_ttl_days,
+                            now=now,
                         )
-                        plan.count_reason("l0")
-                        continue
-                    plan.count_reason("manifest_hash_not_processed")
+                        if problem is None:
+                            plan.trusted.append(
+                                TrustedMatch(
+                                    photo=photo,
+                                    relpath=relpath,
+                                    content_hash=l0_entry.content_hash,
+                                    source=l0_entry.source,
+                                    verified_ts=l0_entry.verified_ts,
+                                )
+                            )
+                            plan.count_reason("l0")
+                            continue
+                        # 未被完整确认或已过期的条目不能走 L0，继续尝试 L1
+                        plan.count_reason(_VERIFIED_PROBLEM_REASONS[problem])
+                    else:
+                        plan.count_reason("manifest_hash_not_processed")
                 else:
                     plan.count_reason("manifest_changed")
             else:

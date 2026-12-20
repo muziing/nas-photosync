@@ -143,7 +143,8 @@ class DesktopNotifier:
             ]
             if timeout_ms > 0:
                 argv.extend(["--expire-time", str(timeout_ms)])
-            argv.extend([title, body])
+            # -- 结束选项解析，避免以 - 开头的标题/正文被 notify-send 当作选项
+            argv.extend(["--", title, body])
             if self._run(argv, "notify-send"):
                 return
 
@@ -158,6 +159,7 @@ class DesktopNotifier:
                 "/org/freedesktop/Notifications",
                 "--method",
                 "org.freedesktop.Notifications.Notify",
+                "--",
                 "NAS PhotoSync",
                 "0",
                 icon,

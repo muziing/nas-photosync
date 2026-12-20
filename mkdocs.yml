@@ -109,6 +109,7 @@ plugins:
             PyPI 分发设计: PyPI Distribution Design
             流程与规划: Process and Planning
             路线图: Roadmap
+            安全加固基线: Security Hardening Baseline
             发布流程: Release Process
             项目定位: Project Positioning
             竞品参考: Competitive Reference
@@ -163,7 +164,7 @@ nav:
           - PyPI 分发设计: dev/design/pypi-distribution-design.md
       - 流程与规划:
           - 路线图: dev/roadmap.md
-          - 安全加固待办: dev/security-hardening.md
+          - 安全加固基线: dev/security-hardening.md
           - 发布流程: dev/release.md
           - 项目定位: dev/design/project-positioning.md
           - 竞品参考: dev/design/competitive-reference.md

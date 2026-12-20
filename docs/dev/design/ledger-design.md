@@ -2,7 +2,7 @@
 
 > 文档类型：功能设计 / 数据模型
 > 状态：已实现并用于生产
-> 最后更新：2026-12-19
+> 最后更新：2026-12-20
 > 适用范围：NAS 端账本、本地缓存、删除语义、重建/审计、多机扩展、一次性迁移
 >
 > 相关文档：
@@ -216,8 +216,8 @@ NAS PhotoSync 不在 NAS 上安装 Python 或 agent；依赖随后端不同：
 | `backend: local` | 不需要 SSH 命令；照片与账本目录在本机可读写 |
 | SFTP 正常同步 | 远端 `ssh`、`sftp`、`find`、`mkdir`、`cat`、`mv` |
 | SFTP `reconcile` / `audit --hash` | `find`、`sha256sum`；可选 `nice`、`ionice` |
-| SFTP `ledger import --from-nas` / `audit --adopt` | 额外需要 `exiftool` |
-| `backend: webdav` | 可访问的 NAS WebDAV 服务与客户端可选依赖 `httpx`；无远端 shell，`audit --hash`/冲突复用需流式下载计算哈希；`ledger import --from-nas` / `audit --adopt` 同样流式下载到本地临时文件，由客户端解析元数据，需容纳最大单文件的临时空间 |
+| SFTP `ledger import --from-nas` / `audit --hash --adopt` | 额外需要 `exiftool` |
+| `backend: webdav` | 可访问的 NAS WebDAV 服务与客户端可选依赖 `httpx`；无远端 shell，`audit --hash`/冲突复用需流式下载计算哈希；`ledger import --from-nas` / `audit --hash --adopt` 同样流式下载到本地临时文件，由客户端解析元数据，需容纳最大单文件的临时空间 |
 
 SFTP 的 `list_files` 使用 `find -printf`，因此需要 GNU find；账本目录和照片目录都必须是执行 SSH 的用户可读写的路径。本地后端在进程内完成文件操作（`ledger import` 依赖本机提供的解析能力，见用户文档）。WebDAV 后端通过 `PROPFIND Depth: 1` 递归列目录、`PROPFIND`/`HEAD` 读取元数据，账本段使用临时文件 `PUT` + `MOVE Overwrite: T` 原子替换；账本目录和照片目录都必须是 WebDAV 账号可读写的路径。
 
@@ -270,7 +270,9 @@ SFTP 的 `list_files` 使用 `find -printf`，因此需要 GNU find；账本目�
 └── logs/                    # 日志（实际日志路径由配置决定）
 ```
 
-以上路径都可用 `state.*` 覆盖；默认从 `state.dir` 派生。
+状态目录、SQLite/清单、账本镜像、outbox、journal 与锁路径由 `state.*` 派生或
+覆盖；日志路径由 `logging.file` 控制，`local` 后端的目标目录由
+`destination.local.photos_dir` / `ledger_dir` 控制，均不随 `state.dir` 改变。
 
 本地镜像不是装饰：NAS 暂时不可用时，它可以支撑 `rebuild` 和部分审计；同时它也是账本的第二份副本。
 
@@ -351,6 +353,16 @@ flush_outbox 读取 outbox/<host_id>/<name>.jsonl
 该边界只阻止**路径穿越和越界写入/移动**，不等同于内容完整性保证；内容校验、
 事件 schema 与多主机写入边界见 §4.5 与 §5.2。
 
+**本地缓存隔离与 schema 复核**：本地 SQLite 缓存（`cache.db`）权限/属主异常
+或 schema 出现预置 trigger/view/未知对象（包括 `sqliteX*` 伪装名称及通过
+`writable_schema` 预置的 `sqlite_evil`/`SQLITE_evil`；仅白名单放行真实内部
+对象 `sqlite_sequence`、`sqlite_stat1`–`sqlite_stat4` 与
+`sqlite_autoindex_` 前缀索引）时，会删除旧数据库与 WAL/SHM/journal
+并重建为全新受控 schema，同时写入 `cache.db.untrusted` 持久化标记；标记覆盖只读打开、
+dry-run、`verify-card` 与后续所有打开命令，只有严格拉取/重建成功并复核 schema
+后才清除。硬路径问题（符号链接/非普通文件/属主不匹配/父目录符号链接）会在
+`connect` 抛错前先尝试安全写入标记，且不跟随父目录符号链接。
+
 ### 4.5 账本完整性、威胁边界与哈希链/签名评估
 
 本节记录 SEC-05 的信任边界决策与已实现的最小加固方案。
@@ -375,16 +387,24 @@ flush_outbox 读取 outbox/<host_id>/<name>.jsonl
 - **本机写入隔离**：`LedgerClient._push_file` 只允许推送路径属于本机
   `ledger.host_id` 的子目录，拒绝写入其他主机目录；每台机器只写自己的
   `ledger/<host_id>/`，读取时合并所有主机目录。
-- **已知边界（由 SEC-10 跟进）**：当前事件校验限制单字段/路径长度，但
-  `apply_segment_file`、`rebuild_from_mirror`、`flush_outbox` 与摘要计算仍把
-  整个段文件读入内存/按整段文本处理；账本段、outbox 段与单行的大小上限及
-  流式读取由 SEC-10（媒体/网络不可信输入资源上限）统一跟进，本项不改变该
-  边界。SEC-06 已将 `ledger export` 改为流式逐行读取并加固输出权限/原子替换，
-  但未引入单段/总行数与字节上限，仍由 SEC-10 统一实现。
+- **段/outbox 资源上限（SEC-10 已实现）**：账本段、outbox 段与单行的读取
+  受模块常量约束（默认单段 16 MiB、100,000 行、单行 1 MiB；测试可注入小
+  阈值）；`apply_segment_file` 超限时非严格模式记录英文 ERROR 并跳过该段、
+  严格模式抛出 `ValueError`，行数超限同样整段跳过，单行超限按非法行处理；
+  `LedgerClient._sha256_file_candidates`、`_read_text_exact` 与
+  `_parse_outbox_events` 在整文件读取前校验大小，超限 outbox 保留并等待人工
+  处理；`storage/journal.py` 改为流式逐行读取并限制文件大小（16 MiB）与行数
+  （100,000），超限跳过/停止并记录英文告警；`ledger export` 流式逐行读取并
+  限制单段 16 MiB、总量 64 MiB、1,000,000 行与单行 1 MiB，超限返回退出码 1
+  并清理临时输出、保留原目标文件。所有后端 `read_text` 均按 16 MiB 账本段
+  上限限流（WebDAV/SFTP/Local 统一对齐；`.sha256` 边车使用 4 KiB 更小上限），
+  `LedgerClient` 在哈希/写盘前再次校验实际段文本大小与边车 4 KiB 上限；
+  `LedgerStore._read_mirror_sidecar` 读取前以 `fstat` 限制边车 4 KiB；WebDAV
+  详见 [`webdav-backend-design.md`](webdav-backend-design.md)。
 - **rev 上限安全失败**：`LedgerStore.next_rev` 在已缓存 `rev >= MAX_REV`
   时抛出 `RevisionLimitError`（`ValueError` 子类），不再返回越界值；同步
   批次记录 ERROR 并跳过该事件，`restore` / `ignore` 返回退出码 1 并向用户
-  报告修订号上限，`ledger import --from-nas` / `audit --adopt` 同样明确失败
+  报告修订号上限，`ledger import --from-nas` / `audit --hash --adopt` 同样明确失败
   而不是构造非法事件。
 
 **哈希链 / 签名 / HMAC 评估与决策**
@@ -661,13 +681,13 @@ SELECT hash FROM photos WHERE state = 'processed';
 - **先上传并校验通过，再写账本。** 不能提前记录“已上传”；校验失败的文件不写 `uploaded` 事件。
 - **先写本地 outbox，再推送 NAS。** 即使推送失败、SD 卡已经拔掉，下次启动也会先重试 outbox。
 - **上传成功但事件尚未写入时崩溃。** 下次会重新上传同一张照片；确定性文件名、临时文件和不覆盖改名使重复上传结果幂等：最终名已存在且内容一致时直接复用，不会覆盖已有文件。
-- **`sync/watch --dry-run` 是在线只读预演**：会拉取（`read_only`）账本并做只读目标可写预检，但不推送 outbox、不创建远端目录、不哈希、不上传、不写清单、不卸载；完全离线、只读本地缓存/清单的预览由 `preview` 命令提供。
+- **`sync/watch --dry-run` 是在线只读预演**：会严格拉取账本（`read_only=True` 仅表示不创建远端目录，仍会更新本地镜像与缓存；不可信缓存会先被隔离/清空并在严格拉取成功后恢复信任）并做只读目标可写预检，但不推送 outbox、不创建远端目录、不哈希、不上传、不写清单、不卸载；完全离线、只读本地缓存/清单的预览由 `preview` 命令提供。
 
 ### 7.2 锁的行为
 
 - `sync` 使用非阻塞锁：已有任务正在运行时立即失败（udev 为良性跳过退出 0，手动为 1），避免 udev 服务堆积；
 - `watch` 空闲等待不持锁，同步阶段使用非阻塞锁（冲突返回 1）；`watch --loop` 遇锁冲突等待下一轮；
-- `status`、`ledger pull/import`、`rebuild`、`reconcile`、`audit`、`restore`、`ignore`、`verify-card` 使用阻塞锁，等待同步结束后再执行；
+- `status`、`ledger pull/import`、`rebuild`、`reconcile`、`audit`、`restore`、`ignore`、`verify-card`、`preview` 使用阻塞锁，等待同步结束后再执行；`preview` 只读本地状态，不触发反馈或钩子；
 - `ledger export`、`config`、`doctor`、`inspect`、`system` 不持有操作锁；
 - 锁文件默认是 `~/.local/share/nas-photosync/nas-photosync.lock`（可用 `state.lock_path` 覆盖），父目录在加锁时收紧为 `0o700`；锁文件以 `O_NOFOLLOW`/`O_CLOEXEC` 打开并通过 `fstat` 校验为当前用户所有的普通文件，再对已打开 fd 执行 `fchmod(0o600)`，不按路径二次 `chmod`，符号链接锁路径会安全失败；
 - 进程退出或崩溃时内核自动释放锁，不需要手工清理“死锁”。
@@ -835,7 +855,8 @@ nasphotosync audit --hash --adopt
 
 在发现 `unknown` 文件后，可以扫描 NAS 照片目录、计算哈希、生成 `adopted` 事件，把未登记文件补入账本。这个操作会追加事件，不会删除或改写已有事件。
 
-有远端 shell 的 `local`/`sftp` 继续调用 `sha256sum` 与 `exiftool`；无远端 shell
+`local` 在进程内哈希并以 argv 列表调用本机 `exiftool`（无 shell），`sftp`
+通过远端 shell 调用 `sha256sum` 与 `exiftool`（绝对路径 + `--`）；无远端 shell
 的 `webdav` 在 `--hash --adopt` 时合并为单次流式扫描：每个候选文件只下载一次，
 所有文件计算 SHA-256，仅账本未知路径额外解析元数据并生成 adopted 事件，避免
 二次下载整个照片库。认证/权限/网络错误中止且不写事件；单独消失的 404 文件跳过
@@ -1123,5 +1144,5 @@ nasphotosync audit --hash
 - 旧数据库的 `original_path` 不可靠，不作为迁移依据；
 - 旧数据库中的测试记录不会被采纳；
 - `CAMERA_PHOTOS_OLD` 等此前人工上传的副本不扫描、不采纳、不校验；
-- 迁移扫描在有远端 shell 时使用 NAS 上的 `sha256sum` 和 `exiftool`；无远端 shell（WebDAV）时由客户端流式下载文件计算哈希并解析 EXIF/GPS/HEIF/视频容器时间，Ubuntu 端负责时区解析和事件生成；
+- 迁移扫描在 SFTP 上使用远端 `sha256sum` 和 `exiftool`，`local` 在进程内哈希并以 argv 列表调用本机 `exiftool`（无 shell、路径前 `--`），远端 shell 路径必须为绝对 POSIX 路径且命令使用 `--`；无远端 shell（WebDAV）时由客户端流式下载文件计算哈希并解析 EXIF/GPS/HEIF/视频容器时间，Ubuntu 端负责时区解析和事件生成；
 - 迁移完成后，账本记录的是“现存照片”的集合；已删除的历史照片无法通过扫描恢复。

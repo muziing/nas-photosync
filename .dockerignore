@@ -1,17 +1,70 @@
+# 构建上下文只保留 pyproject.toml、uv.lock、README/LICENSE 与 src；
+# 与 .gitignore 对齐，排除版本控制、开发产物、本地配置与敏感文件。
+
+# 版本控制与本地私有笔记
 .git
+.gitattributes
 .gitignore
-.venv
-.pytest_cache
-.mypy_cache
-.ruff_cache
+.local-notes/
+
+# Python 虚拟环境与缓存
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+
+# 测试、覆盖率与工具缓存
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 .coverage
 .coverage.*
-htmlcov
-dist
-build
-*.egg-info
-docs
-tests
-scripts
+coverage.json
+htmlcov/
+
+# 文档、测试、开发工具与仓库辅助文件（镜像运行不需要）
+.github/
+.vscode/
+.idea/
+docs/
+tests/
+scripts/
+devtools/
+docker/
+hooks/
+overrides/
+site/
+*.sublime-project
+*.sublime-workspace
+
+# 构建/发布产物
+build/
+dist/
+wheels/
+
+# 本地配置、日志、数据库与敏感文件
+config/
+logs/
+*.log
+*.db*
+*.sqlite*
+*.tmp
+*.bak
+*.sftp
+.env*
+*.pem
+*.key
+*.p12
+*.pfx
+
+# 操作系统与编辑器临时文件
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+
+# Docker 自身的构建说明文件不需要进入镜像
 Dockerfile
 .dockerignore
