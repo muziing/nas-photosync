@@ -52,7 +52,7 @@ docs/
     development.md           开发手册
     architecture.md          架构
     roadmap.md               路线图与优先级
-    security-hardening.md    安全加固待办与阶段
+    security-hardening.md    安全加固完成基线与边界
     release.md               发布检查与操作步骤
     design/                  功能设计
     test-plans/              实机验收
@@ -89,11 +89,11 @@ docs/
 
 | 文档 | 权威范围 |
 |---|---|
-| [`dev/README.md`](dev/README.md) | 开发入口、阅读顺序、文档维护约定、单一事实来源 |
+| [`dev/README.md`](dev/README.md) | 开发入口、阅读顺序、代码改动时的文档同步与维护约定 |
 | [`dev/development.md`](dev/development.md) | 开发环境、常用命令、代码结构、扩展、测试、构建、约定 |
 | [`dev/architecture.md`](dev/architecture.md) | 包结构、依赖方向、运行时装配 |
 | [`dev/roadmap.md`](dev/roadmap.md) | 当前状态、已完成、待完成、候选/待评估、暂缓与非目标 |
-| [`dev/security-hardening.md`](dev/security-hardening.md) | 安全加固待办、S0/S1/S2 阶段、验收项与实现记录 |
+| [`dev/security-hardening.md`](dev/security-hardening.md) | SEC-01～SEC-14 安全加固完成基线、最终实现与安全边界 |
 | [`dev/release.md`](dev/release.md) | 发布前检查、版本与 tag、TestPyPI/PyPI 步骤、回滚 |
 | [`dev/design/project-positioning.md`](dev/design/project-positioning.md) | 定位、目标用户、核心不变量、范围与非目标 |
 | [`dev/design/platform-support.md`](dev/design/platform-support.md) | 平台矩阵、源卡/NAS 挂载策略、macOS 兼容策略 |
@@ -136,7 +136,7 @@ docs/
 | 开发环境、测试、构建、开发约定 | [`dev/development.md`](dev/development.md) |
 | 包结构与依赖方向 | [`dev/architecture.md`](dev/architecture.md) |
 | 当前进度、已完成、待完成、候选/待评估、暂缓与非目标 | [`dev/roadmap.md`](dev/roadmap.md) |
-| 安全加固待办、阶段、验收项与完成状态 | [`dev/security-hardening.md`](dev/security-hardening.md) |
+| 安全加固完成基线、阶段与适用安全边界 | [`dev/security-hardening.md`](dev/security-hardening.md) |
 | 项目定位、目标用户、核心不变量、非目标 | [`dev/design/project-positioning.md`](dev/design/project-positioning.md) |
 | 平台支持矩阵、挂载策略、macOS 策略 | [`dev/design/platform-support.md`](dev/design/platform-support.md) |
 | 照片/HEIF/视频范围与时间来源 | [`dev/design/media-support.md`](dev/design/media-support.md) |
@@ -174,7 +174,7 @@ docs/
 | [`dev/development.md`](dev/development.md) | 当前 | 开发流程、代码结构、测试、构建、开发约定 |
 | [`dev/architecture.md`](dev/architecture.md) | 当前 | 包结构、依赖规则、运行时装配 |
 | [`dev/roadmap.md`](dev/roadmap.md) | 当前（方向性） | 当前进度、待完成、候选、暂缓与非目标；不承诺版本时间 |
-| [`dev/security-hardening.md`](dev/security-hardening.md) | 已完成（2026-12-20） | 安全审计发现的可执行待办、阶段与验收项；SEC-01～SEC-14 与 S0/S1/S2 阶段全部完成，实现记录与验证结论见对应条目 |
+| [`dev/security-hardening.md`](dev/security-hardening.md) | 已完成（2026-12-20） | 安全审计对应 SEC-01～SEC-14 的最终实现摘要、阶段状态与安全边界；历史逐轮评审记录保存在本地 archive |
 | [`dev/design/project-positioning.md`](dev/design/project-positioning.md) | 当前 | 定位、范围、非目标 |
 | [`dev/design/platform-support.md`](dev/design/platform-support.md) | 当前 | 平台矩阵与 macOS 策略 |
 | [`dev/design/media-support.md`](dev/design/media-support.md) | 已实现（混合卡实机通过） | HEIF 与 DCIM 内视频、时间来源、识别范围 |
@@ -229,7 +229,9 @@ docs/
   `uv run mkdocs build --strict`；`docs/README.md` 与 `docs/dev/archive/**`
   不进入站点；
 - 历史设计、迁移记录和历史验收必须就地标注为历史，不与当前实现混写；
-- 开发文档的维护细则见 [`dev/README.md`](dev/README.md) 第 4、5 节。
+- 开发文档的维护细则见 [`dev/README.md`](dev/README.md) 第 4、5 节；
+- 平台安装文档只保留本平台特有步骤，通用 SSH、配置、命令、日志与排障引用单一
+  事实来源文档，避免复制后漂移。
 
 ---
 

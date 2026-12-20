@@ -6,7 +6,7 @@
 > 读者：维护者、贡献者、需要判断项目现状与下一步方向的用户
 >
 > 相关文档：
-> [`security-hardening.md`](security-hardening.md)（安全加固待办与阶段）、
+> [`security-hardening.md`](security-hardening.md)（安全加固完成基线与边界）、
 > [`design/project-positioning.md`](design/project-positioning.md)（定位与非目标）、
 > [`design/platform-support.md`](design/platform-support.md)（平台矩阵）、
 > [`design/media-support.md`](design/media-support.md)（媒体范围）、
@@ -79,11 +79,9 @@ Docker 镜像继续保留。
   [`test-plans/fnos-webdav-test-plan.md`](test-plans/fnos-webdav-test-plan.md)）；
 - Linux/Windows 单元与集成测试、Python 3.12–3.14 测试矩阵。
 
-> 2026-12-19 完成一轮本地静态安全审计，另见 §4.4 安全加固待办（S0/S1/S2
-> 阶段）。S0 项涉及本机执行、本地文件越界、root 信任边界与发布供应链，已在
-> 2026-12-19 全部完成；S1 的 SEC-05～SEC-12 已在 2026-12-19 完成；S2 的
-> SEC-13/SEC-14 已在 2026-12-20 完成。S0/S1/S2 与 SEC-01～SEC-14 均已全部完成，
-> 该清单不代表当前功能回退。
+> 2026-12-19 本地静态安全审计对应的 SEC-01～SEC-14（S0/S1/S2）已于
+> 2026-12-20 全部完成，最终实现摘要与安全边界见
+> [`security-hardening.md`](security-hardening.md)；这不是功能回退。
 
 ---
 
@@ -167,27 +165,14 @@ Docker 镜像继续保留。
 
 ### 4.4 安全加固（S0/S1/S2，全部完成）
 
-2026-12-19 完成一轮本地静态安全审计（报告保存在本地
-`docs/dev/archive/2026-12-19-security-audit-report.md`，不入库）；发现的
-可执行待办、验收项与实现记录统一维护在
-[`security-hardening.md`](security-hardening.md)。S0/S1/S2 三个阶段均已完成：
-SEC-01、SEC-02、SEC-03、SEC-04 于 2026-12-19 完成（S0 阶段完成），
-SEC-05、SEC-06、SEC-07、SEC-08、SEC-09、SEC-10、SEC-11、SEC-12 于 2026-12-19
-完成（S1 阶段完成），SEC-13、SEC-14 于 2026-12-20 完成（S2 阶段完成）。
+2026-12-19 本地静态安全审计对应的 SEC-01～SEC-14 已全部完成：
+S0（信任边界与发布链：SEC-01～SEC-04）、S1（核心加固：SEC-05～SEC-12）与
+S2（纵深防御与收尾：SEC-13、SEC-14）。最终实现摘要、验证结论与安全边界统一
+维护在 [`security-hardening.md`](security-hardening.md)；审计原始报告与逐轮评审
+过程记录仅保存在本地 `docs/dev/archive/`，不纳入版本控制。
 
-| 批次 | 阶段 | 主题 | 待办入口 | 状态 |
-|---|---|---|---|---|
-| 第一批：信任边界与发布链 | S0（对应 P0 投入） | SEC-01 SFTP 批处理命令注入与文件名校验；SEC-02 账本路径穿越与 `host_id` 校验；SEC-03 自动挂载 root helper 与安装脚本信任边界；SEC-04 CI/发布供应链固定 | [`security-hardening.md`](security-hardening.md) §3 SEC-01～SEC-04 | 已完成（SEC-01、SEC-02、SEC-03、SEC-04 均已完成；S0 阶段完成） |
-| 第二批：核心加固 | S1（对应 P1 投入） | SEC-05 账本完整性与 outbox 原子性；SEC-06 本地文件权限/配置/锁；SEC-07 SSH/WebDAV 校验与凭据；SEC-08 外部命令、挂载与脚本参数；SEC-09 Docker 工作流与镜像；SEC-10 输入资源上限；SEC-11 文件名与终端/日志转义；SEC-12 快速跳过与 `verify-card` 信任边界 | [`security-hardening.md`](security-hardening.md) §3 SEC-05～SEC-12 | 已完成（SEC-05、SEC-06、SEC-07、SEC-08、SEC-09、SEC-10、SEC-11、SEC-12 均已完成；S1 阶段完成） |
-| 第三批：纵深防御与收尾 | S2（对应 P2 投入） | SEC-13 数值解析、watch 信号与 Windows 开发脚本健壮性；SEC-14 Compose、发布标签与文档/验收收尾 | [`security-hardening.md`](security-hardening.md) §3 SEC-13、SEC-14 | 已完成（SEC-13、SEC-14 均已完成；S2 阶段完成） |
-
-执行规则：
-
-- 每完成一个工作包，在 [`security-hardening.md`](security-hardening.md) 勾选
-  复选框并补实现记录，同时更新本表状态；
-- 涉及用户可见行为变化时同步 `docs/user/` 中英镜像与对应设计文档；
-- 发布前遵循 [`release.md`](release.md) 中新增的安全门禁：确认 S0 项已完成或
-  明确记录暂缓理由。
+发布前仍遵循 [`release.md`](release.md) 的安全门禁：确认适用安全项已完成，
+或明确记录暂缓理由。
 
 ---
 
@@ -250,11 +235,9 @@ SEC-05、SEC-06、SEC-07、SEC-08、SEC-09、SEC-10、SEC-11、SEC-12 于 2026-1
 
 ### 7.1 发布原则
 
-- 每次发布先保证 P0 安全项，再谈新功能；安全加固待办按
-  [`security-hardening.md`](security-hardening.md) 的 S0/S1/S2 阶段推进，
-  S0/S1/S2 与 SEC-01～SEC-14 当前均已全部完成；每次发布仍须按
-  [`release.md`](release.md) 确认 S0 项与当前适用安全项已完成，或明确记录
-  暂缓理由；
+- 每次发布先保证 P0 安全项，再谈新功能；安全加固 SEC-01～SEC-14（S0/S1/S2）
+  已完成，基线见 [`security-hardening.md`](security-hardening.md)；每次发布仍须
+  按 [`release.md`](release.md) 确认适用安全项已完成或明确记录暂缓理由；
 - 用户可见行为变化同步更新 `docs/user/`（中英）与 `docs/dev/` 对应设计；
 - 路线图是方向性说明，不承诺版本时间；发布操作见 [`release.md`](release.md)；
 - 推送、打 tag 与合并 PR 需要当次明确授权。

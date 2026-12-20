@@ -3,7 +3,7 @@
 > 文档类型：开发文档 / 技术手册
 > 状态：当前实现
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-19
+> 最后更新：2026-12-20
 > 读者：维护者、贡献者、需要在本地调试或扩展 NAS PhotoSync 的开发者
 >
 > 相关文档：
@@ -218,72 +218,15 @@ sudo journalctl -u nas-photosync-trigger@* -f
 
 ## 4. 运行时装配与同步流水线
 
-### 4.1 调用入口
+调用入口、运行时装配、同步阶段与关键设计决策统一见
+[`architecture.md`](architecture.md) 第 4 节；`SyncPipeline` 的阶段方法只做
+薄委托，阶段实现位于 `sync/` 各模块。修改同步流程时先确认分层约束：
+`cli/` 不直接依赖业务实现，`sync/` 不依赖 `app/`，只有 `app/runtime.py`
+装配真实组件；dry-run 与完全离线的 `preview` 语义分别见
+[`design/preview-design.md`](design/preview-design.md) 和
+[`../user/commands.md`](../user/commands.md)。
 
-```text
-nasphotosync / python -m nas_photosync
-  → nas_photosync.cli.main
-  → argparse 子命令
-  → cmd_sync / cmd_watch / cmd_verify_card / cmd_doctor / ...
-```
-
-- `src/nas_photosync/__init__.py` 的 `main()` 只调用 `cli.main()` 并抛出
-  `SystemExit`；`cli/__init__.py` 只保留参数解析和命令分发，无子命令时默认补
-  `sync`（传设备名请显式写 `sync <device>`）。
-- `cli/commands/sync.py` 负责策略映射、操作锁和调用 `run()` / `watch` 流程；
-  `cmd_watch` 根据 `--loop` 或 `source.watch.loop` 选择 `watch_once` 或
-  `watch_loop`。
-- `cli/commands/verify.py` 的 `verify-card` 走只读路径：
-  `app.services.verify_card()` → `build_card_verify_session()` →
-  `sync/card_verify.py`，会获取阻塞操作锁，但不进入同步流水线，也不写账本、
-  清单或源卡。
-- `app/runner.run()` 负责参数校验、配置加载、日志初始化、依赖装配，交给
-  `SyncPipeline` 后在结果边界发送桌面通知与外部命令钩子。
-- `app/runtime.py` 是唯一的“配置 → 组件”映射点：`build_ssh_config`、
-  `build_webdav_config`、`build_backend`、`build_ledger_paths`、
-  `build_uploader`、`build_notifier`、`build_feedback`、`build_sync_deps`、
-  `build_card_verify_session`、`build_runtime`；`build_backend` 的 `webdav`
-  分支延迟导入 `httpx`，缺失时由 CLI/doctor/watch 转为安装提示。
-
-### 4.2 同步阶段
-
-`SyncPipeline.run()` 先创建本地缓存、按开关注册清单工厂与账本客户端，然后由
-`_run()` 按顺序执行：
-
-| 阶段 | 方法 | 职责 |
-|---|---|---|
-| 1 | `_resolve_mount` | 解析设备名/显式挂载点/候选卷，识别相机卡；udev 模式把非相机卡和挂载点消失视为良性跳过 |
-| 2 | `scan_directory` | 扫描 `DCIM` 下的 JPG/RAW/HEIF 与视频，仅读目录和文件元数据；空卡直接返回 `NO_PHOTOS` |
-| 3 | `_prepare_ledger` | 检查目标端主机密钥（本地后端恒通过）；非 dry-run 时推送 outbox、拉取账本；dry-run 以只读方式拉取且不推送 outbox；读取已处理哈希与元数据；多主机共享账本时告警 |
-| 4 | `_preflight_target` | 检查后端能力与目标照片目录可写；缺少强制要求的原子不覆盖能力返回 `TARGET_UNSUPPORTED`，明确不可写返回 `TARGET_UNWRITABLE`，无法判断仅告警 |
-| 5 | `_identify_card` | 读取卡片稳定标识；容量与历史不一致时视为克隆卡并全量哈希；全量哈希过期时告警 |
-| 6 | `_build_plan` | 调用 `classify_photos` 做 L0/L1 分类；清单不可用时全部作为候选 |
-| 7 | dry-run 出口 | 在线只读预演：预览目标路径与目录汇总；不哈希、不上传、不写清单、不向 NAS 写入。完全离线预览由独立的 `preview` 命令完成 |
-| 8 | `_verify_samples` | 滚动校验 trusted 照片；发现不一致时整卡回退全量哈希 |
-| 9 | `_stage_and_upload` | 本地缓存可用（`transfer.strategy` 为 `auto`/`stage`）时：分批暂存候选照片并内联计算 SHA-256，过滤已处理/重复内容，只为要上传的照片落盘校验，再读 EXIF、上传、写账本、按条件清理缓存 |
-| 10 | `_direct_upload` | 直传模式（`transfer.strategy: direct`，或单个候选超过缓存上限自动回退）时：先在卡上计算候选哈希并去重，再读 EXIF 并直传 |
-
-注意：在线 `dry-run` 仍会执行扫描、只读 `_prepare_ledger` 与只读
-`_preflight_target`，因此**不是完全离线模式**；它只是不计算整文件哈希、
-不上传、不写清单，也不向 NAS 写入（不推送 outbox、不创建远端目录）。完全
-离线预览走 `nasphotosync preview`：由 `sync/preview.py` 编排，只读本地
-`cache.db`/`manifest.db`，不构建目标后端、不访问 NAS、不触发反馈或钩子，
-输出与 `--json` schema 见 [`design/preview-design.md`](design/preview-design.md)。
-第 8–10 阶段实现分别在 `sync/verify.py`、`sync/staging.py`、`sync/hashing.py`、
-`sync/upload.py`；`SyncPipeline` 中的同名方法只保留薄委托。
-
-统一出口负责：
-
-- 未预期异常转换为 `SyncStatus.ERROR` 并播放失败音；
-- 已识别到相机卡且不是 dry-run 时，按 `source.eject` 卸载（包括 `NO_PHOTOS`
-  和无新照片的 `SUCCESS`）；
-- 关闭清单和本地缓存。
-
-`SyncDeps` 通过工厂延迟创建 `LedgerStore`、`LedgerClient` 和
-`ManifestStore`；`SyncDeps` 持有 `TargetBackend`、`Feedback`、`journal_dir`
-等依赖，非相机卡或空卡场景不会访问 NAS。
-
-### 4.3 结果与退出码
+### 4.1 结果与退出码
 
 `core/results.py` 定义 `SyncStatus` 与 `SyncResult`：
 
@@ -296,17 +239,17 @@ nasphotosync / python -m nas_photosync
 | `NAS_UNREACHABLE` | NAS 不可达或账本拉取失败 | 1 |
 | `HOST_KEY_MISSING` | `known_hosts` 缺少主机密钥 | 1 |
 | `TARGET_UNWRITABLE` | 目标照片目录明确不可写 | 1 |
-| `TARGET_UNSUPPORTED` | 目标后端缺少配置强制要求的能力（如原子不覆盖放置） | 1 |
-| `LOCAL_CACHE_FULL` | 本地缓存可用空间不足，无法安全开始复制 | 1 |
-| `SOURCE_CHANGED` | 同步期间源卡身份发生变化，已中止上传 | 1 |
+| `TARGET_UNSUPPORTED` | 目标后端缺少强制要求的原子不覆盖能力 | 1 |
+| `LOCAL_CACHE_FULL` | 本地缓存可用空间不足 | 1 |
+| `SOURCE_CHANGED` | 同步期间源卡身份发生变化 | 1 |
 | `UPLOAD_FAILED` | 部分或全部照片上传失败 | 1 |
 | `ERROR` | 未预期异常 | 1 |
-| `LOCK_BUSY` | CLI 层操作锁被占用（不是流水线状态，用于 `sync --json`） | 1（udev/手动）；0（udev 跳过后） |
+| `LOCK_BUSY` | CLI 层操作锁被占用（`sync --json`） | 1（udev 跳过后为 0） |
 
-`SyncResult.benign=True` 时退出码强制为 0，用于 udev 的非相机卡、挂载点
-消失等良性跳过场景。`watch` 还使用 2（配置/环境错误）、3（等待超时）、
-130（Ctrl+C）；完整退出码以 [`docs/user/commands.md`](../user/commands.md)
-为准，详见 [`design/watch-mode-design.md`](design/watch-mode-design.md)。
+`SyncResult.benign=True` 时退出码强制为 0，用于 udev 的非相机卡、挂载点消失等
+良性跳过场景。`watch` 另有 2（配置/环境错误）、3（等待超时）、130（Ctrl+C）；
+完整退出码以 [`../user/commands.md`](../user/commands.md) 与
+[`design/watch-mode-design.md`](design/watch-mode-design.md) 为准。
 
 ---
 
@@ -475,92 +418,28 @@ CLI 不直接导入 `platforms`。模板渲染拒绝控制字符并转义 `%`，
 
 ## 7. 数据与持久化
 
-### 7.1 账本
-
-- NAS 上的 `destination.ledger_root`（本地后端为 `destination.local.ledger_dir`）
-  是唯一真相来源，只追加 JSONL 段。
-- 每台主机只写 `ledger/<host_id>/`，读取时合并所有主机目录。
-- 事件类型：`uploaded`、`adopted`、`ignored`、`forgotten`；状态只有
-  `processed` / `forgotten` 两种；事件带 `kind`（`photo`/`video`，缺省按
-  `photo`）与 `time_source`（`exif`/`container`/`mtime`）。
-- 本地 `state.ledger_dir` 保存已推送段的镜像，`state.outbox_dir` 保存尚未推送
-  的段；NAS 不可用时靠本地镜像支撑 `rebuild` 和部分审计。
-- 账本不记录 GPS；EXIF/容器时间、时区和归一化 UTC 时间会落盘；默认单段上限
-  `ledger.segment_max_events: 500`。
-
-完整数据模型、段格式、rev 规则、删除/恢复语义见
-[`design/ledger-design.md`](design/ledger-design.md)。
-
-### 7.2 本地 SQLite 缓存
-
-`storage/ledger_store.py` 的 `LedgerStore` 是可删除重建的缓存，主要表：
-
-- `ledger_segments`：已拉取段的路径、大小、SHA-256、拉取时间；
-- `photos`：内容哈希、状态、rev、EXIF/容器元数据与 `present` 状态；
-- `photo_locations`：哈希对应的远端相对路径。
-
-缓存损坏时，`storage/sqlite.py` 会备份损坏文件并清掉 WAL/SHM，再重建。
-
-### 7.3 卡片清单
-
-`storage/manifest.py` 的 `ManifestStore` 记录“某张卡上某个相对路径对应哪个
-内容哈希”，用于 L0 快速跳过：
-
-- `cards`：卡片标识、来源、容量、初始化状态、首次/最近出现、最近全量哈希时间；
-- `card_files`：相对路径、大小、mtime_ns、内容哈希、来源与验证时间 `verified_ts`。
-
-清单是本地缓存，不是真相来源；删除或损坏只会导致下一次全量哈希。清单中
-的哈希必须与账本 `processed` 集合交叉验证后才会被信任；路径查找在 Windows/
-Linux 间按大小写不敏感兼容，存在仅大小写不同歧义时回退哈希。
-
-### 7.4 快速跳过
-
-`sync/fastskip.py`（模型与健康检查分别在 `fastskip_models.py`、
-`fastskip_health.py`）按三级判定：
-
-- L0：本地清单精确命中（卡片、路径、大小、mtime、哈希一致且哈希为
-  `processed`）；
-- L1：账本元数据 + 轻量媒体时间匹配（本卡清单中的 `(basename, size)` 唯一、
-  EXIF/容器/HEIF 时间一致）；
-- L2：完整 SHA-256。
-
-`sync/verify.py` 执行滚动校验，发现不一致时整卡回退全量哈希并标记清单未验证；
-`--full-hash` / `--no-fast-path` 强制所有媒体走 L2。算法细节、漏传概率和边界见
-[`design/fast-skip-design.md`](design/fast-skip-design.md)。
-
-### 7.5 性能与缓存设计
-
-同步性能的核心原则是“先筛选，再缓存”：
-
-1. **扫描**：只读取 SD 卡目录与文件元数据，不读文件内容；
-2. **筛选**：用本地清单/账本元数据分类，只对候选媒体计算 SHA-256；
-3. **缓存**：只把候选照片暂存到本地 SSD，并在复制时内联计算哈希；
-4. **过滤**：已处理/重复内容在哈希后直接丢弃 `.part`，不落盘、不做读回校验；
-5. **处理与上传**：在 SSD 上读取 EXIF、批量上传，SFTP 优先使用批量模式与
-   SSH 连接复用。
-
-由此带来的行为：
-
-- 没有候选时，不产生缓存写入和删除；
-- 本地缓存模式下，候选媒体只从卡上完整读取一次；
-- SFTP 批量失败时回退到单文件上传，保证可靠性；
-- Windows 禁用 SSH 连接复用，单文件使用 `sftp put`，避免盘符冒号歧义。
-
-缓存管理（字段完整说明见 [`docs/user/configuration.md`](../user/configuration.md)）：
-
-- `transfer.strategy` 控制 `auto` / `stage` / `direct`；`auto` 当前等同 `stage`，
-  单个候选超过有效缓存上限时本次自动回退直传；
-- `cache.dir` 建议放在 SSD；检测到 HDD 会告警；
-- 有效缓存上限取 `min(cache.max_size_gb, 可用空间 - cache.min_free_gb)`，超过时
-  自动分批；不大于 0 时在复制前返回 `LOCAL_CACHE_FULL`；
-- `cache.retention_days` 控制失败/未校验会话的保留天数，`0` 关闭；
-- `cache.cleanup_on_success` 只在本批全部成功且都通过 `size`/`hash` 校验时清理
-  暂存；`off` 视为未校验并保留缓存。
-
-快速跳过的判定与漏传边界见 [`design/fast-skip-design.md`](design/fast-skip-design.md)；
-上传落盘、校验、超时、临时文件与 journal 见
-[`design/upload-safety-design.md`](design/upload-safety-design.md)；上传器的平台差异见
-[`design/watch-mode-design.md`](design/watch-mode-design.md) 第 7 节（平台适配）。
+- **NAS 账本**：唯一真相来源，位于 `destination.ledger_root`（本地后端为
+  `destination.local.ledger_dir`），按主机分目录只追加 JSONL 段；事件类型、
+  schema、rev、边车校验与恢复语义见
+  [`design/ledger-design.md`](design/ledger-design.md)。
+- **本地镜像与 outbox**：`state.ledger_dir` 保存已推送段镜像，
+  `state.outbox_dir` 保存尚未推送的段；**不要删除 outbox**，NAS 不可用时可用
+  本地镜像支撑 `rebuild` 与部分审计。
+- **SQLite 缓存**：`storage/ledger_store.py` 的 `LedgerStore` 是可删除重建的
+  缓存（`ledger_segments`、`photos`、`photo_locations`）；损坏时由
+  `storage/sqlite.py` 备份并重建。账本缓存不承担真相来源。
+- **卡片清单**：`storage/manifest.py` 的 `ManifestStore` 记录卡片标识、文件
+  元数据与 `verified_ts`，用于 L0 快速跳过；清单条目必须与账本 `processed`
+  集合交叉验证后才可信，损坏或权限异常会降级全量哈希（见
+  [`design/fast-skip-design.md`](design/fast-skip-design.md)）。
+- **快速跳过**：`sync/fastskip*.py` 实现 L0/L1/L2 分类与健康检查，
+  `sync/verify.py` 执行滚动校验并在不一致时回退全量哈希；字段与用户行为见
+  [`../user/configuration.md`](../user/configuration.md) 与
+  [`../user/daily-use.md`](../user/daily-use.md)。
+- **上传安全与缓存**：本地 staging、内联哈希、不覆盖放置、上传后校验、超时、
+  临时文件、journal 与缓存清理规则见
+  [`design/upload-safety-design.md`](design/upload-safety-design.md)；策略字段
+  说明见 [`../user/configuration.md`](../user/configuration.md)。
 
 ---
 
@@ -1046,10 +925,10 @@ docker run --rm --user 1000:1001 --group-add 1000 \
 ## 12. 路线图
 
 当前进度、已完成、待完成、候选/待评估、暂缓项和非目标统一维护在
-[`roadmap.md`](roadmap.md)，安全加固待办与阶段维护在
+[`roadmap.md`](roadmap.md)，安全加固完成基线与边界维护在
 [`security-hardening.md`](security-hardening.md)，本页不再重复列表，避免两处漂移。
 
-- 安全加固待办：[`security-hardening.md`](security-hardening.md)
+- 安全加固基线：[`security-hardening.md`](security-hardening.md)
 - 项目定位与非目标：[`design/project-positioning.md`](design/project-positioning.md)
 - 平台支持矩阵：[`design/platform-support.md`](design/platform-support.md)
 - 媒体格式范围：[`design/media-support.md`](design/media-support.md)

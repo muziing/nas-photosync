@@ -2,7 +2,7 @@
 
 > 文档类型：功能设计
 > 状态：已实现
-> 最后更新：2026-12-18
+> 最后更新：2026-12-20
 > 读者：维护者、贡献者、需要通过脚本接入通知或相册扫描的用户
 >
 > 相关文档：
@@ -231,36 +231,13 @@ app/watch_loop.py          # watch --loop 控制流事件
 
 ---
 
-## 8. 用户接入示例（ntfy）
+## 8. 用户接入示例
 
-不内置 ntfy 适配器，推荐用一个包装脚本读取环境变量后调用 `curl`：
-
-```sh
-#!/bin/sh
-set -eu
-topic="${NTFY_TOPIC:?set NTFY_TOPIC}"
-level="default"
-[ "$NASPHOTOSYNC_EVENT" = "failure" ] && level="high"
-body="event=$NASPHOTOSYNC_EVENT status=$NASPHOTOSYNC_STATUS \
-uploaded=$NASPHOTOSYNC_UPLOADED failed=$NASPHOTOSYNC_FAILED"
-curl -fsS \
-  -H "Priority: $level" \
-  -H "Title: NAS PhotoSync $NASPHOTOSYNC_EVENT" \
-  -d "$body" \
-  "https://ntfy.sh/$topic"
-```
-
-```yaml
-hooks:
-  commands:
-    - command: ["/usr/local/bin/nas-photosync-notify"]
-      events: ["failure", "partial"]
-      timeout_sec: 10
-```
-
-- 公共 `ntfy.sh` 的主题名应使用随机长字符串，视同凭据；
-- 自建 ntfy 时把 URL 换成 NAS/局域网地址；`NTFY_TOPIC` 通过环境变量配置；
-- 复杂脚本可读取 stdin JSON，但不需要解析本地化文案。
+本项目不内置 ntfy、Webhook 或第三方推送适配器，推荐由包装脚本读取环境变量后
+调用外部服务。完整的 ntfy 包装脚本、配置示例与安全说明统一维护在用户文档
+[`../../user/notifications.md`](../../user/notifications.md) 第 3.3 节；
+设计文档不再保留第二份脚本，避免示例漂移。复杂脚本可读取 stdin JSON，不需要
+解析本地化文案；token/主题等敏感值通过环境变量或受保护文件提供。
 
 ---
 
