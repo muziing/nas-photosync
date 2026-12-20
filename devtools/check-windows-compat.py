@@ -12,7 +12,11 @@
   POSIX 符号链接/FIFO，却没有 ``posix_only``/``skipif`` 或运行时 Windows
   跳过保护；
 - 在路径拼接中直接使用控制字符或 Windows 非法文件名字符
-  （``< > : " | ? *`` 等），且该测试函数没有 POSIX/Windows 跳过保护。
+  （``< > : " | ? *`` 等），且该测试函数没有 POSIX/Windows 跳过保护；
+- 把 ``/...`` 形式的 POSIX 根路径硬编码为本地绝对路径（传给本地路径校验
+  函数，或用于 ``is_absolute()`` / ``os.path.isabs()``），却未使用
+  ``tmp_path`` 或 POSIX/Windows 跳过保护：Windows 下 ``Path("/x")`` 不是
+  绝对路径，行为与 Linux 不同。
 
 用法::
 
@@ -46,6 +50,9 @@ FS_MUTATION_METHODS = frozenset(
     }
 )
 FS_MUTATION_CALLS = frozenset({"open", "_write_exact"})
+POSIX_ROOT_WRAPPERS = frozenset({"Path", "PurePath", "PosixPath", "str", "fspath"})
+LOCAL_PATH_VALIDATOR_EXCLUDES = ("remote", "url", "ledger", "relative")
+LOCAL_PATH_VALIDATOR_TOKENS = ("local", "directory", "dir", "path", "file", "key")
 
 
 def _is_invalid_utf8_bytes(value: bytes) -> bool:
@@ -281,6 +288,133 @@ def _is_bad_path_expr(node: ast.AST, bad_vars: set[str]) -> bool:
     return isinstance(node, ast.Name) and node.id in bad_vars
 
 
+def _is_posix_root_expr(node: ast.AST, posix_vars: set[str]) -> bool:
+    """
+    判断表达式是否表示硬编码的 POSIX 根路径
+
+    识别 ``"/x"``、``Path("/x")``、``str(Path("/x"))`` 以及已绑定的变量；
+    ``tmp_path / "x"`` 等跨平台构造不属于此列。
+
+    Args:
+        node: 待检查表达式
+        posix_vars: 由 POSIX 根路径赋值得到的变量名集合
+
+    Returns:
+        是 POSIX 根路径表达式时返回 ``True``
+    """
+    if isinstance(node, ast.Name):
+        return node.id in posix_vars
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value.startswith("/")
+    if isinstance(node, ast.Call):
+        name = _call_name(node)
+        if name in POSIX_ROOT_WRAPPERS and node.args:
+            return _is_posix_root_expr(node.args[0], posix_vars)
+    return False
+
+
+def _posix_root_variables(function: ast.AST) -> set[str]:
+    """
+    收集由 POSIX 根路径赋值得到的变量名
+
+    Args:
+        function: 测试函数节点
+
+    Returns:
+        变量名集合
+    """
+    names: set[str] = set()
+    for node in ast.walk(function):
+        if isinstance(node, ast.Assign) and _is_posix_root_expr(node.value, names):
+            for target in node.targets:
+                if isinstance(target, ast.Name):
+                    names.add(target.id)
+        elif isinstance(node, ast.AnnAssign) and node.value is not None:
+            if isinstance(node.target, ast.Name) and _is_posix_root_expr(
+                node.value, names
+            ):
+                names.add(node.target.id)
+    return names
+
+
+def _is_local_path_validator_call(node: ast.Call) -> bool:
+    """
+    判断调用是否为本地路径校验函数
+
+    ``validate_remote_path``、WebDAV URL 与账本相对路径等远端语义允许 POSIX
+    根路径，不在此列。
+
+    Args:
+        node: Call 节点
+
+    Returns:
+        属于本地路径校验调用时返回 ``True``
+    """
+    name = _call_name(node)
+    if not name:
+        return False
+    lower = name.lower()
+    if not (lower.startswith("validate_") or lower.startswith("_validate_")):
+        return False
+    if any(token in lower for token in LOCAL_PATH_VALIDATOR_EXCLUDES):
+        return False
+    return any(token in lower for token in LOCAL_PATH_VALIDATOR_TOKENS)
+
+
+def _check_posix_root_paths(
+    path: Path,
+    function: ast.FunctionDef | ast.AsyncFunctionDef,
+    posix_vars: set[str],
+) -> list[str]:
+    """
+    检查测试函数中误用 POSIX 根路径字面量作为本地绝对路径
+
+    Args:
+        path: 当前测试文件路径
+        function: 测试函数节点
+        posix_vars: 由 POSIX 根路径赋值得到的变量名集合
+
+    Returns:
+        问题描述列表
+    """
+    problems: list[str] = []
+    for child in ast.walk(function):
+        if not isinstance(child, ast.Call):
+            continue
+        name = _call_name(child)
+        if (
+            name == "is_absolute"
+            and isinstance(child.func, ast.Attribute)
+            and _is_posix_root_expr(child.func.value, posix_vars)
+        ):
+            problems.append(
+                f"{path}:{child.lineno}: POSIX-root path literal is not an "
+                "absolute path on Windows; build local paths with tmp_path or "
+                "add a Windows/POSIX skip guard"
+            )
+        elif (
+            name == "isabs"
+            and child.args
+            and _is_posix_root_expr(child.args[0], posix_vars)
+        ):
+            problems.append(
+                f"{path}:{child.lineno}: POSIX-root path literal passed to "
+                "isabs() is not an absolute path on Windows; build local "
+                "paths with tmp_path or add a Windows/POSIX skip guard"
+            )
+        elif (
+            _is_local_path_validator_call(child)
+            and child.args
+            and _is_posix_root_expr(child.args[0], posix_vars)
+        ):
+            problems.append(
+                f"{path}:{child.lineno}: POSIX-root path literal passed to "
+                "local path validator on Windows; build local paths with "
+                "tmp_path or add a Windows/POSIX skip guard"
+            )
+    return problems
+
+
 def _check_file(path: Path) -> list[str]:
     """
     检查单个测试文件
@@ -313,6 +447,9 @@ def _check_file(path: Path) -> list[str]:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             current_guard = _function_guarded(text, node, current_guard)
             bad_vars = _bad_path_variables(node)
+            posix_vars = _posix_root_variables(node)
+            if not current_guard:
+                problems.extend(_check_posix_root_paths(path, node, posix_vars))
             for child in ast.walk(node):
                 if not isinstance(child, ast.Call):
                     continue

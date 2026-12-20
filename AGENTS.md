@@ -273,6 +273,7 @@ Linux 开发机通过不代表 Windows CI 通过；安全加固与文件名处�
 - **Windows 文件系统不能创建非法文件名**：换行/ESC 等控制字符、`< > : " / \ | ? *`、尾随空格/点与保留设备名（`CON`、`NUL` 等）只能在纯函数测试或 fake 目录项中测试；确实需要在临时目录创建此类文件时，用`@pytest.mark.skipif(os.name != "posix", ...)` 跳过 Windows；
 - **POSIX 特殊能力必须显式跳过**：`symlink_to`、`os.symlink`、`os.mkfifo`、`chmod`/`umask`/属主检查等测试必须带 `posix_only`/`skipif` 或运行时`pytest.skip`（Windows 普通会话通常没有创建符号链接的权限）；
 - **不要假设路径分隔符与大小写**：优先 `Path` 比较或 `.as_posix()`，不要硬编码 `/` 拼接/断言；比较大小写不敏感路径时按平台处理；systemd/udev 等POSIX 文本路径在比较或渲染前使用 `.as_posix()`；
+- **不要把 `/...` 当作本地绝对路径**：Windows 下 `Path("/x")` 或字符串 `"/x"` 不是绝对路径（缺少盘符），本地路径存在性/绝对性/可写性校验必须用 `tmp_path` 构造，或在 `posix_only`/`skipif` 保护下测试 POSIX 语义；远端 SFTP/WebDAV/账本 POSIX 路径不受此限；
 - **文件身份快照**：Windows 的 `DirEntry.stat()` 可能返回`st_ino`/`st_dev` 为 0，与 `Path.lstat()`/`os.fstat()` 的真实值不一致；需要 inode/device 快照时必须回退 `lstat()` 或显式按平台处理，避免被误判为"扫描期间文件变化"；
 - **编码与输出**：CI 设置 `PYTHONUTF8=1`，子进程与文件读写显式指定`encoding="utf-8"` / `newline=""`，JSON/机器输出保持 ASCII 安全或显式转义，避免 cp1252/终端编码导致 `UnicodeEncodeError`；日志与断言不要直接输出原始代理项/控制字符；
 - 修改测试后本地运行静态检查：
@@ -281,7 +282,7 @@ Linux 开发机通过不代表 Windows CI 通过；安全加固与文件名处�
   uv run python devtools/check-windows-compat.py
   ```
 
-  该脚本已接入 pre-commit 与 CI quality job，可拦截非法 UTF-8 `fsdecode`、未保护的符号链接/FIFO 调用及控制字符路径拼接；最终仍以 Windows CI 实跑为准。
+  该脚本已接入 pre-commit 与 CI quality job，可拦截非法 UTF-8 `fsdecode`、未保护的符号链接/FIFO 调用、控制字符路径拼接，以及把 POSIX 根路径字面量传给本地路径校验函数或 `is_absolute()`/`isabs()` 的写法；最终仍以 Windows CI 实跑为准。
 
 常用定向命令：
 
