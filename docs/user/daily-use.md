@@ -3,7 +3,7 @@
 > 文档类型：使用指南
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-18
+> 最后更新：2026-12-20
 
 本文说明安装完成后的日常操作：第一次同步、重复插卡、快速跳过、日志、卸载
 和并发限制。命令参数见 [`commands.md`](commands.md)，配置字段见
@@ -72,16 +72,15 @@ nasphotosync watch
 > 根据预计照片量和相册应用习惯决定。不要通过手工移动 NAS 文件来模拟迁移：
 > 账本中的旧位置不会自动更新，`audit` / `reconcile` 会报告 missing 或 unknown。
 
-`nasphotosync preview` 是**完全离线**的本地预览：逐项打印 `source -> target`
-和目标目录汇总，不访问 NAS、不构建目标后端、不要求 SSH/WebDAV 凭据，也不
-计算哈希、不上传、不写清单/账本/outbox/缓存，不播放声音、不发送通知、不卸载。
-它只读取本地已有的缓存和清单；缺失或损坏时按全部候选预览并给出警告，
-因此结果只是本地状态估计，未包含 NAS 最新账本，候选数可能偏多。
+`nasphotosync preview` 是**完全离线**的本地预览：不访问 NAS，不计算哈希、
+不上传、不写清单/账本/outbox/缓存，不播放声音、不发送通知、不卸载。它只读取
+本地已有缓存和清单；缺失或损坏时按全部候选预览并给出警告，因此结果只是本地
+状态估计，候选数可能偏多。参数和输出见 [`commands.md`](commands.md) 第 19 节。
 
-`sync --dry-run` 和 `watch --dry-run` 则是**在线只读预演**：会读取 NAS 最新
-账本并检查目标目录可写性，但同样不哈希、不上传、不写清单，也不会向 NAS
-写入（不推送 outbox、不创建远端目录）。NAS 不可达或缺少主机密钥时仍会失败；
-这种情况请改用 `nasphotosync preview`。
+`sync --dry-run` 和 `watch --dry-run` 是**在线只读预演**：会读取 NAS 最新账本
+并检查目标可写性，但不上传、不写清单，也不向 NAS 写入（不推送 outbox、不创建
+远端目录）；本地镜像与缓存仍可能更新。NAS 不可达或缺少主机密钥时会失败，
+这种情况请改用 `preview`。
 
 ---
 
@@ -113,45 +112,43 @@ nasphotosync sync --verify-sample 200
 #   known: "off"
 ```
 
+**信任边界与残余风险**：
+
+- 快速跳过适用于**单用户可信本机 + 正常相机写入的 SD 卡**。新照片和歧义
+  路径仍走完整 SHA-256；只有带有效完整哈希确认记录的清单条目才会被信任，
+  过期时间窗口可通过 `fast_skip.verified_ttl_days` 限制；
+- 若同路径、同大小、同 mtime 的文件被替换成不同内容，快速跳过可能误判为
+  旧照片。正常相机不会这样写卡；滚动校验会发现不一致并回退全量哈希；
+- 本地清单与账本缓存由当前用户独占，权限或属主异常时程序会拒绝信任、从
+  NAS 严格账本重建并禁用本次快速跳过；`doctor` 和 `verify-card --quick`
+  会给出对应警告；
+- 同一用户账户被攻陷、或被攻陷的 NAS 伪造账本与文件时，本地快速跳过和
+  `verify-card` 都不能提供独立的可信备份证明。
+
 建议：
 
 - 首次使用、换电脑、删除本地清单后，会自然全量哈希一次；
 - 准备格式化 SD 卡前，先同步，再运行 `nasphotosync verify-card`；只有
-  `SAFE TO FORMAT` 才格式化；
-- 如果怀疑漏传，先运行全量哈希，而不是直接删除账本。
+  人类结论为 `SAFE TO FORMAT`（中文界面显示“可以格式化”）且退出码 0 才格式化；
+- 如果怀疑漏传或怀疑卡/本机被篡改，运行 `sync --full-hash`（或
+  `--no-fast-path`，或长期设置 `fast_skip.known: "off"`），而不是直接删除
+  账本。
 
 快速跳过的原理和残余风险见
 [`../dev/design/fast-skip-design.md`](../dev/design/fast-skip-design.md)。
 
 ### 3.1 格式化前只读核验
 
-同步完成后、在相机里格式化之前，运行：
+同步完成后、格式化相机卡之前，运行只读的 `nasphotosync verify-card`。默认
+模式会现场计算卡上内容的 SHA-256 并对照账本和 NAS 位置；只有全部确认时才输出
+`SAFE TO FORMAT`（中文界面显示“可以格式化”）并返回 0。`--quick` 与
+`--offline` 只提供有限结论（最高 `likely_safe`），适合快速自查。在线核验对
+NAS 只确认位置和大小，不重新计算 NAS 内容哈希；需要检查 NAS 内容一致性时使用
+`audit --hash`。
 
-```bash
-nasphotosync verify-card
-```
-
-默认会现场读取卡上同步范围内的每个受支持媒体文件并计算完整 SHA-256，再
-逐文件对照账本和 NAS 位置。只有所有文件都已安全备份时才输出
-`SAFE TO FORMAT` 并返回 0：
-
-```bash
-nasphotosync verify-card --json
-nasphotosync verify-card --quick      # 快速自查，最高只给 likely_safe
-nasphotosync verify-card --offline    # NAS 不可达时用本地缓存
-```
-
-要点：
-
-- 只有 `safe` 返回 0；`--quick` / `--offline` 即使没有发现故障也返回 1，
-  因为它们是有限结论；
-- `DCIM` 外的受支持媒体、`media.include_videos: false` 时未同步的视频会
-  阻止 `safe`；
-- 侧车文件只警告，不阻止 `safe`；
-- `ignored` 文件默认放行，需要严格时加 `--strict-ignored`；
-- 命令只读：不写卡、不上传、不追加账本、不格式化、不卸载。
-
-完整参数、JSON 字段和退出码见 [`commands.md`](commands.md) 第 17 节。
+`verify-card` 不写卡、不上传、不追加账本、不格式化、不卸载。完整规则、参数、
+JSON 字段和退出码见 [`commands.md`](commands.md) 第 17 节；账本与恢复操作见
+[`ledger-and-recovery.md`](ledger-and-recovery.md)。
 
 ---
 
@@ -161,16 +158,19 @@ nasphotosync verify-card --offline    # NAS 不可达时用本地缓存
 
 - 新照片先复制到本地 SSD 缓存，再上传 NAS；
 - 复制的同时计算 SHA-256，候选照片只从卡上完整读取一次；
-- 已被账本记录或内容重复的照片只计算哈希，临时文件随即删除，不占用缓存；
+- 已被账本记录或内容重复的照片不会保留最终缓存文件，临时 `.part` 随即删除
+  （当批复制期间仍会短暂占用少量临时磁盘）；
 - 缓存文件先写入临时文件并落盘、校验，再原子改名，避免断电留下半成品；
 - 超过 `cache.max_size_gb` 时自动分批，并始终为系统保留
   `cache.min_free_gb` 的可用空间；空间不足时在复制前失败；
-- 只有本次上传全部成功且通过配置的上传后校验后，才按
-  `cache.cleanup_on_success` 清理缓存；失败、未校验或源卡变化时保留并记录原因；
+- 按批次清理：某一批全部上传成功且通过配置的上传后校验后，才按
+  `cache.cleanup_on_success` 清理该批缓存；失败、未校验或源卡变化时保留该批
+  并记录原因；
 - 超过 `cache.retention_days` 的旧缓存会在下次同步启动时自动清理；
 - 上传超时按文件大小动态计算，日志会记录每个文件或批次的耗时与平均吞吐；
-- 上传、校验或改名失败时会尽力删除 NAS 上的临时文件，上次中断的残留会在
-  下次同步开始时清理；
+- 上传、校验或改名失败时会尽力删除 NAS 上的临时文件；下次进入上传阶段时，
+  journal 记录的残留会立即清理，其他陈旧 `.temp` 按 `transfer.temp.max_age_hours`
+  清理；
 - 如果 NAS 上已有同名文件，不会覆盖：内容一致时复用已有文件，内容不一致
   时生成带内容哈希后缀的新文件名。
 
@@ -212,7 +212,8 @@ transfer:
 
 ## 5. 查看状态与日志
 
-日志固定使用英文，便于跨语言排查；只有界面文案随 `language` 切换。
+日志主体以英文为主，便于跨语言排查；少数组件或后端错误细节可能保留中文或
+系统原文。用户界面文案随 `language` 切换。
 
 ```bash
 # 账本缓存状态
@@ -221,7 +222,7 @@ nasphotosync status
 # 文件日志
 tail -f ~/.local/share/nas-photosync/logs/nasphotosync.log
 
-# udev 服务日志（Linux；含自动挂载/卸载 helper 输出）
+# udev 服务日志（Linux；含自动挂载/卸载输出）
 sudo journalctl -u nas-photosync-trigger@* -f
 
 # 定时维护日志（Linux）
@@ -229,17 +230,7 @@ sudo journalctl -u nas-photosync-reconcile -n 100 --no-pager
 sudo journalctl -u nas-photosync-audit -n 100 --no-pager
 ```
 
-`status` 会显示：
-
-| 字段 | 含义 |
-|---|---|
-| `total` | 账本中的内容总数 |
-| `processed` | 已处理，不再上传 |
-| `forgotten` | 已被显式恢复，允许重新上传 |
-| `present` | 已知位置当前在 NAS 上存在 |
-| `missing` | 已知位置当前在 NAS 上不存在 |
-| `unknown_presence` | 尚未对账的位置 |
-
+`status` 输出的字段说明见 [`commands.md`](commands.md) 第 5 节。其中
 `present` / `missing` 只用于报告，不影响「是否上传」的判断；判断依据是账本
 中的 `processed` 状态。
 
@@ -250,7 +241,7 @@ sudo journalctl -u nas-photosync-audit -n 100 --no-pager
 Linux 无头服务器如果安装时使用了 `system install-udev --automount`，挂载和
 卸载由 systemd 服务独占管理：
 
-- 同步前 helper 将候选分区只读挂载到 `/run/nas-photosync/mnt/<设备名>`；
+- 同步前自动挂载服务将候选分区只读挂载到 `/run/nas-photosync/mnt/<设备名>`；
 - 无论同步成功、无新照片、非相机卡还是失败，服务退出时都会自动卸载；
 - 这种服务侧卸载不经过程序的 `source.eject`，也不由程序发送“SD 卡已自动
   卸载”通知；建议配置 `source.eject: "never"` 避免重复尝试；
@@ -288,7 +279,8 @@ nasphotosync watch --no-eject
 - 已有同步任务运行时，新的 udev 触发会输出 WARNING 后退出，不排队；
 - 手动 `sync` 遇到锁被占用会返回 1；
 - `watch` 遇到锁被占用会输出警告并返回 1；
-- 同时插入多张有效卡时，`watch` 只处理路径排序第一张，其余记录日志后忽略。
+- 同时插入多张有效卡时，`watch` 只处理路径排序第一张，其余记录日志后忽略；
+- 锁规则的完整说明见 [`commands.md`](commands.md) 第 13 节。
 
 维护命令（`status`、`reconcile`、`audit` 等）会等待当前同步结束后执行，
 不会和上传争抢 I/O。
@@ -327,42 +319,10 @@ nasphotosync watch --no-eject
 
 ---
 
-## 9. 常见操作速查
+## 9. 常用操作入口
 
-```bash
-# 等待一张卡并同步
-nasphotosync watch
-
-# 自动枚举并同步
-nasphotosync sync
-
-# 指定挂载点
-nasphotosync watch --mount-point /media/user/SD_CARD
-
-# 只诊断识别
-nasphotosync inspect
-
-# 本地只读预览（不访问 NAS）
-nasphotosync preview
-
-# 在线只读预演（读取 NAS 最新账本但不写入）
-nasphotosync sync --dry-run
-
-# 全量哈希
-nasphotosync sync --full-hash
-
-# 滚动校验 200 张
-nasphotosync sync --verify-sample 200
-
-# 查看账本状态
-nasphotosync status
-
-# 恢复某张照片
-nasphotosync restore HASH
-
-# 忽略某张照片
-nasphotosync ignore --path /path/to/photo.jpg
-```
+常用命令示例集中在 [`commands.md`](commands.md)，恢复与忽略操作见
+[`ledger-and-recovery.md`](ledger-and-recovery.md)。
 
 ---
 

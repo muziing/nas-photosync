@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import logging
+import math
 import posixpath
 import re
 from datetime import UTC, datetime
@@ -33,6 +34,7 @@ from nas_photosync.core.events import (
     RevisionLimitError,
     utc_now_iso,
 )
+from nas_photosync.core.filenames import escape_control_characters
 from nas_photosync.core.i18n import tr
 from nas_photosync.core.media import extension_of, extensions_for_media
 
@@ -48,6 +50,9 @@ _SIZE_UNITS = {
     "t": 1024**4,
 }
 
+# 文件大小参数上限（字节），避免浮点溢出或超出文件系统可表示范围
+_MAX_SIZE_BYTES = 2**63 - 1
+
 
 def _parse_size(text: str) -> int:
     """
@@ -60,16 +65,63 @@ def _parse_size(text: str) -> int:
         字节数
 
     Raises:
-        ValueError: 格式不支持或结果不是正数
+        ValueError: 格式不支持、结果不是正数或超出合理范围
     """
     match = _SIZE_RE.match(text)
     if match is None:
         raise ValueError(f"invalid size: {text!r}")
     number = float(match.group(1))
     multiplier = _SIZE_UNITS[match.group(2).lower()]
-    value = int(number * multiplier)
+    if not math.isfinite(number):
+        raise ValueError(f"size is too large: {text!r}")
+    scaled = number * multiplier
+    if not math.isfinite(scaled) or scaled > _MAX_SIZE_BYTES:
+        raise ValueError(f"size is too large: {text!r}")
+    value = int(scaled)
     if value <= 0:
         raise ValueError(f"size must be positive: {text!r}")
+    return value
+
+
+def _parse_optional_int(
+    value: object,
+    *,
+    name: str,
+    minimum: int,
+    maximum: int,
+) -> int | None:
+    """
+    解析可选整数配置
+
+    Args:
+        value: 原始配置值
+        name: 配置项名称，用于日志
+        minimum: 允许的最小值
+        maximum: 允许的最大值
+
+    Returns:
+        合法整数；未配置返回 ``None``，非法类型或越界时告警并返回 ``None``
+    """
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int):
+        logger.warning(
+            "%s must be an integer between %s and %s: %r; ignoring",
+            name,
+            minimum,
+            maximum,
+            value,
+        )
+        return None
+    if not minimum <= value <= maximum:
+        logger.warning(
+            "%s must be between %s and %s: %s; ignoring",
+            name,
+            minimum,
+            maximum,
+            value,
+        )
+        return None
     return value
 
 
@@ -213,7 +265,8 @@ def cmd_reconcile(args: argparse.Namespace) -> int:
         )
         missing = runtime.store.get_missing()
         for row in missing[:20]:
-            print(f"  missing: {row['name'] or row['src_name'] or row['hash']}")
+            label = str(row["name"] or row["src_name"] or row["hash"])
+            print(f"  missing: {escape_control_characters(label)}")
         if len(missing) > 20:
             print(tr("  ... and %(n)d more", n=len(missing) - 20))
     return 0
@@ -232,7 +285,7 @@ def cmd_audit(args: argparse.Namespace) -> int:
         since = _parse_since(since_text) if since_text else None
         max_size = _parse_size(max_size_text) if max_size_text else None
     except ValueError as exc:
-        print(tr("Error: %(error)s", error=exc))
+        print(tr("Error: %(error)s", error=escape_control_characters(str(exc))))
         return 2
     extensions = None if media == "all" else extensions_for_media(media)
 
@@ -242,18 +295,34 @@ def cmd_audit(args: argparse.Namespace) -> int:
         runtime.ledger.pull()
         print(tr("Ledger segments:"))
         for segment in runtime.store.list_segments():
-            print(f"  {segment['path']} ({segment['size']} bytes)")
+            print(
+                f"  {escape_control_characters(str(segment['path']))} "
+                f"({segment['size']} bytes)"
+            )
 
         if not args.hash:
             _print_status(runtime)
             return 0
 
         photo_root = config.photo_root
-        print(tr("Computing SHA-256 for NAS files: %(path)s", path=photo_root))
-        nice_value = config.audit.get("nice")
-        ionice_value = config.audit.get("ionice_class")
-        nice_arg = int(nice_value) if nice_value is not None else None
-        ionice_arg = int(ionice_value) if ionice_value is not None else None
+        print(
+            tr(
+                "Computing SHA-256 for NAS files: %(path)s",
+                path=escape_control_characters(photo_root),
+            )
+        )
+        nice_arg = _parse_optional_int(
+            config.audit.get("nice"),
+            name="audit.nice",
+            minimum=-20,
+            maximum=19,
+        )
+        ionice_arg = _parse_optional_int(
+            config.audit.get("ionice_class"),
+            name="audit.ionice_class",
+            minimum=0,
+            maximum=3,
+        )
 
         locations = runtime.store.audit_locations()
         if not isinstance(locations, list):
@@ -291,7 +360,12 @@ def cmd_audit(args: argparse.Namespace) -> int:
                 ValueError,
                 OSError,
             ) as exc:
-                print(tr("Adoption failed: %(error)s", error=exc))
+                print(
+                    tr(
+                        "Adoption failed: %(error)s",
+                        error=escape_control_characters(str(exc)),
+                    )
+                )
                 return 1
         elif extensions is None and since is None and max_size is None:
             actual = runtime.backend.hash_files(
@@ -323,13 +397,13 @@ def cmd_audit(args: argparse.Namespace) -> int:
             print(tr("Filtered ledger locations: %(n)d", n=filtered_locations))
         print(tr("Missing: %(n)d", n=len(missing)))
         for name in missing[:20]:
-            print(f"  missing: {name}")
+            print(f"  missing: {escape_control_characters(name)}")
         print(tr("Changed content: %(n)d", n=len(changed)))
         for name in changed[:20]:
-            print(f"  changed: {name}")
+            print(f"  changed: {escape_control_characters(name)}")
         print(tr("Unregistered: %(n)d", n=len(unknown)))
         for name in unknown[:20]:
-            print(f"  unknown: {name}")
+            print(f"  unknown: {escape_control_characters(name)}")
 
         if args.adopt and unknown:
             print(tr("Adopting unregistered files..."))
@@ -356,7 +430,12 @@ def cmd_audit(args: argparse.Namespace) -> int:
                     ValueError,
                     OSError,
                 ) as exc:
-                    print(tr("Adoption failed: %(error)s", error=exc))
+                    print(
+                        tr(
+                            "Adoption failed: %(error)s",
+                            error=escape_control_characters(str(exc)),
+                        )
+                    )
                     return 1
             print(
                 tr(
@@ -394,7 +473,7 @@ def cmd_restore(args: argparse.Namespace) -> int:
                 print(
                     tr(
                         "Error: cannot restore %(hash)s: ledger revision limit reached",
-                        hash=content_hash,
+                        hash=escape_control_characters(content_hash),
                     )
                 )
                 return 1
@@ -419,7 +498,7 @@ def cmd_restore(args: argparse.Namespace) -> int:
                 tr(
                     "Warning: ledger push failed; events are kept in the "
                     "outbox and will be retried: %(error)s",
-                    error=exc,
+                    error=escape_control_characters(str(exc)),
                 )
             )
             return 1
@@ -457,7 +536,7 @@ def cmd_ignore(args: argparse.Namespace) -> int:
             print(
                 tr(
                     "Error: cannot ignore: ledger revision limit reached for %(hash)s",
-                    hash=content_hash,
+                    hash=escape_control_characters(content_hash),
                 )
             )
             return 1
@@ -479,9 +558,9 @@ def cmd_ignore(args: argparse.Namespace) -> int:
                 tr(
                     "Warning: ledger push failed; events are kept in the "
                     "outbox and will be retried: %(error)s",
-                    error=exc,
+                    error=escape_control_characters(str(exc)),
                 )
             )
             return 1
-        print(tr("Ignored: %(hash)s", hash=content_hash))
+        print(tr("Ignored: %(hash)s", hash=escape_control_characters(content_hash)))
     return 0

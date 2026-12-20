@@ -263,6 +263,61 @@ class TestPendingTempNames:
         monkeypatch.setattr(Path, "read_text", fail_read)
         assert journal.pending_temp_names() == []
 
+    def test_size_limit_skips_oversized_journal(self, tmp_path, monkeypatch, caplog):
+        """journal 文件超过大小上限时完全跳过并记录英文告警"""
+        import nas_photosync.storage.journal as journal_module
+
+        journal = make_journal(tmp_path)
+        journal.host_dir.mkdir(parents=True)
+        path = journal.host_dir / "huge.jsonl"
+        path.write_text(
+            json.dumps({"type": "batch_start", "items": [{"id": 1, "name": "a.JPG"}]})
+            + "\n",
+            encoding="utf-8",
+        )
+        monkeypatch.setattr(journal_module, "MAX_JOURNAL_FILE_BYTES", 10)
+        with caplog.at_level("WARNING"):
+            assert journal.pending_temp_names() == []
+        assert "exceeds limit" in caplog.text
+
+    def test_line_limit_stops_streaming_and_logs(self, tmp_path, monkeypatch, caplog):
+        """超过行数上限后停止读取，只保留已解析的前几行"""
+        import nas_photosync.storage.journal as journal_module
+
+        journal = make_journal(tmp_path)
+        journal.host_dir.mkdir(parents=True)
+        path = journal.host_dir / "many.jsonl"
+        lines = [
+            json.dumps({"type": "batch_start", "items": [{"id": 1, "name": "a.JPG"}]}),
+            json.dumps({"type": "item", "id": 1, "state": "uploaded"}),
+        ]
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        monkeypatch.setattr(journal_module, "MAX_JOURNAL_LINES", 1)
+        with caplog.at_level("WARNING"):
+            # 第二行 uploaded 未被读取，因此第一行中的临时文件仍视为待清理
+            assert journal.pending_temp_names() == ["a.JPG"]
+        assert "limit 1" in caplog.text
+
+    def test_read_records_streams_parses_and_skips_bad_lines(self, tmp_path):
+        """流式逐行解析直接跳过损坏行与非对象记录"""
+        journal = make_journal(tmp_path)
+        journal.host_dir.mkdir(parents=True)
+        path = journal.host_dir / "mixed.jsonl"
+        path.write_text(
+            "\n".join(
+                [
+                    "",
+                    "{bad-json",
+                    "[]",
+                    json.dumps({"type": "batch_start", "items": []}),
+                ]
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        records = journal._read_records(path)
+        assert records == [{"type": "batch_start", "items": []}]
+
 
 class TestPrune:
     """过期裁剪测试"""

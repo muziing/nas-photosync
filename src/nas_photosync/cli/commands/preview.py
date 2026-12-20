@@ -21,6 +21,7 @@ from nas_photosync.cli.output import (
     _print_json,
     _print_preview_human,
 )
+from nas_photosync.core.filenames import escape_control_characters
 from nas_photosync.core.i18n import tr
 from nas_photosync.core.preview import PreviewResult, PreviewStatus
 
@@ -53,7 +54,7 @@ def cmd_preview(args: argparse.Namespace) -> int:
         if as_json:
             _print_json(_preview_payload(result, exit_code=2))
         else:
-            print(tr("Error: %(error)s", error=detail))
+            print(tr("Error: %(error)s", error=escape_control_characters(detail)))
         return 2
 
     if args.mount_point:

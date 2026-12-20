@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import cast
 
 from nas_photosync.app.config import Config
+from nas_photosync.app.config_parsers import _parse_watch_override
 from nas_photosync.app.hooks import (
     HOOK_WATCH_STATUS_CONFIG_ERROR,
     HOOK_WATCH_STATUS_PREFLIGHT_FAILED,
@@ -29,6 +30,7 @@ from nas_photosync.app.watch import (
     _preflight,
     _scan_candidates,
     _sleep,
+    _sleep_interruptible,
     _sync_lock,
     _wait_for_card,
 )
@@ -85,7 +87,8 @@ def _wait_for_removal(
                 logger.info("Card removed; confirming before waiting for the next one")
             elif _monotonic() - absent_since >= settle_sec:
                 return
-        _sleep(poll)
+        if _sleep_interruptible(poll, should_stop, sleep_func=_sleep):
+            return
 
 
 def watch_loop(
@@ -136,11 +139,35 @@ def watch_loop(
         )
         return 2
 
-    poll_interval = settings.poll_interval_sec if interval is None else float(interval)
-    wait_timeout = settings.timeout_sec if timeout is None else float(timeout)
-    loop_interval = float(config.watch.get("loop_interval_sec", 10.0))
-    removed_settle = float(config.watch.get("removed_settle_sec", 5.0))
+    poll_interval = (
+        settings.poll_interval_sec
+        if interval is None
+        else _parse_watch_override(interval)
+    )
+    wait_timeout = (
+        settings.timeout_sec if timeout is None else _parse_watch_override(timeout)
+    )
+    loop_interval = settings.loop_interval_sec
+    removed_settle = settings.removed_settle_sec
 
+    if poll_interval is None:
+        logger.error("Poll interval must be a finite number within range: %r", interval)
+        _emit_watch_hook(
+            config,
+            status=HOOK_WATCH_STATUS_CONFIG_ERROR,
+            exit_code=2,
+            detail=f"poll interval must be a finite number within range: {interval!r}",
+        )
+        return 2
+    if wait_timeout is None:
+        logger.error("Wait timeout must be a finite number within range: %r", timeout)
+        _emit_watch_hook(
+            config,
+            status=HOOK_WATCH_STATUS_CONFIG_ERROR,
+            exit_code=2,
+            detail=f"wait timeout must be a finite number within range: {timeout!r}",
+        )
+        return 2
     if poll_interval <= 0:
         logger.error("Poll interval must be greater than 0: %s", poll_interval)
         _emit_watch_hook(
@@ -193,13 +220,14 @@ def watch_loop(
 
     stop_requested = False
     stop_code = 0
+    stop_signal: int | None = None
 
     def _handle_stop(signum: int, _frame: object) -> None:
-        """记录停止信号；SIGINT 返回 130"""
-        nonlocal stop_requested, stop_code
+        """只记录停止标志与退出码；不在信号处理器内记录日志，SIGINT 返回 130"""
+        nonlocal stop_requested, stop_code, stop_signal
         stop_requested = True
         stop_code = 130 if signum == signal.SIGINT else 0
-        logger.info("Received signal %s; stopping watch loop", signum)
+        stop_signal = signum
 
     installed: list[tuple[int, object]] = []
     if threading.current_thread() is threading.main_thread():
@@ -264,7 +292,8 @@ def watch_loop(
                     "Another NAS PhotoSync job is running; waiting for the next "
                     "loop iteration"
                 )
-                _sleep(loop_interval)
+                if _sleep_interruptible(loop_interval, _should_stop, sleep_func=_sleep):
+                    return stop_code
                 continue
             except KeyboardInterrupt:
                 logger.info("Interrupted by user; exiting watch loop")
@@ -286,9 +315,16 @@ def watch_loop(
             )
             if stop_requested:
                 return stop_code
-            _sleep(loop_interval)
+            if _sleep_interruptible(loop_interval, _should_stop, sleep_func=_sleep):
+                return stop_code
 
         return stop_code
     finally:
         for signum, previous in installed:
             signal.signal(signum, previous)  # type: ignore[arg-type]
+        if stop_requested:
+            logger.info(
+                "Received signal %s; watch loop exiting with code %s",
+                stop_signal,
+                stop_code,
+            )

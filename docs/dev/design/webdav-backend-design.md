@@ -2,7 +2,7 @@
 
 > 文档类型：功能设计
 > 状态：已实现并完成 fnOS 实机验收（2026-12-16）；客户端导入/采纳于 2026-12-18 补齐，2026-12-19 完成 F4/F5 与路径前缀、并发 MOVE、上传超时、容器 WebDAV、403 权限拒绝补充实机复测（少量条件性未覆盖项与部署注意事项见测试计划）
-> 最后更新：2026-12-19
+> 最后更新：2026-12-20
 > 读者：实现、测试、文档与验收原生 WebDAV 后端的维护者
 > 相关文档：
 > [`backend-architecture.md`](backend-architecture.md)（后端契约与能力模型）、
@@ -179,7 +179,7 @@ destination:
 
 | 字段 | 默认值 | 校验与说明 |
 |---|---|---|
-| `url` | `""` | 必填；必须是绝对 `http://` 或 `https://` URL；禁止 userinfo、query、fragment；去掉末尾多余 `/`，保留路径前缀 |
+| `url` | `""` | 必填；默认必须是绝对 `https://` URL，`http://` 仅在显式 `allow_insecure_http: true` 时允许；禁止 userinfo、query、fragment；去掉末尾多余 `/`，保留路径前缀 |
 | `username` | `""` | 必填非空字符串 |
 | `password_file` | `""` | 必填；展开 `~`；以 `O_NOFOLLOW` + `fstat` 安全打开并校验普通文件、属主（POSIX）与权限后再读取 UTF-8 文本，仅去掉末尾一个换行；内容为空报错；拒绝符号链接；POSIX 下 `mode & 0o077 != 0` 直接报错并要求 `chmod 600`；Windows 跳过权限检查 |
 | `verify_tls` | `true` | `true` 时校验服务端证书与主机名；设为 `false` 时输出 warning，文档标注不推荐 |
@@ -205,6 +205,32 @@ destination:
 - 账本事件中的 `name` 仍为相对照片根目录的 POSIX 路径，与 `local` / `sftp`
   共享同一账本格式；
 - 拒绝 `url` 中携带凭据；日志中的 URL 与请求路径不得包含密码或 Authorization。
+
+### 5.3.1 不可信响应资源上限（SEC-10）
+
+远端 WebDAV 服务端响应视为不可信输入，客户端设置以下硬上限（模块级常量，
+测试可注入小阈值）：
+
+| 项目 | 默认上限 | 行为 |
+|---|---|---|
+| 所有请求响应（默认非 PROPFIND） | 64 KiB 小上限 | `request()` 默认走流式有界读取（不再用 `httpx.request()` 全量读入/自动解压）；客户端发送 `Accept-Encoding: identity`，遇到非 identity `Content-Encoding` 直接拒绝；`iter_raw()` 计入原始字节，超限即失败 |
+| PROPFIND XML 字节数 | 2 MiB | 网络层按 `Content-Length` 与累计原始读取字节校验，超限即失败；`_parse_dav_xml` 也独立校验字节上限 |
+| PROPFIND 单响应条目数 | 10000 | 超过时抛出 `TargetUnavailableError`，不返回截断结果 |
+| 目录遍历深度 / 总条目数 | 64 / 100000 | BFS 队列记录深度并累计条目；超限安全失败 |
+| XML 嵌套深度 / 元素数 | 64 / 100000 | 用显式栈迭代校验，防御深度/元素数量放大 |
+| XML 编码 | 仅 UTF-8 | 解析前拒绝 UTF-8/UTF-16/UTF-32 BOM、NUL 字节与非 UTF-8 声明；`encoding` 只接受 `utf-8`，避免 UTF-16 等换编码绕过 DTD 检测后触发实体展开 |
+| DTD/ENTITY 声明 | 拒绝 | UTF-8 解码后检测 `<!DOCTYPE` / `<!ENTITY`（忽略大小写）；标准库 `ElementTree` 不解析外部实体，但显式拒绝配合大小/深度/元素/条目上限已能防御实体/深度/条目放大，因此不引入 `defusedxml` 额外运行时依赖 |
+| 文本响应 (`read_text`) | 16 MiB（`.sha256` 边车 4 KiB） | 用于账本段与 `.sha256` 边车，与账本段读取上限对齐；流式读取累计超限即失败，不回显内容 |
+| 下载临时文件 (`download_file`) / 所有 GET 流 | 32 GiB 硬上限 | 逐块累计实际读取字节并在写入前拒绝超限块；`Content-Length` 仅用于提前拒绝、不能替代实际计数；调用方可传更小 `max_bytes` |
+| 客户端远端扫描下载 | 32 GiB 硬上限 | `sync/remote_scan.py` 不依赖 `RemoteFile.size`：支持的后端传递 `max_bytes` 提前失败，后端不支持时在下载后按本地临时文件实际大小和读取预算再次拒绝 |
+
+非法 XML、超限响应、DTD/实体声明与超限下载均抛出 `TargetUnavailableError`
+并记录英文 ERROR 日志；`list_files` 不把空/截断结果当作空目录，避免账本误判。
+
+兼容性说明：WebDAV XML 响应必须是无 BOM、无 NUL 的 UTF-8（可在声明中写
+`encoding="utf-8"`）；非 UTF-8 或带 BOM 的 XML 会被拒绝而不是猜测编码或
+自动转换。HEAD 请求没有响应体，其 `Content-Length` 表示目标文件大小，因此
+不套用非 HEAD 默认 64 KiB 响应体上限。
 
 ### 5.4 模板与诊断
 
@@ -365,11 +391,13 @@ shell 时由 `sync/remote_scan.py` 通过 `list_files` 与 `download_file` 完�
   - `suffix` 过滤按完整相对路径后缀执行；
   - `mtime` 解析失败或缺失为 `None`；
   - 404 根目录返回空列表，认证/网络错误抛出；
-- **`read_text(remote_path)`**：GET，严格 UTF-8 解码；失败时按错误映射抛出；
-- **`download_file(remote_path, local_path)`**：通过 `GET` 流式写入本地文件，
-  逐块处理不整文件入内存，返回实际写入字节数；不依赖 HTTP Range；本地写入
-  失败抛出 `OSError`，部分文件由调用方清理；认证/权限/404/网络错误沿用统一
-  错误映射；
+- **`read_text(remote_path)`**：流式 GET 并按 16 MiB 文本响应上限（`.sha256`
+  边车 4 KiB）累计字节，严格 UTF-8 解码；超限、失败时按错误映射抛出；
+- **`download_file(remote_path, local_path, max_bytes=None)`**：通过 `GET`
+  流式写入本地文件，逐块处理不整文件入内存，返回实际写入字节数；实际累计
+  字节受 32 GiB 硬上限（或调用方更小的 `max_bytes`）约束，不依赖服务端自报
+  大小或 HTTP Range；本地写入失败抛出 `OSError`，部分文件由调用方清理；
+  认证/权限/404/网络错误/超限沿用统一错误映射；
 - **`write_text_atomic(remote_path, content)`**：
   1. 递归确保父目录存在；
   2. PUT 到同目录临时路径（唯一名，不匹配 `.jsonl` 后缀）；
@@ -463,8 +491,9 @@ shell 时由 `sync/remote_scan.py` 通过 `list_files` 与 `download_file` 完�
 - `ensure_dir` 对 `ledger_root/<host_id>` 自动递归创建，不能假设
   `write_text_atomic` 的父目录已存在；
 - 账本与照片的严格拉取、校验和恢复不依赖远端 shell；
-- `import-nas` / `audit --adopt` 不需要 `run_shell`：无远端 shell 时改走客户端
-  流式扫描路径，有远端 shell 的 `local`/`sftp` 保留 `exiftool` 路径。
+- `import-nas` / `audit --hash --adopt` 不需要 `run_shell`：无远端 shell 时改走客户端
+  流式扫描路径；`sftp` 保留远端 `exiftool` 路径，`local` 通过 `run_exiftool`
+  以 argv 列表调用本机 `exiftool`（无 shell、路径前 `--`）。
 
 ### 8.7 审计、导入与能力降级
 
@@ -474,7 +503,8 @@ shell 时由 `sync/remote_scan.py` 通过 `list_files` 与 `download_file` 完�
 - `ledger import --from-nas`：无远端 shell 时用 `sync/remote_scan.py` 的客户端
   扫描路径，逐个流式下载候选文件到本地临时文件，计算哈希并按 `media` 模块
   解析 EXIF/GPS/HEIF/视频容器时间；元数据解析失败回退 mtime，全部成功后才
-  追加 adopted 事件；`local`/`sftp` 继续使用 `sha256sum + exiftool`；
+  追加 adopted 事件；`local` 在进程内哈希并以 argv 调用本机 `exiftool`，`sftp`
+  使用远端 `sha256sum` 与 `exiftool`（绝对路径 + `--`）；
 - `audit --hash --adopt`：无远端 shell 时使用单次组合扫描，每个候选文件只下载
   一次，所有文件算 SHA-256，仅账本未知路径额外解析元数据，同时产出审计统计
   与 adopted 事件；`audit --hash` 不带 `--adopt` 保持纯哈希路径；超时/断连/
@@ -671,7 +701,7 @@ uv run python devtools/webdav_probe.py \
 | 1 | 已完成：可选依赖打包（pyproject extra、延迟导入、缺失错误路径）、配置解析与校验、`client-webdav` 模板、`doctor` 离线检查、打包元数据校验与基础安装冒烟测试 | 打包与配置骨架、测试 | 已完成（2026-12-16）：基础安装无 httpx 正常；extra 安装可导入 |
 | 2 | 已完成（2026-12-16）：`WebDAVClient` / `WebDAVBackend` 认证/TLS、路径编码、`ensure_dir`、`exists`、`list_files`、`read_text`、`write_text_atomic`、`delete_file`、`hash_files`、`run_shell` 拒绝、`test_connection`、`probe_writable` | 后端模块与单元/集成测试 | fake server 覆盖契约、错误分支与畸形 XML，模块覆盖率 100% |
 | 3 | 已完成（2026-12-16）：流式 PUT、`place_no_overwrite`、`remote_size`、`sha256`、临时清理、上传引擎集成测试 | 上传路径与安全测试 | 不覆盖、冲突复用、哈希后缀、失败清理通过 |
-| 4 | 已完成（2026-12-16）：CLI/审计/诊断整合（`audit --hash` 流式、`--adopt` / `import --from-nas` 提前拒绝、doctor 在线原因、watch 预检）、用户与开发文档（中英）、设计文档状态更新 | 完整实现与文档 | 文档链接检查与双语配对通过 |
+| 4 | 已完成（2026-12-16；历史：当时 `--adopt` / `import --from-nas` 提前拒绝，已被 2026-12-18 阶段 6 客户端扫描取代）：CLI/审计/诊断整合（`audit --hash` 流式、doctor 在线原因、watch 预检）、用户与开发文档（中英）、设计文档状态更新 | 完整实现与文档 | 文档链接检查与双语配对通过 |
 | 5 | 已完成（2026-12-16）：fnOS 实机验收（隔离测试目录已清理）、兼容性确认、全量门禁 | 验收记录、可合并分支 | 结果见 [`../test-plans/fnos-webdav-test-plan.md`](../test-plans/fnos-webdav-test-plan.md) 第 5 节；ruff/mypy/docstrings/pytest/coverage/pre-commit 全通过 |
 | 6 | 已完成（2026-12-18；2026-12-19 fnOS 实机复测）：新增流式 `download_file` 原语与客户端扫描；`ledger import --from-nas`、`audit --hash --adopt` 支持 WebDAV 单次下载采纳；文档与 fake 自动化测试同步 | 客户端导入/采纳路径 | 自动化门禁通过；F4/F5 实机复测通过，断连失败与临时清理已验证（见测试计划 5.4 节） |
 
@@ -727,11 +757,19 @@ uv run python devtools/webdav_probe.py \
   与 `Overwrite: F` 保护；多主机并发向同一最终路径放置不同内容时，极端
   竞态仍依赖服务端 MOVE 的原子性；
 - 明文 HTTP 与 `verify_tls: false` 属于显式降级，会降低凭据与传输安全；
+- 响应资源上限（非 PROPFIND 默认 64 KiB、PROPFIND XML 2 MiB/10000 条目/
+  深度 64、文本 16 MiB/边车 4 KiB、单文件下载 32 GiB）用于防御不可信服务端/
+  损坏响应与解压放大；超过上限时安全失败而不是截断继续，合法超大视频可使用
+  SFTP/local 或按需调整代码常量；
 - 当前单连接串行上传，不承诺并行吞吐。
 
 ---
 
-## 14. 实现与本地验证记录（2026-12-16）
+## 14. 实现与本地验证记录（2026-12-16，历史过程记录，非当前实现依据）
+
+> 本节保留当时实现与验证记录；当前实现与验收结论以本文第 1–13 节和
+> [`../test-plans/fnos-webdav-test-plan.md`](../test-plans/fnos-webdav-test-plan.md)
+> 第 5 节为准。
 
 Phase 0–4 已在本地完成，覆盖范围如下：
 
@@ -773,8 +811,10 @@ audit --hash、不支持命令拒绝、证书/明文 HTTP/错误 URL/认证失�
 真实用户名错误密码与不存在用户名（90 秒间隔、401 安全失败、未泄露密码且未
 锁定账号），以及 21 GiB 级大文件的流式上传、哈希校验、远端复核与
 `audit --hash`（内存保持有界、临时文件已清理）。大文件验证以 21 GiB 级为
-上限视为通过，更大文件与小时级持续传输复用同一流式路径，不单独执行。剩余少量
-无法在现有实机条件完全覆盖的条目（403 权限拒绝、非合规服务端忽略
-`Overwrite: F`、实机超时故障注入，均由自动化测试覆盖）和部署注意事项记录在
+上限视为通过，更大文件与小时级持续传输复用同一流式路径，不单独执行。2026-12-19
+补充实机验证已覆盖真实 PUT 403 权限拒绝、真实 PUT 超时故障注入与开发机 Docker
+容器内 WebDAV 同步/采纳（见测试计划第 5.4、5.5 节）；目前仅 F5 导入/采纳 GET 403
+映射与非合规服务端忽略 `Overwrite: F` 仍由自动化 fake 覆盖，其余部署注意事项
+记录在
 [`../test-plans/fnos-webdav-test-plan.md`](../test-plans/fnos-webdav-test-plan.md)
 第 5.2、5.3 节。

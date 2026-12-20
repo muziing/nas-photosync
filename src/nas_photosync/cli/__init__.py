@@ -6,9 +6,11 @@
 
 from __future__ import annotations
 
+import logging
 import sys
 
 from nas_photosync.app import i18n
+from nas_photosync.app.logging import SafeFormatter
 from nas_photosync.app.runtime import (
     TargetConfigError,
     TargetUnsupportedError,
@@ -16,7 +18,7 @@ from nas_photosync.app.runtime import (
 )
 from nas_photosync.app.services import TargetError
 from nas_photosync.cli.parser import build_parser
-from nas_photosync.core.filenames import InvalidHostIdError
+from nas_photosync.core.filenames import InvalidHostIdError, escape_control_characters
 from nas_photosync.core.i18n import tr
 
 
@@ -30,6 +32,13 @@ def main(argv: list[str] | None = None) -> int:
                 reconfigure(errors="replace")
             except (OSError, ValueError):
                 pass
+
+    # 在配置加载与 setup_logging 之前可能已有错误日志（如命令锁失败）；给
+    # logging.lastResort 也装上安全格式化器，避免未配置 handler 时把原始
+    # 控制字符写到终端。
+    last_resort = logging.lastResort
+    if isinstance(last_resort, logging.StreamHandler):
+        last_resort.setFormatter(SafeFormatter("%(message)s"))
 
     args_list = list(sys.argv[1:] if argv is None else argv)
 
@@ -51,19 +60,34 @@ def main(argv: list[str] | None = None) -> int:
     try:
         return int(args.func(args) or 0)
     except WebDAVExtraMissingError as exc:
-        print(tr("Error: %(error)s", error=exc), file=sys.stderr)
+        print(
+            tr("Error: %(error)s", error=escape_control_characters(str(exc))),
+            file=sys.stderr,
+        )
         return 2
     except TargetConfigError as exc:
-        print(tr("Error: %(error)s", error=exc), file=sys.stderr)
+        print(
+            tr("Error: %(error)s", error=escape_control_characters(str(exc))),
+            file=sys.stderr,
+        )
         return 2
     except TargetUnsupportedError as exc:
-        print(tr("Error: %(error)s", error=exc), file=sys.stderr)
+        print(
+            tr("Error: %(error)s", error=escape_control_characters(str(exc))),
+            file=sys.stderr,
+        )
         return 2
     except TargetError as exc:
-        print(tr("Error: %(error)s", error=exc), file=sys.stderr)
+        print(
+            tr("Error: %(error)s", error=escape_control_characters(str(exc))),
+            file=sys.stderr,
+        )
         return 1
     except InvalidHostIdError as exc:
-        print(tr("Error: %(error)s", error=exc), file=sys.stderr)
+        print(
+            tr("Error: %(error)s", error=escape_control_characters(str(exc))),
+            file=sys.stderr,
+        )
         return 2
 
 

@@ -44,10 +44,16 @@ class NoShellLocalBackend(LocalBackend):
         """声明无远端 shell 能力"""
         return TargetCapabilities(remote_shell=False)
 
-    def download_file(self, remote_path: str, local_path: Path) -> int:
+    def download_file(
+        self,
+        remote_path: str,
+        local_path: Path,
+        *,
+        max_bytes: int | None = None,
+    ) -> int:
         """记录下载路径后委托本地复制"""
         self.download_calls.append(remote_path)
-        return super().download_file(remote_path, local_path)
+        return super().download_file(remote_path, local_path, max_bytes=max_bytes)
 
 
 def _sha256(data: bytes) -> str:
@@ -360,3 +366,134 @@ class TestScanMedia:
         assert result.hashes["a.jpg"] == _sha256(b"hello")
         assert "byte count mismatch" in caplog.text
         assert "Remote size mismatch" in caplog.text
+
+
+class TestRemoteScanDownloadLimits:
+    """远端扫描下载大小硬上限"""
+
+    def test_listed_size_over_limit_fails_before_download(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        photos = tmp_path / "nas" / "photos"
+        photos.mkdir(parents=True)
+        (photos / "a.jpg").write_bytes(b"a")
+
+        class ListedLargeBackend(NoShellLocalBackend):
+            """服务端自报大小超过上限的后端"""
+
+            def list_files(self, remote_dir: str, suffix: str = "") -> list[RemoteFile]:
+                """返回超过硬上限的列表大小"""
+                return [RemoteFile("a.jpg", 10, 100.0)]
+
+        backend = ListedLargeBackend(tmp_path / "nas")
+        with caplog.at_level(logging.ERROR):
+            with pytest.raises(TargetUnavailableError, match="download size limit"):
+                scan_remote_media(
+                    backend,
+                    "/photos",
+                    "Asia/Shanghai",
+                    max_download_bytes=4,
+                )
+        assert backend.download_calls == []
+        assert "listed size" in caplog.text
+
+    def test_actual_bytes_limit_without_backend_support(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """伪造小自报大小且后端不支持 max_bytes 时按实际文件字节拒绝"""
+        photos = tmp_path / "nas" / "photos"
+        photos.mkdir(parents=True)
+        (photos / "a.jpg").write_bytes(b"0123456789")
+
+        class LyingBackend(NoShellLocalBackend):
+            """自报 1 字节但实际写入 10 字节的旧契约后端"""
+
+            def list_files(self, remote_dir: str, suffix: str = "") -> list[RemoteFile]:
+                """自报大小远小于实际内容"""
+                return [RemoteFile("a.jpg", 1, 100.0)]
+
+            def download_file(self, remote_path: str, local_path: Path) -> int:
+                """不支持 max_bytes 参数并写入超限内容"""
+                Path(local_path).write_bytes(b"0123456789")
+                return 1
+
+        backend = LyingBackend(tmp_path / "nas")
+        with caplog.at_level(logging.ERROR):
+            with pytest.raises(TargetUnavailableError, match="size limit"):
+                scan_remote_media(
+                    backend,
+                    "/photos",
+                    "Asia/Shanghai",
+                    max_download_bytes=4,
+                )
+        assert "exceeded download size limit" in caplog.text
+        assert not list(Path(tmp_path).glob("nas-photosync-remote-*"))
+
+    def test_backend_honors_limit_and_hash_limit_guard(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog
+    ) -> None:
+        """支持 max_bytes 的后端提前失败；哈希辅助函数也独立检查预算"""
+        photos = tmp_path / "nas" / "photos"
+        photos.mkdir(parents=True)
+        (photos / "a.jpg").write_bytes(b"0123456789")
+
+        class SmallListedBackend(NoShellLocalBackend):
+            """列表大小很小但实际内容超过上限的后端"""
+
+            def list_files(self, remote_dir: str, suffix: str = "") -> list[RemoteFile]:
+                """上报 1 字节，让实际下载触发后端硬上限"""
+                return [RemoteFile("a.jpg", 1, 100.0)]
+
+        backend = SmallListedBackend(tmp_path / "nas")
+        with caplog.at_level(logging.ERROR):
+            with pytest.raises(TargetUnavailableError, match="size limit"):
+                scan_remote_media(
+                    backend,
+                    "/photos",
+                    "Asia/Shanghai",
+                    max_download_bytes=4,
+                )
+        assert "Failed to download remote file" in caplog.text
+
+        small = tmp_path / "small.bin"
+        small.write_bytes(b"0123456789")
+        with pytest.raises(TargetUnavailableError, match="exceeded size limit"):
+            _hash_local_file(small, max_bytes=4)
+
+        def broken_signature(*args, **kwargs):
+            """模拟无法自省签名"""
+            raise ValueError("no signature")
+
+        monkeypatch.setattr(remote_scan.inspect, "signature", broken_signature)
+        assert remote_scan._accepts_max_bytes(backend) is False
+
+
+def test_local_download_midstream_limit_after_fstat(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """本地源 fstat 报告偏小但实际读取超限时在流式复制阶段拒绝"""
+    import types
+
+    import nas_photosync.target.local as local_module
+
+    source_root = tmp_path / "nas"
+    (source_root / "photos").mkdir(parents=True)
+    (source_root / "photos" / "a.jpg").write_bytes(b"0123456789")
+    destination = tmp_path / "out.bin"
+    real_fstat = local_module.os.fstat
+
+    def fake_fstat(fd: int):
+        """让 st_size 看起来很小，触发复制循环内的上限检查"""
+        info = real_fstat(fd)
+        return types.SimpleNamespace(
+            st_mode=info.st_mode,
+            st_ino=info.st_ino,
+            st_dev=info.st_dev,
+            st_uid=getattr(info, "st_uid", 0),
+            st_size=1,
+        )
+
+    monkeypatch.setattr(local_module.os, "fstat", fake_fstat)
+    backend = LocalBackend(source_root)
+    with pytest.raises(TargetUnavailableError, match="exceeded size limit"):
+        backend.download_file("/photos/a.jpg", destination, max_bytes=4)

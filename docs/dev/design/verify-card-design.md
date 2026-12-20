@@ -1,8 +1,8 @@
 # verify-card 只读卡片备份核验设计
 
 > 文档类型：功能设计
-> 状态：已实现并实机验收（2026-12-15）
-> 最后更新：2026-12-19
+> 状态：已实现并实机验收（2026-12-15）；2026-12-19/20 完成 SEC-05、SEC-12 安全加固
+> 最后更新：2026-12-20
 > 读者：维护者、贡献者、准备格式化相机卡的用户
 >
 > 相关文档：
@@ -175,6 +175,14 @@
 `verify-card` 的 `safe` 是与**受信任的 NAS 账本和 NAS 目录状态**一致性的
 检查，不是独立于 NAS 的密码学备份证明：
 
+- 必须区分两种确认强度：
+  - **远端大小确认**（当前在线 `verify-card` 实际执行）：只确认 NAS 上位置
+    存在、远端大小等于账本记录；对应稳定警告 `remote_content_not_hashed`
+    与 JSON `remote.content_hashed: false`；
+  - **内容哈希确认**（当前 `verify-card` 不执行）：在目标端重新计算并比对
+    NAS 文件内容 SHA-256；需要时使用 `audit --hash`（local/SFTP 在目标端
+    计算，WebDAV 流式下载全部内容）。在线 `verify-card` 与 `--quick` 都
+    **不会下载全部 NAS 内容做内容哈希校验**；
 - 在线模式只拉取并校验账本段（`.sha256` 边车）以及确认 NAS 上位置存在、
   大小匹配；它**不会**重新计算 NAS 端文件内容哈希；
 - 被攻陷的 NAS（或拥有账本/照片目录写权限的攻击者）可以同时伪造符合
@@ -183,7 +191,8 @@
 - 本地账本镜像与 SQLite 缓存同样不是对抗本机恶意写入者的证明，只用于
   发现损坏/截断和加速；
 - 在线结果会带稳定警告 `remote_content_not_hashed`，人类可读输出也明确
-  提示“未重新计算 NAS 端内容哈希、被攻陷 NAS 可同时伪造账本与文件”；
+  提示“NAS 侧只确认文件存在与大小（远端大小确认），未重新计算 NAS 端文件
+  内容哈希（未做内容哈希确认）；被攻陷的 NAS 可同时伪造账本与文件”；
 - 如果 NAS 可信但希望额外确认内容一致性，可使用现有 `audit --hash`
   （local/SFTP 在目标端计算，WebDAV 流式下载）；它同样不能防御被攻陷的
   NAS，只能是额外的一致性检查。当前未给 `verify-card` 增加远端内容全量
@@ -223,19 +232,36 @@
 
 ```text
 card_id 可靠
+∧ 本地账本缓存（cache.db/WAL/SHM 与父目录）权限、属主正常且不是符号链接
+∧ 清单数据库/边车/父目录权限、属主正常且不是符号链接
 ∧ 清单卡片记录存在且已初始化
 ∧ 当前相对路径在清单中有条目
 ∧ entry.size == 当前 size
 ∧ entry.mtime_ns == 当前 mtime_ns
 ∧ entry.content_hash 非空
-∧ entry.verified_ts 非空
+∧ entry.verified_ts 存在、可解析为 ISO 时间
+∧ fast_skip.verified_ttl_days == 0 或 verified_ts 未超过时间窗口
 ```
 
 `verified_ts` 是清单中“该内容哈希在某个时刻被完整 SHA-256 确认过”的
 标记；L1 元数据推断产生的条目没有该标记，因此 `quick` 不会信任 L1。
+如果清单、WAL/SHM 边车或父目录的权限/属主异常（例如历史遗留 `0644`/
+`0755`、属主不匹配或符号链接），或检测到 trigger/view/未知 schema 对象，
+本次 `quick` 拒绝信任清单，整体记为 `unverified`/`incomplete` 并带稳定警告
+`manifest_permissions_untrusted`；可恢复异常会隔离重建为全新空清单并作废
+伪造 card/entry 条目，当前实例不再写入可信状态，重开也不会恢复伪造的
+`verified_ts`/hash 条目。若本地账本缓存（`cache.db`/WAL/SHM）权限或属主异常、
+schema 非受控，或存在持久化不可信标记，则给出
+`ledger_cache_permissions_untrusted` 并把所有文件记为未验证，避免使用可能
+被篡改的 `processed`/位置缓存；`verify-card` 本身不会改写清单业务字段。
+缓存打开时会删除旧数据库与 WAL/SHM 重建受控 schema 并持久化不可信标记，
+只有在线 full 模式的严格拉取成功并复核 schema 后才清除标记（或后续 sync
+严格重建成功）；`--quick` 与 `--offline` 不会恢复该信任标记。
 
 任何一条不满足，该文件记为 `unverified`，整体至少是 `incomplete`；不会
 自动退回哈希，也不会猜测。需要最终结论时重新运行默认的 `full`。
+同大小、同 mtime 的替换仍可能骗过 `quick`（它只做 `stat` 与清单比对），
+这是 `quick` 只给出 `likely_safe` 的原因之一。
 
 `quick` 使用的清单由 `sync` 写入；`verify-card` 本身不更新清单，因此刚运行
 完 `full` 不会自动让下一次 `quick` 变成已验证。这是保持只读的代价，报告中
@@ -398,7 +424,7 @@ nasphotosync verify-card --json
 
 - `--format` / `--erase` / `--eject`：本命令永远不写卡、不卸载；
 - `--fix` / `--upload` / `--adopt`：修复动作由 `sync`、`restore`、
-  `audit --adopt` 等命令负责；
+  `audit --hash --adopt` 等命令负责；
 - `--full-hash`：默认就是完整哈希，无需重复开关。
 
 ### 6.3 路径解析与多卡
@@ -459,7 +485,9 @@ nasphotosync verify-card --json
 
 #### 步骤 2：拉取账本（在线）
 
-- 使用严格的只读拉取：
+- 使用严格拉取（调用参数 `read_only=True` 仅表示不创建远端账本目录；严格拉取
+  仍会重新下载段并更新本地镜像与缓存，因此打开缓存时若发现权限异常/不可信
+  标记会先隔离并清空，只有严格拉取成功后才恢复信任）：
   - 不创建远端账本目录；
   - 远端账本根不存在时：
     - 本地镜像也为空 → 按“空账本”处理，所有文件得到 `not_uploaded`；
@@ -471,8 +499,8 @@ nasphotosync verify-card --json
     重新下载，仍失败则 `incomplete`；
   - 严格模式始终强制校验边车：`ledger.verify_segments: false` 会被忽略并
     记录告警，边车缺失或损坏时按 `incomplete` 处理，不静默跳过；
-  - 使用已实现的 `LedgerClient.pull(strict=True, read_only=True)` 完成严格只读
-    拉取与完整性检查。
+  - 使用已实现的 `LedgerClient.pull(strict=True, read_only=True)` 完成严格拉取
+    与完整性检查（`read_only=True` 不创建远端目录，但会写本地镜像/缓存）。
 - 拉取失败、主机密钥缺失、NAS 不可达：
   - `--offline` 未指定 → `incomplete`，退出码 1；
   - `--offline` 指定 → 跳过，使用本地缓存，最高 `likely_safe`。
@@ -705,7 +733,8 @@ to hash the card content before formatting.
     "checked": true,
     "present": 737,
     "missing": 0,
-    "size_mismatch": 0
+    "size_mismatch": 0,
+    "content_hashed": false
   },
   "manifest": {
     "used": false,
@@ -717,7 +746,7 @@ to hash the card content before formatting.
     "extensions": {".xml": 2, ".thm": 1}
   },
   "outbox_pending": 0,
-  "warnings": [],
+  "warnings": ["remote_content_not_hashed"],
   "issues": [],
   "detail": ""
 }
@@ -743,7 +772,7 @@ JSON 使用 `ensure_ascii=True` 序列化，保证 Windows 旧控制台或非 UT
 | `strict_ignored` | bool | 是否把 ignored 文件视为未备份 |
 | `counts` | object | 各逐文件状态计数；`total` 包含同步范围、`out_of_scope` 和 `empty` |
 | `media` | object | 同步范围内的媒体分类计数（不含 `out_of_scope`） |
-| `remote` | object | 按文件统计的远端位置结果；未检查时计数为 0、`checked=false` |
+| `remote` | object | 按文件统计的远端位置结果；未检查时计数为 0、`checked=false`；`content_hashed` 目前恒为 `false`，明确只做了远端大小确认而非内容哈希确认 |
 | `manifest` | object | quick 模式清单统计；full 模式 `used=false` |
 | `sidecars` | object | 侧车文件数量与扩展名分布 |
 | `outbox_pending` | int | 未推送的 outbox 段数量 |
@@ -766,6 +795,8 @@ JSON 使用 `ensure_ascii=True` 序列化，保证 Windows 旧控制台或非 UT
 | `empty_media_present` | 存在 0 字节媒体文件 |
 | `manifest_missing` | quick 模式没有清单 |
 | `manifest_unreliable` | 卡片标识不可靠或清单记录异常 |
+| `manifest_permissions_untrusted` | quick 模式检测到清单数据库/边车/父目录权限、属主或类型异常，拒绝信任清单 |
+| `ledger_cache_permissions_untrusted` | quick 模式检测到本地账本缓存（`cache.db`/WAL/SHM/父目录）权限、属主或类型异常，回退为未验证 |
 
 警告代码不翻译；人类可读输出再映射成本地化文案。
 
@@ -832,7 +863,7 @@ JSON 使用 `ensure_ascii=True` 序列化，保证 Windows 旧控制台或非 UT
 | 一个文件 `forgotten` | `not_safe` / `forgotten` | 需要 `sync` 重新上传 |
 | 一个文件 `ignored` 且无位置 | `safe` / `ignored` | 默认放行；`--strict-ignored` 时改为 `not_safe` |
 | NAS 文件被删除，账本仍有 uploaded | `not_safe` / `missing_on_nas` | `restore` 或重新同步 |
-| NAS 文件被手工改名/移动 | `not_safe` / `missing_on_nas` | `reconcile`/`audit --adopt` 修复后重试 |
+| NAS 文件被手工改名/移动 | `not_safe` / `missing_on_nas` | `reconcile`/`audit --hash --adopt` 修复后重试 |
 | NAS 同名文件大小不一致 | `not_safe` / `remote_size_mismatch` | 可能截断/替换；需审计 |
 | 卡上文件内容变了但同名同大小 | `not_safe` / `not_uploaded` | 新内容未上传 |
 | 哈希期间文件被修改 | `incomplete` / `changed_during_scan` | 重新插卡/停止写入后重试 |
@@ -849,6 +880,9 @@ JSON 使用 `ensure_ascii=True` 序列化，保证 Windows 旧控制台或非 UT
 | 卡外 `PRIVATE/M4ROOT` 视频 | `not_safe` / `out_of_scope` | 本工具不同步该目录 |
 | `media.include_videos: false` 且有视频 | `not_safe` / `not_uploaded` | 视频未备份，配置需调整 |
 | quick 模式清单缺失/未验证 | `incomplete` / `unverified` | 重新运行 full |
+| quick 模式清单权限/属主异常 | `incomplete` / `unverified` + `manifest_permissions_untrusted` | 权限收紧后重试或运行 full |
+| quick 模式账本缓存权限/属主异常 | `incomplete` / `unverified` + `ledger_cache_permissions_untrusted` | 权限收紧后重试或运行 full |
+| quick 模式同大小同 mtime 替换 | 可能 `likely_safe` | 默认 full 重新哈希后为 `not_uploaded` |
 | quick 模式卡片标识不可靠 | `incomplete` | 无法安全匹配清单 |
 | offline 且 `present=1` | `likely_safe` | 未实际检查 NAS |
 | offline 且 `present=NULL` | `incomplete` / `presence_unknown` | 先 `reconcile`/在线核验 |
@@ -900,7 +934,10 @@ JSON 使用 `ensure_ascii=True` 序列化，保证 Windows 旧控制台或非 UT
   `audit --hash`（但它也不防御被攻陷的 NAS）；在线结果带
   `remote_content_not_hashed` 警告；
 - quick 模式信任清单中曾完整哈希且元数据未变的条目，若有人为保留
-  size/mtime 修改内容，无法发现；
+  size/mtime 修改内容，无法发现；可用 `fast_skip.verified_ttl_days` 限制
+  验证时间窗口，但最终确认仍应运行 full 模式；
+- quick 模式在清单权限/属主异常或 `verified_ts` 无效/过期时降级为
+  `unverified`，但清单权限正常后被同用户恶意改写仍无法仅靠权限位发现；
 - 侧车文件不在保证范围内；
 - 账本本身若被误删/损坏，核验结论也随之失真；账本是真相来源；
 - 被攻陷的 NAS 或拥有账本写权限者可以伪造账本、边车与照片，`verify-card`
@@ -939,7 +976,7 @@ storage、target、ledger，但不创建配置、不初始化日志、不装配�
 | `src/nas_photosync/core/verify.py` | `VerifyMode`、`VerifyVerdict`、`FileState`、`FileVerdict`、`CardVerifyResult` 等纯模型 |
 | `src/nas_photosync/media/scanner.py` | `scan_card()` / `CardScan`，全卡范围统计；复用现有扫描规则 |
 | `src/nas_photosync/sync/card_verify.py` | 核验流程、full 哈希、quick 清单匹配、账本/远端对照、汇总判定 |
-| `src/nas_photosync/ledger/client.py` | 严格只读拉取 `pull(strict=True, read_only=True)` |
+| `src/nas_photosync/ledger/client.py` | 严格拉取 `pull(strict=True, read_only=True)`（不创建远端目录，仍更新本地镜像/缓存） |
 | `src/nas_photosync/app/runtime.py` | `build_card_verify_session()`：装配 verifier、scanner、store、backend、ledger、manifest |
 | `src/nas_photosync/app/services.py` | `verify_card()` 门面，CLI 只通过它访问 |
 | `src/nas_photosync/cli/parser.py` | 注册 `verify-card` 子命令和参数 |
@@ -950,7 +987,7 @@ storage、target、ledger，但不创建配置、不初始化日志、不装配�
 | `tests/media/test_scanner_card_scan.py` | 同步范围/全卡范围、侧车、深度、视频配置、符号链接 |
 | `tests/cli/test_verify_card.py` | 参数、路径解析、多卡、退出码、JSON schema、端到端与只读不变性 |
 | `tests/cli/test_verify_output.py` | 状态/结论标签、截断、告警与路径解析分支 |
-| `tests/ledger/test_ledger_strict.py` | 严格只读拉取、校验失败、本地镜像多段 |
+| `tests/ledger/test_ledger_strict.py` | 严格拉取、校验失败、本地镜像多段 |
 | `tests/app/test_runtime_verify.py` | 核验会话的清单/缓存关闭 |
 
 ### 11.3 关键接口
@@ -1002,6 +1039,7 @@ class CardVerifier:
         outbox_dir: Path | None,
         host_id: str,
         case_sensitive: bool,
+        verified_ttl_days: int = 0,
     ) -> None: ...
 
     def verify(
@@ -1030,25 +1068,14 @@ def verify_card(
 ### 11.4 哈希实现
 
 `sync/card_verify.py` 内实现了独立哈希函数 `_hash_photo()`，而不是复用
-`PhotoScanner.calculate_hashes()`，因为后者会吞掉异常且不检测文件变化：
+`PhotoScanner.calculate_hashes()`，因为后者会吞掉异常且不检测文件变化。
+当前实现通过 `open_regular_file()`（`O_NOFOLLOW`）打开源文件，用 `fstat`
+复核扫描快照与读取前后的 size、mtime_ns、inode、device，避免扫描后路径被
+替换为符号链接或其他文件；判定与快照结构见
+[`upload-safety-design.md`](upload-safety-design.md) 与 `core/fsutil.py`。
 
-```python
-def _hash_photo(photo: PhotoFile) -> tuple[str | None, str]:
-    try:
-        before = photo.path.stat()
-        digest = hashlib.sha256()
-        with open(photo.path, "rb") as handle:
-            while chunk := handle.read(1024 * 1024):
-                digest.update(chunk)
-        after = photo.path.stat()
-    except OSError as exc:
-        return None, f"read error: {exc}"
-    if (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns):
-        return None, "file changed during scan"
-    return digest.hexdigest(), ""
-```
-
-- `OSError` / `PermissionError` → `unreadable`；
+- `OSError` / `PermissionError` / 文件变化 → `unreadable` 或
+  `changed_during_scan`；
 - 进度由调用方每 100 个文件记录；
 - 不修改 `PhotoFile` 之外的状态。
 
@@ -1076,6 +1103,9 @@ def _hash_photo(photo: PhotoFile) -> tuple[str | None, str]:
 | outbox 非空 | `incomplete` / `outbox_pending` |
 | quick 模式清单完整已验证 | `likely_safe`，退出 1 |
 | quick 模式清单缺失/未验证 | `incomplete` / `unverified` |
+| quick 模式清单权限异常 | `incomplete` + `manifest_permissions_untrusted` |
+| quick 模式账本缓存权限异常 | `incomplete` + `ledger_cache_permissions_untrusted` |
+| quick 模式同大小同 mtime 替换 | `likely_safe`；full 模式 `not_safe` / `not_uploaded` |
 | offline + `present=1` | `likely_safe` |
 | offline + `present=NULL` | `incomplete` / `presence_unknown` |
 | offline + `present=0` | `not_safe` / `missing_on_nas` |
@@ -1170,10 +1200,10 @@ uv run pre-commit run --all-files
 
 | 文档 | 变更 |
 |---|---|
-| [`../../user/commands.md`](../../user/commands.md) + `en/commands.md` | 新增 `verify-card` 命令、参数、退出码、JSON schema |
-| [`../../user/daily-use.md`](../../user/daily-use.md) + `en/daily-use.md` | 把“格式化前运行 `sync --full-hash`”补充为“sync 后运行 verify-card” |
-| [`../../user/ledger-and-recovery.md`](../../user/ledger-and-recovery.md) + `en/ledger-and-recovery.md` | 说明 `missing/ignored/forgotten` 对核验结论的影响 |
-| [`../../user/troubleshooting.md`](../../user/troubleshooting.md) + `en/troubleshooting.md` | 增加“verify-card 报 not safe/incomplete 怎么办” |
+| [`../../user/commands.md`](../../user/commands.md) 及同目录 `commands.en.md` | 新增 `verify-card` 命令、参数、退出码、JSON schema |
+| [`../../user/daily-use.md`](../../user/daily-use.md) 及同目录 `daily-use.en.md` | 把“格式化前运行 `sync --full-hash`”补充为“sync 后运行 verify-card” |
+| [`../../user/ledger-and-recovery.md`](../../user/ledger-and-recovery.md) 及同目录 `ledger-and-recovery.en.md` | 说明 `missing/ignored/forgotten` 对核验结论的影响 |
+| [`../../user/troubleshooting.md`](../../user/troubleshooting.md) 及同目录 `troubleshooting.en.md` | 增加“verify-card 报 not safe/incomplete 怎么办” |
 | [`../roadmap.md`](../roadmap.md) | 状态已同步为“已实现并实机验收” |
 | [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md) / `README.en.md` | 如作为卖点，加入“格式化前只读确认” |
 | 本设计文档 | 更新状态、验收记录、与实现差异 |
@@ -1202,7 +1232,7 @@ uv run pytest tests/test_docs_links.py -q --no-cov
 
 - `cli/parser.py`、`cli/commands/verify.py`；
 - 人类可读输出、`--json`、i18n；
-- 严格只读账本拉取、outbox 检测、远端大小校验；
+- 严格账本拉取（`read_only=True` 不创建远端目录，仍更新本地镜像/缓存）、outbox 检测、远端大小校验；
 - CLI/集成测试。
 
 ### 阶段 3：quick / offline 与实机验收
@@ -1244,7 +1274,7 @@ uv run pytest tests/test_docs_links.py -q --no-cov
 
 ---
 
-## 16. 实现记录（2026-12-15）
+## 16. 实现记录（2026-12-15，历史过程记录，非当前实现依据）
 
 已实现：
 
@@ -1254,7 +1284,8 @@ uv run pytest tests/test_docs_links.py -q --no-cov
 - `sync/card_verify.py`：full/quick/offline、账本状态对照、远端位置与大小、
   源卡复核、outbox 检查；
 - `ledger/client.py`：`pull(strict=True, read_only=True)`，重新下载并校验
-  远端段，拒绝本地镜像多出的段；
+  远端段，拒绝本地镜像多出的段；`read_only=True` 仅跳过远端目录创建，仍更新
+  本地镜像与缓存；
 - `app/runtime.py` / `app/services.py`：`build_card_verify_session()` 与 CLI 门面；
 - `cli/commands/verify.py`、`cli/parser.py`、`cli/output.py`：命令、参数、
   人类可读输出和 JSON schema；
@@ -1289,11 +1320,17 @@ uv run pytest tests/test_docs_links.py -q --no-cov
 明确标注的有限结论。在线结论以受信任的 NAS 账本和目录状态为前提，被攻陷的
 NAS 不提供可信备份证明。
 
-## 18. SEC-05 加固记录（2026-12-19）
+## 18. 安全加固记录（SEC-05、SEC-12）
 
-- 严格只读拉取始终忽略 `ledger.verify_segments: false` 并强制校验段
+- 严格拉取始终忽略 `ledger.verify_segments: false` 并强制校验段
   `.sha256` 边车；缺失/损坏边车返回 `incomplete` / `ledger_incomplete`；
-- 在线核验结果新增稳定警告 `remote_content_not_hashed`，人类可读输出明确
-  提示未重新计算 NAS 端内容哈希以及被攻陷 NAS 可伪造账本与文件；
-- 文档明确 `verify-card` 不是被攻陷 NAS 场景下的可信备份证明；未新增远端
-  内容哈希模式，保留现有 `audit --hash` 作为可信 NAS 前提下的内容一致性检查。
+  `read_only=True` 只表示不创建远端目录，本地镜像/缓存仍会被更新；
+- 在线核验结果带稳定警告 `remote_content_not_hashed`，明确远端只做大小确认、
+  未重新计算 NAS 内容哈希；不新增远端内容哈希模式，保留 `audit --hash` 作为
+  可信 NAS 前提下的内容一致性检查；
+- `--quick` 仅信任带合法 `verified_ts`（且未超过 `fast_skip.verified_ttl_days`）
+  的清单条目；清单/缓存权限或属主异常时分别输出
+  `manifest_permissions_untrusted` / `ledger_cache_permissions_untrusted` 并
+  回退为 `unverified`/`incomplete`，不可信清单会被隔离重建；
+- 被攻陷 NAS 可同时伪造账本、边车与同大小文件，`safe` 不提供独立于 NAS 的
+  可信备份证明。最终实现摘要见 [`../security-hardening.md`](../security-hardening.md)。

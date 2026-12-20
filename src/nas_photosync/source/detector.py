@@ -12,17 +12,124 @@ SD卡检测模块
   明确提示并返回失败，不抛出异常。
 """
 
+import json
 import logging
+import os
+import re
 import subprocess
 import sys
 from pathlib import Path
 
+from nas_photosync.core.filenames import contains_control_character
 from nas_photosync.source.cardcheck import POLICY_BALANCED, CardVerdict, inspect_card
 
 logger = logging.getLogger(__name__)
 
 # 运行平台标识，便于测试替换
 IS_WINDOWS = sys.platform == "win32"
+
+# 只接受简单的 /dev 设备路径和内核设备名，拒绝选项注入、路径穿越与控制字符
+_DEVICE_PATH_RE = re.compile(r"^/dev/[A-Za-z0-9][A-Za-z0-9._-]*$")
+_DEVICE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+
+
+def _validate_mount_point(mount_point: Path) -> str | None:
+    """
+    校验挂载点路径可供外部命令安全使用
+
+    Args:
+        mount_point: 待校验的挂载点
+
+    Returns:
+        合法的绝对路径字符串；路径为空、非绝对、以 ``-`` 开头或含控制字符时
+        返回 ``None``
+    """
+    raw = str(mount_point)
+    if not raw or raw.startswith("-") or contains_control_character(raw):
+        return None
+    if not Path(raw).is_absolute():
+        return None
+    return raw
+
+
+def _validate_device_path(device: str) -> str | None:
+    """
+    校验 ``/dev`` 下的块设备路径
+
+    Args:
+        device: 设备路径
+
+    Returns:
+        合法的设备路径；不是简单 ``/dev/...`` 路径或含控制字符时返回 ``None``
+    """
+    if contains_control_character(device):
+        return None
+    if _DEVICE_PATH_RE.fullmatch(device) is None:
+        return None
+    return device
+
+
+def _as_bool(value: object) -> bool:
+    """
+    将 ``lsblk --json`` 布尔字段转换为布尔值
+
+    Args:
+        value: JSON 字段值
+
+    Returns:
+        对应的布尔值
+    """
+    if isinstance(value, str):
+        return value.strip().lower() in {"1", "true"}
+    return value is True or value == 1
+
+
+def _is_candidate_device(device: str) -> bool:
+    """
+    校验块设备属于可移动/热插拔/USB 或 mmc 相机卡候选卷
+
+    通过 ``lsblk --json --nodeps`` 读取传输类型与可移动/热插拔属性；任何
+    查询失败或输出结构异常都按非候选设备处理（fail-closed），避免对系统盘
+    执行卸载。
+
+    Args:
+        device: 已验证的 ``/dev/...`` 设备路径
+
+    Returns:
+        属于 USB/mmc、可移动或热插拔设备时返回 ``True``
+    """
+    try:
+        result = subprocess.run(
+            [
+                "lsblk",
+                "--json",
+                "--nodeps",
+                "--output",
+                "TRAN,RM,HOTPLUG",
+                device,
+            ],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=True,
+        )
+    except (subprocess.CalledProcessError, FileNotFoundError, OSError):
+        return False
+    try:
+        payload = json.loads(result.stdout or "")
+    except (json.JSONDecodeError, TypeError):
+        return False
+    rows = payload.get("blockdevices") if isinstance(payload, dict) else None
+    if not isinstance(rows, list) or not rows or not isinstance(rows[0], dict):
+        return False
+    row = rows[0]
+    transport = str(row.get("tran") or "").strip().lower()
+    return (
+        transport in {"usb", "mmc"}
+        or _as_bool(row.get("rm"))
+        or _as_bool(row.get("hotplug"))
+    )
 
 
 class SDCardDetector:
@@ -128,13 +235,23 @@ class SDCardDetector:
             )
             return False
 
+        safe_device = _validate_device_path(device)
+        safe_mount_point = _validate_mount_point(mount_point)
+        if safe_device is None or safe_mount_point is None:
+            logger.warning(
+                "Refusing unsafe mount request: device=%r mount_point=%r",
+                device,
+                mount_point,
+            )
+            return False
+
         try:
             # 创建挂载点
             mount_point.mkdir(parents=True, exist_ok=True)
 
-            # 挂载
+            # 挂载：-- 结束 mount 选项解析，避免路径被当作选项
             subprocess.run(
-                ["sudo", "mount", device, str(mount_point)],
+                ["sudo", "mount", "--", safe_device, safe_mount_point],
                 check=True,
                 capture_output=True,
             )
@@ -159,15 +276,19 @@ class SDCardDetector:
         Returns:
             ``/dev/...`` 路径；无法确定时返回 ``None``
         """
+        safe_mount_point = _validate_mount_point(mount_point)
+        if safe_mount_point is None:
+            logger.warning("Refusing to inspect unsafe mount point: %r", mount_point)
+            return None
         try:
             result = subprocess.run(
                 [
                     "findmnt",
-                    "-n",
-                    "-o",
-                    "SOURCE",
-                    "-T",
-                    str(mount_point),
+                    "--noheadings",
+                    "--output",
+                    "SOURCE,TARGET",
+                    "--mountpoint",
+                    safe_mount_point,
                 ],
                 capture_output=True,
                 text=True,
@@ -177,11 +298,40 @@ class SDCardDetector:
             )
         except (subprocess.CalledProcessError, FileNotFoundError, OSError):
             return None
-        source = result.stdout.strip().splitlines()
-        if not source:
+        lines = result.stdout.strip().splitlines()
+        if len(lines) != 1:
             return None
-        device = source[0].strip()
-        return device if device.startswith("/dev/") else None
+        parts = lines[0].strip().split(None, 1)
+        if len(parts) != 2:
+            return None
+        source, target = parts
+        device = _validate_device_path(source)
+        if device is None:
+            return None
+        raw_target = target.strip()
+        if (
+            not raw_target
+            or raw_target.startswith("-")
+            or contains_control_character(raw_target)
+            or not Path(raw_target).is_absolute()
+        ):
+            return None
+        if os.path.realpath(raw_target) != os.path.realpath(safe_mount_point):
+            logger.warning(
+                "Refusing to inspect %s: findmnt target %s does not match mount point",
+                mount_point,
+                raw_target,
+            )
+            return None
+        if not _is_candidate_device(device):
+            logger.warning(
+                "Refusing to unmount %s: device %s is not a removable camera-card "
+                "candidate",
+                mount_point,
+                device,
+            )
+            return None
+        return device
 
     def unmount_sd_card(self, mount_point: Path, *, allow_sudo: bool = True) -> bool:
         """
@@ -207,41 +357,50 @@ class SDCardDetector:
             )
             return False
 
+        safe_mount_point = _validate_mount_point(mount_point)
+        if safe_mount_point is None:
+            logger.warning("Refusing to unmount unsafe mount point: %r", mount_point)
+            return False
+
         # 优先尝试 udisksctl（无需 sudo）。注意 udisksctl unmount -p
         # 接收的是 D-Bus object path，不是挂载点；这里使用 -b 块设备。
+        # 必须先确认挂载点来自 /dev 块设备，避免对任意目录执行 sudo umount。
         device = self._find_mount_source(mount_point)
-        if device is not None:
-            try:
-                subprocess.run(
-                    ["udisksctl", "unmount", "-b", device],
-                    check=True,
-                    capture_output=True,
-                )
-
-                logger.info("Unmounted %s (via udisksctl)", mount_point)
-                return True
-
-            except subprocess.CalledProcessError as e:
-                logger.debug(
-                    "udisksctl unmount failed: %s; trying sudo umount",
-                    e.stderr.decode(),
-                )
-            except (FileNotFoundError, OSError) as e:
-                logger.debug("udisksctl unavailable: %s; trying sudo umount", e)
-        else:
-            logger.debug(
-                "Cannot determine the block device for %s; skipping udisksctl",
+        if device is None:
+            logger.warning(
+                "Refusing to unmount %s: cannot verify a /dev block device source",
                 mount_point,
             )
+            return False
+
+        try:
+            subprocess.run(
+                ["udisksctl", "unmount", "-b", device],
+                check=True,
+                capture_output=True,
+            )
+
+            logger.info("Unmounted %s (via udisksctl)", mount_point)
+            return True
+
+        except subprocess.CalledProcessError as e:
+            logger.debug(
+                "udisksctl unmount failed: %s; trying sudo umount",
+                e.stderr.decode(),
+            )
+        except (FileNotFoundError, OSError) as e:
+            logger.debug("udisksctl unavailable: %s; trying sudo umount", e)
 
         if not allow_sudo:
             logger.info("sudo fallback disabled; skipping eject: %s", mount_point)
             return False
 
-        # 回退到 sudo umount
+        # 回退到 sudo umount；-- 结束选项解析
         try:
             subprocess.run(
-                ["sudo", "umount", str(mount_point)], check=True, capture_output=True
+                ["sudo", "umount", "--", safe_mount_point],
+                check=True,
+                capture_output=True,
             )
 
             logger.info("Unmounted %s (via sudo umount)", mount_point)
@@ -271,10 +430,16 @@ class SDCardDetector:
             )
             return None
 
+        if _DEVICE_NAME_RE.fullmatch(device_name) is None:
+            logger.warning(
+                "Refusing to find mount point for invalid device: %r", device_name
+            )
+            return None
+
         try:
-            # 使用 findmnt 命令查找挂载点
+            # 使用 findmnt 命令查找挂载点；-- 防止设备路径被当作选项
             result = subprocess.run(
-                ["findmnt", "-n", "-o", "TARGET", f"/dev/{device_name}"],
+                ["findmnt", "-n", "-o", "TARGET", "--", f"/dev/{device_name}"],
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
@@ -284,6 +449,17 @@ class SDCardDetector:
 
             mount_point = result.stdout.strip()
             if mount_point:
+                if (
+                    mount_point.startswith("-")
+                    or contains_control_character(mount_point)
+                    or not Path(mount_point).is_absolute()
+                ):
+                    logger.warning(
+                        "Ignoring unexpected mount point for device %s: %r",
+                        device_name,
+                        mount_point,
+                    )
+                    return None
                 logger.info(
                     "Found mount point for device %s: %s", device_name, mount_point
                 )

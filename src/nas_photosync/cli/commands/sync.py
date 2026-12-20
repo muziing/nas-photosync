@@ -5,7 +5,6 @@ sync / watch / inspect 命令
 from __future__ import annotations
 
 import argparse
-import json
 import logging
 import sys
 from pathlib import Path
@@ -28,6 +27,7 @@ from nas_photosync.cli.output import (
     _sync_payload,
     _verdict_payload,
 )
+from nas_photosync.core.filenames import escape_control_characters
 from nas_photosync.core.i18n import tr
 from nas_photosync.core.results import SyncResult, SyncStatus
 
@@ -103,7 +103,10 @@ def cmd_sync(args: argparse.Namespace) -> int:
                 )
             )
         else:
-            print(tr("Error: %(error)s", error=exc), file=sys.stderr)
+            print(
+                tr("Error: %(error)s", error=escape_control_characters(str(exc))),
+                file=sys.stderr,
+            )
         return 1
     except LockBusyError:
         if args.udev:
@@ -153,7 +156,12 @@ def cmd_watch(args: argparse.Namespace) -> int:
         config = get_config(args)
         setup_logging(config)
     except Exception as exc:
-        print(tr("Error: failed to load configuration: %(error)s", error=exc))
+        print(
+            tr(
+                "Error: failed to load configuration: %(error)s",
+                error=escape_control_characters(str(exc)),
+            )
+        )
         return 2
 
     mount_point = Path(args.mount_point).expanduser() if args.mount_point else None
@@ -184,14 +192,24 @@ def cmd_inspect(args: argparse.Namespace) -> int:
         # 保留配置加载校验：配置损坏时应返回 2，而不是继续诊断
         config = get_config(args)
     except Exception as exc:
-        print(tr("Error: failed to load configuration: %(error)s", error=exc))
+        print(
+            tr(
+                "Error: failed to load configuration: %(error)s",
+                error=escape_control_characters(str(exc)),
+            )
+        )
         return 2
 
     include_videos = config.include_videos
     if args.path:
         path = Path(args.path).expanduser()
         if not path.exists():
-            print(tr("Error: path does not exist: %(path)s", path=path))
+            print(
+                tr(
+                    "Error: path does not exist: %(path)s",
+                    path=escape_control_characters(str(path)),
+                )
+            )
             return 2
         paths = [path]
     else:
@@ -229,13 +247,21 @@ def cmd_inspect(args: argparse.Namespace) -> int:
 
         if not args.json:
             exif = balanced.get("exif") or {}
-            print(tr("Volume: %(path)s", path=path))
+            print(
+                tr(
+                    "Volume: %(path)s",
+                    path=escape_control_characters(str(path)),
+                )
+            )
             has_dcim = tr("yes") if balanced["has_dcim"] else tr("no")
             print(tr("  DCIM: %(value)s", value=has_dcim))
+            dcf_dirs = ", ".join(
+                escape_control_characters(str(name)) for name in balanced["dcf_dirs"]
+            )
             print(
                 tr(
                     "  DCF directories: %(dirs)s",
-                    dirs=", ".join(balanced["dcf_dirs"]) or "-",
+                    dirs=dcf_dirs or "-",
                 )
             )
             print(
@@ -260,9 +286,11 @@ def cmd_inspect(args: argparse.Namespace) -> int:
                 print(tr("  Videos: disabled by media.include_videos"))
             print(
                 "  EXIF: {make} / {model} / {dt}".format(
-                    make=exif.get("make") or "-",
-                    model=exif.get("model") or "-",
-                    dt=exif.get("datetime_original") or "-",
+                    make=escape_control_characters(str(exif.get("make") or "-")),
+                    model=escape_control_characters(str(exif.get("model") or "-")),
+                    dt=escape_control_characters(
+                        str(exif.get("datetime_original") or "-")
+                    ),
                 )
             )
             print(
@@ -274,16 +302,23 @@ def cmd_inspect(args: argparse.Namespace) -> int:
                     manual=_verdict_label(bool(manual["is_camera"])),
                 )
             )
-            print(tr("  Reason: %(reason)s", reason=balanced["reason"]))
+            print(
+                tr(
+                    "  Reason: %(reason)s",
+                    reason=escape_control_characters(str(balanced["reason"])),
+                )
+            )
             if args.verbose:
                 print(
                     tr(
                         "  Card ID: %(card_id)s",
-                        card_id=balanced["card_id"] or "-",
+                        card_id=escape_control_characters(
+                            str(balanced["card_id"] or "-")
+                        ),
                     )
                 )
             print()
 
     if args.json:
-        print(json.dumps({"volumes": payloads}, ensure_ascii=False, indent=2))
+        _print_json({"volumes": payloads})
     return 0 if any_camera else 1
