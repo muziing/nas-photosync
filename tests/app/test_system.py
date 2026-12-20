@@ -658,18 +658,19 @@ class TestInstallUdev:
 
     def test_dropin_legacy_detector_migrates_old_helper_without_run_user(self, context):
         """SEC-03 helper drop-in 未传运行用户/组时判定为需要迁移"""
+        helper = context.udev_helper.as_posix()
         old = (
             "ExecStartPre=+/usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin "
-            f"{context.udev_helper} mount %i\n"
+            f"{helper} mount %i\n"
             "ExecStopPost=+/usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin "
-            f"{context.udev_helper} unmount %i\n"
+            f"{helper} unmount %i\n"
         )
         assert system._dropin_needs_migration(old, context) is True
         new = (
             "ExecStartPre=+/usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin "
-            f"{context.udev_helper} mount %i {context.user} {context.group}\n"
+            f"{helper} mount %i {context.user} {context.group}\n"
             "ExecStopPost=+/usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin "
-            f"{context.udev_helper} unmount %i\n"
+            f"{helper} unmount %i\n"
         )
         assert system._dropin_needs_migration(new, context) is False
 
@@ -677,7 +678,9 @@ class TestInstallUdev:
         self, context
     ):
         """含未闭合引号的旧 helper 行仍按首 token/末尾 %i 判定迁移"""
-        content = f'ExecStartPre=+"/usr/bin/env {context.udev_helper} mount %i\n'
+        content = (
+            f'ExecStartPre=+"/usr/bin/env {context.udev_helper.as_posix()} mount %i\n'
+        )
         assert system._dropin_needs_migration(content, context) is True
 
     def test_install_without_automount_migrates_old_helper_dropin(
@@ -693,7 +696,7 @@ class TestInstallUdev:
         old = (
             "[Service]\n"
             "ExecStartPre=+/usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin "
-            f"{helper} mount %i\n"
+            f"{helper.as_posix()} mount %i\n"
         )
         dropin.write_text(old, encoding="utf-8")
 
