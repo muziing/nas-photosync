@@ -3,7 +3,7 @@
 > 文档类型：发布操作手册
 > 状态：当前
 > 适用平台：Linux / Windows（发布机）
-> 最后更新：2026-12-19
+> 最后更新：2026-12-20
 > 读者：维护者、发布负责人
 >
 > 相关文档：
@@ -127,9 +127,16 @@ gh --version                  # 可选，用于查看 workflow 运行
   升级基础镜像时先用 `docker buildx imagetools inspect <image:tag>` 核实上游
   index digest，再同时更新 `Dockerfile` 与 `tests/integration/test_docker_assets.py`，
   镜像站覆盖 build-arg 时也必须保留 `@sha256:`。`docker.yml` 顶层权限仅
-  `contents: read`，`packages: write` 只授予 `publish` job；PR/标签 smoke 为
-  无凭据最小权限 job，`devtools/check-docker-image.py` 在禁用网络、丢弃全部
-  capability、只读根文件系统和 `no-new-privileges` 的隔离容器中检查镜像内容。
+  `contents: read`，`packages: write` 只授予 `publish` job；仅推送 `v*` tag
+  时发布镜像（`workflow_dispatch`/PR 只运行无凭据最小权限 smoke）；
+  `metadata-action` 使用 `type=pep440` 与 `flavor: latest=auto`，稳定版本
+  更新 `:<version>`、`:<major>.<minor>`、`:latest`，预发布版本（如
+  `v0.8.0rc1`）只发布明确的 `:<version>` 预发布 tag，不移动 `latest`；
+  `publish` 在登录 GHCR/推送前校验 tag 提交位于 `origin/master` 历史且
+  tag 与 `pyproject.toml`/`core/version.py` 版本一致（与 `release.yml`
+  等效），附带 BuildKit provenance（`mode=max`）与 SBOM attestation；
+  `devtools/check-docker-image.py` 在禁用网络、丢弃全部 capability、只读根
+  文件系统和 `no-new-privileges` 的隔离容器中检查镜像内容。
 
 ---
 
@@ -155,16 +162,24 @@ gh --version                  # 可选，用于查看 workflow 运行
    （`tests/test_supply_chain.py` 与 CI 会检查）；
 7. 如升级 Docker 基础镜像或 `uv` 镜像，按 §1.4 的 digest 流程同步更新
    `Dockerfile`、测试与设计文档，并重新运行两个镜像变体的构建与
-   `devtools/check-docker-image.py`。
+   `devtools/check-docker-image.py`；确认 `docker.yml` 发布标签规则
+   （`type=pep440`、`latest=auto`、仅稳定版本移动 `latest`、预发布只用明确
+   预发布 tag）、仅 `v*` tag 发布、push 前校验 tag 属于 `origin/master`
+   历史且版本一致，以及 provenance/SBOM attestation 参数未被意外移除
+   （`tests/integration/test_docker_assets.py` 覆盖）。
 
 ---
 
 ## 3. 发布前门禁
 
-发布前先检查安全加固状态：对照 [`security-hardening.md`](security-hardening.md)
-确认 S0 项已完成；如确有原因暂缓，必须在发布记录中写明暂缓项、原因与风险，
-并同步更新 [`roadmap.md`](roadmap.md) §4.4 和本文件日志。不得在 S0 项未确认的
-情况下直接发布。
+发布前先检查安全加固状态（安全门禁）：
+
+- [ ] 对照 [`security-hardening.md`](security-hardening.md) 确认 S0 项全部已完成；
+- [ ] 确认本次发布适用范围内的安全加固项（S1/S2 中与本次变更相关的项）已完成；
+- [ ] 如确有原因暂缓，必须在发布记录中写明暂缓项、原因与风险，并同步更新
+      [`roadmap.md`](roadmap.md) §4.4 和本文件日志。
+
+不得在 S0 项或当前适用安全项未确认的情况下直接发布。
 
 在干净工作区执行：
 
@@ -182,6 +197,7 @@ uv run pytest tests/test_docs_links.py -q --no-cov
 uv run pytest tests/test_supply_chain.py -q --no-cov
 uv run pre-commit run --all-files
 # 修改 Docker 相关文件时额外执行（需要本机 Docker daemon）
+uv run pytest tests/integration/test_docker_assets.py -q --no-cov
 docker build -t nas-photosync:0.7.0-local .
 docker build --build-arg WITH_WEBDAV=1 -t nas-photosync:0.7.0-local-webdav .
 python3 devtools/check-docker-image.py --variant default nas-photosync:0.7.0-local
@@ -290,9 +306,12 @@ nasphotosync watch --timeout 1
    触发正式发布。构建前先校验 tag 提交位于 `master` 历史，再校验 tag 与版本
    一致，然后构建 → `twine check`（锁定依赖与后端）→ 冒烟后在最后一步生成
    `SHA256SUMS` → 经 `pypi` environment 人工审批、发布前 `sha256sum -c`
-   复核后发布 PyPI；`docker.yml` 同时构建默认 GHCR 镜像（仍只发布
-   `<version>`、`<major>.<minor>`、`:latest`，不发布官方 `-webdav` tag；
-   WebDAV extra 仅通过本地 `WITH_WEBDAV=1` 构建启用）；
+   复核后发布 PyPI；`docker.yml` 的 publish job 用完整历史校验 tag 提交位于
+   `origin/master` 历史且与版本一致后才登录 GHCR 并构建默认镜像（发布
+   `<version>`、`<major>.<minor>`、`:latest`，并附带 provenance `mode=max`
+   与 SBOM attestation）；预发布版本（如 `v0.8.0rc1`）只发布明确的
+   `:<version>` 预发布 tag，不移动 `:latest` 或 `:<major>.<minor>`；
+   不发布官方 `-webdav` tag，WebDAV extra 仅通过本地 `WITH_WEBDAV=1` 构建启用；
 4. 在 GitHub Releases 中根据 `CHANGELOG.md` 写发布说明；确认发布前后的
    `SHA256SUMS` 与 PyPI JSON API 中的 `digests.sha256` 一致；
 5. 发布后验证：

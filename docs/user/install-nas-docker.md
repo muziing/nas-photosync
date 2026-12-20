@@ -3,7 +3,7 @@
 > 文档类型：安装指南
 > 状态：当前（2026-12-14 已在 fnOS 实机验收）
 > 适用平台：支持 Docker 的 NAS（fnOS / Synology / QNAP 等）
-> 最后更新：2026-12-19
+> 最后更新：2026-12-20
 
 本页说明如何把 USB 读卡器插在 NAS 上，并让 NAS PhotoSync 在容器中直接
 读取卡、写入 NAS 本地照片目录与账本目录。该场景使用 `backend: local`，
@@ -53,11 +53,13 @@ x86_64、exfat 卡。其他 NAS 厂商与 ARM 架构尚未验证；设计与验�
 在 compose 中用 `user:` 覆盖，或在构建时传入 `PUID`/`PGID`。
 
 示例 compose 已启用运行期加固：容器根文件系统只读（`read_only: true`）、
-丢弃全部 Linux capabilities（`cap_drop: ["ALL"]`）、`no-new-privileges:true`；
+丢弃全部 Linux capabilities（`cap_drop: ["ALL"]`）、限制容器内进程数为 256
+（`pids_limit: 256`，降低 fork 炸弹或进程失控风险）、`no-new-privileges:true`；
 程序目录 `/app` 不可写，`/config` 以只读方式挂载，只有挂载的 `/state`、
 `/cache`、`/photos`、`/ledger` 与 `/tmp` 可写。`/tmp` 默认是 64 MB 的 tmpfs
 （`noexec,nosuid,nodev,mode=1777`）；若容器内 WebDAV 导入/校验需要临时保存更大
-的单个文件，请调大 compose 的 `tmpfs` 大小或改用专用持久卷。
+的单个文件，请调大 compose 的 `tmpfs` 大小或改用专用持久卷。`watch` 单进程加
+少量短时子进程足够使用 `pids_limit: 256`，确有需要时可自行调大。
 
 `/run/udev` 只读挂载让容器内的 `findmnt` 能读到卡的文件系统 UUID：有了稳定
 卡片标识，`fast-skip` 才能命中，重复插卡只需几秒。不挂载它时卡片标识会退化为
@@ -136,6 +138,11 @@ cp docker/compose.example.yaml docker/compose.yaml
 # 修改 compose.yaml 中的 NAS 路径、UID/GID
 docker compose -f docker/compose.yaml up -d
 ```
+
+GHCR 稳定版本会发布 `:<version>`、`:<major>.<minor>` 与 `:latest`；预发布版本
+（例如 `0.8.0rc1`）只发布明确的 `:<version>` 预发布 tag，不会移动 `:latest`。
+`latest` 只跟随稳定版本；需要可复现部署时可把 `image` 或
+`NAS_PHOTOSYNC_IMAGE` 固定到具体版本 tag。
 
 `ghcr.io` 无法直连时，可以先经镜像站拉取再重新打 tag（tag 必须与 compose 的
 `image` 一致）：
@@ -362,6 +369,7 @@ docker exec nas-photosync nasphotosync status --json
 | 构建时拉取基础镜像超时 | 给 daemon 配代理，或用 `--build-arg PYTHON_IMAGE=docker.m.daocloud.io/library/python:3.14-slim@sha256:...` 指向镜像站（保留 digest） |
 | `ghcr.io` 不可达 | `--build-arg UV_IMAGE=ghcr.m.daocloud.io/astral-sh/uv:0.13.14@sha256:...`，或走 daemon 代理 |
 | 容器内写入报错 `Read-only file system` | 只允许挂载的 `/state`、`/cache`、`/photos`、`/ledger` 与 `/tmp`；确认这些挂载存在且可写，必要时调大 `/tmp` tmpfs |
+| 拉取预发布版本后 `latest` 没变化 | 预发布只发布明确的预发布 tag，不更新 `latest`；使用 `NAS_PHOTOSYNC_IMAGE=...:<版本>` 指定 |
 | 容器反复 unhealthy | `doctor --offline --json` 的具体 check |
 | WebDAV 配置下 `webdav_extra` 报错 | 是否误用了默认精简镜像；需使用 `WITH_WEBDAV=1` 自行构建的镜像 |
 | WebDAV 密码文件权限错误 | 宿主 `config/webdav.pass` 是否为 `600` 且容器 UID 可读 |

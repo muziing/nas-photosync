@@ -2,7 +2,7 @@
 
 > 文档类型：文档总索引
 > 状态：当前
-> 最后更新：2026-12-19
+> 最后更新：2026-12-20
 
 本文是 NAS PhotoSync 的文档地图，按读者角色和任务分流。用户文档和开发文档
 已经分到两套目录，避免把设计文档当用户手册，也避免在多个文档中寻找同一个
@@ -174,7 +174,7 @@ docs/
 | [`dev/development.md`](dev/development.md) | 当前 | 开发流程、代码结构、测试、构建、开发约定 |
 | [`dev/architecture.md`](dev/architecture.md) | 当前 | 包结构、依赖规则、运行时装配 |
 | [`dev/roadmap.md`](dev/roadmap.md) | 当前（方向性） | 当前进度、待完成、候选、暂缓与非目标；不承诺版本时间 |
-| [`dev/security-hardening.md`](dev/security-hardening.md) | 待执行（安全加固待办） | 安全审计发现的可执行待办、阶段与验收项；完成后逐项更新状态与设计文档 |
+| [`dev/security-hardening.md`](dev/security-hardening.md) | 已完成（2026-12-20） | 安全审计发现的可执行待办、阶段与验收项；SEC-01～SEC-14 与 S0/S1/S2 阶段全部完成，实现记录与验证结论见对应条目 |
 | [`dev/design/project-positioning.md`](dev/design/project-positioning.md) | 当前 | 定位、范围、非目标 |
 | [`dev/design/platform-support.md`](dev/design/platform-support.md) | 当前 | 平台矩阵与 macOS 策略 |
 | [`dev/design/media-support.md`](dev/design/media-support.md) | 已实现（混合卡实机通过） | HEIF 与 DCIM 内视频、时间来源、识别范围 |
@@ -192,12 +192,12 @@ docs/
 | [`dev/design/photo-layout-design.md`](dev/design/photo-layout-design.md) | 当前 | 平铺/月度目录、时间来源、相对路径与混存 |
 | [`dev/design/backend-architecture.md`](dev/design/backend-architecture.md) | 当前（local / SFTP / WebDAV） | 目标后端契约与扩展方式 |
 | [`dev/design/webdav-backend-design.md`](dev/design/webdav-backend-design.md) | 已实现并完成 fnOS 实机验收；客户端导入/采纳 2026-12-18 补齐，2026-12-19 实机复测通过 | 原生 WebDAV 后端设计与验证记录 |
-| [`dev/design/docker-deployment-design.md`](dev/design/docker-deployment-design.md) | 当前（2026-12-14 实机验收） | 镜像结构、挂载与权限、分发、升级回滚 |
+| [`dev/design/docker-deployment-design.md`](dev/design/docker-deployment-design.md) | 当前（2026-12-14 实机验收；2026-12-19/20 SEC-09/SEC-14 加固） | 镜像结构、挂载与权限、分发、标签与 attestation、升级回滚 |
 | [`dev/design/pypi-distribution-design.md`](dev/design/pypi-distribution-design.md) | 已发布（0.7.0，2026-12-18） | PyPI 发布前置工作、产物、发布通道与系统集成 |
 | [`dev/release.md`](dev/release.md) | 当前 | 发布检查清单与操作步骤 |
 | [`dev/design/multi-card-queue-design.md`](dev/design/multi-card-queue-design.md) | 草案 | 多卡队列未来设计 |
 | [`dev/test-plans/windows-test-plan.md`](dev/test-plans/windows-test-plan.md) | 已执行（2026-12-11 全量回归；2026-12-15 补充 3.12/3.13/3.14） | 第 0 节清单、第 8 节结果与验收步骤 |
-| [`dev/test-plans/nas-docker-test-plan.md`](dev/test-plans/nas-docker-test-plan.md) | 已执行（2026-12-14 fnOS） | 第 3 节清单、第 4 节结果与未覆盖项 |
+| [`dev/test-plans/nas-docker-test-plan.md`](dev/test-plans/nas-docker-test-plan.md) | 已执行（2026-12-14 fnOS；2026-12-19/20 补充 D-05c/D-05d 本地验证） | 第 3 节清单、第 4 节结果与未覆盖项 |
 | [`dev/test-plans/fnos-webdav-test-plan.md`](dev/test-plans/fnos-webdav-test-plan.md) | 已执行（2026-12-16 fnOS；2026-12-19 补做 F4/F5 及补充覆盖，验收清单全部实机通过） | 第 3 节清单、第 5 节结果与部署说明 |
 | `dev/archive/*`（本地） | 已归档（不入库） | 本地过程记录与日志；被 `.gitignore` 与 sdist 排除，不作为当前实现依据 |
 

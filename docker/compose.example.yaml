@@ -56,6 +56,9 @@ services:
       - /tmp:rw,nosuid,nodev,noexec,size=64m,mode=1777
     security_opt:
       - no-new-privileges:true
+    # 限制容器内进程数量，降低 fork 炸弹或进程失控风险；watch 单进程加少量
+    # 短时子进程（exiftool/sftp 等）足够使用，如确有需要可调大。
+    pids_limit: 256
     # 容器日志按大小轮转：stdout 日志若无限增长会占满系统盘
     logging:
       driver: json-file

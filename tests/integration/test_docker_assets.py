@@ -7,8 +7,11 @@ Docker 镜像资产与导出脚本契约检查
 - 基础镜像 digest 固定、``uv sync --locked`` 与 ``/app`` 只读属主；
 - ``.dockerignore`` 与 ``.gitignore`` 的敏感/开发产物排除对齐；
 - Compose 示例默认仍使用 ``local`` 场景镜像，不启用 WebDAV 变体，
-  并启用只读根文件系统、丢弃 capability 与 tmpfs；
+  并启用只读根文件系统、丢弃 capability、tmpfs 与进程数限制；
 - Docker 发布 workflow 权限拆分、无凭据 smoke 与不新增官方 ``-webdav`` tag；
+- Docker 发布标签使用 PEP 440 规则且仅稳定版本移动 ``latest``，预发布只
+  发布明确预发布 tag；仅 tag push 发布，并在登录/推送前校验 tag 属于
+  ``master`` 历史且与项目版本一致；附带 provenance/SBOM attestation；
 - ``export-image.sh`` 默认输出文件名保留完整 tag；
 - 镜像内容校验脚本的隔离参数、变体检查与失败处理。
 """
@@ -155,12 +158,14 @@ def test_compose_example_keeps_default_local_image() -> None:
     )
     assert "build" not in service
     assert "webdav" not in str(service["image"]).lower()
-    # 运行期加固：只读根文件系统、丢弃全部 capability、限制提权与 tmpfs 临时目录
+    # 运行期加固：只读根文件系统、丢弃全部 capability、限制提权、tmpfs 与进程数
     assert service["read_only"] is True
     assert service["cap_drop"] == ["ALL"]
     assert service["security_opt"] == ["no-new-privileges:true"]
     assert service["user"] == "1000:1000"
+    assert service["pids_limit"] == 256
     assert not service.get("privileged", False)
+    assert all("docker.sock" not in str(volume) for volume in service["volumes"])
     tmpfs = service["tmpfs"]
     assert isinstance(tmpfs, list)
     assert any(str(entry).startswith("/tmp:") for entry in tmpfs)
@@ -175,13 +180,86 @@ def test_docker_workflow_publishes_only_default_tags() -> None:
     publish_steps = jobs["publish"]["steps"]
     publish_text = yaml.safe_dump(publish_steps)
     assert "webdav" not in publish_text.lower()
-    assert "type=raw,value=latest" in publish_text
     assert not re.search(r"pattern=\{\{version\}\}-webdav", publish_text)
 
     smoke_text = yaml.safe_dump(jobs["smoke"]["steps"])
     assert "WITH_WEBDAV=1" in smoke_text
     assert "--variant default" in smoke_text
     assert "--variant webdav" in smoke_text
+
+
+def test_docker_workflow_restricts_latest_and_publishes_attestations() -> None:
+    """latest 仅稳定版本移动，预发布使用明确 tag；发布 job 附带 provenance/SBOM"""
+    data = yaml.safe_load(DOCKER_WORKFLOW.read_text(encoding="utf-8"))
+    publish = data["jobs"]["publish"]
+
+    # 只有推送 v* tag 才发布镜像；手动触发与 PR 仅运行无凭据 smoke。
+    assert publish["if"] == (
+        "github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')"
+    )
+
+    meta_step = next(step for step in publish["steps"] if step.get("id") == "meta")
+    meta_with = meta_step["with"]
+    tags = str(meta_with["tags"])
+    # 项目版本遵循 PEP 440（例如 0.8.0rc1），不能用 semver 类型解析。
+    assert "type=pep440,pattern={{version}}" in tags
+    assert "type=pep440,pattern={{major}}.{{minor}}" in tags
+    assert "type=semver" not in tags
+    assert "type=raw,value=latest" not in tags
+    assert "value=latest" not in tags
+    assert "latest=auto" in str(meta_with["flavor"])
+
+    build_push = next(
+        step
+        for step in publish["steps"]
+        if str(step.get("uses", "")).startswith("docker/build-push-action@")
+    )
+    build_with = build_push["with"]
+    assert build_with["push"] is True
+    assert build_with["provenance"] == "mode=max"
+    assert build_with["sbom"] is True
+
+
+def test_docker_workflow_verifies_tag_before_publish() -> None:
+    """publish 在登录/推送前校验 tag 属于 master 历史并与项目版本一致"""
+    data = yaml.safe_load(DOCKER_WORKFLOW.read_text(encoding="utf-8"))
+    publish = data["jobs"]["publish"]
+    steps = publish["steps"]
+
+    checkout = next(
+        step
+        for step in steps
+        if str(step.get("uses", "")).startswith("actions/checkout@")
+    )
+    assert checkout["with"]["fetch-depth"] == 0
+    assert checkout["with"]["persist-credentials"] is False
+
+    setup_uv = next(
+        step
+        for step in steps
+        if str(step.get("uses", "")).startswith("astral-sh/setup-uv@")
+    )
+    assert str(setup_uv["with"]["version"]) == "0.13.14"
+
+    steps_by_name = {str(step.get("name")): step for step in steps}
+    ancestry_run = str(steps_by_name["Verify tag commit is on master"]["run"])
+    assert (
+        "git fetch --no-tags origin master:refs/remotes/origin/master" in ancestry_run
+    )
+    assert 'TAG_COMMIT="refs/tags/${GITHUB_REF_NAME}^{commit}"' in ancestry_run
+    assert 'git merge-base --is-ancestor "${TAG_COMMIT}" origin/master' in ancestry_run
+
+    version_run = str(steps_by_name["Check tag matches version"]["run"])
+    expected_version_cmd = (
+        "uv run --locked python devtools/check-version.py "
+        '--expect "${GITHUB_REF_NAME#v}"'
+    )
+    assert expected_version_cmd in version_run
+
+    names = [str(step.get("name")) for step in steps]
+    for later in ("Log in to GHCR", "Extract image metadata", "Build and push"):
+        assert names.index("Verify tag commit is on master") < names.index(later)
+        assert names.index("Check tag matches version") < names.index(later)
 
 
 def test_docker_workflow_uses_minimal_permissions_and_isolated_smoke() -> None:
@@ -196,7 +274,8 @@ def test_docker_workflow_uses_minimal_permissions_and_isolated_smoke() -> None:
         "packages": "write",
     }
     assert jobs["publish"]["needs"] == ["smoke"]
-    assert "pull_request" in str(jobs["publish"]["if"])
+    assert "pull_request" not in str(jobs["publish"]["if"])
+    assert "startsWith(github.ref, 'refs/tags/v')" in str(jobs["publish"]["if"])
 
     smoke_steps = jobs["smoke"]["steps"]
     smoke_text = yaml.safe_dump(smoke_steps, allow_unicode=True)

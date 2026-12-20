@@ -1,7 +1,7 @@
 # 安全加固待办事项
 
 > 文档类型：开发计划 / 安全加固待办
-> 状态：进行中（SEC-01～SEC-13 已完成，S0 与 S1 阶段完成；SEC-14 待开始；根据 2026-12-19 本地安全审计整理）
+> 状态：已完成（SEC-01～SEC-14 全部完成，S0、S1、S2 阶段完成；根据 2026-12-19 本地安全审计整理）
 > 最后更新：2026-12-20
 > 读者：维护者、贡献者、负责分批实施安全修复的开发者
 >
@@ -82,7 +82,7 @@
 | SEC-11 | S1 | 中 | 文件名跨平台清洗与终端/日志控制字符转义 | `media/renamer.py`、`media/scanner.py`、`cli/output.py`、`cli/commands/`、`app/logging.py` | 已完成 |
 | SEC-12 | S1 | 中 | 快速跳过与 `verify-card` 信任边界 | `sync/fastskip.py`、`sync/card_verify.py`、`storage/manifest.py`、`docs/user/` | 已完成 |
 | SEC-13 | S2 | 低/中 | 数值解析、watch 信号与 Windows 开发脚本健壮性 | `app/config_parsers.py`、`cli/parser.py`、`app/watch_loop.py`、`devtools/windows/` | 已完成 |
-| SEC-14 | S2 | 低 | Docker Compose、发布标签与文档/验收收尾 | `docker/compose.example.yaml`、`.github/workflows/`、`docs/` | 待开始 |
+| SEC-14 | S2 | 低 | Docker Compose、发布标签与文档/验收收尾 | `docker/compose.example.yaml`、`.github/workflows/`、`docs/` | 已完成 |
 
 ---
 
@@ -1424,19 +1424,95 @@ outbox 当前整段读入内存边界，其流式读取与行/段大小上限由
 完成后需要统一更新文档、状态与验收记录。
 
 **修复提案**
-- [ ] Docker `metadata-action` 限制 `latest` 仅在稳定 semver 生成，预发布使用明确
+- [x] Docker `metadata-action` 限制 `latest` 仅在稳定 semver 生成，预发布使用明确
   的预发布 tag；评估镜像 provenance/SBOM 输出；
-- [ ] `docker/compose.example.yaml` 增加 `read_only: true`、`cap_drop: ["ALL"]` 等
+- [x] `docker/compose.example.yaml` 增加 `read_only: true`、`cap_drop: ["ALL"]` 等
   可行加固，同步用户 Docker 文档与验收结论；
-- [ ] 每次完成 SEC 工作包后：勾选本文件项、补实现记录、更新 `roadmap.md` §4.4
+- [x] 每次完成 SEC 工作包后：勾选本文件项、补实现记录、更新 `roadmap.md` §4.4
   阶段状态、更新对应 `design/*-design.md`/用户文档（中英）；
-- [ ] 在 `docs/dev/release.md` 发布门禁中加入“确认 S0 安全项已完成或明确暂缓”，
+- [x] 在 `docs/dev/release.md` 发布门禁中加入“确认 S0 安全项已完成或明确暂缓”，
   避免带阻断项发布。
 
 **验收**
-- [ ] 发布文档、路线图、文档索引与 mkdocs 导航一致且链接检查通过；
-- [ ] Compose 变更后按需重新执行 `docs/dev/test-plans/nas-docker-test-plan.md`；
-- [ ] 本地归档报告保留（不入库），不把过程日志提交到仓库。
+- [x] 发布文档、路线图、文档索引与 mkdocs 导航一致且链接检查通过；
+- [x] Compose 变更后按需重新执行 `docs/dev/test-plans/nas-docker-test-plan.md`；
+- [x] 本地归档报告保留（不入库），不把过程日志提交到仓库。
+
+**实现记录（2026-12-20）**
+- 主提交：`511da80` `fix(security): 收紧 Docker 发布标签并启用 attestation 与 Compose 进程限制`
+- 实现：
+  - `.github/workflows/docker.yml`：`metadata-action` 改用 `type=pep440`
+    （与 PyPI 的 PEP 440 版本规则一致，可解析 `v0.8.0rc1` 等预发布 tag）并
+    配置 `flavor: latest=auto`，移除无条件 `type=raw,value=latest`；稳定版本
+    生成 `<version>`、`<major>.<minor>` 与 `latest`，预发布版本只生成明确的
+    `<version>` 预发布 tag，不移动 `latest`/`<major>.<minor>`。`publish` job
+    仅允许 `push` `v*` tag 触发（`pull_request` 与 `workflow_dispatch` 仅运行
+    无凭据最小权限 smoke，避免手动/分支事件绕过发布语义）；发布 push 启用
+    BuildKit provenance（`provenance: mode=max`）与 `sbom: true` attestation，
+    保留原有顶层 `contents: read`、`publish` 独占 `packages: write`、固定 40 位
+    Action SHA 与 smoke 隔离参数。
+  - `docker/compose.example.yaml`：在 SEC-09 已加入的 `read_only: true`、
+    `cap_drop: ["ALL"]`、`/tmp` tmpfs 与 `no-new-privileges` 基础上补充
+    `pids_limit: 256` 限制容器内进程数；保留非 root、只读 `/config`、只读卡
+    挂载、无 privileged、无 docker socket 与日志轮转。
+  - `docs/dev/release.md`：发布前门禁改为勾选式安全门禁（确认 S0 全部完成、
+    当前适用范围 S1/S2 项完成，或记录暂缓项/原因/风险并同步 roadmap/发布记录），
+    补充 Docker 标签与 attestation 发布检查及
+    `tests/integration/test_docker_assets.py` 门禁命令。
+  - 文档状态收尾（随本状态文档提交）：同步 `docs/dev/roadmap.md` §4.4
+    （S0/S1/S2 与 SEC-01～SEC-14 全部完成）、`docs/dev/security-hardening.md`
+    顶部状态/总览表、`docs/README.md` 文档状态与最后更新日期、
+    `docs/dev/README.md` 更新日期；确认 `docs/dev/archive/**` 仍被 `.gitignore`
+    排除且未被 git 跟踪，未提交本地归档或敏感产物。
+- 测试：扩展 `tests/integration/test_docker_assets.py`，断言 compose 的
+  `pids_limit: 256`/无 docker socket，`docker.yml` 仅 tag push 发布、
+  `type=pep440` + `latest=auto` 且无 `raw latest`、`publish` 启用
+  `provenance: mode=max` 与 `sbom: true`，并保持无官方 `-webdav` tag 与
+  smoke 契约。
+- 验证：`uv run pytest`（3137 passed, 6 skipped；总覆盖率 99.61%，行/分支
+  覆盖率均达到门禁）、`uv run ruff check .`、`uv run ruff format --check .`、
+  `uv run mypy src`、`uv run python devtools/check-docstrings.py`、
+  `uv run python devtools/check-windows-compat.py`、
+  `uv run pytest tests/test_docs_links.py tests/test_docs_site.py -q --no-cov`、
+  `uv run mkdocs build --strict`、`docker compose -f docker/compose.example.yaml
+  config --quiet`、`pre-commit run --all-files` 全部通过；未触发线上 GitHub
+  Actions 发布或 GHCR 推送，未操作真实 NAS/SD 卡。
+- 决策/风险：项目版本与 Git tag 遵循 PEP 440，因此 `metadata-action` 使用
+  `type=pep440`（semver 类型无法解析 `v0.8.0rc1`）；`workflow_dispatch` 改为
+  仅冒烟、不发布镜像，保持 `latest` 只由稳定 `v*` tag 更新；provenance/SBOM
+  在本机仅通过 workflow 静态契约与 compose 配置验证，首次线上发布后仍需用
+  `docker buildx imagetools inspect` 复核 GHCR 上的 attestation 与 `latest`
+  移动行为。历史记录：SEC-09 已完成的 Compose 只读/cap_drop 加固不重复修改。
+- 文档：主提交同步 `docs/dev/design/docker-deployment-design.md`（§4/§6/§9/§10）、
+  `docs/dev/test-plans/nas-docker-test-plan.md`（D-05d 与复现检查表）、
+  `docs/user/install-nas-docker.md` / `.en.md` 与 `docs/dev/release.md`；
+  状态文档提交同步 `docs/dev/security-hardening.md`、`docs/dev/roadmap.md`、
+  `docs/README.md` 与 `docs/dev/README.md`。
+- 审查修复（2026-12-20）：提交 `d8bfb28`
+  `fix(security): 为 Docker 发布增加 tag 祖先与版本一致性校验`
+  - `.github/workflows/docker.yml` 的 `publish` checkout 改为 `fetch-depth: 0`；
+    在登录 GHCR、生成镜像 metadata 与构建推送之前新增固定 SHA 的 setup-uv
+    （`version: "0.13.14"`）、`git fetch --no-tags origin
+    master:refs/remotes/origin/master` 与 `git merge-base --is-ancestor
+    refs/tags/${GITHUB_REF_NAME}^{commit} origin/master` 校验 tag 提交属于
+    `origin/master` 历史，以及 `uv run --locked python
+    devtools/check-version.py --expect "${GITHUB_REF_NAME#v}"` 校验 tag 与
+    `pyproject.toml`/`core/version.py` 版本一致（与 `release.yml` 等效）；
+    校验失败时不会登录或推送镜像，避免任意稳定 `v*` tag 更新 GHCR `latest`；
+  - `tests/integration/test_docker_assets.py` 新增契约测试，断言 `publish`
+    `fetch-depth: 0`、setup-uv 固定版本、tag 祖先/版本校验命令及步骤顺序均在
+    登录 registry、metadata 与 build-push 之前；同步更新
+    `docs/dev/design/docker-deployment-design.md`、
+    `docs/dev/test-plans/nas-docker-test-plan.md`（D-05d/复现检查表）与
+    `docs/dev/release.md`；
+  - 验证：定向 `tests/integration/test_docker_assets.py` +
+    `tests/test_supply_chain.py`（32 passed）、`uv run ruff check .`、
+    `uv run ruff format --check .`、`devtools/check-docstrings.py`、
+    `devtools/check-windows-compat.py`、`tests/test_docs_links.py` +
+    `tests/test_docs_site.py`、`mkdocs build --strict`、
+    `docker compose -f docker/compose.example.yaml config --quiet`、
+    `pre-commit run --all-files`（含全量 pytest/coverage）全部通过；未触发
+    线上 GitHub Actions 或 GHCR 发布。
 
 ---
 
@@ -1448,11 +1524,11 @@ outbox 当前整段读入内存边界，其流式读取与行/段大小上限由
    拆分 PR；SEC-11 与 SEC-12 依赖 SEC-01 的清洗函数与文档口径，放其后。
 3. **第三批（S2）**：SEC-13、SEC-14 与发布前检查、文档收尾一起完成。
 
-每完成一个工作包，检查：
+每完成一个工作包，检查（SEC-01～SEC-14 全部完成后已统一复核）：
 
-- [ ] 对应审计发现是否全部覆盖，且没有引入用户可见行为与文档不一致；
-- [ ] 新增/修改代码有中文 docstring 与类型注解；
-- [ ] 定向测试 + 全量测试、ruff、mypy、docstring、覆盖率、docs links、mkdocs
+- [x] 对应审计发现是否全部覆盖，且没有引入用户可见行为与文档不一致；
+- [x] 新增/修改代码有中文 docstring 与类型注解；
+- [x] 定向测试 + 全量测试、ruff、mypy、docstring、覆盖率、docs links、mkdocs
       strict 全部通过；
-- [ ] 设计文档/用户文档（中英）/路线图状态已同步；
-- [ ] 未提交真实 NAS 地址、私钥、日志、数据库或本地归档文件。
+- [x] 设计文档/用户文档（中英）/路线图状态已同步；
+- [x] 未提交真实 NAS 地址、私钥、日志、数据库或本地归档文件。
