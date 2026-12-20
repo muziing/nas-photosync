@@ -19,6 +19,9 @@ PREVIEW_WARNING_MANIFEST_UNREADABLE = "manifest_unreadable"
 PREVIEW_WARNING_MANIFEST_UNINITIALIZED = "manifest_uninitialized"
 PREVIEW_WARNING_ITEM_FAILED = "preview_item_failed"
 
+# 人类可读预览默认展示的候选条目上限
+PREVIEW_DEFAULT_LIMIT = 100
+
 
 class PreviewStatus(Enum):
     """本地预览结果状态
@@ -72,6 +75,8 @@ class PreviewResult:
         candidate_count: 候选照片总数（含目标路径生成失败的条目）
         l0: L0 命中数量
         l1: L1 命中数量
+        classification_reasons: 按键排序的分类原因诊断计数；不保证互斥，
+            也不保证求和等于媒体总数
         candidates: 成功生成目标路径的候选预览条目
         warnings: 稳定 warning code 列表
         detail: 英文诊断细节，可能为空
@@ -93,6 +98,7 @@ class PreviewResult:
     candidate_count: int = 0
     l0: int = 0
     l1: int = 0
+    classification_reasons: tuple[tuple[str, int], ...] = ()
     candidates: tuple[PreviewItem, ...] = ()
     warnings: tuple[str, ...] = ()
     detail: str = ""

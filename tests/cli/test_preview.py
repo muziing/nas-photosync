@@ -13,6 +13,8 @@ from datetime import datetime
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from nas_photosync.app.config import Config
 from nas_photosync.cli import main
 from nas_photosync.cli.commands.preview import cmd_preview
@@ -22,7 +24,9 @@ from nas_photosync.cli.output import (
     _print_preview_human,
 )
 from nas_photosync.cli.parser import build_parser
+from nas_photosync.core import i18n as core_i18n
 from nas_photosync.core.preview import (
+    PREVIEW_DEFAULT_LIMIT,
     PREVIEW_WARNING_ITEM_FAILED,
     PreviewItem,
     PreviewResult,
@@ -42,6 +46,7 @@ PREVIEW_KEYS = {
     "layout",
     "local_state",
     "counts",
+    "classification",
     "candidates",
     "warnings",
     "detail",
@@ -78,7 +83,7 @@ def read_json(capsys) -> dict:
 
 
 def test_parser_accepts_preview_options():
-    """preview 注册设备、挂载点、快速跳过与 JSON 参数"""
+    """preview 注册设备、挂载点、快速跳过、展示控制与 JSON 参数"""
     args = build_parser().parse_args(
         ["preview", "sda1", "--mount-point", "/mnt/card", "--full-hash", "--json"]
     )
@@ -87,7 +92,27 @@ def test_parser_accepts_preview_options():
     assert args.mount_point == "/mnt/card"
     assert args.full_hash is True
     assert args.no_fast_path is False
+    assert args.limit == PREVIEW_DEFAULT_LIMIT
+    assert args.verbose is False
     assert args.json is True
+
+
+def test_parser_preview_limit_and_verbose():
+    """--limit 支持 0 与非负整数边界，--verbose 可组合"""
+    args = build_parser().parse_args(["preview", "--limit", "0", "--verbose"])
+    assert args.limit == 0
+    assert args.verbose is True
+    args = build_parser().parse_args(["preview", "--limit", str(2**31 - 1)])
+    assert args.limit == 2**31 - 1
+
+
+@pytest.mark.parametrize("value", ["abc", "-1", "1.5", str(2**31), str(10**400)])
+def test_parser_preview_limit_rejects_invalid(value, capsys):
+    """--limit 拒绝非整数、负数与超范围值，argparse 退出 2"""
+    with pytest.raises(SystemExit) as exc_info:
+        build_parser().parse_args(["preview", "--limit", value])
+    assert exc_info.value.code == 2
+    assert "--limit" in capsys.readouterr().err
 
 
 def test_preview_offline_success_human_and_json(tmp_path, capsys):
@@ -134,6 +159,7 @@ def test_preview_offline_success_human_and_json(tmp_path, capsys):
     assert payload["mount_point"] == str(card)
     assert payload["counts"]["total"] == 1
     assert payload["counts"]["candidate"] == 1
+    assert payload["classification"] == {"reasons": {"manifest_unavailable": 1}}
     assert payload["local_state"] == {
         "cache_available": False,
         "processed_hashes": 0,
@@ -176,8 +202,11 @@ def test_preview_device_and_mount_conflict_human_and_json(tmp_path, capsys):
     )
     payload = read_json(capsys)
     assert code == 2
+    assert set(payload) == PREVIEW_KEYS
+    assert payload["schema_version"] == 1
     assert payload["status"] == "error"
     assert payload["exit_code"] == 2
+    assert payload["classification"] == {"reasons": {}}
     assert "cannot be used together" in payload["detail"]
 
 
@@ -200,8 +229,41 @@ def test_preview_command_exception_becomes_json_error(tmp_path, capsys):
         )
     payload = read_json(capsys)
     assert code == 1
+    assert set(payload) == PREVIEW_KEYS
+    assert payload["schema_version"] == 1
     assert payload["status"] == "error"
+    assert payload["classification"] == {"reasons": {}}
     assert "preview failed: boom" in payload["detail"]
+
+
+def test_preview_json_no_photos_has_empty_classification(tmp_path, capsys):
+    """空卡等早返回的 JSON 始终包含空的 classification.reasons"""
+    config = make_config(tmp_path)
+    with patch(
+        "nas_photosync.cli.commands.preview.preview_card",
+        return_value=PreviewResult(
+            status=PreviewStatus.NO_PHOTOS,
+            mount_point=tmp_path / "card",
+            layout="flat",
+            detail="No photos on the SD card",
+        ),
+    ):
+        code = main(
+            [
+                "--config",
+                str(config.config_path),
+                "preview",
+                "--mount-point",
+                str(tmp_path),
+                "--json",
+            ]
+        )
+    payload = read_json(capsys)
+    assert code == 0
+    assert set(payload) == PREVIEW_KEYS
+    assert payload["schema_version"] == 1
+    assert payload["status"] == "no_photos"
+    assert payload["classification"] == {"reasons": {}}
 
 
 def test_preview_uses_blocking_operation_lock(tmp_path):
@@ -397,18 +459,91 @@ def test_preview_human_error_no_photos_and_empty_candidates(capsys):
     assert "目标目录: 2026-12: 101" in out
 
 
+@pytest.mark.parametrize(
+    ("limit", "expected_lines", "remaining"),
+    [(0, 0, 6), (1, 1, 5), (5, 5, 1)],
+)
+def test_preview_human_limit_controls_candidate_lines(
+    capsys, limit, expected_lines, remaining
+):
+    """--limit 控制人类输出逐条条数；0 只显示剩余数量和汇总"""
+    candidates = tuple(
+        PreviewItem(
+            source=Path(f"/card/DCIM/100TEST/IMG_{index:04d}.JPG"),
+            target=f"/photos/2026-12/IMG_{index:04d}.JPG",
+            size=1,
+            relative_path=f"2026-12/IMG_{index:04d}.JPG",
+        )
+        for index in range(6)
+    )
+    _print_preview_human(
+        PreviewResult(
+            status=PreviewStatus.SUCCESS,
+            layout="monthly",
+            total=6,
+            candidate_count=6,
+            candidates=candidates,
+            manifest_available=True,
+        ),
+        limit=limit,
+    )
+    out = capsys.readouterr().out
+    assert sum(" -> " in line for line in out.splitlines()) == expected_lines
+    assert f"另有 {remaining} 个候选未显示" in out
+    assert "目标目录: 2026-12: 6" in out
+
+
+def test_preview_human_verbose_prints_sorted_reasons(capsys):
+    """--verbose 按 key 排序打印分类原因统计，空统计显示占位符并支持英文"""
+    result = PreviewResult(
+        status=PreviewStatus.SUCCESS,
+        layout="monthly",
+        total=6,
+        classification_reasons=(("zeta", 2), ("alpha", 1)),
+        manifest_available=True,
+    )
+    _print_preview_human(result, verbose=True)
+    out = capsys.readouterr().out
+    assert "分类原因统计：alpha=1, zeta=2" in out
+    assert out.index("alpha=1") < out.index("zeta=2")
+
+    _print_preview_human(
+        PreviewResult(
+            status=PreviewStatus.SUCCESS,
+            layout="monthly",
+            manifest_available=True,
+        ),
+        verbose=True,
+    )
+    assert "分类原因统计：-" in capsys.readouterr().out
+
+    core_i18n.set_catalog("en", {})
+    _print_preview_human(result, verbose=True)
+    assert "Classification reasons: alpha=1, zeta=2" in capsys.readouterr().out
+
+
 def test_preview_payload_and_warning_labels():
-    """JSON payload 支持覆盖退出码；所有 warning code 有中文标签"""
+    """JSON payload 支持覆盖退出码、排序稳定且包含分类原因；所有 warning 有中文标签"""
     result = PreviewResult(
         status=PreviewStatus.SUCCESS,
         layout="flat",
+        classification_reasons=(("zeta", 2), ("alpha", 1)),
         candidates=(
             PreviewItem(source=Path("/a.JPG"), target="/photos/a.JPG", size=3),
         ),
     )
     payload = _preview_payload(result, exit_code=2)
     assert payload["exit_code"] == 2
+    assert payload["schema_version"] == 1
+    assert list(payload["classification"]["reasons"].items()) == [
+        ("alpha", 1),
+        ("zeta", 2),
+    ]
     assert payload["candidates"][0]["size"] == 3
+    assert PreviewResult(status=PreviewStatus.SUCCESS).classification_reasons == ()
+    assert _preview_payload(PreviewResult(status=PreviewStatus.ERROR))[
+        "classification"
+    ] == {"reasons": {}}
 
     for code in (
         "local_cache_missing",
@@ -422,8 +557,8 @@ def test_preview_payload_and_warning_labels():
     assert _preview_warning_label("custom") == "custom"
 
 
-def test_preview_does_not_use_feedback_or_hooks(tmp_path):
-    """preview 不调用 feedback、hooks，也不卸载"""
+def test_preview_does_not_use_feedback_or_hooks(tmp_path, capsys):
+    """preview 无副作用，且支持 --limit/--verbose"""
     config = make_config(tmp_path)
     card = make_card(tmp_path)
     with (
@@ -439,13 +574,64 @@ def test_preview_does_not_use_feedback_or_hooks(tmp_path):
                 "preview",
                 "--mount-point",
                 str(card),
+                "--limit",
+                "0",
+                "--verbose",
             ]
         )
+    out = capsys.readouterr().out
     assert code == 0
+    assert "分类原因统计：" in out
+    assert " -> " not in out
+    assert not (tmp_path / "state" / "cache.db").exists()
+    assert not (tmp_path / "state" / "manifest.db").exists()
     run_mock.assert_not_called()
     hooks_mock.assert_not_called()
     feedback_mock.assert_not_called()
     notify_mock.assert_not_called()
+
+
+def test_preview_json_ignores_limit_and_verbose(tmp_path, capsys):
+    """--json 下 --limit/--verbose 不截断 candidates、不改变 payload"""
+    config = make_config(tmp_path)
+    result = PreviewResult(
+        status=PreviewStatus.SUCCESS,
+        layout="monthly",
+        total=2,
+        candidate_count=2,
+        classification_reasons=(("l0", 2),),
+        candidates=(
+            PreviewItem(
+                source=Path("/card/a.JPG"),
+                target="/photos/2026-12/a.JPG",
+                size=1,
+            ),
+            PreviewItem(
+                source=Path("/card/b.JPG"),
+                target="/photos/2026-12/b.JPG",
+                size=1,
+            ),
+        ),
+    )
+    base = [
+        "--config",
+        str(config.config_path),
+        "preview",
+        "--mount-point",
+        str(tmp_path),
+        "--json",
+    ]
+    with patch(
+        "nas_photosync.cli.commands.preview.preview_card",
+        return_value=result,
+    ):
+        assert main(base) == 0
+        plain = read_json(capsys)
+        assert main([*base, "--limit", "1", "--verbose"]) == 0
+        limited = read_json(capsys)
+    assert limited == plain
+    assert len(limited["candidates"]) == 2
+    assert limited["classification"] == {"reasons": {"l0": 2}}
 
 
 def test_preview_output_uses_photo_time_for_monthly(tmp_path, capsys):

@@ -38,6 +38,7 @@ from nas_photosync.cli.commands.sync import cmd_inspect, cmd_sync, cmd_watch
 from nas_photosync.cli.commands.system import cmd_system
 from nas_photosync.cli.commands.verify import cmd_verify_card
 from nas_photosync.core.i18n import tr
+from nas_photosync.core.preview import PREVIEW_DEFAULT_LIMIT
 from nas_photosync.core.version import __version__
 
 
@@ -288,6 +289,20 @@ def build_parser() -> argparse.ArgumentParser:
         "--no-fast-path",
         action="store_true",
         help=tr("Same as --full-hash for preview (no hashing)"),
+    )
+    preview_parser.add_argument(
+        "--limit",
+        type=_parse_non_negative_int_argument,
+        default=PREVIEW_DEFAULT_LIMIT,
+        help=tr(
+            "Maximum number of candidate entries to show in human-readable "
+            "output; 0 shows only the summary (default: 100)"
+        ),
+    )
+    preview_parser.add_argument(
+        "--verbose",
+        action="store_true",
+        help=tr("Show classification reason statistics in human-readable output"),
     )
     preview_parser.add_argument("--json", action="store_true", help=tr("Emit JSON"))
     preview_parser.set_defaults(func=cmd_preview)

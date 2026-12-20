@@ -23,6 +23,7 @@ from nas_photosync.app.services import (
 from nas_photosync.core.filenames import escape_control_characters
 from nas_photosync.core.i18n import tr
 from nas_photosync.core.preview import (
+    PREVIEW_DEFAULT_LIMIT,
     PREVIEW_WARNING_CACHE_MISSING,
     PREVIEW_WARNING_CACHE_UNREADABLE,
     PREVIEW_WARNING_ITEM_FAILED,
@@ -282,6 +283,7 @@ def _preview_payload(
             "l0": result.l0,
             "l1": result.l1,
         },
+        "classification": {"reasons": dict(sorted(result.classification_reasons))},
         "candidates": [
             {
                 "source": str(item.source),
@@ -295,12 +297,19 @@ def _preview_payload(
     }
 
 
-def _print_preview_human(result: PreviewResult) -> None:
+def _print_preview_human(
+    result: PreviewResult,
+    *,
+    limit: int = PREVIEW_DEFAULT_LIMIT,
+    verbose: bool = False,
+) -> None:
     """
     打印本地预览的人类可读输出
 
     Args:
         result: 预览结果
+        limit: 最多逐条展示的候选数量；``0`` 表示只显示汇总
+        verbose: 是否输出按键排序的分类原因诊断统计
     """
     if result.mount_point is not None:
         print(
@@ -348,6 +357,16 @@ def _print_preview_human(result: PreviewResult) -> None:
             candidate=result.candidate_count,
         )
     )
+    if verbose:
+        reasons = ", ".join(
+            f"{code}={count}" for code, count in sorted(result.classification_reasons)
+        )
+        print(
+            tr(
+                "Classification reasons: %(reasons)s",
+                reasons=escape_control_characters(reasons or "-"),
+            )
+        )
     for warning in result.warnings:
         print(
             tr(
@@ -362,7 +381,7 @@ def _print_preview_human(result: PreviewResult) -> None:
         relative = item.relative_path or item.target
         directory = posixpath.dirname(relative) or "."
         directories[directory] = directories.get(directory, 0) + 1
-        if shown < 100:
+        if shown < limit:
             print(
                 f"{escape_control_characters(str(item.source))} -> "
                 f"{escape_control_characters(item.target)}"

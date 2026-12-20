@@ -112,6 +112,7 @@ def test_preview_success_with_missing_local_state(tmp_path):
     assert result.manifest_available is False
     assert result.processed_hashes == 0
     assert result.candidate_count == 1
+    assert result.classification_reasons == (("manifest_unavailable", 1),)
     assert len(result.candidates) == 1
     assert result.candidates[0].target.startswith("/photos/2026")
     assert set(result.warnings) == {
@@ -201,6 +202,7 @@ def test_preview_uses_local_cache_and_manifest_l0(tmp_path):
     assert result.trusted == 1
     assert result.candidate_count == 0
     assert result.l0 == 1
+    assert result.classification_reasons == (("l0", 1),)
     assert result.candidates == ()
     assert result.warnings == ()
 
@@ -217,6 +219,7 @@ def test_preview_not_camera_card_has_no_feedback(tmp_path):
     assert result.exit_code == 1
     assert result.mount_point == card
     assert result.detail == "No camera SD card detected"
+    assert result.classification_reasons == ()
 
 
 def test_preview_mount_not_found_for_device(tmp_path):
@@ -233,6 +236,7 @@ def test_preview_mount_not_found_for_device(tmp_path):
     assert result.status is PreviewStatus.MOUNT_NOT_FOUND
     assert result.device == "sda1"
     assert "sda1" in result.detail
+    assert result.classification_reasons == ()
 
 
 def test_preview_unknown_sync_status_maps_to_error():
@@ -260,6 +264,7 @@ def test_preview_unknown_early_status_returns_error(tmp_path):
 
     assert result.status is PreviewStatus.ERROR
     assert result.detail == "boom"
+    assert result.classification_reasons == ()
 
 
 def test_preview_no_photos_returns_no_photos(tmp_path):
@@ -273,6 +278,7 @@ def test_preview_no_photos_returns_no_photos(tmp_path):
     assert result.status is PreviewStatus.NO_PHOTOS
     assert result.exit_code == 0
     assert result.mount_point == card
+    assert result.classification_reasons == ()
 
 
 def test_preview_scan_failure_returns_error(tmp_path):
@@ -286,6 +292,7 @@ def test_preview_scan_failure_returns_error(tmp_path):
     assert result.status is PreviewStatus.ERROR
     assert result.exit_code == 1
     assert "scan failed" in result.detail
+    assert result.classification_reasons == ()
 
 
 def test_preview_corrupt_local_state_degrades_without_modifying(tmp_path):
@@ -355,6 +362,7 @@ def test_preview_uninitialized_manifest_warning(tmp_path):
     assert result.manifest_initialized is False
     assert PREVIEW_WARNING_MANIFEST_UNINITIALIZED in result.warnings
     assert result.candidate_count == 1
+    assert result.classification_reasons == (("manifest_not_initialized", 1),)
 
 
 def test_build_preview_items_handles_exif_and_rename_failures(tmp_path):
@@ -463,3 +471,72 @@ def test_preview_full_hash_treats_all_as_candidates(tmp_path):
 
     assert result.candidate_count == 2
     assert result.trusted == 0
+    assert result.classification_reasons == (("manifest_unavailable", 1),)
+
+
+def test_preview_full_hash_reports_full_hash_reason(tmp_path):
+    """--full-hash 且本地清单可用时 classification.reasons 记录 full_hash"""
+    card = make_card_root(tmp_path, count=2)
+    deps = make_deps(tmp_path, card)
+    deps.manifest_path.parent.mkdir(parents=True, mode=0o700)
+    manifest = ManifestStore(deps.manifest_path)
+    manifest.upsert_card(
+        CardRecord(
+            card_id="card-1",
+            identity_source="linux_uuid",
+            reliable=True,
+            label="SD",
+            total_bytes=1024,
+            initialized=True,
+            first_seen_ts="2026-12-01T00:00:00Z",
+            last_seen_ts="2026-12-01T00:00:00Z",
+        )
+    )
+    manifest.close()
+
+    with patch(
+        "nas_photosync.sync.discovery.identify_card",
+        return_value=CardIdentity(
+            card_id="card-1",
+            source="linux_uuid",
+            reliable=True,
+            total_bytes=1024,
+        ),
+    ):
+        result = build_preview(
+            deps,
+            PreviewRequest(mount_point=card, policy="manual", full_hash=True),
+        )
+
+    assert result.status is PreviewStatus.SUCCESS
+    assert result.candidate_count == 2
+    assert result.classification_reasons == (("full_hash", 1),)
+
+
+def test_preview_classification_reasons_sorted_and_degraded_hidden(tmp_path):
+    """分类原因按键排序；plan.degraded 自由文本不进入 PreviewResult"""
+    card = make_card_root(tmp_path)
+    deps = make_deps(tmp_path, card)
+    plan = FastSkipPlan(
+        reasons={"zeta": 2, "alpha": 1},
+        degraded={"mtime": "退化自由文本"},
+    )
+
+    with (
+        patch(
+            "nas_photosync.sync.discovery.identify_card",
+            return_value=CardIdentity(
+                card_id="card-1",
+                source="linux_uuid",
+                reliable=True,
+                total_bytes=1024,
+            ),
+        ),
+        patch("nas_photosync.sync.preview._build_plan", return_value=plan),
+    ):
+        result = build_preview(deps, PreviewRequest(mount_point=card, policy="manual"))
+
+    assert result.status is PreviewStatus.SUCCESS
+    assert result.classification_reasons == (("alpha", 1), ("zeta", 2))
+    assert not hasattr(result, "degraded")
+    assert "退化自由文本" not in repr(result)
