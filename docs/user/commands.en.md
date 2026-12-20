@@ -302,16 +302,11 @@ nasphotosync ledger import --from-nas
 
 Scans existing photos on the NAS, emits `adopted` events and brings those photos
 into the ledger. This is the right tool when taking over an existing photo
-directory for the first time. `local` hashes in-process and invokes the local
-`exiftool` with an argv list (no shell, `--` before the path); SFTP uses the
-remote shell for `sha256sum` and `exiftool` (remote paths must be absolute POSIX
-paths and commands use `--`); `backend: webdav` has no remote shell, so it
-streams each candidate file to a local temporary file, hashes it, and parses EXIF
-or container time on the client. This downloads the whole candidate set and needs
-local temporary disk space for the largest single file. `ledger import --from-nas`
-and `audit --hash --adopt` require an absolute photos root (POSIX `/...` or a
-local absolute path) that does not start with `-` and contains no control
-characters; otherwise they refuse to run.
+directory for the first time. `local` and SFTP compute hashes and metadata on the
+target; `backend: webdav` has no remote shell, so it streams each candidate to a
+local temporary file first, which adds download traffic and needs temporary disk
+space for the largest single file. The photos root must be an absolute path that
+does not start with `-` and contains no control characters.
 
 ### `ledger export`
 
@@ -320,14 +315,11 @@ nasphotosync ledger export --out FILE
 ```
 
 Merges every `.jsonl` segment of the local ledger mirror into one file, for
-backup or analysis. Export reads segments line by line and writes through a
-random temporary file + `fsync` + atomic replacement with mode `0600`; symlink
-segments are skipped, and if the output path is a symlink only the link itself
-is replaced without writing through to its target. To bound corrupted or
-amplified local mirrors, export limits each segment to 16 MiB, total output to
-64 MiB, lines to 1,000,000, and each line to 1 MiB; exceeding a limit exits
-with code 1, removes the temporary output, keeps any existing output file, and
-logs the reason in English.
+backup or analysis. The output file is mode `0600`, written safely, and any
+existing output file is kept if writing fails. To bound corrupted or amplified
+local mirrors, limits are 16 MiB per segment, 64 MiB total, 1,000,000 lines, and
+1 MiB per line; exceeding a limit exits with code 1 and removes the temporary
+output. Symlink segments are skipped.
 
 ---
 
@@ -472,10 +464,8 @@ usually return:
   returns 0 when another job is running, while a manual run returns 1;
 - `watch` only takes the lock while actually syncing;
 - maintenance commands use a blocking lock and wait for a running sync to finish;
-- on POSIX, the lock parent directory is restricted to `0700` when locking; the
-  lock file is opened with `O_NOFOLLOW`, verified as a regular file owned by the
-  current user, and set to `0600`; a symlinked or unusable lock path fails
-  safely with a readable non-zero error and no traceback;
+- the lock file is mode `0600`; a symlinked or unusable lock path fails safely
+  with a readable non-zero error and no traceback;
 - the current version has no multi-card concurrency or queue.
 
 ---
@@ -484,15 +474,13 @@ usually return:
 
 - `watch` and manual `sync` write to `logging.file`;
 - udev and systemd timers also write to the journal;
-- control characters (ESC, newline, carriage return, tab, NUL, and so on) in
-  file names, paths, EXIF text, and error messages are escaped as visible
-  sequences such as `\x1b`, `\n`, `\r`, `\t`, and `\x00` in both human-readable
-  output and logs; ordinary paths remain readable and log/terminal spoofing is
-  prevented;
-- exifread debug logs filter GPS coordinates and sensitive EXIF fields such as
-  serial numbers, owner, artist, and copyright;
-- `--json` output is always valid JSON; control characters use standard JSON
-  escapes (such as `\u001b` or `\n`) and decode back to the original text.
+- control characters (ESC, newline, tab, NUL, and so on) in output and logs
+  are escaped as visible sequences to prevent terminal pollution or forged log
+  lines;
+- logs never record GPS coordinates or sensitive EXIF fields such as serial
+  numbers, owner, artist, and copyright;
+- `--json` output is always valid JSON; field names, status values and warning
+  codes are never translated.
 
 ```bash
 tail -f ~/.local/share/nas-photosync/logs/nasphotosync.log
@@ -513,13 +501,10 @@ nasphotosync config migrate --write
 ```
 
 `config init` writes a v2 template; an existing file is not overwritten unless
-`--force` is given. Config saves use a same-directory random temporary file +
-`fsync` + atomic replacement; on POSIX the file is `0600` and its directory is
-`0700`. If saving with `--force` fails, the original config is preserved; a
-symlink at `config.yaml` is replaced rather than followed. `config migrate`
-rewrites a legacy file as v2 and removes the deprecated `source.policy`,
-`audit.hash_mode`, and `destination.smb` / `destination.ftp` placeholders,
-keeping a `0600` `config.yaml.bak` backup.
+`--force` is given. Configuration is saved atomically; on POSIX the file is
+`0600` and its directory is `0700`, and a failed save preserves the original
+config. `config migrate` rewrites a legacy file as v2 and removes deprecated
+fields while keeping a `0600` `config.yaml.bak` backup.
 
 ---
 
@@ -533,16 +518,12 @@ nasphotosync doctor --offline
 
 `doctor` checks the config version, target backend, photo/ledger directories,
 state/cache directories, source paths, host id, and `hooks.commands`. On POSIX
-it also checks the config file, config directory, state directory, cache
-directory and database/manifest files (`database_permissions`,
-`manifest_permissions`) for overly broad permissions (files must have no
-group/other bits and directories should be `0700` or stricter), owner mismatch
-and symlinks; broad permissions, owner mismatch or symlinks produce warnings. With
-`backend: webdav`, it additionally checks `destination.webdav` configuration,
-the user name/password file, CA/TLS combination, the `httpx` extra, and safety
-switches (`verify_tls: false` or plaintext HTTP produce a warning); online mode
-then reports a sanitized reachability or authentication reason. `--offline`
-avoids contacting the target and is suitable for container health checks.
+it also checks configuration, state/cache directories and database/manifest file
+permissions, ownership and symlinks, reporting warnings for anomalies. With
+`backend: webdav`, it additionally checks WebDAV configuration, the password
+file, TLS settings, the optional extra and safety switches; online mode then
+reports a sanitized reachability or authentication reason. `--offline` avoids
+contacting the target and is suitable for container health checks.
 
 Exit code: `0` when there is no error (warnings allowed), `1` when an error is
 present.
@@ -626,16 +607,13 @@ Scope:
 - `safe` only means "consistent with the current NAS ledger and directory
   state"; **a compromised NAS can forge the ledger, `.sha256` sidecars and
   same-size files**, so this is not an independent trusted backup proof;
-- in `--quick`, if the manifest database, sidecars or parent directory have
-  insecure permissions or ownership (recoverable anomalies quarantine and
-  recreate a fresh empty manifest, invalidating forged entries), the manifest
-  is rejected with the `manifest_permissions_untrusted` warning; if the local
-  ledger cache (`cache.db`/WAL/SHM) has insecure permissions or an uncontrolled
-  schema, it degrades to unverified with `ledger_cache_permissions_untrusted`;
-  the result is `incomplete`/`unverified`;
-- online verification uses a strict pull: even if `ledger.verify_segments` is
-  `false`, ledger segment sidecars are verified; missing or failing checksums
-  return `incomplete`.
+- in `--quick`, insecure permissions/ownership of the manifest or ledger cache
+  cause trust to be refused with `manifest_permissions_untrusted` /
+  `ledger_cache_permissions_untrusted` warnings; affected files degrade to
+  `unverified` and the result is `incomplete`;
+- online verification always strictly checks ledger segment checksums (ignoring
+  `ledger.verify_segments: false`); missing or failing checksums return
+  `incomplete`.
 
 ### 17.1 Machine-readable output (`verify-card --json`)
 
@@ -687,9 +665,9 @@ sudo "$(command -v nasphotosync)" system install-udev
 
 | Subcommand | Purpose |
 |---|---|
-| `system status` | Show whether managed rules/units, the automount helper and drop-in are installed and where the executable is |
+| `system status` | Show whether managed rules, trigger service and automount configuration are installed, and where the executable is |
 | `system install-udev` | Install the udev rule and trigger service; `--automount` also enables read-only automount and post-sync unmount |
-| `system uninstall-udev` | Remove the udev rule, trigger service and automount drop-in |
+| `system uninstall-udev` | Remove the udev rule, trigger service and automount configuration |
 | `system install-timers` | Install and enable the daily reconcile and weekly audit timers |
 | `system uninstall-timers` | Stop, disable and remove the timers |
 
@@ -700,32 +678,21 @@ Common options:
 | `--user USER` | Service run user for `install-*`; defaults to `SUDO_USER` |
 | `--executable PATH` | Absolute `nasphotosync` path for `install-*` / `status`; detected automatically by default |
 | `--dry-run` | For `install-*` / `uninstall-*`, show files and commands without writing or removing |
-| `--automount` | For `install-udev` only: also install the root-owned protected helper and the `nas-photosync-trigger@.service.d/50-automount.conf` drop-in |
+| `--automount` | For `install-udev` only: also enable read-only automount and post-sync unmount |
 
 Behavior:
 
-- Reinstalling is idempotent; unchanged files are not rewritten;
-- A differing file is backed up as `<name>.bak.<timestamp>` first;
-- `install-udev --automount` installs the root-owned standalone helper
-  `/usr/libexec/nas-photosync/nas-photosync-udev-helper` (directory/file mode
-  0755), then mounts candidate USB/mmc partitions read-only as root with a clean
-  `PATH=/usr/sbin:/usr/bin:/sbin:/bin` at `/run/nas-photosync/mnt/<device>` before
-  sync and unmounts them when the service exits; new cards need no fstab changes;
-  the drop-in root prefix never executes Python from a user-writable directory;
-- Reinstalling without `--automount` preserves an existing safe drop-in and
-  helper; if it detects a legacy `system udev-mount`/`udev-unmount` invocation or
-  a user-writable CLI path, it automatically installs the protected helper and
-  rewrites the drop-in (backing up the old content as `.bak.<timestamp>`); safe
-  custom drop-ins are preserved; `uninstall-udev` removes them and the empty
-  directory;
-- Template rendering rejects newlines, NUL and control characters and escapes
-  `%` as `%%`; rendering and writes use random temporary files with atomic
-  replacement;
+- Reinstalling is idempotent; unchanged files are not rewritten; changed files
+  are backed up as `<name>.bak.<timestamp>` first;
+- `install-udev --automount` mounts candidate cards read-only at
+  `/run/nas-photosync/mnt/<device>` before sync and unmounts them when the
+  service exits; new cards need no fstab changes. See
+  [`install-linux-headless.md`](install-linux-headless.md) for details;
+- managed automount configuration from older versions is migrated during
+  reinstall/upgrade with a backup; safe custom configuration is preserved;
 - In automount mode set `source.eject: never`; the service lifecycle owns unmount;
-- Uninstall only removes the fixed paths managed by this tool and never deletes
+- Uninstall only removes paths managed by this tool and never deletes
   configuration, ledger or photos;
-- Rendered services use the absolute installed command path and do not depend on
-  a repository or `.venv`;
 - Failures return 1; platform, permission or usage errors return 2.
 
 ---
@@ -738,10 +705,8 @@ nasphotosync preview [DEVICE] [options]
 
 A fully offline local preview: it never contacts the NAS, does not build a target
 backend, and does not need OpenSSH, the WebDAV extra, a password file, or host
-keys. It does not hash, upload, write manifest/ledger/outbox/cache content (if
-cache permissions are abnormal it only writes an internal untrusted isolation
-marker and degrades to not using that cache), eject the card, play sounds, send
-desktop notifications, or run external hooks.
+keys. It does not hash, upload, write manifest/ledger/outbox/cache content, eject
+the card, play sounds, send desktop notifications, or run external hooks.
 
 | Option | Description |
 |---|---|

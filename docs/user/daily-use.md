@@ -3,7 +3,7 @@
 > 文档类型：使用指南
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-18
+> 最后更新：2026-12-20
 
 本文说明安装完成后的日常操作：第一次同步、重复插卡、快速跳过、日志、卸载
 和并发限制。命令参数见 [`commands.md`](commands.md)，配置字段见
@@ -72,19 +72,15 @@ nasphotosync watch
 > 根据预计照片量和相册应用习惯决定。不要通过手工移动 NAS 文件来模拟迁移：
 > 账本中的旧位置不会自动更新，`audit` / `reconcile` 会报告 missing 或 unknown。
 
-`nasphotosync preview` 是**完全离线**的本地预览：逐项打印 `source -> target`
-和目标目录汇总，不访问 NAS、不构建目标后端、不要求 SSH/WebDAV 凭据，也不
-计算哈希、不上传、不写清单/账本/outbox/缓存，不播放声音、不发送通知、不卸载。
-它只读取本地已有的缓存和清单；缺失或损坏时按全部候选预览并给出警告，
-因此结果只是本地状态估计，未包含 NAS 最新账本，候选数可能偏多。若发现
-缓存权限异常，只会写入内部不可信隔离标记并降级为不使用该缓存。
+`nasphotosync preview` 是**完全离线**的本地预览：不访问 NAS，不计算哈希、
+不上传、不写清单/账本/outbox/缓存，不播放声音、不发送通知、不卸载。它只读取
+本地已有缓存和清单；缺失或损坏时按全部候选预览并给出警告，因此结果只是本地
+状态估计，候选数可能偏多。参数和输出见 [`commands.md`](commands.md) 第 19 节。
 
-`sync --dry-run` 和 `watch --dry-run` 则是**在线只读预演**：会读取 NAS 最新
-账本并检查目标目录可写性，但同样不哈希、不上传、不写清单，也不会向 NAS
-写入（不推送 outbox、不创建远端目录）。`read_only=True` 只表示不创建远端
-目录，仍会更新本地镜像与缓存；若本地账本缓存不可信，会先清空并严格重建，
-失败时保留不可信标记。NAS 不可达或缺少主机密钥时仍会失败；这种情况请改用
-`nasphotosync preview`。
+`sync --dry-run` 和 `watch --dry-run` 是**在线只读预演**：会读取 NAS 最新账本
+并检查目标可写性，但不上传、不写清单，也不向 NAS 写入（不推送 outbox、不创建
+远端目录）；本地镜像与缓存仍可能更新。NAS 不可达或缺少主机密钥时会失败，
+这种情况请改用 `preview`。
 
 ---
 
@@ -118,30 +114,18 @@ nasphotosync sync --verify-sample 200
 
 **信任边界与残余风险**：
 
-- 快速跳过（L0/L1）适用于**单用户可信本机 + 正常相机写入的 SD 卡**。
-  新照片和歧义路径仍走完整 SHA-256；L0 只信任带有有效完整哈希确认时间
-  （`verified_ts`）的清单条目，L1 元数据推断的条目不会在下次自动升级为 L0；
-- 若有人把同路径、同大小、同 mtime 的文件替换成不同内容（或刻意保留
-  EXIF 时间），L0/L1 可能误判为旧照片而跳过上传。正常相机不会这样写卡，
-  这是纯元数据方案的已知残余风险；滚动校验会发现不一致并整卡回退全量哈希；
-- 本地卡片清单（`manifest.db`）、账本缓存（`cache.db` 及 WAL/SHM）与父目录
-  要求仅当前用户可读写（POSIX `0700`/`0600`、属主一致、拒绝符号链接）。
-  即使清单正常或 `state.manifest` 指向其他目录，只要任一数据库权限异常，
-  打开时会删除旧缓存数据库并重建为全新受控 schema（清除可能注入的触发器/
-  伪造条目）；账本缓存写入持久化不可信标记，同步或在线完整核验会从 NAS
-  严格账本重建（dry-run 也一样，重建失败即失败关闭，且保留标记），只有
-  严格重建成功并复核 schema 后才清除标记；本次运行禁用快速跳过（全部回退
-  完整哈希），且不会把本轮暂存/哈希结果写入清单验证标记；`preview` 等只读
-  命令会拒绝使用带标记/权限异常的缓存并降级为无缓存/无清单；
-- `doctor` 会检查数据库与清单文件权限；`verify-card --quick` 在清单权限异常
-  或 `verified_ts` 无效/过期时拒绝信任清单并给出
-  `manifest_permissions_untrusted` 警告，在本地账本缓存权限异常时给出
-  `ledger_cache_permissions_untrusted` 并回退为未验证；
-- 如需要限制旧清单条目的信任时间，可设置 `fast_skip.verified_ttl_days`
-  （默认 `0` 关闭以保持兼容；可设为 30–90 天，使过期条目不参与 L0 并且
-  quick 核验记为未验证；超过 36500 天按上限处理并告警）；
+- 快速跳过适用于**单用户可信本机 + 正常相机写入的 SD 卡**。新照片和歧义
+  路径仍走完整 SHA-256；只有带有效完整哈希确认记录的清单条目才会被信任，
+  过期时间窗口可通过 `fast_skip.verified_ttl_days` 限制；
+- 若同路径、同大小、同 mtime 的文件被替换成不同内容，快速跳过可能误判为
+  旧照片。正常相机不会这样写卡；滚动校验会发现不一致并回退全量哈希；
+- 本地清单与账本缓存由当前用户独占，权限或属主异常时程序会拒绝信任、从
+  NAS 严格账本重建并禁用本次快速跳过；`doctor` 和 `verify-card --quick`
+  会给出对应警告；
 - 同一用户账户被攻陷、或被攻陷的 NAS 伪造账本与文件时，本地快速跳过和
   `verify-card` 都不能提供独立的可信备份证明。
+
+原理与详细边界见 [`../dev/design/fast-skip-design.md`](../dev/design/fast-skip-design.md)。
 
 建议：
 
@@ -157,43 +141,15 @@ nasphotosync sync --verify-sample 200
 
 ### 3.1 格式化前只读核验
 
-同步完成后、在相机里格式化之前，运行：
+同步完成后、格式化相机卡之前，运行只读的 `nasphotosync verify-card`。默认
+模式会现场计算卡上内容的 SHA-256 并对照账本和 NAS 位置；只有全部确认时才输出
+`SAFE TO FORMAT` 并返回 0。`--quick` 与 `--offline` 只提供有限结论（最高
+`likely_safe`），适合快速自查。在线核验对 NAS 只确认位置和大小，不重新计算
+NAS 内容哈希；需要检查 NAS 内容一致性时使用 `audit --hash`。
 
-```bash
-nasphotosync verify-card
-```
-
-默认会现场读取卡上同步范围内的每个受支持媒体文件并计算完整 SHA-256，再
-逐文件对照账本和 NAS 位置。只有所有文件都已安全备份时才输出
-`SAFE TO FORMAT` 并返回 0：
-
-```bash
-nasphotosync verify-card --json
-nasphotosync verify-card --quick      # 快速自查，最高只给 likely_safe
-nasphotosync verify-card --offline    # NAS 不可达时用本地缓存
-```
-
-要点：
-
-- 只有 `safe` 返回 0；`--quick` / `--offline` 即使没有发现故障也返回 1，
-  因为它们是有限结论；
-- `DCIM` 外的受支持媒体、`media.include_videos: false` 时未同步的视频会
-  阻止 `safe`；
-- 侧车文件只警告，不阻止 `safe`；
-- `ignored` 文件默认放行，需要严格时加 `--strict-ignored`；
-- **确认强度区分**：默认 full 模式会对**卡上内容**现场计算完整 SHA-256；
-  在线核验对 **NAS 端**只做“远端大小确认”（位置存在 + 大小匹配），不会
-  下载 NAS 内容重新计算哈希，因此结果带 `remote_content_not_hashed` 警告，
-  `--quick` 与在线模式都不会下载全部 NAS 内容做内容哈希校验；需要 NAS 内容
-  一致性检查时使用 `audit --hash`（同样不能防御被攻陷 NAS）；
-- `--quick` 只根据本地清单和元数据判断，不做内容哈希，也不会给出 `safe`；
-  如果同大小同 mtime 的内容被替换，`--quick` 可能误判，请使用默认 full
-  模式最终确认；
-- 被攻陷的 NAS 可以同时伪造账本、`.sha256` 边车和同大小文件，因此 `safe`
-  只在与可信 NAS 一致时有意义，不提供独立于 NAS 的可信备份证明；
-- 命令只读：不写卡、不上传、不追加账本、不格式化、不卸载。
-
-完整参数、JSON 字段和退出码见 [`commands.md`](commands.md) 第 17 节。
+`verify-card` 不写卡、不上传、不追加账本、不格式化、不卸载。完整规则、参数、
+JSON 字段和退出码见 [`commands.md`](commands.md) 第 17 节；账本与恢复操作见
+[`ledger-and-recovery.md`](ledger-and-recovery.md)。
 
 ---
 
@@ -263,7 +219,7 @@ nasphotosync status
 # 文件日志
 tail -f ~/.local/share/nas-photosync/logs/nasphotosync.log
 
-# udev 服务日志（Linux；含自动挂载/卸载 helper 输出）
+# udev 服务日志（Linux；含自动挂载/卸载输出）
 sudo journalctl -u nas-photosync-trigger@* -f
 
 # 定时维护日志（Linux）
@@ -292,7 +248,7 @@ sudo journalctl -u nas-photosync-audit -n 100 --no-pager
 Linux 无头服务器如果安装时使用了 `system install-udev --automount`，挂载和
 卸载由 systemd 服务独占管理：
 
-- 同步前 helper 将候选分区只读挂载到 `/run/nas-photosync/mnt/<设备名>`；
+- 同步前自动挂载服务将候选分区只读挂载到 `/run/nas-photosync/mnt/<设备名>`；
 - 无论同步成功、无新照片、非相机卡还是失败，服务退出时都会自动卸载；
 - 这种服务侧卸载不经过程序的 `source.eject`，也不由程序发送“SD 卡已自动
   卸载”通知；建议配置 `source.eject: "never"` 避免重复尝试；
@@ -369,42 +325,10 @@ nasphotosync watch --no-eject
 
 ---
 
-## 9. 常见操作速查
+## 9. 常用操作入口
 
-```bash
-# 等待一张卡并同步
-nasphotosync watch
-
-# 自动枚举并同步
-nasphotosync sync
-
-# 指定挂载点
-nasphotosync watch --mount-point /media/user/SD_CARD
-
-# 只诊断识别
-nasphotosync inspect
-
-# 本地只读预览（不访问 NAS）
-nasphotosync preview
-
-# 在线只读预演（读取 NAS 最新账本但不写入）
-nasphotosync sync --dry-run
-
-# 全量哈希
-nasphotosync sync --full-hash
-
-# 滚动校验 200 张
-nasphotosync sync --verify-sample 200
-
-# 查看账本状态
-nasphotosync status
-
-# 恢复某张照片
-nasphotosync restore HASH
-
-# 忽略某张照片
-nasphotosync ignore --path /path/to/photo.jpg
-```
+常用命令示例集中在 [`commands.md`](commands.md)，恢复与忽略操作见
+[`ledger-and-recovery.md`](ledger-and-recovery.md)。
 
 ---
 

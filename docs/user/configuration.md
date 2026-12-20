@@ -3,7 +3,7 @@
 > 文档类型：配置字段参考
 > 状态：当前（v2）
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-19
+> 最后更新：2026-12-20
 
 本页是 NAS PhotoSync **v2** 配置文件的权威说明。v2 按 `source` /
 `destination` / `transfer` / `state` / `cache` / `feedback` / `hooks` 分组；
@@ -48,13 +48,11 @@ nasphotosync config migrate --write
 
 迁移会保留 `config.yaml.bak`。
 
-在 POSIX 下，配置目录会收紧为 `0700`，配置文件与迁移备份为 `0600`；保存配置
-使用同目录随机临时文件、`fsync` 与原子替换，`config init --force` 保存失败时
-保留原配置，配置路径是符号链接时只替换链接本身而不会写穿目标。状态、缓存、
-outbox、journal 与日志目录初始化时也会收紧为 `0700`，其中的 SQLite/WAL/SHM、
-manifest、`host_id`、账本段/边车、outbox、journal、缓存照片与日志文件为 `0600`。
-已有配置对 group/other 可读时，加载会告警并尽力收紧到 `0600`；只读挂载等无法
-收紧的情况只告警并继续加载。Windows 不应用 POSIX 权限位语义。
+POSIX 下配置目录为 `0700`，配置文件与迁移备份为 `0600`；保存配置采用原子
+替换，失败时保留原配置。状态、缓存、outbox、journal 与日志目录为 `0700`，
+其中的数据库、清单、账本、缓存照片与日志等敏感文件为 `0600`。已有宽松权限的
+配置会在加载时告警并尽力收紧；只读挂载等无法收紧的情况仍会继续加载。Windows
+不应用 POSIX 权限位语义。
 
 ---
 
@@ -162,9 +160,7 @@ photos:
 
 `destination.photos_root`（远程后端）与 `destination.local.photos_dir`
 （`local` 后端）在 `ledger import --from-nas` 与 `audit --hash --adopt` 中必须
-是绝对路径（POSIX `/...` 或本地绝对路径），不能以 `-` 开头或包含控制字符/
-NUL；`local` 的 `exiftool` 通过 argv 列表调用且路径前带 `--`，SFTP 的远端
-shell 命令同样要求绝对 POSIX 路径并使用 `--`。
+是绝对路径，不能以 `-` 开头或包含控制字符。
 
 ### 4.2 `destination.sftp`
 
@@ -178,9 +174,7 @@ shell 命令同样要求绝对 POSIX 路径并使用 `--`。
 | `destination.sftp.strict_host_key_checking` | `true` | 必须保持 `true`；显式 `false` 会被拒绝（`doctor` 与 `watch` 预检报错），非布尔值或空值回退 `true` 并告警 |
 | `destination.sftp.batch_mode` | `true` | 必须保持 `true`（禁止交互式密码提示）；显式 `false` 会被拒绝，非布尔值或空值回退 `true` 并告警 |
 
-POSIX 下 SSH 连接复用的控制套接字默认放在 `$XDG_RUNTIME_DIR/nas-photosync`
-（权限 `0700`，路径含 `%C`）；目录缺失或不可用时回退到临时目录下按用户 UID
-隔离的 `0700` 目录。Windows 不使用 SSH 连接复用。
+POSIX 下 SSH 连接复用使用当前用户私有目录；Windows 不使用 SSH 连接复用。
 
 ### 4.3 `destination.webdav`
 
@@ -314,7 +308,7 @@ NAS PhotoSync 不提供原生 SMB/FTP 后端，也不再保留配置占位；`de
 `source.eject`：容器、NAS 本机和网络共享场景建议设为 `never`。无头服务器
 使用 `system install-udev --automount` 时也建议设为 `never`，因为挂载和卸载
 由 systemd 服务生命周期负责；即使 `source.eject` 为 `never`，服务仍会在退出时
-卸载 helper 自己创建的挂载。程序不访问 NAS 的非相机卡和空卡同样会由服务清理
+卸载服务自己创建的挂载。程序不访问 NAS 的非相机卡和空卡同样会由服务清理
 自动挂载。
 
 `source.card_id: off` 会跳过块设备 UUID 读取，代价是快速跳过完全失效、
@@ -411,18 +405,16 @@ NAS PhotoSync 不提供原生 SMB/FTP 后端，也不再保留配置占位；`de
 | `ledger.verify_segments` | `true` | 普通拉取时校验 `.sha256`；严格拉取（如 `verify-card`）始终强制校验并忽略 `false` |
 | `ledger.segment_max_events` | `500` | 单段最大事件数 |
 
-非空的 `ledger.host_id` 会用作 outbox、journal、远端账本子目录和临时文件
-前缀的路径组件，只接受 1–64 位字母、数字、`.`、`_`、`-`，不能是 `.` 或
-`..`；非法配置会直接报错，YAML `null` 视为未配置（自动生成），其他非字符串
-类型会报错。已有本地 `host_id` 文件内容非法、为空或不可读时会记录告警并重新
-生成合法标识；重新生成后旧标识对应的本地镜像、outbox 和 journal 目录不会
-自动迁移或删除，需要按告警人工确认或清理。
+`ledger.host_id` 只接受 1–64 位字母、数字、`.`、`_`、`-`，不能是 `.` 或
+`..`；非法配置会报错，YAML `null` 或空值表示自动生成。已有本地 `host_id`
+非法时会告警并重新生成，旧标识对应的本地镜像、outbox 和 journal 目录不会自动
+迁移，需要按告警人工处理。
 
 NAS 账本根目录由 `destination.ledger_root`（远程）或
 `destination.local.ledger_dir`（本地）决定。`ledger.verify_segments: false`
-只影响普通拉取并会记录告警；严格拉取（`verify-card` 等）始终校验段摘要，
-缺边车或摘要不一致会按不完整/失败处理。账本事件字段与路径会严格校验，
-outbox 原子落盘并在推送前整段校验；截断/非法的 outbox 段会保留并报错。
+只影响普通拉取并会记录告警；`verify-card` 等严格拉取始终校验段摘要。账本
+完整性、损坏处理和 outbox 语义见
+[`ledger-and-recovery.md`](ledger-and-recovery.md)。
 
 ### 7.2 `state`
 
@@ -437,9 +429,8 @@ outbox 原子落盘并在推送前整段校验；截断/非法的 outbox 段会�
 | `state.lock_path` | `""` | 操作锁覆盖路径 |
 
 为空时从 `state.dir` 派生；`outbox` 保存尚未推送的账本事件，**不要随意
-删除**。POSIX 下状态目录及其中的本地镜像/outbox/journal 目录会收紧为 `0700`，
-内部敏感文件为 `0600`；`doctor` 会检查配置、状态与缓存路径的权限过宽、属主
-不匹配或符号链接并报告 warning（Windows 跳过权限位检查）。
+删除**。POSIX 下状态目录及本地镜像/outbox/journal 目录为 `0700`，敏感文件为
+`0600`；`doctor` 会检查权限、属主和符号链接异常（Windows 跳过权限位检查）。
 
 ### 7.3 `cache`
 
@@ -493,16 +484,12 @@ HEIF/HEIC/HIF 始终作为照片处理，不受该开关影响。视频专用目
 | `fast_skip.full_hash_interval_days` | `0` | 全量哈希提醒间隔；0 关闭 |
 | `fast_skip.verified_ttl_days` | `0` | 仅信任最近 N 天内完整确认过的清单条目；0 关闭时间窗口 |
 
-快速跳过只信任本地清单中曾完整计算 SHA-256（`verified_ts` 有效）的条目；
-`verified_ttl_days` 可进一步限制其有效期，过期或明显超前当前时间的条目不会
-走 L0，`verify-card --quick` 也会将其记为 `unverified`。该值必须为非负整数，
-超过 36500 天（约 100 年）会按 36500 天处理并记录告警；`0` 表示不检查时间
-窗口。该配置不改变 `--full-hash` / `--no-fast-path` 的即时全量哈希语义。
-清单与账本缓存数据库、WAL/SHM 边车与父目录在 POSIX 下应保持
-`0600`/`0700`、属主为当前用户且不是符号链接；检测到任一权限异常时会告警、
-收紧，同步时清空不可信账本缓存并从 NAS 严格账本重建，同时当次运行降级为
-全量哈希且不把暂存哈希写入清单验证标记。完整信任边界见
-[`daily-use.md`](daily-use.md) 第 3 节。
+快速跳过只信任本地清单中曾完整计算 SHA-256 的条目；`verified_ttl_days` 可
+限制其有效期，过期或明显超前当前时间的条目不会走 L0，`verify-card --quick`
+也会将其记为 `unverified`。该值必须为非负整数，超过 36500 天按上限处理并
+告警；`0` 表示不检查时间窗口。该配置不改变 `--full-hash` / `--no-fast-path`
+的语义。本地清单或账本缓存权限/属主异常时会告警、收紧并降级为全量哈希；
+完整信任边界见 [`daily-use.md`](daily-use.md) 第 3 节。
 
 ### 8.4 `audit`
 
@@ -532,8 +519,7 @@ HEIF/HEIC/HIF 始终作为照片处理，不受该开关影响。视频专用目
 | `logging.max_size_mb` | `10` | 单个日志文件上限 |
 | `logging.backup_count` | `5` | 历史日志数量 |
 
-POSIX 下日志目录为 `0700`，日志文件与滚动后的新文件为 `0600`；已有宽松权限的
-日志文件会收紧，日志路径是符号链接时拒绝写入。
+POSIX 下日志目录为 `0700`，日志文件为 `0600`；日志路径是符号链接时拒绝写入。
 
 ### 9.2 `feedback`
 

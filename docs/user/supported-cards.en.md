@@ -85,7 +85,7 @@ an empty card to be rejected. Sidecars are not copied by default, but
 In udev mode an ordinary USB drive may still start the service once, but strict
 detection rejects it: it exits silently, plays no chime and never contacts the
 NAS. With `install-udev --automount`, an ordinary USB drive is first mounted
-read-only by the helper, then automatically unmounted when the service exits
+read-only by the service, then automatically unmounted when the service exits
 after rejecting it.
 
 ---

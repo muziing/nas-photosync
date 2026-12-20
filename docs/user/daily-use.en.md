@@ -3,7 +3,7 @@
 > Document type: Usage guide
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-18
+> Last updated: 2026-12-20
 
 This page covers everyday operation after installation: the first sync, repeated
 card inserts, fast skip, logs, ejecting and concurrency limits. Options are
@@ -82,25 +82,19 @@ operations handle them recursively.
 > NAS files to simulate a migration: the ledger keeps the old locations, and
 > `audit` / `reconcile` will report them as missing or unknown.
 
-`nasphotosync preview` is a **fully offline** local preview: it prints a
-per-item `source -> target` preview and a target directory summary without
-contacting the NAS, building a target backend, or requiring SSH/WebDAV
-credentials. It does not hash, upload, write manifests/ledgers/outbox/cache,
-play sounds, send notifications, or eject the card. It only reads existing local
-cache and manifest files; when they are missing or unreadable, classification
-falls back to all candidates with warnings. If cache permissions are abnormal it
-only writes an internal untrusted isolation marker and degrades to not using the
-cache. The result is therefore a local estimate and may show more candidates
-than an online sync.
+`nasphotosync preview` is a **fully offline** local preview: it never contacts
+the NAS, does not hash, upload, write manifest/ledger/outbox/cache files, play
+sounds, send notifications, or eject the card. It only reads existing local
+cache and manifest files; when they are missing or unreadable it falls back to
+all candidates with warnings, so the result is a local estimate that may show
+more candidates than online sync. See [`commands.md`](commands.md) section 19.
 
 `sync --dry-run` and `watch --dry-run` are **online read-only rehearsals**: they
-read the latest NAS ledger and check target writability, but still do not hash,
-upload, or write the manifest, and never write to the NAS (no outbox push, no
-remote directory creation). `read_only=True` only skips remote directory
-creation; local mirror/cache may still be updated. If the local ledger cache is
-untrusted, dry-run clears and strictly rebuilds it first and keeps the untrusted
-marker on failure. They still fail when the NAS is unreachable or the SFTP host
-key is missing; use `nasphotosync preview` in that case.
+read the latest NAS ledger and check target writability, but do not upload or
+write the manifest and never write to the NAS (no outbox push, no remote
+directory creation); the local mirror and cache may still be updated. They fail
+when the NAS is unreachable or the SFTP host key is missing; use `preview` in
+that case.
 
 ---
 
@@ -136,44 +130,25 @@ nasphotosync sync --verify-sample 200
 
 **Trust boundary and residual risks**:
 
-- Fast skip (L0/L1) is intended for a **single-user trusted machine with an SD
-  card written normally by a camera**. New photos and ambiguous paths still get
-  a full SHA-256; L0 only trusts manifest entries with a valid full-hash
-  confirmation timestamp (`verified_ts`), and metadata-inferred L1 entries are
-  not promoted to L0 on the next run;
-- if a file at the same path with the same size and mtime is replaced by
-  different content (or EXIF time is deliberately preserved), L0/L1 may
-  mistakenly treat it as an old photo and skip uploading it. A normal camera
-  does not write cards this way; this is the known residual risk of pure
-  metadata skipping. Rolling verification detects the mismatch and falls back
-  to a full hash for the card;
-- the local card manifest (`manifest.db`), ledger cache (`cache.db` and
-  WAL/SHM) and parent directory must be private to the current user (POSIX
-  `0700`/`0600`, matching owner, symlinks refused). Even when the manifest is
-  fine or `state.manifest` points elsewhere, any database with insecure
-  permissions is warned about; opening it deletes the old cache database and
-  recreates a fresh controlled schema (removing injected triggers and forged
-  entries). The ledger cache records a persistent untrusted marker; sync and
-  online full verification rebuild from the strict remote ledger (including
-  dry-run; rebuild/verify failure fails closed and keeps the marker) and only a
-  successful strict rebuild with schema recheck clears the marker. Fast skip is
-  disabled for that run (everything falls back to a full hash), and this run's
-  staged/hashed results are not written to the manifest as verified; read-only
-  commands such as `preview` refuse a marked/permission-anomalous cache and
-  degrade to no cache/manifest;
-- `doctor` checks database and manifest file permissions; `verify-card --quick`
-  refuses to trust the manifest when its permissions are insecure or
-  `verified_ts` is invalid/stale with `manifest_permissions_untrusted` warnings,
-  and degrades to unverified with `ledger_cache_permissions_untrusted` when the
-  local ledger cache permissions are insecure;
-- to limit how long old manifest entries remain trusted, set
-  `fast_skip.verified_ttl_days` (default `0` disables the window for
-  compatibility; 30–90 days is a reasonable stricter choice, making expired
-  entries ineligible for L0 and unverified in quick mode; values above 36500
-  days are clamped to the maximum with a warning);
+- Fast skip is intended for a **single-user trusted machine with an SD card
+  written normally by a camera**. New photos and ambiguous paths still get a
+  full SHA-256; only manifest entries with a valid full-hash confirmation are
+  trusted, and `fast_skip.verified_ttl_days` can limit how long entries stay
+  trusted;
+- if a file at the same path, size and mtime is replaced with different content,
+  fast skip may treat it as an old photo. A normal camera never writes cards
+  this way; rolling verification detects the mismatch and falls back to a full
+  hash for the card;
+- the local manifest and ledger cache are private to the current user. On
+  permission or ownership anomalies the program refuses to trust them, rebuilds
+  from the strict NAS ledger, and disables fast skip for that run; `doctor` and
+  `verify-card --quick` report corresponding warnings;
 - if the same user account is compromised, or a compromised NAS forges the
   ledger and files, neither local fast skip nor `verify-card` provides an
   independent trusted backup proof.
+
+See [`../dev/design/fast-skip-design.md`](../dev/design/fast-skip-design.md)
+(Chinese) for the algorithm and detailed boundaries.
 
 Recommendations:
 
@@ -185,58 +160,20 @@ Recommendations:
   run `sync --full-hash` (or `--no-fast-path`, or persistently set
   `fast_skip.known: "off"`) rather than deleting the ledger.
 
-How fast skip works and the residual risks are described in
-[`../dev/design/fast-skip-design.md`](../dev/design/fast-skip-design.md)
-(Chinese).
-
 ### 3.1 Read-only verification before formatting
 
-After syncing and before formatting the card in the camera, run:
+After syncing and before formatting the card, run the read-only
+`nasphotosync verify-card`. The default mode computes SHA-256 of the card
+contents on the spot and checks them against the ledger and NAS locations; only
+when all files are confirmed does it print `SAFE TO FORMAT` and return 0.
+`--quick` and `--offline` are limited self-checks (at most `likely_safe`).
+Online verification only confirms NAS presence and size, not NAS content hashes;
+use `audit --hash` for a content consistency check.
 
-```bash
-nasphotosync verify-card
-```
-
-By default it reads every supported media file in the sync scope, computes a
-full SHA-256, and checks each file against the ledger and the NAS location.
-Only when every file is safely backed up does it print `SAFE TO FORMAT` and
-return 0:
-
-```bash
-nasphotosync verify-card --json
-nasphotosync verify-card --quick      # quick self-check, at most likely_safe
-nasphotosync verify-card --offline    # use the local cache when the NAS is unreachable
-```
-
-Key points:
-
-- Only `safe` returns 0; `--quick` / `--offline` return 1 even when they find
-  no problems, because they are limited results;
-- supported media outside `DCIM`, or videos not synced when
-  `media.include_videos: false`, block `safe`;
-- sidecar files produce warnings but do not block `safe`;
-- ignored files are allowed by default; use `--strict-ignored` for a stricter
-  result;
-- **confirmation strength**: the default full mode computes a full SHA-256 of
-  **the card contents**; online verification performs only **remote size
-  confirmation** on the **NAS side** (presence + size match) and does not
-  download NAS contents to recompute hashes, so results carry the
-  `remote_content_not_hashed` warning. Neither `--quick` nor online mode
-  downloads all NAS content for a content-hash check; use `audit --hash` when a
-  NAS content consistency check is needed (it also cannot defend against a
-  compromised NAS);
-- `--quick` relies only on the local manifest and metadata, performs no content
-  hashing, and never returns `safe`; if content with the same size and mtime is
-  replaced, `--quick` may misclassify it, so use the default full mode for the
-  final confirmation;
-- a compromised NAS can forge the ledger, `.sha256` sidecars and same-size
-  files together, so `safe` is only meaningful against a trusted NAS and is not
-  a trusted backup proof independent of the NAS;
-- the command is read-only: it never writes the card, uploads, appends to the
-  ledger, formats, or ejects.
-
-See [`commands.md`](commands.md) section 17 for parameters, JSON fields, and
-exit codes.
+`verify-card` never writes the card, uploads, appends to the ledger, formats, or
+ejects. See [`commands.md`](commands.md) section 17 for full rules, options,
+JSON fields and exit codes, and
+[`ledger-and-recovery.md`](ledger-and-recovery.md) for ledger recovery.
 
 ---
 
@@ -318,7 +255,7 @@ nasphotosync status
 # File log
 tail -f ~/.local/share/nas-photosync/logs/nasphotosync.log
 
-# udev service log (Linux; includes automount/unmount helper output)
+# udev service log (Linux; includes automount/unmount output)
 sudo journalctl -u nas-photosync-trigger@* -f
 
 # Scheduled maintenance logs (Linux)
@@ -347,7 +284,7 @@ decision; that decision is based on the `processed` state in the ledger.
 If a headless Linux server was set up with `system install-udev --automount`,
 the systemd service lifecycle exclusively owns mounting and unmounting:
 
-- before sync, the helper mounts candidate partitions read-only at
+- before sync, the automount service mounts candidate partitions read-only at
   `/run/nas-photosync/mnt/<device>`;
 - when the service exits, it unmounts them whether the sync succeeded, found no
   new photos, saw a non-camera card, or failed;
@@ -439,42 +376,10 @@ recovery.
 
 ---
 
-## 9. Quick reference
+## 9. Common task entry points
 
-```bash
-# Wait for one card and sync
-nasphotosync watch
-
-# Enumerate automatically and sync
-nasphotosync sync
-
-# Specific mount point
-nasphotosync watch --mount-point /media/user/SD_CARD
-
-# Detection diagnostics only
-nasphotosync inspect
-
-# Local read-only preview (no NAS access)
-nasphotosync preview
-
-# Online read-only rehearsal (reads the latest NAS ledger without writing)
-nasphotosync sync --dry-run
-
-# Full hash
-nasphotosync sync --full-hash
-
-# Spot-check 200 photos
-nasphotosync sync --verify-sample 200
-
-# Ledger state
-nasphotosync status
-
-# Restore one photo
-nasphotosync restore HASH
-
-# Ignore one photo
-nasphotosync ignore --path /path/to/photo.jpg
-```
+Common command examples live in [`commands.md`](commands.md); restore and ignore
+operations are covered in [`ledger-and-recovery.md`](ledger-and-recovery.md).
 
 ---
 

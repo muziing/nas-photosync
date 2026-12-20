@@ -3,7 +3,7 @@
 > 文档类型：使用指南
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-19
+> 最后更新：2026-12-20
 
 本文解释 NAS PhotoSync 如何判断「这张照片是否已经处理过」，以及删除、恢复、
 对账、审计和定时维护的操作方式。数据模型的完整设计见
@@ -49,37 +49,24 @@
 
 ### 3.1 校验、损坏与 outbox 安全性
 
-- 每个账本段都有 `.sha256` 边车；`verify-card` 等严格拉取**始终**校验边车，
-  即使配置 `ledger.verify_segments: false` 也会忽略该开关并强制校验；普通
-  拉取遇到边车缺失、格式错误或摘要不一致时会明确报错并跳过该段，不再静默
-  继续；
-- 本地账本镜像在回放前校验 SQLite 中记录的摘要与本地 `.sha256` 边车；
-  不一致的段不会进入缓存，`ledger pull` 会尝试从 NAS 重新下载，`rebuild`
-  会跳过并报错；旧版本既无摘要也无边车的镜像段会告警后兼容回放并补记摘要；
-- 账本事件会严格校验字段类型、数值范围和路径（拒绝 `..`、绝对路径、反斜杠、
-  控制字符等）；损坏或恶意事件不会让本地缓存崩溃，非严格模式跳过并汇总
-  告警，严格模式直接失败；
-- outbox 段先写同目录临时文件并 `fsync` 后原子替换；`flush_outbox` 在推送前
-  严格解析整段，截断或含非法事件的段会保留在 outbox 并报错，不会应用、推送、
-  移出或覆盖 NAS 上已有的同名段；
-- 每台主机只写自己的 `ledger/<host_id>/` 目录。如果多台主机互不信任，建议在
-  NAS 上为每台主机配置独立账号/ACL，只允许写各自的 `<host_id>/` 目录；
-- 本地镜像段/边车按原始换行读写，Windows 不会把 LF 转成 CRLF；
-  `flush_outbox` 在读取/应用前拒绝符号链接或越界的 outbox 段，`append` 在
-  推送前复核整段序列化 JSONL；
-- POSIX 下状态目录、本地镜像、outbox 与 journal 目录初始化为 `0700`，其中的
-  SQLite/WAL/SHM、manifest、`host_id`、账本段/边车、outbox、journal 与锁文件为
-  `0600`；临时文件使用随机名/`O_EXCL`/`O_NOFOLLOW`，符号链接段在拉取、重建与
-  `ledger export` 时被跳过，预置符号链接不会被写穿；若启动时发现 `cache.db`
-  /WAL/SHM/父目录权限或属主异常，会立即清空本地缓存并写入持久化不可信标记，
-  同步/在线完整核验会从 NAS 严格账本重建，只有严格重建成功后才清除标记；
-  本轮不使用不可信本地 `processed` 跳过上传，也不写入清单验证标记；
-- 每个哈希的状态版本 `rev` 上限为 1,000,000：达到上限后 `restore` / `ignore`
-  或同步会明确报错并安全跳过/返回 1，不会写入非法事件；
-- **旧账本兼容边界**：SEC-01 之前写入的事件若在 `name`/`src` 中含冒号、反斜杠、
-  控制字符或 `..`/绝对路径，新 schema 会拒绝：普通回放告警跳过，严格拉取和
-  `verify-card` 会判定不完整。必要时请人工审查并用 `audit --hash --adopt`
-  为现存照片补登记。
+- 每个账本段都有 `.sha256` 校验文件。普通拉取遇到缺失、格式错误或摘要不一致
+  会报错并跳过该段；`verify-card` 等严格拉取始终强制校验，忽略
+  `ledger.verify_segments: false`；
+- 本地账本镜像在回放前校验摘要；不一致的段不会进入缓存，`ledger pull` 会尝试
+  重新下载，`rebuild` 会跳过并报错。旧版本无校验信息的镜像段会告警后兼容回放
+  并补记校验值；
+- 账本事件会校验字段类型、范围和路径（拒绝 `..`、绝对路径、反斜杠和控制字符
+  等）。损坏或非法事件不会让缓存崩溃：非严格模式跳过并汇总告警，严格模式失败；
+- outbox 内容原子写入，并在推送前整段校验；截断或含非法事件的段会保留在
+  outbox 并报错，不会被应用、推送、移出或覆盖 NAS 上已有段；
+- 每台主机只写自己的 `ledger/<host_id>/` 目录。多台主机互不信任时，建议在
+  NAS 上为每台主机配置独立账号或 ACL，只允许写各自目录；
+- 本地清单与账本缓存的权限、属主异常会在启动时处理：拒绝信任旧缓存，必要时
+  从 NAS 严格账本重建并禁用本轮快速跳过，详见
+  [`daily-use.md`](daily-use.md) 第 3 节；
+- 旧版本写入的账本事件若包含新规则拒绝的路径（如含冒号、反斜杠、控制字符或
+  `..`），普通回放会告警跳过，严格拉取和 `verify-card` 会判定不完整；必要时
+  人工审查后用 `audit --hash --adopt` 为现存照片补登记。
 
 **信任边界**：上述校验能发现传输/存储损坏、截断、部分写入、单文件意外改动
 与路径伪造，但同目录 `.sha256` 边车和段可被同一账本写权限者一起替换。
@@ -145,12 +132,10 @@ nasphotosync ledger pull --force    # 重新下载所有远端段，修复本地
 nasphotosync ledger import --from-nas
 ```
 
-扫描 NAS 照片目录，为现有文件生成 `adopted` 事件。适合首次接管已有照片库。
-`local` 在进程内计算 SHA-256，并以 argv 列表（不经过 shell、路径前加 `--`）
-调用本机 `exiftool`；SFTP 通过远端 shell 调用 `sha256sum` 与 `exiftool`（路径
-必须为绝对 POSIX 路径且命令使用 `--`）；`backend: webdav` 会逐个流式下载候选
-文件到本地临时文件，在客户端计算哈希并解析元数据，因此需要足够下载流量与
-容纳最大单文件的本地临时空间。
+扫描 NAS 照片目录，为现有文件生成 `adopted` 事件，适合首次接管已有照片库。
+`local` 与 SFTP 在目标端计算哈希和元数据；`backend: webdav` 会逐个流式下载
+到本地临时文件后计算，需要额外下载流量和容纳最大单文件的临时空间。详细
+说明见 [`commands.md`](commands.md) 第 6 节。
 
 ### 重建本地缓存
 
@@ -195,19 +180,15 @@ nasphotosync verify-card
 nasphotosync verify-card --json
 ```
 
-`verify-card` 从卡这一侧回答“是否可以格式化”：默认现场读取卡上同步范围内的
-每个受支持媒体并计算完整哈希，只有全部证明已处理、NAS 位置存在且大小一致时
-才返回 `safe`。`--quick` 和 `--offline` 只提供有限结论，不会给出 `safe`。
+`verify-card` 从卡这一侧回答“是否可以格式化”：默认现场计算卡上内容的完整
+SHA-256，并确认所有文件已登记、NAS 位置存在且大小一致时才返回 `safe`。
+`--quick` 和 `--offline` 只提供有限结论，不会给出 `safe`。
 
 它不会写卡、追加账本、更新 `present`、上传或格式化；`present` 仍由
-`reconcile` 维护。默认现场计算卡内容的完整 SHA-256，但对 NAS 端只做“远端
-大小确认”（位置存在、大小一致），不会下载 NAS 内容或重新计算哈希（不做内容
-哈希确认）；在线结果带 `remote_content_not_hashed` 警告，JSON
-`remote.content_hashed` 为 `false`。`--quick` 与在线模式都不会下载全部内容
-校验，且 `--quick` 在清单权限/属主异常或 `verified_ts` 无效/过期时会降级为
-未验证。被攻陷的 NAS 可以伪造账本和文件，因此 `safe` 不提供独立于 NAS 的可信
-备份证明。完整判定、参数、JSON 字段和退出码见 [`commands.md`](commands.md)
-第 17 节。
+`reconcile` 维护。在线核验对 NAS 只做“远端大小确认”，不重新计算 NAS 内容
+哈希；结果带 `remote_content_not_hashed` 警告。被攻陷的 NAS 可以伪造账本和
+文件，因此 `safe` 不提供独立于 NAS 的可信备份证明。完整参数、判定规则、JSON
+字段和退出码见 [`commands.md`](commands.md) 第 17 节。
 
 ### 导出本地账本
 
@@ -307,9 +288,9 @@ nasphotosync ledger import --from-nas
 因此：
 
 - 不要把账本目录放在临时存储；
-- 建议定期备份 NAS 账本目录（`destination.ledger_root` 或 `destination.local.ledger_dir`）；
-  `ledger export --out FILE` 生成的合并导出文件为 `0600` 原子写入，适合作为
-  备份输入或分析材料；
+- 建议定期备份 NAS 账本目录（`destination.ledger_root` 或
+  `destination.local.ledger_dir`）；`ledger export --out FILE` 生成的合并导出
+  文件权限为 `0600`，适合作为备份输入或分析材料；
 - 不要把账本目录和照片目录混在一起，避免误删。
 
 ---

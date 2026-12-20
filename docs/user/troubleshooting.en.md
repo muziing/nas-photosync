@@ -3,7 +3,7 @@
 > Document type: Troubleshooting guide
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-19
+> Last updated: 2026-12-20
 
 This page is organized by symptom. Run the quick diagnostics below first, then
 jump to the matching section.
@@ -84,9 +84,9 @@ Check in order:
    When the log shows a job is already running, this insert is skipped.
 
 On headless systems, also confirm mounting works: with
-`system install-udev --automount`, check that the automount drop-in is installed
-and inspect `udev-mount` errors in the journal; with `/etc/fstab` or a systemd
-mount unit, confirm the mount completes within about 10 seconds.
+`system install-udev --automount`, run `system status` and inspect the English
+journal errors; with `/etc/fstab` or a systemd mount unit, confirm the mount
+completes within about 10 seconds.
 
 ---
 
@@ -153,15 +153,14 @@ udisksctl mount -b /dev/sda1
 Headless Linux (with `--automount` enabled):
 
 ```bash
-ls -l /etc/systemd/system/nas-photosync-trigger@.service.d/50-automount.conf
-ls -l /usr/libexec/nas-photosync/nas-photosync-udev-helper
+sudo "$(command -v nasphotosync)" system status
 sudo journalctl -u 'nas-photosync-trigger@*' -n 100 --no-pager
 ```
 
-Confirm the helper exists, is owned by root and is executable (0755). Inspect
-the English `udev-mount` errors in the journal and confirm the file system is
-exfat/vfat/ntfs and the device is a USB/mmc removable candidate. For a manual
-mount (without automount), check:
+Inspect the English mount errors in the journal and confirm the file system is
+exfat/vfat/ntfs and the device is a USB/mmc removable candidate; use
+`system status` if the automount service may be incomplete. For a manual mount
+(without automount), check:
 
 ```bash
 sudo mount -a
@@ -405,18 +404,14 @@ cross-platform safety rules:
   affect target names on the NAS, while the ledger `src` records the safe name
   seen during scanning.
 
-Terminal, log, and JSON output escape control characters in untrusted text:
+Terminal output, logs and JSON safely escape untrusted text:
 
-- in human-readable output for `preview`, `verify-card`, `inspect`, `status`,
-  `reconcile`, `audit`, `restore`, `ignore`, `system`, `doctor`, `config`,
-  `ledger`, and in the logs, control characters in file names, paths, EXIF
-  text, and error messages (ESC, newline, carriage return, tab, NUL, and so on)
-  are shown as visible escapes such as `\x1b`, `\n`, `\r`, `\t`, and `\x00`;
-  ordinary paths remain readable as-is;
-- `--json` output is always valid JSON; control characters use standard JSON
-  escapes (such as `\u001b` or `\n`) and decode back to the original text;
-- logs also never include GPS coordinates or sensitive EXIF fields such as
-  serial numbers, owner, artist, or copyright.
+- control characters in human-readable output and logs appear as visible
+  escapes, while ordinary paths remain readable;
+- `--json` output is always valid JSON; field names, status values and warning
+  codes are never translated;
+- logs never include GPS coordinates or sensitive EXIF fields such as serial
+  numbers, owner, artist or copyright.
 
 If the time zone is wrong:
 
@@ -479,10 +474,10 @@ udisksctl unmount -b /dev/sda1
 findmnt /media/user/SD_CARD
 ```
 
-With `system install-udev --automount`, the helper-owned mount is unmounted by
-the systemd service when it exits. Prefer `source.eject: "never"` and inspect
-`udev-unmount` in `journalctl -u 'nas-photosync-trigger@*'`. Without automount,
-a headless server can set `source.eject: "never"` and manage mounting manually.
+With `system install-udev --automount`, the service-owned mount is unmounted by
+systemd when the service exits. Prefer `source.eject: "never"` and inspect the
+unmount log in `journalctl -u 'nas-photosync-trigger@*'`. Without automount, a
+headless server can set `source.eject: "never"` and manage mounting manually.
 
 ---
 
@@ -704,12 +699,10 @@ sudo "$(command -v nasphotosync)" system uninstall-timers
 
 - When running directly as root without `SUDO_USER`, pass `--user YOUR_USER`;
   installing the service as root is refused;
-- If a source script reports `untrusted path`, a script, message or template is a
-  symlink, has an untrusted owner or is group/world-writable (non-private group);
-  fix ownership and permissions and retry;
-- `--automount` installs and `system status` tracks the managed helper
-  `/usr/libexec/nas-photosync/nas-photosync-udev-helper`; uninstalling removes
-  the file and empty directory.
+- If a source install script reports an untrusted path, check the ownership and
+  write permissions of scripts, messages and templates, fix them and retry;
+- `system uninstall-udev` removes all files managed by `--automount` without
+  touching configuration, ledger or photos.
 
 ---
 
