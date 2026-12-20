@@ -216,7 +216,18 @@ nasphotosync inspect /media/user/SD_CARD --json --verbose
 
 The output reports the strict / balanced / manual verdicts, rejection reasons,
 and jpg / raw / heif / video / sidecar counts. When
-`media.include_videos: false`, it also shows that videos are disabled.
+`media.include_videos: false`, it also shows that videos are disabled. See
+[`supported-cards.en.md`](supported-cards.en.md) for detection rules and
+supported devices.
+
+`--json` prints a single object `{"volumes": [...]}` on stdout; each volume
+contains `mount_point` and the three verdict objects `strict` / `balanced` /
+`manual`. Each verdict object contains `policy`, `is_camera`, `reason`,
+`has_dcim`, `dcf_dirs`, `media_total`, `jpg_count`, `raw_count`, `heif_count`,
+`video_count`, `sidecar_count`, `videos_enabled`, `raw_fallback`, `exif` (`make` /
+`model` / `datetime_original`, or `null`), `card_id`, `card_id_source`,
+`card_id_reliable`, `total_bytes`, and `free_bytes`. JSON field names and status
+values are never translated.
 
 ---
 
@@ -517,18 +528,17 @@ fields not covered by the profile are preserved rather than reset to a blank
 template; back up and remove the config file first if you want a completely
 fresh template.
 
-The default config and all templates leave every field that **you must provide**
-as an empty string `""`; they no longer write placeholders/example values such as
-`YOUR_NAS_HOST`, `YOUR_NAS_USER`, or `/volume1/...`. Fields with real recommended
-defaults keep them (for example port `22`, `key_path` `~/.ssh/id_ed25519`,
-`known_hosts` `~/.ssh/known_hosts`, `verify_tls: true`). The `client-local`
-template only sets `backend` to `local` and no longer prefills local directories;
-`client-webdav` only sets `backend` to `webdav` and no longer prefills the URL,
-user name, password file, or photo/ledger roots. Fill those required fields
-later, otherwise `doctor`, `watch`, and `sync` report an unconfigured error and
-suggest `nasphotosync config init --interactive`. Legacy placeholders
-`YOUR_NAS_HOST`, `YOUR_NAS_USER`, and `https://YOUR_NAS_HOST:5006` in old configs
-are also treated as unconfigured.
+Templates only fix the backend and a few fields: `client-local` only sets
+`backend` to `local`, and `client-webdav` only sets `backend` to `webdav`;
+neither prefills required fields such as directories, the URL, user name or
+password file. See section 1.1 of
+[`configuration.en.md`](configuration.en.md) for the shared rules: required
+fields are left empty in the default config and all templates, legacy
+placeholders (`YOUR_NAS_HOST`, `YOUR_NAS_USER`, `https://YOUR_NAS_HOST:5006`)
+are treated as unconfigured, and fields with real recommended defaults keep them
+(port `22`, `key_path`, `known_hosts`, `verify_tls: true`). If required fields
+are left empty, `doctor`, `watch`, and `sync` report an unconfigured error and
+suggest `nasphotosync config init --interactive`.
 
 `--profile nas-docker` is the container template: it uses `backend: local` with
 fixed container paths `/photos`, `/ledger`, `/state`, `/cache`, and `/cards`, and
@@ -542,7 +552,9 @@ is `0700`, and a failed save preserves the original config. `config migrate`
 writes the migrated v2 configuration by default (`--write` is an explicit
 equivalent) and removes deprecated fields while keeping a `0600`
 `config.yaml.bak` backup; with `--dry-run` it only reports whether migration is
-needed without modifying the file.
+needed without modifying the file. See section 3 of
+[`configuration.en.md`](configuration.en.md) for the v1 → v2 migration map and
+loading rules.
 
 ### 15.2 Interactive configuration wizard (`--interactive`)
 
@@ -550,46 +562,22 @@ needed without modifying the file.
 nasphotosync config init --interactive
 ```
 
-`--interactive` runs the configuration wizard and is recommended for first-time
-setup and editing an existing config:
+`--interactive` runs the configuration wizard for first-time setup and editing an
+existing config:
 
 - Requires both stdin and stdout to be an interactive TTY; non-interactive
-  environments error and suggest `nasphotosync config init --profile <name>` (exit
-  code 2);
-- `--profile` preselects the backend; `--profile nas-docker` is rejected (exit
-  code 2) with a message that Docker config is mounted read-only and to generate
-  a template on the NAS host with `config init --profile nas-docker`;
-- Without `--profile`, choose the backend from a menu: `sftp`, `local`, or
-  `webdav`;
-- Asks only for the current backend's required fields and the time zone; invalid
-  input is re-prompted, and a final offline validation runs after all inputs;
-- New configs are not prefilled with fake values; an existing config is edited in
-  place with current values as defaults (Enter keeps them), only wizard fields
-  are modified, all other fields are preserved, legacy placeholders are treated
-  as unconfigured, and an invalid old value must be re-entered;
-- Field validation includes: SFTP host/user format; private key file exists,
-  readable, and POSIX mode `0600` (default path `~/.ssh/id_ed25519`); local
-  directories are absolute and the nearest existing ancestor is writable; WebDAV
-  URL/username required and the password file must be created beforehand by the
-  user (single-line password, `chmod 600` on POSIX, rejecting missing files,
-  symlinks, wrong owners, and over-permissive files) while **the wizard never
-  asks for, echoes, or writes the password content**; WebDAV photo/ledger root
-  prompts default to `/Photos` and `/.nas-photosync/ledger`; the time zone
-  defaults to the detected system IANA time zone, accepted with Enter or another
-  valid IANA name;
-- After inputs, a read-only connectivity test runs: an SSH echo test for SFTP or
-  `PROPFIND Depth: 0` for WebDAV; no directory creation, upload, or writes. If
-  the test fails, it prints a warning, still saves the config, and tells you to
-  run `nasphotosync doctor`;
-- Before saving, a change summary is shown; when editing an existing config it
-  asks `Y/n` to confirm. With no changes it reports the config unchanged and does
-  not rewrite the file; `Ctrl+C` or EOF cancels without writing. When editing a
-  legacy v1/deprecated config, a `config.yaml.bak` backup is created before
-  saving;
-- Saves the full default config with your values (atomic write, POSIX `0600`) and
-  prints next steps: `doctor`, `inspect`, `watch`;
-- Exit codes: `0` saved or unchanged; `1` cancelled or save declined; `2` error
-  or unsupported profile (including non-TTY and `--profile nas-docker`).
+  environments error and suggest `nasphotosync config init --profile <name>`;
+- `--profile <name>` preselects the backend; without it, choose `sftp`, `local`,
+  or `webdav` from a menu. `--profile nas-docker` is rejected (`/config` is mounted
+  read-only in the container; generate a template on the NAS host with
+  `config init --profile nas-docker`);
+- See section 1.2 of [`configuration.en.md`](configuration.en.md) for the full
+  behavior: field prompts and validation rules, in-place editing of an existing
+  config, pre-save summary and backup, read-only connectivity probe, and next-step
+  hints after saving.
+
+Exit codes: `0` saved or unchanged; `1` cancelled or save declined; `2` error,
+non-TTY, or unsupported profile (including `--profile nas-docker`).
 
 ---
 
@@ -744,7 +732,11 @@ names and status values are never translated.
 
 Install or remove udev rules and systemd units in a PyPI installation that has no
 repository directory. Linux only; writes require root, while `--dry-run` is
-allowed for normal users.
+allowed for normal users. For complete install, upgrade and uninstall workflows,
+see [`install-linux-desktop.en.md`](install-linux-desktop.en.md) and
+[`install-linux-headless.en.md`](install-linux-headless.en.md); for
+scheduled-maintenance timers see
+[`ledger-and-recovery.en.md`](ledger-and-recovery.en.md).
 
 Because `sudo` may reset `PATH`, pass the current user's command path explicitly:
 
@@ -828,12 +820,14 @@ nor repaired, and classification degrades to “all candidates” with warnings.
 Because it does not pull the latest NAS ledger, classification is a local-state
 estimate and may show more candidates than an online sync.
 
-Differences from `sync --dry-run` / `watch --dry-run`:
+Differences from `sync --dry-run` / `watch --dry-run`: both are read-only
+rehearsals that do not hash, upload, or write the manifest; they differ in whether
+they contact the NAS and read the latest ledger.
 
 | Command | NAS access | Description |
 |---|---|---|
 | `preview` | No | Fully local and read-only; use when offline or the NAS is unreachable |
-| `sync --dry-run` / `watch --dry-run` | Yes (read-only) | Online rehearsal: reads the latest ledger and checks target writability; does not write to the NAS, hash, upload, or write the manifest |
+| `sync --dry-run` / `watch --dry-run` | Yes (read-only) | Online read-only rehearsal: reads the latest ledger and checks target writability; does not write to the NAS, hash, upload, or write the manifest |
 
 ### 19.1 Machine-readable output (`preview --json`)
 

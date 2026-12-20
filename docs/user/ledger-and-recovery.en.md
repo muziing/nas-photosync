@@ -81,7 +81,7 @@ The ledger is append-only: restoring does not delete the old event but appends a
 - Permission or ownership anomalies in the local manifest or ledger cache are
   handled at startup: untrusted caches are rejected, rebuilt from the strict NAS
   ledger when needed, and fast skip is disabled for that run (see
-  [`daily-use.en.md`](daily-use.en.md) section 3);
+  [`daily-use.en.md`](daily-use.en.md) section 2);
 - Legacy ledger events containing paths rejected by current rules (such as
   colon, backslash, control characters or `..`) are skipped with warnings in
   normal replay and reported incomplete by strict pulls and `verify-card`.
@@ -123,108 +123,30 @@ Restore every `missing` photo in one batch:
 nasphotosync restore --missing --yes
 ```
 
+When the NAS already has a same-named file with different content, the program
+never overwrites it; it saves the new upload as
+`original-name__<first 8 chars of content hash>.ext` instead. Re-uploading
+identical content reuses the existing file.
+
 ---
 
 ## 5. Common commands
 
-### Check status
+This table lists only common operation entry points; see the matching sections
+of [`commands.en.md`](commands.en.md) for options, output fields and full
+semantics.
 
-```bash
-nasphotosync status
-```
-
-It first pushes the outbox and pulls the NAS ledger, then shows ledger counts
-and recent entries; see [`commands.en.md`](commands.en.md) section 5 for the fields.
-
-### Pull the ledger
-
-```bash
-nasphotosync ledger pull
-nasphotosync ledger pull --force    # Re-download every remote segment to repair the local mirror
-```
-
-### Initialize the ledger from existing NAS photos
-
-```bash
-nasphotosync ledger import --from-nas
-```
-
-Scans the NAS photo directory and emits `adopted` events for existing files, for
-taking over an existing photo library. `local` and SFTP compute hashes and
-metadata on the target; `backend: webdav` streams each candidate to a local
-temporary file first, needing extra download traffic and temporary disk space
-for the largest file. See [`commands.en.md`](commands.en.md) section 6.
-
-### Rebuild the local cache
-
-```bash
-nasphotosync rebuild
-```
-
-Replays the local ledger mirror to rebuild SQLite, then tries to pull and verify
-remote ledger segments, list the NAS photo directory, and update `present` (it
-does not verify remote file content hashes). The local replay runs even when the
-remote is unreachable.
-
-### Reconcile directories
-
-```bash
-nasphotosync reconcile
-```
-
-Scans the NAS directory and refreshes `present` / `missing`. It only lists
-directories and never reads file contents, which makes it suitable for a daily
-run.
-
-### Full-hash audit
-
-```bash
-nasphotosync audit --hash
-nasphotosync audit --hash --adopt
-```
-
-Verifies SHA-256 for every remote photo (`local`/SFTP compute it on the target
-side; WebDAV streams the file to the client) and checks for:
-
-- missing: in the ledger but not on the NAS;
-- changed content: a same-named file whose content differs from the ledger;
-- unregistered: on the NAS but not in the ledger.
-
-`--adopt` brings unregistered files into the ledger. Under WebDAV it is combined
-with `--hash` into one streaming pass: each candidate file is downloaded once
-(temporary disk space must hold the largest single file); only unregistered
-files are additionally parsed for metadata.
-
-### Verify that a card is backed up (`verify-card`)
-
-```bash
-nasphotosync verify-card
-nasphotosync verify-card --json
-```
-
-`verify-card` answers "is this card safe to format?" from the card side: by
-default it hashes the card contents and returns `safe` (human output
-`SAFE TO FORMAT` / Chinese "可以格式化") only when all files are registered and
-present on the NAS with matching size. `--quick` and `--offline` provide limited
-results and never return `safe`.
-
-It never writes the card, appends to the ledger, updates `present`, uploads or
-formats; `present` is still maintained by `reconcile`. Online verification only
-performs remote size confirmation, not NAS content hashing; results carry the
-`remote_content_not_hashed` warning. A compromised NAS can forge the ledger and
-files, so `safe` is not an independent trusted backup proof. See
-[`commands.en.md`](commands.en.md) section 17 for full options, verdict rules, JSON
-fields and exit codes.
-
-### Export the local ledger
-
-```bash
-nasphotosync ledger export --out ~/nas-photosync-ledger.jsonl
-```
-
-Merges all local segments into one file for backup or analysis; see
-[`commands.en.md`](commands.en.md) section 6 for the `0600` permission and export
-safety limits.
+| Operation | Command | Reference |
+|---|---|---|
+| Check status | `nasphotosync status` | [`commands.en.md`](commands.en.md) section 5 |
+| Pull or repair the local mirror | `nasphotosync ledger pull` (with `--force` if needed) | [`commands.en.md`](commands.en.md) section 6 |
+| Initialize the ledger from existing NAS photos | `nasphotosync ledger import --from-nas` | [`commands.en.md`](commands.en.md) section 6 |
+| Rebuild the local cache | `nasphotosync rebuild` | [`commands.en.md`](commands.en.md) section 7 |
+| Reconcile directories | `nasphotosync reconcile` | [`commands.en.md`](commands.en.md) section 8 |
+| Full-hash audit | `nasphotosync audit --hash` (`--adopt` registers unregistered files) | [`commands.en.md`](commands.en.md) section 9 |
+| Verify that a card is backed up | `nasphotosync verify-card` | [`commands.en.md`](commands.en.md) section 17 |
+| Export the local ledger | `nasphotosync ledger export --out FILE` | [`commands.en.md`](commands.en.md) section 6 |
+| Allow re-upload | `nasphotosync restore <hash>` (or `--missing --yes`) | [`commands.en.md`](commands.en.md) section 10 |
 
 ---
 

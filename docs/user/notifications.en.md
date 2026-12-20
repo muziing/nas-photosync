@@ -10,22 +10,14 @@ are auxiliary feedback: even when the audio service or notification daemon is
 unavailable, the sync still completes normally and only the degradation reason is
 logged.
 
-See [`configuration.en.md`](configuration.en.md) for the configuration fields.
+See section 9.2 of [`configuration.en.md`](configuration.en.md) for the
+configuration fields, defaults and value ranges. Notification titles and bodies
+follow the interface language (`language`, `--lang` or the environment); the
+examples below use English titles.
 
 ---
 
 ## 1. Sound
-
-Default configuration:
-
-```yaml
-feedback:
-  sound:
-    mode: "auto"
-    volume: 0.8
-    success_pattern: "rising"
-    failure_pattern: "falling"
-```
 
 ### 1.1 When it plays
 
@@ -66,31 +58,9 @@ Fallbacks when there is no desktop or a command is missing:
 beep → /dev/console
 ```
 
-To keep only the failure chime:
-
-```yaml
-feedback:
-  sound:
-    success_pattern: "none"
-    failure_pattern: "falling"
-```
-
 ---
 
 ## 2. Desktop notifications
-
-Default configuration:
-
-```yaml
-feedback:
-  notifications:
-    mode: "auto"
-    timeout_sec: 6
-    notify_no_photos: true
-    notify_started: true
-    notify_ejected: true
-    show_mount_point: true
-```
 
 ### 2.1 Notification events
 
@@ -110,9 +80,6 @@ No notification is sent for:
 - benign skips such as ordinary USB drives;
 - interruption with Ctrl+C;
 - an unavailable notification backend or a failed send (only logged).
-
-Notification titles and bodies follow the interface language (`language`,
-`--lang` or the environment), so English users see the English strings above.
 
 ### 2.2 Modes
 
@@ -141,24 +108,8 @@ Notification titles and bodies follow the interface language (`language`,
 - headless Linux `--automount` lets the systemd service unmount after the
   program exits, so no eject notification is sent.
 
-### 2.4 Fewer notifications
-
-To skip the started and ejected notifications on every insert:
-
-```yaml
-feedback:
-  notifications:
-    notify_started: false
-    notify_ejected: false
-```
-
-To disable notifications completely:
-
-```yaml
-feedback:
-  notifications:
-    mode: "off"
-```
+For fewer or no notifications, see the common combinations in section 4; see
+section 9.2 of [`configuration.en.md`](configuration.en.md) for field defaults.
 
 ---
 
@@ -167,41 +118,28 @@ feedback:
 When there is no desktop session, or when results should be pushed to a phone or
 another system, use the top-level `hooks.commands` to run external commands.
 Hooks are independent of sound and desktop notifications; turning desktop
-notifications off does not disable hooks.
-
-See section 9.3 of [`configuration.en.md`](configuration.en.md) and
+notifications off does not disable hooks. Add the wrapper script as an argv-list
+entry under `hooks.commands` and subscribe it to the events you need; see section
+9.3 of [`configuration.en.md`](configuration.en.md) for the configuration block,
+field values, validation rules and command execution semantics, and
 [`../dev/design/command-hooks-design.md`](../dev/design/command-hooks-design.md)
-for full configuration and the JSON contract.
+for the full JSON contract.
 
 ### 3.1 Events and payload
 
 `hooks.commands` supports the sync-result events `success`, `no_photos`,
 `partial`, `failure`, and the online dry-run event `dry_run`; `preview` triggers
 no hooks, and ordinary USB drive benign skips or lock conflicts do not trigger
-hooks either. Event conditions, `watch` control-flow failure classification, and
-invalid-entry handling are documented in
-[`configuration.en.md`](configuration.en.md) section 9.3. Event names, JSON
-keys, and environment variable names are never translated, so scripts can parse
-them reliably.
-
-Each matching command receives a UTF-8 JSON object on stdin and environment
-variables `NASPHOTOSYNC_EVENT`, `NASPHOTOSYNC_STATUS`, `NASPHOTOSYNC_EXIT_CODE`,
-`NASPHOTOSYNC_DRY_RUN`, `NASPHOTOSYNC_BENIGN`, `NASPHOTOSYNC_UPLOADED`,
-`NASPHOTOSYNC_FAILED`, `NASPHOTOSYNC_MOUNT_POINT`, `NASPHOTOSYNC_HOST_ID` and
-`NASPHOTOSYNC_VERSION`. The JSON also contains `verified`, `size_only`,
-`verification_mode`, `device`, `detail`, `host_id`, `version` and `time`; it
-never contains per-file paths, filenames or GPS. See
+hooks either. Each matching command receives a UTF-8 JSON object on stdin and
+carries `NASPHOTOSYNC_*` environment variables; event names, JSON keys and
+environment variable names are never translated, so scripts can parse them
+reliably. See section 9.3 of
+[`configuration.en.md`](configuration.en.md) and
 [`../dev/design/command-hooks-design.md`](../dev/design/command-hooks-design.md)
-for the full payload contract.
+for event conditions, full payload fields, the environment variable list and
+execution semantics.
 
-### 3.2 Configuration
-
-See [`configuration.en.md`](configuration.en.md) section 9.3 for the
-configuration block, field values, validation rules, and command execution
-semantics. To integrate, add the wrapper script as an argv-list entry under
-`hooks.commands` and subscribe it to the events you need.
-
-### 3.3 ntfy example
+### 3.2 ntfy example
 
 Install the ntfy app on the phone and subscribe to a **long random topic** (on
 the public `ntfy.sh`, the topic acts as a credential; you can also self-host
@@ -265,20 +203,27 @@ third-party service adapters.
 
 ## 4. Common combinations
 
-
 ### Desktop: sound and notifications, but only on success and failure
 
 ```yaml
 feedback:
   sound:
     mode: "auto"
-    success_pattern: "rising"
-    failure_pattern: "falling"
   notifications:
     mode: "auto"
     notify_started: false
     notify_ejected: false
     notify_no_photos: false
+```
+
+### Failure chime only
+
+```yaml
+feedback:
+  sound:
+    mode: "auto"
+    success_pattern: "none"
+    failure_pattern: "falling"
 ```
 
 ### Headless server: buzzer only, no desktop notifications
@@ -337,7 +282,8 @@ feedback:
 5. set the log level to `DEBUG` temporarily when debugging output is needed,
    but still never print tokens to stdout.
 
-See [`troubleshooting.en.md`](troubleshooting.en.md) for more thorough troubleshooting.
+See [`troubleshooting.en.md`](troubleshooting.en.md) for other sync, NAS or card
+detection issues.
 
 ---
 

@@ -88,9 +88,10 @@ nasphotosync config init --profile nas-docker
 ```
 
 `nas-docker` 模板已固定使用容器路径 `/photos`、`/ledger`、`/state`、`/cache`、
-`/cards`，不需要填写目标目录；其他客户端模板会留空必填项，需要自行填写。
-把生成的 `config.yaml` 放到宿主机的 `config/config.yaml`，按需在宿主机上编辑并
-重点检查：
+`/cards`，其余字段按需编辑。交互式向导与字段校验见
+[`configuration.md`](configuration.md) 第 1.2 节，模板生成规则见
+[`commands.md`](commands.md) 第 15 节。把生成的 `config.yaml` 放到宿主机的
+`config/config.yaml`，按需在宿主机上编辑并重点检查：
 
 ```yaml
 config_version: 2
@@ -130,7 +131,8 @@ feedback:
 - `discovery: fs` 只扫描 `scan_roots`，不依赖容器内 `lsblk`；
 - `eject: never` 保证容器不会尝试卸载宿主卡；
 - `logging.file: ""` 让日志只写 stdout/stderr；
-- 无桌面环境时关闭声音与通知。
+- `feedback` 关闭声音与通知（无桌面环境；完整行为见
+  [`notifications.md`](notifications.md)）。
 
 ---
 
@@ -346,11 +348,12 @@ Docker bind mount 默认不会把宿主后续发生的挂载事件传入容器�
 - `/state` 必须持久化：SQLite、manifest、账本镜像、outbox、journal 和
   `host_id` 都在这里；
 - 不要删除 `/state/outbox`，它保存尚未推送的账本事件；
-- NAS 账本仍是唯一真相，`/state` 丢失后可以从账本重建缓存；
+- NAS 账本仍是唯一真相，`/state` 丢失后可以从账本重建缓存（语义与恢复操作见
+  [`ledger-and-recovery.md`](ledger-and-recovery.md)）；
 - 镜像内置 `exiftool`，可以在容器内直接执行
   `nasphotosync --config /config/config.yaml ledger import --from-nas`
   把 NAS 上已有照片补成 `adopted` 事件；
-- 升级镜像后重启容器即可；配置和 state 不会自动删除。
+- 升级镜像后重启容器即可（更换镜像标签见第 4 节）；配置和 state 不会自动删除。
 
 ---
 
@@ -384,18 +387,23 @@ docker exec nas-photosync nasphotosync status --json
 | 容器反复 unhealthy | `doctor --offline --json` 的具体 check |
 | WebDAV 配置下 `webdav_extra` 报错 | 是否误用了默认精简镜像；需使用 `WITH_WEBDAV=1` 自行构建的镜像 |
 | WebDAV 密码文件权限错误 | 宿主 `config/webdav.pass` 是否为 `600` 且容器 UID 可读 |
-| 容器内无法连接 WebDAV | URL 是否使用 NAS 局域网地址而非 `127.0.0.1`，容器网络是否可达 |
 | 容器内无法运行 `config init --interactive`，或提示 profile 不支持 | 容器 `/config` 只读，向导不适用于容器；在 NAS 宿主机用 `config init --profile nas-docker` 生成模板并编辑宿主机 `config/config.yaml` |
-| `doctor --offline` 报告必填项未配置 | 宿主 `config/config.yaml` 的必填项为空或仍是旧占位符；按报错补齐，`nas-docker` 模板容器路径已固定 |
-| WebDAV 下 `ledger import --from-nas` / `audit --hash --adopt` 很慢或临时空间不足 | WebDAV 无远端 shell，需逐个流式下载文件；检查网络带宽与容器临时目录空间，或改用 `local` / SSH |
+| WebDAV 下 `ledger import --from-nas` / `audit --hash --adopt` 很慢或临时空间不足 | WebDAV 无远端 shell，需逐个流式下载文件；检查网络带宽与容器 `/tmp` tmpfs 空间，或改用 `local` / SSH |
+
+容器相关问题见本页第 8 节；WebDAV 连接/证书问题、必填项为空、升级与 PATH
+等通用问题见 [`troubleshooting.md`](troubleshooting.md)。
 
 ---
 
 ## 下一步
 
-- 配置字段详见 [`configuration.md`](configuration.md)；
+- 首次安装、交互式配置与首次同步（非容器场景）见 [`quickstart.md`](quickstart.md)；
+- 配置字段、交互式向导与 WebDAV 字段见 [`configuration.md`](configuration.md)（第 1.2、4.3 节）；
+- 命令、退出码与系统集成见 [`commands.md`](commands.md)；
+- 声音与通知见 [`notifications.md`](notifications.md)；
+- 账本语义与定时维护见 [`ledger-and-recovery.md`](ledger-and-recovery.md)；
 - 容器内只读诊断：`nasphotosync inspect`；
-- 账本语义见 [`ledger-and-recovery.md`](ledger-and-recovery.md)。
+- 完整排障见 [`troubleshooting.md`](troubleshooting.md)。
 
 ---
 

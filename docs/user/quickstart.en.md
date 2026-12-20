@@ -27,8 +27,7 @@ uv tool install nas-photosync
 pipx install nas-photosync
 ```
 
-For the native WebDAV backend, install the optional extra (keep `[webdav]` when
-upgrading):
+For the native WebDAV backend, install the optional extra:
 
 ```bash
 uv tool install 'nas-photosync[webdav]'
@@ -37,9 +36,49 @@ pipx install 'nas-photosync[webdav]'
 ```
 
 Linux udev/systemd integration needs systemd; the SFTP backend needs the system
-OpenSSH Client. Before using `backend: webdav`, prepare a single-line password file
-as described in section 4.3 of [`configuration.en.md`](configuration.en.md)
+OpenSSH Client. Running `ledger import --from-nas` or
+`audit --hash --adopt` with `backend: local` on the working machine also needs
+local `exiftool`. Before using `backend: webdav`, prepare a single-line password
+file as described in section 4.3 of [`configuration.en.md`](configuration.en.md)
 (`chmod 600` on POSIX).
+
+### 1.1 Upgrade and uninstall
+
+Upgrading and uninstalling never deletes your photos, NAS ledger, local cache, or
+configuration file:
+
+```bash
+# Upgrade
+uv tool upgrade nas-photosync
+# or
+pipx upgrade nas-photosync
+
+# Uninstall
+uv tool uninstall nas-photosync
+# or
+pipx uninstall nas-photosync
+```
+
+When using the WebDAV backend, make sure the `[webdav]` extra is still installed
+after upgrading; reinstall with the extra command if needed
+(`uv tool install --force 'nas-photosync[webdav]'` or
+`pipx install --force 'nas-photosync[webdav]'`). See section 4.3 of
+[`configuration.en.md`](configuration.en.md) for details.
+
+If udev/systemd integration is installed, remove the system units before
+uninstalling the program (see section 18 of
+[`commands.en.md`](commands.en.md) for `system` subcommands and options, and the
+Linux desktop/headless guides for platform differences):
+
+```bash
+sudo "$(command -v nasphotosync)" system uninstall-udev
+sudo "$(command -v nasphotosync)" system uninstall-timers
+```
+
+Source checkouts upgrade with `git pull` + `uv sync` (use `uv sync --extra webdav`
+for WebDAV); container image upgrades follow
+[`install-nas-docker.en.md`](install-nas-docker.en.md) by changing the image tag
+and restarting the container.
 
 ---
 
@@ -51,41 +90,12 @@ Run this in an interactive terminal:
 nasphotosync config init --interactive
 ```
 
-The wizard asks only for the **required** fields of the chosen backend plus the
-time zone, and re-prompts when validation fails. After you finish entering values,
-it performs a **read-only** connectivity check (an SSH echo test for SFTP, or a
-`PROPFIND Depth: 0` request for WebDAV; no directory creation, upload, or writes),
-then saves the config. If the connectivity check fails, it prints a warning but
-still saves the config and tells you to run `nasphotosync doctor` to troubleshoot.
-
-What the wizard asks:
-
-- **Target backend**: choose from the menu: `sftp` (SSH/SFTP, recommended),
-  `local` (local directory or mounted NAS share), or `webdav` (native WebDAV);
-- **SSH/SFTP**: NAS host name or IP, SSH username, private key path (defaults to
-  `~/.ssh/id_ed25519`; must exist and be readable, with permissions no wider than
-  `0600` on POSIX), NAS photo directory, and NAS ledger directory (absolute
-  paths);
-- **Local**: local photo directory and local ledger directory (absolute paths; the
-  nearest existing ancestor must be writable, while the directories themselves may
-  not exist yet);
-- **WebDAV**: WebDAV URL, username, the path to a **password file you created
-  yourself**, photo root, and ledger root (prompts default to `/Photos` and
-  `/.nas-photosync/ledger`; press Enter to accept). The password file must contain
-  one password line and be `chmod 600` on POSIX; the wizard rejects symlinks,
-  wrong owners, and over-permissive files. **For privacy and security, the wizard
-  never asks for, echoes, or writes the password itself**; it only validates the
-  path to the file you prepared;
-- **Time zone**: defaults to the detected system IANA time zone; press Enter to
-  accept or enter another IANA time zone name (for example `Asia/Shanghai`).
-
-If a configuration file already exists, the wizard loads and edits it in place:
-current values are prefilled (press Enter to keep), only wizard fields are changed,
-and all other settings are preserved; legacy placeholders are treated as
-unconfigured. Before saving, it shows a change summary and asks `Y/n`; if nothing
-changed the file is not rewritten; `Ctrl+C` or end of input (EOF) cancels without
-writing. See section 15 of [`commands.en.md`](commands.en.md) for exit codes and
-the full behavior.
+The wizard asks for the required fields of the chosen backend (`sftp` / `local` /
+`webdav`) and the time zone, performs a read-only connectivity check, then saves
+the config; an existing config is loaded and edited in place. See section 1.2
+"Interactive configuration wizard" of
+[`configuration.en.md`](configuration.en.md) for full field, validation, and
+editing details, and [`commands.en.md`](commands.en.md) for exit codes.
 
 > **NAS Docker users**: `/config` is mounted read-only inside the container, so the
 > interactive wizard is not available there. On the NAS host, generate a template

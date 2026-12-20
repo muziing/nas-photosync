@@ -8,22 +8,12 @@
 NAS PhotoSync 通过声音和桌面通知告诉你同步结果。它们都是辅助反馈：即使音频服务
 或通知守护不可用，同步也会正常完成，只在日志中记录降级原因。
 
-配置字段见 [`configuration.md`](configuration.md)。通知标题和正文跟随界面语言（`language`、`--lang` 或环境变量），本文示例为中文。
+配置字段、默认值与取值范围见 [`configuration.md`](configuration.md) 第 9.2 节。
+通知标题和正文跟随界面语言（`language`、`--lang` 或环境变量），本文示例为中文。
 
 ---
 
 ## 1. 声音提示
-
-默认配置：
-
-```yaml
-feedback:
-  sound:
-    mode: "auto"
-    volume: 0.8
-    success_pattern: "rising"
-    failure_pattern: "falling"
-```
 
 ### 1.1 触发时机
 
@@ -64,31 +54,9 @@ pw-play → paplay → aplay
 beep → /dev/console
 ```
 
-如果只想保留失败提示：
-
-```yaml
-feedback:
-  sound:
-    success_pattern: "none"
-    failure_pattern: "falling"
-```
-
 ---
 
 ## 2. 桌面通知
-
-默认配置：
-
-```yaml
-feedback:
-  notifications:
-    mode: "auto"
-    timeout_sec: 6
-    notify_no_photos: true
-    notify_started: true
-    notify_ejected: true
-    show_mount_point: true
-```
 
 ### 2.1 通知事件
 
@@ -136,59 +104,31 @@ feedback:
 - Linux 无头的 `--automount` 由 systemd 服务在程序退出后卸载挂载，程序已退出，
   不会发送卸载通知。
 
-### 2.4 减少通知条数
-
-如果不想每次插卡看到开始和卸载两条通知：
-
-```yaml
-feedback:
-  notifications:
-    notify_started: false
-    notify_ejected: false
-```
-
-完全关闭通知：
-
-```yaml
-feedback:
-  notifications:
-    mode: "off"
-```
+只想减少通知条数或完全关闭通知时，见第 4 节常见组合；各开关默认值见
+[`configuration.md`](configuration.md) 第 9.2 节。
 
 ---
 
 ## 3. 外部命令钩子（无头通知）
 
 没有桌面会话、或希望把结果推送到手机/其他系统时，使用顶层 `hooks.commands`
-调用外部命令。它与声音、桌面通知相互独立；关闭桌面通知不会关闭钩子。
-
-完整配置字段与 JSON 契约见 [`configuration.md`](configuration.md) 9.3 节和
+调用外部命令。它与声音、桌面通知相互独立；关闭桌面通知不会关闭钩子。把包装脚本
+配置为 `hooks.commands` 中的一条 argv 列表并订阅需要的事件即可；配置块、字段
+取值、校验规则与命令执行语义见 [`configuration.md`](configuration.md) 第 9.3 节，
+完整 JSON 契约见
 [`../dev/design/command-hooks-design.md`](../dev/design/command-hooks-design.md)。
 
 ### 3.1 事件与载荷
 
 `hooks.commands` 支持同步结果事件 `success`、`no_photos`、`partial`、
 `failure` 和在线预演事件 `dry_run`；`preview` 不触发任何钩子，普通 U 盘良性
-跳过和锁冲突也不会触发。事件触发条件、`watch` 控制流失败归类和非法配置处理
-统一见 [`configuration.md`](configuration.md) 第 9.3 节；事件名、JSON 字段和
-环境变量不随界面语言翻译，适合脚本稳定解析。
-
-命令每次匹配时都会在 stdin 收到一个 UTF-8 JSON 对象，并带有
-`NASPHOTOSYNC_EVENT`、`NASPHOTOSYNC_STATUS`、`NASPHOTOSYNC_EXIT_CODE`、
-`NASPHOTOSYNC_DRY_RUN`、`NASPHOTOSYNC_BENIGN`、`NASPHOTOSYNC_UPLOADED`、
-`NASPHOTOSYNC_FAILED`、`NASPHOTOSYNC_MOUNT_POINT`、`NASPHOTOSYNC_HOST_ID`、
-`NASPHOTOSYNC_VERSION` 环境变量。JSON 还包含 `verified`、`size_only`、
-`verification_mode`、`device`、`detail`、`host_id`、`version`、`time` 等字段；
-不包含逐文件路径、文件名或 GPS。完整载荷契约见
+跳过和锁冲突也不会触发。每次匹配时命令从 stdin 收到一个 UTF-8 JSON 对象，
+并带有 `NASPHOTOSYNC_*` 环境变量；事件名、JSON 字段和环境变量名不随界面
+语言翻译，适合脚本稳定解析。完整事件条件、载荷字段、环境变量列表与执行语义
+见 [`configuration.md`](configuration.md) 第 9.3 节和
 [`../dev/design/command-hooks-design.md`](../dev/design/command-hooks-design.md)。
 
-### 3.2 配置
-
-配置块、字段取值、校验规则和命令执行语义见
-[`configuration.md`](configuration.md) 第 9.3 节。接入时把包装脚本配置为
-`hooks.commands` 中的一条 argv 列表，并为它订阅需要的事件即可。
-
-### 3.3 ntfy 接入示例
+### 3.2 ntfy 接入示例
 
 先在手机安装 ntfy App，并订阅一个**随机长主题**（公共 `ntfy.sh` 上主题名
 视同凭据；也可在 NAS Docker 中自建 ntfy 后替换 URL）。
@@ -247,20 +187,27 @@ sudo systemctl daemon-reload
 
 ## 4. 常见组合
 
-
 ### 桌面用户：有声音、有通知，但只在成功和失败时提醒
 
 ```yaml
 feedback:
   sound:
     mode: "auto"
-    success_pattern: "rising"
-    failure_pattern: "falling"
   notifications:
     mode: "auto"
     notify_started: false
     notify_ejected: false
     notify_no_photos: false
+```
+
+### 只在失败时响铃
+
+```yaml
+feedback:
+  sound:
+    mode: "auto"
+    success_pattern: "none"
+    failure_pattern: "falling"
 ```
 
 ### 无头服务器：只用蜂鸣器，不发桌面通知
@@ -310,7 +257,7 @@ feedback:
 4. 手动执行包装脚本并检查权限，确保命令位于 udev/systemd 服务的 `PATH` 中；
 5. 需要调试输出时把日志级别临时调为 `DEBUG`，但仍不要向 stdout 打印 token。
 
-更完整的排障见 [`troubleshooting.md`](troubleshooting.md)。
+其他同步、NAS 或卡识别问题见 [`troubleshooting.md`](troubleshooting.md)。
 
 ---
 

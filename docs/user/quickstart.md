@@ -26,7 +26,7 @@ uv tool install nas-photosync
 pipx install nas-photosync
 ```
 
-使用原生 WebDAV 后端时安装可选依赖（升级时也要保留 `[webdav]`）：
+使用原生 WebDAV 后端时安装可选依赖：
 
 ```bash
 uv tool install 'nas-photosync[webdav]'
@@ -34,9 +34,44 @@ uv tool install 'nas-photosync[webdav]'
 pipx install 'nas-photosync[webdav]'
 ```
 
-Linux udev/systemd 集成需要 systemd；SFTP 后端需要系统 OpenSSH Client。使用
-`backend: webdav` 前，请先按 [`configuration.md`](configuration.md) 第 4.3 节
-准备单行密码文件（POSIX 下 `chmod 600`）。
+Linux udev/systemd 集成需要 systemd；SFTP 后端需要系统 OpenSSH Client。在运行
+机器上使用 `backend: local` 执行 `ledger import --from-nas` 或
+`audit --hash --adopt` 时需要本机 `exiftool`。使用 `backend: webdav` 前，请先按
+[`configuration.md`](configuration.md) 第 4.3 节准备单行密码文件（POSIX 下
+`chmod 600`）。
+
+### 1.1 升级与卸载
+
+升级与卸载不会删除你的照片、NAS 账本、本地缓存或配置文件：
+
+```bash
+# 升级
+uv tool upgrade nas-photosync
+# 或
+pipx upgrade nas-photosync
+
+# 卸载
+uv tool uninstall nas-photosync
+# 或
+pipx uninstall nas-photosync
+```
+
+使用 WebDAV 后端时，升级后请确认仍安装 `[webdav]` extra；必要时用带 extra 的
+命令重新安装（`uv tool install --force 'nas-photosync[webdav]'`，或
+`pipx install --force 'nas-photosync[webdav]'`），详见
+[`configuration.md`](configuration.md) 第 4.3 节。
+
+如果安装过 udev/systemd 集成，卸载程序前先移除系统单元（`system` 子命令与选项见
+[`commands.md`](commands.md) 第 18 节，平台差异见 Linux 桌面与无头安装文档）：
+
+```bash
+sudo "$(command -v nasphotosync)" system uninstall-udev
+sudo "$(command -v nasphotosync)" system uninstall-timers
+```
+
+源码运行使用 `git pull` + `uv sync`（启用 WebDAV 时用 `uv sync --extra webdav`）；
+容器镜像升级按 [`install-nas-docker.md`](install-nas-docker.md) 更换镜像标签并重启
+容器。
 
 ---
 
@@ -48,32 +83,10 @@ Linux udev/systemd 集成需要 systemd；SFTP 后端需要系统 OpenSSH Client
 nasphotosync config init --interactive
 ```
 
-向导只询问所选后端**必须由你填写**的项目和时区，校验失败会重新询问；输入完成
-后会做一次**只读**连通性检查（SFTP 执行 SSH echo 测试，WebDAV 发送
-`PROPFIND Depth: 0`，不创建目录、不上传、不写入），然后保存配置。若连通性检查
-失败，向导会给出警告但仍保存配置，之后可运行 `nasphotosync doctor` 排障。
-
-向导会问什么：
-
-- **目标后端**：从菜单选择 `sftp`（SSH/SFTP，推荐）、`local`（本地目录或已挂载
-  的 NAS 共享）或 `webdav`（原生 WebDAV）；
-- **SSH/SFTP**：NAS 主机名或 IP、SSH 用户名、私钥路径（默认
-  `~/.ssh/id_ed25519`，需存在、可读，POSIX 下权限不宽于 `0600`）、NAS 照片目录
-  和 NAS 账本目录（都是绝对路径）；
-- **本地目录**：本地照片目录和本地账本目录（绝对路径；最近的已存在上级目录需
-  可写，目录本身可以尚不存在）；
-- **WebDAV**：WebDAV URL、用户名、**你自行准备的**密码文件路径、照片目录和账本
-  目录（提示默认值分别为 `/Photos` 与 `/.nas-photosync/ledger`，可直接回车接受）。
-  密码文件必须是单行密码；POSIX 下需 `chmod 600`，向导会拒绝符号链接、属主不符
-  或权限过宽的文件。**为了隐私与安全，向导不会询问、回显或写入密码本身**，只
-  校验你准备好的文件路径；
-- **时区**：默认使用检测到的系统 IANA 时区，回车接受，也可以输入其他 IANA
-  时区名（例如 `Asia/Shanghai`）。
-
-已有配置文件时，向导会加载并原地编辑：当前值作为默认值（回车保留），只修改
-向导负责的字段，其他设置保持不变；旧版占位符会视为未配置。保存前会显示变更
-摘要并询问 `Y/n`；没有变化就不重写文件；`Ctrl+C` 或输入结束（EOF）会取消且
-不写入配置。退出码与完整行为见 [`commands.md`](commands.md) 第 15 节。
+向导会询问所选后端（`sftp` / `local` / `webdav`）必须由你填写的字段和时区，
+做一次只读连通性检查后保存配置；已有配置会加载后原地修改。字段、校验规则与
+编辑已有配置的完整说明见 [`configuration.md`](configuration.md) 第 1.2 节
+「交互式配置向导」，退出码见 [`commands.md`](commands.md)。
 
 > **NAS Docker 用户**：容器内的 `/config` 是只读挂载，不能使用交互式向导。
 > 请在 NAS 宿主机上用 `nasphotosync config init --profile nas-docker` 生成模板

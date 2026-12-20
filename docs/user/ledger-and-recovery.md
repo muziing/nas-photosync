@@ -66,7 +66,7 @@
   NAS 上为每台主机配置独立账号或 ACL，只允许写各自目录；
 - 本地清单与账本缓存的权限、属主异常会在启动时处理：拒绝信任旧缓存，必要时
   从 NAS 严格账本重建并禁用本轮快速跳过，详见
-  [`daily-use.md`](daily-use.md) 第 3 节；
+  [`daily-use.md`](daily-use.md) 第 2 节；
 - 旧版本写入的账本事件若包含新规则拒绝的路径（如含冒号、反斜杠、控制字符或
   `..`），普通回放会告警跳过，严格拉取和 `verify-card` 会判定不完整；必要时
   人工审查后用 `audit --hash --adopt` 为现存照片补登记。
@@ -101,100 +101,27 @@ nasphotosync restore <hash>
 nasphotosync restore --missing --yes
 ```
 
+上传时若 NAS 上已有同名但内容不同的文件，程序不会覆盖，而是保存为
+`原名__<内容哈希前 8 位>.扩展名`；内容相同的重复上传会复用已有文件。
+
 ---
 
 ## 5. 常用命令
 
-### 查看状态
+下表只列出常用操作入口；命令参数、输出字段和完整语义以
+[`commands.md`](commands.md) 对应章节为准。
 
-```bash
-nasphotosync status
-```
-
-会先推送 outbox、拉取 NAS 账本，再显示账本计数与最近记录；字段说明见
-[`commands.md`](commands.md) 第 5 节。
-
-### 拉取账本
-
-```bash
-nasphotosync ledger pull
-nasphotosync ledger pull --force    # 重新下载所有远端段，修复本地镜像
-```
-
-### 从 NAS 已有照片初始化账本
-
-```bash
-nasphotosync ledger import --from-nas
-```
-
-扫描 NAS 照片目录，为现有文件生成 `adopted` 事件，适合首次接管已有照片库。
-`local` 与 SFTP 在目标端计算哈希和元数据；`backend: webdav` 会逐个流式下载
-到本地临时文件后计算，需要额外下载流量和容纳最大单文件的临时空间。详细
-说明见 [`commands.md`](commands.md) 第 6 节。
-
-### 重建本地缓存
-
-```bash
-nasphotosync rebuild
-```
-
-从本地账本镜像回放，重建 SQLite；随后尝试拉取并校验远端账本段、列出 NAS
-照片目录并更新 `present`（不做远端文件内容哈希校验）。远端不可达时，本地
-回放仍会执行。
-
-### 目录对账
-
-```bash
-nasphotosync reconcile
-```
-
-扫描 NAS 目录，更新 `present` / `missing`。只列目录，不读取文件内容，适合
-每天运行。
-
-### 全量哈希审计
-
-```bash
-nasphotosync audit --hash
-nasphotosync audit --hash --adopt
-```
-
-校验全部远端照片的 SHA-256（`local`/SFTP 在目标端计算，WebDAV 流式下载到
-客户端计算），检查：
-
-- 缺失：账本有、NAS 上没有；
-- 内容变化：同名文件内容与账本不一致；
-- 未登记：NAS 上有、账本没有。
-
-`--adopt` 会把未登记文件纳入账本；在 WebDAV 下与 `--hash` 合并为单次流式下载：
-每个候选文件只下载一次（临时磁盘需容纳最大单文件）；仅未登记文件额外解析
-元数据。
-
-### 核验卡片是否已备份（`verify-card`）
-
-```bash
-nasphotosync verify-card
-nasphotosync verify-card --json
-```
-
-`verify-card` 从卡这一侧回答“是否可以格式化”：默认现场计算卡上内容的完整
-SHA-256，并确认所有文件已登记、NAS 位置存在且大小一致时才返回 `safe`
-（人类输出为 `SAFE TO FORMAT` / 中文“可以格式化”）。`--quick` 和 `--offline`
-只提供有限结论，不会给出 `safe`。
-
-它不会写卡、追加账本、更新 `present`、上传或格式化；`present` 仍由
-`reconcile` 维护。在线核验对 NAS 只做“远端大小确认”，不重新计算 NAS 内容
-哈希；结果带 `remote_content_not_hashed` 警告。被攻陷的 NAS 可以伪造账本和
-文件，因此 `safe` 不提供独立于 NAS 的可信备份证明。完整参数、判定规则、JSON
-字段和退出码见 [`commands.md`](commands.md) 第 17 节。
-
-### 导出本地账本
-
-```bash
-nasphotosync ledger export --out ~/nas-photosync-ledger.jsonl
-```
-
-把所有本地段合并成一个文件，便于备份或分析；输出权限和导出上限见
-[`commands.md`](commands.md) 第 6 节。
+| 操作 | 命令 | 参考 |
+|---|---|---|
+| 查看状态 | `nasphotosync status` | [`commands.md`](commands.md) 第 5 节 |
+| 拉取或修复本地镜像 | `nasphotosync ledger pull`（必要时 `--force`） | [`commands.md`](commands.md) 第 6 节 |
+| 从 NAS 已有照片初始化账本 | `nasphotosync ledger import --from-nas` | [`commands.md`](commands.md) 第 6 节 |
+| 重建本地缓存 | `nasphotosync rebuild` | [`commands.md`](commands.md) 第 7 节 |
+| 目录对账 | `nasphotosync reconcile` | [`commands.md`](commands.md) 第 8 节 |
+| 全量哈希审计 | `nasphotosync audit --hash`（`--adopt` 纳入未登记文件） | [`commands.md`](commands.md) 第 9 节 |
+| 核验卡片是否已备份 | `nasphotosync verify-card` | [`commands.md`](commands.md) 第 17 节 |
+| 导出本地账本 | `nasphotosync ledger export --out FILE` | [`commands.md`](commands.md) 第 6 节 |
+| 允许重新上传 | `nasphotosync restore <hash>`（或 `--missing --yes`） | [`commands.md`](commands.md) 第 10 节 |
 
 ---
 

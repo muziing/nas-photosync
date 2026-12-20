@@ -108,37 +108,10 @@ NAS PhotoSync 不依赖读卡器型号，而是根据卡内内容判断是否为
 
 ## 7. 用 `inspect` 排查
 
-```bash
-# 自动枚举候选卷
-nasphotosync inspect
-
-# 检查指定挂载点
-nasphotosync inspect /media/user/SD_CARD
-nasphotosync inspect E:\
-
-# 机器可读输出
-nasphotosync inspect --json
-nasphotosync inspect /media/user/SD_CARD --json --verbose
-```
-
-输出包含：
-
-- 挂载点；
-- 是否存在 `DCIM`；
-- 识别到的 DCF 目录；
-- JPG/RAW/HEIF/视频数量和侧车文件数量；
-- EXIF 的 Make / Model / DateTimeOriginal；
-- strict / balanced / manual 的接受或拒绝结果；
-- 拒绝原因；
-- `--verbose` 下的卡片标识。
-
-退出码：
-
-| 退出码 | 含义 |
-|---|---|
-| 0 | 至少一个卷被识别为相机卡 |
-| 1 | 没有识别到相机卡 |
-| 2 | 路径不存在或配置错误 |
+用只读的 `nasphotosync inspect` 诊断识别结果，不访问 NAS；命令参数、输出字段
+与退出码见 [`commands.md`](commands.md) 第 4 节和第 12 节。排查时加
+`--verbose` 查看更详细的拒绝原因与卡片标识；自动枚举不到（包括被识别为固定盘
+的读卡器）时，显式传入挂载点或盘符会按 `manual` 策略检查。
 
 ---
 

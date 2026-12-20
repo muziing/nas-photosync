@@ -55,10 +55,13 @@ It does not:
 
 ---
 
-## Step 1: choose the setup for your device
+## Choose an installation method for your device
 
 You do not need to learn every command first. Find the row closest to your
-situation and open its install guide.
+situation and open its install guide. After choosing a platform, follow
+[`quickstart.en.md`](quickstart.en.md) to install, configure interactively, run
+preflight, and complete your first sync (upgrade and uninstall commands are on
+that page too).
 
 | Your situation | Recommended approach | Why | Read first |
 |---|---|---|---|
@@ -86,91 +89,20 @@ situation and open its install guide.
 
 ---
 
-## Step 2: install, initialize, and verify
-
-Install from PyPI (copy one command into a terminal):
-
-```bash
-uv tool install nas-photosync
-# or
-pipx install nas-photosync
-```
-
-Requires Python 3.12 or newer, and [uv](https://docs.astral.sh/uv/) or
-[pipx](https://pipx.pypa.io/); Linux udev/systemd needs systemd; the SFTP
-backend needs the system OpenSSH Client. With `backend: webdav`, install the
-optional `nas-photosync[webdav]` extra (for example
-`uv tool install 'nas-photosync[webdav]'`) and prepare the WebDAV user name,
-single-line password file, and certificate settings; see section 4.3 of
-[`configuration.en.md`](configuration.en.md).
-
-After installation, fill in the required settings with the interactive wizard,
-then run preflight and your first sync:
-
-```bash
-nasphotosync config init --interactive   # choose backend, enter required fields and time zone
-nasphotosync doctor                      # configuration and NAS connectivity preflight
-nasphotosync inspect                     # read-only card check, no NAS access
-nasphotosync watch                       # wait for one card and sync once
-nasphotosync verify-card                 # read-only verification after sync
-```
-
-**For the complete step-by-step guide, see
-[`quickstart.en.md`](quickstart.en.md).** NAS Docker mounts `/config`
-read-only and cannot use the interactive wizard; use
-`nasphotosync config init --profile nas-docker` to generate a template instead,
-as described in [`install-nas-docker.en.md`](install-nas-docker.en.md). In
-non-interactive environments you can also generate a template with
-`config init --profile ...` and fill in the blank required fields manually using
-your platform guide and [`configuration.en.md`](configuration.en.md).
-
----
-
-## Install, upgrade, and uninstall
-
-Upgrading and uninstalling never deletes your photos, NAS ledger, local cache,
-or configuration file:
-
-```bash
-# Upgrade
-uv tool upgrade nas-photosync
-# or
-pipx upgrade nas-photosync
-
-# Uninstall
-uv tool uninstall nas-photosync
-# or
-pipx uninstall nas-photosync
-```
-
-If udev/systemd integration is installed, remove the system units before
-uninstalling the program:
-
-```bash
-sudo "$(command -v nasphotosync)" system uninstall-udev
-sudo "$(command -v nasphotosync)" system uninstall-timers
-```
-
-Source checkouts upgrade with `git pull` + `uv sync` (use `uv sync --extra webdav`
-for WebDAV); container image upgrades follow
-[`install-nas-docker.en.md`](install-nas-docker.en.md) by changing the image tag.
-
----
-
 ## What happens during one sync
 
-From the user's perspective there are only four steps:
+From your point of view there are only four steps:
 
-1. insert a camera SD card (built-in slot or any USB card reader);
-2. NAS PhotoSync recognizes the camera card and selects new photos/videos;
-3. it verifies and uploads them to the NAS, then records them in the NAS ledger;
-4. a chime plays, a desktop notification is sent, and the SD card is ejected
-   according to configuration.
+1. Insert the camera SD card (built-in slot or any USB card reader);
+2. NAS PhotoSync recognizes the camera card and finds new photos/videos not yet
+   processed;
+3. It verifies and uploads them to the NAS, recording them in the NAS ledger;
+4. It plays a chime, sends a desktop notification, and decides whether to eject
+   the SD card according to configuration.
 
-With the default staged strategy, each candidate photo is read from the card
-completely once (`transfer.strategy: direct` hashes first and then reads the
-file for upload); the local cache is only an acceleration and index layer. The
-NAS ledger is the source of truth for what has been processed.
+See [`quickstart.en.md`](quickstart.en.md) for the full first-install and
+first-sync procedure, and [`daily-use.en.md`](daily-use.en.md) for daily behavior
+such as the sync pipeline, fast skip and cache.
 
 > **Want to understand the internals?** Implementation and design documents are
 > written for developers; see [`../dev/README.md`](../dev/README.md).
@@ -182,18 +114,18 @@ NAS ledger is the source of truth for what has been processed.
 | I want to... | Read |
 |---|---|
 | Get started quickly: install, configure, and complete the first sync | [`quickstart.en.md`](quickstart.en.md) |
+| Upgrade or uninstall the program, or remove udev/systemd units | [`quickstart.en.md`](quickstart.en.md) "Upgrade and uninstall" |
 | Prepare the NAS, directories, and SSH key for first use | [`install-nas.en.md`](install-nas.en.md) |
-| Install on Linux / Windows / NAS Docker | the platform guides in "Step 1" above |
-| See every configuration field, default, and example | [`configuration.en.md`](configuration.en.md) |
+| Install on Linux / Windows / NAS Docker | the platform guides in "Choose an installation method for your device" above |
+| See every configuration field, default, validation rule, and common edit entry point | [`configuration.en.md`](configuration.en.md) |
 | Look up commands, options, and exit codes | [`commands.en.md`](commands.en.md) |
-| Learn daily syncing, logs, concurrency, and ejecting | [`daily-use.en.md`](daily-use.en.md) |
+| Learn daily syncing, fast skip, cache, and logs | [`daily-use.en.md`](daily-use.en.md) |
 | Configure sound, desktop notifications, or headless push | [`notifications.en.md`](notifications.en.md) |
 | Check whether a card or USB drive will be recognized | [`supported-cards.en.md`](supported-cards.en.md) |
 | Verify whether a card is safely backed up / safe to format | [`ledger-and-recovery.en.md`](ledger-and-recovery.en.md) (`verify-card`) |
 | Preview target paths and candidates without NAS access | [`commands.en.md`](commands.en.md) (`preview`) |
 | Understand the ledger, cache, recovery, reconciliation, and maintenance | [`ledger-and-recovery.en.md`](ledger-and-recovery.en.md) |
 | Install/uninstall udev, systemd, or timers | [`commands.en.md`](commands.en.md) `system` section, platform guides |
-| Upgrade or uninstall the program | "Install, upgrade, and uninstall" on this page |
 | Troubleshoot "nothing happens on insert" or "cannot reach the NAS" | [`troubleshooting.en.md`](troubleshooting.en.md) |
 
 ---
@@ -264,8 +196,9 @@ imply future support:
    straight to their guide; for `backend: webdav`, install the extra and
    configure it as described in section 4.3 of
    [`configuration.en.md`](configuration.en.md);
-2. **Already installed**: run `nasphotosync config init --interactive` to finish
-   configuration, then read [`daily-use.en.md`](daily-use.en.md) and
+2. **Already installed**: finish configuration with the interactive wizard in
+   [`quickstart.en.md`](quickstart.en.md), then read
+   [`daily-use.en.md`](daily-use.en.md) and
    [`configuration.en.md`](configuration.en.md);
 3. **Verify a card before formatting**: see `verify-card` in
    [`ledger-and-recovery.en.md`](ledger-and-recovery.en.md);

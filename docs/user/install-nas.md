@@ -5,24 +5,14 @@
 > 适用平台：Linux / Windows
 > 最后更新：2026-12-20
 
-NAS PhotoSync 支持三种目标端：
+本页说明使用 `backend: sftp`（SSH/SFTP）时 NAS 侧的准备。NAS PhotoSync 不在
+NAS 上安装 Python 或 agent。使用 `backend: local` 直接写入本地或已挂载目录，
+配置见 [`configuration.md`](configuration.md) 第 2.2 节；使用 `backend: webdav`
+需安装可选 extra `nas-photosync[webdav]`，配置见同一文档第 4.3 节；两者都不需要
+SSH。
 
-- `backend: sftp`：通过 SSH/SFTP 访问 NAS，不要求 NAS 安装 Python；
-- `backend: local`：直接写入 NAS 本机目录或操作系统已挂载的共享目录；
-- `backend: webdav`：通过原生 WebDAV（HTTP/HTTPS）访问 NAS，需要可选依赖
-  `nas-photosync[webdav]`，适合没有开放 SSH 的 NAS。
-
-本页以 SSH/SFTP 为例；`local` 目标端的配置见
-[`configuration.md`](configuration.md) 第 2.2 节，原生 `webdav` 目标端的
-安装与配置见同一文档第 4.3 节。无论使用 Linux 桌面、Linux 无头还是
-Windows，通过 SSH 上传时都需要先完成本页准备。
-
-完成后，进入对应平台文档：
-
-- Linux 桌面：[`install-linux-desktop.md`](install-linux-desktop.md)
-- Linux 无头：[`install-linux-headless.md`](install-linux-headless.md)
-- Windows：[`install-windows.md`](install-windows.md)
-- NAS 上 Docker + USB：[`install-nas-docker.md`](install-nas-docker.md)
+无论使用 Linux 桌面、Linux 无头还是 Windows，通过 SSH 上传时都需要先完成本页
+准备。
 
 ---
 
@@ -42,44 +32,11 @@ Windows，通过 SSH 上传时都需要先完成本页准备。
 - SFTP 正常同步需要 `ssh`、`sftp`、`find`、`mkdir`、`cat`、`mv` 等基础命令；
 - SFTP `reconcile` / `audit --hash` 需要 GNU `find` 与 `sha256sum`（可选
   `nice`、`ionice`）；
-- SFTP `ledger import --from-nas` / `audit --hash --adopt` 额外需要 `exiftool`；
-- `backend: local` 在运行机器上调用 `exiftool` 完成导入/采纳（Docker 镜像已内置）；
-- `backend: webdav` 由客户端流式下载并使用内置解析器，不依赖 `exiftool`。
+- SFTP `ledger import --from-nas` / `audit --hash --adopt` 额外需要 `exiftool`。
 
-配置示例（以下主机、用户名和路径都是**示例值**，不是默认自动生成的值；实际
-配置推荐在完成本页准备后运行 `nasphotosync config init --interactive`，向导会
-询问主机、用户名、私钥、照片目录和账本目录，并做只读连通性检查，详见
-[`quickstart.md`](quickstart.md)）：
-
-```yaml
-config_version: 2
-
-destination:
-  backend: sftp
-  photos_root: "/volume1/Photos"
-  ledger_root: "/volume1/.nas-photosync/ledger"
-  sftp:
-    host: "YOUR_NAS_HOST"
-    port: 22
-    username: "YOUR_NAS_USER"
-    key_path: "~/.ssh/id_ed25519"
-    known_hosts: "~/.ssh/known_hosts"
-
-photos:
-  layout: flat
-```
-
-默认配置与 `config init --profile ...` 模板中的必填项（`photos_root`、
-`ledger_root`、`sftp.host`、`sftp.username`）默认为空字符串；旧模板遗留的
-`YOUR_NAS_HOST` / `YOUR_NAS_USER` 占位符会被视为未配置。请按你的 NAS 实际
-情况通过向导或手工填写。注意：
-
-- `destination.photos_root` 是**照片上传目录**；
-- `photos.layout` 控制平铺或 `YYYY-MM` 月度目录；
-- `destination.ledger_root` 是**账本目录**，建议放在照片目录之外的隐藏目录；
-- 两个目录都必须位于 NAS 的持久存储上，不能放在临时目录；
-- NAS PhotoSync 会尝试自动创建缺失的远端目录；只需保证目标文件系统可写、
-  SSH 用户有权限。
+完成本页后，按 [`quickstart.md`](quickstart.md) 运行交互式向导填写主机、用户名、
+私钥、照片目录和账本目录；配置字段与目录约定见
+[`configuration.md`](configuration.md) 第 4.2 节。
 
 ---
 
@@ -200,15 +157,10 @@ ssh -p 22 -i "$env:USERPROFILE\.ssh\id_ed25519" YOUR_NAS_USER@YOUR_NAS_HOST "ech
 
 ## 下一步
 
-完成本页后：
-
-- Linux 桌面用户继续读 [`install-linux-desktop.md`](install-linux-desktop.md)；
-- Linux 无头用户继续读 [`install-linux-headless.md`](install-linux-headless.md)；
-- Windows 用户继续读 [`install-windows.md`](install-windows.md)；
-- NAS 上 Docker + USB 读卡器直接读 [`install-nas-docker.md`](install-nas-docker.md)（不需要 SSH）；
-- 使用 `backend: local` 时不需要 SSH，按 [`configuration.md`](configuration.md) 配置即可；使用 `backend: webdav` 时按同一文档第 4.3 节安装 extra 并配置密码文件、证书与 WebDAV 地址。
-
-配置字段的完整说明见 [`configuration.md`](configuration.md)。
+- Linux 桌面：[`install-linux-desktop.md`](install-linux-desktop.md)
+- Linux 无头：[`install-linux-headless.md`](install-linux-headless.md)
+- Windows：[`install-windows.md`](install-windows.md)
+- NAS 上 Docker + USB 读卡器：[`install-nas-docker.md`](install-nas-docker.md)（不需要 SSH）
 
 ---
 

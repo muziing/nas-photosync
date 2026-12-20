@@ -6,7 +6,8 @@
 > Last updated: 2026-12-20
 
 This page is organized by symptom. Run the quick diagnostics below first, then
-jump to the matching section.
+jump to the matching section; for NAS Docker container deployments see section
+17.
 
 ---
 
@@ -59,6 +60,12 @@ Check in order:
    udevadm info --query=property --name=/dev/mmcblk0p1
    ```
 
+   Check the trigger service log:
+
+   ```bash
+   sudo journalctl -u 'nas-photosync-trigger@*' -n 100 --no-pager
+   ```
+
 4. **Reload the rules**
 
    ```bash
@@ -74,20 +81,18 @@ Check in order:
 
 6. **Has the system mounted the card?**
 
-   With `install-udev --automount`, the service itself mounts candidate card
-   partitions read-only before sync. Without automount, the udev service can
-   only sync when the card is already mounted. Desktop environments need a
-   logged-in user; the Ubuntu login screen does not automount removable media.
+   Without `--automount`, the udev service can only sync when the card is
+   already mounted by the system; desktop environments need a logged-in user,
+   and the Ubuntu login screen does not automount removable media. See
+   [`install-linux-desktop.en.md`](install-linux-desktop.en.md) and
+   [`install-linux-headless.en.md`](install-linux-headless.en.md) for setup and
+   `--automount`; see section 5 for mount failures.
 
 7. **Is the lock already held?**
 
    When the log shows `Another NAS PhotoSync job is processing a card` or
-   `Another NAS PhotoSync job is running`, this insert is skipped.
-
-On headless systems, also confirm mounting works: with
-`system install-udev --automount`, run `system status` and inspect the English
-journal errors; with `/etc/fstab` or a systemd mount unit, confirm the mount
-completes within about 10 seconds.
+   `Another NAS PhotoSync job is running`, this insert is skipped; see section
+   13 of [`commands.en.md`](commands.en.md) for lock rules.
 
 ---
 
@@ -115,27 +120,13 @@ the waiting logic.
 
 ## 4. The camera card is not recognized
 
-Common reasons:
-
-- no `DCIM` at the root;
-- no DCF directory under `DCIM` (three digits plus five characters);
-- no supported media files (JPG/RAW/HEIF or DCIM video) in the DCF directory;
-- an ordinary USB drive with an empty `DCIM`;
-- the `DCIM/Camera` layout of a phone;
-- strict mode cannot read camera EXIF;
-- the reader is reported as a fixed disk and missed by automatic enumeration;
-- a PTP/MTP camera, which is not a disk.
-
-Handling:
-
-```bash
-nasphotosync inspect --verbose
-```
-
-Read the reported reason. If needed, specify the mount point or drive letter
-explicitly to use the `manual` strategy.
-
-See [`supported-cards.en.md`](supported-cards.en.md) for details.
+First run `nasphotosync inspect --verbose` to see rejection reasons and card
+identity. See sections 3–4 of
+[`supported-cards.en.md`](supported-cards.en.md) for which devices are accepted
+or rejected and the requirements of the three detection strategies. When
+automatic enumeration misses a card (including readers reported as fixed disks),
+passing the mount point or drive letter explicitly checks it with the `manual`
+strategy.
 
 ---
 
@@ -213,9 +204,13 @@ an explicit `false` is rejected by `doctor` and `watch` preflight.
 
 ### Empty required fields, legacy template placeholders, or interactive configuration errors
 
+See section 1.1 of [`configuration.en.md`](configuration.en.md) for required
+fields and legacy placeholders, and section 1.2 for wizard interaction,
+validation and exit codes.
+
 | Symptom | Check / fix |
 |---|---|
-| `doctor`, `watch`, or `sync` reports a field `is not configured` and suggests `nasphotosync config init --interactive` | The current backend's required field is an empty string; run `nasphotosync config init --interactive`, or edit `~/.config/nas-photosync/config.yaml`, then rerun `nasphotosync doctor` |
+| `doctor`, `watch`, or `sync` reports a field `is not configured` and suggests `nasphotosync config init --interactive` | The current backend's required field is empty; run the interactive wizard, or edit `~/.config/nas-photosync/config.yaml`, then rerun `nasphotosync doctor` |
 | The config still contains old-template `YOUR_NAS_HOST` / `YOUR_NAS_USER` / `https://YOUR_NAS_HOST:5006` | The program treats legacy placeholders as unconfigured; refill those fields with the interactive wizard (it does not treat placeholders as valid old values) |
 | `config init --interactive` says an interactive terminal is required | Run it in a real terminal (or SSH session); non-interactive scripts/cron should generate a template with `nasphotosync config init --profile <name>` and fill it in manually |
 | `--interactive --profile nas-docker` is rejected | Docker mounts `/config` read-only, so the wizard is not available; run `nasphotosync config init --profile nas-docker` on the NAS host to generate the template and edit `config/config.yaml` |
@@ -225,7 +220,9 @@ an explicit `false` is rejected by `doctor` and `watch` preflight.
 ### WebDAV connection, certificates, and permissions
 
 Run `nasphotosync doctor --offline` and `nasphotosync doctor` (online) first;
-the online check reports reachability and a sanitized error reason.
+the online check reports reachability and a sanitized error reason. See section
+4.3 of [`configuration.en.md`](configuration.en.md) for field values and security
+constraints.
 
 | Symptom | Check |
 |---|---|
@@ -438,188 +435,91 @@ GPS is used in memory only and is never written to the ledger or the logs.
 
 ## 10. No sound
 
-1. check whether `feedback.sound.mode` is `"off"`;
-2. on a Linux desktop, confirm the commands exist:
-
-   ```bash
-   command -v pw-play paplay aplay beep
-   ```
-
-3. confirm a desktop session exists, or that `/dev/console` is writable;
-4. on Windows use `auto` or `buzzer`; `desktop` never plays on Windows;
-5. check the log for audio command failures or degradation messages.
+First check that `feedback.sound.mode` is not `"off"` or `"desktop"` (`desktop`
+never plays on Windows), and check the log for audio command failures or
+degradation messages; see section 5 of
+[`notifications.en.md`](notifications.en.md) for backend selection, command
+fallback chains and full troubleshooting.
 
 ---
 
 ## 11. No notifications
 
-1. check whether `feedback.notifications.mode` is `"off"`;
-2. on Linux, test the notification daemon:
-
-   ```bash
-   notify-send "test" "hello"
-   ```
-
-3. check the `notify_started`, `notify_no_photos` and `notify_ejected` switches;
-4. ordinary USB drives and Ctrl+C never notify; this is expected; headless
-   `--automount` cleans up mounts after the program exits and also sends no eject
-   notification;
-5. on Windows 11 without a registered AUMID, toasts fall back to balloons; this
-   is known behavior;
-6. when using `hooks.commands` for headless push, check that the configured
-   event matches and look for `Hook #...` warnings in the log.
+First check `feedback.notifications.mode` and the event switches; ordinary USB
+drives, Ctrl+C and headless `--automount` cleanup never send notifications, and
+this is expected. See section 5 of
+[`notifications.en.md`](notifications.en.md) for modes, event switches, Windows
+Toast fallback and hook troubleshooting.
 
 ---
 
 ## 12. The card is not ejected after a sync
 
-| Platform / policy | Behavior |
-|---|---|
-| Linux `auto` | Only tries `udisksctl unmount`; fails without udisks2 |
-| Linux `always` | May fall back to `sudo umount`, which needs permission |
-| Windows | Never ejects |
-| `never` | Never ejects |
+See section 5 of [`daily-use.en.md`](daily-use.en.md) for the cross-platform
+eject behavior of each policy, and section 5 of
+[`configuration.en.md`](configuration.en.md) for the field values. Common
+causes: Linux `auto` relies on udisks2 and fails without it; `always` falls back
+to `sudo umount`, which needs permission; Windows never ejects automatically.
 
-Check:
+With `system install-udev --automount`, the service-owned mount is unmounted by
+systemd when the service exits; prefer `source.eject: "never"` and inspect the
+unmount log in `journalctl -u 'nas-photosync-trigger@*'`; see
+[`install-linux-headless.en.md`](install-linux-headless.en.md) for setup. You
+can also check manually:
 
 ```bash
 udisksctl unmount -b /dev/sda1
 findmnt /media/user/SD_CARD
 ```
 
-With `system install-udev --automount`, the service-owned mount is unmounted by
-systemd when the service exits. Prefer `source.eject: "never"` and inspect the
-unmount log in `journalctl -u 'nas-photosync-trigger@*'`. Without automount, a
-headless server can set `source.eject: "never"` and manage mounting manually.
-
 ---
 
 ## 13. The lock is held
 
-When the log or terminal reports `Another NAS PhotoSync operation is running` or
-`Another NAS PhotoSync job is running`:
+These messages in the log or terminal mean a job is already running:
 
-- the current version has no concurrency;
-- wait for the running sync or maintenance job to finish;
-- do not delete the lock file by hand; the operation lock is a system file lock
-  released automatically when the process exits;
-- make sure no upload process is stuck.
+- `Another NAS PhotoSync operation is running`: a maintenance command's blocking
+  lock is held;
+- `Another NAS PhotoSync job is processing a card`: a udev insert was skipped
+  benignly;
+- `Another NAS PhotoSync job is running`: a manual `sync` or concurrency was
+  refused.
+
+See section 13 of [`commands.en.md`](commands.en.md) for lock rules, blocking
+and non-blocking behavior, and concurrency limits. The operation lock is a
+system file lock released automatically when the process exits; do not delete
+the lock file by hand.
 
 ---
 
 ## 14. Resetting local state
 
-Stop any running sync first. See [`ledger-and-recovery.en.md`](ledger-and-recovery.en.md)
-section 7 for backing up, deleting, and rebuilding the cache and manifest; never
-delete the ledger directory on the NAS, the local `outbox`, the private key, or
-`known_hosts`.
+Stop any running sync first. See section 7 of
+[`ledger-and-recovery.en.md`](ledger-and-recovery.en.md) for backing up, deleting,
+and rebuilding the cache and manifest; never delete the ledger directory on the
+NAS, the local `outbox`, the private key, or `known_hosts`.
 
 ---
 
 ## 15. Logs and exit codes
 
-Log location:
-
-```text
-~/.local/share/nas-photosync/logs/nasphotosync.log
-```
-
-Windows:
-
-```text
-C:\Users\<username>\.local\share\nas-photosync\logs\nasphotosync.log
-```
-
-Exit codes differ by command: see [`commands.en.md`](commands.en.md) section 12 and
-the per-command sections for full semantics and exit-code tables for
-`sync`/`watch`, `inspect`, `preview`, `verify-card`, `doctor`, `system`, and
-maintenance commands.
+See section 14 of [`commands.en.md`](commands.en.md) for log locations, logging
+rules and journal commands, and section 12 and the per-command sections for exit
+codes and semantics.
 
 ---
 
-## 16. Quick FAQ
+## 16. Installation, upgrade and PATH
 
-### Q: Does an ordinary USB drive trigger anything?
+See [`quickstart.en.md`](quickstart.en.md) for installation, upgrade and
+uninstall steps; see [`install-nas.en.md`](install-nas.en.md) for NAS-side SSH/SFTP
+prerequisites, and [`install-linux-desktop.en.md`](install-linux-desktop.en.md),
+[`install-linux-headless.en.md`](install-linux-headless.en.md),
+[`install-windows.en.md`](install-windows.en.md) and
+[`install-nas-docker.en.md`](install-nas-docker.en.md) for platform setup and
+configuration.
 
-udev may start the service once, but the program rejects ordinary USB drives:
-no chime, no NAS access. If a sync is already running, the new job is skipped.
-
-### Q: Do I need to change the udev rule for a different card reader?
-
-No. The rule does not depend on the reader model; just insert the card after
-switching between built-in and USB readers.
-
-### Q: What if the mount point name changes every time?
-
-The program enumerates real volumes automatically, so no fixed name is needed.
-For unusual devices, use `nasphotosync watch --mount-point PATH`.
-
-### Q: Does deleting photos on the NAS cause a re-upload?
-
-No. The ledger still records that content as processed. To re-upload, use
-`nasphotosync restore <hash>`.
-
-### Q: Why does a file name have a `__hash` suffix on the NAS?
-
-The canonical name was already taken by a different photo. NAS PhotoSync never
-overwrites an existing file; it creates
-`original-name__<first 8 chars of content hash>.ext` instead. Re-uploading
-identical content reuses the existing file and does not create a duplicate.
-
-### Q: Why did a photo go into a directory such as `2026-12`?
-
-`photos.layout: monthly` is enabled. Folders are grouped by the photo's local
-capture month and always named `YYYY-MM`. Switching back to `flat` affects only
-future uploads; existing files are not moved.
-
-### Q: Why did my old photos not move after changing `photos.layout`?
-
-Changing the layout only affects future uploads. This tool does not provide a
-migration or reorganization capability for existing files; old files stay where
-they are, and a mixture of flat files and monthly directories is a normal,
-supported state that does not affect sync, deduplication, reconcile, audit or
-restore. Choose the layout at the start, avoid frequent switching, and do not
-manually move NAS files to simulate a migration: the ledger's old locations are
-not updated automatically, and `audit` / `reconcile` may report them as missing
-or unknown.
-
-### Q: Do I need to re-hash after switching computers?
-
-A new computer has no local manifest, so the first run hashes everything and
-builds one; the ledger is still pulled from the NAS.
-
-### Q: Can I insert two cards at once?
-
-The current version has no multi-card queue or concurrency. `watch` processes
-only the first card, and udev skips when a job is already running.
-
----
-
-## 17. Docker / containers
-
-Start with four checks:
-
-```bash
-docker ps                        # is it Up and healthy?
-docker logs --tail 50 nas-photosync
-docker exec nas-photosync nasphotosync --config /config/config.yaml doctor --offline --json
-docker inspect -f '{{json .Mounts}}' nas-photosync
-```
-
-The full symptom table for container issues (card not visible, full hashing,
-permission denied, log growth, broken hot-plug) is in
-[`install-nas-docker.en.md`](install-nas-docker.en.md) section 8. `/config` is
-read-only inside the container, so `config init --interactive` cannot run there;
-generate and edit the config on the NAS host with
-`config init --profile nas-docker`. The image layout, permission model, and
-distribution are described in
-[`../dev/design/docker-deployment-design.md`](../dev/design/docker-deployment-design.md).
-
----
-
-## 18. Installation, upgrade and PATH
-
-### 18.1 `nasphotosync: command not found`
+### 16.1 `nasphotosync: command not found`
 
 `uv tool` and `pipx` install commands into a user directory that may not be on
 `PATH`:
@@ -638,7 +538,7 @@ manually. Verify with:
 nasphotosync --version
 ```
 
-### 18.2 `uv tool install nas-photosync` fails
+### 16.2 `uv tool install nas-photosync` fails
 
 Check, in order:
 
@@ -654,25 +554,7 @@ uv python install 3.12
 uv tool install --python 3.12 nas-photosync
 ```
 
-### 18.3 Upgrade and uninstall
-
-```bash
-uv tool upgrade nas-photosync
-uv tool uninstall nas-photosync
-# or
-pipx upgrade nas-photosync
-pipx uninstall nas-photosync
-```
-
-Upgrading keeps configuration, cache, NAS ledger and photos. Before uninstalling
-the program, remove udev/systemd integration if it was installed:
-
-```bash
-sudo "$(command -v nasphotosync)" system uninstall-udev
-sudo "$(command -v nasphotosync)" system uninstall-timers
-```
-
-### 18.4 `system` asks for root or cannot find the command
+### 16.3 `system` asks for root or cannot find the command
 
 - `system install-*` / `system uninstall-*` require root; `--dry-run` and
   `system status` do not;
@@ -694,6 +576,26 @@ sudo "$(command -v nasphotosync)" system uninstall-timers
   write permissions of scripts, messages and templates, fix them and retry;
 - `system uninstall-udev` removes all files managed by `--automount` without
   touching configuration, ledger or photos.
+
+---
+
+## 17. Docker / containers
+
+For container deployments (`watch --loop` on a NAS), start with four checks:
+
+```bash
+docker ps                        # Up and healthy?
+docker logs --tail 50 nas-photosync
+docker exec nas-photosync nasphotosync --config /config/config.yaml doctor --offline --json
+docker inspect -f '{{json .Mounts}}' nas-photosync
+```
+
+See section 8 of [`install-nas-docker.en.md`](install-nas-docker.en.md) for the
+full symptom table (container cannot see the card, full hash every time,
+permission denied, hotplug not propagating, read-only `/config` blocking the
+wizard, and so on); see
+[`../dev/design/docker-deployment-design.md`](../dev/design/docker-deployment-design.md)
+for image structure, the permission model and distribution.
 
 ---
 

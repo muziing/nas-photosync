@@ -105,9 +105,11 @@ nasphotosync config init --profile nas-docker
 ```
 
 The `nas-docker` template already fixes the container paths `/photos`, `/ledger`,
-`/state`, `/cache`, and `/cards`, so no target directories need filling; other
-client templates leave required fields blank for you to fill. Copy the result to
-the host's `config/config.yaml`, edit it on the host as needed, and verify:
+`/state`, `/cache`, and `/cards`; edit the remaining fields as needed. See section
+1.2 of [`configuration.en.md`](configuration.en.md) for the interactive wizard and
+field validation, and section 15 of [`commands.en.md`](commands.en.md) for
+template generation rules. Copy the result to the host's `config/config.yaml`,
+edit it on the host as needed, and verify:
 
 ```yaml
 config_version: 2
@@ -144,7 +146,8 @@ feedback:
 
 `discovery: fs` avoids relying on `lsblk` inside the container. `eject: never`
 prevents any unmount attempt. `logging.file: ""` logs to stdout/stderr only.
-Sound and notifications are turned off because there is no desktop environment.
+`feedback` turns off sound and notifications (no desktop environment; see
+[`notifications.en.md`](notifications.en.md) for full behavior).
 
 ---
 
@@ -378,12 +381,13 @@ device. Do not use `--privileged` just for hot-plug.
   journal, and `host_id` live there;
 - do not delete `/state/outbox`; it holds ledger events not yet pushed;
 - the NAS ledger remains the source of truth; if `/state` is lost, the cache can
-  be rebuilt from the ledger;
+  be rebuilt from the ledger (see [`ledger-and-recovery.en.md`](ledger-and-recovery.en.md)
+  for semantics and recovery operations);
 - the image ships `exiftool`, so you can run
   `nasphotosync --config /config/config.yaml ledger import --from-nas`
   inside the container to record existing NAS photos as `adopted` events;
-- upgrading the image only needs a container restart; configuration and state
-  are not deleted automatically.
+- upgrading the image only needs a container restart (change the image tag as in
+  section 4); configuration and state are not deleted automatically.
 
 ---
 
@@ -417,18 +421,24 @@ directory errors make `doctor` return 1 and mark the container unhealthy.
 | Container unhealthy | inspect `doctor --offline --json` checks |
 | `webdav_extra` error under a WebDAV config | are you using the default slim image? Use an image built with `WITH_WEBDAV=1` |
 | WebDAV password-file permission error | host `config/webdav.pass` must be `600` and readable by the container UID |
-| Container cannot connect to WebDAV | use the NAS LAN address, not `127.0.0.1`; verify container network reachability |
 | Cannot run `config init --interactive` in the container, or the profile is rejected | `/config` is read-only in the container and the wizard is not available there; generate the template on the NAS host with `config init --profile nas-docker` and edit host `config/config.yaml` |
-| `doctor --offline` reports required fields unconfigured | Required fields in host `config/config.yaml` are empty or still legacy placeholders; fill them as reported (`nas-docker` template container paths are already fixed) |
-| `ledger import --from-nas` / `audit --hash --adopt` is slow or runs out of temporary space under WebDAV | WebDAV has no remote shell and streams each file to a local temporary file; check network bandwidth and container temporary space, or use `local` / SSH |
+| `ledger import --from-nas` / `audit --hash --adopt` is slow or runs out of temporary space under WebDAV | WebDAV has no remote shell and streams each file to a local temporary file; check network bandwidth and container `/tmp` tmpfs space, or use `local` / SSH |
+
+For container issues see section 8 on this page; for general WebDAV
+connection/TLS issues, empty required fields, upgrades, and PATH problems, see
+[`troubleshooting.en.md`](troubleshooting.en.md).
 
 ---
 
 ## Next steps
 
-- Configuration fields: [`configuration.en.md`](configuration.en.md)
+- First install, interactive configuration, and first sync (non-container setups): [`quickstart.en.md`](quickstart.en.md)
+- Configuration fields, interactive wizard, and WebDAV fields: [`configuration.en.md`](configuration.en.md) (sections 1.2 and 4.3)
+- Commands, exit codes, and system integration: [`commands.en.md`](commands.en.md)
+- Sound and notifications: [`notifications.en.md`](notifications.en.md)
+- Ledger semantics and scheduled maintenance: [`ledger-and-recovery.en.md`](ledger-and-recovery.en.md)
 - Read-only diagnostics inside the container: `nasphotosync inspect`
-- Ledger semantics: [`ledger-and-recovery.en.md`](ledger-and-recovery.en.md)
+- Full troubleshooting: [`troubleshooting.en.md`](troubleshooting.en.md)
 
 ---
 

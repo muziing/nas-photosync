@@ -105,38 +105,18 @@ nasphotosync config init --interactive
 - 保存完整默认配置并写入输入值，采用原子替换，POSIX 下配置文件为 `0600`；
   保存后打印下一步提示：`doctor`、`inspect`、`watch`；
 - 退出码：`0` 已保存或无需修改；`1` 用户取消或拒绝保存；`2` 错误或不支持的
-  profile。
+  profile。命令标志与退出码总览见 [`commands.md`](commands.md) 第 15 节。
 
 ### 1.3 生成模板与迁移旧配置
 
-非交互生成模板（`--profile ...` 模板把必填项留为空字符串，需自行填写；已有
-文件默认拒绝写入，加 `--force` 才会在现有配置上应用 profile 并保留其他字段）：
-
-```bash
-nasphotosync config init --profile client-sftp
-nasphotosync config init --profile client-local
-nasphotosync config init --profile client-webdav
-nasphotosync config init --profile nas-docker
-```
-
-`nas-docker` profile 使用固定的容器路径 `/photos`、`/ledger`、`/state`、
-`/cache`、`/cards`，不适用于交互式向导；详见
-[`install-nas-docker.md`](install-nas-docker.md)。
-
-迁移旧配置：
-
-```bash
-nasphotosync config migrate --dry-run   # 只检查是否需要迁移
-nasphotosync config migrate             # 写回（默认）
-```
-
-迁移会保留 `config.yaml.bak`；`--write` 是显式写回的等价选项。
+非交互生成模板（`nasphotosync config init --profile ...`）与迁移旧配置
+（`nasphotosync config migrate`）的 CLI 用法、profile 模板内容、`--force`、
+`--dry-run`/`--write` 与备份行为统一见 [`commands.md`](commands.md) 第 15 节；
+加载与迁移规则见本页第 3 节。
 
 POSIX 下配置目录为 `0700`，配置文件与迁移备份为 `0600`；保存配置采用原子
-替换，失败时保留原配置。状态、缓存、outbox、journal 与日志目录为 `0700`，
-其中的数据库、清单、账本、缓存照片与日志等敏感文件为 `0600`。已有宽松权限的
-配置会在加载时告警并尽力收紧；只读挂载等无法收紧的情况仍会继续加载。Windows
-不应用 POSIX 权限位语义。
+替换，失败时保留原配置。已有宽松权限的配置会在加载时告警并尽力收紧；只读
+挂载等无法收紧的情况仍会继续加载。Windows 不应用 POSIX 权限位语义。
 
 ---
 
@@ -551,7 +531,8 @@ NAS 账本根目录由 `destination.ledger_root`（远程）或
 min(max_size_gb, 可用空间 - min_free_gb)
 ```
 
-结果不大于 0 时会在复制前失败，不会写满磁盘。
+结果不大于 0 时会在复制前失败，不会写满磁盘。POSIX 下缓存目录为 `0700`，
+其中的缓存照片等敏感文件为 `0600`。
 
 ---
 
@@ -563,10 +544,12 @@ min(max_size_gb, 可用空间 - min_free_gb)
 |---|---|---|---|
 | `photos.layout` | `flat` | `flat` / `monthly` | 目标目录布局 |
 
-`monthly` 使用拍摄月份生成 `YYYY-MM` 子目录。`photos.layout` 只影响以后上传：
-切换不会移动已有文件，也不提供存量布局迁移或重排能力；`flat` 与 `monthly`
-可以长期混存且不影响同步、对账、审计和恢复。建议首次使用时确定布局，避免
-频繁切换；不要手工移动 NAS 文件来模拟迁移。
+`flat` 直接放在照片根目录；`monthly` 使用拍摄月份生成 `YYYY-MM` 子目录
+（例如 `2026-12/`）。`monthly` 按拍摄时间分月：EXIF 优先，缺失时使用文件
+mtime。`photos.layout` 只影响以后上传：切换不会移动已有文件，也不提供存量
+布局迁移或重排能力；`flat` 与 `monthly` 可以长期混存且不影响同步、对账、
+审计和恢复。建议首次使用时确定布局，避免频繁切换；不要手工移动 NAS 文件
+来模拟迁移。
 
 ### 8.2 `media`
 
@@ -592,7 +575,7 @@ HEIF/HEIC/HIF 始终作为照片处理，不受该开关影响。视频专用目
 也会将其记为 `unverified`。该值必须为非负整数，超过 36500 天按上限处理并
 告警；`0` 表示不检查时间窗口。该配置不改变 `--full-hash` / `--no-fast-path`
 的语义。本地清单或账本缓存权限/属主异常时会告警、收紧并降级为全量哈希；
-完整信任边界见 [`daily-use.md`](daily-use.md) 第 3 节。
+完整信任边界见 [`daily-use.md`](daily-use.md) 第 2 节。
 
 ### 8.4 `audit`
 
@@ -626,23 +609,22 @@ POSIX 下日志目录为 `0700`，日志文件为 `0600`；日志路径是符号
 
 ### 9.2 `feedback`
 
-```yaml
-feedback:
-  sound:
-    mode: auto          # auto | desktop | buzzer | off
-    volume: 0.8
-    success_pattern: rising
-    failure_pattern: falling
-  notifications:
-    mode: auto          # auto | always | off
-    timeout_sec: 6
-    notify_no_photos: true
-    notify_started: true
-    notify_ejected: true
-    show_mount_point: true
-```
+| 字段 | 默认值 | 说明 |
+|---|---|---|
+| `feedback.sound.mode` | `auto` | `auto` / `desktop` / `buzzer` / `off` |
+| `feedback.sound.volume` | `0.8` | 音量（0–1，仅桌面音频生效） |
+| `feedback.sound.success_pattern` | `rising` | 成功音调：`rising` / `falling` / `double` / `none` |
+| `feedback.sound.failure_pattern` | `falling` | 失败音调：取值同成功音调 |
+| `feedback.notifications.mode` | `auto` | `auto` / `always` / `off` |
+| `feedback.notifications.timeout_sec` | `6` | 桌面通知超时秒数；必须为非负数 |
+| `feedback.notifications.notify_no_photos` | `true` | 无新照片时是否通知 |
+| `feedback.notifications.notify_started` | `true` | 识别到相机卡开始同步时是否通知 |
+| `feedback.notifications.notify_ejected` | `true` | 程序自动卸载卡片后是否通知 |
+| `feedback.notifications.show_mount_point` | `true` | 通知中是否显示挂载点 |
 
-容器、NAS 本机和无头环境建议把声音与通知设为 `"off"`。
+触发时机、平台后端选择、通知事件与推荐组合示例见
+[`notifications.md`](notifications.md)；容器、NAS 本机和无头环境的常见组合
+（例如把声音与通知设为 `"off"`）也在该文档中给出。
 
 ### 9.3 `hooks`
 
@@ -687,6 +669,20 @@ hooks:
 - 无头推送示例（ntfy）见 [`notifications.md`](notifications.md)；
 - 完整事件载荷与契约见
   [`../dev/design/command-hooks-design.md`](../dev/design/command-hooks-design.md)。
+
+命令继承进程原有环境变量；`NASPHOTOSYNC_*` 环境变量与 stdin JSON 字段一一对应
+（布尔为小写字符串、数值为十进制字符串）：
+
+```text
+NASPHOTOSYNC_EVENT        NASPHOTOSYNC_STATUS       NASPHOTOSYNC_EXIT_CODE
+NASPHOTOSYNC_DRY_RUN      NASPHOTOSYNC_BENIGN       NASPHOTOSYNC_UPLOADED
+NASPHOTOSYNC_FAILED       NASPHOTOSYNC_MOUNT_POINT  NASPHOTOSYNC_HOST_ID
+NASPHOTOSYNC_VERSION
+```
+
+stdin JSON 另含 `verified`、`size_only`、`verification_mode`、`device`、`detail`、
+`time` 等字段；`mount_point` / `device` 可能为 `null`，无挂载点时
+`NASPHOTOSYNC_MOUNT_POINT` 为空字符串。载荷不含逐文件路径、文件名或 GPS。
 
 ### 9.4 语言与时区
 
@@ -828,104 +824,29 @@ language: auto
 
 ---
 
-## 11. 常见修改场景
+## 11. 常见修改场景速查
 
-### 使用本地目录或已挂载共享
-
-```yaml
-destination:
-  backend: local
-  local:
-    photos_dir: /mnt/nas/Photos
-    ledger_dir: /mnt/nas/.nas-photosync/ledger
-```
-
-### 首次配置或编辑已有配置（交互式向导）
-
-```bash
-nasphotosync config init --interactive
-```
-
-向导只询问必填项和时区，支持已有配置原地编辑，并在保存前做只读连通性检查。
-
-### 容器内运行（模板）
-
-```bash
-nasphotosync config init --profile nas-docker
-```
-
-该模板使用 `backend: local`、固定容器路径 `/photos`、`/ledger`、`/state`、
-`/cache`、`/cards`，并启用 `watch.loop`、关闭 eject 与桌面反馈。NAS Docker 的
-`/config` 是只读挂载，不能使用 `--interactive`；请在宿主机生成模板后编辑，见
-[`install-nas-docker.md`](install-nas-docker.md)。
-
-### 保留 SD 卡，不自动卸载
-
-```yaml
-source:
-  eject: never
-```
-
-注意：无头环境使用 `system install-udev --automount` 时，挂载由服务生命周期
-独占管理，即使 `source.eject` 为 `never` 也会在服务退出时卸载；要保留挂载请
-不要启用 `--automount`，改用 fstab/udisks 或手工挂载。
-
-### 减少插卡通知
-
-```yaml
-feedback:
-  notifications:
-    notify_started: false
-    notify_ejected: false
-```
-
-### 无头通知或同步后集成
-
-配置块、事件语义与校验规则见本页第 9.3 节；包装脚本写法与 ntfy 示例见
-[`notifications.md`](notifications.md)。
-
-### 切换按月目录
-
-```yaml
-photos:
-  layout: monthly
-```
-
-> 注意：切换只影响之后上传的照片，已有文件不会移动，也没有布局迁移工具。
-> 新旧布局会长期混存；如果希望目录统一，建议首次使用时就选定布局。
-
-### 链路慢或传大视频
-
-```yaml
-transfer:
-  timeout:
-    min_speed_mib_s: 1.0
-    max_sec: 28800
-```
+| 目标 | 要改的字段 / 命令 | 参见 |
+|---|---|---|
+| 使用本地目录或已挂载共享 | `destination.backend: local`、`destination.local.*` | 本页第 2.2、4.1 节 |
+| 使用无 SSH 的原生 WebDAV | `destination.backend: webdav`、`destination.webdav.*` | 本页第 4.3 节 |
+| 首次配置或编辑已有配置 | `nasphotosync config init --interactive` | 本页第 1.2 节、[`commands.md`](commands.md) 第 15.2 节 |
+| 容器内运行（模板） | `nasphotosync config init --profile nas-docker` | [`commands.md`](commands.md) 第 15.1 节、[`install-nas-docker.md`](install-nas-docker.md) |
+| 保留 SD 卡，不自动卸载 | `source.eject: never` | 本页第 5 节、[`install-linux-headless.md`](install-linux-headless.md) |
+| 减少通知或调整声音/通知组合 | `feedback.sound.*`、`feedback.notifications.*` | 本页第 9.2 节、[`notifications.md`](notifications.md) |
+| 无头通知或同步后集成 | `hooks.commands` | 本页第 9.3 节、[`notifications.md`](notifications.md) |
+| 切换按月目录 | `photos.layout: monthly` | 本页第 8.1 节 |
+| 链路慢或传大视频 | `transfer.timeout.*` | 本页第 6 节 |
 
 ---
 
 ## 12. 修改后验证
 
-```bash
-# 配置与目标端预检
-nasphotosync doctor
-
-# 机器可读
-nasphotosync doctor --json
-
-# 账本状态
-nasphotosync status
-
-# 只读检查卡识别
-nasphotosync inspect
-
-# 本地只读预览（不访问 NAS、不写业务状态）
-nasphotosync preview
-```
-
-如果命令报配置错误，先检查 YAML 缩进、引号和路径是否存在；旧配置可以
-先运行 `nasphotosync config migrate --dry-run` 查看迁移结果。若提示某个必填项
+修改配置后运行 `nasphotosync doctor` 检查配置与目标端（`--json` 输出机器可读
+结果，容器健康检查可用 `--offline`；选项与退出码见 [`commands.md`](commands.md)
+第 16 节，完整首次核验流程见 [`quickstart.md`](quickstart.md)）。如果命令报
+配置错误，先检查 YAML 缩进、引号和路径是否存在；旧配置可先用
+`nasphotosync config migrate --dry-run` 查看迁移结果。若提示某个必填项
 `is not configured`，或旧模板里仍有 `YOUR_NAS_HOST` / `YOUR_NAS_USER` 等占位符，
 运行 `nasphotosync config init --interactive` 重新填写（或编辑
 `~/.config/nas-photosync/config.yaml`），再执行 `nasphotosync doctor` 验证。

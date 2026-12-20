@@ -13,7 +13,7 @@ Scheduler to repeat single-shot `nasphotosync watch` at logon or on a schedule
 
 ---
 
-## 1. Prerequisites
+## 1. Software prerequisites
 
 - Python 3.12 or newer (enable “Add python.exe to PATH” during installation);
 - [uv](https://docs.astral.sh/uv/) or [pipx](https://pipx.pypa.io/);
@@ -33,125 +33,70 @@ ssh -V
 
 ---
 
-## 2. Install
+## 2. Install and configure
 
-```powershell
-uv tool install nas-photosync
-# or: pipx install nas-photosync
-nasphotosync --version
+See section 1 of [`quickstart.en.md`](quickstart.en.md) for install, upgrade, and
+uninstall commands (including the WebDAV extra); see sections 2 and 3 of the same
+page for running the interactive configuration wizard, preflight, and first sync
+in PowerShell, and section 1.2 of
+[`configuration.en.md`](configuration.en.md) for fields.
 
-# Install the optional extra for WebDAV
-# uv tool install 'nas-photosync[webdav]'
-# pipx install 'nas-photosync[webdav]'
-```
-
-If `nasphotosync: command not found` appears, add `%USERPROFILE%\.local\bin` to
-`PATH`, or run `uv tool update-shell` and reopen PowerShell.
+If `nasphotosync: command not found` appears or installation fails, see
+section 16 of [`troubleshooting.en.md`](troubleshooting.en.md).
 
 ---
 
 ## 3. SSH keys and known_hosts (`backend: sftp` only)
 
-Follow the “SSH keys” and “known_hosts” sections of
-[`install-nas.en.md`](install-nas.en.md), which include PowerShell commands, then
-verify:
+Follow sections 2 “Prepare SSH keys” and 3 “Populate known_hosts” of
+[`install-nas.en.md`](install-nas.en.md) to prepare the Windows key and
+`known_hosts` (the document includes PowerShell commands). Then verify:
 
 ```powershell
 ssh -p 22 -i "$env:USERPROFILE\.ssh\id_ed25519" YOUR_NAS_USER@YOUR_NAS_HOST "echo ok"
 ```
 
 Skip this section for `backend: local` or `backend: webdav`; WebDAV only needs a
-URL, username, password file and TLS settings (see
-[`configuration.en.md`](configuration.en.md) section 4.3).
+URL, username, password file, and TLS settings (see section 4.3 of
+[`configuration.en.md`](configuration.en.md)).
 
 ---
 
-## 4. Configuration
+## 4. First sync
 
-```powershell
-nasphotosync config init --interactive
-nasphotosync doctor --offline
-```
-
-Run `nasphotosync config init --interactive` in PowerShell; it asks you to choose
-the target backend (SSH/SFTP, local directory, or WebDAV), fill in required
-fields and the time zone, runs a read-only connectivity check, and saves the
-config to `C:\Users\<username>\.config\nas-photosync\config.yaml`. See
-[`quickstart.en.md`](quickstart.en.md) for the complete flow.
-
-In non-interactive environments you can also generate a template and fill it in
-manually (required fields default to blank), for example
-`nasphotosync config init --profile client-local` or
-`nasphotosync config init --profile client-webdav`; see
-[`configuration.en.md`](configuration.en.md) for minimum examples and all fields.
+Follow section 3 of [`quickstart.en.md`](quickstart.en.md) for preflight, the
+first sync, and verification. Windows enumerates drive letters automatically;
+you can also pass `--mount-point E:\` explicitly to `nasphotosync watch`. See
+sections 3 and 12 of [`commands.en.md`](commands.en.md) for all `watch` options
+and exit codes.
 
 ---
 
-## 5. First sync
+## 5. Windows behavior
 
-Check detection and target paths first without uploading or writing database/business state:
-
-```powershell
-nasphotosync inspect
-nasphotosync preview
-```
-
-Wait for a card and sync once:
-
-```powershell
-nasphotosync watch
-nasphotosync watch --mount-point E:\
-nasphotosync watch --timeout 600
-```
-
-Common options:
-
-```powershell
-nasphotosync watch --no-eject            # keep mounted (Windows never ejects anyway)
-nasphotosync watch --full-hash           # force full SHA-256
-nasphotosync watch --verify-sample 200   # spot-check 200 trusted photos
-```
-
-See [`commands.en.md`](commands.en.md) for all options and exit codes, and
-[`daily-use.en.md`](daily-use.en.md) for daily use and re-inserting the same card.
-
----
-
-## 6. Windows behavior
-
-- No automatic trigger, automatic eject, startup integration, or PTP/MTP;
-- Auto-detection enumerates drive letters; pass `--mount-point E:\` to select one;
-- Config and state default under `%USERPROFILE%`; logs default to
-  `%USERPROFILE%\.local\share\nas-photosync\logs\nasphotosync.log`;
+- Config, state, and cache default under `%USERPROFILE%`: the config is
+  `%USERPROFILE%\.config\nas-photosync\config.yaml`, and logs are
+  `%USERPROFILE%\.local\share\nas-photosync\logs\nasphotosync.log`, mainly in
+  English;
 - Characters invalid on Windows filenames are replaced with `_`, and reserved
   device names get a prefix;
 - `backend: sftp` needs system `ssh`/`sftp`; `backend: webdav` needs the
-  `nas-photosync[webdav]` extra.
+  `nas-photosync[webdav]` extra (install command in
+  [`quickstart.en.md`](quickstart.en.md)).
+
+See the introduction for the limits (no automatic trigger, eject, startup
+integration or PTP/MTP) and Task Scheduler usage; see section 4 for drive-letter
+auto-detection and explicit `--mount-point E:\`.
 
 ---
 
-## 7. Logs and status
+## 6. Going further and troubleshooting
 
-```powershell
-nasphotosync status
-Get-Content "$env:USERPROFILE\.local\share\nas-photosync\logs\nasphotosync.log" -Tail 50
-```
-
-Logs are mainly English; see [`daily-use.en.md`](daily-use.en.md) for `status` fields
-and log details.
-
----
-
-## 8. Post-install checklist
-
-- [ ] `nasphotosync inspect` recognizes the camera card;
-- [ ] `nasphotosync watch` uploads photos and exits 0;
-- [ ] Re-inserting the same card does not upload duplicates;
-- [ ] An ordinary USB drive is ignored silently (no upload, no chime);
-- [ ] Sound and notifications behave as expected;
-- [ ] `nasphotosync status` shows processed / present counts.
-
-Troubleshooting: [`troubleshooting.en.md`](troubleshooting.en.md).
+See [`daily-use.en.md`](daily-use.en.md) for log viewing, `status` fields, daily
+use, and general verification; [`notifications.en.md`](notifications.en.md) for
+sound and notifications; [`commands.en.md`](commands.en.md) for all commands and
+exit codes; and [`troubleshooting.en.md`](troubleshooting.en.md) for common
+problems (including PATH and installation).
 
 ---
 

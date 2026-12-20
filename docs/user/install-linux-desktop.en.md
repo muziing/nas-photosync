@@ -16,8 +16,10 @@ Both modes can coexist: with udev installed you can still run `nasphotosync watc
 manually.
 
 > Finish [`install-nas.en.md`](install-nas.en.md) before using SSH/SFTP. For
-> `backend: webdav` see [`configuration.en.md`](configuration.en.md) section 4.3 (no SSH
-> needed); for an already-mounted directory use `backend: local`. All fields are
+> `backend: webdav` see section 4.3 of [`configuration.en.md`](configuration.en.md)
+> (no SSH needed); for an already-mounted directory use `backend: local` (section
+> 2.2 of the same document). See [`quickstart.en.md`](quickstart.en.md) for
+> installation, interactive configuration, and first sync; all fields are
 > documented in [`configuration.en.md`](configuration.en.md).
 
 ---
@@ -33,85 +35,34 @@ manually.
 
 ---
 
-## 2. Install and initialize
+## 2. Desktop prerequisites
 
-Requires Python 3.12+, [uv](https://docs.astral.sh/uv/) or
-[pipx](https://pipx.pypa.io/). `backend: sftp` also needs OpenSSH Client (`ssh`,
-`sftp`, `ssh-keygen`) and the setup in [`install-nas.en.md`](install-nas.en.md). udev mode
-needs systemd and udisks2. If `backend: local` will run `ledger import --from-nas`
-or `audit --hash --adopt`, install `exiftool` locally; SFTP-side tools live on
-the NAS (see [`install-nas.en.md`](install-nas.en.md)).
-
-```bash
-uv tool install nas-photosync
-# or: pipx install nas-photosync
-nasphotosync --version
-
-# Install the optional extra for WebDAV
-# uv tool install 'nas-photosync[webdav]'
-# pipx install 'nas-photosync[webdav]'
-
-nasphotosync config init --interactive
-```
-
-Run `nasphotosync config init --interactive` in an interactive terminal; it
-asks you to choose the target backend (SSH/SFTP, local directory, or WebDAV),
-fill in required fields and the time zone, runs a read-only connectivity check,
-and saves the config to `~/.config/nas-photosync/config.yaml`. See
-[`quickstart.en.md`](quickstart.en.md) for the complete flow. In non-interactive
-environments you can also generate a template, for example
-`nasphotosync config init --profile client-sftp` (or `client-local` /
-`client-webdav`); required fields in the template are blank and must be filled
-using [`configuration.en.md`](configuration.en.md), then run
-`nasphotosync doctor`. If `nasphotosync: command not found` appears, add
-`~/.local/bin` to `PATH`, or run `uv tool update-shell` and reopen the terminal.
-Source installs are covered in [`../dev/development.md`](../dev/development.md).
+- udev auto-trigger needs systemd and udisks2 (a logged-in desktop user lets
+  udisks2 auto-mount removable media);
+- `backend: sftp` needs the system OpenSSH Client (`ssh`, `sftp`, `ssh-keygen`)
+  and the setup in [`install-nas.en.md`](install-nas.en.md);
+- If `backend: local` will run `ledger import --from-nas` or
+  `audit --hash --adopt`, install `exiftool` locally (SFTP-side tools live on the
+  NAS; see [`install-nas.en.md`](install-nas.en.md));
+- Install the program (Python 3.12+, [uv](https://docs.astral.sh/uv/) or
+  [pipx](https://pipx.pypa.io/)), configure interactively, run preflight, and
+  complete the first sync as described in [`quickstart.en.md`](quickstart.en.md);
+  see [`configuration.en.md`](configuration.en.md) for fields.
 
 ---
 
-## 3. Read-only detection check
+## 3. Option 1: local `watch`
 
-After inserting a card, check it without touching the NAS or database:
-
-```bash
-nasphotosync inspect
-nasphotosync preview          # fully offline target-name and candidate preview
-```
-
-If the card is not recognized, see [`troubleshooting.en.md`](troubleshooting.en.md).
+For occasional syncs, run `nasphotosync watch`: it scans once at startup (so a
+card inserted earlier is processed), waits for one card and uses
+`source.watch.settle_sec` to let the mount settle, then syncs once and exits;
+idle waiting does not hold the operation lock, and ordinary USB drives are
+ignored. See sections 3 and 12 of [`commands.en.md`](commands.en.md) for all
+options, behavior details, and exit codes.
 
 ---
 
-## 4. Option 1: local `watch`
-
-```bash
-nasphotosync watch
-```
-
-- Scans once at startup, so a card inserted earlier is processed; then polls for new
-  cards;
-- Waits `source.watch.settle_sec` (default 2 seconds) for the mount to settle;
-- Syncs once and exits; idle waiting does not hold the operation lock;
-- If another task is running, logs a warning and exits with code 1;
-- Ignores ordinary USB drives and keeps waiting; with several camera cards,
-  processes the first by path order.
-
-Common options:
-
-```bash
-nasphotosync watch --timeout 600          # wait up to 600 s; timeout exits 3
-nasphotosync watch --mount-point /media/user/SD_CARD
-nasphotosync watch --no-eject             # keep the card mounted this run
-nasphotosync watch --full-hash            # force full SHA-256
-nasphotosync watch --verify-sample 200    # spot-check 200 trusted photos
-nasphotosync --config ~/nas-photosync.yaml watch
-```
-
-See [`commands.en.md`](commands.en.md) section 12 for exit codes.
-
----
-
-## 5. Option 2: udev auto-trigger
+## 4. Option 2: udev auto-trigger
 
 Install the rule and trigger service (run as a normal user through `sudo`):
 
@@ -143,13 +94,6 @@ Repeated installation is idempotent; changed files are backed up as
 sudo "$(command -v nasphotosync)" system uninstall-udev
 ```
 
-Unplug the reader, wait 3 seconds, and replug it. Verify:
-
-```bash
-sudo "$(command -v nasphotosync)" system status
-sudo journalctl -u nas-photosync-trigger@* -f
-```
-
 By default (without `--automount`) the card must already be mounted:
 
 - A desktop user must be logged in so udisks2 can auto-mount removable media;
@@ -157,8 +101,8 @@ By default (without `--automount`) the card must already be mounted:
 - Supported filesystems are exFAT, vfat/FAT and NTFS.
 
 For headless or logged-out sync, use `--automount` from
-[`install-linux-headless.en.md`](install-linux-headless.en.md), or enable it on desktop
-too (the service mounts read-only and unmounts on exit).
+[`install-linux-headless.en.md`](install-linux-headless.en.md), or enable it on
+desktop too (the service mounts read-only and unmounts on exit).
 
 The udev rule is intentionally broad: ordinary USB drives also trigger the
 service, but the program rejects them as non-camera cards, exits silently, and
@@ -166,42 +110,44 @@ does not upload, beep or contact the NAS.
 
 ---
 
-## 6. Unmounting after sync
+## 5. Unmounting after sync
 
-`source.eject` controls unmounting (`watch --no-eject` overrides it for one run):
-
-| Value | Linux behavior |
-|---|---|
-| `auto` (default) | Try `udisksctl unmount`, usually without root |
-| `always` | Try platform tools, falling back to `sudo umount` |
-| `never` | Do not unmount |
-
-To keep the card mounted, set `source.eject: "never"` or pass `--no-eject`.
-With `--automount`, the service unmounts its own read-only mount; set
-`source.eject: "never"` to avoid a second attempt.
+See section 5 of [`daily-use.en.md`](daily-use.en.md) for the cross-platform
+behavior of each eject policy (`auto` / `always` / `never`), and section 5 of
+[`configuration.en.md`](configuration.en.md) for the field values;
+`watch --no-eject` overrides it for one run, and `source.eject: "never"` keeps
+the card mounted. With `--automount` on a desktop, the service mounts read-only
+and unmounts on exit; prefer `source.eject: "never"`. See
+[`install-linux-headless.en.md`](install-linux-headless.en.md).
 
 ---
 
-## 7. Logs, feedback and checklist
+## 6. udev verification
 
-Logs, `status`, sound and notifications are documented in
-[`daily-use.en.md`](daily-use.en.md) and [`notifications.en.md`](notifications.en.md).
+After installation, unplug the reader, wait 3 seconds, and replug it, then check:
 
-After installation, confirm:
+```bash
+sudo "$(command -v nasphotosync)" system status
+sudo journalctl -u nas-photosync-trigger@* -f
+```
 
-- [ ] `nasphotosync inspect` recognizes the camera card;
-- [ ] `nasphotosync watch` uploads photos and exits 0;
-- [ ] Re-inserting the same card does not upload duplicates;
-- [ ] udev triggers automatically and `journalctl` shows the run;
-- [ ] An ordinary USB drive is skipped silently;
-- [ ] The card is unmounted according to configuration;
-- [ ] Sound or desktop notifications behave as expected;
-- [ ] `nasphotosync status` shows processed / present counts.
+- [ ] `system status` shows that the udev rule and trigger service are installed;
+- [ ] Inserting a card produces this run's trigger and sync logs in `journalctl`;
+- [ ] An ordinary USB drive is skipped silently without contacting the NAS or
+      beeping;
+- [ ] The card is unmounted according to `source.eject`.
+
+Logs, status, sound, and notifications are documented in
+[`daily-use.en.md`](daily-use.en.md) and
+[`notifications.en.md`](notifications.en.md); first sync and verification are in
+[`quickstart.en.md`](quickstart.en.md); see
+[`troubleshooting.en.md`](troubleshooting.en.md) for problems.
 
 ---
 
 ## Next steps
 
+- First install, interactive configuration, and first sync: [`quickstart.en.md`](quickstart.en.md)
 - Daily use and fast skip: [`daily-use.en.md`](daily-use.en.md)
 - Configuration fields: [`configuration.en.md`](configuration.en.md)
 - Ledger, recovery and `verify-card`: [`ledger-and-recovery.en.md`](ledger-and-recovery.en.md)
