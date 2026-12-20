@@ -105,7 +105,6 @@ plugins:
             原生 WebDAV 后端: WebDAV Backend
             Docker 部署设计: Docker Deployment Design
             声音与通知设计: Audio and Notification Design
-            图库集成: Library Integration
             命令钩子设计: Command Hooks Design
             PyPI 分发设计: PyPI Distribution Design
             流程与规划: Process and Planning
@@ -113,9 +112,8 @@ plugins:
             安全加固基线: Security Hardening Baseline
             发布流程: Release Process
             项目定位: Project Positioning
-            竞品参考: Competitive Reference
-            多卡队列草案（未实现）: Multi-Card Queue Draft (Not Implemented)
             测试与验收: Testing and Acceptance
+            实机验收入口: Real-Machine Acceptance Entry
             Windows 回归测试计划: Windows Regression Test Plan
             NAS Docker 验收计划: NAS Docker Test Plan
             fnOS WebDAV 验收计划: fnOS WebDAV Test Plan
@@ -161,7 +159,6 @@ nav:
           - 原生 WebDAV 后端: dev/design/webdav-backend-design.md
           - Docker 部署设计: dev/design/docker-deployment-design.md
           - 声音与通知设计: dev/design/audio-notification-design.md
-          - 图库集成: dev/design/library-integration.md
           - 命令钩子设计: dev/design/command-hooks-design.md
           - PyPI 分发设计: dev/design/pypi-distribution-design.md
       - 流程与规划:
@@ -169,9 +166,8 @@ nav:
           - 安全加固基线: dev/security-hardening.md
           - 发布流程: dev/release.md
           - 项目定位: dev/design/project-positioning.md
-          - 竞品参考: dev/design/competitive-reference.md
-          - 多卡队列草案（未实现）: dev/design/multi-card-queue-design.md
       - 测试与验收:
+          - 实机验收入口: dev/test-plans/README.md
           - Windows 回归测试计划: dev/test-plans/windows-test-plan.md
           - NAS Docker 验收计划: dev/test-plans/nas-docker-test-plan.md
           - fnOS WebDAV 验收计划: dev/test-plans/fnos-webdav-test-plan.md
