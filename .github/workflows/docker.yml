@@ -31,9 +31,10 @@ on:
       - ".github/workflows/docker.yml"
   workflow_dispatch:
 
+# 顶层只保留读取权限；packages: write 仅授予真正推送镜像的 publish job，
+# PR smoke 等 job 不会继承写包权限，也不登录任何 registry。
 permissions:
   contents: read
-  packages: write
 
 env:
   IMAGE_NAME: ghcr.io/${{ github.repository }}
@@ -41,12 +42,16 @@ env:
 
 jobs:
   smoke:
-    name: Smoke test image variants
+    name: Smoke test image variants (no credentials)
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # actions/checkout v7
+        with:
+          persist-credentials: false
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # docker/setup-buildx-action v4
@@ -89,9 +94,14 @@ jobs:
     needs: [smoke]
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # actions/checkout v7
+        with:
+          persist-credentials: false
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # docker/setup-buildx-action v4

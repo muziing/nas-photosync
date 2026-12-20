@@ -3,7 +3,7 @@
 > Document type: installation guide
 > Status: current (verified on fnOS, 2026-12-14)
 > Platforms: Docker-capable NAS (fnOS / Synology / QNAP, etc.)
-> Last updated: 2026-12-18
+> Last updated: 2026-12-19
 
 This page covers a USB card reader attached to the NAS and NAS PhotoSync
 running in a container. The container reads the card and writes to NAS-local
@@ -58,6 +58,15 @@ Example layout:
 
 The container runs as `1000:1000` by default. Override `user:` in Compose or
 build with matching `PUID`/`PGID` values.
+
+The example Compose file enables runtime hardening: the container root
+filesystem is read-only (`read_only: true`), all Linux capabilities are dropped
+(`cap_drop: ["ALL"]`), and `no-new-privileges:true` is set. The program
+directory `/app` is not writable, `/config` is mounted read-only, and only the
+mounted `/state`, `/cache`, `/photos`, `/ledger`, and `/tmp` are writable.
+`/tmp` is a 64 MB tmpfs by default (`noexec,nosuid,nodev,mode=1777`). If WebDAV import or
+verification inside the container needs to stage a larger single file, increase
+the `tmpfs` size in Compose or use a dedicated persistent volume.
 
 Mounting `/run/udev` read-only lets `findmnt` inside the container read the
 card's filesystem UUID. With a stable card identity, `fast-skip` can hit and a
@@ -197,7 +206,8 @@ Configuration and mount notes:
 - WebDAV has no remote shell, so `ledger import --from-nas` and
   `audit --hash --adopt` stream files to the client to compute hashes and
   metadata; expect extra download traffic and ensure `/tmp` (or the system
-  temporary directory) can hold the largest single file;
+  temporary directory) can hold the largest single file; the example Compose
+  file defaults `/tmp` to a 64 MB tmpfs, adjust it as described above;
 - for offline distribution, run
   `scripts/export-image.sh -t nas-photosync:0.7.0-local-webdav`; the default
   output is `nas-photosync-0.7.0-local-webdav.tar.gz`.
@@ -228,6 +238,10 @@ the ledger directory must be prepared separately.
 docker run -d \
   --name nas-photosync \
   --restart unless-stopped \
+  --read-only \
+  --cap-drop ALL \
+  --security-opt no-new-privileges:true \
+  --tmpfs /tmp:rw,nosuid,nodev,noexec,size=64m,mode=1777 \
   --user 1000:1000 \
   -e TZ=Asia/Shanghai \
   -v "$PWD/config:/config:ro" \
@@ -251,10 +265,17 @@ A card that stays inserted is not synced repeatedly.
 
 ### 4.6 Building with restricted network
 
-The image defaults to the upstream `python:3.14-slim` and
-`ghcr.io/astral-sh/uv:0.13.14` images, and does not depend on the BuildKit
-`docker/dockerfile` frontend image. If the NAS or the build host cannot reach
-Docker Hub / ghcr.io directly, you have two options:
+The image defaults to base images pinned to upstream multi-architecture
+digests:
+
+```text
+python:3.14-slim@sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76
+ghcr.io/astral-sh/uv:0.13.14@sha256:c27ad011934a5ce853963fef628d402706dac38f6621bf9ccdae416e8fb225e8
+```
+
+and does not depend on the BuildKit `docker/dockerfile` frontend image. If the
+NAS or the build host cannot reach Docker Hub / ghcr.io directly, you have two
+options:
 
 1. **Configure a proxy for the Docker daemon** (recommended; covers `docker.io`,
    `ghcr.io`, and Compose builds):
@@ -280,12 +301,15 @@ Docker Hub / ghcr.io directly, you have two options:
 
    ```bash
    docker build \
-     --build-arg PYTHON_IMAGE=docker.m.daocloud.io/library/python:3.14-slim \
-     --build-arg UV_IMAGE=ghcr.m.daocloud.io/astral-sh/uv:0.13.14 \
+     --build-arg PYTHON_IMAGE=docker.m.daocloud.io/library/python:3.14-slim@sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76 \
+     --build-arg UV_IMAGE=ghcr.m.daocloud.io/astral-sh/uv:0.13.14@sha256:c27ad011934a5ce853963fef628d402706dac38f6621bf9ccdae416e8fb225e8 \
      -t nas-photosync:local .
    ```
 
-   For Compose builds, put the same values into `build.args`.
+   For Compose builds, put the same values into `build.args`. Keep the
+   `@sha256:` digest when overriding the mirror; do not fall back to a mutable
+   tag. If a mirror serves a different digest, verify it with
+   `docker buildx imagetools inspect <image:tag>` before pinning.
 
 Notes:
 
@@ -356,8 +380,9 @@ the container unhealthy.
 | Container cannot read the card | permissions on `/vol00` and parents; on fnOS add the `Administrators` group via `group_add` |
 | Write failures | container UID/GID permissions on `/photos` and `/ledger` |
 | Ledger push failures | `/state` is persistent; outbox is retained |
-| Base image pull times out during build | configure a daemon proxy, or use `--build-arg PYTHON_IMAGE=` to point at a mirror |
-| `ghcr.io` is unreachable | `--build-arg UV_IMAGE=ghcr.m.daocloud.io/astral-sh/uv:0.13.14`, or use a daemon proxy |
+| Base image pull times out during build | configure a daemon proxy, or use `--build-arg PYTHON_IMAGE=docker.m.daocloud.io/library/python:3.14-slim@sha256:...` to point at a mirror (keep the digest) |
+| `ghcr.io` is unreachable | `--build-arg UV_IMAGE=ghcr.m.daocloud.io/astral-sh/uv:0.13.14@sha256:...`, or use a daemon proxy |
+| `Read-only file system` inside the container | only mounted `/state`, `/cache`, `/photos`, `/ledger`, and `/tmp` are writable; verify those mounts and enlarge the `/tmp` tmpfs if needed |
 | Container unhealthy | inspect `doctor --offline --json` checks |
 | `webdav_extra` error under a WebDAV config | are you using the default slim image? Use an image built with `WITH_WEBDAV=1` |
 | WebDAV password-file permission error | host `config/webdav.pass` must be `600` and readable by the container UID |

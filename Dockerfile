@@ -11,13 +11,18 @@
 # 说明：
 # - 不使用 BuildKit `# syntax` 指示行：本文件没有 BuildKit 专属语法，去掉后
 #   构建不再需要额外从 docker.io 拉取 `docker/dockerfile` frontend 镜像；
-# - 两个基础镜像通过全局 ARG 暴露，网络受限环境可在构建时覆盖，例如：
-#     --build-arg PYTHON_IMAGE=docker.m.daocloud.io/library/python:3.14-slim
-#     --build-arg UV_IMAGE=ghcr.m.daocloud.io/astral-sh/uv:0.13.14
-#   默认值保持上游地址，避免把第三方镜像站写死，便于在任意网络环境复现构建。
+# - 两个基础镜像默认同时固定 tag 与上游多架构 index digest（2026-12-19 通过
+#   `docker buildx imagetools inspect` 核实），升级时需同时更新 tag 与 digest：
+#     docker buildx imagetools inspect python:3.14-slim
+#     docker buildx imagetools inspect ghcr.io/astral-sh/uv:0.13.14
+#   网络受限环境可通过全局 ARG 覆盖完整引用，例如：
+#     --build-arg PYTHON_IMAGE=docker.m.daocloud.io/library/python:3.14-slim@sha256:<digest>
+#     --build-arg UV_IMAGE=ghcr.m.daocloud.io/astral-sh/uv:0.13.14@sha256:<digest>
+#   覆盖时仍应保留 `@sha256:` digest，避免退回到可变 tag；默认值保持上游地址，
+#   避免把第三方镜像站写死，便于在任意网络环境复现构建。
 
-ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.13.14
-ARG PYTHON_IMAGE=python:3.14-slim
+ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.13.14@sha256:c27ad011934a5ce853963fef628d402706dac38f6621bf9ccdae416e8fb225e8
+ARG PYTHON_IMAGE=python:3.14-slim@sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76
 
 FROM ${UV_IMAGE} AS uv
 
@@ -32,6 +37,9 @@ ENV PYTHONUNBUFFERED=1 \
     UV_LINK_MODE=copy \
     PATH="/app/.venv/bin:${PATH}"
 
+# apt 包不精确固定到某个 Debian 版本号：Debian 仓库会移除被安全更新替代的旧
+# 版本，精确固定会让基础镜像更新后无法构建；基础镜像本身已由 digest 固定，
+# apt 仓库元数据由 Debian 签名校验，这里只安装运行所需的最小包集合。
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         ca-certificates \
@@ -54,12 +62,14 @@ ARG WITH_WEBDAV=0
 
 RUN set -eu; \
     case "${WITH_WEBDAV}" in \
-        0) uv sync --frozen --no-dev --no-editable ;; \
-        1) uv sync --frozen --no-dev --no-editable --extra webdav ;; \
+        0) uv sync --locked --no-dev --no-editable ;; \
+        1) uv sync --locked --no-dev --no-editable --extra webdav ;; \
         *) echo "WITH_WEBDAV must be 0 or 1" >&2; exit 2 ;; \
     esac; \
     mkdir -p /config /state /cache /photos /ledger /cards \
-    && chown -R photosync:photosync /app /config /state /cache /photos /ledger /cards
+    && chown -R photosync:photosync /config /state /cache /photos /ledger /cards
+# /app 保持 root 所有且运行用户不可写，避免容器内进程改写代码或 venv；
+# 持久化/可写目录通过挂载显式提供。
 
 USER photosync
 

@@ -1,8 +1,8 @@
 # Docker 部署设计
 
 > 文档类型：设计说明
-> 状态：当前（2026-12-14 已在 fnOS 实机验收）
-> 最后更新：2026-12-18
+> 状态：当前（2026-12-14 已在 fnOS 实机验收；2026-12-19 完成 SEC-09 镜像固定与运行期加固）
+> 最后更新：2026-12-19
 > 读者：维护容器镜像、调整部署方式或排查 NAS 容器问题的开发者
 >
 > 相关文档：
@@ -48,25 +48,46 @@
 `Dockerfile` 采用两阶段构建：
 
 ```text
-ARG UV_IMAGE / ARG PYTHON_IMAGE        # 默认上游地址，可按网络环境覆盖
-  ├─ stage uv      ghcr.io/astral-sh/uv:<ver>   # 只提供 /uv、/uvx 静态二进制
-  └─ stage runtime python:3.14-slim
+ARG UV_IMAGE / ARG PYTHON_IMAGE        # 默认 tag@sha256:...；可按网络环境覆盖（仍保留 digest）
+  ├─ stage uv      ghcr.io/astral-sh/uv:0.13.14@sha256:c27ad...  # 只提供 /uv、/uvx
+  └─ stage runtime python:3.14-slim@sha256:f184ac...
        ├─ apt: ca-certificates / libimage-exiftool-perl / openssh-client / tzdata
        ├─ groupadd/useradd photosync（UID/GID 可由 PUID/PGID 覆盖）
        ├─ COPY --from=uv /uv /uvx /bin/
        ├─ COPY pyproject.toml uv.lock README.md LICENSE src
        ├─ ARG WITH_WEBDAV=0（默认只做基础 uv sync；=1 时额外 --extra webdav）
-       ├─ uv sync --frozen --no-dev --no-editable [--extra webdav]
+       ├─ uv sync --locked --no-dev --no-editable [--extra webdav]
+       ├─ 仅 chown /config /state /cache /photos /ledger /cards；/app 保持 root 所有且不可写
        └─ ENTRYPOINT nasphotosync；CMD watch --loop --config /config/config.yaml
 ```
+
+基础镜像 digest 在 2026-12-19 通过 `docker buildx imagetools inspect` 核实并同时
+固定 tag 与上游多架构 index digest：
+
+```text
+ghcr.io/astral-sh/uv:0.13.14@sha256:c27ad011934a5ce853963fef628d402706dac38f6621bf9ccdae416e8fb225e8
+python:3.14-slim@sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76
+```
+
+升级时需同时更新 tag 与 digest（先核实再改 `Dockerfile` 与测试）：
+
+```bash
+docker buildx imagetools inspect python:3.14-slim
+docker buildx imagetools inspect ghcr.io/astral-sh/uv:0.13.14
+```
+
+网络受限时用 `--build-arg PYTHON_IMAGE=...` / `--build-arg UV_IMAGE=...`
+覆盖完整 `tag@sha256:` 引用；覆盖时应保留 digest，不要退回到可变 tag。
 
 设计要点：
 
 | 决策 | 原因 |
 |---|---|
 | 不写 `# syntax=docker/dockerfile:1` | 文件没有 BuildKit 专属语法；去掉后构建不再依赖 `docker/dockerfile` frontend 镜像 |
-| 基础镜像用全局 `ARG` | 默认保持上游地址，网络受限环境用 `--build-arg` 指向镜像站，仓库不写死第三方镜像 |
-| `uv sync --no-editable` | 依赖装进镜像 venv，运行期不需要源码目录或联网 |
+| 基础镜像用全局 `ARG` 并固定 digest | 默认保持上游地址与不可变内容；网络受限环境用 `--build-arg` 指向镜像站，覆盖时仍保留 `@sha256:`，仓库不写死第三方镜像 |
+| `uv sync --locked --no-editable` | `--locked` 校验 `pyproject.toml` 与 `uv.lock` 一致（`--frozen` 不校验）；依赖装进镜像 venv，运行期不需要源码目录或联网 |
+| `/app` 保持 root 所有 | 运行用户对程序与 venv 不可写，容器内进程无法改写代码；运行期只依赖挂载的持久目录与 `/tmp` |
+| apt 包不固定到 Debian 精确版本 | Debian 仓库会移除被安全更新替代的旧版本，精确固定会让基础镜像更新后无法构建；基础镜像已由 digest 固定，apt 源使用签名元数据，并只安装运行所需的最小包集合；如需更强可复现性可在未来评估固定 Debian snapshot |
 | 保留 `exiftool` | `ledger import --from-nas` 在容器内即可运行，不依赖宿主机 |
 | 保留 `openssh-client` | sftp 后端仍可在容器中使用；local 后端不需要，但保留兼容 |
 | 非 root 用户 | 以 `user: "1000:1001"` 之类的宿主 UID/GID 运行，避免照片变成 root 所有 |
@@ -93,8 +114,10 @@ ARG UV_IMAGE / ARG PYTHON_IMAGE        # 默认上游地址，可按网络环境
 | `/run/udev` | `/run/udev` | 只读 | 让容器内 `findmnt` 读到卡的文件系统 UUID（见 5.2） |
 
 配置与照片目录**只通过挂载进入容器**：镜像只复制程序与依赖，构建上下文由
-`.dockerignore` 排除 `docs`、`tests`、`scripts`、`.git` 等，个人路径
-不会被打进镜像层。
+`.dockerignore` 排除 `docs`、`tests`、`scripts`、`devtools`、`.git`、
+`.local-notes/`、`.env*`、`config/`、`*.db*`、`*.sqlite*`、`*.pem`、`*.key`、
+`*.log`、`__pycache__/`、`*.pyc` 等敏感或开发产物（与 `.gitignore` 对齐审查），
+个人路径不会被打进镜像层。
 
 ### 3.2 配置与路径
 
@@ -117,8 +140,15 @@ ARG UV_IMAGE / ARG PYTHON_IMAGE        # 默认上游地址，可按网络环境
 - 外接存储的**父目录**必须可穿越：fnOS 的 `/vol00` 默认 `000`，容器内
   会 `Permission denied`，`chmod 711 /vol00` 只授予穿越、不授予列目录；
 - 不要用 `chmod 777` 解决权限问题，优先对齐 UID/GID 或组；
-- 安全基线：`no-new-privileges: true`、卡目录只读、不使用 `privileged`、
-  不挂载 `/var/run/docker.sock`。
+- 安全基线：`no-new-privileges: true`、根文件系统只读（`read_only: true`）、
+  丢弃全部 capability（`cap_drop: ["ALL"]`）、卡目录只读、不使用 `privileged`、
+  不挂载 `/var/run/docker.sock`；
+- 根文件系统只读时仅 bind mount 的持久目录（`/state`、`/cache`、`/photos`、
+  `/ledger`）和 `/tmp` tmpfs（compose 默认 `64m`、`noexec,nosuid,nodev`、
+  `mode=1777`）可写；镜像内 `/app` 归 root 所有不可写。WebDAV 导入/校验临时
+  文件较大时需按最大单文件调大 `/tmp` 或改用专用持久卷；
+- 容器内不依赖额外 Linux capabilities，直接 `docker run` 时也建议传入
+  `--read-only --cap-drop ALL --security-opt no-new-privileges:true` 与 `/tmp` tmpfs。
 
 实测结论：在 fnOS 上，`/vol1/1000/Photos` 的 POSIX 权限是 `root:root 700`，
 但 ZFS `trimacl` 对 UID 1000 生效，容器内 UID 1000 可以正常读写；外接存储
@@ -158,7 +188,7 @@ ARG UV_IMAGE / ARG PYTHON_IMAGE        # 默认上游地址，可按网络环境
 
 | 渠道 | 实现 | 适用 |
 |---|---|---|
-| GHCR 预构建 | [`.github/workflows/docker.yml`](https://github.com/muziing/nas-photosync/blob/master/.github/workflows/docker.yml)：推送 `v*` 标签触发 buildx，产出 `:<version>`、`:<major>.<minor>`、`:latest`；所有 Actions 固定完整 commit SHA，由 Dependabot 每周更新并人工审核（[`release.md`](../release.md)） | NAS 可访问 `ghcr.io`（或镜像站） |
+| GHCR 预构建 | [`.github/workflows/docker.yml`](https://github.com/muziing/nas-photosync/blob/master/.github/workflows/docker.yml)：推送 `v*` 标签触发 buildx，产出 `:<version>`、`:<major>.<minor>`、`:latest`；所有 Actions 固定完整 commit SHA，由 Dependabot 每周更新并人工审核（[`release.md`](../release.md)）；workflow 顶层仅 `contents: read`，`packages: write` 只授予 `publish` job；PR smoke 为无凭据最小权限 job（checkout 不保留凭据、不登录 registry），镜像内容检查在 `--network none --cap-drop ALL --read-only --security-opt no-new-privileges:true` + `/tmp` tmpfs 隔离容器中执行 | NAS 可访问 `ghcr.io`（或镜像站） |
 | 离线导入 | [`scripts/export-image.sh`](https://github.com/muziing/nas-photosync/blob/master/scripts/export-image.sh)：`docker save \| gzip -1`，再 `docker load` | NAS 不联网、内网部署 |
 | 本地构建 | `docker build`（网络受限时配合 `--build-arg` 与 `--network host`） | 开发验证、定制镜像 |
 | 可选 WebDAV 构建 | `docker build --build-arg WITH_WEBDAV=1 -t nas-photosync:<version>-local-webdav .` | 容器不在 NAS 本机或目标目录无法方便 bind mount 的边缘场景 |
@@ -220,10 +250,12 @@ x86_64 / exfat 卡 64 GB）：
 | 热插拔 | 拔插后自动发现并再次同步 |
 | compose `up/stop/down` | 正常，无残留容器 |
 | Dockerfile 默认 / `WITH_WEBDAV=1` 两种构建 | 2026-12-18 本地构建并通过 `devtools/check-docker-image.py`：默认镜像无 httpx，WebDAV 镜像可导入 httpx，非法参数构建失败；CI 冒烟 workflow 已接入 |
+| SEC-09 镜像固定与运行期加固 | 2026-12-19 本地构建默认/WebDAV 镜像（基础镜像 digest 固定、`uv sync --locked`、`/app` root 所有）并通过隔离模式 `check-docker-image.py`；compose 示例配置 `read_only: true`、`cap_drop: ["ALL"]`、`/tmp` tmpfs 与 `no-new-privileges`，本地验证 `docker compose config` 与只读容器内 `doctor --offline` |
 
 未验证：
 
 - 容器内原生 WebDAV 连接真实 NAS 的实机同步（本轮只验证镜像构建与依赖内容，不改变默认验收范围）；
+- SEC-09 加固后的 compose（只读根文件系统 + tmpfs）在真实 NAS 上的完整长跑复测（本轮在开发机 Docker 上验证配置解析、隔离镜像检查与只读容器内 `doctor --offline`）；
 - 其他 NAS 厂商（群晖、威联通）与不同 UID 映射；
 - ARM64 架构；
 - 大文件/视频、长时间运行（>24h）、容器重建后的完整恢复；
@@ -243,6 +275,8 @@ x86_64 / exfat 卡 64 GB）：
 | 日志轮转放在 compose | 由部署方决定保留策略，应用不绑定宿主机 | 用户必须显式配置 |
 | NAS 内路径 + 相对账本 | SSH 与 Docker 共享账本，切换部署方式不重传 | 要求照片根目录语义一致 |
 | WebDAV extra 只做本地构建参数，不发布官方 tag | 主力 Docker 场景是 NAS 本机 `local`；WebDAV 只覆盖容器不在 NAS 本机或目标挂载受限的边缘场景，避免增加发布/测试矩阵 | 需要 WebDAV 的用户需自行构建；若后续出现明确需求再扩展发布矩阵 |
+| 基础镜像 tag + digest 固定，apt 不精确锁版本 | 防止上游 tag 漂移；apt 仓库不保留旧版本，精确锁版本会使构建不可复现地失败，安全更新应随 Debian 仓库签名分发 | 升级基础镜像需维护者手动核实 digest 并同步更新测试（见 §2 命令） |
+| 运行期只读根文件系统 + 丢弃全部 capability + `/tmp` tmpfs | 容器内进程无法改写镜像代码或获得额外能力；临时文件需求集中在 `/tmp` | WebDAV 大文件临时空间受 tmpfs 大小限制，需要部署方按需调大 |
 
 ---
 
