@@ -235,7 +235,7 @@ app/watch_loop.py          # watch --loop 控制流事件
 
 本项目不内置 ntfy、Webhook 或第三方推送适配器，推荐由包装脚本读取环境变量后
 调用外部服务。完整的 ntfy 包装脚本、配置示例与安全说明统一维护在用户文档
-[`../../user/notifications.md`](../../user/notifications.md) 第 3.3 节；
+[`../../user/notifications.md`](../../user/notifications.md) 第 3.2 节；
 设计文档不再保留第二份脚本，避免示例漂移。复杂脚本可读取 stdin JSON，不需要
 解析本地化文案；token/主题等敏感值通过环境变量或受保护文件提供。
 

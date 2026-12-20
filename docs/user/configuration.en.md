@@ -125,40 +125,19 @@ nasphotosync config init --interactive
   mode `0600` on POSIX; after saving it prints next steps: `doctor`, `inspect`,
   `watch`;
 - Exit codes: `0` saved or unchanged; `1` cancelled or save declined; `2` error or
-  unsupported profile.
+  unsupported profile. See [`commands.en.md`](commands.en.md) section 15 for the
+  command flags and exit-code overview.
 
 ### 1.3 Generate templates and migrate legacy files
 
-Non-interactive template generation (`--profile ...` templates leave required
-fields as empty strings for you to fill; an existing file is refused unless
-`--force` is given, which applies the profile on top of the existing config and
-preserves other fields):
-
-```bash
-nasphotosync config init --profile client-sftp
-nasphotosync config init --profile client-local
-nasphotosync config init --profile client-webdav
-nasphotosync config init --profile nas-docker
-```
-
-The `nas-docker` profile uses fixed container paths `/photos`, `/ledger`,
-`/state`, `/cache`, and `/cards` and does not support the interactive wizard; see
-[`install-nas-docker.en.md`](install-nas-docker.en.md).
-
-Migrate a legacy file:
-
-```bash
-nasphotosync config migrate --dry-run   # only check whether migration is needed
-nasphotosync config migrate             # write back (default)
-```
-
-A `config.yaml.bak` backup is kept; `--write` is an explicit equivalent.
+See [`commands.en.md`](commands.en.md) section 15 for the CLI usage of
+`nasphotosync config init --profile ...` and `nasphotosync config migrate`,
+profile template contents, `--force`, `--dry-run`/`--write`, and backup behavior;
+see section 3 on this page for loading and migration rules.
 
 On POSIX the config directory is `0700` and the config file and migration backup
 are `0600`; config is saved atomically and a failed save preserves the original
-file. State, cache, outbox, journal and log directories are `0700`, and sensitive
-files such as databases, manifests, ledger files, cached photos and log files
-are `0600`. Existing configs with broad permissions warn and are tightened when
+file. Existing configs with broad permissions warn and are tightened when
 possible; read-only mounts still load with a warning. Windows does not apply
 POSIX permission-bit semantics.
 
@@ -620,7 +599,8 @@ Effective cache limit:
 min(max_size_gb, free space - min_free_gb)
 ```
 
-If the result is not positive, the sync fails before copying.
+If the result is not positive, the sync fails before copying. On POSIX the cache
+directory is `0700`, and sensitive files such as cached photos are `0600`.
 
 ---
 
@@ -632,7 +612,9 @@ If the result is not positive, the sync fails before copying.
 |---|---|---|---|
 | `photos.layout` | `flat` | `flat` / `monthly` | Target directory layout |
 
-`monthly` creates `YYYY-MM` subdirectories from the capture month.
+`flat` places photos directly in the photo root; `monthly` creates `YYYY-MM`
+subdirectories from the capture month (for example `2026-12/`). `monthly` uses
+the capture time from EXIF when available and falls back to file mtime.
 `photos.layout` only affects future uploads: changing it does not move existing
 files, and there is no migration or reorganization tool for existing files.
 `flat` and `monthly` may coexist long-term without affecting sync, reconcile,
@@ -666,7 +648,7 @@ value must be a non-negative integer; values above 36500 days are clamped with a
 warning; `0` disables the time window. This setting does not change
 `--full-hash` / `--no-fast-path`. Permission or ownership anomalies in the
 manifest or ledger cache are warned about, tightened and degrade to a full hash;
-see [`daily-use.en.md`](daily-use.en.md) section 3 for the full trust boundary.
+see [`daily-use.en.md`](daily-use.en.md) section 2 for the full trust boundary.
 
 ### 8.4 `audit`
 
@@ -701,24 +683,23 @@ path is refused.
 
 ### 9.2 `feedback`
 
-```yaml
-feedback:
-  sound:
-    mode: auto          # auto | desktop | buzzer | off
-    volume: 0.8
-    success_pattern: rising
-    failure_pattern: falling
-  notifications:
-    mode: auto          # auto | always | off
-    timeout_sec: 6
-    notify_no_photos: true
-    notify_started: true
-    notify_ejected: true
-    show_mount_point: true
-```
+| Key | Default | Description |
+|---|---|---|
+| `feedback.sound.mode` | `auto` | `auto`, `desktop`, `buzzer`, or `off` |
+| `feedback.sound.volume` | `0.8` | Volume (0–1, applies to desktop audio only) |
+| `feedback.sound.success_pattern` | `rising` | Success chime: `rising`, `falling`, `double`, or `none` |
+| `feedback.sound.failure_pattern` | `falling` | Failure chime; same values as the success chime |
+| `feedback.notifications.mode` | `auto` | `auto`, `always`, or `off` |
+| `feedback.notifications.timeout_sec` | `6` | Desktop notification timeout in seconds; must be non-negative |
+| `feedback.notifications.notify_no_photos` | `true` | Whether to notify when there are no new photos |
+| `feedback.notifications.notify_started` | `true` | Whether to notify when a camera card is detected and sync starts |
+| `feedback.notifications.notify_ejected` | `true` | Whether to notify after the program ejects the card automatically |
+| `feedback.notifications.show_mount_point` | `true` | Whether to show the mount point in notifications |
 
-In containers, on NAS-local runs, and on headless systems, set sound and
-notifications to `"off"`.
+See [`notifications.en.md`](notifications.en.md) for trigger timing, platform
+backend selection, notification events, and recommended combinations; common
+container, NAS-local and headless combinations (such as setting sound and
+notifications to `"off"`) are also documented there.
 
 ### 9.3 `hooks`
 
@@ -771,6 +752,22 @@ Events:
 - See
   [`../dev/design/command-hooks-design.md`](../dev/design/command-hooks-design.md)
   for the complete payload and contract.
+
+Commands inherit the existing process environment; the `NASPHOTOSYNC_*`
+environment variables mirror the stdin JSON fields (booleans are lowercase
+strings, numbers are decimal strings):
+
+```text
+NASPHOTOSYNC_EVENT        NASPHOTOSYNC_STATUS       NASPHOTOSYNC_EXIT_CODE
+NASPHOTOSYNC_DRY_RUN      NASPHOTOSYNC_BENIGN       NASPHOTOSYNC_UPLOADED
+NASPHOTOSYNC_FAILED       NASPHOTOSYNC_MOUNT_POINT  NASPHOTOSYNC_HOST_ID
+NASPHOTOSYNC_VERSION
+```
+
+The stdin JSON also carries `verified`, `size_only`, `verification_mode`,
+`device`, `detail`, `time` and similar fields; `mount_point` / `device` may be
+`null`, and `NASPHOTOSYNC_MOUNT_POINT` is an empty string when there is no mount
+point. The payload contains no per-file paths, file names or GPS.
 
 ### 9.4 Language and time zone
 
@@ -912,110 +909,31 @@ language: auto
 
 ---
 
-## 11. Common scenarios
+## 11. Common changes quick reference
 
-### Use a local directory or mounted share
-
-```yaml
-destination:
-  backend: local
-  local:
-    photos_dir: /mnt/nas/Photos
-    ledger_dir: /mnt/nas/.nas-photosync/ledger
-```
-
-### First-time setup or editing an existing config (interactive wizard)
-
-```bash
-nasphotosync config init --interactive
-```
-
-The wizard asks only for required fields and the time zone, supports in-place
-editing of an existing config, and runs a read-only connectivity check before
-saving.
-
-### Run in a container (template)
-
-```bash
-nasphotosync config init --profile nas-docker
-```
-
-The template uses `backend: local` with fixed container paths `/photos`,
-`/ledger`, `/state`, `/cache`, and `/cards`, enables `watch.loop`, and turns off
-eject and desktop feedback. The Docker `/config` mount is read-only, so
-`--interactive` is not available; generate the template on the host and edit it
-there; see [`install-nas-docker.en.md`](install-nas-docker.en.md).
-
-### Keep the SD card mounted
-
-```yaml
-source:
-  eject: never
-```
-
-Note: with the headless `system install-udev --automount` mode, the service
-lifecycle exclusively owns mounts and unmounts even when `source.eject` is
-`never`. To keep the card mounted, do not enable `--automount`; use fstab/udisks
-or a manual mount instead.
-
-### Reduce insert notifications
-
-```yaml
-feedback:
-  notifications:
-    notify_started: false
-    notify_ejected: false
-```
-
-### Headless notifications or post-sync integration
-
-See §9.3 on this page for the configuration block, event semantics, and
-validation rules, and [`notifications.en.md`](notifications.en.md) for the wrapper
-script and ntfy example.
-
-### Switch to monthly directories
-
-```yaml
-photos:
-  layout: monthly
-```
-
-> Note: switching affects only future uploads. Existing files are not moved and
-> there is no layout migration tool. Old and new layouts will coexist; if you
-> want a uniform directory structure, choose the layout at the start.
-
-### Slow link or large videos
-
-```yaml
-transfer:
-  timeout:
-    min_speed_mib_s: 1.0
-    max_sec: 28800
-```
+| Goal | Field / command to change | See |
+|---|---|---|
+| Use a local directory or mounted share | `destination.backend: local`, `destination.local.*` | Sections 2.2 and 4.1 on this page |
+| Use native WebDAV without SSH | `destination.backend: webdav`, `destination.webdav.*` | Section 4.3 on this page |
+| First-time setup or editing an existing config | `nasphotosync config init --interactive` | Section 1.2 on this page, [`commands.en.md`](commands.en.md) section 15.2 |
+| Run in a container (template) | `nasphotosync config init --profile nas-docker` | [`commands.en.md`](commands.en.md) section 15.1, [`install-nas-docker.en.md`](install-nas-docker.en.md) |
+| Keep the SD card mounted | `source.eject: never` | Section 5 on this page, [`install-linux-headless.en.md`](install-linux-headless.en.md) |
+| Reduce notifications or adjust sound/notification combinations | `feedback.sound.*`, `feedback.notifications.*` | Section 9.2 on this page, [`notifications.en.md`](notifications.en.md) |
+| Headless notifications or post-sync integration | `hooks.commands` | Section 9.3 on this page, [`notifications.en.md`](notifications.en.md) |
+| Switch to monthly directories | `photos.layout: monthly` | Section 8.1 on this page |
+| Slow link or large videos | `transfer.timeout.*` | Section 6 on this page |
 
 ---
 
 ## 12. Verify after changes
 
-```bash
-# Configuration and target preflight
-nasphotosync doctor
-
-# Machine-readable
-nasphotosync doctor --json
-
-# Ledger status
-nasphotosync status
-
-# Read-only card detection
-nasphotosync inspect
-
-# Local read-only preview (no NAS access, no business-state writes)
-nasphotosync preview
-```
-
-If a command reports a configuration error, check YAML indentation, quoting and
-paths first. For legacy files, inspect the migration with
+After changing the configuration, run `nasphotosync doctor` to check the
+configuration and target (`--json` prints machine-readable output, and `--offline`
+skips contacting the target for container health checks; see
+[`commands.en.md`](commands.en.md) section 16 for options and exit codes, and
+[`quickstart.en.md`](quickstart.en.md) for the complete first-run verification
+flow). If a command reports a configuration error, check YAML indentation,
+quoting and paths first. For legacy files, inspect migration with
 `nasphotosync config migrate --dry-run`. If it reports a required field
 `is not configured`, or an old template still holds placeholders such as
 `YOUR_NAS_HOST` / `YOUR_NAS_USER`, rerun

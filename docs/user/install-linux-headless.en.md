@@ -11,16 +11,17 @@ syncs, and the mount is removed on exit. Without automount, cards must be mounte
 by the system, for example via `/etc/fstab` or a systemd `.mount` unit.
 
 > Finish [`install-nas.en.md`](install-nas.en.md) before using SSH/SFTP. For
-> `backend: webdav` see [`configuration.en.md`](configuration.en.md) section 4.3 (no SSH
-> needed); for an already-mounted directory use `backend: local`.
+> `backend: webdav` see section 4.3 of [`configuration.en.md`](configuration.en.md)
+> (no SSH needed); for an already-mounted directory use `backend: local` (section
+> 2.2 of the same document). Install, configure interactively, and complete the
+> first sync as described in [`quickstart.en.md`](quickstart.en.md); see
+> [`configuration.en.md`](configuration.en.md) for fields.
 
 ---
 
-## 1. Prerequisites
+## 1. Prerequisites and service user
 
 - Linux host with systemd and udev;
-- Python 3.12+ and [uv](https://docs.astral.sh/uv/) or
-  [pipx](https://pipx.pypa.io/);
 - For `backend: sftp`, OpenSSH Client (`ssh`, `sftp`, `ssh-keygen`) and the setup
   in [`install-nas.en.md`](install-nas.en.md); if `backend: local` will run
   `ledger import --from-nas` or `audit --hash --adopt`, `exiftool` is also
@@ -28,39 +29,8 @@ by the system, for example via `/etc/fstab` or a systemd `.mount` unit.
 - A normal service user (do not run NAS PhotoSync as root);
 - Automount enabled, or a stable mount point for each card.
 
-| Item | Desktop | Headless |
-|---|---|---|
-| Card mount | udisks2 auto-mount | `--automount` (recommended), or `/etc/fstab` / systemd `.mount` |
-| Trigger | udev or manual `watch` | udev |
-| Sound / notifications | Desktop audio and notifications | Usually buzzer only; desktop notifications unavailable |
-| Unmount | `udisksctl unmount` | Automount cleanup, or manual |
-| Scheduled maintenance | Optional | Recommended |
-
----
-
-## 2. Install and initialize
-
-```bash
-uv tool install nas-photosync
-# or: pipx install nas-photosync
-# With WebDAV: uv tool install 'nas-photosync[webdav]'
-# or: pipx install 'nas-photosync[webdav]'
-
-nasphotosync --version
-nasphotosync config init --interactive
-```
-
-Run `nasphotosync config init --interactive` in an interactive terminal (for
-example an SSH session); it asks you to choose the backend, fill in required
-fields and the time zone, and runs a read-only connectivity check; the config is
-saved to `~/.config/nas-photosync/config.yaml`. See
-[`quickstart.en.md`](quickstart.en.md) for the complete flow. Without an
-interactive TTY, generate a template with
-`nasphotosync config init --profile ...` (required fields are blank), edit it
-using [`configuration.en.md`](configuration.en.md), and run
-`nasphotosync doctor`. systemd services and timers run as the
-`SUDO_USER` present at installation time, so that user must own the config, state,
-cache and SSH keys:
+systemd services and timers run as the `SUDO_USER` present at installation time,
+so that user must own the config, state, cache and SSH keys:
 
 ```text
 ~/.config/nas-photosync/config.yaml
@@ -68,11 +38,15 @@ cache and SSH keys:
 ~/.cache/nas-photosync
 ```
 
+Install the program (Python 3.12+, [uv](https://docs.astral.sh/uv/) or
+[pipx](https://pipx.pypa.io/)), configure interactively, run preflight, and
+complete the first sync as described in [`quickstart.en.md`](quickstart.en.md);
+see [`configuration.en.md`](configuration.en.md) for fields and templates.
 Source installs are covered in [`../dev/development.md`](../dev/development.md).
 
 ---
 
-## 3. Automatic mounting (recommended)
+## 2. Automatic mounting (recommended)
 
 Add `--automount` when installing the udev integration. The service mounts
 candidate partitions read-only under `/run/nas-photosync/mnt/<device>` before
@@ -89,7 +63,7 @@ sync and unmounts them on exit, regardless of result:
 - Only the service user can read mounted card contents; uninstall removes only
   files managed by this tool and never touches config, ledger or photos.
 
-### 3.1 Fixed manual mount (without automount)
+### 2.1 Fixed manual mount (without automount)
 
 Insert a card and find its partition UUID:
 
@@ -122,7 +96,7 @@ starts; otherwise the run is skipped benignly.
 
 ---
 
-## 4. Install udev auto-trigger
+## 3. Install udev auto-trigger
 
 ```bash
 # Run as a normal user through sudo; the service runs as SUDO_USER
@@ -137,8 +111,10 @@ nasphotosync system install-udev --automount --dry-run --user "$USER" \
   --executable "$(command -v nasphotosync)"
 ```
 
-Source checkouts can use `sudo scripts/install-udev.sh --automount`. Unplug the
-reader, wait 3 seconds, and replug it. Verify:
+See section 18 of [`commands.en.md`](commands.en.md) for `system` subcommands,
+options, and behavior. Source checkouts can use
+`sudo scripts/install-udev.sh --automount`. Unplug the reader, wait 3 seconds,
+and replug it. Verify:
 
 ```bash
 sudo "$(command -v nasphotosync)" system status
@@ -156,91 +132,46 @@ left unchanged. Use `system status` to verify.
 
 ---
 
-## 5. Manual sync (optional)
+## 4. Manual sync (optional)
 
-`watch` can also run once from an SSH session, but it is not intended as a
-long-running service:
-
-```bash
-nasphotosync watch --mount-point /mnt/camera-card
-nasphotosync watch --timeout 600
-nasphotosync sync --mount-point /mnt/camera-card
-```
-
-With automount enabled, card insertion triggers sync automatically.
+With automount enabled, card insertion triggers sync automatically. For a manual
+fallback in an SSH session, run `nasphotosync watch --mount-point /mnt/camera-card`
+(wait once) or `nasphotosync sync --mount-point /mnt/camera-card` (sync once
+immediately); see sections 2, 3, and 12 of [`commands.en.md`](commands.en.md) for
+options and exit codes.
 
 ---
 
-## 6. Sound, notifications and unmounting
+## 5. Sound, notifications and unmounting
 
-Headless hosts usually have no desktop session; see
-[`notifications.en.md`](notifications.en.md) for full behavior. Common settings:
-
-```yaml
-feedback:
-  sound:
-    mode: "buzzer"   # or "off"
-  notifications:
-    mode: "off"
-source:
-  eject: "never"     # the automount service unmounts cards
-```
-
-Without automount, use `source.eject: "always"` (requires passwordless
-`sudo umount`) or `never` and manage unmounting yourself. Unmount failures only
-log and never affect sync results.
+Headless hosts usually have no desktop session: follow
+[`notifications.en.md`](notifications.en.md) and set `feedback.sound.mode` to
+`buzzer` or `off`, and `feedback.notifications.mode` to `off` (fields in section
+9.2 of [`configuration.en.md`](configuration.en.md)). With automount, keep
+`source.eject` at `never` and let the service unmount; without automount, set it
+to `always` (requires passwordless `sudo umount`) or `never` and manage unmounting
+yourself (fields in section 5 of [`configuration.en.md`](configuration.en.md)).
+Unmount failures only log and never affect sync results.
 
 ---
 
-## 7. Scheduled maintenance
+## 6. Scheduled maintenance
 
-Headless servers should install the system timers for daily reconcile and weekly
-audit (details in [`ledger-and-recovery.en.md`](ledger-and-recovery.en.md) section 6):
-
-```bash
-sudo "$(command -v nasphotosync)" system install-timers
-systemctl list-timers --all 'nas-photosync-*'
-```
-
-Timers share the local operation lock with card sync. `Persistent=true` catches
-up on runs missed while powered off.
+Headless servers should enable the system timers for daily reconcile and weekly
+audit; see section 6 of [`ledger-and-recovery.en.md`](ledger-and-recovery.en.md)
+for install commands, timer listing, lock behavior, and `Persistent=true`
+catch-up.
 
 ---
 
-## 8. Logs, status and checklist
+## Next steps
 
-Log paths, `status` fields and log commands are documented in
-[`daily-use.en.md`](daily-use.en.md). After installation, confirm:
-
-- [ ] `nasphotosync inspect` recognizes the camera card;
-- [ ] With automount, insertion syncs and the mount is removed afterwards;
-- [ ] A different UUID card works without config changes;
-- [ ] Manual `nasphotosync sync --mount-point` uploads successfully;
-- [ ] udev triggers on insertion and logs show the device;
-- [ ] An ordinary USB drive is skipped, silent, never contacts the NAS, and is
-      unmounted;
-- [ ] Sound or notifications behave as expected;
-- [ ] Timers are enabled and visible in `systemctl list-timers`;
-- [ ] Re-inserting the card does not upload duplicates.
-
----
-
-## 9. Common questions
-
-- **Service does not trigger**: check `system status`, `diagnose-udev.sh`, and
-  `journalctl -u 'nas-photosync-trigger@*'`;
-- **Service runs but cannot find the mount point**: confirm the automount
-  integration is installed, or check `/etc/fstab` / `findmnt` and whether the
-  manual mount completes within 10 seconds;
-- **Automount fails**: confirm the filesystem is exfat/vfat/ntfs and inspect the
-  English journal errors;
-- **Cannot reach the NAS**: run `ssh` manually as the service user to verify keys
-  and `known_hosts`;
-- **No sound**: check whether `beep` is installed or `/dev/console` is writable;
-- **Card is not unmounted**: in automount mode check `udev-unmount` logs; for
-  manual mounts use `source.eject: never` or passwordless `sudo umount`.
-
-Full troubleshooting: [`troubleshooting.en.md`](troubleshooting.en.md).
+- First install, interactive configuration, and first sync: [`quickstart.en.md`](quickstart.en.md)
+- Logs, status, and daily use: [`daily-use.en.md`](daily-use.en.md)
+- Sound and notifications: [`notifications.en.md`](notifications.en.md)
+- Scheduled maintenance, ledger, and recovery: section 6 of [`ledger-and-recovery.en.md`](ledger-and-recovery.en.md)
+- Troubleshooting (no udev trigger, missing mount point, automount failure, etc.): [`troubleshooting.en.md`](troubleshooting.en.md)
+- Configuration fields: [`configuration.en.md`](configuration.en.md)
 
 ---
 

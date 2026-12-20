@@ -73,13 +73,13 @@ docs/
 | [`user/install-linux-headless.md`](user/install-linux-headless.md) | 无头安装、`--automount` 自动挂载/卸载、系统级挂载、udev、定时维护 |
 | [`user/install-windows.md`](user/install-windows.md) | Windows 安装、OpenSSH、盘符、平台限制 |
 | [`user/install-nas-docker.md`](user/install-nas-docker.md) | NAS 上 Docker、USB 挂载、容器状态与健康检查 |
-| [`user/configuration.md`](user/configuration.md) | 配置字段、默认值、取值、适用平台、常见改法 |
+| [`user/configuration.md`](user/configuration.md) | 配置字段、默认值、取值、适用平台、常见修改入口 |
 | [`user/commands.md`](user/commands.md) | CLI 命令、参数、退出码、锁行为 |
-| [`user/daily-use.md`](user/daily-use.md) | 第一次同步、快速跳过、缓存、日志、卸载、并发 |
+| [`user/daily-use.md`](user/daily-use.md) | 日常同步流程、快速跳过、缓存、日志、卸载、并发与失败重试 |
 | [`user/notifications.md`](user/notifications.md) | 声音、桌面通知、平台降级、开关 |
 | [`user/ledger-and-recovery.md`](user/ledger-and-recovery.md) | 账本、缓存、恢复、对账、审计、定时维护 |
 | [`user/supported-cards.md`](user/supported-cards.md) | 会识别/会拒绝的设备、识别策略、RAW 现状 |
-| [`user/troubleshooting.md`](user/troubleshooting.md) | 按症状排障与 FAQ |
+| [`user/troubleshooting.md`](user/troubleshooting.md) | 按症状排障 |
 
 以上用户文档都有英文镜像，与中文文件同目录、采用 `.en.md` 后缀（例如
 [`user/README.en.md`](user/README.en.md)）；英文读者从
@@ -135,7 +135,7 @@ docs/
 | 声音与桌面通知的用户行为 | [`user/notifications.md`](user/notifications.md) |
 | 账本的用户语义与恢复操作 | [`user/ledger-and-recovery.md`](user/ledger-and-recovery.md) |
 | 设备识别规则与拒绝原因 | [`user/supported-cards.md`](user/supported-cards.md) |
-| 排障与 FAQ | [`user/troubleshooting.md`](user/troubleshooting.md) |
+| 按症状排障 | [`user/troubleshooting.md`](user/troubleshooting.md) |
 | 开发环境、测试、构建、开发约定 | [`dev/development.md`](dev/development.md) |
 | 包结构与依赖方向 | [`dev/architecture.md`](dev/architecture.md) |
 | 当前进度、已完成、待完成、候选/待评估、暂缓与非目标 | [`dev/roadmap.md`](dev/roadmap.md) |

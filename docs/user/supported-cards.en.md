@@ -124,37 +124,13 @@ after rejecting it.
 
 ## 7. Investigating with `inspect`
 
-```bash
-# Enumerate candidate volumes automatically
-nasphotosync inspect
-
-# Check a specific mount point
-nasphotosync inspect /media/user/SD_CARD
-nasphotosync inspect E:\
-
-# Machine-readable output
-nasphotosync inspect --json
-nasphotosync inspect /media/user/SD_CARD --json --verbose
-```
-
-The output includes:
-
-- the mount point;
-- whether `DCIM` exists;
-- the detected DCF directories;
-- JPG/RAW/HEIF/video counts and sidecar counts;
-- the EXIF Make / Model / DateTimeOriginal;
-- the accept or reject result for strict / balanced / manual;
-- rejection reasons;
-- the card identity under `--verbose`.
-
-Exit codes:
-
-| Exit code | Meaning |
-|---|---|
-| 0 | At least one volume was recognized as a camera card |
-| 1 | No camera card recognized |
-| 2 | The path does not exist or the configuration is invalid |
+Use the read-only `nasphotosync inspect` command to diagnose detection without
+contacting the NAS; see sections 4 and 12 of
+[`commands.en.md`](commands.en.md) for options, output fields and exit codes. Add
+`--verbose` to see more detailed rejection reasons and card identity; when
+automatic enumeration misses a card (including readers reported as fixed disks),
+passing the mount point or drive letter explicitly checks it with the `manual`
+strategy.
 
 ---
 

@@ -31,28 +31,22 @@ ssh -V
 
 ---
 
-## 2. 安装程序
+## 2. 安装与配置
 
-```powershell
-uv tool install nas-photosync
-# 或：pipx install nas-photosync
-nasphotosync --version
+安装、升级与卸载命令见 [`quickstart.md`](quickstart.md) 第 1 节（WebDAV extra
+见同一节）；在 PowerShell 中运行交互式配置向导、预检与第一次同步见同一页第 2、3
+节，字段说明见 [`configuration.md`](configuration.md) 第 1.2 节。
 
-# 使用 WebDAV 时安装可选依赖
-# uv tool install 'nas-photosync[webdav]'
-# pipx install 'nas-photosync[webdav]'
-```
-
-如果提示 `nasphotosync: command not found`，把
-`%USERPROFILE%\.local\bin` 加入 `PATH`，或执行 `uv tool update-shell` 后重开
-PowerShell。
+如果提示 `nasphotosync: command not found` 或安装失败，见
+[`troubleshooting.md`](troubleshooting.md) 第 16 节。
 
 ---
 
 ## 3. 准备 SSH 与主机密钥（仅 `backend: sftp`）
 
-按 [`install-nas.md`](install-nas.md) 的 “SSH 密钥” 与 “写入 known_hosts” 章节
-准备 Windows 密钥与 `known_hosts`（文档内含 PowerShell 命令）。完成后验证：
+按 [`install-nas.md`](install-nas.md) 的第 2 节“准备 SSH 密钥”与第 3 节
+“写入 known_hosts”准备 Windows 密钥与 `known_hosts`（文档内含 PowerShell 命令）。
+完成后验证：
 
 ```powershell
 ssh -p 22 -i "$env:USERPROFILE\.ssh\id_ed25519" YOUR_NAS_USER@YOUR_NAS_HOST "echo ok"
@@ -63,88 +57,36 @@ ssh -p 22 -i "$env:USERPROFILE\.ssh\id_ed25519" YOUR_NAS_USER@YOUR_NAS_HOST "ech
 
 ---
 
-## 4. 生成配置
+## 4. 第一次同步
 
-```powershell
-nasphotosync config init --interactive
-nasphotosync doctor --offline
-```
-
-在 PowerShell 中运行 `nasphotosync config init --interactive`，按提示选择目标
-后端（SSH/SFTP、本地目录或 WebDAV）、填写必填项和时区；向导会做只读连通性
-检查并保存到 `C:\Users\<用户名>\.config\nas-photosync\config.yaml`。完整流程见
-[`quickstart.md`](quickstart.md)。
-
-非交互环境也可以生成模板后手工填写（模板中的必填项默认为空），例如
-`nasphotosync config init --profile client-local` 或
-`nasphotosync config init --profile client-webdav`；最小配置示例和全部字段见
-[`configuration.md`](configuration.md)。
+按 [`quickstart.md`](quickstart.md) 第 3 节执行预检、首次同步与核验。Windows 上
+自动枚举盘符，也可以用 `nasphotosync watch --mount-point E:\` 显式指定；全部
+`watch` 参数与退出码见 [`commands.md`](commands.md) 第 3 节与第 12 节。
 
 ---
 
-## 5. 第一次同步
+## 5. Windows 平台行为
 
-先只读确认识别和目标路径，不上传、不写数据库或业务状态：
-
-```powershell
-nasphotosync inspect
-nasphotosync preview
-```
-
-正式等待相机卡并同步一次：
-
-```powershell
-nasphotosync watch
-nasphotosync watch --mount-point E:\
-nasphotosync watch --timeout 600
-```
-
-常用选项：
-
-```powershell
-nasphotosync watch --no-eject            # 本次不卸载（Windows 默认也不卸载）
-nasphotosync watch --full-hash           # 强制完整 SHA-256
-nasphotosync watch --verify-sample 200   # 本次额外滚动校验 200 张
-```
-
-其他参数和退出码见 [`commands.md`](commands.md)；日常使用与重复插卡见
-[`daily-use.md`](daily-use.md)。
-
----
-
-## 6. Windows 平台行为
-
-- 不自动触发、不自动卸载、不开机自启、不支持 PTP/MTP；
-- 自动枚举时读取盘符；使用 `--mount-point E:\` 可显式指定；
-- 路径与配置默认位于 `%USERPROFILE%` 下，日志默认在
-  `%USERPROFILE%\.local\share\nas-photosync\logs\nasphotosync.log`；
+- 配置、状态和缓存默认位于 `%USERPROFILE%` 下：配置为
+  `%USERPROFILE%\.config\nas-photosync\config.yaml`，日志为
+  `%USERPROFILE%\.local\share\nas-photosync\logs\nasphotosync.log`，日志主体以
+  英文为主；
 - 文件名中 Windows 不允许的字符会被替换为 `_`，保留设备名会加前缀；
 - 使用 `backend: sftp` 时需要系统 `ssh`/`sftp`；使用 `backend: webdav` 时需要
-  `nas-photosync[webdav]` 可选依赖。
+  `nas-photosync[webdav]` 可选依赖（安装命令见
+  [`quickstart.md`](quickstart.md)）。
+
+不自动触发、不自动卸载、不开机自启与不支持 PTP/MTP 的限制及任务计划用法见本文
+开头；盘符自动枚举与 `--mount-point E:\` 显式指定见第 4 节。
 
 ---
 
-## 7. 日志与状态
+## 6. 后续与排障
 
-```powershell
-nasphotosync status
-Get-Content "$env:USERPROFILE\.local\share\nas-photosync\logs\nasphotosync.log" -Tail 50
-```
-
-日志主体以英文为主；`status` 字段和日志含义见 [`daily-use.md`](daily-use.md)。
-
----
-
-## 8. 安装后确认
-
-- [ ] `nasphotosync inspect` 能识别相机卡；
-- [ ] `nasphotosync watch` 能上传照片并退出 0；
-- [ ] 同一张卡重复插入不会重复上传；
-- [ ] 普通 U 盘被静默忽略，不上传、不响铃；
-- [ ] 提示音和通知符合预期；
-- [ ] `nasphotosync status` 能看到 processed / present 状态。
-
-常见问题见 [`troubleshooting.md`](troubleshooting.md)。
+日志查看、`status` 字段、日常使用与通用验收见 [`daily-use.md`](daily-use.md)；
+声音与通知见 [`notifications.md`](notifications.md)；全部命令与退出码见
+[`commands.md`](commands.md)；常见问题（含 PATH 与安装问题）见
+[`troubleshooting.md`](troubleshooting.md)。
 
 ---
 

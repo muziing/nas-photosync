@@ -46,9 +46,11 @@
 
 ---
 
-## 第一步：根据设备选择安装方式
+## 按设备选择安装方式
 
 不需要先理解所有命令，只要找到最接近你情况的一行，然后打开对应的安装文档。
+选定平台后，按 [`quickstart.md`](quickstart.md) 完成安装、交互式配置、预检和
+第一次同步（升级与卸载命令也在该页）。
 
 | 你的情况 | 推荐方式 | 为什么 | 先看这篇 |
 |---|---|---|---|
@@ -72,70 +74,6 @@
 
 ---
 
-## 第二步：安装、初始化并验证
-
-推荐从 PyPI 安装（在终端里执行，复制一条即可）：
-
-```bash
-uv tool install nas-photosync
-# 或者
-pipx install nas-photosync
-```
-
-需要 Python 3.12 或更高版本，以及 [uv](https://docs.astral.sh/uv/) 或
-[pipx](https://pipx.pypa.io/)；Linux udev/systemd 需要 systemd；使用 SFTP
-后端时需要系统 OpenSSH Client。使用 `backend: webdav` 时请安装可选依赖
-`nas-photosync[webdav]`（例如 `uv tool install 'nas-photosync[webdav]'`），
-并准备 WebDAV 用户名、单行密码文件与证书配置，详见
-[`configuration.md`](configuration.md) 第 4.3 节。
-
-安装完成后，推荐用交互式向导填写必填配置，然后做预检和第一次同步：
-
-```bash
-nasphotosync config init --interactive   # 按提示选择后端、填写必填项和时区
-nasphotosync doctor                      # 配置与 NAS 连接预检
-nasphotosync inspect                     # 只读检查相机卡，不访问 NAS
-nasphotosync watch                       # 等待一张卡并同步一次
-nasphotosync verify-card                 # 同步后只读核验卡片是否已安全备份
-```
-
-**完整的逐步说明见 [`quickstart.md`](quickstart.md)**。NAS Docker 场景的
-`/config` 是只读挂载，不能使用交互式向导，请改用
-`nasphotosync config init --profile nas-docker` 生成模板，见
-[`install-nas-docker.md`](install-nas-docker.md)；非交互环境也可以
-`config init --profile ...` 生成模板后按平台安装文档和
-[`configuration.md`](configuration.md) 手工填写（模板中的必填项默认为空）。
-
----
-
-## 安装、升级与卸载
-
-升级与卸载不会删除你的照片、NAS 账本、本地缓存或配置文件：
-
-```bash
-# 升级
-uv tool upgrade nas-photosync
-# 或
-pipx upgrade nas-photosync
-
-# 卸载
-uv tool uninstall nas-photosync
-# 或
-pipx uninstall nas-photosync
-```
-
-如果安装过 udev/systemd 系统集成，卸载程序前先移除系统单元：
-
-```bash
-sudo "$(command -v nasphotosync)" system uninstall-udev
-sudo "$(command -v nasphotosync)" system uninstall-timers
-```
-
-源码运行使用 `git pull` + `uv sync`（启用 WebDAV 时用 `uv sync --extra webdav`）；
-容器镜像升级按 [`install-nas-docker.md`](install-nas-docker.md) 更换镜像标签。
-
----
-
 ## 一次同步会发生什么
 
 从用户视角只有四步：
@@ -145,9 +83,8 @@ sudo "$(command -v nasphotosync)" system uninstall-timers
 3. 校验并上传到 NAS，在 NAS 账本中登记；
 4. 播放提示音、发送桌面通知，并按配置决定是否卸载 SD 卡。
 
-在默认缓存流程下，每张候选照片只从卡上完整读取一次（`transfer.strategy: direct`
-直传模式会先哈希再读取上传）；本地缓存只是加速和索引，真正决定“哪些内容处理过”
-的是 NAS 上的账本。
+首次安装与第一次同步的完整步骤见 [`quickstart.md`](quickstart.md)；同步流水线、
+快速跳过与缓存等日常行为见 [`daily-use.md`](daily-use.md)。
 
 > **想了解内部原理？** 详细实现与设计文档面向开发者，见
 > [`../dev/README.md`](../dev/README.md)。
@@ -159,18 +96,18 @@ sudo "$(command -v nasphotosync)" system uninstall-timers
 | 我想…… | 看这里 |
 |---|---|
 | 第一次使用，想最快完成安装、配置和首次同步 | [`quickstart.md`](quickstart.md) |
-| 第一次使用，准备 NAS、目录和 SSH 密钥 | [`install-nas.md`](install-nas.md) |
-| 在我的 Linux / Windows / NAS Docker 上安装 | 上方「第一步」中的平台文档 |
-| 查看所有配置字段、默认值和修改示例 | [`configuration.md`](configuration.md) |
+| 升级、卸载程序或移除 udev/systemd 单元 | [`quickstart.md`](quickstart.md)「升级与卸载」 |
+| 准备 NAS、目录和 SSH 密钥 | [`install-nas.md`](install-nas.md) |
+| 在我的 Linux / Windows / NAS Docker 上安装 | 上方「按设备选择安装方式」中的平台文档 |
+| 查看所有配置字段、默认值、校验规则和常见修改入口 | [`configuration.md`](configuration.md) |
 | 查询命令、参数和退出码 | [`commands.md`](commands.md) |
-| 了解日常同步、日志、并发和卸载 | [`daily-use.md`](daily-use.md) |
+| 了解日常同步、快速跳过、缓存和日志 | [`daily-use.md`](daily-use.md) |
 | 配置声音、桌面通知或手机无头推送 | [`notifications.md`](notifications.md) |
 | 判断某张卡或 U 盘会不会被识别 | [`supported-cards.md`](supported-cards.md) |
 | 核验卡片是否已安全备份、能否格式化 | [`ledger-and-recovery.md`](ledger-and-recovery.md)（`verify-card`） |
 | 在无 NAS/离线环境下预览目标路径和候选 | [`commands.md`](commands.md)（`preview`） |
 | 理解账本、缓存、恢复、对账和定时维护 | [`ledger-and-recovery.md`](ledger-and-recovery.md) |
 | 安装/卸载 udev、systemd 或定时任务 | [`commands.md`](commands.md)「system」章节、平台安装文档 |
-| 升级或卸载程序 | 本页「安装、升级与卸载」 |
 | 遇到「插卡没反应」「连不上 NAS」等问题 | [`troubleshooting.md`](troubleshooting.md) |
 
 ---
@@ -224,6 +161,6 @@ sudo "$(command -v nasphotosync)" system uninstall-timers
 ## 下一步
 
 1. **第一次使用**：从 [`quickstart.md`](quickstart.md) 开始；使用 SSH/SFTP 时先读 [`install-nas.md`](install-nas.md)，再按上方表格进入你的平台安装文档；使用 Docker 或 `backend: local` 可直接进入对应文档；使用 `backend: webdav` 时先按 [`configuration.md`](configuration.md) 第 4.3 节安装 extra 并配置；
-2. **刚安装完成**：运行 `nasphotosync config init --interactive` 完成配置，再看 [`daily-use.md`](daily-use.md) 和 [`configuration.md`](configuration.md)；
+2. **刚安装完成**：按 [`quickstart.md`](quickstart.md) 的交互式配置向导完成配置，再看 [`daily-use.md`](daily-use.md) 和 [`configuration.md`](configuration.md)；
 3. **想确认卡片能否格式化**：看 [`ledger-and-recovery.md`](ledger-and-recovery.md) 的 `verify-card`；
 4. **遇到问题**：先看 [`troubleshooting.md`](troubleshooting.md)，或回到平台安装文档核对步骤。

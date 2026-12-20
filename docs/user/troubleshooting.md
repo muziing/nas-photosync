@@ -5,7 +5,8 @@
 > 适用平台：Linux / Windows
 > 最后更新：2026-12-20
 
-本页按症状组织。先做下面的快速诊断，再跳到对应章节。
+本页按症状组织。先做下面的快速诊断，再跳到对应章节；NAS Docker 容器部署见
+第 17 节。
 
 ---
 
@@ -58,6 +59,12 @@ sudo journalctl -u nas-photosync-trigger@* -n 100 --no-pager
    udevadm info --query=property --name=/dev/mmcblk0p1
    ```
 
+   查看触发服务日志：
+
+   ```bash
+   sudo journalctl -u 'nas-photosync-trigger@*' -n 100 --no-pager
+   ```
+
 4. **重新加载规则**
 
    ```bash
@@ -73,18 +80,17 @@ sudo journalctl -u nas-photosync-trigger@* -n 100 --no-pager
 
 6. **卡是否已被系统挂载**
 
-   使用 `install-udev --automount` 时由服务自己在同步前只读挂载候选卡分区；
-   未启用 automount 时，udev 服务只能在卡已被系统挂载时同步。桌面环境需要
-   用户已登录；Ubuntu 登录界面不会自动挂载可移动介质。
+   未启用 `--automount` 时，udev 服务只能在卡已被系统挂载时同步；桌面环境
+   需要用户已登录，Ubuntu 登录界面不会自动挂载可移动介质。安装方式与
+   `--automount` 说明见 [`install-linux-desktop.md`](install-linux-desktop.md)
+   和 [`install-linux-headless.md`](install-linux-headless.md)；挂载失败见
+   第 5 节。
 
 7. **是否已有任务占锁**
 
    日志中出现 `Another NAS PhotoSync job is processing a card` 或
-   `Another NAS PhotoSync job is running` 时，本次插入会被跳过。
-
-无头环境还需要确认挂载可用：使用 `system install-udev --automount` 时运行
-`system status` 检查自动挂载配置并查看 journal 中的英文错误；使用 `/etc/fstab`
-或 systemd mount 时确认挂载能在约 10 秒内完成。
+   `Another NAS PhotoSync job is running` 时，本次插入会被跳过；锁规则见
+   [`commands.md`](commands.md) 第 13 节。
 
 ---
 
@@ -111,26 +117,10 @@ nasphotosync watch --mount-point /media/user/SD_CARD
 
 ## 4. 相机卡没有被识别
 
-常见原因：
-
-- 根目录没有 `DCIM`；
-- `DCIM` 下没有 DCF 目录（3 位数字 + 5 位字符）；
-- DCF 目录中没有受支持的媒体文件（JPG/RAW/HEIF 或 `DCIM` 内视频）；
-- 只有空 `DCIM` 的普通 U 盘；
-- 手机 `DCIM/Camera` 结构；
-- strict 模式读不到相机 EXIF；
-- 读卡器被识别为固定盘，自动枚举不到；
-- PTP/MTP 相机，不是磁盘。
-
-处理：
-
-```bash
-nasphotosync inspect --verbose
-```
-
-根据输出的 `原因` 判断。必要时显式指定挂载点/盘符，使用 `manual` 策略。
-
-详见 [`supported-cards.md`](supported-cards.md)。
+先运行 `nasphotosync inspect --verbose` 查看拒绝原因和卡片标识。哪些设备会被
+识别、哪些会被拒绝以及三种识别策略的要求见
+[`supported-cards.md`](supported-cards.md) 第 3–4 节。自动枚举不到（包括被
+识别为固定盘的读卡器）时，显式传入挂载点或盘符会按 `manual` 策略检查。
 
 ---
 
@@ -205,9 +195,12 @@ chmod 600 ~/.ssh/authorized_keys
 
 ### 必填项为空、旧模板占位符或交互式配置错误
 
+必填项与旧占位符规则见 [`configuration.md`](configuration.md) 第 1.1 节；
+向导交互、校验与退出码见 [`configuration.md`](configuration.md) 第 1.2 节。
+
 | 现象 | 检查/处理 |
 |---|---|
-| `doctor`、`watch` 或 `sync` 报某个字段 `is not configured`，并提示运行 `nasphotosync config init --interactive` | 当前后端的必填项为空字符串；运行 `nasphotosync config init --interactive` 填写，或编辑 `~/.config/nas-photosync/config.yaml` 后重新执行 `nasphotosync doctor` |
+| `doctor`、`watch` 或 `sync` 报某个字段 `is not configured`，并提示运行 `nasphotosync config init --interactive` | 当前后端的必填项为空；运行交互式向导填写，或编辑 `~/.config/nas-photosync/config.yaml` 后重新运行 `nasphotosync doctor` |
 | 配置里仍是旧模板的 `YOUR_NAS_HOST` / `YOUR_NAS_USER` / `https://YOUR_NAS_HOST:5006` | 程序把旧占位符视为未配置；用交互式向导重新填写这些字段（向导不会把占位符当作有效旧值） |
 | `config init --interactive` 提示需要交互式终端 | 在真实终端（或 SSH 会话）运行；脚本、cron 等非交互环境改用 `nasphotosync config init --profile <name>` 生成模板后手工填写 |
 | `--interactive --profile nas-docker` 被拒绝 | Docker 的 `/config` 是只读挂载，向导不适用；在 NAS 宿主机运行 `nasphotosync config init --profile nas-docker` 生成模板并编辑 `config/config.yaml` |
@@ -217,7 +210,8 @@ chmod 600 ~/.ssh/authorized_keys
 ### WebDAV 连接、证书与权限
 
 先运行 `nasphotosync doctor --offline`（离线）和 `nasphotosync doctor`（在线）；
-在线检查会报告可达性与脱敏后的错误原因。
+在线检查会报告可达性与脱敏后的错误原因。字段取值与安全约束见
+[`configuration.md`](configuration.md) 第 4.3 节。
 
 | 现象 | 检查 |
 |---|---|
@@ -397,69 +391,48 @@ GPS 只在内存中使用，不写入账本和日志。
 
 ## 10. 没有声音
 
-1. 检查 `feedback.sound.mode` 是否为 `"off"`；
-2. Linux 桌面确认命令存在：
-
-   ```bash
-   command -v pw-play paplay aplay beep
-   ```
-
-3. 确认有桌面会话，或允许写入 `/dev/console`；
-4. Windows 使用 `auto` 或 `buzzer`，`desktop` 在 Windows 下不播放；
-5. 查看日志中是否有音频命令失败或降级信息。
+先检查 `feedback.sound.mode` 不是 `"off"` 或 `"desktop"`（Windows 下
+`desktop` 不播放），并查看日志中的音频失败或降级信息；后端选择、命令降级链
+和完整排查见 [`notifications.md`](notifications.md) 第 5 节。
 
 ---
 
 ## 11. 没有通知
 
-1. 检查 `feedback.notifications.mode` 是否为 `"off"`；
-2. Linux 测试通知守护：
-
-   ```bash
-   notify-send "test" "hello"
-   ```
-
-3. 检查 `notify_started`、`notify_no_photos`、`notify_ejected` 开关；
-4. 普通 U 盘和 Ctrl+C 不会发通知，这是预期行为；无头 `--automount` 由服务在
-   程序退出后清理挂载，也不会发送卸载通知；
-5. Windows 11 未注册 AUMID 时会回退气泡通知，属于已知行为；
-6. 使用 `hooks.commands` 做无头推送时，检查配置事件是否匹配以及日志中的
-   `Hook #...` 警告。
+先检查 `feedback.notifications.mode` 和事件开关；普通 U 盘、Ctrl+C 与无头
+`--automount` 的自动清理不会发送通知，属于预期行为。模式、事件开关、Windows
+Toast 回退和钩子排查见 [`notifications.md`](notifications.md) 第 5 节。
 
 ---
 
 ## 12. 同步后卡片没有卸载
 
-| 平台 / 策略 | 行为 |
-|---|---|
-| Linux `auto` | 只尝试 `udisksctl unmount`；没有 udisks2 时失败 |
-| Linux `always` | 可回退 `sudo umount`，需要权限 |
-| Windows | 不卸载 |
-| `never` | 不卸载 |
+各策略的跨平台卸载行为见 [`daily-use.md`](daily-use.md) 第 5 节，字段取值见
+[`configuration.md`](configuration.md) 第 5 节。常见原因：Linux `auto` 依赖
+udisks2，缺失时失败；`always` 回退 `sudo umount` 需要权限；Windows 不自动卸载。
 
-检查：
+使用 `system install-udev --automount` 时，服务创建的挂载由 systemd 在退出时
+自动卸载，建议设置 `source.eject: "never"`，并查看
+`journalctl -u 'nas-photosync-trigger@*'` 中的卸载日志；具体安装方式见
+[`install-linux-headless.md`](install-linux-headless.md)。也可手动检查：
 
 ```bash
 udisksctl unmount -b /dev/sda1
 findmnt /media/user/SD_CARD
 ```
 
-使用 `system install-udev --automount` 时，服务创建的挂载由 systemd 在退出时
-自动卸载，建议设置 `source.eject: "never"`，并查看
-`journalctl -u 'nas-photosync-trigger@*'` 中的卸载日志。未启用 automount 的
-无头服务器可设置 `source.eject: "never"` 并手动管理挂载。
-
 ---
 
 ## 13. 锁被占用
 
-日志或终端出现 `Another NAS PhotoSync operation is running` 或
-`Another NAS PhotoSync job is running`：
+日志或终端出现下列消息时，说明已有任务在运行：
 
-- 当前版本不支持并发；
-- 等待当前同步或维护任务结束；
-- 不要手动删除锁文件；操作锁由系统文件锁实现，进程退出后自动释放；
-- 确认没有卡住的上传进程。
+- `Another NAS PhotoSync operation is running`：维护命令的阻塞锁被占用；
+- `Another NAS PhotoSync job is processing a card`：udev 插卡触发被良性跳过；
+- `Another NAS PhotoSync job is running`：手动 `sync` 或并发被拒绝。
+
+锁规则、阻塞/非阻塞行为与并发限制见 [`commands.md`](commands.md) 第 13 节。
+操作锁由系统文件锁实现，进程退出后自动释放，不要手动删除锁文件。
 
 ---
 
@@ -473,96 +446,21 @@ findmnt /media/user/SD_CARD
 
 ## 15. 日志与退出码
 
-日志位置：
-
-```text
-~/.local/share/nas-photosync/logs/nasphotosync.log
-```
-
-Windows：
-
-```text
-C:\Users\<用户名>\.local\share\nas-photosync\logs\nasphotosync.log
-```
-
-退出码按命令区分：`sync`/`watch`、`inspect`、`preview`、`verify-card`、
-`doctor`、`system` 与维护命令的完整语义和退出码表见
-[`commands.md`](commands.md) 第 12 节及各命令章节。
+日志位置、日志规则与 journal 查看方式见 [`commands.md`](commands.md) 第 14 节；
+各命令退出码与语义见 [`commands.md`](commands.md) 第 12 节及各命令章节。
 
 ---
 
-## 16. 快速 FAQ
+## 16. 安装、升级与 PATH
 
-### Q: 普通 U 盘会触发吗？
+安装、升级与卸载步骤见 [`quickstart.md`](quickstart.md)；使用 SSH/SFTP 的 NAS
+侧准备见 [`install-nas.md`](install-nas.md)，各平台准备与配置见
+[`install-linux-desktop.md`](install-linux-desktop.md)、
+[`install-linux-headless.md`](install-linux-headless.md)、
+[`install-windows.md`](install-windows.md) 和
+[`install-nas-docker.md`](install-nas-docker.md)。
 
-udev 可能启动一次服务，但程序会拒绝普通 U 盘，不响铃、不访问 NAS。若已有
-同步任务在运行，新任务会跳过。
-
-### Q: 换读卡器要改 udev 规则吗？
-
-不需要。规则不依赖读卡器型号；更换内置或 USB 读卡器后直接插卡即可。
-
-### Q: 挂载点名称每次都不同怎么办？
-
-程序会自动枚举真实卷，不需要固定名称。特殊设备可用
-`nasphotosync watch --mount-point PATH`。
-
-### Q: 删除 NAS 上的照片会重传吗？
-
-不会。账本仍记录该内容已处理。需要重传用 `nasphotosync restore <hash>`。
-
-### Q: NAS 上为什么出现带 `__哈希` 后缀的文件名？
-
-说明上传时规范文件名已经被另一张内容不同的照片占用。NAS PhotoSync 不会
-覆盖已有文件，而是生成 `原名__<内容哈希前 8 位>.扩展名` 的新名字。内容相同的
-重复上传会复用已有文件，不会产生新副本。
-
-### Q: 为什么照片进入了 `2026-12` 这样的目录？
-
-说明配置了 `photos.layout: monthly`。目录按照片本地拍摄时间分月，目录名固定为
-`YYYY-MM`；切换回 `flat` 会让以后的新照片重新平铺，但不会移动旧文件。
-
-### Q: 为什么切换 `photos.layout` 后旧照片没有移动？
-
-切换布局只影响以后上传，本项目不提供存量布局迁移或重排能力；旧文件会留在
-原位，`flat` 与月度目录混存是正常且受支持的状态，不影响同步、去重、对账、
-审计和恢复。建议首次使用时确定布局，不要频繁切换，也不要手工移动 NAS 文件
-来模拟迁移——账本中的旧位置不会自动更新，`audit` / `reconcile` 可能报告
-missing 或 unknown。
-
-### Q: 换电脑后要重新哈希吗？
-
-新电脑没有本地清单，第一次会全量哈希并建立清单；账本仍从 NAS 拉取。
-
-### Q: 可以同时插两张卡吗？
-
-当前不支持多卡队列或并发。`watch` 只处理第一张，udev 遇到已有任务会跳过。
-
----
-
-## 17. Docker / 容器
-
-容器相关问题先看四件事：
-
-```bash
-docker ps                        # 是否 Up 且 healthy
-docker logs --tail 50 nas-photosync
-docker exec nas-photosync nasphotosync --config /config/config.yaml doctor --offline --json
-docker inspect -f '{{json .Mounts}}' nas-photosync
-```
-
-常见症状（容器读不到卡、每次全量哈希、权限拒绝、日志增长、热插拔失效）的
-完整对照表见 [`install-nas-docker.md`](install-nas-docker.md) 第 8 节；
-容器内 `/config` 只读，不能运行 `config init --interactive`，请在 NAS 宿主机用
-`config init --profile nas-docker` 生成并编辑配置；
-镜像结构、权限模型与分发方式见
-[`../dev/design/docker-deployment-design.md`](../dev/design/docker-deployment-design.md)。
-
----
-
-## 18. 安装、升级与 PATH
-
-### 18.1 提示 `nasphotosync: command not found`
+### 16.1 提示 `nasphotosync: command not found`
 
 `uv tool` 和 `pipx` 默认把命令装到用户目录，该目录可能不在 `PATH` 中：
 
@@ -580,7 +478,7 @@ uv tool update-shell
 nasphotosync --version
 ```
 
-### 18.2 `uv tool install nas-photosync` 失败
+### 16.2 `uv tool install nas-photosync` 失败
 
 依次检查：
 
@@ -596,25 +494,7 @@ uv python install 3.12
 uv tool install --python 3.12 nas-photosync
 ```
 
-### 18.3 升级与卸载
-
-```bash
-uv tool upgrade nas-photosync
-uv tool uninstall nas-photosync
-# 或
-pipx upgrade nas-photosync
-pipx uninstall nas-photosync
-```
-
-升级不会删除配置、缓存、NAS 账本或照片。卸载程序前，如果安装过系统集成，
-先移除 udev/systemd 单元：
-
-```bash
-sudo "$(command -v nasphotosync)" system uninstall-udev
-sudo "$(command -v nasphotosync)" system uninstall-timers
-```
-
-### 18.4 `system` 命令提示需要 root 或找不到命令
+### 16.3 `system` 命令提示需要 root 或找不到命令
 
 - `system install-*` / `system uninstall-*` 需要 root；`--dry-run` 和
   `system status` 不需要；
@@ -636,6 +516,24 @@ sudo "$(command -v nasphotosync)" system uninstall-timers
   修正后重试；
 - `--automount` 的受管文件会在 `system uninstall-udev` 时一并移除，不影响配置、
   账本或照片。
+
+---
+
+## 17. Docker / 容器
+
+容器部署（NAS 上 `watch --loop`）先做四件事：
+
+```bash
+docker ps                        # 是否 Up 且 healthy
+docker logs --tail 50 nas-photosync
+docker exec nas-photosync nasphotosync --config /config/config.yaml doctor --offline --json
+docker inspect -f '{{json .Mounts}}' nas-photosync
+```
+
+容器读不到卡、每次全量哈希、权限拒绝、热插拔失效、`/config` 只读无法运行向导等
+常见症状的完整对照表见 [`install-nas-docker.md`](install-nas-docker.md) 第 8 节；
+镜像结构、权限模型与分发方式见
+[`../dev/design/docker-deployment-design.md`](../dev/design/docker-deployment-design.md)。
 
 ---
 

@@ -206,7 +206,15 @@ nasphotosync inspect /media/user/SD_CARD --json --verbose
 
 输出会给出 strict / balanced / manual 三种识别结果和拒绝原因，并统计
 jpg / raw / heif / video / 侧车文件数量；`media.include_videos: false` 时会
-显示视频已被配置关闭。
+显示视频已被配置关闭。识别规则与设备范围见 [`supported-cards.md`](supported-cards.md)。
+
+`--json` 在 stdout 输出单个对象 `{"volumes": [...]}`；每个卷包含
+`mount_point` 与 `strict` / `balanced` / `manual` 三个判定对象。判定对象包含
+`policy`、`is_camera`、`reason`、`has_dcim`、`dcf_dirs`、`media_total`、
+`jpg_count`、`raw_count`、`heif_count`、`video_count`、`sidecar_count`、
+`videos_enabled`、`raw_fallback`、`exif`（`make` / `model` /
+`datetime_original` 或 `null`）、`card_id`、`card_id_source`、
+`card_id_reliable`、`total_bytes` 和 `free_bytes`；JSON 字段名与状态值永不翻译。
 
 ---
 
@@ -486,15 +494,13 @@ nasphotosync config migrate
 未被 profile 覆盖的旧字段会保留，不会把配置完全重置为空白模板；需要彻底重置时
 请先备份并删除配置文件再执行 `config init`。
 
-默认配置和所有模板都会把所有**必须由你填写**的字段留为空字符串 `""`，不再写入
-`YOUR_NAS_HOST` / `YOUR_NAS_USER` 或 `/volume1/...` 之类的占位符/示例值；
-有真实推荐默认值的字段仍会保留（例如端口 `22`、`key_path`
-`~/.ssh/id_ed25519`、`known_hosts` `~/.ssh/known_hosts`、`verify_tls: true`）。
-`client-local` 模板只把后端设为 `local`，不再预填本地目录；`client-webdav`
-只把后端设为 `webdav`，不再预填 URL、用户名、密码文件或照片/账本目录；这些
-必填项需要你稍后填写，否则 `doctor`、`watch` 和 `sync` 会报未配置错误并提示运行
-`nasphotosync config init --interactive`。旧配置中遗留的 `YOUR_NAS_HOST`、
-`YOUR_NAS_USER`、`https://YOUR_NAS_HOST:5006` 占位符同样视为未配置。
+模板只决定后端与少数字段：`client-local` 只把后端设为 `local`，`client-webdav`
+只把后端设为 `webdav`，都不预填目录、URL、用户名、密码文件等必填项。所有模板与
+默认配置的必填项留空规则、旧占位符（`YOUR_NAS_HOST`、`YOUR_NAS_USER`、
+`https://YOUR_NAS_HOST:5006`）视为未配置、以及保留的真实默认值（端口 `22`、
+`key_path`、`known_hosts`、`verify_tls: true`）统一见
+[`configuration.md`](configuration.md) 第 1.1 节。必填项未填写时，`doctor`、
+`watch` 和 `sync` 会报未配置错误并提示运行 `nasphotosync config init --interactive`。
 
 `--profile nas-docker` 是容器专用模板：固定使用 `backend: local` 和容器路径
 `/photos`、`/ledger`、`/state`、`/cache`、`/cards`，并启用 `watch.loop`、关闭
@@ -505,7 +511,8 @@ eject 与桌面反馈。容器内 `/config` 是只读挂载，不能在容器内
 配置以原子方式保存，POSIX 下配置文件为 `0600`、配置目录为 `0700`；保存失败时
 保留原配置。`config migrate` 默认写回迁移后的 v2 配置（`--write` 是显式等价
 写法），并清理已废弃字段，同时保留 `0600` 的 `config.yaml.bak`；加 `--dry-run`
-只检查是否需要迁移，不修改文件。
+只检查是否需要迁移，不修改文件。v1 → v2 迁移表与加载规则见
+[`configuration.md`](configuration.md) 第 3 节。
 
 ### 15.2 交互式配置向导（`--interactive`）
 
@@ -513,35 +520,18 @@ eject 与桌面反馈。容器内 `/config` 是只读挂载，不能在容器内
 nasphotosync config init --interactive
 ```
 
-`--interactive` 运行配置向导，推荐用于首次配置和编辑已有配置：
+`--interactive` 运行配置向导，适用于首次配置和编辑已有配置：
 
-- 需要标准输入与标准输出都是交互式 TTY；非交互环境会报错并提示改用
-  `nasphotosync config init --profile <name>`（退出码 2）；
-- `--profile` 可预选后端；`--profile nas-docker` 会被拒绝（退出码 2），提示
-  Docker 配置以只读方式挂载，请在 NAS 宿主机上用
-  `config init --profile nas-docker` 生成模板；
-- 未指定 `--profile` 时通过菜单选择后端：`sftp`、`local` 或 `webdav`；
-- 只询问当前后端的必填字段和时区，校验失败会重新询问，全部输入后做一次最终
-  离线校验；
-- 新建配置不预填虚构值；已有配置原地编辑，当前值作为默认值（回车保留），只
-  修改向导负责的字段、保留其他字段，旧占位符视为未配置，已有非法值需重新输入；
-- 字段校验包括：SFTP 主机/用户名格式，私钥文件存在、可读且 POSIX 权限为
-  `0600`（默认路径 `~/.ssh/id_ed25519`）；本地目录为绝对路径且最近的已存在上级
-  目录可写；WebDAV URL/用户名必填，密码文件必须由用户提前自行创建（单行密码，
-  POSIX 下 `chmod 600`，拒绝缺失文件、符号链接、属主不符和权限过宽），**向导
-  从不询问、回显或写入密码内容**；WebDAV 照片/账本目录提示默认值为 `/Photos`
-  和 `/.nas-photosync/ledger`；时区默认使用检测到的系统 IANA 时区，回车接受或
-  输入其他合法 IANA 名称；
-- 输入完成后执行只读连通性测试：SFTP 做 SSH echo 测试，WebDAV 发送
-  `PROPFIND Depth: 0`，不创建目录、不上传、不写入；测试失败只打印警告并仍保存
-  配置，同时提示运行 `nasphotosync doctor`；
-- 保存前显示变更摘要；编辑已有配置时询问 `Y/n` 确认。没有变化时提示配置未变并
-  不重写文件；`Ctrl+C` 或 EOF 会取消且不写入配置；编辑旧版 v1/含废弃字段的配置
-  时，保存前创建 `config.yaml.bak` 备份；
-- 保存完整默认配置与输入值（原子写入，POSIX `0600`），并打印下一步提示：
-  `doctor`、`inspect`、`watch`；
-- 退出码：`0` 保存成功或无需修改；`1` 用户取消或拒绝保存；`2` 错误或不支持的
-  profile（包括非 TTY 与 `--profile nas-docker`）。
+- 要求标准输入与标准输出都是交互式 TTY；非交互环境会报错并提示改用
+  `nasphotosync config init --profile <name>`；
+- `--profile <name>` 可预选后端，未指定时通过菜单选择 `sftp` / `local` /
+  `webdav`；`--profile nas-docker` 会被拒绝（`/config` 在容器内是只读挂载，
+  请在 NAS 宿主机上用 `config init --profile nas-docker` 生成模板）；
+- 字段询问、校验规则、已有配置原地编辑、保存前摘要与备份、只读连通性探测及
+  保存后提示等完整行为见 [`configuration.md`](configuration.md) 第 1.2 节。
+
+退出码：`0` 保存成功或无需修改；`1` 用户取消或拒绝保存；`2` 错误、非 TTY 或
+不支持的 profile（包括 `--profile nas-docker`）。
 
 ---
 
@@ -678,7 +668,10 @@ stdout 只输出一个 JSON 对象，关键字段：
 ## 18. `system`：Linux 系统集成
 
 在没有仓库目录的 PyPI 安装环境中安装/卸载 udev 规则与 systemd 单元。仅支持
-Linux；写操作需要 root，`--dry-run` 允许普通用户预览。
+Linux；写操作需要 root，`--dry-run` 允许普通用户预览。完整的安装、升级与
+卸载流程见 [`install-linux-desktop.md`](install-linux-desktop.md) 和
+[`install-linux-headless.md`](install-linux-headless.md)；定时维护 timer 的
+使用见 [`ledger-and-recovery.md`](ledger-and-recovery.md)。
 
 由于 `sudo` 可能重置 `PATH`，建议显式传入当前用户的命令路径：
 
@@ -756,12 +749,13 @@ source → target 预览（默认最多显示 100 条）和目标目录汇总。
 降级为“全部候选”并给出 warning。由于没有拉取 NAS 最新账本，分类结果只是
 本地状态估计，候选数量可能比在线同步时更多。
 
-与 `sync --dry-run` / `watch --dry-run` 的区别：
+与 `sync --dry-run` / `watch --dry-run` 的区别：两者都是只读预演，不哈希、
+不上传、不写清单；区别在于是否访问 NAS 并读取最新账本。
 
 | 命令 | 访问 NAS | 说明 |
 |---|---|---|
 | `preview` | 否 | 完全本地、只读；离线或 NAS 不可达时使用 |
-| `sync --dry-run` / `watch --dry-run` | 是（只读） | 在线预演：读取最新账本并检查目标可写；不向 NAS 写入，不哈希/上传/写清单 |
+| `sync --dry-run` / `watch --dry-run` | 是（只读） | 在线只读预演：读取最新账本并检查目标可写；不向 NAS 写入，不哈希/上传/写清单 |
 
 ### 19.1 机器可读输出（`preview --json`）
 
