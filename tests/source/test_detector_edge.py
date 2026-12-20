@@ -60,15 +60,16 @@ class TestDetectorCommandBranches:
         with patch("subprocess.run", side_effect=FileNotFoundError("sudo")):
             assert SDCardDetector().mount_sd_card("/dev/sda1", tmp_path / "sd") is False
 
-    def test_find_mount_source_success(self):
+    def test_find_mount_source_success(self, tmp_path):
         """findmnt --mountpoint 返回匹配 TARGET 且 lsblk 为候选设备时成功"""
+        mount_point = tmp_path / "card"
         calls: list[list[str]] = []
 
         def fake_run(command, **_kwargs):
             """按命令返回 findmnt 与 lsblk 输出"""
             calls.append(list(command))
             if command[0] == "findmnt":
-                return MagicMock(stdout="/dev/sda1 /media/card\n", returncode=0)
+                return MagicMock(stdout=f"/dev/sda1 {mount_point}\n", returncode=0)
             if command[0] == "lsblk":
                 return MagicMock(
                     stdout=json.dumps(
@@ -83,17 +84,14 @@ class TestDetectorCommandBranches:
             raise AssertionError(f"unexpected command: {command}")
 
         with patch("subprocess.run", side_effect=fake_run):
-            assert (
-                SDCardDetector()._find_mount_source(detector_module.Path("/media/card"))
-                == "/dev/sda1"
-            )
+            assert SDCardDetector()._find_mount_source(mount_point) == "/dev/sda1"
         assert calls[0] == [
             "findmnt",
             "--noheadings",
             "--output",
             "SOURCE,TARGET",
             "--mountpoint",
-            "/media/card",
+            str(mount_point),
         ]
         assert calls[1][:5] == [
             "lsblk",

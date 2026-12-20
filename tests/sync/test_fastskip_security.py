@@ -271,6 +271,9 @@ def test_l0_rejects_ambiguous_case_duplicate_manifest_keys(tmp_path: Path) -> No
     card_root, photos, store = _make_card_env(tmp_path)
     try:
         photo = photos[0]
+        # 先清空按平台规则写入的初始条目，确保下面得到两条仅大小写不同的行
+        with store._conn:
+            store._conn.execute("DELETE FROM card_files WHERE card_id = ?", (CARD_ID,))
         store.upsert_entry(
             ManifestEntry(
                 card_id=CARD_ID,

@@ -41,7 +41,11 @@ from nas_photosync.cli.output import (
     _verify_card_payload,
 )
 from nas_photosync.core.events import RevisionLimitError
-from nas_photosync.core.filenames import InvalidHostIdError, is_control_character
+from nas_photosync.core.filenames import (
+    InvalidHostIdError,
+    escape_control_characters,
+    is_control_character,
+)
 from nas_photosync.core.preview import PreviewItem, PreviewResult, PreviewStatus
 from nas_photosync.core.results import SyncResult, SyncStatus
 from nas_photosync.core.verify import (
@@ -597,11 +601,13 @@ class TestSystemAndDoctorOutputEscaping:
 
     def test_system_report_escapes_paths_and_commands(self, capsys) -> None:
         """安装报告中的路径、备份与命令转义（dry-run 与执行分支）"""
+        new_path = Path("/tmp/new\x1b\r\n")
+        backup_path = Path("/tmp/backup\x1b\n")
         actions = [
             FileAction(
-                Path("/tmp/new\x1b\r\n"),
+                new_path,
                 ACTION_CREATE,
-                Path("/tmp/backup\x1b\n"),
+                backup_path,
             )
         ]
         commands = [["systemctl", "daemon-reload\x1b\n"]]
@@ -610,8 +616,8 @@ class TestSystemAndDoctorOutputEscaping:
         )
         out = capsys.readouterr().out
         _assert_no_raw_controls(out)
-        assert "/tmp/new\\x1b\\r\\n" in out
-        assert "/tmp/backup\\x1b\\n" in out
+        assert escape_control_characters(str(new_path)) in out
+        assert escape_control_characters(str(backup_path)) in out
         assert "daemon-reload\\x1b\\n" in out
 
         system_command._print_report(

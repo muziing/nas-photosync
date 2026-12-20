@@ -263,10 +263,11 @@ class TestMountOperations:
             assert detector.unmount_sd_card(tmp_path, allow_sudo=False) is False
             mock_run.assert_not_called()
 
-    def test_find_mount_point(self, detector):
-        mock_result = MagicMock(stdout="/media/user/CARD\n", returncode=0)
+    def test_find_mount_point(self, detector, tmp_path):
+        mount_point = tmp_path / "CARD"
+        mock_result = MagicMock(stdout=f"{mount_point}\n", returncode=0)
         with patch("subprocess.run", return_value=mock_result):
-            assert detector.find_mount_point("sda1") == Path("/media/user/CARD")
+            assert detector.find_mount_point("sda1") == mount_point
 
     def test_find_mount_point_missing(self, detector):
         mock_result = MagicMock(stdout="\n", returncode=0)
@@ -477,11 +478,12 @@ class TestMountArgumentHardening:
             assert detector.unmount_sd_card(tmp_path, allow_sudo=True) is False
         run.assert_not_called()
 
-    def test_find_mount_point_uses_double_dash(self, detector):
+    def test_find_mount_point_uses_double_dash(self, detector, tmp_path):
         """findmnt 查询设备挂载点前加 --"""
-        result = MagicMock(stdout="/media/user/CARD\n", returncode=0)
+        mount_point = tmp_path / "CARD"
+        result = MagicMock(stdout=f"{mount_point}\n", returncode=0)
         with patch("subprocess.run", return_value=result) as run:
-            assert detector.find_mount_point("sda1") == Path("/media/user/CARD")
+            assert detector.find_mount_point("sda1") == mount_point
         assert run.call_args.args[0] == [
             "findmnt",
             "-n",

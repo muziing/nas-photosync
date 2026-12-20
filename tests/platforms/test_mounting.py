@@ -795,8 +795,8 @@ class TestPrivateMountPermissions:
         """缺少 sudo 环境变量时回退到当前进程有效 UID/GID"""
         monkeypatch.delenv("SUDO_UID", raising=False)
         monkeypatch.delenv("SUDO_GID", raising=False)
-        monkeypatch.setattr(mounting.os, "geteuid", lambda: 1234)
-        monkeypatch.setattr(mounting.os, "getegid", lambda: 2345)
+        monkeypatch.setattr(mounting.os, "geteuid", lambda: 1234, raising=False)
+        monkeypatch.setattr(mounting.os, "getegid", lambda: 2345, raising=False)
         assert mounting._resolve_mount_owner(None, None) == (1234, 2345)
 
     def test_resolve_mount_owner_without_posix_getters(self, monkeypatch):
@@ -811,8 +811,8 @@ class TestPrivateMountPermissions:
         """sudo 变量不完整或非数字时回退，不混用来源"""
         monkeypatch.setenv("SUDO_UID", "1000")
         monkeypatch.delenv("SUDO_GID", raising=False)
-        monkeypatch.setattr(mounting.os, "geteuid", lambda: 12)
-        monkeypatch.setattr(mounting.os, "getegid", lambda: 34)
+        monkeypatch.setattr(mounting.os, "geteuid", lambda: 12, raising=False)
+        monkeypatch.setattr(mounting.os, "getegid", lambda: 34, raising=False)
         assert mounting._resolve_mount_owner(None, None) == (12, 34)
 
     @pytest.mark.parametrize(("uid", "gid"), [(1, None), (None, 1)])
@@ -918,6 +918,7 @@ class TestPrivateMountPermissions:
         with pytest.raises(mounting.MountHelperError, match="not a real directory"):
             mounting._prepare_private_mount_dir(file_path, 0, 0, "mount point")
 
+    @pytest.mark.skipif(os.name != "posix", reason="POSIX fd 权限语义")
     def test_prepare_private_mount_dir_error_branches(self, tmp_path, monkeypatch):
         """mkdir/open/fchmod 失败均转换为 MountHelperError"""
         target = tmp_path / "mnt"
@@ -942,6 +943,7 @@ class TestPrivateMountPermissions:
                 target, os.geteuid(), os.getegid(), "mount root"
             )
 
+    @pytest.mark.skipif(os.name != "posix", reason="POSIX fd 权限语义")
     def test_open_private_mount_dir_failure_branches(self, tmp_path, monkeypatch):
         """fstat 失败、非目录与 open 失败均安全失败"""
         target = tmp_path / "mnt"
@@ -1079,6 +1081,7 @@ class TestPrivateMountPermissions:
         with pytest.raises(mounting.MountHelperError, match="not a real directory"):
             mounting._open_private_mount_dir(target, 0, 0, "mount root", mode=0o711)
 
+    @pytest.mark.skipif(os.name != "posix", reason="POSIX 目录 fd 语义")
     def test_open_private_mount_dir_parent_open_error(self, tmp_path, monkeypatch):
         """子目录项打开失败（非目录/符号链接错误）被映射为 not a real directory"""
         root = tmp_path / "mnt"
