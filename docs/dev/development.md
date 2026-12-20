@@ -674,8 +674,8 @@ uv run python devtools/check-sdist.py dist/*.tar.gz
 uv run --locked twine check dist/*
 ```
 
-构建后端 `uv_build` 在 `[build-system]` 中精确固定为 `0.13.14`，并由
-`dev` 依赖组的 `uv-build==0.13.14` 与 `uv.lock` 记录哈希；PEP 517 隔离构建
+构建后端 `uv_build` 在 `[build-system]` 中精确固定为 `0.13.16`，并由
+`dev` 依赖组的 `uv-build==0.13.16` 与 `uv.lock` 记录哈希；PEP 517 隔离构建
 不读取 `uv.lock`，因此先 `uv sync --locked` 再用
 `uv build --no-build-isolation` 复用锁文件哈希约束的后端。`twine` 也在
 `dev` 组锁定，发布/CI 使用 `uv run --locked twine check`，不使用 `uvx`
