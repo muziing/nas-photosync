@@ -136,9 +136,10 @@ class TestOutboxAtomicity:
 
             monkeypatch.setattr(ledger_module.os, "fsync", fake_fsync)
             monkeypatch.setattr(ledger_module.os, "replace", fake_replace)
-            client._write_outbox_segment(outbox, _content())
+            content = _content()
+            client._write_outbox_segment(outbox, content)
 
-            assert outbox.read_text(encoding="utf-8") == _content()
+            assert outbox.read_text(encoding="utf-8") == content
             assert order[:2] == ["fsync", "replace"]
             assert not [
                 path for path in outbox.parent.iterdir() if path.name != "seg.jsonl"
@@ -149,14 +150,16 @@ class TestOutboxAtomicity:
     def test_append_writes_verified_outbox_and_sidecar(self, tmp_path) -> None:
         _, paths, store, client = _make_client(tmp_path)
         try:
-            pushed = client.append([_event("a")])
+            event = _event("a")
+            content = event.to_json() + "\n"
+            pushed = client.append([event])
             assert len(pushed) == 1
-            assert store.processed_hashes() == {_event("a").hash}
+            assert store.processed_hashes() == {event.hash}
             mirror = paths.local_root / "host-1" / Path(pushed[0]).name
             assert mirror.is_file()
             assert mirror.with_name(mirror.name + ".sha256").read_text(
                 encoding="utf-8"
-            ).strip() == _sha256_text(_content("a"))
+            ).strip() == _sha256_text(content)
             assert not list((paths.local_root / "host-1").glob("*.tmp.*"))
         finally:
             store.close()
@@ -733,10 +736,11 @@ class TestPullVerification:
         self, tmp_path, monkeypatch, caplog: pytest.LogCaptureFixture
     ) -> None:
         _, paths, store, client = _make_client(tmp_path)
-        _write_remote(tmp_path, _content("a"), checksum=None)
+        content = _content("a")
+        _write_remote(tmp_path, content, checksum=None)
         local = paths.local_root / "host-1" / "seg.jsonl"
         local.parent.mkdir(parents=True)
-        _write_exact(local, _content("a"))
+        _write_exact(local, content)
         try:
             monkeypatch.setattr(client, "_apply_local_mirror", lambda: 0)
             with caplog.at_level("ERROR"):
@@ -851,13 +855,15 @@ class TestPullVerification:
 
         monkeypatch.setattr(ledger_module.os, "replace", fail_local_sidecar)
         try:
+            event = _event("a")
+            content = event.to_json() + "\n"
             with caplog.at_level("WARNING"):
-                pushed = client.append([_event("a")])
+                pushed = client.append([event])
             assert len(pushed) == 1
             assert "Failed to write local ledger checksum sidecar" in caplog.text
             stored = store.get_segment(pushed[0])
             assert stored is not None
-            assert stored["sha256"] == _sha256_text(_content("a"))
+            assert stored["sha256"] == _sha256_text(content)
             assert not list(paths.local_root.rglob("*.tmp.*"))
         finally:
             store.close()
@@ -990,6 +996,7 @@ class TestCrlfIntegrity:
             store.close()
 
 
+@pytest.mark.skipif(os.name != "posix", reason="POSIX 并发文件系统语义")
 class TestConcurrentLedgerOperations:
     """并发写入与并发 flush 场景"""
 
