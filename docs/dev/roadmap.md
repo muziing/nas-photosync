@@ -113,7 +113,7 @@ Docker 镜像继续保留。
 |---|---|---|
 | 账本、删除/恢复、审计、多机合并 | [`design/ledger-design.md`](design/ledger-design.md) | 已实现；跨主机并发协调为低优先级候选 |
 | 快速跳过与滚动校验 | [`design/fast-skip-design.md`](design/fast-skip-design.md) | Linux、Windows 已实测 |
-| 相机卡识别、udev、`--automount` 自动挂载/卸载、卷枚举、`inspect` | [`design/card-detection-design.md`](design/card-detection-design.md) | 基础识别与 udev Linux 已验收；Windows `watch` 已回归；`--automount` 已实机验收主链路（2026-12-18，见设计文档 18.6） |
+| 相机卡识别、udev、`--automount` 自动挂载/卸载、卷枚举、`inspect` | [`design/card-detection-design.md`](design/card-detection-design.md) | 基础识别与 udev Linux 已验收；Windows `watch` 已回归；`--automount` 已实机验收主链路（2026-12-18，见设计文档 18.6），并完成 SEC-03/SEC-08 加固后真实 root 复验（2026-12-20，见 18.9） |
 | `watch` 生命周期与平台差异 | [`design/watch-mode-design.md`](design/watch-mode-design.md) | Linux/Windows 已验收 |
 | 声音、桌面通知与蜂鸣器降级 | [`design/audio-notification-design.md`](design/audio-notification-design.md) | Linux/Windows 已实测 |
 | 外部命令钩子与无头通知接入 | [`design/command-hooks-design.md`](design/command-hooks-design.md) | 代码与自动化测试完成 |
@@ -141,7 +141,7 @@ Docker 镜像继续保留。
 | 正式 PyPI 安装补充验证 | 已完成（2026-12-16）：临时 `HOME`/`PIPX_HOME` 中从正式 PyPI 用 `pipx`（Python 3.14.10）安装 `0.5.1`、`pipx upgrade`（已最新）、强制重装、卸载，并确认可执行文件移除且配置/状态保留；PyPI JSON API 核对版本、Python 下限、许可证、分类、项目链接、README 绝对链接及 wheel/sdist SHA-256 | 无；发布新版本时按 `release.md` 复核升级 |
 | `system install-udev` 真实 Linux 安装 | 已完成（2026-12-16，正式 PyPI pipx 环境 + root）：真实安装更新原有源码版规则/服务并生成备份，路径指向已安装命令；重复安装幂等；`udevadm trigger --action=add` 模拟插卡成功触发服务并完成 1790 文件快速跳过、100 张滚动校验与自动卸载；`uninstall-udev` 移除受管文件；测试后恢复原源码版文件且 SHA-256 与测试前一致。实体普通 U 盘（Samsung Flash Drive，NTFS + vfat 双分区）插入后 udev 自动触发两个服务实例，均 `Result=success`、`ExecMainStatus=0`，检测为非相机卡后静默跳过，无 NAS/上传/账本/反馈/卸载日志，U 盘保持挂载；正式 PyPI 0.5.1 的 `sync --udev sda1/sda2 --json` 均返回 `not_camera_card`、`exit_code=0` | 无 |
 | `system install-timers` 真实启用 | 已完成（2026-12-16，正式 PyPI pipx 环境 + root）：两个 timer `enabled`/`active`，`list-timers` 显示每日 03 点与每周一 04 点计划；真实 `reconcile.service` 运行成功；持锁时服务为 `activating`，释放后 `Result=success`、`ExecMainStatus=0`；`uninstall-timers` 移除 4 个单元且账本文件数与配置 SHA-256 不变，配置/缓存/账本保留；测试后恢复测试前状态（timer 不存在、原 udev 文件恢复） | 无 |
-| `system install-udev --automount` 实机验收 | 已完成主链路实机验收（2026-12-18，无头 Ubuntu 26.04 + 本地构建 wheel + 测试 venv）：root 安装 drop-in、停用逐卡 fstab、udevadm trigger 触发、只读挂载 `/dev/sdb1`、strict 识别、1790 张 trusted 快速跳过、50 张滚动校验、服务退出自动卸载均通过，测试后恢复原系统集成与配置；详见 [`design/card-detection-design.md`](design/card-detection-design.md) 第 18.6 节 | 无；0.6.0 已随版本发布；不同 UUID 换卡、普通 U 盘清理与同步失败卸载由自动化测试覆盖，具备物理硬件时可补实机 |
+| `system install-udev --automount` 实机验收 | 已完成主链路实机验收（2026-12-18，无头 Ubuntu 26.04 + 本地构建 wheel + 测试 venv）及 SEC-03/SEC-08 加固后真实 root 复验（2026-12-20，无头 Ubuntu 26.04 + 当前 HEAD 候选 wheel）：helper 属主/权限/内容、drop-in 干净前缀、root 安全拒绝路径、真实相机卡只读挂载与权限选项、udev 触发完整服务链路（挂载/同步/自动卸载）与 `uninstall-udev` 清理均通过，测试后系统集成、配置与用户状态完整恢复；详见 [`design/card-detection-design.md`](design/card-detection-design.md) 第 18.6、18.9 节 | 无；不同 UUID 换卡免 fstab 配置已覆盖；普通 U 盘清理、同步失败卸载及旧 drop-in 迁移/源码脚本路径由自动化测试覆盖 |
 
 ### 4.2 实机验收缺口（P1，具备硬件时补）
 
@@ -170,8 +170,11 @@ Docker 镜像继续保留。
 2026-12-19 本地静态安全审计对应的 SEC-01～SEC-14 已全部完成：
 S0（信任边界与发布链：SEC-01～SEC-04）、S1（核心加固：SEC-05～SEC-12）与
 S2（纵深防御与收尾：SEC-13、SEC-14）。最终实现摘要、验证结论与安全边界统一
-维护在 [`security-hardening.md`](security-hardening.md)；审计原始报告与逐轮评审
-过程记录仅保存在本地 `docs/dev/archive/`，不纳入版本控制。
+维护在 [`security-hardening.md`](security-hardening.md)；其中 SEC-03/SEC-08
+加固后的 root 自动挂载已于 2026-12-20 在无头 Ubuntu 26.04 实机复验通过，
+详见 [`design/card-detection-design.md`](design/card-detection-design.md) 第
+18.9 节。审计原始报告与逐轮评审过程记录仅保存在本地
+`docs/dev/archive/`，不纳入版本控制。
 
 发布前仍遵循 [`release.md`](release.md) 的安全门禁：确认适用安全项已完成，
 或明确记录暂缓理由。

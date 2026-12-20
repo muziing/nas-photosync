@@ -4,7 +4,8 @@
 > 状态：已实现（Linux 识别、udev、U 盘、卸载、快速跳过已验收；Windows
 > `watch` 与两种读卡器已于 2026-12-11 回归；HEIF 与 DCIM 内视频已于
 > 2026-12-14 在 Nikon Z50 II 混合卡实机通过；`--automount` 自动挂载/卸载
-> 已于 2026-12-18 在无头 Ubuntu 26.04 完成主链路实机验收（见 18.6）；
+> 已于 2026-12-18 在无头 Ubuntu 26.04 完成主链路实机验收（见 18.6），并于
+> 2026-12-20 完成 SEC-03/SEC-08 加固后的真实 root 复验（见 18.9）；
 > 纯 HEIF-only/视频-only、RAW-only、多卡告警待验收）
 > 最后更新：2026-12-20
 > 适用平台：Linux（udev 自动触发 + `watch`）、Windows（仅 `watch`）
@@ -1824,7 +1825,7 @@ U 盘：
 | P-04 | 真实 RAW-only 卡 | 未实机验证 | 本轮真实卡含 18 个 NEF，随 JPG 上传成功；仍无 RAW-only 卡 |
 | P-05 | 多张相机卡同时插入 | 未实机验证 | 当前单卡；需第二张卡验证“只处理第一张 + WARNING” |
 | P-06 | 多卡队列 | 未实现 | 见 [`multi-card-queue-design.md`](multi-card-queue-design.md) |
-| P-07 | udev `--automount` 自动挂载/卸载实机验收 | 主链路已实机验收（2026-12-18，无头 Ubuntu 26.04，本地构建 wheel + 测试 venv）：root 安装 drop-in、逐卡 fstab 停用、udevadm trigger 触发、只读挂载、strict 识别、快速跳过、滚动校验、服务退出自动卸载均通过；测试后系统集成完整恢复，详见 18.6 | 不同 UUID 换卡、普通 U 盘临时只读挂载后清理、同步失败仍卸载由自动化测试覆盖，具备对应物理硬件时可补实机验收 |
+| P-07 | udev `--automount` 自动挂载/卸载实机验收 | 主链路已实机验收（2026-12-18，无头 Ubuntu 26.04，本地构建 wheel + 测试 venv）：root 安装 drop-in、逐卡 fstab 停用、udevadm trigger 触发、只读挂载、strict 识别、快速跳过、滚动校验、服务退出自动卸载均通过；SEC-03/SEC-08 加固后已于 2026-12-20 完成真实 root 复验（含不同 UUID 卡免 fstab 配置挂载），详见 18.6、18.9 | 普通 U 盘临时只读挂载后清理、同步失败仍卸载由自动化测试覆盖，具备对应物理硬件时可补实机验收 |
 
 ### 18.4 已知限制
 
@@ -1910,8 +1911,8 @@ NAS 测试目录：/volume1/.nas-photosync/win-e2e（1797 条照片/账本）
 权限 `0711`（仅可遍历），挂载点收紧为 helper 所有 `0700`，挂载选项追加
 `uid/gid/umask=077` 并在 drop-in 中传入运行用户/组；挂载前以 fd/inode 复核
 防止替换。自动化测试覆盖了 root 前缀路径、helper 属主/权限、渲染转义与命令
-构造（见 18.7/18.8）；建议下次在无头实机升级时按用户文档验收清单复核一次
-helper 安装权限、挂载根/挂载点权限与挂载/卸载日志。
+构造（见 18.7/18.8）；2026-12-20 已按用户文档验收清单完成真实 root 安装、
+挂载与卸载复验，详见 18.9。
 
 ### 18.7 自动挂载 root helper 安全加固验证（2026-12-19，SEC-03）
 
@@ -1946,6 +1947,7 @@ Shell 与 Python 安装/展示路径校验覆盖父目录链；Shell 渲染显�
 `/usr/libexec/nas-photosync/nas-photosync-udev-helper` 属主为 `root:root`、
 权限 755，drop-in 根前缀使用干净 `PATH`，插卡仍只读挂载并在服务退出后卸载；
 `sudo nasphotosync system uninstall-udev` 后 helper 文件与空目录被移除。
+以上建议已于 2026-12-20 在 `muzing-pc4` 实机执行并全部通过，详见 18.9。
 
 ### 18.8 外部命令、挂载与脚本参数加固验证（2026-12-19，SEC-08）
 
@@ -1973,3 +1975,98 @@ Shell 与 Python 安装/展示路径校验覆盖父目录链；Shell 渲染显�
   不执行命令、失败清理；
 - shellcheck、`tests/integration/test_scripts.py` 与文档链接/mkdocs 严格构建
   全部通过。
+
+### 18.9 SEC-03/SEC-08 加固后 root 自动挂载实机复验（2026-12-20）
+
+#### 18.9.1 环境与范围
+
+```text
+无头机：muzing-pc4，Ubuntu 26.04.1 LTS，systemd 259，无桌面会话
+测试版本：当前 master（f9d7d61）构建的候选 wheel（版本号标签仍为 0.7.0）
+安装方式：~/nas-photosync-automount-sec-test/venv（系统 Python 3.14.4 + 本地 wheel）
+相机卡：USB 读卡器，/dev/sdb1，exFAT，UUID=3465-6432，
+        1629 个媒体文件，15.16 GiB
+原系统状态：pipx 安装 nasphotosync 0.6.0 + 旧触发服务 + 旧 udev 规则，
+            无 automount drop-in/helper，fstab 保留旧卡 UUID=DA0C-005E 条目
+```
+
+本次用于关闭 SEC-03/SEC-08 加固后“未再做真实 root 安装/挂载复验”的缺口。
+测试前备份 `/etc/fstab`、udev 规则、触发服务以及用户配置、状态、缓存，并记录
+权限和 SHA-256；临时注释 fstab 卡片条目、将 `source.eject` 设为 `never`。
+当前卡 UUID 与原 fstab 条目不同，同时验证了新卡无需逐卡 fstab 配置即可由
+helper 挂载。测试结束后恢复全部系统与用户状态。
+
+#### 18.9.2 安装与静态验证
+
+- `system install-udev --automount --user muzing --executable <候选CLI>` 成功：
+  更新 udev 规则与触发服务并生成 `.bak.<时间戳>`，创建 helper 与 drop-in；
+- `/usr/libexec/nas-photosync` 与 `nas-photosync-udev-helper` 均为
+  `root:root 0755`，helper 内容与候选包内 `platforms/mounting.py` 的 SHA-256
+  一致，首行为 `#!/usr/bin/python3 -I`；
+- drop-in 为 `root:root 0644`，无残留占位符、无 `/home/muzing`/venv/项目路径，
+  `ExecStartPre`/`ExecStopPost` 使用干净 `PATH` 与固定 helper 路径并传入
+  `muzing muzing`；
+- `systemd-analyze verify` 返回 0；
+- 非 root 直接安装被拒绝并返回退出码 2；`--dry-run` 不写系统文件。
+
+#### 18.9.3 安全拒绝路径（root 调用已安装 helper）
+
+| 命令 | 结果 |
+|---|---|
+| `helper mount ../sda2 muzing muzing` | 拒绝：`invalid device name`，exit 1 |
+| `helper mount sda2 muzing muzing` | 拒绝：`unsupported filesystem type ... ext4`，exit 1 |
+| `helper mount sda muzing muzing` | 拒绝：`unsupported filesystem type ... unknown`，exit 1 |
+| `helper unmount sda2` | 良性跳过：`not mounted by the udev helper`，exit 0 |
+| 检查系统盘 | `/dev/sda2` 仍挂载在 `/`，未发生误挂载或误卸载 |
+
+#### 18.9.4 真实卡只读挂载与权限
+
+- 以 root 调用已安装 helper 挂载 `/dev/sdb1`：
+  `Mounted /dev/sdb1 (exfat) at /run/nas-photosync/mnt/sdb1 with options
+  ro,nosuid,nodev,noexec,uid=1000,gid=1000,umask=077`；
+- 实际挂载选项包含
+  `ro,nosuid,nodev,noexec,uid=1000,gid=1000,fmask=0077,dmask=0077`；
+- `/run/nas-photosync/mnt` 为 `root:root 0711`，挂载后的卡根目录为
+  `muzing:muzing 0700`（由 exFAT `uid/gid/fmask/dmask` 映射）；
+- 以 `muzing` 成功读取卡片文件，写入返回 `Read-only file system`；
+- 卸载成功并输出 `Unmounted /run/nas-photosync/mnt/sdb1 (via udev helper)`，
+  挂载点目录随之清理。
+
+#### 18.9.5 完整 udev 服务生命周期
+
+- 执行 `udevadm trigger --action=add --sysname-match=sdb1` 启动
+  `nas-photosync-trigger@sdb1.service`；
+- `ExecStartPre` 以 root helper 只读挂载并写入 journal 日志；
+- `ExecStart` 以 `muzing` 用户运行候选 `sync --udev sdb1`，严格识别成功：
+  `strict, dcf_jpg_raw_exif, media=1629`；
+- 旧版本遗留的 `cache.db`/`manifest.db` 权限 `0644` 被按 SEC-06/SEC-12 判定
+  为不可信并隔离重建，本轮按预期禁用快速跳过；完成 1629 个候选（15.16 GiB）
+  校验，结果 `0 new, 1629 already processed, 0 duplicate content, 0 source
+  changed, 0 failed`，无新上传；
+- `source.eject: never` 生效并记录 `Configuration disables ejecting after
+  sync`；服务退出时 `ExecStopPost` 仍调用 helper 卸载并记录
+  `Unmounted /run/nas-photosync/mnt/sdb1 (via udev helper)`；
+- 服务最终 `Result=success`、`ExecMainStatus=0`（wall clock 约 3 分 10 秒），
+  结束后无残留挂载，挂载点目录已清理，`/run/nas-photosync/mnt` 保留为
+  `root:root 0711`。
+
+#### 18.9.6 卸载与恢复
+
+- `system uninstall-udev` 移除 udev 规则、触发服务、drop-in、helper 文件与空
+  目录；既有 audit/reconcile timer 未受影响；
+- 从备份恢复后，`/etc/fstab`、触发服务与 udev 规则的 SHA-256 与测试前完全
+  一致；用户配置、状态目录与缓存目录和备份 `diff` 无差异，原权限与
+  `source.eject` 原值恢复；
+- `/etc/systemd/system/nas-photosync-trigger@.service.d`、
+  `/usr/libexec/nas-photosync`、`/run/nas-photosync` 均无残留；原 pipx
+  `nasphotosync 0.6.0` 正常可用，卡片保持未挂载。
+
+#### 18.9.7 覆盖边界
+
+本次覆盖了 SEC-03/SEC-08 加固后的真实 root 自动挂载主链路与安全边界；以下
+项目本次未再用真实硬件/系统修改执行，继续由自动化测试覆盖：
+
+- 旧不安全 drop-in 在不带 `--automount` 重装时的自动迁移备份；
+- 源码 `scripts/install-udev.sh --automount` 安装路径；
+- 普通 U 盘临时只读挂载后的拒绝与自动卸载；
+- 同步失败或 NAS 不可达时 `ExecStopPost` 的卸载清理。

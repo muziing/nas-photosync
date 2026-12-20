@@ -92,8 +92,15 @@ SFTP/WebDAV 服务端响应均视为不可信输入；被攻陷的 NAS 不等于
   使用 `mkstemp` 并原子替换；安装/卸载/诊断脚本校验脚本目录与父目录链属主/
   写权限，特权命令使用绝对路径。
 - 旧不安全 drop-in 自动迁移并保留 `.bak.<时间戳>`，安全自定义保留。挂载目录
-  与卸载候选校验在 SEC-08 进一步收紧；SEC-03/SEC-08 改造后未再做真实 root
-  安装/挂载的实机复验（2026-12-18 的 automount 主链路验收在加固前完成）。
+  与卸载候选校验在 SEC-08 进一步收紧。
+- 2026-12-20 已在无头 Ubuntu 26.04（`muzing-pc4`）用当前 HEAD 构建的候选
+  wheel 完成 SEC-03/SEC-08 加固后的真实 root 安装/挂载复验：helper 属主/权限
+  与内容、drop-in 干净前缀、安全拒绝路径、真实相机卡只读挂载与权限选项、
+  udev 触发完整服务生命周期、`uninstall-udev` 清理与系统/用户状态完整恢复均
+  通过；详见
+  [`design/card-detection-design.md`](design/card-detection-design.md) 第 18.9 节。
+  旧 drop-in 自动迁移与源码 `scripts/install-udev.sh` 路径本次未再实机覆盖，
+  继续由自动化测试保证。
 
 ### SEC-04 CI/发布供应链固定与最小权限
 
@@ -140,6 +147,11 @@ SFTP/WebDAV 服务端响应均视为不可信输入；被攻陷的 NAS 不等于
 
 ### SEC-08 外部命令、挂载与脚本参数加固
 
+- 2026-12-20 实机复验确认自动挂载 helper 以 `uid/gid/umask=077` 挂载真实
+  exFAT 相机卡后，实际选项包含
+  `ro,nosuid,nodev,noexec,uid=1000,gid=1000,fmask=0077,dmask=0077`；
+  `/run/nas-photosync/mnt` 保持 `root:root 0711`，运行用户可读取卡片文件且
+  写入返回只读错误，服务退出后挂载点自动清理。
 - 移除 `LocalBackend.run_shell(shell=True)`；本地/远端 exiftool 使用 argv 列表、
   绝对路径与 `--` 并校验 `photo_root`；挂载/卸载/findmnt/lsblk 固定绝对路径并
   校验挂载点与候选可移动设备，避免误卸系统目录。
@@ -216,7 +228,7 @@ SFTP/WebDAV 服务端响应均视为不可信输入；被攻陷的 NAS 不等于
 
 ## 4. 最终验收与维护要求
 
-- 全量门禁：`uv run --locked pytest`（3138 passed / 6 skipped，总覆盖率
+- 全量门禁：`uv run --locked pytest`（3140 passed / 6 skipped，总覆盖率
   99.61%，行 99.71%、分支 99.30%）、`ruff check` / `ruff format --check`、
   `mypy src`、`check-docstrings.py`、`check-windows-compat.py`、文档链接、
   `mkdocs build --strict`、pre-commit（全 hook）、shellcheck、脚本/供应链/
@@ -224,7 +236,11 @@ SFTP/WebDAV 服务端响应均视为不可信输入；被攻陷的 NAS 不等于
 - 安全加固后的功能冒烟（真实 SD 卡 + NAS 隔离目录）：SFTP 全量同步、快速
   跳过、`verify-card`、`audit --hash`、篡改边车检测、不可信缓存降级、Local
   与 WebDAV 后端、watch 信号与锁行为均通过；详见本地归档记录。
+- SEC-03/SEC-08 加固后的真实 root 自动挂载复验（2026-12-20，`muzing-pc4`，
+  Ubuntu 26.04.1）：使用当前 HEAD 候选 wheel 完成安装权限、安全拒绝、真实
+  卡片只读挂载、完整 udev 服务挂载/同步/自动卸载、卸载清理与系统/用户状态
+  恢复，全部通过；详见
+  [`design/card-detection-design.md`](design/card-detection-design.md) 第 18.9 节。
 - 维护要求：修改安全边界、用户可见拒绝/权限行为或发布流程时，同步更新对应
   `design/*-design.md`、`docs/user/` 中英镜像与 [`release.md`](release.md)；
-  未做真实 root 安装/挂载、Windows 实机 PowerShell 脚本或线上 Actions 发布
-  演练的边界保持透明记录。
+  Windows 实机 PowerShell 脚本或线上 Actions 发布演练的边界保持透明记录。

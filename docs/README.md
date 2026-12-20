@@ -185,7 +185,7 @@ docs/
 | [`dev/design/fast-skip-design.md`](dev/design/fast-skip-design.md) | 已实现（Linux、Windows 均已实测） | 快速跳过算法与边界 |
 | [`dev/design/verify-card-design.md`](dev/design/verify-card-design.md) | 已实现并实机验收（2026-12-15）；2026-12-19/20 SEC-05/SEC-12 加固 | 只读核验卡片是否已安全备份 |
 | [`dev/design/preview-design.md`](dev/design/preview-design.md) | 已实现（2026-12-18） | 本地 `preview` 命令、离线 dry-run 语义与文档同步清单 |
-| [`dev/design/card-detection-design.md`](dev/design/card-detection-design.md) | 已实现并实机验收（含历史迁移记录；`--automount` 主链路 2026-12-18） | 相机卡识别、自动触发与自动挂载/卸载 |
+| [`dev/design/card-detection-design.md`](dev/design/card-detection-design.md) | 已实现并实机验收（含历史迁移记录；`--automount` 主链路 2026-12-18，SEC-03/SEC-08 加固后复验 2026-12-20） | 相机卡识别、自动触发与自动挂载/卸载 |
 | [`dev/design/watch-mode-design.md`](dev/design/watch-mode-design.md) | 当前 `watch` 设计 | `watch` 生命周期与平台差异 |
 | [`dev/design/audio-notification-design.md`](dev/design/audio-notification-design.md) | 当前 | 声音与桌面通知设计 |
 | [`dev/design/upload-safety-design.md`](dev/design/upload-safety-design.md) | 已实现 | 本地落盘、不覆盖、上传后校验、超时、临时文件与中断恢复 |
