@@ -429,7 +429,9 @@ class PhotoScanner:
                 if i % 100 == 0 or i == total:
                     logger.info("EXIF progress: %s/%s", i, total)
             except Exception as e:
-                logger.error("Failed to read EXIF %s: %s", photo.path, e)
+                logger.error(
+                    "Failed to read EXIF %s (%s)", photo.path, type(e).__name__
+                )
 
         return photos
 

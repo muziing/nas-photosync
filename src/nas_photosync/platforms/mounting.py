@@ -21,6 +21,7 @@ import stat
 import subprocess
 import sys
 import time
+import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -72,6 +73,50 @@ _READY_DELAY_SECONDS = 0.2
 
 class MountHelperError(RuntimeError):
     """自动挂载/卸载校验失败或外部命令执行失败"""
+
+
+def _escape_output(text: str) -> str:
+    """
+    转义 helper 输出文本中的控制字符
+
+    本模块会作为独立可执行文件安装到 ``/usr/libexec/nas-photosync/``，
+    仅能依赖标准库、不能导入包内 ``core.filenames``；这里保留一份最小
+    转义实现，避免设备信息或外部命令错误文本伪造 journal 行或污染终端。
+
+    Args:
+        text: 待输出文本
+
+    Returns:
+        控制字符、行分隔符与代理项已转义的文本
+    """
+    pieces: list[str] = []
+    for char in text:
+        if char == "\n":
+            pieces.append("\\n")
+            continue
+        if char == "\r":
+            pieces.append("\\r")
+            continue
+        if char == "\t":
+            pieces.append("\\t")
+            continue
+        code = ord(char)
+        if (
+            code < 0x20
+            or 0x7F <= code <= 0x9F
+            or 0xD800 <= code <= 0xDFFF
+            or code in (0x2028, 0x2029)
+            or unicodedata.category(char) == "Cf"
+        ):
+            if code <= 0xFF:
+                pieces.append(f"\\x{code:02x}")
+            elif code <= 0xFFFF:
+                pieces.append(f"\\u{code:04x}")
+            else:
+                pieces.append(f"\\U{code:08x}")
+            continue
+        pieces.append(char)
+    return "".join(pieces)
 
 
 @dataclass(frozen=True)
@@ -926,9 +971,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         else:
             message = unmount_udev_device(device)
     except MountHelperError as exc:
-        print(f"{prefix}: {exc}", file=sys.stderr)
+        print(
+            f"{prefix}: {_escape_output(str(exc))}",
+            file=sys.stderr,
+        )
         return 1
-    print(message)
+    print(_escape_output(message))
     return 0
 
 

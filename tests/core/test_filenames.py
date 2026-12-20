@@ -17,6 +17,7 @@ from nas_photosync.core.filenames import (
     InvalidFilenameError,
     InvalidHostIdError,
     contains_control_character,
+    escape_control_characters,
     is_control_character,
     sanitize_filename,
     validate_basename,
@@ -61,6 +62,45 @@ class TestControlCharacters:
         assert contains_control_character("safe.JPG") is False
         assert contains_control_character("bad\nname.JPG") is True
         assert contains_control_character("evil\x1b[31m.JPG") is True
+
+
+class TestEscapeControlCharacters:
+    """终端/日志输出文本转义测试"""
+
+    def test_keeps_readable_paths_unchanged(self) -> None:
+        """普通文件名、中文与 Windows 反斜杠路径保持可读"""
+        assert escape_control_characters("DSC_0001.JPG") == "DSC_0001.JPG"
+        assert escape_control_characters("照片 01.JPG") == "照片 01.JPG"
+        assert (
+            escape_control_characters(r"C:\Users\照片\a b.jpg")
+            == r"C:\Users\照片\a b.jpg"
+        )
+
+    def test_escapes_common_control_characters(self) -> None:
+        """换行、回车、制表符与 C0/C1 控制字符转义为可见序列"""
+        text = "a\nb\rc\td\x00e\x1b[31mf\x7fg\x85h"
+        assert (
+            escape_control_characters(text)
+            == "a\\nb\\rc\\td\\x00e\\x1b[31mf\\x7fg\\x85h"
+        )
+
+    def test_escapes_line_separators_surrogates_and_format_characters(self) -> None:
+        """行分隔符、代理项、双向覆盖符与辅助平面格式字符均可安全输出"""
+        assert escape_control_characters("\u2028\u2029") == "\\u2028\\u2029"
+        assert escape_control_characters("\udcff") == "\\udcff"
+        assert escape_control_characters("a\u202eb") == "a\\u202eb"
+        assert escape_control_characters("\U000e0001") == "\\U000e0001"
+
+    def test_escaped_text_has_no_raw_control_characters(self) -> None:
+        """转义结果不包含原始控制字符、代理项或格式控制字符"""
+        escaped = escape_control_characters(
+            "bad\x1b[31m\r\n\tname\udcff\u202e\u2028\U000e0001"
+        )
+        assert "\x1b" not in escaped
+        assert "\r" not in escaped
+        assert "\n" not in escaped
+        assert "\t" not in escaped
+        assert not contains_control_character(escaped)
 
 
 class TestValidateBasename:
@@ -119,6 +159,16 @@ class TestSanitizeFilename:
         assert sanitize_filename("DSC_0001.JPG  ") == "DSC_0001.JPG"
         assert sanitize_filename("DSC_0001.JPG.") == "DSC_0001.JPG"
         assert sanitize_filename("DSC_0001.JPG . .") == "DSC_0001.JPG"
+
+    def test_replaces_ads_colon(self) -> None:
+        """冒号（Windows ADS 分隔符）替换为下划线"""
+        assert sanitize_filename("photo:stream.JPG") == "photo_stream.JPG"
+        assert ":" not in sanitize_filename("photo:stream.JPG")
+
+    def test_reserved_name_with_trailing_space_and_dot(self) -> None:
+        """保留设备名在清理尾随空格/点后仍加下划线前缀"""
+        assert sanitize_filename("NUL.txt... ") == "_NUL.txt"
+        assert sanitize_filename("con .JPG.") == "_con .JPG"
 
     @pytest.mark.parametrize("name", ["...", " . ", "   "])
     def test_rejects_name_empty_after_normalization(self, name: str) -> None:
@@ -218,6 +268,13 @@ class TestSanitizeFilename:
         assert ":" not in result
         assert not result.endswith(".")
         assert len(result.encode("utf-8")) <= 48
+
+    def test_multibyte_long_extension_respects_byte_budget(self) -> None:
+        """超长多字节扩展名在任意预算下都不突破 UTF-8 字节上限"""
+        for max_bytes in (9, 10, 11, 12, 13, 25):
+            result = sanitize_filename("a." + "照" * 20, max_bytes=max_bytes)
+            assert len(result.encode("utf-8")) <= max_bytes
+            assert result
 
 
 class TestValidateHostId:

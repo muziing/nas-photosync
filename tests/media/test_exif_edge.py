@@ -11,6 +11,7 @@ from unittest.mock import MagicMock, patch
 
 from nas_photosync.media import exif as exif_module
 from nas_photosync.media.exif import (
+    convert_gps_coordinate,
     parse_exif_datetime,
     read_exif_datetime,
     read_exif_datetime_from_tags,
@@ -62,6 +63,8 @@ class TestReadExifInfoEdge:
                 assert read_exif_info(path) is None
 
         assert "Failed to read EXIF" in caplog.text
+        assert "ValueError" in caplog.text
+        assert "bad exif" not in caplog.text
 
 
 class TestBoundedExifPaths:
@@ -191,3 +194,48 @@ class TestGpsEdges:
         }
 
         assert read_gps_datetime(tags) == datetime(2026, 12, 1, 9, 12, 30, tzinfo=UTC)
+
+    def test_gps_exception_text_never_logged(self, caplog):
+        """GPS 解析异常只记录异常类型，不回显可能的坐标或敏感内容"""
+        import logging
+
+        class Exploding:
+            """访问属性时抛出携带敏感文本的异常"""
+
+            def __init__(self, error: str) -> None:
+                self._error = error
+
+            def _fail(self) -> None:
+                raise RuntimeError(self._error)
+
+            @property
+            def num(self):
+                """模拟损坏的 EXIF 分数对象"""
+                self._fail()
+
+            @property
+            def values(self):
+                """模拟损坏的 EXIF 标签结构"""
+                self._fail()
+
+        with caplog.at_level(logging.WARNING):
+            assert convert_gps_coordinate([Exploding("39.9042")] * 3, "N") is None
+            assert read_gps_coordinates(
+                {
+                    "GPS GPSLatitude": Exploding("39.9042"),
+                    "GPS GPSLatitudeRef": "N",
+                }
+            ) == (None, None)
+            assert (
+                read_gps_datetime(
+                    {
+                        "GPS GPSDate": "2026:12:01",
+                        "GPS GPSTimeStamp": Exploding("116.4074"),
+                    }
+                )
+                is None
+            )
+
+        assert "RuntimeError" in caplog.text
+        assert "39.9042" not in caplog.text
+        assert "116.4074" not in caplog.text

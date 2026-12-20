@@ -309,7 +309,11 @@ class SyncPipeline:
             try:
                 exif_time = self.deps.scanner.read_exif_datetime(photo.path)
             except Exception as exc:  # noqa: BLE001 - 预览失败不能阻断诊断
-                logger.debug("dry-run: failed to read EXIF for %s: %s", photo.path, exc)
+                logger.debug(
+                    "dry-run: failed to read EXIF for %s (%s)",
+                    photo.path,
+                    type(exc).__name__,
+                )
                 exif_time = None
 
             photo_time = (

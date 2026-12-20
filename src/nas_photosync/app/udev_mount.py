@@ -12,6 +12,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+from nas_photosync.core.filenames import escape_control_characters
 from nas_photosync.platforms import mounting
 
 
@@ -26,7 +27,10 @@ def _report_error(prefix: str, error: Exception) -> int:
     Returns:
         固定退出码 1
     """
-    print(f"{prefix}: {error}", file=sys.stderr)
+    print(
+        f"{escape_control_characters(prefix)}: {escape_control_characters(str(error))}",
+        file=sys.stderr,
+    )
     return 1
 
 
@@ -58,7 +62,7 @@ def mount_udev_device(
         )
     except mounting.MountHelperError as exc:
         return _report_error("udev-mount", exc)
-    print(message)
+    print(escape_control_characters(message))
     return 0
 
 
@@ -87,5 +91,5 @@ def unmount_udev_device(
         )
     except mounting.MountHelperError as exc:
         return _report_error("udev-unmount", exc)
-    print(message)
+    print(escape_control_characters(message))
     return 0

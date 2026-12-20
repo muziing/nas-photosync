@@ -1,7 +1,7 @@
 # 安全加固待办事项
 
 > 文档类型：开发计划 / 安全加固待办
-> 状态：进行中（SEC-01～SEC-10 已完成，S0 阶段完成、S1 已推进到 SEC-10；其余待开始；根据 2026-12-19 本地安全审计整理）
+> 状态：进行中（SEC-01～SEC-11 已完成，S0 阶段完成、S1 已推进到 SEC-11；其余待开始；根据 2026-12-19 本地安全审计整理）
 > 最后更新：2026-12-19
 > 读者：维护者、贡献者、负责分批实施安全修复的开发者
 >
@@ -79,7 +79,7 @@
 | SEC-08 | S1 | 中 | 外部命令、挂载与脚本参数加固 | `target/local.py`、`sync/import_nas.py`、`source/detector.py`、`platforms/`、`scripts/`、`app/system.py` | 已完成 |
 | SEC-09 | S1 | 中 | Docker 工作流权限、构建上下文与镜像固定 | `.github/workflows/docker.yml`、`.dockerignore`、`Dockerfile`、`devtools/check-docker-image.py` | 已完成 |
 | SEC-10 | S1 | 中 | 媒体/网络不可信输入资源上限 | `media/exif.py`、`media/heif.py`、`target/webdav.py`、`storage/journal.py` | 已完成 |
-| SEC-11 | S1 | 中 | 文件名跨平台清洗与终端/日志控制字符转义 | `media/renamer.py`、`media/scanner.py`、`cli/output.py`、`cli/commands/`、`app/logging.py` | 待开始 |
+| SEC-11 | S1 | 中 | 文件名跨平台清洗与终端/日志控制字符转义 | `media/renamer.py`、`media/scanner.py`、`cli/output.py`、`cli/commands/`、`app/logging.py` | 已完成 |
 | SEC-12 | S1 | 中 | 快速跳过与 `verify-card` 信任边界 | `sync/fastskip.py`、`sync/card_verify.py`、`storage/manifest.py`、`docs/user/` | 待开始 |
 | SEC-13 | S2 | 低/中 | 数值解析、watch 信号与 Windows 开发脚本健壮性 | `app/config_parsers.py`、`cli/parser.py`、`app/watch_loop.py`、`devtools/windows/` | 待开始 |
 | SEC-14 | S2 | 低 | Docker Compose、发布标签与文档/验收收尾 | `docker/compose.example.yaml`、`.github/workflows/`、`docs/` | 待开始 |
@@ -1107,18 +1107,58 @@ outbox 当前整段读入内存边界，其流式读取与行/段大小上限由
 输出，Windows/NTFS 存在 ADS/保留名/尾随字符问题。
 
 **修复提案**
-- [ ] 与 SEC-01 共用统一文件名清洗函数：拒绝/替换控制字符、路径分隔符、ADS
+- [x] 与 SEC-01 共用统一文件名清洗函数：拒绝/替换控制字符、路径分隔符、ADS
   冒号，处理保留设备名、尾随空格/点、按字节长度截断并保留扩展名；
-- [ ] 人类可读输出（`preview`、`verify-card`、`inspect`、`status`、`reconcile`、
+- [x] 人类可读输出（`preview`、`verify-card`、`inspect`、`status`、`reconcile`、
   `audit`、`system` 等）与日志 formatter 对文件名/路径/EXIF/错误文本做控制字符
   转义或 `repr`；保留正常路径可读性；
-- [ ] 审查 JSON 输出保持转义安全，补充控制字符样例测试；
-- [ ] 复核 `ExifGpsFilter` 覆盖范围，避免异常文本/第三方日志带出 GPS 或敏感信息。
+- [x] 审查 JSON 输出保持转义安全，补充控制字符样例测试；
+- [x] 复核 `ExifGpsFilter` 覆盖范围，避免异常文本/第三方日志带出 GPS 或敏感信息。
 
 **验收**
-- [ ] 测试文件名含 `\x1b`、`\r`、`\n` 时人类可读输出与日志不产生原始控制字符；
-- [ ] 测试 Windows 保留名/ADS/尾随点文件名按既定策略处理；
-- [ ] 文档说明文件名清洗策略与用户可见影响。
+- [x] 测试文件名含 `\x1b`、`\r`、`\n` 时人类可读输出与日志不产生原始控制字符；
+- [x] 测试 Windows 保留名/ADS/尾随点文件名按既定策略处理；
+- [x] 文档说明文件名清洗策略与用户可见影响。
+
+**实现记录（2026-12-19）**
+- 提交：`2fed2fa` `fix(security): 加固文件名清洗与终端/日志控制字符转义`
+- 实现：
+  - 复用 SEC-01 的 `core/filenames.py` 统一清洗（控制字符/分隔符拒绝、ADS 冒号与
+    Windows 非法字符替换、保留设备名、尾随空格/点、UTF-8 字节截断并保留扩展名），
+    补齐多字节扩展名硬截断结果严格不超过 `max_bytes` 的边界；新增
+    `escape_control_characters` 把 `\n`/`\r`/`\t` 转义为可见序列，把其他 C0/C1、
+    Unicode 行分隔符、代理项与 `Cf` 格式控制字符转义为 `\xNN`/`\uNNNN`/
+    `\UNNNNNNNN`，普通中文/Windows 路径保持可读；
+  - `app/logging.py` 新增 `SafeFormatter`，对消息参数、异常与堆栈文本统一转义控制
+    字符；CLI 入口在配置加载前为 `logging.lastResort` 安装同一格式化器，覆盖锁冲突
+    等早期错误日志；`ExifGpsFilter` 改为大小写不敏感并覆盖参数插值后的消息，除 GPS
+    外还过滤序列号、所有者、作者、版权与唯一标识等敏感 EXIF 字段；
+  - CLI 人类可读输出（`preview`、`verify-card`、`inspect`、`status`、`reconcile`、
+    `audit`、`restore`、`ignore`、`system`、`doctor`、`config`、`ledger`、`sync`
+    错误与锁装饰器）、`app/udev_mount.py` 与独立 `platforms/mounting.py` helper 输出
+    边界统一转义文件名、路径、DCF/EXIF、卡标识与错误文本；`inspect --json` 改用
+    统一 `_print_json`（`ensure_ascii=True`），所有机器输出继续以标准 JSON 转义；
+  - `media/exif.py`、`media/heif.py`、`media/timezone.py` 以及扫描/预览中的
+    EXIF/GPS/HEIF 异常日志只记录异常类型，不再拼接第三方异常文本，避免异常信息带出
+    坐标或敏感标签。
+- 测试：扩展 `tests/core/test_filenames.py`、`tests/app/test_logging.py`、
+  `tests/media/test_exif_edge.py`、`tests/media/test_timezone_edge.py`，新增
+  `tests/cli/test_output_escaping.py`，覆盖人类可读/JSON 输出的 `\x1b`、`\r`、`\n`、
+  代理项与格式控制字符转义、日志文件/控制台与早期错误日志转义、GPS/敏感 EXIF 过滤、
+  Windows 保留名/ADS/尾随点策略及异常文本不回显。
+- 验证：`uv run pytest`（2966 passed、5 skipped；行覆盖率 99.66%、分支覆盖率
+  99.22%，`devtools/check-coverage.py` 通过；新增/修改的 `core/filenames.py`、
+  `app/logging.py`、CLI 输出/命令与 `platforms/mounting.py` 均 100%）、
+  `uv run ruff check .`、`uv run ruff format --check .`、`uv run mypy src`、
+  `uv run python devtools/check-docstrings.py`、
+  `uv run python devtools/check-windows-compat.py`、
+  `uv run pytest tests/test_docs_links.py tests/test_docs_site.py -q --no-cov`、
+  `uv run mkdocs build --strict`、`pre-commit run --all-files`（含 pytest/coverage）
+  全部通过；未访问真实 NAS/SD 卡或执行系统安装。
+- 文档：同步 `docs/user/troubleshooting.md` / `.en.md`、`docs/user/commands.md` /
+  `.en.md`、`docs/dev/architecture.md`、`docs/dev/development.md`、
+  `docs/dev/design/upload-safety-design.md`、`media-support.md`，并更新
+  `docs/dev/security-hardening.md` 与 `docs/dev/roadmap.md` §4.4。
 
 ---
 

@@ -405,6 +405,19 @@ cross-platform safety rules:
   affect target names on the NAS, while the ledger `src` records the safe name
   seen during scanning.
 
+Terminal, log, and JSON output escape control characters in untrusted text:
+
+- in human-readable output for `preview`, `verify-card`, `inspect`, `status`,
+  `reconcile`, `audit`, `restore`, `ignore`, `system`, `doctor`, `config`,
+  `ledger`, and in the logs, control characters in file names, paths, EXIF
+  text, and error messages (ESC, newline, carriage return, tab, NUL, and so on)
+  are shown as visible escapes such as `\x1b`, `\n`, `\r`, `\t`, and `\x00`;
+  ordinary paths remain readable as-is;
+- `--json` output is always valid JSON; control characters use standard JSON
+  escapes (such as `\u001b` or `\n`) and decode back to the original text;
+- logs also never include GPS coordinates or sensitive EXIF fields such as
+  serial numbers, owner, artist, or copyright.
+
 If the time zone is wrong:
 
 ```yaml

@@ -477,7 +477,16 @@ usually return:
 ## 14. Logs
 
 - `watch` and manual `sync` write to `logging.file`;
-- udev and systemd timers also write to the journal.
+- udev and systemd timers also write to the journal;
+- control characters (ESC, newline, carriage return, tab, NUL, and so on) in
+  file names, paths, EXIF text, and error messages are escaped as visible
+  sequences such as `\x1b`, `\n`, `\r`, `\t`, and `\x00` in both human-readable
+  output and logs; ordinary paths remain readable and log/terminal spoofing is
+  prevented;
+- exifread debug logs filter GPS coordinates and sensitive EXIF fields such as
+  serial numbers, owner, artist, and copyright;
+- `--json` output is always valid JSON; control characters use standard JSON
+  escapes (such as `\u001b` or `\n`) and decode back to the original text.
 
 ```bash
 tail -f ~/.local/share/nas-photosync/logs/nasphotosync.log
