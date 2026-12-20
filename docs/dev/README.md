@@ -25,22 +25,17 @@
 
 ## 2. 文档范围与入口
 
-完整的全仓库文档地图（用户文档、开发文档、设计文档）与单一事实来源表统一维护
-在 [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)
-第 3～5 节，本页不再重复复制。开发文档中：
+完整的全仓库文档地图（用户文档、开发文档、设计文档）与单一事实来源表统一维护在 [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)第 3～5 节，本页不再重复复制。开发文档中：
 
-- [`development.md`](development.md)：开发环境、常用命令、配置/CLI 扩展步骤、
-  测试与构建约定；
+- [`development.md`](development.md)：开发环境、常用命令、配置/CLI 扩展步骤、测试与构建约定；
 - [`architecture.md`](architecture.md)：包结构、依赖方向、运行时装配与测试结构；
 - [`roadmap.md`](roadmap.md)：当前状态、已完成、待完成、候选/待评估与暂缓；
-- [`security-hardening.md`](security-hardening.md)：SEC-01～SEC-14 安全加固完成
-  基线与当前安全边界；
+- [`security-hardening.md`](security-hardening.md)：SEC-01～SEC-14 安全加固完成基线与当前安全边界；
 - [`release.md`](release.md)：发布前门禁、版本 bump、TestPyPI/PyPI 操作与回滚；
 - `design/`：各功能的设计决策、数据格式与验收记录；
 - `test-plans/`：Windows、NAS Docker 与 fnOS WebDAV 实机验收计划及结果。
 
-验收记录和外部集成约定分别是：核心机制验收见对应 `design/*-design.md` 与
-`test-plans/`；发布操作要求见 [`release.md`](release.md)。
+验收记录和外部集成约定分别是：核心机制验收见对应 `design/*-design.md` 与`test-plans/`；发布操作要求见 [`release.md`](release.md)。
 
 ---
 
@@ -86,26 +81,14 @@
   > 最后更新：
   ```
 
-  仓库根 `README.md`、`CONTRIBUTING.md`、`CHANGELOG.md` 等项目门面文件不强制
-  使用该元数据；`docs/dev/archive/` 下的本地归档必须同时标明归档状态与
-  历史性质；
+  仓库根 `README.md`、`CONTRIBUTING.md`、`CHANGELOG.md` 等项目门面文件不强制使用该元数据；`docs/dev/archive/` 下的本地归档必须同时标明归档状态与历史性质；
 
 - 用户文档不解释内部算法、数据模型和系统调用；需要时链接到 `design/`；
-- 用户文档从用户任务出发组织内容：平台安装文档只保留本平台特有步骤，通用 SSH、
-  配置、命令、日志和排障分别链接到权威文档，不复制完整命令表或配置参考；
+- 用户文档从用户任务出发组织内容：平台安装文档只保留本平台特有步骤，通用 SSH、配置、命令、日志和排障分别链接到权威文档，不复制完整命令表或配置参考；
 - 开发文档不复制完整的用户配置表和命令清单；需要时链接到 `../user/`；
-- 用户文档的英文镜像与中文同目录、以 `.en.md` 结尾，中文先行、英文同步；
-  本目录开发文档只保留中文，语言规则见
-  [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)
-  第 9 节；
-- 站点内互相链接使用相对链接；引用不进入文档站点的仓库文件（如
-  [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)、
-  `scripts/README.md`、`.github/workflows/*`）时使用 GitHub 仓库绝对 URL，
-  规则见 [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)
-  第 8 节；
-- 历史迁移、实施记录和评审结论必须在所在章节或文档头部明确标记为历史，
-  不再作为当前实现依据；本地过程文档放 `docs/dev/archive/`（已被 `.gitignore`
-  和 sdist 排除），不提交跟踪；
+- 用户文档的英文镜像与中文同目录、以 `.en.md` 结尾，中文先行、英文同步；本目录开发文档只保留中文，语言规则见[`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)第 9 节；
+- 站点内互相链接使用相对链接；引用不进入文档站点的仓库文件（如[`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)、`scripts/README.md`、`.github/workflows/*`）时使用 GitHub 仓库绝对 URL，规则见 [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)第 8 节；
+- 历史迁移、实施记录和评审结论必须在所在章节或文档头部明确标记为历史，不再作为当前实现依据；本地过程文档放 `docs/dev/archive/`（已被 `.gitignore`和 sdist 排除），不提交跟踪；
 - 文档链接由 `tests/test_docs_links.py` 检查，修改文档后运行：
 
   ```bash
@@ -113,8 +96,7 @@
   uv run mkdocs build --strict
   ```
 
-- 模块/类/函数 docstring 由 `devtools/check-docstrings.py` 检查，pre-commit
-  自动执行；也可以手动运行：
+- 模块/类/函数 docstring 由 `devtools/check-docstrings.py` 检查，pre-commit自动执行；也可以手动运行：
 
   ```bash
   uv run python devtools/check-docstrings.py
@@ -129,7 +111,6 @@
 - **草案**：尚未实现，不得据此判断当前行为；路线图中的“待完成/候选/暂缓”状态以 `roadmap.md` 为准；
 - **参考快照**：外部竞品等会变化的信息，不作为承诺；
 - **已执行/已验收**：记录日期与范围，验收结论以对应章节为准；
-- **已归档/历史**：不再代表当前实现，不随当前文档维护；本地 `docs/dev/archive/`
-  不纳入版本控制与 sdist。
+- **已归档/历史**：不再代表当前实现，不随当前文档维护；本地 `docs/dev/archive/`不纳入版本控制与 sdist。
 
 实施跟踪、会话日志和临时进度快照不纳入仓库。

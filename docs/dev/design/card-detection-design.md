@@ -34,18 +34,13 @@
 > **实现记录（2026-12-08，路径已按当前包结构更新）**
 >
 > - 已新增 `src/nas_photosync/source/cardcheck.py`，实现 DCF/JPG/RAW/EXIF 识别；
-> - `source/detector.py`、`media/scanner.py`、`app/config.py`、
->   `source/mounts.py`、`app/runner.py`、`app/watch.py`、`cli/`
->   已完成对应改造；
+> - `source/detector.py`、`media/scanner.py`、`app/config.py`、`source/mounts.py`、`app/runner.py`、`app/watch.py`、`cli/`已完成对应改造；
 > - Linux 内置 mmc 读卡器已用当前 Nikon 卡验证：strict 通过，扫描 559 张 JPG；
 > - 普通 U 盘、空 `DCIM`、只有 `notes.txt` 的 DCF 目录已在单元测试中验证拒绝；
 > - USB 读卡器已实机验证（同一张 Nikon 卡，sda1/usb，strict 通过）；
-> - Windows BusType 代码已实现；Windows `watch` 于 2026-12-11 完成当前版本回归，
->   详见
->   [`watch-mode-design.md`](watch-mode-design.md) 第 14.2.1 节；
+> - Windows BusType 代码已实现；Windows `watch` 于 2026-12-11 完成当前版本回归，详见[`watch-mode-design.md`](watch-mode-design.md) 第 14.2.1 节；
 > - 普通 U 盘已实机验收：两个分区均 no_dcim 拒绝，udev 服务退出 0；
-> - USB 读卡器重新插入后 udev 自动触发成功，strict 识别、快速跳过、
->   `udisksctl -b` 卸载均正常。
+> - USB 读卡器重新插入后 udev 自动触发成功，strict 识别、快速跳过、`udisksctl -b` 卸载均正常。
 
 ---
 
@@ -55,10 +50,8 @@
 
 在内容识别改造之前，NAS PhotoSync 通过两条路径运行：
 
-1. **udev / systemd 自动触发**：udev 规则匹配特定 USB 读卡器的
-   `idVendor` / `idProduct`，再由 systemd 启动一次性同步服务；
-2. **本地 `watch` 模式**：用户先运行 `nasphotosync watch`，程序轮询候选
-   挂载点，识别到相机卡后同步一次并退出。
+1. **udev / systemd 自动触发**：udev 规则匹配特定 USB 读卡器的`idVendor` / `idProduct`，再由 systemd 启动一次性同步服务；
+2. **本地 `watch` 模式**：用户先运行 `nasphotosync watch`，程序轮询候选挂载点，识别到相机卡后同步一次并退出。
 
 识别逻辑主要依赖：
 
@@ -69,8 +62,7 @@
 
 ### 1.2 实测：当前开发机的内置读卡器
 
-当前开发机没有使用 USB 读卡器，而是通过主板内置 SD 卡槽读取。系统把卡
-挂载为：
+当前开发机没有使用 USB 读卡器，而是通过主板内置 SD 卡槽读取。系统把卡挂载为：
 
 ```text
 设备：/dev/mmcblk0p1
@@ -136,22 +128,15 @@ ID_FS_TYPE=exfat
 
 ### 2.1 目标
 
-- **识别对象从读卡器改为相机卡内容**：不再依赖 USB VID/PID、读卡器型号、
-  内置/外置接口。
-- **Linux 默认后台自动触发**：通过 udev + systemd 工作，不要求桌面环境；
-  同时保留 `nasphotosync watch`。
+- **识别对象从读卡器改为相机卡内容**：不再依赖 USB VID/PID、读卡器型号、内置/外置接口。
+- **Linux 默认后台自动触发**：通过 udev + systemd 工作，不要求桌面环境；同时保留 `nasphotosync watch`。
 - **Windows 仅提供 `watch`**：不设计 Windows 服务或自动触发。
-- **普通 U 盘不误识别**：普通 U 盘没有相机卡结构时，自动触发应静默退出，
-  不播放失败音，不访问 NAS。
-- **支持 JPG + RAW + HEIF 与 DCIM 视频**：扫描和上传覆盖 JPEG、常见 RAW、
-  HEIF/HEIC/HIF 与 `DCIM` 内常见视频格式。
-- **配置简化**：删除 `sd_card` 整段配置，不再要求用户配置容量、文件名
-  模式或固定挂载点。
+- **普通 U 盘不误识别**：普通 U 盘没有相机卡结构时，自动触发应静默退出，不播放失败音，不访问 NAS。
+- **支持 JPG + RAW + HEIF 与 DCIM 视频**：扫描和上传覆盖 JPEG、常见 RAW、HEIF/HEIC/HIF 与 `DCIM` 内常见视频格式。
+- **配置简化**：删除 `sd_card` 整段配置，不再要求用户配置容量、文件名模式或固定挂载点。
 - **不维护品牌白名单**：不按品牌目录、品牌文件名、品牌根标记做判定。
-- **本阶段只支持单卡处理**：已有 NAS PhotoSync 任务正在运行时，新插入卡触发的
-  进程直接退出，并输出明确警告，提示多卡并发暂不支持。
-- **保留现有核心链路**：扫描、SHA-256、快速跳过、本地缓存、上传、账本、
-  卸载策略尽量复用现有实现。
+- **本阶段只支持单卡处理**：已有 NAS PhotoSync 任务正在运行时，新插入卡触发的进程直接退出，并输出明确警告，提示多卡并发暂不支持。
+- **保留现有核心链路**：扫描、SHA-256、快速跳过、本地缓存、上传、账本、卸载策略尽量复用现有实现。
 
 ### 2.2 非目标
 
@@ -160,16 +145,14 @@ ID_FS_TYPE=exfat
 - 视频只扫描 `DCIM` 内文件；`PRIVATE/M4ROOT`、AVCHD、`MP_ROOT` 暂不支持；
 - 不支持 TIFF、PNG、AVIF 等非 JPG/RAW/HEIF 照片格式；
 - 不做 Windows 后台服务、自动触发或开机自启；
-- 不做多卡队列/并发处理；相关设计移到
-  [`multi-card-queue-design.md`](multi-card-queue-design.md)，下一阶段处理；
+- 不做多卡队列/并发处理；相关设计移到[`multi-card-queue-design.md`](multi-card-queue-design.md)，下一阶段处理；
 - 不维护任何相机品牌、型号、目录名、文件名前缀白名单；
 - 不改变 NAS 账本格式、哈希身份和恢复语义；
 - 不引入 `pyudev`、`paramiko`、`psutil` 等新运行时依赖。
 
 ### 2.3 关键约束
 
-- 普通 U 盘与 USB 读卡器在协议层都可能是 USB Mass Storage，硬件层无法
-  可靠区分；
+- 普通 U 盘与 USB 读卡器在协议层都可能是 USB Mass Storage，硬件层无法可靠区分；
 - 内置 mmc 读卡器的 `removable` 可能为 `0`，不能只用“可移动盘”过滤；
 - 部分 Windows 内置读卡器会把 SD 卡报告为固定盘；
 - udev 本身无法读取卡内文件内容，自动触发只能“宽匹配 + 程序内过滤”；
@@ -245,10 +228,8 @@ DCF（Design rule for Camera File system）是数码相机普遍遵循的目录�
    ```
 
    例如 `100NZ502`、`100CANON`、`100MSDCF`、`100_FUJI`、`100GOPRO`；
-3. 该子目录中存在至少一个扩展名属于 JPG/RAW/HEIF/视频的普通文件，且不是符号
-   链接；
-4. 扫描阶段跳过 0 字节媒体；识别阶段 `strict` 会通过文件头/EXIF 校验拒绝无效
-   零字节样本，`balanced` 统计仍会计数（空文件不代表可上传内容）。
+3. 该子目录中存在至少一个扩展名属于 JPG/RAW/HEIF/视频的普通文件，且不是符号链接；
+4. 扫描阶段跳过 0 字节媒体；识别阶段 `strict` 会通过文件头/EXIF 校验拒绝无效零字节样本，`balanced` 统计仍会计数（空文件不代表可上传内容）。
 
 说明：
 
@@ -257,8 +238,7 @@ DCF（Design rule for Camera File system）是数码相机普遍遵循的目录�
 - 不要求存在 `NIKON001.DSC`、`NIKON/`、`MISC/` 等品牌标记；
 - 允许 `DCIM` 下同时存在多个 DCF 目录；
 - 允许 `DCIM` 下存在相机生成的 `.DAT`、`.BIN` 等辅助文件，不参与扫描；
-- `balanced` 的空卡判定只接受“DCF 目录为空或只含相机辅助文件”的情况；
-  只有 `notes.txt` 等任意文件的 DCF 目录不算空相机卡。
+- `balanced` 的空卡判定只接受“DCF 目录为空或只含相机辅助文件”的情况；只有 `notes.txt` 等任意文件的 DCF 目录不算空相机卡。
 
 ### 4.3 媒体文件扩展名
 
@@ -321,8 +301,7 @@ DCF（Design rule for Camera File system）是数码相机普遍遵循的目录�
   - `Image Model` 非空；
   - `EXIF DateTimeOriginal` 非空且可解析；
 - 至少一个 HEIF 样本具备有效 `ftyp` 品牌；
-- 至少一个视频样本具备有效 BMFF/MPEG-TS 文件头（仅在
-  `media.include_videos: true` 时）。
+- 至少一个视频样本具备有效 BMFF/MPEG-TS 文件头（仅在`media.include_videos: true` 时）。
 
 不校验 Make/Model 是否属于某个品牌白名单。
 
@@ -330,12 +309,9 @@ DCF（Design rule for Camera File system）是数码相机普遍遵循的目录�
 
 1. 从 DCF 目录中按 JPG/RAW/HEIF/视频分别采集样本，每类最多 3 个；
 2. 每个文件只读取文件头附近的数据（EXIF 最多 2MB）；
-3. 先校验文件头：JPEG 为 `FF D8 FF`，RAW 为 TIFF/厂商容器头，HEIF/视频
-   使用容器品牌或同步字节；
-4. JPG/RAW 使用 `exifread` 读取 `Make` / `Model` / `DateTimeOriginal`；
-   HEIF 只在内嵌 Exif item 可读时参与 EXIF 证据；
-5. 任意一个照片样本同时具备有效 `Make`、`Model`、`DateTimeOriginal`
-   即可；否则回退 HEIF/视频文件头证据；
+3. 先校验文件头：JPEG 为 `FF D8 FF`，RAW 为 TIFF/厂商容器头，HEIF/视频使用容器品牌或同步字节；
+4. JPG/RAW 使用 `exifread` 读取 `Make` / `Model` / `DateTimeOriginal`；HEIF 只在内嵌 Exif item 可读时参与 EXIF 证据；
+5. 任意一个照片样本同时具备有效 `Make`、`Model`、`DateTimeOriginal`即可；否则回退 HEIF/视频文件头证据；
 6. `DateTimeOriginal` 解析格式与现有 `media/scanner.py` 保持一致：
    - `%Y:%m:%d %H:%M:%S`
    - `%Y-%m-%d %H:%M:%S`
@@ -412,8 +388,7 @@ RAW 降级规则：
 - HEIF/视频没有 EXIF 时，凭有效容器头接受；
 - 当卡内存在 RAW 且 EXIF 不可读时，自动触发允许降级为 `balanced`；
 - `balanced` 是 `watch` 的默认策略，优先保证“不漏报”；
-- `balanced` 不接受“只有一个空 `DCIM`、没有任何 DCF 子目录”的卷，避免
-  普通 U 盘的 `DCIM` 目录被当成空相机卡；
+- `balanced` 不接受“只有一个空 `DCIM`、没有任何 DCF 子目录”的卷，避免普通 U 盘的 `DCIM` 目录被当成空相机卡；
 - `manual` 只跳过卷枚举，仍然要求 `DCIM`，不绕过基本结构检查；
 - 三种策略都不使用品牌白名单。
 
@@ -438,8 +413,7 @@ RAW 降级规则：
 | 手机卡，`DCIM/100ANDRO/IMG_0001.JPG` | 是 | 是 | 可能有 | 通过 | 通过 |
 | 系统盘/网络盘 | 可能是 | 可能是 | 可能是 | 自动枚举阶段排除 | 自动枚举阶段排除 |
 
-> 手机卡如果使用 DCF 结构且带 EXIF，本设计不会维护手机黑名单，可能被识别。
-> 这是“删除品牌规则”的已知代价。
+> 手机卡如果使用 DCF 结构且带 EXIF，本设计不会维护手机黑名单，可能被识别。这是“删除品牌规则”的已知代价。
 
 ### 4.8 判定伪代码
 
@@ -493,14 +467,11 @@ def classify(mount, policy):
 
 ### 4.9 缓存与性能
 
-`watch` 每秒轮询一次，不能让识别变成每秒遍历整张卡。当前实现位于
-`source/cardcheck.py`：
+`watch` 每秒轮询一次，不能让识别变成每秒遍历整张卡。当前实现位于`source/cardcheck.py`：
 
 - 每次调用先检查挂载点目录和根目录 `DCIM`；没有 `DCIM` 立即拒绝；
-- 以 `(挂载点字符串, policy, include_videos, DCIM mtime_ns, DCIM inode)` 为键
-  缓存 `CardVerdict`，TTL 2 秒，最多 64 项，超限时整体清空；
-- 命中缓存时直接返回上次结果；缓存过期或 DCIM 变化才重新枚举 DCF/媒体并
-  读取最多每类 3 个样本的文件头/EXIF；
+- 以 `(挂载点字符串, policy, include_videos, DCIM mtime_ns, DCIM inode)` 为键缓存 `CardVerdict`，TTL 2 秒，最多 64 项，超限时整体清空；
+- 命中缓存时直接返回上次结果；缓存过期或 DCIM 变化才重新枚举 DCF/媒体并读取最多每类 3 个样本的文件头/EXIF；
 - 缓存是短周期优化，不做跨进程持久化；测试可通过 `clear_cache()` 清空。
 
 性能目标：
@@ -513,10 +484,7 @@ def classify(mount, policy):
 
 ## 5. 配置变更（历史迁移记录，已被 v2 配置取代）
 
-> 本节记录 2026-12 早期阶段的配置迁移过程，**不再代表当前配置 schema**。
-> 当前配置字段、默认值和示例以
-> [`docs/user/configuration.md`](../../user/configuration.md) 为准；旧 v1 字段到
-> v2 的映射见该文档第 3.1 节。
+> 本节记录 2026-12 早期阶段的配置迁移过程，**不再代表当前配置 schema**。当前配置字段、默认值和示例以[`docs/user/configuration.md`](../../user/configuration.md) 为准；旧 v1 字段到v2 的映射见该文档第 3.1 节。
 
 ### 5.1 删除 `sd_card` 整段
 
@@ -554,8 +522,7 @@ storage:
 - `never`：不卸载；
 - `watch --no-eject` 仍然覆盖本次运行。
 
-本阶段只处理一张卡，卸载策略按本次同步结果执行一次。多卡顺序处理时的
-卸载语义见下一阶段文档。
+本阶段只处理一张卡，卸载策略按本次同步结果执行一次。多卡顺序处理时的卸载语义见下一阶段文档。
 
 ### 5.3 `watch` 配置
 
@@ -578,20 +545,14 @@ watch:
 
 理由：
 
-- Linux 通过 `lsblk` 枚举真实挂载卷，失败时回退目录扫描，不再需要
-  手工搜索根目录；
-- Windows 通过 `GetDriveTypeW` + `BusType` 判断 SD/MMC/USB，不再需要
-  “接受所有固定盘”；
+- Linux 通过 `lsblk` 枚举真实挂载卷，失败时回退目录扫描，不再需要手工搜索根目录；
+- Windows 通过 `GetDriveTypeW` + `BusType` 判断 SD/MMC/USB，不再需要“接受所有固定盘”；
 - 显式路径仍可用 `--mount-point`；
 - 异常环境优先通过 `--mount-point` 处理，不再维护搜索根配置。
 
 ### 5.4 历史配置示例
 
-该阶段曾使用顶层的 `nas` / `photos` / `watch` / `storage` / `ledger` /
-`database` / `sound` / `notifications` / `performance` 等分组；它们在当前 v2
-schema 中已分别归并到 `destination` / `source` / `transfer` / `state` /
-`cache` / `feedback` 等领域分组。为避免维护过期示例，本设计不再复制配置清单，
-统一以 [`docs/user/configuration.md`](../../user/configuration.md) 为准。
+该阶段曾使用顶层的 `nas` / `photos` / `watch` / `storage` / `ledger` / `database` / `sound` / `notifications` / `performance` 等分组；它们在当前 v2 schema 中已分别归并到 `destination` / `source` / `transfer` / `state` / `cache` / `feedback` 等领域分组。为避免维护过期示例，本设计不再复制配置清单，统一以 [`docs/user/configuration.md`](../../user/configuration.md) 为准。
 
 ### 5.5 旧配置处理
 
@@ -600,8 +561,7 @@ schema 中已分别归并到 `destination` / `source` / `transfer` / `state` /
 - `sd_card` 段不再读取；
 - `watch.mount_roots` / `watch.include_fixed_drives` 不再读取；
 - 旧字段如果仍存在，只作为 YAML 中的无关键保留，不影响运行；
-- 历史阶段建议直接删除旧 `sd_card` 段；当前 v2 配置迁移与写回规则见
-  [`../../user/configuration.md`](../../user/configuration.md) 第 3 节；
+- 历史阶段建议直接删除旧 `sd_card` 段；当前 v2 配置迁移与写回规则见[`../../user/configuration.md`](../../user/configuration.md) 第 3 节；
 - 迁移只在内存中进行，写回需显式执行 `nasphotosync config migrate`。
 
 ### 5.6 CLI 变化
@@ -647,14 +607,11 @@ nasphotosync inspect /media/user/SD_CARD
 2. 使用 `strict` 策略识别；
 3. 0 张：记录日志并返回非零；
 4. 1 张：同步该卡；
-5. 多张：按路径顺序识别，处理第一张有效相机卡；其余相机卡记录 WARNING
-   后忽略。普通 U 盘会在识别阶段跳过，不会被当成“第一张”。
+5. 多张：按路径顺序识别，处理第一张有效相机卡；其余相机卡记录 WARNING后忽略。普通 U 盘会在识别阶段跳过，不会被当成“第一张”。
 
-`watch` 枚举到多张有效相机卡时行为相同：只处理路径排序第一张，其余记录
-日志后忽略。
+`watch` 枚举到多张有效相机卡时行为相同：只处理路径排序第一张，其余记录日志后忽略。
 
-`watch --mount-point` 和 `sync --mount-point` 使用 `manual` 策略，只处理
-指定路径。
+`watch --mount-point` 和 `sync --mount-point` 使用 `manual` 策略，只处理指定路径。
 
 ---
 
@@ -705,10 +662,7 @@ ACTION=="add", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", \
 
 ### 6.2 systemd 服务
 
-服务模板保持一次性任务模型（唯一模板在包内
-`src/nas_photosync/systemd/nas-photosync-trigger@.service`；
-`nasphotosync system install-udev` 与 `scripts/install-udev.sh` 都读取并渲染
-该文件）：
+服务模板保持一次性任务模型（唯一模板在包内`src/nas_photosync/systemd/nas-photosync-trigger@.service`；`nasphotosync system install-udev` 与 `scripts/install-udev.sh` 都读取并渲染该文件）：
 
 ```ini
 [Service]
@@ -729,8 +683,7 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 `--udev` 是内部模式，行为：
 
 - 使用 `strict` 识别：JPG/RAW/HEIF 要求完整 EXIF（`Make`/`Model`/
-  `DateTimeOriginal`）或有效 HEIF 文件头；视频要求有效容器头；RAW EXIF
-  不可读时允许降级为 `balanced`，记录 WARNING；
+  `DateTimeOriginal`）或有效 HEIF 文件头；视频要求有效容器头；RAW EXIF不可读时允许降级为 `balanced`，记录 WARNING；
 - 使用**非阻塞**操作锁：如果已有 NAS PhotoSync 任务在运行，立即退出，不排队；
 - 锁冲突时输出英文 WARNING（日志固定英文）：
 
@@ -742,14 +695,11 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 - 锁冲突不播放成功音；默认只写日志，不播放警告音；
 - 允许等待挂载点最多 10 秒；
 - 非相机卡：记录 INFO/DEBUG 日志、退出码 0、不播放失败音；
-- 挂载点始终找不到：重试期间只记 DEBUG，最终记录一条 WARNING，退出码 0、
-  不播放失败音；
+- 挂载点始终找不到：重试期间只记 DEBUG，最终记录一条 WARNING，退出码 0、不播放失败音；
 - 相机卡但同步失败：退出码 1、播放失败音；
 - 相机卡同步成功且实际上传了新照片：退出码 0、播放成功音；
-- 相机卡同步成功没有新照片：退出码 0、不播放成功音（`no_new_photos_result`
-  在 udev 模式静默）；
-- 识别到相机卡后发送“开始同步”通知；实际卸载后发送“SD 卡已自动卸载”
-  通知，两者可分别关闭；
+- 相机卡同步成功没有新照片：退出码 0、不播放成功音（`no_new_photos_result`在 udev 模式静默）；
+- 识别到相机卡后发送“开始同步”通知；实际卸载后发送“SD 卡已自动卸载”通知，两者可分别关闭；
 - 服务模板已设置 `TimeoutStartSec=infinity`，避免长同步被 systemd 杀死。
 
 ### 6.3 自动触发流程
@@ -781,8 +731,7 @@ systemd 启动 nasphotosync sync --udev <device>
 按结果播放提示音（udev 无新照片静默）
 ```
 
-关键点：**本地识别和扫描必须在 NAS 操作之前**。这样插 U 盘不会产生任何
-网络请求。
+关键点：**本地识别和扫描必须在 NAS 操作之前**。这样插 U 盘不会产生任何网络请求。
 
 ### 6.4 非相机设备处理
 
@@ -827,11 +776,9 @@ run() 统一出口按 source.eject 卸载（Windows 不操作）
 退出
 ```
 
-`watch --loop` 复用同一预检与识别流程，在同步后等待卡移除并循环等待下一张；
-细节见 [`watch-mode-design.md`](watch-mode-design.md) 第 5.7 节。
+`watch --loop` 复用同一预检与识别流程，在同步后等待卡移除并循环等待下一张；细节见 [`watch-mode-design.md`](watch-mode-design.md) 第 5.7 节。
 
-`watch` 不要求照片存在，因此“有 DCF 子目录的空卡”也能被识别并正常
-报告“无照片”。同时插入多张卡时不排队处理，只处理第一张并警告。
+`watch` 不要求照片存在，因此“有 DCF 子目录的空卡”也能被识别并正常报告“无照片”。同时插入多张卡时不排队处理，只处理第一张并警告。
 
 ### 6.6 自动触发与 `watch` 对比
 
@@ -850,14 +797,11 @@ run() 统一出口按 source.eject 卸载（Windows 不操作）
 
 ### 6.7 可选：udev 自动挂载与卸载（`--automount`）
 
-无头系统没有桌面 udisks2 自动挂载，逐张卡写 `/etc/fstab` UUID 条目也无法
-覆盖新卡。自 2026-12-18 起提供可选的 automount 能力（代码、自动化测试与无头
-Ubuntu 26.04 主链路实机验收均已完成，见 18.6）：
+无头系统没有桌面 udisks2 自动挂载，逐张卡写 `/etc/fstab` UUID 条目也无法覆盖新卡。自 2026-12-18 起提供可选的 automount 能力（代码、自动化测试与无头Ubuntu 26.04 主链路实机验收均已完成，见 18.6）：
 
 - 默认 `system install-udev` 保持原有行为（只安装规则与触发服务）；
 - `system install-udev --automount` 额外安装 root 所有的独立 helper
-  `/usr/libexec/nas-photosync/nas-photosync-udev-helper`（目录 0755、文件
-  0755，属主 root），并生成 drop-in：
+  `/usr/libexec/nas-photosync/nas-photosync-udev-helper`（目录 0755、文件0755，属主 root），并生成 drop-in：
 
   ```text
   /etc/systemd/system/nas-photosync-trigger@.service.d/50-automount.conf
@@ -874,88 +818,31 @@ Ubuntu 26.04 主链路实机验收均已完成，见 18.6）：
   ExecStopPost=+/usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin @UDEV_HELPER@ unmount %i
   ```
 
-- systemd 的 `+` 前缀以 root 权限执行挂载/卸载 helper，`ExecStart` 同步主体
-  仍以 `@RUN_USER@` 普通用户运行；触发服务模板的 `PATH` 固定为
-  `/usr/sbin:/usr/bin:/sbin:/bin`，不包含 `@CLI_BIN_DIR@` 或用户可写目录；
-- helper 是包内 `platforms/mounting.py` 的自包含副本，带
-  `#!/usr/bin/python3 -I` shebang，只依赖系统 Python 标准库和绝对路径
-  `/usr/bin/{lsblk,udevadm,findmnt,mount,umount}`，不导入用户可写 venv、项目
-  目录或 site-packages 中的任何代码；子进程环境固定为最小 `PATH`/`LC_ALL`；
-- `nasphotosync system udev-mount` / `udev-unmount` 内部 CLI 入口保留用于手工
-  诊断与兼容，但 drop-in 不再调用它；底层逻辑仍统一维护在
-  `platforms/mounting.py`（helper 即该文件副本）与 `app/udev_mount.py`；
-- `udev-mount` 校验设备名、块设备、文件系统（exfat/vfat/ntfs）与候选可移动
-  属性（usb/mmc、RM/HOTPLUG 或 `ID_DRIVE_FLASH_SD=1`），将设备只读挂载到
-  `/run/nas-photosync/mnt/<device>`；drop-in 传入运行用户/组，helper 解析为
-  UID/GID 后使用 `ro,nosuid,nodev,noexec,uid=<uid>,gid=<gid>,umask=077`
-  挂载选项，`mount` / `umount` 操作数前使用 `--`；挂载根目录由 helper/root
-  所有、权限 `0711`（仅可遍历，运行用户无法创建或替换挂载点），挂载点目录
-  由 helper 所有 `0700`，卡内文件权限由 `uid/gid/umask=077` 授权运行用户
-  （2026-12-19 SEC-08 审查修正：避免把挂载根 chown 给运行用户后被替换为
-  符号链接）；
-- 手工兼容入口 `nasphotosync system udev-mount` 未显式提供运行用户时依次使用
-  `SUDO_UID`/`SUDO_GID` 与当前进程有效 UID/GID；自动挂载 drop-in 始终显式
-  传入运行用户/组，无法解析或权限收紧失败时安全失败；
-- 设备已由 fstab/udisks2 挂载时 helper 跳过挂载，且清理时只卸载 helper 自己
-  创建的挂载点；不会误卸载其他管理者挂载；
-- `ExecStopPost` 在同步成功、无新照片、非相机卡、锁冲突和失败时都会执行；
-  设备已拔除或本来未挂载按良性跳过，实际 `umount` 失败返回非零并写 journal；
-- 宽匹配下普通 U 盘会临时只读挂载，strict 识别拒绝并退出 0，随后服务自动
-  卸载，不访问 NAS；
-- automount 模式下挂载生命周期由服务独占，建议配置 `source.eject: never`
-  避免程序重复尝试卸载；不使用 `--automount` 时 `source.eject` 语义不变；
-  即使 `source.eject: never`，服务退出时仍会卸载 helper 自己创建的挂载；该
-  卸载发生在程序退出之后，不会触发 `notify_ejected` 通知；
+- systemd 的 `+` 前缀以 root 权限执行挂载/卸载 helper，`ExecStart` 同步主体仍以 `@RUN_USER@` 普通用户运行；触发服务模板的 `PATH` 固定为`/usr/sbin:/usr/bin:/sbin:/bin`，不包含 `@CLI_BIN_DIR@` 或用户可写目录；
+- helper 是包内 `platforms/mounting.py` 的自包含副本，带`#!/usr/bin/python3 -I` shebang，只依赖系统 Python 标准库和绝对路径`/usr/bin/{lsblk,udevadm,findmnt,mount,umount}`，不导入用户可写 venv、项目目录或 site-packages 中的任何代码；子进程环境固定为最小 `PATH`/`LC_ALL`；
+- `nasphotosync system udev-mount` / `udev-unmount` 内部 CLI 入口保留用于手工诊断与兼容，但 drop-in 不再调用它；底层逻辑仍统一维护在`platforms/mounting.py`（helper 即该文件副本）与 `app/udev_mount.py`；
+- `udev-mount` 校验设备名、块设备、文件系统（exfat/vfat/ntfs）与候选可移动属性（usb/mmc、RM/HOTPLUG 或 `ID_DRIVE_FLASH_SD=1`），将设备只读挂载到`/run/nas-photosync/mnt/<device>`；drop-in 传入运行用户/组，helper 解析为UID/GID 后使用 `ro,nosuid,nodev,noexec,uid=<uid>,gid=<gid>,umask=077`挂载选项，`mount` / `umount` 操作数前使用 `--`；挂载根目录由 helper/root所有、权限 `0711`（仅可遍历，运行用户无法创建或替换挂载点），挂载点目录由 helper 所有 `0700`，卡内文件权限由 `uid/gid/umask=077` 授权运行用户（2026-12-19 SEC-08 审查修正：避免把挂载根 chown 给运行用户后被替换为符号链接）；
+- 手工兼容入口 `nasphotosync system udev-mount` 未显式提供运行用户时依次使用`SUDO_UID`/`SUDO_GID` 与当前进程有效 UID/GID；自动挂载 drop-in 始终显式传入运行用户/组，无法解析或权限收紧失败时安全失败；
+- 设备已由 fstab/udisks2 挂载时 helper 跳过挂载，且清理时只卸载 helper 自己创建的挂载点；不会误卸载其他管理者挂载；
+- `ExecStopPost` 在同步成功、无新照片、非相机卡、锁冲突和失败时都会执行；设备已拔除或本来未挂载按良性跳过，实际 `umount` 失败返回非零并写 journal；
+- 宽匹配下普通 U 盘会临时只读挂载，strict 识别拒绝并退出 0，随后服务自动卸载，不访问 NAS；
+- automount 模式下挂载生命周期由服务独占，建议配置 `source.eject: never`避免程序重复尝试卸载；不使用 `--automount` 时 `source.eject` 语义不变；即使 `source.eject: never`，服务退出时仍会卸载 helper 自己创建的挂载；该卸载发生在程序退出之后，不会触发 `notify_ejected` 通知；
 - 安全前提与安装边界（2026-12-19，SEC-03）：
-  - 安装/卸载必须以 root 运行；`system install-udev --automount` 与源码脚本
-    安装 helper 时要求目标目录不是符号链接、归安装用户（root）所有，权限为
-    0755；已有组/其他可写目录会被收紧，属主不可信则安全失败；
-  - Python 与 Shell 模板渲染器拒绝占位符取值中的换行、NUL 和其他控制字符，
-    并将字面量 `%` 转义为 `%%`，防止 systemd 指令/说明符注入；临时文件使用
-    `mkstemp`/`mktemp` 随机名原子替换；
-  - 源码安装/卸载/诊断脚本在 `source` 公共脚本与消息目录之前校验脚本目录、
-    全部父目录链（直到 `/`，含 `PROJECT_DIR`）、公共文件、消息目录与模板的
-    属主和权限：世界可写、非 root/安装用户所有、或非私有主组可写的路径会被
-    拒绝；特权命令使用 `/usr/bin/...` 绝对路径；
-  - Shell 渲染器显式按字节检查 ASCII/C1 控制字符、在子 shell `trap EXIT` 中
-    清理临时文件，`sed` 失败时输出错误并清理；
+  - 安装/卸载必须以 root 运行；`system install-udev --automount` 与源码脚本安装 helper 时要求目标目录不是符号链接、归安装用户（root）所有，权限为0755；已有组/其他可写目录会被收紧，属主不可信则安全失败；
+  - Python 与 Shell 模板渲染器拒绝占位符取值中的换行、NUL 和其他控制字符，并将字面量 `%` 转义为 `%%`，防止 systemd 指令/说明符注入；临时文件使用`mkstemp`/`mktemp` 随机名原子替换；
+  - 源码安装/卸载/诊断脚本在 `source` 公共脚本与消息目录之前校验脚本目录、全部父目录链（直到 `/`，含 `PROJECT_DIR`）、公共文件、消息目录与模板的属主和权限：世界可写、非 root/安装用户所有、或非私有主组可写的路径会被拒绝；特权命令使用 `/usr/bin/...` 绝对路径；
+  - Shell 渲染器显式按字节检查 ASCII/C1 控制字符、在子 shell `trap EXIT` 中清理临时文件，`sed` 失败时输出错误并清理；
   - 脚本运行前设置干净 `PATH=/usr/sbin:/usr/bin:/sbin:/bin`；
-- 不带 `--automount` 重装会检查受管 drop-in 内容：若仍包含旧版
-  `system udev-mount`/`udev-unmount`、root 前缀引用用户可写 CLI 路径，或
-  SEC-03 版本的受保护 helper 调用缺少运行用户/组参数（`mount %i` 结尾），
-  则自动安装受保护 helper 并重写 drop-in（CLI 记录英文告警；Python 与 Shell
-  安装均备份 `.bak.<时间戳>`）；安全的自定义 drop-in 保持不变；不带该参数
-  重装不会删除已有安全 drop-in 与 helper；`uninstall-udev` 同时移除
-  drop-in、helper 文件与空目录（目录内存在其他文件时保留目录）；源码卸载脚本
-  同样移除 helper；
-- 源码安装脚本 `scripts/install-udev.sh --automount` 直接读取并渲染同一包内
-  drop-in 模板，并复制同一包内 `platforms/mounting.py` 为受保护 helper；
+- 不带 `--automount` 重装会检查受管 drop-in 内容：若仍包含旧版`system udev-mount`/`udev-unmount`、root 前缀引用用户可写 CLI 路径，或SEC-03 版本的受保护 helper 调用缺少运行用户/组参数（`mount %i` 结尾），则自动安装受保护 helper 并重写 drop-in（CLI 记录英文告警；Python 与 Shell安装均备份 `.bak.<时间戳>`）；安全的自定义 drop-in 保持不变；不带该参数重装不会删除已有安全 drop-in 与 helper；`uninstall-udev` 同时移除drop-in、helper 文件与空目录（目录内存在其他文件时保留目录）；源码卸载脚本同样移除 helper；
+- 源码安装脚本 `scripts/install-udev.sh --automount` 直接读取并渲染同一包内drop-in 模板，并复制同一包内 `platforms/mounting.py` 为受保护 helper；
 - 自动挂载与手工挂载/卸载参数的安全边界（2026-12-19，SEC-08）：
-  - `source/detector.py` 的 `mount`/`umount`/`findmnt` 参数前使用 `--`，
-    挂载点必须为绝对路径、非 `-` 开头且不含控制字符；`umount` 通过
-    `findmnt --mountpoint` 只接受精确挂载点并核对 `TARGET` 真实路径，再通过
-    `lsblk` 校验 `/dev` 设备属于 USB/mmc、可移动或热插拔候选卷，否则
-    安全拒绝且不回退 `sudo umount`；该卸载候选校验只依据 `lsblk` 的
-    `TRAN`/`RM`/`HOTPLUG`，不复用 helper 的 `udevadm`
+  - `source/detector.py` 的 `mount`/`umount`/`findmnt` 参数前使用 `--`，挂载点必须为绝对路径、非 `-` 开头且不含控制字符；`umount` 通过`findmnt --mountpoint` 只接受精确挂载点并核对 `TARGET` 真实路径，再通过`lsblk` 校验 `/dev` 设备属于 USB/mmc、可移动或热插拔候选卷，否则安全拒绝且不回退 `sudo umount`；该卸载候选校验只依据 `lsblk` 的`TRAN`/`RM`/`HOTPLUG`，不复用 helper 的 `udevadm`
     `ID_DRIVE_FLASH_SD=1` 回退：仅暴露该属性且无 mmc/usb/可移动标记的
     PCIe 读卡器会被 fail-closed 拒绝自动卸载，可手工卸载或改用 automount
     helper 生命周期卸载；
-  - helper 只接受简单的内核设备名与运行账户名，挂载前校验设备、文件系统、
-    候选可移动属性；挂载根/挂载点创建与收紧全部基于
-    `O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC` 打开的目录 fd 执行
-    `fstat`/`fchown`/`fchmod`，挂载点相对已校验的挂载根 fd 创建，并在启动
-    `mount` 前复核目录 fd 与路径 inode 未被替换；无法解析账户、权限收紧或
-    目录被替换时安全失败；
-  - 私有 mount namespace 可行性评估：在 helper 进程内部单独 `unshare` 私有
-    mount namespace 只会让挂载对 helper 自身可见，无法暴露给同服务的同步
-    进程，因此当前不采用；若在触发服务单元上启用 `PrivateMounts=yes`，需要
-    确认 `ExecStartPre` 与 `ExecStart` 共享同一私有命名空间并在实机验证
-    诊断/卸载行为，属于后续可评估项；当前通过 root helper、root/helper 所有
-    `0711` 挂载根（仅可遍历）、helper 所有 `0700` 挂载点、运行用户
-    `uid/gid` 与 `umask=077`、只读 `nosuid,nodev,noexec` 限制其他本地用户
-    访问；
-- 本功能不引入 USB VID/PID 白名单，遵守 D-01（按卡内容而非读卡器识别）；
-  后续如需要安全加固，可在此基础上增加可选的读卡器过滤。
+  - helper 只接受简单的内核设备名与运行账户名，挂载前校验设备、文件系统、候选可移动属性；挂载根/挂载点创建与收紧全部基于`O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC` 打开的目录 fd 执行`fstat`/`fchown`/`fchmod`，挂载点相对已校验的挂载根 fd 创建，并在启动`mount` 前复核目录 fd 与路径 inode 未被替换；无法解析账户、权限收紧或目录被替换时安全失败；
+  - 私有 mount namespace 可行性评估：在 helper 进程内部单独 `unshare` 私有mount namespace 只会让挂载对 helper 自身可见，无法暴露给同服务的同步进程，因此当前不采用；若在触发服务单元上启用 `PrivateMounts=yes`，需要确认 `ExecStartPre` 与 `ExecStart` 共享同一私有命名空间并在实机验证诊断/卸载行为，属于后续可评估项；当前通过 root helper、root/helper 所有`0711` 挂载根（仅可遍历）、helper 所有 `0700` 挂载点、运行用户`uid/gid` 与 `umask=077`、只读 `nosuid,nodev,noexec` 限制其他本地用户访问；
+- 本功能不引入 USB VID/PID 白名单，遵守 D-01（按卡内容而非读卡器识别）；后续如需要安全加固，可在此基础上增加可选的读卡器过滤。
 
 ---
 
@@ -979,13 +866,11 @@ Windows 只保留 `watch`，不设计服务或自动触发。
 4. 永远排除系统盘（`SystemDrive`）；
 5. 无媒体、无文件系统、无法读取卷信息的盘符跳过。
 
-候选卷只负责盘符；卡片稳定标识另由 `source/cardid.py` 使用
-`GetVolumeInformationW` 读取卷序列号、卷标与容量。
+候选卷只负责盘符；卡片稳定标识另由 `source/cardid.py` 使用`GetVolumeInformationW` 读取卷序列号、卷标与容量。
 
 ### 7.2 内置读卡器
 
-部分 Windows 内置读卡器会把 SD 卡报告为固定盘。通过 `BusTypeSd` /
-`BusTypeMmc` 仍然可以识别，不要求用户打开“扫描所有固定盘”。
+部分 Windows 内置读卡器会把 SD 卡报告为固定盘。通过 `BusTypeSd` / `BusTypeMmc` 仍然可以识别，不要求用户打开“扫描所有固定盘”。
 
 如果 BusType 获取失败：
 
@@ -1001,8 +886,7 @@ Windows 只保留 `watch`，不设计服务或自动触发。
 
 ### 7.3 普通 U 盘
 
-普通 U 盘会进入候选（`DRIVE_REMOVABLE` 或 `BusTypeUsb`），但内容层
-`balanced` 识别会拒绝：
+普通 U 盘会进入候选（`DRIVE_REMOVABLE` 或 `BusTypeUsb`），但内容层`balanced` 识别会拒绝：
 
 - 没有 `DCIM`；
 - 有 `DCIM` 但没有 DCF 目录；
@@ -1031,8 +915,7 @@ Windows 只保留 `watch`，不设计服务或自动触发。
 优先级：
 
 1. `lsblk --json`：
-   - 读取 `NAME`、`PATH`、`FSTYPE`、`MOUNTPOINT`、`TRAN`、`HOTPLUG`、
-     `RM`、`TYPE`、`LABEL`、`UUID`；
+   - 读取 `NAME`、`PATH`、`FSTYPE`、`MOUNTPOINT`、`TRAN`、`HOTPLUG`、`RM`、`TYPE`、`LABEL`、`UUID`；
    - 只保留已挂载、文件系统为 exFAT/vfat/fat/NTFS/ntfs3 的卷；
    - 接受 `TRAN=mmc`、`TRAN=usb`、`RM=1`、`HOTPLUG=1`。
 2. `lsblk` 失败或没有匹配卷时，回退到目录扫描：
@@ -1040,9 +923,7 @@ Windows 只保留 `watch`，不设计服务或自动触发。
    - `/run/media/<user>`；
    - `/mnt` 的直接子目录。
 
-`ID_DRIVE_FLASH_SD` 由 udev 规则使用，不参与 `lsblk` 卷枚举。
-当前实现没有单独的 `/proc/self/mountinfo` / sysfs 枚举分支；如果后续需要
-支持非标准挂载位置，可再增加。
+`ID_DRIVE_FLASH_SD` 由 udev 规则使用，不参与 `lsblk` 卷枚举。当前实现没有单独的 `/proc/self/mountinfo` / sysfs 枚举分支；如果后续需要支持非标准挂载位置，可再增加。
 
 排除：
 
@@ -1057,16 +938,14 @@ Windows 只保留 `watch`，不设计服务或自动触发。
 /sys/block/mmcblk0/removable = 0
 ```
 
-内置 SD 卡槽的 mmc 设备不是“可移动盘”，不能用 `removable` 单独过滤。
-必须接受 `TRAN=mmc` 或 `MMC_TYPE=SD`。
+内置 SD 卡槽的 mmc 设备不是“可移动盘”，不能用 `removable` 单独过滤。必须接受 `TRAN=mmc` 或 `MMC_TYPE=SD`。
 
 ### 8.2 Windows
 
 见第 7 节。核心是：
 
 - 可移动盘直接作为候选；
-- 固定盘：`BusTypeSd` / `BusTypeMmc` 接受，`BusTypeUsb` 也接受（可能是
-  USB 读卡器或 USB 移动硬盘），由内容层过滤；
+- 固定盘：`BusTypeSd` / `BusTypeMmc` 接受，`BusTypeUsb` 也接受（可能是USB 读卡器或 USB 移动硬盘），由内容层过滤；
 - 固定盘：`BusTypeSata` / `BusTypeNvme` 默认拒绝；
 - 系统盘永远排除；
 - 无媒体盘符跳过。
@@ -1076,8 +955,7 @@ Windows 只保留 `watch`，不设计服务或自动触发。
 任何平台枚举失败时：
 
 - 如果用户传入 `--mount-point` 或配置 `source.mount_point`，直接使用该路径；
-- Linux 上 `auto` 模式记录 debug 日志并回退到 `source.scan_roots` / 默认目录扫描；
-  `source.discovery: fs` 可显式只走目录扫描；
+- Linux 上 `auto` 模式记录 debug 日志并回退到 `source.scan_roots` / 默认目录扫描；`source.discovery: fs` 可显式只走目录扫描；
 - Windows 上枚举失败返回空候选，用户使用 `--mount-point` 指定；
 - 自动触发模式（udev）不使用目录扫描，只使用设备名查找挂载点。
 
@@ -1100,8 +978,7 @@ Windows 只保留 `watch`，不设计服务或自动触发。
 - 减少 U 盘/大容量卡上的无效 I/O；
 - 与识别层的 DCF 硬门槛保持一致。
 
-如果调用方直接传入一个本身包含照片的目录（测试或内部 API），可以按目录
-本身扫描；生产流程始终从挂载点进入 `DCIM`。
+如果调用方直接传入一个本身包含照片的目录（测试或内部 API），可以按目录本身扫描；生产流程始终从挂载点进入 `DCIM`。
 
 边界约定：
 
@@ -1109,8 +986,7 @@ Windows 只保留 `watch`，不设计服务或自动触发。
 - 识别阶段只检查 `DCIM` 的直接子目录是否符合 DCF 命名；
 - 扫描阶段从 `DCIM` 起最多递归 3 层；
 - 不跟随符号链接；
-- 如果根目录同时存在多个大小写变体的 `DCIM`，按名称排序取第一个并记录
-  WARNING。
+- 如果根目录同时存在多个大小写变体的 `DCIM`，按名称排序取第一个并记录WARNING。
 
 ### 9.2 JPG/RAW/HEIF + DCIM 视频
 
@@ -1119,12 +995,10 @@ Windows 只保留 `watch`，不设计服务或自动触发。
 - 大小写不敏感；
 - 仅接受普通文件；
 - 文件大小必须大于 0；
-- 不跟随符号链接，避免循环；扫描记录 size/mtime_ns/inode/device 快照，后续
-  复制或哈希时以 `O_NOFOLLOW` 打开并用 `fstat` 复核，防止扫描后源路径被替换；
+- 不跟随符号链接，避免循环；扫描记录 size/mtime_ns/inode/device 快照，后续复制或哈希时以 `O_NOFOLLOW` 打开并用 `fstat` 复核，防止扫描后源路径被替换；
 - 排序稳定，便于测试和日志复现；
 - `media.include_videos: false` 时跳过视频并汇总告警；
-- 已知侧车（LRV/THM/XML/SRT/CPI/MPL/XMP 等）不复制，但统计并告警；
-  `.dat` / `.bin` 等相机辅助文件不参与扫描也不告警。
+- 已知侧车（LRV/THM/XML/SRT/CPI/MPL/XMP 等）不复制，但统计并告警；`.dat` / `.bin` 等相机辅助文件不参与扫描也不告警。
 
 ### 9.3 目录过滤
 
@@ -1138,20 +1012,16 @@ LOST.DIR
 found.000
 ```
 
-限制递归深度（默认从 `DCIM` 起最多 3 层，`PhotoScanner.max_depth=3`），避免异常
-目录结构拖慢扫描。
+限制递归深度（默认从 `DCIM` 起最多 3 层，`PhotoScanner.max_depth=3`），避免异常目录结构拖慢扫描。
 
 ### 9.4 对现有链路的影响
 
 - `PhotoFile` 增加 `kind`/`time_source`，其余结构保持不变；
 - `PhotoRenamer` 不关心扩展名，RAW/HEIF/视频原文件名会保留在重命名结果中；
-- `PhotoScanner.read_exif_from_photos()` 对 RAW 可用时读取 EXIF，失败时
-  回退文件修改时间；
-- 快速跳过（`sync/fastskip.py`）仍按路径、大小、mtime、EXIF 时间工作，RAW
-  不需要特殊分支；
+- `PhotoScanner.read_exif_from_photos()` 对 RAW 可用时读取 EXIF，失败时回退文件修改时间；
+- 快速跳过（`sync/fastskip.py`）仍按路径、大小、mtime、EXIF 时间工作，RAW不需要特殊分支；
 - 上传器按文件传输，不关心扩展名；
-- 账本记录 SHA-256、相对路径、大小、时间来源/时区与 `kind` 等，详见
-  [`ledger-design.md`](ledger-design.md)。
+- 账本记录 SHA-256、相对路径、大小、时间来源/时区与 `kind` 等，详见[`ledger-design.md`](ledger-design.md)。
 
 ---
 
@@ -1200,12 +1070,8 @@ found.000
 - 插 U 盘不访问 NAS；
 - 空卡不访问 NAS；
 - 自动触发失败时不会因为 NAS 不可达而误报；
-- `sync/watch --dry-run` 是**在线只读预演**：读取/拉取 NAS 最新账本并检查
-  目标可写性，但不哈希、不上传、不写清单，也不再推送 outbox 或创建远端目录；
-- 需要完全离线时使用独立的 `preview` 命令：共享同一套卡片识别、扫描与
-  分类规则，但完全不访问 NAS，只读本地缓存/清单并输出目标路径预览，
-  不播放声音、不发送通知、不触发钩子；设计见
-  [`preview-design.md`](preview-design.md)。
+- `sync/watch --dry-run` 是**在线只读预演**：读取/拉取 NAS 最新账本并检查目标可写性，但不哈希、不上传、不写清单，也不再推送 outbox 或创建远端目录；
+- 需要完全离线时使用独立的 `preview` 命令：共享同一套卡片识别、扫描与分类规则，但完全不访问 NAS，只读本地缓存/清单并输出目标路径预览，不播放声音、不发送通知、不触发钩子；设计见[`preview-design.md`](preview-design.md)。
 
 ### 10.2 自动流程
 
@@ -1257,13 +1123,10 @@ nasphotosync watch
 
 本阶段明确只支持单卡处理：
 
-- 已有 NAS PhotoSync 任务正在运行时，udev 触发的新进程使用非阻塞锁，立即
-  输出 WARNING 并退出；
+- 已有 NAS PhotoSync 任务正在运行时，udev 触发的新进程使用非阻塞锁，立即输出 WARNING 并退出；
 - `watch` 枚举到多张有效卡时，只处理路径排序第一张，其余记录日志后忽略；
 - 不排队、不等待、不并行；
-- 多卡顺序队列的设计移到
-  [`multi-card-queue-design.md`](multi-card-queue-design.md)，作为
-  下一阶段任务。
+- 多卡顺序队列的设计移到[`multi-card-queue-design.md`](multi-card-queue-design.md)，作为下一阶段任务。
 
 警告文案：
 
@@ -1277,8 +1140,7 @@ nasphotosync watch
 
 ### 11.1 `nasphotosync inspect`
 
-`inspect` 是只读诊断命令，复用生产识别逻辑，但不扫描全部照片、不计算哈希、
-不访问 NAS、不写账本、不修改卡内容。
+`inspect` 是只读诊断命令，复用生产识别逻辑，但不扫描全部照片、不计算哈希、不访问 NAS、不写账本、不修改卡内容。
 
 #### 命令形式
 
@@ -1300,8 +1162,7 @@ nasphotosync inspect --verbose
 
 #### 已实现的功能
 
-`inspect` 复用 `source/cardcheck.py::inspect_card` 与
-`source/cardid.py::identify_card`，只输出以下字段：
+`inspect` 复用 `source/cardcheck.py::inspect_card` 与`source/cardid.py::identify_card`，只输出以下字段：
 
 1. **结构与媒体统计**
    - 挂载点；
@@ -1316,14 +1177,11 @@ nasphotosync inspect --verbose
    - 不显示 GPS，不输出完整 EXIF 字典；读取失败时不输出逐项原因。
 
 3. **识别结论**
-   - 同时显示 `strict` / `balanced` / `manual` 三种策略的接受/拒绝及
-     `balanced` 的原因代码；
-   - 不输出“样本文件路径”“RAW 降级单独一行”等未实现字段；`raw_fallback`
-     在 JSON 中提供。
+   - 同时显示 `strict` / `balanced` / `manual` 三种策略的接受/拒绝及`balanced` 的原因代码；
+   - 不输出“样本文件路径”“RAW 降级单独一行”等未实现字段；`raw_fallback`在 JSON 中提供。
 
 4. **卡片标识与容量**
-   - JSON 中提供 `card_id`、`card_id_source`、`card_id_reliable`、
-     `total_bytes`、`free_bytes`；
+   - JSON 中提供 `card_id`、`card_id_source`、`card_id_reliable`、`total_bytes`、`free_bytes`；
    - `--verbose` 在人类可读输出中追加 `Card ID` 一行。
 
 5. **退出码**
@@ -1333,10 +1191,8 @@ nasphotosync inspect --verbose
    - 不带路径时 `list_candidate_mounts()` 枚举所有候选卷并逐个输出三种策略。
 
 6. **只读与非目标**
-   - 不扫描全部媒体、不计算 SHA-256、不读取账本、不上传、不写清单/数据库、
-     不修改卡、不输出 GPS；
-   - 当前实现**不**输出设备路径、传输类型、文件系统、UUID/卷标、只读状态或
-     系统盘判断（这些属于后续增强，不应作为现有行为依赖）。
+   - 不扫描全部媒体、不计算 SHA-256、不读取账本、不上传、不写清单/数据库、不修改卡、不输出 GPS；
+   - 当前实现**不**输出设备路径、传输类型、文件系统、UUID/卷标、只读状态或系统盘判断（这些属于后续增强，不应作为现有行为依赖）。
 
 #### 输出示例
 
@@ -1353,9 +1209,7 @@ Volume: /media/user/ABCD-1234
 
 #### JSON 输出
 
-`--json` 输出 `{"volumes": [...]}`，每个卷包含 `strict` / `balanced` /
-`manual` 三份相同结构的判定对象；字段由 `cli/output.py::_verdict_payload`
-构造：
+`--json` 输出 `{"volumes": [...]}`，每个卷包含 `strict` / `balanced` / `manual` 三份相同结构的判定对象；字段由 `cli/output.py::_verdict_payload`构造：
 
 ```json
 {
@@ -1409,10 +1263,8 @@ Volume: /media/user/ABCD-1234
 
 ### 11.2 日志约定
 
-- 识别成功：INFO 记录挂载点、策略、原因与媒体数量
-  （`Camera SD card detected: ...`）；详细 DCF/EXIF 由 `inspect` 输出；
-- 非相机卡：DEBUG 记录原因（无 `DCIM`、无 DCF、无媒体、EXIF 缺失等），
-  `watch` 轮询命中时只记一次，避免每秒刷屏；
+- 识别成功：INFO 记录挂载点、策略、原因与媒体数量（`Camera SD card detected: ...`）；详细 DCF/EXIF 由 `inspect` 输出；
+- 非相机卡：DEBUG 记录原因（无 `DCIM`、无 DCF、无媒体、EXIF 缺失等），`watch` 轮询命中时只记一次，避免每秒刷屏；
 - 不记录 GPS 坐标；
 - 不记录照片内容；
 - 不记录完整 EXIF 字典。
@@ -1434,8 +1286,7 @@ DCIM/100NIKON/DSC_0001.JPG
 DCIM/100NIKON/DSC_0001.NEF
 ```
 
-并保留了 EXIF，那么任何纯内容识别都无法区分它与真卡。这是本设计的
-已知限制，不是实现缺陷。
+并保留了 EXIF，那么任何纯内容识别都无法区分它与真卡。这是本设计的已知限制，不是实现缺陷。
 
 可选的缓解措施（本阶段均不实现）：
 
@@ -1454,12 +1305,9 @@ DCIM/100NIKON/DSC_0001.NEF
 
 ### 12.4 空卡
 
-- `watch` 的 `balanced` 只接受“`DCIM` 下至少有一个 DCF 子目录”的空卡，
-  同步后报告“无照片”，退出 0；
-- 只有空 `DCIM`、没有 DCF 子目录的卷在 `balanced` 下也拒绝，避免普通 U 盘
-  被当成空相机卡；
-- 自动触发的 `strict` 不接受没有媒体文件的卡；空卡没有照片，不需要自动
-  同步。
+- `watch` 的 `balanced` 只接受“`DCIM` 下至少有一个 DCF 子目录”的空卡，同步后报告“无照片”，退出 0；
+- 只有空 `DCIM`、没有 DCF 子目录的卷在 `balanced` 下也拒绝，避免普通 U 盘被当成空相机卡；
+- 自动触发的 `strict` 不接受没有媒体文件的卡；空卡没有照片，不需要自动同步。
 
 ### 12.5 宽触发安全
 
@@ -1471,13 +1319,9 @@ udev 宽匹配意味着任何 U 盘都可以启动一次 `nasphotosync sync --ud
 - 不写账本；
 - 不修改卡内容；
 - 服务同步主体以普通用户运行，不使用 root；
-- `--automount` 的 root 前缀只执行安装到 `/usr/libexec/nas-photosync/` 的
-  root 所有 helper，使用干净 `PATH`，不执行用户可写目录中的 Python；helper
-  仅按设备名与只读挂载选项操作，不读取卡内文件内容。
+- `--automount` 的 root 前缀只执行安装到 `/usr/libexec/nas-photosync/` 的root 所有 helper，使用干净 `PATH`，不执行用户可写目录中的 Python；helper仅按设备名与只读挂载选项操作，不读取卡内文件内容。
 
-仍需注意：如果攻击者构造一张符合 DCF + JPG/RAW + EXIF 的恶意卡，自动
-模式会把它当作相机卡上传。本阶段接受该风险；更高安全性场景建议使用
-`watch` 手动确认，或只在可信硬件路径上启用自动触发。
+仍需注意：如果攻击者构造一张符合 DCF + JPG/RAW + EXIF 的恶意卡，自动模式会把它当作相机卡上传。本阶段接受该风险；更高安全性场景建议使用`watch` 手动确认，或只在可信硬件路径上启用自动触发。
 
 ---
 
@@ -1653,8 +1497,7 @@ Windows：
 
 ### 15.2 开发前置条件检查
 
-结论：**广泛识别功能已完成首版实现。** 设计层没有剩余的阻塞性决策；
-剩余项是平台技术验证和实机验收。
+结论：**广泛识别功能已完成首版实现。** 设计层没有剩余的阻塞性决策；剩余项是平台技术验证和实机验收。
 
 已明确、可以直接开发：
 
@@ -1675,13 +1518,11 @@ Windows：
 
 已完成的技术验证：
 
-1. Linux 内置/USB 读卡器：`lsblk` / `inspect` 能稳定得到
-   mmc/usb、exfat、UUID、挂载点；
+1. Linux 内置/USB 读卡器：`lsblk` / `inspect` 能稳定得到mmc/usb、exfat、UUID、挂载点；
 2. 同一张 Nikon 卡通过 USB 读卡器：strict 通过；
 3. 普通 U 盘（两个分区）：`no_dcim` 拒绝，udev 服务退出 0，无 NAS 请求；
 4. udev 规则已安装；U 盘触发 `sda1/sda2` 服务并静默退出；
-5. USB 读卡器重新插入后自动触发 `sda1` 服务，strict 识别、快速跳过、
-   成功卸载；
+5. USB 读卡器重新插入后自动触发 `sda1` 服务，strict 识别、快速跳过、成功卸载；
 6. 操作锁被占用时，`sync --udev` 输出 WARNING 并退出 0；
 7. 空 `DCIM`、只有 `notes.txt` 的 DCF 目录在测试中验证拒绝。
 
@@ -1739,18 +1580,11 @@ USB udev：ID_BUS=usb, ID_FS_TYPE=exfat
 | `scripts/install-udev.sh` | 从源码安装 udev 规则与服务，校验源文件属主/权限，读取包内模板并渲染路径/用户；`--automount` 安装受保护 helper 并启用自动挂载 |
 | `scripts/diagnose-udev.sh` | 规则静态检查、U 盘静默/内置读卡器事件监控 |
 
-> 早期版本的扁平模块路径（如 `src/nas_photosync/detector.py`、`main.py`、
-> `scanner.py`）已迁移到上表对应的子包；历史记录中的旧路径不再代表当前
-> 代码位置。
+> 早期版本的扁平模块路径（如 `src/nas_photosync/detector.py`、`main.py`、`scanner.py`）已迁移到上表对应的子包；历史记录中的旧路径不再代表当前代码位置。
 
 ### 16.3 相关配置
 
-识别相关字段为 `source.mount_point`、`source.scan_roots`、
-`source.discovery`、`source.card_id`、`source.eject`、`source.watch.*` 与
-`media.include_videos`；完整字段、默认值与示例见
-[`docs/user/configuration.md`](../../user/configuration.md)。不需要配置相机卡容量、
-文件名模式或固定挂载点（显式挂载点可用 `source.mount_point` 或
-`--mount-point`）。
+识别相关字段为 `source.mount_point`、`source.scan_roots`、`source.discovery`、`source.card_id`、`source.eject`、`source.watch.*` 与`media.include_videos`；完整字段、默认值与示例见[`docs/user/configuration.md`](../../user/configuration.md)。不需要配置相机卡容量、文件名模式或固定挂载点（显式挂载点可用 `source.mount_point` 或`--mount-point`）。
 
 ---
 
@@ -1833,8 +1667,7 @@ U 盘：
 - 手机卡如果使用 DCF 结构且带 EXIF，可能被识别；
 - 普通 U 盘也会触发 udev 服务，但会被静默拒绝；
 - `source.eject: auto` 成功后卡片会卸载，继续使用需重新插拔或 `udisksctl mount`；
-- Windows 的 BusType 逻辑已在 2026-12-11 用内置 SDXC 与 USB 读卡器实机验证；
-  固定盘读卡器（BusType 读取失败）仍无硬件验证。
+- Windows 的 BusType 逻辑已在 2026-12-11 用内置 SDXC 与 USB 读卡器实机验证；固定盘读卡器（BusType 读取失败）仍无硬件验证。
 
 ### 18.5 测试机状态快照（2026-12-11 回归后）
 
@@ -1860,14 +1693,11 @@ NAS 测试目录：/volume1/.nas-photosync/win-e2e（1797 条照片/账本）
 原系统状态：pipx 安装的 nasphotosync 0.5.2 + 旧触发服务 + 逐卡 fstab
 ```
 
-测试前先备份 `/etc/fstab`、udev 规则与触发服务到
-`~/nas-photosync-automount-test/backup/`，备份用户配置，并临时将
-`source.eject` 设为 `never`；测试结束恢复全部文件。
+测试前先备份 `/etc/fstab`、udev 规则与触发服务到`~/nas-photosync-automount-test/backup/`，备份用户配置，并临时将`source.eject` 设为 `never`；测试结束恢复全部文件。
 
 #### 18.6.2 执行步骤与结果（2026-12-18 历史记录；SEC-03 后的 helper 变化见 18.6.5）
 
-下表记录的是 SEC-03 之前 `system udev-mount` / `system udev-unmount` 的调用方式，
-用于追溯当时验收；当前 drop-in 使用 root helper，见 18.6.5。
+下表记录的是 SEC-03 之前 `system udev-mount` / `system udev-unmount` 的调用方式，用于追溯当时验收；当前 drop-in 使用 root helper，见 18.6.5。
 
 | 步骤 | 命令/操作 | 结果 |
 |---|---|---|
@@ -1892,9 +1722,7 @@ NAS 测试目录：/volume1/.nas-photosync/win-e2e（1797 条照片/账本）
 
 #### 18.6.4 覆盖边界
 
-本次实机验收覆盖了“插卡 → udev 触发 → 只读挂载 → 识别同步 → 服务退出
-自动卸载 → 系统集成恢复”的主链路。以下物理场景没有对应硬件，由自动化测试
-覆盖，后续具备硬件时可补实机确认：
+本次实机验收覆盖了“插卡 → udev 触发 → 只读挂载 → 识别同步 → 服务退出自动卸载 → 系统集成恢复”的主链路。以下物理场景没有对应硬件，由自动化测试覆盖，后续具备硬件时可补实机确认：
 
 - 更换另一张不同 UUID 的 SD 卡免配置挂载；
 - 普通 U 盘临时只读挂载后由 strict 识别拒绝并自动卸载；
@@ -1902,79 +1730,32 @@ NAS 测试目录：/volume1/.nas-photosync/win-e2e（1797 条照片/账本）
 
 #### 18.6.5 SEC-03 后的说明（2026-12-19）
 
-上述实机验收记录于 2026-12-19 安全加固之前：当时 drop-in 以 root 调用
-`<venv>/bin/nasphotosync system udev-mount`。SEC-03 后 drop-in 改为干净
-`PATH` 下调用 root 所有的
-`/usr/libexec/nas-photosync/nas-photosync-udev-helper`，其内容就是
-`platforms/mounting.py`（挂载校验、只读选项与卸载逻辑未变），并且
-`uninstall-udev` 会移除 helper。SEC-08 将挂载根保持为 root/helper 所有、
-权限 `0711`（仅可遍历），挂载点收紧为 helper 所有 `0700`，挂载选项追加
-`uid/gid/umask=077` 并在 drop-in 中传入运行用户/组；挂载前以 fd/inode 复核
-防止替换。自动化测试覆盖了 root 前缀路径、helper 属主/权限、渲染转义与命令
-构造（见 18.7/18.8）；2026-12-20 已按用户文档验收清单完成真实 root 安装、
-挂载与卸载复验，详见 18.9。
+上述实机验收记录于 2026-12-19 安全加固之前：当时 drop-in 以 root 调用`<venv>/bin/nasphotosync system udev-mount`。SEC-03 后 drop-in 改为干净`PATH` 下调用 root 所有的`/usr/libexec/nas-photosync/nas-photosync-udev-helper`，其内容就是`platforms/mounting.py`（挂载校验、只读选项与卸载逻辑未变），并且`uninstall-udev` 会移除 helper。SEC-08 将挂载根保持为 root/helper 所有、权限 `0711`（仅可遍历），挂载点收紧为 helper 所有 `0700`，挂载选项追加`uid/gid/umask=077` 并在 drop-in 中传入运行用户/组；挂载前以 fd/inode 复核防止替换。自动化测试覆盖了 root 前缀路径、helper 属主/权限、渲染转义与命令构造（见 18.7/18.8）；2026-12-20 已按用户文档验收清单完成真实 root 安装、挂载与卸载复验，详见 18.9。
 
 ### 18.7 自动挂载 root helper 安全加固验证（2026-12-19，SEC-03）
 
 本次未执行真实系统修改或真实挂载，验证全部由自动化测试与静态检查完成：
 
-- `tests/app/test_system.py`：断言 drop-in 的 `ExecStartPre`/`ExecStopPost`
-  使用 `/usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin` 与固定 helper 路径、
-  不含 `@CLI_BIN_DIR@` 或用户 CLI 路径；默认上下文下 root 前缀不含项目/venv
-  路径；渲染拒绝换行、NUL、控制字符与 C1 控制字符并把 `%` 转义为 `%%`；
-  helper 目录/目标拒绝符号链接、不可信属主并收紧权限，临时文件使用随机名；
-  `uninstall-udev` 清理 helper 与空目录；
+- `tests/app/test_system.py`：断言 drop-in 的 `ExecStartPre`/`ExecStopPost`使用 `/usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin` 与固定 helper 路径、不含 `@CLI_BIN_DIR@` 或用户 CLI 路径；默认上下文下 root 前缀不含项目/venv路径；渲染拒绝换行、NUL、控制字符与 C1 控制字符并把 `%` 转义为 `%%`；helper 目录/目标拒绝符号链接、不可信属主并收紧权限，临时文件使用随机名；`uninstall-udev` 清理 helper 与空目录；
 - `tests/platforms/test_mounting.py`：断言 `mount`/`umount`/`findmnt`/`lsblk`/
-  `udevadm` 均使用 `/usr/bin/...` 绝对路径，`_run` 拒绝相对命令并只传入干净
-  最小环境；覆盖 helper 独立 `main()` 与 `#!/usr/bin/python3 -I` shebang；
-- `tests/integration/test_scripts.py`：断言 shell 渲染器替换
-  `@UDEV_HELPER@`、root 前缀不使用用户路径、`%` 转义、ASCII/C1 控制字符拒绝、
-  `sed` 失败清理临时文件、不可信模板/父目录链（`/tmp`）拒绝、旧 drop-in
-  检测；mount namespace 冒烟脚本（环境支持时）验证旧 drop-in 迁移、helper
-  安装权限/内容与卸载清理；
-- `uv run ruff check .`、`ruff format --check`、`mypy src`、
-  `check-docstrings.py`、`shellcheck -S warning scripts/*.sh`、文档链接与
-  `mkdocs build --strict` 全部通过。
+  `udevadm` 均使用 `/usr/bin/...` 绝对路径，`_run` 拒绝相对命令并只传入干净最小环境；覆盖 helper 独立 `main()` 与 `#!/usr/bin/python3 -I` shebang；
+- `tests/integration/test_scripts.py`：断言 shell 渲染器替换`@UDEV_HELPER@`、root 前缀不使用用户路径、`%` 转义、ASCII/C1 控制字符拒绝、`sed` 失败清理临时文件、不可信模板/父目录链（`/tmp`）拒绝、旧 drop-in检测；mount namespace 冒烟脚本（环境支持时）验证旧 drop-in 迁移、helper安装权限/内容与卸载清理；
+- `uv run ruff check .`、`ruff format --check`、`mypy src`、`check-docstrings.py`、`shellcheck -S warning scripts/*.sh`、文档链接与`mkdocs build --strict` 全部通过。
 
-审查修复（2026-12-19）：不带 `--automount` 升级重装会自动检测并迁移旧版
-不安全 drop-in；`platforms/systemd.py` 改用 `/usr/bin/systemctl` /
-`/usr/bin/udevadm` 绝对路径与最小干净环境（`InstallReport` 展示命令同步）；
-Shell 与 Python 安装/展示路径校验覆盖父目录链；Shell 渲染显式检查 C1 控制
-字符并用 EXIT trap 清理临时文件。
+审查修复（2026-12-19）：不带 `--automount` 升级重装会自动检测并迁移旧版不安全 drop-in；`platforms/systemd.py` 改用 `/usr/bin/systemctl` / `/usr/bin/udevadm` 绝对路径与最小干净环境（`InstallReport` 展示命令同步）；Shell 与 Python 安装/展示路径校验覆盖父目录链；Shell 渲染显式检查 C1 控制字符并用 EXIT trap 清理临时文件。
 
-实机复验建议（具备无头 Linux 与相机卡时执行，不属于自动化门禁）：
-`sudo nasphotosync system install-udev --automount` 后确认
-`/usr/libexec/nas-photosync/nas-photosync-udev-helper` 属主为 `root:root`、
-权限 755，drop-in 根前缀使用干净 `PATH`，插卡仍只读挂载并在服务退出后卸载；
-`sudo nasphotosync system uninstall-udev` 后 helper 文件与空目录被移除。
-以上建议已于 2026-12-20 在 `muzing-pc4` 实机执行并全部通过，详见 18.9。
+实机复验建议（具备无头 Linux 与相机卡时执行，不属于自动化门禁）：`sudo nasphotosync system install-udev --automount` 后确认`/usr/libexec/nas-photosync/nas-photosync-udev-helper` 属主为 `root:root`、权限 755，drop-in 根前缀使用干净 `PATH`，插卡仍只读挂载并在服务退出后卸载；`sudo nasphotosync system uninstall-udev` 后 helper 文件与空目录被移除。以上建议已于 2026-12-20 在 `muzing-pc4` 实机执行并全部通过，详见 18.9。
 
 ### 18.8 外部命令、挂载与脚本参数加固验证（2026-12-19，SEC-08）
 
 本次同样未执行真实挂载或系统安装，验证全部由自动化测试与静态检查完成：
 
-- `tests/source/test_detector.py` 覆盖 `mount --` / `umount --`、
-  `-` 开头/相对/控制字符挂载点与设备路径拒绝、含 `&` 与引号的挂载点作为
-  单个 argv 操作数、`findmnt --mountpoint` 精确挂载点与 TARGET 匹配（子目录
-  拒绝）、非候选系统盘设备拒绝及无法确认 `/dev` 来源时不回退 `sudo umount`；
-- `tests/platforms/test_mounting.py` 覆盖挂载根 `0711`/挂载点 `0700` 权限与
-  `uid/gid/umask=077` 选项、`--` 操作数、运行账户/组解析、基于目录 fd 的
-  `fstat`/`fchown`/`fchmod`、符号链接/非目录拒绝、准备阶段与 mount 前 inode
-  复核检测替换竞态、权限收紧失败安全失败与 helper 四参数入口；
-- `tests/app/test_system.py`、`tests/integration/test_scripts.py` 覆盖
-  drop-in 传入 `@RUN_USER@`/`@RUN_GROUP@`、`%` 转义与控制字符拒绝，以及
-  SEC-03 旧 helper 格式（缺少运行用户/组）在不带 `--automount` 重装时自动
-  迁移备份；
-- `tests/target/test_remote_ssh.py`、`tests/target/test_sftp_safety.py`、
-  `tests/sync/test_import_nas.py`、`tests/target/test_remote.py` 覆盖远程
-  shell 绝对 POSIX 路径与 `--`、本地 `exiftool` argv 无 shell 调用及危险
-  `photo_root` 拒绝；`tests/platforms/test_notify.py`、
-  `tests/platforms/test_sound.py` 覆盖通知/音频命令 `--` 与绝对音频路径；
-- `tests/integration/test_docker_assets.py` 覆盖 `export-image.sh` 固定
-  cleanup、`mktemp` 随机临时文件、`docker`/`mkdir`/`mv` 的 `--` 与路径元字符
-  不执行命令、失败清理；
-- shellcheck、`tests/integration/test_scripts.py` 与文档链接/mkdocs 严格构建
-  全部通过。
+- `tests/source/test_detector.py` 覆盖 `mount --` / `umount --`、`-` 开头/相对/控制字符挂载点与设备路径拒绝、含 `&` 与引号的挂载点作为单个 argv 操作数、`findmnt --mountpoint` 精确挂载点与 TARGET 匹配（子目录拒绝）、非候选系统盘设备拒绝及无法确认 `/dev` 来源时不回退 `sudo umount`；
+- `tests/platforms/test_mounting.py` 覆盖挂载根 `0711`/挂载点 `0700` 权限与`uid/gid/umask=077` 选项、`--` 操作数、运行账户/组解析、基于目录 fd 的`fstat`/`fchown`/`fchmod`、符号链接/非目录拒绝、准备阶段与 mount 前 inode复核检测替换竞态、权限收紧失败安全失败与 helper 四参数入口；
+- `tests/app/test_system.py`、`tests/integration/test_scripts.py` 覆盖drop-in 传入 `@RUN_USER@`/`@RUN_GROUP@`、`%` 转义与控制字符拒绝，以及SEC-03 旧 helper 格式（缺少运行用户/组）在不带 `--automount` 重装时自动迁移备份；
+- `tests/target/test_remote_ssh.py`、`tests/target/test_sftp_safety.py`、`tests/sync/test_import_nas.py`、`tests/target/test_remote.py` 覆盖远程shell 绝对 POSIX 路径与 `--`、本地 `exiftool` argv 无 shell 调用及危险`photo_root` 拒绝；`tests/platforms/test_notify.py`、`tests/platforms/test_sound.py` 覆盖通知/音频命令 `--` 与绝对音频路径；
+- `tests/integration/test_docker_assets.py` 覆盖 `export-image.sh` 固定cleanup、`mktemp` 随机临时文件、`docker`/`mkdir`/`mv` 的 `--` 与路径元字符不执行命令、失败清理；
+- shellcheck、`tests/integration/test_scripts.py` 与文档链接/mkdocs 严格构建全部通过。
 
 ### 18.9 SEC-03/SEC-08 加固后 root 自动挂载实机复验（2026-12-20）
 
@@ -1990,22 +1771,13 @@ Shell 与 Python 安装/展示路径校验覆盖父目录链；Shell 渲染显�
             无 automount drop-in/helper，fstab 保留旧卡 UUID=DA0C-005E 条目
 ```
 
-本次用于关闭 SEC-03/SEC-08 加固后“未再做真实 root 安装/挂载复验”的缺口。
-测试前备份 `/etc/fstab`、udev 规则、触发服务以及用户配置、状态、缓存，并记录
-权限和 SHA-256；临时注释 fstab 卡片条目、将 `source.eject` 设为 `never`。
-当前卡 UUID 与原 fstab 条目不同，同时验证了新卡无需逐卡 fstab 配置即可由
-helper 挂载。测试结束后恢复全部系统与用户状态。
+本次用于关闭 SEC-03/SEC-08 加固后“未再做真实 root 安装/挂载复验”的缺口。测试前备份 `/etc/fstab`、udev 规则、触发服务以及用户配置、状态、缓存，并记录权限和 SHA-256；临时注释 fstab 卡片条目、将 `source.eject` 设为 `never`。当前卡 UUID 与原 fstab 条目不同，同时验证了新卡无需逐卡 fstab 配置即可由helper 挂载。测试结束后恢复全部系统与用户状态。
 
 #### 18.9.2 安装与静态验证
 
-- `system install-udev --automount --user muzing --executable <候选CLI>` 成功：
-  更新 udev 规则与触发服务并生成 `.bak.<时间戳>`，创建 helper 与 drop-in；
-- `/usr/libexec/nas-photosync` 与 `nas-photosync-udev-helper` 均为
-  `root:root 0755`，helper 内容与候选包内 `platforms/mounting.py` 的 SHA-256
-  一致，首行为 `#!/usr/bin/python3 -I`；
-- drop-in 为 `root:root 0644`，无残留占位符、无 `/home/muzing`/venv/项目路径，
-  `ExecStartPre`/`ExecStopPost` 使用干净 `PATH` 与固定 helper 路径并传入
-  `muzing muzing`；
+- `system install-udev --automount --user muzing --executable <候选CLI>` 成功：更新 udev 规则与触发服务并生成 `.bak.<时间戳>`，创建 helper 与 drop-in；
+- `/usr/libexec/nas-photosync` 与 `nas-photosync-udev-helper` 均为`root:root 0755`，helper 内容与候选包内 `platforms/mounting.py` 的 SHA-256一致，首行为 `#!/usr/bin/python3 -I`；
+- drop-in 为 `root:root 0644`，无残留占位符、无 `/home/muzing`/venv/项目路径，`ExecStartPre`/`ExecStopPost` 使用干净 `PATH` 与固定 helper 路径并传入`muzing muzing`；
 - `systemd-analyze verify` 返回 0；
 - 非 root 直接安装被拒绝并返回退出码 2；`--dry-run` 不写系统文件。
 
@@ -2021,50 +1793,34 @@ helper 挂载。测试结束后恢复全部系统与用户状态。
 
 #### 18.9.4 真实卡只读挂载与权限
 
-- 以 root 调用已安装 helper 挂载 `/dev/sdb1`：
-  `Mounted /dev/sdb1 (exfat) at /run/nas-photosync/mnt/sdb1 with options
+- 以 root 调用已安装 helper 挂载 `/dev/sdb1`：`Mounted /dev/sdb1 (exfat) at /run/nas-photosync/mnt/sdb1 with options
   ro,nosuid,nodev,noexec,uid=1000,gid=1000,umask=077`；
-- 实际挂载选项包含
-  `ro,nosuid,nodev,noexec,uid=1000,gid=1000,fmask=0077,dmask=0077`；
-- `/run/nas-photosync/mnt` 为 `root:root 0711`，挂载后的卡根目录为
-  `muzing:muzing 0700`（由 exFAT `uid/gid/fmask/dmask` 映射）；
+- 实际挂载选项包含`ro,nosuid,nodev,noexec,uid=1000,gid=1000,fmask=0077,dmask=0077`；
+- `/run/nas-photosync/mnt` 为 `root:root 0711`，挂载后的卡根目录为`muzing:muzing 0700`（由 exFAT `uid/gid/fmask/dmask` 映射）；
 - 以 `muzing` 成功读取卡片文件，写入返回 `Read-only file system`；
-- 卸载成功并输出 `Unmounted /run/nas-photosync/mnt/sdb1 (via udev helper)`，
-  挂载点目录随之清理。
+- 卸载成功并输出 `Unmounted /run/nas-photosync/mnt/sdb1 (via udev helper)`，挂载点目录随之清理。
 
 #### 18.9.5 完整 udev 服务生命周期
 
-- 执行 `udevadm trigger --action=add --sysname-match=sdb1` 启动
-  `nas-photosync-trigger@sdb1.service`；
+- 执行 `udevadm trigger --action=add --sysname-match=sdb1` 启动`nas-photosync-trigger@sdb1.service`；
 - `ExecStartPre` 以 root helper 只读挂载并写入 journal 日志；
-- `ExecStart` 以 `muzing` 用户运行候选 `sync --udev sdb1`，严格识别成功：
-  `strict, dcf_jpg_raw_exif, media=1629`；
-- 旧版本遗留的 `cache.db`/`manifest.db` 权限 `0644` 被按 SEC-06/SEC-12 判定
-  为不可信并隔离重建，本轮按预期禁用快速跳过；完成 1629 个候选（15.16 GiB）
-  校验，结果 `0 new, 1629 already processed, 0 duplicate content, 0 source
+- `ExecStart` 以 `muzing` 用户运行候选 `sync --udev sdb1`，严格识别成功：`strict, dcf_jpg_raw_exif, media=1629`；
+- 旧版本遗留的 `cache.db`/`manifest.db` 权限 `0644` 被按 SEC-06/SEC-12 判定为不可信并隔离重建，本轮按预期禁用快速跳过；完成 1629 个候选（15.16 GiB）校验，结果 `0 new, 1629 already processed, 0 duplicate content, 0 source
   changed, 0 failed`，无新上传；
 - `source.eject: never` 生效并记录 `Configuration disables ejecting after
-  sync`；服务退出时 `ExecStopPost` 仍调用 helper 卸载并记录
-  `Unmounted /run/nas-photosync/mnt/sdb1 (via udev helper)`；
-- 服务最终 `Result=success`、`ExecMainStatus=0`（wall clock 约 3 分 10 秒），
-  结束后无残留挂载，挂载点目录已清理，`/run/nas-photosync/mnt` 保留为
-  `root:root 0711`。
+  sync`；服务退出时 `ExecStopPost` 仍调用 helper 卸载并记录`Unmounted /run/nas-photosync/mnt/sdb1 (via udev helper)`；
+- 服务最终 `Result=success`、`ExecMainStatus=0`（wall clock 约 3 分 10 秒），结束后无残留挂载，挂载点目录已清理，`/run/nas-photosync/mnt` 保留为`root:root 0711`。
 
 #### 18.9.6 卸载与恢复
 
-- `system uninstall-udev` 移除 udev 规则、触发服务、drop-in、helper 文件与空
-  目录；既有 audit/reconcile timer 未受影响；
-- 从备份恢复后，`/etc/fstab`、触发服务与 udev 规则的 SHA-256 与测试前完全
-  一致；用户配置、状态目录与缓存目录和备份 `diff` 无差异，原权限与
-  `source.eject` 原值恢复；
-- `/etc/systemd/system/nas-photosync-trigger@.service.d`、
-  `/usr/libexec/nas-photosync`、`/run/nas-photosync` 均无残留；原 pipx
+- `system uninstall-udev` 移除 udev 规则、触发服务、drop-in、helper 文件与空目录；既有 audit/reconcile timer 未受影响；
+- 从备份恢复后，`/etc/fstab`、触发服务与 udev 规则的 SHA-256 与测试前完全一致；用户配置、状态目录与缓存目录和备份 `diff` 无差异，原权限与`source.eject` 原值恢复；
+- `/etc/systemd/system/nas-photosync-trigger@.service.d`、`/usr/libexec/nas-photosync`、`/run/nas-photosync` 均无残留；原 pipx
   `nasphotosync 0.6.0` 正常可用，卡片保持未挂载。
 
 #### 18.9.7 覆盖边界
 
-本次覆盖了 SEC-03/SEC-08 加固后的真实 root 自动挂载主链路与安全边界；以下
-项目本次未再用真实硬件/系统修改执行，继续由自动化测试覆盖：
+本次覆盖了 SEC-03/SEC-08 加固后的真实 root 自动挂载主链路与安全边界；以下项目本次未再用真实硬件/系统修改执行，继续由自动化测试覆盖：
 
 - 旧不安全 drop-in 在不带 `--automount` 重装时的自动迁移备份；
 - 源码 `scripts/install-udev.sh --automount` 安装路径；

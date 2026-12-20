@@ -4,9 +4,7 @@
 > 状态：当前
 > 最后更新：2026-12-20
 
-本文是 NAS PhotoSync 的文档地图，按读者角色和任务分流。用户文档和开发文档
-已经分到两套目录，避免把设计文档当用户手册，也避免在多个文档中寻找同一个
-事实。
+本文是 NAS PhotoSync 的文档地图，按读者角色和任务分流。用户文档和开发文档已经分到两套目录，避免把设计文档当用户手册，也避免在多个文档中寻找同一个事实。
 
 ---
 
@@ -81,9 +79,7 @@ docs/
 | [`user/supported-cards.md`](user/supported-cards.md) | 会识别/会拒绝的设备、识别策略、RAW 现状 |
 | [`user/troubleshooting.md`](user/troubleshooting.md) | 按症状排障 |
 
-以上用户文档都有英文镜像，与中文文件同目录、采用 `.en.md` 后缀（例如
-[`user/README.en.md`](user/README.en.md)）；英文读者从
-[`../README.en.md`](../README.en.md) 或文档站点英文入口进入。
+以上用户文档都有英文镜像，与中文文件同目录、采用 `.en.md` 后缀（例如[`user/README.en.md`](user/README.en.md)）；英文读者从[`../README.en.md`](../README.en.md) 或文档站点英文入口进入。
 
 ---
 
@@ -163,8 +159,7 @@ docs/
 | 验收记录 | [`dev/design/card-detection-design.md`](dev/design/card-detection-design.md) 第 18 节、[`dev/design/watch-mode-design.md`](dev/design/watch-mode-design.md) 第 14.2.1 节、[`dev/design/verify-card-design.md`](dev/design/verify-card-design.md) 第 16.1 节、[`dev/test-plans/nas-docker-test-plan.md`](dev/test-plans/nas-docker-test-plan.md) 第 4 节、[`dev/test-plans/fnos-webdav-test-plan.md`](dev/test-plans/fnos-webdav-test-plan.md) 第 5 节 |
 | Windows 回归结果 | [`dev/test-plans/windows-test-plan.md`](dev/test-plans/windows-test-plan.md) 第 8 节 |
 
-设计文档只解释「为什么」和「数据格式」，不重复用户文档的完整配置示例和
-命令清单；需要时使用相对链接。
+设计文档只解释「为什么」和「数据格式」，不重复用户文档的完整配置示例和命令清单；需要时使用相对链接。
 
 ---
 
@@ -210,17 +205,12 @@ docs/
 
 - **当前 / 当前实现**：与当前代码一致，可作为实现依据；
 - **当前（含历史记录）**：主体为当前实现，明确标记的历史章节只用于追溯；
-- **已实现 / 已完成 / 已发布（日期或范围）**：对应能力已交付并通过记录在案的
-  测试或验收；验收版本、未覆盖项与边界以文档中的记录为准；
-- **已执行（日期/范围）**：实机验收已完成，结果记录在对应
-  `test-plans/` 或设计文档的验收章节；
-- **草案**：尚未实现，不得据此判断当前行为；路线图中的“待完成/候选/暂缓”
-  状态以 `roadmap.md` 为准；
+- **已实现 / 已完成 / 已发布（日期或范围）**：对应能力已交付并通过记录在案的测试或验收；验收版本、未覆盖项与边界以文档中的记录为准；
+- **已执行（日期/范围）**：实机验收已完成，结果记录在对应`test-plans/` 或设计文档的验收章节；
+- **草案**：尚未实现，不得据此判断当前行为；路线图中的“待完成/候选/暂缓”状态以 `roadmap.md` 为准；
 - **参考快照**：外部竞品等会变化的信息，不作为承诺；
-- **历史已验证，重构后待回归**：验收发生在重构之前，结论仍有参考价值，
-  但需要在目标平台重新确认；
-- **已归档 / 已归档并标注历史**：本地 `docs/dev/archive/` 下的过程记录，
-  不纳入版本控制与 sdist，不作为当前实现依据。
+- **历史已验证，重构后待回归**：验收发生在重构之前，结论仍有参考价值，但需要在目标平台重新确认；
+- **已归档 / 已归档并标注历史**：本地 `docs/dev/archive/` 下的过程记录，不纳入版本控制与 sdist，不作为当前实现依据。
 
 ---
 
@@ -230,21 +220,12 @@ docs/
 - 新增配置字段时同时更新 `config_defaults.py` 和 `user/configuration.md`；
 - 新增命令或参数时同时更新 `cli/parser.py` 和 `user/commands.md`；
 - 修改或新增用户文档时同步维护英文镜像（同目录 `.en.md`），规则见第 9 节；
-- 文档链接由 `tests/test_docs_links.py` 检查；站点内互相链接使用相对链接，
-  但引用不进入文档站点的仓库文件（如本文件、`AGENTS.md`、`scripts/README.md`、
-  `.github/workflows/*`）时使用 GitHub 仓库绝对 URL，避免 MkDocs 把未发布
-  文件视为断链；
-- 文档站点配置在 `mkdocs.yml`，本地预览用 `uv run mkdocs serve`，构建校验用
-  `uv run mkdocs build --strict`（先 `uv sync --locked --group docs` 安装
-  文档依赖）；`docs/README.md` 与 `docs/dev/archive/**` 不进入站点；
-  `mkdocs.yml` 的 `site_url` 当前是占位地址，公开部署文档站点前必须替换为
-  真实域名；
-- 用户文档英文镜像中的相对链接指向同目录的 `.en.md` 镜像；仅开发文档保持
-  中文链接；
+- 文档链接由 `tests/test_docs_links.py` 检查；站点内互相链接使用相对链接，但引用不进入文档站点的仓库文件（如本文件、`AGENTS.md`、`scripts/README.md`、`.github/workflows/*`）时使用 GitHub 仓库绝对 URL，避免 MkDocs 把未发布文件视为断链；
+- 文档站点配置在 `mkdocs.yml`，本地预览用 `uv run mkdocs serve`，构建校验用`uv run mkdocs build --strict`（先 `uv sync --locked --group docs` 安装文档依赖）；`docs/README.md` 与 `docs/dev/archive/**` 不进入站点；`mkdocs.yml` 的 `site_url` 当前是占位地址，公开部署文档站点前必须替换为真实域名；
+- 用户文档英文镜像中的相对链接指向同目录的 `.en.md` 镜像；仅开发文档保持中文链接；
 - 历史设计、迁移记录和历史验收必须就地标注为历史，不与当前实现混写；
 - 开发文档的维护细则见 [`dev/README.md`](dev/README.md) 第 4、5 节；
-- 平台安装文档只保留本平台特有步骤，通用 SSH、配置、命令、日志与排障引用单一
-  事实来源文档，避免复制后漂移。
+- 平台安装文档只保留本平台特有步骤，通用 SSH、配置、命令、日志与排障引用单一事实来源文档，避免复制后漂移。
 
 ---
 
@@ -252,25 +233,13 @@ docs/
 
 - **中文是唯一事实来源**：所有文档先写中文，英文版是它的翻译镜像；
 - **双语范围**：项目入口 `README.md` 与 `docs/user/` 下的用户文档提供中英双语；
-- **开发文档只保留中文**：`docs/dev/`、架构、设计、测试计划不做翻译，
-  避免设计变更时维护两份内容；
-- **英文位置**：根目录 `README.en.md`；用户文档英文镜像放在 `docs/user/`
-  同目录下，以 `.en.md` 结尾，文件名主体与中文一一对应（如
-  `docs/user/install-nas.en.md`）；
-- **同步顺序**：用户可见行为变化时先改中文，再同步英文；英文长期滞后视为
-  待办缺陷，而不是可接受的漂移；
-- **语言切换**：文档站点由 `mkdocs-static-i18n` 自动提供语言切换器（默认中文
-  在根路径，英文在 `/en/`），源文件不再手写切换链接；英文站点的开发文档自动
-  回退中文并显示未翻译提示；
-- **自动检查**：`tests/test_docs_links.py` 同时检查断链和中英配对；尚未翻译的
-  中文文档登记在 `PENDING_EN_TRANSLATIONS` 中，每完成一篇就删除对应条目；
-- **不改的东西**：代码注释和 docstring 仍只使用中文；CLI 帮助、状态输出与
-  通知文案中英双语，且永不翻译 `--json` 输出、配置键、退出码与账本格式；
-- **日志以英文为主**：日志用于排障和检索，核心流程日志不随界面语言切换，
-  新增日志应使用英文；少数组件或后端错误细节可能保留中文或系统原文；
-  用户可见文案才走 `tr()`；
-- **Shell 脚本同样双语**：安装/诊断脚本使用 `scripts/i18n/` 下的消息目录，
-  优先级与 CLI 基本一致但无 `--lang`：`NASPHOTOSYNC_LANG` >
+- **开发文档只保留中文**：`docs/dev/`、架构、设计、测试计划不做翻译，避免设计变更时维护两份内容；
+- **英文位置**：根目录 `README.en.md`；用户文档英文镜像放在 `docs/user/`同目录下，以 `.en.md` 结尾，文件名主体与中文一一对应（如`docs/user/install-nas.en.md`）；
+- **同步顺序**：用户可见行为变化时先改中文，再同步英文；英文长期滞后视为待办缺陷，而不是可接受的漂移；
+- **语言切换**：文档站点由 `mkdocs-static-i18n` 自动提供语言切换器（默认中文在根路径，英文在 `/en/`），源文件不再手写切换链接；英文站点的开发文档自动回退中文并显示未翻译提示；
+- **自动检查**：`tests/test_docs_links.py` 同时检查断链和中英配对；尚未翻译的中文文档登记在 `PENDING_EN_TRANSLATIONS` 中，每完成一篇就删除对应条目；
+- **不改的东西**：代码注释和 docstring 仍只使用中文；CLI 帮助、状态输出与通知文案中英双语，且永不翻译 `--json` 输出、配置键、退出码与账本格式；
+- **日志以英文为主**：日志用于排障和检索，核心流程日志不随界面语言切换，新增日志应使用英文；少数组件或后端错误细节可能保留中文或系统原文；用户可见文案才走 `tr()`；
+- **Shell 脚本同样双语**：安装/诊断脚本使用 `scripts/i18n/` 下的消息目录，优先级与 CLI 基本一致但无 `--lang`：`NASPHOTOSYNC_LANG` >
   `LC_ALL`/`LC_MESSAGES`/`LANGUAGE`/`LANG` > `SUDO_USER` 配置中的 `language` >
-  `/etc/default/locale` > 英文；环境变量被 `sudo` 重置时会回落读取
-  `SUDO_USER` 的 NAS PhotoSync 配置（细节见 `scripts/_i18n.sh`）。
+  `/etc/default/locale` > 英文；环境变量被 `sudo` 重置时会回落读取`SUDO_USER` 的 NAS PhotoSync 配置（细节见 `scripts/_i18n.sh`）。

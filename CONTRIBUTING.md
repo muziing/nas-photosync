@@ -2,10 +2,7 @@
 
 感谢你关注 NAS PhotoSync。本文说明如何搭建开发环境、修改代码、运行测试和提交变更。
 
-> 在开始修改前，请先阅读 [`AGENTS.md`](AGENTS.md)、
-> [`docs/dev/development.md`](docs/dev/development.md) 和
-> [`docs/dev/architecture.md`](docs/dev/architecture.md)。项目使用中文文档和
-> 中文注释；代码风格统一由 Ruff 处理，不使用 black、flake8 或 isort 独立命令。
+> 在开始修改前，请先阅读 [`AGENTS.md`](AGENTS.md)、[`docs/dev/development.md`](docs/dev/development.md) 和[`docs/dev/architecture.md`](docs/dev/architecture.md)。项目使用中文文档和中文注释；代码风格统一由 Ruff 处理，不使用 black、flake8 或 isort 独立命令。
 
 ---
 
@@ -28,8 +25,7 @@ uv sync
 pre-commit install
 ```
 
-`uv sync` 会按 `uv.lock` 安装运行和开发依赖。项目固定使用官方 PyPI；如需镜像
-或代理，可通过 `UV_DEFAULT_INDEX`、`HTTPS_PROXY`、`ALL_PROXY` 等环境变量覆盖。
+`uv sync` 会按 `uv.lock` 安装运行和开发依赖。项目固定使用官方 PyPI；如需镜像或代理，可通过 `UV_DEFAULT_INDEX`、`HTTPS_PROXY`、`ALL_PROXY` 等环境变量覆盖。
 
 ---
 
@@ -95,11 +91,9 @@ src/nas_photosync/
 - `sync/` 不导入 `app/`；
 - `cli/` 只依赖 `app/` 和 `core/`；
 - `media/` 不导入 `source/`；
-- `target/`、`ledger/` 不导入 `media/`；WebDAV 可选依赖 `httpx` 延迟加载，
-  测试使用内存 fake 服务端，不访问真实 NAS；
+- `target/`、`ledger/` 不导入 `media/`；WebDAV 可选依赖 `httpx` 延迟加载，测试使用内存 fake 服务端，不访问真实 NAS；
 - 平台差异放在 `platforms/`，不要在业务层直接判断 `sys.platform`；
-- `tests/test_architecture.py` 会检查依赖方向和循环依赖；包结构完整清单见
-  [`docs/dev/architecture.md`](docs/dev/architecture.md)。
+- `tests/test_architecture.py` 会检查依赖方向和循环依赖；包结构完整清单见[`docs/dev/architecture.md`](docs/dev/architecture.md)。
 
 ---
 
@@ -113,8 +107,7 @@ src/nas_photosync/
 - 修改文档后运行文档链接检查；
 - 行覆盖率和分支覆盖率均不得低于 99%。
 
-CI 会在 Linux 上运行静态检查、完整测试和覆盖率门禁，在 Windows 上运行
-完整 pytest；构建任务生成 wheel 和 sdist。
+CI 会在 Linux 上运行静态检查、完整测试和覆盖率门禁，在 Windows 上运行完整 pytest；构建任务生成 wheel 和 sdist。
 
 ---
 
@@ -122,12 +115,9 @@ CI 会在 Linux 上运行静态检查、完整测试和覆盖率门禁，在 Win
 
 - 用户文档放 `docs/user/`，开发文档放 `docs/dev/`；
 - 新文档必须加入 `docs/README.md` 对应地图；
-- 用户文档必须中英双语：中文为准，英文镜像放 `docs/user/` 同目录、以 `.en.md` 结尾，
-  根入口英文为 `README.en.md`；开发文档只保留中文；
+- 用户文档必须中英双语：中文为准，英文镜像放 `docs/user/` 同目录、以 `.en.md` 结尾，根入口英文为 `README.en.md`；开发文档只保留中文；
 - 文档标题下保留“文档类型 / 状态 / 最后更新”等元数据；
-- 站点内互相链接使用相对链接；引用不进入文档站点的仓库文件（如
-  `docs/README.md`、`scripts/README.md`）时使用 GitHub 仓库绝对 URL（规则见
-  `docs/README.md` 第 8 节）；
+- 站点内互相链接使用相对链接；引用不进入文档站点的仓库文件（如`docs/README.md`、`scripts/README.md`）时使用 GitHub 仓库绝对 URL（规则见`docs/README.md` 第 8 节）；
 - 实施跟踪、会话日志和临时进度快照不纳入仓库；
 - 用户可见行为变化必须同步更新对应用户文档。
 

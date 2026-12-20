@@ -28,12 +28,9 @@
 
 ## 0. 重构后回归清单（2026-12-11 制定并执行）
 
-> 这是当前版本的**批量回归清单**，2026-12-11 已全部执行。第 8 节前半部分
-> 保留 2026-12-06 模板（历史，仅参考），后半部分“2026-12-11 实机回归结果”
-> 才是当前版本结果。
+> 这是当前版本的**批量回归清单**，2026-12-11 已全部执行。第 8 节前半部分保留 2026-12-06 模板（历史，仅参考），后半部分“2026-12-11 实机回归结果”才是当前版本结果。
 >
-> 本轮重点：桌面通知（PowerShell Toast / 气泡回退）、`watch` 预检失败/超时
-> 通知、`feedback.sound` / `feedback.notifications` 配置段；均已完成实机验证。
+> 本轮重点：桌面通知（PowerShell Toast / 气泡回退）、`watch` 预检失败/超时通知、`feedback.sound` / `feedback.notifications` 配置段；均已完成实机验证。
 
 ### 0.1 环境与启动
 
@@ -101,8 +98,7 @@
 | R-35 | 测试配置模板 | `devtools/windows/config.win-e2e.example.yaml` 的 `feedback.sound`/`feedback.notifications` 生效 | §3 | [x] 通过（12-11）：配置被解析并驱动声音/通知行为 |
 | R-36 | 日志干净 | 无 `Traceback`、`fcntl`、`os.uname`、`findmnt`、`udisksctl`、`sudo`、`beep` 相关错误 | §6.13 | [x] 通过（12-11）：全量日志扫描 0 命中 |
 
-> 说明：Windows 不设计 udev 自动触发、自动卸载、MTP/PTP、开机自启；
-> 这些是范围限制，不是回归失败项。
+> 说明：Windows 不设计 udev 自动触发、自动卸载、MTP/PTP、开机自启；这些是范围限制，不是回归失败项。
 
 ---
 
@@ -124,9 +120,7 @@
 - 两个文件旁的 `.sha256` 为校验值；
 - 2026-12-11 回传包：`NAS PhotoSync-return-20261211.bundle` / `.zip` / `.sha256.txt`。
 
-Windows 与 Linux 不要共用同一个 `.venv`。Windows 上必须重新执行
-`uv sync`，不要从 Linux 复制 `.venv`、`__pycache__`、`.pytest_cache`、
-`.mypy_cache`、`htmlcov` 或 `.coverage`。
+Windows 与 Linux 不要共用同一个 `.venv`。Windows 上必须重新执行`uv sync`，不要从 Linux 复制 `.venv`、`__pycache__`、`.pytest_cache`、`.mypy_cache`、`htmlcov` 或 `.coverage`。
 
 ---
 
@@ -141,8 +135,7 @@ cd D:\NAS PhotoSync\NAS PhotoSync-win-20261211
 uv sync
 ```
 
-如果 `D:\NAS PhotoSync\NAS PhotoSync-win-20261211` 已存在，先确认里面没有需要保留的修改，再改名或
-删除后重新克隆。
+如果 `D:\NAS PhotoSync\NAS PhotoSync-win-20261211` 已存在，先确认里面没有需要保留的修改，再改名或删除后重新克隆。
 
 ### 方式 B：使用 zip（无 Git）
 
@@ -188,12 +181,9 @@ powershell -ExecutionPolicy Bypass -File devtools\windows\setup-win-e2e.ps1 `
 
 脚本会：
 
-- 校验会写入配置或作为路径使用的参数：拒绝换行/控制字符（失败时不创建任何
-  测试目录或配置），`-NasPort` 必须在 1–65535 之间；写入双引号 YAML 字符串前
-  转义反斜杠与双引号，避免参数值改写配置结构；
+- 校验会写入配置或作为路径使用的参数：拒绝换行/控制字符（失败时不创建任何测试目录或配置），`-NasPort` 必须在 1–65535 之间；写入双引号 YAML 字符串前转义反斜杠与双引号，避免参数值改写配置结构；
 - 从模板生成 `config.yaml`；
-- 创建模拟卡 `SD_CARD`（3 张假 JPG）、空卡 `EMPTY_CARD`、普通 U 盘
-  `USB_DRIVE`；
+- 创建模拟卡 `SD_CARD`（3 张假 JPG）、空卡 `EMPTY_CARD`、普通 U 盘`USB_DRIVE`；
 - 创建隔离的账本、数据库、日志和本地缓存目录；
 - 不会写入 `%USERPROFILE%\.config\nas-photosync\config.yaml`。
 
@@ -203,9 +193,7 @@ powershell -ExecutionPolicy Bypass -File devtools\windows\setup-win-e2e.ps1 `
 Get-Content D:\NAS PhotoSync\nas-photosync-win-test\config.yaml
 ```
 
-确认 `destination.sftp.host`、`destination.sftp.username`、
-`destination.sftp.key_path`、`destination.sftp.known_hosts` 和
-`destination.photos_root` 正确。模板默认：
+确认 `destination.sftp.host`、`destination.sftp.username`、`destination.sftp.key_path`、`destination.sftp.known_hosts` 和`destination.photos_root` 正确。模板默认：
 
 - 使用 `StrictHostKeyChecking=yes` 和 `BatchMode=yes`；
 - 远程照片目录为 `/volume1/.nas-photosync/win-e2e/photos`；
@@ -230,12 +218,9 @@ ssh-keygen -F "YOUR_NAS_HOST" -f C:\Users\YOUR_USER\.ssh\known_hosts
 - 第一条输出 `ok`，退出码 0；
 - 第二条能列出已知主机记录。
 
-> OpenSSH 对默认端口 22 使用纯主机名记录，非默认端口才使用
-> `[host]:port`。NAS PhotoSync 已按同样规则查找。
+> OpenSSH 对默认端口 22 使用纯主机名记录，非默认端口才使用`[host]:port`。NAS PhotoSync 已按同样规则查找。
 
-如果失败，先解决 Windows 到 NAS 的网络、用户名、端口、私钥或
-`known_hosts` 问题。NAS PhotoSync 不会使用 `StrictHostKeyChecking=no`，也不会
-交互式询问密码。
+如果失败，先解决 Windows 到 NAS 的网络、用户名、端口、私钥或`known_hosts` 问题。NAS PhotoSync 不会使用 `StrictHostKeyChecking=no`，也不会交互式询问密码。
 
 ---
 
@@ -268,8 +253,7 @@ powershell -ExecutionPolicy Bypass -File devtools\windows\run-win-smoke.ps1 -Inc
 - 允许 skipped，但要在本文第 8 节记录数量与原因；
 - 日志保存在 `D:\NAS PhotoSync\nas-photosync-win-test\logs\smoke-*.log`。
 
-> Windows 上部分 POSIX 专属测试会跳过，部分 Windows 专属测试会开始执行，
-> 因此跳过数量与 Linux 不一定相同。以“无失败、无错误”为准。
+> Windows 上部分 POSIX 专属测试会跳过，部分 Windows 专属测试会开始执行，因此跳过数量与 Linux 不一定相同。以“无失败、无错误”为准。
 
 ---
 
@@ -339,8 +323,7 @@ $LASTEXITCODE
 - 日志出现 `Interrupted by user; exiting watch`；
 - 再次运行命令可以正常获取操作锁，没有残留锁导致的阻塞。
 
-> 如果 PowerShell 把 Ctrl+C 显示成其他终端退出码，请在日志中确认
-> `Interrupted by user; exiting watch`，并记录实际 `$LASTEXITCODE`，不要直接判定通过。
+> 如果 PowerShell 把 Ctrl+C 显示成其他终端退出码，请在日志中确认`Interrupted by user; exiting watch`，并记录实际 `$LASTEXITCODE`，不要直接判定通过。
 
 ### 6.4 等待期间 `status` 不被阻塞
 
@@ -434,9 +417,7 @@ $LASTEXITCODE
 - 账本新增事件；
 - 同步完成后 `E:` 仍然存在，Windows 不会自动卸载或弹出。
 
-如果读卡器被 Windows 识别为固定盘，程序会尝试读取 BusType；BusType 为
-SD/MMC/USB 时仍会进入候选。若 BusType 读取失败，使用
-`--mount-point E:\` 显式指定盘符。
+如果读卡器被 Windows 识别为固定盘，程序会尝试读取 BusType；BusType 为SD/MMC/USB 时仍会进入候选。若 BusType 读取失败，使用`--mount-point E:\` 显式指定盘符。
 
 ### 6.9 第二次运行：无新照片
 
@@ -510,31 +491,18 @@ $LASTEXITCODE
 - Toast 不可用时允许回退为 `NotifyIcon` 气泡通知；
 - Windows 不自动卸载 SD 卡，因此不会出现“SD 卡已自动卸载”通知。
 
-> **2026-12-11 实机补充：** Windows 11 对**未注册 AUMID** 的 Toast 会静默
-> 丢弃——`Show()` 与 PowerShell 退出码都是成功，但横幅和通知中心都不出现。
-> 因此 `notify.py` 在发送前先确认 `NAS PhotoSync` 已出现在开始菜单应用列表，
-> 否则以非零退出触发 `NotifyIcon` 气泡回退。本机实测：气泡可见，且中文、
-> 多行与 `&<>` 均正常；回退通知在系统里显示为“Windows PowerShell 5.1”。
-> 判定通知是否可见时，请以屏幕/通知中心实际显示为准，不能只看退出码。
+> **2026-12-11 实机补充：** Windows 11 对**未注册 AUMID** 的 Toast 会静默丢弃——`Show()` 与 PowerShell 退出码都是成功，但横幅和通知中心都不出现。因此 `notify.py` 在发送前先确认 `NAS PhotoSync` 已出现在开始菜单应用列表，否则以非零退出触发 `NotifyIcon` 气泡回退。本机实测：气泡可见，且中文、多行与 `&<>` 均正常；回退通知在系统里显示为“Windows PowerShell 5.1”。判定通知是否可见时，请以屏幕/通知中心实际显示为准，不能只看退出码。
 >
-> PowerShell 7.7.1 下：Toast 的 WinRT 类型不可用，会自动回退气泡；
-> `Get-StartApps`、WinForms 与 `watch` 均正常，退出码不受影响。
+> PowerShell 7.7.1 下：Toast 的 WinRT 类型不可用，会自动回退气泡；`Get-StartApps`、WinForms 与 `watch` 均正常，退出码不受影响。
 
-如果机器没有蜂鸣器或 `winsound.Beep` 不可用，允许静默降级，但**不得影响
-同步退出码**。若不想反复听到提示音，可在测试配置中改成 `feedback.sound.mode: "off"`；
-不需要通知时改为 `feedback.notifications.mode: "off"`，或单独关闭
-`notify_started` / `notify_no_photos`。
+如果机器没有蜂鸣器或 `winsound.Beep` 不可用，允许静默降级，但**不得影响同步退出码**。若不想反复听到提示音，可在测试配置中改成 `feedback.sound.mode: "off"`；不需要通知时改为 `feedback.notifications.mode: "off"`，或单独关闭`notify_started` / `notify_no_photos`。
 
-`feedback.notifications.timeout_sec` 在 Windows 上只近似生效：Toast 使用短/长
-持续时间，气泡通知按毫秒显示。记录中注明“通知未验证”时，应同时说明是找不到
-PowerShell、Toast 失败还是系统通知被关闭。
+`feedback.notifications.timeout_sec` 在 Windows 上只近似生效：Toast 使用短/长持续时间，气泡通知按毫秒显示。记录中注明“通知未验证”时，应同时说明是找不到PowerShell、Toast 失败还是系统通知被关闭。
 
 另外验证：
 
-- 运行 `uv run nasphotosync watch --timeout 5` 且不插卡：退出码 3，并收到
-  “NAS PhotoSync：等待超时”通知；
-- 人为让 OpenSSH 命令不可用或使用非法参数：退出码 2，并收到
-  “NAS PhotoSync：watch …” 错误通知；
+- 运行 `uv run nasphotosync watch --timeout 5` 且不插卡：退出码 3，并收到“NAS PhotoSync：等待超时”通知；
+- 人为让 OpenSSH 命令不可用或使用非法参数：退出码 2，并收到“NAS PhotoSync：watch …” 错误通知；
 - Ctrl+C 退出时不发送通知。
 
 ### 6.13 日志检查
@@ -547,14 +515,12 @@ Select-String -Path "$TestRoot\logs\nasphotosync.log" `
 通过标准：
 
 - 没有 `Traceback`；
-- 没有因缺少 `fcntl`、`os.uname`、`findmnt`、`udisksctl`、`sudo`、`beep`
-  导致的异常或失败日志；
+- 没有因缺少 `fcntl`、`os.uname`、`findmnt`、`udisksctl`、`sudo`、`beep`导致的异常或失败日志；
 - 允许出现“Windows 不支持自动卸载”等预期提示。
 
 ### 6.14 不传 `--mount-point`：自动盘符枚举
 
-确保只有目标相机卡是可移动盘；如果还有其他可移动盘，先记录盘符，避免
-误选。查看可移动盘：
+确保只有目标相机卡是可移动盘；如果还有其他可移动盘，先记录盘符，避免误选。查看可移动盘：
 
 ```powershell
 Get-Volume | Where-Object DriveType -eq 'Removable' |
@@ -576,11 +542,9 @@ $LASTEXITCODE
 - 如果同时存在多张有效卡，按路径排序只处理第一张，其余记录忽略；
 - 同步结束后该盘符仍然存在（Windows 不自动卸载）。
 
-> 首次对 1564 张真实照片执行本项时，需要扫描并计算全部 SHA-256，约 3 分钟；
-> 之后再次运行仍会重新扫描，但不会重复上传。
+> 首次对 1564 张真实照片执行本项时，需要扫描并计算全部 SHA-256，约 3 分钟；之后再次运行仍会重新扫描，但不会重复上传。
 
-如需验证固定盘读卡器，确认程序能读取 BusType；BusType 不可用时使用
-`--mount-point E:\`。程序不会扫描所有固定盘。
+如需验证固定盘读卡器，确认程序能读取 BusType；BusType 不可用时使用`--mount-point E:\`。程序不会扫描所有固定盘。
 
 ---
 
@@ -600,11 +564,9 @@ $LASTEXITCODE
 
 ### 8.1 历史结果模板（2026-12-06，历史记录，仅参考）
 
-以下空白模板保留用于追溯早期记录，不再代表当前版本结果；当前结果见下方
-8.2 节。
+以下空白模板保留用于追溯早期记录，不再代表当前版本结果；当前结果见下方8.2 节。
 
-在本文逐项记录，并把结论同步到
-[`watch-mode-design.md`](../design/watch-mode-design.md) 第 14.2.1 节：
+在本文逐项记录，并把结论同步到[`watch-mode-design.md`](../design/watch-mode-design.md) 第 14.2.1 节：
 
 | 编号 | 场景 | 实际命令 | 预期 | 实际结果 | 结论 |
 |---|---|---|---|---|---|
@@ -636,12 +598,7 @@ $LASTEXITCODE
 
 ### 8.2 2026-12-11 实机回归结果（R-01–R-36）
 
-环境：Windows 11 专业版 10.0.26300（1920×1080，125% 缩放）、Python 3.14.10、
-uv 0.13.13、OpenSSH_for_Windows_9.5p2、PowerShell 5.1.26100.9818。
-读卡器：内置 `SDXC`（BayHubTech，BusType SD）+ USB `Generic MassStorageClass`
-（BusType USB）；SD 卡 64 GB exFAT，1790 个媒体文件 / 15.9 GiB。
-NAS：`NAS_HOST:NAS_PORT`（局域网 SSH），隔离目录
-`/volume1/.nas-photosync/win-e2e`。
+环境：Windows 11 专业版 10.0.26300（1920×1080，125% 缩放）、Python 3.14.10、uv 0.13.13、OpenSSH_for_Windows_9.5p2、PowerShell 5.1.26100.9818。读卡器：内置 `SDXC`（BayHubTech，BusType SD）+ USB `Generic MassStorageClass`（BusType USB）；SD 卡 64 GB exFAT，1790 个媒体文件 / 15.9 GiB。NAS：`NAS_HOST:NAS_PORT`（局域网 SSH），隔离目录`/volume1/.nas-photosync/win-e2e`。
 
 | 编号 | 场景 | 实际命令 | 预期 | 实际结果 | 结论 |
 |---|---|---|---|---|---|
@@ -684,20 +641,15 @@ NAS：`NAS_HOST:NAS_PORT`（局域网 SSH），隔离目录
 
 本轮同时修复：
 
-- 20 项测试在 Windows 上未适配平台语义（`os.getuid`、`printf`、`tmp_path / "E:"`、
-  清单相对路径大小写），已按平台条件修正，`pytest` 从 20 failed 变为全通过；
-- `notify.py` 的 Windows Toast 在 AUMID 未注册时会被系统静默丢弃，现发送前
-  通过开始菜单应用列表确认注册状态，否则回退 `NotifyIcon` 气泡；
-- 清单键改为大小写不敏感查找（含 NOCASE 索引），Linux/Windows 共享
-  `manifest.db` 时不再丢失 L0；Windows 上用全大写键清单实测 L0 1790、候选 0。
+- 20 项测试在 Windows 上未适配平台语义（`os.getuid`、`printf`、`tmp_path / "E:"`、清单相对路径大小写），已按平台条件修正，`pytest` 从 20 failed 变为全通过；
+- `notify.py` 的 Windows Toast 在 AUMID 未注册时会被系统静默丢弃，现发送前通过开始菜单应用列表确认注册状态，否则回退 `NotifyIcon` 气泡；
+- 清单键改为大小写不敏感查找（含 NOCASE 索引），Linux/Windows 共享`manifest.db` 时不再丢失 L0；Windows 上用全大写键清单实测 L0 1790、候选 0。
 
-证据文件位于 `D:\NAS PhotoSync\nas-photosync-win-test\logs\`（`R-*.log`、`R-*.png`、
-`R-05-real-card.out`）以及 `D:\NAS PhotoSync\NAS PhotoSync-return-20261211-RESULTS.md`。
+证据文件位于 `D:\NAS PhotoSync\nas-photosync-win-test\logs\`（`R-*.log`、`R-*.png`、`R-05-real-card.out`）以及 `D:\NAS PhotoSync\NAS PhotoSync-return-20261211-RESULTS.md`。
 
 ### Linux 侧回传复核（2026-12-11）
 
-回传提交 `34b0705` 已合入 Linux 主开发目录，并在 Ubuntu 24.04 +
-Python 3.14.10 上复核：
+回传提交 `34b0705` 已合入 Linux 主开发目录，并在 Ubuntu 24.04 + Python 3.14.10 上复核：
 
 | 项目 | 结果 |
 |---|---|
@@ -708,8 +660,7 @@ Python 3.14.10 上复核：
 | AUMID 检查单测 | `tests/platforms/test_notify.py` 已断言 `Get-StartApps` / `appId` / `exit 3`，Linux 上可执行 |
 | 清单键大小写 | `COLLATE NOCASE` 仅覆盖 ASCII；非 ASCII 大小写差异按未命中回退重新哈希，安全 |
 
-结论：无回归；R-06（固定盘读卡器）与真实 RAW-only 卡、多卡同时插入仍为
-未验证项，保持 BLOCKED/待验证，不视为已通过。
+结论：无回归；R-06（固定盘读卡器）与真实 RAW-only 卡、多卡同时插入仍为未验证项，保持 BLOCKED/待验证，不视为已通过。
 
 ---
 
@@ -723,15 +674,11 @@ Python 3.14.10 上复核：
 4. 第二次运行无新照片；
 5. 空卡、普通 U 盘、锁冲突、不自动卸载、自动盘符枚举符合预期；
 6. 日志无平台相关 Traceback；
-7. 结果已写入本文第 8 节，并同步到
-   [`watch-mode-design.md`](../design/watch-mode-design.md) 第 14.2.1 节。
+7. 结果已写入本文第 8 节，并同步到[`watch-mode-design.md`](../design/watch-mode-design.md) 第 14.2.1 节。
 
-2026-12-11 判定：1–7 项均满足（R-06 固定盘读卡器不在最低条件内，标为
-BLOCKED）；本轮回归结论为 `DONE`。
+2026-12-11 判定：1–7 项均满足（R-06 固定盘读卡器不在最低条件内，标为BLOCKED）；本轮回归结论为 `DONE`。
 
-如果 Windows 无法访问 NAS，则上传、账本、空卡完整同步、锁冲突等依赖 NAS 的
-项目必须标记为 `BLOCKED`，不能把回归验收标成 `DONE`。可以先用模拟卡和
-`pytest` 验证与 NAS 无关的 Windows 平台行为，并把结果记录在本文第 8 节。
+如果 Windows 无法访问 NAS，则上传、账本、空卡完整同步、锁冲突等依赖 NAS 的项目必须标记为 `BLOCKED`，不能把回归验收标成 `DONE`。可以先用模拟卡和`pytest` 验证与 NAS 无关的 Windows 平台行为，并把结果记录在本文第 8 节。
 
 ---
 
@@ -758,6 +705,5 @@ ssh -p 22 -i C:\Users\YOUR_USER\.ssh\id_ed25519 YOUR_NAS_USER@YOUR_NAS_HOST `
 - 不使用密码认证，不使用 `BatchMode=no`；
 - Windows 不自动卸载/弹出 SD 卡；
 - 不支持 PTP/MTP 相机，仅支持以磁盘形式挂载的读卡器；
-- Windows 主用单次 `watch`，不做开机自启；`watch --loop` 存在但不是 Windows
-  推荐部署方式；
+- Windows 主用单次 `watch`，不做开机自启；`watch --loop` 存在但不是 Windows推荐部署方式；
 - 测试配置只指向 NAS 隔离目录，不得把 `destination.photos_root` 改成生产照片目录。

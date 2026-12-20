@@ -5,11 +5,9 @@
 > 适用平台：Linux / Windows
 > 最后更新：2026-12-20
 
-NAS PhotoSync 通过声音和桌面通知告诉你同步结果。它们都是辅助反馈：即使音频服务
-或通知守护不可用，同步也会正常完成，只在日志中记录降级原因。
+NAS PhotoSync 通过声音和桌面通知告诉你同步结果。它们都是辅助反馈：即使音频服务或通知守护不可用，同步也会正常完成，只在日志中记录降级原因。
 
-配置字段、默认值与取值范围见 [`configuration.md`](configuration.md) 第 9.2 节。
-通知标题和正文跟随界面语言（`language`、`--lang` 或环境变量），本文示例为中文。
+配置字段、默认值与取值范围见 [`configuration.md`](configuration.md) 第 9.2 节。通知标题和正文跟随界面语言（`language`、`--lang` 或环境变量），本文示例为中文。
 
 ---
 
@@ -96,42 +94,26 @@ beep → /dev/console
 **Windows**：
 
 - 通过 PowerShell 发送 WinRT Toast；
-- 如果 NAS PhotoSync 的 AUMID 未注册（例如没有开始菜单快捷方式），Windows 11
-  会静默丢弃 Toast，程序自动回退为气泡通知，系统里可能显示为
-  「Windows PowerShell 5.1」；
+- 如果 NAS PhotoSync 的 AUMID 未注册（例如没有开始菜单快捷方式），Windows 11会静默丢弃 Toast，程序自动回退为气泡通知，系统里可能显示为「Windows PowerShell 5.1」；
 - 不依赖 D-Bus；
 - Windows 不自动卸载卡片，因此不会出现卸载通知；
-- Linux 无头的 `--automount` 由 systemd 服务在程序退出后卸载挂载，程序已退出，
-  不会发送卸载通知。
+- Linux 无头的 `--automount` 由 systemd 服务在程序退出后卸载挂载，程序已退出，不会发送卸载通知。
 
-只想减少通知条数或完全关闭通知时，见第 4 节常见组合；各开关默认值见
-[`configuration.md`](configuration.md) 第 9.2 节。
+只想减少通知条数或完全关闭通知时，见第 4 节常见组合；各开关默认值见[`configuration.md`](configuration.md) 第 9.2 节。
 
 ---
 
 ## 3. 外部命令钩子（无头通知）
 
-没有桌面会话、或希望把结果推送到手机/其他系统时，使用顶层 `hooks.commands`
-调用外部命令。它与声音、桌面通知相互独立；关闭桌面通知不会关闭钩子。把包装脚本
-配置为 `hooks.commands` 中的一条 argv 列表并订阅需要的事件即可；配置块、字段
-取值、校验规则与命令执行语义见 [`configuration.md`](configuration.md) 第 9.3 节，
-完整 JSON 契约见
-[`../dev/design/command-hooks-design.md`](../dev/design/command-hooks-design.md)。
+没有桌面会话、或希望把结果推送到手机/其他系统时，使用顶层 `hooks.commands`调用外部命令。它与声音、桌面通知相互独立；关闭桌面通知不会关闭钩子。把包装脚本配置为 `hooks.commands` 中的一条 argv 列表并订阅需要的事件即可；配置块、字段取值、校验规则与命令执行语义见 [`configuration.md`](configuration.md) 第 9.3 节，完整 JSON 契约见[`../dev/design/command-hooks-design.md`](../dev/design/command-hooks-design.md)。
 
 ### 3.1 事件与载荷
 
-`hooks.commands` 支持同步结果事件 `success`、`no_photos`、`partial`、
-`failure` 和在线预演事件 `dry_run`；`preview` 不触发任何钩子，普通 U 盘良性
-跳过和锁冲突也不会触发。每次匹配时命令从 stdin 收到一个 UTF-8 JSON 对象，
-并带有 `NASPHOTOSYNC_*` 环境变量；事件名、JSON 字段和环境变量名不随界面
-语言翻译，适合脚本稳定解析。完整事件条件、载荷字段、环境变量列表与执行语义
-见 [`configuration.md`](configuration.md) 第 9.3 节和
-[`../dev/design/command-hooks-design.md`](../dev/design/command-hooks-design.md)。
+`hooks.commands` 支持同步结果事件 `success`、`no_photos`、`partial`、`failure` 和在线预演事件 `dry_run`；`preview` 不触发任何钩子，普通 U 盘良性跳过和锁冲突也不会触发。每次匹配时命令从 stdin 收到一个 UTF-8 JSON 对象，并带有 `NASPHOTOSYNC_*` 环境变量；事件名、JSON 字段和环境变量名不随界面语言翻译，适合脚本稳定解析。完整事件条件、载荷字段、环境变量列表与执行语义见 [`configuration.md`](configuration.md) 第 9.3 节和[`../dev/design/command-hooks-design.md`](../dev/design/command-hooks-design.md)。
 
 ### 3.2 ntfy 接入示例
 
-先在手机安装 ntfy App，并订阅一个**随机长主题**（公共 `ntfy.sh` 上主题名
-视同凭据；也可在 NAS Docker 中自建 ntfy 后替换 URL）。
+先在手机安装 ntfy App，并订阅一个**随机长主题**（公共 `ntfy.sh` 上主题名视同凭据；也可在 NAS Docker 中自建 ntfy 后替换 URL）。
 
 创建包装脚本，例如 `/usr/local/bin/nas-photosync-notify`：
 
@@ -156,9 +138,7 @@ sudo chown "$USER:$(id -gn)" /usr/local/bin/nas-photosync-notify
 chmod 700 /usr/local/bin/nas-photosync-notify
 ```
 
-在交互终端测试时可直接 `export NTFY_TOPIC='替换为随机长主题'`；但如果要在
-udev 触发服务里使用，systemd 不会继承 shell 配置，需要把环境变量写入受保护
-的环境文件并在 drop-in 中引用，例如：
+在交互终端测试时可直接 `export NTFY_TOPIC='替换为随机长主题'`；但如果要在udev 触发服务里使用，systemd 不会继承 shell 配置，需要把环境变量写入受保护的环境文件并在 drop-in 中引用，例如：
 
 ```ini
 # /etc/systemd/system/nas-photosync-trigger@.service.d/10-notify-env.conf
@@ -173,15 +153,11 @@ sudo chown root:root /etc/nas-photosync/notify.env
 sudo systemctl daemon-reload
 ```
 
-**不要**把 token/主题直接写进 `hooks.commands[].command` 参数，避免出现在进程
-列表和日志里。脚本可以只读取需要的字段；不希望外部服务看到挂载点时不要发送
-`NASPHOTOSYNC_MOUNT_POINT`。
+**不要**把 token/主题直接写进 `hooks.commands[].command` 参数，避免出现在进程列表和日志里。脚本可以只读取需要的字段；不希望外部服务看到挂载点时不要发送`NASPHOTOSYNC_MOUNT_POINT`。
 
-自建 ntfy 时把脚本中的 `https://ntfy.sh` 换成自己的服务地址，并按需要配置
-访问令牌（同样通过环境变量或受保护配置文件提供）。
+自建 ntfy 时把脚本中的 `https://ntfy.sh` 换成自己的服务地址，并按需要配置访问令牌（同样通过环境变量或受保护配置文件提供）。
 
-其他服务（Home Assistant webhook、Discord webhook、Bark、邮件等）都可以用
-同样的包装脚本方式接入；本项目不内置第三方服务适配器。
+其他服务（Home Assistant webhook、Discord webhook、Bark、邮件等）都可以用同样的包装脚本方式接入；本项目不内置第三方服务适配器。
 
 ---
 

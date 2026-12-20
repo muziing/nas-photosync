@@ -21,10 +21,7 @@
 
 ## 1. 背景与问题
 
-用户拍完照片后，最常见的操作是：插卡 → 同步 → 在相机里格式化。当前
-文档给出的建议是“格式化前运行一次 `nasphotosync sync --full-hash`”
-（见 [`../../user/daily-use.md`](../../user/daily-use.md)）。这条建议
-能补传缺失文件，但不能回答用户真正关心的问题：
+用户拍完照片后，最常见的操作是：插卡 → 同步 → 在相机里格式化。当前文档给出的建议是“格式化前运行一次 `nasphotosync sync --full-hash`”（见 [`../../user/daily-use.md`](../../user/daily-use.md)）。这条建议能补传缺失文件，但不能回答用户真正关心的问题：
 
 > **这张卡上的每一个文件，是否都已经安全地存在于 NAS 上？**
 
@@ -40,8 +37,7 @@
 
 因此需要一个**只读、逐文件、给出明确结论**的命令：`verify-card`。
 
-它不做同步、不写账本、不写卡、不格式化，只回答“根据账本和 NAS 现状，
-这张卡是否已经安全备份”。
+它不做同步、不写账本、不写卡、不格式化，只回答“根据账本和 NAS 现状，这张卡是否已经安全备份”。
 
 ---
 
@@ -73,13 +69,10 @@
 - 不格式化、不擦除、不卸载、不删除卡上文件；
 - 不自动上传、不自动修复、不自动 `restore` / `ignore` / `adopt`；
 - 不核验侧车文件（XML/THM/LRV/SRT 等）是否备份，只统计并提示；
-- 不核验专业视频目录（Sony `PRIVATE/M4ROOT`、AVCHD、`MP_ROOT`）的备份，
-  只把它们作为“超出同步范围”报告；
-- 默认不重新计算 NAS 端文件哈希（`audit --hash` 已负责），只校验路径存在
-  与大小；
+- 不核验专业视频目录（Sony `PRIVATE/M4ROOT`、AVCHD、`MP_ROOT`）的备份，只把它们作为“超出同步范围”报告；
+- 默认不重新计算 NAS 端文件哈希（`audit --hash` 已负责），只校验路径存在与大小；
 - 不做多卡队列、不做 GUI、不做 PTP/MTP；
-- 不承诺在“人为保留路径、大小、mtime 全部一致”的对抗场景下绝对正确；
-  这种场景只能靠本次完整哈希或未来的更强内容指纹。
+- 不承诺在“人为保留路径、大小、mtime 全部一致”的对抗场景下绝对正确；这种场景只能靠本次完整哈希或未来的更强内容指纹。
 
 ---
 
@@ -87,8 +80,7 @@
 
 ### 3.1 单个文件
 
-对卡上的一个受支持媒体文件 `f`，只有同时满足以下条件，才记为
-`backed_up`：
+对卡上的一个受支持媒体文件 `f`，只有同时满足以下条件，才记为`backed_up`：
 
 ```text
 1. f 的内容 SHA-256 为 H；
@@ -114,12 +106,9 @@
 
 - `ignored` 在账本中也是 `processed`，但只有带 `name` 的 `uploaded` /
   `adopted` 会进入位置表；因此“被忽略且从未上传”的文件没有位置。
-- 如果文件先上传、后被 `ignore`，位置仍然存在；此时内容确实在 NAS 上，
-  按 `backed_up` 处理，`ignore` 不额外阻止。
-- 如果文件被 `forgotten`，即使旧位置仍在 NAS 上，也不按安全处理：这是
-  用户显式表达“不要把它当成已处理”的信号。
-- 内容相同的多个卡文件共享同一个哈希；每一个文件都单独报告，任一文件
-  命中同一份已备份内容都算该文件 `backed_up`。
+- 如果文件先上传、后被 `ignore`，位置仍然存在；此时内容确实在 NAS 上，按 `backed_up` 处理，`ignore` 不额外阻止。
+- 如果文件被 `forgotten`，即使旧位置仍在 NAS 上，也不按安全处理：这是用户显式表达“不要把它当成已处理”的信号。
+- 内容相同的多个卡文件共享同一个哈希；每一个文件都单独报告，任一文件命中同一份已备份内容都算该文件 `backed_up`。
 
 ### 3.2 整张卡
 
@@ -144,8 +133,7 @@
 - 侧车文件（XML/THM/LRV/SRT 等，本工具默认不复制）；
 - 本工具不支持的格式（例如专业视频、手机格式）；
 - `DCIM` 之外的受支持媒体（会单独报告为 `out_of_scope`，并阻止 `safe`）；
-- NAS 端文件是否逐字节完好（默认只查存在与大小；需要时用
-  `audit --hash`）。
+- NAS 端文件是否逐字节完好（默认只查存在与大小；需要时用`audit --hash`）。
 
 ### 3.3 同步范围
 
@@ -153,11 +141,9 @@
 
 - 如果卡根存在 `DCIM`，扫描 `DCIM` 子树，最大深度沿用扫描器配置；
 - 扫描器会跳过系统目录、回收站、符号链接和空文件；
-- 视频和照片都视为媒体；`media.include_videos: false` 只影响同步，不影响
-  `verify-card` 的识别范围。
+- 视频和照片都视为媒体；`media.include_videos: false` 只影响同步，不影响`verify-card` 的识别范围。
 
-“超出同步范围”指：卡上存在受支持的媒体扩展名，但不在上述扫描范围内。
-典型例子：
+“超出同步范围”指：卡上存在受支持的媒体扩展名，但不在上述扫描范围内。典型例子：
 
 - `PRIVATE/M4ROOT/CLIP/*.MP4`（Sony XAVC）；
 - `PRIVATE/AVCHD/BDMV/STREAM/*.MTS`；
@@ -165,39 +151,21 @@
 - `DCIM` 下超过扫描深度的文件；
 - 卡根或其它目录中的 JPG/RAW/HEIF/MP4。
 
-这些文件不会被 `sync` 上传，因此只要存在，就不能给出 `safe`。报告会列出
-路径和数量，用户可以自行复制或移入同步范围后再核验。即使某个超范围文件的
-内容恰好与账本中的哈希相同，本工具也不为它背书：它没有经过同步路径，位置、
-命名和元数据语义都不在保证范围内。
+这些文件不会被 `sync` 上传，因此只要存在，就不能给出 `safe`。报告会列出路径和数量，用户可以自行复制或移入同步范围后再核验。即使某个超范围文件的内容恰好与账本中的哈希相同，本工具也不为它背书：它没有经过同步路径，位置、命名和元数据语义都不在保证范围内。
 
 ### 3.4 信任边界与被攻陷 NAS
 
-`verify-card` 的 `safe` 是与**受信任的 NAS 账本和 NAS 目录状态**一致性的
-检查，不是独立于 NAS 的密码学备份证明：
+`verify-card` 的 `safe` 是与**受信任的 NAS 账本和 NAS 目录状态**一致性的检查，不是独立于 NAS 的密码学备份证明：
 
 - 必须区分两种确认强度：
-  - **远端大小确认**（当前在线 `verify-card` 实际执行）：只确认 NAS 上位置
-    存在、远端大小等于账本记录；对应稳定警告 `remote_content_not_hashed`
-    与 JSON `remote.content_hashed: false`；
-  - **内容哈希确认**（当前 `verify-card` 不执行）：在目标端重新计算并比对
-    NAS 文件内容 SHA-256；需要时使用 `audit --hash`（local/SFTP 在目标端
-    计算，WebDAV 流式下载全部内容）。在线 `verify-card` 与 `--quick` 都
+  - **远端大小确认**（当前在线 `verify-card` 实际执行）：只确认 NAS 上位置存在、远端大小等于账本记录；对应稳定警告 `remote_content_not_hashed`与 JSON `remote.content_hashed: false`；
+  - **内容哈希确认**（当前 `verify-card` 不执行）：在目标端重新计算并比对NAS 文件内容 SHA-256；需要时使用 `audit --hash`（local/SFTP 在目标端计算，WebDAV 流式下载全部内容）。在线 `verify-card` 与 `--quick` 都
     **不会下载全部 NAS 内容做内容哈希校验**；
-- 在线模式只拉取并校验账本段（`.sha256` 边车）以及确认 NAS 上位置存在、
-  大小匹配；它**不会**重新计算 NAS 端文件内容哈希；
-- 被攻陷的 NAS（或拥有账本/照片目录写权限的攻击者）可以同时伪造符合
-  schema 的账本事件、`.sha256` 边车和同大小照片文件，从而仍让
-  `verify-card` 给出 `safe`；因此**被攻陷的 NAS 不提供可信备份证明**；
-- 本地账本镜像与 SQLite 缓存同样不是对抗本机恶意写入者的证明，只用于
-  发现损坏/截断和加速；
-- 在线结果会带稳定警告 `remote_content_not_hashed`，人类可读输出也明确
-  提示“NAS 侧只确认文件存在与大小（远端大小确认），未重新计算 NAS 端文件
-  内容哈希（未做内容哈希确认）；被攻陷的 NAS 可同时伪造账本与文件”；
-- 如果 NAS 可信但希望额外确认内容一致性，可使用现有 `audit --hash`
-  （local/SFTP 在目标端计算，WebDAV 流式下载）；它同样不能防御被攻陷的
-  NAS，只能是额外的一致性检查。当前未给 `verify-card` 增加远端内容全量
-  哈希开关：代价与 `audit --hash` 相同（WebDAV 需下载全部照片），且不能
-  提升“被攻陷 NAS”场景的可信度，后续如有可信硬件/远端哈希需求再评估。
+- 在线模式只拉取并校验账本段（`.sha256` 边车）以及确认 NAS 上位置存在、大小匹配；它**不会**重新计算 NAS 端文件内容哈希；
+- 被攻陷的 NAS（或拥有账本/照片目录写权限的攻击者）可以同时伪造符合schema 的账本事件、`.sha256` 边车和同大小照片文件，从而仍让`verify-card` 给出 `safe`；因此**被攻陷的 NAS 不提供可信备份证明**；
+- 本地账本镜像与 SQLite 缓存同样不是对抗本机恶意写入者的证明，只用于发现损坏/截断和加速；
+- 在线结果会带稳定警告 `remote_content_not_hashed`，人类可读输出也明确提示“NAS 侧只确认文件存在与大小（远端大小确认），未重新计算 NAS 端文件内容哈希（未做内容哈希确认）；被攻陷的 NAS 可同时伪造账本与文件”；
+- 如果 NAS 可信但希望额外确认内容一致性，可使用现有 `audit --hash`（local/SFTP 在目标端计算，WebDAV 流式下载）；它同样不能防御被攻陷的NAS，只能是额外的一致性检查。当前未给 `verify-card` 增加远端内容全量哈希开关：代价与 `audit --hash` 相同（WebDAV 需下载全部照片），且不能提升“被攻陷 NAS”场景的可信度，后续如有可信硬件/远端哈希需求再评估。
 
 ---
 
@@ -219,8 +187,7 @@
 - 误报“不安全”：最多多同步一次，成本低；
 - 误报“安全”：用户格式化后数据丢失，不可恢复。
 
-快速跳过（L0/L1）是为“日常同步”设计的，它接受极低的元数据误判概率；
-但格式化前的最终确认不应该复用这个概率。因此：
+快速跳过（L0/L1）是为“日常同步”设计的，它接受极低的元数据误判概率；但格式化前的最终确认不应该复用这个概率。因此：
 
 - 默认 `full`：现场完整哈希，`safe` 才返回 0；
 - `--quick` 明确降低保证等级，最高只返回 `likely_safe`，退出码仍为 1；
@@ -243,29 +210,11 @@ card_id 可靠
 ∧ fast_skip.verified_ttl_days == 0 或 verified_ts 未超过时间窗口
 ```
 
-`verified_ts` 是清单中“该内容哈希在某个时刻被完整 SHA-256 确认过”的
-标记；L1 元数据推断产生的条目没有该标记，因此 `quick` 不会信任 L1。
-如果清单、WAL/SHM 边车或父目录的权限/属主异常（例如历史遗留 `0644`/
-`0755`、属主不匹配或符号链接），或检测到 trigger/view/未知 schema 对象，
-本次 `quick` 拒绝信任清单，整体记为 `unverified`/`incomplete` 并带稳定警告
-`manifest_permissions_untrusted`；可恢复异常会隔离重建为全新空清单并作废
-伪造 card/entry 条目，当前实例不再写入可信状态，重开也不会恢复伪造的
-`verified_ts`/hash 条目。若本地账本缓存（`cache.db`/WAL/SHM）权限或属主异常、
-schema 非受控，或存在持久化不可信标记，则给出
-`ledger_cache_permissions_untrusted` 并把所有文件记为未验证，避免使用可能
-被篡改的 `processed`/位置缓存；`verify-card` 本身不会改写清单业务字段。
-缓存打开时会删除旧数据库与 WAL/SHM 重建受控 schema 并持久化不可信标记，
-只有在线 full 模式的严格拉取成功并复核 schema 后才清除标记（或后续 sync
-严格重建成功）；`--quick` 与 `--offline` 不会恢复该信任标记。
+`verified_ts` 是清单中“该内容哈希在某个时刻被完整 SHA-256 确认过”的标记；L1 元数据推断产生的条目没有该标记，因此 `quick` 不会信任 L1。如果清单、WAL/SHM 边车或父目录的权限/属主异常（例如历史遗留 `0644`/ `0755`、属主不匹配或符号链接），或检测到 trigger/view/未知 schema 对象，本次 `quick` 拒绝信任清单，整体记为 `unverified`/`incomplete` 并带稳定警告`manifest_permissions_untrusted`；可恢复异常会隔离重建为全新空清单并作废伪造 card/entry 条目，当前实例不再写入可信状态，重开也不会恢复伪造的`verified_ts`/hash 条目。若本地账本缓存（`cache.db`/WAL/SHM）权限或属主异常、schema 非受控，或存在持久化不可信标记，则给出`ledger_cache_permissions_untrusted` 并把所有文件记为未验证，避免使用可能被篡改的 `processed`/位置缓存；`verify-card` 本身不会改写清单业务字段。缓存打开时会删除旧数据库与 WAL/SHM 重建受控 schema 并持久化不可信标记，只有在线 full 模式的严格拉取成功并复核 schema 后才清除标记（或后续 sync严格重建成功）；`--quick` 与 `--offline` 不会恢复该信任标记。
 
-任何一条不满足，该文件记为 `unverified`，整体至少是 `incomplete`；不会
-自动退回哈希，也不会猜测。需要最终结论时重新运行默认的 `full`。
-同大小、同 mtime 的替换仍可能骗过 `quick`（它只做 `stat` 与清单比对），
-这是 `quick` 只给出 `likely_safe` 的原因之一。
+任何一条不满足，该文件记为 `unverified`，整体至少是 `incomplete`；不会自动退回哈希，也不会猜测。需要最终结论时重新运行默认的 `full`。同大小、同 mtime 的替换仍可能骗过 `quick`（它只做 `stat` 与清单比对），这是 `quick` 只给出 `likely_safe` 的原因之一。
 
-`quick` 使用的清单由 `sync` 写入；`verify-card` 本身不更新清单，因此刚运行
-完 `full` 不会自动让下一次 `quick` 变成已验证。这是保持只读的代价，报告中
-会明确说明。
+`quick` 使用的清单由 `sync` 写入；`verify-card` 本身不更新清单，因此刚运行完 `full` 不会自动让下一次 `quick` 变成已验证。这是保持只读的代价，报告中会明确说明。
 
 ### 4.4 offline 模式
 
@@ -309,8 +258,7 @@ unreadable / changed_during_scan
   → unverified / presence_unknown / unknown
 ```
 
-`empty` 不阻止 `safe`，因为空文件没有可丢失的内容；但会在报告中计数，
-避免卡片异常被完全忽略。
+`empty` 不阻止 `safe`，因为空文件没有可丢失的内容；但会在报告中计数，避免卡片异常被完全忽略。
 
 ### 5.2 整体结论
 
@@ -322,9 +270,7 @@ unreadable / changed_during_scan
 | `incomplete` | 存在无法判定的文件、NAS 不可达、账本不完整、源卡变化、outbox 未推送 | 1 |
 | `error` | 无法开始核验：配置、路径、多卡歧义、非相机卡、后端不支持（smb/ftp） | 2（用法）/ 1（非相机卡） |
 
-`error` 只表示“还没能开始有效核验”；一旦已经开始逐文件判定，NAS 不可达、
-账本段不完整、文件读不到都归入 `incomplete`，避免把环境故障和文件缺失混为
-一谈。
+`error` 只表示“还没能开始有效核验”；一旦已经开始逐文件判定，NAS 不可达、账本段不完整、文件读不到都归入 `incomplete`，避免把环境故障和文件缺失混为一谈。
 
 优先级：
 
@@ -332,47 +278,37 @@ unreadable / changed_during_scan
 error > not_safe > incomplete > likely_safe > safe
 ```
 
-也就是说，只要存在一个已确认缺失的文件，即使还有无法读取的文件，也报告
-`not_safe`，因为结论已经明确：不能格式化。
+也就是说，只要存在一个已确认缺失的文件，即使还有无法读取的文件，也报告`not_safe`，因为结论已经明确：不能格式化。
 
 ### 5.3 `ignored` 策略
 
-`ignore` 是用户显式“不要上传”的动作，默认视为用户已经接受该文件没有
-NAS 副本，因此不阻止 `safe`：
+`ignore` 是用户显式“不要上传”的动作，默认视为用户已经接受该文件没有NAS 副本，因此不阻止 `safe`：
 
-- 只在 `ignored` 且确实无位置时生效；如果该哈希有已存在的位置，本来就
-  按 `backed_up` 处理；
+- 只在 `ignored` 且确实无位置时生效；如果该哈希有已存在的位置，本来就按 `backed_up` 处理；
 - `forgotten` 不受此策略影响，永远阻止 `safe`；
 - 报告仍会显示 ignored 数量，`issues` 中保留对应条目；
 - JSON 标记 `strict_ignored: false`，人类可读输出会提示有 ignored 文件。
 
-如果用户希望“所有文件都必须有 NAS 副本，包括显式 ignored 的废片”，可以
-加 `--strict-ignored`：此时 `ignored` 按 `not_safe` 处理。这是更严格的
-可选模式，不是默认行为。
+如果用户希望“所有文件都必须有 NAS 副本，包括显式 ignored 的废片”，可以加 `--strict-ignored`：此时 `ignored` 按 `not_safe` 处理。这是更严格的可选模式，不是默认行为。
 
 ### 5.4 视频配置
 
 `verify-card` 始终扫描视频，不受 `media.include_videos` 影响。原因是：
 
 - 用户要格式化的是整张卡，不是“当前配置愿意同步的那部分”；
-- 如果配置关闭了视频，视频不会被上传，核验时应显示为 `not_uploaded`，
-  而不是静默从统计中消失。
+- 如果配置关闭了视频，视频不会被上传，核验时应显示为 `not_uploaded`，而不是静默从统计中消失。
 
-报告会附带警告 `videos_disabled_by_config`，提示用户要么开启视频同步，
-要么显式接受视频不备份。
+报告会附带警告 `videos_disabled_by_config`，提示用户要么开启视频同步，要么显式接受视频不备份。
 
 ### 5.5 侧车与不支持格式
 
-侧车文件（XML/THM/LRV/SRT/XMP 等）默认不复制，`verify-card` 只统计数量
-和扩展名，并在报告中写明：
+侧车文件（XML/THM/LRV/SRT/XMP 等）默认不复制，`verify-card` 只统计数量和扩展名，并在报告中写明：
 
 > 侧车文件不在本工具的备份范围内；如果需要保留，请自行复制。
 
-侧车存在**不阻止** `safe`，因为这是项目既定的同步契约。若未来用户需要
-“侧车也安全才算安全”，再增加 `--strict-sidecars`，不在本版实现。
+侧车存在**不阻止** `safe`，因为这是项目既定的同步契约。若未来用户需要“侧车也安全才算安全”，再增加 `--strict-sidecars`，不在本版实现。
 
-未知扩展名（既不是媒体也不是已知侧车）只记录数量，不参与结论；它们不是
-本工具的职责。
+未知扩展名（既不是媒体也不是已知侧车）只记录数量，不参与结论；它们不是本工具的职责。
 
 ---
 
@@ -423,8 +359,7 @@ nasphotosync verify-card --json
 不提供：
 
 - `--format` / `--erase` / `--eject`：本命令永远不写卡、不卸载；
-- `--fix` / `--upload` / `--adopt`：修复动作由 `sync`、`restore`、
-  `audit --hash --adopt` 等命令负责；
+- `--fix` / `--upload` / `--adopt`：修复动作由 `sync`、`restore`、`audit --hash --adopt` 等命令负责；
 - `--full-hash`：默认就是完整哈希，无需重复开关。
 
 ### 6.3 路径解析与多卡
@@ -485,22 +420,16 @@ nasphotosync verify-card --json
 
 #### 步骤 2：拉取账本（在线）
 
-- 使用严格拉取（调用参数 `read_only=True` 仅表示不创建远端账本目录；严格拉取
-  仍会重新下载段并更新本地镜像与缓存，因此打开缓存时若发现权限异常/不可信
-  标记会先隔离并清空，只有严格拉取成功后才恢复信任）：
+- 使用严格拉取（调用参数 `read_only=True` 仅表示不创建远端账本目录；严格拉取仍会重新下载段并更新本地镜像与缓存，因此打开缓存时若发现权限异常/不可信标记会先隔离并清空，只有严格拉取成功后才恢复信任）：
   - 不创建远端账本目录；
   - 远端账本根不存在时：
     - 本地镜像也为空 → 按“空账本”处理，所有文件得到 `not_uploaded`；
     - 本地镜像已有段 → 说明 NAS 账本可能被删除，报告
       `incomplete` / `ledger_missing_on_nas`，不据本地镜像给出 `safe`；
-  - 任一已有远端段读取或校验失败 → `incomplete` / `ledger_incomplete`，
-    不继续给出 `safe`；
-  - 严格模式还应确认本地镜像中的段与已记录的 `.sha256` 一致；不一致时
-    重新下载，仍失败则 `incomplete`；
-  - 严格模式始终强制校验边车：`ledger.verify_segments: false` 会被忽略并
-    记录告警，边车缺失或损坏时按 `incomplete` 处理，不静默跳过；
-  - 使用已实现的 `LedgerClient.pull(strict=True, read_only=True)` 完成严格拉取
-    与完整性检查（`read_only=True` 不创建远端目录，但会写本地镜像/缓存）。
+  - 任一已有远端段读取或校验失败 → `incomplete` / `ledger_incomplete`，不继续给出 `safe`；
+  - 严格模式还应确认本地镜像中的段与已记录的 `.sha256` 一致；不一致时重新下载，仍失败则 `incomplete`；
+  - 严格模式始终强制校验边车：`ledger.verify_segments: false` 会被忽略并记录告警，边车缺失或损坏时按 `incomplete` 处理，不静默跳过；
+  - 使用已实现的 `LedgerClient.pull(strict=True, read_only=True)` 完成严格拉取与完整性检查（`read_only=True` 不创建远端目录，但会写本地镜像/缓存）。
 - 拉取失败、主机密钥缺失、NAS 不可达：
   - `--offline` 未指定 → `incomplete`，退出码 1；
   - `--offline` 指定 → 跳过，使用本地缓存，最高 `likely_safe`。
@@ -513,10 +442,8 @@ nasphotosync verify-card --json
 
 需要两个范围：
 
-1. **同步范围**：复用 `PhotoScanner.scan_directory(mount)` 的结果，保证
-   与 `sync` 的扩展名、大小写、系统目录跳过、深度规则一致。
-2. **全卡范围**：遍历整张卡，找出受支持媒体、侧车、未知扩展名；排除
-   已在同步范围中的路径，剩余即为 `out_of_scope`。
+1. **同步范围**：复用 `PhotoScanner.scan_directory(mount)` 的结果，保证与 `sync` 的扩展名、大小写、系统目录跳过、深度规则一致。
+2. **全卡范围**：遍历整张卡，找出受支持媒体、侧车、未知扩展名；排除已在同步范围中的路径，剩余即为 `out_of_scope`。
 
 复用已实现的 `PhotoScanner.scan_card(mount)`，返回：
 
@@ -536,10 +463,8 @@ class CardScan:
 - 始终 `include_videos=True`；
 - 不读 EXIF、不读内容，只 `stat`；
 - 不跟随符号链接；
-- 全卡遍历不限制深度，但跳过 `System Volume Information`、`$RECYCLE.BIN`
-  等系统目录；
-- 同步范围与全卡范围的路径统一转换为相对卡根的 POSIX 路径，Windows 下
-  按现有规则小写，用于去重和输出。
+- 全卡遍历不限制深度，但跳过 `System Volume Information`、`$RECYCLE.BIN`等系统目录；
+- 同步范围与全卡范围的路径统一转换为相对卡根的 POSIX 路径，Windows 下按现有规则小写，用于去重和输出。
 
 #### 步骤 4：计算内容身份
 
@@ -551,8 +476,7 @@ class CardScan:
   - 读取后再 `stat`；
   - 若前后 `size` 或 `mtime_ns` 不一致 → `changed_during_scan`；
   - 打开/读取失败 → `unreadable`；
-- 进度每 100 个文件记录一次日志（stderr），不写 stdout；当前代码在最后一个
-  文件也会记录一次进度；
+- 进度每 100 个文件记录一次日志（stderr），不写 stdout；当前代码在最后一个文件也会记录一次进度；
 - 不复制到本地缓存、不暂存、不上传。
 
 **quick 模式**：
@@ -598,14 +522,11 @@ elif record.state == processed:
 
 注意：
 
-- 一个哈希可能有多个位置（平铺/月度、多机、手工改名后 `adopt`）；任意
-  一个位置存在且大小匹配即可。
+- 一个哈希可能有多个位置（平铺/月度、多机、手工改名后 `adopt`）；任意一个位置存在且大小匹配即可。
 - 大小校验使用账本事件的 `size`；旧事件没有 `size` 时只校验存在。
-- 位置比较默认大小写敏感；后端声明 `case_sensitive=False` 时按大小写
-  不敏感比较，若出现仅大小写不同的多个远端文件则记为 `unknown` /
+- 位置比较默认大小写敏感；后端声明 `case_sensitive=False` 时按大小写不敏感比较，若出现仅大小写不同的多个远端文件则记为 `unknown` /
   `incomplete`，不猜测。
-- 远端目录列举失败 → 不把文件判为 `missing_on_nas`，而是整体
-  `incomplete`，避免把“NAS 暂时不可达”误报成“文件丢失”。
+- 远端目录列举失败 → 不把文件判为 `missing_on_nas`，而是整体`incomplete`，避免把“NAS 暂时不可达”误报成“文件丢失”。
 
 #### 步骤 6：复核源卡
 
@@ -752,8 +673,7 @@ to hash the card content before formatting.
 }
 ```
 
-JSON 使用 `ensure_ascii=True` 序列化，保证 Windows 旧控制台或非 UTF-8
-管道下字节安全；解析后仍是原始文本。字段名、状态值和退出码永不翻译。
+JSON 使用 `ensure_ascii=True` 序列化，保证 Windows 旧控制台或非 UTF-8管道下字节安全；解析后仍是原始文本。字段名、状态值和退出码永不翻译。
 
 字段约定：
 
@@ -839,9 +759,7 @@ JSON 使用 `ensure_ascii=True` 序列化，保证 Windows 旧控制台或非 UT
 
 只有 `safe` 返回 0，避免脚本把 `likely_safe` 当成最终安全。
 
-即使结论是 `error`，`--json` 也应尽量输出同一 schema 的对象（`issues=[]`，
-`detail` 说明原因）；如果配置本身无法加载、连语言和路径都无法确定，则允许
-只在 stderr 报错并返回 2。
+即使结论是 `error`，`--json` 也应尽量输出同一 schema 的对象（`issues=[]`，`detail` 说明原因）；如果配置本身无法加载、连语言和路径都无法确定，则允许只在 stderr 报错并返回 2。
 
 ### 8.6 日志
 
@@ -917,31 +835,21 @@ JSON 使用 `ensure_ascii=True` 序列化，保证 Windows 旧控制台或非 UT
 1. 源卡只以 `rb` 打开，绝不写入、删除、改名、格式化；
 2. 不调用卸载、弹出、`udisksctl`、`mount`、`umount`；
 3. 不追加账本事件，不修改账本段，不删除 outbox；
-4. 不运行 `reconcile`，不把核验结果写回 `present`、`checked_ts`、清单
-   `verified_ts`；拉取账本时按现有事件回放更新本地缓存不在此限；
-5. 本地账本镜像、SQLite 缓存可被刷新（这是缓存，不是真相）；quick 模式
-   打开清单时允许 SQLite schema 初始化，但不更新清单业务字段；
-6. 逐文件核验不读取 EXIF；卡片识别沿用 `inspect_card`，只读取少量样本
-   头部用于判定，不把 GPS 输出到报告或日志；quick 的逐文件判定也不读 EXIF；
+4. 不运行 `reconcile`，不把核验结果写回 `present`、`checked_ts`、清单`verified_ts`；拉取账本时按现有事件回放更新本地缓存不在此限；
+5. 本地账本镜像、SQLite 缓存可被刷新（这是缓存，不是真相）；quick 模式打开清单时允许 SQLite schema 初始化，但不更新清单业务字段；
+6. 逐文件核验不读取 EXIF；卡片识别沿用 `inspect_card`，只读取少量样本头部用于判定，不把 GPS 输出到报告或日志；quick 的逐文件判定也不读 EXIF；
 7. 不把照片内容、GPS、密钥写入日志或 JSON；
 8. 任何异常都转换为结构化结果，不把 traceback 直接抛给用户。
 
 ### 10.3 已知残余风险
 
-- full 模式哈希的是“读取当时”的内容；读取期间文件若被修改，会被
-  `changed_during_scan` 捕获，但极端情况下仍可能读到混合内容；
-- 默认只校验 NAS 文件存在与大小，不校验远端内容哈希；需要时运行
-  `audit --hash`（但它也不防御被攻陷的 NAS）；在线结果带
-  `remote_content_not_hashed` 警告；
-- quick 模式信任清单中曾完整哈希且元数据未变的条目，若有人为保留
-  size/mtime 修改内容，无法发现；可用 `fast_skip.verified_ttl_days` 限制
-  验证时间窗口，但最终确认仍应运行 full 模式；
-- quick 模式在清单权限/属主异常或 `verified_ts` 无效/过期时降级为
-  `unverified`，但清单权限正常后被同用户恶意改写仍无法仅靠权限位发现；
+- full 模式哈希的是“读取当时”的内容；读取期间文件若被修改，会被`changed_during_scan` 捕获，但极端情况下仍可能读到混合内容；
+- 默认只校验 NAS 文件存在与大小，不校验远端内容哈希；需要时运行`audit --hash`（但它也不防御被攻陷的 NAS）；在线结果带`remote_content_not_hashed` 警告；
+- quick 模式信任清单中曾完整哈希且元数据未变的条目，若有人为保留size/mtime 修改内容，无法发现；可用 `fast_skip.verified_ttl_days` 限制验证时间窗口，但最终确认仍应运行 full 模式；
+- quick 模式在清单权限/属主异常或 `verified_ts` 无效/过期时降级为`unverified`，但清单权限正常后被同用户恶意改写仍无法仅靠权限位发现；
 - 侧车文件不在保证范围内；
 - 账本本身若被误删/损坏，核验结论也随之失真；账本是真相来源；
-- 被攻陷的 NAS 或拥有账本写权限者可以伪造账本、边车与照片，`verify-card`
-  不能提供独立于 NAS 的可信备份证明；`safe` 只在可信 NAS 前提下有意义。
+- 被攻陷的 NAS 或拥有账本写权限者可以伪造账本、边车与照片，`verify-card`不能提供独立于 NAS 的可信备份证明；`safe` 只在可信 NAS 前提下有意义。
 
 ---
 
@@ -963,11 +871,9 @@ app       → 以上全部（组合根）
 cli       → app, core
 ```
 
-`verify-card` 是只读编排，放在 `sync/` 层是合适的：它需要 media、source、
-storage、target、ledger，但不创建配置、不初始化日志、不装配真实组件。
+`verify-card` 是只读编排，放在 `sync/` 层是合适的：它需要 media、source、storage、target、ledger，但不创建配置、不初始化日志、不装配真实组件。
 
-注意：`sync/verify.py` 已存在，负责“同步过程中的滚动校验”，与本功能
-无关。新模块命名为 `sync/card_verify.py`，避免混淆。
+注意：`sync/verify.py` 已存在，负责“同步过程中的滚动校验”，与本功能无关。新模块命名为 `sync/card_verify.py`，避免混淆。
 
 ### 11.2 文件清单（已实现）
 
@@ -1067,15 +973,9 @@ def verify_card(
 
 ### 11.4 哈希实现
 
-`sync/card_verify.py` 内实现了独立哈希函数 `_hash_photo()`，而不是复用
-`PhotoScanner.calculate_hashes()`，因为后者会吞掉异常且不检测文件变化。
-当前实现通过 `open_regular_file()`（`O_NOFOLLOW`）打开源文件，用 `fstat`
-复核扫描快照与读取前后的 size、mtime_ns、inode、device，避免扫描后路径被
-替换为符号链接或其他文件；判定与快照结构见
-[`upload-safety-design.md`](upload-safety-design.md) 与 `core/fsutil.py`。
+`sync/card_verify.py` 内实现了独立哈希函数 `_hash_photo()`，而不是复用`PhotoScanner.calculate_hashes()`，因为后者会吞掉异常且不检测文件变化。当前实现通过 `open_regular_file()`（`O_NOFOLLOW`）打开源文件，用 `fstat`复核扫描快照与读取前后的 size、mtime_ns、inode、device，避免扫描后路径被替换为符号链接或其他文件；判定与快照结构见[`upload-safety-design.md`](upload-safety-design.md) 与 `core/fsutil.py`。
 
-- `OSError` / `PermissionError` / 文件变化 → `unreadable` 或
-  `changed_during_scan`；
+- `OSError` / `PermissionError` / 文件变化 → `unreadable` 或`changed_during_scan`；
 - 进度由调用方每 100 个文件记录；
 - 不修改 `PhotoFile` 之外的状态。
 
@@ -1189,8 +1089,7 @@ uv run python devtools/check-coverage.py
 uv run pre-commit run --all-files
 ```
 
-覆盖率目标：行/分支均 ≥ 99%。新增模块、状态分支、错误路径都要有真实用例；
-不要用无意义测试堆覆盖率。
+覆盖率目标：行/分支均 ≥ 99%。新增模块、状态分支、错误路径都要有真实用例；不要用无意义测试堆覆盖率。
 
 ---
 
@@ -1243,8 +1142,7 @@ uv run pytest tests/test_docs_links.py -q --no-cov
 - Windows、SFTP、实卡验收；
 - 用户文档中英同步。
 
-不建议先做 quick 再做 full：full 是安全基线，quick 只是加速；先保证
-`safe` 的语义正确，再增加“有限保证”的模式。
+不建议先做 quick 再做 full：full 是安全基线，quick 只是加速；先保证`safe` 的语义正确，再增加“有限保证”的模式。
 
 ---
 
@@ -1279,58 +1177,33 @@ uv run pytest tests/test_docs_links.py -q --no-cov
 已实现：
 
 - `core/verify.py`：结论、状态与计数模型；
-- `media/scanner.py`：`CardScan` / `scan_card()`，区分同步范围、超范围媒体、
-  侧车、未知扩展名和空文件；
-- `sync/card_verify.py`：full/quick/offline、账本状态对照、远端位置与大小、
-  源卡复核、outbox 检查；
-- `ledger/client.py`：`pull(strict=True, read_only=True)`，重新下载并校验
-  远端段，拒绝本地镜像多出的段；`read_only=True` 仅跳过远端目录创建，仍更新
-  本地镜像与缓存；
+- `media/scanner.py`：`CardScan` / `scan_card()`，区分同步范围、超范围媒体、侧车、未知扩展名和空文件；
+- `sync/card_verify.py`：full/quick/offline、账本状态对照、远端位置与大小、源卡复核、outbox 检查；
+- `ledger/client.py`：`pull(strict=True, read_only=True)`，重新下载并校验远端段，拒绝本地镜像多出的段；`read_only=True` 仅跳过远端目录创建，仍更新本地镜像与缓存；
 - `app/runtime.py` / `app/services.py`：`build_card_verify_session()` 与 CLI 门面；
-- `cli/commands/verify.py`、`cli/parser.py`、`cli/output.py`：命令、参数、
-  人类可读输出和 JSON schema；
+- `cli/commands/verify.py`、`cli/parser.py`、`cli/output.py`：命令、参数、人类可读输出和 JSON schema；
 - 中英文用户文档、路线图和架构文档同步。
 
-自动化测试覆盖 full/quick/offline、账本状态、远端大小、ignored 策略、
-超范围媒体、侧车、读取失败、源卡变化、严格拉取错误和 CLI 输出。
+自动化测试覆盖 full/quick/offline、账本状态、远端大小、ignored 策略、超范围媒体、侧车、读取失败、源卡变化、严格拉取错误和 CLI 输出。
 
 ### 16.1 实机验收记录（2026-12-15）
 
-- 设备：`/dev/mmcblk0p1`，Nikon Z50 II，59.6 GiB exFAT，挂载点
-  `/run/media/muzing/DA0C-005E`，以只读方式挂载；
-- 样本：1790 个媒体文件（1772 JPG + 18 RAW），DCIM 约 17 GB；
-  另有根目录 `NIKON001.DSC` 等非媒体文件；
-- `--quick`：1790/1790 清单条已验证且 NAS 位置/大小一致，
-  `likely_safe`，退出码 1；18 个账本段严格校验通过；
-- full：`safe`，退出码 0；1790/1790 已备份，无读取错误、无
-  `missing_on_nas`、无 outbox；17 GB 耗时 3 分 15 秒，约 87 MB/s；
-- `--offline`：1790/1790 本地缓存为 present，`likely_safe`，退出码 1，
-  警告 `offline_presence_not_checked` / `remote_size_not_checked`；
+- 设备：`/dev/mmcblk0p1`，Nikon Z50 II，59.6 GiB exFAT，挂载点`/run/media/muzing/DA0C-005E`，以只读方式挂载；
+- 样本：1790 个媒体文件（1772 JPG + 18 RAW），DCIM 约 17 GB；另有根目录 `NIKON001.DSC` 等非媒体文件；
+- `--quick`：1790/1790 清单条已验证且 NAS 位置/大小一致，`likely_safe`，退出码 1；18 个账本段严格校验通过；
+- full：`safe`，退出码 0；1790/1790 已备份，无读取错误、无`missing_on_nas`、无 outbox；17 GB 耗时 3 分 15 秒，约 87 MB/s；
+- `--offline`：1790/1790 本地缓存为 present，`likely_safe`，退出码 1，警告 `offline_presence_not_checked` / `remote_size_not_checked`；
 - 不指定路径时自动识别唯一相机卡成功；
 - `unsupported_present` 来自根目录 `NIKON001.DSC`，只警告，不阻止 `safe`；
-- 卡片保持 `ro` 挂载；未执行 sync、未删除/改名/上传/格式化任何文件。
-  破坏性分支（NAS 删除、卡中途拔出等）由临时目录和自动化测试覆盖，
-  未在真实数据上执行。
+- 卡片保持 `ro` 挂载；未执行 sync、未删除/改名/上传/格式化任何文件。破坏性分支（NAS 删除、卡中途拔出等）由临时目录和自动化测试覆盖，未在真实数据上执行。
 
 ## 17. 一句话总结
 
-`verify-card` 是“格式化前的只读安检”：默认现场完整哈希卡上每个受支持
-媒体文件，逐文件对照 NAS 账本与远端位置；只有全部证明存在且一致时才返回
-`safe`。它不修复、不上传、不写卡、不写账本，`quick` / `offline` 只提供
-明确标注的有限结论。在线结论以受信任的 NAS 账本和目录状态为前提，被攻陷的
-NAS 不提供可信备份证明。
+`verify-card` 是“格式化前的只读安检”：默认现场完整哈希卡上每个受支持媒体文件，逐文件对照 NAS 账本与远端位置；只有全部证明存在且一致时才返回`safe`。它不修复、不上传、不写卡、不写账本，`quick` / `offline` 只提供明确标注的有限结论。在线结论以受信任的 NAS 账本和目录状态为前提，被攻陷的NAS 不提供可信备份证明。
 
 ## 18. 安全加固记录（SEC-05、SEC-12）
 
-- 严格拉取始终忽略 `ledger.verify_segments: false` 并强制校验段
-  `.sha256` 边车；缺失/损坏边车返回 `incomplete` / `ledger_incomplete`；
-  `read_only=True` 只表示不创建远端目录，本地镜像/缓存仍会被更新；
-- 在线核验结果带稳定警告 `remote_content_not_hashed`，明确远端只做大小确认、
-  未重新计算 NAS 内容哈希；不新增远端内容哈希模式，保留 `audit --hash` 作为
-  可信 NAS 前提下的内容一致性检查；
-- `--quick` 仅信任带合法 `verified_ts`（且未超过 `fast_skip.verified_ttl_days`）
-  的清单条目；清单/缓存权限或属主异常时分别输出
-  `manifest_permissions_untrusted` / `ledger_cache_permissions_untrusted` 并
-  回退为 `unverified`/`incomplete`，不可信清单会被隔离重建；
-- 被攻陷 NAS 可同时伪造账本、边车与同大小文件，`safe` 不提供独立于 NAS 的
-  可信备份证明。最终实现摘要见 [`../security-hardening.md`](../security-hardening.md)。
+- 严格拉取始终忽略 `ledger.verify_segments: false` 并强制校验段`.sha256` 边车；缺失/损坏边车返回 `incomplete` / `ledger_incomplete`；`read_only=True` 只表示不创建远端目录，本地镜像/缓存仍会被更新；
+- 在线核验结果带稳定警告 `remote_content_not_hashed`，明确远端只做大小确认、未重新计算 NAS 内容哈希；不新增远端内容哈希模式，保留 `audit --hash` 作为可信 NAS 前提下的内容一致性检查；
+- `--quick` 仅信任带合法 `verified_ts`（且未超过 `fast_skip.verified_ttl_days`）的清单条目；清单/缓存权限或属主异常时分别输出`manifest_permissions_untrusted` / `ledger_cache_permissions_untrusted` 并回退为 `unverified`/`incomplete`，不可信清单会被隔离重建；
+- 被攻陷 NAS 可同时伪造账本、边车与同大小文件，`safe` 不提供独立于 NAS 的可信备份证明。最终实现摘要见 [`../security-hardening.md`](../security-hardening.md)。

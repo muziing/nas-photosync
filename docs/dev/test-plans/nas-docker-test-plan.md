@@ -35,10 +35,7 @@
 | 既有账本 | 16 段，2513 条已处理记录（此前由 SSH/SFTP 部署写入） |
 | 既有照片库 | 2511 个文件，`monthly` 布局 |
 
-容器用户：`1000:1001`（宿主 `Muzing:Users`），并通过 `group_add` 追加
-宿主 `Administrators`（GID 1000）。这是 2026-12-14 验收时的环境值；当前
-`docker/compose.example.yaml` 使用可调整的 `1000:1000`，实际部署请按宿主
-UID/GID 与附加组调整，不要把验收值当作固定契约。
+容器用户：`1000:1001`（宿主 `Muzing:Users`），并通过 `group_add` 追加宿主 `Administrators`（GID 1000）。这是 2026-12-14 验收时的环境值；当前`docker/compose.example.yaml` 使用可调整的 `1000:1000`，实际部署请按宿主UID/GID 与附加组调整，不要把验收值当作固定契约。
 
 ---
 
@@ -98,10 +95,8 @@ docker compose run --rm nas-photosync \
 
 问题与结论：
 
-- `/vol00` 默认 `000`，容器内 `Permission denied`；宿主普通用户也列不出目录。
-  `chmod 711 /vol00`（仅穿越）后正常；
-- fnOS 的 `trimacl` 对 `/vol1/1000/Photos` 的 UID 1000 放行，容器内可直接
-  读写；外接存储没有这层兜底，必须依赖附加组。
+- `/vol00` 默认 `000`，容器内 `Permission denied`；宿主普通用户也列不出目录。`chmod 711 /vol00`（仅穿越）后正常；
+- fnOS 的 `trimacl` 对 `/vol1/1000/Photos` 的 UID 1000 放行，容器内可直接读写；外接存储没有这层兜底，必须依赖附加组。
 
 ### 3.3 识别、去重与账本
 
@@ -125,9 +120,7 @@ docker compose run --rm nas-photosync \
 | D-20 | 拔插热插拔 | 移除被识别；重新插入自动发现并再次同步 | [x] 通过（挂载名变化） |
 | D-21 | 日志与轮转 | 无每秒刷屏；`json-file` 轮转生效 | [x] 通过（1 条检出日志/轮） |
 
-热插拔观察：同一张卡重新插入后挂载名从 `RemovableDisk` 变为
-`MassStorageClass`，容器通过 `rslave` 传播直接看到新挂载，无需重启。
-卡片 UUID 保持 `linux-uuid:<UUID>`，fast-skip 继续命中。
+热插拔观察：同一张卡重新插入后挂载名从 `RemovableDisk` 变为`MassStorageClass`，容器通过 `rslave` 传播直接看到新挂载，无需重启。卡片 UUID 保持 `linux-uuid:<UUID>`，fast-skip 继续命中。
 
 ---
 

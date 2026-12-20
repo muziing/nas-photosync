@@ -30,8 +30,7 @@ NAS PhotoSync 把相机 SD 卡中的照片和视频同步到 NAS：
 | Windows 桌面 | `watch` | 不自动触发、不自动卸载、不开机自启 |
 | NAS 本机 / 容器 | 手动或容器内 `watch --loop` | 容器不跑 udev，卡需宿主挂载 |
 
-当前明确不支持：多卡队列/并发、PTP/MTP、Windows 安装包、图形界面。
-多卡队列只是设计草案，不能当成已实现行为。
+当前明确不支持：多卡队列/并发、PTP/MTP、Windows 安装包、图形界面。多卡队列只是设计草案，不能当成已实现行为。
 
 ---
 
@@ -69,8 +68,7 @@ AGENTS.md
 
 ## 3. 环境与常用命令
 
-- Python 3.12+（本地开发推荐 3.14；CI 中 Linux 覆盖 3.12/3.13/3.14，
-  Windows 覆盖 3.12/3.14，Windows 3.13 已实机验证）；
+- Python 3.12+（本地开发推荐 3.14；CI 中 Linux 覆盖 3.12/3.13/3.14，Windows 覆盖 3.12/3.14，Windows 3.13 已实机验证）；
 - 使用 `uv` 管理虚拟环境和依赖；
 - Linux 开发 udev 需要 systemd；只开发 `watch` 不需要 root；
 - Windows 开发 `watch` 需要系统 OpenSSH Client。
@@ -160,17 +158,13 @@ cli       → app, core
 
 硬约束：
 
-- 面向用户的脚本放 `scripts/` 并随 sdist 分发（清单见 `scripts/README.md`）；
-  开发、CI、发布校验脚本统一放项目根目录的 `devtools/`，不随 sdist 分发
-  （清单见 `devtools/README.md`）；
+- 面向用户的脚本放 `scripts/` 并随 sdist 分发（清单见 `scripts/README.md`）；开发、CI、发布校验脚本统一放项目根目录的 `devtools/`，不随 sdist 分发（清单见 `devtools/README.md`）；
 - `core/` 不导入任何 `nas_photosync.*`；
 - `sync/` 不导入 `app/`；
-- `cli/` 只依赖 `app/` 和 `core/`，不直接依赖 `source/`、`ledger/`、
-  `platforms/`、`sync/`；
+- `cli/` 只依赖 `app/` 和 `core/`，不直接依赖 `source/`、`ledger/`、`platforms/`、`sync/`；
 - `media/` 不导入 `source/`；
 - `target/`、`ledger/` 不导入 `media/`；WebDAV 通过可选 extra
-  `nas-photosync[webdav]` 延迟加载 `httpx`，测试使用 `tests/target/webdav_fake.py`
-  内存 fake 服务端，不访问真实 NAS；
+  `nas-photosync[webdav]` 延迟加载 `httpx`，测试使用 `tests/target/webdav_fake.py`内存 fake 服务端，不访问真实 NAS；
 - 只有 `app/runtime.py` 可以同时依赖所有组件并装配真实实现；
 - `sync/pipeline.py` 不创建配置、不初始化日志、不装配真实组件；
 - 包级不得有循环依赖。`tests/test_architecture.py` 会检查依赖方向和无环。
@@ -203,8 +197,7 @@ uv run pre-commit run --all-files
 其中 pre-commit 还包含：
 
 - trailing whitespace、end-of-file、YAML、merge conflict、大小写冲突、私钥检测；
-- `docstrings`（docstring 覆盖率）、`version`（版本一致性）、`windows-compat`
-  （Windows 测试兼容性静态检查）；
+- `docstrings`（docstring 覆盖率）、`version`（版本一致性）、`windows-compat`（Windows 测试兼容性静态检查）；
 - shellcheck（`scripts/*.sh`，`-S warning`）；
 - pytest 和行/分支覆盖率检查。
 
@@ -221,8 +214,7 @@ uv run pre-commit run --all-files
 
 ### 5.2 格式与风格
 
-- 行宽 88，双引号，空格缩进，兼容 Python 3.12 的语法
-  （不要使用 PEP 758 等 3.13/3.14 专属语法）；
+- 行宽 88，双引号，空格缩进，兼容 Python 3.12 的语法（不要使用 PEP 758 等 3.13/3.14 专属语法）；
 - import 排序由 Ruff 处理，`known-first-party = ["nas_photosync"]`；
 - 不手工模拟 black/flake8/isort；统一使用 `ruff check` / `ruff format`；
 - 命名遵循 PEP 8 / PEP 257；
@@ -239,8 +231,7 @@ uv run pre-commit run --all-files
 
 ### 5.4 docstrings 与注释
 
-- **所有模块、类、函数和方法必须有中文 docstring**，包括 `__init__`、
-  `__enter__/__exit__` 等 dunder 和内部嵌套函数；
+- **所有模块、类、函数和方法必须有中文 docstring**，包括 `__init__`、`__enter__/__exit__` 等 dunder 和内部嵌套函数；
 - docstring 说明功能、参数、返回值、异常和复杂边界；
 - 复杂逻辑必须有中文行内注释，解释「为什么」而不是重复代码；
 - 覆盖率由 `devtools/check-docstrings.py` 按 AST 强制检查，当前为 100%；
@@ -252,8 +243,7 @@ uv run pre-commit run --all-files
 
 ### 5.5 日志、错误与反馈
 
-- 日志以英文为主（新增日志必须使用英文），包含足够上下文（设备、挂载点、照片数、
-  失败原因），便于跨语言排障与检索；用户可见文案才走 `tr()`，日志不要调用 `tr()`；
+- 日志以英文为主（新增日志必须使用英文），包含足够上下文（设备、挂载点、照片数、失败原因），便于跨语言排障与检索；用户可见文案才走 `tr()`，日志不要调用 `tr()`；
 - 不记录 GPS 坐标、私钥、密码等敏感信息；
 - 同步异常必须转换为 `SyncResult`，不能让异常穿透到 CLI；
 - 声音/通知失败只记录日志，不得影响同步结果或退出码；
@@ -276,41 +266,22 @@ uv run pre-commit run --all-files
 
 ### Windows CI 兼容性（同样适用于本地开发）
 
-Linux 开发机通过不代表 Windows CI 通过；安全加固与文件名处理测试曾多次
-在 Windows 收集/运行阶段失败，修改 `tests/` 或平台相关代码时必须注意：
+Linux 开发机通过不代表 Windows CI 通过；安全加固与文件名处理测试曾多次在 Windows 收集/运行阶段失败，修改 `tests/` 或平台相关代码时必须注意：
 
-- **禁止用 `os.fsdecode`/`os.fsencode` 处理非法 UTF-8 字节**：Windows 不会
-  产生 POSIX 的 surrogateescape 代理项，`os.fsdecode(b"bad\xff.JPG")` 在
-  模块导入或 `parametrize` 收集阶段直接抛 `UnicodeDecodeError`。测试代理项
-  直接使用 `"bad\udcff.JPG"` 字符串，或放在 `os.name == "posix"` 分支 /
+- **禁止用 `os.fsdecode`/`os.fsencode` 处理非法 UTF-8 字节**：Windows 不会产生 POSIX 的 surrogateescape 代理项，`os.fsdecode(b"bad\xff.JPG")` 在模块导入或 `parametrize` 收集阶段直接抛 `UnicodeDecodeError`。测试代理项直接使用 `"bad\udcff.JPG"` 字符串，或放在 `os.name == "posix"` 分支 /
   `@posix_only` 测试中；
-- **Windows 文件系统不能创建非法文件名**：换行/ESC 等控制字符、
-  `< > : " / \ | ? *`、尾随空格/点与保留设备名（`CON`、`NUL` 等）只能在
-  纯函数测试或 fake 目录项中测试；确实需要在临时目录创建此类文件时，用
-  `@pytest.mark.skipif(os.name != "posix", ...)` 跳过 Windows；
-- **POSIX 特殊能力必须显式跳过**：`symlink_to`、`os.symlink`、`os.mkfifo`、
-  `chmod`/`umask`/属主检查等测试必须带 `posix_only`/`skipif` 或运行时
-  `pytest.skip`（Windows 普通会话通常没有创建符号链接的权限）；
-- **不要假设路径分隔符与大小写**：优先 `Path` 比较或 `.as_posix()`，不要
-  硬编码 `/` 拼接/断言；比较大小写不敏感路径时按平台处理；systemd/udev 等
-  POSIX 文本路径在比较或渲染前使用 `.as_posix()`；
-- **文件身份快照**：Windows 的 `DirEntry.stat()` 可能返回
-  `st_ino`/`st_dev` 为 0，与 `Path.lstat()`/`os.fstat()` 的真实值不一致；
-  需要 inode/device 快照时必须回退 `lstat()` 或显式按平台处理，避免被误判为
-  "扫描期间文件变化"；
-- **编码与输出**：CI 设置 `PYTHONUTF8=1`，子进程与文件读写显式指定
-  `encoding="utf-8"` / `newline=""`，JSON/机器输出保持 ASCII 安全或显式
-  转义，避免 cp1252/终端编码导致 `UnicodeEncodeError`；日志与断言不要
-  直接输出原始代理项/控制字符；
+- **Windows 文件系统不能创建非法文件名**：换行/ESC 等控制字符、`< > : " / \ | ? *`、尾随空格/点与保留设备名（`CON`、`NUL` 等）只能在纯函数测试或 fake 目录项中测试；确实需要在临时目录创建此类文件时，用`@pytest.mark.skipif(os.name != "posix", ...)` 跳过 Windows；
+- **POSIX 特殊能力必须显式跳过**：`symlink_to`、`os.symlink`、`os.mkfifo`、`chmod`/`umask`/属主检查等测试必须带 `posix_only`/`skipif` 或运行时`pytest.skip`（Windows 普通会话通常没有创建符号链接的权限）；
+- **不要假设路径分隔符与大小写**：优先 `Path` 比较或 `.as_posix()`，不要硬编码 `/` 拼接/断言；比较大小写不敏感路径时按平台处理；systemd/udev 等POSIX 文本路径在比较或渲染前使用 `.as_posix()`；
+- **文件身份快照**：Windows 的 `DirEntry.stat()` 可能返回`st_ino`/`st_dev` 为 0，与 `Path.lstat()`/`os.fstat()` 的真实值不一致；需要 inode/device 快照时必须回退 `lstat()` 或显式按平台处理，避免被误判为"扫描期间文件变化"；
+- **编码与输出**：CI 设置 `PYTHONUTF8=1`，子进程与文件读写显式指定`encoding="utf-8"` / `newline=""`，JSON/机器输出保持 ASCII 安全或显式转义，避免 cp1252/终端编码导致 `UnicodeEncodeError`；日志与断言不要直接输出原始代理项/控制字符；
 - 修改测试后本地运行静态检查：
 
   ```bash
   uv run python devtools/check-windows-compat.py
   ```
 
-  该脚本已接入 pre-commit 与 CI quality job，可拦截非法 UTF-8 `fsdecode`、
-  未保护的符号链接/FIFO 调用及控制字符路径拼接；最终仍以 Windows CI 实跑
-  为准。
+  该脚本已接入 pre-commit 与 CI quality job，可拦截非法 UTF-8 `fsdecode`、未保护的符号链接/FIFO 调用及控制字符路径拼接；最终仍以 Windows CI 实跑为准。
 
 常用定向命令：
 
@@ -343,15 +314,9 @@ uv run pytest tests/integration/test_scripts.py -q
 
 ### 7.3 修改平台行为
 
-- Linux udev / systemd / 挂载：同时检查包内 `src/nas_photosync/udev/`、
-  `src/nas_photosync/systemd/`（含 `nas-photosync-trigger@.service.d/50-automount.conf`）、
-  `app/system.py`、`app/udev_mount.py`、`platforms/mounting.py`、`scripts/` 安装脚本
-  （读取包内模板并共用占位符契约）、`source/mounts.py`、`source/` 和
-  `docs/user/install-linux-*.md`；
-- Windows 行为：检查 `platforms/` 分支、`docs/user/install-windows.md` 和
-  `docs/dev/test-plans/windows-test-plan.md`；
-- 修改部署脚本后运行 `tests/integration/test_scripts.py`，确保 shellcheck、
-  systemd/udev 语法和安装/卸载冒烟通过。
+- Linux udev / systemd / 挂载：同时检查包内 `src/nas_photosync/udev/`、`src/nas_photosync/systemd/`（含 `nas-photosync-trigger@.service.d/50-automount.conf`）、`app/system.py`、`app/udev_mount.py`、`platforms/mounting.py`、`scripts/` 安装脚本（读取包内模板并共用占位符契约）、`source/mounts.py`、`source/` 和`docs/user/install-linux-*.md`；
+- Windows 行为：检查 `platforms/` 分支、`docs/user/install-windows.md` 和`docs/dev/test-plans/windows-test-plan.md`；
+- 修改部署脚本后运行 `tests/integration/test_scripts.py`，确保 shellcheck、systemd/udev 语法和安装/卸载冒烟通过。
 
 ### 7.4 修改账本/恢复语义
 
@@ -366,20 +331,11 @@ uv run pytest tests/integration/test_scripts.py -q
 - 用户可见文档放 `docs/user/`；
 - 开发/设计文档放 `docs/dev/`；
 - 设计放 `docs/dev/design/`，实机验收放 `docs/dev/test-plans/`；
-- 实施跟踪、会话日志、临时进度快照等过程文档不纳入版本控制；本地归档统一放
-  `docs/dev/archive/`（已被 `.gitignore` 与 sdist 排除），不得作为当前实现依据；
-- 新文档必须加入 `docs/README.md` 对应地图，并在 `docs/user/README.md` 或
-  `docs/dev/README.md` 中建立入口；
-- `docs/` 下中文文档标题下保留元数据：文档类型、状态、最后更新（根门面文件与
-  归档例外见 `docs/dev/README.md`）；
-- 站点内互相链接使用相对链接；引用不进入文档站点的仓库文件（如
-  `docs/README.md`、`scripts/README.md`、`.github/workflows/*`）时使用 GitHub
-  仓库绝对 URL，规则见 `docs/README.md` 第 8 节；
-- **用户文档必须中英双语**：中文是事实来源，英文镜像与中文同目录、以
-  `.en.md` 结尾（如 `docs/user/install-nas.en.md`），根入口英文为
-  `README.en.md`；`docs/dev/` 及设计/测试文档只保留
-  中文，不做翻译；翻译完成后从 `tests/test_docs_links.py` 的
-  `PENDING_EN_TRANSLATIONS` 中删除对应条目；
+- 实施跟踪、会话日志、临时进度快照等过程文档不纳入版本控制；本地归档统一放`docs/dev/archive/`（已被 `.gitignore` 与 sdist 排除），不得作为当前实现依据；
+- 新文档必须加入 `docs/README.md` 对应地图，并在 `docs/user/README.md` 或`docs/dev/README.md` 中建立入口；
+- `docs/` 下中文文档标题下保留元数据：文档类型、状态、最后更新（根门面文件与归档例外见 `docs/dev/README.md`）；
+- 站点内互相链接使用相对链接；引用不进入文档站点的仓库文件（如`docs/README.md`、`scripts/README.md`、`.github/workflows/*`）时使用 GitHub仓库绝对 URL，规则见 `docs/README.md` 第 8 节；
+- **用户文档必须中英双语**：中文是事实来源，英文镜像与中文同目录、以`.en.md` 结尾（如 `docs/user/install-nas.en.md`），根入口英文为`README.en.md`；`docs/dev/` 及设计/测试文档只保留中文，不做翻译；翻译完成后从 `tests/test_docs_links.py` 的`PENDING_EN_TRANSLATIONS` 中删除对应条目；
 - 修改后运行：
 
   ```bash
@@ -389,17 +345,9 @@ uv run pytest tests/integration/test_scripts.py -q
 
 ### 7.6 修改打包或发布
 
-- 先读 [`docs/dev/design/pypi-distribution-design.md`](docs/dev/design/pypi-distribution-design.md)
-  与 [`docs/dev/release.md`](docs/dev/release.md)；
-- 版本号同时改 `pyproject.toml` 与 `src/nas_photosync/core/version.py`
-  （推荐 `uv version --bump ...` 自动更新 `pyproject.toml` 与 `uv.lock`，再同步
-  `version.py`；手动改 `pyproject.toml` 后必须运行 `uv lock`），然后运行
-  `uv run python devtools/check-version.py`；
-- 修改 wheel 内容、模板或 metadata 后运行 `uv sync --locked` 与
-  `uv build --no-build-isolation`、
-  `uv run python devtools/check-wheel.py dist/*.whl`、
-  `uv run python devtools/check-sdist.py dist/*.tar.gz` 和
-  `uv run --locked twine check dist/*`；
+- 先读 [`docs/dev/design/pypi-distribution-design.md`](docs/dev/design/pypi-distribution-design.md)与 [`docs/dev/release.md`](docs/dev/release.md)；
+- 版本号同时改 `pyproject.toml` 与 `src/nas_photosync/core/version.py`（推荐 `uv version --bump ...` 自动更新 `pyproject.toml` 与 `uv.lock`，再同步`version.py`；手动改 `pyproject.toml` 后必须运行 `uv lock`），然后运行`uv run python devtools/check-version.py`；
+- 修改 wheel 内容、模板或 metadata 后运行 `uv sync --locked` 与`uv build --no-build-isolation`、`uv run python devtools/check-wheel.py dist/*.whl`、`uv run python devtools/check-sdist.py dist/*.tar.gz` 和`uv run --locked twine check dist/*`；
 - 发布、打 tag、push 都需要用户当次明确授权；默认只提交到本地分支。
 
 ### 7.7 修改容器镜像或 Docker 部署
@@ -408,8 +356,7 @@ uv run pytest tests/integration/test_scripts.py -q
 - 先读 `docs/dev/design/docker-deployment-design.md`；
 - 本地补丁镜像 tag 用 `-local` 之类后缀，**不要覆盖发布 tag**；
 - 构建后至少跑：`doctor --offline` → `inspect` → 首次 `sync` → 二次同步去重；
-- 改动镜像、挂载或权限模型后，重新执行
-  `docs/dev/test-plans/nas-docker-test-plan.md`；
+- 改动镜像、挂载或权限模型后，重新执行`docs/dev/test-plans/nas-docker-test-plan.md`；
 - 同步更新 `docs/user/install-nas-docker.md`（中英）与设计/验收文档的结论。
 
 ---
@@ -435,17 +382,12 @@ uv run pytest tests/integration/test_scripts.py -q
 - 摘要简洁，正文用中文列出关键变更和验证结果；
 - 一次提交只做一个连贯主题，不把无关重构、文档、格式化混在一起；
 - 完成较多修改并确认检查通过后，可以做一次 commit；
-- **推送与合并默认不做**：`git push`、推送 tag、合并 PR 都属于对外可见操作，
-  必须先取得用户**当次明确授权**（例如「把这个分支推送并合并」）；授权只对当次
-  有效，不在后续任务中自动延续。执行前说明将运行的具体命令；
-- 获得授权后可以正常推送分支、用 `gh pr merge --rebase --delete-branch` 合并、
-  删除已合并分支，但同样不得 force push `master`、不得改写已发布的历史；
-- 不要改写已有提交历史，不运行 `git reset --hard`、`git clean -fd` 等
-  可能删除用户未提交改动的命令；
+- **推送与合并默认不做**：`git push`、推送 tag、合并 PR 都属于对外可见操作，必须先取得用户**当次明确授权**（例如「把这个分支推送并合并」）；授权只对当次有效，不在后续任务中自动延续。执行前说明将运行的具体命令；
+- 获得授权后可以正常推送分支、用 `gh pr merge --rebase --delete-branch` 合并、删除已合并分支，但同样不得 force push `master`、不得改写已发布的历史；
+- 不要改写已有提交历史，不运行 `git reset --hard`、`git clean -fd` 等可能删除用户未提交改动的命令；
 - 不要使用 `git commit --no-verify` 跳过 hooks；
 - pre-commit 可能自动修复 EOF/格式问题，失败后重新 `git add` 再提交；
-- 提交前检查 `git status`，不要提交 `.venv/`、`dist/`、`htmlcov/`、
-  `.coverage`、日志、数据库、密钥、个人配置。
+- 提交前检查 `git status`，不要提交 `.venv/`、`dist/`、`htmlcov/`、`.coverage`、日志、数据库、密钥、个人配置。
 
 示例：
 
@@ -463,9 +405,7 @@ refactor: 收敛配置解析与运行时装配
 - 不关闭 `StrictHostKeyChecking`，不把密码写进配置；
 - 不提交私钥、`known_hosts` 中的敏感内容、真实 NAS 地址或个人路径；
 - 不删除 NAS 账本、本地 `outbox_dir` 或用户照片；
-- 未经用户明确同意，不要运行 `sudo`、`scripts/install-udev.sh`、
-  `scripts/install-timers.sh`、`scripts/uninstall-*.sh`，不要修改 `/etc/fstab`、
-  udev/systemd 规则或挂载/卸载真实设备；
+- 未经用户明确同意，不要运行 `sudo`、`scripts/install-udev.sh`、`scripts/install-timers.sh`、`scripts/uninstall-*.sh`，不要修改 `/etc/fstab`、udev/systemd 规则或挂载/卸载真实设备；
 - 不在真实 SD 卡/NAS 上做破坏性实验；需要实机验证时先说明步骤和风险；
 - 账本不记录 GPS；日志不输出 GPS 坐标；
 - 普通 U 盘必须保持「不访问 NAS、不响铃、不通知」；
@@ -477,33 +417,19 @@ refactor: 收敛配置解析与运行时装配
 ## 11. 常见坑
 
 - 全局指南提到 black/flake8，但本项目统一用 Ruff；不要运行或新增 black/flake8 配置；
-- `source.policy`、`audit.hash_mode` 与 `destination.smb` / `destination.ftp`
-  占位已废弃；加载时会告警并忽略，`config migrate` 可清理；
-  `transfer.verify.mode: auto` 已废弃，会告警并回退 `size`（不再按 `off`）；
-- 原生 SMB/FTP 后端已明确不做：NAS 不开 SSH 时用 `backend: webdav`，SMB/NFS
-  用操作系统挂载 + `backend: local`；不要在文档中把它们写成待实现功能；
+- `source.policy`、`audit.hash_mode` 与 `destination.smb` / `destination.ftp`占位已废弃；加载时会告警并忽略，`config migrate` 可清理；`transfer.verify.mode: auto` 已废弃，会告警并回退 `size`（不再按 `off`）；
+- 原生 SMB/FTP 后端已明确不做：NAS 不开 SSH 时用 `backend: webdav`，SMB/NFS用操作系统挂载 + `backend: local`；不要在文档中把它们写成待实现功能；
 - `state.database`、`state.manifest` 是缓存，不是真相来源；`state.outbox_dir` 不能随意删；
 - `nasphotosync` 无子命令时等价于 `sync`，不是 `watch`；
-- 默认 `watch` 是单次模式；udev 模式需要卡已挂载；常驻用 `watch --loop`
-  （主要面向 Linux/NAS 容器，Windows 不作为推荐目标）；
-- 容器内 fast-skip 依赖只读挂载 `/run/udev`；`source.card_id: "off"` 会主动
-  放弃快速跳过，不是容器默认建议；
-- fnOS 等 NAS 的外接存储可能需要 `group_add` 附加组与 `/vol00` 穿越位，
-  不要用 `chmod 777` 解决；
-- `system install-udev` 默认不自动挂载；无头自动挂载/卸载通过显式 `--automount`
-  安装 drop-in，由 `system udev-mount` / `udev-unmount` 以 root 只读挂载到
-  `/run/nas-photosync/mnt/<device>` 并在服务退出时清理；automount 模式建议
-  `source.eject: never`，且卸载不触发 `notify_ejected`；
+- 默认 `watch` 是单次模式；udev 模式需要卡已挂载；常驻用 `watch --loop`（主要面向 Linux/NAS 容器，Windows 不作为推荐目标）；
+- 容器内 fast-skip 依赖只读挂载 `/run/udev`；`source.card_id: "off"` 会主动放弃快速跳过，不是容器默认建议；
+- fnOS 等 NAS 的外接存储可能需要 `group_add` 附加组与 `/vol00` 穿越位，不要用 `chmod 777` 解决；
+- `system install-udev` 默认不自动挂载；无头自动挂载/卸载通过显式 `--automount`安装 drop-in，由 `system udev-mount` / `udev-unmount` 以 root 只读挂载到`/run/nas-photosync/mnt/<device>` 并在服务退出时清理；automount 模式建议`source.eject: never`，且卸载不触发 `notify_ejected`；
 - compose 示例不含 `build:`；升级靠镜像 tag，NAS 上不要用 `up --build`；
 - 修改文档后必须跑链接检查，移动文件后要修所有相对链接和 service/script 中的路径；
-- `uv sync --locked` 默认只安装 dev 组，会移除 `docs` 组（mkdocs-material、
-  mkdocs-static-i18n），导致 `mkdocs build --strict` 报
-  “Unrecognised theme name: 'material'”；用 `uv sync --locked --group docs`
-  或 `--all-groups` 恢复；
+- `uv sync --locked` 默认只安装 dev 组，会移除 `docs` 组（mkdocs-material、mkdocs-static-i18n），导致 `mkdocs build --strict` 报“Unrecognised theme name: 'material'”；用 `uv sync --locked --group docs`或 `--all-groups` 恢复；
 - pre-commit 的 end-of-file-fixer 会修改文件，提交失败时重新 add 即可；
-- Windows CI 高频失败：`os.fsdecode` 非法 UTF-8 收集期报错、在 Windows
-  创建控制字符/冒号/引号/换行文件名、未加 POSIX 跳过的符号链接/FIFO/chmod
-  测试、硬编码 `/` 路径或依赖终端编码；检测与约定见 §6「Windows CI 兼容性」。
+- Windows CI 高频失败：`os.fsdecode` 非法 UTF-8 收集期报错、在 Windows创建控制字符/冒号/引号/换行文件名、未加 POSIX 跳过的符号链接/FIFO/chmod测试、硬编码 `/` 路径或依赖终端编码；检测与约定见 §6「Windows CI 兼容性」。
 
 ---
 

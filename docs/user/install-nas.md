@@ -5,14 +5,9 @@
 > 适用平台：Linux / Windows
 > 最后更新：2026-12-20
 
-本页说明使用 `backend: sftp`（SSH/SFTP）时 NAS 侧的准备。NAS PhotoSync 不在
-NAS 上安装 Python 或 agent。使用 `backend: local` 直接写入本地或已挂载目录，
-配置见 [`configuration.md`](configuration.md) 第 2.2 节；使用 `backend: webdav`
-需安装可选 extra `nas-photosync[webdav]`，配置见同一文档第 4.3 节；两者都不需要
-SSH。
+本页说明使用 `backend: sftp`（SSH/SFTP）时 NAS 侧的准备。NAS PhotoSync 不在NAS 上安装 Python 或 agent。使用 `backend: local` 直接写入本地或已挂载目录，配置见 [`configuration.md`](configuration.md) 第 2.2 节；使用 `backend: webdav`需安装可选 extra `nas-photosync[webdav]`，配置见同一文档第 4.3 节；两者都不需要SSH。
 
-无论使用 Linux 桌面、Linux 无头还是 Windows，通过 SSH 上传时都需要先完成本页
-准备。
+无论使用 Linux 桌面、Linux 无头还是 Windows，通过 SSH 上传时都需要先完成本页准备。
 
 ---
 
@@ -26,17 +21,13 @@ SSH。
 - 一个用于保存账本的持久目录，且该用户对它也有写权限；
 - NAS 与本机之间网络稳定，能完成长时间上传。
 
-工具前提：NAS PhotoSync 不在 NAS 上安装 Python 或 agent，但 SFTP 后端依赖 NAS
-上的常规命令：
+工具前提：NAS PhotoSync 不在 NAS 上安装 Python 或 agent，但 SFTP 后端依赖 NAS上的常规命令：
 
 - SFTP 正常同步需要 `ssh`、`sftp`、`find`、`mkdir`、`cat`、`mv` 等基础命令；
-- SFTP `reconcile` / `audit --hash` 需要 GNU `find` 与 `sha256sum`（可选
-  `nice`、`ionice`）；
+- SFTP `reconcile` / `audit --hash` 需要 GNU `find` 与 `sha256sum`（可选`nice`、`ionice`）；
 - SFTP `ledger import --from-nas` / `audit --hash --adopt` 额外需要 `exiftool`。
 
-完成本页后，按 [`quickstart.md`](quickstart.md) 运行交互式向导填写主机、用户名、
-私钥、照片目录和账本目录；配置字段与目录约定见
-[`configuration.md`](configuration.md) 第 4.2 节。
+完成本页后，按 [`quickstart.md`](quickstart.md) 运行交互式向导填写主机、用户名、私钥、照片目录和账本目录；配置字段与目录约定见[`configuration.md`](configuration.md) 第 4.2 节。
 
 ---
 
@@ -88,10 +79,7 @@ chmod 600 ~/.ssh/authorized_keys
 
 ## 3. 写入 known_hosts
 
-NAS PhotoSync 始终校验 NAS 主机密钥，不会关闭 `StrictHostKeyChecking`。配置中
-`strict_host_key_checking: false` 或 `batch_mode: false` 会被配置校验直接拒绝，
-非布尔值或空值会回退为 `true` 并记录告警。首次连接时需要人工核对指纹并写入
-`known_hosts`。
+NAS PhotoSync 始终校验 NAS 主机密钥，不会关闭 `StrictHostKeyChecking`。配置中`strict_host_key_checking: false` 或 `batch_mode: false` 会被配置校验直接拒绝，非布尔值或空值会回退为 `true` 并记录告警。首次连接时需要人工核对指纹并写入`known_hosts`。
 
 ```bash
 # 默认端口：直接使用主机名
@@ -113,8 +101,7 @@ ssh-keygen -F "[YOUR_NAS_HOST]:2222"
 ssh-keygen -F "YOUR_NAS_HOST"
 ```
 
-如果文件不存在或查不到主机密钥，先完成上面的首次 `ssh` 登录，或在 NAS
-控制台确认主机指纹后手工写入。不要为了省事关闭主机密钥校验。
+如果文件不存在或查不到主机密钥，先完成上面的首次 `ssh` 登录，或在 NAS控制台确认主机指纹后手工写入。不要为了省事关闭主机密钥校验。
 
 ---
 

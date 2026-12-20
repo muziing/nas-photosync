@@ -12,11 +12,7 @@
 > [`card-detection-design.md`](card-detection-design.md)（相机卡识别与 udev）、
 > [`command-hooks-design.md`](command-hooks-design.md)（外部命令钩子）
 
-本文定义 NAS PhotoSync 声音提示与桌面通知的设计与实现。旧实现
-`platforms/audio.py` 已拆分为 `platforms/sound.py`、`notify.py`、`session.py`
-和 `feedback.py`；当前配置位于 `feedback.sound` 与 `feedback.notifications`。
-（历史 v1 配置的顶层 `sound` / `notifications` 会在内存中迁移到 `feedback.*`，
-见用户配置文档的迁移表。）
+本文定义 NAS PhotoSync 声音提示与桌面通知的设计与实现。旧实现`platforms/audio.py` 已拆分为 `platforms/sound.py`、`notify.py`、`session.py`和 `feedback.py`；当前配置位于 `feedback.sound` 与 `feedback.notifications`。（历史 v1 配置的顶层 `sound` / `notifications` 会在内存中迁移到 `feedback.*`，见用户配置文档的迁移表。）
 
 ---
 
@@ -43,9 +39,7 @@ audio:
   failure_pattern: falling    # 代码中未生效
 ```
 
-这套设计面向无头 Ubuntu 服务器：主板蜂鸣器不依赖音频会话，机器没有声卡或
-用户未登录也能发声。但桌面端和普通无头机器都可能失败，这也是本次改造的
-起点。
+这套设计面向无头 Ubuntu 服务器：主板蜂鸣器不依赖音频会话，机器没有声卡或用户未登录也能发声。但桌面端和普通无头机器都可能失败，这也是本次改造的起点。
 
 ### 1.2 桌面端失效的实测证据
 
@@ -61,8 +55,7 @@ audio:
 | `pw-play` / `paplay` / `aplay` / `notify-send` | 均存在 | 桌面方案工具链可用 |
 | 注入 `XDG_RUNTIME_DIR=/run/user/1000` + `DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus` | `notify-send`、`canberra-gtk-play`、`pw-play` 均返回 0 | udev 场景可补救 |
 
-`_beep` 的 `FileNotFoundError` 分支只写 `logger.debug`，`/dev/console`
-回退也失败，因此用户看到的是“静默完成”，日志里没有明显告警。
+`_beep` 的 `FileNotFoundError` 分支只写 `logger.debug`，`/dev/console`回退也失败，因此用户看到的是“静默完成”，日志里没有明显告警。
 
 ### 1.3 设计目标
 
@@ -75,8 +68,7 @@ audio:
 ### 1.4 非目标
 
 - 不做托盘图标、常驻 GUI、开机自启；
-- 不做 Windows Toast 的 AUMID 注册与自定义应用图标，使用系统默认样式，
-  不可用时回退气泡通知；
+- 不做 Windows Toast 的 AUMID 注册与自定义应用图标，使用系统默认样式，不可用时回退气泡通知；
 - 不做 TTS 语音播报；
 - 不修改系统蜂鸣器黑名单、`/dev/console` 权限等系统级配置；
 - 不引入新的 Python 运行时依赖。
@@ -129,9 +121,7 @@ feedback:
     show_mount_point: true      # 正文是否显示挂载点
 ```
 
-> 用户配置示例以 [`docs/user/configuration.md`](../../user/configuration.md) 为权威来源；本节给出字段语义
-> 与默认值。YAML 会把未加引号的 `off` 解析为布尔 `false`，配置中建议写成
-> `"off"`；实现同时接受解析出的 `false` 并按 `off` 处理。
+> 用户配置示例以 [`docs/user/configuration.md`](../../user/configuration.md) 为权威来源；本节给出字段语义与默认值。YAML 会把未加引号的 `off` 解析为布尔 `false`，配置中建议写成`"off"`；实现同时接受解析出的 `false` 并按 `off` 处理。
 
 ### 3.2 `feedback.sound.mode`
 
@@ -159,8 +149,7 @@ feedback:
 | `double` | 两声短促同音（1000Hz、120ms 两声），适合快速确认 |
 | `none` | 该事件静音 |
 
-`feedback.sound.success_pattern: none` 表示成功静音但保留失败音，反之亦然；
-不需要额外的 `enabled` 开关。
+`feedback.sound.success_pattern: none` 表示成功静音但保留失败音，反之亦然；不需要额外的 `enabled` 开关。
 
 ### 3.5 `feedback.notifications.mode`
 
@@ -172,27 +161,20 @@ feedback:
 
 ### 3.6 其他通知字段
 
-- `feedback.notifications.timeout_sec`：Linux 传给 `notify-send --expire-time`；
-  Windows 用于选择 Toast `short/long` 或气泡停留时间，属于近似值；`0` 表示使用
-  平台默认。
+- `feedback.notifications.timeout_sec`：Linux 传给 `notify-send --expire-time`；Windows 用于选择 Toast `short/long` 或气泡停留时间，属于近似值；`0` 表示使用平台默认。
 - `notify_started`：识别到相机卡并开始同步时通知，避免用户不知道程序已启动。
 - `notify_no_photos`：空卡、无新照片时是否提示“没有新照片”。
-- `notify_ejected`：同步结束且程序按 `source.eject` 实际卸载 SD 卡后通知，并在
-  正文提示关闭自动卸载的配置/参数方式（当前配置字段 `source.eject: "never"` 与
-  `--no-eject`），帮助用户保留卡片。无头 `--automount` 的 helper 挂载在程序
-  退出后由 systemd 服务清理，不经过程序卸载流程，因此不会发送卸载通知。
+- `notify_ejected`：同步结束且程序按 `source.eject` 实际卸载 SD 卡后通知，并在正文提示关闭自动卸载的配置/参数方式（当前配置字段 `source.eject: "never"` 与`--no-eject`），帮助用户保留卡片。无头 `--automount` 的 helper 挂载在程序退出后由 systemd 服务清理，不经过程序卸载流程，因此不会发送卸载通知。
 - `show_mount_point`：正文是否包含挂载点，便于定位是哪张卡。
 
-良性跳过（普通 U 盘、`NOT_CAMERA_CARD` 等）永远不通知，不做成配置项，
-避免误配后每次插入 U 盘都弹窗。
+良性跳过（普通 U 盘、`NOT_CAMERA_CARD` 等）永远不通知，不做成配置项，避免误配后每次插入 U 盘都弹窗。
 
 ### 3.7 校验与默认值
 
 - 布尔值必须是 YAML bool，数字必须是 number；
 - 枚举值非法时回退默认值并记录 WARNING，不中断同步；
 - `volume` 越界回退 `0.8`；`timeout_sec` 必须是非负数；
-- 与现有 `watch_settings()` 一致，用 frozen dataclass 集中解析（定义在
-  `app/config_models.py`）：
+- 与现有 `watch_settings()` 一致，用 frozen dataclass 集中解析（定义在`app/config_models.py`）：
 
 ```python
 @dataclass(frozen=True)
@@ -232,8 +214,7 @@ sync/pipeline.py   # 即时声音
 app/runner.py      # 结果通知
 ```
 
-依赖方向保持现有约束：`platforms/` 只依赖 `core/`，不导入 `app/`、`sync/`。
-`feedback.py` 可以使用 `core.results.SyncResult`。
+依赖方向保持现有约束：`platforms/` 只依赖 `core/`，不导入 `app/`、`sync/`。`feedback.py` 可以使用 `core.results.SyncResult`。
 
 ### 4.2 会话探测 `session.py`
 
@@ -251,8 +232,7 @@ def detect_desktop_session() -> DesktopSession | None: ...
 规则：
 
 1. 优先使用进程环境里的 `DBUS_SESSION_BUS_ADDRESS` 与 `XDG_RUNTIME_DIR`；
-2. `unix:path=...` 指向的套接字必须实际存在；udev 注入的路径在用户注销后
-   可能失效，此时忽略环境变量，避免误判为有桌面会话；
+2. `unix:path=...` 指向的套接字必须实际存在；udev 注入的路径在用户注销后可能失效，此时忽略环境变量，避免误判为有桌面会话；
 3. 缺失时检查 `/run/user/<os.getuid()>/bus` 是否存在；
 4. 存在则构造：
 
@@ -264,8 +244,7 @@ def detect_desktop_session() -> DesktopSession | None: ...
 5. 不依赖 `DISPLAY`（Wayland 下没有）；
 6. 结果在进程内只探测一次（`build_feedback()` 调用），避免重复查询。
 
-这是 `udev` 服务虽有 `User=<运行用户>` 但缺少会话环境变量时仍能通知/播放的
-关键；用户未登录、`/run/user/<uid>/bus` 不存在时仍会降级。
+这是 `udev` 服务虽有 `User=<运行用户>` 但缺少会话环境变量时仍能通知/播放的关键；用户未登录、`/run/user/<uid>/bus` 不存在时仍会降级。
 
 ### 4.3 声音后端 `sound.py`
 
@@ -284,8 +263,7 @@ def detect_desktop_session() -> DesktopSession | None: ...
 
 - `beep` / `/dev/console` 仅作为蜂鸣器后端；`feedback.sound.mode: desktop` 时不使用。
 - 播放使用 `subprocess.run(..., timeout=3)`，同步等待：
-  - udev 服务是 `Type=oneshot`，主进程退出后 systemd 会回收 cgroup 内残留
-    进程，异步 `Popen` 可能被截断；
+  - udev 服务是 `Type=oneshot`，主进程退出后 systemd 会回收 cgroup 内残留进程，异步 `Popen` 可能被截断；
   - 单次提示音总时长不足 1 秒，同步播放的代价可接受。
 - 所有异常只记录日志，绝不影响同步主流程或退出码。
 
@@ -298,24 +276,16 @@ def detect_desktop_session() -> DesktopSession | None: ...
               --urgency normal|critical --expire-time <ms> -- <标题> <正文>
   ```
 
-- `notify-send` 缺失时回退 `gdbus call --session`，调用
-  `org.freedesktop.Notifications.Notify`（方法参数前使用 `--`）；
-- 音频播放器（`pw-play`/`paplay`/`aplay -q`）参数前使用 `--` 并传入绝对
-  路径，避免路径以 `-` 开头时被当作播放器选项（SEC-08）；
+- `notify-send` 缺失时回退 `gdbus call --session`，调用`org.freedesktop.Notifications.Notify`（方法参数前使用 `--`）；
+- 音频播放器（`pw-play`/`paplay`/`aplay -q`）参数前使用 `--` 并传入绝对路径，避免路径以 `-` 开头时被当作播放器选项（SEC-08）；
 - Windows 不需要 Linux 的 D-Bus 会话：直接使用 PowerShell 的 WinRT
-  `ToastNotificationManager` 发送 Toast；失败时回退
-  `System.Windows.Forms.NotifyIcon` 气泡通知；
-- 依次查找 `powershell`（Windows PowerShell 5.1）与 `pwsh`（PowerShell 7+），
-  优先 5.1；PowerShell 7 不支持 `ContentType = WindowsRuntime` 类型加载
-  （7.7.1 实测），Toast 会失败并回退气泡，但 `Get-StartApps` 与 WinForms
-  可用，`watch` 退出码不受影响；
-- Windows Toast 通过 `-EncodedCommand` 传递，标题/正文以 UTF-8 Base64 嵌入，
-  避免引号与多行文本破坏 PowerShell 语法；
+  `ToastNotificationManager` 发送 Toast；失败时回退`System.Windows.Forms.NotifyIcon` 气泡通知；
+- 依次查找 `powershell`（Windows PowerShell 5.1）与 `pwsh`（PowerShell 7+），优先 5.1；PowerShell 7 不支持 `ContentType = WindowsRuntime` 类型加载（7.7.1 实测），Toast 会失败并回退气泡，但 `Get-StartApps` 与 WinForms可用，`watch` 退出码不受影响；
+- Windows Toast 通过 `-EncodedCommand` 传递，标题/正文以 UTF-8 Base64 嵌入，避免引号与多行文本破坏 PowerShell 语法；
 - Windows `mode: auto` 与 `always` 都会尝试通知；`off` 关闭；
 - 不发送 sound hint，避免通知守护再播放一次声音，造成双重提示；
 - 标题、正文截断，避免超长；不写入 GPS、完整照片路径等敏感信息；
-- `notify-send` / Toast 都是把消息交给系统通知中心后退出，不受 oneshot 回收
-  影响。
+- `notify-send` / Toast 都是把消息交给系统通知中心后退出，不受 oneshot 回收影响。
 
 ### 4.5 组合门面 `feedback.py`
 
@@ -337,14 +307,11 @@ class Feedback:
 ### 4.6 装配与调用
 
 - `app/config_defaults.py` / `app/config.py`：
-  - 默认配置位于 `feedback.sound.*` / `feedback.notifications.*`，`audio` 不再
-    识别；
-  - `Config.feedback` 提供分组字典；`Config.sound` / `Config.notifications` 是
-    兼容代理属性（返回 `feedback` 下的子字典）；
+  - 默认配置位于 `feedback.sound.*` / `feedback.notifications.*`，`audio` 不再识别；
+  - `Config.feedback` 提供分组字典；`Config.sound` / `Config.notifications` 是兼容代理属性（返回 `feedback` 下的子字典）；
   - `Config.sound_settings()`、`Config.notification_settings()` 完成校验与回退。
 - `app/runtime.py`：
-  - `build_feedback()` 用 `SoundSettings` / `NotificationSettings` 构建
-    `Feedback`，桌面会话只探测一次；
+  - `build_feedback()` 用 `SoundSettings` / `NotificationSettings` 构建`Feedback`，桌面会话只探测一次；
   - `SyncDeps` 暴露 `feedback`；`build_notifier()` 供 `watch` 控制流通知使用。
 - `app/runner.py`：
 
@@ -356,8 +323,7 @@ class Feedback:
   ```
 
 - `app/watch.py`：
-  - 预检失败（退出码 2）与等待超时（退出码 3）发送通知，受
-    `feedback.notifications.mode` 控制；
+  - 预检失败（退出码 2）与等待超时（退出码 3）发送通知，受`feedback.notifications.mode` 控制；
   - 通过 `notify_func` 注入点保持可测试，与现有 `sync_func` 风格一致；
   - 同步结果仍通过 `runner.run()` 统一发送。
 - `sync/pipeline.py`：
@@ -400,9 +366,7 @@ class Feedback:
 | 失败状态 | 任意 | 是（`critical`） |
 | `benign`（普通 U 盘等） | 任意 | 否 |
 
-`sync --dry-run` / `watch --dry-run` 归入成功类通知，标题带 `[dry-run]` 前缀。
-`preview` 是独立的本地只读诊断命令，不调用 `Feedback`：不播放声音、不发送
-桌面通知、不触发外部钩子。
+`sync --dry-run` / `watch --dry-run` 归入成功类通知，标题带 `[dry-run]` 前缀。`preview` 是独立的本地只读诊断命令，不调用 `Feedback`：不播放声音、不发送桌面通知、不触发外部钩子。
 
 生命周期通知：
 
@@ -411,8 +375,7 @@ class Feedback:
 | 开始同步 | `notify_started` | 识别到相机卡后、扫描照片前 |
 | 自动卸载 | `notify_ejected` | 程序按 `source.eject` 卸载成功；`never`、dry-run、卸载失败或 automount 服务侧清理时不发 |
 
-生命周期通知同样受 `feedback.notifications.mode` 和桌面会话可用性约束；普通 U 盘在
-识别阶段就被拒绝，不会收到“开始同步”通知。
+生命周期通知同样受 `feedback.notifications.mode` 和桌面会话可用性约束；普通 U 盘在识别阶段就被拒绝，不会收到“开始同步”通知。
 
 `watch` 控制流通知（两个平台一致）：
 
@@ -421,13 +384,11 @@ class Feedback:
 | 预检失败 | 缺少 OpenSSH、配置/参数错误，退出码 2 | `NAS PhotoSync：watch 配置错误/参数错误/启动预检失败`，`critical` |
 | 等待超时 | `--timeout` 到期仍无卡，退出码 3 | `NAS PhotoSync：等待超时`，`normal` |
 
-`watch` 通知不新增配置开关，由 `feedback.notifications.mode` 统一控制；Ctrl+C
-（退出码 130）不发送通知。
+`watch` 通知不新增配置开关，由 `feedback.notifications.mode` 统一控制；Ctrl+C（退出码 130）不发送通知。
 
 ### 5.4 udev 服务环境
 
-`src/nas_photosync/systemd/nas-photosync-trigger@.service`（唯一模板，
-`scripts/` 源码安装脚本直接读取）包含：
+`src/nas_photosync/systemd/nas-photosync-trigger@.service`（唯一模板，`scripts/` 源码安装脚本直接读取）包含：
 
 ```ini
 Environment=XDG_RUNTIME_DIR=/run/user/%U
@@ -435,22 +396,16 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 ```
 
 - `%U` 随 `User=<运行用户>` 解析为对应 UID；
-- 用户未登录且未启用 linger 时 `/run/user/<uid>` 不存在，`session.py`
-  返回 `None`，`auto` 自动降级；
-- 若启用了 linger，用户 D-Bus 与 PipeWire 可能仍在，声音可能继续播放，
-  但 GNOME 通知守护仍会缺失；这类环境应按实际日志判断；
+- 用户未登录且未启用 linger 时 `/run/user/<uid>` 不存在，`session.py`返回 `None`，`auto` 自动降级；
+- 若启用了 linger，用户 D-Bus 与 PipeWire 可能仍在，声音可能继续播放，但 GNOME 通知守护仍会缺失；这类环境应按实际日志判断；
 - 用户已登录时，`udev` 服务也能播放桌面声音并发送通知；
 - 同步播放避免 oneshot 退出后声音被截断。
 
 桌面端还有一个与声音无关的挂载限制：
 
 - 默认 udev 服务只能同步**已经被系统挂载**的卡；
-- Ubuntu 登录界面不会自动挂载可移动介质，用户未登录时插卡，
-  `findmnt` 等待约 10 秒后仍找不到挂载点，服务按良性跳过退出；
-- 因此桌面端要正常使用 udev 模式，必须在用户登录后插卡，或让卡在注销前
-  已经挂载；无头服务器通过系统级挂载方式，或使用
-  `system install-udev --automount` 由服务在同步前只读挂载，不受登录状态
-  限制（automount 的卸载在进程退出后由服务完成，不发送卸载通知）。
+- Ubuntu 登录界面不会自动挂载可移动介质，用户未登录时插卡，`findmnt` 等待约 10 秒后仍找不到挂载点，服务按良性跳过退出；
+- 因此桌面端要正常使用 udev 模式，必须在用户登录后插卡，或让卡在注销前已经挂载；无头服务器通过系统级挂载方式，或使用`system install-udev --automount` 由服务在同步前只读挂载，不受登录状态限制（automount 的卸载在进程退出后由服务完成，不发送卸载通知）。
 
 ---
 
@@ -472,8 +427,7 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 
 - `Feedback` 的公开方法不得抛出异常；
 - 同一进程内重复失败只记录一次，避免日志刷屏；
-- 同步主流程不得因提示操作长时间阻塞；Linux 通知超时 3 秒，Windows Toast
-  超时 5 秒，气泡通知异步启动；
+- 同步主流程不得因提示操作长时间阻塞；Linux 通知超时 3 秒，Windows Toast超时 5 秒，气泡通知异步启动；
 - 通知与声音的失败不改变 `SyncResult` 和 `exit_code`。
 
 ---
@@ -492,8 +446,7 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 | `tests/sync/test_pipeline.py` | 用假 `Feedback` 断言成功/失败调用 |
 | `tests/integration/test_watch_flow.py` | `watch` 流程回归，配置关闭声音与通知 |
 
-测试中不得依赖真实声卡、通知守护或 `beep`；用 monkeypatch 替换
-`shutil.which`、`subprocess.run` 和会话探测结果。
+测试中不得依赖真实声卡、通知守护或 `beep`；用 monkeypatch 替换`shutil.which`、`subprocess.run` 和会话探测结果。
 
 ### 7.2 手工验收矩阵（历史记录，非当前实现依据）
 
@@ -530,40 +483,29 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 - `feedback.sound.mode: off`：无声音，通知正常；
 - `feedback.notifications.mode: off`：无通知，声音正常；
 - 系统静音：无声音，通知正常；
-- `watch` 超时与配置错误：Linux 实际触发，分别看到“等待超时”和
-  “watch 配置错误”通知；
-- 未登录桌面插卡：系统未自动挂载，udev 服务等待约 10 秒后良性退出，
-  无声音/通知，无 Traceback；这是 Ubuntu 桌面挂载限制，不是反馈模块故障。
+- `watch` 超时与配置错误：Linux 实际触发，分别看到“等待超时”和“watch 配置错误”通知；
+- 未登录桌面插卡：系统未自动挂载，udev 服务等待约 10 秒后良性退出，无声音/通知，无 Traceback；这是 Ubuntu 桌面挂载限制，不是反馈模块故障。
 
 2026-12-11 Windows 11（10.0.26300）实机结果：
 
 - `winsound.Beep` 成功/失败音均由现场人员确认可听；
-- `feedback.sound.mode` 为 `auto`/`buzzer` 时调用 Beep，`desktop`/`off` 静音；
-  `volume` 0.1 与 0.9 的频率/时长完全一致（Windows Beep 不受该音量影响）；
+- `feedback.sound.mode` 为 `auto`/`buzzer` 时调用 Beep，`desktop`/`off` 静音；`volume` 0.1 与 0.9 的频率/时长完全一致（Windows Beep 不受该音量影响）；
 - 三类结果通知（开始同步 / 没有新照片 / 同步失败）逐条确认可见；
-- **关键发现：** 未注册 AUMID 的 Toast 会被 Windows 11 静默丢弃，PowerShell
-  退出码仍为 0，导致原回退逻辑不触发。现改为发送前用开始菜单应用列表确认
-  `NAS PhotoSync` AUMID 是否注册，未注册时以非零退出触发 `NotifyIcon` 气泡；
-- 回退气泡在系统中显示为“Windows PowerShell 5.1”，中文、多行与 `&<>`
-  均正常显示（截图与人工确认）；
+- **关键发现：** 未注册 AUMID 的 Toast 会被 Windows 11 静默丢弃，PowerShell退出码仍为 0，导致原回退逻辑不触发。现改为发送前用开始菜单应用列表确认`NAS PhotoSync` AUMID 是否注册，未注册时以非零退出触发 `NotifyIcon` 气泡；
+- 回退气泡在系统中显示为“Windows PowerShell 5.1”，中文、多行与 `&<>`均正常显示（截图与人工确认）；
 - 无 PowerShell 时只警告一次，`watch --dry-run` 仍退出 0；
 - 等待超时与预检失败（缺 OpenSSH）通知均可见，退出码分别为 3 与 2。
 
 2026-12-11 PowerShell 7.7.1 补充验证（本机同时安装 5.1 与 7）：
 
 - `DesktopNotifier` 仍优先选择 `powershell`（5.1），默认行为不变；
-- 临时从 PATH 移除 5.1 后使用 `pwsh`：`Get-StartApps` 可正常枚举（127 个
-  应用），WinForms 可用；`ContentType = WindowsRuntime` 类型加载失败，
-  Toast 以非零退出，自动回退 `NotifyIcon` 气泡；
-- PS7 下 `watch --dry-run` 退出 0，开始/结果气泡均可见；系统显示名为
-  “PowerShell”；
-- 结论：仅装 PS7 时通知功能仍可用，但 Toast 始终走气泡回退；这与“不做
-  AUMID 注册”的现状一致，不影响同步与退出码。
+- 临时从 PATH 移除 5.1 后使用 `pwsh`：`Get-StartApps` 可正常枚举（127 个应用），WinForms 可用；`ContentType = WindowsRuntime` 类型加载失败，Toast 以非零退出，自动回退 `NotifyIcon` 气泡；
+- PS7 下 `watch --dry-run` 退出 0，开始/结果气泡均可见；系统显示名为“PowerShell”；
+- 结论：仅装 PS7 时通知功能仍可用，但 Toast 始终走气泡回退；这与“不做AUMID 注册”的现状一致，不影响同步与退出码。
 
 尚未验证：
 
-- 有独立蜂鸣器硬件的 `feedback.sound.mode: buzzer`（本机 `winsound.Beep` 可听，
-  但未单独确认硬件蜂鸣器路径）；
+- 有独立蜂鸣器硬件的 `feedback.sound.mode: buzzer`（本机 `winsound.Beep` 可听，但未单独确认硬件蜂鸣器路径）；
 - 已注册 AUMID 的 NAS PhotoSync Toast（本机未注册，走气泡回退）。
 
 ---
@@ -592,13 +534,10 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 
 ## 9. 迁移说明
 
-当前规则以 v2 配置迁移为准（完整映射见
-[`../../user/configuration.md`](../../user/configuration.md) 第 3.1 节）：
+当前规则以 v2 配置迁移为准（完整映射见[`../../user/configuration.md`](../../user/configuration.md) 第 3.1 节）：
 
-- 历史 `audio.use_pc_speaker` / `audio.success_pattern` / `audio.failure_pattern`
-  已删除，不再读取；
-- v1 顶层 `sound.*` / `notifications.*` 会在内存中迁移到
-  `feedback.sound.*` / `feedback.notifications.*`；
+- 历史 `audio.use_pc_speaker` / `audio.success_pattern` / `audio.failure_pattern`已删除，不再读取；
+- v1 顶层 `sound.*` / `notifications.*` 会在内存中迁移到`feedback.sound.*` / `feedback.notifications.*`；
 - 当前文档与配置示例统一使用 `feedback` 分组；
 - 旧配置写回时使用 `nasphotosync config migrate`（默认写回；`--write` 为显式写法）。
 
@@ -607,13 +546,7 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 ## 10. 待决问题与后续扩展
 
 - `feedback.notifications.timeout_sec` 在 Linux 与 Windows 上都只能近似控制停留时间；
-- Windows Toast 在未注册 AUMID 时会被系统静默丢弃（`Show()` 仍成功），
-  因此发送前检查注册状态并回退气泡；回退气泡在系统中显示为
-  “Windows PowerShell 5.1”（PS7 下为“PowerShell”），不带 NAS PhotoSync 图标；
-- 不做 AUMID 注册（需要创建带 `System.AppUserModel.ID` 的开始菜单快捷方式，
-  见 1.4 非目标）；通知标题本身已带 “NAS PhotoSync：” 前缀，足以识别来源；
-- 是否增加 `nasphotosync feedback-test` 诊断命令，用于现场确认声音/通知是否
-  可用；
-- 远距离/无头场景通过独立的 `hooks.commands` 外部命令钩子接入 ntfy、Webhook
-  等推送，见 [`command-hooks-design.md`](command-hooks-design.md)；不内置服务
-  适配器，也不与桌面通知开关共用配置。
+- Windows Toast 在未注册 AUMID 时会被系统静默丢弃（`Show()` 仍成功），因此发送前检查注册状态并回退气泡；回退气泡在系统中显示为“Windows PowerShell 5.1”（PS7 下为“PowerShell”），不带 NAS PhotoSync 图标；
+- 不做 AUMID 注册（需要创建带 `System.AppUserModel.ID` 的开始菜单快捷方式，见 1.4 非目标）；通知标题本身已带 “NAS PhotoSync：” 前缀，足以识别来源；
+- 是否增加 `nasphotosync feedback-test` 诊断命令，用于现场确认声音/通知是否可用；
+- 远距离/无头场景通过独立的 `hooks.commands` 外部命令钩子接入 ntfy、Webhook等推送，见 [`command-hooks-design.md`](command-hooks-design.md)；不内置服务适配器，也不与桌面通知开关共用配置。

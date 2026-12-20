@@ -1,8 +1,6 @@
 # 开发工具目录说明
 
-本目录位于项目根目录，存放仅本地开发、CI、发布校验和 Windows 实机验收
-使用的工具脚本。`devtools/**` 不随 sdist、wheel 或容器镜像分发；
-面向用户的脚本在 [`../scripts/`](../scripts/README.md)。
+本目录位于项目根目录，存放仅本地开发、CI、发布校验和 Windows 实机验收使用的工具脚本。`devtools/**` 不随 sdist、wheel 或容器镜像分发；面向用户的脚本在 [`../scripts/`](../scripts/README.md)。
 
 ---
 
@@ -22,9 +20,7 @@
 | `windows/run-win-smoke.ps1` | Windows 自动化冒烟检查（不访问真实 NAS/读卡器） |
 | `windows/config.win-e2e.example.yaml` | Windows 实机验收配置模板 |
 
-这些脚本通过 `.pre-commit-config.yaml`、`.github/workflows/` 和
-`docs/dev/development.md` 中的命令统一调用。新增开发脚本时放到本目录，
-并在此表登记，不要放到 `scripts/` 用户脚本目录。
+这些脚本通过 `.pre-commit-config.yaml`、`.github/workflows/` 和`docs/dev/development.md` 中的命令统一调用。新增开发脚本时放到本目录，并在此表登记，不要放到 `scripts/` 用户脚本目录。
 
 ---
 
@@ -48,10 +44,6 @@ python3 devtools/check-docker-image.py --variant default nas-photosync:local
 python3 devtools/check-docker-image.py --variant webdav nas-photosync:local-webdav
 ```
 
-`windows/setup-win-e2e.ps1` 会先校验会写入配置或作为路径使用的参数，拒绝
-换行与控制字符并校验 `-NasPort` 在 1–65535 之间；写入模板的双引号 YAML 字符串
-前会转义反斜杠与双引号，避免参数值改写配置结构。校验失败时不会创建测试目录或
-配置文件。
+`windows/setup-win-e2e.ps1` 会先校验会写入配置或作为路径使用的参数，拒绝换行与控制字符并校验 `-NasPort` 在 1–65535 之间；写入模板的双引号 YAML 字符串前会转义反斜杠与双引号，避免参数值改写配置结构。校验失败时不会创建测试目录或配置文件。
 
-Windows 验收工具的使用步骤见
-[`docs/dev/test-plans/windows-test-plan.md`](../docs/dev/test-plans/windows-test-plan.md)。
+Windows 验收工具的使用步骤见[`docs/dev/test-plans/windows-test-plan.md`](../docs/dev/test-plans/windows-test-plan.md)。

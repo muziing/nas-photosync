@@ -5,11 +5,9 @@
 > 适用平台：Linux / Windows
 > 最后更新：2026-12-20
 
-NAS PhotoSync 不依赖读卡器型号，而是根据卡内内容判断是否为相机卡。本页说明
-识别规则、会接受和会拒绝的设备，以及如何用 `inspect` 排查。
+NAS PhotoSync 不依赖读卡器型号，而是根据卡内内容判断是否为相机卡。本页说明识别规则、会接受和会拒绝的设备，以及如何用 `inspect` 排查。
 
-完整规则和实现细节见
-[`../dev/design/card-detection-design.md`](../dev/design/card-detection-design.md)。
+完整规则和实现细节见[`../dev/design/card-detection-design.md`](../dev/design/card-detection-design.md)。
 
 ---
 
@@ -45,8 +43,7 @@ NAS PhotoSync 不依赖读卡器型号，而是根据卡内内容判断是否为
 - 符合 DCF 结构、包含 JPG/RAW/HEIF 的相机卡；
 - `DCIM` 内含 MP4/MOV/M4V/MTS/M2TS 的相机卡或纯视频卡；
 - 只有 DCF 子目录的空相机卡（`balanced` / `manual`）；
-- 以磁盘形式挂载的读卡器，包括部分被 Windows 识别为固定盘的读卡器（设计上
-  支持，必要时显式指定盘符；此类硬件仍在待实机验收清单中）。
+- 以磁盘形式挂载的读卡器，包括部分被 Windows 识别为固定盘的读卡器（设计上支持，必要时显式指定盘符；此类硬件仍在待实机验收清单中）。
 
 支持的媒体扩展名：
 
@@ -57,10 +54,7 @@ NAS PhotoSync 不依赖读卡器型号，而是根据卡内内容判断是否为
 | HEIF | `.hif`、`.heic`、`.heif` |
 | 视频（仅 DCIM） | `.mp4`、`.mov`、`.m4v`、`.mts`、`.m2ts` |
 
-相机在 DCF 目录中生成的辅助/侧车文件（`.dat`、`.bin`、`.log`、`.mrk`、
-`.idx`、`.db`，以及 `.lrv`、`.xml`、`.thm`、`.srt`、`.cpi`、`.mpl`、`.xmp`、
-`.smi`、`.prv`、`.trv`、`.mpf`）不会导致空卡被拒绝；默认不复制侧车文件，但
-`inspect`/`sync` 会统计并告警。
+相机在 DCF 目录中生成的辅助/侧车文件（`.dat`、`.bin`、`.log`、`.mrk`、`.idx`、`.db`，以及 `.lrv`、`.xml`、`.thm`、`.srt`、`.cpi`、`.mpl`、`.xmp`、`.smi`、`.prv`、`.trv`、`.mpf`）不会导致空卡被拒绝；默认不复制侧车文件，但`inspect`/`sync` 会统计并告警。
 
 ---
 
@@ -72,23 +66,18 @@ NAS PhotoSync 不依赖读卡器型号，而是根据卡内内容判断是否为
 - 移动硬盘、网络盘、系统盘；
 - 手机 `DCIM/Camera` 等非 DCF 结构目录；
 - PTP/MTP 相机协议；
-- 只有 `PRIVATE/M4ROOT/CLIP`、AVCHD、`MP_ROOT` 等视频专用目录的卡
-  （当前只处理 `DCIM` 内视频）；
+- 只有 `PRIVATE/M4ROOT/CLIP`、AVCHD、`MP_ROOT` 等视频专用目录的卡（当前只处理 `DCIM` 内视频）；
 - TIFF、PNG、AVIF 等非 JPG/RAW/HEIF 照片格式。
 
-普通 U 盘在 udev 模式下仍可能启动一次服务，但会被 strict 识别拒绝，静默退出，
-不响铃、不访问 NAS。如果启用了 `install-udev --automount`，普通 U 盘会先被
-服务临时只读挂载，识别拒绝后由服务退出清理步骤自动卸载。
+普通 U 盘在 udev 模式下仍可能启动一次服务，但会被 strict 识别拒绝，静默退出，不响铃、不访问 NAS。如果启用了 `install-udev --automount`，普通 U 盘会先被服务临时只读挂载，识别拒绝后由服务退出清理步骤自动卸载。
 
 ---
 
 ## 5. 空卡与只有辅助文件的卡
 
-- 有 DCF 子目录、但完全没有照片：`balanced` / `manual` 视为相机卡，进入同步
-  流程并报告「无照片」；
+- 有 DCF 子目录、但完全没有照片：`balanced` / `manual` 视为相机卡，进入同步流程并报告「无照片」；
 - DCF 目录中只有相机辅助文件（`.dat` 等）：同样允许；
-- DCF 目录中存在未知文件（例如 `notes.txt`）：`balanced` 不再把空目录视为
-  相机卡，避免普通 U 盘误判。
+- DCF 目录中存在未知文件（例如 `notes.txt`）：`balanced` 不再把空目录视为相机卡，避免普通 U 盘误判。
 
 ---
 
@@ -99,19 +88,14 @@ NAS PhotoSync 不依赖读卡器型号，而是根据卡内内容判断是否为
 - 严格识别遇到 RAW EXIF 不可读时，会用文件头校验后降级为 `balanced`；
 - HEIF/HEIC/HIF 已支持传输级同步，不做解码或格式转换；
 - `DCIM` 内 MP4/MOV/M4V/MTS/M2TS 已支持；MTS/M2TS 时间暂按文件 mtime；
-- 混合 JPG/视频/HEIF 卡已在 Nikon Z50 II 实机通过；纯 HEIF-only 或纯视频
-  卡仍待实机验收；
-- RAW/视频与其他受支持媒体共用 L0/L1 快速跳过；首次出现或新文件仍走完整
-  SHA-256。
+- 混合 JPG/视频/HEIF 卡已在 Nikon Z50 II 实机通过；纯 HEIF-only 或纯视频卡仍待实机验收；
+- RAW/视频与其他受支持媒体共用 L0/L1 快速跳过；首次出现或新文件仍走完整SHA-256。
 
 ---
 
 ## 7. 用 `inspect` 排查
 
-用只读的 `nasphotosync inspect` 诊断识别结果，不访问 NAS；命令参数、输出字段
-与退出码见 [`commands.md`](commands.md) 第 4 节和第 12 节。排查时加
-`--verbose` 查看更详细的拒绝原因与卡片标识；自动枚举不到（包括被识别为固定盘
-的读卡器）时，显式传入挂载点或盘符会按 `manual` 策略检查。
+用只读的 `nasphotosync inspect` 诊断识别结果，不访问 NAS；命令参数、输出字段与退出码见 [`commands.md`](commands.md) 第 4 节和第 12 节。排查时加`--verbose` 查看更详细的拒绝原因与卡片标识；自动枚举不到（包括被识别为固定盘的读卡器）时，显式传入挂载点或盘符会按 `manual` 策略检查。
 
 ---
 

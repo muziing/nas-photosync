@@ -15,8 +15,7 @@
 
 ## 1. 要解决的问题
 
-早期版本把全部照片平铺在 `destination.photos_root` 下。照片数量增长后，单个目录可能
-包含数万甚至更多文件，带来：
+早期版本把全部照片平铺在 `destination.photos_root` 下。照片数量增长后，单个目录可能包含数万甚至更多文件，带来：
 
 - 文件管理器、相册索引和目录扫描变慢；
 - 人工查找和迁移困难；
@@ -41,11 +40,9 @@ photos:
 | `destination.photos_root` | `/volume1/Photos` | NAS POSIX 路径 | 照片根目录 |
 | `photos.layout` | `flat` | `flat` / `monthly` | 目标目录布局 |
 
-当前只读取 v2 字段；v1 → v2 迁移见
-[`../../user/configuration.md`](../../user/configuration.md) 第 3.1 节。
+当前只读取 v2 字段；v1 → v2 迁移见[`../../user/configuration.md`](../../user/configuration.md) 第 3.1 节。
 
-非法 `photos.layout` 回退 `flat` 并记录 warning；空
-`destination.photos_root` 回退默认值并记录 warning。
+非法 `photos.layout` 回退 `flat` 并记录 warning；空`destination.photos_root` 回退默认值并记录 warning。
 
 ---
 
@@ -76,17 +73,13 @@ photos:
 
 月份必须使用媒体的**本地拍摄/创建时间**：
 
-1. JPG/RAW 的 EXIF `DateTimeOriginal`、HEIF 内嵌 EXIF、MP4/MOV/M4V 的
-   `mvhd` 容器时间（按配置时区转为本地 naive 时间）；
+1. JPG/RAW 的 EXIF `DateTimeOriginal`、HEIF 内嵌 EXIF、MP4/MOV/M4V 的`mvhd` 容器时间（按配置时区转为本地 naive 时间）；
 2. 缺失或不可读时回退文件 mtime；
-3. 照片时区由 `TimezoneResolver` 解析（GPS/同日推断/默认时区），视频容器 UTC
-   时间按配置时区转为本地 naive 时间；月度目录只取本地 `year/month`。
+3. 照片时区由 `TimezoneResolver` 解析（GPS/同日推断/默认时区），视频容器 UTC时间按配置时区转为本地 naive 时间；月度目录只取本地 `year/month`。
 
 时间来源和格式范围见 [`media-support.md`](media-support.md)。
 
-不使用账本中的 UTC `taken_at`。例如
-`2026-01-01 00:30 +08:00` 必须进入 `2026-01`，而不是 UTC 对应的
-`2025-12`。
+不使用账本中的 UTC `taken_at`。例如`2026-01-01 00:30 +08:00` 必须进入 `2026-01`，而不是 UTC 对应的`2025-12`。
 
 目录月份和文件名前缀来自同一个 `photo_time`，避免两者不一致。
 
@@ -100,20 +93,16 @@ photos:
 - `photo_locations` 允许同一哈希同时记录旧平铺位置和新月度位置；
 - 上传决策仍只依赖内容哈希和 `state`，不依赖路径。
 
-`reconcile`、`audit`、`ledger import --from-nas` 和
-`audit --hash --adopt` 必须递归处理相对路径。
+`reconcile`、`audit`、`ledger import --from-nas` 和`audit --hash --adopt` 必须递归处理相对路径。
 
 ---
 
 ## 6. 上传与冲突
 
 - 上传前创建最终文件所在月份目录；
-- 临时文件仍放在 `<destination.photos_root>/.temp` 第一层，不跟随 monthly
-  子目录；文件名基于规范最终 basename（冲突改名不影响临时名），并在配置了
-  `host_id` 时加 `<host_id>-<run_id>-` 前缀隔离；
+- 临时文件仍放在 `<destination.photos_root>/.temp` 第一层，不跟随 monthly子目录；文件名基于规范最终 basename（冲突改名不影响临时名），并在配置了`host_id` 时加 `<host_id>-<run_id>-` 前缀隔离；
 - journal 同时记录最终相对路径和临时文件名，中断后可精确清理；
-- 最终名冲突规则不变：在同一月份目录内使用
-  `YYYYMMDD_HHMMSS_mmm_原名__<hash8>.ext`、`..._<hash8>_2.ext` 等候选；
+- 最终名冲突规则不变：在同一月份目录内使用`YYYYMMDD_HHMMSS_mmm_原名__<hash8>.ext`、`..._<hash8>_2.ext` 等候选；
 - 冲突复用检查必须使用完整远端路径，不能只用相对名。
 
 ---
@@ -130,42 +119,30 @@ photos:
 
 ## 8. 旧文件、切换布局与迁移边界
 
-> 设计决策（2026-12-18）：目录布局是上传时的路径策略，不是照片库的整体整理
-> 状态。本项目不提供存量布局迁移或重排工具（包括自动迁移和一次性脚本）。
+> 设计决策（2026-12-18）：目录布局是上传时的路径策略，不是照片库的整体整理状态。本项目不提供存量布局迁移或重排工具（包括自动迁移和一次性脚本）。
 
 - `photos.layout` 只影响以后上传的目标路径；
 - `flat` 和 `monthly` 可以长期混存，且是受支持的正常状态；
 - 切换布局只影响未来上传，不会移动、删除或改写已有文件；
-- 用户如希望照片库保持统一布局，应在首次使用时根据预计照片量和相册软件
-  习惯选定布局，不要频繁切换；
-- 请勿通过手工移动 NAS 文件来模拟迁移：账本中的 `name` 和
-  `photo_locations` 是历史位置记录，手工移动不会更新它们，`reconcile` /
+- 用户如希望照片库保持统一布局，应在首次使用时根据预计照片量和相册软件习惯选定布局，不要频繁切换；
+- 请勿通过手工移动 NAS 文件来模拟迁移：账本中的 `name` 和`photo_locations` 是历史位置记录，手工移动不会更新它们，`reconcile` /
   `audit` 会报告 missing 或 unknown。
 
 不提供迁移的设计原因：
 
-1. 账本只追加且当前没有移动/位置失效语义：不能改写已推送段的 `name`，
-   `photo_locations` 也不会删除旧位置；新增移动事件需要 schema 兼容设计；
-2. 目标后端没有安全的 `move_no_overwrite` 原语，大库批量移动需要可恢复
-   journal、备份与冲突处理；
-3. 批量改名会影响相册应用、共享链接、hooks 和外部索引，成本超出本工具
-   职责；
+1. 账本只追加且当前没有移动/位置失效语义：不能改写已推送段的 `name`，`photo_locations` 也不会删除旧位置；新增移动事件需要 schema 兼容设计；
+2. 目标后端没有安全的 `move_no_overwrite` 原语，大库批量移动需要可恢复journal、备份与冲突处理；
+3. 批量改名会影响相册应用、共享链接、hooks 和外部索引，成本超出本工具职责；
 4. 混存不会影响同步、去重、对账、审计、恢复和核验的正确性。
 
-如果未来重新评估该决策，必须先完成账本位置变更语义（移动事件或当前位置模型）、
-后端安全移动原语、可恢复迁移流程及备份/冲突策略，再更新本文档和用户文档。
+如果未来重新评估该决策，必须先完成账本位置变更语义（移动事件或当前位置模型）、后端安全移动原语、可恢复迁移流程及备份/冲突策略，再更新本文档和用户文档。
 
 ---
 
 ## 9. `--dry-run` 与 `preview`
 
-- `preview` 是完全离线的本地预览：与 `sync --dry-run` 共享 EXIF/容器时间
-  回退、重命名与目标路径计算，但只读本地缓存/清单，不访问 NAS、不构建目标
-  后端、不播放声音/通知、不触发钩子；逐项输出 `source -> target`，超过
-  100 条截断并输出剩余数量，最后输出目标目录汇总；
-- `sync/watch --dry-run` 是在线只读预演：读取最新 NAS 账本并检查目标可写性，
-  但同样不哈希、不上传、不写清单，且不向 NAS 写入（不推送 outbox、不创建远端
-  目录）；两项都只对候选新照片输出预览；
+- `preview` 是完全离线的本地预览：与 `sync --dry-run` 共享 EXIF/容器时间回退、重命名与目标路径计算，但只读本地缓存/清单，不访问 NAS、不构建目标后端、不播放声音/通知、不触发钩子；逐项输出 `source -> target`，超过100 条截断并输出剩余数量，最后输出目标目录汇总；
+- `sync/watch --dry-run` 是在线只读预演：读取最新 NAS 账本并检查目标可写性，但同样不哈希、不上传、不写清单，且不向 NAS 写入（不推送 outbox、不创建远端目录）；两项都只对候选新照片输出预览；
 - `preview` 仅依赖已有本地状态；缓存/清单缺失或损坏时按全部候选预览并告警。
 
 ---

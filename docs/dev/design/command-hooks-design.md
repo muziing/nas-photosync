@@ -21,9 +21,7 @@ NAS PhotoSync 需要一个统一的外部命令机制，同时覆盖两类需求
 - **无头通知**：无桌面会话时把同步结果推送到手机、聊天工具或监控系统；
 - **同步后集成**：同步结束后触发相册扫描、外部脚本或其他自动化。
 
-此前设计草案中分别出现过 `feedback.notifications.command` 与
-`hooks.post_sync_command` 两个字段，但二者只是默认事件不同，执行语义一致。
-本设计统一为顶层 `hooks.commands` 列表，不内置任何第三方服务适配器。
+此前设计草案中分别出现过 `feedback.notifications.command` 与`hooks.post_sync_command` 两个字段，但二者只是默认事件不同，执行语义一致。本设计统一为顶层 `hooks.commands` 列表，不内置任何第三方服务适配器。
 
 非目标：
 
@@ -60,8 +58,7 @@ hooks:
 - 字符串命令使用 `shlex.split` 拆分，默认不经过 shell；
 - 不需要管道/重定向时优先使用 argv 列表，Windows 尤其推荐列表；
 - 第一版不支持 shell 展开、通配符与命令替换；复杂逻辑写包装脚本；
-- 任意字段非法的条目会**整条禁用并记录 WARNING**；非法 `events` 不会
-  回退成默认事件，避免命令在用户未预期的事件上运行；
+- 任意字段非法的条目会**整条禁用并记录 WARNING**；非法 `events` 不会回退成默认事件，避免命令在用户未预期的事件上运行；
 - `hooks.commands: []` 为默认值，表示关闭；
 - 所有条目按配置顺序串行执行，每条独立超时。
 
@@ -92,14 +89,12 @@ hooks:
 
 - 普通 U 盘等良性跳过不触发任何钩子；
 - 操作锁冲突不触发钩子；
-- `dry_run` 不会被订阅 `success`/`failure`/`partial` 的命令收到，必须显式
-  订阅 `dry_run`；
+- `dry_run` 不会被订阅 `success`/`failure`/`partial` 的命令收到，必须显式订阅 `dry_run`；
 - `started`、`ejected` 为未来保留名称，当前配置中出现视为未知事件。
 
 ### 3.2 watch 控制流事件
 
-`watch` / `watch --loop` 的配置错误、预检失败、等待超时归入 `failure`，
-使用 `status` 区分：
+`watch` / `watch --loop` 的配置错误、预检失败、等待超时归入 `failure`，使用 `status` 区分：
 
 | 场景 | event | status | exit_code |
 |---|---|---|---:|
@@ -107,8 +102,7 @@ hooks:
 | 环境预检失败 | `failure` | `watch_preflight_failed` | 2 |
 | 等待超时 | `failure` | `watch_timeout` | 3 |
 
-配置加载本身失败时无法读取 hooks 配置，因此不会触发钩子。外部钩子与桌面
-通知配置独立，`feedback.notifications.mode: "off"` 不会关闭钩子。
+配置加载本身失败时无法读取 hooks 配置，因此不会触发钩子。外部钩子与桌面通知配置独立，`feedback.notifications.mode: "off"` 不会关闭钩子。
 
 ---
 
@@ -141,8 +135,7 @@ hooks:
 
 字段约定：
 
-- 同步结果的 `status` 使用 `SyncStatus.value`；watch 控制流使用
-  `watch_config_error` / `watch_preflight_failed` / `watch_timeout`；
+- 同步结果的 `status` 使用 `SyncStatus.value`；watch 控制流使用`watch_config_error` / `watch_preflight_failed` / `watch_timeout`；
 - `mount_point`、`device` 可能为 `null`；
 - 不包含逐文件路径、文件名、GPS、完整异常堆栈；
 - `detail` 为英文技术细节，可能为空；
@@ -172,23 +165,16 @@ NASPHOTOSYNC_VERSION
 
 ## 5. 执行语义
 
-- `sync` / `nasphotosync` 无子命令 / `sync --udev` 在得到 `SyncResult` 后触发
-  一次事件；
-- `watch` / `watch --loop` 的同步结果仍由 `runner.run()` 触发；控制流失败由
-  watch 流程触发；
-- `status`、`audit`、`reconcile`、`ledger`、`verify-card`、`preview` 等维护/诊断
-  命令不触发；
+- `sync` / `nasphotosync` 无子命令 / `sync --udev` 在得到 `SyncResult` 后触发一次事件；
+- `watch` / `watch --loop` 的同步结果仍由 `runner.run()` 触发；控制流失败由watch 流程触发；
+- `status`、`audit`、`reconcile`、`ledger`、`verify-card`、`preview` 等维护/诊断命令不触发；
 - 命令使用 `subprocess.run` 同步执行，不经过 shell；
 - 匹配事件的命令按配置顺序串行执行，执行期间仍持有同步操作锁；
 - 每条命令独立超时，默认 10 秒；多条命令最坏延迟为超时之和；
-- 超时、非零退出码、命令不存在、权限错误或意外异常只记录 WARNING，
-  不影响同步结果、退出码或账本写入；
-- stdout/stderr 始终被捕获，不继承主进程 stdout，保证 `sync --json`
-  输出纯净；
-- 日志只记录钩子序号、事件、退出码/超时/启动失败与截断的调试输出，
-  不记录完整命令行参数和完整 JSON 载荷，避免 token / URL 泄露；
-- 第一版使用 `subprocess.run(timeout=...)` 终止直接子进程，文档说明后代
-  进程可能残留的风险。
+- 超时、非零退出码、命令不存在、权限错误或意外异常只记录 WARNING，不影响同步结果、退出码或账本写入；
+- stdout/stderr 始终被捕获，不继承主进程 stdout，保证 `sync --json`输出纯净；
+- 日志只记录钩子序号、事件、退出码/超时/启动失败与截断的调试输出，不记录完整命令行参数和完整 JSON 载荷，避免 token / URL 泄露；
+- 第一版使用 `subprocess.run(timeout=...)` 终止直接子进程，文档说明后代进程可能残留的风险。
 
 ---
 
@@ -233,20 +219,14 @@ app/watch_loop.py          # watch --loop 控制流事件
 
 ## 8. 用户接入示例
 
-本项目不内置 ntfy、Webhook 或第三方推送适配器，推荐由包装脚本读取环境变量后
-调用外部服务。完整的 ntfy 包装脚本、配置示例与安全说明统一维护在用户文档
-[`../../user/notifications.md`](../../user/notifications.md) 第 3.2 节；
-设计文档不再保留第二份脚本，避免示例漂移。复杂脚本可读取 stdin JSON，不需要
-解析本地化文案；token/主题等敏感值通过环境变量或受保护文件提供。
+本项目不内置 ntfy、Webhook 或第三方推送适配器，推荐由包装脚本读取环境变量后调用外部服务。完整的 ntfy 包装脚本、配置示例与安全说明统一维护在用户文档[`../../user/notifications.md`](../../user/notifications.md) 第 3.2 节；设计文档不再保留第二份脚本，避免示例漂移。复杂脚本可读取 stdin JSON，不需要解析本地化文案；token/主题等敏感值通过环境变量或受保护文件提供。
 
 ---
 
 ## 9. 测试
 
-- `tests/platforms/test_command.py`：无 shell 执行、stdin/env 传递、非零退出、
-  超时与 OSError；
-- `tests/app/test_hooks.py`：事件分类、JSON/env 载荷、顺序执行、失败日志、
-  watch 失败事件与构建器；
+- `tests/platforms/test_command.py`：无 shell 执行、stdin/env 传递、非零退出、超时与 OSError；
+- `tests/app/test_hooks.py`：事件分类、JSON/env 载荷、顺序执行、失败日志、watch 失败事件与构建器；
 - `tests/app/test_hook_config.py`：配置默认值、非法条目禁用与 doctor 钩子检查；
 - `tests/app/test_runner_hooks.py`：runner 钩子异常隔离；
 - `tests/app/test_watch_hooks.py`：watch 控制流钩子触发与异常隔离。
