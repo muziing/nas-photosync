@@ -157,6 +157,28 @@ class TestTemplates:
         assert "libexec%%" in rendered
         assert rendered.endswith(" %i")
 
+    def test_render_automount_escapes_user_group_percent(self, context):
+        """automount drop-in 的用户/组特殊字符经过 % 转义并保留 %i"""
+        special = replace(
+            context,
+            user="alice%ops",
+            group="users%team",
+            udev_helper=context.home / "libexec%" / "helper",
+        )
+        rendered = system.render_template(
+            system.read_template(system.AUTOMOUNT_DROPIN_TEMPLATE), special
+        )
+        helper_rendered = str(special.udev_helper).replace("%", "%%")
+        assert (
+            "ExecStartPre=+/usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin "
+            f"{helper_rendered} mount %i alice%%ops users%%team"
+        ) in rendered
+        assert (
+            "ExecStopPost=+/usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin"
+            in rendered
+        )
+        assert helper_rendered in rendered
+
     @pytest.mark.parametrize(
         ("field", "bad_value"),
         [
@@ -387,7 +409,9 @@ class TestInstallUdev:
         clean_prefix = (
             "ExecStartPre=+/usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin"
         )
-        assert f"{clean_prefix} {helper} mount %i" in text
+        assert (
+            f"{clean_prefix} {helper} mount %i {context.user} {context.group}" in text
+        )
         stop_prefix = "ExecStopPost=+/usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin"
         assert f"{stop_prefix} {helper} unmount %i" in text
         assert "@CLI_BIN_DIR@" not in text
@@ -467,7 +491,7 @@ class TestInstallUdev:
         text = dropin.read_text(encoding="utf-8")
         assert "system udev-mount" not in text
         assert "system udev-unmount" not in text
-        assert f"{helper} mount %i" in text
+        assert f"{helper} mount %i {context.user} {context.group}" in text
         assert str(context.executable) not in text
 
     def test_install_without_automount_migrates_user_cli_path(
@@ -631,6 +655,64 @@ class TestInstallUdev:
             )
             is False
         )
+
+    def test_dropin_legacy_detector_migrates_old_helper_without_run_user(self, context):
+        """SEC-03 helper drop-in 未传运行用户/组时判定为需要迁移"""
+        helper = context.udev_helper.as_posix()
+        old = (
+            "ExecStartPre=+/usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin "
+            f"{helper} mount %i\n"
+            "ExecStopPost=+/usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin "
+            f"{helper} unmount %i\n"
+        )
+        assert system._dropin_needs_migration(old, context) is True
+        new = (
+            "ExecStartPre=+/usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin "
+            f"{helper} mount %i {context.user} {context.group}\n"
+            "ExecStopPost=+/usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin "
+            f"{helper} unmount %i\n"
+        )
+        assert system._dropin_needs_migration(new, context) is False
+
+    def test_dropin_legacy_detector_handles_malformed_quotes_for_old_helper(
+        self, context
+    ):
+        """含未闭合引号的旧 helper 行仍按首 token/末尾 %i 判定迁移"""
+        content = (
+            f'ExecStartPre=+"/usr/bin/env {context.udev_helper.as_posix()} mount %i\n'
+        )
+        assert system._dropin_needs_migration(content, context) is True
+
+    def test_install_without_automount_migrates_old_helper_dropin(
+        self, context, tmp_path, monkeypatch
+    ):
+        """旧 helper 格式 drop-in 在不带 --automount 重装时自动升级"""
+        monkeypatch.setattr(systemd, "reload_udev", lambda: None)
+        monkeypatch.setattr(systemd, "reload_systemd", lambda: None)
+        helper_dir = tmp_path / "libexec"
+        helper = helper_dir / systemd.UDEV_HELPER_NAME
+        dropin = system.automount_dropin_path(tmp_path / "units")
+        dropin.parent.mkdir(parents=True)
+        old = (
+            "[Service]\n"
+            "ExecStartPre=+/usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin "
+            f"{helper.as_posix()} mount %i\n"
+        )
+        dropin.write_text(old, encoding="utf-8")
+
+        report = system.install_udev(
+            context,
+            unit_dir=tmp_path / "units",
+            rules_dir=tmp_path / "rules",
+            helper_dir=helper_dir,
+            automount=False,
+        )
+
+        assert len(report.actions) == 4
+        updated = dropin.read_text(encoding="utf-8")
+        assert f"{helper} mount %i {context.user} {context.group}" in updated
+        assert report.actions[-1].backup is not None
+        assert report.actions[-1].backup.read_text(encoding="utf-8") == old
 
     def test_existing_dropin_unreadable_fails_closed(
         self, context, tmp_path, monkeypatch

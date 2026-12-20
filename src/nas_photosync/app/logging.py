@@ -14,7 +14,19 @@ from pathlib import Path
 from typing import Any
 
 from nas_photosync.app.config import Config
+from nas_photosync.core.filenames import escape_control_characters
 from nas_photosync.core.fsutil import ensure_private_dir, open_regular_file
+
+# exifread 调试日志会逐项转储 EXIF 标签；除 GPS 外，镜头/机身序列号、
+# 所有者、作者与版权信息也不应进入排障日志。
+_SENSITIVE_EXIF_LOG_KEYWORDS = (
+    "gps",
+    "serial",
+    "owner",
+    "artist",
+    "copyright",
+    "uniqueid",
+)
 
 
 def _close_handlers(logger: logging.Logger) -> None:
@@ -67,15 +79,65 @@ class PrivateRotatingFileHandler(RotatingFileHandler):
             raise
 
 
+class SafeFormatter(logging.Formatter):
+    """转义日志消息、异常与堆栈中控制字符的格式化器"""
+
+    def formatMessage(self, record: logging.LogRecord) -> str:  # noqa: N802
+        """
+        格式化并转义日志消息
+
+        对格式化后的消息（含参数插值结果）中的控制字符、行分隔符与格式控制
+        字符进行转义，避免文件名、路径或第三方异常文本伪造日志行或污染终端；
+        正常路径与英文文本保持原样。
+
+        Args:
+            record: 日志记录
+
+        Returns:
+            已转义控制字符的日志消息
+        """
+        return escape_control_characters(super().formatMessage(record))
+
+    def formatException(self, ei: Any) -> str:  # noqa: N802
+        """
+        格式化并转义异常堆栈文本
+
+        异常文本可能包含不可信的路径、文件名或第三方错误信息；整体转义控制
+        字符（包括其中的换行），避免伪造日志记录。堆栈结构仍可通过 ``\\n``
+        转义序列辨认。
+
+        Args:
+            ei: ``sys.exc_info()`` 风格的异常信息元组
+
+        Returns:
+            已转义控制字符的异常文本
+        """
+        return escape_control_characters(super().formatException(ei))
+
+    def formatStack(self, stack_info: str) -> str:  # noqa: N802
+        """
+        格式化并转义显式堆栈信息
+
+        Args:
+            stack_info: 通过 ``stack_info=True`` 传入的堆栈文本
+
+        Returns:
+            已转义控制字符的堆栈文本
+        """
+        return escape_control_characters(super().formatStack(stack_info))
+
+
 class ExifGpsFilter(logging.Filter):
-    """过滤 exifread 输出中的 GPS 字段日志，避免泄露拍摄位置。"""
+    """过滤 exifread 日志中的 GPS 与敏感 EXIF 字段，避免泄露隐私。"""
 
     def filter(self, record: logging.LogRecord) -> bool:
         """
         判断一条日志记录是否允许输出
 
-        exifread 在 DEBUG 级别会逐项转储 EXIF 标签，其中包含 GPS 坐标；
-        这里丢弃 exifread 日志中带 ``GPS`` 的记录，其余日志保持不变。
+        exifread 在 DEBUG 级别会逐项转储 EXIF 标签字典，其中包含 GPS 坐标、
+        序列号、所有者与版权等敏感信息；这里丢弃 exifread 及其子 logger 中
+        消息（含参数插值结果）命中敏感关键词（大小写不敏感）的记录，其余
+        日志保持不变。
 
         Args:
             record: 待过滤的日志记录
@@ -83,8 +145,10 @@ class ExifGpsFilter(logging.Filter):
         Returns:
             ``True`` 表示保留该记录，``False`` 表示丢弃
         """
-        if record.name == "exifread" or record.name.startswith("exifread."):
-            if "GPS" in record.getMessage():
+        name = record.name.casefold()
+        if name == "exifread" or name.startswith("exifread."):
+            message = record.getMessage().casefold()
+            if any(keyword in message for keyword in _SENSITIVE_EXIF_LOG_KEYWORDS):
                 return False
         return True
 
@@ -115,7 +179,7 @@ def setup_logging(config: Config) -> None:
     gps_filter = ExifGpsFilter()
     console_handler = logging.StreamHandler(sys.stderr)
     console_handler.setLevel(level)
-    console_format = logging.Formatter(
+    console_format = SafeFormatter(
         "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
     )
     console_handler.setFormatter(console_format)

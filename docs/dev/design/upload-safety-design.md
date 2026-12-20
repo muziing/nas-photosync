@@ -2,7 +2,7 @@
 
 > 文档类型：功能设计
 > 状态：已实现
-> 最后更新：2026-12-19
+> 最后更新：2026-12-20
 > 相关文档：
 > [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)（文档索引）、
 > [`development.md`](../development.md)（开发手册）、
@@ -51,7 +51,8 @@ os.fsync(file)
 ```
 
 这样候选照片只从源卡完整读取一次，复制阶段得到的哈希直接用于去重、清单、
-账本和上传校验；被过滤掉的照片不会真正写到 SSD。
+账本和上传校验；被过滤掉的照片不会 commit 为最终缓存对象，也不做 fsync 或
+读回校验，临时 `.part` 会直接删除。
 
 `<seq>` 是会话内递增的固定宽度序号。相机卡允许不同 DCIM 子目录出现同名
 文件（如 `100CANON/IMG_0001.JPG` 与 `101CANON/IMG_0001.JPG`，或拍摄 9999
@@ -177,10 +178,35 @@ min(cache.max_size_gb, 可用空间 - cache.min_free_gb)
 - 缓存暂存名同样经过规范化并预留 `.part` 后缀长度，避免暂存路径携带
   控制字符或超过文件系统限制。
 
+不可信文本进入终端或日志前统一转义（SEC-11）：
+
+- `core/filenames.py` 的 `escape_control_characters` 把 `\n`、`\r`、`\t`
+  转义为可见的 `\n`/`\r`/`\t` 文本序列，把其他 C0/C1/DEL 控制字符、
+  Unicode 行分隔符、代理项与 `Cf` 格式控制字符（如双向文本覆盖符）转义为
+  `\xNN`/`\uNNNN`/`\UNNNNNNNN`；普通路径（包括 Windows 反斜杠路径与中文）
+  保持原样可读；
+- `preview`、`verify-card`、`inspect`、`status`、`reconcile`、`audit`、
+  `restore`、`ignore`、`system`、`doctor`、`config`、`ledger` 等人类可读
+  输出与 udev helper 输出在打印前转义文件名、路径、DCF/EXIF 文本、卡标识
+  与错误信息；所有 `--json` 输出保持合法 JSON（标准 `\uXXXX`/`\n` 转义），
+  解析后仍是原始文本；
+- `app/logging.py` 的 `SafeFormatter` 转义消息参数、异常与堆栈文本中的
+  控制字符（堆栈换行同样转义，只保留 logging 自身的结构分隔）；CLI 入口
+  在配置加载前还为 `logging.lastResort` 安装同一安全格式化器，避免锁冲突等
+  早期错误日志输出原始控制字符；
+- `ExifGpsFilter` 丢弃 `exifread` 及其子 logger 中命中 `gps`、`serial`、
+  `owner`、`artist`、`copyright`、`uniqueid`（大小写不敏感，含参数插值）
+  的记录；`media/exif.py`、`media/heif.py`、`media/timezone.py` 以及扫描/预览
+  中的 EXIF/GPS 异常日志只记录异常类型，不拼接第三方异常文本，避免带出坐标
+  或敏感字段。
+
 SFTP 批处理构造不再拼接未转义字符串：`put`/`get` 参数先拒绝控制字符、
 双引号、反斜杠、glob 通配符与 `..` 段，再用双引号引用；`run_sftp_batch`
 额外拒绝空行或含控制字符的命令。所有平台的文件上传统一使用 `sftp put`，
-不再使用旧版 OpenSSH `scp` 的远端 shell 路径语义。
+不再使用旧版 OpenSSH `scp` 的远端 shell 路径语义。SFTP 其他远端 shell
+命令统一强制绝对 POSIX 路径并使用 `--`（如 `mkdir -p --`、`find --`、
+`rm -f --`、`mv -f --`）；本地 `exiftool` 导入改用 argv 列表并加 `--`，
+移除 `LocalBackend.run_shell`（SEC-08）。
 
 若规范名已被占用，按下面顺序寻找可用名字：
 
@@ -514,8 +540,8 @@ transfer:
 
 - 每次同步在第一批上传前执行一次；
 - SFTP 后端命令：
-  `find <remote>/.temp -maxdepth 1 -type f -mmin +N -print0`；使用 NUL 分隔，
-  兼容空格和换行文件名；`find -mmin` 不可用时记 debug 并跳过；
+  `find -- <remote>/.temp -maxdepth 1 -type f -mmin +N -print0`；使用 NUL
+  分隔，兼容空格和换行文件名；`find -mmin` 不可用时记 debug 并跳过；
 - `local` 后端直接遍历 `.temp` 目录并按文件 mtime 清理，不需要远端 `find`；
 - 只接受 basename，拒绝路径分隔符，避免越界删除；
 - SFTP 删除按 30 KB 命令长度分块，避免超过远端 shell 限制。
@@ -580,6 +606,9 @@ transfer:
 - 不覆盖与上传后校验：冲突候选、复用、校验模式、失败门控；
 - 文件名安全：控制字符/路径分隔符拒绝、Windows 非法字符与保留名、尾随
   空格/点、超长截断、暂存 `.part` 长度限制、SFTP 批处理单条命令断言；
+- 输出与日志安全：人类可读输出、JSON 输出、日志 formatter 对
+  `\x1b`/`\r`/`\n`/代理项/格式控制字符的转义，以及 GPS/敏感 EXIF 日志过滤
+  与异常文本不回显；
 - 超时：固定/自动计算、上限、批次汇总、超时回退、吞吐日志、SSH 保活；
 - 改名超时与重试：配置默认/非法回退、SFTP/WebDAV 四象限探测、探测失败不重试、
   `retry -> new/exists`、重试耗尽、退避等待、`retry -> exists` 冲突复用；

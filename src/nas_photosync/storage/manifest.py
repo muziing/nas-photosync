@@ -17,18 +17,36 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from nas_photosync.core.events import utc_now_iso
+from nas_photosync.core.fsutil import InsecurePrivatePathError
 from nas_photosync.storage.sqlite import (
     backup_corrupt,
+    clear_database_untrusted_marker,
     close_quietly,
     connect,
     connect_readonly,
+    database_hard_problems,
+    database_is_marked_untrusted,
+    database_permission_problems,
+    database_untrusted_marker,
+    discard_database_files,
+    mark_database_untrusted,
     secure_database_files,
+    sqlite_schema_problems,
 )
 
 logger = logging.getLogger(__name__)
 
 # 当前清单 schema 版本
 SCHEMA_VERSION = 1
+
+_MANIFEST_TABLES = frozenset({"cards", "card_files"})
+_MANIFEST_INDEXES = frozenset(
+    {
+        "idx_card_files_hash",
+        "idx_card_files_verified",
+        "idx_card_files_relpath_nocase",
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -80,7 +98,24 @@ class ManifestStore:
         """
         self.db_path = Path(db_path).expanduser()
         self.read_only = read_only
+        self.permission_anomalies: tuple[str, ...] = ()
+        problems = database_permission_problems(self.db_path)
+        marked_untrusted = database_is_marked_untrusted(self.db_path)
         if read_only:
+            if problems or marked_untrusted:
+                if problems and not marked_untrusted:
+                    try:
+                        mark_database_untrusted(self.db_path, "; ".join(problems))
+                    except OSError as exc:
+                        logger.warning(
+                            "Failed to persist untrusted manifest marker %s: %s",
+                            self.db_path,
+                            exc,
+                        )
+                detail = "; ".join(problems) or "manifest is marked untrusted"
+                raise InsecurePrivatePathError(
+                    "manifest database is untrusted: " + detail
+                )
             try:
                 self._conn = connect_readonly(self.db_path)
                 self._validate_readonly_schema()
@@ -88,7 +123,40 @@ class ManifestStore:
                 close_quietly(getattr(self, "_conn", None))
                 raise
             return
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        reasons = list(problems)
+        if marked_untrusted:
+            marker = database_untrusted_marker(self.db_path)
+            reasons.append(f"untrusted manifest marker present: {marker}")
+        untrusted = bool(reasons)
+        self.permission_anomalies = tuple(reasons)
+        if self.permission_anomalies:
+            logger.warning(
+                "Manifest database is untrusted; isolating manifest: %s",
+                "; ".join(self.permission_anomalies),
+            )
+        hard_problems = database_hard_problems(self.db_path) if untrusted else []
+        if untrusted:
+            try:
+                mark_database_untrusted(
+                    self.db_path,
+                    "; ".join(self.permission_anomalies),
+                )
+            except OSError as exc:
+                logger.warning(
+                    "Failed to persist untrusted manifest marker %s: %s",
+                    self.db_path,
+                    exc,
+                )
+            if not hard_problems:
+                # 丢弃可能注入了伪造 card/entry 或恶意 schema 的清单文件，
+                # 由 connect 创建全新空清单；硬路径问题交给 connect 抛出错误。
+                discard_database_files(self.db_path)
+            else:
+                logger.warning(
+                    "Manifest path has hard security problems; refusing to "
+                    "rebuild in place: %s",
+                    "; ".join(hard_problems),
+                )
         try:
             self._conn = connect(self.db_path)
             self._init_schema()
@@ -98,23 +166,115 @@ class ManifestStore:
             )
             close_quietly(getattr(self, "_conn", None))
             backup_corrupt(self.db_path)
-            self._conn = connect(self.db_path)
-            self._init_schema()
+            try:
+                self._conn = connect(self.db_path)
+                self._init_schema()
+            except Exception:
+                close_quietly(getattr(self, "_conn", None))
+                raise
         except Exception:
             # schema 版本过新等非损坏错误也必须关闭连接后再抛出
             close_quietly(getattr(self, "_conn", None))
             raise
+        if untrusted:
+            if not self._schema_is_controlled():
+                close_quietly(self._conn)
+                raise OSError("rebuilt manifest database schema is not controlled")
+            # 已隔离重建为全新空清单：条目已作废，清除标记；当前实例仍保留
+            # permission_anomalies 让本次快速跳过与清单写入降级。
+            if not clear_database_untrusted_marker(self.db_path):
+                logger.warning(
+                    "Failed to clear untrusted manifest marker for %s; "
+                    "manifest remains untrusted",
+                    self.db_path,
+                )
+        elif not self._schema_is_controlled():
+            logger.error(
+                "Manifest database schema contains unexpected objects; "
+                "discarding and recreating: %s",
+                self.db_path,
+            )
+            close_quietly(self._conn)
+            discard_database_files(self.db_path)
+            self.permission_anomalies = (
+                "unexpected SQLite schema objects were detected and removed",
+            )
+            try:
+                mark_database_untrusted(
+                    self.db_path,
+                    self.permission_anomalies[0],
+                )
+            except OSError as exc:
+                logger.warning(
+                    "Failed to persist untrusted manifest marker %s: %s",
+                    self.db_path,
+                    exc,
+                )
+            try:
+                self._conn = connect(self.db_path)
+                self._init_schema()
+            except Exception:
+                close_quietly(getattr(self, "_conn", None))
+                raise
+            if not self._schema_is_controlled():
+                close_quietly(self._conn)
+                raise OSError("rebuilt manifest database schema is not controlled")
+            if not clear_database_untrusted_marker(self.db_path):
+                logger.warning(
+                    "Failed to clear untrusted manifest marker for %s; "
+                    "manifest remains untrusted",
+                    self.db_path,
+                )
+
+    @property
+    def trusted_permissions(self) -> bool:
+        """清单文件、边车与父目录权限/属主是否可信且无异常 schema"""
+        return not self.permission_anomalies
+
+    def _schema_is_controlled(self) -> bool:
+        """
+        校验当前清单 schema 仅包含受控表与索引
+
+        Returns:
+            ``True`` 表示未发现 trigger/view/未知对象；查询失败也按不可信处理
+        """
+        try:
+            problems = sqlite_schema_problems(
+                self._conn,
+                allowed_tables=_MANIFEST_TABLES,
+                allowed_indexes=_MANIFEST_INDEXES,
+            )
+        except sqlite3.Error as exc:
+            logger.warning("Cannot inspect manifest schema: %s", exc)
+            return False
+        if problems:
+            logger.error(
+                "Manifest schema contains unexpected objects: %s",
+                "; ".join(problems),
+            )
+            return False
+        return True
 
     def _validate_readonly_schema(self) -> None:
         """
         校验只读清单具备预览所需的表
 
-        只执行 ``SELECT ... LIMIT 1`` 探针，不写入任何数据；表缺失或损坏时
-        抛出异常，由调用方降级为无本地清单。
+        只执行 ``SELECT ... LIMIT 1`` 探针，不写入任何数据；表缺失、损坏或
+        存在非受控 schema 对象时抛出异常，由调用方降级为无本地清单。
 
         Raises:
             sqlite3.DatabaseError: 清单损坏或 schema 不兼容
         """
+        problems = sqlite_schema_problems(
+            self._conn,
+            allowed_tables=_MANIFEST_TABLES,
+            allowed_indexes=_MANIFEST_INDEXES,
+        )
+        if problems:
+            raise sqlite3.DatabaseError(
+                "manifest database schema contains unexpected objects: "
+                + "; ".join(problems)
+            )
         self._conn.execute("SELECT card_id FROM cards LIMIT 1").fetchall()
         self._conn.execute("SELECT card_id, relpath FROM card_files LIMIT 1").fetchall()
 
@@ -407,6 +567,11 @@ class ManifestStore:
         ts: str | None = None,
     ) -> None:
         """标记文件已经通过完整 SHA-256 确认"""
+        if not self.trusted_permissions:
+            logger.warning(
+                "Refusing to mark manifest entry as verified: manifest is untrusted"
+            )
+            return
         moment = ts or _now_iso()
         with self._conn:
             self._conn.execute(

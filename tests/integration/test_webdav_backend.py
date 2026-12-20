@@ -373,9 +373,9 @@ class TestWebDAVCLIAndDiagnostics:
 
     def test_import_from_nas_accepts_backend_without_capabilities(self) -> None:
         """没有 capabilities 属性的旧测试替身仍按支持处理"""
-        backend = MagicMock(spec=["hash_files", "run_shell"])
+        backend = MagicMock(spec=["hash_files", "run_exiftool"])
         backend.hash_files.return_value = {}
-        backend.run_shell.return_value = "[]"
+        backend.run_exiftool.return_value = "[]"
         client = MagicMock()
         client.paths.segment_max_events = 500
         store = MagicMock()

@@ -139,18 +139,25 @@ class RemoteBackend(Protocol):
         """删除目标文件"""
         ...
 
-    def download_file(self, remote_path: str, local_path: Path) -> int:
+    def download_file(
+        self,
+        remote_path: str,
+        local_path: Path,
+        *,
+        max_bytes: int | None = None,
+    ) -> int:
         """流式下载远端文件到本地路径
 
         Args:
             remote_path: 逻辑远端路径
             local_path: 本地目标文件路径
+            max_bytes: 可选实际下载字节硬上限；超出时应安全失败
 
         Returns:
             实际写入的字节数
 
         Raises:
-            TargetError: 目标端不存在、认证、权限或网络错误
+            TargetError: 目标端不存在、认证、权限、网络错误或超过大小上限
             OSError: 本地文件写入失败
         """
         ...
@@ -159,8 +166,13 @@ class RemoteBackend(Protocol):
         """判断目标路径是否存在"""
         ...
 
-    def run_shell(self, command: str, timeout: int = 60) -> str:
-        """在目标端执行 shell 命令并返回 stdout"""
+    def run_exiftool(self, photo_root: str, timeout: int) -> str:
+        """在目标端以安全方式调用 exiftool 并返回 stdout JSON 文本
+
+        实现必须校验 ``photo_root`` 为绝对路径、不以 ``-`` 开头且不含
+        控制字符/NUL；远程 shell 实现需为路径加 ``--`` 与安全引用，本地
+        实现应使用 argv 列表且不经过 shell。
+        """
         ...
 
     def hash_files(

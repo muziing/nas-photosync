@@ -3,7 +3,7 @@
 > 文档类型：安装前置条件
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-16
+> 最后更新：2026-12-20
 
 NAS PhotoSync 支持三种目标端：
 
@@ -35,6 +35,16 @@ Windows，通过 SSH 上传时都需要先完成本页准备。
 - 该用户对照片目录有写权限；
 - 一个用于保存账本的持久目录，且该用户对它也有写权限；
 - NAS 与本机之间网络稳定，能完成长时间上传。
+
+工具前提：NAS PhotoSync 不在 NAS 上安装 Python 或 agent，但 SFTP 后端依赖 NAS
+上的常规命令：
+
+- SFTP 正常同步需要 `ssh`、`sftp`、`find`、`mkdir`、`cat`、`mv` 等基础命令；
+- SFTP `reconcile` / `audit --hash` 需要 GNU `find` 与 `sha256sum`（可选
+  `nice`、`ionice`）；
+- SFTP `ledger import --from-nas` / `audit --hash --adopt` 额外需要 `exiftool`；
+- `backend: local` 在运行机器上调用 `exiftool` 完成导入/采纳（Docker 镜像已内置）；
+- `backend: webdav` 由客户端流式下载并使用内置解析器，不依赖 `exiftool`。
 
 NAS PhotoSync 默认使用的路径示例：
 
@@ -69,7 +79,7 @@ photos:
 
 ## 2. 准备 SSH 密钥
 
-NAS PhotoSync 只使用密钥认证，不保存密码。推荐使用 Ed25519 密钥。
+SFTP 后端只使用密钥认证，不保存密码。推荐使用 Ed25519 密钥。
 
 ### Linux / macOS
 
@@ -174,7 +184,7 @@ ssh -p 22 -i "$env:USERPROFILE\.ssh\id_ed25519" YOUR_NAS_USER@YOUR_NAS_HOST "ech
 
 ## 5. 安全注意事项
 
-- 不要把密码写进配置文件；NAS PhotoSync 不读取密码字段；
+- 不要把密码写进配置文件；SFTP 后端不读取密码字段（WebDAV 密码保存在独立的 `password_file` 中）；
 - 私钥权限应保持仅当前用户可读（Linux 下通常是 `600`）；
 - NAS 上建议使用专用用户或受限制账号，不要用 `root`；
 - 保持 `strict_host_key_checking: true` 和 `batch_mode: true`（显式 `false` 会被拒绝，`doctor` 与 `watch` 预检会报错）；

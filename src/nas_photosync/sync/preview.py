@@ -63,6 +63,11 @@ class PreviewConfig(Protocol):
         ...
 
     @property
+    def verified_ttl_days(self) -> int:
+        """可信清单条目最长有效天数；``0`` 表示不限制"""
+        ...
+
+    @property
     def source_card_id(self) -> str:
         """卡片标识读取策略"""
         ...
@@ -232,7 +237,11 @@ def _build_preview_items(
             try:
                 exif_time = scanner.read_exif_datetime(photo.path)
             except Exception as exc:  # noqa: BLE001 - EXIF 读取失败回退 mtime
-                logger.debug("preview: failed to read EXIF for %s: %s", photo.path, exc)
+                logger.debug(
+                    "preview: failed to read EXIF for %s (%s)",
+                    photo.path,
+                    type(exc).__name__,
+                )
                 exif_time = None
 
             photo_time = (
@@ -302,6 +311,7 @@ def _build_plan(
         enabled=deps.config.fast_skip_known == "auto",
         full_hash=request.full_hash,
         verify_sample=0,
+        verified_ttl_days=deps.config.verified_ttl_days,
     )
     if manifest is None:
         return FastSkipPlan.candidates_only(

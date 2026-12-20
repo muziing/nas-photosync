@@ -209,6 +209,46 @@ def test_legacy_english_docs_directory_is_removed() -> None:
     assert not LEGACY_EN_DOCS_DIR.exists()
 
 
+def test_english_user_docs_link_english_mirrors() -> None:
+    """英文用户文档指向 docs/user/ 的相对链接必须使用 .en.md 镜像"""
+    failures: list[str] = []
+    english_docs = [*sorted(USER_DOCS_DIR.glob(f"*{EN_DOCS_SUFFIX}"))]
+    index_en = REPO_ROOT / "docs" / "index.en.md"
+    if index_en.is_file():
+        english_docs.append(index_en)
+
+    for path in english_docs:
+        for line_number, target in _iter_links(path):
+            path_part = unquote(target.split("#", 1)[0])
+            if not path_part.endswith(".md"):
+                continue
+            resolved = (path.parent / path_part).resolve()
+            if resolved.parent != USER_DOCS_DIR:
+                continue
+            if resolved.name.endswith(EN_DOCS_SUFFIX):
+                continue
+            relative_path = path.relative_to(REPO_ROOT)
+            failures.append(f"{relative_path}:{line_number}: {target}")
+
+    assert not failures, "英文用户文档引用了中文镜像而非英文镜像:\n" + "\n".join(
+        failures
+    )
+
+
+def test_configuration_doc_default_block_matches_code() -> None:
+    """配置参考的完整默认配置块必须与代码默认值保持一致"""
+    import yaml
+
+    from nas_photosync.app.config_defaults import default_config
+
+    doc = (REPO_ROOT / "docs" / "user" / "configuration.md").read_text(encoding="utf-8")
+    section = doc.split("## 10. 完整默认配置", 1)[1]
+    block = re.search(r"```yaml\n(.*?)\n```", section, re.S)
+    assert block is not None, "docs/user/configuration.md 缺少默认配置 YAML 块"
+    documented = yaml.safe_load(block.group(1))
+    assert documented == default_config()
+
+
 def test_markdown_relative_links_exist() -> None:
     """所有 Markdown 相对链接都必须指向存在的文件或目录"""
     failures: list[str] = []

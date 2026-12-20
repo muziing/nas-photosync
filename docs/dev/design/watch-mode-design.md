@@ -4,7 +4,7 @@
 > 状态：当前 `watch` 设计；相机卡识别细节以
 > [`card-detection-design.md`](card-detection-design.md) 为准。
 > Windows 已于 2026-12-11 完成当前版本实机回归（见 14.2.1）。
-> 最后更新：2026-12-18
+> 最后更新：2026-12-20
 > 适用平台：普通 Linux 桌面、Windows 10/11
 >
 > 本文只描述 `watch` 的生命周期、CLI、锁、卸载和平台差异。DCF/EXIF 识别
@@ -137,7 +137,11 @@ source:
   文件名模式；`media.include_videos` 控制视频是否参与识别；
 - `source.eject` 缺省或非法值回退为 `auto`；
 - 配置使用深度合并，缺少的新字段会自动补齐；
-- `watch` 配置在运行前统一校验，数值越界或类型错误时退出码为 2。完整字段以
+- `watch` 配置在运行前统一校验，数值越界、非有限值（`NaN`/`Infinity`）、转换
+  溢出或类型错误时退出码为 2；所有秒数字段不得超过 10 年（`315360000` 秒），
+  `poll_interval_sec` 必须大于 0，其余不得为负。`--timeout` / `--interval`
+  覆盖值与配置使用同样的有限值与范围约束，`--verify-sample` 必须是非负 32 位
+  整数。完整字段以
   [`../../user/configuration.md`](../../user/configuration.md) 为准。
 
 ### 4.4 退出码
@@ -253,6 +257,10 @@ source:
 - 卡片一直插着时不会重复同步；需要拔出后重新插入；
 - `SIGTERM` 返回 0，`SIGINT` 返回 130；信号语义仅 POSIX 有效，Windows 上
   `os.kill` 会直接终止进程，不作为常驻部署目标；
+- 信号处理器只设置停止标志与退出码，不在处理器内写日志或获取锁；信号日志在
+  处理器之外记录。常驻等待（等待卡片、稳定确认、等待移除、锁冲突与空闲间隔）
+  使用最长 0.25 秒的分段休眠并检查停止标志，收到 `SIGTERM`/`SIGINT` 后尽快
+  退出，不会被长 `loop_interval_sec` 或 `removed_settle_sec` 拖延；
 - 锁冲突时记录日志并等待下一轮，不排队；
 - 预检、配置错误、等待超时仍返回 2/3；
 - 等待移除属于轮询：检测命中降为 DEBUG，只在"发现卡/卡移除"时记录 INFO；
@@ -486,7 +494,7 @@ Windows 细节：
 - `watch` 空闲等待不持锁，因此 `status` 不被阻塞；
 - `watch` 同步阶段遇忙立即退出 1，不排队、不等待；当前版本只支持单卡；
 - `watch --loop` 同步阶段遇忙记录日志并等待下一轮；
-- `verify-card` 与维护任务默认阻塞等待；`inspect` / `doctor` / `system` 不持锁；
+- `verify-card`、`preview` 与维护任务默认阻塞等待；`inspect` / `doctor` / `system` 不持锁；
 - 进程退出或崩溃时由操作系统释放锁，不产生“死锁文件”。
 
 ## 11. 卸载策略
@@ -560,7 +568,8 @@ OpenSSH 对默认端口 22 使用纯主机名记录，只有非默认端口才�
 
 - Windows 下禁用 `ControlMaster` / `ControlPath` / `ControlPersist`；
 - POSIX 保持连接复用；
-- `ControlPath` 默认基于临时目录生成，不硬编码 `/tmp`；
+- `ControlPath` 优先使用 `$XDG_RUNTIME_DIR/nas-photosync`（`0700` 私有目录），
+  缺失或不可用时回退到按 UID 隔离的临时私有目录，不直接硬编码 `/tmp`；
 - 所有平台单文件与批量上传统一使用 `sftp put`，避免旧版 OpenSSH `scp`
   把远端路径交给远端 shell 解释，也避免 `C:\...` 的盘符冒号歧义；
 - 批量上传使用一个 SFTP 批处理文件，本地路径统一转换为 POSIX 形式；路径
@@ -605,7 +614,8 @@ OpenSSH 对默认端口 22 使用纯主机名记录，只有非默认端口才�
 - `watch`：超时、启动已插卡、插卡后发现、U 盘忽略、空卡、多卡、锁冲突、
   同步失败、`--mount-point`、`--no-eject`、Ctrl+C、`local` 后端预检与不支持
   后端（smb/ftp）预检；
-- `watch_loop`：常驻循环、卡移除确认、信号、锁冲突等待下一轮；
+- `watch_loop`：常驻循环、卡移除确认、信号处理器只设置停止标志、分段可中断
+  等待、锁冲突等待下一轮、非有限/超大配置与覆盖值拒绝；
 - `hooks`：watch 控制流失败事件与异常隔离；
 - `locking`：POSIX 与 Windows 分支、阻塞/非阻塞、权限与锁文件初始化；
 - `remote` / `uploader`：Windows 禁用连接复用、`sftp put` 回退、含空格路径、

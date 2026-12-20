@@ -41,6 +41,10 @@ JOURNAL_RETENTION_DAYS = 14
 # 已成功上传的状态值；其余状态都视为仍可能残留临时文件
 _STATE_UPLOADED = "uploaded"
 
+# journal 读取上限：避免损坏或恶意放大的文件占满内存/CPU
+MAX_JOURNAL_FILE_BYTES = 16 * 1024 * 1024
+MAX_JOURNAL_LINES = 100_000
+
 
 @dataclass(frozen=True)
 class JournalItem:
@@ -336,14 +340,16 @@ class UploadJournal:
 
     def _read_records(self, path: Path) -> list[dict[str, Any]]:
         """
-        读取 journal 记录，跳过损坏行
+        流式逐行读取 journal 记录，跳过损坏行并限制大小/行数
 
         Args:
             path: journal 文件路径
 
         Returns:
-            解析成功的记录列表；读取失败时返回已解析部分
+            解析成功的记录列表；读取失败或超限时返回已解析部分
         """
+        records: list[dict[str, Any]] = []
+        fd = -1
         try:
             fd = open_regular_file(
                 path,
@@ -351,33 +357,53 @@ class UploadJournal:
                 enforce_mode=None,
                 purpose="journal file",
             )
+            info = os.fstat(fd)
+            if info.st_size > MAX_JOURNAL_FILE_BYTES:
+                logger.warning(
+                    "Skipping upload journal %s: size %s exceeds limit %s bytes",
+                    path,
+                    info.st_size,
+                    MAX_JOURNAL_FILE_BYTES,
+                )
+                return []
             with os.fdopen(fd, encoding="utf-8") as handle:
-                lines = handle.read().splitlines()
+                fd = -1
+                for line_number, line in enumerate(handle, 1):
+                    if line_number > MAX_JOURNAL_LINES:
+                        logger.warning(
+                            "Stopping read of upload journal %s after %s lines "
+                            "(limit %s)",
+                            path,
+                            line_number - 1,
+                            MAX_JOURNAL_LINES,
+                        )
+                        break
+                    if not line.strip():
+                        continue
+                    try:
+                        record = json.loads(line)
+                    except json.JSONDecodeError:
+                        logger.warning(
+                            "Ignoring corrupt line %s in upload journal %s",
+                            line_number,
+                            path,
+                        )
+                        continue
+                    if not isinstance(record, dict):
+                        logger.warning(
+                            "Ignoring non-object record at line %s in upload "
+                            "journal %s",
+                            line_number,
+                            path,
+                        )
+                        continue
+                    records.append(record)
         except (OSError, UnicodeError) as exc:
             logger.warning("Failed to read upload journal %s: %s", path, exc)
-            return []
-
-        records: list[dict[str, Any]] = []
-        for line_number, line in enumerate(lines, 1):
-            if not line.strip():
-                continue
-            try:
-                record = json.loads(line)
-            except json.JSONDecodeError:
-                logger.warning(
-                    "Ignoring corrupt line %s in upload journal %s",
-                    line_number,
-                    path,
-                )
-                continue
-            if not isinstance(record, dict):
-                logger.warning(
-                    "Ignoring non-object record at line %s in upload journal %s",
-                    line_number,
-                    path,
-                )
-                continue
-            records.append(record)
+            return records
+        finally:
+            if fd >= 0:
+                os.close(fd)
         return records
 
     def _parse_pending(self, path: Path) -> tuple[list[tuple[int, str]], set[int]]:

@@ -651,3 +651,229 @@ def test_preflight_webdav_checks_optional_dependency(tmp_path, monkeypatch):
 
     monkeypatch.setattr("nas_photosync.target.webdav.load_httpx", missing_httpx)
     assert watch._preflight(config) is False
+
+
+class TestWatchNumericValidationAndInterruptibleWait:
+    """watch 数值参数防御与可中断等待测试"""
+
+    @pytest.mark.parametrize(
+        "kwargs",
+        [
+            {"interval": float("nan")},
+            {"interval": float("inf")},
+            {"interval": 1e12},
+            {"interval": 10**400},
+            {"interval": "nan"},
+            {"timeout": float("nan")},
+            {"timeout": float("inf")},
+            {"timeout": 1e12},
+            {"timeout": 10**400},
+            {"timeout": "inf"},
+        ],
+    )
+    def test_non_finite_overrides_return_two(self, watch_config, kwargs):
+        """NaN/Infinity/溢出/超大参数安全返回 2 并通知"""
+        notify = MagicMock()
+        assert watch.watch_once(watch_config, notify_func=notify, **kwargs) == 2
+        assert notify.call_args.args[0].title == "NAS PhotoSync：watch 参数错误"
+
+    def test_sleep_interruptible_returns_early_when_already_stopped(self):
+        """已请求停止时不再休眠"""
+        slept: list[float] = []
+        assert watch._sleep_interruptible(5, lambda: True, sleep_func=slept.append)
+        assert slept == []
+
+    def test_sleep_interruptible_splits_long_sleep(self):
+        """长休眠按短分段执行并在结束后返回 False"""
+        slept: list[float] = []
+        assert not watch._sleep_interruptible(
+            0.75, lambda: False, sleep_func=slept.append
+        )
+        assert slept == [0.25, 0.25, 0.25]
+
+    def test_sleep_interruptible_stops_between_segments(self):
+        """分段之间出现停止请求时立即返回 True"""
+        slept: list[float] = []
+        stopped = {"value": False}
+
+        def fake_sleep(seconds: float) -> None:
+            """记录分段休眠并模拟信号到达"""
+            slept.append(seconds)
+            stopped["value"] = True
+
+        assert watch._sleep_interruptible(
+            1.0, lambda: stopped["value"], sleep_func=fake_sleep
+        )
+        assert slept == [watch.INTERRUPTIBLE_SLEEP_STEP]
+
+    def test_confirm_settle_interruptible_stops(self, monkeypatch, tmp_path):
+        """稳定等待期间收到停止请求时返回 False 且不再确认卡"""
+        slept: list[float] = []
+        monkeypatch.setattr(watch, "_sleep", slept.append)
+        detector = MagicMock()
+        assert not watch._confirm_settle(
+            detector, tmp_path, 2.0, should_stop=lambda: True
+        )
+        assert slept == []
+        detector.detect_camera_sd_card.assert_not_called()
+
+    def test_confirm_settle_interruptible_completes(self, monkeypatch, tmp_path):
+        """稳定等待未收到停止请求时按分段完成并继续确认"""
+        slept: list[float] = []
+        monkeypatch.setattr(watch, "_sleep", slept.append)
+        monkeypatch.setattr(watch, "_is_valid_card", lambda *a, **k: True)
+        assert watch._confirm_settle(
+            MagicMock(), tmp_path, 0.5, should_stop=lambda: False
+        )
+        assert slept == [0.25, 0.25]
+
+    def test_wait_for_card_interruptible_without_timeout(
+        self, watch_config, monkeypatch
+    ):
+        """无限等待在休眠分段期间响应停止请求"""
+        stopped = {"value": False}
+        slept: list[float] = []
+
+        def fake_sleep(seconds: float) -> None:
+            """记录分段休眠并设置停止请求"""
+            slept.append(seconds)
+            stopped["value"] = True
+
+        monkeypatch.setattr(watch, "list_candidate_mounts", lambda *a, **k: [])
+        monkeypatch.setattr(watch, "_sleep", fake_sleep)
+        assert (
+            watch._wait_for_card(
+                watch_config,
+                MagicMock(),
+                mount_point=None,
+                timeout=0,
+                interval=5,
+                settle_sec=0,
+                should_stop=lambda: stopped["value"],
+            )
+            is None
+        )
+        assert slept and max(slept) <= watch.INTERRUPTIBLE_SLEEP_STEP
+
+    def test_wait_for_card_interruptible_with_timeout(self, watch_config, monkeypatch):
+        """有限超时等待在休眠分段期间响应停止请求"""
+        stopped = {"value": False}
+
+        def fake_sleep(seconds: float) -> None:
+            """模拟信号在休眠期间到达"""
+            stopped["value"] = True
+
+        monkeypatch.setattr(watch, "list_candidate_mounts", lambda *a, **k: [])
+        monkeypatch.setattr(watch, "_sleep", fake_sleep)
+        assert (
+            watch._wait_for_card(
+                watch_config,
+                MagicMock(),
+                mount_point=None,
+                timeout=5,
+                interval=5,
+                settle_sec=0,
+                should_stop=lambda: stopped["value"],
+            )
+            is None
+        )
+
+    def test_wait_for_card_stops_after_settle_failure(
+        self, watch_config, monkeypatch, tmp_path
+    ):
+        """候选卡稳定确认失败后若已请求停止则立即返回 None"""
+        card = tmp_path / "card"
+        card.mkdir()
+        checks = iter([False, True])
+        monkeypatch.setattr(watch, "_scan_candidates", lambda *a, **k: [card])
+        monkeypatch.setattr(watch, "_is_valid_card", lambda *a, **k: False)
+        assert (
+            watch._wait_for_card(
+                watch_config,
+                MagicMock(),
+                mount_point=card,
+                timeout=5,
+                interval=1,
+                settle_sec=0,
+                should_stop=lambda: next(checks, True),
+            )
+            is None
+        )
+
+    def test_wait_for_card_stops_after_confirm_settle_stopped(
+        self, watch_config, monkeypatch, tmp_path
+    ):
+        """稳定等待期间收到停止请求时返回 None"""
+        card = tmp_path / "card"
+        card.mkdir()
+        checks = iter([False, False, True])
+        monkeypatch.setattr(watch, "_scan_candidates", lambda *a, **k: [card])
+        monkeypatch.setattr(watch, "_sleep", lambda seconds: None)
+        assert (
+            watch._wait_for_card(
+                watch_config,
+                MagicMock(),
+                mount_point=card,
+                timeout=0,
+                interval=1,
+                settle_sec=2,
+                should_stop=lambda: next(checks, True),
+            )
+            is None
+        )
+
+    def test_wait_for_card_stops_before_scanning(self, watch_config, monkeypatch):
+        """进入等待前已收到停止请求时立即返回 None"""
+        monkeypatch.setattr(
+            watch, "_scan_candidates", lambda *a, **k: pytest.fail("should not scan")
+        )
+        assert (
+            watch._wait_for_card(
+                watch_config,
+                MagicMock(),
+                mount_point=None,
+                timeout=0,
+                interval=1,
+                settle_sec=0,
+                should_stop=lambda: True,
+            )
+            is None
+        )
+
+    def test_wait_for_card_interruptible_completes_interval(
+        self, watch_config, monkeypatch
+    ):
+        """无限等待的间隔休眠完成后继续轮询，并在下一轮响应停止"""
+        checks = iter([False, False, False, True])
+        monkeypatch.setattr(watch, "list_candidate_mounts", lambda *a, **k: [])
+        monkeypatch.setattr(watch, "_sleep", lambda seconds: None)
+        assert (
+            watch._wait_for_card(
+                watch_config,
+                MagicMock(),
+                mount_point=None,
+                timeout=0,
+                interval=0.1,
+                settle_sec=0,
+                should_stop=lambda: next(checks, True),
+            )
+            is None
+        )
+
+    def test_wait_for_card_interruptible_times_out(
+        self, watch_config, clock, monkeypatch
+    ):
+        """可中断等待在未收到停止请求时按超时返回 None"""
+        monkeypatch.setattr(watch, "list_candidate_mounts", lambda *a, **k: [])
+        assert (
+            watch._wait_for_card(
+                watch_config,
+                MagicMock(),
+                mount_point=None,
+                timeout=0.25,
+                interval=1,
+                settle_sec=0,
+                should_stop=lambda: False,
+            )
+            is None
+        )

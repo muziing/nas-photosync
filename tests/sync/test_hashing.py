@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, patch
 
 from nas_photosync.core.results import SyncStatus
 from nas_photosync.sync.fastskip import FastSkipPlan
+from nas_photosync.sync.hashing import hash_candidates
 from nas_photosync.sync.pipeline import SyncRequest
 from tests.sync.factories import make_card, make_photo, make_pipeline
 
@@ -41,6 +42,35 @@ class TestHashCandidates:
 
         assert result is None
         assert new_photos == [photo]
+
+    def test_hash_candidates_untrusted_manifest_does_not_record_hashes(self, tmp_path):
+        """manifest 不可信时 record_manifest_hashes 也不会写入哈希条目"""
+        pipeline = make_pipeline()
+        photo = make_photo(tmp_path)
+        photo.content_hash = "a" * 64
+        pipeline.deps.scanner.calculate_hashes.return_value = [photo]
+        manifest = MagicMock()
+        manifest.trusted_permissions = False
+
+        with patch("nas_photosync.sync.hashing._update_manifest_after_scan") as update:
+            new_photos, result = hash_candidates(
+                FastSkipPlan(candidates=[photo]),
+                [photo],
+                card=make_card(),
+                mount_point=tmp_path,
+                scanner=pipeline.deps.scanner,
+                manifest=manifest,
+                processed=set(),
+                udev_mode=False,
+                feedback=pipeline.deps.feedback,
+                detected_mount=tmp_path,
+                full_hash_effective=True,
+                record_manifest_hashes=True,
+            )
+
+        assert new_photos == [photo]
+        assert result is None
+        assert update.call_args.kwargs["hashed_photos"] == []
 
     def test_hash_candidates_no_new_photos_in_udev_mode(self, tmp_path):
         """udev 模式下没有新照片时不响铃"""

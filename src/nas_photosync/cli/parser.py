@@ -7,7 +7,9 @@
 from __future__ import annotations
 
 import argparse
+import math
 
+from nas_photosync.app.config_parsers import MAX_CONFIG_INT, MAX_DURATION_SECONDS
 from nas_photosync.app.i18n import available_languages
 from nas_photosync.cli.commands.config import (
     PROFILE_CLIENT_LOCAL,
@@ -39,6 +41,84 @@ from nas_photosync.core.i18n import tr
 from nas_photosync.core.version import __version__
 
 
+def _parse_finite_float_argument(
+    text: str,
+    *,
+    name: str,
+    minimum: float,
+    exclusive: bool,
+) -> float:
+    """
+    解析有限浮点 CLI 参数
+
+    Args:
+        text: 原始参数文本
+        name: 参数名称，用于错误信息
+        minimum: 允许的最小值
+        exclusive: 为 ``True`` 时要求严格大于 ``minimum``
+
+    Returns:
+        校验通过的有限浮点数
+
+    Raises:
+        argparse.ArgumentTypeError: 不是数字、非有限、超出合理范围或小于最小值
+    """
+    try:
+        value = float(text)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise argparse.ArgumentTypeError(f"{name} must be a number: {text!r}") from exc
+    if not math.isfinite(value) or value > MAX_DURATION_SECONDS:
+        raise argparse.ArgumentTypeError(
+            f"{name} must be a finite number within range: {text!r}"
+        )
+    if value < minimum or (exclusive and value == minimum):
+        comparator = ">" if exclusive else ">="
+        raise argparse.ArgumentTypeError(
+            f"{name} must be {comparator} {minimum:g}: {text!r}"
+        )
+    return value
+
+
+def _parse_timeout_argument(text: str) -> float:
+    """解析 ``--timeout``：非负有限秒数"""
+    return _parse_finite_float_argument(
+        text, name="--timeout", minimum=0.0, exclusive=False
+    )
+
+
+def _parse_interval_argument(text: str) -> float:
+    """解析 ``--interval``：正有限秒数"""
+    return _parse_finite_float_argument(
+        text, name="--interval", minimum=0.0, exclusive=True
+    )
+
+
+def _parse_non_negative_int_argument(text: str) -> int:
+    """
+    解析非负整数 CLI 参数
+
+    Args:
+        text: 原始参数文本
+
+    Returns:
+        0 到 ``MAX_CONFIG_INT`` 之间的整数
+
+    Raises:
+        argparse.ArgumentTypeError: 不是整数、为负数或超大
+    """
+    try:
+        value = int(text)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise argparse.ArgumentTypeError(
+            f"expected a non-negative integer: {text!r}"
+        ) from exc
+    if value < 0 or value > MAX_CONFIG_INT:
+        raise argparse.ArgumentTypeError(
+            f"expected a non-negative integer within range: {text!r}"
+        )
+    return value
+
+
 def _add_fast_skip_options(parser: argparse.ArgumentParser) -> None:
     """为 sync / watch 添加快速跳过相关参数"""
     parser.add_argument(
@@ -53,7 +133,7 @@ def _add_fast_skip_options(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument(
         "--verify-sample",
-        type=int,
+        type=_parse_non_negative_int_argument,
         default=None,
         help=tr(
             "Number of photos to spot-check this run; 0 disables (default from config)"
@@ -150,7 +230,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     watch_parser.add_argument(
         "--timeout",
-        type=float,
+        type=_parse_timeout_argument,
         default=None,
         help=tr(
             "Seconds to wait for a valid card; 0 means no limit (default from config)"
@@ -158,7 +238,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     watch_parser.add_argument(
         "--interval",
-        type=float,
+        type=_parse_interval_argument,
         default=None,
         help=tr("Polling interval in seconds (default from config)"),
     )

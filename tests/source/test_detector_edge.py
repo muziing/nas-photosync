@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import subprocess
 from unittest.mock import MagicMock, patch
@@ -59,18 +60,50 @@ class TestDetectorCommandBranches:
         with patch("subprocess.run", side_effect=FileNotFoundError("sudo")):
             assert SDCardDetector().mount_sd_card("/dev/sda1", tmp_path / "sd") is False
 
-    def test_find_mount_source_success(self):
-        """findmnt 返回块设备路径"""
-        result = MagicMock(stdout="/dev/sda1\n", returncode=0)
-        with patch("subprocess.run", return_value=result):
-            assert (
-                SDCardDetector()._find_mount_source(detector_module.Path("/media/card"))
-                == "/dev/sda1"
-            )
+    def test_find_mount_source_success(self, tmp_path):
+        """findmnt --mountpoint 返回匹配 TARGET 且 lsblk 为候选设备时成功"""
+        mount_point = tmp_path / "card"
+        calls: list[list[str]] = []
+
+        def fake_run(command, **_kwargs):
+            """按命令返回 findmnt 与 lsblk 输出"""
+            calls.append(list(command))
+            if command[0] == "findmnt":
+                return MagicMock(stdout=f"/dev/sda1 {mount_point}\n", returncode=0)
+            if command[0] == "lsblk":
+                return MagicMock(
+                    stdout=json.dumps(
+                        {
+                            "blockdevices": [
+                                {"tran": "usb", "rm": False, "hotplug": False}
+                            ]
+                        }
+                    ),
+                    returncode=0,
+                )
+            raise AssertionError(f"unexpected command: {command}")
+
+        with patch("subprocess.run", side_effect=fake_run):
+            assert SDCardDetector()._find_mount_source(mount_point) == "/dev/sda1"
+        assert calls[0] == [
+            "findmnt",
+            "--noheadings",
+            "--output",
+            "SOURCE,TARGET",
+            "--mountpoint",
+            str(mount_point),
+        ]
+        assert calls[1][:5] == [
+            "lsblk",
+            "--json",
+            "--nodeps",
+            "--output",
+            "TRAN,RM,HOTPLUG",
+        ]
 
     def test_find_mount_source_rejects_non_device(self):
         """返回非 /dev 路径时视为无法确定"""
-        result = MagicMock(stdout="overlay\n", returncode=0)
+        result = MagicMock(stdout="overlay /media/card\n", returncode=0)
         with patch("subprocess.run", return_value=result):
             assert (
                 SDCardDetector()._find_mount_source(detector_module.Path("/media/card"))
@@ -113,25 +146,34 @@ class TestDetectorCommandBranches:
             assert detector.unmount_sd_card(tmp_path) is True
 
     def test_unmount_sudo_failure_returns_false(self, tmp_path):
-        """sudo umount 非零退出时返回 False"""
+        """udisksctl 失败且 sudo umount 非零退出时返回 False"""
         detector = SDCardDetector()
+
+        def fake_run(command, **_kwargs):
+            """udisksctl 不可用，sudo umount 失败"""
+            if command[0] == "udisksctl":
+                raise FileNotFoundError("udisksctl")
+            raise subprocess.CalledProcessError(1, "umount", stderr=b"target busy")
+
         with (
-            patch.object(detector, "_find_mount_source", return_value=None),
-            patch(
-                "subprocess.run",
-                side_effect=subprocess.CalledProcessError(
-                    1, "umount", stderr=b"target busy"
-                ),
-            ),
+            patch.object(detector, "_find_mount_source", return_value="/dev/sda1"),
+            patch("subprocess.run", side_effect=fake_run),
         ):
             assert detector.unmount_sd_card(tmp_path) is False
 
     def test_unmount_sudo_missing_returns_false(self, tmp_path):
-        """sudo 不存在时返回 False"""
+        """udisksctl 与 sudo 都不存在时返回 False"""
         detector = SDCardDetector()
+
+        def fake_run(command, **_kwargs):
+            """两次命令调用都报告命令缺失"""
+            if command[0] == "udisksctl":
+                raise FileNotFoundError("udisksctl")
+            raise FileNotFoundError("sudo")
+
         with (
-            patch.object(detector, "_find_mount_source", return_value=None),
-            patch("subprocess.run", side_effect=FileNotFoundError("sudo")),
+            patch.object(detector, "_find_mount_source", return_value="/dev/sda1"),
+            patch("subprocess.run", side_effect=fake_run),
         ):
             assert detector.unmount_sd_card(tmp_path) is False
 

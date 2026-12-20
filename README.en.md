@@ -95,7 +95,8 @@ mounted directory), `--profile client-webdav` (WebDAV, install
 you only fill in the NAS address, credentials, and the photo/ledger
 directories; before the first sync you can preview read-only with
 `nasphotosync inspect` and `nasphotosync preview`, which stay fully local, never
-contact the NAS, and write nothing.
+contact the NAS, and write no manifest/ledger/cache business state (`preview`
+may only create or update the local operation lock and log file).
 
 For step-by-step install commands, follow the install guide for your scenario
 in the table below; all configuration fields are in the

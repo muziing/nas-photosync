@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import hashlib
+import inspect
 import logging
 import os
 import posixpath
@@ -37,12 +38,16 @@ from nas_photosync.target.contracts import (
     RemoteFile,
     TargetError,
     TargetNotFoundError,
+    TargetUnavailableError,
 )
 
 logger = logging.getLogger(__name__)
 
 # 本地哈希与临时文件读取的块大小
 _CHUNK_SIZE = 1024 * 1024
+
+# 单文件下载硬上限：不依赖服务端自报大小，避免恶意/异常响应无限增长
+MAX_REMOTE_DOWNLOAD_BYTES = 32 * 1024 * 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -139,23 +144,85 @@ def _create_temp_path(remote_relative: str) -> Path:
     return Path(name)
 
 
-def _hash_local_file(path: Path) -> tuple[str, int]:
+def _hash_local_file(
+    path: Path,
+    *,
+    max_bytes: int | None = None,
+) -> tuple[str, int]:
     """
     流式计算本地临时文件的 SHA-256 与实际大小
 
     Args:
         path: 本地文件路径
+        max_bytes: 可选读取字节上限；超限时中止并抛出
+            :class:`TargetUnavailableError`
 
     Returns:
         ``(小写十六进制摘要, 字节数)``
+
+    Raises:
+        TargetUnavailableError: 实际读取字节数超过 ``max_bytes``
     """
     digest = hashlib.sha256()
     size = 0
     with open(path, "rb") as handle:
         for chunk in iter(lambda: handle.read(_CHUNK_SIZE), b""):
-            digest.update(chunk)
             size += len(chunk)
+            if max_bytes is not None and size > max_bytes:
+                raise TargetUnavailableError(
+                    f"Local downloaded file exceeded size limit of {max_bytes} "
+                    f"bytes: {path.name}"
+                )
+            digest.update(chunk)
     return digest.hexdigest(), size
+
+
+def _accepts_max_bytes(backend: RemoteBackend) -> bool:
+    """
+    检查后端 ``download_file`` 是否支持 ``max_bytes`` 关键字参数
+
+    兼容未跟进新契约的测试/第三方后端：不支持时退回两参数调用，并在
+    下载后检查实际文件大小。
+
+    Args:
+        backend: 远端后端
+
+    Returns:
+        ``True`` 表示可传入 ``max_bytes``
+    """
+    try:
+        parameters = inspect.signature(backend.download_file).parameters
+    except (TypeError, ValueError):
+        return False
+    if "max_bytes" in parameters:
+        return True
+    return any(
+        parameter.kind is inspect.Parameter.VAR_KEYWORD
+        for parameter in parameters.values()
+    )
+
+
+def _download_with_limit(
+    backend: RemoteBackend,
+    remote_path: str,
+    temp_path: Path,
+    max_bytes: int,
+) -> int:
+    """
+    调用后端下载并在支持时将硬上限传入后端
+
+    Args:
+        backend: 远端后端
+        remote_path: 远端路径
+        temp_path: 本地临时文件
+        max_bytes: 允许下载的最大字节数
+
+    Returns:
+        后端报告的写入字节数
+    """
+    if _accepts_max_bytes(backend):
+        return backend.download_file(remote_path, temp_path, max_bytes=max_bytes)
+    return backend.download_file(remote_path, temp_path)
 
 
 def _mtime_fallback(
@@ -317,13 +384,16 @@ def scan_remote_media(
     since: float | None = None,
     max_size: int | None = None,
     metadata_predicate: Callable[[str], bool] | None = None,
+    max_download_bytes: int | None = None,
 ) -> RemoteScanResult:
     """
     逐个流式下载远端候选文件，计算哈希并按需读取元数据
 
     每个文件只调用一次 ``download_file``；临时文件在单个文件处理后立即
-    删除。被过滤条件排除的文件不会下载。单一文件在列举后消失（404）时
-    跳过并记录 warning；认证、权限、网络或本地写盘错误会中止扫描。
+    删除。被过滤条件排除的文件不会下载。单文件实际下载大小受硬上限约束，
+    不依赖服务端自报的 ``RemoteFile.size``；超过上限时记录英文错误并安全
+    失败。单一文件在列举后消失（404）时跳过并记录 warning；认证、权限、
+    网络或本地写盘错误会中止扫描。
 
     Args:
         backend: 远端后端
@@ -334,14 +404,23 @@ def scan_remote_media(
         max_size: 只处理不超过该字节数的文件
         metadata_predicate: 判断某相对路径是否需要解析元数据；``None``
             表示只计算哈希
+        max_download_bytes: 可选单文件下载硬上限；``None`` 使用
+            :data:`MAX_REMOTE_DOWNLOAD_BYTES`
 
     Returns:
         :class:`RemoteScanResult`
 
     Raises:
-        TargetError: 目标端认证、权限、网络或服务端错误
+        TargetError: 目标端认证、权限、网络、服务端错误或超过下载大小上限
         OSError: 本地临时文件读写失败
     """
+    hard_limit = (
+        MAX_REMOTE_DOWNLOAD_BYTES
+        if max_download_bytes is None
+        else max(0, int(max_download_bytes))
+    )
+    if max_size is not None:
+        hard_limit = min(hard_limit, max(0, int(max_size)))
     candidates = filter_candidates(
         backend.list_files(photo_root),
         extensions=extensions,
@@ -366,11 +445,37 @@ def scan_remote_media(
     hashes: dict[str, str] = {}
     records: list[ScannedMedia] = []
     for item in candidates:
+        if item.size > hard_limit:
+            logger.error(
+                "Remote file %s listed size %s exceeds download size limit %s bytes",
+                item.path,
+                item.size,
+                hard_limit,
+            )
+            raise TargetUnavailableError(
+                f"Remote file {item.path} exceeds download size limit of "
+                f"{hard_limit} bytes"
+            )
         remote_path = posixpath.join(photo_root, item.path)
         temp_path = _create_temp_path(item.path)
         try:
-            written = backend.download_file(remote_path, temp_path)
-            digest, actual_size = _hash_local_file(temp_path)
+            written = _download_with_limit(backend, remote_path, temp_path, hard_limit)
+            downloaded_size = temp_path.stat().st_size
+            if downloaded_size > hard_limit or written > hard_limit:
+                logger.error(
+                    "Remote file %s exceeded download size limit "
+                    "(listed %s, reported %s, actual %s, limit %s bytes)",
+                    item.path,
+                    item.size,
+                    written,
+                    downloaded_size,
+                    hard_limit,
+                )
+                raise TargetUnavailableError(
+                    f"Remote file {item.path} exceeded download size limit of "
+                    f"{hard_limit} bytes"
+                )
+            digest, actual_size = _hash_local_file(temp_path, max_bytes=hard_limit)
             if written != actual_size:
                 logger.warning(
                     "Downloaded byte count mismatch for %s: reported %s, read %s",

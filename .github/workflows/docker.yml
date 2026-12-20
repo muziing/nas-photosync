@@ -2,15 +2,25 @@
 #
 # 触发方式：
 #   - 推送 v* 标签（例如 v0.3.2）时构建并推送到 GHCR；
-#   - 也可以在 Actions 页面手动触发（workflow_dispatch）；
+#   - 也可以在 Actions 页面手动触发（workflow_dispatch），仅运行镜像内容冒烟，
+#     不推送镜像；
 #   - Pull Request 修改 Docker 相关文件时只运行镜像内容冒烟，不推送镜像。
 #
 # 产物：
-#   ghcr.io/<owner>/<repo>:<version>、:<major>.<minor>、:latest
+#   - 稳定版本（例如 v0.7.0）：ghcr.io/<owner>/<repo>:<version>、:<major>.<minor>、:latest；
+#   - 预发布版本（例如 v0.8.0rc1）：只发布明确的 :<version> 预发布 tag
+#     （如 :0.8.0rc1），不移动 :latest 与 :<major>.<minor>；
+#   - 发布镜像附带 BuildKit provenance（SLSA）与 SBOM attestation。
 #
 # 说明：
 #   - 默认镜像保持基础安装；WebDAV extra 只提供本地构建参数，
 #     不发布官方 `-webdav` tag；
+#   - 标签由 metadata-action 的 pep440 类型从 Git tag 生成，与 PyPI 的
+#     PEP 440 版本规则一致（支持 v0.8.0rc1 这类预发布版本）；flavor
+#     latest=auto 只为稳定版本生成 latest；
+#   - publish job 在登录 registry 和推送镜像前校验 tag 提交位于
+#     origin/master 历史且 tag 与项目版本一致（与 release.yml 等效），
+#     任意脱离 master 或版本不匹配的 v* tag 不会更新 GHCR latest；
 #   - 目前只构建 linux/amd64（NAS 主流架构）；需要 ARM 时把 PLATFORMS 改成
 #     linux/amd64,linux/arm64，同时确认运行环境已启用 QEMU/binfmt；
 #   - 镜像本身自带 venv 与依赖，运行期不需要联网，也不需要目标机器构建。
@@ -31,9 +41,10 @@ on:
       - ".github/workflows/docker.yml"
   workflow_dispatch:
 
+# 顶层只保留读取权限；packages: write 仅授予真正推送镜像的 publish job，
+# PR smoke 等 job 不会继承写包权限，也不登录任何 registry。
 permissions:
   contents: read
-  packages: write
 
 env:
   IMAGE_NAME: ghcr.io/${{ github.repository }}
@@ -41,12 +52,16 @@ env:
 
 jobs:
   smoke:
-    name: Smoke test image variants
+    name: Smoke test image variants (no credentials)
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # actions/checkout v7
+        with:
+          persist-credentials: false
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # docker/setup-buildx-action v4
@@ -85,13 +100,36 @@ jobs:
 
   publish:
     name: Build and push image
-    if: github.event_name != 'pull_request'
+    # 只有推送 v* tag 才发布镜像；PR 与 workflow_dispatch 仅运行 smoke，
+    # 避免手动触发/分支事件绕过版本发布语义或移动 latest。
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: [smoke]
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # actions/checkout v7
+        with:
+          # 需要完整历史与 tag 以校验 tag 提交位于 master 受保护分支
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # astral-sh/setup-uv v10.4.2
+        with:
+          version: "0.13.14"
+
+      - name: Verify tag commit is on master
+        run: |
+          git fetch --no-tags origin master:refs/remotes/origin/master
+          TAG_COMMIT="refs/tags/${GITHUB_REF_NAME}^{commit}"
+          git merge-base --is-ancestor "${TAG_COMMIT}" origin/master
+
+      - name: Check tag matches version
+        run: uv run --locked python devtools/check-version.py --expect "${GITHUB_REF_NAME#v}"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # docker/setup-buildx-action v4
@@ -108,10 +146,14 @@ jobs:
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302  # docker/metadata-action v6
         with:
           images: ${{ env.IMAGE_NAME }}
+          # 使用 pep440 类型与 PyPI 版本规则一致：稳定版本生成
+          # <version>/<major>.<minor>/latest；预发布版本（如 v0.8.0rc1）
+          # 只生成明确的 <version> 预发布 tag。
           tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest
+            type=pep440,pattern={{version}}
+            type=pep440,pattern={{major}}.{{minor}}
+          flavor: |
+            latest=auto
 
       - name: Build and push
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # docker/build-push-action v7
@@ -121,5 +163,9 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          # 发布镜像附带可追溯的 SLSA provenance 与 SPDX SBOM attestation；
+          # 仅推送 registry 时可用，smoke 的 load: true 构建不启用。
+          provenance: mode=max
+          sbom: true
           cache-from: type=gha
           cache-to: type=gha,mode=max

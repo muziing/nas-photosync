@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import io
+import logging
+import struct
 from pathlib import Path
 
 from nas_photosync.media import heif
+from nas_photosync.media.bmff import Box, read_box_header
 
 
 def _box(box_type: bytes, payload: bytes) -> bytes:
@@ -415,6 +419,149 @@ def test_zero_extent_entry_raises() -> None:
             base_offset_size=0,
             index_size=0,
         )
+
+
+def _infe(item_id: int) -> bytes:
+    """构造 v2 infe Exif 条目"""
+    return _box(
+        b"infe",
+        b"\x02\x00\x00\x00"
+        + struct.pack(">H", item_id)
+        + struct.pack(">H", 0)
+        + b"Exif"
+        + b"\x00",
+    )
+
+
+def _iloc_entry_v0(item_id: int, offset: int, length: int) -> bytes:
+    """构造 v0 iloc 单 extent 条目"""
+    return (
+        struct.pack(">H", item_id)
+        + struct.pack(">H", 0)
+        + struct.pack(">H", 1)
+        + struct.pack(">I", offset)
+        + struct.pack(">I", length)
+    )
+
+
+def test_find_exif_item_ids_stops_at_item_limit(monkeypatch, caplog) -> None:
+    """Exif item 数量超过检查上限时尽早停止并记录 debug 日志"""
+    monkeypatch.setattr(heif, "MAX_EXIF_ITEMS_TO_INSPECT", 2)
+    entries = b"".join(_infe(item_id) for item_id in (1, 2, 3))
+    iinf = _box(b"iinf", b"\x00\x00\x00\x00" + struct.pack(">H", 3) + entries)
+    meta = _box(b"meta", b"\x00" * 4 + iinf)
+    handle = io.BytesIO(meta)
+    meta_box = read_box_header(handle, 0, file_size=len(meta))
+    assert meta_box is not None
+    with caplog.at_level(logging.DEBUG, logger="nas_photosync.media.heif"):
+        assert heif._find_exif_item_ids(handle, meta_box, len(meta)) == [1, 2]
+    assert "Stopping HEIF Exif item scan" in caplog.text
+
+
+def test_parse_iloc_rejects_overlap_and_unsupported_entries(caplog) -> None:
+    """iloc 重叠 extent 提前停止；多 extent 条目视为损坏"""
+    payload = (
+        b"\x00\x00\x00\x00"
+        + bytes([0x44, 0x00])
+        + struct.pack(">H", 2)
+        + _iloc_entry_v0(1, 10, 20)
+        + _iloc_entry_v0(2, 15, 20)
+    )
+    box, handle = _box_from(payload, b"iloc")
+    with caplog.at_level(logging.DEBUG, logger="nas_photosync.media.heif"):
+        assert heif._parse_iloc(handle, box) == {1: (0, 10, 20)}
+    assert "overlapping extent" in caplog.text
+
+    unsupported = b"\x00\x00\x00\x00" + bytes([0x44, 0x00]) + struct.pack(">H", 1)
+    unsupported += struct.pack(">HHH", 1, 0, 2) + struct.pack(">II", 0, 10)
+    box, handle = _box_from(unsupported, b"iloc")
+    assert heif._parse_iloc(handle, box) == {}
+
+    bad_construction = (
+        b"\x01\x00\x00\x00"
+        + bytes([0x44, 0x00])
+        + struct.pack(">H", 1)
+        + struct.pack(">HHHH", 1, 2, 0, 1)
+        + struct.pack(">II", 0, 10)
+    )
+    box, handle = _box_from(bad_construction, b"iloc")
+    assert heif._parse_iloc(handle, box) == {}
+
+    v2_truncated_count = b"\x02\x00\x00\x00\x44\x00\x00\x00"
+    box, handle = _box_from(v2_truncated_count, b"iloc")
+    assert heif._parse_iloc(handle, box) == {}
+
+
+def test_read_exif_item_budget_overlap_and_idat_bounds(monkeypatch, caplog) -> None:
+    """读取前校验累计预算、重叠 extent 与 idat 负载边界并记录英文日志"""
+    budget = heif._ReadBudget(5)
+    assert budget.consume(-1) is False
+    assert budget.consume(6) is False
+    assert budget.consume(5) is True
+    assert budget.remaining == 0
+
+    meta_bytes = _box(b"meta", b"\x00" * 4)
+    meta_handle = io.BytesIO(meta_bytes)
+    meta = read_box_header(meta_handle, 0, file_size=len(meta_bytes))
+    assert meta is not None
+    dummy_iloc = Box(b"iloc", 0, 8, 8)
+    dummy_idat = Box(b"idat", 0, 16, 8)
+
+    def find_box(handle, start, end, box_type, *, file_size):
+        if box_type == b"iloc":
+            return dummy_iloc
+        if box_type == b"idat":
+            return dummy_idat
+        return None
+
+    monkeypatch.setattr(heif, "find_box", find_box)
+    monkeypatch.setattr(heif, "_parse_iloc", lambda _h, _b: {1: (0, 0, 10)})
+    handle = io.BytesIO(b"\x00" * 32)
+    seen: set[tuple[int, int]] = {(11, 12)}
+    assert (
+        heif._read_exif_item(handle, meta, 1, file_size=32, seen_extents=seen)
+        is not None
+    )
+    with caplog.at_level(logging.DEBUG, logger="nas_photosync.media.heif"):
+        assert (
+            heif._read_exif_item(handle, meta, 1, file_size=32, seen_extents=seen)
+            is None
+        )
+    assert "overlapping HEIF Exif item extent" in caplog.text
+
+    monkeypatch.setattr(heif, "_parse_iloc", lambda _h, _b: {1: (1, 9, 5)})
+    assert heif._read_exif_item(handle, meta, 1, file_size=32) is None
+
+    monkeypatch.setattr(heif, "_parse_iloc", lambda _h, _b: {1: (0, 0, 10)})
+    with caplog.at_level(logging.DEBUG, logger="nas_photosync.media.heif"):
+        assert (
+            heif._read_exif_item(
+                handle,
+                meta,
+                1,
+                file_size=32,
+                budget=heif._ReadBudget(9),
+            )
+            is None
+        )
+    assert "HEIF Exif read budget exhausted" in caplog.text
+
+
+def test_read_heif_info_limits_item_ids(make_heif, tmp_path, monkeypatch, caplog):
+    """返回 item 数量超过上限时只检查前几个并记录日志"""
+    path = make_heif(tmp_path / "a.heic")
+    calls: list[int] = []
+
+    def fake_read(_handle, _meta, item_id, **kwargs):
+        calls.append(item_id)
+        return None
+
+    monkeypatch.setattr(heif, "_find_exif_item_ids", lambda *args: [1, 2, 3, 4, 5])
+    monkeypatch.setattr(heif, "_read_exif_item", fake_read)
+    with caplog.at_level(logging.DEBUG, logger="nas_photosync.media.heif"):
+        assert heif.read_heif_info(path) is None
+    assert len(calls) == heif.MAX_EXIF_ITEMS_TO_INSPECT
+    assert "Limiting HEIF Exif inspection" in caplog.text
 
 
 def test_idat_construction_reads_payload(tmp_path: Path, monkeypatch) -> None:
