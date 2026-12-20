@@ -37,7 +37,7 @@ repos:
         args: [--strict, --config-file=pyproject.toml]
         additional_dependencies:
           # 精确版本与 uv.lock 保持一致，避免 pre-commit 隔离环境解析变动版本
-          - types-pyyaml==6.0.12.20261206
+          - types-pyyaml==6.0.12.20261215
           - exifread==3.5.1
           - timezonefinder==9.2.0
         files: ^src/
