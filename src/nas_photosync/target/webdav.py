@@ -989,6 +989,11 @@ class WebDAVBackend:
         del command, timeout
         raise TargetUnsupportedError("WebDAV backend does not support remote shells")
 
+    def run_exiftool(self, photo_root: str, timeout: int) -> str:
+        """WebDAV 不支持远端 exiftool，明确拒绝"""
+        del photo_root, timeout
+        raise TargetUnsupportedError("WebDAV backend does not support remote exiftool")
+
     def _propfind(
         self,
         remote_path: str,

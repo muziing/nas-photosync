@@ -359,6 +359,8 @@ class TestWebDAVConfigAndBackend:
         assert backend.sync_paths(["a"]) is None
         with pytest.raises(TargetUnsupportedError, match="shell"):
             backend.run_shell("echo hi")
+        with pytest.raises(TargetUnsupportedError, match="remote exiftool"):
+            backend.run_exiftool("/photos", 5)
         with pytest.raises(TargetUnsupportedError, match="SFTP"):
             backend.run_sftp_batch(["ls"], 5)
 

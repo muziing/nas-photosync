@@ -291,15 +291,17 @@ def detect_desktop_session() -> DesktopSession | None: ...
 
 ### 4.4 通知后端 `notify.py`
 
-- 首选 `notify-send`：
+- 首选 `notify-send`（`--` 结束选项解析，避免标题/正文以 `-` 开头被当作选项）：
 
   ```text
   notify-send --app-name NAS PhotoSync --icon camera-photo \
-              --urgency normal|critical --expire-time <ms> <标题> <正文>
+              --urgency normal|critical --expire-time <ms> -- <标题> <正文>
   ```
 
 - `notify-send` 缺失时回退 `gdbus call --session`，调用
-  `org.freedesktop.Notifications.Notify`；
+  `org.freedesktop.Notifications.Notify`（方法参数前使用 `--`）；
+- 音频播放器（`pw-play`/`paplay`/`aplay -q`）参数前使用 `--` 并传入绝对
+  路径，避免路径以 `-` 开头时被当作播放器选项（SEC-08）；
 - Windows 不需要 Linux 的 D-Bus 会话：直接使用 PowerShell 的 WinRT
   `ToastNotificationManager` 发送 Toast；失败时回退
   `System.Windows.Forms.NotifyIcon` 气泡通知；

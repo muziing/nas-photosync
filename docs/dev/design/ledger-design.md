@@ -835,7 +835,8 @@ nasphotosync audit --hash --adopt
 
 在发现 `unknown` 文件后，可以扫描 NAS 照片目录、计算哈希、生成 `adopted` 事件，把未登记文件补入账本。这个操作会追加事件，不会删除或改写已有事件。
 
-有远端 shell 的 `local`/`sftp` 继续调用 `sha256sum` 与 `exiftool`；无远端 shell
+`local` 在进程内哈希并以 argv 列表调用本机 `exiftool`（无 shell），`sftp`
+通过远端 shell 调用 `sha256sum` 与 `exiftool`（绝对路径 + `--`）；无远端 shell
 的 `webdav` 在 `--hash --adopt` 时合并为单次流式扫描：每个候选文件只下载一次，
 所有文件计算 SHA-256，仅账本未知路径额外解析元数据并生成 adopted 事件，避免
 二次下载整个照片库。认证/权限/网络错误中止且不写事件；单独消失的 404 文件跳过
@@ -1123,5 +1124,5 @@ nasphotosync audit --hash
 - 旧数据库的 `original_path` 不可靠，不作为迁移依据；
 - 旧数据库中的测试记录不会被采纳；
 - `CAMERA_PHOTOS_OLD` 等此前人工上传的副本不扫描、不采纳、不校验；
-- 迁移扫描在有远端 shell 时使用 NAS 上的 `sha256sum` 和 `exiftool`；无远端 shell（WebDAV）时由客户端流式下载文件计算哈希并解析 EXIF/GPS/HEIF/视频容器时间，Ubuntu 端负责时区解析和事件生成；
+- 迁移扫描在 SFTP 上使用远端 `sha256sum` 和 `exiftool`，`local` 在进程内哈希并以 argv 列表调用本机 `exiftool`（无 shell、路径前 `--`），远端 shell 路径必须为绝对 POSIX 路径且命令使用 `--`；无远端 shell（WebDAV）时由客户端流式下载文件计算哈希并解析 EXIF/GPS/HEIF/视频容器时间，Ubuntu 端负责时区解析和事件生成；
 - 迁移完成后，账本记录的是“现存照片”的集合；已删除的历史照片无法通过扫描恢复。

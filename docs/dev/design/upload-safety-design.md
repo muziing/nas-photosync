@@ -180,7 +180,10 @@ min(cache.max_size_gb, 可用空间 - cache.min_free_gb)
 SFTP 批处理构造不再拼接未转义字符串：`put`/`get` 参数先拒绝控制字符、
 双引号、反斜杠、glob 通配符与 `..` 段，再用双引号引用；`run_sftp_batch`
 额外拒绝空行或含控制字符的命令。所有平台的文件上传统一使用 `sftp put`，
-不再使用旧版 OpenSSH `scp` 的远端 shell 路径语义。
+不再使用旧版 OpenSSH `scp` 的远端 shell 路径语义。SFTP 其他远端 shell
+命令统一强制绝对 POSIX 路径并使用 `--`（如 `mkdir -p --`、`find --`、
+`rm -f --`、`mv -f --`）；本地 `exiftool` 导入改用 argv 列表并加 `--`，
+移除 `LocalBackend.run_shell`（SEC-08）。
 
 若规范名已被占用，按下面顺序寻找可用名字：
 
@@ -514,8 +517,8 @@ transfer:
 
 - 每次同步在第一批上传前执行一次；
 - SFTP 后端命令：
-  `find <remote>/.temp -maxdepth 1 -type f -mmin +N -print0`；使用 NUL 分隔，
-  兼容空格和换行文件名；`find -mmin` 不可用时记 debug 并跳过；
+  `find -- <remote>/.temp -maxdepth 1 -type f -mmin +N -print0`；使用 NUL
+  分隔，兼容空格和换行文件名；`find -mmin` 不可用时记 debug 并跳过；
 - `local` 后端直接遍历 `.temp` 目录并按文件 mtime 清理，不需要远端 `find`；
 - 只接受 basename，拒绝路径分隔符，避免越界删除；
 - SFTP 删除按 30 KB 命令长度分块，避免超过远端 shell 限制。

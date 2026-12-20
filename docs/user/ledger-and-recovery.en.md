@@ -169,10 +169,12 @@ nasphotosync ledger import --from-nas
 
 Scans the NAS photo directory and emits `adopted` events for existing files. This
 is the right tool when taking over an existing photo library for the first time.
-`local` / SFTP run `sha256sum` and `exiftool` on the target; `backend: webdav`
-streams each candidate file to a local temporary file and computes the hash and
-metadata on the client, so it needs enough download bandwidth and local
-temporary disk space for the largest single file.
+`local` hashes in-process and invokes the local `exiftool` with an argv list (no
+shell, `--` before the path); SFTP uses the remote shell for `sha256sum` and
+`exiftool` (absolute POSIX paths and `--`); `backend: webdav` streams each
+candidate file to a local temporary file and computes the hash and metadata on
+the client, so it needs enough download bandwidth and local temporary disk space
+for the largest single file.
 
 ### Rebuild the local cache
 

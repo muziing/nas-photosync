@@ -628,7 +628,10 @@ def test_shell_render_automount_uses_protected_helper(tmp_path: Path) -> None:
     assert TEMPLATE_TOKEN_RE.search(text) is None
     helper = "/usr/libexec/nas-photosync/nas-photosync-udev-helper"
     prefix = "PATH=/usr/sbin:/usr/bin:/sbin:/bin"
-    assert f"ExecStartPre=+/usr/bin/env -i {prefix} {helper} mount %i" in text
+    assert (
+        f"ExecStartPre=+/usr/bin/env -i {prefix} {helper} mount %i tester testers"
+        in text
+    )
     assert f"ExecStopPost=+/usr/bin/env -i {prefix} {helper} unmount %i" in text
 
 
@@ -802,6 +805,17 @@ def test_shell_trusted_ancestors_checks_parent_chain(tmp_path: Path) -> None:
         ("ExecStartPre=+/opt/custom/helper mount %i\n", "safe"),
         ("ExecStart=/opt/custom/helper\nExecStartPre=+/bin/true\n", "safe"),
         ("ExecStartPre=+/tmp/user-helper mount %i\n", "unsafe"),
+        (
+            "ExecStartPre=+/usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin "
+            "/usr/libexec/nas-photosync/nas-photosync-udev-helper mount %i\n",
+            "unsafe",
+        ),
+        (
+            "ExecStartPre=+/usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin "
+            "/usr/libexec/nas-photosync/nas-photosync-udev-helper mount %i "
+            "tester testers\n",
+            "safe",
+        ),
     ],
 )
 def test_shell_dropin_legacy_detection(
@@ -971,8 +985,11 @@ def test_install_uninstall_smoke() -> None:
             exit 1
         fi
         CLEAN_PREFIX="PATH=/usr/sbin:/usr/bin:/sbin:/bin"
-        grep -Fqx "ExecStartPre=+/usr/bin/env -i $CLEAN_PREFIX $HELPER mount %i" \
-            "$DROPIN_FILE"
+        SMOKE_GROUP="$(id -gn "$SMOKE_USER")"
+        EXPECTED_LEGACY_PRE="ExecStartPre=+/usr/bin/env -i $CLEAN_PREFIX"
+        EXPECTED_LEGACY_PRE="$EXPECTED_LEGACY_PRE $HELPER mount %i"
+        EXPECTED_LEGACY_PRE="$EXPECTED_LEGACY_PRE $SMOKE_USER $SMOKE_GROUP"
+        grep -Fqx "$EXPECTED_LEGACY_PRE" "$DROPIN_FILE"
         BACKUP_COUNT=0
         for backup in "$DROPIN_FILE".bak.*; do
             if [ -f "$backup" ]; then
@@ -1022,7 +1039,8 @@ def test_install_uninstall_smoke() -> None:
         grep -Fqx "Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin" \
             /etc/systemd/system/nas-photosync-trigger@.service
         CLEAN_PREFIX="PATH=/usr/sbin:/usr/bin:/sbin:/bin"
-        EXPECTED_PRE="ExecStartPre=+/usr/bin/env -i $CLEAN_PREFIX $HELPER mount %i"
+        EXPECTED_PRE="ExecStartPre=+/usr/bin/env -i $CLEAN_PREFIX"
+        EXPECTED_PRE="$EXPECTED_PRE $HELPER mount %i $SUDO_USER $SMOKE_GROUP"
         DROPIN=/etc/systemd/system/nas-photosync-trigger@.service.d/50-automount.conf
         grep -Fqx "$EXPECTED_PRE" "$DROPIN"
         EXPECTED_STOP="ExecStopPost=+/usr/bin/env -i $CLEAN_PREFIX $HELPER unmount %i"

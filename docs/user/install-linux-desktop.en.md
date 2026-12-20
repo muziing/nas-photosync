@@ -232,17 +232,20 @@ absolute path, reject control characters when rendering templates and escape
 
 Enabling `--automount` also installs the root-owned standalone helper
 `/usr/libexec/nas-photosync/nas-photosync-udev-helper` (mode 0755); the drop-in
-root prefix invokes it with a clean `PATH=/usr/sbin:/usr/bin:/sbin:/bin` and never
-executes Python from a user-writable virtualenv or project directory.
-`uninstall-udev` removes the helper and empty directory as well.
+root prefix invokes it with a clean `PATH=/usr/sbin:/usr/bin:/sbin:/bin` and the
+run user/group, never executes Python from a user-writable virtualenv or project
+directory, uses a root/helper-owned `0711` mount root (traverse only) and
+helper-owned `0700` mount points, mounts with `uid/gid/umask=077`, and uses `--`
+for commands. `uninstall-udev` removes the helper and empty directory as well.
 
 When upgrading from an older version, even a reinstall without `--automount`
 inspects the managed drop-in
 `nas-photosync-trigger@.service.d/50-automount.conf`: if it still contains the
-legacy `system udev-mount`/`udev-unmount` invocation or a user-writable CLI path,
-the installer automatically installs the protected helper and rewrites the
-drop-in (both Python and shell installers keep a `.bak.<timestamp>` backup).
-Safe custom drop-ins are preserved. You can also
+legacy `system udev-mount`/`udev-unmount` invocation, a user-writable CLI path,
+or an older protected-helper invocation without the run user/group (ending in
+`mount %i`), the installer automatically installs the protected helper and
+rewrites the drop-in (both Python and shell installers keep a
+`.bak.<timestamp>` backup). Safe custom drop-ins are preserved. You can also
 explicitly run
 `sudo "$(command -v nasphotosync)" system install-udev --automount` to migrate.
 

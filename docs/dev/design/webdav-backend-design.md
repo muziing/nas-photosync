@@ -464,7 +464,8 @@ shell 时由 `sync/remote_scan.py` 通过 `list_files` 与 `download_file` 完�
   `write_text_atomic` 的父目录已存在；
 - 账本与照片的严格拉取、校验和恢复不依赖远端 shell；
 - `import-nas` / `audit --adopt` 不需要 `run_shell`：无远端 shell 时改走客户端
-  流式扫描路径，有远端 shell 的 `local`/`sftp` 保留 `exiftool` 路径。
+  流式扫描路径；`sftp` 保留远端 `exiftool` 路径，`local` 通过 `run_exiftool`
+  以 argv 列表调用本机 `exiftool`（无 shell、路径前 `--`）。
 
 ### 8.7 审计、导入与能力降级
 
@@ -474,7 +475,8 @@ shell 时由 `sync/remote_scan.py` 通过 `list_files` 与 `download_file` 完�
 - `ledger import --from-nas`：无远端 shell 时用 `sync/remote_scan.py` 的客户端
   扫描路径，逐个流式下载候选文件到本地临时文件，计算哈希并按 `media` 模块
   解析 EXIF/GPS/HEIF/视频容器时间；元数据解析失败回退 mtime，全部成功后才
-  追加 adopted 事件；`local`/`sftp` 继续使用 `sha256sum + exiftool`；
+  追加 adopted 事件；`local` 在进程内哈希并以 argv 调用本机 `exiftool`，`sftp`
+  使用远端 `sha256sum` 与 `exiftool`（绝对路径 + `--`）；
 - `audit --hash --adopt`：无远端 shell 时使用单次组合扫描，每个候选文件只下载
   一次，所有文件算 SHA-256，仅账本未知路径额外解析元数据，同时产出审计统计
   与 adopted 事件；`audit --hash` 不带 `--adopt` 保持纯哈希路径；超时/断连/

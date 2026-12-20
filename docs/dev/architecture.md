@@ -154,7 +154,7 @@ src/nas_photosync/
     ├── hashing.py              # 直传模式：候选哈希、去重、清单更新
     ├── upload.py               # 直传模式：EXIF 补读、批次上传
     ├── outcome.py              # 成功/失败结果汇总与提示音
-    ├── import_nas.py           # 从 NAS 已有照片生成账本（有 shell 用 exiftool，无 shell 走客户端扫描）
+    ├── import_nas.py           # 从 NAS 已有照片生成账本（local/SFTP 用 exiftool，WebDAV 走客户端扫描）
     ├── remote_scan.py          # 无远端 shell：流式下载、本地哈希与客户端元数据解析
     ├── batch.py                # 去重、时区、事件、批次上传
     ├── manifest_sync.py        # 扫描结果→清单写入策略
@@ -351,9 +351,9 @@ _direct_upload       # transfer.strategy=direct 或单个超大文件回退直�
 
 - drop-in 的 `ExecStartPre`/`ExecStopPost` 使用 systemd `+` 前缀，以
   `/usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin` 和固定 helper 路径调用
-  `mount %i` / `unmount %i`；root 前缀不含用户可写路径或 `@CLI_BIN_DIR@`，
-  同步主体 `ExecStart` 仍以运行用户执行；触发服务模板的 `PATH` 固定为系统
-  目录；
+  `mount %i @RUN_USER@ @RUN_GROUP@` / `unmount %i`；root 前缀不含用户可写
+  路径或 `@CLI_BIN_DIR@`，同步主体 `ExecStart` 仍以运行用户执行；触发服务
+  模板的 `PATH` 固定为系统目录；
 - helper 带 `#!/usr/bin/python3 -I` shebang，自包含且只依赖标准库；内部只调用
   `/usr/bin/{lsblk,udevadm,findmnt,mount,umount}` 绝对路径，并为子进程设置
   最小干净环境；`app/system.py` 与 `scripts/_install-common.sh` 在渲染时拒绝
@@ -363,17 +363,21 @@ _direct_upload       # transfer.strategy=direct 或单个超大文件回退直�
   最小干净环境；`app/system.py` 的 `InstallReport.commands` 展示同样使用绝对
   路径；
 - 不带 `--automount` 重装会检查已有受管 drop-in；若包含旧
-  `system udev-mount`/`udev-unmount` 或用户可写 CLI 路径则自动安装 helper 并
-  重写 drop-in（保留备份），安全自定义内容保持不变；
+  `system udev-mount`/`udev-unmount`、用户可写 CLI 路径，或 SEC-03 helper
+  调用缺少运行用户/组参数则自动安装 helper 并重写 drop-in（保留备份），安全
+  自定义内容保持不变；
 - CLI 入口在 `cli/commands/system.py`（内部 `udev-mount` / `udev-unmount`，
   保留用于手工诊断与兼容，drop-in 不再调用），编排与退出码/英文输出在
   `app/udev_mount.py`；
 - 设备名、块设备节点、exfat/vfat/ntfs 文件系统、USB/mmc/可移动/`ID_DRIVE_FLASH_SD`
-  校验以及 `mount -o ro,nosuid,nodev,noexec` / `findmnt` / `umount` 调用全部在
-  `platforms/mounting.py`；
-- 挂载点为 `/run/nas-photosync/mnt/<device>`；已由 fstab/udisks2 挂载时跳过，
-  清理阶段只卸载 helper 自己的挂载点；普通 U 盘被临时只读挂载后由 strict
-  识别拒绝并随服务退出卸载；
+  校验以及 `mount -o ro,nosuid,nodev,noexec,uid=<uid>,gid=<gid>,umask=077 --`
+  / `findmnt` / `umount --` 调用全部在 `platforms/mounting.py`；
+- 挂载根目录由 helper/root 所有、权限 `0711`（仅可遍历），挂载点由 helper
+  所有 `0700`，卡内文件通过 `uid/gid/umask=077` 授权的运行用户访问；目录创建/
+  收紧基于 `O_DIRECTORY|O_NOFOLLOW` fd 的 `fstat`/`fchown`/`fchmod`，挂载前
+  复核 fd 与路径 inode 防替换；已由 fstab/udisks2 挂载时跳过，清理阶段只卸载
+  helper 自己的挂载点；普通 U 盘被临时只读挂载后由 strict 识别拒绝并随服务
+  退出卸载；
 - `source.eject` 不控制 helper 挂载；服务退出后的卸载发生在程序退出之后，
   因此不触发 `notify_ejected`；
 - `app/system.py` 的 `install_udev(..., automount=...)` 与
@@ -433,10 +437,11 @@ tests/
   `tests/sync/factories.py`。
 - 系统集成的 automount root helper 与模板渲染由
   `tests/platforms/test_mounting.py`、`tests/app/test_udev_mount.py`、
-  `tests/app/test_system.py`、`tests/cli/test_system.py` 与
-  `tests/integration/test_scripts.py` 覆盖；测试通过临时根目录/模拟 `_run`
-  校验绝对命令、干净环境、渲染转义、helper 属主/权限与卸载清理，不挂载真实
-  设备。
+  `tests/app/test_system.py`、`tests/cli/test_system.py`、`tests/source/test_detector.py`
+  与 `tests/integration/test_scripts.py` 覆盖；测试通过临时根目录/模拟 `_run`
+  校验绝对命令、干净环境、渲染转义、`--` 参数、挂载根 `0711`/挂载点 `0700`/
+  uid/gid/umask=077、目录 fd 竞态复核与 helper 属主/权限/卸载清理，不挂载
+  真实设备。
 
 ---
 

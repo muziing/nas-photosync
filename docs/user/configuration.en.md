@@ -153,6 +153,14 @@ With `backend: local`, these two directories take precedence; when empty they
 fall back to `destination.photos_root` / `destination.ledger_root`. Setting them
 explicitly avoids confusion between container paths and NAS logical paths.
 
+For `ledger import --from-nas` and `audit --hash --adopt`,
+`destination.photos_root` (remote backends) and
+`destination.local.photos_dir` (`local` backend) must be absolute paths (POSIX
+`/...` or a local absolute path), must not start with `-`, and must not contain
+control characters/NUL. `local` invokes `exiftool` with an argv list and `--`
+before the path; SFTP remote shell commands likewise require absolute POSIX paths
+and use `--`.
+
 ### 4.2 `destination.sftp`
 
 | Key | Default | Description |

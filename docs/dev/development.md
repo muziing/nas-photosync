@@ -434,9 +434,11 @@ drop-in），`scripts/` 下的源码安装脚本直接读取同一份模板；Py
 `/usr/libexec/nas-photosync/nas-photosync-udev-helper`（内容为
 `platforms/mounting.py` 副本，带 `/usr/bin/python3 -I` shebang）并生成
 `nas-photosync-trigger@.service.d/50-automount.conf`；drop-in root 前缀使用干净
-`PATH` 调用 helper，底层只读挂载与卸载逻辑在 `platforms/mounting.py`（只调用
-绝对路径系统工具），内部兼容入口 `app/udev_mount.py` 保留用于手工诊断；CLI
-不直接导入 `platforms`。模板渲染拒绝控制字符并转义 `%`，临时文件使用
+`PATH` 调用 helper 并传入运行用户/组（挂载根 root 所有 `0711`、挂载点 `0700`、
+挂载选项带 `uid/gid/umask=077` 且命令使用 `--`，目录基于 fd 收紧并在 mount
+前复核 inode），底层只读挂载与卸载逻辑在 `platforms/mounting.py`（只调用
+绝对路径系统工具），内部兼容入口 `app/udev_mount.py` 保留用于手工诊断；
+CLI 不直接导入 `platforms`。模板渲染拒绝控制字符并转义 `%`，临时文件使用
 `mkstemp`/`mktemp`。
 
 ### 6.2 代码分工
@@ -607,7 +609,8 @@ Linux 间按大小写不敏感兼容，存在仅大小写不同歧义时回退�
   可播放桌面声音并发送通知；未登录时自动降级；`TimeoutStartSec=infinity`；
 - 无头服务器可加 `--automount` 安装受保护 helper 与 drop-in，在
   `ExecStartPre` 以 root、干净 `PATH` 只读挂载到
-  `/run/nas-photosync/mnt/<device>`，在 `ExecStopPost` 自动卸载；
+  `/run/nas-photosync/mnt/<device>`（挂载根 root 所有 `0711`、挂载点 `0700`、
+  按运行用户 `uid/gid/umask=077`），在 `ExecStopPost` 自动卸载；
 - 触发服务模板的运行 `PATH` 固定为 `/usr/sbin:/usr/bin:/sbin:/bin`，不含用户
   可写目录或 `@CLI_BIN_DIR@`；
 - 默认 udev 模式仍要求卡已被系统挂载；登录界面不会自动挂载，此时服务等待后良性退出；
@@ -744,7 +747,7 @@ devtools/windows/run-win-smoke.ps1             # 自动化冒烟检查
 | 普通 U 盘拒绝、udev 静默退出 | 已实机验证 |
 | 相机卡 udev 自动触发 | 已实机验证 |
 | udev `--automount` 自动挂载/卸载（helper、drop-in） | 已实机验收主链路（2026-12-18，无头 Ubuntu 26.04，本地构建 wheel：root 安装 drop-in、只读挂载、strict 识别、快速跳过、服务退出自动卸载，测试后恢复）；SEC-03 后改为 root 所有独立 helper 与干净 PATH，并支持旧 drop-in 自动迁移（2026-12-19，渲染/权限/绝对命令/迁移路径自动化覆盖；实机复验建议见 `design/card-detection-design.md` 18.7）；换不同 UUID 卡、普通 U 盘清理与同步失败卸载由自动化测试覆盖 |
-| Linux 桌面声音与系统通知 | 已实机验证（watch 与 udev 登录态；未登录受挂载限制） |
+| Linux 桌面声音与系统通知 | 已实机验证（watch 与 udev 登录态；未登录受挂载限制）；SEC-08 后通知/音频命令参数前加 `--`、音频路径使用绝对路径，外部命令与挂载参数安全边界由自动化测试覆盖 |
 | Windows 声音与桌面通知 | 已实机验证（2026-12-11；Toast 未注册 AUMID 时自动回退气泡） |
 | 蜂鸣器硬件 | 本机 `winsound.Beep` 可听；专用蜂鸣器设备仍待验证 |
 | 快速跳过与滚动校验 | 已实机验证（Windows 真实卡 L0 1790 命中） |

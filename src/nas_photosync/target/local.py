@@ -23,6 +23,7 @@ import subprocess
 from collections.abc import Collection, Sequence
 from pathlib import Path
 
+from nas_photosync.core.filenames import contains_control_character
 from nas_photosync.core.fsutil import (
     atomic_write_text,
     iter_regular_files,
@@ -321,21 +322,87 @@ class LocalBackend:
         """判断本地映射路径是否存在"""
         return self._local_path(remote_path).exists()
 
-    def run_shell(self, command: str, timeout: int = 60) -> str:
-        """在本地执行 shell 命令（导入/审计等维护命令使用）"""
+    @staticmethod
+    def _validate_exiftool_root(photo_root: str) -> str:
+        """
+        校验本地 ``exiftool`` 导入根目录
+
+        必须是绝对路径（POSIX 逻辑路径 ``/...`` 或宿主平台绝对路径）、
+        不以 ``-`` 开头且不含控制字符/NUL，避免被 ``exiftool`` 当作选项或
+        参数文件解析。
+
+        Args:
+            photo_root: 照片根目录字符串
+
+        Returns:
+            原样返回通过校验的路径
+
+        Raises:
+            ValueError: 路径为空、非绝对路径、以 ``-`` 开头或含控制字符
+        """
+        if not photo_root:
+            raise ValueError("photo root must not be empty")
+        if photo_root.startswith("-"):
+            raise ValueError(f"photo root must not start with '-': {photo_root!r}")
+        if contains_control_character(photo_root):
+            raise ValueError(
+                f"photo root contains control character or surrogate: {photo_root!r}"
+            )
+        is_absolute = photo_root.startswith("/") or _PATH_TYPE(photo_root).is_absolute()
+        if not is_absolute:
+            raise ValueError(f"photo root must be an absolute path: {photo_root!r}")
+        return photo_root
+
+    def run_exiftool(self, photo_root: str, timeout: int = 60) -> str:
+        """
+        以 argv 列表调用本地 ``exiftool`` 读取照片元数据
+
+        不经过 shell：参数固定为 JSON 输出与所需 EXIF/文件字段，路径前加
+        ``--`` 结束选项解析并拒绝相对路径/``-`` 开头等危险输入。``exiftool``
+        在部分文件轻微错误时返回 1，此时 stdout 仍可能是可解析 JSON，只有
+        返回码大于 1 才视为致命失败。
+
+        Args:
+            photo_root: 已校验的照片根目录
+            timeout: 命令超时秒数
+
+        Returns:
+            ``exiftool`` 的标准输出 JSON 文本
+
+        Raises:
+            ValueError: ``photo_root`` 不合法
+            RuntimeError: ``exiftool`` 返回码大于 1
+            OSError: ``exiftool`` 不存在或无法执行
+        """
+        root = self._validate_exiftool_root(photo_root)
+        argv = [
+            "exiftool",
+            "-j",
+            "-n",
+            "-DateTimeOriginal",
+            "-CreateDate",
+            "-ModifyDate",
+            "-FileModifyDate",
+            "-GPSLatitude",
+            "-GPSLongitude",
+            "-FileSize",
+            "-r",
+            "--",
+            root,
+        ]
         result = subprocess.run(
-            command,
-            shell=True,
+            argv,
+            shell=False,
             capture_output=True,
             text=True,
             encoding="utf-8",
             errors="replace",
             timeout=timeout,
         )
-        if result.returncode != 0:
+        if result.returncode > 1:
             raise RuntimeError(
-                f"Local command failed ({result.returncode}): {command}\n"
-                f"{result.stderr}"
+                f"Local exiftool failed ({result.returncode}): "
+                f"{' '.join(argv)}\n{result.stderr}"
             )
         return result.stdout
 

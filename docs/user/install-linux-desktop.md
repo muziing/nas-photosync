@@ -219,14 +219,17 @@ sudo "$(command -v nasphotosync)" system uninstall-udev
 
 启用 `--automount` 时还会安装 root 所有的独立 helper
 `/usr/libexec/nas-photosync/nas-photosync-udev-helper`（0755）；drop-in root
-前缀使用干净 `PATH=/usr/sbin:/usr/bin:/sbin:/bin` 调用它，不执行用户虚拟环境
-或项目目录中的 Python；`uninstall-udev` 会一并移除 helper 与空目录。
+前缀使用干净 `PATH=/usr/sbin:/usr/bin:/sbin:/bin` 调用它并传入运行用户/组，
+不执行用户虚拟环境或项目目录中的 Python；挂载根归 root/helper 所有 `0711`
+（仅可遍历），挂载点归 helper 所有 `0700`，挂载选项包含 `uid/gid/umask=077`
+且命令使用 `--`；`uninstall-udev` 会一并移除 helper 与空目录。
 
 从旧版本升级时，即使重装不带 `--automount`，安装命令也会检测受管 drop-in
 `nas-photosync-trigger@.service.d/50-automount.conf`：若仍包含旧
-`system udev-mount`/`udev-unmount` 或用户可写 CLI 路径，会自动安装受保护
-helper 并重写该 drop-in（Python 与 Shell 安装均保留 `.bak.<时间戳>` 备份）；
-安全的自定义 drop-in 保持不变。也可显式运行
+`system udev-mount`/`udev-unmount`、用户可写 CLI 路径，或旧版 helper 调用
+缺少运行用户/组（`mount %i` 结尾），会自动安装受保护 helper 并重写该 drop-in
+（Python 与 Shell 安装均保留 `.bak.<时间戳>` 备份）；安全的自定义 drop-in
+保持不变。也可显式运行
 `sudo "$(command -v nasphotosync)" system install-udev --automount` 主动迁移。
 
 安装后拔出读卡器，等待 3 秒，再重新插入相机卡。
