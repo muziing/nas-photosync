@@ -162,7 +162,7 @@ class TestConfigValidation:
         with pytest.raises(ValueError, match="required"):
             config_validation.validate_local_directory(" ", "p")
         with pytest.raises(ValueError, match="control"):
-            config_validation.validate_local_directory("/bad\npath", "p")
+            config_validation.validate_local_directory(str(tmp_path / "bad\npath"), "p")
         with pytest.raises(ValueError, match="absolute"):
             config_validation.validate_local_directory("relative/path", "p")
         monkeypatch.setattr(os, "access", lambda *_args: False)

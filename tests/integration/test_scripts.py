@@ -223,6 +223,23 @@ def test_check_windows_compat_script(tmp_path: Path) -> None:
     )
     assert result.returncode == 0, result.stdout + result.stderr
 
+    bad_posix = tmp_path / "test_bad_posix.py"
+    bad_posix.write_text(
+        "from pathlib import Path\n"
+        "def test_validator():\n"
+        "    validate_local_directory('/nonexistent/x', 'p')\n"
+        "def test_absolute():\n"
+        "    target = Path('/tmp/x')\n"
+        "    assert target.is_absolute()\n",
+        encoding="utf-8",
+    )
+    result = _run(
+        [sys.executable, str(script), "--root", str(bad_posix)],
+        cwd=PROJECT_ROOT,
+    )
+    assert result.returncode == 1
+    assert result.stderr.count("POSIX-root") == 2
+
 
 @requires_dev_scripts
 def test_check_docstrings_script(tmp_path: Path) -> None:

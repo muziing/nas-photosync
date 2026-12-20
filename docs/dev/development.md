@@ -243,7 +243,7 @@ sudo journalctl -u nas-photosync-trigger@* -f
 | 集成测试 | `tests/integration/` | watch 流程、锁、退出码、模拟 NAS、本地后端、WebDAV、脚本 |
 | 实机测试 | 手工 / 脚本 | udev、真实读卡器、真实 NAS、Windows、WebDAV、Docker；见 [`test-plans/`](test-plans/README.md) |
 
-Windows CI 兼容性要求（非法 UTF-8 代理项、控制字符文件名、符号链接/FIFO/chmod 的 POSIX 跳过、路径分隔符、编码与输出等）见 [`AGENTS.md`](https://github.com/muziing/nas-photosync/blob/master/AGENTS.md) 第 6 节；修改测试后运行 `uv run python devtools/check-windows-compat.py`，最终仍以 Windows CI 实跑为准。
+Windows CI 兼容性要求（非法 UTF-8 代理项、控制字符文件名、符号链接/FIFO/chmod 的 POSIX 跳过、路径分隔符、本地绝对路径不得硬编码 `/...`、编码与输出等）见 [`AGENTS.md`](https://github.com/muziing/nas-photosync/blob/master/AGENTS.md) 第 6 节；修改测试后运行 `uv run python devtools/check-windows-compat.py`，最终仍以 Windows CI 实跑为准。
 
 ### 9.4 脚本与实机验收工具
 
