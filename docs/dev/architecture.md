@@ -53,7 +53,7 @@ src/nas_photosync/
 │   ├── config_models.py        # Watch/Sound/Notification/Hook 设置模型
 │   ├── config_parsers.py       # 配置值解析与回退
 │   ├── i18n.py                 # 语言协商、目录加载与激活
-│   ├── logging.py              # 日志初始化（固定英文，写 stderr）
+│   ├── logging.py              # 日志初始化、安全格式化与敏感 EXIF 过滤
 │   ├── runtime.py              # 唯一装配点：sync / verify-card / 运行时组件
 │   ├── hooks.py                # 外部命令钩子事件分类、载荷与调度
 │   ├── runner.py               # run() 公共门面：配置→日志→依赖→流水线
@@ -86,6 +86,7 @@ src/nas_photosync/
 │   ├── i18n.py                 # tr()/trn() 内存查表，缺翻译回落英文
 │   ├── media.py                # 媒体扩展名与 photo/video 类型判断
 │   ├── photo.py                # PhotoFile 共享数据模型与 fstat 快照比较
+│   ├── filenames.py            # 跨平台文件名清洗、host_id 校验与控制字符转义
 │   ├── fsutil.py               # 私有目录/文件权限、O_NOFOLLOW、原子写与安全遍历
 │   ├── results.py              # SyncResult / SyncStatus
 │   ├── preview.py              # preview 结果模型、状态与稳定 warning code
@@ -208,7 +209,7 @@ cli       → app, core
 
 | 包 | 实际依赖 | 说明 |
 |---|---|---|
-| `core` | 无 | 无内部依赖；`core/fsutil.py` 是各层共享的标准库文件安全原语 |
+| `core` | 无 | 无内部依赖；`core/fsutil.py` 是共享文件安全原语，`core/filenames.py` 是文件名清洗与输出转义单一来源 |
 | `platforms` | `core` | 无 |
 | `storage` | `core` | 无 |
 | `media` | `core` | 扩展名常量集中在 `core/media.py`，`PhotoFile` 也在 `core`；`media/formats.py` 仅兼容导出 |
@@ -308,6 +309,10 @@ _direct_upload       # transfer.strategy=direct 或单个超大文件回退直�
 - SQLite 连接、PRAGMA 与损坏备份统一在 `storage/sqlite.py`；状态/缓存/日志/
   outbox 目录与本地敏感文件权限、`O_NOFOLLOW` 与原子写原语统一在
   `core/fsutil.py`，避免各层重复实现或直接按 umask 创建敏感文件。
+- 跨平台文件名清洗、`host_id` 校验与控制字符转义统一在
+  `core/filenames.py`（`sanitize_filename`、`escape_control_characters`），
+  扫描/重命名/暂存/SFTP 边界、CLI 人类可读输出与 `app/logging.py` 的
+  `SafeFormatter` 共用，避免各处重复实现或遗漏转义。
 - 大小写不敏感路径查找统一在 `media/paths.py`。
 - SSD 检测从缓存模块移到 `platforms/disk.py`。
 - `NASUploader` 保留为 `UploadEngine` + `SSHBackend` 的兼容门面，新代码应

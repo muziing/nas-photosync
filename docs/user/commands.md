@@ -452,7 +452,14 @@ nasphotosync ignore --path FILE
 ## 14. 日志
 
 - `watch` 和手动 `sync` 写入 `logging.file`；
-- udev 和 systemd timer 同时写入 journal。
+- udev 和 systemd timer 同时写入 journal；
+- 人类可读输出与日志中的文件名、路径、EXIF 文本和错误信息会把控制字符
+  （ESC、换行、回车、制表符、NUL 等）转义为 `\x1b`、`\n`、`\r`、`\t`、
+  `\x00` 等可见序列，普通路径保持可读，避免伪造日志或污染终端；
+- exifread 调试日志会过滤 GPS 坐标以及序列号、所有者、作者、版权等敏感
+  EXIF 字段；
+- `--json` 输出始终是合法 JSON，控制字符使用标准 JSON 转义（如
+  `\u001b`、`\n`），解析后恢复原始文本。
 
 ```bash
 tail -f ~/.local/share/nas-photosync/logs/nasphotosync.log

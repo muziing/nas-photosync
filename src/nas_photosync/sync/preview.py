@@ -232,7 +232,11 @@ def _build_preview_items(
             try:
                 exif_time = scanner.read_exif_datetime(photo.path)
             except Exception as exc:  # noqa: BLE001 - EXIF 读取失败回退 mtime
-                logger.debug("preview: failed to read EXIF for %s: %s", photo.path, exc)
+                logger.debug(
+                    "preview: failed to read EXIF for %s (%s)",
+                    photo.path,
+                    type(exc).__name__,
+                )
                 exif_time = None
 
             photo_time = (

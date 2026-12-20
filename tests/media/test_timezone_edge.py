@@ -45,14 +45,22 @@ class TestTimezoneLookupEdges:
 
         assert "GPS time zone inference failed" in caplog.text
 
-    def test_timezone_lookup_exception_returns_none(self, resolver, monkeypatch):
-        """timezone_at 抛异常时安全降级"""
+    def test_timezone_lookup_exception_returns_none(
+        self, resolver, monkeypatch, caplog
+    ):
+        """timezone_at 抛异常时安全降级且不回显可能携带坐标的异常文本"""
+        import logging
+
         monkeypatch.setattr(
             resolver,
             "_tf",
-            FakeTimezoneFinder(error=RuntimeError("lookup failed")),
+            FakeTimezoneFinder(error=RuntimeError("lookup failed 39.9042")),
         )
-        assert resolver.resolve_timezone_from_gps(1.0, 2.0) is None
+        with caplog.at_level(logging.ERROR):
+            assert resolver.resolve_timezone_from_gps(1.0, 2.0) is None
+        assert "RuntimeError" in caplog.text
+        assert "lookup failed" not in caplog.text
+        assert "39.9042" not in caplog.text
 
 
 class TestBatchResolveEdges:

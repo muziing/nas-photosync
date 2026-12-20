@@ -458,7 +458,7 @@ def _exif_info_from_tiff(tiff_data: bytes) -> ExifInfo | None:
             extract_thumbnail=False,
         )
     except Exception as exc:  # noqa: BLE001 - 第三方解析异常类型较多
-        logger.debug("Failed to parse HEIF EXIF item: %s", exc)
+        logger.debug("Failed to parse HEIF EXIF item (%s)", type(exc).__name__)
         return None
     return exif_info_from_tags(tags)
 

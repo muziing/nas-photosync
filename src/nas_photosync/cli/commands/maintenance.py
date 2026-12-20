@@ -33,6 +33,7 @@ from nas_photosync.core.events import (
     RevisionLimitError,
     utc_now_iso,
 )
+from nas_photosync.core.filenames import escape_control_characters
 from nas_photosync.core.i18n import tr
 from nas_photosync.core.media import extension_of, extensions_for_media
 
@@ -213,7 +214,8 @@ def cmd_reconcile(args: argparse.Namespace) -> int:
         )
         missing = runtime.store.get_missing()
         for row in missing[:20]:
-            print(f"  missing: {row['name'] or row['src_name'] or row['hash']}")
+            label = str(row["name"] or row["src_name"] or row["hash"])
+            print(f"  missing: {escape_control_characters(label)}")
         if len(missing) > 20:
             print(tr("  ... and %(n)d more", n=len(missing) - 20))
     return 0
@@ -232,7 +234,7 @@ def cmd_audit(args: argparse.Namespace) -> int:
         since = _parse_since(since_text) if since_text else None
         max_size = _parse_size(max_size_text) if max_size_text else None
     except ValueError as exc:
-        print(tr("Error: %(error)s", error=exc))
+        print(tr("Error: %(error)s", error=escape_control_characters(str(exc))))
         return 2
     extensions = None if media == "all" else extensions_for_media(media)
 
@@ -242,14 +244,22 @@ def cmd_audit(args: argparse.Namespace) -> int:
         runtime.ledger.pull()
         print(tr("Ledger segments:"))
         for segment in runtime.store.list_segments():
-            print(f"  {segment['path']} ({segment['size']} bytes)")
+            print(
+                f"  {escape_control_characters(str(segment['path']))} "
+                f"({segment['size']} bytes)"
+            )
 
         if not args.hash:
             _print_status(runtime)
             return 0
 
         photo_root = config.photo_root
-        print(tr("Computing SHA-256 for NAS files: %(path)s", path=photo_root))
+        print(
+            tr(
+                "Computing SHA-256 for NAS files: %(path)s",
+                path=escape_control_characters(photo_root),
+            )
+        )
         nice_value = config.audit.get("nice")
         ionice_value = config.audit.get("ionice_class")
         nice_arg = int(nice_value) if nice_value is not None else None
@@ -291,7 +301,12 @@ def cmd_audit(args: argparse.Namespace) -> int:
                 ValueError,
                 OSError,
             ) as exc:
-                print(tr("Adoption failed: %(error)s", error=exc))
+                print(
+                    tr(
+                        "Adoption failed: %(error)s",
+                        error=escape_control_characters(str(exc)),
+                    )
+                )
                 return 1
         elif extensions is None and since is None and max_size is None:
             actual = runtime.backend.hash_files(
@@ -323,13 +338,13 @@ def cmd_audit(args: argparse.Namespace) -> int:
             print(tr("Filtered ledger locations: %(n)d", n=filtered_locations))
         print(tr("Missing: %(n)d", n=len(missing)))
         for name in missing[:20]:
-            print(f"  missing: {name}")
+            print(f"  missing: {escape_control_characters(name)}")
         print(tr("Changed content: %(n)d", n=len(changed)))
         for name in changed[:20]:
-            print(f"  changed: {name}")
+            print(f"  changed: {escape_control_characters(name)}")
         print(tr("Unregistered: %(n)d", n=len(unknown)))
         for name in unknown[:20]:
-            print(f"  unknown: {name}")
+            print(f"  unknown: {escape_control_characters(name)}")
 
         if args.adopt and unknown:
             print(tr("Adopting unregistered files..."))
@@ -356,7 +371,12 @@ def cmd_audit(args: argparse.Namespace) -> int:
                     ValueError,
                     OSError,
                 ) as exc:
-                    print(tr("Adoption failed: %(error)s", error=exc))
+                    print(
+                        tr(
+                            "Adoption failed: %(error)s",
+                            error=escape_control_characters(str(exc)),
+                        )
+                    )
                     return 1
             print(
                 tr(
@@ -394,7 +414,7 @@ def cmd_restore(args: argparse.Namespace) -> int:
                 print(
                     tr(
                         "Error: cannot restore %(hash)s: ledger revision limit reached",
-                        hash=content_hash,
+                        hash=escape_control_characters(content_hash),
                     )
                 )
                 return 1
@@ -419,7 +439,7 @@ def cmd_restore(args: argparse.Namespace) -> int:
                 tr(
                     "Warning: ledger push failed; events are kept in the "
                     "outbox and will be retried: %(error)s",
-                    error=exc,
+                    error=escape_control_characters(str(exc)),
                 )
             )
             return 1
@@ -457,7 +477,7 @@ def cmd_ignore(args: argparse.Namespace) -> int:
             print(
                 tr(
                     "Error: cannot ignore: ledger revision limit reached for %(hash)s",
-                    hash=content_hash,
+                    hash=escape_control_characters(content_hash),
                 )
             )
             return 1
@@ -479,9 +499,9 @@ def cmd_ignore(args: argparse.Namespace) -> int:
                 tr(
                     "Warning: ledger push failed; events are kept in the "
                     "outbox and will be retried: %(error)s",
-                    error=exc,
+                    error=escape_control_characters(str(exc)),
                 )
             )
             return 1
-        print(tr("Ignored: %(hash)s", hash=content_hash))
+        print(tr("Ignored: %(hash)s", hash=escape_control_characters(content_hash)))
     return 0

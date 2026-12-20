@@ -368,6 +368,17 @@ nasphotosync audit --hash
 - 源卡上的文件不会被重命名或修改，这些规则只影响 NAS 目标文件名；含特殊
   字符的原始文件名仍以扫描到的安全名称写入账本 `src`。
 
+终端、日志与 JSON 输出会对不可信文本做控制字符转义：
+
+- `preview`、`verify-card`、`inspect`、`status`、`reconcile`、`audit`、
+  `restore`、`ignore`、`system`、`doctor`、`config`、`ledger` 等人类可读输出
+  和日志中，文件名、路径、EXIF 文本及错误信息里的控制字符（ESC、换行、回车、
+  制表符、NUL 等）会显示为 `\x1b`、`\n`、`\r`、`\t`、`\x00` 等可见转义；
+  普通路径保持原样可读；
+- `--json` 输出始终是合法 JSON，控制字符使用标准 JSON 转义（如 `\u001b`、
+  `\n`），解析后仍是原始文本；
+- 日志同样不会输出 GPS 坐标、序列号、所有者、作者或版权等敏感 EXIF 字段。
+
 如果时区不对：
 
 ```yaml

@@ -26,6 +26,7 @@ from nas_photosync.cli.output import (
     _host_key_error,
     _print_status,
 )
+from nas_photosync.core.filenames import escape_control_characters
 from nas_photosync.core.fsutil import (
     atomic_writer,
     iter_regular_files,
@@ -126,7 +127,12 @@ def cmd_ledger_import(args: argparse.Namespace) -> int:
             # 远程命令失败、流式下载/网络错误、JSON 输出异常或推送失败都
             # 属于可预期的运行失败，不能让堆栈直接暴露给用户；已写入
             # outbox 的段会由下次同步重试。
-            print(tr("Import failed: %(error)s", error=exc))
+            print(
+                tr(
+                    "Import failed: %(error)s",
+                    error=escape_control_characters(str(exc)),
+                )
+            )
             return 1
         print(
             tr(
@@ -212,9 +218,18 @@ def cmd_ledger_export(args: argparse.Namespace) -> int:
                         if fd >= 0:
                             os.close(fd)
                     count += 1
-            print(tr("Exported %(n)d segments to %(path)s", n=count, path=output))
+            print(
+                tr(
+                    "Exported %(n)d segments to %(path)s",
+                    n=count,
+                    path=escape_control_characters(str(output)),
+                )
+            )
     except LedgerExportLimitError as exc:
-        print(tr("Error: %(error)s", error=exc), file=sys.stderr)
+        print(
+            tr("Error: %(error)s", error=escape_control_characters(str(exc))),
+            file=sys.stderr,
+        )
         return 1
     return 0
 
@@ -246,7 +261,7 @@ def cmd_rebuild(args: argparse.Namespace) -> int:
                         "Local replay: %(n)d segments "
                         "(remote verification failed: %(error)s)",
                         n=segments,
-                        error=exc,
+                        error=escape_control_characters(str(exc)),
                     )
                 )
         else:

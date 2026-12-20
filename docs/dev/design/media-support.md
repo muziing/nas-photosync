@@ -119,6 +119,12 @@ SD 卡或本地目录中的媒体内容可能损坏或被恶意构造；EXIF/HEI
   记录英文 debug 日志，解析结果降级为无 EXIF（时间回退 mtime）。
 - 上述阈值均为模块级常量，测试可注入小阈值覆盖边界分支，不需要生成大文件；
   这些上限只限制资源消耗，不改变合法相机照片/视频的识别、哈希与上传语义。
+- **敏感元数据与异常日志**：`app/logging.py` 的 `ExifGpsFilter` 丢弃
+  `exifread` 及其子 logger 中命中 GPS 或序列号、所有者、作者、版权、唯一
+  标识（大小写不敏感，包含参数插值后的消息）的日志；`media/exif.py`、
+  `media/heif.py`、`media/timezone.py` 以及扫描/预览中的 EXIF 解析与 GPS
+  推断异常只记录异常类型，不回显第三方异常文本，避免异常信息带出坐标系或
+  敏感标签；所有日志输出再经 `SafeFormatter` 转义控制字符。
 - WebDAV / 远端扫描的网络不可信输入上限见
   [`webdav-backend-design.md`](webdav-backend-design.md) 与 `sync/remote_scan.py`
   （单文件实际下载硬上限，不依赖服务端自报大小）。

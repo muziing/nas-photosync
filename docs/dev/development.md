@@ -959,7 +959,10 @@ docker run --rm --user 1000:1001 --group-add 1000 \
   POSIX 风格。
 - 日志固定英文、可操作的信息，不调用 `tr()`；用户可见文案使用 `tr()`/`trn()`，
   英文原文即 msgid，中文译文放 `locales/zh-Hans.json`。不要记录 GPS 坐标、
-  照片内容或完整 EXIF 字典。
+  照片内容或完整 EXIF 字典；EXIF/GPS 异常日志只记录异常类型，不拼接第三方
+  异常文本。人类可读输出与日志统一使用 `core/filenames.py` 的
+  `escape_control_characters` / `app/logging.py` 的 `SafeFormatter` 转义
+  文件名、路径、EXIF 与错误文本中的控制字符，不要直接打印原始控制字符。
 - Shell 脚本的用户可见消息放 `scripts/i18n/en.sh` 与 `scripts/i18n/zh-Hans.sh`，
   通过 `msg <key> [args]` 调用；英文目录是兜底，新增消息必须同时补两份。
 - 新增同步阶段优先在 `SyncPipeline` 增加私有方法，不在 `app/runner.py`
