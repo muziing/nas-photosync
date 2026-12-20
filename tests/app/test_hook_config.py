@@ -101,6 +101,24 @@ class TestHookConfigValid:
         )
         assert config.hook_command_settings()[0].timeout_sec == 3.0
 
+    def test_lifecycle_events_are_valid_and_normalized(self, tmp_path):
+        """started/ejected 为合法事件，支持大小写规范化与去重"""
+        config = make_config(tmp_path)
+        set_commands(
+            config,
+            [
+                {
+                    "command": ["hook"],
+                    "events": [" STARTED ", "ejected", "started"],
+                }
+            ],
+        )
+
+        settings = config.hook_command_settings()
+
+        assert len(settings) == 1
+        assert settings[0].events == ("started", "ejected")
+
 
 class TestHookConfigInvalid:
     """非法钩子配置禁用并告警"""
@@ -121,7 +139,7 @@ class TestHookConfigInvalid:
             {"command": ["hook"], "events": "failure"},
             {"command": ["hook"], "events": []},
             {"command": ["hook"], "events": [1]},
-            {"command": ["hook"], "events": ["started"]},
+            {"command": ["hook"], "events": ["unknown"]},
             {"command": ["hook"], "events": ["failure"], "timeout_sec": True},
             {"command": ["hook"], "events": ["failure"], "timeout_sec": "10"},
             {"command": ["hook"], "events": ["failure"], "timeout_sec": 0},

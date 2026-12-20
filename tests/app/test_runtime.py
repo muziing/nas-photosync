@@ -155,6 +155,34 @@ class TestBuildRuntime:
         assert deps.journal_dir == tmp_path / "state" / "journal"
         deps.store_factory().close()
 
+    def test_sync_deps_injects_lifecycle_hook_dispatcher(self, tmp_path):
+        """配置了钩子时注入携带已解析 host_id 的生命周期调度器"""
+        from nas_photosync.app.hooks import HookDispatcher
+        from nas_photosync.app.runtime import build_sync_deps
+
+        config = make_config(tmp_path)
+        config._config["hooks"]["commands"] = [
+            {"command": ["hook"], "events": ["started", "ejected"]}
+        ]
+
+        deps = build_sync_deps(config)
+
+        assert isinstance(deps.lifecycle_hooks, HookDispatcher)
+        assert deps.lifecycle_hooks.host_id == deps.host_id
+        assert deps.lifecycle_hooks.hooks[0].events == ("started", "ejected")
+        deps.store_factory().close()
+
+    def test_sync_deps_empty_lifecycle_dispatcher_without_hooks(self, tmp_path):
+        """未配置钩子时注入空调度器，不执行子进程"""
+        from nas_photosync.app.hooks import HookDispatcher
+        from nas_photosync.app.runtime import build_sync_deps
+
+        deps = build_sync_deps(make_config(tmp_path))
+
+        assert isinstance(deps.lifecycle_hooks, HookDispatcher)
+        assert deps.lifecycle_hooks.hooks == ()
+        deps.store_factory().close()
+
     def test_uploader_receives_require_atomic_rename(self, tmp_path):
         """上传器装配时透传 transfer.require_atomic_rename 配置"""
         from nas_photosync.app.runtime import build_backend, build_uploader

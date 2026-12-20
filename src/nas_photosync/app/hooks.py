@@ -12,6 +12,7 @@ import json
 import logging
 import os
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Any
 
 from nas_photosync.app.config import Config
@@ -30,6 +31,8 @@ HOOK_EVENT_NO_PHOTOS = "no_photos"
 HOOK_EVENT_PARTIAL = "partial"
 HOOK_EVENT_FAILURE = "failure"
 HOOK_EVENT_DRY_RUN = "dry_run"
+HOOK_EVENT_STARTED = "started"
+HOOK_EVENT_EJECTED = "ejected"
 
 # watch 控制流失败写入 JSON status 的稳定值
 HOOK_WATCH_STATUS_CONFIG_ERROR = "watch_config_error"
@@ -196,6 +199,51 @@ def _watch_failure_payload(
     }
 
 
+def _lifecycle_payload(
+    event: str,
+    *,
+    mount_point: Path,
+    device: str | None,
+    host_id: str,
+    version: str,
+) -> dict[str, Any]:
+    """
+    构造生命周期事件载荷
+
+    生命周期事件沿用同步结果事件的完整字段集合，避免为 ``started`` /
+    ``ejected`` 维护第二套 schema；计数为 0，校验模式为 ``off``，不属于
+    dry-run 或良性跳过。
+
+    Args:
+        event: 生命周期事件名（``started`` 或 ``ejected``）
+        mount_point: 实际处理的相机卡挂载点
+        device: 显式提供的设备名；未提供时为 ``None``
+        host_id: 本机账本主机标识
+        version: 程序版本
+
+    Returns:
+        JSON 可序列化的载荷字典
+    """
+    return {
+        "event": event,
+        "status": event,
+        "exit_code": 0,
+        "dry_run": False,
+        "benign": False,
+        "uploaded": 0,
+        "failed": 0,
+        "verified": 0,
+        "size_only": 0,
+        "verification_mode": "off",
+        "mount_point": str(mount_point),
+        "device": device,
+        "detail": "",
+        "host_id": host_id,
+        "version": version,
+        "time": utc_now_iso(),
+    }
+
+
 class HookDispatcher:
     """按已校验配置触发匹配事件的外部命令"""
 
@@ -237,6 +285,40 @@ class HookDispatcher:
             version=self.version,
         )
         self._dispatch(event, payload)
+
+    def emit_started(self, *, mount_point: Path, device: str | None) -> None:
+        """
+        触发相机卡同步开始事件
+
+        Args:
+            mount_point: 实际处理的相机卡挂载点
+            device: 显式提供的设备名；未提供时为 ``None``
+        """
+        payload = _lifecycle_payload(
+            HOOK_EVENT_STARTED,
+            mount_point=mount_point,
+            device=device,
+            host_id=self.host_id,
+            version=self.version,
+        )
+        self._dispatch(HOOK_EVENT_STARTED, payload)
+
+    def emit_ejected(self, *, mount_point: Path, device: str | None) -> None:
+        """
+        触发相机卡自动卸载完成事件
+
+        Args:
+            mount_point: 已实际卸载的相机卡挂载点
+            device: 显式提供的设备名；未提供时为 ``None``
+        """
+        payload = _lifecycle_payload(
+            HOOK_EVENT_EJECTED,
+            mount_point=mount_point,
+            device=device,
+            host_id=self.host_id,
+            version=self.version,
+        )
+        self._dispatch(HOOK_EVENT_EJECTED, payload)
 
     def emit_watch_failure(
         self,
@@ -403,6 +485,34 @@ def emit_sync_result_hooks(
     """
     dispatcher = build_hook_dispatcher(config, host_id=host_id)
     dispatcher.emit_sync_result(result, dry_run=dry_run)
+
+
+def emit_ejected_hooks(
+    config: Config,
+    result: SyncResult,
+    *,
+    host_id: str | None = None,
+    device: str | None = None,
+) -> None:
+    """
+    在同步结果事件之后触发 ``ejected`` 外部命令钩子
+
+    只有同步流水线实际成功自动卸载相机卡（``result.ejected`` 为真）时才
+    触发；卸载失败、``source.eject: never``、dry-run 与 Windows 均为假。
+
+    Args:
+        config: 配置对象
+        result: 同步结果，需包含挂载点与 ejected 状态
+        host_id: 已解析的主机标识
+        device: 优先使用的设备名；为 ``None`` 时回退到 ``result.device``
+    """
+    if not result.ejected or result.mount_point is None:
+        return
+    dispatcher = build_hook_dispatcher(config, host_id=host_id)
+    dispatcher.emit_ejected(
+        mount_point=result.mount_point,
+        device=device if device is not None else result.device,
+    )
 
 
 def emit_watch_failure_hooks(

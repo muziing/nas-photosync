@@ -14,6 +14,7 @@ from pathlib import Path
 from nas_photosync.app.config import Config
 from nas_photosync.app.config_models import NotificationSettings
 from nas_photosync.app.config_parsers import _parse_bool
+from nas_photosync.app.hooks import build_hook_dispatcher
 from nas_photosync.core.verify import VerifyMode
 from nas_photosync.ledger.client import (
     LedgerClient,
@@ -475,6 +476,7 @@ def build_sync_deps(config: Config) -> SyncDeps:
         ledger_factory=make_ledger,
         manifest_factory=make_manifest,
         journal_dir=config.journal_dir,
+        lifecycle_hooks=build_hook_dispatcher(config, host_id=host_id),
     )
 
 

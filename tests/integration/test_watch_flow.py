@@ -16,8 +16,10 @@
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import shutil
+import sys
 import threading
 import time
 from pathlib import Path
@@ -30,6 +32,7 @@ import nas_photosync.app.watch as watch
 import nas_photosync.cli as cli
 import nas_photosync.source.mounts as mounts
 from nas_photosync.app.config import Config
+from nas_photosync.app.watch_loop import watch_loop
 from nas_photosync.cli.commands.ledger import cmd_status
 from nas_photosync.source.detector import SDCardDetector
 from nas_photosync.storage.ledger_store import LedgerStore
@@ -259,6 +262,55 @@ def uploaded_names(env, config: Config) -> list[str]:
     )
 
 
+def configure_lifecycle_hook(config: Config, tmp_path: Path) -> Path:
+    """
+    配置一个记录生命周期事件完整载荷的测试钩子脚本
+
+    Args:
+        config: 测试配置对象
+        tmp_path: 临时目录
+
+    Returns:
+        写入 JSONL 事件记录的文件路径
+    """
+    script = tmp_path / "record_hook.py"
+    event_log = tmp_path / "hook-events.jsonl"
+    script.write_text(
+        "import json, sys\n"
+        "payload = json.load(sys.stdin)\n"
+        "with open(sys.argv[1], 'a', encoding='utf-8') as handle:\n"
+        "    handle.write(json.dumps(payload, ensure_ascii=False) + '\\n')\n",
+        encoding="utf-8",
+    )
+    config._config["hooks"]["commands"] = [
+        {
+            "command": [sys.executable, str(script), str(event_log)],
+            "events": [
+                "started",
+                "success",
+                "no_photos",
+                "partial",
+                "failure",
+                "dry_run",
+                "ejected",
+            ],
+            "timeout_sec": 10,
+        }
+    ]
+    return event_log
+
+
+def read_hook_events(event_log: Path) -> list[dict[str, object]]:
+    """读取钩子脚本记录的 JSONL 事件载荷"""
+    if not event_log.exists():
+        return []
+    return [
+        json.loads(line)
+        for line in event_log.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+
+
 class TestWatchIntegration:
     """真实临时目录下的 watch 集成场景"""
 
@@ -437,6 +489,60 @@ class TestWatchIntegration:
             == 2
         )
 
+    def test_watch_emits_started_result_then_ejected_hooks(
+        self, integration_env, tmp_path, monkeypatch
+    ):
+        """watch 路径依次触发 started、结果事件与 ejected"""
+        card = make_card(integration_env["mount_root"], "SD_HOOKS", ["DSC_0001.JPG"])
+        event_log = configure_lifecycle_hook(integration_env["config"], tmp_path)
+        monkeypatch.setattr(
+            SDCardDetector,
+            "unmount_sd_card",
+            lambda self, mount_point, *, allow_sudo=True: True,
+        )
+
+        code = watch.watch_once(
+            integration_env["config"],
+            mount_point=card,
+            eject=True,
+        )
+
+        assert code == 0
+        payloads = read_hook_events(event_log)
+        assert [item["event"] for item in payloads] == [
+            "started",
+            "success",
+            "ejected",
+        ]
+        assert payloads[0]["mount_point"] == str(card)
+        assert payloads[0]["device"] is None
+        assert payloads[0]["status"] == "started"
+        assert payloads[1]["status"] == "success"
+        assert payloads[2]["mount_point"] == str(card)
+        assert payloads[2]["status"] == "ejected"
+
+    def test_watch_loop_emits_lifecycle_hooks(
+        self, integration_env, tmp_path, monkeypatch
+    ):
+        """watch --loop 路径同样触发 started、结果事件与 ejected"""
+        card = make_card(integration_env["mount_root"], "SD_LOOP", ["DSC_0001.JPG"])
+        event_log = configure_lifecycle_hook(integration_env["config"], tmp_path)
+        monkeypatch.setattr(
+            SDCardDetector,
+            "unmount_sd_card",
+            lambda self, mount_point, *, allow_sudo=True: True,
+        )
+
+        code = watch_loop(
+            integration_env["config"],
+            mount_point=card,
+            max_iterations=1,
+        )
+
+        assert code == 0
+        events = [item["event"] for item in read_hook_events(event_log)]
+        assert events == ["started", "success", "ejected"]
+
     def test_status_not_blocked_while_watch_waits(self, integration_env, monkeypatch):
         """watch 空闲等待时不持有操作锁，``status`` 可立即执行"""
         config = integration_env["config"]
@@ -510,6 +616,50 @@ class TestWatchCliIntegration:
 
         assert code == 0
         assert len(uploaded_names(integration_env, integration_env["config"])) == 1
+
+    def test_cli_sync_udev_emits_lifecycle_hooks_with_device(
+        self, integration_env, tmp_path, monkeypatch
+    ):
+        """sync --udev 路径触发生命周期钩子并携带显式设备名"""
+        config = integration_env["config"]
+        card = make_card(integration_env["mount_root"], "SD_UDEV", ["DSC_0001.JPG"])
+        event_log = configure_lifecycle_hook(config, tmp_path)
+        config.save()
+        monkeypatch.setattr(
+            SDCardDetector,
+            "find_mount_point",
+            lambda self, device: card,
+        )
+        monkeypatch.setattr(
+            SDCardDetector,
+            "detect_camera_sd_card",
+            lambda self, mount_point, **kwargs: True,
+        )
+        monkeypatch.setattr(
+            SDCardDetector,
+            "unmount_sd_card",
+            lambda self, mount_point, *, allow_sudo=True: True,
+        )
+
+        code = cli.main(
+            [
+                "--config",
+                integration_env["config_path"],
+                "sync",
+                "--udev",
+                "sda1",
+            ]
+        )
+
+        assert code == 0
+        payloads = read_hook_events(event_log)
+        assert [item["event"] for item in payloads] == [
+            "started",
+            "success",
+            "ejected",
+        ]
+        assert payloads[0]["device"] == "sda1"
+        assert payloads[2]["device"] == "sda1"
 
     def test_cli_watch_timeout_returns_three(self, integration_env, monkeypatch):
         """CLI ``watch --timeout`` 无卡时返回 3"""

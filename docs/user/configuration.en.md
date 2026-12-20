@@ -3,7 +3,7 @@
 > Document type: configuration reference
 > Status: current (v2)
 > Platforms: Linux / Windows
-> Last updated: 2026-12-20
+> Last updated: 2026-12-21
 
 This page is the authoritative reference for the **v2** configuration. v2 is
 grouped by `source`, `destination`, `transfer`, `state`, `cache`, `feedback`,
@@ -722,7 +722,7 @@ hooks:
 |---|---|---|
 | `hooks.commands` | `[]` | Hook command list; an empty list disables hooks |
 | `hooks.commands[].command` | required | argv list or string; strings are split with `shlex.split`, no shell by default |
-| `hooks.commands[].events` | required | Event list: `success`, `no_photos`, `partial`, `failure`, `dry_run` |
+| `hooks.commands[].events` | required | Event list: `success`, `no_photos`, `partial`, `failure`, `dry_run`, `started`, `ejected` |
 | `hooks.commands[].timeout_sec` | `10` | Per-command timeout in seconds; must be a finite positive number |
 
 Events:
@@ -734,14 +734,28 @@ Events:
 | `partial` | Partial success: `uploaded > 0` with failures |
 | `failure` | Non-benign failure; also covers `watch` config errors, preflight failures and wait timeouts |
 | `dry_run` | `sync/watch --dry-run` finished; ordinary success/failure subscribers do not receive it. `preview` is a local read-only diagnostic and triggers no hooks |
+| `started` | After a camera card is detected and sync ownership is acquired, before scanning; also fires for empty cards and on `watch`, `watch --loop` and `sync --udev`; not triggered by dry-run, non-camera cards, lock contention or watch control-flow failures |
+| `ejected` | Only after the program actually ejects the camera card successfully; not triggered by `source.eject: never` / `--no-eject`, dry-run, eject failure, Windows, or headless `--automount` cleanup after service exit |
 
+- Each sync triggers at most one `started` and at most one `ejected`; the order is
+  fixed as `started` → sync result event → `ejected` (only when the card was
+  actually ejected);
+- `started` and `ejected` reuse the full field set of sync result events:
+  `event` and `status` are both `started` / `ejected`, `exit_code` is 0, counts
+  are 0, `verification_mode` is `off`, `dry_run` / `benign` are false, and
+  `device` carries the explicit device name when supplied, otherwise `null`;
+- `started` hooks run synchronously while holding the sync operation lock; the
+  worst-case delay is the sum of matching command timeouts and postpones the
+  start of scanning, so use a short timeout or fast script for `started`
+  subscriptions;
 - Benign skips such as ordinary USB drives and lock contention do not trigger
   hooks;
 - Any invalid entry is disabled with a warning;
 - Commands receive a UTF-8 JSON object on stdin and `NASPHOTOSYNC_*` environment
   variables;
 - Timeouts, non-zero exits and missing commands only log a warning and never
-  change the sync result or exit code;
+  change the sync result or exit code, nor block subsequent result or `ejected`
+  events;
 - stdout/stderr are captured and never pollute `sync --json`;
 - argv lists are recommended, especially on Windows; use a wrapper script when
   pipes or redirection are needed;

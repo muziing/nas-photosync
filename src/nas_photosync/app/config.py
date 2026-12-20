@@ -61,8 +61,18 @@ SOUND_PATTERNS = frozenset({"rising", "falling", "double", "none"})
 # 桌面通知发送策略
 NOTIFICATION_MODES = frozenset({"auto", "always", "off"})
 
-# 外部命令钩子支持的事件
-HOOK_EVENTS = frozenset({"success", "no_photos", "partial", "failure", "dry_run"})
+# 外部命令钩子支持的事件（同步结果、watch 控制流失败复用 failure，以及生命周期）
+HOOK_EVENTS = frozenset(
+    {
+        "success",
+        "no_photos",
+        "partial",
+        "failure",
+        "dry_run",
+        "started",
+        "ejected",
+    }
+)
 
 # 外部命令钩子默认超时秒数
 HOOK_COMMAND_DEFAULT_TIMEOUT_SEC = 10.0

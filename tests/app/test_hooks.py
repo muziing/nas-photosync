@@ -15,9 +15,11 @@ from nas_photosync.app.config import Config
 from nas_photosync.app.config_models import HookCommandSettings
 from nas_photosync.app.hooks import (
     HOOK_EVENT_DRY_RUN,
+    HOOK_EVENT_EJECTED,
     HOOK_EVENT_FAILURE,
     HOOK_EVENT_NO_PHOTOS,
     HOOK_EVENT_PARTIAL,
+    HOOK_EVENT_STARTED,
     HOOK_EVENT_SUCCESS,
     HOOK_WATCH_STATUS_TIMEOUT,
     MAX_HOOK_LOG_CHARS,
@@ -27,6 +29,7 @@ from nas_photosync.app.hooks import (
     _truncate_output,
     build_hook_dispatcher,
     classify_sync_event,
+    emit_ejected_hooks,
     emit_sync_result_hooks,
     emit_watch_failure_hooks,
 )
@@ -279,6 +282,117 @@ class TestHookDispatcher:
         assert payload["dry_run"] is False
         assert payload["benign"] is False
 
+    @pytest.mark.parametrize(
+        ("method_name", "event"),
+        [
+            ("emit_started", HOOK_EVENT_STARTED),
+            ("emit_ejected", HOOK_EVENT_EJECTED),
+        ],
+    )
+    def test_lifecycle_events_use_unified_payload(
+        self, tmp_path, monkeypatch, method_name, event
+    ):
+        """started/ejected 沿用同步结果字段集合，并传递 stdin 与环境变量"""
+        captured: list[dict[str, object]] = []
+
+        def fake_run(command, **kwargs):
+            captured.append({"command": list(command), **kwargs})
+            return CommandOutcome(returncode=0)
+
+        monkeypatch.setattr(hooks_module, "run_hook_command", fake_run)
+        dispatcher = HookDispatcher(
+            [hook_settings((event,), command=("hook",))],
+            host_id="host-life",
+            version="2.3.4",
+        )
+
+        emit = getattr(dispatcher, method_name)
+        emit(mount_point=tmp_path, device="sda1")
+
+        assert len(captured) == 1
+        call = captured[0]
+        stdin_text = call["stdin_text"]
+        assert isinstance(stdin_text, str)
+        assert stdin_text.endswith("\n")
+        payload = json.loads(stdin_text)
+        assert set(payload) == {
+            "event",
+            "status",
+            "exit_code",
+            "dry_run",
+            "benign",
+            "uploaded",
+            "failed",
+            "verified",
+            "size_only",
+            "verification_mode",
+            "mount_point",
+            "device",
+            "detail",
+            "host_id",
+            "version",
+            "time",
+        }
+        assert payload["event"] == event
+        assert payload["status"] == event
+        assert payload["exit_code"] == 0
+        assert payload["dry_run"] is False
+        assert payload["benign"] is False
+        assert payload["uploaded"] == 0
+        assert payload["failed"] == 0
+        assert payload["verified"] == 0
+        assert payload["size_only"] == 0
+        assert payload["verification_mode"] == "off"
+        assert payload["mount_point"] == str(tmp_path)
+        assert payload["device"] == "sda1"
+        assert payload["detail"] == ""
+        assert payload["host_id"] == "host-life"
+        assert payload["version"] == "2.3.4"
+        assert payload["time"].endswith("Z")
+        env = call["env"]
+        assert env["NASPHOTOSYNC_EVENT"] == event
+        assert env["NASPHOTOSYNC_STATUS"] == event
+        assert env["NASPHOTOSYNC_EXIT_CODE"] == "0"
+        assert env["NASPHOTOSYNC_DRY_RUN"] == "false"
+        assert env["NASPHOTOSYNC_BENIGN"] == "false"
+        assert env["NASPHOTOSYNC_UPLOADED"] == "0"
+        assert env["NASPHOTOSYNC_FAILED"] == "0"
+        assert env["NASPHOTOSYNC_MOUNT_POINT"] == str(tmp_path)
+        assert env["NASPHOTOSYNC_HOST_ID"] == "host-life"
+        assert env["NASPHOTOSYNC_VERSION"] == "2.3.4"
+
+    def test_lifecycle_device_may_be_null(self, tmp_path, monkeypatch):
+        """请求未提供设备名时生命周期载荷 device 为 null"""
+        payloads: list[dict[str, object]] = []
+
+        def fake_run(command, **kwargs):
+            payloads.append(json.loads(kwargs["stdin_text"]))
+            return CommandOutcome(returncode=0)
+
+        monkeypatch.setattr(hooks_module, "run_hook_command", fake_run)
+        dispatcher = HookDispatcher(
+            [hook_settings((HOOK_EVENT_STARTED,))],
+            host_id="h",
+        )
+        dispatcher.emit_started(mount_point=tmp_path, device=None)
+
+        assert payloads[0]["device"] is None
+        assert payloads[0]["mount_point"] == str(tmp_path)
+
+    def test_lifecycle_only_dispatches_matching_subscribers(
+        self, tmp_path, monkeypatch
+    ):
+        """生命周期事件不会误触发结果事件订阅者"""
+        run_mock = MagicMock()
+        monkeypatch.setattr(hooks_module, "run_hook_command", run_mock)
+        dispatcher = HookDispatcher(
+            [hook_settings((HOOK_EVENT_SUCCESS,))],
+            host_id="h",
+        )
+        dispatcher.emit_started(mount_point=tmp_path, device="sda1")
+        dispatcher.emit_ejected(mount_point=tmp_path, device="sda1")
+        run_mock.assert_not_called()
+
     def test_success_logs_debug(self, monkeypatch, caplog):
         """成功执行记录 debug 日志"""
         monkeypatch.setattr(
@@ -427,3 +541,64 @@ class TestBuildAndHelpers:
 
         assert [item["event"] for item in captured] == ["success", "failure"]
         assert [item["status"] for item in captured] == ["success", "watch_timeout"]
+
+    def test_emit_ejected_hooks_requires_actual_eject_and_mount(
+        self, tmp_path, monkeypatch
+    ):
+        """未实际卸载或无挂载点时 ejected 辅助函数不触发命令"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        config._config["hooks"]["commands"] = [
+            {"command": ["hook"], "events": ["ejected"]}
+        ]
+        run_mock = MagicMock()
+        monkeypatch.setattr(hooks_module, "run_hook_command", run_mock)
+
+        emit_ejected_hooks(
+            config,
+            SyncResult(status=SyncStatus.SUCCESS, mount_point=tmp_path),
+            host_id="h",
+        )
+        emit_ejected_hooks(
+            config,
+            SyncResult(status=SyncStatus.SUCCESS, ejected=True),
+            host_id="h",
+        )
+        run_mock.assert_not_called()
+
+        emit_ejected_hooks(
+            config,
+            SyncResult(
+                status=SyncStatus.SUCCESS,
+                mount_point=tmp_path,
+                ejected=True,
+            ),
+            host_id="h",
+        )
+        run_mock.assert_called_once()
+        payload = json.loads(run_mock.call_args.kwargs["stdin_text"])
+        assert payload["event"] == "ejected"
+        assert payload["device"] is None
+
+    def test_emit_ejected_hooks_prefers_explicit_device(self, tmp_path, monkeypatch):
+        """显式设备名优先于结果中的 device"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        config._config["hooks"]["commands"] = [
+            {"command": ["hook"], "events": ["ejected"]}
+        ]
+        captured: list[dict[str, object]] = []
+
+        def fake_run(command, **kwargs):
+            captured.append(json.loads(kwargs["stdin_text"]))
+            return CommandOutcome(returncode=0)
+
+        monkeypatch.setattr(hooks_module, "run_hook_command", fake_run)
+        result = SyncResult(
+            status=SyncStatus.NO_PHOTOS,
+            mount_point=tmp_path,
+            device="from-result",
+            ejected=True,
+        )
+
+        emit_ejected_hooks(config, result, host_id="h", device="from-request")
+
+        assert captured[0]["device"] == "from-request"

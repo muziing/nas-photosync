@@ -135,6 +135,20 @@ class PipelineConfig(Protocol):
         ...
 
 
+class LifecycleEventSink(Protocol):
+    """
+    生命周期事件接收器
+
+    ``sync`` 层不能导入 ``app`` 包，因此用该最小协议隔离外部命令钩子；
+    实际实现由 :mod:`nas_photosync.app.hooks` 提供并在
+    :mod:`nas_photosync.app.runtime` 注入。
+    """
+
+    def emit_started(self, *, mount_point: Path, device: str | None) -> None:
+        """相机卡已识别且开始扫描前触发 ``started`` 事件"""
+        ...
+
+
 @dataclass(frozen=True)
 class SyncDeps:
     """同步流水线依赖
@@ -157,6 +171,7 @@ class SyncDeps:
     ledger_factory: LedgerFactory
     manifest_factory: ManifestFactory
     journal_dir: Path | None = None
+    lifecycle_hooks: LifecycleEventSink | None = None
 
 
 class SyncPipeline:
@@ -194,18 +209,21 @@ class SyncPipeline:
         self._ledger = self.deps.ledger_factory(self._store)
 
         try:
-            return self._run(request)
-        except Exception as exc:  # noqa: BLE001 - 未预期异常必须转为结构化结果
-            logger.exception("Unexpected error during sync")
-            self.deps.feedback.play_failure()
-            return SyncResult(
-                status=SyncStatus.ERROR,
-                message=str(exc),
-                detail=str(exc),
-                mount_point=self._detected_mount,
-            )
-        finally:
-            # 无论从哪个分支退出，只要已识别到相机卡就按策略卸载
+            try:
+                result = self._run(request)
+            except Exception as exc:  # noqa: BLE001 - 未预期异常必须转为结构化结果
+                logger.exception("Unexpected error during sync")
+                self.deps.feedback.play_failure()
+                result = SyncResult(
+                    status=SyncStatus.ERROR,
+                    message=str(exc),
+                    detail=str(exc),
+                    mount_point=self._detected_mount,
+                )
+
+            # 无论从哪个分支退出，只要已识别到相机卡就按策略卸载；在返回前
+            # 完成卸载以便把结果标记为 ejected，供 runner 在结果事件之后触发
+            # ejected 钩子。实际卸载与卸载通知时机保持不变。
             if self._detected_mount is not None and not request.dry_run:
                 ejected = _maybe_eject_card(
                     self.deps.config.eject_after_sync,
@@ -213,7 +231,10 @@ class SyncPipeline:
                     self._detected_mount,
                 )
                 if ejected:
+                    result.ejected = True
                     self.deps.feedback.notify_ejected(self._detected_mount)
+            return result
+        finally:
             if self._manifest is not None:
                 try:
                     self._manifest.close()
@@ -231,6 +252,7 @@ class SyncPipeline:
 
         # 从这里开始视为已识别到相机卡，退出时统一按策略卸载
         self._detected_mount = mount
+        self._emit_started_hook(mount)
         self.deps.feedback.notify_started(mount)
 
         logger.info("Scanning SD card photos...")
@@ -293,6 +315,29 @@ class SyncPipeline:
                 "verified, but the card may have been removed or replaced"
             )
         return result
+
+    def _emit_started_hook(self, mount: Path) -> None:
+        """
+        在扫描前触发 ``started`` 生命周期事件
+
+        dry-run 不触发；未注入接收器时跳过；钩子异常只记录 WARNING，不
+        影响同步结果、退出码、账本写入或卸载。
+
+        Args:
+            mount: 已识别相机卡的挂载点
+        """
+        if self._request is None or self._request.dry_run:
+            return
+        sink = self.deps.lifecycle_hooks
+        if sink is None:
+            return
+        try:
+            sink.emit_started(
+                mount_point=mount,
+                device=self._request.device_name,
+            )
+        except Exception as exc:  # noqa: BLE001 - 外部钩子不得影响同步
+            logger.warning("Failed to emit started hook event: %s", exc)
 
     def _preview_dry_run(self, plan: FastSkipPlan) -> None:
         """

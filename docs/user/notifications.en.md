@@ -3,7 +3,7 @@
 > Document type: Usage guide
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-20
+> Last updated: 2026-12-21
 
 NAS PhotoSync reports sync results through sound and desktop notifications. Both
 are auxiliary feedback: even when the audio service or notification daemon is
@@ -128,12 +128,20 @@ for the full JSON contract.
 ### 3.1 Events and payload
 
 `hooks.commands` supports the sync-result events `success`, `no_photos`,
-`partial`, `failure`, and the online dry-run event `dry_run`; `preview` triggers
-no hooks, and ordinary USB drive benign skips or lock conflicts do not trigger
-hooks either. Each matching command receives a UTF-8 JSON object on stdin and
-carries `NASPHOTOSYNC_*` environment variables; event names, JSON keys and
-environment variable names are never translated, so scripts can parse them
-reliably. See section 9.3 of
+`partial`, `failure`, the online dry-run event `dry_run`, and the lifecycle
+events `started` (after a camera card is detected, before scanning starts) and
+`ejected` (only after the program actually ejects the card successfully).
+`started` also applies to empty cards, `sync --udev`, `watch` and
+`watch --loop`; dry-run, non-camera cards, ordinary USB drive benign skips, lock
+conflicts, `source.eject: never` / `--no-eject`, eject failure, Windows and
+headless `--automount` cleanup after service exit do not trigger the
+corresponding lifecycle events. `preview` triggers no hooks. Each matching
+command receives a UTF-8 JSON object on stdin and carries `NASPHOTOSYNC_*`
+environment variables; event names, JSON keys and environment variable names
+are never translated, so scripts can parse them reliably. Within one sync the
+hook order is `started` → sync result event → `ejected` (only when the card was
+actually ejected); `started` hooks run while holding the lock, so slow scripts
+delay the start of scanning. See section 9.3 of
 [`configuration.en.md`](configuration.en.md) and
 [`../dev/design/command-hooks-design.md`](../dev/design/command-hooks-design.md)
 for event conditions, full payload fields, the environment variable list and
@@ -306,7 +314,9 @@ fixed JSON schema are documented in section 20 of [`commands.en.md`](commands.en
 1. run `nasphotosync doctor` and check the `hooks` entry; invalid entries are
    disabled with a warning;
 2. confirm the hook subscribes to the event you expect; `dry_run` must be
-   subscribed explicitly, and benign skips never trigger hooks;
+   subscribed explicitly, and benign skips never trigger hooks; `started` does
+   not fire on dry-run, non-camera cards or lock contention, and `ejected` only
+   fires after a successful eject;
 3. check the log for `Hook #...` warnings (timeout, non-zero exit, missing
    command, and so on);
 4. run the wrapper script manually and check permissions; make sure the command
