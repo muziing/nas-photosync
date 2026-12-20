@@ -48,7 +48,8 @@ Docker 镜像继续保留。
 - **分发与系统集成**：PyPI wheel/sdist、Trusted Publishing、`nasphotosync system`
   udev/systemd 安装命令、Docker 镜像与 GHCR workflow、离线导入；
 - **机器可读与双语**：`sync --json`、`status --json`、`verify-card --json`、
-  `preview --json`；CLI/通知/安装脚本中英双语，日志固定英文。
+  `preview --json`、`inspect --json`、`doctor --json`；CLI/通知/安装脚本中英
+  双语，日志主体以英文为主（部分底层错误细节可能保留中文或原文）。
 
 已完成的主要实机验收：
 
@@ -75,7 +76,8 @@ Docker 镜像继续保留。
   完成 TestPyPI 演练、正式发布、GitHub Release 与 GHCR 镜像发布，并验证
   `uv tool` / `pipx` 安装与版本可用；
 - NAS Docker 部署（fnOS，D-01–D-21，2026-12-14）；
-- 原生 WebDAV 后端（fnOS，2026-12-16；少量条件性未覆盖项与部署注意事项见
+- 原生 WebDAV 后端（fnOS，2026-12-16；2026-12-19 补做客户端导入/采纳 F4/F5 及
+  补充覆盖；少量条件性未覆盖项与部署注意事项见
   [`test-plans/fnos-webdav-test-plan.md`](test-plans/fnos-webdav-test-plan.md)）；
 - Linux/Windows 单元与集成测试、Python 3.12–3.14 测试矩阵。
 

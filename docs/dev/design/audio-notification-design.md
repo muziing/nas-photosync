@@ -2,7 +2,7 @@
 
 > 文档类型：功能设计
 > 状态：当前（Linux 桌面与 udev 登录态实测通过；Windows 声音与通知 2026-12-11 实机验证）
-> 最后更新：2026-12-18
+> 最后更新：2026-12-20
 > 适用平台：Linux 桌面、无头 Linux、Windows（声音与 watch 通知）
 > 相关文档：
 > [`docs/user/README.md`](../../user/README.md)（用户文档入口）、
@@ -495,7 +495,7 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 测试中不得依赖真实声卡、通知守护或 `beep`；用 monkeypatch 替换
 `shutil.which`、`subprocess.run` 和会话探测结果。
 
-### 7.2 手工验收矩阵
+### 7.2 手工验收矩阵（历史记录，非当前实现依据）
 
 | 场景 | 期望 |
 |---|---|
@@ -568,7 +568,7 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 
 ---
 
-## 8. 实施记录
+## 8. 实施记录（历史过程记录，非当前实现依据）
 
 - [x] 新增 `platforms/session.py` 与单测；
 - [x] 新增 `platforms/sound.py`（WAV 合成 + 播放链）与单测；
@@ -600,7 +600,7 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 - v1 顶层 `sound.*` / `notifications.*` 会在内存中迁移到
   `feedback.sound.*` / `feedback.notifications.*`；
 - 当前文档与配置示例统一使用 `feedback` 分组；
-- 旧配置写回时使用 `nasphotosync config migrate --write`。
+- 旧配置写回时使用 `nasphotosync config migrate`（默认写回；`--write` 为显式写法）。
 
 ---
 

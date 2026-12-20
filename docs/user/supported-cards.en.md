@@ -3,7 +3,7 @@
 > Document type: Usage guide
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-18
+> Last updated: 2026-12-20
 
 NAS PhotoSync does not depend on a card reader model; it decides whether a card
 is a camera card from its content. This page describes the detection rules, the
@@ -35,8 +35,8 @@ NAS.
 
 | Strategy | Used by | Requirement |
 |---|---|---|
-| `strict` | udev auto-trigger | DCF media plus complete camera EXIF, or a valid HEIF/video header; RAW may downgrade |
-| `balanced` | `watch` automatic enumeration | DCF media is enough; empty camera cards with only DCF directories are allowed |
+| `strict` | udev auto-trigger; automatic enumeration in `sync`/`preview` without a device | DCF media plus complete camera EXIF, or a valid HEIF/video header; RAW may downgrade |
+| `balanced` | `watch` automatic enumeration; explicit `DEVICE` in `sync`/`preview` | DCF media is enough; empty camera cards with only DCF directories are allowed |
 | `manual` | Explicit `--mount-point` | `DCIM` alone is enough |
 
 `inspect` reports the result of all three strategies, which makes it easy to see
@@ -52,7 +52,8 @@ why a card was not recognized.
 - cards with MP4/MOV/M4V/MTS/M2TS inside `DCIM`, including video-only cards;
 - empty camera cards with only DCF subdirectories (`balanced` / `manual`);
 - readers mounted as disks, including some that Windows reports as fixed disks
-  (specify the drive letter explicitly when necessary).
+  (supported by design; specify the drive letter explicitly when necessary;
+  such hardware remains on the real-hardware acceptance list).
 
 Supported media extensions:
 
@@ -64,9 +65,10 @@ Supported media extensions:
 | Video (DCIM only) | `.mp4`, `.mov`, `.m4v`, `.mts`, `.m2ts` |
 
 Auxiliary/sidecar files that cameras write into DCF directories (`.dat`, `.bin`,
-`.log`, `.mrk`, `.idx`, `.db`, `.xml`, `.thm`, `.lrv`, `.cpi`, ...) do not cause
-an empty card to be rejected. Sidecars are not copied by default, but
-`inspect`/`sync` count and warn about them.
+`.log`, `.mrk`, `.idx`, `.db`, plus `.lrv`, `.xml`, `.thm`, `.srt`, `.cpi`,
+`.mpl`, `.xmp`, `.smi`, `.prv`, `.trv`, `.mpf`) do not cause an empty card to be
+rejected. Sidecars are not copied by default, but `inspect`/`sync` count and
+warn about them.
 
 ---
 
@@ -115,8 +117,8 @@ after rejecting it.
   file mtime;
 - a mixed JPG/video/HEIF card has been verified on a Nikon Z50 II; pure
   HEIF-only and video-only cards are still pending real-hardware acceptance;
-- there is no separate fast path for RAW or video today; RAW also goes through
-  the full hash.
+- RAW and video share L0/L1 fast skip with other supported media; new or
+  first-seen files still go through the full SHA-256.
 
 ---
 
@@ -163,11 +165,8 @@ The current version supports a single card only:
 - with several cards inserted at once under udev, a running job makes new ones
   skip;
 - `watch` processes only the first by path order and logs and ignores the rest;
-- there is no multi-card queue or concurrency.
-
-The multi-card queue is not implemented in the current version; do not rely on
-it.
+- there is no multi-card queue or concurrency; do not rely on one being added.
 
 ---
 
-**Related**: [user documentation](README.md) · [commands](commands.md) · [configuration](configuration.md) · [troubleshooting](troubleshooting.md)
+**Related**: [User guide](README.en.md) · [Command reference](commands.en.md) · [Configuration](configuration.en.md) · [Troubleshooting](troubleshooting.en.md)

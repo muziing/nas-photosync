@@ -3,7 +3,7 @@
 > Document type: Command reference
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-19
+> Last updated: 2026-12-20
 
 The command entry point is `nasphotosync`. After installing from PyPI you can run
 it directly; in a source checkout use `uv run nasphotosync ...` or activate the
@@ -21,7 +21,7 @@ nasphotosync          # same as nasphotosync sync
 
 ---
 
-## 1. Global option
+## 1. Global options
 
 | Option | Description |
 |---|---|
@@ -98,7 +98,7 @@ nasphotosync sync --mount-point /media/user/SD_CARD --json
 ```
 
 stdout contains exactly one JSON object; logs still go to stderr and the log
-file. `--json` does not change the exit code or ledger behaviour:
+file. `--json` does not change the exit code or ledger behavior:
 
 ```json
 {
@@ -303,10 +303,12 @@ nasphotosync ledger import --from-nas
 Scans existing photos on the NAS, emits `adopted` events and brings those photos
 into the ledger. This is the right tool when taking over an existing photo
 directory for the first time. `local` and SFTP compute hashes and metadata on the
-target; `backend: webdav` has no remote shell, so it streams each candidate to a
-local temporary file first, which adds download traffic and needs temporary disk
-space for the largest single file. The photos root must be an absolute path that
-does not start with `-` and contains no control characters.
+target (SFTP needs GNU `find`, `sha256sum`, and `exiftool` on the NAS side; `local`
+needs `exiftool` locally); `backend: webdav` has no remote shell, so it streams
+each candidate to a local temporary file first, which adds download traffic and
+needs temporary disk space for the largest single file. The photos root must be
+an absolute path that does not start with `-` and contains no control
+characters.
 
 ### `ledger export`
 
@@ -330,8 +332,9 @@ nasphotosync rebuild
 ```
 
 Replays the local ledger mirror to rebuild the SQLite cache, then tries to pull
-the latest segments from the NAS and verify the remote files. The local replay
-runs even when the remote is unreachable.
+and verify remote ledger segments from the NAS, list the photo directory, and
+update `present`; it does not verify remote file content hashes. The local
+replay runs even when the remote is unreachable.
 
 ---
 
@@ -358,18 +361,22 @@ nasphotosync audit [--hash] [--adopt] [--media all|photos|videos] \
 |---|---|
 | none | List ledger segments and their state |
 | `--hash` | Verify remote photo SHA-256 and check missing files, changed content, and unregistered files; backends with a remote shell compute it on the target side, while WebDAV streams files to the client |
-| `--adopt` | Adopt unregistered files that pass the filters (usually with `--hash`) |
+| `--adopt` | Adopt unregistered files that pass the filters; only takes effect together with `--hash` |
 | `--media` | `all` (default), `photos` or `videos`; `photos` includes JPG/RAW/HEIF |
-| `--since` | Only audit files modified on or after this date, for example `2026-12-01` |
+| `--since` | Only audit files meeting the time condition (registered locations use taken time / filename time / event time; unregistered remote files use mtime; accepts `YYYY-MM-DD` or ISO8601, naive values are UTC), for example `2026-12-01` |
 | `--max-size` | Skip files larger than this size, for example `4G` or `512M` |
 
 Filters are applied as early as possible on the target so large videos are not
-hashed unnecessarily. `--adopt` only adopts files that pass the filters. With
-`backend: webdav`, there is no server-side hash, so `--hash` streams downloads
-files and hashes on the client (adding download traffic); when combined with
-`--adopt`, each candidate file is downloaded only once (temporary disk space
-must hold the largest single file), and only unregistered files are additionally
-parsed locally for metadata.
+hashed unnecessarily. `--adopt` only adopts files that pass the filters; the
+number of filtered-out ledger locations is also reported. Metadata parsing has
+the same tool prerequisites as `ledger import --from-nas` (SFTP needs
+`exiftool`, `sha256sum`, GNU `find` on the NAS side; `local` needs `exiftool`
+locally; WebDAV uses built-in client-side parsers). With `backend: webdav`,
+there is no server-side hash, so `--hash` streams downloads files and hashes on
+the client (adding download traffic); when combined with `--adopt`, each
+candidate file is downloaded only once (temporary disk space must hold the
+largest single file), and only unregistered files are additionally parsed
+locally for metadata.
 
 Examples:
 
@@ -424,8 +431,8 @@ Ignored content is never uploaded again.
 | Exit code | Meaning |
 |---|---|
 | 0 | Sync finished, including no new photos, empty cards, and benign skips under udev |
-| 1 | Sync failed, the lock is held, or the lock path is unusable |
-| 2 | Argument / configuration / environment error (such as an invalid target backend configuration, or for `watch`: missing OpenSSH commands, missing WebDAV extra, or invalid WebDAV offline configuration) |
+| 1 | Sync failed, manual `sync` lock held, or `sync` lock path unusable |
+| 2 | Argument / configuration / environment error (such as an invalid target backend configuration; for `watch`: missing OpenSSH commands, missing WebDAV extra, invalid WebDAV offline configuration, or unusable lock path) |
 | 3 | `watch --timeout` expired |
 | 130 | Interrupted by the user with Ctrl+C |
 
@@ -497,14 +504,20 @@ nasphotosync config init --profile client-local
 nasphotosync config init --profile client-webdav
 nasphotosync config init --profile nas-docker
 nasphotosync config migrate --dry-run
-nasphotosync config migrate --write
+nasphotosync config migrate
 ```
 
-`config init` writes a v2 template; an existing file is not overwritten unless
-`--force` is given. Configuration is saved atomically; on POSIX the file is
-`0600` and its directory is `0700`, and a failed save preserves the original
-config. `config migrate` rewrites a legacy file as v2 and removes deprecated
-fields while keeping a `0600` `config.yaml.bak` backup.
+`config init` writes a v2 template; an existing file is left untouched and the
+command returns 2 unless `--force` is given. `--force` applies the selected
+profile fields on top of the existing configuration, so old fields not covered
+by the profile are preserved rather than reset to a blank template; back up and
+remove the config file first if you want a completely fresh template.
+Configuration is saved atomically; on POSIX the file is `0600` and its directory
+is `0700`, and a failed save preserves the original config. `config migrate`
+writes the migrated v2 configuration by default (`--write` is an explicit
+equivalent) and removes deprecated fields while keeping a `0600`
+`config.yaml.bak` backup; with `--dry-run` it only reports whether migration is
+needed without modifying the file.
 
 ---
 
@@ -568,20 +581,24 @@ The human-readable report shows:
   remote size mismatch, out of scope, unreadable, and other states;
 - warnings for sidecars, disabled videos, pending outbox segments, and that NAS
   content hashes were not recomputed;
-- a final verdict: `SAFE TO FORMAT`, `LIKELY SAFE`, `NOT SAFE`, `INCOMPLETE`,
-  or `ERROR`.
+- a final verdict (human-readable text follows the interface language; JSON
+  `status` is always a fixed English value — see the table below).
 
 ### Verdict and exit codes
 
-| Exit code | Meaning |
-|---|---|
-| 0 | `safe`: all supported media in the sync scope are present on the NAS according to the ledger |
-| 1 | `likely_safe` / `not_safe` / `incomplete` / `error` |
-| 2 | Usage/configuration error: path, arguments, ambiguous multiple cards, or invalid target backend configuration |
+| Human verdict (Chinese UI / English UI) | JSON `status` | Exit code | Meaning |
+|---|---|---|---|
+| 可以格式化 / `SAFE TO FORMAT` | `safe` | 0 | All supported media in the sync scope are present on the NAS according to the ledger |
+| 可能安全 / `LIKELY SAFE` | `likely_safe` | 1 | Limited result; not sufficient to format |
+| 不安全 / `NOT SAFE` | `not_safe` | 1 | Unbacked-up files or blocking problems exist |
+| 不完整 / `INCOMPLETE` | `incomplete` | 1 | Unconfirmed items or unpushed entries exist |
+| 错误 / `ERROR` | `error` | 1 | Verification could not start or complete |
+| — | — | 2 | Usage/configuration error: path, arguments, ambiguous multiple cards, or invalid target backend configuration |
 
-Only `safe` returns 0. `--quick` and `--offline` return 1 even when they find
-no problems, because their result is limited. Treat `safe` as the only
-automatic "safe to format" verdict.
+Only JSON `status: safe` (human verdict "可以格式化" / `SAFE TO FORMAT`) returns
+0. `--quick` and `--offline` return 1 even when they find no problems, because
+their result is limited and never `safe`. Treat `safe` as the only automatic
+"safe to format" verdict.
 
 Scope:
 
@@ -687,7 +704,7 @@ Behavior:
 - `install-udev --automount` mounts candidate cards read-only at
   `/run/nas-photosync/mnt/<device>` before sync and unmounts them when the
   service exits; new cards need no fstab changes. See
-  [`install-linux-headless.md`](install-linux-headless.md) for details;
+  [`install-linux-headless.en.md`](install-linux-headless.en.md) for details;
 - managed automount configuration from older versions is migrated during
   reinstall/upgrade with a backup; safe custom configuration is preserved;
 - In automount mode set `source.eject: never`; the service lifecycle owns unmount;
@@ -706,7 +723,9 @@ nasphotosync preview [DEVICE] [options]
 A fully offline local preview: it never contacts the NAS, does not build a target
 backend, and does not need OpenSSH, the WebDAV extra, a password file, or host
 keys. It does not hash, upload, write manifest/ledger/outbox/cache content, eject
-the card, play sounds, send desktop notifications, or run external hooks.
+the card, play sounds, send desktop notifications, or run external hooks. It
+holds the local blocking operation lock and runs serially with sync or
+maintenance tasks.
 
 | Option | Description |
 |---|---|
@@ -737,10 +756,12 @@ nor repaired, and classification degrades to “all candidates” with warnings.
 Because it does not pull the latest NAS ledger, classification is a local-state
 estimate and may show more candidates than an online sync.
 
+Differences from `sync --dry-run` / `watch --dry-run`:
+
 | Command | NAS access | Description |
 |---|---|---|
 | `preview` | No | Fully local and read-only; use when offline or the NAS is unreachable |
-| `sync --dry-run` / `watch --dry-run` | Yes (read-only) | Online rehearsal: reads the latest ledger and checks target writability; never writes to the NAS, hashes, uploads, or writes the manifest |
+| `sync --dry-run` / `watch --dry-run` | Yes (read-only) | Online rehearsal: reads the latest ledger and checks target writability; does not write to the NAS, hash, upload, or write the manifest |
 
 ### 19.1 Machine-readable output (`preview --json`)
 
@@ -779,4 +800,4 @@ status values, warning codes, and exit codes are never translated.
 
 ---
 
-**Related**: [user documentation](README.md) · [commands](commands.md) · [configuration](configuration.md) · [troubleshooting](troubleshooting.md)
+**Related**: [User guide](README.en.md) · [Configuration](configuration.en.md) · [Troubleshooting](troubleshooting.en.md)

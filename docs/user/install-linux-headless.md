@@ -21,7 +21,8 @@
 - Python 3.12+，以及 [uv](https://docs.astral.sh/uv/) 或
   [pipx](https://pipx.pypa.io/)；
 - 使用 `backend: sftp` 时需要 OpenSSH Client（`ssh`、`sftp`、`ssh-keygen`）并完成
-  [`install-nas.md`](install-nas.md)；
+  [`install-nas.md`](install-nas.md)；若使用 `backend: local` 执行
+  `ledger import --from-nas` 或 `audit --hash --adopt`，还需本机 `exiftool`；
 - 一个普通运行用户（不要用 root 运行 NAS PhotoSync）；
 - 准备使用内置 automount，或为每张卡准备稳定挂载点。
 

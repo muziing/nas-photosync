@@ -1,7 +1,7 @@
 # Docker 部署设计
 
 > 文档类型：设计说明
-> 状态：当前（2026-12-14 已在 fnOS 实机验收；2026-12-19 完成 SEC-09 镜像固定与运行期加固；2026-12-20 完成 SEC-14 发布标签、provenance/SBOM 与 Compose 进程数限制）
+> 状态：当前（2026-12-14 已在 fnOS 实机验收；2026-12-18 增加可选 WebDAV 镜像；2026-12-19 完成 SEC-09 镜像固定与运行期加固并在开发机 Docker 完成容器内 WebDAV 连接真实 fnOS 的部分验证；2026-12-20 完成 SEC-14 发布标签、provenance/SBOM 与 Compose 进程数限制）
 > 最后更新：2026-12-20
 > 读者：维护容器镜像、调整部署方式或排查 NAS 容器问题的开发者
 >
@@ -267,9 +267,9 @@ x86_64 / exfat 卡 64 GB）：
 | SEC-09 镜像固定与运行期加固 | 2026-12-19 本地构建默认/WebDAV 镜像（基础镜像 digest 固定、`uv sync --locked`、`/app` root 所有）并通过隔离模式 `check-docker-image.py`；compose 示例配置 `read_only: true`、`cap_drop: ["ALL"]`、`/tmp` tmpfs 与 `no-new-privileges`，本地验证 `docker compose config` 与只读容器内 `doctor --offline` |
 | SEC-14 发布标签与 Compose 进程数限制 | 2026-12-20 静态契约测试验证 `docker.yml` 使用 `type=pep440` + `latest=auto`、仅推送 `v*` tag 才发布、`publish` 在登录/推送前校验 tag 属于 `origin/master` 历史且版本一致（`fetch-depth: 0`、`git merge-base --is-ancestor`、`uv run --locked python devtools/check-version.py --expect`），并启用 `provenance: mode=max` 与 `sbom: true`；compose 示例增加 `pids_limit: 256` 且 `docker compose -f docker/compose.example.yaml config --quiet` 通过 |
 
-未验证：
+未验证 / 部分验证：
 
-- 容器内原生 WebDAV 连接真实 NAS 的实机同步（本轮只验证镜像构建与依赖内容，不改变默认验收范围）；
+- 容器内原生 WebDAV 与 NAS 本机 Docker 的完整复测：2026-12-19 已在开发机 Docker 0.7.0 `WITH_WEBDAV=1` 镜像连接真实 fnOS WebDAV 完成同步、哈希校验、二次跳过与 `audit --hash --adopt`（见 [`../test-plans/fnos-webdav-test-plan.md`](../test-plans/fnos-webdav-test-plan.md) 第 5.5 节），但未在 NAS 本机 Docker 上复测；
 - SEC-09 加固后的 compose（只读根文件系统 + tmpfs）在真实 NAS 上的完整长跑复测（本轮在开发机 Docker 上验证配置解析、隔离镜像检查与只读容器内 `doctor --offline`）；
 - SEC-14 的线上 GHCR 发布标签/attestation 行为（本地仅做 workflow 静态契约与 compose 配置验证，未触发真实 tag 推送；首次发布后需用 `docker buildx imagetools inspect` 复核 `latest` 与 provenance/SBOM attestation）；
 - 其他 NAS 厂商（群晖、威联通）与不同 UID 映射；

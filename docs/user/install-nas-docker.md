@@ -184,6 +184,9 @@ NAS_PHOTOSYNC_IMAGE=nas-photosync:0.7.0-local-webdav \
   `destination.backend` 设为 `webdav` 后放到 `config/config.yaml`；
 - 密码文件放在宿主 `config/webdav.pass`（容器内 `/config/webdav.pass`），
   宿主上执行 `chmod 600`，不要写进 YAML；确保运行容器的 UID 能读取该文件；
+  把模板中的 `destination.webdav.password_file` 改为 `/config/webdav.pass`
+  （模板默认的 `~/.config/nas-photosync/webdav.pass` 在容器内不会指向挂载的
+  `config/`）；
 - 自签证书的 `ca_file` 同样放在 `config/` 下，使用容器内路径
   `/config/<证书文件名>`；
 - `destination.webdav.url` 使用 NAS 的局域网地址，不能写 `127.0.0.1`
@@ -233,6 +236,7 @@ docker run -d \
   --restart unless-stopped \
   --read-only \
   --cap-drop ALL \
+  --pids-limit 256 \
   --security-opt no-new-privileges:true \
   --tmpfs /tmp:rw,nosuid,nodev,noexec,size=64m,mode=1777 \
   --user 1000:1000 \
@@ -242,7 +246,7 @@ docker run -d \
   -v "$PWD/cache:/cache" \
   -v /volume1/Photos:/photos \
   -v /volume1/.nas-photosync/ledger:/ledger \
-  -v /volumeUSB1:/cards:ro \
+  -v /volumeUSB1:/cards:ro,rslave \
   -v /run/udev:/run/udev:ro \
   ghcr.io/muziing/nas-photosync:latest
 ```

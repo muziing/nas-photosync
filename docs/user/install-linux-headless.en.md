@@ -10,8 +10,8 @@ This page is for Linux hosts without a desktop session. The recommended setup is
 syncs, and the mount is removed on exit. Without automount, cards must be mounted
 by the system, for example via `/etc/fstab` or a systemd `.mount` unit.
 
-> Finish [`install-nas.md`](install-nas.md) before using SSH/SFTP. For
-> `backend: webdav` see [`configuration.md`](configuration.md) section 4.3 (no SSH
+> Finish [`install-nas.en.md`](install-nas.en.md) before using SSH/SFTP. For
+> `backend: webdav` see [`configuration.en.md`](configuration.en.md) section 4.3 (no SSH
 > needed); for an already-mounted directory use `backend: local`.
 
 ---
@@ -22,7 +22,9 @@ by the system, for example via `/etc/fstab` or a systemd `.mount` unit.
 - Python 3.12+ and [uv](https://docs.astral.sh/uv/) or
   [pipx](https://pipx.pypa.io/);
 - For `backend: sftp`, OpenSSH Client (`ssh`, `sftp`, `ssh-keygen`) and the setup
-  in [`install-nas.md`](install-nas.md);
+  in [`install-nas.en.md`](install-nas.en.md); if `backend: local` will run
+  `ledger import --from-nas` or `audit --hash --adopt`, `exiftool` is also
+  needed locally;
 - A normal service user (do not run NAS PhotoSync as root);
 - Automount enabled, or a stable mount point for each card.
 
@@ -49,7 +51,7 @@ nasphotosync config init
 ```
 
 Edit `~/.config/nas-photosync/config.yaml` (fields in
-[`configuration.md`](configuration.md)). systemd services and timers run as the
+[`configuration.en.md`](configuration.en.md)). systemd services and timers run as the
 `SUDO_USER` present at installation time, so that user must own the config, state,
 cache and SSH keys:
 
@@ -165,7 +167,7 @@ With automount enabled, card insertion triggers sync automatically.
 ## 6. Sound, notifications and unmounting
 
 Headless hosts usually have no desktop session; see
-[`notifications.md`](notifications.md) for full behavior. Common settings:
+[`notifications.en.md`](notifications.en.md) for full behavior. Common settings:
 
 ```yaml
 feedback:
@@ -186,7 +188,7 @@ log and never affect sync results.
 ## 7. Scheduled maintenance
 
 Headless servers should install the system timers for daily reconcile and weekly
-audit (details in [`ledger-and-recovery.md`](ledger-and-recovery.md) section 6):
+audit (details in [`ledger-and-recovery.en.md`](ledger-and-recovery.en.md) section 6):
 
 ```bash
 sudo "$(command -v nasphotosync)" system install-timers
@@ -201,7 +203,7 @@ up on runs missed while powered off.
 ## 8. Logs, status and checklist
 
 Log paths, `status` fields and log commands are documented in
-[`daily-use.md`](daily-use.md). After installation, confirm:
+[`daily-use.en.md`](daily-use.en.md). After installation, confirm:
 
 - [ ] `nasphotosync inspect` recognizes the camera card;
 - [ ] With automount, insertion syncs and the mount is removed afterwards;
@@ -231,8 +233,8 @@ Log paths, `status` fields and log commands are documented in
 - **Card is not unmounted**: in automount mode check `udev-unmount` logs; for
   manual mounts use `source.eject: never` or passwordless `sudo umount`.
 
-Full troubleshooting: [`troubleshooting.md`](troubleshooting.md).
+Full troubleshooting: [`troubleshooting.en.md`](troubleshooting.en.md).
 
 ---
 
-**Related**: [User guide](README.md) · [Command reference](commands.md) · [Configuration](configuration.md) · [Troubleshooting](troubleshooting.md)
+**Related**: [User guide](README.en.md) · [Command reference](commands.en.md) · [Configuration](configuration.en.md) · [Troubleshooting](troubleshooting.en.md)

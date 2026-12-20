@@ -15,6 +15,7 @@
 
 本文只描述发布操作。包名、Python 下限、产物内容和 trusted publishing 的
 设计理由见 [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md)。
+示例命令中的 `0.7.0` 是当前版本示例，实际执行时替换为本次发布版本。
 
 > 当前状态：0.5.1 已于 2026-12-15、0.5.2 已于 2026-12-16、0.6.0 与 0.7.0 已于
 > 2026-12-18 发布到 PyPI（0.7.0 已完成 TestPyPI 演练、GitHub Release 与 GHCR
@@ -91,9 +92,9 @@ Repository 和 Workflow，Environment 填 `testpypi`。
 - 发布 workflow 会在 `build` job 中校验 tag 提交是 `origin/master` 的祖先，
   并校验 tag 与 `pyproject.toml`/`core/version.py` 版本一致；这不能替代
   仓库级分支保护与 tag 保护，必须把两者一起配置；
-- Actions 与 uv/pre-commit 依赖由 Dependabot 每周检查（`.github/dependabot.yml`），
+- GitHub Actions 与 uv 依赖由 Dependabot 每周检查（`.github/dependabot.yml`），
   所有自动更新 PR 必须人工审核 diff 后再合并；pre-commit hook `rev` 与
-  `additional_dependencies` 需人工定期检查并审核。
+  `additional_dependencies` 不在 Dependabot 范围内，需人工定期检查并审核。
 
 ### 1.4 本地工具
 
@@ -142,14 +143,17 @@ gh --version                  # 可选，用于查看 workflow 运行
 
 ## 2. 版本与变更准备
 
-1. 确认 `CHANGELOG.md` 的 `Unreleased` 已整理，写清用户可见变化；
+1. 整理 `CHANGELOG.md`：确认本次发布的版本小节已写清用户可见变化（尚未发布的变更可暂记在 `Unreleased`）；
 2. 确认 `docs/user/` 中文文档与同目录 `.en.md` 英文镜像已同步；
 3. 更新版本号：
 
    ```bash
-   uv version --bump minor     # 例如 0.7.0 -> 0.8.0；按实际变更选择
+   uv version --bump minor     # 例如 0.7.0 -> 0.8.0；按实际变更选择，自动更新 pyproject.toml 与 uv.lock
    $EDITOR src/nas_photosync/core/version.py   # 同步 __version__
    ```
+
+   若手动修改 `pyproject.toml` 的 `version`，必须同时运行 `uv lock` 更新
+   `uv.lock` 中的项目版本，否则 `uv sync --locked` / `uv lock --check` 会失败。
 
 4. 校验版本一致：
 
@@ -177,7 +181,7 @@ gh --version                  # 可选，用于查看 workflow 运行
 - [ ] 对照 [`security-hardening.md`](security-hardening.md) 确认 S0 项全部已完成；
 - [ ] 确认本次发布适用范围内的安全加固项（S1/S2 中与本次变更相关的项）已完成；
 - [ ] 如确有原因暂缓，必须在发布记录中写明暂缓项、原因与风险，并同步更新
-      [`roadmap.md`](roadmap.md) §4.4 和本文件日志。
+      [`roadmap.md`](roadmap.md) §4.4 和本文件 §7 发布记录。
 
 不得在 S0 项或当前适用安全项未确认的情况下直接发布。
 
@@ -186,22 +190,24 @@ gh --version                  # 可选，用于查看 workflow 运行
 ```bash
 uv lock --check
 uv sync --locked
-uv run ruff check .
-uv run ruff format --check .
-uv run mypy src
-uv run python devtools/check-docstrings.py
-uv run python devtools/check-version.py
-uv run pytest
-uv run python devtools/check-coverage.py
-uv run pytest tests/test_docs_links.py -q --no-cov
-uv run pytest tests/test_supply_chain.py -q --no-cov
-uv run pre-commit run --all-files
-# 修改 Docker 相关文件时额外执行（需要本机 Docker daemon）
-uv run pytest tests/integration/test_docker_assets.py -q --no-cov
-docker build -t nas-photosync:0.7.0-local .
-docker build --build-arg WITH_WEBDAV=1 -t nas-photosync:0.7.0-local-webdav .
-python3 devtools/check-docker-image.py --variant default nas-photosync:0.7.0-local
-python3 devtools/check-docker-image.py --variant webdav nas-photosync:0.7.0-local-webdav
+uv sync --locked --group docs
+uv run --locked ruff check .
+uv run --locked ruff format --check .
+uv run --locked mypy src
+uv run --locked python devtools/check-docstrings.py
+uv run --locked python devtools/check-version.py
+uv run --locked pytest
+uv run --locked python devtools/check-coverage.py
+uv run --locked pytest tests/test_docs_links.py -q --no-cov
+uv run --locked pytest tests/test_supply_chain.py -q --no-cov
+uv run --locked mkdocs build --strict
+uv run --locked pre-commit run --all-files
+# 修改 Docker 相关文件时额外执行（需要本机 Docker daemon；tag 按本次版本替换）
+uv run --locked pytest tests/integration/test_docker_assets.py -q --no-cov
+docker build -t nas-photosync:<version>-local .
+docker build --build-arg WITH_WEBDAV=1 -t nas-photosync:<version>-local-webdav .
+python3 devtools/check-docker-image.py --variant default nas-photosync:<version>-local
+python3 devtools/check-docker-image.py --variant webdav nas-photosync:<version>-local-webdav
 docker compose -f docker/compose.example.yaml config --quiet
 uv build --no-build-isolation
 uv run --locked python devtools/check-wheel.py dist/*.whl
@@ -242,16 +248,28 @@ HOME="$TMP_HOME" "$TMP_HOME/.local/bin/nasphotosync" config init
 HOME="$TMP_HOME" "$TMP_HOME/.local/bin/nasphotosync" doctor --offline
 ```
 
-基础安装冒烟应确认环境中没有安装 `httpx`，且 `nasphotosync` 可正常运行。
-WebDAV 后端已作为可选 extra 实现；发布时必须再在另一个干净环境安装 extra，
-安装日志应包含 `httpx`，命令可正常执行：
+基础安装冒烟应确认候选 wheel 正常运行，且对应工具环境没有安装 `httpx`。
+WebDAV 后端已作为可选 extra 实现；发布时必须再在另一个干净环境从候选
+`dist/` 中的 wheel 安装 `[webdav]` extra（不能只从已发布版本安装），确认
+`httpx` 已安装且命令可正常执行：
 
 ```bash
+WHEEL="$(ls dist/nas_photosync-*.whl)"
 TMP_HOME="$(mktemp -d)"
-HOME="$TMP_HOME" uv tool install --force 'nas-photosync[webdav]'
+HOME="$TMP_HOME" uv tool install --force "$WHEEL"
 HOME="$TMP_HOME" "$TMP_HOME/.local/bin/nasphotosync" --version
+# 基础安装的虚拟环境中缺少 httpx 时应导入失败
+HOME="$TMP_HOME" "$TMP_HOME/.local/share/uv/tools/nas-photosync/bin/python" \
+  -c "import httpx"
+HOME="$TMP_HOME" uv tool install --force "${WHEEL}[webdav]"
+HOME="$TMP_HOME" "$TMP_HOME/.local/bin/nasphotosync" --version
+HOME="$TMP_HOME" "$TMP_HOME/.local/share/uv/tools/nas-photosync/bin/python" \
+  -c "import httpx"
 HOME="$TMP_HOME" "$TMP_HOME/.local/bin/nasphotosync" config init --profile client-webdav
 ```
+
+基础安装的 `import httpx` 应失败（无 `httpx`），extra 安装后应成功。不得
+回退为从 PyPI 安装最新版本。
 
 Windows 至少要验证：
 
@@ -322,9 +340,10 @@ nasphotosync watch --timeout 1
    nasphotosync --version
    ```
 
-6. 在 Linux 桌面执行一次 `sudo nasphotosync system install-udev` +
-   插卡同步；在无头 Linux 上执行 `sudo nasphotosync system install-udev
-   --automount --dry-run` 并在实机验证插卡自动只读挂载与自动卸载；在 Windows
+6. 在 Linux 桌面执行一次
+   `sudo "$(command -v nasphotosync)" system install-udev` + 插卡同步；在无头
+   Linux 上先用 `nasphotosync system install-udev --automount --dry-run`
+   预览，再以 root 安装并实机验证插卡自动只读挂载与自动卸载；在 Windows
    执行一次 `watch`。
 
 ---
@@ -345,8 +364,8 @@ PyPI 不允许覆盖已上传文件名。任何内容变化都必须使用新版
 
 ## 7. 发布后维护
 
-- 更新 README 的当前版本说明（去掉“首次发布准备中”）、`docs/dev/roadmap.md`
-  第 1 节和 PyPI 设计文档状态；
-- 把 `CHANGELOG.md` 的 `Unreleased` 清空，保留新版本小节；
+- 更新 README 的当前版本/状态说明、`docs/dev/roadmap.md` 第 1 节和 PyPI
+  设计文档状态；
+- 确认 `CHANGELOG.md` 已保留新版本小节并更新底部 compare 链接（如有 `Unreleased` 小节，清空或移除）；
 - 关闭相关 issue / PR，删除已合并的本地分支；
 - 记录发布结果：PyPI 版本、日期、TestPyPI 演练结果、实机验收范围。

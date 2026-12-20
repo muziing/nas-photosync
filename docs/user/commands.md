@@ -3,7 +3,7 @@
 > 文档类型：命令参考
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-19
+> 最后更新：2026-12-20
 
 NAS PhotoSync 的命令入口是 `nasphotosync`。从 PyPI 安装后可以直接运行；在源码
 目录中则使用 `uv run nasphotosync ...` 或先激活虚拟环境。
@@ -287,7 +287,8 @@ nasphotosync ledger import --from-nas
 ```
 
 扫描 NAS 上已有照片，生成 `adopted` 事件，把现有照片纳入账本。适合首次接管
-已有照片目录。`local` 与 SFTP 在目标端计算哈希和元数据；`backend: webdav`
+已有照片目录。`local` 与 SFTP 在目标端计算哈希和元数据（SFTP 需要 GNU
+`find`、`sha256sum` 与 `exiftool`；`local` 需要本机 `exiftool`）；`backend: webdav`
 无远端 shell，会逐个流式下载到本地临时文件后计算，需要额外下载流量和容纳
 最大单文件的临时磁盘空间。照片根目录必须是绝对路径，不能以 `-` 开头或包含
 控制字符。
@@ -311,8 +312,9 @@ nasphotosync ledger export --out FILE
 nasphotosync rebuild
 ```
 
-从本地账本镜像回放并重建 SQLite 缓存，然后尝试从 NAS 拉取最新段并校验远端
-文件。即使远端不可达，本地回放仍会执行。
+从本地账本镜像回放并重建 SQLite 缓存，随后尝试从 NAS 拉取并校验远端账本段，
+列出照片目录并更新 `present`；不做远端文件内容哈希校验。即使远端不可达，
+本地回放仍会执行。
 
 ---
 
@@ -338,15 +340,18 @@ nasphotosync audit [--hash] [--adopt] [--media all|photos|videos] \
 |---|---|
 | 无参数 | 列出账本段和状态 |
 | `--hash` | 校验远端照片 SHA-256，检查缺失、内容变化和未登记文件；支持远端 shell 的后端在目标端计算，WebDAV 流式下载到客户端计算 |
-| `--adopt` | 采纳通过过滤的未登记文件（通常与 `--hash` 一起用） |
+| `--adopt` | 采纳通过过滤的未登记文件；必须与 `--hash` 同时使用，单独指定不生效 |
 | `--media` | `all`（默认）/ `photos` / `videos`；`photos` 包含 JPG/RAW/HEIF |
-| `--since` | 只审计该日期之后修改的文件，例如 `2026-12-01` |
+| `--since` | 只审计满足时间条件的文件（已登记位置按拍摄时间/文件名时间/事件时间，未登记远端文件按 mtime；支持 `YYYY-MM-DD` 或 ISO8601，无时区按 UTC），例如 `2026-12-01` |
 | `--max-size` | 跳过大于该大小的文件，例如 `4G`、`512M` |
 
 过滤尽量在远端枚举/哈希前完成。`--adopt` 只采纳通过过滤的文件，被过滤
-掉的账本位置会显示数量。`backend: webdav` 无服务端哈希，`--hash` 会流式下载
-文件在客户端计算（产生下载流量）；与 `--adopt` 合用时每个候选文件只下载一次
-（临时磁盘需容纳最大单文件），仅未登记文件额外在本地解析元数据。
+掉的账本位置会显示数量；元数据解析工具前提同 `ledger import --from-nas`
+（SFTP 需要 NAS 侧 `exiftool`、`sha256sum`、GNU `find`；`local` 需要本机
+`exiftool`；WebDAV 使用客户端内置解析器）。`backend: webdav` 无服务端哈希，
+`--hash` 会流式下载文件在客户端计算（产生下载流量）；与 `--adopt` 合用时每个
+候选文件只下载一次（临时磁盘需容纳最大单文件），仅未登记文件额外在本地解析
+元数据。
 
 示例：
 
@@ -400,8 +405,8 @@ nasphotosync ignore --path FILE
 | 退出码 | 含义 |
 |---|---|
 | 0 | 同步完成；包括无新照片、空卡、udev 下的良性跳过 |
-| 1 | 同步失败、锁被占用或锁路径不可用 |
-| 2 | 参数/配置/环境错误（如目标后端配置非法，或 `watch` 缺少 OpenSSH 命令、缺少 WebDAV extra 或 WebDAV 离线配置非法） |
+| 1 | 同步失败、手动 `sync` 锁被占用，或 `sync` 锁路径不可用 |
+| 2 | 参数/配置/环境错误（如目标后端配置非法，`watch` 缺少 OpenSSH 命令、缺少 WebDAV extra 或 WebDAV 离线配置非法，`watch` 锁路径不可用） |
 | 3 | `watch --timeout` 到期 |
 | 130 | 用户按下 Ctrl+C |
 
@@ -470,13 +475,16 @@ nasphotosync config init --profile client-local
 nasphotosync config init --profile client-webdav
 nasphotosync config init --profile nas-docker
 nasphotosync config migrate --dry-run
-nasphotosync config migrate --write
+nasphotosync config migrate
 ```
 
-`config init` 生成 v2 模板；已有文件默认不覆盖，使用 `--force`。配置以原子
-方式保存，POSIX 下配置文件为 `0600`、配置目录为 `0700`；保存失败时保留原
-配置。`config migrate` 会把旧版配置写回 v2，并清理已废弃字段，同时保留
-`0600` 的 `config.yaml.bak`。
+`config init` 生成 v2 模板；已有文件默认不写入并返回 2，加 `--force` 才允许
+写入。`--force` 会在现有配置基础上应用所选 profile 的字段，未被 profile 覆盖
+的旧字段会保留，不会把配置完全重置为空白模板；需要彻底重置时请先备份并删除
+配置文件再执行 `config init`。配置以原子方式保存，POSIX 下配置文件为 `0600`、
+配置目录为 `0700`；保存失败时保留原配置。`config migrate` 默认写回迁移后的
+v2 配置（`--write` 是显式等价写法），并清理已废弃字段，同时保留 `0600` 的
+`config.yaml.bak`；加 `--dry-run` 只检查是否需要迁移，不修改文件。
 
 ---
 
@@ -533,19 +541,23 @@ nasphotosync verify-card --strict-ignored
 - 已备份、未上传、已忘记、已忽略、NAS 上缺失、远端大小不一致、超出范围、
   无法读取等计数；
 - 侧车文件、视频配置、未推送 outbox 以及未重新计算 NAS 内容哈希的警告；
-- 最终结论：`SAFE TO FORMAT`、`LIKELY SAFE`、`NOT SAFE`、`INCOMPLETE` 或
-  `ERROR`。
+- 最终结论（人类可读输出随界面语言显示；JSON `status` 始终为英文固定值，
+  对照见下表）。
 
 ### 结论与退出码
 
-| 退出码 | 含义 |
-|---|---|
-| 0 | `safe`：同步范围内的受支持媒体都已按账本存在于 NAS |
-| 1 | `likely_safe` / `not_safe` / `incomplete` / `error` |
-| 2 | 参数、路径、多卡歧义、目标后端配置非法等用法/配置错误 |
+| 人类结论（中文界面 / 英文界面） | JSON `status` | 退出码 | 含义 |
+|---|---|---|---|
+| 可以格式化 / `SAFE TO FORMAT` | `safe` | 0 | 同步范围内的受支持媒体都已按账本存在于 NAS |
+| 可能安全 / `LIKELY SAFE` | `likely_safe` | 1 | 有限结论，不能作为格式化依据 |
+| 不安全 / `NOT SAFE` | `not_safe` | 1 | 存在未备份或阻断性问题 |
+| 不完整 / `INCOMPLETE` | `incomplete` | 1 | 存在无法确认或未推送的条目 |
+| 错误 / `ERROR` | `error` | 1 | 无法开始或完成核验 |
+| — | — | 2 | 参数、路径、多卡歧义、目标后端配置非法等用法/配置错误 |
 
-只有 `safe` 返回 0；`--quick` 和 `--offline` 即使没有发现故障也返回 1，
-因为它们是有限结论。请把 `safe` 理解为“可以格式化”的唯一自动判定。
+只有 JSON `status: safe`（人类结论“可以格式化” / `SAFE TO FORMAT`）返回 0；
+`--quick` 和 `--offline` 即使没有发现故障也返回 1，因为它们是有限结论且
+不会给出 `safe`。请把 `safe` 理解为“可以格式化”的唯一自动判定。
 
 范围说明：
 
@@ -657,7 +669,8 @@ nasphotosync preview [DEVICE] [选项]
 
 完全离线的本地预览：不访问 NAS、不构建目标后端、不要求 OpenSSH 或 WebDAV
 extra/密码文件/host key；不哈希、不上传、不写清单、账本、outbox 或缓存业务
-数据，不卸载卡片，也不播放声音、发送通知或触发外部钩子。
+数据，不卸载卡片，也不播放声音、发送通知或触发外部钩子；运行时持有本地阻塞
+操作锁，与同步或维护任务串行。
 
 | 参数 | 说明 |
 |---|---|
@@ -729,4 +742,4 @@ JSON 字段名、状态值、warning code 与退出码永不翻译。
 
 ---
 
-**相关**：[用户文档入口](README.md) · [命令参考](commands.md) · [配置参考](configuration.md) · [故障排查](troubleshooting.md)
+**相关**：[用户文档入口](README.md) · [配置参考](configuration.md) · [故障排查](troubleshooting.md)

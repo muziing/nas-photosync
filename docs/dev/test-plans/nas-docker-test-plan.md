@@ -36,7 +36,9 @@
 | 既有照片库 | 2511 个文件，`monthly` 布局 |
 
 容器用户：`1000:1001`（宿主 `Muzing:Users`），并通过 `group_add` 追加
-宿主 `Administrators`（GID 1000）。
+宿主 `Administrators`（GID 1000）。这是 2026-12-14 验收时的环境值；当前
+`docker/compose.example.yaml` 使用可调整的 `1000:1000`，实际部署请按宿主
+UID/GID 与附加组调整，不要把验收值当作固定契约。
 
 ---
 

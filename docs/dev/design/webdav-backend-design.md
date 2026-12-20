@@ -2,7 +2,7 @@
 
 > 文档类型：功能设计
 > 状态：已实现并完成 fnOS 实机验收（2026-12-16）；客户端导入/采纳于 2026-12-18 补齐，2026-12-19 完成 F4/F5 与路径前缀、并发 MOVE、上传超时、容器 WebDAV、403 权限拒绝补充实机复测（少量条件性未覆盖项与部署注意事项见测试计划）
-> 最后更新：2026-12-19
+> 最后更新：2026-12-20
 > 读者：实现、测试、文档与验收原生 WebDAV 后端的维护者
 > 相关文档：
 > [`backend-architecture.md`](backend-architecture.md)（后端契约与能力模型）、
@@ -179,7 +179,7 @@ destination:
 
 | 字段 | 默认值 | 校验与说明 |
 |---|---|---|
-| `url` | `""` | 必填；必须是绝对 `http://` 或 `https://` URL；禁止 userinfo、query、fragment；去掉末尾多余 `/`，保留路径前缀 |
+| `url` | `""` | 必填；默认必须是绝对 `https://` URL，`http://` 仅在显式 `allow_insecure_http: true` 时允许；禁止 userinfo、query、fragment；去掉末尾多余 `/`，保留路径前缀 |
 | `username` | `""` | 必填非空字符串 |
 | `password_file` | `""` | 必填；展开 `~`；以 `O_NOFOLLOW` + `fstat` 安全打开并校验普通文件、属主（POSIX）与权限后再读取 UTF-8 文本，仅去掉末尾一个换行；内容为空报错；拒绝符号链接；POSIX 下 `mode & 0o077 != 0` 直接报错并要求 `chmod 600`；Windows 跳过权限检查 |
 | `verify_tls` | `true` | `true` 时校验服务端证书与主机名；设为 `false` 时输出 warning，文档标注不推荐 |
@@ -491,7 +491,7 @@ shell 时由 `sync/remote_scan.py` 通过 `list_files` 与 `download_file` 完�
 - `ensure_dir` 对 `ledger_root/<host_id>` 自动递归创建，不能假设
   `write_text_atomic` 的父目录已存在；
 - 账本与照片的严格拉取、校验和恢复不依赖远端 shell；
-- `import-nas` / `audit --adopt` 不需要 `run_shell`：无远端 shell 时改走客户端
+- `import-nas` / `audit --hash --adopt` 不需要 `run_shell`：无远端 shell 时改走客户端
   流式扫描路径；`sftp` 保留远端 `exiftool` 路径，`local` 通过 `run_exiftool`
   以 argv 列表调用本机 `exiftool`（无 shell、路径前 `--`）。
 
@@ -701,7 +701,7 @@ uv run python devtools/webdav_probe.py \
 | 1 | 已完成：可选依赖打包（pyproject extra、延迟导入、缺失错误路径）、配置解析与校验、`client-webdav` 模板、`doctor` 离线检查、打包元数据校验与基础安装冒烟测试 | 打包与配置骨架、测试 | 已完成（2026-12-16）：基础安装无 httpx 正常；extra 安装可导入 |
 | 2 | 已完成（2026-12-16）：`WebDAVClient` / `WebDAVBackend` 认证/TLS、路径编码、`ensure_dir`、`exists`、`list_files`、`read_text`、`write_text_atomic`、`delete_file`、`hash_files`、`run_shell` 拒绝、`test_connection`、`probe_writable` | 后端模块与单元/集成测试 | fake server 覆盖契约、错误分支与畸形 XML，模块覆盖率 100% |
 | 3 | 已完成（2026-12-16）：流式 PUT、`place_no_overwrite`、`remote_size`、`sha256`、临时清理、上传引擎集成测试 | 上传路径与安全测试 | 不覆盖、冲突复用、哈希后缀、失败清理通过 |
-| 4 | 已完成（2026-12-16）：CLI/审计/诊断整合（`audit --hash` 流式、`--adopt` / `import --from-nas` 提前拒绝、doctor 在线原因、watch 预检）、用户与开发文档（中英）、设计文档状态更新 | 完整实现与文档 | 文档链接检查与双语配对通过 |
+| 4 | 已完成（2026-12-16；历史：当时 `--adopt` / `import --from-nas` 提前拒绝，已被 2026-12-18 阶段 6 客户端扫描取代）：CLI/审计/诊断整合（`audit --hash` 流式、doctor 在线原因、watch 预检）、用户与开发文档（中英）、设计文档状态更新 | 完整实现与文档 | 文档链接检查与双语配对通过 |
 | 5 | 已完成（2026-12-16）：fnOS 实机验收（隔离测试目录已清理）、兼容性确认、全量门禁 | 验收记录、可合并分支 | 结果见 [`../test-plans/fnos-webdav-test-plan.md`](../test-plans/fnos-webdav-test-plan.md) 第 5 节；ruff/mypy/docstrings/pytest/coverage/pre-commit 全通过 |
 | 6 | 已完成（2026-12-18；2026-12-19 fnOS 实机复测）：新增流式 `download_file` 原语与客户端扫描；`ledger import --from-nas`、`audit --hash --adopt` 支持 WebDAV 单次下载采纳；文档与 fake 自动化测试同步 | 客户端导入/采纳路径 | 自动化门禁通过；F4/F5 实机复测通过，断连失败与临时清理已验证（见测试计划 5.4 节） |
 
@@ -765,7 +765,11 @@ uv run python devtools/webdav_probe.py \
 
 ---
 
-## 14. 实现与本地验证记录（2026-12-16）
+## 14. 实现与本地验证记录（2026-12-16，历史过程记录，非当前实现依据）
+
+> 本节保留当时实现与验证记录；当前实现与验收结论以本文第 1–13 节和
+> [`../test-plans/fnos-webdav-test-plan.md`](../test-plans/fnos-webdav-test-plan.md)
+> 第 5 节为准。
 
 Phase 0–4 已在本地完成，覆盖范围如下：
 
@@ -807,8 +811,10 @@ audit --hash、不支持命令拒绝、证书/明文 HTTP/错误 URL/认证失�
 真实用户名错误密码与不存在用户名（90 秒间隔、401 安全失败、未泄露密码且未
 锁定账号），以及 21 GiB 级大文件的流式上传、哈希校验、远端复核与
 `audit --hash`（内存保持有界、临时文件已清理）。大文件验证以 21 GiB 级为
-上限视为通过，更大文件与小时级持续传输复用同一流式路径，不单独执行。剩余少量
-无法在现有实机条件完全覆盖的条目（403 权限拒绝、非合规服务端忽略
-`Overwrite: F`、实机超时故障注入，均由自动化测试覆盖）和部署注意事项记录在
+上限视为通过，更大文件与小时级持续传输复用同一流式路径，不单独执行。2026-12-19
+补充实机验证已覆盖真实 PUT 403 权限拒绝、真实 PUT 超时故障注入与开发机 Docker
+容器内 WebDAV 同步/采纳（见测试计划第 5.4、5.5 节）；目前仅 F5 导入/采纳 GET 403
+映射与非合规服务端忽略 `Overwrite: F` 仍由自动化 fake 覆盖，其余部署注意事项
+记录在
 [`../test-plans/fnos-webdav-test-plan.md`](../test-plans/fnos-webdav-test-plan.md)
 第 5.2、5.3 节。

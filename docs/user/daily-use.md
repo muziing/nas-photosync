@@ -125,13 +125,11 @@ nasphotosync sync --verify-sample 200
 - 同一用户账户被攻陷、或被攻陷的 NAS 伪造账本与文件时，本地快速跳过和
   `verify-card` 都不能提供独立的可信备份证明。
 
-原理与详细边界见 [`../dev/design/fast-skip-design.md`](../dev/design/fast-skip-design.md)。
-
 建议：
 
 - 首次使用、换电脑、删除本地清单后，会自然全量哈希一次；
 - 准备格式化 SD 卡前，先同步，再运行 `nasphotosync verify-card`；只有
-  `SAFE TO FORMAT` 才格式化；
+  人类结论为 `SAFE TO FORMAT`（中文界面显示“可以格式化”）且退出码 0 才格式化；
 - 如果怀疑漏传或怀疑卡/本机被篡改，运行 `sync --full-hash`（或
   `--no-fast-path`，或长期设置 `fast_skip.known: "off"`），而不是直接删除
   账本。
@@ -143,9 +141,10 @@ nasphotosync sync --verify-sample 200
 
 同步完成后、格式化相机卡之前，运行只读的 `nasphotosync verify-card`。默认
 模式会现场计算卡上内容的 SHA-256 并对照账本和 NAS 位置；只有全部确认时才输出
-`SAFE TO FORMAT` 并返回 0。`--quick` 与 `--offline` 只提供有限结论（最高
-`likely_safe`），适合快速自查。在线核验对 NAS 只确认位置和大小，不重新计算
-NAS 内容哈希；需要检查 NAS 内容一致性时使用 `audit --hash`。
+`SAFE TO FORMAT`（中文界面显示“可以格式化”）并返回 0。`--quick` 与
+`--offline` 只提供有限结论（最高 `likely_safe`），适合快速自查。在线核验对
+NAS 只确认位置和大小，不重新计算 NAS 内容哈希；需要检查 NAS 内容一致性时使用
+`audit --hash`。
 
 `verify-card` 不写卡、不上传、不追加账本、不格式化、不卸载。完整规则、参数、
 JSON 字段和退出码见 [`commands.md`](commands.md) 第 17 节；账本与恢复操作见
@@ -159,16 +158,19 @@ JSON 字段和退出码见 [`commands.md`](commands.md) 第 17 节；账本与�
 
 - 新照片先复制到本地 SSD 缓存，再上传 NAS；
 - 复制的同时计算 SHA-256，候选照片只从卡上完整读取一次；
-- 已被账本记录或内容重复的照片只计算哈希，临时文件随即删除，不占用缓存；
+- 已被账本记录或内容重复的照片不会保留最终缓存文件，临时 `.part` 随即删除
+  （当批复制期间仍会短暂占用少量临时磁盘）；
 - 缓存文件先写入临时文件并落盘、校验，再原子改名，避免断电留下半成品；
 - 超过 `cache.max_size_gb` 时自动分批，并始终为系统保留
   `cache.min_free_gb` 的可用空间；空间不足时在复制前失败；
-- 只有本次上传全部成功且通过配置的上传后校验后，才按
-  `cache.cleanup_on_success` 清理缓存；失败、未校验或源卡变化时保留并记录原因；
+- 按批次清理：某一批全部上传成功且通过配置的上传后校验后，才按
+  `cache.cleanup_on_success` 清理该批缓存；失败、未校验或源卡变化时保留该批
+  并记录原因；
 - 超过 `cache.retention_days` 的旧缓存会在下次同步启动时自动清理；
 - 上传超时按文件大小动态计算，日志会记录每个文件或批次的耗时与平均吞吐；
-- 上传、校验或改名失败时会尽力删除 NAS 上的临时文件，上次中断的残留会在
-  下次同步开始时清理；
+- 上传、校验或改名失败时会尽力删除 NAS 上的临时文件；下次进入上传阶段时，
+  journal 记录的残留会立即清理，其他陈旧 `.temp` 按 `transfer.temp.max_age_hours`
+  清理；
 - 如果 NAS 上已有同名文件，不会覆盖：内容一致时复用已有文件，内容不一致
   时生成带内容哈希后缀的新文件名。
 
@@ -210,7 +212,8 @@ transfer:
 
 ## 5. 查看状态与日志
 
-日志固定使用英文，便于跨语言排查；只有界面文案随 `language` 切换。
+日志主体以英文为主，便于跨语言排查；少数组件或后端错误细节可能保留中文或
+系统原文。用户界面文案随 `language` 切换。
 
 ```bash
 # 账本缓存状态
@@ -227,17 +230,7 @@ sudo journalctl -u nas-photosync-reconcile -n 100 --no-pager
 sudo journalctl -u nas-photosync-audit -n 100 --no-pager
 ```
 
-`status` 会显示：
-
-| 字段 | 含义 |
-|---|---|
-| `total` | 账本中的内容总数 |
-| `processed` | 已处理，不再上传 |
-| `forgotten` | 已被显式恢复，允许重新上传 |
-| `present` | 已知位置当前在 NAS 上存在 |
-| `missing` | 已知位置当前在 NAS 上不存在 |
-| `unknown_presence` | 尚未对账的位置 |
-
+`status` 输出的字段说明见 [`commands.md`](commands.md) 第 5 节。其中
 `present` / `missing` 只用于报告，不影响「是否上传」的判断；判断依据是账本
 中的 `processed` 状态。
 
@@ -286,7 +279,8 @@ nasphotosync watch --no-eject
 - 已有同步任务运行时，新的 udev 触发会输出 WARNING 后退出，不排队；
 - 手动 `sync` 遇到锁被占用会返回 1；
 - `watch` 遇到锁被占用会输出警告并返回 1；
-- 同时插入多张有效卡时，`watch` 只处理路径排序第一张，其余记录日志后忽略。
+- 同时插入多张有效卡时，`watch` 只处理路径排序第一张，其余记录日志后忽略；
+- 锁规则的完整说明见 [`commands.md`](commands.md) 第 13 节。
 
 维护命令（`status`、`reconcile`、`audit` 等）会等待当前同步结束后执行，
 不会和上传争抢 I/O。

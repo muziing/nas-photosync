@@ -1,7 +1,7 @@
 # verify-card 只读卡片备份核验设计
 
 > 文档类型：功能设计
-> 状态：已实现并实机验收（2026-12-15）
+> 状态：已实现并实机验收（2026-12-15）；2026-12-19/20 完成 SEC-05、SEC-12 安全加固
 > 最后更新：2026-12-20
 > 读者：维护者、贡献者、准备格式化相机卡的用户
 >
@@ -424,7 +424,7 @@ nasphotosync verify-card --json
 
 - `--format` / `--erase` / `--eject`：本命令永远不写卡、不卸载；
 - `--fix` / `--upload` / `--adopt`：修复动作由 `sync`、`restore`、
-  `audit --adopt` 等命令负责；
+  `audit --hash --adopt` 等命令负责；
 - `--full-hash`：默认就是完整哈希，无需重复开关。
 
 ### 6.3 路径解析与多卡
@@ -863,7 +863,7 @@ JSON 使用 `ensure_ascii=True` 序列化，保证 Windows 旧控制台或非 UT
 | 一个文件 `forgotten` | `not_safe` / `forgotten` | 需要 `sync` 重新上传 |
 | 一个文件 `ignored` 且无位置 | `safe` / `ignored` | 默认放行；`--strict-ignored` 时改为 `not_safe` |
 | NAS 文件被删除，账本仍有 uploaded | `not_safe` / `missing_on_nas` | `restore` 或重新同步 |
-| NAS 文件被手工改名/移动 | `not_safe` / `missing_on_nas` | `reconcile`/`audit --adopt` 修复后重试 |
+| NAS 文件被手工改名/移动 | `not_safe` / `missing_on_nas` | `reconcile`/`audit --hash --adopt` 修复后重试 |
 | NAS 同名文件大小不一致 | `not_safe` / `remote_size_mismatch` | 可能截断/替换；需审计 |
 | 卡上文件内容变了但同名同大小 | `not_safe` / `not_uploaded` | 新内容未上传 |
 | 哈希期间文件被修改 | `incomplete` / `changed_during_scan` | 重新插卡/停止写入后重试 |
@@ -1068,25 +1068,14 @@ def verify_card(
 ### 11.4 哈希实现
 
 `sync/card_verify.py` 内实现了独立哈希函数 `_hash_photo()`，而不是复用
-`PhotoScanner.calculate_hashes()`，因为后者会吞掉异常且不检测文件变化：
+`PhotoScanner.calculate_hashes()`，因为后者会吞掉异常且不检测文件变化。
+当前实现通过 `open_regular_file()`（`O_NOFOLLOW`）打开源文件，用 `fstat`
+复核扫描快照与读取前后的 size、mtime_ns、inode、device，避免扫描后路径被
+替换为符号链接或其他文件；判定与快照结构见
+[`upload-safety-design.md`](upload-safety-design.md) 与 `core/fsutil.py`。
 
-```python
-def _hash_photo(photo: PhotoFile) -> tuple[str | None, str]:
-    try:
-        before = photo.path.stat()
-        digest = hashlib.sha256()
-        with open(photo.path, "rb") as handle:
-            while chunk := handle.read(1024 * 1024):
-                digest.update(chunk)
-        after = photo.path.stat()
-    except OSError as exc:
-        return None, f"read error: {exc}"
-    if (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns):
-        return None, "file changed during scan"
-    return digest.hexdigest(), ""
-```
-
-- `OSError` / `PermissionError` → `unreadable`；
+- `OSError` / `PermissionError` / 文件变化 → `unreadable` 或
+  `changed_during_scan`；
 - 进度由调用方每 100 个文件记录；
 - 不修改 `PhotoFile` 之外的状态。
 
@@ -1211,10 +1200,10 @@ uv run pre-commit run --all-files
 
 | 文档 | 变更 |
 |---|---|
-| [`../../user/commands.md`](../../user/commands.md) + `en/commands.md` | 新增 `verify-card` 命令、参数、退出码、JSON schema |
-| [`../../user/daily-use.md`](../../user/daily-use.md) + `en/daily-use.md` | 把“格式化前运行 `sync --full-hash`”补充为“sync 后运行 verify-card” |
-| [`../../user/ledger-and-recovery.md`](../../user/ledger-and-recovery.md) + `en/ledger-and-recovery.md` | 说明 `missing/ignored/forgotten` 对核验结论的影响 |
-| [`../../user/troubleshooting.md`](../../user/troubleshooting.md) + `en/troubleshooting.md` | 增加“verify-card 报 not safe/incomplete 怎么办” |
+| [`../../user/commands.md`](../../user/commands.md) 及同目录 `commands.en.md` | 新增 `verify-card` 命令、参数、退出码、JSON schema |
+| [`../../user/daily-use.md`](../../user/daily-use.md) 及同目录 `daily-use.en.md` | 把“格式化前运行 `sync --full-hash`”补充为“sync 后运行 verify-card” |
+| [`../../user/ledger-and-recovery.md`](../../user/ledger-and-recovery.md) 及同目录 `ledger-and-recovery.en.md` | 说明 `missing/ignored/forgotten` 对核验结论的影响 |
+| [`../../user/troubleshooting.md`](../../user/troubleshooting.md) 及同目录 `troubleshooting.en.md` | 增加“verify-card 报 not safe/incomplete 怎么办” |
 | [`../roadmap.md`](../roadmap.md) | 状态已同步为“已实现并实机验收” |
 | [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md) / `README.en.md` | 如作为卖点，加入“格式化前只读确认” |
 | 本设计文档 | 更新状态、验收记录、与实现差异 |
@@ -1285,7 +1274,7 @@ uv run pytest tests/test_docs_links.py -q --no-cov
 
 ---
 
-## 16. 实现记录（2026-12-15）
+## 16. 实现记录（2026-12-15，历史过程记录，非当前实现依据）
 
 已实现：
 

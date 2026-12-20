@@ -2,7 +2,7 @@
 
 > 文档类型：功能设计
 > 状态：已实现
-> 最后更新：2026-12-19
+> 最后更新：2026-12-20
 > 相关文档：
 > [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)（文档索引）、
 > [`development.md`](../development.md)（开发手册）、
@@ -51,7 +51,8 @@ os.fsync(file)
 ```
 
 这样候选照片只从源卡完整读取一次，复制阶段得到的哈希直接用于去重、清单、
-账本和上传校验；被过滤掉的照片不会真正写到 SSD。
+账本和上传校验；被过滤掉的照片不会 commit 为最终缓存对象，也不做 fsync 或
+读回校验，临时 `.part` 会直接删除。
 
 `<seq>` 是会话内递增的固定宽度序号。相机卡允许不同 DCIM 子目录出现同名
 文件（如 `100CANON/IMG_0001.JPG` 与 `101CANON/IMG_0001.JPG`，或拍摄 9999

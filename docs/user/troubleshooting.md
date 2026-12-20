@@ -79,7 +79,8 @@ sudo journalctl -u nas-photosync-trigger@* -n 100 --no-pager
 
 7. **是否已有任务占锁**
 
-   日志中出现「已有 NAS PhotoSync 任务正在运行」时，本次插入会被跳过。
+   日志中出现 `Another NAS PhotoSync job is processing a card` 或
+   `Another NAS PhotoSync job is running` 时，本次插入会被跳过。
 
 无头环境还需要确认挂载可用：使用 `system install-udev --automount` 时运行
 `system status` 检查自动挂载配置并查看 journal 中的英文错误；使用 `/etc/fstab`
@@ -135,7 +136,7 @@ nasphotosync inspect --verbose
 
 ## 5. 找不到挂载点
 
-日志出现「无法找到设备 sda1 的挂载点」时，说明设备没有被系统挂载。
+日志出现 `Could not find the mount point for device sda1` 时，说明设备没有被系统挂载。
 
 Linux 桌面：
 
@@ -204,8 +205,8 @@ chmod 600 ~/.ssh/authorized_keys
 
 ### WebDAV 连接、证书与权限
 
-先运行 `nasphotosync doctor`（离线）和 `nasphotosync doctor`（在线）；在线检查
-会报告可达性与脱敏后的错误原因。
+先运行 `nasphotosync doctor --offline`（离线）和 `nasphotosync doctor`（在线）；
+在线检查会报告可达性与脱敏后的错误原因。
 
 | 现象 | 检查 |
 |---|---|
@@ -243,9 +244,9 @@ chmod 600 ~/.ssh/authorized_keys
 - 先检查 NAS 空间、磁盘健康、网络稳定性和 `transfer.verify.mode`；
 - 如果使用 SFTP 且只有 `hash` 模式失败而 `size` 正常，可能是 NAS 缺少
   `sha256sum` 或哈希超时，可临时改为 `size` 并查看日志；如果使用 WebDAV，
-  检查网络稳定性与下载超时，必要时调低校验并发负载或临时改用 `size`。
+  检查网络稳定性与下载超时，必要时暂时改用 `size` 并排查服务端限流/超时。
 
-如果日志出现“上传超时（N 秒）”：
+如果日志出现上传或校验超时（如 `上传超时（N 秒）`、`WebDAV ... timed out`）：
 
 - 默认按文件大小和 `transfer.timeout.min_speed_mib_s` 计算超时，大视频不应再
   固定卡在 300 秒；
@@ -266,10 +267,10 @@ chmod 600 ~/.ssh/authorized_keys
 
 如果怀疑 NAS 照片目录里还有上次中断留下的临时文件：
 
-- 正常失败和下次启动都会自动清理 `.temp`，默认只清理超过
-  `transfer.temp.max_age_hours` 的文件；
-- 本地 journal 位于账本数据目录旁的 `journal/`，成功批次不会保留，失败批次
-  约 14 天后自动删除；
+- 下次进入上传阶段时会立即清理 journal 记录的未完成 `.temp`；没有 journal
+  记录的陈旧 `.temp` 按 `transfer.temp.max_age_hours` 清理；
+- 本地 journal 位于状态目录下的 `journal/`，成功批次不会保留，失败批次约
+  14 天后自动删除；
 - 不要在同步进行中手工删除 `.temp`，先确认没有正在运行的任务。
 
 如果提示“无法写入 NAS 目标目录”：
@@ -320,9 +321,9 @@ nasphotosync reconcile
 nasphotosync audit --hash
 ```
 
-如果照片曾被 `ignore` 或 `forgotten`，用 `restore` 恢复，而不是删除账本。
+如果照片曾被显式忽略（`ignored`）或已恢复（`forgotten`），用 `restore` 恢复，而不是删除账本。
 
-### `verify-card` 报 `NOT SAFE` 或 `INCOMPLETE`
+### `verify-card` 结论不是 `safe`（人类输出为 `NOT SAFE` / 不安全或 `INCOMPLETE` / 不完整）
 
 先看报告里的分类，不要直接格式化：
 
@@ -330,7 +331,7 @@ nasphotosync audit --hash
 |---|---|
 | `not_uploaded` | 运行 `nasphotosync sync` 上传新文件 |
 | `forgotten` | 运行 `nasphotosync sync`；必要时先 `restore` |
-| `missing_on_nas` | NAS 文件被删除或改名；`restore` 后重新同步，或用 `audit --adopt` 修复位置 |
+| `missing_on_nas` | NAS 文件被删除或改名；`restore` 后重新同步，或用 `audit --hash --adopt` 修复位置 |
 | `remote_size_mismatch` | NAS 文件可能截断/被替换；运行 `nasphotosync audit --hash` 检查 |
 | `out_of_scope` | 文件在 `DCIM` 外（如 Sony `PRIVATE/M4ROOT`），本工具不会自动同步；先手工复制或移入同步范围 |
 | `ignored` | 默认放行；如需严格检查，加 `--strict-ignored`，或 `restore` 该文件 |
@@ -342,8 +343,8 @@ nasphotosync audit --hash
 | `incomplete` + `nas_unreachable` | 检查网络；SFTP 检查 `known_hosts`，WebDAV 检查 URL、证书/密码与 extra；或先运行 `status` |
 | `incomplete` + `ledger_incomplete` | 账本段不完整或本地镜像异常；先运行 `ledger pull --force`/`status` |
 
-只有 `SAFE TO FORMAT` 且退出码为 0 才格式化卡片。`verify-card` 本身不会
-上传或修复，修复后需要重新运行。
+只有 JSON `status` 为 `safe`（人类结论为 `SAFE TO FORMAT` / 中文“可以格式化”）
+且退出码为 0 才格式化卡片。`verify-card` 本身不会上传或修复，修复后需要重新运行。
 
 ---
 
@@ -441,7 +442,8 @@ findmnt /media/user/SD_CARD
 
 ## 13. 锁被占用
 
-日志或终端出现「另一个 NAS PhotoSync 任务正在运行」「已有 NAS PhotoSync 任务」：
+日志或终端出现 `Another NAS PhotoSync operation is running` 或
+`Another NAS PhotoSync job is running`：
 
 - 当前版本不支持并发；
 - 等待当前同步或维护任务结束；
@@ -452,28 +454,9 @@ findmnt /media/user/SD_CARD
 
 ## 14. 重置本地状态
 
-先停止正在运行的同步，再操作：
-
-```bash
-# 查看缓存和清单路径
-nasphotosync status
-
-# 备份后再删除（示例路径）
-mv ~/.local/share/nas-photosync/cache.db ~/.local/share/nas-photosync/cache.db.bak
-mv ~/.local/share/nas-photosync/manifest.db ~/.local/share/nas-photosync/manifest.db.bak
-
-# 重新拉取和重建
-nasphotosync ledger pull
-nasphotosync rebuild
-```
-
-不要删除：
-
-- NAS 上的账本目录；
-- 本地 `outbox`；
-- 私钥和 `known_hosts`。
-
-账本与恢复详见 [`ledger-and-recovery.md`](ledger-and-recovery.md)。
+先停止正在运行的同步。缓存与清单的备份、删除和重建步骤见
+[`ledger-and-recovery.md`](ledger-and-recovery.md) 第 7 节；不要删除 NAS 上的
+账本目录、本地 `outbox`、私钥或 `known_hosts`。
 
 ---
 
@@ -491,17 +474,9 @@ Windows：
 C:\Users\<用户名>\.local\share\nas-photosync\logs\nasphotosync.log
 ```
 
-退出码：
-
-| 退出码 | 含义 |
-|---|---|
-| 0 | 成功或良性跳过 |
-| 1 | 同步失败、没有识别到卡、锁被占用 |
-| 2 | 参数/配置/环境错误 |
-| 3 | `watch` 等待超时 |
-| 130 | Ctrl+C |
-
-完整命令说明见 [`commands.md`](commands.md)。
+退出码按命令区分：`sync`/`watch`、`inspect`、`preview`、`verify-card`、
+`doctor`、`system` 与维护命令的完整语义和退出码表见
+[`commands.md`](commands.md) 第 12 节及各命令章节。
 
 ---
 
@@ -651,4 +626,4 @@ sudo "$(command -v nasphotosync)" system uninstall-timers
 
 ---
 
-**相关**：[用户文档入口](README.md) · [命令参考](commands.md) · [配置参考](configuration.md) · [故障排查](troubleshooting.md)
+**相关**：[用户文档入口](README.md) · [命令参考](commands.md) · [配置参考](configuration.md)

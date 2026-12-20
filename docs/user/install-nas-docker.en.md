@@ -17,7 +17,8 @@ Suitable when:
 
 - the NAS auto-mounts USB storage to a directory;
 - that directory can be bind-mounted read-only into the container;
-- photo and ledger directories live on persistent NAS storage;
+- photo and ledger directories live on persistent NAS storage and can be
+  bind-mounted or stored in named volumes;
 - the image is built once and reused: the NAS only pulls or imports it, and the
   running container needs no outbound network.
 
@@ -91,6 +92,8 @@ without granting directory listing.
 
 ## 3. Generate the configuration
 
+On a machine with `nasphotosync` installed (either PyPI or a source checkout):
+
 ```bash
 nasphotosync config init --profile nas-docker
 ```
@@ -132,6 +135,7 @@ feedback:
 
 `discovery: fs` avoids relying on `lsblk` inside the container. `eject: never`
 prevents any unmount attempt. `logging.file: ""` logs to stdout/stderr only.
+Sound and notifications are turned off because there is no desktop environment.
 
 ---
 
@@ -197,7 +201,10 @@ Configuration and mount notes:
   set `destination.backend` to `webdav`, and place it at `config/config.yaml`;
 - put the password file at host `config/webdav.pass` (container path
   `/config/webdav.pass`), run `chmod 600` on the host, and never put the
-  password in YAML; make sure the container UID can read it;
+  password in YAML; make sure the container UID can read it; change
+  `destination.webdav.password_file` in the template to `/config/webdav.pass`
+  (the template default `~/.config/nas-photosync/webdav.pass` does not point
+  into the mounted `config/` inside the container);
 - put a self-signed CA for `ca_file` under `config/` as well and use the
   container path `/config/<ca-file-name>`;
 - set `destination.webdav.url` to the NAS LAN address; do not use `127.0.0.1`,
@@ -250,6 +257,7 @@ docker run -d \
   --restart unless-stopped \
   --read-only \
   --cap-drop ALL \
+  --pids-limit 256 \
   --security-opt no-new-privileges:true \
   --tmpfs /tmp:rw,nosuid,nodev,noexec,size=64m,mode=1777 \
   --user 1000:1000 \
@@ -259,7 +267,7 @@ docker run -d \
   -v "$PWD/cache:/cache" \
   -v /volume1/Photos:/photos \
   -v /volume1/.nas-photosync/ledger:/ledger \
-  -v /volumeUSB1:/cards:ro \
+  -v /volumeUSB1:/cards:ro,rslave \
   -v /run/udev:/run/udev:ro \
   ghcr.io/muziing/nas-photosync:latest
 ```
@@ -359,11 +367,13 @@ device. Do not use `--privileged` just for hot-plug.
 - `/state` must be persistent: SQLite, manifest, ledger mirror, outbox,
   journal, and `host_id` live there;
 - do not delete `/state/outbox`; it holds ledger events not yet pushed;
-- the NAS ledger remains the source of truth; local state can be rebuilt;
+- the NAS ledger remains the source of truth; if `/state` is lost, the cache can
+  be rebuilt from the ledger;
 - the image ships `exiftool`, so you can run
   `nasphotosync --config /config/config.yaml ledger import --from-nas`
   inside the container to record existing NAS photos as `adopted` events;
-- upgrading the image only needs a container restart.
+- upgrading the image only needs a container restart; configuration and state
+  are not deleted automatically.
 
 ---
 
@@ -375,8 +385,8 @@ docker exec nas-photosync nasphotosync --config /config/config.yaml doctor --off
 docker exec nas-photosync nasphotosync status --json
 ```
 
-The image includes a `HEALTHCHECK` running `doctor --offline`. An error makes
-the container unhealthy.
+The image includes a `HEALTHCHECK` running `doctor --offline`; configuration or
+directory errors make `doctor` return 1 and mark the container unhealthy.
 
 ---
 
@@ -400,12 +410,14 @@ the container unhealthy.
 | Container cannot connect to WebDAV | use the NAS LAN address, not `127.0.0.1`; verify container network reachability |
 | `ledger import --from-nas` / `audit --hash --adopt` is slow or runs out of temporary space under WebDAV | WebDAV has no remote shell and streams each file to a local temporary file; check network bandwidth and container temporary space, or use `local` / SSH |
 
+---
+
 ## Next steps
 
-- Configuration fields: [`configuration.md`](configuration.md)
+- Configuration fields: [`configuration.en.md`](configuration.en.md)
 - Read-only diagnostics inside the container: `nasphotosync inspect`
-- Ledger semantics: [`ledger-and-recovery.md`](ledger-and-recovery.md)
+- Ledger semantics: [`ledger-and-recovery.en.md`](ledger-and-recovery.en.md)
 
 ---
 
-**Related**: [user documentation](README.md) · [commands](commands.md) · [configuration](configuration.md) · [troubleshooting](troubleshooting.md)
+**Related**: [User guide](README.en.md) · [Command reference](commands.en.md) · [Configuration](configuration.en.md) · [Troubleshooting](troubleshooting.en.md)

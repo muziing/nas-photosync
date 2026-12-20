@@ -216,8 +216,8 @@ NAS PhotoSync 不在 NAS 上安装 Python 或 agent；依赖随后端不同：
 | `backend: local` | 不需要 SSH 命令；照片与账本目录在本机可读写 |
 | SFTP 正常同步 | 远端 `ssh`、`sftp`、`find`、`mkdir`、`cat`、`mv` |
 | SFTP `reconcile` / `audit --hash` | `find`、`sha256sum`；可选 `nice`、`ionice` |
-| SFTP `ledger import --from-nas` / `audit --adopt` | 额外需要 `exiftool` |
-| `backend: webdav` | 可访问的 NAS WebDAV 服务与客户端可选依赖 `httpx`；无远端 shell，`audit --hash`/冲突复用需流式下载计算哈希；`ledger import --from-nas` / `audit --adopt` 同样流式下载到本地临时文件，由客户端解析元数据，需容纳最大单文件的临时空间 |
+| SFTP `ledger import --from-nas` / `audit --hash --adopt` | 额外需要 `exiftool` |
+| `backend: webdav` | 可访问的 NAS WebDAV 服务与客户端可选依赖 `httpx`；无远端 shell，`audit --hash`/冲突复用需流式下载计算哈希；`ledger import --from-nas` / `audit --hash --adopt` 同样流式下载到本地临时文件，由客户端解析元数据，需容纳最大单文件的临时空间 |
 
 SFTP 的 `list_files` 使用 `find -printf`，因此需要 GNU find；账本目录和照片目录都必须是执行 SSH 的用户可读写的路径。本地后端在进程内完成文件操作（`ledger import` 依赖本机提供的解析能力，见用户文档）。WebDAV 后端通过 `PROPFIND Depth: 1` 递归列目录、`PROPFIND`/`HEAD` 读取元数据，账本段使用临时文件 `PUT` + `MOVE Overwrite: T` 原子替换；账本目录和照片目录都必须是 WebDAV 账号可读写的路径。
 
@@ -270,7 +270,9 @@ SFTP 的 `list_files` 使用 `find -printf`，因此需要 GNU find；账本目�
 └── logs/                    # 日志（实际日志路径由配置决定）
 ```
 
-以上路径都可用 `state.*` 覆盖；默认从 `state.dir` 派生。
+状态目录、SQLite/清单、账本镜像、outbox、journal 与锁路径由 `state.*` 派生或
+覆盖；日志路径由 `logging.file` 控制，`local` 后端的目标目录由
+`destination.local.photos_dir` / `ledger_dir` 控制，均不随 `state.dir` 改变。
 
 本地镜像不是装饰：NAS 暂时不可用时，它可以支撑 `rebuild` 和部分审计；同时它也是账本的第二份副本。
 
@@ -402,7 +404,7 @@ dry-run、`verify-card` 与后续所有打开命令，只有严格拉取/重建�
 - **rev 上限安全失败**：`LedgerStore.next_rev` 在已缓存 `rev >= MAX_REV`
   时抛出 `RevisionLimitError`（`ValueError` 子类），不再返回越界值；同步
   批次记录 ERROR 并跳过该事件，`restore` / `ignore` 返回退出码 1 并向用户
-  报告修订号上限，`ledger import --from-nas` / `audit --adopt` 同样明确失败
+  报告修订号上限，`ledger import --from-nas` / `audit --hash --adopt` 同样明确失败
   而不是构造非法事件。
 
 **哈希链 / 签名 / HMAC 评估与决策**
@@ -685,7 +687,7 @@ SELECT hash FROM photos WHERE state = 'processed';
 
 - `sync` 使用非阻塞锁：已有任务正在运行时立即失败（udev 为良性跳过退出 0，手动为 1），避免 udev 服务堆积；
 - `watch` 空闲等待不持锁，同步阶段使用非阻塞锁（冲突返回 1）；`watch --loop` 遇锁冲突等待下一轮；
-- `status`、`ledger pull/import`、`rebuild`、`reconcile`、`audit`、`restore`、`ignore`、`verify-card` 使用阻塞锁，等待同步结束后再执行；
+- `status`、`ledger pull/import`、`rebuild`、`reconcile`、`audit`、`restore`、`ignore`、`verify-card`、`preview` 使用阻塞锁，等待同步结束后再执行；`preview` 只读本地状态，不触发反馈或钩子；
 - `ledger export`、`config`、`doctor`、`inspect`、`system` 不持有操作锁；
 - 锁文件默认是 `~/.local/share/nas-photosync/nas-photosync.lock`（可用 `state.lock_path` 覆盖），父目录在加锁时收紧为 `0o700`；锁文件以 `O_NOFOLLOW`/`O_CLOEXEC` 打开并通过 `fstat` 校验为当前用户所有的普通文件，再对已打开 fd 执行 `fchmod(0o600)`，不按路径二次 `chmod`，符号链接锁路径会安全失败；
 - 进程退出或崩溃时内核自动释放锁，不需要手工清理“死锁”。

@@ -6,7 +6,7 @@
 > 2026-12-14 在 Nikon Z50 II 混合卡实机通过；`--automount` 自动挂载/卸载
 > 已于 2026-12-18 在无头 Ubuntu 26.04 完成主链路实机验收（见 18.6）；
 > 纯 HEIF-only/视频-only、RAW-only、多卡告警待验收）
-> 最后更新：2026-12-19
+> 最后更新：2026-12-20
 > 适用平台：Linux（udev 自动触发 + `watch`）、Windows（仅 `watch`）
 > 相关文档：
 > [`docs/user/README.md`](../../user/README.md)（用户文档入口）、
@@ -194,7 +194,7 @@ ID_FS_TYPE=exfat
 | D-12 | 卸载策略由 `source.eject` 控制 | 历史阶段曾使用 `storage.eject_after_sync`，v2 配置统一为 `source.eject` |
 | D-13 | 本阶段只支持单卡 | 已有任务运行时，新进程输出警告并退出 |
 | D-14 | 严格模式要求 EXIF 或有效容器头 | JPG/RAW 优先完整 EXIF；HEIF/视频可凭有效文件头；RAW EXIF 不可读时允许降级 |
-| D-15 | 多卡队列延后 | 设计移入 `docs/multi-card-queue-design.md`，下阶段处理 |
+| D-15 | 多卡队列延后 | 设计移入 `docs/dev/design/multi-card-queue-design.md`，下阶段处理 |
 
 ---
 
@@ -679,12 +679,12 @@ ACTION=="add", SUBSYSTEM=="block", ENV{DEVTYPE}=="partition", \
   ENV{ID_DRIVE_FLASH_SD}=="1", ENV{ID_FS_TYPE}=="exfat|vfat|ntfs", \
   TAG+="systemd", ENV{SYSTEMD_WANTS}="nas-photosync-trigger@%k.service"
 
-# 4. 内置 mmc 的无分区表 superfloppy 卡（可选，按需启用）
+# 4. 内置 mmc 的无分区表 superfloppy 卡（默认启用；宽匹配，程序内过滤）
 ACTION=="add", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", \
   KERNEL=="mmcblk*", ENV{ID_FS_TYPE}=="exfat|vfat|ntfs", \
   TAG+="systemd", ENV{SYSTEMD_WANTS}="nas-photosync-trigger@%k.service"
 
-# 5. USB 读卡器中的无分区表 superfloppy 卡（可选，按需启用）
+# 5. USB 读卡器中的无分区表 superfloppy 卡（默认启用；宽匹配，程序内过滤）
 # 正常带分区表的 USB 盘整盘没有 ID_FS_TYPE，不会命中此条。
 ACTION=="add", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", \
   SUBSYSTEMS=="usb", ENV{ID_FS_TYPE}=="exfat|vfat|ntfs", \
@@ -1533,7 +1533,7 @@ udev 宽匹配意味着任何 U 盘都可以启动一次 `nasphotosync sync --ud
 - NAS 不可达：单卡同步失败并返回 1；
 - `nasphotosync inspect` 同时输出 strict/balanced/manual 判定，且不访问 NAS。
 
-### 13.3 实机验收
+### 13.3 实机验收（计划清单；完成状态见 18.3 与 roadmap）
 
 Linux：
 
@@ -1543,15 +1543,15 @@ Linux：
 - `nasphotosync watch` 在 U 盘插入后继续等待；
 - `nasphotosync watch --mount-point` 处理指定路径；
 - 空卡（有 DCF 子目录）：`watch` 报告无照片；
-- RAW 卡：能扫描并上传；
-- 同时插入两张相机卡：只处理第一张，第二张输出 WARNING。
+- RAW 卡：能扫描并上传（纯 RAW-only 卡仍待实机验收；混合卡已通过）；
+- 同时插入两张相机卡：只处理第一张，第二张输出 WARNING（计划项，待实机验收）。
 
 Windows：
 
 - `nasphotosync watch` 识别 USB 读卡器；
 - `nasphotosync watch` 识别内置读卡器（可移动或 BusType SD/MMC）；
 - 普通 U 盘被忽略；
-- `--mount-point E:\` 处理固定盘读卡器；
+- `--mount-point E:\` 处理固定盘读卡器（固定盘读卡器硬件仍 BLOCKED，见 Windows 验收计划）；
 - 不自动卸载，符合现有行为。
 
 ### 13.4 验收标准
@@ -1863,7 +1863,10 @@ NAS 测试目录：/volume1/.nas-photosync/win-e2e（1797 条照片/账本）
 `~/nas-photosync-automount-test/backup/`，备份用户配置，并临时将
 `source.eject` 设为 `never`；测试结束恢复全部文件。
 
-#### 18.6.2 执行步骤与结果
+#### 18.6.2 执行步骤与结果（2026-12-18 历史记录；SEC-03 后的 helper 变化见 18.6.5）
+
+下表记录的是 SEC-03 之前 `system udev-mount` / `system udev-unmount` 的调用方式，
+用于追溯当时验收；当前 drop-in 使用 root helper，见 18.6.5。
 
 | 步骤 | 命令/操作 | 结果 |
 |---|---|---|

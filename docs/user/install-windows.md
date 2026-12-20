@@ -5,9 +5,10 @@
 > 适用平台：Windows 10/11
 > 最后更新：2026-12-20
 
-Windows 上使用本地 `watch` 模式：运行一次命令，等待一张卡并同步一次后退出。
-Windows 不提供 udev 自动触发、自动卸载和开机自启；需要长期运行时可以手动
-启动 `nasphotosync watch`，或配合 Windows 任务计划在登录时启动。
+Windows 上使用本地 `watch` 模式：运行一次命令，等待一张卡并同步一次后退出
+（单次模式）。Windows 不提供内置的自动触发、自动卸载和开机自启；需要长期
+无人值守时，可用 Windows 任务计划在登录时或按设定周期重复运行单次
+`nasphotosync watch`（每次只处理一张卡），不建议依赖常驻循环 `--loop`。
 
 ---
 
@@ -17,7 +18,8 @@ Windows 不提供 udev 自动触发、自动卸载和开机自启；需要长期
 - [uv](https://docs.astral.sh/uv/) 或 [pipx](https://pipx.pypa.io/)；
 - 使用 `backend: sftp` 时需要 “OpenSSH Client” 可选功能（包含 `ssh`、`sftp`、
   `ssh-keygen`），可在“设置 → 系统 → 可选功能”中安装。`backend: local` 与
-  `backend: webdav` 不需要 OpenSSH。
+  `backend: webdav` 不需要 OpenSSH；若使用 `backend: local` 执行
+  `ledger import --from-nas` 或 `audit --hash --adopt`，还需本机 `exiftool`。
 
 在 PowerShell 中验证：
 
@@ -78,7 +80,7 @@ nasphotosync doctor --offline
 
 ## 5. 第一次同步
 
-先只读确认识别和目标路径，不上传、不写状态：
+先只读确认识别和目标路径，不上传、不写数据库或业务状态：
 
 ```powershell
 nasphotosync inspect
@@ -125,7 +127,7 @@ nasphotosync status
 Get-Content "$env:USERPROFILE\.local\share\nas-photosync\logs\nasphotosync.log" -Tail 50
 ```
 
-日志固定为英文；`status` 字段和日志含义见 [`daily-use.md`](daily-use.md)。
+日志主体以英文为主；`status` 字段和日志含义见 [`daily-use.md`](daily-use.md)。
 
 ---
 

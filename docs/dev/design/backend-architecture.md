@@ -2,7 +2,7 @@
 
 > 文档类型：设计说明
 > 状态：当前（local / SFTP / WebDAV）
-> 最后更新：2026-12-19
+> 最后更新：2026-12-20
 > 读者：需要新增目标后端、调整上传流程或部署到 NAS/容器的开发者
 >
 > 相关文档：
@@ -100,7 +100,7 @@ cli       → app, core
 | 服务端哈希 | 本地 SHA-256 | `sha256sum -z` | 无（流式下载客户端计算） |
 | fsync | 文件 + 目录 | `sync -f` 尽力而为 | 无（no-op） |
 | 递归列目录 / mtime | 直接遍历 / `stat` | `find` / `stat` | `PROPFIND Depth: 1` BFS / `getlastmodified`（可缺失） |
-| shell | 本地子进程（仅 argv `exiftool`，无 shell） | 远端 shell（绝对路径 + `--`） | 不支持（`TargetUnsupportedError`） |
+| shell / 元数据命令 | 本地子进程（仅 argv `exiftool`，无 shell；能力字段 `remote_shell=True` 用于统一选择本机 exiftool 路径） | 远端 shell（绝对路径 + `--`） | 不支持（`TargetUnsupportedError`） |
 | 流式下载到本地文件 | 本地复制 | `sftp get` 批处理 | 流式 `GET`（`download_file`，无 Range 依赖） |
 | 大小写敏感 | 取决于宿主文件系统 | 恒为 `True` | 由 `destination.webdav.case_sensitive` 配置，默认 `True` |
 
