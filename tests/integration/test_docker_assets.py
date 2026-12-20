@@ -185,3 +185,153 @@ def test_export_image_default_output_name(
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert (tmp_path / expected_name).is_file()
+
+
+def _install_fake_docker(tmp_path: Path, body: str) -> Path:
+    """写入可执行的假 docker 命令并返回 PATH 前缀目录"""
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    fake_docker = fake_bin / "docker"
+    fake_docker.write_text(body, encoding="utf-8")
+    fake_docker.chmod(0o755)
+    return fake_bin
+
+
+def _run_export(
+    tmp_path: Path,
+    fake_bin: Path,
+    *args: str,
+    extra_env: dict[str, str] | None = None,
+) -> subprocess.CompletedProcess[str]:
+    """运行离线导出脚本并返回结果"""
+    bash = shutil.which("bash")
+    assert bash is not None
+    environment = os.environ.copy()
+    environment["PATH"] = f"{fake_bin}:{environment['PATH']}"
+    if extra_env:
+        environment.update(extra_env)
+    return subprocess.run(
+        [bash, str(EXPORT_SCRIPT), *args],
+        cwd=tmp_path,
+        env=environment,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+        timeout=30,
+    )
+
+
+_FAKE_DOCKER_BODY = """\
+#!/bin/bash
+printf '%s\\n' "$*" >> "$DOCKER_LOG"
+if [ "$1" = "image" ] && [ "$2" = "inspect" ]; then
+    exit 0
+fi
+if [ "$1" = "save" ]; then
+    printf 'fake-image-layer'
+    exit 0
+fi
+exit 1
+"""
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="部署 shell 脚本仅适用于 Linux")
+def test_export_image_trap_does_not_execute_output_metacharacters(
+    tmp_path: Path,
+) -> None:
+    """输出路径含单引号/分号不会通过 trap 字符串执行任意命令"""
+    fake_bin = _install_fake_docker(tmp_path, _FAKE_DOCKER_BODY)
+    log = tmp_path / "docker.log"
+    output = tmp_path / "evil'; touch pwned; echo '.tar.gz"
+    result = _run_export(
+        tmp_path,
+        fake_bin,
+        "-t",
+        "nas-photosync:latest",
+        "-o",
+        str(output),
+        extra_env={"DOCKER_LOG": str(log)},
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert output.is_file()
+    assert not (tmp_path / "pwned").exists()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="部署 shell 脚本仅适用于 Linux")
+def test_export_image_uses_random_partial_and_ignores_predicted_symlink(
+    tmp_path: Path,
+) -> None:
+    """随机临时文件不会写穿预置的 .part 符号链接"""
+    fake_bin = _install_fake_docker(tmp_path, _FAKE_DOCKER_BODY)
+    log = tmp_path / "docker.log"
+    output = tmp_path / "export.tar.gz"
+    victim = tmp_path / "victim.bin"
+    victim.write_bytes(b"keep")
+    (tmp_path / "export.tar.gz.part").symlink_to(victim)
+
+    result = _run_export(
+        tmp_path,
+        fake_bin,
+        "-t",
+        "nas-photosync:latest",
+        "-o",
+        str(output),
+        extra_env={"DOCKER_LOG": str(log)},
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert victim.read_bytes() == b"keep"
+    assert output.is_file()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="部署 shell 脚本仅适用于 Linux")
+def test_export_image_passes_double_dash_to_docker(tmp_path: Path) -> None:
+    """docker inspect/save 均使用 -- 结束选项解析"""
+    fake_bin = _install_fake_docker(tmp_path, _FAKE_DOCKER_BODY)
+    log = tmp_path / "docker.log"
+    output = tmp_path / "export.tar.gz"
+    result = _run_export(
+        tmp_path,
+        fake_bin,
+        "-t",
+        "nas-photosync:latest",
+        "-o",
+        str(output),
+        extra_env={"DOCKER_LOG": str(log)},
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    lines = log.read_text(encoding="utf-8").splitlines()
+    assert "image inspect -- nas-photosync:latest" in lines
+    assert "save -- nas-photosync:latest" in lines
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="部署 shell 脚本仅适用于 Linux")
+def test_export_image_cleans_random_partial_on_failure(tmp_path: Path) -> None:
+    """导出失败时清理随机临时文件且不生成目标产物"""
+    body = """\
+#!/bin/bash
+if [ "$1" = "image" ] && [ "$2" = "inspect" ]; then
+    exit 0
+fi
+echo "save failed" >&2
+exit 1
+"""
+    fake_bin = _install_fake_docker(tmp_path, body)
+    output = tmp_path / "export.tar.gz"
+    result = _run_export(
+        tmp_path, fake_bin, "-t", "nas-photosync:latest", "-o", str(output)
+    )
+    assert result.returncode != 0
+    assert not output.exists()
+    assert list(tmp_path.glob("export.tar.gz.part.*")) == []
+
+
+def test_export_image_script_uses_fixed_cleanup_and_double_dash() -> None:
+    """导出脚本使用固定 cleanup 函数、mktemp 与 -- 操作数"""
+    text = EXPORT_SCRIPT.read_text(encoding="utf-8")
+    assert "trap cleanup EXIT" in text
+    assert 'trap "rm' not in text
+    assert 'PARTIAL="$(mktemp -- "${OUTPUT}.part.XXXXXX")"' in text
+    assert 'mkdir -p -- "$(dirname -- "$OUTPUT")"' in text
+    assert 'mv -f -- "$PARTIAL" "$OUTPUT"' in text

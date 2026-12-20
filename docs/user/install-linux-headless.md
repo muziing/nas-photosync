@@ -104,7 +104,11 @@ nasphotosync config init
 同步结果如何）自动卸载：
 
 - 换一张不同 UUID 的新 SD 卡也无需修改任何配置；
-- 挂载选项固定为 `ro,nosuid,nodev,noexec`，不会写入源卡；
+- 挂载选项固定为 `ro,nosuid,nodev,noexec,uid=<运行用户>,gid=<运行用户主组>,umask=077`，
+  不会写入源卡；挂载根目录 `/run/nas-photosync/mnt` 归 root/helper 所有、权限
+  `0711`（仅可遍历，运行用户无法创建或替换挂载点），挂载点目录归 helper 所有
+  `0700`；挂载后卡内文件按 `uid/gid/umask=077` 只对运行用户可读，其他本地
+  用户无法遍历或读取；
 - 普通 U 盘会被临时只读挂载，程序识别为非相机卡后静默退出并自动卸载，不访问
   NAS；
 - 如果设备已被旧的 `/etc/fstab`、systemd `.mount` 或 udisks2 挂载，helper 会跳过
@@ -116,8 +120,9 @@ nasphotosync config init
 - `--automount` 会安装 root 所有的独立 helper
   `/usr/libexec/nas-photosync/nas-photosync-udev-helper`（目录与文件均为 root
   所有、权限 0755）；drop-in 的 root 前缀使用干净
-  `PATH=/usr/sbin:/usr/bin:/sbin:/bin` 调用该 helper，不执行用户虚拟环境或项目
-  目录中的 Python；helper 只依赖系统 Python 标准库并只调用绝对路径系统工具；
+  `PATH=/usr/sbin:/usr/bin:/sbin:/bin` 调用该 helper 并传入运行用户/组，
+  不执行用户虚拟环境或项目目录中的 Python；helper 只依赖系统 Python 标准库
+  并只调用绝对路径系统工具，`mount`/`umount` 操作数前使用 `--`；
 - 安装/卸载必须以 root 通过 `sudo` 运行。源码安装/卸载/诊断脚本会拒绝符号
   链接、属主不是 root/安装用户、或组/其他可写（非私有主组）的脚本、消息与模板
   文件，并用绝对路径调用特权命令；渲染模板时会拒绝控制字符并将 `%` 转义；
@@ -209,9 +214,10 @@ nasphotosync system install-udev --automount --dry-run --user "$USER" \
 重装，也会检查已有受管 drop-in
 `nas-photosync-trigger@.service.d/50-automount.conf`：
 
-- 若仍包含 `system udev-mount`/`udev-unmount` 或用户可写 CLI 路径，会记录
-  英文告警（Python 安装）并自动安装受保护 helper、重写该 drop-in；Python 与
-  Shell 安装都会把旧内容备份为 `.bak.<时间戳>`；
+- 若仍包含 `system udev-mount`/`udev-unmount`、用户可写 CLI 路径，或旧版
+  受保护 helper 调用缺少运行用户/组（`mount %i` 结尾），会记录英文告警（Python
+  安装）并自动安装受保护 helper、重写该 drop-in；Python 与 Shell 安装都会把
+  旧内容备份为 `.bak.<时间戳>`；
 - 安全的自定义 drop-in（例如非 root 自定义指令或不引用用户可写目录）保持
   不变，其他 drop-in 文件不受影响；
 - 也可以显式运行 `sudo "$(command -v nasphotosync)" system install-udev --automount`
@@ -350,7 +356,9 @@ journal 同时包含 `udev-mount` / `udev-unmount` helper 的英文挂载、卸�
 - [ ] 启用 automount 时：`ls -l /usr/libexec/nas-photosync/nas-photosync-udev-helper`
       为 root 所有且可执行，drop-in root 前缀不含用户可写路径；
 - [ ] 启用 automount 时：插卡后 `findmnt /dev/<设备>` 显示挂载在
-      `/run/nas-photosync/mnt/<设备名>`，且选项包含 `ro`；
+      `/run/nas-photosync/mnt/<设备名>`，选项包含 `ro`、`nosuid,nodev,noexec`
+      与 `uid/gid/umask=077`，且挂载根目录为 root/helper 所有 `0711`、挂载点
+      为 helper 所有 `0700`；
 - [ ] 同步结束后该挂载已自动卸载；
 - [ ] 更换一张不同 UUID 的 SD 卡无需修改配置也能自动挂载并同步；
 - [ ] `nasphotosync inspect` 能识别相机卡；
@@ -373,6 +381,9 @@ journal 同时包含 `udev-mount` / `udev-unmount` helper 的英文挂载、卸�
 - **automount 挂载失败**：确认文件系统是 exfat/vfat/ntfs、设备是 USB/mmc 或
   Flash-SD 候选卷，并查看 journal 中 helper 输出的英文错误；同时确认
   `/usr/libexec/nas-photosync/nas-photosync-udev-helper` 存在且属主为 root；
+- **其他本地用户无法读取挂载的卡片**：这是预期安全行为；挂载根为
+  root/helper 所有、权限 `0711`（仅可遍历），挂载点为 helper 所有 `0700`，
+  且卡内文件按 `uid/gid/umask=077` 挂载，只有运行用户可访问；
 - **安装脚本报 untrusted path**：源码脚本检测到脚本目录、`_install-common.sh`、
   `_i18n.sh`、消息目录或模板为符号链接/属主不可信/组或其他用户可写（非私有
   主组），请修正属主与权限后重试；

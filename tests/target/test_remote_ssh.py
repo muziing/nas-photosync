@@ -115,7 +115,7 @@ class TestSSHBackendCommands:
             backend.ensure_dir("/photos/My Card")
 
         command = run.call_args.args[0][-1]
-        assert command == "mkdir -p '/photos/My Card'"
+        assert command == "mkdir -p -- '/photos/My Card'"
 
     def test_capabilities(self, backend):
         """SSH 后端声明原子改名、服务端哈希与 fsync 能力"""
@@ -241,22 +241,22 @@ class TestSSHBackendCommands:
         commands = [call.args[0][-1] for call in run.call_args_list]
         tmp_path = f"/ledger/host/a.jsonl.tmp.{os.getpid()}"
         assert commands == [
-            "mkdir -p /ledger/host",
-            f"cat > {tmp_path}",
-            f"mv -f {tmp_path} /ledger/host/a.jsonl",
+            "mkdir -p -- /ledger/host",
+            f"cat -- > {tmp_path}",
+            f"mv -f -- {tmp_path} /ledger/host/a.jsonl",
         ]
         assert run.call_args_list[1].kwargs["input"] == "line\n"
 
     def test_write_text_atomic_without_parent(self, backend):
-        """相对路径没有父目录时不调用 mkdir"""
+        """根目录下文件不调用 mkdir"""
         with patch(
             "nas_photosync.target.sftp.subprocess.run", return_value=completed()
         ) as run:
-            backend.write_text_atomic("a.jsonl", "line\n")
+            backend.write_text_atomic("/a.jsonl", "line\n")
 
         commands = [call.args[0][-1] for call in run.call_args_list]
         assert len(commands) == 2
-        assert commands[0].startswith("cat > a.jsonl.tmp.")
+        assert commands[0].startswith("cat -- > /a.jsonl.tmp.")
 
     def test_delete_file(self, backend):
         """删除远程文件"""
@@ -265,7 +265,7 @@ class TestSSHBackendCommands:
         ) as run:
             backend.delete_file("/photos/a.JPG")
 
-        assert run.call_args.args[0][-1] == "rm -f /photos/a.JPG"
+        assert run.call_args.args[0][-1] == "rm -f -- /photos/a.JPG"
 
     def test_exists(self, backend):
         """test -e 返回码映射为布尔值"""
@@ -280,6 +280,149 @@ class TestSSHBackendCommands:
             return_value=completed(returncode=1),
         ):
             assert backend.exists("/photos/missing.JPG") is False
+
+    def test_run_exiftool_uses_absolute_path_and_double_dash(self, backend):
+        """exiftool 路径前加 --，退出码 1 容错、大于 1 报错"""
+        with patch(
+            "nas_photosync.target.sftp.subprocess.run",
+            return_value=completed('{"a":1}', returncode=1),
+        ) as run:
+            assert backend.run_exiftool("/photos/My Card", 20) == '{"a":1}'
+
+        script = run.call_args.args[0][-1]
+        assert script.startswith("exiftool -j -n ")
+        assert "-r -- '/photos/My Card'" in script
+
+        with patch(
+            "nas_photosync.target.sftp.subprocess.run",
+            return_value=completed(returncode=2, stderr="bad args\n"),
+        ):
+            with pytest.raises(RuntimeError, match="Remote exiftool failed"):
+                backend.run_exiftool("/photos", 20)
+
+    @pytest.mark.parametrize(
+        "photo_root", ["", "photos", "-photos", "/photos\nbad", "/photos/../etc"]
+    )
+    def test_run_exiftool_rejects_unsafe_root(self, backend, photo_root):
+        """非绝对、- 开头、控制字符或越界路径在启动前拒绝"""
+        with patch("nas_photosync.target.sftp.subprocess.run") as run:
+            with pytest.raises(remote_module.SftpPathError):
+                backend.run_exiftool(photo_root, 20)
+        run.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "remote_path",
+        ["", "photos", "-photos", "/photos/../etc", "/photos//a", "/photos/./a"],
+    )
+    def test_remote_shell_commands_reject_non_absolute_or_unsafe_paths(
+        self, backend, remote_path
+    ):
+        """远程 shell 原语统一拒绝相对路径、- 开头与非规范路径"""
+        operations = [
+            lambda: backend.ensure_dir(remote_path),
+            lambda: backend.list_files(remote_path),
+            lambda: backend.read_text(remote_path),
+            lambda: backend.write_text_atomic(remote_path, "x"),
+            lambda: backend.delete_file(remote_path),
+            lambda: backend.exists(remote_path),
+            lambda: backend.file_exists(remote_path),
+            lambda: backend.hash_files(remote_path),
+            lambda: backend.probe_writable(remote_path),
+            lambda: backend.remote_size(remote_path),
+            lambda: backend.sha256(remote_path),
+            lambda: backend.sync_paths([remote_path]),
+            lambda: backend.cleanup_stale_temp(remote_path, 1),
+            lambda: backend.place_no_overwrite(remote_path, "/photos/a.JPG"),
+        ]
+        with patch("nas_photosync.target.sftp.subprocess.run") as run:
+            for operation in operations:
+                with pytest.raises(remote_module.SftpPathError):
+                    operation()
+        run.assert_not_called()
+
+    def test_remote_shell_commands_include_double_dash(self, backend):
+        """mkdir/find/cat/mv/rm/stat/sha256sum/sync/find 均显式使用 --"""
+        stdout = "a.JPG\x0010\x001700000000\x00"
+        with patch(
+            "nas_photosync.target.sftp.subprocess.run",
+            return_value=completed(stdout),
+        ) as run:
+            backend.list_files("/photos")
+            list_cmd = run.call_args.args[0][-1]
+
+        with patch(
+            "nas_photosync.target.sftp.subprocess.run",
+            return_value=completed("hi"),
+        ) as run:
+            backend.read_text("/photos/a.JPG")
+            read_cmd = run.call_args.args[0][-1]
+
+        with patch(
+            "nas_photosync.target.sftp.subprocess.run",
+            return_value=completed("5"),
+        ) as run:
+            backend.remote_size("/photos/a.JPG")
+            size_cmd = run.call_args.args[0][-1]
+
+        with patch(
+            "nas_photosync.target.sftp.subprocess.run",
+            return_value=completed("a" * 64 + "  /photos/a.JPG\0"),
+        ) as run:
+            backend.sha256("/photos/a.JPG")
+            sha_cmd = run.call_args.args[0][-1]
+
+        assert list_cmd.startswith("find -- ")
+        assert read_cmd == "cat -- /photos/a.JPG"
+        assert "stat -c %s -- /photos/a.JPG" in size_cmd
+        assert sha_cmd == "sha256sum -z -- /photos/a.JPG"
+
+        with patch("nas_photosync.target.sftp.subprocess.run") as run:
+            run.return_value = completed("0")
+            backend.sync_paths(["/photos/a.JPG"])
+            sync_cmd = run.call_args.args[0][-1]
+        assert sync_cmd == "sync -f -- /photos/a.JPG"
+
+    def test_remote_shell_quoted_paths_validation(self, backend):
+        """run_sync 与 remove_temp_chunk 拒绝非法引用/相对路径并保留安全引用"""
+        with (
+            patch("nas_photosync.target.sftp.subprocess.run") as run,
+            pytest.raises(remote_module.SftpPathError),
+        ):
+            backend.run_sync(["'unterminated"])
+        run.assert_not_called()
+
+        with pytest.raises(remote_module.SftpPathError):
+            backend.run_sync(["'/a' '/b'"])
+        with pytest.raises(remote_module.SftpPathError):
+            backend.remove_temp_chunk([""])
+        with pytest.raises(remote_module.SftpPathError):
+            backend.remove_temp_chunk(["relative"])
+
+        with patch(
+            "nas_photosync.target.sftp.subprocess.run",
+            return_value=completed(stdout="1\n"),
+        ) as run:
+            assert backend.remove_temp_chunk(["'/photos/.temp/a.JPG'"]) == 1
+        assert "/photos/.temp/a.JPG" in run.call_args.args[0][-1]
+
+    def test_remove_temp_files_requires_absolute_temp_dir(self, backend):
+        """默认相对临时目录被拒绝，自定义绝对目录可构造命令"""
+        with pytest.raises(remote_module.SftpPathError):
+            backend.remove_temp_files(["a.JPG"])
+        backend.temp_dir = "/photos/.temp"
+        with patch(
+            "nas_photosync.target.sftp.subprocess.run",
+            return_value=completed(stdout="1"),
+        ) as run:
+            assert backend.remove_temp_files(["a.JPG"]) == 1
+        assert "/photos/.temp/a.JPG" in run.call_args.args[0][-1]
+
+    def test_cleanup_stale_temp_uses_find_double_dash(self, backend):
+        """过期临时文件清理命令使用绝对路径与 find --"""
+        with patch.object(backend, "run_script", return_value="") as run:
+            assert backend.cleanup_stale_temp("/photos/.temp", 1) == 0
+        script = run.call_args.args[0]
+        assert script.startswith("find -- /photos/.temp ")
 
     def test_hash_files_without_nice(self, backend):
         """默认不添加 nice/ionice 前缀"""

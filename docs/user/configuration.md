@@ -157,6 +157,12 @@ photos:
 `backend: local` 时优先使用这两个目录；为空时回退到 `photos_root` /
 `ledger_root`。建议显式填写，避免容器路径与 NAS 逻辑路径混淆。
 
+`destination.photos_root`（远程后端）与 `destination.local.photos_dir`
+（`local` 后端）在 `ledger import --from-nas` 与 `audit --hash --adopt` 中必须
+是绝对路径（POSIX `/...` 或本地绝对路径），不能以 `-` 开头或包含控制字符/
+NUL；`local` 的 `exiftool` 通过 argv 列表调用且路径前带 `--`，SFTP 的远端
+shell 命令同样要求绝对 POSIX 路径并使用 `--`。
+
 ### 4.2 `destination.sftp`
 
 | 字段 | 默认值 | 说明 |

@@ -73,8 +73,11 @@ class TestSoundSelection:
                 player.play_success()
 
         run.assert_called_once()
-        assert run.call_args.args[0][0] == "pw-play"
-        assert run.call_args.args[0][-1].endswith(".wav")
+        argv = run.call_args.args[0]
+        assert argv[0] == "pw-play"
+        assert argv[-2] == "--"
+        assert argv[-1].endswith(".wav")
+        assert Path(argv[-1]).is_absolute()
 
     def test_aplay_adds_quiet_flag(self, tmp_path):
         """只有 aplay 可用时追加 -q"""
@@ -89,7 +92,23 @@ class TestSoundSelection:
 
         argv = run.call_args.args[0]
         assert argv[0] == "aplay"
-        assert "-q" in argv
+        assert argv[-3:] == ["-q", "--", argv[-1]]
+        assert Path(argv[-1]).is_absolute()
+
+    def test_relative_cache_dir_still_passes_absolute_path(self, tmp_path, monkeypatch):
+        """相对缓存目录生成的 WAV 也以绝对路径传给播放器"""
+        monkeypatch.chdir(tmp_path)
+        player = make_player(tmp_path, cache_dir=Path("sounds"))
+        with patch(
+            "nas_photosync.platforms.sound.shutil.which",
+            return_value="/bin/true",
+        ):
+            with patch("nas_photosync.platforms.sound.subprocess.run") as run:
+                player.play_success()
+        argv = run.call_args.args[0]
+        assert argv[-2] == "--"
+        assert Path(argv[-1]).is_absolute()
+        assert argv[-1].startswith(str(tmp_path.resolve()))
 
     def test_desktop_failure_falls_back_to_buzzer(self, tmp_path):
         """auto 模式桌面播放失败后回退蜂鸣器"""

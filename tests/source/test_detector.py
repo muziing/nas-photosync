@@ -5,7 +5,9 @@ SD卡检测模块测试
 SDCardDetector.detect_camera_sd_card 和挂载/卸载逻辑。
 """
 
+import json
 import logging
+import subprocess
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -389,3 +391,359 @@ class TestContainerMediaRecognition:
         verdict = detector.inspect(tmp_path, policy="balanced")
         assert verdict.is_camera is True
         assert verdict.sidecar_count == 1
+
+
+class TestMountArgumentHardening:
+    """挂载/卸载参数与挂载点校验"""
+
+    @pytest.fixture(autouse=True)
+    def posix_platform(self, monkeypatch):
+        monkeypatch.setattr(detector_module, "IS_WINDOWS", False)
+
+    def test_mount_uses_double_dash_and_quoted_operand(self, detector, tmp_path):
+        """含 & 与引号的挂载点作为单个 argv 操作数传给 mount --"""
+        mount_point = tmp_path / "cam & 'card"
+        with patch("subprocess.run", return_value=MagicMock(returncode=0)) as run:
+            assert detector.mount_sd_card("/dev/sda1", mount_point) is True
+        assert run.call_args.args[0] == [
+            "sudo",
+            "mount",
+            "--",
+            "/dev/sda1",
+            str(mount_point),
+        ]
+
+    @pytest.mark.parametrize(
+        ("device", "mount_point"),
+        [
+            ("-dev", Path("/tmp/sd")),
+            ("/dev/sda1;rm", Path("/tmp/sd")),
+            ("/dev/sda\n1", Path("/tmp/sd")),
+            ("/dev/sda\x00", Path("/tmp/sd")),
+            ("/dev/sda1", Path("relative/sd")),
+            ("/dev/sda1", Path("-sd")),
+            ("/dev/sda1", Path("/tmp/bad\nmount")),
+        ],
+    )
+    def test_mount_rejects_unsafe_device_or_mount_point(
+        self, detector, tmp_path, device, mount_point
+    ):
+        """- 开头、非绝对、控制字符或非法设备路径在调用前拒绝"""
+        _ = tmp_path
+        with patch("subprocess.run") as run:
+            assert detector.mount_sd_card(device, mount_point) is False
+        run.assert_not_called()
+
+    def test_unmount_uses_double_dash_for_sudo_fallback(self, detector, tmp_path):
+        """sudo umount 使用 -- 与含特殊字符的单个挂载点参数"""
+        mount_point = tmp_path / "cam & 'card"
+        calls: list[list[str]] = []
+
+        def fake_run(command, **_kwargs):
+            calls.append(list(command))
+            if command[0] == "udisksctl":
+                raise FileNotFoundError("udisksctl")
+            return MagicMock(returncode=0)
+
+        with (
+            patch.object(detector, "_find_mount_source", return_value="/dev/sda1"),
+            patch("subprocess.run", side_effect=fake_run),
+        ):
+            assert detector.unmount_sd_card(mount_point) is True
+        assert calls[-1] == ["sudo", "umount", "--", str(mount_point)]
+
+    @pytest.mark.parametrize(
+        "mount_point",
+        [
+            Path("relative/sd"),
+            Path("-sd"),
+            Path("/tmp/bad\nmount"),
+            Path("/tmp/a\x00b"),
+        ],
+    )
+    def test_unmount_rejects_unsafe_mount_point(self, detector, tmp_path, mount_point):
+        """非法挂载点在 udisksctl/sudo 之前拒绝"""
+        _ = tmp_path
+        with patch("subprocess.run") as run:
+            assert detector.unmount_sd_card(mount_point) is False
+        run.assert_not_called()
+
+    def test_unmount_requires_block_device_even_with_sudo(self, detector, tmp_path):
+        """无法从 findmnt 确认 /dev 块设备时不回退 sudo umount"""
+        with (
+            patch.object(detector, "_find_mount_source", return_value=None),
+            patch("subprocess.run") as run,
+        ):
+            assert detector.unmount_sd_card(tmp_path, allow_sudo=True) is False
+        run.assert_not_called()
+
+    def test_find_mount_point_uses_double_dash(self, detector):
+        """findmnt 查询设备挂载点前加 --"""
+        result = MagicMock(stdout="/media/user/CARD\n", returncode=0)
+        with patch("subprocess.run", return_value=result) as run:
+            assert detector.find_mount_point("sda1") == Path("/media/user/CARD")
+        assert run.call_args.args[0] == [
+            "findmnt",
+            "-n",
+            "-o",
+            "TARGET",
+            "--",
+            "/dev/sda1",
+        ]
+
+    @pytest.mark.parametrize("device_name", ["", "-sda", "sda/1", "sda\n1"])
+    def test_find_mount_point_rejects_invalid_device_name(self, detector, device_name):
+        """非法设备名不调用 findmnt"""
+        with patch("subprocess.run") as run:
+            assert detector.find_mount_point(device_name) is None
+        run.assert_not_called()
+
+    def test_find_mount_point_rejects_unsafe_output(self, detector):
+        """findmnt 返回相对/控制字符路径时拒绝"""
+        for stdout in ("relative/CARD\n", "/media/bad\nname\n", "-CARD\n"):
+            result = MagicMock(stdout=stdout, returncode=0)
+            with patch("subprocess.run", return_value=result):
+                assert detector.find_mount_point("sda1") is None
+
+    def test_find_mount_source_rejects_unsafe_device_output(self, detector):
+        """findmnt SOURCE 输出含控制字符或非法字符时返回 None"""
+        for stdout in ("/dev/sda1\n/dev/sdb1\n", "relative/dev\n", "/dev/sda 1\n"):
+            result = MagicMock(stdout=stdout, returncode=0)
+            with patch("subprocess.run", return_value=result):
+                assert detector._find_mount_source(Path("/media/card")) is None
+
+    def test_find_mount_source_rejects_unsafe_mount_point(self, detector):
+        """_find_mount_source 也校验挂载点路径"""
+        with patch("subprocess.run") as run:
+            assert detector._find_mount_source(Path("relative")) is None
+        run.assert_not_called()
+
+
+class TestUnmountCandidateValidation:
+    """卸载前精确挂载点与候选设备校验"""
+
+    @pytest.fixture(autouse=True)
+    def posix_platform(self, monkeypatch):
+        monkeypatch.setattr(detector_module, "IS_WINDOWS", False)
+
+    @staticmethod
+    def _fake_findmnt_lsblk(
+        mount_point: str,
+        *,
+        target: str | None = None,
+        row: dict | None = None,
+        calls: list[list[str]] | None = None,
+    ):
+        """构造按命令返回 findmnt/lsblk 输出的 side_effect"""
+
+        def fake_run(command, **_kwargs):
+            """记录命令并返回模拟输出"""
+            if calls is not None:
+                calls.append(list(command))
+            if command[0] == "findmnt":
+                assert command[:4] == [
+                    "findmnt",
+                    "--noheadings",
+                    "--output",
+                    "SOURCE,TARGET",
+                ]
+                assert command[4] == "--mountpoint"
+                assert command[5] == mount_point
+                return MagicMock(
+                    stdout=f"/dev/sda1 {target or mount_point}\n", returncode=0
+                )
+            if command[0] == "lsblk":
+                payload = {
+                    "blockdevices": [
+                        row or {"tran": "usb", "rm": True, "hotplug": True}
+                    ]
+                }
+                return MagicMock(stdout=json.dumps(payload), returncode=0)
+            raise AssertionError(f"unexpected command: {command}")
+
+        return fake_run
+
+    def test_unmount_rejects_subdirectory_not_mountpoint(self, detector, tmp_path):
+        """子目录不是挂载点时 findmnt --mountpoint 失败且不调用卸载命令"""
+        subdir = tmp_path / "home" / "user" / "subdir"
+        subdir.mkdir(parents=True)
+        calls: list[list[str]] = []
+
+        def fake_run(command, **_kwargs):
+            """模拟子目录查询返回非零"""
+            calls.append(list(command))
+            if command[0] == "findmnt":
+                raise subprocess.CalledProcessError(1, command)
+            raise AssertionError(f"must not run unmount command: {command}")
+
+        with patch("subprocess.run", side_effect=fake_run):
+            assert detector.unmount_sd_card(subdir, allow_sudo=True) is False
+        assert calls == [
+            [
+                "findmnt",
+                "--noheadings",
+                "--output",
+                "SOURCE,TARGET",
+                "--mountpoint",
+                str(subdir),
+            ]
+        ]
+
+    def test_unmount_rejects_target_mismatch(self, detector, tmp_path):
+        """findmnt 返回 TARGET 与真实挂载点不一致时拒绝"""
+        mount_point = tmp_path / "card"
+        mount_point.mkdir()
+        calls: list[list[str]] = []
+        fake = self._fake_findmnt_lsblk(str(mount_point), target="/home", calls=calls)
+        with patch("subprocess.run", side_effect=fake):
+            assert detector.unmount_sd_card(mount_point, allow_sudo=True) is False
+        assert [call[0] for call in calls] == ["findmnt"]
+
+    @pytest.mark.parametrize(
+        "row",
+        [
+            {"tran": "sata", "rm": False, "hotplug": False},
+            {"tran": "", "rm": False, "hotplug": False},
+            {"tran": "nvme", "rm": "0", "hotplug": "0"},
+        ],
+    )
+    def test_unmount_rejects_non_candidate_device(self, detector, tmp_path, row):
+        """非可移动/热插拔/USB/mmc 系统盘设备拒绝卸载"""
+        mount_point = tmp_path / "card"
+        mount_point.mkdir()
+        calls: list[list[str]] = []
+        fake = self._fake_findmnt_lsblk(str(mount_point), row=row, calls=calls)
+        with patch("subprocess.run", side_effect=fake):
+            assert detector.unmount_sd_card(mount_point, allow_sudo=True) is False
+        assert [call[0] for call in calls] == ["findmnt", "lsblk"]
+
+    @pytest.mark.parametrize(
+        "row",
+        [
+            {"tran": "usb", "rm": False, "hotplug": False},
+            {"tran": "mmc", "rm": False, "hotplug": False},
+            {"tran": "", "rm": "1", "hotplug": False},
+            {"tran": "", "rm": False, "hotplug": True},
+            {"tran": "", "rm": 1, "hotplug": 0},
+        ],
+    )
+    def test_find_mount_source_accepts_candidate_device(self, detector, tmp_path, row):
+        """USB/mmc/可移动/热插拔候选设备允许卸载"""
+        mount_point = tmp_path / "card"
+        mount_point.mkdir()
+        fake = self._fake_findmnt_lsblk(str(mount_point), row=row)
+        with patch("subprocess.run", side_effect=fake):
+            assert detector._find_mount_source(mount_point) == "/dev/sda1"
+
+    @pytest.mark.parametrize(
+        "stdout",
+        [
+            "",
+            "not-json",
+            "[]",
+            json.dumps({"blockdevices": []}),
+            json.dumps({"blockdevices": ["bad"]}),
+        ],
+    )
+    def test_find_mount_source_rejects_bad_lsblk_output(
+        self, detector, tmp_path, stdout
+    ):
+        """lsblk 输出异常、缺失行或结构错误时按非候选设备拒绝"""
+        mount_point = tmp_path / "card"
+        mount_point.mkdir()
+
+        def fake_run(command, **_kwargs):
+            """findmnt 成功，lsblk 返回指定异常输出"""
+            if command[0] == "findmnt":
+                return MagicMock(stdout=f"/dev/sda1 {mount_point}\n", returncode=0)
+            if command[0] == "lsblk":
+                return MagicMock(stdout=stdout, returncode=0)
+            raise AssertionError(f"unexpected command: {command}")
+
+        with patch("subprocess.run", side_effect=fake_run):
+            assert detector._find_mount_source(mount_point) is None
+
+    def test_find_mount_source_rejects_lsblk_command_failure(self, detector, tmp_path):
+        """lsblk 失败或缺失时安全拒绝"""
+        mount_point = tmp_path / "card"
+        mount_point.mkdir()
+        for error in (
+            subprocess.CalledProcessError(1, "lsblk"),
+            FileNotFoundError("lsblk"),
+        ):
+
+            def fake_run(command, _error=error, **_kwargs):
+                """findmnt 成功，lsblk 抛错"""
+                if command[0] == "findmnt":
+                    return MagicMock(stdout=f"/dev/sda1 {mount_point}\n", returncode=0)
+                raise _error
+
+            with patch("subprocess.run", side_effect=fake_run):
+                assert detector._find_mount_source(mount_point) is None
+
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [
+            ("1", True),
+            (" true ", True),
+            ("0", False),
+            (True, True),
+            (1, True),
+            (False, False),
+            (None, False),
+        ],
+    )
+    def test_as_bool(self, value, expected):
+        """lsblk 布尔字段兼容字符串、整数与布尔值"""
+        assert detector_module._as_bool(value) is expected
+
+    def test_find_mount_source_requires_single_source_target_line(
+        self, detector, tmp_path
+    ):
+        """findmnt 多行、缺少 TARGET、非法 TARGET 输出全部拒绝"""
+        mount_point = tmp_path / "card"
+        mount_point.mkdir()
+        outputs = [
+            f"/dev/sda1 {mount_point}\n/dev/sdb1 /mnt\n",
+            "/dev/sda1\n",
+            "\n",
+            "/dev/sda1 relative\n",
+            f"/dev/sda1 -{mount_point.name}\n",
+            f"/dev/sda1 {mount_point}\x00\n",
+        ]
+        for stdout in outputs:
+            result = MagicMock(stdout=stdout, returncode=0)
+            with patch("subprocess.run", return_value=result):
+                assert detector._find_mount_source(mount_point) is None
+
+    def test_find_mount_source_requires_realpath_target_match(
+        self, detector, tmp_path, monkeypatch
+    ):
+        """TARGET 经 realpath 后必须等于挂载点真实路径"""
+        mount_point = tmp_path / "card"
+        mount_point.mkdir()
+        real_mount = tmp_path / "real-card"
+        real_mount.mkdir()
+        result = MagicMock(stdout="/dev/sda1 /home\n", returncode=0)
+        calls: list[list[str]] = []
+
+        def fake_run(command, **_kwargs):
+            """findmnt 返回符号链接挂载点但 realpath 不一致"""
+            calls.append(list(command))
+            if command[0] == "findmnt":
+                return result
+            return MagicMock(
+                stdout=json.dumps(
+                    {"blockdevices": [{"tran": "usb", "rm": False, "hotplug": False}]}
+                ),
+                returncode=0,
+            )
+
+        monkeypatch.setattr(
+            detector_module.os.path,
+            "realpath",
+            lambda path: str(real_mount) if path == str(mount_point) else str(path),
+        )
+        with patch("subprocess.run", side_effect=fake_run):
+            assert detector._find_mount_source(mount_point) is None
+        assert [call[0] for call in calls] == ["findmnt"]

@@ -100,7 +100,7 @@ cli       → app, core
 | 服务端哈希 | 本地 SHA-256 | `sha256sum -z` | 无（流式下载客户端计算） |
 | fsync | 文件 + 目录 | `sync -f` 尽力而为 | 无（no-op） |
 | 递归列目录 / mtime | 直接遍历 / `stat` | `find` / `stat` | `PROPFIND Depth: 1` BFS / `getlastmodified`（可缺失） |
-| shell | 本地子进程 | 远端 shell | 不支持（`TargetUnsupportedError`） |
+| shell | 本地子进程（仅 argv `exiftool`，无 shell） | 远端 shell（绝对路径 + `--`） | 不支持（`TargetUnsupportedError`） |
 | 流式下载到本地文件 | 本地复制 | `sftp get` 批处理 | 流式 `GET`（`download_file`，无 Range 依赖） |
 | 大小写敏感 | 取决于宿主文件系统 | 恒为 `True` | 由 `destination.webdav.case_sensitive` 配置，默认 `True` |
 
@@ -125,7 +125,11 @@ UploadEngine
 - 复制到同文件系统的 `.temp`，`fsync` 后 `os.link` 到最终路径；
 - 目标已存在返回 `exists`，再由上传器按内容哈希决定复用或改名；
 - 不支持硬链接时返回 `error`，上传器按失败处理，不会退化为可能覆盖目标的
-  改名。
+  改名；
+- 本地 `exiftool` 导入通过 `run_exiftool(photo_root, timeout)` 使用 argv
+  列表直接调用且参数前带 `--`，不使用 shell，也不提供 `run_shell`
+  （2026-12-19，SEC-08）；路径必须是绝对路径、非 `-` 开头且不含控制字符/
+  NUL。
 
 `SFTP` 后端：
 
@@ -137,6 +141,12 @@ UploadEngine
 - 批处理 put/get 路径先经严格校验（拒绝控制字符、双引号、反斜杠、glob
   通配符与 `..` 段）再用双引号引用；`run_sftp_batch` 同时拒绝空命令或含
   控制字符的命令行，避免批处理文件被拆行注入；
+- 所有远程 shell 命令（`mkdir -p --`、`find --`、`cat --`、`mv -f --`、
+  `rm -f --`、`sha256sum -z --`、`stat -c %s --`、`sync -f --` 等）强制绝对
+  POSIX 路径并显式使用 `--` 结束选项解析；配置路径不是绝对路径、含 `..`/
+  `.`/空段/控制字符/代理项时拒绝，`run_sync` 与 `remove_temp_chunk` 对已引用
+  路径也会解析校验后重新引用（2026-12-19，SEC-08）；远端 `exiftool` 在路径前
+  使用 `--`，返回码大于 1 才失败；
 - SSH 参数安全：`build_ssh_config` 用 `_parse_bool` 解析
   `strict_host_key_checking` / `batch_mode`，YAML `null`、字符串或非法值回退
   `true` 并告警；显式 `false` 按 fail-closed 拒绝（`doctor` 与 `watch` 预检

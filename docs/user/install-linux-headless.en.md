@@ -113,8 +113,12 @@ mounts candidate card partitions **read-only** at
 trigger service exits (regardless of the sync result):
 
 - a different SD card with a new UUID needs no configuration changes;
-- mount options are fixed to `ro,nosuid,nodev,noexec`, so the source card is
-  never written;
+- mount options are `ro,nosuid,nodev,noexec,uid=<run user>,gid=<run group>,umask=077`,
+  so the source card is never written; the mount root
+  `/run/nas-photosync/mnt` is owned by root/helper with mode `0711` (traverse
+  only; the run user cannot create or replace mount points), mount point
+  directories are owned by the helper with mode `0700`, and mounted card files
+  use `uid/gid/umask=077` so only the run user can traverse or read them;
 - an ordinary USB drive is briefly mounted read-only, rejected by strict card
   detection, then unmounted; it never reaches the NAS;
 - if a device is already mounted by old `/etc/fstab`, a systemd `.mount` unit or
@@ -127,9 +131,10 @@ trigger service exits (regardless of the sync result):
 - `--automount` installs a root-owned standalone helper at
   `/usr/libexec/nas-photosync/nas-photosync-udev-helper` (directory and file
   owned by root, mode 0755); the drop-in root prefix uses a clean
-  `PATH=/usr/sbin:/usr/bin:/sbin:/bin` to invoke it and never executes Python
-  from a user-writable virtualenv or project directory; the helper uses only the
-  system Python standard library and absolute system tool paths;
+  `PATH=/usr/sbin:/usr/bin:/sbin:/bin` to invoke it with the run user/group and
+  never executes Python from a user-writable virtualenv or project directory;
+  the helper uses only the system Python standard library, absolute system tool
+  paths and `--` before `mount`/`umount` operands;
 - installation and uninstallation must run as root through `sudo`. Source
   install/uninstall/diagnostic scripts reject symlinks, untrusted owners, and
   group/world-writable (non-private-group) scripts, messages and templates, and
@@ -235,10 +240,12 @@ which is an unsafe path. The new `system install-udev` and
 `nas-photosync-trigger@.service.d/50-automount.conf` even when reinstalling
 **without** `--automount`:
 
-- if it still contains `system udev-mount`/`udev-unmount` or a user-writable CLI
-  path, the installer logs an English warning (Python path) and automatically
-  installs the protected helper and rewrites the drop-in; both the Python and
-  Shell installers back up the old content as `.bak.<timestamp>`;
+- if it still contains `system udev-mount`/`udev-unmount`, a user-writable CLI
+  path, or an older protected-helper invocation without the run user/group
+  (ending in `mount %i`), the installer logs an English warning (Python path)
+  and automatically installs the protected helper and rewrites the drop-in;
+  both the Python and Shell installers back up the old content as
+  `.bak.<timestamp>`;
 - safe custom drop-ins (for example non-root custom directives that do not
   reference user-writable paths) are left unchanged, as are other files in the
   drop-in directory;
@@ -391,7 +398,10 @@ the sync process itself.
       `ls -l /usr/libexec/nas-photosync/nas-photosync-udev-helper` is owned by root
       and executable, and the drop-in root prefix contains no user-writable path;
 - [ ] with automount enabled: after inserting a card, `findmnt /dev/<device>`
-      shows it mounted at `/run/nas-photosync/mnt/<device>` with `ro` options;
+      shows it mounted at `/run/nas-photosync/mnt/<device>` with
+      `ro,nosuid,nodev,noexec` plus `uid/gid/umask=077`, and the mount root is
+      owned by root/helper with mode `0711` and mount points by the helper with
+      mode `0700`;
 - [ ] the mount is unmounted automatically after sync;
 - [ ] a new SD card with a different UUID mounts and syncs without config changes;
 - [ ] `nasphotosync inspect` recognizes the camera card;
@@ -419,6 +429,10 @@ the sync process itself.
   is a USB/mmc or Flash-SD candidate, inspect the helper's English error in the
   journal, and confirm `/usr/libexec/nas-photosync/nas-photosync-udev-helper`
   exists and is owned by root;
+- **Other local users cannot read the mounted card**: this is intended; the
+  mount root is owned by root/helper with mode `0711` (traverse only), mount
+  points are owned by the helper with mode `0700`, and card files are mounted
+  with `uid/gid/umask=077`, so only the run user can access them;
 - **Install script reports untrusted path**: a source script detected a symlink,
   untrusted owner, or group/world-writable (non-private-group) script, message or
   template; fix ownership and permissions and retry;

@@ -296,11 +296,16 @@ nasphotosync ledger import --from-nas
 
 Scans existing photos on the NAS, emits `adopted` events and brings those photos
 into the ledger. This is the right tool when taking over an existing photo
-directory for the first time. `local` / SFTP use a remote shell to run
-`sha256sum` and `exiftool`; `backend: webdav` has no remote shell, so it streams
-each candidate file to a local temporary file, hashes it, and parses EXIF or
-container time on the client. This downloads the whole candidate set and needs
-local temporary disk space for the largest single file.
+directory for the first time. `local` hashes in-process and invokes the local
+`exiftool` with an argv list (no shell, `--` before the path); SFTP uses the
+remote shell for `sha256sum` and `exiftool` (remote paths must be absolute POSIX
+paths and commands use `--`); `backend: webdav` has no remote shell, so it
+streams each candidate file to a local temporary file, hashes it, and parses EXIF
+or container time on the client. This downloads the whole candidate set and needs
+local temporary disk space for the largest single file. `ledger import --from-nas`
+and `audit --hash --adopt` require an absolute photos root (POSIX `/...` or a
+local absolute path) that does not start with `-` and contains no control
+characters; otherwise they refuse to run.
 
 ### `ledger export`
 

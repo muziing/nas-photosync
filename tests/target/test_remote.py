@@ -7,9 +7,8 @@ from __future__ import annotations
 import hashlib
 import logging
 import os
-import sys
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -391,13 +390,63 @@ class TestLocalBackendEdges:
         backend = LocalBackend(tmp_path / "nas")
         assert backend.list_files("/missing") == []
 
-    def test_run_shell_success_and_failure(self, tmp_path):
+    def test_run_exiftool_uses_argv_without_shell(self, tmp_path):
+        """本地 exiftool 通过 argv 列表调用并使用 -- 结束选项"""
         backend = LocalBackend(tmp_path / "nas")
-        probe = "echo hello" if sys.platform == "win32" else "printf hello"
-        assert backend.run_shell(probe).strip() == "hello"
+        completed = MagicMock(returncode=0, stdout="[]", stderr="")
 
-        with pytest.raises(RuntimeError, match="Local command failed"):
-            backend.run_shell("exit 3")
+        with patch.object(
+            local_module.subprocess, "run", return_value=completed
+        ) as run:
+            assert backend.run_exiftool("/photos", 12) == "[]"
+
+        argv = run.call_args.args[0]
+        assert isinstance(argv, list)
+        assert argv[0] == "exiftool"
+        assert "-j" in argv
+        assert argv[-2:] == ["--", "/photos"]
+        assert run.call_args.kwargs["timeout"] == 12
+        assert run.call_args.kwargs.get("shell") is False
+
+    @pytest.mark.parametrize("returncode", [0, 1])
+    def test_run_exiftool_tolerates_minor_exit_codes(self, tmp_path, returncode):
+        """exiftool 返回 0 或 1 时返回 stdout"""
+        backend = LocalBackend(tmp_path / "nas")
+        completed = MagicMock(returncode=returncode, stdout='[{"a":1}]', stderr="")
+        with patch.object(local_module.subprocess, "run", return_value=completed):
+            assert backend.run_exiftool("/photos") == '[{"a":1}]'
+
+    def test_run_exiftool_fatal_exit_raises(self, tmp_path):
+        """exiftool 返回码大于 1 时抛出运行错误"""
+        backend = LocalBackend(tmp_path / "nas")
+        completed = MagicMock(returncode=2, stdout="", stderr="bad args")
+        with patch.object(local_module.subprocess, "run", return_value=completed):
+            with pytest.raises(RuntimeError, match="Local exiftool failed"):
+                backend.run_exiftool("/photos")
+
+    @pytest.mark.parametrize(
+        "photo_root",
+        [
+            "",
+            "-photos",
+            "relative/photos",
+            "/photos\nrm -rf /",
+            "/photos\x00evil",
+            "/photos\x1b",
+            "/photos\udcff",
+        ],
+    )
+    def test_run_exiftool_rejects_unsafe_root(self, tmp_path, photo_root):
+        """相对路径、- 开头、控制字符/代理项在启动 exiftool 前拒绝"""
+        backend = LocalBackend(tmp_path / "nas")
+        with patch.object(local_module.subprocess, "run") as run:
+            with pytest.raises(ValueError):
+                backend.run_exiftool(photo_root)
+        run.assert_not_called()
+
+    def test_local_backend_has_no_shell_execution_method(self):
+        """本地后端不再暴露 shell=True 的 run_shell 边界"""
+        assert not hasattr(LocalBackend, "run_shell")
 
     def test_hash_files_ignores_directories(self, tmp_path):
         backend = LocalBackend(tmp_path / "nas")

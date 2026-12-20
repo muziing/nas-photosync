@@ -145,9 +145,18 @@ nasphotosync_assert_trusted_ancestors() {
 # 返回：
 #   0 表示需要迁移重写，1 表示安全/无需处理
 nasphotosync_dropin_is_unsafe() {
-    local file="$1"
+    local file="$1" helper_regex
     if /usr/bin/grep -Eq \
         '^[[:space:]]*Exec[A-Za-z]*=[[:space:]]*\+.*(system udev-(mount|unmount)|/\.venv/|/home/|/root/|/tmp/|/var/tmp/)' \
+        "$file"; then
+        return 0
+    fi
+    # SEC-03 版本的受保护 helper 调用未传入运行用户/组，需要迁移重写为
+    # 带 uid/gid/umask=077 权限隔离的新格式（新格式行尾为用户组参数）。
+    helper_regex="$(printf '%s' "$UDEV_HELPER_PATH" |
+        /usr/bin/sed -e 's/[][\.^$*+?(){}|]/\\&/g')"
+    if /usr/bin/grep -Eq \
+        "^[[:space:]]*Exec[A-Za-z]*=[[:space:]]*\\+.*${helper_regex}[[:space:]]+mount[[:space:]]+%i[[:space:]]*$" \
         "$file"; then
         return 0
     fi

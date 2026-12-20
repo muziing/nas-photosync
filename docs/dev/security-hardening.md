@@ -1,7 +1,7 @@
 # 安全加固待办事项
 
 > 文档类型：开发计划 / 安全加固待办
-> 状态：进行中（SEC-01～SEC-07 已完成，S0 阶段完成、S1 已推进到 SEC-07；其余待开始；根据 2026-12-19 本地安全审计整理）
+> 状态：进行中（SEC-01～SEC-08 已完成，S0 阶段完成、S1 已推进到 SEC-08；其余待开始；根据 2026-12-19 本地安全审计整理）
 > 最后更新：2026-12-19
 > 读者：维护者、贡献者、负责分批实施安全修复的开发者
 >
@@ -76,7 +76,7 @@
 | SEC-05 | S1 | 高/中 | 账本完整性、事件 schema 与 outbox 原子性 | `ledger/client.py`、`storage/ledger_store.py`、`core/events.py`、`sync/card_verify.py` | 已完成 |
 | SEC-06 | S1 | 中 | 本地敏感文件权限、配置原子写、锁与临时文件 | `sync/cache.py`、`storage/`、`app/logging.py`、`app/config.py`、`platforms/locking.py`、`cli/commands/ledger.py` | 已完成 |
 | SEC-07 | S1 | 中 | SSH/WebDAV 校验、凭据处理与探测工具 | `app/runtime.py`、`target/sftp.py`、`target/webdav.py`、`app/doctor.py`、`devtools/webdav_probe.py` | 已完成 |
-| SEC-08 | S1 | 中 | 外部命令、挂载与脚本参数加固 | `target/local.py`、`sync/import_nas.py`、`source/detector.py`、`platforms/`、`scripts/`、`app/system.py` | 待开始 |
+| SEC-08 | S1 | 中 | 外部命令、挂载与脚本参数加固 | `target/local.py`、`sync/import_nas.py`、`source/detector.py`、`platforms/`、`scripts/`、`app/system.py` | 已完成 |
 | SEC-09 | S1 | 中 | Docker 工作流权限、构建上下文与镜像固定 | `.github/workflows/docker.yml`、`.dockerignore`、`Dockerfile`、`devtools/check-docker-image.py` | 待开始 |
 | SEC-10 | S1 | 中 | 媒体/网络不可信输入资源上限 | `media/exif.py`、`media/heif.py`、`target/webdav.py`、`storage/journal.py` | 待开始 |
 | SEC-11 | S1 | 中 | 文件名跨平台清洗与终端/日志控制字符转义 | `media/renamer.py`、`media/scanner.py`、`cli/output.py`、`cli/commands/`、`app/logging.py` | 待开始 |
@@ -779,25 +779,118 @@ Python；单元 `PATH` 把 `@CLI_BIN_DIR@` 放在首位；root 安装脚本 `sou
 `export-image.sh` trap 注入与可预测临时文件；systemd 模板渲染转义不足。
 
 **修复提案**
-- [ ] 移除 `LocalBackend.run_shell(shell=True)`，本地 `exiftool` 导入改为 argv 列表
+- [x] 移除 `LocalBackend.run_shell(shell=True)`，本地 `exiftool` 导入改为 argv 列表
   调用并加 `--`，校验 `photo_root` 为绝对路径、非 `-` 开头、无 NUL；
-- [ ] `source/detector.py` 的 `mount`/`umount` 参数前加 `--`，校验挂载点为绝对路径、
+- [x] `source/detector.py` 的 `mount`/`umount` 参数前加 `--`，校验挂载点为绝对路径、
   非 `-` 开头且来自候选设备；删除或加固未使用的 `mount_sd_card`；
-- [ ] `platforms/mounting.py` 挂载根目录 0700，按运行用户设置 `uid/gid/umask=077`
-  （或 `fmask/dmask`）；评估私有 mount namespace 的可行性；
-- [ ] 远程 shell 命令统一强制绝对 POSIX 路径并加 `--`（`mkdir -p --`、`find --`、
+- [x] `platforms/mounting.py` 按运行用户设置 `uid/gid/umask=077`（或
+  `fmask/dmask`）；审查后采用“挂载根 root/helper 所有 `0711`（仅可遍历）+
+  挂载点 helper 所有 `0700` + fd/inode 复核”替代原挂载根 `0700` 设想；评估
+  私有 mount namespace 的可行性；
+- [x] 远程 shell 命令统一强制绝对 POSIX 路径并加 `--`（`mkdir -p --`、`find --`、
   `rm -f --` 等，注意目标 NAS shell 兼容性）；
-- [ ] `notify-send`/`gdbus` 与音频播放器参数前加 `--`，音频路径使用绝对路径；
-- [ ] `scripts/export-image.sh` 改用 `mktemp` + 固定 cleanup 函数，不再把变量拼入
+- [x] `notify-send`/`gdbus` 与音频播放器参数前加 `--`，音频路径使用绝对路径；
+- [x] `scripts/export-image.sh` 改用 `mktemp` + 固定 cleanup 函数，不再把变量拼入
   `trap` 字符串；`docker`/`mkdir`/`mv` 操作数加 `--`；
-- [ ] `app/system.py` 与 `scripts/_install-common.sh` 模板渲染拒绝换行/NUL/控制
+- [x] `app/system.py` 与 `scripts/_install-common.sh` 模板渲染拒绝换行/NUL/控制
   字符，正确转义 `%`（`%%`）与路径，临时文件用 `mkstemp`/`O_EXCL`。
 
 **验收**
-- [ ] 单元测试覆盖 `-` 开头路径、含 `&`/引号的 `--mount-point`、`--` 参数断言、
+- [x] 单元测试覆盖 `-` 开头路径、含 `&`/引号的 `--mount-point`、`--` 参数断言、
   模板特殊字符拒绝/转义；
-- [ ] shellcheck 与 `tests/integration/test_scripts.py` 通过；
-- [ ] 更新相关设计文档与用户安装/配置说明（如挂载权限行为变化）。
+- [x] shellcheck 与 `tests/integration/test_scripts.py` 通过；
+- [x] 更新相关设计文档与用户安装/配置说明（如挂载权限行为变化）。
+
+**实现记录（2026-12-19）**
+- 提交：`651ed78` `fix(security): 加固外部命令、挂载与脚本参数`
+- 实现：
+  - 移除 `LocalBackend.run_shell` 的 `shell=True` 边界；`RemoteBackend` 改用
+    `run_exiftool(photo_root, timeout)`，`LocalBackend` 以 argv 列表调用本机
+    `exiftool`（`shell=False`、路径前 `--`），SSH 后端在远端命令中使用 `--`
+    并通过 `--` 结束选项解析，WebDAV 明确拒绝；`sync/import_nas.py` 在导入与
+    采纳入口校验 `photo_root` 为非空绝对路径、非 `-` 开头且不含控制字符/NUL；
+  - `source/detector.py` 的 `mount`/`umount`/`findmnt` 操作数前加 `--`，校验
+    挂载点为绝对路径、非 `-` 开头且无控制字符，卸载前必须由 `findmnt` 确认
+    `/dev/...` 单行块设备来源，否则不回退 `sudo umount`；加固未使用的
+    `mount_sd_card`（校验设备与挂载点、`mount --`）；
+  - `platforms/mounting.py` 将 `/run/nas-photosync/mnt` 保持 root/helper 所有
+    `0711`（仅可遍历），挂载点收紧为 helper 所有 `0700`（拒绝符号链接/非目录
+    并安全失败），挂载选项追加 `uid=<uid>,gid=<gid>,umask=077`，`mount`/`umount`
+    使用 `--`；drop-in
+    传入 `@RUN_USER@ @RUN_GROUP@`，helper 解析用户名/组名（或数字 ID），
+    手工兼容入口依次使用 `SUDO_UID/GID` 与有效 UID/GID；升级重装会迁移
+    SEC-03 旧 helper drop-in（缺少运行用户/组）；检查并记录私有 mount
+    namespace 可行性（helper 内单独 unshare 无法共享给同步进程，服务级
+    `PrivateMounts=` 留作后续实机验证项）；
+  - `target/sftp.py` 所有远程 shell 命令强制绝对规范 POSIX 路径并使用 `--`
+    （`mkdir -p --`、`find --`、`cat --`、`mv -f --`、`rm -f --`、
+    `sha256sum -z --`、`stat -c %s --`、`sync -f --` 等），`run_sync`/
+    `remove_temp_chunk` 解析并重新引用已引用路径后校验；`platforms/notify.py`
+    的 `notify-send`/`gdbus` 与 `platforms/sound.py` 的
+    `pw-play`/`paplay`/`aplay` 参数前加 `--`，音频路径使用绝对路径；
+  - `scripts/export-image.sh` 使用固定 `cleanup` 函数与 `mktemp` 随机
+    `.part.XXXXXX` 临时文件，不再把变量拼入 `trap` 字符串，`docker`/
+    `mkdir`/`mv`/`dirname`/`du`/`basename` 操作数使用 `--`；
+  - `app/system.py` 与 `scripts/_install-common.sh` 的模板渲染拒绝控制字符、
+    将 `%` 转义为 `%%` 并使用 `mkstemp`/`mktemp` 随机临时文件（SEC-03 已建立，
+    本次补充 automount drop-in 用户/组特殊字符测试与旧 helper drop-in 迁移）。
+- 测试：新增/扩展 `tests/source/test_detector.py`、`tests/platforms/test_mounting.py`、
+  `tests/app/test_system.py`、`tests/integration/test_scripts.py`、
+  `tests/target/test_remote.py`、`tests/target/test_remote_ssh.py`、
+  `tests/sync/test_import_nas.py`、`tests/platforms/test_notify.py`、
+  `tests/platforms/test_sound.py` 与 `tests/integration/test_docker_assets.py`，
+  覆盖 `-` 开头/相对/控制字符路径、含 `&`/引号的挂载点、所有命令的 `--`
+  参数、挂载根 `0711`/挂载点 `0700`/属主/uid/gid/umask 与 fd/inode 复核、
+  旧 drop-in 迁移、本地 argv
+  `exiftool`、通知/音频绝对路径、导出脚本 trap 注入/符号链接/失败清理与模板
+  特殊字符转义。
+- 验证：`uv run pytest`（2834 passed、5 skipped；行覆盖 99.64%、分支覆盖
+  99.27%，`devtools/check-coverage.py` 通过）、`uv run ruff check .`、
+  `uv run ruff format --check .`、`uv run mypy src`、
+  `uv run python devtools/check-docstrings.py`、`shellcheck -S warning
+  scripts/*.sh scripts/i18n/*.sh`、`uv run pytest tests/test_docs_links.py -q --no-cov`、
+  `uv run mkdocs build --strict`、`pre-commit run --all-files` 通过；未执行真实
+  挂载、系统安装或 NAS/SD 卡操作。
+- 文档：同步 `docs/dev/design/card-detection-design.md`（§6.7/§18.6.5/§18.7/§18.8）、
+  `backend-architecture.md`、`upload-safety-design.md`、`ledger-design.md`、
+  `webdav-backend-design.md`、`audio-notification-design.md`、`architecture.md`、
+  `development.md` 与用户文档 `install-linux-headless.md/.en.md`、
+  `install-linux-desktop.md/.en.md`、`commands.md/.en.md`、
+  `configuration.md/.en.md`、`ledger-and-recovery.md/.en.md`。
+- 决策/风险：本地 `exiftool` 与远程 shell 路径统一按绝对路径校验（POSIX
+  `/...` 或宿主绝对路径），相对 `photos_root` 的配置会被拒绝；挂载根目录归
+  root/helper 所有且仅可遍历（`0711`），挂载点归 helper 所有 `0700`，卡内
+  文件通过 `uid/gid/umask=077` 授权运行用户，避免运行用户替换挂载点；helper
+  拒绝符号链接/非目录并在权限收紧失败时安全失败；未启用服务级
+  `PrivateMounts`，结论写入设计文档，后续如需更强隔离需在无头实机验证挂载
+  命名空间共享与诊断行为；未执行真实挂载/卸载或系统安装验证。
+- 审查修复（2026-12-19）：提交 `a4ae1be`
+  `fix(security): 修复 SEC-08 审查发现的挂载竞态与卸载校验`
+  - `platforms/mounting.py` 移除基于路径的 `lstat` + `chown`/`chmod`：
+    挂载根保持 root/helper 所有 `0711`，挂载点在已打开的挂载根 fd 下创建/打开，
+    全部通过 `O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC` fd 的 `fstat`/`fchown`/`fchmod`
+    收紧，并在 `mount` 前复核挂载根路径、挂载点目录项与持有序 fd 的
+    dev/inode 一致；任一处被替换为符号链接或 inode 变化时在启动 `mount` 前
+    安全失败，关闭全部目录 fd；Windows 测试分支保留路径校验回退；
+  - `source/detector.py` 的 `_find_mount_source` 改用
+    `findmnt --mountpoint <mount_point>` 精确匹配挂载点并核对输出 `TARGET`
+    真实路径等于输入挂载点，再通过 `lsblk --json --nodeps` 校验设备属于
+    USB/mmc、可移动或热插拔候选卷；子目录（如 `/home/user/subdir`）与非候选
+    系统盘设备均拒绝，且不会调用 `udisksctl`/`sudo umount`；卸载候选校验不
+    复用 helper 的 `udevadm` `ID_DRIVE_FLASH_SD=1` 回退（差异已记录在
+    `card-detection-design.md`，仅暴露该属性的 PCIe 读卡器 fail-closed 拒绝
+    自动卸载）；
+  - 回归测试补充挂载点预置符号链接、准备后替换竞态、fd 路径属性操作断言、
+    挂载根 `0711`/挂载点 `0700`、`findmnt --mountpoint` 子目录/目标不一致、
+    非候选设备（sata/nvme）与异常 `lsblk` 输出拒绝；文档同步挂载根
+    `0711` 与卸载候选设备校验说明；
+  - 验证：`uv run pytest`（2869 passed、5 skipped；行覆盖 99.65%、分支覆盖
+    99.27%，`devtools/check-coverage.py` 通过）、`uv run ruff check .`、
+    `uv run ruff format --check .`、`uv run mypy src`、
+    `uv run python devtools/check-docstrings.py`、`shellcheck -S warning
+    scripts/*.sh scripts/i18n/*.sh`、`uv run python devtools/check-windows-compat.py`、
+    `uv run pytest tests/test_docs_links.py -q --no-cov`、
+    `uv run mkdocs build --strict`、`pre-commit run --all-files` 通过。
 
 ---
 

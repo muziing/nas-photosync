@@ -869,7 +869,7 @@ Ubuntu 26.04 主链路实机验收均已完成，见 18.6）：
   After=dev-%i.device
 
   [Service]
-  ExecStartPre=+/usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin @UDEV_HELPER@ mount %i
+  ExecStartPre=+/usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin @UDEV_HELPER@ mount %i @RUN_USER@ @RUN_GROUP@
   ExecStopPost=+/usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin @UDEV_HELPER@ unmount %i
   ```
 
@@ -885,7 +885,16 @@ Ubuntu 26.04 主链路实机验收均已完成，见 18.6）：
   `platforms/mounting.py`（helper 即该文件副本）与 `app/udev_mount.py`；
 - `udev-mount` 校验设备名、块设备、文件系统（exfat/vfat/ntfs）与候选可移动
   属性（usb/mmc、RM/HOTPLUG 或 `ID_DRIVE_FLASH_SD=1`），将设备只读挂载到
-  `/run/nas-photosync/mnt/<device>`，选项固定为 `ro,nosuid,nodev,noexec`；
+  `/run/nas-photosync/mnt/<device>`；drop-in 传入运行用户/组，helper 解析为
+  UID/GID 后使用 `ro,nosuid,nodev,noexec,uid=<uid>,gid=<gid>,umask=077`
+  挂载选项，`mount` / `umount` 操作数前使用 `--`；挂载根目录由 helper/root
+  所有、权限 `0711`（仅可遍历，运行用户无法创建或替换挂载点），挂载点目录
+  由 helper 所有 `0700`，卡内文件权限由 `uid/gid/umask=077` 授权运行用户
+  （2026-12-19 SEC-08 审查修正：避免把挂载根 chown 给运行用户后被替换为
+  符号链接）；
+- 手工兼容入口 `nasphotosync system udev-mount` 未显式提供运行用户时依次使用
+  `SUDO_UID`/`SUDO_GID` 与当前进程有效 UID/GID；自动挂载 drop-in 始终显式
+  传入运行用户/组，无法解析或权限收紧失败时安全失败；
 - 设备已由 fstab/udisks2 挂载时 helper 跳过挂载，且清理时只卸载 helper 自己
   创建的挂载点；不会误卸载其他管理者挂载；
 - `ExecStopPost` 在同步成功、无新照片、非相机卡、锁冲突和失败时都会执行；
@@ -911,13 +920,39 @@ Ubuntu 26.04 主链路实机验收均已完成，见 18.6）：
     清理临时文件，`sed` 失败时输出错误并清理；
   - 脚本运行前设置干净 `PATH=/usr/sbin:/usr/bin:/sbin:/bin`；
 - 不带 `--automount` 重装会检查受管 drop-in 内容：若仍包含旧版
-  `system udev-mount`/`udev-unmount` 或 root 前缀引用用户可写 CLI 路径，则自动
-  安装受保护 helper 并重写 drop-in（CLI 记录英文告警；Python 与 Shell 安装
-  均备份 `.bak.<时间戳>`）；安全的自定义 drop-in 保持不变；不带该参数重装不会
-  删除已有安全 drop-in 与 helper；`uninstall-udev` 同时移除 drop-in、helper
-  文件与空目录（目录内存在其他文件时保留目录）；源码卸载脚本同样移除 helper；
+  `system udev-mount`/`udev-unmount`、root 前缀引用用户可写 CLI 路径，或
+  SEC-03 版本的受保护 helper 调用缺少运行用户/组参数（`mount %i` 结尾），
+  则自动安装受保护 helper 并重写 drop-in（CLI 记录英文告警；Python 与 Shell
+  安装均备份 `.bak.<时间戳>`）；安全的自定义 drop-in 保持不变；不带该参数
+  重装不会删除已有安全 drop-in 与 helper；`uninstall-udev` 同时移除
+  drop-in、helper 文件与空目录（目录内存在其他文件时保留目录）；源码卸载脚本
+  同样移除 helper；
 - 源码安装脚本 `scripts/install-udev.sh --automount` 直接读取并渲染同一包内
   drop-in 模板，并复制同一包内 `platforms/mounting.py` 为受保护 helper；
+- 自动挂载与手工挂载/卸载参数的安全边界（2026-12-19，SEC-08）：
+  - `source/detector.py` 的 `mount`/`umount`/`findmnt` 参数前使用 `--`，
+    挂载点必须为绝对路径、非 `-` 开头且不含控制字符；`umount` 通过
+    `findmnt --mountpoint` 只接受精确挂载点并核对 `TARGET` 真实路径，再通过
+    `lsblk` 校验 `/dev` 设备属于 USB/mmc、可移动或热插拔候选卷，否则
+    安全拒绝且不回退 `sudo umount`；该卸载候选校验只依据 `lsblk` 的
+    `TRAN`/`RM`/`HOTPLUG`，不复用 helper 的 `udevadm`
+    `ID_DRIVE_FLASH_SD=1` 回退：仅暴露该属性且无 mmc/usb/可移动标记的
+    PCIe 读卡器会被 fail-closed 拒绝自动卸载，可手工卸载或改用 automount
+    helper 生命周期卸载；
+  - helper 只接受简单的内核设备名与运行账户名，挂载前校验设备、文件系统、
+    候选可移动属性；挂载根/挂载点创建与收紧全部基于
+    `O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC` 打开的目录 fd 执行
+    `fstat`/`fchown`/`fchmod`，挂载点相对已校验的挂载根 fd 创建，并在启动
+    `mount` 前复核目录 fd 与路径 inode 未被替换；无法解析账户、权限收紧或
+    目录被替换时安全失败；
+  - 私有 mount namespace 可行性评估：在 helper 进程内部单独 `unshare` 私有
+    mount namespace 只会让挂载对 helper 自身可见，无法暴露给同服务的同步
+    进程，因此当前不采用；若在触发服务单元上启用 `PrivateMounts=yes`，需要
+    确认 `ExecStartPre` 与 `ExecStart` 共享同一私有命名空间并在实机验证
+    诊断/卸载行为，属于后续可评估项；当前通过 root helper、root/helper 所有
+    `0711` 挂载根（仅可遍历）、helper 所有 `0700` 挂载点、运行用户
+    `uid/gid` 与 `umask=077`、只读 `nosuid,nodev,noexec` 限制其他本地用户
+    访问；
 - 本功能不引入 USB VID/PID 白名单，遵守 D-01（按卡内容而非读卡器识别）；
   后续如需要安全加固，可在此基础上增加可选的读卡器过滤。
 
@@ -1868,9 +1903,12 @@ NAS 测试目录：/volume1/.nas-photosync/win-e2e（1797 条照片/账本）
 `PATH` 下调用 root 所有的
 `/usr/libexec/nas-photosync/nas-photosync-udev-helper`，其内容就是
 `platforms/mounting.py`（挂载校验、只读选项与卸载逻辑未变），并且
-`uninstall-udev` 会移除 helper。自动化测试覆盖了 root 前缀路径、helper
-属主/权限、渲染转义与命令构造（见 18.7）；建议下次在无头实机升级时按用户
-文档验收清单复核一次 helper 安装权限与挂载/卸载日志。
+`uninstall-udev` 会移除 helper。SEC-08 将挂载根保持为 root/helper 所有、
+权限 `0711`（仅可遍历），挂载点收紧为 helper 所有 `0700`，挂载选项追加
+`uid/gid/umask=077` 并在 drop-in 中传入运行用户/组；挂载前以 fd/inode 复核
+防止替换。自动化测试覆盖了 root 前缀路径、helper 属主/权限、渲染转义与命令
+构造（见 18.7/18.8）；建议下次在无头实机升级时按用户文档验收清单复核一次
+helper 安装权限、挂载根/挂载点权限与挂载/卸载日志。
 
 ### 18.7 自动挂载 root helper 安全加固验证（2026-12-19，SEC-03）
 
@@ -1905,3 +1943,30 @@ Shell 与 Python 安装/展示路径校验覆盖父目录链；Shell 渲染显�
 `/usr/libexec/nas-photosync/nas-photosync-udev-helper` 属主为 `root:root`、
 权限 755，drop-in 根前缀使用干净 `PATH`，插卡仍只读挂载并在服务退出后卸载；
 `sudo nasphotosync system uninstall-udev` 后 helper 文件与空目录被移除。
+
+### 18.8 外部命令、挂载与脚本参数加固验证（2026-12-19，SEC-08）
+
+本次同样未执行真实挂载或系统安装，验证全部由自动化测试与静态检查完成：
+
+- `tests/source/test_detector.py` 覆盖 `mount --` / `umount --`、
+  `-` 开头/相对/控制字符挂载点与设备路径拒绝、含 `&` 与引号的挂载点作为
+  单个 argv 操作数、`findmnt --mountpoint` 精确挂载点与 TARGET 匹配（子目录
+  拒绝）、非候选系统盘设备拒绝及无法确认 `/dev` 来源时不回退 `sudo umount`；
+- `tests/platforms/test_mounting.py` 覆盖挂载根 `0711`/挂载点 `0700` 权限与
+  `uid/gid/umask=077` 选项、`--` 操作数、运行账户/组解析、基于目录 fd 的
+  `fstat`/`fchown`/`fchmod`、符号链接/非目录拒绝、准备阶段与 mount 前 inode
+  复核检测替换竞态、权限收紧失败安全失败与 helper 四参数入口；
+- `tests/app/test_system.py`、`tests/integration/test_scripts.py` 覆盖
+  drop-in 传入 `@RUN_USER@`/`@RUN_GROUP@`、`%` 转义与控制字符拒绝，以及
+  SEC-03 旧 helper 格式（缺少运行用户/组）在不带 `--automount` 重装时自动
+  迁移备份；
+- `tests/target/test_remote_ssh.py`、`tests/target/test_sftp_safety.py`、
+  `tests/sync/test_import_nas.py`、`tests/target/test_remote.py` 覆盖远程
+  shell 绝对 POSIX 路径与 `--`、本地 `exiftool` argv 无 shell 调用及危险
+  `photo_root` 拒绝；`tests/platforms/test_notify.py`、
+  `tests/platforms/test_sound.py` 覆盖通知/音频命令 `--` 与绝对音频路径；
+- `tests/integration/test_docker_assets.py` 覆盖 `export-image.sh` 固定
+  cleanup、`mktemp` 随机临时文件、`docker`/`mkdir`/`mv` 的 `--` 与路径元字符
+  不执行命令、失败清理；
+- shellcheck、`tests/integration/test_scripts.py` 与文档链接/mkdocs 严格构建
+  全部通过。

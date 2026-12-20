@@ -143,9 +143,11 @@ nasphotosync ledger import --from-nas
 ```
 
 扫描 NAS 照片目录，为现有文件生成 `adopted` 事件。适合首次接管已有照片库。
-`local` / SFTP 在目标端调用 `sha256sum` 与 `exiftool`；`backend: webdav` 会逐个
-流式下载候选文件到本地临时文件，在客户端计算哈希并解析元数据，因此需要
-足够下载流量与容纳最大单文件的本地临时空间。
+`local` 在进程内计算 SHA-256，并以 argv 列表（不经过 shell、路径前加 `--`）
+调用本机 `exiftool`；SFTP 通过远端 shell 调用 `sha256sum` 与 `exiftool`（路径
+必须为绝对 POSIX 路径且命令使用 `--`）；`backend: webdav` 会逐个流式下载候选
+文件到本地临时文件，在客户端计算哈希并解析元数据，因此需要足够下载流量与
+容纳最大单文件的本地临时空间。
 
 ### 重建本地缓存
 
