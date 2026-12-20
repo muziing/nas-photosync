@@ -3,7 +3,7 @@
 > Document type: installation guide
 > Status: current (verified on fnOS, 2026-12-14)
 > Platforms: Docker-capable NAS (fnOS / Synology / QNAP, etc.)
-> Last updated: 2026-12-19
+> Last updated: 2026-12-20
 
 This page covers a USB card reader attached to the NAS and NAS PhotoSync
 running in a container. The container reads the card and writes to NAS-local
@@ -61,12 +61,16 @@ build with matching `PUID`/`PGID` values.
 
 The example Compose file enables runtime hardening: the container root
 filesystem is read-only (`read_only: true`), all Linux capabilities are dropped
-(`cap_drop: ["ALL"]`), and `no-new-privileges:true` is set. The program
-directory `/app` is not writable, `/config` is mounted read-only, and only the
-mounted `/state`, `/cache`, `/photos`, `/ledger`, and `/tmp` are writable.
-`/tmp` is a 64 MB tmpfs by default (`noexec,nosuid,nodev,mode=1777`). If WebDAV import or
-verification inside the container needs to stage a larger single file, increase
-the `tmpfs` size in Compose or use a dedicated persistent volume.
+(`cap_drop: ["ALL"]`), the container is limited to 256 processes
+(`pids_limit: 256`, reducing fork-bomb or runaway-process risk), and
+`no-new-privileges:true` is set. The program directory `/app` is not writable,
+`/config` is mounted read-only, and only the mounted `/state`, `/cache`,
+`/photos`, `/ledger`, and `/tmp` are writable. `/tmp` is a 64 MB tmpfs by
+default (`noexec,nosuid,nodev,mode=1777`). If WebDAV import or verification
+inside the container needs to stage a larger single file, increase the `tmpfs`
+size in Compose or use a dedicated persistent volume. The single `watch`
+process plus a few short-lived child processes fit easily within
+`pids_limit: 256`; raise it only if your setup genuinely needs more.
 
 Mounting `/run/udev` read-only lets `findmnt` inside the container read the
 card's filesystem UUID. With a stable card identity, `fast-skip` can hit and a
@@ -144,6 +148,12 @@ cp docker/compose.example.yaml docker/compose.yaml
 # edit NAS paths and UID/GID in docker/compose.yaml
 docker compose -f docker/compose.yaml up -d
 ```
+
+GHCR publishes `:<version>`, `:<major>.<minor>`, and `:latest` for stable
+releases; prereleases (for example `0.8.0rc1`) only publish an explicit
+`:<version>` prerelease tag and never move `:latest`. `latest` tracks stable
+releases only; pin `image` or `NAS_PHOTOSYNC_IMAGE` to a specific version tag
+for reproducible deployments.
 
 If `ghcr.io` is unreachable, pull through a mirror and re-tag it (the tag must
 match the `image` in your compose file):
@@ -383,6 +393,7 @@ the container unhealthy.
 | Base image pull times out during build | configure a daemon proxy, or use `--build-arg PYTHON_IMAGE=docker.m.daocloud.io/library/python:3.14-slim@sha256:...` to point at a mirror (keep the digest) |
 | `ghcr.io` is unreachable | `--build-arg UV_IMAGE=ghcr.m.daocloud.io/astral-sh/uv:0.13.14@sha256:...`, or use a daemon proxy |
 | `Read-only file system` inside the container | only mounted `/state`, `/cache`, `/photos`, `/ledger`, and `/tmp` are writable; verify those mounts and enlarge the `/tmp` tmpfs if needed |
+| `latest` did not change after a prerelease | prereleases only publish an explicit prerelease tag and do not move `latest`; set `NAS_PHOTOSYNC_IMAGE=...:<version>` |
 | Container unhealthy | inspect `doctor --offline --json` checks |
 | `webdav_extra` error under a WebDAV config | are you using the default slim image? Use an image built with `WITH_WEBDAV=1` |
 | WebDAV password-file permission error | host `config/webdav.pass` must be `600` and readable by the container UID |

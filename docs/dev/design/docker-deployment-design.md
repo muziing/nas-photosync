@@ -1,8 +1,8 @@
 # Docker 部署设计
 
 > 文档类型：设计说明
-> 状态：当前（2026-12-14 已在 fnOS 实机验收；2026-12-19 完成 SEC-09 镜像固定与运行期加固）
-> 最后更新：2026-12-19
+> 状态：当前（2026-12-14 已在 fnOS 实机验收；2026-12-19 完成 SEC-09 镜像固定与运行期加固；2026-12-20 完成 SEC-14 发布标签、provenance/SBOM 与 Compose 进程数限制）
+> 最后更新：2026-12-20
 > 读者：维护容器镜像、调整部署方式或排查 NAS 容器问题的开发者
 >
 > 相关文档：
@@ -141,8 +141,10 @@ docker buildx imagetools inspect ghcr.io/astral-sh/uv:0.13.14
   会 `Permission denied`，`chmod 711 /vol00` 只授予穿越、不授予列目录；
 - 不要用 `chmod 777` 解决权限问题，优先对齐 UID/GID 或组；
 - 安全基线：`no-new-privileges: true`、根文件系统只读（`read_only: true`）、
-  丢弃全部 capability（`cap_drop: ["ALL"]`）、卡目录只读、不使用 `privileged`、
-  不挂载 `/var/run/docker.sock`；
+  丢弃全部 capability（`cap_drop: ["ALL"]`）、限制容器进程数为 256
+  （`pids_limit: 256`，降低 fork 炸弹或进程失控风险；`watch` 单进程加少量
+  短时子进程足够使用）、卡目录只读、不使用 `privileged`、不挂载
+  `/var/run/docker.sock`；
 - 根文件系统只读时仅 bind mount 的持久目录（`/state`、`/cache`、`/photos`、
   `/ledger`）和 `/tmp` tmpfs（compose 默认 `64m`、`noexec,nosuid,nodev`、
   `mode=1777`）可写；镜像内 `/app` 归 root 所有不可写。WebDAV 导入/校验临时
@@ -188,7 +190,7 @@ docker buildx imagetools inspect ghcr.io/astral-sh/uv:0.13.14
 
 | 渠道 | 实现 | 适用 |
 |---|---|---|
-| GHCR 预构建 | [`.github/workflows/docker.yml`](https://github.com/muziing/nas-photosync/blob/master/.github/workflows/docker.yml)：推送 `v*` 标签触发 buildx，产出 `:<version>`、`:<major>.<minor>`、`:latest`；所有 Actions 固定完整 commit SHA，由 Dependabot 每周更新并人工审核（[`release.md`](../release.md)）；workflow 顶层仅 `contents: read`，`packages: write` 只授予 `publish` job；PR smoke 为无凭据最小权限 job（checkout 不保留凭据、不登录 registry），镜像内容检查在 `--network none --cap-drop ALL --read-only --security-opt no-new-privileges:true` + `/tmp` tmpfs 隔离容器中执行 | NAS 可访问 `ghcr.io`（或镜像站） |
+| GHCR 预构建 | [`.github/workflows/docker.yml`](https://github.com/muziing/nas-photosync/blob/master/.github/workflows/docker.yml)：仅推送 `v*` 标签触发 buildx 发布（`workflow_dispatch` 与 PR 只运行无凭据冒烟，不推送）；`publish` 使用 `fetch-depth: 0`，在登录 GHCR/推送前校验 tag 提交位于 `origin/master` 历史且 tag 与 `pyproject.toml`/`core/version.py` 版本一致（与 `release.yml` 等效），校验失败不推送；使用 metadata-action `type=pep440`（与 PyPI 版本规则一致）与 `flavor: latest=auto`：稳定版本产出 `:<version>`、`:<major>.<minor>`、`:latest`，预发布版本（如 `v0.8.0rc1`）只产出明确的 `:<version>` 预发布 tag，不移动 `:latest` 与 `:<major>.<minor>`；发布 push 在 `publish` job 启用 BuildKit provenance（`mode=max`）与 SBOM attestation；所有 Actions 固定完整 commit SHA，由 Dependabot 每周更新并人工审核（[`release.md`](../release.md)）；workflow 顶层仅 `contents: read`，`packages: write` 只授予 `publish` job；PR smoke 为无凭据最小权限 job（checkout 不保留凭据、不登录 registry），镜像内容检查在 `--network none --cap-drop ALL --read-only --security-opt no-new-privileges:true` + `/tmp` tmpfs 隔离容器中执行 | NAS 可访问 `ghcr.io`（或镜像站） |
 | 离线导入 | [`scripts/export-image.sh`](https://github.com/muziing/nas-photosync/blob/master/scripts/export-image.sh)：`docker save \| gzip -1`，再 `docker load` | NAS 不联网、内网部署 |
 | 本地构建 | `docker build`（网络受限时配合 `--build-arg` 与 `--network host`） | 开发验证、定制镜像 |
 | 可选 WebDAV 构建 | `docker build --build-arg WITH_WEBDAV=1 -t nas-photosync:<version>-local-webdav .` | 容器不在 NAS 本机或目标目录无法方便 bind mount 的边缘场景 |
@@ -198,12 +200,24 @@ docker buildx imagetools inspect ghcr.io/astral-sh/uv:0.13.14
 - 发布镜像的 tag 由 CI 从 Git 标签生成；**本地补丁镜像使用 `-local` 等后缀**，
   不覆盖发布 tag（例如 `nas-photosync:0.7.0-local`、
   `nas-photosync:0.7.0-local-webdav`）；
+- 发布 tag 语义：稳定版本（例如 `v0.7.0`）更新 `:<version>`、
+  `:<major>.<minor>` 与 `:latest`；预发布版本（例如 `v0.8.0rc1`，PEP 440
+  版本规则）只发布明确的 `:<version>` 预发布 tag（如 `:0.8.0rc1`），不移动
+  `:latest` 与 `:<major>.<minor>`；`workflow_dispatch` 与 PR 仅运行镜像冒烟，
+  不发布镜像；publish job 在登录 GHCR/推送前用完整历史校验 tag 提交是
+  `origin/master` 祖先，并用锁定 uv 环境校验 tag 与项目版本一致（与
+  `release.yml` 等效），任意脱离 `master` 或版本不匹配的 `v*` tag 不会更新
+  GHCR；
+- 发布镜像附带 BuildKit provenance（SLSA，`mode=max`）与 SPDX SBOM
+  attestation，供下游用 `docker buildx imagetools inspect` 或
+  `docker scout`/`cosign` 等工具核验来源与依赖清单；
 - 不发布官方 `-webdav` 镜像 tag；需要容器内 WebDAV 的用户自行使用
   `--build-arg WITH_WEBDAV=1` 构建，并优先评估是否直接使用 `local`；
 - 离线导出脚本 `scripts/export-image.sh` 的默认文件名保留完整 tag，
   例如 `nas-photosync:0.7.0-local-webdav` 导出为
   `nas-photosync-0.7.0-local-webdav.tar.gz`；
-- compose 用 `NAS_PHOTOSYNC_IMAGE` 变量指定镜像，默认拉取 GHCR 的 `latest`；
+- compose 用 `NAS_PHOTOSYNC_IMAGE` 变量指定镜像，默认拉取 GHCR 的 `latest`
+  （只跟随稳定版本）；需要可复现部署时固定到具体版本 tag；
 - 仅构建 `linux/amd64`。要支持 ARM NAS 时改 workflow 的 `PLATFORMS` 并确认
   QEMU/binfmt，依赖 `numpy` 等 wheel 在 arm64 上的可用性。
 
@@ -251,11 +265,13 @@ x86_64 / exfat 卡 64 GB）：
 | compose `up/stop/down` | 正常，无残留容器 |
 | Dockerfile 默认 / `WITH_WEBDAV=1` 两种构建 | 2026-12-18 本地构建并通过 `devtools/check-docker-image.py`：默认镜像无 httpx，WebDAV 镜像可导入 httpx，非法参数构建失败；CI 冒烟 workflow 已接入 |
 | SEC-09 镜像固定与运行期加固 | 2026-12-19 本地构建默认/WebDAV 镜像（基础镜像 digest 固定、`uv sync --locked`、`/app` root 所有）并通过隔离模式 `check-docker-image.py`；compose 示例配置 `read_only: true`、`cap_drop: ["ALL"]`、`/tmp` tmpfs 与 `no-new-privileges`，本地验证 `docker compose config` 与只读容器内 `doctor --offline` |
+| SEC-14 发布标签与 Compose 进程数限制 | 2026-12-20 静态契约测试验证 `docker.yml` 使用 `type=pep440` + `latest=auto`、仅推送 `v*` tag 才发布、`publish` 在登录/推送前校验 tag 属于 `origin/master` 历史且版本一致（`fetch-depth: 0`、`git merge-base --is-ancestor`、`uv run --locked python devtools/check-version.py --expect`），并启用 `provenance: mode=max` 与 `sbom: true`；compose 示例增加 `pids_limit: 256` 且 `docker compose -f docker/compose.example.yaml config --quiet` 通过 |
 
 未验证：
 
 - 容器内原生 WebDAV 连接真实 NAS 的实机同步（本轮只验证镜像构建与依赖内容，不改变默认验收范围）；
 - SEC-09 加固后的 compose（只读根文件系统 + tmpfs）在真实 NAS 上的完整长跑复测（本轮在开发机 Docker 上验证配置解析、隔离镜像检查与只读容器内 `doctor --offline`）；
+- SEC-14 的线上 GHCR 发布标签/attestation 行为（本地仅做 workflow 静态契约与 compose 配置验证，未触发真实 tag 推送；首次发布后需用 `docker buildx imagetools inspect` 复核 `latest` 与 provenance/SBOM attestation）；
 - 其他 NAS 厂商（群晖、威联通）与不同 UID 映射；
 - ARM64 架构；
 - 大文件/视频、长时间运行（>24h）、容器重建后的完整恢复；
@@ -277,6 +293,11 @@ x86_64 / exfat 卡 64 GB）：
 | WebDAV extra 只做本地构建参数，不发布官方 tag | 主力 Docker 场景是 NAS 本机 `local`；WebDAV 只覆盖容器不在 NAS 本机或目标挂载受限的边缘场景，避免增加发布/测试矩阵 | 需要 WebDAV 的用户需自行构建；若后续出现明确需求再扩展发布矩阵 |
 | 基础镜像 tag + digest 固定，apt 不精确锁版本 | 防止上游 tag 漂移；apt 仓库不保留旧版本，精确锁版本会使构建不可复现地失败，安全更新应随 Debian 仓库签名分发 | 升级基础镜像需维护者手动核实 digest 并同步更新测试（见 §2 命令） |
 | 运行期只读根文件系统 + 丢弃全部 capability + `/tmp` tmpfs | 容器内进程无法改写镜像代码或获得额外能力；临时文件需求集中在 `/tmp` | WebDAV 大文件临时空间受 tmpfs 大小限制，需要部署方按需调大 |
+| Compose 设置 `pids_limit: 256` | 限制 fork 炸弹/进程失控；watch 单进程加少量短时子进程足够使用 | 极端并发的自定义扩展或外部钩子可能需要调大 |
+| metadata-action 使用 `type=pep440` + `latest=auto` | 与 PyPI 的 PEP 440 版本标签（含 `v0.8.0rc1`）一致；仅稳定版本生成 `latest`，预发布只产出明确预发布 tag | 预发布不会生成 `<major>.<minor>` 或 `latest`，需显式拉取预发布 tag |
+| 发布 job 启用 provenance（`mode=max`）与 SBOM attestation | 发布镜像可追溯到构建材料与依赖清单，满足供应链审计 | 需要 GHCR 支持 OCI attestation；首次线上发布需实际复核，本地无法替代真实 registry 验证 |
+| 发布 job 只在推送 `v*` tag 时运行 | 防止手动触发或分支事件绕过版本发布语义、移动 `latest` | `workflow_dispatch` 只用于镜像冒烟，不用于发布 |
+| publish job 校验 tag 祖先与版本一致性 | 与 `release.yml` 保持同一供应链门禁：脱离 `origin/master` 或 tag/版本不一致的 `v*` tag 无法推送镜像或更新 `latest` | 发布 job 需要 `fetch-depth: 0` 与 setup-uv（固定版本）步骤，略增作业耗时 |
 
 ---
 

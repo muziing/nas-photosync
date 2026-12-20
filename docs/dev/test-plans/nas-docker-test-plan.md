@@ -1,8 +1,8 @@
 # NAS Docker 实机验收指南
 
 > 文档类型：实机验收指南
-> 状态：2026-12-14 fnOS 首轮验收完成（D-01–D-21）；2026-12-18 增加可选 WebDAV 镜像内容检查（D-05b）；2026-12-19 增加 SEC-09 镜像固定与隔离冒烟（D-05c）
-> 最后更新：2026-12-19
+> 状态：2026-12-14 fnOS 首轮验收完成（D-01–D-21）；2026-12-18 增加可选 WebDAV 镜像内容检查（D-05b）；2026-12-19 增加 SEC-09 镜像固定与隔离冒烟（D-05c）；2026-12-20 增加 SEC-14 Compose 进程数限制与发布标签/attestation 契约（D-05d）
+> 最后更新：2026-12-20
 > 读者：维护者、需要复现 NAS 容器部署的用户
 >
 > 相关文档：
@@ -63,6 +63,7 @@
 | D-05 | `doctor --offline --json` | 全部 `ok`，退出码 0 | [x] 通过 |
 | D-05b | 可选 WebDAV 镜像内容（本轮新增） | 默认镜像不含 httpx；`WITH_WEBDAV=1` 镜像可导入 httpx；不发布官方 `-webdav` tag | [x] 本地验证通过（2026-12-18，`check-docker-image.py`；CI 冒烟已接入） |
 | D-05c | SEC-09 镜像固定与隔离冒烟（2026-12-19） | Dockerfile 基础镜像固定 `tag@sha256:`、`uv sync --locked`、`/app` 非运行用户可写；`check-docker-image.py` 在 `--network none --cap-drop ALL --read-only --security-opt no-new-privileges:true` + `/tmp` tmpfs 容器中通过；compose 启用 `read_only: true`、`cap_drop: ["ALL"]`、`/tmp` tmpfs 与 `no-new-privileges`，只读容器内 `doctor --offline` 通过 | [x] 开发机本地验证通过（未在真实 NAS 长跑复测） |
+| D-05d | SEC-14 Compose 进程数限制与发布标签契约（2026-12-20） | compose 示例增加 `pids_limit: 256` 且 `docker compose config --quiet` 通过；`docker.yml` 使用 metadata-action `type=pep440` + `flavor: latest=auto`（稳定版本更新 `:<version>`/`:<major>.<minor>`/`:latest`，预发布仅明确预发布 tag；仅推送 `v*` tag 发布，`workflow_dispatch`/PR 仅冒烟）；`publish` 使用 `fetch-depth: 0`，在登录/推送前校验 tag 提交位于 `origin/master` 历史且版本一致（`git merge-base --is-ancestor` + `uv run --locked python devtools/check-version.py --expect`），并启用 `provenance: mode=max` 与 `sbom: true` | [x] 本地静态契约与 compose 配置验证通过（2026-12-20；未触发真实 GHCR 发布或线上 attestation 校验） |
 
 复现命令（在仓库根目录构建，NAS 上执行其余步骤）：
 
@@ -152,6 +153,7 @@ docker compose run --rm nas-photosync \
 | ARM64 镜像 | 未构建 |
 | 大文件/视频上传、长时间运行 | 未验证 |
 | 容器重建后的完整状态恢复 | 部分验证（`host_id` 保持） |
+| GHCR 发布标签/attestation 线上行为（SEC-14） | 未触发真实发布；本地验证 workflow 静态契约与 compose 配置，首次发布后需用 `docker buildx imagetools inspect` 复核 `latest` 与 provenance/SBOM attestation |
 | 仅图形界面操作（fnOS Docker GUI） | 未按 GUI 流程验收 |
 | 原生 SMB/FTP 后端 | 明确不做；使用 WebDAV 或 OS 挂载 + `local` |
 | 跨主机目标锁、多卡队列 | 未实现 |
@@ -162,7 +164,8 @@ docker compose run --rm nas-photosync \
 
 - [ ] 仓库 Dockerfile 构建成功，镜像 tag 带 `-local` / `-local-webdav` 等后缀，不覆盖发布 tag；基础镜像仍固定 `tag@sha256:`；
 - [ ] 默认镜像不含 httpx；如验证 WebDAV 变体，`WITH_WEBDAV=1` 镜像通过 `devtools/check-docker-image.py`（隔离参数）；
-- [ ] compose 使用 `read_only: true`、`cap_drop: ["ALL"]`、`/tmp` tmpfs 与 `no-new-privileges` 时，`docker compose config` 与容器内写入/`doctor --offline` 正常；
+- [ ] compose 使用 `read_only: true`、`cap_drop: ["ALL"]`、`pids_limit: 256`、`/tmp` tmpfs 与 `no-new-privileges` 时，`docker compose config` 与容器内写入/`doctor --offline` 正常；
+- [ ] 发布 workflow 仅在推送 `v*` tag 时推镜像；publish 在登录/推送前校验 tag 属于 `origin/master` 历史且与版本一致；稳定版本更新 `latest`，预发布（如 `v0.8.0rc1`）只产生明确预发布 tag，不移动 `latest`；镜像附带 provenance/SBOM attestation；
 - [ ] `doctor --offline` 全部 `ok`；
 - [ ] 容器内四个可写目录与照片库写入探针通过；
 - [ ] `inspect` 识别为相机卡，媒体数与卡一致；
