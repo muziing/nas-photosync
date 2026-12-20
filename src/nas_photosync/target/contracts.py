@@ -139,18 +139,25 @@ class RemoteBackend(Protocol):
         """删除目标文件"""
         ...
 
-    def download_file(self, remote_path: str, local_path: Path) -> int:
+    def download_file(
+        self,
+        remote_path: str,
+        local_path: Path,
+        *,
+        max_bytes: int | None = None,
+    ) -> int:
         """流式下载远端文件到本地路径
 
         Args:
             remote_path: 逻辑远端路径
             local_path: 本地目标文件路径
+            max_bytes: 可选实际下载字节硬上限；超出时应安全失败
 
         Returns:
             实际写入的字节数
 
         Raises:
-            TargetError: 目标端不存在、认证、权限或网络错误
+            TargetError: 目标端不存在、认证、权限、网络错误或超过大小上限
             OSError: 本地文件写入失败
         """
         ...

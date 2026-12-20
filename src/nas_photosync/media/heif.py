@@ -51,8 +51,42 @@ HEIF_BRANDS = frozenset(
     }
 )
 
-# Exif item 通常很小；限制读取上限，避免异常文件把整个视频/图片读入内存
+# Exif item 通常很小；限制检查数量、单 item 与累计读取字节预算，避免异常
+# 文件通过大量 item 重复读取放大 CPU/内存消耗
 MAX_EXIF_ITEM_BYTES = 4 * 1024 * 1024
+MAX_EXIF_ITEMS_TO_INSPECT = 4
+MAX_HEIF_TOTAL_READ_BYTES = 8 * 1024 * 1024
+
+# iinf/iloc 声明的条目数量上限，避免损坏容器导致无界遍历
+MAX_HEIF_ITEM_COUNT = 10000
+
+
+class _ReadBudget:
+    """HEIF EXIF 读取的累计字节预算"""
+
+    def __init__(self, limit: int) -> None:
+        """
+        初始化读取预算
+
+        Args:
+            limit: 允许读取的最大字节数；负数按 0 处理
+        """
+        self.remaining = max(0, int(limit))
+
+    def consume(self, size: int) -> bool:
+        """
+        尝试扣除本次读取需要的字节数
+
+        Args:
+            size: 本次希望读取的字节数
+
+        Returns:
+            未超出预算时扣除并返回 ``True``；否则不扣除并返回 ``False``
+        """
+        if size < 0 or size > self.remaining:
+            return False
+        self.remaining -= size
+        return True
 
 
 def is_heif_header(path: Path) -> bool:
@@ -142,7 +176,7 @@ def _find_exif_item_ids(handle: BinaryIO, meta: Box, file_size: int) -> list[int
         return []
     item_count = int.from_bytes(payload[offset : offset + count_size], "big")
     offset += count_size
-    if item_count <= 0 or item_count > 10000:
+    if item_count <= 0 or item_count > MAX_HEIF_ITEM_COUNT:
         return []
 
     result: list[int] = []
@@ -162,6 +196,12 @@ def _find_exif_item_ids(handle: BinaryIO, meta: Box, file_size: int) -> list[int
         item_id, item_type = parsed
         if item_type == b"Exif":
             result.append(item_id)
+            if len(result) >= MAX_EXIF_ITEMS_TO_INSPECT:
+                logger.debug(
+                    "Stopping HEIF Exif item scan after %s item(s)",
+                    MAX_EXIF_ITEMS_TO_INSPECT,
+                )
+                break
     return result
 
 
@@ -204,6 +244,10 @@ def _parse_iloc_entry(
     offset += 2
     if extent_count <= 0:
         raise ValueError("iloc entry has no extent")
+    if extent_count != 1:
+        # Exif item 使用单个 extent；不解析多 extent 布局，避免偏移错位
+        # 与重复读取放大
+        raise ValueError("unsupported iloc extent count")
     if version in (1, 2) and index_size > 0:
         offset += index_size
     if len(payload) < offset + offset_size + length_size:
@@ -258,11 +302,12 @@ def _parse_iloc(
         return {}
     item_count = int.from_bytes(payload[offset : offset + count_size], "big")
     offset += count_size
-    if item_count <= 0 or item_count > 10000:
+    if item_count <= 0 or item_count > MAX_HEIF_ITEM_COUNT:
         return {}
 
     id_size = 2 if version < 2 else 4
     result: dict[int, tuple[int, int, int]] = {}
+    extents_by_construction: dict[int, list[tuple[int, int]]] = {}
     for _ in range(item_count):
         try:
             (
@@ -284,11 +329,23 @@ def _parse_iloc(
             )
         except ValueError:
             break
-        result[item_id] = (
-            construction,
-            base_offset + extent_offset,
-            extent_length,
+        if construction not in (0, 1):
+            break
+        start = base_offset + extent_offset
+        end = start + extent_length
+        existing = extents_by_construction.setdefault(construction, [])
+        overlaps = any(
+            start < previous_end and previous_start < end
+            for previous_start, previous_end in existing
         )
+        if overlaps:
+            logger.debug(
+                "Stopping HEIF iloc parsing at overlapping extent for item %s",
+                item_id,
+            )
+            break
+        existing.append((start, end))
+        result[item_id] = (construction, start, extent_length)
     return result
 
 
@@ -298,18 +355,25 @@ def _read_exif_item(
     item_id: int,
     *,
     file_size: int,
+    budget: _ReadBudget | None = None,
+    seen_extents: set[tuple[int, int]] | None = None,
 ) -> bytes | None:
     """
     读取指定 Exif item 的 TIFF 数据
+
+    读取前校验 extent 边界（文件或 ``idat`` 负载内）、重叠区间与累计读取
+    预算；任一条件不满足时安全跳过，不再继续读取。
 
     Args:
         handle: 已打开的文件对象
         meta: ``meta`` 盒子
         item_id: Exif item ID
         file_size: 文件总大小
+        budget: 可选累计读取预算；耗尽时不读取
+        seen_extents: 已读取过的文件区间集合，用于拒绝重叠 extent
 
     Returns:
-        TIFF 字节；无法定位或读取时返回 ``None``
+        TIFF 字节；无法定位、越界、重叠或超出预算时返回 ``None``
     """
     iloc = find_box(
         handle,
@@ -339,12 +403,31 @@ def _read_exif_item(
         if idat is None:
             return None
         payload_offset = idat.payload_offset + absolute_offset
+        region_end = idat.offset + idat.size
     elif construction == 0:
         payload_offset = absolute_offset
+        region_end = file_size
     else:
         return None
 
-    if payload_offset < 0 or payload_offset + length > file_size:
+    extent_end = payload_offset + length
+    if payload_offset < 0 or extent_end > file_size or extent_end > region_end:
+        return None
+    if seen_extents is not None:
+        for previous_start, previous_end in seen_extents:
+            if payload_offset < previous_end and previous_start < extent_end:
+                logger.debug(
+                    "Rejecting overlapping HEIF Exif item extent for item %s",
+                    item_id,
+                )
+                return None
+        seen_extents.add((payload_offset, extent_end))
+    if budget is not None and not budget.consume(length):
+        logger.debug(
+            "HEIF Exif read budget exhausted before item %s (%s bytes)",
+            item_id,
+            length,
+        )
         return None
     handle.seek(payload_offset)
     data = handle.read(length)
@@ -399,12 +482,24 @@ def read_heif_info(path: Path) -> ExifInfo | None:
             meta = find_box(handle, 0, file_size, b"meta", file_size=file_size)
             if meta is None:
                 return None
-            for item_id in _find_exif_item_ids(handle, meta, file_size):
+            item_ids = _find_exif_item_ids(handle, meta, file_size)
+            if len(item_ids) > MAX_EXIF_ITEMS_TO_INSPECT:
+                logger.debug(
+                    "Limiting HEIF Exif inspection to %s of %s item(s)",
+                    MAX_EXIF_ITEMS_TO_INSPECT,
+                    len(item_ids),
+                )
+                item_ids = item_ids[:MAX_EXIF_ITEMS_TO_INSPECT]
+            budget = _ReadBudget(MAX_HEIF_TOTAL_READ_BYTES)
+            seen_extents: set[tuple[int, int]] = set()
+            for item_id in item_ids:
                 tiff_data = _read_exif_item(
                     handle,
                     meta,
                     item_id,
                     file_size=file_size,
+                    budget=budget,
+                    seen_extents=seen_extents,
                 )
                 if tiff_data is None:
                     continue

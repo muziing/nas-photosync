@@ -4,9 +4,12 @@ EXIF 解析边缘情况测试
 
 from __future__ import annotations
 
+import io
+import logging
 from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
+from nas_photosync.media import exif as exif_module
 from nas_photosync.media.exif import (
     parse_exif_datetime,
     read_exif_datetime,
@@ -14,6 +17,7 @@ from nas_photosync.media.exif import (
     read_exif_info,
     read_gps_coordinates,
     read_gps_datetime,
+    read_photo_exif,
 )
 
 
@@ -57,6 +61,59 @@ class TestReadExifInfoEdge:
             with caplog.at_level(logging.DEBUG):
                 assert read_exif_info(path) is None
 
+        assert "Failed to read EXIF" in caplog.text
+
+
+class TestBoundedExifPaths:
+    """所有 EXIF 路径统一使用有界 BytesIO 与关闭缩略图"""
+
+    def test_all_paths_read_bounded_header_into_bytesio(self, tmp_path, monkeypatch):
+        """固定上限截断文件头，传入 BytesIO 且显式 extract_thumbnail=False"""
+        path = tmp_path / "a.JPG"
+        path.write_bytes(b"0123456789")
+        monkeypatch.setattr(exif_module, "MAX_EXIF_BYTES", 4)
+        seen: list[tuple[object, bytes, dict[str, object]]] = []
+
+        def fake_process(handle, **kwargs):
+            """记录解析器收到的对象、内容和参数"""
+            assert isinstance(handle, io.BytesIO)
+            data = handle.read()
+            seen.append((handle, data, kwargs))
+            return {
+                "Image Make": "NIKON",
+                "Image Model": "Z50",
+                "EXIF DateTimeOriginal": "2026:12:01 17:12:30",
+            }
+
+        monkeypatch.setattr(exif_module.exifread, "process_file", fake_process)
+        info = read_exif_info(path)
+        dt = read_exif_datetime(path)
+        photo = read_photo_exif(path)
+        assert info is not None and info.make == "NIKON"
+        assert dt == datetime(2026, 12, 1, 17, 12, 30)
+        assert photo[0] == datetime(2026, 12, 1, 17, 12, 30)
+        assert len(seen) == 3
+        for _handle, data, kwargs in seen:
+            assert data == b"0123"
+            assert kwargs == {"details": False, "extract_thumbnail": False}
+
+    def test_empty_file_paths_return_none_and_parse_errors_degrade(
+        self, tmp_path, caplog
+    ):
+        """空文件与解析异常在拍摄时间/GPS 路径安全降级并记录英文日志"""
+        empty = tmp_path / "empty.JPG"
+        empty.write_bytes(b"")
+        assert read_exif_datetime(empty) is None
+        assert read_photo_exif(empty) == (None, None, None, None)
+
+        bad = tmp_path / "bad.JPG"
+        bad.write_bytes(b"not-exif")
+        with patch(
+            "nas_photosync.media.exif.exifread.process_file",
+            side_effect=ValueError("bad exif"),
+        ):
+            with caplog.at_level(logging.WARNING):
+                assert read_photo_exif(bad) == (None, None, None, None)
         assert "Failed to read EXIF" in caplog.text
 
 

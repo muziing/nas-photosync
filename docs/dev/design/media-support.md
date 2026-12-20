@@ -2,7 +2,7 @@
 
 > 文档类型：媒体支持设计
 > 状态：已实现（混合卡 HEIF/视频实机验收通过；纯 RAW/HEIF/视频-only 卡待验收）
-> 最后更新：2026-12-15
+> 最后更新：2026-12-19（补充 SEC-10 媒体不可信输入资源上限）
 > 读者：维护者、贡献者、需要判断某张卡是否会被识别的用户
 >
 > 相关文档：
@@ -98,6 +98,30 @@ PHOTO_EXTENSIONS = JPG_EXTENSIONS | RAW_EXTENSIONS | HEIF_EXTENSIONS
 - strict 策略下，HEIF-only 卡可以按「DCIM/DCF 结构 + 有效 HEIF 文件头」
   接受，不强制 EXIF；
 - `inspect` 输出 `heif_count`，并在无法读取 EXIF 时说明原因。
+
+### 2.4 不可信媒体输入的资源上限（SEC-10）
+
+SD 卡或本地目录中的媒体内容可能损坏或被恶意构造；EXIF/HEIF 解析只做只读、
+有界、可安全降级的读取：
+
+- **EXIF**：`media/exif.py` 所有读取路径（`read_exif_info`、
+  `read_exif_datetime`、`read_photo_exif`）统一只读取前 `MAX_EXIF_BYTES`
+  （默认 2 MiB）字节到 `io.BytesIO`，再以 `details=False`、
+  `extract_thumbnail=False` 调用 `exifread.process_file`；不把整文件句柄直接
+  交给第三方解析器，也不提取缩略图。打开或解析异常被捕获并记录英文日志，
+  结果降级为 `None`/空元组，由调用方回退 mtime 或跳过 EXIF。
+- **HEIF/HEIC/HIF**：`media/heif.py` 最多检查 `MAX_EXIF_ITEMS_TO_INSPECT`
+  （默认 4）个 Exif item；`iinf`/`iloc` 声明的条目数上限为 10000；单个 item
+  长度不超过 `MAX_EXIF_ITEM_BYTES`（默认 4 MiB），累计读取不超过
+  `MAX_HEIF_TOTAL_READ_BYTES`（默认 8 MiB），预算耗尽立即停止读取。
+  `iloc` 只接受单 extent 条目与 construction 0/1，读取前校验 extent 不越出
+  文件或 `idat` 负载边界、不与已读取区间重叠；损坏、越界或重叠时提前停止并
+  记录英文 debug 日志，解析结果降级为无 EXIF（时间回退 mtime）。
+- 上述阈值均为模块级常量，测试可注入小阈值覆盖边界分支，不需要生成大文件；
+  这些上限只限制资源消耗，不改变合法相机照片/视频的识别、哈希与上传语义。
+- WebDAV / 远端扫描的网络不可信输入上限见
+  [`webdav-backend-design.md`](webdav-backend-design.md) 与 `sync/remote_scan.py`
+  （单文件实际下载硬上限，不依赖服务端自报大小）。
 
 ---
 
