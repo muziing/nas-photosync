@@ -59,6 +59,7 @@ def make_pipeline() -> SyncPipeline:
     deps.config.fast_skip_known = "auto"
     deps.config.verify_sample = 50
     deps.config.full_hash_interval_days = 30
+    deps.config.verified_ttl_days = 0
     deps.config.source_mount_point = ""
     deps.config.source_scan_roots = []
     deps.config.source_discovery = "auto"

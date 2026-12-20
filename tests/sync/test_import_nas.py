@@ -68,7 +68,8 @@ class FakeNASBackend(LocalBackend):
     def hash_files(self, remote_dir: str) -> dict[str, str]:
         return dict(self._hashes)
 
-    def run_shell(self, command: str, timeout: int = 60) -> str:
+    def run_exiftool(self, photo_root: str, timeout: int = 60) -> str:
+        del photo_root, timeout
         return json.dumps(self._exif)
 
 
@@ -99,6 +100,66 @@ class TestParseHelpers:
 
     def test_parse_file_modify_date_invalid(self):
         assert _parse_file_modify_date("not-a-date") is None
+
+
+class TestPhotoRootValidation:
+    """导入入口照片根目录校验"""
+
+    @staticmethod
+    def _client_and_store(tmp_path: Path) -> tuple[LedgerStore, LedgerClient]:
+        """构造最小账本客户端与缓存"""
+        backend = LocalBackend(tmp_path / "nas")
+        paths = LedgerPaths(
+            remote_root="/ledger",
+            local_root=tmp_path / "local",
+            outbox_dir=tmp_path / "outbox",
+            host_id="host-1",
+            verify_segments=False,
+        )
+        store = LedgerStore(tmp_path / "cache.db")
+        return store, LedgerClient(backend, paths, store)
+
+    @pytest.mark.parametrize(
+        "photo_root",
+        [
+            "",
+            "-photos",
+            "relative/photos",
+            "/photos\nrm -rf /",
+            "/photos\x00evil",
+            "/photos\x1b",
+            "/photos\udcff",
+        ],
+    )
+    def test_import_rejects_unsafe_photo_root(self, tmp_path, photo_root):
+        """相对、- 开头、控制字符/代理项路径在扫描前拒绝"""
+        store, client = self._client_and_store(tmp_path)
+        backend = client.backend
+        with pytest.raises(ValueError):
+            import_from_nas(
+                backend,
+                client,
+                store,
+                photo_root,
+                "Asia/Shanghai",
+                "host-1",
+            )
+        store.close()
+
+    def test_scan_and_adopt_rejects_unsafe_photo_root(self, tmp_path):
+        """streaming 采纳入口同样校验照片根目录"""
+        store, client = self._client_and_store(tmp_path)
+        with pytest.raises(ValueError):
+            scan_and_adopt_unknown(
+                client.backend,
+                client,
+                store,
+                "-photos",
+                "Asia/Shanghai",
+                "host-1",
+                known_names=set(),
+            )
+        store.close()
 
 
 class TestImportFromNas:
@@ -211,7 +272,7 @@ class TestImportEdges:
         ]
         backend = LocalBackend(tmp_path / "nas")
         backend.hash_files = lambda _root: dict(hashes)  # type: ignore[method-assign]
-        backend.run_shell = lambda _cmd, timeout=60: json.dumps(exif)  # type: ignore[method-assign]
+        backend.run_exiftool = lambda _root, timeout=60: json.dumps(exif)  # type: ignore[method-assign]
 
         paths = LedgerPaths(
             remote_root="/ledger",
@@ -395,7 +456,7 @@ def test_import_passes_audit_filters_to_hash_files():
 
     backend = MagicMock()
     backend.hash_files.return_value = {}
-    backend.run_shell.return_value = "[]"
+    backend.run_exiftool.return_value = "[]"
     client = MagicMock()
     client.paths.segment_max_events = 500
     store = MagicMock()

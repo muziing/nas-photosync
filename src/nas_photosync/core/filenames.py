@@ -1,8 +1,8 @@
 """
-文件名规范化与安全校验
+文件名规范化、安全校验与终端/日志文本转义
 
-集中实现跨平台文件名清洗与安全校验，供扫描、重命名、本地暂存和目标端
-批处理复用：
+集中实现跨平台文件名清洗、安全校验与输出文本转义，供扫描、重命名、本地
+暂存、目标端批处理、CLI 人类可读输出与日志格式化复用：
 
 - 拒绝控制字符（换行、回车、NUL、ESC 等 C0/C1 控制符、Unicode 行分隔符）
   与代理项字符（``U+D800``–``U+DFFF``；POSIX 文件系统用 surrogateescape
@@ -13,10 +13,14 @@
 - 按 UTF-8 字节数确定性截断并保留扩展名，避免超出常见文件系统 255 字节
   的单个文件名限制；
 - 校验账本等场景使用的 ``host_id`` 标识，只接受字母、数字、点、下划线和
-  连字符，防止标识被用作路径时发生穿越。
+  连字符，防止标识被用作路径时发生穿越；
+- :func:`escape_control_characters` 把任意文本中的控制字符、行分隔符、
+  代理项与 Unicode 格式控制字符（如双向文本覆盖符）转义为可见的 ASCII
+  序列，供人类可读输出与日志格式化使用，防止终端/日志伪造。
 
 这些函数都是纯函数，不访问文件系统；``media``、``sync``、``target``、
-``storage``、``ledger`` 等上层包都可以导入，不会引入反向依赖。
+``storage``、``ledger``、``app`` 与 ``cli`` 等上层包都可以导入，不会引入
+反向依赖。
 """
 
 from __future__ import annotations
@@ -24,6 +28,7 @@ from __future__ import annotations
 import hashlib
 import posixpath
 import re
+import unicodedata
 
 # 常见文件系统（ext4、NTFS、exFAT 等）对单个文件名组件的保守字节上限
 MAX_FILENAME_BYTES = 255
@@ -94,6 +99,66 @@ def contains_control_character(text: str) -> bool:
         包含任意非法字符时返回 ``True``
     """
     return any(is_control_character(char) for char in text)
+
+
+# 人类可读输出中便于辨认的常见转义
+_VISIBLE_CONTROL_ESCAPES = {
+    "\n": "\\n",
+    "\r": "\\r",
+    "\t": "\\t",
+}
+
+
+def _is_display_control_character(char: str) -> bool:
+    """
+    判断字符是否需要从终端/日志文本中转义
+
+    除 :func:`is_control_character` 覆盖的 C0/C1/DEL、代理项与 Unicode 行
+    分隔符外，还包括 Unicode 格式控制字符（``Cf``，例如双向文本覆盖符
+    ``U+202E``），避免通过不可见控制字符伪造文件名或终端显示。
+
+    Args:
+        char: 单个字符
+
+    Returns:
+        需要转义时返回 ``True``
+    """
+    return is_control_character(char) or unicodedata.category(char) == "Cf"
+
+
+def escape_control_characters(text: str) -> str:
+    """
+    转义文本中的控制字符以供终端与日志安全展示
+
+    换行、回车、制表符转义为 ``\\n``、``\\r``、``\\t``；其他不可见控制字符、
+    行分隔符、代理项与 Unicode 格式控制字符转义为 ``\\xNN``、``\\uNNNN`` 或
+    ``\\UNNNNNNNN``。普通可打印字符（包括中文与路径分隔符）保持原样，保留
+    正常路径可读性；输出只含可打印 ASCII 转义序列与原始可打印文本，避免
+    原始控制字符污染终端或伪造日志行。
+
+    Args:
+        text: 待展示的任意文本
+
+    Returns:
+        控制字符已转义的文本
+    """
+    pieces: list[str] = []
+    for char in text:
+        visible = _VISIBLE_CONTROL_ESCAPES.get(char)
+        if visible is not None:
+            pieces.append(visible)
+            continue
+        if not _is_display_control_character(char):
+            pieces.append(char)
+            continue
+        code = ord(char)
+        if code <= 0xFF:
+            pieces.append(f"\\x{code:02x}")
+        elif code <= 0xFFFF:
+            pieces.append(f"\\u{code:04x}")
+        else:
+            pieces.append(f"\\U{code:08x}")
+    return "".join(pieces)
 
 
 def validate_basename(name: str) -> str:
@@ -191,7 +256,9 @@ def _truncate_filename(name: str, max_bytes: int) -> str:
     if len(suffix.encode("utf-8")) >= max_bytes:
         suffix = f"-{digest}"
     if len(suffix.encode("utf-8")) > max_bytes:
-        return suffix[:max_bytes]
+        # 摘要前缀本身是 ASCII，但扩展名可能包含多字节字符；按 UTF-8 字节
+        # 截断而非按字符切片，保证结果严格不超过 max_bytes。
+        return _truncate_utf8(suffix, max_bytes)
 
     budget = max_bytes - len(suffix.encode("utf-8"))
     prefix = _truncate_utf8(stem, budget)

@@ -3,7 +3,7 @@
 > Document type: Command reference
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-19
+> Last updated: 2026-12-20
 
 The command entry point is `nasphotosync`. After installing from PyPI you can run
 it directly; in a source checkout use `uv run nasphotosync ...` or activate the
@@ -21,7 +21,7 @@ nasphotosync          # same as nasphotosync sync
 
 ---
 
-## 1. Global option
+## 1. Global options
 
 | Option | Description |
 |---|---|
@@ -65,7 +65,7 @@ automatically.
 | `--mount-point PATH` | Use the given mount point and skip volume enumeration |
 | `--full-hash` | Force a full SHA-256 for every photo |
 | `--no-fast-path` | Same as `--full-hash` |
-| `--verify-sample N` | Number of trusted photos to spot-check this run; 0 disables |
+| `--verify-sample N` | Number of trusted photos to spot-check this run; 0 disables; must be a non-negative integer up to `2147483647` |
 | `--dry-run` | Online read-only rehearsal: reads the latest NAS ledger and checks target writability, previews source → target; no hashing, upload, manifest writes, or NAS writes (no outbox push, no remote directory creation). For a fully offline preview use `preview` |
 | `--json` | Emit machine-readable JSON on stdout; logs still go to stderr and the log file |
 
@@ -98,7 +98,7 @@ nasphotosync sync --mount-point /media/user/SD_CARD --json
 ```
 
 stdout contains exactly one JSON object; logs still go to stderr and the log
-file. `--json` does not change the exit code or ledger behaviour:
+file. `--json` does not change the exit code or ledger behavior:
 
 ```json
 {
@@ -144,13 +144,13 @@ nasphotosync watch [options]
 
 | Option | Description |
 |---|---|
-| `--timeout SEC` | Wait timeout; 0 means no limit; defaults to `source.watch.timeout_sec` |
-| `--interval SEC` | Polling interval; defaults to `source.watch.poll_interval_sec` |
+| `--timeout SEC` | Wait timeout; 0 means no limit; must be a finite non-negative number up to `315360000` seconds; defaults to `source.watch.timeout_sec` |
+| `--interval SEC` | Polling interval; must be a finite positive number up to `315360000` seconds; defaults to `source.watch.poll_interval_sec` |
 | `--mount-point PATH` | Only check the given mount point, skip platform enumeration |
 | `--no-eject` | Do not eject the SD card this run |
 | `--full-hash` | Force a full SHA-256 |
 | `--no-fast-path` | Same as `--full-hash` |
-| `--verify-sample N` | Spot-check count for this run |
+| `--verify-sample N` | Spot-check count for this run; must be a non-negative integer up to `2147483647` |
 | `--dry-run` | Online read-only rehearsal: reads the latest NAS ledger and checks target writability, previews source → target; no hashing, upload, manifest writes, or NAS writes. For a fully offline preview use `preview` |
 | `--loop` | Keep waiting for cards after each sync (container/NAS mode) |
 | `--config PATH` | Configuration file; allowed before or after `watch` |
@@ -180,7 +180,13 @@ Key behavior:
 - the actual sync takes the local lock; single-shot mode exits with code 1 when
   it is held, while `--loop` logs a warning and waits for the next round;
 - with several valid cards, only the first by path order is processed;
-- in `--loop` mode, `SIGTERM` returns 0 and `SIGINT` returns 130.
+- in `--loop` mode, `SIGTERM` returns 0 and `SIGINT` returns 130; the signal
+  handler only sets the stop flag, and waits use short segments so the loop
+  exits promptly.
+
+`NaN`, `Infinity`, invalid characters, negative numbers, a zero interval or
+oversized values for `--timeout` / `--interval` / `--verify-sample` are
+rejected by argument parsing with exit code 2.
 
 ---
 
@@ -296,11 +302,13 @@ nasphotosync ledger import --from-nas
 
 Scans existing photos on the NAS, emits `adopted` events and brings those photos
 into the ledger. This is the right tool when taking over an existing photo
-directory for the first time. `local` / SFTP use a remote shell to run
-`sha256sum` and `exiftool`; `backend: webdav` has no remote shell, so it streams
-each candidate file to a local temporary file, hashes it, and parses EXIF or
-container time on the client. This downloads the whole candidate set and needs
-local temporary disk space for the largest single file.
+directory for the first time. `local` and SFTP compute hashes and metadata on the
+target (SFTP needs GNU `find`, `sha256sum`, and `exiftool` on the NAS side; `local`
+needs `exiftool` locally); `backend: webdav` has no remote shell, so it streams
+each candidate to a local temporary file first, which adds download traffic and
+needs temporary disk space for the largest single file. The photos root must be
+an absolute path that does not start with `-` and contains no control
+characters.
 
 ### `ledger export`
 
@@ -309,10 +317,11 @@ nasphotosync ledger export --out FILE
 ```
 
 Merges every `.jsonl` segment of the local ledger mirror into one file, for
-backup or analysis. Export reads segments line by line and writes through a
-random temporary file + `fsync` + atomic replacement with mode `0600`; symlink
-segments are skipped, and if the output path is a symlink only the link itself
-is replaced without writing through to its target.
+backup or analysis. The output file is mode `0600`, written safely, and any
+existing output file is kept if writing fails. To bound corrupted or amplified
+local mirrors, limits are 16 MiB per segment, 64 MiB total, 1,000,000 lines, and
+1 MiB per line; exceeding a limit exits with code 1 and removes the temporary
+output. Symlink segments are skipped.
 
 ---
 
@@ -323,8 +332,9 @@ nasphotosync rebuild
 ```
 
 Replays the local ledger mirror to rebuild the SQLite cache, then tries to pull
-the latest segments from the NAS and verify the remote files. The local replay
-runs even when the remote is unreachable.
+and verify remote ledger segments from the NAS, list the photo directory, and
+update `present`; it does not verify remote file content hashes. The local
+replay runs even when the remote is unreachable.
 
 ---
 
@@ -351,18 +361,22 @@ nasphotosync audit [--hash] [--adopt] [--media all|photos|videos] \
 |---|---|
 | none | List ledger segments and their state |
 | `--hash` | Verify remote photo SHA-256 and check missing files, changed content, and unregistered files; backends with a remote shell compute it on the target side, while WebDAV streams files to the client |
-| `--adopt` | Adopt unregistered files that pass the filters (usually with `--hash`) |
+| `--adopt` | Adopt unregistered files that pass the filters; only takes effect together with `--hash` |
 | `--media` | `all` (default), `photos` or `videos`; `photos` includes JPG/RAW/HEIF |
-| `--since` | Only audit files modified on or after this date, for example `2026-12-01` |
+| `--since` | Only audit files meeting the time condition (registered locations use taken time / filename time / event time; unregistered remote files use mtime; accepts `YYYY-MM-DD` or ISO8601, naive values are UTC), for example `2026-12-01` |
 | `--max-size` | Skip files larger than this size, for example `4G` or `512M` |
 
 Filters are applied as early as possible on the target so large videos are not
-hashed unnecessarily. `--adopt` only adopts files that pass the filters. With
-`backend: webdav`, there is no server-side hash, so `--hash` streams downloads
-files and hashes on the client (adding download traffic); when combined with
-`--adopt`, each candidate file is downloaded only once (temporary disk space
-must hold the largest single file), and only unregistered files are additionally
-parsed locally for metadata.
+hashed unnecessarily. `--adopt` only adopts files that pass the filters; the
+number of filtered-out ledger locations is also reported. Metadata parsing has
+the same tool prerequisites as `ledger import --from-nas` (SFTP needs
+`exiftool`, `sha256sum`, GNU `find` on the NAS side; `local` needs `exiftool`
+locally; WebDAV uses built-in client-side parsers). With `backend: webdav`,
+there is no server-side hash, so `--hash` streams downloads files and hashes on
+the client (adding download traffic); when combined with `--adopt`, each
+candidate file is downloaded only once (temporary disk space must hold the
+largest single file), and only unregistered files are additionally parsed
+locally for metadata.
 
 Examples:
 
@@ -417,8 +431,8 @@ Ignored content is never uploaded again.
 | Exit code | Meaning |
 |---|---|
 | 0 | Sync finished, including no new photos, empty cards, and benign skips under udev |
-| 1 | Sync failed, the lock is held, or the lock path is unusable |
-| 2 | Argument / configuration / environment error (such as an invalid target backend configuration, or for `watch`: missing OpenSSH commands, missing WebDAV extra, or invalid WebDAV offline configuration) |
+| 1 | Sync failed, manual `sync` lock held, or `sync` lock path unusable |
+| 2 | Argument / configuration / environment error (such as an invalid target backend configuration; for `watch`: missing OpenSSH commands, missing WebDAV extra, invalid WebDAV offline configuration, or unusable lock path) |
 | 3 | `watch --timeout` expired |
 | 130 | Interrupted by the user with Ctrl+C |
 
@@ -457,10 +471,8 @@ usually return:
   returns 0 when another job is running, while a manual run returns 1;
 - `watch` only takes the lock while actually syncing;
 - maintenance commands use a blocking lock and wait for a running sync to finish;
-- on POSIX, the lock parent directory is restricted to `0700` when locking; the
-  lock file is opened with `O_NOFOLLOW`, verified as a regular file owned by the
-  current user, and set to `0600`; a symlinked or unusable lock path fails
-  safely with a readable non-zero error and no traceback;
+- the lock file is mode `0600`; a symlinked or unusable lock path fails safely
+  with a readable non-zero error and no traceback;
 - the current version has no multi-card concurrency or queue.
 
 ---
@@ -468,7 +480,14 @@ usually return:
 ## 14. Logs
 
 - `watch` and manual `sync` write to `logging.file`;
-- udev and systemd timers also write to the journal.
+- udev and systemd timers also write to the journal;
+- control characters (ESC, newline, tab, NUL, and so on) in output and logs
+  are escaped as visible sequences to prevent terminal pollution or forged log
+  lines;
+- logs never record GPS coordinates or sensitive EXIF fields such as serial
+  numbers, owner, artist, and copyright;
+- `--json` output is always valid JSON; field names, status values and warning
+  codes are never translated.
 
 ```bash
 tail -f ~/.local/share/nas-photosync/logs/nasphotosync.log
@@ -485,17 +504,20 @@ nasphotosync config init --profile client-local
 nasphotosync config init --profile client-webdav
 nasphotosync config init --profile nas-docker
 nasphotosync config migrate --dry-run
-nasphotosync config migrate --write
+nasphotosync config migrate
 ```
 
-`config init` writes a v2 template; an existing file is not overwritten unless
-`--force` is given. Config saves use a same-directory random temporary file +
-`fsync` + atomic replacement; on POSIX the file is `0600` and its directory is
-`0700`. If saving with `--force` fails, the original config is preserved; a
-symlink at `config.yaml` is replaced rather than followed. `config migrate`
-rewrites a legacy file as v2 and removes the deprecated `source.policy`,
-`audit.hash_mode`, and `destination.smb` / `destination.ftp` placeholders,
-keeping a `0600` `config.yaml.bak` backup.
+`config init` writes a v2 template; an existing file is left untouched and the
+command returns 2 unless `--force` is given. `--force` applies the selected
+profile fields on top of the existing configuration, so old fields not covered
+by the profile are preserved rather than reset to a blank template; back up and
+remove the config file first if you want a completely fresh template.
+Configuration is saved atomically; on POSIX the file is `0600` and its directory
+is `0700`, and a failed save preserves the original config. `config migrate`
+writes the migrated v2 configuration by default (`--write` is an explicit
+equivalent) and removes deprecated fields while keeping a `0600`
+`config.yaml.bak` backup; with `--dry-run` it only reports whether migration is
+needed without modifying the file.
 
 ---
 
@@ -509,15 +531,12 @@ nasphotosync doctor --offline
 
 `doctor` checks the config version, target backend, photo/ledger directories,
 state/cache directories, source paths, host id, and `hooks.commands`. On POSIX
-it also checks the config file, config directory, state directory and cache
-directory for overly broad permissions (files must have no group/other bits and
-directories should be `0700` or stricter), owner mismatch and symlinks; broad
-permissions, owner mismatch or symlinks produce warnings. With
-`backend: webdav`, it additionally checks `destination.webdav` configuration,
-the user name/password file, CA/TLS combination, the `httpx` extra, and safety
-switches (`verify_tls: false` or plaintext HTTP produce a warning); online mode
-then reports a sanitized reachability or authentication reason. `--offline`
-avoids contacting the target and is suitable for container health checks.
+it also checks configuration, state/cache directories and database/manifest file
+permissions, ownership and symlinks, reporting warnings for anomalies. With
+`backend: webdav`, it additionally checks WebDAV configuration, the password
+file, TLS settings, the optional extra and safety switches; online mode then
+reports a sanitized reachability or authentication reason. `--offline` avoids
+contacting the target and is suitable for container health checks.
 
 Exit code: `0` when there is no error (warnings allowed), `1` when an error is
 present.
@@ -562,20 +581,24 @@ The human-readable report shows:
   remote size mismatch, out of scope, unreadable, and other states;
 - warnings for sidecars, disabled videos, pending outbox segments, and that NAS
   content hashes were not recomputed;
-- a final verdict: `SAFE TO FORMAT`, `LIKELY SAFE`, `NOT SAFE`, `INCOMPLETE`,
-  or `ERROR`.
+- a final verdict (human-readable text follows the interface language; JSON
+  `status` is always a fixed English value — see the table below).
 
 ### Verdict and exit codes
 
-| Exit code | Meaning |
-|---|---|
-| 0 | `safe`: all supported media in the sync scope are present on the NAS according to the ledger |
-| 1 | `likely_safe` / `not_safe` / `incomplete` / `error` |
-| 2 | Usage/configuration error: path, arguments, ambiguous multiple cards, or invalid target backend configuration |
+| Human verdict (Chinese UI / English UI) | JSON `status` | Exit code | Meaning |
+|---|---|---|---|
+| 可以格式化 / `SAFE TO FORMAT` | `safe` | 0 | All supported media in the sync scope are present on the NAS according to the ledger |
+| 可能安全 / `LIKELY SAFE` | `likely_safe` | 1 | Limited result; not sufficient to format |
+| 不安全 / `NOT SAFE` | `not_safe` | 1 | Unbacked-up files or blocking problems exist |
+| 不完整 / `INCOMPLETE` | `incomplete` | 1 | Unconfirmed items or unpushed entries exist |
+| 错误 / `ERROR` | `error` | 1 | Verification could not start or complete |
+| — | — | 2 | Usage/configuration error: path, arguments, ambiguous multiple cards, or invalid target backend configuration |
 
-Only `safe` returns 0. `--quick` and `--offline` return 1 even when they find
-no problems, because their result is limited. Treat `safe` as the only
-automatic "safe to format" verdict.
+Only JSON `status: safe` (human verdict "可以格式化" / `SAFE TO FORMAT`) returns
+0. `--quick` and `--offline` return 1 even when they find no problems, because
+their result is limited and never `safe`. Treat `safe` as the only automatic
+"safe to format" verdict.
 
 Scope:
 
@@ -585,16 +608,29 @@ Scope:
 - sidecar files are counted and warned about but do not block `safe`;
 - ignored files are treated as an explicit decision not to back them up and do
   not block `safe` by default; use `--strict-ignored` for a stricter result;
-- by default the NAS file presence and size are checked, but NAS-side hashes
-  are not recomputed; online results carry the `remote_content_not_hashed`
-  warning and state this limitation; use `nasphotosync audit --hash` for a
-  content check (under the assumption that the NAS is trusted);
+- **confirmation strength**: the default mode computes a full SHA-256 of the
+  card contents; online verification performs only **remote size confirmation**
+  on the NAS side (presence + matching size) and does not recompute NAS-side
+  content hashes (no **content hash confirmation**). Online results carry the
+  `remote_content_not_hashed` warning and JSON `remote.content_hashed` is
+  `false`; neither `--quick` nor online mode downloads all NAS content for a
+  content-hash check. Use `nasphotosync audit --hash` for a content check
+  (under the assumption that the NAS is trusted; it also cannot defend against
+  a compromised NAS);
+- `--quick` uses only local manifest entries with a valid `verified_ts` (and
+  within `fast_skip.verified_ttl_days` when configured); content replaced with
+  the same size and mtime may fool `--quick`, so use the default full mode for
+  final confirmation;
 - `safe` only means "consistent with the current NAS ledger and directory
   state"; **a compromised NAS can forge the ledger, `.sha256` sidecars and
   same-size files**, so this is not an independent trusted backup proof;
-- online verification uses a strict pull: even if `ledger.verify_segments` is
-  `false`, ledger segment sidecars are verified; missing or failing checksums
-  return `incomplete`.
+- in `--quick`, insecure permissions/ownership of the manifest or ledger cache
+  cause trust to be refused with `manifest_permissions_untrusted` /
+  `ledger_cache_permissions_untrusted` warnings; affected files degrade to
+  `unverified` and the result is `incomplete`;
+- online verification always strictly checks ledger segment checksums (ignoring
+  `ledger.verify_segments: false`); missing or failing checksums return
+  `incomplete`.
 
 ### 17.1 Machine-readable output (`verify-card --json`)
 
@@ -613,8 +649,8 @@ stdout contains one JSON object; key fields:
   "mount_point": "/run/media/user/SD_CARD",
   "counts": {"total": 1, "backed_up": 1},
   "media": {"total": 1, "jpg": 1, "raw": 0, "heif": 0, "video": 0},
-  "remote": {"checked": true, "present": 1, "missing": 0, "size_mismatch": 0},
-  "warnings": [],
+  "remote": {"checked": true, "present": 1, "missing": 0, "size_mismatch": 0, "content_hashed": false},
+  "warnings": ["remote_content_not_hashed"],
   "issues": [],
   "detail": ""
 }
@@ -625,8 +661,10 @@ stdout contains one JSON object; key fields:
 `state`, `hash`, `ledger_state`, `ledger_event`, `nas_names`, and `detail`.
 The example lists only key fields; the actual JSON also includes `card_id`,
 `identity_source`, `card_reliable`, `remote_checked`, `offline`,
-`strict_ignored`, `manifest`, `sidecars`, and `outbox_pending`. JSON field names
-and status values are never translated.
+`strict_ignored`, `manifest`, `sidecars`, and `outbox_pending`;
+`remote.content_hashed` is always `false`, meaning only remote size
+confirmation was performed, not remote content hash confirmation. JSON field
+names and status values are never translated.
 
 ---
 
@@ -644,9 +682,9 @@ sudo "$(command -v nasphotosync)" system install-udev
 
 | Subcommand | Purpose |
 |---|---|
-| `system status` | Show whether managed rules/units, the automount helper and drop-in are installed and where the executable is |
+| `system status` | Show whether managed rules, trigger service and automount configuration are installed, and where the executable is |
 | `system install-udev` | Install the udev rule and trigger service; `--automount` also enables read-only automount and post-sync unmount |
-| `system uninstall-udev` | Remove the udev rule, trigger service and automount drop-in |
+| `system uninstall-udev` | Remove the udev rule, trigger service and automount configuration |
 | `system install-timers` | Install and enable the daily reconcile and weekly audit timers |
 | `system uninstall-timers` | Stop, disable and remove the timers |
 
@@ -657,32 +695,21 @@ Common options:
 | `--user USER` | Service run user for `install-*`; defaults to `SUDO_USER` |
 | `--executable PATH` | Absolute `nasphotosync` path for `install-*` / `status`; detected automatically by default |
 | `--dry-run` | For `install-*` / `uninstall-*`, show files and commands without writing or removing |
-| `--automount` | For `install-udev` only: also install the root-owned protected helper and the `nas-photosync-trigger@.service.d/50-automount.conf` drop-in |
+| `--automount` | For `install-udev` only: also enable read-only automount and post-sync unmount |
 
 Behavior:
 
-- Reinstalling is idempotent; unchanged files are not rewritten;
-- A differing file is backed up as `<name>.bak.<timestamp>` first;
-- `install-udev --automount` installs the root-owned standalone helper
-  `/usr/libexec/nas-photosync/nas-photosync-udev-helper` (directory/file mode
-  0755), then mounts candidate USB/mmc partitions read-only as root with a clean
-  `PATH=/usr/sbin:/usr/bin:/sbin:/bin` at `/run/nas-photosync/mnt/<device>` before
-  sync and unmounts them when the service exits; new cards need no fstab changes;
-  the drop-in root prefix never executes Python from a user-writable directory;
-- Reinstalling without `--automount` preserves an existing safe drop-in and
-  helper; if it detects a legacy `system udev-mount`/`udev-unmount` invocation or
-  a user-writable CLI path, it automatically installs the protected helper and
-  rewrites the drop-in (backing up the old content as `.bak.<timestamp>`); safe
-  custom drop-ins are preserved; `uninstall-udev` removes them and the empty
-  directory;
-- Template rendering rejects newlines, NUL and control characters and escapes
-  `%` as `%%`; rendering and writes use random temporary files with atomic
-  replacement;
+- Reinstalling is idempotent; unchanged files are not rewritten; changed files
+  are backed up as `<name>.bak.<timestamp>` first;
+- `install-udev --automount` mounts candidate cards read-only at
+  `/run/nas-photosync/mnt/<device>` before sync and unmounts them when the
+  service exits; new cards need no fstab changes. See
+  [`install-linux-headless.en.md`](install-linux-headless.en.md) for details;
+- managed automount configuration from older versions is migrated during
+  reinstall/upgrade with a backup; safe custom configuration is preserved;
 - In automount mode set `source.eject: never`; the service lifecycle owns unmount;
-- Uninstall only removes the fixed paths managed by this tool and never deletes
+- Uninstall only removes paths managed by this tool and never deletes
   configuration, ledger or photos;
-- Rendered services use the absolute installed command path and do not depend on
-  a repository or `.venv`;
 - Failures return 1; platform, permission or usage errors return 2.
 
 ---
@@ -695,8 +722,10 @@ nasphotosync preview [DEVICE] [options]
 
 A fully offline local preview: it never contacts the NAS, does not build a target
 backend, and does not need OpenSSH, the WebDAV extra, a password file, or host
-keys. It does not hash, upload, write manifests/ledgers/outbox/cache, eject the
-card, play sounds, send desktop notifications, or run external hooks.
+keys. It does not hash, upload, write manifest/ledger/outbox/cache content, eject
+the card, play sounds, send desktop notifications, or run external hooks. It
+holds the local blocking operation lock and runs serially with sync or
+maintenance tasks.
 
 | Option | Description |
 |---|---|
@@ -727,10 +756,12 @@ nor repaired, and classification degrades to “all candidates” with warnings.
 Because it does not pull the latest NAS ledger, classification is a local-state
 estimate and may show more candidates than an online sync.
 
+Differences from `sync --dry-run` / `watch --dry-run`:
+
 | Command | NAS access | Description |
 |---|---|---|
 | `preview` | No | Fully local and read-only; use when offline or the NAS is unreachable |
-| `sync --dry-run` / `watch --dry-run` | Yes (read-only) | Online rehearsal: reads the latest ledger and checks target writability; never writes to the NAS, hashes, uploads, or writes the manifest |
+| `sync --dry-run` / `watch --dry-run` | Yes (read-only) | Online rehearsal: reads the latest ledger and checks target writability; does not write to the NAS, hash, upload, or write the manifest |
 
 ### 19.1 Machine-readable output (`preview --json`)
 
@@ -769,4 +800,4 @@ status values, warning codes, and exit codes are never translated.
 
 ---
 
-**Related**: [user documentation](README.md) · [commands](commands.md) · [configuration](configuration.md) · [troubleshooting](troubleshooting.md)
+**Related**: [User guide](README.en.md) · [Configuration](configuration.en.md) · [Troubleshooting](troubleshooting.en.md)

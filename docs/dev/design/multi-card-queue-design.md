@@ -2,7 +2,7 @@
 
 > 文档类型：功能设计（暂缓实现）
 > 状态：下一阶段设计草案；当前版本只支持单卡，未实现、未验证
-> 最后更新：2026-12-15
+> 最后更新：2026-12-20
 > 适用平台：Linux（udev 自动触发 + `watch`）、Windows（`watch`）
 > 相关文档：
 > [`docs/user/supported-cards.md`](../../user/supported-cards.md)（设备识别与单卡限制）、
@@ -186,7 +186,7 @@ udev 每张卡会独立触发一个 systemd 服务。多卡时有两种可选模
 重复事件导致同一张卡被启动多次：
 
 ```text
-~/.local/state/nas-photosync/recent/<card_id_hash>
+<state.dir>/recent/<card_id_hash>    # 未来草案路径；当前 state.dir 默认 ~/.local/share/nas-photosync
 ```
 
 流程：

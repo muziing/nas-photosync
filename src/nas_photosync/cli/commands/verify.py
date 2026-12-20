@@ -25,6 +25,7 @@ from nas_photosync.cli.output import (
     _verify_card_error_payload,
     _verify_card_payload,
 )
+from nas_photosync.core.filenames import escape_control_characters
 from nas_photosync.core.i18n import tr
 from nas_photosync.core.verify import (
     CardVerifyResult,
@@ -221,7 +222,7 @@ def _fail(
             )
         )
     else:
-        print(message)
+        print(escape_control_characters(message))
     return code
 
 
@@ -284,8 +285,8 @@ def _print_human(result: CardVerifyResult, *, verbose: bool = False) -> None:
     print(
         tr(
             "Card: %(path)s (%(id)s)",
-            path=result.mount_point,
-            id=card_id,
+            path=escape_control_characters(str(result.mount_point)),
+            id=escape_control_characters(card_id),
         )
     )
     print(tr("Mode: %(mode)s", mode=_mode_label(result.mode)))
@@ -310,7 +311,7 @@ def _print_human(result: CardVerifyResult, *, verbose: bool = False) -> None:
         items = [item for item in result.issues if item.state == state]
         limit = len(items) if verbose else 20
         for item in items[:limit]:
-            print(f"  {item.relpath}")
+            print(f"  {escape_control_characters(item.relpath)}")
         if count > min(limit, len(items)):
             print(tr("  ... and %(n)d more", n=count - min(limit, len(items))))
 
@@ -338,14 +339,29 @@ def _print_human(result: CardVerifyResult, *, verbose: bool = False) -> None:
         print(tr("Quick mode has no local manifest; run without --quick."))
     if "manifest_unreliable" in result.warnings:
         print(tr("Quick mode cannot trust the card manifest; run without --quick."))
+    if "manifest_permissions_untrusted" in result.warnings:
+        print(
+            tr(
+                "Quick mode refused to trust the card manifest because its "
+                "permissions or ownership are insecure; run without --quick."
+            )
+        )
+    if "ledger_cache_permissions_untrusted" in result.warnings:
+        print(
+            tr(
+                "Quick mode refused to trust the local ledger cache because "
+                "its permissions or ownership are insecure; run without --quick."
+            )
+        )
     if "remote_size_not_checked" in result.warnings:
         print(tr("The NAS-side file size was not checked."))
     if "remote_content_not_hashed" in result.warnings:
         print(
             tr(
-                "Remote file contents were not re-hashed; only presence and "
-                "size were checked. A compromised NAS can forge both the "
-                "ledger and its files."
+                "NAS check confirms file presence and size only (remote size "
+                "confirmation); remote file contents were not re-hashed "
+                "(no content hash confirmation). A compromised NAS can forge "
+                "both the ledger and its files."
             )
         )
 
@@ -407,4 +423,4 @@ def _print_verdict_detail(result: CardVerifyResult) -> None:
         )
         return
     if result.detail:
-        print(result.detail)
+        print(escape_control_characters(result.detail))

@@ -107,7 +107,20 @@ class TestNotifySelection:
         assert "critical" in argv
         assert "dialog-error" in argv
         assert "2000" in argv
-        assert argv[-2:] == ["同步失败", "NAS 不可达"]
+        assert argv[-3:] == ["--", "同步失败", "NAS 不可达"]
+
+    def test_dash_prefixed_title_and_body_are_not_options(self, tmp_path):
+        """标题/正文以 - 开头时位于 -- 之后，不会被当作 notify-send 选项"""
+        notifier = make_notifier(tmp_path)
+        with patch(
+            "nas_photosync.platforms.notify.shutil.which",
+            return_value="/usr/bin/notify-send",
+        ):
+            with patch("nas_photosync.platforms.notify.subprocess.run") as run:
+                notifier.notify(Notification("-u critical", "--help"))
+
+        argv = run.call_args.args[0]
+        assert argv[-3:] == ["--", "-u critical", "--help"]
 
     def test_zero_timeout_omits_expire(self, tmp_path):
         """timeout 为 0 时不传 expire-time"""
@@ -137,6 +150,7 @@ class TestNotifySelection:
         argv = run.call_args.args[0]
         assert argv[0] == "gdbus"
         assert "org.freedesktop.Notifications.Notify" in argv
+        assert argv[argv.index("--") + 1] == "NAS PhotoSync"
 
     def test_notify_send_failure_falls_back_to_gdbus(self, tmp_path):
         """notify-send 执行失败后尝试 gdbus"""

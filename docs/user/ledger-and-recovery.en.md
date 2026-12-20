@@ -3,7 +3,7 @@
 > Document type: Usage guide
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-19
+> Last updated: 2026-12-20
 
 This page explains how NAS PhotoSync decides whether a photo "has already been
 processed", and how to delete, restore, reconcile, audit and schedule
@@ -28,12 +28,12 @@ maintenance. The complete data model is designed in
 
 | Data | Default location | Purpose | Safe to delete? |
 |---|---|---|---|
-| NAS ledger | `destination.ledger_root` for remote backends (default `/volume1/.nas-photosync/ledger`); `destination.local.ledger_dir` for `local` | The only truth about "processed" | Not casually |
+| NAS ledger | `destination.ledger_root` for remote backends (default `/volume1/.nas-photosync/ledger`); `destination.local.ledger_dir` for `local` | The only truth about "processed" | No — do not delete casually |
 | Local ledger mirror | `~/.local/share/nas-photosync/ledger` | Local copy of the NAS ledger | Can be pulled again |
 | outbox | `~/.local/share/nas-photosync/outbox` | Events not yet pushed to the NAS | **Do not delete** |
 | SQLite cache | `~/.local/share/nas-photosync/cache.db` | Speeds up queries, stores state | Can be deleted and rebuilt |
 | Card manifest | `manifest.db` next to `cache.db` | Local manifest for fast skip | Can be deleted; next run hashes everything |
-| Photos | `destination.photos_root` | The photo content itself; `photos.layout` selects flat or `YYYY-MM` folders | Managed by the user |
+| Photos | `destination.photos_root` for remote backends; `destination.local.photos_dir` for `local` (falls back to `photos_root` when empty) | The photo content itself; `photos.layout` selects flat or `YYYY-MM` folders | Managed by the user |
 
 The ledger identifies photos/videos by content hash and records the capture
 time and time zone; GPS coordinates are used in memory only and never written
@@ -45,58 +45,48 @@ to the ledger or logs. Ledger locations are paths relative to
 
 ## 3. Ledger semantics
 
-| State | Meaning | Uploaded on the next sync? |
+The ledger has only two persistent states: `processed` and `forgotten`. `ignored`
+is a semantic marker for a `processed` entry whose latest event was an explicit
+ignore, not a separate persistent state.
+
+| Event/state | Meaning | Uploaded on the next sync? |
 |---|---|---|
-| `processed` | Uploaded, adopted or ignored | No |
+| `uploaded` / `adopted` → `processed` | Uploaded or adopted | No |
+| `ignored` → still `processed` | Explicitly ignored by the user | No |
 | `forgotten` | The user explicitly asked to process it again | Yes |
-| `ignored` | The user explicitly ignored it | No |
 
 The ledger is append-only: restoring does not delete the old event but appends a
 `forgotten` event.
 
 ### 3.1 Verification, corruption and outbox safety
 
-- Every ledger segment has a `.sha256` sidecar; strict pulls such as
-  `verify-card` **always** verify sidecars and ignore
-  `ledger.verify_segments: false`. Normal pulls explicitly report and skip
-  segments with missing, malformed or mismatched checksums instead of silently
-  continuing;
-- Before replaying the local ledger mirror, the recorded SQLite digest and the
-  local `.sha256` sidecar are verified; mismatched segments are not applied,
-  `ledger pull` tries to re-download them from the NAS, and `rebuild` skips and
-  reports them. Legacy mirror segments with neither digest nor sidecar are
-  replayed with a warning and then get their digest recorded;
-- Ledger events are strictly validated for field types, numeric ranges and
-  paths (rejecting `..`, absolute paths, backslashes, control characters,
-  ...). Corrupted or malicious events no longer crash the local cache: normal
-  mode skips them with per-line and summary warnings while strict mode fails;
-- Outbox segments are written to a same-directory temporary file, fsynced and
-  atomically replaced; `flush_outbox` strictly parses the whole segment before
-  pushing. Truncated or invalid segments stay in the outbox with an error and
-  are never applied, pushed, moved out or used to overwrite an existing NAS
-  segment with the same name;
-- Each host only writes its own `ledger/<host_id>/` directory. If multiple
-  hosts do not trust each other, configure separate NAS accounts/ACLs so each
-  host can only write its own `<host_id>/` directory;
-- Local mirror segments and sidecars preserve original newlines on read/write,
-  and Windows no longer converts LF to CRLF; `flush_outbox` rejects symlinked
-  or escaping outbox segments before reading/applying them, and `append`
-  revalidates the serialized JSONL before pushing;
-- On POSIX, state, local mirror, outbox and journal directories are initialized
-  as `0700`, while SQLite/WAL/SHM, manifests, `host_id`, ledger
-  segments/sidecars, outbox, journal and the lock file are `0600`; temporary
-  files use random names/`O_EXCL`/`O_NOFOLLOW`, symlink segments are skipped
-  during pulls, rebuilds and `ledger export`, and preset symlinks are never
-  written through;
-- Per-hash state revision `rev` is capped at 1,000,000: once the limit is
-  reached, `restore` / `ignore` or sync report an explicit error and either
-  skip safely or return 1 instead of writing an invalid event;
-- **Legacy ledger compatibility boundary**: events written before SEC-01 whose
-  `name`/`src` contain a colon, backslash, control character, `..` or an
-  absolute path are rejected by the new schema: normal replay warns and skips
-  them, while strict pulls and `verify-card` report incomplete. Review them
-  manually if needed and use `audit --hash --adopt` to re-register existing
-  photos.
+- Every ledger segment has a `.sha256` checksum file. Normal pulls report and
+  skip segments with missing, malformed or mismatched checksums; strict pulls
+  such as `verify-card` always verify and ignore
+  `ledger.verify_segments: false`;
+- The local ledger mirror verifies checksums before replay; mismatched segments
+  are not applied, `ledger pull` tries to re-download them, and `rebuild` skips
+  and reports them. Legacy mirror segments without checksum data are replayed
+  with a warning and then recorded with a checksum;
+- Ledger events are validated for field types, ranges and paths (rejecting
+  `..`, absolute paths, backslashes, control characters, etc.). Corrupted or
+  invalid events do not crash the cache: normal mode skips them with summary
+  warnings, strict mode fails;
+- Outbox content is written atomically and validated as a whole before pushing;
+  truncated or invalid segments stay in the outbox with an error and are never
+  applied, pushed, moved out, or used to overwrite existing NAS segments;
+- Each host writes only its own `ledger/<host_id>/` directory. When multiple
+  hosts do not trust each other, use separate NAS accounts or ACLs so each host
+  can only write its own directory;
+- Permission or ownership anomalies in the local manifest or ledger cache are
+  handled at startup: untrusted caches are rejected, rebuilt from the strict NAS
+  ledger when needed, and fast skip is disabled for that run (see
+  [`daily-use.en.md`](daily-use.en.md) section 3);
+- Legacy ledger events containing paths rejected by current rules (such as
+  colon, backslash, control characters or `..`) are skipped with warnings in
+  normal replay and reported incomplete by strict pulls and `verify-card`.
+  Review them manually and use `audit --hash --adopt` to re-register existing
+  photos if needed.
 
 **Trust boundary**: these checks detect transport/storage corruption,
 truncation, partial writes, accidental single-file changes and path forgery,
@@ -143,16 +133,8 @@ nasphotosync restore --missing --yes
 nasphotosync status
 ```
 
-It first pushes the outbox and pulls the NAS ledger, then shows:
-
-| Field | Meaning |
-|---|---|
-| `total` | Total number of contents in the ledger |
-| `processed` | Processed |
-| `forgotten` | Restored, so re-upload is allowed |
-| `present` | Known locations currently present |
-| `missing` | Known locations currently absent |
-| `unknown_presence` | Not yet reconciled |
+It first pushes the outbox and pulls the NAS ledger, then shows ledger counts
+and recent entries; see [`commands.en.md`](commands.en.md) section 5 for the fields.
 
 ### Pull the ledger
 
@@ -167,12 +149,11 @@ nasphotosync ledger pull --force    # Re-download every remote segment to repair
 nasphotosync ledger import --from-nas
 ```
 
-Scans the NAS photo directory and emits `adopted` events for existing files. This
-is the right tool when taking over an existing photo library for the first time.
-`local` / SFTP run `sha256sum` and `exiftool` on the target; `backend: webdav`
-streams each candidate file to a local temporary file and computes the hash and
-metadata on the client, so it needs enough download bandwidth and local
-temporary disk space for the largest single file.
+Scans the NAS photo directory and emits `adopted` events for existing files, for
+taking over an existing photo library. `local` and SFTP compute hashes and
+metadata on the target; `backend: webdav` streams each candidate to a local
+temporary file first, needing extra download traffic and temporary disk space
+for the largest file. See [`commands.en.md`](commands.en.md) section 6.
 
 ### Rebuild the local cache
 
@@ -180,8 +161,9 @@ temporary disk space for the largest single file.
 nasphotosync rebuild
 ```
 
-Replays the local ledger mirror to rebuild SQLite, then tries to pull the latest
-remote segments and verify the NAS files. The local replay runs even when the
+Replays the local ledger mirror to rebuild SQLite, then tries to pull and verify
+remote ledger segments, list the NAS photo directory, and update `present` (it
+does not verify remote file content hashes). The local replay runs even when the
 remote is unreachable.
 
 ### Reconcile directories
@@ -221,19 +203,18 @@ nasphotosync verify-card --json
 ```
 
 `verify-card` answers "is this card safe to format?" from the card side: by
-default it hashes every supported media file in the sync scope and returns
-`safe` only when all of them are proven processed, present on the NAS with the
-same size. `--quick` and `--offline` provide limited results and never return
-`safe`.
+default it hashes the card contents and returns `safe` (human output
+`SAFE TO FORMAT` / Chinese "可以格式化") only when all files are registered and
+present on the NAS with matching size. `--quick` and `--offline` provide limited
+results and never return `safe`.
 
 It never writes the card, appends to the ledger, updates `present`, uploads or
-formats; `present` is still maintained by `reconcile`. By default it only
-confirms that the ledger has the content and that matching-size locations exist
-on the NAS; it does not recompute NAS-side file content hashes, and online
-results carry the `remote_content_not_hashed` warning. A compromised NAS can
-forge both the ledger and files, so `safe` is not an independent trusted backup
-proof. See [`commands.md`](commands.md) section 17 for the full verdict,
-options, JSON fields and exit codes.
+formats; `present` is still maintained by `reconcile`. Online verification only
+performs remote size confirmation, not NAS content hashing; results carry the
+`remote_content_not_hashed` warning. A compromised NAS can forge the ledger and
+files, so `safe` is not an independent trusted backup proof. See
+[`commands.en.md`](commands.en.md) section 17 for full options, verdict rules, JSON
+fields and exit codes.
 
 ### Export the local ledger
 
@@ -241,8 +222,9 @@ options, JSON fields and exit codes.
 nasphotosync ledger export --out ~/nas-photosync-ledger.jsonl
 ```
 
-Merges all local segments into one file for backup or analysis. The exported
-file is written atomically with mode `0600`; symlink segments are skipped.
+Merges all local segments into one file for backup or analysis; see
+[`commands.en.md`](commands.en.md) section 6 for the `0600` permission and export
+safety limits.
 
 ---
 
@@ -340,7 +322,10 @@ temporary disk space.
 Therefore:
 
 - never put the ledger directory on temporary storage;
-- back up the NAS ledger directory (`destination.ledger_root` or `destination.local.ledger_dir`) regularly;
+- back up the NAS ledger directory (`destination.ledger_root` or
+  `destination.local.ledger_dir`) regularly; a merged `ledger export --out FILE`
+  file is created with `0600` permissions and is suitable as backup input or for
+  analysis;
 - keep the ledger directory separate from the photo directory to avoid deleting
   it by mistake.
 
@@ -387,4 +372,4 @@ come from. When several computers share one NAS ledger:
 
 ---
 
-**Related**: [user documentation](README.md) · [commands](commands.md) · [configuration](configuration.md) · [troubleshooting](troubleshooting.md)
+**Related**: [User guide](README.en.md) · [Command reference](commands.en.md) · [Configuration](configuration.en.md) · [Troubleshooting](troubleshooting.en.md)

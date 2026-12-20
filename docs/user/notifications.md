@@ -3,7 +3,7 @@
 > 文档类型：使用指南
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-18
+> 最后更新：2026-12-20
 
 NAS PhotoSync 通过声音和桌面通知告诉你同步结果。它们都是辅助反馈：即使音频服务
 或通知守护不可用，同步也会正常完成，只在日志中记录降级原因。
@@ -167,16 +167,11 @@ feedback:
 
 ### 3.1 事件与载荷
 
-| 事件 | 说明 |
-|---|---|
-| `success` | 同步完成且上传了内容、无失败 |
-| `no_photos` | 空卡或没有新照片 |
-| `partial` | 部分成功：有上传也有失败 |
-| `failure` | 非良性失败，以及 `watch` 配置错误、预检失败、等待超时 |
-| `dry_run` | `--dry-run` 结束（需显式订阅）；`preview` 不触发任何钩子 |
-
-普通 U 盘良性跳过和锁冲突不会触发钩子。事件名、JSON 字段和环境变量不随
-界面语言翻译，适合脚本稳定解析。
+`hooks.commands` 支持同步结果事件 `success`、`no_photos`、`partial`、
+`failure` 和在线预演事件 `dry_run`；`preview` 不触发任何钩子，普通 U 盘良性
+跳过和锁冲突也不会触发。事件触发条件、`watch` 控制流失败归类和非法配置处理
+统一见 [`configuration.md`](configuration.md) 第 9.3 节；事件名、JSON 字段和
+环境变量不随界面语言翻译，适合脚本稳定解析。
 
 命令每次匹配时都会在 stdin 收到一个 UTF-8 JSON 对象，并带有
 `NASPHOTOSYNC_EVENT`、`NASPHOTOSYNC_STATUS`、`NASPHOTOSYNC_EXIT_CODE`、
@@ -184,24 +179,14 @@ feedback:
 `NASPHOTOSYNC_FAILED`、`NASPHOTOSYNC_MOUNT_POINT`、`NASPHOTOSYNC_HOST_ID`、
 `NASPHOTOSYNC_VERSION` 环境变量。JSON 还包含 `verified`、`size_only`、
 `verification_mode`、`device`、`detail`、`host_id`、`version`、`time` 等字段；
-不包含逐文件路径、文件名或 GPS。
+不包含逐文件路径、文件名或 GPS。完整载荷契约见
+[`../dev/design/command-hooks-design.md`](../dev/design/command-hooks-design.md)。
 
 ### 3.2 配置
 
-```yaml
-hooks:
-  commands:
-    - command: ["/usr/local/bin/nas-photosync-notify"]
-      events: ["failure", "partial"]
-      timeout_sec: 10
-```
-
-- 推荐使用 argv 列表；字符串命令用 `shlex.split` 拆分；
-- 默认不经过 shell，需要管道/重定向时写包装脚本；
-- 任意字段非法的条目会被整条禁用并记录 warning；
-- 命令按配置顺序串行执行；超时、非零退出、命令不存在只记录 warning，
-  不影响同步结果和退出码；
-- 命令 stdout/stderr 会被捕获，不会污染 `sync --json`。
+配置块、字段取值、校验规则和命令执行语义见
+[`configuration.md`](configuration.md) 第 9.3 节。接入时把包装脚本配置为
+`hooks.commands` 中的一条 argv 列表，并为它订阅需要的事件即可。
 
 ### 3.3 ntfy 接入示例
 
@@ -226,13 +211,30 @@ curl -fsS \
 ```
 
 ```bash
+# 确保脚本属主是服务运行用户，并具有可执行权限（例如 700）
+sudo chown "$USER:$(id -gn)" /usr/local/bin/nas-photosync-notify
 chmod 700 /usr/local/bin/nas-photosync-notify
-export NTFY_TOPIC='替换为随机长主题'
 ```
 
-再把 `NTFY_TOPIC` 放入运行环境的 systemd 环境文件或 shell 配置中，**不要**
-直接写进 `hooks.commands[].command` 参数，避免出现在进程列表和日志里。
-脚本可以只读取需要的字段；不希望外部服务看到挂载点时不要发送
+在交互终端测试时可直接 `export NTFY_TOPIC='替换为随机长主题'`；但如果要在
+udev 触发服务里使用，systemd 不会继承 shell 配置，需要把环境变量写入受保护
+的环境文件并在 drop-in 中引用，例如：
+
+```ini
+# /etc/systemd/system/nas-photosync-trigger@.service.d/10-notify-env.conf
+[Service]
+EnvironmentFile=/etc/nas-photosync/notify.env
+```
+
+```bash
+sudo install -d -m 700 /etc/nas-photosync
+(umask 077; printf 'NTFY_TOPIC=%s\n' '替换为随机长主题' | sudo tee /etc/nas-photosync/notify.env >/dev/null)
+sudo chown root:root /etc/nas-photosync/notify.env
+sudo systemctl daemon-reload
+```
+
+**不要**把 token/主题直接写进 `hooks.commands[].command` 参数，避免出现在进程
+列表和日志里。脚本可以只读取需要的字段；不希望外部服务看到挂载点时不要发送
 `NASPHOTOSYNC_MOUNT_POINT`。
 
 自建 ntfy 时把脚本中的 `https://ntfy.sh` 换成自己的服务地址，并按需要配置

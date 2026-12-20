@@ -18,6 +18,7 @@ from nas_photosync.app.services import (
     operation_lock,
 )
 from nas_photosync.cli.context import get_config
+from nas_photosync.core.filenames import escape_control_characters
 from nas_photosync.core.i18n import tr
 
 logger = logging.getLogger(__name__)
@@ -51,7 +52,10 @@ def _locked(blocking: bool) -> Callable[[CommandFunc], CommandFunc]:
                 logger.error("%s", exc)
                 # --json 模式下 stdout 必须保持纯净，错误信息改走 stderr
                 stream = sys.stderr if getattr(args, "json", False) else sys.stdout
-                print(tr("Error: %(error)s", error=exc), file=stream)
+                print(
+                    tr("Error: %(error)s", error=escape_control_characters(str(exc))),
+                    file=stream,
+                )
                 return 1
 
         return wrapper

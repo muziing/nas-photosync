@@ -3,7 +3,7 @@
 > Document type: Troubleshooting guide
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-19
+> Last updated: 2026-12-20
 
 This page is organized by symptom. Run the quick diagnostics below first, then
 jump to the matching section.
@@ -81,12 +81,13 @@ Check in order:
 
 7. **Is the lock already held?**
 
-   When the log shows a job is already running, this insert is skipped.
+   When the log shows `Another NAS PhotoSync job is processing a card` or
+   `Another NAS PhotoSync job is running`, this insert is skipped.
 
 On headless systems, also confirm mounting works: with
-`system install-udev --automount`, check that the automount drop-in is installed
-and inspect `udev-mount` errors in the journal; with `/etc/fstab` or a systemd
-mount unit, confirm the mount completes within about 10 seconds.
+`system install-udev --automount`, run `system status` and inspect the English
+journal errors; with `/etc/fstab` or a systemd mount unit, confirm the mount
+completes within about 10 seconds.
 
 ---
 
@@ -134,14 +135,14 @@ nasphotosync inspect --verbose
 Read the reported reason. If needed, specify the mount point or drive letter
 explicitly to use the `manual` strategy.
 
-See [`supported-cards.md`](supported-cards.md) for details.
+See [`supported-cards.en.md`](supported-cards.en.md) for details.
 
 ---
 
 ## 5. Mount point not found
 
-When the log says the mount point for a device cannot be found, the system has
-not mounted it.
+When the log says `Could not find the mount point for device <name>`, the system
+has not mounted it.
 
 Linux desktop:
 
@@ -153,15 +154,14 @@ udisksctl mount -b /dev/sda1
 Headless Linux (with `--automount` enabled):
 
 ```bash
-ls -l /etc/systemd/system/nas-photosync-trigger@.service.d/50-automount.conf
-ls -l /usr/libexec/nas-photosync/nas-photosync-udev-helper
+sudo "$(command -v nasphotosync)" system status
 sudo journalctl -u 'nas-photosync-trigger@*' -n 100 --no-pager
 ```
 
-Confirm the helper exists, is owned by root and is executable (0755). Inspect
-the English `udev-mount` errors in the journal and confirm the file system is
-exfat/vfat/ntfs and the device is a USB/mmc removable candidate. For a manual
-mount (without automount), check:
+Inspect the English mount errors in the journal and confirm the file system is
+exfat/vfat/ntfs and the device is a USB/mmc removable candidate; use
+`system status` if the automount service may be incomplete. For a manual mount
+(without automount), check:
 
 ```bash
 sudo mount -a
@@ -213,7 +213,7 @@ an explicit `false` is rejected by `doctor` and `watch` preflight.
 
 ### WebDAV connection, certificates, and permissions
 
-Run `nasphotosync doctor` (offline) and `nasphotosync doctor` (online) first;
+Run `nasphotosync doctor --offline` and `nasphotosync doctor` (online) first;
 the online check reports reachability and a sanitized error reason.
 
 | Symptom | Check |
@@ -260,13 +260,13 @@ remote SHA-256:
   the log. With WebDAV, check network stability and download timeouts, then
   temporarily switch to `size` if needed.
 
-If the log reports `upload timed out after N seconds`:
+If the log reports an upload or verification timeout (for example `上传超时（N 秒）` or `WebDAV ... timed out`):
 
 - by default the timeout is derived from the file size and
   `transfer.timeout.min_speed_mib_s`, so large videos should no longer be stuck
   at a fixed 300 seconds;
 - on a genuinely slow link, lower `min_speed_mib_s` or raise `max_sec`; see
-  [`configuration.md`](configuration.md) section 6 (`transfer`);
+  [`configuration.en.md`](configuration.en.md) section 6 (`transfer`);
 - temporary files are removed best-effort after a timeout; just run the sync
   again and do not stitch `.temp` files together manually.
 
@@ -286,11 +286,11 @@ If the log reports `Remote rename not completed`:
 If you suspect temporary files from an earlier interruption remain in the NAS
 photo directory:
 
-- normal failures and the next sync clean `.temp` automatically; by default only
-  files older than `transfer.temp.max_age_hours` are removed by age;
-- the local journal lives in `journal/` next to the ledger data directory;
-  successful batches leave no journal and failed ones expire after about 14
-  days;
+- on the next run that enters the upload stage, journal-recorded leftover
+  `.temp` files are cleaned immediately; stale `.temp` files without a journal
+  record are removed according to `transfer.temp.max_age_hours`;
+- the local journal lives in `journal/` under the state directory; successful
+  batches leave no journal and failed ones expire after about 14 days;
 - do not delete `.temp` while a sync is running; confirm no task is active
   first.
 
@@ -352,10 +352,10 @@ nasphotosync reconcile
 nasphotosync audit --hash
 ```
 
-If photos were previously `ignore`d or `forgotten`, use `restore` instead of
-deleting the ledger.
+If photos were previously ignored (`ignored`) or forgotten (`forgotten`), use
+`restore` instead of deleting the ledger.
 
-### `verify-card` reports `NOT SAFE` or `INCOMPLETE`
+### `verify-card` verdict is not `safe` (human output `NOT SAFE` / 不安全 or `INCOMPLETE` / 不完整)
 
 Read the state in the report first; do not format the card directly:
 
@@ -363,7 +363,7 @@ Read the state in the report first; do not format the card directly:
 |---|---|
 | `not_uploaded` | Run `nasphotosync sync` to upload new files |
 | `forgotten` | Run `nasphotosync sync`; use `restore` first if needed |
-| `missing_on_nas` | The NAS file was deleted or renamed; `restore` and sync again, or repair the location with `audit --adopt` |
+| `missing_on_nas` | The NAS file was deleted or renamed; `restore` and sync again, or repair the location with `audit --hash --adopt` |
 | `remote_size_mismatch` | The NAS file may be truncated/replaced; run `nasphotosync audit --hash` |
 | `out_of_scope` | The file is outside `DCIM` (for example Sony `PRIVATE/M4ROOT`); this tool does not sync it automatically; copy it or move it into the sync scope |
 | `ignored` | Allowed by default; for a strict check, add `--strict-ignored`, or `restore` the file |
@@ -373,9 +373,10 @@ Read the state in the report first; do not format the card directly:
 | `empty` | Zero-byte media file; check whether the source file is damaged |
 | `unknown` | Inspect the issue details or log and verify again |
 | `incomplete` + `nas_unreachable` | Check the network; for SFTP check `known_hosts`; for WebDAV check URL, certificate/password, and the extra; or run `status` first |
-| `incomplete` + `ledger_incomplete` | The ledger or local mirror is incomplete; run `ledger pull --force` / `status` first |
+| `incomplete` + `ledger_incomplete` | Ledger segments are incomplete or the local mirror is abnormal; run `ledger pull --force` / `status` first |
 
-Format the card only on `SAFE TO FORMAT` with exit code 0. `verify-card` does
+Format the card only when JSON `status` is `safe` (human verdict
+`SAFE TO FORMAT` / Chinese UI "可以格式化") with exit code 0. `verify-card` does
 not upload or repair anything; rerun it after fixing the cause.
 
 ---
@@ -404,6 +405,15 @@ cross-platform safety rules:
 - files on the source card are never renamed or modified; these rules only
   affect target names on the NAS, while the ledger `src` records the safe name
   seen during scanning.
+
+Terminal output, logs and JSON safely escape untrusted text:
+
+- control characters in human-readable output and logs appear as visible
+  escapes, while ordinary paths remain readable;
+- `--json` output is always valid JSON; field names, status values and warning
+  codes are never translated;
+- logs never include GPS coordinates or sensitive EXIF fields such as serial
+  numbers, owner, artist or copyright.
 
 If the time zone is wrong:
 
@@ -466,16 +476,17 @@ udisksctl unmount -b /dev/sda1
 findmnt /media/user/SD_CARD
 ```
 
-With `system install-udev --automount`, the helper-owned mount is unmounted by
-the systemd service when it exits. Prefer `source.eject: "never"` and inspect
-`udev-unmount` in `journalctl -u 'nas-photosync-trigger@*'`. Without automount,
-a headless server can set `source.eject: "never"` and manage mounting manually.
+With `system install-udev --automount`, the service-owned mount is unmounted by
+systemd when the service exits. Prefer `source.eject: "never"` and inspect the
+unmount log in `journalctl -u 'nas-photosync-trigger@*'`. Without automount, a
+headless server can set `source.eject: "never"` and manage mounting manually.
 
 ---
 
 ## 13. The lock is held
 
-When the log or terminal reports that another NAS PhotoSync job is running:
+When the log or terminal reports `Another NAS PhotoSync operation is running` or
+`Another NAS PhotoSync job is running`:
 
 - the current version has no concurrency;
 - wait for the running sync or maintenance job to finish;
@@ -487,29 +498,10 @@ When the log or terminal reports that another NAS PhotoSync job is running:
 
 ## 14. Resetting local state
 
-Stop any running sync first, then:
-
-```bash
-# Show the cache and manifest paths
-nasphotosync status
-
-# Back up, then delete (example paths)
-mv ~/.local/share/nas-photosync/cache.db ~/.local/share/nas-photosync/cache.db.bak
-mv ~/.local/share/nas-photosync/manifest.db ~/.local/share/nas-photosync/manifest.db.bak
-
-# Pull again and rebuild
-nasphotosync ledger pull
-nasphotosync rebuild
-```
-
-Never delete:
-
-- the ledger directory on the NAS;
-- the local `outbox`;
-- the private key and `known_hosts`.
-
-See [`ledger-and-recovery.md`](ledger-and-recovery.md) for the ledger and
-recovery.
+Stop any running sync first. See [`ledger-and-recovery.en.md`](ledger-and-recovery.en.md)
+section 7 for backing up, deleting, and rebuilding the cache and manifest; never
+delete the ledger directory on the NAS, the local `outbox`, the private key, or
+`known_hosts`.
 
 ---
 
@@ -527,17 +519,10 @@ Windows:
 C:\Users\<username>\.local\share\nas-photosync\logs\nasphotosync.log
 ```
 
-Exit codes:
-
-| Exit code | Meaning |
-|---|---|
-| 0 | Success or benign skip |
-| 1 | Sync failed, no card recognized, or the lock is held |
-| 2 | Argument / configuration / environment error |
-| 3 | `watch` wait timed out |
-| 130 | Ctrl+C |
-
-See [`commands.md`](commands.md) for the complete command reference.
+Exit codes differ by command: see [`commands.en.md`](commands.en.md) section 12 and
+the per-command sections for full semantics and exit-code tables for
+`sync`/`watch`, `inspect`, `preview`, `verify-card`, `doctor`, `system`, and
+maintenance commands.
 
 ---
 
@@ -612,7 +597,7 @@ docker inspect -f '{{json .Mounts}}' nas-photosync
 
 The full symptom table for container issues (card not visible, full hashing,
 permission denied, log growth, broken hot-plug) is in
-[`install-nas-docker.md`](install-nas-docker.md) section 8. The image layout,
+[`install-nas-docker.en.md`](install-nas-docker.en.md) section 8. The image layout,
 permission model, and distribution are described in
 [`../dev/design/docker-deployment-design.md`](../dev/design/docker-deployment-design.md).
 
@@ -691,13 +676,11 @@ sudo "$(command -v nasphotosync)" system uninstall-timers
 
 - When running directly as root without `SUDO_USER`, pass `--user YOUR_USER`;
   installing the service as root is refused;
-- If a source script reports `untrusted path`, a script, message or template is a
-  symlink, has an untrusted owner or is group/world-writable (non-private group);
-  fix ownership and permissions and retry;
-- `--automount` installs and `system status` tracks the managed helper
-  `/usr/libexec/nas-photosync/nas-photosync-udev-helper`; uninstalling removes
-  the file and empty directory.
+- If a source install script reports an untrusted path, check the ownership and
+  write permissions of scripts, messages and templates, fix them and retry;
+- `system uninstall-udev` removes all files managed by `--automount` without
+  touching configuration, ledger or photos.
 
 ---
 
-**Related**: [user documentation](README.md) · [commands](commands.md) · [configuration](configuration.md) · [troubleshooting](troubleshooting.md)
+**Related**: [User guide](README.en.md) · [Command reference](commands.en.md) · [Configuration](configuration.en.md)

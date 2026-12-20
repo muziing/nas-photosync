@@ -85,6 +85,7 @@ class TestDatabaseEdgeCases:
         db_path = tmp_path / "test.db"
         original = b"not a valid sqlite database"
         db_path.write_bytes(original)
+        db_path.chmod(0o600)
 
         store = LedgerStore(str(db_path))
 

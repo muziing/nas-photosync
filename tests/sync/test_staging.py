@@ -106,6 +106,7 @@ def run_staging(
     mount_point: Path | None = None,
     udev_mode: bool = False,
     before_upload: Any = None,
+    record_manifest_hashes: bool = True,
 ) -> SyncResult:
     """执行一次暂存与上传，默认把上传阶段替换成空统计"""
     active_plan = plan or FastSkipPlan.candidates_only(
@@ -135,6 +136,7 @@ def run_staging(
             detected_mount=mount_point,
             udev_mode=udev_mode,
             before_upload=before_upload or (lambda: None),
+            record_manifest_hashes=record_manifest_hashes,
         )
     result.process = process  # type: ignore[attr-defined]
     return result
@@ -467,6 +469,40 @@ class TestStagingManifest:
         assert entries[relpath].content_hash == (hashlib.sha256(b"A" * 100).hexdigest())
         record = manifest.get_card(CARD_ID)
         assert record is not None and record.initialized is True
+        manifest.close()
+
+    def test_untrusted_manifest_skips_manifest_updates(self, tmp_path):
+        """清单不可信时即使未传 flag 也不写哈希或初始化状态"""
+        card = tmp_path / "card"
+        photo = write_photo(card, "IMG_0001.JPG", b"A" * 100)
+        manifest = MagicMock()
+        manifest.trusted_permissions = False
+        deps = make_deps(tmp_path, manifest=manifest)
+
+        result = run_staging([photo], deps, mount_point=card)
+
+        assert result.status is SyncStatus.SUCCESS
+        assert uploaded_names(result) == ["IMG_0001.JPG"]
+        manifest.upsert_entry.assert_not_called()
+        manifest.mark_initialized.assert_not_called()
+
+    def test_record_manifest_hashes_false_skips_verified_entries(self, tmp_path):
+        """缓存不可信时不把本轮 staged.hashed 写成已验证清单条目"""
+        card = tmp_path / "card"
+        photo = write_photo(card, "IMG_0001.JPG", b"A" * 100)
+        manifest = ManifestStore(tmp_path / "manifest.db")
+        deps = make_deps(tmp_path, manifest=manifest)
+
+        result = run_staging(
+            [photo],
+            deps,
+            mount_point=card,
+            record_manifest_hashes=False,
+        )
+
+        assert result.status is SyncStatus.SUCCESS
+        assert uploaded_names(result) == ["IMG_0001.JPG"]
+        assert manifest.entries_for_card(CARD_ID) == {}
         manifest.close()
 
     def test_manifest_failures_do_not_block_sync(self, tmp_path, caplog):

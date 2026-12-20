@@ -15,6 +15,7 @@ from typing import Any
 
 from nas_photosync.app.runtime import Runtime
 from nas_photosync.app.services import identify_card, inspect_card
+from nas_photosync.core.filenames import escape_control_characters
 from nas_photosync.core.i18n import tr
 from nas_photosync.core.preview import (
     PREVIEW_WARNING_CACHE_MISSING,
@@ -297,17 +298,27 @@ def _print_preview_human(result: PreviewResult) -> None:
         result: 预览结果
     """
     if result.mount_point is not None:
-        print(tr("Mount point: %(path)s", path=result.mount_point))
+        print(
+            tr(
+                "Mount point: %(path)s",
+                path=escape_control_characters(str(result.mount_point)),
+            )
+        )
     if result.status in {
         PreviewStatus.NOT_CAMERA_CARD,
         PreviewStatus.MOUNT_NOT_FOUND,
         PreviewStatus.ERROR,
     }:
         detail = result.detail or result.status.value
-        print(tr("Error: %(error)s", error=detail))
+        print(tr("Error: %(error)s", error=escape_control_characters(detail)))
         return
     if result.card_id:
-        print(tr("Card ID: %(card_id)s", card_id=result.card_id))
+        print(
+            tr(
+                "Card ID: %(card_id)s",
+                card_id=escape_control_characters(result.card_id),
+            )
+        )
     if result.status is PreviewStatus.NO_PHOTOS:
         print(tr("No photos on the SD card"))
         return
@@ -336,7 +347,7 @@ def _print_preview_human(result: PreviewResult) -> None:
         print(
             tr(
                 "Warning: %(warning)s",
-                warning=_preview_warning_label(warning),
+                warning=escape_control_characters(_preview_warning_label(warning)),
             )
         )
 
@@ -347,7 +358,10 @@ def _print_preview_human(result: PreviewResult) -> None:
         directory = posixpath.dirname(relative) or "."
         directories[directory] = directories.get(directory, 0) + 1
         if shown < 100:
-            print(f"{item.source} -> {item.target}")
+            print(
+                f"{escape_control_characters(str(item.source))} -> "
+                f"{escape_control_characters(item.target)}"
+            )
             shown += 1
     if result.candidate_count > shown:
         print(
@@ -360,7 +374,8 @@ def _print_preview_human(result: PreviewResult) -> None:
         print(tr("No new photos to preview"))
         return
     summary = ", ".join(
-        f"{name}: {count}" for name, count in sorted(directories.items())
+        f"{escape_control_characters(name)}: {count}"
+        for name, count in sorted(directories.items())
     )
     print(tr("Target directories: %(summary)s", summary=summary or "-"))
 
@@ -423,14 +438,14 @@ def _ensure_known_host(runtime: Runtime) -> bool:
         print(
             tr(
                 "Error: no host key for [%(host)s]:%(port)s in known_hosts.",
-                host=ssh_config.host,
+                host=escape_control_characters(ssh_config.host),
                 port=ssh_config.port,
             )
         )
         print(
             tr(
                 "Check the NAS host key and add it to %(path)s",
-                path=ssh_config.known_hosts_path,
+                path=escape_control_characters(str(ssh_config.known_hosts_path)),
             )
         )
     else:
@@ -468,10 +483,12 @@ def _print_status(
         for row in recent:
             print(
                 "  {event:<10} {time} {tz:<20} {name}".format(
-                    event=row["last_event"],
-                    time=row["taken_at"] or row["event_ts"],
-                    tz=row["tz"] or "-",
-                    name=row["name"] or "-",
+                    event=escape_control_characters(str(row["last_event"])),
+                    time=escape_control_characters(
+                        str(row["taken_at"] or row["event_ts"])
+                    ),
+                    tz=escape_control_characters(str(row["tz"] or "-")),
+                    name=escape_control_characters(str(row["name"] or "-")),
                 )
             )
 

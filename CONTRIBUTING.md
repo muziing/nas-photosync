@@ -61,8 +61,8 @@ uv run python devtools/check-coverage.py
 # 文档链接检查
 uv run pytest tests/test_docs_links.py -q --no-cov
 
-# 构建
-uv build
+# 构建（先 uv sync --locked 安装锁定的 uv-build 后端）
+uv build --no-build-isolation
 ```
 
 提交前请至少运行：
@@ -79,7 +79,7 @@ uv run pre-commit run --all-files
 src/nas_photosync/
 ├── app/         组合根：配置、日志、运行时装配、watch 入口
 ├── cli/         参数解析、命令分发、输出、锁装饰器
-├── core/        无 I/O 模型与常量
+├── core/        模型、常量与仅依赖标准库的跨层安全文件原语
 ├── source/      相机卡识别、挂载点查找、卸载生命周期
 ├── ledger/      NAS 账本客户端
 ├── media/       EXIF、扫描、哈希、时区、重命名
@@ -125,7 +125,9 @@ CI 会在 Linux 上运行静态检查、完整测试和覆盖率门禁，在 Win
 - 用户文档必须中英双语：中文为准，英文镜像放 `docs/user/` 同目录、以 `.en.md` 结尾，
   根入口英文为 `README.en.md`；开发文档只保留中文；
 - 文档标题下保留“文档类型 / 状态 / 最后更新”等元数据；
-- 使用相对链接，不写死仓库绝对路径；
+- 站点内互相链接使用相对链接；引用不进入文档站点的仓库文件（如
+  `docs/README.md`、`scripts/README.md`）时使用 GitHub 仓库绝对 URL（规则见
+  `docs/README.md` 第 8 节）；
 - 实施跟踪、会话日志和临时进度快照不纳入仓库；
 - 用户可见行为变化必须同步更新对应用户文档。
 

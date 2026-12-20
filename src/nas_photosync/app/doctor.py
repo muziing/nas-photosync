@@ -347,6 +347,16 @@ def run_doctor(config: Config, *, online: bool = False) -> dict[str, Any]:
     checks.append(
         _check_private_path(cache_dir, "cache_dir_permissions", directory=True)
     )
+    checks.append(
+        _check_private_path(
+            config.database_path, "database_permissions", directory=False
+        )
+    )
+    checks.append(
+        _check_private_path(
+            config.manifest_path, "manifest_permissions", directory=False
+        )
+    )
 
     mount_point = str(config.source.get("mount_point", "") or "").strip()
     if mount_point:

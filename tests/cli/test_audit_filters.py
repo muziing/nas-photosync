@@ -9,6 +9,7 @@ import pytest
 from nas_photosync.cli.commands.maintenance import (
     _filter_known_locations,
     _known_location_timestamp,
+    _parse_optional_int,
     _parse_since,
     _parse_size,
 )
@@ -177,3 +178,79 @@ def test_naive_timestamps_and_invalid_name_fallback() -> None:
         == datetime(2026, 12, 2, tzinfo=UTC).timestamp()
     )
     assert _known_location_timestamp({"taken_at": "bad"}) is None
+
+
+class TestParseSizeBounds:
+    """--max-size 溢出与超大值防御"""
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "9" * 400,
+            "9" * 400 + "T",
+            "1" + "0" * 20 + "G",
+            "99999999999999999999999999999999999999999999999999T",
+        ],
+    )
+    def test_too_large_raises_value_error(self, text: str) -> None:
+        """超大值抛出 ValueError 而不是 OverflowError"""
+        with pytest.raises(ValueError, match="too large"):
+            _parse_size(text)
+
+    def test_max_boundary_values(self) -> None:
+        """接近上限的合法值仍可解析"""
+        assert _parse_size("8388607T") == 8388607 * 1024**4
+
+
+class TestParseOptionalInt:
+    """audit nice/ionice 整数配置解析"""
+
+    def test_none_and_valid(self, caplog) -> None:
+        """未配置返回 None，合法整数原样返回"""
+        import logging
+
+        assert (
+            _parse_optional_int(None, name="audit.nice", minimum=-20, maximum=19)
+            is None
+        )
+        with caplog.at_level(logging.WARNING):
+            assert (
+                _parse_optional_int(19, name="audit.nice", minimum=-20, maximum=19)
+                == 19
+            )
+            assert (
+                _parse_optional_int(-20, name="audit.nice", minimum=-20, maximum=19)
+                == -20
+            )
+            assert (
+                _parse_optional_int(3, name="audit.ionice_class", minimum=0, maximum=3)
+                == 3
+            )
+        assert "ignoring" not in caplog.text
+
+    @pytest.mark.parametrize(
+        "value",
+        [True, 1.5, "19", float("nan")],
+    )
+    def test_invalid_types_warn_and_ignore(self, value: object, caplog) -> None:
+        """非整数类型告警并忽略"""
+        import logging
+
+        with caplog.at_level(logging.WARNING):
+            assert (
+                _parse_optional_int(value, name="audit.nice", minimum=-20, maximum=19)
+                is None
+            )
+        assert "must be an integer" in caplog.text
+
+    @pytest.mark.parametrize("value", [-21, 20, 10**400])
+    def test_out_of_range_warns_and_ignores(self, value: int, caplog) -> None:
+        """越界整数告警并忽略"""
+        import logging
+
+        with caplog.at_level(logging.WARNING):
+            assert (
+                _parse_optional_int(value, name="audit.nice", minimum=-20, maximum=19)
+                is None
+            )
+        assert "must be between" in caplog.text

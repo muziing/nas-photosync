@@ -88,6 +88,7 @@ def stage_and_upload(
     detected_mount: Path | None,
     udev_mode: bool,
     before_upload: Callable[[], SyncResult | None],
+    record_manifest_hashes: bool = True,
 ) -> SyncResult:
     """
     暂存候选照片、内联计算哈希并上传新照片
@@ -107,6 +108,8 @@ def stage_and_upload(
         detected_mount: 已识别的挂载点，用于结果对象
         udev_mode: 是否由 udev 触发（无新照片时不响铃）
         before_upload: 每批上传前的检查回调，返回非空结果时中止
+        record_manifest_hashes: 是否把本轮暂存哈希写入清单并标记已验证；
+            本地账本缓存权限异常时为 ``False``，避免不可信结果持久化
 
     Returns:
         结构化同步结果
@@ -206,7 +209,11 @@ def stage_and_upload(
         duplicate_content += staged.duplicate
         new_count += len(staged.uploads)
 
-        _record_hashes(deps.manifest, card, mount_point, staged.hashed, now)
+        if record_manifest_hashes and (
+            deps.manifest is None
+            or getattr(deps.manifest, "trusted_permissions", True) is not False
+        ):
+            _record_hashes(deps.manifest, card, mount_point, staged.hashed, now)
 
         logger.info(
             "Batch %s/%s: %s new, %s already processed, %s duplicate content, "

@@ -3,7 +3,7 @@
 > Document type: Installation prerequisites
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-16
+> Last updated: 2026-12-20
 
 NAS PhotoSync supports three targets:
 
@@ -15,16 +15,16 @@ NAS PhotoSync supports three targets:
   the optional `nas-photosync[webdav]` extra, for NAS devices without SSH.
 
 This page uses SSH/SFTP as the example; see section 2.2 of
-[`configuration.md`](configuration.md) for `local` and section 4.3 for the native
+[`configuration.en.md`](configuration.en.md) for `local` and section 4.3 for the native
 `webdav` backend. If you upload over SSH from a Linux desktop, headless Linux
 host or Windows, complete this page first.
 
 When you are done, continue with the guide for your platform:
 
-- Linux desktop: [`install-linux-desktop.md`](install-linux-desktop.md)
-- Headless Linux: [`install-linux-headless.md`](install-linux-headless.md)
-- Windows: [`install-windows.md`](install-windows.md)
-- Docker on a NAS with USB: [`install-nas-docker.md`](install-nas-docker.md)
+- Linux desktop: [`install-linux-desktop.en.md`](install-linux-desktop.en.md)
+- Headless Linux: [`install-linux-headless.en.md`](install-linux-headless.en.md)
+- Windows: [`install-windows.en.md`](install-windows.en.md)
+- Docker on a NAS with USB: [`install-nas-docker.en.md`](install-nas-docker.en.md)
 
 ---
 
@@ -38,6 +38,20 @@ You need:
 - a persistent directory for the ledger, also writable by that user;
 - a stable network between the NAS and your machine, able to sustain long
   uploads.
+
+Tool prerequisites: NAS PhotoSync installs no Python or agent on the NAS, but
+the SFTP backend relies on standard NAS commands:
+
+- normal SFTP sync needs basic commands such as `ssh`, `sftp`, `find`, `mkdir`,
+  `cat`, and `mv`;
+- SFTP `reconcile` / `audit --hash` need GNU `find` and `sha256sum` (optional
+  `nice`, `ionice`);
+- SFTP `ledger import --from-nas` / `audit --hash --adopt` additionally need
+  `exiftool`;
+- `backend: local` runs `exiftool` on the machine running NAS PhotoSync for
+  import/adoption (the Docker image includes it);
+- `backend: webdav` streams files to the client and uses built-in parsers, so
+  it does not depend on `exiftool`.
 
 Example paths used by NAS PhotoSync by default:
 
@@ -75,7 +89,7 @@ that:
 
 ## 2. Prepare SSH keys
 
-NAS PhotoSync only uses key authentication and never stores passwords. Ed25519
+The SFTP backend only uses key authentication and never stores passwords. Ed25519
 keys are recommended.
 
 ### Linux / macOS
@@ -100,7 +114,7 @@ ssh-copy-id -i ~/.ssh/id_ed25519.pub -p 2222 YOUR_NAS_USER@YOUR_NAS_HOST
 # Skip if the key already exists
 ssh-keygen -t ed25519 -f "$env:USERPROFILE\.ssh\id_ed25519"
 
-# Print the public key and append it to ~/.ssh/authorized_keys on the NAS manually
+# Print the public key, then append it manually to ~/.ssh/authorized_keys on the NAS
 Get-Content "$env:USERPROFILE\.ssh\id_ed25519.pub"
 ```
 
@@ -185,8 +199,8 @@ permissions or paths first.
 
 ## 5. Security notes
 
-- Never put passwords in the configuration file; NAS PhotoSync does not read any
-  password field;
+- Never put passwords in the configuration file; the SFTP backend does not read
+  any password field (WebDAV passwords live in a separate `password_file`);
 - Keep the private key readable by the current user only (usually `600` on
   Linux);
 - Use a dedicated or restricted account on the NAS; do not use `root`;
@@ -201,20 +215,19 @@ permissions or paths first.
 When this page is complete:
 
 - Linux desktop users continue with
-  [`install-linux-desktop.md`](install-linux-desktop.md);
+  [`install-linux-desktop.en.md`](install-linux-desktop.en.md);
 - Headless Linux users continue with
-  [`install-linux-headless.md`](install-linux-headless.md);
-- Windows users continue with [`install-windows.md`](install-windows.md);
+  [`install-linux-headless.en.md`](install-linux-headless.en.md);
+- Windows users continue with [`install-windows.en.md`](install-windows.en.md);
 - NAS Docker + USB reader users go directly to
-  [`install-nas-docker.md`](install-nas-docker.md) (no SSH needed);
-- `backend: local` users do not need SSH; `backend: webdav` users install the
-  extra and configure the password file, certificate, and WebDAV URL as
-  described in section 4.3 of [`configuration.md`](configuration.md), and then
-  configure the target as described in
-  [`configuration.md`](configuration.md).
+  [`install-nas-docker.en.md`](install-nas-docker.en.md) (no SSH needed);
+- `backend: local` users do not need SSH and can configure the target directly
+  as described in [`configuration.en.md`](configuration.en.md);
+- `backend: webdav` users install the extra and configure the password file,
+  certificate, and WebDAV URL as described in section 4.3 of the same document.
 
-See [`configuration.md`](configuration.md) for the complete field reference.
+See [`configuration.en.md`](configuration.en.md) for the complete field reference.
 
 ---
 
-**Related**: [user documentation](README.md) · [commands](commands.md) · [configuration](configuration.md) · [troubleshooting](troubleshooting.md)
+**Related**: [User guide](README.en.md) · [Command reference](commands.en.md) · [Configuration](configuration.en.md) · [Troubleshooting](troubleshooting.en.md)

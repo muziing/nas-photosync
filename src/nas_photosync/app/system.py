@@ -554,6 +554,19 @@ def _dropin_needs_migration(content: str, context: SystemContext) -> bool:
             return True
         if any(marker in inspected for marker in _UNSAFE_ROOT_PATH_MARKERS):
             return True
+        if secure_helper in value:
+            try:
+                original_tokens = shlex.split(value[1:].strip())
+            except ValueError:
+                original_tokens = value[1:].strip().split()
+            # SEC-03 版本的 helper drop-in 未传入运行用户/组，升级后需重写为
+            # 带 uid/gid/umask=077 权限隔离的新调用格式。
+            if (
+                "mount" in original_tokens
+                and original_tokens
+                and original_tokens[-1] == "%i"
+            ):
+                return True
     return False
 
 

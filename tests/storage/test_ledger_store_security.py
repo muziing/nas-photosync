@@ -460,3 +460,92 @@ class TestMirrorCrlf:
             assert seen and all(value == "" for value in seen)
         finally:
             store.close()
+
+
+class TestLedgerSegmentResourceLimits:
+    """账本段大小、行数与单行大小上限"""
+
+    def test_apply_segment_file_size_limit_non_strict_and_strict(
+        self, tmp_path, monkeypatch, caplog
+    ) -> None:
+        import nas_photosync.storage.ledger_store as store_module
+
+        path = tmp_path / "seg.jsonl"
+        _write_exact(path, _event("a").to_json() + "\n")
+        monkeypatch.setattr(store_module, "MAX_LEDGER_SEGMENT_BYTES", 10)
+        store = LedgerStore(tmp_path / "cache.db")
+        try:
+            with caplog.at_level("ERROR"):
+                assert store.apply_segment_file(path) == 0
+            assert "exceeds size limit" in caplog.text
+            with pytest.raises(ValueError, match="exceeds size limit"):
+                store.apply_segment_file(path, strict=True)
+        finally:
+            store.close()
+
+    def test_apply_segment_file_line_and_line_byte_limits(
+        self, tmp_path, monkeypatch, caplog
+    ) -> None:
+        import nas_photosync.storage.ledger_store as store_module
+
+        path = tmp_path / "seg.jsonl"
+        lines = [_event("a").to_json(), _event("b").to_json()]
+        _write_exact(path, "\n".join(lines) + "\n")
+        store = LedgerStore(tmp_path / "cache.db")
+        try:
+            monkeypatch.setattr(store_module, "MAX_LEDGER_SEGMENT_LINES", 1)
+            with caplog.at_level("ERROR"):
+                assert store.apply_segment_file(path) == 0
+            assert "line limit" in caplog.text
+            with pytest.raises(ValueError, match="line limit"):
+                store.apply_segment_file(path, strict=True)
+
+            monkeypatch.setattr(store_module, "MAX_LEDGER_SEGMENT_LINES", 100)
+            monkeypatch.setattr(store_module, "MAX_LEDGER_LINE_BYTES", 5)
+            with caplog.at_level("WARNING"):
+                assert store.apply_segment_file(path) == 0
+            assert "Skipping oversized ledger line" in caplog.text
+            with pytest.raises(ValueError, match="exceeds 5 bytes"):
+                store.apply_segment_file(path, strict=True)
+        finally:
+            store.close()
+
+    def test_rebuild_skips_oversized_mirror_segment(
+        self, tmp_path, monkeypatch, caplog
+    ) -> None:
+        import nas_photosync.storage.ledger_store as store_module
+
+        mirror = tmp_path / "mirror"
+        segment = mirror / "host-1" / "seg.jsonl"
+        segment.parent.mkdir(parents=True)
+        _write_exact(segment, _event("a").to_json() + "\n")
+        monkeypatch.setattr(store_module, "MAX_LEDGER_SEGMENT_BYTES", 10)
+        store = LedgerStore(tmp_path / "cache.db")
+        try:
+            with caplog.at_level("ERROR"):
+                assert store.rebuild_from_mirror(mirror) == 0
+            assert "Skipping unsafe or unreadable" in caplog.text
+            assert store.count() == 0
+        finally:
+            store.close()
+
+
+def test_mirror_sidecar_size_limit(tmp_path, monkeypatch, caplog) -> None:
+    """镜像边车读取前按小上限拒绝超大文件"""
+    import nas_photosync.storage.ledger_store as store_module
+
+    mirror = tmp_path / "mirror"
+    segment = mirror / "host-1" / "seg.jsonl"
+    segment.parent.mkdir(parents=True)
+    content = _event("a").to_json() + "\n"
+    _write_exact(segment, content)
+    sidecar = segment.with_name(segment.name + ".sha256")
+    _write_exact(sidecar, _hash(content) + "\n")
+    monkeypatch.setattr(store_module, "MAX_LEDGER_SIDECAR_BYTES", 8)
+    store = LedgerStore(tmp_path / "cache.db")
+    try:
+        with caplog.at_level("ERROR"):
+            assert store.rebuild_from_mirror(mirror) == 0
+        assert "mirror sidecar exceeds size limit" in caplog.text
+    finally:
+        store.close()

@@ -17,6 +17,8 @@ class WatchSettings:
     poll_interval_sec: float
     settle_sec: float
     timeout_sec: float
+    loop_interval_sec: float
+    removed_settle_sec: float
 
 
 @dataclass(frozen=True)

@@ -55,7 +55,8 @@ class TimezoneResolver:
                 logger.warning("GPS time zone inference failed (coordinates hidden)")
                 return None
         except Exception as e:
-            logger.error("GPS time zone inference failed: %s", e)
+            # 只记录异常类型，避免第三方库错误文本回显精确坐标
+            logger.error("GPS time zone inference failed (%s)", type(e).__name__)
             return None
 
     def resolve_timezone_for_photo(

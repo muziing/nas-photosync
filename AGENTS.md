@@ -3,7 +3,7 @@
 > 本文件面向在本仓库工作的 AI agent 和贡献者，说明项目背景、代码地图、
 > 必须遵守的规则和常见坑。
 >
-> 最后更新：2026-12-19
+> 最后更新：2026-12-20
 >
 > 如果本文件与全局 `~/.config/opencode/AGENTS.md` 冲突，以本文件为准。
 > 特别注意：**本项目使用 Ruff，不使用 black / flake8 / isort 独立命令。**
@@ -41,7 +41,7 @@ NAS PhotoSync 把相机 SD 卡中的照片和视频同步到 NAS：
 |---|---|
 | 用户安装、配置、命令、排障 | `docs/user/`，入口 `docs/user/README.md` |
 | 开发环境、常用命令、代码结构、扩展步骤 | `docs/dev/development.md` |
-| 安全加固待办、阶段与验收项 | `docs/dev/security-hardening.md`、`docs/dev/roadmap.md` §4.4 |
+| 安全加固完成基线、阶段与安全边界 | `docs/dev/security-hardening.md`、`docs/dev/roadmap.md` §4.4 |
 | 包结构、依赖方向、运行时装配 | `docs/dev/architecture.md` |
 | 账本数据模型、删除/恢复、对账/审计 | `docs/dev/design/ledger-design.md` |
 | 快速跳过 L0/L1/L2、漏传边界 | `docs/dev/design/fast-skip-design.md` |
@@ -120,8 +120,8 @@ uv run pytest tests/test_docs_links.py -q --no-cov
 uv run mkdocs serve
 uv run mkdocs build --strict
 
-# 构建
-uv build
+# 构建（先 uv sync --locked 安装锁定的 uv-build 后端）
+uv build --no-build-isolation
 ```
 
 ---
@@ -132,7 +132,7 @@ uv build
 src/nas_photosync/
 ├── app/             组合根：配置、日志、运行时装配、run/watch 入口
 ├── cli/             参数解析、命令分发、输出、锁装饰器
-├── core/            无 I/O 模型与常量（PhotoFile、事件、结果、退出码）
+├── core/            模型、常量与仅依赖标准库的跨层安全文件原语（PhotoFile、事件、结果、退出码、fsutil/filenames）
 ├── source/          相机卡识别、挂载点查找、卸载生命周期
 ├── ledger/          NAS 账本客户端
 ├── media/           EXIF、扫描、哈希、时区、重命名
@@ -203,8 +203,12 @@ uv run pre-commit run --all-files
 其中 pre-commit 还包含：
 
 - trailing whitespace、end-of-file、YAML、merge conflict、大小写冲突、私钥检测；
+- `docstrings`（docstring 覆盖率）、`version`（版本一致性）、`windows-compat`
+  （Windows 测试兼容性静态检查）；
 - shellcheck（`scripts/*.sh`，`-S warning`）；
 - pytest 和行/分支覆盖率检查。
+
+完整 hook 列表与参数见 `.pre-commit-config.yaml`。
 
 覆盖率门禁：
 
@@ -248,8 +252,8 @@ uv run pre-commit run --all-files
 
 ### 5.5 日志、错误与反馈
 
-- 日志固定英文，包含足够上下文（设备、挂载点、照片数、失败原因），便于跨语言
-  排障与检索；用户可见文案才走 `tr()`，日志不要调用 `tr()`；
+- 日志以英文为主（新增日志必须使用英文），包含足够上下文（设备、挂载点、照片数、
+  失败原因），便于跨语言排障与检索；用户可见文案才走 `tr()`，日志不要调用 `tr()`；
 - 不记录 GPS 坐标、私钥、密码等敏感信息；
 - 同步异常必须转换为 `SyncResult`，不能让异常穿透到 CLI；
 - 声音/通知失败只记录日志，不得影响同步结果或退出码；
@@ -366,8 +370,11 @@ uv run pytest tests/integration/test_scripts.py -q
   `docs/dev/archive/`（已被 `.gitignore` 与 sdist 排除），不得作为当前实现依据；
 - 新文档必须加入 `docs/README.md` 对应地图，并在 `docs/user/README.md` 或
   `docs/dev/README.md` 中建立入口；
-- 文档标题下保留元数据：文档类型、状态、最后更新；
-- 使用相对链接，不写死仓库绝对路径；
+- `docs/` 下中文文档标题下保留元数据：文档类型、状态、最后更新（根门面文件与
+  归档例外见 `docs/dev/README.md`）；
+- 站点内互相链接使用相对链接；引用不进入文档站点的仓库文件（如
+  `docs/README.md`、`scripts/README.md`、`.github/workflows/*`）时使用 GitHub
+  仓库绝对 URL，规则见 `docs/README.md` 第 8 节；
 - **用户文档必须中英双语**：中文是事实来源，英文镜像与中文同目录、以
   `.en.md` 结尾（如 `docs/user/install-nas.en.md`），根入口英文为
   `README.en.md`；`docs/dev/` 及设计/测试文档只保留
@@ -384,9 +391,12 @@ uv run pytest tests/integration/test_scripts.py -q
 
 - 先读 [`docs/dev/design/pypi-distribution-design.md`](docs/dev/design/pypi-distribution-design.md)
   与 [`docs/dev/release.md`](docs/dev/release.md)；
-- 版本号同时改 `pyproject.toml` 与 `src/nas_photosync/core/version.py`，
-  然后运行 `uv run python devtools/check-version.py`；
-- 修改 wheel 内容、模板或 metadata 后运行 `uv build`、
+- 版本号同时改 `pyproject.toml` 与 `src/nas_photosync/core/version.py`
+  （推荐 `uv version --bump ...` 自动更新 `pyproject.toml` 与 `uv.lock`，再同步
+  `version.py`；手动改 `pyproject.toml` 后必须运行 `uv lock`），然后运行
+  `uv run python devtools/check-version.py`；
+- 修改 wheel 内容、模板或 metadata 后运行 `uv sync --locked` 与
+  `uv build --no-build-isolation`、
   `uv run python devtools/check-wheel.py dist/*.whl`、
   `uv run python devtools/check-sdist.py dist/*.tar.gz` 和
   `uv run --locked twine check dist/*`；
@@ -468,7 +478,7 @@ refactor: 收敛配置解析与运行时装配
 
 - 全局指南提到 black/flake8，但本项目统一用 Ruff；不要运行或新增 black/flake8 配置；
 - `source.policy`、`audit.hash_mode` 与 `destination.smb` / `destination.ftp`
-  占位已废弃；加载时会告警并忽略，`config migrate --write` 可清理；
+  占位已废弃；加载时会告警并忽略，`config migrate` 可清理；
   `transfer.verify.mode: auto` 已废弃，会告警并回退 `size`（不再按 `off`）；
 - 原生 SMB/FTP 后端已明确不做：NAS 不开 SSH 时用 `backend: webdav`，SMB/NFS
   用操作系统挂载 + `backend: local`；不要在文档中把它们写成待实现功能；

@@ -3,14 +3,14 @@
 > Document type: Usage guide
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-18
+> Last updated: 2026-12-20
 
 NAS PhotoSync reports sync results through sound and desktop notifications. Both
 are auxiliary feedback: even when the audio service or notification daemon is
 unavailable, the sync still completes normally and only the degradation reason is
 logged.
 
-See [`configuration.md`](configuration.md) for the configuration fields.
+See [`configuration.en.md`](configuration.en.md) for the configuration fields.
 
 ---
 
@@ -169,23 +169,20 @@ another system, use the top-level `hooks.commands` to run external commands.
 Hooks are independent of sound and desktop notifications; turning desktop
 notifications off does not disable hooks.
 
-See section 9.3 of [`configuration.md`](configuration.md) and
+See section 9.3 of [`configuration.en.md`](configuration.en.md) and
 [`../dev/design/command-hooks-design.md`](../dev/design/command-hooks-design.md)
 for full configuration and the JSON contract.
 
 ### 3.1 Events and payload
 
-| Event | Meaning |
-|---|---|
-| `success` | Sync completed with uploads and no failures |
-| `no_photos` | Empty card or no new photos |
-| `partial` | Partial success: some files uploaded, some failed |
-| `failure` | Non-benign failure; also `watch` config errors, preflight failures and wait timeouts |
-| `dry_run` | `--dry-run` finished (must be subscribed explicitly); `preview` triggers no hooks |
-
-Benign skips such as ordinary USB drives and lock contention never trigger
-hooks. Event names, JSON keys and environment variable names are never
-translated, so scripts can parse them reliably.
+`hooks.commands` supports the sync-result events `success`, `no_photos`,
+`partial`, `failure`, and the online dry-run event `dry_run`; `preview` triggers
+no hooks, and ordinary USB drive benign skips or lock conflicts do not trigger
+hooks either. Event conditions, `watch` control-flow failure classification, and
+invalid-entry handling are documented in
+[`configuration.en.md`](configuration.en.md) section 9.3. Event names, JSON
+keys, and environment variable names are never translated, so scripts can parse
+them reliably.
 
 Each matching command receives a UTF-8 JSON object on stdin and environment
 variables `NASPHOTOSYNC_EVENT`, `NASPHOTOSYNC_STATUS`, `NASPHOTOSYNC_EXIT_CODE`,
@@ -193,26 +190,16 @@ variables `NASPHOTOSYNC_EVENT`, `NASPHOTOSYNC_STATUS`, `NASPHOTOSYNC_EXIT_CODE`,
 `NASPHOTOSYNC_FAILED`, `NASPHOTOSYNC_MOUNT_POINT`, `NASPHOTOSYNC_HOST_ID` and
 `NASPHOTOSYNC_VERSION`. The JSON also contains `verified`, `size_only`,
 `verification_mode`, `device`, `detail`, `host_id`, `version` and `time`; it
-never contains per-file paths, filenames or GPS.
+never contains per-file paths, filenames or GPS. See
+[`../dev/design/command-hooks-design.md`](../dev/design/command-hooks-design.md)
+for the full payload contract.
 
 ### 3.2 Configuration
 
-```yaml
-hooks:
-  commands:
-    - command: ["/usr/local/bin/nas-photosync-notify"]
-      events: ["failure", "partial"]
-      timeout_sec: 10
-```
-
-- argv lists are recommended; string commands are split with `shlex.split`;
-- no shell is used by default; write a wrapper script when pipes or redirection
-  are needed;
-- an entry with any invalid field is disabled as a whole with a warning;
-- commands run serially in configuration order; timeouts, non-zero exits and
-  missing commands only log a warning and never change the sync result or exit
-  code;
-- command stdout/stderr are captured and never pollute `sync --json`.
+See [`configuration.en.md`](configuration.en.md) section 9.3 for the
+configuration block, field values, validation rules, and command execution
+semantics. To integrate, add the wrapper script as an argv-list entry under
+`hooks.commands` and subscribe it to the events you need.
 
 ### 3.3 ntfy example
 
@@ -238,15 +225,33 @@ curl -fsS \
 ```
 
 ```bash
+# Make sure the script is owned by the service user and executable (for example 700)
+sudo chown "$USER:$(id -gn)" /usr/local/bin/nas-photosync-notify
 chmod 700 /usr/local/bin/nas-photosync-notify
-export NTFY_TOPIC='replace-with-a-long-random-topic'
 ```
 
-Put `NTFY_TOPIC` in the runtime environment (for example a systemd environment
-file or shell profile); **do not** put it directly in
-`hooks.commands[].command`, where it would appear in process lists and logs.
-The script can send only what it needs; if the external service should not see
-the mount path, omit `NASPHOTOSYNC_MOUNT_POINT`.
+For an interactive shell test you can
+`export NTFY_TOPIC='replace-with-a-long-random-topic'`; however the udev trigger
+service does not inherit shell configuration, so for service use write the
+variable into a protected environment file and reference it from a drop-in:
+
+```ini
+# /etc/systemd/system/nas-photosync-trigger@.service.d/10-notify-env.conf
+[Service]
+EnvironmentFile=/etc/nas-photosync/notify.env
+```
+
+```bash
+sudo install -d -m 700 /etc/nas-photosync
+(umask 077; printf 'NTFY_TOPIC=%s\n' 'replace-with-a-long-random-topic' | sudo tee /etc/nas-photosync/notify.env >/dev/null)
+sudo chown root:root /etc/nas-photosync/notify.env
+sudo systemctl daemon-reload
+```
+
+**Do not** put tokens/topics directly in `hooks.commands[].command`, where they
+would appear in process lists and logs. The script can send only what it needs;
+if the external service should not see the mount path, omit
+`NASPHOTOSYNC_MOUNT_POINT`.
 
 For self-hosted ntfy, replace `https://ntfy.sh` with your own URL and configure
 access tokens through environment variables or a protected config file for the
@@ -332,8 +337,8 @@ feedback:
 5. set the log level to `DEBUG` temporarily when debugging output is needed,
    but still never print tokens to stdout.
 
-See [`troubleshooting.md`](troubleshooting.md) for more thorough troubleshooting.
+See [`troubleshooting.en.md`](troubleshooting.en.md) for more thorough troubleshooting.
 
 ---
 
-**Related**: [user documentation](README.md) · [commands](commands.md) · [configuration](configuration.md) · [troubleshooting](troubleshooting.md)
+**Related**: [User guide](README.en.md) · [Command reference](commands.en.md) · [Configuration](configuration.en.md) · [Troubleshooting](troubleshooting.en.md)

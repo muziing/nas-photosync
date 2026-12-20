@@ -241,6 +241,12 @@ def test_doctor_reports_private_permission_problems(tmp_path: Path) -> None:
     config._config["state"]["dir"] = str(state)
     config._config["cache"]["dir"] = str(cache)
     config._config["source"]["scan_roots"] = [str(tmp_path)]
+    db_file = state / "cache.db"
+    manifest_file = state / "manifest.db"
+    db_file.write_bytes(b"")
+    manifest_file.write_bytes(b"")
+    os.chmod(db_file, 0o644)
+    os.chmod(manifest_file, 0o644)
 
     report = run_doctor(config, online=False)
     checks = {item["name"]: item for item in report["checks"]}
@@ -249,18 +255,24 @@ def test_doctor_reports_private_permission_problems(tmp_path: Path) -> None:
     assert checks["config_dir_permissions"]["status"] == DOCTOR_WARNING
     assert checks["state_dir_permissions"]["status"] == DOCTOR_WARNING
     assert checks["cache_dir_permissions"]["status"] == DOCTOR_WARNING
+    assert checks["database_permissions"]["status"] == DOCTOR_WARNING
+    assert checks["manifest_permissions"]["status"] == DOCTOR_WARNING
     assert report["status"] == DOCTOR_WARNING
 
     os.chmod(config_path, 0o600)
     os.chmod(config_path.parent, 0o700)
     for directory in (state, cache):
         os.chmod(directory, 0o700)
+    os.chmod(db_file, 0o600)
+    os.chmod(manifest_file, 0o600)
     report = run_doctor(config, online=False)
     checks = {item["name"]: item for item in report["checks"]}
     assert checks["config_permissions"]["status"] == DOCTOR_OK
     assert checks["config_dir_permissions"]["status"] == DOCTOR_OK
     assert checks["state_dir_permissions"]["status"] == DOCTOR_OK
     assert checks["cache_dir_permissions"]["status"] == DOCTOR_OK
+    assert checks["database_permissions"]["status"] == DOCTOR_OK
+    assert checks["manifest_permissions"]["status"] == DOCTOR_OK
 
 
 @posix_only

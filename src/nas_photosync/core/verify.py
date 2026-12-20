@@ -127,12 +127,18 @@ class MediaCounts:
 
 @dataclass
 class RemoteCounts:
-    """NAS 远端位置检查计数（按文件）"""
+    """NAS 远端位置检查计数（按文件）
+
+    ``checked`` 表示是否实际列举了 NAS 目录并确认位置存在与大小；
+    ``content_hashed`` 目前始终为 ``False``，用于明确区分“远端大小确认”与
+    “远端内容哈希确认”。
+    """
 
     checked: bool = False
     present: int = 0
     missing: int = 0
     size_mismatch: int = 0
+    content_hashed: bool = False
 
 
 @dataclass
