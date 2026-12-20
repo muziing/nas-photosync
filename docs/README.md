@@ -93,12 +93,10 @@ docs/
 | [`dev/roadmap.md`](dev/roadmap.md) | 当前状态、已完成、待完成、候选/待评估、暂缓与非目标 |
 | [`dev/security-hardening.md`](dev/security-hardening.md) | SEC-01～SEC-14 安全加固完成基线、最终实现与安全边界 |
 | [`dev/release.md`](dev/release.md) | 发布前检查、版本与 tag、TestPyPI/PyPI 步骤、回滚 |
-| [`dev/design/project-positioning.md`](dev/design/project-positioning.md) | 定位、目标用户、核心不变量、范围与非目标 |
+| [`dev/design/project-positioning.md`](dev/design/project-positioning.md) | 定位、目标用户、核心不变量、范围与非目标、相册集成边界 |
 | [`dev/design/platform-support.md`](dev/design/platform-support.md) | 平台矩阵、源卡/NAS 挂载策略、macOS 兼容策略 |
 | [`dev/design/media-support.md`](dev/design/media-support.md) | 照片/RAW/HEIF/视频范围、时间来源、卡识别影响 |
-| [`dev/design/library-integration.md`](dev/design/library-integration.md) | Immich/PhotoPrism 集成策略、external library、hook |
 | [`dev/design/command-hooks-design.md`](dev/design/command-hooks-design.md) | `hooks.commands` 外部命令钩子、事件契约与无头通知接入 |
-| [`dev/design/competitive-reference.md`](dev/design/competitive-reference.md) | 竞品参照、商品化能力与护城河 |
 | [`dev/design/ledger-design.md`](dev/design/ledger-design.md) | 账本数据模型与恢复语义 |
 | [`dev/design/fast-skip-design.md`](dev/design/fast-skip-design.md) | 快速跳过算法与边界 |
 | [`dev/design/verify-card-design.md`](dev/design/verify-card-design.md) | `verify-card` 只读备份核验、判定模型、输出与验收 |
@@ -112,7 +110,7 @@ docs/
 | [`dev/design/docker-deployment-design.md`](dev/design/docker-deployment-design.md) | 容器镜像结构、运行时挂载与权限、卡片标识、分发与升级 |
 | [`dev/design/pypi-distribution-design.md`](dev/design/pypi-distribution-design.md) | PyPI 包名、Python 下限、产物、trusted publishing、系统集成命令 |
 | [`dev/design/photo-layout-design.md`](dev/design/photo-layout-design.md) | 平铺/月度目录、时间来源、账本相对路径与旧文件混存 |
-| [`dev/design/multi-card-queue-design.md`](dev/design/multi-card-queue-design.md) | 多卡队列草案，未实现 |
+| [`dev/test-plans/README.md`](dev/test-plans/README.md) | 实机验收入口与计划索引 |
 | [`dev/test-plans/windows-test-plan.md`](dev/test-plans/windows-test-plan.md) | Windows 回归清单、步骤、结果 |
 | [`dev/test-plans/nas-docker-test-plan.md`](dev/test-plans/nas-docker-test-plan.md) | NAS Docker 实机验收清单、结果、未覆盖项 |
 | [`dev/test-plans/fnos-webdav-test-plan.md`](dev/test-plans/fnos-webdav-test-plan.md) | fnOS WebDAV 实机验收清单、隔离约束、结果记录 |
@@ -136,12 +134,10 @@ docs/
 | 包结构与依赖方向 | [`dev/architecture.md`](dev/architecture.md) |
 | 当前进度、已完成、待完成、候选/待评估、暂缓与非目标 | [`dev/roadmap.md`](dev/roadmap.md) |
 | 安全加固完成基线、阶段与适用安全边界 | [`dev/security-hardening.md`](dev/security-hardening.md) |
-| 项目定位、目标用户、核心不变量、非目标 | [`dev/design/project-positioning.md`](dev/design/project-positioning.md) |
+| 项目定位、目标用户、核心不变量、非目标、相册集成边界 | [`dev/design/project-positioning.md`](dev/design/project-positioning.md) |
 | 平台支持矩阵、挂载策略、macOS 策略 | [`dev/design/platform-support.md`](dev/design/platform-support.md) |
 | 照片/HEIF/视频范围与时间来源 | [`dev/design/media-support.md`](dev/design/media-support.md) |
-| Immich/PhotoPrism 集成策略 | [`dev/design/library-integration.md`](dev/design/library-integration.md) |
 | 外部命令钩子配置、事件与载荷契约 | [`dev/design/command-hooks-design.md`](dev/design/command-hooks-design.md) |
-| 竞品参照与商品化/护城河判断 | [`dev/design/competitive-reference.md`](dev/design/competitive-reference.md) |
 | 账本事件、状态、审计内部语义 | [`dev/design/ledger-design.md`](dev/design/ledger-design.md) |
 | 快速跳过判定与校验策略 | [`dev/design/fast-skip-design.md`](dev/design/fast-skip-design.md) |
 | `verify-card` 判定、输出与验收 | [`dev/design/verify-card-design.md`](dev/design/verify-card-design.md) |
@@ -156,8 +152,8 @@ docs/
 | PyPI 包名、Python 下限、产物内容、发布通道 | [`dev/design/pypi-distribution-design.md`](dev/design/pypi-distribution-design.md) |
 | 发布检查、版本 bump、TestPyPI/PyPI 操作、回滚 | [`dev/release.md`](dev/release.md) |
 | NAS Docker 验收步骤与结果 | [`dev/test-plans/nas-docker-test-plan.md`](dev/test-plans/nas-docker-test-plan.md) |
-| 验收记录 | [`dev/design/card-detection-design.md`](dev/design/card-detection-design.md) 第 18 节、[`dev/design/watch-mode-design.md`](dev/design/watch-mode-design.md) 第 14.2.1 节、[`dev/design/verify-card-design.md`](dev/design/verify-card-design.md) 第 16.1 节、[`dev/test-plans/nas-docker-test-plan.md`](dev/test-plans/nas-docker-test-plan.md) 第 4 节、[`dev/test-plans/fnos-webdav-test-plan.md`](dev/test-plans/fnos-webdav-test-plan.md) 第 5 节 |
-| Windows 回归结果 | [`dev/test-plans/windows-test-plan.md`](dev/test-plans/windows-test-plan.md) 第 8 节 |
+| 实机验收步骤与结果 | [`dev/test-plans/README.md`](dev/test-plans/README.md)；设计文档只保留边界摘要并链接测试计划 |
+| Windows 回归结果 | [`dev/test-plans/windows-test-plan.md`](dev/test-plans/windows-test-plan.md) |
 
 设计文档只解释「为什么」和「数据格式」，不重复用户文档的完整配置示例和命令清单；需要时使用相对链接。
 
@@ -172,31 +168,28 @@ docs/
 | [`dev/development.md`](dev/development.md) | 当前 | 开发流程、代码结构、测试、构建、开发约定 |
 | [`dev/architecture.md`](dev/architecture.md) | 当前 | 包结构、依赖规则、运行时装配 |
 | [`dev/roadmap.md`](dev/roadmap.md) | 当前（方向性） | 当前进度、待完成、候选、暂缓与非目标；不承诺版本时间 |
-| [`dev/security-hardening.md`](dev/security-hardening.md) | 已完成（2026-12-20） | 安全审计对应 SEC-01～SEC-14 的最终实现摘要、阶段状态与安全边界；历史逐轮评审记录保存在本地 archive |
-| [`dev/design/project-positioning.md`](dev/design/project-positioning.md) | 当前 | 定位、范围、非目标 |
+| [`dev/security-hardening.md`](dev/security-hardening.md) | 已完成 | SEC-01～SEC-14 最终实现摘要、阶段状态与安全边界 |
+| [`dev/design/project-positioning.md`](dev/design/project-positioning.md) | 当前 | 定位、范围、非目标、相册集成边界 |
 | [`dev/design/platform-support.md`](dev/design/platform-support.md) | 当前 | 平台矩阵与 macOS 策略 |
-| [`dev/design/media-support.md`](dev/design/media-support.md) | 已实现（混合卡实机通过） | HEIF 与 DCIM 内视频、时间来源、识别范围 |
-| [`dev/design/library-integration.md`](dev/design/library-integration.md) | 当前（决策） | 不做直接上传；external library/hook |
+| [`dev/design/media-support.md`](dev/design/media-support.md) | 已实现 | HEIF 与 DCIM 内视频、时间来源、识别范围 |
 | [`dev/design/command-hooks-design.md`](dev/design/command-hooks-design.md) | 已实现 | `hooks.commands` 外部命令钩子与事件契约 |
-| [`dev/design/competitive-reference.md`](dev/design/competitive-reference.md) | 参考快照（2026-12） | 竞品功能会变化，不作为承诺 |
-| [`dev/design/ledger-design.md`](dev/design/ledger-design.md) | 已实现并用于生产 | 账本数据模型与恢复语义 |
-| [`dev/design/fast-skip-design.md`](dev/design/fast-skip-design.md) | 已实现（Linux、Windows 均已实测） | 快速跳过算法与边界 |
-| [`dev/design/verify-card-design.md`](dev/design/verify-card-design.md) | 已实现并实机验收（2026-12-15）；2026-12-19/20 SEC-05/SEC-12 加固 | 只读核验卡片是否已安全备份 |
-| [`dev/design/preview-design.md`](dev/design/preview-design.md) | 已实现（2026-12-18） | 本地 `preview` 命令、离线 dry-run 语义与文档同步清单 |
-| [`dev/design/card-detection-design.md`](dev/design/card-detection-design.md) | 已实现并实机验收（含历史迁移记录；`--automount` 主链路 2026-12-18，SEC-03/SEC-08 加固后复验 2026-12-20） | 相机卡识别、自动触发与自动挂载/卸载 |
-| [`dev/design/watch-mode-design.md`](dev/design/watch-mode-design.md) | 当前 `watch` 设计 | `watch` 生命周期与平台差异 |
+| [`dev/design/ledger-design.md`](dev/design/ledger-design.md) | 已实现 | 账本数据模型与恢复语义 |
+| [`dev/design/fast-skip-design.md`](dev/design/fast-skip-design.md) | 已实现 | 快速跳过算法与边界 |
+| [`dev/design/verify-card-design.md`](dev/design/verify-card-design.md) | 已实现 | 只读核验卡片是否已安全备份 |
+| [`dev/design/preview-design.md`](dev/design/preview-design.md) | 已实现 | 本地 `preview` 命令、离线 dry-run 语义 |
+| [`dev/design/card-detection-design.md`](dev/design/card-detection-design.md) | 已实现 | 相机卡识别、自动触发与自动挂载/卸载 |
+| [`dev/design/watch-mode-design.md`](dev/design/watch-mode-design.md) | 当前 | `watch` 生命周期与平台差异 |
 | [`dev/design/audio-notification-design.md`](dev/design/audio-notification-design.md) | 当前 | 声音与桌面通知设计 |
 | [`dev/design/upload-safety-design.md`](dev/design/upload-safety-design.md) | 已实现 | 本地落盘、不覆盖、上传后校验、超时、临时文件与中断恢复 |
 | [`dev/design/photo-layout-design.md`](dev/design/photo-layout-design.md) | 已实现 | 平铺/月度目录、时间来源、相对路径与混存 |
-| [`dev/design/backend-architecture.md`](dev/design/backend-architecture.md) | 当前（local / SFTP / WebDAV） | 目标后端契约与扩展方式 |
-| [`dev/design/webdav-backend-design.md`](dev/design/webdav-backend-design.md) | 已实现并完成 fnOS 实机验收；客户端导入/采纳 2026-12-18 补齐，2026-12-19 实机复测通过 | 原生 WebDAV 后端设计与验证记录 |
-| [`dev/design/docker-deployment-design.md`](dev/design/docker-deployment-design.md) | 当前（2026-12-14 实机验收；2026-12-19 开发机 Docker WebDAV 部分验证与 SEC-09 加固；2026-12-20 SEC-14 加固） | 镜像结构、挂载与权限、分发、标签与 attestation、升级回滚 |
-| [`dev/design/pypi-distribution-design.md`](dev/design/pypi-distribution-design.md) | 已发布（0.8.0，2026-12-20） | PyPI 发布前置工作、产物、发布通道与系统集成 |
+| [`dev/design/backend-architecture.md`](dev/design/backend-architecture.md) | 当前 | 目标后端契约与扩展方式 |
+| [`dev/design/webdav-backend-design.md`](dev/design/webdav-backend-design.md) | 已实现 | 原生 WebDAV 后端设计与已知限制 |
+| [`dev/design/docker-deployment-design.md`](dev/design/docker-deployment-design.md) | 当前 | 镜像结构、挂载与权限、分发、升级回滚 |
+| [`dev/design/pypi-distribution-design.md`](dev/design/pypi-distribution-design.md) | 已发布 | PyPI 发布前置工作、产物、发布通道与系统集成 |
 | [`dev/release.md`](dev/release.md) | 当前 | 发布检查清单与操作步骤 |
-| [`dev/design/multi-card-queue-design.md`](dev/design/multi-card-queue-design.md) | 草案 | 多卡队列未来设计 |
-| [`dev/test-plans/windows-test-plan.md`](dev/test-plans/windows-test-plan.md) | 已执行（2026-12-11 全量回归；2026-12-15 补充 3.12/3.13/3.14） | 第 0 节清单、第 8 节结果（8.1 历史模板、8.2 当前结果）与验收步骤 |
-| [`dev/test-plans/nas-docker-test-plan.md`](dev/test-plans/nas-docker-test-plan.md) | 已执行（2026-12-14 fnOS；2026-12-18 补充 D-05b；2026-12-19/20 补充 D-05c/D-05d 本地验证与开发机 Docker WebDAV 部分验证） | 第 3 节清单、第 4 节结果、第 5 节未覆盖与后续 |
-| [`dev/test-plans/fnos-webdav-test-plan.md`](dev/test-plans/fnos-webdav-test-plan.md) | 已执行（2026-12-16 fnOS；2026-12-19 补做 F4/F5 及补充覆盖，验收清单实机通过；仅 F5 GET 403 分支与不合规 `Overwrite: F` 场景由 fake 覆盖） | 第 3 节清单、第 5 节结果与部署说明 |
+| [`dev/test-plans/windows-test-plan.md`](dev/test-plans/windows-test-plan.md) | 已执行 | Windows 回归清单、步骤、结果与 BLOCKED 项 |
+| [`dev/test-plans/nas-docker-test-plan.md`](dev/test-plans/nas-docker-test-plan.md) | 已执行 | NAS Docker 验收清单、结果、未覆盖项 |
+| [`dev/test-plans/fnos-webdav-test-plan.md`](dev/test-plans/fnos-webdav-test-plan.md) | 已执行 | fnOS WebDAV 验收清单、隔离约束、结果记录 |
 | `dev/archive/*`（本地） | 已归档（不入库） | 本地过程记录与日志；被 `.gitignore` 与 sdist 排除，不作为当前实现依据 |
 
 ---
