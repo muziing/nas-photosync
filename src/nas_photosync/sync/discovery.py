@@ -15,7 +15,7 @@ from nas_photosync.platforms.feedback import Feedback
 from nas_photosync.source.cardcheck import POLICY_BALANCED
 from nas_photosync.source.cardid import CardIdentity, identify_card
 from nas_photosync.source.detector import SDCardDetector
-from nas_photosync.source.lifecycle import _find_mount_point_with_retry
+from nas_photosync.source.lifecycle import find_mount_point_with_retry
 from nas_photosync.source.mounts import list_candidate_mounts
 from nas_photosync.storage.manifest import ManifestStore
 from nas_photosync.sync.manifest_sync import (
@@ -77,7 +77,7 @@ def resolve_mount(
 
     if device_name:
         logger.info("Device name: %s", device_name)
-        found = _find_mount_point_with_retry(
+        found = find_mount_point_with_retry(
             detector,
             device_name,
             timeout=udev_mount_retry_timeout if udev_mode else 0.0,

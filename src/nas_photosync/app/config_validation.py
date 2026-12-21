@@ -38,7 +38,7 @@ class MissingField:
     message: str
 
 
-def _is_placeholder(value: str) -> bool:
+def is_placeholder(value: str) -> bool:
     """
     判断值是否为旧版模板里的占位符
 
@@ -84,7 +84,7 @@ def _configured(mapping: dict[str, Any], key: str) -> bool:
     value = mapping[key]
     if isinstance(value, str):
         text = value.strip()
-        return bool(text) and not _is_placeholder(text)
+        return bool(text) and not is_placeholder(text)
     # 非字符串类型交给后端配置校验报告类型错误，不视为“未配置”
     return value is not None
 
@@ -179,7 +179,7 @@ def _check_ssh_field(value: str, label: str, forbidden: str) -> str:
         ValueError: 字段为空、以 ``-`` 开头或包含非法字符
     """
     text = value.strip()
-    if not text or _is_placeholder(text):
+    if not text or is_placeholder(text):
         raise ValueError(f"{label} is required")
     if text.startswith("-"):
         raise ValueError(f"{label} must not start with '-'")

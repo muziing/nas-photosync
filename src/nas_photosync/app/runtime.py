@@ -32,7 +32,7 @@ from nas_photosync.source.detector import SDCardDetector
 from nas_photosync.storage.ledger_store import LedgerStore
 from nas_photosync.storage.manifest import ManifestStore
 from nas_photosync.sync.card_verify import CardVerifier
-from nas_photosync.sync.manifest_sync import _open_manifest
+from nas_photosync.sync.manifest_sync import open_manifest
 from nas_photosync.sync.pipeline import SyncDeps
 from nas_photosync.sync.preview import PreviewDeps
 from nas_photosync.target import (
@@ -456,7 +456,7 @@ def build_sync_deps(config: Config) -> SyncDeps:
 
     def make_manifest(create: bool) -> ManifestStore | None:
         """延迟打开卡片清单；``create=False`` 时不存在返回 ``None``"""
-        return _open_manifest(config.manifest_path, create=create)
+        return open_manifest(config.manifest_path, create=create)
 
     return SyncDeps(
         config=config,
@@ -580,7 +580,7 @@ def build_card_verify_session(
     store = LedgerStore(str(config.database_path))
     ledger = None if offline else LedgerClient(backend, paths, store)
     manifest = (
-        _open_manifest(config.manifest_path, create=False)
+        open_manifest(config.manifest_path, create=False)
         if mode == VerifyMode.QUICK
         else None
     )

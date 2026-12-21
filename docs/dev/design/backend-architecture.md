@@ -2,7 +2,7 @@
 
 > 文档类型：设计说明
 > 状态：当前（local / SFTP / WebDAV）
-> 最后更新：2026-12-20
+> 最后更新：2026-12-21
 > 读者：需要新增目标后端、调整上传流程或理解后端能力差异的开发者
 >
 > 相关文档：
@@ -106,7 +106,7 @@ UploadEngine
 
 ## 6. 配置与装配
 
-只有 `app/runtime.py` 负责选择具体后端：
+只有 `app/runtime.py` 负责选择并构造具体后端（`doctor` 的在线检查与配置向导的连通性探测也统一调用 `runtime.build_backend`，不直接实例化后端类）：
 
 ```text
 config.destination.backend
@@ -116,7 +116,7 @@ config.destination.backend
   └─ 其他   → 明确报错（不支持的 backend）
 ```
 
-`WebDAVBackend` 构造时延迟导入 `httpx`，缺失时由 CLI/doctor/watch 转换为安装提示，不在基础安装中引入第三方 HTTP 依赖。`SyncDeps` 持有 `TargetBackend`，不再持有 `ssh_config`；SSH 主机密钥检查通过 `backend.check_known_host()` 统一调用，本地与 WebDAV 后端返回 True。
+`WebDAVBackend` 构造时延迟导入 `httpx`，缺失时由 CLI/doctor/watch 转换为安装提示，不在基础安装中引入第三方 HTTP 依赖。`SyncDeps` 持有 `TargetBackend`，不再持有 `ssh_config`；SSH 主机密钥检查通过 `backend.check_known_host()` 统一调用，本地与 WebDAV 后端返回 True。除 `app/runtime.py` 外，`app/config_validation.py`、`app/doctor.py`、`app/watch.py` 仅按白名单调用 `target.webdav` 的纯校验函数、异常或可选依赖探测辅助，不直接构造具体后端（白名单见 `tests/test_architecture.py` 与 [`../architecture.md`](../architecture.md) 第 3 节）。
 
 ---
 

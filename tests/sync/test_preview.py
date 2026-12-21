@@ -228,7 +228,7 @@ def test_preview_mount_not_found_for_device(tmp_path):
     deps = make_deps(tmp_path, card)
 
     with patch(
-        "nas_photosync.sync.discovery._find_mount_point_with_retry",
+        "nas_photosync.sync.discovery.find_mount_point_with_retry",
         return_value=None,
     ):
         result = build_preview(deps, PreviewRequest(device_name="sda1"))

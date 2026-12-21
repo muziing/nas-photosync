@@ -20,7 +20,7 @@ from nas_photosync.core.events import EVENT_UPLOADED, LedgerEvent, utc_now_iso
 from nas_photosync.core.results import SyncResult, SyncStatus
 from nas_photosync.media.scanner import PhotoFile
 from nas_photosync.source.cardid import CardIdentity
-from nas_photosync.source.lifecycle import _maybe_eject_card
+from nas_photosync.source.lifecycle import maybe_eject_card
 from nas_photosync.storage.ledger_store import LedgerStore
 from nas_photosync.storage.manifest import CardRecord, ManifestEntry, ManifestStore
 from nas_photosync.sync.fastskip import normalize_relpath
@@ -1081,7 +1081,7 @@ class TestRunResults:
         mock_config._config["source"]["eject"] = "auto"
 
         with caplog.at_level(logging.WARNING):
-            _maybe_eject_card(mock_config.eject_after_sync, detector, tmp_path)
+            maybe_eject_card(mock_config.eject_after_sync, detector, tmp_path)
 
         assert "Failed to eject SD card" in caplog.text
 

@@ -11,6 +11,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from nas_photosync.core.photo import PhotoFile
+from nas_photosync.core.verify import MAX_VERIFIED_TTL_DAYS
 from nas_photosync.source.cardid import IS_WINDOWS, CardIdentity
 from nas_photosync.storage.manifest import ManifestEntry
 
@@ -22,10 +23,8 @@ EXIF_TOP_RATIO_MAX = 0.10
 EXIF_MIN_SAMPLE = 50
 SIZE_DISTINCT_RATIO_MIN = 0.5
 
-# verified_ts 允许的时钟偏差与 TTL 上限（约 100 年），避免巨大配置导致
-# timedelta 溢出或永久绕过时间窗口
+# verified_ts 允许的时钟偏差，避免略微超前的时钟被拒绝
 VERIFIED_TS_FUTURE_TOLERANCE = timedelta(minutes=5)
-MAX_VERIFIED_TTL_DAYS = 36500
 
 
 @dataclass(frozen=True)

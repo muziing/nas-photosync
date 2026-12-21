@@ -12,6 +12,10 @@ from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
 
+# verified_ts 最长有效天数上限（约 100 年）；配置解析与快速跳过共用，
+# 避免巨大配置导致 timedelta 溢出或永久绕过验证时间窗口。
+MAX_VERIFIED_TTL_DAYS = 36500
+
 
 class VerifyMode(Enum):
     """卡片核验模式"""

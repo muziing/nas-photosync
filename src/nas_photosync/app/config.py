@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import copy
 import logging
 import math
 import os
@@ -45,7 +46,7 @@ from nas_photosync.core.fsutil import (
     ensure_private_dir,
     open_regular_file,
 )
-from nas_photosync.sync.fastskip_models import MAX_VERIFIED_TTL_DAYS
+from nas_photosync.core.verify import MAX_VERIFIED_TTL_DAYS
 
 logger = logging.getLogger(__name__)
 
@@ -1395,3 +1396,56 @@ class Config:
             else:
                 return default
         return value
+
+    def get_raw(self, dotted: str, default: Any = None) -> Any:
+        """
+        按点号路径读取合并后的原始配置值
+
+        供配置向导、模板生成等低频编辑场景使用；普通业务代码应优先使用
+        类型化属性访问器。
+
+        Args:
+            dotted: 点号分隔的配置路径，例如 ``destination.backend``
+            default: 路径不存在或中间值不是字典时的回退值
+
+        Returns:
+            原始配置值或默认值
+        """
+        return _dict_get(self._config, dotted, default)
+
+    def set_raw(self, dotted: str, value: Any) -> None:
+        """
+        按点号路径写入原始配置值
+
+        自动创建缺失的中间字典；若中间节点不是字典则覆盖为字典。仅供配置
+        向导、模板生成和迁移等编辑场景使用。
+
+        Args:
+            dotted: 点号分隔的配置路径
+            value: 待写入的值
+        """
+        parts = dotted.split(".")
+        current = self._config
+        for part in parts[:-1]:
+            child = current.get(part)
+            if not isinstance(child, dict):
+                child = {}
+                current[part] = child
+            current = child
+        current[parts[-1]] = value
+
+    def clone(self) -> Config:
+        """
+        复制当前配置对象
+
+        返回使用相同配置路径、但持有独立原始数据深拷贝的新对象，便于
+        交互式向导在保存前基于现有配置构造候选配置。
+
+        Returns:
+            独立的 :class:`Config` 副本
+        """
+        clone = Config.__new__(Config)
+        clone.config_path = self.config_path
+        clone._create_if_missing = self._create_if_missing
+        clone._config = copy.deepcopy(self._config)
+        return clone

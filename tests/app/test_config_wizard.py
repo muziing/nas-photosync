@@ -789,22 +789,30 @@ class TestAdditionalCoverage:
         with pytest.raises(ValueError, match="no existing parent"):
             config_validation.validate_local_directory(target, "p")
 
-    def test_dict_helpers_and_usable(self):
-        """_dict_get 缺失、_dict_set 覆盖非字典、_is_usable 非字符串"""
-        assert config_wizard._dict_get({}, "a.b") is None
-        mapping: dict[str, object] = {"a": "x"}
-        config_wizard._dict_set(mapping, "a.b", 1)
-        assert mapping == {"a": {"b": 1}}
+    def test_raw_helpers_and_usable(self, tmp_path):
+        """Config 原始访问辅助与向导旧值判断"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        assert config.get_raw("a.b") is None
+        config.set_raw("a.b", 1)
+        config.set_raw("a", "not-a-dict")
+        config.set_raw("a.b", 2)
+        assert config.get_raw("a.b") == 2
+        clone = config.clone()
+        clone.set_raw("a.b", 3)
+        assert config.get_raw("a.b") == 2
+        assert clone.get_raw("a.b") == 3
+        assert clone.config_path == config.config_path
         assert config_wizard._is_usable(123) is False
         assert config_wizard._is_usable("  YOUR_NAS_HOST ") is False
         assert config_wizard._is_usable("nas.local") is True
+        assert config_validation.is_placeholder("YOUR_NAS_USER") is True
 
     def test_old_value_local_non_dict_falls_back(self, tmp_path):
         """local 分组非字典时旧值回退到全局 dest 字段"""
         config = Config(config_path=str(tmp_path / "config.yaml"))
-        config._config["destination"]["backend"] = "local"
-        config._config["destination"]["local"] = "not-a-dict"
-        config._config["destination"]["photos_root"] = "/fallback"
+        config.set_raw("destination.backend", "local")
+        config.set_raw("destination.local", "not-a-dict")
+        config.set_raw("destination.photos_root", "/fallback")
         assert (
             config_wizard._old_value(config, "destination.photos_root") == "/fallback"
         )

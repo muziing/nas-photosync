@@ -28,7 +28,7 @@ from nas_photosync.platforms.feedback import Feedback
 from nas_photosync.source.cardid import CardIdentity
 from nas_photosync.source.detector import SDCardDetector
 from nas_photosync.source.lifecycle import (
-    _maybe_eject_card,
+    maybe_eject_card,
 )
 from nas_photosync.storage.ledger_store import LedgerStore, ProcessedMetadata
 from nas_photosync.storage.manifest import ManifestStore
@@ -225,7 +225,7 @@ class SyncPipeline:
             # 完成卸载以便把结果标记为 ejected，供 runner 在结果事件之后触发
             # ejected 钩子。实际卸载与卸载通知时机保持不变。
             if self._detected_mount is not None and not request.dry_run:
-                ejected = _maybe_eject_card(
+                ejected = maybe_eject_card(
                     self.deps.config.eject_after_sync,
                     self.deps.detector,
                     self._detected_mount,

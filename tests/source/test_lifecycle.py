@@ -18,7 +18,7 @@ class TestFindMountPointWithRetry:
         detector = MagicMock()
         detector.find_mount_point.return_value = Path("/media/card")
 
-        result = lifecycle._find_mount_point_with_retry(
+        result = lifecycle.find_mount_point_with_retry(
             detector,
             "sda1",
             timeout=10.0,
@@ -33,7 +33,7 @@ class TestFindMountPointWithRetry:
         detector.find_mount_point.return_value = None
 
         with patch.object(lifecycle.time, "sleep") as sleep:
-            result = lifecycle._find_mount_point_with_retry(
+            result = lifecycle.find_mount_point_with_retry(
                 detector,
                 "sda1",
                 timeout=0.0,
@@ -52,7 +52,7 @@ class TestFindMountPointWithRetry:
             patch.object(lifecycle.time, "monotonic", side_effect=[0.0, 0.5, 1.0]),
             patch.object(lifecycle.time, "sleep") as sleep,
         ):
-            result = lifecycle._find_mount_point_with_retry(
+            result = lifecycle.find_mount_point_with_retry(
                 detector,
                 "sda1",
                 timeout=1.0,
@@ -70,7 +70,7 @@ class TestMaybeEjectCard:
         """never 策略不执行卸载"""
         detector = MagicMock()
 
-        assert lifecycle._maybe_eject_card("never", detector, tmp_path) is False
+        assert lifecycle.maybe_eject_card("never", detector, tmp_path) is False
         detector.unmount_sd_card.assert_not_called()
 
     def test_success_returns_true(self, tmp_path):
@@ -78,11 +78,11 @@ class TestMaybeEjectCard:
         detector = MagicMock()
         detector.unmount_sd_card.return_value = True
 
-        assert lifecycle._maybe_eject_card("auto", detector, tmp_path) is True
+        assert lifecycle.maybe_eject_card("auto", detector, tmp_path) is True
 
     def test_failure_returns_false(self, tmp_path):
         """卸载失败返回 False"""
         detector = MagicMock()
         detector.unmount_sd_card.return_value = False
 
-        assert lifecycle._maybe_eject_card("auto", detector, tmp_path) is False
+        assert lifecycle.maybe_eject_card("auto", detector, tmp_path) is False

@@ -13,7 +13,6 @@ import os
 import posixpath
 import shlex
 import subprocess
-import sys
 import time
 import uuid
 from collections.abc import Callable, Iterable, Iterator, Sequence
@@ -30,9 +29,6 @@ from nas_photosync.target.contracts import UploadBackend
 from nas_photosync.target.sftp import SSHBackend, SSHConfig
 
 logger = logging.getLogger(__name__)
-
-# 运行平台标识，便于测试替换
-IS_WINDOWS = sys.platform == "win32"
 
 # 批量上传超时下限（秒）；小批次也至少留出连接与调度时间
 BATCH_TIMEOUT_FLOOR_SECONDS = 600
