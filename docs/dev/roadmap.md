@@ -16,7 +16,7 @@
 
 ## 1. 当前状态
 
-当前版本为 **0.9.0**（发布准备中）；上一版本 **0.8.0** 已于 2026-12-20 发布到 PyPI。推荐安装方式是 `uv tool install nas-photosync` 或 `pipx install nas-photosync`，源码运行和 Docker 镜像继续保留。
+当前版本为 **0.9.0**，已于 2026-12-21 发布到 PyPI；推荐安装方式是 `uv tool install nas-photosync` 或 `pipx install nas-photosync`，源码运行和 Docker 镜像继续保留。0.9.0 已完成 TestPyPI 演练、SSH 签名 tag `v0.9.0`、GitHub Release 与 GHCR 镜像（`0.9.0` / `0.9` / `latest`，digest 一致且包含 attestation manifest）发布，`uv tool` 与 `pipx` 从正式 PyPI 安装和版本确认通过。
 
 当前 **P0（可信拷贝底线）在功能交付上没有未完成项**。核心能力已经实现并有自动化测试：相机卡内容识别、SHA-256 去重、NAS 只追加账本、删片不重传、快速跳过与滚动校验、本地缓存可重建、上传安全与中断恢复、`local`/`sftp`/可选 `webdav` 后端、flat/monthly 目录布局、桌面声音/通知/蜂鸣器降级、外部命令钩子、Linux udev/`--automount`、Linux/Windows `watch` 与 `watch --loop`、只读 `inspect`/`preview`/`verify-card`、本地反馈诊断 `feedback-test`、账本维护命令、PyPI 分发与系统集成命令、机器可读输出和中英双语用户文案。
 
@@ -63,7 +63,7 @@ SEC-01～SEC-14（S0/S1/S2）已全部完成，最终安全边界见 [`security-
 | `verify-card` 只读核验 | [`design/verify-card-design.md`](design/verify-card-design.md) | 已实现并实机验收 |
 | `preview` 本地只读预览与在线 dry-run 收紧 | [`design/preview-design.md`](design/preview-design.md) | 完全离线，不触发反馈/钩子 |
 | Docker 部署与热插拔 | [`design/docker-deployment-design.md`](design/docker-deployment-design.md) | fnOS 已验收 |
-| PyPI 分发与 `system` 安装命令 | [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md) | 0.8.0 已发布；0.9.0 发布准备中 |
+| PyPI 分发与 `system` 安装命令 | [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md) | 0.9.0 已发布到 PyPI（2026-12-21）；发布后验收已完成 |
 | 相册集成边界 | [`design/project-positioning.md`](design/project-positioning.md)、[`design/command-hooks-design.md`](design/command-hooks-design.md) | 不内置上传适配；external library/index + hook |
 
 ---
@@ -92,7 +92,6 @@ SEC-01～SEC-14（S0/S1/S2）已全部完成，最终安全边界见 [`security-
 | Docker 大视频/长时间运行 | 未验证直传大视频与 >24h 常驻 | 按需补 Docker 验收 |
 | 容器重建后的完整状态恢复 | 仅验证 `host_id` 保持 | 补 `/state`、`/cache`、outbox、journal 恢复验证 |
 | fnOS Docker GUI 流程 | 只按 SSH + Compose/CLI 验收 | 按 GUI 流程补验收 |
-| GHCR 发布标签/attestation 线上复核 | 0.8.0 镜像已发布，0.9.0 待发布；线上 attestation 复核记录待补 | 用 `docker buildx imagetools inspect` 复核 `latest`、provenance/SBOM |
 
 ### 4.3 安全加固
 

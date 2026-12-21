@@ -14,7 +14,7 @@
 
 本文只描述发布操作。包名、Python 下限、产物内容、trusted publishing 与供应链的设计理由见 [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md) 与 [`security-hardening.md`](security-hardening.md)；开发环境初始化与日常门禁命令见 [`development.md`](development.md)。示例命令中的 `0.9.0` 是当前版本示例，实际执行时替换为本次发布版本。
 
-> 当前状态：0.8.0 已发布到 PyPI，TestPyPI 演练、签名 tag `v0.8.0`、GitHub Release 与 GHCR 镜像发布已完成；0.9.0 已完成版本号、CHANGELOG 与文档准备，待按本文执行发布流程。下面的首次发布配置步骤保留给后续维护者或重建发布环境时参考；实机验收缺口见 [`roadmap.md`](roadmap.md) 第 4 节。
+> 当前状态：0.9.0 已于 2026-12-21 发布到 PyPI，TestPyPI 演练、SSH 签名 tag `v0.9.0`、GitHub Release 与 GHCR 镜像（`0.9.0` / `0.9` / `latest`）发布已完成，`uv tool` / `pipx` 正式 PyPI 安装与元数据核对通过；0.8.0 已于 2026-12-20 发布。下面的首次发布配置步骤保留给后续维护者或重建发布环境时参考；实机验收缺口见 [`roadmap.md`](roadmap.md) 第 4 节。
 
 ---
 
