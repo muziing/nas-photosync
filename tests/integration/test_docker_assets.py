@@ -201,7 +201,7 @@ def test_docker_workflow_restricts_latest_and_publishes_attestations() -> None:
     meta_step = next(step for step in publish["steps"] if step.get("id") == "meta")
     meta_with = meta_step["with"]
     tags = str(meta_with["tags"])
-    # 项目版本遵循 PEP 440（例如 0.8.0rc1），不能用 semver 类型解析。
+    # 项目版本遵循 PEP 440（例如 0.9.0rc1），不能用 semver 类型解析。
     assert "type=pep440,pattern={{version}}" in tags
     assert "type=pep440,pattern={{major}}.{{minor}}" in tags
     assert "type=semver" not in tags

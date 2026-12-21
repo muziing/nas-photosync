@@ -8,15 +8,15 @@
 #
 # 产物：
 #   - 稳定版本（例如 v0.7.0）：ghcr.io/<owner>/<repo>:<version>、:<major>.<minor>、:latest；
-#   - 预发布版本（例如 v0.8.0rc1）：只发布明确的 :<version> 预发布 tag
-#     （如 :0.8.0rc1），不移动 :latest 与 :<major>.<minor>；
+#   - 预发布版本（例如 v0.9.0rc1）：只发布明确的 :<version> 预发布 tag
+#     （如 :0.9.0rc1），不移动 :latest 与 :<major>.<minor>；
 #   - 发布镜像附带 BuildKit provenance（SLSA）与 SBOM attestation。
 #
 # 说明：
 #   - 默认镜像保持基础安装；WebDAV extra 只提供本地构建参数，
 #     不发布官方 `-webdav` tag；
 #   - 标签由 metadata-action 的 pep440 类型从 Git tag 生成，与 PyPI 的
-#     PEP 440 版本规则一致（支持 v0.8.0rc1 这类预发布版本）；flavor
+#     PEP 440 版本规则一致（支持 v0.9.0rc1 这类预发布版本）；flavor
 #     latest=auto 只为稳定版本生成 latest；
 #   - publish job 在登录 registry 和推送镜像前校验 tag 提交位于
 #     origin/master 历史且 tag 与项目版本一致（与 release.yml 等效），
@@ -147,7 +147,7 @@ jobs:
         with:
           images: ${{ env.IMAGE_NAME }}
           # 使用 pep440 类型与 PyPI 版本规则一致：稳定版本生成
-          # <version>/<major>.<minor>/latest；预发布版本（如 v0.8.0rc1）
+          # <version>/<major>.<minor>/latest；预发布版本（如 v0.9.0rc1）
           # 只生成明确的 <version> 预发布 tag。
           tags: |
             type=pep440,pattern={{version}}

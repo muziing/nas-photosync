@@ -2,6 +2,24 @@
 
 本文件记录用户可见的变化。格式参考[Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循`MAJOR.MINOR.PATCH`；0.x 阶段的 MINOR 版本可能包含行为调整。只记录软件行为与分发变化；文档同步随对应功能交付，不单列条目。
 
+## [0.9.0] - 2026-12-21
+
+### 新增
+
+- 新增 `config init --interactive` 交互式配置向导：需要交互式终端，按所选后端询问必填字段与时区，支持已有配置预填与原地编辑、只读连通性探测、变更摘要和原子保存；WebDAV 密码只校验密码文件，不询问或写入密码；`--profile nas-docker` 会被拒绝并提示在宿主机生成模板；
+- 新增 `feedback-test` 本地反馈诊断命令：支持 `--sound`、`--notification`、`--check-only` 与 `--json`，复用现有声音/桌面通知降级链，输出固定 JSON schema 与 0/1/2 退出码；不访问 NAS、不读写账本、不扫描卡片、不获取操作锁、不触发外部钩子；
+- `hooks.commands` 新增 `started` 与 `ejected` 生命周期事件：`started` 在识别到相机卡并取得同步执行权后、扫描前触发，`ejected` 仅在程序实际成功自动卸载后触发；同一同步顺序固定为 `started` → 同步结果事件 → `ejected`，dry-run、良性跳过、锁冲突、卸载失败与不卸载场景不触发对应生命周期事件；
+- `inspect` 增加只读卷与设备诊断信息：人类输出默认显示设备、传输类型与文件系统，`--verbose` 追加卷标、卷标识、只读状态、系统盘判断与发现来源；`inspect --json` 为每个卷追加固定字段的 `volume` 对象，缺失字段统一输出 `null` 且不省略 key；
+- `preview --json` 在顶层追加 `classification.reasons` 分类原因统计（`schema_version` 保持 1，只追加字段）；新增 `preview --limit N`（默认 100，`0` 仅显示汇总）与 `--verbose` 分类原因统计，二者仅影响人类可读输出，JSON 始终返回完整候选列表。
+
+### 变更
+
+- 默认配置与 `config init --profile ...` 模板统一将必填字段（`destination.photos_root`、`destination.ledger_root`、`destination.sftp.host`、`destination.sftp.username` 等）留空，不再预填虚构值；`local` 后端也只在目录字段明确配置时使用对应路径并回退到已配置的全局目录，不再静默回退示例路径；旧模板占位符视为未配置，`doctor`、`watch` 与 `sync` 遇到未配置项时明确报错并提示运行 `nasphotosync config init --interactive`。
+
+### 修复
+
+- 修复 `audit --hash --adopt` 对已登记照片重复生成 `adopted` 事件的问题：local/SFTP 复用审计阶段已计算的哈希，仅对未登记且通过过滤条件的路径解析元数据并追加事件，WebDAV 保持单次流式扫描且只对未知路径解析元数据；认证、权限或网络错误中止且不写事件。
+
 ## [0.8.0] - 2026-12-20
 
 ### 新增
@@ -180,6 +198,7 @@
 
 <!-- 版本对比链接；0.5.0 未打 tag，使用其发布提交 df88e63 作为边界 -->
 
+[0.9.0]: https://github.com/muziing/nas-photosync/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/muziing/nas-photosync/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/muziing/nas-photosync/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/muziing/nas-photosync/compare/v0.5.2...v0.6.0

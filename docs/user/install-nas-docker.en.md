@@ -166,7 +166,7 @@ docker compose -f docker/compose.yaml up -d
 ```
 
 GHCR publishes `:<version>`, `:<major>.<minor>`, and `:latest` for stable
-releases; prereleases (for example `0.8.0rc1`) only publish an explicit
+releases; prereleases (for example `0.9.0rc1`) only publish an explicit
 `:<version>` prerelease tag and never move `:latest`. `latest` tracks stable
 releases only; pin `image` or `NAS_PHOTOSYNC_IMAGE` to a specific version tag
 for reproducible deployments.
