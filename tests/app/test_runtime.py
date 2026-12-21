@@ -22,7 +22,7 @@ from nas_photosync.platforms.feedback import Feedback
 from nas_photosync.platforms.notify import DesktopNotifier
 from nas_photosync.source.detector import SDCardDetector
 from nas_photosync.storage.ledger_store import LedgerStore
-from nas_photosync.target import SSHBackend
+from nas_photosync.target.sftp import SSHBackend
 from nas_photosync.target.uploader import UploadEngine
 
 

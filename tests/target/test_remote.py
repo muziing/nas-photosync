@@ -14,7 +14,9 @@ import pytest
 
 import nas_photosync.target.local as local_module
 import nas_photosync.target.sftp as remote_module
-from nas_photosync.target import LocalBackend, SSHConfig, TargetNotFoundError
+from nas_photosync.target import TargetNotFoundError
+from nas_photosync.target.local import LocalBackend
+from nas_photosync.target.sftp import SSHConfig
 
 
 class TestSSHConfig:
@@ -532,42 +534,44 @@ class TestLocalBackendTransport:
         assert status == "error"
         assert error is not None
 
-    def test_size_sha256_and_file_exists(self, tmp_path):
+    def test_size_sha256_and_exists(self, tmp_path):
         """本地大小、哈希与存在性查询"""
         backend = LocalBackend(tmp_path / "nas")
         path = backend.root / "photos" / "a.JPG"
         path.parent.mkdir(parents=True)
         path.write_bytes(b"hello")
 
-        assert backend.file_exists("/photos/a.JPG") is True
+        assert backend.exists("/photos/a.JPG") is True
         assert backend.remote_size("/photos/a.JPG") == 5
         assert backend.sha256("/photos/a.JPG") == hashlib.sha256(b"hello").hexdigest()
         assert backend.remote_size("/photos/missing") is None
         assert backend.sha256("/photos/missing") is None
 
-    def test_sync_paths_and_run_sync(self, tmp_path):
-        """fsync 成功与缺失路径都只记录日志；run_sync 为空操作"""
+    def test_sync_paths(self, tmp_path):
+        """fsync 成功与缺失路径都只记录日志"""
         backend = LocalBackend(tmp_path / "nas")
         path = backend.root / "photos" / "a.JPG"
         path.parent.mkdir(parents=True)
         path.write_bytes(b"a")
 
         backend.sync_paths(["/photos/a.JPG", "/photos/missing.JPG"])
-        backend.run_sync(["/photos/a.JPG"])
-        assert backend.run_script("echo hi", 1) is None
 
-    def test_remove_temp_files_and_chunks(self, tmp_path):
+    def test_remove_temp_files(self, tmp_path):
         """删除合法临时文件，忽略越界名称"""
         backend = LocalBackend(tmp_path / "nas")
         temp_dir = backend.root / "photos" / ".temp"
         temp_dir.mkdir(parents=True)
         (temp_dir / "a.JPG").write_bytes(b"a")
         (temp_dir / "b.JPG").write_bytes(b"b")
-        backend.temp_dir = "/photos/.temp"
 
-        assert backend.remove_temp_files(["a.JPG", "../x", "", "."]) == 1
-        assert backend.remove_temp_chunk(["'/photos/.temp/b.JPG'"]) == 1
-        assert backend.remove_temp_files(["missing.JPG"]) == 0
+        assert (
+            backend.remove_temp_files(
+                ["a.JPG", "../x", "", "."], temp_dir="/photos/.temp"
+            )
+            == 1
+        )
+        assert (temp_dir / "b.JPG").exists()
+        assert backend.remove_temp_files(["missing.JPG"], temp_dir="/photos/.temp") == 0
 
     def test_cleanup_stale_temp(self, tmp_path):
         """按 mtime 清理旧临时文件；关闭阈值与缺失目录返回 0"""
@@ -601,8 +605,8 @@ class TestLocalBackendTransport:
         )
         assert backend.probe_writable("/photos") == "unknown"
 
-    def test_rootless_identity_paths_and_unsupported_sftp(self, tmp_path):
-        """root=None 时按绝对路径访问；SFTP 批处理明确报错"""
+    def test_rootless_identity_paths(self, tmp_path):
+        """root=None 时按绝对路径访问"""
         backend = LocalBackend(None)
         source = tmp_path / "src.JPG"
         source.write_bytes(b"data")
@@ -612,10 +616,6 @@ class TestLocalBackendTransport:
         ok, error = backend.upload_many([(source, str(target))], 10)
         assert (ok, error) == (True, None)
         assert target.read_bytes() == b"data"
-        assert backend.upload_one_sftp(source, str(target), 10) == (True, None)
-
-        with pytest.raises(Exception, match="does not support SFTP"):
-            backend.run_sftp_batch(["put a b"], 10)
 
     def test_missing_root_connection(self, tmp_path):
         """root 不存在时连接检查失败"""
@@ -684,13 +684,12 @@ class TestLocalBackendErrorBranches:
         )
         backend.sync_paths(["/photos/a.JPG"])
 
-    def test_remove_temp_failures_and_missing_chunk(self, tmp_path, monkeypatch):
-        """删除临时文件失败与缺失 chunk 都被安全忽略"""
+    def test_remove_temp_failures(self, tmp_path, monkeypatch):
+        """删除临时文件失败被安全忽略"""
         backend = LocalBackend(tmp_path / "nas")
         temp_dir = backend.root / "photos" / ".temp"
         temp_dir.mkdir(parents=True)
         (temp_dir / "a.JPG").write_bytes(b"a")
-        backend.temp_dir = "/photos/.temp"
 
         real_unlink = local_module.os.unlink
 
@@ -698,10 +697,7 @@ class TestLocalBackendErrorBranches:
             raise OSError("x")
 
         monkeypatch.setattr(local_module.os, "unlink", fail_unlink)
-        assert backend.remove_temp_files(["a.JPG"]) == 0
-
-        assert backend.remove_temp_chunk(["/photos/.temp/missing.JPG"]) == 0
-        assert backend.remove_temp_chunk(["/photos/.temp/a.JPG"]) == 0
+        assert backend.remove_temp_files(["a.JPG"], temp_dir="/photos/.temp") == 0
         monkeypatch.setattr(local_module.os, "unlink", real_unlink)
 
     def test_cleanup_stale_temp_stat_failure(self, tmp_path, monkeypatch):

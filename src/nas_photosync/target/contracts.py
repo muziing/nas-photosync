@@ -14,7 +14,6 @@
 
 from __future__ import annotations
 
-import subprocess
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -194,31 +193,15 @@ class RemoteBackend(Protocol):
 
 
 class UploadBackend(Protocol):
-    """上传传输协议
+    """通用上传传输协议
 
-    ``UploadEngine`` 只依赖这些原语；具体后端负责 SSH/SFTP、本地复制或
-    其他协议细节。
+    ``UploadEngine`` 只依赖这些协议中立的原语；具体后端负责 SSH/SFTP、
+    本地复制或其他协议细节，但不得把协议专属方法或状态泄漏到本协议。
     """
 
-    temp_dir: str
-    """当前照片根目录下的临时目录"""
-
-    remote_sync_available: bool | None
-    """是否支持目标端 fsync；``None`` 表示尚未探测"""
-
-    _ssh_base_cmd_override: list[str] | None
-    """测试或特殊部署使用的 SSH 基础命令覆盖"""
-
-    def run_script(self, script: str, timeout: int) -> str | None:
-        """在目标端执行脚本并返回标准输出"""
-        ...
-
-    def file_exists(self, remote_path: str) -> bool:
-        """判断目标文件是否存在"""
-        ...
-
-    def run_sync(self, quoted_paths: Sequence[str]) -> None:
-        """执行一次目标端 fsync 命令"""
+    @property
+    def capabilities(self) -> TargetCapabilities:
+        """返回后端能力声明"""
         ...
 
     def check_known_host(self) -> bool:
@@ -288,28 +271,12 @@ class UploadBackend(Protocol):
         """删除目标文件"""
         ...
 
-    def remove_temp_files(self, names: Sequence[str], chunk_chars: int = 30000) -> int:
-        """删除目标 ``.temp`` 下的指定临时文件"""
-        ...
-
-    def remove_temp_chunk(self, quoted_paths: Sequence[str]) -> int:
-        """执行一次批量删除；供上传引擎清理 journal 临时文件"""
+    def remove_temp_files(self, names: Sequence[str], *, temp_dir: str) -> int:
+        """删除 ``temp_dir`` 下指定名称的临时文件"""
         ...
 
     def cleanup_stale_temp(self, temp_dir: str, max_age_hours: float) -> int:
         """清理目标 ``.temp`` 中过期的临时文件"""
-        ...
-
-    def run_sftp_batch(
-        self, commands: list[str], timeout: int
-    ) -> subprocess.CompletedProcess[bytes]:
-        """执行批量传输命令；非批量后端不应被调用"""
-        ...
-
-    def upload_one_sftp(
-        self, local_path: Path, remote_path: str, timeout: int
-    ) -> tuple[bool, str | None]:
-        """单文件传输回退；非批量后端不应被调用"""
         ...
 
 

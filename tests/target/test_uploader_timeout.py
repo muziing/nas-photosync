@@ -17,10 +17,10 @@ import pytest
 import nas_photosync.target.sftp as sftp_module
 from nas_photosync.media.renamer import PhotoRenamer
 from nas_photosync.media.scanner import PhotoFile
-from nas_photosync.target import SSHConfig
+from nas_photosync.target.sftp import SSHBackend, SSHConfig
 from nas_photosync.target.uploader import (
     BATCH_TIMEOUT_FLOOR_SECONDS,
-    NASUploader,
+    UploadEngine,
     UploadItem,
     UploadOutcome,
     UploadTimeouts,
@@ -29,18 +29,22 @@ from nas_photosync.target.uploader import (
 _MIB = 1024 * 1024
 
 
-def make_uploader(tmp_path: Path, **kwargs) -> NASUploader:
+def make_uploader(
+    tmp_path: Path, *, remote_path: str = "/photos", **kwargs
+) -> UploadEngine:
     """创建测试上传器"""
     key_path = tmp_path / "key"
     key_path.write_text("fake_key")
-    return NASUploader(
-        SSHConfig(
-            host="test.host",
-            port=22,
-            username="testuser",
-            key_path=str(key_path),
+    return UploadEngine(
+        SSHBackend(
+            SSHConfig(
+                host="test.host",
+                port=22,
+                username="testuser",
+                key_path=str(key_path),
+            )
         ),
-        remote_path="/photos",
+        remote_path=remote_path,
         **kwargs,
     )
 
@@ -166,7 +170,9 @@ class TestTimeoutSelection:
         with patch.object(
             uploader.backend, "run_sftp_batch", return_value=command_result()
         ) as run:
-            ok, error = uploader._upload_one_sftp(tmp_path / "a.JPG", "/remote", 1234)
+            ok, error = uploader.backend.upload_one_sftp(
+                tmp_path / "a.JPG", "/remote", 1234
+            )
 
         assert (ok, error) == (True, None)
         assert run.call_args.kwargs["timeout"] == 1234

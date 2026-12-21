@@ -711,7 +711,6 @@ class TestReadAndDirectoryOperations:
         with FakeWebDAVServer(state) as server:
             backend = make_backend(server)
             assert backend.exists("/Photos/a.txt") is True
-            assert backend.file_exists("/Photos/a.txt") is True
             assert backend.exists("/Photos/missing") is False
 
             state.status_overrides[("PROPFIND", "/Photos/a.txt")] = 405
@@ -1170,12 +1169,12 @@ class TestUploadAndPlace:
             ok, error = backend.upload(local, "/Photos/../evil", 10)
             assert ok is False and error is not None
 
-    def test_upload_many_and_one_sftp(
+    def test_upload_many(
         self,
         tmp_path: Path,
         make_backend: Callable[..., WebDAVBackend],
     ) -> None:
-        """upload_many 顺序上传并在首错停止；upload_one_sftp 委托 upload"""
+        """upload_many 顺序上传并在首错停止"""
         state = FakeWebDAVState()
         state.add_dir("/Photos/.temp")
         with FakeWebDAVServer(state) as server:
@@ -1199,10 +1198,6 @@ class TestUploadAndPlace:
             )
             assert ok is False and error is not None
             assert "/Photos/.temp/c.bin" in state.files
-            assert backend.upload_one_sftp(second, "/Photos/.temp/one.bin", 10) == (
-                True,
-                None,
-            )
             assert backend.upload_many([], 10) == (True, None)
 
     def test_place_no_overwrite_outcomes(
@@ -1633,7 +1628,6 @@ class TestRemoteSizeAndTempCleanup:
         state.add_file("/Photos/.temp/b.jpg", b"b")
         with FakeWebDAVServer(state) as server:
             backend = make_backend(server)
-            backend.temp_dir = "/Photos/.temp"
             removed = backend.remove_temp_files(
                 [
                     "a.jpg",
@@ -1645,7 +1639,8 @@ class TestRemoteSizeAndTempCleanup:
                     "nul\x00name",
                     "missing.jpg",
                     "b.jpg",
-                ]
+                ],
+                temp_dir="/Photos/.temp",
             )
             assert removed == 2
             assert "/Photos/.temp/a.jpg" not in state.files
@@ -1653,40 +1648,15 @@ class TestRemoteSizeAndTempCleanup:
 
             state.add_file("/Photos/.temp/c.jpg", b"c")
             state.status_overrides[("DELETE", "/Photos/.temp/c.jpg")] = 403
-            assert backend.remove_temp_files(["c.jpg"]) == 0
+            assert backend.remove_temp_files(["c.jpg"], temp_dir="/Photos/.temp") == 0
             with patch.object(
                 backend._client,
                 "request",
                 side_effect=TargetUnavailableError("boom"),
             ):
-                assert backend.remove_temp_files(["a.jpg"]) == 0
-
-    def test_remove_temp_chunk(
-        self,
-        make_backend: Callable[..., WebDAVBackend],
-    ) -> None:
-        """解析带引号路径并逐个删除计数"""
-        state = FakeWebDAVState()
-        state.add_file("/Photos/.temp/a.jpg", b"a")
-        state.add_file("/Photos/.temp/b.jpg", b"b")
-        with FakeWebDAVServer(state) as server:
-            backend = make_backend(server)
-            removed = backend.remove_temp_chunk(
-                [
-                    "'/Photos/.temp/a.jpg'",
-                    '"/Photos/.temp/b.jpg"',
-                    "/Photos/.temp/missing.jpg",
-                    "",
-                    "/Photos/../bad.jpg",
-                ]
-            )
-            assert removed == 2
-            with patch.object(
-                backend._client,
-                "request",
-                side_effect=TargetUnavailableError("boom"),
-            ):
-                assert backend.remove_temp_chunk(["/Photos/.temp/c.jpg"]) == 0
+                assert (
+                    backend.remove_temp_files(["a.jpg"], temp_dir="/Photos/.temp") == 0
+                )
 
     def test_cleanup_stale_temp_variants(
         self,
@@ -1767,27 +1737,17 @@ class TestRemoteSizeAndTempCleanup:
 class TestNoopUploadInterface:
     """兼容接口与无副作用方法"""
 
-    def test_upload_one_sftp_and_noops(
+    def test_sync_paths_and_best_effort_delete(
         self,
         tmp_path: Path,
         make_backend: Callable[..., WebDAVBackend],
     ) -> None:
-        """兼容方法委托普通上传；run_shell 等明确拒绝"""
+        """sync_paths 为无操作；清理删除失败只记录日志"""
         state = FakeWebDAVState()
         state.add_dir("/Photos/.temp")
         with FakeWebDAVServer(state) as server:
             backend = make_backend(server)
-            local = tmp_path / "a.bin"
-            local.write_bytes(b"abc")
-            ok, error = backend.upload_one_sftp(local, "/Photos/.temp/a.bin", 10)
-            assert (ok, error) == (True, None)
-            assert backend.run_script("echo hi", 1) is None
-            backend.run_sync(["a"])
             backend.sync_paths(["a"])
-            with pytest.raises(TargetUnsupportedError, match="shell"):
-                backend.run_shell("echo hi")
-            with pytest.raises(TargetUnsupportedError, match="SFTP"):
-                backend.run_sftp_batch(["ls"], 1)
             assert backend.check_known_host() is True
             assert backend.capabilities.remote_shell is False
 

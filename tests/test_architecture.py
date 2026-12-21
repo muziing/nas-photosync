@@ -417,3 +417,174 @@ def test_platform_specific_imports_limited_to_platforms() -> None:
             if root_module in PLATFORM_SPECIFIC_MODULES:
                 violations.append(f"{relative}: import {module}")
     assert violations == []
+
+
+# 上传协议不得泄漏的 SSH/SFTP 专属成员或状态
+UPLOAD_PROTOCOL_FORBIDDEN_MEMBERS = frozenset(
+    {
+        "run_script",
+        "run_sync",
+        "file_exists",
+        "remove_temp_chunk",
+        "run_sftp_batch",
+        "upload_one_sftp",
+        "temp_dir",
+        "remote_sync_available",
+        "_ssh_base_cmd_override",
+    }
+)
+
+# 非 SSH 后端不得保留的协议专属方法或兼容桩
+NON_SSH_BACKEND_FORBIDDEN_METHODS = frozenset(
+    {
+        "run_script",
+        "run_sync",
+        "run_shell",
+        "file_exists",
+        "remove_temp_chunk",
+        "run_sftp_batch",
+        "upload_one_sftp",
+    }
+)
+
+# 后端实例上不再保存的上传引擎状态
+BACKEND_STATE_ATTRIBUTES = frozenset(
+    {"temp_dir", "remote_sync_available", "_ssh_base_cmd_override"}
+)
+
+
+def _find_class(path: Path, class_name: str) -> ast.ClassDef:
+    """
+    在源码文件中查找指定类定义
+
+    Args:
+        path: 源码文件路径
+        class_name: 类名
+
+    Returns:
+        匹配的类定义节点
+
+    Raises:
+        AssertionError: 未找到指定类
+    """
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    for node in tree.body:
+        if isinstance(node, ast.ClassDef) and node.name == class_name:
+            return node
+    raise AssertionError(f"class {class_name} not found in {path}")
+
+
+def _self_assigned_attributes(class_node: ast.ClassDef) -> set[str]:
+    """
+    收集类方法中对 ``self.<attr>`` 的赋值目标
+
+    Args:
+        class_node: 类定义节点
+
+    Returns:
+        被赋值的实例属性名集合
+    """
+    attributes: set[str] = set()
+    for node in ast.walk(class_node):
+        if isinstance(node, ast.Assign):
+            targets = node.targets
+        elif isinstance(node, (ast.AnnAssign, ast.AugAssign)):
+            targets = [node.target]
+        else:
+            continue
+        for target in targets:
+            if (
+                isinstance(target, ast.Attribute)
+                and isinstance(target.value, ast.Name)
+                and target.value.id == "self"
+            ):
+                attributes.add(target.attr)
+    return attributes
+
+
+def test_upload_protocol_has_no_protocol_specific_members() -> None:
+    """UploadBackend 不包含任何 SSH/SFTP 专属方法、状态或进程实现类型"""
+    contracts_path = SRC_ROOT / "target" / "contracts.py"
+    upload_backend = _find_class(contracts_path, "UploadBackend")
+    members = {
+        node.name
+        for node in upload_backend.body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+    }
+    members.update(
+        node.target.id
+        for node in upload_backend.body
+        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name)
+    )
+    assert members & UPLOAD_PROTOCOL_FORBIDDEN_MEMBERS == set()
+    imported_roots = {
+        module.split(".")[0]
+        for module, _names, _relative in _iter_import_statements(contracts_path)
+    }
+    assert "subprocess" not in imported_roots
+
+
+def test_upload_engine_depends_only_on_contracts_and_core() -> None:
+    """上传引擎不导入具体后端、包入口或进程实现模块"""
+    uploader_module = f"{PACKAGE_NAME}.target.uploader"
+    dependencies = _module_imports()[uploader_module]
+    forbidden = {
+        module
+        for module in dependencies
+        if module == f"{PACKAGE_NAME}.target"
+        or (
+            module.startswith(f"{PACKAGE_NAME}.target.")
+            and module != f"{PACKAGE_NAME}.target.contracts"
+        )
+    }
+    assert forbidden == set()
+    uploader_path = SRC_ROOT / "target" / "uploader.py"
+    imported_roots = {
+        module.split(".")[0]
+        for module, _names, _relative in _iter_import_statements(uploader_path)
+    }
+    assert "subprocess" not in imported_roots
+    tree = ast.parse(uploader_path.read_text(encoding="utf-8"))
+    assert not any(
+        isinstance(node, ast.ClassDef) and node.name == "NASUploader"
+        for node in ast.walk(tree)
+    )
+
+
+def test_target_package_init_exports_contracts_only() -> None:
+    """target 包入口只重导出契约，不导入任何具体后端"""
+    init_path = SRC_ROOT / "target" / "__init__.py"
+    internal_imports = {
+        module
+        for module, _names, _relative in _iter_import_statements(init_path)
+        if module.startswith(PACKAGE_NAME)
+    }
+    assert internal_imports == {f"{PACKAGE_NAME}.target.contracts"}
+
+
+def test_non_ssh_backends_do_not_expose_sftp_stubs() -> None:
+    """本地与 WebDAV 后端不包含 SSH/SFTP 兼容方法或引擎状态"""
+    for relative, class_name in (
+        ("target/local.py", "LocalBackend"),
+        ("target/webdav.py", "WebDAVBackend"),
+    ):
+        class_node = _find_class(SRC_ROOT / relative, class_name)
+        methods = {
+            node.name
+            for node in class_node.body
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        }
+        assert methods & NON_SSH_BACKEND_FORBIDDEN_METHODS == set()
+        assert _self_assigned_attributes(class_node) & BACKEND_STATE_ATTRIBUTES == set()
+
+
+def test_legacy_nas_uploader_alias_removed() -> None:
+    """runtime 不再保留 NASUploader 兼容别名"""
+    runtime_path = SRC_ROOT / "app" / "runtime.py"
+    tree = ast.parse(runtime_path.read_text(encoding="utf-8"))
+    references = [
+        node.id
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Name) and node.id == "NASUploader"
+    ]
+    assert references == []

@@ -18,7 +18,7 @@ from nas_photosync.ledger.client import (
     load_or_create_host_id,
 )
 from nas_photosync.storage.ledger_store import LedgerStore
-from nas_photosync.target import LocalBackend
+from nas_photosync.target.local import LocalBackend
 
 
 def _write_exact(path: Path, text: str) -> None:

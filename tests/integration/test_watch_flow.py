@@ -36,7 +36,7 @@ from nas_photosync.app.watch_loop import watch_loop
 from nas_photosync.cli.commands.ledger import cmd_status
 from nas_photosync.source.detector import SDCardDetector
 from nas_photosync.storage.ledger_store import LedgerStore
-from nas_photosync.target import LocalBackend
+from nas_photosync.target.local import LocalBackend
 from nas_photosync.target.uploader import UploadItem, UploadOutcome
 
 
@@ -188,10 +188,10 @@ def integration_env(tmp_path, monkeypatch):
         lambda _config: LocalBackend(nas_root),
     )
     monkeypatch.setattr(
-        runtime_module.NASUploader, "test_connection", lambda self: True
+        runtime_module.UploadEngine, "test_connection", lambda self: True
     )
     monkeypatch.setattr(
-        runtime_module.NASUploader,
+        runtime_module.UploadEngine,
         "check_target_writable",
         lambda self: "writable",
     )
@@ -217,7 +217,7 @@ def integration_env(tmp_path, monkeypatch):
         return results
 
     monkeypatch.setattr(
-        runtime_module.NASUploader,
+        runtime_module.UploadEngine,
         "upload_files_batch_detailed",
         fake_upload_batch,
     )
@@ -460,7 +460,7 @@ class TestWatchIntegration:
             ]
 
         monkeypatch.setattr(
-            runtime_module.NASUploader,
+            runtime_module.UploadEngine,
             "upload_files_batch_detailed",
             failing_batch,
         )

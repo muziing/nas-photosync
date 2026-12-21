@@ -39,7 +39,6 @@ from nas_photosync.target.contracts import (
     TargetCapabilities,
     TargetNotFoundError,
     TargetUnavailableError,
-    TargetUnsupportedError,
 )
 
 logger = logging.getLogger(__name__)
@@ -68,9 +67,6 @@ class LocalBackend:
         self.root = _PATH_TYPE(root).expanduser() if root is not None else None
         if self.root is not None:
             self.root.mkdir(parents=True, exist_ok=True)
-        self.temp_dir = TEMP_DIR_NAME
-        self.remote_sync_available: bool | None = True
-        self._ssh_base_cmd_override: list[str] | None = None
 
     @property
     def capabilities(self) -> TargetCapabilities:
@@ -533,19 +529,6 @@ class LocalBackend:
         except OSError:
             return TARGET_UNKNOWN
 
-    def run_script(self, script: str, timeout: int) -> str | None:
-        """本地后端不支持远端脚本，返回 ``None``"""
-        logger.debug("Local backend does not support remote scripts: %s", script)
-        return None
-
-    def file_exists(self, remote_path: str) -> bool:
-        """判断目标文件是否存在"""
-        return self._local_path(remote_path).exists()
-
-    def run_sync(self, quoted_paths: Sequence[str]) -> None:
-        """本地路径的 fsync 由 :meth:`sync_paths` 完成"""
-        logger.debug("Ignoring run_sync for local backend: %s", quoted_paths)
-
     def upload(
         self, local_path: Path, remote_path: str, timeout: int
     ) -> tuple[bool, str | None]:
@@ -832,11 +815,10 @@ class LocalBackend:
             return False
         return True
 
-    def remove_temp_files(self, names: Sequence[str], chunk_chars: int = 30000) -> int:
+    def remove_temp_files(self, names: Sequence[str], *, temp_dir: str) -> int:
         """删除 ``temp_dir`` 下的指定临时文件（只删除真实普通文件）"""
-        del chunk_chars
         try:
-            temp_dir_path = self._local_path(self.temp_dir)
+            temp_dir_path = self._local_path(temp_dir)
         except ValueError as exc:
             logger.warning("Refusing to clean local temp directory: %s", exc)
             return 0
@@ -869,30 +851,6 @@ class LocalBackend:
                 continue
             path = temp_dir_path / name
             if self._unlink_temp_regular(path):
-                removed += 1
-        return removed
-
-    def remove_temp_chunk(self, quoted_paths: Sequence[str]) -> int:
-        """删除已引用的本地临时路径（兼容批量清理接口）"""
-        removed = 0
-        for raw in quoted_paths:
-            try:
-                path = self._local_path(raw.strip("'\""))
-            except ValueError as exc:
-                logger.warning("Refusing to remove redirected temp path: %s", exc)
-                continue
-            if os.name != "nt":
-                try:
-                    parent_fd = self._open_dir_no_follow(path.parent)
-                except OSError as exc:
-                    logger.debug("Cannot open temp parent %s: %s", path.parent, exc)
-                    continue
-                try:
-                    if self._unlink_temp_regular(path, dir_fd=parent_fd):
-                        removed += 1
-                finally:
-                    os.close(parent_fd)
-            elif self._unlink_temp_regular(path):
                 removed += 1
         return removed
 
@@ -991,15 +949,3 @@ class LocalBackend:
                 max_age_hours,
             )
         return removed
-
-    def run_sftp_batch(
-        self, commands: list[str], timeout: int
-    ) -> subprocess.CompletedProcess[bytes]:
-        """本地后端没有 SFTP 批处理"""
-        raise TargetUnsupportedError("Local backend does not support SFTP batches")
-
-    def upload_one_sftp(
-        self, local_path: Path, remote_path: str, timeout: int
-    ) -> tuple[bool, str | None]:
-        """本地后端单文件上传等价于普通复制"""
-        return self.upload(local_path, remote_path, timeout)

@@ -15,8 +15,8 @@ from unittest.mock import patch
 import pytest
 
 import nas_photosync.target.sftp as sftp_module
-from nas_photosync.target import SSHBackend, SSHConfig, TargetUnavailableError
-from nas_photosync.target.sftp import SftpPathError
+from nas_photosync.target import TargetUnavailableError
+from nas_photosync.target.sftp import SftpPathError, SSHBackend, SSHConfig
 
 
 def _backend(tmp_path: Path) -> SSHBackend:

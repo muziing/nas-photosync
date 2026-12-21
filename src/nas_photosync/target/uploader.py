@@ -1,8 +1,8 @@
 """
 上传模块
 
-负责将照片上传到 NAS。上传结果按文件返回，供账本记录使用。
-支持 SSH 连接复用、SFTP 批量传输、目标文件不覆盖和上传后校验。
+负责将照片上传到目标端。上传结果按文件返回，供账本记录使用。
+支持批量传输、目标文件不覆盖、临时文件清理和上传后校验。
 """
 
 from __future__ import annotations
@@ -11,8 +11,6 @@ import hashlib
 import logging
 import os
 import posixpath
-import shlex
-import subprocess
 import time
 import uuid
 from collections.abc import Callable, Iterable, Iterator, Sequence
@@ -24,9 +22,11 @@ from zoneinfo import ZoneInfo
 from nas_photosync.core.filenames import InvalidHostIdError, validate_host_id
 from nas_photosync.core.fsutil import open_regular_file
 from nas_photosync.core.photo import PhotoFile
-from nas_photosync.target import TEMP_DIR_NAME
-from nas_photosync.target.contracts import UploadBackend
-from nas_photosync.target.sftp import SSHBackend, SSHConfig
+from nas_photosync.target.contracts import (
+    TEMP_DIR_NAME,
+    TargetCapabilities,
+    UploadBackend,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -37,17 +37,8 @@ BATCH_TIMEOUT_FLOOR_SECONDS = 600
 BATCH_TIMEOUT_SLACK_RATIO = 1.2
 BATCH_TIMEOUT_OVERHEAD_SECONDS = 120
 
-# 超时后检查最终文件是否存在时使用的较短超时
-REMOTE_EXISTS_TIMEOUT_SECONDS = 10
-
 # 远端 stat / sha256sum 等查询命令的默认超时
 REMOTE_QUERY_TIMEOUT_SECONDS = 60
-
-# 远端尽力 fsync 的超时；不支持时快速放弃，不影响上传结果
-REMOTE_SYNC_TIMEOUT_SECONDS = 30
-
-# 单次 rm 命令允许的最大参数长度，避免超过远端 shell 限制
-REMOVE_TEMP_CHUNK_CHARS = 30000
 
 # 哈希校验按文件大小估算超时，避免大视频沿用固定 300 秒
 VERIFY_MIN_TIMEOUT_SECONDS = 300
@@ -60,11 +51,6 @@ CONFLICT_CANDIDATE_LIMIT = 100
 # 远端临时文件名中 basename 的安全长度上限；超过时改用哈希截断，
 # 避免 host_id + run_id + 长文件名超过常见文件系统的 255 字节限制。
 TEMP_BASENAME_MAX_CHARS = 160
-
-# 上传目标目录可写性检查结果
-TARGET_WRITABLE = "writable"
-TARGET_UNWRITABLE = "unwritable"
-TARGET_UNKNOWN = "unknown"
 
 # 上传后校验模式
 VERIFY_MODES = frozenset({"off", "size", "hash", "sample"})
@@ -286,11 +272,6 @@ class UploadEngine:
         self.require_atomic_rename = bool(require_atomic_rename)
         # 降级告警只记录一次，避免批量上传时刷屏
         self._atomic_fallback_warned = False
-        ssh_config = getattr(backend, "config", None)
-        self._ssh_config = ssh_config
-        self.host = str(getattr(ssh_config, "host", ""))
-        self.port = int(getattr(ssh_config, "port", 0))
-        self.username = str(getattr(ssh_config, "username", ""))
 
         self.verify_mode = verify_mode if verify_mode in VERIFY_MODES else "off"
         self.verify_sample_percent = max(0, min(100, int(verify_sample_percent)))
@@ -303,27 +284,12 @@ class UploadEngine:
         # 远端临时文件名前缀；为空时保持旧行为（仅 basename），便于
         # 兼容测试和未配置 host_id 的调用方。生产装配始终传入 host_id。
         self._temp_prefix = self._build_temp_prefix(host_id, run_id)
-        # 让后端知道当前照片根下的临时目录，便于清理 journal 残留
-        self.backend.temp_dir = self.temp_dir
-
-    @property
-    def _ssh_base_cmd(self) -> list[str]:
-        """返回 SSH 基础命令；非 SSH 后端返回空列表"""
-        base_cmd = getattr(self.backend, "_base_cmd", None)
-        if not callable(base_cmd):
-            return []
-        return list(base_cmd())
-
-    @_ssh_base_cmd.setter
-    def _ssh_base_cmd(self, value: list[str]) -> None:
-        """覆盖后端 SSH 基础命令，仅供测试或特殊部署使用"""
-        self.backend._ssh_base_cmd_override = list(value)
 
     @property
     def backend_supports_atomic_no_overwrite(self) -> bool:
         """目标后端能力声明是否支持原子不覆盖放置"""
-        capabilities = getattr(self.backend, "capabilities", None)
-        return bool(getattr(capabilities, "atomic_no_overwrite", False))
+        capabilities: TargetCapabilities = self.backend.capabilities
+        return bool(capabilities.atomic_no_overwrite)
 
     def check_atomic_requirement(self) -> bool:
         """
@@ -349,17 +315,6 @@ class UploadEngine:
             )
             self._atomic_fallback_warned = True
         return True
-
-    @property
-    def _remote_sync_available(self) -> bool | None:
-        """后端是否支持 ``sync -f``；``None`` 表示尚未探测"""
-        value = getattr(self.backend, "remote_sync_available", None)
-        return bool(value) if value is not None else None
-
-    @_remote_sync_available.setter
-    def _remote_sync_available(self, value: bool | None) -> None:
-        """记录后端 ``sync -f`` 探测结果"""
-        self.backend.remote_sync_available = value
 
     @staticmethod
     def _build_temp_prefix(host_id: str, run_id: str | None) -> str:
@@ -415,20 +370,6 @@ class UploadEngine:
         except Exception as exc:
             logger.error("Failed to create remote directory: %s", exc)
             return False
-
-    def _run_remote_script(self, script: str, timeout: int) -> str | None:
-        """在目标端执行脚本并返回标准输出"""
-        return self.backend.run_script(script, timeout)
-
-    def _remote_file_exists(self, remote_path: str) -> bool:
-        """检查目标文件是否存在"""
-        return self.backend.file_exists(remote_path)
-
-    @staticmethod
-    def _exists_expression(remote_path: str) -> str:
-        """构造同时识别普通文件与符号链接的 shell 判断表达式"""
-        quoted = shlex.quote(remote_path)
-        return f"[ -e {quoted} ] || [ -L {quoted} ]"
 
     def _try_place_no_overwrite(
         self, temp_path: str, final_path: str
@@ -495,10 +436,6 @@ class UploadEngine:
         if self.remote_fsync == "off" or not paths:
             return
         self.backend.sync_paths(paths)
-
-    def _run_remote_sync(self, quoted_paths: list[str]) -> None:
-        """执行一次目标端同步命令"""
-        self.backend.run_sync(quoted_paths)
 
     # ------------------------------------------------------------------
     # 上传后校验
@@ -640,7 +577,7 @@ class UploadEngine:
         计算远端临时文件名
 
         临时文件始终放在 ``.temp`` 第一层，不跟随最终文件的分月目录，
-        保证 SFTP 不需要创建子目录，journal 清理也只处理 basename。
+        避免批量传输模式需要创建子目录，journal 清理也只处理 basename。
 
         配置了 ``host_id`` 时，文件名带 ``<host_id>-<run_id>-`` 前缀，
         避免多台机器同时上传同名目标时共用同一个临时文件。basename 过长
@@ -690,13 +627,7 @@ class UploadEngine:
 
     def remove_temp_files(self, names: Iterable[str]) -> int:
         """删除目标 ``.temp`` 下指定名称的临时文件"""
-        return self.backend.remove_temp_files(
-            list(names), chunk_chars=REMOVE_TEMP_CHUNK_CHARS
-        )
-
-    def _remove_temp_chunk(self, quoted_paths: Sequence[str]) -> int:
-        """执行一次批量删除"""
-        return self.backend.remove_temp_chunk(quoted_paths)
+        return self.backend.remove_temp_files(list(names), temp_dir=self.temp_dir)
 
     def cleanup_stale_temp(self) -> int:
         """清理目标 ``.temp`` 中超过阈值时间的临时文件"""
@@ -908,7 +839,7 @@ class UploadEngine:
         """
         计算一批文件的总超时
 
-        批量 SFTP 在一个进程里传输所有文件，因此超时取逐文件预算之和，并
+        批量传输在一个批次里上传所有文件，因此超时取逐文件预算之和，并
         留出连接与调度余量；下限避免小批次被过早中断。
 
         Args:
@@ -943,18 +874,6 @@ class UploadEngine:
     # ------------------------------------------------------------------
     # 单文件上传
     # ------------------------------------------------------------------
-
-    def _run_sftp_batch(
-        self, commands: list[str], timeout: int
-    ) -> subprocess.CompletedProcess[bytes]:
-        """通过后端执行批量传输命令"""
-        return self.backend.run_sftp_batch(commands, timeout)
-
-    def _upload_one_sftp(
-        self, local_path: Path, remote_path: str, timeout: int
-    ) -> tuple[bool, str | None]:
-        """使用后端单文件回退上传"""
-        return self.backend.upload_one_sftp(local_path, remote_path, timeout)
 
     def _upload_to_temp(
         self, item: UploadItem, temp_path: str
@@ -1219,17 +1138,13 @@ class UploadEngine:
                     )
             return outcomes
 
-        except subprocess.TimeoutExpired:
-            logger.warning(
-                "SFTP batch transfer timed out after %s s (%.1f MiB); "
-                "retrying file by file",
+        except Exception as exc:
+            logger.error(
+                "Batch upload failed after %s s (%.1f MiB); retrying file by file: %s",
                 batch_timeout,
                 total_mib,
+                exc,
             )
-            return self._upload_files_fallback_detailed(items)
-
-        except Exception as exc:
-            logger.error("SFTP batch upload error: %s", exc)
             return self._upload_files_fallback_detailed(items)
 
     def _upload_files_fallback_detailed(
@@ -1370,56 +1285,3 @@ class UploadEngine:
         )
         success = sum(1 for result in results if result.success)
         return success, len(results) - success
-
-
-class NASUploader(UploadEngine):
-    """SSH/SFTP 上传器兼容门面
-
-    新代码应直接构造 :class:`UploadEngine` 并注入后端；保留该类是为了
-    现有运行时与测试可以继续使用 ``SSHConfig``。
-    """
-
-    def __init__(
-        self,
-        ssh_config: SSHConfig,
-        remote_path: str,
-        *,
-        verify_mode: str = "off",
-        verify_sample_percent: int = 10,
-        remote_fsync: str = "auto",
-        timeouts: UploadTimeouts | None = None,
-        rename_policy: RenamePolicy | None = None,
-        temp_max_age_hours: float = 72.0,
-        host_id: str = "",
-        run_id: str | None = None,
-        require_atomic_rename: bool = True,
-    ) -> None:
-        """
-        使用 SSH 配置构造上传器
-
-        Args:
-            ssh_config: SSH 连接参数
-            remote_path: NAS 上的照片目录
-            verify_mode: 上传后校验模式
-            verify_sample_percent: ``sample`` 模式的哈希校验百分比
-            remote_fsync: 远端 fsync 策略
-            timeouts: 单文件/批次超时策略
-            rename_policy: 远端最终放置超时与重试策略
-            temp_max_age_hours: 远端 ``.temp`` 过期清理阈值
-            host_id: 账本主机标识
-            run_id: 本次运行标识
-            require_atomic_rename: 是否强制要求后端支持原子不覆盖放置
-        """
-        super().__init__(
-            SSHBackend(ssh_config),
-            remote_path,
-            verify_mode=verify_mode,
-            verify_sample_percent=verify_sample_percent,
-            remote_fsync=remote_fsync,
-            timeouts=timeouts,
-            rename_policy=rename_policy,
-            temp_max_age_hours=temp_max_age_hours,
-            host_id=host_id,
-            run_id=run_id,
-            require_atomic_rename=require_atomic_rename,
-        )

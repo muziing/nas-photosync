@@ -8,10 +8,9 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 import nas_photosync.target.sftp as remote_module
-import nas_photosync.target.uploader as uploader_module
 from nas_photosync.media.scanner import PhotoFile
-from nas_photosync.target import LocalBackend, SSHConfig
-from nas_photosync.target.uploader import NASUploader, UploadEngine, UploadItem
+from nas_photosync.target.sftp import SSHBackend, SSHConfig
+from nas_photosync.target.uploader import UploadEngine, UploadItem
 
 
 def ok_result(stdout: str = "NEW", stderr: str = "") -> MagicMock:
@@ -45,8 +44,28 @@ def sftp_batch_lines(cmd: list[str]) -> list[str] | None:
     return batch_path.read_text(encoding="utf-8").splitlines()
 
 
-class TestNASUploader:
-    """NAS上传器测试"""
+def make_ssh_uploader(
+    tmp_path: Path, *, remote_path: str = "/vol1/photos", **kwargs
+) -> UploadEngine:
+    """创建测试上传器"""
+    key_path = tmp_path / "test_key"
+    key_path.write_text("fake_key")
+    return UploadEngine(
+        SSHBackend(
+            SSHConfig(
+                host="192.168.1.100",
+                port=2222,
+                username="testuser",
+                key_path=str(key_path),
+            )
+        ),
+        remote_path=remote_path,
+        **kwargs,
+    )
+
+
+class TestUploader:
+    """上传器测试"""
 
     @pytest.fixture(autouse=True)
     def posix_platform(self, monkeypatch):
@@ -56,18 +75,7 @@ class TestNASUploader:
     @pytest.fixture
     def uploader(self, tmp_path):
         """创建上传器实例"""
-        key_path = tmp_path / "test_key"
-        key_path.write_text("fake_key")
-
-        return NASUploader(
-            SSHConfig(
-                host="192.168.1.100",
-                port=2222,
-                username="testuser",
-                key_path=str(key_path),
-            ),
-            remote_path="/vol1/photos",
-        )
+        return make_ssh_uploader(tmp_path)
 
     @pytest.fixture
     def sample_photo(self, tmp_path):
@@ -85,7 +93,7 @@ class TestNASUploader:
 
     def test_build_ssh_base_cmd(self, uploader):
         """测试构建SSH基础命令"""
-        cmd = uploader._ssh_base_cmd
+        cmd = uploader.backend.config.ssh_base_cmd()
 
         assert "ssh" in cmd
         assert "-p" in cmd
@@ -480,16 +488,6 @@ class TestNASUploader:
         assert error is not None
         assert "超时" in error
 
-    def test_remote_file_exists_timeout_returns_false(self, uploader):
-        """检查最终文件超时时保守返回不存在"""
-        import subprocess
-
-        with patch(
-            "subprocess.run",
-            side_effect=subprocess.TimeoutExpired("ssh", 10),
-        ):
-            assert uploader._remote_file_exists("/vol1/photos/a.JPG") is False
-
     def test_upload_file_rename_failure(self, uploader, sample_photo):
         """测试上传后远程重命名失败"""
 
@@ -661,17 +659,7 @@ class TestUploaderDetailedResults:
 
     @pytest.fixture
     def uploader(self, tmp_path):
-        key_path = tmp_path / "test_key"
-        key_path.write_text("fake_key")
-        return NASUploader(
-            SSHConfig(
-                host="192.168.1.100",
-                port=2222,
-                username="testuser",
-                key_path=str(key_path),
-            ),
-            remote_path="/vol1/photos",
-        )
+        return make_ssh_uploader(tmp_path)
 
     def test_exif_timezone_metadata(self, uploader, tmp_path):
         """返回 EXIF 时间/时区/UTC 归一化时间"""
@@ -740,18 +728,6 @@ class TestUploaderDetailedResults:
 class TestUploadEngineBackendBranches:
     """上传引擎的后端无关分支"""
 
-    def test_ssh_base_cmd_is_empty_for_local_backend(self):
-        """非 SSH 后端不暴露 SSH 基础命令"""
-        engine = UploadEngine(LocalBackend(None), "/photos")
-        assert engine._ssh_base_cmd == []
-
-    def test_exists_expression_quotes_path(self):
-        """exists 表达式同时识别普通文件与符号链接"""
-        expression = UploadEngine._exists_expression("/photos/a b.JPG")
-        assert "-e" in expression
-        assert "-L" in expression
-        assert "'/photos/a b.JPG'" in expression
-
     def test_local_file_changed_detects_mtime(self, tmp_path):
         """mtime 变化被识别为源文件变化"""
         path = tmp_path / "a.JPG"
@@ -766,21 +742,10 @@ class TestUploadEngineBackendBranches:
         )
         assert UploadEngine._local_file_changed(item) is True
 
-    def test_run_sftp_batch_delegates(self, tmp_path):
-        """批量传输包装方法委托后端"""
-        backend = MagicMock()
-        sentinel = object()
-        backend.run_sftp_batch.return_value = sentinel
-        engine = UploadEngine(backend, "/photos")
-        assert engine._run_sftp_batch(["put a b"], 10) is sentinel
-        backend.run_sftp_batch.assert_called_once_with(["put a b"], 10)
-
     def test_batch_timeout_falls_back(self, tmp_path):
         """后端批量上传超时时逐文件回退"""
         backend = MagicMock()
-        backend.upload_many.side_effect = uploader_module.subprocess.TimeoutExpired(
-            "sftp", 10
-        )
+        backend.upload_many.side_effect = RuntimeError("batch timed out")
         engine = UploadEngine(backend, "/photos")
         item = UploadItem(tmp_path / "a.JPG", "a.JPG", 1)
         with patch.object(

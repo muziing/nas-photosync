@@ -351,18 +351,22 @@ class TestWebDAVConfigAndBackend:
         assert caps.mtime is True
         assert caps.remote_shell is False
         assert caps.case_sensitive is False
-        assert backend.temp_dir == ".temp"
-        assert backend.remote_sync_available is False
         assert backend.check_known_host() is True
-        assert backend.run_script("echo hi", 5) is None
-        assert backend.run_sync(["a"]) is None
         assert backend.sync_paths(["a"]) is None
-        with pytest.raises(TargetUnsupportedError, match="shell"):
-            backend.run_shell("echo hi")
         with pytest.raises(TargetUnsupportedError, match="remote exiftool"):
             backend.run_exiftool("/photos", 5)
-        with pytest.raises(TargetUnsupportedError, match="SFTP"):
-            backend.run_sftp_batch(["ls"], 5)
+        for legacy in (
+            "temp_dir",
+            "remote_sync_available",
+            "run_script",
+            "run_sync",
+            "run_shell",
+            "run_sftp_batch",
+            "upload_one_sftp",
+            "remove_temp_chunk",
+            "file_exists",
+        ):
+            assert not hasattr(backend, legacy)
 
     def test_backend_rejects_missing_dependency(
         self, tmp_path: Path, monkeypatch
