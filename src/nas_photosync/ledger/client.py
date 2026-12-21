@@ -11,7 +11,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import logging
 import os
 import platform
@@ -26,11 +25,8 @@ from pathlib import Path
 from nas_photosync.core.events import LedgerEvent
 from nas_photosync.core.filenames import (
     MAX_FILENAME_BYTES,
-    InvalidFilenameError,
     InvalidHostIdError,
     contains_control_character,
-    sanitize_filename,
-    validate_basename,
     validate_host_id,
 )
 from nas_photosync.core.fsutil import (
@@ -40,7 +36,21 @@ from nas_photosync.core.fsutil import (
     open_regular_file,
     remove_regular_file,
 )
-from nas_photosync.storage.ledger_store import LedgerStore, parse_checksum_digest
+from nas_photosync.storage.ledger_format import (
+    MAX_HOST_ID_FILE_BYTES,
+    MAX_LEDGER_LINE_BYTES,
+    MAX_LEDGER_SEGMENT_BYTES,
+    MAX_LEDGER_SEGMENT_LINES,
+    MAX_LEDGER_SIDECAR_BYTES,
+    ledger_segment_problem,
+    parse_checksum_digest,
+    sha256_file_candidates,
+)
+from nas_photosync.storage.ledger_format import sha256_text as _sha256_text
+from nas_photosync.storage.ledger_format import (
+    sha256_text_candidates as _sha256_text_candidates,
+)
+from nas_photosync.storage.ledger_store import LedgerStore
 from nas_photosync.target import RemoteBackend
 from nas_photosync.target.contracts import RemoteFile
 
@@ -52,13 +62,6 @@ _HOST_LABEL_MAX_CHARS = 55
 
 # 主机名中不属于 host_id 允许字符集合的连续片段统一折叠为连字符
 _HOST_LABEL_INVALID_CHARS = re.compile(r"[^A-Za-z0-9._-]+")
-
-# 账本段/outbox 读取上限：避免不可信超大段或单行占满内存/CPU
-MAX_LEDGER_SEGMENT_BYTES = 16 * 1024 * 1024
-MAX_LEDGER_SEGMENT_LINES = 100_000
-MAX_LEDGER_LINE_BYTES = 1024 * 1024
-MAX_LEDGER_SIDECAR_BYTES = 4096
-MAX_HOST_ID_FILE_BYTES = 1024
 
 
 class LedgerPushError(RuntimeError):
@@ -90,24 +93,19 @@ def _validate_ledger_segment_name(segment: str) -> str:
     Raises:
         LedgerPathError: 名称为空、过长、不可跨平台落盘或不是 ``.jsonl`` 段
     """
-    try:
-        validate_basename(segment)
-    except InvalidFilenameError as exc:
-        raise LedgerPathError(f"invalid ledger segment name: {segment!r}") from exc
-    if len(segment.encode("utf-8")) > MAX_FILENAME_BYTES:
+    problem = ledger_segment_problem(segment)
+    if problem == "invalid_name":
+        raise LedgerPathError(f"invalid ledger segment name: {segment!r}")
+    if problem == "too_long":
         raise LedgerPathError(
             f"ledger segment name exceeds {MAX_FILENAME_BYTES} UTF-8 bytes: "
             f"{segment[:32]!r}..."
         )
-    try:
-        sanitized = sanitize_filename(segment)
-    except InvalidFilenameError as exc:
-        raise LedgerPathError(f"invalid ledger segment name: {segment!r}") from exc
-    if sanitized != segment:
+    if problem == "not_portable":
         raise LedgerPathError(
             f"ledger segment name is not portable across platforms: {segment!r}"
         )
-    if not segment.endswith(".jsonl") or segment == ".jsonl":
+    if problem == "invalid_suffix":
         raise LedgerPathError(f"ledger segment name must end with .jsonl: {segment!r}")
     return segment
 
@@ -317,41 +315,13 @@ def new_segment_name(now: datetime | None = None) -> str:
     return f"{timestamp}-{uuid.uuid4().hex[:8]}.jsonl"
 
 
-def _sha256_text(content: str) -> str:
-    """计算文本 UTF-8 字节的 SHA-256"""
-    return hashlib.sha256(content.encode("utf-8")).hexdigest()
-
-
-def _sha256_candidates(data: bytes) -> set[str]:
-    """
-    生成原始字节与换行规范化形式对应的候选摘要
-
-    Args:
-        data: 原始字节
-
-    Returns:
-        包含原始、LF 规范化（如适用）与 CRLF 形式（如适用）的摘要集合
-    """
-    candidates = {hashlib.sha256(data).hexdigest()}
-    lf = data.replace(b"\r\n", b"\n")
-    if lf != data:
-        candidates.add(hashlib.sha256(lf).hexdigest())
-    crlf = lf.replace(b"\n", b"\r\n")
-    if crlf != data:
-        candidates.add(hashlib.sha256(crlf).hexdigest())
-    return candidates
-
-
-def _sha256_text_candidates(content: str) -> set[str]:
-    """计算文本内容的候选 SHA-256 集合（兼容到手的 CRLF/LF 文本）"""
-    return _sha256_candidates(content.encode("utf-8"))
-
-
 def _sha256_file_candidates(path: Path) -> tuple[str, set[str]]:
     """
-    计算文件原始摘要以及换行规范化后的候选摘要
+    计算本地账本段文件原始摘要与换行规范化候选摘要
 
     使用 ``O_NOFOLLOW`` 打开并校验普通文件，拒绝符号链接本地镜像段。
+    保留模块级包装函数与常量引用，使资源上限测试和 monkeypatch 行为保持
+    兼容；实际实现集中在 :mod:`nas_photosync.storage.ledger_format`。
 
     Args:
         path: 待计算文件
@@ -359,27 +329,12 @@ def _sha256_file_candidates(path: Path) -> tuple[str, set[str]]:
     Returns:
         ``(原始字节摘要, 可接受的摘要集合)``
     """
-    fd = open_regular_file(
+    return sha256_file_candidates(
         path,
-        os.O_RDONLY,
-        enforce_mode=None,
+        max_bytes=MAX_LEDGER_SEGMENT_BYTES,
         purpose="local ledger segment",
+        label="local ledger segment",
     )
-    try:
-        info = os.fstat(fd)
-        if info.st_size > MAX_LEDGER_SEGMENT_BYTES:
-            raise OSError(
-                f"local ledger segment exceeds size limit "
-                f"({info.st_size} > {MAX_LEDGER_SEGMENT_BYTES} bytes): {path}"
-            )
-        with os.fdopen(fd, "rb") as handle:
-            fd = -1
-            data = handle.read()
-    finally:
-        if fd >= 0:
-            os.close(fd)
-    raw = hashlib.sha256(data).hexdigest()
-    return raw, _sha256_candidates(data)
 
 
 def _read_text_exact(

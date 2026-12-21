@@ -7,10 +7,8 @@ SQLite 只作为可重建的缓存，不作为真相来源。
 
 from __future__ import annotations
 
-import hashlib
 import logging
 import os
-import re
 import sqlite3
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -27,18 +25,23 @@ from nas_photosync.core.events import (
     utc_now_iso,
 )
 from nas_photosync.core.filenames import (
-    MAX_FILENAME_BYTES,
-    InvalidFilenameError,
     InvalidHostIdError,
     contains_control_character,
-    sanitize_filename,
-    validate_basename,
     validate_host_id,
 )
 from nas_photosync.core.fsutil import (
     InsecurePrivatePathError,
     iter_regular_files,
     open_regular_file,
+)
+from nas_photosync.storage.ledger_format import (
+    MAX_LEDGER_LINE_BYTES,
+    MAX_LEDGER_SEGMENT_BYTES,
+    MAX_LEDGER_SEGMENT_LINES,
+    MAX_LEDGER_SIDECAR_BYTES,
+    ledger_segment_problem,
+    parse_checksum_digest,
+    sha256_file_candidates,
 )
 from nas_photosync.storage.sqlite import (
     backup_corrupt,
@@ -63,41 +66,13 @@ _CACHE_INDEXES = frozenset(
     {"idx_photos_state", "idx_photos_src_size", "idx_locations_name"}
 )
 
-_SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
-
-# 账本段回放/摘要计算资源上限：避免超大或海量行段占满内存/CPU
-MAX_LEDGER_SEGMENT_BYTES = 16 * 1024 * 1024
-MAX_LEDGER_SEGMENT_LINES = 100_000
-MAX_LEDGER_LINE_BYTES = 1024 * 1024
-MAX_LEDGER_SIDECAR_BYTES = 4096
-
-
-def parse_checksum_digest(text: str) -> str | None:
-    """
-    解析 ``.sha256`` 边车文本的首个字段
-
-    Args:
-        text: 边车文件内容
-
-    Returns:
-        合法的小写 64 位 SHA-256；为空或格式非法时返回 ``None``
-    """
-    parts = text.strip().split()
-    if not parts:
-        return None
-    candidate = parts[0]
-    if _SHA256_PATTERN.fullmatch(candidate) is None:
-        return None
-    return candidate
-
 
 def _sha256_file_candidates(path: Path) -> tuple[str, set[str]]:
     """
-    计算文件原始摘要以及换行规范化后的候选摘要
+    计算本地镜像段文件原始摘要与换行规范化候选摘要
 
-    Windows 文本写入可能把 ``\n`` 转成 ``\r\n``，旧镜像与远端边车可能
-    记录 LF 或 CRLF 任一形式的摘要；这里同时接受原始字节、LF 规范化与
-    CRLF 形式，避免同一逻辑内容因换行风格不同被误判为损坏。
+    保留模块级包装函数与常量引用，使既有资源上限测试和 monkeypatch 行为
+    保持兼容；实际实现集中在 :mod:`nas_photosync.storage.ledger_format`。
 
     Args:
         path: 待计算文件
@@ -105,34 +80,12 @@ def _sha256_file_candidates(path: Path) -> tuple[str, set[str]]:
     Returns:
         ``(原始字节摘要, 可接受的摘要集合)``
     """
-    fd = open_regular_file(
+    return sha256_file_candidates(
         path,
-        os.O_RDONLY,
-        enforce_mode=None,
+        max_bytes=MAX_LEDGER_SEGMENT_BYTES,
         purpose="ledger mirror segment",
+        label="ledger segment",
     )
-    try:
-        info = os.fstat(fd)
-        if info.st_size > MAX_LEDGER_SEGMENT_BYTES:
-            raise OSError(
-                f"ledger segment exceeds size limit "
-                f"({info.st_size} > {MAX_LEDGER_SEGMENT_BYTES} bytes): {path}"
-            )
-        with os.fdopen(fd, "rb") as handle:
-            fd = -1
-            data = handle.read()
-    finally:
-        if fd >= 0:
-            os.close(fd)
-    raw = hashlib.sha256(data).hexdigest()
-    candidates = {raw}
-    lf = data.replace(b"\r\n", b"\n")
-    if lf != data:
-        candidates.add(hashlib.sha256(lf).hexdigest())
-    crlf = lf.replace(b"\n", b"\r\n")
-    if crlf != data:
-        candidates.add(hashlib.sha256(crlf).hexdigest())
-    return raw, candidates
 
 
 def _validated_event(event: object) -> LedgerEvent:
@@ -191,14 +144,12 @@ def _validate_mirror_relative(relative: str) -> str:
         validate_host_id(host)
     except InvalidHostIdError as exc:
         raise ValueError(f"invalid mirror host id: {relative!r}") from exc
-    try:
-        validate_basename(segment)
-        sanitized = sanitize_filename(segment)
-    except InvalidFilenameError as exc:
-        raise ValueError(f"invalid mirror segment name: {relative!r}") from exc
-    if sanitized != segment or len(segment.encode("utf-8")) > MAX_FILENAME_BYTES:
+    problem = ledger_segment_problem(segment, length_before_sanitize=False)
+    if problem == "invalid_name":
+        raise ValueError(f"invalid mirror segment name: {relative!r}")
+    if problem in {"too_long", "not_portable"}:
         raise ValueError(f"mirror segment name is not portable: {relative!r}")
-    if not segment.endswith(".jsonl") or segment == ".jsonl":
+    if problem == "invalid_suffix":
         raise ValueError(f"mirror segment must end with .jsonl: {relative!r}")
     return relative
 
