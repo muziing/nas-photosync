@@ -12,12 +12,17 @@ import shutil
 import stat
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from nas_photosync.app.config import Config
 from nas_photosync.app.config_models import HookCommandSettings
 from nas_photosync.app.config_validation import missing_required_fields
 from nas_photosync.core.filenames import InvalidHostIdError, validate_host_id
+
+if TYPE_CHECKING:
+    from nas_photosync.target import TargetBackend
+    from nas_photosync.target.sftp import SSHConfig
+    from nas_photosync.target.webdav import WebDAVConfig
 
 # 检查状态
 DOCTOR_OK = "ok"
@@ -145,34 +150,40 @@ def _check_hook_commands(
     )
 
 
-def _check_sftp_config(config: Config) -> DoctorCheck:
+def _check_sftp_config(config: Config) -> tuple[DoctorCheck, SSHConfig | None]:
     """
     检查 SFTP 后端的主机、用户名与 SSH 安全开关
 
     通过 :func:`build_ssh_config` 复用与同步相同的校验逻辑：显式关闭主机
     密钥校验或批量模式、主机/用户名以 ``-`` 开头或含空白/控制字符时报告
-    错误；非法/空布尔值回退安全默认并记录告警。
+    错误；非法/空布尔值回退安全默认并记录告警。返回已校验配置供在线连接
+    检查复用，避免重复校验与重复告警。
 
     Args:
         config: 配置对象
 
     Returns:
-        单条预检结果
+        ``(预检结果, 已校验 SSH 配置或 None)``
     """
     from nas_photosync.app.runtime import build_ssh_config
 
     try:
-        build_ssh_config(config)
+        ssh_config = build_ssh_config(config)
     except (OSError, ValueError) as exc:
-        return DoctorCheck("sftp_config", DOCTOR_ERROR, str(exc))
-    return DoctorCheck(
-        "sftp_config",
-        DOCTOR_OK,
-        "host, username and SSH security settings are valid",
+        return DoctorCheck("sftp_config", DOCTOR_ERROR, str(exc)), None
+    return (
+        DoctorCheck(
+            "sftp_config",
+            DOCTOR_OK,
+            "host, username and SSH security settings are valid",
+        ),
+        ssh_config,
     )
 
 
-def _check_webdav_config(config: Config) -> list[DoctorCheck]:
+def _check_webdav_config(
+    config: Config,
+) -> tuple[list[DoctorCheck], WebDAVConfig | None]:
     """
     检查 WebDAV 后端配置、可选依赖与安全开关
 
@@ -180,14 +191,16 @@ def _check_webdav_config(config: Config) -> list[DoctorCheck]:
         config: 配置对象
 
     Returns:
-        预检结果列表
+        ``(预检结果列表, 已校验 WebDAV 配置或 None)``；配置对象供在线连接
+        检查复用，避免重复校验与重复告警
     """
     from nas_photosync.app.runtime import build_webdav_config
     from nas_photosync.target.webdav import WEBDAV_EXTRA_INSTALL_HINT, httpx_available
 
     checks: list[DoctorCheck] = []
+    webdav_config: WebDAVConfig | None = None
     try:
-        build_webdav_config(config)
+        webdav_config = build_webdav_config(config)
     except (OSError, ValueError) as exc:
         checks.append(DoctorCheck("webdav_config", DOCTOR_ERROR, str(exc)))
     else:
@@ -209,8 +222,20 @@ def _check_webdav_config(config: Config) -> list[DoctorCheck]:
                 f"install with: {WEBDAV_EXTRA_INSTALL_HINT}",
             )
         )
-    url = config.webdav_url.lower()
-    if not config.webdav_verify_tls:
+    url = (
+        webdav_config.url if webdav_config is not None else config.webdav_url
+    ).lower()
+    verify_tls = (
+        webdav_config.verify_tls
+        if webdav_config is not None
+        else config.webdav_verify_tls
+    )
+    allow_insecure_http = (
+        webdav_config.allow_insecure_http
+        if webdav_config is not None
+        else config.webdav_allow_insecure_http
+    )
+    if not verify_tls:
         checks.append(
             DoctorCheck(
                 "webdav_tls",
@@ -218,7 +243,7 @@ def _check_webdav_config(config: Config) -> list[DoctorCheck]:
                 "verify_tls is false; server certificate is not verified",
             )
         )
-    elif url.startswith("http://") and config.webdav_allow_insecure_http:
+    elif url.startswith("http://") and allow_insecure_http:
         checks.append(
             DoctorCheck(
                 "webdav_tls",
@@ -229,7 +254,7 @@ def _check_webdav_config(config: Config) -> list[DoctorCheck]:
         )
     else:
         checks.append(DoctorCheck("webdav_tls", DOCTOR_OK, "TLS verification enabled"))
-    return checks
+    return checks, webdav_config
 
 
 def run_doctor(config: Config, *, online: bool = False) -> dict[str, Any]:
@@ -307,19 +332,21 @@ def run_doctor(config: Config, *, online: bool = False) -> dict[str, Any]:
             )
         )
 
+    sftp_config: SSHConfig | None = None
+    webdav_config: WebDAVConfig | None = None
     backend_config_error: str | None = None
     if missing_fields:
         backend_config_error = "missing required configuration: " + ", ".join(
             item.key for item in missing_fields
         )
     elif backend == "sftp":
-        sftp_check = _check_sftp_config(config)
+        sftp_check, sftp_config = _check_sftp_config(config)
         checks.append(sftp_check)
         if sftp_check.status == DOCTOR_ERROR:
             backend_config_error = sftp_check.detail
 
     if not missing_fields and backend == "webdav":
-        webdav_checks = _check_webdav_config(config)
+        webdav_checks, webdav_config = _check_webdav_config(config)
         checks.extend(webdav_checks)
         for check in webdav_checks:
             if check.name == "webdav_config" and check.status == DOCTOR_ERROR:
@@ -407,7 +434,7 @@ def run_doctor(config: Config, *, online: bool = False) -> dict[str, Any]:
     checks.append(_check_hook_commands(config.hooks.get("commands", []), hook_settings))
 
     if online:
-        backend_obj: Any = None
+        backend_obj: TargetBackend | None = None
         try:
             if backend_config_error is not None:
                 # 配置校验失败时不再重复构建后端（避免重复告警）；连接检查
@@ -422,7 +449,13 @@ def run_doctor(config: Config, *, online: bool = False) -> dict[str, Any]:
             else:
                 from nas_photosync.app.runtime import build_backend
 
-                backend_obj = build_backend(config)
+                # 复用预检阶段已校验的配置，避免二次解析与重复告警。
+                if backend == "sftp" and sftp_config is not None:
+                    backend_obj = build_backend(config, ssh_config=sftp_config)
+                elif backend == "webdav" and webdav_config is not None:
+                    backend_obj = build_backend(config, webdav_config=webdav_config)
+                else:
+                    backend_obj = build_backend(config)
                 reachable = backend_obj.test_connection()
                 if reachable:
                     detail = "reachable"
