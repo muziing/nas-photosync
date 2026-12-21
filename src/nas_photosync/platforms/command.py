@@ -14,6 +14,24 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 
+def command_error_detail(exc: BaseException) -> str:
+    """
+    把子进程异常转换为简短英文细节
+
+    Args:
+        exc: 捕获到的异常
+
+    Returns:
+        不包含完整命令行或 PowerShell 脚本的简短失败原因
+    """
+    if isinstance(exc, subprocess.CalledProcessError):
+        return f"exit code {exc.returncode}"
+    if isinstance(exc, subprocess.TimeoutExpired):
+        return "timed out"
+    text = str(exc).strip()
+    return text or type(exc).__name__
+
+
 @dataclass(frozen=True)
 class CommandOutcome:
     """一次外部命令执行的轻量结果"""

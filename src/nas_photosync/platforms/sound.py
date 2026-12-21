@@ -25,6 +25,9 @@ from array import array
 from pathlib import Path
 
 from nas_photosync.core.feedback import FeedbackBackendResult, FeedbackChannelStatus
+from nas_photosync.platforms.command import (
+    command_error_detail as _command_error_detail,
+)
 from nas_photosync.platforms.session import DesktopSession, session_environment
 
 logger = logging.getLogger(__name__)
@@ -63,24 +66,6 @@ PLAY_TIMEOUT_SEC = 3.0
 
 # 无头 Linux 控制台响铃设备
 CONSOLE_PATH = "/dev/console"
-
-
-def _command_error_detail(exc: BaseException) -> str:
-    """
-    把子进程异常转换为简短英文细节
-
-    Args:
-        exc: 捕获到的异常
-
-    Returns:
-        不含完整命令行的简短失败原因，避免把缓存路径或 PowerShell 脚本写入结果
-    """
-    if isinstance(exc, subprocess.CalledProcessError):
-        return f"exit code {exc.returncode}"
-    if isinstance(exc, subprocess.TimeoutExpired):
-        return "timed out"
-    text = str(exc).strip()
-    return text or type(exc).__name__
 
 
 def _default_cache_dir() -> Path:
