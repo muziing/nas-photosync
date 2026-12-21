@@ -15,12 +15,12 @@ from nas_photosync.sync.manifest_sync import (
     _card_capacity_mismatch,
     _ensure_card_record,
     _is_full_hash_overdue,
-    _open_manifest,
     _update_manifest_after_scan,
     _update_manifest_hashed,
     _upsert_manifest_entry,
     begin_manifest_pass,
     finish_manifest_pass,
+    open_manifest,
     record_hashed_photos,
 )
 
@@ -88,14 +88,14 @@ class TestManifestWriters:
 
         manifest_path = tmp_path / "manifest.db"
 
-        assert _open_manifest(manifest_path, create=False) is None
+        assert open_manifest(manifest_path, create=False) is None
 
         with patch(
             "nas_photosync.sync.manifest_sync.ManifestStore",
             side_effect=RuntimeError("cannot open"),
         ):
             with caplog.at_level(logging.ERROR):
-                assert _open_manifest(manifest_path, create=True) is None
+                assert open_manifest(manifest_path, create=True) is None
 
         assert "Failed to initialise the manifest" in caplog.text
 

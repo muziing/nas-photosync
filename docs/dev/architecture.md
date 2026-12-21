@@ -3,7 +3,7 @@
 > 文档类型：架构分册
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-20
+> 最后更新：2026-12-21
 > 读者：需要理解包结构、依赖方向或运行时装配的开发者
 >
 > 相关文档：
@@ -80,16 +80,16 @@ cli       → app, core
 
 硬约束（由 `tests/test_architecture.py` 静态校验）：
 
+- 顶层包必须符合 `ALLOWED_PACKAGE_EDGES` 允许矩阵：`core` 不依赖内部包；`platforms`、`storage`、`target`、`media` 只依赖 `core`；`source` 只依赖 `core` 与 `media`；`ledger` 只依赖 `core`、`target`、`storage`；`sync` 只依赖 `core`、`platforms`、`media`、`source`、`storage`、`target`、`ledger`；`app` 依赖业务组件但不依赖 `cli`；`cli` 只依赖 `app` 与 `core`；根目录入口只依赖 `core` 与 `cli`。
 - `core/` 不导入任何 `nas_photosync.*`；`core/fsutil.py` 只使用标准库，提供私有权限、`O_NOFOLLOW`/普通文件校验、原子写与安全遍历原语；`core/filenames.py` 是文件名清洗、`host_id` 校验与控制字符转义的单一来源。
-- `storage/` 不导入 `ledger/`、`sync/`、`cli/`。
-- `media/` 不导入 `source/`；设备识别通过媒体元数据能力完成。
+- 包级与包内模块级依赖均不得有循环；跨顶层包不得导入单下划线私有符号。
 - `target/`、`ledger/` 不导入 `media/`；共享模型放在 `core/photo.py`。WebDAV 通过可选 extra 延迟加载 `httpx`。
-- `cli/` 只依赖 `app/` 与 `core/`，不直接依赖 `source/`、`ledger/`、`platforms/`、`sync/`。
 - `sync/` 不导入 `app/`；`sync/pipeline.py` 不创建配置、不初始化日志、不装配真实组件。
-- 只有 `app/runtime.py` 可以同时依赖所有组件并装配真实实现。
-- 包级不得有循环依赖；平台差异放 `platforms/` 或既有 `source/mounts.py`、`source/cardid.py`，不在业务层直接判断 `sys.platform` 或导入 `fcntl`/`msvcrt`。
+- 只有 `app/runtime.py` 可以构造 `LocalBackend`、`SSHBackend`、`WebDAVBackend` 等具体目标后端实例。`app/services.py`、`app/config_validation.py`、`app/doctor.py`、`app/watch.py` 只能按白名单引用 `target` 的异常、纯校验函数、可选依赖探测或类型，具体后端构造统一走 `runtime.build_backend`。
+- `app/config.py` 等基础配置模块不反向依赖 `sync` 业务模块。
+- 平台分支判断（`sys.platform`、`os.name`）限定在白名单：`platforms/**`、`core/fsutil.py`、`source/mounts.py`、`source/cardid.py`、`source/detector.py`、`target/local.py`、`target/sftp.py`、`target/webdav.py`、`app/config_validation.py`、`app/doctor.py`、`app/i18n.py`；`fcntl`/`msvcrt`/`winreg` 只允许在 `platforms/` 导入。新增平台差异应优先放入 `platforms/`，确实属于协议适配或跨层原语时再更新白名单与文档。
 
-当前源码导入与上述规则一致，没有反向跨层依赖或包级循环。历史重构已经把 watch 编排上移到 `app/watch.py`，卸载策略改为字符串注入，扩展名常量集中到 `core/media.py`，`PhotoFile` 移到 `core`，NAS 导入编排移到 `sync/import_nas.py`，CLI 统一通过 `app/services.py` 访问业务服务。
+当前源码导入与上述规则一致，没有反向跨层依赖、包级/模块级循环或跨包私有导入。历史重构已经把 watch 编排上移到 `app/watch.py`，卸载策略改为字符串注入，扩展名常量集中到 `core/media.py`，`PhotoFile` 移到 `core`，NAS 导入编排移到 `sync/import_nas.py`，CLI 统一通过 `app/services.py` 访问业务服务。
 
 ---
 
@@ -117,7 +117,7 @@ _direct_upload       # transfer.strategy=direct 或单个超大文件回退直�
 
 ### 4.2 运行时装配
 
-`app/runtime.py` 是唯一的配置到组件映射点，提供 `build_ssh_config`、`build_webdav_config`、`build_backend`、`build_ledger_paths`、`build_uploader`、`build_feedback`、`build_preview_deps`、`build_sync_deps`、`build_card_verify_session`、`build_runtime` 等构建函数。`SyncDeps` 持有 `TargetBackend`，不再持有 `ssh_config`；`Runtime.ssh_config` 仅 SFTP 后端有值。后端契约与能力模型见 [`design/backend-architecture.md`](design/backend-architecture.md)。`app/runner.py` 只做参数校验、配置加载、日志初始化、依赖装配和流水线调用。
+`app/runtime.py` 是唯一的配置到组件映射点，提供 `build_ssh_config`、`build_webdav_config`、`build_backend`、`build_ledger_paths`、`build_uploader`、`build_feedback`、`build_preview_deps`、`build_sync_deps`、`build_card_verify_session`、`build_runtime` 等构建函数。`doctor` 的在线检查与配置向导的连通性探测也通过 `runtime.build_backend` 装配后端，不直接构造具体后端类。`SyncDeps` 持有 `TargetBackend`，不再持有 `ssh_config`；`Runtime.ssh_config` 仅 SFTP 后端有值。后端契约与能力模型见 [`design/backend-architecture.md`](design/backend-architecture.md)。`app/runner.py` 只做参数校验、配置加载、日志初始化、依赖装配和流水线调用。
 
 ### 4.3 CLI
 

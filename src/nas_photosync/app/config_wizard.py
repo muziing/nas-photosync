@@ -22,6 +22,7 @@ from nas_photosync.app.config import (
 )
 from nas_photosync.app.config_validation import (
     WIZARD_BACKENDS,
+    is_placeholder,
     missing_required_fields,
     validate_local_directory,
     validate_remote_path,
@@ -63,45 +64,6 @@ _WEBDAV_KEYS = (
 _COMMON_KEYS = ("destination.backend", "timezone")
 
 
-def _dict_get(mapping: dict[str, Any], dotted: str) -> Any:
-    """
-    按点号路径读取配置值
-
-    Args:
-        mapping: 配置字典
-        dotted: 点号路径
-
-    Returns:
-        配置值；缺失时返回 ``None``
-    """
-    value: Any = mapping
-    for part in dotted.split("."):
-        if not isinstance(value, dict) or part not in value:
-            return None
-        value = value[part]
-    return value
-
-
-def _dict_set(mapping: dict[str, Any], dotted: str, value: Any) -> None:
-    """
-    按点号路径写入配置值，自动创建中间字典与缺失的顶层分组
-
-    Args:
-        mapping: 配置字典
-        dotted: 点号路径
-        value: 待写入的值
-    """
-    parts = dotted.split(".")
-    current = mapping
-    for part in parts[:-1]:
-        child = current.get(part)
-        if not isinstance(child, dict):
-            child = {}
-            current[part] = child
-        current = child
-    current[parts[-1]] = value
-
-
 def _is_usable(value: Any) -> bool:
     """
     判断旧值是否可作为预填值
@@ -117,9 +79,7 @@ def _is_usable(value: Any) -> bool:
     text = value.strip()
     if not text:
         return False
-    if text in {"YOUR_NAS_HOST", "YOUR_NAS_USER", "https://YOUR_NAS_HOST:5006"}:
-        return False
-    return "YOUR_NAS_HOST" not in text and "YOUR_NAS_USER" not in text
+    return not is_placeholder(text)
 
 
 def _old_value(config: Config, dotted: str) -> str | None:
@@ -144,7 +104,7 @@ def _old_value(config: Config, dotted: str) -> str | None:
                 local_value = local.get(local_key)
                 if _is_usable(local_value):
                     return str(local_value).strip()
-    value = _dict_get(config._config, dotted)
+    value = config.get_raw(dotted)
     return str(value).strip() if _is_usable(value) else None
 
 
@@ -369,162 +329,195 @@ def _prompt_backend_fields(
         output_fn: 输出函数
         input_fn: 输入函数
     """
-    destination = config._config.setdefault("destination", {})
     if backend == "sftp":
-        sftp = destination.setdefault("sftp", {})
-        sftp["host"] = _ask_text(
-            output_fn,
-            input_fn,
-            title=tr("NAS host name or IP address"),
-            description=tr("The host name or IP of your NAS on the local network."),
-            current=_old_value(config, "destination.sftp.host"),
-            example="192.168.1.10",
-            validator=validate_sftp_host,
-        )
-        sftp["username"] = _ask_text(
-            output_fn,
-            input_fn,
-            title=tr("NAS SSH username"),
-            description=tr("The NAS user that owns or can write the photo directory."),
-            current=_old_value(config, "destination.sftp.username"),
-            example="photos",
-            validator=validate_sftp_username,
-        )
-        sftp["key_path"] = _ask_text(
-            output_fn,
-            input_fn,
-            title=tr("SSH private key file"),
-            description=tr(
-                "Private key used to log in to the NAS; permissions must be "
-                "0600 on POSIX."
-            ),
-            current=_old_value(config, "destination.sftp.key_path")
-            or "~/.ssh/id_ed25519",
-            example="~/.ssh/id_ed25519",
-            validator=validate_sftp_key_path,
-        )
-        destination["photos_root"] = _ask_text(
-            output_fn,
-            input_fn,
-            title=tr("NAS photo directory"),
-            description=tr(
-                "Absolute directory on the NAS where photos and videos are stored."
-            ),
-            current=_old_value(config, "destination.photos_root"),
-            example="/volume1/Photos",
-            validator=lambda value: validate_remote_path(
-                value, "destination.photos_root"
+        config.set_raw(
+            "destination.sftp.host",
+            _ask_text(
+                output_fn,
+                input_fn,
+                title=tr("NAS host name or IP address"),
+                description=tr("The host name or IP of your NAS on the local network."),
+                current=_old_value(config, "destination.sftp.host"),
+                example="192.168.1.10",
+                validator=validate_sftp_host,
             ),
         )
-        destination["ledger_root"] = _ask_text(
-            output_fn,
-            input_fn,
-            title=tr("NAS ledger directory"),
-            description=tr(
-                "Absolute directory on the NAS for the append-only ledger; keep "
-                "it outside the photo directory."
+        config.set_raw(
+            "destination.sftp.username",
+            _ask_text(
+                output_fn,
+                input_fn,
+                title=tr("NAS SSH username"),
+                description=tr(
+                    "The NAS user that owns or can write the photo directory."
+                ),
+                current=_old_value(config, "destination.sftp.username"),
+                example="photos",
+                validator=validate_sftp_username,
             ),
-            current=_old_value(config, "destination.ledger_root"),
-            example="/volume1/.nas-photosync/ledger",
-            validator=lambda value: validate_remote_path(
-                value, "destination.ledger_root"
+        )
+        config.set_raw(
+            "destination.sftp.key_path",
+            _ask_text(
+                output_fn,
+                input_fn,
+                title=tr("SSH private key file"),
+                description=tr(
+                    "Private key used to log in to the NAS; permissions must be "
+                    "0600 on POSIX."
+                ),
+                current=_old_value(config, "destination.sftp.key_path")
+                or "~/.ssh/id_ed25519",
+                example="~/.ssh/id_ed25519",
+                validator=validate_sftp_key_path,
+            ),
+        )
+        config.set_raw(
+            "destination.photos_root",
+            _ask_text(
+                output_fn,
+                input_fn,
+                title=tr("NAS photo directory"),
+                description=tr(
+                    "Absolute directory on the NAS where photos and videos are stored."
+                ),
+                current=_old_value(config, "destination.photos_root"),
+                example="/volume1/Photos",
+                validator=lambda value: validate_remote_path(
+                    value, "destination.photos_root"
+                ),
+            ),
+        )
+        config.set_raw(
+            "destination.ledger_root",
+            _ask_text(
+                output_fn,
+                input_fn,
+                title=tr("NAS ledger directory"),
+                description=tr(
+                    "Absolute directory on the NAS for the append-only ledger; keep "
+                    "it outside the photo directory."
+                ),
+                current=_old_value(config, "destination.ledger_root"),
+                example="/volume1/.nas-photosync/ledger",
+                validator=lambda value: validate_remote_path(
+                    value, "destination.ledger_root"
+                ),
             ),
         )
     elif backend == "local":
-        local = destination.setdefault("local", {})
-        photos_dir = _ask_text(
-            output_fn,
-            input_fn,
-            title=tr("Local photo directory"),
-            description=tr(
-                "Absolute local path (or mounted NAS folder) where photos are stored."
-            ),
-            current=_old_value(config, "destination.photos_root"),
-            example="/mnt/nas/Photos",
-            validator=lambda value: validate_local_directory(
-                value, "destination.local.photos_dir"
-            ),
-        )
-        local["photos_dir"] = photos_dir
-        ledger_dir = _ask_text(
-            output_fn,
-            input_fn,
-            title=tr("Local ledger directory"),
-            description=tr(
-                "Absolute local path for the ledger; keep it outside the photo "
-                "directory."
-            ),
-            current=_old_value(config, "destination.ledger_root"),
-            example="/mnt/nas/.nas-photosync/ledger",
-            validator=lambda value: validate_local_directory(
-                value, "destination.local.ledger_dir"
+        config.set_raw(
+            "destination.local.photos_dir",
+            _ask_text(
+                output_fn,
+                input_fn,
+                title=tr("Local photo directory"),
+                description=tr(
+                    "Absolute local path (or mounted NAS folder) where photos are "
+                    "stored."
+                ),
+                current=_old_value(config, "destination.photos_root"),
+                example="/mnt/nas/Photos",
+                validator=lambda value: validate_local_directory(
+                    value, "destination.local.photos_dir"
+                ),
             ),
         )
-        local["ledger_dir"] = ledger_dir
+        config.set_raw(
+            "destination.local.ledger_dir",
+            _ask_text(
+                output_fn,
+                input_fn,
+                title=tr("Local ledger directory"),
+                description=tr(
+                    "Absolute local path for the ledger; keep it outside the photo "
+                    "directory."
+                ),
+                current=_old_value(config, "destination.ledger_root"),
+                example="/mnt/nas/.nas-photosync/ledger",
+                validator=lambda value: validate_local_directory(
+                    value, "destination.local.ledger_dir"
+                ),
+            ),
+        )
     else:
-        webdav = destination.setdefault("webdav", {})
         allow_http = bool(config.webdav_allow_insecure_http)
-        webdav["url"] = _ask_text(
-            output_fn,
-            input_fn,
-            title=tr("WebDAV URL"),
-            description=tr(
-                "WebDAV root URL; use https:// unless you explicitly enabled "
-                "insecure HTTP in your config."
-            ),
-            current=_old_value(config, "destination.webdav.url"),
-            example="https://192.168.1.10:5006",
-            validator=lambda value: validate_webdav_url(
-                value, allow_insecure_http=allow_http
-            ),
-        )
-        webdav["username"] = _ask_text(
-            output_fn,
-            input_fn,
-            title=tr("WebDAV username"),
-            description=tr("Username for WebDAV authentication."),
-            current=_old_value(config, "destination.webdav.username"),
-            example="your-nas-user",
-            validator=validate_webdav_username,
-        )
-        webdav["password_file"] = _ask_text(
-            output_fn,
-            input_fn,
-            title=tr("WebDAV password file"),
-            description=tr(
-                "Path to a password file you created yourself (single line, "
-                "chmod 600 on POSIX). For your privacy and security, this wizard "
-                "never asks for or writes your password."
-            ),
-            current=_old_value(config, "destination.webdav.password_file"),
-            example="~/.config/nas-photosync/webdav.pass",
-            validator=validate_webdav_password_file,
-        )
-        destination["photos_root"] = _ask_text(
-            output_fn,
-            input_fn,
-            title=tr("WebDAV photo directory"),
-            description=tr(
-                "Logical absolute directory under the WebDAV URL for photos."
-            ),
-            current=_old_value(config, "destination.photos_root") or "/Photos",
-            example="/Photos",
-            validator=lambda value: validate_remote_path(
-                value, "destination.photos_root"
+        config.set_raw(
+            "destination.webdav.url",
+            _ask_text(
+                output_fn,
+                input_fn,
+                title=tr("WebDAV URL"),
+                description=tr(
+                    "WebDAV root URL; use https:// unless you explicitly enabled "
+                    "insecure HTTP in your config."
+                ),
+                current=_old_value(config, "destination.webdav.url"),
+                example="https://192.168.1.10:5006",
+                validator=lambda value: validate_webdav_url(
+                    value, allow_insecure_http=allow_http
+                ),
             ),
         )
-        destination["ledger_root"] = _ask_text(
-            output_fn,
-            input_fn,
-            title=tr("WebDAV ledger directory"),
-            description=tr(
-                "Logical absolute directory under the WebDAV URL for the ledger."
+        config.set_raw(
+            "destination.webdav.username",
+            _ask_text(
+                output_fn,
+                input_fn,
+                title=tr("WebDAV username"),
+                description=tr("Username for WebDAV authentication."),
+                current=_old_value(config, "destination.webdav.username"),
+                example="your-nas-user",
+                validator=validate_webdav_username,
             ),
-            current=_old_value(config, "destination.ledger_root")
-            or "/.nas-photosync/ledger",
-            example="/.nas-photosync/ledger",
-            validator=lambda value: validate_remote_path(
-                value, "destination.ledger_root"
+        )
+        config.set_raw(
+            "destination.webdav.password_file",
+            _ask_text(
+                output_fn,
+                input_fn,
+                title=tr("WebDAV password file"),
+                description=tr(
+                    "Path to a password file you created yourself (single line, "
+                    "chmod 600 on POSIX). For your privacy and security, this wizard "
+                    "never asks for or writes your password."
+                ),
+                current=_old_value(config, "destination.webdav.password_file"),
+                example="~/.config/nas-photosync/webdav.pass",
+                validator=validate_webdav_password_file,
+            ),
+        )
+        config.set_raw(
+            "destination.photos_root",
+            _ask_text(
+                output_fn,
+                input_fn,
+                title=tr("WebDAV photo directory"),
+                description=tr(
+                    "Logical absolute directory under the WebDAV URL for photos."
+                ),
+                current=_old_value(config, "destination.photos_root") or "/Photos",
+                example="/Photos",
+                validator=lambda value: validate_remote_path(
+                    value, "destination.photos_root"
+                ),
+            ),
+        )
+        config.set_raw(
+            "destination.ledger_root",
+            _ask_text(
+                output_fn,
+                input_fn,
+                title=tr("WebDAV ledger directory"),
+                description=tr(
+                    "Logical absolute directory under the WebDAV URL for the ledger."
+                ),
+                current=_old_value(config, "destination.ledger_root")
+                or "/.nas-photosync/ledger",
+                example="/.nas-photosync/ledger",
+                validator=lambda value: validate_remote_path(
+                    value, "destination.ledger_root"
+                ),
             ),
         )
 
@@ -619,15 +612,13 @@ def run_config_wizard(
         emit(tr("No configuration found; creating: %(path)s", path=display_path))
 
     before = {
-        key: _dict_get(config._config, key)
+        key: config.get_raw(key)
         for key in (*_COMMON_KEYS, *_SFTP_KEYS, *_LOCAL_KEYS, *_WEBDAV_KEYS)
     }
-    before_timezone = config._config.get("timezone")
+    before_timezone = config.get_raw("timezone")
 
     # 为候选配置构建独立副本，避免中断时污染已加载配置
-    candidate_data = yaml.safe_load(yaml.dump(config._config, allow_unicode=True))
-    candidate = Config(str(config_path), create_if_missing=False)
-    candidate._config = candidate_data if isinstance(candidate_data, dict) else {}
+    candidate = config.clone()
 
     try:
         if profile is not None:
@@ -654,7 +645,7 @@ def run_config_wizard(
                 ),
                 current=old_backend if old_backend in WIZARD_BACKENDS else None,
             )
-        _dict_set(candidate._config, "destination.backend", backend)
+        candidate.set_raw("destination.backend", backend)
         _prompt_backend_fields(candidate, backend, emit, ask)
 
         if existed and _is_usable(before_timezone):
@@ -680,7 +671,7 @@ def run_config_wizard(
             example="Asia/Shanghai",
             validator=validate_timezone,
         )
-        _dict_set(candidate._config, "timezone", timezone)
+        candidate.set_raw("timezone", timezone)
     except KeyboardInterrupt:
         emit(tr("Cancelled; configuration was not changed."))
         return 1
@@ -705,7 +696,7 @@ def run_config_wizard(
         )
 
     after = {
-        key: _dict_get(candidate._config, key)
+        key: candidate.get_raw(key)
         for key in (*_COMMON_KEYS, *_SFTP_KEYS, *_LOCAL_KEYS, *_WEBDAV_KEYS)
     }
     changes = [
@@ -713,8 +704,9 @@ def run_config_wizard(
         for key in after
         if before.get(key) != after.get(key)
     ]
-    if before_timezone != candidate._config.get("timezone"):
-        changes.append(("timezone", before_timezone, candidate._config.get("timezone")))
+    after_timezone = candidate.get_raw("timezone")
+    if before_timezone != after_timezone:
+        changes.append(("timezone", before_timezone, after_timezone))
 
     if existed and not changes:
         emit(tr("Configuration unchanged: %(path)s", path=display_path))

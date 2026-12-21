@@ -15,7 +15,7 @@ from nas_photosync.source.detector import SDCardDetector
 logger = logging.getLogger(__name__)
 
 
-def _find_mount_point_with_retry(
+def find_mount_point_with_retry(
     detector: SDCardDetector,
     device_name: str,
     *,
@@ -45,7 +45,7 @@ def _find_mount_point_with_retry(
         time.sleep(0.5)
 
 
-def _maybe_eject_card(
+def maybe_eject_card(
     policy: str,
     detector: SDCardDetector,
     mount_point: Path,

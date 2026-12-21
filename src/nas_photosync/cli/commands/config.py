@@ -52,31 +52,24 @@ def _apply_profile(config: Config, profile: str) -> None:
     if profile == PROFILE_CLIENT_SFTP:
         return
     if profile == PROFILE_CLIENT_LOCAL:
-        config._config["destination"].update({"backend": "local"})
+        config.set_raw("destination.backend", "local")
         return
     if profile == PROFILE_CLIENT_WEBDAV:
-        config._config["destination"].update({"backend": "webdav"})
+        config.set_raw("destination.backend", "webdav")
         return
 
-    config._config["destination"].update(
-        {
-            "backend": "local",
-            "local": {"photos_dir": "/photos", "ledger_dir": "/ledger"},
-        }
-    )
-    config._config["source"].update(
-        {
-            "scan_roots": ["/cards"],
-            "discovery": "fs",
-            "eject": "never",
-        }
-    )
-    config._config["source"]["watch"].update({"loop": True})
-    config._config["state"]["dir"] = "/state"
-    config._config["cache"]["dir"] = "/cache"
-    config._config["logging"]["file"] = ""
-    config._config["feedback"]["sound"]["mode"] = "off"
-    config._config["feedback"]["notifications"]["mode"] = "off"
+    config.set_raw("destination.backend", "local")
+    config.set_raw("destination.local.photos_dir", "/photos")
+    config.set_raw("destination.local.ledger_dir", "/ledger")
+    config.set_raw("source.scan_roots", ["/cards"])
+    config.set_raw("source.discovery", "fs")
+    config.set_raw("source.eject", "never")
+    config.set_raw("source.watch.loop", True)
+    config.set_raw("state.dir", "/state")
+    config.set_raw("cache.dir", "/cache")
+    config.set_raw("logging.file", "")
+    config.set_raw("feedback.sound.mode", "off")
+    config.set_raw("feedback.notifications.mode", "off")
 
 
 def _interactive_terminal() -> bool:

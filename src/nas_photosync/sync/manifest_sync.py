@@ -25,7 +25,7 @@ from nas_photosync.sync.fastskip import (
 logger = logging.getLogger(__name__)
 
 
-def _open_manifest(
+def open_manifest(
     manifest_path: Path,
     *,
     create: bool = True,

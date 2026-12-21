@@ -239,6 +239,46 @@ class TestDoctorAndWatchPreflight:
         )
         assert caplog.text.count("strict_host_key_checking: false is not allowed") == 1
 
+    def test_doctor_online_builds_backend_through_runtime(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """合法配置的在线检查统一通过 runtime.build_backend 构造后端"""
+        config = _make_sftp_config(tmp_path)
+        calls: list[Config] = []
+
+        class _FakeBackend:
+            """记录连接检查是否被调用的假后端"""
+
+            def __init__(self) -> None:
+                """初始化关闭标记"""
+                self.closed = False
+
+            def test_connection(self) -> bool:
+                """返回可达"""
+                return True
+
+            def close(self) -> None:
+                """记录资源已释放"""
+                self.closed = True
+
+        backend = _FakeBackend()
+
+        def fake_build_backend(cfg: Config) -> _FakeBackend:
+            """记录传入配置并返回假后端"""
+            calls.append(cfg)
+            return backend
+
+        monkeypatch.setattr(
+            "nas_photosync.app.runtime.build_backend",
+            fake_build_backend,
+        )
+        report = run_doctor(config, online=True)
+        checks = {check["name"]: check for check in report["checks"]}
+        assert calls == [config]
+        assert checks["destination_connection"]["status"] == DOCTOR_OK
+        assert checks["destination_connection"]["detail"] == "reachable"
+        assert backend.closed is True
+
     def test_watch_preflight_accepts_valid_sftp_config(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
