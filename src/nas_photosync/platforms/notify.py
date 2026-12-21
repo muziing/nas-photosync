@@ -19,6 +19,9 @@ from dataclasses import dataclass
 from xml.sax.saxutils import escape as xml_escape
 
 from nas_photosync.core.feedback import FeedbackBackendResult, FeedbackChannelStatus
+from nas_photosync.platforms.command import (
+    command_error_detail as _command_error_detail,
+)
 from nas_photosync.platforms.session import DesktopSession, session_environment
 
 logger = logging.getLogger(__name__)
@@ -42,24 +45,6 @@ MAX_BODY_LENGTH = 400
 # 通知图标（Linux）
 ICON_NORMAL = "camera-photo"
 ICON_CRITICAL = "dialog-error"
-
-
-def _command_error_detail(exc: BaseException) -> str:
-    """
-    把子进程异常转换为简短英文细节
-
-    Args:
-        exc: 捕获到的异常
-
-    Returns:
-        不包含完整 PowerShell 脚本或命令行的简短失败原因
-    """
-    if isinstance(exc, subprocess.CalledProcessError):
-        return f"exit code {exc.returncode}"
-    if isinstance(exc, subprocess.TimeoutExpired):
-        return "timed out"
-    text = str(exc).strip()
-    return text or type(exc).__name__
 
 
 @dataclass(frozen=True)
