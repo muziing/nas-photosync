@@ -22,6 +22,7 @@ from nas_photosync.core.fsutil import (
     remove_regular_file,
 )
 from nas_photosync.core.photo import PhotoFile, photo_stat_mismatch
+from nas_photosync.media.hashing import sha256_regular_file, stat_snapshot_unchanged
 from nas_photosync.platforms import disk, fs
 
 logger = logging.getLogger(__name__)
@@ -43,7 +44,7 @@ def _hash_file(path: Path, chunk_size: int = COPY_CHUNK_SIZE) -> str:
     计算文件的 SHA-256
 
     单独提取为模块级函数，便于测试替换成“返回错误摘要”的实现，
-    验证复制后的二次校验分支。
+    验证复制后的二次校验分支；实际哈希由统一的普通文件哈希原语执行。
 
     Args:
         path: 需要计算哈希的文件路径
@@ -52,22 +53,11 @@ def _hash_file(path: Path, chunk_size: int = COPY_CHUNK_SIZE) -> str:
     Returns:
         十六进制 SHA-256 摘要
     """
-    digest = hashlib.sha256()
-    fd = open_regular_file(
+    return sha256_regular_file(
         path,
-        os.O_RDONLY,
-        enforce_mode=None,
+        chunk_size=chunk_size,
         purpose="cached file",
     )
-    try:
-        with os.fdopen(fd, "rb") as handle:
-            fd = -1
-            for chunk in iter(lambda: handle.read(chunk_size), b""):
-                digest.update(chunk)
-    finally:
-        if fd >= 0:
-            os.close(fd)
-    return digest.hexdigest()
 
 
 def _staged_name(index: int, filename: str) -> str:
@@ -492,12 +482,7 @@ class LocalCache:
                     raise SourceChangedError(
                         f"Source file disappeared during copy: {photo.path}"
                     ) from exc
-            if (
-                after.st_size != before.st_size
-                or after.st_mtime_ns != before.st_mtime_ns
-                or after.st_ino != before.st_ino
-                or after.st_dev != before.st_dev
-            ):
+            if not stat_snapshot_unchanged(before, after):
                 raise SourceChangedError(
                     f"Source file changed during copy: {photo.path}"
                 )

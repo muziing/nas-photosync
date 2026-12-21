@@ -14,7 +14,7 @@ from types import SimpleNamespace
 
 import pytest
 
-import nas_photosync.sync.card_verify as card_verify_module
+import nas_photosync.media.hashing as hashing_module
 from nas_photosync.core.photo import PhotoFile
 from nas_photosync.sync.card_verify import _hash_photo
 
@@ -57,7 +57,7 @@ def test_hash_photo_detects_change_during_read(tmp_path: Path, monkeypatch) -> N
     path = tmp_path / "IMG.JPG"
     path.write_bytes(b"data")
     photo = _photo_for(path)
-    real_fstat = card_verify_module.os.fstat
+    real_fstat = hashing_module.os.fstat
     calls = 0
 
     def fake_fstat(fd: int):
@@ -74,7 +74,7 @@ def test_hash_photo_detects_change_during_read(tmp_path: Path, monkeypatch) -> N
                 )
         return result
 
-    monkeypatch.setattr(card_verify_module.os, "fstat", fake_fstat)
+    monkeypatch.setattr(hashing_module.os, "fstat", fake_fstat)
     assert _hash_photo(photo) == (None, "file changed during scan")
 
 
@@ -83,7 +83,7 @@ def test_hash_photo_fstat_error_closes_fd(tmp_path: Path, monkeypatch) -> None:
     path = tmp_path / "IMG.JPG"
     path.write_bytes(b"data")
     photo = _photo_for(path)
-    real_fstat = card_verify_module.os.fstat
+    real_fstat = hashing_module.os.fstat
     calls = 0
 
     def fake_fstat(fd: int):
@@ -95,7 +95,7 @@ def test_hash_photo_fstat_error_closes_fd(tmp_path: Path, monkeypatch) -> None:
                 raise OSError("fstat failed")
         return result
 
-    monkeypatch.setattr(card_verify_module.os, "fstat", fake_fstat)
+    monkeypatch.setattr(hashing_module.os, "fstat", fake_fstat)
     content_hash, detail = _hash_photo(photo)
     assert content_hash is None
     assert "read error" in detail
