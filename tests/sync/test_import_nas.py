@@ -11,6 +11,7 @@ import json
 import os
 import sys
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -28,6 +29,7 @@ from nas_photosync.storage.ledger_store import LedgerStore
 from nas_photosync.sync.import_nas import (
     _parse_exif_datetime,
     _parse_file_modify_date,
+    adopt_unknown_from_nas,
     import_from_nas,
     scan_and_adopt_unknown,
 )
@@ -158,6 +160,22 @@ class TestPhotoRootValidation:
                 "Asia/Shanghai",
                 "host-1",
                 known_names=set(),
+            )
+        store.close()
+
+    def test_adopt_unknown_rejects_unsafe_photo_root(self, tmp_path):
+        """远端 shell 未知路径采纳入口同样校验照片根目录"""
+        store, client = self._client_and_store(tmp_path)
+        with pytest.raises(ValueError):
+            adopt_unknown_from_nas(
+                client.backend,
+                client,
+                store,
+                "-photos",
+                "Asia/Shanghai",
+                "host-1",
+                unknown_hashes={"a.JPG": h("a")},
+                scanned_hashes={"a.JPG": h("a")},
             )
         store.close()
 
@@ -557,3 +575,223 @@ def test_scan_and_adopt_unknown_only_adopts_unknown(tmp_path, make_heif):
     assert stats == {"hashes": 2, "events": 1, "segments": 1}
     assert [item["name"] for item in store.all_locations()] == ["unknown.heic"]
     store.close()
+
+
+class TestAdoptUnknownFromNas:
+    """支持远端 shell 后端的 audit --adopt 未知路径采纳测试"""
+
+    @staticmethod
+    def _paths(tmp_path: Path) -> LedgerPaths:
+        """构造最小账本路径配置"""
+        return LedgerPaths(
+            remote_root="/ledger",
+            local_root=tmp_path / "local",
+            outbox_dir=tmp_path / "outbox",
+            host_id="host-1",
+            verify_segments=False,
+        )
+
+    def test_adopt_unknown_only_emits_unknown_events(self, tmp_path):
+        """只对未知路径生成 adopted 事件，已登记路径不重复写入"""
+        known_hash = h("known")
+        unknown_hash = h("unknown")
+        exif = [
+            {
+                "SourceFile": "/photos/known.JPG",
+                "DateTimeOriginal": "2026:12:01 17:12:30",
+                "FileSize": 100,
+            },
+            {
+                "SourceFile": "/photos/unknown.JPG",
+                "DateTimeOriginal": "2026:12:02 08:00:00",
+                "FileSize": 200,
+            },
+        ]
+        backend = FakeNASBackend(tmp_path / "nas", {}, exif)
+        backend.hash_files = MagicMock(  # type: ignore[method-assign]
+            side_effect=AssertionError("audit adopt must not rehash")
+        )
+        store = LedgerStore(tmp_path / "cache.db")
+        client = LedgerClient(backend, self._paths(tmp_path), store)
+        store.apply_events([make_event("known", rev=1)])
+
+        stats = adopt_unknown_from_nas(
+            backend,
+            client,
+            store,
+            "/photos",
+            "Asia/Shanghai",
+            "host-1",
+            unknown_hashes={"unknown.JPG": unknown_hash},
+            scanned_hashes={
+                "known.JPG": known_hash,
+                "unknown.JPG": unknown_hash,
+            },
+        )
+
+        assert stats == {"hashes": 2, "events": 1, "segments": 1}
+        backend.hash_files.assert_not_called()
+        assert store.status_counts()["total"] == 2
+        assert {item["name"] for item in store.all_locations()} == {
+            "known.JPG",
+            "unknown.JPG",
+        }
+        assert store.get_photo(known_hash)["rev"] == 1  # type: ignore[index]
+        photo = store.get_photo(unknown_hash)
+        assert photo is not None
+        assert photo["tz"] == "Asia/Shanghai"
+        assert photo["taken_at"] == "2026-12-02T00:00:00Z"
+        ledger_files = list((tmp_path / "nas").rglob("*.jsonl"))
+        assert len(ledger_files) == 1
+        assert len(ledger_files[0].read_text(encoding="utf-8").splitlines()) == 1
+        store.close()
+
+    def test_adopt_unknown_empty_is_noop(self, tmp_path):
+        """没有未知文件时不读取 exiftool、不写段，仅维持 present 更新"""
+        backend = FakeNASBackend(tmp_path / "nas", {}, [])
+        backend.run_exiftool = MagicMock(  # type: ignore[method-assign]
+            side_effect=AssertionError("must not read exif when no unknown")
+        )
+        store = LedgerStore(tmp_path / "cache.db")
+        client = LedgerClient(backend, self._paths(tmp_path), store)
+        store.apply_events([make_event("known", rev=1)])
+
+        stats = adopt_unknown_from_nas(
+            backend,
+            client,
+            store,
+            "/photos",
+            "Asia/Shanghai",
+            "host-1",
+            unknown_hashes={},
+            scanned_hashes={"known.JPG": h("known")},
+        )
+
+        assert stats == {"hashes": 1, "events": 0, "segments": 0}
+        backend.run_exiftool.assert_not_called()
+        assert store.status_counts()["present"] == 1
+        assert not list((tmp_path / "nas").rglob("*.jsonl"))
+        store.close()
+
+    def test_adopt_unknown_keeps_existing_hash_revision(self, tmp_path):
+        """未知路径复用已存在内容哈希时按既有规则保留修订号并补位置"""
+        duplicate_hash = h("dup")
+        exif = [
+            {
+                "SourceFile": "/photos/moved.JPG",
+                "DateTimeOriginal": "2026:12:01 17:12:30",
+                "FileSize": 100,
+            }
+        ]
+        backend = FakeNASBackend(tmp_path / "nas", {}, exif)
+        store = LedgerStore(tmp_path / "cache.db")
+        client = LedgerClient(backend, self._paths(tmp_path), store)
+        store.apply_events([make_event("dup", rev=2)])
+
+        stats = adopt_unknown_from_nas(
+            backend,
+            client,
+            store,
+            "/photos",
+            "Asia/Shanghai",
+            "host-1",
+            unknown_hashes={"moved.JPG": duplicate_hash},
+            scanned_hashes={"moved.JPG": duplicate_hash},
+        )
+
+        assert stats == {"hashes": 1, "events": 1, "segments": 1}
+        assert store.get_photo(duplicate_hash)["rev"] == 2  # type: ignore[index]
+        assert {item["name"] for item in store.all_locations()} == {
+            "dup.JPG",
+            "moved.JPG",
+        }
+        store.close()
+
+    def test_adopt_unknown_metadata_failure_writes_nothing(self, tmp_path):
+        """元数据 JSON 解析失败时在追加账本前抛出且不写事件"""
+        backend = FakeNASBackend(tmp_path / "nas", {}, [])
+        backend.run_exiftool = MagicMock(  # type: ignore[method-assign]
+            return_value="not-json"
+        )
+        store = LedgerStore(tmp_path / "cache.db")
+        client = LedgerClient(backend, self._paths(tmp_path), store)
+
+        with pytest.raises(json.JSONDecodeError):
+            adopt_unknown_from_nas(
+                backend,
+                client,
+                store,
+                "/photos",
+                "Asia/Shanghai",
+                "host-1",
+                unknown_hashes={"unknown.JPG": h("unknown")},
+                scanned_hashes={"unknown.JPG": h("unknown")},
+            )
+
+        assert store.status_counts()["total"] == 0
+        assert not list((tmp_path / "nas").rglob("*.jsonl"))
+        store.close()
+
+    def test_import_then_adopt_unknown_does_not_duplicate_events(self, tmp_path):
+        """先全量导入再采纳新增未知文件只追加未知路径事件"""
+        exif = [
+            {
+                "SourceFile": "/photos/a.JPG",
+                "DateTimeOriginal": "2026:12:01 17:12:30",
+                "FileSize": 100,
+            },
+            {
+                "SourceFile": "/photos/b.JPG",
+                "DateTimeOriginal": "2026:12:02 17:12:30",
+                "FileSize": 100,
+            },
+            {
+                "SourceFile": "/photos/c.JPG",
+                "DateTimeOriginal": "2026:12:03 17:12:30",
+                "FileSize": 100,
+            },
+        ]
+        backend = FakeNASBackend(
+            tmp_path / "nas",
+            {"a.JPG": h("a"), "b.JPG": h("b")},
+            exif,
+        )
+        store = LedgerStore(tmp_path / "cache.db")
+        client = LedgerClient(backend, self._paths(tmp_path), store)
+
+        import_stats = import_from_nas(
+            backend,
+            client,
+            store,
+            "/photos",
+            "Asia/Shanghai",
+            "host-1",
+        )
+        adopt_stats = adopt_unknown_from_nas(
+            backend,
+            client,
+            store,
+            "/photos",
+            "Asia/Shanghai",
+            "host-1",
+            unknown_hashes={"c.JPG": h("c")},
+            scanned_hashes={"a.JPG": h("a"), "b.JPG": h("b"), "c.JPG": h("c")},
+        )
+
+        assert import_stats == {"hashes": 2, "events": 2, "segments": 1}
+        assert adopt_stats == {"hashes": 3, "events": 1, "segments": 1}
+        assert store.status_counts()["total"] == 3
+        ledger_files = list((tmp_path / "nas").rglob("*.jsonl"))
+        lines = [
+            line
+            for path in ledger_files
+            for line in path.read_text(encoding="utf-8").splitlines()
+        ]
+        assert len(lines) == 3
+        events = [json.loads(line) for line in lines]
+        assert sorted(event["name"] for event in events) == [
+            "a.JPG",
+            "b.JPG",
+            "c.JPG",
+        ]
+        store.close()

@@ -464,7 +464,7 @@ CREATE INDEX idx_locations_name ON photo_locations(name);
 
 ### 9.5 adopt
 
-`audit --hash --adopt` 在发现 `unknown` 文件后，扫描 NAS 照片目录、计算哈希、生成 `adopted` 事件，把未登记文件补入账本。这个操作会追加事件，不会删除或改写已有事件。local 在进程内哈希并以 argv 列表调用本机 `exiftool`；SFTP 通过远端 shell 调用 `sha256sum` 与 `exiftool`；WebDAV 无远端 shell 时合并为单次流式扫描：每个候选文件只下载一次，所有文件计算 SHA-256，仅账本未知路径额外解析元数据并生成 adopted 事件。认证/权限/网络错误中止且不写事件；单独消失的 404 文件跳过并记录日志；本地临时文件逐个删除。
+`audit --hash --adopt` 在发现 `unknown` 文件后，只为审计判定为未登记且通过过滤条件的相对路径生成 `adopted` 事件，把未登记文件补入账本；已登记路径不会重复追加事件。这个操作会追加事件，不会删除或改写已有事件。local/SFTP 复用审计阶段已计算的哈希，只对未知路径解析元数据并生成事件；local 以 argv 列表调用本机 `exiftool`，SFTP 通过远端 shell 调用 `exiftool`。WebDAV 无远端 shell 时合并为单次流式扫描：每个候选文件只下载一次，所有文件计算 SHA-256，仅账本未知路径额外解析元数据并生成 adopted 事件。`ledger import --from-nas` 仍执行照片根全量重建，与 `audit --hash --adopt` 的仅未知路径语义不同。认证/权限/网络错误中止且不写事件；单独消失的 404 文件跳过并记录日志；本地临时文件逐个删除。
 
 ### 9.6 账本丢失后的恢复边界
 

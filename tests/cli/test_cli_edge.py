@@ -284,12 +284,12 @@ class TestMaintenanceBranches:
                 return_value=runtime,
             ),
             patch(
-                "nas_photosync.cli.commands.maintenance.import_from_nas"
-            ) as import_mock,
+                "nas_photosync.cli.commands.maintenance.adopt_unknown_from_nas"
+            ) as adopt_mock,
         ):
             assert main(["--config", str(config.config_path), "audit", "--hash"]) == 0
 
-        import_mock.assert_not_called()
+        adopt_mock.assert_not_called()
 
     def test_inspect_scans_candidate_mounts(self, tmp_path):
         """未指定路径时扫描候选挂载点"""

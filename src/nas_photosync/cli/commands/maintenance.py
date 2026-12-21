@@ -20,8 +20,8 @@ from nas_photosync.app.runtime import build_runtime
 from nas_photosync.app.services import (
     LedgerPushError,
     TargetError,
+    adopt_unknown_from_nas,
     backend_supports_remote_shell,
-    import_from_nas,
     scan_and_adopt_unknown,
 )
 from nas_photosync.cli.context import get_config
@@ -411,17 +411,17 @@ def cmd_audit(args: argparse.Namespace) -> int:
                 assert adopt_stats is not None
                 stats = adopt_stats
             else:
+                unknown_hashes = {name: actual[name] for name in unknown}
                 try:
-                    stats = import_from_nas(
+                    stats = adopt_unknown_from_nas(
                         runtime.backend,
                         runtime.ledger,
                         runtime.store,
                         photo_root,
                         config.timezone,
                         runtime.host_id,
-                        extensions=extensions,
-                        since=since,
-                        max_size=max_size,
+                        unknown_hashes=unknown_hashes,
+                        scanned_hashes=actual,
                     )
                 except (
                     LedgerPushError,
