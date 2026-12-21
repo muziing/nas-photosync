@@ -3,7 +3,7 @@
 > 文档类型：安装指南
 > 状态：当前（2026-12-14 已在 fnOS 实机验收）
 > 适用平台：支持 Docker 的 NAS（fnOS / Synology / QNAP 等）
-> 最后更新：2026-12-20
+> 最后更新：2026-12-21
 
 本页说明如何把 USB 读卡器插在 NAS 上，并让 NAS PhotoSync 在容器中直接读取卡、写入 NAS 本地照片目录与账本目录。该场景使用 `backend: local`，不需要 SSH。
 
@@ -120,7 +120,7 @@ cp docker/compose.example.yaml docker/compose.yaml
 docker compose -f docker/compose.yaml up -d
 ```
 
-GHCR 稳定版本会发布 `:<version>`、`:<major>.<minor>` 与 `:latest`；预发布版本（例如 `0.8.0rc1`）只发布明确的 `:<version>` 预发布 tag，不会移动 `:latest`。`latest` 只跟随稳定版本；需要可复现部署时可把 `image` 或`NAS_PHOTOSYNC_IMAGE` 固定到具体版本 tag。
+GHCR 稳定版本会发布 `:<version>`、`:<major>.<minor>` 与 `:latest`；预发布版本（例如 `0.9.0rc1`）只发布明确的 `:<version>` 预发布 tag，不会移动 `:latest`。`latest` 只跟随稳定版本；需要可复现部署时可把 `image` 或`NAS_PHOTOSYNC_IMAGE` 固定到具体版本 tag。
 
 `ghcr.io` 无法直连时，可以先经镜像站拉取再重新打 tag（tag 必须与 compose 的`image` 一致）：
 

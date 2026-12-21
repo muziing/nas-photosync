@@ -8,7 +8,7 @@
 
 NAS PhotoSync 是一个面向有 NAS 的摄影爱好者的命令行同步工具：插卡后自动识别相机卡，找出还没备份过的照片/视频，校验并上传到 NAS，同时在 NAS 上记一笔「账本」。之后无论是重复插卡、换电脑，还是在 NAS 相册里删片，都不会引起重复上传。NAS 上不需要安装任何软件——有 SSH/SFTP、WebDAV 或一个可写的挂载目录就够了。
 
-> **当前状态**：0.7.x 早期版本，已发布到 PyPI，Linux 桌面/无头、Windows 与NAS（fnOS）Docker/WebDAV 均已实机验证；稳定版前配置和命令仍可能调整。进度与后续方向见 [路线图](https://github.com/muziing/nas-photosync/blob/master/docs/dev/roadmap.md)。
+> **当前状态**：0.9.x 版本，已发布到 PyPI，Linux 桌面/无头、Windows 与 NAS（fnOS）Docker/WebDAV 均已实机验证；稳定版前配置和命令仍可能调整。进度与后续方向见 [路线图](https://github.com/muziing/nas-photosync/blob/master/docs/dev/roadmap.md)。
 
 ---
 
