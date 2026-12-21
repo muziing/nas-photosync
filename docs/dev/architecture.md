@@ -52,11 +52,11 @@ src/nas_photosync/
 | `core` | `results.py` / `events.py` / `photo.py` / `media.py` / `filenames.py` / `fsutil.py` / `preview.py` / `verify.py` | 结果、账本事件、共享媒体模型、扩展名、文件名安全、文件安全原语、预览/核验模型 |
 | `platforms` | `locking.py` / `feedback.py` / `sound.py` / `notify.py` / `session.py` / `mounting.py` / `systemd.py` / `disk.py` / `command.py` / `fs.py` | 平台差异与反馈/挂载/系统命令 |
 | `source` | `cardcheck.py` / `detector.py` / `mounts.py` / `cardid.py` / `lifecycle.py` | 识别、挂载/卸载、卷枚举、卡片标识、生命周期 |
-| `media` | `scanner.py` / `exif.py` / `heif.py` / `video_meta.py` / `metadata.py` / `renamer.py` / `timezone.py` / `paths.py` | 扫描哈希、元数据、命名、时区、路径查找 |
-| `storage` | `sqlite.py` / `ledger_store.py` / `manifest.py` / `journal.py` | 统一 SQLite、账本缓存、卡片清单、journal |
+| `media` | `scanner.py` / `hashing.py` / `exif.py` / `heif.py` / `video_meta.py` / `metadata.py` / `renamer.py` / `timezone.py` / `paths.py` | 扫描、安全哈希、元数据、命名、时区、路径查找 |
+| `storage` | `sqlite.py` / `ledger_format.py` / `ledger_store.py` / `manifest.py` / `journal.py` | 统一 SQLite、账本格式与完整性、账本缓存、卡片清单、journal |
 | `ledger` | `client.py` | 段拉取/推送、outbox、本地镜像 |
 | `target` | `contracts.py` / `local.py` / `sftp.py` / `webdav.py` / `uploader.py` | 后端契约、三个后端、上传引擎 |
-| `sync` | `pipeline.py` / `discovery.py` / `verify.py` / `staging.py` / `hashing.py` / `upload.py` / `fastskip*.py` / `cache.py` / `preview.py` / `card_verify.py` / `import_nas.py` / `remote_scan.py` | 同步编排与阶段实现 |
+| `sync` | `pipeline.py` / `planning.py` / `discovery.py` / `verify.py` / `staging.py` / `hashing.py` / `upload.py` / `fastskip*.py` / `cache.py` / `preview.py` / `card_verify.py` / `import_nas.py` / `remote_scan.py` | 同步编排、计划共享与阶段实现 |
 
 完整文件级清单以源码为准；新增模块时同步更新测试镜像路径。常见开发任务入口见 [`development.md`](development.md) 第 3 节。
 
@@ -126,7 +126,12 @@ _direct_upload       # transfer.strategy=direct 或单个超大文件回退直�
 ### 4.4 去重与收敛
 
 - JPG/RAW EXIF、HEIF/视频时间统一经 `media/metadata.py` 分发；扩展名与媒体类型常量在 `core/media.py`。
-- SQLite 连接、PRAGMA 与损坏备份统一在 `storage/sqlite.py`；状态目录与敏感文件权限、`O_NOFOLLOW`、原子写原语统一在 `core/fsutil.py`。
+- SQLite 连接、PRAGMA 与损坏备份统一在 `storage/sqlite.py`；`ManifestStore` 与 `LedgerStore` 通过 `SQLiteStoreBase` 共享信任状态、schema 受控校验、只读探针与上下文关闭；状态目录与敏感文件权限、`O_NOFOLLOW`、原子写原语统一在 `core/fsutil.py`。
+- 账本段/outbox/边车限额、摘要解析、换行候选摘要与段文件名可移植性判断集中在 `storage/ledger_format.py`，`ledger/client.py` 与 `storage/ledger_store.py` 共用并保留各自异常与错误文案包装。
+- 源文件安全哈希、快照校验与 fstat 一致性判断集中在 `media/hashing.py`，扫描器、`verify-card` 与本地缓存共用并保留各自错误映射。
+- 快速跳过计划构建、公共配置视图与预览目标路径解析集中在 `sync/planning.py`，`sync/pipeline.py` 与 `sync/preview.py` 共用并保留原包装方法与日志文案。
+- 平台命令失败详情统一经 `platforms/command.py::command_error_detail` 提供；通知与声音模块保留原私有别名。
+- `source/cardcheck.py` 在单次 DCF 目录遍历中汇总媒体样本、侧车与未知文件统计，同时保留原私有查询包装。
 - 跨平台文件名清洗、`host_id` 校验与控制字符转义统一在 `core/filenames.py`，扫描/重命名/暂存/SFTP 边界、CLI 人类输出与日志 `SafeFormatter` 共用。
 - 大小写不敏感路径查找统一在 `media/paths.py`；SSD 检测在 `platforms/disk.py`。
 - `NASUploader` 保留为 `UploadEngine` + 后端的兼容门面，新代码直接依赖 `TargetBackend` 与 `UploadEngine`。
