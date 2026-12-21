@@ -44,6 +44,7 @@ from nas_photosync.storage.ledger_format import (
     sha256_file_candidates,
 )
 from nas_photosync.storage.sqlite import (
+    SQLiteStoreBase,
     backup_corrupt,
     clear_database_untrusted_marker,
     close_quietly,
@@ -56,7 +57,6 @@ from nas_photosync.storage.sqlite import (
     discard_database_files,
     mark_database_untrusted,
     secure_database_files,
-    sqlite_schema_problems,
 )
 
 logger = logging.getLogger(__name__)
@@ -215,12 +215,22 @@ class ProcessedMetadata:
     kind: str | None = None
 
 
-class LedgerStore:
+class LedgerStore(SQLiteStoreBase):
     """账本 SQLite 缓存
 
     记录每个内容哈希的状态、EXIF 元数据和已知文件位置。
     所有数据都可以通过回放账本段重建。
     """
+
+    _schema_log_label = "ledger cache"
+    _schema_error_label = "Ledger cache"
+    _allowed_tables = _CACHE_TABLES
+    _allowed_indexes = _CACHE_INDEXES
+    _readonly_error_prefix = "ledger cache schema contains unexpected objects: "
+    _readonly_probe_sql = (
+        "SELECT hash FROM photos LIMIT 1",
+        "SELECT hash, src_name, size, exif_time, kind FROM photos LIMIT 1",
+    )
 
     def __init__(self, db_path: str | Path, *, read_only: bool = False) -> None:
         """
@@ -360,35 +370,6 @@ class LedgerStore:
                 raise OSError("rebuilt ledger cache schema is not controlled")
             self.clear_cache()
 
-    @property
-    def trusted_permissions(self) -> bool:
-        """账本缓存是否可信：权限/属主正常且没有待严格重建标记"""
-        return not self.permission_anomalies
-
-    def _schema_is_controlled(self) -> bool:
-        """
-        校验当前缓存 schema 仅包含受控表与索引
-
-        Returns:
-            ``True`` 表示未发现 trigger/view/未知对象；查询失败也按不可信处理
-        """
-        try:
-            problems = sqlite_schema_problems(
-                self._conn,
-                allowed_tables=_CACHE_TABLES,
-                allowed_indexes=_CACHE_INDEXES,
-            )
-        except sqlite3.Error as exc:
-            logger.warning("Cannot inspect ledger cache schema: %s", exc)
-            return False
-        if problems:
-            logger.error(
-                "Ledger cache schema contains unexpected objects: %s",
-                "; ".join(problems),
-            )
-            return False
-        return True
-
     def mark_strict_rebuild_complete(self) -> None:
         """
         标记严格重建完成：复核 schema 后清除持久化不可信标记并恢复信任
@@ -460,31 +441,6 @@ class LedgerStore:
         self._conn.commit()
         secure_database_files(self.db_path)
 
-    def _validate_readonly_schema(self) -> None:
-        """
-        校验只读缓存具备预览所需的表和列
-
-        只执行 ``SELECT ... LIMIT 1`` 探针，不写入任何数据；缺少表或旧 schema
-        缺少 ``kind`` 列时抛出异常，由调用方降级为无本地状态。
-
-        Raises:
-            sqlite3.DatabaseError: 数据库损坏或 schema 不兼容
-        """
-        problems = sqlite_schema_problems(
-            self._conn,
-            allowed_tables=_CACHE_TABLES,
-            allowed_indexes=_CACHE_INDEXES,
-        )
-        if problems:
-            raise sqlite3.DatabaseError(
-                "ledger cache schema contains unexpected objects: "
-                + "; ".join(problems)
-            )
-        self._conn.execute("SELECT hash FROM photos LIMIT 1").fetchall()
-        self._conn.execute(
-            "SELECT hash, src_name, size, exif_time, kind FROM photos LIMIT 1"
-        ).fetchall()
-
     def _ensure_columns(self) -> None:
         """为旧缓存补充新增列；本地 SQLite 是可重建缓存，允许原地迁移"""
         columns = {
@@ -493,18 +449,6 @@ class LedgerStore:
         }
         if "kind" not in columns:
             self._conn.execute("ALTER TABLE photos ADD COLUMN kind TEXT")
-
-    def close(self) -> None:
-        """关闭数据库连接"""
-        self._conn.close()
-
-    def __enter__(self) -> LedgerStore:
-        """进入上下文并返回自身"""
-        return self
-
-    def __exit__(self, *exc_info: object) -> None:
-        """退出上下文，关闭数据库连接"""
-        self.close()
 
     # ------------------------------------------------------------------
     # 事件写入
