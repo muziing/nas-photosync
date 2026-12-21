@@ -726,8 +726,6 @@ class SSHBackend:
         self._ssh_base_cmd_override: list[str] | None = None
         # 远端是否支持 ``sync -f``；None 表示尚未探测
         self.remote_sync_available: bool | None = None
-        # 由上传引擎注入的照片根目录下临时目录
-        self.temp_dir = TEMP_DIR_NAME
 
     @property
     def capabilities(self) -> TargetCapabilities:
@@ -1254,28 +1252,6 @@ class SSHBackend:
             return None
         return result.stdout or ""
 
-    def file_exists(self, remote_path: str) -> bool:
-        """
-        检查远端文件是否存在
-
-        Args:
-            remote_path: 远端 POSIX 路径
-
-        Returns:
-            文件存在返回 ``True``；命令失败或超时返回 ``False``
-        """
-        path = _validate_remote_shell_path(remote_path, label="remote file")
-        cmd = self._base_cmd() + ["test", "-e", shlex.quote(path)]
-        try:
-            result = subprocess.run(
-                cmd,
-                capture_output=True,
-                timeout=REMOTE_EXISTS_TIMEOUT_SECONDS,
-            )
-        except (OSError, subprocess.TimeoutExpired):
-            return False
-        return result.returncode == 0
-
     @staticmethod
     def _exists_expression(remote_path: str) -> str:
         """构造同时识别普通文件与符号链接的 shell 判断表达式"""
@@ -1586,16 +1562,15 @@ class SSHBackend:
             return
         self.remote_sync_available = True
 
-    def remove_temp_files(
-        self, names: Sequence[str], chunk_chars: int = REMOVE_TEMP_CHUNK_CHARS
-    ) -> int:
+    def remove_temp_files(self, names: Sequence[str], *, temp_dir: str) -> int:
         """
-        删除远端 ``.temp`` 下指定名称的临时文件
+        删除 ``temp_dir`` 下指定名称的临时文件
 
         只接受纯文件名，拒绝包含路径分隔符的项，避免清理逻辑越界删除。
 
         Args:
             names: 临时文件名（不含目录）
+            temp_dir: 远端临时目录绝对 POSIX 路径
 
         Returns:
             成功执行删除命令的文件数量
@@ -1614,11 +1589,11 @@ class SSHBackend:
         chunk_length = 0
         for name in valid_names:
             temp_path = _validate_remote_shell_path(
-                f"{self._temp_dir}/{name}",
+                f"{temp_dir}/{name}",
                 label="remote temp file",
             )
             quoted = shlex.quote(temp_path)
-            if chunk and chunk_length + len(quoted) > chunk_chars:
+            if chunk and chunk_length + len(quoted) > REMOVE_TEMP_CHUNK_CHARS:
                 removed += self.remove_temp_chunk(chunk)
                 chunk = []
                 chunk_length = 0
@@ -1626,11 +1601,6 @@ class SSHBackend:
             chunk_length += len(quoted) + 1
         removed += self.remove_temp_chunk(chunk)
         return removed
-
-    @property
-    def _temp_dir(self) -> str:
-        """由上传器设置的临时目录；未设置时使用相对路径"""
-        return getattr(self, "temp_dir", TEMP_DIR_NAME)
 
     def remove_temp_chunk(self, quoted_paths: Sequence[str]) -> int:
         """
@@ -1708,7 +1678,7 @@ class SSHBackend:
         names = [
             posixpath.basename(entry) for entry in output.split("\0") if entry.strip()
         ]
-        removed = self.remove_temp_files(names)
+        removed = self.remove_temp_files(names, temp_dir=temp_dir)
         if removed:
             logger.info(
                 "Removed %s stale temp file(s) older than %.1f h",

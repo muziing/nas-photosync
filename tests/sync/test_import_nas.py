@@ -33,7 +33,8 @@ from nas_photosync.sync.import_nas import (
     import_from_nas,
     scan_and_adopt_unknown,
 )
-from nas_photosync.target import LocalBackend, TargetCapabilities
+from nas_photosync.target import TargetCapabilities
+from nas_photosync.target.local import LocalBackend
 
 
 def h(value: str) -> str:

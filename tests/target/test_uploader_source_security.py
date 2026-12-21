@@ -21,8 +21,6 @@ def _engine() -> UploadEngine:
     class _Backend:
         """最小后端替身"""
 
-        temp_dir = "/photos/.temp"
-
     return UploadEngine(_Backend(), "/photos")  # type: ignore[arg-type]
 
 

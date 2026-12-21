@@ -17,9 +17,9 @@ import pytest
 
 import nas_photosync.target.uploader as uploader_module
 from nas_photosync.media.scanner import PhotoFile
-from nas_photosync.target import SSHConfig, TargetCapabilities
+from nas_photosync.target import TargetCapabilities
+from nas_photosync.target.sftp import SSHBackend, SSHConfig
 from nas_photosync.target.uploader import (
-    NASUploader,
     RenamePolicy,
     UploadEngine,
     UploadItem,
@@ -27,18 +27,22 @@ from nas_photosync.target.uploader import (
 )
 
 
-def make_uploader(tmp_path: Path, **kwargs) -> NASUploader:
+def make_uploader(
+    tmp_path: Path, *, remote_path: str = "/photos", **kwargs
+) -> UploadEngine:
     """创建测试上传器"""
     key_path = tmp_path / "key"
     key_path.write_text("fake_key")
-    return NASUploader(
-        SSHConfig(
-            host="test.host",
-            port=22,
-            username="testuser",
-            key_path=str(key_path),
+    return UploadEngine(
+        SSHBackend(
+            SSHConfig(
+                host="test.host",
+                port=22,
+                username="testuser",
+                key_path=str(key_path),
+            )
         ),
-        remote_path="/photos",
+        remote_path=remote_path,
         **kwargs,
     )
 
@@ -517,13 +521,13 @@ class TestRunRemoteScript:
         """成功时返回标准输出"""
         uploader = make_uploader(tmp_path)
         with patch("subprocess.run", return_value=result("output")):
-            assert uploader._run_remote_script("echo output", 10) == "output"
+            assert uploader.backend.run_script("echo output", 10) == "output"
 
     def test_empty_stdout_returns_empty_string(self, tmp_path):
         """空输出返回空字符串"""
         uploader = make_uploader(tmp_path)
         with patch("subprocess.run", return_value=result("")):
-            assert uploader._run_remote_script("true", 10) == ""
+            assert uploader.backend.run_script("true", 10) == ""
 
     def test_nonzero_returncode_returns_none(self, tmp_path):
         """命令失败返回 None"""
@@ -532,19 +536,19 @@ class TestRunRemoteScript:
             "subprocess.run",
             return_value=result(returncode=1, stderr="failed"),
         ):
-            assert uploader._run_remote_script("false", 10) is None
+            assert uploader.backend.run_script("false", 10) is None
 
     def test_timeout_returns_none(self, tmp_path):
         """超时返回 None"""
         uploader = make_uploader(tmp_path)
         with patch("subprocess.run", side_effect=subprocess.TimeoutExpired("ssh", 10)):
-            assert uploader._run_remote_script("sleep", 10) is None
+            assert uploader.backend.run_script("sleep", 10) is None
 
     def test_oserror_returns_none(self, tmp_path):
         """无法执行返回 None"""
         uploader = make_uploader(tmp_path)
         with patch("subprocess.run", side_effect=OSError("no ssh")):
-            assert uploader._run_remote_script("true", 10) is None
+            assert uploader.backend.run_script("true", 10) is None
 
 
 class TestVerificationPolicy:
@@ -781,7 +785,7 @@ class TestLocalShellScript:
     def make_local_uploader(self, tmp_path):
         """把 ssh 基础命令替换成本地 bash"""
         uploader = make_uploader(tmp_path)
-        uploader._ssh_base_cmd = ["bash", "-c"]
+        uploader.backend._ssh_base_cmd_override = ["bash", "-c"]
         return uploader
 
     def test_no_overwrite_creates_new_file(self, tmp_path):
@@ -913,7 +917,7 @@ class TestRemoteQueries:
     def test_remote_sync_skipped_when_unsupported(self, tmp_path):
         """探测失败后本次运行不再尝试"""
         uploader = make_uploader(tmp_path)
-        uploader._remote_sync_available = False
+        uploader.backend.remote_sync_available = False
         with patch.object(uploader.backend, "run_sync") as run_sync:
             uploader._remote_sync_paths(["/a"])
         run_sync.assert_not_called()
@@ -929,22 +933,22 @@ class TestRemoteQueries:
         """远端不支持 sync -f 时禁用后续尝试"""
         uploader = make_uploader(tmp_path)
         with patch("subprocess.run", return_value=result(returncode=1, stderr="bad")):
-            uploader._run_remote_sync(["/a"])
-        assert uploader._remote_sync_available is False
+            uploader.backend.run_sync(["/a"])
+        assert uploader.backend.remote_sync_available is False
 
     def test_run_remote_sync_exception_disables(self, tmp_path):
         """远端 sync 异常时禁用后续尝试"""
         uploader = make_uploader(tmp_path)
         with patch("subprocess.run", side_effect=OSError("boom")):
-            uploader._run_remote_sync(["/a"])
-        assert uploader._remote_sync_available is False
+            uploader.backend.run_sync(["/a"])
+        assert uploader.backend.remote_sync_available is False
 
     def test_run_remote_sync_success(self, tmp_path):
         """远端 sync 成功时记录可用"""
         uploader = make_uploader(tmp_path)
         with patch("subprocess.run", return_value=result()):
-            uploader._run_remote_sync(["/a"])
-        assert uploader._remote_sync_available is True
+            uploader.backend.run_sync(["/a"])
+        assert uploader.backend.remote_sync_available is True
 
     def test_discard_temp_handles_exception(self, tmp_path):
         """删除临时文件失败不抛出异常"""
@@ -1098,15 +1102,8 @@ class TestTargetWritable:
         """多级目录都不存在但最近祖先可写时报告可写"""
         base = tmp_path / "base"
         base.mkdir()
-        uploader = NASUploader(
-            SSHConfig(
-                host="test.host",
-                port=22,
-                username="testuser",
-                key_path=str(tmp_path / "key"),
-            ),
-            remote_path=str(base / "a" / "b" / "photos"),
-        )
+        (tmp_path / "key").write_text("fake_key")
+        uploader = make_uploader(tmp_path, remote_path=str(base / "a" / "b" / "photos"))
         with patch.object(
             uploader.backend, "run_script", side_effect=self._run_script_with_sh
         ):
@@ -1123,14 +1120,9 @@ class TestTargetWritable:
         read_only.mkdir()
         read_only.chmod(0o555)
         try:
-            uploader = NASUploader(
-                SSHConfig(
-                    host="test.host",
-                    port=22,
-                    username="testuser",
-                    key_path=str(tmp_path / "key"),
-                ),
-                remote_path=str(read_only / "a" / "photos"),
+            (tmp_path / "key").write_text("fake_key")
+            uploader = make_uploader(
+                tmp_path, remote_path=str(read_only / "a" / "photos")
             )
             with patch.object(
                 uploader.backend, "run_script", side_effect=self._run_script_with_sh

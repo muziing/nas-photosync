@@ -42,12 +42,12 @@ from nas_photosync.sync.planning import (
 from nas_photosync.sync.staging import StagingDeps, stage_and_upload
 from nas_photosync.sync.upload import upload_direct
 from nas_photosync.sync.verify import verify_samples
-from nas_photosync.target import TargetBackend
-from nas_photosync.target.uploader import (
+from nas_photosync.target.contracts import (
     TARGET_UNWRITABLE,
     TARGET_WRITABLE,
-    UploadEngine,
+    TargetBackend,
 )
+from nas_photosync.target.uploader import UploadEngine
 
 logger = logging.getLogger(__name__)
 

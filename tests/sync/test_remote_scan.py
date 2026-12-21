@@ -23,12 +23,12 @@ from nas_photosync.sync.remote_scan import (
     scan_remote_media,
 )
 from nas_photosync.target import (
-    LocalBackend,
     RemoteFile,
     TargetCapabilities,
     TargetNotFoundError,
     TargetUnavailableError,
 )
+from nas_photosync.target.local import LocalBackend
 
 
 class NoShellLocalBackend(LocalBackend):

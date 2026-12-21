@@ -105,7 +105,7 @@ class TestRun:
             patch("nas_photosync.app.runtime.LedgerClient.pull", return_value=0),
             patch("nas_photosync.app.runtime.LedgerClient.append", return_value=[]),
             patch.multiple(
-                "nas_photosync.app.runtime.NASUploader",
+                "nas_photosync.app.runtime.UploadEngine",
                 test_connection=MagicMock(return_value=True),
                 check_target_writable=MagicMock(return_value="writable"),
                 cleanup_stale_temp=MagicMock(return_value=0),
@@ -594,7 +594,7 @@ class TestRun:
                 return_value=[photo],
             ),
             patch(
-                "nas_photosync.app.runtime.NASUploader.upload_files_detailed",
+                "nas_photosync.app.runtime.UploadEngine.upload_files_detailed",
                 return_value=[result],
             ),
             patch("nas_photosync.app.runtime.SDCardDetector.unmount_sd_card"),
@@ -700,7 +700,7 @@ class TestRun:
                 side_effect=lambda photos: photos,
             ),
             patch(
-                "nas_photosync.app.runtime.NASUploader.upload_files_detailed",
+                "nas_photosync.app.runtime.UploadEngine.upload_files_detailed",
                 side_effect=fake_upload,
             ) as upload,
             patch("nas_photosync.app.runtime.SDCardDetector.unmount_sd_card"),
@@ -758,7 +758,7 @@ class TestRun:
                 return_value=[photo],
             ),
             patch(
-                "nas_photosync.app.runtime.NASUploader.upload_files_detailed",
+                "nas_photosync.app.runtime.UploadEngine.upload_files_detailed",
                 return_value=[result],
             ),
             patch("nas_photosync.app.runtime.SDCardDetector.unmount_sd_card"),
@@ -819,7 +819,7 @@ def _enter_common_patches(stack: ExitStack, config: Config) -> None:
     )
     stack.enter_context(
         patch.multiple(
-            "nas_photosync.app.runtime.NASUploader",
+            "nas_photosync.app.runtime.UploadEngine",
             test_connection=MagicMock(return_value=True),
             check_target_writable=MagicMock(return_value="writable"),
             cleanup_stale_temp=MagicMock(return_value=0),
@@ -934,7 +934,7 @@ class TestRunResults:
             _enter_common_patches(stack, mock_config)
             stack.enter_context(
                 patch(
-                    "nas_photosync.app.runtime.NASUploader.test_connection",
+                    "nas_photosync.app.runtime.UploadEngine.test_connection",
                     return_value=False,
                 )
             )
@@ -1394,7 +1394,7 @@ class TestRunResults:
             )
             stack.enter_context(
                 patch(
-                    "nas_photosync.app.runtime.NASUploader.upload_files_detailed",
+                    "nas_photosync.app.runtime.UploadEngine.upload_files_detailed",
                     return_value=[make_result(photo)],
                 )
             )

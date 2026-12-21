@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 import nas_photosync.target.local as local_module
-from nas_photosync.target import LocalBackend
+from nas_photosync.target.local import LocalBackend
 
 posix_only = pytest.mark.skipif(
     os.name != "posix",
@@ -319,9 +319,11 @@ def test_temp_cleanup_rejects_symlinks_and_errors(
     directory = temp_dir / "dir.JPG"
     directory.mkdir()
 
-    backend.temp_dir = "/photos/.temp"
     with caplog.at_level("WARNING"):
-        assert backend.remove_temp_files(["link.JPG", "dir.JPG"]) == 0
+        assert (
+            backend.remove_temp_files(["link.JPG", "dir.JPG"], temp_dir="/photos/.temp")
+            == 0
+        )
     assert "Refusing to remove non-regular temp file" in caplog.text
     assert target.read_bytes() == b"keep"
     assert link.is_symlink()
@@ -395,13 +397,10 @@ def test_redirected_temp_symlink_cannot_clean_or_write(
     old_time = 1_600_000_000
     os.utime(old, (old_time, old_time))
     (photos / ".temp").symlink_to(redirected, target_is_directory=True)
-    backend.temp_dir = "/photos/.temp"
 
     assert backend.cleanup_stale_temp("/photos/.temp", 1) == 0
     assert old.exists()
-    assert backend.remove_temp_files(["old.JPG"]) == 0
-    assert old.exists()
-    assert backend.remove_temp_chunk(["/photos/.temp/old.JPG"]) == 0
+    assert backend.remove_temp_files(["old.JPG"], temp_dir="/photos/.temp") == 0
     assert old.exists()
 
     source = tmp_path / "src.JPG"
@@ -487,7 +486,6 @@ def test_temp_cleanup_windows_fallback(tmp_path: Path, monkeypatch) -> None:
     target.write_bytes(b"keep")
     link = temp_dir / "link.JPG"
     link.symlink_to(target)
-    backend.temp_dir = "/photos/.temp"
     monkeypatch.setattr(local_module.os, "name", "nt")
     assert backend.cleanup_stale_temp("/photos/.temp", 1) == 1
     assert not old.exists()
@@ -496,14 +494,12 @@ def test_temp_cleanup_windows_fallback(tmp_path: Path, monkeypatch) -> None:
 
     normal = temp_dir / "normal.JPG"
     normal.write_bytes(b"data")
-    assert backend.remove_temp_files(["normal.JPG", "link.JPG"]) == 1
+    assert (
+        backend.remove_temp_files(["normal.JPG", "link.JPG"], temp_dir="/photos/.temp")
+        == 1
+    )
     assert not normal.exists()
     assert link.is_symlink()
-
-    chunk = temp_dir / "chunk.JPG"
-    chunk.write_bytes(b"data")
-    assert backend.remove_temp_chunk([f"/photos/.temp/{chunk.name}"]) == 1
-    assert not chunk.exists()
 
 
 @posix_only
@@ -662,14 +658,13 @@ def test_remote_size_directory_and_sync_paths_redirected(
 def test_temp_cleanup_edge_branches(tmp_path: Path, monkeypatch, caplog) -> None:
     """覆盖临时目录缺失/非目录/lstat 失败/解析不一致/dirfd 打开失败"""
     backend = LocalBackend(tmp_path / "nas")
-    backend.temp_dir = "/photos/.temp"
     # 临时目录不存在
-    assert backend.remove_temp_files(["a.JPG"]) == 0
+    assert backend.remove_temp_files(["a.JPG"], temp_dir="/photos/.temp") == 0
     # 临时目录是普通文件
     backend.ensure_dir("/photos")
     temp_file = backend.root / "photos" / ".temp"
     temp_file.write_bytes(b"not a dir")
-    assert backend.remove_temp_files(["a.JPG"]) == 0
+    assert backend.remove_temp_files(["a.JPG"], temp_dir="/photos/.temp") == 0
     with caplog.at_level("WARNING"):
         assert backend.cleanup_stale_temp("/photos/.temp", 1) == 0
     assert "Refusing to clean local temp directory" in caplog.text
@@ -734,27 +729,6 @@ def test_temp_cleanup_edge_branches(tmp_path: Path, monkeypatch, caplog) -> None
 
 
 @posix_only
-def test_remove_temp_chunk_invalid_and_missing_parent(tmp_path: Path, caplog) -> None:
-    """临时块清理跳过重定向路径和缺失父目录"""
-    backend = LocalBackend(tmp_path / "nas")
-    backend.ensure_dir("/photos/.temp")
-    real = tmp_path / "real"
-    real.mkdir()
-    (real / "old.JPG").write_bytes(b"old")
-    (backend.root / "photos" / "link").symlink_to(real, target_is_directory=True)
-    with caplog.at_level("DEBUG"):
-        assert (
-            backend.remove_temp_chunk(
-                ["/photos/link/old.JPG", "/photos/missing/old.JPG"]
-            )
-            == 0
-        )
-    assert "Refusing to remove redirected temp path" in caplog.text
-    assert "Cannot open temp parent" in caplog.text
-    assert (real / "old.JPG").exists()
-
-
-@posix_only
 def test_temp_cleanup_windows_lstat_error_branch(
     tmp_path: Path, monkeypatch, caplog
 ) -> None:
@@ -764,9 +738,11 @@ def test_temp_cleanup_windows_lstat_error_branch(
     temp_dir.mkdir(parents=True)
     bad = temp_dir / "bad.JPG"
     bad.write_bytes(b"x")
-    backend.temp_dir = "/photos/.temp"
     monkeypatch.setattr(local_module.os, "name", "nt")
-    assert backend.remove_temp_files(["", "..", "missing.JPG"]) == 0
+    assert (
+        backend.remove_temp_files(["", "..", "missing.JPG"], temp_dir="/photos/.temp")
+        == 0
+    )
     real_lstat = Path.lstat
 
     def fail_bad_lstat(self: Path):
@@ -820,9 +796,7 @@ def test_root_none_relative_symlink_components_rejected(
     with pytest.raises(ValueError, match="traverses symlink"):
         backend._local_path("link/.temp")
     assert backend.cleanup_stale_temp("link/.temp", 1) == 0
-    backend.temp_dir = "link/.temp"
-    assert backend.remove_temp_files(["old.JPG"]) == 0
-    assert backend.remove_temp_chunk(["link/.temp/old.JPG"]) == 0
+    assert backend.remove_temp_files(["old.JPG"], temp_dir="link/.temp") == 0
     source = tmp_path / "src.JPG"
     source.write_bytes(b"data")
     ok, error = backend.upload(source, "link/.temp/new.JPG", 10)

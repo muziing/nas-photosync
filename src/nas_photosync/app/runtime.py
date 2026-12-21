@@ -35,35 +35,29 @@ from nas_photosync.sync.card_verify import CardVerifier
 from nas_photosync.sync.manifest_sync import open_manifest
 from nas_photosync.sync.pipeline import SyncDeps
 from nas_photosync.sync.preview import PreviewDeps
-from nas_photosync.target import (
-    LocalBackend,
-    SSHBackend,
-    SSHConfig,
-    TargetBackend,
-    WebDAVBackend,
-    WebDAVConfig,
-)
+from nas_photosync.target import TargetBackend
 from nas_photosync.target import (
     TargetUnsupportedError as TargetUnsupportedError,
 )
+from nas_photosync.target.local import LocalBackend
+from nas_photosync.target.sftp import SSHBackend, SSHConfig
 from nas_photosync.target.uploader import (
     RenamePolicy,
     UploadEngine,
     UploadTimeouts,
 )
 from nas_photosync.target.webdav import (
-    WebDAVExtraMissingError as WebDAVExtraMissingError,
-)
-from nas_photosync.target.webdav import (
+    WebDAVBackend,
+    WebDAVConfig,
     load_password_file,
     normalize_webdav_url,
     validate_ca_file,
 )
+from nas_photosync.target.webdav import (
+    WebDAVExtraMissingError as WebDAVExtraMissingError,
+)
 
 logger = logging.getLogger(__name__)
-
-# 兼容旧测试与调用方；新代码应使用 ``UploadEngine``
-NASUploader = UploadEngine
 
 
 class TargetConfigError(ValueError):

@@ -21,7 +21,6 @@ import posixpath
 import re
 import ssl
 import stat
-import subprocess
 import sys
 import time
 import uuid
@@ -1318,9 +1317,6 @@ class WebDAVBackend:
         self.config = config
         self._client = WebDAVClient(config)
         self._confirmed_dirs: set[str] = set()
-        self.temp_dir = TEMP_DIR_NAME
-        self.remote_sync_available: bool | None = False
-        self._ssh_base_cmd_override: list[str] | None = None
         self.last_connection_error: str | None = None
 
     def close(self) -> None:
@@ -1345,26 +1341,10 @@ class WebDAVBackend:
         """WebDAV 没有独立主机密钥，返回可信由 TLS 校验承担"""
         return True
 
-    def run_script(self, script: str, timeout: int) -> str | None:
-        """WebDAV 不支持远端脚本，返回 ``None``"""
-        del script, timeout
-        logger.debug("WebDAV backend does not support remote scripts")
-        return None
-
-    def run_sync(self, quoted_paths: Sequence[str]) -> None:
-        """WebDAV 无 fsync 原语，忽略同步请求"""
-        del quoted_paths
-        logger.debug("WebDAV backend ignores remote fsync requests")
-
     def sync_paths(self, paths: Sequence[str]) -> None:
         """WebDAV 无 fsync 原语，尽力同步为空操作"""
         del paths
         logger.debug("WebDAV backend has no fsync; using no-op sync")
-
-    def run_shell(self, command: str, timeout: int = 60) -> str:
-        """WebDAV 不支持远端 shell，明确拒绝"""
-        del command, timeout
-        raise TargetUnsupportedError("WebDAV backend does not support remote shells")
 
     def run_exiftool(self, photo_root: str, timeout: int) -> str:
         """WebDAV 不支持远端 exiftool，明确拒绝"""
@@ -1713,10 +1693,6 @@ class WebDAVBackend:
             TargetError: 认证、权限、网络错误或 PROPFIND 不支持
         """
         return self._exists_with_timeout(remote_path, timeout=None)
-
-    def file_exists(self, remote_path: str) -> bool:
-        """判断目标文件是否存在（兼容上传引擎接口）"""
-        return self.exists(remote_path)
 
     def download_file(
         self,
@@ -2269,19 +2245,18 @@ class WebDAVBackend:
             )
             return None
 
-    def remove_temp_files(self, names: Sequence[str], chunk_chars: int = 30000) -> int:
+    def remove_temp_files(self, names: Sequence[str], *, temp_dir: str) -> int:
         """
-        删除 ``.temp`` 下的指定临时文件，仅接受纯 basename
+        删除 ``temp_dir`` 下的指定临时文件，仅接受纯 basename
 
         Args:
             names: 临时文件名（不含目录）
-            chunk_chars: 兼容参数，WebDAV 不使用命令长度分块
+            temp_dir: 临时目录逻辑路径
 
         Returns:
             实际删除（2xx）的文件数量；404 忽略
         """
-        del chunk_chars
-        base = str(getattr(self, "temp_dir", TEMP_DIR_NAME) or TEMP_DIR_NAME)
+        base = temp_dir
         removed = 0
         for name in names:
             if (
@@ -2311,33 +2286,6 @@ class WebDAVBackend:
                     remote_path,
                     response.status_code,
                 )
-        return removed
-
-    def remove_temp_chunk(self, quoted_paths: Sequence[str]) -> int:
-        """
-        解析引号内的远端临时路径后逐个删除并计数
-
-        Args:
-            quoted_paths: 带或不带单/双引号的远端路径列表
-
-        Returns:
-            实际删除（2xx）的文件数量
-        """
-        removed = 0
-        for raw in quoted_paths:
-            text = str(raw).strip()
-            if len(text) >= 2 and text[0] == text[-1] and text[0] in {"'", '"'}:
-                text = text[1:-1]
-            if not text:
-                continue
-            try:
-                normalized = normalize_remote_path(text)
-                response = self._client.request("DELETE", normalized)
-            except (TargetError, ValueError) as exc:
-                logger.debug("Failed to remove WebDAV temp path %s: %s", raw, exc)
-                continue
-            if 200 <= response.status_code < 300:
-                removed += 1
         return removed
 
     def cleanup_stale_temp(self, temp_dir: str, max_age_hours: float) -> int:
@@ -2397,16 +2345,3 @@ class WebDAVBackend:
                 max_age_hours,
             )
         return removed
-
-    def run_sftp_batch(
-        self, commands: list[str], timeout: int
-    ) -> subprocess.CompletedProcess[bytes]:
-        """WebDAV 没有 SFTP 批处理接口"""
-        del commands, timeout
-        raise TargetUnsupportedError("WebDAV backend does not support SFTP batches")
-
-    def upload_one_sftp(
-        self, local_path: Path, remote_path: str, timeout: int
-    ) -> tuple[bool, str | None]:
-        """兼容单文件传输接口，委托给流式 PUT 上传"""
-        return self.upload(local_path, remote_path, timeout)

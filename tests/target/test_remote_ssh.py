@@ -14,11 +14,8 @@ from unittest.mock import patch
 import pytest
 
 import nas_photosync.target.sftp as remote_module
-from nas_photosync.target import (
-    SSHBackend,
-    SSHConfig,
-    TargetUnavailableError,
-)
+from nas_photosync.target import TargetUnavailableError
+from nas_photosync.target.sftp import SSHBackend, SSHConfig
 
 
 def make_config(tmp_path: Path) -> SSHConfig:
@@ -331,7 +328,6 @@ class TestSSHBackendCommands:
             lambda: backend.write_text_atomic(remote_path, "x"),
             lambda: backend.delete_file(remote_path),
             lambda: backend.exists(remote_path),
-            lambda: backend.file_exists(remote_path),
             lambda: backend.hash_files(remote_path),
             lambda: backend.probe_writable(remote_path),
             lambda: backend.remote_size(remote_path),
@@ -413,15 +409,14 @@ class TestSSHBackendCommands:
         assert "/photos/.temp/a.JPG" in run.call_args.args[0][-1]
 
     def test_remove_temp_files_requires_absolute_temp_dir(self, backend):
-        """默认相对临时目录被拒绝，自定义绝对目录可构造命令"""
+        """相对临时目录被拒绝，绝对目录可构造命令"""
         with pytest.raises(remote_module.SftpPathError):
-            backend.remove_temp_files(["a.JPG"])
-        backend.temp_dir = "/photos/.temp"
+            backend.remove_temp_files(["a.JPG"], temp_dir=".temp")
         with patch(
             "nas_photosync.target.sftp.subprocess.run",
             return_value=completed(stdout="1"),
         ) as run:
-            assert backend.remove_temp_files(["a.JPG"]) == 1
+            assert backend.remove_temp_files(["a.JPG"], temp_dir="/photos/.temp") == 1
         assert "/photos/.temp/a.JPG" in run.call_args.args[0][-1]
 
     def test_cleanup_stale_temp_uses_find_double_dash(self, backend):
@@ -620,20 +615,6 @@ class TestSSHPlaceNoOverwrite:
         assert status == "error"
         assert error is not None and "无法判断" in error
         assert run.call_count == 1
-
-    def test_file_exists_success_and_missing(self, tmp_path: Path) -> None:
-        """file_exists 按命令返回码判断存在性"""
-        backend = SSHBackend(make_config(tmp_path))
-        with patch(
-            "nas_photosync.target.sftp.subprocess.run",
-            return_value=completed(returncode=0),
-        ):
-            assert backend.file_exists("/photos/a.JPG") is True
-        with patch(
-            "nas_photosync.target.sftp.subprocess.run",
-            return_value=completed(returncode=1),
-        ):
-            assert backend.file_exists("/photos/missing.JPG") is False
 
     def test_probe_exists_errors(self, tmp_path: Path) -> None:
         """严格探测的超时、OSError、非零、空输出与异常输出均抛错"""

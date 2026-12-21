@@ -12,23 +12,27 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-import nas_photosync.target.uploader as uploader_module
-from nas_photosync.target import SSHConfig
-from nas_photosync.target.uploader import NASUploader, UploadItem, UploadOutcome
+import nas_photosync.target.sftp as sftp_module
+from nas_photosync.target.sftp import SSHBackend, SSHConfig
+from nas_photosync.target.uploader import UploadEngine, UploadItem, UploadOutcome
 
 
-def make_uploader(tmp_path: Path, **kwargs) -> NASUploader:
+def make_uploader(
+    tmp_path: Path, *, remote_path: str = "/photos", **kwargs
+) -> UploadEngine:
     """创建测试上传器"""
     key_path = tmp_path / "key"
     key_path.write_text("fake_key")
-    return NASUploader(
-        SSHConfig(
-            host="test.host",
-            port=22,
-            username="testuser",
-            key_path=str(key_path),
+    return UploadEngine(
+        SSHBackend(
+            SSHConfig(
+                host="test.host",
+                port=22,
+                username="testuser",
+                key_path=str(key_path),
+            )
         ),
-        remote_path="/photos",
+        remote_path=remote_path,
         **kwargs,
     )
 
@@ -94,7 +98,7 @@ class TestRemoveTempFiles:
 
     def test_long_list_is_chunked(self, tmp_path, monkeypatch):
         """超长列表按参数长度分块执行"""
-        monkeypatch.setattr(uploader_module, "REMOVE_TEMP_CHUNK_CHARS", 20)
+        monkeypatch.setattr(sftp_module, "REMOVE_TEMP_CHUNK_CHARS", 20)
         uploader = make_uploader(tmp_path)
         with patch("subprocess.run", return_value=command_result(stdout="1")) as run:
             removed = uploader.remove_temp_files(["a.JPG", "b.JPG", "c.JPG"])
@@ -110,13 +114,13 @@ class TestRemoveTempFiles:
             "subprocess.run",
             return_value=command_result(stdout=stdout),
         ):
-            assert uploader._remove_temp_chunk(["'/photos/.temp/a'"]) == 0
+            assert uploader.backend.remove_temp_chunk(["'/photos/.temp/a'"]) == 0
 
     def test_chunk_skips_empty(self, tmp_path):
         """空分块不执行命令"""
         uploader = make_uploader(tmp_path)
         with patch("subprocess.run") as run:
-            assert uploader._remove_temp_chunk([]) == 0
+            assert uploader.backend.remove_temp_chunk([]) == 0
         run.assert_not_called()
 
     @pytest.mark.parametrize(
@@ -126,7 +130,7 @@ class TestRemoveTempFiles:
         """命令无法执行或超时时返回 0"""
         uploader = make_uploader(tmp_path)
         with patch("subprocess.run", side_effect=error):
-            assert uploader._remove_temp_chunk(["'/photos/.temp/a'"]) == 0
+            assert uploader.backend.remove_temp_chunk(["'/photos/.temp/a'"]) == 0
 
     @pytest.mark.parametrize("stderr", [b"denied", "denied"])
     def test_chunk_nonzero_returns_zero(self, tmp_path, stderr):
@@ -136,7 +140,7 @@ class TestRemoveTempFiles:
             "subprocess.run",
             return_value=command_result(returncode=1, stderr=stderr),
         ):
-            assert uploader._remove_temp_chunk(["'/photos/.temp/a'"]) == 0
+            assert uploader.backend.remove_temp_chunk(["'/photos/.temp/a'"]) == 0
 
 
 class TestCleanupStaleTemp:

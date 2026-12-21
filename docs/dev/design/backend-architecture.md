@@ -33,13 +33,15 @@
 
 | 模块 | 职责 |
 |---|---|
-| `contracts.py` | `RemoteFile`、`TargetCapabilities`、异常、后端协议与 `download_file` 契约 |
-| `uploader.py` | `UploadEngine`：冲突候选、临时文件、校验、journal 回调、超时与改名重试 |
+| `contracts.py` | `RemoteFile`、`TargetCapabilities`、异常、协议中立的 `RemoteBackend` / `UploadBackend` 契约与 `download_file` 契约 |
+| `uploader.py` | `UploadEngine`：冲突候选、临时文件、校验、journal 回调、超时与改名重试；只依赖 `target.contracts`，不导入任何具体后端 |
 | `local.py` | `LocalBackend`：复制、fsync、硬链接不覆盖、哈希、临时清理 |
 | `sftp.py` | `SSHConfig` / `SSHBackend`：OpenSSH 命令、SFTP 批量、远端校验 |
 | `webdav.py` | `WebDAVConfig` / `WebDAVClient` / `WebDAVBackend`：隔离 `httpx`、流式 PUT/GET、PROPFIND、MOVE 不覆盖/替换、临时清理 |
 
 完整依赖方向见 [`../architecture.md`](../architecture.md)。上传引擎直接调用各后端的上传、冲突放置、校验与清理原语；新增后端必须复用 `UploadEngine`，不复制冲突/校验/临时文件逻辑。
+
+`UploadBackend` 只包含协议中立原语：能力声明、连接检查、目录、上传/批量上传、不覆盖放置、远端大小/哈希、持久化提示、删除和临时文件清理。`remove_temp_files(names, *, temp_dir=...)` 由引擎显式传入临时目录，后端不再保存或接收引擎状态。`run_script`、`run_sync`、`remove_temp_chunk`、`run_sftp_batch`、`upload_one_sftp` 等 SSH/SFTP 专属方法只属于 `SSHBackend`，`LocalBackend` 与 `WebDAVBackend` 不实现兼容桩。`target/__init__.py` 只重导出契约成员，具体后端类由 `app/runtime.py` 或测试直接从各自子模块导入。
 
 ---
 
@@ -82,6 +84,8 @@ UploadEngine
   ├─ backend.sync_paths           → 尽力 fsync
   └─ journal 更新 / 账本事件
 ```
+
+上传引擎只通过 `UploadBackend` 协议访问后端，不读取或修改后端的 SSH/SFTP 状态；临时目录由引擎计算并通过 `remove_temp_files`/`cleanup_stale_temp` 参数显式传递。
 
 各后端的关键差异：
 

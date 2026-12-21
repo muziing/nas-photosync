@@ -5,13 +5,34 @@
 from __future__ import annotations
 
 import subprocess
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 from nas_photosync.media.scanner import PhotoFile
-from nas_photosync.target import SSHConfig
-from nas_photosync.target.uploader import NASUploader
+from nas_photosync.target.sftp import SSHBackend, SSHConfig
+from nas_photosync.target.uploader import UploadEngine
+
+
+def make_uploader(
+    tmp_path: Path, *, remote_path: str = "/test/path", **kwargs
+) -> UploadEngine:
+    """创建测试上传器"""
+    key_path = tmp_path / "key"
+    key_path.write_text("fake_key")
+    return UploadEngine(
+        SSHBackend(
+            SSHConfig(
+                host="test.host",
+                port=22,
+                username="testuser",
+                key_path=str(key_path),
+            )
+        ),
+        remote_path=remote_path,
+        **kwargs,
+    )
 
 
 class TestUploaderEdgeCases:
@@ -19,18 +40,7 @@ class TestUploaderEdgeCases:
 
     def test_upload_file_with_special_characters(self, tmp_path):
         """测试上传包含特殊字符的文件名"""
-        key_path = tmp_path / "key"
-        key_path.write_text("fake_key")
-
-        uploader = NASUploader(
-            SSHConfig(
-                host="test.host",
-                port=22,
-                username="testuser",
-                key_path=str(key_path),
-            ),
-            remote_path="/test/path",
-        )
+        uploader = make_uploader(tmp_path)
 
         local_file = tmp_path / "test.JPG"
         local_file.write_bytes(b"data")
@@ -48,18 +58,7 @@ class TestUploaderEdgeCases:
 
     def test_upload_with_network_timeout(self, tmp_path):
         """测试网络超时"""
-        key_path = tmp_path / "key"
-        key_path.write_text("fake_key")
-
-        uploader = NASUploader(
-            SSHConfig(
-                host="test.host",
-                port=22,
-                username="testuser",
-                key_path=str(key_path),
-            ),
-            remote_path="/test/path",
-        )
+        uploader = make_uploader(tmp_path)
 
         local_file = tmp_path / "test.JPG"
         local_file.write_bytes(b"data")
@@ -72,18 +71,7 @@ class TestUploaderEdgeCases:
 
     def test_upload_with_generic_exception(self, tmp_path):
         """测试通用异常"""
-        key_path = tmp_path / "key"
-        key_path.write_text("fake_key")
-
-        uploader = NASUploader(
-            SSHConfig(
-                host="test.host",
-                port=22,
-                username="testuser",
-                key_path=str(key_path),
-            ),
-            remote_path="/test/path",
-        )
+        uploader = make_uploader(tmp_path)
 
         local_file = tmp_path / "test.JPG"
         local_file.write_bytes(b"data")
@@ -94,18 +82,7 @@ class TestUploaderEdgeCases:
 
     def test_ensure_remote_dir_with_exception(self, tmp_path):
         """测试创建远程目录时异常"""
-        key_path = tmp_path / "key"
-        key_path.write_text("fake_key")
-
-        uploader = NASUploader(
-            SSHConfig(
-                host="test.host",
-                port=22,
-                username="testuser",
-                key_path=str(key_path),
-            ),
-            remote_path="/test/path",
-        )
+        uploader = make_uploader(tmp_path)
 
         with patch("subprocess.run", side_effect=RuntimeError("unexpected")):
             result = uploader._ensure_remote_dir("/test/dir")
@@ -113,18 +90,7 @@ class TestUploaderEdgeCases:
 
     def test_upload_files_empty_list(self, tmp_path):
         """测试上传空文件列表"""
-        key_path = tmp_path / "key"
-        key_path.write_text("fake_key")
-
-        uploader = NASUploader(
-            SSHConfig(
-                host="test.host",
-                port=22,
-                username="testuser",
-                key_path=str(key_path),
-            ),
-            remote_path="/test/path",
-        )
+        uploader = make_uploader(tmp_path)
 
         def rename_func(filename: str, mtime: float) -> str:
             return f"renamed_{filename}"
@@ -139,22 +105,12 @@ class TestUploaderInternalBranches:
 
     @pytest.fixture
     def uploader(self, tmp_path):
-        key_path = tmp_path / "key"
-        key_path.write_text("fake_key")
-        return NASUploader(
-            SSHConfig(
-                host="test.host",
-                port=22,
-                username="testuser",
-                key_path=str(key_path),
-            ),
-            remote_path="/test/path",
-        )
+        return make_uploader(tmp_path)
 
     def test_check_known_host_delegates(self, uploader):
         """check_known_host 委托给 SSHConfig"""
         with patch(
-            "nas_photosync.target.SSHConfig.check_known_host",
+            "nas_photosync.target.sftp.SSHConfig.check_known_host",
             return_value=True,
         ) as check:
             assert uploader.check_known_host() is True
@@ -177,7 +133,7 @@ class TestUploaderInternalBranches:
             "run_sftp_batch",
             side_effect=RuntimeError("sftp crashed"),
         ):
-            ok, error = uploader._upload_one_sftp(local, "/target/a.JPG", 300)
+            ok, error = uploader.backend.upload_one_sftp(local, "/target/a.JPG", 300)
 
         assert ok is False
         assert error == "sftp crashed"

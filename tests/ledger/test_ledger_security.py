@@ -25,8 +25,8 @@ from nas_photosync.ledger.client import (
     validate_ledger_relative_path,
 )
 from nas_photosync.storage.ledger_store import LedgerStore
-from nas_photosync.target import LocalBackend
 from nas_photosync.target.contracts import RemoteFile
+from nas_photosync.target.local import LocalBackend
 from nas_photosync.target.webdav import WebDAVBackend, WebDAVConfig
 from tests.target.webdav_fake import (
     PASSWORD,

@@ -134,7 +134,7 @@ _direct_upload       # transfer.strategy=direct 或单个超大文件回退直�
 - `source/cardcheck.py` 在单次 DCF 目录遍历中汇总媒体样本、侧车与未知文件统计，同时保留原私有查询包装。
 - 跨平台文件名清洗、`host_id` 校验与控制字符转义统一在 `core/filenames.py`，扫描/重命名/暂存/SFTP 边界、CLI 人类输出与日志 `SafeFormatter` 共用。
 - 大小写不敏感路径查找统一在 `media/paths.py`；SSD 检测在 `platforms/disk.py`。
-- `NASUploader` 保留为 `UploadEngine` + 后端的兼容门面，新代码直接依赖 `TargetBackend` 与 `UploadEngine`。
+- `UploadEngine` 只依赖 `target.contracts` 中协议中立的 `UploadBackend`；SSH/SFTP 批量与远端脚本原语仅保留在 `SSHBackend` 内部，临时目录由引擎通过 `temp_dir` 参数显式传入。`NASUploader` 兼容门面与 `runtime.NASUploader` 别名已移除；`target/__init__.py` 只重导出契约，具体后端由 `app/runtime.py` 从各自子模块装配。
 - `operation_lock` 接收锁文件路径，平台锁不依赖 `Config`。
 - `verify-card` 只读判定在 `sync/card_verify.py`，通过 `build_card_verify_session` 装配；不进入同步流水线，也不写账本、清单或源卡。
 

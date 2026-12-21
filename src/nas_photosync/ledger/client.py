@@ -51,8 +51,7 @@ from nas_photosync.storage.ledger_format import (
     sha256_text_candidates as _sha256_text_candidates,
 )
 from nas_photosync.storage.ledger_store import LedgerStore
-from nas_photosync.target import RemoteBackend
-from nas_photosync.target.contracts import RemoteFile
+from nas_photosync.target.contracts import RemoteBackend, RemoteFile
 
 logger = logging.getLogger(__name__)
 
