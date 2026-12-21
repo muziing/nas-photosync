@@ -34,7 +34,6 @@ from nas_photosync.media.formats import (
     AUXILIARY_EXTENSIONS,
     HEIF_EXTENSIONS,
     JPG_EXTENSIONS,
-    MEDIA_EXTENSIONS,
     RAW_EXTENSIONS,
     SIDECAR_EXTENSIONS,
     VIDEO_EXTENSIONS,
@@ -176,24 +175,50 @@ def _dcf_dirs(dcim: Path) -> list[Path]:
     return sorted(result, key=lambda item: item.name)
 
 
-def _collect_media(
+@dataclass
+class _DcfInventory:
+    """DCF 目录单次遍历得到的媒体与文件统计"""
+
+    raw_samples: list[Path]
+    jpg_samples: list[Path]
+    heif_samples: list[Path]
+    video_samples: list[Path]
+    jpg_count: int
+    raw_count: int
+    heif_count: int
+    video_count: int
+    sidecar_count: int
+    has_unknown_files: bool
+
+
+def _inventory_dcf_dirs(
     dcf_dirs: list[Path],
+    *,
     sample_limit: int = 3,
-) -> tuple[list[Path], list[Path], int, int]:
+) -> _DcfInventory:
     """
-    收集 DCF 目录中的媒体文件
+    单次遍历 DCF 目录并汇总媒体、侧车与未知文件信息
+
+    保持原有多遍扫描的分类、样本上限与异常跳过语义，减少重复目录读取
+    和判定逻辑。
 
     Args:
         dcf_dirs: DCF 目录列表
         sample_limit: 每类样本最多保留数量
 
     Returns:
-        ``(raw_samples, jpg_samples, jpg_count, raw_count)``
+        :class:`_DcfInventory` 统计结果
     """
     raw_samples: list[Path] = []
     jpg_samples: list[Path] = []
+    heif_samples: list[Path] = []
+    video_samples: list[Path] = []
     jpg_count = 0
     raw_count = 0
+    heif_count = 0
+    video_count = 0
+    sidecar_count = 0
+    has_unknown_files = False
 
     for dcf_dir in dcf_dirs:
         try:
@@ -215,10 +240,56 @@ def _collect_media(
                         raw_count += 1
                         if len(raw_samples) < sample_limit:
                             raw_samples.append(Path(entry.path))
+                    elif ext in HEIF_EXTENSIONS:
+                        heif_count += 1
+                        if len(heif_samples) < sample_limit:
+                            heif_samples.append(Path(entry.path))
+                    elif ext in VIDEO_EXTENSIONS:
+                        video_count += 1
+                        if len(video_samples) < sample_limit:
+                            video_samples.append(Path(entry.path))
+                    elif ext in SIDECAR_EXTENSIONS:
+                        sidecar_count += 1
+                    elif ext not in AUXILIARY_EXTENSIONS:
+                        has_unknown_files = True
         except OSError as exc:
             logger.debug("Cannot read DCF directory %s: %s", dcf_dir, exc)
 
-    return raw_samples, jpg_samples, jpg_count, raw_count
+    return _DcfInventory(
+        raw_samples=raw_samples,
+        jpg_samples=jpg_samples,
+        heif_samples=heif_samples,
+        video_samples=video_samples,
+        jpg_count=jpg_count,
+        raw_count=raw_count,
+        heif_count=heif_count,
+        video_count=video_count,
+        sidecar_count=sidecar_count,
+        has_unknown_files=has_unknown_files,
+    )
+
+
+def _collect_media(
+    dcf_dirs: list[Path],
+    sample_limit: int = 3,
+) -> tuple[list[Path], list[Path], int, int]:
+    """
+    收集 DCF 目录中的媒体文件
+
+    Args:
+        dcf_dirs: DCF 目录列表
+        sample_limit: 每类样本最多保留数量
+
+    Returns:
+        ``(raw_samples, jpg_samples, jpg_count, raw_count)``
+    """
+    inventory = _inventory_dcf_dirs(dcf_dirs, sample_limit=sample_limit)
+    return (
+        inventory.raw_samples,
+        inventory.jpg_samples,
+        inventory.jpg_count,
+        inventory.raw_count,
+    )
 
 
 def _collect_extra_media(
@@ -228,9 +299,6 @@ def _collect_extra_media(
     """
     收集 DCF 目录中的 HEIF 与视频文件
 
-    与 :func:`_collect_media` 分开实现，保持 JPG/RAW 计数逻辑简单，并让
-    视频在配置关闭时仍能被诊断统计。
-
     Args:
         dcf_dirs: DCF 目录列表
         sample_limit: 每类样本最多保留数量
@@ -238,35 +306,13 @@ def _collect_extra_media(
     Returns:
         ``(heif_samples, video_samples, heif_count, video_count)``
     """
-    heif_samples: list[Path] = []
-    video_samples: list[Path] = []
-    heif_count = 0
-    video_count = 0
-
-    for dcf_dir in dcf_dirs:
-        try:
-            with os.scandir(dcf_dir) as entries:
-                for entry in entries:
-                    try:
-                        if not entry.is_file(follow_symlinks=False):
-                            continue
-                    except OSError:
-                        continue
-                    if not _is_safe_entry_name(entry.name):
-                        continue
-                    ext = os.path.splitext(entry.name)[1].lower()
-                    if ext in HEIF_EXTENSIONS:
-                        heif_count += 1
-                        if len(heif_samples) < sample_limit:
-                            heif_samples.append(Path(entry.path))
-                    elif ext in VIDEO_EXTENSIONS:
-                        video_count += 1
-                        if len(video_samples) < sample_limit:
-                            video_samples.append(Path(entry.path))
-        except OSError as exc:
-            logger.debug("Cannot read DCF directory %s: %s", dcf_dir, exc)
-
-    return heif_samples, video_samples, heif_count, video_count
+    inventory = _inventory_dcf_dirs(dcf_dirs, sample_limit=sample_limit)
+    return (
+        inventory.heif_samples,
+        inventory.video_samples,
+        inventory.heif_count,
+        inventory.video_count,
+    )
 
 
 def _count_sidecars(dcf_dirs: list[Path]) -> int:
@@ -279,24 +325,7 @@ def _count_sidecars(dcf_dirs: list[Path]) -> int:
     Returns:
         侧车文件数量；读取失败时跳过
     """
-    count = 0
-    for dcf_dir in dcf_dirs:
-        try:
-            with os.scandir(dcf_dir) as entries:
-                for entry in entries:
-                    try:
-                        if not entry.is_file(follow_symlinks=False):
-                            continue
-                    except OSError:
-                        continue
-                    if not _is_safe_entry_name(entry.name):
-                        continue
-                    ext = os.path.splitext(entry.name)[1].lower()
-                    if ext in SIDECAR_EXTENSIONS:
-                        count += 1
-        except OSError:
-            continue
-    return count
+    return _inventory_dcf_dirs(dcf_dirs, sample_limit=0).sidecar_count
 
 
 def _has_unknown_files(dcf_dirs: list[Path]) -> bool:
@@ -309,23 +338,7 @@ def _has_unknown_files(dcf_dirs: list[Path]) -> bool:
     Returns:
         存在未知文件时返回 ``True``
     """
-    for dcf_dir in dcf_dirs:
-        try:
-            with os.scandir(dcf_dir) as entries:
-                for entry in entries:
-                    try:
-                        if not entry.is_file(follow_symlinks=False):
-                            continue
-                    except OSError:
-                        continue
-                    if not _is_safe_entry_name(entry.name):
-                        continue
-                    ext = os.path.splitext(entry.name)[1].lower()
-                    if ext not in MEDIA_EXTENSIONS and ext not in AUXILIARY_EXTENSIONS:
-                        return True
-        except OSError:
-            continue
-    return False
+    return _inventory_dcf_dirs(dcf_dirs, sample_limit=0).has_unknown_files
 
 
 def _valid_media_header(path: Path, ext: str) -> bool:
@@ -459,26 +472,27 @@ def inspect_card(
         _store_cache(key, verdict)
         return verdict
 
-    raw_samples, jpg_samples, jpg_count, raw_count = _collect_media(
-        dcf_dirs,
-        sample_limit=sample_limit,
-    )
-    heif_samples, video_samples, heif_count, video_count = _collect_extra_media(
-        dcf_dirs,
-        sample_limit=sample_limit,
-    )
+    inventory = _inventory_dcf_dirs(dcf_dirs, sample_limit=sample_limit)
+    raw_samples = inventory.raw_samples
+    jpg_samples = inventory.jpg_samples
+    heif_samples = inventory.heif_samples
+    video_samples = inventory.video_samples
+    jpg_count = inventory.jpg_count
+    raw_count = inventory.raw_count
+    heif_count = inventory.heif_count
+    video_count = inventory.video_count
     photo_samples = raw_samples + jpg_samples + heif_samples
     video_samples_enabled = video_samples if include_videos else []
     samples = tuple(photo_samples + video_samples_enabled)
     media_total = jpg_count + raw_count + heif_count
     if include_videos:
         media_total += video_count
-    sidecar_count = _count_sidecars(dcf_dirs)
+    sidecar_count = inventory.sidecar_count
     dcf_names = tuple(item.name for item in dcf_dirs)
 
     if not samples:
         if policy == POLICY_MANUAL or (
-            policy == POLICY_BALANCED and dcf_dirs and not _has_unknown_files(dcf_dirs)
+            policy == POLICY_BALANCED and dcf_dirs and not inventory.has_unknown_files
         ):
             reason = (
                 "videos_disabled"
