@@ -3,7 +3,7 @@
 > 文档类型：开发文档 / 技术手册
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-20
+> 最后更新：2026-12-21
 > 读者：维护者、贡献者、需要在本地调试或扩展 NAS PhotoSync 的开发者
 >
 > 相关文档：
@@ -122,21 +122,21 @@ sudo journalctl -u nas-photosync-trigger@* -f
 
 | 要改什么 | 主要位置 |
 |---|---|
-| 同步阶段与结果汇总 | `sync/pipeline.py` 及 `sync/` 阶段模块 |
+| 同步阶段与结果汇总 | `sync/pipeline.py`、`sync/planning.py` 及 `sync/` 阶段模块 |
 | 配置加载、默认值、校验 | `app/config.py`、`config_defaults.py`、`config_parsers.py`、`config_models.py` |
 | 运行时装配与 CLI 门面 | `app/runtime.py`、`app/runner.py`、`app/services.py`、`app/hooks.py` |
 | 参数解析与命令实现 | `cli/parser.py`、`cli/commands/*.py`、`cli/context.py`、`cli/decorators.py` |
 | 相机卡识别、挂载与卸载 | `source/cardcheck.py`、`detector.py`、`cardid.py`、`mounts.py`、`lifecycle.py` |
 | udev 自动挂载/卸载 helper | `platforms/mounting.py`、`app/udev_mount.py`、`app/system.py`、包内 `systemd/` drop-in |
-| 媒体格式、元数据、命名与时区 | `media/`（扩展名常量在 `core/media.py`） |
-| 本地 SQLite、清单与 journal | `storage/sqlite.py`、`ledger_store.py`、`manifest.py`、`journal.py` |
+| 媒体格式、元数据、命名与时区 | `media/`（扩展名常量在 `core/media.py`，安全哈希原语在 `media/hashing.py`） |
+| 本地 SQLite、清单与 journal | `storage/sqlite.py`、`ledger_format.py`、`ledger_store.py`、`manifest.py`、`journal.py` |
 | NAS 账本与导入 | `ledger/client.py`、`sync/import_nas.py`、`sync/remote_scan.py` |
 | 目标后端与上传引擎 | `target/contracts.py`、`local.py`、`sftp.py`、`webdav.py`、`uploader.py` |
 | 系统集成模板与安装 | `app/system.py`、`platforms/systemd.py`、包内 `systemd/`、`udev/`、`scripts/_install-common.sh` |
 | `watch` 单次/常驻与反馈 | `app/watch.py`、`app/watch_loop.py`、`platforms/feedback.py`、`sound.py`、`notify.py` |
 | 只读预览/核验 | `core/preview.py`、`core/verify.py`、`sync/preview.py`、`sync/card_verify.py`、`cli/commands/preview.py`、`cli/commands/verify.py` |
 
-开发时重点记住：`core/` 无内部依赖；`cli/` 只依赖 `app/`、`core/`；`target/`、`ledger/` 不依赖 `media/`；`media/` 不依赖 `source/`；`sync/` 不依赖 `app/`；只有 `app/runtime.py` 装配真实组件；平台差异放 `platforms/` 或既有 `source/mounts.py`、`source/cardid.py`；新增 EXIF/GPS 解析放 `media/exif.py`；新增 SQLite 存储统一用 `storage/sqlite.connect()`。
+开发时重点记住：`core/` 无内部依赖；`cli/` 只依赖 `app/`、`core/`；`target/`、`ledger/` 不依赖 `media/`；`media/` 不依赖 `source/`；`sync/` 不依赖 `app/`；只有 `app/runtime.py` 装配真实组件；平台差异优先放 `platforms/`，现有平台分支白名单与例外以 [`architecture.md`](architecture.md) 第 3 节为准，不在业务层新增平台判断；新增 EXIF/GPS 解析放 `media/exif.py`；新增 SQLite 存储统一用 `storage/sqlite.connect()`。
 
 ---
 

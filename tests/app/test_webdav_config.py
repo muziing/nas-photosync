@@ -327,6 +327,30 @@ class TestRuntimeBackend:
         with pytest.raises(TargetConfigError, match="strict_host_key_checking"):
             build_backend(config)
 
+    def test_build_backend_reuses_prevalidated_webdav_config(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """传入已校验 WebDAV 配置时不再重复解析配置"""
+        config = _make_webdav_config(tmp_path)
+        validated = build_webdav_config(config)
+
+        def fail_build(_config: Config) -> object:
+            """重复构建配置应直接失败"""
+            raise AssertionError("build_webdav_config should not be called again")
+
+        monkeypatch.setattr(
+            "nas_photosync.app.runtime.build_webdav_config",
+            fail_build,
+        )
+        backend = build_backend(config, webdav_config=validated)
+        try:
+            assert isinstance(backend, WebDAVBackend)
+            assert backend.config is validated
+        finally:
+            backend.close()
+
 
 class TestDoctorWebDAV:
     """doctor WebDAV 离线预检"""
@@ -402,6 +426,25 @@ class TestDoctorWebDAV:
         checks = {check["name"]: check for check in report["checks"]}
         assert checks["webdav_config"]["status"] == DOCTOR_ERROR
         assert checks["webdav_tls"]["status"] == DOCTOR_OK
+
+    def test_online_reuses_validated_config_and_warns_once(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        """在线 doctor 复用 WebDAV 预校验配置，TLS 告警只出现一次"""
+        config = _make_webdav_config(tmp_path, webdav_overrides={"verify_tls": False})
+        monkeypatch.setattr(WebDAVBackend, "test_connection", lambda self: True)
+        monkeypatch.setattr(WebDAVBackend, "close", lambda self: None)
+        caplog.clear()
+        with caplog.at_level(logging.WARNING):
+            report = run_doctor(config, online=True)
+        checks = {check["name"]: check for check in report["checks"]}
+        assert checks["webdav_config"]["status"] == DOCTOR_OK
+        assert checks["webdav_tls"]["status"] == DOCTOR_WARNING
+        assert checks["destination_connection"]["status"] == DOCTOR_OK
+        assert caplog.text.count("verify_tls is false") == 1
 
 
 class TestConfigProfileAndCLI:

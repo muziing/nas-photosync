@@ -87,7 +87,7 @@ cli       → app, core
 - `sync/` 不导入 `app/`；`sync/pipeline.py` 不创建配置、不初始化日志、不装配真实组件。
 - 只有 `app/runtime.py` 可以构造 `LocalBackend`、`SSHBackend`、`WebDAVBackend` 等具体目标后端实例。`app/services.py`、`app/config_validation.py`、`app/doctor.py`、`app/watch.py` 只能按白名单引用 `target` 的异常、纯校验函数、可选依赖探测或类型，具体后端构造统一走 `runtime.build_backend`。
 - `app/config.py` 等基础配置模块不反向依赖 `sync` 业务模块。
-- 平台分支判断（`sys.platform`、`os.name`）限定在白名单：`platforms/**`、`core/fsutil.py`、`source/mounts.py`、`source/cardid.py`、`source/detector.py`、`target/local.py`、`target/sftp.py`、`target/webdav.py`、`app/config_validation.py`、`app/doctor.py`、`app/i18n.py`；`fcntl`/`msvcrt`/`winreg` 只允许在 `platforms/` 导入。新增平台差异应优先放入 `platforms/`，确实属于协议适配或跨层原语时再更新白名单与文档。
+- 平台分支判断（`sys.platform`、`os.name` 或导入的 `IS_WINDOWS` 平台常量）限定在白名单：`platforms/**`、`core/fsutil.py`、`storage/sqlite.py`、`source/mounts.py`、`source/cardid.py`、`source/detector.py`、`target/local.py`、`target/sftp.py`、`target/webdav.py`、`sync/fastskip_models.py`、`app/config.py`、`app/config_validation.py`、`app/doctor.py`、`app/i18n.py`；`fcntl`/`msvcrt`/`winreg` 只允许在 `platforms/` 导入。新增平台差异应优先放入 `platforms/`，确实属于协议适配或跨层原语时再更新白名单与文档。
 
 当前源码导入与上述规则一致，没有反向跨层依赖、包级/模块级循环或跨包私有导入。历史重构已经把 watch 编排上移到 `app/watch.py`，卸载策略改为字符串注入，扩展名常量集中到 `core/media.py`，`PhotoFile` 移到 `core`，NAS 导入编排移到 `sync/import_nas.py`，CLI 统一通过 `app/services.py` 访问业务服务。
 
@@ -117,7 +117,7 @@ _direct_upload       # transfer.strategy=direct 或单个超大文件回退直�
 
 ### 4.2 运行时装配
 
-`app/runtime.py` 是唯一的配置到组件映射点，提供 `build_ssh_config`、`build_webdav_config`、`build_backend`、`build_ledger_paths`、`build_uploader`、`build_feedback`、`build_preview_deps`、`build_sync_deps`、`build_card_verify_session`、`build_runtime` 等构建函数。`doctor` 的在线检查与配置向导的连通性探测也通过 `runtime.build_backend` 装配后端，不直接构造具体后端类。`SyncDeps` 持有 `TargetBackend`，不再持有 `ssh_config`；`Runtime.ssh_config` 仅 SFTP 后端有值。后端契约与能力模型见 [`design/backend-architecture.md`](design/backend-architecture.md)。`app/runner.py` 只做参数校验、配置加载、日志初始化、依赖装配和流水线调用。
+`app/runtime.py` 是唯一的配置到组件映射点，提供 `build_ssh_config`、`build_webdav_config`、`build_backend`、`build_ledger_paths`、`build_uploader`、`build_feedback`、`build_preview_deps`、`build_sync_deps`、`build_card_verify_session`、`build_runtime` 等构建函数。`doctor` 的在线检查与配置向导的连通性探测也通过 `runtime.build_backend` 装配后端，不直接构造具体后端类；`doctor` 会把预检阶段已校验的 SSH/WebDAV 配置传给 `build_backend` 复用，避免重复校验和重复告警。`SyncDeps` 持有 `TargetBackend`，不再持有 `ssh_config`；`Runtime.ssh_config` 仅 SFTP 后端有值。后端契约与能力模型见 [`design/backend-architecture.md`](design/backend-architecture.md)。`app/runner.py` 只做参数校验、配置加载、日志初始化、依赖装配和流水线调用。
 
 ### 4.3 CLI
 
@@ -129,7 +129,7 @@ _direct_upload       # transfer.strategy=direct 或单个超大文件回退直�
 - SQLite 连接、PRAGMA 与损坏备份统一在 `storage/sqlite.py`；`ManifestStore` 与 `LedgerStore` 通过 `SQLiteStoreBase` 共享信任状态、schema 受控校验、只读探针与上下文关闭；状态目录与敏感文件权限、`O_NOFOLLOW`、原子写原语统一在 `core/fsutil.py`。
 - 账本段/outbox/边车限额、摘要解析、换行候选摘要与段文件名可移植性判断集中在 `storage/ledger_format.py`，`ledger/client.py` 与 `storage/ledger_store.py` 共用并保留各自异常与错误文案包装。
 - 源文件安全哈希、快照校验与 fstat 一致性判断集中在 `media/hashing.py`，扫描器、`verify-card` 与本地缓存共用并保留各自错误映射。
-- 快速跳过计划构建、公共配置视图与预览目标路径解析集中在 `sync/planning.py`，`sync/pipeline.py` 与 `sync/preview.py` 共用并保留原包装方法与日志文案。
+- 快速跳过计划构建、公共配置视图与预览目标路径解析集中在 `sync/planning.py`，`sync/pipeline.py` 与 `sync/preview.py` 共用并保留原日志文案与降级优先级。
 - 平台命令失败详情统一经 `platforms/command.py::command_error_detail` 提供；通知与声音模块保留原私有别名。
 - `source/cardcheck.py` 在单次 DCF 目录遍历中汇总媒体样本、侧车与未知文件统计，同时保留原私有查询包装。
 - 跨平台文件名清洗、`host_id` 校验与控制字符转义统一在 `core/filenames.py`，扫描/重命名/暂存/SFTP 边界、CLI 人类输出与日志 `SafeFormatter` 共用。

@@ -64,12 +64,15 @@ APP_TARGET_ALLOWED_MODULES = frozenset(
 PLATFORM_BRANCH_ALLOWED_FILES = frozenset(
     {
         "core/fsutil.py",
+        "storage/sqlite.py",
         "source/mounts.py",
         "source/cardid.py",
         "source/detector.py",
         "target/local.py",
         "target/sftp.py",
         "target/webdav.py",
+        "sync/fastskip_models.py",
+        "app/config.py",
         "app/config_validation.py",
         "app/doctor.py",
         "app/i18n.py",
@@ -304,7 +307,7 @@ def test_module_dependencies_are_acyclic() -> None:
 
 
 def test_no_cross_package_private_imports() -> None:
-    """跨顶层包不得导入单下划线私有符号"""
+    """跨顶层包不得导入单下划线私有模块或符号"""
     violations: list[str] = []
     for path in _iter_source_files():
         source_package = _package_for_path(path)
@@ -314,6 +317,15 @@ def test_no_cross_package_private_imports() -> None:
             target_package = _package_for_module(module)
             if target_package == source_package:
                 continue
+            private_segments = [
+                part
+                for part in module.split(".")[1:]
+                if part.startswith("_") and not part.startswith("__")
+            ]
+            if private_segments:
+                violations.append(
+                    f"{path.relative_to(SRC_ROOT)}: import private module {module}"
+                )
             for name in names:
                 if name.startswith("_") and not name.startswith("__"):
                     violations.append(
@@ -381,7 +393,7 @@ def test_config_module_does_not_import_sync() -> None:
 
 
 def test_platform_branching_limited_to_allowlist() -> None:
-    """sys.platform / os.name 分支仅允许出现在白名单文件与 platforms 包"""
+    """sys.platform / os.name / IS_WINDOWS 分支仅允许白名单与 platforms 包"""
     violations: list[str] = []
     for path in _iter_source_files():
         relative = path.relative_to(SRC_ROOT).as_posix()
@@ -392,15 +404,14 @@ def test_platform_branching_limited_to_allowlist() -> None:
             continue
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
-            if (
-                isinstance(node, ast.Attribute)
-                and isinstance(node.value, ast.Name)
-                and (
-                    (node.value.id == "sys" and node.attr == "platform")
-                    or (node.value.id == "os" and node.attr == "name")
-                )
-            ):
-                violations.append(f"{relative}:{node.lineno}: platform branch")
+            if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
+                if (node.value.id == "sys" and node.attr == "platform") or (
+                    node.value.id == "os" and node.attr == "name"
+                ):
+                    violations.append(f"{relative}:{node.lineno}: platform branch")
+                    break
+            if isinstance(node, ast.Name) and node.id == "IS_WINDOWS":
+                violations.append(f"{relative}:{node.lineno}: IS_WINDOWS branch")
                 break
     assert violations == []
 

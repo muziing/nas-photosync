@@ -2,7 +2,7 @@
 
 > 文档类型：功能设计
 > 状态：已实现
-> 最后更新：2026-12-20
+> 最后更新：2026-12-21
 > 读者：维护者、贡献者、需要理解快速跳过算法与信任边界的开发者
 >
 > 相关文档：
@@ -242,7 +242,7 @@ P_miss ≈ p_name × p_size × p_time
 
 ## 10. 模块职责与实现入口
 
-关键模块：`source/cardid.py` 读取卡片稳定标识；`storage/manifest.py` 管理本地清单、验证状态、滚动校验选择与权限异常降级；`storage/sqlite.py` 提供私有权限/属主校验与只读前检查；`sync/fastskip*.py` 实现 L0/L1 分类、退化检测、`verified_ts` 与权限信任判断；`media/scanner.py` 扫描文件、轻量媒体时间读取与完整 SHA-256；`sync/staging.py` / `hashing.py` / `upload.py` 负责候选暂存、内联哈希或直传；`sync/verify.py` 执行滚动校验与不一致回退；`sync/manifest_sync.py` 写回清单。完整包结构见 [`../architecture.md`](../architecture.md)。
+关键模块：`source/cardid.py` 读取卡片稳定标识；`storage/manifest.py` 管理本地清单、验证状态、滚动校验选择与权限异常降级；`storage/sqlite.py` 提供私有权限/属主校验与只读前检查；`sync/fastskip*.py` 实现 L0/L1 分类、退化检测、`verified_ts` 与权限信任判断；`media/scanner.py` 扫描文件与轻量媒体时间读取，完整 SHA-256 使用 `media/hashing.py` 的安全哈希原语；`sync/planning.py` 统一快速跳过计划构建与预览目标路径解析；`sync/staging.py` / `hashing.py` / `upload.py` 负责候选暂存、内联哈希或直传；`sync/verify.py` 执行滚动校验与不一致回退；`sync/manifest_sync.py` 写回清单。完整包结构见 [`../architecture.md`](../architecture.md)。
 
 本设计不改变账本格式和恢复语义，也不改变上传方式。用户可见配置字段与行为见 [`../../user/configuration.md`](../../user/configuration.md) 和 [`../../user/daily-use.md`](../../user/daily-use.md)。
 

@@ -252,12 +252,21 @@ def build_ledger_paths(config: Config) -> tuple[LedgerPaths, str]:
     return paths, host_id
 
 
-def build_backend(config: Config) -> TargetBackend:
+def build_backend(
+    config: Config,
+    *,
+    ssh_config: SSHConfig | None = None,
+    webdav_config: WebDAVConfig | None = None,
+) -> TargetBackend:
     """
     根据配置构建目标后端
 
     Args:
         config: 配置对象
+        ssh_config: 已校验的 SSH 配置；``None`` 时根据配置构建。供
+            ``doctor`` 复用预检结果，避免重复校验与重复告警
+        webdav_config: 已校验的 WebDAV 配置；``None`` 时根据配置构建。供
+            ``doctor`` 复用预检结果，避免重复校验与重复告警
 
     Returns:
         目标后端实例
@@ -280,9 +289,17 @@ def build_backend(config: Config) -> TargetBackend:
         return LocalBackend(None)
     try:
         if backend == "sftp":
-            return SSHBackend(build_ssh_config(config))
+            resolved_ssh_config = (
+                ssh_config if ssh_config is not None else build_ssh_config(config)
+            )
+            return SSHBackend(resolved_ssh_config)
         if backend == "webdav":
-            return WebDAVBackend(build_webdav_config(config))
+            resolved_webdav_config = (
+                webdav_config
+                if webdav_config is not None
+                else build_webdav_config(config)
+            )
+            return WebDAVBackend(resolved_webdav_config)
     except (OSError, ValueError) as exc:
         # 配置校验错误统一包装为可被 CLI 转换为用户错误（退出码 2）的
         # 专用异常，同时保留 ValueError 基类以兼容既有调用与测试。

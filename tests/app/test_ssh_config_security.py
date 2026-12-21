@@ -174,6 +174,30 @@ class TestBuildSSHConfig:
         with pytest.raises(ValueError, match="port must be"):
             build_ssh_config(config)
 
+    def test_build_backend_reuses_prevalidated_ssh_config(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """传入已校验 SSH 配置时不再重复解析配置"""
+        from nas_photosync.app.runtime import build_backend
+        from nas_photosync.target.sftp import SSHBackend
+
+        config = _make_sftp_config(tmp_path)
+        validated = build_ssh_config(config)
+
+        def fail_build(_config: Config) -> object:
+            """重复构建配置应直接失败"""
+            raise AssertionError("build_ssh_config should not be called again")
+
+        monkeypatch.setattr(
+            "nas_photosync.app.runtime.build_ssh_config",
+            fail_build,
+        )
+        backend = build_backend(config, ssh_config=validated)
+        assert isinstance(backend, SSHBackend)
+        assert backend.config is validated
+
 
 class TestDoctorAndWatchPreflight:
     """doctor 与 watch 预检的 SFTP 配置检查"""
@@ -263,9 +287,12 @@ class TestDoctorAndWatchPreflight:
 
         backend = _FakeBackend()
 
-        def fake_build_backend(cfg: Config) -> _FakeBackend:
-            """记录传入配置并返回假后端"""
+        received_kwargs: list[dict[str, object]] = []
+
+        def fake_build_backend(cfg: Config, **kwargs: object) -> _FakeBackend:
+            """记录传入配置与预校验结果并返回假后端"""
             calls.append(cfg)
+            received_kwargs.append(kwargs)
             return backend
 
         monkeypatch.setattr(
@@ -275,9 +302,31 @@ class TestDoctorAndWatchPreflight:
         report = run_doctor(config, online=True)
         checks = {check["name"]: check for check in report["checks"]}
         assert calls == [config]
+        assert "ssh_config" in received_kwargs[0]
+        assert received_kwargs[0]["ssh_config"] is not None
         assert checks["destination_connection"]["status"] == DOCTOR_OK
         assert checks["destination_connection"]["detail"] == "reachable"
         assert backend.closed is True
+
+    def test_doctor_online_invalid_bool_fallback_warns_once(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        """在线 doctor 复用预校验配置，非法布尔值回退只告警一次"""
+        from nas_photosync.target.sftp import SSHBackend
+
+        config = _make_sftp_config(tmp_path)
+        config._config["destination"]["sftp"]["strict_host_key_checking"] = None
+        monkeypatch.setattr(SSHBackend, "test_connection", lambda self: True)
+        caplog.clear()
+        with caplog.at_level(logging.WARNING):
+            report = run_doctor(config, online=True)
+        checks = {check["name"]: check for check in report["checks"]}
+        assert checks["sftp_config"]["status"] == DOCTOR_OK
+        assert checks["destination_connection"]["status"] == DOCTOR_OK
+        assert caplog.text.count("strict_host_key_checking must be a boolean") == 1
 
     def test_watch_preflight_accepts_valid_sftp_config(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

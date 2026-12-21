@@ -110,7 +110,7 @@ UploadEngine
 
 ## 6. 配置与装配
 
-只有 `app/runtime.py` 负责选择并构造具体后端（`doctor` 的在线检查与配置向导的连通性探测也统一调用 `runtime.build_backend`，不直接实例化后端类）：
+只有 `app/runtime.py` 负责选择并构造具体后端（`doctor` 的在线检查与配置向导的连通性探测也统一调用 `runtime.build_backend`，不直接实例化后端类；`doctor` 会传入预检阶段已校验的 SSH/WebDAV 配置避免重复解析和告警）：
 
 ```text
 config.destination.backend
@@ -144,7 +144,7 @@ config.destination.backend
 
 若确有新的目标协议需求，先重新评估需求与安全语义，再按以下步骤扩展：
 
-1. 实现 `TargetBackend` 契约，声明真实能力。
+1. 实现 `RemoteBackend` 与 `UploadBackend` 契约（组合为 `TargetBackend`），声明真实能力。
 2. 复用 `UploadEngine`，不复制冲突/校验/临时文件逻辑。
 3. 明确 `place_no_overwrite` 的服务端语义与降级策略。
 4. 增加契约测试和真实服务器/容器验收。
