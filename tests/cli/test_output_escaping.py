@@ -487,7 +487,7 @@ class TestMaintenanceOutputEscaping:
                 return_value=runtime,
             ),
             patch(
-                "nas_photosync.cli.commands.maintenance.import_from_nas",
+                "nas_photosync.cli.commands.maintenance.adopt_unknown_from_nas",
                 side_effect=RuntimeError("adopt\x1b\r\nfailed"),
             ),
         ):

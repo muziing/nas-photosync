@@ -15,7 +15,7 @@ from __future__ import annotations
 import json
 import logging
 import posixpath
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -167,6 +167,29 @@ def _scan_with_remote_shell(
 
     logger.info("Reading EXIF: %s", photo_root)
     exif_output = backend.run_exiftool(photo_root, 1800)
+    prepared = _prepare_remote_shell_records(photo_root, hashes, exif_output)
+    return hashes, prepared
+
+
+def _prepare_remote_shell_records(
+    photo_root: str,
+    hashes: Mapping[str, str],
+    exif_output: str,
+) -> list[dict[str, Any]]:
+    """
+    解析远端 shell exiftool 输出并构造待建事件记录
+
+    只处理 ``hashes`` 中出现的相对路径，忽略 ``.temp`` 目录与空 SourceFile
+    条目；无法解析拍摄时间时按现有规则回退文件修改时间或纪元。
+
+    Args:
+        photo_root: 远端照片根目录（用于把 SourceFile 转为相对路径）
+        hashes: 只准备这些相对路径的哈希映射
+        exif_output: ``exiftool -j`` 的 stdout JSON 文本
+
+    Returns:
+        按相对路径排序的准备记录列表
+    """
     exif_entries = json.loads(exif_output or "[]")
     exif_by_relative: dict[str, dict[str, Any]] = {}
     for entry in exif_entries:
@@ -211,7 +234,7 @@ def _scan_with_remote_shell(
                 "size": int(entry.get("FileSize") or 0),
             }
         )
-    return hashes, prepared
+    return prepared
 
 
 def _prepared_from_scanned(records: list[ScannedMedia]) -> list[dict[str, Any]]:
@@ -415,6 +438,68 @@ def import_from_nas(
     )
     return {
         "hashes": len(hashes),
+        "events": len(events),
+        "segments": segments,
+    }
+
+
+def adopt_unknown_from_nas(
+    backend: RemoteBackend,
+    client: LedgerClient,
+    store: LedgerStore,
+    photo_root: str,
+    default_timezone: str,
+    host_id: str,
+    *,
+    unknown_hashes: Mapping[str, str],
+    scanned_hashes: Mapping[str, str],
+) -> dict[str, int]:
+    """
+    为支持远端 shell 后端的审计采纳未知路径生成 adopted 事件
+
+    供 ``audit --hash --adopt`` 的 local/SFTP 路径使用：复用审计阶段已计算
+    的远端文件哈希，只对 ``unknown_hashes`` 中的未登记相对路径读取元数据并
+    生成 ``adopted`` 事件，已登记路径不会重复追加事件。``scanned_hashes``
+    仅用于统计与保持与既有采纳路径一致的 ``mark_present`` 更新语义。
+
+    Args:
+        backend: 支持远端 shell 的后端
+        client: 账本客户端
+        store: 本地缓存
+        photo_root: 照片根目录（CAMERA_PHOTOS）
+        default_timezone: 默认时区
+        host_id: 导入主机 ID
+        unknown_hashes: 仅需采纳的未知相对路径到 SHA-256 映射
+        scanned_hashes: 本次审计扫描到的全部过滤后相对路径到哈希映射
+
+    Returns:
+        统计信息（``hashes`` 为扫描数量，``events`` 为采纳事件数，
+        ``segments`` 为写入段数）
+    """
+    photo_root = _validate_photo_root(photo_root)
+    events: list[LedgerEvent] = []
+    if unknown_hashes:
+        logger.info(
+            "Reading EXIF for unknown files: %s (%s files)",
+            photo_root,
+            len(unknown_hashes),
+        )
+        exif_output = backend.run_exiftool(photo_root, 1800)
+        prepared = _prepare_remote_shell_records(
+            photo_root,
+            unknown_hashes,
+            exif_output,
+        )
+        events = _build_adopted_events(prepared, store, host_id, default_timezone)
+    segments = _append_adopted_events(events, client)
+    store.mark_present(set(scanned_hashes.keys()))
+    logger.info(
+        "Unknown adoption complete: %s scanned, %s adopted",
+        len(scanned_hashes),
+        len(events),
+    )
+    return {
+        "hashes": len(scanned_hashes),
         "events": len(events),
         "segments": segments,
     }

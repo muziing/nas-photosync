@@ -34,7 +34,11 @@ from nas_photosync.source.mounts import (
     list_candidate_mounts,
     list_candidate_volumes,
 )
-from nas_photosync.sync.import_nas import import_from_nas, scan_and_adopt_unknown
+from nas_photosync.sync.import_nas import (
+    adopt_unknown_from_nas,
+    import_from_nas,
+    scan_and_adopt_unknown,
+)
 from nas_photosync.sync.preview import PreviewRequest, build_preview
 from nas_photosync.target import TargetError
 
@@ -45,6 +49,7 @@ __all__ = [
     "LockPathError",
     "TargetError",
     "VolumeInfo",
+    "adopt_unknown_from_nas",
     "backend_supports_remote_shell",
     "describe_volume",
     "feedback_test",

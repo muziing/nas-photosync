@@ -688,9 +688,9 @@ class TestCLI:
                 return_value=runtime,
             ),
             patch(
-                "nas_photosync.cli.commands.maintenance.import_from_nas",
-                return_value={"hashes": 1, "events": 1, "segments": 1},
-            ) as import_mock,
+                "nas_photosync.cli.commands.maintenance.adopt_unknown_from_nas",
+                return_value={"hashes": 3, "events": 1, "segments": 1},
+            ) as adopt_mock,
         ):
             assert (
                 main(
@@ -705,7 +705,47 @@ class TestCLI:
                 == 0
             )
 
-        import_mock.assert_called_once()
+        adopt_mock.assert_called_once()
+        kwargs = adopt_mock.call_args.kwargs
+        assert kwargs["unknown_hashes"] == {"d.jpg": "hash-d"}
+        assert kwargs["scanned_hashes"] == {
+            "a.jpg": "hash-a",
+            "b.jpg": "hash-b",
+            "d.jpg": "hash-d",
+        }
+
+    def test_audit_with_hash_and_adopt_without_unknown_skips_adopt(self, tmp_path):
+        """没有未登记文件时 --adopt 不调用采纳逻辑"""
+        config = self._make_config(tmp_path)
+        runtime = _fake_runtime()
+        runtime.backend.check_known_host.return_value = True
+        runtime.store.all_locations.return_value = [{"name": "a.jpg", "hash": "hash-a"}]
+        runtime.backend.hash_files.return_value = {"a.jpg": "hash-a"}
+        runtime.host_id = "host-1"
+
+        with (
+            patch(
+                "nas_photosync.cli.commands.maintenance.build_runtime",
+                return_value=runtime,
+            ),
+            patch(
+                "nas_photosync.cli.commands.maintenance.adopt_unknown_from_nas"
+            ) as adopt_mock,
+        ):
+            assert (
+                main(
+                    [
+                        "--config",
+                        str(config.config_path),
+                        "audit",
+                        "--hash",
+                        "--adopt",
+                    ]
+                )
+                == 0
+            )
+
+        adopt_mock.assert_not_called()
 
     def test_restore_by_hash(self, tmp_path):
         """restore <hash> 写入 forgotten 事件"""
@@ -1010,7 +1050,7 @@ class TestMaintenanceLedgerFailures:
                 return_value=runtime,
             ),
             patch(
-                "nas_photosync.cli.commands.maintenance.import_from_nas",
+                "nas_photosync.cli.commands.maintenance.adopt_unknown_from_nas",
                 side_effect=RuntimeError("Remote command failed"),
             ),
         ):
@@ -1081,9 +1121,9 @@ def test_audit_passes_filters_to_backend_and_adopt(tmp_path):
             return_value=runtime,
         ),
         patch(
-            "nas_photosync.cli.commands.maintenance.import_from_nas",
-            return_value={"hashes": 1, "events": 1, "segments": 1},
-        ) as import_mock,
+            "nas_photosync.cli.commands.maintenance.adopt_unknown_from_nas",
+            return_value={"hashes": 2, "events": 1, "segments": 1},
+        ) as adopt_mock,
     ):
         assert (
             main(
@@ -1108,7 +1148,12 @@ def test_audit_passes_filters_to_backend_and_adopt(tmp_path):
     assert kwargs["extensions"] is not None
     assert kwargs["since"] is not None
     assert kwargs["max_size"] == 1024
-    assert import_mock.call_args.kwargs["extensions"] is not None
+    adopt_kwargs = adopt_mock.call_args.kwargs
+    assert adopt_kwargs["unknown_hashes"] == {"2026-12/b.JPG": "hash-b"}
+    assert adopt_kwargs["scanned_hashes"] == {
+        "2026-12/a.JPG": "hash-a",
+        "2026-12/b.JPG": "hash-b",
+    }
 
 
 def test_audit_reports_filtered_locations(tmp_path, capsys):
