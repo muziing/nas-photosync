@@ -19,6 +19,7 @@ from pathlib import Path
 from nas_photosync.core.events import utc_now_iso
 from nas_photosync.core.fsutil import InsecurePrivatePathError
 from nas_photosync.storage.sqlite import (
+    SQLiteStoreBase,
     backup_corrupt,
     clear_database_untrusted_marker,
     close_quietly,
@@ -31,7 +32,6 @@ from nas_photosync.storage.sqlite import (
     discard_database_files,
     mark_database_untrusted,
     secure_database_files,
-    sqlite_schema_problems,
 )
 
 logger = logging.getLogger(__name__)
@@ -84,8 +84,18 @@ def _now_iso() -> str:
     return utc_now_iso()
 
 
-class ManifestStore:
+class ManifestStore(SQLiteStoreBase):
     """本地卡片清单 SQLite 存储"""
+
+    _schema_log_label = "manifest"
+    _schema_error_label = "Manifest"
+    _allowed_tables = _MANIFEST_TABLES
+    _allowed_indexes = _MANIFEST_INDEXES
+    _readonly_error_prefix = "manifest database schema contains unexpected objects: "
+    _readonly_probe_sql = (
+        "SELECT card_id FROM cards LIMIT 1",
+        "SELECT card_id, relpath FROM card_files LIMIT 1",
+    )
 
     def __init__(self, db_path: str | Path, *, read_only: bool = False) -> None:
         """
@@ -226,58 +236,6 @@ class ManifestStore:
                     self.db_path,
                 )
 
-    @property
-    def trusted_permissions(self) -> bool:
-        """清单文件、边车与父目录权限/属主是否可信且无异常 schema"""
-        return not self.permission_anomalies
-
-    def _schema_is_controlled(self) -> bool:
-        """
-        校验当前清单 schema 仅包含受控表与索引
-
-        Returns:
-            ``True`` 表示未发现 trigger/view/未知对象；查询失败也按不可信处理
-        """
-        try:
-            problems = sqlite_schema_problems(
-                self._conn,
-                allowed_tables=_MANIFEST_TABLES,
-                allowed_indexes=_MANIFEST_INDEXES,
-            )
-        except sqlite3.Error as exc:
-            logger.warning("Cannot inspect manifest schema: %s", exc)
-            return False
-        if problems:
-            logger.error(
-                "Manifest schema contains unexpected objects: %s",
-                "; ".join(problems),
-            )
-            return False
-        return True
-
-    def _validate_readonly_schema(self) -> None:
-        """
-        校验只读清单具备预览所需的表
-
-        只执行 ``SELECT ... LIMIT 1`` 探针，不写入任何数据；表缺失、损坏或
-        存在非受控 schema 对象时抛出异常，由调用方降级为无本地清单。
-
-        Raises:
-            sqlite3.DatabaseError: 清单损坏或 schema 不兼容
-        """
-        problems = sqlite_schema_problems(
-            self._conn,
-            allowed_tables=_MANIFEST_TABLES,
-            allowed_indexes=_MANIFEST_INDEXES,
-        )
-        if problems:
-            raise sqlite3.DatabaseError(
-                "manifest database schema contains unexpected objects: "
-                + "; ".join(problems)
-            )
-        self._conn.execute("SELECT card_id FROM cards LIMIT 1").fetchall()
-        self._conn.execute("SELECT card_id, relpath FROM card_files LIMIT 1").fetchall()
-
     def _init_schema(self) -> None:
         """初始化表结构"""
         self._conn.executescript(
@@ -330,18 +288,6 @@ class ManifestStore:
             )
         self._conn.commit()
         secure_database_files(self.db_path)
-
-    def close(self) -> None:
-        """关闭数据库连接"""
-        self._conn.close()
-
-    def __enter__(self) -> ManifestStore:
-        """进入上下文并返回自身"""
-        return self
-
-    def __exit__(self, *exc_info: object) -> None:
-        """退出上下文，关闭数据库连接"""
-        self.close()
 
     # ------------------------------------------------------------------
     # 卡片

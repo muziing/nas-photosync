@@ -12,6 +12,7 @@ import sqlite3
 import stat
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import ClassVar, Self
 
 from nas_photosync.core.fsutil import (
     IS_WINDOWS,
@@ -558,3 +559,93 @@ def backup_corrupt(db_path: Path) -> None:
             sidecar.unlink(missing_ok=True)
         except OSError:
             pass
+
+
+class SQLiteStoreBase:
+    """
+    本地 SQLite 缓存/清单存储的信任、schema 与上下文公共实现
+
+    子类通过覆盖以下类属性声明自身受控 schema 与只读探针，同时保留各自
+    的构造、损坏恢复和业务查询逻辑：
+
+    - ``_schema_log_label`` / ``_schema_error_label``：日志标签；
+    - ``_allowed_tables`` / ``_allowed_indexes``：受控 SQLite 对象白名单；
+    - ``_readonly_error_prefix`` / ``_readonly_probe_sql``：只读模式 schema
+      异常前缀与最小查询探针。
+    """
+
+    _conn: sqlite3.Connection
+    permission_anomalies: tuple[str, ...]
+
+    _schema_log_label: ClassVar[str] = "sqlite"
+    _schema_error_label: ClassVar[str] = "SQLite"
+    _allowed_tables: ClassVar[frozenset[str]] = frozenset()
+    _allowed_indexes: ClassVar[frozenset[str]] = frozenset()
+    _readonly_error_prefix: ClassVar[str] = (
+        "SQLite schema contains unexpected objects: "
+    )
+    _readonly_probe_sql: ClassVar[tuple[str, ...]] = ()
+
+    @property
+    def trusted_permissions(self) -> bool:
+        """数据库权限、属主与 schema 是否可信"""
+        return not self.permission_anomalies
+
+    def _schema_is_controlled(self) -> bool:
+        """
+        校验当前数据库 schema 仅包含受控表与索引
+
+        Returns:
+            ``True`` 表示未发现 trigger/view/未知对象；查询失败也按不可信处理
+        """
+        try:
+            problems = sqlite_schema_problems(
+                self._conn,
+                allowed_tables=self._allowed_tables,
+                allowed_indexes=self._allowed_indexes,
+            )
+        except sqlite3.Error as exc:
+            logger.warning("Cannot inspect %s schema: %s", self._schema_log_label, exc)
+            return False
+        if problems:
+            logger.error(
+                "%s schema contains unexpected objects: %s",
+                self._schema_error_label,
+                "; ".join(problems),
+            )
+            return False
+        return True
+
+    def _validate_readonly_schema(self) -> None:
+        """
+        校验只读数据库具备所需表与列
+
+        只执行 ``SELECT ... LIMIT 1`` 探针，不写入任何数据；schema 异常、
+        表缺失或损坏时抛出异常，由调用方降级为无本地状态。
+
+        Raises:
+            sqlite3.DatabaseError: 数据库损坏或 schema 不兼容
+        """
+        problems = sqlite_schema_problems(
+            self._conn,
+            allowed_tables=self._allowed_tables,
+            allowed_indexes=self._allowed_indexes,
+        )
+        if problems:
+            raise sqlite3.DatabaseError(
+                self._readonly_error_prefix + "; ".join(problems)
+            )
+        for query in self._readonly_probe_sql:
+            self._conn.execute(query).fetchall()
+
+    def close(self) -> None:
+        """关闭数据库连接"""
+        self._conn.close()
+
+    def __enter__(self) -> Self:
+        """进入上下文并返回自身"""
+        return self
+
+    def __exit__(self, *exc_info: object) -> None:
+        """退出上下文，关闭数据库连接"""
+        self.close()
