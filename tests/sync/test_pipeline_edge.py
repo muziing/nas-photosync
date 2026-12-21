@@ -301,7 +301,7 @@ class TestBuildPlan:
         expected = FastSkipPlan(candidates=[photo])
 
         with patch(
-            "nas_photosync.sync.pipeline.classify_photos",
+            "nas_photosync.sync.planning.classify_photos",
             return_value=expected,
         ):
             plan = pipeline._build_plan(tmp_path, make_card(), [photo])

@@ -12,7 +12,6 @@ from __future__ import annotations
 import logging
 import posixpath
 from dataclasses import dataclass
-from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
@@ -36,61 +35,22 @@ from nas_photosync.source.detector import SDCardDetector
 from nas_photosync.storage.ledger_store import LedgerStore, ProcessedMetadata
 from nas_photosync.storage.manifest import ManifestStore
 from nas_photosync.sync.discovery import resolve_card_identity, resolve_mount
-from nas_photosync.sync.fastskip import (
-    FastSkipPlan,
-    FastSkipSettings,
-    classify_photos,
+from nas_photosync.sync.fastskip import FastSkipPlan
+from nas_photosync.sync.planning import (
+    FastSkipConfigView,
+    build_fast_skip_plan,
+    resolve_preview_targets,
 )
 
 logger = logging.getLogger(__name__)
 
 
-class PreviewConfig(Protocol):
+class PreviewConfig(FastSkipConfigView, Protocol):
     """本地预览所需的最小配置视图
 
     预览不读取目标后端凭据或网络配置，只消费源卡发现、快速跳过、
     路径布局与目标逻辑根目录等本地字段。
     """
-
-    @property
-    def fast_skip_known(self) -> str:
-        """快速跳过模式，``auto`` 表示启用"""
-        ...
-
-    @property
-    def full_hash_interval_days(self) -> int:
-        """全量哈希提醒间隔天数"""
-        ...
-
-    @property
-    def verified_ttl_days(self) -> int:
-        """可信清单条目最长有效天数；``0`` 表示不限制"""
-        ...
-
-    @property
-    def source_card_id(self) -> str:
-        """卡片标识读取策略"""
-        ...
-
-    @property
-    def source_mount_point(self) -> str:
-        """显式源挂载点"""
-        ...
-
-    @property
-    def source_scan_roots(self) -> list[str]:
-        """源扫描根目录"""
-        ...
-
-    @property
-    def source_discovery(self) -> str:
-        """源设备发现方式"""
-        ...
-
-    @property
-    def include_videos(self) -> bool:
-        """是否把视频纳入扫描与识别"""
-        ...
 
     @property
     def photo_root(self) -> str:
@@ -231,42 +191,25 @@ def _build_preview_items(
     """
     items: list[PreviewItem] = []
     failed = False
-    renamer.reset()
-    try:
-        for photo in plan.candidates:
-            try:
-                exif_time = scanner.read_exif_datetime(photo.path)
-            except Exception as exc:  # noqa: BLE001 - EXIF 读取失败回退 mtime
-                logger.debug(
-                    "preview: failed to read EXIF for %s (%s)",
-                    photo.path,
-                    type(exc).__name__,
-                )
-                exif_time = None
-
-            photo_time = (
-                exif_time
-                if exif_time is not None
-                else datetime.fromtimestamp(photo.modification_time)
+    resolved = resolve_preview_targets(
+        plan.candidates,
+        scanner=scanner,
+        renamer=renamer,
+        log_prefix="preview",
+        rename_failure_message="cannot generate target",
+    )
+    for photo, relative in resolved:
+        if relative is None:
+            failed = True
+            continue
+        items.append(
+            PreviewItem(
+                source=photo.path,
+                target=posixpath.join(photo_root, relative),
+                size=photo.size,
+                relative_path=relative,
             )
-            try:
-                relative = renamer.rename_photo(photo.filename, photo_time)
-            except Exception as exc:  # noqa: BLE001 - 单项失败不阻断整次预览
-                logger.warning(
-                    "preview: cannot generate target for %s: %s", photo.path, exc
-                )
-                failed = True
-                continue
-            items.append(
-                PreviewItem(
-                    source=photo.path,
-                    target=posixpath.join(photo_root, relative),
-                    size=photo.size,
-                    relative_path=relative,
-                )
-            )
-    finally:
-        renamer.reset()
+        )
     if failed:
         warnings.append(PREVIEW_WARNING_ITEM_FAILED)
     return items
@@ -307,26 +250,16 @@ def _build_plan(
         warnings.append(PREVIEW_WARNING_MANIFEST_UNINITIALIZED)
         logger.info("Card manifest is not initialized; fast skip is degraded")
 
-    settings = FastSkipSettings(
-        enabled=deps.config.fast_skip_known == "auto",
-        full_hash=request.full_hash,
-        verify_sample=0,
-        verified_ttl_days=deps.config.verified_ttl_days,
-    )
-    if manifest is None:
-        return FastSkipPlan.candidates_only(
-            photos,
-            reason="manifest_unavailable",
-            card=card,
-        )
-    return classify_photos(
-        photos,
+    return build_fast_skip_plan(
+        photos=photos,
         mount_point=mount_point,
         card=card,
         manifest=manifest,
         processed_metadata=processed_metadata,
         processed_hashes=processed_hashes,
-        settings=settings,
+        config=deps.config,
+        full_hash=request.full_hash,
+        verify_sample=0,
         exif_reader=deps.scanner.read_exif_datetime,
     )
 
