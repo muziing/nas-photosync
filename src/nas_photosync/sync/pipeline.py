@@ -13,7 +13,6 @@ import posixpath
 import shutil
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -33,8 +32,13 @@ from nas_photosync.source.lifecycle import (
 from nas_photosync.storage.ledger_store import LedgerStore, ProcessedMetadata
 from nas_photosync.storage.manifest import ManifestStore
 from nas_photosync.sync.discovery import resolve_card_identity, resolve_mount
-from nas_photosync.sync.fastskip import FastSkipPlan, FastSkipSettings, classify_photos
+from nas_photosync.sync.fastskip import FastSkipPlan
 from nas_photosync.sync.hashing import hash_candidates
+from nas_photosync.sync.planning import (
+    FastSkipConfigView,
+    build_fast_skip_plan,
+    resolve_preview_targets,
+)
 from nas_photosync.sync.staging import StagingDeps, stage_and_upload
 from nas_photosync.sync.upload import upload_direct
 from nas_photosync.sync.verify import verify_samples
@@ -71,32 +75,17 @@ class SyncRequest:
     dry_run: bool = False
 
 
-class PipelineConfig(Protocol):
+class PipelineConfig(FastSkipConfigView, Protocol):
     """
     同步流水线所需的配置视图
 
-    流水线只读取少量字段；用 Protocol 声明消费方接口，避免 ``sync`` 包
-    反向依赖 ``app.config``。
+    流水线只读取少量字段；公共快速跳过配置由 :class:`FastSkipConfigView`
+    声明，避免与本地预览维护重复属性集合。
     """
-
-    @property
-    def fast_skip_known(self) -> str:
-        """快速跳过模式，``auto`` 表示启用"""
-        ...
-
-    @property
-    def full_hash_interval_days(self) -> int:
-        """全量哈希提醒间隔天数"""
-        ...
 
     @property
     def verify_sample(self) -> int:
         """默认滚动校验数量"""
-        ...
-
-    @property
-    def verified_ttl_days(self) -> int:
-        """可信清单条目最长有效天数；``0`` 表示不限制"""
         ...
 
     @property
@@ -107,31 +96,6 @@ class PipelineConfig(Protocol):
     @property
     def eject_after_sync(self) -> str:
         """同步后卸载策略"""
-        ...
-
-    @property
-    def source_card_id(self) -> str:
-        """卡片标识读取策略"""
-        ...
-
-    @property
-    def source_mount_point(self) -> str:
-        """显式源挂载点"""
-        ...
-
-    @property
-    def source_scan_roots(self) -> list[str]:
-        """源扫描根目录"""
-        ...
-
-    @property
-    def source_discovery(self) -> str:
-        """源设备发现方式"""
-        ...
-
-    @property
-    def include_videos(self) -> bool:
-        """是否把视频纳入扫描与识别"""
         ...
 
 
@@ -354,33 +318,18 @@ class SyncPipeline:
             logger.info("dry-run: no new photos to preview")
             return
 
-        self.deps.renamer.reset()
         directories: dict[str, int] = {}
         shown = 0
-        for photo in candidates:
-            try:
-                exif_time = self.deps.scanner.read_exif_datetime(photo.path)
-            except Exception as exc:  # noqa: BLE001 - 预览失败不能阻断诊断
-                logger.debug(
-                    "dry-run: failed to read EXIF for %s (%s)",
-                    photo.path,
-                    type(exc).__name__,
-                )
-                exif_time = None
-
-            photo_time = (
-                exif_time
-                if exif_time is not None
-                else datetime.fromtimestamp(photo.modification_time)
-            )
-            try:
-                relative = self.deps.renamer.rename_photo(photo.filename, photo_time)
-            except Exception as exc:  # noqa: BLE001 - 单个文件异常不影响汇总
-                logger.warning(
-                    "dry-run: cannot preview target for %s: %s", photo.path, exc
-                )
+        resolved = resolve_preview_targets(
+            candidates,
+            scanner=self.deps.scanner,
+            renamer=self.deps.renamer,
+            log_prefix="dry-run",
+            rename_failure_message="cannot preview target",
+        )
+        for photo, relative in resolved:
+            if relative is None:
                 continue
-
             directory = posixpath.dirname(relative) or "."
             directories[directory] = directories.get(directory, 0) + 1
             if shown < DRY_RUN_PREVIEW_LIMIT:
@@ -401,7 +350,6 @@ class SyncPipeline:
             len(candidates),
             summary,
         )
-        self.deps.renamer.reset()
 
     def _resolve_mount(self) -> tuple[Path | None, SyncResult | None]:
         """解析设备名、显式挂载点或候选卷，并识别相机卡"""
@@ -627,40 +575,27 @@ class SyncPipeline:
             if self._request.verify_sample is None
             else max(0, self._request.verify_sample)
         )
-        settings = FastSkipSettings(
-            enabled=config.fast_skip_known == "auto",
-            full_hash=self._request.full_hash,
-            verify_sample=effective_verify_sample,
-            verified_ttl_days=config.verified_ttl_days,
-        )
+        degraded_reason: str | None = None
         if self._cache_untrusted or (
             getattr(self._store, "trusted_permissions", True) is False
         ):
             logger.warning(
                 "Ledger cache is untrusted; fast skip is disabled for this run"
             )
-            plan = FastSkipPlan.candidates_only(
-                photos,
-                reason="ledger_cache_permissions_untrusted",
-                card=card,
-            )
-        elif self._manifest is None:
-            plan = FastSkipPlan.candidates_only(
-                photos,
-                reason="manifest_unavailable",
-                card=card,
-            )
-        else:
-            plan = classify_photos(
-                photos,
-                mount_point=mount_point,
-                card=card,
-                manifest=self._manifest,
-                processed_metadata=self._processed_metadata,
-                processed_hashes=self._processed,
-                settings=settings,
-                exif_reader=self.deps.scanner.read_exif_datetime,
-            )
+            degraded_reason = "ledger_cache_permissions_untrusted"
+        plan = build_fast_skip_plan(
+            photos=photos,
+            mount_point=mount_point,
+            card=card,
+            manifest=self._manifest,
+            processed_metadata=self._processed_metadata,
+            processed_hashes=self._processed,
+            config=config,
+            full_hash=self._request.full_hash,
+            verify_sample=effective_verify_sample,
+            degraded_reason=degraded_reason,
+            exif_reader=self.deps.scanner.read_exif_datetime,
+        )
 
         trusted_bytes = sum(match.photo.size for match in plan.trusted)
         total_bytes = sum(photo.size for photo in photos)
