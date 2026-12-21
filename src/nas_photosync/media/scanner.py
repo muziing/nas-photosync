@@ -5,7 +5,6 @@
 EXIF/容器时间；侧车文件只统计不复制。
 """
 
-import hashlib
 import logging
 import os
 import stat as stat_module
@@ -17,8 +16,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from nas_photosync.core.filenames import InvalidFilenameError, sanitize_filename
-from nas_photosync.core.fsutil import open_regular_file
-from nas_photosync.core.photo import PhotoFile, photo_stat_mismatch
+from nas_photosync.core.photo import PhotoFile
 from nas_photosync.media import exif, metadata
 from nas_photosync.media.formats import (
     AUXILIARY_EXTENSIONS,
@@ -30,6 +28,11 @@ from nas_photosync.media.formats import (
     VIDEO_EXTENSIONS,
     extension_of,
     media_kind,
+)
+from nas_photosync.media.hashing import (
+    HASH_CHUNK_SIZE,
+    hash_photo_file,
+    sha256_regular_file,
 )
 from nas_photosync.media.paths import find_casefold_child
 
@@ -498,12 +501,16 @@ class PhotoScanner:
         """解析 EXIF 时间字符串"""
         return exif.parse_exif_datetime(time_str)
 
-    def calculate_sha256(self, file_path: Path, chunk_size: int = 1024 * 1024) -> str:
+    def calculate_sha256(
+        self,
+        file_path: Path,
+        chunk_size: int = HASH_CHUNK_SIZE,
+    ) -> str:
         """
         计算文件的 SHA-256 哈希值
 
         以 ``O_NOFOLLOW`` 打开并校验为普通文件，避免跟随符号链接读取其他
-        文件。
+        文件；实际实现统一由 :mod:`nas_photosync.media.hashing` 提供。
 
         Args:
             file_path: 文件路径
@@ -512,27 +519,16 @@ class PhotoScanner:
         Returns:
             64 位小写 hex 哈希字符串
         """
-        digest = hashlib.sha256()
-        fd = open_regular_file(
+        return sha256_regular_file(
             file_path,
-            os.O_RDONLY,
-            enforce_mode=None,
+            chunk_size=chunk_size,
             purpose="source photo",
         )
-        try:
-            with os.fdopen(fd, "rb") as handle:
-                fd = -1
-                while chunk := handle.read(chunk_size):
-                    digest.update(chunk)
-        finally:
-            if fd >= 0:
-                os.close(fd)
-        return digest.hexdigest()
 
     def _calculate_photo_sha256(
         self,
         photo: PhotoFile,
-        chunk_size: int = 1024 * 1024,
+        chunk_size: int = HASH_CHUNK_SIZE,
     ) -> str:
         """
         以不跟随符号链接的方式打开源照片并校验 fstat 快照后计算哈希
@@ -547,36 +543,11 @@ class PhotoScanner:
         Raises:
             OSError: 打开失败、非普通文件、文件与扫描快照不一致或读取中变化
         """
-        fd = open_regular_file(
-            photo.path,
-            os.O_RDONLY,
-            enforce_mode=None,
+        return hash_photo_file(
+            photo,
+            chunk_size=chunk_size,
             purpose="source photo",
         )
-        try:
-            before = os.fstat(fd)
-            reason = photo_stat_mismatch(photo, before)
-            if reason is not None:
-                raise OSError(
-                    f"Source file changed before hashing {photo.path}: {reason}"
-                )
-            digest = hashlib.sha256()
-            with os.fdopen(fd, "rb") as handle:
-                fd = -1
-                while chunk := handle.read(chunk_size):
-                    digest.update(chunk)
-                after = os.fstat(handle.fileno())
-            if (
-                after.st_size != before.st_size
-                or after.st_mtime_ns != before.st_mtime_ns
-                or after.st_ino != before.st_ino
-                or after.st_dev != before.st_dev
-            ):
-                raise OSError(f"Source file changed during hashing: {photo.path}")
-            return digest.hexdigest()
-        finally:
-            if fd >= 0:
-                os.close(fd)
 
     def calculate_hashes(self, photos: list[PhotoFile]) -> list[PhotoFile]:
         """
