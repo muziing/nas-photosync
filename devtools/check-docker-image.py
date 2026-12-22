@@ -161,6 +161,17 @@ def check_image(image: str, variant: str) -> list[str]:
     return errors
 
 
+def _configure_stdio() -> None:
+    """在非 UTF-8 控制台或管道下避免中文输出触发 UnicodeEncodeError。"""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(errors="replace")
+            except (OSError, ValueError):
+                pass
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """
     命令行入口
@@ -171,6 +182,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     Returns:
         进程退出码：0 通过，1 检查失败或环境缺失，2 参数错误
     """
+    _configure_stdio()
     parser = argparse.ArgumentParser(
         description="校验 NAS PhotoSync Docker 镜像的默认/WebDAV 变体"
     )

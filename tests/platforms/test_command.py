@@ -47,7 +47,7 @@ class TestRunHookCommand:
         env["HOOK_TEST"] = "ok"
 
         outcome = run_hook_command(
-            [sys.executable, "-c", script],
+            [sys.executable, "-X", "utf8", "-c", script],
             stdin_text='{"event": "success"}\n',
             env=env,
             timeout_sec=5,
@@ -62,7 +62,13 @@ class TestRunHookCommand:
     def test_nonzero_exit_returns_code_and_stderr(self):
         """非零退出码与 stderr 原样返回"""
         outcome = run_hook_command(
-            [sys.executable, "-c", "import sys; sys.stderr.write('bad'); sys.exit(3)"],
+            [
+                sys.executable,
+                "-X",
+                "utf8",
+                "-c",
+                "import sys; sys.stderr.write('bad'); sys.exit(3)",
+            ],
             stdin_text="{}\n",
             env=dict(os.environ),
             timeout_sec=5,

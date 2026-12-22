@@ -36,12 +36,34 @@ param(
 
 $ErrorActionPreference = 'Continue'
 
+# 统一当前进程的原生管道编码：PowerShell 读取 Python 等 UTF-8 输出时按
+# [Console]::OutputEncoding 解码，否则中文 Windows 上仍会先按 CP936 乱码。
+$script:Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+[Console]::OutputEncoding = $script:Utf8NoBom
+[Console]::InputEncoding = $script:Utf8NoBom
+$OutputEncoding = $script:Utf8NoBom
+$env:PYTHONUTF8 = '1'
+
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $LogDir = Join-Path $TestRoot 'logs'
 New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
 $Stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $script:LogPath = Join-Path $LogDir "smoke-$Stamp.log"
 $script:Failures = New-Object System.Collections.Generic.List[string]
+
+function Write-SmokeLog {
+    param(
+        [AllowEmptyString()]
+        [string]$Line = ''
+    )
+    # 单一写入路径：始终 UTF-8 无 BOM、LF 行尾，避免 Add-Content 与
+    # Tee-Object 在 PowerShell 5.1/7 下混用不同编码。
+    [System.IO.File]::AppendAllText(
+        $script:LogPath,
+        $Line + "`n",
+        $script:Utf8NoBom
+    )
+}
 
 function Invoke-Step {
     param(
@@ -51,34 +73,60 @@ function Invoke-Step {
 
     Write-Host ''
     Write-Host "==> $Name" -ForegroundColor Cyan
-    Add-Content -LiteralPath $script:LogPath -Value "`n==> $Name" -Encoding UTF8
+    Write-SmokeLog ''
+    Write-SmokeLog "==> $Name"
 
-    & $Command 2>&1 | Tee-Object -FilePath $script:LogPath -Append
+    $global:LASTEXITCODE = 0
+    & $Command 2>&1 | ForEach-Object {
+        if ($_ -is [System.Management.Automation.ErrorRecord]) {
+            $Line = $_.Exception.Message
+        } else {
+            $Line = [string]$_
+        }
+        Write-Host $Line
+        Write-SmokeLog $Line
+    }
     $Code = $LASTEXITCODE
     if ($null -eq $Code) {
         $Code = 0
     }
 
     if ($Code -ne 0) {
-        Write-Host "FAIL ($Code): $Name" -ForegroundColor Red
+        $Message = "FAIL ($Code): $Name"
+        Write-Host $Message -ForegroundColor Red
+        Write-SmokeLog $Message
         $script:Failures.Add("$Name (exit $Code)")
     } else {
-        Write-Host "PASS: $Name" -ForegroundColor Green
+        $Message = "PASS: $Name"
+        Write-Host $Message -ForegroundColor Green
+        Write-SmokeLog $Message
     }
+}
+
+$LogHeader = @(
+    'NAS PhotoSync Windows 冒烟检查'
+    ("时间: " + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'))
+    ("PowerShell 版本: " + $PSVersionTable.PSVersion.ToString())
+    ("控制台输出编码: " + [Console]::OutputEncoding.WebName)
+    ("PYTHONUTF8: " + $env:PYTHONUTF8)
+    ("项目目录: " + $RepoRoot)
+    ("日志文件: " + $script:LogPath)
+)
+foreach ($HeaderLine in $LogHeader) {
+    Write-SmokeLog $HeaderLine
 }
 
 if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
     Write-Host '错误: 未找到 uv，请先安装 uv 并将其加入 PATH。' -ForegroundColor Red
+    Write-SmokeLog 'FAIL (127): 未找到 uv'
     exit 127
 }
 
-$env:PYTHONUTF8 = '1'
-
 Push-Location $RepoRoot
 try {
-    Write-Host "NAS PhotoSync Windows 冒烟检查" -ForegroundColor White
-    Write-Host "项目目录: $RepoRoot"
-    Write-Host "日志文件: $script:LogPath"
+    foreach ($HeaderLine in $LogHeader) {
+        Write-Host $HeaderLine
+    }
 
     Invoke-Step 'uv 版本' { uv --version }
     Invoke-Step 'uv sync' { uv sync --quiet }
@@ -89,7 +137,7 @@ try {
         uv run python -c "from zoneinfo import ZoneInfo; ZoneInfo('Asia/Shanghai')"
     }
     Invoke-Step 'watch 子命令帮助' { uv run nasphotosync watch --help }
-    Invoke-Step 'Windows pytest' { uv run pytest -q }
+    Invoke-Step 'Windows pytest' { uv run pytest -q --no-cov }
 
     if ($IncludeLint) {
         Invoke-Step 'ruff check' { uv run ruff check src tests }
@@ -102,14 +150,21 @@ try {
 
 Write-Host ''
 if ($script:Failures.Count -eq 0) {
-    Write-Host '自动化冒烟检查全部通过。' -ForegroundColor Green
+    $Summary = '自动化冒烟检查全部通过。'
+    Write-Host $Summary -ForegroundColor Green
+    Write-SmokeLog ''
+    Write-SmokeLog $Summary
     Write-Host "日志: $script:LogPath"
     exit 0
 }
 
-Write-Host '以下检查未通过：' -ForegroundColor Red
+$Summary = '以下检查未通过：'
+Write-Host $Summary -ForegroundColor Red
+Write-SmokeLog ''
+Write-SmokeLog $Summary
 foreach ($Failure in $script:Failures) {
     Write-Host "  - $Failure" -ForegroundColor Red
+    Write-SmokeLog ("  - " + $Failure)
 }
 Write-Host "完整日志: $script:LogPath"
 Write-Host '请把失败信息记录到验收记录，不要直接修改测试绕过问题。'

@@ -135,6 +135,9 @@ fail_under = 99
 
 [tool.mypy]
 python_version = "3.12"
+# 与 CI 质量任务保持一致：POSIX 专属 API 在 sys.platform 分支内使用，
+# Windows 上用 win32 类型桩会误报 os.geteuid/fchmod 等属性不存在
+platform = "linux"
 strict = true
 warn_return_any = true
 warn_unused_configs = true

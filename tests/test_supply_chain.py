@@ -227,6 +227,22 @@ def test_precommit_hooks_pin_sha_and_exact_dependencies() -> None:
                 assert packages.get(normalized) == version, spec
 
 
+def test_precommit_local_hooks_are_cross_platform() -> None:
+    """本地 pre-commit hook 通过 uv run 调用项目环境，不硬编码平台相关虚拟环境路径"""
+    config = yaml.safe_load(PRE_COMMIT.read_text(encoding="utf-8"))
+    local_hooks = [
+        hook
+        for repo in config["repos"]
+        if repo["repo"] == "local"
+        for hook in repo["hooks"]
+    ]
+    assert local_hooks
+    for hook in local_hooks:
+        entry = str(hook["entry"])
+        assert entry.startswith("uv run --locked "), entry
+        assert ".venv/" not in entry and ".venv\\" not in entry, entry
+
+
 def test_release_workflow_checks_tag_ancestry_and_checksums() -> None:
     """release 工作流校验 tag 祖先关系、生成并在发布前复核 SHA-256 校验和"""
     data = _workflow_data("release.yml")

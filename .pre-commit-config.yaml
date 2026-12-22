@@ -43,42 +43,45 @@ repos:
         files: ^src/
 
   # 本地质量检查：docstring、shellcheck、pytest、覆盖率
+  # 通过 uv run 调用项目环境，避免硬编码 .venv/bin 或 .venv/Scripts 的平台差异
   - repo: local
     hooks:
       - id: docstrings
         name: docstrings
-        entry: .venv/bin/python devtools/check-docstrings.py
+        entry: uv run --locked python devtools/check-docstrings.py
         language: system
         files: ^src/nas_photosync/.*\.py$
         pass_filenames: false
       - id: version
         name: version consistency
-        entry: .venv/bin/python devtools/check-version.py
+        entry: uv run --locked python devtools/check-version.py
         language: system
         pass_filenames: false
         always_run: true
       - id: windows-compat
         name: windows compatibility
-        entry: .venv/bin/python devtools/check-windows-compat.py
+        entry: uv run --locked python devtools/check-windows-compat.py
         language: system
         files: ^tests/.*\.py$
         pass_filenames: false
       - id: shellcheck
         name: shellcheck
-        entry: shellcheck -S warning
+        # Windows 或未安装 shellcheck 时提示跳过，POSIX 上存在时执行检查
+        entry: uv run --locked python devtools/run-shellcheck.py
         language: system
         files: ^scripts/.*\.sh$
         types: [shell]
       - id: pytest
         name: pytest
-        entry: .venv/bin/python -m pytest tests/ -q --no-header
+        # POSIX 收集覆盖率，Windows 与 CI 一致使用 --no-cov
+        entry: uv run --locked python devtools/run-precommit-pytest.py
         language: system
         pass_filenames: false
         always_run: true
         stages: [pre-commit]
       - id: coverage
         name: coverage
-        entry: .venv/bin/python devtools/check-coverage.py
+        entry: uv run --locked python devtools/check-coverage.py
         language: system
         pass_filenames: false
         always_run: true
