@@ -102,6 +102,10 @@ jobs:
     name: Test (Windows, ${{ matrix.python }})
     runs-on: windows-latest
     timeout-minutes: 20
+    env:
+      # Windows 作业整体在未设置全局 UTF-8 模式下运行完整测试套件；
+      # 需要 UTF-8 的测试子进程必须显式使用 -X utf8 或 encoding="utf-8"。
+      PYTHONUTF8: "0"
     strategy:
       fail-fast: false
       matrix:
@@ -122,14 +126,24 @@ jobs:
       - name: Sync dependencies
         run: uv sync --locked --python ${{ matrix.python }}
 
+      - name: Ensure OpenSSL is available for TLS probe tests
+        shell: pwsh
+        run: |
+          $openssl = Get-Command openssl -ErrorAction SilentlyContinue
+          if ($openssl) {
+            $opensslPath = $openssl.Source
+          } else {
+            $candidate = 'C:\Program Files\Git\usr\bin\openssl.exe'
+            if (-not (Test-Path -LiteralPath $candidate)) {
+              throw 'openssl not found; TLS probe tests would be skipped'
+            }
+            Split-Path -Parent $candidate | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+            $opensslPath = $candidate
+          }
+          & $opensslPath version
+
       - name: Pytest without coverage
         run: uv run --locked pytest --no-cov
-
-      - name: Pytest encoding subset without PYTHONUTF8
-        if: matrix.python == '3.14'
-        env:
-          PYTHONUTF8: "0"
-        run: uv run --locked pytest tests/integration/test_webdav_probe.py tests/integration/test_scripts.py --no-cov
 
   build:
     name: Build artifacts
