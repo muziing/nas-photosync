@@ -432,7 +432,9 @@ all NAS devices.
 - `auto`: prefer block-device enumeration, falling back to default directories;
 - `lsblk`: Linux block-device enumeration only;
 - `fs`: only scan `scan_roots` and platform default directories, for
-  containers/NAS.
+  containers/NAS; on Windows, `fs` requires `scan_roots` and returns no
+  candidates instead of falling back to Linux default directories when it is
+  empty.
 
 `source.scan_roots` and `source.discovery` are intended for container/NAS
 deployments; with `source.watch.loop` enabled, `watch` waits for the card to be
