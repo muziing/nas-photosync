@@ -21,6 +21,7 @@ pytest：
 from __future__ import annotations
 
 import getpass
+import importlib.util
 import os
 import re
 import shutil
@@ -197,6 +198,35 @@ def test_python_script_protects_stdio(script: Path) -> None:
     assert 'reconfigure(errors="replace")' in text, (
         f"{script.name} 需要标准流 errors='replace' 保护以兼容非 UTF-8 控制台"
     )
+
+
+@requires_dev_scripts
+def test_precommit_pytest_runner_enables_xdist(monkeypatch) -> None:
+    """pre-commit pytest 入口启用 xdist 多核并行并保留 UTF-8 环境"""
+    path = DEV_SCRIPTS_DIR / "run-precommit-pytest.py"
+    spec = importlib.util.spec_from_file_location("run_precommit_pytest", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    captured: dict[str, object] = {}
+
+    def fake_run(command, *, env, check):
+        captured["command"] = command
+        captured["env"] = env
+        captured["check"] = check
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(module.subprocess, "run", fake_run)
+    assert module.main([]) == 0
+    command = captured["command"]
+    assert isinstance(command, list)
+    assert command[:4] == [sys.executable, "-m", "pytest", "tests/"]
+    assert command[command.index("-n") + 1] == "auto"
+    assert command[command.index("--dist") + 1] == "loadfile"
+    env = captured["env"]
+    assert isinstance(env, dict)
+    assert env["PYTHONUTF8"] == "1"
+    assert captured["check"] is False
 
 
 @requires_dev_scripts
