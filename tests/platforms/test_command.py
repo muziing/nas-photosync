@@ -114,6 +114,33 @@ class TestRunHookCommand:
         assert outcome.returncode is None
         assert outcome.succeeded is False
 
+    def test_stdin_is_utf8_bytes_and_output_decoded(self, monkeypatch):
+        """stdin 以 UTF-8 字节传递且不走文本模式，输出字节按 UTF-8 解码"""
+        calls: list[dict[str, object]] = []
+        completed = subprocess.CompletedProcess(
+            args=["hook"],
+            returncode=0,
+            stdout=b"",
+            stderr="错误".encode(),
+        )
+
+        def fake_run(*args, **kwargs):
+            calls.append(kwargs)
+            return completed
+
+        monkeypatch.setattr(command_module.subprocess, "run", fake_run)
+        outcome = run_hook_command(
+            ["hook"],
+            stdin_text='{"detail": "中文"}\n',
+            env={},
+            timeout_sec=1,
+        )
+
+        assert calls[0]["input"] == '{"detail": "中文"}\n'.encode()
+        assert "text" not in calls[0]
+        assert "encoding" not in calls[0]
+        assert outcome.stderr == "错误"
+
     def test_none_stderr_becomes_empty(self, monkeypatch):
         """模拟异常实现返回 None stderr 时归一化为空字符串"""
         completed = subprocess.CompletedProcess(
