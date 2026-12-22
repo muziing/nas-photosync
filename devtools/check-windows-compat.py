@@ -16,7 +16,12 @@
 - 把 ``/...`` 形式的 POSIX 根路径硬编码为本地绝对路径（传给本地路径校验
   函数，或用于 ``is_absolute()`` / ``os.path.isabs()``），却未使用
   ``tmp_path`` 或 POSIX/Windows 跳过保护：Windows 下 ``Path("/x")`` 不是
-  绝对路径，行为与 Linux 不同。
+  绝对路径，行为与 Linux 不同；
+- 测试直接对 ``powershell`` / ``pwsh`` / ``cmd`` 调用 ``subprocess``，或
+  用 ``sys.executable`` 启动子进程却没有 ``-X utf8`` / 显式 UTF-8 环境；
+- Windows 验收 PowerShell 脚本混用 ``Add-Content`` 与 ``Tee-Object`` 写日志；
+- ``scripts/*.cmd`` 不能严格按 UTF-8 解码，或非 ASCII 输出前缺少
+  ``chcp 65001``。
 
 用法::
 
@@ -53,6 +58,17 @@ FS_MUTATION_CALLS = frozenset({"open", "_write_exact"})
 POSIX_ROOT_WRAPPERS = frozenset({"Path", "PurePath", "PosixPath", "str", "fspath"})
 LOCAL_PATH_VALIDATOR_EXCLUDES = ("remote", "url", "ledger", "relative")
 LOCAL_PATH_VALIDATOR_TOKENS = ("local", "directory", "dir", "path", "file", "key")
+WINDOWS_SHELL_PROGRAMS = frozenset(
+    {
+        "powershell",
+        "powershell.exe",
+        "pwsh",
+        "pwsh.exe",
+        "cmd",
+        "cmd.exe",
+    }
+)
+SUBPROCESS_CALLS = frozenset({"run", "Popen"})
 
 
 def _is_invalid_utf8_bytes(value: bytes) -> bool:
@@ -415,6 +431,259 @@ def _check_posix_root_paths(
     return problems
 
 
+def _is_subprocess_call(node: ast.Call) -> bool:
+    """
+    判断调用是否为 ``subprocess.run`` 或 ``subprocess.Popen``
+
+    Args:
+        node: 待检查的调用节点
+
+    Returns:
+        属于目标子进程调用时返回 ``True``
+    """
+    func = node.func
+    return (
+        isinstance(func, ast.Attribute)
+        and func.attr in SUBPROCESS_CALLS
+        and isinstance(func.value, ast.Name)
+        and func.value.id == "subprocess"
+    )
+
+
+def _command_elements(node: ast.AST) -> list[ast.expr] | None:
+    """
+    提取命令参数列表中的元素节点
+
+    Args:
+        node: ``subprocess`` 调用的第一个参数
+
+    Returns:
+        列表/元组元素节点；非列表形式时返回 ``None``
+    """
+    if isinstance(node, (ast.List, ast.Tuple)):
+        return list(node.elts)
+    return None
+
+
+def _literal_program_name(elements: list[ast.expr]) -> str:
+    """
+    提取命令列表第一个元素的可执行程序名
+
+    Args:
+        elements: 命令参数元素列表
+
+    Returns:
+        小写程序名；不是字符串常量时返回空字符串
+    """
+    if not elements:
+        return ""
+    first = elements[0]
+    if isinstance(first, ast.Constant) and isinstance(first.value, str):
+        return first.value.replace("\\", "/").rsplit("/", 1)[-1].lower()
+    return ""
+
+
+def _uses_sys_executable(elements: list[ast.expr]) -> bool:
+    """
+    判断命令列表是否由 ``sys.executable`` 启动 Python 子进程
+
+    Args:
+        elements: 命令参数元素列表
+
+    Returns:
+        包含 ``sys.executable`` 时返回 ``True``
+    """
+    return any(
+        isinstance(element, ast.Attribute)
+        and element.attr == "executable"
+        and isinstance(element.value, ast.Name)
+        and element.value.id == "sys"
+        for element in elements
+    )
+
+
+def _forces_python_utf8(
+    call: ast.Call,
+    elements: list[ast.expr],
+    text: str,
+) -> bool:
+    """
+    判断 Python 子进程调用是否显式启用 UTF-8 输出
+
+    Args:
+        call: ``subprocess`` 调用节点
+        elements: 命令参数元素列表
+        text: 当前文件完整源码，用于检查环境变量源码
+
+    Returns:
+        命令包含 ``-X utf8`` 或环境显式设置 UTF-8 时返回 ``True``
+    """
+    if any(
+        isinstance(element, ast.Constant) and element.value == "-Xutf8"
+        for element in elements
+    ):
+        return True
+    for left, right in zip(elements, elements[1:], strict=False):
+        if (
+            isinstance(left, ast.Constant)
+            and left.value == "-X"
+            and isinstance(right, ast.Constant)
+            and right.value == "utf8"
+        ):
+            return True
+    for keyword in call.keywords:
+        if keyword.arg != "env":
+            continue
+        env_source = _node_source(text, keyword.value).upper()
+        if "PYTHONUTF8" in env_source or "PYTHONIOENCODING" in env_source:
+            return True
+    return False
+
+
+def _check_subprocess_encoding(
+    path: Path,
+    call: ast.Call,
+    text: str,
+) -> list[str]:
+    """
+    检查测试中的子进程调用编码约定
+
+    Args:
+        path: 当前测试文件路径
+        call: ``subprocess.run/Popen`` 调用节点
+        text: 当前文件完整源码
+
+    Returns:
+        问题描述列表
+    """
+    if not call.args:
+        return []
+    elements = _command_elements(call.args[0])
+    if elements is None:
+        return []
+    problems: list[str] = []
+    program = _literal_program_name(elements)
+    if program in WINDOWS_SHELL_PROGRAMS:
+        problems.append(
+            f"{path}:{call.lineno}: direct subprocess call to Windows shell "
+            f"'{program}'; use _run_powershell() with UTF-8 console wrapper "
+            "or capture output explicitly as UTF-8"
+        )
+    if _uses_sys_executable(elements) and not _forces_python_utf8(call, elements, text):
+        problems.append(
+            f"{path}:{call.lineno}: subprocess using sys.executable must pass "
+            "'-X', 'utf8' or an explicit UTF-8 environment so non-ASCII output "
+            "is deterministic on Windows"
+        )
+    return problems
+
+
+def _powershell_code_text(content: str) -> str:
+    """
+    移除 PowerShell 单行与块注释，返回代码文本
+
+    Args:
+        content: 完整脚本内容
+
+    Returns:
+        仅含代码的文本
+    """
+    lines: list[str] = []
+    in_block = False
+    for raw_line in content.splitlines():
+        line = raw_line
+        while True:
+            if in_block:
+                end = line.find("#>")
+                if end == -1:
+                    line = ""
+                    break
+                line = line[end + 2 :]
+                in_block = False
+            else:
+                start = line.find("<#")
+                if start == -1:
+                    break
+                end = line.find("#>", start + 2)
+                if end == -1:
+                    line = line[:start]
+                    in_block = True
+                    break
+                line = line[:start] + line[end + 2 :]
+        code = line.split("#", 1)[0]
+        if code.strip():
+            lines.append(code)
+    return "\n".join(lines)
+
+
+def _check_windows_assets() -> list[str]:
+    """
+    检查 Windows 验收脚本与用户 cmd 启动脚本的编码约定
+
+    Returns:
+        问题描述列表
+    """
+    problems: list[str] = []
+    windows_dir = REPO_ROOT / "devtools" / "windows"
+    if windows_dir.is_dir():
+        for script in sorted(windows_dir.glob("*.ps1")):
+            try:
+                content = script.read_bytes().decode("utf-8-sig")
+            except UnicodeDecodeError as exc:
+                problems.append(
+                    f"{script}: PowerShell script is not valid UTF-8: {exc}"
+                )
+                continue
+            code = _powershell_code_text(content)
+            if "Add-Content" in code and "Tee-Object" in code:
+                problems.append(
+                    f"{script}: avoid mixing Add-Content and Tee-Object for "
+                    "log output; use one UTF-8 log writer"
+                )
+
+    scripts_dir = REPO_ROOT / "scripts"
+    if scripts_dir.is_dir():
+        for cmd_script in sorted(scripts_dir.rglob("*.cmd")):
+            try:
+                content = cmd_script.read_bytes().decode("utf-8")
+            except UnicodeDecodeError as exc:
+                problems.append(
+                    f"{cmd_script}: .cmd script could not be strictly decoded "
+                    f"as UTF-8 (use pure ASCII or explicit chcp handling): {exc}"
+                )
+                continue
+            if "\x00" in content:
+                problems.append(f"{cmd_script}: .cmd script contains NUL bytes")
+                continue
+            if content.isascii():
+                continue
+            non_comment = [
+                line
+                for line in content.splitlines()
+                if not line.lstrip().lower().startswith("rem")
+            ]
+            chcp_index = next(
+                (
+                    index
+                    for index, line in enumerate(non_comment)
+                    if line.strip().lower().startswith("chcp 65001")
+                ),
+                None,
+            )
+            first_non_ascii = next(
+                (index for index, line in enumerate(non_comment) if not line.isascii()),
+                None,
+            )
+            if chcp_index is None or (
+                first_non_ascii is not None and chcp_index > first_non_ascii
+            ):
+                problems.append(
+                    f"{cmd_script}: non-ASCII .cmd output must be pure ASCII "
+                    "or switch to chcp 65001 before the first non-ASCII line"
+                )
+    return problems
+
+
 def _check_file(path: Path) -> list[str]:
     """
     检查单个测试文件
@@ -453,6 +722,8 @@ def _check_file(path: Path) -> list[str]:
             for child in ast.walk(node):
                 if not isinstance(child, ast.Call):
                     continue
+                if _is_subprocess_call(child):
+                    problems.extend(_check_subprocess_encoding(path, child, text))
                 name = _call_name(child)
                 if name in POSIX_ONLY_CALLS and not current_guard:
                     problems.append(
@@ -528,6 +799,17 @@ def _iter_test_files(root: Path) -> list[Path]:
     )
 
 
+def _configure_stdio() -> None:
+    """在非 UTF-8 控制台或管道下避免中文输出触发 UnicodeEncodeError。"""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(errors="replace")
+            except (OSError, ValueError):
+                pass
+
+
 def main(argv: list[str] | None = None) -> int:
     """
     执行跨平台测试静态检查
@@ -538,6 +820,7 @@ def main(argv: list[str] | None = None) -> int:
     Returns:
         0 表示通过，1 表示发现潜在问题，2 表示路径错误
     """
+    _configure_stdio()
     parser = argparse.ArgumentParser(description="Check Windows test compatibility")
     parser.add_argument(
         "--root",
@@ -553,6 +836,7 @@ def main(argv: list[str] | None = None) -> int:
     problems: list[str] = []
     for path in _iter_test_files(root):
         problems.extend(_check_file(path))
+    problems.extend(_check_windows_assets())
 
     if problems:
         for problem in problems:

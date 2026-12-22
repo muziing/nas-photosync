@@ -1988,8 +1988,20 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _configure_stdio() -> None:
+    """把标准输出/错误流的编码错误处理降级为替换，避免非 UTF-8 管道崩溃。"""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(errors="replace")
+            except (OSError, ValueError):
+                pass
+
+
 def main(argv: list[str] | None = None) -> int:
     """命令行入口"""
+    _configure_stdio()
     parser = _build_parser()
     args = parser.parse_args(argv)
     if args.large_mb < 0:

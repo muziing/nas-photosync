@@ -125,6 +125,12 @@ jobs:
       - name: Pytest without coverage
         run: uv run --locked pytest --no-cov
 
+      - name: Pytest encoding subset without PYTHONUTF8
+        if: matrix.python == '3.14'
+        env:
+          PYTHONUTF8: "0"
+        run: uv run --locked pytest tests/integration/test_webdav_probe.py tests/integration/test_scripts.py --no-cov
+
   build:
     name: Build artifacts
     runs-on: ubuntu-latest

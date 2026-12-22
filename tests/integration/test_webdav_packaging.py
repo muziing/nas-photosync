@@ -133,7 +133,7 @@ def test_import_package_without_httpx_installed() -> None:
         "print(httpx_available())\n"
     )
     result = subprocess.run(
-        [sys.executable, "-c", code],
+        [sys.executable, "-X", "utf8", "-c", code],
         cwd=PROJECT_ROOT,
         capture_output=True,
         text=True,

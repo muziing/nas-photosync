@@ -912,7 +912,7 @@ class TestCLI:
     def test_module_entrypoint_propagates_exit_code(self):
         """python -m nas_photosync 应透传 CLI 返回码"""
         result = subprocess.run(
-            [sys.executable, "-m", "nas_photosync", "ledger"],
+            [sys.executable, "-X", "utf8", "-m", "nas_photosync", "ledger"],
             capture_output=True,
             text=True,
             encoding="utf-8",

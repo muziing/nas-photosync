@@ -312,6 +312,8 @@ def _run_probe_script(
     return subprocess.run(
         [
             sys.executable,
+            "-X",
+            "utf8",
             str(PROBE_SCRIPT),
             "--url",
             url,
