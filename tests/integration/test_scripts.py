@@ -605,6 +605,18 @@ def test_windows_watch_cmd_help_passes_through() -> None:
 
 
 @requires_dev_scripts
+def test_windows_dev_scripts_do_not_hardcode_local_test_root() -> None:
+    """Windows 验收脚本默认测试目录使用系统临时目录，不写死开发机路径"""
+    for script in sorted(WINDOWS_DEV_DIR.glob("*.ps1")):
+        text = script.read_text(encoding="utf-8-sig")
+        assert "D:\\NAS PhotoSync" not in text, script.name
+    smoke = (WINDOWS_DEV_DIR / "run-win-smoke.ps1").read_text(encoding="utf-8-sig")
+    setup = (WINDOWS_DEV_DIR / "setup-win-e2e.ps1").read_text(encoding="utf-8-sig")
+    assert "GetTempPath()" in smoke
+    assert "GetTempPath()" in setup
+
+
+@requires_dev_scripts
 def test_windows_smoke_script_uses_single_utf8_log_writer() -> None:
     """冒烟脚本日志必须单一 UTF-8 写入，且 pytest 不触发覆盖率门禁"""
     text = (WINDOWS_DEV_DIR / "run-win-smoke.ps1").read_text(encoding="utf-8-sig")
