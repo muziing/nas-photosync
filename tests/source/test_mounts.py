@@ -406,3 +406,16 @@ class TestDiscoveryModes:
 
         assert root in result
         assert child in result
+
+    def test_windows_fs_mode_without_roots_does_not_use_linux_defaults(
+        self, monkeypatch
+    ):
+        """Windows 的 fs 模式缺少 scan_roots 时返回空候选，不回退 Linux 默认目录"""
+
+        def fail_default_roots():
+            raise AssertionError("Linux default roots must not be used on Windows")
+
+        monkeypatch.setattr(mounts, "IS_WINDOWS", True)
+        monkeypatch.setattr(mounts, "_default_linux_roots", fail_default_roots)
+
+        assert list_candidate_mounts(discovery="fs") == []

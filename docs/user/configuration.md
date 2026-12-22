@@ -291,7 +291,7 @@ NAS PhotoSync 不提供原生 SMB/FTP 后端，也不再保留配置占位；`de
 
 - `auto`：优先块设备枚举，失败时回退默认目录；
 - `lsblk`：只使用 Linux 块设备枚举；
-- `fs`：只扫描 `scan_roots` 与平台默认目录，适合容器/NAS。
+- `fs`：只扫描 `scan_roots` 与平台默认目录，适合容器/NAS；Windows 上使用 `fs` 时必须配置 `scan_roots`，否则返回空候选而不会回退 Linux 默认目录。
 
 `source.scan_roots` 与 `source.discovery` 用于容器/NAS 场景；`source.watch.loop`启用后，`watch` 会在每次同步后等待卡片移除并继续等待下一张卡。
 
