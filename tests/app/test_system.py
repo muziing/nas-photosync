@@ -371,6 +371,8 @@ class TestInstallUdev:
         assert system.TOKEN_RE.search(rule) is None
         assert f"ExecStart={context.executable}" in unit
         assert f"User={context.user}" in unit
+        assert "XDG_RUNTIME_DIR=" not in unit
+        assert "DBUS_SESSION_BUS_ADDRESS=" not in unit
         assert not system.automount_dropin_path(tmp_path / "units").exists()
 
     def test_install_automount(self, context, tmp_path, monkeypatch):

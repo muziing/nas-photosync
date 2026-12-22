@@ -235,7 +235,7 @@ RAW 降级规则必须同时满足：DCF 结构有效；媒体文件为 JPG/RAW�
 
 ### 6.2 systemd 触发服务
 
-唯一服务模板在包内 `src/nas_photosync/systemd/nas-photosync-trigger@.service`。服务是一次性任务，执行安装后的 `nasphotosync sync --udev %i`，同步主体以普通用户运行。模板注入 `XDG_RUNTIME_DIR` / `DBUS_SESSION_BUS_ADDRESS`，用户已登录时可播放桌面声音并发送通知；未登录时自动降级。`TimeoutStartSec=infinity` 避免长同步被 systemd 杀死；运行 `PATH` 固定为系统目录，不包含用户可写目录。
+唯一服务模板在包内 `src/nas_photosync/systemd/nas-photosync-trigger@.service`。服务是一次性任务，执行安装后的 `nasphotosync sync --udev %i`，同步主体以普通用户运行。模板不注入 `XDG_RUNTIME_DIR` / `DBUS_SESSION_BUS_ADDRESS`：系统级 unit 的 `%U` 是服务管理器 UID（root 0），并不代表 `User=` 的运行用户；应用会按实际运行 UID 自动探测 `/run/user/<uid>/bus`，用户已登录或启用 linger 时可发现桌面会话并播放桌面声音/发送通知，未登录时自动降级。`TimeoutStartSec=infinity` 避免长同步被 systemd 杀死；运行 `PATH` 固定为系统目录，不包含用户可写目录。
 
 `--udev` 内部模式的行为边界：
 
