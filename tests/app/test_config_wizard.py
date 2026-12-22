@@ -609,6 +609,18 @@ class TestWizard:
         assert path.read_text(encoding="utf-8") == before
         assert any("cannot read configuration" in line for line in outputs)
 
+    def test_non_utf8_existing_config_reports_encoding(self, tmp_path, monkeypatch):
+        """已有配置不是 UTF-8 时给出编码提示且不覆盖"""
+        path = tmp_path / "config.yaml"
+        original = "# 中文\nconfig_version: 2\n".encode("gbk")
+        path.write_bytes(original)
+        code, outputs, _ = _run_wizard(
+            tmp_path, [], profile="sftp", monkeypatch=monkeypatch, path=path
+        )
+        assert code == 2
+        assert path.read_bytes() == original
+        assert any("UTF-8" in line for line in outputs)
+
     def test_unreadable_existing_config(self, tmp_path, monkeypatch):
         """读取配置抛出 OSError 时返回 2"""
         path = tmp_path / "config.yaml"

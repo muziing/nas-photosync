@@ -5,9 +5,8 @@
 from __future__ import annotations
 
 import pytest
-import yaml
 
-from nas_photosync.app.config import Config
+from nas_photosync.app.config import Config, ConfigLoadError
 
 
 class TestConfigEdgeCases:
@@ -18,7 +17,7 @@ class TestConfigEdgeCases:
         config_path = tmp_path / "config.yaml"
         config_path.write_text("invalid: yaml: content: [")
 
-        with pytest.raises(yaml.YAMLError):
+        with pytest.raises(ConfigLoadError, match="YAML"):
             Config(config_path=str(config_path))
 
     def test_config_with_empty_file(self, tmp_path):

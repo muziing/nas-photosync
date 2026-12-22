@@ -46,6 +46,7 @@ from nas_photosync.core.fsutil import (
     ensure_private_dir,
     open_regular_file,
 )
+from nas_photosync.core.i18n import tr
 from nas_photosync.core.verify import MAX_VERIFIED_TTL_DAYS
 
 logger = logging.getLogger(__name__)
@@ -456,6 +457,60 @@ def _parse_hook_command(index: int, raw: Any) -> HookCommandSettings | None:
     )
 
 
+class ConfigLoadError(Exception):
+    """配置文件无法读取或解析（用户可修复的配置错误）"""
+
+    def __init__(self, path: Path, detail: str) -> None:
+        """
+        初始化配置加载错误
+
+        Args:
+            path: 配置文件路径
+            detail: 面向用户的错误细节（已本地化）
+        """
+        self.path = path
+        self.detail = detail
+        super().__init__(f"{path}: {detail}")
+
+
+def read_config_file(path: Path) -> Any:
+    """
+    读取配置 YAML 文件并把编码、语法与 IO 错误转换为友好异常
+
+    使用 ``utf-8-sig`` 兼容带 BOM 的 UTF-8 配置文件；不猜测 GBK 或 UTF-16
+    等编码，避免静默加载乱码配置。
+
+    Args:
+        path: 配置文件路径
+
+    Returns:
+        ``yaml.safe_load`` 的结果，调用方负责映射类型校验
+
+    Raises:
+        ConfigLoadError: 文件不是合法 UTF-8、YAML 语法错误或读取失败
+    """
+    try:
+        with open(path, encoding="utf-8-sig") as handle:
+            return yaml.safe_load(handle)
+    except UnicodeDecodeError as exc:
+        raise ConfigLoadError(
+            path,
+            tr(
+                "configuration file is not valid UTF-8; save it as UTF-8 (BOM optional)"
+            ),
+        ) from exc
+    except yaml.YAMLError as exc:
+        raise ConfigLoadError(
+            path,
+            tr("configuration file contains invalid YAML: %(error)s", error=exc),
+        ) from exc
+    except OSError as exc:
+        raise ConfigLoadError(
+            path,
+            tr("cannot read configuration file: %(error)s", error=exc),
+        ) from exc
+
+
 class Config:
     """配置类"""
 
@@ -493,8 +548,7 @@ class Config:
             return
 
         self._check_existing_permissions()
-        with open(self.config_path, encoding="utf-8") as handle:
-            loaded = yaml.safe_load(handle)
+        loaded = read_config_file(self.config_path)
         if not isinstance(loaded, dict):
             loaded = {}
 

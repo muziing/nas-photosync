@@ -13,12 +13,12 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-import yaml
-
 from nas_photosync.app.config import (
     LEGACY_ONLY_CONFIG_KEYS,
     Config,
+    ConfigLoadError,
     deprecated_config_keys,
+    read_config_file,
 )
 from nas_photosync.app.config_validation import (
     WIZARD_BACKENDS,
@@ -298,12 +298,12 @@ def _load_existing(config_path: Path) -> tuple[Config, bool, bool]:
         ``(配置对象, 是否已有配置, 是否需要写回旧版迁移格式)``
 
     Raises:
+        ConfigLoadError: 配置文件不是合法 UTF-8、YAML 语法错误或读取失败
         ValueError: 已有文件不是合法 YAML 映射
     """
     if not config_path.exists():
         return Config(str(config_path), create_if_missing=False), False, False
-    with open(config_path, encoding="utf-8") as handle:
-        loaded = yaml.safe_load(handle)
+    loaded = read_config_file(config_path)
     if not isinstance(loaded, dict):
         raise ValueError("configuration file is not a YAML mapping")
     legacy = (
@@ -582,12 +582,13 @@ def run_config_wizard(
 
     try:
         config, existed, legacy = _load_existing(config_path)
-    except (OSError, ValueError, yaml.YAMLError) as exc:
+    except (OSError, ValueError, ConfigLoadError) as exc:
+        detail = exc.detail if isinstance(exc, ConfigLoadError) else str(exc)
         emit(
             tr(
                 "Error: cannot read configuration %(path)s: %(error)s",
                 path=escape_control_characters(str(config_path)),
-                error=escape_control_characters(str(exc)),
+                error=escape_control_characters(detail),
             )
         )
         return 2
