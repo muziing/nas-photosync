@@ -8,9 +8,11 @@ import argparse
 import json
 from pathlib import Path
 
+import pytest
 import yaml
 
-from nas_photosync.app.config import Config
+from nas_photosync.app.config import Config, ConfigLoadError
+from nas_photosync.cli import main
 from nas_photosync.cli.commands.config import (
     PROFILE_NAS_DOCKER,
     cmd_config_init,
@@ -299,6 +301,59 @@ class TestMigrateV2:
 
         args = build_parser().parse_args(["config", "migrate", "--write"])
         assert args.write is True
+
+
+class TestConfigEncodingErrors:
+    """配置文件编码与 BOM 处理"""
+
+    def test_utf8_bom_config_loads(self, tmp_path):
+        """带 UTF-8 BOM 的配置可正常加载"""
+        path = tmp_path / "config.yaml"
+        path.write_bytes(b"\xef\xbb\xbf" + b"config_version: 2\nlanguage: zh-Hans\n")
+        config = Config(str(path))
+        assert config.config_version == 2
+        assert config.language == "zh-Hans"
+
+    @pytest.mark.parametrize(
+        "content",
+        [
+            "# 中文\nconfig_version: 2\n".encode("gbk"),
+            "config_version: 2\n".encode("utf-16"),
+        ],
+        ids=["gbk", "utf-16"],
+    )
+    def test_config_load_error_contains_encoding_hint(self, tmp_path, content):
+        """GBK/UTF-16 配置抛出带 UTF-8 提示的 ConfigLoadError"""
+        path = tmp_path / "config.yaml"
+        path.write_bytes(content)
+        with pytest.raises(ConfigLoadError, match="UTF-8"):
+            Config(str(path))
+
+    @pytest.mark.parametrize(
+        "command",
+        [
+            ["status"],
+            ["config", "migrate", "--dry-run"],
+            ["config", "init", "--force"],
+        ],
+        ids=["status", "migrate", "init-force"],
+    )
+    def test_cli_rejects_non_utf8_config_without_traceback(
+        self, tmp_path, capsys, command
+    ):
+        """非 UTF-8 配置在 CLI 返回 2、输出编码提示且不打印 Traceback"""
+        path = tmp_path / "config.yaml"
+        original = "# 中文\nconfig_version: 2\n".encode("gbk")
+        path.write_bytes(original)
+
+        code = main(["--config", str(path), *command])
+
+        captured = capsys.readouterr()
+        output = captured.out + captured.err
+        assert code == 2
+        assert "Traceback" not in output
+        assert "UTF-8" in output
+        assert path.read_bytes() == original
 
 
 class TestConfigInitInteractive:

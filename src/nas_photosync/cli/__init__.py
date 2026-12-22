@@ -10,6 +10,7 @@ import logging
 import sys
 
 from nas_photosync.app import i18n
+from nas_photosync.app.config import ConfigLoadError
 from nas_photosync.app.logging import SafeFormatter
 from nas_photosync.app.runtime import (
     TargetConfigError,
@@ -98,6 +99,12 @@ def main(argv: list[str] | None = None) -> int:
     # 配置加载后会在 get_config 中按配置重新归并语言
     try:
         return int(args.func(args) or 0)
+    except ConfigLoadError as exc:
+        print(
+            tr("Error: %(error)s", error=escape_control_characters(str(exc))),
+            file=sys.stderr,
+        )
+        return 2
     except WebDAVExtraMissingError as exc:
         print(
             tr("Error: %(error)s", error=escape_control_characters(str(exc))),

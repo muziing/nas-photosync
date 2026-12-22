@@ -10,12 +10,12 @@ import argparse
 import sys
 from pathlib import Path
 
-import yaml
-
 from nas_photosync.app.config import (
     LEGACY_ONLY_CONFIG_KEYS,
     Config,
+    ConfigLoadError,
     deprecated_config_keys,
+    read_config_file,
 )
 from nas_photosync.app.config_wizard import run_config_wizard
 from nas_photosync.core.filenames import escape_control_characters
@@ -82,6 +82,23 @@ def _interactive_terminal() -> bool:
     return bool(sys.stdin.isatty() and sys.stdout.isatty())
 
 
+def _report_config_error(error: ConfigLoadError) -> int:
+    """
+    把配置加载错误以本地化消息输出到 stderr
+
+    Args:
+        error: 配置加载异常
+
+    Returns:
+        固定返回退出码 2
+    """
+    print(
+        tr("Error: %(error)s", error=escape_control_characters(str(error))),
+        file=sys.stderr,
+    )
+    return 2
+
+
 def cmd_config_init(args: argparse.Namespace) -> int:
     """生成 v2 配置模板；带 ``--interactive`` 时运行交互式向导"""
     path = Path(args.config or _default_config_path()).expanduser()
@@ -103,7 +120,10 @@ def cmd_config_init(args: argparse.Namespace) -> int:
 
     # 不预先删除旧配置：Config.save 先写同目录临时文件并 fsync，成功后再
     # 原子替换；磁盘满/权限失败时保留原有配置。
-    config = Config(str(path))
+    try:
+        config = Config(str(path))
+    except ConfigLoadError as exc:
+        return _report_config_error(exc)
     _apply_profile(config, args.profile)
     config.save()
     profile = escape_control_characters(str(args.profile))
@@ -119,8 +139,10 @@ def cmd_config_migrate(args: argparse.Namespace) -> int:
         print(f"Config not found: {display_path}")
         return 2
 
-    with open(path, encoding="utf-8") as handle:
-        loaded = yaml.safe_load(handle)
+    try:
+        loaded = read_config_file(path)
+    except ConfigLoadError as exc:
+        return _report_config_error(exc)
     if not isinstance(loaded, dict):
         print(f"Config is not a mapping: {display_path}")
         return 2
@@ -141,7 +163,10 @@ def cmd_config_migrate(args: argparse.Namespace) -> int:
     backup = path.with_suffix(path.suffix + ".bak")
     # 备份同样采用 0600 原子写入，避免预置符号链接或宽松权限泄露配置。
     atomic_write_bytes(backup, path.read_bytes(), mode=0o600)
-    config = Config(str(path))
+    try:
+        config = Config(str(path))
+    except ConfigLoadError as exc:
+        return _report_config_error(exc)
     config.save()
     print(
         f"Migrated config: {display_path} "
