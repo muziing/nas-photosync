@@ -12,7 +12,7 @@
     - 普通 U 盘目录（没有 DCIM，用于“忽略 U 盘”测试）；
     - 隔离的账本、数据库、日志和本地缓存目录。
 
-    所有测试数据都放在 -TestRoot 下，默认 D:\NAS PhotoSync\nas-photosync-win-test，
+    所有测试数据都放在 -TestRoot 下，默认 <系统临时目录>\nas-photosync-win-test，
     不会写入生产配置、生产缓存或 NAS 生产照片目录。
 
     参数校验：会写入配置或作为路径使用的参数若包含换行、控制字符会直接报错，
@@ -20,7 +20,7 @@
     端口必须在 1-65535 之间。
 
 .PARAMETER TestRoot
-    测试数据根目录。默认 D:\NAS PhotoSync\nas-photosync-win-test。
+    测试数据根目录。默认 <系统临时目录>\nas-photosync-win-test。
 
 .PARAMETER ConfigPath
     生成的测试配置路径。默认 <TestRoot>\config.yaml。
@@ -52,11 +52,11 @@
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File devtools\windows\setup-win-e2e.ps1 `
-        -TestRoot "D:\NAS PhotoSync\NAS PhotoSync Win Test" -Force
+        -TestRoot "$env:TEMP\NAS PhotoSync Win Test" -Force
 #>
 [CmdletBinding()]
 param(
-    [string]$TestRoot = 'D:\NAS PhotoSync\nas-photosync-win-test',
+    [string]$TestRoot = (Join-Path ([System.IO.Path]::GetTempPath()) 'nas-photosync-win-test'),
     [string]$ConfigPath = '',
     [string]$NasHost = 'YOUR_NAS_HOST',
     [int]$NasPort = 22,

@@ -17,7 +17,7 @@
     真实 SD 卡与 NAS 测试请按 docs\dev\test-plans\windows-test-plan.md 手工执行。
 
 .PARAMETER TestRoot
-    测试数据根目录，默认 D:\NAS PhotoSync\nas-photosync-win-test。
+    测试数据根目录，默认 <系统临时目录>\nas-photosync-win-test。
 
 .PARAMETER IncludeLint
     额外运行 ruff check、ruff format --check 与 mypy。
@@ -33,7 +33,7 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$TestRoot = 'D:\NAS PhotoSync\nas-photosync-win-test',
+    [string]$TestRoot = (Join-Path ([System.IO.Path]::GetTempPath()) 'nas-photosync-win-test'),
     [switch]$IncludeLint,
     [switch]$KeepPythonEnv
 )
