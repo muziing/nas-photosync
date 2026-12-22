@@ -3,7 +3,7 @@
 > Document type: Usage guide
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-21
+> Last updated: 2026-12-22
 
 NAS PhotoSync reports sync results through sound and desktop notifications. Both
 are auxiliary feedback: even when the audio service or notification daemon is
@@ -99,7 +99,14 @@ No notification is sent for:
 
 **Windows**:
 
-- sends WinRT toasts through PowerShell;
+- sends WinRT toasts through PowerShell, preferring Windows PowerShell 5.1 and
+  trying `pwsh` if it is not found; under PowerShell 7 the WinRT toast types may
+  be unavailable, in which case the program falls back to a balloon
+  notification;
+- Chinese text, multiple lines, and emoji in titles/bodies are supported
+  independently of the console code page; abnormal control characters are
+  cleaned safely and do not cause notifications to be lost; garbled terminal
+  text does not mean the notification text is corrupted;
 - if the NAS PhotoSync AUMID is not registered (for example, no Start menu
   shortcut), Windows 11 silently drops the toast and the program falls back to a
   balloon notification, which may appear as "Windows PowerShell 5.1";

@@ -3,7 +3,7 @@
 > Document type: Troubleshooting guide
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-20
+> Last updated: 2026-12-22
 
 This page is organized by symptom. Run the quick diagnostics below first, then
 jump to the matching section; for NAS Docker container deployments see section
@@ -521,7 +521,51 @@ NAS, the local `outbox`, the private key, or `known_hosts`.
 
 See section 14 of [`commands.en.md`](commands.en.md) for log locations, logging
 rules and journal commands, and section 12 and the per-command sections for exit
-codes and semantics.
+codes and semantics. For Windows garbled text and encoding issues see section
+15.1.
+
+### 15.1 Windows garbled text and encoding
+
+1. **Config saved as GBK/ANSI or UTF-16, reporting "not valid UTF-8"**: the
+   program returns exit code 2 and suggests saving as UTF-8. Open the config in
+   Notepad and use “Save as” with UTF-8 (a BOM is accepted, no BOM is
+   recommended), or convert it in PowerShell:
+
+   ```powershell
+   $path = "$env:USERPROFILE\.config\nas-photosync\config.yaml"
+   Get-Content -LiteralPath $path -Encoding Default | Set-Content -LiteralPath $path -Encoding UTF8
+   ```
+
+   Back up the original file first; `config init --force` and `config migrate`
+   also leave the original untouched on invalid encoding. See section 1 of
+   [`configuration.en.md`](configuration.en.md).
+
+2. **Chinese output garbled after PowerShell 5.1 pipes/redirection**: prefer
+   PowerShell 7, or set UTF-8 encoding before running:
+
+   ```powershell
+   $env:PYTHONUTF8 = '1'
+   [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+   [Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false)
+   $OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+   ```
+
+   Prefer `nasphotosync ... --json` when a script or program consumes the
+   result. See section 5.1 of [`install-windows.en.md`](install-windows.en.md).
+
+3. **A hook script fails to parse Chinese JSON**: stdin is UTF-8 JSON; when
+   values contain Chinese they may appear as `\uXXXX` escapes, which is normal.
+   PowerShell scripts should use `ConvertFrom-Json` and Python should use
+   `json.load`; do not slice strings by hand. Hook diagnostics should be written
+   in UTF-8. See section 9.3 of
+   [`configuration.en.md`](configuration.en.md) for usage.
+
+4. **Garbled logs in Windows viewers**: use
+   `Get-Content -Encoding UTF8 -Tail 100 -Wait "$env:USERPROFILE\.local\share\nas-photosync\logs\nasphotosync.log"`
+   to read them; do not rely on the ANSI default of legacy tools.
+
+5. **Notifications look right but terminal Chinese is garbled**: these are
+   independent; terminal garbling does not mean notification delivery failed.
 
 ---
 

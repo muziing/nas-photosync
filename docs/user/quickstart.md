@@ -3,7 +3,7 @@
 > 文档类型：快速上手指南
 > 状态：当前
 > 适用平台：Linux / Windows / NAS Docker
-> 最后更新：2026-12-20
+> 最后更新：2026-12-22
 
 本页给第一次使用 NAS PhotoSync 的你：按顺序完成安装、配置、预检和第一次同步。开始前，使用 SSH/SFTP 请先按 [`install-nas.md`](install-nas.md) 准备 NAS 账号、目录、SSH 密钥与 `known_hosts`；其他平台的准备工作见[`install-linux-desktop.md`](install-linux-desktop.md)、[`install-linux-headless.md`](install-linux-headless.md)、[`install-windows.md`](install-windows.md) 和[`install-nas-docker.md`](install-nas-docker.md)。
 
@@ -90,7 +90,7 @@ nasphotosync verify-card     # 同步成功后只读核验卡片是否已安全�
 
 完成本页就足够开始第一次同步了。想进一步了解高级设置和日常使用：
 
-- **配置字段、默认值与修改示例**：[`configuration.md`](configuration.md)。配置文件默认位于 `~/.config/nas-photosync/config.yaml`（Windows 为`C:\Users\<用户名>\.config\nas-photosync\config.yaml`）；可以直接编辑字段，也可以再次运行 `nasphotosync config init --interactive` 原地修改，改完运行`nasphotosync doctor` 验证；
+- **配置字段、默认值与修改示例**：[`configuration.md`](configuration.md)。配置文件默认位于 `~/.config/nas-photosync/config.yaml`（Windows 为`C:\Users\<用户名>\.config\nas-photosync\config.yaml`）；可以直接编辑字段，也可以再次运行 `nasphotosync config init --interactive` 原地修改，改完运行`nasphotosync doctor` 验证。配置文件必须保存为 UTF-8（可带 BOM，推荐无 BOM），详见 [`configuration.md`](configuration.md) 第 1 节；
 - **全部命令、参数与退出码**：[`commands.md`](commands.md)；
 - **声音、桌面通知与无头推送**：[`notifications.md`](notifications.md)；
 - **日常操作、日志与卸载**：[`daily-use.md`](daily-use.md)；

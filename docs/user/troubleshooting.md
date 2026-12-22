@@ -3,7 +3,7 @@
 > 文档类型：排障指南
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-21
+> 最后更新：2026-12-22
 
 本页按症状组织。先做下面的快速诊断，再跳到对应章节；NAS Docker 容器部署见第 17 节。
 
@@ -400,7 +400,35 @@ findmnt /media/user/SD_CARD
 
 ## 15. 日志与退出码
 
-日志位置、日志规则与 journal 查看方式见 [`commands.md`](commands.md) 第 14 节；各命令退出码与语义见 [`commands.md`](commands.md) 第 12 节及各命令章节。
+日志位置、日志规则与 journal 查看方式见 [`commands.md`](commands.md) 第 14 节；各命令退出码与语义见 [`commands.md`](commands.md) 第 12 节及各命令章节。Windows 上的中文乱码与编码问题见第 15.1 节。
+
+### 15.1 Windows 中文乱码与编码
+
+1. **配置保存为 GBK/ANSI 或 UTF-16，提示“不是合法的 UTF-8”**：程序返回退出码 2 并提示另存为 UTF-8。用记事本打开配置，选择“另存为”，把编码改为 UTF-8（可带 BOM，推荐无 BOM），或在 PowerShell 中转换：
+
+   ```powershell
+   $path = "$env:USERPROFILE\.config\nas-photosync\config.yaml"
+   Get-Content -LiteralPath $path -Encoding Default | Set-Content -LiteralPath $path -Encoding UTF8
+   ```
+
+   转换前请先备份原文件；`config init --force` 与 `config migrate` 遇到非法编码也不会覆盖原文件，详见 [`configuration.md`](configuration.md) 第 1 节。
+
+2. **PowerShell 5.1 管道/重定向后中文输出乱码**：推荐使用 PowerShell 7，或在运行前设置 UTF-8 编码：
+
+   ```powershell
+   $env:PYTHONUTF8 = '1'
+   [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+   [Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false)
+   $OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+   ```
+
+   供程序读取结果时优先使用 `nasphotosync ... --json`。完整说明见 [`install-windows.md`](install-windows.md) 第 5.1 节。
+
+3. **hook 脚本解析中文 JSON 失败**：stdin 是 UTF-8 JSON，含中文时可能显示为 `\uXXXX` 转义，这是正常现象。PowerShell 脚本应使用 `ConvertFrom-Json`，Python 使用 `json.load`，不要在脚本中手工截取字符串；hook 输出诊断建议使用 UTF-8。用法见 [`configuration.md`](configuration.md) 第 9.3 节。
+
+4. **Windows 查看日志乱码**：用 `Get-Content -Encoding UTF8 -Tail 100 -Wait "$env:USERPROFILE\.local\share\nas-photosync\logs\nasphotosync.log"` 查看；不要依赖旧式工具的默认 ANSI 编码。
+
+5. **通知显示正常但终端中文乱码**：两者互不影响；终端乱码不代表通知失败。
 
 ---
 

@@ -3,7 +3,7 @@
 > Document type: Quick start guide
 > Status: Current
 > Platforms: Linux / Windows / NAS Docker
-> Last updated: 2026-12-20
+> Last updated: 2026-12-22
 
 This page is for first-time NAS PhotoSync users: install, configure, run preflight,
 and complete your first sync in order. Before starting, prepare the NAS account,
@@ -133,7 +133,9 @@ settings and daily use:
   `~/.config/nas-photosync/config.yaml` by default (on Windows,
   `C:\Users\<user>\.config\nas-photosync\config.yaml`). You can edit fields
   directly or run `nasphotosync config init --interactive` again to edit in place,
-  then run `nasphotosync doctor` to verify;
+  then run `nasphotosync doctor` to verify. Save the config file as UTF-8 (a BOM
+  is accepted, no BOM is recommended); see section 1 of
+  [`configuration.en.md`](configuration.en.md);
 - **All commands, options, and exit codes**: [`commands.en.md`](commands.en.md);
 - **Sound, desktop notifications, and headless push**:
   [`notifications.en.md`](notifications.en.md);
