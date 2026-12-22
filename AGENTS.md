@@ -277,7 +277,7 @@ Linux 开发机通过不代表 Windows CI 通过；安全加固与文件名处�
 - **文件身份快照**：Windows 的 `DirEntry.stat()` 可能返回`st_ino`/`st_dev` 为 0，与 `Path.lstat()`/`os.fstat()` 的真实值不一致；需要 inode/device 快照时必须回退 `lstat()` 或显式按平台处理，避免被误判为"扫描期间文件变化"；
 - **编码与输出**：CI 设置 `PYTHONUTF8=1`，但测试不得依赖它：子进程与文件读写显式指定 `encoding="utf-8"` / `newline=""`，JSON/机器输出保持 ASCII 安全或显式转义，避免 cp1252/终端编码导致 `UnicodeEncodeError`；日志与断言不要直接输出原始代理项/控制字符；
 - **PowerShell 子进程测试**：不要在测试中直接 `subprocess.run([powershell/pwsh/cmd...])`；统一用 `tests/integration/test_scripts.py` 的 `_run_powershell()`，在 `-Command` 前注入 `[Console]::OutputEncoding` / `[Console]::InputEncoding` / `$OutputEncoding = New-Object System.Text.UTF8Encoding($false)`，并按可用性同时覆盖 Windows PowerShell 5.1 与 pwsh 7；只设置 `PYTHONUTF8` 不影响 PowerShell 输出解码；
-- **Python 子进程测试**：由 `sys.executable` 启动并读取输出的子进程统一加 `"-X", "utf8"`（或显式 UTF-8 环境），不依赖父进程 `PYTHONUTF8`；本地验证时清除 `PYTHONUTF8`/`PYTHONIOENCODING`，CI 的 Windows 作业包含 `PYTHONUTF8=0` 子集步骤；
+- **Python 子进程测试**：由 `sys.executable` 启动并读取输出的子进程统一加 `"-X", "utf8"`（或显式 UTF-8 环境），不依赖父进程 `PYTHONUTF8`；本地验证时清除 `PYTHONUTF8`/`PYTHONIOENCODING`，CI 的 Windows 测试作业整体在 `PYTHONUTF8=0` 下运行完整测试套件并确保 `openssl` 可用；
 - **Windows 脚本与日志编码**：`devtools/windows/*.ps1` 必须 UTF-8 带 BOM；冒烟日志统一用单一 UTF-8 无 BOM、LF 行尾写入函数（`[System.IO.File]::AppendAllText` + `UTF8Encoding($false)`），不要混用 `Add-Content` 与 `Tee-Object -Append`；`scripts/*.cmd` 保持纯 ASCII 且不执行 `chcp` 改变调用者代码页；`devtools/*.py` 独立脚本入口做标准流 `reconfigure(errors="replace")`；
 - 修改测试后本地运行静态检查：
 

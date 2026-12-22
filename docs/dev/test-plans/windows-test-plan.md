@@ -109,7 +109,7 @@ $log = Get-ChildItem "$TestRoot\logs\smoke-*.log" | Sort-Object LastWriteTime | 
 Get-Content -LiteralPath $log.FullName -Encoding UTF8 -TotalCount 20
 ```
 
-另需在**清除 `PYTHONUTF8` / `PYTHONIOENCODING`** 的普通 PowerShell 会话中运行编码子集，验证测试自洽而非依赖全局 UTF-8 环境；CI 的 `test-windows` 作业同样包含 `PYTHONUTF8=0` 步骤。`run-win-smoke.ps1` 默认会为子进程设置 `PYTHONUTF8=1`，验证非 UTF-8 环境时需显式加 `-KeepPythonEnv` 保留当前未设置状态：
+另需在**清除 `PYTHONUTF8` / `PYTHONIOENCODING`** 的普通 PowerShell 会话中运行编码子集，验证测试自洽而非依赖全局 UTF-8 环境；CI 的 `test-windows` 作业整体在 `PYTHONUTF8=0` 下运行完整测试套件，并在 Linux/Windows runner 上确保 `openssl` 在 `PATH` 中，避免自签证书 TLS 探测用例被跳过。`run-win-smoke.ps1` 默认会为子进程设置 `PYTHONUTF8=1`，验证非 UTF-8 环境时需显式加 `-KeepPythonEnv` 保留当前未设置状态：
 
 ```powershell
 Remove-Item Env:PYTHONUTF8 -ErrorAction SilentlyContinue
