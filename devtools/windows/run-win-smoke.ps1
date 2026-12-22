@@ -22,6 +22,9 @@
 .PARAMETER IncludeLint
     额外运行 ruff check、ruff format --check 与 mypy。
 
+.PARAMETER KeepPythonEnv
+    不把子进程 PYTHONUTF8 强制设为 1，用于在清除全局 UTF-8 环境变量后验证测试自洽。
+
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File devtools\windows\run-win-smoke.ps1
 
@@ -31,7 +34,8 @@
 [CmdletBinding()]
 param(
     [string]$TestRoot = 'D:\NAS PhotoSync\nas-photosync-win-test',
-    [switch]$IncludeLint
+    [switch]$IncludeLint,
+    [switch]$KeepPythonEnv
 )
 
 $ErrorActionPreference = 'Continue'
@@ -42,7 +46,9 @@ $script:Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 [Console]::OutputEncoding = $script:Utf8NoBom
 [Console]::InputEncoding = $script:Utf8NoBom
 $OutputEncoding = $script:Utf8NoBom
-$env:PYTHONUTF8 = '1'
+if (-not $KeepPythonEnv) {
+    $env:PYTHONUTF8 = '1'
+}
 
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $LogDir = Join-Path $TestRoot 'logs'
@@ -103,12 +109,13 @@ function Invoke-Step {
     }
 }
 
+$PythonUtf8Display = if ($null -eq $env:PYTHONUTF8) { '<unset>' } else { $env:PYTHONUTF8 }
 $LogHeader = @(
     'NAS PhotoSync Windows 冒烟检查'
     ("时间: " + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'))
     ("PowerShell 版本: " + $PSVersionTable.PSVersion.ToString())
     ("控制台输出编码: " + [Console]::OutputEncoding.WebName)
-    ("PYTHONUTF8: " + $env:PYTHONUTF8)
+    ("PYTHONUTF8: " + $PythonUtf8Display)
     ("项目目录: " + $RepoRoot)
     ("日志文件: " + $script:LogPath)
 )
