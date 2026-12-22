@@ -57,17 +57,51 @@ class Notification:
     timeout_sec: float | None = None
 
 
+def _sanitize_text(value: str) -> str:
+    """
+    清理通知文本中的孤立代理项与不可显示控制字符
+
+    Toast XML 1.0 不允许除制表、换行、回车外的 C0 控制字符，孤立代理项
+    则无法按 UTF-8 编码；这里统一替换或移除，保留换行/制表用于多行显示。
+
+    Args:
+        value: 原始通知文本
+
+    Returns:
+        清洗后的文本（仍为合法 Unicode 字符串）
+    """
+    pieces: list[str] = []
+    for char in value:
+        code = ord(char)
+        if 0xD800 <= code <= 0xDFFF:
+            pieces.append("\ufffd")
+        elif code in (0x09, 0x0A, 0x0D):
+            pieces.append(char)
+        elif code < 0x20 or 0x7F <= code <= 0x9F:
+            continue
+        elif char in ("\u2028", "\u2029"):
+            pieces.append("\n")
+        else:
+            pieces.append(char)
+    return "".join(pieces)
+
+
 def _clip(value: str, limit: int) -> str:
-    """截断过长文本，并去除可能干扰 D-Bus 的空字符"""
-    text = value.replace("\x00", "").strip()
+    """清洗并截断过长文本，移除控制字符与可能干扰 D-Bus 的字符"""
+    text = _sanitize_text(value).strip()
     if len(text) <= limit:
         return text
     return text[: max(0, limit - 1)] + "…"
 
 
 def _xml_text(value: str) -> str:
-    """转义 XML 文本节点，并保留换行"""
-    return xml_escape(value).replace("\n", "&#10;")
+    """转义 XML 文本节点，并保留换行、回车与制表符"""
+    return (
+        xml_escape(value)
+        .replace("\r", "&#13;")
+        .replace("\n", "&#10;")
+        .replace("\t", "&#9;")
+    )
 
 
 class DesktopNotifier:
@@ -325,7 +359,7 @@ class DesktopNotifier:
 
         self._warn_once(
             "notify:missing",
-            "没有可用的桌面通知命令，已跳过通知: %s",
+            "No desktop notification command available; skipping notification: %s",
             title,
         )
         if attempted is None:
@@ -399,7 +433,7 @@ class DesktopNotifier:
         if powershell is None:
             self._warn_once(
                 "notify:windows:missing",
-                "未找到 PowerShell，无法发送 Windows 通知",
+                "PowerShell not found; cannot send Windows notification",
             )
             return FeedbackBackendResult(
                 FeedbackChannelStatus.UNAVAILABLE,
@@ -436,7 +470,7 @@ class DesktopNotifier:
             )
         self._warn_once(
             "notify:windows:failed",
-            "Windows 通知发送失败: %s",
+            "Windows notification failed: %s",
             title,
         )
         detail = f"{toast_detail}; {balloon_detail}".strip("; ")
@@ -488,7 +522,9 @@ class DesktopNotifier:
     @staticmethod
     def _windows_toast_script(xml_text: str) -> str:
         """构造 WinRT Toast 的 PowerShell 脚本"""
-        xml_b64 = base64.b64encode(xml_text.encode("utf-8")).decode("ascii")
+        xml_b64 = base64.b64encode(xml_text.encode("utf-8", errors="replace")).decode(
+            "ascii"
+        )
         return "\n".join(
             [
                 "$ErrorActionPreference = 'Stop'",
@@ -524,8 +560,12 @@ class DesktopNotifier:
     @staticmethod
     def _windows_balloon_script(title: str, body: str, timeout_ms: int) -> str:
         """构造 ``NotifyIcon`` 气泡通知的 PowerShell 脚本"""
-        title_b64 = base64.b64encode(title.encode("utf-8")).decode("ascii")
-        body_b64 = base64.b64encode(body.encode("utf-8")).decode("ascii")
+        title_b64 = base64.b64encode(title.encode("utf-8", errors="replace")).decode(
+            "ascii"
+        )
+        body_b64 = base64.b64encode(body.encode("utf-8", errors="replace")).decode(
+            "ascii"
+        )
         sleep_ms = max(2000, timeout_ms + 500)
         return "\n".join(
             [
@@ -613,7 +653,7 @@ class DesktopNotifier:
             else:
                 self._warn_once(
                     f"notify:{backend}",
-                    "桌面通知发送失败（%s）: %s",
+                    "Desktop notification failed (%s): %s",
                     backend,
                     exc,
                 )

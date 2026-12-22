@@ -359,7 +359,10 @@ class HookDispatcher:
         ]
         if not matching:
             return
-        stdin_text = json.dumps(payload, ensure_ascii=False) + "\n"
+        # stdin 保持纯 ASCII 安全：Windows PowerShell 5.1 从管道读取时按 OEM
+        # 代码页解码，非 ASCII 字符会被错误解码；标准 JSON 解析器会把
+        # \uXXXX 转义还原为原文。
+        stdin_text = json.dumps(payload, ensure_ascii=True) + "\n"
         env = _build_environment(payload)
         for index, hook in matching:
             try:

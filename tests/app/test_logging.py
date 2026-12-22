@@ -58,6 +58,22 @@ class TestSetupLogging:
         setup_logging(config)
         assert logging.getLogger().level == logging.WARNING
 
+    def test_log_file_uses_lf_newlines(self, tmp_path):
+        """日志文件使用 LF 行尾，Windows 下不写入 CRLF"""
+        config = Config(config_path=str(tmp_path / "config.yaml"))
+        log_file = tmp_path / "logs" / "lf.log"
+        config._config["logging"]["file"] = str(log_file)
+        config._config["logging"]["level"] = "INFO"
+        setup_logging(config)
+
+        logging.getLogger("nas_photosync.test.line").info("line")
+        for handler in logging.getLogger().handlers:
+            handler.flush()
+
+        raw = log_file.read_bytes()
+        assert b"\n" in raw
+        assert b"\r\n" not in raw
+
     def test_setup_logging_closes_previous_file_handler(self, tmp_path):
         """重复初始化时关闭旧的日志文件句柄"""
         config_path = tmp_path / "config.yaml"

@@ -8,6 +8,7 @@ import base64
 import logging
 import re
 import subprocess
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -186,7 +187,7 @@ class TestNotifySelection:
         warnings = [
             record
             for record in caplog.records
-            if "没有可用的桌面通知命令" in record.message
+            if "No desktop notification command available" in record.message
         ]
         assert len(warnings) == 1
 
@@ -275,6 +276,44 @@ class TestWindowsNotify:
         assert "A&amp;B&lt;C" in xml
         assert "第一行&#10;第二行" in xml
 
+    def test_xml_illegal_characters_and_surrogates_are_sanitized(self, tmp_path):
+        """Toast 与气泡通知清洗控制字符和孤立代理项后可安全编码和解析"""
+        title = "标题\x01\x1b\x0b\x7f\ud800"
+        body = "第一行\r第二行\t\u2028结尾\x0b"
+        notifier = make_notifier(tmp_path, session=None, platform="win32")
+
+        with patch(
+            "nas_photosync.platforms.notify.shutil.which",
+            return_value="powershell",
+        ):
+            with patch("nas_photosync.platforms.notify.subprocess.run") as run:
+                notifier.notify(Notification(title, body))
+
+        script = decode_powershell(run.call_args.args[0])
+        xml = embedded_base64(script)[0]
+        for forbidden in ("\x01", "\x1b", "\x0b", "\x7f"):
+            assert forbidden not in xml
+        root = ET.fromstring(xml)
+        texts = [node.text for node in root.iter("text")]
+        assert texts == ["标题\ufffd", "第一行\r第二行\t\n结尾"]
+
+        with patch(
+            "nas_photosync.platforms.notify.shutil.which",
+            return_value="powershell",
+        ):
+            with patch(
+                "nas_photosync.platforms.notify.subprocess.run",
+                side_effect=subprocess.CalledProcessError(1, "powershell"),
+            ):
+                with patch("nas_photosync.platforms.notify.subprocess.Popen") as popen:
+                    notifier.notify(Notification(title, body))
+
+        balloon_script = decode_powershell(popen.call_args.args[0])
+        assert embedded_base64(balloon_script)[:2] == [
+            "标题\ufffd",
+            "第一行\r第二行\t\n结尾",
+        ]
+
     def test_toast_failure_falls_back_to_balloon(self, tmp_path):
         """Toast 失败时异步回退气泡通知"""
         notifier = make_notifier(tmp_path, session=None, platform="win32")
@@ -306,7 +345,9 @@ class TestWindowsNotify:
                 notifier.notify(Notification("标题", "正文"))
 
         warnings = [
-            record for record in caplog.records if "未找到 PowerShell" in record.message
+            record
+            for record in caplog.records
+            if "PowerShell not found" in record.message
         ]
         assert len(warnings) == 1
 
@@ -330,7 +371,7 @@ class TestWindowsNotify:
                         notifier.notify(Notification("标题", "正文"))
 
         assert any(
-            "Windows 通知发送失败" in record.message for record in caplog.records
+            "Windows notification failed" in record.message for record in caplog.records
         )
 
 

@@ -121,6 +121,17 @@ def test_export_closes_fd_when_segment_fdopen_fails(
     assert [p.name for p in tmp_path.iterdir() if p.name.startswith(".")] == []
 
 
+def test_export_preserves_segment_newline_bytes(tmp_path: Path) -> None:
+    """导出保留镜像段的原始换行字节，不在 Windows 上改写为 LF"""
+    local_root = tmp_path / "ledger"
+    local_root.mkdir()
+    (local_root / "a.jsonl").write_bytes(b'{"a":1}\r\n')
+    output = tmp_path / "export.jsonl"
+
+    assert _run_export(tmp_path, local_root, output) == 0
+    assert output.read_bytes() == b'{"a":1}\r\n'
+
+
 @posix_only
 def test_export_limits_fail_closed_and_keep_previous_output(
     tmp_path: Path, monkeypatch, capsys

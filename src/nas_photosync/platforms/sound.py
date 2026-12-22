@@ -461,7 +461,7 @@ class SoundPlayer:
             except (OSError, subprocess.SubprocessError) as exc:
                 self._warn_once(
                     f"desktop:{command}",
-                    "桌面提示音播放失败（%s）: %s，将尝试下一后端",
+                    "Desktop audio playback failed (%s): %s; trying next backend",
                     command,
                     exc,
                 )
@@ -513,7 +513,7 @@ class SoundPlayer:
             except (OSError, subprocess.SubprocessError) as exc:
                 self._warn_once(
                     "buzzer:beep",
-                    "beep 播放失败: %s，回退为控制台响铃",
+                    "beep failed: %s; falling back to console bell",
                     exc,
                 )
                 return self._console_bell_result()

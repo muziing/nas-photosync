@@ -763,15 +763,40 @@ class SSHBackend:
         Returns:
             ``subprocess.run`` 的执行结果
         """
-        result = subprocess.run(
-            self.config.ssh_base_cmd() + [command],
-            input=input_text,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors=errors,
-            timeout=timeout,
-        )
+        if input_text is not None:
+            # Windows 下 subprocess 文本模式 input 会把 \n 转成 \r\n；改用
+            # UTF-8 字节输入并手动解码输出，保证远端文本保持 LF 行尾。
+            raw_result: Any = subprocess.run(
+                self.config.ssh_base_cmd() + [command],
+                input=input_text.encode("utf-8"),
+                capture_output=True,
+                timeout=timeout,
+            )
+            stdout_value = raw_result.stdout
+            stderr_value = raw_result.stderr
+            if isinstance(stdout_value, (bytes, bytearray)):
+                stdout = bytes(stdout_value).decode("utf-8", errors=errors)
+            else:
+                stdout = str(stdout_value or "")
+            if isinstance(stderr_value, (bytes, bytearray)):
+                stderr = bytes(stderr_value).decode("utf-8", errors=errors)
+            else:
+                stderr = str(stderr_value or "")
+            result = subprocess.CompletedProcess(
+                raw_result.args,
+                raw_result.returncode,
+                stdout=stdout,
+                stderr=stderr,
+            )
+        else:
+            result = subprocess.run(
+                self.config.ssh_base_cmd() + [command],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors=errors,
+                timeout=timeout,
+            )
         if check and result.returncode != 0:
             stderr = (result.stderr or "").strip()
             raise RuntimeError(
@@ -1717,7 +1742,11 @@ class SSHBackend:
                 )
 
         with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".sftp", delete=False, encoding="utf-8"
+            mode="w",
+            suffix=".sftp",
+            delete=False,
+            encoding="utf-8",
+            newline="\n",
         ) as handle:
             handle.write("\n".join(commands))
             batch_file = handle.name

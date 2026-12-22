@@ -73,6 +73,7 @@ class PrivateRotatingFileHandler(RotatingFileHandler):
                 self.mode,
                 encoding=self.encoding,
                 errors=self.errors,
+                newline="\n",
             )
         except BaseException:
             os.close(fd)

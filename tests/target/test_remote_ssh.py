@@ -248,7 +248,26 @@ class TestSSHBackendCommands:
             f"cat -- > {tmp_path}",
             f"mv -f -- {tmp_path} /ledger/host/a.jsonl",
         ]
-        assert run.call_args_list[1].kwargs["input"] == "line\n"
+        assert run.call_args_list[1].kwargs["input"] == b"line\n"
+        assert "text" not in run.call_args_list[1].kwargs
+
+    def test_run_with_input_uses_bytes_and_decodes_output(self, backend):
+        """带 stdin 的远端命令使用 UTF-8 字节输入并解码字节输出"""
+        raw_result = subprocess.CompletedProcess(
+            args=[],
+            returncode=0,
+            stdout="ok 中文\n".encode(),
+            stderr=b"warn\n",
+        )
+        with patch(
+            "nas_photosync.target.sftp.subprocess.run", return_value=raw_result
+        ) as run:
+            result = backend._run("cat > /tmp/a", input_text="line\n")
+
+        assert result.stdout == "ok 中文\n"
+        assert result.stderr == "warn\n"
+        assert run.call_args.kwargs["input"] == b"line\n"
+        assert "text" not in run.call_args.kwargs
 
     def test_write_text_atomic_without_parent(self, backend):
         """根目录下文件不调用 mkdir"""
