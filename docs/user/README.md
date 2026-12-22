@@ -3,7 +3,7 @@
 > 文档类型：用户文档入口
 > 状态：当前
 > 读者：使用 NAS PhotoSync 同步相机照片的用户
-> 最后更新：2026-12-20
+> 最后更新：2026-12-22
 
 ---
 
@@ -93,7 +93,7 @@
 | 查看所有配置字段、默认值、校验规则和常见修改入口 | [`configuration.md`](configuration.md) |
 | 查询命令、参数和退出码 | [`commands.md`](commands.md) |
 | 了解日常同步、快速跳过、缓存和日志 | [`daily-use.md`](daily-use.md) |
-| 配置声音、桌面通知或手机无头推送 | [`notifications.md`](notifications.md) |
+| 配置声音、桌面通知或手机无头推送（含 Linux 蜂鸣器 `beep` 的系统准备） | [`notifications.md`](notifications.md) |
 | 判断某张卡或 U 盘会不会被识别 | [`supported-cards.md`](supported-cards.md) |
 | 核验卡片是否已安全备份、能否格式化 | [`ledger-and-recovery.md`](ledger-and-recovery.md)（`verify-card`） |
 | 在无 NAS/离线环境下预览目标路径和候选 | [`commands.md`](commands.md)（`preview`） |

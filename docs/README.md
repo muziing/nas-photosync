@@ -2,7 +2,7 @@
 
 > 文档类型：文档总索引
 > 状态：当前
-> 最后更新：2026-12-21
+> 最后更新：2026-12-22
 
 本文是 NAS PhotoSync 的文档地图，按读者角色和任务分流。用户文档和开发文档已经分到两套目录，避免把设计文档当用户手册，也避免在多个文档中寻找同一个事实。
 
@@ -74,7 +74,7 @@ docs/
 | [`user/configuration.md`](user/configuration.md) | 配置字段、默认值、取值、适用平台、常见修改入口 |
 | [`user/commands.md`](user/commands.md) | CLI 命令、参数、退出码、锁行为 |
 | [`user/daily-use.md`](user/daily-use.md) | 日常同步流程、快速跳过、缓存、日志、卸载、并发与失败重试 |
-| [`user/notifications.md`](user/notifications.md) | 声音、桌面通知、平台降级、开关 |
+| [`user/notifications.md`](user/notifications.md) | 声音（含 Linux 蜂鸣器系统准备）、桌面通知、平台降级、开关 |
 | [`user/ledger-and-recovery.md`](user/ledger-and-recovery.md) | 账本、缓存、恢复、对账、审计、定时维护 |
 | [`user/supported-cards.md`](user/supported-cards.md) | 会识别/会拒绝的设备、识别策略、RAW 现状 |
 | [`user/troubleshooting.md`](user/troubleshooting.md) | 按症状排障 |
@@ -126,7 +126,7 @@ docs/
 | 配置字段、默认值、适用平台 | [`user/configuration.md`](user/configuration.md) |
 | 用户命令、参数、退出码 | [`user/commands.md`](user/commands.md) |
 | 日常同步、快速跳过、缓存、卸载 | [`user/daily-use.md`](user/daily-use.md) |
-| 声音与桌面通知的用户行为 | [`user/notifications.md`](user/notifications.md) |
+| 声音与桌面通知的用户行为、Linux 蜂鸣器准备 | [`user/notifications.md`](user/notifications.md) |
 | 账本的用户语义与恢复操作 | [`user/ledger-and-recovery.md`](user/ledger-and-recovery.md) |
 | 设备识别规则与拒绝原因 | [`user/supported-cards.md`](user/supported-cards.md) |
 | 按症状排障 | [`user/troubleshooting.md`](user/troubleshooting.md) |

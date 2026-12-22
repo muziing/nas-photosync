@@ -3,7 +3,7 @@
 > Document type: configuration reference
 > Status: current (v2)
 > Platforms: Linux / Windows
-> Last updated: 2026-12-21
+> Last updated: 2026-12-22
 
 This page is the authoritative reference for the **v2** configuration. v2 is
 grouped by `source`, `destination`, `transfer`, `state`, `cache`, `feedback`,
@@ -699,7 +699,11 @@ path is refused.
 See [`notifications.en.md`](notifications.en.md) for trigger timing, platform
 backend selection, notification events, and recommended combinations; common
 container, NAS-local and headless combinations (such as setting sound and
-notifications to `"off"`) are also documented there.
+notifications to `"off"`) are also documented there. The Linux buzzer is not a
+Python dependency: `buzzer` / `auto` mode relies on the system `beep` command or
+a writable `/dev/console`; see section 1.4 of
+[`notifications.en.md`](notifications.en.md) for per-distribution installation,
+device-permission and verification steps.
 
 ### 9.3 `hooks`
 

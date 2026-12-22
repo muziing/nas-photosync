@@ -3,7 +3,7 @@
 > 文档类型：配置字段参考
 > 状态：当前（v2）
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-21
+> 最后更新：2026-12-22
 
 本页是 NAS PhotoSync **v2** 配置文件的权威说明。v2 按 `source` / `destination` / `transfer` / `state` / `cache` / `feedback` / `hooks` 分组；旧版配置会在内存中迁移，并建议执行 `nasphotosync config migrate` 写回（默认写回；`--write` 为显式写法，`--dry-run` 只预览）。
 
@@ -476,7 +476,7 @@ POSIX 下日志目录为 `0700`，日志文件为 `0600`；日志路径是符号
 | `feedback.notifications.notify_ejected` | `true` | 程序自动卸载卡片后是否通知 |
 | `feedback.notifications.show_mount_point` | `true` | 通知中是否显示挂载点 |
 
-触发时机、平台后端选择、通知事件与推荐组合示例见[`notifications.md`](notifications.md)；容器、NAS 本机和无头环境的常见组合（例如把声音与通知设为 `"off"`）也在该文档中给出。
+触发时机、平台后端选择、通知事件与推荐组合示例见[`notifications.md`](notifications.md)；容器、NAS 本机和无头环境的常见组合（例如把声音与通知设为 `"off"`）也在该文档中给出。Linux 蜂鸣器不是 Python 依赖：`buzzer` / `auto` 模式依赖系统 `beep` 命令或可写的 `/dev/console`，各发行版的安装、设备权限与验证步骤见 [`notifications.md`](notifications.md) 第 1.4 节。
 
 ### 9.3 `hooks`
 

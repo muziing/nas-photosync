@@ -3,7 +3,7 @@
 > Document type: User documentation entry
 > Status: Current
 > Audience: Users syncing camera photos to a NAS with NAS PhotoSync
-> Last updated: 2026-12-20
+> Last updated: 2026-12-22
 
 ---
 
@@ -120,7 +120,7 @@ such as the sync pipeline, fast skip and cache.
 | See every configuration field, default, validation rule, and common edit entry point | [`configuration.en.md`](configuration.en.md) |
 | Look up commands, options, and exit codes | [`commands.en.md`](commands.en.md) |
 | Learn daily syncing, fast skip, cache, and logs | [`daily-use.en.md`](daily-use.en.md) |
-| Configure sound, desktop notifications, or headless push | [`notifications.en.md`](notifications.en.md) |
+| Configure sound, desktop notifications, or headless push (including Linux buzzer `beep` system setup) | [`notifications.en.md`](notifications.en.md) |
 | Check whether a card or USB drive will be recognized | [`supported-cards.en.md`](supported-cards.en.md) |
 | Verify whether a card is safely backed up / safe to format | [`ledger-and-recovery.en.md`](ledger-and-recovery.en.md) (`verify-card`) |
 | Preview target paths and candidates without NAS access | [`commands.en.md`](commands.en.md) (`preview`) |
