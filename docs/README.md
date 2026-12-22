@@ -185,7 +185,7 @@ docs/
 | [`dev/design/backend-architecture.md`](dev/design/backend-architecture.md) | 当前 | 目标后端契约与扩展方式 |
 | [`dev/design/webdav-backend-design.md`](dev/design/webdav-backend-design.md) | 已实现 | 原生 WebDAV 后端设计与已知限制 |
 | [`dev/design/docker-deployment-design.md`](dev/design/docker-deployment-design.md) | 当前 | 镜像结构、挂载与权限、分发、升级回滚 |
-| [`dev/design/pypi-distribution-design.md`](dev/design/pypi-distribution-design.md) | 已发布（0.9.0，2026-12-21） | PyPI 发布前置工作、产物、发布通道与系统集成 |
+| [`dev/design/pypi-distribution-design.md`](dev/design/pypi-distribution-design.md) | 已发布（0.9.1，2026-12-22） | PyPI 发布前置工作、产物、发布通道与系统集成 |
 | [`dev/release.md`](dev/release.md) | 当前 | 发布检查清单与操作步骤 |
 | [`dev/test-plans/windows-test-plan.md`](dev/test-plans/windows-test-plan.md) | 已执行 | Windows 回归清单、步骤、结果与 BLOCKED 项 |
 | [`dev/test-plans/nas-docker-test-plan.md`](dev/test-plans/nas-docker-test-plan.md) | 已执行 | NAS Docker 验收清单、结果、未覆盖项 |

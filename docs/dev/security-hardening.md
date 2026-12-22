@@ -1,8 +1,8 @@
 # 安全加固完成基线
 
 > 文档类型：安全加固记录 / 已完成基线
-> 状态：已完成（SEC-01～SEC-14，S0/S1/S2 全部完成，发布链已随 0.8.0 / 0.9.0 完成线上验证）
-> 最后更新：2026-12-21
+> 状态：已完成（SEC-01～SEC-14，S0/S1/S2 全部完成，发布链已随 0.8.0 / 0.9.0 / 0.9.1 完成线上验证）
+> 最后更新：2026-12-22
 > 读者：维护者、贡献者、评估安全边界与发布门禁的开发者
 >
 > 相关文档：
@@ -76,7 +76,7 @@
 
 - Actions 固定 40 位 commit SHA 并由 Dependabot 人工审核更新；`twine`、`uv_build` 锁定，CI/发布统一 `--locked` 与 `uv build --no-build-isolation`；运行时依赖声明兼容上界并锁定哈希；pre-commit hook `rev` 固定 SHA。
 - 发布 workflow 限制发布事件、校验 tag 祖先与版本一致，`SHA256SUMS` 独立产物在上传前复核；构建与发布 job 最小权限分离。
-- environment 审批、分支/tag 保护与签名属于仓库外部设置，操作要求见 [`release.md`](release.md)，设计理由见 [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md) §6；发布 workflow 已随 0.8.0（2026-12-20）与 0.9.0（2026-12-21）的 TestPyPI 演练、正式 PyPI/GHCR 发布与 SSH 签名 tag 完成线上验证。
+- environment 审批、分支/tag 保护与签名属于仓库外部设置，操作要求见 [`release.md`](release.md)，设计理由见 [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md) §6；发布 workflow 已随 0.8.0（2026-12-20）、0.9.0（2026-12-21）与 0.9.1（2026-12-22）的 TestPyPI 演练、正式 PyPI/GHCR 发布与 SSH 签名 tag 完成线上验证。
 
 ### SEC-05 账本完整性、事件 schema 与 outbox 原子性
 
