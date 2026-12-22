@@ -3,7 +3,7 @@
 > 文档类型：使用指南
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-21
+> 最后更新：2026-12-22
 
 NAS PhotoSync 通过声音和桌面通知告诉你同步结果。它们都是辅助反馈：即使音频服务或通知守护不可用，同步也会正常完成，只在日志中记录降级原因。
 
@@ -93,7 +93,8 @@ beep → /dev/console
 
 **Windows**：
 
-- 通过 PowerShell 发送 WinRT Toast；
+- 通过 PowerShell 发送 WinRT Toast，优先使用 Windows PowerShell 5.1，找不到时尝试 `pwsh`；PowerShell 7 下 WinRT Toast 类型可能不可用，会自动回退气泡通知；
+- 标题/正文支持中文、多行文本与 emoji，不依赖控制台代码页；异常控制字符会被安全清理，不会导致通知丢失；终端乱码不代表通知文字损坏；
 - 如果 NAS PhotoSync 的 AUMID 未注册（例如没有开始菜单快捷方式），Windows 11会静默丢弃 Toast，程序自动回退为气泡通知，系统里可能显示为「Windows PowerShell 5.1」；
 - 不依赖 D-Bus；
 - Windows 不自动卸载卡片，因此不会出现卸载通知；

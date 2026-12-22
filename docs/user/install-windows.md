@@ -3,7 +3,7 @@
 > 文档类型：平台安装指南
 > 状态：当前
 > 适用平台：Windows 10/11
-> 最后更新：2026-12-20
+> 最后更新：2026-12-22
 
 Windows 上使用本地 `watch` 模式：运行一次命令，等待一张卡并同步一次后退出（单次模式）。Windows 不提供内置的自动触发、自动卸载和开机自启；需要长期无人值守时，可用 Windows 任务计划在登录时或按设定周期重复运行单次`nasphotosync watch`（每次只处理一张卡），不建议依赖常驻循环 `--loop`。
 
@@ -54,8 +54,31 @@ ssh -p 22 -i "$env:USERPROFILE\.ssh\id_ed25519" YOUR_NAS_USER@YOUR_NAS_HOST "ech
 ## 5. Windows 平台行为
 
 - 配置、状态和缓存默认位于 `%USERPROFILE%` 下：配置为`%USERPROFILE%\.config\nas-photosync\config.yaml`，日志为`%USERPROFILE%\.local\share\nas-photosync\logs\nasphotosync.log`，日志主体以英文为主；
+- 配置文件必须保存为 UTF-8（可带 BOM，推荐无 BOM）；不要保存为 ANSI/GBK 或 UTF-16，加载失败时会提示另存为 UTF-8 并返回退出码 2，详见 [`configuration.md`](configuration.md) 第 1 节；
 - 文件名中 Windows 不允许的字符会被替换为 `_`，保留设备名会加前缀；
 - 使用 `backend: sftp` 时需要系统 `ssh`/`sftp`；使用 `backend: webdav` 时需要`nas-photosync[webdav]` 可选依赖（安装命令见[`quickstart.md`](quickstart.md)）。
+
+### 5.1 Windows 终端与编码
+
+- 在普通 Windows 控制台中直接运行 `nasphotosync` 通常可正常显示中文；启动脚本 `scripts\nas-photosync-watch.cmd` 不会改变当前会话代码页；
+- 在 Windows PowerShell 5.1 中重定向或通过管道捕获中文输出可能出现乱码。推荐使用 PowerShell 7，或在运行前设置 UTF-8 编码：
+
+  ```powershell
+  $env:PYTHONUTF8 = '1'
+  [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+  [Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false)
+  $OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+  nasphotosync watch --help
+  ```
+
+  供程序读取结果时优先使用 `--json`，不受控制台代码页影响；
+- 日志文件为 UTF-8，查看时请显式指定编码：
+
+  ```powershell
+  Get-Content -Encoding UTF8 -Tail 100 -Wait "$env:USERPROFILE\.local\share\nas-photosync\logs\nasphotosync.log"
+  ```
+
+- 通知中的中文、多行与 emoji 不受终端编码影响；终端乱码不代表通知内容损坏。
 
 不自动触发、不自动卸载、不开机自启与不支持 PTP/MTP 的限制及任务计划用法见本文开头；盘符自动枚举与 `--mount-point E:\` 显式指定见第 4 节。
 

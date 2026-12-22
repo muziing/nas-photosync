@@ -3,7 +3,7 @@
 > Document type: Platform installation guide
 > Status: Current
 > Platforms: Windows 10/11
-> Last updated: 2026-12-20
+> Last updated: 2026-12-22
 
 Windows uses local `watch` mode: one run waits for one card, syncs once, then
 exits (single-shot). Windows has no built-in auto-trigger, automatic eject, or
@@ -78,11 +78,43 @@ and exit codes.
   `%USERPROFILE%\.config\nas-photosync\config.yaml`, and logs are
   `%USERPROFILE%\.local\share\nas-photosync\logs\nasphotosync.log`, mainly in
   English;
+- The config file must be saved as UTF-8 (a BOM is accepted, no BOM is
+  recommended); do not save it as ANSI/GBK or UTF-16. On load failure the
+  program suggests saving as UTF-8 and returns exit code 2; see section 1 of
+  [`configuration.en.md`](configuration.en.md);
 - Characters invalid on Windows filenames are replaced with `_`, and reserved
   device names get a prefix;
 - `backend: sftp` needs system `ssh`/`sftp`; `backend: webdav` needs the
   `nas-photosync[webdav]` extra (install command in
   [`quickstart.en.md`](quickstart.en.md)).
+
+### 5.1 Windows terminals and encoding
+
+- Running `nasphotosync` directly in a normal Windows console usually displays
+  Chinese correctly; the `scripts\nas-photosync-watch.cmd` launcher does not
+  change the current session code page;
+- Redirecting or piping Chinese output in Windows PowerShell 5.1 may produce
+  garbled text. Prefer PowerShell 7, or set UTF-8 encoding before running:
+
+  ```powershell
+  $env:PYTHONUTF8 = '1'
+  [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+  [Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false)
+  $OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+  nasphotosync watch --help
+  ```
+
+  For programmatic consumption, prefer `--json`, which is independent of the
+  console code page;
+- Log files are UTF-8; read them with an explicit encoding:
+
+  ```powershell
+  Get-Content -Encoding UTF8 -Tail 100 -Wait "$env:USERPROFILE\.local\share\nas-photosync\logs\nasphotosync.log"
+  ```
+
+- Chinese, multi-line text, and emoji in notifications are independent of the
+  terminal encoding; garbled terminal text does not mean the notification
+  content is corrupted.
 
 See the introduction for the limits (no automatic trigger, eject, startup
 integration or PTP/MTP) and Task Scheduler usage; see section 4 for drive-letter

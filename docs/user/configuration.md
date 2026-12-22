@@ -3,7 +3,7 @@
 > 文档类型：配置字段参考
 > 状态：当前（v2）
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-21
+> 最后更新：2026-12-22
 
 本页是 NAS PhotoSync **v2** 配置文件的权威说明。v2 按 `source` / `destination` / `transfer` / `state` / `cache` / `feedback` / `hooks` 分组；旧版配置会在内存中迁移，并建议执行 `nasphotosync config migrate` 写回（默认写回；`--write` 为显式写法，`--dry-run` 只预览）。
 
@@ -24,6 +24,8 @@
 nasphotosync --config ~/nas-photosync.yaml watch
 nasphotosync watch --config ~/nas-photosync.yaml
 ```
+
+配置文件必须保存为 UTF-8（可带 BOM，推荐无 BOM）；不要保存为 ANSI/GBK 或 UTF-16，Windows 记事本请在“另存为”中选择 UTF-8。编码不正确时，程序会提示另存为 UTF-8 并返回退出码 2，不会打印堆栈或覆盖原文件。
 
 ### 1.1 必填项与推荐默认值
 
@@ -517,9 +519,9 @@ hooks:
 - `started` 钩子在持有同步操作锁时同步执行，最坏耗时为匹配命令超时之和，会推迟扫描开始；建议为 `started` 订阅使用较短超时或快速脚本；
 - 普通 U 盘良性跳过、锁冲突不触发钩子；
 - 任意字段非法的条目会被禁用并记录 warning；
-- 命令通过 stdin 接收 UTF-8 JSON，通过 `NASPHOTOSYNC_*` 环境变量接收字段；
+- 命令通过 stdin 接收 UTF-8 JSON 对象（含中文时兼容 Windows PowerShell 5.1 等宿主），通过 `NASPHOTOSYNC_*` 环境变量接收字段；脚本必须使用标准 JSON 解析器（如 `ConvertFrom-Json` 或 `json.load`），不要用字符串切片；
 - 超时、非零退出、命令不存在只记录 warning，不影响同步结果和退出码，也不阻断后续结果或 `ejected` 事件；
-- 命令 stdout/stderr 被捕获，不会污染 `sync --json`；
+- 命令 stdout/stderr 被捕获，不会污染 `sync --json`；hook 脚本输出诊断或日志时建议使用 UTF-8；
 - 推荐使用 argv 列表，尤其在 Windows 上；需要管道/重定向时写包装脚本；
 - 不要在命令行参数中写 token 或主题名，由脚本读取环境变量或受保护文件；
 - 无头推送示例（ntfy）见 [`notifications.md`](notifications.md)；

@@ -14,13 +14,17 @@
 | `check-wheel.py` | 检查 wheel 必需运行数据、禁止内容与 metadata（含 `webdav` extra 与基础依赖隔离） |
 | `check-sdist.py` | 检查 sdist 必需用户脚本，拒绝个人笔记、过程文档与 `devtools/` |
 | `check-docker-image.py` | 在无网络、丢弃全部 capability、只读根文件系统与 `no-new-privileges` 的隔离容器中校验默认镜像不含 httpx、`WITH_WEBDAV=1` 镜像可导入 httpx |
-| `check-windows-compat.py` | 静态检查测试中的 Windows 不兼容模式（非法 UTF-8 `os.fsdecode`、未保护的符号链接/FIFO、控制字符路径、本地路径校验中的 POSIX 根路径字面量） |
-| `webdav_probe.py` | 原生 WebDAV 实机探测：TLS/认证/PROPFIND/MOVE 语义与上传限制，只操作指定测试根目录；TLS 校验失败即标 FAIL 停止发送凭据（仅 `--insecure` 跳过校验），明文 HTTP 需显式 `--allow-insecure-http` |
+| `check-windows-compat.py` | 静态检查测试与脚本中的 Windows 不兼容模式（非法 UTF-8 `os.fsdecode`、未保护的符号链接/FIFO、控制字符路径、POSIX 根路径字面量、直接调用 PowerShell/cmd、Python 子进程缺少 `-X utf8`、PowerShell 日志混写、`.cmd` 编码约定） |
+| `run-precommit-pytest.py` | pre-commit 跨平台 pytest 入口：设置 `PYTHONUTF8=1`，Windows 使用 `--no-cov`，POSIX 收集覆盖率 |
+| `run-shellcheck.py` | pre-commit 跨平台 shellcheck 包装：POSIX 已安装时检查脚本，Windows 或未安装时提示跳过 |
+| `webdav_probe.py` | 原生 WebDAV 实机探测：TLS/认证/PROPFIND/MOVE 语义与上传限制，只操作指定测试根目录；TLS 校验失败即标 FAIL 停止发送凭据（仅 `--insecure` 跳过校验），明文 HTTP 需显式 `--allow-insecure-http`；URL 用 IP 而证书 SAN 为主机名时可用 `--tls-server-name` |
 | `windows/setup-win-e2e.ps1` | 创建 Windows 实机验收的隔离目录与测试配置 |
 | `windows/run-win-smoke.ps1` | Windows 自动化冒烟检查（不访问真实 NAS/读卡器） |
 | `windows/config.win-e2e.example.yaml` | Windows 实机验收配置模板 |
 
 这些脚本通过 `.pre-commit-config.yaml`、`.github/workflows/` 和`docs/dev/development.md` 中的命令统一调用。新增开发脚本时放到本目录，并在此表登记，不要放到 `scripts/` 用户脚本目录。
+
+Windows 编码约定：`devtools/*.py` 独立脚本入口调用标准流 `reconfigure(errors="replace")`，避免非 UTF-8 控制台或管道下中文 `print` 抛 `UnicodeEncodeError`；`devtools/windows/*.ps1` 使用 UTF-8 带 BOM，`run-win-smoke.ps1` 将控制台/管道编码统一为 UTF-8 并用单一 UTF-8 无 BOM、LF 行尾函数写日志；`scripts/nas-photosync-watch.cmd` 为纯 ASCII，不修改调用者代码页。已具备保护的文件包括 `check-docstrings.py` 与 `webdav_probe.py`，其余脚本同样由测试静态检查。验证命令为 `uv run python devtools/check-windows-compat.py` 与 `uv run pytest tests/integration/test_scripts.py --no-cov`。
 
 ---
 

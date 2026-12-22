@@ -3,7 +3,7 @@
 > Document type: Command reference
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-20
+> Last updated: 2026-12-22
 
 The command entry point is `nasphotosync`. After installing from PyPI you can run
 it directly; in a source checkout use `uv run nasphotosync ...` or activate the
@@ -530,6 +530,9 @@ usually return:
 ## 14. Logs
 
 - `watch` and manual `sync` write to `logging.file`;
+- log files are always UTF-8 (no BOM, LF line endings) and log messages are
+  mainly in English for cross-language search; this also applies to Task
+  Scheduler and service environments without a console;
 - udev and systemd timers also write to the journal;
 - control characters (ESC, newline, tab, NUL, and so on) in output and logs
   are escaped as visible sequences to prevent terminal pollution or forged log
@@ -537,11 +540,18 @@ usually return:
 - logs never record GPS coordinates or sensitive EXIF fields such as serial
   numbers, owner, artist, and copyright;
 - `--json` output is always valid JSON; field names, status values and warning
-  codes are never translated.
+  codes are never translated;
+- If capturing Chinese output in Windows PowerShell 5.1 produces garbled text,
+  see section 5.1 of [`install-windows.en.md`](install-windows.en.md); prefer
+  `--json` when consuming output programmatically.
 
 ```bash
 tail -f ~/.local/share/nas-photosync/logs/nasphotosync.log
 sudo journalctl -u nas-photosync-trigger@* -f
+```
+
+```powershell
+Get-Content -Encoding UTF8 -Tail 100 -Wait "$env:USERPROFILE\.local\share\nas-photosync\logs\nasphotosync.log"
 ```
 
 ---
@@ -591,7 +601,11 @@ is `0700`, and a failed save preserves the original config. `config migrate`
 writes the migrated v2 configuration by default (`--write` is an explicit
 equivalent) and removes deprecated fields while keeping a `0600`
 `config.yaml.bak` backup; with `--dry-run` it only reports whether migration is
-needed without modifying the file. See section 3 of
+needed without modifying the file. If the config file is not valid UTF-8 (for
+example, saved as GBK/ANSI or UTF-16), `config init --force` and `config
+migrate` report an encoding error, return exit code 2, and leave the original
+file untouched; save it as UTF-8 (a BOM is accepted, no BOM is recommended) or
+back it up and remove it first. See section 3 of
 [`configuration.en.md`](configuration.en.md) for the v1 → v2 migration map and
 loading rules.
 

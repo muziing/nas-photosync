@@ -3,7 +3,7 @@
 > Document type: configuration reference
 > Status: current (v2)
 > Platforms: Linux / Windows
-> Last updated: 2026-12-21
+> Last updated: 2026-12-22
 
 This page is the authoritative reference for the **v2** configuration. v2 is
 grouped by `source`, `destination`, `transfer`, `state`, `cache`, `feedback`,
@@ -34,6 +34,12 @@ also pass `--config` explicitly:
 nasphotosync --config ~/nas-photosync.yaml watch
 nasphotosync watch --config ~/nas-photosync.yaml
 ```
+
+The configuration file must be saved as UTF-8 (a BOM is accepted, no BOM is
+recommended); do not save it as ANSI/GBK or UTF-16. In Windows Notepad, choose
+UTF-8 in “Save as”. When the encoding is invalid, the program suggests saving as
+UTF-8 and returns exit code 2 without a traceback or overwriting the original
+file.
 
 ### 1.1 Required fields and recommended defaults
 
@@ -751,12 +757,15 @@ Events:
 - Benign skips such as ordinary USB drives and lock contention do not trigger
   hooks;
 - Any invalid entry is disabled with a warning;
-- Commands receive a UTF-8 JSON object on stdin and `NASPHOTOSYNC_*` environment
-  variables;
+- Commands receive a UTF-8 JSON object on stdin (compatible with hosts such as
+  Windows PowerShell 5.1 even when values contain Chinese) and `NASPHOTOSYNC_*`
+  environment variables; scripts must use a standard JSON parser such as
+  `ConvertFrom-Json` or `json.load` instead of slicing strings;
 - Timeouts, non-zero exits and missing commands only log a warning and never
   change the sync result or exit code, nor block subsequent result or `ejected`
   events;
-- stdout/stderr are captured and never pollute `sync --json`;
+- stdout/stderr are captured and never pollute `sync --json`; hook scripts
+  should write diagnostics and logs in UTF-8;
 - argv lists are recommended, especially on Windows; use a wrapper script when
   pipes or redirection are needed;
 - Do not put tokens or topic names in command arguments; read them from

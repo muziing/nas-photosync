@@ -1,8 +1,8 @@
 # NAS PhotoSync Windows 实机验收指南
 
 > 文档类型：实机验收指南
-> 状态：已执行（2026-12-11 全量回归；2026-12-15 补充 Python 3.12/3.13/3.14）
-> 最后更新：2026-12-20
+> 状态：已执行（2026-12-11 全量回归；2026-12-15 补充 Python 3.12/3.13/3.14；2026-12-22 编码专项自动化回归通过，新增中文/特殊字符实机项待复验）
+> 最后更新：2026-12-22
 > 读者：执行 Windows 实机回归的维护者
 >
 > 相关文档：
@@ -38,7 +38,7 @@ Windows 不设计 udev 自动触发、自动卸载、MTP/PTP、开机自启；�
 | R-06 | 固定盘读卡器 | BusType 不可用时 `--mount-point` 可处理 | BLOCKED：无硬件 |
 | R-07 | 普通 U 盘 | 忽略并继续等待，无声音/无通知、不访问 NAS | 通过 |
 | R-08 | 卡片标识一致性 | 同一张卡在内置/USB 读卡器间标识一致 | 通过 |
-| R-09 | 含空格路径 | 项目、配置、缓存路径含空格均可运行 | 通过 |
+| R-09 | 含空格与非 ASCII 路径 | 项目、配置、缓存、日志、挂载点路径含空格或中文均可运行，配置保持 UTF-8 无 BOM | 通过（2026-12-22 新增中文路径项待实机复验） |
 | R-10 | 启动前已插卡 | 立即识别并同步一次，退出 0 | 通过 |
 | R-11 | 启动后插卡 | 轮询发现并同步，退出 0 | 通过 |
 | R-12 | 无卡超时 | 退出 3，收到等待超时通知 | 通过 |
@@ -59,11 +59,11 @@ Windows 不设计 udev 自动触发、自动卸载、MTP/PTP、开机自启；�
 | R-27 | Toast 回退 | Toast 不可用时出现气泡通知 | 通过 |
 | R-28 | 通知开关 | mode、notify_started、notify_no_photos、show_mount_point 生效 | 通过 |
 | R-29 | 预检失败通知 | 非法参数/缺少 OpenSSH 时退出 2 且收到错误通知 | 通过 |
-| R-30 | 中文、多行与特殊字符 | 标题/正文中文、换行、特殊字符不乱码不破坏脚本 | 通过 |
+| R-30 | 中文、多行与特殊字符 | 标题/正文中文、多行、emoji、`&<>` 与控制字符/孤立代理项不乱码不破坏脚本，Toast XML 可严格解析 | 通过（2026-12-22 新增控制字符/孤立代理项/emoji 项待实机复验） |
 | R-31 | PowerShell 缺失 | 跳过通知、记录一次警告，同步不受影响 | 通过 |
 | R-32 | 卸载通知不出现 | Windows 不卸载，notify_ejected 不触发 | 通过 |
 | R-33 | 自动化测试 | 无 POSIX 导入错误，Windows 专属分支执行，无失败/错误 | 通过 |
-| R-34 | 启动脚本 | `scripts\nas-photosync-watch.cmd` 参数透传正常 | 通过 |
+| R-34 | 启动脚本 | `scripts\nas-photosync-watch.cmd` 参数透传正常；脚本为纯 ASCII、不修改会话代码页 | 通过 |
 | R-35 | 测试配置模板 | feedback.sound / feedback.notifications 生效 | 通过 |
 | R-36 | 日志干净 | 无 Traceback 与 POSIX 专属命令导致的异常 | 通过 |
 
@@ -102,7 +102,34 @@ powershell -ExecutionPolicy Bypass -File devtools\windows\run-win-smoke.ps1
 powershell -ExecutionPolicy Bypass -File devtools\windows\run-win-smoke.ps1 -IncludeLint
 ```
 
-脚本检查 uv、依赖同步、CLI 导入、时区数据、watch 帮助与全量测试。通过标准：脚本输出全部通过；测试无 failed/error；允许 skipped，但需记录原因（Windows 与 Linux 跳过集合不同，以“无失败、无错误”为准）。日志保存在测试目录 logs 下。本文不记录具体 passed/skipped 数量，避免随测试套件变化漂移。
+脚本检查 uv、依赖同步、CLI 导入、时区数据、watch 帮助与全量测试。Windows 跳过大量 POSIX 用例，因此全量测试固定使用 `--no-cov`，覆盖率门禁只在 Linux 覆盖率作业执行。通过标准：脚本输出全部通过；测试无 failed/error；允许 skipped，但需记录原因（Windows 与 Linux 跳过集合不同，以“无失败、无错误”为准）。脚本在开始前把本进程 `[Console]::OutputEncoding`、`[Console]::InputEncoding` 与 `$OutputEncoding` 统一为 UTF-8 无 BOM，日志使用单一 UTF-8 无 BOM、LF 行尾写入函数；日志保存在测试目录 logs 下，可用 `Get-Content -Encoding UTF8` 查看，冒烟后确认日志可严格按 UTF-8 解码、无 NUL 且中文 `watch --help` 可读：
+
+```powershell
+$log = Get-ChildItem "$TestRoot\logs\smoke-*.log" | Sort-Object LastWriteTime | Select-Object -Last 1
+Get-Content -LiteralPath $log.FullName -Encoding UTF8 -TotalCount 20
+```
+
+另需在**清除 `PYTHONUTF8` / `PYTHONIOENCODING`** 的普通 PowerShell 会话中运行编码子集，验证测试自洽而非依赖全局 UTF-8 环境；CI 的 `test-windows` 作业同样包含 `PYTHONUTF8=0` 步骤：
+
+```powershell
+Remove-Item Env:PYTHONUTF8 -ErrorAction SilentlyContinue
+Remove-Item Env:PYTHONIOENCODING -ErrorAction SilentlyContinue
+powershell -ExecutionPolicy Bypass -File devtools\windows\run-win-smoke.ps1 -TestRoot $TestRoot
+uv run pytest tests/integration/test_webdav_probe.py tests/integration/test_scripts.py --no-cov
+```
+
+`tests/integration/test_scripts.py` 会自动在 Windows PowerShell 5.1 与 pwsh 7（如已安装）之间覆盖 PowerShell 中文输出与脚本运行时校验；`test_webdav_probe.py` 的中文断言也不依赖 `PYTHONUTF8`。本文不记录具体 passed/skipped 数量，避免随测试套件变化漂移。
+
+TLS 自签证书探测用例补充记录（2026-12-22）：`openssl` 需在 `PATH` 中（缺失时相关用例会自动跳过）：
+
+```powershell
+uv run pytest tests/integration/test_webdav_probe.py -v --no-cov
+```
+
+- `test_probe_self_signed_certificate_with_and_without_ca_file`：实际执行并通过；
+- `test_probe_tls_server_name_overrides_certificate_hostname`：实际执行并通过，验证 `--tls-server-name`；
+- `test_probe_insecure_flag_allows_self_signed_with_warning`：实际执行并通过；
+- 其余 `world-readable password`、`symlink`、父目录符号链接与 FIFO 用例属于 POSIX 专属场景，在 Windows 按预期跳过。
 
 ---
 
@@ -119,20 +146,23 @@ powershell -ExecutionPolicy Bypass -File devtools\windows\run-win-smoke.ps1 -Inc
 - **普通 U 盘（R-07）**：`watch --mount-point "$TestRoot\USB_DRIVE" --timeout 10`，退出 3，不识别为相机卡，不上传。
 - **真实 SD 卡（R-04/R-05/R-15）**：确认盘符后运行 `watch --mount-point E:\ --no-eject` 或不带 `--mount-point` 自动枚举；退出 0，照片上传到 NAS 隔离目录，账本新增事件，同步完成后盘符仍存在。读卡器被识别为固定盘时程序尝试读取 BusType；BusType 失败时使用显式盘符。
 - **第二次运行（R-18）**：同一张卡再次运行，退出 0，无新照片，NAS 照片数量不增加，不重复生成上传事件。
-- **含空格路径（R-09）**：用带空格测试根重新生成配置并运行模拟卡上传，配置/卡/缓存/日志路径含空格仍成功，无路径解析或引号错误。
+- **含空格与非 ASCII 路径（R-09）**：分别用含空格、含中文的 `-TestRoot` 重新生成配置并运行模拟卡上传，配置/卡/缓存/日志/挂载点路径仍成功，无路径解析或引号错误；生成的 `config.yaml` 为 UTF-8 无 BOM，中文值可被 `Config` 正确读回。手工把配置另存为 GBK/ANSI 或 UTF-16 后运行 `nasphotosync --config <path> status`，应返回 2、提示另存为 UTF-8 且无 Traceback/SQLite 数据库写入。
 - **操作锁冲突（R-14）**：窗口 A 用 Python 持有操作锁一段时间，窗口 B 立即运行 watch；B 退出 1，日志提示已有任务运行、不支持多卡/并发；A 释放后可正常同步，无未处理锁异常。
 - **dry-run 与全量参数（R-19/R-20）**：dry-run 只分类不哈希/上传/写清单，NAS 文件数不变；`--full-hash` / `--no-fast-path` 使全部媒体成为候选；`--verify-sample 1` 只校验少量样本。
 - **NAS 失败（R-21）**：临时指向不可达主机，退出 1，失败音与 critical 通知含原因。
 - **自动盘符枚举（R-04/R-05）**：确保目标卡是唯一有效候选后不带 `--mount-point` 运行 watch，能自动枚举真实盘符；多张有效卡时只处理路径第一张，其余记录忽略。
+
+- **特殊字符通知（R-30）**：确认标题/正文含中文、多行、emoji 时显示正常；含 `\x01`、`\x1b`、孤立代理项等异常文本时通知不崩溃且 Toast XML 可解析（自动化单测覆盖，实机用通知测试或构造异常文件名触发失败通知确认无丢失）。Windows 终端中文乱码与通知显示属于不同编码边界，不要据此判定通知失败。
 
 日志检查（R-36）：
 
 ```powershell
 Select-String -Path "$TestRoot\logs\nasphotosync.log" `
     -Pattern 'Traceback|fcntl|os\.uname|findmnt|udisksctl|\bsudo\b|\bbeep\b'
+Get-Content -Encoding UTF8 -Tail 100 "$TestRoot\logs\nasphotosync.log"
 ```
 
-通过标准：没有 Traceback，没有因缺少 POSIX 专属能力导致的异常；允许出现“Windows 不支持自动卸载”等预期提示。
+通过标准：没有 Traceback，没有因缺少 POSIX 专属能力导致的异常，日志可严格按 UTF-8 解码且中文可读；允许出现“Windows 不支持自动卸载”等预期提示。
 
 ---
 
