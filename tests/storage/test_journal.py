@@ -73,6 +73,15 @@ class TestBegin:
         assert record["items"][1]["hash"] == "a" * 64
         assert record["items"][1]["cached"].endswith("DSC_0002.NEF")
 
+    def test_journal_uses_lf_newlines(self, tmp_path):
+        """journal 文件使用 LF 行尾，Windows 下不写入 CRLF"""
+        journal = make_journal(tmp_path)
+        batch_id = journal.begin(make_items(), "/photos")
+        assert batch_id is not None
+        raw = (journal.host_dir / f"{batch_id}.jsonl").read_bytes()
+        assert raw.endswith(b"\n")
+        assert b"\r\n" not in raw
+
     def test_records_nested_name_and_flat_temp_name(self, tmp_path):
         """月度布局写入相对路径，同时记录扁平临时文件名"""
         journal = make_journal(tmp_path)

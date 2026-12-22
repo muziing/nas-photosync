@@ -223,6 +223,25 @@ class TestSftpBatchSafety:
         assert content.count("\n") == 0
         assert not batch_path.exists()
 
+    def test_batch_file_uses_lf_newlines(self, tmp_path: Path) -> None:
+        """批处理临时文件使用 LF 行尾，Windows 下不写 CRLF"""
+        backend = _backend(tmp_path)
+        captured: list[bytes] = []
+
+        def fake_run(cmd, **kwargs):
+            """捕获批处理文件原始字节并模拟成功"""
+            batch_path = Path(cmd[cmd.index("-b") + 1])
+            captured.append(batch_path.read_bytes())
+            return _completed_bytes()
+
+        commands = ['put "/tmp/a" "/photos/a"', 'put "/tmp/b" "/photos/b"']
+        with patch("nas_photosync.target.sftp.subprocess.run", side_effect=fake_run):
+            result = backend.run_sftp_batch(commands, 15)
+
+        assert result.returncode == 0
+        assert captured == [b'put "/tmp/a" "/photos/a"\nput "/tmp/b" "/photos/b"']
+        assert b"\r\n" not in captured[0]
+
     def test_upload_many_single_line_per_item_with_apostrophe(
         self, tmp_path: Path
     ) -> None:

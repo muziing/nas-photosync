@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import logging
+from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
@@ -191,6 +192,38 @@ class TestHookDispatcher:
         env = call["env"]
         assert env["NASPHOTOSYNC_EVENT"] == "success"
         assert env["NASPHOTOSYNC_MOUNT_POINT"] == str(tmp_path)
+
+    def test_stdin_json_is_ascii_safe_for_non_ascii_payload(self, monkeypatch):
+        """含中文挂载点与细节的 stdin JSON 保持 ASCII 安全"""
+        captured: list[str] = []
+
+        def fake_run(command, **kwargs):
+            captured.append(kwargs["stdin_text"])
+            return CommandOutcome(returncode=0)
+
+        monkeypatch.setattr(hooks_module, "run_hook_command", fake_run)
+        dispatcher = HookDispatcher(
+            [hook_settings(("failure",))],
+            host_id="host-cn",
+            version="1.0.0",
+        )
+        mount_point = Path("C:/Users/张三/SD 卡")
+        dispatcher.emit_sync_result(
+            SyncResult(
+                status=SyncStatus.UPLOAD_FAILED,
+                failed=1,
+                mount_point=mount_point,
+                detail="复制失败",
+            )
+        )
+
+        stdin_text = captured[0]
+        assert stdin_text.isascii()
+        assert stdin_text.encode("ascii")
+        assert "\\u5f20" in stdin_text
+        payload = json.loads(stdin_text)
+        assert payload["mount_point"] == str(mount_point)
+        assert payload["detail"] == "复制失败"
 
     def test_null_mount_point_in_payload(self, monkeypatch):
         """无挂载点时 JSON 与 env 都使用空值"""
