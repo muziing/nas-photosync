@@ -3,7 +3,7 @@
 > 本文件面向在本仓库工作的 AI agent 和贡献者，说明项目背景、代码地图、
 > 必须遵守的规则和常见坑。
 >
-> 最后更新：2026-12-20
+> 最后更新：2026-12-22
 >
 > 如果本文件与全局 `~/.config/opencode/AGENTS.md` 冲突，以本文件为准。
 > 特别注意：**本项目使用 Ruff，不使用 black / flake8 / isort 独立命令。**
@@ -275,14 +275,17 @@ Linux 开发机通过不代表 Windows CI 通过；安全加固与文件名处�
 - **不要假设路径分隔符与大小写**：优先 `Path` 比较或 `.as_posix()`，不要硬编码 `/` 拼接/断言；比较大小写不敏感路径时按平台处理；systemd/udev 等POSIX 文本路径在比较或渲染前使用 `.as_posix()`；
 - **不要把 `/...` 当作本地绝对路径**：Windows 下 `Path("/x")` 或字符串 `"/x"` 不是绝对路径（缺少盘符），本地路径存在性/绝对性/可写性校验必须用 `tmp_path` 构造，或在 `posix_only`/`skipif` 保护下测试 POSIX 语义；远端 SFTP/WebDAV/账本 POSIX 路径不受此限；
 - **文件身份快照**：Windows 的 `DirEntry.stat()` 可能返回`st_ino`/`st_dev` 为 0，与 `Path.lstat()`/`os.fstat()` 的真实值不一致；需要 inode/device 快照时必须回退 `lstat()` 或显式按平台处理，避免被误判为"扫描期间文件变化"；
-- **编码与输出**：CI 设置 `PYTHONUTF8=1`，子进程与文件读写显式指定`encoding="utf-8"` / `newline=""`，JSON/机器输出保持 ASCII 安全或显式转义，避免 cp1252/终端编码导致 `UnicodeEncodeError`；日志与断言不要直接输出原始代理项/控制字符；
+- **编码与输出**：CI 设置 `PYTHONUTF8=1`，但测试不得依赖它：子进程与文件读写显式指定 `encoding="utf-8"` / `newline=""`，JSON/机器输出保持 ASCII 安全或显式转义，避免 cp1252/终端编码导致 `UnicodeEncodeError`；日志与断言不要直接输出原始代理项/控制字符；
+- **PowerShell 子进程测试**：不要在测试中直接 `subprocess.run([powershell/pwsh/cmd...])`；统一用 `tests/integration/test_scripts.py` 的 `_run_powershell()`，在 `-Command` 前注入 `[Console]::OutputEncoding` / `[Console]::InputEncoding` / `$OutputEncoding = New-Object System.Text.UTF8Encoding($false)`，并按可用性同时覆盖 Windows PowerShell 5.1 与 pwsh 7；只设置 `PYTHONUTF8` 不影响 PowerShell 输出解码；
+- **Python 子进程测试**：由 `sys.executable` 启动并读取输出的子进程统一加 `"-X", "utf8"`（或显式 UTF-8 环境），不依赖父进程 `PYTHONUTF8`；本地验证时清除 `PYTHONUTF8`/`PYTHONIOENCODING`，CI 的 Windows 测试作业整体在 `PYTHONUTF8=0` 下运行完整测试套件并确保 `openssl` 可用；
+- **Windows 脚本与日志编码**：`devtools/windows/*.ps1` 必须 UTF-8 带 BOM；冒烟日志统一用单一 UTF-8 无 BOM、LF 行尾写入函数（`[System.IO.File]::AppendAllText` + `UTF8Encoding($false)`），不要混用 `Add-Content` 与 `Tee-Object -Append`；`scripts/*.cmd` 保持纯 ASCII 且不执行 `chcp` 改变调用者代码页；`devtools/*.py` 独立脚本入口做标准流 `reconfigure(errors="replace")`；
 - 修改测试后本地运行静态检查：
 
   ```bash
   uv run python devtools/check-windows-compat.py
   ```
 
-  该脚本已接入 pre-commit 与 CI quality job，可拦截非法 UTF-8 `fsdecode`、未保护的符号链接/FIFO 调用、控制字符路径拼接，以及把 POSIX 根路径字面量传给本地路径校验函数或 `is_absolute()`/`isabs()` 的写法；最终仍以 Windows CI 实跑为准。
+  该脚本已接入 pre-commit 与 CI quality job，可拦截非法 UTF-8 `fsdecode`、未保护的符号链接/FIFO 调用、控制字符路径拼接、把 POSIX 根路径字面量传给本地路径校验函数或 `is_absolute()`/`isabs()` 的写法，以及测试直接调用 PowerShell/cmd、Python 子进程缺少 `-X utf8`、PowerShell 混用日志写入和 `.cmd` 编码约定违规；最终仍以 Windows CI 实跑为准。
 
 常用定向命令：
 

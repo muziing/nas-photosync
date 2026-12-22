@@ -133,6 +133,17 @@ def check_wheel(path: Path) -> list[str]:
     return errors
 
 
+def _configure_stdio() -> None:
+    """在非 UTF-8 控制台或管道下避免中文输出触发 UnicodeEncodeError。"""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(errors="replace")
+            except (OSError, ValueError):
+                pass
+
+
 def main(argv: list[str] | None = None) -> int:
     """
     检查命令行给出的所有 wheel
@@ -143,6 +154,7 @@ def main(argv: list[str] | None = None) -> int:
     Returns:
         0 表示全部通过，1 表示存在问题
     """
+    _configure_stdio()
     parser = argparse.ArgumentParser(description="Check wheel contents")
     parser.add_argument("wheels", nargs="+", type=Path)
     args = parser.parse_args(argv)

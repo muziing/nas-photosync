@@ -3,7 +3,7 @@
 > 文档类型：开发文档 / 技术手册
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-21
+> 最后更新：2026-12-22
 > 读者：维护者、贡献者、需要在本地调试或扩展 NAS PhotoSync 的开发者
 >
 > 相关文档：
@@ -86,6 +86,7 @@ uv build --no-build-isolation
 - `mypy` 使用 `strict = true`；测试代码通过 overrides 放宽。
 - `devtools/check-docstrings.py` 要求模块、类、函数（含 dunder 与嵌套函数）中文 docstring 覆盖 100%。
 - `devtools/check-version.py` 校验 `pyproject.toml` 与 `core/version.py` 版本一致。
+- 本地 pre-commit hooks 统一通过 `uv run --locked` 调用项目环境，兼容 Linux 与 Windows；`pytest` 由 `devtools/run-precommit-pytest.py` 调用（使用 `-n auto --dist loadfile` 多核并行，设置 `PYTHONUTF8=1`，Windows 按 CI 策略使用 `--no-cov` 并跳过覆盖率门禁），`shellcheck` 在 Windows 或未安装时由 `devtools/run-shellcheck.py` 提示跳过。
 - Ruff 负责 import 排序、检查与格式化，行宽 88、双引号；本项目不使用 black/flake8/isort 独立命令。
 - 文档链接、站点导航和架构约束由 `tests/test_docs_links.py`、`tests/test_docs_site.py`、`tests/test_architecture.py` 检查。
 
@@ -213,6 +214,17 @@ sudo journalctl -u nas-photosync-trigger@* -f
 
 开发落点：识别在 `source/cardcheck.py`，卷枚举在 `source/mounts.py`，卡片标识在 `source/cardid.py`，挂载/卸载在 `source/detector.py` / `source/lifecycle.py` / `platforms/mounting.py`，平台锁在 `platforms/locking.py`，反馈在 `platforms/feedback.py`。不要在 `sync/` 中直接判断 `sys.platform`。
 
+### 8.1 Windows 编码与标准流
+
+Windows 中文环境（控制台/管道默认 CP936）下的编码实现约定集中于此；面向用户的操作说明见 [`../user/install-windows.md`](../user/install-windows.md) 与 [`../user/troubleshooting.md`](../user/troubleshooting.md)。
+
+- **标准流保护**：`cli/__init__.py` 与各 `devtools/*.py` 独立脚本入口对 stdout/stderr 做 `reconfigure(errors="replace")`，不强制修改真实终端编码；`scripts/*.cmd` 保持纯 ASCII 且不执行 `chcp`，避免改变调用者会话代码页。
+- **配置文件**：`read_config_file()` 固定使用 `encoding="utf-8-sig"`（兼容 BOM），不猜测 ANSI/GBK/UTF-16；解码、YAML 与 IO 错误包装为 `ConfigLoadError`，由 CLI 统一输出本地化错误并返回退出码 2。
+- **外部钩子**：stdin JSON 使用 `ensure_ascii=True` + LF 换行，保证纯 ASCII 字节流，兼容 Windows PowerShell 5.1 按 OEM 代码页读取管道；`run_hook_command()` 以 UTF-8 字节写入 stdin 并解码捕获输出（`errors="replace"`），避免 Windows 文本模式把 LF 改为 CRLF。完整契约见 [`design/command-hooks-design.md`](design/command-hooks-design.md)。
+- **Windows 通知**：PowerShell 脚本通过 `-EncodedCommand`（UTF-16LE + base64）传递，Toast/气泡标题与正文以 UTF-8 base64 嵌入；`_sanitize_text()` 移除 XML 1.0 非法 C0 控制符（保留 `\t`/`\n`/`\r`）与 DEL/C1 控制符、把孤立代理项替换为 U+FFFD、把 U+2028/U+2029 转为换行；`_xml_text()` 转义 `\r`/`\n`/`\t`，最终编码以 `errors="replace"` 兜底。细节见 [`design/audio-notification-design.md`](design/audio-notification-design.md)。
+- **换行一致**：journal、SFTP 批处理临时文件与日志文件固定 `newline="\n"`；账本读写固定 `newline=""` 保留原始字节；`SSHBackend._run()` 带 `input_text` 时改用 UTF-8 字节输入并手动解码输出，避免 Windows `subprocess` 文本模式把远端账本 LF 转成 CRLF。
+- **测试约定**：PowerShell 子进程统一走 `tests/integration/test_scripts.py::_run_powershell()`，注入 `UTF8Encoding($false)` 设置控制台/管道编码，并覆盖可用 PowerShell 5.1 与 pwsh 7；Python 子进程显式 `-X utf8`；Windows 冒烟脚本使用单一 UTF-8 无 BOM、LF 日志写入函数；CI 的 Windows 测试作业在 `PYTHONUTF8=0` 下运行完整测试套件并确保 `openssl` 可用。细节见 [`test-plans/windows-test-plan.md`](test-plans/windows-test-plan.md) 与 [`AGENTS.md`](https://github.com/muziing/nas-photosync/blob/master/AGENTS.md) 第 6 节。
+
 ---
 
 ## 9. 测试与质量
@@ -266,12 +278,15 @@ uv run pytest tests/target/test_webdav.py tests/target/test_webdav_protocol.py \
   tests/integration/test_webdav_packaging.py -q --no-cov
 
 # WebDAV 实机探测（仅操作显式指定的测试根目录；默认严格校验 TLS）
+# 证书 SAN 只包含主机名而 URL 使用 IP 时，追加 --ca-file <pem> --tls-server-name <name>
 uv run python devtools/webdav_probe.py \
   --url https://192.168.1.10:5006 \
   --username your-nas-user \
   --password-file ~/.config/nas-photosync/webdav.pass \
   --test-root /WebDAVTest
 ```
+
+`tests/integration/test_webdav_probe.py` 中的自签证书 TLS 用例需要 `openssl` 在 `PATH` 中，否则按条件跳过；Windows 可安装 OpenSSL（如 `winget install --id ShiningLight.OpenSSL.Light -e`）或将 Git for Windows 自带的 `usr\bin\openssl.exe` 所在目录加入 `PATH` 后重新运行测试。
 
 Windows 验收工具：`devtools/windows/config.win-e2e.example.yaml`、`setup-win-e2e.ps1`、`run-win-smoke.ps1`。完整步骤、判定标准和结果见 [`test-plans/windows-test-plan.md`](test-plans/windows-test-plan.md)。
 

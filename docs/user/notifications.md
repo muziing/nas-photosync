@@ -291,7 +291,8 @@ nasphotosync feedback-test --sound --json               # 实际播放测试音
 
 **Windows**：
 
-- 通过 PowerShell 发送 WinRT Toast；
+- 通过 PowerShell 发送 WinRT Toast，优先使用 Windows PowerShell 5.1，找不到时尝试 `pwsh`；PowerShell 7 下 WinRT Toast 类型可能不可用，会自动回退气泡通知；
+- 标题/正文支持中文、多行文本与 emoji，不依赖控制台代码页；异常控制字符会被安全清理，不会导致通知丢失；终端乱码不代表通知文字损坏；
 - 如果 NAS PhotoSync 的 AUMID 未注册（例如没有开始菜单快捷方式），Windows 11会静默丢弃 Toast，程序自动回退为气泡通知，系统里可能显示为「Windows PowerShell 5.1」；
 - 不依赖 D-Bus；
 - Windows 不自动卸载卡片，因此不会出现卸载通知；

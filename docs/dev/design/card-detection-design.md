@@ -335,6 +335,8 @@ Windows 只保留 `watch`，不设计服务或自动触发。候选盘符通过 
 
 ### 8.2 Windows
 
+Windows 上 `source.discovery: fs` 只扫描显式 `source.scan_roots`；未配置 `scan_roots` 时记录 warning 并返回空候选，不回退 Linux 默认目录。
+
 通过 `ctypes` 调用 `GetLogicalDrives()` 获取盘符位掩码，`GetDriveTypeW()` 获取盘符类型：`DRIVE_REMOVABLE` 接受；`DRIVE_FIXED` 继续看 BusType；`DRIVE_REMOTE`/`DRIVE_CDROM`/`DRIVE_RAMDISK`/无效盘拒绝。BusType 通过 `IOCTL_STORAGE_QUERY_PROPERTY` 读取：SD/MMC 接受，USB 接受并由内容层过滤，SATA/NVMe 默认拒绝。永远排除系统盘；无媒体、无文件系统、无法读取卷信息的盘符跳过。候选卷只负责盘符；卡片稳定标识另由 `source/cardid.py` 读取卷序列号、卷标与容量。`VolumeInfo` 在枚举候选时复用 `GetDriveTypeW()`、BusType 与 `GetVolumeInformationW()`：设备标识为盘符（如 `E:`），传输类型由 BusType 映射为小写名称（如 `usb` / `mmc` / `sd` / `sata` / `nvme`），文件系统与卷标来自卷信息并规范化为小写文件系统，卷序列号格式化为 8 位大写十六进制并标记 `volume_id_kind=serial`，`read_only` 取 `FILE_READ_ONLY_VOLUME` 标志，系统盘通过 `SystemDrive` 判断。卷信息 API 不可用或失败时相关字段为 `None`，不影响盘符枚举；`describe_volume()` 对显式盘符执行同样的 best-effort 查询，非盘符路径或 API 失败时字段为 `None`。
 
 ### 8.3 回退策略

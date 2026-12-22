@@ -802,9 +802,13 @@ def list_candidate_volumes(
 
     if IS_WINDOWS:
         if discovery == "fs":
-            return _scan_root_volumes(
-                roots or _default_linux_roots(), include_roots=bool(roots)
-            )
+            if not roots:
+                logger.warning(
+                    "source.discovery=fs on Windows requires source.scan_roots; "
+                    "returning no candidate volumes"
+                )
+                return []
+            return _scan_root_volumes(roots, include_roots=True)
         return _dedupe_volume_infos(_list_windows_volume_infos())
 
     if discovery == "lsblk":

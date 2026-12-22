@@ -4,11 +4,13 @@
 
 读取 pytest-cov 生成的 ``.coverage``，分别检查行覆盖率与分支覆盖率。
 pre-commit 在 pytest 之后执行本脚本，任一指标低于阈值即失败。
+Windows 平台按 CI 策略跳过覆盖率门禁（POSIX 专属用例会跳过，覆盖率不具可比性）。
 """
 
 from __future__ import annotations
 
 import json
+import sys
 import tempfile
 from pathlib import Path
 
@@ -19,13 +21,29 @@ MIN_LINE_COVERAGE = 99.0
 MIN_BRANCH_COVERAGE = 99.0
 
 
+def _configure_stdio() -> None:
+    """在非 UTF-8 控制台或管道下避免中文输出触发 UnicodeEncodeError。"""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(errors="replace")
+            except (OSError, ValueError):
+                pass
+
+
 def main() -> int:
     """
     执行行/分支覆盖率检查
 
     Returns:
-        0 表示通过；1 表示低于阈值；2 表示缺少覆盖率数据
+        0 表示通过或平台跳过；1 表示低于阈值；2 表示缺少覆盖率数据
     """
+    _configure_stdio()
+    if sys.platform == "win32":
+        print("跳过: Windows 平台不执行覆盖率门禁（pytest 使用 --no-cov）")
+        return 0
+
     data_file = Path(".coverage")
     if not data_file.exists():
         print("错误: 未找到 .coverage，请先运行 pytest")

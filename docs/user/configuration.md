@@ -25,6 +25,8 @@ nasphotosync --config ~/nas-photosync.yaml watch
 nasphotosync watch --config ~/nas-photosync.yaml
 ```
 
+配置文件必须保存为 UTF-8（可带 BOM，推荐无 BOM）；不要保存为 ANSI/GBK 或 UTF-16，Windows 记事本请在“另存为”中选择 UTF-8。编码不正确时，程序会提示另存为 UTF-8 并返回退出码 2，不会打印堆栈或覆盖原文件。
+
 ### 1.1 必填项与推荐默认值
 
 > **重要**：默认配置和 `nasphotosync config init --profile ...` 生成的模板会把所有**必须由你提供**的字段留为空字符串 `""`，不会写入虚构的主机名、用户名或`/volume1/...` 路径。必填项仍为空，或仍保留旧模板占位符（`YOUR_NAS_HOST`、`YOUR_NAS_USER`、`https://YOUR_NAS_HOST:5006`）时，程序会视为未配置：`doctor`、`watch` 与 `sync` 会明确报错并提示运行`nasphotosync config init --interactive`。
@@ -289,7 +291,7 @@ NAS PhotoSync 不提供原生 SMB/FTP 后端，也不再保留配置占位；`de
 
 - `auto`：优先块设备枚举，失败时回退默认目录；
 - `lsblk`：只使用 Linux 块设备枚举；
-- `fs`：只扫描 `scan_roots` 与平台默认目录，适合容器/NAS。
+- `fs`：只扫描 `scan_roots` 与平台默认目录，适合容器/NAS；Windows 上使用 `fs` 时必须配置 `scan_roots`，否则返回空候选而不会回退 Linux 默认目录。
 
 `source.scan_roots` 与 `source.discovery` 用于容器/NAS 场景；`source.watch.loop`启用后，`watch` 会在每次同步后等待卡片移除并继续等待下一张卡。
 
@@ -517,9 +519,9 @@ hooks:
 - `started` 钩子在持有同步操作锁时同步执行，最坏耗时为匹配命令超时之和，会推迟扫描开始；建议为 `started` 订阅使用较短超时或快速脚本；
 - 普通 U 盘良性跳过、锁冲突不触发钩子；
 - 任意字段非法的条目会被禁用并记录 warning；
-- 命令通过 stdin 接收 UTF-8 JSON，通过 `NASPHOTOSYNC_*` 环境变量接收字段；
+- 命令通过 stdin 接收 UTF-8 JSON 对象（含中文时兼容 Windows PowerShell 5.1 等宿主），通过 `NASPHOTOSYNC_*` 环境变量接收字段；脚本必须使用标准 JSON 解析器（如 `ConvertFrom-Json` 或 `json.load`），不要用字符串切片；
 - 超时、非零退出、命令不存在只记录 warning，不影响同步结果和退出码，也不阻断后续结果或 `ejected` 事件；
-- 命令 stdout/stderr 被捕获，不会污染 `sync --json`；
+- 命令 stdout/stderr 被捕获，不会污染 `sync --json`；hook 脚本输出诊断或日志时建议使用 UTF-8；
 - 推荐使用 argv 列表，尤其在 Windows 上；需要管道/重定向时写包装脚本；
 - 不要在命令行参数中写 token 或主题名，由脚本读取环境变量或受保护文件；
 - 无头推送示例（ntfy）见 [`notifications.md`](notifications.md)；

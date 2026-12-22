@@ -68,13 +68,12 @@ def run_hook_command(
         不会向调用方抛出异常
     """
     try:
+        # 使用 UTF-8 字节输入避免 Windows 文本模式把 JSON 结尾的 LF 转为
+        # CRLF；输出同样按 UTF-8 解码并以替换字符容错。
         completed = subprocess.run(
             list(command),
-            input=stdin_text,
+            input=stdin_text.encode("utf-8"),
             capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
             env=dict(env),
             timeout=timeout_sec,
             check=False,
@@ -83,7 +82,12 @@ def run_hook_command(
         return CommandOutcome(returncode=None, timed_out=True)
     except OSError as exc:
         return CommandOutcome(returncode=None, error=str(exc))
+    raw_stderr = completed.stderr
+    if isinstance(raw_stderr, (bytes, bytearray)):
+        stderr = bytes(raw_stderr).decode("utf-8", errors="replace")
+    else:
+        stderr = str(raw_stderr or "")
     return CommandOutcome(
         returncode=completed.returncode,
-        stderr=str(completed.stderr or ""),
+        stderr=stderr,
     )

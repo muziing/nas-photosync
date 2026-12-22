@@ -105,7 +105,7 @@ class TestConfig:
             },
         }
 
-        with open(config_path, "w") as f:
+        with open(config_path, "w", encoding="utf-8") as f:
             yaml.dump(custom_config, f)
 
         config = Config(config_path=str(config_path))

@@ -181,7 +181,8 @@ def cmd_ledger_export(args: argparse.Namespace) -> int:
                                 f"({info.st_size} > "
                                 f"{MAX_LEDGER_EXPORT_SEGMENT_BYTES} bytes)"
                             )
-                        with os.fdopen(fd, "r", encoding="utf-8") as handle:
+                        # 保留镜像段的原始换行字节，避免 Windows 通用换行改写导出内容
+                        with os.fdopen(fd, "r", encoding="utf-8", newline="") as handle:
                             fd = -1
                             ends_with_newline = False
                             for line in handle:

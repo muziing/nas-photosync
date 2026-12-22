@@ -2,8 +2,8 @@
 日志语言门禁
 
 日志固定英文，便于跨语言排障与检索；用户可见文案才允许走 ``tr()``。
-本测试静态扫描所有 ``logger.*()`` 的第一段消息，以及 ``SyncResult`` 的
-``message`` 字段，禁止出现中文字符。
+本测试静态扫描所有 ``logger.*()`` 的第一段消息、``_warn_once()`` 的消息
+参数，以及 ``SyncResult`` 的 ``message`` 字段，禁止出现中文字符。
 """
 
 from __future__ import annotations
@@ -17,6 +17,9 @@ SRC_ROOT = Path(__file__).resolve().parents[1] / "src" / "nas_photosync"
 CJK_RE = re.compile(r"[\u4e00-\u9fff]")
 
 LOG_LEVELS = frozenset({"debug", "info", "warning", "error", "critical", "exception"})
+
+# 间接调用 logger.warning 的辅助函数：函数名 -> 消息参数下标
+LOG_HELPER_MESSAGE_ARGS = {"_warn_once": 1}
 
 
 def _literal_text(node: ast.expr) -> str | None:
@@ -62,7 +65,14 @@ def _offending_lines() -> list[str]:
                 text = _literal_text(node.args[0])
                 if text is not None and CJK_RE.search(text):
                     problems.append(f"{path}:{node.lineno}: {text}")
-            if getattr(func, "id", None) == "SyncResult":
+            func_name = getattr(func, "id", None)
+            if func_name in LOG_HELPER_MESSAGE_ARGS:
+                index = LOG_HELPER_MESSAGE_ARGS[func_name]
+                if len(node.args) > index:
+                    text = _literal_text(node.args[index])
+                    if text is not None and CJK_RE.search(text):
+                        problems.append(f"{path}:{node.lineno}: {text}")
+            if func_name == "SyncResult":
                 for keyword in node.keywords:
                     if keyword.arg != "message":
                         continue

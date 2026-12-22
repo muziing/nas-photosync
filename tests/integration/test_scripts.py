@@ -21,6 +21,7 @@ pytest：
 from __future__ import annotations
 
 import getpass
+import importlib.util
 import os
 import re
 import shutil
@@ -190,10 +191,49 @@ def test_python_script_compiles(script: Path) -> None:
 
 
 @requires_dev_scripts
+@pytest.mark.parametrize("script", PYTHON_SCRIPTS, ids=lambda path: path.name)
+def test_python_script_protects_stdio(script: Path) -> None:
+    """devtools 独立脚本必须将标准流编码错误处理降级为替换。"""
+    text = script.read_text(encoding="utf-8")
+    assert 'reconfigure(errors="replace")' in text, (
+        f"{script.name} 需要标准流 errors='replace' 保护以兼容非 UTF-8 控制台"
+    )
+
+
+@requires_dev_scripts
+def test_precommit_pytest_runner_enables_xdist(monkeypatch) -> None:
+    """pre-commit pytest 入口启用 xdist 多核并行并保留 UTF-8 环境"""
+    path = DEV_SCRIPTS_DIR / "run-precommit-pytest.py"
+    spec = importlib.util.spec_from_file_location("run_precommit_pytest", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    captured: dict[str, object] = {}
+
+    def fake_run(command, *, env, check):
+        captured["command"] = command
+        captured["env"] = env
+        captured["check"] = check
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(module.subprocess, "run", fake_run)
+    assert module.main([]) == 0
+    command = captured["command"]
+    assert isinstance(command, list)
+    assert command[:4] == [sys.executable, "-m", "pytest", "tests/"]
+    assert command[command.index("-n") + 1] == "auto"
+    assert command[command.index("--dist") + 1] == "loadfile"
+    env = captured["env"]
+    assert isinstance(env, dict)
+    assert env["PYTHONUTF8"] == "1"
+    assert captured["check"] is False
+
+
+@requires_dev_scripts
 def test_check_windows_compat_script(tmp_path: Path) -> None:
     """Windows 兼容性静态检查能通过当前测试并发现非法 UTF-8 收集阶段调用"""
     script = DEV_SCRIPTS_DIR / "check-windows-compat.py"
-    result = _run([sys.executable, str(script)], cwd=PROJECT_ROOT)
+    result = _run([sys.executable, "-X", "utf8", str(script)], cwd=PROJECT_ROOT)
     assert result.returncode == 0, result.stdout + result.stderr
 
     bad = tmp_path / "test_bad.py"
@@ -202,7 +242,7 @@ def test_check_windows_compat_script(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     result = _run(
-        [sys.executable, str(script), "--root", str(bad)],
+        [sys.executable, "-X", "utf8", str(script), "--root", str(bad)],
         cwd=PROJECT_ROOT,
     )
     assert result.returncode == 1
@@ -218,7 +258,7 @@ def test_check_windows_compat_script(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     result = _run(
-        [sys.executable, str(script), "--root", str(clean)],
+        [sys.executable, "-X", "utf8", str(script), "--root", str(clean)],
         cwd=PROJECT_ROOT,
     )
     assert result.returncode == 0, result.stdout + result.stderr
@@ -234,24 +274,63 @@ def test_check_windows_compat_script(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     result = _run(
-        [sys.executable, str(script), "--root", str(bad_posix)],
+        [sys.executable, "-X", "utf8", str(script), "--root", str(bad_posix)],
         cwd=PROJECT_ROOT,
     )
     assert result.returncode == 1
     assert result.stderr.count("POSIX-root") == 2
+
+    bad_powershell = tmp_path / "test_bad_powershell.py"
+    bad_powershell.write_text(
+        "import subprocess\n"
+        "def test_ps():\n"
+        "    subprocess.run(\n"
+        "        ['powershell', '-Command', 'Write-Output x'],\n"
+        "        capture_output=True,\n"
+        "        text=True,\n"
+        "        encoding='utf-8',\n"
+        "    )\n",
+        encoding="utf-8",
+    )
+    result = _run(
+        [sys.executable, "-X", "utf8", str(script), "--root", str(bad_powershell)],
+        cwd=PROJECT_ROOT,
+    )
+    assert result.returncode == 1
+    assert "powershell" in result.stderr.lower()
+
+    bad_python = tmp_path / "test_bad_python_subprocess.py"
+    bad_python.write_text(
+        "import subprocess\n"
+        "import sys\n"
+        "def test_py():\n"
+        "    subprocess.run(\n"
+        "        [sys.executable, '-c', 'print(1)'],\n"
+        "        capture_output=True,\n"
+        "        text=True,\n"
+        "        encoding='utf-8',\n"
+        "    )\n",
+        encoding="utf-8",
+    )
+    result = _run(
+        [sys.executable, "-X", "utf8", str(script), "--root", str(bad_python)],
+        cwd=PROJECT_ROOT,
+    )
+    assert result.returncode == 1
+    assert "-X" in result.stderr and "utf8" in result.stderr
 
 
 @requires_dev_scripts
 def test_check_docstrings_script(tmp_path: Path) -> None:
     """docstring 检查器必须通过当前源码，并能发现缺失 docstring。"""
     script = DEV_SCRIPTS_DIR / "check-docstrings.py"
-    result = _run([sys.executable, str(script)], cwd=PROJECT_ROOT)
+    result = _run([sys.executable, "-X", "utf8", str(script)], cwd=PROJECT_ROOT)
     assert result.returncode == 0, result.stdout + result.stderr
 
     sample = tmp_path / "sample.py"
     sample.write_text("def missing_docstring():\n    pass\n", encoding="utf-8")
     result = _run(
-        [sys.executable, str(script), str(tmp_path)],
+        [sys.executable, "-X", "utf8", str(script), str(tmp_path)],
         cwd=PROJECT_ROOT,
     )
     assert result.returncode == 1
@@ -274,7 +353,10 @@ def test_check_sdist_script_detects_forbidden_content(tmp_path: Path) -> None:
             path.write_text(content, encoding="utf-8")
             handle.add(path, arcname=name)
     script = DEV_SCRIPTS_DIR / "check-sdist.py"
-    result = _run([sys.executable, str(script), str(archive)], cwd=PROJECT_ROOT)
+    result = _run(
+        [sys.executable, "-X", "utf8", str(script), str(archive)],
+        cwd=PROJECT_ROOT,
+    )
     assert result.returncode == 1
     assert "forbidden sdist content: docs/dev/archive/local-notes.md" in result.stderr
     assert "forbidden sdist content: devtools/check-version.py" in result.stderr
@@ -493,12 +575,94 @@ def test_windows_scripts_encoding() -> None:
     cmd_script = (SCRIPTS_DIR / "nas-photosync-watch.cmd").read_bytes()
     assert cmd_script.startswith(b"@echo off")
     assert b"\r\n" in cmd_script
+    cmd_text = cmd_script.decode("utf-8")
+    assert "\x00" not in cmd_text
+    if not cmd_text.isascii():
+        non_comment_lines = [
+            line
+            for line in cmd_text.splitlines()
+            if not line.lstrip().lower().startswith("rem")
+        ]
+        chcp_index = next(
+            (
+                index
+                for index, line in enumerate(non_comment_lines)
+                if line.strip().lower().startswith("chcp 65001")
+            ),
+            None,
+        )
+        first_non_ascii_index = next(
+            (
+                index
+                for index, line in enumerate(non_comment_lines)
+                if not line.isascii()
+            ),
+            None,
+        )
+        assert chcp_index is not None and first_non_ascii_index is not None
+        assert chcp_index <= first_non_ascii_index, (
+            "cmd 脚本的非 ASCII 输出必须位于 chcp 65001 之后"
+        )
 
     for script in sorted(WINDOWS_DEV_DIR.glob("*.ps1")):
         content = script.read_bytes()
         assert content.startswith(b"\xef\xbb\xbf"), (
             f"{script.name} 需要 UTF-8 BOM，否则 PowerShell 5.1 会把中文当作 ANSI"
         )
+
+
+@requires_dev_scripts
+@pytest.mark.skipif(sys.platform != "win32", reason="仅适用于 Windows cmd")
+def test_windows_watch_cmd_help_passes_through() -> None:
+    """Windows 启动脚本应透传 --help 参数并以 0 退出"""
+    cmd = os.environ.get("COMSPEC", "cmd.exe")
+    env = os.environ.copy()
+    env["PYTHONUTF8"] = "1"
+    result = _run(
+        [
+            cmd,
+            "/d",
+            "/c",
+            str(Path("scripts") / "nas-photosync-watch.cmd"),
+            "--help",
+        ],
+        cwd=PROJECT_ROOT,
+        env=env,
+        timeout=120,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "--timeout" in result.stdout
+
+
+@requires_dev_scripts
+def test_windows_dev_scripts_do_not_hardcode_local_test_root() -> None:
+    """Windows 验收脚本默认测试目录使用系统临时目录，不写死开发机路径"""
+    for script in sorted(WINDOWS_DEV_DIR.glob("*.ps1")):
+        text = script.read_text(encoding="utf-8-sig")
+        assert "D:\\NAS PhotoSync" not in text, script.name
+    smoke = (WINDOWS_DEV_DIR / "run-win-smoke.ps1").read_text(encoding="utf-8-sig")
+    setup = (WINDOWS_DEV_DIR / "setup-win-e2e.ps1").read_text(encoding="utf-8-sig")
+    assert "GetTempPath()" in smoke
+    assert "GetTempPath()" in setup
+
+
+@requires_dev_scripts
+def test_windows_smoke_script_uses_single_utf8_log_writer() -> None:
+    """冒烟脚本日志必须单一 UTF-8 写入，且 pytest 不触发覆盖率门禁"""
+    text = (WINDOWS_DEV_DIR / "run-win-smoke.ps1").read_text(encoding="utf-8-sig")
+    code_lines = [
+        line for line in text.splitlines() if not line.lstrip().startswith("#")
+    ]
+    code_text = "\n".join(code_lines)
+    assert "Tee-Object" not in code_text
+    assert "Add-Content" not in code_text
+    assert "AppendAllText" in code_text
+    assert "UTF8Encoding($false)" in code_text
+    assert "[Console]::OutputEncoding =" in code_text
+    assert "$OutputEncoding =" in code_text
+    assert "uv run pytest -q --no-cov" in code_text
+    assert "KeepPythonEnv" in code_text
+    assert "if (-not $KeepPythonEnv)" in code_text
 
 
 def test_install_common_render_unit(tmp_path: Path) -> None:
@@ -1137,24 +1301,105 @@ def test_install_udev_script_help_and_unknown_option() -> None:
     assert "bogus" in bad_result.stdout + bad_result.stderr
 
 
+def _powershell_utf8_wrapper(command: str) -> str:
+    """
+    包装 PowerShell 命令，强制子进程控制台按 UTF-8 输出
+
+    子进程 PowerShell 默认按系统控制台代码页（中文 Windows 为 CP936）
+    写管道，而测试固定按 UTF-8 解码；只设置 ``PYTHONUTF8`` 不影响
+    PowerShell 自身输出。这里在命令开头显式设置控制台编码与管道编码，
+    使用 ``UTF8Encoding($false)`` 避免写入 BOM，并兼容 PowerShell 5.1。
+
+    Args:
+        command: 原始 PowerShell 命令文本
+
+    Returns:
+        带 UTF-8 编码前缀的完整命令文本
+    """
+    prefix = (
+        "$__npsUtf8 = New-Object System.Text.UTF8Encoding($false); "
+        "[Console]::OutputEncoding = $__npsUtf8; "
+        "[Console]::InputEncoding = $__npsUtf8; "
+        "$OutputEncoding = $__npsUtf8; "
+    )
+    return prefix + command
+
+
+def _run_powershell(
+    power_shell: str,
+    command: str,
+    *,
+    timeout: float | None = None,
+) -> subprocess.CompletedProcess[str]:
+    """
+    在 UTF-8 管道编码下运行 PowerShell 命令
+
+    Args:
+        power_shell: ``powershell`` 或 ``pwsh`` 可执行文件路径
+        command: 原始 PowerShell 命令文本
+        timeout: 超时秒数；``None`` 表示不限制
+
+    Returns:
+        按 UTF-8 解码的命令结果
+    """
+    return _run(
+        [
+            power_shell,
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            _powershell_utf8_wrapper(command),
+        ],
+        timeout=timeout,
+    )
+
+
+def _available_powershells() -> list[str]:
+    """返回当前环境可用的 PowerShell 可执行文件（powershell 5.1 与 pwsh 7）。"""
+    found: list[str] = []
+    for name in ("powershell", "pwsh"):
+        path = shutil.which(name)
+        if path is not None and path not in found:
+            found.append(path)
+    return found
+
+
 @requires_dev_scripts
 def test_powershell_syntax() -> None:
     """安装了 PowerShell 时，用 Parser 检查两个 ps1 文件。"""
-    powershell = shutil.which("pwsh") or shutil.which("powershell")
-    if powershell is None:
+    shells = _available_powershells()
+    if not shells:
         pytest.skip("未找到 pwsh/powershell")
 
-    for script in sorted(WINDOWS_DEV_DIR.glob("*.ps1")):
-        command = (
-            "$errors = $null; "
-            "[void][System.Management.Automation.Language.Parser]::ParseFile("
-            f"'{script}', [ref]$null, [ref]$errors); "
-            "if ($errors) { $errors; exit 1 }"
-        )
-        result = _run(
-            [powershell, "-NoProfile", "-NonInteractive", "-Command", command]
+    for power_shell in shells:
+        for script in sorted(WINDOWS_DEV_DIR.glob("*.ps1")):
+            command = (
+                "$errors = $null; "
+                "[void][System.Management.Automation.Language.Parser]::ParseFile("
+                f"'{script}', [ref]$null, [ref]$errors); "
+                "if ($errors) { $errors; exit 1 }"
+            )
+            result = _run_powershell(power_shell, command)
+            assert result.returncode == 0, result.stdout + result.stderr
+
+
+@requires_dev_scripts
+@pytest.mark.skipif(
+    sys.platform != "win32", reason="仅验证 Windows PowerShell 控制台编码"
+)
+def test_powershell_utf8_output_survives_non_utf8_console() -> None:
+    """宿主控制台非 UTF-8 时，包装后的 PowerShell 中文输出仍可精确解码"""
+    shells = _available_powershells()
+    if not shells:
+        pytest.skip("未找到 pwsh/powershell")
+
+    for power_shell in shells:
+        result = _run_powershell(
+            power_shell,
+            "Write-Output '中文输出 ✓'",
         )
         assert result.returncode == 0, result.stdout + result.stderr
+        assert "中文输出 ✓" in result.stdout
 
 
 def _clean_lang_env(**extra: str) -> dict[str, str]:
@@ -1308,33 +1553,46 @@ def test_windows_setup_script_validates_and_escapes_parameters() -> None:
 @requires_dev_scripts
 def test_windows_setup_script_runtime_validation(tmp_path: Path) -> None:
     """有 PowerShell 时实际验证换行被拒绝、引号被安全转义"""
-    powershell = shutil.which("pwsh") or shutil.which("powershell")
-    if powershell is None:
+    shells = _available_powershells()
+    if not shells:
         pytest.skip("未找到 pwsh/powershell")
     script = WINDOWS_DEV_DIR / "setup-win-e2e.ps1"
 
-    rejected_root = tmp_path / "rejected"
-    command = (
-        f"& '{script}' -TestRoot '{rejected_root}' -NasHost ('nas' + [char]10 + 'host')"
-    )
-    result = _run(
-        [powershell, "-NoProfile", "-NonInteractive", "-Command", command],
-        timeout=60,
-    )
-    assert result.returncode != 0
-    assert "控制字符" in result.stdout + result.stderr
-    assert not rejected_root.exists()
+    for power_shell in shells:
+        shell_name = Path(power_shell).stem
+        rejected_root = tmp_path / f"rejected-{shell_name}"
+        command = (
+            f"& '{script}' -TestRoot '{rejected_root}' "
+            "-NasHost ('nas' + [char]10 + 'host')"
+        )
+        result = _run_powershell(power_shell, command, timeout=60)
+        output = result.stdout + result.stderr
+        assert result.returncode != 0
+        assert "U+000A" in output
+        assert "NasHost" in output
+        assert "控制字符" in output
+        assert not rejected_root.exists()
 
-    quoted_root = tmp_path / "quoted root"
-    command = (
-        f"& '{script}' -TestRoot '{quoted_root}' "
-        "-NasHost 'na\"me' -NasUser 'us(er)' -Force"
-    )
-    result = _run(
-        [powershell, "-NoProfile", "-NonInteractive", "-Command", command],
-        timeout=60,
-    )
-    assert result.returncode == 0, result.stdout + result.stderr
-    data = yaml.safe_load((quoted_root / "config.yaml").read_text(encoding="utf-8"))
-    assert data["destination"]["sftp"]["host"] == 'na"me'
-    assert data["destination"]["sftp"]["username"] == "us(er)"
+        quoted_root = tmp_path / f"quoted root-{shell_name}"
+        command = (
+            f"& '{script}' -TestRoot '{quoted_root}' "
+            "-NasHost 'na\"me' -NasUser 'us(er)' -Force"
+        )
+        result = _run_powershell(power_shell, command, timeout=60)
+        assert result.returncode == 0, result.stdout + result.stderr
+        data = yaml.safe_load((quoted_root / "config.yaml").read_text(encoding="utf-8"))
+        assert data["destination"]["sftp"]["host"] == 'na"me'
+        assert data["destination"]["sftp"]["username"] == "us(er)"
+
+        chinese_root = tmp_path / f"中文卡目录-{shell_name}"
+        command = (
+            f"& '{script}' -TestRoot '{chinese_root}' "
+            "-NasHost 'nas.中文测试' -NasUser '测试用户' -Force"
+        )
+        result = _run_powershell(power_shell, command, timeout=60)
+        assert result.returncode == 0, result.stdout + result.stderr
+        raw = (chinese_root / "config.yaml").read_bytes()
+        assert not raw.startswith(b"\xef\xbb\xbf")
+        chinese_data = yaml.safe_load(raw.decode("utf-8"))
+        assert chinese_data["destination"]["sftp"]["host"] == "nas.中文测试"
+        assert chinese_data["destination"]["sftp"]["username"] == "测试用户"

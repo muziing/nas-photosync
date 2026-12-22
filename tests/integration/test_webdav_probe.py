@@ -312,6 +312,8 @@ def _run_probe_script(
     return subprocess.run(
         [
             sys.executable,
+            "-X",
+            "utf8",
             str(PROBE_SCRIPT),
             "--url",
             url,
@@ -335,6 +337,22 @@ def _run_probe_script(
         check=False,
         timeout=60,
     )
+
+
+def test_probe_script_command_forces_utf8(monkeypatch, tmp_path: Path) -> None:
+    """探测脚本子进程命令必须显式启用 Python UTF-8 模式"""
+    recorded: dict[str, object] = {}
+
+    def fake_run(
+        command: list[str], **kwargs: object
+    ) -> subprocess.CompletedProcess[str]:
+        """记录命令参数并返回成功结果"""
+        recorded["command"] = command
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    _run_probe_script("http://127.0.0.1:1", tmp_path / "password")
+    assert recorded["command"][:3] == [sys.executable, "-X", "utf8"]
 
 
 def _run_probe(
@@ -367,7 +385,12 @@ def _write_password_file(path: Path) -> Path:
     return path
 
 
-def _generate_self_signed_cert(tmp_path: Path) -> tuple[Path, Path] | None:
+def _generate_self_signed_cert(
+    tmp_path: Path,
+    *,
+    common_name: str = "127.0.0.1",
+    san: str = "IP:127.0.0.1",
+) -> tuple[Path, Path] | None:
     """生成测试自签证书；缺少 openssl 或失败时返回 None"""
     if shutil.which("openssl") is None:
         return None
@@ -388,9 +411,9 @@ def _generate_self_signed_cert(tmp_path: Path) -> tuple[Path, Path] | None:
             "1",
             "-nodes",
             "-subj",
-            "/CN=127.0.0.1",
+            f"/CN={common_name}",
             "-addext",
-            "subjectAltName=IP:127.0.0.1",
+            f"subjectAltName={san}",
         ],
         capture_output=True,
         text=True,
@@ -558,6 +581,87 @@ def test_probe_self_signed_certificate_with_and_without_ca_file(
     assert "不会向未验证的连接发送凭据" in untrusted.stdout
     assert "证书 SAN 匹配当前主机" in untrusted.stdout
     assert state.request_count == 0
+
+
+@requires_probe_script
+@pytest.mark.skipif(
+    shutil.which("openssl") is None,
+    reason="需要 openssl 生成测试自签证书",
+)
+def test_probe_tls_server_name_overrides_certificate_hostname(
+    tmp_path: Path,
+) -> None:
+    """URL 用 IP 而证书 SAN 为主机名时，--tls-server-name 可完成校验与探测"""
+    generated = _generate_self_signed_cert(
+        tmp_path,
+        common_name="localhost",
+        san="DNS:localhost",
+    )
+    if generated is None:
+        pytest.skip("无法生成测试证书")
+    cert_path, key_path = generated
+
+    state = FakeWebDAVState()
+    server, thread = _start_server(state)
+    _wrap_server_tls(server, cert_path, key_path)
+    try:
+        password_file = _write_password_file(tmp_path / "password.txt")
+        without_override = _run_probe(
+            server.server_address[1],
+            password_file,
+            scheme="https",
+            extra_args=["--ca-file", str(cert_path)],
+        )
+        requests_without_override = state.request_count
+        with_override = _run_probe(
+            server.server_address[1],
+            password_file,
+            scheme="https",
+            extra_args=[
+                "--ca-file",
+                str(cert_path),
+                "--tls-server-name",
+                "localhost",
+            ],
+        )
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+    assert without_override.returncode == 1
+    assert "[FAIL] TLS" in without_override.stdout
+    assert requests_without_override == 0
+    assert with_override.returncode == 0, with_override.stdout + with_override.stderr
+    assert "TLS 校验/SNI 主机名（--tls-server-name）: localhost" in with_override.stdout
+    assert "证书 SAN 匹配 --tls-server-name 指定的主机名: localhost" in (
+        with_override.stdout
+    )
+    assert "证书校验通过" in with_override.stdout
+    assert state.request_count > 0
+
+
+@requires_probe_script
+def test_probe_help_mentions_tls_server_name(tmp_path: Path) -> None:
+    """帮助输出包含 --tls-server-name 选项说明"""
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-X",
+            "utf8",
+            str(PROBE_SCRIPT),
+            "--help",
+        ],
+        cwd=PROJECT_ROOT,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+        timeout=30,
+    )
+    assert result.returncode == 0
+    assert "--tls-server-name" in result.stdout
 
 
 @requires_probe_script

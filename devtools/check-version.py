@@ -62,6 +62,17 @@ def read_package_version() -> str:
     return match.group("version")
 
 
+def _configure_stdio() -> None:
+    """在非 UTF-8 控制台或管道下避免中文输出触发 UnicodeEncodeError。"""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(errors="replace")
+            except (OSError, ValueError):
+                pass
+
+
 def main(argv: list[str] | None = None) -> int:
     """
     执行检查并输出结果
@@ -72,6 +83,7 @@ def main(argv: list[str] | None = None) -> int:
     Returns:
         0 表示一致，1 表示不一致或读取失败
     """
+    _configure_stdio()
     parser = argparse.ArgumentParser(description="Check version consistency")
     parser.add_argument(
         "--expect",

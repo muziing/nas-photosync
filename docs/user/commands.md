@@ -3,7 +3,7 @@
 > 文档类型：命令参考
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-21
+> 最后更新：2026-12-22
 
 NAS PhotoSync 的命令入口是 `nasphotosync`。从 PyPI 安装后可以直接运行；在源码目录中则使用 `uv run nasphotosync ...` 或先激活虚拟环境。
 
@@ -448,14 +448,20 @@ nasphotosync ignore --path FILE
 ## 14. 日志
 
 - `watch` 和手动 `sync` 写入 `logging.file`；
+- 日志文件固定为 UTF-8（无 BOM、LF 行尾），日志主体使用英文，便于跨语言检索；无控制台的任务计划/服务环境同样如此；
 - udev 和 systemd timer 同时写入 journal；
 - 输出与日志中的控制字符（ESC、换行、制表符、NUL 等）会转义为可见序列，避免污染终端或伪造日志行；
 - 日志不会记录 GPS 坐标以及序列号、所有者、作者、版权等敏感 EXIF 字段；
-- `--json` 输出始终是合法 JSON；字段名、状态值和 warning code 不翻译。
+- `--json` 输出始终是合法 JSON；字段名、状态值和 warning code 不翻译；
+- Windows PowerShell 5.1 捕获中文输出若出现乱码，见 [`install-windows.md`](install-windows.md) 第 5.1 节；供程序读取时优先使用 `--json`。
 
 ```bash
 tail -f ~/.local/share/nas-photosync/logs/nasphotosync.log
 sudo journalctl -u nas-photosync-trigger@* -f
+```
+
+```powershell
+Get-Content -Encoding UTF8 -Tail 100 -Wait "$env:USERPROFILE\.local\share\nas-photosync\logs\nasphotosync.log"
 ```
 
 ---
@@ -480,7 +486,7 @@ nasphotosync config migrate
 
 `--profile nas-docker` 是容器专用模板：固定使用 `backend: local` 和容器路径`/photos`、`/ledger`、`/state`、`/cache`、`/cards`，并启用 `watch.loop`、关闭eject 与桌面反馈。容器内 `/config` 是只读挂载，不能在容器内使用交互式向导；请在 NAS 宿主机上执行 `config init --profile nas-docker` 生成模板后编辑，再放到`config/config.yaml`。
 
-配置以原子方式保存，POSIX 下配置文件为 `0600`、配置目录为 `0700`；保存失败时保留原配置。`config migrate` 默认写回迁移后的 v2 配置（`--write` 是显式等价写法），并清理已废弃字段，同时保留 `0600` 的 `config.yaml.bak`；加 `--dry-run`只检查是否需要迁移，不修改文件。v1 → v2 迁移表与加载规则见[`configuration.md`](configuration.md) 第 3 节。
+配置以原子方式保存，POSIX 下配置文件为 `0600`、配置目录为 `0700`；保存失败时保留原配置。`config migrate` 默认写回迁移后的 v2 配置（`--write` 是显式等价写法），并清理已废弃字段，同时保留 `0600` 的 `config.yaml.bak`；加 `--dry-run`只检查是否需要迁移，不修改文件。配置文件不是合法 UTF-8（例如保存为 GBK/ANSI 或 UTF-16）时，`config init --force` 与 `config migrate` 会报告编码错误并返回退出码 2、不覆盖原文件；请先另存为 UTF-8（可带 BOM，推荐无 BOM）或备份后删除旧文件。v1 → v2 迁移表与加载规则见[`configuration.md`](configuration.md) 第 3 节。
 
 ### 15.2 交互式配置向导（`--interactive`）
 

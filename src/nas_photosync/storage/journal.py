@@ -302,7 +302,7 @@ class UploadJournal:
                 enforce_mode=0o600,
                 purpose="journal file",
             )
-            with os.fdopen(fd, "a", encoding="utf-8") as handle:
+            with os.fdopen(fd, "a", encoding="utf-8", newline="\n") as handle:
                 handle.write(json.dumps(record, ensure_ascii=False) + "\n")
                 handle.flush()
                 os.fsync(handle.fileno())
@@ -366,7 +366,7 @@ class UploadJournal:
                     MAX_JOURNAL_FILE_BYTES,
                 )
                 return []
-            with os.fdopen(fd, encoding="utf-8") as handle:
+            with os.fdopen(fd, encoding="utf-8", newline="") as handle:
                 fd = -1
                 for line_number, line in enumerate(handle, 1):
                     if line_number > MAX_JOURNAL_LINES:

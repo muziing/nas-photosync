@@ -2,7 +2,7 @@
 
 > 文档类型：功能设计
 > 状态：当前
-> 最后更新：2026-12-21
+> 最后更新：2026-12-22
 > 适用平台：Linux 桌面、无头 Linux、Windows（声音与 watch 通知）
 > 读者：维护者、贡献者、需要理解反馈降级链与失败隔离的开发者
 >
@@ -90,6 +90,8 @@ cli/commands/feedback.py  # feedback-test 命令
 Linux 首选标准通知命令，缺失时回退 D-Bus 通知接口；命令参数使用选项终止符，避免标题/正文以 `-` 开头被当作选项。音频播放器参数同样使用选项终止符并传入绝对路径。Windows 不需要 Linux D-Bus 会话：直接使用 PowerShell WinRT Toast；失败时回退 WinForms 气泡通知。优先 Windows PowerShell 5.1，其次 PowerShell 7；PowerShell 7 的 WinRT 类型加载可能失败，Toast 会回退气泡，但开始菜单应用枚举与 WinForms 可用，退出码不受影响。Toast 通过编码命令传递，标题/正文以 UTF-8 Base64 嵌入，避免引号与多行文本破坏 PowerShell 语法。
 
 Windows 11 对未注册 AUMID 的 Toast 会静默丢弃：调用成功但横幅和通知中心都不出现。因此发送前先确认应用是否出现在开始菜单应用列表，未注册时以非零退出触发气泡回退。判定通知是否可见时，以屏幕/通知中心实际显示为准，不能只看退出码。不发送 sound hint，避免通知守护再播放一次声音造成双重提示。标题/正文截断，避免超长；不写入 GPS、完整照片路径等敏感信息。通知命令把消息交给系统通知中心后退出，不受一次性服务回收影响。
+
+Windows 通知的编码与文本清洗：PowerShell 脚本通过 `-EncodedCommand`（UTF-16LE + base64）传递，不经过命令行代码页；Toast XML 与气泡标题/正文分别以 UTF-8 base64 嵌入，由 PowerShell 用 `[Text.Encoding]::UTF8.GetString` 还原，避免控制台代码页与引号/多行文本破坏脚本。发送前 `_sanitize_text()` 统一处理标题/正文：把孤立代理项替换为 U+FFFD、移除 XML 1.0 非法 C0 控制符（保留 `\t`、`\n`、`\r`）与 DEL/C1 控制符、把 U+2028/U+2029 转为换行；`_xml_text()` 转义 XML 特殊字符并把 `\r`/`\n`/`\t` 写成数值实体，确保 Toast XML 可被严格解析。最终 base64 编码仍使用 `errors="replace"` 作为兜底。
 
 ### 4.4 反馈诊断命令
 

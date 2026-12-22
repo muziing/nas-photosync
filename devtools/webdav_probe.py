@@ -20,6 +20,8 @@ WebDAV 实机探测脚本
 - 不扫描、不修改测试根目录之外的内容；
 - TLS 证书校验失败标记 `FAIL` 并立即停止后续 HTTP 请求，绝不向未验证的
   连接发送凭据；只有显式 `--insecure` 才允许跳过证书校验；
+- URL 使用 IP 而证书 SAN 为主机名时，可用 `--tls-server-name` 指定校验与
+  SNI 主机名（TCP 仍连接 URL 中的主机）；
 - 明文 `http://` 默认拒绝发送凭据并标记 `FAIL`，只有显式
   `--allow-insecure-http` 才允许继续诊断；
 - 不打印密码或 Authorization 请求头；密码只通过权限为 ``0600`` 的
@@ -458,6 +460,7 @@ def _fetch_peer_certificate(
     *,
     verify: bool,
     ca_file: str | None = None,
+    tls_server_name: str | None = None,
 ) -> tuple[bytes, bool, str | None]:
     """执行一次 TLS 握手并返回 DER 证书、校验结果和错误文本"""
     context = _make_ssl_context(verify=verify, ca_file=ca_file)
@@ -465,8 +468,11 @@ def _fetch_peer_certificate(
         raw_socket = socket.create_connection((host, port), timeout=timeout)
     except OSError as exc:
         raise ProbeError(f"无法连接 {host}:{port}: {exc}") from exc
+    server_hostname = tls_server_name or host
     try:
-        with context.wrap_socket(raw_socket, server_hostname=host) as tls_socket:
+        with context.wrap_socket(
+            raw_socket, server_hostname=server_hostname
+        ) as tls_socket:
             der = tls_socket.getpeercert(binary_form=True)
             if not der:
                 raise ProbeError("TLS 握手成功但未取得对端证书")
@@ -489,11 +495,17 @@ def probe_tls(
     *,
     ca_file: str | None,
     insecure: bool,
+    tls_server_name: str | None = None,
 ) -> TlsReport:
     """探测 HTTPS 证书校验与证书信息"""
     if insecure:
         der, _ok, error = _fetch_peer_certificate(
-            host, port, timeout, verify=False, ca_file=None
+            host,
+            port,
+            timeout,
+            verify=False,
+            ca_file=None,
+            tls_server_name=tls_server_name,
         )
         if not der:
             raise ProbeError(error or "无法获取 TLS 证书")
@@ -504,12 +516,21 @@ def probe_tls(
         )
     else:
         der, ok, error = _fetch_peer_certificate(
-            host, port, timeout, verify=True, ca_file=ca_file
+            host,
+            port,
+            timeout,
+            verify=True,
+            ca_file=ca_file,
+            tls_server_name=tls_server_name,
         )
         if not ok:
             # 校验失败时用不校验上下文抓取 DER 仅用于展示证书信息
             unverified_der, _, unverified_error = _fetch_peer_certificate(
-                host, port, timeout, verify=False
+                host,
+                port,
+                timeout,
+                verify=False,
+                tls_server_name=tls_server_name,
             )
             if not unverified_der:
                 raise ProbeError(
@@ -539,8 +560,39 @@ def probe_tls(
         )
         report.not_after = not_after_match.group(1).strip() if not_after_match else None
     report.san_entries = san_entries
-    report.san_matches_host = _san_matches_host(san_entries, host)
+    report.san_matches_host = _san_matches_host(san_entries, tls_server_name or host)
     return report
+
+
+class _ServerNameHTTPSConnection(http.client.HTTPSConnection):
+    """连接 URL 主机但使用指定主机名完成 TLS SNI 与证书校验"""
+
+    def __init__(
+        self,
+        host: str,
+        port: int,
+        *,
+        timeout: float,
+        context: ssl.SSLContext,
+        tls_server_name: str,
+    ) -> None:
+        """保存 TLS 校验与 SNI 使用的覆盖主机名"""
+        super().__init__(host, port, timeout=timeout, context=context)
+        self._tls_server_name = tls_server_name
+
+    def connect(self) -> None:
+        """建立到 URL 主机的 TCP 连接并用覆盖主机名包装 TLS"""
+        http.client.HTTPConnection.connect(self)
+        if self.sock is None:
+            raise OSError("无法建立 TCP 连接")
+        try:
+            self.sock = self._context.wrap_socket(
+                self.sock, server_hostname=self._tls_server_name
+            )
+        except BaseException:
+            self.sock.close()
+            self.sock = None
+            raise
 
 
 class WebDAVClient:
@@ -558,6 +610,7 @@ class WebDAVClient:
         password: str,
         timeout: float,
         ssl_context: ssl.SSLContext,
+        tls_server_name: str | None = None,
     ) -> None:
         """保存连接、认证与 TLS 配置"""
         self.scheme = scheme
@@ -569,6 +622,7 @@ class WebDAVClient:
         self.password = password
         self.timeout = timeout
         self.ssl_context = ssl_context
+        self.tls_server_name = tls_server_name
         self.auth_kind: str | None = None
         self.advertised_schemes: list[str] = []
         self._digest: DigestState | None = None
@@ -679,12 +733,21 @@ class WebDAVClient:
     ) -> HttpResponse:
         """执行一次底层 HTTP 请求并读取响应"""
         if self.scheme == "https":
-            connection: http.client.HTTPConnection = http.client.HTTPSConnection(
-                self.host,
-                self.port,
-                timeout=self.timeout,
-                context=self.ssl_context,
-            )
+            if self.tls_server_name:
+                connection: http.client.HTTPConnection = _ServerNameHTTPSConnection(
+                    self.host,
+                    self.port,
+                    timeout=self.timeout,
+                    context=self.ssl_context,
+                    tls_server_name=self.tls_server_name,
+                )
+            else:
+                connection = http.client.HTTPSConnection(
+                    self.host,
+                    self.port,
+                    timeout=self.timeout,
+                    context=self.ssl_context,
+                )
         else:
             connection = http.client.HTTPConnection(
                 self.host, self.port, timeout=self.timeout
@@ -988,6 +1051,7 @@ class ProbeSession:
         insecure: bool,
         large_mb: int,
         allow_insecure_http: bool = False,
+        tls_server_name: str | None = None,
     ) -> None:
         """保存探测参数并初始化结果列表"""
         self.url = url
@@ -999,6 +1063,7 @@ class ProbeSession:
         self.insecure = insecure
         self.large_mb = large_mb
         self.allow_insecure_http = allow_insecure_http
+        self.tls_server_name = (tls_server_name or "").strip() or None
         self.results: list[CheckResult] = []
         self.client: WebDAVClient | None = None
         self.tls_report: TlsReport | None = None
@@ -1225,6 +1290,7 @@ class ProbeSession:
                     password=self.password,
                     timeout=self.timeout,
                     ssl_context=ssl_context,
+                    tls_server_name=self.tls_server_name,
                 )
                 if self._check_connection_and_auth() and self._check_test_root():
                     self._create_probe_dir()
@@ -1245,8 +1311,15 @@ class ProbeSession:
             self.timeout,
             ca_file=self.ca_file,
             insecure=self.insecure,
+            tls_server_name=self.tls_server_name,
         )
         self.tls_report = report
+        if self.tls_server_name:
+            print(
+                "[INFO] TLS 校验/SNI 主机名（--tls-server-name）: "
+                f"{_escape_control(self.tls_server_name)}",
+                flush=True,
+            )
         fingerprint = _escape_control(report.fingerprint_sha256 or "<未知>")
         print(f"[INFO] 证书 SHA-256 指纹: {fingerprint}", flush=True)
         if report.subject:
@@ -1265,11 +1338,17 @@ class ProbeSession:
             else "<无法读取或缺失>"
         )
         print(f"[INFO] SAN: {san_display}", flush=True)
-        safe_host = _escape_control(host)
+        effective_host = self.tls_server_name or host
+        safe_host = _escape_control(effective_host)
+        host_label = (
+            " --tls-server-name 指定的主机名"
+            if self.tls_server_name
+            else "当前访问主机"
+        )
         if report.san_matches_host is True:
-            print(f"[INFO] 证书 SAN 匹配当前访问主机: {safe_host}", flush=True)
+            print(f"[INFO] 证书 SAN 匹配{host_label}: {safe_host}", flush=True)
         elif report.san_matches_host is False:
-            print(f"[WARN] 证书 SAN 不包含当前访问主机: {safe_host}", flush=True)
+            print(f"[WARN] 证书 SAN 不包含{host_label}: {safe_host}", flush=True)
         else:
             print("[WARN] 无法确认证书 SAN 是否匹配当前主机", flush=True)
         if self.insecure:
@@ -1289,22 +1368,36 @@ class ProbeSession:
                 "TLS",
                 STATUS_FAIL,
                 f"证书校验未通过：{report.error}；已停止后续请求，不会向未验证的"
-                "连接发送凭据。请使用 --ca-file 信任证书，或仅诊断时显式使用 "
-                "--insecure",
+                "连接发送凭据。请使用 --ca-file 信任证书或 --tls-server-name "
+                "指定证书主机名，或仅诊断时显式使用 --insecure",
             )
             if report.san_matches_host is False:
+                target_label = (
+                    "--tls-server-name 指定的主机名"
+                    if self.tls_server_name
+                    else "当前访问主机/IP"
+                )
                 print(
-                    "[INFO] 即使把该证书加入 ca_file，由于 SAN 不含当前访问主机/IP，"
-                    "主机名校验仍会失败；可选方案：用证书覆盖的主机名访问、重签证书"
-                    "并加入当前 IP 的 SAN，或显式接受 verify_tls: false 的风险。",
+                    f"[INFO] 即使把该证书加入 ca_file，由于 SAN 不含{target_label}，"
+                    "主机名校验仍会失败；可选方案：用证书覆盖的主机名访问、"
+                    "通过 --tls-server-name 指定证书主机名、重签证书并加入当前 IP "
+                    "的 SAN，或显式接受 verify_tls: false 的风险。",
                     flush=True,
                 )
             elif report.san_matches_host is True:
-                print(
-                    "[INFO] 证书 SAN 匹配当前主机；可将该证书保存为 PEM 文件并配置 "
-                    "ca_file，避免关闭 TLS 校验。",
-                    flush=True,
-                )
+                if self.tls_server_name:
+                    print(
+                        "[INFO] 证书 SAN 匹配 --tls-server-name 指定的主机名；"
+                        "可将该证书保存为 PEM 文件并配置 ca_file 与 tls_server_name，"
+                        "避免关闭 TLS 校验。",
+                        flush=True,
+                    )
+                else:
+                    print(
+                        "[INFO] 证书 SAN 匹配当前主机；可将该证书保存为 PEM 文件并"
+                        "配置 ca_file，避免关闭 TLS 校验。",
+                        flush=True,
+                    )
 
     def _build_operation_ssl_context(self) -> ssl.SSLContext:
         """根据 TLS 探测结果决定后续请求使用的 SSL 上下文"""
@@ -1312,8 +1405,8 @@ class ProbeSession:
             return _make_ssl_context(verify=False, ca_file=None)
         if self.tls_report is not None and not self.tls_report.verified:
             raise ProbeError(
-                "TLS 证书校验未通过，拒绝继续发送凭据；请使用 --ca-file 信任证书，"
-                "或仅诊断时显式使用 --insecure"
+                "TLS 证书校验未通过，拒绝继续发送凭据；请使用 --ca-file 信任证书"
+                "或 --tls-server-name 指定证书主机名，或仅诊断时显式使用 --insecure"
             )
         return _make_ssl_context(verify=True, ca_file=self.ca_file)
 
@@ -1964,6 +2057,14 @@ def _build_parser() -> argparse.ArgumentParser:
         help="可选的私有 CA / 自签证书 PEM 文件",
     )
     parser.add_argument(
+        "--tls-server-name",
+        default=None,
+        help=(
+            "证书 SAN 与访问地址不一致时用于 TLS 校验与 SNI 的主机名"
+            "（例如用 IP 访问但证书 SAN 为 fnOS）；仅适用于 HTTPS"
+        ),
+    )
+    parser.add_argument(
         "--insecure",
         action="store_true",
         help="显式跳过 TLS 证书校验（仅用于诊断，会有明确告警；默认校验失败即停止）",
@@ -1988,8 +2089,20 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _configure_stdio() -> None:
+    """把标准输出/错误流的编码错误处理降级为替换，避免非 UTF-8 管道崩溃。"""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(errors="replace")
+            except (OSError, ValueError):
+                pass
+
+
 def main(argv: list[str] | None = None) -> int:
     """命令行入口"""
+    _configure_stdio()
     parser = _build_parser()
     args = parser.parse_args(argv)
     if args.large_mb < 0:
@@ -2015,6 +2128,7 @@ def main(argv: list[str] | None = None) -> int:
             insecure=args.insecure,
             large_mb=args.large_mb,
             allow_insecure_http=args.allow_insecure_http,
+            tls_server_name=args.tls_server_name,
         )
         try:
             ok = session.run()

@@ -2,7 +2,7 @@
 
 > 文档类型：功能设计
 > 状态：已实现
-> 最后更新：2026-12-21
+> 最后更新：2026-12-22
 > 读者：维护者、贡献者、需要通过脚本接入通知或相册扫描的开发者
 >
 > 相关文档：
@@ -87,7 +87,7 @@ NAS PhotoSync 需要一个统一的外部命令机制，同时覆盖两类需求
 
 ### 4.1 stdin JSON
 
-匹配事件时始终向命令 stdin 写入一个 UTF-8 JSON 对象（以换行结尾）。字段契约：
+匹配事件时始终向命令 stdin 写入一个 UTF-8 JSON 对象（以 LF 换行结尾，Windows 下也不转换为 CRLF），使用 ASCII 安全序列化（`ensure_ascii=True`，非 ASCII 字段以 `\uXXXX` 转义），保证 Windows PowerShell 5.1 等按 OEM 代码页读取管道的宿主也能用标准 JSON 解析器正确还原中文；脚本必须使用 `ConvertFrom-Json` / `json.load` 解析，不得手工切片。stdout/stderr 按 UTF-8 解码并以替换字符容错，hook 脚本输出诊断建议使用 UTF-8。字段契约：
 
 | 字段 | 说明 |
 |---|---|
