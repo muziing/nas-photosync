@@ -24,10 +24,9 @@ Group=@RUN_GROUP@
 Environment=HOME=@RUN_HOME@
 Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin
 Environment=TZ=Asia/Shanghai
-# 桌面会话环境：用户已登录时用于播放提示音和发送通知；未登录时路径不存在，
-# NAS PhotoSync 会自动降级到蜂鸣器，不影响同步。
-Environment=XDG_RUNTIME_DIR=/run/user/%U
-Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
+# 不在单元中注入 XDG_RUNTIME_DIR / DBUS_SESSION_BUS_ADDRESS：系统级 unit 的
+# %U 是服务管理器 UID（root 0），不是 User= 的运行用户 UID。应用会按实际运行
+# UID 自动探测 /run/user/<uid>/bus；未登录时自动降级，不影响同步与蜂鸣器。
 StandardOutput=journal
 StandardError=journal
 SyslogIdentifier=nasphotosync

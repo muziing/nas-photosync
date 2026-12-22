@@ -52,6 +52,204 @@ pw-play → paplay → aplay
 beep → /dev/console
 ```
 
+### 1.4 Linux 蜂鸣器（`beep`）与系统依赖
+
+主板蜂鸣器（PC speaker / buzzer）和桌面音箱、耳机是两套不同的设备。NAS PhotoSync 不直接操作声卡或内核蜂鸣器接口，而是调用系统已有的外部命令或控制台设备；因此使用前需要由你确认 Linux 发行版已经准备好以下任一后端：
+
+| 后端 | 程序实际使用方式 | 能力 | 前提 |
+|---|---|---|---|
+| `buzzer:beep`（推荐） | 依次执行 `beep -f <Hz> -l <ms>` | 支持 `rising` / `falling` / `double` 全部音调 | `PATH` 中存在可执行的 `beep`，且运行 NAS PhotoSync 的用户能访问 PC Speaker 设备 |
+| `buzzer:console`（回退） | 向 `/dev/console` 写入一个 BEL 字符 `\a` | 只能发出一声，不能区分不同音调或时长 | `/dev/console` 存在且运行用户可写；控制台配置和终端设置也可能影响是否发声 |
+
+程序不会自动安装 `beep`、修改内核模块黑名单，或调整 `/dev/console` 与输入设备权限；这些属于操作系统/基础设施配置，需要用户自行完成。`feedback.sound.mode` 为 `auto` 或 `buzzer` 时会使用蜂鸣器：`auto` 在无桌面会话时直接回退到蜂鸣器，`buzzer` 只使用蜂鸣器，`off` 完全静音。
+
+udev / systemd 触发服务以安装时的普通用户身份运行（通常与交互用户相同，见 [`install-linux-headless.md`](install-linux-headless.md)），所以必须让**实际运行 NAS PhotoSync 的服务用户**具备权限，不能只保证 root 能发声。
+
+#### 1.4.1 先确认当前状态
+
+在运行 NAS PhotoSync 的用户下执行：
+
+```bash
+command -v beep || echo "beep not found"
+ls -l /dev/console
+test -w /dev/console && echo "/dev/console writable" || echo "/dev/console not writable"
+```
+
+把配置中的 `feedback.sound.mode` 设为 `"buzzer"`（或桌面环境使用 `"auto"`），再运行：
+
+```bash
+nasphotosync feedback-test --sound --check-only --json
+```
+
+观察声音通道的 `backend` 与 `detail`：
+
+- `backend: "buzzer:beep"`：已找到 `beep` 命令；但探测只检查命令存在，不能保证当前用户真的能访问蜂鸣器硬件，仍需按 1.4.2～1.4.3 实际测试；
+- `backend: "buzzer:console"`：没有找到 `beep`，但 `/dev/console` 可写，只会发出单声回退提示；
+- `status: "unavailable"`、`detail: "no buzzer backend available"`：两者都不可用，需要安装 `beep` 或配置 `/dev/console` 写权限。
+
+#### 1.4.2 安装 `beep`（各发行版通用说明）
+
+`beep` 是各发行版通常单独提供的系统工具，不是 NAS PhotoSync 的 Python 依赖。请使用你所在发行版的包管理器安装，包名通常就是 `beep`；下面按常见包管理器给出示例，命令不同不代表程序本身依赖某一个特定发行版。
+
+Debian / Ubuntu 等 APT 系：
+
+```bash
+sudo apt update
+sudo apt install beep
+```
+
+Fedora / RHEL / Rocky / Alma 等 RPM 系（旧版本可能使用 `yum`）：
+
+```bash
+sudo dnf install beep
+```
+
+如果提示找不到软件包，请确认已启用发行版中提供 `beep` 的软件源（RPM 系可能还需要启用 EPEL 等附加仓库）；也可以按上游项目文档从源码构建。其他发行版请使用其包管理器搜索包名 `beep`。
+
+安装完成后，先以**实际运行 NAS PhotoSync 的普通用户**（不是 root）测试：
+
+```bash
+beep -f 1000 -l 200
+```
+
+不要使用 `sudo beep` 或 setuid root 方式运行；较新的 `beep` 会主动拒绝以 root 权限运行，且正确做法是只授予所需设备的访问权限。
+
+#### 1.4.3 让服务用户有权限访问 PC Speaker 设备
+
+现代 `beep` 通过内核输入子系统中的 `PC Speaker` 设备发声，通常对应类似 `/dev/input/by-path/platform-pcspkr-event-spkr` 的节点。仅仅安装了 `beep` 可能还不够：
+
+- 一些发行版的 `beep` 包规则只把权限授予**当前登录本地虚拟控制台**的用户（`uaccess`），通过 SSH 登录的用户或后台 systemd 服务不会被自动授权；
+- 如果你在本地控制台能响、SSH 或 udev 服务不响，通常就是设备权限问题。
+
+不要把运行用户加入 `input` 组，因为这会额外暴露键盘、鼠标等所有输入设备，存在安全风险。推荐创建独立的 `beep` 组并通过 udev 规则只开放 PC Speaker 设备（以下以常见的 udev 系统为例）：
+
+```bash
+getent group beep >/dev/null || sudo groupadd --system beep
+# 将 "$USER" 替换为实际运行 NAS PhotoSync 的服务用户，例如 muzing
+sudo usermod -aG beep "$USER"
+
+sudo tee /etc/udev/rules.d/90-pcspkr-beep.rules >/dev/null <<'EOF'
+ACTION=="add", SUBSYSTEM=="input", ATTRS{name}=="PC Speaker", ENV{DEVNAME}!="", GROUP="beep", MODE="0620"
+EOF
+
+sudo udevadm control --reload-rules
+sudo udevadm trigger --subsystem-match=input --action=add
+```
+
+完成后需要重新登录（或重启），让用户组变更生效；如果只是更新了 udev 规则，重新插拔设备或执行上面的 `udevadm trigger` 即可。然后再次用服务用户验证：
+
+```bash
+ls -l /dev/input/by-path/*spkr* 2>/dev/null
+beep -f 1000 -l 200
+nasphotosync feedback-test --sound --json
+```
+
+如果找不到 `*spkr*` 设备或 `beep` 仍然报权限/设备错误，请继续检查：
+
+1. **PC Speaker 驱动模块未加载**：许多发行版默认把 `pcspkr` 列入黑名单（例如 Ubuntu/Debian 的 `kmod` 包在 `/etc/modprobe.d/blacklist.conf` 中配置 `blacklist pcspkr`）。确认硬件确实有蜂鸣器后，建议先用 `sudo modprobe pcspkr` 在当前启动临时验证；确认确实使用主板蜂鸣器且能接受提示音后，按 1.4.4 节持久化。仅添加 `/etc/modules-load.d/` 配置往往仍会被 kmod 判定为 deny-listed（可用 `journalctl -u systemd-modules-load.service` 检查），无法真正实现开机自动加载。不要删除整份黑名单文件，也不要改动 `snd_pcsp`（它是另一个有已知兼容问题的声卡驱动）。
+2. **权限规则未命中**：`udevadm info --query=all --name=<设备路径>` 或 `/usr/share/doc/beep/` 中的发行版说明可帮助确认设备名称和既有规则；不同发行版可能已经自带 `beep` 组或 udev 规则，不要重复冲突配置。
+3. **硬件或环境不提供蜂鸣器**：部分虚拟机、容器、笔记本或 BIOS 禁用了 PC Speaker；这种情况下软件无法通过 `beep` 驱动它，请改用外部通知钩子（见第 3 节）或关闭声音。
+
+#### 1.4.4 让 `pcspkr` 开机自动加载（持久化）
+
+如果当前启动中 `sudo modprobe pcspkr` 和 `beep` 已实际验证可用，可以按下面方式让蜂鸣器在每次开机后自动可用。
+
+对于无头服务器，推荐**保留发行版的黑名单文件不动**，新增一个独立的 systemd oneshot 服务，在开机时显式加载 `pcspkr`：
+
+- 不修改 `kmod` 包管理的 `/etc/modprobe.d/blacklist.conf`，避免系统升级时 conffile 冲突或被覆盖；
+- 只针对 `pcspkr` 一个模块生效，不影响其他黑名单规则，也不触碰 `snd_pcsp`；
+- 关闭或卸载该服务即可恢复系统默认行为。
+
+创建并启用服务（需要 sudo）：
+
+```ini
+# /etc/systemd/system/nas-photosync-pcspkr.service
+[Unit]
+Description=Load PC Speaker driver for NAS PhotoSync buzzer
+After=systemd-modules-load.service systemd-udevd.service
+ConditionPathExists=/sys/bus/platform/devices/pcspkr
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/modprobe pcspkr
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+sudo tee /etc/systemd/system/nas-photosync-pcspkr.service >/dev/null <<'EOF'
+[Unit]
+Description=Load PC Speaker driver for NAS PhotoSync buzzer
+After=systemd-modules-load.service systemd-udevd.service
+ConditionPathExists=/sys/bus/platform/devices/pcspkr
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/modprobe pcspkr
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+sudo systemctl daemon-reload
+sudo systemctl enable --now nas-photosync-pcspkr.service
+```
+
+如果之前按错误示例创建过 `/etc/modules-load.d/nas-photosync-pcspkr.conf`，它会被黑名单拒绝并在启动日志中产生 `deny-listed` 提示；可以移除或重命名该文件，保留发行版的 `blacklist.conf` 原样即可。
+
+验证服务状态，并建议重启一次确认开机自动加载：
+
+```bash
+systemctl is-enabled nas-photosync-pcspkr.service
+systemctl is-active nas-photosync-pcspkr.service
+lsmod | grep '^pcspkr'
+ls -l /dev/input/by-path/*spkr* 2>/dev/null
+beep -f 1000 -l 200
+nasphotosync feedback-test --sound --json
+```
+
+重启后重复上述验证，预期 `pcspkr` 仍已加载、设备权限为 `root:beep 0620`，并且实际测试退出码为 0。若不再需要蜂鸣器，执行：
+
+```bash
+sudo systemctl disable --now nas-photosync-pcspkr.service
+sudo rm /etc/systemd/system/nas-photosync-pcspkr.service
+sudo systemctl daemon-reload
+```
+
+当前启动中已加载的模块会保留到重启；重启后恢复发行版默认黑名单行为。
+
+如果选择直接修改 `/etc/modprobe.d/blacklist.conf` 注释 `blacklist pcspkr`，也可以实现开机自动加载，但该文件属于发行版包管理，升级时可能出现配置文件提示或被覆盖；务必保留备份，只改 `pcspkr` 一行，不要改动 `snd_pcsp`，升级后应重新确认模块是否仍能加载。
+
+#### 1.4.5 不安装 `beep`：使用 `/dev/console` 回退
+
+没有 `beep` 时，程序会尝试向 `/dev/console` 写入 BEL 字符。这条路径只能发出单声，无法播放 `rising` / `falling` / `double` 的音调序列。多数系统默认 `/dev/console` 是 `root:tty` 且只有所有者可写，普通服务用户没有权限；程序不会自动修改该权限。如果确实要走回退路径，需要自行按发行版的 udev/ACL 机制只授予服务用户写权限，不建议使用 `chmod 666` 放宽到所有用户，也不建议为了让声音生效而把服务改成 root 运行。若需要区分成功与失败音调，仍建议安装 `beep`。
+
+#### 1.4.6 配置与验证
+
+推荐配置（无头服务器）：
+
+```yaml
+feedback:
+  sound:
+    mode: "buzzer"
+    success_pattern: "rising"
+    failure_pattern: "falling"
+  notifications:
+    mode: "off"
+```
+
+桌面环境希望优先使用桌面音频时可保持 `feedback.sound.mode: "auto"`；`auto` 在桌面音频不可用或没有桌面会话时会尝试蜂鸣器。然后执行：
+
+```bash
+nasphotosync feedback-test --sound --check-only --json   # 检查配置和命令/设备是否存在
+nasphotosync feedback-test --sound --json               # 实际播放测试音
+```
+
+预期 `check-only` 输出 `"status": "ok"`、`"backend": "buzzer:beep"`；实际测试能听到声音且退出码为 0。若使用 systemd 服务，确认 `beep` 位于服务 `PATH` 中（标准包安装到 `/usr/bin/beep` 通常已包含）；修改权限、用户组或模块后重新登录或重启，再插卡测试一次。
+
 ---
 
 ## 2. 桌面通知
@@ -224,11 +422,14 @@ nasphotosync feedback-test --notification --json
 
 ### 没有声音
 
-1. 运行 `nasphotosync feedback-test --sound`，查看声音通道的 `mode`、`status`、`backend` 与 `detail`（`disabled` 表示配置为 `off` 或 `success_pattern` 为 `none`）；
+1. 运行 `nasphotosync feedback-test --sound --check-only --json` 与 `nasphotosync feedback-test --sound --json`，查看声音通道的 `mode`、`status`、`backend` 与 `detail`（`disabled` 表示配置为 `off` 或 `success_pattern` 为 `none`）；
 2. 检查 `feedback.sound.mode` 是否被设为 `"off"` 或 `"desktop"`；`desktop` 模式在无桌面会话或播放器不可用时不会回退蜂鸣器；
-3. Linux 桌面确认命令存在：`command -v pw-play paplay aplay beep`；无桌面或桌面失败时确认 `beep` 可用或 `/dev/console` 可写；
-4. Windows 确认使用 `auto` 或 `buzzer`，`desktop` 在 Windows 下不播放；确认 `winsound` 可用；
-5. 查看日志中的音频失败或降级信息。
+3. Linux 桌面确认命令存在：`command -v pw-play paplay aplay beep`；无桌面或桌面失败时按第 1.4 节检查 `beep` 安装、PC Speaker 设备权限和内核模块，或确认 `/dev/console` 对服务用户可写；
+4. 如果 `feedback-test --check-only` 报告 `buzzer:beep` 但实际没有声音，直接以服务用户执行 `beep -f 1000 -l 200`，检查 `/dev/input/by-path/*spkr*` 权限、`pcspkr` 模块是否加载以及发行版黑名单；`--check-only` 只检查命令存在，不会验证硬件能否发声；
+5. 如果在 SSH 终端执行 `printf '\a'` 听到声音，通常只是本地终端程序的响铃，不代表远端主板蜂鸣器可用；`sudo echo -e '\a' > /dev/console` 的重定向也不会以 root 打开设备，正确测试需使用 `sudo sh -c "printf '\a' > /dev/console"`（仅用于手动确认控制台回退）；
+6. 如果只有 `buzzer:console`，说明程序走了 `/dev/console` 单声回退；需要音调序列请按第 1.4 节安装并授权 `beep`；
+7. Windows 确认使用 `auto` 或 `buzzer`，`desktop` 在 Windows 下不播放；确认 `winsound` 可用；
+8. 查看日志中的音频失败或降级信息。
 
 ### 没有通知
 

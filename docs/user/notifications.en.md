@@ -58,6 +58,289 @@ Fallbacks when there is no desktop or a command is missing:
 beep → /dev/console
 ```
 
+### 1.4 Linux buzzer (`beep`) and system dependencies
+
+The motherboard buzzer (PC speaker / buzzer) is a different device from desktop
+speakers and headphones. NAS PhotoSync does not access the sound card or kernel
+buzzer interface directly; it invokes an existing external command or console
+device. You therefore need to make sure your Linux distribution provides one of
+these backends before expecting sound:
+
+| Backend | What the program uses | Capability | Requirements |
+|---|---|---|---|
+| `buzzer:beep` (recommended) | Runs `beep -f <Hz> -l <ms>` for each tone | Supports all `rising` / `falling` / `double` patterns | `beep` is executable in `PATH`, and the user running NAS PhotoSync can access the PC Speaker device |
+| `buzzer:console` (fallback) | Writes one BEL character `\a` to `/dev/console` | Single beep only; cannot vary pitch or duration | `/dev/console` exists and is writable by the service user; console/terminal settings can also affect audibility |
+
+The program does not install `beep`, change kernel module blacklists, or adjust
+permissions for `/dev/console` or input devices; those are operating-system and
+infrastructure setup steps for you. With `feedback.sound.mode` set to `auto` or
+`buzzer`, the program uses the buzzer; `auto` falls back to it when there is no
+desktop session, `buzzer` uses the buzzer only, and `off` is completely silent.
+
+The udev / systemd trigger service runs as the ordinary user selected at install
+time (usually the same as your login user; see
+[`install-linux-headless.en.md`](install-linux-headless.en.md)), so the
+**service user running NAS PhotoSync** must have the required access, not just
+root.
+
+#### 1.4.1 Check the current state
+
+Run these commands as the user that runs NAS PhotoSync:
+
+```bash
+command -v beep || echo "beep not found"
+ls -l /dev/console
+test -w /dev/console && echo "/dev/console writable" || echo "/dev/console not writable"
+```
+
+Set `feedback.sound.mode` to `"buzzer"` (or `"auto"` on a desktop), then run:
+
+```bash
+nasphotosync feedback-test --sound --check-only --json
+```
+
+Inspect the sound channel's `backend` and `detail`:
+
+- `backend: "buzzer:beep"`: the `beep` command was found, but the probe only
+  checks command existence and cannot guarantee that the current user can access
+  the buzzer hardware; follow sections 1.4.2–1.4.3 to test it for real;
+- `backend: "buzzer:console"`: `beep` was not found, but `/dev/console` is
+  writable and only the single-beep fallback is available;
+- `status: "unavailable"`, `detail: "no buzzer backend available"`: neither
+  backend is usable; install `beep` or configure write access to `/dev/console`.
+
+#### 1.4.2 Install `beep` (generic distribution guidance)
+
+`beep` is a system tool provided separately by most Linux distributions; it is
+not a Python dependency of NAS PhotoSync. Install it with your distribution's
+package manager; the package name is normally `beep`. The examples below cover
+common package managers and do not mean the program depends on one specific
+distribution.
+
+Debian / Ubuntu and other APT-based systems:
+
+```bash
+sudo apt update
+sudo apt install beep
+```
+
+Fedora / RHEL / Rocky / Alma and other RPM-based systems (older releases may use
+`yum`):
+
+```bash
+sudo dnf install beep
+```
+
+If no package is found, make sure the repositories providing `beep` are enabled
+(RPM-based systems may need an additional repository such as EPEL), or build it
+from source according to the upstream project's instructions. On other
+distributions, use your package manager to search for the package name `beep`.
+
+After installing it, test as the **ordinary user that runs NAS PhotoSync** (not
+root):
+
+```bash
+beep -f 1000 -l 200
+```
+
+Do not run `beep` through `sudo` or install it setuid-root; newer `beep`
+releases intentionally refuse to run as root, and granting access only to the
+required device is the correct approach.
+
+#### 1.4.3 Grant the service user access to the PC Speaker device
+
+Modern `beep` drives the PC Speaker through the kernel input subsystem, usually
+exposed as a node like `/dev/input/by-path/platform-pcspkr-event-spkr`. Installing
+`beep` alone may not be enough:
+
+- some distributions ship a `beep` udev rule that grants access only to the user
+  currently logged in on the active local virtual console (`uaccess`); SSH
+  users and background systemd services are not automatically covered;
+- if it works on the local console but not over SSH or in the udev service, this
+  is usually a device-permission problem.
+
+Do not add the service user to the `input` group: that also exposes keyboards,
+mice and all other input devices and is a security risk. Instead, create a
+dedicated `beep` group and use a udev rule that opens only the PC Speaker device
+(the following assumes a systemd/udev-based distribution):
+
+```bash
+getent group beep >/dev/null || sudo groupadd --system beep
+# Replace "$USER" with the actual service user running NAS PhotoSync, e.g. muzing
+sudo usermod -aG beep "$USER"
+
+sudo tee /etc/udev/rules.d/90-pcspkr-beep.rules >/dev/null <<'EOF'
+ACTION=="add", SUBSYSTEM=="input", ATTRS{name}=="PC Speaker", ENV{DEVNAME}!="", GROUP="beep", MODE="0620"
+EOF
+
+sudo udevadm control --reload-rules
+sudo udevadm trigger --subsystem-match=input --action=add
+```
+
+Log out and log in again (or reboot) afterwards so the group change takes
+effect; if only udev rules changed, replug the device or run the `udevadm
+trigger` command above. Then verify again as the service user:
+
+```bash
+ls -l /dev/input/by-path/*spkr* 2>/dev/null
+beep -f 1000 -l 200
+nasphotosync feedback-test --sound --json
+```
+
+If there is no `*spkr*` device or `beep` still reports a permission/device
+error, check the following:
+
+1. **The PC Speaker driver module is not loaded**: many distributions blacklist
+   `pcspkr` by default (for example the Ubuntu/Debian `kmod` package sets
+   `blacklist pcspkr` in `/etc/modprobe.d/blacklist.conf`). If the hardware
+   really has a buzzer, first try `sudo modprobe pcspkr` to verify it only for
+   the current boot; make loading persistent as described in section 1.4.4 only
+   after confirming that it really drives the motherboard buzzer and that you
+   want those sounds. Adding only a `/etc/modules-load.d/` file is often still
+   rejected as deny-listed by kmod (check
+   `journalctl -u systemd-modules-load.service`) and does not actually load the
+   module at boot. Do not delete the whole blacklist file or touch `snd_pcsp`
+   (a separate sound-card driver with known compatibility issues).
+2. **The permission rule did not match**: `udevadm info --query=all --name=<device-path>`
+   and the distribution notes under `/usr/share/doc/beep/` can help identify the
+   device name and existing rules. Some distributions already create a `beep`
+   group or udev rules; avoid conflicting duplicate configuration.
+3. **Hardware or environment has no buzzer**: some virtual machines,
+   containers, laptops or BIOS settings do not expose a PC Speaker. In that case
+   the program cannot drive it through `beep`; use external command hooks (see
+   section 3) or turn sound off.
+
+#### 1.4.4 Load `pcspkr` automatically at boot (persistence)
+
+If `sudo modprobe pcspkr` and `beep` have been verified in the current boot,
+use the following approach to make the buzzer available after every reboot.
+
+For a headless server, the recommended method is to **leave the distribution
+blacklist file untouched** and add a dedicated systemd oneshot service that
+explicitly loads `pcspkr` at boot:
+
+- it does not modify the `kmod` package-managed
+  `/etc/modprobe.d/blacklist.conf`, avoiding conffile conflicts or overwrites
+  during system upgrades;
+- it affects only the `pcspkr` module, leaves other blacklist entries alone and
+  does not touch `snd_pcsp`;
+- disabling or removing the service restores the system default behavior.
+
+Create and enable the service (requires sudo):
+
+```ini
+# /etc/systemd/system/nas-photosync-pcspkr.service
+[Unit]
+Description=Load PC Speaker driver for NAS PhotoSync buzzer
+After=systemd-modules-load.service systemd-udevd.service
+ConditionPathExists=/sys/bus/platform/devices/pcspkr
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/modprobe pcspkr
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+sudo tee /etc/systemd/system/nas-photosync-pcspkr.service >/dev/null <<'EOF'
+[Unit]
+Description=Load PC Speaker driver for NAS PhotoSync buzzer
+After=systemd-modules-load.service systemd-udevd.service
+ConditionPathExists=/sys/bus/platform/devices/pcspkr
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/modprobe pcspkr
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+sudo systemctl daemon-reload
+sudo systemctl enable --now nas-photosync-pcspkr.service
+```
+
+If you previously created `/etc/modules-load.d/nas-photosync-pcspkr.conf` based
+on an incorrect example, it will be rejected by the blacklist and produce a
+`deny-listed` message in the boot log; remove or rename that file and keep the
+distribution's `blacklist.conf` unchanged.
+
+Verify the service state, and reboot once to confirm automatic loading at boot:
+
+```bash
+systemctl is-enabled nas-photosync-pcspkr.service
+systemctl is-active nas-photosync-pcspkr.service
+lsmod | grep '^pcspkr'
+ls -l /dev/input/by-path/*spkr* 2>/dev/null
+beep -f 1000 -l 200
+nasphotosync feedback-test --sound --json
+```
+
+Repeat these checks after the reboot: `pcspkr` should still be loaded, the
+device permissions should be `root:beep 0620`, and the live test should exit
+with code 0. If you no longer need the buzzer, run:
+
+```bash
+sudo systemctl disable --now nas-photosync-pcspkr.service
+sudo rm /etc/systemd/system/nas-photosync-pcspkr.service
+sudo systemctl daemon-reload
+```
+
+The module loaded in the current boot remains active until the next reboot;
+after rebooting, the distribution's default blacklist behavior is restored.
+
+Alternatively, commenting out `blacklist pcspkr` in
+`/etc/modprobe.d/blacklist.conf` also enables automatic loading at boot, but
+that file is managed by a distribution package and may prompt for configuration
+changes or be overwritten during upgrades. Keep a backup, change only the
+`pcspkr` line, do not touch `snd_pcsp`, and verify after upgrades that the
+module still loads.
+
+#### 1.4.5 Without `beep`: using the `/dev/console` fallback
+
+When `beep` is unavailable, the program tries writing a BEL character to
+`/dev/console`. This path can only produce a single beep and cannot play the
+`rising` / `falling` / `double` tone sequences. On most systems `/dev/console`
+is owned by `root:tty` with owner-only write permission, so an ordinary service
+user has no access; the program does not change that permission. If you really
+want this fallback, grant write access only to the service user through your
+distribution's udev/ACL mechanism. Do not use `chmod 666` to open it to all
+users, and do not run the service as root just to make sound work. If you need
+distinct success/failure tones, install `beep` instead.
+
+#### 1.4.6 Configuration and verification
+
+Recommended configuration for a headless server:
+
+```yaml
+feedback:
+  sound:
+    mode: "buzzer"
+    success_pattern: "rising"
+    failure_pattern: "falling"
+  notifications:
+    mode: "off"
+```
+
+On a desktop where desktop audio should be preferred, keep
+`feedback.sound.mode: "auto"`; `auto` tries the buzzer when desktop audio fails
+or there is no desktop session. Then run:
+
+```bash
+nasphotosync feedback-test --sound --check-only --json   # check config and command/device availability
+nasphotosync feedback-test --sound --json               # actually play a test tone
+```
+
+Expected `check-only` output is `"status": "ok"` and `"backend": "buzzer:beep"`;
+the live test should be audible and exit with code 0. For the systemd service,
+make sure `beep` is available on the service `PATH` (a standard package install
+to `/usr/bin/beep` is normally included); after changing permissions, groups or
+kernel modules, log out/in or reboot, then insert a card and test once.
+
 ---
 
 ## 2. Desktop notifications
@@ -286,7 +569,8 @@ fixed JSON schema are documented in section 20 of [`commands.en.md`](commands.en
 
 ### No sound
 
-1. run `nasphotosync feedback-test --sound` and check the sound channel's
+1. run `nasphotosync feedback-test --sound --check-only --json` and
+   `nasphotosync feedback-test --sound --json`, then check the sound channel's
    `mode`, `status`, `backend`, and `detail` (`disabled` means `mode: off` or
    `success_pattern: none`);
 2. check whether `feedback.sound.mode` is set to `"off"` or `"desktop"`;
@@ -294,10 +578,26 @@ fixed JSON schema are documented in section 20 of [`commands.en.md`](commands.en
    player is available;
 3. on a Linux desktop, confirm the commands exist:
    `command -v pw-play paplay aplay beep`; without a desktop or after desktop
-   playback failure, confirm `beep` is usable or `/dev/console` is writable;
-4. on Windows, use `auto` or `buzzer`; `desktop` never plays on Windows, and
+   playback failure, follow section 1.4 to check `beep`, PC Speaker device
+   permissions and the kernel module, or confirm `/dev/console` is writable by
+   the service user;
+4. if `feedback-test --check-only` reports `buzzer:beep` but there is no actual
+   sound, run `beep -f 1000 -l 200` directly as the service user and check
+   `/dev/input/by-path/*spkr*` permissions, whether `pcspkr` is loaded, and
+   distribution blacklists; `--check-only` checks only command existence, not
+   whether the hardware can actually beep;
+5. if `printf '\a'` in an SSH terminal makes a sound, that is usually the local
+   terminal program's bell, not the remote motherboard buzzer;
+   `sudo echo -e '\a' > /dev/console` does not open the device as root either
+   because the shell performs the redirection, so use
+   `sudo sh -c "printf '\a' > /dev/console"` only for a manual console-fallback
+   check;
+6. if the backend is only `buzzer:console`, the program used the single-beep
+   `/dev/console` fallback; install and authorize `beep` as described in section
+   1.4 if you need tone sequences;
+7. on Windows, use `auto` or `buzzer`; `desktop` never plays on Windows, and
    confirm `winsound` is available;
-5. check the log for audio command failures or degradation messages.
+8. check the log for audio command failures or degradation messages.
 
 ### No notifications
 

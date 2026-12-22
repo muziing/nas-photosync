@@ -709,6 +709,8 @@ def test_install_common_render_unit(tmp_path: Path) -> None:
     assert "User=tester" in text
     assert "Group=testers" in text
     assert "Environment=HOME=/home/tester" in text
+    assert "XDG_RUNTIME_DIR=" not in text
+    assert "DBUS_SESSION_BUS_ADDRESS=" not in text
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="仅适用于 bash")

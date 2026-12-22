@@ -3,7 +3,7 @@
 > 文档类型：平台安装指南
 > 状态：当前
 > 适用平台：Linux 无头服务器 / NAS 主机（无桌面会话）
-> 最后更新：2026-12-20
+> 最后更新：2026-12-22
 
 本文适用于没有桌面环境的 Linux 主机。推荐用 `system install-udev --automount`让 udev 服务自动只读挂载相机卡、同步并在退出时卸载；不使用 automount 时，仍然需要 `/etc/fstab` 或 systemd `.mount` 等系统级方式挂载卡片。
 
@@ -109,7 +109,7 @@ sudo journalctl -u nas-photosync-trigger@* -f
 
 ## 5. 声音、通知与卸载
 
-无头环境通常没有桌面会话：按 [`notifications.md`](notifications.md) 将`feedback.sound.mode` 设为 `buzzer` 或 `off`、`feedback.notifications.mode` 设为`off`（字段见 [`configuration.md`](configuration.md) 第 9.2 节）。启用 automount时 `source.eject` 设为 `never`，由服务负责卸载；未使用 automount 时可设为`always`（依赖免密 `sudo umount`）或 `never` 自行管理（字段见[`configuration.md`](configuration.md) 第 5 节）。卸载失败只记录日志，不影响同步结果。
+无头环境通常没有桌面会话：按 [`notifications.md`](notifications.md) 将`feedback.sound.mode` 设为 `buzzer` 或 `off`、`feedback.notifications.mode` 设为`off`（字段见 [`configuration.md`](configuration.md) 第 9.2 节）。如果要使用主板蜂鸣器，需要先按 [`notifications.md`](notifications.md) 第 1.4 节确认系统已安装 `beep` 并给服务用户配置 PC Speaker 设备权限；没有蜂鸣器或不想启用时设为 `off` 即可。启用 automount时 `source.eject` 设为 `never`，由服务负责卸载；未使用 automount 时可设为`always`（依赖免密 `sudo umount`）或 `never` 自行管理（字段见[`configuration.md`](configuration.md) 第 5 节）。卸载失败只记录日志，不影响同步结果。
 
 ---
 

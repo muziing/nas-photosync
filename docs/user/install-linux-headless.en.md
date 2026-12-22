@@ -3,7 +3,7 @@
 > Document type: Platform installation guide
 > Status: Current
 > Platforms: Headless Linux server / NAS host (no desktop session)
-> Last updated: 2026-12-20
+> Last updated: 2026-12-22
 
 This page is for Linux hosts without a desktop session. The recommended setup is
 `system install-udev --automount`: udev mounts the card read-only, the service
@@ -147,11 +147,15 @@ options and exit codes.
 Headless hosts usually have no desktop session: follow
 [`notifications.en.md`](notifications.en.md) and set `feedback.sound.mode` to
 `buzzer` or `off`, and `feedback.notifications.mode` to `off` (fields in section
-9.2 of [`configuration.en.md`](configuration.en.md)). With automount, keep
-`source.eject` at `never` and let the service unmount; without automount, set it
-to `always` (requires passwordless `sudo umount`) or `never` and manage unmounting
-yourself (fields in section 5 of [`configuration.en.md`](configuration.en.md)).
-Unmount failures only log and never affect sync results.
+9.2 of [`configuration.en.md`](configuration.en.md)). To use the motherboard
+buzzer, first follow section 1.4 of [`notifications.en.md`](notifications.en.md)
+to confirm that `beep` is installed and the service user has permission to
+access the PC Speaker device; if the host has no buzzer or you do not want
+sound, set the mode to `off`. With automount, keep `source.eject` at `never` and
+let the service unmount; without automount, set it to `always` (requires
+passwordless `sudo umount`) or `never` and manage unmounting yourself (fields in
+section 5 of [`configuration.en.md`](configuration.en.md)). Unmount failures only
+log and never affect sync results.
 
 ---
 

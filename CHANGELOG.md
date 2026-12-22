@@ -2,6 +2,15 @@
 
 本文件记录用户可见的变化。格式参考[Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循`MAJOR.MINOR.PATCH`；0.x 阶段的 MINOR 版本可能包含行为调整。只记录软件行为与分发变化；文档同步随对应功能交付，不单列条目。
 
+## [Unreleased]
+
+### 修复
+
+- 配置文件非 UTF-8（例如 ANSI/GBK 或 UTF-16）时给出可操作的本地化错误并返回退出码 2，支持 UTF-8 BOM，且 `config init --force`、`config migrate` 与交互向导不会覆盖原配置；
+- 统一 Windows 下的日志、通知、外部钩子与 SFTP/账本传输编码：日志与临时文件固定 UTF-8/LF，钩子 stdin 不会在文本模式下转换为 CRLF，通知文本清理控制字符与孤立代理项并正确转义 Toast XML；
+- `source.discovery: fs` 在 Windows 未配置 `scan_roots` 时记录告警并返回空候选，不再错误回退到 Linux 默认扫描目录；
+- 修复 Linux systemd 触发服务向子进程注入错误 `XDG_RUNTIME_DIR` / `DBUS_SESSION_BUS_ADDRESS` 的问题（系统级 unit 的 `%U` 解析为 root UID），改由应用按实际运行 UID 探测桌面会话。
+
 ## [0.9.0] - 2026-12-21
 
 ### 新增
