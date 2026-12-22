@@ -619,6 +619,8 @@ def test_windows_smoke_script_uses_single_utf8_log_writer() -> None:
     assert "[Console]::OutputEncoding =" in code_text
     assert "$OutputEncoding =" in code_text
     assert "uv run pytest -q --no-cov" in code_text
+    assert "KeepPythonEnv" in code_text
+    assert "if (-not $KeepPythonEnv)" in code_text
 
 
 def test_install_common_render_unit(tmp_path: Path) -> None:
