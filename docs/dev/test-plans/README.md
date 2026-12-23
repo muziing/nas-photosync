@@ -12,6 +12,6 @@
 | [`windows-test-plan.md`](windows-test-plan.md) | Windows `watch` 回归：盘符识别、生命周期、账本、声音与通知 | 已执行（R-06 固定盘读卡器 BLOCKED） |
 | [`nas-docker-test-plan.md`](nas-docker-test-plan.md) | NAS Docker 部署：镜像、权限、去重、常驻循环与热插拔 | 已执行（fnOS） |
 | [`fnos-webdav-test-plan.md`](fnos-webdav-test-plan.md) | fnOS 原生 WebDAV：上传、校验、不覆盖、账本、审计与安全失败 | 已执行（少量条件性未覆盖项由 fake 自动化覆盖） |
-| [`linux-test-plan.md`](linux-test-plan.md) | Linux 半自动化功能冒烟脚本：三后端同步/账本/去重/冲突与真实卡只读检查 | 当前（三后端自动化冒烟已执行） |
+| [`functional-smoke-test-plan.md`](functional-smoke-test-plan.md) | 跨平台功能冒烟脚本（Linux / Windows）：三后端同步/账本/去重/冲突与真实卡只读检查 | 当前（Linux 三后端自动化冒烟已执行） |
 
 尚未完成的硬件/环境缺口与优先级见 [`../roadmap.md`](../roadmap.md) 第 4 节。新增或变更验收结果时写回对应计划，并更新 [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md) 状态表；其他文档只链接，不复制验收日志。

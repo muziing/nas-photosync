@@ -2,7 +2,7 @@
 
 > 文档类型：实机验收指南
 > 状态：已执行（2026-12-11 全量回归；2026-12-15 补充 Python 3.12/3.13/3.14；2026-12-22 编码专项自动化回归与 R-09/R-30 隔离实机复测通过；R-06 硬件阻塞）
-> 最后更新：2026-12-22
+> 最后更新：2026-12-23
 > 读者：执行 Windows 实机回归的维护者
 >
 > 相关文档：
@@ -14,7 +14,7 @@
 >
 > 适用范围：Windows 10/11，Python 3.12+，uv，系统 OpenSSH Client（SFTP 后端）。
 > 目标：在不影响生产照片和账本的前提下，完成 `nasphotosync watch` 的 Windows 实机回归。
-> 工具：`devtools/windows/config.win-e2e.example.yaml`、`devtools/windows/setup-win-e2e.ps1`、`devtools/windows/run-win-smoke.ps1`。
+> 工具：`devtools/windows/config.win-e2e.example.yaml`、`devtools/windows/setup-win-e2e.ps1`、`devtools/windows/run-win-smoke.ps1`、`devtools/windows/run-win-functional-smoke.ps1`。
 
 ---
 
@@ -110,6 +110,17 @@ powershell -ExecutionPolicy Bypass -File devtools\windows\run-win-smoke.ps1 -Inc
 ```
 
 脚本检查 uv、依赖同步、CLI 导入、时区数据、watch 帮助与全量测试。Windows 跳过大量 POSIX 用例，因此全量测试固定使用 `--no-cov`，覆盖率门禁只在 Linux 覆盖率作业执行。通过标准：脚本输出全部通过；测试无 failed/error；允许 skipped，但需记录原因（Windows 与 Linux 跳过集合不同，以“无失败、无错误”为准）。脚本在开始前把本进程 `[Console]::OutputEncoding`、`[Console]::InputEncoding` 与 `$OutputEncoding` 统一为 UTF-8 无 BOM，日志使用单一 UTF-8 无 BOM、LF 行尾写入函数；日志保存在测试目录 logs 下，可用 `Get-Content -Encoding UTF8` 查看，冒烟后确认日志可严格按 UTF-8 解码、无 NUL 且中文 `watch --help` 可读：
+
+与 Linux 对称的功能冒烟使用共享 Python 核心，不访问真实 NAS/真实读卡器，隔离目录默认自动清理：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File devtools\windows\run-win-functional-smoke.ps1
+# 可选真实卡只读检查与三后端隔离目录：
+powershell -ExecutionPolicy Bypass -File devtools\windows\run-win-functional-smoke.ps1 `
+    -Backends local,sftp,webdav -RealCard E:\
+```
+
+流程、隔离约束、与 pytest 的分工及覆盖边界统一见 [`functional-smoke-test-plan.md`](functional-smoke-test-plan.md)。本计划的 R-04/R-05/R-24～R-31 等真实读卡器、声音与通知项仍需手工或本计划专项验证。
 
 ```powershell
 $log = Get-ChildItem "$TestRoot\logs\smoke-*.log" | Sort-Object LastWriteTime | Select-Object -Last 1
