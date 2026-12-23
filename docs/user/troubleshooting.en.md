@@ -3,7 +3,7 @@
 > Document type: Troubleshooting guide
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-22
+> Last updated: 2026-12-23
 
 This page is organized by symptom. Run the quick diagnostics below first, then
 jump to the matching section; for NAS Docker container deployments see section
@@ -14,22 +14,23 @@ jump to the matching section; for NAS Docker container deployments see section
 ## 1. The three-step quick diagnostic
 
 ```bash
-# 1. Is the card recognized? No NAS access.
+# 1. Is the card recognized? Read-only, no NAS access; exit code 1 means no camera card
 nasphotosync inspect
 
-# 1.1 Offline preview of target paths and candidate counts? No NAS access.
+# 1.1 Offline preview of target paths and candidate counts; no NAS access and no manifest writes
 nasphotosync preview
 
-# 2. Is the ledger and cache state healthy?
+# 2. Is the ledger and cache state healthy? Needs a reachable NAS (SFTP also needs known_hosts)
 nasphotosync status
 
-# 3. What does the log say?
+# 3. Show the last 100 log lines; the path follows logging.file
 tail -n 100 ~/.local/share/nas-photosync/logs/nasphotosync.log
 ```
 
 On Linux with udev, also check:
 
 ```bash
+# Show the last 100 lines of the udev trigger service; no output means check the service template
 sudo journalctl -u nas-photosync-trigger@* -n 100 --no-pager
 ```
 
@@ -109,7 +110,9 @@ Check in order:
 Run first:
 
 ```bash
+# First confirm whether the card is detected and why it was rejected
 nasphotosync inspect
+# Then wait once with an explicit mount point; replace with the real path
 nasphotosync watch --mount-point /media/user/SD_CARD
 ```
 
@@ -138,14 +141,18 @@ has not mounted it.
 Linux desktop:
 
 ```bash
+# Check whether the desktop mount service is running; start udisks2 if needed
 systemctl status udisks2
+# Mount the device manually; replace /dev/sda1 with the real device (see lsblk)
 udisksctl mount -b /dev/sda1
 ```
 
 Headless Linux (with `--automount` enabled):
 
 ```bash
+# Check whether the udev rule, trigger service, and automount config are fully installed
 sudo "$(command -v nasphotosync)" system status
+# Show the latest trigger and automount logs
 sudo journalctl -u 'nas-photosync-trigger@*' -n 100 --no-pager
 ```
 
@@ -155,7 +162,9 @@ exfat/vfat/ntfs and the device is a USB/mmc removable candidate; use
 (without automount), check:
 
 ```bash
+# Mount all /etc/fstab entries; confirms there are no syntax errors
 sudo mount -a
+# Confirm the mount point is mounted and show its source device
 findmnt /mnt/camera-card
 ```
 
@@ -169,14 +178,14 @@ correct.
 Check in order:
 
 ```bash
-# 1. Host and port
+# 1. Host and port: replace YOUR_NAS_HOST; nc prints succeeded/open on success
 ping YOUR_NAS_HOST
 nc -vz YOUR_NAS_HOST 22
 
-# 2. Key login
+# 2. Key login: prints only ok on success; replace user, host, and port
 ssh -p 22 -i ~/.ssh/id_ed25519 YOUR_NAS_USER@YOUR_NAS_HOST "echo ok"
 
-# 3. Verify known_hosts
+# 3. Verify known_hosts: prints the key line when found, returns non-zero when absent
 ssh-keygen -F "YOUR_NAS_HOST"
 ssh-keygen -F "[YOUR_NAS_HOST]:2222"
 ```
@@ -195,6 +204,7 @@ Common reasons:
 NAS-side permissions:
 
 ```bash
+# Run on the NAS: tighten .ssh and authorized_keys permissions so SSH accepts the key
 chmod 700 ~/.ssh
 chmod 600 ~/.ssh/authorized_keys
 ```
@@ -352,11 +362,12 @@ you see duplicates:
 ### Suspected skipped uploads
 
 ```bash
-# Force a full hash without changing ledger semantics
+# Force a full hash without changing ledger semantics; useful when fast-skip may have missed content
 nasphotosync sync --full-hash
 
-# Check whether the NAS and the ledger agree
+# Refresh present/missing; lists directories only, never reads file contents
 nasphotosync reconcile
+# Recompute NAS photo hashes and compare with the ledger; WebDAV streams downloads and can take long
 nasphotosync audit --hash
 ```
 
@@ -426,7 +437,7 @@ Terminal output, logs and JSON safely escape untrusted text:
 If the time zone is wrong:
 
 ```yaml
-timezone: "Asia/Shanghai"
+timezone: "Asia/Shanghai"   # Replace with your IANA time zone; used only when GPS is absent
 ```
 
 GPS is used in memory only and is never written to the ledger or the logs.
@@ -484,7 +495,9 @@ unmount log in `journalctl -u 'nas-photosync-trigger@*'`; see
 can also check manually:
 
 ```bash
+# Unmount manually; replace /dev/sda1 and the mount point
 udisksctl unmount -b /dev/sda1
+# Confirm the mount point is gone (no output and exit 1 means unmounted)
 findmnt /media/user/SD_CARD
 ```
 
@@ -585,9 +598,9 @@ configuration.
 `PATH`:
 
 ```bash
-# Show the actual install location
+# Show the actual install location; confirm whether ~/.local/bin is on PATH
 uv tool dir --bin
-# Regenerate the shell configuration, then reopen the terminal
+# Regenerate the shell configuration, then reopen the terminal; you can also add the directory manually
 uv tool update-shell
 ```
 
@@ -595,6 +608,7 @@ You can also add `~/.local/bin` (Windows: `%USERPROFILE%\.local\bin`) to `PATH`
 manually. Verify with:
 
 ```bash
+# Printing a version means PATH works; if not found, reopen the terminal or check PATH
 nasphotosync --version
 ```
 
@@ -610,6 +624,7 @@ Check, in order:
 Try a specific interpreter:
 
 ```bash
+# Let uv install/confirm Python 3.12, then install the program with it (>=3.12 also works)
 uv python install 3.12
 uv tool install --python 3.12 nas-photosync
 ```
@@ -644,9 +659,13 @@ uv tool install --python 3.12 nas-photosync
 For container deployments (`watch --loop` on a NAS), start with four checks:
 
 ```bash
-docker ps                        # Up and healthy?
+# Up and healthy? Adjust the container name if different
+docker ps
+# Show the last 50 log lines; startup or configuration failures usually appear here
 docker logs --tail 50 nas-photosync
+# Offline preflight inside the container; all checks should be ok with exit code 0
 docker exec nas-photosync nasphotosync --config /config/config.yaml doctor --offline --json
+# Verify host mounts entered the container as expected
 docker inspect -f '{{json .Mounts}}' nas-photosync
 ```
 

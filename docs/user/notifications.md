@@ -3,9 +3,9 @@
 > 文档类型：使用指南
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-22
+> 最后更新：2026-12-23
 
-NAS PhotoSync 通过声音和桌面通知告诉你同步结果。它们都是辅助反馈：即使音频服务或通知守护不可用，同步也会正常完成，只在日志中记录降级原因。
+NAS PhotoSync 通过声音和桌面通知告诉你同步结果。它们都是辅助反馈：即使音频服务或通知守护不可用，同步也会正常完成，只在日志中记录降级原因。本页适合配置或排查声音、桌面通知和外部命令钩子时查阅；只想快速完成首次同步可先跳过声音与通知设置。
 
 配置字段、默认值与取值范围见 [`configuration.md`](configuration.md) 第 9.2 节。通知标题和正文跟随界面语言（`language`、`--lang` 或环境变量），本文示例为中文。
 
@@ -70,14 +70,18 @@ udev / systemd 触发服务以安装时的普通用户身份运行（通常与�
 在运行 NAS PhotoSync 的用户下执行：
 
 ```bash
+# 检查 beep 是否在 PATH 中；没有输出错误行才表示找到
 command -v beep || echo "beep not found"
+# 查看 /dev/console 的属主和读写权限
 ls -l /dev/console
+# 测试当前服务用户是否可写 /dev/console（仅用于回退路径）
 test -w /dev/console && echo "/dev/console writable" || echo "/dev/console not writable"
 ```
 
 把配置中的 `feedback.sound.mode` 设为 `"buzzer"`（或桌面环境使用 `"auto"`），再运行：
 
 ```bash
+# 只探测配置、桌面会话和 beep/控制台是否可用，不实际发声
 nasphotosync feedback-test --sound --check-only --json
 ```
 
@@ -94,6 +98,7 @@ nasphotosync feedback-test --sound --check-only --json
 Debian / Ubuntu 等 APT 系：
 
 ```bash
+# Debian / Ubuntu：先更新软件包索引，再安装 beep（可选备选：apt install beep 前可先 apt search beep）
 sudo apt update
 sudo apt install beep
 ```
@@ -101,6 +106,7 @@ sudo apt install beep
 Fedora / RHEL / Rocky / Alma 等 RPM 系（旧版本可能使用 `yum`）：
 
 ```bash
+# Fedora / RHEL / Rocky / Alma：安装 beep；旧版本可把 dnf 换成 yum
 sudo dnf install beep
 ```
 
@@ -109,6 +115,7 @@ sudo dnf install beep
 安装完成后，先以**实际运行 NAS PhotoSync 的普通用户**（不是 root）测试：
 
 ```bash
+# 以实际服务用户测试：1000 Hz 响 200 毫秒；不要加 sudo
 beep -f 1000 -l 200
 ```
 
@@ -124,14 +131,17 @@ beep -f 1000 -l 200
 不要把运行用户加入 `input` 组，因为这会额外暴露键盘、鼠标等所有输入设备，存在安全风险。推荐创建独立的 `beep` 组并通过 udev 规则只开放 PC Speaker 设备（以下以常见的 udev 系统为例）：
 
 ```bash
+# 创建专用 beep 组（已存在则跳过），避免把服务用户加入 input 组
 getent group beep >/dev/null || sudo groupadd --system beep
 # 将 "$USER" 替换为实际运行 NAS PhotoSync 的服务用户，例如 muzing
 sudo usermod -aG beep "$USER"
 
+# 写入 udev 规则：只给 PC Speaker 设备 root:beep 0620 权限
 sudo tee /etc/udev/rules.d/90-pcspkr-beep.rules >/dev/null <<'EOF'
 ACTION=="add", SUBSYSTEM=="input", ATTRS{name}=="PC Speaker", ENV{DEVNAME}!="", GROUP="beep", MODE="0620"
 EOF
 
+# 重新加载 udev 规则并触发 input 子系统重新应用权限
 sudo udevadm control --reload-rules
 sudo udevadm trigger --subsystem-match=input --action=add
 ```
@@ -139,8 +149,11 @@ sudo udevadm trigger --subsystem-match=input --action=add
 完成后需要重新登录（或重启），让用户组变更生效；如果只是更新了 udev 规则，重新插拔设备或执行上面的 `udevadm trigger` 即可。然后再次用服务用户验证：
 
 ```bash
+# 查看 PC Speaker 设备节点及权限；预期为 root:beep 0620
 ls -l /dev/input/by-path/*spkr* 2>/dev/null
+# 以服务用户实际发一声；能听到且退出码 0 才表示硬件路径通
 beep -f 1000 -l 200
+# 通过程序实际播放诊断音并输出 JSON
 nasphotosync feedback-test --sound --json
 ```
 
@@ -164,21 +177,28 @@ nasphotosync feedback-test --sound --json
 
 ```ini
 # /etc/systemd/system/nas-photosync-pcspkr.service
+# 开机加载 pcspkr 驱动，供 beep 使用；不修改发行版黑名单文件
 [Unit]
 Description=Load PC Speaker driver for NAS PhotoSync buzzer
+# 在模块加载和 udev 启动后执行
 After=systemd-modules-load.service systemd-udevd.service
+# 只有硬件存在 pcspkr 平台设备时才运行
 ConditionPathExists=/sys/bus/platform/devices/pcspkr
 
 [Service]
+# 一次性执行完即退出，但保留成功状态
 Type=oneshot
+# 显式加载 pcspkr 模块；路径按发行版确认，通常在 /usr/sbin
 ExecStart=/usr/sbin/modprobe pcspkr
 RemainAfterExit=yes
 
 [Install]
+# 在多用户目标启动时启用
 WantedBy=multi-user.target
 ```
 
 ```bash
+# 写入上面的 systemd 服务文件（覆盖同名受管文件；如已存在可先备份）
 sudo tee /etc/systemd/system/nas-photosync-pcspkr.service >/dev/null <<'EOF'
 [Unit]
 Description=Load PC Speaker driver for NAS PhotoSync buzzer
@@ -194,6 +214,7 @@ RemainAfterExit=yes
 WantedBy=multi-user.target
 EOF
 
+# 重新加载 systemd 单元并立即启用（开机自启）
 sudo systemctl daemon-reload
 sudo systemctl enable --now nas-photosync-pcspkr.service
 ```
@@ -203,17 +224,23 @@ sudo systemctl enable --now nas-photosync-pcspkr.service
 验证服务状态，并建议重启一次确认开机自动加载：
 
 ```bash
+# 预期输出 enabled / active；若为 disabled 或 inactive，检查 systemctl status 与 journal
 systemctl is-enabled nas-photosync-pcspkr.service
 systemctl is-active nas-photosync-pcspkr.service
+# 确认 pcspkr 内核模块已加载；无输出说明模块未加载
 lsmod | grep '^pcspkr'
+# 确认设备权限为 root:beep 0620
 ls -l /dev/input/by-path/*spkr* 2>/dev/null
+# 以服务用户实际发一声；能听到且退出码 0 为通过
 beep -f 1000 -l 200
+# 通过程序实际播放诊断音并输出 JSON
 nasphotosync feedback-test --sound --json
 ```
 
 重启后重复上述验证，预期 `pcspkr` 仍已加载、设备权限为 `root:beep 0620`，并且实际测试退出码为 0。若不再需要蜂鸣器，执行：
 
 ```bash
+# 停止并取消开机自启，然后删除服务文件并重新加载 systemd
 sudo systemctl disable --now nas-photosync-pcspkr.service
 sudo rm /etc/systemd/system/nas-photosync-pcspkr.service
 sudo systemctl daemon-reload
@@ -234,18 +261,20 @@ sudo systemctl daemon-reload
 ```yaml
 feedback:
   sound:
-    mode: "buzzer"
-    success_pattern: "rising"
-    failure_pattern: "falling"
+    mode: "buzzer"               # 只用主板蜂鸣器；没有 beep 时回退 /dev/console 单声
+    success_pattern: "rising"    # 成功音调；可改为 falling / double / none
+    failure_pattern: "falling"   # 失败音调
   notifications:
-    mode: "off"
+    mode: "off"                  # 无头服务器关闭桌面通知；可改为 auto / always
 ```
 
 桌面环境希望优先使用桌面音频时可保持 `feedback.sound.mode: "auto"`；`auto` 在桌面音频不可用或没有桌面会话时会尝试蜂鸣器。然后执行：
 
 ```bash
-nasphotosync feedback-test --sound --check-only --json   # 检查配置和命令/设备是否存在
-nasphotosync feedback-test --sound --json               # 实际播放测试音
+# 只检查配置和 beep/控制台是否存在，不发声
+nasphotosync feedback-test --sound --check-only --json
+# 实际播放测试音，并输出 JSON 结果与退出码
+nasphotosync feedback-test --sound --json
 ```
 
 预期 `check-only` 输出 `"status": "ok"`、`"backend": "buzzer:beep"`；实际测试能听到声音且退出码为 0。若使用 systemd 服务，确认 `beep` 位于服务 `PATH` 中（标准包安装到 `/usr/bin/beep` 通常已包含）；修改权限、用户组或模块后重新登录或重启，再插卡测试一次。
@@ -298,17 +327,17 @@ nasphotosync feedback-test --sound --json               # 实际播放测试音
 - Windows 不自动卸载卡片，因此不会出现卸载通知；
 - Linux 无头的 `--automount` 由 systemd 服务在程序退出后卸载挂载，程序已退出，不会发送卸载通知。
 
-只想减少通知条数或完全关闭通知时，见第 4 节常见组合；各开关默认值见[`configuration.md`](configuration.md) 第 9.2 节。
+只想减少通知条数或完全关闭通知时，见第 4 节常见组合；各开关默认值见 [`configuration.md`](configuration.md) 第 9.2 节。
 
 ---
 
 ## 3. 外部命令钩子（无头通知）
 
-没有桌面会话、或希望把结果推送到手机/其他系统时，使用顶层 `hooks.commands`调用外部命令。它与声音、桌面通知相互独立；关闭桌面通知不会关闭钩子。把包装脚本配置为 `hooks.commands` 中的一条 argv 列表并订阅需要的事件即可；配置块、字段取值、校验规则与命令执行语义见 [`configuration.md`](configuration.md) 第 9.3 节，完整 JSON 契约见[`../dev/design/command-hooks-design.md`](../dev/design/command-hooks-design.md)。
+没有桌面会话、或希望把结果推送到手机/其他系统时，使用顶层 `hooks.commands` 调用外部命令。它与声音、桌面通知相互独立；关闭桌面通知不会关闭钩子。把包装脚本配置为 `hooks.commands` 中的一条 argv 列表并订阅需要的事件即可；配置块、字段取值、校验规则与命令执行语义见 [`configuration.md`](configuration.md) 第 9.3 节，完整 JSON 契约见 [`../dev/design/command-hooks-design.md`](../dev/design/command-hooks-design.md)。
 
 ### 3.1 事件与载荷
 
-`hooks.commands` 支持同步结果事件 `success`、`no_photos`、`partial`、`failure`，在线预演事件 `dry_run`，以及生命周期事件 `started`（已识别相机卡、开始扫描前）和 `ejected`（程序实际成功自动卸载后）。`started` 也适用于空卡、`sync --udev`、`watch` 与 `watch --loop`；dry-run、非相机卡、普通 U 盘良性跳过、锁冲突、`source.eject: never` / `--no-eject`、卸载失败、Windows 与无头 `--automount` 服务退出后的清理都不会触发对应生命周期事件。`preview` 不触发任何钩子。每次匹配时命令从 stdin 收到一个 UTF-8 JSON 对象，并带有 `NASPHOTOSYNC_*` 环境变量；事件名、JSON 字段和环境变量名不随界面语言翻译，适合脚本稳定解析。同一同步的钩子顺序为 `started` → 同步结果事件 → `ejected`（仅实际卸载成功时），`started` 钩子持锁执行，过长脚本会推迟扫描开始。完整事件条件、载荷字段、环境变量列表与执行语义见 [`configuration.md`](configuration.md) 第 9.3 节和[`../dev/design/command-hooks-design.md`](../dev/design/command-hooks-design.md)。
+`hooks.commands` 支持同步结果事件 `success`、`no_photos`、`partial`、`failure`，在线预演事件 `dry_run`，以及生命周期事件 `started`（已识别相机卡、开始扫描前）和 `ejected`（程序实际成功自动卸载后）。`started` 也适用于空卡、`sync --udev`、`watch` 与 `watch --loop`；dry-run、非相机卡、普通 U 盘良性跳过、锁冲突、`source.eject: never` / `--no-eject`、卸载失败、Windows 与无头 `--automount` 服务退出后的清理都不会触发对应生命周期事件。`preview` 不触发任何钩子。每次匹配时命令从 stdin 收到一个 UTF-8 JSON 对象，并带有 `NASPHOTOSYNC_*` 环境变量；事件名、JSON 字段和环境变量名不随界面语言翻译，适合脚本稳定解析。同一同步的钩子顺序为 `started` → 同步结果事件 → `ejected`（仅实际卸载成功时），`started` 钩子持锁执行，过长脚本会推迟扫描开始。完整事件条件、载荷字段、环境变量列表与执行语义见 [`configuration.md`](configuration.md) 第 9.3 节和 [`../dev/design/command-hooks-design.md`](../dev/design/command-hooks-design.md)。
 
 ### 3.2 ntfy 接入示例
 
@@ -318,12 +347,17 @@ nasphotosync feedback-test --sound --json               # 实际播放测试音
 
 ```sh
 #!/bin/sh
+# 读取配置的钩子事件，把结果推送到 ntfy；主题通过环境变量 NTFY_TOPIC 提供
 set -eu
+# 未设置 NTFY_TOPIC 时立即报错退出；不要硬编码主题到脚本
 topic="${NTFY_TOPIC:?set NTFY_TOPIC}"
+# 失败事件用 high 优先级，其余用 default
 level="default"
 [ "$NASPHOTOSYNC_EVENT" = "failure" ] && level="high"
+# 组装简短文本；避免包含挂载点等敏感信息
 body="event=$NASPHOTOSYNC_EVENT status=$NASPHOTOSYNC_STATUS \
 uploaded=$NASPHOTOSYNC_UPLOADED failed=$NASPHOTOSYNC_FAILED"
+# -f 失败即非零退出，-sS 静默进度但保留错误，-X POST 发送文本
 curl -fsS \
   -H "Priority: $level" \
   -H "Title: NAS PhotoSync $NASPHOTOSYNC_EVENT" \
@@ -341,18 +375,23 @@ chmod 700 /usr/local/bin/nas-photosync-notify
 
 ```ini
 # /etc/systemd/system/nas-photosync-trigger@.service.d/10-notify-env.conf
+# 让 udev 触发服务读取受保护环境文件中的 NTFY_TOPIC
 [Service]
 EnvironmentFile=/etc/nas-photosync/notify.env
 ```
 
 ```bash
+# 创建仅 root 可访问的环境目录
 sudo install -d -m 700 /etc/nas-photosync
+# 以 600 权限写入主题；替换为你的随机长主题
 (umask 077; printf 'NTFY_TOPIC=%s\n' '替换为随机长主题' | sudo tee /etc/nas-photosync/notify.env >/dev/null)
+# 确认属主为 root，避免普通用户读取主题
 sudo chown root:root /etc/nas-photosync/notify.env
+# 重新加载 systemd 让 drop-in 生效
 sudo systemctl daemon-reload
 ```
 
-**不要**把 token/主题直接写进 `hooks.commands[].command` 参数，避免出现在进程列表和日志里。脚本可以只读取需要的字段；不希望外部服务看到挂载点时不要发送`NASPHOTOSYNC_MOUNT_POINT`。
+**不要**把 token/主题直接写进 `hooks.commands[].command` 参数，避免出现在进程列表和日志里。脚本可以只读取需要的字段；不希望外部服务看到挂载点时不要发送 `NASPHOTOSYNC_MOUNT_POINT`。
 
 自建 ntfy 时把脚本中的 `https://ntfy.sh` 换成自己的服务地址，并按需要配置访问令牌（同样通过环境变量或受保护配置文件提供）。
 
@@ -367,12 +406,12 @@ sudo systemctl daemon-reload
 ```yaml
 feedback:
   sound:
-    mode: "auto"
+    mode: "auto"              # 桌面会话优先桌面音频；失效时回退蜂鸣器
   notifications:
-    mode: "auto"
-    notify_started: false
-    notify_ejected: false
-    notify_no_photos: false
+    mode: "auto"              # 有桌面会话时发送桌面通知
+    notify_started: false     # 开始同步时不通知
+    notify_ejected: false     # 自动卸载后不通知
+    notify_no_photos: false   # 没有新照片时不通知
 ```
 
 ### 只在失败时响铃
@@ -380,9 +419,9 @@ feedback:
 ```yaml
 feedback:
   sound:
-    mode: "auto"
-    success_pattern: "none"
-    failure_pattern: "falling"
+    mode: "auto"              # 使用系统可用的声音后端
+    success_pattern: "none"   # 成功时静音
+    failure_pattern: "falling" # 失败时播放下行音
 ```
 
 ### 无头服务器：只用蜂鸣器，不发桌面通知
@@ -390,9 +429,9 @@ feedback:
 ```yaml
 feedback:
   sound:
-    mode: "buzzer"
+    mode: "buzzer"            # 只用主板蜂鸣器
   notifications:
-    mode: "off"
+    mode: "off"               # 无桌面环境，关闭桌面通知
 ```
 
 ### 完全静音
@@ -400,9 +439,9 @@ feedback:
 ```yaml
 feedback:
   sound:
-    mode: "off"
+    mode: "off"               # 完全静音
   notifications:
-    mode: "off"
+    mode: "off"               # 不发送桌面通知
 ```
 
 ---
@@ -412,9 +451,13 @@ feedback:
 声音或通知没有反应时，先运行本地诊断命令（不访问 NAS、不读写账本、不扫描卡片、不获取操作锁、不触发外部钩子）：
 
 ```bash
-nasphotosync feedback-test                # 实际测试声音与桌面通知
-nasphotosync feedback-test --check-only   # 只检查配置、会话与后端可用性
+# 实际测试声音与桌面通知；不带通道开关时两者都测试
+nasphotosync feedback-test
+# 只检查配置、会话与后端可用性，不发声、不发送
+nasphotosync feedback-test --check-only
+# 只测试声音通道并使用机器可读输出
 nasphotosync feedback-test --sound --json
+# 只测试桌面通知通道并使用机器可读输出
 nasphotosync feedback-test --notification --json
 ```
 
