@@ -168,6 +168,7 @@ PyPI 用户没有仓库目录，源码脚本 `scripts/install-udev.sh` 依赖项
 ## 8. 文档与安装体验
 
 - README 首屏给出 PyPI 安装命令，源码安装移到「从源码运行」；Windows 文档不再要求 `git clone`；
+- 文档在线站点为 <https://nas-photosync.muzing.top/>（中文根路径，英文 `/en/`），PyPI 的 `Documentation` 链接指向该站点，仓库内文档仍是事实来源；
 - 用户文档覆盖安装、升级、卸载、PATH、`pipx` 与 `uv tool` 差异，中英同步（英文入口 `README.en.md`）；
 - 用户文档中的命令使用 `nasphotosync ...`，仅开发文档保留 `uv run` 形式；
 - 发布操作统一收敛在 [`../release.md`](../release.md)。

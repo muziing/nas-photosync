@@ -50,7 +50,7 @@ nasphotosync = "nas_photosync:main"
 Homepage = "https://github.com/muziing/nas-photosync"
 Repository = "https://github.com/muziing/nas-photosync"
 Issues = "https://github.com/muziing/nas-photosync/issues"
-Documentation = "https://github.com/muziing/nas-photosync/tree/master/docs"
+Documentation = "https://nas-photosync.muzing.top/"
 Changelog = "https://github.com/muziing/nas-photosync/blob/master/CHANGELOG.md"
 
 [build-system]

@@ -3,7 +3,9 @@
 > 文档类型：用户文档入口
 > 状态：当前
 > 读者：使用 NAS PhotoSync 同步相机照片的用户
-> 最后更新：2026-12-22
+> 最后更新：2026-12-23
+
+> **在线文档站点**：<https://nas-photosync.muzing.top/>（中文；英文入口 <https://nas-photosync.muzing.top/en/>）。
 
 ---
 

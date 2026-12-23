@@ -1,8 +1,10 @@
 # NAS PhotoSync
 
-[![CI](https://github.com/muziing/nas-photosync/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/muziing/nas-photosync/actions/workflows/ci.yml) [![PyPI](https://img.shields.io/pypi/v/nas-photosync?logo=pypi&logoColor=white)](https://pypi.org/project/nas-photosync/) [![Python](https://img.shields.io/pypi/pyversions/nas-photosync?logo=python&logoColor=white)](https://pypi.org/project/nas-photosync/) [![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg?logo=gnu&logoColor=white)](https://github.com/muziing/nas-photosync/blob/master/LICENSE) [![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20Windows-2F6FEB?logo=linux&logoColor=white)](https://github.com/muziing/nas-photosync/blob/master/docs/user/supported-cards.md) [![Docs](https://img.shields.io/badge/Docs-%E4%B8%AD%E6%96%87%20%7C%20English-0A7EA4?logo=readthedocs&logoColor=white)](https://github.com/muziing/nas-photosync/blob/master/docs/user/README.md)
+[![CI](https://github.com/muziing/nas-photosync/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/muziing/nas-photosync/actions/workflows/ci.yml) [![PyPI](https://img.shields.io/pypi/v/nas-photosync?logo=pypi&logoColor=white)](https://pypi.org/project/nas-photosync/) [![Python](https://img.shields.io/pypi/pyversions/nas-photosync?logo=python&logoColor=white)](https://pypi.org/project/nas-photosync/) [![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg?logo=gnu&logoColor=white)](https://github.com/muziing/nas-photosync/blob/master/LICENSE) [![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20Windows-2F6FEB?logo=linux&logoColor=white)](https://github.com/muziing/nas-photosync/blob/master/docs/user/supported-cards.md) [![Docs](https://img.shields.io/badge/Docs-%E4%B8%AD%E6%96%87%20%7C%20English-0A7EA4?logo=readthedocs&logoColor=white)](https://nas-photosync.muzing.top/)
 
 [English](https://github.com/muziing/nas-photosync/blob/master/README.en.md) | **简体中文**
+
+**在线文档**：<https://nas-photosync.muzing.top/>（中文；英文版 <https://nas-photosync.muzing.top/en/>）
 
 **插上相机 SD 卡，新照片和视频自动进入 NAS——永不重复上传，删掉的废片也不会再传回来。**
 
@@ -82,6 +84,8 @@ nasphotosync watch                      # 等待一张卡，同步一次后退�
 ---
 
 ## 文档导航
+
+完整文档已部署为在线站点：<https://nas-photosync.muzing.top/>（中文；英文入口 <https://nas-photosync.muzing.top/en/>）。仓库内文档仍是事实来源和 GitHub 浏览入口。
 
 中文是事实来源；用户文档的英文镜像与中文同目录、以 `.en.md` 结尾，本页英文版为[README.en.md](https://github.com/muziing/nas-photosync/blob/master/README.en.md)。
 

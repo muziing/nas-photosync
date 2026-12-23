@@ -80,6 +80,8 @@ uv run pre-commit run --all-files
 uv build --no-build-isolation
 ```
 
+公开文档站点部署在 <https://nas-photosync.muzing.top/>（中文根路径，英文 `/en/`），`mkdocs.yml` 的 `site_url` 与此地址一致；本地预览用 `uv run mkdocs serve`，发布前校验用 `uv run mkdocs build --strict`。
+
 质量门禁：
 
 - `pytest` 默认带行/分支覆盖率；`pyproject.toml` 中 `fail_under = 99`，`devtools/check-coverage.py` 分别检查行/分支覆盖率，任一低于 99% 即失败。

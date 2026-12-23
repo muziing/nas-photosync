@@ -53,6 +53,7 @@ NAS PhotoSync 把相机 SD 卡中的照片和视频同步到 NAS：
 | Windows 实机回归 | `docs/dev/test-plans/windows-test-plan.md` |
 | NAS Docker 实机验收 | `docs/dev/test-plans/nas-docker-test-plan.md` |
 | 文档总索引和单一事实来源 | `docs/README.md` |
+| 在线文档站点（只读浏览） | <https://nas-photosync.muzing.top/>（英文 `/en/`；`mkdocs.yml` 的 `site_url`） |
 
 推荐阅读顺序：
 

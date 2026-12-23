@@ -1,7 +1,7 @@
 site_name: NAS PhotoSync
 site_description: 相机 SD 卡照片/视频自动同步到 NAS 的工具的文档
-# 部署前替换为实际文档站点域名，用于生成正确的 canonical / sitemap
-site_url: https://docs.example.com/
+# 文档站点域名，用于生成正确的 canonical / sitemap
+site_url: https://nas-photosync.muzing.top/
 repo_url: https://github.com/muziing/nas-photosync
 repo_name: muziing/nas-photosync
 edit_uri: edit/master/docs/
