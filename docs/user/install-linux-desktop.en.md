@@ -3,7 +3,7 @@
 > Document type: Platform installation guide
 > Status: Current
 > Platforms: Linux desktop (systemd, udisks2)
-> Last updated: 2026-12-20
+> Last updated: 2026-12-23
 
 This page covers the two Linux desktop modes:
 

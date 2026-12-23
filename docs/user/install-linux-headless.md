@@ -3,18 +3,18 @@
 > 文档类型：平台安装指南
 > 状态：当前
 > 适用平台：Linux 无头服务器 / NAS 主机（无桌面会话）
-> 最后更新：2026-12-22
+> 最后更新：2026-12-23
 
-本文适用于没有桌面环境的 Linux 主机。推荐用 `system install-udev --automount`让 udev 服务自动只读挂载相机卡、同步并在退出时卸载；不使用 automount 时，仍然需要 `/etc/fstab` 或 systemd `.mount` 等系统级方式挂载卡片。
+本文适用于没有桌面环境的 Linux 主机。推荐用 `system install-udev --automount` 让 udev 服务自动只读挂载相机卡、同步并在退出时卸载；不使用 automount 时，仍然需要 `/etc/fstab` 或 systemd `.mount` 等系统级方式挂载卡片。
 
-> 使用 SSH/SFTP 前先完成 [`install-nas.md`](install-nas.md)；使用 `backend: webdav`见 [`configuration.md`](configuration.md) 第 4.3 节，不需要 SSH；使用已挂载目录选 `backend: local`（见同一文档第 2.2 节）。安装、交互式配置与首次同步按[`quickstart.md`](quickstart.md) 执行；配置字段见[`configuration.md`](configuration.md)。
+> 使用 SSH/SFTP 前先完成 [`install-nas.md`](install-nas.md)；使用 `backend: webdav` 见 [`configuration.md`](configuration.md) 第 4.3 节，不需要 SSH；使用已挂载目录选 `backend: local`（见同一文档第 2.2 节）。安装、交互式配置与首次同步按 [`quickstart.md`](quickstart.md) 执行；配置字段见 [`configuration.md`](configuration.md)。
 
 ---
 
 ## 1. 准备条件与运行用户
 
 - Linux 主机，使用 systemd 与 udev；
-- 使用 `backend: sftp` 时需要 OpenSSH Client（`ssh`、`sftp`、`ssh-keygen`）并完成[`install-nas.md`](install-nas.md)；若使用 `backend: local` 执行`ledger import --from-nas` 或 `audit --hash --adopt`，还需本机 `exiftool`；
+- 使用 `backend: sftp` 时需要 OpenSSH Client（`ssh`、`sftp`、`ssh-keygen`）并完成 [`install-nas.md`](install-nas.md)；若使用 `backend: local` 执行 `ledger import --from-nas` 或 `audit --hash --adopt`，还需本机 `exiftool`；
 - 一个普通运行用户（不要用 root 运行 NAS PhotoSync）；
 - 准备使用内置 automount，或为每张卡准备稳定挂载点。
 
@@ -26,13 +26,13 @@ systemd 服务和定时器以安装时的 `SUDO_USER` 身份运行，因此该�
 ~/.cache/nas-photosync
 ```
 
-安装程序（Python 3.12+、[uv](https://docs.astral.sh/uv/) 或[pipx](https://pipx.pypa.io/)）、交互式配置、预检与首次同步按[`quickstart.md`](quickstart.md) 执行；配置字段与模板见[`configuration.md`](configuration.md)。从源码运行见[`../dev/development.md`](../dev/development.md)。
+安装程序（Python 3.12+、[uv](https://docs.astral.sh/uv/) 或 [pipx](https://pipx.pypa.io/)）、交互式配置、预检与首次同步按 [`quickstart.md`](quickstart.md) 执行；配置字段与模板见 [`configuration.md`](configuration.md)。从源码运行见 [`../dev/development.md`](../dev/development.md)。
 
 ---
 
 ## 2. 自动挂载（推荐）
 
-安装 udev 集成时加 `--automount`。服务会在同步前以 root 只读挂载候选分区到`/run/nas-photosync/mnt/<设备名>`，并在服务退出时（无论同步结果如何）卸载：
+安装 udev 集成时加 `--automount`。服务会在同步前以 root 只读挂载候选分区到 `/run/nas-photosync/mnt/<设备名>`，并在服务退出时（无论同步结果如何）卸载：
 
 - 换不同 UUID 的新卡无需修改配置；不会写入源卡；
 - 普通 U 盘会被临时只读挂载，识别为非相机卡后静默退出并卸载，不访问 NAS；
@@ -109,13 +109,13 @@ sudo journalctl -u nas-photosync-trigger@* -f
 
 ## 5. 声音、通知与卸载
 
-无头环境通常没有桌面会话：按 [`notifications.md`](notifications.md) 将`feedback.sound.mode` 设为 `buzzer` 或 `off`、`feedback.notifications.mode` 设为`off`（字段见 [`configuration.md`](configuration.md) 第 9.2 节）。如果要使用主板蜂鸣器，需要先按 [`notifications.md`](notifications.md) 第 1.4 节确认系统已安装 `beep` 并给服务用户配置 PC Speaker 设备权限；没有蜂鸣器或不想启用时设为 `off` 即可。启用 automount时 `source.eject` 设为 `never`，由服务负责卸载；未使用 automount 时可设为`always`（依赖免密 `sudo umount`）或 `never` 自行管理（字段见[`configuration.md`](configuration.md) 第 5 节）。卸载失败只记录日志，不影响同步结果。
+无头环境通常没有桌面会话：按 [`notifications.md`](notifications.md) 将 `feedback.sound.mode` 设为 `buzzer` 或 `off`、`feedback.notifications.mode` 设为 `off`（字段见 [`configuration.md`](configuration.md) 第 9.2 节）。如果要使用主板蜂鸣器，需要先按 [`notifications.md`](notifications.md) 第 1.4 节确认系统已安装 `beep` 并给服务用户配置 PC Speaker 设备权限；没有蜂鸣器或不想启用时设为 `off` 即可。启用 automount时 `source.eject` 设为 `never`，由服务负责卸载；未使用 automount 时可设为 `always`（依赖免密 `sudo umount`）或 `never` 自行管理（字段见 [`configuration.md`](configuration.md) 第 5 节）。卸载失败只记录日志，不影响同步结果。
 
 ---
 
 ## 6. 定时维护
 
-无头服务器推荐启用系统定时器，每天对账、每周审计；安装命令、定时器列表、锁行为和 `Persistent=true` 补跑说明见[`ledger-and-recovery.md`](ledger-and-recovery.md) 第 6 节。
+无头服务器推荐启用系统定时器，每天对账、每周审计；安装命令、定时器列表、锁行为和 `Persistent=true` 补跑说明见 [`ledger-and-recovery.md`](ledger-and-recovery.md) 第 6 节。
 
 ---
 

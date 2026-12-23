@@ -3,7 +3,7 @@
 > Document type: Usage guide
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-20
+> Last updated: 2026-12-23
 
 NAS PhotoSync does not depend on a card reader model; it decides whether a card
 is a camera card from its content. This page describes the detection rules, the
