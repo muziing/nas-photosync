@@ -3,12 +3,14 @@
 > Document type: Usage guide
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-22
+> Last updated: 2026-12-23
 
 NAS PhotoSync reports sync results through sound and desktop notifications. Both
 are auxiliary feedback: even when the audio service or notification daemon is
 unavailable, the sync still completes normally and only the degradation reason is
-logged.
+logged. Use this page when configuring or troubleshooting sound, desktop
+notifications, and external command hooks; you can skip audio and notification
+setup during a first quick sync.
 
 See section 9.2 of [`configuration.en.md`](configuration.en.md) for the
 configuration fields, defaults and value ranges. Notification titles and bodies
@@ -88,14 +90,18 @@ root.
 Run these commands as the user that runs NAS PhotoSync:
 
 ```bash
+# Check whether beep is on PATH; no error line means it was found
 command -v beep || echo "beep not found"
+# Show owner and permissions of /dev/console
 ls -l /dev/console
+# Check whether the service user can write /dev/console (fallback path only)
 test -w /dev/console && echo "/dev/console writable" || echo "/dev/console not writable"
 ```
 
 Set `feedback.sound.mode` to `"buzzer"` (or `"auto"` on a desktop), then run:
 
 ```bash
+# Probe config, desktop session, and beep/console availability without making sound
 nasphotosync feedback-test --sound --check-only --json
 ```
 
@@ -120,6 +126,7 @@ distribution.
 Debian / Ubuntu and other APT-based systems:
 
 ```bash
+# Debian / Ubuntu: refresh the package index, then install beep (apt search beep also works)
 sudo apt update
 sudo apt install beep
 ```
@@ -128,6 +135,7 @@ Fedora / RHEL / Rocky / Alma and other RPM-based systems (older releases may use
 `yum`):
 
 ```bash
+# Fedora / RHEL / Rocky / Alma: install beep; older releases can use yum instead of dnf
 sudo dnf install beep
 ```
 
@@ -140,6 +148,7 @@ After installing it, test as the **ordinary user that runs NAS PhotoSync** (not
 root):
 
 ```bash
+# Test as the actual service user: 1000 Hz for 200 ms; do not use sudo
 beep -f 1000 -l 200
 ```
 
@@ -165,14 +174,17 @@ dedicated `beep` group and use a udev rule that opens only the PC Speaker device
 (the following assumes a systemd/udev-based distribution):
 
 ```bash
+# Create a dedicated beep group (skip if it exists); do not add the service user to input
 getent group beep >/dev/null || sudo groupadd --system beep
 # Replace "$USER" with the actual service user running NAS PhotoSync, e.g. muzing
 sudo usermod -aG beep "$USER"
 
+# Add a udev rule granting only the PC Speaker device root:beep 0620 permissions
 sudo tee /etc/udev/rules.d/90-pcspkr-beep.rules >/dev/null <<'EOF'
 ACTION=="add", SUBSYSTEM=="input", ATTRS{name}=="PC Speaker", ENV{DEVNAME}!="", GROUP="beep", MODE="0620"
 EOF
 
+# Reload udev rules and trigger the input subsystem to apply permissions
 sudo udevadm control --reload-rules
 sudo udevadm trigger --subsystem-match=input --action=add
 ```
@@ -182,8 +194,11 @@ effect; if only udev rules changed, replug the device or run the `udevadm
 trigger` command above. Then verify again as the service user:
 
 ```bash
+# Show PC Speaker device nodes and permissions; expect root:beep 0620
 ls -l /dev/input/by-path/*spkr* 2>/dev/null
+# Make one beep as the service user; audible output with exit 0 means the hardware path works
 beep -f 1000 -l 200
+# Play the diagnostic tone through the program and print JSON
 nasphotosync feedback-test --sound --json
 ```
 
@@ -230,21 +245,28 @@ Create and enable the service (requires sudo):
 
 ```ini
 # /etc/systemd/system/nas-photosync-pcspkr.service
+# Load pcspkr at boot for beep; does not modify the distribution blacklist file
 [Unit]
 Description=Load PC Speaker driver for NAS PhotoSync buzzer
+# Run after module loading and udev start
 After=systemd-modules-load.service systemd-udevd.service
+# Run only when the pcspkr platform device exists in the hardware
 ConditionPathExists=/sys/bus/platform/devices/pcspkr
 
 [Service]
+# Run once and exit, keeping the successful state
 Type=oneshot
+# Explicitly load pcspkr; confirm the path for your distribution (usually /usr/sbin)
 ExecStart=/usr/sbin/modprobe pcspkr
 RemainAfterExit=yes
 
 [Install]
+# Enable when the multi-user target starts
 WantedBy=multi-user.target
 ```
 
 ```bash
+# Write the service file above (overwrites a managed file of the same name; back up first if needed)
 sudo tee /etc/systemd/system/nas-photosync-pcspkr.service >/dev/null <<'EOF'
 [Unit]
 Description=Load PC Speaker driver for NAS PhotoSync buzzer
@@ -260,6 +282,7 @@ RemainAfterExit=yes
 WantedBy=multi-user.target
 EOF
 
+# Reload systemd units and enable/start now (also starts at boot)
 sudo systemctl daemon-reload
 sudo systemctl enable --now nas-photosync-pcspkr.service
 ```
@@ -272,11 +295,16 @@ distribution's `blacklist.conf` unchanged.
 Verify the service state, and reboot once to confirm automatic loading at boot:
 
 ```bash
+# Expect enabled / active; if disabled or inactive, check systemctl status and journal
 systemctl is-enabled nas-photosync-pcspkr.service
 systemctl is-active nas-photosync-pcspkr.service
+# Confirm the pcspkr kernel module is loaded; no output means it is not
 lsmod | grep '^pcspkr'
+# Confirm device permissions are root:beep 0620
 ls -l /dev/input/by-path/*spkr* 2>/dev/null
+# Make one beep as the service user; audible output with exit 0 passes
 beep -f 1000 -l 200
+# Play the diagnostic tone through the program and print JSON
 nasphotosync feedback-test --sound --json
 ```
 
@@ -285,6 +313,7 @@ device permissions should be `root:beep 0620`, and the live test should exit
 with code 0. If you no longer need the buzzer, run:
 
 ```bash
+# Stop and disable at boot, remove the service file, then reload systemd
 sudo systemctl disable --now nas-photosync-pcspkr.service
 sudo rm /etc/systemd/system/nas-photosync-pcspkr.service
 sudo systemctl daemon-reload
@@ -319,11 +348,11 @@ Recommended configuration for a headless server:
 ```yaml
 feedback:
   sound:
-    mode: "buzzer"
-    success_pattern: "rising"
-    failure_pattern: "falling"
+    mode: "buzzer"               # Motherboard buzzer only; falls back to single-beep /dev/console
+    success_pattern: "rising"    # Success chime; use falling / double / none
+    failure_pattern: "falling"   # Failure chime
   notifications:
-    mode: "off"
+    mode: "off"                  # Disable desktop notifications on a headless server; auto / always also work
 ```
 
 On a desktop where desktop audio should be preferred, keep
@@ -331,8 +360,10 @@ On a desktop where desktop audio should be preferred, keep
 or there is no desktop session. Then run:
 
 ```bash
-nasphotosync feedback-test --sound --check-only --json   # check config and command/device availability
-nasphotosync feedback-test --sound --json               # actually play a test tone
+# Check config and beep/console availability without making sound
+nasphotosync feedback-test --sound --check-only --json
+# Actually play a test tone and print the JSON result and exit code
+nasphotosync feedback-test --sound --json
 ```
 
 Expected `check-only` output is `"status": "ok"` and `"backend": "buzzer:beep"`;
@@ -447,12 +478,17 @@ Create a wrapper script such as `/usr/local/bin/nas-photosync-notify`:
 
 ```sh
 #!/bin/sh
+# Read the configured hook event and push it to ntfy; supply the topic via NTFY_TOPIC
 set -eu
+# Fail immediately when NTFY_TOPIC is unset; never hard-code the topic in the script
 topic="${NTFY_TOPIC:?set NTFY_TOPIC}"
+# Use high priority for failure events and default otherwise
 level="default"
 [ "$NASPHOTOSYNC_EVENT" = "failure" ] && level="high"
+# Build a short body; avoid including mount points or other sensitive data
 body="event=$NASPHOTOSYNC_EVENT status=$NASPHOTOSYNC_STATUS \
 uploaded=$NASPHOTOSYNC_UPLOADED failed=$NASPHOTOSYNC_FAILED"
+# -f fails on HTTP errors, -sS hides progress but keeps errors, -X POST sends text
 curl -fsS \
   -H "Priority: $level" \
   -H "Title: NAS PhotoSync $NASPHOTOSYNC_EVENT" \
@@ -473,14 +509,19 @@ variable into a protected environment file and reference it from a drop-in:
 
 ```ini
 # /etc/systemd/system/nas-photosync-trigger@.service.d/10-notify-env.conf
+# Let the udev trigger service read NTFY_TOPIC from the protected environment file
 [Service]
 EnvironmentFile=/etc/nas-photosync/notify.env
 ```
 
 ```bash
+# Create a root-only environment directory
 sudo install -d -m 700 /etc/nas-photosync
+# Write the topic with mode 600; replace with your long random topic
 (umask 077; printf 'NTFY_TOPIC=%s\n' 'replace-with-a-long-random-topic' | sudo tee /etc/nas-photosync/notify.env >/dev/null)
+# Confirm root ownership so ordinary users cannot read the topic
 sudo chown root:root /etc/nas-photosync/notify.env
+# Reload systemd so the drop-in takes effect
 sudo systemctl daemon-reload
 ```
 
@@ -506,12 +547,12 @@ third-party service adapters.
 ```yaml
 feedback:
   sound:
-    mode: "auto"
+    mode: "auto"              # Prefer desktop audio in a desktop session; fall back to the buzzer
   notifications:
-    mode: "auto"
-    notify_started: false
-    notify_ejected: false
-    notify_no_photos: false
+    mode: "auto"              # Send desktop notifications when a desktop session exists
+    notify_started: false     # No notification when sync starts
+    notify_ejected: false     # No notification after automatic eject
+    notify_no_photos: false   # No notification when there are no new photos
 ```
 
 ### Failure chime only
@@ -519,9 +560,9 @@ feedback:
 ```yaml
 feedback:
   sound:
-    mode: "auto"
-    success_pattern: "none"
-    failure_pattern: "falling"
+    mode: "auto"              # Use whichever sound backend is available
+    success_pattern: "none"   # Silent on success
+    failure_pattern: "falling" # Play the descending chime on failure
 ```
 
 ### Headless server: buzzer only, no desktop notifications
@@ -529,9 +570,9 @@ feedback:
 ```yaml
 feedback:
   sound:
-    mode: "buzzer"
+    mode: "buzzer"            # Motherboard buzzer only
   notifications:
-    mode: "off"
+    mode: "off"               # No desktop session; disable desktop notifications
 ```
 
 ### Completely silent
@@ -539,9 +580,9 @@ feedback:
 ```yaml
 feedback:
   sound:
-    mode: "off"
+    mode: "off"               # Completely silent
   notifications:
-    mode: "off"
+    mode: "off"               # No desktop notifications
 ```
 
 ---
@@ -553,9 +594,13 @@ When sound or notifications do nothing, start with the local diagnostic command
 hooks):
 
 ```bash
-nasphotosync feedback-test                # live test of sound and desktop notifications
-nasphotosync feedback-test --check-only   # check config, session, and backend availability only
+# Actually test sound and desktop notifications; without a channel flag both are tested
+nasphotosync feedback-test
+# Check config, session, and backend availability only; no sound and no send
+nasphotosync feedback-test --check-only
+# Test the sound channel only with machine-readable output
 nasphotosync feedback-test --sound --json
+# Test the notification channel only with machine-readable output
 nasphotosync feedback-test --notification --json
 ```
 

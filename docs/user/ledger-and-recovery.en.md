@@ -3,13 +3,15 @@
 > Document type: Usage guide
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-20
+> Last updated: 2026-12-23
 
 This page explains how NAS PhotoSync decides whether a photo "has already been
 processed", and how to delete, restore, reconcile, audit and schedule
 maintenance. The complete data model is designed in
 [`../dev/design/ledger-design.md`](../dev/design/ledger-design.md)
-(Chinese).
+(Chinese). For day-to-day card sync, caching, and fast skip see
+[`daily-use.en.md`](daily-use.en.md); this page focuses on safe recovery and
+maintenance commands.
 
 ---
 
@@ -111,15 +113,17 @@ This is a core design behavior:
 `reconcile` marks the file as `missing`, but that is reporting only and does not
 change the upload decision.
 
-If you really want it uploaded again:
+If you really want it uploaded again (this changes the NAS ledger; confirm `<hash>` first):
 
 ```bash
+# Append a forgotten event for the content hash so a future sync may re-upload it; deleted files are not restored
 nasphotosync restore <hash>
 ```
 
-Restore every `missing` photo in one batch:
+Restore every `missing` photo in one batch (**batch ledger write**; run `nasphotosync status` or `reconcile` first to check scope):
 
 ```bash
+# --missing selects every photo with present=0; --yes skips the confirmation prompt
 nasphotosync restore --missing --yes
 ```
 
@@ -163,27 +167,34 @@ Install (PyPI users should prefer the `system` command; source checkouts can
 also use `sudo scripts/install-timers.sh`):
 
 ```bash
+# Install and enable the daily reconcile and weekly audit timers; needs root; does not modify photos or ledger content
 sudo "$(command -v nasphotosync)" system install-timers
 ```
 
 Inspect:
 
 ```bash
+# Show next/last run times; expect two nas-photosync-* timers
 systemctl list-timers --all 'nas-photosync-*'
+# Show the latest daily reconcile log
 sudo journalctl -u nas-photosync-reconcile -n 100 --no-pager
+# Show the latest weekly audit log
 sudo journalctl -u nas-photosync-audit -n 100 --no-pager
 ```
 
 Trigger manually:
 
 ```bash
+# Run one directory reconcile now (only refreshes present/missing; does not read file contents)
 sudo systemctl start nas-photosync-reconcile.service
+# Run one full hash audit now (WebDAV streams downloads; expect time and traffic)
 sudo systemctl start nas-photosync-audit.service
 ```
 
 Uninstall (never deletes the ledger, photos, cache or logs):
 
 ```bash
+# Stop, disable, and remove both timers and services; the ledger, photos, cache, and logs are kept
 sudo "$(command -v nasphotosync)" system uninstall-timers
 ```
 
@@ -201,14 +212,14 @@ Scheduled jobs and insert-triggered syncs share the same local operation lock:
 The SQLite cache and the card manifest can be deleted safely and rebuilt:
 
 ```bash
-# First make sure no sync is running (status only reads state)
+# Check current state first; status only reads state and does not stop other running sync/maintenance jobs
 nasphotosync status
 
-# Delete the cache (example; use the paths from your configuration)
+# Delete the local SQLite cache and card manifest (example paths; use state.dir/config); never delete ledger/ or outbox/
 rm ~/.local/share/nas-photosync/cache.db
 rm ~/.local/share/nas-photosync/manifest.db
 
-# Pull again and rebuild
+# Pull the NAS ledger again and push the local outbox, then rebuild the cache from the local mirror
 nasphotosync ledger pull
 nasphotosync rebuild
 ```
@@ -230,6 +241,7 @@ If the NAS ledger directory is deleted by mistake, it can only be rebuilt from
 the photos that are **still present** on the NAS:
 
 ```bash
+# Scan photos still present on the NAS and emit adopted events; deleted photos cannot be recovered this way
 nasphotosync ledger import --from-nas
 ```
 

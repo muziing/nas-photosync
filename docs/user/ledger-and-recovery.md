@@ -3,9 +3,9 @@
 > 文档类型：使用指南
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-20
+> 最后更新：2026-12-23
 
-本文解释 NAS PhotoSync 如何判断「这张照片是否已经处理过」，以及删除、恢复、对账、审计和定时维护的操作方式。数据模型的完整设计见[`../dev/design/ledger-design.md`](../dev/design/ledger-design.md)。
+本文解释 NAS PhotoSync 如何判断「这张照片是否已经处理过」，以及删除、恢复、对账、审计和定时维护的操作方式。数据模型的完整设计见 [`../dev/design/ledger-design.md`](../dev/design/ledger-design.md)。日常插卡同步、缓存与快速跳过见 [`daily-use.md`](daily-use.md)；本页重点是无损恢复和维护命令。
 
 ---
 
@@ -46,13 +46,13 @@
 
 ### 3.1 校验、损坏与 outbox 安全性
 
-- 每个账本段都有 `.sha256` 校验文件。普通拉取遇到缺失、格式错误或摘要不一致会报错并跳过该段；`verify-card` 等严格拉取始终强制校验，忽略`ledger.verify_segments: false`；
+- 每个账本段都有 `.sha256` 校验文件。普通拉取遇到缺失、格式错误或摘要不一致会报错并跳过该段；`verify-card` 等严格拉取始终强制校验，忽略 `ledger.verify_segments: false`；
 - 本地账本镜像在回放前校验摘要；不一致的段不会进入缓存，`ledger pull` 会尝试重新下载，`rebuild` 会跳过并报错。旧版本无校验信息的镜像段会告警后兼容回放并补记校验值；
 - 账本事件会校验字段类型、范围和路径（拒绝 `..`、绝对路径、反斜杠和控制字符等）。损坏或非法事件不会让缓存崩溃：非严格模式跳过并汇总告警，严格模式失败；
 - outbox 内容原子写入，并在推送前整段校验；截断或含非法事件的段会保留在outbox 并报错，不会被应用、推送、移出或覆盖 NAS 上已有段；
 - 每台主机只写自己的 `ledger/<host_id>/` 目录。多台主机互不信任时，建议在NAS 上为每台主机配置独立账号或 ACL，只允许写各自目录；
-- 本地清单与账本缓存的权限、属主异常会在启动时处理：拒绝信任旧缓存，必要时从 NAS 严格账本重建并禁用本轮快速跳过，详见[`daily-use.md`](daily-use.md) 第 2 节；
-- 旧版本写入的账本事件若包含新规则拒绝的路径（如含冒号、反斜杠、控制字符或`..`），普通回放会告警跳过，严格拉取和 `verify-card` 会判定不完整；必要时人工审查后用 `audit --hash --adopt` 为现存照片补登记。
+- 本地清单与账本缓存的权限、属主异常会在启动时处理：拒绝信任旧缓存，必要时从 NAS 严格账本重建并禁用本轮快速跳过，详见 [`daily-use.md`](daily-use.md) 第 2 节；
+- 旧版本写入的账本事件若包含新规则拒绝的路径（如含冒号、反斜杠、控制字符或 `..`），普通回放会告警跳过，严格拉取和 `verify-card` 会判定不完整；必要时人工审查后用 `audit --hash --adopt` 为现存照片补登记。
 
 **信任边界**：上述校验能发现传输/存储损坏、截断、部分写入、单文件意外改动与路径伪造，但同目录 `.sha256` 边车和段可被同一账本写权限者一起替换。被攻陷的 NAS 或拥有账本写权限的攻击者可以伪造合法事件、边车和照片文件；因此账本与 `verify-card` 都不提供被攻陷 NAS 场景下的可信备份证明，重要照片请保留独立的可信副本或 NAS 侧快照。
 
@@ -68,25 +68,27 @@
 
 `reconcile` 会把该文件标记为 `missing`，但这只用于报告，不改变上传决策。
 
-如果你确实想让它重新上传：
+如果你确实想让它重新上传（会修改 NAS 账本，请先确认 `<hash>`）：
 
 ```bash
+# 为指定内容哈希追加 forgotten 事件，允许未来同步重新上传；不会恢复已删除的文件
 nasphotosync restore <hash>
 ```
 
-批量恢复所有 `missing`：
+批量恢复所有 `missing`（**批量写入账本事件**，执行前先运行 `nasphotosync status` 或 `reconcile` 核对范围）：
 
 ```bash
+# --missing 选择 present=0 的全部照片；--yes 跳过二次确认
 nasphotosync restore --missing --yes
 ```
 
-上传时若 NAS 上已有同名但内容不同的文件，程序不会覆盖，而是保存为`原名__<内容哈希前 8 位>.扩展名`；内容相同的重复上传会复用已有文件。
+上传时若 NAS 上已有同名但内容不同的文件，程序不会覆盖，而是保存为 `原名__<内容哈希前 8 位>.扩展名`；内容相同的重复上传会复用已有文件。
 
 ---
 
 ## 5. 常用命令
 
-下表只列出常用操作入口；命令参数、输出字段和完整语义以[`commands.md`](commands.md) 对应章节为准。
+下表只列出常用操作入口；命令参数、输出字段和完整语义以 [`commands.md`](commands.md) 对应章节为准。
 
 | 操作 | 命令 | 参考 |
 |---|---|---|
@@ -111,30 +113,37 @@ Ubuntu / Debian 等 systemd 系统可以安装两个 timer：
 | `nas-photosync-reconcile.timer` | 每天 03:00 | 扫描 NAS 目录，更新 `present` |
 | `nas-photosync-audit.timer` | 每周一 04:00 | 计算全量 SHA-256（WebDAV 为流式下载计算） |
 
-安装（推荐 PyPI 安装用户使用 `system` 命令；源码目录也可使用`sudo scripts/install-timers.sh`）：
+安装（推荐 PyPI 安装用户使用 `system` 命令；源码目录也可使用 `sudo scripts/install-timers.sh`）：
 
 ```bash
+# 安装并启用每日 reconcile 与每周 audit timer；需要 root；不会修改照片或账本内容
 sudo "$(command -v nasphotosync)" system install-timers
 ```
 
 查看：
 
 ```bash
+# 查看 timer 下次触发时间和上次运行时间；正常应看到两个 nas-photosync-* timer
 systemctl list-timers --all 'nas-photosync-*'
+# 查看最近一次每日对账日志
 sudo journalctl -u nas-photosync-reconcile -n 100 --no-pager
+# 查看最近一次每周审计日志
 sudo journalctl -u nas-photosync-audit -n 100 --no-pager
 ```
 
 手动触发：
 
 ```bash
+# 立即手动执行一次目录对账（只更新 present/missing，不读取文件内容）
 sudo systemctl start nas-photosync-reconcile.service
+# 立即手动执行一次全量哈希审计（WebDAV 会流式下载，耗时和流量较大）
 sudo systemctl start nas-photosync-audit.service
 ```
 
 卸载（不会删除账本、照片、缓存或日志）：
 
 ```bash
+# 停止、禁用并移除两个 timer 及对应 service；不会删除账本、照片、缓存或日志
 sudo "$(command -v nasphotosync)" system uninstall-timers
 ```
 
@@ -151,14 +160,14 @@ sudo "$(command -v nasphotosync)" system uninstall-timers
 可以安全删除 SQLite 缓存和卡片清单，然后重建：
 
 ```bash
-# 先确认并停止正在运行的同步任务（status 仅查看状态）
+# 先确认当前状态；status 只读取状态，不会停止正在运行的其他同步/维护任务
 nasphotosync status
 
-# 删除缓存（示例；路径以配置为准）
+# 删除本地 SQLite 缓存和卡片清单（示例路径，以 state.dir / 配置为准）；不要删除 ledger/ 或 outbox/
 rm ~/.local/share/nas-photosync/cache.db
 rm ~/.local/share/nas-photosync/manifest.db
 
-# 重新拉取并重建
+# 重新拉取 NAS 账本并推送本地 outbox，再从本地镜像重建缓存
 nasphotosync ledger pull
 nasphotosync rebuild
 ```
@@ -178,6 +187,7 @@ nasphotosync rebuild
 如果 NAS 账本目录被误删，只能用 NAS 上**当前仍存在**的照片重建：
 
 ```bash
+# 扫描 NAS 现存照片并生成 adopted 事件；已被删除的照片无法通过此命令恢复
 nasphotosync ledger import --from-nas
 ```
 
@@ -186,7 +196,7 @@ nasphotosync ledger import --from-nas
 因此：
 
 - 不要把账本目录放在临时存储；
-- 建议定期备份 NAS 账本目录（`destination.ledger_root` 或`destination.local.ledger_dir`）；`ledger export --out FILE` 生成的合并导出文件权限为 `0600`，适合作为备份输入或分析材料；
+- 建议定期备份 NAS 账本目录（`destination.ledger_root` 或 `destination.local.ledger_dir`）；`ledger export --out FILE` 生成的合并导出文件权限为 `0600`，适合作为备份输入或分析材料；
 - 不要把账本目录和照片目录混在一起，避免误删。
 
 ---
@@ -195,7 +205,7 @@ nasphotosync ledger import --from-nas
 
 `ledger.host_id` 默认自动生成，用于记录事件来源。多台电脑共用同一个 NAS账本时：
 
-- 保持 `host_id` 留空，让每台机器自动生成自己的标识；如需显式配置，只能使用1–64 位字母、数字、`.`、`_`、`-` 且不能为 `.`/`..`，非法配置会报错；已有`host_id` 文件内容非法时会告警并重新生成；旧标识对应的本地镜像、outbox 与journal 目录不会自动迁移或清理，需要按告警人工确认；
+- 保持 `host_id` 留空，让每台机器自动生成自己的标识；如需显式配置，只能使用1–64 位字母、数字、`.`、`_`、`-` 且不能为 `.`/`..`，非法配置会报错；已有 `host_id` 文件内容非法时会告警并重新生成；旧标识对应的本地镜像、outbox 与journal 目录不会自动迁移或清理，需要按告警人工确认；
 - 两台机器都会拉取同一份账本，因此一台机器上传并写入账本后，另一台不会重传；
 - 当前版本没有跨主机锁：多台电脑共用同一个 NAS 时，可以同时各自同步不同的卡；如果不同电脑同时处理了相同内容，可能重复传输并多写一条账本事件。同一张卡在上一台电脑的账本还没同步到 NAS 时换到另一台电脑，也可能被重复处理。这些情况只会多花读取和传输时间，不会导致数据丢失；
 - 并发写入不会覆盖已有最终文件，也不会把一台机器的内容记到另一台机器的哈希下；配置一致时相同内容会复用已有文件，远端临时文件按主机和运行批次隔离；
