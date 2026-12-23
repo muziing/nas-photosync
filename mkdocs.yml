@@ -89,6 +89,9 @@ plugins:
             开发文档入口: Developer Documentation
             开发手册: Development Handbook
             架构: Architecture
+            测试手册: Testing Handbook
+            Windows 兼容性: Windows Compatibility
+            首次发布配置: First-Time Release Setup
             核心机制: Core Mechanisms
             账本设计: Ledger Design
             快速跳过设计: Fast Skip Design
@@ -143,6 +146,8 @@ nav:
           - 开发文档入口: dev/README.md
           - 开发手册: dev/development.md
           - 架构: dev/architecture.md
+          - 测试手册: dev/testing.md
+          - Windows 兼容性: dev/windows-compat.md
       - 核心机制:
           - 账本设计: dev/design/ledger-design.md
           - 快速跳过设计: dev/design/fast-skip-design.md
@@ -164,6 +169,7 @@ nav:
       - 流程与规划:
           - 路线图: dev/roadmap.md
           - 安全加固基线: dev/security-hardening.md
+          - 首次发布配置: dev/release-setup.md
           - 发布流程: dev/release.md
           - 项目定位: dev/design/project-positioning.md
       - 测试与验收:

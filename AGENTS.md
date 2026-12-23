@@ -3,7 +3,7 @@
 > 本文件面向在本仓库工作的 AI agent 和贡献者，说明项目背景、代码地图、
 > 必须遵守的规则和常见坑。
 >
-> 最后更新：2026-12-22
+> 最后更新：2026-12-23
 >
 > 如果本文件与全局 `~/.config/opencode/AGENTS.md` 冲突，以本文件为准。
 > 特别注意：**本项目使用 Ruff，不使用 black / flake8 / isort 独立命令。**
@@ -39,7 +39,9 @@ NAS PhotoSync 把相机 SD 卡中的照片和视频同步到 NAS：
 | 想了解 | 去哪里看 |
 |---|---|
 | 用户安装、配置、命令、排障 | `docs/user/`，入口 `docs/user/README.md` |
-| 开发环境、常用命令、代码结构、扩展步骤 | `docs/dev/development.md` |
+| 开发环境、常用命令、代码结构、扩展步骤 | `docs/dev/development.md`（命令与质量门禁唯一权威：§2.3） |
+| 测试分层、替身、实机验收入口 | `docs/dev/testing.md` |
+| Windows 编码实现与测试/CI 兼容规则 | `docs/dev/windows-compat.md` |
 | 安全加固完成基线、阶段与安全边界 | `docs/dev/security-hardening.md`、`docs/dev/roadmap.md` §4.4 |
 | 包结构、依赖方向、运行时装配 | `docs/dev/architecture.md` |
 | 账本数据模型、删除/恢复、对账/审计 | `docs/dev/design/ledger-design.md` |
@@ -52,6 +54,7 @@ NAS PhotoSync 把相机 SD 卡中的照片和视频同步到 NAS：
 | 容器镜像、挂载、权限、分发与升级 | `docs/dev/design/docker-deployment-design.md` |
 | Windows 实机回归 | `docs/dev/test-plans/windows-test-plan.md` |
 | NAS Docker 实机验收 | `docs/dev/test-plans/nas-docker-test-plan.md` |
+| 首次发布配置与供应链基线 | `docs/dev/release-setup.md` |
 | 文档总索引和单一事实来源 | `docs/README.md` |
 | 在线文档站点（只读浏览） | <https://nas-photosync.muzing.top/>（英文 `/en/`；`mkdocs.yml` 的 `site_url`） |
 
@@ -69,59 +72,12 @@ AGENTS.md
 
 ## 3. 环境与常用命令
 
-- Python 3.12+（本地开发推荐 3.14；CI 中 Linux 覆盖 3.12/3.13/3.14，Windows 覆盖 3.12/3.14，Windows 3.13 已实机验证）；
-- 使用 `uv` 管理虚拟环境和依赖；
+环境要求、初始化、运行、测试、文档检查、构建与发布命令统一维护在 [`docs/dev/development.md`](docs/dev/development.md) §2（其中 §2.3 是质量门禁命令的唯一权威），本文件不重复命令列表。
+
+- 统一使用 `uv` 管理虚拟环境和依赖；本地开发推荐 Python 3.14，兼容 Python 3.12+；
 - Linux 开发 udev 需要 systemd；只开发 `watch` 不需要 root；
-- Windows 开发 `watch` 需要系统 OpenSSH Client。
-
-```bash
-# 初始化
-uv sync
-pre-commit install
-
-# 运行
-uv run nasphotosync --help
-uv run nasphotosync config init --profile client-sftp
-uv run nasphotosync doctor
-uv run nasphotosync inspect
-uv run nasphotosync watch
-uv run nasphotosync watch --loop
-uv run nasphotosync watch --dry-run
-
-# 容器镜像（本地验证；tag 用 -local 之类后缀，不覆盖发布 tag）
-docker build -t nas-photosync:local .
-scripts/export-image.sh -t nas-photosync:local
-
-# 测试
-uv run pytest
-uv run pytest tests/sync/test_pipeline.py -q
-uv run pytest -n auto
-uv run pytest --testmon
-
-# 类型检查
-uv run mypy src
-
-# 代码检查与格式化
-uv run ruff check .
-uv run ruff format --check .
-uv run ruff format .                # 自动格式化
-
-# 覆盖率门禁（先跑 pytest 生成 .coverage）
-uv run python devtools/check-coverage.py
-
-# 全部 pre-commit 检查
-uv run pre-commit run --all-files
-
-# 文档链接检查
-uv run pytest tests/test_docs_links.py -q --no-cov
-
-# 文档站点本地预览 / 严格构建
-uv run mkdocs serve
-uv run mkdocs build --strict
-
-# 构建（先 uv sync --locked 安装锁定的 uv-build 后端）
-uv build --no-build-isolation
-```
+- Windows 开发 SFTP 后端需要系统 OpenSSH Client；
+- `uv sync --locked` 默认只安装 dev 组，运行 `mkdocs` 前需加 `--group docs`。
 
 ---
 
@@ -181,37 +137,13 @@ cli       → app, core
 
 ## 5. 代码规范与静态检查
 
-### 5.1 必须全部通过
+### 5.1 质量门禁与覆盖率
 
-提交前必须通过：
+提交前必须通过完整质量门禁，命令清单以 [`development.md`](docs/dev/development.md) §2.3 为唯一权威，仓库级钩子配置见 `.pre-commit-config.yaml`：
 
-```bash
-uv run ruff check .
-uv run ruff format --check .
-uv run mypy src
-uv run python devtools/check-docstrings.py
-uv run pytest
-uv run python devtools/check-coverage.py
-uv run pre-commit run --all-files
-```
-
-其中 pre-commit 还包含：
-
-- trailing whitespace、end-of-file、YAML、merge conflict、大小写冲突、私钥检测；
-- `docstrings`（docstring 覆盖率）、`version`（版本一致性）、`windows-compat`（Windows 测试兼容性静态检查）；
-- shellcheck（`scripts/*.sh`，`-S warning`）；
-- pytest 和行/分支覆盖率检查。
-
-完整 hook 列表与参数见 `.pre-commit-config.yaml`。
-
-覆盖率门禁：
-
-- 总体行覆盖率 ≥ 99%；
-- 分支覆盖率 ≥ 99%；
-- `pyproject.toml` 中 `fail_under = 99`；
-- `devtools/check-coverage.py` 分别检查行/分支。
-
-不要用无意义测试堆覆盖率；未覆盖分支要么补真实用例，要么在设计中说明原因。
+- pre-commit 包含通用文本/YAML/私钥检查、Ruff、mypy（`src/`）、docstring、版本一致性、Windows 兼容性、文档元数据与路径引用、shellcheck、pytest 与覆盖率；
+- 总体行覆盖率 ≥ 99%，分支覆盖率 ≥ 99%；`pyproject.toml` 中 `fail_under = 99`，`devtools/check-coverage.py` 分别检查行/分支；
+- 不要用无意义测试堆覆盖率；未覆盖分支要么补真实用例，要么在设计中说明原因。
 
 ### 5.2 格式与风格
 
@@ -236,11 +168,7 @@ uv run pre-commit run --all-files
 - docstring 说明功能、参数、返回值、异常和复杂边界；
 - 复杂逻辑必须有中文行内注释，解释「为什么」而不是重复代码；
 - 覆盖率由 `devtools/check-docstrings.py` 按 AST 强制检查，当前为 100%；
-- 修改 `src/nas_photosync/` 后必须运行：
-
-  ```bash
-  uv run python devtools/check-docstrings.py
-  ```
+- 修改 `src/nas_photosync/` 后必须运行 `devtools/check-docstrings.py`（命令见 `development.md` §2.3）。
 
 ### 5.5 日志、错误与反馈
 
@@ -255,47 +183,12 @@ uv run pre-commit run --all-files
 
 ## 6. 测试规则
 
-- 测试目录镜像源码包：`tests/app/`、`tests/cli/`、`tests/sync/` 等；
-- 测试文件命名 `test_*.py`，测试函数 `test_*`；
-- 优先用依赖注入、工厂和 fake 替代真实硬件/NAS；
-- 单元测试中不要访问真实 SD 卡、真实 NAS、真实桌面会话；
-- 平台相关分支用 monkeypatch/参数注入覆盖，必要时 `pytest.skip`；
+- 测试约定、目录镜像、依赖注入/替身、测试分层与验收工具入口统一见 [`docs/dev/testing.md`](docs/dev/testing.md)；
+- Windows 实现编码约定与测试/CI 兼容性完整规则见 [`docs/dev/windows-compat.md`](docs/dev/windows-compat.md)，修改 `tests/`、Windows 脚本或平台相关代码前必须阅读；
+- 单元测试中不要访问真实 SD 卡、真实 NAS、真实桌面会话；平台相关分支用 monkeypatch/参数注入覆盖，必要时 `pytest.skip`；
 - 真实硬件验收放在 `docs/dev/test-plans/` 和对应设计文档的验收章节；
-- 修改同步流水线时，至少覆盖成功、失败、良性跳过、锁冲突等路径；
-- 修改配置解析时，覆盖默认值、合法值、非法值回退和配置合并；
-- 修改 CLI 时，覆盖参数解析、退出码和关键输出。
-
-### Windows CI 兼容性（同样适用于本地开发）
-
-Linux 开发机通过不代表 Windows CI 通过；安全加固与文件名处理测试曾多次在 Windows 收集/运行阶段失败，修改 `tests/` 或平台相关代码时必须注意：
-
-- **禁止用 `os.fsdecode`/`os.fsencode` 处理非法 UTF-8 字节**：Windows 不会产生 POSIX 的 surrogateescape 代理项，`os.fsdecode(b"bad\xff.JPG")` 在模块导入或 `parametrize` 收集阶段直接抛 `UnicodeDecodeError`。测试代理项直接使用 `"bad\udcff.JPG"` 字符串，或放在 `os.name == "posix"` 分支 /
-  `@posix_only` 测试中；
-- **Windows 文件系统不能创建非法文件名**：换行/ESC 等控制字符、`< > : " / \ | ? *`、尾随空格/点与保留设备名（`CON`、`NUL` 等）只能在纯函数测试或 fake 目录项中测试；确实需要在临时目录创建此类文件时，用`@pytest.mark.skipif(os.name != "posix", ...)` 跳过 Windows；
-- **POSIX 特殊能力必须显式跳过**：`symlink_to`、`os.symlink`、`os.mkfifo`、`chmod`/`umask`/属主检查等测试必须带 `posix_only`/`skipif` 或运行时`pytest.skip`（Windows 普通会话通常没有创建符号链接的权限）；
-- **不要假设路径分隔符与大小写**：优先 `Path` 比较或 `.as_posix()`，不要硬编码 `/` 拼接/断言；比较大小写不敏感路径时按平台处理；systemd/udev 等POSIX 文本路径在比较或渲染前使用 `.as_posix()`；
-- **不要把 `/...` 当作本地绝对路径**：Windows 下 `Path("/x")` 或字符串 `"/x"` 不是绝对路径（缺少盘符），本地路径存在性/绝对性/可写性校验必须用 `tmp_path` 构造，或在 `posix_only`/`skipif` 保护下测试 POSIX 语义；远端 SFTP/WebDAV/账本 POSIX 路径不受此限；
-- **文件身份快照**：Windows 的 `DirEntry.stat()` 可能返回`st_ino`/`st_dev` 为 0，与 `Path.lstat()`/`os.fstat()` 的真实值不一致；需要 inode/device 快照时必须回退 `lstat()` 或显式按平台处理，避免被误判为"扫描期间文件变化"；
-- **编码与输出**：CI 设置 `PYTHONUTF8=1`，但测试不得依赖它：子进程与文件读写显式指定 `encoding="utf-8"` / `newline=""`，JSON/机器输出保持 ASCII 安全或显式转义，避免 cp1252/终端编码导致 `UnicodeEncodeError`；日志与断言不要直接输出原始代理项/控制字符；
-- **PowerShell 子进程测试**：不要在测试中直接 `subprocess.run([powershell/pwsh/cmd...])`；统一用 `tests/integration/test_scripts.py` 的 `_run_powershell()`，在 `-Command` 前注入 `[Console]::OutputEncoding` / `[Console]::InputEncoding` / `$OutputEncoding = New-Object System.Text.UTF8Encoding($false)`，并按可用性同时覆盖 Windows PowerShell 5.1 与 pwsh 7；只设置 `PYTHONUTF8` 不影响 PowerShell 输出解码；
-- **Python 子进程测试**：由 `sys.executable` 启动并读取输出的子进程统一加 `"-X", "utf8"`（或显式 UTF-8 环境），不依赖父进程 `PYTHONUTF8`；本地验证时清除 `PYTHONUTF8`/`PYTHONIOENCODING`，CI 的 Windows 测试作业整体在 `PYTHONUTF8=0` 下运行完整测试套件并确保 `openssl` 可用；
-- **Windows 脚本与日志编码**：`devtools/windows/*.ps1` 必须 UTF-8 带 BOM；冒烟日志统一用单一 UTF-8 无 BOM、LF 行尾写入函数（`[System.IO.File]::AppendAllText` + `UTF8Encoding($false)`），不要混用 `Add-Content` 与 `Tee-Object -Append`；`scripts/*.cmd` 保持纯 ASCII 且不执行 `chcp` 改变调用者代码页；`devtools/*.py` 独立脚本入口做标准流 `reconfigure(errors="replace")`；
-- 修改测试后本地运行静态检查：
-
-  ```bash
-  uv run python devtools/check-windows-compat.py
-  ```
-
-  该脚本已接入 pre-commit 与 CI quality job，可拦截非法 UTF-8 `fsdecode`、未保护的符号链接/FIFO 调用、控制字符路径拼接、把 POSIX 根路径字面量传给本地路径校验函数或 `is_absolute()`/`isabs()` 的写法，以及测试直接调用 PowerShell/cmd、Python 子进程缺少 `-X utf8`、PowerShell 混用日志写入和 `.cmd` 编码约定违规；最终仍以 Windows CI 实跑为准。
-
-常用定向命令：
-
-```bash
-uv run python devtools/check-windows-compat.py
-uv run pytest tests/app/test_config.py -q
-uv run pytest tests/sync/ -q
-uv run pytest tests/integration/test_scripts.py -q
-```
+- 修改同步流水线、配置解析或 CLI 时覆盖对应成功、失败、跳过、回退与退出码路径；
+- 修改测试后必须运行 `devtools/check-windows-compat.py`，最终以 Windows CI 实跑为准。
 
 ---
 
@@ -341,12 +234,7 @@ uv run pytest tests/integration/test_scripts.py -q
 - `docs/` 下中文文档标题下保留元数据：文档类型、状态、最后更新（根门面文件与归档例外见 `docs/dev/README.md`）；
 - 站点内互相链接使用相对链接；引用不进入文档站点的仓库文件（如`docs/README.md`、`scripts/README.md`、`.github/workflows/*`）时使用 GitHub仓库绝对 URL，规则见 `docs/README.md` 第 8 节；
 - **用户文档必须中英双语**：中文是事实来源，英文镜像与中文同目录、以`.en.md` 结尾（如 `docs/user/install-nas.en.md`），根入口英文为`README.en.md`；`docs/dev/` 及设计/测试文档只保留中文，不做翻译；翻译完成后从 `tests/test_docs_links.py` 的`PENDING_EN_TRANSLATIONS` 中删除对应条目；
-- 修改后运行：
-
-  ```bash
-  uv run pytest tests/test_docs_links.py -q --no-cov
-  uv run mkdocs build --strict
-  ```
+- 修改文档后按 `docs/dev/development.md` §2.3 运行链接检查、`devtools/check-docs.py` 与 `mkdocs build --strict`。
 
 ### 7.6 修改打包或发布
 
@@ -434,7 +322,7 @@ refactor: 收敛配置解析与运行时装配
 - 修改文档后必须跑链接检查，移动文件后要修所有相对链接和 service/script 中的路径；
 - `uv sync --locked` 默认只安装 dev 组，会移除 `docs` 组（mkdocs-material、mkdocs-static-i18n），导致 `mkdocs build --strict` 报“Unrecognised theme name: 'material'”；用 `uv sync --locked --group docs`或 `--all-groups` 恢复；
 - pre-commit 的 end-of-file-fixer 会修改文件，提交失败时重新 add 即可；
-- Windows CI 高频失败：`os.fsdecode` 非法 UTF-8 收集期报错、在 Windows创建控制字符/冒号/引号/换行文件名、未加 POSIX 跳过的符号链接/FIFO/chmod测试、硬编码 `/` 路径或依赖终端编码；检测与约定见 §6「Windows CI 兼容性」。
+- Windows CI 高频失败：`os.fsdecode` 非法 UTF-8 收集期报错、在 Windows 创建控制字符/冒号/引号/换行文件名、未加 POSIX 跳过的符号链接/FIFO/chmod 测试、硬编码 `/` 路径或依赖终端编码；检测与约定见 `docs/dev/windows-compat.md`。
 
 ---
 

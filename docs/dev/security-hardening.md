@@ -2,11 +2,11 @@
 
 > 文档类型：安全加固记录 / 已完成基线
 > 状态：已完成（SEC-01～SEC-14，S0/S1/S2 全部完成，发布链已随 0.8.0 / 0.9.0 / 0.9.1 完成线上验证）
-> 最后更新：2026-12-22
+> 最后更新：2026-12-23
 > 读者：维护者、贡献者、评估安全边界与发布门禁的开发者
 >
 > 相关文档：
-> [`roadmap.md`](roadmap.md)、[`development.md`](development.md)、[`release.md`](release.md)、
+> [`roadmap.md`](roadmap.md)、[`development.md`](development.md)、[`release.md`](release.md)、[`release-setup.md`](release-setup.md)、
 > [`design/ledger-design.md`](design/ledger-design.md)、[`design/backend-architecture.md`](design/backend-architecture.md)、
 > [`design/upload-safety-design.md`](design/upload-safety-design.md)、[`design/card-detection-design.md`](design/card-detection-design.md)、
 > [`design/fast-skip-design.md`](design/fast-skip-design.md)、[`design/verify-card-design.md`](design/verify-card-design.md)、
@@ -76,7 +76,7 @@
 
 - Actions 固定 40 位 commit SHA 并由 Dependabot 人工审核更新；`twine`、`uv_build` 锁定，CI/发布统一 `--locked` 与 `uv build --no-build-isolation`；运行时依赖声明兼容上界并锁定哈希；pre-commit hook `rev` 固定 SHA。
 - 发布 workflow 限制发布事件、校验 tag 祖先与版本一致，`SHA256SUMS` 独立产物在上传前复核；构建与发布 job 最小权限分离。
-- environment 审批、分支/tag 保护与签名属于仓库外部设置，操作要求见 [`release.md`](release.md)，设计理由见 [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md) §6；发布 workflow 已随 0.8.0（2026-12-20）、0.9.0（2026-12-21）与 0.9.1（2026-12-22）的 TestPyPI 演练、正式 PyPI/GHCR 发布与 SSH 签名 tag 完成线上验证。
+- environment 审批、分支/tag 保护与签名属于仓库外部设置，操作要求见 [`release-setup.md`](release-setup.md) §3，设计理由见 [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md) §6；发布 workflow 已随 0.8.0（2026-12-20）、0.9.0（2026-12-21）与 0.9.1（2026-12-22）的 TestPyPI 演练、正式 PyPI/GHCR 发布与 SSH 签名 tag 完成线上验证。
 
 ### SEC-05 账本完整性、事件 schema 与 outbox 原子性
 
@@ -140,6 +140,6 @@
 
 ## 4. 验收与维护要求
 
-- 全量门禁通过：测试与行/分支覆盖率门禁、ruff check / format、mypy、docstrings、Windows 兼容性静态检查、文档链接、`mkdocs build --strict`、pre-commit 全 hook、shellcheck、脚本/供应链/Docker 资产测试、`docker compose config --quiet` 与版本一致性检查；命令见 [`development.md`](development.md) 与 [`release.md`](release.md) §3，本文件不记录具体测试数量与覆盖率数字。
+- 全量门禁通过：测试与行/分支覆盖率门禁、ruff check / format、mypy、docstrings、Windows 兼容性静态检查、文档链接与元数据/路径引用检查、`mkdocs build --strict`、pre-commit 全 hook、shellcheck、脚本/供应链/Docker 资产测试、`docker compose config --quiet` 与版本一致性检查；命令见 [`development.md`](development.md) §2.3 与 [`release.md`](release.md) §3，本文件不记录具体测试数量与覆盖率数字。
 - 加固后功能冒烟（真实 SD 卡 + NAS 隔离目录）已完成：SFTP 全量同步、快速跳过、`verify-card`、`audit --hash`、篡改边车检测、不可信缓存降级、Local 与 WebDAV 后端、watch 信号与锁行为；SEC-03/SEC-08 加固后的 root 自动挂载实机复验通过（见 SEC-03）。实机验收步骤与结果见 [`test-plans/`](test-plans/README.md)，历史过程记录保存在本地 `docs/dev/archive/`。
 - 维护要求：修改安全边界、用户可见拒绝/权限行为或发布流程时，同步更新对应 `design/*-design.md`、`docs/user/` 中英镜像与 [`release.md`](release.md)；Windows 实机 PowerShell 脚本等未覆盖边界保持透明记录。

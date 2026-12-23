@@ -31,37 +31,7 @@ pre-commit install
 
 ## 3. 常用命令
 
-```bash
-# 全部测试
-uv run pytest
-
-# 定向测试
-uv run pytest tests/app/test_config.py -q
-uv run pytest tests/sync/ -q
-uv run pytest tests/integration/test_scripts.py -q
-
-# 类型检查
-uv run mypy src
-
-# 代码检查与格式化
-uv run ruff check .
-uv run ruff format --check .
-uv run ruff format .
-
-# docstring 检查
-uv run python devtools/check-docstrings.py
-
-# 覆盖率门禁（先运行 pytest 生成 .coverage）
-uv run python devtools/check-coverage.py
-
-# 文档链接检查
-uv run pytest tests/test_docs_links.py -q --no-cov
-
-# 构建（先 uv sync --locked 安装锁定的 uv-build 后端）
-uv build --no-build-isolation
-```
-
-提交前请至少运行：
+环境初始化、运行、测试、文档检查、构建与发布命令统一维护在 [`docs/dev/development.md`](docs/dev/development.md) §2，其中 §2.3 是命令与质量门禁的唯一权威；提交前请运行：
 
 ```bash
 uv run pre-commit run --all-files
@@ -71,43 +41,22 @@ uv run pre-commit run --all-files
 
 ## 4. 代码结构
 
-```text
-src/nas_photosync/
-├── app/         组合根：配置、日志、运行时装配、watch 入口
-├── cli/         参数解析、命令分发、输出、锁装饰器
-├── core/        模型、常量与仅依赖标准库的跨层安全文件原语
-├── source/      相机卡识别、挂载点查找、卸载生命周期
-├── ledger/      NAS 账本客户端
-├── media/       EXIF、扫描、哈希、时区、重命名
-├── platforms/   操作系统差异
-├── target/      目标端后端（local/SFTP/WebDAV）与上传引擎
-├── storage/     本地 SQLite、账本缓存、卡片清单
-└── sync/        同步流水线与各阶段
-```
+包结构、依赖方向、运行时装配与扩展入口见 [`docs/dev/architecture.md`](docs/dev/architecture.md)，测试目录与替身约定见 [`docs/dev/testing.md`](docs/dev/testing.md)。核心约束摘要：
 
-关键约束：
-
-- `core/` 不导入任何 `nas_photosync.*`；
-- `sync/` 不导入 `app/`；
-- `cli/` 只依赖 `app/` 和 `core/`；
-- `media/` 不导入 `source/`；
-- `target/`、`ledger/` 不导入 `media/`；WebDAV 可选依赖 `httpx` 延迟加载，测试使用内存 fake 服务端，不访问真实 NAS；
+- `core/` 不导入任何 `nas_photosync.*`；`cli/` 只依赖 `app/` 和 `core/`；`sync/` 不导入 `app/`；
 - 平台差异放在 `platforms/`，不要在业务层直接判断 `sys.platform`；
-- `tests/test_architecture.py` 会检查依赖方向和循环依赖；包结构完整清单见[`docs/dev/architecture.md`](docs/dev/architecture.md)。
+- 只有 `app/runtime.py` 可以同时依赖所有组件并装配真实实现；
+- `tests/test_architecture.py` 会检查依赖方向和循环依赖。
 
 ---
 
 ## 5. 测试与质量门禁
 
-- 测试目录镜像源码包：`tests/app/`、`tests/cli/`、`tests/sync/` 等；
-- 单元测试使用依赖注入、fake 和 monkeypatch，不访问真实 SD 卡、真实 NAS 或真实桌面会话；
-- 修改同步流水线时，至少覆盖成功、失败、良性跳过和锁冲突路径；
-- 修改配置解析时，覆盖默认值、合法值、非法值回退和配置合并；
-- 修改 CLI 时，覆盖参数解析、退出码和关键输出；
-- 修改文档后运行文档链接检查；
-- 行覆盖率和分支覆盖率均不得低于 99%。
-
-CI 会在 Linux 上运行静态检查、完整测试和覆盖率门禁，在 Windows 上运行完整 pytest；构建任务生成 wheel 和 sdist。
+- 测试分层、目录命名、依赖注入、fake/替身与实机验收入口见 [`docs/dev/testing.md`](docs/dev/testing.md)；
+- Windows 编码实现与测试/CI 兼容规则见 [`docs/dev/windows-compat.md`](docs/dev/windows-compat.md)；
+- 修改同步流水线、配置解析或 CLI 时，按对应测试计划覆盖成功、失败、跳过、回退与退出码路径；
+- 质量门禁命令见 [`docs/dev/development.md`](docs/dev/development.md) §2.3；行覆盖率和分支覆盖率均不得低于 99%；
+- CI 在 Linux 上运行静态检查、完整测试和覆盖率门禁，在 Windows 上运行完整 pytest，并构建 wheel 与 sdist。
 
 ---
 
@@ -118,7 +67,8 @@ CI 会在 Linux 上运行静态检查、完整测试和覆盖率门禁，在 Win
 - 新文档必须加入 `docs/README.md` 对应地图；
 - 用户文档必须中英双语：中文为准，英文镜像放 `docs/user/` 同目录、以 `.en.md` 结尾，根入口英文为 `README.en.md`；开发文档只保留中文；
 - 文档标题下保留“文档类型 / 状态 / 最后更新”等元数据；
-- 站点内互相链接使用相对链接；引用不进入文档站点的仓库文件（如`docs/README.md`、`scripts/README.md`）时使用 GitHub 仓库绝对 URL（规则见`docs/README.md` 第 8 节）；
+- 站点内互相链接使用相对链接；引用不进入文档站点的仓库文件（如`docs/README.md`、`scripts/README.md`）时使用 GitHub 仓库绝对 URL，并在文字中标注“GitHub 仓库文件”（规则见`docs/README.md` 第 8 节）；
+- 文档元数据与仓库路径引用由 `devtools/check-docs.py` 检查，文档链接由 `tests/test_docs_links.py` 检查，命令见 [`docs/dev/development.md`](docs/dev/development.md) §2.3；
 - 实施跟踪、会话日志和临时进度快照不纳入仓库；
 - 用户可见行为变化必须同步更新对应用户文档。
 
@@ -146,11 +96,8 @@ type(scope): 中文摘要
 
 提交前检查：
 
-- [ ] 定向测试和全量测试通过；
-- [ ] 行/分支覆盖率均不低于 99%；
-- [ ] `ruff check`、`ruff format --check`、`mypy src` 通过；
-- [ ] `devtools/check-docstrings.py` 通过；
-- [ ] 文档已同步，链接检查通过；
+- [ ] 按 [`docs/dev/development.md`](docs/dev/development.md) §2.3 通过完整质量门禁（静态检查、docstring、测试、覆盖率、文档检查与 pre-commit）；
+- [ ] 文档已同步，链接检查与元数据/路径引用检查通过；
 - [ ] 没有提交密钥、个人配置、日志、数据库或构建产物。
 
 Pull Request 请说明：

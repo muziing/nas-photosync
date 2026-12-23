@@ -2,7 +2,7 @@
 
 > 文档类型：功能设计
 > 状态：当前
-> 最后更新：2026-12-20
+> 最后更新：2026-12-23
 > 适用平台：Linux 桌面、Windows 10/11；`--loop` 主要面向 Linux/NAS 容器
 > 读者：维护者、贡献者、需要理解 `watch` 生命周期与并发边界的开发者
 >
@@ -264,7 +264,7 @@ Windows 禁用 SSH 连接复用；POSIX `ControlPath` 优先使用用户专属�
 
 ## 12. 测试与验收入口
 
-自动化测试覆盖 `watch` 超时、启动已插卡、插卡后发现、U 盘忽略、空卡、多卡、锁冲突、同步失败、`--mount-point`、`--no-eject`、Ctrl+C、后端预检、`--loop` 信号与分段等待、钩子异常隔离等；测试分层与门禁见 [`../development.md`](../development.md)。本文不维护测试文件清单或测试数量。
+自动化测试覆盖 `watch` 超时、启动已插卡、插卡后发现、U 盘忽略、空卡、多卡、锁冲突、同步失败、`--mount-point`、`--no-eject`、Ctrl+C、后端预检、`--loop` 信号与分段等待、钩子异常隔离等；测试分层与门禁见 [`../testing.md`](../testing.md)。本文不维护测试文件清单或测试数量。
 
 Windows 实机回归已完成，当前结果、BLOCKED 项与复现步骤见 [`../test-plans/windows-test-plan.md`](../test-plans/windows-test-plan.md)。Linux 识别与 udev 验收见 [`card-detection-design.md`](card-detection-design.md) 与 [`../test-plans/`](../test-plans/README.md)；尚未完成的硬件缺口见 [`../roadmap.md`](../roadmap.md)。
 

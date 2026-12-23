@@ -47,12 +47,15 @@ docs/
     troubleshooting.md       故障排查
     *.en.md                  英文镜像，与中文同目录、文件名主体一一对应
   dev/                       开发文档（仅中文）
-    README.md                开发入口
-    development.md           开发手册
+    README.md                开发入口与任务索引
+    development.md           开发手册（命令与质量门禁唯一权威）
     architecture.md          架构
+    testing.md               测试分层、替身与实机验收入口
+    windows-compat.md        Windows 编码实现与测试/CI 兼容规则
     roadmap.md               路线图与优先级
     security-hardening.md    安全加固完成基线与边界
-    release.md               发布检查与操作步骤
+    release.md               日常发布流程、门禁、演练与回滚
+    release-setup.md         首次发布一次性配置与供应链基线
     design/                  功能设计
     test-plans/              实机验收
     archive/                 本地归档（不入库，构建时排除；含本地 README 索引与 logs/）
@@ -87,12 +90,15 @@ docs/
 
 | 文档 | 权威范围 |
 |---|---|
-| [`dev/README.md`](dev/README.md) | 开发入口、阅读顺序、代码改动时的文档同步与维护约定 |
-| [`dev/development.md`](dev/development.md) | 开发环境、常用命令、代码结构、扩展、测试、构建、约定 |
+| [`dev/README.md`](dev/README.md) | 开发入口、任务索引、文档地图、代码改动时的文档同步与维护约定 |
+| [`dev/development.md`](dev/development.md) | 开发环境、常用命令（质量门禁唯一权威）、代码结构、扩展、构建、约定 |
 | [`dev/architecture.md`](dev/architecture.md) | 包结构、依赖方向、运行时装配 |
+| [`dev/testing.md`](dev/testing.md) | 测试分层、目录命名、依赖注入/替身、质量门禁入口、脚本与实机验收入口 |
+| [`dev/windows-compat.md`](dev/windows-compat.md) | Windows 编码实现约定、测试与 CI 兼容规则、本地静态检查 |
 | [`dev/roadmap.md`](dev/roadmap.md) | 当前状态、已完成、待完成、候选/待评估、暂缓与非目标 |
 | [`dev/security-hardening.md`](dev/security-hardening.md) | SEC-01～SEC-14 安全加固完成基线、最终实现与安全边界 |
-| [`dev/release.md`](dev/release.md) | 发布前检查、版本与 tag、TestPyPI/PyPI 步骤、回滚 |
+| [`dev/release.md`](dev/release.md) | 日常发布流程、门禁、版本与 tag、TestPyPI/PyPI 步骤、回滚 |
+| [`dev/release-setup.md`](dev/release-setup.md) | 首次发布账号/Trusted Publisher/GitHub Environment、仓库保护与供应链基线配置 |
 | [`dev/design/project-positioning.md`](dev/design/project-positioning.md) | 定位、目标用户、核心不变量、范围与非目标、相册集成边界 |
 | [`dev/design/platform-support.md`](dev/design/platform-support.md) | 平台矩阵、源卡/NAS 挂载策略、macOS 兼容策略 |
 | [`dev/design/media-support.md`](dev/design/media-support.md) | 照片/RAW/HEIF/视频范围、时间来源、卡识别影响 |
@@ -131,7 +137,9 @@ docs/
 | 账本的用户语义与恢复操作 | [`user/ledger-and-recovery.md`](user/ledger-and-recovery.md) |
 | 设备识别规则与拒绝原因 | [`user/supported-cards.md`](user/supported-cards.md) |
 | 按症状排障 | [`user/troubleshooting.md`](user/troubleshooting.md) |
-| 开发环境、测试、构建、开发约定 | [`dev/development.md`](dev/development.md) |
+| 开发环境、命令、构建、开发约定 | [`dev/development.md`](dev/development.md) |
+| 测试分层、替身、实机验收工具入口 | [`dev/testing.md`](dev/testing.md) |
+| Windows 编码实现与测试/CI 兼容规则 | [`dev/windows-compat.md`](dev/windows-compat.md) |
 | 包结构与依赖方向 | [`dev/architecture.md`](dev/architecture.md) |
 | 当前进度、已完成、待完成、候选/待评估、暂缓与非目标 | [`dev/roadmap.md`](dev/roadmap.md) |
 | 安全加固完成基线、阶段与适用安全边界 | [`dev/security-hardening.md`](dev/security-hardening.md) |
@@ -151,7 +159,8 @@ docs/
 | 原生 WebDAV 后端配置、能力、上传与账本语义 | [`dev/design/webdav-backend-design.md`](dev/design/webdav-backend-design.md) |
 | 容器镜像结构、挂载契约、权限、分发与升级 | [`dev/design/docker-deployment-design.md`](dev/design/docker-deployment-design.md) |
 | PyPI 包名、Python 下限、产物内容、发布通道 | [`dev/design/pypi-distribution-design.md`](dev/design/pypi-distribution-design.md) |
-| 发布检查、版本 bump、TestPyPI/PyPI 操作、回滚 | [`dev/release.md`](dev/release.md) |
+| 日常发布门禁、版本 bump、TestPyPI/PyPI 操作、回滚 | [`dev/release.md`](dev/release.md) |
+| 首次发布账号、Trusted Publisher、GitHub Environment 与供应链基线配置 | [`dev/release-setup.md`](dev/release-setup.md) |
 | NAS Docker 验收步骤与结果 | [`dev/test-plans/nas-docker-test-plan.md`](dev/test-plans/nas-docker-test-plan.md) |
 | 实机验收步骤与结果 | [`dev/test-plans/README.md`](dev/test-plans/README.md)；设计文档只保留边界摘要并链接测试计划 |
 | Windows 回归结果 | [`dev/test-plans/windows-test-plan.md`](dev/test-plans/windows-test-plan.md) |
@@ -167,8 +176,10 @@ docs/
 |---|---|---|
 | `user/*` | 当前 | 与当前实现一致，面向用户 |
 | `user/*.en.md` | 当前（翻译） | 与中文逐篇对应的英文镜像，中文为事实来源 |
-| [`dev/development.md`](dev/development.md) | 当前 | 开发流程、代码结构、测试、构建、开发约定 |
+| [`dev/development.md`](dev/development.md) | 当前 | 开发流程、命令与质量门禁、代码结构、构建、开发约定 |
 | [`dev/architecture.md`](dev/architecture.md) | 当前 | 包结构、依赖规则、运行时装配 |
+| [`dev/testing.md`](dev/testing.md) | 当前 | 测试分层、替身、质量门禁入口与实机验收工具索引 |
+| [`dev/windows-compat.md`](dev/windows-compat.md) | 当前 | Windows 编码实现约定与测试/CI 兼容规则 |
 | [`dev/roadmap.md`](dev/roadmap.md) | 当前（方向性） | 当前进度、待完成、候选、暂缓与非目标；不承诺版本时间 |
 | [`dev/security-hardening.md`](dev/security-hardening.md) | 已完成 | SEC-01～SEC-14 最终实现摘要、阶段状态与安全边界 |
 | [`dev/design/project-positioning.md`](dev/design/project-positioning.md) | 当前 | 定位、范围、非目标、相册集成边界 |
@@ -188,7 +199,8 @@ docs/
 | [`dev/design/webdav-backend-design.md`](dev/design/webdav-backend-design.md) | 已实现 | 原生 WebDAV 后端设计与已知限制 |
 | [`dev/design/docker-deployment-design.md`](dev/design/docker-deployment-design.md) | 当前 | 镜像结构、挂载与权限、分发、升级回滚 |
 | [`dev/design/pypi-distribution-design.md`](dev/design/pypi-distribution-design.md) | 已发布（0.9.1，2026-12-22） | PyPI 发布前置工作、产物、发布通道与系统集成 |
-| [`dev/release.md`](dev/release.md) | 当前 | 发布检查清单与操作步骤 |
+| [`dev/release.md`](dev/release.md) | 当前 | 日常发布检查清单与操作步骤 |
+| [`dev/release-setup.md`](dev/release-setup.md) | 当前 | 首次发布一次性配置与供应链基线 |
 | [`dev/test-plans/windows-test-plan.md`](dev/test-plans/windows-test-plan.md) | 已执行 | Windows 回归清单、步骤、结果与 BLOCKED 项 |
 | [`dev/test-plans/nas-docker-test-plan.md`](dev/test-plans/nas-docker-test-plan.md) | 已执行 | NAS Docker 验收清单、结果、未覆盖项 |
 | [`dev/test-plans/fnos-webdav-test-plan.md`](dev/test-plans/fnos-webdav-test-plan.md) | 已执行 | fnOS WebDAV 验收清单、隔离约束、结果记录 |
@@ -216,7 +228,7 @@ docs/
 - 新增配置字段时同时更新 `config_defaults.py` 和 `user/configuration.md`；
 - 新增命令或参数时同时更新 `cli/parser.py` 和 `user/commands.md`；
 - 修改或新增用户文档时同步维护英文镜像（同目录 `.en.md`），规则见第 9 节；
-- 文档链接由 `tests/test_docs_links.py` 检查；站点内互相链接使用相对链接，但引用不进入文档站点的仓库文件（如本文件、`AGENTS.md`、`scripts/README.md`、`.github/workflows/*`）时使用 GitHub 仓库绝对 URL，避免 MkDocs 把未发布文件视为断链；
+- 文档链接由 `tests/test_docs_links.py` 检查，文档元数据（文档类型/状态/最后更新）与行内代码引用的仓库路径由 `devtools/check-docs.py` 检查；站点内互相链接使用相对链接，但引用不进入文档站点的仓库文件（如本文件、`AGENTS.md`、`scripts/README.md`、`.github/workflows/*`）时使用 GitHub 仓库绝对 URL 并在文字中标注“GitHub 仓库文件”，避免 MkDocs 把未发布文件视为断链；
 - 文档站点配置在 `mkdocs.yml`，公开部署地址为 <https://nas-photosync.muzing.top/>（中文根路径，英文 `/en/`；`site_url` 已设为该域名），本地预览用 `uv run mkdocs serve`，构建校验用`uv run mkdocs build --strict`（先 `uv sync --locked --group docs` 安装文档依赖）；`docs/README.md` 与 `docs/dev/archive/**` 不进入站点；
 - 用户文档英文镜像中的相对链接指向同目录的 `.en.md` 镜像；仅开发文档保持中文链接；
 - 历史设计、迁移记录和历史验收必须就地标注为历史，不与当前实现混写；

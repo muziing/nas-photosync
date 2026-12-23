@@ -2,14 +2,15 @@
 
 > 文档类型：路线图
 > 状态：当前（方向性说明，不代表版本承诺）
-> 最后更新：2026-12-22
+> 最后更新：2026-12-23
 > 读者：维护者、贡献者、需要判断项目现状与下一步方向的开发者
 >
 > 相关文档：
 > [`security-hardening.md`](security-hardening.md)（安全加固完成基线与边界）、
 > [`design/project-positioning.md`](design/project-positioning.md)（定位、范围与非目标）、
 > [`design/platform-support.md`](design/platform-support.md)（平台矩阵）、
-> [`release.md`](release.md)（发布操作）、
+> [`release.md`](release.md)（日常发布流程）、
+> [`release-setup.md`](release-setup.md)（首次发布配置）、
 > [`test-plans/`](test-plans/README.md)（实机验收步骤与结果）
 
 ---

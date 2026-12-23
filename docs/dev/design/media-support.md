@@ -2,7 +2,7 @@
 
 > 文档类型：媒体支持设计
 > 状态：已实现
-> 最后更新：2026-12-20
+> 最后更新：2026-12-23
 > 读者：维护者、贡献者、需要判断媒体范围与时间来源的开发者
 >
 > 相关文档：
@@ -92,4 +92,4 @@ MP4/MOV/M4V 校验 ISO BMFF `ftyp` 品牌；MTS/M2TS 校验 188/192 字节 MPEG-
 
 ## 6. 验收入口
 
-混合卡上的 HEIF 与 DCIM 视频已完成实机验收；纯 HEIF-only、纯视频-only、RAW-only 卡仍待补实机验收，缺口统一见 [`../roadmap.md`](../roadmap.md)。自动化测试覆盖格式识别、文件头、时间回退、扫描、账本事件与上传链路；测试入口见 [`../development.md`](../development.md)，模块位置见 [`../architecture.md`](../architecture.md)。本文不维护测试清单、实现文件清单或实机日志。
+混合卡上的 HEIF 与 DCIM 视频已完成实机验收；纯 HEIF-only、纯视频-only、RAW-only 卡仍待补实机验收，缺口统一见 [`../roadmap.md`](../roadmap.md)。自动化测试覆盖格式识别、文件头、时间回退、扫描、账本事件与上传链路；测试入口见 [`../testing.md`](../testing.md)，模块位置见 [`../architecture.md`](../architecture.md)。本文不维护测试清单、实现文件清单或实机日志。
