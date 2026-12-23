@@ -14,7 +14,7 @@
 > [`webdav-backend-design.md`](webdav-backend-design.md)、
 > [`docker-deployment-design.md`](docker-deployment-design.md)、
 > [`../../user/commands.md`](../../user/commands.md)、
-> [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)
+> [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)（GitHub 仓库文件）
 
 ---
 

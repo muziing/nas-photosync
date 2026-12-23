@@ -18,6 +18,16 @@
 
 ---
 
+## 0. 速览
+
+- **目标**：Linux/Windows 普通用户无需 root 或系统服务，先启动 `watch` 再插卡；发现有效相机卡后同步一次退出，`--loop` 用于 NAS/容器常驻等待。
+- **主流程**：校验配置/参数 → 后端预检 → 等待并识别相机卡（含 settle 二次确认）→ 获取操作锁 → `run()`/`SyncPipeline` 同步（识别、计划、上传/校验、账本事件、反馈）→ 按 `source.eject` 卸载 → 退出或等待下一轮。
+- **并发与锁**：空闲等待不持锁，`status` 不被阻塞；同步阶段只支持单卡，udev 非阻塞冲突良性跳过，单次 `watch` 锁冲突退出 1，`--loop` 等待下一轮。
+- **边界**：Windows 不自动卸载、不开机自启、不设计自动触发；`--dry-run` 是在线只读预演，完全离线预览使用独立 `preview`；普通 U 盘忽略继续等待，空卡报告“无照片”并退出 0。
+- **实现与验收**：入口与循环在 `app/watch.py` / `app/watch_loop.py` / `app/runner.py`；测试与 Windows 实机回归见 [`../testing.md`](../testing.md) 与 [`../test-plans/windows-test-plan.md`](../test-plans/windows-test-plan.md)。
+
+---
+
 ## 1. 背景与目标
 
 早期运行方式面向无头 Ubuntu：udev 监听读卡器，systemd 触发一次性同步服务，程序按设备名查找挂载点并在同步后卸载。这要求预先安装 udev/systemd，不适合普通 Linux 桌面，也无法直接用于 Windows。
@@ -102,6 +112,7 @@
 获取操作锁（被占用则退出 1）
   ↓
 调用 run(mount_point=..., config=config, policy=...)
+  │  └─ SyncPipeline：识别 → 计划 → 上传/校验 → 账本事件 → 反馈
   │  （run 的统一出口按 source.eject 卸载；Windows 不操作）
   ↓
 退出 0 / 1

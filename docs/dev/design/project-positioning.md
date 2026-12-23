@@ -2,11 +2,11 @@
 
 > 文档类型：项目定位 / 范围说明
 > 状态：当前
-> 最后更新：2026-12-20
+> 最后更新：2026-12-23
 > 读者：维护者、贡献者、评估是否使用本项目的开发者
 >
 > 相关文档：
-> [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)（文档总索引）、
+> [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)（文档总索引，GitHub 仓库文件）、
 > [`../roadmap.md`](../roadmap.md)（路线图与优先级）、
 > [`platform-support.md`](platform-support.md)（平台支持矩阵）、
 > [`media-support.md`](media-support.md)（照片、HEIF、视频范围）、

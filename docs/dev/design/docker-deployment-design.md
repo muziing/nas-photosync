@@ -63,6 +63,17 @@
 | 卡挂载父目录 | /cards | 只读 | `source.scan_roots`，由宿主负责挂载 |
 | /run/udev | /run/udev | 只读 | 让容器内读取卡的文件系统 UUID |
 
+```text
+宿主机 NAS                                      容器（非 root，根文件系统只读）
+├── /vol.../cards  ──只读 bind(+rslave)──►  /cards（source.scan_roots）
+├── config/        ──只读 bind──────────►  /config/config.yaml
+├── state/         ──读写 bind──────────►  /state（SQLite/清单/outbox/镜像/journal）
+├── cache/         ──读写 bind──────────►  /cache（staging 暂存）
+├── photos/        ──读写 bind──────────►  /photos（destination.local.photos_dir）
+├── ledger/        ──读写 bind──────────►  /ledger（destination.local.ledger_dir）
+└── /run/udev      ──只读 bind──────────►  /run/udev（卡片 UUID → fast-skip）
+```
+
 配置与照片目录只通过挂载进入容器：镜像只复制程序与依赖，构建上下文排除文档、测试、脚本、开发工具、Git、本地笔记、环境文件、配置、数据库、密钥、日志与缓存等敏感或开发产物。个人路径不会被打进镜像层。
 
 ### 3.2 配置与路径

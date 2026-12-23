@@ -98,7 +98,7 @@
 
 ## 4. 修改代码时的文档同步
 
-按改动类型同步文档的固定动作见 [`AGENTS.md`](https://github.com/muziing/nas-photosync/blob/master/AGENTS.md) 第 7 节；文档维护与单一事实来源规则见 [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md) 第 5、8 节。核心原则：
+按改动类型同步文档的固定动作见 [`AGENTS.md`](https://github.com/muziing/nas-photosync/blob/master/AGENTS.md)（GitHub 仓库文件）第 7 节；文档维护与单一事实来源规则见 [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)（GitHub 仓库文件）第 5、8 节。核心原则：
 
 - 用户可见行为写 `docs/user/`（中文事实来源 + 同目录 `.en.md` 英文镜像）；
 - 开发流程与质量门禁写 `development.md`；包结构与依赖写 `architecture.md`；测试与实机入口写 `testing.md`；Windows 兼容写 `windows-compat.md`；
@@ -111,7 +111,7 @@
 
 ## 5. 文档维护约定
 
-- `docs/` 下中文文档在标题下保留元数据：文档类型、状态、最后更新；根门面文件与本地归档例外见 [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)；
+- `docs/` 下中文文档在标题下保留元数据：文档类型、状态、最后更新；根门面文件与本地归档例外见 [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)（GitHub 仓库文件）；
 - 用户文档不解释内部算法、数据模型和系统调用；开发文档不复制完整用户配置表和命令清单；设计文档着重设计思想与权衡，不罗列过多代码实现；
 - 历史迁移、实施记录和评审结论不作为当前实现依据；需要保留时明确标注历史或移到本地 `docs/dev/archive/`（已被 `.gitignore` 与 sdist 排除，不提交跟踪）；
 - 站点内互相链接使用相对链接；引用不进入文档站点的仓库文件（如 `docs/README.md`、`AGENTS.md`、`scripts/README.md`、`devtools/README.md`、`.github/workflows/*`）时使用 GitHub 仓库绝对 URL，并在链接文字中标注“GitHub 仓库文件”；
@@ -122,4 +122,4 @@
 
 ## 6. 文档状态约定
 
-状态类别统一见 [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md) 第 7 节：**当前**、**当前（含历史记录）**、**已实现/已完成/已发布**、**已执行/已验收**、**草案**、**参考快照**、**已归档/历史**。路线图中的“待完成/候选/暂缓”状态以 [`roadmap.md`](roadmap.md) 为准；实施跟踪、会话日志和临时进度快照不纳入仓库。
+状态类别统一见 [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)（GitHub 仓库文件）第 7 节：**当前**、**当前（含历史记录）**、**已实现/已完成/已发布**、**已执行/已验收**、**草案**、**参考快照**、**已归档/历史**。路线图中的“待完成/候选/暂缓”状态以 [`roadmap.md`](roadmap.md) 为准；实施跟踪、会话日志和临时进度快照不纳入仓库。

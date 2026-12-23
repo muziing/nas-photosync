@@ -28,4 +28,4 @@
 | 安全加固边界、权限或拒绝行为变化 | 对应 `design/*-design.md` 的验证要求与 [`../security-hardening.md`](../security-hardening.md) | 先确认适用 SEC 项的边界，再补自动化与必要的实机复验 |
 | 发布前 | [`../release.md`](../release.md) §3 与上表相关计划 | 先跑完整自动化门禁；未覆盖的硬件/环境缺口记录在 [`../roadmap.md`](../roadmap.md) 第 4 节 |
 
-尚未完成的硬件/环境缺口与优先级见 [`../roadmap.md`](../roadmap.md) 第 4 节。新增或变更验收结果时写回对应计划，并更新 [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md) 状态表；其他文档只链接，不复制验收日志。
+尚未完成的硬件/环境缺口与优先级见 [`../roadmap.md`](../roadmap.md) 第 4 节。新增或变更验收结果时写回对应计划，并更新 [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)（GitHub 仓库文件）状态表；其他文档只链接，不复制验收日志。
