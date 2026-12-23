@@ -18,14 +18,17 @@
 | `run-precommit-pytest.py` | pre-commit 跨平台 pytest 入口：使用 `-n auto --dist loadfile` 多核并行，设置 `PYTHONUTF8=1`，Windows 使用 `--no-cov`，POSIX 收集覆盖率 |
 | `run-shellcheck.py` | pre-commit 跨平台 shellcheck 包装：POSIX 已安装时检查脚本，Windows 或未安装时提示跳过 |
 | `webdav_probe.py` | 原生 WebDAV 实机探测：TLS/认证/PROPFIND/MOVE 语义与上传限制，只操作指定测试根目录；TLS 校验失败即标 FAIL 停止发送凭据（仅 `--insecure` 跳过校验），明文 HTTP 需显式 `--allow-insecure-http`；URL 用 IP 而证书 SAN 为主机名时可用 `--tls-server-name` |
-| `linux_smoke.py` | Linux 半自动化功能冒烟：隔离配置下覆盖 `local`/`sftp`/`webdav` 三后端同步、快速跳过、审计、对账、账本、缓存重建、钩子、空卡/U 盘、去重与不覆盖冲突，可选真实 SD 卡只读检查；默认清理临时目录 |
+| `functional_smoke.py` | 跨平台半自动化功能冒烟入口（Linux / Windows）：隔离配置下覆盖 `local`/`sftp`/`webdav` 三后端同步、快速跳过、审计、对账、账本、缓存重建、钩子、空卡/U 盘、去重与不覆盖冲突，可选真实 SD 卡只读检查；默认清理临时目录 |
+| `smoke/` | `functional_smoke.py` 的共享核心包：`runner`、`isolation`、`remotes`、`flows`、`cli` 与平台适配；不包含平台专属业务流程副本 |
+| `linux_smoke.py` | Linux 兼容入口薄包装，要求 Linux 平台并调用 `functional_smoke.py` 共享核心 |
 | `windows/setup-win-e2e.ps1` | 创建 Windows 实机验收的隔离目录与测试配置 |
 | `windows/run-win-smoke.ps1` | Windows 自动化冒烟检查（不访问真实 NAS/读卡器；`-KeepPythonEnv` 保留外部 `PYTHONUTF8` 状态） |
+| `windows/run-win-functional-smoke.ps1` | Windows 功能冒烟薄包装：统一控制台 UTF-8 编码并调用共享 `devtools/functional_smoke.py`，支持 `-Backends`、`-RealCard` 等参数 |
 | `windows/config.win-e2e.example.yaml` | Windows 实机验收配置模板 |
 
 这些脚本通过 `.pre-commit-config.yaml`、`.github/workflows/` 和`docs/dev/development.md` 中的命令统一调用。新增开发脚本时放到本目录，并在此表登记，不要放到 `scripts/` 用户脚本目录。
 
-Windows 编码约定：`devtools/*.py` 独立脚本入口调用标准流 `reconfigure(errors="replace")`，避免非 UTF-8 控制台或管道下中文 `print` 抛 `UnicodeEncodeError`；`devtools/windows/*.ps1` 使用 UTF-8 带 BOM，`run-win-smoke.ps1` 将控制台/管道编码统一为 UTF-8 并用单一 UTF-8 无 BOM、LF 行尾函数写日志；`scripts/nas-photosync-watch.cmd` 为纯 ASCII，不修改调用者代码页。已具备保护的文件包括 `check-docstrings.py` 与 `webdav_probe.py`，其余脚本同样由测试静态检查。验证命令为 `uv run python devtools/check-windows-compat.py` 与 `uv run pytest tests/integration/test_scripts.py --no-cov`。
+Windows 编码约定：`devtools/*.py` 独立脚本入口直接调用标准流 `reconfigure(errors="replace")` 或使用 `smoke.platform.configure_stdio()`，避免非 UTF-8 控制台或管道下中文 `print` 抛 `UnicodeEncodeError`；`devtools/windows/*.ps1` 使用 UTF-8 带 BOM，`run-win-smoke.ps1` 将控制台/管道编码统一为 UTF-8 并用单一 UTF-8 无 BOM、LF 行尾函数写日志，`run-win-functional-smoke.ps1` 只负责编码与参数透传；`scripts/nas-photosync-watch.cmd` 为纯 ASCII，不修改调用者代码页。已具备保护的文件包括 `check-docstrings.py` 与 `webdav_probe.py`，其余脚本同样由测试静态检查。验证命令为 `uv run python devtools/check-windows-compat.py` 与 `uv run pytest tests/integration/test_scripts.py --no-cov`。
 
 ---
 
@@ -47,6 +50,10 @@ uv run --locked python devtools/check-sdist.py dist/*.tar.gz
 # 本地镜像内容校验（需要 Docker）
 python3 devtools/check-docker-image.py --variant default nas-photosync:local
 python3 devtools/check-docker-image.py --variant webdav nas-photosync:local-webdav
+
+# 跨平台功能冒烟（默认离线 local；远端与真实卡按需传入）
+uv run python devtools/functional_smoke.py
+uv run python devtools/functional_smoke.py --help
 ```
 
 `windows/setup-win-e2e.ps1` 会先校验会写入配置或作为路径使用的参数，拒绝换行与控制字符并校验 `-NasPort` 在 1–65535 之间；写入模板的双引号 YAML 字符串前会转义反斜杠与双引号，避免参数值改写配置结构。校验失败时不会创建测试目录或配置文件。

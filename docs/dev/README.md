@@ -33,7 +33,7 @@
 - [`security-hardening.md`](security-hardening.md)：SEC-01～SEC-14 安全加固完成基线与当前安全边界；
 - [`release.md`](release.md)：发布前门禁、版本 bump、TestPyPI/PyPI 操作与回滚；
 - `design/`：各功能的设计决策、数据格式、权衡与边界；
-- `test-plans/`：Linux 功能冒烟、Windows、NAS Docker 与 fnOS WebDAV 实机验收计划及结果。
+- `test-plans/`：跨平台功能冒烟、Windows、NAS Docker 与 fnOS WebDAV 实机验收计划及结果。
 
 ---
 

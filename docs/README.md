@@ -114,7 +114,7 @@ docs/
 | [`dev/test-plans/windows-test-plan.md`](dev/test-plans/windows-test-plan.md) | Windows 回归清单、步骤、结果 |
 | [`dev/test-plans/nas-docker-test-plan.md`](dev/test-plans/nas-docker-test-plan.md) | NAS Docker 实机验收清单、结果、未覆盖项 |
 | [`dev/test-plans/fnos-webdav-test-plan.md`](dev/test-plans/fnos-webdav-test-plan.md) | fnOS WebDAV 实机验收清单、隔离约束、结果记录 |
-| [`dev/test-plans/linux-test-plan.md`](dev/test-plans/linux-test-plan.md) | Linux 半自动化功能冒烟脚本、流程覆盖与隔离约束 |
+| [`dev/test-plans/functional-smoke-test-plan.md`](dev/test-plans/functional-smoke-test-plan.md) | 跨平台功能冒烟脚本、流程覆盖与隔离约束 |
 
 ---
 
@@ -155,7 +155,7 @@ docs/
 | NAS Docker 验收步骤与结果 | [`dev/test-plans/nas-docker-test-plan.md`](dev/test-plans/nas-docker-test-plan.md) |
 | 实机验收步骤与结果 | [`dev/test-plans/README.md`](dev/test-plans/README.md)；设计文档只保留边界摘要并链接测试计划 |
 | Windows 回归结果 | [`dev/test-plans/windows-test-plan.md`](dev/test-plans/windows-test-plan.md) |
-| Linux 功能冒烟脚本与流程 | [`dev/test-plans/linux-test-plan.md`](dev/test-plans/linux-test-plan.md) |
+| 功能冒烟脚本与流程（Linux / Windows） | [`dev/test-plans/functional-smoke-test-plan.md`](dev/test-plans/functional-smoke-test-plan.md) |
 
 设计文档只解释「为什么」和「数据格式」，不重复用户文档的完整配置示例和命令清单；需要时使用相对链接。
 
@@ -192,7 +192,7 @@ docs/
 | [`dev/test-plans/windows-test-plan.md`](dev/test-plans/windows-test-plan.md) | 已执行 | Windows 回归清单、步骤、结果与 BLOCKED 项 |
 | [`dev/test-plans/nas-docker-test-plan.md`](dev/test-plans/nas-docker-test-plan.md) | 已执行 | NAS Docker 验收清单、结果、未覆盖项 |
 | [`dev/test-plans/fnos-webdav-test-plan.md`](dev/test-plans/fnos-webdav-test-plan.md) | 已执行 | fnOS WebDAV 验收清单、隔离约束、结果记录 |
-| [`dev/test-plans/linux-test-plan.md`](dev/test-plans/linux-test-plan.md) | 当前 | Linux 半自动化功能冒烟脚本、流程覆盖与隔离约束 |
+| [`dev/test-plans/functional-smoke-test-plan.md`](dev/test-plans/functional-smoke-test-plan.md) | 当前 | 跨平台功能冒烟脚本、流程覆盖与隔离约束 |
 | `dev/archive/*`（本地） | 已归档（不入库） | 本地过程记录与日志；被 `.gitignore` 与 sdist 排除，不作为当前实现依据 |
 
 ---

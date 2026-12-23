@@ -52,7 +52,10 @@ DEV_SCRIPTS_AVAILABLE = DEV_SCRIPTS_DIR.is_dir()
 SHELL_SCRIPTS = sorted(SCRIPTS_DIR.glob("*.sh")) + sorted(
     (SCRIPTS_DIR / "i18n").glob("*.sh")
 )
-PYTHON_SCRIPTS = sorted(DEV_SCRIPTS_DIR.glob("*.py"))
+PYTHON_SCRIPTS = sorted(
+    path for path in DEV_SCRIPTS_DIR.rglob("*.py") if "__pycache__" not in path.parts
+)
+STANDALONE_PYTHON_SCRIPTS = sorted(DEV_SCRIPTS_DIR.glob("*.py"))
 UNIT_FILES = sorted(SYSTEMD_TEMPLATE_DIR.glob("*.service")) + sorted(
     SYSTEMD_TEMPLATE_DIR.glob("*.timer")
 )
@@ -69,6 +72,8 @@ SUPPORTED_TEMPLATE_TOKENS = {
 
 WINDOWS_TEMPLATE = WINDOWS_DEV_DIR / "config.win-e2e.example.yaml"
 LINUX_SMOKE_SCRIPT = DEV_SCRIPTS_DIR / "linux_smoke.py"
+FUNCTIONAL_SMOKE_SCRIPT = DEV_SCRIPTS_DIR / "functional_smoke.py"
+WINDOWS_FUNCTIONAL_SMOKE_SCRIPT = WINDOWS_DEV_DIR / "run-win-functional-smoke.ps1"
 
 # 开发脚本不进入 sdist；从 sdist 运行测试时跳过仅依赖这些脚本的用例
 requires_dev_scripts = pytest.mark.skipif(
@@ -192,11 +197,17 @@ def test_python_script_compiles(script: Path) -> None:
 
 
 @requires_dev_scripts
-@pytest.mark.parametrize("script", PYTHON_SCRIPTS, ids=lambda path: path.name)
+@pytest.mark.parametrize(
+    "script", STANDALONE_PYTHON_SCRIPTS, ids=lambda path: path.name
+)
 def test_python_script_protects_stdio(script: Path) -> None:
-    """devtools 独立脚本必须将标准流编码错误处理降级为替换。"""
+    """devtools 独立脚本必须通过直接或共享适配器保护标准流。"""
     text = script.read_text(encoding="utf-8")
-    assert 'reconfigure(errors="replace")' in text, (
+    protected = (
+        'reconfigure(errors="replace")' in text
+        or "from smoke.platform import configure_stdio" in text
+    )
+    assert protected, (
         f"{script.name} 需要标准流 errors='replace' 保护以兼容非 UTF-8 控制台"
     )
 
@@ -522,10 +533,13 @@ def test_automount_root_prefix_has_no_user_writable_paths() -> None:
 
 
 @requires_dev_scripts
-def test_linux_smoke_script_help() -> None:
-    """Linux 冒烟脚本 --help 可独立运行并展示关键参数"""
+@pytest.mark.parametrize(
+    "script", [LINUX_SMOKE_SCRIPT, FUNCTIONAL_SMOKE_SCRIPT], ids=lambda path: path.name
+)
+def test_functional_smoke_script_help(script: Path) -> None:
+    """Linux 兼容入口与跨平台冒烟入口 --help 均可运行并展示关键参数"""
     result = _run(
-        [sys.executable, "-X", "utf8", str(LINUX_SMOKE_SCRIPT), "--help"],
+        [sys.executable, "-X", "utf8", str(script), "--help"],
         cwd=PROJECT_ROOT,
     )
     assert result.returncode == 0, result.stdout + result.stderr
@@ -540,16 +554,11 @@ def test_linux_smoke_script_help() -> None:
 
 
 @requires_dev_scripts
-def test_linux_smoke_script_remote_root_safety() -> None:
-    """冒烟脚本只接受包含 smoke 的隔离远程根路径"""
-    spec = importlib.util.spec_from_file_location("linux_smoke", LINUX_SMOKE_SCRIPT)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    try:
-        spec.loader.exec_module(module)
-    finally:
-        sys.modules.pop(spec.name, None)
+def test_smoke_remote_root_safety(monkeypatch: pytest.MonkeyPatch) -> None:
+    """冒烟核心只接受包含 smoke 的隔离远程根路径"""
+    monkeypatch.syspath_prepend(str(DEV_SCRIPTS_DIR))
+    from smoke.models import SmokeError
+    from smoke.remotes import validate_remote_root
 
     for unsafe in (
         "/",
@@ -557,15 +566,26 @@ def test_linux_smoke_script_remote_root_safety() -> None:
         "relative/smoke",
         "/tmp/../smoke",
     ):
-        with pytest.raises(module.SmokeError):
-            module._validate_remote_root(unsafe, "root")
+        with pytest.raises(SmokeError):
+            validate_remote_root(unsafe, "root")
 
     assert (
-        module._validate_remote_root(
-            "/vol1/1000/.nas-photosync-smoke-20261223/", "root"
-        )
+        validate_remote_root("/vol1/1000/.nas-photosync-smoke-20261223/", "root")
         == "/vol1/1000/.nas-photosync-smoke-20261223"
     )
+
+
+@requires_dev_scripts
+def test_windows_functional_smoke_wrapper() -> None:
+    """Windows 功能冒烟包装只设置编码并调用共享 Python 入口"""
+    assert WINDOWS_FUNCTIONAL_SMOKE_SCRIPT.is_file()
+    data = WINDOWS_FUNCTIONAL_SMOKE_SCRIPT.read_bytes()
+    assert data.startswith(b"\xef\xbb\xbf")
+    text = data.decode("utf-8-sig")
+    assert "devtools/functional_smoke.py" in text
+    assert "[Console]::OutputEncoding =" in text
+    assert "$env:PYTHONUTF8 = '1'" in text
+    assert "ValueFromRemainingArguments" in text
 
 
 @requires_dev_scripts
