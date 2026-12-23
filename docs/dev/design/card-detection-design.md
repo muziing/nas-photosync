@@ -16,6 +16,16 @@
 
 ---
 
+## 0. 速览
+
+- **问题**：读卡器型号、品牌目录和容量门槛无法证明“这是相机卡”，既会漏识别内置/RAW-only 卡，也会让普通 U 盘误触发并访问 NAS。
+- **核心决策**：识别对象改为卡内内容；DCF 结构是硬门槛，媒体文件与 EXIF/有效容器头是来源证据；udev 宽匹配、程序内严格过滤；本地识别必须早于任何 NAS 访问。
+- **策略与良性处理**：自动触发用 `strict`，`watch` 用 `balanced`；普通 U 盘与空卡静默处理（不访问 NAS、不响铃、不通知）；Windows 只提供 `watch`。
+- **当前边界**：只处理单卡，多卡队列未实现；视频只扫描 `DCIM`；不承诺区分完整克隆卡；不做 PTP/MTP。
+- **实现与验收**：识别在 `source/cardcheck.py`，卷枚举/卸载在 `source/mounts.py`、`source/detector.py`、`source/lifecycle.py`，自动挂载 helper 在 `platforms/mounting.py`，系统模板在包内 `udev/` 与 `systemd/`；测试与未覆盖场景见 [`../testing.md`](../testing.md)、[`../test-plans/`](../test-plans/README.md) 与 [`../roadmap.md`](../roadmap.md)。
+
+---
+
 ## 1. 背景与问题
 
 早期实现依赖特定 USB 读卡器的 VID/PID、`DSC_*.JPG` 文件名、`DCIM` 目录和 30–256GB 容量门槛。这导致内置 mmc 读卡器无法自动触发，换品牌或 RAW-only 卡会漏检，普通 U 盘只要带 `DCIM` 就可能误判，小卡/大卡被拒绝，插入 U 盘也会先访问 NAS 并播放失败音。品牌目录/文件名白名单永远不完整，也不能证明“这是相机卡”。

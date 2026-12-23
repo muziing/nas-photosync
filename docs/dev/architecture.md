@@ -8,7 +8,7 @@
 >
 > 相关文档：
 > [`development.md`](development.md)（开发手册与质量门禁）、
-> [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)（文档索引）、
+> [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)（文档索引，GitHub 仓库文件）、
 > [`design/ledger-design.md`](design/ledger-design.md)、
 > [`design/card-detection-design.md`](design/card-detection-design.md)、
 > [`design/watch-mode-design.md`](design/watch-mode-design.md)、
@@ -119,6 +119,17 @@ _direct_upload       # transfer.strategy=direct 或单个超大文件回退直�
 
 `app/runtime.py` 是唯一的配置到组件映射点，提供 `build_ssh_config`、`build_webdav_config`、`build_backend`、`build_ledger_paths`、`build_uploader`、`build_feedback`、`build_preview_deps`、`build_sync_deps`、`build_card_verify_session`、`build_runtime` 等构建函数。`doctor` 的在线检查与配置向导的连通性探测也通过 `runtime.build_backend` 装配后端，不直接构造具体后端类；`doctor` 会把预检阶段已校验的 SSH/WebDAV 配置传给 `build_backend` 复用，避免重复校验和重复告警。`SyncDeps` 持有 `TargetBackend`，不再持有 `ssh_config`；`Runtime.ssh_config` 仅 SFTP 后端有值。后端契约与能力模型见 [`design/backend-architecture.md`](design/backend-architecture.md)。`app/runner.py` 只做参数校验、配置加载、日志初始化、依赖装配和流水线调用。
 
+一次同步的运行时数据流与持久化边界：
+
+```text
+配置 → app/runtime.py → SyncDeps → SyncPipeline
+                         │
+                         ├─ 源卡（只读）：识别 → 扫描 → 哈希
+                         ├─ 本地状态：SQLite 缓存 + 卡片清单 + outbox/镜像
+                         ├─ TargetBackend → NAS 照片目录（临时文件 → 校验 → 不覆盖）
+                         └─ LedgerClient  → NAS 账本根（先写 outbox，再推送只追加段）
+```
+
 ### 4.3 CLI
 
 `cli/__init__.py` 只保留 `main()` 和命令分发；参数、输出、锁装饰器和命令实现分别位于独立模块，命令按业务域分组。新增子命令的步骤见 [`development.md`](development.md) 第 6 节；用户命令、参数和退出码以 [`../user/commands.md`](../user/commands.md) 为准。
@@ -162,4 +173,4 @@ uv run ruff check .
 uv run mypy src
 ```
 
-开发约定、文档同步和提交前全量门禁见 [`development.md`](development.md) 第 11 节与 [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)。
+开发约定、文档同步和提交前全量门禁见 [`development.md`](development.md) 第 11 节与 [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)（GitHub 仓库文件）。

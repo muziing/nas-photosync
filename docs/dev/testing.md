@@ -11,7 +11,7 @@
 > [`architecture.md`](architecture.md)（包结构与依赖方向）、
 > [`test-plans/README.md`](test-plans/README.md)（实机验收入口与重跑判定）、
 > [`security-hardening.md`](security-hardening.md)（安全门禁与可信边界）、
-> [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)（仓库文档总索引）
+> [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)（仓库文档总索引，GitHub 仓库文件）
 
 ---
 
@@ -55,7 +55,7 @@
 - 行覆盖率与分支覆盖率均不得低于 99%，由 `devtools/check-coverage.py` 与 pre-commit 检查；
 - 覆盖率不足时优先补真实分支用例；未覆盖分支要么补用例，要么在设计中说明原因；
 - 修改测试或平台相关代码后运行 `devtools/check-windows-compat.py`，并遵守 [`windows-compat.md`](windows-compat.md) 的 Windows 实现与测试约定；
-- 新增/修改 `devtools/` 脚本时同步更新 [`devtools/README.md`](https://github.com/muziing/nas-photosync/blob/master/devtools/README.md) 并在 `tests/integration/test_scripts.py` 增加契约检查。
+- 新增/修改 `devtools/` 脚本时同步更新 [`devtools/README.md`](https://github.com/muziing/nas-photosync/blob/master/devtools/README.md)（GitHub 仓库文件）并在 `tests/integration/test_scripts.py` 增加契约检查。
 
 ---
 
@@ -78,4 +78,4 @@
 
 ## 5. 验收状态入口
 
-验收结论统一记录在对应设计文档的边界说明和 `test-plans/`；尚未完成的实机验收与优先级见 [`roadmap.md`](roadmap.md) 第 4 节。新增或变更验收结果时写回权威测试计划/设计文档，并更新 [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md) 状态表；其他文档只链接，不复制验收日志。
+验收结论统一记录在对应设计文档的边界说明和 `test-plans/`；尚未完成的实机验收与优先级见 [`roadmap.md`](roadmap.md) 第 4 节。新增或变更验收结果时写回权威测试计划/设计文档，并更新 [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)（GitHub 仓库文件）状态表；其他文档只链接，不复制验收日志。
