@@ -25,7 +25,7 @@
 
 ## 2. 文档范围与入口
 
-完整的全仓库文档地图与单一事实来源表统一维护在 [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)，本页不复制。开发文档中：
+在线文档站点为 <https://nas-photosync.muzing.top/>（中文根路径，英文 `/en/`），由 `mkdocs.yml` 构建部署；完整的全仓库文档地图与单一事实来源表统一维护在 [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)，本页不复制。开发文档中：
 
 - [`development.md`](development.md)：开发环境、常用命令、配置/CLI 扩展步骤、测试与构建约定；
 - [`architecture.md`](architecture.md)：包结构、依赖方向、运行时装配与架构约束；

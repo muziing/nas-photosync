@@ -3,7 +3,9 @@
 > Document type: User documentation entry
 > Status: Current
 > Audience: Users syncing camera photos to a NAS with NAS PhotoSync
-> Last updated: 2026-12-22
+> Last updated: 2026-12-23
+
+> **Online documentation site**: <https://nas-photosync.muzing.top/> (Chinese; English entry at <https://nas-photosync.muzing.top/en/>).
 
 ---
 

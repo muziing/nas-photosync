@@ -16,7 +16,7 @@
 | English readers | [`../README.en.md`](../README.en.md)、[`user/README.en.md`](user/README.en.md) | 项目门面英文版；用户文档英文镜像已完整 |
 | 开发者 / 维护者 | [`dev/README.md`](dev/README.md) | 开发环境、架构、设计、测试、构建、进度 |
 | 只想快速了解项目 | [`../README.md`](../README.md) | 项目简介、平台选择、快速开始 |
-| 文档站点首页 | [`index.md`](index.md)、[`index.en.md`](index.en.md) | 站点受众分流入口；由 MkDocs Material 构建 |
+| 文档站点首页 | [`index.md`](index.md)、[`index.en.md`](index.en.md) | 站点受众分流入口；由 MkDocs Material 构建，在线地址 <https://nas-photosync.muzing.top/>（英文 <https://nas-photosync.muzing.top/en/>） |
 
 ---
 
@@ -217,7 +217,7 @@ docs/
 - 新增命令或参数时同时更新 `cli/parser.py` 和 `user/commands.md`；
 - 修改或新增用户文档时同步维护英文镜像（同目录 `.en.md`），规则见第 9 节；
 - 文档链接由 `tests/test_docs_links.py` 检查；站点内互相链接使用相对链接，但引用不进入文档站点的仓库文件（如本文件、`AGENTS.md`、`scripts/README.md`、`.github/workflows/*`）时使用 GitHub 仓库绝对 URL，避免 MkDocs 把未发布文件视为断链；
-- 文档站点配置在 `mkdocs.yml`，本地预览用 `uv run mkdocs serve`，构建校验用`uv run mkdocs build --strict`（先 `uv sync --locked --group docs` 安装文档依赖）；`docs/README.md` 与 `docs/dev/archive/**` 不进入站点；`mkdocs.yml` 的 `site_url` 当前是占位地址，公开部署文档站点前必须替换为真实域名；
+- 文档站点配置在 `mkdocs.yml`，公开部署地址为 <https://nas-photosync.muzing.top/>（中文根路径，英文 `/en/`；`site_url` 已设为该域名），本地预览用 `uv run mkdocs serve`，构建校验用`uv run mkdocs build --strict`（先 `uv sync --locked --group docs` 安装文档依赖）；`docs/README.md` 与 `docs/dev/archive/**` 不进入站点；
 - 用户文档英文镜像中的相对链接指向同目录的 `.en.md` 镜像；仅开发文档保持中文链接；
 - 历史设计、迁移记录和历史验收必须就地标注为历史，不与当前实现混写；
 - 开发文档的维护细则见 [`dev/README.md`](dev/README.md) 第 4、5 节；

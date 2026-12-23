@@ -114,6 +114,7 @@ CI 会在 Linux 上运行静态检查、完整测试和覆盖率门禁，在 Win
 ## 6. 文档要求
 
 - 用户文档放 `docs/user/`，开发文档放 `docs/dev/`；
+- 文档站点部署在 <https://nas-photosync.muzing.top/>（中文根路径，英文 `/en/`），站点配置见 `mkdocs.yml`；
 - 新文档必须加入 `docs/README.md` 对应地图；
 - 用户文档必须中英双语：中文为准，英文镜像放 `docs/user/` 同目录、以 `.en.md` 结尾，根入口英文为 `README.en.md`；开发文档只保留中文；
 - 文档标题下保留“文档类型 / 状态 / 最后更新”等元数据；

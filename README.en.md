@@ -5,9 +5,11 @@
 [![Python](https://img.shields.io/pypi/pyversions/nas-photosync?logo=python&logoColor=white)](https://pypi.org/project/nas-photosync/)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg?logo=gnu&logoColor=white)](https://github.com/muziing/nas-photosync/blob/master/LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20Windows-2F6FEB?logo=linux&logoColor=white)](https://github.com/muziing/nas-photosync/blob/master/docs/user/supported-cards.en.md)
-[![Docs](https://img.shields.io/badge/Docs-%E4%B8%AD%E6%96%87%20%7C%20English-0A7EA4?logo=readthedocs&logoColor=white)](https://github.com/muziing/nas-photosync/blob/master/docs/user/README.en.md)
+[![Docs](https://img.shields.io/badge/Docs-%E4%B8%AD%E6%96%87%20%7C%20English-0A7EA4?logo=readthedocs&logoColor=white)](https://nas-photosync.muzing.top/)
 
 [简体中文](https://github.com/muziing/nas-photosync/blob/master/README.md) | **English**
+
+**Online documentation**: <https://nas-photosync.muzing.top/> (Chinese default; English at <https://nas-photosync.muzing.top/en/>)
 
 **Insert your camera SD card and new photos and videos flow into your NAS
 automatically — never uploaded twice, and deleted shots never come back.**
@@ -144,6 +146,10 @@ Real-hardware acceptance records and future directions are in the
 ---
 
 ## Documentation
+
+The full documentation is published at <https://nas-photosync.muzing.top/>
+(Chinese; English at <https://nas-photosync.muzing.top/en/>). The documents in
+the repository remain the source of truth and the GitHub browsing entry point.
 
 Chinese is the source of truth; English mirrors of the user docs live next to
 the Chinese files with an `.en.md` suffix, and the Chinese source of this page is
