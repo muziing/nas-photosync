@@ -18,6 +18,7 @@
 | `check-windows-compat.py` | 静态检查测试与脚本中的 Windows 不兼容模式（非法 UTF-8 `os.fsdecode`、未保护的符号链接/FIFO、控制字符路径、POSIX 根路径字面量、直接调用 PowerShell/cmd、Python 子进程缺少 `-X utf8`、PowerShell 日志混写、`.cmd` 编码约定） |
 | `run-precommit-pytest.py` | pre-commit 跨平台 pytest 入口：使用 `-n auto --dist loadfile` 多核并行，设置 `PYTHONUTF8=1`，Windows 使用 `--no-cov`，POSIX 收集覆盖率 |
 | `run-shellcheck.py` | pre-commit 跨平台 shellcheck 包装：POSIX 已安装时检查脚本，Windows 或未安装时提示跳过 |
+| `deploy-docs.sh` | 维护者本地部署文档站点：`uv run --locked mkdocs build --strict` 构建后通过 rsync-over-SSH（`--delete`）同步 `site/` 到远端静态目录；目标主机/用户/路径/私钥等通过环境变量或仓库外的 `~/.config/nas-photosync/deploy.env` 提供，支持 `--dry-run`；不写入任何个人信息、不随 sdist 分发 |
 | `webdav_probe.py` | 原生 WebDAV 实机探测：TLS/认证/PROPFIND/MOVE 语义与上传限制，只操作指定测试根目录；TLS 校验失败即标 FAIL 停止发送凭据（仅 `--insecure` 跳过校验），明文 HTTP 需显式 `--allow-insecure-http`；URL 用 IP 而证书 SAN 为主机名时可用 `--tls-server-name` |
 | `functional_smoke.py` | 跨平台半自动化功能冒烟入口（Linux / Windows）：隔离配置下覆盖 `local`/`sftp`/`webdav` 三后端同步、快速跳过、审计、对账、账本、缓存重建、钩子、空卡/U 盘、去重与不覆盖冲突，可选真实 SD 卡只读检查；默认清理临时目录 |
 | `smoke/` | `functional_smoke.py` 的共享核心包：`runner`、`isolation`、`remotes`、`flows`、`cli` 与平台适配；不包含平台专属业务流程副本 |
@@ -55,7 +56,13 @@ python3 devtools/check-docker-image.py --variant webdav nas-photosync:local-webd
 # 跨平台功能冒烟（默认离线 local；远端与真实卡按需传入）
 uv run python devtools/functional_smoke.py
 uv run python devtools/functional_smoke.py --help
+
+# 文档站点部署（需先在仓库外配置 ~/.config/nas-photosync/deploy.env，权限 600）
+devtools/deploy-docs.sh --dry-run   # 演练：只显示将要同步的变更
+devtools/deploy-docs.sh             # 严格构建并同步 site/ 到远端
 ```
+
+文档站点部署脚本只包含通用逻辑，不在仓库中保存个人部署目标。默认从 `~/.config/nas-photosync/deploy.env` 读取配置（可用环境变量 `DOCS_DEPLOY_ENV_FILE` 指定其他路径），需要设置：`DOCS_DEPLOY_HOST`（目标主机）、`DOCS_DEPLOY_USER`（远端 SSH 用户）、`DOCS_DEPLOY_PATH`（远端站点目录绝对路径），可选 `DOCS_DEPLOY_PORT`（默认 22）、`DOCS_DEPLOY_SSH_KEY`（SSH 私钥路径）、`DOCS_DEPLOY_KNOWN_HOSTS`（known_hosts 路径）。脚本固定使用 `BatchMode=yes` 与 `StrictHostKeyChecking=yes`，部署前需已手动登录过目标主机；该配置文件与私钥必须留在仓库之外，不要提交。
 
 `windows/setup-win-e2e.ps1` 会先校验会写入配置或作为路径使用的参数，拒绝换行与控制字符并校验 `-NasPort` 在 1–65535 之间；写入模板的双引号 YAML 字符串前会转义反斜杠与双引号，避免参数值改写配置结构。校验失败时不会创建测试目录或配置文件。
 
