@@ -3,7 +3,7 @@
 > 文档类型：开发文档 / 技术手册
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-22
+> 最后更新：2026-12-23
 > 读者：维护者、贡献者、需要在本地调试或扩展 NAS PhotoSync 的开发者
 >
 > 相关文档：
@@ -287,6 +287,13 @@ uv run python devtools/webdav_probe.py \
 ```
 
 `tests/integration/test_webdav_probe.py` 中的自签证书 TLS 用例需要 `openssl` 在 `PATH` 中，否则按条件跳过；Windows 可安装 OpenSSL（如 `winget install --id ShiningLight.OpenSSL.Light -e`）或将 Git for Windows 自带的 `usr\bin\openssl.exe` 所在目录加入 `PATH` 后重新运行测试。
+
+Linux 功能冒烟脚本：`devtools/linux_smoke.py`。默认只测试 `local` 后端且完全离线；可指定 `--backends local,sftp,webdav`、`--real-card` 与现有配置路径，在隔离目录中覆盖同步、快速跳过、审计、对账、账本、缓存重建、钩子、空卡/普通 U 盘、重复内容与不覆盖冲突，并自动清理临时目录。完整步骤、覆盖边界与隔离约束见 [`test-plans/linux-test-plan.md`](test-plans/linux-test-plan.md)：
+
+```bash
+uv run python devtools/linux_smoke.py
+uv run python devtools/linux_smoke.py --help
+```
 
 Windows 验收工具：`devtools/windows/config.win-e2e.example.yaml`、`setup-win-e2e.ps1`、`run-win-smoke.ps1`。完整步骤、判定标准和结果见 [`test-plans/windows-test-plan.md`](test-plans/windows-test-plan.md)。
 

@@ -2,7 +2,7 @@
 
 > 文档类型：开发文档入口
 > 状态：当前
-> 最后更新：2026-12-20
+> 最后更新：2026-12-23
 > 读者：维护者、贡献者、需要修改或调试 NAS PhotoSync 的开发者
 
 > **读者提示**：本目录面向需要研究内部原理、修改代码或参与维护的开发者。只想安装和使用 NAS PhotoSync，请先阅读 [`../user/README.md`](../user/README.md)。
@@ -33,7 +33,7 @@
 - [`security-hardening.md`](security-hardening.md)：SEC-01～SEC-14 安全加固完成基线与当前安全边界；
 - [`release.md`](release.md)：发布前门禁、版本 bump、TestPyPI/PyPI 操作与回滚；
 - `design/`：各功能的设计决策、数据格式、权衡与边界；
-- `test-plans/`：Windows、NAS Docker 与 fnOS WebDAV 实机验收计划及结果。
+- `test-plans/`：Linux 功能冒烟、Windows、NAS Docker 与 fnOS WebDAV 实机验收计划及结果。
 
 ---
 
