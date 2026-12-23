@@ -317,7 +317,7 @@ gunzip -c nas-photosync-<version>-local.tar.gz | docker load
 - 开发流程、模块职责、扩展方式变化更新本文；包结构与依赖方向变化更新 `architecture.md`；测试与兼容规则变化更新 `testing.md` / `windows-compat.md`；当前进度/待办变化更新 `roadmap.md`；安全基线变化更新 `security-hardening.md`。
 - 数据格式、算法、恢复语义变化更新对应设计文档；验收结论变化更新测试计划或设计文档边界说明，其他文档只链接，不复制。
 - 历史决策/迁移过程就地标注“历史”或移出主干；本地过程报告放 `docs/dev/archive/`，不纳入版本控制。
-- 修改文档后运行 `uv run pytest tests/test_docs_links.py -q --no-cov` 与 `uv run python devtools/check-docs.py`；涉及导航/站点结构或文档后运行 `uv run mkdocs build --strict`。站点内引用不进入站点的仓库文件时，在链接文字中标注“GitHub 仓库文件”或“仓库文件”。
+- 修改文档后运行 `uv run pytest tests/test_docs_links.py -q --no-cov` 与 `uv run python devtools/check-docs.py`（后者同时检查元数据、围栏代码块语言标记与用户文档中英文镜像的代码块语言一致性）；涉及导航/站点结构或文档后运行 `uv run mkdocs build --strict`。站点内引用不进入站点的仓库文件时，在链接文字中标注“GitHub 仓库文件”或“仓库文件”。
 
 ### 11.4 分支与 Pull Request
 

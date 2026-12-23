@@ -3,7 +3,7 @@
 > Document type: Platform installation guide
 > Status: Current
 > Platforms: Headless Linux server / NAS host (no desktop session)
-> Last updated: 2026-12-22
+> Last updated: 2026-12-23
 
 This page is for Linux hosts without a desktop session. The recommended setup is
 `system install-udev --automount`: udev mounts the card read-only, the service

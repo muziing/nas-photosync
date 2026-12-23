@@ -6,7 +6,8 @@
 「文档类型 / 状态 / 最后更新」（英文镜像为 Document type / Status /
 Last updated）且日期格式合法；同时检查根文档与 ``docs/`` 文档中行内代码
 引用的仓库路径（``src/``、``tests/``、``devtools/`` 等）真实存在，避免
-文档与代码结构漂移。
+文档与代码结构漂移；并检查围栏代码块都带语言标记、用户文档中英文镜像的
+代码块语言序列一致，避免示例漏译或格式漂移。
 
 用法::
 
@@ -73,6 +74,8 @@ REPO_PATH_SUFFIXES = (
 # 行内代码：[`target`]，以及围栏代码块（路径示例不参与存在性检查）
 INLINE_CODE_RE = re.compile(r"`([^`\n]+)`")
 FENCE_RE = re.compile(r"(?ms)^```[^\n]*\n.*?^```[ \t]*$")
+# 围栏代码块起始行；允许列表中的缩进，语言标记可选但后续会被检查
+FENCE_LINE_RE = re.compile(r"^[ \t]*```(?P<info>.*)$")
 
 # 元信息字段：中文文档使用中文冒号，英文镜像使用英文冒号
 TYPE_RE = re.compile(r"(?:文档类型|Document type)\s*[：:]")
@@ -153,6 +156,78 @@ def _strip_fenced_code(text: str) -> str:
         return "\n" * match.group(0).count("\n")
 
     return FENCE_RE.sub(replace, text)
+
+
+def _code_fence_problems(path: Path) -> list[str]:
+    """
+    检查单篇文档的围栏代码块语言标记
+
+    Args:
+        path: 待检查的 Markdown 文件
+
+    Returns:
+        问题描述列表；未写语言标记的代码块会逐行报告
+    """
+    problems: list[str] = []
+    in_fence = False
+    for line_number, line in enumerate(
+        path.read_text(encoding="utf-8").splitlines(),
+        start=1,
+    ):
+        match = FENCE_LINE_RE.match(line)
+        if match is None:
+            continue
+        if in_fence:
+            in_fence = False
+            continue
+        in_fence = True
+        if not match.group("info").strip():
+            problems.append(f"第 {line_number} 行的围栏代码块缺少语言标记")
+    return problems
+
+
+def _fence_languages(path: Path) -> list[str]:
+    """
+    提取文档中所有围栏代码块的语言标记
+
+    Args:
+        path: 待检查的 Markdown 文件
+
+    Returns:
+        按出现顺序排列的代码块语言列表；缺少语言时记为空字符串
+    """
+    languages: list[str] = []
+    in_fence = False
+    for line in path.read_text(encoding="utf-8").splitlines():
+        match = FENCE_LINE_RE.match(line)
+        if match is None:
+            continue
+        in_fence = not in_fence
+        if in_fence:
+            info = match.group("info").strip()
+            languages.append(info.split()[0] if info else "")
+    return languages
+
+
+def _mirror_fence_problems(zh_path: Path, en_path: Path) -> list[str]:
+    """
+    检查中英文镜像的围栏代码块语言序列是否一致
+
+    Args:
+        zh_path: 中文文档路径
+        en_path: 对应英文镜像路径
+
+    Returns:
+        问题描述列表；数量或任意位置的代码块语言不一致时报告
+    """
+    zh_blocks = _fence_languages(zh_path)
+    en_blocks = _fence_languages(en_path)
+    if zh_blocks == en_blocks:
+        return []
+    return [
+        "中英文镜像的围栏代码块语言或数量不一致："
+        f"中文 {len(zh_blocks)} 个 {zh_blocks}，英文 {len(en_blocks)} 个 {en_blocks}"
+    ]
 
 
 def _metadata_problems(path: Path) -> list[str]:
@@ -240,6 +315,20 @@ def _check_root(root: Path) -> tuple[int, list[str]]:
                 failures.append(f"{relative}: {problem}")
         for problem in _path_problems(path, root):
             failures.append(f"{relative}: {problem}")
+        for problem in _code_fence_problems(path):
+            failures.append(f"{relative}: {problem}")
+    user_docs_root = docs_root / "user"
+    if user_docs_root.is_dir():
+        for zh_path in sorted(user_docs_root.glob("*.md")):
+            if zh_path.name.endswith(".en.md"):
+                continue
+            relative_zh = _relative_posix(zh_path, root)
+            en_path = user_docs_root / f"{zh_path.stem}.en.md"
+            if not en_path.is_file():
+                failures.append(f"{relative_zh}: 缺少对应的英文镜像 {en_path.name}")
+                continue
+            for problem in _mirror_fence_problems(zh_path, en_path):
+                failures.append(f"{relative_zh}: {problem}")
     return len(files), failures
 
 

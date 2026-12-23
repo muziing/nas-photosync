@@ -3,11 +3,11 @@
 > 文档类型：使用指南
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-21
+> 最后更新：2026-12-23
 
 NAS PhotoSync 不依赖读卡器型号，而是根据卡内内容判断是否为相机卡。本页说明识别规则、会接受和会拒绝的设备，以及如何用 `inspect` 排查。
 
-完整规则和实现细节见[`../dev/design/card-detection-design.md`](../dev/design/card-detection-design.md)。
+完整规则和实现细节见 [`../dev/design/card-detection-design.md`](../dev/design/card-detection-design.md)。
 
 ---
 
@@ -54,7 +54,7 @@ NAS PhotoSync 不依赖读卡器型号，而是根据卡内内容判断是否为
 | HEIF | `.hif`、`.heic`、`.heif` |
 | 视频（仅 DCIM） | `.mp4`、`.mov`、`.m4v`、`.mts`、`.m2ts` |
 
-相机在 DCF 目录中生成的辅助/侧车文件（`.dat`、`.bin`、`.log`、`.mrk`、`.idx`、`.db`，以及 `.lrv`、`.xml`、`.thm`、`.srt`、`.cpi`、`.mpl`、`.xmp`、`.smi`、`.prv`、`.trv`、`.mpf`）不会导致空卡被拒绝；默认不复制侧车文件，但`inspect`/`sync` 会统计并告警。
+相机在 DCF 目录中生成的辅助/侧车文件（`.dat`、`.bin`、`.log`、`.mrk`、`.idx`、`.db`，以及 `.lrv`、`.xml`、`.thm`、`.srt`、`.cpi`、`.mpl`、`.xmp`、`.smi`、`.prv`、`.trv`、`.mpf`）不会导致空卡被拒绝；默认不复制侧车文件，但 `inspect`/`sync` 会统计并告警。
 
 ---
 
@@ -95,7 +95,7 @@ NAS PhotoSync 不依赖读卡器型号，而是根据卡内内容判断是否为
 
 ## 7. 用 `inspect` 排查
 
-用只读的 `nasphotosync inspect` 诊断识别结果，不访问 NAS；命令参数、输出字段与退出码见 [`commands.md`](commands.md) 第 4 节和第 12 节。排查时加`--verbose` 查看更详细的拒绝原因、卡片标识以及卷标、卷标识、只读状态、系统盘判断与发现来源（设备、传输类型和文件系统默认也会显示）；自动枚举不到（包括被识别为固定盘的读卡器）时，显式传入挂载点或盘符会按 `manual` 策略检查。卷信息查询失败只显示 `-`，不会影响识别结果或退出码。
+用只读的 `nasphotosync inspect` 诊断识别结果，不访问 NAS；命令参数、输出字段与退出码见 [`commands.md`](commands.md) 第 4 节和第 12 节。排查时加 `--verbose` 查看更详细的拒绝原因、卡片标识以及卷标、卷标识、只读状态、系统盘判断与发现来源（设备、传输类型和文件系统默认也会显示）；自动枚举不到（包括被识别为固定盘的读卡器）时，显式传入挂载点或盘符会按 `manual` 策略检查。卷信息查询失败只显示 `-`，不会影响识别结果或退出码。
 
 ---
 

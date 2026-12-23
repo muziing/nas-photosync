@@ -3,7 +3,7 @@
 > Document type: Usage guide
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-20
+> Last updated: 2026-12-23
 
 This page covers everyday operation after installation: the sync flow, fast
 skip, cache, status and logs, ejecting and concurrency limits. For installation,

@@ -167,8 +167,14 @@ imply future support:
 | Terminal / command line | A text window where commands are typed; commands in the guides can be copied and pasted |
 | SSH | A way to log in to another computer (your NAS) over the network; `backend: local` does not need it |
 | WebDAV | An HTTP/HTTPS file access protocol; when the NAS only exposes WebDAV, use the native `backend: webdav` (requires the optional extra) |
+| Optional extra | An optional dependency group of a Python package; this project's WebDAV backend needs `nas-photosync[webdav]` |
+| `known_hosts` | File on your computer recording the NAS host-key fingerprint; written after the first `ssh` login confirms it; do not disable host-key checking |
 | Ledger | Append-only record on the NAS of "which photo content has been processed"; the source of truth for deduplication |
+| Ledger segment | Append-only `.jsonl` files that split the ledger into batches; each segment has a `.sha256` checksum file |
+| `outbox` | Local directory staging ledger events not yet pushed to the NAS; **do not delete it casually** |
+| `journal` | Local directory recording upload/rename batch state for failure recovery and remote `.temp` cleanup; successful batches leave no journal |
 | Local cache | Temporary database and card manifest on your computer; rebuildable, not the source of truth, and does not affect photos or the ledger on the NAS |
+| Card manifest | Local `manifest.db` recording card entries that were fully hashed to speed up fast skip; rebuildable after deletion |
 | Fast skip | Skips uploaded photos using the local manifest and ledger metadata to avoid re-reading the card |
 | `watch` | Command that waits for a camera card: starts, syncs one card, then exits (or keeps looping with `--loop`) |
 | udev / systemd | Linux system service mechanisms for auto-triggering on insert and scheduled maintenance; the guide configures them for you |

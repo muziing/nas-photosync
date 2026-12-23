@@ -3,9 +3,9 @@
 > 文档类型：使用指南
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-20
+> 最后更新：2026-12-23
 
-本文说明安装完成后的日常操作：同步流程、快速跳过、缓存、状态与日志、卸载和并发限制。首次安装、配置与首次同步见 [`quickstart.md`](quickstart.md)；命令参数见 [`commands.md`](commands.md)，配置字段见[`configuration.md`](configuration.md)，声音与通知见[`notifications.md`](notifications.md)。
+本文说明安装完成后的日常操作：同步流程、快速跳过、缓存、状态与日志、卸载和并发限制。首次安装、配置与首次同步见 [`quickstart.md`](quickstart.md)；命令参数见 [`commands.md`](commands.md)，配置字段见 [`configuration.md`](configuration.md)，声音与通知见 [`notifications.md`](notifications.md)。
 
 ---
 
@@ -28,7 +28,7 @@
 
 第一次使用、换电脑或删除本地清单后，第一次同步会对所有照片计算完整SHA-256 并建立卡片清单；之后同一张卡重复插入会走快速跳过。
 
-`photos.layout` 的目录布局与修改建议见[`configuration.md`](configuration.md) 第 8.1 节。`nasphotosync preview`是完全离线的本地预览；它与 `sync --dry-run` / `watch --dry-run` 在线只读预演的区别见 [`commands.md`](commands.md) 第 19 节和第 3 节。
+`photos.layout` 的目录布局与修改建议见 [`configuration.md`](configuration.md) 第 8.1 节。`nasphotosync preview` 是完全离线的本地预览；它与 `sync --dry-run` / `watch --dry-run` 在线只读预演的区别见 [`commands.md`](commands.md) 第 19 节和第 3 节。
 
 ---
 
@@ -52,21 +52,21 @@ nasphotosync sync --full-hash
 nasphotosync sync --verify-sample 200
 ```
 
-长期关闭快速跳过可将 `fast_skip.known` 设为 `"off"`；字段与默认值见[`configuration.md`](configuration.md) 第 8.3 节。
+长期关闭快速跳过可将 `fast_skip.known` 设为 `"off"`；字段与默认值见 [`configuration.md`](configuration.md) 第 8.3 节。
 
 **信任边界与残余风险**：
 
 - 快速跳过适用于**单用户可信本机 + 正常相机写入的 SD 卡**。新照片和歧义路径仍走完整 SHA-256；只有带有效完整哈希确认记录的清单条目才会被信任，过期时间窗口可通过 `fast_skip.verified_ttl_days` 限制；
 - 若同路径、同大小、同 mtime 的文件被替换成不同内容，快速跳过可能误判为旧照片。正常相机不会这样写卡；滚动校验会发现不一致并回退全量哈希；
-- 本地清单与账本缓存由当前用户独占，权限或属主异常时程序会拒绝信任、从NAS 严格账本重建并禁用本次快速跳过；`doctor` 和 `verify-card --quick`会给出对应警告；
-- 同一用户账户被攻陷、或被攻陷的 NAS 伪造账本与文件时，本地快速跳过和`verify-card` 都不能提供独立的可信备份证明。
+- 本地清单与账本缓存由当前用户独占，权限或属主异常时程序会拒绝信任、从NAS 严格账本重建并禁用本次快速跳过；`doctor` 和 `verify-card --quick` 会给出对应警告；
+- 同一用户账户被攻陷、或被攻陷的 NAS 伪造账本与文件时，本地快速跳过和 `verify-card` 都不能提供独立的可信备份证明。
 
 建议：
 
-- 准备格式化 SD 卡前先同步，再运行 `nasphotosync verify-card`；只有结论为`SAFE TO FORMAT`（中文界面显示“可以格式化”）且退出码 0 才格式化，完整规则、参数与结论见 [`commands.md`](commands.md) 第 17 节；
-- 如果怀疑漏传或怀疑卡/本机被篡改，运行 `sync --full-hash`（或`--no-fast-path`，或长期设置 `fast_skip.known: "off"`），而不是直接删除账本。
+- 准备格式化 SD 卡前先同步，再运行 `nasphotosync verify-card`；只有结论为 `SAFE TO FORMAT`（中文界面显示“可以格式化”）且退出码 0 才格式化，完整规则、参数与结论见 [`commands.md`](commands.md) 第 17 节；
+- 如果怀疑漏传或怀疑卡/本机被篡改，运行 `sync --full-hash`（或 `--no-fast-path`，或长期设置 `fast_skip.known: "off"`），而不是直接删除账本。
 
-快速跳过的原理和残余风险见[`../dev/design/fast-skip-design.md`](../dev/design/fast-skip-design.md)。
+快速跳过的原理和残余风险见 [`../dev/design/fast-skip-design.md`](../dev/design/fast-skip-design.md)。
 
 ---
 
@@ -78,7 +78,7 @@ nasphotosync sync --verify-sample 200
 - 超过 `cache.retention_days` 的旧缓存会在下次同步启动时自动清理；
 - NAS 上已有同名文件时不覆盖：内容一致复用已有文件，内容不一致生成带内容哈希后缀的新文件名。
 
-缓存目录默认 `~/.cache/nas-photosync`；可把 `cache.dir` 指向另一块 SSD，或用 `transfer.strategy: direct` 直接从卡上传。字段与默认值见[`configuration.md`](configuration.md) 第 6 节和第 7 节。
+缓存目录默认 `~/.cache/nas-photosync`；可把 `cache.dir` 指向另一块 SSD，或用 `transfer.strategy: direct` 直接从卡上传。字段与默认值见 [`configuration.md`](configuration.md) 第 6 节和第 7 节。
 
 上传后校验默认 `transfer.verify.mode: size`：校验通过才改名并写入账本，失败不会留下最终文件，下次会重试。需要更强保证时可改为 `hash` 或 `sample`：`local`/SFTP 在目标端计算哈希，WebDAV 通过流式下载到客户端计算，成本与取值见 [`configuration.md`](configuration.md) 第 6 节。
 
@@ -104,7 +104,7 @@ nasphotosync sync --verify-sample 200
 | `always` | 按平台能力尝试，失败时回退 `sudo umount`（需权限） | 不自动卸载 |
 | `never` | 不卸载 | 不卸载 |
 
-使用 `system install-udev --automount` 时，挂载和卸载由 systemd 服务生命周期负责，建议把 `source.eject` 设为 `never`。字段取值见[`configuration.md`](configuration.md) 第 5 节，平台安装方式见[`install-linux-headless.md`](install-linux-headless.md) 与[`install-linux-desktop.md`](install-linux-desktop.md)；卸载失败见[`troubleshooting.md`](troubleshooting.md) 第 12 节。
+使用 `system install-udev --automount` 时，挂载和卸载由 systemd 服务生命周期负责，建议把 `source.eject` 设为 `never`。字段取值见 [`configuration.md`](configuration.md) 第 5 节，平台安装方式见 [`install-linux-headless.md`](install-linux-headless.md) 与 [`install-linux-desktop.md`](install-linux-desktop.md)；卸载失败见 [`troubleshooting.md`](troubleshooting.md) 第 12 节。
 
 ---
 

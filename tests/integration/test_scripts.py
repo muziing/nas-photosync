@@ -390,6 +390,64 @@ def test_check_docs_script(tmp_path: Path) -> None:
     )
     assert result.returncode == 0, result.stdout + result.stderr
 
+    # 中英文镜像代码块语言不一致必须被报告
+    user_docs = docs_dir / "user"
+    user_docs.mkdir()
+    zh_doc = user_docs / "guide.md"
+    en_doc = user_docs / "guide.en.md"
+    zh_doc.write_text(
+        "# 指南\n\n"
+        "> 文档类型：示例\n"
+        "> 状态：当前\n"
+        "> 最后更新：2026-12-23\n\n"
+        "```bash\nnasphotosync --help\n```\n",
+        encoding="utf-8",
+    )
+    en_doc.write_text(
+        "# Guide\n\n"
+        "> Document type: example\n"
+        "> Status: current\n"
+        "> Last updated: 2026-12-23\n\n"
+        "```yaml\nkey: value\n```\n",
+        encoding="utf-8",
+    )
+    result = _run(
+        [sys.executable, "-X", "utf8", str(script), "--root", str(tmp_path)],
+        cwd=PROJECT_ROOT,
+    )
+    assert result.returncode == 1
+    assert "围栏代码块语言或数量不一致" in result.stdout
+
+    en_doc.write_text(
+        "# Guide\n\n"
+        "> Document type: example\n"
+        "> Status: current\n"
+        "> Last updated: 2026-12-23\n\n"
+        "```bash\nnasphotosync --help\n```\n",
+        encoding="utf-8",
+    )
+    result = _run(
+        [sys.executable, "-X", "utf8", str(script), "--root", str(tmp_path)],
+        cwd=PROJECT_ROOT,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+    # 围栏代码块缺少语言标记必须被报告
+    bad_doc.write_text(
+        "# 示例文档\n\n"
+        "> 文档类型：示例\n"
+        "> 状态：当前\n"
+        "> 最后更新：2026-12-23\n\n"
+        "```\nnasphotosync --help\n```\n",
+        encoding="utf-8",
+    )
+    result = _run(
+        [sys.executable, "-X", "utf8", str(script), "--root", str(tmp_path)],
+        cwd=PROJECT_ROOT,
+    )
+    assert result.returncode == 1
+    assert "缺少语言标记" in result.stdout
+
 
 @requires_dev_scripts
 def test_check_sdist_script_detects_forbidden_content(tmp_path: Path) -> None:
