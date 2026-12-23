@@ -171,6 +171,7 @@ nav:
           - Windows 回归测试计划: dev/test-plans/windows-test-plan.md
           - NAS Docker 验收计划: dev/test-plans/nas-docker-test-plan.md
           - fnOS WebDAV 验收计划: dev/test-plans/fnos-webdav-test-plan.md
+          - Linux 功能冒烟测试计划: dev/test-plans/linux-test-plan.md
 
 markdown_extensions:
   - admonition

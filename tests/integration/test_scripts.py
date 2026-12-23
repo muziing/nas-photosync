@@ -68,6 +68,7 @@ SUPPORTED_TEMPLATE_TOKENS = {
 }
 
 WINDOWS_TEMPLATE = WINDOWS_DEV_DIR / "config.win-e2e.example.yaml"
+LINUX_SMOKE_SCRIPT = DEV_SCRIPTS_DIR / "linux_smoke.py"
 
 # 开发脚本不进入 sdist；从 sdist 运行测试时跳过仅依赖这些脚本的用例
 requires_dev_scripts = pytest.mark.skipif(
@@ -518,6 +519,75 @@ def test_automount_root_prefix_has_no_user_writable_paths() -> None:
     assert "@CLI_BIN_DIR@" not in trigger
     assert "Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin" in trigger
     assert f"Environment=PATH={context.executable_dir}" not in trigger
+
+
+@requires_dev_scripts
+def test_linux_smoke_script_help() -> None:
+    """Linux 冒烟脚本 --help 可独立运行并展示关键参数"""
+    result = _run(
+        [sys.executable, "-X", "utf8", str(LINUX_SMOKE_SCRIPT), "--help"],
+        cwd=PROJECT_ROOT,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    for option in (
+        "--backends",
+        "--real-card",
+        "--sftp-remote-root",
+        "--webdav-remote-root",
+        "--keep",
+    ):
+        assert option in result.stdout
+
+
+@requires_dev_scripts
+def test_linux_smoke_script_remote_root_safety() -> None:
+    """冒烟脚本只接受包含 smoke 的隔离远程根路径"""
+    spec = importlib.util.spec_from_file_location("linux_smoke", LINUX_SMOKE_SCRIPT)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.modules.pop(spec.name, None)
+
+    for unsafe in (
+        "/",
+        "/vol1/1000/Photos/NIKON_Z50_2",
+        "relative/smoke",
+        "/tmp/../smoke",
+    ):
+        with pytest.raises(module.SmokeError):
+            module._validate_remote_root(unsafe, "root")
+
+    assert (
+        module._validate_remote_root(
+            "/vol1/1000/.nas-photosync-smoke-20261223/", "root"
+        )
+        == "/vol1/1000/.nas-photosync-smoke-20261223"
+    )
+
+
+@requires_dev_scripts
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux 功能冒烟仅适用于 Linux")
+def test_linux_smoke_script_local_flow(tmp_path: Path) -> None:
+    """Linux 冒烟脚本可在隔离目录完成 local 后端全流程并自动清理"""
+    test_root = tmp_path / "linux-smoke-root"
+    result = _run(
+        [
+            sys.executable,
+            "-X",
+            "utf8",
+            str(LINUX_SMOKE_SCRIPT),
+            "--test-root",
+            str(test_root),
+        ],
+        cwd=PROJECT_ROOT,
+        timeout=180,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "全部步骤通过" in result.stdout
+    assert not test_root.exists()
 
 
 @requires_dev_scripts
