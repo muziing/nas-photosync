@@ -6,7 +6,7 @@
 > 读者：在 Linux 或 Windows 上修改代码后需要快速回归用户行为的维护者
 >
 > 相关文档：
-> [`../development.md`](../development.md)（测试分层与质量门禁）、
+> [`../testing.md`](../testing.md)（测试分层与质量门禁）、
 > [`../design/backend-architecture.md`](../design/backend-architecture.md)（local/SFTP/WebDAV 能力差异）、
 > [`../design/card-detection-design.md`](../design/card-detection-design.md)（相机卡与普通 U 盘识别）、
 > [`../design/upload-safety-design.md`](../design/upload-safety-design.md)（不覆盖与冲突命名）、

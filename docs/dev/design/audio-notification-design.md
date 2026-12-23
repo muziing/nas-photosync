@@ -2,7 +2,7 @@
 
 > 文档类型：功能设计
 > 状态：当前
-> 最后更新：2026-12-22
+> 最后更新：2026-12-23
 > 适用平台：Linux 桌面、无头 Linux、Windows（声音与 watch 通知）
 > 读者：维护者、贡献者、需要理解反馈降级链与失败隔离的开发者
 >
@@ -148,7 +148,7 @@ Windows 通知的编码与文本清洗：PowerShell 脚本通过 `-EncodedComman
 
 ## 7. 测试与验收入口
 
-自动化测试覆盖会话探测、WAV 合成/缓存/命令链/超时回退、通知命令与 D-Bus 回退、Windows Toast/气泡回退与 AUMID 检测、文本截断、模式选择、通知抑制、异常不外抛、watch 控制流通知、配置关闭声音/通知，以及 `feedback-test` 的探测/结果化分支、check-only 无副作用、退出码、固定 JSON schema 与错误处理；测试中不依赖真实声卡、通知守护或蜂鸣器，使用替身替换命令查找、子进程与会话探测。测试入口见 [`../development.md`](../development.md)，本文不维护测试文件清单或手工验收矩阵。
+自动化测试覆盖会话探测、WAV 合成/缓存/命令链/超时回退、通知命令与 D-Bus 回退、Windows Toast/气泡回退与 AUMID 检测、文本截断、模式选择、通知抑制、异常不外抛、watch 控制流通知、配置关闭声音/通知，以及 `feedback-test` 的探测/结果化分支、check-only 无副作用、退出码、固定 JSON schema 与错误处理；测试中不依赖真实声卡、通知守护或蜂鸣器，使用替身替换命令查找、子进程与会话探测。测试入口见 [`../testing.md`](../testing.md)，本文不维护测试文件清单或手工验收矩阵。
 
 Linux 桌面与 udev 登录态、Windows 声音与通知已完成实机验证；Windows 回归结果与 BLOCKED 项见 [`../test-plans/windows-test-plan.md`](../test-plans/windows-test-plan.md)。尚未验证的专用蜂鸣器硬件、已注册 AUMID 的 Toast 等缺口见 [`../roadmap.md`](../roadmap.md)。
 

@@ -2,7 +2,7 @@
 
 > 文档类型：功能设计
 > 状态：已实现
-> 最后更新：2026-12-21
+> 最后更新：2026-12-23
 > 适用平台：Linux（udev 自动触发 + `watch`）、Windows（仅 `watch`）
 > 读者：维护者、贡献者、需要理解相机卡识别与自动触发边界的开发者
 >
@@ -425,7 +425,7 @@ udev 宽匹配意味着任何 U 盘都可以启动一次 `nasphotosync sync --ud
 
 ## 13. 测试与验收入口
 
-自动化测试覆盖识别策略、DCF/EXIF/容器头证据、RAW 降级、HEIF/视频、空卡、普通 U 盘、大小写、零字节、符号链接、系统盘/网络盘排除、卷枚举、udev 良性跳过、锁冲突、`inspect` 只读输出等；测试分层与门禁见 [`../development.md`](../development.md) 第 9 节，本文不维护测试文件清单或测试数量。
+自动化测试覆盖识别策略、DCF/EXIF/容器头证据、RAW 降级、HEIF/视频、空卡、普通 U 盘、大小写、零字节、符号链接、系统盘/网络盘排除、卷枚举、udev 良性跳过、锁冲突、`inspect` 只读输出等；测试分层与门禁见 [`../testing.md`](../testing.md)，本文不维护测试文件清单或测试数量。
 
 实机验收结论：Linux 内置 mmc/USB 读卡器识别、udev 自动触发、普通 U 盘拒绝、自动卸载、快速跳过已验收；Windows `watch` 与内置/USB 读卡器已回归；混合卡 HEIF/视频已实机通过；`--automount` 主链路与 SEC-03/SEC-08 加固后复验已完成。详细步骤、环境与结果见 [`../test-plans/`](../test-plans/README.md) 与 [`../roadmap.md`](../roadmap.md)；尚未完成的物理场景（纯 RAW-only、纯 HEIF-only、纯视频-only、多张物理卡同时插入、Windows 固定盘 BusType 失败）统一跟踪在路线图。
 

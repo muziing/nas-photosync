@@ -3,11 +3,12 @@
 > 文档类型：分发设计
 > 状态：已发布（0.9.1，2026-12-22；含 SEC-01～SEC-14 安全加固与 0.9.0 功能）
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-22
+> 最后更新：2026-12-23
 > 读者：维护者、发布负责人
 >
 > 相关文档：
-> [`../release.md`](../release.md)（发布操作手册）、
+> [`../release.md`](../release.md)（日常发布操作手册）、
+> [`../release-setup.md`](../release-setup.md)（首次发布配置与供应链基线）、
 > [`../security-hardening.md`](../security-hardening.md)（安全加固基线）、
 > [`../development.md`](../development.md)（开发门禁与构建命令）、
 > [`webdav-backend-design.md`](webdav-backend-design.md)、
@@ -28,7 +29,7 @@
 - 安装后不需要克隆仓库即可完成 udev/systemd 集成；
 - Linux / Windows、Python 3.12–3.14 的安装与基本命令可验证。
 
-本文只记录设计决策与理由：发布操作与回滚见 [`../release.md`](../release.md)，供应链与安全边界见 [`../security-hardening.md`](../security-hardening.md)，用户安装、配置与命令以 `docs/user/` 为权威。
+本文只记录设计决策与理由：日常发布操作与回滚见 [`../release.md`](../release.md)，首次发布环境配置见 [`../release-setup.md`](../release-setup.md)，供应链与安全边界见 [`../security-hardening.md`](../security-hardening.md)，用户安装、配置与命令以 `docs/user/` 为权威。
 
 ---
 
@@ -136,7 +137,7 @@ webdav = ["httpx>=0.29,<1"]
 
 ### 6.3 供应链加固（SEC-04）设计影响
 
-发布链是信任边界的一部分：所有 GitHub Actions `uses:` 固定完整 40 位 commit SHA 并保留版本注释，Dependabot 每周更新且必须人工审核；运行时依赖声明兼容上界，`uv.lock` 锁定已测试的精确版本与哈希；pre-commit hook `rev` 固定 SHA、`additional_dependencies` 与锁文件一致；构建与发布 job 分离最小权限，分别受 `pypi` / `testpypi` environment 约束，仓库侧配套 environment 人工审批、`master` 分支保护与 `v*` tag 保护，优先使用签名 tag。完整安全基线见 [`../security-hardening.md`](../security-hardening.md) SEC-04，操作配置见 [`../release.md`](../release.md) §1。
+发布链是信任边界的一部分：所有 GitHub Actions `uses:` 固定完整 40 位 commit SHA 并保留版本注释，Dependabot 每周更新且必须人工审核；运行时依赖声明兼容上界，`uv.lock` 锁定已测试的精确版本与哈希；pre-commit hook `rev` 固定 SHA、`additional_dependencies` 与锁文件一致；构建与发布 job 分离最小权限，分别受 `pypi` / `testpypi` environment 约束，仓库侧配套 environment 人工审批、`master` 分支保护与 `v*` tag 保护，优先使用签名 tag。完整安全基线见 [`../security-hardening.md`](../security-hardening.md) SEC-04，操作配置见 [`../release-setup.md`](../release-setup.md) §3。
 
 ---
 

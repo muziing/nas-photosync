@@ -2,7 +2,7 @@
 
 > 文档类型：实机验收测试计划
 > 状态：已执行（2026-12-16 fnOS 隔离测试目录；2026-12-19 补充客户端导入/采纳、路径前缀、并发 MOVE、上传超时、容器 WebDAV、403 权限拒绝）
-> 最后更新：2026-12-20
+> 最后更新：2026-12-23
 > 读者：执行 fnOS WebDAV 验收的维护者
 >
 > 相关文档：
@@ -33,6 +33,20 @@
 - 实机期间不修改 NAS 挂载配置、WebDAV 暴露范围或系统证书。
 
 配置模板可先通过 `nasphotosync config init --profile client-webdav` 生成，再填写占位值；关键配置包括 backend、隔离照片/账本根、URL、用户名、密码文件、TLS/CA/SNI、明文 HTTP 开关、认证方式、大小写敏感与代理开关。完整字段见用户配置文档。
+
+### 2.1 辅助探测（可选）
+
+协议行为与错误映射可用 `devtools/webdav_probe.py` 先在专用测试根目录做只读/隔离探测；只操作显式指定的 `--test-root`，默认严格校验 TLS：
+
+```bash
+uv run python devtools/webdav_probe.py \
+  --url https://<nas-host>:5006 \
+  --username <nas-user> \
+  --password-file ~/.config/nas-photosync/webdav.pass \
+  --test-root /WebDAVTest
+```
+
+证书 SAN 只包含主机名而 URL 使用 IP 时，追加 `--ca-file <pem> --tls-server-name <name>`。`tests/integration/test_webdav_probe.py` 中的自签证书 TLS 用例需要 `openssl` 在 `PATH` 中，否则按条件跳过；Windows 可安装 OpenSSL（如 `winget install --id ShiningLight.OpenSSL.Light -e`）或将 Git for Windows 自带的 `usr\bin\openssl.exe` 所在目录加入 `PATH` 后重新运行测试。
 
 ---
 

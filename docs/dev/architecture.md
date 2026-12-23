@@ -3,7 +3,7 @@
 > 文档类型：架构分册
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-21
+> 最后更新：2026-12-23
 > 读者：需要理解包结构、依赖方向或运行时装配的开发者
 >
 > 相关文档：
@@ -154,7 +154,7 @@ _direct_upload       # transfer.strategy=direct 或单个超大文件回退直�
 
 ## 5. 测试与验证入口
 
-测试目录镜像源码包，测试分层、依赖注入、质量门禁和常用命令统一见 [`development.md`](development.md) 第 9 节。修改架构或依赖边界时至少运行：
+测试目录镜像源码包，测试分层、依赖注入与质量门禁见 [`testing.md`](testing.md)，常用命令见 [`development.md`](development.md) §2.3。修改架构或依赖边界时至少运行：
 
 ```bash
 uv run pytest tests/test_architecture.py -q --no-cov

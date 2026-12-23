@@ -8,11 +8,14 @@
 >
 > 相关文档：
 > [`docs/user/README.md`](../user/README.md)（用户文档）、
-> [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)（文档索引与单一事实来源）、
+> [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)（文档索引与单一事实来源，GitHub 仓库文件）、
 > [`architecture.md`](architecture.md)（包结构、依赖方向与运行时装配）、
+> [`testing.md`](testing.md)（测试分层、替身与实机验收入口）、
+> [`windows-compat.md`](windows-compat.md)（Windows 编码与 CI 兼容规则）、
 > [`roadmap.md`](roadmap.md)（当前状态与待办）、
 > [`security-hardening.md`](security-hardening.md)（安全基线）、
-> [`release.md`](release.md)（发布操作）
+> [`release.md`](release.md)（日常发布操作）、
+> [`release-setup.md`](release-setup.md)（首次发布配置）
 
 ---
 
@@ -22,8 +25,9 @@
 
 - 安装、配置字段、日常命令、退出码、JSON 输出：看 [`docs/user/README.md`](../user/README.md)。
 - 包结构、依赖方向、运行时装配：看 [`architecture.md`](architecture.md)。
+- 测试分层、替身、实机验收工具与验收状态：看 [`testing.md`](testing.md) 与 [`test-plans/README.md`](test-plans/README.md)。
+- Windows 编码实现与测试兼容规则：看 [`windows-compat.md`](windows-compat.md)。
 - 账本、快速跳过、相机卡识别、核验、钩子等原理：看对应 `design/*-design.md`。
-- 实机验收步骤与结果：看 [`test-plans/`](test-plans/README.md)。
 - 当前进度、候选和暂缓：看 [`roadmap.md`](roadmap.md)。
 
 推荐阅读顺序：根 README → 本文 → `architecture.md` → 按任务阅读对应设计文档。
@@ -81,7 +85,7 @@ uv run pre-commit run --all-files
 uv build --no-build-isolation
 ```
 
-公开文档站点部署在 <https://nas-photosync.muzing.top/>（中文根路径，英文 `/en/`），`mkdocs.yml` 的 `site_url` 与此地址一致；本地预览用 `uv run mkdocs serve`，发布前校验用 `uv run mkdocs build --strict`。
+本节是仓库命令、测试入口与质量门禁的唯一权威清单；`AGENTS.md`、`CONTRIBUTING.md` 与 [`release.md`](release.md) 只引用本节，不重复维护命令列表。公开文档站点部署在 <https://nas-photosync.muzing.top/>（中文根路径，英文 `/en/`），`mkdocs.yml` 的 `site_url` 与此地址一致；本地预览用 `uv run mkdocs serve`，发布前校验用 `uv run mkdocs build --strict`。
 
 质量门禁：
 
@@ -217,92 +221,20 @@ sudo journalctl -u nas-photosync-trigger@* -f
 
 开发落点：识别在 `source/cardcheck.py`，卷枚举在 `source/mounts.py`，卡片标识在 `source/cardid.py`，挂载/卸载在 `source/detector.py` / `source/lifecycle.py` / `platforms/mounting.py`，平台锁在 `platforms/locking.py`，反馈在 `platforms/feedback.py`。不要在 `sync/` 中直接判断 `sys.platform`。
 
-### 8.1 Windows 编码与标准流
+### 8.1 Windows 编码与兼容
 
-Windows 中文环境（控制台/管道默认 CP936）下的编码实现约定集中于此；面向用户的操作说明见 [`../user/install-windows.md`](../user/install-windows.md) 与 [`../user/troubleshooting.md`](../user/troubleshooting.md)。
-
-- **标准流保护**：`cli/__init__.py` 与各 `devtools/*.py` 独立脚本入口对 stdout/stderr 做 `reconfigure(errors="replace")`，不强制修改真实终端编码；`scripts/*.cmd` 保持纯 ASCII 且不执行 `chcp`，避免改变调用者会话代码页。
-- **配置文件**：`read_config_file()` 固定使用 `encoding="utf-8-sig"`（兼容 BOM），不猜测 ANSI/GBK/UTF-16；解码、YAML 与 IO 错误包装为 `ConfigLoadError`，由 CLI 统一输出本地化错误并返回退出码 2。
-- **外部钩子**：stdin JSON 使用 `ensure_ascii=True` + LF 换行，保证纯 ASCII 字节流，兼容 Windows PowerShell 5.1 按 OEM 代码页读取管道；`run_hook_command()` 以 UTF-8 字节写入 stdin 并解码捕获输出（`errors="replace"`），避免 Windows 文本模式把 LF 改为 CRLF。完整契约见 [`design/command-hooks-design.md`](design/command-hooks-design.md)。
-- **Windows 通知**：PowerShell 脚本通过 `-EncodedCommand`（UTF-16LE + base64）传递，Toast/气泡标题与正文以 UTF-8 base64 嵌入；`_sanitize_text()` 移除 XML 1.0 非法 C0 控制符（保留 `\t`/`\n`/`\r`）与 DEL/C1 控制符、把孤立代理项替换为 U+FFFD、把 U+2028/U+2029 转为换行；`_xml_text()` 转义 `\r`/`\n`/`\t`，最终编码以 `errors="replace"` 兜底。细节见 [`design/audio-notification-design.md`](design/audio-notification-design.md)。
-- **换行一致**：journal、SFTP 批处理临时文件与日志文件固定 `newline="\n"`；账本读写固定 `newline=""` 保留原始字节；`SSHBackend._run()` 带 `input_text` 时改用 UTF-8 字节输入并手动解码输出，避免 Windows `subprocess` 文本模式把远端账本 LF 转成 CRLF。
-- **测试约定**：PowerShell 子进程统一走 `tests/integration/test_scripts.py::_run_powershell()`，注入 `UTF8Encoding($false)` 设置控制台/管道编码，并覆盖可用 PowerShell 5.1 与 pwsh 7；Python 子进程显式 `-X utf8`；Windows 冒烟脚本使用单一 UTF-8 无 BOM、LF 日志写入函数；CI 的 Windows 测试作业在 `PYTHONUTF8=0` 下运行完整测试套件并确保 `openssl` 可用。细节见 [`test-plans/windows-test-plan.md`](test-plans/windows-test-plan.md) 与 [`AGENTS.md`](https://github.com/muziing/nas-photosync/blob/master/AGENTS.md) 第 6 节。
+Windows 实现编码约定（标准流、配置文件、外部钩子、通知文本清洗、换行一致）与测试/CI 兼容规则统一见 [`windows-compat.md`](windows-compat.md)；修改平台相关代码或测试前先阅读该文档。
 
 ---
 
 ## 9. 测试与质量
 
-### 9.1 目录与命名
+测试目录与命名、依赖注入与替身、质量门禁规则、测试分层与实机验收工具入口统一见 [`testing.md`](testing.md)。要点：
 
-测试目录镜像源码包：`tests/app/`、`tests/cli/`、`tests/core/`、`tests/integration/`、`tests/ledger/`、`tests/media/`、`tests/platforms/`、`tests/source/`、`tests/storage/`、`tests/sync/`、`tests/target/`，另有跨模块测试如 `test_architecture.py`、`test_docs_links.py`、`test_docs_site.py`、`test_packaging.py`、`test_supply_chain.py`。
-
-约定：
-
-- 一个源码模块对应一个 `test_<module>.py`；边缘用例放同目录 `test_<module>_edge.py`，不使用全局 `test_edge_cases.py`。
-- 类名对应被测类或函数组。
-- 集成测试放 `tests/integration/`，覆盖 watch 流程、本地后端、只读卡、脚本、WebDAV 集成与打包契约。
-- pytest 使用 `--import-mode=importlib` 与 `pythonpath = ["src"]`，不修改 `sys.path`。
-
-### 9.2 依赖注入与替身
-
-- `SyncPipeline` 通过 `SyncDeps` 注入 detector、scanner、uploader、feedback、renamer、resolver、backend、journal_dir 及存储/账本/清单工厂；测试不 patch 模块全局变量。
-- `watch_once` / `watch_loop` 提供 `sync_func`、`notify_func` 注入点；时钟与休眠有薄封装便于替换。
-- WebDAV 协议测试使用 `tests/target/webdav_fake.py` 的仅标准库内存 fake 服务端，不访问真实 NAS。
-- 单元测试不访问真实 SD 卡、真实 NAS、真实桌面会话；平台分支用 monkeypatch/参数注入覆盖，必要时 `pytest.skip`。
-
-### 9.3 测试分层
-
-| 层级 | 位置 | 重点 |
-|---|---|---|
-| 单元测试 | `tests/<package>/` | 纯函数、边界、异常分支、平台分支 |
-| 集成测试 | `tests/integration/` | watch 流程、锁、退出码、模拟 NAS、本地后端、WebDAV、脚本 |
-| 实机测试 | 手工 / 脚本 | udev、真实读卡器、真实 NAS、Windows、WebDAV、Docker；见 [`test-plans/`](test-plans/README.md) |
-
-Windows CI 兼容性要求（非法 UTF-8 代理项、控制字符文件名、符号链接/FIFO/chmod 的 POSIX 跳过、路径分隔符、本地绝对路径不得硬编码 `/...`、编码与输出等）见 [`AGENTS.md`](https://github.com/muziing/nas-photosync/blob/master/AGENTS.md) 第 6 节；修改测试后运行 `uv run python devtools/check-windows-compat.py`，最终仍以 Windows CI 实跑为准。
-
-### 9.4 脚本与实机验收工具
-
-面向用户的脚本在 `scripts/`，开发/CI/发布校验脚本在 `devtools/`；清单与分发约定见 [`scripts/README.md`](https://github.com/muziing/nas-photosync/blob/master/scripts/README.md) 与 [`devtools/README.md`](https://github.com/muziing/nas-photosync/blob/master/devtools/README.md)。`devtools/` 不随 sdist 分发。
-
-常用入口：
-
-```bash
-# Linux udev 安装与诊断（源码目录；需要用户授权才执行 sudo）
-sudo scripts/install-udev.sh
-sudo scripts/install-udev.sh --automount
-sudo scripts/diagnose-udev.sh
-
-# 脚本静态检查与安装/卸载冒烟
-uv run pytest tests/integration/test_scripts.py -q --no-cov
-
-# WebDAV 协议/后端/配置/打包定向测试（不访问真实 NAS）
-uv run pytest tests/target/test_webdav.py tests/target/test_webdav_protocol.py \
-  tests/app/test_webdav_config.py tests/integration/test_webdav_backend.py \
-  tests/integration/test_webdav_packaging.py -q --no-cov
-
-# WebDAV 实机探测（仅操作显式指定的测试根目录；默认严格校验 TLS）
-# 证书 SAN 只包含主机名而 URL 使用 IP 时，追加 --ca-file <pem> --tls-server-name <name>
-uv run python devtools/webdav_probe.py \
-  --url https://192.168.1.10:5006 \
-  --username your-nas-user \
-  --password-file ~/.config/nas-photosync/webdav.pass \
-  --test-root /WebDAVTest
-```
-
-`tests/integration/test_webdav_probe.py` 中的自签证书 TLS 用例需要 `openssl` 在 `PATH` 中，否则按条件跳过；Windows 可安装 OpenSSL（如 `winget install --id ShiningLight.OpenSSL.Light -e`）或将 Git for Windows 自带的 `usr\bin\openssl.exe` 所在目录加入 `PATH` 后重新运行测试。
-
-跨平台功能冒烟脚本：`devtools/functional_smoke.py`（共享核心在 `devtools/smoke/`；`devtools/linux_smoke.py` 为 Linux 兼容入口）。默认只测试 `local` 后端且完全离线；可指定 `--backends local,sftp,webdav`、`--real-card` 与现有配置路径，在隔离目录中覆盖同步、快速跳过、审计、对账、账本、缓存重建、钩子、空卡/普通 U 盘、重复内容与不覆盖冲突，并自动清理临时目录。完整步骤、覆盖边界、与 pytest 分工及隔离约束见 [`test-plans/functional-smoke-test-plan.md`](test-plans/functional-smoke-test-plan.md)：
-
-```bash
-uv run python devtools/functional_smoke.py
-uv run python devtools/functional_smoke.py --help
-```
-
-Windows 验收工具：`devtools/windows/config.win-e2e.example.yaml`、`setup-win-e2e.ps1`、`run-win-smoke.ps1` 与调用共享冒烟入口的 `run-win-functional-smoke.ps1`。完整步骤、判定标准和结果见 [`test-plans/windows-test-plan.md`](test-plans/windows-test-plan.md)。
-
-### 9.5 验收状态入口
-
-验收结论统一记录在对应设计文档的边界说明和 `test-plans/`；尚未完成的实机验收与优先级见 [`roadmap.md`](roadmap.md) 第 4 节。开发时不要在本页复制验收表；新增或变更验收结果写回权威测试计划/设计文档，并更新 [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md) 状态表。
+- 质量门禁命令以本文 §2.3 为唯一权威；提交前运行完整 pre-commit（包含 pytest 与覆盖率门禁）；
+- 行覆盖率与分支覆盖率均不得低于 99%，由 `devtools/check-coverage.py` 检查；不要用无意义测试堆覆盖率；
+- 修改测试或平台相关代码后运行 `devtools/check-windows-compat.py`，并遵守 [`windows-compat.md`](windows-compat.md)；
+- 实机验收步骤与结果以 [`test-plans/`](test-plans/README.md) 为唯一权威，开发手册与设计文档只保留入口链接，不复制验收表或操作命令。
 
 ---
 
@@ -324,7 +256,7 @@ wheel 只包含运行所需内容：`nas_photosync/**`、`locales/**`、`py.type
 
 ### 10.2 版本号
 
-版本号在 `pyproject.toml` 与 `src/nas_photosync/core/version.py` 双处同步；推荐 `uv version --bump ...` 更新 `pyproject.toml` 和 `uv.lock`，再同步 `core/version.py`；手动改 `pyproject.toml` 后必须 `uv lock`。Git tag 使用 `v<version>`；`devtools/check-version.py` 校验一致性。发布流程见 [`release.md`](release.md)。
+版本号在 `pyproject.toml` 与 `src/nas_photosync/core/version.py` 双处同步；推荐 `uv version --bump ...` 更新 `pyproject.toml` 和 `uv.lock`，再同步 `core/version.py`；手动改 `pyproject.toml` 后必须 `uv lock`。Git tag 使用 `v<version>`；`devtools/check-version.py` 校验一致性。日常发布流程见 [`release.md`](release.md)，首次发布配置见 [`release-setup.md`](release-setup.md)。
 
 ### 10.3 部署脚本与系统集成
 
@@ -382,10 +314,10 @@ gunzip -c nas-photosync-<version>-local.tar.gz | docker load
 ### 11.3 文档
 
 - 用户可见行为变化更新 `docs/user/` 对应中文文档与同目录 `.en.md` 英文镜像；开发文档只保留中文。
-- 开发流程、模块职责、扩展方式变化更新本文；包结构与依赖方向变化更新 `architecture.md`；当前进度/待办变化更新 `roadmap.md`；安全基线变化更新 `security-hardening.md`。
+- 开发流程、模块职责、扩展方式变化更新本文；包结构与依赖方向变化更新 `architecture.md`；测试与兼容规则变化更新 `testing.md` / `windows-compat.md`；当前进度/待办变化更新 `roadmap.md`；安全基线变化更新 `security-hardening.md`。
 - 数据格式、算法、恢复语义变化更新对应设计文档；验收结论变化更新测试计划或设计文档边界说明，其他文档只链接，不复制。
 - 历史决策/迁移过程就地标注“历史”或移出主干；本地过程报告放 `docs/dev/archive/`，不纳入版本控制。
-- 修改文档后运行 `uv run pytest tests/test_docs_links.py -q --no-cov` 与 `uv run python devtools/check-docs.py`；涉及导航/站点结构或文档后运行 `uv run mkdocs build --strict`。
+- 修改文档后运行 `uv run pytest tests/test_docs_links.py -q --no-cov` 与 `uv run python devtools/check-docs.py`；涉及导航/站点结构或文档后运行 `uv run mkdocs build --strict`。站点内引用不进入站点的仓库文件时，在链接文字中标注“GitHub 仓库文件”或“仓库文件”。
 
 ### 11.4 分支与 Pull Request
 
@@ -397,4 +329,4 @@ gunzip -c nas-photosync-<version>-local.tar.gz | docker load
 
 ## 12. 参考文档
 
-完整文档地图与单一事实来源见 [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)。开发常用入口：[`architecture.md`](architecture.md)、[`roadmap.md`](roadmap.md)、[`security-hardening.md`](security-hardening.md)、[`release.md`](release.md)、`design/*-design.md`、[`test-plans/`](test-plans/README.md)。
+完整文档地图与单一事实来源见 [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)（GitHub 仓库文件）。开发常用入口：[`architecture.md`](architecture.md)、[`testing.md`](testing.md)、[`windows-compat.md`](windows-compat.md)、[`roadmap.md`](roadmap.md)、[`security-hardening.md`](security-hardening.md)、[`release.md`](release.md)、[`release-setup.md`](release-setup.md)、`design/*-design.md`、[`test-plans/`](test-plans/README.md)。
