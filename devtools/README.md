@@ -9,6 +9,7 @@
 | 文件 | 作用 |
 |---|---|
 | `check-docstrings.py` | 检查 `src/nas_photosync` 模块/类/函数 docstring 覆盖率 |
+| `check-docs.py` | 检查 `docs/` 文档头部的文档类型/状态/最后更新元数据与日期格式，并核对行内代码引用的仓库路径是否存在 |
 | `check-version.py` | 校验 `pyproject.toml`、`core/version.py` 与期望 tag 版本一致 |
 | `check-coverage.py` | 读取 `.coverage`，分别检查行/分支覆盖率门禁 |
 | `check-wheel.py` | 检查 wheel 必需运行数据、禁止内容与 metadata（含 `webdav` extra 与基础依赖隔离） |

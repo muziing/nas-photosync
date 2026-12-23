@@ -56,6 +56,9 @@ jobs:
       - name: Windows compatibility checks
         run: uv run --locked python devtools/check-windows-compat.py
 
+      - name: Documentation metadata and references
+        run: uv run --locked python devtools/check-docs.py
+
       - name: Architecture and docs links
         run: uv run --locked pytest tests/test_docs_links.py tests/test_architecture.py -q --no-cov
 

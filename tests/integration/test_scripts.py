@@ -351,6 +351,47 @@ def test_check_docstrings_script(tmp_path: Path) -> None:
 
 
 @requires_dev_scripts
+def test_check_docs_script(tmp_path: Path) -> None:
+    """文档检查器必须通过当前文档，并能发现缺失元数据与失效仓库路径。"""
+    script = DEV_SCRIPTS_DIR / "check-docs.py"
+    result = _run([sys.executable, "-X", "utf8", str(script)], cwd=PROJECT_ROOT)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+    docs_dir = tmp_path / "docs"
+    docs_dir.mkdir()
+    bad_doc = docs_dir / "bad.md"
+    bad_doc.write_text(
+        "# 示例文档\n\n"
+        "> 文档类型：示例\n"
+        "> 状态：当前\n"
+        "> 最后更新：2026-13-40\n\n"
+        "引用 `src/nas_photosync/missing.py` 与 `tests/sync/`。\n",
+        encoding="utf-8",
+    )
+    result = _run(
+        [sys.executable, "-X", "utf8", str(script), "--root", str(tmp_path)],
+        cwd=PROJECT_ROOT,
+    )
+    assert result.returncode == 1
+    assert "不是合法日期" in result.stdout
+    assert "src/nas_photosync/missing.py" in result.stdout
+
+    bad_doc.write_text(
+        "# 示例文档\n\n"
+        "> 文档类型：示例\n"
+        "> 状态：当前\n"
+        "> 最后更新：2026-12-23\n\n"
+        "```text\nsrc/nas_photosync/missing.py\n```\n",
+        encoding="utf-8",
+    )
+    result = _run(
+        [sys.executable, "-X", "utf8", str(script), "--root", str(tmp_path)],
+        cwd=PROJECT_ROOT,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+@requires_dev_scripts
 def test_check_sdist_script_detects_forbidden_content(tmp_path: Path) -> None:
     """sdist 检查器必须拒绝个人笔记、过程文档和开发脚本。"""
     archive = tmp_path / "nas_photosync-0.0.0.tar.gz"

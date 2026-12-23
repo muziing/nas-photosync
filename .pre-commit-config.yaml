@@ -64,6 +64,12 @@ repos:
         language: system
         files: ^tests/.*\.py$
         pass_filenames: false
+      - id: docs
+        name: docs metadata and references
+        entry: uv run --locked python devtools/check-docs.py
+        language: system
+        pass_filenames: false
+        always_run: true
       - id: shellcheck
         name: shellcheck
         # Windows 或未安装 shellcheck 时提示跳过，POSIX 上存在时执行检查
