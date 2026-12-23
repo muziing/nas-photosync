@@ -3,19 +3,39 @@
 > Document type: Command reference
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-22
+> Last updated: 2026-12-23
 
 The command entry point is `nasphotosync`. After installing from PyPI you can run
 it directly; in a source checkout use `uv run nasphotosync ...` or activate the
-virtual environment first.
+virtual environment first. Use this page after installation to look up commands,
+options, output, and exit codes; for first-time setup follow
+[`quickstart.en.md`](quickstart.en.md) first.
+
+### Find a command by task
+
+| I want to... | Start with | Details |
+|---|---|---|
+| Check configuration and NAS connectivity | `nasphotosync doctor` | Section 16 |
+| See whether a camera card is detected (no NAS access) | `nasphotosync inspect` | Section 4 |
+| Preview target names and candidate counts offline | `nasphotosync preview` | Section 19 |
+| Wait for a card and sync once | `nasphotosync watch` | Section 3 |
+| Sync immediately on demand | `nasphotosync sync` | Section 2 |
+| Do an online read-only rehearsal without uploading | `nasphotosync sync --dry-run` | Section 2 |
+| Decide whether a card is safe to format | `nasphotosync verify-card` | Section 17 |
+| Inspect ledger status or repair the local cache | `status` / `ledger pull` / `rebuild` | Sections 5–8 |
+| Allow deleted photos to be uploaded again | `nasphotosync restore` | Section 10 |
+| Install udev/systemd integration | `nasphotosync system ...` | Section 18 |
+| Test sound or desktop notifications | `nasphotosync feedback-test` | Section 20 |
 
 ```bash
+# Show top-level commands and global options; add --lang en to switch the help language
 nasphotosync --help
 ```
 
 With no subcommand it is equivalent to `sync`:
 
 ```bash
+# Without a subcommand it runs sync by default; use status for a read-only check
 nasphotosync          # same as nasphotosync sync
 ```
 
@@ -33,7 +53,9 @@ For `watch`, `--config` may appear before or after the subcommand; for other
 commands it goes before the subcommand:
 
 ```bash
+# --config before the subcommand; works for every command
 nasphotosync --config ~/nas-photosync.yaml status
+# watch accepts it before or after the subcommand; pick either form
 nasphotosync --config ~/nas-photosync.yaml watch
 nasphotosync watch --config ~/nas-photosync.yaml
 ```
@@ -44,6 +66,7 @@ system language > English. `--help` never reads the configuration file, so use
 `--lang` or the environment variable to switch the help language:
 
 ```bash
+# --lang must come before the subcommand; --help never reads the config file
 nasphotosync --lang en --help
 ```
 
@@ -72,19 +95,21 @@ automatically.
 Examples:
 
 ```bash
-# Automatic detection
+# Detect the camera card and sync; equivalent to nasphotosync without a subcommand
 nasphotosync sync
 
-# Specific device
+# Use a specific device name (Linux example)
 nasphotosync sync sda1
 
-# Specific mount point
+# Use a specific mount point and skip enumeration; Linux and Windows path forms differ
 nasphotosync sync --mount-point /media/user/SD_CARD
 nasphotosync sync --mount-point E:\
 
-# Full hash / spot check / scan only
+# Force a full SHA-256 for every photo; --no-fast-path is an alias
 nasphotosync sync --full-hash
+# Spot-check 200 trusted entries this run; 0 disables, defaults in configuration.md section 8.3
 nasphotosync sync --verify-sample 200
+# Online read-only rehearsal: read the latest NAS ledger and check target writability; no hash/upload/writes
 nasphotosync sync --dry-run
 ```
 
@@ -93,7 +118,9 @@ nasphotosync sync --dry-run
 ### 2.1 Machine-readable output (`sync --json`)
 
 ```bash
+# Emit one JSON object; useful for scripts or scheduled tasks, logs stay on stderr/file
 nasphotosync sync --json
+# Specify a mount point and emit JSON; --mount-point and DEVICE cannot be combined
 nasphotosync sync --mount-point /media/user/SD_CARD --json
 ```
 
@@ -139,7 +166,8 @@ the original text.
 ## 3. `watch`: wait for one card and sync once
 
 ```bash
-nasphotosync watch [options]
+# Use watch --help to see all options in the installed version
+nasphotosync watch --help
 ```
 
 | Option | Description |
@@ -158,12 +186,18 @@ nasphotosync watch [options]
 Examples:
 
 ```bash
+# Wait for one card, sync once, then exit; a card inserted before startup is also processed
 nasphotosync watch
+# Wait up to 600 seconds; timeout exits with code 3
 nasphotosync watch --timeout 600
+# Check only the given mount point without platform enumeration
 nasphotosync watch --mount-point /media/user/SD_CARD
 nasphotosync watch --mount-point E:\
+# Do not eject the card after this sync; overrides source.eject
 nasphotosync watch --no-eject
+# Online read-only rehearsal: no hash/upload/writes; use preview for fully offline mode
 nasphotosync watch --dry-run
+# Keep running: wait for card removal after each sync, then wait for the next card (container/NAS)
 nasphotosync watch --loop --mount-point /cards
 ```
 
@@ -193,7 +227,8 @@ rejected by argument parsing with exit code 2.
 ## 4. `inspect`: read-only detection diagnostics
 
 ```bash
-nasphotosync inspect [PATH] [--json] [--verbose]
+# Show inspect options; PATH is a mount point or drive letter and is optional
+nasphotosync inspect --help
 ```
 
 No NAS access, no uploads, no database writes.
@@ -207,12 +242,18 @@ No NAS access, no uploads, no database writes.
 Examples:
 
 ```bash
+# Enumerate candidate volumes and show strict / balanced / manual verdicts
 nasphotosync inspect
+# Check only the given mount point or Windows drive letter
 nasphotosync inspect /media/user/SD_CARD
 nasphotosync inspect E:\
+# Machine-readable JSON; --verbose adds label, volume ID, read-only state, and discovery source
 nasphotosync inspect --json
 nasphotosync inspect /media/user/SD_CARD --json --verbose
 ```
+
+An `inspect` exit code of 1 means "no camera card detected", not a crash; exit
+code 2 indicates a path or configuration error.
 
 The output reports the strict / balanced / manual verdicts, rejection reasons,
 and jpg / raw / heif / video / sidecar counts. When
@@ -265,6 +306,7 @@ Example `volume` object:
 ## 5. `status`: inspect ledger state
 
 ```bash
+# Push the local outbox, pull the NAS ledger, then print totals and the 10 latest records
 nasphotosync status
 ```
 
@@ -281,6 +323,7 @@ also be present in `known_hosts`.
 ### 5.1 Machine-readable output (`status --json`)
 
 ```bash
+# Emit fixed-field status JSON; when the NAS is unreachable status is error and exit code is 1
 nasphotosync status --json
 ```
 
@@ -329,7 +372,9 @@ and `recent` come from the local cache without contacting the NAS.
 ### `ledger pull`
 
 ```bash
-nasphotosync ledger pull [--force]
+# Pull the NAS ledger into the local mirror and push the local outbox; --force re-downloads all segments
+nasphotosync ledger pull
+nasphotosync ledger pull --force
 ```
 
 Pulls the NAS ledger into the local mirror and pushes the local outbox.
@@ -339,6 +384,7 @@ local mirror.
 ### `ledger import`
 
 ```bash
+# Scan existing NAS photos and write adopted events; use when taking over an old photo directory
 nasphotosync ledger import --from-nas
 ```
 
@@ -355,6 +401,7 @@ characters.
 ### `ledger export`
 
 ```bash
+# Merge and export the local ledger mirror to FILE (mode 0600); replace FILE with your output path
 nasphotosync ledger export --out FILE
 ```
 
@@ -370,6 +417,7 @@ output. Symlink segments are skipped.
 ## 7. `rebuild`: rebuild the cache from the local mirror
 
 ```bash
+# Replay the local ledger mirror into SQLite, then try to pull remote segments and refresh present
 nasphotosync rebuild
 ```
 
@@ -383,6 +431,7 @@ replay runs even when the remote is unreachable.
 ## 8. `reconcile`: directory reconciliation
 
 ```bash
+# List the NAS directory and update present / missing without reading file contents; safe daily
 nasphotosync reconcile
 ```
 
@@ -395,8 +444,8 @@ makes it suitable for a daily run.
 ## 9. `audit`: ledger audit
 
 ```bash
-nasphotosync audit [--hash] [--adopt] [--media all|photos|videos] \
-  [--since DATE] [--max-size SIZE]
+# Show audit options; with no flags it only lists ledger segments and state
+nasphotosync audit --help
 ```
 
 | Option | Description |
@@ -423,10 +472,15 @@ locally for metadata.
 Examples:
 
 ```bash
+# List ledger segments and state only; do not read photo contents
 nasphotosync audit
+# Recompute remote SHA-256 to check missing files, changed content, and unregistered files
 nasphotosync audit --hash
+# Also adopt unregistered files passing the filters (changes the ledger; run --hash first)
 nasphotosync audit --hash --adopt
+# Audit only videos, skipping files larger than 4G
 nasphotosync audit --hash --media videos --max-size 4G
+# Audit only photos since 2026-12-01
 nasphotosync audit --hash --media photos --since 2026-12-01
 ```
 
@@ -435,7 +489,9 @@ nasphotosync audit --hash --media photos --since 2026-12-01
 ## 10. `restore`: allow re-uploading
 
 ```bash
+# Write a forgotten event for HASH so the next sync may re-upload it; replace HASH with the real hash
 nasphotosync restore HASH
+# Batch-restore every present=0 photo; --yes skips confirmation, so check scope with status/audit first
 nasphotosync restore --missing --yes
 ```
 
@@ -453,6 +509,7 @@ again.
 ## 11. `ignore`: ignore a photo
 
 ```bash
+# Ignore a content hash (or local file) so it is never uploaded again; existing photos are kept
 nasphotosync ignore HASH
 nasphotosync ignore --path FILE
 ```
@@ -546,11 +603,14 @@ usually return:
   `--json` when consuming output programmatically.
 
 ```bash
+# Follow the default log file; the path follows logging.file
 tail -f ~/.local/share/nas-photosync/logs/nasphotosync.log
+# Follow the udev trigger service journal (systemd systems)
 sudo journalctl -u nas-photosync-trigger@* -f
 ```
 
 ```powershell
+# Follow the log on Windows and force UTF-8 decoding to avoid garbled text
 Get-Content -Encoding UTF8 -Tail 100 -Wait "$env:USERPROFILE\.local\share\nas-photosync\logs\nasphotosync.log"
 ```
 
@@ -559,12 +619,16 @@ Get-Content -Encoding UTF8 -Tail 100 -Wait "$env:USERPROFILE\.local\share\nas-ph
 ## 15. `config`: generate and migrate configuration
 
 ```bash
+# Interactive setup or edit (recommended); requires a TTY
 nasphotosync config init --interactive
+# Non-interactive templates: choose a profile for the target; required fields stay empty
 nasphotosync config init --profile client-sftp
 nasphotosync config init --profile client-local
 nasphotosync config init --profile client-webdav
 nasphotosync config init --profile nas-docker
+# Preview legacy migration without modifying the file
 nasphotosync config migrate --dry-run
+# Write the migrated v2 config and create a config.yaml.bak backup
 nasphotosync config migrate
 ```
 
@@ -612,6 +676,7 @@ loading rules.
 ### 15.2 Interactive configuration wizard (`--interactive`)
 
 ```bash
+# Interactive wizard; Ctrl+C or EOF cancels without writing the config
 nasphotosync config init --interactive
 ```
 
@@ -637,8 +702,11 @@ non-TTY, or unsupported profile (including `--profile nas-docker`).
 ## 16. `doctor`: configuration and target preflight
 
 ```bash
+# Configuration and target preflight; online mode tests NAS connectivity; exit 0 means no errors (warnings allowed)
 nasphotosync doctor
+# Machine-readable JSON for scripts or health checks
 nasphotosync doctor --json
+# Do not contact the target; check local config, directories, and permissions for container health
 nasphotosync doctor --offline
 ```
 
@@ -659,7 +727,8 @@ present.
 ## 17. `verify-card`: read-only card backup verification
 
 ```bash
-nasphotosync verify-card [PATH] [OPTIONS]
+# Show verify-card options; when PATH is omitted the single camera card is used
+nasphotosync verify-card --help
 ```
 
 Without a path, candidate volumes are enumerated; the command continues only
@@ -679,11 +748,17 @@ deletes, formats, uploads, or ejects.
 Examples:
 
 ```bash
+# Full online verification: read the card and NAS ledger; exit 0 only for a safe verdict
 nasphotosync verify-card
+# Use an explicit mount point; required when several cards are present
 nasphotosync verify-card /run/media/user/3465-6432
+# Machine-readable JSON
 nasphotosync verify-card --json
+# Quick mode: trust the local manifest only, at most likely_safe, exit code 1
 nasphotosync verify-card --quick
+# Offline mode: no NAS access, local cache only, at most likely_safe, exit code 1
 nasphotosync verify-card --offline
+# Treat explicitly ignored files as not backed up for a stricter verdict
 nasphotosync verify-card --strict-ignored
 ```
 
@@ -748,6 +823,7 @@ Scope:
 ### 17.1 Machine-readable output (`verify-card --json`)
 
 ```bash
+# Emit fixed-schema JSON; only status safe with exit_code 0 permits formatting
 nasphotosync verify-card --json
 ```
 
@@ -794,6 +870,7 @@ scheduled-maintenance timers see
 Because `sudo` may reset `PATH`, pass the current user's command path explicitly:
 
 ```bash
+# Install the udev rule and trigger service; must run through sudo to write system directories
 sudo "$(command -v nasphotosync)" system install-udev
 ```
 
@@ -834,7 +911,8 @@ Behavior:
 ## 19. `preview`: local target path preview
 
 ```bash
-nasphotosync preview [DEVICE] [options]
+# Show preview options; DEVICE is optional and enumerates candidates when omitted
+nasphotosync preview --help
 ```
 
 A fully offline local preview: it never contacts the NAS, does not build a target
@@ -860,11 +938,16 @@ strict policy as `sync`. `DEVICE` and `--mount-point` cannot be used together.
 Examples:
 
 ```bash
+# Enumerate and preview target names and candidate counts fully offline
 nasphotosync preview
+# Preview only the given device
 nasphotosync preview sda1
+# Use an explicit mount point (Linux / Windows) and skip volume enumeration
 nasphotosync preview --mount-point /media/user/SD_CARD
 nasphotosync preview --mount-point E:\
+# Show at most 20 candidates in human output and add classification reason counts
 nasphotosync preview --mount-point /media/user/SD_CARD --limit 20 --verbose
+# Machine-readable JSON (ignores --limit)
 nasphotosync preview --json
 ```
 
@@ -944,7 +1027,8 @@ codes, reason codes, and exit codes are never translated.
 ## 20. `feedback-test`: local feedback diagnostics
 
 ```bash
-nasphotosync feedback-test [--sound] [--notification] [--check-only] [--json]
+# Show feedback-test options; without a channel flag both sound and notifications are tested
+nasphotosync feedback-test --help
 ```
 
 A fully local diagnostic command for checking why sound or desktop notifications

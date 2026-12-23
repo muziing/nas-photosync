@@ -3,13 +3,30 @@
 > Document type: configuration reference
 > Status: current (v2)
 > Platforms: Linux / Windows
-> Last updated: 2026-12-22
+> Last updated: 2026-12-23
 
 This page is the authoritative reference for the **v2** configuration. v2 is
 grouped by `source`, `destination`, `transfer`, `state`, `cache`, `feedback`,
 and `hooks`. Legacy files are migrated in memory; persist the migration with
 `nasphotosync config migrate` (writes by default; `--write` is explicit, and
-`--dry-run` only previews).
+`--dry-run` only previews). Use this page to look up fields, defaults, and common
+changes; for first-time setup prefer the interactive wizard in
+[`quickstart.en.md`](quickstart.en.md).
+
+### Find a setting by task
+
+| I want to... | See |
+|---|---|
+| Set up for the first time or edit an existing config | Section 1.2 here, [`commands.en.md`](commands.en.md) section 15.2 |
+| Use a local directory or mounted share | Sections 2.2 and 4.1 here |
+| Use native WebDAV without SSH | Section 4.3 here |
+| Run in a container (template) | Section 2 here, [`install-nas-docker.en.md`](install-nas-docker.en.md) section 3 |
+| Keep the SD card inserted, no automatic eject | Section 5 here, `source.eject` |
+| Switch to monthly folders | Section 8.1 here |
+| Reduce notifications or tune sound/notifications | Section 9.2 here, [`notifications.en.md`](notifications.en.md) |
+| Headless notifications or post-sync integration | Section 9.3 here |
+| Slow link or large video timeouts | Section 6 here, `transfer.timeout.*` |
+| More common changes | Section 11 quick reference |
 
 For installation steps see [`install-nas.en.md`](install-nas.en.md),
 [`install-linux-desktop.en.md`](install-linux-desktop.en.md),
@@ -31,6 +48,7 @@ On first run the program creates a config skeleton at the default path, but
 also pass `--config` explicitly:
 
 ```bash
+# Pass the config path explicitly; before or after the subcommand both work for watch
 nasphotosync --config ~/nas-photosync.yaml watch
 nasphotosync watch --config ~/nas-photosync.yaml
 ```
@@ -80,6 +98,7 @@ Other settings have real recommended defaults (for example
 Use the interactive wizard for first-time setup and later edits:
 
 ```bash
+# Interactively fill the required fields for the selected backend and time zone; an existing config is edited in place
 nasphotosync config init --interactive
 ```
 
@@ -163,20 +182,20 @@ POSIX permission-bit semantics.
 config_version: 2
 
 destination:
-  backend: sftp
-  photos_root: "/volume1/Photos"
-  ledger_root: "/volume1/.nas-photosync/ledger"
+  backend: sftp                    # Default backend; use local for local/mounted dirs, webdav when SSH is unavailable
+  photos_root: "/volume1/Photos"   # NAS photo root, must be an absolute path; replace with your real path
+  ledger_root: "/volume1/.nas-photosync/ledger"  # NAS ledger directory; keep it separate from photos
   sftp:
-    host: "192.168.1.10"
-    port: 22
-    username: "photos"
-    key_path: "~/.ssh/id_ed25519"
-    known_hosts: "~/.ssh/known_hosts"
+    host: "192.168.1.10"           # Replace with your NAS address or host name
+    port: 22                       # SSH port; if changed, known_hosts must use [host]:port
+    username: "photos"             # Use a dedicated ordinary user, not root
+    key_path: "~/.ssh/id_ed25519"  # Private key path; POSIX permissions must be 600
+    known_hosts: ~/.ssh/known_hosts  # Written after the first ssh login confirms the fingerprint
 
 photos:
-  layout: flat
+  layout: flat                     # flat=one folder; monthly=YYYY-MM folders; affects only future uploads
 
-timezone: "Asia/Shanghai"
+timezone: "Asia/Shanghai"          # IANA time zone when GPS is absent; GPS takes precedence when present
 ```
 
 ### 2.2 Local directory or mounted share
@@ -187,11 +206,11 @@ config_version: 2
 destination:
   backend: local
   local:
-    photos_dir: "/mnt/nas/Photos"
-    ledger_dir: "/mnt/nas/.nas-photosync/ledger"
+    photos_dir: "/mnt/nas/Photos"                  # Writable photo directory on this host or in the container
+    ledger_dir: "/mnt/nas/.nas-photosync/ledger"   # Writable ledger directory; do not share it with photos
 
 photos:
-  layout: flat
+  layout: flat                                       # Change to monthly for YYYY-MM subdirectories
 ```
 
 `backend: local` suits:
@@ -284,7 +303,7 @@ not start with `-` and contain no control characters.
 | `destination.sftp.port` | `22` | SSH port; must be an integer from 1 to 65535 (booleans, floats, strings, out-of-range and empty values are rejected) |
 | `destination.sftp.username` | `""` | SSH user; required; empty or the legacy placeholder `YOUR_NAS_USER` is treated as unconfigured; must not start with `-` and must not contain whitespace, control characters, `/`, `\`, `@` or `:` |
 | `destination.sftp.key_path` | `~/.ssh/id_ed25519` | Private key path; the wizard validates that the file exists and is readable, with POSIX permissions no wider than `0600` |
-| `destination.sftp.known_hosts` | `~/.ssh/known_hosts` | Host key file |
+| `destination.sftp.known_hosts` | `~/.ssh/known_hosts` | Host key file; written after the first `ssh` login confirms the NAS fingerprint, see [`install-nas.en.md`](install-nas.en.md) section 3 |
 | `destination.sftp.strict_host_key_checking` | `true` | Must stay `true`; explicit `false` is rejected (reported by `doctor` and `watch` preflight), non-boolean or empty values fall back to `true` with a warning |
 | `destination.sftp.batch_mode` | `true` | Must stay `true` (no interactive password prompts); explicit `false` is rejected, non-boolean or empty values fall back to `true` with a warning |
 
@@ -298,6 +317,7 @@ over HTTP/HTTPS, for NAS devices that expose WebDAV but not SSH/SFTP. Install
 the optional `nas-photosync[webdav]` extra:
 
 ```bash
+# Install the WebDAV optional extra; choose one (uv / pipx / pip in an existing virtualenv)
 uv tool install 'nas-photosync[webdav]'
 pipx install 'nas-photosync[webdav]'
 pip install 'nas-photosync[webdav]'
@@ -320,19 +340,19 @@ examples, not generated default values):
 ```yaml
 destination:
   backend: webdav
-  photos_root: "/Photos"
-  ledger_root: "/.nas-photosync/ledger"
+  photos_root: "/Photos"                  # Logical absolute path relative to the WebDAV URL root
+  ledger_root: "/.nas-photosync/ledger"   # Ledger path exposed by the NAS WebDAV service
   webdav:
-    url: "https://192.168.1.10:5006"
-    username: "your-nas-user"
-    password_file: "~/.config/nas-photosync/webdav.pass"
-    verify_tls: true
-    ca_file: ""
-    tls_server_name: ""
-    allow_insecure_http: false
-    auth: "auto"
-    case_sensitive: true
-    use_env_proxy: false
+    url: "https://192.168.1.10:5006"      # WebDAV root URL; must be https:// by default
+    username: "your-nas-user"             # WebDAV user name on the NAS
+    password_file: "~/.config/nas-photosync/webdav.pass"  # Single-line password file; create it beforehand
+    verify_tls: true                      # Keep true; disabling logs a warning and weakens security
+    ca_file: ""                           # PEM path for a self-signed/private CA; leave empty if unused
+    tls_server_name: ""                   # Host name override when the certificate SAN does not match the URL IP
+    allow_insecure_http: false            # Explicitly allow plaintext HTTP for testing only; not recommended
+    auth: "auto"                          # auto negotiates from the 401 challenge; basic / digest also accepted
+    case_sensitive: true                  # Whether target paths are case-sensitive
+    use_env_proxy: false                  # Keep false so LAN NAS traffic does not use a system proxy
 ```
 
 | Key | Default | Description |
@@ -361,13 +381,23 @@ Security notes:
   password:
 
   ```bash
+  # Create the config directory (keeps an existing directory unchanged)
   mkdir -p ~/.config/nas-photosync
+  # Read the password without echoing it, keeping it out of shell history
   read -rsp 'WebDAV password: ' WEBDAV_PASSWORD; echo
+  # umask 077 makes the new file owner-readable only; write a single password line
   (umask 077; printf '%s\n' "$WEBDAV_PASSWORD" \
     > ~/.config/nas-photosync/webdav.pass)
+  # Clear the password from the shell environment
   unset WEBDAV_PASSWORD
+  # Confirm mode 600 (group/other-readable files are rejected on POSIX)
   chmod 600 ~/.config/nas-photosync/webdav.pass
   ```
+
+  Windows skips POSIX permission-bit checks: create a UTF-8 file at
+  `C:\Users\<user>\.config\nas-photosync\webdav.pass` with an editor (for example
+  Notepad) containing exactly one password line; do not save it as UTF-16 or add
+  extra blank lines.
 - Keep `verify_tls: true`. For a self-signed certificate, export it as PEM to
   `ca_file`. If the certificate SAN only contains the NAS host name (for example
   `nas-host`) while `url` uses an IP (for example
@@ -556,7 +586,7 @@ Verification modes:
 |---|---|---|
 | `ledger.host_id` | `""` | Host identifier; generated when empty; when set it must match `[A-Za-z0-9._-]{1,64}` and not be `.`/`..` |
 | `ledger.verify_segments` | `true` | Verify `.sha256` on normal pulls; strict pulls (e.g. `verify-card`) always verify and ignore `false` |
-| `ledger.segment_max_events` | `500` | Maximum events per segment |
+| `ledger.segment_max_events` | `500` | Maximum events per segment (segments are append-only `.jsonl` files, each with a `.sha256` checksum) |
 
 `ledger.host_id` only accepts 1–64 letters, digits, `.`, `_` and `-`, and must
 not be `.` or `..`; invalid values are rejected, and YAML `null` or empty means
@@ -577,10 +607,10 @@ integrity, corruption handling and outbox semantics are described in
 |---|---|---|
 | `state.dir` | `~/.local/share/nas-photosync` | Local state root |
 | `state.database` | `""` | SQLite cache override |
-| `state.manifest` | `""` | Card manifest override |
-| `state.ledger_dir` | `""` | Local ledger mirror override |
-| `state.outbox_dir` | `""` | Outbox override |
-| `state.journal_dir` | `""` | Upload journal override |
+| `state.manifest` | `""` | Card manifest (`manifest.db`) override; rebuildable, next run hashes everything |
+| `state.ledger_dir` | `""` | Local ledger mirror override; can be pulled again |
+| `state.outbox_dir` | `""` | Outbox directory override for unsent ledger events; **do not delete it casually** |
+| `state.journal_dir` | `""` | Upload/rename batch journal override for failure recovery and `.temp` cleanup |
 | `state.lock_path` | `""` | Operation lock override |
 
 Empty values derive from `state.dir`. The outbox holds events not yet pushed to
@@ -722,9 +752,11 @@ adapter is built in:
 ```yaml
 hooks:
   commands:
-    - command: ["/usr/local/bin/nas-photosync-notify"]
-      events: ["failure", "partial"]
-      timeout_sec: 10
+    # First hook: local notification script, only on failure or partial success
+    - command: ["/usr/local/bin/nas-photosync-notify"]  # argv list, no shell
+      events: ["failure", "partial"]                    # Subscribed events, see the table below
+      timeout_sec: 10                                   # Per-command timeout in seconds; finite positive number
+    # Second hook: trigger an album scan after sync (example HTTP request)
     - command: ["curl", "-fsS", "-X", "POST", "http://immich.local/api/scan"]
       events: ["success", "partial"]
       timeout_sec: 10
@@ -809,10 +841,15 @@ point. The payload contains no per-file paths, file names or GPS.
 
 ## 10. Full default configuration
 
+The complete set of defaults is grouped below for reference and copying. Field
+meanings, ranges, and common changes are documented in the sections above;
+example paths such as `/volume1/...` and `~/.ssh/id_ed25519` should be replaced
+for your environment.
+
 ```yaml
 config_version: 2
 
-source:
+source:                    # Card discovery, watch trigger, and eject policy
   mount_point: ""
   scan_roots: []
   discovery: auto
@@ -826,7 +863,7 @@ source:
     loop_interval_sec: 10.0
     removed_settle_sec: 5.0
 
-destination:
+destination:               # Target backend: sftp / local / webdav
   backend: sftp
   photos_root: ""
   ledger_root: ""
@@ -853,18 +890,18 @@ destination:
     case_sensitive: true
     use_env_proxy: false
 
-photos:
+photos:                    # Target directory layout
   layout: flat
 
-media:
+media:                     # Media type switches
   include_videos: true
 
-ledger:
+ledger:                    # NAS ledger format and verification
   host_id: ""
   verify_segments: true
   segment_max_events: 500
 
-transfer:
+transfer:                  # Upload strategy, verification, timeouts, retries
   strategy: auto
   verify:
     mode: size
@@ -883,7 +920,7 @@ transfer:
   remote_fsync: auto
   require_atomic_rename: true
 
-state:
+state:                     # Persistent local state (cache DB, manifest, mirror, outbox, logs)
   dir: ~/.local/share/nas-photosync
   database: ""
   manifest: ""
@@ -892,30 +929,30 @@ state:
   journal_dir: ""
   lock_path: ""
 
-cache:
+cache:                     # Local staging cache limits and cleanup
   dir: ~/.cache/nas-photosync
   max_size_gb: 20
   min_free_gb: 5
   retention_days: 7
   cleanup_on_success: true
 
-fast_skip:
+fast_skip:                 # Fast skip and rolling verification
   known: auto
   verify_sample: 50
   full_hash_interval_days: 0
   verified_ttl_days: 0
 
-audit:
+audit:                     # nice/ionice for remote hash audits
   nice: 19
   ionice_class: 3
 
-logging:
+logging:                   # Log level, location, rotation
   level: INFO
   file: ~/.local/share/nas-photosync/logs/nasphotosync.log
   max_size_mb: 10
   backup_count: 5
 
-feedback:
+feedback:                  # Sound and desktop notifications
   sound:
     mode: auto
     volume: 0.8
@@ -929,11 +966,11 @@ feedback:
     notify_ejected: true
     show_mount_point: true
 
-hooks:
+hooks:                     # External command hooks
   commands: []
 
-timezone: Asia/Shanghai
-language: auto
+timezone: Asia/Shanghai    # Time zone used when GPS is absent
+language: auto             # auto / en / zh-Hans
 ```
 
 ---
