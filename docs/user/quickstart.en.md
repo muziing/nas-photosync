@@ -3,7 +3,7 @@
 > Document type: Quick start guide
 > Status: Current
 > Platforms: Linux / Windows / NAS Docker
-> Last updated: 2026-12-22
+> Last updated: 2026-12-23
 
 This page is for first-time NAS PhotoSync users: install, configure, run preflight,
 and complete your first sync in order. Before starting, prepare the NAS account,
@@ -22,16 +22,18 @@ Requires Python 3.12 or newer and [uv](https://docs.astral.sh/uv/) or
 [pipx](https://pipx.pypa.io/). Copy one of these commands:
 
 ```bash
+# Install into an isolated tool environment; choose one, do not manage the same install with both tools
 uv tool install nas-photosync
-# or
+# or use pipx
 pipx install nas-photosync
 ```
 
 For the native WebDAV backend, install the optional extra:
 
 ```bash
+# Install the optional webdav extra for the native WebDAV backend; choose one
 uv tool install 'nas-photosync[webdav]'
-# or
+# or use pipx
 pipx install 'nas-photosync[webdav]'
 ```
 
@@ -48,14 +50,14 @@ Upgrading and uninstalling never deletes your photos, NAS ledger, local cache, o
 configuration file:
 
 ```bash
-# Upgrade
+# Upgrade: keeps configuration, state, cache, and the NAS ledger
 uv tool upgrade nas-photosync
-# or
+# or upgrade with pipx
 pipx upgrade nas-photosync
 
-# Uninstall
+# Uninstall: removes only the program, not photos, ledger, local cache, or config
 uv tool uninstall nas-photosync
-# or
+# or uninstall with pipx
 pipx uninstall nas-photosync
 ```
 
@@ -71,7 +73,9 @@ uninstalling the program (see section 18 of
 Linux desktop/headless guides for platform differences):
 
 ```bash
+# Remove the udev rule and trigger service first; command -v resolves the current user's install so sudo finds ~/.local/bin
 sudo "$(command -v nasphotosync)" system uninstall-udev
+# If scheduled maintenance was installed, remove its timers and services too (ledger, photos, and logs are kept)
 sudo "$(command -v nasphotosync)" system uninstall-timers
 ```
 
@@ -87,6 +91,7 @@ and restarting the container.
 Run this in an interactive terminal:
 
 ```bash
+# Interactively fill the required fields for the selected backend and time zone; an existing config is edited in place
 nasphotosync config init --interactive
 ```
 
@@ -108,17 +113,23 @@ editing details, and [`commands.en.md`](commands.en.md) for exit codes.
 ## 3. Preflight, first sync, and verification
 
 ```bash
-nasphotosync doctor          # configuration and target preflight (online tests NAS connectivity)
-nasphotosync inspect         # read-only camera-card detection check, no NAS access
-nasphotosync preview         # fully offline preview of target names and candidate counts
-nasphotosync watch           # wait for one card, sync once, then exit
-nasphotosync verify-card     # read-only verification that the card is safely backed up
+# Configuration and target preflight; online mode tests NAS connectivity, so verify required fields and permissions first
+nasphotosync doctor
+# Read-only camera-card detection check; no NAS access; exit code 1 means no card was detected
+nasphotosync inspect
+# Fully offline preview of target names, candidate counts, and current layout; no NAS access and no manifest writes
+nasphotosync preview
+# Wait for one card, sync once, then exit; a card inserted before startup is also processed
+nasphotosync watch
+# Read-only verification that the card is safely backed up; consider formatting only after a safe verdict and exit code 0
+nasphotosync verify-card
 ```
 
-If `doctor` reports empty required fields or a connection failure, fix the
-configuration, network, or SSH key as suggested and rerun it. After one `watch`
-sync, insert the same card again to verify it does not upload duplicates; only
-format the card yourself after `verify-card` gives a safe verdict. See
+When `doctor` is healthy, configuration and target checks should report `ok`. If it
+reports empty required fields or a connection failure, fix the configuration,
+network, or SSH key as suggested and rerun it. After one `watch` sync, insert the
+same card again to verify it does not upload duplicates; only format the card
+yourself after `verify-card` gives a safe verdict. See
 [`ledger-and-recovery.en.md`](ledger-and-recovery.en.md) for details.
 
 ---

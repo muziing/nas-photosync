@@ -3,7 +3,7 @@
 > Document type: installation guide
 > Status: current (verified on fnOS, 2026-12-14)
 > Platforms: Docker-capable NAS (fnOS / Synology / QNAP, etc.)
-> Last updated: 2026-12-20
+> Last updated: 2026-12-23
 
 This page covers a USB card reader attached to the NAS and NAS PhotoSync
 running in a container. The container reads the card and writes to NAS-local
@@ -58,7 +58,15 @@ Example layout:
 | udev database | `/run/udev` | `/run/udev` (read-only) |
 
 The container runs as `1000:1000` by default. Override `user:` in Compose or
-build with matching `PUID`/`PGID` values.
+build with matching `PUID`/`PGID` values. On the NAS, inspect directory ownership
+and the current user ID:
+
+```bash
+# Show owner and permissions of the photo and ledger directories; column 1 is UID:GID
+stat -c '%u:%g %A %n' /volume1/Photos /volume1/.nas-photosync/ledger
+# Show the current user's UID/GID/groups; use this to decide the Compose user: value
+id
+```
 
 The example Compose file enables runtime hardening: the container root
 filesystem is read-only (`read_only: true`), all Linux capabilities are dropped
@@ -101,6 +109,7 @@ On a machine with `nasphotosync` installed (or the NAS host; either PyPI or a
 source checkout), generate the template:
 
 ```bash
+# Generate the container template on a machine with nasphotosync installed; no NAS connection and no writes to container /config
 nasphotosync config init --profile nas-docker
 ```
 
@@ -115,33 +124,33 @@ edit it on the host as needed, and verify:
 config_version: 2
 
 source:
-  scan_roots: ["/cards"]
-  discovery: fs
-  eject: never
-  card_id: auto
+  scan_roots: ["/cards"]      # Only scan the mounted USB card root inside the container
+  discovery: fs               # Do not rely on lsblk in the container; use scan_roots only
+  eject: never                # Never try to unmount a host card; the container has no mount/eject permission
+  card_id: auto               # Reads card UUID when /run/udev is mounted; consider "off" only if unavailable
   watch:
-    loop: true
+    loop: true                # Wait for the next card forever; set false for a one-shot container
 
 destination:
-  backend: local
+  backend: local              # Write directly to the mounted photo and ledger directories
   local:
-    photos_dir: /photos
-    ledger_dir: /ledger
+    photos_dir: /photos       # Mount point for host /volume1/Photos
+    ledger_dir: /ledger       # Mount point for the host ledger directory; keep it separate from photos
 
 state:
-  dir: /state
+  dir: /state                 # Must be persistent: SQLite, manifest, ledger mirror, outbox, and journal live here
 
 cache:
-  dir: /cache
+  dir: /cache                 # Staging cache directory; must be writable and backed by persistent storage
 
 logging:
-  file: ""
+  file: ""                    # Empty string logs to stdout/stderr only, for docker logs
 
 feedback:
   sound:
-    mode: "off"
+    mode: "off"               # Sound is off by default in container/headless environments
   notifications:
-    mode: "off"
+    mode: "off"               # Desktop notifications are off by default in container/headless environments
 ```
 
 `discovery: fs` avoids relying on `lsblk` inside the container. `eject: never`
@@ -160,9 +169,13 @@ baked into the image). There are three ways to get the image onto the NAS.
 ### 4.1 Pull from GHCR (recommended)
 
 ```bash
+# Copy the example, then edit your own file; keeping compose.yaml separate eases upgrades
 cp docker/compose.example.yaml docker/compose.yaml
-# edit NAS paths and UID/GID in docker/compose.yaml
+# Edit NAS paths, UID/GID (see section 2), and the image tag in your compose.yaml
 docker compose -f docker/compose.yaml up -d
+# Check status and recent logs; the container should become healthy without configuration errors
+docker compose -f docker/compose.yaml ps
+docker compose -f docker/compose.yaml logs --tail 50
 ```
 
 GHCR publishes `:<version>`, `:<major>.<minor>`, and `:latest` for stable
@@ -175,6 +188,7 @@ If `ghcr.io` is unreachable, pull through a mirror and re-tag it (the tag must
 match the `image` in your compose file):
 
 ```bash
+# Pull through the mirror, then tag it back to the ghcr.io name used by Compose; tags must match
 docker pull ghcr.m.daocloud.io/muziing/nas-photosync:latest
 docker tag ghcr.m.daocloud.io/muziing/nas-photosync:latest \
   ghcr.io/muziing/nas-photosync:latest
@@ -183,7 +197,9 @@ docker tag ghcr.m.daocloud.io/muziing/nas-photosync:latest \
 ### 4.2 Build from source
 
 ```bash
+# Build a local image from the repository root; -t sets the local tag, overwrite it on rebuilds
 docker build -t nas-photosync:local .
+# Point the Compose image name at the local image, then start it
 NAS_PHOTOSYNC_IMAGE=nas-photosync:local \
   docker compose -f docker/compose.yaml up -d
 ```
@@ -199,10 +215,11 @@ bind-mount the target photo/ledger directories. No official `-webdav` image tag
 is published; build it yourself:
 
 ```bash
+# WITH_WEBDAV=1 installs the webdav extra; use a local tag to avoid confusion with official release tags
 docker build --build-arg WITH_WEBDAV=1 \
-  -t nas-photosync:0.7.0-local-webdav .
-
-NAS_PHOTOSYNC_IMAGE=nas-photosync:0.7.0-local-webdav \
+  -t nas-photosync:local-webdav .
+# Point Compose at the local image with WebDAV support
+NAS_PHOTOSYNC_IMAGE=nas-photosync:local-webdav \
   docker compose -f docker/compose.yaml up -d
 ```
 
@@ -239,23 +256,26 @@ Configuration and mount notes:
   temporary directory) can hold the largest single file; the example Compose
   file defaults `/tmp` to a 64 MB tmpfs, adjust it as described above;
 - for offline distribution, run
-  `scripts/export-image.sh -t nas-photosync:0.7.0-local-webdav`; the default
-  output is `nas-photosync-0.7.0-local-webdav.tar.gz`.
+  `scripts/export-image.sh -t nas-photosync:local-webdav`; the default output is
+  `nas-photosync-local-webdav.tar.gz`.
 
 ### 4.4 Offline import (NAS has no network)
 
 Export a compressed tarball on any machine that already has the image:
 
 ```bash
-scripts/export-image.sh -t nas-photosync:0.7.0
-# writes nas-photosync-0.7.0.tar.gz (about 190 MB)
+# -t selects the local image tag; the default output is nas-photosync-local.tar.gz in the current directory
+scripts/export-image.sh -t nas-photosync:local
+# writes nas-photosync-local.tar.gz (about 190 MB)
 ```
 
 Copy it to the NAS, load it, and start the container:
 
 ```bash
-gunzip -c /tmp/nas-photosync-0.7.0.tar.gz | docker load
-NAS_PHOTOSYNC_IMAGE=nas-photosync:0.7.0 \
+# Decompress and load the image layers; keep the filename and tag consistent with the export
+gunzip -c /tmp/nas-photosync-local.tar.gz | docker load
+# Point Compose at the imported local tag before starting the container
+NAS_PHOTOSYNC_IMAGE=nas-photosync:local \
   docker compose -f docker/compose.yaml up -d
 ```
 
@@ -265,6 +285,7 @@ the ledger directory must be prepared separately.
 ### 4.5 Run with docker run
 
 ```bash
+# Do not put # comments after a backslash continuation in a multi-line command; see the table below
 docker run -d \
   --name nas-photosync \
   --restart unless-stopped \
@@ -284,6 +305,27 @@ docker run -d \
   -v /run/udev:/run/udev:ro \
   ghcr.io/muziing/nas-photosync:latest
 ```
+
+Flag reference (adjust host paths, `--user`, and the image tag as needed):
+
+| Flag | Purpose | Adjustable? |
+|---|---|---|
+| `--name nas-photosync` | Container name used by `docker logs` / `docker exec` | Can rename; keep later commands consistent |
+| `--restart unless-stopped` | Restart after NAS reboot or crash, except manual stop | Recommended; omit for temporary debugging |
+| `--read-only` | Read-only root filesystem; only mounted volumes and `/tmp` are writable | Recommended |
+| `--cap-drop ALL` | Drops all Linux capabilities | Recommended; no privileged operations needed |
+| `--pids-limit 256` | Caps processes in the container, reducing fork-bomb risk | Sufficient for one service; raise if genuinely needed |
+| `--security-opt no-new-privileges:true` | Prevents privilege gain via setuid and similar mechanisms | Recommended |
+| `--tmpfs /tmp:...size=64m,mode=1777` | 64 MB in-memory `/tmp` with noexec/nosuid/nodev; enlarge for large WebDAV staging files | Adjust to the largest single file |
+| `--user 1000:1000` | Container UID:GID; must be able to read/write photo and ledger directories | Set from `stat`/`id` |
+| `-e TZ=Asia/Shanghai` | Container time zone for logs and some time displays | Use your IANA time zone |
+| `-v "$PWD/config:/config:ro"` | Read-only mount for configuration and the WebDAV password file | Adjust host path; keep `:ro` |
+| `-v "$PWD/state:/state"` | Persists cache, manifest, ledger mirror, and outbox | Required persistent storage; never use a temp directory |
+| `-v "$PWD/cache:/cache"` | Upload staging cache | Can move to a disk with more space |
+| `-v /volume1/Photos:/photos` | Target photo directory matching `/photos` in the config | Replace with the real photo path |
+| `-v /volume1/.nas-photosync/ledger:/ledger` | Target ledger directory matching `/ledger` in the config | Replace with the real ledger path |
+| `-v /volumeUSB1:/cards:ro,rslave` | Read-only USB parent mount with hot-plug propagation | Replace with the NAS USB root; keep read-only |
+| `-v /run/udev:/run/udev:ro` | Lets the container read card UUID for fast-skip | Keep when possible; see section 2 if unavailable |
 
 The default command is:
 
@@ -312,13 +354,16 @@ options:
    `ghcr.io`, and Compose builds):
 
    ```bash
+   # Create the Docker daemon systemd drop-in directory
    sudo mkdir -p /etc/systemd/system/docker.service.d
+   # Write daemon proxy variables; replace 7890 with your proxy port
    sudo tee /etc/systemd/system/docker.service.d/http-proxy.conf >/dev/null <<'EOF'
    [Service]
    Environment="HTTP_PROXY=http://127.0.0.1:7890"
    Environment="HTTPS_PROXY=http://127.0.0.1:7890"
    Environment="NO_PROXY=localhost,127.0.0.1,::1"
    EOF
+   # Reload systemd and restart Docker for the proxy to take effect (reload does not reread Environment=)
    sudo systemctl daemon-reload
    sudo systemctl restart docker
    ```
@@ -331,6 +376,7 @@ options:
    build arguments:
 
    ```bash
+   # Point both base images at the mirror with --build-arg; keep the @sha256 digests
    docker build \
      --build-arg PYTHON_IMAGE=docker.m.daocloud.io/library/python:3.14-slim@sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76 \
      --build-arg UV_IMAGE=ghcr.m.daocloud.io/astral-sh/uv:0.13.14@sha256:c27ad011934a5ce853963fef628d402706dac38f6621bf9ccdae416e8fb225e8 \
@@ -353,6 +399,7 @@ Notes:
   or use the host gateway IP:
 
   ```bash
+  # Use the host network and pass proxies to the build; needed when apt-get / uv sync must go online
   docker build --network host \
     --build-arg HTTP_PROXY=http://127.0.0.1:7890 \
     --build-arg HTTPS_PROXY=http://127.0.0.1:7890 \
@@ -394,8 +441,11 @@ device. Do not use `--privileged` just for hot-plug.
 ## 7. Health and logs
 
 ```bash
+# Follow container stdout logs (with an empty logging.file, all logs appear here)
 docker logs -f nas-photosync
+# Run the offline config/directory check inside the container; all checks should be ok with exit code 0
 docker exec nas-photosync nasphotosync --config /config/config.yaml doctor --offline --json
+# Read ledger status inside the container (requires mounted /state)
 docker exec nas-photosync nasphotosync status --json
 ```
 

@@ -3,7 +3,7 @@
 > Document type: Installation prerequisites
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-20
+> Last updated: 2026-12-23
 
 This page covers NAS-side preparation for `backend: sftp` (SSH/SFTP). NAS PhotoSync
 installs no Python or agent on the NAS. `backend: local` writes directly to
@@ -53,32 +53,34 @@ keys are recommended.
 ### Linux / macOS
 
 ```bash
-# Skip if ~/.ssh/id_ed25519 already exists
+# Skip if ~/.ssh/id_ed25519 already exists; -t selects the key type and -f the private-key path (also creates .pub)
 ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519
 
-# Append the public key for the NAS user
+# Append the public key to the NAS user's authorized_keys; replace YOUR_NAS_USER/YOUR_NAS_HOST; -p is the SSH port
 ssh-copy-id -i ~/.ssh/id_ed25519.pub -p 22 YOUR_NAS_USER@YOUR_NAS_HOST
 ```
 
 If your NAS SSH port is not 22, pass it to `ssh-copy-id` with `-p`:
 
 ```bash
+# Change only -p to your NAS SSH port (2222 in this example); other arguments stay the same
 ssh-copy-id -i ~/.ssh/id_ed25519.pub -p 2222 YOUR_NAS_USER@YOUR_NAS_HOST
 ```
 
 ### Windows PowerShell
 
 ```powershell
-# Skip if the key already exists
+# Skip if the key already exists; the key pair is stored in the current user's .ssh directory
 ssh-keygen -t ed25519 -f "$env:USERPROFILE\.ssh\id_ed25519"
 
-# Print the public key, then append it manually to ~/.ssh/authorized_keys on the NAS
+# Print the public key, then append the one-line key manually to ~/.ssh/authorized_keys on the NAS
 Get-Content "$env:USERPROFILE\.ssh\id_ed25519.pub"
 ```
 
 Or append it directly from PowerShell:
 
 ```powershell
+# Append the public key directly on the NAS; replace 22, the user name, and the host with your values
 type "$env:USERPROFILE\.ssh\id_ed25519.pub" |
   ssh -p 22 YOUR_NAS_USER@YOUR_NAS_HOST "mkdir -p ~/.ssh && cat >> ~/.ssh/authorized_keys"
 ```
@@ -86,6 +88,7 @@ type "$env:USERPROFILE\.ssh\id_ed25519.pub" |
 Recommended permissions on the NAS side:
 
 ```bash
+# Run on the NAS: only the owner may enter .ssh, and only the owner may read/write authorized_keys
 chmod 700 ~/.ssh
 chmod 600 ~/.ssh/authorized_keys
 ```
@@ -102,22 +105,25 @@ has to be made by hand so you can check the fingerprint and write it into
 `known_hosts`.
 
 ```bash
-# Default port: use the host name directly
+# Default port: replace host and user; the first connection prints the host fingerprint, type yes after verifying it
 ssh -p 22 YOUR_NAS_USER@YOUR_NAS_HOST
 
-# The first connection prints the host fingerprint; type yes after verifying it
+# After login, the host key is stored in ~/.ssh/known_hosts as host or [host]:22
 ```
 
 For non-default ports, `known_hosts` uses the `[host]:port` form:
 
 ```bash
+# Connect to a non-default port once and confirm the fingerprint so known_hosts records it
 ssh -p 2222 YOUR_NAS_USER@YOUR_NAS_HOST
+# Look up the [host]:port entry; prints a line when found and returns non-zero when absent
 ssh-keygen -F "[YOUR_NAS_HOST]:2222"
 ```
 
 Checking the default port:
 
 ```bash
+# Look up the default-port host key; absence means the first ssh login has not completed or known_hosts is elsewhere
 ssh-keygen -F "YOUR_NAS_HOST"
 ```
 
@@ -132,21 +138,24 @@ manually. Do not disable host key verification just to save effort.
 Run these on the machine that will run NAS PhotoSync:
 
 ```bash
-# 1. Key-based login
+# 1. Key-based login: prints only "ok" on success; -i selects the key, replace -p if the port is not 22
 ssh -p 22 -i ~/.ssh/id_ed25519 YOUR_NAS_USER@YOUR_NAS_HOST "echo ok"
 
-# 2. Confirm the photo directory is writable
+# 2. Confirm the photo directory is writable: create it, write a test file, then remove it; replace with your real path
 ssh -p 22 -i ~/.ssh/id_ed25519 YOUR_NAS_USER@YOUR_NAS_HOST \
   "mkdir -p /volume1/Photos && touch /volume1/Photos/.nas-photosync-write-test && rm /volume1/Photos/.nas-photosync-write-test"
 
-# 3. Confirm the ledger directory is writable
+# 3. Confirm the ledger directory is writable: same check for the ledger path
 ssh -p 22 -i ~/.ssh/id_ed25519 YOUR_NAS_USER@YOUR_NAS_HOST \
   "mkdir -p /volume1/.nas-photosync/ledger && touch /volume1/.nas-photosync/ledger/.nas-photosync-write-test && rm /volume1/.nas-photosync/ledger/.nas-photosync-write-test"
 ```
 
+No extra output (or only `ok`) from the three commands usually means they passed; if you see `Permission denied`, `Host key verification failed`, or `No such file or directory`, resolve sections 3 and 5 first.
+
 On Windows, replace `~` in paths with the actual path, for example:
 
 ```powershell
+# On Windows, %USERPROFILE% expands the key path; replace -p for a non-default port
 ssh -p 22 -i "$env:USERPROFILE\.ssh\id_ed25519" YOUR_NAS_USER@YOUR_NAS_HOST "echo ok"
 ```
 
