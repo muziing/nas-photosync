@@ -17,7 +17,7 @@
 
 ## 1. Current Status
 
-The current version is **0.10.0** (release preparation in progress); the previous version, **0.9.1**, was released to PyPI on 2026-12-22. The recommended installation methods are `uv tool install nas-photosync` or `pipx install nas-photosync`; source code execution and Docker images remain available. Version 0.9.1 has completed TestPyPI testing, SSH-signed tag `v0.9.1` releases, GitHub Release and GHCR images (`0.9.1` / `0.9` / `latest` with consistent digests and attestation manifests), and `uv tool` and `pipx` installations from official PyPI, with metadata and version verification successfully confirmed.
+The current version is **0.10.0**, released to PyPI on 2026-12-24; the previous version, **0.9.1**, was released on 2026-12-22. The recommended installation methods are `uv tool install nas-photosync` or `pipx install nas-photosync`; source code execution and Docker images remain available. Version 0.10.0 has completed TestPyPI testing, SSH-signed tag `v0.10.0` releases, GitHub Release and GHCR images (default images `0.10.0` / `0.10` / `latest` and Timezone variants `0.10.0-timezone` / `0.10-timezone` / `latest-timezone`, with consistent digests and attestation manifests), and `uv tool` and `pipx` installations from official PyPI, with metadata and version verification successfully confirmed.
 
 Currently, **P0 (trusted copy baseline) has no outstanding functional deliverables**. Core capabilities have been implemented and automated: camera card content recognition, SHA-256 deduplication, NAS append-only ledger, no retransmission for deleted chunks, fast skip and rolling checksums, rebuildable local cache, secure uploads and resumable transfers, `local`/`sftp`/optional `webdav` backend, flat/monthly directory layouts, degraded desktop sound/notification/beeper support, external command hooks, Linux udev/`--automount`, Linux/Windows `watch` and `watch --loop` support, read-only `inspect`/`preview`/`verify-card` access, local feedback diagnostics `feedback-test`, ledger maintenance commands, PyPI distribution and system integration commands, machine-readable output, and bilingual user documentation.
 
@@ -64,7 +64,7 @@ Implementation details, configuration semantics, and acceptance records are subj
 | `verify-card` read-only verification | [`design/verify-card-design.md`](design/verify-card-design.en.md) | Implemented and accepted via real-device acceptance. |
 | `preview` local read-only preview and online dry-run tightening | [`design/preview-design.md`](design/preview-design.en.md) | Completely offline, without triggering feedback/hooks. |
 | Docker deployment and hot-swapping | [`design/docker-deployment-design.md`](design/docker-deployment-design.en.md) | Accepted by fnOS. |
-| PyPI distribution and `system` installation command | [`design/pypi-distribution-design.md`](design/pypi-distribution-design.en.md) | Version 0.9.1 has been released; version 0.10.0 release preparation is in progress. |
+| PyPI distribution and `system` installation command | [`design/pypi-distribution-design.md`](design/pypi-distribution-design.en.md) | Version 0.10.0 has been released to PyPI (2026-12-24); post-release acceptance has been completed. |
 | Album integration boundaries | [`design/project-positioning.md`](design/project-positioning.en.md), [`design/command-hooks-design.md`](design/command-hooks-design.en.md) | No built-in upload adaptation; external library/index + hook |
 
 ---

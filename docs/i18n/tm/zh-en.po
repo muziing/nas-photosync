@@ -587,6 +587,12 @@ msgstr "0 new entries; photo library file count and ledger segment count unchang
 msgid "0. 速览"
 msgstr "0. Quick Overview"
 
+#. provider: human:reviewed
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "0.10.0 已发布到 PyPI（2026-12-24）；发布后验收已完成"
+msgstr "Version 0.10.0 has been released to PyPI (2026-12-24); post-release acceptance has been completed."
+
 msgid "0.9.1 已发布到 PyPI（2026-12-22）；发布后验收已完成"
 msgstr "Version 0.9.1 has been released to PyPI (2026-12-22); post-release acceptance has been completed."
 
@@ -4942,6 +4948,12 @@ msgstr "dry-run, non-camera cards, mount point not found, benign skips of ordina
 msgid "environment 名称必须与 PyPI/TestPyPI 页面填写的完全一致（区分大小写）。"
 msgstr "The environment names must match exactly (case-sensitive) what is entered on the PyPI/TestPyPI pages."
 
+#. provider: human:reviewed
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "environment 审批、分支/tag 保护与签名属于仓库外部设置，操作要求见 [`release-setup.md`](release-setup.md) §3，设计理由见 [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md) §6；发布 workflow 已随 0.8.0（2026-12-20）、0.9.0（2026-12-21）、0.9.1（2026-12-22）与 0.10.0（2026-12-24）的 TestPyPI 演练、正式 PyPI/GHCR 发布与 SSH 签名 tag 完成线上验证。"
+msgstr "Environment approvals, branch/tag protection, and signing are external repository settings; operational requirements are detailed in [`release-setup.md`](release-setup.md) §3, and design rationale in [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md) §6; release workflows have been validated online through TestPyPI drills and official PyPI/GHCR/SSH-signed tag releases for versions 0.8.0 (2026-12-20), 0.9.0 (2026-12-21), 0.9.1 (2026-12-22), and 0.10.0 (2026-12-24)."
+
 msgid "environment 审批、分支/tag 保护与签名属于仓库外部设置，操作要求见 [`release-setup.md`](release-setup.md) §3，设计理由见 [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md) §6；发布 workflow 已随 0.8.0（2026-12-20）、0.9.0（2026-12-21）与 0.9.1（2026-12-22）的 TestPyPI 演练、正式 PyPI/GHCR 发布与 SSH 签名 tag 完成线上验证。"
 msgstr "Environment approvals, branch/tag protection, and signing are external repository settings; operational requirements are detailed in [`release-setup.md`](release-setup.md) §3, and design rationale in [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md) §6; release workflows have been validated online through TestPyPI drills and official PyPI/GHCR/SSH-signed tag releases for versions 0.8.0 (2026-12-20), 0.9.0 (2026-12-21), and 0.9.1 (2026-12-22)."
 
@@ -8910,6 +8922,12 @@ msgstr "The current source code import adheres to the above rules, with no rever
 msgid "当前版本为 **0.10.0**（发布准备中）；上一版本 **0.9.1** 已于 2026-12-22 发布到 PyPI。推荐安装方式是 `uv tool install nas-photosync` 或 `pipx install nas-photosync`，源码运行和 Docker 镜像继续保留。0.9.1 已完成 TestPyPI 演练、SSH 签名 tag `v0.9.1`、GitHub Release 与 GHCR 镜像（`0.9.1` / `0.9` / `latest`，digest 一致且包含 attestation manifest）发布，`uv tool` 与 `pipx` 从正式 PyPI 安装、元数据与版本确认通过。"
 msgstr "The current version is **0.10.0** (release preparation in progress); the previous version, **0.9.1**, was released to PyPI on 2026-12-22. The recommended installation methods are `uv tool install nas-photosync` or `pipx install nas-photosync`; source code execution and Docker images remain available. Version 0.9.1 has completed TestPyPI testing, SSH-signed tag `v0.9.1` releases, GitHub Release and GHCR images (`0.9.1` / `0.9` / `latest` with consistent digests and attestation manifests), and `uv tool` and `pipx` installations from official PyPI, with metadata and version verification successfully confirmed."
 
+#. provider: human:reviewed
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "当前版本为 **0.10.0**，已于 2026-12-24 发布到 PyPI；上一版本 **0.9.1** 已于 2026-12-22 发布。推荐安装方式是 `uv tool install nas-photosync` 或 `pipx install nas-photosync`，源码运行和 Docker 镜像继续保留。0.10.0 已完成 TestPyPI 演练、SSH 签名 tag `v0.10.0`、GitHub Release 与 GHCR 镜像（默认镜像 `0.10.0` / `0.10` / `latest` 与 Timezone 变体 `0.10.0-timezone` / `0.10-timezone` / `latest-timezone`，digest 一致且包含 attestation manifest）发布，`uv tool` 与 `pipx` 从正式 PyPI 安装、元数据与版本确认通过。"
+msgstr "The current version is **0.10.0**, released to PyPI on 2026-12-24; the previous version, **0.9.1**, was released on 2026-12-22. The recommended installation methods are `uv tool install nas-photosync` or `pipx install nas-photosync`; source code execution and Docker images remain available. Version 0.10.0 has completed TestPyPI testing, SSH-signed tag `v0.10.0` releases, GitHub Release and GHCR images (default images `0.10.0` / `0.10` / `latest` and Timezone variants `0.10.0-timezone` / `0.10-timezone` / `latest-timezone`, with consistent digests and attestation manifests), and `uv tool` and `pipx` installations from official PyPI, with metadata and version verification successfully confirmed."
+
 msgid "当前版本为 **0.9.1**，已于 2026-12-22 发布到 PyPI；上一版本 **0.9.0** 已于 2026-12-21 发布。推荐安装方式是 `uv tool install nas-photosync` 或 `pipx install nas-photosync`，源码运行和 Docker 镜像继续保留。0.9.1 已完成 TestPyPI 演练、SSH 签名 tag `v0.9.1`、GitHub Release 与 GHCR 镜像（`0.9.1` / `0.9` / `latest`，digest 一致且包含 attestation manifest）发布，`uv tool` 与 `pipx` 从正式 PyPI 安装、元数据与版本确认通过。"
 msgstr "The current version is **0.9.1**, released to PyPI on 2026-12-22; the previous version, **0.9.0**, was released on 2026-12-21. The recommended installation methods are `uv tool install nas-photosync` or `pipx install nas-photosync`; source code execution and Docker images remain available. Version 0.9.1 has completed TestPyPI testing, SSH-signed tag `v0.9.1` releases, GitHub Release and GHCR images (`0.9.1` / `0.9` / `latest` with consistent digests and attestation manifests), and `uv tool` and `pipx` installations from official PyPI, with metadata and version verification successfully confirmed."
 
@@ -10758,6 +10776,12 @@ msgstr "Status Truth"
 msgid "状态类别统一见 [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)（GitHub 仓库文件）第 7 节：**当前**、**当前（含历史记录）**、**已实现/已完成/已发布**、**已执行/已验收**、**草案**、**参考快照**、**已归档/历史**。路线图中的“待完成/候选/暂缓”状态以 [`roadmap.md`](roadmap.md) 为准；实施跟踪、会话日志和临时进度快照不纳入仓库。"
 msgstr "Unified status categories are listed in Section 7 of [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md) (GitHub repository file): **Current**, **Current (including historical records)**, **Implemented/Completed/Published**, **Executed/Accepted**, **Draft**, **Reference Snapshot**, **Archived/Historical**. For roadmap statuses of \"To Do/Candidate/Deferred,\" refer to [`roadmap.md`](roadmap.md); implementation tracking, session logs, and temporary progress snapshots are not included in the repository."
 
+#. provider: human:reviewed
+#. glossary-sig: f1c8d7071e4183b3f75dfd22dfed2761e3b1f33cc30aeb1395b3c26da4272f83
+#, reviewed
+msgid "状态：已发布（0.10.0，2026-12-24；含账本 V2 拍摄时间偏移模型、可选 timezone 扩展、Timezone Docker 镜像变体与镜像瘦身）"
+msgstr "Status: Published (0.10.0, 2026-12-24; includes the ledger V2 capture-time offset model, optional timezone extra, Timezone Docker image variant, and image slimming)"
+
 #. glossary-sig: b04b9b384ff59f63ee8a9c7b762ff29c1f2896bec78fb943af57a9bdc70f47c5
 msgid "状态：已发布（0.9.1，2026-12-22；含 SEC-01～SEC-14 安全加固与 0.9.0 功能）"
 msgstr "Status: Published (0.9.1, 2026-12-22; includes security hardening SEC-01–SEC-14 and features from 0.9.0)"
@@ -10767,6 +10791,12 @@ msgstr "Status: Published (0.9.1, 2026-12-22; includes security hardening SEC-01
 #, reviewed
 msgid "状态：已发布（0.9.1，2026-12-22；含 SEC-01～SEC-14 安全加固与 0.9.0 功能；0.10.0 发布准备中）"
 msgstr "Status: Published (0.9.1, 2026-12-22; includes security hardening SEC-01–SEC-14 and features from 0.9.0; 0.10.0 release preparation in progress)"
+
+#. provider: human:reviewed
+#. glossary-sig: b04b9b384ff59f63ee8a9c7b762ff29c1f2896bec78fb943af57a9bdc70f47c5
+#, reviewed
+msgid "状态：已完成（SEC-01～SEC-14，S0/S1/S2 全部完成，发布链已随 0.8.0 / 0.9.0 / 0.9.1 / 0.10.0 完成线上验证）"
+msgstr "Status: Completed (SEC-01–SEC-14 fully addressed; all S0/S1/S2 issues resolved; online validation completed with releases 0.8.0, 0.9.0, 0.9.1, and 0.10.0)"
 
 #. glossary-sig: b04b9b384ff59f63ee8a9c7b762ff29c1f2896bec78fb943af57a9bdc70f47c5
 msgid "状态：已完成（SEC-01～SEC-14，S0/S1/S2 全部完成，发布链已随 0.8.0 / 0.9.0 / 0.9.1 完成线上验证）"
@@ -13233,6 +13263,12 @@ msgstr "Feiniu OS (fnOS)"
 
 msgid "飞牛 fnOS（Debian 12）"
 msgstr "Feiniu fnOS (Debian 12)"
+
+#. provider: human:reviewed
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "首个 PyPI 版本定为 0.5.1（Python 3.12 支持、打包完善、`system` 命令，足以区别于仅源码可用的 0.4.0），其后版本沿用同一流程发布，当前版本 0.10.0（2026-12-24 已发布）。"
+msgstr "The initial PyPI release is version 0.5.1 (Python 3.12 support, improved packaging, `system` commands, sufficient to distinguish it from the source-only 0.4.0); subsequent releases follow the same process, with the current version being 0.10.0 (released on 2026-12-24)."
 
 #. provider: human:reviewed
 #. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945

@@ -1,7 +1,7 @@
 # PyPI Distribution Design
 
 > Document type: Distribution design
-> Status: Published (0.9.1, 2026-12-22; includes security hardening SEC-01–SEC-14 and features from 0.9.0; 0.10.0 release preparation in progress)
+> Status: Published (0.10.0, 2026-12-24; includes the ledger V2 capture-time offset model, optional timezone extra, Timezone Docker image variant, and image slimming)
 > Platforms: Linux / Windows
 > Last updated: 2026-12-24
 > Audience: Maintainers, release managers
@@ -70,7 +70,7 @@ No support is provided for version 3.11 and earlier: Version 3.11 is nearing end
 - The version number is synchronously maintained in `pyproject.toml` at both `version` and `src/nas_photosync/core/version.py::__version__`; inconsistencies are intercepted by testing and `devtools/checks/check-version.py`; `__init__.py` only performs re-export;
 - The Git tag is fixed as `v<version>`; the release workflow verifies that the tag matches the version and that the tag commit lies within the `master` history.
 - Without introducing `hatch-vcs` or dynamic versions: `uv_build` does not support `dynamic = ["version"]`; to keep the backend simple, we will continue using static versions with consistency checks and refrain from implementing fully automated version number inference.
-- The initial PyPI release is version 0.5.1 (Python 3.12 support, improved packaging, `system` commands, sufficient to distinguish it from the source-only 0.4.0); subsequent releases follow the same process, with the current version being 0.10.0 (release preparation in progress).
+- The initial PyPI release is version 0.5.1 (Python 3.12 support, improved packaging, `system` commands, sufficient to distinguish it from the source-only 0.4.0); subsequent releases follow the same process, with the current version being 0.10.0 (released on 2026-12-24).
 
 ---
 
