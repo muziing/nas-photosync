@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import getpass
 import importlib.util
+import json
 import os
 import re
 import shutil
@@ -30,6 +31,7 @@ import sys
 import tarfile
 import textwrap
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -356,6 +358,135 @@ def test_check_docstrings_script(tmp_path: Path) -> None:
     assert "<module>" in result.stdout
 
 
+def _load_devtool_module(name: str, relative: str):
+    """按路径加载 devtools 下的检查脚本模块"""
+    path = DEV_SCRIPTS_DIR / relative
+    spec = importlib.util.spec_from_file_location(name, path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@requires_dev_scripts
+def test_check_version_script(tmp_path: Path, monkeypatch, capsys) -> None:
+    """版本检查器覆盖一致、--expect、内容不一致与缺失文件分支"""
+    module = _load_devtool_module("check_version", "checks/check-version.py")
+    pyproject = tmp_path / "pyproject.toml"
+    version_file = tmp_path / "version.py"
+    pyproject.write_text('[project]\nversion = "1.2.3"\n', encoding="utf-8")
+    version_file.write_text('__version__ = "1.2.3"\n', encoding="utf-8")
+    monkeypatch.setattr(module, "PYPROJECT", pyproject)
+    monkeypatch.setattr(module, "VERSION_FILE", version_file)
+
+    assert module.read_pyproject_version() == "1.2.3"
+    assert module.read_package_version() == "1.2.3"
+    assert module.main([]) == 0
+    assert "version OK: 1.2.3" in capsys.readouterr().out
+    assert module.main(["--expect", "1.2.3"]) == 0
+    capsys.readouterr()
+
+    assert module.main(["--expect", "1.2.4"]) == 1
+    assert "version mismatch" in capsys.readouterr().err
+
+    version_file.write_text('__version__ = "1.2.4"\n', encoding="utf-8")
+    assert module.main([]) == 1
+    assert "version mismatch" in capsys.readouterr().err
+
+    version_file.write_text('__version__ = "1.2.3"\n', encoding="utf-8")
+    pyproject.unlink()
+    assert module.main([]) == 1
+    assert "cannot read version" in capsys.readouterr().err
+
+
+@requires_dev_scripts
+def test_check_coverage_script(tmp_path: Path, monkeypatch, capsys) -> None:
+    """覆盖率门禁覆盖跳过、缺少数据、阈值失败与通过分支"""
+    module = _load_devtool_module("check_coverage", "checks/check-coverage.py")
+    monkeypatch.setattr(sys, "platform", "win32")
+    assert module.main() == 0
+    assert "跳过" in capsys.readouterr().out
+
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.chdir(tmp_path)
+    assert module.main() == 2
+    assert "未找到 .coverage" in capsys.readouterr().out
+
+    data_file = tmp_path / ".coverage"
+    data_file.write_bytes(b"placeholder")
+    totals: dict[str, object] = {}
+
+    class FakeCoverage:
+        """只写出受控 JSON 覆盖率数据的替身"""
+
+        def __init__(self, data_file: str) -> None:
+            self.data_file = data_file
+
+        def load(self) -> None:
+            """替身无需真正加载覆盖率数据"""
+
+        def json_report(self, outfile: str) -> None:
+            """写出测试指定的 totals"""
+            Path(outfile).write_text(json.dumps({"totals": totals}), encoding="utf-8")
+
+    monkeypatch.setattr(module, "Coverage", FakeCoverage)
+    assert module.main() == 2
+    assert "覆盖率数据为空" in capsys.readouterr().out
+
+    totals.update({"num_statements": 100, "covered_lines": 99})
+    assert module.main() == 2
+    assert "未包含分支数据" in capsys.readouterr().out
+
+    totals.update({"num_branches": 100, "covered_branches": 98})
+    assert module.main() == 1
+    assert "分支覆盖率低于门禁" in capsys.readouterr().out
+
+    totals.update({"covered_lines": 98})
+    assert module.main() == 1
+    assert "行覆盖率低于门禁" in capsys.readouterr().out
+
+    totals.update({"covered_lines": 99, "covered_branches": 99})
+    assert module.main() == 0
+    assert "要求 >= 99.0%" in capsys.readouterr().out
+
+
+@requires_dev_scripts
+def test_run_shellcheck_script(monkeypatch, tmp_path: Path, capsys) -> None:
+    """shellcheck 包装脚本覆盖平台跳过、工具缺失、空脚本与执行分支"""
+    module = _load_devtool_module("run_shellcheck", "checks/run-shellcheck.py")
+    monkeypatch.setattr(sys, "platform", "win32")
+    assert module.main([]) == 0
+    assert "跳过" in capsys.readouterr().err
+
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(module.shutil, "which", lambda _name: None)
+    assert module.main([]) == 0
+    assert "未找到 shellcheck" in capsys.readouterr().err
+
+    monkeypatch.setattr(module.shutil, "which", lambda _name: "/usr/bin/shellcheck")
+    monkeypatch.setattr(module, "SCRIPTS_DIR", tmp_path / "empty")
+    called: list[list[str]] = []
+    monkeypatch.setattr(
+        module.subprocess,
+        "run",
+        lambda command, check: called.append(command) or SimpleNamespace(returncode=7),
+    )
+    assert module.main([]) == 0
+    assert called == []
+
+    script = tmp_path / "example.sh"
+    assert module._target_scripts([str(script)]) == [script]
+    assert module.main([str(script)]) == 7
+    assert called == [
+        [
+            "/usr/bin/shellcheck",
+            "-S",
+            "warning",
+            str(script),
+        ]
+    ]
+
+
 @requires_dev_scripts
 def test_check_docs_script(tmp_path: Path) -> None:
     """文档检查器必须通过当前文档，并能发现缺失元数据与失效仓库路径。"""
@@ -678,6 +809,98 @@ def test_smoke_remote_root_safety(monkeypatch: pytest.MonkeyPatch) -> None:
         validate_remote_root("/volume1/.nas-photosync-smoke-20261223/", "root")
         == "/volume1/.nas-photosync-smoke-20261223"
     )
+
+
+@requires_dev_scripts
+def test_smoke_remotes_pure_helpers(monkeypatch: pytest.MonkeyPatch) -> None:
+    """冒烟远程辅助的布尔解析与参数解析路径可独立测试"""
+    monkeypatch.syspath_prepend(str(DEV_SCRIPTS_DIR))
+    from smoke.models import SmokeError
+    from smoke.remotes import _parse_bool, resolve_sftp_settings
+
+    assert _parse_bool(True, False) is True
+    assert _parse_bool(False, True) is False
+    assert _parse_bool("true", False) is False
+    assert _parse_bool(None, True) is True
+
+    base = SimpleNamespace(
+        backends=["local"],
+        sftp_config=None,
+        sftp_host=None,
+        sftp_user=None,
+        sftp_port=None,
+        sftp_key=None,
+        sftp_known_hosts=None,
+        sftp_remote_root="/volume1/.nas-photosync-smoke-test",
+    )
+    assert resolve_sftp_settings(base) is None
+
+    args = SimpleNamespace(**vars(base))
+    args.backends = ["sftp"]
+    with pytest.raises(SmokeError, match="SFTP 主机"):
+        resolve_sftp_settings(args)
+
+
+@requires_dev_scripts
+def test_smoke_remote_settings_parse(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """冒烟 SFTP/WebDAV 参数解析接受有效配置并拒绝明文 HTTP"""
+    monkeypatch.syspath_prepend(str(DEV_SCRIPTS_DIR))
+    from smoke.models import SftpSettings, SmokeError
+    from smoke.remotes import resolve_sftp_settings, resolve_webdav_settings
+
+    key = tmp_path / "id_ed25519"
+    known_hosts = tmp_path / "known_hosts"
+    key.write_text("key", encoding="utf-8")
+    known_hosts.write_text("host", encoding="utf-8")
+    sftp_args = SimpleNamespace(
+        backends=["sftp"],
+        sftp_config=None,
+        sftp_host="nas.local",
+        sftp_user="user",
+        sftp_port=2222,
+        sftp_key=str(key),
+        sftp_known_hosts=str(known_hosts),
+        sftp_remote_root="/volume1/.nas-photosync-smoke-test",
+    )
+    sftp = resolve_sftp_settings(sftp_args)
+    assert isinstance(sftp, SftpSettings)
+    assert sftp.host == "nas.local"
+    assert sftp.port == 2222
+
+    bad_port = SimpleNamespace(**vars(sftp_args))
+    bad_port.sftp_port = 0
+    with pytest.raises(SmokeError, match="1-65535"):
+        resolve_sftp_settings(bad_port)
+
+    no_root = SimpleNamespace(**vars(sftp_args))
+    no_root.sftp_remote_root = ""
+    with pytest.raises(SmokeError, match="sftp-remote-root"):
+        resolve_sftp_settings(no_root)
+
+    webdav_args = SimpleNamespace(
+        backends=["webdav"],
+        webdav_config=None,
+        webdav_url="https://nas.example.test:5006/",
+        webdav_user="user",
+        webdav_password_file="/tmp/webdav.pass",
+        webdav_ca_file="",
+        webdav_server_name="",
+        webdav_remote_root="/WebDAVTest/.nas-photosync-smoke-test",
+    )
+    webdav = resolve_webdav_settings(webdav_args)
+    assert webdav is not None
+    assert webdav.url == "https://nas.example.test:5006/"
+    assert webdav.verify_tls is True
+
+    plain_http = SimpleNamespace(**vars(webdav_args))
+    plain_http.webdav_url = "http://nas.example.test:5006/"
+    with pytest.raises(SmokeError, match="明文 HTTP"):
+        resolve_webdav_settings(plain_http)
+
+    webdav_args.backends = ["local"]
+    assert resolve_webdav_settings(webdav_args) is None
 
 
 @requires_dev_scripts

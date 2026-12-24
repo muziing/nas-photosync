@@ -1,13 +1,19 @@
-"""
-文件扫描模块测试
-"""
+"""文件扫描模块测试"""
 
+from __future__ import annotations
+
+import logging
+import os
 from datetime import UTC, datetime
+from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
 
-from nas_photosync.media.scanner import PhotoFile, PhotoScanner
+import nas_photosync.media.scanner as scanner_module
+from nas_photosync.core.photo import PhotoFile
+from nas_photosync.media.scanner import PhotoScanner
 
 
 class TestPhotoScanner:
@@ -827,3 +833,591 @@ def test_zero_byte_sidecar_and_disabled_video_are_not_counted(tmp_path, caplog):
     assert [item.filename for item in photos] == ["a.JPG"]
     assert "sidecar file" not in caplog.text
     assert "video file" not in caplog.text
+
+
+def _make_card(root: Path) -> Path:
+    """构造包含多种边界文件的卡片目录"""
+    dcim = root / "DCIM" / "100TEST"
+    dcim.mkdir(parents=True)
+    (dcim / "IMG_0001.JPG").write_bytes(b"jpg-one")
+    (dcim / "CLIP_0001.MP4").write_bytes(b"mp4-one")
+    (dcim / "IMG_0001.XML").write_bytes(b"<xml/>")
+    (dcim / "EMPTY.JPG").write_bytes(b"")
+
+    private = root / "PRIVATE" / "M4ROOT" / "CLIP"
+    private.mkdir(parents=True)
+    (private / "CLIP_0002.MP4").write_bytes(b"mp4-two")
+
+    system = root / "System Volume Information"
+    system.mkdir()
+    (system / "INDEX.JPG").write_bytes(b"system")
+
+    (root / "NOTES.TXT").write_text("notes", encoding="utf-8")
+    return root
+
+
+def test_scan_card_splits_scope_and_sidecars(tmp_path: Path) -> None:
+    """同步范围、超范围、侧车、未知扩展名和空文件分别统计"""
+    card = _make_card(tmp_path / "card")
+    scanner = PhotoScanner(include_videos=True)
+
+    result = scanner.scan_card(card)
+
+    assert {item.filename for item in result.photos} == {
+        "IMG_0001.JPG",
+        "CLIP_0001.MP4",
+    }
+    assert [item.filename for item in result.out_of_scope] == ["CLIP_0002.MP4"]
+    assert result.sidecars[".xml"] == 1
+    assert result.unknown_extensions[".txt"] == 1
+    assert [item.filename for item in result.empty_media] == ["EMPTY.JPG"]
+    assert result.skipped_videos == 0
+
+
+def test_scan_card_respects_include_videos(tmp_path: Path) -> None:
+    """关闭视频时同步范围和超范围都不包含视频，但统计跳过数量"""
+    card = _make_card(tmp_path / "card")
+    scanner = PhotoScanner(include_videos=False)
+
+    result = scanner.scan_card(card)
+
+    assert {item.filename for item in result.photos} == {"IMG_0001.JPG"}
+    assert result.out_of_scope == []
+    assert result.skipped_videos == 2
+
+
+def test_scan_card_skips_symlinked_media(tmp_path: Path) -> None:
+    """符号链接媒体不参与扫描"""
+    card = tmp_path / "card"
+    dcf = card / "DCIM" / "100TEST"
+    dcf.mkdir(parents=True)
+    real = dcf / "REAL.JPG"
+    real.write_bytes(b"jpg")
+    try:
+        (dcf / "LINK.JPG").symlink_to(real)
+    except OSError as exc:
+        # 未开启开发者模式且非管理员时，Windows 普通会话没有创建符号链接的
+        # 特权（WinError 1314），此时无法构造符号链接样本，跳过而不是判失败。
+        if getattr(exc, "winerror", None) == 1314:
+            pytest.skip("当前 Windows 会话没有创建符号链接的权限")
+        raise
+
+    result = PhotoScanner(include_videos=True).scan_card(card)
+
+    assert {item.filename for item in result.photos} == {"REAL.JPG"}
+
+
+def test_scan_card_ignores_zero_byte_sidecar_and_unknown(tmp_path: Path) -> None:
+    """0 字节侧车/未知文件和 0 字节视频不计数"""
+    card = tmp_path / "card"
+    dcf = card / "DCIM" / "100TEST"
+    dcf.mkdir(parents=True)
+    (dcf / "IMG.JPG").write_bytes(b"jpg")
+    (dcf / "ZERO.MP4").write_bytes(b"")
+    (dcf / "ZERO.XML").write_bytes(b"")
+    (card / "ZERO.TXT").write_bytes(b"")
+
+    result = PhotoScanner(include_videos=False).scan_card(card)
+
+    assert result.sidecars == {}
+    assert result.unknown_extensions == {}
+    assert result.skipped_videos == 0
+
+
+class _FakeScandir:
+    """模拟 os.scandir 的上下文管理器"""
+
+    def __init__(self, entries):
+        self._entries = entries
+
+    def __enter__(self):
+        return iter(self._entries)
+
+    def __exit__(self, *exc_info):
+        return False
+
+
+class _FakeEntry:
+    """模拟 os.DirEntry"""
+
+    def __init__(
+        self,
+        name: str,
+        *,
+        is_dir: bool = False,
+        is_file: bool = True,
+        is_file_error: Exception | None = None,
+        stat_error: Exception | None = None,
+    ) -> None:
+        self.name = name
+        self.path = f"/fake/{name}"
+        self._is_dir = is_dir
+        self._is_file = is_file
+        self._is_file_error = is_file_error
+        self._stat_error = stat_error
+
+    def is_dir(self, follow_symlinks: bool = False) -> bool:
+        return self._is_dir
+
+    def is_file(self, follow_symlinks: bool = False) -> bool:
+        if self._is_file_error is not None:
+            raise self._is_file_error
+        return self._is_file
+
+    def stat(self, follow_symlinks: bool = False):
+        if self._stat_error is not None:
+            raise self._stat_error
+        return MagicMock(st_size=10, st_mtime=1000.0, st_mtime_ns=1000_000_000_000)
+
+
+class TestScannerEdgeCases:
+    """扫描器边缘情况测试"""
+
+    def test_scan_with_unreadable_file(self, tmp_path):
+        """测试扫描不可读文件"""
+        scanner = PhotoScanner()
+
+        # 创建正常文件
+        normal_file = tmp_path / "DSC_0001.JPG"
+        normal_file.write_bytes(b"normal_data")
+
+        # 扫描应该成功找到可读文件
+        photos = scanner.scan_directory(tmp_path)
+        assert len(photos) >= 1
+
+    def test_calculate_sha256_with_empty_file(self, tmp_path):
+        """测试计算空文件的 SHA-256"""
+        scanner = PhotoScanner()
+        empty_file = tmp_path / "empty.JPG"
+        empty_file.write_bytes(b"")
+
+        content_hash = scanner.calculate_sha256(empty_file)
+        # 空文件的 SHA-256 是固定值
+        assert content_hash == (
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        )
+
+    def test_calculate_sha256_with_large_file(self, tmp_path):
+        """测试计算大文件的 SHA-256"""
+        scanner = PhotoScanner()
+        large_file = tmp_path / "large.JPG"
+        large_file.write_bytes(b"x" * (1024 * 1024))
+
+        content_hash = scanner.calculate_sha256(large_file, chunk_size=1024)
+        assert len(content_hash) == 64
+
+    def test_calculate_hashes_with_error(self, tmp_path):
+        """测试批量计算哈希时出现错误"""
+        scanner = PhotoScanner()
+
+        photo1 = PhotoFile(
+            path=tmp_path / "DSC_0001.JPG",
+            filename="DSC_0001.JPG",
+            size=5,
+            modification_time=1000.0,
+        )
+        photo1.path.write_bytes(b"data1")
+
+        # 创建一个不存在的文件
+        photo2 = PhotoFile(
+            path=tmp_path / "nonexistent.JPG",
+            filename="nonexistent.JPG",
+            size=100,
+            modification_time=2000.0,
+        )
+
+        photos = scanner.calculate_hashes([photo1, photo2])
+        # 第一个应该有哈希值，第二个应该没有
+        assert photos[0].content_hash is not None
+        assert photos[1].content_hash is None
+
+
+class TestScannerEdgeBranches:
+    """扫描器异常与深度分支测试"""
+
+    def test_max_depth_zero_skips_subdirectories(self, tmp_path):
+        """max_depth=0 时不进入任何子目录"""
+        dcim = tmp_path / "DCIM"
+        nested = dcim / "100NZ502"
+        nested.mkdir(parents=True)
+        (nested / "DSC_0001.JPG").write_bytes(b"data")
+        (dcim / "ROOT.JPG").write_bytes(b"data")
+
+        assert [
+            photo.filename
+            for photo in PhotoScanner(max_depth=0).scan_directory(tmp_path)
+        ] == ["ROOT.JPG"]
+
+    def test_entry_os_error_is_skipped(self, monkeypatch):
+        """目录项读取异常时跳过该条目"""
+        bad = _FakeEntry("bad.JPG", is_file_error=OSError("denied"))
+        not_a_file = _FakeEntry("not-file.JPG", is_file=False)
+        good = _FakeEntry("good.JPG")
+        monkeypatch.setattr(
+            scanner_module.os,
+            "scandir",
+            lambda _p: _FakeScandir([bad, not_a_file, good]),
+        )
+
+        photos = PhotoScanner().scan_directory(scanner_module.Path("/fake"))
+
+        assert [photo.filename for photo in photos] == ["good.JPG"]
+
+    def test_stat_error_is_logged_and_skipped(self, monkeypatch, caplog):
+        """stat 失败时记录错误但继续扫描"""
+        import logging
+
+        bad = _FakeEntry("bad.JPG", stat_error=OSError("busy"))
+        good = _FakeEntry("good.JPG")
+        monkeypatch.setattr(
+            scanner_module.os, "scandir", lambda _p: _FakeScandir([bad, good])
+        )
+
+        with caplog.at_level(logging.ERROR):
+            photos = PhotoScanner().scan_directory(scanner_module.Path("/fake"))
+
+        assert [photo.filename for photo in photos] == ["good.JPG"]
+        assert "Cannot read file" in caplog.text
+
+    def test_read_exif_datetime_delegates_to_exif_module(self, tmp_path):
+        """read_exif_datetime 委托给 exif 模块"""
+        path = tmp_path / "a.JPG"
+        with patch(
+            "nas_photosync.media.scanner.exif.read_exif_datetime",
+            return_value="sentinel",
+        ) as read:
+            assert PhotoScanner().read_exif_datetime(path) == "sentinel"
+
+        read.assert_called_once_with(path)
+
+
+posix_only = pytest.mark.skipif(
+    os.name != "posix",
+    reason="POSIX filesystem is required for control-character/raw byte names",
+)
+
+
+def _write_raw_named_file(directory: Path, raw_name: bytes, data: bytes) -> None:
+    """按原始字节文件名创建文件，用于模拟非法 UTF-8 文件名"""
+    raw_path = os.path.join(os.fsencode(directory), raw_name)
+    fd = os.open(raw_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        os.write(fd, data)
+    finally:
+        os.close(fd)
+
+
+class TestScannerFilenameSafety:
+    """扫描入口的文件名校验与规范化测试"""
+
+    @posix_only
+    def test_scan_directory_skips_control_names_and_sanitizes_printable(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """控制字符文件名被跳过并告警，可打印危险字符被安全替换"""
+        (tmp_path / "DSC_0001.JPG").write_bytes(b"normal")
+        (tmp_path / 'bad"name:1.JPG').write_bytes(b"printable")
+        (tmp_path / "trail.JPG...  ").write_bytes(b"trailing")
+        (tmp_path / "CON.JPG").write_bytes(b"reserved")
+        (tmp_path / "evil\nname.JPG").write_bytes(b"newline")
+        (tmp_path / "esc\x1b[31m.JPG").write_bytes(b"ansi")
+        (tmp_path / "back\\slash.JPG").write_bytes(b"backslash")
+        (tmp_path / "brack[1].JPG").write_bytes(b"brackets")
+        _write_raw_named_file(tmp_path, b"raw\xffname.JPG", b"invalid-utf8")
+
+        with caplog.at_level(logging.WARNING):
+            photos = PhotoScanner().scan_directory(tmp_path)
+
+        assert sorted(photo.filename for photo in photos) == sorted(
+            [
+                "DSC_0001.JPG",
+                "bad_name_1.JPG",
+                "trail.JPG",
+                "_CON.JPG",
+                "brack_1_.JPG",
+            ]
+        )
+        assert "Skipping unsafe file name" in caplog.text
+        for photo in photos:
+            assert "\n" not in photo.filename
+            assert "\x1b" not in photo.filename
+            assert "\\" not in photo.filename
+            assert '"' not in photo.filename
+            assert "[" not in photo.filename
+            assert "]" not in photo.filename
+            # 源文件路径仍指向卡上的真实文件
+            assert photo.path.exists()
+        assert os.fsdecode(b"raw\xffname.JPG") not in {
+            photo.filename for photo in photos
+        }
+
+    @posix_only
+    def test_scan_card_skips_unsafe_names_in_out_of_scope(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """整卡扫描同样过滤危险文件名并规范化超范围媒体名称"""
+        dcim = tmp_path / "DCIM" / "100CANON"
+        dcim.mkdir(parents=True)
+        (dcim / "DSC_0001.JPG").write_bytes(b"in-scope")
+        other = tmp_path / "OTHER"
+        other.mkdir()
+        (other / "ok.JPG").write_bytes(b"ok")
+        (other / "CON.JPG").write_bytes(b"reserved")
+        (other / "evil\x1bname.JPG").write_bytes(b"control")
+        _write_raw_named_file(other, b"raw\xff.JPG", b"invalid-utf8")
+
+        with caplog.at_level(logging.WARNING):
+            result = PhotoScanner().scan_card(tmp_path)
+
+        assert [photo.filename for photo in result.photos] == ["DSC_0001.JPG"]
+        assert sorted(photo.filename for photo in result.out_of_scope) == [
+            "_CON.JPG",
+            "ok.JPG",
+        ]
+        assert "Skipping unsafe file name" in caplog.text
+
+
+_test_scanner_security__posix_only = pytest.mark.skipif(
+    os.name != "posix",
+    reason="POSIX symlink semantics are required",
+)
+
+
+def _matching_photo(path: Path) -> PhotoFile:
+    """按文件当前状态构造完整快照"""
+    info = path.lstat()
+    return PhotoFile(
+        path=path,
+        filename=path.name,
+        size=info.st_size,
+        modification_time=info.st_mtime,
+        modification_time_ns=info.st_mtime_ns,
+        inode=info.st_ino,
+        device=info.st_dev,
+    )
+
+
+def test_scan_records_inode_and_device(tmp_path: Path) -> None:
+    """扫描结果记录 inode/device 供后续哈希与复制校验"""
+    file_path = tmp_path / "DSC_0001.JPG"
+    file_path.write_bytes(b"photo")
+    info = file_path.lstat()
+
+    photos = PhotoScanner().scan_directory(tmp_path)
+
+    assert len(photos) == 1
+    assert photos[0].inode == info.st_ino
+    assert photos[0].device == info.st_dev
+
+
+class _ZeroInodeEntry:
+    """模拟 Windows DirEntry.stat 返回 inode/device 为 0 的目录项"""
+
+    def __init__(self, path: Path) -> None:
+        self.name = path.name
+        self.path = str(path)
+        self._stat = path.stat()
+
+    def is_dir(self, follow_symlinks: bool = False) -> bool:
+        return False
+
+    def is_file(self, follow_symlinks: bool = False) -> bool:
+        return True
+
+    def stat(self, follow_symlinks: bool = False) -> SimpleNamespace:
+        return SimpleNamespace(
+            st_ino=0,
+            st_dev=0,
+            st_size=self._stat.st_size,
+            st_mtime=self._stat.st_mtime,
+            st_mtime_ns=self._stat.st_mtime_ns,
+        )
+
+
+class _TestScannerSecurityFakeScandir:
+    """仅返回给定目录项的 scandir 替身"""
+
+    def __init__(self, entries: list[_ZeroInodeEntry]) -> None:
+        self._entries = entries
+
+    def __enter__(self) -> list[_ZeroInodeEntry]:
+        return self._entries
+
+    def __exit__(self, *exc_info: object) -> bool:
+        return False
+
+
+def test_scan_falls_back_to_lstat_when_dirent_identity_is_zero(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """DirEntry 不提供真实 inode/device 时改用 lstat 获取一致快照"""
+    file_path = tmp_path / "DSC_0001.JPG"
+    file_path.write_bytes(b"photo")
+    info = file_path.lstat()
+    entry = _ZeroInodeEntry(file_path)
+    monkeypatch.setattr(
+        scanner_module.os,
+        "scandir",
+        lambda _p: _TestScannerSecurityFakeScandir([entry]),
+    )
+
+    photos = PhotoScanner().scan_directory(tmp_path)
+
+    assert len(photos) == 1
+    assert photos[0].inode == info.st_ino
+    assert photos[0].device == info.st_dev
+
+
+def test_scan_skips_when_identity_fallback_lstat_fails(
+    tmp_path: Path, monkeypatch, caplog
+) -> None:
+    """回退 lstat 失败时记录错误并跳过该文件"""
+    file_path = tmp_path / "DSC_0001.JPG"
+    file_path.write_bytes(b"photo")
+    entry = _ZeroInodeEntry(file_path)
+    entry.path = str(tmp_path / "missing.JPG")
+    monkeypatch.setattr(
+        scanner_module.os,
+        "scandir",
+        lambda _p: _TestScannerSecurityFakeScandir([entry]),
+    )
+
+    with caplog.at_level("ERROR"):
+        photos = PhotoScanner().scan_directory(tmp_path)
+
+    assert photos == []
+    assert "Cannot read file" in caplog.text
+
+
+def test_scan_skips_when_identity_fallback_is_not_regular(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """回退 lstat 发现非普通文件时跳过"""
+    directory = tmp_path / "DSC_0001.JPG"
+    directory.mkdir()
+    entry = _ZeroInodeEntry(directory)
+    monkeypatch.setattr(
+        scanner_module.os,
+        "scandir",
+        lambda _p: _TestScannerSecurityFakeScandir([entry]),
+    )
+
+    assert PhotoScanner().scan_directory(tmp_path) == []
+
+
+def test_scan_card_stat_error_is_skipped(tmp_path: Path, monkeypatch) -> None:
+    """scan_card 遍历遇到 lstat 失败时跳过该文件"""
+    notes = tmp_path / "notes.txt"
+    notes.write_text("note", encoding="utf-8")
+    real_lstat = Path.lstat
+
+    def fail_lstat(self: Path):
+        if self == notes:
+            raise OSError("lstat failed")
+        return real_lstat(self)
+
+    scanner = PhotoScanner()
+    monkeypatch.setattr(Path, "lstat", fail_lstat)
+    # scan_directory 也会经过 lstat；仅验证 scan_card 不因单个文件失败崩溃
+    scan = scanner.scan_card(tmp_path)
+    assert scan.unknown_extensions == {}
+
+
+def test_calculate_hashes_rejects_snapshot_mismatch(tmp_path: Path, caplog) -> None:
+    """源文件与扫描快照不一致时不产生哈希"""
+    path = tmp_path / "DSC_0001.JPG"
+    path.write_bytes(b"photo")
+    photo = _matching_photo(path)
+    photo.size += 1
+
+    with caplog.at_level("ERROR"):
+        result = PhotoScanner().calculate_hashes([photo])
+
+    assert result[0].content_hash is None
+    assert "changed before hashing" in caplog.text
+
+
+def test_calculate_hashes_detects_change_during_read(
+    tmp_path: Path, monkeypatch, caplog
+) -> None:
+    """读取期间 fstat 变化时拒绝哈希结果"""
+    path = tmp_path / "DSC_0001.JPG"
+    path.write_bytes(b"photo")
+    photo = _matching_photo(path)
+    real_fstat = scanner_module.os.fstat
+    calls = 0
+
+    def fake_fstat(fd: int):
+        nonlocal calls
+        result = real_fstat(fd)
+        if result.st_ino == photo.inode:
+            calls += 1
+            if calls == 3:
+                return SimpleNamespace(
+                    st_size=result.st_size + 1,
+                    st_mtime_ns=result.st_mtime_ns,
+                    st_ino=result.st_ino,
+                    st_dev=result.st_dev,
+                )
+        return result
+
+    monkeypatch.setattr(scanner_module.os, "fstat", fake_fstat)
+    with caplog.at_level("ERROR"):
+        result = PhotoScanner().calculate_hashes([photo])
+
+    assert result[0].content_hash is None
+    assert "changed during hashing" in caplog.text
+
+
+@_test_scanner_security__posix_only
+def test_calculate_sha256_rejects_symlink(tmp_path: Path) -> None:
+    """calculate_sha256 不跟随符号链接"""
+    real = tmp_path / "real.JPG"
+    real.write_bytes(b"photo")
+    link = tmp_path / "link.JPG"
+    link.symlink_to(real)
+
+    scanner = PhotoScanner()
+    with pytest.raises(OSError):
+        scanner.calculate_sha256(link)
+    assert real.read_bytes() == b"photo"
+
+
+def test_calculate_sha256_closes_fd_on_fdopen_failure(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """fdopen 失败时关闭已打开 fd"""
+    path = tmp_path / "a.JPG"
+    path.write_bytes(b"photo")
+
+    def fail_fdopen(*args, **kwargs):
+        raise OSError("fdopen failed")
+
+    monkeypatch.setattr(scanner_module.os, "fdopen", fail_fdopen)
+    with pytest.raises(OSError, match="fdopen failed"):
+        PhotoScanner().calculate_sha256(path)
+
+
+@_test_scanner_security__posix_only
+def test_scan_card_skips_file_that_becomes_symlink_after_check(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """is_file 之后 lstat 发现符号链接的竞态文件被跳过"""
+    card = tmp_path / "card"
+    card.mkdir()
+    notes = card / "notes.txt"
+    notes.write_text("note", encoding="utf-8")
+    outside = tmp_path / "outside.txt"
+    outside.write_text("x", encoding="utf-8")
+    link = card / "link.txt"
+    link.symlink_to(outside)
+    real_lstat = Path.lstat
+
+    def swapped_lstat(self: Path):
+        if self == notes:
+            return real_lstat(link)
+        return real_lstat(self)
+
+    monkeypatch.setattr(Path, "lstat", swapped_lstat)
+    scan = PhotoScanner().scan_card(card)
+    assert scan.unknown_extensions == {}

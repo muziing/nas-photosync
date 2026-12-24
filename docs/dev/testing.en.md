@@ -2,7 +2,7 @@
 
 > Document type: Development Documentation / Testing Guide
 > Status: Current
-> Last updated: 2026-12-23
+> Last updated: 2026-12-24
 > Audience: Maintainers and contributors who write automated tests, perform regressions, or conduct real-device acceptance
 >
 > Related documentation:
@@ -17,7 +17,7 @@
 
 ## 1. Test Layering and Directory
 
-Test directory mirrors the source code package: `tests/app/`, `tests/cli/`, `tests/core/`, `tests/integration/`, `tests/ledger/`, `tests/media/`, `tests/platforms/`, `tests/source/`, `tests/storage/`, `tests/sync/`, `tests/target/`, plus cross-module tests such as `test_architecture.py`, `test_docs_links.py`, `test_docs_site.py`, `test_packaging.py`, `test_supply_chain.py`.
+Test directories mirror the source code package layer by layer: `tests/app/`, `tests/cli/` (including `tests/cli/commands/`), `tests/core/`, `tests/integration/`, `tests/ledger/`, `tests/media/`, `tests/platforms/`, `tests/source/`, `tests/storage/`, `tests/sync/`, `tests/target/`, plus cross-module tests such as `test_architecture.py`, `test_docs_links.py`, `test_docs_site.py`, `test_packaging.py`, `test_supply_chain.py`.
 
 | Layer | Location | Focus |
 |---|---|---|
@@ -27,7 +27,7 @@ Test directory mirrors the source code package: `tests/app/`, `tests/cli/`, `tes
 
 Convention:
 
-- One source code module corresponds to one `test_<module>.py`; edge cases are placed in the same directory `test_<module>_edge.py`, without using a global `test_edge_cases.py`;
+- Strictly one test file per module: each non-`__init__.py` source module has exactly one `test_<module>.py` in the mirrored directory; edge, security, and feature cases are all merged into that file, and no additional `test_<module>_edge.py` or other split test files are added; cross-module integration tests go in `tests/integration/`, and repository-level contract tests go in the `tests/` root;
 - Test file naming `test_*.py`, test functions `test_*`; class names correspond to the class or function group under test;
 - Integration tests are placed in `tests/integration/`, covering watch flow, local backend, read-only cards, scripts, WebDAV integration, and packaging contracts;
 - pytest uses `--import-mode=importlib` and `pythonpath = ["src"]`, without modifying `sys.path`;

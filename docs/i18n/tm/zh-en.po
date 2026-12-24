@@ -5403,8 +5403,8 @@ msgstr "A file `ignored` and no location"
 msgid "一个文件哈希不在账本"
 msgstr "A file hash is not in the ledger"
 
-msgid "一个源码模块对应一个 `test_<module>.py`；边缘用例放同目录 `test_<module>_edge.py`，不使用全局 `test_edge_cases.py`；"
-msgstr "One source code module corresponds to one `test_<module>.py`; edge cases are placed in the same directory `test_<module>_edge.py`, without using a global `test_edge_cases.py`;"
+msgid "严格一模块一测试文件：每个非 `__init__.py` 源码模块在镜像目录下恰有一个 `test_<module>.py`，边界、安全与功能用例全部并入该文件，不再新增 `test_<module>_edge.py` 或其他拆分测试文件；跨模块集成测试放 `tests/integration/`，仓库级契约测试放 `tests/` 根目录；"
+msgstr "Strictly one test file per module: each non-`__init__.py` source module has exactly one `test_<module>.py` in the mirrored directory; edge, security, and feature cases are all merged into that file, and no additional `test_<module>_edge.py` or other split test files are added; cross-module integration tests go in `tests/integration/`, and repository-level contract tests go in the `tests/` root;"
 
 msgid "一次上传的核心数据流："
 msgstr "The core data flow for a single upload:"
@@ -7509,8 +7509,8 @@ msgstr "Implement `cmd_xxx(args)` in the corresponding domain module in `cli/com
 msgid "在 `cli/parser.py` 注册子命令和参数，设置 `func`。"
 msgstr "Register subcommands and parameters in `cli/parser.py`, setting `func`."
 
-msgid "在 `tests/app/test_config.py` 或 `test_config_edge.py` 增加默认值、非法值、配置合并与迁移测试。"
-msgstr "Add default values, illegal value checks, configuration merging, and migration tests in `tests/app/test_config.py` or `test_config_edge.py`."
+msgid "在 `tests/app/test_config.py` 增加默认值、非法值、配置合并与迁移测试。"
+msgstr "Add default values, illegal value checks, configuration merging, and migration tests in `tests/app/test_config.py`."
 
 msgid "在 `tests/cli/` 增加参数、退出码与 JSON 输出测试；必要时加集成测试。"
 msgstr "Add parameters, exit codes, and JSON output tests in `tests/cli/`; add integration tests when necessary."
@@ -10132,8 +10132,8 @@ msgstr "Unified test directories and naming, dependency injection and stubs, qua
 msgid "测试目录镜像源码包，测试分层、依赖注入与质量门禁见 [`testing.md`](testing.md)，常用命令见 [`development.md`](development.md) §2.3。修改架构或依赖边界时至少运行："
 msgstr "The test directory mirrors the source code package; layered testing, dependency injection, and quality gates are in [`testing.md`](testing.md), and common commands are in [`development.md`](development.md) §2.3. When modifying architecture or dependency boundaries, run at least:"
 
-msgid "测试目录镜像源码包：`tests/app/`、`tests/cli/`、`tests/core/`、`tests/integration/`、`tests/ledger/`、`tests/media/`、`tests/platforms/`、`tests/source/`、`tests/storage/`、`tests/sync/`、`tests/target/`，另有跨模块测试如 `test_architecture.py`、`test_docs_links.py`、`test_docs_site.py`、`test_packaging.py`、`test_supply_chain.py`。"
-msgstr "Test directory mirrors the source code package: `tests/app/`, `tests/cli/`, `tests/core/`, `tests/integration/`, `tests/ledger/`, `tests/media/`, `tests/platforms/`, `tests/source/`, `tests/storage/`, `tests/sync/`, `tests/target/`, plus cross-module tests such as `test_architecture.py`, `test_docs_links.py`, `test_docs_site.py`, `test_packaging.py`, `test_supply_chain.py`."
+msgid "测试目录逐层镜像源码包：`tests/app/`、`tests/cli/`（含 `tests/cli/commands/`）、`tests/core/`、`tests/integration/`、`tests/ledger/`、`tests/media/`、`tests/platforms/`、`tests/source/`、`tests/storage/`、`tests/sync/`、`tests/target/`，另有跨模块测试如 `test_architecture.py`、`test_docs_links.py`、`test_docs_site.py`、`test_packaging.py`、`test_supply_chain.py`。"
+msgstr "Test directories mirror the source code package layer by layer: `tests/app/`, `tests/cli/` (including `tests/cli/commands/`), `tests/core/`, `tests/integration/`, `tests/ledger/`, `tests/media/`, `tests/platforms/`, `tests/source/`, `tests/storage/`, `tests/sync/`, `tests/target/`, plus cross-module tests such as `test_architecture.py`, `test_docs_links.py`, `test_docs_site.py`, `test_packaging.py`, `test_supply_chain.py`."
 
 msgid "测试配置模板"
 msgstr "Test configuration template"

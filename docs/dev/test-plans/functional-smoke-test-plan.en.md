@@ -2,7 +2,7 @@
 
 > Document type: Real-device Acceptance Test Plan / Semi-Automatic Smoke Testing Guide
 > Status: Current
-> Last updated: 2026-12-23
+> Last updated: 2026-12-24
 > Audience: Maintainers who need to quickly verify user behavior after modifying code on Linux or Windows
 >
 > Related documentation:
@@ -43,7 +43,7 @@ Functional smoke tests and existing automated tests share some user behaviors bu
 
 | Behavior | Main pytest coverage | Functional smoke testing |
 |---|---|---|
-| Configuration parsing, default values, invalid values, encoding errors | `tests/app/test_config*.py`, `tests/cli/test_config_commands.py` | End-to-end entry-point checks only for template generation/unconfigured doctor, etc. |
+| Configuration parsing, default values, invalid values, encoding errors | `tests/app/test_config.py`, `tests/app/test_config_parsers.py`, `tests/cli/commands/test_config.py` | End-to-end entry-point checks only for template generation/unconfigured doctor, etc. |
 | `inspect` / `preview` / parameter exit codes | `tests/cli/`, `tests/source/` | Verify actual directory behavior for synthetic camera cards, empty cards, and ordinary USB flash drives |
 | `sync` / `watch` / locks / hooks | `tests/integration/test_local_backend.py`, `test_watch_flow.py`, `tests/app/test_hooks.py` | Chain first sync, second fast skip, timeout, and hook-to-disk operations through real CLI subprocesses and an isolated file system |
 | WebDAV protocol, MOVE, TLS, no overwriting | `tests/target/test_webdav*.py`, `tests/integration/test_webdav_backend.py` | Verify the complete upload, verification, and conflict resolution paths on a real HTTP/WebDAV server |

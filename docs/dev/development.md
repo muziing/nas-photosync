@@ -180,7 +180,7 @@ sudo journalctl -u nas-photosync-trigger@* -f
 2. 需要校验时在 `app/config.py` / `config_parsers.py` / `config_models.py` 增加 property 或解析函数，明确非法值回退/异常策略。
 3. 在 `app/runtime.py` 或 `sync/pipeline.py` 消费配置；不要在业务模块直接读 YAML。
 4. 更新 [`../user/configuration.md`](../user/configuration.md) 的字段说明、默认值与适用平台，并同步英文镜像。
-5. 在 `tests/app/test_config.py` 或 `test_config_edge.py` 增加默认值、非法值、配置合并与迁移测试。
+5. 在 `tests/app/test_config.py` 增加默认值、非法值、配置合并与迁移测试。
 
 ---
 

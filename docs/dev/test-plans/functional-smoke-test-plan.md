@@ -2,7 +2,7 @@
 
 > 文档类型：实机验收测试计划 / 半自动化冒烟指南
 > 状态：当前
-> 最后更新：2026-12-23
+> 最后更新：2026-12-24
 > 读者：在 Linux 或 Windows 上修改代码后需要快速回归用户行为的维护者
 >
 > 相关文档：
@@ -52,7 +52,7 @@
 
 | 行为 | 主要 pytest 覆盖 | 功能冒烟定位 |
 |---|---|---|
-| 配置解析、默认值、非法值、编码错误 | `tests/app/test_config*.py`、`tests/cli/test_config_commands.py` | 只保留模板生成/未配置 doctor 等端到端入口检查 |
+| 配置解析、默认值、非法值、编码错误 | `tests/app/test_config.py`、`tests/app/test_config_parsers.py`、`tests/cli/commands/test_config.py` | 只保留模板生成/未配置 doctor 等端到端入口检查 |
 | `inspect` / `preview` / 参数退出码 | `tests/cli/`、`tests/source/` | 验证合成相机卡、空卡与普通 U 盘的真实目录行为 |
 | `sync` / `watch` / 锁 / 钩子 | `tests/integration/test_local_backend.py`、`test_watch_flow.py`、`tests/app/test_hooks.py` | 通过真实 CLI 子进程和隔离文件系统串联首次同步、二次快速跳过、超时与钩子落盘 |
 | WebDAV 协议、MOVE、TLS、不覆盖 | `tests/target/test_webdav*.py`、`tests/integration/test_webdav_backend.py` | 验证真实 HTTP/WebDAV 服务端上的整条上传、核验与冲突路径 |
