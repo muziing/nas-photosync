@@ -14,7 +14,7 @@ from nas_photosync.cli.commands.maintenance import (
     _parse_size,
 )
 from nas_photosync.cli.parser import build_parser
-from nas_photosync.media.formats import PHOTO_EXTENSIONS
+from nas_photosync.core.media import PHOTO_EXTENSIONS
 
 
 class TestParseSize:

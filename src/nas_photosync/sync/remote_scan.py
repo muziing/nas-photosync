@@ -24,8 +24,7 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from nas_photosync.media import exif, metadata
-from nas_photosync.media.formats import (
+from nas_photosync.core.media import (
     HEIF_EXTENSIONS,
     MEDIA_KIND_PHOTO,
     MEDIA_KIND_VIDEO,
@@ -33,6 +32,7 @@ from nas_photosync.media.formats import (
     extension_of,
     media_kind,
 )
+from nas_photosync.media import exif, metadata
 from nas_photosync.target.contracts import (
     RemoteBackend,
     RemoteFile,

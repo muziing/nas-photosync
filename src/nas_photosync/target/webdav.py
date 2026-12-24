@@ -85,8 +85,7 @@ _XML_DECLARATION_ENCODING = re.compile(
     re.IGNORECASE,
 )
 
-# WebDAV XML 命名空间与常用请求体
-_DAV_NS = "DAV:"
+# WebDAV 常用请求体
 _XML_PROPFIND_BODY = (
     b'<?xml version="1.0" encoding="utf-8"?>\n'
     b'<d:propfind xmlns:d="DAV:">\n'

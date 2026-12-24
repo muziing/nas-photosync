@@ -16,9 +16,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from nas_photosync.core.filenames import InvalidFilenameError, sanitize_filename
-from nas_photosync.core.photo import PhotoFile
-from nas_photosync.media import exif, metadata
-from nas_photosync.media.formats import (
+from nas_photosync.core.media import (
     AUXILIARY_EXTENSIONS,
     HEIF_EXTENSIONS,
     MEDIA_EXTENSIONS,
@@ -29,6 +27,8 @@ from nas_photosync.media.formats import (
     extension_of,
     media_kind,
 )
+from nas_photosync.core.photo import PhotoFile
+from nas_photosync.media import exif, metadata
 from nas_photosync.media.hashing import (
     HASH_CHUNK_SIZE,
     hash_photo_file,

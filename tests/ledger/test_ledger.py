@@ -7,6 +7,7 @@ from __future__ import annotations
 import hashlib
 from datetime import datetime, timedelta
 from pathlib import Path
+from unittest.mock import MagicMock
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -300,3 +301,25 @@ class TestTimezoneData:
         tz = ZoneInfo("Asia/Shanghai")
         moment = datetime(2026, 12, 5, 12, 0, tzinfo=tz)
         assert moment.utcoffset() == timedelta(hours=8)
+
+
+def test_pull_read_only_skips_ensure_dir(tmp_path):
+    """read_only=True 时只读列目录，不调用 ensure_dir"""
+    backend = MagicMock()
+    backend.list_files.return_value = []
+    paths = LedgerPaths(
+        remote_root="/ledger",
+        local_root=tmp_path / "local",
+        outbox_dir=tmp_path / "outbox",
+        host_id="host-1",
+    )
+    store = LedgerStore(tmp_path / "cache.db")
+    client = LedgerClient(backend, paths, store)
+    try:
+        assert client.pull(read_only=True) == 0
+        backend.ensure_dir.assert_not_called()
+
+        assert client.pull(read_only=False) == 0
+        backend.ensure_dir.assert_called_once_with("/ledger")
+    finally:
+        store.close()

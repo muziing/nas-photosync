@@ -30,13 +30,13 @@ from nas_photosync.core.events import (
     utc_now_iso,
 )
 from nas_photosync.core.filenames import contains_control_character
-from nas_photosync.ledger.client import LedgerClient
-from nas_photosync.media.formats import (
+from nas_photosync.core.media import (
     MEDIA_KIND_PHOTO,
     MEDIA_KIND_VIDEO,
     extension_of,
     media_kind,
 )
+from nas_photosync.ledger.client import LedgerClient
 from nas_photosync.media.renamer import original_filename
 from nas_photosync.media.timezone import TimezoneResolver
 from nas_photosync.storage.ledger_store import LedgerStore

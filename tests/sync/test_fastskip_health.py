@@ -8,7 +8,7 @@ from pathlib import Path
 
 from nas_photosync.core.photo import PhotoFile
 from nas_photosync.storage.ledger_store import ProcessedMetadata
-from nas_photosync.sync.fastskip_health import _check_exif_health, _check_mtime_health
+from nas_photosync.sync.fastskip import _check_exif_health, _check_mtime_health
 
 HASH_A = "a" * 64
 EXIF = "2026-12-01T17:12:30"

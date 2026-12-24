@@ -65,7 +65,7 @@ uv run pre-commit run --all-files
 - 用户文档放 `docs/user/`，开发文档放 `docs/dev/`；
 - 文档站点部署在 <https://nas-photosync.muzing.top/>（中文根路径，英文 `/en/`），站点配置见 `mkdocs.yml`；
 - 新文档必须加入 `docs/README.md` 对应地图；
-- 用户文档必须中英双语：中文为准，英文镜像放 `docs/user/` 同目录、以 `.en.md` 结尾，根入口英文为 `README.en.md`；开发文档只保留中文；
+- 用户文档与开发文档均必须中英双语：中文为准，英文镜像放中文文件同目录、以 `.en.md` 结尾，根入口英文为 `README.en.md`；开发文档英文镜像通过 `devtools/i18n/translate_docs.py` 维护；
 - 文档标题下保留“文档类型 / 状态 / 最后更新”等元数据；
 - 站点内互相链接使用相对链接；引用不进入文档站点的仓库文件（如`docs/README.md`、`scripts/README.md`）时使用 GitHub 仓库绝对 URL，并在文字中标注“GitHub 仓库文件”（规则见`docs/README.md` 第 8 节）；
 - 文档元数据、围栏代码块语言标记、用户文档中英文镜像示例一致性与仓库路径引用由 `devtools/checks/check-docs.py` 检查，文档链接由 `tests/test_docs_links.py` 检查，命令见 [`docs/dev/development.md`](docs/dev/development.md) §2.3；

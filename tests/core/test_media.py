@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from nas_photosync.media.formats import (
+from nas_photosync.core.media import (
     MEDIA_EXTENSIONS,
     MEDIA_KIND_PHOTO,
     MEDIA_KIND_VIDEO,

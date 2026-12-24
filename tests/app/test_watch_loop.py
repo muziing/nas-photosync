@@ -15,6 +15,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+import nas_photosync.app.watch as watch_module
 import nas_photosync.app.watch_loop as loop_module
 from nas_photosync.app.config import Config
 from nas_photosync.app.watch import INTERRUPTIBLE_SLEEP_STEP
@@ -127,7 +128,7 @@ class TestWatchLoop:
     def test_invalid_eject_override_returns_two(self, tmp_path, monkeypatch):
         """卸载覆盖失败时返回 2"""
         config = make_config(tmp_path)
-        monkeypatch.setattr(loop_module, "_apply_eject_override", lambda *a: False)
+        monkeypatch.setattr(watch_module, "_apply_eject_override", lambda *a: False)
         assert watch_loop(config) == 2
 
     @POSIX_SIGNALS_ONLY
@@ -276,7 +277,7 @@ class TestWatchLoopRobustness:
         config._config["source"]["watch"][key] = value
         notify = MagicMock()
         with pytest.MonkeyPatch.context() as mp:
-            mp.setattr(loop_module, "_notify_watch_issue", notify)
+            mp.setattr(watch_module, "_notify_watch_issue", notify)
             assert watch_loop(config) == 2
         assert notify.call_args.kwargs["hook_status"] == "watch_config_error"
 
@@ -296,11 +297,11 @@ class TestWatchLoopRobustness:
     def test_non_finite_override_returns_two(self, tmp_path, kwargs):
         """NaN/Infinity/溢出/超大的 CLI 覆盖值返回 2"""
         config = make_config(tmp_path)
-        hook = MagicMock()
+        notify = MagicMock()
         with pytest.MonkeyPatch.context() as mp:
-            mp.setattr(loop_module, "_emit_watch_hook", hook)
+            mp.setattr(watch_module, "_notify_watch_issue", notify)
             assert watch_loop(config, **kwargs) == 2
-        assert hook.call_args.kwargs["status"] == "watch_config_error"
+        assert notify.call_args.kwargs["hook_status"] == "watch_config_error"
 
     def test_wait_for_removal_interruptible_sleep(self, tmp_path, monkeypatch):
         """等待卡片移除的轮询分段可被停止请求中断"""

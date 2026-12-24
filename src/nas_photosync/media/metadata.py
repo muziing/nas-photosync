@@ -10,13 +10,13 @@ from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
 
-from nas_photosync.media import exif, heif, video_meta
-from nas_photosync.media.exif import ExifInfo
-from nas_photosync.media.formats import (
+from nas_photosync.core.media import (
     HEIF_EXTENSIONS,
     VIDEO_EXTENSIONS,
     extension_of,
 )
+from nas_photosync.media import exif, heif, video_meta
+from nas_photosync.media.exif import ExifInfo
 
 
 def read_media_info(path: Path) -> ExifInfo | None:

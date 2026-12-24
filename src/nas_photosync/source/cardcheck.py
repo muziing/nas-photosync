@@ -28,9 +28,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from nas_photosync.core.filenames import InvalidFilenameError, sanitize_filename
-from nas_photosync.media import heif, video_meta
-from nas_photosync.media.exif import ExifInfo, read_exif_info
-from nas_photosync.media.formats import (
+from nas_photosync.core.media import (
     AUXILIARY_EXTENSIONS,
     HEIF_EXTENSIONS,
     JPG_EXTENSIONS,
@@ -38,6 +36,8 @@ from nas_photosync.media.formats import (
     SIDECAR_EXTENSIONS,
     VIDEO_EXTENSIONS,
 )
+from nas_photosync.media import heif, video_meta
+from nas_photosync.media.exif import ExifInfo, read_exif_info
 from nas_photosync.media.paths import find_casefold_child
 
 logger = logging.getLogger(__name__)

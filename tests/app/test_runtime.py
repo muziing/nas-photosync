@@ -5,12 +5,14 @@
 from __future__ import annotations
 
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 
 from nas_photosync.app.config import Config
 from nas_photosync.app.doctor import DOCTOR_ERROR, DOCTOR_OK, run_doctor
 from nas_photosync.app.runtime import (
+    CardVerifySession,
     Runtime,
     build_ledger_paths,
     build_notifier,
@@ -205,3 +207,25 @@ class TestBuildRuntime:
         assert isinstance(notifier, DesktopNotifier)
         assert notifier.mode == "off"
         assert notifier.default_timeout_sec == 3.0
+
+
+class TestCardVerifySession:
+    """verify-card 运行时会话测试"""
+
+    def test_session_closes_manifest_and_store(self) -> None:
+        """有清单时关闭清单和缓存"""
+        manifest = MagicMock()
+        store = MagicMock()
+        with CardVerifySession(
+            verifier=MagicMock(), store=store, manifest=manifest
+        ) as verifier:
+            assert verifier is not None
+        manifest.close.assert_called_once()
+        store.close.assert_called_once()
+
+    def test_session_without_manifest(self) -> None:
+        """full 模式没有清单时只关闭缓存"""
+        store = MagicMock()
+        with CardVerifySession(verifier=MagicMock(), store=store, manifest=None):
+            pass
+        store.close.assert_called_once()
