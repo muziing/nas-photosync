@@ -3896,8 +3896,10 @@ msgstr "Among the direct subdirectories of `DCIM`, at least one name matches `^[
 msgid "`DateTimeOriginal` 解析格式与扫描器一致：`%Y:%m:%d %H:%M:%S`、`%Y-%m-%d %H:%M:%S`、`%Y:%m:%d %H:%M`；非空但无法解析的值视为缺失。"
 msgstr "`DateTimeOriginal` parsing format is consistent with the scanner: `%Y:%m:%d %H:%M:%S`, `%Y-%m-%d %H:%M:%S`, `%Y:%m:%d %H:%M`; non-empty but unparsable values are treated as missing."
 
-msgid "`Dockerfile` 采用两阶段构建：uv 镜像阶段只提供 uv/uvx；runtime 阶段基于固定 digest 的 Python slim 镜像，安装运行所需最小系统包（ca-certificates、exiftool、openssh-client、tzdata），创建非 root 运行用户，复制项目元数据与源码，使用锁定依赖安装到镜像 venv，最后只 chown 持久目录，程序目录保持 root 所有且不可写。入口为 `nasphotosync`，默认命令为 `watch --loop --config /config/config.yaml`。"
-msgstr "`Dockerfile` employs a two-stage build: the uv stage provides only uv/uvx; the runtime stage is based on a fixed-digest Python slim image, installs minimal system packages required for operation (ca-certificates, exiftool, openssh-client, tzdata), creates a non-root running user, copies project metadata and source code, installs locked dependencies into the image venv, and finally performs only chown on persistent directories, while keeping program directories owned by root and unwritable. The entrypoint is `nasphotosync`, with the default command being `watch --loop --config /config/config.yaml`."
+#. provider: manual
+#. glossary-sig: b9d74e21035f8fa52656d7aab99f52f3c386981eabda56a0503a8cb4cff3716f
+msgid "`Dockerfile` 采用三阶段构建：uv 镜像阶段只提供 uv/uvx；builder 阶段基于固定 digest 的 Python slim 镜像，复制 uv、项目元数据与源码，以关闭缓存和字节码编译的方式将锁定依赖安装到 `/app/.venv`；runtime 阶段同样基于固定 digest 的 Python slim 镜像，安装运行所需最小系统包（ca-certificates、exiftool、openssh-client、tzdata），创建非 root 运行用户与持久化目录，只从 builder 复制 `.venv` 与 `LICENSE`，不把 uv/uvx、uv 缓存、源码、锁文件或 `.pyc` 带入最终镜像。程序目录保持 root 所有且不可写，入口为 `nasphotosync`，默认命令为 `watch --loop --config /config/config.yaml`。"
+msgstr "`Dockerfile` employs a three-stage build: the uv stage provides only uv/uvx; the builder stage is based on a fixed-digest Python slim image, copies uv, project metadata, and source code, and installs locked dependencies into `/app/.venv` with caching and bytecode compilation disabled; the runtime stage is likewise based on a fixed-digest Python slim image, installs minimal system packages required for operation (ca-certificates, exiftool, openssh-client, tzdata), creates a non-root running user and persistent directories, and copies only `.venv` and `LICENSE` from the builder, leaving uv/uvx, uv cache, source code, lock files, and `.pyc` files out of the final image. Program directories remain owned by root and unwritable, the entrypoint is `nasphotosync`, and the default command is `watch --loop --config /config/config.yaml`."
 
 msgid "`Dockerfile`、Compose 示例、镜像挂载或权限模型"
 msgstr "`Dockerfile`, Compose examples, image mounting or permission models"
@@ -4745,6 +4747,11 @@ msgstr "batch_timeout = max(600, int(1.2 × Σ per-file timeouts + 120))"
 msgid "bind mount + 只读卡目录，不使用 privileged"
 msgstr "bind mount + read-only card directory, without privileged"
 
+#. provider: manual
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+msgid "builder 与 runtime 分离，只复制 `.venv` 与 `LICENSE`"
+msgstr "Separate builder and runtime stages, copying only `.venv` and `LICENSE`"
+
 msgid "commit（确认要上传的照片）："
 msgstr "commit (confirm photos to be uploaded):"
 
@@ -5403,9 +5410,6 @@ msgstr "A file `ignored` and no location"
 msgid "一个文件哈希不在账本"
 msgstr "A file hash is not in the ledger"
 
-msgid "严格一模块一测试文件：每个非 `__init__.py` 源码模块在镜像目录下恰有一个 `test_<module>.py`，边界、安全与功能用例全部并入该文件，不再新增 `test_<module>_edge.py` 或其他拆分测试文件；跨模块集成测试放 `tests/integration/`，仓库级契约测试放 `tests/` 根目录；"
-msgstr "Strictly one test file per module: each non-`__init__.py` source module has exactly one `test_<module>.py` in the mirrored directory; edge, security, and feature cases are all merged into that file, and no additional `test_<module>_edge.py` or other split test files are added; cross-module integration tests go in `tests/integration/`, and repository-level contract tests go in the `tests/` root;"
-
 msgid "一次上传的核心数据流："
 msgstr "The core data flow for a single upload:"
 
@@ -5858,6 +5862,9 @@ msgstr "Two machines concurrently sync different cards, or the same card is swit
 #. glossary-sig: 04b817c5ef1d3561a128a24bf6353c80e514fba3eed68499cba258da1bc6f02d
 msgid "两种需求并存，但行为差异明显。与其让用户组合 `--dry-run --offline` 两个布尔参数，本设计新增一个职责明确的本地命令 `nasphotosync preview`。它和 `inspect` 一样属于本地诊断命令：不访问 NAS、不要求认证/后端依赖、不上传、不写清单/账本/outbox/缓存业务状态、不卸载、不播放声音、不发送通知、不触发外部钩子。在线预演仍由 `sync --dry-run` / `watch --dry-run` 承担，但收紧为远端零写入。"
 msgstr "These two needs coexist, yet their behaviors differ significantly. Rather than requiring users to combine the two Boolean parameters of `--dry-run --offline`, this design introduces a dedicated local command `nasphotosync preview`. Like `inspect`, it is a local diagnostic command: it does not access the NAS, requires no authentication or backend dependencies, performs no uploads, writes no manifests/ledgers/outboxes/business states to the cache, unmounts nothing, plays no sounds, sends no notifications, and triggers no external hooks. Online dry runs remain the responsibility of `sync --dry-run` / `watch --dry-run`, but have been tightened to zero remote writes."
+
+msgid "严格一模块一测试文件：每个非 `__init__.py` 源码模块在镜像目录下恰有一个 `test_<module>.py`，边界、安全与功能用例全部并入该文件，不再新增 `test_<module>_edge.py` 或其他拆分测试文件；跨模块集成测试放 `tests/integration/`，仓库级契约测试放 `tests/` 根目录；"
+msgstr "Strictly one test file per module: each non-`__init__.py` source module has exactly one `test_<module>.py` in the mirrored directory; edge, security, and feature cases are all merged into that file, and no additional `test_<module>_edge.py` or other split test files are added; cross-module integration tests go in `tests/integration/`, and repository-level contract tests go in the `tests/` root;"
 
 msgid "严格拉取忽略 `verify_segments: false`：核验路径不能因误配置跳过完整性校验。"
 msgstr "Strict pull ignores `verify_segments: false`: Verification paths must not bypass integrity checks due to misconfiguration."
@@ -6648,7 +6655,6 @@ msgstr "Prepare remote isolation root (remote backend)"
 msgid "分发"
 msgstr "Distribution"
 
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 msgid "分支模型是单主干：`master` 是唯一长期分支，始终可发布。**严禁直接向 `master` 推送提交**（包括本地 rebase 后直接推送），所有改动必须通过 Pull Request 合入；`master` 也不得 force push 或改写已发布历史。分支前缀与提交类型一致（`feat/`、`fix/`、`docs/`、`refactor/`、`test/`、`ci/`、`chore/`），从最新 `master` 切出，1～3 天内合并，合并后删除分支。一个主题一个分支一个 PR；diff 超过约 800 行或需要分阶段审阅时拆分；同一主题的代码 + 测试 + 文档不拆。依赖关系强时可堆叠，但不超过 3～4 层。"
 msgstr "The branching model features a single mainline: `master` is the only long-lived branch and is always ready for release. **Direct pushes to `master` are strictly prohibited** (including direct pushes after local rebasing); all changes must be merged via Pull Request. `master` must also not perform force pushes or rewrite published history. Branch prefixes align with commit types (`feat/`, `fix/`, `docs/`, `refactor/`, `test/`, `ci/`, `chore/`): branches are cut from the latest `master` and merged within 1–3 days, after which the branch is deleted. One topic per branch per PR; split if diffs exceed approximately 800 lines or require phased review; do not split code + tests + documentation for the same topic. Stack dependencies can be used but should not exceed 3–4 layers."
 
@@ -7236,7 +7242,6 @@ msgstr "All items have been completed; the \"main landing points\" indicate code
 msgid "合并时取 `rev` 最大的事件决定状态。"
 msgstr "During merging, the event with the highest `rev` determines the status."
 
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 msgid "合并流程：推分支后开 Draft PR，等 CI 全绿；自审 Files changed，确认没有密钥、真实 NAS 地址、日志、数据库或生成物；PR 标题即最终提交标题，使用中文约定式提交；优先使用 Merge commit（GitHub 页面的 Create a merge commit 或 `gh pr merge --merge --delete-branch`）合入，以保留 PR 分支中本地签名提交的 Verified 标记，并由 GitHub 为合并提交签名；除非确需线性历史且明确接受签名丢失，不默认使用 Rebase and merge。合并后删除分支并 `git switch master && git pull --ff-only`。不要在 CI 红时合并。推送、打 tag、合并 PR 需要用户当次明确授权。"
 msgstr "Merge process: After pushing a branch, open a Draft PR and wait for CI to pass completely. Perform a self-review of Files changed to confirm no secrets, actual NAS addresses, logs, databases, or artifacts are included. The PR title serves as the final commit title, using conventionally formatted Chinese commits. Prefer Merge commits (GitHub's \"Create a merge commit\" option or `gh pr merge --merge --delete-branch`) to preserve the Verified status of locally signed commits in the PR branch and allow GitHub to sign the merged commit. Do not default to Rebase and merge unless a linear history is explicitly required and signature loss is accepted. Delete the branch after merging and `git switch master && git pull --ff-only`. Do not merge when CI is red. Pushing, tagging, and merging PRs require explicit user authorization at that time."
 
@@ -7907,6 +7912,11 @@ msgstr "Absolute Path of Post-Installation `nasphotosync`"
 
 msgid "安装每日 reconcile / 每周 audit timer"
 msgstr "Install daily reconcile / weekly audit timers."
+
+#. provider: manual
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+msgid "安装阶段不生成 `.pyc`，减少镜像体积；运行期仍设置 `PYTHONDONTWRITEBYTECODE=1`，常驻容器首次导入的编译开销可忽略"
+msgstr "Do not generate `.pyc` files during installation, reducing image size; `PYTHONDONTWRITEBYTECODE=1` remains set at runtime, and first-import compilation overhead in a long-running container is negligible"
 
 msgid "完全离线本地预览"
 msgstr "Fully offline local preview."
@@ -9919,6 +9929,11 @@ msgstr "Verify version consistency:"
 msgid "校验远端照片 SHA-256"
 msgstr "Verify remote photo SHA-256"
 
+#. provider: manual
+#. glossary-sig: b9d74e21035f8fa52656d7aab99f52f3c386981eabda56a0503a8cb4cff3716f
+msgid "校验锁文件一致；不保留 uv 下载/解压缓存；依赖装进镜像 venv，运行期不需要源码目录或联网"
+msgstr "Verify lock file consistency; do not retain uv download/extraction cache; dependencies are installed into the image venv, so the source directory or network access is not needed at runtime"
+
 msgid "校验锁文件一致；依赖装进镜像 venv，运行期不需要源码目录或联网"
 msgstr "Verify that lock files are consistent; dependencies are installed into the image's venv, so the source directory or internet access is not required at runtime"
 
@@ -10128,12 +10143,12 @@ msgstr "Test file naming `test_*.py`, test functions `test_*`; class names corre
 msgid "测试目录与命名、依赖注入与替身、质量门禁规则、测试分层与实机验收工具入口统一见 [`testing.md`](testing.md)。要点："
 msgstr "Unified test directories and naming, dependency injection and stubs, quality gate rules, test layering, and real-device acceptance tool entry points are detailed in [`testing.md`](testing.md). Key points:"
 
+msgid "测试目录逐层镜像源码包：`tests/app/`、`tests/cli/`（含 `tests/cli/commands/`）、`tests/core/`、`tests/integration/`、`tests/ledger/`、`tests/media/`、`tests/platforms/`、`tests/source/`、`tests/storage/`、`tests/sync/`、`tests/target/`，另有跨模块测试如 `test_architecture.py`、`test_docs_links.py`、`test_docs_site.py`、`test_packaging.py`、`test_supply_chain.py`。"
+msgstr "Test directories mirror the source code package layer by layer: `tests/app/`, `tests/cli/` (including `tests/cli/commands/`), `tests/core/`, `tests/integration/`, `tests/ledger/`, `tests/media/`, `tests/platforms/`, `tests/source/`, `tests/storage/`, `tests/sync/`, `tests/target/`, plus cross-module tests such as `test_architecture.py`, `test_docs_links.py`, `test_docs_site.py`, `test_packaging.py`, `test_supply_chain.py`."
+
 #. glossary-sig: 14cc784cb61d12c47d613e7bf82905a9b6da523f5f26b56e47137d3067c081a2
 msgid "测试目录镜像源码包，测试分层、依赖注入与质量门禁见 [`testing.md`](testing.md)，常用命令见 [`development.md`](development.md) §2.3。修改架构或依赖边界时至少运行："
 msgstr "The test directory mirrors the source code package; layered testing, dependency injection, and quality gates are in [`testing.md`](testing.md), and common commands are in [`development.md`](development.md) §2.3. When modifying architecture or dependency boundaries, run at least:"
-
-msgid "测试目录逐层镜像源码包：`tests/app/`、`tests/cli/`（含 `tests/cli/commands/`）、`tests/core/`、`tests/integration/`、`tests/ledger/`、`tests/media/`、`tests/platforms/`、`tests/source/`、`tests/storage/`、`tests/sync/`、`tests/target/`，另有跨模块测试如 `test_architecture.py`、`test_docs_links.py`、`test_docs_site.py`、`test_packaging.py`、`test_supply_chain.py`。"
-msgstr "Test directories mirror the source code package layer by layer: `tests/app/`, `tests/cli/` (including `tests/cli/commands/`), `tests/core/`, `tests/integration/`, `tests/ledger/`, `tests/media/`, `tests/platforms/`, `tests/source/`, `tests/storage/`, `tests/sync/`, `tests/target/`, plus cross-module tests such as `test_architecture.py`, `test_docs_links.py`, `test_docs_site.py`, `test_packaging.py`, `test_supply_chain.py`."
 
 msgid "测试配置模板"
 msgstr "Test configuration template"
@@ -11925,6 +11940,11 @@ msgstr "Runtime dependencies (exifread, PyYAML, timezonefinder, watchdog) all su
 
 msgid "运行时装配与 CLI 门面"
 msgstr "Runtime Assembly and CLI Facade"
+
+#. provider: manual
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+msgid "运行期不需要 uv/uvx、源码、锁文件或项目元数据，避免构建工具与构建残留进入最终镜像"
+msgstr "uv/uvx, source code, lock files, and project metadata are not needed at runtime, preventing build tools and build leftovers from entering the final image"
 
 msgid "运行期只读根文件系统 + 丢弃 capability + tmpfs"
 msgstr "Read-only root filesystem at runtime + dropped capabilities + tmpfs"

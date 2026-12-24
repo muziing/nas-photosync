@@ -26,6 +26,28 @@ ARG PYTHON_IMAGE=python:3.14-slim@sha256:f184ac0582d6fbb935f7398493e0e2dc0a378af
 
 FROM ${UV_IMAGE} AS uv
 
+# builder 阶段安装锁定依赖到 /app/.venv；缓存与构建元数据不进入运行镜像。
+FROM ${PYTHON_IMAGE} AS builder
+
+ENV UV_COMPILE_BYTECODE=0 \
+    UV_LINK_MODE=copy
+
+WORKDIR /app
+
+COPY --from=uv /uv /uvx /bin/
+COPY pyproject.toml uv.lock README.md LICENSE ./
+COPY src ./src
+
+# 默认保持基础安装；仅显式传入 WITH_WEBDAV=1 时安装原生 WebDAV 所需的 httpx。
+ARG WITH_WEBDAV=0
+
+RUN set -eu; \
+    case "${WITH_WEBDAV}" in \
+        0) uv sync --locked --no-dev --no-editable --no-cache ;; \
+        1) uv sync --locked --no-dev --no-editable --no-cache --extra webdav ;; \
+        *) echo "WITH_WEBDAV must be 0 or 1" >&2; exit 2 ;; \
+    esac
+
 FROM ${PYTHON_IMAGE} AS runtime
 
 ARG PUID=1000
@@ -33,8 +55,6 @@ ARG PGID=1000
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
-    UV_COMPILE_BYTECODE=1 \
-    UV_LINK_MODE=copy \
     PATH="/app/.venv/bin:${PATH}"
 
 # apt 包不精确固定到某个 Debian 版本号：Debian 仓库会移除被安全更新替代的旧
@@ -49,25 +69,16 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 RUN groupadd --gid "${PGID}" photosync \
-    && useradd --create-home --uid "${PUID}" --gid "${PGID}" photosync
+    && useradd --create-home --uid "${PUID}" --gid "${PGID}" photosync \
+    && mkdir -p /config /state /cache /photos /ledger /cards \
+    && chown -R photosync:photosync /config /state /cache /photos /ledger /cards
 
 WORKDIR /app
 
-COPY --from=uv /uv /uvx /bin/
-COPY pyproject.toml uv.lock README.md LICENSE ./
-COPY src ./src
-
-# 默认保持基础安装；仅显式传入 WITH_WEBDAV=1 时安装原生 WebDAV 所需的 httpx。
-ARG WITH_WEBDAV=0
-
-RUN set -eu; \
-    case "${WITH_WEBDAV}" in \
-        0) uv sync --locked --no-dev --no-editable ;; \
-        1) uv sync --locked --no-dev --no-editable --extra webdav ;; \
-        *) echo "WITH_WEBDAV must be 0 or 1" >&2; exit 2 ;; \
-    esac; \
-    mkdir -p /config /state /cache /photos /ledger /cards \
-    && chown -R photosync:photosync /config /state /cache /photos /ledger /cards
+# 只复制已安装好的 venv 与许可证：uv/uvx、uv 缓存、源码和项目元数据
+# 均留在 builder 阶段，不进入最终镜像。
+COPY --from=builder /app/.venv /app/.venv
+COPY LICENSE /app/LICENSE
 # /app 保持 root 所有且运行用户不可写，避免容器内进程改写代码或 venv；
 # 持久化/可写目录通过挂载显式提供。
 

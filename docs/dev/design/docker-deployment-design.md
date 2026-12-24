@@ -29,14 +29,16 @@
 
 ## 2. 镜像结构
 
-`Dockerfile` 采用两阶段构建：uv 镜像阶段只提供 uv/uvx；runtime 阶段基于固定 digest 的 Python slim 镜像，安装运行所需最小系统包（ca-certificates、exiftool、openssh-client、tzdata），创建非 root 运行用户，复制项目元数据与源码，使用锁定依赖安装到镜像 venv，最后只 chown 持久目录，程序目录保持 root 所有且不可写。入口为 `nasphotosync`，默认命令为 `watch --loop --config /config/config.yaml`。
+`Dockerfile` 采用三阶段构建：uv 镜像阶段只提供 uv/uvx；builder 阶段基于固定 digest 的 Python slim 镜像，复制 uv、项目元数据与源码，以关闭缓存和字节码编译的方式将锁定依赖安装到 `/app/.venv`；runtime 阶段同样基于固定 digest 的 Python slim 镜像，安装运行所需最小系统包（ca-certificates、exiftool、openssh-client、tzdata），创建非 root 运行用户与持久化目录，只从 builder 复制 `.venv` 与 `LICENSE`，不把 uv/uvx、uv 缓存、源码、锁文件或 `.pyc` 带入最终镜像。程序目录保持 root 所有且不可写，入口为 `nasphotosync`，默认命令为 `watch --loop --config /config/config.yaml`。
 
 设计要点：
 
 | 决策 | 原因 |
 |---|---|
 | 基础镜像用全局 ARG 并固定 `tag@sha256:` | 默认保持上游地址与不可变内容；网络受限环境用 build-arg 指向镜像站，覆盖时仍保留 digest |
-| `uv sync --locked --no-editable` | 校验锁文件一致；依赖装进镜像 venv，运行期不需要源码目录或联网 |
+| builder 与 runtime 分离，只复制 `.venv` 与 `LICENSE` | 运行期不需要 uv/uvx、源码、锁文件或项目元数据，避免构建工具与构建残留进入最终镜像 |
+| `uv sync --locked --no-editable --no-cache` | 校验锁文件一致；不保留 uv 下载/解压缓存；依赖装进镜像 venv，运行期不需要源码目录或联网 |
+| `UV_COMPILE_BYTECODE=0` | 安装阶段不生成 `.pyc`，减少镜像体积；运行期仍设置 `PYTHONDONTWRITEBYTECODE=1`，常驻容器首次导入的编译开销可忽略 |
 | 程序目录保持 root 所有 | 运行用户对程序与 venv 不可写，容器内进程无法改写代码 |
 | apt 包不固定到 Debian 精确版本 | Debian 仓库会移除被安全更新替代的旧版本；基础镜像已由 digest 固定，apt 源使用签名元数据，只安装最小包集合 |
 | 保留 exiftool | 容器内即可运行账本导入，不依赖宿主机 |

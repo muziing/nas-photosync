@@ -29,14 +29,16 @@ Non-goals: Mounting/unmounting cards inside the container (handled by the NAS ho
 
 ## 2. Image Structure
 
-`Dockerfile` employs a two-stage build: the uv stage provides only uv/uvx; the runtime stage is based on a fixed-digest Python slim image, installs minimal system packages required for operation (ca-certificates, exiftool, openssh-client, tzdata), creates a non-root running user, copies project metadata and source code, installs locked dependencies into the image venv, and finally performs only chown on persistent directories, while keeping program directories owned by root and unwritable. The entrypoint is `nasphotosync`, with the default command being `watch --loop --config /config/config.yaml`.
+`Dockerfile` employs a three-stage build: the uv stage provides only uv/uvx; the builder stage is based on a fixed-digest Python slim image, copies uv, project metadata, and source code, and installs locked dependencies into `/app/.venv` with caching and bytecode compilation disabled; the runtime stage is likewise based on a fixed-digest Python slim image, installs minimal system packages required for operation (ca-certificates, exiftool, openssh-client, tzdata), creates a non-root running user and persistent directories, and copies only `.venv` and `LICENSE` from the builder, leaving uv/uvx, uv cache, source code, lock files, and `.pyc` files out of the final image. Program directories remain owned by root and unwritable, the entrypoint is `nasphotosync`, and the default command is `watch --loop --config /config/config.yaml`.
 
 Design Highlights:
 
 | Decision | Reason |
 |---|---|
 | The base image uses a global ARG and pins `tag@sha256:` | By default, it keeps upstream addresses and immutable content; in network-restricted environments, use build-arg to point to a mirror, but still retain the digest when overwriting |
-| `uv sync --locked --no-editable` | Verify that lock files are consistent; dependencies are installed into the image's venv, so the source directory or internet access is not required at runtime |
+| Separate builder and runtime stages, copying only `.venv` and `LICENSE` | uv/uvx, source code, lock files, and project metadata are not needed at runtime, preventing build tools and build leftovers from entering the final image |
+| `uv sync --locked --no-editable --no-cache` | Verify lock file consistency; do not retain uv download/extraction cache; dependencies are installed into the image venv, so the source directory or network access is not needed at runtime |
+| `UV_COMPILE_BYTECODE=0` | Do not generate `.pyc` files during installation, reducing image size; `PYTHONDONTWRITEBYTECODE=1` remains set at runtime, and first-import compilation overhead in a long-running container is negligible |
 | The program directory remains owned by root | The running user has no write permissions on the program or venv, preventing container processes from modifying code |
 | APT packages are not pinned to exact Debian versions | Debian repositories remove old versions replaced by security updates; the base image is already fixed by digest, APT sources use signed metadata, and only the minimal package set is installed |
 | Retain exiftool | The ledger import can be run inside the container without relying on the host |
