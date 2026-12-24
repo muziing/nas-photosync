@@ -3,7 +3,7 @@
 > Document type: Distribution design
 > Status: Published (0.9.1, 2026-12-22; includes security hardening SEC-01–SEC-14 and features from 0.9.0)
 > Platforms: Linux / Windows
-> Last updated: 2026-12-23
+> Last updated: 2026-12-24
 > Audience: Maintainers, release managers
 >
 > Related documentation:
@@ -54,7 +54,7 @@ The project name, import name, and command name remain unchanged to avoid breaki
 Rationale:
 
 - 3.12 is a stable version still widely used; systems like Ubuntu 24.04 and Debian 12/13 can directly use their system interpreters;
-- Runtime dependencies (exifread, PyYAML, timezonefinder, watchdog) all support 3.12;
+- Runtime dependencies (exifread, PyYAML, tzdata) all support 3.12; `timezonefinder` and `httpx` are optional `[timezone]` and `[webdav]` extras and are not part of the base installation;
 - Linux CI covers 3.12/3.13/3.14, Windows CI covers 3.12/3.14, and Windows 3.13 has undergone additional real-machine verification;
 - Continue using 3.14 as the primary development interpreter, balancing new features with user-facing considerations.
 
@@ -90,19 +90,21 @@ No support is provided for version 3.11 and earlier: Version 3.11 is nearing end
 - Exclude the project root `devtools/**` (development/CI/release validation scripts, not for external distribution), cache, build artifacts, personal notes and process documentation (`docs/dev/archive/**`, `docs/dev/progress.md`), coverage data, and databases;
 - The exclusion method is `[tool.uv.build-backend] source-include` + `source-exclude` + default exclusions; the complete list is subject to `pyproject.toml` and `devtools/release/check-sdist.py`; `devtools/release/check-wheel.py` and `devtools/release/check-sdist.py` verify required and prohibited content in CI and before release; wheels built from sdist must be consistent with the set of wheel files built directly.
 
-### 5.3 Optional WebDAV extra
+### 5.3 Optional extras (WebDAV and time zone lookup)
 
-The WebDAV backend uses `httpx` and is distributed as an optional dependency to keep the base installation lightweight:
+The WebDAV backend uses `httpx`, and GPS-coordinate time zone lookup uses `timezonefinder`; both are distributed as optional dependencies to keep the base installation lightweight:
 
 ```toml
 [project.optional-dependencies]
+timezone = ["timezonefinder>=9.0.0,<10"]
 webdav = ["httpx>=0.29,<1"]
 ```
 
-- The base installation does not include httpx or its transitive dependencies; WebDAV source code is still distributed with the base wheel, without a separate release package;
+- The base installation does not include `httpx`, `timezonefinder`, or their transitive dependencies; the related feature source code is still distributed with the base wheel, without separate release packages;
+- `media/timezone.py` imports `timezonefinder` lazily only when a GPS-coordinate time zone lookup is needed; when absent, synchronization continues with built-in sources such as EXIF offset, GPS clock difference, same-camera sessions, and the default time zone, and `doctor --offline` reports the `timezone_extra` status;
 - `target/webdav.py` does not import httpx at the top level; it imports it lazily only when constructing the backend. If it is missing, an error with `pip install 'nas-photosync[webdav]'` instructions is thrown. `doctor --offline` reports missing optional dependencies at `backend: webdav`; the `--help`, `config init` and `sftp`/`local` processes are unaffected.
-- `devtools/release/check-wheel.py` checks `Provides-Extra: webdav`, `Requires-Dist` with `extra == 'webdav'` marker, and confirms that base dependencies do not include httpx; CI and release separately validate the base installation and `[webdav]` installation;
-- The default Docker image maintains the base installation without automatically increasing image size; within the container, native WebDAV is used via `WITH_WEBDAV=1` build parameters to construct independently, without publishing an official `-webdav` image tag.
+- `devtools/release/check-wheel.py` checks `Provides-Extra: webdav` / `timezone`, `Requires-Dist` with the matching `extra == ...` marker, and confirms that base dependencies do not include `httpx` or `timezonefinder`; CI and release separately validate the base installation, `[webdav]`, and `[timezone]` installations;
+- The default Docker image maintains the base installation without automatically increasing image size and does not preinstall the `timezone` extra (it uses the built-in fallback offset sources); within the container, native WebDAV is used via `WITH_WEBDAV=1` build parameters to construct independently, without publishing an official `-webdav` image tag.
 
 Protocol semantics, configuration, and real-device acceptance are detailed in [`webdav-backend-design.md`](webdav-backend-design.en.md) and [`../test-plans/fnos-webdav-test-plan.md`](../test-plans/fnos-webdav-test-plan.en.md).
 

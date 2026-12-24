@@ -3,7 +3,7 @@
 > Document type: Troubleshooting guide
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-23
+> Last updated: 2026-12-24
 
 This page is organized by symptom. Run the quick diagnostics below first, then
 jump to the matching section; for NAS Docker container deployments see section
@@ -402,10 +402,15 @@ not upload or repair anything; rerun it after fixing the cause.
 
 ## 9. Wrong time, time zone or file name
 
-- the photo has GPS: infer the capture time zone from the coordinates;
-- other photos from the same day and card have GPS: they can supply the time
-  zone;
-- neither: use `timezone` from the configuration;
+- first use explicit `OffsetTime*` tags paired with the EXIF time tag;
+- otherwise derive the offset from the difference between GPS UTC time and
+  local capture time;
+- after installing the optional `nas-photosync[timezone]`, GPS coordinates can
+  look up a time zone and convert it to an offset;
+- then try adjacent same-camera session inheritance and finally the configured
+  default `timezone`;
+- the ledger stores local time, UTC offset and the absolute UTC instant, not an
+  IANA time zone name;
 - file name format: `YYYYMMDD_HHMMSS_mmm_<original-name>`.
 
 Before writing to the NAS, original file names are normalized with the same
@@ -437,10 +442,10 @@ Terminal output, logs and JSON safely escape untrusted text:
 If the time zone is wrong:
 
 ```yaml
-timezone: "Asia/Shanghai"   # Replace with your IANA time zone; used only when GPS is absent
+timezone: "Asia/Shanghai"   # Replace with your default IANA time zone; used when other offset sources are absent
 ```
 
-GPS is used in memory only and is never written to the ledger or the logs.
+GPS is used in memory only and is never written to the ledger or the logs. New versions do not read V1 ledgers directly; before upgrading, convert them with the one-off migration tool and rebuild the local cache as described in section 3.2 of [`ledger-and-recovery.en.md`](ledger-and-recovery.en.md).
 
 ---
 

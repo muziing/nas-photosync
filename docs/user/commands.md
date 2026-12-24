@@ -298,7 +298,7 @@ stdout 只输出一个 JSON 对象：
     {
       "event": "uploaded",
       "time": "2026-12-01T09:12:30Z",
-      "tz": "Asia/Shanghai",
+      "utc_offset": "+08:00",
       "name": "2026-12/20261201_171230_000_DSC_0001.JPG"
     }
   ],
@@ -309,7 +309,7 @@ stdout 只输出一个 JSON 对象：
 - `status`：`ok` 或 `error`；
 - `counts`：与人类可读输出相同的六个计数；
 - `segments`：本地账本镜像段数量；
-- `recent`：最近 10 条记录，`event` 为账本事件名，`time` 优先使用拍摄时间，缺失时回退事件时间，`tz`/`name` 可能为 `null`；
+- `recent`：最近 10 条记录，`event` 为账本事件名，`time` 优先使用拍摄时间，缺失时回退事件时间，`utc_offset`/`name` 可能为 `null`；
 - `detail`：错误描述，成功时为空字符串。
 
 SFTP 主机密钥缺失时仍输出 JSON：`status` 为 `error`，`detail` 说明原因，退出码为 1；`counts`/`segments`/`recent` 来自本地缓存，未访问 NAS。

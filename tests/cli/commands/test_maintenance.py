@@ -58,10 +58,10 @@ class TestParseSince:
 class TestKnownLocationTimestamp:
     """账本位置时间戳回退顺序"""
 
-    def test_taken_at_wins(self) -> None:
-        """优先使用 taken_at"""
+    def test_captured_at_wins(self) -> None:
+        """优先使用 captured_at_utc"""
         item = {
-            "taken_at": "2026-12-01T09:12:30Z",
+            "captured_at_utc": "2026-12-01T09:12:30Z",
             "name": "2020-01/a.jpg",
             "event_ts": "2026-12-02T00:00:00Z",
         }
@@ -71,7 +71,7 @@ class TestKnownLocationTimestamp:
         )
 
     def test_name_timestamp_fallback(self) -> None:
-        """缺少 taken_at 时从重命名文件名解析"""
+        """缺少 captured_at_utc 时从重命名文件名解析"""
         item = {"name": "2026-12/20261201_171230_000_DSC_0001.JPG"}
         assert (
             _known_location_timestamp(item)
@@ -99,19 +99,19 @@ class TestFilterKnownLocations:
             {
                 "hash": "a",
                 "name": "2026-12/a.JPG",
-                "taken_at": "2026-12-01T00:00:00Z",
+                "captured_at_utc": "2026-12-01T00:00:00Z",
                 "size": 100,
             },
             {
                 "hash": "b",
                 "name": "2026-12/b.MP4",
-                "taken_at": "2026-12-01T00:00:00Z",
+                "captured_at_utc": "2026-12-01T00:00:00Z",
                 "size": 100,
             },
             {
                 "hash": "c",
                 "name": "2020-01/c.JPG",
-                "taken_at": "2020-01-01T00:00:00Z",
+                "captured_at_utc": "2020-01-01T00:00:00Z",
                 "size": 100,
             },
         ]
@@ -168,7 +168,7 @@ def test_parser_exposes_audit_filters() -> None:
 def test_naive_timestamps_and_invalid_name_fallback() -> None:
     """无时区时间按 UTC；非法文件名时间继续回退"""
     assert (
-        _known_location_timestamp({"taken_at": "2026-12-01T00:00:00"})
+        _known_location_timestamp({"captured_at_utc": "2026-12-01T00:00:00"})
         == datetime(2026, 12, 1, tzinfo=UTC).timestamp()
     )
     assert (
@@ -177,7 +177,7 @@ def test_naive_timestamps_and_invalid_name_fallback() -> None:
         )
         == datetime(2026, 12, 2, tzinfo=UTC).timestamp()
     )
-    assert _known_location_timestamp({"taken_at": "bad"}) is None
+    assert _known_location_timestamp({"captured_at_utc": "bad"}) is None
 
 
 class TestParseSizeBounds:

@@ -2,7 +2,7 @@
 NAS 已有照片迁移
 
 扫描 NAS 上已有照片，生成 adopted 账本事件。该流程需要媒体重命名、
-时区推断与远程后端，放在 ``sync`` 层做编排，避免 ``ledger`` 反向依赖
+拍摄时间偏移解析与远程后端，放在 ``sync`` 层做编排，避免 ``ledger`` 反向依赖
 ``media``。
 
 有远端 shell 的后端沿用 ``sha256sum + exiftool``；没有远端 shell 的后端
@@ -19,8 +19,8 @@ from collections.abc import Collection, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
-from zoneinfo import ZoneInfo
 
+from nas_photosync.core.capture import CaptureCandidate, ResolvedCapture
 from nas_photosync.core.events import (
     EVENT_ADOPTED,
     MAX_REV,
@@ -37,8 +37,9 @@ from nas_photosync.core.media import (
     media_kind,
 )
 from nas_photosync.ledger.client import LedgerClient
+from nas_photosync.media.exif import parse_utc_offset
 from nas_photosync.media.renamer import original_filename
-from nas_photosync.media.timezone import TimezoneResolver
+from nas_photosync.media.timezone import CaptureTimeResolver
 from nas_photosync.storage.ledger_store import LedgerStore
 from nas_photosync.sync.remote_scan import ScannedMedia, scan_remote_media
 from nas_photosync.target import (
@@ -171,6 +172,74 @@ def _scan_with_remote_shell(
     return hashes, prepared
 
 
+def _parse_exiftool_local_time(
+    value: object,
+    explicit_offset: object = None,
+) -> tuple[datetime | None, int | None]:
+    """
+    解析 exiftool 日期字符串并提取可选 UTC 偏移
+
+    Args:
+        value: exiftool 字段值
+        explicit_offset: 配套的 ``OffsetTime*`` 字段值
+
+    Returns:
+        ``(本地 naive 时间, 偏移分钟数)``；无法解析时返回 ``(None, None)``
+    """
+    if value is None:
+        return None, None
+    text = str(value).strip()
+    if not text:
+        return None, None
+    for fmt in ("%Y:%m:%d %H:%M:%S%z", "%Y-%m-%d %H:%M:%S%z"):
+        try:
+            aware = datetime.strptime(text, fmt)
+        except ValueError:
+            continue
+        offset = aware.utcoffset()
+        offset_minutes = (
+            int(offset.total_seconds() // 60) if offset is not None else None
+        )
+        return aware.replace(tzinfo=None), offset_minutes
+    for fmt in ("%Y:%m:%d %H:%M:%S", "%Y-%m-%d %H:%M:%S"):
+        try:
+            local = datetime.strptime(text[:19], fmt)
+        except ValueError:
+            continue
+        offset_minutes = (
+            parse_utc_offset(explicit_offset) if explicit_offset is not None else None
+        )
+        return local, offset_minutes
+    return None, None
+
+
+def _parse_exiftool_timestamp(value: object) -> float:
+    """
+    把 exiftool 文件修改时间转换为 Unix 时间戳
+
+    Args:
+        value: ``FileModifyDate`` 字段值
+
+    Returns:
+        Unix 时间戳；无法解析时返回 ``0.0``
+    """
+    if value is None:
+        return 0.0
+    text = str(value).strip()
+    if not text:
+        return 0.0
+    try:
+        parsed = datetime.strptime(text, "%Y:%m:%d %H:%M:%S%z")
+        return parsed.timestamp()
+    except ValueError:
+        pass
+    try:
+        parsed = datetime.strptime(text[:19], "%Y:%m:%d %H:%M:%S")
+        return parsed.replace(tzinfo=UTC).timestamp()
+    except ValueError:
+        return 0.0
+
+
 def _prepare_remote_shell_records(
     photo_root: str,
     hashes: Mapping[str, str],
@@ -205,30 +274,53 @@ def _prepare_remote_shell_records(
     for index, (relative, content_hash) in enumerate(sorted(hashes.items())):
         entry = exif_by_relative.get(relative, {})
         kind = media_kind(extension_of(relative)) or MEDIA_KIND_PHOTO
-        exif_dt = (
-            _parse_exif_datetime(entry.get("DateTimeOriginal"))
-            or _parse_exif_datetime(entry.get("CreateDate"))
-            or _parse_exif_datetime(entry.get("ModifyDate"))
+        capture_local: datetime | None = None
+        offset_minutes: int | None = None
+        for time_key, offset_key in (
+            ("DateTimeOriginal", "OffsetTimeOriginal"),
+            ("CreateDate", "OffsetTimeDigitized"),
+            ("ModifyDate", "OffsetTime"),
+        ):
+            capture_local, offset_minutes = _parse_exiftool_local_time(
+                entry.get(time_key),
+                entry.get(offset_key),
+            )
+            if capture_local is not None:
+                break
+        has_capture = capture_local is not None
+        time_source = (
+            ("container" if kind == MEDIA_KIND_VIDEO else "exif")
+            if has_capture
+            else "mtime"
         )
-        file_dt = _parse_file_modify_date(entry.get("FileModifyDate"))
-        if exif_dt is not None:
-            photo_date = exif_dt
-            time_source = "container" if kind == MEDIA_KIND_VIDEO else "exif"
-        elif file_dt is not None:
-            photo_date = file_dt.replace(tzinfo=None)
-            time_source = "mtime"
-        else:
-            photo_date = datetime.fromtimestamp(0)
-            time_source = "mtime"
+        make = str(entry.get("Make") or "").strip()
+        model = str(entry.get("Model") or "").strip()
+        serial = str(entry.get("SerialNumber") or "").strip()
+        camera_key = "|".join(part for part in (make, model, serial) if part) or None
+        gps_datetime = None
+        gps_text = entry.get("GPSDateTime")
+        if gps_text:
+            for fmt in ("%Y:%m:%d %H:%M:%S%z", "%Y-%m-%d %H:%M:%S%z"):
+                try:
+                    gps_datetime = datetime.strptime(str(gps_text).strip(), fmt)
+                    break
+                except ValueError:
+                    continue
         prepared.append(
             {
                 "index": index,
                 "relative": relative,
                 "hash": content_hash,
                 "kind": kind,
-                "exif_dt": exif_dt,
-                "photo_date": photo_date,
+                "capture_local": capture_local,
+                "capture_utc": None,
+                "modification_time": _parse_exiftool_timestamp(
+                    entry.get("FileModifyDate")
+                ),
                 "time_source": time_source,
+                "explicit_offset_minutes": offset_minutes,
+                "camera_key": camera_key,
+                "gps_datetime": gps_datetime,
                 "latitude": entry.get("GPSLatitude"),
                 "longitude": entry.get("GPSLongitude"),
                 "size": int(entry.get("FileSize") or 0),
@@ -255,9 +347,13 @@ def _prepared_from_scanned(records: list[ScannedMedia]) -> list[dict[str, Any]]:
                 "relative": record.relative,
                 "hash": record.content_hash,
                 "kind": record.kind,
-                "exif_dt": record.exif_dt,
-                "photo_date": record.photo_date,
+                "capture_local": record.capture_local,
+                "capture_utc": record.capture_utc,
+                "modification_time": record.modification_time,
                 "time_source": record.time_source,
+                "explicit_offset_minutes": record.explicit_offset_minutes,
+                "camera_key": record.camera_key,
+                "gps_datetime": record.gps_datetime,
                 "latitude": record.latitude,
                 "longitude": record.longitude,
                 "size": record.size,
@@ -273,7 +369,7 @@ def _build_adopted_events(
     default_timezone: str,
 ) -> list[LedgerEvent]:
     """
-    根据准备记录批量推断时区并构造 adopted 事件
+    根据准备记录批量解析拍摄时间并构造 adopted 事件
 
     Args:
         prepared: 统一格式的照片准备记录
@@ -284,42 +380,29 @@ def _build_adopted_events(
     Returns:
         adopted 事件列表
     """
-    resolver = TimezoneResolver(default_timezone=default_timezone)
-    timezone_by_index = resolver.batch_resolve_timezones(
+    resolver = CaptureTimeResolver(default_timezone=default_timezone)
+    resolved: list[ResolvedCapture] = resolver.resolve_batch(
         [
-            {
-                "index": item["index"],
-                "date": item["photo_date"],
-                "latitude": item["latitude"],
-                "longitude": item["longitude"],
-            }
+            CaptureCandidate(
+                local=item["capture_local"],
+                utc=item["capture_utc"],
+                modification_time=float(item["modification_time"]),
+                time_source=str(item["time_source"]),
+                gps_latitude=item["latitude"],
+                gps_longitude=item["longitude"],
+                gps_datetime=item["gps_datetime"],
+                explicit_offset_minutes=item["explicit_offset_minutes"],
+                camera_key=item["camera_key"],
+            )
             for item in prepared
         ]
     )
 
     now = utc_now_iso()
     events: list[LedgerEvent] = []
-    for item in prepared:
-        index = int(item["index"])
+    for item, capture in zip(prepared, resolved, strict=True):
         content_hash = str(item["hash"])
         relative = str(item["relative"])
-        timezone = timezone_by_index[index]
-        exif_dt = item["exif_dt"]
-        time_source = str(item["time_source"])
-        photo_date = item["photo_date"]
-
-        if exif_dt is not None:
-            local_dt = exif_dt.replace(tzinfo=ZoneInfo(timezone))
-            exif_time = exif_dt.isoformat()
-        else:
-            local_dt = photo_date.replace(tzinfo=ZoneInfo(timezone))
-            exif_time = None
-        taken_at = (
-            local_dt.astimezone(UTC)
-            .isoformat(timespec="seconds")
-            .replace("+00:00", "Z")
-        )
-
         existing = store.get_photo(content_hash)
         if existing is None:
             rev = 1
@@ -343,10 +426,13 @@ def _build_adopted_events(
                 name=relative,
                 size=int(item["size"]),
                 src=original_filename(posixpath.basename(relative)),
-                exif_time=exif_time,
-                tz=timezone,
-                taken_at=taken_at,
-                time_source=time_source,
+                captured_local=capture.captured_local.isoformat(timespec="seconds"),
+                captured_at_utc=capture.captured_at_utc.isoformat(
+                    timespec="seconds"
+                ).replace("+00:00", "Z"),
+                utc_offset_minutes=capture.utc_offset_minutes,
+                time_source=capture.time_source,
+                offset_source=capture.offset_source,
                 kind=str(item["kind"]),
                 note="import-from-nas",
             )

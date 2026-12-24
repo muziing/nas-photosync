@@ -5,8 +5,9 @@
 # 并安装 exiftool，使容器内可以直接运行 `ledger import --from-nas`。
 #
 # 原生 WebDAV 后端是可选的边缘路径：默认镜像不安装 `[webdav]` extra；
-# 只有显式传入 `--build-arg WITH_WEBDAV=1` 时才安装 httpx。容器在 NAS
-# 本机运行时仍优先使用 `backend: local`。
+# 只有显式传入 `--build-arg WITH_WEBDAV=1` 时才安装 httpx。默认镜像也不
+# 安装 `[timezone]` extra（timezonefinder），拍摄时间偏移使用内置后备来源。
+# 容器在 NAS 本机运行时仍优先使用 `backend: local`。
 #
 # 说明：
 # - 不使用 BuildKit `# syntax` 指示行：本文件没有 BuildKit 专属语法，去掉后

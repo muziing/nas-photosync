@@ -3,7 +3,7 @@
 > Document type: configuration reference
 > Status: current (v2)
 > Platforms: Linux / Windows
-> Last updated: 2026-12-23
+> Last updated: 2026-12-24
 
 This page is the authoritative reference for the **v2** configuration. v2 is
 grouped by `source`, `destination`, `transfer`, `state`, `cache`, `feedback`,
@@ -195,7 +195,7 @@ destination:
 photos:
   layout: flat                     # flat=one folder; monthly=YYYY-MM folders; affects only future uploads
 
-timezone: "Asia/Shanghai"          # IANA time zone when GPS is absent; GPS takes precedence when present
+timezone: "Asia/Shanghai"          # IANA default used when other offset sources are absent
 ```
 
 ### 2.2 Local directory or mounted share
@@ -834,8 +834,10 @@ point. The payload contains no per-file paths, file names or GPS.
 
 | Key | Default | Description |
 |---|---|---|
-| `timezone` | `Asia/Shanghai` | IANA time zone used when GPS is unavailable; the interactive wizard defaults to the detected system IANA time zone, accepting it with Enter or taking another valid name |
+| `timezone` | `Asia/Shanghai` | IANA default used when no other UTC offset source is available; the interactive wizard defaults to the detected system IANA time zone, accepting it with Enter or taking another valid name |
 | `language` | `auto` | `auto`, `en`, or `zh-Hans` |
+
+By default, capture-time offset resolution uses explicit EXIF `OffsetTime*`, the difference between GPS UTC time and the local clock, same-camera adjacent session inheritance, and the configured default time zone, without any optional extension. Install `nas-photosync[timezone]` to additionally map GPS coordinates to a time zone; without it synchronization still works and `doctor` reports the fallback offset sources. The optional extension only affects the ledger UTC offset, absolute capture time and local display when the file time is missing; IANA time zone names are not written to the ledger. The default Docker image also uses the built-in fallback offset sources and does not include this optional extension.
 
 ---
 
@@ -969,7 +971,7 @@ feedback:                  # Sound and desktop notifications
 hooks:                     # External command hooks
   commands: []
 
-timezone: Asia/Shanghai    # Time zone used when GPS is absent
+timezone: Asia/Shanghai    # Default time zone used when other offset sources are absent
 language: auto             # auto / en / zh-Hans
 ```
 

@@ -1,8 +1,9 @@
 """
-WebDAV 可选依赖打包与基础安装导入检查
+可选依赖打包与基础安装导入检查
 
-验证 pyproject 的 ``webdav`` extra、wheel metadata 校验以及未安装 httpx 时
-导入包不会失败。devtools 不随 sdist 分发，相关检查在 sdist 环境跳过。
+验证 pyproject 的 ``webdav`` / ``timezone`` extra、wheel metadata 校验以及
+未安装 httpx 时导入包不会失败。devtools 不随 sdist 分发，相关检查在 sdist
+环境跳过。
 """
 
 from __future__ import annotations
@@ -54,20 +55,29 @@ def _make_fake_wheel(
     return wheel_path
 
 
-def test_pyproject_declares_webdav_extra_only() -> None:
-    """pyproject 中 httpx 仅存在于 webdav extra 与 dev 组"""
+def test_pyproject_declares_optional_extras() -> None:
+    """httpx 与 timezonefinder 仅存在于对应 extra 与 dev 组"""
     data = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))
     project = data["project"]
     base_dependencies = project["dependencies"]
     assert all("httpx" not in item for item in base_dependencies)
+    assert all("timezonefinder" not in item for item in base_dependencies)
+    assert all("watchdog" not in item for item in base_dependencies)
     assert project["optional-dependencies"]["webdav"] == ["httpx>=0.29,<1"]
+    assert project["optional-dependencies"]["timezone"] == ["timezonefinder>=9.0.0,<10"]
+    assert all(
+        "watchdog" not in item
+        for deps in project["optional-dependencies"].values()
+        for item in deps
+    )
     dev_dependencies = data["dependency-groups"]["dev"]
     assert any(item.startswith("httpx>=0.29") for item in dev_dependencies)
+    assert any(item.startswith("timezonefinder>=9.0") for item in dev_dependencies)
 
 
 @pytest.mark.skipif(not CHECK_WHEEL.is_file(), reason="devtools 不随 sdist 分发")
-def test_check_wheel_requires_webdav_extra_metadata(tmp_path: Path) -> None:
-    """check-wheel 必须检查 webdav extra 与基础依赖隔离"""
+def test_check_wheel_requires_optional_extra_metadata(tmp_path: Path) -> None:
+    """check-wheel 必须检查 webdav / timezone extra 与基础依赖隔离"""
     module = _load_check_wheel_module()
     version = module.project_version()
     metadata = (
@@ -77,7 +87,9 @@ def test_check_wheel_requires_webdav_extra_metadata(tmp_path: Path) -> None:
         "Requires-Python: >=3.12\n"
         "Requires-Dist: pyyaml>=6.0\n"
         "Requires-Dist: httpx>=0.29,<1 ; extra == 'webdav'\n"
+        "Requires-Dist: timezonefinder>=9.0.0,<10 ; extra == 'timezone'\n"
         "Provides-Extra: webdav\n"
+        "Provides-Extra: timezone\n"
     )
     valid = _make_fake_wheel(
         tmp_path,
@@ -121,6 +133,57 @@ def test_check_wheel_requires_webdav_extra_metadata(tmp_path: Path) -> None:
     assert "metadata httpx must only be required by webdav extra" in module.check_wheel(
         base_httpx
     )
+
+    missing_tz_extra = _make_fake_wheel(
+        tmp_path / "missing-tz-extra",
+        version=version,
+        required_suffixes=module.REQUIRED_SUFFIXES,
+        metadata=metadata.replace("Provides-Extra: timezone\n", ""),
+    )
+    assert "metadata missing Provides-Extra: timezone" in module.check_wheel(
+        missing_tz_extra
+    )
+
+    missing_tz_requirement = _make_fake_wheel(
+        tmp_path / "missing-tz-req",
+        version=version,
+        required_suffixes=module.REQUIRED_SUFFIXES,
+        metadata=metadata.replace(
+            "Requires-Dist: timezonefinder>=9.0.0,<10 ; extra == 'timezone'\n",
+            "",
+        ),
+    )
+    assert (
+        "metadata missing timezone extra timezonefinder requirement"
+        in module.check_wheel(missing_tz_requirement)
+    )
+
+    base_timezonefinder = _make_fake_wheel(
+        tmp_path / "base-timezonefinder",
+        version=version,
+        required_suffixes=module.REQUIRED_SUFFIXES,
+        metadata=metadata.replace(
+            "Requires-Dist: pyyaml>=6.0\n",
+            "Requires-Dist: pyyaml>=6.0\nRequires-Dist: timezonefinder>=9.0\n",
+        ),
+    )
+    assert (
+        "metadata timezonefinder must only be required by timezone extra"
+        in module.check_wheel(base_timezonefinder)
+    )
+
+    wrong_extra = _make_fake_wheel(
+        tmp_path / "wrong-extra",
+        version=version,
+        required_suffixes=module.REQUIRED_SUFFIXES,
+        metadata=metadata.replace(
+            "Requires-Dist: timezonefinder>=9.0.0,<10 ; extra == 'timezone'",
+            "Requires-Dist: timezonefinder>=9.0.0,<10 ; extra == 'webdav'",
+        ),
+    )
+    errors = module.check_wheel(wrong_extra)
+    assert "metadata missing timezone extra timezonefinder requirement" in errors
+    assert "metadata timezonefinder must only be required by timezone extra" in errors
 
 
 def test_import_package_without_httpx_installed() -> None:

@@ -666,7 +666,8 @@ def run_config_wizard(
             ask,
             title=tr("Photo time zone"),
             description=tr(
-                "IANA time zone used when photos have no time zone information."
+                "Default IANA time zone used when no other UTC offset source "
+                "is available."
             ),
             current=current_timezone,
             example="Asia/Shanghai",

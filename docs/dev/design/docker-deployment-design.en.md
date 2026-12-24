@@ -2,7 +2,7 @@
 
 > Document type: Design Specification
 > Status: Current
-> Last updated: 2026-12-23
+> Last updated: 2026-12-24
 > Audience: Developers maintaining container images, adjusting deployment methods, or troubleshooting NAS container issues
 >
 > Related documentation:
@@ -23,7 +23,7 @@ Container deployment targets scenarios where the card reader is directly connect
 
 Goals: No Python, uv, or project code installed on the NAS; only Docker required; no internet access during runtime (the image includes a venv and dependencies) and no build process on the target machine; no privileged mode, no Docker socket mounting, and no udev execution; sharing the same ledger semantics and relative path conventions as existing SSH/SFTP deployments.
 
-Non-goals: Mounting/unmounting cards inside the container (handled by the NAS host); concurrent multi-card queues; cross-host destination locks; official release of independent image tags with native WebDAV backends (the default image maintains a basic installation and provides only `WITH_WEBDAV=1` local build parameters); multi-architecture releases (CI currently produces only linux/amd64).
+Non-goals: Mounting/unmounting cards inside the container (handled by the NAS host); concurrent multi-card queues; cross-host destination locks; official release of independent image tags with native WebDAV backends (the default image maintains a basic installation without the `timezone` extra and provides only `WITH_WEBDAV=1` local build parameters); multi-architecture releases (CI currently produces only linux/amd64).
 
 ---
 
@@ -44,7 +44,7 @@ Design Highlights:
 | Retain exiftool | The ledger import can be run inside the container without relying on the host |
 | Retain openssh-client | The SFTP backend can still be used in containers; the local backend is unnecessary but retained for compatibility |
 | Non-root user | Run with the host UID/GID to prevent photos from being owned by root |
-| `WITH_WEBDAV` accepts only 0/1 | Default basic installation; extra is installed only with explicit 1; builds fail with invalid values |
+| `WITH_WEBDAV` accepts only 0/1 | Base installation by default (no WebDAV or timezone extra); explicitly 1 installs the WebDAV extra; invalid values fail the build |
 | Do not publish official `-webdav` tags | The primary Docker scenario is local on the NAS; WebDAV containers serve only as edge cases and do not expand the release or support matrix. |
 
 The specific value of the base image digest and the upgrade command shall follow `Dockerfile`, asset testing, and [`../release.md`](../release.en.md); during upgrades, both the tag and digest must be updated simultaneously, along with corresponding test updates. Image building requires network access (for base images + PyPI), but runtime does not.
@@ -136,7 +136,7 @@ The image has built-in health checks: `doctor --offline --json`, failures cause 
 
 ## 8. Upgrades, Rollbacks, and Data Security
 
-Upgrades replace only the image and containers; the Status, photo library, and ledger directories remain unchanged. The ledger is the single source of truth; if Status is lost, it can be rebuilt from the ledger at the cost of re-hashing the card. Do not delete outbox, as it stores ledger events that have not yet been pushed. To roll back, simply point compose's image to the old tag and recreate the container. Before initial deployment to a production photo library, we recommend practicing with a temporary photo directory + ledger copy to confirm permissions, deduplication, and ledger writes are correct before switching over.
+Upgrades replace only the image and containers; the Status, photo library, and ledger directories remain unchanged. Before upgrading from a version using a V1 ledger to a V2-ledger version, migrate the ledger and rebuild the local cache on the host as described in the user ledger recovery guide; the migration tool is not distributed with the image and cannot run inside the container. The ledger is the single source of truth; if Status is lost, it can be rebuilt from the ledger at the cost of re-hashing the card. Do not delete outbox, as it stores ledger events that have not yet been pushed. To roll back, simply point compose's image to the old tag and recreate the container. Before initial deployment to a production photo library, we recommend practicing with a temporary photo directory + ledger copy to confirm permissions, deduplication, and ledger writes are correct before switching over.
 
 ---
 

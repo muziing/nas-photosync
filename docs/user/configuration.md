@@ -3,7 +3,7 @@
 > 文档类型：配置字段参考
 > 状态：当前（v2）
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-23
+> 最后更新：2026-12-24
 
 本页是 NAS PhotoSync **v2** 配置文件的权威说明。v2 按 `source` / `destination` / `transfer` / `state` / `cache` / `feedback` / `hooks` 分组；旧版配置会在内存中迁移，并建议执行 `nasphotosync config migrate` 写回（默认写回；`--write` 为显式写法，`--dry-run` 只预览）。本页适合查字段、默认值和常见改法；第一次配置建议先用 [`quickstart.md`](quickstart.md) 的交互式向导。
 
@@ -122,7 +122,7 @@ destination:
 photos:
   layout: flat                     # flat=平铺；monthly=按拍摄月份分目录，仅影响以后上传
 
-timezone: "Asia/Shanghai"          # 无 GPS 时使用的 IANA 时区；有 GPS 时优先使用 GPS
+timezone: "Asia/Shanghai"          # 缺少其他偏移来源时使用的 IANA 默认时区
 ```
 
 ### 2.2 本地目录或已挂载共享目录
@@ -569,8 +569,10 @@ stdin JSON 另含 `verified`、`size_only`、`verification_mode`、`device`、`d
 
 | 字段 | 默认值 | 说明 |
 |---|---|---|
-| `timezone` | `Asia/Shanghai` | 无法从 GPS 推断时使用的 IANA 时区；交互式向导默认使用检测到的系统 IANA 时区，回车接受或输入其他合法时区名 |
+| `timezone` | `Asia/Shanghai` | 缺少其他 UTC 偏移来源时使用的 IANA 默认时区；交互式向导默认使用检测到的系统 IANA 时区，回车接受或输入其他合法时区名 |
 | `language` | `auto` | `auto` / `en` / `zh-Hans` |
+
+拍摄时间偏移解析默认使用 EXIF 显式 `OffsetTime*`、GPS UTC 时间与本地时钟差、同相机相邻会话继承和这里的默认时区，不依赖可选扩展。若希望仅凭 GPS 坐标判断所在地时区，可额外安装 `nas-photosync[timezone]`；未安装时仍可正常同步，并在 `doctor` 中显示使用后备偏移来源。可选扩展只影响账本中的 UTC 偏移、绝对拍摄时刻和缺失时间时的本地显示，不会把 IANA 时区名写入账本。Docker 默认镜像同样使用内置后备偏移来源，不包含该可选扩展。
 
 ---
 
@@ -701,7 +703,7 @@ feedback:                  # 声音与桌面通知
 hooks:                     # 外部命令钩子
   commands: []
 
-timezone: Asia/Shanghai    # 缺少 GPS 时使用的时区
+timezone: Asia/Shanghai    # 缺少其他偏移来源时使用的默认时区
 language: auto             # auto / en / zh-Hans
 ```
 

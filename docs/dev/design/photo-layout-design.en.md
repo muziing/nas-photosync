@@ -2,7 +2,7 @@
 
 > Document type: Functional design
 > Status: Implemented
-> Last updated: 2026-12-23
+> Last updated: 2026-12-24
 > Audience: Maintainers, contributors, and developers who need to evaluate target directory behavior
 >
 > Related documentation:
@@ -46,9 +46,9 @@ Directory names are fixed as `YYYY-MM`; custom templates are currently unavailab
 
 ## 4. Time Source
 
-Months must use the media's **local capture/creation time**: EXIF `DateTimeOriginal` for JPG/RAW, embedded EXIF for HEIF, container time for MP4/MOV/M4V (converted to local naive time according to the configured timezone); if missing or unreadable, fall back to file mtime; photo timezones are handled by the timezone parser (GPS/same-day inference/default timezone), while video container UTC time is converted to the configured timezone. Monthly directories only use local year/month. Time sources and format ranges are detailed in [`media-support.md`](media-support.en.md).
+Months must use the media's **local capture/creation time**: EXIF `DateTimeOriginal` for JPG/RAW, embedded EXIF for HEIF, and container time for MP4/MOV/M4V; if missing or unreadable, fall back to file mtime. The capture-time resolver determines the UTC offset from explicit EXIF offset, GPS clock difference, optional Timezone Finder, adjacent same-camera session, and the configured default time zone to produce `captured_local`; video container time is absolute UTC and is not reinterpreted by time zone inference from other photos. Monthly directories only use local year/month. Time sources and format ranges are detailed in [`media-support.md`](media-support.en.md).
 
-Do not use UTC `taken_at` from the ledger. For example, `2026-01-01 00:30 +08:00` must go into `2026-01`, not its UTC counterpart `2025-12`. The directory month and filename prefix come from the same local media time to avoid inconsistency.
+Do not use UTC `captured_at_utc` from the ledger. For example, `2026-01-01 00:30 +08:00` must be placed in `2026-01`, not its UTC counterpart `2025-12`. The directory month and filename prefix come from the same local media time to avoid inconsistency.
 
 ---
 
@@ -86,7 +86,7 @@ Reasons for not providing migration: The ledger is append-only and currently lac
 
 ## 9. `--dry-run` and `preview`
 
-`preview` is a completely offline local preview: it shares media time rollback, renaming, and destination path calculation with `sync --dry-run`, but reads only the local cache/listing, without accessing the NAS, building the destination backend, playing sounds/notifications, or triggering hooks. `sync/watch --dry-run` is an online read-only dry run: it reads the latest NAS ledger and checks target writability, but does not hash, upload, or write listings, nor does it write to the NAS. Both output previews only for candidate new photos. `preview` relies solely on existing local state; when cache/listing is missing or corrupted, it previews all candidates and issues warnings. See [`preview-design.md`](preview-design.en.md) for full semantics.
+`preview` is a completely offline local preview: it shares capture-time offset resolution, media time fallback, renaming, and destination path calculation with `sync --dry-run`, but reads only the local cache/listing, without accessing the NAS, building the destination backend, playing sounds/notifications, or triggering hooks. `sync/watch --dry-run` is an online read-only dry run: it reads the latest NAS ledger and checks target writability, but does not hash, upload, or write listings, nor does it write to the NAS. Both output previews only for candidate new photos. `preview` relies solely on existing local state; when cache/listing is missing or corrupted, it previews all candidates and issues warnings. See [`preview-design.md`](preview-design.en.md) for full semantics.
 
 ---
 

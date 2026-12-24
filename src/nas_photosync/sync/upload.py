@@ -20,7 +20,7 @@ from nas_photosync.core.results import SyncResult, SyncStatus
 from nas_photosync.ledger.client import LedgerClient
 from nas_photosync.media.renamer import PhotoRenamer
 from nas_photosync.media.scanner import PhotoScanner
-from nas_photosync.media.timezone import TimezoneResolver
+from nas_photosync.media.timezone import CaptureTimeResolver
 from nas_photosync.platforms.feedback import Feedback
 from nas_photosync.storage.journal import UploadJournal
 from nas_photosync.storage.ledger_store import LedgerStore
@@ -91,7 +91,7 @@ def upload_direct(
     *,
     uploader: UploadEngine,
     renamer: PhotoRenamer,
-    resolver: TimezoneResolver,
+    resolver: CaptureTimeResolver,
     store: LedgerStore,
     ledger: LedgerClient,
     host_id: str,
@@ -107,7 +107,7 @@ def upload_direct(
         photos: 待上传的新照片（内容哈希已计算）
         uploader: NAS 上传器
         renamer: 照片重命名器
-        resolver: 时区解析器
+        resolver: 拍摄时间偏移解析器
         store: 本地账本缓存
         ledger: NAS 账本客户端
         host_id: 本机标识

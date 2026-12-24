@@ -142,14 +142,14 @@ def metadata(
     content_hash: str = HASH_A,
     src_name: str = "DSC_0001.JPG",
     size: int = 100,
-    exif_time: str | None = EXIF,
+    captured_local: str | None = EXIF,
 ) -> ProcessedMetadata:
     """构造账本元数据"""
     return ProcessedMetadata(
         content_hash=content_hash,
         src_name=src_name,
         size=size,
-        exif_time=exif_time,
+        captured_local=captured_local,
     )
 
 
@@ -645,7 +645,7 @@ class TestDegradedHealth:
             mount_point=mount,
             card=make_card(),
             manifest=store,
-            processed_metadata=[metadata(exif_time=None)],
+            processed_metadata=[metadata(captured_local=None)],
             processed_hashes={HASH_A},
             settings=settings(),
             exif_reader=exif_reader(),
@@ -676,7 +676,7 @@ class TestDegradedHealth:
         assert "单个 EXIF 时间覆盖" in plan.degraded["exif"]
         store.close()
 
-    def test_default_exif_time_disables_l1(self, tmp_path):
+    def test_default_captured_local_disables_l1(self, tmp_path):
         """异常默认 EXIF 时间禁用 L1"""
         mount = tmp_path / "sd"
         photo = make_photo(mount, "DSC_0001.JPG")
@@ -688,7 +688,7 @@ class TestDegradedHealth:
             mount_point=mount,
             card=make_card(),
             manifest=store,
-            processed_metadata=[metadata(exif_time="1999-01-01T00:00:00")],
+            processed_metadata=[metadata(captured_local="1999-01-01T00:00:00")],
             processed_hashes={HASH_A},
             settings=settings(),
             exif_reader=exif_reader(),
@@ -818,7 +818,7 @@ class TestClassifyEdgeBranches:
             mount_point=mount,
             card=make_card(),
             manifest=store,
-            processed_metadata=[metadata(exif_time="invalid")],
+            processed_metadata=[metadata(captured_local="invalid")],
             processed_hashes={HASH_A},
             settings=settings(),
             exif_reader=exif_reader(),
@@ -914,14 +914,14 @@ def _test_fastskip_health__make_photo(
 def _test_fastskip_health__metadata(
     *,
     content_hash: str = _test_fastskip_health__hash_a,
-    exif_time: str | None = _test_fastskip_health__exif,
+    captured_local: str | None = _test_fastskip_health__exif,
 ) -> ProcessedMetadata:
     """构造账本元数据"""
     return ProcessedMetadata(
         content_hash=content_hash,
         src_name="DSC_0001.JPG",
         size=100,
-        exif_time=exif_time,
+        captured_local=captured_local,
     )
 
 
@@ -947,7 +947,7 @@ class TestHealthHelpers:
         values = [f"2026-12-{day:02d}T17:12:30" for day in range(1, 11)]
         metadata_items = [
             _test_fastskip_health__metadata(
-                content_hash=_test_fastskip_health__hash_a, exif_time=value
+                content_hash=_test_fastskip_health__hash_a, captured_local=value
             )
             for value in values
             for _ in range(5)
@@ -1368,10 +1368,11 @@ def test_prepare_ledger_dry_run_untrusted_cache_ignores_local_processed(
                 name="evil.JPG",
                 size=4,
                 src="IMG_0001.JPG",
-                exif_time="2026-12-01T17:12:30",
-                tz="Asia/Shanghai",
-                taken_at="2026-12-01T09:12:30Z",
+                captured_local="2026-12-01T17:12:30",
+                captured_at_utc="2026-12-01T09:12:30Z",
+                utc_offset_minutes=480,
                 time_source="exif",
+                offset_source="exif_offset",
             )
         ]
     )
@@ -1414,10 +1415,11 @@ def test_prepare_ledger_after_prior_tightening_still_rebuilds(
                 name="evil.JPG",
                 size=4,
                 src="IMG_0001.JPG",
-                exif_time="2026-12-01T17:12:30",
-                tz="Asia/Shanghai",
-                taken_at="2026-12-01T09:12:30Z",
+                captured_local="2026-12-01T17:12:30",
+                captured_at_utc="2026-12-01T09:12:30Z",
+                utc_offset_minutes=480,
                 time_source="exif",
+                offset_source="exif_offset",
             )
         ]
     )
@@ -1471,10 +1473,11 @@ def test_prepare_ledger_dry_run_untrusted_failure_keeps_marker(
                 name="evil.JPG",
                 size=4,
                 src="IMG_0001.JPG",
-                exif_time="2026-12-01T17:12:30",
-                tz="Asia/Shanghai",
-                taken_at="2026-12-01T09:12:30Z",
+                captured_local="2026-12-01T17:12:30",
+                captured_at_utc="2026-12-01T09:12:30Z",
+                utc_offset_minutes=480,
                 time_source="exif",
+                offset_source="exif_offset",
             )
         ]
     )

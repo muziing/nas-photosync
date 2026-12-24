@@ -160,10 +160,11 @@ def _event(
         name=name,
         size=size,
         src="IMG_0001.JPG",
-        exif_time="2026:12:01 12:00:00",
-        tz="Asia/Shanghai" if name else None,
-        taken_at="2026-12-01T04:00:00Z" if name else None,
+        captured_local="2026-12-01T12:00:00" if name else None,
+        captured_at_utc="2026-12-01T04:00:00Z" if name else None,
+        utc_offset_minutes=480 if name else None,
         time_source="exif" if name else None,
+        offset_source="exif_offset" if name else None,
     )
 
 
@@ -865,9 +866,11 @@ class TestBranches:
                         ts="2026-12-02T00:00:00Z",
                         name="2026-01/IMG_0002.JPG",
                         src="IMG_0002.JPG",
-                        tz="Asia/Shanghai",
-                        taken_at="2026-12-01T04:00:00Z",
+                        captured_local="2026-12-01T12:00:00",
+                        captured_at_utc="2026-12-01T04:00:00Z",
+                        utc_offset_minutes=480,
                         time_source="exif",
+                        offset_source="exif_offset",
                     )
                 ]
             )

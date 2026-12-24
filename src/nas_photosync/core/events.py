@@ -14,12 +14,19 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from nas_photosync.core.capture import (
+    MAX_UTC_OFFSET_MINUTES,
+    MIN_UTC_OFFSET_MINUTES,
+    VALID_OFFSET_SOURCES,
+    VALID_TIME_SOURCES,
+    local_to_utc,
+)
+
 HASH_PATTERN = re.compile(r"[0-9a-f]{64}")
 
 # 主机标识与账本路径组件的约束；与 core/filenames.py 的规则保持语义一致，
 # 但 core 模块之间不互相导入，因此这里独立定义最小校验集合。
 _HOST_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
-_TZ_PATTERN = re.compile(r"^[A-Za-z][A-Za-z0-9_+-]*(?:/[A-Za-z0-9_+-]+)*$")
 
 # 事件字段上限：防止超长字符串与超出 SQLite INTEGER 范围的数值。
 MAX_REV = 1_000_000
@@ -27,17 +34,13 @@ MAX_EVENT_SIZE = (1 << 63) - 1
 MAX_NAME_BYTES = 1024
 MAX_COMPONENT_BYTES = 255
 MAX_SRC_BYTES = 255
-MAX_TZ_LENGTH = 64
 MAX_TIME_LENGTH = 64
 MAX_NOTE_LENGTH = 512
 
-# 账本 media kind：旧事件没有该字段时按 photo 处理
+# 账本 media kind：事件未提供该字段时按 photo 处理
 KIND_PHOTO = "photo"
 KIND_VIDEO = "video"
 VALID_KINDS = frozenset({KIND_PHOTO, KIND_VIDEO})
-
-# 允许的时间来源；container 表示 MP4/MOV 等容器的创建时间
-VALID_TIME_SOURCES = frozenset({"exif", "container", "mtime"})
 
 
 class RevisionLimitError(ValueError):
@@ -110,47 +113,43 @@ def _parse_iso(value: object, field: str, *, require_utc: bool = False) -> None:
         raise ValueError(f"Field {field} must be a UTC ISO8601 time: {value}")
 
 
-def _validate_exif_time(value: object) -> None:
+def _parse_local_time(value: object, field: str = "captured_local") -> datetime:
     """
-    校验来源拍摄时间字段
+    校验本地 naive ISO8601 时间并返回解析结果
 
-    新旧账本中该字段可能是 naive ISO（``2026-12-01T17:12:30``）或相机
-    EXIF 风格（``2026:12:01 17:12:30``）；两者都接受，其余拒绝。
+    只接受不带时区的 ISO 字符串，避免把本地墙上时间与绝对时刻混在一起。
 
     Args:
         value: 待校验值
+        field: 字段名，用于错误信息
+
+    Returns:
+        解析后的 naive datetime
 
     Raises:
         ValueError: 类型、长度、字符或格式不合法
     """
     if not isinstance(value, str):
-        raise ValueError("Field exif_time must be a string")
+        raise ValueError(f"Field {field} must be a string")
     if not value or len(value) > MAX_TIME_LENGTH or _contains_control_character(value):
-        raise ValueError(f"Field exif_time is invalid: {value!r}")
+        raise ValueError(f"Field {field} is invalid: {value!r}")
     try:
-        datetime.fromisoformat(value)
-        return
-    except ValueError:
-        pass
-    for pattern in ("%Y:%m:%d %H:%M:%S", "%Y:%m:%d %H:%M:%S.%f"):
-        try:
-            datetime.strptime(value, pattern)
-            return
-        except ValueError:
-            continue
-    raise ValueError(f"Field exif_time is not a valid ISO/EXIF time: {value}")
+        parsed = datetime.fromisoformat(value)
+    except ValueError as exc:
+        raise ValueError(
+            f"Field {field} is not a valid ISO8601 local time: {value}"
+        ) from exc
+    if parsed.tzinfo is not None:
+        raise ValueError(f"Field {field} must not contain a timezone: {value}")
+    return parsed
 
 
-def _validate_timezone(value: object) -> None:
-    """校验 IANA 时区名称的类型、长度与基本格式"""
-    if (
-        not isinstance(value, str)
-        or not value
-        or len(value) > MAX_TZ_LENGTH
-        or _contains_control_character(value)
-        or _TZ_PATTERN.fullmatch(value) is None
-    ):
-        raise ValueError(f"Invalid timezone: {value!r}")
+def _validate_offset_source(value: object) -> None:
+    """校验 UTC 偏移来源枚举"""
+    if not isinstance(value, str) or value not in VALID_OFFSET_SOURCES:
+        raise ValueError(
+            f"offset_source must be one of {sorted(VALID_OFFSET_SOURCES)}: {value!r}"
+        )
 
 
 def _validate_host(value: object) -> None:
@@ -230,13 +229,14 @@ class LedgerEvent:
             ``YYYY-MM/`` 前缀
         size: 文件大小
         src: 原始文件名
-        exif_time: 原始 EXIF 本地时间（naive ISO 或 EXIF 风格）
-        tz: 解析出的 IANA 时区
-        taken_at: 归一化后的 UTC 时间
+        captured_local: 用于展示和命名的本地 naive 时间
+        captured_at_utc: 归一化后的 UTC 绝对拍摄时刻
+        utc_offset_minutes: 本地时间相对 UTC 的偏移分钟数
         time_source: ``exif`` / ``container`` / ``mtime``
-        kind: ``photo`` 或 ``video``；缺省时旧事件按 ``photo`` 读取
+        offset_source: UTC 偏移来源
+        kind: 媒体类型 ``photo`` / ``video``
         note: 备注
-        v: schema 版本
+        v: schema 版本，当前只允许 ``2``
         algo: 哈希算法，当前只允许 ``sha256``
     """
 
@@ -248,20 +248,21 @@ class LedgerEvent:
     name: str | None = None
     size: int | None = None
     src: str | None = None
-    exif_time: str | None = None
-    tz: str | None = None
-    taken_at: str | None = None
+    captured_local: str | None = None
+    captured_at_utc: str | None = None
+    utc_offset_minutes: int | None = None
     time_source: str | None = None
+    offset_source: str | None = None
     kind: str | None = None
     note: str | None = None
-    v: int = 1
+    v: int = 2
     algo: str = "sha256"
 
     def __post_init__(self) -> None:
         """构造时做严格字段类型、范围与一致性校验"""
         if not _is_strict_int(self.v):
             raise ValueError(f"Ledger version must be an integer: {self.v!r}")
-        if self.v != 1:
+        if self.v != 2:
             raise ValueError(f"Unsupported ledger version: {self.v}")
         if not isinstance(self.event, str) or self.event not in VALID_EVENTS:
             raise ValueError(f"Unknown event type: {self.event!r}")
@@ -294,12 +295,25 @@ class LedgerEvent:
             _validate_event_name(self.name)
         if self.src is not None:
             _validate_src(self.src)
-        if self.exif_time is not None:
-            _validate_exif_time(self.exif_time)
-        if self.tz is not None:
-            _validate_timezone(self.tz)
-        if self.taken_at is not None:
-            _parse_iso(self.taken_at, "taken_at", require_utc=True)
+        captured_local: datetime | None = None
+        if self.captured_local is not None:
+            captured_local = _parse_local_time(self.captured_local)
+        if self.captured_at_utc is not None:
+            _parse_iso(self.captured_at_utc, "captured_at_utc", require_utc=True)
+        if self.utc_offset_minutes is not None:
+            if not _is_strict_int(self.utc_offset_minutes):
+                raise ValueError(
+                    f"utc_offset_minutes must be an integer: "
+                    f"{self.utc_offset_minutes!r}"
+                )
+            if not (
+                MIN_UTC_OFFSET_MINUTES
+                <= self.utc_offset_minutes
+                <= MAX_UTC_OFFSET_MINUTES
+            ):
+                raise ValueError(
+                    f"utc_offset_minutes out of range: {self.utc_offset_minutes}"
+                )
         if self.time_source is not None:
             if (
                 not isinstance(self.time_source, str)
@@ -308,6 +322,22 @@ class LedgerEvent:
                 raise ValueError(
                     f"time_source must be one of {sorted(VALID_TIME_SOURCES)}: "
                     f"{self.time_source!r}"
+                )
+        if self.offset_source is not None:
+            _validate_offset_source(self.offset_source)
+        if (
+            captured_local is not None
+            and self.captured_at_utc is not None
+            and self.utc_offset_minutes is not None
+        ):
+            parsed_utc = datetime.fromisoformat(
+                self.captured_at_utc.replace("Z", "+00:00")
+            )
+            expected = local_to_utc(captured_local, self.utc_offset_minutes)
+            if parsed_utc.astimezone(UTC) != expected:
+                raise ValueError(
+                    "captured_local, utc_offset_minutes and captured_at_utc "
+                    "are inconsistent"
                 )
         if self.kind is not None:
             if not isinstance(self.kind, str) or self.kind not in VALID_KINDS:
@@ -318,14 +348,20 @@ class LedgerEvent:
         if self.event in {EVENT_UPLOADED, EVENT_ADOPTED}:
             if not self.name:
                 raise ValueError(f"{self.event} event must include name")
-            if not self.tz:
-                raise ValueError(f"{self.event} event must include tz")
-            if not self.taken_at:
-                raise ValueError(f"{self.event} event must include taken_at")
+            if not self.captured_local:
+                raise ValueError(f"{self.event} event must include captured_local")
+            if not self.captured_at_utc:
+                raise ValueError(f"{self.event} event must include captured_at_utc")
+            if self.utc_offset_minutes is None:
+                raise ValueError(f"{self.event} event must include utc_offset_minutes")
             if self.time_source not in VALID_TIME_SOURCES:
                 raise ValueError(
                     f"{self.event} event time_source must be one of "
                     f"{sorted(VALID_TIME_SOURCES)}"
+                )
+            if self.offset_source not in VALID_OFFSET_SOURCES:
+                raise ValueError(
+                    f"{self.event} event must include a valid offset_source"
                 )
         if self.event == EVENT_FORGOTTEN and self.name is not None:
             raise ValueError("forgotten event must not include name")
@@ -337,7 +373,7 @@ class LedgerEvent:
 
     @property
     def media_kind(self) -> str:
-        """媒体类型；旧事件缺省为 ``photo``"""
+        """媒体类型；事件未提供时缺省为 ``photo``"""
         return self.kind or KIND_PHOTO
 
     def to_dict(self) -> dict[str, Any]:
@@ -355,10 +391,11 @@ class LedgerEvent:
             "name": self.name,
             "size": self.size,
             "src": self.src,
-            "exif_time": self.exif_time,
-            "tz": self.tz,
-            "taken_at": self.taken_at,
+            "captured_local": self.captured_local,
+            "captured_at_utc": self.captured_at_utc,
+            "utc_offset_minutes": self.utc_offset_minutes,
             "time_source": self.time_source,
+            "offset_source": self.offset_source,
             "kind": self.kind,
             "note": self.note,
         }
@@ -408,13 +445,14 @@ class LedgerEvent:
             name=data.get("name"),
             size=data.get("size"),
             src=data.get("src"),
-            exif_time=data.get("exif_time"),
-            tz=data.get("tz"),
-            taken_at=data.get("taken_at"),
+            captured_local=data.get("captured_local"),
+            captured_at_utc=data.get("captured_at_utc"),
+            utc_offset_minutes=data.get("utc_offset_minutes"),
             time_source=data.get("time_source"),
+            offset_source=data.get("offset_source"),
             kind=data.get("kind"),
             note=data.get("note"),
-            v=data.get("v", 1),
+            v=data.get("v", 2),
             algo=data.get("algo", "sha256"),
         )
 

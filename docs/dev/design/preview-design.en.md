@@ -2,7 +2,7 @@
 
 > Document type: Functional design
 > Status: Implemented
-> Last updated: 2026-12-23
+> Last updated: 2026-12-24
 > Audience: Maintainers, contributors, and developers who need to perform offline prechecks on camera cards
 >
 > Related documentation:
@@ -80,7 +80,7 @@ The reason dictionary for classification statistics reuses the fast skip plan; i
 
 ### 4.4 Destination Path Preview
 
-Reuse existing preview rules: The candidate reads the media timestamp and falls back to the file mtime on failure; a renamer (flat/monthly layout, configured time zone) generates relative paths; the target path is a POSIX concatenation of the photo root and the relative path; if a single item fails to read or rename, only that item is skipped with a warning logged, without interrupting the entire preview; human output displays candidates in a limited fashion as per `--limit` (default 100, `0` no per-item display) and reports the remaining count and a summary of the destination directory; `--verbose` additionally prints sorted statistics on `code=count` categorization reasons. See the user command documentation for the full output format.
+Reuse existing preview rules: candidates are read in batch through the shared capture-time resolver to parse media timestamps and offsets, using the resolved `captured_local`; if batch resolution fails, fall back to per-file media timestamps and then to the file mtime. A renamer (flat/monthly layout) generates relative paths; the target path is a POSIX concatenation of the photo root and the relative path; if a single item fails to read or rename, only that item is skipped with a warning logged, without interrupting the entire preview; human output displays candidates in a limited fashion as per `--limit` (default 100, `0` no per-item display) and reports the remaining count and a summary of the destination directory; `--verbose` additionally prints sorted statistics on `code=count` categorization reasons. See the user command documentation for the full output format.
 
 ---
 
@@ -119,7 +119,7 @@ Read card stability identifier (do not write manifest; log only prompt for capac
   ↓
 L0/L1 classification (no hashing, rolling verification, or manifest writing)
   ↓
-Time for candidate read media → Generate relative path and destination path → Statify destination directory
+Read media timestamps and resolve capture-time offsets for candidates → Generate relative path and destination path → Summarize destination directories
   ↓
 Output human-readable report or machine output; close read-only database connection; release lock
 ```

@@ -111,7 +111,7 @@ class PhotoScanner:
         Args:
             max_depth: 从扫描根目录起最大递归层数
             include_videos: 是否扫描视频；``False`` 时视频既不扫描也不计数
-            timezone: 视频容器 UTC 时间转换使用的配置时区
+            timezone: 快速跳过 L1 读取视频容器时间时回退使用的默认时区
         """
         self.max_depth = max(0, int(max_depth))
         self.include_videos = include_videos
@@ -397,33 +397,42 @@ class PhotoScanner:
             try:
                 ext = extension_of(photo.filename)
                 if photo.kind == MEDIA_KIND_VIDEO or ext in VIDEO_EXTENSIONS:
-                    capture = self._local_capture(
-                        metadata.read_capture_datetime(photo.path)
-                    )
-                    photo.exif_datetime = capture
+                    capture = metadata.read_capture_datetime(photo.path)
+                    if capture is not None and capture.tzinfo is not None:
+                        photo.capture_utc = capture
+                    else:
+                        photo.capture_local = capture
                     photo.time_source = metadata.time_source_for(photo.path, capture)
                 elif ext in HEIF_EXTENSIONS:
                     info = metadata.read_media_info(photo.path)
                     capture = info.datetime_original if info is not None else None
-                    photo.exif_datetime = capture
+                    photo.capture_local = capture
+                    if info is not None:
+                        photo.explicit_offset_minutes = info.utc_offset_minutes
+                        make = info.make or ""
+                        model = info.model or ""
+                        photo.camera_key = f"{make}|{model}" if make or model else None
                     photo.time_source = metadata.time_source_for(photo.path, capture)
                 else:
-                    # JPG/RAW 继续读取拍摄时间与 GPS
-                    exif_datetime, gps_latitude, gps_longitude, gps_datetime = (
-                        self._read_exif_info(photo.path)
+                    # JPG/RAW 读取拍摄时间、显式偏移、GPS 与相机标识
+                    exif_info = self._read_exif_info(photo.path)
+                    photo.capture_local = exif_info.datetime_original
+                    photo.explicit_offset_minutes = exif_info.utc_offset_minutes
+                    photo.gps_latitude = exif_info.gps_latitude
+                    photo.gps_longitude = exif_info.gps_longitude
+                    photo.gps_datetime = exif_info.gps_datetime
+                    photo.camera_key = exif_info.camera_key
+                    photo.time_source = (
+                        "exif" if exif_info.datetime_original else "mtime"
                     )
-                    photo.exif_datetime = exif_datetime
-                    photo.gps_latitude = gps_latitude
-                    photo.gps_longitude = gps_longitude
-                    photo.gps_datetime = gps_datetime
-                    photo.time_source = "exif" if exif_datetime else "mtime"
 
-                if photo.exif_datetime:
+                capture_display = photo.capture_local or photo.capture_utc
+                if capture_display:
                     logger.debug(
                         "Media %s/%s: capture time: %s",
                         i,
                         total,
-                        photo.exif_datetime,
+                        capture_display,
                     )
                 if photo.gps_latitude is not None and photo.gps_longitude is not None:
                     # 不记录坐标，避免日志泄露精确位置
@@ -440,10 +449,11 @@ class PhotoScanner:
 
     def _local_capture(self, value: datetime | None) -> datetime | None:
         """
-        把带时区的容器时间转换为配置时区的本地 naive 时间
+        快速跳过 L1 读取时把带时区的容器时间换算为配置默认时区的本地 naive 时间
 
-        照片 EXIF 时间本身是 naive 本地时间；视频 ``mvhd`` 是 UTC。统一成
-        naive 本地时间后，上传器、月度目录和快速跳过 L1 才能使用同一语义。
+        完整上传/预览路径由 :class:`~nas_photosync.media.timezone.CaptureTimeResolver`
+        统一解析偏移；这里仅用于快速跳过 L1 的媒体时间比较。视频 ``mvhd`` 是
+        绝对 UTC，按默认时区换算后与账本 ``captured_local`` 的默认回退语义一致。
 
         Args:
             value: 带时区或不带时区的拍摄/创建时间
@@ -473,10 +483,8 @@ class PhotoScanner:
             return self._local_capture(metadata.read_capture_datetime(file_path))
         return exif.read_exif_datetime(file_path)
 
-    def _read_exif_info(
-        self, file_path: Path
-    ) -> tuple[datetime | None, float | None, float | None, datetime | None]:
-        """读取照片的拍摄时间与 GPS 信息"""
+    def _read_exif_info(self, file_path: Path) -> exif.PhotoExif:
+        """读取照片的拍摄时间、偏移与 GPS 信息"""
         return exif.read_photo_exif(file_path)
 
     def _read_exif_datetime_from_tags(self, tags: dict[str, Any]) -> datetime | None:

@@ -151,7 +151,7 @@ def _known_location_timestamp(item: dict[str, object]) -> float | None:
     """
     读取账本位置的拍摄/事件时间戳
 
-    优先使用 ``taken_at``；旧记录缺失时尝试从重命名文件名前部解析
+    优先使用 ``captured_at_utc``；缺失时尝试从重命名文件名前部解析
     ``YYYYMMDD_HHMMSS``；最后回退 ``event_ts``。
 
     Args:
@@ -160,10 +160,10 @@ def _known_location_timestamp(item: dict[str, object]) -> float | None:
     Returns:
         Unix 时间戳；无法判断时返回 ``None``
     """
-    taken_at = item.get("taken_at")
-    if isinstance(taken_at, str) and taken_at:
+    captured_at = item.get("captured_at_utc")
+    if isinstance(captured_at, str) and captured_at:
         try:
-            parsed = datetime.fromisoformat(taken_at.replace("Z", "+00:00"))
+            parsed = datetime.fromisoformat(captured_at.replace("Z", "+00:00"))
             if parsed.tzinfo is None:
                 parsed = parsed.replace(tzinfo=UTC)
             return parsed.timestamp()

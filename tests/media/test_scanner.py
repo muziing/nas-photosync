@@ -13,6 +13,7 @@ import pytest
 
 import nas_photosync.media.scanner as scanner_module
 from nas_photosync.core.photo import PhotoFile
+from nas_photosync.media.exif import PhotoExif
 from nas_photosync.media.scanner import PhotoScanner
 
 
@@ -202,13 +203,10 @@ class TestPhotoScanner:
         test_file.write_bytes(b"fake_photo_data")
 
         # 读取EXIF信息
-        exif_dt, gps_lat, gps_lon, gps_time = scanner._read_exif_info(test_file)
+        info = scanner._read_exif_info(test_file)
 
-        # 应该返回None
-        assert exif_dt is None
-        assert gps_lat is None
-        assert gps_lon is None
-        assert gps_time is None
+        # 应该返回空摘要
+        assert info == PhotoExif()
 
     def test_parse_exif_datetime_standard_format(self, scanner):
         """测试解析EXIF时间字符串 - 标准格式"""
@@ -256,7 +254,7 @@ class TestPhotoScanner:
         photo = photos[0]
 
         # EXIF时间应该为None（因为假照片没有EXIF）
-        assert photo.exif_datetime is None
+        assert photo.capture_local is None
 
         # 但文件修改时间应该有值
         assert photo.modification_time > 0
@@ -291,7 +289,7 @@ class TestReadExifFromPhotos:
         assert len(result) == 3
         for photo in result:
             # 假文件没有 EXIF，所有字段应为 None
-            assert photo.exif_datetime is None
+            assert photo.capture_local is None
             assert photo.gps_latitude is None
             assert photo.gps_longitude is None
             assert photo.gps_datetime is None
@@ -315,11 +313,15 @@ class TestReadExifFromPhotos:
         with patch.object(
             scanner,
             "_read_exif_info",
-            return_value=(mock_datetime, 39.9042, 116.4074, None),
+            return_value=PhotoExif(
+                datetime_original=mock_datetime,
+                gps_latitude=39.9042,
+                gps_longitude=116.4074,
+            ),
         ):
             result = scanner.read_exif_from_photos(photos)
 
-        assert result[0].exif_datetime == mock_datetime
+        assert result[0].capture_local == mock_datetime
         assert result[0].gps_latitude == 39.9042
         assert result[0].gps_longitude == 116.4074
 
@@ -345,7 +347,7 @@ class TestReadExifFromPhotos:
 
         # 异常应该被捕获，照片仍返回但 EXIF 为 None
         assert len(result) == 1
-        assert result[0].exif_datetime is None
+        assert result[0].capture_local is None
 
 
 class TestReadExifInfo:
@@ -359,12 +361,9 @@ class TestReadExifInfo:
     def test_read_exif_info_with_file_error(self, scanner, tmp_path):
         """测试读取不存在的文件的 EXIF"""
         nonexistent = tmp_path / "nonexistent.JPG"
-        exif_dt, gps_lat, gps_lon, gps_time = scanner._read_exif_info(nonexistent)
+        info = scanner._read_exif_info(nonexistent)
 
-        assert exif_dt is None
-        assert gps_lat is None
-        assert gps_lon is None
-        assert gps_time is None
+        assert info == PhotoExif()
 
     def test_read_exif_datetime_from_tags_original(self, scanner):
         """测试从 EXIF 标签读取 DateTimeOriginal"""
@@ -771,9 +770,9 @@ class TestNewMediaFormats:
 
         result = PhotoScanner().read_exif_from_photos(photos)
 
-        assert result[0].exif_datetime is not None
+        assert result[0].capture_local is not None
         assert result[0].time_source == "exif"
-        assert result[1].exif_datetime is not None
+        assert result[1].capture_utc is not None
         assert result[1].time_source == "container"
 
     def test_read_exif_datetime_uses_new_parsers(
@@ -1421,3 +1420,39 @@ def test_scan_card_skips_file_that_becomes_symlink_after_check(
     monkeypatch.setattr(Path, "lstat", swapped_lstat)
     scan = PhotoScanner().scan_card(card)
     assert scan.unknown_extensions == {}
+
+
+def test_read_exif_from_photos_handles_naive_video_and_empty_heif(
+    tmp_path, make_ts, monkeypatch
+):
+    """视频只有 naive 时间时记入本地时间；HEIF 无 EXIF 时保持空时间"""
+    video = tmp_path / "a.mts"
+    video.write_bytes(b"video")
+    heif = tmp_path / "b.heic"
+    heif.write_bytes(b"heif")
+    naive = datetime(2026, 12, 1, 12, 0)
+    monkeypatch.setattr(
+        scanner_module.metadata, "read_capture_datetime", lambda _path: naive
+    )
+    monkeypatch.setattr(scanner_module.metadata, "read_media_info", lambda _path: None)
+    photos = [
+        PhotoFile(
+            path=video,
+            filename=video.name,
+            size=1,
+            modification_time=1.0,
+            kind="video",
+        ),
+        PhotoFile(
+            path=heif,
+            filename=heif.name,
+            size=1,
+            modification_time=2.0,
+            kind="photo",
+        ),
+    ]
+    result = PhotoScanner().read_exif_from_photos(photos)
+    assert result[0].capture_local == naive
+    assert result[0].time_source == "container"
+    assert result[1].capture_local is None
+    assert result[1].time_source == "mtime"

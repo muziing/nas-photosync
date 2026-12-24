@@ -83,7 +83,7 @@ cli       → app, core
 - 顶层包必须符合 `ALLOWED_PACKAGE_EDGES` 允许矩阵：`core` 不依赖内部包；`platforms`、`storage`、`target`、`media` 只依赖 `core`；`source` 只依赖 `core` 与 `media`；`ledger` 只依赖 `core`、`target`、`storage`；`sync` 只依赖 `core`、`platforms`、`media`、`source`、`storage`、`target`、`ledger`；`app` 依赖业务组件但不依赖 `cli`；`cli` 只依赖 `app` 与 `core`；根目录入口只依赖 `core` 与 `cli`。
 - `core/` 不导入任何 `nas_photosync.*`；`core/fsutil.py` 只使用标准库，提供私有权限、`O_NOFOLLOW`/普通文件校验、原子写与安全遍历原语；`core/filenames.py` 是文件名清洗、`host_id` 校验与控制字符转义的单一来源。
 - 包级与包内模块级依赖均不得有循环；跨顶层包不得导入单下划线私有符号。
-- `target/`、`ledger/` 不导入 `media/`；共享模型放在 `core/photo.py`。WebDAV 通过可选 extra 延迟加载 `httpx`。
+- `target/`、`ledger/` 不导入 `media/`；共享模型放在 `core/photo.py`。WebDAV 通过可选 extra 延迟加载 `httpx`，拍摄时间偏移解析通过 `[timezone]` extra 延迟加载 `timezonefinder`。
 - `sync/` 不导入 `app/`；`sync/pipeline.py` 不创建配置、不初始化日志、不装配真实组件。
 - 只有 `app/runtime.py` 可以构造 `LocalBackend`、`SSHBackend`、`WebDAVBackend` 等具体目标后端实例。`app/services.py`、`app/config_validation.py`、`app/doctor.py`、`app/watch.py` 只能按白名单引用 `target` 的异常、纯校验函数、可选依赖探测或类型，具体后端构造统一走 `runtime.build_backend`。
 - `app/config.py` 等基础配置模块不反向依赖 `sync` 业务模块。

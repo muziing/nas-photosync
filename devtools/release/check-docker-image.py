@@ -11,7 +11,7 @@
 检查项：
 
 - 通用：``nasphotosync --version`` 与 ``exiftool -ver`` 可正常执行；
-- ``default``：镜像内不存在 ``httpx``，保证默认镜像保持精简；
+- ``default``：镜像内不存在 ``httpx`` 与 ``timezonefinder``，保证默认镜像保持精简；
 - ``webdav``：镜像内可以导入 ``httpx`` 且 ``httpx_available()`` 为真。
 
 每次检查都在隔离容器中执行：禁用网络（``--network none``）、丢弃全部
@@ -131,18 +131,20 @@ def check_image(image: str, variant: str) -> list[str]:
         )
     )
     if variant == "default":
-        errors.extend(
-            _check_command(
-                image,
-                "default image must not contain httpx",
-                "python",
-                (
-                    "-c",
-                    "import importlib.util, sys; "
-                    "sys.exit(0 if importlib.util.find_spec('httpx') is None else 1)",
-                ),
+        for dependency in ("httpx", "timezonefinder"):
+            errors.extend(
+                _check_command(
+                    image,
+                    f"default image must not contain {dependency}",
+                    "python",
+                    (
+                        "-c",
+                        "import importlib.util, sys; "
+                        f"sys.exit(0 if importlib.util.find_spec('{dependency}') "
+                        "is None else 1)",
+                    ),
+                )
             )
-        )
     elif variant == "webdav":
         errors.extend(
             _check_command(

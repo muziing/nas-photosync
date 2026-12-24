@@ -10,8 +10,10 @@ from unittest.mock import MagicMock, patch
 from nas_photosync.media import exif as exif_module
 from nas_photosync.media.exif import (
     ExifInfo,
+    PhotoExif,
     convert_gps_coordinate,
     parse_exif_datetime,
+    parse_utc_offset,
     read_exif_datetime,
     read_exif_datetime_from_tags,
     read_exif_info,
@@ -49,8 +51,8 @@ class TestReadExif:
         assert read_exif_info(tmp_path / "missing.JPG") is None
 
     def test_missing_file_returns_empty_tuple(self, tmp_path):
-        """读取照片 EXIF 失败时返回空元组"""
-        assert read_photo_exif(tmp_path / "missing.JPG") == (None, None, None, None)
+        """读取照片 EXIF 失败时返回空摘要"""
+        assert read_photo_exif(tmp_path / "missing.JPG") == PhotoExif()
 
     def test_exif_info_complete(self):
         """厂商、型号和拍摄时间齐全时 complete 为真"""
@@ -135,7 +137,7 @@ class TestBoundedExifPaths:
         photo = read_photo_exif(path)
         assert info is not None and info.make == "NIKON"
         assert dt == datetime(2026, 12, 1, 17, 12, 30)
-        assert photo[0] == datetime(2026, 12, 1, 17, 12, 30)
+        assert photo.datetime_original == datetime(2026, 12, 1, 17, 12, 30)
         assert len(seen) == 3
         for _handle, data, kwargs in seen:
             assert data == b"0123"
@@ -148,7 +150,7 @@ class TestBoundedExifPaths:
         empty = tmp_path / "empty.JPG"
         empty.write_bytes(b"")
         assert read_exif_datetime(empty) is None
-        assert read_photo_exif(empty) == (None, None, None, None)
+        assert read_photo_exif(empty) == PhotoExif()
 
         bad = tmp_path / "bad.JPG"
         bad.write_bytes(b"not-exif")
@@ -157,7 +159,7 @@ class TestBoundedExifPaths:
             side_effect=ValueError("bad exif"),
         ):
             with caplog.at_level(logging.WARNING):
-                assert read_photo_exif(bad) == (None, None, None, None)
+                assert read_photo_exif(bad) == PhotoExif()
         assert "Failed to read EXIF" in caplog.text
 
 
@@ -280,3 +282,53 @@ class TestGpsEdges:
         assert "RuntimeError" in caplog.text
         assert "39.9042" not in caplog.text
         assert "116.4074" not in caplog.text
+
+
+class TestOffsetTimeTags:
+    """EXIF 显式 UTC 偏移解析"""
+
+    def test_parse_utc_offset_valid_and_invalid(self):
+        assert parse_utc_offset("+08:00") == 480
+        assert parse_utc_offset("-05:30") == -330
+        assert parse_utc_offset("Z") == 0
+        assert parse_utc_offset("+14:00") == 840
+        assert parse_utc_offset("-12:00") == -720
+        for value in ("", "UTC", "+8:00", "+08:60", "+99:00", "-15:00"):
+            assert parse_utc_offset(value) is None
+
+    def test_matching_offset_is_selected_with_time_tag(self):
+        from nas_photosync.media.exif import read_exif_datetime_with_offset
+
+        tags = {
+            "EXIF DateTimeOriginal": "2026:12:01 17:12:30",
+            "EXIF OffsetTimeOriginal": "+08:00",
+            "EXIF OffsetTime": "+01:00",
+        }
+        assert read_exif_datetime_with_offset(tags) == (
+            datetime(2026, 12, 1, 17, 12, 30),
+            480,
+        )
+        fallback = {
+            "EXIF DateTimeOriginal": "invalid",
+            "EXIF DateTimeDigitized": "2026-12-01 17:12:30",
+        }
+        assert read_exif_datetime_with_offset(fallback) == (
+            datetime(2026, 12, 1, 17, 12, 30),
+            None,
+        )
+        assert read_exif_datetime_with_offset({}) == (None, None)
+
+    def test_photo_exif_includes_offset_and_camera_key(self, tmp_path):
+        path = tmp_path / "a.JPG"
+        path.write_bytes(b"data")
+        tags = {
+            "Image Make": "NIKON",
+            "Image Model": "Z50",
+            "EXIF BodySerialNumber": "123",
+            "EXIF DateTimeOriginal": "2026:12:01 17:12:30",
+            "EXIF OffsetTimeOriginal": "+08:00",
+        }
+        with patch("nas_photosync.media.exif.exifread.process_file", return_value=tags):
+            info = read_photo_exif(path)
+        assert info.utc_offset_minutes == 480
+        assert info.camera_key == "NIKON|Z50|123"

@@ -2,7 +2,7 @@
 
 > Document type: Functional design
 > Status: Implemented
-> Last updated: 2026-12-21
+> Last updated: 2026-12-24
 > Audience: Maintainers, contributors, and developers who need to understand the fast skip algorithm and trust boundaries
 >
 > Related documentation:
@@ -93,7 +93,7 @@ When satisfied, only the media header is read, not the full file. L1 is a fallba
 
 The following situations all enter L2: no L0/L1 hit; card unknown or manifest uninitialized; unreliable card identifier; ambiguous metadata; same basename appearing multiple times on the current card; missing, failed to read, or degraded media timestamps; manifest hash not in `processed`; manifest entry lacking valid `verified_ts` or exceeding TTL; abnormal manifest/cache permissions or ownership; user-specified `--full-hash` / `--no-fast-path` or configured `fast_skip.known: off`; inconsistent results found by rolling checksum; any internal exception.
 
-L2 still follows existing logic: compute SHA-256; if already in the ledger, do not upload; otherwise, read media timestamp, infer time zone, rename, and upload. When local caching is enabled, L2 hashes are computed inline when copying candidate photos to the local SSD; in direct-transfer mode, hashing still occurs card-by-card on the card itself.
+L2 still follows existing logic: compute SHA-256; if already in the ledger, do not upload; otherwise, read media timestamp, resolve the capture-time offset, rename, and upload. When local caching is enabled, L2 hashes are computed inline when copying candidate photos to the local SSD; in direct-transfer mode, hashing still occurs card-by-card on the card itself.
 
 ### 4.5 Decision Flow
 

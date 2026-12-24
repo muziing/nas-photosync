@@ -105,10 +105,13 @@ class CachedPhoto:
     size: int
     modification_time: float
     content_hash: str | None = None
-    exif_datetime: datetime | None = None
+    capture_local: datetime | None = None
+    capture_utc: datetime | None = None
     gps_latitude: float | None = None
     gps_longitude: float | None = None
     gps_datetime: datetime | None = None
+    explicit_offset_minutes: int | None = None
+    camera_key: str | None = None
     modification_time_ns: int | None = None
     kind: str = "photo"
     time_source: str | None = None
@@ -556,10 +559,13 @@ class LocalCache:
             size=photo.size,
             modification_time=photo.modification_time,
             content_hash=staged.content_hash,
-            exif_datetime=photo.exif_datetime,
+            capture_local=photo.capture_local,
+            capture_utc=photo.capture_utc,
             gps_latitude=photo.gps_latitude,
             gps_longitude=photo.gps_longitude,
             gps_datetime=photo.gps_datetime,
+            explicit_offset_minutes=photo.explicit_offset_minutes,
+            camera_key=photo.camera_key,
             modification_time_ns=photo.modification_time_ns,
             kind=photo.kind,
             time_source=photo.time_source,

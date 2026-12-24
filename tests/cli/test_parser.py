@@ -421,9 +421,9 @@ class TestCLI:
         runtime.store.get_recent_photos.return_value = [
             {
                 "last_event": "uploaded",
-                "taken_at": "2026-12-01T09:12:30Z",
+                "captured_at_utc": "2026-12-01T09:12:30Z",
                 "event_ts": "2026-12-01T09:13:00Z",
-                "tz": "Asia/Shanghai",
+                "utc_offset_minutes": 480,
                 "name": "photo.jpg",
             }
         ]
@@ -1109,7 +1109,7 @@ def test_audit_passes_filters_to_backend_and_adopt(tmp_path):
         {
             "hash": "hash-a",
             "name": "2026-12/a.JPG",
-            "taken_at": "2026-12-01T00:00:00Z",
+            "captured_at_utc": "2026-12-01T00:00:00Z",
             "size": 100,
         }
     ]
@@ -1166,7 +1166,7 @@ def test_audit_reports_filtered_locations(tmp_path, capsys):
         {
             "hash": "hash-v",
             "name": "2026-12/video.MP4",
-            "taken_at": "2026-12-01T00:00:00Z",
+            "captured_at_utc": "2026-12-01T00:00:00Z",
             "size": 100,
         }
     ]

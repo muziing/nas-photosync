@@ -3,7 +3,7 @@
 > 文档类型：分发设计
 > 状态：已发布（0.9.1，2026-12-22；含 SEC-01～SEC-14 安全加固与 0.9.0 功能）
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-23
+> 最后更新：2026-12-24
 > 读者：维护者、发布负责人
 >
 > 相关文档：
@@ -54,7 +54,7 @@
 理由：
 
 - 3.12 是仍被广泛使用的稳定版本，Ubuntu 24.04、Debian 12/13 等可直接使用系统解释器；
-- 运行时依赖（exifread、PyYAML、timezonefinder、watchdog）均支持 3.12；
+- 运行时依赖（exifread、PyYAML、tzdata）均支持 3.12；`timezonefinder` 与 `httpx` 分别是 `[timezone]`、`[webdav]` 可选扩展，不进入基础安装；
 - Linux CI 覆盖 3.12/3.13/3.14，Windows CI 覆盖 3.12/3.14，Windows 3.13 已实机补充验证；
 - 继续以 3.14 作为主要开发解释器，兼顾新特性与用户面。
 
@@ -90,19 +90,21 @@
 - 排除项目根目录 `devtools/**`（开发/CI/发布校验脚本，不对外分发）、缓存、构建产物、个人笔记与过程文档（`docs/dev/archive/**`、`docs/dev/progress.md`）、覆盖率与数据库；
 - 实现方式为 `[tool.uv.build-backend] source-include` + `source-exclude` + 默认排除，完整清单以 `pyproject.toml` 与 `devtools/release/check-sdist.py` 为准；`devtools/release/check-wheel.py` 与 `devtools/release/check-sdist.py` 在 CI 与发布前校验必需内容与禁止内容；从 sdist 构建的 wheel 必须与直接构建的 wheel 文件集合一致。
 
-### 5.3 WebDAV 可选 extra
+### 5.3 可选 extra（WebDAV 与时区定位）
 
-WebDAV 后端使用 `httpx`，作为可选依赖分发以保持基础安装精简：
+WebDAV 后端使用 `httpx`，基于 GPS 坐标的时区定位使用 `timezonefinder`，两者都作为可选依赖分发以保持基础安装精简：
 
 ```toml
 [project.optional-dependencies]
+timezone = ["timezonefinder>=9.0.0,<10"]
 webdav = ["httpx>=0.29,<1"]
 ```
 
-- 基础安装不安装 httpx 及其传递依赖；WebDAV 源码仍随基础 wheel 分发，不拆独立发行包；
+- 基础安装不安装 `httpx` 与 `timezonefinder` 及其传递依赖；相关功能源码仍随基础 wheel 分发，不拆独立发行包；
+- `media/timezone.py` 只在需要按 GPS 坐标查询时区时延迟导入 `timezonefinder`；未安装时按 EXIF 偏移、GPS 时钟差、同相机会话和默认时区等内置来源继续工作，`doctor --offline` 报告 `timezone_extra` 状态；
 - `target/webdav.py` 顶层不导入 httpx，只在构造后端时延迟导入；缺失时抛出带 `pip install 'nas-photosync[webdav]'` 提示的错误；`doctor --offline` 在 `backend: webdav` 时报告可选依赖缺失，`--help`、`config init` 与 `sftp`/`local` 流程不受影响；
-- `devtools/release/check-wheel.py` 检查 `Provides-Extra: webdav`、带 `extra == 'webdav'` marker 的 `Requires-Dist`，并确认基础依赖不含 httpx；CI/发布分别验证基础安装与 `[webdav]` 安装；
-- 默认 Docker 镜像保持基础安装，不自动增加镜像体积；容器内使用原生 WebDAV 通过 `WITH_WEBDAV=1` 构建参数自行构建，不发布官方 `-webdav` 镜像 tag。
+- `devtools/release/check-wheel.py` 检查 `Provides-Extra: webdav` / `timezone`、带对应 `extra == ...` marker 的 `Requires-Dist`，并确认基础依赖不含 `httpx` 与 `timezonefinder`；CI/发布分别验证基础安装、`[webdav]` 与 `[timezone]` 安装；
+- 默认 Docker 镜像保持基础安装，不自动增加镜像体积，也不预装 `timezone` extra（使用内置后备偏移来源）；容器内使用原生 WebDAV 通过 `WITH_WEBDAV=1` 构建参数自行构建，不发布官方 `-webdav` 镜像 tag。
 
 协议语义、配置与实机验收见 [`webdav-backend-design.md`](webdav-backend-design.md) 与 [`../test-plans/fnos-webdav-test-plan.md`](../test-plans/fnos-webdav-test-plan.md)。
 

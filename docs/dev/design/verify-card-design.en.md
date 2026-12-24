@@ -2,7 +2,7 @@
 
 > Document type: Functional design
 > Status: Implemented
-> Last updated: 2026-12-23
+> Last updated: 2026-12-24
 > Audience: Maintainers, contributors, and developers who need to understand the "Is it safe before formatting?" decision model
 >
 > Related documentation:
@@ -206,7 +206,7 @@ Key step boundaries:
 
 - **Scan Card**: Requires two ranges. The sync range reuses sync scanner rules to ensure consistency with `sync` regarding extensions, case sensitivity, system directory skipping, and depth rules; the full-card range traverses the entire card to identify supported media, sidecars, and unknown extensions, excluding paths already in the sync range, leaving the remainder as `out_of_scope`. Always include videos; do not read EXIF or content, only stat; do not follow symbolic links; skip system directories during full-card traversal.
 - **Compute Content Identity**: In full mode, record size/mtime snapshots for each file, calculate SHA-256 by block reading, and verify snapshots after reading; inconsistent records are marked as `changed_during_scan`, open/read failures as `unreadable`. Do not copy to local cache, do not stage, do not upload. In quick mode, do not read content, only judge list entries according to Section 4.2 conditions; do not infer using L1 metadata, do not read EXIF.
-- **Compare Ledger**: One hash may have multiple locations; existence at any location with matching size is sufficient. Size verification uses `size` from ledger events; if older events lack `size`, only verify existence. Location comparison is case-sensitive by default; when the backend declares case insensitivity, comparisons are made accordingly. If multiple remote files differ only in case, mark them as `unknown` / `incomplete`, without guessing. If listing remote directories fails, do not classify files as `missing_on_nas`; instead, treat the whole as `incomplete` to avoid misreporting "NAS temporarily unreachable" as "file loss".
+- **Compare Ledger**: One hash may have multiple locations; existence at any location with matching size is sufficient. Size verification uses `size` from ledger events; if events lack `size`, only verify existence. Location comparison is case-sensitive by default; when the backend declares case insensitivity, comparisons are made accordingly. If multiple remote files differ only in case, mark them as `unknown` / `incomplete`, without guessing. If listing remote directories fails, do not classify files as `missing_on_nas`; instead, treat the whole as `incomplete` to avoid misreporting "NAS temporarily unreachable" as "file loss".
 - **Verify Source Card**: Recheck mount point existence and card identity recognition; if `card_id` / capacity differs from initial values, or the mount point disappears, treat the whole as `incomplete`, do not return `safe`; no automatic resynchronization or unmounting.
 - **Summarize Output**: Count occurrences of each Status, select a conclusion based on priority; machine outputs complete results, humans output a summary first then list limited issue entries by Status; logs are fixed in English to avoid polluting stdout.
 
@@ -246,7 +246,7 @@ Key step boundaries:
 | Empty DCF card (recognized as a camera card, 0 media) | `safe` | No content to lose |
 | File names differ only in case | Handled by backend capabilities; ambiguity → `incomplete` | Do not guess |
 | Monthly directory/tiled mixed storage, multi-device ledger | Normal | Location comes from the ledger, independent of layout |
-| Old events lack `size` / `kind` | Verify existence only / Process by photo | Consistent with ledger compatibility rules |
+| Event lacks `size` / `kind` | Verify existence only / Process by photo | Consistent with ledger compatibility rules |
 
 ---
 

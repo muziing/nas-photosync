@@ -14,9 +14,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
+from nas_photosync.core.capture import candidate_from_photo
 from nas_photosync.core.photo import PhotoFile
 from nas_photosync.media.renamer import PhotoRenamer
 from nas_photosync.media.scanner import PhotoScanner
+from nas_photosync.media.timezone import CaptureTimeResolver
 from nas_photosync.source.cardid import CardIdentity
 from nas_photosync.storage.ledger_store import ProcessedMetadata
 from nas_photosync.storage.manifest import ManifestStore
@@ -149,6 +151,7 @@ def resolve_preview_targets(
     renamer: PhotoRenamer,
     log_prefix: str,
     rename_failure_message: str = "cannot preview target",
+    resolver: CaptureTimeResolver | None = None,
 ) -> list[tuple[PhotoFile, str | None]]:
     """
     计算候选照片的目标相对路径
@@ -162,30 +165,52 @@ def resolve_preview_targets(
         renamer: 照片重命名器
         log_prefix: 日志前缀（``dry-run`` / ``preview``）
         rename_failure_message: 重命名失败告警中的动作描述
+        resolver: 可选的拍摄时间解析器；提供时使用完整偏移解析结果命名
 
     Returns:
         与输入同序的 ``(照片, 相对目标路径或 None)`` 列表
     """
     results: list[tuple[PhotoFile, str | None]] = []
     renamer.reset()
+    captures: dict[int, datetime] = {}
+    if resolver is not None:
+        try:
+            scanner.read_exif_from_photos(list(candidates))
+            resolved = resolver.resolve_batch(
+                [candidate_from_photo(photo) for photo in candidates]
+            )
+            captures = {
+                id(photo): capture.captured_local
+                for photo, capture in zip(candidates, resolved, strict=True)
+            }
+        except Exception as exc:  # noqa: BLE001 - 预演解析失败退回单文件读取
+            logger.debug(
+                "%s: batch capture-time resolution failed (%s)",
+                log_prefix,
+                type(exc).__name__,
+            )
+            captures = {}
     try:
         for photo in candidates:
-            try:
-                exif_time = scanner.read_exif_datetime(photo.path)
-            except Exception as exc:  # noqa: BLE001 - EXIF 读取失败回退 mtime
-                logger.debug(
-                    "%s: failed to read EXIF for %s (%s)",
-                    log_prefix,
-                    photo.path,
-                    type(exc).__name__,
-                )
-                exif_time = None
+            if id(photo) in captures:
+                photo_time = captures[id(photo)]
+            else:
+                try:
+                    exif_time = scanner.read_exif_datetime(photo.path)
+                except Exception as exc:  # noqa: BLE001 - EXIF 读取失败回退 mtime
+                    logger.debug(
+                        "%s: failed to read EXIF for %s (%s)",
+                        log_prefix,
+                        photo.path,
+                        type(exc).__name__,
+                    )
+                    exif_time = None
 
-            photo_time = (
-                exif_time
-                if exif_time is not None
-                else datetime.fromtimestamp(photo.modification_time)
-            )
+                photo_time = (
+                    exif_time
+                    if exif_time is not None
+                    else datetime.fromtimestamp(photo.modification_time)
+                )
             try:
                 relative = renamer.rename_photo(photo.filename, photo_time)
             except Exception as exc:  # noqa: BLE001 - 单项失败不阻断整次计划

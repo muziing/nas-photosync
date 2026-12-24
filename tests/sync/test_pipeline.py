@@ -14,6 +14,7 @@ import pytest
 
 from nas_photosync.app.config import Config
 from nas_photosync.app.runner import run
+from nas_photosync.core.capture import ResolvedCapture
 from nas_photosync.core.events import EVENT_UPLOADED, LedgerEvent, utc_now_iso
 from nas_photosync.core.results import SyncResult, SyncStatus
 from nas_photosync.media.renamer import PhotoRenamer
@@ -33,6 +34,18 @@ def h(value: str) -> str:
     return hashlib.sha256(value.encode()).hexdigest()
 
 
+def _resolved_for(candidates):
+    """为任意数量候选返回固定的上海时间解析结果"""
+    item = ResolvedCapture(
+        captured_local=datetime(2026, 12, 1, 17, 12, 30),
+        captured_at_utc=datetime(2026, 12, 1, 9, 12, 30, tzinfo=UTC),
+        utc_offset_minutes=480,
+        time_source="exif",
+        offset_source="exif_offset",
+    )
+    return [item for _candidates in candidates]
+
+
 def make_photo(tmp_path, value: str = "a") -> PhotoFile:
     path = tmp_path / f"{value}.JPG"
     path.write_bytes(b"x" * 100)
@@ -42,7 +55,8 @@ def make_photo(tmp_path, value: str = "a") -> PhotoFile:
         size=100,
         modification_time=1000.0,
         content_hash=h(value),
-        exif_datetime=datetime(2026, 12, 1, 17, 12, 30),
+        capture_local=datetime(2026, 12, 1, 17, 12, 30),
+        time_source="exif",
     )
 
 
@@ -52,10 +66,13 @@ def make_result(photo: PhotoFile, success: bool = True) -> UploadResult:
         remote_name=f"20261201_171230_000_{photo.filename}",
         success=success,
         error=None if success else "upload failed",
-        tz="Asia/Shanghai",
-        photo_time=datetime(2026, 12, 1, 17, 12, 30),
-        taken_at=datetime(2026, 12, 1, 9, 12, 30, tzinfo=UTC),
-        time_source="exif",
+        capture=ResolvedCapture(
+            captured_local=datetime(2026, 12, 1, 17, 12, 30),
+            captured_at_utc=datetime(2026, 12, 1, 9, 12, 30, tzinfo=UTC),
+            utc_offset_minutes=480,
+            time_source="exif",
+            offset_source="exif_offset",
+        ),
         verified=True,
         verification="none",
     )
@@ -114,8 +131,8 @@ class TestRun:
                 remove_temp_files=MagicMock(return_value=0),
             ),
             patch(
-                "nas_photosync.app.runtime.TimezoneResolver.batch_resolve_timezones",
-                return_value={0: "Asia/Shanghai"},
+                "nas_photosync.app.runtime.CaptureTimeResolver.resolve_batch",
+                side_effect=_resolved_for,
             ),
         )
 
@@ -159,10 +176,11 @@ class TestRun:
                     name="existing.JPG",
                     size=100,
                     src="existing.JPG",
-                    exif_time="2026-12-01T17:12:30",
-                    tz="Asia/Shanghai",
-                    taken_at="2026-12-01T09:12:30Z",
+                    captured_local="2026-12-01T17:12:30",
+                    captured_at_utc="2026-12-01T09:12:30Z",
+                    utc_offset_minutes=480,
                     time_source="exif",
+                    offset_source="exif_offset",
                 )
             ]
         )
@@ -224,10 +242,11 @@ class TestRun:
                     name="20261201_171230_000_DSC_0001.JPG",
                     size=stat.st_size,
                     src="DSC_0001.JPG",
-                    exif_time="2026-12-01T17:12:30",
-                    tz="Asia/Shanghai",
-                    taken_at="2026-12-01T09:12:30Z",
+                    captured_local="2026-12-01T17:12:30",
+                    captured_at_utc="2026-12-01T09:12:30Z",
+                    utc_offset_minutes=480,
                     time_source="exif",
+                    offset_source="exif_offset",
                 )
             ]
         )
@@ -323,10 +342,11 @@ class TestRun:
                     name="20261201_171230_000_DSC_0001.JPG",
                     size=stat.st_size,
                     src="DSC_0001.JPG",
-                    exif_time="2026-12-01T17:12:30",
-                    tz="Asia/Shanghai",
-                    taken_at="2026-12-01T09:12:30Z",
+                    captured_local="2026-12-01T17:12:30",
+                    captured_at_utc="2026-12-01T09:12:30Z",
+                    utc_offset_minutes=480,
                     time_source="exif",
+                    offset_source="exif_offset",
                 )
             ]
         )
@@ -640,10 +660,11 @@ class TestRun:
                     name="evil.JPG",
                     size=len(content),
                     src="DSC_0001.JPG",
-                    exif_time="2026-12-01T17:12:30",
-                    tz="Asia/Shanghai",
-                    taken_at="2026-12-01T09:12:30Z",
+                    captured_local="2026-12-01T17:12:30",
+                    captured_at_utc="2026-12-01T09:12:30Z",
+                    utc_offset_minutes=480,
                     time_source="exif",
+                    offset_source="exif_offset",
                 )
             ]
         )
@@ -830,8 +851,8 @@ def _enter_common_patches(stack: ExitStack, config: Config) -> None:
     )
     stack.enter_context(
         patch(
-            "nas_photosync.app.runtime.TimezoneResolver.batch_resolve_timezones",
-            return_value={0: "Asia/Shanghai"},
+            "nas_photosync.app.runtime.CaptureTimeResolver.resolve_batch",
+            side_effect=_resolved_for,
         )
     )
 

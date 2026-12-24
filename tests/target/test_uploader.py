@@ -7,6 +7,7 @@ import os
 import shutil
 import subprocess
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -15,6 +16,7 @@ import pytest
 import nas_photosync.target.sftp as remote_module
 import nas_photosync.target.sftp as sftp_module
 import nas_photosync.target.uploader as uploader_module
+from nas_photosync.core.capture import ResolvedCapture
 from nas_photosync.media.renamer import PhotoRenamer
 from nas_photosync.media.scanner import PhotoFile
 from nas_photosync.target import TargetCapabilities
@@ -593,7 +595,7 @@ class TestUploader:
             size=100,
             modification_time=1794496597.81,
             content_hash="hash1",
-            exif_datetime=datetime(2024, 6, 15, 14, 30, 0),
+            capture_local=datetime(2024, 6, 15, 14, 30, 0),
         )
 
         mock_result = ok_result()
@@ -601,12 +603,20 @@ class TestUploader:
         def rename_func(filename, mtime):
             return f"renamed_{filename}"
 
-        # 提供时区信息
-        photo_timezones = {id(photo): "Asia/Tokyo"}
+        # 提供解析后的拍摄时间
+        photo_times = {
+            id(photo): ResolvedCapture(
+                captured_local=datetime(2024, 6, 15, 14, 30, 0),
+                captured_at_utc=datetime(2024, 6, 15, 5, 30, 0, tzinfo=UTC),
+                utc_offset_minutes=540,
+                time_source="exif",
+                offset_source="default",
+            )
+        }
 
         with patch("subprocess.run", return_value=mock_result):
             success, fail = uploader.upload_files(
-                [photo], rename_func, photo_timezones=photo_timezones
+                [photo], rename_func, photo_capture_times=photo_times
             )
             assert success == 1
             assert fail == 0
@@ -629,12 +639,20 @@ class TestUploader:
         def rename_func(filename, mtime):
             return f"renamed_{filename}"
 
-        # 提供时区信息（modification_time 是 float 类型）
-        photo_timezones = {id(photo): "America/New_York"}
+        # 提供从 mtime 解析出的拍摄时间
+        photo_times = {
+            id(photo): ResolvedCapture(
+                captured_local=datetime(2024, 6, 15, 14, 30, 0),
+                captured_at_utc=datetime(2024, 6, 15, 18, 30, 0, tzinfo=UTC),
+                utc_offset_minutes=-240,
+                time_source="mtime",
+                offset_source="default",
+            )
+        }
 
         with patch("subprocess.run", return_value=mock_result):
             success, fail = uploader.upload_files(
-                [photo], rename_func, photo_timezones=photo_timezones
+                [photo], rename_func, photo_capture_times=photo_times
             )
             assert success == 1
             assert fail == 0
@@ -653,7 +671,7 @@ class TestUploader:
             size=100,
             modification_time=1794496597.81,
             content_hash="hash1",
-            exif_datetime=datetime(2024, 6, 15, 14, 30, 0),  # naive datetime
+            capture_local=datetime(2024, 6, 15, 14, 30, 0),
         )
 
         mock_result = ok_result()
@@ -661,11 +679,19 @@ class TestUploader:
         def rename_func(filename, mtime):
             return f"renamed_{filename}"
 
-        photo_timezones = {id(photo): "Europe/London"}
+        photo_times = {
+            id(photo): ResolvedCapture(
+                captured_local=datetime(2024, 6, 15, 14, 30, 0),
+                captured_at_utc=datetime(2024, 6, 15, 13, 30, 0, tzinfo=UTC),
+                utc_offset_minutes=60,
+                time_source="exif",
+                offset_source="default",
+            )
+        }
 
         with patch("subprocess.run", return_value=mock_result):
             success, fail = uploader.upload_files(
-                [photo], rename_func, photo_timezones=photo_timezones
+                [photo], rename_func, photo_capture_times=photo_times
             )
             assert success == 1
             assert fail == 0
@@ -690,7 +716,14 @@ class TestUploaderDetailedResults:
             size=100,
             modification_time=1000.0,
             content_hash="a" * 64,
-            exif_datetime=datetime(2026, 12, 1, 17, 12, 30),
+            capture_local=datetime(2026, 12, 1, 17, 12, 30),
+        )
+        capture = ResolvedCapture(
+            captured_local=datetime(2026, 12, 1, 17, 12, 30),
+            captured_at_utc=datetime(2026, 12, 1, 9, 12, 30, tzinfo=UTC),
+            utc_offset_minutes=480,
+            time_source="exif",
+            offset_source="exif_offset",
         )
 
         mock_result = ok_result()
@@ -702,16 +735,15 @@ class TestUploaderDetailedResults:
             results = uploader.upload_files_detailed(
                 [photo],
                 rename_func,
-                photo_timezones={id(photo): "Asia/Shanghai"},
+                photo_capture_times={id(photo): capture},
             )
 
         assert len(results) == 1
         result = results[0]
         assert result.success is True
         assert result.remote_name == "renamed_DSC_0001.JPG"
-        assert result.tz == "Asia/Shanghai"
-        assert result.time_source == "exif"
-        assert result.taken_at == datetime(2026, 12, 1, 9, 12, 30, tzinfo=UTC)
+        assert result.capture == capture
+        assert result.capture.time_source == "exif"
 
     def test_mtime_fallback(self, uploader, tmp_path):
         """没有 EXIF 时使用 mtime"""
@@ -730,16 +762,23 @@ class TestUploaderDetailedResults:
         def rename_func(filename, photo_time):
             return f"renamed_{filename}"
 
+        capture = ResolvedCapture(
+            captured_local=datetime(2026, 12, 1, 8, 0, 0),
+            captured_at_utc=datetime(2026, 12, 1, 0, 0, 0, tzinfo=UTC),
+            utc_offset_minutes=480,
+            time_source="mtime",
+            offset_source="default",
+        )
         with patch("subprocess.run", return_value=mock_result):
             results = uploader.upload_files_detailed(
                 [photo],
                 rename_func,
-                photo_timezones={id(photo): "Asia/Shanghai"},
+                photo_capture_times={id(photo): capture},
             )
 
         result = results[0]
-        assert result.time_source == "mtime"
-        assert result.taken_at is not None
+        assert result.capture is not None
+        assert result.capture.time_source == "mtime"
 
 
 class TestUploadEngineBackendBranches:
@@ -907,35 +946,26 @@ class TestUploaderInternalBranches:
         assert ok is False
         assert error == "sftp crashed"
 
-    def test_resolve_photo_time_keeps_aware_exif(self, uploader, tmp_path):
-        """EXIF 时间已带时区时原样返回"""
-        from datetime import UTC, datetime
+    def test_display_time_prefers_capture_local(self, uploader, tmp_path):
+        """解析后的本地时间优先用于命名"""
+        from datetime import datetime
 
+        capture = ResolvedCapture(
+            captured_local=datetime(2026, 12, 1, 17, 12, 30),
+            captured_at_utc=datetime(2026, 12, 1, 9, 12, 30, tzinfo=UTC),
+            utc_offset_minutes=480,
+            time_source="exif",
+            offset_source="exif_offset",
+        )
         photo = PhotoFile(
             path=tmp_path / "a.JPG",
             filename="a.JPG",
             size=1,
             modification_time=1.0,
-            exif_datetime=datetime(2026, 12, 1, 17, 12, 30, tzinfo=UTC),
         )
-
-        resolved = uploader._resolve_photo_time(photo, "Asia/Shanghai")
-
-        assert resolved == photo.exif_datetime
-
-    def test_to_utc_applies_timezone_to_naive_time(self, uploader):
-        """无时区时间按给定时区转换为 UTC"""
-        from datetime import UTC, datetime
-
-        resolved = uploader._to_utc(datetime(2026, 12, 1, 17, 12, 30), "Asia/Shanghai")
-
-        assert resolved == datetime(2026, 12, 1, 9, 12, 30, tzinfo=UTC)
-
-    def test_to_utc_without_timezone_returns_none(self, uploader):
-        """没有时区信息时返回 None"""
-        from datetime import datetime
-
-        assert uploader._to_utc(datetime(2026, 12, 1, 17, 12, 30), None) is None
+        assert uploader._display_time(photo, capture) == datetime(
+            2026, 12, 1, 17, 12, 30
+        )
 
 
 def _test_uploader_safety__make_uploader(
@@ -2456,22 +2486,23 @@ def test_local_snapshot_and_change_fstat_error(tmp_path: Path, monkeypatch) -> N
     assert UploadEngine._local_file_changed(item) is True
 
 
-def test_resolve_photo_time_without_timezone() -> None:
-    """EXIF 时间存在但无时区映射时原样返回"""
-    from datetime import datetime
-
+def test_display_time_fallbacks_without_capture() -> None:
+    """缺少解析结果时按本地、容器、mtime 顺序回退"""
     engine = _engine()
-    photo_time = datetime(2026, 12, 1, 12, 30, 0)
-    from nas_photosync.media.scanner import PhotoFile
-
+    local = datetime(2026, 12, 1, 12, 30, 0)
     photo = PhotoFile(
         path=Path("/tmp/a.JPG"),
         filename="a.JPG",
         size=1,
-        modification_time=0.0,
-        exif_datetime=photo_time,
+        modification_time=5.0,
+        capture_local=local,
     )
-    assert engine._resolve_photo_time(photo, None) == photo_time
+    assert engine._display_time(photo, None) == local
+    photo.capture_local = None
+    photo.capture_utc = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
+    assert engine._display_time(photo, None) == datetime(2026, 12, 1, 12, 0)
+    photo.capture_utc = None
+    assert engine._display_time(photo, None) == datetime.fromtimestamp(5.0)
 
 
 def _test_uploader_temp__make_uploader(
@@ -3097,9 +3128,21 @@ class TestSingleFileLogging:
             results = uploader.upload_files_detailed(
                 [photo_a, photo_b],
                 renamer.rename_photo,
-                photo_timezones={
-                    id(photo_a): "Asia/Shanghai",
-                    id(photo_b): "Asia/Shanghai",
+                photo_capture_times={
+                    id(photo_a): ResolvedCapture(
+                        captured_local=datetime(2026, 12, 1, 17, 12, 30),
+                        captured_at_utc=datetime(2026, 12, 1, 9, 12, 30, tzinfo=UTC),
+                        utc_offset_minutes=480,
+                        time_source="exif",
+                        offset_source="exif_offset",
+                    ),
+                    id(photo_b): ResolvedCapture(
+                        captured_local=datetime(2026, 12, 1, 17, 12, 30),
+                        captured_at_utc=datetime(2026, 12, 1, 9, 12, 30, tzinfo=UTC),
+                        utc_offset_minutes=480,
+                        time_source="exif",
+                        offset_source="exif_offset",
+                    ),
                 },
                 planned_callback=planned.extend,
             )

@@ -3,7 +3,7 @@
 > Document type: Usage guide
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-23
+> Last updated: 2026-12-24
 
 This page explains how NAS PhotoSync decides whether a photo "has already been
 processed", and how to delete, restore, reconcile, audit and schedule
@@ -37,11 +37,11 @@ maintenance commands.
 | Card manifest | `manifest.db` next to `cache.db` | Local manifest for fast skip | Can be deleted; next run hashes everything |
 | Photos | `destination.photos_root` for remote backends; `destination.local.photos_dir` for `local` (falls back to `photos_root` when empty and `destination.photos_root` is configured) | The photo content itself; `photos.layout` selects flat or `YYYY-MM` folders | Managed by the user |
 
-The ledger identifies photos/videos by content hash and records the capture
-time and time zone; GPS coordinates are used in memory only and never written
-to the ledger or logs. Ledger locations are paths relative to
-`destination.photos_root`; with `photos.layout: monthly` they include a
-`YYYY-MM/` prefix, while old flat paths remain valid.
+The ledger identifies photos/videos by content hash and records the local
+capture time, UTC offset, and absolute UTC instant; GPS coordinates are used in
+memory only and never written to the ledger or logs. Ledger locations are paths
+relative to `destination.photos_root`; with `photos.layout: monthly` they include
+a `YYYY-MM/` prefix, while old flat paths remain valid.
 
 ---
 
@@ -97,6 +97,42 @@ anyone with ledger write access. A compromised NAS or ledger writer can forge
 valid events, sidecars and photo files; therefore neither the ledger nor
 `verify-card` provides a trusted backup proof against a compromised NAS. Keep
 an independent trusted copy or NAS-side snapshots for important photos.
+
+### 3.2 Upgrading from a V1 ledger to V2
+
+The V2 ledger no longer stores IANA time zone names and keeps no V1/V2 dual
+reader; new versions explicitly reject V1 ledger segments. Before upgrading to
+a version that uses the V2 ledger, stop sync and maintenance jobs, then run the
+one-off migration tool `devtools/migrations/migrate_ledger_v1_to_v2.py` from a
+source checkout (it is not shipped in the PyPI wheel or container image).
+
+1. Make sure the local outbox has been pushed; if it still contains unpushed V1
+   segments, append `--outbox-root <outbox directory>` (for example
+   `~/.local/share/nas-photosync/outbox`) to the same migration command.
+2. For the `local` backend, migrate the configured ledger directory directly.
+   For `sftp` / `webdav`, copy the NAS ledger directory to a local directory
+   first, then replace the NAS ledger root after migration and keep the original
+   V1 directory as a backup.
+3. Validate with a dry run first, then write with `--apply`; the tool keeps a
+   timestamped V1 backup and atomically switches the migrated directory into
+   place:
+
+```bash
+# Replace /path/to/ledger with the real ledger directory or local copy
+uv run python devtools/migrations/migrate_ledger_v1_to_v2.py /path/to/ledger
+uv run python devtools/migrations/migrate_ledger_v1_to_v2.py /path/to/ledger --apply
+```
+
+4. Back up and move aside the local `cache.db` and `ledger/` mirror (do not
+   delete `outbox/` or `host_id`), then run `nasphotosync ledger pull --force`
+   to pull the V2 ledger again and rebuild the cache. An old V1 SQLite cache is
+   discarded and rebuilt on open even if kept, but the local V1 mirror is not
+   converted automatically.
+
+The migration keeps the old event `taken_at` as `captured_at_utc`, derives
+`utc_offset_minutes` from the difference between the old `exif_time` and
+`taken_at`, and marks `offset_source` as `legacy_v1`. It does not change the set
+of processed hashes, so photos do not need to be uploaded again.
 
 ---
 

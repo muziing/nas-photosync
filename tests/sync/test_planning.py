@@ -92,3 +92,29 @@ def test_verify_sample_and_full_hash_reach_classifier(tmp_path: Path) -> None:
     assert settings.full_hash is True
     assert settings.verify_sample == 12
     assert settings.verified_ttl_days == 30
+
+
+def test_resolve_preview_targets_without_resolver_reads_single_exif(tmp_path) -> None:
+    """未提供解析器时按单文件 EXIF 或 mtime 命名"""
+    from datetime import datetime
+
+    from nas_photosync.core.photo import PhotoFile
+    from nas_photosync.media.renamer import PhotoRenamer
+    from nas_photosync.sync.planning import resolve_preview_targets
+
+    photo = PhotoFile(
+        path=tmp_path / "a.JPG",
+        filename="a.JPG",
+        size=1,
+        modification_time=1.0,
+    )
+    scanner = MagicMock()
+    scanner.read_exif_datetime.return_value = datetime(2026, 12, 1, 12, 0, 0)
+    renamer = PhotoRenamer()
+    resolved = resolve_preview_targets(
+        [photo],
+        scanner=scanner,
+        renamer=renamer,
+        log_prefix="test",
+    )
+    assert resolved[0][1] == "20261201_120000_000_a.JPG"

@@ -63,9 +63,10 @@ def make_event(
         name=name or f"{value}.JPG",
         size=100,
         src=f"{value}.JPG",
-        exif_time="2026-12-01T17:12:30",
-        tz="Asia/Shanghai",
-        taken_at="2026-12-01T09:12:30Z",
+        captured_local="2026-12-01T17:12:30",
+        captured_at_utc="2026-12-01T09:12:30Z",
+        utc_offset_minutes=480,
+        offset_source="exif_offset",
         time_source="exif",
     )
 
@@ -364,9 +365,10 @@ def _test_ledger_edge__make_event(value: str, *, rev: int = 1) -> LedgerEvent:
         name=f"{value}.JPG",
         size=100,
         src=f"{value}.JPG",
-        exif_time="2026-12-01T17:12:30",
-        tz="Asia/Shanghai",
-        taken_at="2026-12-01T09:12:30Z",
+        captured_local="2026-12-01T17:12:30",
+        captured_at_utc="2026-12-01T09:12:30Z",
+        utc_offset_minutes=480,
+        offset_source="exif_offset",
         time_source="exif",
     )
 
@@ -560,9 +562,10 @@ def _event(value: str = "a", *, name: str | None = None) -> LedgerEvent:
         name=name or f"{value}.JPG",
         size=100,
         src=f"{value}.JPG",
-        exif_time="2026-12-01T17:12:30",
-        tz="Asia/Shanghai",
-        taken_at="2026-12-01T09:12:30Z",
+        captured_local="2026-12-01T17:12:30",
+        captured_at_utc="2026-12-01T09:12:30Z",
+        utc_offset_minutes=480,
+        offset_source="exif_offset",
         time_source="exif",
     )
 
@@ -771,8 +774,10 @@ class TestFlushOutboxValidation:
             '{"event":"uploaded","hash":"'
             + "a" * 64
             + '","rev":1,"host":"host-1","ts":"2026-12-01T00:00:00Z",'
-            '"name":"../evil.JPG","tz":"UTC",'
-            '"taken_at":"2026-12-01T00:00:00Z","time_source":"exif"}\n'
+            '"name":"../evil.JPG","captured_local":"2026-12-01T00:00:00",'
+            '"captured_at_utc":"2026-12-01T00:00:00Z",'
+            '"utc_offset_minutes":0,"time_source":"exif",'
+            '"offset_source":"default"}\n'
         )
         outbox = self._outbox_file(paths, "seg.jsonl", invalid)
         try:
@@ -1759,9 +1764,10 @@ def _test_ledger_permissions___event() -> LedgerEvent:
         name="2026-12/a.JPG",
         size=10,
         src="a.JPG",
-        exif_time="2026-12-01T17:12:30",
-        tz="Asia/Shanghai",
-        taken_at="2026-12-01T09:12:30Z",
+        captured_local="2026-12-01T17:12:30",
+        captured_at_utc="2026-12-01T09:12:30Z",
+        utc_offset_minutes=480,
+        offset_source="exif_offset",
         time_source="exif",
     )
 

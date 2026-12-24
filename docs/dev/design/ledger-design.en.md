@@ -2,7 +2,7 @@
 
 > Document type: Functional design / Data model
 > Status: Implemented
-> Last updated: 2026-12-23
+> Last updated: 2026-12-24
 > Scope: NAS-side ledgers, local caches, deletion semantics, reconstruction/auditing, multi-machine scaling
 > Audience: Maintainers, contributors, and developers who need to understand ledger invariants and recovery semantics
 >
@@ -239,12 +239,12 @@ Hash chain/signature/HMAC assessment and decision-making:
 
 | Solution | Defensible | Main Costs/Limitations | Conclusion |
 |---|---|---|---|
-| Per-host segment hash chain | Segment loss, out-of-order segments, and local tampering are relatively obvious | Breaks v1 segment compatibility; an attacker who can write to a host's directory can rewrite the entire chain; multiple hosts require their own chains and local anchors | Not introduced for now |
+| Per-host segment hash chain | Segment loss, out-of-order segments, and local tampering are relatively obvious | Breaks compatibility with existing segments; an attacker who can write to a host's directory can rewrite the entire chain; multiple hosts require their own chains and local anchors | Not introduced for now |
 | Asymmetric signatures | A host holding the private key produces non-falsifiable events | Requires key generation/distribution/backup/rotation/revocation; old segments are unsigned; shared accounts across multiple hosts still require permission isolation | Future candidate |
 | Shared-key HMAC | Detects ledger rewriting without knowing the key | Still requires cross-host key distribution/rotation; old segments cannot be traced; protection weakens when both the same host's key and the ledger can be read | Not introduced for now |
 | **Selected Minimal Solution**: Segment sidecar + Local digest/sidecar + Strict mode enforced validation + Per-host directory write isolation | Transmission/storage corruption, truncation, partial writes, unexpected single-file modifications, path forgery, accidental cross-host writes | The same write-permission holder can replace both the in-directory sidecar and the segment; cannot defend against a compromised NAS or an attacker with ledger write permissions | Implemented |
 
-Threat boundary: The ledger directory, sidecar, and photo directories on the NAS are all assumed to be maintained by trusted sync accounts/administrators. A compromised NAS, a local user with write access to the ledger, or other hosts can replace segments and sidecars, forge schema-compliant events, or even fabricate photo files. Therefore, ledger integrity hardening cannot provide cryptographic proof against malicious ledger writers; `verify-card` and the ledger can only verify "consistency with the current ledger and file status on a trusted NAS." When multiple hosts do not trust each other, it is recommended to configure independent accounts/ACLs for each host at the NAS/file system level, granting write access only to their respective `<host_id>/` directories. Legacy valid v1 events remain compatible; illegal fields, out-of-bounds values, and dangerous paths will be rejected.
+Threat boundary: the ledger directory, sidecars, and photo directory on the NAS are assumed to be maintained by a trusted sync account or administrator. A compromised NAS, a local user or another host with ledger write access can replace segments and sidecars, forge schema-valid events, or even forge photo files. Therefore ledger integrity hardening cannot provide cryptographic proof against a malicious ledger writer; `verify-card` and the ledger can only prove consistency with the ledger and file state on the currently trusted NAS. When multiple hosts do not trust one another, configure a separate account/ACL per host at the NAS or filesystem layer and grant write access only to its corresponding `<host_id>/` directory. The ledger accepts only v2 events; invalid fields, out-of-range values, and unsafe paths are rejected, while V1 compatibility is handled by a one-off migration tool.
 
 ---
 
@@ -269,7 +269,7 @@ One JSON object per line, for example:
 
 ```json
 {
-  "v": 1,
+  "v": 2,
   "event": "uploaded",
   "hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
   "algo": "sha256",
@@ -279,10 +279,11 @@ One JSON object per line, for example:
   "name": "20261201_171230_000_DSC_1607.JPG",
   "size": 7915202,
   "src": "DSC_1607.JPG",
-  "exif_time": "2026-12-01T17:12:30",
-  "tz": "Asia/Shanghai",
-  "taken_at": "2026-12-01T09:12:30Z",
+  "captured_local": "2026-12-01T17:12:30",
+  "captured_at_utc": "2026-12-01T09:12:30Z",
+  "utc_offset_minutes": 480,
   "time_source": "exif",
+  "offset_source": "exif_offset",
   "kind": "photo"
 }
 ```
@@ -291,7 +292,7 @@ Field descriptions:
 
 | Field | Required | Description and strict validation |
 |---|---|---|
-| `v` | Yes | Schema version, must be a non-`bool` integer and currently 1 |
+| `v` | Yes | Schema version; must be a non-`bool` integer and is currently 2 |
 | `event` | Yes | `uploaded` / `adopted` / `ignored` / `forgotten` |
 | `hash` | Yes | SHA-256, 64-bit lowercase hexadecimal |
 | `algo` | Yes | Currently can only be `sha256` |
@@ -301,14 +302,15 @@ Field descriptions:
 | `name` | `uploaded`/`adopted` required; `ignored` optional; `forgotten` prohibited | Canonical relative POSIX path: absolute paths, empty segments, `.`/`..`, `\`, `:`, NUL/control characters/ surrogate pairs are rejected; each segment ≤255 UTF-8 bytes, total length ≤1024 bytes |
 | `size` | No | Non-negative integer (excluding `bool`) and ≤ `2^63-1`; `0` valid |
 | `src` | No | Original filename basename, ≤255 UTF-8 bytes, separators, `:`, control characters, `.`/`..` are rejected |
-| `exif_time` | No | Source capture time; accepts naive ISO or EXIF-style `YYYY:MM:DD HH:MM:SS`, ≤64 characters |
-| `tz` | `uploaded`/`adopted` required | IANA timezone name, ≤64 characters, rejects control characters and `..` |
-| `taken_at` | `uploaded`/`adopted` required | UTC time normalized by `tz` |
+| `captured_local` | `uploaded`/`adopted` required | Local naive ISO time used for display and naming; strings with a timezone are rejected |
+| `captured_at_utc` | `uploaded`/`adopted` required | Normalized absolute capture instant in UTC |
+| `utc_offset_minutes` | `uploaded`/`adopted` required | UTC offset in minutes at capture time, range `-720..840`; must be consistent with the local and UTC times |
 | `time_source` | `uploaded`/`adopted` required | `exif` / `container` / `mtime` |
-| `kind` | No | `photo` or `video`; legacy events are read by default as `photo` |
+| `offset_source` | `uploaded`/`adopted` required | `exif_offset` / `gps_clock` / `timezonefinder` / `session` / `user_rule` / `default` / `legacy_v1` |
+| `kind` | No | `photo` or `video`; defaults to `photo` when omitted |
 | `note` | No | Remarks or reasons, ≤512 characters and no control characters |
 
-No implicit string/integer conversion during deserialization: type errors, missing required fields, out-of-range values, and invalid paths will all be rejected. Legacy valid v1 events (omitting optional fields or `kind`) remain compatible. During segment playback, non-strict mode skips illegal lines and logs WARNINGS per line with a SUMMARY ERROR; strict mode fails on any illegal line or non-UTF-8 segment.
+Deserialization performs no implicit string/integer coercion: type errors, missing required fields, out-of-range values, and unsafe paths are rejected. V2 events no longer store IANA time zone names; old programs reject V2 and new programs explicitly reject V1. During segment replay, non-strict mode skips invalid lines and logs per-line WARNING plus a summary ERROR; strict mode fails on any invalid line or non-UTF-8 segment.
 
 Compatibility boundary: Legacy events written before SEC-01 that contain colons, backslashes, control characters, `..`/absolute paths, or other characters not conforming to the new path rules in `name` or `src` will be rejected by the new schema and fall outside the "existing valid ledger" compatibility range. Normal playback will warn and skip them, while strict fetching/`verify-card` will treat the entire segment as invalid. If historical data must be restored, manually review and correct the ledger first, or use `audit --hash --adopt` to retroactively register existing photos; do not rely on silently accepting dangerous paths.
 
@@ -336,7 +338,11 @@ Currently, only one photo root is managed. If the same content appears twice und
 
 ### 5.6 EXIF Time, Time Zone, and GPS
 
-The ledger records `exif_time` (original capture time, converted to local naive time according to the configured time zone), `tz` (IANA time zone), `taken_at` (UTC time normalized by `tz`), `time_source` (`exif`/`container`/`mtime`), and `kind`. The order of time zone resolution is as follows: if GPS data is available, infer the IANA time zone based on coordinates; if no GPS but other photos from the same day have already had their time zones inferred, inherit that setting; if still unable to infer, use the configured default `timezone`. If there is no EXIF or container time, use the file mtime and record `time_source=mtime`. For MP4/MOV/M4V, `mvhd` is UTC and is converted to the configured time zone before writing; `container` requires synchronized upgrades across multiple devices.
+The ledger describes capture time with three consistency-checked fields, `captured_local`, `utc_offset_minutes`, and `captured_at_utc`, and records the origins of the time and offset in `time_source` and `offset_source`. IANA time zone names exist only in the configured default inference policy and inside the optional Timezone Finder; they are not written to the ledger, so time zone database updates cannot change historical absolute instants.
+
+Offset source priority: explicit EXIF `OffsetTime*` → difference between GPS UTC time and the local clock → Timezone Finder provided by the optional `nas-photosync[timezone]` extra → inheritance within an adjacent same-camera session → configured default `timezone`. When EXIF or container time is unavailable, use file mtime and record `time_source=mtime`; the video container `mvhd` is absolute UTC and is not reinterpreted by time zone inference from other photos.
+
+**V1 → V2 migration.** The project is still in 0.x and keeps no dual V1/V2 reader. The one-off tool `devtools/migrations/migrate_ledger_v1_to_v2.py` (not distributed in release packages; operates on a locally mounted directory) reads a V1 ledger root (and optionally an outbox), verifies segment sidecars, keeps `taken_at` unchanged as `captured_at_utc`, converts `exif_time` to `captured_local`, derives the offset from their difference, and marks `offset_source` as `legacy_v1`. The tool defaults to a dry run; `--apply` keeps a timestamped V1 backup and atomically switches to the V2 directory. The local SQLite cache can be deleted and rebuilt directly.
 
 **GPS coordinates are not recorded.** GPS is used in memory only when inferring the time zone. The ledger is a plaintext, append-only file that is replicated across NAS, local mirrors, multiple machines, and backups; once coordinates are written, they are very difficult to truly delete. Logs likewise do not print precise coordinates.
 
@@ -366,10 +372,11 @@ CREATE TABLE photos (
     last_event   TEXT NOT NULL,     -- uploaded | adopted | ignored | forgotten
     size         INTEGER,
     src_name     TEXT,
-    exif_time    TEXT,
-    tz           TEXT,
-    taken_at     TEXT,
-    time_source  TEXT,
+    captured_local     TEXT,
+    captured_at_utc    TEXT,
+    utc_offset_minutes INTEGER,
+    time_source        TEXT,
+    offset_source      TEXT,
     kind         TEXT,
     host         TEXT,
     event_ts     TEXT NOT NULL,
@@ -389,7 +396,7 @@ CREATE INDEX idx_photos_src_size ON photos(src_name, size);
 CREATE INDEX idx_locations_name ON photo_locations(name);
 ```
 
-When the old cache lacks newly added columns, simple local migration fills in the gaps; if the database is corrupted, a unified SQLite layer backup is restored. Isolated reconstruction and distrust flags for permission/owner/schema anomalies are covered in security baseline SEC-12.
+When a same-version old cache lacks newly added columns, simple local migration fills in the gaps; when V1 time columns (`tz` or `taken_at`) are detected, the old cache is discarded with a notice to rebuild from the V2 ledger; if the database is corrupted, a unified SQLite layer backup is restored. Isolated reconstruction and distrust flags for permission/owner/schema anomalies are covered in security baseline SEC-12.
 
 ### 6.3 Hot Path and `present`
 
@@ -414,7 +421,7 @@ Delete `cache.db` then run `nasphotosync rebuild`. `rebuild` will replay from th
 8. Classify trusted/candidate (L0/L1/L2); dry-run previews here and returns
 9. Roll over and verify a sample of trusted items; if inconsistencies are found, revert the entire card and perform a full hash
 10. Temporarily store candidates in the local cache and compute SHA-256 inline (or compute on the card in direct-transfer mode)
-11. Filter out processed/duplicate content, read media timestamps, and infer time zones
+11. Filter out processed/duplicate content, read media timestamps, and resolve capture-time offsets
 12. Generate deterministic remote filenames, upload to the NAS photo directory, and verify
 13. Generate an uploaded event for each photo that truly succeeds
 14. Write to the local outbox → Apply cache → Push to NAS → Move into local mirror
@@ -489,9 +496,9 @@ Quick audit `audit` pulls the ledger, lists segments, and displays cache status;
 
 ## 10. Single Photo Root and Multi-Machine Scaling
 
-Currently, only one photo root is managed: `destination.photos_root` is fixed as the sole upload target; multi-root configuration is not introduced; ledger events record only relative paths to the photo root `name`, not `root`. If multiple photo libraries are indeed needed in the future, the `root` field will be added in schema v2.
+Currently, only one photo root is managed: `destination.photos_root` is fixed as the sole upload target; multi-root configuration is not introduced; ledger events record only relative paths to the photo root `name`, not `root`. If multiple photo libraries are indeed needed in the future, the `root` field will be added in a future schema version.
 
-Multi-machine formats and directory structures have been reserved: each machine has a stable `host_id`, writing only its own `ledger/<host_id>/`; upon startup, it pulls all host segments and merges them into the local cache; uploads use deterministic filenames, temporary files, and no overwriting or renaming; `rev` merges according to state versions, and when multiple machines concurrently modify the same hash, deterministic merging occurs per `(rev, ts, host)`. The same physical card will not be inserted into two machines simultaneously; typical deployment involves inserting only one card into one machine at a time—after the previous jump's ledger syncs to the NAS, the subsequent jump directly skips processed content. When multiple machines simultaneously sync different cards, or when the same card is swapped before the previous jump's ledger segment has been pushed, identical content may be transmitted repeatedly, generating duplicate events, but never two distinct states; with consistent configurations, identical content reuses existing final files. If two machines have different `timezone` configurations, the same photo may generate different filenames, producing two files with identical content; multi-machine deployments should unify time zone settings.
+Multi-machine formats and directory structures have been reserved: each machine has a stable `host_id`, writing only its own `ledger/<host_id>/`; upon startup, it pulls all host segments and merges them into the local cache; uploads use deterministic filenames, temporary files, and no overwriting or renaming; `rev` merges according to state versions, and when multiple machines concurrently modify the same hash, deterministic merging occurs per `(rev, ts, host)`. The same physical card will not be inserted into two machines simultaneously; typical deployment involves inserting only one card into one machine at a time—after the previous jump's ledger syncs to the NAS, the subsequent jump directly skips processed content. When multiple machines simultaneously sync different cards, or when the same card is swapped before the previous jump's ledger segment has been pushed, identical content may be transmitted repeatedly, generating duplicate events, but never two distinct states; with consistent configurations, identical content reuses existing final files. If two machines use different default time zones, directory layouts, or similar configuration, the same photo may generate different filenames and produce two files with identical content; multi-machine deployments should keep such settings consistent.
 
 `claim` Atomic placeholders are not yet implemented and represent an optional enhancement for the future, intended only to reduce redundant work during multi-machine concurrency, not a prerequisite for data correctness.
 
@@ -536,12 +543,12 @@ Scheduled maintenance is performed on the machine running NAS PhotoSync; the NAS
 - Local SQLite acts only as cache: The database can be deleted and rebuilt, reducing corruption and migration costs.
 - Delete photos without deleting events: "Processed" is a historical fact; deleting files should not trigger retransmission.
 - Restoration must be performed explicitly: This avoids automatic retransmission due to accidental deletion or temporary invisibility.
-- Single photo root: The current scope is simple and clear; multiple roots are reserved for schema v2.
+- Single photo root: The current scope is simple and clear; multiple roots are reserved for a future schema version.
 - The ledger does not record GPS: The ledger will be replicated and stored long-term, posing a high risk of coordinate leakage.
 - Synchronization fails quickly; maintenance tasks wait: This prevents udev task accumulation while ensuring auditing does not contend for I/O with uploads.
 - Uploads use temporary files + no overwrite/rename: Interruptions leave no half-written target files, and repeated executions are idempotent without overwriting existing content.
 - Photo bytes undergo one-way synchronization only: Reverse synchronization is handled by dedicated tools to avoid feature bloat.
-- No ledger hash chains/signatures/HMACs are introduced: This maintains v1 segment compatibility and multi-host write design; sidecars in the same directory cannot defend against attackers with ledger write permissions, and threat boundaries are clearly documented.
+- Do not introduce ledger hash chains, signatures, or HMACs: preserve V2 segments and multi-host writes; a same-directory sidecar cannot defend against an attacker with ledger write access, so the threat boundary is explicitly documented.
 - Outbox atomic writes + strict full-segment validation before push: This prevents crashes from leaving truncated segments and avoids silent consumption of bad segments or overwriting existing remote events.
 - Strict pull ignores `verify_segments: false`: Verification paths must not bypass integrity checks due to misconfiguration.
 - Each host writes only its own `ledger/<host_id>/`: When multiple hosts share a ledger, at least isolate local write targets; untrusted hosts should be further isolated by NAS ACLs.

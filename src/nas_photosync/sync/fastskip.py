@@ -124,10 +124,10 @@ def _check_exif_health(
     for item in processed_metadata:
         if item.content_hash not in card_hashes:
             continue
-        if item.exif_time is None:
+        if item.captured_local is None:
             missing += 1
         else:
-            values.append(item.exif_time)
+            values.append(item.captured_local)
 
     total = len(values) + missing
     if total == 0:
@@ -330,7 +330,7 @@ def classify_photos(
             matches = [
                 item
                 for item in matches
-                if item.content_hash in card_hashes and item.exif_time is not None
+                if item.content_hash in card_hashes and item.captured_local is not None
             ]
             if len(matches) != 1:
                 plan.count_reason(
@@ -347,7 +347,7 @@ def classify_photos(
                 continue
 
             photo_exif = _parse_photo_exif(photo_exif)
-            ledger_exif = _parse_ledger_exif(matched.exif_time or "")
+            ledger_exif = _parse_ledger_exif(matched.captured_local or "")
             if ledger_exif is None:
                 plan.count_reason("ledger_exif_invalid")
                 plan.candidates.append(photo)

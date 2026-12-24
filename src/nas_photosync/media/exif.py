@@ -16,6 +16,11 @@ from typing import Any
 
 import exifread
 
+from nas_photosync.core.capture import (
+    MAX_UTC_OFFSET_MINUTES,
+    MIN_UTC_OFFSET_MINUTES,
+)
+
 logger = logging.getLogger(__name__)
 
 # EXIF 时间解析格式
@@ -66,16 +71,30 @@ class ExifInfo:
         make: 相机厂商；无法读取时为 ``None``
         model: 相机型号；无法读取时为 ``None``
         datetime_original: 拍摄时间；无法解析时为 ``None``
+        utc_offset_minutes: 与拍摄时间配套的显式 UTC 偏移
     """
 
     make: str | None = None
     model: str | None = None
     datetime_original: datetime | None = None
+    utc_offset_minutes: int | None = None
 
     @property
     def complete(self) -> bool:
         """是否具备严格模式要求的三个字段"""
         return bool(self.make and self.model and self.datetime_original)
+
+
+@dataclass(frozen=True)
+class PhotoExif:
+    """照片 EXIF 时间、GPS 与显式偏移摘要"""
+
+    datetime_original: datetime | None = None
+    utc_offset_minutes: int | None = None
+    gps_latitude: float | None = None
+    gps_longitude: float | None = None
+    gps_datetime: datetime | None = None
+    camera_key: str | None = None
 
 
 def parse_exif_datetime(value: str) -> datetime | None:
@@ -126,24 +145,92 @@ def read_exif_info(path: Path) -> ExifInfo | None:
         return None
 
 
-def exif_info_from_tags(tags: dict[str, Any]) -> ExifInfo:
+def parse_utc_offset(value: object) -> int | None:
     """
-    从 EXIF 标签字典构造摘要
+    解析 EXIF ``OffsetTime*`` 标签为 UTC 偏移分钟数
 
-    供 JPEG/RAW 与 HEIF 内嵌 EXIF 共用，避免两处重复解析
-    ``Make`` / ``Model`` / ``DateTimeOriginal``。
+    支持 ``+HH:MM``、``-HH:MM`` 和 ``Z`` 形式，并拒绝超出真实世界范围的
+    偏移。格式异常时返回 ``None``，由后续偏移来源继续回退。
+
+    Args:
+        value: 标签原始值
+
+    Returns:
+        UTC 偏移分钟数；无法解析时返回 ``None``
+    """
+    text = str(value).strip()
+    if text in {"Z", "z"}:
+        return 0
+    if len(text) != 6 or text[0] not in "+-" or text[3] != ":":
+        return None
+    try:
+        hours = int(text[1:3])
+        minutes = int(text[4:6])
+    except ValueError:
+        return None
+    if minutes >= 60:
+        return None
+    total = hours * 60 + minutes
+    if text[0] == "-":
+        total = -total
+    if not MIN_UTC_OFFSET_MINUTES <= total <= MAX_UTC_OFFSET_MINUTES:
+        return None
+    return total
+
+
+def read_exif_datetime_with_offset(
+    tags: dict[str, Any],
+) -> tuple[datetime | None, int | None]:
+    """
+    读取拍摄时间及与之配套的显式 UTC 偏移
+
+    每个时间标签只使用语义对应的偏移标签，避免把 ``OffsetTime`` 错配给
+    ``DateTimeOriginal``。
 
     Args:
         tags: ``exifread`` 返回的标签字典
 
     Returns:
-        包含厂商、型号与拍摄时间的 :class:`ExifInfo`
+        ``(本地拍摄时间, UTC 偏移分钟数)``；时间无法解析时返回 ``(None, None)``
+    """
+    pairs = (
+        ("EXIF DateTimeOriginal", "EXIF OffsetTimeOriginal"),
+        ("EXIF DateTimeDigitized", "EXIF OffsetTimeDigitized"),
+        ("Image DateTime", "EXIF OffsetTime"),
+    )
+    for time_tag, offset_tag in pairs:
+        if time_tag not in tags:
+            continue
+        dt = parse_exif_datetime(str(tags[time_tag]))
+        if dt is None:
+            continue
+        offset = parse_utc_offset(tags[offset_tag]) if offset_tag in tags else None
+        return dt, offset
+    return None, None
+
+
+def exif_info_from_tags(tags: dict[str, Any]) -> ExifInfo:
+    """
+    从 EXIF 标签字典构造摘要
+
+    供 JPEG/RAW 与 HEIF 内嵌 EXIF 共用，避免两处重复解析厂商、型号、
+    拍摄时间与配套偏移。
+
+    Args:
+        tags: ``exifread`` 返回的标签字典
+
+    Returns:
+        包含厂商、型号、拍摄时间与偏移的 :class:`ExifInfo`
     """
     make = str(tags.get("Image Make", "")).strip() or None
     model = str(tags.get("Image Model", "")).strip() or None
-    raw_time = tags.get("EXIF DateTimeOriginal")
-    dt = parse_exif_datetime(str(raw_time)) if raw_time is not None else None
-    return ExifInfo(make=make, model=model, datetime_original=dt)
+    dt, offset = read_exif_datetime_with_offset(tags)
+    return ExifInfo(
+        make=make,
+        model=model,
+        datetime_original=dt,
+        utc_offset_minutes=offset,
+    )
 
 
 def read_exif_datetime(file_path: Path) -> datetime | None:
@@ -185,17 +272,10 @@ def read_exif_datetime_from_tags(tags: dict[str, Any]) -> datetime | None:
     Returns:
         拍摄时间；无法读取时返回 ``None``
     """
-    for tag_name in (
-        "EXIF DateTimeOriginal",
-        "EXIF DateTimeDigitized",
-        "Image DateTime",
-    ):
-        if tag_name in tags:
-            dt = parse_exif_datetime(str(tags[tag_name]))
-            if dt is not None:
-                return dt
-    logger.debug("No EXIF time information found")
-    return None
+    dt, _offset = read_exif_datetime_with_offset(tags)
+    if dt is None:
+        logger.debug("No EXIF time information found")
+    return dt
 
 
 def convert_gps_coordinate(values: list[Any], ref: str) -> float | None:
@@ -283,27 +363,53 @@ def read_gps_datetime(tags: dict[str, Any]) -> datetime | None:
         return None
 
 
-def read_photo_exif(
-    file_path: Path,
-) -> tuple[datetime | None, float | None, float | None, datetime | None]:
+def read_photo_exif(file_path: Path) -> PhotoExif:
     """
-    读取照片的拍摄时间与 GPS 信息
+    读取照片的拍摄时间、显式偏移、GPS 与相机标识
 
     Args:
         file_path: 照片文件路径
 
     Returns:
-        (拍摄时间, GPS 纬度, GPS 经度, GPS 时间)
+        :class:`PhotoExif`；读取失败时各字段为空
     """
     try:
         tags = _read_exif_tags(file_path)
         if tags is None:
-            return None, None, None, None
-        return (
-            read_exif_datetime_from_tags(tags),
-            *read_gps_coordinates(tags),
-            read_gps_datetime(tags),
+            return PhotoExif()
+        dt, offset = read_exif_datetime_with_offset(tags)
+        latitude, longitude = read_gps_coordinates(tags)
+        return PhotoExif(
+            datetime_original=dt,
+            utc_offset_minutes=offset,
+            gps_latitude=latitude,
+            gps_longitude=longitude,
+            gps_datetime=read_gps_datetime(tags),
+            camera_key=_camera_key_from_tags(tags),
         )
     except Exception as exc:  # noqa: BLE001 - 第三方解析异常类型较多
         logger.warning("Failed to read EXIF %s (%s)", file_path, type(exc).__name__)
-        return None, None, None, None
+        return PhotoExif()
+
+
+def _camera_key_from_tags(tags: dict[str, Any]) -> str | None:
+    """
+    构造仅驻留内存的相机标识，用于同一会话内偏移继承
+
+    只使用厂商、型号和机身序列号，不写入日志或账本。
+
+    Args:
+        tags: ``exifread`` 返回的标签字典
+
+    Returns:
+        相机标识；信息不足时返回 ``None``
+    """
+    parts = [
+        str(tags.get("Image Make", "")).strip(),
+        str(tags.get("Image Model", "")).strip(),
+    ]
+    serial = tags.get("EXIF BodySerialNumber") or tags.get("MakerNote SerialNumber")
+    if serial is not None:
+        parts.append(str(serial).strip())
+    text = "|".join(part for part in parts if part)
+    return text or None

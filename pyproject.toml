@@ -35,12 +35,11 @@ classifiers = [
 dependencies = [
     "exifread>=3.5.1,<4",
     "pyyaml>=6.0,<7",
-    "timezonefinder>=9.0.0,<10",
     "tzdata>=2024.1,<2027; sys_platform == 'win32'",
-    "watchdog>=3.0.0,<8",
 ]
 
 [project.optional-dependencies]
+timezone = ["timezonefinder>=9.0.0,<10"]
 webdav = ["httpx>=0.29,<1"]
 
 [project.scripts]
@@ -98,6 +97,7 @@ dev = [
     "pytest-cov>=7.0.0",
     "pytest-xdist>=3.8.0",
     "pytest-testmon>=2.4.0",
+    "timezonefinder>=9.0.0,<10",
     "mypy>=1.18.0",
     "ruff>=0.14.0",
     "pre-commit>=3.6.0",

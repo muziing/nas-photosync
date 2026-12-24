@@ -10,15 +10,14 @@ import hashlib
 import logging
 from datetime import UTC, datetime
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 import pytest
 
+from nas_photosync.media.exif import PhotoExif
 from nas_photosync.sync import remote_scan
 from nas_photosync.sync.remote_scan import (
     _create_temp_path,
     _hash_local_file,
-    _mtime_fallback,
     filter_candidates,
     scan_remote_media,
 )
@@ -112,13 +111,6 @@ class TestHelpers:
         path.write_bytes(b"hello")
         assert _hash_local_file(path) == (_sha256(b"hello"), 5)
 
-    def test_mtime_fallback_missing_and_value(self) -> None:
-        """mtime 缺失回退纪元，存在时按配置时区转换"""
-        assert _mtime_fallback(None, "Asia/Shanghai") == datetime.fromtimestamp(0)
-        expected = datetime(2026, 12, 1, 17, 12, 30)
-        timestamp = expected.replace(tzinfo=ZoneInfo("Asia/Shanghai")).timestamp()
-        assert _mtime_fallback(timestamp, "Asia/Shanghai") == expected
-
 
 class TestScanMedia:
     """客户端扫描元数据与错误处理"""
@@ -149,9 +141,13 @@ class TestScanMedia:
             remote_scan.exif,
             "read_photo_exif",
             lambda path: (
-                (datetime(2026, 12, 1, 17, 12, 30), 39.9, 116.4, None)
+                PhotoExif(
+                    datetime_original=datetime(2026, 12, 1, 17, 12, 30),
+                    gps_latitude=39.9,
+                    gps_longitude=116.4,
+                )
                 if path.suffix.lower() == ".jpg"
-                else (None, None, None, None)
+                else PhotoExif()
             ),
         )
 
@@ -166,27 +162,22 @@ class TestScanMedia:
         assert set(result.hashes) == {"a.jpg", "b.heic", "c.mp4", "d.mts"}
         assert result.hashes["a.jpg"] == _sha256(jpg.read_bytes())
         by_path = {item.relative: item for item in result.metadata}
-        assert by_path["a.jpg"].exif_dt == datetime(2026, 12, 1, 17, 12, 30)
+        assert by_path["a.jpg"].capture_local == datetime(2026, 12, 1, 17, 12, 30)
         assert by_path["a.jpg"].time_source == "exif"
         assert by_path["a.jpg"].latitude == 39.9
         assert by_path["a.jpg"].longitude == 116.4
         assert by_path["a.jpg"].kind == "photo"
 
-        assert by_path["b.heic"].exif_dt == datetime(2026, 12, 1, 17, 12, 30)
+        assert by_path["b.heic"].capture_local == datetime(2026, 12, 1, 17, 12, 30)
         assert by_path["b.heic"].time_source == "exif"
 
-        expected_mp4 = created.astimezone(ZoneInfo("Asia/Shanghai")).replace(
-            tzinfo=None
-        )
-        assert by_path["c.mp4"].exif_dt == expected_mp4
+        assert by_path["c.mp4"].capture_utc == created
         assert by_path["c.mp4"].time_source == "container"
         assert by_path["c.mp4"].kind == "video"
 
-        expected_mts = datetime.fromtimestamp(
-            timestamp, tz=ZoneInfo("Asia/Shanghai")
-        ).replace(tzinfo=None)
-        assert by_path["d.mts"].exif_dt is None
-        assert by_path["d.mts"].photo_date == expected_mts
+        assert by_path["d.mts"].capture_local is None
+        assert by_path["d.mts"].capture_utc is None
+        assert by_path["d.mts"].modification_time == timestamp
         assert by_path["d.mts"].time_source == "mtime"
         assert len(backend.download_calls) == 4
 
@@ -325,7 +316,7 @@ class TestScanMedia:
             metadata_predicate=lambda _path: True,
         )
         record = result.metadata[0]
-        assert record.exif_dt is None
+        assert record.capture_local is None
         assert record.time_source == "mtime"
 
     def test_size_mismatch_logs_and_temp_cleanup_failure(
@@ -497,3 +488,23 @@ def test_local_download_midstream_limit_after_fstat(
     backend = LocalBackend(source_root)
     with pytest.raises(TargetUnavailableError, match="exceeded size limit"):
         backend.download_file("/photos/a.jpg", destination, max_bytes=4)
+
+
+def test_heif_without_metadata_falls_back_to_mtime(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_heif
+) -> None:
+    """HEIF 无可用内嵌 EXIF 时记录 mtime 来源"""
+    photos = tmp_path / "nas" / "photos"
+    photos.mkdir(parents=True)
+    make_heif(photos / "a.heic")
+    monkeypatch.setattr(remote_scan.metadata, "read_media_info", lambda _path: None)
+    backend = NoShellLocalBackend(tmp_path / "nas")
+    result = scan_remote_media(
+        backend,
+        "/photos",
+        "Asia/Shanghai",
+        metadata_predicate=lambda _path: True,
+    )
+    record = result.metadata[0]
+    assert record.capture_local is None
+    assert record.time_source == "mtime"

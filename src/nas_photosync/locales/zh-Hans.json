@@ -314,7 +314,7 @@
   "Local directory or mounted NAS folder": "本地目录或已挂载的 NAS 文件夹",
   "WebDAV (requires the webdav optional dependency)": "WebDAV（需要安装 webdav 可选依赖）",
   "Photo time zone": "照片时区",
-  "IANA time zone used when photos have no time zone information.": "当照片没有时区信息时使用的 IANA 时区。",
+  "Default IANA time zone used when no other UTC offset source is available.": "缺少其他 UTC 偏移来源时使用的默认 IANA 时区。",
   "Save these changes?": "是否保存这些更改？",
   "Diagnose sound and desktop notifications locally": "在本地诊断声音与桌面通知",
   "Test only the sound channel": "只测试声音通道",

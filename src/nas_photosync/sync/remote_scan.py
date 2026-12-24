@@ -20,9 +20,8 @@ import posixpath
 import tempfile
 from collections.abc import Callable, Collection
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 from nas_photosync.core.media import (
     HEIF_EXTENSIONS,
@@ -66,11 +65,23 @@ class ScannedMedia:
     kind: str
     """媒体类型：``photo`` 或 ``video``"""
 
-    exif_dt: datetime | None
-    """解析得到的拍摄/创建时间（配置时区 naive）；无则 ``None``"""
+    capture_local: datetime | None
+    """文件提供的本地 naive 时间；无则 ``None``"""
 
-    photo_date: datetime
-    """用于时区推断与账本的时间；缺失时回退 mtime 或纪元"""
+    capture_utc: datetime | None
+    """容器提供的 UTC 绝对时刻；无则 ``None``"""
+
+    modification_time: float
+    """远端文件修改时间戳，作为时间缺失时的最后回退"""
+
+    explicit_offset_minutes: int | None
+    """文件显式写入的 UTC 偏移分钟数"""
+
+    camera_key: str | None
+    """用于会话偏移继承的相机标识"""
+
+    gps_datetime: datetime | None
+    """GPS UTC 时间"""
 
     time_source: str
     """时间来源：``exif`` / ``container`` / ``mtime``"""
@@ -225,41 +236,18 @@ def _download_with_limit(
     return backend.download_file(remote_path, temp_path)
 
 
-def _mtime_fallback(
-    mtime: float | None,
-    default_timezone: str,
-) -> datetime:
-    """
-    把远端修改时间戳转换为配置时区的 naive 时间
-
-    Args:
-        mtime: 远端修改时间戳；``None`` 表示服务端未提供
-        default_timezone: 配置的默认 IANA 时区
-
-    Returns:
-        配置时区的 naive 时间；缺失时返回本地纪元时间
-    """
-    if mtime is None:
-        return datetime.fromtimestamp(0)
-    return datetime.fromtimestamp(mtime, tz=ZoneInfo(default_timezone)).replace(
-        tzinfo=None
-    )
-
-
 def _fallback_scanned_media(
     item: RemoteFile,
     content_hash: str,
     size: int,
-    default_timezone: str,
 ) -> ScannedMedia:
     """
-    在元数据解析失败时构造回退记录
+    在元数据解析失败时构造 mtime 回退记录
 
     Args:
         item: 远端文件项
         content_hash: 内容 SHA-256
         size: 实际下载字节数
-        default_timezone: 配置的默认 IANA 时区
 
     Returns:
         使用 mtime 回退的 :class:`ScannedMedia`
@@ -271,8 +259,12 @@ def _fallback_scanned_media(
         content_hash=content_hash,
         size=size,
         kind=kind,
-        exif_dt=None,
-        photo_date=_mtime_fallback(item.mtime, default_timezone),
+        capture_local=None,
+        capture_utc=None,
+        modification_time=item.mtime if item.mtime is not None else 0.0,
+        explicit_offset_minutes=None,
+        camera_key=None,
+        gps_datetime=None,
         time_source="mtime",
         latitude=None,
         longitude=None,
@@ -284,7 +276,6 @@ def _read_scanned_media(
     item: RemoteFile,
     content_hash: str,
     size: int,
-    default_timezone: str,
 ) -> ScannedMedia:
     """
     从下载后的临时文件读取媒体元数据
@@ -294,7 +285,6 @@ def _read_scanned_media(
         item: 远端文件项（提供相对路径与 mtime）
         content_hash: 内容 SHA-256
         size: 实际下载字节数
-        default_timezone: 配置的默认 IANA 时区
 
     Returns:
         :class:`ScannedMedia`
@@ -304,38 +294,54 @@ def _read_scanned_media(
     """
     ext = extension_of(item.path)
     kind = media_kind(ext) or MEDIA_KIND_PHOTO
-    exif_dt: datetime | None = None
+    capture_local: datetime | None = None
+    capture_utc: datetime | None = None
+    offset_minutes: int | None = None
+    camera_key: str | None = None
+    gps_datetime: datetime | None = None
     latitude: float | None = None
     longitude: float | None = None
 
     if ext in HEIF_EXTENSIONS:
         info = metadata.read_media_info(temp_path)
-        exif_dt = info.datetime_original if info is not None else None
+        if info is not None:
+            capture_local = info.datetime_original
+            offset_minutes = info.utc_offset_minutes
+            make = info.make or ""
+            model = info.model or ""
+            camera_key = f"{make}|{model}" if make or model else None
     elif ext in VIDEO_EXTENSIONS:
         capture = metadata.read_capture_datetime(temp_path)
         if capture is not None and capture.tzinfo is not None:
-            # BMFF mvhd 是 UTC；统一转换为配置时区的 naive 时间，与扫描器一致
-            capture = capture.astimezone(ZoneInfo(default_timezone)).replace(
-                tzinfo=None
-            )
-        exif_dt = capture
+            capture_utc = capture.astimezone(UTC)
+        else:
+            capture_local = capture
     else:
-        exif_dt, latitude, longitude, _gps_datetime = exif.read_photo_exif(temp_path)
+        photo_info = exif.read_photo_exif(temp_path)
+        capture_local = photo_info.datetime_original
+        offset_minutes = photo_info.utc_offset_minutes
+        gps_datetime = photo_info.gps_datetime
+        latitude = photo_info.gps_latitude
+        longitude = photo_info.gps_longitude
+        camera_key = photo_info.camera_key
 
-    if exif_dt is not None:
-        photo_date = exif_dt
-        time_source = "container" if kind == MEDIA_KIND_VIDEO else "exif"
-    else:
-        photo_date = _mtime_fallback(item.mtime, default_timezone)
-        time_source = "mtime"
-
+    has_capture = capture_local is not None or capture_utc is not None
+    time_source = (
+        ("container" if kind == MEDIA_KIND_VIDEO else "exif")
+        if has_capture
+        else "mtime"
+    )
     return ScannedMedia(
         relative=item.path,
         content_hash=content_hash,
         size=size,
         kind=kind,
-        exif_dt=exif_dt,
-        photo_date=photo_date,
+        capture_local=capture_local,
+        capture_utc=capture_utc,
+        modification_time=item.mtime if item.mtime is not None else 0.0,
+        explicit_offset_minutes=offset_minutes,
+        camera_key=camera_key,
+        gps_datetime=gps_datetime,
         time_source=time_source,
         latitude=latitude,
         longitude=longitude,
@@ -347,7 +353,6 @@ def _parse_scanned_media(
     item: RemoteFile,
     content_hash: str,
     size: int,
-    default_timezone: str,
 ) -> ScannedMedia:
     """
     读取元数据并在解析异常时降级为 mtime
@@ -357,22 +362,15 @@ def _parse_scanned_media(
         item: 远端文件项
         content_hash: 内容 SHA-256
         size: 实际下载字节数
-        default_timezone: 配置的默认 IANA 时区
 
     Returns:
         :class:`ScannedMedia`
     """
     try:
-        return _read_scanned_media(
-            temp_path,
-            item,
-            content_hash,
-            size,
-            default_timezone,
-        )
+        return _read_scanned_media(temp_path, item, content_hash, size)
     except Exception as exc:  # noqa: BLE001 - 单个文件元数据失败应降级而非中止
         logger.warning("Failed to parse downloaded metadata for %s: %s", item.path, exc)
-        return _fallback_scanned_media(item, content_hash, size, default_timezone)
+        return _fallback_scanned_media(item, content_hash, size)
 
 
 def scan_remote_media(
@@ -493,13 +491,7 @@ def scan_remote_media(
             hashes[item.path] = digest
             if metadata_predicate is not None and metadata_predicate(item.path):
                 records.append(
-                    _parse_scanned_media(
-                        temp_path,
-                        item,
-                        digest,
-                        actual_size,
-                        default_timezone,
-                    )
+                    _parse_scanned_media(temp_path, item, digest, actual_size)
                 )
         except TargetNotFoundError:
             logger.warning(

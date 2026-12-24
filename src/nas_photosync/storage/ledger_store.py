@@ -211,7 +211,8 @@ class ProcessedMetadata:
     content_hash: str
     src_name: str
     size: int
-    exif_time: str | None
+    captured_local: str | None
+    captured_at_utc: str | None = None
     kind: str | None = None
 
 
@@ -229,7 +230,7 @@ class LedgerStore(SQLiteStoreBase):
     _readonly_error_prefix = "ledger cache schema contains unexpected objects: "
     _readonly_probe_sql = (
         "SELECT hash FROM photos LIMIT 1",
-        "SELECT hash, src_name, size, exif_time, kind FROM photos LIMIT 1",
+        "SELECT hash, src_name, size, captured_local, kind FROM photos LIMIT 1",
     )
 
     def __init__(self, db_path: str | Path, *, read_only: bool = False) -> None:
@@ -394,7 +395,31 @@ class LedgerStore(SQLiteStoreBase):
         self.permission_anomalies = ()
 
     def _init_schema(self) -> None:
-        """初始化表结构"""
+        """初始化表结构；检测到 V1 时间列时丢弃可重建的旧缓存"""
+        columns = {
+            str(row["name"])
+            for row in self._conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name='photos'"
+            ).fetchall()
+        }
+        if columns:
+            photo_columns = {
+                str(row["name"])
+                for row in self._conn.execute("PRAGMA table_info(photos)").fetchall()
+            }
+            if "tz" in photo_columns or "taken_at" in photo_columns:
+                logger.info(
+                    "Discarding V1 ledger cache schema at %s; it will be rebuilt "
+                    "from V2 ledger segments",
+                    self.db_path,
+                )
+                self._conn.executescript(
+                    """
+                    DROP TABLE IF EXISTS photos;
+                    DROP TABLE IF EXISTS photo_locations;
+                    DROP TABLE IF EXISTS ledger_segments;
+                    """
+                )
         self._conn.executescript(
             """
             CREATE TABLE IF NOT EXISTS ledger_segments (
@@ -412,10 +437,11 @@ class LedgerStore(SQLiteStoreBase):
                 last_event   TEXT NOT NULL,
                 size         INTEGER,
                 src_name     TEXT,
-                exif_time    TEXT,
-                tz           TEXT,
-                taken_at     TEXT,
-                time_source  TEXT,
+                captured_local     TEXT,
+                captured_at_utc    TEXT,
+                utc_offset_minutes INTEGER,
+                time_source        TEXT,
+                offset_source      TEXT,
                 kind         TEXT,
                 host         TEXT,
                 event_ts     TEXT NOT NULL,
@@ -442,13 +468,22 @@ class LedgerStore(SQLiteStoreBase):
         secure_database_files(self.db_path)
 
     def _ensure_columns(self) -> None:
-        """为旧缓存补充新增列；本地 SQLite 是可重建缓存，允许原地迁移"""
+        """为同版本旧缓存补充新增列；跨版本时间列由初始化阶段整体丢弃"""
         columns = {
             str(row["name"])
             for row in self._conn.execute("PRAGMA table_info(photos)").fetchall()
         }
-        if "kind" not in columns:
-            self._conn.execute("ALTER TABLE photos ADD COLUMN kind TEXT")
+        additions = {
+            "kind": "TEXT",
+            "captured_at_utc": "TEXT",
+            "utc_offset_minutes": "INTEGER",
+            "offset_source": "TEXT",
+        }
+        for name, column_type in additions.items():
+            if name not in columns:
+                self._conn.execute(
+                    f"ALTER TABLE photos ADD COLUMN {name} {column_type}"
+                )
 
     # ------------------------------------------------------------------
     # 事件写入
@@ -522,9 +557,10 @@ class LedgerStore(SQLiteStoreBase):
                         """
                         INSERT INTO photos
                         (hash, algo, state, rev, last_event, size, src_name,
-                         exif_time, tz, taken_at, time_source, kind, host,
+                         captured_local, captured_at_utc, utc_offset_minutes,
+                         time_source, offset_source, kind, host,
                          event_ts, present, checked_ts)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         ON CONFLICT(hash) DO UPDATE SET
                             algo = excluded.algo,
                             state = excluded.state,
@@ -534,15 +570,21 @@ class LedgerStore(SQLiteStoreBase):
                             src_name = COALESCE(
                                 excluded.src_name, photos.src_name
                             ),
-                            exif_time = COALESCE(
-                                excluded.exif_time, photos.exif_time
+                            captured_local = COALESCE(
+                                excluded.captured_local, photos.captured_local
                             ),
-                            tz = COALESCE(excluded.tz, photos.tz),
-                            taken_at = COALESCE(
-                                excluded.taken_at, photos.taken_at
+                            captured_at_utc = COALESCE(
+                                excluded.captured_at_utc, photos.captured_at_utc
+                            ),
+                            utc_offset_minutes = COALESCE(
+                                excluded.utc_offset_minutes,
+                                photos.utc_offset_minutes
                             ),
                             time_source = COALESCE(
                                 excluded.time_source, photos.time_source
+                            ),
+                            offset_source = COALESCE(
+                                excluded.offset_source, photos.offset_source
                             ),
                             kind = COALESCE(excluded.kind, photos.kind),
                             host = excluded.host,
@@ -559,10 +601,11 @@ class LedgerStore(SQLiteStoreBase):
                             event.event,
                             event.size,
                             event.src,
-                            event.exif_time,
-                            event.tz,
-                            event.taken_at,
+                            event.captured_local,
+                            event.captured_at_utc,
+                            event.utc_offset_minutes,
                             event.time_source,
+                            event.offset_source,
                             event.kind,
                             event.host,
                             event.ts,
@@ -703,7 +746,7 @@ class LedgerStore(SQLiteStoreBase):
         """
         rows = self._conn.execute(
             """
-            SELECT hash, src_name, size, exif_time, kind
+            SELECT hash, src_name, size, captured_local, captured_at_utc, kind
             FROM photos
             WHERE state = ?
               AND src_name IS NOT NULL
@@ -716,8 +759,11 @@ class LedgerStore(SQLiteStoreBase):
                 content_hash=str(row["hash"]),
                 src_name=str(row["src_name"]),
                 size=int(row["size"]),
-                exif_time=str(row["exif_time"])
-                if row["exif_time"] is not None
+                captured_local=str(row["captured_local"])
+                if row["captured_local"] is not None
+                else None,
+                captured_at_utc=str(row["captured_at_utc"])
+                if row["captured_at_utc"] is not None
                 else None,
                 kind=str(row["kind"]) if row["kind"] is not None else None,
             )
@@ -804,7 +850,8 @@ class LedgerStore(SQLiteStoreBase):
         rows = self._conn.execute(
             """
             SELECT p.hash, p.state, p.last_event, p.size, p.src_name,
-                   p.exif_time, p.tz, p.taken_at, p.time_source, p.host,
+                   p.captured_local, p.captured_at_utc, p.utc_offset_minutes,
+                   p.time_source, p.offset_source, p.host,
                    p.event_ts, p.present,
                    (SELECT l.name FROM photo_locations l
                     WHERE l.hash = p.hash ORDER BY l.name LIMIT 1) AS name
@@ -831,13 +878,13 @@ class LedgerStore(SQLiteStoreBase):
         媒体类型，供 ``audit --media/--since/--max-size`` 在哈希前过滤。
 
         Returns:
-            包含 ``hash``、``name``、``source``、``size``、``taken_at``、
-            ``event_ts``、``kind`` 的字典列表
+            包含 ``hash``、``name``、``source``、``size``、
+            ``captured_at_utc``、``event_ts``、``kind`` 的字典列表
         """
         rows = self._conn.execute(
             """
             SELECT l.hash, l.name, l.source,
-                   p.size, p.taken_at, p.event_ts, p.kind
+                   p.size, p.captured_at_utc, p.event_ts, p.kind
             FROM photo_locations l
             LEFT JOIN photos p ON p.hash = l.hash
             ORDER BY l.name

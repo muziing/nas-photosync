@@ -6,6 +6,10 @@
 
 ### 变更
 
+- 账本事件升级为 V2：拍摄时间改为保存在 `captured_local`、`utc_offset_minutes` 与 `captured_at_utc`，并分别记录 `time_source` 和 `offset_source`，不再保存 IANA 时区名；旧程序拒绝 V2，新程序明确拒绝 V1，升级前需运行一次性迁移工具 `devtools/migrations/migrate_ledger_v1_to_v2.py`；
+- 拍摄时间偏移依次从 EXIF `OffsetTime*`、GPS UTC 与本地时钟差、可选 Timezone Finder、同相机相邻会话和默认时区推导；视频容器 UTC 不再被其他照片的时区推断重新解释；
+- `timezonefinder` 改为可选扩展 `nas-photosync[timezone]`，基础安装使用内置后备偏移来源；`doctor` 显示扩展是否可用；移除未使用的 `watchdog` 运行时依赖；
+- `status --json` 的 `recent[].tz` 替换为 `recent[].utc_offset`；
 - 按职责整理仓库 `devtools/` 为 `checks/`、`release/`、`smoke/`、`probes/` 与 `ops/` 子目录，仅迁移文件并同步工作流、测试与文档引用，不改变开发校验、冒烟及发布工具的行为。
 
 ## [0.9.1] - 2026-12-22

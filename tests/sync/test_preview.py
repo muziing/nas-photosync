@@ -27,6 +27,7 @@ from nas_photosync.core.preview import (
 from nas_photosync.core.results import SyncResult, SyncStatus
 from nas_photosync.media.renamer import PhotoRenamer
 from nas_photosync.media.scanner import PhotoScanner
+from nas_photosync.media.timezone import CaptureTimeResolver
 from nas_photosync.source.cardid import CardIdentity
 from nas_photosync.storage.ledger_store import LedgerStore
 from nas_photosync.storage.manifest import CardRecord, ManifestEntry, ManifestStore
@@ -85,6 +86,7 @@ def make_deps(
         detector=detector,
         scanner=PhotoScanner(include_videos=True, timezone="Asia/Shanghai"),
         renamer=PhotoRenamer(timezone="Asia/Shanghai", layout=cfg.photo_layout),
+        resolver=CaptureTimeResolver(default_timezone="Asia/Shanghai"),
         database_path=tmp_path / "state" / "cache.db",
         manifest_path=tmp_path / "state" / "manifest.db",
     )
@@ -145,10 +147,11 @@ def test_preview_uses_local_cache_and_manifest_l0(tmp_path):
                 name="existing.JPG",
                 size=stat.st_size,
                 src=photo.name,
-                exif_time="2026-12-01T17:12:30",
-                tz="Asia/Shanghai",
-                taken_at="2026-12-01T09:12:30Z",
+                captured_local="2026-12-01T17:12:30",
+                captured_at_utc="2026-12-01T09:12:30Z",
+                utc_offset_minutes=480,
                 time_source="exif",
+                offset_source="exif_offset",
             )
         ]
     )
@@ -397,6 +400,7 @@ def test_build_preview_items_handles_exif_and_rename_failures(tmp_path):
         plan,
         scanner=scanner,
         renamer=renamer,
+        resolver=MagicMock(),
         photo_root="/photos",
         warnings=warnings,
     )

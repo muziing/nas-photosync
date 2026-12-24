@@ -3,7 +3,7 @@
 > 文档类型：快速上手指南
 > 状态：当前
 > 适用平台：Linux / Windows / NAS Docker
-> 最后更新：2026-12-23
+> 最后更新：2026-12-24
 
 本页给第一次使用 NAS PhotoSync 的你：按顺序完成安装、配置、预检和第一次同步。开始前，使用 SSH/SFTP 请先按 [`install-nas.md`](install-nas.md) 准备 NAS 账号、目录、SSH 密钥与 `known_hosts`；其他平台的准备工作见 [`install-linux-desktop.md`](install-linux-desktop.md)、[`install-linux-headless.md`](install-linux-headless.md)、[`install-windows.md`](install-windows.md) 和 [`install-nas-docker.md`](install-nas-docker.md)。
 
@@ -28,6 +28,8 @@ uv tool install 'nas-photosync[webdav]'
 # 或者使用 pipx
 pipx install 'nas-photosync[webdav]'
 ```
+
+需要基于 GPS 坐标查询时区时可安装可选时区扩展 `nas-photosync[timezone]`（安装命令把 `[webdav]` 换成 `[timezone]` 即可）；未安装时仍使用 EXIF 偏移、GPS 时钟差、同相机会话和默认时区等内置后备来源，详见 [`configuration.md`](configuration.md) 第 9.4 节。
 
 Linux udev/systemd 集成需要 systemd；SFTP 后端需要系统 OpenSSH Client。在运行机器上使用 `backend: local` 执行 `ledger import --from-nas` 或 `audit --hash --adopt` 时需要本机 `exiftool`。使用 `backend: webdav` 前，请先按 [`configuration.md`](configuration.md) 第 4.3 节准备单行密码文件（POSIX 下 `chmod 600`）。
 
@@ -58,7 +60,9 @@ sudo "$(command -v nasphotosync)" system uninstall-udev
 sudo "$(command -v nasphotosync)" system uninstall-timers
 ```
 
-源码运行使用 `git pull` + `uv sync`（启用 WebDAV 时用 `uv sync --extra webdav`）；容器镜像升级按 [`install-nas-docker.md`](install-nas-docker.md) 更换镜像标签并重启容器。
+从使用 V1 账本的旧版本升级到 V2 账本版本前，必须先迁移 NAS 账本并重建本地缓存（远程后端需先把账本复制到本机迁移）；步骤见 [`ledger-and-recovery.md`](ledger-and-recovery.md) 第 3.2 节。
+
+源码运行使用 `git pull` + `uv sync`（启用 WebDAV 时用 `uv sync --extra webdav`，启用可选时区查询时用 `uv sync --extra timezone`）；容器镜像升级按 [`install-nas-docker.md`](install-nas-docker.md) 更换镜像标签并重启容器。
 
 ---
 
