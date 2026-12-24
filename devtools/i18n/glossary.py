@@ -2,9 +2,8 @@
 术语表加载与指纹计算
 
 术语表使用 YAML 描述中文到英文的固定术语。Qwen-MT 通过
-``translation_options.terms`` 做原生术语干预；DeepL 退路则在发送前把术语
-替换成 XML 占位标签，译文返回后再替换成目标术语。两种方式都复用同一份
-术语表与缓存指纹。
+``translation_options.terms`` 做原生术语干预。翻译记忆按每个片段实际命中
+的术语集合计算签名，术语表变化时只让命中集合变化的片段失效。
 """
 
 from __future__ import annotations
@@ -40,6 +39,22 @@ class Glossary:
             新的字典副本，避免调用方修改内部状态。
         """
         return dict(self.terms)
+
+    def signature_for(self, text: str) -> str:
+        """计算文本命中的术语集合签名。
+
+        只把源文本中实际出现的术语对纳入签名；因此新增或修改其他术语不会
+        让未命中该术语的翻译记忆条目失效。
+
+        Args:
+            text: 源文本片段。
+
+        Returns:
+            命中术语对的规范化 JSON 的 SHA-256 十六进制摘要。
+        """
+        matched = [[source, target] for source, target in self.terms if source in text]
+        canonical = json.dumps(matched, ensure_ascii=False, separators=(",", ":"))
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 def _fingerprint(pairs: list[tuple[str, str]]) -> str:

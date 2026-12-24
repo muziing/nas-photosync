@@ -7,7 +7,7 @@
 | 目录 | 职责 |
 |---|---|
 | `devtools/checks/` | 本地与 CI 质量门禁：docstring、文档、版本、覆盖率、Windows 兼容性、shellcheck 与 pre-commit pytest |
-| `devtools/i18n/` | 文档增量翻译 POC：术语表、翻译记忆缓存、Markdown 片段保护与 Qwen-MT（默认）/DeepL（备选）客户端 |
+| `devtools/i18n/` | 文档增量翻译：术语表、标准 PO 翻译记忆、Markdown 片段保护与 Qwen-MT 客户端 |
 | `devtools/release/` | 构建产物校验：wheel、sdist 与 Docker 镜像内容 |
 | `devtools/smoke/` | 跨平台功能冒烟入口、共享 Python 核心包 `smoke/` 与 Windows PowerShell 脚本 |
 | `devtools/probes/` | 面向真实服务的只读/隔离探测工具 |
@@ -35,7 +35,7 @@ devtools/
 | 文件 | 作用 |
 |---|---|
 | `devtools/checks/check-docstrings.py` | 检查 `src/nas_photosync` 模块/类/函数 docstring 覆盖率 |
-| `devtools/checks/check-docs.py` | 检查 `docs/` 文档头部的文档类型/状态/最后更新元数据与日期格式，并核对行内代码引用的仓库路径是否存在 |
+| `devtools/checks/check-docs.py` | 检查 `docs/` 文档头部的文档类型/状态/最后更新元数据与日期格式，核对行内代码引用的仓库路径是否存在，并检查用户文档与开发文档中英文镜像的代码块语言序列一致 |
 | `devtools/checks/check-version.py` | 校验 `pyproject.toml`、`core/version.py` 与期望 tag 版本一致 |
 | `devtools/checks/check-coverage.py` | 读取 `.coverage`，分别检查行/分支覆盖率门禁 |
 | `devtools/checks/check-windows-compat.py` | 静态检查测试与脚本中的 Windows 不兼容模式（非法 UTF-8 `os.fsdecode`、未保护的符号链接/FIFO、控制字符路径、POSIX 根路径字面量、直接调用 PowerShell/cmd、Python 子进程缺少 `-X utf8`、PowerShell 日志混写、`.cmd` 编码约定） |
@@ -78,14 +78,13 @@ devtools/
 
 | 文件 | 作用 |
 |---|---|
-| `devtools/i18n/translate_docs.py` | 增量翻译入口：读取中文 Markdown，按片段查询翻译记忆缓存，仅把未命中片段交给 Qwen-MT（默认）或 DeepL（`--provider deepl`），生成同目录 `*.en.md` 并把存在英文镜像（含本批计划生成）的相对文档链接改写为 `*.en.md`；支持 `--dry-run`、`--check`、`--refresh`、`--max-chars`、`--model`、`--domain-hint` 与 `--min-interval` |
-| `devtools/i18n/markdown_i18n.py` | Markdown 分段与模板还原，保留标题/列表/引用前缀、表格结构与换行；提取围栏代码块中的中文注释、`text` 围栏自然语言行与代码占位符中文短语，并在渲染后重写相对英文镜像链接 |
-| `devtools/i18n/tokens.py` | 用占位标签保护 Markdown 结构、URL、XML 敏感字符与字面示例；链接标签与占位符式行内代码中的中文仍送翻译，返回后校验完整性；可选把术语表命中项也替换为占位标签（DeepL 路径） |
-| `devtools/i18n/qwenmt_client.py` | 百炼 Qwen-MT `/chat/completions` 客户端（默认）：原生 `translation_options` 术语与领域提示、多行打包与逐条回退、最小请求间隔限流、429/5xx 退避重试 |
-| `devtools/i18n/deepl_client.py` | DeepL `/v2/translate` 客户端（备选）：自动分批、429/5xx 退避重试、456 快速失败、按 Key 后缀选择 Free/Pro 端点 |
-| `devtools/i18n/translation_memory.py` | `docs/i18n/tm/*.json` 翻译记忆缓存，带术语表指纹校验、provider 记录与原子写入 |
+| `devtools/i18n/translate_docs.py` | 增量翻译入口：读取中文 Markdown，按片段查询标准 PO 翻译记忆，仅把未命中片段交给 Qwen-MT，生成同目录 `*.en.md` 并把存在英文镜像（含本批计划生成）的相对文档链接改写为 `*.en.md`；支持 `--all`（选择 `docs/dev/` 全部中文文档）、`--dry-run`、`--check`、`--refresh`、`--max-chars`、`--model`、`--domain-hint` 与 `--min-interval` |
+| `devtools/i18n/markdown_i18n.py` | Markdown 分段与模板还原，保留标题/列表/引用前缀、表格结构与换行，合并段落与列表软换行续行；提取围栏代码块中的中文注释、`text` 围栏自然语言行与代码占位符中文短语，按列拆分并重排 `text` 围栏对齐、移除行尾空白，并在渲染后重写相对英文镜像链接 |
+| `devtools/i18n/tokens.py` | 用占位标签保护 Markdown 结构、URL、XML 敏感字符与字面示例；链接标签、占位符式行内代码与带中文描述的尖括号占位符内部中文仍送翻译，返回后校验完整性；英文目标在恢复占位标签前规范化中文标点 |
+| `devtools/i18n/qwenmt_client.py` | 百炼 Qwen-MT `/chat/completions` 客户端：原生 `translation_options` 术语与领域提示、多行打包与逐条回退、最小请求间隔限流、429/5xx 退避重试 |
+| `devtools/i18n/translation_memory.py` | 基于标准 gettext PO（Babel 读写）的翻译记忆 `docs/i18n/tm/zh-en.po`，带按条目命中的术语集合签名、provider 记录、`reviewed`/`fuzzy` 状态与原子写入 |
 | `devtools/i18n/glossary.py` | YAML 术语表校验与指纹计算 |
-| [`devtools/i18n/README.md`](i18n/README.md) | 使用方式、Qwen-MT/DeepL 免费额度与 Key 安全说明、POC 边界 |
+| [`devtools/i18n/README.md`](i18n/README.md) | 使用方式、Qwen-MT 免费额度与 Key 安全说明、标准 PO 人工审校方式与当前边界 |
 
 这些脚本通过 `.pre-commit-config.yaml`、`.github/workflows/` 和 [`docs/dev/development.md`](../docs/dev/development.md) 中的命令统一调用。新增开发脚本时按职责放入对应子目录（共享模块放 `devtools/smoke/`），并在此表登记；不要放到 `scripts/` 用户脚本目录。
 

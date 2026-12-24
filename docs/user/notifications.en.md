@@ -443,7 +443,7 @@ notifications off does not disable hooks. Add the wrapper script as an argv-list
 entry under `hooks.commands` and subscribe it to the events you need; see section
 9.3 of [`configuration.en.md`](configuration.en.md) for the configuration block,
 field values, validation rules and command execution semantics, and
-[`../dev/design/command-hooks-design.md`](../dev/design/command-hooks-design.md)
+[`../dev/design/command-hooks-design.md`](../dev/design/command-hooks-design.en.md)
 for the full JSON contract.
 
 ### 3.1 Events and payload
@@ -464,7 +464,7 @@ hook order is `started` → sync result event → `ejected` (only when the card 
 actually ejected); `started` hooks run while holding the lock, so slow scripts
 delay the start of scanning. See section 9.3 of
 [`configuration.en.md`](configuration.en.md) and
-[`../dev/design/command-hooks-design.md`](../dev/design/command-hooks-design.md)
+[`../dev/design/command-hooks-design.md`](../dev/design/command-hooks-design.en.md)
 for event conditions, full payload fields, the environment variable list and
 execution semantics.
 

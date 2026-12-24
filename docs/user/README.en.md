@@ -107,7 +107,7 @@ first-sync procedure, and [`daily-use.en.md`](daily-use.en.md) for daily behavio
 such as the sync pipeline, fast skip and cache.
 
 > **Want to understand the internals?** Implementation and design documents are
-> written for developers; see [`../dev/README.md`](../dev/README.md).
+> written for developers; see [`../dev/README.md`](../dev/README.en.md).
 
 ---
 

@@ -38,8 +38,8 @@ Limitations:
 
 Verified environment: fnOS (Debian 12), Docker 28.5.2, Compose v2.40.3,
 x86_64, exfat card. Other NAS vendors and ARM are not yet verified; see
-[`../dev/design/docker-deployment-design.md`](../dev/design/docker-deployment-design.md)
-and [`../dev/test-plans/nas-docker-test-plan.md`](../dev/test-plans/nas-docker-test-plan.md).
+[`../dev/design/docker-deployment-design.md`](../dev/design/docker-deployment-design.en.md)
+and [`../dev/test-plans/nas-docker-test-plan.md`](../dev/test-plans/nas-docker-test-plan.en.md).
 
 ---
 

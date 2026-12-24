@@ -2,7 +2,7 @@
 
 > 文档类型：文档总索引
 > 状态：当前
-> 最后更新：2026-12-23
+> 最后更新：2026-12-24
 
 本文是 NAS PhotoSync 的文档地图，按读者角色和任务分流。用户文档和开发文档已经分到两套目录，避免把设计文档当用户手册，也避免在多个文档中寻找同一个事实。
 
@@ -13,7 +13,7 @@
 | 角色 | 入口 | 说明 |
 |---|---|---|
 | 软件用户 | [`user/README.md`](user/README.md)、[`user/quickstart.md`](user/quickstart.md) | 安装、配置、日常使用、账本恢复、排障 |
-| English readers | [`../README.en.md`](../README.en.md)、[`user/README.en.md`](user/README.en.md) | 项目门面英文版；用户文档英文镜像已完整 |
+| English readers | [`../README.en.md`](../README.en.md)、[`user/README.en.md`](user/README.en.md)、[`dev/README.en.md`](dev/README.en.md) | 项目门面、用户文档与开发文档英文镜像 |
 | 开发者 / 维护者 | [`dev/README.md`](dev/README.md) | 开发环境、架构、设计、测试、构建、进度 |
 | 只想快速了解项目 | [`../README.md`](../README.md) | 项目简介、平台选择、快速开始 |
 | 文档站点首页 | [`index.md`](index.md)、[`index.en.md`](index.en.md) | 站点受众分流入口；由 MkDocs Material 构建，在线地址 <https://nas-photosync.muzing.top/>（英文 <https://nas-photosync.muzing.top/en/>） |
@@ -46,7 +46,7 @@ docs/
     supported-cards.md       设备识别规则
     troubleshooting.md       故障排查
     *.en.md                  英文镜像，与中文同目录、文件名主体一一对应
-  dev/                       开发文档（仅中文）
+  dev/                       开发文档（中文，事实来源）
     README.md                开发入口与任务索引
     development.md           开发手册（命令与质量门禁唯一权威）
     architecture.md          架构
@@ -59,6 +59,7 @@ docs/
     design/                  功能设计
     test-plans/              实机验收
     archive/                 本地归档（不入库，构建时排除；含本地 README 索引与 logs/）
+    *.en.md                  英文镜像（各层级），与中文同目录、文件名主体一一对应
 ```
 
 ---
@@ -122,6 +123,8 @@ docs/
 | [`dev/test-plans/fnos-webdav-test-plan.md`](dev/test-plans/fnos-webdav-test-plan.md) | fnOS WebDAV 实机验收清单、隔离约束、结果记录 |
 | [`dev/test-plans/functional-smoke-test-plan.md`](dev/test-plans/functional-smoke-test-plan.md) | 跨平台功能冒烟脚本、流程覆盖与隔离约束 |
 
+以上开发文档同样维护英文镜像，与中文文件同目录、采用 `.en.md` 后缀（例如 [`dev/README.en.md`](dev/README.en.md)）；文档站点英文入口为 <https://nas-photosync.muzing.top/en/>。
+
 ---
 
 ## 5. 单一事实来源
@@ -176,6 +179,7 @@ docs/
 |---|---|---|
 | `user/*` | 当前 | 与当前实现一致，面向用户 |
 | `user/*.en.md` | 当前（翻译） | 与中文逐篇对应的英文镜像，中文为事实来源 |
+| `dev/**/*.en.md` | 当前（翻译） | 与中文逐篇对应的英文镜像，中文为事实来源 |
 | [`dev/development.md`](dev/development.md) | 当前 | 开发流程、命令与质量门禁、代码结构、构建、开发约定 |
 | [`dev/architecture.md`](dev/architecture.md) | 当前 | 包结构、依赖规则、运行时装配 |
 | [`dev/testing.md`](dev/testing.md) | 当前 | 测试分层、替身、质量门禁入口与实机验收工具索引 |
@@ -227,10 +231,10 @@ docs/
 - 用户文档和开发文档分开维护：用户可见行为写 `user/`，实现细节和设计写 `dev/`；
 - 新增配置字段时同时更新 `config_defaults.py` 和 `user/configuration.md`；
 - 新增命令或参数时同时更新 `cli/parser.py` 和 `user/commands.md`；
-- 修改或新增用户文档时同步维护英文镜像（同目录 `.en.md`），规则见第 9 节；
-- 文档链接由 `tests/test_docs_links.py` 检查，文档元数据（文档类型/状态/最后更新）、围栏代码块语言标记、用户文档中英文镜像代码块语言一致性以及行内代码引用的仓库路径由 `devtools/checks/check-docs.py` 检查；站点内互相链接使用相对链接，但引用不进入文档站点的仓库文件（如本文件、`AGENTS.md`、`scripts/README.md`、`.github/workflows/*`）时使用 GitHub 仓库绝对 URL 并在文字中标注“GitHub 仓库文件”，避免 MkDocs 把未发布文件视为断链；
+- 修改或新增用户文档与开发文档时同步维护英文镜像（同目录 `.en.md`），规则见第 9 节；开发文档英文镜像通过 `devtools/i18n/translate_docs.py --all` 增量生成或更新；
+- 文档链接由 `tests/test_docs_links.py` 检查，文档元数据（文档类型/状态/最后更新）、围栏代码块语言标记、用户文档与开发文档中英文镜像代码块语言一致性以及行内代码引用的仓库路径由 `devtools/checks/check-docs.py` 检查；开发文档英文镜像与翻译记忆的一致性由 `devtools/i18n/translate_docs.py --check --all` 检查（不联网）；站点内互相链接使用相对链接，但引用不进入文档站点的仓库文件（如本文件、`AGENTS.md`、`scripts/README.md`、`.github/workflows/*`）时使用 GitHub 仓库绝对 URL 并在文字中标注“GitHub 仓库文件”，避免 MkDocs 把未发布文件视为断链；
 - 文档站点配置在 `mkdocs.yml`，公开部署地址为 <https://nas-photosync.muzing.top/>（中文根路径，英文 `/en/`；`site_url` 已设为该域名），本地预览用 `uv run mkdocs serve`，构建校验用`uv run mkdocs build --strict`（先 `uv sync --locked --group docs` 安装文档依赖）；`docs/README.md` 与 `docs/dev/archive/**` 不进入站点；
-- 用户文档英文镜像中的相对链接指向同目录的 `.en.md` 镜像；仅开发文档保持中文链接；
+- 用户文档与开发文档英文镜像中的相对链接均指向对应的 `.en.md` 镜像；中文文档保持中文链接；
 - 历史设计、迁移记录和历史验收必须就地标注为历史，不与当前实现混写；
 - 开发文档的维护细则见 [`dev/README.md`](dev/README.md) 第 4、5 节；
 - 平台安装文档只保留本平台特有步骤，通用 SSH、配置、命令、日志与排障引用单一事实来源文档，避免复制后漂移。
@@ -240,12 +244,11 @@ docs/
 ## 9. 语言与双语约定
 
 - **中文是唯一事实来源**：所有文档先写中文，英文版是它的翻译镜像；
-- **双语范围**：项目入口 `README.md` 与 `docs/user/` 下的用户文档提供中英双语；
-- **开发文档只保留中文**：`docs/dev/`、架构、设计、测试计划不做翻译，避免设计变更时维护两份内容；
-- **英文位置**：根目录 `README.en.md`；用户文档英文镜像放在 `docs/user/`同目录下，以 `.en.md` 结尾，文件名主体与中文一一对应（如`docs/user/install-nas.en.md`）；
-- **同步顺序**：用户可见行为变化时先改中文，再同步英文；英文长期滞后视为待办缺陷，而不是可接受的漂移；
-- **语言切换**：文档站点由 `mkdocs-static-i18n` 自动提供语言切换器（默认中文在根路径，英文在 `/en/`），源文件不再手写切换链接；英文站点的开发文档自动回退中文并显示未翻译提示；
-- **自动检查**：`tests/test_docs_links.py` 同时检查断链和中英配对；尚未翻译的中文文档登记在 `PENDING_EN_TRANSLATIONS` 中，每完成一篇就删除对应条目；
+- **双语范围**：项目入口 `README.md`、`docs/user/` 下的用户文档与 `docs/dev/` 下的开发文档（含架构、设计与测试计划）提供中英双语；
+- **英文位置**：根目录 `README.en.md`；用户文档与开发文档英文镜像放在中文同目录下，以 `.en.md` 结尾，文件名主体与中文一一对应（如 `docs/user/install-nas.en.md`、`docs/dev/development.en.md`）；
+- **同步顺序**：中文文档变化时先改中文，再同步英文；开发文档可使用 `devtools/i18n/translate_docs.py --all` 依据术语表与标准 PO 翻译记忆增量更新初稿，人工审核后的 `reviewed` 条目不会被自动刷新覆盖；英文长期滞后视为待办缺陷，而不是可接受的漂移；
+- **语言切换**：文档站点由 `mkdocs-static-i18n` 自动提供语言切换器（默认中文在根路径，英文在 `/en/`），源文件不再手写切换链接；中英文档均维护对应镜像；
+- **自动检查**：`tests/test_docs_links.py` 同时检查断链和中英配对；`devtools/checks/check-docs.py` 检查双语镜像结构与元数据；`devtools/i18n/translate_docs.py --check --all` 通过 `docs/i18n/tm/zh-en.po` 离线检查开发文档英文镜像是否与翻译记忆渲染结果一致，并由 pre-commit/CI 执行；尚未翻译的用户文档登记在 `PENDING_EN_TRANSLATIONS` 中，每完成一篇就删除对应条目；
 - **不改的东西**：代码注释和 docstring 仍只使用中文；CLI 帮助、状态输出与通知文案中英双语，且永不翻译 `--json` 输出、配置键、退出码与账本格式；
 - **日志以英文为主**：日志用于排障和检索，核心流程日志不随界面语言切换，新增日志应使用英文；少数组件或后端错误细节可能保留中文或系统原文；用户可见文案才走 `tr()`；
 - **Shell 脚本同样双语**：安装/诊断脚本使用 `scripts/i18n/` 下的消息目录，优先级与 CLI 基本一致但无 `--lang`：`NASPHOTOSYNC_LANG` >

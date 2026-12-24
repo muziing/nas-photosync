@@ -15,6 +15,8 @@ repos:
       - id: check-yaml
       - id: check-added-large-files
         args: ['--maxkb=1000']
+        # 标准 PO 翻译记忆为可审阅纯文本，会随文档增长超过普通大文件阈值
+        exclude: ^docs/i18n/tm/.*\.po$
       - id: check-merge-conflict
       - id: check-case-conflict
       - id: detect-private-key
@@ -67,6 +69,12 @@ repos:
       - id: docs
         name: docs metadata and references
         entry: uv run --locked python devtools/checks/check-docs.py
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: translations
+        name: documentation translation mirrors
+        entry: uv run --locked python devtools/i18n/translate_docs.py --check --all
         language: system
         pass_filenames: false
         always_run: true

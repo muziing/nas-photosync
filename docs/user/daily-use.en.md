@@ -100,7 +100,7 @@ Recommendations:
   run `sync --full-hash` (or `--no-fast-path`, or persistently set
   `fast_skip.known: "off"`) rather than deleting the ledger.
 
-See [`../dev/design/fast-skip-design.md`](../dev/design/fast-skip-design.md)
+See [`../dev/design/fast-skip-design.md`](../dev/design/fast-skip-design.en.md)
 (Chinese) for the algorithm and detailed boundaries.
 
 ---

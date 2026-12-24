@@ -1,9 +1,9 @@
-"""文档增量翻译 POC 测试
+"""文档增量翻译测试
 
-覆盖 Markdown 结构保留、占位符保护与恢复、术语表校验、翻译缓存读写、
-DeepL 与 Qwen-MT 客户端的请求/分批/重试/失败路径，以及命令行端到端的
-干跑、缓存命中、增量更新、检查模式和字符上限。所有网络请求都发往测试内
-的本地假翻译服务，不访问真实翻译 API。
+覆盖 Markdown 结构保留、占位符保护与恢复、术语表校验、标准 PO 翻译记忆
+读写、Qwen-MT 客户端的请求/分批/重试/失败路径，以及命令行端到端的干跑、
+缓存命中、增量更新、检查模式和字符上限。所有网络请求都发往测试内的本地
+假翻译服务，不访问真实翻译 API。
 """
 
 from __future__ import annotations
@@ -23,16 +23,19 @@ I18N_DIR = Path(__file__).resolve().parents[2] / "devtools" / "i18n"
 if str(I18N_DIR) not in sys.path:
     sys.path.insert(0, str(I18N_DIR))
 
-import deepl_client  # noqa: E402
 import qwenmt_client  # noqa: E402
 import translate_docs  # noqa: E402
-from deepl_client import DeepLClient, DeepLError, resolve_endpoint  # noqa: E402
-from glossary import GlossaryError, load_glossary  # noqa: E402
-from markdown_i18n import extract_template, rewrite_relative_links  # noqa: E402
+from glossary import Glossary, GlossaryError, load_glossary  # noqa: E402
+from markdown_i18n import (  # noqa: E402
+    extract_template,
+    normalize_rendered_markdown,
+    rewrite_relative_links,
+)
 from qwenmt_client import QwenMTClient, QwenMTError  # noqa: E402
 from tokens import (  # noqa: E402
     TokenRestoreError,
     build_tokenizer,
+    normalize_english_punctuation,
     restore,
     tokenize,
 )
@@ -67,34 +70,6 @@ def _write_glossary(path: Path, terms: list[tuple[str, str]] | None = None) -> P
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path
-
-
-def _default_deepl(
-    path: str,
-    headers: dict[str, str],
-    payload: dict[str, Any],
-) -> tuple[int, dict[str, str], dict[str, Any]]:
-    """返回把每个输入片段加上前缀的假翻译结果。
-
-    Args:
-        path: 请求路径。
-        headers: 请求头（未使用）。
-        payload: 解析后的 JSON 请求体。
-
-    Returns:
-        ``(状态码, 响应头, 响应体)``。
-    """
-    _ = (path, headers)
-    translations = []
-    for text in payload["text"]:
-        translations.append(
-            {
-                "detected_source_language": "ZH",
-                "text": f"[EN] {text}",
-                "billed_characters": len(text),
-            }
-        )
-    return 200, {}, {"translations": translations}
 
 
 Responder = Callable[
@@ -208,22 +183,6 @@ def fake_http_server(
         server.shutdown()
         server.server_close()
         thread.join(timeout=5)
-
-
-@contextmanager
-def fake_deepl_server(
-    responder: Responder = _default_deepl,
-) -> Iterator[tuple[str, Any]]:
-    """启动本地假 DeepL HTTP 服务。
-
-    Args:
-        responder: 根据路径、请求头和 JSON 请求体返回响应三元组的回调。
-
-    Yields:
-        ``(基地址, server)``。
-    """
-    with fake_http_server(responder) as pair:
-        yield pair
 
 
 @contextmanager
@@ -355,6 +314,104 @@ def test_extract_template_translates_code_comments_and_placeholders() -> None:
     assert "    insert card → mount\n" in translated
 
 
+def test_extract_template_merges_soft_wrapped_paragraphs_and_list_items() -> None:
+    """段落与列表软换行合并为一个片段，避免句子和行内代码被拆断。"""
+    source = (
+        "第一行中文和\n"
+        "继续第二行 `代码`。\n"
+        "\n"
+        "- 列表项开头\n"
+        "  续行内容。\n"
+        "\n"
+        "```text\n"
+        "  固定图示\n"
+        "```\n"
+    )
+    template = extract_template(source)
+    texts = [segment.text for segment in template.segments]
+    assert texts == [
+        "第一行中文和 继续第二行 `代码`。",
+        "列表项开头 续行内容。",
+        "固定图示",
+    ]
+    rendered = template.render(
+        ["第一行和 continued `code`.", "List item continued.", "Fixed diagram"]
+    )
+    assert "第一行和 continued `code`." in rendered
+    assert "- List item continued.\n" in rendered
+    assert "```text\n  Fixed diagram\n```\n" in rendered
+
+
+def test_text_fence_splits_columns_and_realigns_translated_output() -> None:
+    """text 围栏按列拆片段并在译文宽度变化后重新对齐。"""
+    source = (
+        "```text\n"
+        "项目根 README.md            知道工具做什么\n"
+        "  → development.md          能跑起来\n"
+        "```\n"
+    )
+    template = extract_template(source)
+    texts = [segment.text for segment in template.segments]
+    assert texts == ["项目根 README.md", "知道工具做什么", "能跑起来"]
+    assert template.render(texts) == source
+    translated = {
+        "项目根 README.md": "Project root README.md",
+        "知道工具做什么": "Understand what the tool does",
+        "能跑起来": "Run it",
+    }
+    rendered = template.render([translated[text] for text in texts])
+    normalized = normalize_rendered_markdown(
+        rendered, text_fence_blocks=template.text_fence_blocks
+    )
+    lines = normalized.splitlines()
+    assert lines[1] == "Project root README.md      Understand what the tool does"
+    assert lines[2] == "  → development.md          Run it"
+
+    # 当左列译文超过原列宽时，整块以最长左列宽度加两空格为新的列起点
+    narrow_source = "```text\n短  说明\n更长  说明二\n```\n"
+    narrow_template = extract_template(narrow_source)
+    rendered_narrow = narrow_template.render(["Short", "Note", "Much longer", "Note 2"])
+    normalized_narrow = normalize_rendered_markdown(
+        rendered_narrow, text_fence_blocks=narrow_template.text_fence_blocks
+    )
+    assert normalized_narrow.splitlines()[1:3] == [
+        "Short        Note",
+        "Much longer  Note 2",
+    ]
+
+
+def test_text_fence_skips_alignment_for_mixed_diagram_columns() -> None:
+    """同一围栏块内多列行单元格数不一致时不对齐，避免破坏示意图。"""
+    source = "```text\n宿主机  容器\n├── a  ──►  b\n```\n"
+    template = extract_template(source)
+    texts = [segment.text for segment in template.segments]
+    assert texts == ["宿主机", "容器"]
+    rendered = template.render(["Host", "Container"])
+    assert normalize_rendered_markdown(
+        rendered, text_fence_blocks=template.text_fence_blocks
+    ) == ("```text\nHost  Container\n├── a  ──►  b\n```\n")
+
+
+def test_normalize_rendered_markdown_strips_trailing_whitespace() -> None:
+    """渲染规范化移除各行尾随空格与制表符，并保留换行结构。"""
+    text = "heading  \n\tbody\t \n```text\nx   y  \n```\n"
+    assert normalize_rendered_markdown(text) == (
+        "heading\n\tbody\n```text\nx   y\n```\n"
+    )
+
+
+def test_normalize_rendered_markdown_cleans_raw_punctuation_outside_code() -> None:
+    """未送翻译的纯链接/路径单元格也会清理中文标点，行内代码保持原样。"""
+    text = (
+        "见 [`a.md`](a.md)、[`b.md`](b.md) §3～§6，`上传超时（N 秒）`。\n"
+        "```text\n说明（保留）\n```\n"
+    )
+    assert normalize_rendered_markdown(text) == (
+        "见 [`a.md`](a.md), [`b.md`](b.md) §3–§6, `上传超时（N 秒）`.\n"
+        "```text\n说明（保留）\n```\n"
+    )
+
+
 # ----------------------------------------------------------------------
 # 术语表与占位符
 # ----------------------------------------------------------------------
@@ -395,41 +452,38 @@ def test_project_glossary_is_valid() -> None:
     assert dict(glossary.terms)["文档类型"] == "Document type"
 
 
-def test_tokenize_and_restore_preserve_markup_and_apply_glossary(
-    tmp_path: Path,
-) -> None:
-    """保护 Markdown 结构、模板占位符与术语，并能校验后恢复。"""
-    glossary = load_glossary(
-        _write_glossary(
-            tmp_path / "glossary.yaml",
-            [("快速跳过", "fast skip"), ("账本", "ledger")],
-        )
-    )
-    pattern = build_tokenizer(glossary)
+def test_tokenize_and_restore_preserve_markup() -> None:
+    """保护 Markdown 结构、模板占位符与 XML 敏感字符，并能校验后恢复。"""
+    pattern = build_tokenizer()
     source = (
         "使用 `nasphotosync sync` 做快速跳过，见 [文档](https://example.com) "
         "与 <https://example.org>，占位 %(name)s 和 {{value}}，A & B > C。"
     )
-    tokenized = tokenize(source, glossary, pattern)
-    assert "快速跳过" not in tokenized.text
+    tokenized = tokenize(source, pattern)
+    assert "快速跳过" in tokenized.text
     assert "`nasphotosync sync`" not in tokenized.text
     assert "https://example.com" not in tokenized.text
     assert "<x id=" in tokenized.text
     assert "&" not in tokenized.text
     assert "B > C" not in tokenized.text
     restored = restore(tokenized.text.replace('id="0"', "id='0' "), tokenized)
-    expected = (
-        "使用 `nasphotosync sync` 做fast skip，见 [文档](https://example.com) "
-        "与 <https://example.org>，占位 %(name)s 和 {{value}}，A & B > C。"
-    )
-    assert restored == expected
+    assert restored == source
 
 
-def test_restore_detects_missing_duplicate_and_unknown_tokens(tmp_path: Path) -> None:
+def test_tokenize_translates_chinese_inside_angle_placeholders() -> None:
+    """尖括号占位符中的中文描述可翻译，英文尖括号标签仍整体保护。"""
+    pattern = build_tokenizer()
+    tokenized = tokenize("见 <挂载点>/DCIM 与 <CARD>。", pattern)
+    assert "挂载点" in tokenized.text
+    assert "<CARD>" not in tokenized.text
+    translated = tokenized.text.replace("挂载点", "mount point")
+    assert restore(translated, tokenized) == "见 <mount point>/DCIM 与 <CARD>。"
+
+
+def test_restore_detects_missing_duplicate_and_unknown_tokens() -> None:
     """占位标签缺失、重复、未知或残留时拒绝写出损坏译文。"""
-    glossary = load_glossary(_write_glossary(tmp_path / "glossary.yaml"))
-    pattern = build_tokenizer(glossary)
-    tokenized = tokenize("中文 `代码`", glossary, pattern)
+    pattern = build_tokenizer()
+    tokenized = tokenize("中文 `代码`", pattern)
     with pytest.raises(TokenRestoreError, match="不完整"):
         restore("译文没有标签", tokenized)
     with pytest.raises(TokenRestoreError):
@@ -448,8 +502,8 @@ def test_tokenize_translates_link_labels_and_code_placeholders() -> None:
         "`export NTFY_TOPIC='替换为随机长主题'` 和 "
         "`原名__<内容哈希前 8 位>.扩展名`。"
     )
-    pattern = build_tokenizer(None)
-    tokenized = tokenize(source, None, pattern)
+    pattern = build_tokenizer()
+    tokenized = tokenize(source, pattern)
     assert "用户文档入口" in tokenized.text
     assert "README.md" not in tokenized.text
     assert "用户名" in tokenized.text
@@ -476,24 +530,32 @@ def test_tokenize_translates_link_labels_and_code_placeholders() -> None:
     assert restored == expected
 
 
-def test_tokenize_applies_glossary_inside_links_and_inline_code(
-    tmp_path: Path,
-) -> None:
-    """DeepL 路径在链接标签与行内代码中文短语内也应用术语占位。"""
-    glossary = load_glossary(
-        _write_glossary(
-            tmp_path / "glossary.yaml",
-            [("用户文档入口", "User guide"), ("用户名", "user")],
-        )
+def test_normalize_english_punctuation_before_restore_keeps_code() -> None:
+    """英文译文规范化中文标点，同时不改动占位保护的行内代码与字面示例。"""
+    pattern = build_tokenizer()
+    source = "状态 `上传超时（N 秒）`、见 [文档](README.md)；范围 A～B。"
+    tokenized = tokenize(source, pattern)
+    translated = (
+        tokenized.text.replace("状态", "Status")
+        .replace("见", "see")
+        .replace("文档", "docs")
+        .replace("范围", "range")
     )
-    pattern = build_tokenizer(glossary)
-    source = "见 [用户文档入口](README.md) 与 `C:\\Users\\<用户名>\\.config`"
-    tokenized = tokenize(source, glossary, pattern)
-    assert "用户文档入口" not in tokenized.text
-    assert "用户名" not in tokenized.text
+    normalized = normalize_english_punctuation(translated)
+    assert "、" not in normalized
+    assert "；" not in normalized
+    assert "～" not in normalized
+    restored = restore(normalized, tokenized)
+    assert restored == "Status `上传超时（N 秒）`, see [docs](README.md); range A–B."
     assert (
-        restore(tokenized.text, tokenized)
-        == "见 [User guide](README.md) 与 `C:\\Users\\<user>\\.config`"
+        normalize_english_punctuation("Use（note）and“quote”。")
+        == 'Use (note) and "quote".'
+    )
+    assert normalize_english_punctuation("（note）“quote”") == '(note) "quote"'
+    assert normalize_english_punctuation("text；\t") == "text;"
+    assert (
+        normalize_english_punctuation("（note）“quote”", strip_whitespace=False)
+        == '(note) "quote" '
     )
 
 
@@ -554,215 +616,118 @@ def test_rewrite_relative_links_only_targets_existing_english_mirrors(
 # ----------------------------------------------------------------------
 
 
-def test_translation_memory_roundtrip_and_glossary_invalidation(tmp_path: Path) -> None:
-    """缓存可原子保存读取，术语表指纹变化后旧译文不再命中。"""
-    path = tmp_path / "tm" / "zh-en.json"
+def _memory_glossary(
+    tmp_path: Path,
+    terms: list[tuple[str, str]] | None = None,
+) -> tuple[Path, Glossary]:
+    """写入测试术语表并加载，返回路径与 Glossary 对象。"""
+    path = tmp_path / "glossary.yaml"
+    return path, load_glossary(_write_glossary(path, terms))
+
+
+def test_translation_memory_po_roundtrip_and_selective_invalidation(
+    tmp_path: Path,
+) -> None:
+    """PO 可原子保存读取；只让命中术语集合变化的条目失效，并保护审核条目。"""
+    _, glossary = _memory_glossary(tmp_path, [("文档类型", "Document type")])
+    path = tmp_path / "tm" / "zh-en.po"
     memory = TranslationMemory(
-        path, source_lang="ZH", target_lang="EN-US", glossary_fingerprint="fp1"
+        path, source_lang="ZH", target_lang="EN-US", glossary=glossary
     )
-    assert memory.get("中文段落") is None
-    memory.set("中文段落", "Chinese paragraph", provider="deepl:test")
+    assert memory.get("普通段落") is None
+    memory.set("普通段落", "Plain paragraph", provider="qwen-mt:qwen-mt-plus")
+    memory.set(
+        "文档类型说明", "Document type description", provider="qwen-mt:qwen-mt-flash"
+    )
     memory.save()
+    content = path.read_text(encoding="utf-8")
+    assert content.startswith("# NAS PhotoSync documentation translation memory.")
+    assert "# Source-Language: zh" in content
+    assert '"Language: en\\n"' in content
+    assert 'msgid "普通段落"' in content
+    assert 'msgstr "Plain paragraph"' in content
+    assert "#. provider: qwen-mt:qwen-mt-plus" in content
+
     reloaded = TranslationMemory(
-        path, source_lang="ZH", target_lang="EN-US", glossary_fingerprint="fp1"
+        path, source_lang="ZH", target_lang="EN-US", glossary=glossary
     )
-    assert reloaded.get("中文段落") == "Chinese paragraph"
+    assert reloaded.get("普通段落") == "Plain paragraph"
+    assert reloaded.get("文档类型说明") == "Document type description"
+
+    # 修改命中术语后，仅命中的条目失效；未命中该术语的条目仍复用
+    changed_path, changed_glossary = _memory_glossary(
+        tmp_path, [("文档类型", "Document type updated")]
+    )
+    assert changed_path.name == "glossary.yaml"
     changed = TranslationMemory(
-        path, source_lang="ZH", target_lang="EN-US", glossary_fingerprint="fp2"
+        path, source_lang="ZH", target_lang="EN-US", glossary=changed_glossary
     )
-    assert changed.get("中文段落") is None
-    changed.set("中文段落", "Updated paragraph", provider="deepl:test")
-    changed.save()
+    assert changed.get("普通段落") == "Plain paragraph"
+    assert changed.get("文档类型说明") is None
+
+    # 普通机器译文在 refresh 时重译；reviewed 条目保持人工定稿
+    assert reloaded.get("普通段落", refresh=True) is None
+    reloaded.set("普通段落", "Reviewed paragraph", provider="human", reviewed=True)
+    assert reloaded.get("普通段落", refresh=True) == "Reviewed paragraph"
+    reloaded.set("普通段落", "Overwrite attempt", provider="qwen-mt:qwen-mt-flash")
+    assert reloaded.get("普通段落") == "Reviewed paragraph"
+    reloaded.save()
+    final_text = path.read_text(encoding="utf-8")
+    assert "#, reviewed" in final_text
     final = TranslationMemory(
-        path, source_lang="ZH", target_lang="EN-US", glossary_fingerprint="fp2"
+        path, source_lang="ZH", target_lang="EN-US", glossary=glossary
     )
-    assert final.get("中文段落") == "Updated paragraph"
+    assert final.get("普通段落") == "Reviewed paragraph"
+
+    # fuzzy 条目视为未命中，可被后续机器翻译覆盖
+    fuzzy_path = tmp_path / "fuzzy.po"
+    fuzzy_path.write_text(
+        final_text.replace('msgid "文档类型说明"', '#, fuzzy\nmsgid "文档类型说明"'),
+        encoding="utf-8",
+    )
+    fuzzy = TranslationMemory(
+        fuzzy_path, source_lang="ZH", target_lang="EN-US", glossary=glossary
+    )
+    assert fuzzy.get("文档类型说明") is None
+    fuzzy.set("文档类型说明", "Updated", provider="qwen-mt:qwen-mt-flash")
+    assert fuzzy.get("文档类型说明") == "Updated"
 
 
 def test_translation_memory_rejects_corrupt_files(tmp_path: Path) -> None:
-    """损坏、版本错误或语言不一致的缓存文件明确报错。"""
-    path = tmp_path / "cache.json"
-    path.write_text("not json", encoding="utf-8")
+    """损坏、语言不一致或 ABI 头信息非法的 PO 文件明确报错。"""
+    _, glossary = _memory_glossary(tmp_path)
+    path = tmp_path / "cache.po"
+    path.write_text("not a po file", encoding="utf-8")
     with pytest.raises(TranslationMemoryError, match="无法读取或解析"):
-        TranslationMemory(
-            path, source_lang="ZH", target_lang="EN-US", glossary_fingerprint="fp"
-        )
-    cases = [
-        {"version": 2, "entries": {}},
-        {"version": 1, "source_lang": "ZH", "target_lang": "EN-US", "entries": []},
-        {
-            "version": 1,
-            "source_lang": "ZH",
-            "target_lang": "EN-US",
-            "entries": {"key": {"translation": 1}},
-        },
-        {"version": 1, "source_lang": "ZH", "target_lang": "DE", "entries": {}},
+        TranslationMemory(path, source_lang="zh", target_lang="en", glossary=glossary)
+    base = (
+        "# Source-Language: zh\n"
+        'msgid ""\n'
+        'msgstr ""\n'
+        '"Language: en\\n"\n'
+        '"Content-Type: text/plain; charset=UTF-8\\n"\n\n'
+        'msgid "中文"\n'
+        'msgstr "Chinese"\n'
+    )
+    bad_cases = [
+        base.replace("Language: en", "Language: zh"),
+        base.replace("Source-Language: zh", "Source-Language: fr"),
+        base.replace("# Source-Language: zh\n", ""),
+        'msgid "broken\nmsgstr "x"\n',
     ]
-    for payload in cases:
-        path.write_text(json.dumps(payload), encoding="utf-8")
+    for content in bad_cases:
+        path.write_text(content, encoding="utf-8")
         with pytest.raises(TranslationMemoryError):
             TranslationMemory(
-                path,
-                source_lang="ZH",
-                target_lang="EN-US",
-                glossary_fingerprint="fp",
+                path, source_lang="zh", target_lang="en", glossary=glossary
             )
-
-
-# ----------------------------------------------------------------------
-# DeepL 客户端
-# ----------------------------------------------------------------------
-
-
-def test_resolve_endpoint_free_pro_and_override() -> None:
-    """Free Key 后缀自动选免费端点，显式覆盖优先。"""
-    assert resolve_endpoint("abc:fx") == deepl_client.DEEPL_FREE_ENDPOINT
-    assert resolve_endpoint("abc") == deepl_client.DEEPL_PRO_ENDPOINT
-    assert resolve_endpoint("abc:fx", "https://example.test/") == "https://example.test"
-
-
-def test_deepl_client_request_shape_and_batching(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """请求包含认证头与 XML 标签处理参数，并按规定分批返回顺序结果。"""
-    with fake_deepl_server() as (endpoint, server):
-        client = DeepLClient("test-key:fx", endpoint=endpoint, target_lang="EN-US")
-        monkeypatch.setattr(deepl_client, "MAX_BATCH_ITEMS", 2)
-        result = client.translate(["一", "二", "三", "四", "五"])
-    assert result.texts == ("[EN] 一", "[EN] 二", "[EN] 三", "[EN] 四", "[EN] 五")
-    assert len(server.requests) == 3
-    first = server.requests[0]
-    assert first["path"] == "/v2/translate"
-    assert first["headers"]["authorization"] == "DeepL-Auth-Key test-key:fx"
-    assert first["payload"]["tag_handling"] == "xml"
-    assert first["payload"]["source_lang"] == "ZH"
-    assert first["payload"]["target_lang"] == "EN-US"
-    assert first["payload"]["show_billed_characters"] is True
-    assert result.billed_characters == sum(
-        len(text) for text in ["一", "二", "三", "四", "五"]
-    )
-
-
-def test_deepl_client_retries_429_and_5xx(monkeypatch: pytest.MonkeyPatch) -> None:
-    """429 与 5xx 按 Retry-After/退避重试，成功后返回结果。"""
-    calls = {"count": 0}
-
-    def responder(
-        path: str, headers: dict[str, str], payload: dict[str, Any]
-    ) -> tuple[int, dict[str, str], dict[str, Any]]:
-        """前两次分别返回 429 与 500，第三次成功。"""
-        _ = (headers, payload)
-        calls["count"] += 1
-        if calls["count"] == 1:
-            return (
-                429,
-                {"Retry-After": "0.25", "X-Trace-ID": "trace-1"},
-                {"message": "slow down"},
-            )
-        if calls["count"] == 2:
-            return 500, {"X-Trace-ID": "trace-2"}, {"message": "boom"}
-        return _default_deepl(path, {}, {"text": ["中文"]})
-
-    sleeps: list[float] = []
-    with fake_deepl_server(responder) as (endpoint, server):
-        client = DeepLClient(
-            "pro-key",
-            endpoint=endpoint,
-            max_retries=2,
-            retry_backoff=0.5,
-            sleep=sleeps.append,
+    with pytest.raises(TranslationMemoryError):
+        TranslationMemory(
+            tmp_path / "de.po",
+            source_lang="de",
+            target_lang="en",
+            glossary=glossary,
         )
-        result = client.translate(["中文"])
-    assert result.texts == ("[EN] 中文",)
-    assert len(server.requests) == 3
-    assert sleeps[0] == pytest.approx(0.25)
-    assert sleeps[1] == pytest.approx(1.0)
-
-
-def test_deepl_client_quota_and_http_errors_no_retry() -> None:
-    """456 配额耗尽与 400 非法请求不重试，保留追踪号。"""
-
-    def responder(
-        path: str, headers: dict[str, str], payload: dict[str, Any]
-    ) -> tuple[int, dict[str, str], dict[str, Any]]:
-        """按路径返回固定 456/400 错误。"""
-        _ = (headers, payload)
-        if "456" in path:
-            return 456, {"X-Trace-ID": "trace-456"}, {"message": "quota exceeded"}
-        return 400, {"X-Trace-ID": "trace-400"}, {"message": "bad request"}
-
-    with fake_deepl_server(responder) as (endpoint, server):
-        client = DeepLClient(
-            "key", endpoint=endpoint + "/456", max_retries=3, retry_backoff=0
-        )
-        with pytest.raises(DeepLError) as exc_info:
-            client.translate(["中文"])
-        assert exc_info.value.status == 456
-        assert exc_info.value.trace_id == "trace-456"
-        assert len(server.requests) == 1
-        client = DeepLClient(
-            "key", endpoint=endpoint + "/400", max_retries=3, retry_backoff=0
-        )
-        with pytest.raises(DeepLError) as exc_info:
-            client.translate(["中文"])
-        assert exc_info.value.status == 400
-        assert len(server.requests) == 2
-
-
-def test_deepl_client_validates_responses_and_oversized_input(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """响应结构不合法、单条文本过大或网络错误时明确失败。"""
-    with fake_deepl_server(
-        lambda path, headers, payload: (200, {}, {"translations": []})
-    ) as (endpoint, _):
-        client = DeepLClient("key", endpoint=endpoint)
-        with pytest.raises(DeepLError, match="数量"):
-            client.translate(["中文"])
-
-    with fake_deepl_server(
-        lambda path, headers, payload: (200, {}, {"translations": [{"text": 1}]})
-    ) as (endpoint, _):
-        client = DeepLClient("key", endpoint=endpoint)
-        with pytest.raises(DeepLError, match="text"):
-            client.translate(["中文"])
-
-    with fake_deepl_server(lambda path, headers, payload: (200, {}, b"not-json")) as (
-        endpoint,
-        _,
-    ):
-        client = DeepLClient("key", endpoint=endpoint)
-        with pytest.raises(DeepLError, match="JSON"):
-            client.translate(["中文"])
-
-    client = DeepLClient("key", endpoint="http://127.0.0.1:1")
-    assert client.translate([]).texts == ()
-    with pytest.raises(ValueError):
-        DeepLClient("  ")
-
-    monkeypatch.setattr(deepl_client, "MAX_SINGLE_TEXT_BYTES", 10)
-    with pytest.raises(DeepLError, match="过大"):
-        client.translate(["这是一段超过十个字节的中文"])
-    monkeypatch.setattr(deepl_client, "MAX_SINGLE_TEXT_BYTES", 110 * 1024)
-
-    calls = {"count": 0}
-
-    def bad_transport(request: Any, timeout: float) -> Any:  # noqa: ARG001
-        """抛出网络错误，验证重试耗尽后的错误信息。"""
-        calls["count"] += 1
-        raise deepl_client.URLError("connection refused")
-
-    client = DeepLClient(
-        "key",
-        endpoint="https://api-free.deepl.com",
-        max_retries=1,
-        retry_backoff=0,
-        sleep=lambda seconds: None,
-        opener=bad_transport,
-    )
-    with pytest.raises(DeepLError, match="无法连接"):
-        client.translate(["中文"])
-    assert calls["count"] == 2
 
 
 # ----------------------------------------------------------------------
@@ -791,8 +756,8 @@ def test_cli_dry_run_no_key_and_max_chars(
 ) -> None:
     """干跑不联网；缺 Key 或超字符上限在请求前退出。"""
     root, _ = _prepare_fake_repo(tmp_path)
-    monkeypatch.delenv("DEEPL_API_KEY", raising=False)
-    base_args = ["--root", str(root), "--provider", "deepl", "docs/sample.md"]
+    monkeypatch.delenv("DASHSCOPE_API_KEY", raising=False)
+    base_args = ["--root", str(root), "docs/sample.md"]
 
     assert translate_docs.main([*base_args, "--dry-run"]) == 0
     output = capsys.readouterr().out
@@ -802,93 +767,27 @@ def test_cli_dry_run_no_key_and_max_chars(
     assert not (root / "docs" / "i18n" / "tm").exists()
 
     assert translate_docs.main(base_args) == 2
-    assert "DEEPL_API_KEY" in capsys.readouterr().err
+    assert "DASHSCOPE_API_KEY" in capsys.readouterr().err
 
-    monkeypatch.setenv("DEEPL_API_KEY", "key:fx")
+    monkeypatch.setenv("DASHSCOPE_API_KEY", "sk-test")
     assert translate_docs.main([*base_args, "--max-chars", "1"]) == 2
     assert "超过 --max-chars" in capsys.readouterr().err
-
-
-def test_cli_end_to_end_incremental_and_check(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """完整流程：首次翻译、缓存命中、增量更新、检查模式与刷新。"""
-    root, source = _prepare_fake_repo(tmp_path)
-    monkeypatch.setenv("DEEPL_API_KEY", "key:fx")
-    with fake_deepl_server() as (endpoint, server):
-        args = [
-            "--root",
-            str(root),
-            "--provider",
-            "deepl",
-            "--endpoint",
-            endpoint,
-            "docs/sample.md",
-        ]
-        assert translate_docs.main(args) == 0
-        first_requests = len(server.requests)
-        assert first_requests >= 1
-        output_path = root / "docs" / "sample.en.md"
-        rendered = output_path.read_text(encoding="utf-8")
-        assert "# [EN] 标题" in rendered
-        assert "[EN] 文档类型" not in rendered  # 术语占位恢复为英文
-        assert "Document type" in rendered
-        assert "Status" in rendered
-        assert "`nasphotosync sync`" in rendered
-        assert "[链接](https://example.com)" in rendered
-        assert "```bash\necho 中文不变\n```" in rendered
-        assert (root / "docs" / "i18n" / "tm" / "zh-en.json").is_file()
-
-        capsys.readouterr()
-        assert translate_docs.main(args) == 0
-        assert len(server.requests) == first_requests
-        assert "未变化" in capsys.readouterr().out
-
-        capsys.readouterr()
-        assert translate_docs.main([*args, "--check"]) == 0
-        assert "翻译检查通过" in capsys.readouterr().out
-
-        # 修改一行，只翻译新增/变化片段
-        source.write_text(
-            source.read_text(encoding="utf-8") + "\n第三段新增内容。\n",
-            encoding="utf-8",
-        )
-        before_incremental = len(server.requests)
-        assert translate_docs.main(args) == 0
-        assert len(server.requests) == before_incremental + 1
-        last_payload = server.requests[-1]["payload"]
-        assert len(last_payload["text"]) == 1
-        assert "第三段新增内容" in last_payload["text"][0]
-        assert "第三段新增内容" in output_path.read_text(encoding="utf-8")
-
-        # 源文档变更但未重新生成时检查失败
-        source.write_text(
-            source.read_text(encoding="utf-8") + "第四段未翻译。\n", encoding="utf-8"
-        )
-        assert translate_docs.main([*args, "--check"]) == 1
-        assert "翻译检查失败" in capsys.readouterr().err
-
-        # 刷新忽略缓存，重新翻译全部分段
-        before_refresh = len(server.requests)
-        assert translate_docs.main([*args, "--refresh"]) == 0
-        assert len(server.requests) > before_refresh
-        assert output_path.read_text(encoding="utf-8").count("第四段未翻译") == 1
 
 
 def test_cli_check_reports_missing_mirror_and_cached_translation(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """检查模式覆盖未生成镜像与缓存缺失；错误路径返回 2。"""
-    root, source = _prepare_fake_repo(tmp_path)
-    monkeypatch.setenv("DEEPL_API_KEY", "key:fx")
-    with fake_deepl_server() as (endpoint, _):
+    root, _ = _prepare_fake_repo(tmp_path)
+    monkeypatch.setenv("DASHSCOPE_API_KEY", "sk-test")
+    with fake_qwen_server() as (endpoint, _):
         args = [
             "--root",
             str(root),
-            "--provider",
-            "deepl",
             "--endpoint",
             endpoint,
+            "--min-interval",
+            "0",
             "docs/sample.md",
         ]
         # 先只生成缓存再删掉镜像，检查模式应报告缺失镜像
@@ -905,8 +804,8 @@ def test_cli_check_reports_missing_mirror_and_cached_translation(
         assert translate_docs.main([*args, "--check"]) == 1
         assert "不一致" in capsys.readouterr().err
 
-    monkeypatch.delenv("DEEPL_API_KEY", raising=False)
-    cache_path = root / "docs" / "i18n" / "tm" / "zh-en.json"
+    monkeypatch.delenv("DASHSCOPE_API_KEY", raising=False)
+    cache_path = root / "docs" / "i18n" / "tm" / "zh-en.po"
     cache_path.unlink()
     assert translate_docs.main(["--root", str(root), "--check", "docs/sample.md"]) == 1
     assert "缺少缓存译文" in capsys.readouterr().err
@@ -982,12 +881,15 @@ def test_cli_qwenmt_translates_comments_placeholders_and_rewrites_links(
         "```text\n"
         "插卡 → 同步\n"
         "```\n\n"
+        "```text\n"
+        "第一列    第二列说明\n"
+        "  → a.md   补充说明\n"
+        "```\n\n"
         "行内 `C:\\Users\\<用户名>\\.config`、`上传超时（N 秒）`、"
         "`NAS PhotoSync：开始同步` 与 "
         "`export NTFY_TOPIC='替换为随机长主题'`。\n",
         encoding="utf-8",
     )
-    monkeypatch.delenv("DEEPL_API_KEY", raising=False)
     monkeypatch.setenv("DASHSCOPE_API_KEY", "sk-test")
     with fake_qwen_server() as (endpoint, server):
         args = [
@@ -1007,6 +909,11 @@ def test_cli_qwenmt_translates_comments_placeholders_and_rewrites_links(
         assert "[Guide](guide.en.md#section)" in output
         assert (docs / "guide.en.md").read_text(encoding="utf-8") == "# [EN] Guide\n"
         assert "[开发](dev/README.md)" in output
+        assert "[EN] Document type: 开发文档" in output
+        assert "。" not in output
+        assert all(not line.endswith((" ", "\t")) for line in output.splitlines())
+        assert "[EN] 第一列" in output
+        assert "  → a.md" in output
         assert "# [EN] Check status" in output
         assert "same as read-only check" in output
         assert "查看状态" not in output
@@ -1040,7 +947,6 @@ def test_cli_qwenmt_retries_item_when_placeholder_dropped(
     _write_glossary(root / "docs" / "i18n" / "glossary.zh-en.yaml")
     source = root / "docs" / "sample.md"
     source.write_text("# 标题\n\n中文 `code` 继续。\n", encoding="utf-8")
-    monkeypatch.delenv("DEEPL_API_KEY", raising=False)
     monkeypatch.setenv("DASHSCOPE_API_KEY", "sk-test")
     calls = {"count": 0}
 
@@ -1077,33 +983,39 @@ def test_cli_qwenmt_retries_item_when_placeholder_dropped(
     assert "翻译完成" in capsys.readouterr().out
 
 
-def test_cli_deepl_retries_item_when_placeholder_dropped(
+def test_cli_qwenmt_splits_fragment_when_retry_drops_placeholders(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """DeepL 路径同样在占位标签缺失时逐条重译并累计计费字符。"""
+    """单条重译仍丢失多个占位标签时，拆小片段重译并完整恢复。"""
     root = tmp_path / "repo"
     (root / "docs").mkdir(parents=True)
     _write_glossary(root / "docs" / "i18n" / "glossary.zh-en.yaml")
-    (root / "docs" / "sample.md").write_text(
-        "# 标题\n\n中文 `code` 继续。\n", encoding="utf-8"
+    source = root / "docs" / "sample.md"
+    source.write_text(
+        "# 标题\n\n中文 `a`、`b`、`c`、`d`、`e`，继续。\n",
+        encoding="utf-8",
     )
-    monkeypatch.setenv("DEEPL_API_KEY", "key:fx")
-    calls = {"count": 0}
+    monkeypatch.setenv("DASHSCOPE_API_KEY", "sk-test")
 
     def responder(
         path: str, headers: dict[str, str], payload: dict[str, Any]
     ) -> tuple[int, dict[str, str], dict[str, Any]]:
-        """首次响应丢掉占位标签，重试时返回完整译文。"""
-        calls["count"] += 1
-        status, extra, body = _default_deepl(path, headers, payload)
-        if calls["count"] == 1:
-            for item in body["translations"]:
-                item["text"] = item["text"].replace('<x id="0"/>', "")
+        """包含四个以上占位标签时丢掉第一个，迫使脚本拆分片段。"""
+        status, extra, body = _default_qwen(path, headers, payload)
+        content = payload["messages"][0]["content"]
+        assert isinstance(body, dict)
+        if content.count("<x ") >= 4:
+            message = body["choices"][0]["message"]
+            translated = message["content"]
+            start = translated.find('<x id="')
+            assert start >= 0
+            end = translated.find("/>", start)
+            message["content"] = translated[:start] + translated[end + 2 :]
         return status, extra, body
 
-    with fake_deepl_server(responder) as (endpoint, server):
+    with fake_qwen_server(responder) as (endpoint, server):
         assert (
             translate_docs.main(
                 [
@@ -1111,17 +1023,69 @@ def test_cli_deepl_retries_item_when_placeholder_dropped(
                     str(root),
                     "--endpoint",
                     endpoint,
-                    "--provider",
-                    "deepl",
+                    "--min-interval",
+                    "0",
                     "docs/sample.md",
                 ]
             )
             == 0
         )
-        assert len(server.requests) == 2
-    output = (root / "docs" / "sample.en.md").read_text(encoding="utf-8")
-    assert "`code`" in output
-    assert "计费字符数" in capsys.readouterr().out
+        assert len(server.requests) > 2
+    output = source.with_name("sample.en.md").read_text(encoding="utf-8")
+    for token in ("`a`", "`b`", "`c`", "`d`", "`e`"):
+        assert token in output
+    assert "翻译完成" in capsys.readouterr().out
+
+
+def test_cli_qwenmt_splits_short_two_placeholder_fragment_fallback(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """仅含两个占位标签的短句反复丢失标签时，也能降阈值按标点拆开。"""
+    root = tmp_path / "repo"
+    (root / "docs").mkdir(parents=True)
+    _write_glossary(root / "docs" / "i18n" / "glossary.zh-en.yaml")
+    source = root / "docs" / "sample.md"
+    source.write_text("# 标题\n\n中文 `a` 与 `b`。\n", encoding="utf-8")
+    monkeypatch.setenv("DASHSCOPE_API_KEY", "sk-test")
+
+    def responder(
+        path: str, headers: dict[str, str], payload: dict[str, Any]
+    ) -> tuple[int, dict[str, str], dict[str, Any]]:
+        """只要包含两个占位标签就丢掉第一个。"""
+        status, extra, body = _default_qwen(path, headers, payload)
+        content = payload["messages"][0]["content"]
+        assert isinstance(body, dict)
+        if content.count("<x ") >= 2:
+            message = body["choices"][0]["message"]
+            translated = message["content"]
+            start = translated.find('<x id="')
+            assert start >= 0
+            end = translated.find("/>", start)
+            message["content"] = translated[:start] + translated[end + 2 :]
+        return status, extra, body
+
+    with fake_qwen_server(responder) as (endpoint, server):
+        assert (
+            translate_docs.main(
+                [
+                    "--root",
+                    str(root),
+                    "--endpoint",
+                    endpoint,
+                    "--min-interval",
+                    "0",
+                    "docs/sample.md",
+                ]
+            )
+            == 0
+        )
+        assert len(server.requests) > 2
+    output = source.with_name("sample.en.md").read_text(encoding="utf-8")
+    assert "`a`" in output
+    assert "`b`" in output
+    assert "翻译完成" in capsys.readouterr().out
 
 
 def test_cli_retry_still_missing_placeholder_fails(
@@ -1166,61 +1130,25 @@ def test_cli_retry_still_missing_placeholder_fails(
     assert not (root / "docs" / "sample.en.md").exists()
 
 
-def test_cli_deepl_error_and_default_endpoint_env(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """API 错误输出追踪号且不写缓存；DEEPL_API_URL 可覆盖端点。"""
-    root, _ = _prepare_fake_repo(tmp_path)
-    monkeypatch.setenv("DEEPL_API_KEY", "key:fx")
-
-    def quota_error(
-        path: str, headers: dict[str, str], payload: dict[str, Any]
-    ) -> tuple[int, dict[str, str], dict[str, Any]]:
-        """固定返回配额耗尽错误。"""
-        _ = (path, headers, payload)
-        return 456, {"X-Trace-ID": "trace-cli"}, {"message": "quota exceeded"}
-
-    with fake_deepl_server(quota_error) as (endpoint, server):
-        monkeypatch.setenv("DEEPL_API_URL", endpoint)
-        assert (
-            translate_docs.main(
-                ["--root", str(root), "--provider", "deepl", "docs/sample.md"]
-            )
-            == 2
-        )
-        output = capsys.readouterr().err
-        assert "quota exceeded" in output
-        assert "trace-cli" in output
-        assert len(server.requests) == 1
-        assert not (root / "docs" / "sample.en.md").exists()
-        assert not (root / "docs" / "i18n" / "tm" / "zh-en.json").exists()
-
-
 # ----------------------------------------------------------------------
 # Qwen-MT 客户端与默认 provider
 # ----------------------------------------------------------------------
 
 
-def test_tokenize_without_glossary_only_protects_markup(tmp_path: Path) -> None:
-    """glossary=None 时只保护 Markdown 结构与模板占位符，不做术语替换。"""
-    glossary = load_glossary(_write_glossary(tmp_path / "glossary.yaml"))
-    pattern = build_tokenizer(None)
+def test_tokenize_only_protects_markup_and_leaves_terms_to_engine() -> None:
+    """分词只保护 Markdown 结构与模板占位符，术语交由 Qwen-MT 原生干预。"""
+    pattern = build_tokenizer()
     source = (
         "文档类型 状态 使用 `nasphotosync sync` 见 [文档](https://example.com) "
         "与 %(name)s，A & B > C。"
     )
-    tokenized = tokenize(source, None, pattern)
+    tokenized = tokenize(source, pattern)
     assert "文档类型" in tokenized.text
     assert "状态" in tokenized.text
     assert "`nasphotosync sync`" not in tokenized.text
     assert "https://example.com" not in tokenized.text
     assert "&" not in tokenized.text
     assert restore(tokenized.text, tokenized) == source
-
-    # 传术语表时仍按术语替换为占位符，保持 DeepL 路径行为不变
-    with_terms = tokenize("文档类型与状态", glossary, build_tokenizer(glossary))
-    assert "文档类型" not in with_terms.text
-    assert "状态" not in with_terms.text
 
 
 def test_qwenmt_client_request_shape_batching_and_terms(
@@ -1590,7 +1518,6 @@ def test_cli_qwenmt_default_provider_end_to_end(
 ) -> None:
     """默认走 Qwen-MT：术语干预、缓存命中、增量、检查与刷新切换模型。"""
     root, source = _prepare_fake_repo(tmp_path)
-    monkeypatch.delenv("DEEPL_API_KEY", raising=False)
     monkeypatch.setenv("DASHSCOPE_API_KEY", "sk-test")
     with fake_qwen_server() as (endpoint, server):
         args = [
@@ -1629,13 +1556,12 @@ def test_cli_qwenmt_default_provider_end_to_end(
         assert "`nasphotosync sync`" in rendered
         assert "[链接](https://example.com)" in rendered
         assert "```bash\necho 中文不变\n```" in rendered
-        cache_path = root / "docs" / "i18n" / "tm" / "zh-en.json"
-        cache = json.loads(cache_path.read_text(encoding="utf-8"))
-        assert cache["source_lang"] == "zh"
-        assert cache["target_lang"] == "en"
-        assert {entry["provider"] for entry in cache["entries"].values()} == {
-            "qwen-mt:qwen-mt-flash"
-        }
+        cache_path = root / "docs" / "i18n" / "tm" / "zh-en.po"
+        cache_text = cache_path.read_text(encoding="utf-8")
+        assert "# Source-Language: zh" in cache_text
+        assert '"Language: en\\n"' in cache_text
+        assert 'msgid "标题"' in cache_text
+        assert "provider: qwen-mt:qwen-mt-plus" not in cache_text
 
         capsys.readouterr()
         assert translate_docs.main(args) == 0
@@ -1686,10 +1612,8 @@ def test_cli_qwenmt_default_provider_end_to_end(
         assert "domains" not in refresh_options
         assert refresh_options["source_lang"] == "Chinese"
         assert refresh_options["target_lang"] == "English"
-        refreshed_cache = json.loads(cache_path.read_text(encoding="utf-8"))
-        assert {entry["provider"] for entry in refreshed_cache["entries"].values()} == {
-            "qwen-mt:qwen-mt-plus"
-        }
+        refreshed_cache = cache_path.read_text(encoding="utf-8")
+        assert "provider: qwen-mt:qwen-mt-plus" in refreshed_cache
 
 
 def test_cli_qwenmt_missing_key_error_and_invalid_language(
@@ -1700,7 +1624,6 @@ def test_cli_qwenmt_missing_key_error_and_invalid_language(
     """缺 Key、非法语言与接口错误返回 2；400 带追踪号且不写缓存。"""
     root, _ = _prepare_fake_repo(tmp_path)
     monkeypatch.delenv("DASHSCOPE_API_KEY", raising=False)
-    monkeypatch.delenv("DEEPL_API_KEY", raising=False)
 
     assert (
         translate_docs.main(["--root", str(root), "--dry-run", "docs/sample.md"]) == 0
@@ -1757,9 +1680,51 @@ def test_cli_qwenmt_missing_key_error_and_invalid_language(
         assert "请求追踪号" in error
         assert len(server.requests) == 1
         assert not (root / "docs" / "sample.en.md").exists()
-        assert not (root / "docs" / "i18n" / "tm" / "zh-en.json").exists()
+        assert not (root / "docs" / "i18n" / "tm" / "zh-en.po").exists()
 
     with pytest.raises(SystemExit):
         translate_docs.main(
             ["--root", str(root), "--min-interval", "-1", "docs/sample.md"]
+        )
+
+
+def test_cli_all_discovers_dev_docs_and_runs_offline_check(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """--all 只选择 docs/dev 中文文档（排除 archive 与英文镜像）并可离线检查。"""
+    root = tmp_path / "repo"
+    dev = root / "docs" / "dev"
+    (dev / "design").mkdir(parents=True)
+    (dev / "archive").mkdir(parents=True)
+    _write_glossary(root / "docs" / "i18n" / "glossary.zh-en.yaml")
+    (dev / "README.md").write_text("# 开发\n\n入口说明。\n", encoding="utf-8")
+    (dev / "design" / "a.md").write_text("# 设计\n\n设计说明。\n", encoding="utf-8")
+    (dev / "archive" / "old.md").write_text("# 归档\n\n归档中文。\n", encoding="utf-8")
+    (dev / "README.en.md").write_text("# English\n", encoding="utf-8")
+    monkeypatch.setenv("DASHSCOPE_API_KEY", "sk-test")
+    with fake_qwen_server() as (endpoint, _):
+        args = [
+            "--root",
+            str(root),
+            "--endpoint",
+            endpoint,
+            "--min-interval",
+            "0",
+            "--all",
+        ]
+        assert translate_docs.main(args) == 0
+    assert (dev / "README.en.md").is_file()
+    assert (dev / "design" / "a.en.md").is_file()
+    assert not (dev / "archive" / "old.en.md").exists()
+    capsys.readouterr()
+    monkeypatch.delenv("DASHSCOPE_API_KEY", raising=False)
+    assert translate_docs.main(["--root", str(root), "--check", "--all"]) == 0
+    assert "翻译检查通过（共 2 个文件）" in capsys.readouterr().out
+    with pytest.raises(SystemExit):
+        translate_docs.main(["--root", str(root), "--dry-run"])
+    with pytest.raises(SystemExit):
+        translate_docs.main(
+            ["--root", str(root), "--dry-run", "--all", "docs/dev/README.md"]
         )

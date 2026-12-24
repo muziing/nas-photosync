@@ -4,8 +4,8 @@
 扫描根 README 与 docs 目录下的 Markdown 文件，确认所有相对链接都指向
 存在的文件或目录。这样在拆分文档、移动目录后，能及时发现断链。
 
-同时检查用户文档的中英文配对：中文是唯一事实来源，英文是它的镜像翻译，
-每个已完成翻译的中文文档都必须在对应位置存在英文版本。
+同时检查用户文档与开发文档的中英文配对：中文是唯一事实来源，英文是它的
+镜像翻译，每个中文文档都必须在对应位置存在英文版本。
 
 本测试只检查链接目标是否存在，不校验外部 URL，也不校验标题锚点。英文文档按最终
 状态互相链接，尚未翻译的目标只要对应中文文档仍在待翻译清单中，就允许暂时缺失。
@@ -27,9 +27,10 @@ MARKDOWN_ROOTS = (
     REPO_ROOT / "docs",
 )
 
-# 用户文档中文源目录；英文镜像与中文同目录，采用 ``文件名.en.md`` 后缀形式，
-# 文件名主体与中文一一对应
+# 用户文档与开发文档中文源目录；英文镜像与中文同目录，采用
+# ``文件名.en.md`` 后缀形式，文件名主体与中文一一对应
 USER_DOCS_DIR = REPO_ROOT / "docs" / "user"
+DEV_DOCS_DIR = REPO_ROOT / "docs" / "dev"
 EN_DOCS_SUFFIX = ".en.md"
 LEGACY_EN_DOCS_DIR = USER_DOCS_DIR / "en"
 
@@ -101,20 +102,26 @@ def _iter_links(path: Path) -> list[tuple[int, str]]:
     return links
 
 
-def _chinese_user_docs() -> list[Path]:
+def _chinese_translated_docs() -> list[Path]:
     """
-    收集需要有英文镜像的中文用户文档
+    收集需要有英文镜像的中文用户文档与开发文档
 
     Returns:
-        根 ``README.md`` 与 ``docs/user/`` 顶层的中文 Markdown 文件；
-        以 ``.en.md`` 结尾的英文镜像不在其中
+        根 ``README.md``、``docs/user/`` 顶层与 ``docs/dev/`` 递归下的中文
+        Markdown 文件；排除 ``dev/archive`` 与以 ``.en.md`` 结尾的英文镜像
     """
-    chinese = [
+    user_docs = [
         path
         for path in sorted(USER_DOCS_DIR.glob("*.md"))
         if not path.name.endswith(EN_DOCS_SUFFIX)
     ]
-    return [REPO_ROOT / "README.md", *chinese]
+    dev_docs = [
+        path
+        for path in sorted(DEV_DOCS_DIR.rglob("*.md"))
+        if not path.name.endswith(EN_DOCS_SUFFIX)
+        and "archive" not in path.relative_to(DEV_DOCS_DIR).parts
+    ]
+    return [REPO_ROOT / "README.md", *user_docs, *dev_docs]
 
 
 def _english_counterpart(path: Path) -> Path:
@@ -125,12 +132,24 @@ def _english_counterpart(path: Path) -> Path:
         path: 中文文档路径
 
     Returns:
-        根 ``README.md`` 对应 ``README.en.md``，用户文档对应同目录下
-        文件名主体相同、以 ``.en.md`` 结尾的英文镜像
+        与中文同目录、文件名主体相同且以 ``.en.md`` 结尾的英文镜像；
+        根 ``README.md`` 对应 ``README.en.md``
     """
     if path == REPO_ROOT / "README.md":
         return REPO_ROOT / "README.en.md"
-    return USER_DOCS_DIR / f"{path.stem}{EN_DOCS_SUFFIX}"
+    return path.with_name(f"{path.stem}{EN_DOCS_SUFFIX}")
+
+
+def _chinese_source_for_english(path: Path) -> Path:
+    """根据英文镜像路径反推对应的中文源路径。
+
+    Args:
+        path: 以 ``.en.md`` 结尾的英文镜像路径。
+
+    Returns:
+        同目录下扩展名改回 ``.md`` 的中文源路径。
+    """
+    return path.with_name(path.name.removesuffix(EN_DOCS_SUFFIX) + ".md")
 
 
 def _bullets(items: list[str]) -> str:
@@ -170,7 +189,8 @@ def _is_pending_english_target(target: Path) -> bool:
 def test_english_docs_mirror_chinese_sources() -> None:
     """已翻译的中文文档必须有英文镜像，英文镜像不得脱离中文源存在"""
     chinese = {
-        path.relative_to(REPO_ROOT).as_posix(): path for path in _chinese_user_docs()
+        path.relative_to(REPO_ROOT).as_posix(): path
+        for path in _chinese_translated_docs()
     }
 
     missing = [
@@ -181,14 +201,25 @@ def test_english_docs_mirror_chinese_sources() -> None:
     ]
     stale = sorted(PENDING_EN_TRANSLATIONS - chinese.keys())
 
-    english_names = {
-        path.name.removesuffix(EN_DOCS_SUFFIX) + ".md"
-        for path in USER_DOCS_DIR.glob(f"*{EN_DOCS_SUFFIX}")
+    english_files = [
+        *sorted(USER_DOCS_DIR.glob(f"*{EN_DOCS_SUFFIX}")),
+        *(
+            path
+            for path in sorted(DEV_DOCS_DIR.rglob(f"*{EN_DOCS_SUFFIX}"))
+            if "archive" not in path.relative_to(DEV_DOCS_DIR).parts
+        ),
+    ]
+    expected_english = {
+        relative: path
+        for relative, path in chinese.items()
+        if relative not in PENDING_EN_TRANSLATIONS
     }
-    chinese_user_names = {
-        path.name for path in chinese.values() if path != REPO_ROOT / "README.md"
-    }
-    orphan = sorted(english_names - chinese_user_names)
+    chinese_paths = {path.resolve() for path in expected_english.values()}
+    orphan = sorted(
+        path.relative_to(REPO_ROOT).as_posix()
+        for path in english_files
+        if _chinese_source_for_english(path) not in chinese_paths
+    )
 
     problems: list[str] = []
     if missing:
@@ -210,9 +241,16 @@ def test_legacy_english_docs_directory_is_removed() -> None:
 
 
 def test_english_user_docs_link_english_mirrors() -> None:
-    """英文用户文档指向 docs/user/ 的相对链接必须使用 .en.md 镜像"""
+    """英文用户与开发文档指向双语目录的相对链接必须使用 .en.md 镜像"""
     failures: list[str] = []
-    english_docs = [*sorted(USER_DOCS_DIR.glob(f"*{EN_DOCS_SUFFIX}"))]
+    english_docs = [
+        *sorted(USER_DOCS_DIR.glob(f"*{EN_DOCS_SUFFIX}")),
+        *(
+            path
+            for path in sorted(DEV_DOCS_DIR.rglob(f"*{EN_DOCS_SUFFIX}"))
+            if "archive" not in path.relative_to(DEV_DOCS_DIR).parts
+        ),
+    ]
     index_en = REPO_ROOT / "docs" / "index.en.md"
     if index_en.is_file():
         english_docs.append(index_en)
@@ -223,16 +261,18 @@ def test_english_user_docs_link_english_mirrors() -> None:
             if not path_part.endswith(".md"):
                 continue
             resolved = (path.parent / path_part).resolve()
-            if resolved.parent != USER_DOCS_DIR:
+            in_user_docs = resolved.parent == USER_DOCS_DIR
+            in_dev_docs = resolved.is_relative_to(DEV_DOCS_DIR) and (
+                "archive" not in resolved.relative_to(DEV_DOCS_DIR).parts
+            )
+            if not (in_user_docs or in_dev_docs):
                 continue
             if resolved.name.endswith(EN_DOCS_SUFFIX):
                 continue
             relative_path = path.relative_to(REPO_ROOT)
             failures.append(f"{relative_path}:{line_number}: {target}")
 
-    assert not failures, "英文用户文档引用了中文镜像而非英文镜像:\n" + "\n".join(
-        failures
-    )
+    assert not failures, "英文文档引用了中文镜像而非英文镜像:\n" + "\n".join(failures)
 
 
 def test_configuration_doc_default_block_matches_code() -> None:

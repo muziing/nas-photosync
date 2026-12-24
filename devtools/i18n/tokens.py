@@ -1,20 +1,17 @@
 """
 翻译占位符保护与恢复
 
-发送给机器翻译前，把 Markdown 结构、URL、模板占位符、XML 敏感字符与术语表
-命中项替换成 ``<x id="N"/>`` 标签，返回后统一校验并恢复，避免标签丢失导致
+发送给机器翻译前，把 Markdown 结构、URL、模板占位符、XML 敏感字符与代码
+语法字符替换成 ``<x id="N"/>`` 标签，返回后统一校验并恢复，避免标签丢失导致
 生成的 Markdown 结构损坏。链接标签与占位符式行内代码中的中文仍会送翻译，
-但链接目标、Markdown 标记、代码语法字符与字面输出示例保持原样。Qwen-MT
-使用原生 ``terms`` 术语干预时只保护结构（``glossary=None``）；DeepL 路径则把
-术语也替换为占位标签。
+但链接目标、Markdown 标记、代码语法字符与字面输出示例保持原样。术语由
+Qwen-MT 原生 ``translation_options.terms`` 干预，不在这里替换为占位标签。
 """
 
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-
-from glossary import Glossary
 
 # CJK 统一表意文字范围；用于判断是否需要翻译及提取代码中的中文短语
 _CJK_RANGES = "\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff"
@@ -54,8 +51,30 @@ PROTECTED_PATTERNS: tuple[str, ...] = (
     r"`+[^`\n]*`+",  # 行内代码
     *OTHER_PROTECTED_PATTERNS,
 )
-# DeepL 返回的占位标签；兼容自闭合与空成对形式，以及属性空格变化
+# 机器翻译返回的占位标签；兼容自闭合与空成对形式，以及属性空格变化
 PLACEHOLDER_RE = re.compile(r'<x\s+id=["\'](?P<id>\d+)["\']\s*(?:/>|>\s*</x>)')
+# 用于判断英文渲染文本是否仍含中文标点的快速匹配范围
+CJK_PUNCTUATION_RE = re.compile(
+    r"[\u3000\u3001\u3002\u300c-\u300f\u2018\u2019\u201c\u201d"
+    r"\uff01\uff08\uff09\uff0c\uff1a\uff1b\uff1f\uff5e]"
+)
+# 英文目标输出中直接替换的剩余中文标点与全角空格
+ENGLISH_PUNCT_TRANSLATION = str.maketrans(
+    {
+        "～": "–",
+        "\u3000": " ",
+        "（": "(",
+        "）": ")",
+        "“": '"',
+        "”": '"',
+        "‘": "'",
+        "’": "'",
+        "「": '"',
+        "」": '"',
+        "『": "'",
+        "』": "'",
+    }
+)
 
 
 class TokenRestoreError(ValueError):
@@ -93,19 +112,15 @@ def code_text_needs_translation(text: str) -> bool:
     )
 
 
-def build_tokenizer(glossary: Glossary | None) -> re.Pattern[str]:
-    """根据术语表构造匹配保护内容与术语的正则。
+def build_tokenizer() -> re.Pattern[str]:
+    """构造匹配受保护 Markdown 内容的正则。
 
     链接标签、行内代码内容中的中文短语由 :func:`tokenize` 进一步拆分，
     因此正则分别提供链接与行内代码的命名分组。
 
-    Args:
-        glossary: 已校验的术语表；为 None 时只保护结构，不匹配术语
-            （适用于 Qwen-MT 这类支持原生术语干预的翻译引擎）。
-
     Returns:
-        带 ``link``、``reflink``、``inline_code``、``protect`` 与可选
-        ``term`` 命名分组的预编译正则；术语按长度降序排列在 ``term`` 分支中。
+        带 ``link``、``reflink``、``inline_code`` 与 ``protect`` 命名分组
+        的预编译正则。
     """
     protected = "|".join(f"(?:{pattern})" for pattern in OTHER_PROTECTED_PATTERNS)
     parts = [
@@ -114,34 +129,21 @@ def build_tokenizer(glossary: Glossary | None) -> re.Pattern[str]:
         INLINE_CODE_PATTERN,
         f"(?P<protect>{protected})",
     ]
-    term_sources = [term for term, _ in glossary.terms] if glossary is not None else []
-    if term_sources:
-        terms = "|".join(
-            re.escape(source)
-            for source in sorted(term_sources, key=lambda item: (-len(item), item))
-        )
-        parts.append(f"(?P<term>{terms})")
     return re.compile("|".join(parts))
 
 
-def tokenize(
-    text: str, glossary: Glossary | None, pattern: re.Pattern[str]
-) -> TokenizedText:
-    """把受保护结构与术语替换为占位标签，并允许指定代码内容翻译。
+def tokenize(text: str, pattern: re.Pattern[str]) -> TokenizedText:
+    """把受保护结构替换为占位标签，并允许指定代码内容翻译。
 
     Args:
         text: 待发送的原始文本。
-        glossary: 术语表，用于把命中的术语替换成目标术语；为 None 时只
-            替换受保护结构。
         pattern: 由 :func:`build_tokenizer` 构造的正则。
 
     Returns:
         替换后的文本与标签恢复值列表。
     """
-    mapping = glossary.mapping() if glossary is not None else {}
     values: list[str] = []
     chunks: list[str] = []
-    term_enabled = "term" in pattern.groupindex
 
     def emit_token(value: str) -> None:
         """追加一个占位标签并记录恢复值。
@@ -219,16 +221,11 @@ def tokenize(
             emit_token(full[cursor:])
 
     def handle_match(match: re.Match[str]) -> None:
-        """分派单个正则匹配到术语、链接、行内代码或整体保护。
+        """分派单个正则匹配到链接、行内代码或整体保护。
 
         Args:
             match: 正则匹配对象。
         """
-        if term_enabled:
-            term = match.group("term")
-            if term is not None:
-                emit_token(mapping[term])
-                return
         if match.group("link") is not None:
             handle_link(match, "link_start", "link_label", "link_end")
             return
@@ -238,10 +235,68 @@ def tokenize(
         if match.group("inline_code") is not None:
             handle_inline_code(match)
             return
-        emit_token(match.group("protect") or match.group(0))
+        protected_value = match.group("protect") or match.group(0)
+        # 尖括号中的中文占位描述（如 <挂载点>、<3位数字>）只保护尖括号本身，
+        # 内部描述词仍送翻译，避免英文镜像中残留中文路径模板
+        if (
+            protected_value.startswith("<")
+            and protected_value.endswith(">")
+            and CJK_CHAR_RE.search(protected_value) is not None
+        ):
+            emit_token("<")
+            scan(protected_value[1:-1])
+            emit_token(">")
+            return
+        emit_token(protected_value)
 
     scan(text)
     return TokenizedText(text="".join(chunks), values=tuple(values))
+
+
+def normalize_english_punctuation(text: str, *, strip_whitespace: bool = True) -> str:
+    """把英文译文中的中文标点规范为英文标点与空格。
+
+    机翻结果常保留顿号、全角范围号、全角句读或括号；本函数应在
+    :func:`restore` 之前对带占位标签的译文调用，这样行内代码、链接目标、
+    字面输出示例和 URL 等受保护内容不会受影响。占位标签本身不含中文标点，
+    规范化后会保留原样。渲染后的整行清理可传 ``strip_whitespace=False``，
+    避免删除片段边界处的原有空格。
+
+    Args:
+        text: 机器翻译返回、尚含 ``<x id="N"/>`` 占位标签的文本，或渲染后
+            文本中排除行内代码后的片段。
+        strip_whitespace: 是否移除结果首尾空格与制表符；整行分块清理时关闭。
+
+    Returns:
+        规范标点后的文本。
+    """
+    # 顿号/逗号、分号、冒号、句号、叹号、问号统一为英文标点并在后接单个空格；
+    # 行尾多余空格由最后的 strip 与整篇渲染规范化移除
+    replacements = (
+        (r"[ \t]*、[ \t]*", ", "),
+        (r"[ \t]*，[ \t]*", ", "),
+        (r"[ \t]*；[ \t]*", "; "),
+        (r"[ \t]*：[ \t]*", ": "),
+        (r"[ \t]*。[ \t]*", ". "),
+        (r"[ \t]*！[ \t]*", "! "),
+        (r"[ \t]*？[ \t]*", "? "),
+    )
+    normalized = text
+    for pattern, replacement in replacements:
+        normalized = re.sub(pattern, replacement, normalized)
+    # 全角括号与中文双引号转为英文标点，并在外侧补齐英文书写所需的空格
+    normalized = re.sub(r"(?<=\S)[ \t]*（[ \t]*", " (", normalized)
+    normalized = re.sub(r"[ \t]*）[ \t]*", ") ", normalized)
+    normalized = re.sub(r"(?<=\S)[ \t]*“", ' "', normalized)
+    normalized = re.sub(r"”[ \t]*", '" ', normalized)
+    normalized = normalized.translate(ENGLISH_PUNCT_TRANSLATION)
+    # 清理标点前、左括号后的多余空格，避免出现 "word , word" 或 "( word"
+    normalized = re.sub(r"[ \t]+([,;:!?)\]])", r"\1", normalized)
+    normalized = re.sub(r"[ \t]+\.(?=\s|$)", ".", normalized)
+    normalized = re.sub(r"\([ \t]+", "(", normalized)
+    if strip_whitespace:
+        return normalized.strip(" \t")
+    return normalized
 
 
 def restore(text: str, tokenized: TokenizedText, *, preview: str = "") -> str:

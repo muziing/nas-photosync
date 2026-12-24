@@ -1,7 +1,7 @@
 # 中英术语表：源术语在正文中精确匹配。
-# Qwen-MT 通过原生 translation_options.terms 做术语干预；DeepL 备选在发送前把
-# 命中的术语替换为占位标签，译文返回后再写入目标术语。修改术语后缓存会按指纹
-# 自动失效并重译；避免收录过于通用的动词或单字，以免破坏普通句子的机翻语序。
+# Qwen-MT 通过原生 translation_options.terms 做术语干预。翻译记忆按每个片段实际
+# 命中的术语集合计算签名，修改术语表时只让命中集合变化的条目失效并重译；
+# 避免收录过于通用的动词或单字，以免破坏普通句子的机翻语序。
 version: 1
 terms:
   - source: 文档类型
@@ -42,8 +42,26 @@ terms:
     target: native WebDAV backend
   - source: 开发手册
     target: development guide
+  - source: 测试手册
+    target: testing guide
   - source: 用户指南
     target: user guide
+  - source: 实机验收
+    target: real-device acceptance
+  - source: 实机测试
+    target: real-device testing
+  - source: 实机回归
+    target: real-device regression
+  - source: 实机验证
+    target: real-device verification
+  - source: 实机入口
+    target: real-device entry points
+  - source: 本目录
+    target: this directory
+  - source: 用户可见文案
+    target: user-visible text
+  - source: 代码分工
+    target: Code responsibilities
   - source: NAS PhotoSync
     target: NAS PhotoSync
   - source: 内容哈希前 8 位

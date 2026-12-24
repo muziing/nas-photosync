@@ -8,7 +8,7 @@
 This page explains how NAS PhotoSync decides whether a photo "has already been
 processed", and how to delete, restore, reconcile, audit and schedule
 maintenance. The complete data model is designed in
-[`../dev/design/ledger-design.md`](../dev/design/ledger-design.md)
+[`../dev/design/ledger-design.md`](../dev/design/ledger-design.en.md)
 (Chinese). For day-to-day card sync, caching, and fast skip see
 [`daily-use.en.md`](daily-use.en.md); this page focuses on safe recovery and
 maintenance commands.
