@@ -608,7 +608,7 @@ nasphotosync verify-card --help
 # 完整在线核验：读取卡与 NAS 账本，只有 safe 才返回退出码 0
 nasphotosync verify-card
 # 指定挂载点；多卡时必须显式指定
-nasphotosync verify-card /run/media/user/3465-6432
+nasphotosync verify-card /run/media/user/ABCD-1234
 # 机器可读 JSON
 nasphotosync verify-card --json
 # 快速模式：只信本地清单，最高给 likely_safe，退出码 1
@@ -782,14 +782,14 @@ stdout 只输出一个 JSON 对象：
   "layout": "monthly",
   "local_state": {
     "cache_available": true,
-    "processed_hashes": 1790,
+    "processed_hashes": 120,
     "manifest_available": true,
     "manifest_initialized": true
   },
-  "counts": {"total": 737, "trusted": 737, "candidate": 0, "l0": 737, "l1": 0},
+  "counts": {"total": 24, "trusted": 24, "candidate": 0, "l0": 24, "l1": 0},
   "classification": {
     "reasons": {
-      "l0": 737
+      "l0": 24
     }
   },
   "candidates": [],

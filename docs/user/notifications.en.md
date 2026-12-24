@@ -176,7 +176,7 @@ dedicated `beep` group and use a udev rule that opens only the PC Speaker device
 ```bash
 # Create a dedicated beep group (skip if it exists); do not add the service user to input
 getent group beep >/dev/null || sudo groupadd --system beep
-# Replace "$USER" with the actual service user running NAS PhotoSync, e.g. muzing
+# Replace "$USER" with the actual service user running NAS PhotoSync, e.g. alice
 sudo usermod -aG beep "$USER"
 
 # Add a udev rule granting only the PC Speaker device root:beep 0620 permissions

@@ -751,7 +751,7 @@ Examples:
 # Full online verification: read the card and NAS ledger; exit 0 only for a safe verdict
 nasphotosync verify-card
 # Use an explicit mount point; required when several cards are present
-nasphotosync verify-card /run/media/user/3465-6432
+nasphotosync verify-card /run/media/user/ABCD-1234
 # Machine-readable JSON
 nasphotosync verify-card --json
 # Quick mode: trust the local manifest only, at most likely_safe, exit code 1
@@ -993,14 +993,14 @@ stdout contains exactly one JSON object:
   "layout": "monthly",
   "local_state": {
     "cache_available": true,
-    "processed_hashes": 1790,
+    "processed_hashes": 120,
     "manifest_available": true,
     "manifest_initialized": true
   },
-  "counts": {"total": 737, "trusted": 737, "candidate": 0, "l0": 737, "l1": 0},
+  "counts": {"total": 24, "trusted": 24, "candidate": 0, "l0": 24, "l1": 0},
   "classification": {
     "reasons": {
-      "l0": 737
+      "l0": 24
     }
   },
   "candidates": [],
