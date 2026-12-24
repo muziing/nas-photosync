@@ -78,9 +78,9 @@ devtools/
 
 | 文件 | 作用 |
 |---|---|
-| `devtools/i18n/translate_docs.py` | 增量翻译入口：读取中文 Markdown，按片段查询翻译记忆缓存，仅把未命中片段交给 Qwen-MT（默认）或 DeepL（`--provider deepl`），生成同目录 `*.en.md`；支持 `--dry-run`、`--check`、`--refresh`、`--max-chars`、`--model`、`--domain-hint` 与 `--min-interval` |
-| `devtools/i18n/markdown_i18n.py` | Markdown 分段与模板还原，保留围栏代码块、标题/列表/引用前缀、表格结构与换行 |
-| `devtools/i18n/tokens.py` | 用占位标签保护链接、行内代码、URL、模板占位符与 XML 敏感字符；可选把术语表命中项也替换为占位标签（DeepL 路径），返回后校验完整性 |
+| `devtools/i18n/translate_docs.py` | 增量翻译入口：读取中文 Markdown，按片段查询翻译记忆缓存，仅把未命中片段交给 Qwen-MT（默认）或 DeepL（`--provider deepl`），生成同目录 `*.en.md` 并把存在英文镜像（含本批计划生成）的相对文档链接改写为 `*.en.md`；支持 `--dry-run`、`--check`、`--refresh`、`--max-chars`、`--model`、`--domain-hint` 与 `--min-interval` |
+| `devtools/i18n/markdown_i18n.py` | Markdown 分段与模板还原，保留标题/列表/引用前缀、表格结构与换行；提取围栏代码块中的中文注释、`text` 围栏自然语言行与代码占位符中文短语，并在渲染后重写相对英文镜像链接 |
+| `devtools/i18n/tokens.py` | 用占位标签保护 Markdown 结构、URL、XML 敏感字符与字面示例；链接标签与占位符式行内代码中的中文仍送翻译，返回后校验完整性；可选把术语表命中项也替换为占位标签（DeepL 路径） |
 | `devtools/i18n/qwenmt_client.py` | 百炼 Qwen-MT `/chat/completions` 客户端（默认）：原生 `translation_options` 术语与领域提示、多行打包与逐条回退、最小请求间隔限流、429/5xx 退避重试 |
 | `devtools/i18n/deepl_client.py` | DeepL `/v2/translate` 客户端（备选）：自动分批、429/5xx 退避重试、456 快速失败、按 Key 后缀选择 Free/Pro 端点 |
 | `devtools/i18n/translation_memory.py` | `docs/i18n/tm/*.json` 翻译记忆缓存，带术语表指纹校验、provider 记录与原子写入 |

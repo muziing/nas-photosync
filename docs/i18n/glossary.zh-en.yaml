@@ -46,3 +46,11 @@ terms:
     target: user guide
   - source: NAS PhotoSync
     target: NAS PhotoSync
+  - source: 内容哈希前 8 位
+    target: first 8 chars of content hash
+  - source: 替换为随机长主题
+    target: replace-with-a-long-random-topic
+  - source: 可用空间
+    target: free space
+  - source: 时间戳
+    target: timestamp

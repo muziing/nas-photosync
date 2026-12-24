@@ -23,7 +23,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -35,7 +35,11 @@ if str(SCRIPT_DIR) not in sys.path:
 
 from deepl_client import DeepLClient, DeepLError, resolve_endpoint  # noqa: E402
 from glossary import Glossary, GlossaryError, load_glossary  # noqa: E402
-from markdown_i18n import MarkdownTemplate, extract_template  # noqa: E402
+from markdown_i18n import (  # noqa: E402
+    MarkdownTemplate,
+    extract_template,
+    rewrite_relative_links,
+)
 from qwenmt_client import QwenMTClient, QwenMTError  # noqa: E402
 from tokens import (  # noqa: E402
     TokenRestoreError,
@@ -62,7 +66,8 @@ DEEPL_API_URL_ENV = "DEEPL_API_URL"
 DEFAULT_DOMAIN_HINT = (
     "Technical documentation for NAS PhotoSync, a command-line tool that syncs "
     "photos from camera SD cards to a NAS. Use concise, formal technical English. "
-    'Keep Markdown syntax, code spans, links and <x id="N"/> placeholders intact.'
+    'Keep Markdown syntax, code spans, links and <x id="N"/> placeholders intact; '
+    "each placeholder must appear exactly once in the translation."
 )
 
 # 命令行语言参数接受简短代码或英文全称，内部统一归一化为 zh/en
@@ -339,16 +344,21 @@ def _translate_missing_deepl(
     tokenized = [tokenize(item, glossary, pattern) for item in items]
     result = client.translate([item.text for item in tokenized])
     provider = _provider_label(client.endpoint)
+    billed_total = result.billed_characters
     for source_text, tokenized_text, translated in zip(
         items, tokenized, result.texts, strict=True
     ):
-        restored = restore(
-            translated,
-            tokenized_text,
-            preview=source_text.replace("\n", " ")[:60],
-        )
+        preview = source_text.replace("\n", " ")[:60]
+        try:
+            restored = restore(translated, tokenized_text, preview=preview)
+        except TokenRestoreError:
+            # 批量上下文偶发丢失占位标签时，对该条单独重译一次再校验
+            retry = client.translate([tokenized_text.text])
+            if retry.billed_characters is not None:
+                billed_total = (billed_total or 0) + retry.billed_characters
+            restored = restore(retry.texts[0], tokenized_text, preview=preview)
         memory.set(source_text, restored, provider=provider)
-    return provider, result.billed_characters, "计费字符数"
+    return provider, billed_total, "计费字符数"
 
 
 def _translate_missing_qwen(
@@ -405,30 +415,38 @@ def _translate_missing_qwen(
     pattern = build_tokenizer(None)
     tokenized = [tokenize(item, None, pattern) for item in items]
     result = client.translate([item.text for item in tokenized])
+    total_tokens = result.total_tokens
     for source_text, tokenized_text, translated in zip(
         items, tokenized, result.texts, strict=True
     ):
-        restored = restore(
-            translated,
-            tokenized_text,
-            preview=source_text.replace("\n", " ")[:60],
-        )
+        preview = source_text.replace("\n", " ")[:60]
+        try:
+            restored = restore(translated, tokenized_text, preview=preview)
+        except TokenRestoreError:
+            # 批量上下文偶发丢失占位标签时，对该条单独重译一次再校验
+            retry = client.translate([tokenized_text.text])
+            total_tokens += retry.total_tokens
+            restored = restore(retry.texts[0], tokenized_text, preview=preview)
         memory.set(source_text, restored, provider=provider)
-    return provider, result.total_tokens, "Token"
+    return provider, total_tokens, "Token"
 
 
-def _render_task(task: FileTask, memory: TranslationMemory) -> str:
+def _render_task(
+    task: FileTask,
+    memory: TranslationMemory,
+    *,
+    planned_mirrors: Collection[Path] = (),
+) -> str:
     """用缓存译文渲染单个文档。
 
     Args:
         task: 文档任务。
         memory: 已包含所需译文的缓存。
+        planned_mirrors: 本次批量翻译计划生成的英文镜像路径集合。
 
     Returns:
-        渲染后的英文 Markdown。
-
-    Raises:
-        ValueError: 仍有片段缺少缓存译文。
+        渲染后的英文 Markdown；相对文档链接会按目标英文镜像是否存在
+        或是否在本次计划输出中改写为 ``*.en.md``。
     """
     translations: list[str] = []
     for segment in task.template.segments:
@@ -436,7 +454,10 @@ def _render_task(task: FileTask, memory: TranslationMemory) -> str:
         if value is None:
             raise ValueError("渲染时仍有片段缺少译文，请检查翻译缓存")
         translations.append(value)
-    return task.template.render(translations)
+    rendered = task.template.render(translations)
+    return rewrite_relative_links(
+        rendered, task.source_path, planned_mirrors=planned_mirrors
+    )
 
 
 def _check_tasks(
@@ -455,13 +476,14 @@ def _check_tasks(
         全部通过返回 0，否则返回 1。
     """
     failures: list[str] = []
+    planned_mirrors = {task.output_path for task in tasks}
     for task in tasks:
         source = _relative_display(task.source_path, root)
         output = _relative_display(task.output_path, root)
         if task.missing:
             failures.append(f"{source}: 有 {len(task.missing)} 个片段缺少缓存译文")
             continue
-        expected = _render_task(task, memory)
+        expected = _render_task(task, memory, planned_mirrors=planned_mirrors)
         if not task.output_path.is_file():
             failures.append(f"{source}: 缺少英文镜像 {output}")
             continue
@@ -697,8 +719,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
             memory.save()
 
+        planned_mirrors = {task.output_path for task in tasks}
         for task in tasks:
-            output_text = _render_task(task, memory)
+            output_text = _render_task(task, memory, planned_mirrors=planned_mirrors)
             source = _relative_display(task.source_path, root)
             output = _relative_display(task.output_path, root)
             if task.output_path.is_file() and (

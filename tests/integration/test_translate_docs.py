@@ -28,7 +28,7 @@ import qwenmt_client  # noqa: E402
 import translate_docs  # noqa: E402
 from deepl_client import DeepLClient, DeepLError, resolve_endpoint  # noqa: E402
 from glossary import GlossaryError, load_glossary  # noqa: E402
-from markdown_i18n import extract_template  # noqa: E402
+from markdown_i18n import extract_template, rewrite_relative_links  # noqa: E402
 from qwenmt_client import QwenMTClient, QwenMTError  # noqa: E402
 from tokens import (  # noqa: E402
     TokenRestoreError,
@@ -293,14 +293,66 @@ def test_extract_template_keeps_table_pipe_inside_inline_code() -> None:
 
 
 def test_extract_template_quotes_lists_and_unclosed_fence() -> None:
-    """嵌套引用、任务列表与未闭合代码块都按预期保留。"""
+    """嵌套引用、任务列表与未闭合 text 围栏都按预期提取或翻译。"""
     source = "> > 引用中文\n\n- [x] 已完成事项\n\n~~~text\n未闭合中文\n"
     template = extract_template(source)
     texts = [segment.text for segment in template.segments]
-    assert texts == ["引用中文", "已完成事项"]
+    assert texts == ["引用中文", "已完成事项", "未闭合中文"]
     assert template.render(texts) == source
     with pytest.raises(ValueError):
         template.render(["只给一个"])
+
+
+def test_extract_template_translates_code_comments_and_placeholders() -> None:
+    """代码块提取注释与占位符中文，保留代码本体、缩进和字面输出。"""
+    source = (
+        "```bash\n"
+        "# 查看状态\n"
+        "nasphotosync status  # 等价于只读检查\n"
+        "nasphotosync sync [DEVICE] [选项]\n"
+        "echo 中文不翻译\n"
+        'echo "# not a comment"\n'
+        "```\n"
+        "\n"
+        "```yaml\n"
+        "key: value  # 设置值\n"
+        'quoted: "# not a comment"\n'
+        "```\n"
+        "\n"
+        "```text\n"
+        "    插卡 → 挂载\n"
+        "```\n"
+    )
+    template = extract_template(source)
+    segments = {segment.text: segment.kind for segment in template.segments}
+    assert segments == {
+        "查看状态": "code-comment",
+        "等价于只读检查": "code-comment",
+        "选项": "code-placeholder",
+        "设置值": "code-comment",
+        "插卡 → 挂载": "code-text",
+    }
+    assert "中文不翻译" not in segments
+    assert template.render([segment.text for segment in template.segments]) == source
+    translated_map = {
+        "查看状态": "Check status",
+        "等价于只读检查": "same as read-only check",
+        "选项": "options",
+        "设置值": "set value",
+        "插卡 → 挂载": "insert card → mount",
+    }
+    translated = template.render(
+        [translated_map[segment.text] for segment in template.segments]
+    )
+    assert "# Check status\n" in translated
+    assert "nasphotosync status  # same as read-only check\n" in translated
+    assert "nasphotosync sync [DEVICE] [options]\n" in translated
+    assert "echo 中文不翻译\n" in translated
+    assert 'echo "# not a comment"\n' in translated
+    assert "key: value  # set value\n" in translated
+    assert 'quoted: "# not a comment"\n' in translated
+    assert "    插卡 → 挂载\n" not in translated
+    assert "    insert card → mount\n" in translated
 
 
 # ----------------------------------------------------------------------
@@ -386,6 +438,115 @@ def test_restore_detects_missing_duplicate_and_unknown_tokens(tmp_path: Path) ->
         restore('<x id="0"/> <x id="9"/>', tokenized)
     with pytest.raises(TokenRestoreError, match="残留"):
         restore('<x id="0"/> <x id="1">', tokenized)
+
+
+def test_tokenize_translates_link_labels_and_code_placeholders() -> None:
+    """链接标签与占位符式行内代码中文可翻译，字面输出示例整体保护。"""
+    source = (
+        "见 [用户文档入口](README.md) 与 `C:\\Users\\<用户名>\\.config`、"
+        "`上传超时（N 秒）`、`NAS PhotoSync：开始同步`、"
+        "`export NTFY_TOPIC='替换为随机长主题'` 和 "
+        "`原名__<内容哈希前 8 位>.扩展名`。"
+    )
+    pattern = build_tokenizer(None)
+    tokenized = tokenize(source, None, pattern)
+    assert "用户文档入口" in tokenized.text
+    assert "README.md" not in tokenized.text
+    assert "用户名" in tokenized.text
+    assert "上传超时（N 秒）" not in tokenized.text
+    assert "开始同步" in tokenized.text
+    assert "：" not in tokenized.text
+    assert "替换为随机长主题" in tokenized.text
+    translated = (
+        tokenized.text.replace("用户文档入口", "User guide")
+        .replace("用户名", "user")
+        .replace("开始同步", "sync started")
+        .replace("替换为随机长主题", "replace-with-a-long-random-topic")
+        .replace("原名", "original-name")
+        .replace("内容哈希前 8 位", "first 8 chars of content hash")
+        .replace("扩展名", "ext")
+    )
+    restored = restore(translated, tokenized)
+    expected = (
+        "见 [User guide](README.md) 与 `C:\\Users\\<user>\\.config`、"
+        "`上传超时（N 秒）`、`NAS PhotoSync: sync started`、"
+        "`export NTFY_TOPIC='replace-with-a-long-random-topic'` 和 "
+        "`original-name__<first 8 chars of content hash>.ext`。"
+    )
+    assert restored == expected
+
+
+def test_tokenize_applies_glossary_inside_links_and_inline_code(
+    tmp_path: Path,
+) -> None:
+    """DeepL 路径在链接标签与行内代码中文短语内也应用术语占位。"""
+    glossary = load_glossary(
+        _write_glossary(
+            tmp_path / "glossary.yaml",
+            [("用户文档入口", "User guide"), ("用户名", "user")],
+        )
+    )
+    pattern = build_tokenizer(glossary)
+    source = "见 [用户文档入口](README.md) 与 `C:\\Users\\<用户名>\\.config`"
+    tokenized = tokenize(source, glossary, pattern)
+    assert "用户文档入口" not in tokenized.text
+    assert "用户名" not in tokenized.text
+    assert (
+        restore(tokenized.text, tokenized)
+        == "见 [User guide](README.md) 与 `C:\\Users\\<user>\\.config`"
+    )
+
+
+def test_rewrite_relative_links_only_targets_existing_english_mirrors(
+    tmp_path: Path,
+) -> None:
+    """只把存在英文镜像的相对 .md 链接改为 .en.md，并跳过代码与外部链接。"""
+    docs = tmp_path / "docs"
+    dev = docs / "dev"
+    dev.mkdir(parents=True)
+    source = docs / "index.md"
+    source.write_text("# 标题\n", encoding="utf-8")
+    (docs / "guide.md").write_text("指南\n", encoding="utf-8")
+    (docs / "guide.en.md").write_text("Guide\n", encoding="utf-8")
+    (docs / "README.md").write_text("入口\n", encoding="utf-8")
+    (docs / "README.en.md").write_text("Entry\n", encoding="utf-8")
+    (docs / "missing.md").write_text("无镜像\n", encoding="utf-8")
+    (docs / "future.md").write_text("待生成镜像\n", encoding="utf-8")
+    (dev / "README.md").write_text("开发\n", encoding="utf-8")
+    text = (
+        "# 标题\n"
+        "\n"
+        '见 [指南](guide.md#section) 和 [`README`](README.md "标题")、'
+        "[开发](dev/README.md)、[缺失](missing.md)、[待生成](future.md)、"
+        "[外部](https://example.com/guide.md)、[已英文](guide.en.md)、"
+        "[锚点](#section)、[根](/docs/guide.md)、"
+        "[尖括号](<guide.md#conf>) 与 `[代码](guide.md)`。\n"
+        "\n"
+        "[ref]: guide.md#conf\n"
+        "\n"
+        "```md\n"
+        "[围栏](guide.md)\n"
+        "```\n"
+    )
+    result = rewrite_relative_links(text, source)
+    assert "[指南](guide.en.md#section)" in result
+    assert '[`README`](README.en.md "标题")' in result
+    assert "[开发](dev/README.md)" in result
+    assert "[缺失](missing.md)" in result
+    assert "[待生成](future.md)" in result
+    assert "[外部](https://example.com/guide.md)" in result
+    assert "[已英文](guide.en.md)" in result
+    assert "[锚点](#section)" in result
+    assert "[根](/docs/guide.md)" in result
+    assert "[尖括号](<guide.en.md#conf>)" in result
+    assert "`[代码](guide.md)`" in result
+    assert "[ref]: guide.en.md#conf" in result
+    assert "```md\n[围栏](guide.md)\n```" in result
+    planned = rewrite_relative_links(
+        text, source, planned_mirrors=[docs / "future.en.md"]
+    )
+    assert "[待生成](future.en.md)" in planned
+    assert "[缺失](missing.md)" in planned
 
 
 # ----------------------------------------------------------------------
@@ -773,6 +934,236 @@ def test_cli_check_reports_missing_mirror_and_cached_translation(
         translate_docs.main(
             ["--root", str(root), "--max-chars", "-1", "docs/sample.md"]
         )
+
+
+def test_cli_qwenmt_translates_comments_placeholders_and_rewrites_links(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """端到端覆盖代码注释、占位符、字面示例保留、链接改写与缓存检查。"""
+    root = tmp_path / "repo"
+    docs = root / "docs"
+    (docs / "dev").mkdir(parents=True)
+    _write_glossary(
+        docs / "i18n" / "glossary.zh-en.yaml",
+        [
+            ("文档类型", "Document type"),
+            ("状态", "Status"),
+            ("指南", "Guide"),
+            ("查看状态", "Check status"),
+            ("等价于只读检查", "same as read-only check"),
+            ("选项", "options"),
+            ("设置值", "set value"),
+            ("插卡", "insert card"),
+            ("同步", "sync"),
+            ("用户名", "user"),
+            ("开始同步", "sync started"),
+            ("替换为随机长主题", "replace-with-a-long-random-topic"),
+        ],
+    )
+    (docs / "guide.md").write_text("# 指南\n", encoding="utf-8")
+    (docs / "dev" / "README.md").write_text("# 开发\n", encoding="utf-8")
+    source = docs / "sample.md"
+    source.write_text(
+        "# 标题\n\n"
+        "> 文档类型：开发文档\n"
+        "> 状态：当前\n\n"
+        "见 [指南](guide.md#section) 与 [开发](dev/README.md)。\n\n"
+        "```bash\n"
+        "# 查看状态\n"
+        "nasphotosync status  # 等价于只读检查\n"
+        "nasphotosync sync [DEVICE] [选项]\n"
+        "echo 中文不变\n"
+        "```\n\n"
+        "```yaml\n"
+        "key: value  # 设置值\n"
+        "```\n\n"
+        "```text\n"
+        "插卡 → 同步\n"
+        "```\n\n"
+        "行内 `C:\\Users\\<用户名>\\.config`、`上传超时（N 秒）`、"
+        "`NAS PhotoSync：开始同步` 与 "
+        "`export NTFY_TOPIC='替换为随机长主题'`。\n",
+        encoding="utf-8",
+    )
+    monkeypatch.delenv("DEEPL_API_KEY", raising=False)
+    monkeypatch.setenv("DASHSCOPE_API_KEY", "sk-test")
+    with fake_qwen_server() as (endpoint, server):
+        args = [
+            "--root",
+            str(root),
+            "--endpoint",
+            endpoint,
+            "--min-interval",
+            "0",
+            "docs/sample.md",
+            "docs/guide.md",
+        ]
+        assert translate_docs.main(args) == 0
+        first_requests = len(server.requests)
+        assert first_requests == 1
+        output = (docs / "sample.en.md").read_text(encoding="utf-8")
+        assert "[Guide](guide.en.md#section)" in output
+        assert (docs / "guide.en.md").read_text(encoding="utf-8") == "# [EN] Guide\n"
+        assert "[开发](dev/README.md)" in output
+        assert "# [EN] Check status" in output
+        assert "same as read-only check" in output
+        assert "查看状态" not in output
+        assert "等价于只读检查" not in output
+        assert "nasphotosync sync [DEVICE] [[EN] options]" in output
+        assert "echo 中文不变" in output
+        assert "# [EN] set value" in output
+        assert "[EN] insert card → sync" in output
+        assert "`C:\\Users\\<user>\\.config`" in output
+        assert "`上传超时（N 秒）`" in output
+        assert "`NAS PhotoSync: sync started`" in output
+        assert "`export NTFY_TOPIC='replace-with-a-long-random-topic'`" in output
+
+        capsys.readouterr()
+        assert translate_docs.main(args) == 0
+        assert len(server.requests) == first_requests
+        assert "未变化" in capsys.readouterr().out
+        capsys.readouterr()
+        assert translate_docs.main([*args, "--check"]) == 0
+        assert "翻译检查通过" in capsys.readouterr().out
+
+
+def test_cli_qwenmt_retries_item_when_placeholder_dropped(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """批量翻译遗漏占位标签时逐条重译一次并继续写出镜像。"""
+    root = tmp_path / "repo"
+    (root / "docs").mkdir(parents=True)
+    _write_glossary(root / "docs" / "i18n" / "glossary.zh-en.yaml")
+    source = root / "docs" / "sample.md"
+    source.write_text("# 标题\n\n中文 `code` 继续。\n", encoding="utf-8")
+    monkeypatch.delenv("DEEPL_API_KEY", raising=False)
+    monkeypatch.setenv("DASHSCOPE_API_KEY", "sk-test")
+    calls = {"count": 0}
+
+    def responder(
+        path: str, headers: dict[str, str], payload: dict[str, Any]
+    ) -> tuple[int, dict[str, str], dict[str, Any]]:
+        """首次响应丢掉占位标签，重试时返回完整译文。"""
+        calls["count"] += 1
+        status, extra, body = _default_qwen(path, headers, payload)
+        assert isinstance(body, dict)
+        if calls["count"] == 1:
+            message = body["choices"][0]["message"]
+            message["content"] = message["content"].replace('<x id="0"/>', "")
+        return status, extra, body
+
+    with fake_qwen_server(responder) as (endpoint, server):
+        assert (
+            translate_docs.main(
+                [
+                    "--root",
+                    str(root),
+                    "--endpoint",
+                    endpoint,
+                    "--min-interval",
+                    "0",
+                    "docs/sample.md",
+                ]
+            )
+            == 0
+        )
+        assert len(server.requests) == 2
+    output = (root / "docs" / "sample.en.md").read_text(encoding="utf-8")
+    assert "`code`" in output
+    assert "翻译完成" in capsys.readouterr().out
+
+
+def test_cli_deepl_retries_item_when_placeholder_dropped(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """DeepL 路径同样在占位标签缺失时逐条重译并累计计费字符。"""
+    root = tmp_path / "repo"
+    (root / "docs").mkdir(parents=True)
+    _write_glossary(root / "docs" / "i18n" / "glossary.zh-en.yaml")
+    (root / "docs" / "sample.md").write_text(
+        "# 标题\n\n中文 `code` 继续。\n", encoding="utf-8"
+    )
+    monkeypatch.setenv("DEEPL_API_KEY", "key:fx")
+    calls = {"count": 0}
+
+    def responder(
+        path: str, headers: dict[str, str], payload: dict[str, Any]
+    ) -> tuple[int, dict[str, str], dict[str, Any]]:
+        """首次响应丢掉占位标签，重试时返回完整译文。"""
+        calls["count"] += 1
+        status, extra, body = _default_deepl(path, headers, payload)
+        if calls["count"] == 1:
+            for item in body["translations"]:
+                item["text"] = item["text"].replace('<x id="0"/>', "")
+        return status, extra, body
+
+    with fake_deepl_server(responder) as (endpoint, server):
+        assert (
+            translate_docs.main(
+                [
+                    "--root",
+                    str(root),
+                    "--endpoint",
+                    endpoint,
+                    "--provider",
+                    "deepl",
+                    "docs/sample.md",
+                ]
+            )
+            == 0
+        )
+        assert len(server.requests) == 2
+    output = (root / "docs" / "sample.en.md").read_text(encoding="utf-8")
+    assert "`code`" in output
+    assert "计费字符数" in capsys.readouterr().out
+
+
+def test_cli_retry_still_missing_placeholder_fails(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """重试后仍缺失占位标签时失败退出且不写出损坏镜像。"""
+    root = tmp_path / "repo"
+    (root / "docs").mkdir(parents=True)
+    _write_glossary(root / "docs" / "i18n" / "glossary.zh-en.yaml")
+    (root / "docs" / "sample.md").write_text("中文 `code` 继续。\n", encoding="utf-8")
+    monkeypatch.setenv("DASHSCOPE_API_KEY", "sk-test")
+
+    def responder(
+        path: str, headers: dict[str, str], payload: dict[str, Any]
+    ) -> tuple[int, dict[str, str], dict[str, Any]]:
+        """每次响应都丢掉占位标签。"""
+        status, extra, body = _default_qwen(path, headers, payload)
+        assert isinstance(body, dict)
+        message = body["choices"][0]["message"]
+        message["content"] = message["content"].replace('<x id="0"/>', "")
+        return status, extra, body
+
+    with fake_qwen_server(responder) as (endpoint, server):
+        assert (
+            translate_docs.main(
+                [
+                    "--root",
+                    str(root),
+                    "--endpoint",
+                    endpoint,
+                    "--min-interval",
+                    "0",
+                    "docs/sample.md",
+                ]
+            )
+            == 2
+        )
+        assert len(server.requests) == 2
+    assert "占位标签不完整或重复" in capsys.readouterr().err
+    assert not (root / "docs" / "sample.en.md").exists()
 
 
 def test_cli_deepl_error_and_default_endpoint_env(
