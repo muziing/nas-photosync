@@ -590,6 +590,12 @@ msgstr "0. Quick Overview"
 msgid "0.9.1 已发布到 PyPI（2026-12-22）；发布后验收已完成"
 msgstr "Version 0.9.1 has been released to PyPI (2026-12-22); post-release acceptance has been completed."
 
+#. provider: human:reviewed
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "0.9.1 已发布；0.10.0 发布准备中"
+msgstr "Version 0.9.1 has been released; version 0.10.0 release preparation is in progress."
+
 msgid "0/1/2/3/130 与用户命令文档一致"
 msgstr "0/1/2/3/130 consistent with user command documentation"
 
@@ -4254,6 +4260,12 @@ msgstr "The smoke job of `docker.yml` builds and checks the default, WebDAV, and
 #. provider: human:reviewed
 #. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 #, reviewed
+msgid "`docker.yml` 的 smoke job 在 PR 与手动触发时构建并校验默认、WebDAV、Timezone 三个变体镜像；publish job 校验 tag 属于 `origin/master` 历史且版本一致后登录 GHCR 并同时构建默认镜像与 Timezone 变体：稳定版本默认镜像发布 `<version>`、`<major>.<minor>`、`:latest`，Timezone 变体发布 `<version>-timezone`、`<major>.<minor>-timezone`、`:latest-timezone`，两者都附带 provenance（`mode=max`）与 SBOM attestation；预发布版本（如 `v0.10.0rc1`）只发布明确的 `:<version>` 与 `:<version>-timezone` 预发布 tag，不移动 `:latest`、`:<major>.<minor>` 及其 `-timezone` tag；不发布官方 `-webdav` tag，WebDAV extra 仅通过本地 `WITH_WEBDAV=1` 构建启用；"
+msgstr "The smoke job of `docker.yml` builds and checks the default, WebDAV, and Timezone image variants on PRs and manual triggers; the publish job verifies that the tag belongs to the `origin/master` history and matches the version, then logs into GHCR and builds both the default image and the Timezone variant: stable versions publish the default image as `<version>`, `<major>.<minor>`, and `:latest`, and the Timezone variant as `<version>-timezone`, `<major>.<minor>-timezone`, and `:latest-timezone`, both accompanied by provenance (`mode=max`) and SBOM attestation; pre-release versions (e.g., `v0.10.0rc1`) only publish explicit `:<version>` and `:<version>-timezone` pre-release tags and do not move `:latest`, `:<major>.<minor>`, or their `-timezone` tags; no official `-webdav` tag is published, and the WebDAV extra is enabled only through local `WITH_WEBDAV=1` builds;"
+
+#. provider: human:reviewed
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
 msgid "`docker.yml` 的 smoke job 在 PR 与手动触发时构建并校验默认、WebDAV、Timezone 三个变体镜像；publish job 校验 tag 属于 `origin/master` 历史且版本一致后登录 GHCR 并同时构建默认镜像与 Timezone 变体：稳定版本默认镜像发布 `<version>`、`<major>.<minor>`、`:latest`，Timezone 变体发布 `<version>-timezone`、`<major>.<minor>-timezone`、`:latest-timezone`，两者都附带 provenance（`mode=max`）与 SBOM attestation；预发布版本（如 `v0.9.1rc1`）只发布明确的 `:<version>` 与 `:<version>-timezone` 预发布 tag，不移动 `:latest`、`:<major>.<minor>` 及其 `-timezone` tag；不发布官方 `-webdav` tag，WebDAV extra 仅通过本地 `WITH_WEBDAV=1` 构建启用；"
 msgstr "The smoke job of `docker.yml` builds and checks the default, WebDAV, and Timezone image variants on PRs and manual triggers; the publish job verifies that the tag belongs to the `origin/master` history and matches the version, then logs into GHCR and builds both the default image and the Timezone variant: stable versions publish the default image as `<version>`, `<major>.<minor>`, and `:latest`, and the Timezone variant as `<version>-timezone`, `<major>.<minor>-timezone`, and `:latest-timezone`, both accompanied by provenance (`mode=max`) and SBOM attestation; pre-release versions (e.g., `v0.9.1rc1`) only publish explicit `:<version>` and `:<version>-timezone` pre-release tags and do not move `:latest`, `:<major>.<minor>`, or their `-timezone` tags; no official `-webdav` tag is published, and the WebDAV extra is enabled only through local `WITH_WEBDAV=1` builds;"
 
@@ -6462,6 +6474,12 @@ msgstr "Employs non-blocking operation locks: exits immediately if a task is alr
 msgid "例如 0.9.0 -> 0.9.1；按实际变更选择，自动更新 pyproject.toml 与 uv.lock"
 msgstr "For example, 0.9.0 -> 0.9.1; select based on actual changes, and automatically update pyproject.toml and uv.lock"
 
+#. provider: human:reviewed
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "例如 0.9.1 -> 0.10.0；按实际变更选择，自动更新 pyproject.toml 与 uv.lock"
+msgstr "For example, 0.9.1 -> 0.10.0; select based on actual changes, and automatically update pyproject.toml and uv.lock"
+
 msgid "依据"
 msgstr "Basis"
 
@@ -7270,6 +7288,12 @@ msgstr "Detected existing photos on NAS; supplementary registration"
 #. glossary-sig: 76bd91ddd6156c40c6d16e287c380d6b1676861538ab470094bc7bd8f2ee0263
 msgid "发现不知道密钥的账本改写"
 msgstr "Detects ledger rewriting without knowing the key"
+
+#. provider: human:reviewed
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "发现元数据问题先修代码，重新 bump 一个预发布版本（如 `0.10.0rc2`），不要覆盖已上传文件。"
+msgstr "If metadata issues are found, revise the code first and bump a pre-release version again (e.g., `0.10.0rc2`), without overwriting uploaded files."
 
 msgid "发现元数据问题先修代码，重新 bump 一个预发布版本（如 `0.9.1rc2`），不要覆盖已上传文件。"
 msgstr "If metadata issues are found, revise the code first and bump a pre-release version again (e.g., `0.9.1rc2`), without overwriting uploaded files."
@@ -8880,6 +8904,12 @@ msgstr "Current correctness coverage is complete; performance optimization and s
 msgid "当前源码导入与上述规则一致，没有反向跨层依赖、包级/模块级循环或跨包私有导入。历史重构已经把 watch 编排上移到 `app/watch.py`，卸载策略改为字符串注入，扩展名常量集中到 `core/media.py`，`PhotoFile` 移到 `core`，NAS 导入编排移到 `sync/import_nas.py`，CLI 统一通过 `app/services.py` 访问业务服务。"
 msgstr "The current source code import adheres to the above rules, with no reverse cross-layer dependencies, package/module-level cycles, or private cross-package imports. Past refactoring has moved watch orchestration up to `app/watch.py`, changed uninstall strategies to string injection, centralized extension constant definitions into `core/media.py`; `PhotoFile` was moved to `core`; NAS import orchestration was moved to `sync/import_nas.py`; and CLI access to business services is unified through `app/services.py`."
 
+#. provider: human:reviewed
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "当前版本为 **0.10.0**（发布准备中）；上一版本 **0.9.1** 已于 2026-12-22 发布到 PyPI。推荐安装方式是 `uv tool install nas-photosync` 或 `pipx install nas-photosync`，源码运行和 Docker 镜像继续保留。0.9.1 已完成 TestPyPI 演练、SSH 签名 tag `v0.9.1`、GitHub Release 与 GHCR 镜像（`0.9.1` / `0.9` / `latest`，digest 一致且包含 attestation manifest）发布，`uv tool` 与 `pipx` 从正式 PyPI 安装、元数据与版本确认通过。"
+msgstr "The current version is **0.10.0** (release preparation in progress); the previous version, **0.9.1**, was released to PyPI on 2026-12-22. The recommended installation methods are `uv tool install nas-photosync` or `pipx install nas-photosync`; source code execution and Docker images remain available. Version 0.9.1 has completed TestPyPI testing, SSH-signed tag `v0.9.1` releases, GitHub Release and GHCR images (`0.9.1` / `0.9` / `latest` with consistent digests and attestation manifests), and `uv tool` and `pipx` installations from official PyPI, with metadata and version verification successfully confirmed."
+
 msgid "当前版本为 **0.9.1**，已于 2026-12-22 发布到 PyPI；上一版本 **0.9.0** 已于 2026-12-21 发布。推荐安装方式是 `uv tool install nas-photosync` 或 `pipx install nas-photosync`，源码运行和 Docker 镜像继续保留。0.9.1 已完成 TestPyPI 演练、SSH 签名 tag `v0.9.1`、GitHub Release 与 GHCR 镜像（`0.9.1` / `0.9` / `latest`，digest 一致且包含 attestation manifest）发布，`uv tool` 与 `pipx` 从正式 PyPI 安装、元数据与版本确认通过。"
 msgstr "The current version is **0.9.1**, released to PyPI on 2026-12-22; the previous version, **0.9.0**, was released on 2026-12-21. The recommended installation methods are `uv tool install nas-photosync` or `pipx install nas-photosync`; source code execution and Docker images remain available. Version 0.9.1 has completed TestPyPI testing, SSH-signed tag `v0.9.1` releases, GitHub Release and GHCR images (`0.9.1` / `0.9` / `latest` with consistent digests and attestation manifests), and `uv tool` and `pipx` installations from official PyPI, with metadata and version verification successfully confirmed."
 
@@ -10172,6 +10202,12 @@ msgstr "This tool processes **media files on camera cards** and uploads the orig
 msgid "本文件是 2026-12-19 本地静态安全审计对应工作包的**最终安全基线**：SEC-01～SEC-14 已全部完成，S0/S1/S2 全部收尾。审计原始报告与逐轮评审过程记录仅保存在本地 `docs/dev/archive/`，不纳入版本控制，也不作为当前验收证据；当前行为与安全边界以本文件、对应设计文档与用户文档为准。"
 msgstr "This document constitutes the **final safety baseline** for the local static security audit work package dated December 19, 2026: SEC-01 through SEC-14 have all been completed, and S0/S1/S2 tasks are fully concluded. Original audit reports and records of iterative review processes are stored exclusively locally in `docs/dev/archive/`; they are excluded from version control and do not serve as evidence for current acceptance. Current behavior and security boundaries are governed by this document, associated design documents, and user documentation."
 
+#. provider: human:reviewed
+#. glossary-sig: 279d5ae435f84f2faa0fdf2bdf47dd16c78bd96e2df034a6734d36bce364ac9e
+#, reviewed
+msgid "本文只描述每次发布的操作步骤。包名、Python 下限、产物内容、Trusted Publishing 与供应链的设计理由见 [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md) 与 [`security-hardening.md`](security-hardening.md)；开发环境初始化与完整质量门禁命令见 [`development.md`](development.md) §2.3；当前发布状态与版本验收记录见 [`roadmap.md`](roadmap.md) 与 `CHANGELOG.md`。示例命令中的 `0.10.0` 是版本示例，实际执行时替换为本次发布版本。"
+msgstr "This document describes only the operational steps for each release. The package name, minimum Python version, product contents, and design rationale for Trusted Publishing and the supply chain can be found in [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md) and [`security-hardening.md`](security-hardening.md); initialization of the development environment and complete quality gate commands are in [`development.md`](development.md) §2.3; current release Status and version acceptance records are in [`roadmap.md`](roadmap.md) and `CHANGELOG.md`. In the example commands, `0.10.0` is a version placeholder and should be replaced with the version for this release during actual execution."
+
 #. glossary-sig: 279d5ae435f84f2faa0fdf2bdf47dd16c78bd96e2df034a6734d36bce364ac9e
 msgid "本文只描述每次发布的操作步骤。包名、Python 下限、产物内容、Trusted Publishing 与供应链的设计理由见 [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md) 与 [`security-hardening.md`](security-hardening.md)；开发环境初始化与完整质量门禁命令见 [`development.md`](development.md) §2.3；当前发布状态与版本验收记录见 [`roadmap.md`](roadmap.md) 与 `CHANGELOG.md`。示例命令中的 `0.9.1` 是版本示例，实际执行时替换为本次发布版本。"
 msgstr "This document describes only the operational steps for each release. The package name, minimum Python version, product contents, and design rationale for Trusted Publishing and the supply chain can be found in [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md) and [`security-hardening.md`](security-hardening.md); initialization of the development environment and complete quality gate commands are in [`development.md`](development.md) §2.3; current release Status and version acceptance records are in [`roadmap.md`](roadmap.md) and `CHANGELOG.md`. In the example commands, `0.9.1` is a version placeholder and should be replaced with the version for this release during actual execution."
@@ -10725,6 +10761,12 @@ msgstr "Unified status categories are listed in Section 7 of [`docs/README.md`](
 #. glossary-sig: b04b9b384ff59f63ee8a9c7b762ff29c1f2896bec78fb943af57a9bdc70f47c5
 msgid "状态：已发布（0.9.1，2026-12-22；含 SEC-01～SEC-14 安全加固与 0.9.0 功能）"
 msgstr "Status: Published (0.9.1, 2026-12-22; includes security hardening SEC-01–SEC-14 and features from 0.9.0)"
+
+#. provider: human:reviewed
+#. glossary-sig: b04b9b384ff59f63ee8a9c7b762ff29c1f2896bec78fb943af57a9bdc70f47c5
+#, reviewed
+msgid "状态：已发布（0.9.1，2026-12-22；含 SEC-01～SEC-14 安全加固与 0.9.0 功能；0.10.0 发布准备中）"
+msgstr "Status: Published (0.9.1, 2026-12-22; includes security hardening SEC-01–SEC-14 and features from 0.9.0; 0.10.0 release preparation in progress)"
 
 #. glossary-sig: b04b9b384ff59f63ee8a9c7b762ff29c1f2896bec78fb943af57a9bdc70f47c5
 msgid "状态：已完成（SEC-01～SEC-14，S0/S1/S2 全部完成，发布链已随 0.8.0 / 0.9.0 / 0.9.1 完成线上验证）"
@@ -13191,6 +13233,12 @@ msgstr "Feiniu OS (fnOS)"
 
 msgid "飞牛 fnOS（Debian 12）"
 msgstr "Feiniu fnOS (Debian 12)"
+
+#. provider: human:reviewed
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "首个 PyPI 版本定为 0.5.1（Python 3.12 支持、打包完善、`system` 命令，足以区别于仅源码可用的 0.4.0），其后版本沿用同一流程发布，当前版本 0.10.0（发布准备中）。"
+msgstr "The initial PyPI release is version 0.5.1 (Python 3.12 support, improved packaging, `system` commands, sufficient to distinguish it from the source-only 0.4.0); subsequent releases follow the same process, with the current version being 0.10.0 (release preparation in progress)."
 
 msgid "首个 PyPI 版本定为 0.5.1（Python 3.12 支持、打包完善、`system` 命令，足以区别于仅源码可用的 0.4.0），其后版本沿用同一流程发布，当前版本 0.9.1（2026-12-22 已发布）。"
 msgstr "The initial PyPI release is version 0.5.1 (Python 3.12 support, improved packaging, `system` commands, sufficient to distinguish it from the source-only 0.4.0); subsequent releases follow the same process, with the current version being 0.9.1 (released on 2026-12-22)."

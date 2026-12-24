@@ -5,4 +5,4 @@
 都从这里读取，``devtools/checks/check-version.py`` 负责与 ``pyproject.toml`` 校验。
 """
 
-__version__ = "0.9.1"
+__version__ = "0.10.0"

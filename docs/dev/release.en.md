@@ -13,7 +13,7 @@
 > [`development.md`](development.en.md) (development environment, daily access control, and command list),
 > [`../user/install-linux-desktop.md`](../user/install-linux-desktop.en.md), [`../user/install-windows.md`](../user/install-windows.en.md)
 
-This document describes only the operational steps for each release. The package name, minimum Python version, product contents, and design rationale for Trusted Publishing and the supply chain can be found in [`design/pypi-distribution-design.md`](design/pypi-distribution-design.en.md) and [`security-hardening.md`](security-hardening.en.md); initialization of the development environment and complete quality gate commands are in [`development.md`](development.en.md) §2.3; current release Status and version acceptance records are in [`roadmap.md`](roadmap.en.md) and `CHANGELOG.md`. In the example commands, `0.9.1` is a version placeholder and should be replaced with the version for this release during actual execution.
+This document describes only the operational steps for each release. The package name, minimum Python version, product contents, and design rationale for Trusted Publishing and the supply chain can be found in [`design/pypi-distribution-design.md`](design/pypi-distribution-design.en.md) and [`security-hardening.md`](security-hardening.en.md); initialization of the development environment and complete quality gate commands are in [`development.md`](development.en.md) §2.3; current release Status and version acceptance records are in [`roadmap.md`](roadmap.en.md) and `CHANGELOG.md`. In the example commands, `0.10.0` is a version placeholder and should be replaced with the version for this release during actual execution.
 
 ---
 
@@ -36,7 +36,7 @@ Once a repository is configured, these steps do not need to be repeated for each
 3. Update version numbers:
 
    ```bash
-   uv version --bump patch     # For example, 0.9.0 -> 0.9.1; select based on actual changes, and automatically update pyproject.toml and uv.lock
+   uv version --bump minor     # For example, 0.9.1 -> 0.10.0; select based on actual changes, and automatically update pyproject.toml and uv.lock
    $EDITOR src/nas_photosync/core/version.py   # Synchronize __version__
    ```
 
@@ -155,13 +155,13 @@ nasphotosync watch --timeout 1
    ```bash
    uv tool install --default-index https://test.pypi.org/simple/ \
      --index https://pypi.org/simple/ --index-strategy unsafe-best-match \
-     --force nas-photosync==0.9.1
+     --force nas-photosync==0.10.0
    nasphotosync --version
    nasphotosync --help
    ```
 
 4. Check the TestPyPI page: README link, license, Python version, categories, file list;
-5. If metadata issues are found, revise the code first and bump a pre-release version again (e.g., `0.9.1rc2`), without overwriting uploaded files.
+5. If metadata issues are found, revise the code first and bump a pre-release version again (e.g., `0.10.0rc2`), without overwriting uploaded files.
 
 ---
 
@@ -171,21 +171,21 @@ nasphotosync watch --timeout 1
 2. Tag and push (explicit authorization required for this step):
 
    ```bash
-   git tag -s v0.9.1 -m "NAS PhotoSync 0.9.1"
-   git tag -v v0.9.1   # Validate signatures
-   git push origin v0.9.1
+   git tag -s v0.10.0 -m "NAS PhotoSync 0.10.0"
+   git tag -v v0.10.0   # Validate signatures
+   git push origin v0.10.0
    ```
 
    If no signing key is configured locally, `git tag -a` can be used temporarily, but a signing policy should be established as soon as possible and noted in the release record; tag protection rules and environment approval must still be enforced.
 
 3. `release.yml` triggers official PyPI releases only on `push` `v*` tag events, while `workflow_dispatch` (`target=testpypi`) is used solely for dry runs; before building, verify that the tag commit belongs to the `master` history and matches the version, then proceed with build → `twine check` → smoke test to generate `SHA256SUMS`, followed by manual approval in the `pypi` environment and a final review via `sha256sum -c` before publishing to PyPI;
-4. The smoke job of `docker.yml` builds and checks the default, WebDAV, and Timezone image variants on PRs and manual triggers; the publish job verifies that the tag belongs to the `origin/master` history and matches the version, then logs into GHCR and builds both the default image and the Timezone variant: stable versions publish the default image as `<version>`, `<major>.<minor>`, and `:latest`, and the Timezone variant as `<version>-timezone`, `<major>.<minor>-timezone`, and `:latest-timezone`, both accompanied by provenance (`mode=max`) and SBOM attestation; pre-release versions (e.g., `v0.9.1rc1`) only publish explicit `:<version>` and `:<version>-timezone` pre-release tags and do not move `:latest`, `:<major>.<minor>`, or their `-timezone` tags; no official `-webdav` tag is published, and the WebDAV extra is enabled only through local `WITH_WEBDAV=1` builds;
+4. The smoke job of `docker.yml` builds and checks the default, WebDAV, and Timezone image variants on PRs and manual triggers; the publish job verifies that the tag belongs to the `origin/master` history and matches the version, then logs into GHCR and builds both the default image and the Timezone variant: stable versions publish the default image as `<version>`, `<major>.<minor>`, and `:latest`, and the Timezone variant as `<version>-timezone`, `<major>.<minor>-timezone`, and `:latest-timezone`, both accompanied by provenance (`mode=max`) and SBOM attestation; pre-release versions (e.g., `v0.10.0rc1`) only publish explicit `:<version>` and `:<version>-timezone` pre-release tags and do not move `:latest`, `:<major>.<minor>`, or their `-timezone` tags; no official `-webdav` tag is published, and the WebDAV extra is enabled only through local `WITH_WEBDAV=1` builds;
 5. Write release notes in GitHub Releases based on `CHANGELOG.md`; confirm that the `SHA256SUMS` before and after release matches the `digests.sha256` in the PyPI JSON API;
 6. Post-release verification:
 
    ```bash
-   uv tool install --force nas-photosync==0.9.1
-   pipx install --force nas-photosync==0.9.1
+   uv tool install --force nas-photosync==0.10.0
+   pipx install --force nas-photosync==0.10.0
    nasphotosync --version
    ```
 
