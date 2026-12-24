@@ -36,10 +36,10 @@
 
 ### 2.1 辅助探测（可选）
 
-协议行为与错误映射可用 `devtools/webdav_probe.py` 先在专用测试根目录做只读/隔离探测；只操作显式指定的 `--test-root`，默认严格校验 TLS：
+协议行为与错误映射可用 `devtools/probes/webdav_probe.py` 先在专用测试根目录做只读/隔离探测；只操作显式指定的 `--test-root`，默认严格校验 TLS：
 
 ```bash
-uv run python devtools/webdav_probe.py \
+uv run python devtools/probes/webdav_probe.py \
   --url https://<nas-host>:5006 \
   --username <nas-user> \
   --password-file ~/.config/nas-photosync/webdav.pass \

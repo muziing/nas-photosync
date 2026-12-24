@@ -4,7 +4,7 @@
     创建 NAS PhotoSync Windows 实机验收所需的测试目录和配置。
 
 .DESCRIPTION
-    读取 devtools/windows/config.win-e2e.example.yaml，替换 NAS、SSH 和测试
+    读取 devtools/smoke/windows/config.win-e2e.example.yaml，替换 NAS、SSH 和测试
     目录占位符，生成独立的测试配置。脚本同时创建：
 
     - 模拟 SD 卡目录（含 DCIM 与 3 张假照片）；
@@ -47,11 +47,11 @@
     覆盖已存在的测试配置。
 
 .EXAMPLE
-    powershell -ExecutionPolicy Bypass -File devtools\windows\setup-win-e2e.ps1 `
+    powershell -ExecutionPolicy Bypass -File devtools\smoke\windows\setup-win-e2e.ps1 `
         -NasHost 192.168.1.10 -NasUser NAS_USER
 
 .EXAMPLE
-    powershell -ExecutionPolicy Bypass -File devtools\windows\setup-win-e2e.ps1 `
+    powershell -ExecutionPolicy Bypass -File devtools\smoke\windows\setup-win-e2e.ps1 `
         -TestRoot "$env:TEMP\NAS PhotoSync Win Test" -Force
 #>
 [CmdletBinding()]
@@ -110,7 +110,7 @@ if (($NasPort -lt 1) -or ($NasPort -gt 65535)) {
 }
 $RemoteRoot = $RemoteRoot.TrimEnd('/')
 
-$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
 $TemplatePath = Join-Path $PSScriptRoot 'config.win-e2e.example.yaml'
 
 if (-not (Test-Path -LiteralPath $TemplatePath)) {
@@ -207,6 +207,6 @@ $HostKeyPattern = if ($NasPort -eq 22) {
     "[$NasHost]:$NasPort"
 }
 Write-Host "  2. 确认主机密钥: ssh-keygen -F `"$HostKeyPattern`" -f `"$KnownHosts`""
-Write-Host "  3. 运行自动化检查: powershell -ExecutionPolicy Bypass -File devtools\windows\run-win-smoke.ps1 -TestRoot `"$TestRoot`""
+Write-Host "  3. 运行自动化检查: powershell -ExecutionPolicy Bypass -File devtools\smoke\windows\run-win-smoke.ps1 -TestRoot `"$TestRoot`""
 Write-Host "  4. 按 docs\dev\test-plans\windows-test-plan.md 逐项执行实机验收"
 Write-Host ''

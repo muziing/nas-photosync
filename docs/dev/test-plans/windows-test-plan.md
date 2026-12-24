@@ -14,7 +14,7 @@
 >
 > 适用范围：Windows 10/11，Python 3.12+，uv，系统 OpenSSH Client（SFTP 后端）。
 > 目标：在不影响生产照片和账本的前提下，完成 `nasphotosync watch` 的 Windows 实机回归。
-> 工具：`devtools/windows/config.win-e2e.example.yaml`、`devtools/windows/setup-win-e2e.ps1`、`devtools/windows/run-win-smoke.ps1`、`devtools/windows/run-win-functional-smoke.ps1`。
+> 工具：`devtools/smoke/windows/config.win-e2e.example.yaml`、`devtools/smoke/windows/setup-win-e2e.ps1`、`devtools/smoke/windows/run-win-smoke.ps1`、`devtools/smoke/windows/run-win-functional-smoke.ps1`。
 
 ---
 
@@ -83,7 +83,7 @@ Windows 不设计 udev 自动触发、自动卸载、MTP/PTP、开机自启；�
 获取代码可用 Git bundle（保留历史）或 zip 快照；交付包旁可附 SHA-256 校验值。创建隔离环境：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File devtools\windows\setup-win-e2e.ps1 `
+powershell -ExecutionPolicy Bypass -File devtools\smoke\windows\setup-win-e2e.ps1 `
     -NasHost YOUR_NAS_HOST -NasPort 22 -NasUser YOUR_NAS_USER
 ```
 
@@ -104,9 +104,9 @@ OpenSSH 对默认端口 22 使用纯主机名记录，非默认端口才使用 `
 ## 4. 自动化冒烟
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File devtools\windows\run-win-smoke.ps1
+powershell -ExecutionPolicy Bypass -File devtools\smoke\windows\run-win-smoke.ps1
 # 需要同时检查代码风格和类型时：
-powershell -ExecutionPolicy Bypass -File devtools\windows\run-win-smoke.ps1 -IncludeLint
+powershell -ExecutionPolicy Bypass -File devtools\smoke\windows\run-win-smoke.ps1 -IncludeLint
 ```
 
 脚本检查 uv、依赖同步、CLI 导入、时区数据、watch 帮助与全量测试。Windows 跳过大量 POSIX 用例，因此全量测试固定使用 `--no-cov`，覆盖率门禁只在 Linux 覆盖率作业执行。通过标准：脚本输出全部通过；测试无 failed/error；允许 skipped，但需记录原因（Windows 与 Linux 跳过集合不同，以“无失败、无错误”为准）。脚本在开始前把本进程 `[Console]::OutputEncoding`、`[Console]::InputEncoding` 与 `$OutputEncoding` 统一为 UTF-8 无 BOM，日志使用单一 UTF-8 无 BOM、LF 行尾写入函数；日志保存在测试目录 logs 下，可用 `Get-Content -Encoding UTF8` 查看，冒烟后确认日志可严格按 UTF-8 解码、无 NUL 且中文 `watch --help` 可读：
@@ -114,9 +114,9 @@ powershell -ExecutionPolicy Bypass -File devtools\windows\run-win-smoke.ps1 -Inc
 与 Linux 对称的功能冒烟使用共享 Python 核心，不访问真实 NAS/真实读卡器，隔离目录默认自动清理：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File devtools\windows\run-win-functional-smoke.ps1
+powershell -ExecutionPolicy Bypass -File devtools\smoke\windows\run-win-functional-smoke.ps1
 # 可选真实卡只读检查与三后端隔离目录：
-powershell -ExecutionPolicy Bypass -File devtools\windows\run-win-functional-smoke.ps1 `
+powershell -ExecutionPolicy Bypass -File devtools\smoke\windows\run-win-functional-smoke.ps1 `
     -Backends local,sftp,webdav -RealCard E:\
 ```
 
@@ -132,7 +132,7 @@ Get-Content -LiteralPath $log.FullName -Encoding UTF8 -TotalCount 20
 ```powershell
 Remove-Item Env:PYTHONUTF8 -ErrorAction SilentlyContinue
 Remove-Item Env:PYTHONIOENCODING -ErrorAction SilentlyContinue
-powershell -ExecutionPolicy Bypass -File devtools\windows\run-win-smoke.ps1 -TestRoot $TestRoot -KeepPythonEnv
+powershell -ExecutionPolicy Bypass -File devtools\smoke\windows\run-win-smoke.ps1 -TestRoot $TestRoot -KeepPythonEnv
 uv run pytest tests/integration/test_webdav_probe.py tests/integration/test_scripts.py --no-cov
 ```
 

@@ -17,13 +17,13 @@
 
 ## 1. 目的与定位
 
-本文是跨平台功能冒烟脚本 `devtools/functional_smoke.py` 的流程、隔离约束和
+本文是跨平台功能冒烟脚本 `devtools/smoke/functional_smoke.py` 的流程、隔离约束和
 覆盖边界说明。脚本用隔离的配置、状态、缓存、日志与合成相机卡复用主要用户
 行为，Linux 与 Windows 共用同一套 Python 流程核心 `devtools/smoke/`：
 
-- `devtools/functional_smoke.py`：统一跨平台入口；
-- `devtools/linux_smoke.py`：保留原有 Linux 命令形式的薄包装；
-- `devtools/windows/run-win-functional-smoke.ps1`：Windows 薄包装，统一
+- `devtools/smoke/functional_smoke.py`：统一跨平台入口；
+- `devtools/smoke/linux_smoke.py`：保留原有 Linux 命令形式的薄包装；
+- `devtools/smoke/windows/run-win-functional-smoke.ps1`：Windows 薄包装，统一
   控制台/管道 UTF-8 编码后调用共享 Python 入口。
 
 适合在以下场景执行：
@@ -88,7 +88,7 @@
 - 清理前再次确认标记文件存在，然后只删除脚本创建的隔离根目录；
   标记缺失时拒绝删除并报告失败；
 - SFTP 清理通过严格主机密钥校验的 `ssh` 执行；WebDAV 清理复用
-  `devtools/webdav_probe.py` 的认证/TLS 客户端递归 `DELETE`。
+  `devtools/probes/webdav_probe.py` 的认证/TLS 客户端递归 `DELETE`。
 
 默认结束后清理本地和远程测试目录；失败时也会尝试清理。使用 `--keep` 可保留
 本地根目录和远程隔离目录用于排障，排障后需自行按路径确认并删除。
@@ -104,9 +104,9 @@
 只测试 `local` 后端，不需要 NAS 或真实 SD 卡：
 
 ```bash
-uv run python devtools/functional_smoke.py
+uv run python devtools/smoke/functional_smoke.py
 # 兼容原有入口
-uv run python devtools/linux_smoke.py
+uv run python devtools/smoke/linux_smoke.py
 ```
 
 ### 3.2 Linux 三后端 + 真实卡只读检查
@@ -115,7 +115,7 @@ uv run python devtools/linux_smoke.py
 
 ```bash
 STAMP="$(date +%Y%m%d-%H%M%S)"
-uv run python devtools/functional_smoke.py \
+uv run python devtools/smoke/functional_smoke.py \
   --backends local,sftp,webdav \
   --real-card "/run/media/$USER/SD_CARD" \
   --sftp-config ~/.config/nas-photosync/config.yaml \
@@ -127,13 +127,13 @@ uv run python devtools/functional_smoke.py \
 ### 3.3 Windows
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File devtools\windows\run-win-functional-smoke.ps1
-powershell -ExecutionPolicy Bypass -File devtools\windows\run-win-functional-smoke.ps1 `
+powershell -ExecutionPolicy Bypass -File devtools\smoke\windows\run-win-functional-smoke.ps1
+powershell -ExecutionPolicy Bypass -File devtools\smoke\windows\run-win-functional-smoke.ps1 `
   -Backends local,sftp,webdav -RealCard E:\
 ```
 
 Windows 包装只设置控制台/管道 UTF-8 编码并透传参数到
-`devtools/functional_smoke.py`；`-TestRoot`、`-SftpConfig`、`-SftpRemoteRoot`、
+`devtools/smoke/functional_smoke.py`；`-TestRoot`、`-SftpConfig`、`-SftpRemoteRoot`、
 `-WebdavConfig`、`-WebdavRemoteRoot`、`-Keep`、`-VerboseOutput` 与
 `-ExtraArgs` 对应共享入口参数。
 

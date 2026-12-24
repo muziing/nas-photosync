@@ -10,7 +10,7 @@
 # 脚本放在 devtools/ 下，仅维护者本地使用，不随 sdist 分发。
 #
 # 用法：
-#   devtools/deploy-docs.sh [--dry-run]
+#   devtools/ops/deploy-docs.sh [--dry-run]
 #
 # 配置项（环境变量或配置文件）：
 #   DOCS_DEPLOY_HOST         必填，目标主机（ECS 公网 IP 或域名）
@@ -29,7 +29,7 @@ set -euo pipefail
 
 usage() {
     cat <<'EOF'
-用法：devtools/deploy-docs.sh [--dry-run]
+用法：devtools/ops/deploy-docs.sh [--dry-run]
 
   --dry-run   仅构建并显示 rsync 将要做出的变更（不写入远端）
   -h, --help  显示本帮助
@@ -139,7 +139,7 @@ if ! command -v rsync >/dev/null 2>&1; then
 fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
+REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd -P)"
 cd "$REPO_ROOT"
 
 printf '==> 构建文档站点：uv run --locked mkdocs build --strict\n'

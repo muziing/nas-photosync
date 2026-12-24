@@ -2,6 +2,12 @@
 
 本文件记录用户可见的变化。格式参考[Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循`MAJOR.MINOR.PATCH`；0.x 阶段的 MINOR 版本可能包含行为调整。只记录软件行为与分发变化；文档同步随对应功能交付，不单列条目。
 
+## [Unreleased]
+
+### 变更
+
+- 按职责整理仓库 `devtools/` 为 `checks/`、`release/`、`smoke/`、`probes/` 与 `ops/` 子目录，仅迁移文件并同步工作流、测试与文档引用，不改变开发校验、冒烟及发布工具的行为。
+
 ## [0.9.1] - 2026-12-22
 
 ### 修复

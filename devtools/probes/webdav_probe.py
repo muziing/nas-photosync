@@ -32,7 +32,7 @@ WebDAV 实机探测脚本
 
 用法示例::
 
-    python3 devtools/webdav_probe.py \\
+    python3 devtools/probes/webdav_probe.py \\
         --url https://192.168.1.10:5006 \\
         --username your-user \\
         --password-file ~/.config/nas-photosync/webdav.pass \\

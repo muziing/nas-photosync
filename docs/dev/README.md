@@ -116,7 +116,7 @@
 - 历史迁移、实施记录和评审结论不作为当前实现依据；需要保留时明确标注历史或移到本地 `docs/dev/archive/`（已被 `.gitignore` 与 sdist 排除，不提交跟踪）；
 - 站点内互相链接使用相对链接；引用不进入文档站点的仓库文件（如 `docs/README.md`、`AGENTS.md`、`scripts/README.md`、`devtools/README.md`、`.github/workflows/*`）时使用 GitHub 仓库绝对 URL，并在链接文字中标注“GitHub 仓库文件”；
 - 修改文档后运行 [`development.md`](development.md) §2.3 中的文档检查命令（文档链接、元数据/路径引用、`mkdocs build --strict`）；
-- 模块/类/函数 docstring 由 `devtools/check-docstrings.py` 检查，pre-commit 自动执行。
+- 模块/类/函数 docstring 由 `devtools/checks/check-docstrings.py` 检查，pre-commit 自动执行。
 
 ---
 

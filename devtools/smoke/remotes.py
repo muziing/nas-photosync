@@ -191,10 +191,10 @@ def resolve_webdav_settings(args: argparse.Namespace) -> WebDavSettings | None:
 
 
 def load_webdav_probe() -> Any:
-    """导入同目录的 WebDAV 探测脚本，复用安全密码读取与 TLS 客户端。"""
-    devtools_dir = str(Path(__file__).resolve().parent.parent)
-    if devtools_dir not in sys.path:
-        sys.path.insert(0, devtools_dir)
+    """导入 probes/ 下的 WebDAV 探测脚本，复用安全密码读取与 TLS 客户端。"""
+    probes_dir = str(Path(__file__).resolve().parent.parent / "probes")
+    if probes_dir not in sys.path:
+        sys.path.insert(0, probes_dir)
     import webdav_probe
 
     return webdav_probe

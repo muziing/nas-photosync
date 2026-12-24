@@ -41,13 +41,13 @@
 | SEC-04 | S0 | CI/发布供应链固定与最小权限 | `.github/workflows/`、`pyproject.toml`、`.pre-commit-config.yaml` |
 | SEC-05 | S1 | 账本完整性、事件 schema 与 outbox 原子性 | `ledger/client.py`、`storage/ledger_store.py`、`core/events.py`、`sync/card_verify.py` |
 | SEC-06 | S1 | 本地敏感文件权限、配置原子写、锁与临时文件 | `core/fsutil.py`、`storage/`、`app/config.py`、`platforms/locking.py` |
-| SEC-07 | S1 | SSH/WebDAV 校验、凭据处理与探测工具 | `app/runtime.py`、`target/sftp.py`、`target/webdav.py`、`devtools/webdav_probe.py` |
+| SEC-07 | S1 | SSH/WebDAV 校验、凭据处理与探测工具 | `app/runtime.py`、`target/sftp.py`、`target/webdav.py`、`devtools/probes/webdav_probe.py` |
 | SEC-08 | S1 | 外部命令、挂载与脚本参数加固 | `target/local.py`、`source/detector.py`、`platforms/`、`scripts/` |
 | SEC-09 | S1 | Docker 工作流权限、构建上下文与镜像固定 | `Dockerfile`、`.dockerignore`、`.github/workflows/docker.yml`、`docker/` |
 | SEC-10 | S1 | 媒体/网络不可信输入资源上限 | `media/exif.py`、`media/heif.py`、`target/webdav.py`、`storage/journal.py` |
 | SEC-11 | S1 | 文件名跨平台清洗与终端/日志控制字符转义 | `core/filenames.py`、`cli/`、`app/logging.py`、`platforms/` |
 | SEC-12 | S1 | 快速跳过与 `verify-card` 信任边界 | `sync/fastskip*.py`、`storage/sqlite.py`、`storage/manifest.py`、`sync/card_verify.py` |
-| SEC-13 | S2 | 数值解析、watch 信号与 Windows 脚本健壮性 | `app/config_parsers.py`、`app/watch*.py`、`cli/parser.py`、`devtools/windows/` |
+| SEC-13 | S2 | 数值解析、watch 信号与 Windows 脚本健壮性 | `app/config_parsers.py`、`app/watch*.py`、`cli/parser.py`、`devtools/smoke/windows/` |
 | SEC-14 | S2 | Docker Compose、发布标签与文档/验收收尾 | `.github/workflows/`、`docker/compose.example.yaml`、`docs/` |
 
 ---

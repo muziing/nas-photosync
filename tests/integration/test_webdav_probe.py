@@ -27,7 +27,7 @@ from urllib.parse import unquote, urlsplit
 import pytest
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-PROBE_SCRIPT = PROJECT_ROOT / "devtools" / "webdav_probe.py"
+PROBE_SCRIPT = PROJECT_ROOT / "devtools" / "probes" / "webdav_probe.py"
 DEV_SCRIPTS_AVAILABLE = PROBE_SCRIPT.is_file()
 requires_probe_script = pytest.mark.skipif(
     not DEV_SCRIPTS_AVAILABLE,

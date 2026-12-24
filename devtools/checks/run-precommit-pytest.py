@@ -3,7 +3,7 @@
 pre-commit 使用的跨平台 pytest 入口
 
 POSIX 平台按项目默认配置运行完整测试并收集行/分支覆盖率，随后由
-``devtools/check-coverage.py`` 执行门禁；Windows 平台与 CI 策略一致，
+``devtools/checks/check-coverage.py`` 执行门禁；Windows 平台与 CI 策略一致，
 传入 ``--no-cov``（大量 POSIX 专属用例会跳过，覆盖率无法达到 99%）。
 默认通过 ``pytest-xdist`` 以 ``-n auto --dist loadfile`` 多核并行运行并按
 文件分组，减少模块级状态相互干扰。子进程统一设置 ``PYTHONUTF8=1``，

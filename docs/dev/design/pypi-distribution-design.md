@@ -67,7 +67,7 @@
 ## 4. 版本号策略
 
 - 采用 `MAJOR.MINOR.PATCH`，0.x 阶段 MINOR 允许包含行为变化；
-- 版本号在 `pyproject.toml` 的 `version` 与 `src/nas_photosync/core/version.py::__version__` 双处同步维护，不一致由测试和 `devtools/check-version.py` 拦截；`__init__.py` 只做 re-export；
+- 版本号在 `pyproject.toml` 的 `version` 与 `src/nas_photosync/core/version.py::__version__` 双处同步维护，不一致由测试和 `devtools/checks/check-version.py` 拦截；`__init__.py` 只做 re-export；
 - Git tag 固定为 `v<version>`，发布 workflow 校验 tag 与版本一致，且 tag 提交位于 `master` 历史；
 - 不引入 `hatch-vcs` 或动态版本：`uv_build` 不支持 `dynamic = ["version"]`，为保持后端简单，继续使用静态版本 + 一致性检查，不做全自动版本号推导；
 - 首个 PyPI 版本定为 0.5.1（Python 3.12 支持、打包完善、`system` 命令，足以区别于仅源码可用的 0.4.0），其后版本沿用同一流程发布，当前版本 0.9.1（2026-12-22 已发布）。
@@ -88,7 +88,7 @@
 - 包含 `pyproject.toml`、`uv.lock`、`README.md`、`README.en.md`、`LICENSE`、`CHANGELOG.md`、`SECURITY.md`、`CONTRIBUTING.md`；
 - 包含 `src/**`、`tests/**`、面向用户的 `scripts/**`、`docker/**`、`docs/**`、`hooks/**`、`overrides/**`、`mkdocs.yml`；
 - 排除项目根目录 `devtools/**`（开发/CI/发布校验脚本，不对外分发）、缓存、构建产物、个人笔记与过程文档（`docs/dev/archive/**`、`docs/dev/progress.md`）、覆盖率与数据库；
-- 实现方式为 `[tool.uv.build-backend] source-include` + `source-exclude` + 默认排除，完整清单以 `pyproject.toml` 与 `devtools/check-sdist.py` 为准；`devtools/check-wheel.py` 与 `devtools/check-sdist.py` 在 CI 与发布前校验必需内容与禁止内容；从 sdist 构建的 wheel 必须与直接构建的 wheel 文件集合一致。
+- 实现方式为 `[tool.uv.build-backend] source-include` + `source-exclude` + 默认排除，完整清单以 `pyproject.toml` 与 `devtools/release/check-sdist.py` 为准；`devtools/release/check-wheel.py` 与 `devtools/release/check-sdist.py` 在 CI 与发布前校验必需内容与禁止内容；从 sdist 构建的 wheel 必须与直接构建的 wheel 文件集合一致。
 
 ### 5.3 WebDAV 可选 extra
 
@@ -101,7 +101,7 @@ webdav = ["httpx>=0.29,<1"]
 
 - 基础安装不安装 httpx 及其传递依赖；WebDAV 源码仍随基础 wheel 分发，不拆独立发行包；
 - `target/webdav.py` 顶层不导入 httpx，只在构造后端时延迟导入；缺失时抛出带 `pip install 'nas-photosync[webdav]'` 提示的错误；`doctor --offline` 在 `backend: webdav` 时报告可选依赖缺失，`--help`、`config init` 与 `sftp`/`local` 流程不受影响；
-- `devtools/check-wheel.py` 检查 `Provides-Extra: webdav`、带 `extra == 'webdav'` marker 的 `Requires-Dist`，并确认基础依赖不含 httpx；CI/发布分别验证基础安装与 `[webdav]` 安装；
+- `devtools/release/check-wheel.py` 检查 `Provides-Extra: webdav`、带 `extra == 'webdav'` marker 的 `Requires-Dist`，并确认基础依赖不含 httpx；CI/发布分别验证基础安装与 `[webdav]` 安装；
 - 默认 Docker 镜像保持基础安装，不自动增加镜像体积；容器内使用原生 WebDAV 通过 `WITH_WEBDAV=1` 构建参数自行构建，不发布官方 `-webdav` 镜像 tag。
 
 协议语义、配置与实机验收见 [`webdav-backend-design.md`](webdav-backend-design.md) 与 [`../test-plans/fnos-webdav-test-plan.md`](../test-plans/fnos-webdav-test-plan.md)。

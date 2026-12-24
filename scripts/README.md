@@ -28,6 +28,6 @@
 - `pyproject.toml` 的 `source-include` 包含 `scripts/**`，并对`devtools/**` 做 `source-exclude`；
 - 因此 sdist 只包含面向用户的脚本，wheel 不包含任何 `scripts/` 或`devtools/` 文件；
 - sdist 同时包含 `src/nas_photosync/`，`scripts/install-*.sh` 从其中直接读取udev/systemd 模板，不再在 `scripts/` 保留副本；
-- `devtools/check-sdist.py` 会检查必需用户脚本与包内模板存在并拒绝 `devtools/` 内容；
+- `devtools/release/check-sdist.py` 会检查必需用户脚本与包内模板存在并拒绝 `devtools/` 内容；
 - 安装/卸载/诊断脚本在 `source` 公共脚本前以及渲染模板前校验脚本目录及其全部父目录链（直到 `/`）、公共文件、消息目录与模板的所有者/权限；渲染显式检查 ASCII/C1 控制字符并用 EXIT trap 清理失败临时文件；特权命令使用`/usr/bin/...` 绝对路径并设置干净 `PATH`；
 - 不含专用硬件和真实 NAS 的脚本检查由`tests/integration/test_scripts.py` 覆盖。
