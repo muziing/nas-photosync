@@ -193,7 +193,7 @@ NAS_PHOTOSYNC_IMAGE=nas-photosync:local-webdav \
 ```bash
 # -t 指定要导出的本地镜像 tag；默认输出到当前目录的 nas-photosync-local.tar.gz
 scripts/export-image.sh -t nas-photosync:local
-# 生成 nas-photosync-local.tar.gz（约 190 MB）
+# 生成 nas-photosync-local.tar.gz（约 110 MB）
 ```
 
 拷贝到 NAS 后载入并启动：

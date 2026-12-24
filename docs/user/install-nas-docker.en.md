@@ -266,7 +266,7 @@ Export a compressed tarball on any machine that already has the image:
 ```bash
 # -t selects the local image tag; the default output is nas-photosync-local.tar.gz in the current directory
 scripts/export-image.sh -t nas-photosync:local
-# writes nas-photosync-local.tar.gz (about 190 MB)
+# writes nas-photosync-local.tar.gz (about 110 MB)
 ```
 
 Copy it to the NAS, load it, and start the container:

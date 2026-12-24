@@ -77,9 +77,11 @@ def test_dockerfile_webdav_build_arg_is_opt_in() -> None:
 
     assert re.search(r"^ARG WITH_WEBDAV=0$", text, re.MULTILINE)
     assert text.count("--extra webdav") == 1
-    assert re.search(r"0\)\s+uv sync --locked --no-dev --no-editable ;;", text)
     assert re.search(
-        r"1\)\s+uv sync --locked --no-dev --no-editable --extra webdav ;;",
+        r"0\)\s+uv sync --locked --no-dev --no-editable --no-cache ;;", text
+    )
+    assert re.search(
+        r"1\)\s+uv sync --locked --no-dev --no-editable --no-cache --extra webdav ;;",
         text,
     )
     assert re.search(
@@ -88,7 +90,30 @@ def test_dockerfile_webdav_build_arg_is_opt_in() -> None:
     )
     # --locked 校验 pyproject.toml 与 uv.lock 一致；镜像构建不再使用较弱的 --frozen
     assert "--frozen" not in text
-    assert text.count("uv sync --locked --no-dev --no-editable") == 2
+    assert text.count("uv sync --locked --no-dev --no-editable --no-cache") == 2
+
+
+def test_dockerfile_build_stage_keeps_build_artifacts_out_of_runtime() -> None:
+    """builder 阶段使用 uv 安装依赖，runtime 只复制 venv 与 LICENSE"""
+    text = DOCKERFILE.read_text(encoding="utf-8")
+    builder = text.split("FROM ${PYTHON_IMAGE} AS builder", 1)[1].split(
+        "FROM ${PYTHON_IMAGE} AS runtime", 1
+    )[0]
+    runtime = text.split("FROM ${PYTHON_IMAGE} AS runtime", 1)[1]
+
+    # 构建工具与源码只进入 builder，且不在最终镜像中留下 uv 缓存或字节码
+    assert "COPY --from=uv /uv /uvx /bin/" in builder
+    assert "COPY src ./src" in builder
+    assert "UV_COMPILE_BYTECODE=0" in builder
+    assert "--no-cache" in builder
+    assert "COPY --from=uv /uv /uvx /bin/" not in runtime
+    assert "COPY src ./src" not in runtime
+    assert "uv sync" not in runtime
+    assert "COPY --from=builder /app/.venv /app/.venv" in runtime
+    assert "COPY LICENSE /app/LICENSE" in runtime
+    assert "UV_COMPILE_BYTECODE" not in runtime
+    assert "PYTHONDONTWRITEBYTECODE=1" in runtime
+    assert 'PATH="/app/.venv/bin:${PATH}"' in runtime
 
 
 def test_dockerfile_pins_base_images_and_protects_app() -> None:
