@@ -182,10 +182,6 @@ def _legacy_get(config: Any, key: str) -> Any:
     return _MISSING
 
 
-class ConfigVersionError(ValueError):
-    """配置文件版本不受支持或无法迁移"""
-
-
 def deprecated_config_keys(loaded: dict[str, Any]) -> list[str]:
     """
     找出配置中已废弃或不再支持的键路径

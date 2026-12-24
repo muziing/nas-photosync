@@ -180,7 +180,7 @@ Derivation rules developers need to know:
 2. When validation is required, add properties or parsing functions in `app/config.py` / `config_parsers.py` / `config_models.py` to clearly define fallback/exception strategies for illegal values.
 3. Consume configurations in `app/runtime.py` or `sync/pipeline.py`; do not directly read YAML in business modules.
 4. Update field descriptions, default values, and applicable Platforms for [`../user/configuration.md`](../user/configuration.en.md) and synchronize the English mirror.
-5. Add default values, illegal value checks, configuration merging, and migration tests in `tests/app/test_config.py` or `test_config_edge.py`.
+5. Add default values, illegal value checks, configuration merging, and migration tests in `tests/app/test_config.py`.
 
 ---
 

@@ -15,19 +15,14 @@ from pathlib import Path
 from typing import cast
 
 from nas_photosync.app.config import Config
-from nas_photosync.app.config_parsers import _parse_watch_override
 from nas_photosync.app.hooks import (
-    HOOK_WATCH_STATUS_CONFIG_ERROR,
-    HOOK_WATCH_STATUS_PREFLIGHT_FAILED,
     HOOK_WATCH_STATUS_TIMEOUT,
 )
 from nas_photosync.app.runner import run
 from nas_photosync.app.watch import (
-    _apply_eject_override,
-    _emit_watch_hook,
     _monotonic,
     _notify_watch_issue,
-    _preflight,
+    _prepare_watch_run,
     _scan_candidates,
     _sleep,
     _sleep_interruptible,
@@ -125,91 +120,20 @@ def watch_loop(
         进程退出码：0 正常停止、1 同步失败、2 配置/环境错误、3 等待超时、
         130 用户中断
     """
-    try:
-        settings = config.watch_settings()
-    except ValueError as exc:
-        logger.error("Invalid watch configuration: %s", exc)
-        _notify_watch_issue(
-            config,
-            notify_func,
-            tr("watch configuration error"),
-            str(exc),
-            hook_status=HOOK_WATCH_STATUS_CONFIG_ERROR,
-            hook_detail=str(exc),
-        )
+    options = _prepare_watch_run(
+        config,
+        timeout=timeout,
+        interval=interval,
+        eject=eject,
+        notify_func=notify_func,
+    )
+    if options is None:
         return 2
-
-    poll_interval = (
-        settings.poll_interval_sec
-        if interval is None
-        else _parse_watch_override(interval)
-    )
-    wait_timeout = (
-        settings.timeout_sec if timeout is None else _parse_watch_override(timeout)
-    )
+    settings = options.settings
+    poll_interval = options.poll_interval
+    wait_timeout = options.wait_timeout
     loop_interval = settings.loop_interval_sec
     removed_settle = settings.removed_settle_sec
-
-    if poll_interval is None:
-        logger.error("Poll interval must be a finite number within range: %r", interval)
-        _emit_watch_hook(
-            config,
-            status=HOOK_WATCH_STATUS_CONFIG_ERROR,
-            exit_code=2,
-            detail=f"poll interval must be a finite number within range: {interval!r}",
-        )
-        return 2
-    if wait_timeout is None:
-        logger.error("Wait timeout must be a finite number within range: %r", timeout)
-        _emit_watch_hook(
-            config,
-            status=HOOK_WATCH_STATUS_CONFIG_ERROR,
-            exit_code=2,
-            detail=f"wait timeout must be a finite number within range: {timeout!r}",
-        )
-        return 2
-    if poll_interval <= 0:
-        logger.error("Poll interval must be greater than 0: %s", poll_interval)
-        _emit_watch_hook(
-            config,
-            status=HOOK_WATCH_STATUS_CONFIG_ERROR,
-            exit_code=2,
-            detail=f"poll interval must be greater than 0: {poll_interval:g}",
-        )
-        return 2
-    if wait_timeout < 0:
-        logger.error(
-            "Wait timeout must be greater than or equal to 0: %s", wait_timeout
-        )
-        _emit_watch_hook(
-            config,
-            status=HOOK_WATCH_STATUS_CONFIG_ERROR,
-            exit_code=2,
-            detail=(
-                f"wait timeout must be greater than or equal to 0: {wait_timeout:g}"
-            ),
-        )
-        return 2
-    if not _apply_eject_override(config, eject):
-        _notify_watch_issue(
-            config,
-            notify_func,
-            tr("watch argument error"),
-            tr("Invalid eject option; check --no-eject and related arguments."),
-            hook_status=HOOK_WATCH_STATUS_CONFIG_ERROR,
-            hook_detail="invalid eject option",
-        )
-        return 2
-    if not _preflight(config):
-        _notify_watch_issue(
-            config,
-            notify_func,
-            tr("watch preflight failed"),
-            tr("Preflight failed; check the terminal log."),
-            hook_status=HOOK_WATCH_STATUS_PREFLIGHT_FAILED,
-            hook_detail="watch preflight failed",
-        )
-        return 2
 
     if mount_point is None and config.source_mount_point:
         mount_point = Path(config.source_mount_point).expanduser()

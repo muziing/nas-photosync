@@ -199,7 +199,7 @@ cli       → app, core
 1. `src/nas_photosync/app/config_defaults.py` 增加默认值；
 2. 需要校验时更新 `app/config.py` / `config_parsers.py` / `config_models.py`；
 3. 更新 `docs/user/configuration.md` 的字段说明、默认值和适用平台；
-4. 在 `tests/app/test_config.py` 或 `test_config_edge.py` 增加测试；
+4. 在 `tests/app/test_config.py` 增加测试；
 5. 检查配置深度合并和非法值回退。
 
 ### 7.2 新增/修改 CLI 命令或参数

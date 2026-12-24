@@ -599,3 +599,23 @@ def test_legacy_nas_uploader_alias_removed() -> None:
         if isinstance(node, ast.Name) and node.id == "NASUploader"
     ]
     assert references == []
+
+
+def test_unit_test_files_mirror_source_modules_one_to_one() -> None:
+    """每个包内非 __init__ 源码模块在镜像测试目录中恰有一个同名测试文件"""
+    tests_root = Path(__file__).resolve().parents[1] / "tests"
+    source_modules = [
+        path.relative_to(SRC_ROOT)
+        for path in SRC_ROOT.rglob("*.py")
+        if path.name != "__init__.py" and len(path.relative_to(SRC_ROOT).parts) > 1
+    ]
+    expected = {
+        relative.parent / f"test_{relative.stem}.py" for relative in source_modules
+    }
+    package_names = {relative.parts[0] for relative in source_modules}
+    actual = {
+        path.relative_to(tests_root)
+        for package in package_names
+        for path in (tests_root / package).rglob("test_*.py")
+    }
+    assert actual == expected

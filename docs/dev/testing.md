@@ -2,7 +2,7 @@
 
 > 文档类型：开发文档 / 测试手册
 > 状态：当前
-> 最后更新：2026-12-23
+> 最后更新：2026-12-24
 > 读者：编写自动化测试、执行回归或实机验收的维护者与贡献者
 >
 > 相关文档：
@@ -17,7 +17,7 @@
 
 ## 1. 测试分层与目录
 
-测试目录镜像源码包：`tests/app/`、`tests/cli/`、`tests/core/`、`tests/integration/`、`tests/ledger/`、`tests/media/`、`tests/platforms/`、`tests/source/`、`tests/storage/`、`tests/sync/`、`tests/target/`，另有跨模块测试如 `test_architecture.py`、`test_docs_links.py`、`test_docs_site.py`、`test_packaging.py`、`test_supply_chain.py`。
+测试目录逐层镜像源码包：`tests/app/`、`tests/cli/`（含 `tests/cli/commands/`）、`tests/core/`、`tests/integration/`、`tests/ledger/`、`tests/media/`、`tests/platforms/`、`tests/source/`、`tests/storage/`、`tests/sync/`、`tests/target/`，另有跨模块测试如 `test_architecture.py`、`test_docs_links.py`、`test_docs_site.py`、`test_packaging.py`、`test_supply_chain.py`。
 
 | 层级 | 位置 | 重点 |
 |---|---|---|
@@ -27,7 +27,7 @@
 
 约定：
 
-- 一个源码模块对应一个 `test_<module>.py`；边缘用例放同目录 `test_<module>_edge.py`，不使用全局 `test_edge_cases.py`；
+- 严格一模块一测试文件：每个非 `__init__.py` 源码模块在镜像目录下恰有一个 `test_<module>.py`，边界、安全与功能用例全部并入该文件，不再新增 `test_<module>_edge.py` 或其他拆分测试文件；跨模块集成测试放 `tests/integration/`，仓库级契约测试放 `tests/` 根目录；
 - 测试文件命名 `test_*.py`，测试函数 `test_*`；类名对应被测类或函数组；
 - 集成测试放 `tests/integration/`，覆盖 watch 流程、本地后端、只读卡、脚本、WebDAV 集成与打包契约；
 - pytest 使用 `--import-mode=importlib` 与 `pythonpath = ["src"]`，不修改 `sys.path`；

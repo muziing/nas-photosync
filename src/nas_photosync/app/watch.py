@@ -21,10 +21,12 @@ import shutil
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
 from nas_photosync.app.config import Config
+from nas_photosync.app.config_models import WatchSettings
 from nas_photosync.app.config_parsers import _parse_watch_override
 from nas_photosync.app.hooks import (
     HOOK_WATCH_STATUS_CONFIG_ERROR,
@@ -527,6 +529,156 @@ def _apply_eject_override(config: Config, eject: bool | None) -> bool:
     return True
 
 
+@dataclass(frozen=True)
+class _WatchRunOptions:
+    """watch 启动前的已校验配置与参数
+
+    Attributes:
+        settings: 已校验的 watch 配置
+        poll_interval: 轮询间隔秒数
+        wait_timeout: 等待超时秒数
+    """
+
+    settings: WatchSettings
+    poll_interval: float
+    wait_timeout: float
+
+
+def _prepare_watch_run(
+    config: Config,
+    *,
+    timeout: float | None,
+    interval: float | None,
+    eject: bool | None,
+    notify_func: Callable[[Notification], None] | None,
+) -> _WatchRunOptions | None:
+    """
+    校验 watch 配置、数值覆盖并执行启动预检
+
+    校验失败时统一记录日志、发送通知并触发外部钩子；调用方直接返回退出码 2。
+
+    Args:
+        config: 配置对象
+        timeout: 等待超时覆盖；``None`` 使用配置值
+        interval: 轮询间隔覆盖；``None`` 使用配置值
+        eject: 卸载覆盖；``None`` 使用配置值
+        notify_func: 通知函数注入点；``None`` 时按配置构建
+
+    Returns:
+        校验通过时返回 :class:`_WatchRunOptions`；失败时返回 ``None``
+    """
+    try:
+        settings = config.watch_settings()
+    except ValueError as exc:
+        logger.error("Invalid watch configuration: %s", exc)
+        _notify_watch_issue(
+            config,
+            notify_func,
+            tr("watch configuration error"),
+            str(exc),
+            hook_status=HOOK_WATCH_STATUS_CONFIG_ERROR,
+            hook_detail=str(exc),
+        )
+        return None
+
+    poll_interval = (
+        settings.poll_interval_sec
+        if interval is None
+        else _parse_watch_override(interval)
+    )
+    wait_timeout = (
+        settings.timeout_sec if timeout is None else _parse_watch_override(timeout)
+    )
+
+    if poll_interval is None:
+        logger.error("Poll interval must be a finite number within range: %r", interval)
+        _notify_watch_issue(
+            config,
+            notify_func,
+            tr("watch argument error"),
+            tr("Poll interval must be a finite number within range"),
+            hook_status=HOOK_WATCH_STATUS_CONFIG_ERROR,
+            hook_detail=(
+                f"poll interval must be a finite number within range: {interval!r}"
+            ),
+        )
+        return None
+    if wait_timeout is None:
+        logger.error("Wait timeout must be a finite number within range: %r", timeout)
+        _notify_watch_issue(
+            config,
+            notify_func,
+            tr("watch argument error"),
+            tr("Wait timeout must be a finite number within range"),
+            hook_status=HOOK_WATCH_STATUS_CONFIG_ERROR,
+            hook_detail=(
+                f"wait timeout must be a finite number within range: {timeout!r}"
+            ),
+        )
+        return None
+    if poll_interval <= 0:
+        logger.error(
+            "Poll interval must be greater than 0, current value: %s", poll_interval
+        )
+        _notify_watch_issue(
+            config,
+            notify_func,
+            tr("watch argument error"),
+            tr(
+                "Poll interval must be greater than 0, current value: %(value)g",
+                value=poll_interval,
+            ),
+            hook_status=HOOK_WATCH_STATUS_CONFIG_ERROR,
+            hook_detail=f"poll interval must be greater than 0: {poll_interval:g}",
+        )
+        return None
+    if wait_timeout < 0:
+        logger.error(
+            "Wait timeout must be greater than or equal to 0, current value: %s",
+            wait_timeout,
+        )
+        _notify_watch_issue(
+            config,
+            notify_func,
+            tr("watch argument error"),
+            tr(
+                "Wait timeout must be greater than or equal to 0, "
+                "current value: %(value)g",
+                value=wait_timeout,
+            ),
+            hook_status=HOOK_WATCH_STATUS_CONFIG_ERROR,
+            hook_detail=(
+                f"wait timeout must be greater than or equal to 0: {wait_timeout:g}"
+            ),
+        )
+        return None
+    if not _apply_eject_override(config, eject):
+        _notify_watch_issue(
+            config,
+            notify_func,
+            tr("watch argument error"),
+            tr("Invalid eject option; check --no-eject and related arguments."),
+            hook_status=HOOK_WATCH_STATUS_CONFIG_ERROR,
+            hook_detail="invalid eject option",
+        )
+        return None
+    if not _preflight(config):
+        _notify_watch_issue(
+            config,
+            notify_func,
+            tr("watch preflight failed"),
+            tr("Preflight failed; check the terminal log."),
+            hook_status=HOOK_WATCH_STATUS_PREFLIGHT_FAILED,
+            hook_detail="watch preflight failed",
+        )
+        return None
+    return _WatchRunOptions(
+        settings=settings,
+        poll_interval=poll_interval,
+        wait_timeout=wait_timeout,
+    )
+
+
 def watch_once(
     config: Config,
     *,
@@ -561,112 +713,18 @@ def watch_once(
         进程退出码：0 成功、1 同步失败、2 配置/环境错误、3 等待超时、
         130 用户中断
     """
-    try:
-        settings = config.watch_settings()
-    except ValueError as exc:
-        logger.error("Invalid watch configuration: %s", exc)
-        _notify_watch_issue(
-            config,
-            notify_func,
-            tr("watch configuration error"),
-            str(exc),
-            hook_status=HOOK_WATCH_STATUS_CONFIG_ERROR,
-            hook_detail=str(exc),
-        )
-        return 2
-
-    poll_interval = (
-        settings.poll_interval_sec
-        if interval is None
-        else _parse_watch_override(interval)
+    options = _prepare_watch_run(
+        config,
+        timeout=timeout,
+        interval=interval,
+        eject=eject,
+        notify_func=notify_func,
     )
-    wait_timeout = (
-        settings.timeout_sec if timeout is None else _parse_watch_override(timeout)
-    )
-
-    if poll_interval is None:
-        logger.error("Poll interval must be a finite number within range: %r", interval)
-        _notify_watch_issue(
-            config,
-            notify_func,
-            tr("watch argument error"),
-            tr("Poll interval must be a finite number within range"),
-            hook_status=HOOK_WATCH_STATUS_CONFIG_ERROR,
-            hook_detail=(
-                f"poll interval must be a finite number within range: {interval!r}"
-            ),
-        )
+    if options is None:
         return 2
-    if wait_timeout is None:
-        logger.error("Wait timeout must be a finite number within range: %r", timeout)
-        _notify_watch_issue(
-            config,
-            notify_func,
-            tr("watch argument error"),
-            tr("Wait timeout must be a finite number within range"),
-            hook_status=HOOK_WATCH_STATUS_CONFIG_ERROR,
-            hook_detail=(
-                f"wait timeout must be a finite number within range: {timeout!r}"
-            ),
-        )
-        return 2
-    if poll_interval <= 0:
-        logger.error(
-            "Poll interval must be greater than 0, current value: %s", poll_interval
-        )
-        _notify_watch_issue(
-            config,
-            notify_func,
-            tr("watch argument error"),
-            tr(
-                "Poll interval must be greater than 0, current value: %(value)g",
-                value=poll_interval,
-            ),
-            hook_status=HOOK_WATCH_STATUS_CONFIG_ERROR,
-            hook_detail=f"poll interval must be greater than 0: {poll_interval:g}",
-        )
-        return 2
-    if wait_timeout < 0:
-        logger.error(
-            "Wait timeout must be greater than or equal to 0, current value: %s",
-            wait_timeout,
-        )
-        _notify_watch_issue(
-            config,
-            notify_func,
-            tr("watch argument error"),
-            tr(
-                "Wait timeout must be greater than or equal to 0, "
-                "current value: %(value)g",
-                value=wait_timeout,
-            ),
-            hook_status=HOOK_WATCH_STATUS_CONFIG_ERROR,
-            hook_detail=(
-                f"wait timeout must be greater than or equal to 0: {wait_timeout:g}"
-            ),
-        )
-        return 2
-    if not _apply_eject_override(config, eject):
-        _notify_watch_issue(
-            config,
-            notify_func,
-            tr("watch argument error"),
-            tr("Invalid eject option; check --no-eject and related arguments."),
-            hook_status=HOOK_WATCH_STATUS_CONFIG_ERROR,
-            hook_detail="invalid eject option",
-        )
-        return 2
-
-    if not _preflight(config):
-        _notify_watch_issue(
-            config,
-            notify_func,
-            tr("watch preflight failed"),
-            tr("Preflight failed; check the terminal log."),
-            hook_status=HOOK_WATCH_STATUS_PREFLIGHT_FAILED,
-            hook_detail="watch preflight failed",
-        )
-        return 2
+    settings = options.settings
+    poll_interval = options.poll_interval
+    wait_timeout = options.wait_timeout
 
     if mount_point is None and config.source_mount_point:
         mount_point = Path(config.source_mount_point).expanduser()

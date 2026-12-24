@@ -17,6 +17,7 @@ import logging
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from nas_photosync.core.media import VIDEO_EXTENSIONS
 from nas_photosync.media.bmff import (
     find_box,
     iter_boxes,
@@ -24,7 +25,6 @@ from nas_photosync.media.bmff import (
     read_payload,
 )
 from nas_photosync.media.exif import ExifInfo
-from nas_photosync.media.formats import VIDEO_EXTENSIONS
 
 logger = logging.getLogger(__name__)
 
