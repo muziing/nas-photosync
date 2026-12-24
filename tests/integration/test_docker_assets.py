@@ -3,12 +3,13 @@ Docker 镜像资产与导出脚本契约检查
 
 覆盖：
 
-- Dockerfile 的默认基础安装与 ``WITH_WEBDAV=1`` 可选构建分支；
+- Dockerfile 的默认基础安装与 ``WITH_WEBDAV=1`` / ``WITH_TIMEZONE=1`` 可选构建分支；
 - 基础镜像 digest 固定、``uv sync --locked`` 与 ``/app`` 只读属主；
 - ``.dockerignore`` 与 ``.gitignore`` 的敏感/开发产物排除对齐；
-- Compose 示例默认仍使用 ``local`` 场景镜像，不启用 WebDAV 变体，
+- Compose 示例默认仍使用 ``local`` 场景镜像，不启用 WebDAV 或 Timezone 变体，
   并启用只读根文件系统、丢弃 capability、tmpfs 与进程数限制；
-- Docker 发布 workflow 权限拆分、无凭据 smoke 与不新增官方 ``-webdav`` tag；
+- Docker 发布 workflow 权限拆分、无凭据 smoke（含默认、WebDAV、Timezone 变体）
+  与不新增官方 ``-webdav`` / ``-timezone`` tag；
 - Docker 发布标签使用 PEP 440 规则且仅稳定版本移动 ``latest``，预发布只
   发布明确预发布 tag；仅 tag push 发布，并在登录/推送前校验 tag 属于
   ``master`` 历史且与项目版本一致；附带 provenance/SBOM attestation；
@@ -72,25 +73,40 @@ def _load_check_docker_image_module():
 
 
 def test_dockerfile_webdav_build_arg_is_opt_in() -> None:
-    """默认构建不安装 extra，仅 WITH_WEBDAV=1 分支安装 httpx"""
+    """默认构建不安装 extra，仅显式 build-arg 分支安装对应可选依赖"""
     text = DOCKERFILE.read_text(encoding="utf-8")
 
     assert re.search(r"^ARG WITH_WEBDAV=0$", text, re.MULTILINE)
-    assert text.count("--extra webdav") == 1
+    assert re.search(r"^ARG WITH_TIMEZONE=0$", text, re.MULTILINE)
+    assert 'case "${WITH_WEBDAV}:${WITH_TIMEZONE}" in' in text
+    assert text.count("--extra webdav") == 2
+    assert text.count("--extra timezone") == 2
     assert re.search(
-        r"0\)\s+uv sync --locked --no-dev --no-editable --no-cache ;;", text
+        r"0:0\)\s+uv sync --locked --no-dev --no-editable --no-cache ;;", text
     )
     assert re.search(
-        r"1\)\s+uv sync --locked --no-dev --no-editable --no-cache --extra webdav ;;",
+        r"1:0\)\s+uv sync --locked --no-dev --no-editable --no-cache "
+        r"--extra webdav ;;",
         text,
     )
     assert re.search(
-        r'\*\)\s+echo "WITH_WEBDAV must be 0 or 1" >&2; exit 2 ;;',
+        r"0:1\)\s+uv sync --locked --no-dev --no-editable --no-cache "
+        r"--extra timezone ;;",
+        text,
+    )
+    assert re.search(
+        r"1:1\)\s+uv sync --locked --no-dev --no-editable --no-cache "
+        r"--extra webdav --extra timezone ;;",
+        text,
+    )
+    assert re.search(
+        r'\*\)\s+echo "WITH_WEBDAV and WITH_TIMEZONE must be 0 or 1" >&2; '
+        r"exit 2 ;;",
         text,
     )
     # --locked 校验 pyproject.toml 与 uv.lock 一致；镜像构建不再使用较弱的 --frozen
     assert "--frozen" not in text
-    assert text.count("uv sync --locked --no-dev --no-editable --no-cache") == 2
+    assert text.count("uv sync --locked --no-dev --no-editable --no-cache") == 4
 
 
 def test_dockerfile_build_stage_keeps_build_artifacts_out_of_runtime() -> None:
@@ -183,6 +199,7 @@ def test_compose_example_keeps_default_local_image() -> None:
     )
     assert "build" not in service
     assert "webdav" not in str(service["image"]).lower()
+    assert "timezone" not in str(service["image"]).lower()
     # 运行期加固：只读根文件系统、丢弃全部 capability、限制提权、tmpfs 与进程数
     assert service["read_only"] is True
     assert service["cap_drop"] == ["ALL"]
@@ -198,19 +215,23 @@ def test_compose_example_keeps_default_local_image() -> None:
 
 
 def test_docker_workflow_publishes_only_default_tags() -> None:
-    """发布 workflow 不新增官方 -webdav tag，同时保留 PR 冒烟检查"""
+    """发布 workflow 不新增官方 -webdav / -timezone tag，冒烟覆盖三个变体"""
     data = yaml.safe_load(DOCKER_WORKFLOW.read_text(encoding="utf-8"))
     jobs = data["jobs"]
 
     publish_steps = jobs["publish"]["steps"]
     publish_text = yaml.safe_dump(publish_steps)
     assert "webdav" not in publish_text.lower()
+    assert "timezone" not in publish_text.lower()
     assert not re.search(r"pattern=\{\{version\}\}-webdav", publish_text)
+    assert not re.search(r"pattern=\{\{version\}\}-timezone", publish_text)
 
     smoke_text = yaml.safe_dump(jobs["smoke"]["steps"])
     assert "WITH_WEBDAV=1" in smoke_text
+    assert "WITH_TIMEZONE=1" in smoke_text
     assert "--variant default" in smoke_text
     assert "--variant webdav" in smoke_text
+    assert "--variant timezone" in smoke_text
 
 
 def test_docker_workflow_restricts_latest_and_publishes_attestations() -> None:
@@ -321,10 +342,11 @@ def test_docker_workflow_uses_minimal_permissions_and_isolated_smoke() -> None:
     assert publish_checkout["with"]["persist-credentials"] is False
     assert "--variant default" in smoke_text
     assert "--variant webdav" in smoke_text
+    assert "--variant timezone" in smoke_text
 
 
 def test_check_docker_image_variants(monkeypatch: pytest.MonkeyPatch) -> None:
-    """校验脚本按变体检查 httpx，并把失败转换为错误消息"""
+    """校验脚本按变体检查可选依赖的存在性与隔离，并转换失败消息"""
     if not CHECK_DOCKER_IMAGE.is_file():
         pytest.skip("devtools 不随 sdist 分发")
 
@@ -341,8 +363,19 @@ def test_check_docker_image_variants(monkeypatch: pytest.MonkeyPatch) -> None:
     default_checks = [arg for args in calls for arg in args if "find_spec" in arg]
     assert any("find_spec('httpx')" in item for item in default_checks)
     assert any("find_spec('timezonefinder')" in item for item in default_checks)
+
+    start = len(calls)
     assert module.check_image("example:webdav", "webdav") == []
-    assert any("httpx_available" in arg for arg in calls[-1])
+    webdav_args = [arg for args in calls[start:] for arg in args]
+    assert any("httpx_available" in arg for arg in webdav_args)
+    assert any("find_spec('timezonefinder')" in arg for arg in webdav_args)
+
+    start = len(calls)
+    assert module.check_image("example:timezone", "timezone") == []
+    timezone_args = [arg for args in calls[start:] for arg in args]
+    assert any("timezonefinder_available" in arg for arg in timezone_args)
+    assert any("find_spec('httpx')" in arg for arg in timezone_args)
+
     assert calls
     for args in calls:
         assert args[:2] == ["run", "--rm"]
@@ -365,6 +398,9 @@ def test_check_docker_image_variants(monkeypatch: pytest.MonkeyPatch) -> None:
     assert any(
         "default image must not contain timezonefinder" in item for item in errors
     )
+    errors = module.check_image("example:timezone", "timezone")
+    assert any("timezone image must expose timezonefinder" in item for item in errors)
+    assert any("timezone image must not contain httpx" in item for item in errors)
 
     with pytest.raises(ValueError, match="unknown variant"):
         module.check_image("example:default", "other")
@@ -378,6 +414,10 @@ def test_check_docker_image_variants(monkeypatch: pytest.MonkeyPatch) -> None:
         (
             "nas-photosync:0.6.0-local-webdav",
             "nas-photosync-0.6.0-local-webdav.tar.gz",
+        ),
+        (
+            "nas-photosync:0.6.0-local-timezone",
+            "nas-photosync-0.6.0-local-timezone.tar.gz",
         ),
         (
             "ghcr.io/muziing/nas-photosync:latest",

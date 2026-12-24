@@ -13,8 +13,9 @@
 #   - 发布镜像附带 BuildKit provenance（SLSA）与 SBOM attestation。
 #
 # 说明：
-#   - 默认镜像保持基础安装；WebDAV extra 只提供本地构建参数，
-#     不发布官方 `-webdav` tag；
+#   - 默认镜像保持基础安装；WebDAV 与 Timezone extra 只提供构建参数，
+#     不发布官方 `-webdav` 或 `-timezone` tag；
+#   - smoke job 会构建并校验默认、WebDAV、Timezone 三个变体镜像；
 #   - 标签由 metadata-action 的 pep440 类型从 Git tag 生成，与 PyPI 的
 #     PEP 440 版本规则一致（支持 v0.9.0rc1 这类预发布版本）；flavor
 #     latest=auto 只为稳定版本生成 latest；
@@ -97,6 +98,24 @@ jobs:
 
       - name: Check WebDAV variant image contents
         run: python3 devtools/release/check-docker-image.py --variant webdav nas-photosync:ci-webdav
+
+      - name: Build Timezone variant image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # docker/build-push-action v7
+        with:
+          context: .
+          platforms: ${{ env.PLATFORMS }}
+          push: false
+          load: true
+          tags: nas-photosync:ci-timezone
+          build-args: |
+            WITH_TIMEZONE=1
+          cache-from: |
+            type=gha,scope=docker-ci-default
+            type=gha,scope=docker-ci-timezone
+          cache-to: type=gha,mode=max,scope=docker-ci-timezone
+
+      - name: Check Timezone variant image contents
+        run: python3 devtools/release/check-docker-image.py --variant timezone nas-photosync:ci-timezone
 
   publish:
     name: Build and push image

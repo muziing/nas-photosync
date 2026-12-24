@@ -15,9 +15,10 @@
 #   - 本文件不再包含 build 段，避免在 NAS 上误触发构建；需要自行构建时
 #     参考 docs/user/install-nas-docker.md 的「从源码构建」；
 #   - 容器在 NAS 本机运行时优先使用 backend: local。如需在容器内使用原生
-#     WebDAV，可自行用 --build-arg WITH_WEBDAV=1 构建镜像，并通过
-#     NAS_PHOTOSYNC_IMAGE=nas-photosync:<版本>-local-webdav 指定；不提供官方
-#     -webdav 预构建 tag。
+#     WebDAV 或基于 GPS 坐标的时区查询，可自行分别用 --build-arg WITH_WEBDAV=1
+#     / --build-arg WITH_TIMEZONE=1（可同时传入）构建镜像，并通过
+#     NAS_PHOTOSYNC_IMAGE=nas-photosync:<版本>-local-webdav（或 -local-timezone）
+#     指定；不提供官方 -webdav / -timezone 预构建 tag。
 #
 # 注意：容器不负责挂载或卸载 SD 卡；卡必须先由 NAS 宿主挂载，再只读 bind
 # 到容器。不要使用 privileged 模式。

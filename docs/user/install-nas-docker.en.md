@@ -31,10 +31,12 @@ Limitations:
 - the default image uses the base install (without the `httpx` extra needed by
   WebDAV, and without the optional `[timezone]` extension, so it uses the
   built-in fallback offset sources) and supports `backend: local` and `sftp`;
-  using native `backend: webdav` inside the container requires building an image
-  with `--build-arg WITH_WEBDAV=1` (no official `-webdav` tag is published), and
-  `backend: local` remains preferred when the container runs on the NAS itself;
-  native SMB/FTP backends are not provided;
+  to enable GPS-coordinate-based time zone lookup, build an image with
+  `--build-arg WITH_TIMEZONE=1`; using native `backend: webdav` inside the
+  container requires building an image with `--build-arg WITH_WEBDAV=1`; the two
+  build arguments can be combined; no official `-webdav` or `-timezone` tag is
+  published, and `backend: local` remains preferred when the container runs on
+  the NAS itself; native SMB/FTP backends are not provided;
 - the card is never formatted, erased, or automatically ejected.
 
 Verified environment: fnOS (Debian 12), Docker 28.5.2, Compose v2.40.3,
@@ -179,11 +181,13 @@ docker compose -f docker/compose.yaml ps
 docker compose -f docker/compose.yaml logs --tail 50
 ```
 
-GHCR publishes `:<version>`, `:<major>.<minor>`, and `:latest` for stable
-releases; prereleases (for example `0.9.0rc1`) only publish an explicit
+The GHCR-prebuilt image is the default base image (without the WebDAV or
+Timezone extra). Stable releases publish `:<version>`, `:<major>.<minor>`, and
+`:latest`; prereleases (for example `0.9.0rc1`) only publish an explicit
 `:<version>` prerelease tag and never move `:latest`. `latest` tracks stable
 releases only; pin `image` or `NAS_PHOTOSYNC_IMAGE` to a specific version tag
-for reproducible deployments.
+for reproducible deployments. For Timezone or WebDAV support, build locally as
+described in sections 4.2 and 4.3.
 
 If `ghcr.io` is unreachable, pull through a mirror and re-tag it (the tag must
 match the `image` in your compose file):
@@ -208,6 +212,31 @@ NAS_PHOTOSYNC_IMAGE=nas-photosync:local \
 To change the default user inside the image, add
 `--build-arg PUID=... --build-arg PGID=...` at build time.
 
+To enable the optional Timezone Finder (`[timezone]` extra, which maps GPS
+coordinates to the local time zone), build a dedicated image with
+`WITH_TIMEZONE=1`:
+
+```bash
+# WITH_TIMEZONE=1 installs the timezone extra; use a local tag to avoid confusion with official release tags
+docker build --build-arg WITH_TIMEZONE=1 \
+  -t nas-photosync:local-timezone .
+# Point Compose at the local image with Timezone support
+NAS_PHOTOSYNC_IMAGE=nas-photosync:local-timezone \
+  docker compose -f docker/compose.yaml up -d
+```
+
+`WITH_TIMEZONE=1` and `WITH_WEBDAV=1` are independent and can be used alone or
+together. The default image does not contain `timezonefinder`; without this
+extension, capture-time offsets are still resolved from EXIF offsets, GPS clock
+differences, same-camera sessions, and the configured default time zone, and the
+`timezone_extra` check in `doctor --offline` reports the fallback sources. To
+enable both WebDAV and Timezone:
+
+```bash
+docker build --build-arg WITH_WEBDAV=1 --build-arg WITH_TIMEZONE=1 \
+  -t nas-photosync:local-webdav-timezone .
+```
+
 ### 4.3 Optional: native WebDAV inside the container
 
 When the container runs on the NAS itself, prefer `backend: local`. Consider
@@ -223,6 +252,10 @@ docker build --build-arg WITH_WEBDAV=1 \
 NAS_PHOTOSYNC_IMAGE=nas-photosync:local-webdav \
   docker compose -f docker/compose.yaml up -d
 ```
+
+To enable Timezone time zone lookup at the same time, append
+`--build-arg WITH_TIMEZONE=1`, for example with the tag
+`nas-photosync:local-webdav-timezone`.
 
 Configuration and mount notes:
 
@@ -476,6 +509,7 @@ directory errors make `doctor` return 1 and mark the container unhealthy.
 | `latest` did not change after a prerelease | prereleases only publish an explicit prerelease tag and do not move `latest`; set `NAS_PHOTOSYNC_IMAGE=...:<version>` |
 | Container unhealthy | inspect `doctor --offline --json` checks |
 | `webdav_extra` error under a WebDAV config | are you using the default slim image? Use an image built with `WITH_WEBDAV=1` |
+| Want GPS-coordinate-based time zone lookup | the default image does not include `timezonefinder`; build with `WITH_TIMEZONE=1`, or check whether `timezone_extra` in `doctor --offline` reports fallback sources |
 | WebDAV password-file permission error | host `config/webdav.pass` must be `600` and readable by the container UID |
 | Cannot run `config init --interactive` in the container, or the profile is rejected | `/config` is read-only in the container and the wizard is not available there; generate the template on the NAS host with `config init --profile nas-docker` and edit host `config/config.yaml` |
 | `ledger import --from-nas` / `audit --hash --adopt` is slow or runs out of temporary space under WebDAV | WebDAV has no remote shell and streams each file to a local temporary file; check network bandwidth and container `/tmp` tmpfs space, or use `local` / SSH |

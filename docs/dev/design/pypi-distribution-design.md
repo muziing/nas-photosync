@@ -104,7 +104,7 @@ webdav = ["httpx>=0.29,<1"]
 - `media/timezone.py` 只在需要按 GPS 坐标查询时区时延迟导入 `timezonefinder`；未安装时按 EXIF 偏移、GPS 时钟差、同相机会话和默认时区等内置来源继续工作，`doctor --offline` 报告 `timezone_extra` 状态；
 - `target/webdav.py` 顶层不导入 httpx，只在构造后端时延迟导入；缺失时抛出带 `pip install 'nas-photosync[webdav]'` 提示的错误；`doctor --offline` 在 `backend: webdav` 时报告可选依赖缺失，`--help`、`config init` 与 `sftp`/`local` 流程不受影响；
 - `devtools/release/check-wheel.py` 检查 `Provides-Extra: webdav` / `timezone`、带对应 `extra == ...` marker 的 `Requires-Dist`，并确认基础依赖不含 `httpx` 与 `timezonefinder`；CI/发布分别验证基础安装、`[webdav]` 与 `[timezone]` 安装；
-- 默认 Docker 镜像保持基础安装，不自动增加镜像体积，也不预装 `timezone` extra（使用内置后备偏移来源）；容器内使用原生 WebDAV 通过 `WITH_WEBDAV=1` 构建参数自行构建，不发布官方 `-webdav` 镜像 tag。
+- 默认 Docker 镜像保持基础安装，不自动增加镜像体积，也不预装 `timezone` extra（使用内置后备偏移来源）；需要 Timezone Finder 时通过 `WITH_TIMEZONE=1` 构建带 `[timezone]` extra 的本地镜像（会引入 `timezonefinder`、`numpy` 等依赖，镜像体积更大），容器内原生 WebDAV 通过 `WITH_WEBDAV=1` 构建，两者可组合；不发布官方 `-webdav` 或 `-timezone` 镜像 tag。
 
 协议语义、配置与实机验收见 [`webdav-backend-design.md`](webdav-backend-design.md) 与 [`../test-plans/fnos-webdav-test-plan.md`](../test-plans/fnos-webdav-test-plan.md)。
 

@@ -4,9 +4,10 @@
 # 源卡目录只读挂载；镜像同时保留 OpenSSH Client，便于在容器中使用 sftp 后端，
 # 并安装 exiftool，使容器内可以直接运行 `ledger import --from-nas`。
 #
-# 原生 WebDAV 后端是可选的边缘路径：默认镜像不安装 `[webdav]` extra；
-# 只有显式传入 `--build-arg WITH_WEBDAV=1` 时才安装 httpx。默认镜像也不
-# 安装 `[timezone]` extra（timezonefinder），拍摄时间偏移使用内置后备来源。
+# 默认镜像保持基础安装：不安装原生 WebDAV 所需的 `[webdav]` extra（httpx），
+# 也不安装可选的 `[timezone]` extra（timezonefinder），拍摄时间偏移使用内置
+# 后备来源。需要额外能力时显式传入 `--build-arg WITH_WEBDAV=1` 和/或
+# `--build-arg WITH_TIMEZONE=1`，两个参数相互独立、可以同时启用。
 # 容器在 NAS 本机运行时仍优先使用 `backend: local`。
 #
 # 说明：
@@ -39,14 +40,17 @@ COPY --from=uv /uv /uvx /bin/
 COPY pyproject.toml uv.lock README.md LICENSE ./
 COPY src ./src
 
-# 默认保持基础安装；仅显式传入 WITH_WEBDAV=1 时安装原生 WebDAV 所需的 httpx。
+# 默认保持基础安装；WITH_WEBDAV=1 / WITH_TIMEZONE=1 可独立或组合启用对应 extra。
 ARG WITH_WEBDAV=0
+ARG WITH_TIMEZONE=0
 
 RUN set -eu; \
-    case "${WITH_WEBDAV}" in \
-        0) uv sync --locked --no-dev --no-editable --no-cache ;; \
-        1) uv sync --locked --no-dev --no-editable --no-cache --extra webdav ;; \
-        *) echo "WITH_WEBDAV must be 0 or 1" >&2; exit 2 ;; \
+    case "${WITH_WEBDAV}:${WITH_TIMEZONE}" in \
+        0:0) uv sync --locked --no-dev --no-editable --no-cache ;; \
+        1:0) uv sync --locked --no-dev --no-editable --no-cache --extra webdav ;; \
+        0:1) uv sync --locked --no-dev --no-editable --no-cache --extra timezone ;; \
+        1:1) uv sync --locked --no-dev --no-editable --no-cache --extra webdav --extra timezone ;; \
+        *) echo "WITH_WEBDAV and WITH_TIMEZONE must be 0 or 1" >&2; exit 2 ;; \
     esac
 
 FROM ${PYTHON_IMAGE} AS runtime
