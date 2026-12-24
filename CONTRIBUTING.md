@@ -107,4 +107,6 @@ Pull Request 请说明：
 3. 运行的测试命令和结果；
 4. 是否涉及用户配置、账本或安装脚本变更。
 
+项目 Git 规则：严禁直接向 `master` 分支推送提交，所有变更必须通过 Pull Request 合入；PR 合并优先使用 Merge commit（GitHub 页面的 Create a merge commit 或 `gh pr merge --merge`），以保留分支上已签名提交的 Verified 标记，非必要不使用 Rebase and merge。
+
 贡献代码默认按项目的 GPL-3.0-or-later 许可证发布。

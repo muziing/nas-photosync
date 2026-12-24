@@ -324,9 +324,9 @@ gunzip -c nas-photosync-<version>-local.tar.gz | docker load
 
 ### 11.4 分支与 Pull Request
 
-分支模型是单主干：`master` 是唯一长期分支，始终可发布。分支前缀与提交类型一致（`feat/`、`fix/`、`docs/`、`refactor/`、`test/`、`ci/`、`chore/`），从最新 `master` 切出，1～3 天内合并，合并后删除分支。一个主题一个分支一个 PR；diff 超过约 800 行或需要分阶段审阅时拆分；同一主题的代码 + 测试 + 文档不拆。依赖关系强时可堆叠，但不超过 3～4 层。
+分支模型是单主干：`master` 是唯一长期分支，始终可发布。**严禁直接向 `master` 推送提交**（包括本地 rebase 后直接推送），所有改动必须通过 Pull Request 合入；`master` 也不得 force push 或改写已发布历史。分支前缀与提交类型一致（`feat/`、`fix/`、`docs/`、`refactor/`、`test/`、`ci/`、`chore/`），从最新 `master` 切出，1～3 天内合并，合并后删除分支。一个主题一个分支一个 PR；diff 超过约 800 行或需要分阶段审阅时拆分；同一主题的代码 + 测试 + 文档不拆。依赖关系强时可堆叠，但不超过 3～4 层。
 
-合并流程：推分支后开 Draft PR，等 CI 全绿；自审 Files changed，确认没有密钥、真实 NAS 地址、日志、数据库或生成物；PR 标题即最终提交标题，使用中文约定式提交；用 Rebase and merge 保持线性；合并后删除分支并 `git switch master && git pull --ff-only`。不要 force push `master`，不要在 CI 红时合并。推送、打 tag、合并 PR 需要用户当次明确授权。
+合并流程：推分支后开 Draft PR，等 CI 全绿；自审 Files changed，确认没有密钥、真实 NAS 地址、日志、数据库或生成物；PR 标题即最终提交标题，使用中文约定式提交；优先使用 Merge commit（GitHub 页面的 Create a merge commit 或 `gh pr merge --merge --delete-branch`）合入，以保留 PR 分支中本地签名提交的 Verified 标记，并由 GitHub 为合并提交签名；除非确需线性历史且明确接受签名丢失，不默认使用 Rebase and merge。合并后删除分支并 `git switch master && git pull --ff-only`。不要在 CI 红时合并。推送、打 tag、合并 PR 需要用户当次明确授权。
 
 ---
 

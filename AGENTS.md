@@ -3,7 +3,7 @@
 > 本文件面向在本仓库工作的 AI agent 和贡献者，说明项目背景、代码地图、
 > 必须遵守的规则和常见坑。
 >
-> 最后更新：2026-12-23
+> 最后更新：2026-12-24
 >
 > 如果本文件与全局 `~/.config/opencode/AGENTS.md` 冲突，以本文件为准。
 > 特别注意：**本项目使用 Ruff，不使用 black / flake8 / isort 独立命令。**
@@ -276,7 +276,8 @@ cli       → app, core
 - 一次提交只做一个连贯主题，不把无关重构、文档、格式化混在一起；
 - 完成较多修改并确认检查通过后，可以做一次 commit；
 - **推送与合并默认不做**：`git push`、推送 tag、合并 PR 都属于对外可见操作，必须先取得用户**当次明确授权**（例如「把这个分支推送并合并」）；授权只对当次有效，不在后续任务中自动延续。执行前说明将运行的具体命令；
-- 获得授权后可以正常推送分支、用 `gh pr merge --rebase --delete-branch` 合并、删除已合并分支，但同样不得 force push `master`、不得改写已发布的历史；
+- **严禁直接向 `master` 推送提交**：`master` 只允许通过 Pull Request 合入，不得在本地 rebase 后直接 `git push origin master`，也不得用 force push 改写 `master` 或已发布历史；发布 tag 推送按 §7.6/§10 单独授权；
+- 获得授权后可以正常推送功能分支、用 `gh pr merge --merge --delete-branch`（或 GitHub 的 Merge commit）合并 PR、删除已合并分支；PR 合并优先使用 Merge commit 以保留分支上已签名提交的 Verified 标记，非必要不使用 Rebase and merge（它会重写提交并丢失签名）；
 - 不要改写已有提交历史，不运行 `git reset --hard`、`git clean -fd` 等可能删除用户未提交改动的命令；
 - 不要使用 `git commit --no-verify` 跳过 hooks；
 - pre-commit 可能自动修复 EOF/格式问题，失败后重新 `git add` 再提交；
