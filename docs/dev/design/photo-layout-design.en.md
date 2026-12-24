@@ -48,7 +48,7 @@ Directory names are fixed as `YYYY-MM`; custom templates are currently unavailab
 
 Months must use the media's **local capture/creation time**: EXIF `DateTimeOriginal` for JPG/RAW, embedded EXIF for HEIF, container time for MP4/MOV/M4V (converted to local naive time according to the configured timezone); if missing or unreadable, fall back to file mtime; photo timezones are handled by the timezone parser (GPS/same-day inference/default timezone), while video container UTC time is converted to the configured timezone. Monthly directories only use local year/month. Time sources and format ranges are detailed in [`media-support.md`](media-support.en.md).
 
-Do not use UTC `taken_at` from the ledger. For example, `2026-01-01 00:30 +08:00` must go into `2026-01`, not its UTC counterpart `2025-12`. The directory month and filename prefix come from the same local media time to avoid inconsistency.
+Do not use UTC `captured_at_utc` from the ledger. For example, `2026-01-01 00:30 +08:00` must be placed in `2026-01`, not its UTC counterpart `2025-12`. The directory month and filename prefix come from the same local media time to avoid inconsistency.
 
 ---
 

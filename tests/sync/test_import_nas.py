@@ -53,10 +53,11 @@ def make_event(value: str, *, rev: int = 1) -> LedgerEvent:
         name=f"{value}.JPG",
         size=100,
         src=f"{value}.JPG",
-        exif_time="2026-12-01T17:12:30",
-        tz="Asia/Shanghai",
-        taken_at="2026-12-01T09:12:30Z",
+        captured_local="2026-12-01T17:12:30",
+        captured_at_utc="2026-12-01T09:12:30Z",
+        utc_offset_minutes=480,
         time_source="exif",
+        offset_source="exif_offset",
     )
 
 
@@ -227,8 +228,8 @@ class TestImportFromNas:
         assert len(store.processed_hashes()) == 2
         photo = store.get_photo(h("a"))
         assert photo is not None
-        assert photo["tz"] == "Asia/Shanghai"
-        assert photo["taken_at"] == "2026-12-01T09:12:30Z"
+        assert photo["utc_offset_minutes"] == 480
+        assert photo["captured_at_utc"] == "2026-12-01T09:12:30Z"
         assert photo["present"] == 1
         store.close()
 
@@ -330,8 +331,10 @@ class TestImportEdges:
         assert stats["events"] == 3
         assert store.get_photo(h("a"))["rev"] == 2  # type: ignore[index]
         assert store.get_photo(h("c"))["rev"] == 2  # type: ignore[index]
-        # 没有 EXIF 时间的事件 exif_time 为空
-        assert store.get_photo(h("b"))["exif_time"] is None  # type: ignore[index]
+        # 没有 EXIF 时间的事件保留 mtime 来源与推导出的本地时间
+        no_time = store.get_photo(h("b"))
+        assert no_time is not None and no_time["time_source"] == "mtime"
+        assert no_time["captured_local"] is not None
         store.close()
 
     def test_import_rejects_rev_limit(self, tmp_path):
@@ -540,7 +543,7 @@ def test_import_without_remote_shell_uses_client_scan(tmp_path, make_heif):
     assert location["name"] == "a.heic"
     photo = store.get_photo(location["hash"])
     assert photo is not None
-    assert photo["exif_time"] == "2026-12-01T17:12:30"
+    assert photo["captured_local"] == "2026-12-01T17:12:30"
     assert photo["time_source"] == "exif"
     store.close()
 
@@ -640,8 +643,8 @@ class TestAdoptUnknownFromNas:
         assert store.get_photo(known_hash)["rev"] == 1  # type: ignore[index]
         photo = store.get_photo(unknown_hash)
         assert photo is not None
-        assert photo["tz"] == "Asia/Shanghai"
-        assert photo["taken_at"] == "2026-12-02T00:00:00Z"
+        assert photo["utc_offset_minutes"] == 480
+        assert photo["captured_at_utc"] == "2026-12-02T00:00:00Z"
         ledger_files = list((tmp_path / "nas").rglob("*.jsonl"))
         assert len(ledger_files) == 1
         assert len(ledger_files[0].read_text(encoding="utf-8").splitlines()) == 1

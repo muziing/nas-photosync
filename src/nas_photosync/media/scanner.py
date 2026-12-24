@@ -397,33 +397,42 @@ class PhotoScanner:
             try:
                 ext = extension_of(photo.filename)
                 if photo.kind == MEDIA_KIND_VIDEO or ext in VIDEO_EXTENSIONS:
-                    capture = self._local_capture(
-                        metadata.read_capture_datetime(photo.path)
-                    )
-                    photo.exif_datetime = capture
+                    capture = metadata.read_capture_datetime(photo.path)
+                    if capture is not None and capture.tzinfo is not None:
+                        photo.capture_utc = capture
+                    else:
+                        photo.capture_local = capture
                     photo.time_source = metadata.time_source_for(photo.path, capture)
                 elif ext in HEIF_EXTENSIONS:
                     info = metadata.read_media_info(photo.path)
                     capture = info.datetime_original if info is not None else None
-                    photo.exif_datetime = capture
+                    photo.capture_local = capture
+                    if info is not None:
+                        photo.explicit_offset_minutes = info.utc_offset_minutes
+                        make = info.make or ""
+                        model = info.model or ""
+                        photo.camera_key = f"{make}|{model}" if make or model else None
                     photo.time_source = metadata.time_source_for(photo.path, capture)
                 else:
-                    # JPG/RAW 继续读取拍摄时间与 GPS
-                    exif_datetime, gps_latitude, gps_longitude, gps_datetime = (
-                        self._read_exif_info(photo.path)
+                    # JPG/RAW 读取拍摄时间、显式偏移、GPS 与相机标识
+                    exif_info = self._read_exif_info(photo.path)
+                    photo.capture_local = exif_info.datetime_original
+                    photo.explicit_offset_minutes = exif_info.utc_offset_minutes
+                    photo.gps_latitude = exif_info.gps_latitude
+                    photo.gps_longitude = exif_info.gps_longitude
+                    photo.gps_datetime = exif_info.gps_datetime
+                    photo.camera_key = exif_info.camera_key
+                    photo.time_source = (
+                        "exif" if exif_info.datetime_original else "mtime"
                     )
-                    photo.exif_datetime = exif_datetime
-                    photo.gps_latitude = gps_latitude
-                    photo.gps_longitude = gps_longitude
-                    photo.gps_datetime = gps_datetime
-                    photo.time_source = "exif" if exif_datetime else "mtime"
 
-                if photo.exif_datetime:
+                capture_display = photo.capture_local or photo.capture_utc
+                if capture_display:
                     logger.debug(
                         "Media %s/%s: capture time: %s",
                         i,
                         total,
-                        photo.exif_datetime,
+                        capture_display,
                     )
                 if photo.gps_latitude is not None and photo.gps_longitude is not None:
                     # 不记录坐标，避免日志泄露精确位置
@@ -473,10 +482,8 @@ class PhotoScanner:
             return self._local_capture(metadata.read_capture_datetime(file_path))
         return exif.read_exif_datetime(file_path)
 
-    def _read_exif_info(
-        self, file_path: Path
-    ) -> tuple[datetime | None, float | None, float | None, datetime | None]:
-        """读取照片的拍摄时间与 GPS 信息"""
+    def _read_exif_info(self, file_path: Path) -> exif.PhotoExif:
+        """读取照片的拍摄时间、偏移与 GPS 信息"""
         return exif.read_photo_exif(file_path)
 
     def _read_exif_datetime_from_tags(self, tags: dict[str, Any]) -> datetime | None:

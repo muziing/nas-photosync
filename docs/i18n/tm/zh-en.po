@@ -223,6 +223,12 @@ msgstr "**SFTP**: Prioritizes `ln`, falls back to `mv -n`; remote hash verificat
 msgid "**SQLite 缓存**：`storage/ledger_store.py` 是可删除重建的缓存；损坏时由 `storage/sqlite.py` 备份并重建。"
 msgstr "**SQLite Cache**: `storage/ledger_store.py` is a cache that can be deleted and rebuilt; if corrupted, back up with `storage/sqlite.py` and rebuild."
 
+#. provider: human:reviewed
+#. glossary-sig: 2fa912a26d93c266f6de7eda495803bd9c719c0538c8c83d66cd1a60fc24dcd8
+#, reviewed
+msgid "**V1 → V2 迁移。** 项目仍处于 0.x，不保留 V1/V2 双读取层。一次性工具 `devtools/migrations/migrate_ledger_v1_to_v2.py` 读取本地挂载的 V1 账本根（可选 outbox），校验段边车，将 `taken_at` 原样保留为 `captured_at_utc`、`exif_time` 转为 `captured_local`，从两者之差推导偏移并把 `offset_source` 标为 `legacy_v1`。工具默认只做 dry-run，`--apply` 时保留时间戳 V1 备份并原子切换 V2 目录；本地 SQLite 缓存可直接删除重建。"
+msgstr "**V1 → V2 migration.** The project is still in 0.x and keeps no dual V1/V2 reader. The one-off tool `devtools/migrations/migrate_ledger_v1_to_v2.py` reads a locally mounted V1 ledger root (and optionally an outbox), verifies segment sidecars, keeps `taken_at` unchanged as `captured_at_utc`, converts `exif_time` to `captured_local`, derives the offset from their difference, and marks `offset_source` as `legacy_v1`. The tool defaults to a dry run; `--apply` keeps a timestamped V1 backup and atomically switches to the V2 directory. The local SQLite cache can be deleted and rebuilt directly."
+
 #. glossary-sig: b04b9b384ff59f63ee8a9c7b762ff29c1f2896bec78fb943af57a9bdc70f47c5
 msgid "**WebDAV**：流式 PUT 上传到 `.temp`，显式 Content-Length；HEAD/PROPFIND 做 size 校验，流式 GET 回算 SHA-256 做 hash 校验与冲突复用；放置前先检查最终路径，再用绝对 Destination + `Overwrite: F` MOVE；412 视为已存在，超时/断连/5xx 后短超时探测最终与临时文件状态，确认可安全重试时返回 retry；任何情况下都不覆盖最终文件。无远端 shell/fsync/服务端哈希；审计、导入/采纳均通过流式下载在客户端计算哈希。协议细节与资源上限见 [`webdav-backend-design.md`](webdav-backend-design.md)。"
 msgstr "**WebDAV**: Streams PUT uploads to `.temp`, with explicit Content-Length; HEAD/PROPFIND performs size checks, streamed GET recalculates SHA-256 for hash verification and conflict reuse; checks the final path before placement, then uses absolute Destination + `Overwrite: F` MOVE; treats 412 as existing, and after timeout/disconnection/5xx issues, short timeouts probe final and temporary file statuses to confirm safe retries before returning retry; never overwrites final files under any circumstances. No remote shell/fsync/server-side hashing; audits, imports, and adoption all compute hashes client-side via streaming downloads. Protocol details and resource limits are documented in [`webdav-backend-design.md`](webdav-backend-design.md)."
@@ -541,6 +547,11 @@ msgstr "**Issues**: Repeated card insertion does not trigger retransmission, del
 
 msgid "**非目标**"
 msgstr "**Not a Goal**"
+
+#. provider: human:reviewed
+#, reviewed
+msgid "- Windows 开发 SFTP 后端需要系统 OpenSSH Client（`ssh`、`sftp`、`ssh-keygen`）；`local` 不需要 SSH；`webdav` 需要可选依赖 `httpx`（dev 组已包含，也可 `uv sync --extra webdav`）；`[timezone]` 可选扩展提供 `timezonefinder`（dev 组已包含，也可 `uv sync --extra timezone`），未安装时使用内置后备偏移来源。"
+msgstr "- Windows development with an SFTP backend requires the system OpenSSH Client (`ssh`, `sftp`, `ssh-keygen`); `local` does not require SSH; `webdav` requires the optional dependency `httpx` (already included in the dev group, or can use `uv sync --extra webdav`); the optional `[timezone]` extra provides `timezonefinder` (already included in the dev group, or can use `uv sync --extra timezone`) and falls back to built-in offset sources when absent."
 
 msgid "/cache（staging 暂存）"
 msgstr "/cache (staging)"
@@ -3164,6 +3175,12 @@ msgstr "Windows platform branches, encoding/standard streams, notifications, Pow
 msgid "Windows 开发 SFTP 后端需要系统 OpenSSH Client（`ssh`、`sftp`、`ssh-keygen`）；`local` 不需要 SSH；`webdav` 需要可选依赖 `httpx`（dev 组已包含，也可 `uv sync --extra webdav`）。"
 msgstr "Windows development with an SFTP backend requires the system OpenSSH Client (`ssh`, `sftp`, `ssh-keygen`); `local` does not require SSH; `webdav` requires the optional dependency `httpx` (already included in the dev group, or can use `uv sync --extra webdav`)."
 
+#. provider: human:reviewed
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "Windows 开发 SFTP 后端需要系统 OpenSSH Client（`ssh`、`sftp`、`ssh-keygen`）；`local` 不需要 SSH；`webdav` 需要可选依赖 `httpx`（dev 组已包含，也可 `uv sync --extra webdav`）；`[timezone]` 可选扩展提供 `timezonefinder`（dev 组已包含，也可 `uv sync --extra timezone`），未安装时使用内置后备偏移来源。"
+msgstr "Windows development with an SFTP backend requires the system OpenSSH Client (`ssh`, `sftp`, `ssh-keygen`); `local` does not require SSH; `webdav` requires the optional dependency `httpx` (already included in the dev group, or can use `uv sync --extra webdav`); the optional `[timezone]` extra provides `timezonefinder` (already included in the dev group, or can use `uv sync --extra timezone`) and falls back to built-in offset sources when absent."
+
 msgid "Windows 无自动触发、无自动卸载。"
 msgstr "Windows lacks automatic triggering and automatic unmounting."
 
@@ -4545,6 +4562,11 @@ msgstr "`target/` depends only on `core/` and optional third-party libraries, an
 msgid "`target/`、`ledger/` 不导入 `media/`；共享模型放在 `core/photo.py`。WebDAV 通过可选 extra 延迟加载 `httpx`。"
 msgstr "`target/` and `ledger/` do not import `media/`; shared models are placed in `core/photo.py`. WebDAV uses optional extras to lazily load `httpx`."
 
+#. provider: human:reviewed
+#, reviewed
+msgid "`target/`、`ledger/` 不导入 `media/`；共享模型放在 `core/photo.py`。WebDAV 通过可选 extra 延迟加载 `httpx`，拍摄时间偏移解析通过 `[timezone]` extra 延迟加载 `timezonefinder`。"
+msgstr "`target/` and `ledger/` do not import `media/`; shared models live in `core/photo.py`. WebDAV lazily loads `httpx` through an optional extra, and capture-time offset resolution lazily loads `timezonefinder` through the `[timezone]` extra."
+
 msgid "`target/webdav.py` 顶层不导入 httpx，只在构造后端时延迟导入；缺失时抛出带 `pip install 'nas-photosync[webdav]'` 提示的错误；`doctor --offline` 在 `backend: webdav` 时报告可选依赖缺失，`--help`、`config init` 与 `sftp`/`local` 流程不受影响；"
 msgstr "`target/webdav.py` does not import httpx at the top level; it imports it lazily only when constructing the backend. If it is missing, an error with `pip install 'nas-photosync[webdav]'` instructions is thrown. `doctor --offline` reports missing optional dependencies at `backend: webdav`; the `--help`, `config init` and `sftp`/`local` processes are unaffected."
 
@@ -4748,7 +4770,6 @@ msgid "bind mount + 只读卡目录，不使用 privileged"
 msgstr "bind mount + read-only card directory, without privileged"
 
 #. provider: manual
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 msgid "builder 与 runtime 分离，只复制 `.venv` 与 `LICENSE`"
 msgstr "Separate builder and runtime stages, copying only `.venv` and `LICENSE`"
 
@@ -4959,6 +4980,11 @@ msgstr "The root helper is installed as `/usr/libexec/nas-photosync/nas-photosyn
 
 msgid "schema 版本，必须为非 `bool` 整数且当前为 1"
 msgstr "Schema version, must be a non-`bool` integer and currently 1"
+
+#. provider: human:reviewed
+#, reviewed
+msgid "schema 版本，必须为非 `bool` 整数且当前为 2"
+msgstr "Schema version; must be a non-`bool` integer and is currently 2"
 
 msgid "sdist 自带源码、文档、用户脚本和测试，能独立构建与审查；"
 msgstr "sdist includes source code, documentation, user scripts, and tests, enabling independent building and review;"
@@ -5524,6 +5550,12 @@ msgstr "Download Temporary Files / GET Streams"
 msgid "不使用 `OPTIONS Allow` 头推断能力：实机服务的 Allow 头可能不完整，但方法实际可用；能力以真实请求结果为准。上传超时使用上传引擎传入的单文件超时；流式上传在读取本地文件过程中检查总耗时预算，防止慢速卡死超出超时。默认不对失败请求做隐式重试：PUT 虽可覆盖临时路径，但超时/断连结果不确定；由 journal 与下一次幂等同步恢复，避免重复流量和错误状态判断。"
 msgstr "The ability to infer via the `OPTIONS Allow` header is not used: the Allow header of live services may be incomplete, but the method may still be available; capabilities are determined by actual request results. Upload timeouts use the single-file timeout passed from the upload engine; streaming uploads check the total time budget during local file reading to prevent slow operations from timing out. By default, no implicit retries are performed for failed requests: although PUT can overwrite temporary paths, timeout/disconnected results are uncertain; recovery is handled by journaling and the next idempotent sync to avoid duplicate traffic and incorrect state determination."
 
+#. provider: human:reviewed
+#. glossary-sig: 76bd91ddd6156c40c6d16e287c380d6b1676861538ab470094bc7bd8f2ee0263
+#, reviewed
+msgid "不使用账本中的 UTC `captured_at_utc`。例如 `2026-01-01 00:30 +08:00` 必须进入 `2026-01`，而不是 UTC 对应的 `2025-12`。目录月份和文件名前缀来自同一个本地媒体时间，避免两者不一致。"
+msgstr "Do not use UTC `captured_at_utc` from the ledger. For example, `2026-01-01 00:30 +08:00` must be placed in `2026-01`, not its UTC counterpart `2025-12`. The directory month and filename prefix come from the same local media time to avoid inconsistency."
+
 #. glossary-sig: 76bd91ddd6156c40c6d16e287c380d6b1676861538ab470094bc7bd8f2ee0263
 msgid "不使用账本中的 UTC `taken_at`。例如 `2026-01-01 00:30 +08:00` 必须进入 `2026-01`，而不是 UTC 对应的 `2025-12`。目录月份和文件名前缀来自同一个本地媒体时间，避免两者不一致。"
 msgstr "Do not use UTC `taken_at` from the ledger. For example, `2026-01-01 00:30 +08:00` must go into `2026-01`, not its UTC counterpart `2025-12`. The directory month and filename prefix come from the same local media time to avoid inconsistency."
@@ -5613,6 +5645,12 @@ msgstr "Without introducing `hatch-vcs` or dynamic versions: `uv_build` does not
 
 msgid "不引入 `pyudev`、`paramiko`、`psutil` 等新运行时依赖。"
 msgstr "It does not introduce new runtime dependencies such as `pyudev`, `paramiko`, or `psutil`."
+
+#. provider: human:reviewed
+#. glossary-sig: 76bd91ddd6156c40c6d16e287c380d6b1676861538ab470094bc7bd8f2ee0263
+#, reviewed
+msgid "不引入账本哈希链/签名/HMAC：保持 V2 段与多主机写入设计；同目录边车无法防御拥有账本写权限的攻击者，威胁边界明确文档化。"
+msgstr "Do not introduce ledger hash chains, signatures, or HMACs: preserve V2 segments and multi-host writes; a same-directory sidecar cannot defend against an attacker with ledger write access, so the threat boundary is explicitly documented."
 
 #. glossary-sig: 76bd91ddd6156c40c6d16e287c380d6b1676861538ab470094bc7bd8f2ee0263
 msgid "不引入账本哈希链/签名/HMAC：保持 v1 段兼容与多主机写入设计；同目录边车无法防御拥有账本写权限的攻击者，威胁边界明确文档化。"
@@ -6412,6 +6450,11 @@ msgstr "Candidate photos are read in full from the source card only once; the ha
 msgid "值"
 msgstr "Value"
 
+#. provider: human:reviewed
+#, reviewed
+msgid "偏移来源优先级：显式 EXIF `OffsetTime*` → GPS UTC 时间与本地的时钟差 → 可选扩展 `nas-photosync[timezone]` 提供的 Timezone Finder → 同相机相邻会话继承 → 配置默认 `timezone`。没有 EXIF 或容器时间时使用文件 mtime，并记录 `time_source=mtime`；视频容器的 `mvhd` 是绝对 UTC，不因其他照片的时区推断而重解释。"
+msgstr "Offset source priority: explicit EXIF `OffsetTime*` → difference between GPS UTC time and the local clock → Timezone Finder provided by the optional `nas-photosync[timezone]` extra → inheritance within an adjacent same-camera session → configured default `timezone`. When EXIF or container time is unavailable, use file mtime and record `time_source=mtime`; the video container `mvhd` is absolute UTC and is not reinterpreted by time zone inference from other photos."
+
 msgid "做什么"
 msgstr "What to do"
 
@@ -6962,6 +7005,11 @@ msgstr "Parameter Parsing and Command Implementation"
 
 msgid "参数非法、缺少 OpenSSH、缺少 WebDAV extra"
 msgstr "Invalid parameter, missing OpenSSH, missing WebDAV extra"
+
+#. provider: human:reviewed
+#, reviewed
+msgid "反序列化不做字符串/整数隐式转换：类型错误、缺失必填字段、越界数值和非法路径都会被拒绝。V2 事件不再保存 IANA 时区名；旧程序会拒绝 V2，新程序也明确拒绝 V1。段回放时，非严格模式跳过非法行并记录逐行 WARNING 与汇总 ERROR；严格模式遇到任意非法行或非 UTF-8 段失败。"
+msgstr "Deserialization performs no implicit string/integer coercion: type errors, missing required fields, out-of-range values, and unsafe paths are rejected. V2 events no longer store IANA time zone names; old programs reject V2 and new programs explicitly reject V1. During segment replay, non-strict mode skips invalid lines and logs per-line WARNING plus a summary ERROR; strict mode fails on any invalid line or non-UTF-8 segment."
 
 msgid "反序列化不做字符串/整数隐式转换：类型错误、缺失必填字段、越界数值和非法路径都会被拒绝。旧版合法 v1 事件（省略可选字段或 `kind`）保持兼容。段回放时，非严格模式跳过非法行并记录逐行 WARNING 与汇总 ERROR；严格模式遇到任意非法行或非 UTF-8 段失败。"
 msgstr "No implicit string/integer conversion during deserialization: type errors, missing required fields, out-of-range values, and invalid paths will all be rejected. Legacy valid v1 events (omitting optional fields or `kind`) remain compatible. During segment playback, non-strict mode skips illegal lines and logs WARNINGS per line with a SUMMARY ERROR; strict mode fails on any illegal line or non-UTF-8 segment."
@@ -7797,6 +7845,12 @@ msgstr "Threat model: Filenames in SD cards/local directories, EXIF/container co
 msgid "威胁边界：NAS 上的账本目录、边车和照片目录都假设由可信同步账号/管理员维护。被攻陷的 NAS、拥有账本写权限的本地用户或其他主机可以替换段与边车、伪造符合 schema 的事件，甚至伪造照片文件。因此账本完整性加固不能提供针对恶意账本写入者的密码学证明；`verify-card` 与账本只能证明“按当前可信 NAS 上的账本和文件状态一致”。多主机互不信任时，建议在 NAS/文件系统层为每台主机配置独立账号/ACL，只授予其对应 `<host_id>/` 目录写权限。旧版合法 v1 事件保持兼容；非法字段、越界数值与危险路径会被拒绝。"
 msgstr "Threat boundary: The ledger directory, sidecar, and photo directories on the NAS are all assumed to be maintained by trusted sync accounts/administrators. A compromised NAS, a local user with write access to the ledger, or other hosts can replace segments and sidecars, forge schema-compliant events, or even fabricate photo files. Therefore, ledger integrity hardening cannot provide cryptographic proof against malicious ledger writers; `verify-card` and the ledger can only verify \"consistency with the current ledger and file status on a trusted NAS.\" When multiple hosts do not trust each other, it is recommended to configure independent accounts/ACLs for each host at the NAS/file system level, granting write access only to their respective `<host_id>/` directories. Legacy valid v1 events remain compatible; illegal fields, out-of-bounds values, and dangerous paths will be rejected."
 
+#. provider: human:reviewed
+#. glossary-sig: 086a7490b340da779979833be76db96d087cff1e93b161d1dfda05a0de87f797
+#, reviewed
+msgid "威胁边界：NAS 上的账本目录、边车和照片目录都假设由可信同步账号/管理员维护。被攻陷的 NAS、拥有账本写权限的本地用户或其他主机可以替换段与边车、伪造符合 schema 的事件，甚至伪造照片文件。因此账本完整性加固不能提供针对恶意账本写入者的密码学证明；`verify-card` 与账本只能证明“按当前可信 NAS 上的账本和文件状态一致”。多主机互不信任时，建议在 NAS/文件系统层为每台主机配置独立账号/ACL，只授予其对应 `<host_id>/` 目录写权限。账本只接受 v2 事件；非法字段、越界数值与危险路径会被拒绝，V1 兼容由一次性迁移工具处理。"
+msgstr "Threat boundary: the ledger directory, sidecars, and photo directory on the NAS are assumed to be maintained by a trusted sync account or administrator. A compromised NAS, a local user or another host with ledger write access can replace segments and sidecars, forge schema-valid events, or even forge photo files. Therefore ledger integrity hardening cannot provide cryptographic proof against a malicious ledger writer; `verify-card` and the ledger can only prove consistency with the ledger and file state on the currently trusted NAS. When multiple hosts do not trust one another, configure a separate account/ACL per host at the NAS or filesystem layer and grant write access only to its corresponding `<host_id>/` directory. The ledger accepts only v2 events; invalid fields, out-of-range values, and unsafe paths are rejected, while V1 compatibility is handled by a one-off migration tool."
+
 msgid "媒体"
 msgstr "Media"
 
@@ -7914,7 +7968,6 @@ msgid "安装每日 reconcile / 每周 audit timer"
 msgstr "Install daily reconcile / weekly audit timers."
 
 #. provider: manual
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 msgid "安装阶段不生成 `.pyc`，减少镜像体积；运行期仍设置 `PYTHONDONTWRITEBYTECODE=1`，常驻容器首次导入的编译开销可忽略"
 msgstr "Do not generate `.pyc` files during installation, reducing image size; `PYTHONDONTWRITEBYTECODE=1` remains set at runtime, and first-import compilation overhead in a long-running container is negligible"
 
@@ -8452,6 +8505,11 @@ msgstr "After force kill/disconnection, no final semi-finished products remain a
 msgid "强硬门槛"
 msgstr "Strict Threshold"
 
+#. provider: human:reviewed
+#, reviewed
+msgid "归一化后的 UTC 绝对拍摄时刻"
+msgstr "Normalized absolute capture instant in UTC"
+
 #. glossary-sig: 1225f6ee6326fe857c7e04e5b023bdabf1358869c06ee168cc2c9f8ad9347979
 msgid "当前 **P0（可信拷贝底线）在功能交付上没有未完成项**。核心能力已经实现并有自动化测试：相机卡内容识别、SHA-256 去重、NAS 只追加账本、删片不重传、快速跳过与滚动校验、本地缓存可重建、上传安全与中断恢复、`local`/`sftp`/可选 `webdav` 后端、flat/monthly 目录布局、桌面声音/通知/蜂鸣器降级、外部命令钩子、Linux udev/`--automount`、Linux/Windows `watch` 与 `watch --loop`、只读 `inspect`/`preview`/`verify-card`、本地反馈诊断 `feedback-test`、账本维护命令、PyPI 分发与系统集成命令、机器可读输出和中英双语用户文案。"
 msgstr "Currently, **P0 (trusted copy baseline) has no outstanding functional deliverables**. Core capabilities have been implemented and automated: camera card content recognition, SHA-256 deduplication, NAS append-only ledger, no retransmission for deleted chunks, fast skip and rolling checksums, rebuildable local cache, secure uploads and resumable transfers, `local`/`sftp`/optional `webdav` backend, flat/monthly directory layouts, degraded desktop sound/notification/beeper support, external command hooks, Linux udev/`--automount`, Linux/Windows `watch` and `watch --loop` support, read-only `inspect`/`preview`/`verify-card` access, local feedback diagnostics `feedback-test`, ledger maintenance commands, PyPI distribution and system integration commands, machine-readable output, and bilingual user documentation."
@@ -8797,6 +8855,11 @@ msgstr "Pulling/strict validation/verify-card/reconcile functions normally; tamp
 #. glossary-sig: 76bd91ddd6156c40c6d16e287c380d6b1676861538ab470094bc7bd8f2ee0263
 msgid "拉账本 + 列目录 + 查大小"
 msgstr "Fetch ledger + list directory + check size"
+
+#. provider: human:reviewed
+#, reviewed
+msgid "拍摄当时相对 UTC 的分钟偏移，范围 `-720..840`；与本地和 UTC 时间必须一致"
+msgstr "UTC offset in minutes at capture time, range `-720..840`; must be consistent with the local and UTC times"
 
 msgid "拒绝"
 msgstr "Reject"
@@ -10440,6 +10503,11 @@ msgstr "Manually specify it using `sync --mount-point`; automatic triggering is 
 msgid "用于不挂载时覆盖 SMB/WebDAV/S3，尚未做需求与安全语义评估"
 msgstr "Used to override SMB/WebDAV/S3 when not mounted; requirements and security semantics have not yet been evaluated"
 
+#. provider: human:reviewed
+#, reviewed
+msgid "用于展示和命名的本地 naive ISO 时间；拒绝带时区的字符串"
+msgstr "Local naive ISO time used for display and naming; strings with a timezone are rejected"
+
 msgid "用户 Ctrl+C 中断"
 msgstr "User interrupted with Ctrl+C"
 
@@ -11732,6 +11800,12 @@ msgstr "A ledger event `name` is a POSIX relative path relative to the photo roo
 msgid "账本事件中的 `name` 始终是相对照片根目录的路径，因此两类后端可以共享同一账本。"
 msgstr "In ledger events, `name` is always a path relative to the photo root directory, allowing both types of backends to share the same ledger."
 
+#. provider: human:reviewed
+#. glossary-sig: 76bd91ddd6156c40c6d16e287c380d6b1676861538ab470094bc7bd8f2ee0263
+#, reviewed
+msgid "账本以 `captured_local`、`utc_offset_minutes`、`captured_at_utc` 三个一致性字段描述拍摄时间，并分别用 `time_source` 和 `offset_source` 记录时间与偏移的来源。IANA 时区名只存在于配置的默认推断策略和可选 Timezone Finder 的内部计算中，不写入账本，避免时区数据库更新改变历史绝对时刻。"
+msgstr "The ledger describes capture time with three consistency-checked fields, `captured_local`, `utc_offset_minutes`, and `captured_at_utc`, and records the origins of the time and offset in `time_source` and `offset_source`. IANA time zone names exist only in the configured default inference policy and inside the optional Timezone Finder; they are not written to the ledger, so time zone database updates cannot change historical absolute instants."
+
 #. glossary-sig: 76bd91ddd6156c40c6d16e287c380d6b1676861538ab470094bc7bd8f2ee0263
 msgid "账本元数据 + 媒体头"
 msgstr "Ledger metadata + media header"
@@ -11938,11 +12012,15 @@ msgstr "Runtime dependency declarations are compatible with the upper bound and 
 msgid "运行时依赖（exifread、PyYAML、timezonefinder、watchdog）均支持 3.12；"
 msgstr "Runtime dependencies (exifread, PyYAML, timezonefinder, watchdog) all support 3.12;"
 
+#. provider: human:reviewed
+#, reviewed
+msgid "运行时依赖（exifread、PyYAML、tzdata）均支持 3.12；`timezonefinder` 与 `httpx` 分别是 `[timezone]`、`[webdav]` 可选扩展，不进入基础安装；"
+msgstr "Runtime dependencies (exifread, PyYAML, tzdata) all support 3.12; `timezonefinder` and `httpx` are optional `[timezone]` and `[webdav]` extras and are not part of the base installation;"
+
 msgid "运行时装配与 CLI 门面"
 msgstr "Runtime Assembly and CLI Facade"
 
 #. provider: manual
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 msgid "运行期不需要 uv/uvx、源码、锁文件或项目元数据，避免构建工具与构建残留进入最终镜像"
 msgstr "uv/uvx, source code, lock files, and project metadata are not needed at runtime, preventing build tools and build leftovers from entering the final image"
 

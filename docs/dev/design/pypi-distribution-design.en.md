@@ -54,7 +54,7 @@ The project name, import name, and command name remain unchanged to avoid breaki
 Rationale:
 
 - 3.12 is a stable version still widely used; systems like Ubuntu 24.04 and Debian 12/13 can directly use their system interpreters;
-- Runtime dependencies (exifread, PyYAML, timezonefinder, watchdog) all support 3.12;
+- Runtime dependencies (exifread, PyYAML, tzdata) all support 3.12; `timezonefinder` and `httpx` are optional `[timezone]` and `[webdav]` extras and are not part of the base installation;
 - Linux CI covers 3.12/3.13/3.14, Windows CI covers 3.12/3.14, and Windows 3.13 has undergone additional real-machine verification;
 - Continue using 3.14 as the primary development interpreter, balancing new features with user-facing considerations.
 

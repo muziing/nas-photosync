@@ -115,9 +115,10 @@ def _event() -> LedgerEvent:
         name="2026-12/a.JPG",
         size=4,
         src="a.JPG",
-        exif_time="2026-12-01T17:12:30",
-        tz="Asia/Shanghai",
-        taken_at="2026-12-01T09:12:30Z",
+        captured_local="2026-12-01T17:12:30",
+        captured_at_utc="2026-12-01T09:12:30Z",
+        utc_offset_minutes=480,
+        offset_source="exif_offset",
         time_source="exif",
     )
 

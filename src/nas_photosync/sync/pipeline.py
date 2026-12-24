@@ -22,7 +22,7 @@ from nas_photosync.core.results import SyncResult, SyncStatus
 from nas_photosync.ledger.client import LedgerClient, LedgerPaths
 from nas_photosync.media.renamer import PhotoRenamer
 from nas_photosync.media.scanner import PhotoScanner
-from nas_photosync.media.timezone import TimezoneResolver
+from nas_photosync.media.timezone import CaptureTimeResolver
 from nas_photosync.platforms.feedback import Feedback
 from nas_photosync.source.cardid import CardIdentity
 from nas_photosync.source.detector import SDCardDetector
@@ -127,7 +127,7 @@ class SyncDeps:
     uploader: UploadEngine
     feedback: Feedback
     renamer: PhotoRenamer
-    resolver: TimezoneResolver
+    resolver: CaptureTimeResolver
     backend: TargetBackend
     paths: LedgerPaths
     host_id: str
@@ -326,6 +326,7 @@ class SyncPipeline:
             renamer=self.deps.renamer,
             log_prefix="dry-run",
             rename_failure_message="cannot preview target",
+            resolver=self.deps.resolver,
         )
         for photo, relative in resolved:
             if relative is None:

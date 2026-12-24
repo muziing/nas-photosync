@@ -38,9 +38,10 @@ def make_event(
     event: str = EVENT_UPLOADED,
     rev: int = 1,
     name: str | None = None,
-    tz: str | None = "Asia/Shanghai",
-    taken_at: str | None = "2026-12-01T09:12:30Z",
+    captured_local: str | None = "2026-12-01T17:12:30",
+    captured_at_utc: str | None = "2026-12-01T09:12:30Z",
     time_source: str | None = "exif",
+    offset_source: str | None = "exif_offset",
 ) -> LedgerEvent:
     """构造测试事件"""
     return LedgerEvent(
@@ -52,10 +53,11 @@ def make_event(
         name=name if name is not None else f"{value}.JPG",
         size=1234,
         src=f"{value}.JPG",
-        exif_time="2026-12-01T17:12:30",
-        tz=tz,
-        taken_at=taken_at,
+        captured_local=captured_local,
+        captured_at_utc=captured_at_utc,
+        utc_offset_minutes=480,
         time_source=time_source,
+        offset_source=offset_source,
     )
 
 
@@ -90,8 +92,8 @@ class TestLedgerStore:
         photo = store.get_photo(event.hash)
         assert photo is not None
         assert photo["state"] == "processed"
-        assert photo["tz"] == "Asia/Shanghai"
-        assert photo["taken_at"] == "2026-12-01T09:12:30Z"
+        assert photo["utc_offset_minutes"] == 480
+        assert photo["captured_at_utc"] == "2026-12-01T09:12:30Z"
         assert photo["present"] == 1
         assert store.all_locations() == [
             {"hash": event.hash, "name": "a.JPG", "source": EVENT_UPLOADED}
@@ -359,10 +361,11 @@ class TestMediaKindStorage:
             name="2026-12/v.MP4",
             size=2048,
             src="v.MP4",
-            exif_time="2026-12-01T17:12:30",
-            tz=event.tz,
-            taken_at=event.taken_at,
+            captured_local="2026-12-01T17:12:30",
+            captured_at_utc="2026-12-01T09:12:30Z",
+            utc_offset_minutes=480,
             time_source="container",
+            offset_source="exif_offset",
             kind="video",
         )
         store.apply_events([event])
@@ -372,11 +375,11 @@ class TestMediaKindStorage:
         location = store.audit_locations()[0]
         assert location["kind"] == "video"
         assert location["size"] == 2048
-        assert location["taken_at"] == "2026-12-01T09:12:30Z"
+        assert location["captured_at_utc"] == "2026-12-01T09:12:30Z"
         store.close()
 
-    def test_old_database_gets_kind_column(self, tmp_path):
-        """旧缓存缺少 kind 列时原地补齐"""
+    def test_legacy_database_schema_is_discarded(self, tmp_path):
+        """含 V1 时间列的旧缓存整体丢弃并由账本重建"""
         import sqlite3
 
         db_path = tmp_path / "cache.db"
@@ -411,7 +414,9 @@ class TestMediaKindStorage:
             row["name"]
             for row in store._conn.execute("PRAGMA table_info(photos)").fetchall()
         }
-        assert "kind" in columns
+        assert "captured_at_utc" in columns
+        assert "tz" not in columns
+        assert store.count() == 0
         store.close()
 
 
@@ -436,10 +441,11 @@ class TestDatabaseEdgeCases:
             name=f"{value}.JPG",
             size=size,
             src=f"{value}.JPG",
-            exif_time="2026-12-01T17:12:30",
-            tz="Asia/Shanghai",
-            taken_at="2026-12-01T09:12:30Z",
+            captured_local="2026-12-01T17:12:30",
+            captured_at_utc="2026-12-01T09:12:30Z",
+            utc_offset_minutes=480,
             time_source="exif",
+            offset_source="exif_offset",
         )
 
     def test_zero_size(self, tmp_path):
@@ -535,10 +541,11 @@ def _event(value: str = "a", **overrides: object) -> LedgerEvent:
         "name": f"{value}.JPG",
         "size": 100,
         "src": f"{value}.JPG",
-        "exif_time": "2026-12-01T17:12:30",
-        "tz": "Asia/Shanghai",
-        "taken_at": "2026-12-01T09:12:30Z",
+        "captured_local": "2026-12-01T17:12:30",
+        "captured_at_utc": "2026-12-01T09:12:30Z",
+        "utc_offset_minutes": 480,
         "time_source": "exif",
+        "offset_source": "exif_offset",
     }
     data.update(overrides)
     return LedgerEvent(**data)  # type: ignore[arg-type]
@@ -624,19 +631,25 @@ class TestSegmentReplaySecurity:
             '{"event":"uploaded"}',
             '{"event":"uploaded","hash":"' + "a" * 64 + '","rev":1,'
             '"host":"host-1","ts":"2026-12-01T00:00:00Z",'
-            '"name":"../evil.JPG","tz":"UTC",'
-            '"taken_at":"2026-12-01T00:00:00Z","time_source":"exif"}',
+            '"name":"../evil.JPG","captured_local":"2026-12-01T00:00:00",'
+            '"captured_at_utc":"2026-12-01T00:00:00Z",'
+            '"utc_offset_minutes":0,"time_source":"exif",'
+            '"offset_source":"default"}',
             '{"event":"uploaded","hash":"' + "b" * 64 + '","rev":1,'
             '"host":"host-1","ts":"2026-12-01T00:00:00Z",'
-            '"name":"ok.JPG","size":true,"tz":"UTC",'
-            '"taken_at":"2026-12-01T00:00:00Z","time_source":"exif"}',
+            '"name":"ok.JPG","size":true,"captured_local":"2026-12-01T00:00:00",'
+            '"captured_at_utc":"2026-12-01T00:00:00Z",'
+            '"utc_offset_minutes":0,"time_source":"exif",'
+            '"offset_source":"default"}',
             '{"event":"uploaded","hash":"'
             + "c" * 64
             + '","rev":'
             + str(10**9)
             + ',"host":"host-1","ts":"2026-12-01T00:00:00Z",'
-            '"name":"ok.JPG","tz":"UTC",'
-            '"taken_at":"2026-12-01T00:00:00Z","time_source":"exif"}',
+            '"name":"ok.JPG","captured_local":"2026-12-01T00:00:00",'
+            '"captured_at_utc":"2026-12-01T00:00:00Z",'
+            '"utc_offset_minutes":0,"time_source":"exif",'
+            '"offset_source":"default"}',
         ]
         segment = tmp_path / "segment.jsonl"
         _write_exact(segment, good.to_json() + "\n" + "\n".join(malicious_lines) + "\n")
@@ -657,8 +670,10 @@ class TestSegmentReplaySecurity:
             segment,
             '{"event":"uploaded","hash":"' + "a" * 64 + '","rev":1,'
             '"host":"host-1","ts":"2026-12-01T00:00:00Z",'
-            '"name":"../evil.JPG","tz":"UTC",'
-            '"taken_at":"2026-12-01T00:00:00Z","time_source":"exif"}\n',
+            '"name":"../evil.JPG","captured_local":"2026-12-01T00:00:00",'
+            '"captured_at_utc":"2026-12-01T00:00:00Z",'
+            '"utc_offset_minutes":0,"time_source":"exif",'
+            '"offset_source":"default"}\n',
         )
         try:
             with pytest.raises(ValueError, match="invalid ledger line"):

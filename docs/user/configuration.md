@@ -122,7 +122,7 @@ destination:
 photos:
   layout: flat                     # flat=平铺；monthly=按拍摄月份分目录，仅影响以后上传
 
-timezone: "Asia/Shanghai"          # 无 GPS 时使用的 IANA 时区；有 GPS 时优先使用 GPS
+timezone: "Asia/Shanghai"          # 缺少其他偏移来源时使用的 IANA 默认时区
 ```
 
 ### 2.2 本地目录或已挂载共享目录
@@ -569,8 +569,10 @@ stdin JSON 另含 `verified`、`size_only`、`verification_mode`、`device`、`d
 
 | 字段 | 默认值 | 说明 |
 |---|---|---|
-| `timezone` | `Asia/Shanghai` | 无法从 GPS 推断时使用的 IANA 时区；交互式向导默认使用检测到的系统 IANA 时区，回车接受或输入其他合法时区名 |
+| `timezone` | `Asia/Shanghai` | 缺少其他 UTC 偏移来源时使用的 IANA 默认时区；交互式向导默认使用检测到的系统 IANA 时区，回车接受或输入其他合法时区名 |
 | `language` | `auto` | `auto` / `en` / `zh-Hans` |
+
+时区推断默认使用 EXIF 显式 `OffsetTime*`、GPS UTC 时间与本地时钟差、同相机相邻会话继承和这里的默认时区，不依赖可选扩展。若希望仅凭 GPS 坐标判断所在地时区，可额外安装 `nas-photosync[timezone]`；未安装时仍可正常同步，并在 `doctor` 中显示使用后备偏移来源。可选扩展只影响账本中的 UTC 偏移、绝对拍摄时刻和缺失时间时的本地显示，不会把 IANA 时区名写入账本。
 
 ---
 
@@ -701,7 +703,7 @@ feedback:                  # 声音与桌面通知
 hooks:                     # 外部命令钩子
   commands: []
 
-timezone: Asia/Shanghai    # 缺少 GPS 时使用的时区
+timezone: Asia/Shanghai    # 缺少其他偏移来源时使用的默认时区
 language: auto             # auto / en / zh-Hans
 ```
 

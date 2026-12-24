@@ -120,9 +120,9 @@ def make_runtime() -> MagicMock:
     runtime.store.get_recent_photos.return_value = [
         {
             "last_event": "uploaded",
-            "taken_at": "2026-12-01T09:12:30Z",
+            "captured_at_utc": "2026-12-01T09:12:30Z",
             "event_ts": "2026-12-01T09:13:00Z",
-            "tz": "Asia/Shanghai",
+            "utc_offset_minutes": 480,
             "name": "photo.jpg",
         }
     ]
@@ -342,7 +342,7 @@ class TestStatusJson:
             {
                 "event": "uploaded",
                 "time": "2026-12-01T09:12:30Z",
-                "tz": "Asia/Shanghai",
+                "utc_offset": "+08:00",
                 "name": "photo.jpg",
             }
         ]
@@ -355,9 +355,9 @@ class TestStatusJson:
         runtime.store.get_recent_photos.return_value = [
             {
                 "last_event": "forgotten",
-                "taken_at": None,
+                "captured_at_utc": None,
                 "event_ts": "2026-12-01T09:13:00Z",
-                "tz": None,
+                "utc_offset_minutes": None,
                 "name": None,
             }
         ]
@@ -371,7 +371,7 @@ class TestStatusJson:
         assert payload["recent"][0] == {
             "event": "forgotten",
             "time": "2026-12-01T09:13:00Z",
-            "tz": None,
+            "utc_offset": None,
             "name": None,
         }
 
@@ -875,9 +875,9 @@ class TestStatusOutputEscaping:
         runtime.store.get_recent_photos.return_value = [
             {
                 "last_event": "uploaded\x1b",
-                "taken_at": "2026-12-01\r\n",
+                "captured_at_utc": "2026-12-01\r\n",
                 "event_ts": "",
-                "tz": "UTC\x1b",
+                "utc_offset_minutes": 0,
                 "name": "evil\x1b\n.JPG",
             }
         ]
@@ -889,7 +889,7 @@ class TestStatusOutputEscaping:
         out = capsys.readouterr().out
         _assert_no_raw_controls(out)
         assert "evil\\x1b\\n.JPG" in out
-        assert "UTC\\x1b" in out
+        assert "+00:00" in out
         assert "uploaded\\x1b" in out
 
     def test_json_output_stays_valid_and_escaped(self, capsys) -> None:
@@ -899,7 +899,7 @@ class TestStatusOutputEscaping:
         _assert_no_raw_controls(out)
         payload = json.loads(out)
         assert payload["recent"][0]["name"] == "evil\x1b\n.JPG"
-        assert payload["recent"][0]["tz"] == "UTC\x1b"
+        assert payload["recent"][0]["utc_offset"] == "+00:00"
 
     def test_known_host_error_escapes_host_and_path(self, capsys) -> None:
         """host key 缺失提示中的主机名与 known_hosts 路径转义"""
@@ -1095,13 +1095,13 @@ class TestMaintenanceOutputEscaping:
                 "name": "missing\r\x1b.JPG",
                 "hash": "old",
                 "size": 1,
-                "taken_at": "2026-12-01T00:00:00Z",
+                "captured_at_utc": "2026-12-01T00:00:00Z",
             },
             {
                 "name": "changed\x1b.JPG",
                 "hash": "old2",
                 "size": 1,
-                "taken_at": "2026-12-01T00:00:00Z",
+                "captured_at_utc": "2026-12-01T00:00:00Z",
             },
         ]
         runtime.backend.hash_files.return_value = {

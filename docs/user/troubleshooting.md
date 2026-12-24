@@ -334,9 +334,11 @@ nasphotosync audit --hash
 
 ## 9. 时间、时区或文件名不对
 
-- 照片有 GPS：按坐标推断拍摄时区；
-- 同一天同卡其他照片有 GPS：可继承时区；
-- 都没有：使用配置中的 `timezone`；
+- 优先使用与 EXIF 时间标签配套的 `OffsetTime*` 显式偏移；
+- 其次用 GPS UTC 时间与本地拍摄时间之差推导偏移；
+- 安装可选 `nas-photosync[timezone]` 后，可用 GPS 坐标查询时区并换算为偏移；
+- 再依次尝试同相机相邻会话继承和配置中的默认 `timezone`；
+- 账本保存本地时间、UTC 偏移和 UTC 绝对时刻，不保存 IANA 时区名；
 - 文件名格式：`YYYYMMDD_HHMMSS_mmm_原文件名`。
 
 写入 NAS 前，原始文件名会按统一规则做跨平台安全规范化：
@@ -355,10 +357,10 @@ nasphotosync audit --hash
 如果时区不对：
 
 ```yaml
-timezone: "Asia/Shanghai"   # 改为你的 IANA 时区；仅在没有 GPS 信息时使用
+timezone: "Asia/Shanghai"   # 改为默认 IANA 时区；其他偏移来源都缺失时使用
 ```
 
-GPS 只在内存中使用，不写入账本和日志。
+GPS 只在内存中使用，不写入账本和日志。V1 账本不会被新版本直接读取，升级前需用一次性工具 `devtools/migrations/migrate_ledger_v1_to_v2.py` 转换。
 
 ---
 

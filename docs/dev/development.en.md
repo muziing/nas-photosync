@@ -41,7 +41,7 @@ Recommended reading order: Root README → this document → `architecture.md` �
 - Python 3.12+ (`requires-python = ">=3.12"`); 3.14 is recommended for local development. CI: Linux covers 3.12/3.13/3.14, Windows covers 3.12/3.14; 3.13 on Windows has been additionally verified on real devices.
 - Use [uv](https://docs.astral.sh/uv/) to manage virtual environments and dependencies.
 - Linux development with udev auto-trigger requires systemd; developing only `watch` does not require root.
-- Windows development with an SFTP backend requires the system OpenSSH Client (`ssh`, `sftp`, `ssh-keygen`); `local` does not require SSH; `webdav` requires the optional dependency `httpx` (already included in the dev group, or can use `uv sync --extra webdav`).
+- Windows development with an SFTP backend requires the system OpenSSH Client (`ssh`, `sftp`, `ssh-keygen`); `local` does not require SSH; `webdav` requires the optional dependency `httpx` (already included in the dev group, or can use `uv sync --extra webdav`); the optional `[timezone]` extra provides `timezonefinder` (already included in the dev group, or can use `uv sync --extra timezone`) and falls back to built-in offset sources when absent.
 
 ### 2.2 Initialization
 

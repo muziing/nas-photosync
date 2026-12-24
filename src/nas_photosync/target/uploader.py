@@ -15,10 +15,10 @@ import time
 import uuid
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
+from nas_photosync.core.capture import ResolvedCapture
 from nas_photosync.core.filenames import InvalidHostIdError, validate_host_id
 from nas_photosync.core.fsutil import open_regular_file
 from nas_photosync.core.photo import PhotoFile
@@ -147,10 +147,7 @@ class UploadResult:
     remote_name: str | None
     success: bool
     error: str | None = None
-    tz: str | None = None
-    photo_time: datetime | None = None
-    taken_at: datetime | None = None
-    time_source: str | None = None
+    capture: ResolvedCapture | None = None
     verified: bool = False
     verification: str | None = None
     existing: bool = False
@@ -163,10 +160,8 @@ class _UploadTask:
     photo: PhotoFile
     local_path: Path
     remote_name: str
-    tz: str | None
-    photo_time: datetime
-    taken_at: datetime | None
-    time_source: str
+    display_time: datetime
+    capture: ResolvedCapture | None
 
 
 def iter_conflict_candidates(
@@ -1167,34 +1162,38 @@ class UploadEngine:
     # 照片上传
     # ------------------------------------------------------------------
 
-    def _resolve_photo_time(self, photo: PhotoFile, tz: str | None) -> datetime:
-        """确定照片的本地拍摄时间"""
-        if isinstance(photo.exif_datetime, datetime):
-            if tz:
-                zone = ZoneInfo(tz)
-                if photo.exif_datetime.tzinfo is None:
-                    return photo.exif_datetime.replace(tzinfo=zone)
-                # 视频容器时间通常是 UTC；转换到配置时区后再决定月度目录
-                return photo.exif_datetime.astimezone(zone)
-            return photo.exif_datetime
+    @staticmethod
+    def _display_time(
+        photo: PhotoFile,
+        capture: ResolvedCapture | None,
+    ) -> datetime:
+        """
+        确定用于文件命名的本地墙上时间
 
-        if tz:
-            return datetime.fromtimestamp(photo.modification_time, tz=ZoneInfo(tz))
+        有解析结果时直接使用其中的本地时间；缺少解析结果时保留照片自身
+        提供的本地时间或容器时间，最后回退文件修改时间，便于底层上传器
+        在不依赖时间解析器的情况下复用。
+
+        Args:
+            photo: 照片对象
+            capture: 已解析的拍摄时间或 ``None``
+
+        Returns:
+            用于重命名的 naive 本地时间
+        """
+        if capture is not None:
+            return capture.captured_local
+        if photo.capture_local is not None:
+            return photo.capture_local
+        if photo.capture_utc is not None:
+            return photo.capture_utc.replace(tzinfo=None)
         return datetime.fromtimestamp(photo.modification_time)
-
-    def _to_utc(self, photo_time: datetime, tz: str | None) -> datetime | None:
-        """转换为 UTC；没有时区时返回 None"""
-        if photo_time.tzinfo is None:
-            if not tz:
-                return None
-            photo_time = photo_time.replace(tzinfo=ZoneInfo(tz))
-        return photo_time.astimezone(UTC)
 
     def upload_files_detailed(
         self,
         files: list[PhotoFile],
         rename_func: Callable[[str, float | datetime], str],
-        photo_timezones: dict[int, str] | None = None,
+        photo_capture_times: dict[int, ResolvedCapture] | None = None,
         planned_callback: PlannedUploadCallback | None = None,
     ) -> list[UploadResult]:
         """
@@ -1203,7 +1202,7 @@ class UploadEngine:
         Args:
             files: 照片列表
             rename_func: 重命名函数
-            photo_timezones: ``id(photo) -> IANA 时区``
+            photo_capture_times: ``id(photo) -> ResolvedCapture``
             planned_callback: 规划完成后、传输开始前的回调；参数为
                 ``(照片, 初始远端文件名)`` 列表。journal 用它记录准确的
                 临时文件名，避免重复调用有状态的重命名函数。
@@ -1213,22 +1212,20 @@ class UploadEngine:
         """
         tasks: list[_UploadTask] = []
         for photo in files:
-            tz = photo_timezones.get(id(photo)) if photo_timezones else None
-            photo_time = self._resolve_photo_time(photo, tz)
-            taken_at = self._to_utc(photo_time, tz)
-            time_source = photo.time_source or (
-                "exif" if photo.exif_datetime else "mtime"
+            capture = (
+                photo_capture_times.get(id(photo))
+                if photo_capture_times is not None
+                else None
             )
-            remote_name = rename_func(photo.filename, photo_time)
+            display_time = self._display_time(photo, capture)
+            remote_name = rename_func(photo.filename, display_time)
             tasks.append(
                 _UploadTask(
                     photo=photo,
                     local_path=photo.path,
                     remote_name=remote_name,
-                    tz=tz,
-                    photo_time=photo_time,
-                    taken_at=taken_at,
-                    time_source=time_source,
+                    display_time=display_time,
+                    capture=capture,
                 )
             )
 
@@ -1260,10 +1257,7 @@ class UploadEngine:
                     remote_name=outcome.remote_name,
                     success=outcome.success,
                     error=outcome.error,
-                    tz=task.tz,
-                    photo_time=task.photo_time,
-                    taken_at=task.taken_at,
-                    time_source=task.time_source,
+                    capture=task.capture,
                     verified=outcome.verified,
                     verification=outcome.verification,
                     existing=outcome.existing,
@@ -1275,13 +1269,13 @@ class UploadEngine:
         self,
         files: list[PhotoFile],
         rename_func: Callable[[str, float | datetime], str],
-        photo_timezones: dict[int, str] | None = None,
+        photo_capture_times: dict[int, ResolvedCapture] | None = None,
     ) -> tuple[int, int]:
         """批量上传照片，返回 ``(成功数, 失败数)``"""
         results = self.upload_files_detailed(
             files,
             rename_func,
-            photo_timezones=photo_timezones,
+            photo_capture_times=photo_capture_times,
         )
         success = sum(1 for result in results if result.success)
         return success, len(results) - success

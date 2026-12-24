@@ -345,7 +345,7 @@ stdout contains exactly one JSON object:
     {
       "event": "uploaded",
       "time": "2026-12-01T09:12:30Z",
-      "tz": "Asia/Shanghai",
+      "utc_offset": "+08:00",
       "name": "2026-12/20261201_171230_000_DSC_0001.JPG"
     }
   ],
@@ -357,7 +357,7 @@ stdout contains exactly one JSON object:
 - `counts`: the same six counters as the human-readable output;
 - `segments`: number of local ledger mirror segments;
 - `recent`: the 10 most recent records; `event` is the ledger event name,
-  `time` prefers the capture time and falls back to the event time, `tz` and
+  `time` prefers the capture time and falls back to the event time, `utc_offset` and
   `name` may be `null`;
 - `detail`: error description, an empty string on success.
 

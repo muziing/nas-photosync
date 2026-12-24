@@ -20,6 +20,7 @@ from nas_photosync.app.services import (
     identify_card,
     inspect_card,
 )
+from nas_photosync.core.capture import format_utc_offset
 from nas_photosync.core.filenames import escape_control_characters
 from nas_photosync.core.i18n import tr
 from nas_photosync.core.preview import (
@@ -438,8 +439,10 @@ def _status_payload(runtime: Runtime, *, error: str = "") -> dict[str, Any]:
     recent = [
         {
             "event": row["last_event"],
-            "time": row["taken_at"] or row["event_ts"],
-            "tz": row["tz"] or None,
+            "time": row["captured_at_utc"] or row["event_ts"],
+            "utc_offset": format_utc_offset(int(row["utc_offset_minutes"]))
+            if row["utc_offset_minutes"] is not None
+            else None,
             "name": row["name"] or None,
         }
         for row in runtime.store.get_recent_photos(10)
@@ -506,12 +509,14 @@ def _print_status(
         print(tr("Recent records:"))
         for row in recent:
             print(
-                "  {event:<10} {time} {tz:<20} {name}".format(
+                "  {event:<10} {time} {offset:<7} {name}".format(
                     event=escape_control_characters(str(row["last_event"])),
                     time=escape_control_characters(
-                        str(row["taken_at"] or row["event_ts"])
+                        str(row["captured_at_utc"] or row["event_ts"])
                     ),
-                    tz=escape_control_characters(str(row["tz"] or "-")),
+                    offset=format_utc_offset(int(row["utc_offset_minutes"]))
+                    if row["utc_offset_minutes"] is not None
+                    else "-",
                     name=escape_control_characters(str(row["name"] or "-")),
                 )
             )

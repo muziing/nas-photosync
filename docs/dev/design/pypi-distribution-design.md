@@ -54,7 +54,7 @@
 理由：
 
 - 3.12 是仍被广泛使用的稳定版本，Ubuntu 24.04、Debian 12/13 等可直接使用系统解释器；
-- 运行时依赖（exifread、PyYAML、timezonefinder、watchdog）均支持 3.12；
+- 运行时依赖（exifread、PyYAML、tzdata）均支持 3.12；`timezonefinder` 与 `httpx` 分别是 `[timezone]`、`[webdav]` 可选扩展，不进入基础安装；
 - Linux CI 覆盖 3.12/3.13/3.14，Windows CI 覆盖 3.12/3.14，Windows 3.13 已实机补充验证；
 - 继续以 3.14 作为主要开发解释器，兼顾新特性与用户面。
 

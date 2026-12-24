@@ -25,7 +25,7 @@ from nas_photosync.core.results import SyncResult, SyncStatus
 from nas_photosync.ledger.client import LedgerClient
 from nas_photosync.media.renamer import PhotoRenamer
 from nas_photosync.media.scanner import PhotoScanner
-from nas_photosync.media.timezone import TimezoneResolver
+from nas_photosync.media.timezone import CaptureTimeResolver
 from nas_photosync.platforms.feedback import Feedback
 from nas_photosync.source.cardid import CardIdentity
 from nas_photosync.storage.journal import UploadJournal
@@ -65,7 +65,7 @@ class StagingDeps:
 
     uploader: UploadEngine
     renamer: PhotoRenamer
-    resolver: TimezoneResolver
+    resolver: CaptureTimeResolver
     store: LedgerStore
     ledger: LedgerClient
     host_id: str
@@ -530,6 +530,13 @@ def _upload_photo(cached: CachedPhoto) -> PhotoFile:
         size=cached.size,
         modification_time=cached.modification_time,
         content_hash=cached.content_hash,
+        capture_local=cached.capture_local,
+        capture_utc=cached.capture_utc,
+        gps_latitude=cached.gps_latitude,
+        gps_longitude=cached.gps_longitude,
+        gps_datetime=cached.gps_datetime,
+        explicit_offset_minutes=cached.explicit_offset_minutes,
+        camera_key=cached.camera_key,
         modification_time_ns=cached.modification_time_ns,
         source_path=cached.original_path,
         kind=cached.kind,

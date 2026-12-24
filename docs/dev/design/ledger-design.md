@@ -244,7 +244,7 @@ flush_outbox 读取 outbox/<host_id>/<name>.jsonl
 | 共享密钥 HMAC | 发现不知道密钥的账本改写 | 仍需跨主机密钥分发/轮换；旧段无法追溯；同主机密钥与账本都可被读到时保护减弱 | 暂不引入 |
 | **选定最小方案**：分段边车 + 本地摘要/边车 + 严格模式强制校验 + 每主机目录写入隔离 | 传输/存储损坏、截断、部分写入、单文件意外改动、路径伪造、跨主机误写 | 同目录边车与段可被同一写权限者一起替换；不能防御被攻陷 NAS 或拥有账本写权限的攻击者 | 已实现 |
 
-威胁边界：NAS 上的账本目录、边车和照片目录都假设由可信同步账号/管理员维护。被攻陷的 NAS、拥有账本写权限的本地用户或其他主机可以替换段与边车、伪造符合 schema 的事件，甚至伪造照片文件。因此账本完整性加固不能提供针对恶意账本写入者的密码学证明；`verify-card` 与账本只能证明“按当前可信 NAS 上的账本和文件状态一致”。多主机互不信任时，建议在 NAS/文件系统层为每台主机配置独立账号/ACL，只授予其对应 `<host_id>/` 目录写权限。旧版合法 v1 事件保持兼容；非法字段、越界数值与危险路径会被拒绝。
+威胁边界：NAS 上的账本目录、边车和照片目录都假设由可信同步账号/管理员维护。被攻陷的 NAS、拥有账本写权限的本地用户或其他主机可以替换段与边车、伪造符合 schema 的事件，甚至伪造照片文件。因此账本完整性加固不能提供针对恶意账本写入者的密码学证明；`verify-card` 与账本只能证明“按当前可信 NAS 上的账本和文件状态一致”。多主机互不信任时，建议在 NAS/文件系统层为每台主机配置独立账号/ACL，只授予其对应 `<host_id>/` 目录写权限。账本只接受 v2 事件；非法字段、越界数值与危险路径会被拒绝，V1 兼容由一次性迁移工具处理。
 
 ---
 
@@ -269,7 +269,7 @@ flush_outbox 读取 outbox/<host_id>/<name>.jsonl
 
 ```json
 {
-  "v": 1,
+  "v": 2,
   "event": "uploaded",
   "hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
   "algo": "sha256",
@@ -279,10 +279,11 @@ flush_outbox 读取 outbox/<host_id>/<name>.jsonl
   "name": "20261201_171230_000_DSC_1607.JPG",
   "size": 7915202,
   "src": "DSC_1607.JPG",
-  "exif_time": "2026-12-01T17:12:30",
-  "tz": "Asia/Shanghai",
-  "taken_at": "2026-12-01T09:12:30Z",
+  "captured_local": "2026-12-01T17:12:30",
+  "captured_at_utc": "2026-12-01T09:12:30Z",
+  "utc_offset_minutes": 480,
   "time_source": "exif",
+  "offset_source": "exif_offset",
   "kind": "photo"
 }
 ```
@@ -291,7 +292,7 @@ flush_outbox 读取 outbox/<host_id>/<name>.jsonl
 
 | 字段 | 必填 | 说明与严格校验 |
 |---|---|---|
-| `v` | 是 | schema 版本，必须为非 `bool` 整数且当前为 1 |
+| `v` | 是 | schema 版本，必须为非 `bool` 整数且当前为 2 |
 | `event` | 是 | `uploaded` / `adopted` / `ignored` / `forgotten` |
 | `hash` | 是 | SHA-256，64 位小写十六进制 |
 | `algo` | 是 | 当前只能是 `sha256` |
@@ -301,14 +302,15 @@ flush_outbox 读取 outbox/<host_id>/<name>.jsonl
 | `name` | `uploaded`/`adopted` 必填；`ignored` 可选；`forgotten` 禁止 | 规范相对 POSIX 路径：拒绝绝对路径、空段、`.`/`..`、`\`、`:`、NUL/控制字符/代理项；每段 ≤255 UTF-8 字节，总长 ≤1024 字节 |
 | `size` | 否 | 非负整数（排除 `bool`）且 ≤ `2^63-1`；`0` 合法 |
 | `src` | 否 | 原始文件名 basename，≤255 UTF-8 字节，拒绝分隔符、`:`、控制字符、`.`/`..` |
-| `exif_time` | 否 | 来源拍摄时间；接受 naive ISO 或 EXIF 风格 `YYYY:MM:DD HH:MM:SS`，≤64 字符 |
-| `tz` | `uploaded`/`adopted` 必填 | IANA 时区名，≤64 字符，拒绝控制字符与 `..` |
-| `taken_at` | `uploaded`/`adopted` 必填 | 按 `tz` 归一化后的 UTC 时间 |
+| `captured_local` | `uploaded`/`adopted` 必填 | 用于展示和命名的本地 naive ISO 时间；拒绝带时区的字符串 |
+| `captured_at_utc` | `uploaded`/`adopted` 必填 | 归一化后的 UTC 绝对拍摄时刻 |
+| `utc_offset_minutes` | `uploaded`/`adopted` 必填 | 拍摄当时相对 UTC 的分钟偏移，范围 `-720..840`；与本地和 UTC 时间必须一致 |
 | `time_source` | `uploaded`/`adopted` 必填 | `exif` / `container` / `mtime` |
+| `offset_source` | `uploaded`/`adopted` 必填 | `exif_offset` / `gps_clock` / `timezonefinder` / `session` / `user_rule` / `default` / `legacy_v1` |
 | `kind` | 否 | `photo` 或 `video`；旧事件缺省按 `photo` 读取 |
 | `note` | 否 | 备注或原因，≤512 字符且无控制字符 |
 
-反序列化不做字符串/整数隐式转换：类型错误、缺失必填字段、越界数值和非法路径都会被拒绝。旧版合法 v1 事件（省略可选字段或 `kind`）保持兼容。段回放时，非严格模式跳过非法行并记录逐行 WARNING 与汇总 ERROR；严格模式遇到任意非法行或非 UTF-8 段失败。
+反序列化不做字符串/整数隐式转换：类型错误、缺失必填字段、越界数值和非法路径都会被拒绝。V2 事件不再保存 IANA 时区名；旧程序会拒绝 V2，新程序也明确拒绝 V1。段回放时，非严格模式跳过非法行并记录逐行 WARNING 与汇总 ERROR；严格模式遇到任意非法行或非 UTF-8 段失败。
 
 兼容边界：SEC-01 之前写入的旧事件如果在 `name` 或 `src` 中含有冒号、反斜杠、控制字符、`..`/绝对路径或其他不符合新路径规则的字符，会被新 schema 拒绝，不在“现有合法账本”兼容范围内。普通回放会告警后跳过，严格拉取/`verify-card` 会把所在段视为非法。确有历史数据需要恢复时，应先人工审查并修正账本，或通过 `audit --hash --adopt` 为现存照片补登记，不能依赖静默接受危险路径。
 
@@ -336,7 +338,11 @@ flush_outbox 读取 outbox/<host_id>/<name>.jsonl
 
 ### 5.6 EXIF 时间、时区与 GPS
 
-账本记录 `exif_time`（来源拍摄时间，按配置时区转为本地 naive 时间）、`tz`（IANA 时区）、`taken_at`（按 `tz` 归一化后的 UTC 时间）、`time_source`（`exif`/`container`/`mtime`）和 `kind`。时区解析顺序：有 GPS 时根据坐标推断 IANA 时区；没有 GPS 但同一天其他照片已推断出时区时继承；仍无法推断时使用配置默认 `timezone`。没有 EXIF 或容器时间时使用文件 mtime，并记录 `time_source=mtime`。MP4/MOV/M4V 的 `mvhd` 是 UTC，写入前按配置时区转换；`container` 来源要求多机一起升级。
+账本以 `captured_local`、`utc_offset_minutes`、`captured_at_utc` 三个一致性字段描述拍摄时间，并分别用 `time_source` 和 `offset_source` 记录时间与偏移的来源。IANA 时区名只存在于配置的默认推断策略和可选 Timezone Finder 的内部计算中，不写入账本，避免时区数据库更新改变历史绝对时刻。
+
+偏移来源优先级：显式 EXIF `OffsetTime*` → GPS UTC 时间与本地的时钟差 → 可选扩展 `nas-photosync[timezone]` 提供的 Timezone Finder → 同相机相邻会话继承 → 配置默认 `timezone`。没有 EXIF 或容器时间时使用文件 mtime，并记录 `time_source=mtime`；视频容器的 `mvhd` 是绝对 UTC，不因其他照片的时区推断而重解释。
+
+**V1 → V2 迁移。** 项目仍处于 0.x，不保留 V1/V2 双读取层。一次性工具 `devtools/migrations/migrate_ledger_v1_to_v2.py` 读取本地挂载的 V1 账本根（可选 outbox），校验段边车，将 `taken_at` 原样保留为 `captured_at_utc`、`exif_time` 转为 `captured_local`，从两者之差推导偏移并把 `offset_source` 标为 `legacy_v1`。工具默认只做 dry-run，`--apply` 时保留时间戳 V1 备份并原子切换 V2 目录；本地 SQLite 缓存可直接删除重建。
 
 **不记录 GPS 坐标。** GPS 只在推断时区时于内存中使用。账本是明文、只追加、会在 NAS、本地镜像、多台机器和备份中复制的文件；坐标一旦写入就很难真正删除。日志同样不打印精确坐标。
 
@@ -366,10 +372,11 @@ CREATE TABLE photos (
     last_event   TEXT NOT NULL,     -- uploaded | adopted | ignored | forgotten
     size         INTEGER,
     src_name     TEXT,
-    exif_time    TEXT,
-    tz           TEXT,
-    taken_at     TEXT,
-    time_source  TEXT,
+    captured_local     TEXT,
+    captured_at_utc    TEXT,
+    utc_offset_minutes INTEGER,
+    time_source        TEXT,
+    offset_source      TEXT,
     kind         TEXT,
     host         TEXT,
     event_ts     TEXT NOT NULL,
@@ -541,7 +548,7 @@ CREATE INDEX idx_locations_name ON photo_locations(name);
 - 同步快速失败、维护任务等待：避免 udev 任务堆积，同时保证审计不与上传抢 I/O。
 - 上传使用临时文件 + 不覆盖改名：中断不会留下半个目标文件，重复执行幂等且不覆盖已有内容。
 - 照片字节只做单向同步：反向同步交给专用工具，避免职责膨胀。
-- 不引入账本哈希链/签名/HMAC：保持 v1 段兼容与多主机写入设计；同目录边车无法防御拥有账本写权限的攻击者，威胁边界明确文档化。
+- 不引入账本哈希链/签名/HMAC：保持 V2 段与多主机写入设计；同目录边车无法防御拥有账本写权限的攻击者，威胁边界明确文档化。
 - outbox 原子写 + 推送前严格整段校验：避免崩溃留下截断段，避免坏段被静默消费或覆盖远端已有事件。
 - 严格拉取忽略 `verify_segments: false`：核验路径不能因误配置跳过完整性校验。
 - 每主机只写自己的 `ledger/<host_id>/`：多主机共享账本时至少隔离本机写入目标；互不信任主机应由 NAS ACL 进一步隔离。

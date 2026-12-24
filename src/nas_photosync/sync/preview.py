@@ -30,6 +30,7 @@ from nas_photosync.core.preview import (
 from nas_photosync.core.results import SyncStatus
 from nas_photosync.media.renamer import PhotoRenamer
 from nas_photosync.media.scanner import PhotoScanner
+from nas_photosync.media.timezone import CaptureTimeResolver
 from nas_photosync.source.cardid import CardIdentity
 from nas_photosync.source.detector import SDCardDetector
 from nas_photosync.storage.ledger_store import LedgerStore, ProcessedMetadata
@@ -85,6 +86,7 @@ class PreviewDeps:
     detector: SDCardDetector
     scanner: PhotoScanner
     renamer: PhotoRenamer
+    resolver: CaptureTimeResolver
     database_path: Path
     manifest_path: Path
 
@@ -170,6 +172,7 @@ def _build_preview_items(
     *,
     scanner: PhotoScanner,
     renamer: PhotoRenamer,
+    resolver: CaptureTimeResolver,
     photo_root: str,
     warnings: list[str],
 ) -> list[PreviewItem]:
@@ -197,6 +200,7 @@ def _build_preview_items(
         renamer=renamer,
         log_prefix="preview",
         rename_failure_message="cannot generate target",
+        resolver=resolver,
     )
     for photo, relative in resolved:
         if relative is None:
@@ -366,6 +370,7 @@ def build_preview(deps: PreviewDeps, request: PreviewRequest) -> PreviewResult:
             plan,
             scanner=deps.scanner,
             renamer=deps.renamer,
+            resolver=deps.resolver,
             photo_root=deps.config.photo_root,
             warnings=warnings,
         )

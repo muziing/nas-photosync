@@ -22,15 +22,17 @@ class PhotoFile:
     size: int
     modification_time: float
     content_hash: str | None = None  # SHA-256
-    exif_datetime: datetime | None = None  # EXIF 拍摄时间
+    capture_local: datetime | None = None  # 文件提供的本地 naive 时间
+    capture_utc: datetime | None = None  # 容器等提供的 UTC 绝对时间
     gps_latitude: float | None = None  # GPS 纬度
     gps_longitude: float | None = None  # GPS 经度
     gps_datetime: datetime | None = None  # GPS 时间（UTC）
+    explicit_offset_minutes: int | None = None  # EXIF 显式 UTC 偏移
+    camera_key: str | None = None  # 会话偏移继承使用的相机标识
     modification_time_ns: int | None = None  # 纳秒级修改时间（清单匹配用）
     source_path: Path | None = None  # 缓存照片对应的原始 SD 卡路径
     kind: str = "photo"  # 媒体类型：photo / video
-    # 时间来源：None 表示旧调用方未设置，由上传器按 EXIF 是否存在回退；
-    # 新扫描结果会显式写入 exif / container / mtime。
+    # 时间来源：exif / container / mtime；由扫描器显式写入
     time_source: str | None = None
     # 扫描时的 inode/设备号快照；用于复制或哈希前确认打开的文件仍是同一对象。
     # 旧调用方或缓存照片不设置时为 None，此时只校验大小与 mtime。

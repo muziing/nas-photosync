@@ -2,7 +2,7 @@
 
 本目录位于项目根目录，存放仅本地开发、CI、发布校验、冒烟测试与实机验收使用的工具脚本。`devtools/**` 不随 sdist、wheel 或容器镜像分发；面向用户的脚本在 [`../scripts/`](../scripts/README.md)。
 
-按职责分为六个子目录，`devtools/README.md` 保留在根目录作为统一索引：
+按职责分为七个子目录，`devtools/README.md` 保留在根目录作为统一索引：
 
 | 目录 | 职责 |
 |---|---|
@@ -12,6 +12,7 @@
 | `devtools/smoke/` | 跨平台功能冒烟入口、共享 Python 核心包 `smoke/` 与 Windows PowerShell 脚本 |
 | `devtools/probes/` | 面向真实服务的只读/隔离探测工具 |
 | `devtools/ops/` | 维护者本地运维脚本（文档站点部署） |
+| `devtools/migrations/` | 一次性数据格式迁移工具，不随发行包分发 |
 
 ```text
 devtools/
@@ -23,7 +24,8 @@ devtools/
 │   ├── <共享 Python 核心模块>
 │   └── windows/
 ├── probes/
-└── ops/
+├── ops/
+└── migrations/
 ```
 
 ---
@@ -74,7 +76,13 @@ devtools/
 |---|---|
 | `devtools/ops/deploy-docs.sh` | 维护者本地部署文档站点：`uv run --locked mkdocs build --strict` 构建后通过 rsync-over-SSH（`--delete`）同步 `site/` 到远端静态目录；目标主机/用户/路径/私钥等通过环境变量或仓库外的 `~/.config/nas-photosync/deploy.env` 提供，支持 `--dry-run`；不写入任何个人信息、不随 sdist 分发 |
 
-### 1.6 文档增量翻译（`devtools/i18n/`）
+### 1.6 一次性迁移（`devtools/migrations/`）
+
+| 文件 | 作用 |
+|---|---|
+| `devtools/migrations/migrate_ledger_v1_to_v2.py` | 将本地挂载的 V1 账本根（及可选 outbox）转换为 V2 时间模型：默认 dry-run 校验段与边车，`--apply` 保留时间戳 V1 备份并原子切换目录 |
+
+### 1.7 文档增量翻译（`devtools/i18n/`）
 
 | 文件 | 作用 |
 |---|---|

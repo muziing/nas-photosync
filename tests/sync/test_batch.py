@@ -11,6 +11,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from nas_photosync.core.capture import ResolvedCapture
 from nas_photosync.core.events import EVENT_UPLOADED, RevisionLimitError
 from nas_photosync.ledger.client import LedgerPushError
 from nas_photosync.media.scanner import PhotoFile
@@ -36,7 +37,8 @@ def make_photo(tmp_path, value: str = "a") -> PhotoFile:
         size=100,
         modification_time=1000.0,
         content_hash=h(value),
-        exif_datetime=datetime(2026, 12, 1, 17, 12, 30),
+        capture_local=datetime(2026, 12, 1, 17, 12, 30),
+        time_source="exif",
     )
 
 
@@ -51,10 +53,13 @@ def make_result(
         remote_name=f"20261201_171230_000_{photo.filename}",
         success=success,
         error=None if success else "upload failed",
-        tz="Asia/Shanghai",
-        photo_time=datetime(2026, 12, 1, 17, 12, 30),
-        taken_at=datetime(2026, 12, 1, 9, 12, 30, tzinfo=UTC),
-        time_source="exif",
+        capture=ResolvedCapture(
+            captured_local=datetime(2026, 12, 1, 17, 12, 30),
+            captured_at_utc=datetime(2026, 12, 1, 9, 12, 30, tzinfo=UTC),
+            utc_offset_minutes=480,
+            time_source="exif",
+            offset_source="exif_offset",
+        ),
         verified=verified,
         verification=verification,
     )
@@ -116,9 +121,10 @@ class TestBatchHelpers:
         assert event.event == EVENT_UPLOADED
         assert event.hash == photo.content_hash
         assert event.name == result.remote_name
-        assert event.tz == "Asia/Shanghai"
-        assert event.taken_at == "2026-12-01T09:12:30Z"
+        assert event.utc_offset_minutes == 480
+        assert event.captured_at_utc == "2026-12-01T09:12:30Z"
         assert event.time_source == "exif"
+        assert event.offset_source == "exif_offset"
         store.close()
 
     def test_events_from_results_keep_relative_name(self, tmp_path):
@@ -158,25 +164,15 @@ class TestBatchHelpers:
         "overrides",
         [
             {"remote_name": None},
-            {"tz": None},
-            {"taken_at": None},
+            {"capture": None},
         ],
     )
     def test_events_from_results_skips_incomplete_metadata(self, tmp_path, overrides):
-        """远程名、时区或拍摄时间缺失时不生成事件"""
+        """远程名或拍摄时间缺失时不生成事件"""
         store = LedgerStore(tmp_path / "cache.db")
         photo = make_photo(tmp_path, "a")
         result = replace(make_result(photo), **overrides)
         assert _events_from_results([result], store, "host-1") == []
-        store.close()
-
-    def test_events_from_results_strips_aware_exif_timezone(self, tmp_path):
-        """带时区的 EXIF 时间写入账本前去掉 tzinfo"""
-        store = LedgerStore(tmp_path / "cache.db")
-        photo = make_photo(tmp_path, "a")
-        photo.exif_datetime = datetime(2026, 12, 1, 17, 12, 30, tzinfo=UTC)
-        events = _events_from_results([make_result(photo)], store, "host-1")
-        assert events[0].exif_time == "2026-12-01T17:12:30"
         store.close()
 
     def test_process_batch_handles_ledger_push_error(self, tmp_path):
@@ -185,7 +181,15 @@ class TestBatchHelpers:
         uploader = MagicMock()
         uploader.upload_files_detailed.return_value = [make_result(photo)]
         resolver = MagicMock()
-        resolver.batch_resolve_timezones.return_value = {0: "Asia/Shanghai"}
+        resolver.resolve_batch.return_value = [
+            ResolvedCapture(
+                captured_local=datetime(2026, 12, 1, 17, 12, 30),
+                captured_at_utc=datetime(2026, 12, 1, 9, 12, 30, tzinfo=UTC),
+                utc_offset_minutes=480,
+                time_source="exif",
+                offset_source="exif_offset",
+            )
+        ]
         store = LedgerStore(tmp_path / "cache.db")
         ledger = MagicMock()
         ledger.append.side_effect = LedgerPushError("ledger down")
@@ -238,7 +242,15 @@ class TestBatchHelpers:
             make_result(photo, verification=verification)
         ]
         resolver = MagicMock()
-        resolver.batch_resolve_timezones.return_value = {0: "Asia/Shanghai"}
+        resolver.resolve_batch.return_value = [
+            ResolvedCapture(
+                captured_local=datetime(2026, 12, 1, 17, 12, 30),
+                captured_at_utc=datetime(2026, 12, 1, 9, 12, 30, tzinfo=UTC),
+                utc_offset_minutes=480,
+                time_source="exif",
+                offset_source="exif_offset",
+            )
+        ]
         store = LedgerStore(tmp_path / "cache.db")
         ledger = MagicMock()
 
@@ -265,7 +277,15 @@ class TestBatchHelpers:
             make_result(photo, success=False, verified=False)
         ]
         resolver = MagicMock()
-        resolver.batch_resolve_timezones.return_value = {0: "Asia/Shanghai"}
+        resolver.resolve_batch.return_value = [
+            ResolvedCapture(
+                captured_local=datetime(2026, 12, 1, 17, 12, 30),
+                captured_at_utc=datetime(2026, 12, 1, 9, 12, 30, tzinfo=UTC),
+                utc_offset_minutes=480,
+                time_source="exif",
+                offset_source="exif_offset",
+            )
+        ]
         store = LedgerStore(tmp_path / "cache.db")
         ledger = MagicMock()
 
@@ -309,7 +329,15 @@ class TestBatchJournal:
         photo = make_photo(tmp_path, "a")
         uploader = self._make_uploader(photo, success=True)
         resolver = MagicMock()
-        resolver.batch_resolve_timezones.return_value = {0: "Asia/Shanghai"}
+        resolver.resolve_batch.return_value = [
+            ResolvedCapture(
+                captured_local=datetime(2026, 12, 1, 17, 12, 30),
+                captured_at_utc=datetime(2026, 12, 1, 9, 12, 30, tzinfo=UTC),
+                utc_offset_minutes=480,
+                time_source="exif",
+                offset_source="exif_offset",
+            )
+        ]
         store = LedgerStore(tmp_path / "cache.db")
         ledger = MagicMock()
 
@@ -335,7 +363,15 @@ class TestBatchJournal:
         photo = make_photo(tmp_path, "a")
         uploader = self._make_uploader(photo, success=False)
         resolver = MagicMock()
-        resolver.batch_resolve_timezones.return_value = {0: "Asia/Shanghai"}
+        resolver.resolve_batch.return_value = [
+            ResolvedCapture(
+                captured_local=datetime(2026, 12, 1, 17, 12, 30),
+                captured_at_utc=datetime(2026, 12, 1, 9, 12, 30, tzinfo=UTC),
+                utc_offset_minutes=480,
+                time_source="exif",
+                offset_source="exif_offset",
+            )
+        ]
         store = LedgerStore(tmp_path / "cache.db")
         ledger = MagicMock()
 
@@ -368,7 +404,15 @@ class TestBatchJournal:
 
         uploader.upload_files_detailed.side_effect = crashing_upload
         resolver = MagicMock()
-        resolver.batch_resolve_timezones.return_value = {0: "Asia/Shanghai"}
+        resolver.resolve_batch.return_value = [
+            ResolvedCapture(
+                captured_local=datetime(2026, 12, 1, 17, 12, 30),
+                captured_at_utc=datetime(2026, 12, 1, 9, 12, 30, tzinfo=UTC),
+                utc_offset_minutes=480,
+                time_source="exif",
+                offset_source="exif_offset",
+            )
+        ]
         store = LedgerStore(tmp_path / "cache.db")
 
         with pytest.raises(RuntimeError, match="crashed"):

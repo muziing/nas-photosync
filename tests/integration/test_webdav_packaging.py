@@ -60,9 +60,13 @@ def test_pyproject_declares_webdav_extra_only() -> None:
     project = data["project"]
     base_dependencies = project["dependencies"]
     assert all("httpx" not in item for item in base_dependencies)
+    assert all("timezonefinder" not in item for item in base_dependencies)
+    assert all("watchdog" not in item for item in base_dependencies)
     assert project["optional-dependencies"]["webdav"] == ["httpx>=0.29,<1"]
+    assert project["optional-dependencies"]["timezone"] == ["timezonefinder>=9.0.0,<10"]
     dev_dependencies = data["dependency-groups"]["dev"]
     assert any(item.startswith("httpx>=0.29") for item in dev_dependencies)
+    assert any(item.startswith("timezonefinder>=9.0") for item in dev_dependencies)
 
 
 @pytest.mark.skipif(not CHECK_WHEEL.is_file(), reason="devtools 不随 sdist 分发")

@@ -23,7 +23,7 @@ from nas_photosync.ledger.client import (
 )
 from nas_photosync.media.renamer import PhotoRenamer
 from nas_photosync.media.scanner import PhotoScanner
-from nas_photosync.media.timezone import TimezoneResolver
+from nas_photosync.media.timezone import CaptureTimeResolver
 from nas_photosync.platforms.feedback import Feedback
 from nas_photosync.platforms.notify import DesktopNotifier
 from nas_photosync.platforms.session import detect_desktop_session
@@ -479,7 +479,7 @@ def build_sync_deps(config: Config) -> SyncDeps:
         uploader=build_uploader(config, backend, host_id=host_id),
         feedback=build_feedback(config),
         renamer=PhotoRenamer(timezone=config.timezone, layout=config.photo_layout),
-        resolver=TimezoneResolver(default_timezone=config.timezone),
+        resolver=CaptureTimeResolver(default_timezone=config.timezone),
         backend=backend,
         paths=paths,
         host_id=host_id,
@@ -512,6 +512,7 @@ def build_preview_deps(config: Config) -> PreviewDeps:
             timezone=config.timezone,
         ),
         renamer=PhotoRenamer(timezone=config.timezone, layout=config.photo_layout),
+        resolver=CaptureTimeResolver(default_timezone=config.timezone),
         database_path=config.database_path,
         manifest_path=config.manifest_path,
     )

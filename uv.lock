@@ -1149,12 +1149,13 @@ source = { editable = "." }
 dependencies = [
     { name = "exifread" },
     { name = "pyyaml" },
-    { name = "timezonefinder" },
     { name = "tzdata", marker = "sys_platform == 'win32'" },
-    { name = "watchdog" },
 ]
 
 [package.optional-dependencies]
+timezone = [
+    { name = "timezonefinder" },
+]
 webdav = [
     { name = "httpx" },
 ]
@@ -1170,6 +1171,7 @@ dev = [
     { name = "pytest-testmon" },
     { name = "pytest-xdist" },
     { name = "ruff" },
+    { name = "timezonefinder" },
     { name = "twine" },
     { name = "types-pyyaml" },
     { name = "uv-build" },
@@ -1184,11 +1186,10 @@ requires-dist = [
     { name = "exifread", specifier = ">=3.5.1,<4" },
     { name = "httpx", marker = "extra == 'webdav'", specifier = ">=0.29,<1" },
     { name = "pyyaml", specifier = ">=6.0,<7" },
-    { name = "timezonefinder", specifier = ">=9.0.0,<10" },
+    { name = "timezonefinder", marker = "extra == 'timezone'", specifier = ">=9.0.0,<10" },
     { name = "tzdata", marker = "sys_platform == 'win32'", specifier = ">=2024.1,<2027" },
-    { name = "watchdog", specifier = ">=3.0.0,<8" },
 ]
-provides-extras = ["webdav"]
+provides-extras = ["timezone", "webdav"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -1201,6 +1202,7 @@ dev = [
     { name = "pytest-testmon", specifier = ">=2.4.0" },
     { name = "pytest-xdist", specifier = ">=3.8.0" },
     { name = "ruff", specifier = ">=0.14.0" },
+    { name = "timezonefinder", specifier = ">=9.0.0,<10" },
     { name = "twine", specifier = ">=7.0.0" },
     { name = "types-pyyaml", specifier = ">=6.0.0" },
     { name = "uv-build", specifier = "==0.13.16" },

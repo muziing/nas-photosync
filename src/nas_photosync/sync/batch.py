@@ -10,9 +10,8 @@ import logging
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
-from typing import Any
 
+from nas_photosync.core.capture import ResolvedCapture, candidate_from_photo
 from nas_photosync.core.events import (
     EVENT_UPLOADED,
     LedgerEvent,
@@ -22,7 +21,7 @@ from nas_photosync.core.events import (
 from nas_photosync.core.photo import PhotoFile
 from nas_photosync.ledger.client import LedgerClient, LedgerPushError
 from nas_photosync.media.renamer import PhotoRenamer
-from nas_photosync.media.timezone import TimezoneResolver
+from nas_photosync.media.timezone import CaptureTimeResolver
 from nas_photosync.storage.journal import JournalItem, UploadJournal
 from nas_photosync.storage.ledger_store import LedgerStore
 from nas_photosync.target.uploader import UploadEngine, UploadResult
@@ -82,40 +81,22 @@ def select_new_photos(
     return kept, skipped_processed, skipped_duplicate
 
 
-def _compute_timezones(
+def _compute_capture_times(
     photos: list[PhotoFile],
-    resolver: TimezoneResolver,
-) -> dict[int, str]:
-    """为一批照片解析时区
-
-    使用批量解析：先处理有 GPS 的照片，再让同一天没有 GPS 的照片继承时区。
+    resolver: CaptureTimeResolver,
+) -> dict[int, ResolvedCapture]:
     """
-    entries: list[dict[str, Any]] = []
-    for index, photo in enumerate(photos):
-        photo_date = (
-            photo.exif_datetime
-            if photo.exif_datetime
-            else datetime.fromtimestamp(photo.modification_time)
-        )
-        entries.append(
-            {
-                "index": index,
-                "date": photo_date,
-                "latitude": photo.gps_latitude,
-                "longitude": photo.gps_longitude,
-            }
-        )
+    为一批照片解析本地时间、UTC 偏移与绝对时刻
 
-    timezone_by_index = resolver.batch_resolve_timezones(entries)
-    photo_timezones = {
-        id(photo): timezone_by_index[index] for index, photo in enumerate(photos)
-    }
+    Args:
+        photos: 待上传照片
+        resolver: 捕获时间解析器
 
-    stats: dict[str, int] = {}
-    for timezone in photo_timezones.values():
-        stats[timezone] = stats.get(timezone, 0) + 1
-    logger.info("Time zone distribution: %s", stats)
-    return photo_timezones
+    Returns:
+        ``id(photo) -> ResolvedCapture`` 映射
+    """
+    resolved = resolver.resolve_batch([candidate_from_photo(photo) for photo in photos])
+    return {id(photo): result for photo, result in zip(photos, resolved, strict=True)}
 
 
 def _events_from_results(
@@ -147,18 +128,13 @@ def _events_from_results(
                 photo.filename,
             )
             continue
-        if not result.tz or not result.taken_at:
+        capture = result.capture
+        if capture is None:
             logger.error(
-                "Photo has no time zone/taken time; cannot write ledger entry: %s",
+                "Photo has no resolved capture time; cannot write ledger entry: %s",
                 photo.filename,
             )
             continue
-
-        exif_time: str | None = None
-        if result.time_source in {"exif", "container"} and result.photo_time:
-            # exif_time 字段语义是“来源拍摄时间”；视频容器时间先转换到
-            # 配置时区，和月度目录、taken_at 保持一致。
-            exif_time = result.photo_time.replace(tzinfo=None).isoformat()
 
         try:
             rev = store.next_rev(photo.content_hash)
@@ -175,12 +151,13 @@ def _events_from_results(
                 name=result.remote_name,
                 size=photo.size,
                 src=photo.filename,
-                exif_time=exif_time,
-                tz=result.tz,
-                taken_at=result.taken_at.isoformat(timespec="seconds").replace(
-                    "+00:00", "Z"
-                ),
-                time_source=result.time_source,
+                captured_local=capture.captured_local.isoformat(timespec="seconds"),
+                captured_at_utc=capture.captured_at_utc.isoformat(
+                    timespec="seconds"
+                ).replace("+00:00", "Z"),
+                utc_offset_minutes=capture.utc_offset_minutes,
+                time_source=capture.time_source,
+                offset_source=capture.offset_source,
                 kind=photo.kind,
             )
         )
@@ -222,7 +199,7 @@ def _process_batch(
     photos: list[PhotoFile],
     uploader: UploadEngine,
     renamer: PhotoRenamer,
-    resolver: TimezoneResolver,
+    resolver: CaptureTimeResolver,
     store: LedgerStore,
     ledger: LedgerClient,
     host_id: str,
@@ -230,7 +207,7 @@ def _process_batch(
     journal: UploadJournal | None = None,
 ) -> BatchStats:
     """上传一批照片并记录账本事件"""
-    photo_timezones = _compute_timezones(photos, resolver)
+    capture_times = _compute_capture_times(photos, resolver)
 
     active_journal = journal
     batch_id: str | None = None
@@ -247,7 +224,7 @@ def _process_batch(
     results = uploader.upload_files_detailed(
         photos,
         renamer.rename_photo,
-        photo_timezones=photo_timezones,
+        photo_capture_times=capture_times,
         planned_callback=_begin_journal if active_journal is not None else None,
     )
     elapsed = time.monotonic() - started

@@ -257,6 +257,33 @@ def _check_webdav_config(
     return checks, webdav_config
 
 
+def _check_timezone_extra() -> DoctorCheck:
+    """
+    检查可选时区推断扩展的可用性
+
+    Returns:
+        扩展可用时返回 ``ok``；未安装时明确说明将使用基础偏移来源
+    """
+    from nas_photosync.media.timezone import (
+        TIMEZONE_EXTRA_INSTALL_HINT,
+        timezonefinder_available,
+    )
+
+    if timezonefinder_available():
+        return DoctorCheck(
+            "timezone_extra",
+            DOCTOR_OK,
+            "timezonefinder available for GPS-based offset lookup",
+        )
+    return DoctorCheck(
+        "timezone_extra",
+        DOCTOR_OK,
+        "timezonefinder not installed; using EXIF offset, GPS clock, "
+        f"session and default timezone fallbacks (install with: "
+        f"{TIMEZONE_EXTRA_INSTALL_HINT})",
+    )
+
+
 def run_doctor(config: Config, *, online: bool = False) -> dict[str, Any]:
     """
     执行配置与目标端预检
@@ -352,6 +379,8 @@ def run_doctor(config: Config, *, online: bool = False) -> dict[str, Any]:
             if check.name == "webdav_config" and check.status == DOCTOR_ERROR:
                 backend_config_error = check.detail
                 break
+
+    checks.append(_check_timezone_extra())
 
     if not missing_fields and backend == "local":
         checks.append(
