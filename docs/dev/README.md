@@ -2,7 +2,7 @@
 
 > 文档类型：开发文档入口
 > 状态：当前
-> 最后更新：2026-12-23
+> 最后更新：2026-12-24
 > 读者：维护者、贡献者、需要修改或调试 NAS PhotoSync 的开发者
 
 > **读者提示**：本目录面向需要研究内部原理、修改代码或参与维护的开发者。只想安装和使用 NAS PhotoSync，请先阅读 [`../user/README.md`](../user/README.md)。
@@ -100,7 +100,7 @@
 
 按改动类型同步文档的固定动作见 [`AGENTS.md`](https://github.com/muziing/nas-photosync/blob/master/AGENTS.md)（GitHub 仓库文件）第 7 节；文档维护与单一事实来源规则见 [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)（GitHub 仓库文件）第 5、8 节。核心原则：
 
-- 用户可见行为写 `docs/user/`（中文事实来源 + 同目录 `.en.md` 英文镜像）；
+- 用户可见行为写 `docs/user/`（中文事实来源 + 同目录 `.en.md` 英文镜像）；开发文档写 `docs/dev/`（中文事实来源 + 同目录 `.en.md` 英文镜像）；
 - 开发流程与质量门禁写 `development.md`；包结构与依赖写 `architecture.md`；测试与实机入口写 `testing.md`；Windows 兼容写 `windows-compat.md`；
 - 设计思想、数据格式、不变量和边界写对应 `design/*-design.md`；
 - 实机验收步骤与结果写 `test-plans/`；当前缺口与优先级写 `roadmap.md`；
@@ -115,7 +115,8 @@
 - 用户文档不解释内部算法、数据模型和系统调用；开发文档不复制完整用户配置表和命令清单；设计文档着重设计思想与权衡，不罗列过多代码实现；
 - 历史迁移、实施记录和评审结论不作为当前实现依据；需要保留时明确标注历史或移到本地 `docs/dev/archive/`（已被 `.gitignore` 与 sdist 排除，不提交跟踪）；
 - 站点内互相链接使用相对链接；引用不进入文档站点的仓库文件（如 `docs/README.md`、`AGENTS.md`、`scripts/README.md`、`devtools/README.md`、`.github/workflows/*`）时使用 GitHub 仓库绝对 URL，并在链接文字中标注“GitHub 仓库文件”；
-- 修改文档后运行 [`development.md`](development.md) §2.3 中的文档检查命令（文档链接、元数据/路径引用、`mkdocs build --strict`）；
+- 开发文档英文镜像通过 `devtools/i18n/translate_docs.py --all` 结合 `docs/i18n/glossary.zh-en.yaml` 与标准 PO 翻译记忆 `docs/i18n/tm/zh-en.po` 增量维护，人工审校条目可在 PO 中加 `reviewed` 标记；
+- 修改文档后运行 [`development.md`](development.md) §2.3 中的文档检查命令（文档链接、元数据/路径引用、开发文档翻译镜像离线检查、`mkdocs build --strict`）；
 - 模块/类/函数 docstring 由 `devtools/checks/check-docstrings.py` 检查，pre-commit 自动执行。
 
 ---

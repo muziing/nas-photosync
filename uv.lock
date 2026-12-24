@@ -1161,6 +1161,7 @@ webdav = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "babel" },
     { name = "httpx" },
     { name = "mypy" },
     { name = "pre-commit" },
@@ -1191,6 +1192,7 @@ provides-extras = ["webdav"]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "babel", specifier = ">=2.19,<3" },
     { name = "httpx", specifier = ">=0.29,<1" },
     { name = "mypy", specifier = ">=1.18.0" },
     { name = "pre-commit", specifier = ">=3.6.0" },

@@ -10,7 +10,7 @@ is a camera card from its content. This page describes the detection rules, the
 devices that are accepted or rejected, and how to investigate with `inspect`.
 
 The complete rules and implementation details are in
-[`../dev/design/card-detection-design.md`](../dev/design/card-detection-design.md)
+[`../dev/design/card-detection-design.md`](../dev/design/card-detection-design.en.md)
 (Chinese).
 
 ---

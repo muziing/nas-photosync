@@ -42,7 +42,7 @@ Install the program (Python 3.12+, [uv](https://docs.astral.sh/uv/) or
 [pipx](https://pipx.pypa.io/)), configure interactively, run preflight, and
 complete the first sync as described in [`quickstart.en.md`](quickstart.en.md);
 see [`configuration.en.md`](configuration.en.md) for fields and templates.
-Source installs are covered in [`../dev/development.md`](../dev/development.md).
+Source installs are covered in [`../dev/development.md`](../dev/development.en.md).
 
 ---
 

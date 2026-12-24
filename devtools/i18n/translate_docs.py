@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
 """
-文档增量翻译 POC 入口（默认 Qwen-MT，可选 DeepL）
+文档增量翻译入口（百炼 Qwen-MT）
 
-按行/块提取 Markdown 中的中文自然语言片段，结合术语表与本地翻译记忆缓存，
-只把未缓存的片段发送给翻译引擎（默认百炼 Qwen-MT，``--provider deepl``
-可切回 DeepL 备选）；支持干跑统计待翻译字符、以检查模式验证英文镜像是否
-与缓存一致，以及字符上限保护。API Key 统一从环境变量读取
-（Qwen-MT 用 ``DASHSCOPE_API_KEY``，DeepL 用 ``DEEPL_API_KEY``），不写入
-配置文件或命令行参数。
+按行/块提取 Markdown 中的中文自然语言片段，结合术语表与基于标准 PO 的
+翻译记忆，只把未缓存的片段发送给 Qwen-MT；支持干跑统计待翻译字符、以检查
+模式验证英文镜像是否与翻译记忆渲染结果一致，以及字符上限保护。API Key
+统一从环境变量 ``DASHSCOPE_API_KEY`` 读取，不写入配置文件或命令行参数。
 
 用法示例::
 
@@ -15,7 +13,7 @@
     uv run python devtools/i18n/translate_docs.py --dry-run docs/dev/README.md
     uv run python devtools/i18n/translate_docs.py docs/dev/README.md
     uv run python devtools/i18n/translate_docs.py --check docs/dev/README.md
-    uv run python devtools/i18n/translate_docs.py --provider deepl docs/dev/README.md
+    uv run python devtools/i18n/translate_docs.py --check --all
 """
 
 from __future__ import annotations
@@ -26,24 +24,25 @@ import sys
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from urllib.parse import urlsplit
 
 # 脚本位于 devtools/i18n/，直接运行时需要把同目录加入导入路径
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from deepl_client import DeepLClient, DeepLError, resolve_endpoint  # noqa: E402
 from glossary import Glossary, GlossaryError, load_glossary  # noqa: E402
 from markdown_i18n import (  # noqa: E402
     MarkdownTemplate,
     extract_template,
+    normalize_rendered_markdown,
     rewrite_relative_links,
 )
 from qwenmt_client import QwenMTClient, QwenMTError  # noqa: E402
 from tokens import (  # noqa: E402
+    PLACEHOLDER_RE,
     TokenRestoreError,
     build_tokenizer,
+    normalize_english_punctuation,
     restore,
     tokenize,
 )
@@ -54,14 +53,11 @@ from translation_memory import (  # noqa: E402
 
 PROJECT_ROOT = SCRIPT_DIR.parents[1]
 DEFAULT_GLOSSARY = Path("docs/i18n/glossary.zh-en.yaml")
-DEFAULT_CACHE = Path("docs/i18n/tm/zh-en.json")
+DEFAULT_CACHE = Path("docs/i18n/tm/zh-en.po")
 DEFAULT_MAX_CHARS = 50_000
-DEFAULT_PROVIDER = "qwen-mt"
 DEFAULT_QWEN_MODEL = "qwen-mt-flash"
 QWEN_API_KEY_ENV = "DASHSCOPE_API_KEY"
 QWEN_API_URL_ENV = "DASHSCOPE_BASE_URL"
-DEEPL_API_KEY_ENV = "DEEPL_API_KEY"
-DEEPL_API_URL_ENV = "DEEPL_API_URL"
 # Qwen-MT 领域提示只支持英文；描述项目语境与占位符保留要求
 DEFAULT_DOMAIN_HINT = (
     "Technical documentation for NAS PhotoSync, a command-line tool that syncs "
@@ -81,8 +77,7 @@ LANGUAGE_ALIASES: dict[str, str] = {
     "en-gb": "en",
     "english": "en",
 }
-# 各 provider 协议要求的语言取值
-DEEPL_LANGUAGE_CODES = {"zh": "ZH", "en": "EN-US"}
+# Qwen-MT 协议要求的语言取值
 QWEN_LANGUAGE_NAMES = {"zh": "Chinese", "en": "English"}
 
 
@@ -199,7 +194,7 @@ def _prepare_tasks(
             if segment.text in seen:
                 continue
             seen.add(segment.text)
-            if refresh or memory.get(segment.text) is None:
+            if memory.get(segment.text, refresh=refresh) is None:
                 missing.append(segment.text)
         tasks.append(
             FileTask(
@@ -253,19 +248,6 @@ def _print_stats(
     return total_chars
 
 
-def _provider_label(endpoint: str) -> str:
-    """根据 API 基地址生成缓存中的来源标识。
-
-    Args:
-        endpoint: DeepL API 基地址。
-
-    Returns:
-        形如 ``deepl:api-free.deepl.com`` 的标识。
-    """
-    host = urlsplit(endpoint).netloc or endpoint
-    return f"deepl:{host}"
-
-
 def _normalize_language(raw: str) -> str:
     """把命令行语言参数归一化为内部语言代码。
 
@@ -300,65 +282,166 @@ def _collect_missing(tasks: Sequence[FileTask]) -> list[str]:
     return list(unique_missing)
 
 
-def _translate_missing_deepl(
-    items: Sequence[str],
-    memory: TranslationMemory,
-    glossary: Glossary,
-    *,
-    api_key: str,
-    endpoint_override: str | None,
-    source_lang: str,
-    target_lang: str,
-) -> tuple[str, int | None, str]:
-    """把待翻译片段发送给 DeepL 并写入缓存。
+def _normalize_translation(text: str, target_lang_code: str) -> str:
+    """按目标语言规范机翻文本。
 
-    DeepL 不支持原生术语接口，术语在发送前替换为占位标签再恢复。
+    英文目标会把中文标点转换为英文标点，并清理首尾空白；这一步在
+    :func:`restore` 之前调用，确保受保护的行内代码、链接目标与字面示例
+    不被改写。其他目标语言只清理首尾空白。
 
     Args:
-        items: 去重后的待翻译片段列表。
-        memory: 翻译记忆缓存。
-        glossary: 术语表。
-        api_key: DeepL API Key。
-        endpoint_override: 可选的 API 基地址。
-        source_lang: DeepL 源语言代码。
-        target_lang: DeepL 目标语言代码。
+        text: 机器翻译返回、仍含占位标签的单个片段。
+        target_lang_code: 归一化目标语言代码（``zh`` 或 ``en``）。
 
     Returns:
-        ``(provider 标识, DeepL 计费字符总数或 None, 用量描述)``。
+        规范化后的译文片段。
+    """
+    if target_lang_code == "en":
+        return normalize_english_punctuation(text)
+    return text.strip(" \t")
+
+
+def _split_tokenized_text(
+    text: str,
+    *,
+    max_chars: int = 400,
+    max_tokens: int = 3,
+) -> list[str]:
+    """把含占位标签的长文本拆成更小的独立片段。
+
+    拆分只发生在占位标签之外的中文标点、空白或字符边界，确保每个
+    ``<x id="N"/>`` 标签保持完整；用于单个超长片段丢失占位标签时的
+    降级重译。结果去掉首尾空白并过滤空片段。
+
+    Args:
+        text: 已经过 :func:`tokenize` 替换的文本。
+        max_chars: 单个片段的目标字符上限。
+        max_tokens: 单个片段的目标占位标签数量上限。
+
+    Returns:
+        拆分后的片段列表；无法再拆分时只返回单个片段。
+    """
+    if (
+        len(text) <= max_chars
+        and sum(1 for _ in PLACEHOLDER_RE.finditer(text)) <= max_tokens
+    ):
+        return [text] if text else []
+    chunks: list[str] = []
+    start = 0
+    index = 0
+    tokens = 0
+    last_break: int | None = None
+    while index < len(text):
+        match = PLACEHOLDER_RE.match(text, index)
+        if match is not None:
+            index = match.end()
+            tokens += 1
+            if tokens >= max_tokens and last_break is not None and last_break > start:
+                chunks.append(text[start:last_break].strip())
+                start = last_break
+                index = start
+                tokens = 0
+                last_break = None
+                continue
+            if index - start >= max_chars:
+                chunks.append(text[start:index].strip())
+                start = index
+                tokens = 0
+                last_break = None
+            continue
+        char = text[index]
+        index += 1
+        if char in "。；！？，、;!?\n" or char.isspace():
+            last_break = index
+            if tokens >= max_tokens and last_break > start:
+                chunks.append(text[start:last_break].strip())
+                start = last_break
+                index = start
+                tokens = 0
+                last_break = None
+                continue
+        if index - start >= max_chars:
+            cut = last_break if last_break is not None and last_break > start else index
+            chunks.append(text[start:cut].strip())
+            start = cut
+            index = cut
+            tokens = 0
+            last_break = None
+    if start < len(text):
+        chunks.append(text[start:].strip())
+    return [chunk for chunk in chunks if chunk]
+
+
+def _placeholder_ids(text: str) -> list[str]:
+    """提取文本中占位标签的 id 列表，用于校验拆分重译结果。
+
+    Args:
+        text: 含或不含占位标签的文本。
+
+    Returns:
+        按出现顺序排列的占位标签 id 列表。
+    """
+    return [match.group("id") for match in PLACEHOLDER_RE.finditer(text)]
+
+
+def _translate_fragment_fallback(
+    client: QwenMTClient,
+    fragment: str,
+    target_lang_code: str,
+    *,
+    max_chars: int = 400,
+    max_tokens: int = 3,
+) -> tuple[str, int]:
+    """占位标签多次丢失时，把片段拆小后逐块翻译并校验标签。
+
+    Args:
+        client: Qwen-MT 客户端。
+        fragment: 已经过 tokenize 的待翻译片段。
+        target_lang_code: 归一化目标语言代码。
+        max_chars: 子片段字符上限。
+        max_tokens: 子片段占位标签上限。
+
+    Returns:
+        ``(仍含占位标签的合并译文, 额外消耗 Token 数)``。
 
     Raises:
-        DeepLError: API 调用失败。
-        TokenRestoreError: 返回译文占位标签不完整。
+        TokenRestoreError: 片段无法继续拆分，或子片段仍丢失占位标签。
     """
-    if not items:
-        endpoint = resolve_endpoint(api_key, endpoint_override)
-        return _provider_label(endpoint), 0, "计费字符数"
-
-    client = DeepLClient(
-        api_key,
-        endpoint=endpoint_override,
-        source_lang=source_lang,
-        target_lang=target_lang,
+    split_chars = max_chars
+    split_tokens = max_tokens
+    chunks = _split_tokenized_text(
+        fragment, max_chars=split_chars, max_tokens=split_tokens
     )
-    pattern = build_tokenizer(glossary)
-    tokenized = [tokenize(item, glossary, pattern) for item in items]
-    result = client.translate([item.text for item in tokenized])
-    provider = _provider_label(client.endpoint)
-    billed_total = result.billed_characters
-    for source_text, tokenized_text, translated in zip(
-        items, tokenized, result.texts, strict=True
-    ):
-        preview = source_text.replace("\n", " ")[:60]
-        try:
-            restored = restore(translated, tokenized_text, preview=preview)
-        except TokenRestoreError:
-            # 批量上下文偶发丢失占位标签时，对该条单独重译一次再校验
-            retry = client.translate([tokenized_text.text])
-            if retry.billed_characters is not None:
-                billed_total = (billed_total or 0) + retry.billed_characters
-            restored = restore(retry.texts[0], tokenized_text, preview=preview)
-        memory.set(source_text, restored, provider=provider)
-    return provider, billed_total, "计费字符数"
+    # 只有两个标签的短句默认仍会满足上限，需要继续降低阈值直到按标点拆开
+    while len(chunks) <= 1 and (split_tokens > 1 or split_chars > 100):
+        split_tokens = max(1, split_tokens // 2)
+        split_chars = max(100, split_chars // 2)
+        chunks = _split_tokenized_text(
+            fragment, max_chars=split_chars, max_tokens=split_tokens
+        )
+    if len(chunks) <= 1:
+        raise TokenRestoreError("占位标签不完整或重复，且无法继续拆分为更小片段")
+    translated_parts: list[str] = []
+    total_tokens = 0
+    for chunk in chunks:
+        result = client.translate([chunk])
+        total_tokens += result.total_tokens
+        normalized = _normalize_translation(result.texts[0], target_lang_code)
+        expected = _placeholder_ids(chunk)
+        if sorted(expected) != sorted(_placeholder_ids(normalized)):
+            nested_text, nested_tokens = _translate_fragment_fallback(
+                client,
+                chunk,
+                target_lang_code,
+                max_chars=max(100, max_chars // 2),
+                max_tokens=max(1, max_tokens // 2),
+            )
+            translated_parts.append(nested_text)
+            total_tokens += nested_tokens
+            continue
+        translated_parts.append(normalized)
+    combined = " ".join(part.strip() for part in translated_parts if part.strip())
+    return combined, total_tokens
 
 
 def _translate_missing_qwen(
@@ -373,6 +456,7 @@ def _translate_missing_qwen(
     min_interval: float,
     source_lang: str,
     target_lang: str,
+    target_lang_code: str,
 ) -> tuple[str, int, str]:
     """把待翻译片段发送给 Qwen-MT 并写入缓存。
 
@@ -390,6 +474,7 @@ def _translate_missing_qwen(
         min_interval: 相邻请求的最小间隔秒数。
         source_lang: 源语言英文全称。
         target_lang: 目标语言英文全称。
+        target_lang_code: 归一化目标语言代码（``zh`` 或 ``en``）。
 
     Returns:
         ``(provider 标识, 总 Token 数, 用量描述)``。
@@ -412,8 +497,8 @@ def _translate_missing_qwen(
         terms=glossary.terms,
         min_interval=min_interval,
     )
-    pattern = build_tokenizer(None)
-    tokenized = [tokenize(item, None, pattern) for item in items]
+    pattern = build_tokenizer()
+    tokenized = [tokenize(item, pattern) for item in items]
     result = client.translate([item.text for item in tokenized])
     total_tokens = result.total_tokens
     for source_text, tokenized_text, translated in zip(
@@ -421,12 +506,27 @@ def _translate_missing_qwen(
     ):
         preview = source_text.replace("\n", " ")[:60]
         try:
-            restored = restore(translated, tokenized_text, preview=preview)
+            normalized = _normalize_translation(translated, target_lang_code)
+            restored = restore(normalized, tokenized_text, preview=preview)
         except TokenRestoreError:
             # 批量上下文偶发丢失占位标签时，对该条单独重译一次再校验
             retry = client.translate([tokenized_text.text])
             total_tokens += retry.total_tokens
-            restored = restore(retry.texts[0], tokenized_text, preview=preview)
+            normalized = _normalize_translation(retry.texts[0], target_lang_code)
+            try:
+                restored = restore(normalized, tokenized_text, preview=preview)
+            except TokenRestoreError as retry_error:
+                # 超长片段在单条重译时仍可能丢标签，拆成安全小片段逐块翻译
+                try:
+                    fallback_text, fallback_tokens = _translate_fragment_fallback(
+                        client,
+                        tokenized_text.text,
+                        target_lang_code,
+                    )
+                    total_tokens += fallback_tokens
+                    restored = restore(fallback_text, tokenized_text, preview=preview)
+                except TokenRestoreError:
+                    raise retry_error from None
         memory.set(source_text, restored, provider=provider)
     return provider, total_tokens, "Token"
 
@@ -455,8 +555,11 @@ def _render_task(
             raise ValueError("渲染时仍有片段缺少译文，请检查翻译缓存")
         translations.append(value)
     rendered = task.template.render(translations)
-    return rewrite_relative_links(
+    rewritten = rewrite_relative_links(
         rendered, task.source_path, planned_mirrors=planned_mirrors
+    )
+    return normalize_rendered_markdown(
+        rewritten, text_fence_blocks=task.template.text_fence_blocks
     )
 
 
@@ -499,6 +602,35 @@ def _check_tasks(
     return 0
 
 
+def _discover_dev_docs(root: Path) -> list[str]:
+    """发现 ``docs/dev`` 下需要维护英文镜像的全部中文文档。
+
+    排除 ``docs/dev/archive`` 与已有 ``.en.md`` 英文镜像，返回按路径排序的
+    仓库相对 POSIX 路径，供 ``--all`` 与离线检查使用。
+
+    Args:
+        root: 仓库根目录。
+
+    Returns:
+        按路径排序的中文 Markdown 源文档相对路径列表。
+
+    Raises:
+        ValueError: ``docs/dev`` 目录不存在。
+    """
+    dev_root = root / "docs" / "dev"
+    if not dev_root.is_dir():
+        raise ValueError(f"开发文档目录不存在：{dev_root}")
+    paths: list[str] = []
+    for path in sorted(dev_root.rglob("*.md")):
+        if path.name.endswith(".en.md"):
+            continue
+        relative = path.relative_to(root)
+        if "archive" in relative.parts:
+            continue
+        paths.append(relative.as_posix())
+    return paths
+
+
 def build_parser() -> argparse.ArgumentParser:
     """构造命令行参数解析器。
 
@@ -506,9 +638,13 @@ def build_parser() -> argparse.ArgumentParser:
         配置好的 ``ArgumentParser``。
     """
     parser = argparse.ArgumentParser(
-        description="按段落缓存增量翻译 Markdown 文档（默认 Qwen-MT，可选 DeepL）",
+        description="按段落缓存增量翻译 Markdown 文档（百炼 Qwen-MT）",
     )
-    parser.add_argument("paths", nargs="+", help="待翻译的中文 Markdown 源文档路径")
+    parser.add_argument(
+        "paths",
+        nargs="*",
+        help="待翻译的中文 Markdown 源文档路径；与 --all 二选一",
+    )
     parser.add_argument(
         "--root",
         type=Path,
@@ -516,17 +652,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="仓库根目录，默认为当前项目根目录",
     )
     parser.add_argument(
-        "--provider",
-        choices=("qwen-mt", "deepl"),
-        default=DEFAULT_PROVIDER,
-        help=f"翻译引擎，默认 {DEFAULT_PROVIDER}；DeepL 作为备选",
+        "--all",
+        action="store_true",
+        help="选择 docs/dev 下全部中文文档（排除 archive 与 .en.md 镜像）",
     )
     parser.add_argument(
         "--model",
         default=None,
         help=(
             f"Qwen-MT 模型 ID，默认 {DEFAULT_QWEN_MODEL}（"
-            "可选 qwen-mt-plus/flash/lite；DeepL 忽略此参数）"
+            "可选 qwen-mt-plus/flash/lite）"
         ),
     )
     parser.add_argument(
@@ -550,7 +685,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--cache",
         type=Path,
         default=None,
-        help=f"翻译记忆 JSON 路径，默认 <root>/{DEFAULT_CACHE.as_posix()}",
+        help=f"翻译记忆 PO 路径，默认 <root>/{DEFAULT_CACHE.as_posix()}",
     )
     parser.add_argument(
         "--source-lang",
@@ -565,10 +700,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--endpoint",
         default=None,
-        help=(
-            "覆盖翻译 API 基地址（也可用环境变量 "
-            f"{QWEN_API_URL_ENV}/{DEEPL_API_URL_ENV}）"
-        ),
+        help=(f"覆盖翻译 API 基地址（也可用环境变量 {QWEN_API_URL_ENV}）"),
     )
     parser.add_argument(
         "--dry-run",
@@ -583,7 +715,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--refresh",
         action="store_true",
-        help="忽略已有缓存，重新翻译所选文档全部分段",
+        help="忽略机器译文缓存重新翻译；人工审核（reviewed）条目保持不变",
     )
     parser.add_argument(
         "--max-chars",
@@ -615,6 +747,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error("--max-chars 不能为负数")
     if args.min_interval < 0:
         parser.error("--min-interval 不能为负数")
+    if args.all and args.paths:
+        parser.error("--all 不能与显式文档路径同时使用")
+    if not args.all and not args.paths:
+        parser.error("请指定待翻译的中文文档路径，或使用 --all 选择 docs/dev 全部文档")
 
     root = args.root.resolve()
     glossary_path = (
@@ -631,10 +767,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             cache_path,
             source_lang=source_lang,
             target_lang=target_lang,
-            glossary_fingerprint=glossary.fingerprint,
+            glossary=glossary,
         )
+        paths = _discover_dev_docs(root) if args.all else list(args.paths)
         tasks = _prepare_tasks(
-            args.paths,
+            paths,
             root,
             memory,
             refresh=args.refresh,
@@ -643,9 +780,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.check:
             return _check_tasks(tasks, memory, root)
 
-        provider_desc = (
-            f"qwen-mt（模型 {model}）" if args.provider == "qwen-mt" else "deepl"
-        )
+        provider_desc = f"qwen-mt（模型 {model}）"
         if args.dry_run:
             print(f"[dry-run] provider={provider_desc}")
             _print_stats(tasks, root, prefix="[dry-run]")
@@ -663,32 +798,22 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
             return 2
 
-        if args.provider == "qwen-mt":
-            api_key_env = QWEN_API_KEY_ENV
-            url_env = QWEN_API_URL_ENV
+        api_key = os.environ.get(QWEN_API_KEY_ENV, "").strip()
+        if items and not api_key:
             key_hint = (
                 "请到 https://bailian.console.aliyun.com/ 获取百炼 API Key，"
                 f"然后在当前终端执行 export {QWEN_API_KEY_ENV}='sk-...'"
                 "（不要在仓库或命令行参数中保存 Key）。"
             )
-        else:
-            api_key_env = DEEPL_API_KEY_ENV
-            url_env = DEEPL_API_URL_ENV
-            key_hint = (
-                "请到 https://www.deepl.com/your-account/keys 获取 API Key，"
-                f"然后在当前终端执行 export {DEEPL_API_KEY_ENV}='...:fx'"
-                "（不要在仓库或命令行参数中保存 Key）。"
-            )
-        api_key = os.environ.get(api_key_env, "").strip()
-        if items and not api_key:
             print(
-                f"错误：存在待翻译片段，但环境变量 {api_key_env} 未设置。\n" + key_hint,
+                f"错误：存在待翻译片段，但环境变量 {QWEN_API_KEY_ENV} 未设置。\n"
+                + key_hint,
                 file=sys.stderr,
             )
             return 2
 
-        endpoint_override = args.endpoint or os.environ.get(url_env) or None
-        if args.provider == "qwen-mt":
+        endpoint_override = args.endpoint or os.environ.get(QWEN_API_URL_ENV) or None
+        try:
             provider, usage_amount, usage_label = _translate_missing_qwen(
                 items,
                 memory,
@@ -700,24 +825,18 @@ def main(argv: Sequence[str] | None = None) -> int:
                 min_interval=args.min_interval,
                 source_lang=QWEN_LANGUAGE_NAMES[source_lang],
                 target_lang=QWEN_LANGUAGE_NAMES[target_lang],
+                target_lang_code=target_lang,
             )
-        else:
-            provider, usage_amount, usage_label = _translate_missing_deepl(
-                items,
-                memory,
-                glossary,
-                api_key=api_key,
-                endpoint_override=endpoint_override,
-                source_lang=DEEPL_LANGUAGE_CODES[source_lang],
-                target_lang=DEEPL_LANGUAGE_CODES[target_lang],
-            )
+        finally:
+            # 翻译中途失败时也把已成功写入内存的片段落盘，避免重复消耗
+            if items and memory.has_pending_changes:
+                memory.save()
         if items:
             usage_text = "未知" if usage_amount is None else str(usage_amount)
             print(
                 f"翻译完成：{len(items)} 个片段，"
                 f"{usage_label} {usage_text}，来源 {provider}"
             )
-            memory.save()
 
         planned_mirrors = {task.output_path for task in tasks}
         for task in tasks:
@@ -734,7 +853,6 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"已写入：{output}（源 {source}）")
         return 0
     except (
-        DeepLError,
         QwenMTError,
         GlossaryError,
         TranslationMemoryError,

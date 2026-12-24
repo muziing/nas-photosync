@@ -673,7 +673,7 @@ See section 8 of [`install-nas-docker.en.md`](install-nas-docker.en.md) for the
 full symptom table (container cannot see the card, full hash every time,
 permission denied, hotplug not propagating, read-only `/config` blocking the
 wizard, and so on); see
-[`../dev/design/docker-deployment-design.md`](../dev/design/docker-deployment-design.md)
+[`../dev/design/docker-deployment-design.md`](../dev/design/docker-deployment-design.en.md)
 for image structure, the permission model and distribution.
 
 ---

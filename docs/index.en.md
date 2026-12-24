@@ -17,7 +17,7 @@ library do not come back on the next insert.
 |---|---|
 | I want to install, configure, and use NAS PhotoSync, or troubleshoot a problem | I want to understand the architecture and implementation, or contribute to development, testing, and releases |
 | Pick an install path by platform, look up configuration fields and commands, and follow daily-use guides | Development setup, architecture and dependency rules, design documents, testing and release process |
-| **→ [User Guide](user/README.en.md)** | **→ [Developer Documentation](dev/README.md)** |
+| **→ [User Guide](user/README.en.md)** | **→ [Developer Documentation](dev/README.en.md)** |
 
 ---
 
@@ -39,5 +39,5 @@ library do not come back on the next insert.
 
 - [Quick Start](user/quickstart.en.md): installation, interactive configuration, preflight, and your first sync;
 - [User Guide](user/README.en.md): installation, configuration, commands, daily use, ledger recovery, notifications, and troubleshooting;
-- [Developer Documentation](dev/README.md): development handbook, architecture, design documents, test plans, and release process;
+- [Developer Documentation](dev/README.en.md): development handbook, architecture, design documents, test plans, and release process;
 - [Project overview (GitHub)](https://github.com/muziing/nas-photosync): source repository and issue tracker.

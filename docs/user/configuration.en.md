@@ -811,7 +811,7 @@ Events:
 - See [`notifications.en.md`](notifications.en.md) for the headless push example
   (ntfy);
 - See
-  [`../dev/design/command-hooks-design.md`](../dev/design/command-hooks-design.md)
+  [`../dev/design/command-hooks-design.md`](../dev/design/command-hooks-design.en.md)
   for the complete payload and contract.
 
 Commands inherit the existing process environment; the `NASPHOTOSYNC_*`

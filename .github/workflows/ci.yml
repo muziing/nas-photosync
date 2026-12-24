@@ -59,6 +59,9 @@ jobs:
       - name: Documentation metadata and references
         run: uv run --locked python devtools/checks/check-docs.py
 
+      - name: Documentation translation mirrors
+        run: uv run --locked python devtools/i18n/translate_docs.py --check --all
+
       - name: Architecture and docs links
         run: uv run --locked pytest tests/test_docs_links.py tests/test_architecture.py -q --no-cov
 

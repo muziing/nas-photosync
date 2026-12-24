@@ -151,9 +151,9 @@ The full documentation is published at <https://nas-photosync.muzing.top/>
 (Chinese; English at <https://nas-photosync.muzing.top/en/>). The documents in
 the repository remain the source of truth and the GitHub browsing entry point.
 
-Chinese is the source of truth; English mirrors of the user docs live next to
-the Chinese files with an `.en.md` suffix, and the Chinese source of this page is
-[README.md](https://github.com/muziing/nas-photosync/blob/master/README.md).
+Chinese is the source of truth; English mirrors of the user and developer docs
+live next to the Chinese files with an `.en.md` suffix, and the Chinese source of
+this page is [README.md](https://github.com/muziing/nas-photosync/blob/master/README.md).
 
 ### 📖 User documentation
 
@@ -170,17 +170,17 @@ the Chinese files with an `.en.md` suffix, and the Chinese source of this page i
 | Check whether a card or USB drive will be recognized | [Card detection](https://github.com/muziing/nas-photosync/blob/master/docs/user/supported-cards.en.md) |
 | Troubleshoot a problem | [Troubleshooting](https://github.com/muziing/nas-photosync/blob/master/docs/user/troubleshooting.en.md) |
 
-### 🛠️ Developer documentation (Chinese only)
+### 🛠️ Developer documentation (bilingual)
 
-Start from the [developer entry point](https://github.com/muziing/nas-photosync/blob/master/docs/dev/README.md):
-the [development guide](https://github.com/muziing/nas-photosync/blob/master/docs/dev/development.md)
+Start from the [developer entry point](https://github.com/muziing/nas-photosync/blob/master/docs/dev/README.en.md):
+the [development guide](https://github.com/muziing/nas-photosync/blob/master/docs/dev/development.en.md)
 covers environment setup, code structure, and quality gates (run from source:
 `git clone`, then `uv sync`, then `uv run nasphotosync …`);
-[architecture](https://github.com/muziing/nas-photosync/blob/master/docs/dev/architecture.md)
+[architecture](https://github.com/muziing/nas-photosync/blob/master/docs/dev/architecture.en.md)
 explains the package layout and dependency rules; the
 [design documents](https://github.com/muziing/nas-photosync/blob/master/docs/dev/design/)
 explain the "why" behind the ledger, fast skip, backends, and more; progress is
-in the [roadmap](https://github.com/muziing/nas-photosync/blob/master/docs/dev/roadmap.md).
+in the [roadmap](https://github.com/muziing/nas-photosync/blob/master/docs/dev/roadmap.en.md).
 
 ---
 

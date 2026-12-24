@@ -233,8 +233,8 @@ cli       → app, core
 - 新文档必须加入 `docs/README.md` 对应地图，并在 `docs/user/README.md` 或`docs/dev/README.md` 中建立入口；
 - `docs/` 下中文文档标题下保留元数据：文档类型、状态、最后更新（根门面文件与归档例外见 `docs/dev/README.md`）；
 - 站点内互相链接使用相对链接；引用不进入文档站点的仓库文件（如`docs/README.md`、`scripts/README.md`、`.github/workflows/*`）时使用 GitHub仓库绝对 URL，规则见 `docs/README.md` 第 8 节；
-- **用户文档必须中英双语**：中文是事实来源，英文镜像与中文同目录、以`.en.md` 结尾（如 `docs/user/install-nas.en.md`），根入口英文为`README.en.md`；`docs/dev/` 及设计/测试文档只保留中文，不做翻译；翻译完成后从 `tests/test_docs_links.py` 的`PENDING_EN_TRANSLATIONS` 中删除对应条目；
-- 修改文档后按 `docs/dev/development.md` §2.3 运行链接检查、`devtools/checks/check-docs.py` 与 `mkdocs build --strict`。
+- **用户文档与开发文档必须中英双语**：中文是事实来源，英文镜像与中文同目录、以 `.en.md` 结尾（如 `docs/user/install-nas.en.md`、`docs/dev/development.en.md`），根入口英文为 `README.en.md`；开发文档英文镜像使用 `devtools/i18n/translate_docs.py --all` 结合 `docs/i18n/glossary.zh-en.yaml` 与标准 PO 翻译记忆 `docs/i18n/tm/zh-en.po` 增量维护，人工审核条目在 PO 中加 `reviewed` 标记；翻译完成后从 `tests/test_docs_links.py` 的 `PENDING_EN_TRANSLATIONS` 中删除对应条目；
+- 修改文档后按 `docs/dev/development.md` §2.3 运行链接检查、`devtools/checks/check-docs.py`、`devtools/i18n/translate_docs.py --check --all` 与 `mkdocs build --strict`。
 
 ### 7.6 修改打包或发布
 

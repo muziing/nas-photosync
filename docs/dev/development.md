@@ -3,7 +3,7 @@
 > 文档类型：开发文档 / 技术手册
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-23
+> 最后更新：2026-12-24
 > 读者：维护者、贡献者、需要在本地调试或扩展 NAS PhotoSync 的开发者
 >
 > 相关文档：
@@ -63,9 +63,10 @@ uv run pytest tests/sync/test_pipeline.py -q
 uv run pytest -n auto
 uv run pytest --testmon
 
-# 文档链接、元数据与站点
+# 文档链接、元数据、翻译镜像与站点
 uv run pytest tests/test_docs_links.py -q --no-cov
 uv run python devtools/checks/check-docs.py
+uv run python devtools/i18n/translate_docs.py --check --all
 uv run mkdocs serve
 uv run mkdocs build --strict
 
@@ -96,6 +97,7 @@ uv build --no-build-isolation
 - 本地 pre-commit hooks 统一通过 `uv run --locked` 调用项目环境，兼容 Linux 与 Windows；`pytest` 由 `devtools/checks/run-precommit-pytest.py` 调用（使用 `-n auto --dist loadfile` 多核并行，设置 `PYTHONUTF8=1`，Windows 按 CI 策略使用 `--no-cov` 并跳过覆盖率门禁），`shellcheck` 在 Windows 或未安装时由 `devtools/checks/run-shellcheck.py` 提示跳过。
 - Ruff 负责 import 排序、检查与格式化，行宽 88、双引号；本项目不使用 black/flake8/isort 独立命令。
 - 文档链接、站点导航和架构约束由 `tests/test_docs_links.py`、`tests/test_docs_site.py`、`tests/test_architecture.py` 检查。
+- `translate_docs.py --check --all` 不访问网络，校验 `docs/dev/` 中文文档对应英文镜像存在且与 `docs/i18n/tm/zh-en.po` 渲染结果一致；该命令与 `check-docs.py`、链接检查共同接入 pre-commit 与 CI。
 
 ### 2.4 本地运行与调试
 
@@ -313,11 +315,12 @@ gunzip -c nas-photosync-<version>-local.tar.gz | docker load
 
 ### 11.3 文档
 
-- 用户可见行为变化更新 `docs/user/` 对应中文文档与同目录 `.en.md` 英文镜像；开发文档只保留中文。
+- 用户可见行为变化更新 `docs/user/` 对应中文文档与同目录 `.en.md` 英文镜像；开发文档变化同步更新 `docs/dev/` 中文文档与同目录 `.en.md` 英文镜像。
+- 开发文档英文镜像通过 `uv run python devtools/i18n/translate_docs.py --all` 增量更新：术语表在 `docs/i18n/glossary.zh-en.yaml`，翻译记忆为标准 PO 文件 `docs/i18n/tm/zh-en.po`；人工审校条目保留 `reviewed` 标记，机器译文在 `--refresh` 时才会重译。
 - 开发流程、模块职责、扩展方式变化更新本文；包结构与依赖方向变化更新 `architecture.md`；测试与兼容规则变化更新 `testing.md` / `windows-compat.md`；当前进度/待办变化更新 `roadmap.md`；安全基线变化更新 `security-hardening.md`。
 - 数据格式、算法、恢复语义变化更新对应设计文档；验收结论变化更新测试计划或设计文档边界说明，其他文档只链接，不复制。
 - 历史决策/迁移过程就地标注“历史”或移出主干；本地过程报告放 `docs/dev/archive/`，不纳入版本控制。
-- 修改文档后运行 `uv run pytest tests/test_docs_links.py -q --no-cov` 与 `uv run python devtools/checks/check-docs.py`（后者同时检查元数据、围栏代码块语言标记与用户文档中英文镜像的代码块语言一致性）；涉及导航/站点结构或文档后运行 `uv run mkdocs build --strict`。站点内引用不进入站点的仓库文件时，在链接文字中标注“GitHub 仓库文件”或“仓库文件”。
+- 修改文档后运行 `uv run pytest tests/test_docs_links.py -q --no-cov`、`uv run python devtools/checks/check-docs.py` 与 `uv run python devtools/i18n/translate_docs.py --check --all`（后两者同时检查元数据、围栏代码块语言标记以及用户文档与开发文档中英文镜像的代码块语言一致性）；涉及导航/站点结构或文档后运行 `uv run mkdocs build --strict`。站点内引用不进入站点的仓库文件时，在链接文字中标注“GitHub 仓库文件”或“仓库文件”。
 
 ### 11.4 分支与 Pull Request
 

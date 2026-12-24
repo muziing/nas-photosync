@@ -87,7 +87,7 @@ nasphotosync watch                      # 等待一张卡，同步一次后退�
 
 完整文档已部署为在线站点：<https://nas-photosync.muzing.top/>（中文；英文入口 <https://nas-photosync.muzing.top/en/>）。仓库内文档仍是事实来源和 GitHub 浏览入口。
 
-中文是事实来源；用户文档的英文镜像与中文同目录、以 `.en.md` 结尾，本页英文版为[README.en.md](https://github.com/muziing/nas-photosync/blob/master/README.en.md)。
+中文是事实来源；用户文档与开发文档的英文镜像与中文同目录、以 `.en.md` 结尾，本页英文版为[README.en.md](https://github.com/muziing/nas-photosync/blob/master/README.en.md)。
 
 ### 📖 用户文档
 
@@ -104,9 +104,9 @@ nasphotosync watch                      # 等待一张卡，同步一次后退�
 | 判断某张卡/U 盘会不会被识别 | [卡片识别](https://github.com/muziing/nas-photosync/blob/master/docs/user/supported-cards.md) |
 | 遇到问题排查 | [故障排查](https://github.com/muziing/nas-photosync/blob/master/docs/user/troubleshooting.md) |
 
-### 🛠️ 开发文档（仅中文）
+### 🛠️ 开发文档（中英双语）
 
-从 [开发入口](https://github.com/muziing/nas-photosync/blob/master/docs/dev/README.md)开始：[开发手册](https://github.com/muziing/nas-photosync/blob/master/docs/dev/development.md)覆盖环境搭建、代码结构与测试门禁（从源码运行：`git clone` 后 `uv sync`，再`uv run nasphotosync …`）；[架构](https://github.com/muziing/nas-photosync/blob/master/docs/dev/architecture.md)说明包结构与依赖方向；[设计文档](https://github.com/muziing/nas-photosync/blob/master/docs/dev/design/)解释账本、快速跳过、后端等「为什么」；进度见[路线图](https://github.com/muziing/nas-photosync/blob/master/docs/dev/roadmap.md)。
+从 [开发入口](https://github.com/muziing/nas-photosync/blob/master/docs/dev/README.md)开始（英文：[Developer Documentation](https://github.com/muziing/nas-photosync/blob/master/docs/dev/README.en.md)）：[开发手册](https://github.com/muziing/nas-photosync/blob/master/docs/dev/development.md)覆盖环境搭建、代码结构与测试门禁（从源码运行：`git clone` 后 `uv sync`，再`uv run nasphotosync …`）；[架构](https://github.com/muziing/nas-photosync/blob/master/docs/dev/architecture.md)说明包结构与依赖方向；[设计文档](https://github.com/muziing/nas-photosync/blob/master/docs/dev/design/)解释账本、快速跳过、后端等「为什么」；进度见[路线图](https://github.com/muziing/nas-photosync/blob/master/docs/dev/roadmap.md)。
 
 ---
 

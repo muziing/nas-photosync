@@ -6,8 +6,8 @@
 「文档类型 / 状态 / 最后更新」（英文镜像为 Document type / Status /
 Last updated）且日期格式合法；同时检查根文档与 ``docs/`` 文档中行内代码
 引用的仓库路径（``src/``、``tests/``、``devtools/`` 等）真实存在，避免
-文档与代码结构漂移；并检查围栏代码块都带语言标记、用户文档中英文镜像的
-代码块语言序列一致，避免示例漏译或格式漂移。
+文档与代码结构漂移；并检查围栏代码块都带语言标记、用户文档与开发文档
+中英文镜像的代码块语言序列一致，避免示例漏译或格式漂移。
 
 用法::
 
@@ -318,17 +318,29 @@ def _check_root(root: Path) -> tuple[int, list[str]]:
         for problem in _code_fence_problems(path):
             failures.append(f"{relative}: {problem}")
     user_docs_root = docs_root / "user"
+    mirror_sources: list[Path] = []
     if user_docs_root.is_dir():
-        for zh_path in sorted(user_docs_root.glob("*.md")):
-            if zh_path.name.endswith(".en.md"):
-                continue
-            relative_zh = _relative_posix(zh_path, root)
-            en_path = user_docs_root / f"{zh_path.stem}.en.md"
-            if not en_path.is_file():
-                failures.append(f"{relative_zh}: 缺少对应的英文镜像 {en_path.name}")
-                continue
-            for problem in _mirror_fence_problems(zh_path, en_path):
-                failures.append(f"{relative_zh}: {problem}")
+        mirror_sources.extend(
+            path
+            for path in sorted(user_docs_root.glob("*.md"))
+            if not path.name.endswith(".en.md")
+        )
+    dev_docs_root = docs_root / "dev"
+    if dev_docs_root.is_dir():
+        mirror_sources.extend(
+            path
+            for path in sorted(dev_docs_root.rglob("*.md"))
+            if not path.name.endswith(".en.md")
+            and "archive" not in path.relative_to(dev_docs_root).parts
+        )
+    for zh_path in mirror_sources:
+        relative_zh = _relative_posix(zh_path, root)
+        en_path = zh_path.with_name(f"{zh_path.stem}.en.md")
+        if not en_path.is_file():
+            failures.append(f"{relative_zh}: 缺少对应的英文镜像 {en_path.name}")
+            continue
+        for problem in _mirror_fence_problems(zh_path, en_path):
+            failures.append(f"{relative_zh}: {problem}")
     return len(files), failures
 
 
