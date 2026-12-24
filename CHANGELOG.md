@@ -2,7 +2,7 @@
 
 本文件记录用户可见的变化。格式参考[Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循`MAJOR.MINOR.PATCH`；0.x 阶段的 MINOR 版本可能包含行为调整。只记录软件行为与分发变化；文档同步随对应功能交付，不单列条目。
 
-## [Unreleased]
+## [0.10.0] - 2026-12-24
 
 ### 变更
 
@@ -11,6 +11,7 @@
 - `timezonefinder` 改为可选扩展 `nas-photosync[timezone]`，基础安装使用内置后备偏移来源；`doctor` 显示扩展是否可用；移除未使用的 `watchdog` 运行时依赖；
 - `status --json` 的 `recent[].tz` 替换为 `recent[].utc_offset`；
 - Docker 镜像新增可选 `--build-arg WITH_TIMEZONE=1` 以安装 `[timezone]` extra，默认镜像仍保持基础安装；官方 GHCR 同时发布带 `[timezone]` 扩展的 `-timezone` 变体（稳定版本含 `<version>-timezone`、`<major>.<minor>-timezone`、`:latest-timezone`，预发布只发 `<version>-timezone`）；WebDAV extra 仍仅支持本地 `WITH_WEBDAV=1` 构建，两个构建参数可组合，CI 冒烟同时构建并校验默认、WebDAV 与 Timezone 变体；
+- Docker 镜像改为三阶段构建，默认镜像只保留运行时 venv 与 LICENSE，移除 uv/uvx、uv 缓存、源码、锁文件与 `.pyc`；默认镜像解压体积约 299 MB、导出约 109 MB（原约 460 MB / 194 MB），运行行为不变；
 - 按职责整理仓库 `devtools/` 为 `checks/`、`release/`、`smoke/`、`probes/` 与 `ops/` 子目录，仅迁移文件并同步工作流、测试与文档引用，不改变开发校验、冒烟及发布工具的行为。
 
 ## [0.9.1] - 2026-12-22
@@ -218,6 +219,7 @@
 
 <!-- 版本对比链接；0.5.0 未打 tag，使用其发布提交 df88e63 作为边界 -->
 
+[0.10.0]: https://github.com/muziing/nas-photosync/compare/v0.9.1...v0.10.0
 [0.9.1]: https://github.com/muziing/nas-photosync/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/muziing/nas-photosync/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/muziing/nas-photosync/compare/v0.7.0...v0.8.0

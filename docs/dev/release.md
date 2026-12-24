@@ -13,7 +13,7 @@
 > [`development.md`](development.md)（开发环境、日常门禁与命令清单）、
 > [`../user/install-linux-desktop.md`](../user/install-linux-desktop.md)、[`../user/install-windows.md`](../user/install-windows.md)
 
-本文只描述每次发布的操作步骤。包名、Python 下限、产物内容、Trusted Publishing 与供应链的设计理由见 [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md) 与 [`security-hardening.md`](security-hardening.md)；开发环境初始化与完整质量门禁命令见 [`development.md`](development.md) §2.3；当前发布状态与版本验收记录见 [`roadmap.md`](roadmap.md) 与 `CHANGELOG.md`。示例命令中的 `0.9.1` 是版本示例，实际执行时替换为本次发布版本。
+本文只描述每次发布的操作步骤。包名、Python 下限、产物内容、Trusted Publishing 与供应链的设计理由见 [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md) 与 [`security-hardening.md`](security-hardening.md)；开发环境初始化与完整质量门禁命令见 [`development.md`](development.md) §2.3；当前发布状态与版本验收记录见 [`roadmap.md`](roadmap.md) 与 `CHANGELOG.md`。示例命令中的 `0.10.0` 是版本示例，实际执行时替换为本次发布版本。
 
 ---
 
@@ -36,7 +36,7 @@
 3. 更新版本号：
 
    ```bash
-   uv version --bump patch     # 例如 0.9.0 -> 0.9.1；按实际变更选择，自动更新 pyproject.toml 与 uv.lock
+   uv version --bump minor     # 例如 0.9.1 -> 0.10.0；按实际变更选择，自动更新 pyproject.toml 与 uv.lock
    $EDITOR src/nas_photosync/core/version.py   # 同步 __version__
    ```
 
@@ -155,13 +155,13 @@ nasphotosync watch --timeout 1
    ```bash
    uv tool install --default-index https://test.pypi.org/simple/ \
      --index https://pypi.org/simple/ --index-strategy unsafe-best-match \
-     --force nas-photosync==0.9.1
+     --force nas-photosync==0.10.0
    nasphotosync --version
    nasphotosync --help
    ```
 
 4. 检查 TestPyPI 页面：README 链接、许可证、Python 版本、分类、文件列表；
-5. 发现元数据问题先修代码，重新 bump 一个预发布版本（如 `0.9.1rc2`），不要覆盖已上传文件。
+5. 发现元数据问题先修代码，重新 bump 一个预发布版本（如 `0.10.0rc2`），不要覆盖已上传文件。
 
 ---
 
@@ -171,21 +171,21 @@ nasphotosync watch --timeout 1
 2. 打 tag 并推送（需要当次明确授权）：
 
    ```bash
-   git tag -s v0.9.1 -m "NAS PhotoSync 0.9.1"
-   git tag -v v0.9.1   # 验证签名
-   git push origin v0.9.1
+   git tag -s v0.10.0 -m "NAS PhotoSync 0.10.0"
+   git tag -v v0.10.0   # 验证签名
+   git push origin v0.10.0
    ```
 
    如本机未配置签名密钥，可临时使用 `git tag -a`，但应尽快补齐签名策略并在发布记录中注明；tag 保护规则与 environment 审批仍必须生效。
 
 3. `release.yml` 仅在 `push` `v*` tag 事件触发正式 PyPI 发布，`workflow_dispatch`（`target=testpypi`）只用于演练；构建前校验 tag 提交位于 `master` 历史且与版本一致，构建 → `twine check` → 冒烟后生成 `SHA256SUMS`，经 `pypi` environment 人工审批、发布前 `sha256sum -c` 复核后发布 PyPI；
-4. `docker.yml` 的 smoke job 在 PR 与手动触发时构建并校验默认、WebDAV、Timezone 三个变体镜像；publish job 校验 tag 属于 `origin/master` 历史且版本一致后登录 GHCR 并同时构建默认镜像与 Timezone 变体：稳定版本默认镜像发布 `<version>`、`<major>.<minor>`、`:latest`，Timezone 变体发布 `<version>-timezone`、`<major>.<minor>-timezone`、`:latest-timezone`，两者都附带 provenance（`mode=max`）与 SBOM attestation；预发布版本（如 `v0.9.1rc1`）只发布明确的 `:<version>` 与 `:<version>-timezone` 预发布 tag，不移动 `:latest`、`:<major>.<minor>` 及其 `-timezone` tag；不发布官方 `-webdav` tag，WebDAV extra 仅通过本地 `WITH_WEBDAV=1` 构建启用；
+4. `docker.yml` 的 smoke job 在 PR 与手动触发时构建并校验默认、WebDAV、Timezone 三个变体镜像；publish job 校验 tag 属于 `origin/master` 历史且版本一致后登录 GHCR 并同时构建默认镜像与 Timezone 变体：稳定版本默认镜像发布 `<version>`、`<major>.<minor>`、`:latest`，Timezone 变体发布 `<version>-timezone`、`<major>.<minor>-timezone`、`:latest-timezone`，两者都附带 provenance（`mode=max`）与 SBOM attestation；预发布版本（如 `v0.10.0rc1`）只发布明确的 `:<version>` 与 `:<version>-timezone` 预发布 tag，不移动 `:latest`、`:<major>.<minor>` 及其 `-timezone` tag；不发布官方 `-webdav` tag，WebDAV extra 仅通过本地 `WITH_WEBDAV=1` 构建启用；
 5. 在 GitHub Releases 中根据 `CHANGELOG.md` 写发布说明；确认发布前后的 `SHA256SUMS` 与 PyPI JSON API 中的 `digests.sha256` 一致；
 6. 发布后验证：
 
    ```bash
-   uv tool install --force nas-photosync==0.9.1
-   pipx install --force nas-photosync==0.9.1
+   uv tool install --force nas-photosync==0.10.0
+   pipx install --force nas-photosync==0.10.0
    nasphotosync --version
    ```
 

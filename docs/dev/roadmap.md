@@ -2,7 +2,7 @@
 
 > 文档类型：路线图
 > 状态：当前（方向性说明，不代表版本承诺）
-> 最后更新：2026-12-23
+> 最后更新：2026-12-24
 > 读者：维护者、贡献者、需要判断项目现状与下一步方向的开发者
 >
 > 相关文档：
@@ -17,7 +17,7 @@
 
 ## 1. 当前状态
 
-当前版本为 **0.9.1**，已于 2026-12-22 发布到 PyPI；上一版本 **0.9.0** 已于 2026-12-21 发布。推荐安装方式是 `uv tool install nas-photosync` 或 `pipx install nas-photosync`，源码运行和 Docker 镜像继续保留。0.9.1 已完成 TestPyPI 演练、SSH 签名 tag `v0.9.1`、GitHub Release 与 GHCR 镜像（`0.9.1` / `0.9` / `latest`，digest 一致且包含 attestation manifest）发布，`uv tool` 与 `pipx` 从正式 PyPI 安装、元数据与版本确认通过。
+当前版本为 **0.10.0**（发布准备中）；上一版本 **0.9.1** 已于 2026-12-22 发布到 PyPI。推荐安装方式是 `uv tool install nas-photosync` 或 `pipx install nas-photosync`，源码运行和 Docker 镜像继续保留。0.9.1 已完成 TestPyPI 演练、SSH 签名 tag `v0.9.1`、GitHub Release 与 GHCR 镜像（`0.9.1` / `0.9` / `latest`，digest 一致且包含 attestation manifest）发布，`uv tool` 与 `pipx` 从正式 PyPI 安装、元数据与版本确认通过。
 
 当前 **P0（可信拷贝底线）在功能交付上没有未完成项**。核心能力已经实现并有自动化测试：相机卡内容识别、SHA-256 去重、NAS 只追加账本、删片不重传、快速跳过与滚动校验、本地缓存可重建、上传安全与中断恢复、`local`/`sftp`/可选 `webdav` 后端、flat/monthly 目录布局、桌面声音/通知/蜂鸣器降级、外部命令钩子、Linux udev/`--automount`、Linux/Windows `watch` 与 `watch --loop`、只读 `inspect`/`preview`/`verify-card`、本地反馈诊断 `feedback-test`、账本维护命令、PyPI 分发与系统集成命令、机器可读输出和中英双语用户文案。
 
@@ -64,7 +64,7 @@ SEC-01～SEC-14（S0/S1/S2）已全部完成，最终安全边界见 [`security-
 | `verify-card` 只读核验 | [`design/verify-card-design.md`](design/verify-card-design.md) | 已实现并实机验收 |
 | `preview` 本地只读预览与在线 dry-run 收紧 | [`design/preview-design.md`](design/preview-design.md) | 完全离线，不触发反馈/钩子 |
 | Docker 部署与热插拔 | [`design/docker-deployment-design.md`](design/docker-deployment-design.md) | fnOS 已验收 |
-| PyPI 分发与 `system` 安装命令 | [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md) | 0.9.1 已发布到 PyPI（2026-12-22）；发布后验收已完成 |
+| PyPI 分发与 `system` 安装命令 | [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md) | 0.9.1 已发布；0.10.0 发布准备中 |
 | 相册集成边界 | [`design/project-positioning.md`](design/project-positioning.md)、[`design/command-hooks-design.md`](design/command-hooks-design.md) | 不内置上传适配；external library/index + hook |
 
 ---
