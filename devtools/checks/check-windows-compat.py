@@ -25,8 +25,8 @@
 
 用法::
 
-    python devtools/check-windows-compat.py
-    python devtools/check-windows-compat.py --root tests
+    python devtools/checks/check-windows-compat.py
+    python devtools/checks/check-windows-compat.py --root tests
 
 退出码：0 表示未发现问题，1 表示发现疑似不兼容写法，2 表示读取/语法错误。
 """
@@ -38,7 +38,7 @@ import ast
 import sys
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = Path(__file__).resolve().parents[2]
 WIN_FORBIDDEN_PATH_CHARS = frozenset('<>:"|?*')
 POSIX_ONLY_CALLS = frozenset({"symlink_to", "symlink", "mkfifo", "link"})
 FS_MUTATION_METHODS = frozenset(
@@ -624,7 +624,7 @@ def _check_windows_assets() -> list[str]:
         问题描述列表
     """
     problems: list[str] = []
-    windows_dir = REPO_ROOT / "devtools" / "windows"
+    windows_dir = REPO_ROOT / "devtools" / "smoke" / "windows"
     if windows_dir.is_dir():
         for script in sorted(windows_dir.glob("*.ps1")):
             try:

@@ -52,9 +52,9 @@
 
 质量门禁的命令清单、测试分层命令、文档检查和构建命令统一维护在 [`development.md`](development.md) §2.3；该节是仓库命令的唯一权威。提交前运行完整 pre-commit（包含 pytest 与覆盖率门禁）。本节只记录测试相关规则：
 
-- 行覆盖率与分支覆盖率均不得低于 99%，由 `devtools/check-coverage.py` 与 pre-commit 检查；
+- 行覆盖率与分支覆盖率均不得低于 99%，由 `devtools/checks/check-coverage.py` 与 pre-commit 检查；
 - 覆盖率不足时优先补真实分支用例；未覆盖分支要么补用例，要么在设计中说明原因；
-- 修改测试或平台相关代码后运行 `devtools/check-windows-compat.py`，并遵守 [`windows-compat.md`](windows-compat.md) 的 Windows 实现与测试约定；
+- 修改测试或平台相关代码后运行 `devtools/checks/check-windows-compat.py`，并遵守 [`windows-compat.md`](windows-compat.md) 的 Windows 实现与测试约定；
 - 新增/修改 `devtools/` 脚本时同步更新 [`devtools/README.md`](https://github.com/muziing/nas-photosync/blob/master/devtools/README.md)（GitHub 仓库文件）并在 `tests/integration/test_scripts.py` 增加契约检查。
 
 ---
@@ -65,14 +65,14 @@
 
 | 场景 | 入口 | 权威步骤与判定 |
 |---|---|---|
-| 跨平台功能冒烟（同步、去重、账本、钩子等） | `devtools/functional_smoke.py`、`devtools/linux_smoke.py`、`devtools/windows/run-win-functional-smoke.ps1` | [`test-plans/functional-smoke-test-plan.md`](test-plans/functional-smoke-test-plan.md) |
-| Windows 实机回归 | `devtools/windows/setup-win-e2e.ps1`、`run-win-smoke.ps1`、`run-win-functional-smoke.ps1` | [`test-plans/windows-test-plan.md`](test-plans/windows-test-plan.md) |
-| fnOS 原生 WebDAV 验收与探测 | `devtools/webdav_probe.py`、相关 pytest 定向用例 | [`test-plans/fnos-webdav-test-plan.md`](test-plans/fnos-webdav-test-plan.md) |
-| NAS Docker 验收 | `scripts/export-image.sh`、`devtools/check-docker-image.py` | [`test-plans/nas-docker-test-plan.md`](test-plans/nas-docker-test-plan.md) |
+| 跨平台功能冒烟（同步、去重、账本、钩子等） | `devtools/smoke/functional_smoke.py`、`devtools/smoke/linux_smoke.py`、`devtools/smoke/windows/run-win-functional-smoke.ps1` | [`test-plans/functional-smoke-test-plan.md`](test-plans/functional-smoke-test-plan.md) |
+| Windows 实机回归 | `devtools/smoke/windows/setup-win-e2e.ps1`、`run-win-smoke.ps1`、`run-win-functional-smoke.ps1` | [`test-plans/windows-test-plan.md`](test-plans/windows-test-plan.md) |
+| fnOS 原生 WebDAV 验收与探测 | `devtools/probes/webdav_probe.py`、相关 pytest 定向用例 | [`test-plans/fnos-webdav-test-plan.md`](test-plans/fnos-webdav-test-plan.md) |
+| NAS Docker 验收 | `scripts/export-image.sh`、`devtools/release/check-docker-image.py` | [`test-plans/nas-docker-test-plan.md`](test-plans/nas-docker-test-plan.md) |
 | Linux udev / automount 手工诊断 | `scripts/install-udev.sh`、`scripts/diagnose-udev.sh` | [`design/card-detection-design.md`](design/card-detection-design.md) 与 [`test-plans/README.md`](test-plans/README.md) |
 | 验收状态与缺口 | — | [`test-plans/README.md`](test-plans/README.md)、[`roadmap.md`](roadmap.md) 第 4 节 |
 
-脚本与实机验收工具的具体命令、隔离约束和回归清单以对应测试计划为准；开发手册和设计文档只保留入口链接，不复制操作步骤或验收日志。`devtools/webdav_probe.py` 的 pytest 用例需要 `openssl` 在 `PATH` 中，Windows 环境准备见 [`test-plans/windows-test-plan.md`](test-plans/windows-test-plan.md)。
+脚本与实机验收工具的具体命令、隔离约束和回归清单以对应测试计划为准；开发手册和设计文档只保留入口链接，不复制操作步骤或验收日志。`devtools/probes/webdav_probe.py` 的 pytest 用例需要 `openssl` 在 `PATH` 中，Windows 环境准备见 [`test-plans/windows-test-plan.md`](test-plans/windows-test-plan.md)。
 
 ---
 

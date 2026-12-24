@@ -37,7 +37,7 @@ on:
       - ".dockerignore"
       - "pyproject.toml"
       - "uv.lock"
-      - "devtools/check-docker-image.py"
+      - "devtools/release/check-docker-image.py"
       - ".github/workflows/docker.yml"
   workflow_dispatch:
 
@@ -78,7 +78,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=docker-ci-default
 
       - name: Check default image contents
-        run: python3 devtools/check-docker-image.py --variant default nas-photosync:ci-default
+        run: python3 devtools/release/check-docker-image.py --variant default nas-photosync:ci-default
 
       - name: Build WebDAV variant image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # docker/build-push-action v7
@@ -96,7 +96,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=docker-ci-webdav
 
       - name: Check WebDAV variant image contents
-        run: python3 devtools/check-docker-image.py --variant webdav nas-photosync:ci-webdav
+        run: python3 devtools/release/check-docker-image.py --variant webdav nas-photosync:ci-webdav
 
   publish:
     name: Build and push image
@@ -129,7 +129,7 @@ jobs:
           git merge-base --is-ancestor "${TAG_COMMIT}" origin/master
 
       - name: Check tag matches version
-        run: uv run --locked python devtools/check-version.py --expect "${GITHUB_REF_NAME#v}"
+        run: uv run --locked python devtools/checks/check-version.py --expect "${GITHUB_REF_NAME#v}"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # docker/setup-buildx-action v4

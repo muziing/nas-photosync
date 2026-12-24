@@ -65,20 +65,20 @@ uv run pytest --testmon
 
 # 文档链接、元数据与站点
 uv run pytest tests/test_docs_links.py -q --no-cov
-uv run python devtools/check-docs.py
+uv run python devtools/checks/check-docs.py
 uv run mkdocs serve
 uv run mkdocs build --strict
 
 # 静态检查与门禁
-uv run python devtools/check-docstrings.py
+uv run python devtools/checks/check-docstrings.py
 uv run mypy src
 uv run ruff check .
 uv run ruff format --check .
 uv run ruff check --fix .
 uv run ruff format .
-uv run python devtools/check-version.py
-uv run python devtools/check-coverage.py
-uv run python devtools/check-windows-compat.py
+uv run python devtools/checks/check-version.py
+uv run python devtools/checks/check-coverage.py
+uv run python devtools/checks/check-windows-compat.py
 uv run pre-commit run --all-files
 
 # 构建（先 uv sync --locked 安装锁定的 uv-build 后端）
@@ -89,11 +89,11 @@ uv build --no-build-isolation
 
 质量门禁：
 
-- `pytest` 默认带行/分支覆盖率；`pyproject.toml` 中 `fail_under = 99`，`devtools/check-coverage.py` 分别检查行/分支覆盖率，任一低于 99% 即失败。
+- `pytest` 默认带行/分支覆盖率；`pyproject.toml` 中 `fail_under = 99`，`devtools/checks/check-coverage.py` 分别检查行/分支覆盖率，任一低于 99% 即失败。
 - `mypy` 使用 `strict = true`；测试代码通过 overrides 放宽。
-- `devtools/check-docstrings.py` 要求模块、类、函数（含 dunder 与嵌套函数）中文 docstring 覆盖 100%。
-- `devtools/check-version.py` 校验 `pyproject.toml` 与 `core/version.py` 版本一致。
-- 本地 pre-commit hooks 统一通过 `uv run --locked` 调用项目环境，兼容 Linux 与 Windows；`pytest` 由 `devtools/run-precommit-pytest.py` 调用（使用 `-n auto --dist loadfile` 多核并行，设置 `PYTHONUTF8=1`，Windows 按 CI 策略使用 `--no-cov` 并跳过覆盖率门禁），`shellcheck` 在 Windows 或未安装时由 `devtools/run-shellcheck.py` 提示跳过。
+- `devtools/checks/check-docstrings.py` 要求模块、类、函数（含 dunder 与嵌套函数）中文 docstring 覆盖 100%。
+- `devtools/checks/check-version.py` 校验 `pyproject.toml` 与 `core/version.py` 版本一致。
+- 本地 pre-commit hooks 统一通过 `uv run --locked` 调用项目环境，兼容 Linux 与 Windows；`pytest` 由 `devtools/checks/run-precommit-pytest.py` 调用（使用 `-n auto --dist loadfile` 多核并行，设置 `PYTHONUTF8=1`，Windows 按 CI 策略使用 `--no-cov` 并跳过覆盖率门禁），`shellcheck` 在 Windows 或未安装时由 `devtools/checks/run-shellcheck.py` 提示跳过。
 - Ruff 负责 import 排序、检查与格式化，行宽 88、双引号；本项目不使用 black/flake8/isort 独立命令。
 - 文档链接、站点导航和架构约束由 `tests/test_docs_links.py`、`tests/test_docs_site.py`、`tests/test_architecture.py` 检查。
 
@@ -232,8 +232,8 @@ Windows 实现编码约定（标准流、配置文件、外部钩子、通知文
 测试目录与命名、依赖注入与替身、质量门禁规则、测试分层与实机验收工具入口统一见 [`testing.md`](testing.md)。要点：
 
 - 质量门禁命令以本文 §2.3 为唯一权威；提交前运行完整 pre-commit（包含 pytest 与覆盖率门禁）；
-- 行覆盖率与分支覆盖率均不得低于 99%，由 `devtools/check-coverage.py` 检查；不要用无意义测试堆覆盖率；
-- 修改测试或平台相关代码后运行 `devtools/check-windows-compat.py`，并遵守 [`windows-compat.md`](windows-compat.md)；
+- 行覆盖率与分支覆盖率均不得低于 99%，由 `devtools/checks/check-coverage.py` 检查；不要用无意义测试堆覆盖率；
+- 修改测试或平台相关代码后运行 `devtools/checks/check-windows-compat.py`，并遵守 [`windows-compat.md`](windows-compat.md)；
 - 实机验收步骤与结果以 [`test-plans/`](test-plans/README.md) 为唯一权威，开发手册与设计文档只保留入口链接，不复制验收表或操作命令。
 
 ---
@@ -245,18 +245,18 @@ Windows 实现编码约定（标准流、配置文件、外部钩子、通知文
 ```bash
 uv sync --locked
 uv build --no-build-isolation
-uv run python devtools/check-wheel.py dist/*.whl
-uv run python devtools/check-sdist.py dist/*.tar.gz
+uv run python devtools/release/check-wheel.py dist/*.whl
+uv run python devtools/release/check-sdist.py dist/*.tar.gz
 uv run --locked twine check dist/*
 ```
 
-wheel 只包含运行所需内容：`nas_photosync/**`、`locales/**`、`py.typed`、`systemd/**`（含 automount drop-in）与 `udev/**`。sdist 额外包含源码审查、用户脚本、测试、Docker 示例和文档站点所需文件；`devtools/**` 与本地过程文档 `docs/dev/archive/**` 被排除。完整清单以 `pyproject.toml` 与 `devtools/check-sdist.py` 为准。
+wheel 只包含运行所需内容：`nas_photosync/**`、`locales/**`、`py.typed`、`systemd/**`（含 automount drop-in）与 `udev/**`。sdist 额外包含源码审查、用户脚本、测试、Docker 示例和文档站点所需文件；`devtools/**` 与本地过程文档 `docs/dev/archive/**` 被排除。完整清单以 `pyproject.toml` 与 `devtools/release/check-sdist.py` 为准。
 
 构建后端 `uv_build` 在 `[build-system]` 精确固定，并由 dev 组与 `uv.lock` 记录哈希；PEP 517 隔离构建不读取 `uv.lock`，因此先 `uv sync --locked` 再 `uv build --no-build-isolation`。`twine` 也在 dev 组锁定，发布/CI 使用 `uv run --locked twine check`，不使用 `uvx` 临时解析。供应链固定与最小权限的设计理由见 [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md)，安全基线见 [`security-hardening.md`](security-hardening.md)。
 
 ### 10.2 版本号
 
-版本号在 `pyproject.toml` 与 `src/nas_photosync/core/version.py` 双处同步；推荐 `uv version --bump ...` 更新 `pyproject.toml` 和 `uv.lock`，再同步 `core/version.py`；手动改 `pyproject.toml` 后必须 `uv lock`。Git tag 使用 `v<version>`；`devtools/check-version.py` 校验一致性。日常发布流程见 [`release.md`](release.md)，首次发布配置见 [`release-setup.md`](release-setup.md)。
+版本号在 `pyproject.toml` 与 `src/nas_photosync/core/version.py` 双处同步；推荐 `uv version --bump ...` 更新 `pyproject.toml` 和 `uv.lock`，再同步 `core/version.py`；手动改 `pyproject.toml` 后必须 `uv lock`。Git tag 使用 `v<version>`；`devtools/checks/check-version.py` 校验一致性。日常发布流程见 [`release.md`](release.md)，首次发布配置见 [`release-setup.md`](release-setup.md)。
 
 ### 10.3 部署脚本与系统集成
 
@@ -280,8 +280,8 @@ wheel 只包含运行所需内容：`nas_photosync/**`、`locales/**`、`py.type
 # 本地构建（网络受限时加 --network host 与代理 build-arg）
 docker build -t nas-photosync:<version>-local .
 docker build --build-arg WITH_WEBDAV=1 -t nas-photosync:<version>-local-webdav .
-python3 devtools/check-docker-image.py --variant default nas-photosync:<version>-local
-python3 devtools/check-docker-image.py --variant webdav nas-photosync:<version>-local-webdav
+python3 devtools/release/check-docker-image.py --variant default nas-photosync:<version>-local
+python3 devtools/release/check-docker-image.py --variant webdav nas-photosync:<version>-local-webdav
 
 # 离线导出 / 目标机导入
 scripts/export-image.sh -t nas-photosync:<version>-local
@@ -317,7 +317,7 @@ gunzip -c nas-photosync-<version>-local.tar.gz | docker load
 - 开发流程、模块职责、扩展方式变化更新本文；包结构与依赖方向变化更新 `architecture.md`；测试与兼容规则变化更新 `testing.md` / `windows-compat.md`；当前进度/待办变化更新 `roadmap.md`；安全基线变化更新 `security-hardening.md`。
 - 数据格式、算法、恢复语义变化更新对应设计文档；验收结论变化更新测试计划或设计文档边界说明，其他文档只链接，不复制。
 - 历史决策/迁移过程就地标注“历史”或移出主干；本地过程报告放 `docs/dev/archive/`，不纳入版本控制。
-- 修改文档后运行 `uv run pytest tests/test_docs_links.py -q --no-cov` 与 `uv run python devtools/check-docs.py`（后者同时检查元数据、围栏代码块语言标记与用户文档中英文镜像的代码块语言一致性）；涉及导航/站点结构或文档后运行 `uv run mkdocs build --strict`。站点内引用不进入站点的仓库文件时，在链接文字中标注“GitHub 仓库文件”或“仓库文件”。
+- 修改文档后运行 `uv run pytest tests/test_docs_links.py -q --no-cov` 与 `uv run python devtools/checks/check-docs.py`（后者同时检查元数据、围栏代码块语言标记与用户文档中英文镜像的代码块语言一致性）；涉及导航/站点结构或文档后运行 `uv run mkdocs build --strict`。站点内引用不进入站点的仓库文件时，在链接文字中标注“GitHub 仓库文件”或“仓库文件”。
 
 ### 11.4 分支与 Pull Request
 

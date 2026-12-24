@@ -38,7 +38,7 @@ GITIGNORE = PROJECT_ROOT / ".gitignore"
 COMPOSE_EXAMPLE = PROJECT_ROOT / "docker" / "compose.example.yaml"
 DOCKER_WORKFLOW = PROJECT_ROOT / ".github" / "workflows" / "docker.yml"
 EXPORT_SCRIPT = PROJECT_ROOT / "scripts" / "export-image.sh"
-CHECK_DOCKER_IMAGE = PROJECT_ROOT / "devtools" / "check-docker-image.py"
+CHECK_DOCKER_IMAGE = PROJECT_ROOT / "devtools" / "release" / "check-docker-image.py"
 
 
 def _ignore_patterns(path: Path) -> set[str]:
@@ -251,7 +251,7 @@ def test_docker_workflow_verifies_tag_before_publish() -> None:
 
     version_run = str(steps_by_name["Check tag matches version"]["run"])
     expected_version_cmd = (
-        "uv run --locked python devtools/check-version.py "
+        "uv run --locked python devtools/checks/check-version.py "
         '--expect "${GITHUB_REF_NAME#v}"'
     )
     assert expected_version_cmd in version_run

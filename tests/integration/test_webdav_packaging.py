@@ -18,11 +18,11 @@ import pytest
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 PYPROJECT = PROJECT_ROOT / "pyproject.toml"
-CHECK_WHEEL = PROJECT_ROOT / "devtools" / "check-wheel.py"
+CHECK_WHEEL = PROJECT_ROOT / "devtools" / "release" / "check-wheel.py"
 
 
 def _load_check_wheel_module():
-    """按路径加载 devtools/check-wheel.py 模块"""
+    """按路径加载 devtools/release/check-wheel.py 模块"""
     spec = importlib.util.spec_from_file_location("check_wheel", CHECK_WHEEL)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)

@@ -46,7 +46,7 @@ AUTOMOUNT_TEMPLATE = (
     SYSTEMD_TEMPLATE_DIR / "nas-photosync-trigger@.service.d" / "50-automount.conf"
 )
 DEV_SCRIPTS_DIR = PROJECT_ROOT / "devtools"
-WINDOWS_DEV_DIR = DEV_SCRIPTS_DIR / "windows"
+WINDOWS_DEV_DIR = DEV_SCRIPTS_DIR / "smoke" / "windows"
 DEV_SCRIPTS_AVAILABLE = DEV_SCRIPTS_DIR.is_dir()
 
 SHELL_SCRIPTS = sorted(SCRIPTS_DIR.glob("*.sh")) + sorted(
@@ -55,7 +55,13 @@ SHELL_SCRIPTS = sorted(SCRIPTS_DIR.glob("*.sh")) + sorted(
 PYTHON_SCRIPTS = sorted(
     path for path in DEV_SCRIPTS_DIR.rglob("*.py") if "__pycache__" not in path.parts
 )
-STANDALONE_PYTHON_SCRIPTS = sorted(DEV_SCRIPTS_DIR.glob("*.py"))
+# 独立可执行入口位于各子目录，共享包模块没有 shebang。
+STANDALONE_PYTHON_SCRIPTS = sorted(
+    path
+    for path in DEV_SCRIPTS_DIR.rglob("*.py")
+    if "__pycache__" not in path.parts
+    and path.read_text(encoding="utf-8").startswith("#!")
+)
 UNIT_FILES = sorted(SYSTEMD_TEMPLATE_DIR.glob("*.service")) + sorted(
     SYSTEMD_TEMPLATE_DIR.glob("*.timer")
 )
@@ -71,8 +77,8 @@ SUPPORTED_TEMPLATE_TOKENS = {
 }
 
 WINDOWS_TEMPLATE = WINDOWS_DEV_DIR / "config.win-e2e.example.yaml"
-LINUX_SMOKE_SCRIPT = DEV_SCRIPTS_DIR / "linux_smoke.py"
-FUNCTIONAL_SMOKE_SCRIPT = DEV_SCRIPTS_DIR / "functional_smoke.py"
+LINUX_SMOKE_SCRIPT = DEV_SCRIPTS_DIR / "smoke" / "linux_smoke.py"
+FUNCTIONAL_SMOKE_SCRIPT = DEV_SCRIPTS_DIR / "smoke" / "functional_smoke.py"
 WINDOWS_FUNCTIONAL_SMOKE_SCRIPT = WINDOWS_DEV_DIR / "run-win-functional-smoke.ps1"
 
 # 开发脚本不进入 sdist；从 sdist 运行测试时跳过仅依赖这些脚本的用例
@@ -215,7 +221,7 @@ def test_python_script_protects_stdio(script: Path) -> None:
 @requires_dev_scripts
 def test_precommit_pytest_runner_enables_xdist(monkeypatch) -> None:
     """pre-commit pytest 入口启用 xdist 多核并行并保留 UTF-8 环境"""
-    path = DEV_SCRIPTS_DIR / "run-precommit-pytest.py"
+    path = DEV_SCRIPTS_DIR / "checks" / "run-precommit-pytest.py"
     spec = importlib.util.spec_from_file_location("run_precommit_pytest", path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
@@ -244,7 +250,7 @@ def test_precommit_pytest_runner_enables_xdist(monkeypatch) -> None:
 @requires_dev_scripts
 def test_check_windows_compat_script(tmp_path: Path) -> None:
     """Windows 兼容性静态检查能通过当前测试并发现非法 UTF-8 收集阶段调用"""
-    script = DEV_SCRIPTS_DIR / "check-windows-compat.py"
+    script = DEV_SCRIPTS_DIR / "checks" / "check-windows-compat.py"
     result = _run([sys.executable, "-X", "utf8", str(script)], cwd=PROJECT_ROOT)
     assert result.returncode == 0, result.stdout + result.stderr
 
@@ -335,7 +341,7 @@ def test_check_windows_compat_script(tmp_path: Path) -> None:
 @requires_dev_scripts
 def test_check_docstrings_script(tmp_path: Path) -> None:
     """docstring 检查器必须通过当前源码，并能发现缺失 docstring。"""
-    script = DEV_SCRIPTS_DIR / "check-docstrings.py"
+    script = DEV_SCRIPTS_DIR / "checks" / "check-docstrings.py"
     result = _run([sys.executable, "-X", "utf8", str(script)], cwd=PROJECT_ROOT)
     assert result.returncode == 0, result.stdout + result.stderr
 
@@ -353,7 +359,7 @@ def test_check_docstrings_script(tmp_path: Path) -> None:
 @requires_dev_scripts
 def test_check_docs_script(tmp_path: Path) -> None:
     """文档检查器必须通过当前文档，并能发现缺失元数据与失效仓库路径。"""
-    script = DEV_SCRIPTS_DIR / "check-docs.py"
+    script = DEV_SCRIPTS_DIR / "checks" / "check-docs.py"
     result = _run([sys.executable, "-X", "utf8", str(script)], cwd=PROJECT_ROOT)
     assert result.returncode == 0, result.stdout + result.stderr
 
@@ -456,21 +462,21 @@ def test_check_sdist_script_detects_forbidden_content(tmp_path: Path) -> None:
     files = {
         "nas_photosync-0.0.0/PKG-INFO": "Name: nas-photosync\n",
         "nas_photosync-0.0.0/docs/dev/archive/local-notes.md": "private\n",
-        "nas_photosync-0.0.0/devtools/check-version.py": "# dev tool\n",
+        "nas_photosync-0.0.0/devtools/checks/check-version.py": "# dev tool\n",
     }
     with tarfile.open(archive, "w:gz") as handle:
         for name, content in files.items():
             path = tmp_path / "payload"
             path.write_text(content, encoding="utf-8")
             handle.add(path, arcname=name)
-    script = DEV_SCRIPTS_DIR / "check-sdist.py"
+    script = DEV_SCRIPTS_DIR / "release" / "check-sdist.py"
     result = _run(
         [sys.executable, "-X", "utf8", str(script), str(archive)],
         cwd=PROJECT_ROOT,
     )
     assert result.returncode == 1
     assert "forbidden sdist content: docs/dev/archive/local-notes.md" in result.stderr
-    assert "forbidden sdist content: devtools/check-version.py" in result.stderr
+    assert "forbidden sdist content: devtools/checks/check-version.py" in result.stderr
 
 
 def test_systemd_units_verify(tmp_path: Path) -> None:
@@ -681,7 +687,7 @@ def test_windows_functional_smoke_wrapper() -> None:
     data = WINDOWS_FUNCTIONAL_SMOKE_SCRIPT.read_bytes()
     assert data.startswith(b"\xef\xbb\xbf")
     text = data.decode("utf-8-sig")
-    assert "devtools/functional_smoke.py" in text
+    assert "devtools/smoke/functional_smoke.py" in text
     assert "[Console]::OutputEncoding =" in text
     assert "$env:PYTHONUTF8 = '1'" in text
     assert "ValueFromRemainingArguments" in text

@@ -5,7 +5,7 @@
 
 .DESCRIPTION
     本脚本只负责统一 Windows 控制台/管道 UTF-8 编码并调用共享的 Python
-    功能冒烟入口 devtools/functional_smoke.py，不重复实现业务流程。
+    功能冒烟入口 devtools/smoke/functional_smoke.py，不重复实现业务流程。
 
     默认只测试 local 后端，不访问真实 NAS 或真实 SD 卡；可用 -Backends
     选择 local,sftp,webdav，用 -RealCard 指定真实盘符做只读检查。
@@ -42,13 +42,13 @@
     输出每个子命令的完整 stdout/stderr。
 
 .PARAMETER ExtraArgs
-    额外参数原样传给 devtools/functional_smoke.py。
+    额外参数原样传给 devtools/smoke/functional_smoke.py。
 
 .EXAMPLE
-    powershell -ExecutionPolicy Bypass -File devtools\windows\run-win-functional-smoke.ps1
+    powershell -ExecutionPolicy Bypass -File devtools\smoke\windows\run-win-functional-smoke.ps1
 
 .EXAMPLE
-    powershell -ExecutionPolicy Bypass -File devtools\windows\run-win-functional-smoke.ps1 `
+    powershell -ExecutionPolicy Bypass -File devtools\smoke\windows\run-win-functional-smoke.ps1 `
         -Backends local,sftp,webdav -RealCard E:\
 #>
 [CmdletBinding()]
@@ -84,8 +84,8 @@ if ($CommandTimeout -lt 0) {
     exit 2
 }
 
-$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-$Arguments = @('run', 'python', 'devtools/functional_smoke.py', '--backends', $Backends)
+$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
+$Arguments = @('run', 'python', 'devtools/smoke/functional_smoke.py', '--backends', $Backends)
 if ($TestRoot -ne '') {
     $Arguments += @('--test-root', $TestRoot)
 }

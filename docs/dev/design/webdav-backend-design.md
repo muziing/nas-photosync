@@ -109,7 +109,7 @@ HTTPS 在 HTTP 外套一层 TLS 加密，用户名和密码不会明文经过局
 
 当前决策：对默认自签证书采用 `verify_tls: true` + `ca_file` + `tls_server_name`。如果后续在 NAS 系统设置中导入一张 SAN 包含当前访问 IP/域名且有效期更长的证书并指定 WebDAV 使用，则可省略 `tls_server_name`；该能力仍保留给其他 SAN 与访问地址不一致的通用 WebDAV 服务端。证书续期或重新生成后需重新导出 PEM 并更新 `ca_file`；这是部署运维事项，不改变后端实现契约。
 
-探测脚本 `devtools/webdav_probe.py` 仅依赖标准库，要求显式指定测试根路径，只在该目录下创建唯一命名临时子目录，结束时删除自己创建的内容，不扫描或修改其他路径，不打印密码或 Authorization。默认严格校验 TLS，校验失败即 FAIL 且不发送凭据；URL 使用 IP 而证书 SAN 为主机名时可用 `--tls-server-name` 指定校验与 SNI 主机名（TCP 仍连接 URL 主机，与后端 `tls_server_name` 语义一致）；只有显式 `--insecure` 才允许跳过证书校验；明文 HTTP 必须显式 `--allow-insecure-http`。探测内容覆盖可用性、证书信息、认证挑战、PROPFIND/MKCOL/PUT/GET/DELETE/MOVE 行为、路径编码、大文件轮廓与代理开关。实机探测与验收结果见 [`../test-plans/fnos-webdav-test-plan.md`](../test-plans/fnos-webdav-test-plan.md)。
+探测脚本 `devtools/probes/webdav_probe.py` 仅依赖标准库，要求显式指定测试根路径，只在该目录下创建唯一命名临时子目录，结束时删除自己创建的内容，不扫描或修改其他路径，不打印密码或 Authorization。默认严格校验 TLS，校验失败即 FAIL 且不发送凭据；URL 使用 IP 而证书 SAN 为主机名时可用 `--tls-server-name` 指定校验与 SNI 主机名（TCP 仍连接 URL 主机，与后端 `tls_server_name` 语义一致）；只有显式 `--insecure` 才允许跳过证书校验；明文 HTTP 必须显式 `--allow-insecure-http`。探测内容覆盖可用性、证书信息、认证挑战、PROPFIND/MKCOL/PUT/GET/DELETE/MOVE 行为、路径编码、大文件轮廓与代理开关。实机探测与验收结果见 [`../test-plans/fnos-webdav-test-plan.md`](../test-plans/fnos-webdav-test-plan.md)。
 
 ---
 

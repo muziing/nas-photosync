@@ -45,12 +45,12 @@
 4. 校验版本一致：
 
    ```bash
-   uv run python devtools/check-version.py
+   uv run python devtools/checks/check-version.py
    ```
 
 5. 更新 README 中的版本徽章/状态行（如果写死了版本号）；
 6. 确认没有浮动的 Action 引用或 `uvx` 发布工具调用（`tests/test_supply_chain.py` 与 CI 会检查）；
-7. 如升级 Docker 基础镜像或 uv 镜像，按 [`release-setup.md`](release-setup.md) §4 的 digest 流程同步更新 `Dockerfile`、测试与设计文档，重新构建两个镜像变体并运行 `devtools/check-docker-image.py`；确认 `docker.yml` 的发布标签规则与 provenance/SBOM 参数未被意外移除（`tests/integration/test_docker_assets.py` 覆盖）。
+7. 如升级 Docker 基础镜像或 uv 镜像，按 [`release-setup.md`](release-setup.md) §4 的 digest 流程同步更新 `Dockerfile`、测试与设计文档，重新构建两个镜像变体并运行 `devtools/release/check-docker-image.py`；确认 `docker.yml` 的发布标签规则与 provenance/SBOM 参数未被意外移除（`tests/integration/test_docker_assets.py` 覆盖）。
 
 ---
 
@@ -73,17 +73,17 @@ uv run --locked pytest tests/test_supply_chain.py -q --no-cov
 uv run --locked pytest tests/integration/test_docker_assets.py -q --no-cov
 docker build -t nas-photosync:<version>-local .
 docker build --build-arg WITH_WEBDAV=1 -t nas-photosync:<version>-local-webdav .
-python3 devtools/check-docker-image.py --variant default nas-photosync:<version>-local
-python3 devtools/check-docker-image.py --variant webdav nas-photosync:<version>-local-webdav
+python3 devtools/release/check-docker-image.py --variant default nas-photosync:<version>-local
+python3 devtools/release/check-docker-image.py --variant webdav nas-photosync:<version>-local-webdav
 docker compose -f docker/compose.example.yaml config --quiet
 uv build --no-build-isolation
-uv run --locked python devtools/check-wheel.py dist/*.whl
-uv run --locked python devtools/check-sdist.py dist/*.tar.gz
+uv run --locked python devtools/release/check-wheel.py dist/*.whl
+uv run --locked python devtools/release/check-sdist.py dist/*.tar.gz
 uv run --locked twine check dist/*
 sha256sum dist/*.whl dist/*.tar.gz > SHA256SUMS
 ```
 
-`devtools/check-wheel.py` 检查 wheel 的必需数据、禁止内容和 metadata（名称、Python 下限、版本，以及 `webdav` 可选依赖的 `Provides-Extra` / `Requires-Dist` 与基础依赖隔离）；`devtools/check-sdist.py` 检查 sdist 的必需用户脚本，并拒绝个人笔记、`docs/dev/archive/` 过程文档、`devtools/` 开发脚本、缓存、覆盖率与数据库文件。需要人工复核时：
+`devtools/release/check-wheel.py` 检查 wheel 的必需数据、禁止内容和 metadata（名称、Python 下限、版本，以及 `webdav` 可选依赖的 `Provides-Extra` / `Requires-Dist` 与基础依赖隔离）；`devtools/release/check-sdist.py` 检查 sdist 的必需用户脚本，并拒绝个人笔记、`docs/dev/archive/` 过程文档、`devtools/` 开发脚本、缓存、覆盖率与数据库文件。需要人工复核时：
 
 ```bash
 unzip -l dist/nas_photosync-*.whl | grep -E 'locales/zh-Hans.json|py.typed|systemd/|udev/'

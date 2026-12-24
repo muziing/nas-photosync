@@ -10,8 +10,8 @@
 
 用法::
 
-    python devtools/check-version.py
-    python devtools/check-version.py --expect 0.7.0
+    python devtools/checks/check-version.py
+    python devtools/checks/check-version.py --expect 0.7.0
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = Path(__file__).resolve().parents[2]
 PYPROJECT = REPO_ROOT / "pyproject.toml"
 VERSION_FILE = REPO_ROOT / "src" / "nas_photosync" / "core" / "version.py"
 

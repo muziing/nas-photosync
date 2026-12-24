@@ -11,8 +11,8 @@ Last updated）且日期格式合法；同时检查根文档与 ``docs/`` 文档
 
 用法::
 
-    python devtools/check-docs.py
-    python devtools/check-docs.py --root /path/to/repo
+    python devtools/checks/check-docs.py
+    python devtools/checks/check-docs.py --root /path/to/repo
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ import re
 import sys
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 # 根文档与文档目录中需要检查路径引用的 Markdown 文件
 ROOT_MARKDOWN_FILES = (

@@ -142,7 +142,7 @@ cli       → app, core
 提交前必须通过完整质量门禁，命令清单以 [`development.md`](docs/dev/development.md) §2.3 为唯一权威，仓库级钩子配置见 `.pre-commit-config.yaml`：
 
 - pre-commit 包含通用文本/YAML/私钥检查、Ruff、mypy（`src/`）、docstring、版本一致性、Windows 兼容性、文档元数据与路径引用、shellcheck、pytest 与覆盖率；
-- 总体行覆盖率 ≥ 99%，分支覆盖率 ≥ 99%；`pyproject.toml` 中 `fail_under = 99`，`devtools/check-coverage.py` 分别检查行/分支；
+- 总体行覆盖率 ≥ 99%，分支覆盖率 ≥ 99%；`pyproject.toml` 中 `fail_under = 99`，`devtools/checks/check-coverage.py` 分别检查行/分支；
 - 不要用无意义测试堆覆盖率；未覆盖分支要么补真实用例，要么在设计中说明原因。
 
 ### 5.2 格式与风格
@@ -167,8 +167,8 @@ cli       → app, core
 - **所有模块、类、函数和方法必须有中文 docstring**，包括 `__init__`、`__enter__/__exit__` 等 dunder 和内部嵌套函数；
 - docstring 说明功能、参数、返回值、异常和复杂边界；
 - 复杂逻辑必须有中文行内注释，解释「为什么」而不是重复代码；
-- 覆盖率由 `devtools/check-docstrings.py` 按 AST 强制检查，当前为 100%；
-- 修改 `src/nas_photosync/` 后必须运行 `devtools/check-docstrings.py`（命令见 `development.md` §2.3）。
+- 覆盖率由 `devtools/checks/check-docstrings.py` 按 AST 强制检查，当前为 100%；
+- 修改 `src/nas_photosync/` 后必须运行 `devtools/checks/check-docstrings.py`（命令见 `development.md` §2.3）。
 
 ### 5.5 日志、错误与反馈
 
@@ -188,7 +188,7 @@ cli       → app, core
 - 单元测试中不要访问真实 SD 卡、真实 NAS、真实桌面会话；平台相关分支用 monkeypatch/参数注入覆盖，必要时 `pytest.skip`；
 - 真实硬件验收放在 `docs/dev/test-plans/` 和对应设计文档的验收章节；
 - 修改同步流水线、配置解析或 CLI 时覆盖对应成功、失败、跳过、回退与退出码路径；
-- 修改测试后必须运行 `devtools/check-windows-compat.py`，最终以 Windows CI 实跑为准。
+- 修改测试后必须运行 `devtools/checks/check-windows-compat.py`，最终以 Windows CI 实跑为准。
 
 ---
 
@@ -234,13 +234,13 @@ cli       → app, core
 - `docs/` 下中文文档标题下保留元数据：文档类型、状态、最后更新（根门面文件与归档例外见 `docs/dev/README.md`）；
 - 站点内互相链接使用相对链接；引用不进入文档站点的仓库文件（如`docs/README.md`、`scripts/README.md`、`.github/workflows/*`）时使用 GitHub仓库绝对 URL，规则见 `docs/README.md` 第 8 节；
 - **用户文档必须中英双语**：中文是事实来源，英文镜像与中文同目录、以`.en.md` 结尾（如 `docs/user/install-nas.en.md`），根入口英文为`README.en.md`；`docs/dev/` 及设计/测试文档只保留中文，不做翻译；翻译完成后从 `tests/test_docs_links.py` 的`PENDING_EN_TRANSLATIONS` 中删除对应条目；
-- 修改文档后按 `docs/dev/development.md` §2.3 运行链接检查、`devtools/check-docs.py` 与 `mkdocs build --strict`。
+- 修改文档后按 `docs/dev/development.md` §2.3 运行链接检查、`devtools/checks/check-docs.py` 与 `mkdocs build --strict`。
 
 ### 7.6 修改打包或发布
 
 - 先读 [`docs/dev/design/pypi-distribution-design.md`](docs/dev/design/pypi-distribution-design.md)与 [`docs/dev/release.md`](docs/dev/release.md)；
-- 版本号同时改 `pyproject.toml` 与 `src/nas_photosync/core/version.py`（推荐 `uv version --bump ...` 自动更新 `pyproject.toml` 与 `uv.lock`，再同步`version.py`；手动改 `pyproject.toml` 后必须运行 `uv lock`），然后运行`uv run python devtools/check-version.py`；
-- 修改 wheel 内容、模板或 metadata 后运行 `uv sync --locked` 与`uv build --no-build-isolation`、`uv run python devtools/check-wheel.py dist/*.whl`、`uv run python devtools/check-sdist.py dist/*.tar.gz` 和`uv run --locked twine check dist/*`；
+- 版本号同时改 `pyproject.toml` 与 `src/nas_photosync/core/version.py`（推荐 `uv version --bump ...` 自动更新 `pyproject.toml` 与 `uv.lock`，再同步`version.py`；手动改 `pyproject.toml` 后必须运行 `uv lock`），然后运行`uv run python devtools/checks/check-version.py`；
+- 修改 wheel 内容、模板或 metadata 后运行 `uv sync --locked` 与`uv build --no-build-isolation`、`uv run python devtools/release/check-wheel.py dist/*.whl`、`uv run python devtools/release/check-sdist.py dist/*.tar.gz` 和`uv run --locked twine check dist/*`；
 - 发布、打 tag、push 都需要用户当次明确授权；默认只提交到本地分支。
 
 ### 7.7 修改容器镜像或 Docker 部署
@@ -343,7 +343,7 @@ refactor: 收敛配置解析与运行时装配
 
 - [ ] 功能/修复符合现有设计和分层；
 - [ ] 新增/修改代码有类型注解和中文 docstring；
-- [ ] `devtools/check-docstrings.py` 通过（模块/类/函数 100%）；
+- [ ] `devtools/checks/check-docstrings.py` 通过（模块/类/函数 100%）；
 - [ ] 定向测试和全量测试通过；
 - [ ] 行/分支覆盖率均 ≥ 99%；
 - [ ] ruff check / ruff format --check / mypy src 通过；

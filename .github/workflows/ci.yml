@@ -48,16 +48,16 @@ jobs:
         run: uv run --locked mypy src
 
       - name: Docstring check
-        run: uv run --locked python devtools/check-docstrings.py
+        run: uv run --locked python devtools/checks/check-docstrings.py
 
       - name: Version consistency
-        run: uv run --locked python devtools/check-version.py
+        run: uv run --locked python devtools/checks/check-version.py
 
       - name: Windows compatibility checks
-        run: uv run --locked python devtools/check-windows-compat.py
+        run: uv run --locked python devtools/checks/check-windows-compat.py
 
       - name: Documentation metadata and references
-        run: uv run --locked python devtools/check-docs.py
+        run: uv run --locked python devtools/checks/check-docs.py
 
       - name: Architecture and docs links
         run: uv run --locked pytest tests/test_docs_links.py tests/test_architecture.py -q --no-cov
@@ -99,7 +99,7 @@ jobs:
 
       - name: Coverage gate
         if: matrix.python == '3.14'
-        run: uv run --locked python devtools/check-coverage.py
+        run: uv run --locked python devtools/checks/check-coverage.py
 
   test-windows:
     name: Test (Windows, ${{ matrix.python }})
@@ -173,13 +173,13 @@ jobs:
         run: uv build --no-build-isolation
 
       - name: Version consistency
-        run: uv run --locked python devtools/check-version.py
+        run: uv run --locked python devtools/checks/check-version.py
 
       - name: Check wheel contents
-        run: uv run --locked python devtools/check-wheel.py dist/*.whl
+        run: uv run --locked python devtools/release/check-wheel.py dist/*.whl
 
       - name: Check sdist contents
-        run: uv run --locked python devtools/check-sdist.py dist/*.tar.gz
+        run: uv run --locked python devtools/release/check-sdist.py dist/*.tar.gz
 
       - name: Twine check
         run: uv run --locked twine check dist/*

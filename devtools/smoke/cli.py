@@ -55,7 +55,7 @@ def detect_cli_command() -> list[str]:
         return [uv, "run", "--locked", "nasphotosync"]
     raise SmokeError(
         "当前 Python 无法导入 nas_photosync，且未找到 uv；请使用 "
-        "`uv run python devtools/functional_smoke.py` 运行"
+        "`uv run python devtools/smoke/functional_smoke.py` 运行"
     )
 
 

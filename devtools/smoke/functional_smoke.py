@@ -21,11 +21,11 @@
 典型用法::
 
     # 完全离线：只测试 local 后端，不需要 NAS 或真实 SD 卡
-    uv run python devtools/functional_smoke.py
+    uv run python devtools/smoke/functional_smoke.py
 
     # 三后端 + 真实卡只读检查
     STAMP=...
-    uv run python devtools/functional_smoke.py \\
+    uv run python devtools/smoke/functional_smoke.py \\
       --backends local,sftp,webdav \\
       --real-card /run/media/$USER/SD_CARD \\
       --sftp-config ~/.config/nas-photosync/config.yaml \\
@@ -41,7 +41,12 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-_DEVTOOLS_DIR = Path(__file__).resolve().parent
+_SMOKE_DIR = Path(__file__).resolve().parent
+_DEVTOOLS_DIR = _SMOKE_DIR.parent
+# 直接运行脚本时 sys.path[0] 是 devtools/smoke，会遮蔽标准库 platform；
+# 先移除脚本目录，改为把 devtools/ 放到最前以导入 smoke 共享包。
+if sys.path and Path(sys.path[0]).resolve() == _SMOKE_DIR:
+    sys.path.pop(0)
 if str(_DEVTOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(_DEVTOOLS_DIR))
 

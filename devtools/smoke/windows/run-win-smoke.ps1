@@ -26,10 +26,10 @@
     不把子进程 PYTHONUTF8 强制设为 1，用于在清除全局 UTF-8 环境变量后验证测试自洽。
 
 .EXAMPLE
-    powershell -ExecutionPolicy Bypass -File devtools\windows\run-win-smoke.ps1
+    powershell -ExecutionPolicy Bypass -File devtools\smoke\windows\run-win-smoke.ps1
 
 .EXAMPLE
-    powershell -ExecutionPolicy Bypass -File devtools\windows\run-win-smoke.ps1 -IncludeLint
+    powershell -ExecutionPolicy Bypass -File devtools\smoke\windows\run-win-smoke.ps1 -IncludeLint
 #>
 [CmdletBinding()]
 param(
@@ -50,7 +50,7 @@ if (-not $KeepPythonEnv) {
     $env:PYTHONUTF8 = '1'
 }
 
-$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
 $LogDir = Join-Path $TestRoot 'logs'
 New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
 $Stamp = Get-Date -Format 'yyyyMMdd-HHmmss'

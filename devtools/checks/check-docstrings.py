@@ -14,7 +14,7 @@ from pathlib import Path
 
 # 仓库根目录：脚本位于 devtools/ 下，默认检查 src/nas_photosync，
 # 避免依赖调用者的当前目录
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
 def _iter_missing(path: Path) -> list[tuple[int, str]]:

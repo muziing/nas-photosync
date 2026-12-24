@@ -4,7 +4,7 @@
 
 用法::
 
-    python devtools/check-sdist.py dist/nas_photosync-*.tar.gz
+    python devtools/release/check-sdist.py dist/nas_photosync-*.tar.gz
 
 只做静态 tar 检查：确认 sdist 带有源码审查、面向用户的脚本、文档、测试和
 Docker 示例所需内容，并且不包含开发工具脚本、个人笔记、过程文档、缓存、
@@ -20,7 +20,7 @@ import tarfile
 import tomllib
 from pathlib import Path, PurePosixPath
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = Path(__file__).resolve().parents[2]
 PYPROJECT = REPO_ROOT / "pyproject.toml"
 
 # sdist 中必须存在的仓库相对路径

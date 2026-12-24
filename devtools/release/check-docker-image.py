@@ -4,8 +4,9 @@
 
 用法::
 
-    python devtools/check-docker-image.py --variant default nas-photosync:local
-    python devtools/check-docker-image.py --variant webdav nas-photosync:local-webdav
+    python devtools/release/check-docker-image.py --variant default nas-photosync:local
+    python devtools/release/check-docker-image.py --variant webdav \\
+        nas-photosync:local-webdav
 
 检查项：
 
