@@ -1,7 +1,7 @@
 # Completed Safety Hardening Baseline
 
 > Document type: Safety Hardening Record / Completed Baseline
-> Status: Completed (SEC-01–SEC-14 fully addressed; all S0/S1/S2 issues resolved; online validation completed with releases 0.8.0, 0.9.0, and 0.9.1)
+> Status: Completed (SEC-01–SEC-14 fully addressed; all S0/S1/S2 issues resolved; online validation completed with releases 0.8.0, 0.9.0, 0.9.1, and 0.10.0)
 > Last updated: 2026-12-24
 > Audience: Maintainers, contributors, and developers evaluating security boundaries and release access controls
 >
@@ -76,7 +76,7 @@ All items have been completed; the "main landing points" indicate code locations
 
 - Actions pin 40-digit commit SHAs and have Dependabot manually review updates; `twine` and `uv_build` are locked, with CI/Release unifying `--locked` and `uv build --no-build-isolation`; runtime dependency declarations comply with the upper compatibility bound and lock hashes; pre-commit hooks `rev` pin SHAs.
 - Release workflows restrict release events, verify tag ancestors match versions, and `SHA256SUMS` independently reviewed artifacts before upload; build and release jobs enforce separation of least privilege.
-- Environment approvals, branch/tag protection, and signing are external repository settings; operational requirements are detailed in [`release-setup.md`](release-setup.en.md) §3, and design rationale in [`design/pypi-distribution-design.md`](design/pypi-distribution-design.en.md) §6; release workflows have been validated online through TestPyPI drills and official PyPI/GHCR/SSH-signed tag releases for versions 0.8.0 (2026-12-20), 0.9.0 (2026-12-21), and 0.9.1 (2026-12-22).
+- Environment approvals, branch/tag protection, and signing are external repository settings; operational requirements are detailed in [`release-setup.md`](release-setup.en.md) §3, and design rationale in [`design/pypi-distribution-design.md`](design/pypi-distribution-design.en.md) §6; release workflows have been validated online through TestPyPI drills and official PyPI/GHCR/SSH-signed tag releases for versions 0.8.0 (2026-12-20), 0.9.0 (2026-12-21), 0.9.1 (2026-12-22), and 0.10.0 (2026-12-24).
 
 ### SEC-05 Ledger Integrity, Event Schema, and Outbox Atomicity
 

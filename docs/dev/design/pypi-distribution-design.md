@@ -1,7 +1,7 @@
 # PyPI 分发设计
 
 > 文档类型：分发设计
-> 状态：已发布（0.9.1，2026-12-22；含 SEC-01～SEC-14 安全加固与 0.9.0 功能；0.10.0 发布准备中）
+> 状态：已发布（0.10.0，2026-12-24；含账本 V2 拍摄时间偏移模型、可选 timezone 扩展、Timezone Docker 镜像变体与镜像瘦身）
 > 适用平台：Linux / Windows
 > 最后更新：2026-12-24
 > 读者：维护者、发布负责人
@@ -70,7 +70,7 @@
 - 版本号在 `pyproject.toml` 的 `version` 与 `src/nas_photosync/core/version.py::__version__` 双处同步维护，不一致由测试和 `devtools/checks/check-version.py` 拦截；`__init__.py` 只做 re-export；
 - Git tag 固定为 `v<version>`，发布 workflow 校验 tag 与版本一致，且 tag 提交位于 `master` 历史；
 - 不引入 `hatch-vcs` 或动态版本：`uv_build` 不支持 `dynamic = ["version"]`，为保持后端简单，继续使用静态版本 + 一致性检查，不做全自动版本号推导；
-- 首个 PyPI 版本定为 0.5.1（Python 3.12 支持、打包完善、`system` 命令，足以区别于仅源码可用的 0.4.0），其后版本沿用同一流程发布，当前版本 0.10.0（发布准备中）。
+- 首个 PyPI 版本定为 0.5.1（Python 3.12 支持、打包完善、`system` 命令，足以区别于仅源码可用的 0.4.0），其后版本沿用同一流程发布，当前版本 0.10.0（2026-12-24 已发布）。
 
 ---
 
