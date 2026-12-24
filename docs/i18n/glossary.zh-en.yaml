@@ -1,0 +1,48 @@
+# 中英术语表：源术语在正文中精确匹配。
+# Qwen-MT 通过原生 translation_options.terms 做术语干预；DeepL 备选在发送前把
+# 命中的术语替换为占位标签，译文返回后再写入目标术语。修改术语后缓存会按指纹
+# 自动失效并重译；避免收录过于通用的动词或单字，以免破坏普通句子的机翻语序。
+version: 1
+terms:
+  - source: 文档类型
+    target: Document type
+  - source: 最后更新
+    target: Last updated
+  - source: 相关文档
+    target: Related documentation
+  - source: 适用平台
+    target: Platforms
+  - source: 状态
+    target: Status
+  - source: 读者
+    target: Audience
+  - source: 快速跳过
+    target: fast skip
+  - source: 相机卡
+    target: camera card
+  - source: 卡片清单
+    target: card manifest
+  - source: 来源卡
+    target: source card
+  - source: 账本
+    target: ledger
+  - source: 缓存
+    target: cache
+  - source: 质量门禁
+    target: quality gate
+  - source: 依赖注入
+    target: dependency injection
+  - source: 预检
+    target: preflight
+  - source: 自动挂载
+    target: automount
+  - source: 目标后端
+    target: destination backend
+  - source: 原生 WebDAV 后端
+    target: native WebDAV backend
+  - source: 开发手册
+    target: development guide
+  - source: 用户指南
+    target: user guide
+  - source: NAS PhotoSync
+    target: NAS PhotoSync

@@ -2,11 +2,12 @@
 
 本目录位于项目根目录，存放仅本地开发、CI、发布校验、冒烟测试与实机验收使用的工具脚本。`devtools/**` 不随 sdist、wheel 或容器镜像分发；面向用户的脚本在 [`../scripts/`](../scripts/README.md)。
 
-按职责分为五个子目录，`devtools/README.md` 保留在根目录作为统一索引：
+按职责分为六个子目录，`devtools/README.md` 保留在根目录作为统一索引：
 
 | 目录 | 职责 |
 |---|---|
 | `devtools/checks/` | 本地与 CI 质量门禁：docstring、文档、版本、覆盖率、Windows 兼容性、shellcheck 与 pre-commit pytest |
+| `devtools/i18n/` | 文档增量翻译 POC：术语表、翻译记忆缓存、Markdown 片段保护与 Qwen-MT（默认）/DeepL（备选）客户端 |
 | `devtools/release/` | 构建产物校验：wheel、sdist 与 Docker 镜像内容 |
 | `devtools/smoke/` | 跨平台功能冒烟入口、共享 Python 核心包 `smoke/` 与 Windows PowerShell 脚本 |
 | `devtools/probes/` | 面向真实服务的只读/隔离探测工具 |
@@ -16,6 +17,7 @@
 devtools/
 ├── README.md
 ├── checks/
+├── i18n/
 ├── release/
 ├── smoke/
 │   ├── <共享 Python 核心模块>
@@ -71,6 +73,19 @@ devtools/
 | 文件 | 作用 |
 |---|---|
 | `devtools/ops/deploy-docs.sh` | 维护者本地部署文档站点：`uv run --locked mkdocs build --strict` 构建后通过 rsync-over-SSH（`--delete`）同步 `site/` 到远端静态目录；目标主机/用户/路径/私钥等通过环境变量或仓库外的 `~/.config/nas-photosync/deploy.env` 提供，支持 `--dry-run`；不写入任何个人信息、不随 sdist 分发 |
+
+### 1.6 文档增量翻译（`devtools/i18n/`）
+
+| 文件 | 作用 |
+|---|---|
+| `devtools/i18n/translate_docs.py` | 增量翻译入口：读取中文 Markdown，按片段查询翻译记忆缓存，仅把未命中片段交给 Qwen-MT（默认）或 DeepL（`--provider deepl`），生成同目录 `*.en.md`；支持 `--dry-run`、`--check`、`--refresh`、`--max-chars`、`--model`、`--domain-hint` 与 `--min-interval` |
+| `devtools/i18n/markdown_i18n.py` | Markdown 分段与模板还原，保留围栏代码块、标题/列表/引用前缀、表格结构与换行 |
+| `devtools/i18n/tokens.py` | 用占位标签保护链接、行内代码、URL、模板占位符与 XML 敏感字符；可选把术语表命中项也替换为占位标签（DeepL 路径），返回后校验完整性 |
+| `devtools/i18n/qwenmt_client.py` | 百炼 Qwen-MT `/chat/completions` 客户端（默认）：原生 `translation_options` 术语与领域提示、多行打包与逐条回退、最小请求间隔限流、429/5xx 退避重试 |
+| `devtools/i18n/deepl_client.py` | DeepL `/v2/translate` 客户端（备选）：自动分批、429/5xx 退避重试、456 快速失败、按 Key 后缀选择 Free/Pro 端点 |
+| `devtools/i18n/translation_memory.py` | `docs/i18n/tm/*.json` 翻译记忆缓存，带术语表指纹校验、provider 记录与原子写入 |
+| `devtools/i18n/glossary.py` | YAML 术语表校验与指纹计算 |
+| [`devtools/i18n/README.md`](i18n/README.md) | 使用方式、Qwen-MT/DeepL 免费额度与 Key 安全说明、POC 边界 |
 
 这些脚本通过 `.pre-commit-config.yaml`、`.github/workflows/` 和 [`docs/dev/development.md`](../docs/dev/development.md) 中的命令统一调用。新增开发脚本时按职责放入对应子目录（共享模块放 `devtools/smoke/`），并在此表登记；不要放到 `scripts/` 用户脚本目录。
 
