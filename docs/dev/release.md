@@ -50,7 +50,7 @@
 
 5. 更新 README 中的版本徽章/状态行（如果写死了版本号）；
 6. 确认没有浮动的 Action 引用或 `uvx` 发布工具调用（`tests/test_supply_chain.py` 与 CI 会检查）；
-7. 如升级 Docker 基础镜像或 uv 镜像，按 [`release-setup.md`](release-setup.md) §4 的 digest 流程同步更新 `Dockerfile`、测试与设计文档，重新构建两个镜像变体并运行 `devtools/release/check-docker-image.py`；确认 `docker.yml` 的发布标签规则与 provenance/SBOM 参数未被意外移除（`tests/integration/test_docker_assets.py` 覆盖）。
+7. 如升级 Docker 基础镜像或 uv 镜像，按 [`release-setup.md`](release-setup.md) §4 的 digest 流程同步更新 `Dockerfile`、测试与设计文档，重新构建默认、WebDAV 与 Timezone 三个镜像变体并运行 `devtools/release/check-docker-image.py`；确认 `docker.yml` 的发布标签规则与 provenance/SBOM 参数未被意外移除（`tests/integration/test_docker_assets.py` 覆盖）。
 
 ---
 
@@ -73,8 +73,10 @@ uv run --locked pytest tests/test_supply_chain.py -q --no-cov
 uv run --locked pytest tests/integration/test_docker_assets.py -q --no-cov
 docker build -t nas-photosync:<version>-local .
 docker build --build-arg WITH_WEBDAV=1 -t nas-photosync:<version>-local-webdav .
+docker build --build-arg WITH_TIMEZONE=1 -t nas-photosync:<version>-local-timezone .
 python3 devtools/release/check-docker-image.py --variant default nas-photosync:<version>-local
 python3 devtools/release/check-docker-image.py --variant webdav nas-photosync:<version>-local-webdav
+python3 devtools/release/check-docker-image.py --variant timezone nas-photosync:<version>-local-timezone
 docker compose -f docker/compose.example.yaml config --quiet
 uv build --no-build-isolation
 uv run --locked python devtools/release/check-wheel.py dist/*.whl
@@ -177,7 +179,7 @@ nasphotosync watch --timeout 1
    如本机未配置签名密钥，可临时使用 `git tag -a`，但应尽快补齐签名策略并在发布记录中注明；tag 保护规则与 environment 审批仍必须生效。
 
 3. `release.yml` 仅在 `push` `v*` tag 事件触发正式 PyPI 发布，`workflow_dispatch`（`target=testpypi`）只用于演练；构建前校验 tag 提交位于 `master` 历史且与版本一致，构建 → `twine check` → 冒烟后生成 `SHA256SUMS`，经 `pypi` environment 人工审批、发布前 `sha256sum -c` 复核后发布 PyPI；
-4. `docker.yml` 的 publish job 校验 tag 属于 `origin/master` 历史且版本一致后登录 GHCR 并构建默认镜像：稳定版本发布 `<version>`、`<major>.<minor>`、`:latest`，附带 provenance（`mode=max`）与 SBOM attestation；预发布版本（如 `v0.9.1rc1`）只发布明确的 `:<version>` 预发布 tag，不移动 `:latest`；不发布官方 `-webdav` tag，WebDAV extra 仅通过本地 `WITH_WEBDAV=1` 构建启用；
+4. `docker.yml` 的 smoke job 在 PR 与手动触发时构建并校验默认、WebDAV、Timezone 三个变体镜像；publish job 校验 tag 属于 `origin/master` 历史且版本一致后登录 GHCR 并同时构建默认镜像与 Timezone 变体：稳定版本默认镜像发布 `<version>`、`<major>.<minor>`、`:latest`，Timezone 变体发布 `<version>-timezone`、`<major>.<minor>-timezone`、`:latest-timezone`，两者都附带 provenance（`mode=max`）与 SBOM attestation；预发布版本（如 `v0.9.1rc1`）只发布明确的 `:<version>` 与 `:<version>-timezone` 预发布 tag，不移动 `:latest`、`:<major>.<minor>` 及其 `-timezone` tag；不发布官方 `-webdav` tag，WebDAV extra 仅通过本地 `WITH_WEBDAV=1` 构建启用；
 5. 在 GitHub Releases 中根据 `CHANGELOG.md` 写发布说明；确认发布前后的 `SHA256SUMS` 与 PyPI JSON API 中的 `digests.sha256` 一致；
 6. 发布后验证：
 

@@ -50,7 +50,7 @@ devtools/
 |---|---|
 | `devtools/release/check-wheel.py` | 检查 wheel 必需运行数据、禁止内容与 metadata（含 `webdav` / `timezone` extra 与基础依赖隔离） |
 | `devtools/release/check-sdist.py` | 检查 sdist 必需用户脚本，拒绝个人笔记、过程文档与 `devtools/` |
-| `devtools/release/check-docker-image.py` | 在无网络、丢弃全部 capability、只读根文件系统与 `no-new-privileges` 的隔离容器中校验默认镜像不含 httpx 与 timezonefinder、`WITH_WEBDAV=1` 镜像可导入 httpx |
+| `devtools/release/check-docker-image.py` | 在无网络、丢弃全部 capability、只读根文件系统与 `no-new-privileges` 的隔离容器中校验默认镜像不含 httpx 与 timezonefinder、`WITH_WEBDAV=1` 镜像可导入 httpx 且不含 timezonefinder、`WITH_TIMEZONE=1` 镜像可导入 timezonefinder 且不含 httpx |
 
 ### 1.3 冒烟测试（`devtools/smoke/`）
 
@@ -118,6 +118,7 @@ uv run --locked python devtools/release/check-sdist.py dist/*.tar.gz
 # 本地镜像内容校验（需要 Docker）
 python3 devtools/release/check-docker-image.py --variant default nas-photosync:local
 python3 devtools/release/check-docker-image.py --variant webdav nas-photosync:local-webdav
+python3 devtools/release/check-docker-image.py --variant timezone nas-photosync:local-timezone
 
 # 跨平台功能冒烟（默认离线 local；远端与真实卡按需传入）
 uv run python devtools/smoke/functional_smoke.py

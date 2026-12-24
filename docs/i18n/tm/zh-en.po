@@ -1020,6 +1020,12 @@ msgstr ""
 msgid "2026-12-14 首轮验收 D-01～D-21 全部通过；后续 D-05b/c/d 补充本地/静态契约验证通过。关键量级：镜像导出压缩包约百 MB 级；首次全量哈希为分钟级；fast-skip 命中为秒级；真实卡同步 0 文件/0 账本事件；健康检查 healthy；单轮日志量低。具体数值随版本与卡规模变化，不作为固定契约。"
 msgstr "On 2026-12-14, the first round of acceptance for D-01 through D-21 was fully passed; subsequently, D-05b/c/d underwent supplementary local/static contract verification and also passed. Key metrics: image export archive around hundreds of MB; initial full hash computation at minute level; fast-skip hits at second level; real-card synchronization resulted in 0 files/0 ledger events; health check returned healthy; log volume per round was low. Specific values vary with version and card size and should not be treated as fixed contract terms."
 
+#. provider: human:reviewed
+#. glossary-sig: 76bd91ddd6156c40c6d16e287c380d6b1676861538ab470094bc7bd8f2ee0263
+#, reviewed
+msgid "2026-12-14 首轮验收 D-01～D-21 全部通过；后续 D-05b/c/d/e 补充本地/静态契约验证通过。关键量级：镜像导出压缩包约百 MB 级；首次全量哈希为分钟级；fast-skip 命中为秒级；真实卡同步 0 文件/0 账本事件；健康检查 healthy；单轮日志量低。具体数值随版本与卡规模变化，不作为固定契约。"
+msgstr "2026-12-14 first-round acceptance D-01–D-21 all passed; subsequent D-05b/c/d/e passed local/static contract verification. Key magnitudes: exported image archive is on the order of a hundred MB; first full hash takes minutes; fast-skip hits in seconds; real-card sync yields 0 files/0 ledger events; health check healthy; per-round log volume is low. Specific values vary with version and card scale and are not fixed contracts."
+
 msgid "2026-12-23 在 Linux 开发机使用 `local,sftp,webdav` 三后端运行脚本：全部 78 项 检查通过；共享核心重构后再次完成三后端回归，耗时约 37 秒，SFTP 与 WebDAV 隔离根目录均通过标记校验清理（远程目录已确认不存在）。当次未插入真实 SD 卡， 因此 L-40～L-42 的 `--real-card` 项未执行；该只读路径已在先前手工冒烟中单独 验证。"
 msgstr "On 2026-12-23, the script was run on a Linux development machine using `local,sftp,webdav` three backends: all 78 items passed; after refactoring the shared core, the three-backend regression was completed again, taking approximately 37 seconds, with SFTP and WebDAV isolated root directories both passing tag verification cleanup (remote directories confirmed nonexistent). No real SD card was inserted this time, so the `--real-card` items of L-40–L-42 were not executed; this read-only path had already been individually verified in a previous manual smoke test."
 
@@ -2304,11 +2310,23 @@ msgstr "G5. Writing to unauthorized directories: 403 is mapped to a permission e
 msgid "G6. 不使用 `OPTIONS Allow` 头推断能力；服务端未声明的方法不影响实际 PUT/MKCOL/GET/HEAD/MOVE 行为。"
 msgstr "G6. Does not use `OPTIONS Allow` header inference capability; server-declared methods that are not supported do not affect actual PUT/MKCOL/GET/HEAD/MOVE behavior."
 
+#. provider: human:reviewed
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "GHCR Timezone 变体"
+msgstr "GHCR Timezone Variant"
+
 msgid "GHCR 发布标签/attestation 线上行为"
 msgstr "GHCR release tag/attestation online behavior"
 
 msgid "GHCR 预构建"
 msgstr "GHCR Pre-built"
+
+#. provider: human:reviewed
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "GHCR 预构建（默认）"
+msgstr "GHCR Pre-built (Default)"
 
 msgid "GUI（桌面/Web/tray）"
 msgstr "GUI (Desktop/Web/Tray)"
@@ -3009,6 +3027,12 @@ msgstr "Supplementary notes on TLS self-signed certificate probe use cases (2026
 msgid "TestPyPI 是独立账号：在 <https://test.pypi.org/account/register/> 注册；"
 msgstr "TestPyPI is a separate account: register at <https://test.pypi.org/account/register/>;"
 
+#. provider: human:reviewed
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "Timezone extra 以独立官方镜像变体发布"
+msgstr "Timezone extra is released as an independent official image variant"
+
 msgid "Toast 不可用时出现气泡通知"
 msgstr "Bubble notification appears when Toast is unavailable"
 
@@ -3061,6 +3085,11 @@ msgstr "For Ubuntu Desktop, use GVFS/SMB mounting."
 
 msgid "WAV 生成失败"
 msgstr "WAV generation failed"
+
+#. provider: human:reviewed
+#, reviewed
+msgid "WebDAV / Timezone extra 只做本地构建参数"
+msgstr "WebDAV / Timezone extras are local build parameters only"
 
 msgid "WebDAV URL 错误统一脱敏；密码文件以 `O_RDONLY|O_NOFOLLOW|O_NONBLOCK` 打开并做 fstat 权限/属主校验；`webdav_probe.py` TLS 校验失败即 FAIL 且不发送凭据，仅显式 `--insecure` 可跳过，HTTP 需显式 `--allow-insecure-http`，输出控制字符转义。"
 msgstr "WebDAV URL errors are uniformly desensitized; password files open with `O_RDONLY|O_NOFOLLOW|O_NONBLOCK` and undergo fstat permission/owner verification; if `webdav_probe.py` TLS verification fails, it FAILS without sending credentials, only explicit `--insecure` can bypass this, while HTTP requires explicit `--allow-insecure-http` and output control character escaping."
@@ -3860,8 +3889,19 @@ msgstr "`--automount` Trust Boundary Design: Additionally install root-owned ind
 msgid "`--automount` 只读挂载/卸载"
 msgstr "`--automount` read-only mounting/unmounting"
 
+#. provider: human:reviewed
+#, reviewed
+msgid "`--build-arg WITH_TIMEZONE=1`，tag 使用 `-local-timezone` 后缀；可与 `WITH_WEBDAV=1` 组合"
+msgstr "`--build-arg WITH_TIMEZONE=1`, use the `-local-timezone` suffix for tags; can be combined with `WITH_WEBDAV=1`"
+
 msgid "`--build-arg WITH_WEBDAV=1`，tag 使用 `-local-webdav` 后缀"
 msgstr "`--build-arg WITH_WEBDAV=1`, use the `-local-webdav` suffix for tags."
+
+#. provider: human:reviewed
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "`--build-arg WITH_WEBDAV=1`，tag 使用 `-local-webdav` 后缀；可与 `WITH_TIMEZONE=1` 组合"
+msgstr "`--build-arg WITH_WEBDAV=1`, use the `-local-webdav` suffix for tags; can be combined with `WITH_TIMEZONE=1`"
 
 msgid "`--config` 既可放在子命令之前，也可放在 `watch` 之后。"
 msgstr "`--config` can be placed either before subcommands or after `watch`."
@@ -4019,6 +4059,11 @@ msgstr "`UploadEngine` depends solely on protocol-neutral `UploadBackend` from `
 
 msgid "`UploadEngine`：冲突候选、临时文件、校验、journal 回调、超时与改名重试；只依赖 `target.contracts`，不导入任何具体后端"
 msgstr "`UploadEngine`: Conflict candidate, temporary file, verification, journal callback, timeout, and rename retry; relies solely on `target.contracts`, does not import any specific backend"
+
+#. provider: human:reviewed
+#, reviewed
+msgid "`WITH_WEBDAV` / `WITH_TIMEZONE` 只接受 0/1"
+msgstr "`WITH_WEBDAV` / `WITH_TIMEZONE` accept only 0/1"
 
 msgid "`WITH_WEBDAV` 只接受 0/1"
 msgstr "`WITH_WEBDAV` accepts only 0/1"
@@ -4189,11 +4234,28 @@ msgstr "`devtools/smoke/windows/run-win-functional-smoke.ps1`: Thin Windows wrap
 msgid "`docker build`，网络受限时配合 build-arg 与 host 网络"
 msgstr "`docker build`, use build-arg and host network when network access is restricted."
 
+#. provider: human:reviewed
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "`docker build`，网络受限时配合 build-arg 与 host 网络；本地补丁可使用 `-local-timezone` 等 tag"
+msgstr "`docker build`, use build-arg and host network when network access is restricted; local patches can use tags such as `-local-timezone`"
+
 msgid "`docker.yml` 仅推送 `v*` tag 时发布镜像，push 前校验 tag 提交位于 `origin/master` 历史且版本一致；稳定版本更新 `:<version>`、`:<major>.<minor>`、`:latest`，预发布版本只发布明确的预发布 tag，不移动 `latest`；provenance（`mode=max`）与 SBOM attestation 参数不得移除。容器权限模型与镜像检查见 [`design/docker-deployment-design.md`](design/docker-deployment-design.md)。"
 msgstr "`docker.yml` Pushes images only when a `v*` tag is provided; before pushing, verifies that the tag commit resides in the `origin/master` history and that versions match. For stable releases, update `:<version>`, `:<major>.<minor>`, `:latest`; for pre-release versions, publish only explicit pre-release tags and do not move `latest`. The provenance (`mode=max`) and SBOM attestation parameters must not be removed. See [`design/docker-deployment-design.md`](design/docker-deployment-design.md) for container permission models and image inspection."
 
 msgid "`docker.yml` 的 publish job 校验 tag 属于 `origin/master` 历史且版本一致后登录 GHCR 并构建默认镜像：稳定版本发布 `<version>`、`<major>.<minor>`、`:latest`，附带 provenance（`mode=max`）与 SBOM attestation；预发布版本（如 `v0.9.1rc1`）只发布明确的 `:<version>` 预发布 tag，不移动 `:latest`；不发布官方 `-webdav` tag，WebDAV extra 仅通过本地 `WITH_WEBDAV=1` 构建启用；"
 msgstr "The publish job of `docker.yml` logs into GHCR and builds the default image after verifying that the tag belongs to the `origin/master` history and matches the version: stable versions are published as `<version>`, `<major>.<minor>`, `:latest`, accompanied by provenance (`mode=max`) and SBOM attestation; pre-release versions (e.g., `v0.9.1rc1`) only publish explicit `:<version>` pre-release tags and do not move `:latest`; official `-webdav` tags are not published, and WebDAV extras are enabled only through local `WITH_WEBDAV=1` builds;"
+
+#. provider: human:reviewed
+#, reviewed
+msgid "`docker.yml` 的 smoke job 在 PR 与手动触发时构建并校验默认、WebDAV、Timezone 三个变体镜像；publish job 校验 tag 属于 `origin/master` 历史且版本一致后登录 GHCR 并只构建默认镜像：稳定版本发布 `<version>`、`<major>.<minor>`、`:latest`，附带 provenance（`mode=max`）与 SBOM attestation；预发布版本（如 `v0.9.1rc1`）只发布明确的 `:<version>` 预发布 tag，不移动 `:latest`；不发布官方 `-webdav` 或 `-timezone` tag，WebDAV 与 Timezone extra 分别通过本地 `WITH_WEBDAV=1` / `WITH_TIMEZONE=1` 构建启用；"
+msgstr "The smoke job of `docker.yml` builds and checks the default, WebDAV, and Timezone image variants on PRs and manual triggers; the publish job verifies that the tag belongs to the `origin/master` history and matches the version, then logs into GHCR and builds only the default image: stable versions are published as `<version>`, `<major>.<minor>`, and `:latest`, accompanied by provenance (`mode=max`) and SBOM attestation; pre-release versions (e.g., `v0.9.1rc1`) only publish an explicit `:<version>` pre-release tag and do not move `:latest`; no official `-webdav` or `-timezone` tags are published, and WebDAV and Timezone extras are enabled through local `WITH_WEBDAV=1` / `WITH_TIMEZONE=1` builds respectively;"
+
+#. provider: human:reviewed
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "`docker.yml` 的 smoke job 在 PR 与手动触发时构建并校验默认、WebDAV、Timezone 三个变体镜像；publish job 校验 tag 属于 `origin/master` 历史且版本一致后登录 GHCR 并同时构建默认镜像与 Timezone 变体：稳定版本默认镜像发布 `<version>`、`<major>.<minor>`、`:latest`，Timezone 变体发布 `<version>-timezone`、`<major>.<minor>-timezone`、`:latest-timezone`，两者都附带 provenance（`mode=max`）与 SBOM attestation；预发布版本（如 `v0.9.1rc1`）只发布明确的 `:<version>` 与 `:<version>-timezone` 预发布 tag，不移动 `:latest`、`:<major>.<minor>` 及其 `-timezone` tag；不发布官方 `-webdav` tag，WebDAV extra 仅通过本地 `WITH_WEBDAV=1` 构建启用；"
+msgstr "The smoke job of `docker.yml` builds and checks the default, WebDAV, and Timezone image variants on PRs and manual triggers; the publish job verifies that the tag belongs to the `origin/master` history and matches the version, then logs into GHCR and builds both the default image and the Timezone variant: stable versions publish the default image as `<version>`, `<major>.<minor>`, and `:latest`, and the Timezone variant as `<version>-timezone`, `<major>.<minor>-timezone`, and `:latest-timezone`, both accompanied by provenance (`mode=max`) and SBOM attestation; pre-release versions (e.g., `v0.9.1rc1`) only publish explicit `:<version>` and `:<version>-timezone` pre-release tags and do not move `:latest`, `:<major>.<minor>`, or their `-timezone` tags; no official `-webdav` tag is published, and the WebDAV extra is enabled only through local `WITH_WEBDAV=1` builds;"
 
 msgid "`docker.yml` 顶层仅 `contents: read`，publish 单独 `packages: write`，smoke 无凭据；`Dockerfile` 固定 python/uv 多架构 index digest，`uv sync --locked --no-dev --no-editable`，`/app` root 不可写；`.dockerignore` 对齐 `.gitignore`。"
 msgstr "`docker.yml` Top-level only `contents: read`, publish separately `packages: write`, smoke without credentials; `Dockerfile` fixed python/uv multi-architecture index digest, `uv sync --locked --no-dev --no-editable`, `/app` root is unwritable; `.dockerignore` aligns with `.gitignore`."
@@ -5005,6 +5067,12 @@ msgstr "The outbox uses same-directory temporary files + fsync + replace atomic 
 msgid "outbox 非空时警告并至少 `incomplete`，因为远端账本可能缺少本地事件；不自动推送，保持只读。"
 msgstr "Issue a warning and perform at least `incomplete` when outbox is non-empty, as the remote ledger may lack local events; do not push automatically, maintaining read-only status."
 
+#. provider: human:reviewed
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "publish job 以 `WITH_TIMEZONE=1` 同时构建；tag 在默认标签后追加 `-timezone`（稳定版本含 `<major>.<minor>-timezone` 与 `:latest-timezone`）"
+msgstr "The publish job builds simultaneously with `WITH_TIMEZONE=1`; tags append `-timezone` to the default tags (stable versions include `<major>.<minor>-timezone` and `:latest-timezone`)"
+
 msgid "publish 增加 `fetch-depth: 0`、`origin/master` 祖先校验与 `check-version.py --expect`；[`release.md`](release.md) 纳入 S0/适用安全项发布门禁。见 [`design/docker-deployment-design.md`](design/docker-deployment-design.md)。"
 msgstr "Publish adds `fetch-depth: 0`, `origin/master` ancestor verification and `check-version.py --expect`; [`release.md`](release.md) incorporates S0/applicable security items into release gates. See [`design/docker-deployment-design.md`](design/docker-deployment-design.md)."
 
@@ -5672,6 +5740,11 @@ msgstr "No Conda, Homebrew, Snap, AUR, or system packages will be released, nor 
 msgid "不发布 `-stubs` 包，类型信息由 `py.typed` 提供。"
 msgstr "No `-stubs` package is published; type information is provided by `py.typed`."
 
+#. provider: human:reviewed
+#, reviewed
+msgid "不发布官方 `-webdav` / `-timezone` tag"
+msgstr "Do not publish official `-webdav` / `-timezone` tags"
+
 msgid "不发布官方 `-webdav` tag"
 msgstr "Do not publish official `-webdav` tags"
 
@@ -6036,8 +6109,19 @@ msgstr "Read media timestamps and resolve capture-time offsets for candidates �
 msgid "为避免污染同步反馈“异常只记日志、不外抛”的约束，核心结果模型放在 `core/feedback.py`："
 msgstr "To avoid contaminating the sync feedback constraint that \"exceptions are logged only, not propagated externally,\" the core result model resides in `core/feedback.py`:"
 
+#. provider: human:reviewed
+#, reviewed
+msgid "主力 Docker 场景是 NAS 本机 local；WebDAV 容器只是边缘补充，Timezone Finder 通过本地构建按需启用，不增加官方发布与支持矩阵"
+msgstr "The primary Docker scenario is local on the NAS; WebDAV containers serve only as edge cases, and Timezone Finder is enabled on demand through local builds without expanding the official release or support matrix."
+
 msgid "主力 Docker 场景是 NAS 本机 local；WebDAV 容器只是边缘补充，不增加发布与支持矩阵"
 msgstr "The primary Docker scenario is local on the NAS; WebDAV containers serve only as edge cases and do not expand the release or support matrix."
+
+#. provider: human:reviewed
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "主力场景是 NAS 本机 local，WebDAV 是边缘路径；可与 Timezone 组合本地构建"
+msgstr "The primary scenario is local on the NAS; WebDAV is an edge path; can be combined with Timezone for local builds"
 
 msgid "主力场景是 NAS 本机 local，避免增加发布/测试矩阵"
 msgstr "The primary scenario is local on NAS, avoiding an expanded release/testing matrix"
@@ -6139,8 +6223,19 @@ msgstr "GUI operations only"
 msgid "仅媒体头"
 msgstr "Media header only"
 
+#. provider: human:reviewed
+#, reviewed
+msgid "仅推送 `v*` 标签触发发布默认镜像；PR/手动触发只运行无凭据冒烟（覆盖默认、WebDAV、Timezone 三个变体）"
+msgstr "Only pushes of `v*` tags trigger publishing of the default image; PRs/manual triggers run only credential-free smoke tests (covering default, WebDAV, and Timezone variants)"
+
 msgid "仅推送 `v*` 标签触发发布；PR/手动触发只运行无凭据冒烟"
 msgstr "Only pushes with `v*` tags trigger a release; PRs/manual triggers run only smoke tests without credentials."
+
+#. provider: human:reviewed
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "仅推送 `v*` 标签触发发布；PR/手动触发只运行无凭据冒烟（覆盖默认、WebDAV、Timezone 三个变体）"
+msgstr "Only pushes of `v*` tags trigger publishing; PRs/manual triggers run only credential-free smoke tests (covering default, WebDAV, and Timezone variants)"
 
 msgid "仅警告"
 msgstr "Warning only"
@@ -6164,6 +6259,11 @@ msgstr "Samples are collected from the DCF directory separately for JPG/RAW/HEIF
 
 msgid "从 wheel 在干净虚拟环境安装，冒烟 `--version`、`--help`、`config init --profile client-local` 填写临时可写目录后 `doctor --offline` 通过（默认模板必填项为空，未填写时 `doctor --offline` 按预期报错）；检查 wheel 必需数据（语言文件、`py.typed`、system 模板），并验证 sdist 能构建出同样的 wheel；"
 msgstr "Install wheel in a clean virtual environment, smoke test `--version`, `--help`, `config init --profile client-local` fill in temporary writable directory then pass `doctor --offline` (default template required fields are empty, if unfilled `doctor --offline` reports errors as expected); check wheel required data (language files, `py.typed`, system templates) and verify sdist can build same wheel;"
+
+#. provider: human:reviewed
+#, reviewed
+msgid "仓库 Dockerfile 构建成功，镜像 tag 带 `-local` / `-local-webdav` / `-local-timezone` 后缀，不覆盖发布 tag；基础镜像仍固定 digest。"
+msgstr "Repository Dockerfile builds successfully; image tag carries `-local` / `-local-webdav` / `-local-timezone` suffixes and does not overwrite release tags; base image digest remains fixed."
 
 msgid "仓库 Dockerfile 构建成功，镜像 tag 带 `-local` / `-local-webdav` 后缀，不覆盖发布 tag；基础镜像仍固定 digest。"
 msgstr "Repository Dockerfile builds successfully; image tag carries `-local` / `-local-webdav` suffixes and does not overwrite release tags; base image digest remains fixed."
@@ -7112,6 +7212,12 @@ msgstr "Publish job runs only when v* tags are pushed"
 msgid "发布 job 启用 provenance/SBOM"
 msgstr "Publish job enables provenance/SBOM"
 
+#. provider: human:reviewed
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "发布 workflow 仅在推送 v* tag 时推镜像；publish 校验 tag 祖先与版本一致；稳定版本更新 latest 与 Timezone 对应 `-timezone` tag，预发布只产生明确预发布 tag（含 `-timezone`）；默认与 Timezone 镜像附带 provenance/SBOM，不发布官方 `-webdav` tag。"
+msgstr "Release workflow pushes images only when v* tags are pushed; publish verifies tag ancestry matches version; stable versions update latest and the Timezone `-timezone` tag, pre-releases generate only explicit pre-release tags (including `-timezone`); default and Timezone images carry provenance/SBOM, and no official `-webdav` tag is published."
+
 msgid "发布 workflow 仅在推送 v* tag 时推镜像；publish 校验 tag 祖先与版本一致；稳定版本更新 latest，预发布只产生明确预发布 tag；镜像附带 provenance/SBOM。"
 msgstr "Release workflow pushes images only when v* tags are pushed; publish verifies tag ancestry matches version; stable versions update latest, pre-releases generate only explicit pre-release tags; images carry provenance/SBOM."
 
@@ -7344,6 +7450,22 @@ msgstr "Accessible NAS WebDAV service and client; optional dependency `httpx`; n
 
 msgid "可选"
 msgstr "Optional"
+
+#. provider: human:reviewed
+#, reviewed
+msgid "可选 Timezone 构建"
+msgstr "Optional Timezone build"
+
+#. provider: human:reviewed
+#, reviewed
+msgid "可选 Timezone 镜像内容"
+msgstr "Optional Timezone image content"
+
+#. provider: human:reviewed
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "可选 Timezone 镜像内容与发布"
+msgstr "Optional Timezone image content and release"
 
 msgid "可选 WebDAV 构建"
 msgstr "Optional WebDAV build"
@@ -7941,6 +8063,11 @@ msgstr "Failure strategy candidates: Global failures such as NAS unreachability,
 msgid "如升级 Docker 基础镜像或 uv 镜像，按 [`release-setup.md`](release-setup.md) §4 的 digest 流程同步更新 `Dockerfile`、测试与设计文档，重新构建两个镜像变体并运行 `devtools/release/check-docker-image.py`；确认 `docker.yml` 的发布标签规则与 provenance/SBOM 参数未被意外移除（`tests/integration/test_docker_assets.py` 覆盖）。"
 msgstr "If upgrading the Docker base image or uv image, follow the digest process in [`release-setup.md`](release-setup.md) §4 to synchronize updates to `Dockerfile`, test documentation, and design documents, rebuild both image variants, and run `devtools/release/check-docker-image.py`; confirm that the release tag rules and provenance/SBOM parameters in `docker.yml` have not been inadvertently removed (`tests/integration/test_docker_assets.py` overrides)."
 
+#. provider: human:reviewed
+#, reviewed
+msgid "如升级 Docker 基础镜像或 uv 镜像，按 [`release-setup.md`](release-setup.md) §4 的 digest 流程同步更新 `Dockerfile`、测试与设计文档，重新构建默认、WebDAV 与 Timezone 三个镜像变体并运行 `devtools/release/check-docker-image.py`；确认 `docker.yml` 的发布标签规则与 provenance/SBOM 参数未被意外移除（`tests/integration/test_docker_assets.py` 覆盖）。"
+msgstr "If upgrading the Docker base image or uv image, follow the digest process in [`release-setup.md`](release-setup.md) §4 to synchronize updates to `Dockerfile`, tests, and design documents, rebuild the default, WebDAV, and Timezone image variants, and run `devtools/release/check-docker-image.py`; confirm that the release tag rules and provenance/SBOM parameters in `docker.yml` have not been inadvertently removed (`tests/integration/test_docker_assets.py` covers this)."
+
 msgid "如后续新增用户命令或配置行为，应优先在这里补充步骤或在对应设计测试计划中 明确归属，避免脚本与文档漂移。"
 msgstr "If user commands or configuration behaviors are added later, steps should first be supplemented here or clearly assigned in the corresponding design test plan to avoid script and document drift."
 
@@ -8150,6 +8277,24 @@ msgstr "The complete file-level manifest is authoritative; update test image pat
 
 msgid "完整文档地图与单一事实来源见 [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)（GitHub 仓库文件）。开发常用入口：[`architecture.md`](architecture.md)、[`testing.md`](testing.md)、[`windows-compat.md`](windows-compat.md)、[`roadmap.md`](roadmap.md)、[`security-hardening.md`](security-hardening.md)、[`release.md`](release.md)、[`release-setup.md`](release-setup.md)、`design/*-design.md`、[`test-plans/`](test-plans/README.md)。"
 msgstr "For the complete document map and single source of truth, see [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md) (GitHub repository file). Common development entry points: [`architecture.md`](architecture.md), [`testing.md`](testing.md), [`windows-compat.md`](windows-compat.md), [`roadmap.md`](roadmap.md), [`security-hardening.md`](security-hardening.md), [`release.md`](release.md), [`release-setup.md`](release-setup.md), `design/*-design.md`, [`test-plans/`](test-plans/README.md)."
+
+#. provider: human:reviewed
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "官方发布 Timezone 变体，不发布官方 `-webdav` tag"
+msgstr "Publish an official Timezone variant; do not publish an official `-webdav` tag"
+
+#. provider: human:reviewed
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "官方发布矩阵增加一个体积更大的镜像变体（timezonefinder 会引入 numpy 等依赖）"
+msgstr "The official release matrix adds a larger image variant (timezonefinder pulls in dependencies such as numpy)"
+
+#. provider: human:reviewed
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "官方发布矩阵增加一个体积更大的镜像变体，GHCR 存储与构建时间增加"
+msgstr "The official release matrix adds a larger image variant, increasing GHCR storage and build time"
 
 #. glossary-sig: 23a81060b53e0271678c4fa1d3018e5ebe693fbaf3a0ebe9a71993be4ba6327e
 msgid "定时维护放在运行 NAS PhotoSync 的机器上，NAS 不需要 cron 或 Python。默认 timer：每日 `reconcile`，每周 `audit --hash`；使用 `Persistent=true` 与随机延迟，错过时间后补跑并避免与其他任务同时启动。定时任务和插卡同步共用本地操作锁：同步遇到其他任务时快速失败，维护任务等待同步结束，避免与上传争抢 I/O。安装、卸载、查看日志和手动触发见用户账本恢复文档。"
@@ -8393,6 +8538,11 @@ msgstr "Engineering explanation: Under normal use, large numbers of photos will 
 msgid "已写账本的照片：快速跳过或账本元数据直接跳过。"
 msgstr "Photos with written ledger: fast skip or direct skip via ledger metadata."
 
+#. provider: human:reviewed
+#, reviewed
+msgid "已在 fnOS 上完成 Docker 部署主链路验收：镜像构建/导入导出、离线 doctor/status、真实卡识别与同步、二次同步 fast-skip、审计与导入、常驻循环与停止信号、健康检查、热插拔、compose 生命周期。默认、WebDAV 与 Timezone 变体镜像内容检查、SEC-09 镜像固定与运行期加固、SEC-14 发布标签与 Compose 进程数限制已通过本地/静态契约验证。详细步骤、环境与结果见 [`../test-plans/nas-docker-test-plan.md`](../test-plans/nas-docker-test-plan.md)。"
+msgstr "The main Docker deployment pipeline on fnOS has passed acceptance testing: image build/import/export, offline doctor/status, real-card recognition and synchronization, fast-skip secondary sync, auditing and import, daemon loop and stop signals, health checks, hot-plugging, and compose lifecycle. Content checks for default, WebDAV, and Timezone variant images, SEC-09 image pinning and runtime hardening, and SEC-14 release tags and Compose process count limits have all been verified via local/static contracts. Detailed steps, environment, and results can be found at [`../test-plans/nas-docker-test-plan.md`](../test-plans/nas-docker-test-plan.md)."
+
 msgid "已在 fnOS 上完成 Docker 部署主链路验收：镜像构建/导入导出、离线 doctor/status、真实卡识别与同步、二次同步 fast-skip、审计与导入、常驻循环与停止信号、健康检查、热插拔、compose 生命周期。默认镜像与 WebDAV 变体镜像内容检查、SEC-09 镜像固定与运行期加固、SEC-14 发布标签与 Compose 进程数限制已通过本地/静态契约验证。详细步骤、环境与结果见 [`../test-plans/nas-docker-test-plan.md`](../test-plans/nas-docker-test-plan.md)。"
 msgstr "The main Docker deployment pipeline on fnOS has passed acceptance testing: image build/import/export, offline doctor/status, real-card recognition and synchronization, fast-skip secondary sync, auditing and import, daemon loop and stop signals, health checks, hot-plugging, and compose lifecycle. Content checks for default images and WebDAV variant images, SEC-09 image pinning and runtime hardening, and SEC-14 release tags and Compose process count limits have all been verified via local/static contracts. Detailed steps, environment, and results can be found at [`../test-plans/nas-docker-test-plan.md`](../test-plans/nas-docker-test-plan.md)."
 
@@ -8624,6 +8774,12 @@ msgstr "Development landing points: Recognition at `source/cardcheck.py`, volume
 
 msgid "开发验证、定制镜像"
 msgstr "Development verification, custom images."
+
+#. provider: human:reviewed
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "开发验证、定制镜像（如 WebDAV+Timezone）"
+msgstr "Development verification, custom images (such as WebDAV+Timezone)"
 
 msgid "开始、同步完成、无新照片、失败通知均出现"
 msgstr "Notifications appear for start, sync completion, no new photos, and failure"
@@ -9997,6 +10153,12 @@ msgstr "Local Preview and Offline Dry-Run Design"
 msgid "本地验证 workflow 静态契约与 compose 配置；线上 attestation 复核记录待补"
 msgstr "Local verification workflow: static contract and compose configuration; online attestation review records to be supplemented"
 
+#. provider: human:reviewed
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "本地验证通过，CI 冒烟与发布契约已接入"
+msgstr "Local validation passed; CI smoke and release contract integrated"
+
 msgid "本地验证通过，CI 冒烟已接入"
 msgstr "Local validation passed; CI smoke test integrated"
 
@@ -10522,6 +10684,12 @@ msgstr "The version number is synchronously maintained in `pyproject.toml` at bo
 msgid "版本约定：发布镜像 tag 由 CI 从 Git 标签生成；本地补丁镜像使用 `-local` 等后缀，不覆盖发布 tag。稳定版本更新 `:<version>`、`:<major>.<minor>` 与 `:latest`；预发布版本只发布明确的预发布 tag，不移动 latest/minor。发布 job 在登录/推送前校验 tag 提交位于主分支历史且 tag 与项目版本一致；发布镜像附带 provenance 与 SBOM attestation。所有 Actions 固定完整 commit SHA，依赖更新由 Dependabot 创建 PR 后人工审核；workflow 顶层最小权限，发布权限只授予发布 job。具体操作与复核命令见 [`../release.md`](../release.md)。"
 msgstr "Version convention: Release image tags are generated by CI from Git tags; local patch images use suffixes like `-local`, without overwriting release tags. Stable version updates `:<version>`, `:<major>.<minor>`, and `:latest`; pre-release versions only publish explicit pre-release tags, without moving latest/minor. The release job verifies before login/push that the tag commit is in the main branch history and matches the project version; released images include provenance and SBOM attestation. All Actions use fixed full commit SHAs, dependency updates are reviewed manually after Dependabot creates PRs; workflows have minimal top-level permissions, with release permissions granted only to the release job. See [`../release.md`](../release.md) for specific operations and review commands."
 
+#. provider: human:reviewed
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "版本约定：发布镜像 tag 由 CI 从 Git 标签生成；本地补丁镜像使用 `-local` 等后缀，不覆盖发布 tag。稳定版本默认镜像更新 `:<version>`、`:<major>.<minor>` 与 `:latest`，Timezone 变体同时更新 `:<version>-timezone`、`:<major>.<minor>-timezone` 与 `:latest-timezone`；预发布版本只发布明确的 `:<version>` 与 `:<version>-timezone`，不移动 latest/minor 及对应 `-timezone` tag。发布 job 在登录/推送前校验 tag 提交位于主分支历史且 tag 与项目版本一致；发布镜像附带 provenance 与 SBOM attestation。所有 Actions 固定完整 commit SHA，依赖更新由 Dependabot 创建 PR 后人工审核；workflow 顶层最小权限，发布权限只授予发布 job。具体操作与复核命令见 [`../release.md`](../release.md)。"
+msgstr "Version convention: Release image tags are generated by CI from Git tags; local patch images use suffixes like `-local`, without overwriting release tags. Stable versions update the default image's `:<version>`, `:<major>.<minor>`, and `:latest`, and the Timezone variant's `:<version>-timezone`, `:<major>.<minor>-timezone`, and `:latest-timezone`; pre-release versions only publish explicit `:<version>` and `:<version>-timezone` tags, without moving latest/minor or their corresponding `-timezone` tags. The release job verifies before login/push that the tag commit is in the main branch history and matches the project version; released images include provenance and SBOM attestation. All Actions use fixed full commit SHAs, dependency updates are reviewed manually after Dependabot creates PRs; workflows have minimal top-level permissions, with release permissions granted only to the release job. See [`../release.md`](../release.en.md) for specific operations and review commands."
+
 #. glossary-sig: b04b9b384ff59f63ee8a9c7b762ff29c1f2896bec78fb943af57a9bdc70f47c5
 msgid "状态"
 msgstr "Status"
@@ -10573,6 +10741,18 @@ msgstr "Status: Executed (2026-12-11 full regression; 2026-12-15 supplemented Py
 #. glossary-sig: b04b9b384ff59f63ee8a9c7b762ff29c1f2896bec78fb943af57a9bdc70f47c5
 msgid "状态：已执行（2026-12-14 fnOS 首轮；2026-12-18 可选 WebDAV 镜像内容检查；2026-12-19 SEC-09 镜像固定与隔离冒烟；2026-12-20 SEC-14 Compose 进程数限制与发布标签契约）"
 msgstr "Status: Executed (2026-12-14 fnOS first round; 2026-12-18 optional WebDAV image content check; 2026-12-19 SEC-09 image fixation and isolation smoke test; 2026-12-20 SEC-14 Compose process count limit and release tag contract)"
+
+#. provider: human:reviewed
+#. glossary-sig: b04b9b384ff59f63ee8a9c7b762ff29c1f2896bec78fb943af57a9bdc70f47c5
+#, reviewed
+msgid "状态：已执行（2026-12-14 fnOS 首轮；2026-12-18 可选 WebDAV 镜像内容检查；2026-12-19 SEC-09 镜像固定与隔离冒烟；2026-12-20 SEC-14 Compose 进程数限制与发布标签契约；2026-12-24 可选 Timezone 镜像内容检查与官方 Timezone 变体发布契约）"
+msgstr "Status: Executed (2026-12-14 fnOS first round; 2026-12-18 optional WebDAV image content check; 2026-12-19 SEC-09 image pinning and isolation smoke; 2026-12-20 SEC-14 Compose process count limit and release tag contract; 2026-12-24 optional Timezone image content check and official Timezone variant release contract)"
+
+#. provider: human:reviewed
+#. glossary-sig: b04b9b384ff59f63ee8a9c7b762ff29c1f2896bec78fb943af57a9bdc70f47c5
+#, reviewed
+msgid "状态：已执行（2026-12-14 fnOS 首轮；2026-12-18 可选 WebDAV 镜像内容检查；2026-12-19 SEC-09 镜像固定与隔离冒烟；2026-12-20 SEC-14 Compose 进程数限制与发布标签契约；2026-12-24 可选 Timezone 镜像内容检查）"
+msgstr "Status: Executed (2026-12-14 fnOS first round; 2026-12-18 optional WebDAV image content check; 2026-12-19 SEC-09 image pinning and isolation smoke; 2026-12-20 SEC-14 Compose process count limit and release tag contract; 2026-12-24 optional Timezone image content check)"
 
 #. glossary-sig: b04b9b384ff59f63ee8a9c7b762ff29c1f2896bec78fb943af57a9bdc70f47c5
 msgid "状态：已执行（2026-12-16 fnOS 隔离测试目录；2026-12-19 补充客户端导入/采纳、路径前缀、并发 MOVE、上传超时、容器 WebDAV、403 权限拒绝）"
@@ -11191,6 +11371,17 @@ msgstr "Convention:"
 
 msgid "约定：只按扩展名和 DCF 目录判定，不按文件名前缀判定；不扫描 `.tif`、`.tiff`、`.png`、`.avif`；不扫描专业视频目录；扩展名集合固定在代码中，不提供用户配置；未来增加格式只改一处常量并补测试。"
 msgstr "Convention: Determination is based solely on extensions and DCF directories, not on filename prefixes; `.tif`, `.tiff`, `.png`, `.avif` are not scanned; professional video directories are not scanned; the extension set is fixed in code without user configuration; future format additions require modifying only one constant and supplementing tests."
+
+#. provider: human:reviewed
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "约定：官方 GHCR 发布默认基础镜像与 `-timezone` 变体（`docker.yml`），不发布官方 `-webdav` tag；本地补丁镜像使用 `-local` / `-local-webdav` / `-local-timezone` 后缀（同时启用两个 extra 可用 `-local-webdav-timezone`），不覆盖发布 tag；默认镜像不含 WebDAV extra 与 timezone extra；基础镜像固定 `tag@sha256:`，升级时核实并同步更新 `Dockerfile` 与测试；构建需要网络，运行期不联网；修改 Dockerfile、compose 或权限模型后重跑 NAS Docker 验收。"
+msgstr "Convention: Official GHCR publishes the default base image and the `-timezone` variant (`docker.yml`), without publishing an official `-webdav` tag; local patch images use `-local` / `-local-webdav` / `-local-timezone` suffixes (use `-local-webdav-timezone` when both extras are enabled) and do not overwrite release tags; the default image contains neither WebDAV nor timezone extras; base images fix `tag@sha256:`; verify and synchronously update `Dockerfile` and tests when upgrading; builds require network access but run without it; rerun NAS Docker acceptance after modifying Dockerfile, compose, or permission model."
+
+#. provider: human:reviewed
+#, reviewed
+msgid "约定：本地补丁镜像使用 `-local` / `-local-webdav` / `-local-timezone` 后缀（同时启用两个 extra 可用 `-local-webdav-timezone`），不覆盖发布 tag；默认镜像不含 WebDAV extra 与 timezone extra；基础镜像固定 `tag@sha256:`，升级时核实并同步更新 `Dockerfile` 与测试；构建需要网络，运行期不联网；修改 Dockerfile、compose 或权限模型后重跑 NAS Docker 验收。"
+msgstr "Convention: Local patch images use `-local` / `-local-webdav` / `-local-timezone` suffixes (use `-local-webdav-timezone` when both extras are enabled) and do not overwrite release tags; the default image contains neither WebDAV nor timezone extras; base images fix `tag@sha256:`; verify and synchronously update `Dockerfile` and tests when upgrading; builds require network access but run without it; rerun NAS Docker acceptance after modifying Dockerfile, compose, or permission model."
 
 msgid "约定：本地补丁镜像使用 `-local` / `-local-webdav` 后缀，不覆盖发布 tag；默认镜像不含 WebDAV extra；基础镜像固定 `tag@sha256:`，升级时核实并同步更新 `Dockerfile` 与测试；构建需要网络，运行期不联网；修改 Dockerfile、compose 或权限模型后重跑 NAS Docker 验收。"
 msgstr "Convention: Local patch images use `-local` / `-local-webdav` suffixes and do not overwrite release tags; default images do not contain WebDAV extras; base images fix `tag@sha256:`; verify and synchronously update `Dockerfile` and tests when upgrading; builds require network access but run without it; rerun NAS Docker acceptance after modifying Dockerfile, compose, or permission model."
@@ -12757,6 +12948,11 @@ msgstr "Requires a real card reader/headless environment; for issues involving `
 msgid "需禁用或加内容指纹"
 msgstr "Requires disabling or adding content fingerprint"
 
+#. provider: human:reviewed
+#, reviewed
+msgid "需要 WebDAV 或 Timezone 的用户需自行构建"
+msgstr "Users who need WebDAV or Timezone must build the image themselves"
+
 msgid "需要 WebDAV 的用户需自行构建"
 msgstr "Users requiring WebDAV must build it themselves"
 
@@ -12775,11 +12971,22 @@ msgstr "Requires root, block devices, and systemd; headless installation documen
 msgid "需要串行化时使用 `@_locked(blocking=True/False)` 或显式 `operation_lock`。"
 msgstr "Use `@_locked(blocking=True/False)` or explicit `operation_lock` when serialization is required."
 
+#. provider: human:reviewed
+#, reviewed
+msgid "需要仅凭 GPS 坐标查询所在地时区的用户"
+msgstr "Users who need to resolve the local time zone from GPS coordinates alone"
+
 msgid "需要同时检查代码风格和类型时："
 msgstr "When both code style and type need to be checked:"
 
 msgid "需要同步后自动触发扫描/上传时，使用通用 `hooks.commands`，而不是内置相册适配。钩子只在订阅事件结束后执行，通过 stdin JSON 和环境变量传递结构化结果，默认不走 shell，有超时，失败只记录日志，不改变同步结果和退出码；API Key 等敏感值由用户脚本自己管理。事件与载荷契约见 [`command-hooks-design.md`](command-hooks-design.md)。"
 msgstr "When automatic triggering of scanning/upload after synchronization is required, use the generic `hooks.commands` instead of built-in photo app adapters. Hooks execute only after event subscription completes, passing structured results via stdin JSON and environment variables; default execution bypasses shell, includes timeouts, and logs failures without altering synchronization results or exit codes; sensitive values like API keys are managed by the user script. See [`command-hooks-design.md`](command-hooks-design.md) for event and payload contracts."
+
+#. provider: human:reviewed
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "需要基于 GPS 坐标查询时区的用户可直接从 GHCR 拉取；默认镜像仍保持基础安装精简"
+msgstr "Users who need GPS-coordinate-based time zone lookup can pull it directly from GHCR; the default image remains lean with a base installation"
 
 msgid "需要完整历史与版本校验步骤"
 msgstr "Requires full history and version verification steps"
@@ -12872,6 +13079,17 @@ msgstr "Non-goals: Mounting/unmounting cards inside the container (handled by th
 #. glossary-sig: ea41677406e1b36303edd9baa13a6ee70604a70e0686ca98475159517ff9595c
 msgid "非目标：容器内挂载/卸载卡片（由 NAS 宿主负责）；多卡并发队列；跨主机目标锁；官方发布带原生 WebDAV 后端的独立镜像 tag（默认镜像保持基础安装，仅提供 `WITH_WEBDAV=1` 本地构建参数）；多架构发布（CI 暂只产出 linux/amd64）。"
 msgstr "Non-goals: Mounting/unmounting cards inside the container (handled by the NAS host); concurrent multi-card queues; cross-host destination locks; official release of independent image tags with native WebDAV backends (the default image maintains a basic installation and provides only `WITH_WEBDAV=1` local build parameters); multi-architecture releases (CI currently produces only linux/amd64)."
+
+#. provider: human:reviewed
+#, reviewed
+msgid "非目标：容器内挂载/卸载卡片（由 NAS 宿主负责）；多卡并发队列；跨主机目标锁；官方发布带原生 WebDAV 或 Timezone 扩展的独立镜像 tag（默认镜像保持基础安装，仅提供 `WITH_WEBDAV=1` / `WITH_TIMEZONE=1` 本地构建参数，两个参数可独立或组合使用）；多架构发布（CI 暂只产出 linux/amd64）。"
+msgstr "Non-goals: Mounting/unmounting cards inside the container (handled by the NAS host); concurrent multi-card queues; cross-host destination locks; official release of independent image tags with native WebDAV or Timezone extensions (the default image maintains a basic installation and provides only `WITH_WEBDAV=1` / `WITH_TIMEZONE=1` local build parameters, which can be used independently or together); multi-architecture releases (CI currently produces only linux/amd64)."
+
+#. provider: human:reviewed
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "非目标：容器内挂载/卸载卡片（由 NAS 宿主负责）；多卡并发队列；跨主机目标锁；官方发布带原生 WebDAV 的独立镜像 tag（默认镜像保持基础安装；Timezone extra 作为独立官方镜像变体发布，WebDAV 仅提供 `WITH_WEBDAV=1` 本地构建参数，两个构建参数可独立或组合使用）；多架构发布（CI 暂只产出 linux/amd64）。"
+msgstr "Non-goals: Mounting/unmounting cards inside the container (handled by the NAS host); concurrent multi-card queues; cross-host destination locks; official release of independent image tags with native WebDAV (the default image maintains a basic installation; the Timezone extra is released as an independent official image variant, while WebDAV only provides the `WITH_WEBDAV=1` local build parameter, and the two build parameters can be used independently or together); multi-architecture releases (CI currently produces only linux/amd64)."
 
 #. glossary-sig: 11ca59eacd7d723ab751223f4b5ad560a7cf5814d341cb4135d7519812e2e1ab
 msgid "非相机卡"
@@ -13045,9 +13263,20 @@ msgid "高：常见桌面音频工具可用，声音即时"
 msgstr "High: Common desktop audio tools are available, providing instant sound"
 
 #. provider: human:reviewed
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "默认 Docker 镜像保持基础安装，不自动增加镜像体积，也不预装 `timezone` extra（使用内置后备偏移来源）；官方同时发布带 `[timezone]` extra 的 Timezone 镜像变体（`WITH_TIMEZONE=1` 构建，tag 追加 `-timezone`；会引入 `timezonefinder`、`numpy` 等依赖，镜像体积更大）；容器内原生 WebDAV 通过 `WITH_WEBDAV=1` 自行构建，不发布官方 `-webdav` 镜像 tag，两者可组合本地构建。"
+msgstr "The default Docker image maintains the base installation without automatically increasing image size and does not preinstall the `timezone` extra (it uses the built-in fallback offset sources); an official Timezone image variant with the `[timezone]` extra is also published (built with `WITH_TIMEZONE=1`, tags suffixed with `-timezone`; it pulls in `timezonefinder`, `numpy`, and other dependencies, making the image larger); native WebDAV in the container is built independently via `WITH_WEBDAV=1`, no official `-webdav` image tag is published, and the two can be combined for local builds."
+
+#. provider: human:reviewed
 #, reviewed
 msgid "默认 Docker 镜像保持基础安装，不自动增加镜像体积，也不预装 `timezone` extra（使用内置后备偏移来源）；容器内使用原生 WebDAV 通过 `WITH_WEBDAV=1` 构建参数自行构建，不发布官方 `-webdav` 镜像 tag。"
 msgstr "The default Docker image maintains the base installation without automatically increasing image size and does not preinstall the `timezone` extra (it uses the built-in fallback offset sources); within the container, native WebDAV is used via `WITH_WEBDAV=1` build parameters to construct independently, without publishing an official `-webdav` image tag."
+
+#. provider: human:reviewed
+#, reviewed
+msgid "默认 Docker 镜像保持基础安装，不自动增加镜像体积，也不预装 `timezone` extra（使用内置后备偏移来源）；需要 Timezone Finder 时通过 `WITH_TIMEZONE=1` 构建带 `[timezone]` extra 的本地镜像（会引入 `timezonefinder`、`numpy` 等依赖，镜像体积更大），容器内原生 WebDAV 通过 `WITH_WEBDAV=1` 构建，两者可组合；不发布官方 `-webdav` 或 `-timezone` 镜像 tag。"
+msgstr "The default Docker image maintains the base installation without automatically increasing image size and does not preinstall the `timezone` extra (it uses the built-in fallback offset sources); when Timezone Finder is needed, build a local image with the `[timezone]` extra via `WITH_TIMEZONE=1` (which pulls in `timezonefinder`, `numpy`, and other dependencies, making the image larger); native WebDAV in the container is built via `WITH_WEBDAV=1`, and the two can be combined; no official `-webdav` or `-timezone` image tag is published."
 
 msgid "默认 Docker 镜像保持基础安装，不自动增加镜像体积；容器内使用原生 WebDAV 通过 `WITH_WEBDAV=1` 构建参数自行构建，不发布官方 `-webdav` 镜像 tag。"
 msgstr "The default Docker image maintains the base installation without automatically increasing image size; within the container, native WebDAV is used via `WITH_WEBDAV=1` build parameters to construct independently, without publishing an official `-webdav` image tag."
@@ -13087,6 +13316,11 @@ msgstr "By default, only the `<mount point>/DCIM` is scanned; the entire card is
 
 #. provider: human:reviewed
 #, reviewed
+msgid "默认基础安装（不含 WebDAV 与 timezone extra）；分别显式设为 1 才安装对应 extra，可同时启用；timezonefinder 会引入 numpy 等依赖使镜像明显变大；非法值构建失败"
+msgstr "Base installation by default (no WebDAV or timezone extra); explicitly setting each to 1 installs the corresponding extra; both can be enabled together; timezonefinder pulls in dependencies such as numpy and noticeably increases image size; invalid values fail the build"
+
+#. provider: human:reviewed
+#, reviewed
 msgid "默认基础安装（不含 WebDAV 与 timezone extra）；显式 1 才安装 WebDAV extra；非法值构建失败"
 msgstr "Base installation by default (no WebDAV or timezone extra); explicitly 1 installs the WebDAV extra; invalid values fail the build"
 
@@ -13111,11 +13345,38 @@ msgstr "Default parent directory is non-traversable; card reader mount names are
 msgid "默认结束后清理本地和远程测试目录；失败时也会尝试清理。使用 `--keep` 可保留 本地根目录和远程隔离目录用于排障，排障后需自行按路径确认并删除。"
 msgstr "By default, local and remote test directories are cleaned up after completion; cleanup is also attempted upon failure. Using `--keep` allows retaining the local root directory and remote isolation directory for troubleshooting; after troubleshooting, you must manually confirm and delete them according to their paths."
 
+#. provider: human:reviewed
+#, reviewed
+msgid "默认镜像不含 httpx 与 timezonefinder；如验证 WebDAV 或 Timezone 变体，WITH_WEBDAV=1 / WITH_TIMEZONE=1 镜像分别通过隔离模式镜像检查。"
+msgstr "The default image does not include httpx or timezonefinder; for WebDAV or Timezone variant verification, WITH_WEBDAV=1 / WITH_TIMEZONE=1 images pass isolation-mode image checks respectively."
+
 msgid "默认镜像不含 httpx；WITH_WEBDAV=1 镜像可导入 httpx；不发布官方 -webdav tag"
 msgstr "Default image does not include httpx; WITH_WEBDAV=1 image can import httpx; official -webdav tag is not published"
 
 msgid "默认镜像不含 httpx；如验证 WebDAV 变体，WITH_WEBDAV=1 镜像通过隔离模式镜像检查。"
 msgstr "Default image does not include httpx; for WebDAV variant verification, WITH_WEBDAV=1 images pass isolation-mode image checks."
+
+#. provider: human:reviewed
+#, reviewed
+msgid "默认镜像不含 timezonefinder；WITH_TIMEZONE=1 镜像可导入 timezonefinder 且 timezonefinder_available() 为真、不含 httpx；不发布官方 -timezone tag；CI 冒烟构建 Timezone 变体"
+msgstr "Default image does not include timezonefinder; WITH_TIMEZONE=1 image can import timezonefinder and timezonefinder_available() is true, and does not include httpx; official -timezone tag is not published; CI smoke builds the Timezone variant"
+
+#. provider: human:reviewed
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "默认镜像不含 timezonefinder；WITH_TIMEZONE=1 镜像可导入 timezonefinder 且 timezonefinder_available() 为真、不含 httpx；官方发布 `<version>-timezone` / `<major>.<minor>-timezone` / `:latest-timezone` 变体（预发布只发 `<version>-timezone`）；CI 冒烟构建 Timezone 变体"
+msgstr "Default image does not include timezonefinder; WITH_TIMEZONE=1 image can import timezonefinder and timezonefinder_available() is true, and does not include httpx; officially publishes `<version>-timezone` / `<major>.<minor>-timezone` / `:latest-timezone` variants (pre-releases only publish `<version>-timezone`); CI smoke builds the Timezone variant"
+
+#. provider: human:reviewed
+#, reviewed
+msgid "默认镜像保持基础安装精简；WebDAV 是边缘路径，timezonefinder 会引入 numpy 等依赖使镜像明显变大，避免扩大官方镜像发布矩阵"
+msgstr "The default image stays lean with a base installation; WebDAV is an edge path, and timezonefinder pulls in dependencies such as numpy that noticeably increase image size, so the official image release matrix is not expanded"
+
+#. provider: human:reviewed
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "默认镜像保持精简；基于 GPS 坐标的时区查询是正式能力，单独发布 `-timezone` 变体便于直接拉取；WebDAV 容器只是边缘补充，仅保留本地构建"
+msgstr "The default image stays lean; GPS-coordinate-based time zone lookup is a first-class capability, and publishing a separate `-timezone` variant makes it directly pullable; WebDAV containers serve only as edge cases and remain local-build only"
 
 msgid "（run 的统一出口按 source.eject 卸载；Windows 不操作）"
 msgstr "(The unified exit of run unmounts via source.eject; no action on Windows)"

@@ -142,7 +142,10 @@ For SSH/SFTP, first prepare the NAS account, directories, and SSH keys:
 - capture-time offsets default to EXIF `OffsetTime*`, GPS UTC clock difference,
   same-camera sessions, and the configured default time zone; install the
   optional `nas-photosync[timezone]` extra to enable GPS-coordinate time zone
-  lookup (sync still works without it).
+  lookup (sync still works without it). The default Docker image stays on the
+  base install; use the GHCR `-timezone` variant (for example
+  `:latest-timezone`) or build with `--build-arg WITH_TIMEZONE=1` when you need
+  that extension in the container.
 
 Real-hardware acceptance records and future directions are in the
 [roadmap](https://github.com/muziing/nas-photosync/blob/master/docs/dev/roadmap.md).

@@ -10,6 +10,7 @@
 - 拍摄时间偏移依次从 EXIF `OffsetTime*`、GPS UTC 与本地时钟差、可选 Timezone Finder、同相机相邻会话和默认时区推导；视频容器 UTC 不再被其他照片的时区推断重新解释；
 - `timezonefinder` 改为可选扩展 `nas-photosync[timezone]`，基础安装使用内置后备偏移来源；`doctor` 显示扩展是否可用；移除未使用的 `watchdog` 运行时依赖；
 - `status --json` 的 `recent[].tz` 替换为 `recent[].utc_offset`；
+- Docker 镜像新增可选 `--build-arg WITH_TIMEZONE=1` 以安装 `[timezone]` extra，默认镜像仍保持基础安装；官方 GHCR 同时发布带 `[timezone]` 扩展的 `-timezone` 变体（稳定版本含 `<version>-timezone`、`<major>.<minor>-timezone`、`:latest-timezone`，预发布只发 `<version>-timezone`）；WebDAV extra 仍仅支持本地 `WITH_WEBDAV=1` 构建，两个构建参数可组合，CI 冒烟同时构建并校验默认、WebDAV 与 Timezone 变体；
 - 按职责整理仓库 `devtools/` 为 `checks/`、`release/`、`smoke/`、`probes/` 与 `ops/` 子目录，仅迁移文件并同步工作流、测试与文档引用，不改变开发校验、冒烟及发布工具的行为。
 
 ## [0.9.1] - 2026-12-22

@@ -1,18 +1,23 @@
 #!/usr/bin/env python3
 """
-校验已构建 Docker 镜像的默认/WebDAV 变体内容
+校验已构建 Docker 镜像的默认、WebDAV 与 Timezone 变体内容
 
 用法::
 
     python devtools/release/check-docker-image.py --variant default nas-photosync:local
     python devtools/release/check-docker-image.py --variant webdav \\
         nas-photosync:local-webdav
+    python devtools/release/check-docker-image.py --variant timezone \\
+        nas-photosync:local-timezone
 
 检查项：
 
 - 通用：``nasphotosync --version`` 与 ``exiftool -ver`` 可正常执行；
 - ``default``：镜像内不存在 ``httpx`` 与 ``timezonefinder``，保证默认镜像保持精简；
-- ``webdav``：镜像内可以导入 ``httpx`` 且 ``httpx_available()`` 为真。
+- ``webdav``：镜像内可以导入 ``httpx`` 且 ``httpx_available()`` 为真，
+  不包含 ``timezonefinder``；
+- ``timezone``：镜像内可以导入 ``timezonefinder`` 且
+  ``timezonefinder_available()`` 为真，不包含 ``httpx``。
 
 每次检查都在隔离容器中执行：禁用网络（``--network none``）、丢弃全部
 capabilities（``--cap-drop ALL``）、根文件系统只读（``--read-only``）、
@@ -99,13 +104,38 @@ def _check_command(
     return []
 
 
+def _check_missing_dependency(image: str, variant: str, dependency: str) -> list[str]:
+    """
+    检查镜像中不存在指定的可选依赖
+
+    Args:
+        image: 待检查的本地镜像引用
+        variant: 镜像变体名，用于失败说明
+        dependency: 模块名
+
+    Returns:
+        错误消息列表；空列表表示依赖未安装
+    """
+    return _check_command(
+        image,
+        f"{variant} image must not contain {dependency}",
+        "python",
+        (
+            "-c",
+            "import importlib.util, sys; "
+            f"sys.exit(0 if importlib.util.find_spec('{dependency}') "
+            "is None else 1)",
+        ),
+    )
+
+
 def check_image(image: str, variant: str) -> list[str]:
     """
     按变体执行镜像内容检查
 
     Args:
         image: 待检查的本地镜像引用
-        variant: ``default`` 或 ``webdav``
+        variant: ``default``、``webdav`` 或 ``timezone``
 
     Returns:
         错误消息列表；空列表表示镜像通过全部检查
@@ -132,19 +162,7 @@ def check_image(image: str, variant: str) -> list[str]:
     )
     if variant == "default":
         for dependency in ("httpx", "timezonefinder"):
-            errors.extend(
-                _check_command(
-                    image,
-                    f"default image must not contain {dependency}",
-                    "python",
-                    (
-                        "-c",
-                        "import importlib.util, sys; "
-                        f"sys.exit(0 if importlib.util.find_spec('{dependency}') "
-                        "is None else 1)",
-                    ),
-                )
-            )
+            errors.extend(_check_missing_dependency(image, variant, dependency))
     elif variant == "webdav":
         errors.extend(
             _check_command(
@@ -159,6 +177,24 @@ def check_image(image: str, variant: str) -> list[str]:
                 ),
             )
         )
+        errors.extend(_check_missing_dependency(image, variant, "timezonefinder"))
+    elif variant == "timezone":
+        errors.extend(
+            _check_command(
+                image,
+                "timezone image must expose timezonefinder and "
+                "timezonefinder_available()",
+                "python",
+                (
+                    "-c",
+                    "import timezonefinder; "
+                    "from nas_photosync.media.timezone import "
+                    "timezonefinder_available; "
+                    "raise SystemExit(0 if timezonefinder_available() else 1)",
+                ),
+            )
+        )
+        errors.extend(_check_missing_dependency(image, variant, "httpx"))
     else:
         raise ValueError(f"unknown variant: {variant}")
     return errors
@@ -187,11 +223,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     """
     _configure_stdio()
     parser = argparse.ArgumentParser(
-        description="校验 NAS PhotoSync Docker 镜像的默认/WebDAV 变体"
+        description="校验 NAS PhotoSync Docker 镜像的默认/WebDAV/Timezone 变体"
     )
     parser.add_argument(
         "--variant",
-        choices=("default", "webdav"),
+        choices=("default", "webdav", "timezone"),
         required=True,
         help="镜像变体",
     )

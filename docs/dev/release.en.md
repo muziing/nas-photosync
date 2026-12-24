@@ -50,7 +50,7 @@ Once a repository is configured, these steps do not need to be repeated for each
 
 5. Update the version badge/status line in README (if the version number is hardcoded);
 6. Confirm there are no dangling Action references or calls to `uvx` release tools (`tests/test_supply_chain.py` and CI will check);
-7. If upgrading the Docker base image or uv image, follow the digest process in [`release-setup.md`](release-setup.en.md) §4 to synchronize updates to `Dockerfile`, test documentation, and design documents, rebuild both image variants, and run `devtools/release/check-docker-image.py`; confirm that the release tag rules and provenance/SBOM parameters in `docker.yml` have not been inadvertently removed (`tests/integration/test_docker_assets.py` overrides).
+7. If upgrading the Docker base image or uv image, follow the digest process in [`release-setup.md`](release-setup.en.md) §4 to synchronize updates to `Dockerfile`, tests, and design documents, rebuild the default, WebDAV, and Timezone image variants, and run `devtools/release/check-docker-image.py`; confirm that the release tag rules and provenance/SBOM parameters in `docker.yml` have not been inadvertently removed (`tests/integration/test_docker_assets.py` covers this).
 
 ---
 
@@ -73,8 +73,10 @@ uv run --locked pytest tests/test_supply_chain.py -q --no-cov
 uv run --locked pytest tests/integration/test_docker_assets.py -q --no-cov
 docker build -t nas-photosync:<version>-local .
 docker build --build-arg WITH_WEBDAV=1 -t nas-photosync:<version>-local-webdav .
+docker build --build-arg WITH_TIMEZONE=1 -t nas-photosync:<version>-local-timezone .
 python3 devtools/release/check-docker-image.py --variant default nas-photosync:<version>-local
 python3 devtools/release/check-docker-image.py --variant webdav nas-photosync:<version>-local-webdav
+python3 devtools/release/check-docker-image.py --variant timezone nas-photosync:<version>-local-timezone
 docker compose -f docker/compose.example.yaml config --quiet
 uv build --no-build-isolation
 uv run --locked python devtools/release/check-wheel.py dist/*.whl
@@ -177,7 +179,7 @@ nasphotosync watch --timeout 1
    If no signing key is configured locally, `git tag -a` can be used temporarily, but a signing policy should be established as soon as possible and noted in the release record; tag protection rules and environment approval must still be enforced.
 
 3. `release.yml` triggers official PyPI releases only on `push` `v*` tag events, while `workflow_dispatch` (`target=testpypi`) is used solely for dry runs; before building, verify that the tag commit belongs to the `master` history and matches the version, then proceed with build → `twine check` → smoke test to generate `SHA256SUMS`, followed by manual approval in the `pypi` environment and a final review via `sha256sum -c` before publishing to PyPI;
-4. The publish job of `docker.yml` logs into GHCR and builds the default image after verifying that the tag belongs to the `origin/master` history and matches the version: stable versions are published as `<version>`, `<major>.<minor>`, `:latest`, accompanied by provenance (`mode=max`) and SBOM attestation; pre-release versions (e.g., `v0.9.1rc1`) only publish explicit `:<version>` pre-release tags and do not move `:latest`; official `-webdav` tags are not published, and WebDAV extras are enabled only through local `WITH_WEBDAV=1` builds;
+4. The smoke job of `docker.yml` builds and checks the default, WebDAV, and Timezone image variants on PRs and manual triggers; the publish job verifies that the tag belongs to the `origin/master` history and matches the version, then logs into GHCR and builds both the default image and the Timezone variant: stable versions publish the default image as `<version>`, `<major>.<minor>`, and `:latest`, and the Timezone variant as `<version>-timezone`, `<major>.<minor>-timezone`, and `:latest-timezone`, both accompanied by provenance (`mode=max`) and SBOM attestation; pre-release versions (e.g., `v0.9.1rc1`) only publish explicit `:<version>` and `:<version>-timezone` pre-release tags and do not move `:latest`, `:<major>.<minor>`, or their `-timezone` tags; no official `-webdav` tag is published, and the WebDAV extra is enabled only through local `WITH_WEBDAV=1` builds;
 5. Write release notes in GitHub Releases based on `CHANGELOG.md`; confirm that the `SHA256SUMS` before and after release matches the `digests.sha256` in the PyPI JSON API;
 6. Post-release verification:
 

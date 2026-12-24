@@ -572,7 +572,7 @@ stdin JSON 另含 `verified`、`size_only`、`verification_mode`、`device`、`d
 | `timezone` | `Asia/Shanghai` | 缺少其他 UTC 偏移来源时使用的 IANA 默认时区；交互式向导默认使用检测到的系统 IANA 时区，回车接受或输入其他合法时区名 |
 | `language` | `auto` | `auto` / `en` / `zh-Hans` |
 
-拍摄时间偏移解析默认使用 EXIF 显式 `OffsetTime*`、GPS UTC 时间与本地时钟差、同相机相邻会话继承和这里的默认时区，不依赖可选扩展。若希望仅凭 GPS 坐标判断所在地时区，可额外安装 `nas-photosync[timezone]`；未安装时仍可正常同步，并在 `doctor` 中显示使用后备偏移来源。可选扩展只影响账本中的 UTC 偏移、绝对拍摄时刻和缺失时间时的本地显示，不会把 IANA 时区名写入账本。Docker 默认镜像同样使用内置后备偏移来源，不包含该可选扩展。
+拍摄时间偏移解析默认使用 EXIF 显式 `OffsetTime*`、GPS UTC 时间与本地时钟差、同相机相邻会话继承和这里的默认时区，不依赖可选扩展。若希望仅凭 GPS 坐标判断所在地时区，可额外安装 `nas-photosync[timezone]`；未安装时仍可正常同步，并在 `doctor` 中显示使用后备偏移来源。可选扩展只影响账本中的 UTC 偏移、绝对拍摄时刻和缺失时间时的本地显示，不会把 IANA 时区名写入账本。Docker 默认镜像同样使用内置后备偏移来源，不包含该可选扩展；需要启用时可直接使用 GHCR 的 `-timezone` 变体（如 `:latest-timezone`），或用 `--build-arg WITH_TIMEZONE=1` 自行构建，见 [`install-nas-docker.md`](install-nas-docker.md) 第 4.1、4.2 节。
 
 ---
 

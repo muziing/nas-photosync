@@ -14,8 +14,10 @@
 #         docker compose -f docker/compose.example.yaml up -d
 #   - 本文件不再包含 build 段，避免在 NAS 上误触发构建；需要自行构建时
 #     参考 docs/user/install-nas-docker.md 的「从源码构建」；
-#   - 容器在 NAS 本机运行时优先使用 backend: local。如需在容器内使用原生
-#     WebDAV，可自行用 --build-arg WITH_WEBDAV=1 构建镜像，并通过
+#   - 容器在 NAS 本机运行时优先使用 backend: local。GHCR 同时提供带
+#     [timezone] 扩展的官方 -timezone 变体（如 :latest-timezone）；如需在容器内
+#     使用原生 WebDAV，可自行用 --build-arg WITH_WEBDAV=1（可与
+#     --build-arg WITH_TIMEZONE=1 组合）构建镜像，并通过
 #     NAS_PHOTOSYNC_IMAGE=nas-photosync:<版本>-local-webdav 指定；不提供官方
 #     -webdav 预构建 tag。
 #

@@ -282,15 +282,17 @@ wheel 只包含运行所需内容：`nas_photosync/**`、`locales/**`、`py.type
 # 本地构建（网络受限时加 --network host 与代理 build-arg）
 docker build -t nas-photosync:<version>-local .
 docker build --build-arg WITH_WEBDAV=1 -t nas-photosync:<version>-local-webdav .
+docker build --build-arg WITH_TIMEZONE=1 -t nas-photosync:<version>-local-timezone .
 python3 devtools/release/check-docker-image.py --variant default nas-photosync:<version>-local
 python3 devtools/release/check-docker-image.py --variant webdav nas-photosync:<version>-local-webdav
+python3 devtools/release/check-docker-image.py --variant timezone nas-photosync:<version>-local-timezone
 
 # 离线导出 / 目标机导入
 scripts/export-image.sh -t nas-photosync:<version>-local
 gunzip -c nas-photosync-<version>-local.tar.gz | docker load
 ```
 
-约定：本地补丁镜像使用 `-local` / `-local-webdav` 后缀，不覆盖发布 tag；默认镜像不含 WebDAV extra；基础镜像固定 `tag@sha256:`，升级时核实并同步更新 `Dockerfile` 与测试；构建需要网络，运行期不联网；修改 Dockerfile、compose 或权限模型后重跑 NAS Docker 验收。
+约定：官方 GHCR 发布默认基础镜像与 `-timezone` 变体（`docker.yml`），不发布官方 `-webdav` tag；本地补丁镜像使用 `-local` / `-local-webdav` / `-local-timezone` 后缀（同时启用两个 extra 可用 `-local-webdav-timezone`），不覆盖发布 tag；默认镜像不含 WebDAV extra 与 timezone extra；基础镜像固定 `tag@sha256:`，升级时核实并同步更新 `Dockerfile` 与测试；构建需要网络，运行期不联网；修改 Dockerfile、compose 或权限模型后重跑 NAS Docker 验收。
 
 ---
 
