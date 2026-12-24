@@ -27,11 +27,11 @@
     STAMP=...
     uv run python devtools/functional_smoke.py \\
       --backends local,sftp,webdav \\
-      --real-card /run/media/$USER/DA0C-005E \\
+      --real-card /run/media/$USER/SD_CARD \\
       --sftp-config ~/.config/nas-photosync/config.yaml \\
-      --sftp-remote-root "/vol1/1000/.smoke-${STAMP}-sftp" \\
+      --sftp-remote-root "/volume1/.smoke-${STAMP}-sftp" \\
       --webdav-config ~/.config/nas-photosync/config.yaml \\
-      --webdav-remote-root "/WebDAV_Files/.smoke-${STAMP}-webdav"
+      --webdav-remote-root "/WebDAVTest/.smoke-${STAMP}-webdav"
 
 退出码：0 全部通过；1 冒烟或清理失败；2 参数或环境错误。
 """

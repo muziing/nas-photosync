@@ -661,7 +661,7 @@ def test_smoke_remote_root_safety(monkeypatch: pytest.MonkeyPatch) -> None:
 
     for unsafe in (
         "/",
-        "/vol1/1000/Photos/NIKON_Z50_2",
+        "/volume1/Photos/example",
         "relative/smoke",
         "/tmp/../smoke",
     ):
@@ -669,8 +669,8 @@ def test_smoke_remote_root_safety(monkeypatch: pytest.MonkeyPatch) -> None:
             validate_remote_root(unsafe, "root")
 
     assert (
-        validate_remote_root("/vol1/1000/.nas-photosync-smoke-20261223/", "root")
-        == "/vol1/1000/.nas-photosync-smoke-20261223"
+        validate_remote_root("/volume1/.nas-photosync-smoke-20261223/", "root")
+        == "/volume1/.nas-photosync-smoke-20261223"
     )
 
 

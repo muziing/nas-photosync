@@ -117,11 +117,11 @@ uv run python devtools/linux_smoke.py
 STAMP="$(date +%Y%m%d-%H%M%S)"
 uv run python devtools/functional_smoke.py \
   --backends local,sftp,webdav \
-  --real-card "/run/media/$USER/DA0C-005E" \
+  --real-card "/run/media/$USER/SD_CARD" \
   --sftp-config ~/.config/nas-photosync/config.yaml \
-  --sftp-remote-root "/vol1/1000/.nas-photosync-smoke-${STAMP}-sftp" \
+  --sftp-remote-root "/volume1/.nas-photosync-smoke-${STAMP}-sftp" \
   --webdav-config ~/.config/nas-photosync/config.yaml \
-  --webdav-remote-root "/WebDAV_Files/.nas-photosync-smoke-${STAMP}-webdav"
+  --webdav-remote-root "/WebDAVTest/.nas-photosync-smoke-${STAMP}-webdav"
 ```
 
 ### 3.3 Windows

@@ -133,7 +133,7 @@ beep -f 1000 -l 200
 ```bash
 # 创建专用 beep 组（已存在则跳过），避免把服务用户加入 input 组
 getent group beep >/dev/null || sudo groupadd --system beep
-# 将 "$USER" 替换为实际运行 NAS PhotoSync 的服务用户，例如 muzing
+# 将 "$USER" 替换为实际运行 NAS PhotoSync 的服务用户，例如 alice
 sudo usermod -aG beep "$USER"
 
 # 写入 udev 规则：只给 PC Speaker 设备 root:beep 0620 权限
