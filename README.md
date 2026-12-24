@@ -78,7 +78,7 @@ nasphotosync watch                      # 等待一张卡，同步一次后退�
 - 不支持 PTP/MTP，只支持以磁盘形式挂载的读卡器；
 - macOS 未验证、不承诺支持；
 - WebDAV 为可选 extra，无服务端哈希/fsync；哈希校验、账本导入与采纳由客户端流式下载完成（详见配置参考）；
-- 拍摄时间偏移默认使用 EXIF `OffsetTime*`、GPS UTC 时钟差、同相机会话与配置默认时区；可安装可选 `nas-photosync[timezone]` 扩展启用基于 GPS 坐标的时区查询（未安装时仍可正常同步）；Docker 默认镜像保持基础安装，需要时用 `--build-arg WITH_TIMEZONE=1` 自行构建带该扩展的镜像。
+- 拍摄时间偏移默认使用 EXIF `OffsetTime*`、GPS UTC 时钟差、同相机会话与配置默认时区；可安装可选 `nas-photosync[timezone]` 扩展启用基于 GPS 坐标的时区查询（未安装时仍可正常同步）；Docker 默认镜像保持基础安装，需要时可直接使用 GHCR 的 `-timezone` 变体（如 `:latest-timezone`）或用 `--build-arg WITH_TIMEZONE=1` 自行构建。
 
 各项能力的实机验收记录与后续方向见[路线图](https://github.com/muziing/nas-photosync/blob/master/docs/dev/roadmap.md)。
 

@@ -292,7 +292,7 @@ scripts/export-image.sh -t nas-photosync:<version>-local
 gunzip -c nas-photosync-<version>-local.tar.gz | docker load
 ```
 
-Convention: Local patch images use `-local` / `-local-webdav` / `-local-timezone` suffixes (use `-local-webdav-timezone` when both extras are enabled) and do not overwrite release tags; the default image contains neither WebDAV nor timezone extras; base images fix `tag@sha256:`; verify and synchronously update `Dockerfile` and tests when upgrading; builds require network access but run without it; rerun NAS Docker acceptance after modifying Dockerfile, compose, or permission model.
+Convention: Official GHCR publishes the default base image and the `-timezone` variant (`docker.yml`), without publishing an official `-webdav` tag; local patch images use `-local` / `-local-webdav` / `-local-timezone` suffixes (use `-local-webdav-timezone` when both extras are enabled) and do not overwrite release tags; the default image contains neither WebDAV nor timezone extras; base images fix `tag@sha256:`; verify and synchronously update `Dockerfile` and tests when upgrading; builds require network access but run without it; rerun NAS Docker acceptance after modifying Dockerfile, compose, or permission model.
 
 ---
 

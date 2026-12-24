@@ -1,7 +1,7 @@
 # NAS Docker Real-Device Acceptance Guide
 
 > Document type: Real-device acceptance guide
-> Status: Executed (2026-12-14 fnOS first round; 2026-12-18 optional WebDAV image content check; 2026-12-19 SEC-09 image pinning and isolation smoke; 2026-12-20 SEC-14 Compose process count limit and release tag contract; 2026-12-24 optional Timezone image content check)
+> Status: Executed (2026-12-14 fnOS first round; 2026-12-18 optional WebDAV image content check; 2026-12-19 SEC-09 image pinning and isolation smoke; 2026-12-20 SEC-14 Compose process count limit and release tag contract; 2026-12-24 optional Timezone image content check and official Timezone variant release contract)
 > Last updated: 2026-12-24
 > Audience: Maintainers, developers who need to reproduce NAS container deployments
 >
@@ -53,7 +53,7 @@ Do not write to the production ledger: Use a production ledger copy for real-car
 | D-05b | Optional WebDAV image content | Default image does not include httpx; WITH_WEBDAV=1 image can import httpx; official -webdav tag is not published | Local validation passed; CI smoke test integrated |
 | D-05c | SEC-09 image fixed and isolated for smoke testing | Base image has fixed digest, locked installation, and program directory non-writable by runtime user; isolation mode image passes inspection; compose enforces read-only root filesystem/drops capability/tmpfs/no-new-privileges, and container internal doctor check passes | Development machine local validation passed (not retested long-term on actual NAS) |
 | D-05d | SEC-14 Compose process count limit and release tag contract | compose example limits process count and config passes; release workflow uses PEP 440 tags with latest=auto, publishes only v* tags, publish validates tag ancestry matches version, and enables provenance/SBOM | Local static contract and compose configuration verification passed (no actual GHCR publishing or online attestation verification triggered). |
-| D-05e | Optional Timezone image content | Default image does not include timezonefinder; WITH_TIMEZONE=1 image can import timezonefinder and timezonefinder_available() is true, and does not include httpx; official -timezone tag is not published; CI smoke builds the Timezone variant | Local validation passed; CI smoke test integrated |
+| D-05e | Optional Timezone image content and release | Default image does not include timezonefinder; WITH_TIMEZONE=1 image can import timezonefinder and timezonefinder_available() is true, and does not include httpx; officially publishes `<version>-timezone` / `<major>.<minor>-timezone` / `:latest-timezone` variants (pre-releases only publish `<version>-timezone`); CI smoke builds the Timezone variant | Local validation passed; CI smoke and release contract integrated |
 
 Reproducing key commands (build machine performs building, NAS executes the remaining steps):
 
@@ -134,7 +134,7 @@ Gap priority see [`../roadmap.md`](../roadmap.en.md).
 - [ ] Repository Dockerfile builds successfully; image tag carries `-local` / `-local-webdav` / `-local-timezone` suffixes and does not overwrite release tags; base image digest remains fixed.
 - [ ] The default image does not include httpx or timezonefinder; for WebDAV or Timezone variant verification, WITH_WEBDAV=1 / WITH_TIMEZONE=1 images pass isolation-mode image checks respectively.
 - [ ] When compose uses read-only root filesystem, drops capabilities, limits process count, and applies tmpfs with no-new-privileges, config and in-container writes/doctor function normally.
-- [ ] Release workflow pushes images only when v* tags are pushed; publish verifies tag ancestry matches version; stable versions update latest, pre-releases generate only explicit pre-release tags; images carry provenance/SBOM.
+- [ ] Release workflow pushes images only when v* tags are pushed; publish verifies tag ancestry matches version; stable versions update latest and the Timezone `-timezone` tag, pre-releases generate only explicit pre-release tags (including `-timezone`); default and Timezone images carry provenance/SBOM, and no official `-webdav` tag is published.
 - [ ] doctor --offline all ok.
 - [ ] In-container persistent directories and photo library write probes pass.
 - [ ] inspect identifies as camera card, and media count matches card.

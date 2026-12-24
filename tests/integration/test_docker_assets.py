@@ -8,8 +8,8 @@ Docker 镜像资产与导出脚本契约检查
 - ``.dockerignore`` 与 ``.gitignore`` 的敏感/开发产物排除对齐；
 - Compose 示例默认仍使用 ``local`` 场景镜像，不启用 WebDAV 或 Timezone 变体，
   并启用只读根文件系统、丢弃 capability、tmpfs 与进程数限制；
-- Docker 发布 workflow 权限拆分、无凭据 smoke（含默认、WebDAV、Timezone 变体）
-  与不新增官方 ``-webdav`` / ``-timezone`` tag；
+- Docker 发布 workflow 权限拆分、无凭据 smoke（含默认、WebDAV、Timezone 变体）、
+  官方发布默认与 Timezone 变体，以及不新增官方 ``-webdav`` tag；
 - Docker 发布标签使用 PEP 440 规则且仅稳定版本移动 ``latest``，预发布只
   发布明确预发布 tag；仅 tag push 发布，并在登录/推送前校验 tag 属于
   ``master`` 历史且与项目版本一致；附带 provenance/SBOM attestation；
@@ -214,17 +214,42 @@ def test_compose_example_keeps_default_local_image() -> None:
     assert any("mode=1777" in str(entry) for entry in tmpfs)
 
 
-def test_docker_workflow_publishes_only_default_tags() -> None:
-    """发布 workflow 不新增官方 -webdav / -timezone tag，冒烟覆盖三个变体"""
+def test_docker_workflow_publishes_timezone_variant_without_webdav() -> None:
+    """发布 workflow 同时发布默认与 Timezone 变体，不新增官方 -webdav tag"""
     data = yaml.safe_load(DOCKER_WORKFLOW.read_text(encoding="utf-8"))
     jobs = data["jobs"]
 
     publish_steps = jobs["publish"]["steps"]
     publish_text = yaml.safe_dump(publish_steps)
     assert "webdav" not in publish_text.lower()
-    assert "timezone" not in publish_text.lower()
     assert not re.search(r"pattern=\{\{version\}\}-webdav", publish_text)
-    assert not re.search(r"pattern=\{\{version\}\}-timezone", publish_text)
+
+    meta_timezone = next(
+        step for step in publish_steps if step.get("id") == "meta-timezone"
+    )
+    timezone_with = meta_timezone["with"]
+    timezone_tags = str(timezone_with["tags"])
+    assert "type=pep440,pattern={{version}}" in timezone_tags
+    assert "type=pep440,pattern={{major}}.{{minor}}" in timezone_tags
+    timezone_flavor = str(timezone_with["flavor"])
+    assert "latest=auto" in timezone_flavor
+    assert "suffix=-timezone" in timezone_flavor
+    assert "onlatest=true" in timezone_flavor
+
+    build_steps = [
+        step
+        for step in publish_steps
+        if str(step.get("uses", "")).startswith("docker/build-push-action@")
+    ]
+    assert len(build_steps) == 2
+    build_by_name = {str(step.get("name")): step for step in build_steps}
+    default_build = build_by_name["Build and push default image"]["with"]
+    timezone_build = build_by_name["Build and push Timezone image"]["with"]
+    assert default_build["tags"] == "${{ steps.meta.outputs.tags }}"
+    assert default_build["labels"] == "${{ steps.meta.outputs.labels }}"
+    assert timezone_build["tags"] == "${{ steps.meta-timezone.outputs.tags }}"
+    assert timezone_build["labels"] == "${{ steps.meta-timezone.outputs.labels }}"
+    assert "WITH_TIMEZONE=1" in str(timezone_build["build-args"])
 
     smoke_text = yaml.safe_dump(jobs["smoke"]["steps"])
     assert "WITH_WEBDAV=1" in smoke_text
@@ -244,26 +269,34 @@ def test_docker_workflow_restricts_latest_and_publishes_attestations() -> None:
         "github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')"
     )
 
-    meta_step = next(step for step in publish["steps"] if step.get("id") == "meta")
-    meta_with = meta_step["with"]
-    tags = str(meta_with["tags"])
-    # 项目版本遵循 PEP 440（例如 0.9.0rc1），不能用 semver 类型解析。
-    assert "type=pep440,pattern={{version}}" in tags
-    assert "type=pep440,pattern={{major}}.{{minor}}" in tags
-    assert "type=semver" not in tags
-    assert "type=raw,value=latest" not in tags
-    assert "value=latest" not in tags
-    assert "latest=auto" in str(meta_with["flavor"])
+    meta_steps = {
+        str(step.get("id")): step
+        for step in publish["steps"]
+        if step.get("id") in ("meta", "meta-timezone")
+    }
+    assert set(meta_steps) == {"meta", "meta-timezone"}
+    for meta_step in meta_steps.values():
+        meta_with = meta_step["with"]
+        tags = str(meta_with["tags"])
+        # 项目版本遵循 PEP 440（例如 0.9.0rc1），不能用 semver 类型解析。
+        assert "type=pep440,pattern={{version}}" in tags
+        assert "type=pep440,pattern={{major}}.{{minor}}" in tags
+        assert "type=semver" not in tags
+        assert "type=raw,value=latest" not in tags
+        assert "value=latest" not in tags
+        assert "latest=auto" in str(meta_with["flavor"])
 
-    build_push = next(
+    build_steps = [
         step
         for step in publish["steps"]
         if str(step.get("uses", "")).startswith("docker/build-push-action@")
-    )
-    build_with = build_push["with"]
-    assert build_with["push"] is True
-    assert build_with["provenance"] == "mode=max"
-    assert build_with["sbom"] is True
+    ]
+    assert len(build_steps) == 2
+    for build_push in build_steps:
+        build_with = build_push["with"]
+        assert build_with["push"] is True
+        assert build_with["provenance"] == "mode=max"
+        assert build_with["sbom"] is True
 
 
 def test_docker_workflow_verifies_tag_before_publish() -> None:
@@ -303,7 +336,13 @@ def test_docker_workflow_verifies_tag_before_publish() -> None:
     assert expected_version_cmd in version_run
 
     names = [str(step.get("name")) for step in steps]
-    for later in ("Log in to GHCR", "Extract image metadata", "Build and push"):
+    for later in (
+        "Log in to GHCR",
+        "Extract default image metadata",
+        "Extract Timezone image metadata",
+        "Build and push default image",
+        "Build and push Timezone image",
+    ):
         assert names.index("Verify tag commit is on master") < names.index(later)
         assert names.index("Check tag matches version") < names.index(later)
 

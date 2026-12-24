@@ -7,14 +7,18 @@
 #   - Pull Request 修改 Docker 相关文件时只运行镜像内容冒烟，不推送镜像。
 #
 # 产物：
-#   - 稳定版本（例如 v0.7.0）：ghcr.io/<owner>/<repo>:<version>、:<major>.<minor>、:latest；
-#   - 预发布版本（例如 v0.9.0rc1）：只发布明确的 :<version> 预发布 tag
-#     （如 :0.9.0rc1），不移动 :latest 与 :<major>.<minor>；
+#   - 稳定版本（例如 v0.7.0）：
+#     - 默认基础镜像：ghcr.io/<owner>/<repo>:<version>、:<major>.<minor>、:latest；
+#     - Timezone 变体（含 [timezone] extra）：
+#       ghcr.io/<owner>/<repo>:<version>-timezone、:<major>.<minor>-timezone、
+#       :latest-timezone；
+#   - 预发布版本（例如 v0.9.0rc1）：只发布明确的 :<version> 与
+#     :<version>-timezone 预发布 tag，不移动 latest、major.minor 及其 -timezone tag；
 #   - 发布镜像附带 BuildKit provenance（SLSA）与 SBOM attestation。
 #
 # 说明：
-#   - 默认镜像保持基础安装；WebDAV 与 Timezone extra 只提供构建参数，
-#     不发布官方 `-webdav` 或 `-timezone` tag；
+#   - 默认镜像保持基础安装；WebDAV extra 只提供本地构建参数，
+#     不发布官方 `-webdav` tag；官方发布默认镜像与 Timezone 变体；
 #   - smoke job 会构建并校验默认、WebDAV、Timezone 三个变体镜像；
 #   - 标签由 metadata-action 的 pep440 类型从 Git tag 生成，与 PyPI 的
 #     PEP 440 版本规则一致（支持 v0.9.0rc1 这类预发布版本）；flavor
@@ -160,7 +164,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Extract image metadata
+      - name: Extract default image metadata
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302  # docker/metadata-action v6
         with:
@@ -174,7 +178,22 @@ jobs:
           flavor: |
             latest=auto
 
-      - name: Build and push
+      - name: Extract Timezone image metadata
+        id: meta-timezone
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302  # docker/metadata-action v6
+        with:
+          images: ${{ env.IMAGE_NAME }}
+          # 与默认镜像使用相同的 PEP 440 版本规则，并为所有 tag 追加
+          # -timezone 后缀（含稳定版本的 latest-timezone）；预发布版本仍只
+          # 生成明确的 <version>-timezone 预发布 tag。
+          tags: |
+            type=pep440,pattern={{version}}
+            type=pep440,pattern={{major}}.{{minor}}
+          flavor: |
+            latest=auto
+            suffix=-timezone,onlatest=true
+
+      - name: Build and push default image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # docker/build-push-action v7
         with:
           context: .
@@ -186,5 +205,22 @@ jobs:
           # 仅推送 registry 时可用，smoke 的 load: true 构建不启用。
           provenance: mode=max
           sbom: true
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=docker-ci-default
+          cache-to: type=gha,mode=max,scope=docker-ci-default
+
+      - name: Build and push Timezone image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # docker/build-push-action v7
+        with:
+          context: .
+          platforms: ${{ env.PLATFORMS }}
+          push: true
+          tags: ${{ steps.meta-timezone.outputs.tags }}
+          labels: ${{ steps.meta-timezone.outputs.labels }}
+          build-args: |
+            WITH_TIMEZONE=1
+          provenance: mode=max
+          sbom: true
+          cache-from: |
+            type=gha,scope=docker-ci-default
+            type=gha,scope=docker-ci-timezone
+          cache-to: type=gha,mode=max,scope=docker-ci-timezone

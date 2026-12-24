@@ -23,7 +23,7 @@
 - 容器不负责挂载/卸载 SD 卡，也不运行 udev；
 - 不要在容器内执行 `sudo`、`udisksctl` 或 `umount`；
 - 不保证容器能看到宿主块设备，卡片稳定标识可能退化为全量哈希；
-- 默认镜像为基础安装（不含 WebDAV 所需的 `httpx` extra，也不含可选的 `[timezone]` 扩展，使用内置后备偏移来源），可使用 `backend: local` 与 `sftp`；需要基于 GPS 坐标的时区查询时，可用 `--build-arg WITH_TIMEZONE=1` 自行构建带 `[timezone]` 扩展的镜像；在容器内使用原生 `backend: webdav` 需自行使用 `--build-arg WITH_WEBDAV=1` 构建镜像；两个构建参数可同时使用；项目不发布官方 `-webdav` 或 `-timezone` tag；容器在 NAS 本机运行时仍优先使用 `backend: local`；不提供原生 SMB/FTP 后端；
+- 默认镜像为基础安装（不含 WebDAV 所需的 `httpx` extra，也不含可选的 `[timezone]` 扩展，使用内置后备偏移来源），可使用 `backend: local` 与 `sftp`；GHCR 同时发布带 `[timezone]` 扩展的官方 Timezone 变体（tag 追加 `-timezone`）；在容器内使用原生 `backend: webdav` 需自行使用 `--build-arg WITH_WEBDAV=1` 构建镜像，项目不发布官方 `-webdav` tag；两个构建参数可同时用于本地构建；容器在 NAS 本机运行时仍优先使用 `backend: local`；不提供原生 SMB/FTP 后端；
 - 不自动擦卡、不自动弹出。
 
 已验证环境：飞牛 fnOS（Debian 12）、Docker 28.5.2、Compose v2.40.3、x86_64、exfat 卡。其他 NAS 厂商与 ARM 架构尚未验证；设计与验收细节见 [`../dev/design/docker-deployment-design.md`](../dev/design/docker-deployment-design.md) 与 [`../dev/test-plans/nas-docker-test-plan.md`](../dev/test-plans/nas-docker-test-plan.md)。
@@ -132,7 +132,19 @@ docker compose -f docker/compose.yaml ps
 docker compose -f docker/compose.yaml logs --tail 50
 ```
 
-GHCR 预构建的是默认基础镜像（不含 WebDAV 与 Timezone extra）。稳定版本会发布 `:<version>`、`:<major>.<minor>` 与 `:latest`；预发布版本（例如 `0.9.0rc1`）只发布明确的 `:<version>` 预发布 tag，不会移动 `:latest`。`latest` 只跟随稳定版本；需要可复现部署时可把 `image` 或 `NAS_PHOTOSYNC_IMAGE` 固定到具体版本 tag。需要 Timezone 或 WebDAV 扩展时，按第 4.2、4.3 节自行构建。
+GHCR 预构建两类镜像：默认基础镜像（不含 WebDAV 与 Timezone extra），以及启用 `[timezone]` 扩展的 Timezone 变体。稳定版本会发布：
+
+- 默认镜像：`:<version>`、`:<major>.<minor>`、`:latest`；
+- Timezone 变体：`:<version>-timezone`、`:<major>.<minor>-timezone`、`:latest-timezone`。
+
+预发布版本（例如 `0.9.0rc1`）只发布明确的 `:<version>` 与 `:<version>-timezone`，不会移动 `:latest`、`:<major>.<minor>` 及其 `-timezone` tag。`latest` / `latest-timezone` 只跟随稳定版本；需要可复现部署时可把 `image` 或 `NAS_PHOTOSYNC_IMAGE` 固定到具体版本 tag。使用 Timezone 变体时，例如在启动时指定：
+
+```bash
+NAS_PHOTOSYNC_IMAGE=ghcr.io/muziing/nas-photosync:latest-timezone \
+  docker compose -f docker/compose.yaml up -d
+```
+
+需要 WebDAV 或 WebDAV+Timezone 组合时，按第 4.2、4.3 节自行构建。
 
 `ghcr.io` 无法直连时，可以先经镜像站拉取再重新打 tag（tag 必须与 compose 的 `image` 一致）：
 
@@ -155,7 +167,7 @@ NAS_PHOTOSYNC_IMAGE=nas-photosync:local \
 
 需要改镜像内的默认用户时，构建时追加 `--build-arg PUID=... --build-arg PGID=...`。
 
-需要启用可选的 Timezone Finder（`[timezone]` extra，仅凭 GPS 坐标查询所在地时区）时，使用 `WITH_TIMEZONE=1` 构建独立镜像：
+需要启用可选的 Timezone Finder（`[timezone]` extra，仅凭 GPS 坐标查询所在地时区）时，可直接使用 GHCR 的 `-timezone` 变体；需要自定义 PUID/PGID 或本地补丁时，也可用 `WITH_TIMEZONE=1` 构建本地镜像：
 
 ```bash
 # WITH_TIMEZONE=1 在镜像内安装 timezone extra；使用本地 tag，避免与官方发布 tag 混淆
@@ -226,7 +238,7 @@ NAS_PHOTOSYNC_IMAGE=nas-photosync:local \
   docker compose -f docker/compose.yaml up -d
 ```
 
-该方式只迁移镜像层：`/config`、`/state`、照片目录和账本目录仍要单独准备。
+该方式只迁移镜像层：`/config`、`/state`、照片目录和账本目录仍要单独准备。离线导出同样适用于官方 Timezone 变体或本地构建标签（例如 `scripts/export-image.sh -t ghcr.io/muziing/nas-photosync:latest-timezone`）。
 
 ### 4.5 直接使用 docker run
 
@@ -393,7 +405,7 @@ docker exec nas-photosync nasphotosync status --json
 | 拉取预发布版本后 `latest` 没变化 | 预发布只发布明确的预发布 tag，不更新 `latest`；使用 `NAS_PHOTOSYNC_IMAGE=...:<版本>` 指定 |
 | 容器反复 unhealthy | `doctor --offline --json` 的具体 check |
 | WebDAV 配置下 `webdav_extra` 报错 | 是否误用了默认精简镜像；需使用 `WITH_WEBDAV=1` 自行构建的镜像 |
-| 希望启用基于 GPS 坐标的时区查询 | 默认镜像不包含 `timezonefinder`；使用 `WITH_TIMEZONE=1` 自行构建，或在 `doctor --offline` 查看 `timezone_extra` 是否提示使用后备来源 |
+| 希望启用基于 GPS 坐标的时区查询 | 默认镜像不包含 `timezonefinder`；可改用 GHCR 的 `:latest-timezone` 变体，或用 `WITH_TIMEZONE=1` 自行构建；在 `doctor --offline` 查看 `timezone_extra` 是否提示使用后备来源 |
 | WebDAV 密码文件权限错误 | 宿主 `config/webdav.pass` 是否为 `600` 且容器 UID 可读 |
 | 容器内无法运行 `config init --interactive`，或提示 profile 不支持 | 容器 `/config` 只读，向导不适用于容器；在 NAS 宿主机用 `config init --profile nas-docker` 生成模板并编辑宿主机 `config/config.yaml` |
 | WebDAV 下 `ledger import --from-nas` / `audit --hash --adopt` 很慢或临时空间不足 | WebDAV 无远端 shell，需逐个流式下载文件；检查网络带宽与容器 `/tmp` tmpfs 空间，或改用 `local` / SSH |

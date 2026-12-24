@@ -23,7 +23,7 @@
 
 目标：NAS 上不安装 Python、uv 或项目代码，只需要 Docker；运行期不联网（镜像自带 venv 与依赖），也不在目标机器上构建；不使用 privileged、不挂载 Docker socket、不运行 udev；与既有 SSH/SFTP 部署共享同一套账本语义与相对路径约定。
 
-非目标：容器内挂载/卸载卡片（由 NAS 宿主负责）；多卡并发队列；跨主机目标锁；官方发布带原生 WebDAV 或 Timezone 扩展的独立镜像 tag（默认镜像保持基础安装，仅提供 `WITH_WEBDAV=1` / `WITH_TIMEZONE=1` 本地构建参数，两个参数可独立或组合使用）；多架构发布（CI 暂只产出 linux/amd64）。
+非目标：容器内挂载/卸载卡片（由 NAS 宿主负责）；多卡并发队列；跨主机目标锁；官方发布带原生 WebDAV 的独立镜像 tag（默认镜像保持基础安装；Timezone extra 作为独立官方镜像变体发布，WebDAV 仅提供 `WITH_WEBDAV=1` 本地构建参数，两个构建参数可独立或组合使用）；多架构发布（CI 暂只产出 linux/amd64）。
 
 ---
 
@@ -45,7 +45,7 @@
 | 保留 openssh-client | SFTP 后端仍可在容器中使用；local 后端不需要，但保留兼容 |
 | 非 root 用户 | 以宿主 UID/GID 运行，避免照片变成 root 所有 |
 | `WITH_WEBDAV` / `WITH_TIMEZONE` 只接受 0/1 | 默认基础安装（不含 WebDAV 与 timezone extra）；分别显式设为 1 才安装对应 extra，可同时启用；timezonefinder 会引入 numpy 等依赖使镜像明显变大；非法值构建失败 |
-| 不发布官方 `-webdav` / `-timezone` tag | 主力 Docker 场景是 NAS 本机 local；WebDAV 容器只是边缘补充，Timezone Finder 通过本地构建按需启用，不增加官方发布与支持矩阵 |
+| 官方发布 Timezone 变体，不发布官方 `-webdav` tag | 默认镜像保持精简；基于 GPS 坐标的时区查询是正式能力，单独发布 `-timezone` 变体便于直接拉取；WebDAV 容器只是边缘补充，仅保留本地构建 | 官方发布矩阵增加一个体积更大的镜像变体，GHCR 存储与构建时间增加 |
 
 基础镜像 digest 的具体值与升级命令以 `Dockerfile`、资产测试和 [`../release.md`](../release.md) 为准；升级时需同时更新 tag 与 digest，并同步更新测试。镜像构建需要网络（基础镜像 + PyPI），运行期不需要。
 
@@ -117,13 +117,13 @@ NAS 把卡挂到厂商决定的目录，挂载名不稳定，同一张卡可能�
 
 | 渠道 | 实现 | 适用 |
 |---|---|---|
-| GHCR 预构建 | 仅推送 `v*` 标签触发发布默认镜像；PR/手动触发只运行无凭据冒烟（覆盖默认、WebDAV、Timezone 三个变体） | NAS 可访问 ghcr.io 或镜像站 |
+| GHCR 预构建（默认） | 仅推送 `v*` 标签触发发布；PR/手动触发只运行无凭据冒烟（覆盖默认、WebDAV、Timezone 三个变体） | NAS 可访问 ghcr.io 或镜像站 |
+| GHCR Timezone 变体 | publish job 以 `WITH_TIMEZONE=1` 同时构建；tag 在默认标签后追加 `-timezone`（稳定版本含 `<major>.<minor>-timezone` 与 `:latest-timezone`） | 需要仅凭 GPS 坐标查询所在地时区的用户 |
 | 离线导入 | `scripts/export-image.sh` 导出压缩包，目标机 `docker load` | NAS 不联网、内网部署 |
-| 本地构建 | `docker build`，网络受限时配合 build-arg 与 host 网络 | 开发验证、定制镜像 |
-| 可选 WebDAV 构建 | `--build-arg WITH_WEBDAV=1`，tag 使用 `-local-webdav` 后缀 | 容器不在 NAS 本机或目标目录无法方便 bind mount 的边缘场景 |
-| 可选 Timezone 构建 | `--build-arg WITH_TIMEZONE=1`，tag 使用 `-local-timezone` 后缀；可与 `WITH_WEBDAV=1` 组合 | 需要仅凭 GPS 坐标查询所在地时区的用户 |
+| 本地构建 | `docker build`，网络受限时配合 build-arg 与 host 网络；本地补丁可使用 `-local-timezone` 等 tag | 开发验证、定制镜像（如 WebDAV+Timezone） |
+| 可选 WebDAV 构建 | `--build-arg WITH_WEBDAV=1`，tag 使用 `-local-webdav` 后缀；可与 `WITH_TIMEZONE=1` 组合 | 容器不在 NAS 本机或目标目录无法方便 bind mount 的边缘场景 |
 
-版本约定：发布镜像 tag 由 CI 从 Git 标签生成；本地补丁镜像使用 `-local` 等后缀，不覆盖发布 tag。稳定版本更新 `:<version>`、`:<major>.<minor>` 与 `:latest`；预发布版本只发布明确的预发布 tag，不移动 latest/minor。发布 job 在登录/推送前校验 tag 提交位于主分支历史且 tag 与项目版本一致；发布镜像附带 provenance 与 SBOM attestation。所有 Actions 固定完整 commit SHA，依赖更新由 Dependabot 创建 PR 后人工审核；workflow 顶层最小权限，发布权限只授予发布 job。具体操作与复核命令见 [`../release.md`](../release.md)。
+版本约定：发布镜像 tag 由 CI 从 Git 标签生成；本地补丁镜像使用 `-local` 等后缀，不覆盖发布 tag。稳定版本默认镜像更新 `:<version>`、`:<major>.<minor>` 与 `:latest`，Timezone 变体同时更新 `:<version>-timezone`、`:<major>.<minor>-timezone` 与 `:latest-timezone`；预发布版本只发布明确的 `:<version>` 与 `:<version>-timezone`，不移动 latest/minor 及对应 `-timezone` tag。发布 job 在登录/推送前校验 tag 提交位于主分支历史且 tag 与项目版本一致；发布镜像附带 provenance 与 SBOM attestation。所有 Actions 固定完整 commit SHA，依赖更新由 Dependabot 创建 PR 后人工审核；workflow 顶层最小权限，发布权限只授予发布 job。具体操作与复核命令见 [`../release.md`](../release.md)。
 
 compose 用镜像变量指定镜像，默认跟随稳定 latest；需要可复现部署时固定到具体版本 tag。compose 示例不含 `build:`，升级靠镜像 tag，NAS 上不要用 `up --build`。仅构建 linux/amd64；要支持 ARM NAS 时改 workflow 平台并确认 QEMU/binfmt 与依赖 wheel 可用性。
 
@@ -159,7 +159,8 @@ compose 用镜像变量指定镜像，默认跟随稳定 latest；需要可复�
 | 不在容器内跑 udev | 容器没有 systemd/udev 管理权限，越权风险高 | 热插拔依赖 bind propagation |
 | 日志轮转放在 compose | 由部署方决定保留策略，应用不绑定宿主机 | 用户必须显式配置 |
 | NAS 内路径 + 相对账本 | SSH 与 Docker 共享账本，切换部署方式不重传 | 要求照片根目录语义一致 |
-| WebDAV / Timezone extra 只做本地构建参数 | 默认镜像保持基础安装精简；WebDAV 是边缘路径，timezonefinder 会引入 numpy 等依赖使镜像明显变大，避免扩大官方镜像发布矩阵 | 需要 WebDAV 或 Timezone 的用户需自行构建 |
+| Timezone extra 以独立官方镜像变体发布 | 需要基于 GPS 坐标查询时区的用户可直接从 GHCR 拉取；默认镜像仍保持基础安装精简 | 官方发布矩阵增加一个体积更大的镜像变体（timezonefinder 会引入 numpy 等依赖） |
+| WebDAV extra 只做本地构建参数 | 主力场景是 NAS 本机 local，WebDAV 是边缘路径；可与 Timezone 组合本地构建 | 需要 WebDAV 的用户需自行构建 |
 | 基础镜像 tag + digest 固定，apt 不精确锁版本 | 防止上游 tag 漂移；apt 仓库不保留旧版本，精确锁版本会使构建不可复现地失败 | 升级基础镜像需维护者核实 digest 并同步测试 |
 | 运行期只读根文件系统 + 丢弃 capability + tmpfs | 容器内进程无法改写镜像代码或获得额外能力 | WebDAV 大文件临时空间受 tmpfs 大小限制 |
 | Compose 限制进程数 | 降低 fork 炸弹或进程失控风险 | 极端并发扩展或外部钩子可能需要调大 |
