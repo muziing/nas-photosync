@@ -3,7 +3,7 @@
 > Document type: Troubleshooting guide
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-23
+> Last updated: 2026-12-24
 
 This page is organized by symptom. Run the quick diagnostics below first, then
 jump to the matching section; for NAS Docker container deployments see section
@@ -445,7 +445,7 @@ If the time zone is wrong:
 timezone: "Asia/Shanghai"   # Replace with your default IANA time zone; used when other offset sources are absent
 ```
 
-GPS is used in memory only and is never written to the ledger or the logs. New versions do not read V1 ledgers directly; before upgrading, convert them with the one-off `devtools/migrations/migrate_ledger_v1_to_v2.py` tool.
+GPS is used in memory only and is never written to the ledger or the logs. New versions do not read V1 ledgers directly; before upgrading, convert them with the one-off migration tool and rebuild the local cache as described in section 3.2 of [`ledger-and-recovery.en.md`](ledger-and-recovery.en.md).
 
 ---
 

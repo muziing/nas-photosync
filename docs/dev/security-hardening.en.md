@@ -2,7 +2,7 @@
 
 > Document type: Safety Hardening Record / Completed Baseline
 > Status: Completed (SEC-01–SEC-14 fully addressed; all S0/S1/S2 issues resolved; online validation completed with releases 0.8.0, 0.9.0, and 0.9.1)
-> Last updated: 2026-12-23
+> Last updated: 2026-12-24
 > Audience: Maintainers, contributors, and developers evaluating security boundaries and release access controls
 >
 > Related documentation:
@@ -82,7 +82,7 @@ All items have been completed; the "main landing points" indicate code locations
 
 - `LedgerEvent` strictly validates field types/ranges/paths and event consistency; the storage layer skips invalid events and aggregates alerts, failing in strict mode; `next_rev` throws `RevisionLimitError` upon reaching the limit for safe handling by the caller.
 - The outbox uses same-directory temporary files + fsync + replace atomic writes; it strictly parses entire segments before pushing, retaining truncated/invalid segments to avoid transmission; pull/mirror/sidecar checksum verification is performed, skipping alerts for normal pulls but enforcing validation and ignoring `verify_segments: false` for strict pulls (including `verify-card`).
-- Decision: Do not introduce hash chains/signatures/HMACs to maintain v1 multi-host write compatibility; same-directory sidecars can be replaced by users with the same write permissions, so a compromised NAS does not constitute proof of trusted backup; recommend isolating NAS ACLs by host. See [`design/ledger-design.md`](design/ledger-design.en.md).
+- Decision: Do not introduce hash chains/signatures/HMACs, maintain V2 multi-host write compatibility; same-directory sidecars can be replaced by users with the same write permissions, so a compromised NAS does not constitute proof of trusted backup; recommend isolating NAS ACLs by host. See [`design/ledger-design.md`](design/ledger-design.en.md).
 
 ### SEC-06 Local Sensitive File Permissions, Config Atomic Writes, Locks, and Temporary Files
 

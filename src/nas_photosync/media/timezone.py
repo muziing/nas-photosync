@@ -323,25 +323,27 @@ class CaptureTimeResolver:
 
     @staticmethod
     def _session_key(item: _PendingOffset) -> str | None:
-        """返回可用于会话继承的条目键；mtime 不参与推断"""
+        """返回可用于会话继承的相机键；mtime 或缺少相机标识时不参与推断"""
         if item.candidate.time_source == TIME_SOURCE_MTIME:
             return None
-        return item.candidate.camera_key
+        return item.candidate.camera_key or None
 
     def _propagate_session_offsets(self, pending: list[_PendingOffset]) -> None:
         """
         在尚未确定偏移的同相机会话条目之间传播最近的可靠偏移
 
         对每个相机分组按时间排序，先向后传播再向前传播；只有时间间隔不
-        超过配置窗口时继承，并统一标记为 ``session`` 来源。
+        超过配置窗口时继承，并统一标记为 ``session`` 来源。没有相机标识
+        的条目（例如视频容器时间）不属于「同相机」会话，既不继承也不作为
+        其他照片的锚点，避免跨设备或重新解释视频的绝对 UTC 时刻。
 
         Args:
             pending: 已完成直接来源解析的挂起条目列表
         """
-        groups: dict[str | None, list[_PendingOffset]] = {}
+        groups: dict[str, list[_PendingOffset]] = {}
         for item in pending:
             key = self._session_key(item)
-            if key is not None or item.candidate.time_source != TIME_SOURCE_MTIME:
+            if key is not None:
                 groups.setdefault(key, []).append(item)
 
         for items in groups.values():

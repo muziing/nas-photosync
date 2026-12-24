@@ -107,7 +107,7 @@ def upload_direct(
         photos: 待上传的新照片（内容哈希已计算）
         uploader: NAS 上传器
         renamer: 照片重命名器
-        resolver: 时区解析器
+        resolver: 拍摄时间偏移解析器
         store: 本地账本缓存
         ledger: NAS 账本客户端
         host_id: 本机标识

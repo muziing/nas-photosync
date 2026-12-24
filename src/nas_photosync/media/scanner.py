@@ -111,7 +111,7 @@ class PhotoScanner:
         Args:
             max_depth: 从扫描根目录起最大递归层数
             include_videos: 是否扫描视频；``False`` 时视频既不扫描也不计数
-            timezone: 视频容器 UTC 时间转换使用的配置时区
+            timezone: 快速跳过 L1 读取视频容器时间时回退使用的默认时区
         """
         self.max_depth = max(0, int(max_depth))
         self.include_videos = include_videos
@@ -449,10 +449,11 @@ class PhotoScanner:
 
     def _local_capture(self, value: datetime | None) -> datetime | None:
         """
-        把带时区的容器时间转换为配置时区的本地 naive 时间
+        快速跳过 L1 读取时把带时区的容器时间换算为配置默认时区的本地 naive 时间
 
-        照片 EXIF 时间本身是 naive 本地时间；视频 ``mvhd`` 是 UTC。统一成
-        naive 本地时间后，上传器、月度目录和快速跳过 L1 才能使用同一语义。
+        完整上传/预览路径由 :class:`~nas_photosync.media.timezone.CaptureTimeResolver`
+        统一解析偏移；这里仅用于快速跳过 L1 的媒体时间比较。视频 ``mvhd`` 是
+        绝对 UTC，按默认时区换算后与账本 ``captured_local`` 的默认回退语义一致。
 
         Args:
             value: 带时区或不带时区的拍摄/创建时间

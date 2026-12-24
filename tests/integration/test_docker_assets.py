@@ -338,7 +338,9 @@ def test_check_docker_image_variants(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(module, "_run_docker", fake_run)
     assert module.check_image("example:default", "default") == []
-    assert any("find_spec('httpx')" in arg for arg in calls[-1])
+    default_checks = [arg for args in calls for arg in args if "find_spec" in arg]
+    assert any("find_spec('httpx')" in item for item in default_checks)
+    assert any("find_spec('timezonefinder')" in item for item in default_checks)
     assert module.check_image("example:webdav", "webdav") == []
     assert any("httpx_available" in arg for arg in calls[-1])
     assert calls
@@ -360,6 +362,9 @@ def test_check_docker_image_variants(monkeypatch: pytest.MonkeyPatch) -> None:
     errors = module.check_image("example:default", "default")
     assert errors
     assert any("default image must not contain httpx" in item for item in errors)
+    assert any(
+        "default image must not contain timezonefinder" in item for item in errors
+    )
 
     with pytest.raises(ValueError, match="unknown variant"):
         module.check_image("example:default", "other")

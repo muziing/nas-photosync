@@ -2,7 +2,7 @@
 
 > Document type: Functional design
 > Status: Implemented
-> Last updated: 2026-12-23
+> Last updated: 2026-12-24
 > Audience: maintainers, contributors, and developers who need to understand the baseline of "trusted copying"
 >
 > Related documentation:
@@ -120,7 +120,7 @@ When a canonical name already exists, first compare file sizes; **conflict reuse
 
 The ledger `name` must be the actual used final relative path, not the initially generated canonical name; monthly layouts include the `YYYY-MM/` prefix. Upload results backfill the actual remote name, and ledger events are written accordingly.
 
-Multi-host boundaries: Final files are placed atomically without overwriting, so concurrent writes from two machines to the same target will not overwrite existing files; identical content reuses existing targets, while different content generates hash suffixes; remote temporary files are isolated by `host_id` + `run_id`. Currently, there are no cross-host locks/claims: the same physical card will not be inserted into two machines simultaneously, and real-world concurrency usually involves multiple machines each syncing different cards, or transferring the same card to another machine before the previous hop's ledger segment has been synced to the NAS; these situations may result in repeated transmission of identical content and appended duplicate events, but will not overwrite existing files. With consistent configuration, identical content reuses the same final path; only when configurations such as time zones or directory layouts differ may files with identical content but different paths be generated. The current commitment is "no corruption, no mistaken reuse," not "cross-host deduplication." The upper limit for conflicting candidate names is 100; exceeding this number causes the photo to fail, preventing infinite name generation.
+Multi-host boundaries: Final files are placed atomically without overwriting, so concurrent writes from two machines to the same target will not overwrite existing files; identical content reuses existing targets, while different content generates hash suffixes; remote temporary files are isolated by `host_id` + `run_id`. Currently, there are no cross-host locks/claims: the same physical card will not be inserted into two machines simultaneously, and real-world concurrency usually involves multiple machines each syncing different cards, or transferring the same card to another machine before the previous hop's ledger segment has been synced to the NAS; these situations may result in repeated transmission of identical content and appended duplicate events, but will not overwrite existing files. With consistent configuration, identical content reuses the same final path; only when configurations such as the default time zone or directory layout differ may files with identical content but different paths be generated. The current commitment is "no corruption, no mistaken reuse," not "cross-host deduplication." The upper limit for conflicting candidate names is 100; exceeding this number causes the photo to fail, preventing infinite name generation.
 
 ### 3.5 Target Directory Writable Preflight
 

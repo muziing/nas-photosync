@@ -83,7 +83,7 @@ uv run --locked twine check dist/*
 sha256sum dist/*.whl dist/*.tar.gz > SHA256SUMS
 ```
 
-`devtools/release/check-wheel.py` 检查 wheel 的必需数据、禁止内容和 metadata（名称、Python 下限、版本，以及 `webdav` 可选依赖的 `Provides-Extra` / `Requires-Dist` 与基础依赖隔离）；`devtools/release/check-sdist.py` 检查 sdist 的必需用户脚本，并拒绝个人笔记、`docs/dev/archive/` 过程文档、`devtools/` 开发脚本、缓存、覆盖率与数据库文件。需要人工复核时：
+`devtools/release/check-wheel.py` 检查 wheel 的必需数据、禁止内容和 metadata（名称、Python 下限、版本，以及 `webdav` / `timezone` 可选依赖的 `Provides-Extra` / `Requires-Dist` 与基础依赖隔离）；`devtools/release/check-sdist.py` 检查 sdist 的必需用户脚本，并拒绝个人笔记、`docs/dev/archive/` 过程文档、`devtools/` 开发脚本、缓存、覆盖率与数据库文件。需要人工复核时：
 
 ```bash
 unzip -l dist/nas_photosync-*.whl | grep -E 'locales/zh-Hans.json|py.typed|systemd/|udev/'
@@ -107,7 +107,7 @@ sed -i "s|^    ledger_dir: ''\$|    ledger_dir: '$TMP_HOME/ledger'|" "$CONFIG"
 HOME="$TMP_HOME" "$TMP_HOME/.local/bin/nasphotosync" doctor --offline
 ```
 
-基础安装冒烟应确认候选 wheel 正常运行，且对应工具环境没有安装 `httpx`。WebDAV 是可选 extra：发布时必须再在另一个干净环境从候选 `dist/` 中的 wheel 安装 `[webdav]` extra（不能只从已发布版本安装），确认 `httpx` 已安装且命令可正常执行：
+基础安装冒烟应确认候选 wheel 正常运行，且对应工具环境没有安装 `httpx` 或 `timezonefinder`。`webdav` 与 `timezone` 是可选 extra：发布时必须再在另一个干净环境从候选 `dist/` 中的 wheel 分别安装 `[webdav]` 与 `[timezone]` extra（不能只从已发布版本安装），确认对应依赖已安装且命令可正常执行：
 
 ```bash
 WHEEL="$(ls dist/nas_photosync-*.whl)"
@@ -116,14 +116,20 @@ HOME="$TMP_HOME" uv tool install --force "$WHEEL"
 HOME="$TMP_HOME" "$TMP_HOME/.local/bin/nasphotosync" --version
 HOME="$TMP_HOME" "$TMP_HOME/.local/share/uv/tools/nas-photosync/bin/python" \
   -c "import httpx"   # 基础安装缺少 httpx，导入应失败
+HOME="$TMP_HOME" "$TMP_HOME/.local/share/uv/tools/nas-photosync/bin/python" \
+  -c "import timezonefinder"   # 基础安装缺少 timezonefinder，导入应失败
 HOME="$TMP_HOME" uv tool install --force "${WHEEL}[webdav]"
 HOME="$TMP_HOME" "$TMP_HOME/.local/bin/nasphotosync" --version
 HOME="$TMP_HOME" "$TMP_HOME/.local/share/uv/tools/nas-photosync/bin/python" \
   -c "import httpx"
 HOME="$TMP_HOME" "$TMP_HOME/.local/bin/nasphotosync" config init --profile client-webdav
+HOME="$TMP_HOME" uv tool install --force "${WHEEL}[timezone]"
+HOME="$TMP_HOME" "$TMP_HOME/.local/bin/nasphotosync" --version
+HOME="$TMP_HOME" "$TMP_HOME/.local/share/uv/tools/nas-photosync/bin/python" \
+  -c "import timezonefinder; from nas_photosync.media.timezone import timezonefinder_available; raise SystemExit(0 if timezonefinder_available() else 1)"
 ```
 
-基础安装的 `import httpx` 应失败（无 `httpx`），extra 安装后应成功。不得回退为从 PyPI 安装最新版本。
+基础安装的 `import httpx` 与 `import timezonefinder` 应失败（对应依赖未安装），安装对应 extra 后应成功。不得回退为从 PyPI 安装最新版本。
 
 Windows 至少要验证：
 

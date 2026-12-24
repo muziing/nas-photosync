@@ -3,7 +3,7 @@
 > Document type: installation guide
 > Status: current (verified on fnOS, 2026-12-14)
 > Platforms: Docker-capable NAS (fnOS / Synology / QNAP, etc.)
-> Last updated: 2026-12-23
+> Last updated: 2026-12-24
 
 This page covers a USB card reader attached to the NAS and NAS PhotoSync
 running in a container. The container reads the card and writes to NAS-local
@@ -29,9 +29,10 @@ Limitations:
 - block-device identity may be unavailable in the container, so fast-skip may
   fall back to full hashing;
 - the default image uses the base install (without the `httpx` extra needed by
-  WebDAV) and supports `backend: local` and `sftp`; using native `backend: webdav`
-  inside the container requires building an image with
-  `--build-arg WITH_WEBDAV=1` (no official `-webdav` tag is published), and
+  WebDAV, and without the optional `[timezone]` extension, so it uses the
+  built-in fallback offset sources) and supports `backend: local` and `sftp`;
+  using native `backend: webdav` inside the container requires building an image
+  with `--build-arg WITH_WEBDAV=1` (no official `-webdav` tag is published), and
   `backend: local` remains preferred when the container runs on the NAS itself;
   native SMB/FTP backends are not provided;
 - the card is never formatted, erased, or automatically ejected.
@@ -434,7 +435,12 @@ device. Do not use `--privileged` just for hot-plug.
   `nasphotosync --config /config/config.yaml ledger import --from-nas`
   inside the container to record existing NAS photos as `adopted` events;
 - upgrading the image only needs a container restart (change the image tag as in
-  section 4); configuration and state are not deleted automatically.
+  section 4); configuration and state are not deleted automatically;
+- before upgrading from an old image that uses a V1 ledger to a V2-ledger
+  version, migrate the ledger and rebuild the local cache on the host as
+  described in section 3.2 of
+  [`ledger-and-recovery.en.md`](ledger-and-recovery.en.md); the migration tool
+  is not included in the container image and cannot be run inside the container.
 
 ---
 

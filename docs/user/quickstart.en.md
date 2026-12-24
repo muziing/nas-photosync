@@ -3,7 +3,7 @@
 > Document type: Quick start guide
 > Status: Current
 > Platforms: Linux / Windows / NAS Docker
-> Last updated: 2026-12-23
+> Last updated: 2026-12-24
 
 This page is for first-time NAS PhotoSync users: install, configure, run preflight,
 and complete your first sync in order. Before starting, prepare the NAS account,
@@ -36,6 +36,8 @@ uv tool install 'nas-photosync[webdav]'
 # or use pipx
 pipx install 'nas-photosync[webdav]'
 ```
+
+For GPS-coordinate time zone lookup, install the optional `nas-photosync[timezone]` extra (use the same install command with `[webdav]` replaced by `[timezone]`). Without it, synchronization still uses the built-in fallback offset sources: EXIF offset, GPS clock difference, same-camera session, and the default time zone; see section 9.4 of [`configuration.en.md`](configuration.en.md).
 
 Linux udev/systemd integration needs systemd; the SFTP backend needs the system
 OpenSSH Client. Running `ledger import --from-nas` or
@@ -79,8 +81,14 @@ sudo "$(command -v nasphotosync)" system uninstall-udev
 sudo "$(command -v nasphotosync)" system uninstall-timers
 ```
 
+Before upgrading from an older version that uses a V1 ledger to a V2-ledger
+version, migrate the NAS ledger and rebuild the local cache first (for remote
+backends, copy the ledger locally to migrate it); see section 3.2 of
+[`ledger-and-recovery.en.md`](ledger-and-recovery.en.md).
+
 Source checkouts upgrade with `git pull` + `uv sync` (use `uv sync --extra webdav`
-for WebDAV); container image upgrades follow
+for WebDAV and `uv sync --extra timezone` for optional time zone lookup);
+container image upgrades follow
 [`install-nas-docker.en.md`](install-nas-docker.en.md) by changing the image tag
 and restarting the container.
 

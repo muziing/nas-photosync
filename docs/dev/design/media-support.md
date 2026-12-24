@@ -2,7 +2,7 @@
 
 > 文档类型：媒体支持设计
 > 状态：已实现
-> 最后更新：2026-12-23
+> 最后更新：2026-12-24
 > 读者：维护者、贡献者、需要判断媒体范围与时间来源的开发者
 >
 > 相关文档：
@@ -60,13 +60,13 @@ SD 卡或本地目录中的媒体内容可能损坏或被恶意构造。EXIF/HEI
 
 MP4/MOV/M4V 校验 ISO BMFF `ftyp` 品牌；MTS/M2TS 校验 188/192 字节 MPEG-TS 同步字节。文件头无效时不作为 strict 证据，也不应由扫描器上传。
 
-时间来源顺序：MP4/MOV/M4V 解析 `moov/mvhd` 的 creation time（UTC），再按配置时区转换为与照片一致的本地 naive 时间；解析失败、时间戳为 0 或 MTS/M2TS 时回退文件 mtime。账本 `time_source` 使用 `container`（MP4/MOV/M4V 容器创建时间）、`mtime`（文件修改时间）或 `exif`（照片 EXIF 时间，HEIF 内嵌 EXIF 也记 `exif`）。
+时间来源顺序：MP4/MOV/M4V 解析 `moov/mvhd` 的 creation time（UTC）作为绝对拍摄时刻，再由拍摄时间解析器换算为本地 naive 时间；视频没有 EXIF 偏移与 GPS 时钟来源，最终回退配置默认时区，且其 UTC 绝对时刻不被其他照片的时区推断重新解释。解析失败、时间戳为 0 或 MTS/M2TS 时回退文件 mtime。账本 `time_source` 使用 `container`（MP4/MOV/M4V 容器创建时间）、`mtime`（文件修改时间）或 `exif`（照片 EXIF 时间，HEIF 内嵌 EXIF 也记 `exif`）。
 
 ### 3.3 大文件与账本
 
 上传超时按文件大小动态计算，配置与公式见 [`upload-safety-design.md`](upload-safety-design.md)；单个候选文件超过本地缓存有效上限时，本次同步自动改为直传并记录原因。不做实时进度、转码、代理或缩略图。`audit --hash` 支持媒体/时间/大小过滤，避免每周把大视频全部读一遍。
 
-账本新增可选 `kind: photo | video`，旧事件缺省按 `photo` 读取；`time_source` 增加 `container`；`name` 使用相对照片根目录的路径。视频与照片共用 SHA-256 身份、去重、`restore`/`ignore`/`audit` 语义。多机部署需要一起升级，旧版本会拒绝 `time_source=container`。
+账本 `kind` 为可选字段 `photo | video`，缺省按 `photo` 读取；`time_source` 支持 `container`；`name` 使用相对照片根目录的路径。视频与照片共用 SHA-256 身份、去重、`restore`/`ignore`/`audit` 语义。多机部署需要一起升级，旧版本会拒绝 V2 事件（包括 `time_source=container`）。
 
 ---
 

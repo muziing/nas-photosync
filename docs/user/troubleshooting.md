@@ -3,7 +3,7 @@
 > 文档类型：排障指南
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-23
+> 最后更新：2026-12-24
 
 本页按症状组织。先做下面的快速诊断，再跳到对应章节；NAS Docker 容器部署见第 17 节。
 
@@ -360,7 +360,7 @@ nasphotosync audit --hash
 timezone: "Asia/Shanghai"   # 改为默认 IANA 时区；其他偏移来源都缺失时使用
 ```
 
-GPS 只在内存中使用，不写入账本和日志。V1 账本不会被新版本直接读取，升级前需用一次性工具 `devtools/migrations/migrate_ledger_v1_to_v2.py` 转换。
+GPS 只在内存中使用，不写入账本和日志。V1 账本不会被新版本直接读取，升级前需按 [`ledger-and-recovery.md`](ledger-and-recovery.md) 第 3.2 节用一次性迁移工具转换并重建本地缓存。
 
 ---
 

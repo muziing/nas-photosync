@@ -229,6 +229,12 @@ msgstr "**SQLite Cache**: `storage/ledger_store.py` is a cache that can be delet
 msgid "**V1 → V2 迁移。** 项目仍处于 0.x，不保留 V1/V2 双读取层。一次性工具 `devtools/migrations/migrate_ledger_v1_to_v2.py` 读取本地挂载的 V1 账本根（可选 outbox），校验段边车，将 `taken_at` 原样保留为 `captured_at_utc`、`exif_time` 转为 `captured_local`，从两者之差推导偏移并把 `offset_source` 标为 `legacy_v1`。工具默认只做 dry-run，`--apply` 时保留时间戳 V1 备份并原子切换 V2 目录；本地 SQLite 缓存可直接删除重建。"
 msgstr "**V1 → V2 migration.** The project is still in 0.x and keeps no dual V1/V2 reader. The one-off tool `devtools/migrations/migrate_ledger_v1_to_v2.py` reads a locally mounted V1 ledger root (and optionally an outbox), verifies segment sidecars, keeps `taken_at` unchanged as `captured_at_utc`, converts `exif_time` to `captured_local`, derives the offset from their difference, and marks `offset_source` as `legacy_v1`. The tool defaults to a dry run; `--apply` keeps a timestamped V1 backup and atomically switches to the V2 directory. The local SQLite cache can be deleted and rebuilt directly."
 
+#. provider: human:reviewed
+#. glossary-sig: 2fa912a26d93c266f6de7eda495803bd9c719c0538c8c83d66cd1a60fc24dcd8
+#, reviewed
+msgid "**V1 → V2 迁移。** 项目仍处于 0.x，不保留 V1/V2 双读取层。一次性工具 `devtools/migrations/migrate_ledger_v1_to_v2.py`（不随发行包分发，只作用于本地挂载目录）读取 V1 账本根（可选 outbox），校验段边车，将 `taken_at` 原样保留为 `captured_at_utc`、`exif_time` 转为 `captured_local`，从两者之差推导偏移并把 `offset_source` 标为 `legacy_v1`。工具默认只做 dry-run，`--apply` 时保留时间戳 V1 备份并原子切换 V2 目录；本地 SQLite 缓存可直接删除重建。"
+msgstr "**V1 → V2 migration.** The project is still in 0.x and keeps no dual V1/V2 reader. The one-off tool `devtools/migrations/migrate_ledger_v1_to_v2.py` (not distributed in release packages; operates on a locally mounted directory) reads a V1 ledger root (and optionally an outbox), verifies segment sidecars, keeps `taken_at` unchanged as `captured_at_utc`, converts `exif_time` to `captured_local`, derives the offset from their difference, and marks `offset_source` as `legacy_v1`. The tool defaults to a dry run; `--apply` keeps a timestamped V1 backup and atomically switches to the V2 directory. The local SQLite cache can be deleted and rebuilt directly."
+
 #. glossary-sig: b04b9b384ff59f63ee8a9c7b762ff29c1f2896bec78fb943af57a9bdc70f47c5
 msgid "**WebDAV**：流式 PUT 上传到 `.temp`，显式 Content-Length；HEAD/PROPFIND 做 size 校验，流式 GET 回算 SHA-256 做 hash 校验与冲突复用；放置前先检查最终路径，再用绝对 Destination + `Overwrite: F` MOVE；412 视为已存在，超时/断连/5xx 后短超时探测最终与临时文件状态，确认可安全重试时返回 retry；任何情况下都不覆盖最终文件。无远端 shell/fsync/服务端哈希；审计、导入/采纳均通过流式下载在客户端计算哈希。协议细节与资源上限见 [`webdav-backend-design.md`](webdav-backend-design.md)。"
 msgstr "**WebDAV**: Streams PUT uploads to `.temp`, with explicit Content-Length; HEAD/PROPFIND performs size checks, streamed GET recalculates SHA-256 for hash verification and conflict reuse; checks the final path before placement, then uses absolute Destination + `Overwrite: F` MOVE; treats 412 as existing, and after timeout/disconnection/5xx issues, short timeouts probe final and temporary file statuses to confirm safe retries before returning retry; never overwrites final files under any circumstances. No remote shell/fsync/server-side hashing; audits, imports, and adoption all compute hashes client-side via streaming downloads. Protocol details and resource limits are documented in [`webdav-backend-design.md`](webdav-backend-design.md)."
@@ -350,6 +356,12 @@ msgstr "**Implementation and Acceptance**: Read-only checks are performed at `sy
 #. glossary-sig: bbcad9456dcbb063677cb71e9c9a555e8d1985c3283879d10360cf0731ae6129
 msgid "**实现与验收**：识别在 `source/cardcheck.py`，卷枚举/卸载在 `source/mounts.py`、`source/detector.py`、`source/lifecycle.py`，自动挂载 helper 在 `platforms/mounting.py`，系统模板在包内 `udev/` 与 `systemd/`；测试与未覆盖场景见 [`../testing.md`](../testing.md)、[`../test-plans/`](../test-plans/README.md) 与 [`../roadmap.md`](../roadmap.md)。"
 msgstr "**Implementation and Acceptance**: Recognition at `source/cardcheck.py`, volume enumeration/unmount at `source/mounts.py`, `source/detector.py`, `source/lifecycle.py`, automount helper at `platforms/mounting.py`, system templates within the package at `udev/` and `systemd/`; testing and uncovered scenarios are documented in [`../testing.md`](../testing.md), [`../test-plans/`](../test-plans/README.md) and [`../roadmap.md`](../roadmap.md)."
+
+#. provider: human:reviewed
+#. glossary-sig: 76bd91ddd6156c40c6d16e287c380d6b1676861538ab470094bc7bd8f2ee0263
+#, reviewed
+msgid "**对照账本**：一个哈希可能有多个位置，任意一个位置存在且大小匹配即可。大小校验使用账本事件的 `size`；事件没有 `size` 时只校验存在。位置比较默认大小写敏感；后端声明大小写不敏感时按不敏感比较，若出现仅大小写不同的多个远端文件则记为 `unknown` / `incomplete`，不猜测。远端目录列举失败时不把文件判为 `missing_on_nas`，而是整体 `incomplete`，避免把“NAS 暂时不可达”误报成“文件丢失”。"
+msgstr "**Compare Ledger**: One hash may have multiple locations; existence at any location with matching size is sufficient. Size verification uses `size` from ledger events; if events lack `size`, only verify existence. Location comparison is case-sensitive by default; when the backend declares case insensitivity, comparisons are made accordingly. If multiple remote files differ only in case, mark them as `unknown` / `incomplete`, without guessing. If listing remote directories fails, do not classify files as `missing_on_nas`; instead, treat the whole as `incomplete` to avoid misreporting \"NAS temporarily unreachable\" as \"file loss\"."
 
 #. glossary-sig: 76bd91ddd6156c40c6d16e287c380d6b1676861538ab470094bc7bd8f2ee0263
 msgid "**对照账本**：一个哈希可能有多个位置，任意一个位置存在且大小匹配即可。大小校验使用账本事件的 `size`；旧事件没有 `size` 时只校验存在。位置比较默认大小写敏感；后端声明大小写不敏感时按不敏感比较，若出现仅大小写不同的多个远端文件则记为 `unknown` / `incomplete`，不猜测。远端目录列举失败时不把文件判为 `missing_on_nas`，而是整体 `incomplete`，避免把“NAS 暂时不可达”误报成“文件丢失”。"
@@ -758,6 +770,11 @@ msgstr "11. Related documentation"
 
 msgid "11. 过滤已处理/重复内容，读取媒体时间，推断时区"
 msgstr "11. Filter out processed/duplicate content, read media timestamps, and infer time zones"
+
+#. provider: human:reviewed
+#, reviewed
+msgid "11. 过滤已处理/重复内容，读取媒体时间，解析拍摄时间偏移"
+msgstr "11. Filter out processed/duplicate content, read media timestamps, and resolve capture-time offsets"
 
 msgid "11.1 代码"
 msgstr "11.1 Code"
@@ -1639,6 +1656,11 @@ msgstr "5.3 Optional WebDAV extra"
 msgid "5.3 `ignored`、视频与侧车策略"
 msgstr "5.3 `ignored` and Video & Sidecar Policies"
 
+#. provider: human:reviewed
+#, reviewed
+msgid "5.3 可选 extra（WebDAV 与时区定位）"
+msgstr "5.3 Optional extras (WebDAV and time zone lookup)"
+
 msgid "5.3 新增配置项"
 msgstr "5.3 New Configuration Items"
 
@@ -2453,6 +2475,12 @@ msgstr "L2 Presence of a DCF subdirectory under DCIM containing supported media 
 msgid "L2 仍走现有逻辑：计算 SHA-256，若已在账本中则不上传，否则读取媒体时间、推断时区、重命名并上传。启用本地缓存时，L2 哈希在复制候选照片到本地 SSD 时内联计算；直传模式仍在卡上逐张计算。"
 msgstr "L2 still follows existing logic: compute SHA-256; if already in the ledger, do not upload; otherwise, read media timestamp, infer time zone, rename, and upload. When local caching is enabled, L2 hashes are computed inline when copying candidate photos to the local SSD; in direct-transfer mode, hashing still occurs card-by-card on the card itself."
 
+#. provider: human:reviewed
+#. glossary-sig: cb7d1932736116324646728f2bd067829e2e0480f05f357216e8f21cec85b4be
+#, reviewed
+msgid "L2 仍走现有逻辑：计算 SHA-256，若已在账本中则不上传，否则读取媒体时间、解析拍摄时间偏移、重命名并上传。启用本地缓存时，L2 哈希在复制候选照片到本地 SSD 时内联计算；直传模式仍在卡上逐张计算。"
+msgstr "L2 still follows existing logic: compute SHA-256; if already in the ledger, do not upload; otherwise, read media timestamp, resolve the capture-time offset, rename, and upload. When local caching is enabled, L2 hashes are computed inline when copying candidate photos to the local SSD; in direct-transfer mode, hashing still occurs card-by-card on the card itself."
+
 msgid "L3 来源证据：完整相机 EXIF 或 HEIF/视频有效容器头"
 msgstr "L3 Source Evidence: Complete camera EXIF or HEIF/video valid container header"
 
@@ -3061,6 +3089,11 @@ msgstr "The WebDAV backend uses `httpx` as an optional dependency; the base inst
 msgid "WebDAV 后端使用 `httpx`，作为可选依赖分发以保持基础安装精简："
 msgstr "The WebDAV backend uses `httpx` and is distributed as an optional dependency to keep the base installation lightweight:"
 
+#. provider: human:reviewed
+#, reviewed
+msgid "WebDAV 后端使用 `httpx`，基于 GPS 坐标的时区定位使用 `timezonefinder`，两者都作为可选依赖分发以保持基础安装精简："
+msgstr "The WebDAV backend uses `httpx`, and GPS-coordinate time zone lookup uses `timezonefinder`; both are distributed as optional dependencies to keep the base installation lightweight:"
+
 msgid "WebDAV 后端先检查最终路径是否存在，再用绝对 `Destination` + `MOVE Overwrite: F`；目标存在返回 412 视为已存在；服务端不支持 MOVE 时安全失败，不退化为覆盖式放置。"
 msgstr "The WebDAV backend first checks if the final path exists, then uses absolute `Destination` + `MOVE Overwrite: F`; if the target exists, return 412 to treat it as already existing; when the server does not support MOVE, fail safely without degrading to overwriting placement."
 
@@ -3176,7 +3209,6 @@ msgid "Windows 开发 SFTP 后端需要系统 OpenSSH Client（`ssh`、`sftp`、
 msgstr "Windows development with an SFTP backend requires the system OpenSSH Client (`ssh`, `sftp`, `ssh-keygen`); `local` does not require SSH; `webdav` requires the optional dependency `httpx` (already included in the dev group, or can use `uv sync --extra webdav`)."
 
 #. provider: human:reviewed
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 #, reviewed
 msgid "Windows 开发 SFTP 后端需要系统 OpenSSH Client（`ssh`、`sftp`、`ssh-keygen`）；`local` 不需要 SSH；`webdav` 需要可选依赖 `httpx`（dev 组已包含，也可 `uv sync --extra webdav`）；`[timezone]` 可选扩展提供 `timezonefinder`（dev 组已包含，也可 `uv sync --extra timezone`），未安装时使用内置后备偏移来源。"
 msgstr "Windows development with an SFTP backend requires the system OpenSSH Client (`ssh`, `sftp`, `ssh-keygen`); `local` does not require SSH; `webdav` requires the optional dependency `httpx` (already included in the dev group, or can use `uv sync --extra webdav`); the optional `[timezone]` extra provides `timezonefinder` (already included in the dev group, or can use `uv sync --extra timezone`) and falls back to built-in offset sources when absent."
@@ -4127,8 +4159,19 @@ msgstr "`devtools/checks/check-version.py` verifies that `pyproject.toml` and `c
 msgid "`devtools/probes/webdav_probe.py`、相关 pytest 定向用例"
 msgstr "`devtools/probes/webdav_probe.py`, related pytest-directed test cases"
 
+#. provider: human:reviewed
+#, reviewed
+msgid "`devtools/release/check-wheel.py` 检查 `Provides-Extra: webdav` / `timezone`、带对应 `extra == ...` marker 的 `Requires-Dist`，并确认基础依赖不含 `httpx` 与 `timezonefinder`；CI/发布分别验证基础安装、`[webdav]` 与 `[timezone]` 安装；"
+msgstr "`devtools/release/check-wheel.py` checks `Provides-Extra: webdav` / `timezone`, `Requires-Dist` with the matching `extra == ...` marker, and confirms that base dependencies do not include `httpx` or `timezonefinder`; CI and release separately validate the base installation, `[webdav]`, and `[timezone]` installations;"
+
 msgid "`devtools/release/check-wheel.py` 检查 `Provides-Extra: webdav`、带 `extra == 'webdav'` marker 的 `Requires-Dist`，并确认基础依赖不含 httpx；CI/发布分别验证基础安装与 `[webdav]` 安装；"
 msgstr "`devtools/release/check-wheel.py` checks `Provides-Extra: webdav`, `Requires-Dist` with `extra == 'webdav'` marker, and confirms that base dependencies do not include httpx; CI and release separately validate the base installation and `[webdav]` installation;"
+
+#. provider: human:reviewed
+#. glossary-sig: b9d74e21035f8fa52656d7aab99f52f3c386981eabda56a0503a8cb4cff3716f
+#, reviewed
+msgid "`devtools/release/check-wheel.py` 检查 wheel 的必需数据、禁止内容和 metadata（名称、Python 下限、版本，以及 `webdav` / `timezone` 可选依赖的 `Provides-Extra` / `Requires-Dist` 与基础依赖隔离）；`devtools/release/check-sdist.py` 检查 sdist 的必需用户脚本，并拒绝个人笔记、`docs/dev/archive/` 过程文档、`devtools/` 开发脚本、缓存、覆盖率与数据库文件。需要人工复核时："
+msgstr "`devtools/release/check-wheel.py` checks the required data, prohibited content, and metadata of wheels (name, minimum Python version, version, as well as the `webdav` / `timezone` optional dependencies' `Provides-Extra` / `Requires-Dist` and isolation from base dependencies); `devtools/release/check-sdist.py` checks the required user scripts of sdist, and rejects personal notes, `docs/dev/archive/` process documentation, `devtools/` development scripts, cache, coverage, and database files. When manual review is required:"
 
 #. glossary-sig: b9d74e21035f8fa52656d7aab99f52f3c386981eabda56a0503a8cb4cff3716f
 msgid "`devtools/release/check-wheel.py` 检查 wheel 的必需数据、禁止内容和 metadata（名称、Python 下限、版本，以及 `webdav` 可选依赖的 `Provides-Extra` / `Requires-Dist` 与基础依赖隔离）；`devtools/release/check-sdist.py` 检查 sdist 的必需用户脚本，并拒绝个人笔记、`docs/dev/archive/` 过程文档、`devtools/` 开发脚本、缓存、覆盖率与数据库文件。需要人工复核时："
@@ -4299,6 +4342,12 @@ msgstr "`media.include_videos: false` and contains videos"
 msgid "`media/`（扩展名常量在 `core/media.py`，安全哈希原语在 `media/hashing.py`）"
 msgstr "`media/` (extension constants in `core/media.py`, secure hash primitives in `media/hashing.py`)"
 
+#. provider: human:reviewed
+#. glossary-sig: b04b9b384ff59f63ee8a9c7b762ff29c1f2896bec78fb943af57a9bdc70f47c5
+#, reviewed
+msgid "`media/timezone.py` 只在需要按 GPS 坐标查询时区时延迟导入 `timezonefinder`；未安装时按 EXIF 偏移、GPS 时钟差、同相机会话和默认时区等内置来源继续工作，`doctor --offline` 报告 `timezone_extra` 状态；"
+msgstr "`media/timezone.py` imports `timezonefinder` lazily only when a GPS-coordinate time zone lookup is needed; when absent, synchronization continues with built-in sources such as EXIF offset, GPS clock difference, same-camera sessions, and the default time zone, and `doctor --offline` reports the `timezone_extra` status;"
+
 #. glossary-sig: 76bd91ddd6156c40c6d16e287c380d6b1676861538ab470094bc7bd8f2ee0263
 msgid "`missing_on_nas`（账本异常）"
 msgstr "`missing_on_nas` (ledger exception)"
@@ -4330,6 +4379,11 @@ msgstr "`photo_root` / `ledger_root`: When `backend: local` occurs, prioritize `
 
 msgid "`photo` 或 `video`；旧事件缺省按 `photo` 读取"
 msgstr "`photo` or `video`; legacy events are read by default as `photo`"
+
+#. provider: human:reviewed
+#, reviewed
+msgid "`photo` 或 `video`；缺省按 `photo` 读取"
+msgstr "`photo` or `video`; defaults to `photo` when omitted"
 
 msgid "`photos.layout` 只影响以后上传的目标路径。"
 msgstr "`photos.layout` only affects future upload target paths."
@@ -4366,6 +4420,12 @@ msgstr "`preview` reuses fast skip classification rules but performs only classi
 #. glossary-sig: c5c22bfcb9f8f9f19946f8407e70dd8acb8d70fa97db532542d24ced4599fa51
 msgid "`preview` 是完全离线的本地预览：与 `sync --dry-run` 共享媒体时间回退、重命名与目标路径计算，但只读本地缓存/清单，不访问 NAS、不构建目标后端、不播放声音/通知、不触发钩子。`sync/watch --dry-run` 是在线只读预演：读取最新 NAS 账本并检查目标可写性，但不哈希、不上传、不写清单，且不向 NAS 写入。两项都只对候选新照片输出预览。`preview` 仅依赖已有本地状态；缓存/清单缺失或损坏时按全部候选预览并告警。完整语义见 [`preview-design.md`](preview-design.md)。"
 msgstr "`preview` is a completely offline local preview: it shares media time rollback, renaming, and destination path calculation with `sync --dry-run`, but reads only the local cache/listing, without accessing the NAS, building the destination backend, playing sounds/notifications, or triggering hooks. `sync/watch --dry-run` is an online read-only dry run: it reads the latest NAS ledger and checks target writability, but does not hash, upload, or write listings, nor does it write to the NAS. Both output previews only for candidate new photos. `preview` relies solely on existing local state; when cache/listing is missing or corrupted, it previews all candidates and issues warnings. See [`preview-design.md`](preview-design.md) for full semantics."
+
+#. provider: human:reviewed
+#. glossary-sig: c5c22bfcb9f8f9f19946f8407e70dd8acb8d70fa97db532542d24ced4599fa51
+#, reviewed
+msgid "`preview` 是完全离线的本地预览：与 `sync --dry-run` 共享拍摄时间偏移解析、媒体时间回退、重命名与目标路径计算，但只读本地缓存/清单，不访问 NAS、不构建目标后端、不播放声音/通知、不触发钩子。`sync/watch --dry-run` 是在线只读预演：读取最新 NAS 账本并检查目标可写性，但不哈希、不上传、不写清单，且不向 NAS 写入。两项都只对候选新照片输出预览。`preview` 仅依赖已有本地状态；缓存/清单缺失或损坏时按全部候选预览并告警。完整语义见 [`preview-design.md`](preview-design.md)。"
+msgstr "`preview` is a completely offline local preview: it shares capture-time offset resolution, media time fallback, renaming, and destination path calculation with `sync --dry-run`, but reads only the local cache/listing, without accessing the NAS, building the destination backend, playing sounds/notifications, or triggering hooks. `sync/watch --dry-run` is an online read-only dry run: it reads the latest NAS ledger and checks target writability, but does not hash, upload, or write listings, nor does it write to the NAS. Both output previews only for candidate new photos. `preview` relies solely on existing local state; when cache/listing is missing or corrupted, it previews all candidates and issues warnings. See [`preview-design.md`](preview-design.en.md) for full semantics."
 
 msgid "`preview` 本地只读预览与在线 dry-run 收紧"
 msgstr "`preview` local read-only preview and online dry-run tightening"
@@ -5968,6 +6028,11 @@ msgstr "To ensure that the same manifest can still benefit from L0 after being c
 msgid "为候选读取媒体时间 → 生成相对路径与目标路径 → 统计目标目录"
 msgstr "Time for candidate read media → Generate relative path and destination path → Statify destination directory"
 
+#. provider: human:reviewed
+#, reviewed
+msgid "为候选读取媒体时间并解析拍摄时间偏移 → 生成相对路径与目标路径 → 统计目标目录"
+msgstr "Read media timestamps and resolve capture-time offsets for candidates → Generate relative path and destination path → Summarize destination directories"
+
 msgid "为避免污染同步反馈“异常只记日志、不外抛”的约束，核心结果模型放在 `core/feedback.py`："
 msgstr "To avoid contaminating the sync feedback constraint that \"exceptions are logged only, not propagated externally,\" the core result model resides in `core/feedback.py`:"
 
@@ -6023,6 +6088,11 @@ msgstr "Event Name"
 
 msgid "事件名与 JSON key 是稳定契约，永不翻译，后续只追加。不包含逐文件路径、文件名、GPS、完整异常堆栈。"
 msgstr "Event names and JSON keys are stable contracts, never translated, with only additions over time. They do not include per-file path, filename, GPS, or full exception stacks."
+
+#. provider: human:reviewed
+#, reviewed
+msgid "事件缺少 `size` / `kind`"
+msgstr "Event lacks `size` / `kind`"
 
 msgid "二次 `sync --json`"
 msgstr "Second `sync --json`"
@@ -6681,6 +6751,11 @@ msgstr "Decision Table:"
 msgid "决策项"
 msgstr "Decision Items"
 
+#. provider: human:reviewed
+#, reviewed
+msgid "决策：不引入哈希链/签名/HMAC，保持 V2 多主机写入兼容；同目录边车可被同一写权限者替换，被攻陷 NAS 不构成可信备份证明，建议 NAS ACL 按 host 隔离。见 [`design/ledger-design.md`](design/ledger-design.md)。"
+msgstr "Decision: Do not introduce hash chains/signatures/HMACs, maintain V2 multi-host write compatibility; same-directory sidecars can be replaced by users with the same write permissions, so a compromised NAS does not constitute proof of trusted backup; recommend isolating NAS ACLs by host. See [`design/ledger-design.md`](design/ledger-design.en.md)."
+
 msgid "决策：不引入哈希链/签名/HMAC，保持 v1 多主机写入兼容；同目录边车可被同一写权限者替换，被攻陷 NAS 不构成可信备份证明，建议 NAS ACL 按 host 隔离。见 [`design/ledger-design.md`](design/ledger-design.md)。"
 msgstr "Decision: Do not introduce hash chains/signatures/HMACs to maintain v1 multi-host write compatibility; same-directory sidecars can be replaced by users with the same write permissions, so a compromised NAS does not constitute proof of trusted backup; recommend isolating NAS ACLs by host. See [`design/ledger-design.md`](design/ledger-design.md)."
 
@@ -6817,6 +6892,12 @@ msgstr "When matching events, always write a UTF-8 JSON object to command stdin 
 msgid "匹配事件的命令按配置顺序串行执行，执行期间仍持有同步操作锁。"
 msgstr "Commands matching events are executed serially in configuration order, holding the sync operation lock during execution."
 
+#. provider: human:reviewed
+#. glossary-sig: c340ff0ca2550477511aee97489462c9a5a0bca7077a5c53fa417602ac44b3ed
+#, reviewed
+msgid "升级只替换镜像与容器，状态、照片库、账本目录不动。从使用 V1 账本的版本升级到 V2 账本版本前，需要先在宿主机按用户账本恢复文档迁移账本并重建本地缓存；迁移工具不随镜像分发，容器内也无法运行。账本是唯一真相；状态丢失后可以从账本重建，代价是重新哈希卡片。不要删除 outbox，它保存尚未推送的账本事件。回滚只需把 compose 的 image 指回旧 tag 并重新创建容器。首次部署到生产照片库前，建议先用临时照片目录 + 账本副本演练，确认权限、去重与账本写入无误后再切换。"
+msgstr "Upgrades replace only the image and containers; the Status, photo library, and ledger directories remain unchanged. Before upgrading from a version using a V1 ledger to a V2-ledger version, migrate the ledger and rebuild the local cache on the host as described in the user ledger recovery guide; the migration tool is not distributed with the image and cannot run inside the container. The ledger is the single source of truth; if Status is lost, it can be rebuilt from the ledger at the cost of re-hashing the card. Do not delete outbox, as it stores ledger events that have not yet been pushed. To roll back, simply point compose's image to the old tag and recreate the container. Before initial deployment to a production photo library, we recommend practicing with a temporary photo directory + ledger copy to confirm permissions, deduplication, and ledger writes are correct before switching over."
+
 #. glossary-sig: 086a7490b340da779979833be76db96d087cff1e93b161d1dfda05a0de87f797
 msgid "升级只替换镜像与容器，状态、照片库、账本目录不动。账本是唯一真相；状态丢失后可以从账本重建，代价是重新哈希卡片。不要删除 outbox，它保存尚未推送的账本事件。回滚只需把 compose 的 image 指回旧 tag 并重新创建容器。首次部署到生产照片库前，建议先用临时照片目录 + 账本副本演练，确认权限、去重与账本写入无误后再切换。"
 msgstr "Upgrades replace only the image and containers; the Status, photo library, and ledger directories remain unchanged. The ledger is the single source of truth; if Status is lost, it can be rebuilt from the ledger at the cost of re-hashing the card. Do not delete outbox, as it stores ledger events that have not yet been pushed. To roll back, simply point compose's image to the old tag and recreate the container. Before initial deployment to a production photo library, we recommend practicing with a temporary photo directory + ledger copy to confirm permissions, deduplication, and ledger writes are correct before switching over."
@@ -6857,6 +6938,11 @@ msgstr "Single `watch` (scheduled at login)"
 
 msgid "单照片根：当前范围简单明确；多根留给 schema v2。"
 msgstr "Single photo root: The current scope is simple and clear; multiple roots are reserved for schema v2."
+
+#. provider: human:reviewed
+#, reviewed
+msgid "单照片根：当前范围简单明确；多根留给后续 schema 版本。"
+msgstr "Single photo root: The current scope is simple and clear; multiple roots are reserved for a future schema version."
 
 msgid "占位符"
 msgstr "Placeholder"
@@ -7385,6 +7471,12 @@ msgstr "Synchronization orchestration, plan sharing, and phase implementation"
 msgid "同步阶段与结果汇总"
 msgstr "Synchronization Phases and Results Summary"
 
+#. provider: human:reviewed
+#. glossary-sig: cb7d1932736116324646728f2bd067829e2e0480f05f357216e8f21cec85b4be
+#, reviewed
+msgid "同版本旧缓存缺少新增列时由本地简单迁移补齐；检测到 V1 时间列（`tz` 或 `taken_at`）时丢弃旧缓存并提示从 V2 账本重建；数据库损坏时由统一 SQLite 层备份并重建。权限/属主/schema 异常时的隔离重建与不可信标记见安全基线 SEC-12。"
+msgstr "When a same-version old cache lacks newly added columns, simple local migration fills in the gaps; when V1 time columns (`tz` or `taken_at`) are detected, the old cache is discarded with a notice to rebuild from the V2 ledger; if the database is corrupted, a unified SQLite layer backup is restored. Isolated reconstruction and distrust flags for permission/owner/schema anomalies are covered in security baseline SEC-12."
+
 #. glossary-sig: 76bd91ddd6156c40c6d16e287c380d6b1676861538ab470094bc7bd8f2ee0263
 msgid "同目录边车与段可被同一写权限者一起替换；不能防御被攻陷 NAS 或拥有账本写权限的攻击者"
 msgstr "The same write-permission holder can replace both the in-directory sidecar and the segment; cannot defend against a compromised NAS or an attacker with ledger write permissions"
@@ -7612,8 +7704,18 @@ msgstr "Scenario Estimate:"
 msgid "基于 DCIM/DCF/媒体文件/EXIF，不依赖读卡器型号"
 msgstr "Based on DCIM/DCF/media files/EXIF, independent of card reader model"
 
+#. provider: human:reviewed
+#, reviewed
+msgid "基础安装不安装 `httpx` 与 `timezonefinder` 及其传递依赖；相关功能源码仍随基础 wheel 分发，不拆独立发行包；"
+msgstr "The base installation does not include `httpx`, `timezonefinder`, or their transitive dependencies; the related feature source code is still distributed with the base wheel, without separate release packages;"
+
 msgid "基础安装不安装 httpx 及其传递依赖；WebDAV 源码仍随基础 wheel 分发，不拆独立发行包；"
 msgstr "The base installation does not include httpx or its transitive dependencies; WebDAV source code is still distributed with the base wheel, without a separate release package;"
+
+#. provider: human:reviewed
+#, reviewed
+msgid "基础安装冒烟应确认候选 wheel 正常运行，且对应工具环境没有安装 `httpx` 或 `timezonefinder`。`webdav` 与 `timezone` 是可选 extra：发布时必须再在另一个干净环境从候选 `dist/` 中的 wheel 分别安装 `[webdav]` 与 `[timezone]` extra（不能只从已发布版本安装），确认对应依赖已安装且命令可正常执行："
+msgstr "The basic installation smoke test should confirm that the candidate wheel runs normally and that the corresponding tool environment does not have `httpx` or `timezonefinder` installed. `webdav` and `timezone` are optional extras: during release, the wheel from the candidate `dist/` must be installed in another clean environment with the `[webdav]` and `[timezone]` extras respectively (cannot be installed only from the released version), confirming that the dependencies are installed and commands can be executed normally:"
 
 msgid "基础安装冒烟应确认候选 wheel 正常运行，且对应工具环境没有安装 `httpx`。WebDAV 是可选 extra：发布时必须再在另一个干净环境从候选 `dist/` 中的 wheel 安装 `[webdav]` extra（不能只从已发布版本安装），确认 `httpx` 已安装且命令可正常执行："
 msgstr "The basic installation smoke test should confirm that the candidate wheel runs normally and that the corresponding tool environment does not have `httpx` installed. WebDAV is an optional extra: during release, it must be reinstalled in another clean environment from the wheel in the candidate `dist/` using the `[webdav]` extra (cannot be installed only from the released version), confirming that `httpx` is installed and commands can be executed normally:"
@@ -7621,11 +7723,21 @@ msgstr "The basic installation smoke test should confirm that the candidate whee
 msgid "基础安装无 extra 时命令正常或明确提示安装；extra 安装后离线/在线 doctor 符合预期"
 msgstr "Basic installation without extras: commands work normally or explicitly prompt for installation; with extras, offline/online doctor results meet expectations"
 
+#. provider: human:reviewed
+#, reviewed
+msgid "基础安装的 `import httpx` 与 `import timezonefinder` 应失败（对应依赖未安装），安装对应 extra 后应成功。不得回退为从 PyPI 安装最新版本。"
+msgstr "The `import httpx` and `import timezonefinder` in basic installation should fail (dependencies absent), but should succeed after installing the corresponding extra. Do not revert to installing the latest version from PyPI."
+
 msgid "基础安装的 `import httpx` 应失败（无 `httpx`），extra 安装后应成功。不得回退为从 PyPI 安装最新版本。"
 msgstr "The `import httpx` in basic installation should fail (without `httpx`), but should succeed after extra installation. Do not revert to installing the latest version from PyPI."
 
 msgid "基础安装缺少 httpx，导入应失败"
 msgstr "Basic installation lacks httpx; import should fail"
+
+#. provider: human:reviewed
+#, reviewed
+msgid "基础安装缺少 timezonefinder，导入应失败"
+msgstr "Basic installation lacks timezonefinder; import should fail"
 
 msgid "基础镜像 digest 的具体值与升级命令以 `Dockerfile`、资产测试和 [`../release.md`](../release.md) 为准；升级时需同时更新 tag 与 digest，并同步更新测试。镜像构建需要网络（基础镜像 + PyPI），运行期不需要。"
 msgstr "The specific value of the base image digest and the upgrade command shall follow `Dockerfile`, asset testing, and [`../release.md`](../release.md); during upgrades, both the tag and digest must be updated simultaneously, along with corresponding test updates. Image building requires network access (for base images + PyPI), but runtime does not."
@@ -7695,6 +7807,11 @@ msgstr "Reuse existing scanning, hashing, caching, uploading, ledger, and databa
 msgid "复用现有预览规则：候选项读取媒体时间，失败时回退文件 mtime；通过重命名器（布局 flat/monthly、配置时区）生成相对路径；目标路径为照片根与相对路径的 POSIX 拼接；单项读取/命名失败只跳过该项并记录 warning，不中断整次预览；人类输出按 `--limit` 有限展示候选（默认 100，`0` 不展示逐条）并输出剩余数量与目标目录汇总；`--verbose` 额外打印排序后的 `code=count` 分类原因统计。完整输出格式见用户命令文档。"
 msgstr "Reuse existing preview rules: The candidate reads the media timestamp and falls back to the file mtime on failure; a renamer (flat/monthly layout, configured time zone) generates relative paths; the target path is a POSIX concatenation of the photo root and the relative path; if a single item fails to read or rename, only that item is skipped with a warning logged, without interrupting the entire preview; human output displays candidates in a limited fashion as per `--limit` (default 100, `0` no per-item display) and reports the remaining count and a summary of the destination directory; `--verbose` additionally prints sorted statistics on `code=count` categorization reasons. See the user command documentation for the full output format."
 
+#. provider: human:reviewed
+#, reviewed
+msgid "复用现有预览规则：候选项通过共享拍摄时间解析器批量读取媒体时间并解析偏移，使用解析得到的 `captured_local`；批量解析失败时回退单文件媒体时间，再失败回退文件 mtime。通过重命名器（布局 flat/monthly）生成相对路径；目标路径为照片根与相对路径的 POSIX 拼接；单项读取/命名失败只跳过该项并记录 warning，不中断整次预览；人类输出按 `--limit` 有限展示候选（默认 100，`0` 不展示逐条）并输出剩余数量与目标目录汇总；`--verbose` 额外打印排序后的 `code=count` 分类原因统计。完整输出格式见用户命令文档。"
+msgstr "Reuse existing preview rules: candidates are read in batch through the shared capture-time resolver to parse media timestamps and offsets, using the resolved `captured_local`; if batch resolution fails, fall back to per-file media timestamps and then to the file mtime. A renamer (flat/monthly layout) generates relative paths; the target path is a POSIX concatenation of the photo root and the relative path; if a single item fails to read or rename, only that item is skipped with a warning logged, without interrupting the entire preview; human output displays candidates in a limited fashion as per `--limit` (default 100, `0` no per-item display) and reports the remaining count and a summary of the destination directory; `--verbose` additionally prints sorted statistics on `code=count` categorization reasons. See the user command documentation for the full output format."
+
 msgid "外层捕获并记录 WARNING，不影响结果"
 msgstr "Outer layer catches and logs WARNING; does not affect result"
 
@@ -7724,6 +7841,14 @@ msgid "多主机边界：最终文件通过原子不覆盖放置，两台机器�
 msgstr ""
 "Multi-host boundaries: Final files are placed atomically without overwriting, so concurrent writes from two machines to the same target will not overwrite existing files; identical content reuses existing targets, while different content generates hash suffixes; remote temporary files are isolated by `host_id` + `run_id`. Currently, there are no cross-host locks/claims: the same physical card will not be inserted into two machines simultaneously, and real-world concurrency usually involves multiple machines each syncing different cards, or transferring the same card to another machine before the previous hop's ledger segment has been synced to the NAS; these situations may result in repeated transmission of identical content and appended duplicate events, but will not overwrite existing files. With consistent configuration, identical content reuses the same final path; only when configurations such as time zones or directory layouts differ may files with identical content but "
 "different paths be generated. The current commitment is \"no corruption, no mistaken reuse,\" not \"cross-host deduplication.\" The upper limit for conflicting candidate names is 100; exceeding this number causes the photo to fail, preventing infinite name generation."
+
+#. provider: human:reviewed
+#. glossary-sig: 76bd91ddd6156c40c6d16e287c380d6b1676861538ab470094bc7bd8f2ee0263
+#, reviewed
+msgid "多主机边界：最终文件通过原子不覆盖放置，两台机器并发写同一目标不会覆盖已有文件；相同内容会复用已有目标，不同内容会生成哈希后缀；远端临时文件按 `host_id` + `run_id` 隔离。当前没有跨主机锁/claim：同一张物理卡不会同时插入两台机器，真实并发通常是多台机器各自同步不同的卡，或同一张卡在前一跳账本段尚未同步到 NAS 时转移到另一台机器；这些情况可能重复传输相同内容并追加重复事件，但不会覆盖已有文件。配置一致时相同内容会复用同一个最终路径，只有默认时区或目录布局等配置不一致时才可能生成内容相同、路径不同的文件。当前承诺是“不损坏、不误复用”，不是“跨主机去重”。冲突候选名上限为 100，超过后该照片失败，不会无限生成名字。"
+msgstr ""
+"Multi-host boundaries: Final files are placed atomically without overwriting, so concurrent writes from two machines to the same target will not overwrite existing files; identical content reuses existing targets, while different content generates hash suffixes; remote temporary files are isolated by `host_id` + `run_id`. Currently, there are no cross-host locks/claims: the same physical card will not be inserted into two machines simultaneously, and real-world concurrency usually involves multiple machines each syncing different cards, or transferring the same card to another machine before the previous hop's ledger segment has been synced to the NAS; these situations may result in repeated transmission of identical content and appended duplicate events, but will not overwrite existing files. With consistent configuration, identical content reuses the same final path; only when configurations such as the default time zone or directory layout differ may files with identical content "
+"but different paths be generated. The current commitment is \"no corruption, no mistaken reuse,\" not \"cross-host deduplication.\" The upper limit for conflicting candidate names is 100; exceeding this number causes the photo to fail, preventing infinite name generation."
 
 msgid "多卡队列候选（未实现）"
 msgstr "Multi-card queue candidate (not implemented)"
@@ -7765,6 +7890,14 @@ msgstr ""
 "Multi-machine formats and directory structures have been reserved: each machine has a stable `host_id`, writing only its own `ledger/<host_id>/`; upon startup, it pulls all host segments and merges them into the local cache; uploads use deterministic filenames, temporary files, and no overwriting or renaming; `rev` merges according to state versions, and when multiple machines concurrently modify the same hash, deterministic merging occurs per `(rev, ts, host)`. The same physical card will not be inserted into two machines simultaneously; typical deployment involves inserting only one card into one machine at a time—after the previous jump's ledger syncs to the NAS, the subsequent jump directly skips processed content. When multiple machines simultaneously sync different cards, or when the same card is swapped before the previous jump's ledger segment has been pushed, identical content may be transmitted repeatedly, generating duplicate events, but never two distinct states; with "
 "consistent configurations, identical content reuses existing final files. If two machines have different `timezone` configurations, the same photo may generate different filenames, producing two files with identical content; multi-machine deployments should unify time zone settings."
 
+#. provider: human:reviewed
+#. glossary-sig: 04b817c5ef1d3561a128a24bf6353c80e514fba3eed68499cba258da1bc6f02d
+#, reviewed
+msgid "多机格式和目录结构已经预留：每台机器有稳定 `host_id`，只写自己的 `ledger/<host_id>/`；启动时拉取所有主机段并合并到本地缓存；上传使用确定性文件名、临时文件和不覆盖改名；`rev` 按状态版本合并，多机并发修改同一哈希时按 `(rev, ts, host)` 确定性合并。同一张物理卡不会同时插入两台机器；典型部署是每次只把一张卡插入其中一台机器，前一跳账本同步到 NAS 后，后一跳会直接跳过已处理内容。多台机器同时同步不同卡，或同一张卡在前一跳账本段尚未推送时换机，可能重复传输相同内容并产生重复事件，但不会产生两条不同状态；配置一致时相同内容会复用已有最终文件。如果两台机器的默认时区或目录布局等配置不同，同一张照片可能生成不同文件名，产生两份内容相同的文件；多机部署应统一这类配置。"
+msgstr ""
+"Multi-machine formats and directory structures have been reserved: each machine has a stable `host_id`, writing only its own `ledger/<host_id>/`; upon startup, it pulls all host segments and merges them into the local cache; uploads use deterministic filenames, temporary files, and no overwriting or renaming; `rev` merges according to state versions, and when multiple machines concurrently modify the same hash, deterministic merging occurs per `(rev, ts, host)`. The same physical card will not be inserted into two machines simultaneously; typical deployment involves inserting only one card into one machine at a time—after the previous jump's ledger syncs to the NAS, the subsequent jump directly skips processed content. When multiple machines simultaneously sync different cards, or when the same card is swapped before the previous jump's ledger segment has been pushed, identical content may be transmitted repeatedly, generating duplicate events, but never two distinct states; with "
+"consistent configurations, identical content reuses existing final files. If two machines use different default time zones, directory layouts, or similar configuration, the same photo may generate different filenames and produce two files with identical content; multi-machine deployments should keep such settings consistent."
+
 msgid "多架构 Docker 镜像（arm64）"
 msgstr "Multi-Architecture Docker Image (arm64)"
 
@@ -7782,6 +7915,12 @@ msgstr "Case-insensitive path lookup is centralized in `media/paths.py`; SSD det
 
 msgid "大小写敏感"
 msgstr "Case-sensitive"
+
+#. provider: human:reviewed
+#. glossary-sig: 76bd91ddd6156c40c6d16e287c380d6b1676861538ab470094bc7bd8f2ee0263
+#, reviewed
+msgid "大小校验使用账本事件的 `size`；事件没有 `size` 时只校验存在。"
+msgstr "Size verification uses `size` from ledger events; if events lack `size`, only verify existence."
 
 msgid "大文件/视频上传、长时间运行"
 msgstr "Large file/video uploads and long-running operations"
@@ -8551,6 +8690,12 @@ msgstr "Currently, only one photo root is managed. If the same content appears t
 #. glossary-sig: 76bd91ddd6156c40c6d16e287c380d6b1676861538ab470094bc7bd8f2ee0263
 msgid "当前只管理一个照片根：`destination.photos_root` 固定为唯一上传目标；不引入多根配置；账本事件只记录相对照片根的 `name`，不记录 `root`。如果未来确实需要多个照片库，再在 schema v2 中引入 `root` 字段。"
 msgstr "Currently, only one photo root is managed: `destination.photos_root` is fixed as the sole upload target; multi-root configuration is not introduced; ledger events record only relative paths to the photo root `name`, not `root`. If multiple photo libraries are indeed needed in the future, the `root` field will be added in schema v2."
+
+#. provider: human:reviewed
+#. glossary-sig: 76bd91ddd6156c40c6d16e287c380d6b1676861538ab470094bc7bd8f2ee0263
+#, reviewed
+msgid "当前只管理一个照片根：`destination.photos_root` 固定为唯一上传目标；不引入多根配置；账本事件只记录相对照片根的 `name`，不记录 `root`。如果未来确实需要多个照片库，再在后续 schema 版本中引入 `root` 字段。"
+msgstr "Currently, only one photo root is managed: `destination.photos_root` is fixed as the sole upload target; multi-root configuration is not introduced; ledger events record only relative paths to the photo root `name`, not `root`. If multiple photo libraries are indeed needed in the future, the `root` field will be added in a future schema version."
 
 msgid "当前只能是 `sha256`"
 msgstr "Currently can only be `sha256`"
@@ -9432,6 +9577,12 @@ msgstr "Early operating methods were designed for headless Ubuntu: udev monitore
 msgid "时间信号没有退化。"
 msgstr "The time signal has not degraded."
 
+#. provider: human:reviewed
+#. glossary-sig: 441037889605798dec54ec2feaf43c8c7d958c9aa194bffe949d871e0216ae7b
+#, reviewed
+msgid "时间来源顺序：MP4/MOV/M4V 解析 `moov/mvhd` 的 creation time（UTC）作为绝对拍摄时刻，再由拍摄时间解析器换算为本地 naive 时间；视频没有 EXIF 偏移与 GPS 时钟来源，最终回退配置默认时区，且其 UTC 绝对时刻不被其他照片的时区推断重新解释。解析失败、时间戳为 0 或 MTS/M2TS 时回退文件 mtime。账本 `time_source` 使用 `container`（MP4/MOV/M4V 容器创建时间）、`mtime`（文件修改时间）或 `exif`（照片 EXIF 时间，HEIF 内嵌 EXIF 也记 `exif`）。"
+msgstr "Time source order: MP4/MOV/M4V parse the creation time (`moov/mvhd`) in UTC as the absolute capture instant, then the capture-time resolver converts it to local naive time; videos have no EXIF offset or GPS clock source, so they ultimately fall back to the configured default time zone, and their absolute UTC instant is not reinterpreted by time zone inference from other photos. If parsing fails, timestamp is 0, or for MTS/M2TS, fall back to file mtime. Ledger `time_source` uses `container` (MP4/MOV/M4V container creation time), `mtime` (file modification time), or `exif` (photo EXIF time; embedded EXIF in HEIF also records `exif`)."
+
 #. glossary-sig: 441037889605798dec54ec2feaf43c8c7d958c9aa194bffe949d871e0216ae7b
 msgid "时间来源顺序：MP4/MOV/M4V 解析 `moov/mvhd` 的 creation time（UTC），再按配置时区转换为与照片一致的本地 naive 时间；解析失败、时间戳为 0 或 MTS/M2TS 时回退文件 mtime。账本 `time_source` 使用 `container`（MP4/MOV/M4V 容器创建时间）、`mtime`（文件修改时间）或 `exif`（照片 EXIF 时间，HEIF 内嵌 EXIF 也记 `exif`）。"
 msgstr "Time source order: MP4/MOV/M4V parse the creation time (`moov/mvhd`) in UTC, then convert to local naive time consistent with photos according to configured timezones; if parsing fails, timestamp is 0, or for MTS/M2TS, fall back to file mtime. Ledger `time_source` uses `container` (MP4/MOV/M4V container creation time), `mtime` (file modification time), or `exif` (photo EXIF time; embedded EXIF in HEIF also records `exif`)."
@@ -9623,6 +9774,11 @@ msgstr "Highest Conclusion"
 
 msgid "月份必须使用媒体的**本地拍摄/创建时间**：JPG/RAW 的 EXIF `DateTimeOriginal`、HEIF 内嵌 EXIF、MP4/MOV/M4V 的容器时间（按配置时区转为本地 naive 时间）；缺失或不可读时回退文件 mtime；照片时区由时区解析器处理（GPS/同日推断/默认时区），视频容器 UTC 时间按配置时区转换。月度目录只取本地 year/month。时间来源和格式范围见 [`media-support.md`](media-support.md)。"
 msgstr "Months must use the media's **local capture/creation time**: EXIF `DateTimeOriginal` for JPG/RAW, embedded EXIF for HEIF, container time for MP4/MOV/M4V (converted to local naive time according to the configured timezone); if missing or unreadable, fall back to file mtime; photo timezones are handled by the timezone parser (GPS/same-day inference/default timezone), while video container UTC time is converted to the configured timezone. Monthly directories only use local year/month. Time sources and format ranges are detailed in [`media-support.md`](media-support.md)."
+
+#. provider: human:reviewed
+#, reviewed
+msgid "月份必须使用媒体的**本地拍摄/创建时间**：JPG/RAW 的 EXIF `DateTimeOriginal`、HEIF 内嵌 EXIF、MP4/MOV/M4V 的容器时间；缺失或不可读时回退文件 mtime。拍摄时间解析器按显式 EXIF 偏移、GPS 时钟差、可选 Timezone Finder、同相机相邻会话和配置默认时区解析 UTC 偏移并得到 `captured_local`；视频容器时间本身是绝对 UTC，不因其他照片的时区推断而重新解释。月度目录只取本地 year/month。时间来源和格式范围见 [`media-support.md`](media-support.md)。"
+msgstr "Months must use the media's **local capture/creation time**: EXIF `DateTimeOriginal` for JPG/RAW, embedded EXIF for HEIF, and container time for MP4/MOV/M4V; if missing or unreadable, fall back to file mtime. The capture-time resolver determines the UTC offset from explicit EXIF offset, GPS clock difference, optional Timezone Finder, adjacent same-camera session, and the configured default time zone to produce `captured_local`; video container time is absolute UTC and is not reinterpreted by time zone inference from other photos. Monthly directories only use local year/month. Time sources and format ranges are detailed in [`media-support.md`](media-support.en.md)."
 
 #. glossary-sig: 76bd91ddd6156c40c6d16e287c380d6b1676861538ab470094bc7bd8f2ee0263
 msgid "月度目录/平铺混存、多机账本"
@@ -10817,6 +10973,11 @@ msgstr "Learn how tests are written, and how to execute regression and real-devi
 msgid "破坏 v1 段兼容；能写某主机目录的攻击者可重写整条链；多主机需要各自链与本地锚点"
 msgstr "Breaks v1 segment compatibility; an attacker who can write to a host's directory can rewrite the entire chain; multiple hosts require their own chains and local anchors"
 
+#. provider: human:reviewed
+#, reviewed
+msgid "破坏现有段兼容；能写某主机目录的攻击者可重写整条链；多主机需要各自链与本地锚点"
+msgstr "Breaks compatibility with existing segments; an attacker who can write to a host's directory can rewrite the entire chain; multiple hosts require their own chains and local anchors"
+
 msgid "硬约束（由 `tests/test_architecture.py` 静态校验）："
 msgstr "Hard constraints (enforced by `tests/test_architecture.py` static validation):"
 
@@ -11764,6 +11925,12 @@ msgstr "The invocation entry point, runtime assembly, synchronization phases, an
 msgid "账本"
 msgstr "Ledger"
 
+#. provider: human:reviewed
+#. glossary-sig: 76bd91ddd6156c40c6d16e287c380d6b1676861538ab470094bc7bd8f2ee0263
+#, reviewed
+msgid "账本 `kind` 为可选字段 `photo | video`，缺省按 `photo` 读取；`time_source` 支持 `container`；`name` 使用相对照片根目录的路径。视频与照片共用 SHA-256 身份、去重、`restore`/`ignore`/`audit` 语义。多机部署需要一起升级，旧版本会拒绝 V2 事件（包括 `time_source=container`）。"
+msgstr "Ledger `kind` is an optional field `photo | video`, defaulting to `photo`; `time_source` supports `container`; `name` uses paths relative to the photo root directory. Video and photos share SHA-256 identity, deduplication, and `restore`/`ignore`/`audit` semantics. Multi-machine deployments require simultaneous upgrades; older versions will reject V2 events (including `time_source=container`)."
+
 #. glossary-sig: 76bd91ddd6156c40c6d16e287c380d6b1676861538ab470094bc7bd8f2ee0263
 msgid "账本 `last_event=ignored` 且无位置"
 msgstr "Ledger `last_event=ignored` with no location"
@@ -12696,6 +12863,12 @@ msgstr "Non-goals: Do not format, erase, unmount, or delete files on the card; d
 msgid "非目标：不负责照片数据集的快照或异地备份；不做 NAS → 本地的照片反向同步；当前不管理多个照片根目录；不在账本中保存 GPS 或地图数据；不提供 NAS 端 Web 界面。"
 msgstr "Non-Goals: Not responsible for snapshots or offsite backups of photo datasets; does not perform reverse synchronization from NAS to local; currently does not manage multiple photo root directories; does not store GPS or map data in the ledger; does not provide a web interface on the NAS side."
 
+#. provider: human:reviewed
+#. glossary-sig: ea41677406e1b36303edd9baa13a6ee70604a70e0686ca98475159517ff9595c
+#, reviewed
+msgid "非目标：容器内挂载/卸载卡片（由 NAS 宿主负责）；多卡并发队列；跨主机目标锁；官方发布带原生 WebDAV 后端的独立镜像 tag（默认镜像保持基础安装，不预装 `timezone` extra，仅提供 `WITH_WEBDAV=1` 本地构建参数）；多架构发布（CI 暂只产出 linux/amd64）。"
+msgstr "Non-goals: Mounting/unmounting cards inside the container (handled by the NAS host); concurrent multi-card queues; cross-host destination locks; official release of independent image tags with native WebDAV backends (the default image maintains a basic installation without the `timezone` extra and provides only `WITH_WEBDAV=1` local build parameters); multi-architecture releases (CI currently produces only linux/amd64)."
+
 #. glossary-sig: ea41677406e1b36303edd9baa13a6ee70604a70e0686ca98475159517ff9595c
 msgid "非目标：容器内挂载/卸载卡片（由 NAS 宿主负责）；多卡并发队列；跨主机目标锁；官方发布带原生 WebDAV 后端的独立镜像 tag（默认镜像保持基础安装，仅提供 `WITH_WEBDAV=1` 本地构建参数）；多架构发布（CI 暂只产出 linux/amd64）。"
 msgstr "Non-goals: Mounting/unmounting cards inside the container (handled by the NAS host); concurrent multi-card queues; cross-host destination locks; official release of independent image tags with native WebDAV backends (the default image maintains a basic installation and provides only `WITH_WEBDAV=1` local build parameters); multi-architecture releases (CI currently produces only linux/amd64)."
@@ -12871,6 +13044,11 @@ msgstr "High: Freedesktop standard notifications can include text and reasons"
 msgid "高：常见桌面音频工具可用，声音即时"
 msgstr "High: Common desktop audio tools are available, providing instant sound"
 
+#. provider: human:reviewed
+#, reviewed
+msgid "默认 Docker 镜像保持基础安装，不自动增加镜像体积，也不预装 `timezone` extra（使用内置后备偏移来源）；容器内使用原生 WebDAV 通过 `WITH_WEBDAV=1` 构建参数自行构建，不发布官方 `-webdav` 镜像 tag。"
+msgstr "The default Docker image maintains the base installation without automatically increasing image size and does not preinstall the `timezone` extra (it uses the built-in fallback offset sources); within the container, native WebDAV is used via `WITH_WEBDAV=1` build parameters to construct independently, without publishing an official `-webdav` image tag."
+
 msgid "默认 Docker 镜像保持基础安装，不自动增加镜像体积；容器内使用原生 WebDAV 通过 `WITH_WEBDAV=1` 构建参数自行构建，不发布官方 `-webdav` 镜像 tag。"
 msgstr "The default Docker image maintains the base installation without automatically increasing image size; within the container, native WebDAV is used via `WITH_WEBDAV=1` build parameters to construct independently, without publishing an official `-webdav` image tag."
 
@@ -12906,6 +13084,11 @@ msgstr "By default, it keeps upstream addresses and immutable content; in networ
 
 msgid "默认只扫描 `<挂载点>/DCIM`，不从挂载点根目录递归整张卡。原因：相机照片按 DCF 规范位于 `DCIM`；避免扫描品牌目录、系统卷信息等无关目录；减少 U 盘/大容量卡上的无效 I/O；与识别层的 DCF 硬门槛保持一致。"
 msgstr "By default, only the `<mount point>/DCIM` is scanned; the entire card is not recursively traversed from the mount point's root directory. Reason: Camera photos are stored according to the DCF specification in `DCIM`; this avoids scanning irrelevant directories such as brand-specific folders and system volume information; reduces unnecessary I/O on USB flash drives and high-capacity cards; and aligns with the hard threshold of the identification layer for DCF compliance."
+
+#. provider: human:reviewed
+#, reviewed
+msgid "默认基础安装（不含 WebDAV 与 timezone extra）；显式 1 才安装 WebDAV extra；非法值构建失败"
+msgstr "Base installation by default (no WebDAV or timezone extra); explicitly 1 installs the WebDAV extra; invalid values fail the build"
 
 msgid "默认基础安装；显式 1 才安装 extra；非法值构建失败"
 msgstr "Default basic installation; extra is installed only with explicit 1; builds fail with invalid values"

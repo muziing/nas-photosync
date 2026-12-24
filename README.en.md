@@ -138,7 +138,11 @@ For SSH/SFTP, first prepare the NAS account, directories, and SSH keys:
 - macOS is unverified and not promised;
 - WebDAV is an optional extra with no server-side hashing or fsync; hash
   verification, ledger import, and adoption stream downloads to the client
-  (see the configuration reference).
+  (see the configuration reference);
+- capture-time offsets default to EXIF `OffsetTime*`, GPS UTC clock difference,
+  same-camera sessions, and the configured default time zone; install the
+  optional `nas-photosync[timezone]` extra to enable GPS-coordinate time zone
+  lookup (sync still works without it).
 
 Real-hardware acceptance records and future directions are in the
 [roadmap](https://github.com/muziing/nas-photosync/blob/master/docs/dev/roadmap.md).

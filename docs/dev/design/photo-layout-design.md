@@ -2,7 +2,7 @@
 
 > 文档类型：功能设计
 > 状态：已实现
-> 最后更新：2026-12-23
+> 最后更新：2026-12-24
 > 读者：维护者、贡献者、需要判断目标目录行为的开发者
 >
 > 相关文档：
@@ -46,7 +46,7 @@ monthly：
 
 ## 4. 时间来源
 
-月份必须使用媒体的**本地拍摄/创建时间**：JPG/RAW 的 EXIF `DateTimeOriginal`、HEIF 内嵌 EXIF、MP4/MOV/M4V 的容器时间（按配置时区转为本地 naive 时间）；缺失或不可读时回退文件 mtime；照片时区由时区解析器处理（GPS/同日推断/默认时区），视频容器 UTC 时间按配置时区转换。月度目录只取本地 year/month。时间来源和格式范围见 [`media-support.md`](media-support.md)。
+月份必须使用媒体的**本地拍摄/创建时间**：JPG/RAW 的 EXIF `DateTimeOriginal`、HEIF 内嵌 EXIF、MP4/MOV/M4V 的容器时间；缺失或不可读时回退文件 mtime。拍摄时间解析器按显式 EXIF 偏移、GPS 时钟差、可选 Timezone Finder、同相机相邻会话和配置默认时区解析 UTC 偏移并得到 `captured_local`；视频容器时间本身是绝对 UTC，不因其他照片的时区推断而重新解释。月度目录只取本地 year/month。时间来源和格式范围见 [`media-support.md`](media-support.md)。
 
 不使用账本中的 UTC `captured_at_utc`。例如 `2026-01-01 00:30 +08:00` 必须进入 `2026-01`，而不是 UTC 对应的 `2025-12`。目录月份和文件名前缀来自同一个本地媒体时间，避免两者不一致。
 
@@ -86,7 +86,7 @@ monthly：
 
 ## 9. `--dry-run` 与 `preview`
 
-`preview` 是完全离线的本地预览：与 `sync --dry-run` 共享媒体时间回退、重命名与目标路径计算，但只读本地缓存/清单，不访问 NAS、不构建目标后端、不播放声音/通知、不触发钩子。`sync/watch --dry-run` 是在线只读预演：读取最新 NAS 账本并检查目标可写性，但不哈希、不上传、不写清单，且不向 NAS 写入。两项都只对候选新照片输出预览。`preview` 仅依赖已有本地状态；缓存/清单缺失或损坏时按全部候选预览并告警。完整语义见 [`preview-design.md`](preview-design.md)。
+`preview` 是完全离线的本地预览：与 `sync --dry-run` 共享拍摄时间偏移解析、媒体时间回退、重命名与目标路径计算，但只读本地缓存/清单，不访问 NAS、不构建目标后端、不播放声音/通知、不触发钩子。`sync/watch --dry-run` 是在线只读预演：读取最新 NAS 账本并检查目标可写性，但不哈希、不上传、不写清单，且不向 NAS 写入。两项都只对候选新照片输出预览。`preview` 仅依赖已有本地状态；缓存/清单缺失或损坏时按全部候选预览并告警。完整语义见 [`preview-design.md`](preview-design.md)。
 
 ---
 

@@ -3,7 +3,7 @@
 > 文档类型：使用指南
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-23
+> 最后更新：2026-12-24
 
 本文解释 NAS PhotoSync 如何判断「这张照片是否已经处理过」，以及删除、恢复、对账、审计和定时维护的操作方式。数据模型的完整设计见 [`../dev/design/ledger-design.md`](../dev/design/ledger-design.md)。日常插卡同步、缓存与快速跳过见 [`daily-use.md`](daily-use.md)；本页重点是无损恢复和维护命令。
 
@@ -28,7 +28,7 @@
 | 卡片清单 | `cache.db` 同目录的 `manifest.db` | 快速跳过用的本地清单 | 可删除，下次全量哈希 |
 | 照片 | 远程后端为 `destination.photos_root`；`local` 后端优先 `destination.local.photos_dir`（为空且 `destination.photos_root` 已配置时回退到后者） | 照片内容本体；`photos.layout` 决定平铺或 `YYYY-MM` 月度目录 | 由用户管理 |
 
-账本以内容哈希识别照片/视频，并记录拍摄时间与时区；GPS 坐标只在内存中使用，不会写入账本或日志。账本中的文件位置是相对 `destination.photos_root` 的路径；使用 `photos.layout: monthly` 时会包含 `YYYY-MM/` 前缀，旧平铺路径仍然有效。
+账本以内容哈希识别照片/视频，并记录本地拍摄时间、UTC 偏移和绝对 UTC 时刻；GPS 坐标只在内存中使用，不会写入账本或日志。账本中的文件位置是相对 `destination.photos_root` 的路径；使用 `photos.layout: monthly` 时会包含 `YYYY-MM/` 前缀，旧平铺路径仍然有效。
 
 ---
 
@@ -55,6 +55,24 @@
 - 旧版本写入的账本事件若包含新规则拒绝的路径（如含冒号、反斜杠、控制字符或 `..`），普通回放会告警跳过，严格拉取和 `verify-card` 会判定不完整；必要时人工审查后用 `audit --hash --adopt` 为现存照片补登记。
 
 **信任边界**：上述校验能发现传输/存储损坏、截断、部分写入、单文件意外改动与路径伪造，但同目录 `.sha256` 边车和段可被同一账本写权限者一起替换。被攻陷的 NAS 或拥有账本写权限的攻击者可以伪造合法事件、边车和照片文件；因此账本与 `verify-card` 都不提供被攻陷 NAS 场景下的可信备份证明，重要照片请保留独立的可信副本或 NAS 侧快照。
+
+### 3.2 从 V1 账本升级到 V2
+
+V2 账本不再保存 IANA 时区名，也不再提供 V1/V2 双读取层；新版本会明确拒绝 V1 账本段。升级到使用 V2 账本的版本前，需先停止同步与维护任务，再运行源码仓库中的一次性迁移工具 `devtools/migrations/migrate_ledger_v1_to_v2.py`（不随 PyPI wheel 或容器镜像分发）。
+
+1. 确认本地 outbox 已推送；若 outbox 仍有 V1 待推送段，迁移时为同一命令追加 `--outbox-root <outbox 目录>`（例如 `~/.local/share/nas-photosync/outbox`）。
+2. `local` 后端可直接迁移配置的账本目录；`sftp` / `webdav` 后端先在本机把 NAS 账本目录复制到本地可访问的目录，迁移完成后再替换 NAS 上的账本根，原 V1 目录保留作备份。
+3. 先 dry-run 校验，再执行 `--apply` 写入；工具会保留带时间戳的 V1 备份，并把迁移后的目录原子切换到位：
+
+```bash
+# /path/to/ledger 替换为实际账本目录或本地副本
+uv run python devtools/migrations/migrate_ledger_v1_to_v2.py /path/to/ledger
+uv run python devtools/migrations/migrate_ledger_v1_to_v2.py /path/to/ledger --apply
+```
+
+4. 备份并移走本地的 `cache.db` 与 `ledger/` 镜像（不要删除 `outbox/` 和 `host_id`），再执行 `nasphotosync ledger pull --force` 从 V2 账本重新拉取并重建缓存。旧的 V1 SQLite 缓存即使保留也会在打开时被丢弃重建，但本地 V1 镜像不会自动转换。
+
+迁移会保留旧事件的 `taken_at` 作为 `captured_at_utc`，由旧 `exif_time` 与 `taken_at` 之差推导 `utc_offset_minutes`，并把 `offset_source` 标为 `legacy_v1`。迁移不改变已处理哈希集合，不需要重新上传照片。
 
 ---
 

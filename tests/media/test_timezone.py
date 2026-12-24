@@ -182,6 +182,37 @@ class TestSessionPropagation:
         assert results[0].offset_source == OFFSET_SOURCE_SESSION
         assert results[2].offset_source == OFFSET_SOURCE_SESSION
 
+    def test_session_requires_known_camera_key(self):
+        """缺少相机标识的条目（如视频）不继承也不提供会话偏移"""
+        resolver = CaptureTimeResolver(
+            default_timezone="Asia/Shanghai", session_gap_hours=12
+        )
+        anchor = candidate(
+            local=None,
+            utc=datetime(2026, 7, 1, 12, 0, tzinfo=UTC),
+            time_source="container",
+            explicit_offset_minutes=None,
+            camera_key=None,
+        )
+        no_camera_photo = candidate(
+            local=datetime(2026, 7, 1, 12, 5),
+            explicit_offset_minutes=None,
+            camera_key=None,
+        )
+        keyed_photo = candidate(
+            local=datetime(2026, 7, 1, 12, 10),
+            explicit_offset_minutes=120,
+            camera_key="cam",
+        )
+        results = resolver.resolve_batch([anchor, no_camera_photo, keyed_photo])
+        assert results[0].offset_source == OFFSET_SOURCE_DEFAULT
+        assert results[0].utc_offset_minutes == 480
+        assert results[0].captured_local == datetime(2026, 7, 1, 20, 0)
+        assert results[1].offset_source == OFFSET_SOURCE_DEFAULT
+        assert results[1].utc_offset_minutes == 480
+        assert results[2].offset_source == OFFSET_SOURCE_EXIF
+        assert results[2].utc_offset_minutes == 120
+
     def test_session_does_not_cross_gap_or_mtime(self):
         """超出会话间隔或 mtime 时间不继承偏移"""
         resolver = CaptureTimeResolver(default_timezone="UTC", session_gap_hours=1)

@@ -37,7 +37,7 @@ MAX_SRC_BYTES = 255
 MAX_TIME_LENGTH = 64
 MAX_NOTE_LENGTH = 512
 
-# 账本 media kind：旧事件没有该字段时按 photo 处理
+# 账本 media kind：事件未提供该字段时按 photo 处理
 KIND_PHOTO = "photo"
 KIND_VIDEO = "video"
 VALID_KINDS = frozenset({KIND_PHOTO, KIND_VIDEO})
@@ -373,7 +373,7 @@ class LedgerEvent:
 
     @property
     def media_kind(self) -> str:
-        """媒体类型；旧事件缺省为 ``photo``"""
+        """媒体类型；事件未提供时缺省为 ``photo``"""
         return self.kind or KIND_PHOTO
 
     def to_dict(self) -> dict[str, Any]:

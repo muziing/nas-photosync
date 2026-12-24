@@ -113,23 +113,42 @@ def check_wheel(path: Path) -> list[str]:
             errors.append("metadata Requires-Python is not >=3.12")
         if not re.search(r"^Version: " + re.escape(version) + r"$", text, re.MULTILINE):
             errors.append(f"metadata version does not match {version}")
-        if not re.search(
-            r"^Provides-Extra:\s*webdav\s*$", text, re.MULTILINE | re.IGNORECASE
+        for extra, dependency in (
+            ("webdav", "httpx"),
+            ("timezone", "timezonefinder"),
         ):
-            errors.append("metadata missing Provides-Extra: webdav")
-        extra_requirement = re.compile(
-            r"^Requires-Dist:.*\bhttpx\b.*;\s*extra\s*==\s*['\"]webdav['\"]\s*$",
-            re.MULTILINE | re.IGNORECASE,
-        )
-        if extra_requirement.search(text) is None:
-            errors.append("metadata missing webdav extra httpx requirement")
+            if not re.search(
+                rf"^Provides-Extra:\s*{extra}\s*$",
+                text,
+                re.MULTILINE | re.IGNORECASE,
+            ):
+                errors.append(f"metadata missing Provides-Extra: {extra}")
+            extra_requirement = re.compile(
+                rf"^Requires-Dist:.*\b{dependency}\b.*;\s*extra\s*==\s*"
+                rf"['\"]{extra}['\"]\s*$",
+                re.MULTILINE | re.IGNORECASE,
+            )
+            if extra_requirement.search(text) is None:
+                errors.append(
+                    f"metadata missing {extra} extra {dependency} requirement"
+                )
         for line in text.splitlines():
             if not line.lower().startswith("requires-dist:"):
                 continue
             requirement = line.split(":", 1)[1].strip()
             name = re.split(r"[\s<>=!~;\[]", requirement, maxsplit=1)[0].lower()
-            if name == "httpx" and "extra ==" not in requirement.lower():
-                errors.append("metadata httpx must only be required by webdav extra")
+            for extra, dependency in (
+                ("webdav", "httpx"),
+                ("timezone", "timezonefinder"),
+            ):
+                if name == dependency and not re.search(
+                    rf";\s*extra\s*==\s*['\"]{extra}['\"]\s*$",
+                    requirement,
+                    re.IGNORECASE,
+                ):
+                    errors.append(
+                        f"metadata {dependency} must only be required by {extra} extra"
+                    )
     return errors
 
 

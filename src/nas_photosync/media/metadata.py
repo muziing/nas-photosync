@@ -42,7 +42,7 @@ def read_capture_datetime(path: Path) -> datetime | None:
     只读取拍摄/创建时间
 
     视频 MP4/MOV 返回带 UTC 时区的时间；HEIF 与 JPEG/RAW 返回相机写入的
-    本地 naive 时间。调用方负责按配置时区解释与归一化。
+    本地 naive 时间。调用方负责结合偏移来源解析并归一化为账本时间模型。
 
     Args:
         path: 媒体文件路径

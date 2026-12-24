@@ -2,7 +2,7 @@
 
 > Document type: Media Support Design
 > Status: Implemented
-> Last updated: 2026-12-23
+> Last updated: 2026-12-24
 > Audience: Maintainers, contributors, developers who need to determine media scope and time sources
 >
 > Related documentation:
@@ -60,13 +60,13 @@ By default, `.mp4`, `.mov`, `.m4v`, `.mts`, `.m2ts` are supported, scanning vide
 
 MP4/MOV/M4V verify the ISO BMFF `ftyp` brand; MTS/M2TS verify 188/192-byte MPEG-TS sync bytes. Invalid file headers do not serve as strict evidence and should not be uploaded by scanners.
 
-Time source order: MP4/MOV/M4V parse the creation time (`moov/mvhd`) in UTC, then convert to local naive time consistent with photos according to configured timezones; if parsing fails, timestamp is 0, or for MTS/M2TS, fall back to file mtime. Ledger `time_source` uses `container` (MP4/MOV/M4V container creation time), `mtime` (file modification time), or `exif` (photo EXIF time; embedded EXIF in HEIF also records `exif`).
+Time source order: MP4/MOV/M4V parse the creation time (`moov/mvhd`) in UTC as the absolute capture instant, then the capture-time resolver converts it to local naive time; videos have no EXIF offset or GPS clock source, so they ultimately fall back to the configured default time zone, and their absolute UTC instant is not reinterpreted by time zone inference from other photos. If parsing fails, timestamp is 0, or for MTS/M2TS, fall back to file mtime. Ledger `time_source` uses `container` (MP4/MOV/M4V container creation time), `mtime` (file modification time), or `exif` (photo EXIF time; embedded EXIF in HEIF also records `exif`).
 
 ### 3.3 Large Files and Ledger
 
 Upload timeouts are dynamically calculated based on file size; configurations and formulas are detailed in [`upload-safety-design.md`](upload-safety-design.en.md); when a single candidate file exceeds the local cache validity limit, this synchronization automatically switches to direct upload and logs the reason. No real-time progress, transcoding, proxies, or thumbnails are provided. `audit --hash` supports media/time/size filtering to avoid reading all large videos weekly.
 
-The ledger adds optional `kind: photo | video`; missing old events default to reading via `photo`; `time_source` adds `container`; `name` uses paths relative to the photo root directory. Video and photos share SHA-256 identity, deduplication, and `restore`/`ignore`/`audit` semantics. Multi-machine deployments require simultaneous upgrades; older versions will reject `time_source=container`.
+Ledger `kind` is an optional field `photo | video`, defaulting to `photo`; `time_source` supports `container`; `name` uses paths relative to the photo root directory. Video and photos share SHA-256 identity, deduplication, and `restore`/`ignore`/`audit` semantics. Multi-machine deployments require simultaneous upgrades; older versions will reject V2 events (including `time_source=container`).
 
 ---
 

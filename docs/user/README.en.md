@@ -3,7 +3,7 @@
 > Document type: User documentation entry
 > Status: Current
 > Audience: Users syncing camera photos to a NAS with NAS PhotoSync
-> Last updated: 2026-12-23
+> Last updated: 2026-12-24
 
 > **Online documentation site**: <https://nas-photosync.muzing.top/> (Chinese; English entry at <https://nas-photosync.muzing.top/en/>).
 
@@ -167,7 +167,7 @@ imply future support:
 | Terminal / command line | A text window where commands are typed; commands in the guides can be copied and pasted |
 | SSH | A way to log in to another computer (your NAS) over the network; `backend: local` does not need it |
 | WebDAV | An HTTP/HTTPS file access protocol; when the NAS only exposes WebDAV, use the native `backend: webdav` (requires the optional extra) |
-| Optional extra | An optional dependency group of a Python package; this project's WebDAV backend needs `nas-photosync[webdav]` |
+| Optional extra | An optional dependency group of a Python package; this project's WebDAV backend needs `nas-photosync[webdav]`, and GPS-coordinate time zone lookup needs `nas-photosync[timezone]` |
 | `known_hosts` | File on your computer recording the NAS host-key fingerprint; written after the first `ssh` login confirms it; do not disable host-key checking |
 | Ledger | Append-only record on the NAS of "which photo content has been processed"; the source of truth for deduplication |
 | Ledger segment | Append-only `.jsonl` files that split the ledger into batches; each segment has a `.sha256` checksum file |

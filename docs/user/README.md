@@ -3,7 +3,7 @@
 > 文档类型：用户文档入口
 > 状态：当前
 > 读者：使用 NAS PhotoSync 同步相机照片的用户
-> 最后更新：2026-12-23
+> 最后更新：2026-12-24
 
 > **在线文档站点**：<https://nas-photosync.muzing.top/>（中文；英文入口 <https://nas-photosync.muzing.top/en/>）。
 
@@ -129,7 +129,7 @@
 | 终端 / 命令行 | 输入文字命令的黑框窗口；安装文档里的命令可以复制粘贴执行 |
 | SSH | 通过网络登录另一台电脑（这里是 NAS）的方式；`backend: local` 不需要 |
 | WebDAV | 基于 HTTP/HTTPS 的文件访问协议；NAS 只开放 WebDAV 时可用原生 `backend: webdav`（需安装可选 extra） |
-| 可选 extra | Python 包的可选依赖组；本项目 WebDAV 后端需要 `nas-photosync[webdav]` |
+| 可选 extra | Python 包的可选依赖组；本项目 WebDAV 后端需要 `nas-photosync[webdav]`，基于 GPS 坐标查询时区需要 `nas-photosync[timezone]` |
 | `known_hosts` | 本机记录 NAS 主机密钥指纹的文件；首次 `ssh` 登录确认指纹后写入，不要关闭主机密钥校验 |
 | 账本 | NAS 上记录“哪些照片内容已经处理过”的只追加文件，是判断去重的唯一依据 |
 | 账本段 | 账本按批拆分的只追加 `.jsonl` 文件；每个段配一个 `.sha256` 校验文件 |

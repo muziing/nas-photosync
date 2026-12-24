@@ -48,9 +48,9 @@ devtools/
 
 | 文件 | 作用 |
 |---|---|
-| `devtools/release/check-wheel.py` | 检查 wheel 必需运行数据、禁止内容与 metadata（含 `webdav` extra 与基础依赖隔离） |
+| `devtools/release/check-wheel.py` | 检查 wheel 必需运行数据、禁止内容与 metadata（含 `webdav` / `timezone` extra 与基础依赖隔离） |
 | `devtools/release/check-sdist.py` | 检查 sdist 必需用户脚本，拒绝个人笔记、过程文档与 `devtools/` |
-| `devtools/release/check-docker-image.py` | 在无网络、丢弃全部 capability、只读根文件系统与 `no-new-privileges` 的隔离容器中校验默认镜像不含 httpx、`WITH_WEBDAV=1` 镜像可导入 httpx |
+| `devtools/release/check-docker-image.py` | 在无网络、丢弃全部 capability、只读根文件系统与 `no-new-privileges` 的隔离容器中校验默认镜像不含 httpx 与 timezonefinder、`WITH_WEBDAV=1` 镜像可导入 httpx |
 
 ### 1.3 冒烟测试（`devtools/smoke/`）
 

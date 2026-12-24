@@ -3,7 +3,7 @@
 > 文档类型：安装指南
 > 状态：当前（2026-12-14 已在 fnOS 实机验收）
 > 适用平台：支持 Docker 的 NAS（fnOS / Synology / QNAP 等）
-> 最后更新：2026-12-23
+> 最后更新：2026-12-24
 
 本页说明如何把 USB 读卡器插在 NAS 上，并让 NAS PhotoSync 在容器中直接读取卡、写入 NAS 本地照片目录与账本目录。该场景使用 `backend: local`，不需要 SSH。
 
@@ -23,7 +23,7 @@
 - 容器不负责挂载/卸载 SD 卡，也不运行 udev；
 - 不要在容器内执行 `sudo`、`udisksctl` 或 `umount`；
 - 不保证容器能看到宿主块设备，卡片稳定标识可能退化为全量哈希；
-- 默认镜像为基础安装（不含 WebDAV 所需的 `httpx` extra），可使用 `backend: local` 与 `sftp`；在容器内使用原生 `backend: webdav` 需自行使用 `--build-arg WITH_WEBDAV=1` 构建镜像，项目不发布官方 `-webdav` tag；容器在 NAS 本机运行时仍优先使用 `backend: local`；不提供原生 SMB/FTP 后端；
+- 默认镜像为基础安装（不含 WebDAV 所需的 `httpx` extra，也不含可选的 `[timezone]` 扩展，使用内置后备偏移来源），可使用 `backend: local` 与 `sftp`；在容器内使用原生 `backend: webdav` 需自行使用 `--build-arg WITH_WEBDAV=1` 构建镜像，项目不发布官方 `-webdav` tag；容器在 NAS 本机运行时仍优先使用 `backend: local`；不提供原生 SMB/FTP 后端；
 - 不自动擦卡、不自动弹出。
 
 已验证环境：飞牛 fnOS（Debian 12）、Docker 28.5.2、Compose v2.40.3、x86_64、exfat 卡。其他 NAS 厂商与 ARM 架构尚未验证；设计与验收细节见 [`../dev/design/docker-deployment-design.md`](../dev/design/docker-deployment-design.md) 与 [`../dev/test-plans/nas-docker-test-plan.md`](../dev/test-plans/nas-docker-test-plan.md)。
@@ -337,7 +337,8 @@ Docker bind mount 默认不会把宿主后续发生的挂载事件传入容器�
 - 不要删除 `/state/outbox`，它保存尚未推送的账本事件；
 - NAS 账本仍是唯一真相，`/state` 丢失后可以从账本重建缓存（语义与恢复操作见 [`ledger-and-recovery.md`](ledger-and-recovery.md)）；
 - 镜像内置 `exiftool`，可以在容器内直接执行 `nasphotosync --config /config/config.yaml ledger import --from-nas` 把 NAS 上已有照片补成 `adopted` 事件；
-- 升级镜像后重启容器即可（更换镜像标签见第 4 节）；配置和 state 不会自动删除。
+- 升级镜像后重启容器即可（更换镜像标签见第 4 节）；配置和 state 不会自动删除；
+- 从使用 V1 账本的旧镜像升级到 V2 账本版本前，必须在宿主机上先按 [`ledger-and-recovery.md`](ledger-and-recovery.md) 第 3.2 节迁移账本、重建本地缓存；迁移工具不包含在容器镜像中，容器内也无法执行该工具。
 
 ---
 

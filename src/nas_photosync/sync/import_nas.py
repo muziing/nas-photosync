@@ -2,7 +2,7 @@
 NAS 已有照片迁移
 
 扫描 NAS 上已有照片，生成 adopted 账本事件。该流程需要媒体重命名、
-时区推断与远程后端，放在 ``sync`` 层做编排，避免 ``ledger`` 反向依赖
+拍摄时间偏移解析与远程后端，放在 ``sync`` 层做编排，避免 ``ledger`` 反向依赖
 ``media``。
 
 有远端 shell 的后端沿用 ``sha256sum + exiftool``；没有远端 shell 的后端

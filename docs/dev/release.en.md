@@ -83,7 +83,7 @@ uv run --locked twine check dist/*
 sha256sum dist/*.whl dist/*.tar.gz > SHA256SUMS
 ```
 
-`devtools/release/check-wheel.py` Checks the required data, prohibited content, and metadata of wheels (name, minimum Python version, version, as well as `webdav` optional dependencies' `Provides-Extra` / `Requires-Dist` and isolation from base dependencies); `devtools/release/check-sdist.py` Checks the required user scripts of sdist, and rejects personal notes, `docs/dev/archive/` process documentation, `devtools/` development scripts, cache, coverage, and database files. When manual review is required:
+`devtools/release/check-wheel.py` checks the required data, prohibited content, and metadata of wheels (name, minimum Python version, version, as well as the `webdav` / `timezone` optional dependencies' `Provides-Extra` / `Requires-Dist` and isolation from base dependencies); `devtools/release/check-sdist.py` checks the required user scripts of sdist, and rejects personal notes, `docs/dev/archive/` process documentation, `devtools/` development scripts, cache, coverage, and database files. When manual review is required:
 
 ```bash
 unzip -l dist/nas_photosync-*.whl | grep -E 'locales/zh-Hans.json|py.typed|systemd/|udev/'
@@ -107,7 +107,7 @@ sed -i "s|^    ledger_dir: ''\$|    ledger_dir: '$TMP_HOME/ledger'|" "$CONFIG"
 HOME="$TMP_HOME" "$TMP_HOME/.local/bin/nasphotosync" doctor --offline
 ```
 
-The basic installation smoke test should confirm that the candidate wheel runs normally and that the corresponding tool environment does not have `httpx` installed. WebDAV is an optional extra: during release, it must be reinstalled in another clean environment from the wheel in the candidate `dist/` using the `[webdav]` extra (cannot be installed only from the released version), confirming that `httpx` is installed and commands can be executed normally:
+The basic installation smoke test should confirm that the candidate wheel runs normally and that the corresponding tool environment does not have `httpx` or `timezonefinder` installed. `webdav` and `timezone` are optional extras: during release, the wheel from the candidate `dist/` must be installed in another clean environment with the `[webdav]` and `[timezone]` extras respectively (cannot be installed only from the released version), confirming that the dependencies are installed and commands can be executed normally:
 
 ```bash
 WHEEL="$(ls dist/nas_photosync-*.whl)"
@@ -116,14 +116,20 @@ HOME="$TMP_HOME" uv tool install --force "$WHEEL"
 HOME="$TMP_HOME" "$TMP_HOME/.local/bin/nasphotosync" --version
 HOME="$TMP_HOME" "$TMP_HOME/.local/share/uv/tools/nas-photosync/bin/python" \
   -c "import httpx"   # Basic installation lacks httpx; import should fail
+HOME="$TMP_HOME" "$TMP_HOME/.local/share/uv/tools/nas-photosync/bin/python" \
+  -c "import timezonefinder"   # Basic installation lacks timezonefinder; import should fail
 HOME="$TMP_HOME" uv tool install --force "${WHEEL}[webdav]"
 HOME="$TMP_HOME" "$TMP_HOME/.local/bin/nasphotosync" --version
 HOME="$TMP_HOME" "$TMP_HOME/.local/share/uv/tools/nas-photosync/bin/python" \
   -c "import httpx"
 HOME="$TMP_HOME" "$TMP_HOME/.local/bin/nasphotosync" config init --profile client-webdav
+HOME="$TMP_HOME" uv tool install --force "${WHEEL}[timezone]"
+HOME="$TMP_HOME" "$TMP_HOME/.local/bin/nasphotosync" --version
+HOME="$TMP_HOME" "$TMP_HOME/.local/share/uv/tools/nas-photosync/bin/python" \
+  -c "import timezonefinder; from nas_photosync.media.timezone import timezonefinder_available; raise SystemExit(0 if timezonefinder_available() else 1)"
 ```
 
-The `import httpx` in basic installation should fail (without `httpx`), but should succeed after extra installation. Do not revert to installing the latest version from PyPI.
+The `import httpx` and `import timezonefinder` in basic installation should fail (dependencies absent), but should succeed after installing the corresponding extra. Do not revert to installing the latest version from PyPI.
 
 Windows must at least verify:
 
