@@ -56,9 +56,9 @@ devtools/
 
 | 文件 | 作用 |
 |---|---|
-| `devtools/smoke/functional_smoke.py` | 跨平台半自动化功能冒烟入口（Linux / Windows）：隔离配置下覆盖 `local`/`sftp`/`webdav` 三后端同步、快速跳过、审计、对账、账本、缓存重建、钩子、空卡/U 盘、去重与不覆盖冲突，可选真实 SD 卡只读检查；默认清理临时目录 |
+| `devtools/smoke/functional_smoke.py` | 跨平台半自动化功能冒烟入口（Linux / Windows）：隔离配置下覆盖 `local`/`sftp`/`webdav` 三后端同步、快速跳过、审计缺失/变化/未登记、对账、账本、缓存重建、钩子、`verify-card` 正负结论、`restore`/`ignore`、锁与错误路径、混合媒体、Linux `system --dry-run`/信号与 Windows 路径/`.cmd` 启动器，可选真实 SD 卡只读检查；默认清理临时目录 |
 | `devtools/smoke/linux_smoke.py` | Linux 兼容入口薄包装，要求 Linux 平台并调用共享 `smoke/` 核心 |
-| `devtools/smoke/` 共享核心 | `__init__`、`cli`、`flows`、`isolation`、`models`、`platform`、`remotes`、`runner` 模块；入口脚本将 `devtools/` 加入 `sys.path` 后以 `smoke.*` 导入，不含平台专属业务流程副本 |
+| `devtools/smoke/` 共享核心 | `__init__`、`cli`、`flows`、`isolation`、`models`、`platform`、`remotes`、`runner`、`scenarios` 模块；入口脚本将 `devtools/` 加入 `sys.path` 后以 `smoke.*` 导入，不含平台专属业务流程副本 |
 | `devtools/smoke/windows/setup-win-e2e.ps1` | 创建 Windows 实机验收的隔离目录与测试配置 |
 | `devtools/smoke/windows/run-win-smoke.ps1` | Windows 自动化冒烟检查（不访问真实 NAS/读卡器；`-KeepPythonEnv` 保留外部 `PYTHONUTF8` 状态） |
 | `devtools/smoke/windows/run-win-functional-smoke.ps1` | Windows 功能冒烟薄包装：统一控制台 UTF-8 编码并调用共享 `devtools/smoke/functional_smoke.py`，支持 `-Backends`、`-RealCard` 等参数 |

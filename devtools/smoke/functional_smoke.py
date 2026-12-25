@@ -4,13 +4,22 @@
 
 在隔离的临时目录中复用 ``nasphotosync`` 的用户行为，覆盖：
 
-- 配置模板生成与离线预检错误；
-- ``inspect`` / ``preview`` / ``feedback-test --check-only``；
-- ``local`` / ``sftp`` / ``webdav`` 三种后端的 ``doctor``、在线 dry-run、
-  首次同步、状态、核验、审计、对账、账本拉取/导出、缓存重建与二次快速跳过；
+- 配置模板（全部 profile、已有配置拒绝写入/``--force``、非 TTY 交互、v1→v2
+  迁移、非 UTF-8 配置）与离线预检错误；
+- ``inspect`` / ``preview`` / ``feedback-test --check-only``，含 HEIF、视频、
+  侧车文件与 ``media.include_videos: false``；
+- ``local`` / ``sftp`` / ``webdav`` 三种后端的 ``doctor``、在线 dry-run 零写入、
+  首次同步、状态、核验、审计、对账、账本拉取/导出、真正重建缓存与二次快速跳过；
 - 外部钩子 ``started`` / ``success`` / ``no_photos`` 事件；
-- ``watch`` 单次同步与无卡超时退出码；
+- ``watch`` 单次/循环同步、无卡超时退出码与 POSIX 信号退出；
+- 锁冲突、未知设备、目标不可写、非法配置/参数等失败路径；
+- ``verify-card`` 的 ``safe`` / ``likely_safe`` / ``incomplete`` / ``not_safe`` /
+  ``error`` 判定，含 ``--strict-ignored``、DCIM 外媒体、缺失与未上传文件；
+- 本地后端的 ``audit`` 缺失/内容变化/未登记检测、``reconcile`` 缺失检测、
+  ``restore`` / ``ignore`` 与重新上传流程；
 - 空卡、普通 U 盘、重复内容与同名不同内容冲突（原子不覆盖）；
+- Linux ``system ... --dry-run`` 与 Windows 含空格/中文路径、非法配置编码、
+  ``.cmd`` 启动器参数透传；
 - 可选的真实 SD 卡只读 ``inspect`` / ``preview`` / ``dry-run``。
 
 脚本支持 Linux 与 Windows。所有本地状态、缓存、日志和配置均位于独立测试
