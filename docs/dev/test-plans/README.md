@@ -12,7 +12,7 @@
 | [`windows-test-plan.md`](windows-test-plan.md) | Windows `watch` 回归：盘符识别、生命周期、账本、声音与通知 | 已执行（R-06 固定盘读卡器 BLOCKED） |
 | [`nas-docker-test-plan.md`](nas-docker-test-plan.md) | NAS Docker 部署：镜像、权限、去重、常驻循环与热插拔 | 已执行（fnOS） |
 | [`fnos-webdav-test-plan.md`](fnos-webdav-test-plan.md) | fnOS 原生 WebDAV：上传、校验、不覆盖、账本、审计与安全失败 | 已执行（少量条件性未覆盖项由 fake 自动化覆盖） |
-| [`functional-smoke-test-plan.md`](functional-smoke-test-plan.md) | 跨平台功能冒烟脚本（Linux / Windows）：三后端同步/账本/去重/冲突与真实卡只读检查 | 当前（Linux 三后端自动化冒烟已执行） |
+| [`functional-smoke-test-plan.md`](functional-smoke-test-plan.md) | 跨平台功能冒烟脚本（Linux / Windows）：三后端同步/账本/审计负向/恢复/冲突、混合媒体、错误路径与平台专项 | 当前（Linux local 自动化冒烟已执行；三后端按需复跑） |
 
 ---
 

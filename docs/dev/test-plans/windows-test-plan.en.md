@@ -122,6 +122,8 @@ powershell -ExecutionPolicy Bypass -File devtools\smoke\windows\run-win-function
 
 See [`functional-smoke-test-plan.md`](functional-smoke-test-plan.en.md) for unified workflows, isolation constraints, pytest division of labor, and coverage boundaries. Real card readers, sound, and notification items in this plan's R-04/R-05/R-24–R-31 still require manual or dedicated validation.
 
+Functional smoke on Windows automatically covers paths with spaces/Chinese, absolute drive-letter path form, `scripts\nas-photosync-watch.cmd --help` argument forwarding, and invalid configuration encoding; real drive-letter auto-enumeration, fixed-disk readers, Toast/balloon notifications, and notification display still require manual verification according to this plan.
+
 ```powershell
 $log = Get-ChildItem "$TestRoot\logs\smoke-*.log" | Sort-Object LastWriteTime | Select-Object -Last 1
 Get-Content -LiteralPath $log.FullName -Encoding UTF8 -TotalCount 20

@@ -588,7 +588,6 @@ msgid "0. 速览"
 msgstr "0. Quick Overview"
 
 #. provider: human:reviewed
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 #, reviewed
 msgid "0.10.0 已发布到 PyPI（2026-12-24）；发布后验收已完成"
 msgstr "Version 0.10.0 has been released to PyPI (2026-12-24); post-release acceptance has been completed."
@@ -597,7 +596,6 @@ msgid "0.9.1 已发布到 PyPI（2026-12-22）；发布后验收已完成"
 msgstr "Version 0.9.1 has been released to PyPI (2026-12-22); post-release acceptance has been completed."
 
 #. provider: human:reviewed
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 #, reviewed
 msgid "0.9.1 已发布；0.10.0 发布准备中"
 msgstr "Version 0.9.1 has been released; version 0.10.0 release preparation is in progress."
@@ -1041,12 +1039,28 @@ msgstr "2026-12-14 first-round acceptance D-01–D-21 all passed; subsequent D-0
 msgid "2026-12-23 在 Linux 开发机使用 `local,sftp,webdav` 三后端运行脚本：全部 78 项 检查通过；共享核心重构后再次完成三后端回归，耗时约 37 秒，SFTP 与 WebDAV 隔离根目录均通过标记校验清理（远程目录已确认不存在）。当次未插入真实 SD 卡， 因此 L-40～L-42 的 `--real-card` 项未执行；该只读路径已在先前手工冒烟中单独 验证。"
 msgstr "On 2026-12-23, the script was run on a Linux development machine using `local,sftp,webdav` three backends: all 78 items passed; after refactoring the shared core, the three-backend regression was completed again, taking approximately 37 seconds, with SFTP and WebDAV isolated root directories both passing tag verification cleanup (remote directories confirmed nonexistent). No real SD card was inserted this time, so the `--real-card` items of L-40–L-42 were not executed; this read-only path had already been individually verified in a previous manual smoke test."
 
+#. provider: human-smoke-update
+#, reviewed
+msgid "2026-12-23 曾使用 `local,sftp,webdav` 三后端运行旧版流程：全部 78 项检查通过， 共享核心重构后三后端回归耗时约 37 秒，SFTP 与 WebDAV 隔离根目录均通过标记校验 清理。"
+msgstr "On 2026-12-23, the previous flow was run with the `local,sftp,webdav` three backends: all 78 checks passed, the three-backend regression after the shared-core refactor took about 37 seconds, and both SFTP and WebDAV isolated root directories passed marker verification cleanup."
+
+#. provider: human-smoke-update
+#. glossary-sig: 76bd91ddd6156c40c6d16e287c380d6b1676861538ab470094bc7bd8f2ee0263
+#, reviewed
+msgid "2026-12-25 在 Linux 开发机运行默认 `local` 后端（含新增配置/错误路径、混合媒体、 本地负向账本、Linux 平台专项）：全部 93 项检查通过，耗时约 29 秒。本次未连接 真实 NAS、未插入真实 SD 卡，因此 SFTP/WebDAV 与 L-60～L-62 未执行；Windows 实机项也未在本次执行，需按 [`windows-test-plan.md`](windows-test-plan.md) 复验。"
+msgstr "On 2026-12-25, the default `local` backend was run on a Linux development machine (including the new configuration/error paths, mixed media, local negative ledger, and Linux platform-specific checks): all 93 checks passed in about 29 seconds. No real NAS was connected and no real SD card was inserted, so SFTP/WebDAV and L-60–L-62 were not executed; Windows real-device items were also not executed this time and need re-verification according to [`windows-test-plan.md`](windows-test-plan.md)."
+
 msgid "21 GiB 级流式上传/哈希/审计内存有界，远端大小与哈希一致，临时文件清理"
 msgstr "21 GiB-class streaming upload/hash/audit with bounded memory; remote size matches hash; temporary files are cleaned up."
 
 #. glossary-sig: 11ca59eacd7d723ab751223f4b5ad560a7cf5814d341cb4135d7519812e2e1ab
 msgid "2（用法）/ 1（非相机卡）"
 msgstr "2 (Usage) / 1 (Non-camera card)"
+
+#. provider: human-smoke-update
+#, reviewed
+msgid "3 个媒体上传并哈希核验；侧车 `XMP` 只统计不复制；`verify-card` 为 `safe`、侧车总数为 1；`audit --hash` 干净 3 项"
+msgstr "3 media items are uploaded and hash-verified; the `XMP` sidecar is counted but not copied; `verify-card` is `safe` with sidecar total 1; `audit --hash` is clean with 3 items"
 
 msgid "3. GitHub Environment、受保护分支与标签"
 msgstr "3. GitHub Environment, Protected Branches, and Tags"
@@ -1377,6 +1391,11 @@ msgstr "4.1 Why default to full"
 msgid "4.1 会话探测"
 msgstr "4.1 Session Detection"
 
+#. provider: human-smoke-update
+#, reviewed
+msgid "4.1 全局命令、配置、错误路径与平台专项"
+msgstr "4.1 Global Commands, Configuration, Error Paths, and Platform-Specific Checks"
+
 msgid "4.1 全局命令与离线行为"
 msgstr "4.1 Global Commands and Offline Behavior"
 
@@ -1428,6 +1447,11 @@ msgstr "4.2 Local"
 msgid "4.2 校验时机与账本门控"
 msgstr "4.2 Timing of Verification and Ledger Control"
 
+#. provider: human-smoke-update
+#, reviewed
+msgid "4.2 每个后端重复的核心同步、核验与恢复流程"
+msgstr "4.2 Core Sync, Verification, and Recovery Flow Repeated per Backend"
+
 #. glossary-sig: 76bd91ddd6156c40c6d16e287c380d6b1676861538ab470094bc7bd8f2ee0263
 msgid "4.2 每个后端重复的核心同步与账本流程"
 msgstr "4.2 Core Sync and Ledger Process Repeated for Each Backend"
@@ -1466,6 +1490,12 @@ msgstr "4.3 Security Hardening"
 msgid "4.3 段的命名和原子写入"
 msgstr "4.3 Segment naming and atomic writing"
 
+#. provider: human-smoke-update
+#. glossary-sig: 76bd91ddd6156c40c6d16e287c380d6b1676861538ab470094bc7bd8f2ee0263
+#, reviewed
+msgid "4.3 混合媒体与本地负向账本场景"
+msgstr "4.3 Mixed Media and Local Negative Ledger Scenarios"
+
 msgid "4.3 通知后端"
 msgstr "4.3 Notification Backend"
 
@@ -1477,6 +1507,11 @@ msgstr "4.4 Deduplication and Convergence"
 
 msgid "4.4 反馈诊断命令"
 msgstr "4.4 Feedback Diagnostic Command"
+
+#. provider: human-smoke-update
+#, reviewed
+msgid "4.4 可选真实 SD 卡只读检查"
+msgstr "4.4 Optional Read-Only Check for Real SD Cards"
 
 msgid "4.4 未来移植顺序"
 msgstr "4.4 Future Porting Order"
@@ -2323,7 +2358,6 @@ msgid "G6. 不使用 `OPTIONS Allow` 头推断能力；服务端未声明的方�
 msgstr "G6. Does not use `OPTIONS Allow` header inference capability; server-declared methods that are not supported do not affect actual PUT/MKCOL/GET/HEAD/MOVE behavior."
 
 #. provider: human:reviewed
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 #, reviewed
 msgid "GHCR Timezone 变体"
 msgstr "GHCR Timezone Variant"
@@ -2335,7 +2369,6 @@ msgid "GHCR 预构建"
 msgstr "GHCR Pre-built"
 
 #. provider: human:reviewed
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 #, reviewed
 msgid "GHCR 预构建（默认）"
 msgstr "GHCR Pre-built (Default)"
@@ -2427,6 +2460,11 @@ msgstr "Immich: Configure the NAS photo directory as an External Library, read-o
 msgid "JPG 家族：`.jpg`、`.jpeg`、`.jpe`。"
 msgstr "JPG family: `.jpg`, `.jpeg`, `.jpe`."
 
+#. provider: human-smoke-update
+#, reviewed
+msgid "JPG/HEIF/视频/侧车计数正确；`media.include_videos: false` 时 `videos_enabled=false`、`media_total` 排除视频但保留 `video_count`"
+msgstr "JPG/HEIF/video/sidecar counts are correct; with `media.include_videos: false`, `videos_enabled=false`, `media_total` excludes videos while `video_count` is retained"
+
 msgid "JPG/JPEG/JPE + 常见 RAW；HEIF/HEIC/HIF 采用传输级支持"
 msgstr "JPG/JPEG/JPE + common RAW formats; HEIF/HEIC/HIF supported at the transfer level"
 
@@ -2438,6 +2476,11 @@ msgstr "JPG/RAW use `exifread` to read `Make` / `Model` / `DateTimeOriginal`; HE
 
 msgid "JPG/RAW/HEIF + DCIM 内常见视频；专业格式不做"
 msgstr "JPG/RAW/HEIF + DCIM contains common videos; professional formats are not processed"
+
+#. provider: human-smoke-update
+#, reviewed
+msgid "JSONL 包含 `started` 与 `uploaded=3` 的 `success`"
+msgstr "JSONL contains `started` and `success` with `uploaded=3`"
 
 #. glossary-sig: 743586d4ea778cbeb1c264b143702c606801ca7c75ff54771877ad51653d2774
 msgid "L0 依赖本地卡片清单。清单记录“某张卡上某个相对路径曾经对应哪个内容哈希”。如果路径、大小、mtime 都没有变化，该哈希仍是 `processed`，并且条目带有合法且未过期的完整哈希确认时间 `verified_ts`，就认为文件没有变化，直接跳过内容读取。"
@@ -2532,12 +2575,23 @@ msgstr "Manual Diagnosis of Linux udev / automount"
 msgid "Linux udev 自动触发、无参数 `sync`/`preview` 自动枚举"
 msgstr "Linux udev auto-trigger, no parameters `sync`/`preview` automatic enumeration"
 
+#. provider: human-smoke-update
+#, reviewed
+msgid "Linux udev 规则/systemd 实际安装、触发与 `--automount` 挂载/卸载"
+msgstr "Actual installation and triggering of Linux udev rules/systemd units and `--automount` mount/unmount"
+
 msgid "Linux udev 规则、systemd 服务/定时器安装"
 msgstr "Linux udev rules, systemd service/timer installation"
 
 #. glossary-sig: bbcad9456dcbb063677cb71e9c9a555e8d1985c3283879d10360cf0731ae6129
 msgid "Linux udev/systemd 安装、自动挂载/卸载、真实桌面声音与通知显示仍需按 [`../design/card-detection-design.md`](../design/card-detection-design.md)、 [`../design/audio-notification-design.md`](../design/audio-notification-design.md) 与 `scripts/diagnose-udev.sh` 手工验收；"
 msgstr "Linux udev/systemd installation, automount/unmount, and actual desktop sound/notification display still require manual acceptance according to [`../design/card-detection-design.md`](../design/card-detection-design.md), [`../design/audio-notification-design.md`](../design/audio-notification-design.md), and `scripts/diagnose-udev.sh`;"
+
+#. provider: human-smoke-update
+#. glossary-sig: bbcad9456dcbb063677cb71e9c9a555e8d1985c3283879d10360cf0731ae6129
+#, reviewed
+msgid "Linux udev/systemd 实际安装、自动挂载/卸载、真实桌面声音与通知显示仍需按 [`../design/card-detection-design.md`](../design/card-detection-design.md)、 [`../design/audio-notification-design.md`](../design/audio-notification-design.md) 与 `scripts/diagnose-udev.sh` 手工验收；"
+msgstr "Actual installation of Linux udev/systemd units, automount/unmount, and visible desktop sound/notification still require manual acceptance according to [`../design/card-detection-design.md`](../design/card-detection-design.md), [`../design/audio-notification-design.md`](../design/audio-notification-design.md), and `scripts/diagnose-udev.sh`;"
 
 msgid "Linux udev；Linux/Windows watch（单次或 loop）"
 msgstr "Linux udev; Linux/Windows watch (one-time or loop)"
@@ -2548,6 +2602,11 @@ msgstr "Deliver Linux and Windows versions as the same package;"
 #. glossary-sig: bbcad9456dcbb063677cb71e9c9a555e8d1985c3283879d10360cf0731ae6129
 msgid "Linux 卡片识别、udev、自动挂载/卸载、真实读卡器"
 msgstr "Linux card recognition, udev, automount/unmount, real card readers"
+
+#. provider: human-smoke-update
+#, reviewed
+msgid "Linux 平台专项"
+msgstr "Linux platform-specific checks"
 
 msgid "Linux 开发 udev 自动触发需要 systemd；只开发 `watch` 不需要 root。"
 msgstr "Linux development with udev auto-trigger requires systemd; developing only `watch` does not require root."
@@ -2963,6 +3022,11 @@ msgstr "SFTP performs normal synchronization"
 msgid "SFTP 清理通过严格主机密钥校验的 `ssh` 执行；WebDAV 清理复用 `devtools/probes/webdav_probe.py` 的认证/TLS 客户端递归 `DELETE`。"
 msgstr "SFTP cleanup is performed via `ssh` with strict host key verification; WebDAV cleanup reuses `devtools/probes/webdav_probe.py`'s authentication/TLS client to recursively `DELETE`."
 
+#. provider: human-smoke-update
+#, reviewed
+msgid "SFTP 清理通过严格主机密钥校验的 `ssh` 执行；WebDAV 清理复用 `devtools/probes/webdav_probe.py` 的认证/TLS 客户端递归 `DELETE`；"
+msgstr "SFTP cleanup is executed via `ssh` with strict host key verification; WebDAV cleanup reuses `devtools/probes/webdav_probe.py`'s authenticated/TLS client for recursive `DELETE`;"
+
 #. glossary-sig: 6358ed16657e2999b143ee258f01379cace2e581a2d9c6e3a5d1fd81dc55195f
 msgid "SFTP 的 `list_files` 使用 NUL 分隔输出，因此需要 GNU find；账本目录和照片目录都必须是执行 SSH 的用户可读写路径。WebDAV 通过 `PROPFIND Depth: 1` 递归列目录，账本段使用临时文件 `PUT` + `MOVE Overwrite: T` 原子替换。后端能力差异见 [`backend-architecture.md`](backend-architecture.md)。"
 msgstr "SFTP's `list_files` uses NUL-delimited output, thus requiring GNU find; both the ledger directory and the photo directory must be readable and writable by the user executing SSH. WebDAV lists directories recursively via `PROPFIND Depth: 1`, and ledger segments use temporary files `PUT` + `MOVE Overwrite: T` for atomic replacement. See [`backend-architecture.md`](backend-architecture.md) for differences in backend capabilities."
@@ -3040,7 +3104,6 @@ msgid "TestPyPI 是独立账号：在 <https://test.pypi.org/account/register/> 
 msgstr "TestPyPI is a separate account: register at <https://test.pypi.org/account/register/>;"
 
 #. provider: human:reviewed
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 #, reviewed
 msgid "Timezone extra 以独立官方镜像变体发布"
 msgstr "Timezone extra is released as an independent official image variant"
@@ -3181,6 +3244,11 @@ msgstr "Windows Toast failure"
 msgid "Windows Toast/气泡、`.cmd` 启动器、真实盘符枚举"
 msgstr "Windows Toast/bubbles, `.cmd` launcher, enumeration of actual drive letters"
 
+#. provider: human-smoke-update
+#, reviewed
+msgid "Windows Toast/气泡、真实盘符自动枚举、固定盘读卡器、真实读卡器硬件"
+msgstr "Windows Toast/balloon notifications, real drive-letter auto-enumeration, fixed-disk readers, and real reader hardware"
+
 #. glossary-sig: 76bd91ddd6156c40c6d16e287c380d6b1676861538ab470094bc7bd8f2ee0263
 msgid "Windows `watch` 回归：盘符识别、生命周期、账本、声音与通知"
 msgstr "Windows `watch` regression: drive letter recognition, lifecycle, ledger, sound, and notifications"
@@ -3242,6 +3310,11 @@ msgstr "Windows implementation details: A uniform non-blocking flag is used; blo
 
 msgid "Windows 实现编码约定（标准流、配置文件、外部钩子、通知文本清洗、换行一致）与测试/CI 兼容规则统一见 [`windows-compat.md`](windows-compat.md)；修改平台相关代码或测试前先阅读该文档。"
 msgstr "Windows implementation encoding conventions (standard streams, configuration files, external hooks, notification text cleaning, consistent line breaks) and unified testing/CI compatibility rules are detailed in [`windows-compat.md`](windows-compat.md); read this document before modifying platform-related code or tests."
+
+#. provider: human-smoke-update
+#, reviewed
+msgid "Windows 平台专项"
+msgstr "Windows platform-specific checks"
 
 msgid "Windows 平台分支、编码/标准流、通知、PowerShell 脚本、Windows 配置模板"
 msgstr "Windows platform branches, encoding/standard streams, notifications, PowerShell scripts, Windows configuration templates"
@@ -3910,7 +3983,6 @@ msgid "`--build-arg WITH_WEBDAV=1`，tag 使用 `-local-webdav` 后缀"
 msgstr "`--build-arg WITH_WEBDAV=1`, use the `-local-webdav` suffix for tags."
 
 #. provider: human:reviewed
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 #, reviewed
 msgid "`--build-arg WITH_WEBDAV=1`，tag 使用 `-local-webdav` 后缀；可与 `WITH_TIMEZONE=1` 组合"
 msgstr "`--build-arg WITH_WEBDAV=1`, use the `-local-webdav` suffix for tags; can be combined with `WITH_TIMEZONE=1`"
@@ -4114,6 +4186,11 @@ msgstr ""
 "`audit --hash --adopt` After discovering `unknown` files, it only generates `adopted` events for relative paths determined unregistered by the audit and passing filter conditions, adding unregistered files to the ledger; registered paths will not have duplicate events appended. This operation appends events but does not delete or rewrite existing ones. local/SFTP reuses hashes already computed in the audit phase, parsing metadata and generating events only for unknown paths; local calls its native `exiftool` via argv list, SFTP calls `exiftool` through a remote shell. When WebDAV lacks a remote shell, it merges into a single streaming scan: each candidate file is downloaded only once, all files compute SHA-256, and only unknown paths in the ledger additionally parse metadata and generate adopted events. `ledger import --from-nas` still performs full reconstruction of the photo root, differing semantically from `audit --hash --adopt` which targets only unknown paths. "
 "Authentication/permission/network errors abort without writing events; 404 files that disappear independently are skipped with logs recorded; local temporary files are deleted one by one."
 
+#. provider: human-smoke-update
+#, reviewed
+msgid "`audit --hash` 报 `Unregistered: 1`；删除后审计干净"
+msgstr "`audit --hash` reports `Unregistered: 1`; after deletion, audit is clean"
+
 msgid "`audit --hash` 支持流式下载计算；`audit --hash --adopt` 与 `ledger import --from-nas` 采用客户端扫描：单次下载计算哈希并解析元数据，需要本地临时磁盘空间"
 msgstr "`audit --hash` supports streaming download and computation; `audit --hash --adopt` and `ledger import --from-nas` use client-side scanning: compute hashes and parse metadata in a single download, requiring local temporary disk space"
 
@@ -4185,6 +4262,11 @@ msgstr "`cli/parser.py` defines only subcommands and parameters, without handlin
 msgid "`config init --profile client-local` 模板生成"
 msgstr "`config init --profile client-local` Template Generation"
 
+#. provider: human-smoke-update
+#, reviewed
+msgid "`config migrate --dry-run` 与写回"
+msgstr "`config migrate --dry-run` and write-back"
+
 msgid "`core/` 不导入任何 `nas_photosync.*`；`core/fsutil.py` 只使用标准库，提供私有权限、`O_NOFOLLOW`/普通文件校验、原子写与安全遍历原语；`core/filenames.py` 是文件名清洗、`host_id` 校验与控制字符转义的单一来源。"
 msgstr "`core/` does not import any `nas_photosync.*`; `core/fsutil.py` uses only the standard library, providing private permissions, `O_NOFOLLOW`/regular file validation, atomic writes, and safe traversal primitives; `core/filenames.py` is the single source for filename cleaning, `host_id` validation, and control character escaping."
 
@@ -4234,6 +4316,11 @@ msgstr "`devtools/release/check-wheel.py` checks the required data, prohibited c
 msgid "`devtools/release/check-wheel.py` 检查 wheel 的必需数据、禁止内容和 metadata（名称、Python 下限、版本，以及 `webdav` 可选依赖的 `Provides-Extra` / `Requires-Dist` 与基础依赖隔离）；`devtools/release/check-sdist.py` 检查 sdist 的必需用户脚本，并拒绝个人笔记、`docs/dev/archive/` 过程文档、`devtools/` 开发脚本、缓存、覆盖率与数据库文件。需要人工复核时："
 msgstr "`devtools/release/check-wheel.py` Checks the required data, prohibited content, and metadata of wheels (name, minimum Python version, version, as well as `webdav` optional dependencies' `Provides-Extra` / `Requires-Dist` and isolation from base dependencies); `devtools/release/check-sdist.py` Checks the required user scripts of sdist, and rejects personal notes, `docs/dev/archive/` process documentation, `devtools/` development scripts, cache, coverage, and database files. When manual review is required:"
 
+#. provider: human-smoke-update
+#, reviewed
+msgid "`devtools/smoke/` 共享核心：`flows`、`isolation`、`remotes`、`runner`、 `scenarios` 等模块，承载跨平台流程、混合媒体、负向路径与平台专项检查。"
+msgstr "`devtools/smoke/` shared core: `flows`, `isolation`, `remotes`, `runner`, `scenarios`, and other modules that host cross-platform workflows, mixed media, negative scenarios, and platform-specific checks."
+
 msgid "`devtools/smoke/functional_smoke.py`：统一跨平台入口；"
 msgstr "`devtools/smoke/functional_smoke.py`: Unified cross-platform entry point;"
 
@@ -4243,11 +4330,15 @@ msgstr "`devtools/smoke/linux_smoke.py`: Thin wrapper preserving the original Li
 msgid "`devtools/smoke/windows/run-win-functional-smoke.ps1`：Windows 薄包装，统一 控制台/管道 UTF-8 编码后调用共享 Python 入口。"
 msgstr "`devtools/smoke/windows/run-win-functional-smoke.ps1`: Thin Windows wrapper that invokes the shared Python entry point after standardizing console/pipeline UTF-8 encoding."
 
+#. provider: human-smoke-update
+#, reviewed
+msgid "`devtools/smoke/windows/run-win-functional-smoke.ps1`：Windows 薄包装，统一 控制台/管道 UTF-8 编码后调用共享 Python 入口；"
+msgstr "`devtools/smoke/windows/run-win-functional-smoke.ps1`: Thin Windows wrapper that invokes the shared Python entry point after standardizing console/pipeline UTF-8 encoding;"
+
 msgid "`docker build`，网络受限时配合 build-arg 与 host 网络"
 msgstr "`docker build`, use build-arg and host network when network access is restricted."
 
 #. provider: human:reviewed
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 #, reviewed
 msgid "`docker build`，网络受限时配合 build-arg 与 host 网络；本地补丁可使用 `-local-timezone` 等 tag"
 msgstr "`docker build`, use build-arg and host network when network access is restricted; local patches can use tags such as `-local-timezone`"
@@ -4264,13 +4355,11 @@ msgid "`docker.yml` 的 smoke job 在 PR 与手动触发时构建并校验默认
 msgstr "The smoke job of `docker.yml` builds and checks the default, WebDAV, and Timezone image variants on PRs and manual triggers; the publish job verifies that the tag belongs to the `origin/master` history and matches the version, then logs into GHCR and builds only the default image: stable versions are published as `<version>`, `<major>.<minor>`, and `:latest`, accompanied by provenance (`mode=max`) and SBOM attestation; pre-release versions (e.g., `v0.9.1rc1`) only publish an explicit `:<version>` pre-release tag and do not move `:latest`; no official `-webdav` or `-timezone` tags are published, and WebDAV and Timezone extras are enabled through local `WITH_WEBDAV=1` / `WITH_TIMEZONE=1` builds respectively;"
 
 #. provider: human:reviewed
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 #, reviewed
 msgid "`docker.yml` 的 smoke job 在 PR 与手动触发时构建并校验默认、WebDAV、Timezone 三个变体镜像；publish job 校验 tag 属于 `origin/master` 历史且版本一致后登录 GHCR 并同时构建默认镜像与 Timezone 变体：稳定版本默认镜像发布 `<version>`、`<major>.<minor>`、`:latest`，Timezone 变体发布 `<version>-timezone`、`<major>.<minor>-timezone`、`:latest-timezone`，两者都附带 provenance（`mode=max`）与 SBOM attestation；预发布版本（如 `v0.10.0rc1`）只发布明确的 `:<version>` 与 `:<version>-timezone` 预发布 tag，不移动 `:latest`、`:<major>.<minor>` 及其 `-timezone` tag；不发布官方 `-webdav` tag，WebDAV extra 仅通过本地 `WITH_WEBDAV=1` 构建启用；"
 msgstr "The smoke job of `docker.yml` builds and checks the default, WebDAV, and Timezone image variants on PRs and manual triggers; the publish job verifies that the tag belongs to the `origin/master` history and matches the version, then logs into GHCR and builds both the default image and the Timezone variant: stable versions publish the default image as `<version>`, `<major>.<minor>`, and `:latest`, and the Timezone variant as `<version>-timezone`, `<major>.<minor>-timezone`, and `:latest-timezone`, both accompanied by provenance (`mode=max`) and SBOM attestation; pre-release versions (e.g., `v0.10.0rc1`) only publish explicit `:<version>` and `:<version>-timezone` pre-release tags and do not move `:latest`, `:<major>.<minor>`, or their `-timezone` tags; no official `-webdav` tag is published, and the WebDAV extra is enabled only through local `WITH_WEBDAV=1` builds;"
 
 #. provider: human:reviewed
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 #, reviewed
 msgid "`docker.yml` 的 smoke job 在 PR 与手动触发时构建并校验默认、WebDAV、Timezone 三个变体镜像；publish job 校验 tag 属于 `origin/master` 历史且版本一致后登录 GHCR 并同时构建默认镜像与 Timezone 变体：稳定版本默认镜像发布 `<version>`、`<major>.<minor>`、`:latest`，Timezone 变体发布 `<version>-timezone`、`<major>.<minor>-timezone`、`:latest-timezone`，两者都附带 provenance（`mode=max`）与 SBOM attestation；预发布版本（如 `v0.9.1rc1`）只发布明确的 `:<version>` 与 `:<version>-timezone` 预发布 tag，不移动 `:latest`、`:<major>.<minor>` 及其 `-timezone` tag；不发布官方 `-webdav` tag，WebDAV extra 仅通过本地 `WITH_WEBDAV=1` 构建启用；"
 msgstr "The smoke job of `docker.yml` builds and checks the default, WebDAV, and Timezone image variants on PRs and manual triggers; the publish job verifies that the tag belongs to the `origin/master` history and matches the version, then logs into GHCR and builds both the default image and the Timezone variant: stable versions publish the default image as `<version>`, `<major>.<minor>`, and `:latest`, and the Timezone variant as `<version>-timezone`, `<major>.<minor>-timezone`, and `:latest-timezone`, both accompanied by provenance (`mode=max`) and SBOM attestation; pre-release versions (e.g., `v0.9.1rc1`) only publish explicit `:<version>` and `:<version>-timezone` pre-release tags and do not move `:latest`, `:<major>.<minor>`, or their `-timezone` tags; no official `-webdav` tag is published, and the WebDAV extra is enabled only through local `WITH_WEBDAV=1` builds;"
@@ -4336,6 +4425,11 @@ msgstr "`hooks.commands` is a list; by default, an empty list indicates it is di
 msgid "`httpx`（BSD 许可，与项目 GPL-3.0-or-later 兼容）"
 msgstr "`httpx` (BSD license, compatible with the project's GPL-3.0-or-later)"
 
+#. provider: human-smoke-update
+#, reviewed
+msgid "`ignore --path` 与 `verify-card --strict-ignored`"
+msgstr "`ignore --path` and `verify-card --strict-ignored`"
+
 msgid "`ignore` / `restore` 维护命令"
 msgstr "`ignore` / `restore` maintenance commands"
 
@@ -4366,6 +4460,17 @@ msgstr "`inspect` Reads standard USB drive directory"
 msgid "`inspect` 读取模拟相机卡"
 msgstr "`inspect` Reads simulated camera card"
 
+#. provider: human-smoke-update
+#, reviewed
+msgid "`inspect` 读取混合媒体卡与视频开关"
+msgstr "`inspect` reads mixed media card and video switch"
+
+#. provider: human-smoke-update
+#. glossary-sig: 11ca59eacd7d723ab751223f4b5ad560a7cf5814d341cb4135d7519812e2e1ab
+#, reviewed
+msgid "`inspect` 读取相机卡 / 空 DCF 卡 / 普通 U 盘"
+msgstr "`inspect` reads camera card / empty DCF card / regular USB drive"
+
 msgid "`inspect` 读取真实卡"
 msgstr "`inspect` reads the actual card"
 
@@ -4378,6 +4483,11 @@ msgstr "`known_hosts` host key missing"
 #. glossary-sig: 172502ee8781b7ff42d44670b6ccbf20de03b976be916aebd3dbde9a749774c0
 msgid "`ledger import --from-nas` 可以从 NAS 现存照片重建账本：扫描照片根、计算 SHA-256、读取媒体时间、生成 `adopted` 事件、推送新段、更新本地缓存。但它无法恢复已经删除的照片记录。因此账本在 NAS 和本地各保留一份，互为副本；照片数据集的 ZFS 快照、异地备份等由 NAS 系统管理，不在 NAS PhotoSync 范围。如果 NAS 和本地镜像同时丢失，只能重建“现存照片”的账本，已删除照片可能被重新上传。这是本方案唯一的硬边界。"
 msgstr "`ledger import --from-nas` The ledger can be rebuilt from existing photos on the NAS: scan the photo root, compute SHA-256, read media timestamps, generate `adopted` events, push new segments, and update the local cache. However, it cannot recover records of photos that have already been deleted. Therefore, a copy of the ledger is maintained separately on both the NAS and locally; ZFS snapshots and off-site backups of the photo dataset are managed by the NAS system and fall outside the scope of NAS PhotoSync. If both the NAS and local mirrors are lost simultaneously, only the ledger for \"existing photos\" can be rebuilt, and deleted photos may be re-uploaded. This is the sole hard boundary of this solution."
+
+#. provider: human-smoke-update
+#, reviewed
+msgid "`ledger pull --force` 与 `ledger export`"
+msgstr "`ledger pull --force` and `ledger export`"
 
 msgid "`ledger pull` 与 `ledger export`"
 msgstr "`ledger pull` and `ledger export`"
@@ -4418,6 +4528,11 @@ msgstr "`master` Enable branch protection/ruleset: prohibit force push and delet
 
 msgid "`media.include_videos: false` 且有视频"
 msgstr "`media.include_videos: false` and contains videos"
+
+#. provider: human-smoke-update
+#, reviewed
+msgid "`media.include_videos: false` 同步混合卡"
+msgstr "Sync mixed card with `media.include_videos: false`"
 
 msgid "`media/`（扩展名常量在 `core/media.py`，安全哈希原语在 `media/hashing.py`）"
 msgstr "`media/` (extension constants in `core/media.py`, secure hash primitives in `media/hashing.py`)"
@@ -4490,6 +4605,12 @@ msgstr "`preview --json` Offline Preview"
 msgid "`preview --json` 读取真实卡"
 msgstr "`preview --json` reads the actual card"
 
+#. provider: human-smoke-update
+#. glossary-sig: 11ca59eacd7d723ab751223f4b5ad560a7cf5814d341cb4135d7519812e2e1ab
+#, reviewed
+msgid "`preview --json` 预览相机卡与混合卡"
+msgstr "`preview --json` previews camera card and mixed media card"
+
 msgid "`preview` 与 `sync --dry-run` 输出同类预览信息，差异是数据新鲜度与验证范围。如果在线 dry-run 因 NAS 不可达、主机密钥缺失或认证失败而失败，日志中应提示可使用 `nasphotosync preview` 做本地预览。"
 msgstr "`preview` and `sync --dry-run` output similar preview information; the difference lies in data freshness and verification scope. If an online dry-run fails due to NAS inaccessibility, missing host key, or authentication failure, the logs should indicate that `nasphotosync preview` can be used for local preview."
 
@@ -4561,6 +4682,17 @@ msgstr "`release.yml` triggers official PyPI releases only on `push` `v*` tag ev
 #. glossary-sig: b04b9b384ff59f63ee8a9c7b762ff29c1f2896bec78fb943af57a9bdc70f47c5
 msgid "`restore <hash>` 追加 `forgotten` 事件（状态版本递增），下一次插卡允许上传；上传成功后追加 `uploaded` 事件。批量恢复 `present=0` 的照片使用 `restore --missing --yes`，必须加 `--yes` 避免误操作。`ignore <hash>` 或 `ignore --path FILE` 写入 `ignored` 事件，状态为 `processed`，以后不再上传；带 `--path` 时会在本地计算 SHA-256，并把文件名写入事件的 `name` 字段，但被忽略的照片不会成为已知位置。"
 msgstr "`restore <hash>` appends a `forgotten` event (with an incremented status version), allowing upload on the next card insertion; upon successful upload, a `uploaded` event is appended. Batch restoring `present=0` photos uses `restore --missing --yes` and must include `--yes` to prevent accidental operations. Writing `ignore <hash>` or `ignore --path FILE` generates a `ignored` event with status `processed` and prevents future uploads; when `--path` is present, SHA-256 is calculated locally and the filename is written into the event's `name` field, but ignored photos do not become known locations."
+
+#. provider: human-smoke-update
+#, reviewed
+msgid "`restore HASH` 与重新上传"
+msgstr "`restore HASH` and re-upload"
+
+#. provider: human-smoke-update
+#. glossary-sig: 76bd91ddd6156c40c6d16e287c380d6b1676861538ab470094bc7bd8f2ee0263
+#, reviewed
+msgid "`restore` 写入 1 条 forgotten 事件；核验变为 `not_safe`/`forgotten=1`；同步重新上传 1 张；核验恢复 `safe`/`backed_up=4`；`audit` 文件与账本位置均为 5、`processed=5`、`present=5`"
+msgstr "`restore` writes 1 forgotten event; verification becomes `not_safe`/`forgotten=1`; sync re-uploads 1 item; verification returns to `safe`/`backed_up=4`; `audit` reports 5 files and ledger locations, `processed=5`, `present=5`"
 
 msgid "`restore` 或重新同步"
 msgstr "`restore` or resync"
@@ -4665,11 +4797,22 @@ msgstr "`strict` prioritizes ensuring \"no false positives\"; `balanced` priorit
 msgid "`sync --dry-run --json` 读取真实卡"
 msgstr "`sync --dry-run --json` reads the actual card"
 
+#. provider: human-smoke-update
+#, reviewed
+msgid "`sync --dry-run --json` 零写入预演"
+msgstr "`sync --dry-run --json` zero-write preview"
+
 msgid "`sync --dry-run` / `watch --dry-run` 归入成功类通知，标题带 dry-run 前缀；`preview` 是独立本地只读诊断命令，不调用反馈，不播放声音、不发送桌面通知、不触发外部钩子。"
 msgstr "`sync --dry-run` / `watch --dry-run` belong to success-class notifications, with \"dry-run\" prefixes in titles; `preview` is an independent local read-only diagnostic command that does not invoke feedback, play sounds, send desktop notifications, or trigger external hooks."
 
 msgid "`sync --dry-run` / `watch --dry-run` 运行结束；`preview` 不触发任何钩子"
 msgstr "`sync --dry-run` / `watch --dry-run` finishes execution; `preview` does not trigger any hooks"
+
+#. provider: human-smoke-update
+#. glossary-sig: b04b9b384ff59f63ee8a9c7b762ff29c1f2896bec78fb943af57a9bdc70f47c5
+#, reviewed
+msgid "`sync --dry-run` 前后对比本地业务状态与远程目录树快照，验证零写入。"
+msgstr "Compare local business state and remote directory tree snapshots before and after `sync --dry-run` to verify zero writes."
 
 #. glossary-sig: 76bd91ddd6156c40c6d16e287c380d6b1676861538ab470094bc7bd8f2ee0263
 msgid "`sync --mount-point /Volumes/<CARD>` 的核心扫描、哈希、账本、SSH/本地后端大概率可用；`watch` 不识别 `/Volumes`，需要未来补挂载发现；卸载需要 `diskutil`；通知/声音需要 `osascript`/`afplay` 后端；`audit` 的 `ionice` 可能缺失，需要降级；没有 udev，只能轮询。"
@@ -4693,8 +4836,23 @@ msgstr "`sync` / `watch` / locks / hooks"
 msgid "`sync` / 无子命令 / `sync --udev` 在得到同步结果后触发一次结果事件；实际卸载成功时再触发 `ejected`。"
 msgstr "`sync` / No subcommands / `sync --udev` triggers a result event once after obtaining the synchronization result; it triggers `ejected` again upon successful actual unmounting."
 
+#. provider: human-smoke-update
+#, reviewed
+msgid "`sync` 未知设备"
+msgstr "`sync` with unknown device"
+
+#. provider: human-smoke-update
+#, reviewed
+msgid "`sync` 目标照片目录不可写"
+msgstr "`sync` with unwritable target photo directory"
+
 msgid "`system install-udev --automount` 渲染包内 automount drop-in，并把 `platforms/mounting.py` 安装为 root 所有的独立 helper。设计要点是：同步主体仍以普通用户运行；root 前缀只调用固定路径 helper，不执行用户可写 venv/项目目录中的 Python；helper 自包含、只依赖标准库和绝对路径系统工具；挂载根/挂载点权限与只读挂载选项限制其他本地用户访问；服务退出后清理 helper 自己创建的挂载，不触发程序卸载通知。具体识别/udev 设计见 [`design/card-detection-design.md`](design/card-detection-design.md)，安全控制与信任边界见 [`security-hardening.md`](security-hardening.md) SEC-03/SEC-08。"
 msgstr "`system install-udev --automount` renders an automount drop-in within the package and installs `platforms/mounting.py` as a standalone helper owned by root. Key design points are: the synchronization main process still runs as a regular user; the root-prefixed component only calls the fixed-path helper and does not execute Python in user-writable venv/project directories; the helper is self-contained, depending only on the standard library and absolute-path system tools; mount root/mount point permissions and read-only mount options restrict access by other local users; after the service exits, it cleans up mounts created by the helper itself without triggering program uninstall notifications. Specific identification/udev design can be found in [`design/card-detection-design.md`](design/card-detection-design.md), and security controls/trust boundaries are in [`security-hardening.md`](security-hardening.md) SEC-03/SEC-08."
+
+#. provider: human-smoke-update
+#, reviewed
+msgid "`system status` 与 install/uninstall `--dry-run` 退出 0 且报告零修改；`watch --loop` 收到 SIGTERM 返回 0、SIGINT 返回 130"
+msgstr "`system status` and install/uninstall `--dry-run` exit 0 and report no changes; `watch --loop` returns 0 on SIGTERM and 130 on SIGINT"
 
 msgid "`target/` 只依赖 `core/` 与可选第三方库，不导入 `media/`、`source/`、`sync/`、`app/`。模块职责："
 msgstr "`target/` depends only on `core/` and optional third-party libraries, and does not import `media/`, `source/`, `sync/`, `app/`. Module responsibilities:"
@@ -4797,6 +4955,16 @@ msgstr "`verify-card` read-only verification"
 msgid "`verify-card` 始终扫描视频，不受 `media.include_videos` 影响。原因是用户要格式化的是整张卡，不是“当前配置愿意同步的那部分”；如果配置关闭了视频，视频不会被上传，核验时应显示为 `not_uploaded`，而不是静默从统计中消失。报告会附带警告，提示用户要么开启视频同步，要么显式接受视频不备份。"
 msgstr "`verify-card` always scans videos, unaffected by `media.include_videos`. This is because the user intends to format the entire card, not just \"the portion currently configured for synchronization\"; if video synchronization is disabled in the configuration, videos will not be uploaded and should appear as `not_uploaded` during verification, rather than silently disappearing from the statistics. The report will include a warning advising the user to either enable video synchronization or explicitly accept that videos will not be backed up."
 
+#. provider: human-smoke-update
+#, reviewed
+msgid "`verify-card` 报 `missing_on_nas=1`；`audit` 报 `Missing: 1`；`reconcile` 报 `missing=1`；`restore --missing --yes` 后同步重新上传并恢复 `safe`"
+msgstr "`verify-card` reports `missing_on_nas=1`; `audit` reports `Missing: 1`; `reconcile` reports `missing=1`; after `restore --missing --yes`, sync re-uploads and verification returns to `safe`"
+
+#. provider: human-smoke-update
+#, reviewed
+msgid "`verify-card` 报 `remote_size_mismatch=1`；`audit` 报 `Changed content: 1`；恢复原内容后审计干净"
+msgstr "`verify-card` reports `remote_size_mismatch=1`; `audit` reports `Changed content: 1`; after restoring original content, audit is clean"
+
 #. glossary-sig: f1c8d7071e4183b3f75dfd22dfed2761e3b1f33cc30aeb1395b3c26da4272f83
 msgid "`verify-card` 是“格式化前的只读安检”：默认现场完整哈希卡上每个受支持媒体文件，逐文件对照 NAS 账本与远端位置；只有全部证明存在且一致时才返回 `safe`。它不修复、不上传、不写卡、不写账本，`quick` / `offline` 只提供明确标注的有限结论。在线结论以受信任的 NAS 账本和目录状态为前提，被攻陷的 NAS 不提供可信备份证明。"
 msgstr "`verify-card` is a \"read-only security check before formatting\": by default, it performs an on-site full hash of each supported media file on the card, comparing each file against the NAS ledger and remote location; it only returns `safe` if all proofs of existence and consistency are satisfied. It neither repairs, uploads, writes to the card, nor writes to the ledger, while `quick` / `offline` provide only limited conclusions with explicit annotations. Online conclusions assume a trusted NAS ledger and directory state; a compromised NAS cannot provide credible backup proof."
@@ -4813,6 +4981,11 @@ msgstr "The `safe` of `verify-card` is a check for consistency with **trusted NA
 
 msgid "`verify-card` 输出 `remote_content_not_hashed` 区分远端大小确认与内容哈希确认，新增 `manifest_permissions_untrusted` / `ledger_cache_permissions_untrusted`；`--quick`/`--offline` 最高 `likely_safe`。同用户或被攻陷 NAS 仍为已知边界，由滚动校验、全量哈希与 full `verify-card` 兜底。见 [`design/fast-skip-design.md`](design/fast-skip-design.md)、[`design/verify-card-design.md`](design/verify-card-design.md)。"
 msgstr "`verify-card` output distinguishes remote size confirmation from content hash confirmation using `remote_content_not_hashed`; adds `manifest_permissions_untrusted` / `ledger_cache_permissions_untrusted`; `--quick`/`--offline` max out at `likely_safe`. Even with the same user or a compromised NAS, it remains a known boundary, backed by rolling verification, full hashing, and full `verify-card`. See [`design/fast-skip-design.md`](design/fast-skip-design.md), [`design/verify-card-design.md`](design/verify-card-design.md)."
+
+#. provider: human-smoke-update
+#, reviewed
+msgid "`verify-card` 错误/不完整/超范围场景"
+msgstr "`verify-card` error/incomplete/out-of-scope scenarios"
 
 msgid "`verify-card`、`preview` 与维护任务默认阻塞等待；`inspect` / `doctor` / `system` 不持锁。"
 msgstr "`verify-card`, `preview` and maintenance tasks block and wait by default; `inspect` / `doctor` / `system` do not hold locks."
@@ -4841,6 +5014,11 @@ msgstr "The synchronization result of `watch` / `watch --loop` is still triggere
 #. glossary-sig: 610f6b53fbfe17079830bb208548a13a7256035101c6b65d0a2999306d917205
 msgid "`watch` / `watch --loop` 的配置错误、预检失败、等待超时归入 `failure`，使用 `status` 区分："
 msgstr "Configuration errors for `watch` / `watch --loop`, preflight failures, and wait timeouts are grouped under `failure`; use `status` to distinguish:"
+
+#. provider: human-smoke-update
+#, reviewed
+msgid "`watch` 单次/`--loop` 对普通 U 盘超时"
+msgstr "`watch` single/`--loop` timeout on regular USB drive"
 
 msgid "`watch` 单次/常驻与反馈"
 msgstr "`watch` Single-Run/Resident and Feedback"
@@ -4949,7 +5127,6 @@ msgid "environment 名称必须与 PyPI/TestPyPI 页面填写的完全一致（�
 msgstr "The environment names must match exactly (case-sensitive) what is entered on the PyPI/TestPyPI pages."
 
 #. provider: human:reviewed
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 #, reviewed
 msgid "environment 审批、分支/tag 保护与签名属于仓库外部设置，操作要求见 [`release-setup.md`](release-setup.md) §3，设计理由见 [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md) §6；发布 workflow 已随 0.8.0（2026-12-20）、0.9.0（2026-12-21）、0.9.1（2026-12-22）与 0.10.0（2026-12-24）的 TestPyPI 演练、正式 PyPI/GHCR 发布与 SSH 签名 tag 完成线上验证。"
 msgstr "Environment approvals, branch/tag protection, and signing are external repository settings; operational requirements are detailed in [`release-setup.md`](release-setup.md) §3, and design rationale in [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md) §6; release workflows have been validated online through TestPyPI drills and official PyPI/GHCR/SSH-signed tag releases for versions 0.8.0 (2026-12-20), 0.9.0 (2026-12-21), 0.9.1 (2026-12-22), and 0.10.0 (2026-12-24)."
@@ -5092,7 +5269,6 @@ msgid "outbox 非空时警告并至少 `incomplete`，因为远端账本可能�
 msgstr "Issue a warning and perform at least `incomplete` when outbox is non-empty, as the remote ledger may lack local events; do not push automatically, maintaining read-only status."
 
 #. provider: human:reviewed
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 #, reviewed
 msgid "publish job 以 `WITH_TIMEZONE=1` 同时构建；tag 在默认标签后追加 `-timezone`（稳定版本含 `<major>.<minor>-timezone` 与 `:latest-timezone`）"
 msgstr "The publish job builds simultaneously with `WITH_TIMEZONE=1`; tags append `-timezone` to the default tags (stable versions include `<major>.<minor>-timezone` and `:latest-timezone`)"
@@ -6142,7 +6318,6 @@ msgid "主力 Docker 场景是 NAS 本机 local；WebDAV 容器只是边缘补�
 msgstr "The primary Docker scenario is local on the NAS; WebDAV containers serve only as edge cases and do not expand the release or support matrix."
 
 #. provider: human:reviewed
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 #, reviewed
 msgid "主力场景是 NAS 本机 local，WebDAV 是边缘路径；可与 Timezone 组合本地构建"
 msgstr "The primary scenario is local on the NAS; WebDAV is an edge path; can be combined with Timezone for local builds"
@@ -6256,7 +6431,6 @@ msgid "仅推送 `v*` 标签触发发布；PR/手动触发只运行无凭据冒�
 msgstr "Only pushes with `v*` tags trigger a release; PRs/manual triggers run only smoke tests without credentials."
 
 #. provider: human:reviewed
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 #, reviewed
 msgid "仅推送 `v*` 标签触发发布；PR/手动触发只运行无凭据冒烟（覆盖默认、WebDAV、Timezone 三个变体）"
 msgstr "Only pushes of `v*` tags trigger publishing; PRs/manual triggers run only credential-free smoke tests (covering default, WebDAV, and Timezone variants)"
@@ -6323,6 +6497,11 @@ msgstr "The following items do not block daily use of the current version, but s
 
 msgid "以下命令默认在代码工作副本根目录执行，并使用测试配置 `$Cfg` 与测试根 `$TestRoot`。每条命令执行后查看 `$LASTEXITCODE`。"
 msgstr "The following commands are executed by default in the root directory of the code working copy, using test configuration `$Cfg` and test root `$TestRoot`. After each command is executed, check `$LASTEXITCODE`."
+
+#. provider: human-smoke-update
+#, reviewed
+msgid "以下场景使用独立的本地后端隔离环境，不访问真实 NAS："
+msgstr "The following scenarios use separate local-backend isolated environments and do not access a real NAS:"
 
 #. glossary-sig: b9d74e21035f8fa52656d7aab99f52f3c386981eabda56a0503a8cb4cff3716f
 msgid "以下情况全部进入 L2：没有 L0/L1 命中；卡片未知或清单未初始化；卡片标识不可靠；元数据有歧义；同一 basename 在当前卡出现多次；媒体时间缺失、读取失败或退化；清单 hash 不在 `processed` 中；清单条目缺少合法 `verified_ts` 或超过 TTL；清单/缓存权限或属主异常；用户指定 `--full-hash` / `--no-fast-path` 或配置 `fast_skip.known: off`；滚动校验发现不一致；任意内部异常。"
@@ -6487,7 +6666,6 @@ msgid "例如 0.9.0 -> 0.9.1；按实际变更选择，自动更新 pyproject.to
 msgstr "For example, 0.9.0 -> 0.9.1; select based on actual changes, and automatically update pyproject.toml and uv.lock"
 
 #. provider: human:reviewed
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 #, reviewed
 msgid "例如 0.9.1 -> 0.10.0；按实际变更选择，自动更新 pyproject.toml 与 uv.lock"
 msgstr "For example, 0.9.1 -> 0.10.0; select based on actual changes, and automatically update pyproject.toml and uv.lock"
@@ -6668,6 +6846,11 @@ msgstr "Allows waiting for the mount point for up to 10 seconds; for non-camera 
 msgid "元数据方案无法保证"
 msgstr "Metadata scheme cannot guarantee"
 
+#. provider: human-smoke-update
+#, reviewed
+msgid "先删除 `cache.db`；重建退出 0 且报告本地镜像回放；重建后 `processed=3`、`present=3`"
+msgstr "Delete `cache.db` first; rebuild exits 0 and reports local mirror replay; after rebuild `processed=3`, `present=3`"
+
 msgid "先完成 Windows CI 与本地静态检查，再到实机执行相关 R 项与功能冒烟"
 msgstr "First complete Windows CI and local static checks, then perform relevant R items and functional smoke tests on actual devices"
 
@@ -6706,6 +6889,16 @@ msgstr "Entry point: Root URL / With path prefix"
 
 msgid "入口策略映射："
 msgstr "Entry Strategy Mapping:"
+
+#. provider: human-smoke-update
+#, reviewed
+msgid "全局检查使用名称含空格与中文（如 `aux local 中文 空格`）的隔离目录，覆盖 含空格/非 ASCII 路径；"
+msgstr "Global checks use an isolated directory whose name contains spaces and Chinese (such as `aux local 中文 空格`) to cover paths with spaces/non-ASCII characters;"
+
+#. provider: human-smoke-update
+#, reviewed
+msgid "全局检查在含空格与非 ASCII 的隔离目录下全部通过"
+msgstr "All global checks pass under an isolated directory containing spaces and non-ASCII characters"
 
 msgid "全部"
 msgstr "All"
@@ -6842,6 +7035,12 @@ msgstr "Built-in mmc/SD card reader partitions;"
 msgid "内置读卡器"
 msgstr "Built-in card reader"
 
+#. provider: human-smoke-update
+#. glossary-sig: 9f6fde8ec0284fc64d3bc505c414463bc022bbf0c182736451a0272a66007ae0
+#, reviewed
+msgid "冒烟只做真实卡只读检查；上传/卸载按卡片检测与 Windows 测试计划实机验收"
+msgstr "Smoke only performs read-only checks on real cards; upload/unmount are verified on real devices according to card detection and the Windows test plan"
+
 msgid "写 <seq>-<basename>.part → flush"
 msgstr "Write <seq>-<basename>.part → flush"
 
@@ -6865,6 +7064,11 @@ msgstr "Write ledger"
 
 msgid "冲突后 `audit --hash`"
 msgstr "After conflict `audit --hash`"
+
+#. provider: human-smoke-update
+#, reviewed
+msgid "冲突后 `audit --hash`、`status` 与 `verify-card`"
+msgstr "Post-conflict `audit --hash`, `status`, and `verify-card`"
 
 msgid "冲突后 `status` 与 `verify-card`"
 msgstr "After conflict `status` and `verify-card`"
@@ -6943,6 +7147,11 @@ msgstr "Removed capacity and filename pattern configurations."
 msgid "删除废片"
 msgstr "Delete discarded photos"
 
+#. provider: human-smoke-update
+#, reviewed
+msgid "删除本地 NAS 文件后的核验/审计/对账/恢复"
+msgstr "Verification/audit/reconcile/recovery after deleting a local NAS file"
+
 msgid "删除照片不删除事件：“处理过”是历史事实，删除文件不应触发重传。"
 msgstr "Delete photos without deleting events: \"Processed\" is a historical fact; deleting files should not trigger retransmission."
 
@@ -6977,6 +7186,12 @@ msgstr "Features"
 
 msgid "功能冒烟与已有自动化测试存在少量用户行为重合，但目的不同："
 msgstr "Functional smoke tests and existing automated tests share some user behaviors but serve different purposes:"
+
+#. provider: human-smoke-update
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "功能冒烟在 Windows 上自动覆盖含空格/中文路径、盘符绝对路径形式、`scripts\\nas-photosync-watch.cmd --help` 参数透传与非法配置编码；真实盘符自动枚举、固定盘读卡器、Toast/气泡与通知显示仍按本计划手工验证。"
+msgstr "Functional smoke on Windows automatically covers paths with spaces/Chinese, absolute drive-letter path form, `scripts\\nas-photosync-watch.cmd --help` argument forwarding, and invalid configuration encoding; real drive-letter auto-enumeration, fixed-disk readers, Toast/balloon notifications, and notification display still require manual verification according to this plan."
 
 msgid "功能冒烟定位"
 msgstr "Functional smoke testing"
@@ -7243,7 +7458,6 @@ msgid "发布 job 启用 provenance/SBOM"
 msgstr "Publish job enables provenance/SBOM"
 
 #. provider: human:reviewed
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 #, reviewed
 msgid "发布 workflow 仅在推送 v* tag 时推镜像；publish 校验 tag 祖先与版本一致；稳定版本更新 latest 与 Timezone 对应 `-timezone` tag，预发布只产生明确预发布 tag（含 `-timezone`）；默认与 Timezone 镜像附带 provenance/SBOM，不发布官方 `-webdav` tag。"
 msgstr "Release workflow pushes images only when v* tags are pushed; publish verifies tag ancestry matches version; stable versions update latest and the Timezone `-timezone` tag, pre-releases generate only explicit pre-release tags (including `-timezone`); default and Timezone images carry provenance/SBOM, and no official `-webdav` tag is published."
@@ -7302,7 +7516,6 @@ msgid "发现不知道密钥的账本改写"
 msgstr "Detects ledger rewriting without knowing the key"
 
 #. provider: human:reviewed
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 #, reviewed
 msgid "发现元数据问题先修代码，重新 bump 一个预发布版本（如 `0.10.0rc2`），不要覆盖已上传文件。"
 msgstr "If metadata issues are found, revise the code first and bump a pre-release version again (e.g., `0.10.0rc2`), without overwriting uploaded files."
@@ -7328,6 +7541,11 @@ msgstr "Supported extensions but size is 0"
 #. glossary-sig: b04b9b384ff59f63ee8a9c7b762ff29c1f2896bec78fb943af57a9bdc70f47c5
 msgid "另需在**清除 `PYTHONUTF8` / `PYTHONIOENCODING`** 的普通 PowerShell 会话中运行编码子集，验证测试自洽而非依赖全局 UTF-8 环境；CI 的 `test-windows` 作业整体在 `PYTHONUTF8=0` 下运行完整测试套件，并在 Linux/Windows runner 上确保 `openssl` 在 `PATH` 中，避免自签证书 TLS 探测用例被跳过。`run-win-smoke.ps1` 默认会为子进程设置 `PYTHONUTF8=1`，验证非 UTF-8 环境时需显式加 `-KeepPythonEnv` 保留当前未设置状态："
 msgstr "Additionally, run a coding subset in a regular PowerShell session that **clears `PYTHONUTF8` / `PYTHONIOENCODING`** to verify test self-consistency rather than relying on the global UTF-8 environment; CI's `test-windows` job runs the complete test suite under `PYTHONUTF8=0` and ensures on Linux/Windows runners that `openssl` is within `PATH` to prevent TLS probe use cases for self-signed certificates from being skipped. `run-win-smoke.ps1` defaults to setting `PYTHONUTF8=1` for child processes; when verifying non-UTF-8 environments, explicitly add `-KeepPythonEnv` to preserve the current unset state:"
+
+#. provider: human-smoke-update
+#, reviewed
+msgid "只上传 JPG/HEIF 2 项；`verify-card` 退出 1、`not_safe`、视频 `not_uploaded=1`，警告含 `videos_disabled_by_config`"
+msgstr "Only 2 items (JPG/HEIF) are uploaded; `verify-card` exits 1, is `not_safe`, reports video `not_uploaded=1`, and includes `videos_disabled_by_config` warning"
 
 msgid "只上传到 NAS 目录；相册应用自己扫描"
 msgstr "Uploads only to the NAS directory; the photo app scans it itself"
@@ -7498,7 +7716,6 @@ msgid "可选 Timezone 镜像内容"
 msgstr "Optional Timezone image content"
 
 #. provider: human:reviewed
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 #, reviewed
 msgid "可选 Timezone 镜像内容与发布"
 msgstr "Optional Timezone image content and release"
@@ -7542,6 +7759,17 @@ msgstr "Merge process: Push the branch then open a Draft PR and wait for CI to t
 
 msgid "合成卡、重复内容卡、空卡和普通 U 盘目录都由脚本生成；"
 msgstr "Synthetic card, duplicate content card, empty card, and regular USB drive directories are all generated by the script;"
+
+#. provider: human-smoke-update
+#, reviewed
+msgid "合成卡路径为盘符绝对路径；`scripts\\nas-photosync-watch.cmd --help` 退出 0 并透传 `--timeout`"
+msgstr "Synthetic card path is an absolute drive-letter path; `scripts\\nas-photosync-watch.cmd --help` exits 0 and forwards `--timeout`"
+
+#. provider: human-smoke-update
+#. glossary-sig: 11ca59eacd7d723ab751223f4b5ad560a7cf5814d341cb4135d7519812e2e1ab
+#, reviewed
+msgid "合成卡（相机卡、空卡、普通 U 盘、重复内容卡、混合媒体卡、DCIM 外媒体卡） 都由脚本生成；"
+msgstr "Synthetic cards (camera card, empty card, regular USB drive, duplicate content card, mixed media card, and out-of-DCIM media card) are all generated by the script;"
 
 msgid "同一 `card_id` 出现容量明显不一致：视为克隆/异常卡，回退全量。"
 msgstr "If the same `card_id` shows significantly inconsistent capacity: treat it as a cloned/abnormal card and fall back to full hashing."
@@ -7667,6 +7895,11 @@ msgstr "No; `--adopt` will append events"
 
 msgid "含义"
 msgstr "Meaning"
+
+#. provider: human-smoke-update
+#, reviewed
+msgid "含空格/中文隔离路径"
+msgstr "Isolated paths containing spaces/Chinese"
 
 msgid "含空格与非 ASCII 路径"
 msgstr "Paths with Spaces and Non-ASCII Characters"
@@ -7838,6 +8071,11 @@ msgstr "After fetching the ledger and before calculating photo hashes, the uploa
 
 msgid "在操作锁内同步一次。"
 msgstr "Synchronize once within the operational lock."
+
+#. provider: human-smoke-update
+#, reviewed
+msgid "在照片根加入未登记文件"
+msgstr "Add an unregistered file under the photo root"
 
 msgid "在线只读预演，不向 NAS 写入"
 msgstr "Online read-only dry run that does not write to the NAS."
@@ -8315,19 +8553,16 @@ msgid "完整文档地图与单一事实来源见 [`docs/README.md`](https://git
 msgstr "For the complete document map and single source of truth, see [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md) (GitHub repository file). Common development entry points: [`architecture.md`](architecture.md), [`testing.md`](testing.md), [`windows-compat.md`](windows-compat.md), [`roadmap.md`](roadmap.md), [`security-hardening.md`](security-hardening.md), [`release.md`](release.md), [`release-setup.md`](release-setup.md), `design/*-design.md`, [`test-plans/`](test-plans/README.md)."
 
 #. provider: human:reviewed
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 #, reviewed
 msgid "官方发布 Timezone 变体，不发布官方 `-webdav` tag"
 msgstr "Publish an official Timezone variant; do not publish an official `-webdav` tag"
 
 #. provider: human:reviewed
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 #, reviewed
 msgid "官方发布矩阵增加一个体积更大的镜像变体（timezonefinder 会引入 numpy 等依赖）"
 msgstr "The official release matrix adds a larger image variant (timezonefinder pulls in dependencies such as numpy)"
 
 #. provider: human:reviewed
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 #, reviewed
 msgid "官方发布矩阵增加一个体积更大的镜像变体，GHCR 存储与构建时间增加"
 msgstr "The official release matrix adds a larger image variant, increasing GHCR storage and build time"
@@ -8652,6 +8887,11 @@ msgstr "The existing destination backends are `local` and `sftp`. Some NAS devic
 msgid "已有证据"
 msgstr "Existing Evidence"
 
+#. provider: human-smoke-update
+#, reviewed
+msgid "已有配置默认拒绝与 `--force` 覆盖"
+msgstr "Default refusal for existing config and `--force` overwrite"
+
 msgid "已知侧车（LRV/THM/XML/SRT/CPI/MPL/XMP 等）不复制，但统计并告警；`.dat`/`.bin` 等相机辅助文件不参与扫描也不告警。"
 msgstr "Known sidecar files (LRV/THM/XML/SRT/CPI/MPL/XMP, etc.) are not copied but are counted and flagged with alerts; camera auxiliary files such as `.dat`/`.bin` are neither scanned nor alerted."
 
@@ -8812,7 +9052,6 @@ msgid "开发验证、定制镜像"
 msgstr "Development verification, custom images."
 
 #. provider: human:reviewed
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 #, reviewed
 msgid "开发验证、定制镜像（如 WebDAV+Timezone）"
 msgstr "Development verification, custom images (such as WebDAV+Timezone)"
@@ -8917,13 +9156,11 @@ msgid "当前源码导入与上述规则一致，没有反向跨层依赖、包�
 msgstr "The current source code import adheres to the above rules, with no reverse cross-layer dependencies, package/module-level cycles, or private cross-package imports. Past refactoring has moved watch orchestration up to `app/watch.py`, changed uninstall strategies to string injection, centralized extension constant definitions into `core/media.py`; `PhotoFile` was moved to `core`; NAS import orchestration was moved to `sync/import_nas.py`; and CLI access to business services is unified through `app/services.py`."
 
 #. provider: human:reviewed
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 #, reviewed
 msgid "当前版本为 **0.10.0**（发布准备中）；上一版本 **0.9.1** 已于 2026-12-22 发布到 PyPI。推荐安装方式是 `uv tool install nas-photosync` 或 `pipx install nas-photosync`，源码运行和 Docker 镜像继续保留。0.9.1 已完成 TestPyPI 演练、SSH 签名 tag `v0.9.1`、GitHub Release 与 GHCR 镜像（`0.9.1` / `0.9` / `latest`，digest 一致且包含 attestation manifest）发布，`uv tool` 与 `pipx` 从正式 PyPI 安装、元数据与版本确认通过。"
 msgstr "The current version is **0.10.0** (release preparation in progress); the previous version, **0.9.1**, was released to PyPI on 2026-12-22. The recommended installation methods are `uv tool install nas-photosync` or `pipx install nas-photosync`; source code execution and Docker images remain available. Version 0.9.1 has completed TestPyPI testing, SSH-signed tag `v0.9.1` releases, GitHub Release and GHCR images (`0.9.1` / `0.9` / `latest` with consistent digests and attestation manifests), and `uv tool` and `pipx` installations from official PyPI, with metadata and version verification successfully confirmed."
 
 #. provider: human:reviewed
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 #, reviewed
 msgid "当前版本为 **0.10.0**，已于 2026-12-24 发布到 PyPI；上一版本 **0.9.1** 已于 2026-12-22 发布。推荐安装方式是 `uv tool install nas-photosync` 或 `pipx install nas-photosync`，源码运行和 Docker 镜像继续保留。0.10.0 已完成 TestPyPI 演练、SSH 签名 tag `v0.10.0`、GitHub Release 与 GHCR 镜像（默认镜像 `0.10.0` / `0.10` / `latest` 与 Timezone 变体 `0.10.0-timezone` / `0.10-timezone` / `latest-timezone`，digest 一致且包含 attestation manifest）发布，`uv tool` 与 `pipx` 从正式 PyPI 安装、元数据与版本确认通过。"
 msgstr "The current version is **0.10.0**, released to PyPI on 2026-12-24; the previous version, **0.9.1**, was released on 2026-12-22. The recommended installation methods are `uv tool install nas-photosync` or `pipx install nas-photosync`; source code execution and Docker images remain available. Version 0.10.0 has completed TestPyPI testing, SSH-signed tag `v0.10.0` releases, GitHub Release and GHCR images (default images `0.10.0` / `0.10` / `latest` and Timezone variants `0.10.0-timezone` / `0.10-timezone` / `latest-timezone`, with consistent digests and attestation manifests), and `uv tool` and `pipx` installations from official PyPI, with metadata and version verification successfully confirmed."
@@ -8950,6 +9187,12 @@ msgstr "Current progress, candidates, and pending items: see [`roadmap.md`](road
 
 msgid "当前配置位于 `feedback.sound` 与 `feedback.notifications`。完整字段、默认值、取值、校验回退和用户示例以 [`../../user/configuration.md`](../../user/configuration.md) 为准；用户可见通知文案、触发结果和开关行为以 [`../../user/notifications.md`](../../user/notifications.md) 为准。设计需要记住的语义："
 msgstr "The current configuration is located at `feedback.sound` and `feedback.notifications`. The complete fields, default values, allowed values, validation fallbacks, and user examples follow [`../../user/configuration.md`](../../user/configuration.md); the user-visible notification text, trigger results, and toggle behaviors follow [`../../user/notifications.md`](../../user/notifications.md). Design semantics to remember:"
+
+#. provider: human-smoke-update
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "当前（Linux local 自动化冒烟已执行；三后端按需复跑）"
+msgstr "Current (Linux local automated smoke executed; rerun three backends as needed)"
 
 msgid "当前（Linux 三后端自动化冒烟已执行）"
 msgstr "Current (Linux three-backend automated smoke executed)"
@@ -9078,6 +9321,11 @@ msgstr "All files uploaded, NAS location exists, sizes match"
 
 msgid "所有条目按配置顺序串行执行，每条独立超时。"
 msgstr "All entries are executed serially in configuration order, each with its own independent timeout."
+
+#. provider: human-smoke-update
+#, reviewed
+msgid "手动 `sync --json` 退出 1、`status=lock_busy`；`sync --udev` 退出 0 且 `lock_busy`；不触发钩子"
+msgstr "Manual `sync --json` exits 1 with `status=lock_busy`; `sync --udev` exits 0 with `lock_busy`; no hooks are triggered"
 
 msgid "手动 `sync --mount-point` 可能可用"
 msgstr "Manual `sync --mount-point` may be usable"
@@ -9446,6 +9694,12 @@ msgstr "Organize `CHANGELOG.md`: Confirm that the release notes section clearly 
 msgid "文件 + 目录"
 msgstr "Files + directories"
 
+#. provider: human-smoke-update
+#. glossary-sig: 76bd91ddd6156c40c6d16e287c380d6b1676861538ab470094bc7bd8f2ee0263
+#, reviewed
+msgid "文件与账本位置均为 4；`processed=4`、`present=4`；卡片核验仍为 `safe`（`backed_up=3`）"
+msgstr "Files and ledger locations are both 4; `processed=4`, `present=4`; card verification remains `safe` (`backed_up=3`)"
+
 #. glossary-sig: 76bd91ddd6156c40c6d16e287c380d6b1676861538ab470094bc7bd8f2ee0263
 msgid "文件名、大小、mtime、媒体时间都只能说明“它很可能就是账本里的某张旧照片”。它们不能证明两个文件内容相同，也不能替代内容哈希。"
 msgstr "File names, sizes, mtime, and media timestamps can only indicate \"it is very likely an old photo already in the ledger.\" They cannot prove that two files have identical content, nor can they replace content hashes."
@@ -9607,6 +9861,11 @@ msgstr "New backends cannot implement only upload functions. The actual consumpt
 msgid "新增子命令："
 msgstr "New subcommands:"
 
+#. provider: human-smoke-update
+#, reviewed
+msgid "新增未上传照片后 `verify-card`"
+msgstr "`verify-card` after adding an unuploaded photo"
+
 msgid "新增配置字段、CLI 命令或扩展点"
 msgstr "Add new configuration fields, CLI commands, or extension points"
 
@@ -9639,6 +9898,11 @@ msgstr "No POSIX import errors; Windows-specific branch executed with no failure
 
 msgid "无 Traceback 与 POSIX 专属命令导致的异常"
 msgstr "No Traceback or exceptions caused by POSIX-specific commands"
+
+#. provider: human-smoke-update
+#, reviewed
+msgid "无 `--force` 退出 2 且原文件字节不变；`--force` 按 profile 更新并保留其它字段"
+msgstr "Without `--force` exits 2 and leaves original file bytes unchanged; `--force` updates according to profile while preserving other fields"
 
 msgid "无卡超时"
 msgstr "No Card Timeout"
@@ -9871,6 +10135,11 @@ msgstr "Display platform information, resolved executable paths, and whether man
 msgid "普通 U 盘"
 msgstr "Standard USB flash drive"
 
+#. provider: human-smoke-update
+#, reviewed
+msgid "普通 U 盘 `error` 退出 1；缺失路径 `error` 退出 2；未初始化清单 `--quick` 为 `incomplete` 退出 1；DCIM 外媒体 `not_safe` 且 `out_of_scope=1`"
+msgstr "Regular USB drive `error` exits 1; missing path `error` exits 2; uninitialized manifest `--quick` is `incomplete` and exits 1; media outside DCIM is `not_safe` with `out_of_scope=1`"
+
 msgid "普通 U 盘不误识别：自动触发静默退出，不播放失败音，不访问 NAS。"
 msgstr "No false recognition of ordinary USB drives: auto-trigger results in silent exit, no failed playback sound, and no NAS access."
 
@@ -9937,6 +10206,12 @@ msgstr "Last updated: 2026-12-23"
 #. glossary-sig: cd0f58284e7d0859440bda506a279820f078bb411c0e8aaf92b9905b610db199
 msgid "最后更新：2026-12-24"
 msgstr "Last updated: 2026-12-24"
+
+#. provider: human-smoke-update
+#. glossary-sig: cd0f58284e7d0859440bda506a279820f078bb411c0e8aaf92b9905b610db199
+#, reviewed
+msgid "最后更新：2026-12-25"
+msgstr "Last updated: 2026-12-25"
 
 msgid "最快"
 msgstr "Fastest"
@@ -10202,7 +10477,6 @@ msgid "本地验证 workflow 静态契约与 compose 配置；线上 attestation
 msgstr "Local verification workflow: static contract and compose configuration; online attestation review records to be supplemented"
 
 #. provider: human:reviewed
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 #, reviewed
 msgid "本地验证通过，CI 冒烟与发布契约已接入"
 msgstr "Local validation passed; CI smoke and release contract integrated"
@@ -10540,6 +10814,11 @@ msgstr "No event; re-upload next time"
 msgid "没有可丢失内容"
 msgstr "No content to lose"
 
+#. provider: human-smoke-update
+#, reviewed
+msgid "没有真实 SD 卡时验证核心同步、去重、核验、审计与恢复行为；"
+msgstr "Verify core sync, deduplication, verification, audit, and recovery behavior when no real SD card is available;"
+
 msgid "没有真实 SD 卡时验证核心同步与去重行为；"
 msgstr "Verify core synchronization and deduplication behavior when no real SD card is available;"
 
@@ -10615,6 +10894,11 @@ msgstr "Mixed card `.HIF` accepted; Windows-composed HEIF sample passed"
 #. glossary-sig: ddcc67544a7ca71131cbb29c9e9dc6b0a1955b971b0098ec7fbb64e5f2dcb359
 msgid "混合卡上的 HEIF 与 DCIM 视频已完成实机验收；纯 HEIF-only、纯视频-only、RAW-only 卡仍待补实机验收，缺口统一见 [`../roadmap.md`](../roadmap.md)。自动化测试覆盖格式识别、文件头、时间回退、扫描、账本事件与上传链路；测试入口见 [`../testing.md`](../testing.md)，模块位置见 [`../architecture.md`](../architecture.md)。本文不维护测试清单、实现文件清单或实机日志。"
 msgstr "HEIF and DCIM video on hybrid cards have completed real-device acceptance; pure HEIF-only, pure video-only, and RAW-only cards still await supplementary real-device acceptance, with the gaps summarized in [`../roadmap.md`](../roadmap.md). Automated testing covers format identification, file headers, time rollback, scanning, ledger events, and the upload pipeline; test entry points are listed in [`../testing.md`](../testing.md), and module locations are detailed in [`../architecture.md`](../architecture.md). This document does not maintain test checklists, implementation file inventories, or real-device logs."
+
+#. provider: human-smoke-update
+#, reviewed
+msgid "混合媒体卡同步 JPG/HEIF/视频"
+msgstr "Mixed media card syncs JPG/HEIF/video"
 
 msgid "混存受支持，不提供存量迁移"
 msgstr "Hybrid storage is supported, but no migration of existing data is provided."
@@ -10739,7 +11023,6 @@ msgid "版本约定：发布镜像 tag 由 CI 从 Git 标签生成；本地补�
 msgstr "Version convention: Release image tags are generated by CI from Git tags; local patch images use suffixes like `-local`, without overwriting release tags. Stable version updates `:<version>`, `:<major>.<minor>`, and `:latest`; pre-release versions only publish explicit pre-release tags, without moving latest/minor. The release job verifies before login/push that the tag commit is in the main branch history and matches the project version; released images include provenance and SBOM attestation. All Actions use fixed full commit SHAs, dependency updates are reviewed manually after Dependabot creates PRs; workflows have minimal top-level permissions, with release permissions granted only to the release job. See [`../release.md`](../release.md) for specific operations and review commands."
 
 #. provider: human:reviewed
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 #, reviewed
 msgid "版本约定：发布镜像 tag 由 CI 从 Git 标签生成；本地补丁镜像使用 `-local` 等后缀，不覆盖发布 tag。稳定版本默认镜像更新 `:<version>`、`:<major>.<minor>` 与 `:latest`，Timezone 变体同时更新 `:<version>-timezone`、`:<major>.<minor>-timezone` 与 `:latest-timezone`；预发布版本只发布明确的 `:<version>` 与 `:<version>-timezone`，不移动 latest/minor 及对应 `-timezone` tag。发布 job 在登录/推送前校验 tag 提交位于主分支历史且 tag 与项目版本一致；发布镜像附带 provenance 与 SBOM attestation。所有 Actions 固定完整 commit SHA，依赖更新由 Dependabot 创建 PR 后人工审核；workflow 顶层最小权限，发布权限只授予发布 job。具体操作与复核命令见 [`../release.md`](../release.md)。"
 msgstr "Version convention: Release image tags are generated by CI from Git tags; local patch images use suffixes like `-local`, without overwriting release tags. Stable versions update the default image's `:<version>`, `:<major>.<minor>`, and `:latest`, and the Timezone variant's `:<version>-timezone`, `:<major>.<minor>-timezone`, and `:latest-timezone`; pre-release versions only publish explicit `:<version>` and `:<version>-timezone` tags, without moving latest/minor or their corresponding `-timezone` tags. The release job verifies before login/push that the tag commit is in the main branch history and matches the project version; released images include provenance and SBOM attestation. All Actions use fixed full commit SHAs, dependency updates are reviewed manually after Dependabot creates PRs; workflows have minimal top-level permissions, with release permissions granted only to the release job. See [`../release.md`](../release.en.md) for specific operations and review commands."
@@ -10755,6 +11038,12 @@ msgstr "Status `success` and total count greater than 0"
 #. glossary-sig: b04b9b384ff59f63ee8a9c7b762ff29c1f2896bec78fb943af57a9bdc70f47c5
 msgid "状态 `success`、`uploaded=0`、`failed=0`"
 msgstr "Status `success`, `uploaded=0`, `failed=0`"
+
+#. provider: human-smoke-update
+#. glossary-sig: b04b9b384ff59f63ee8a9c7b762ff29c1f2896bec78fb943af57a9bdc70f47c5
+#, reviewed
+msgid "状态 `success`；保留原文件不覆盖，新内容上传 1 张、`verified=1` 且触发 `uploaded=1` 的 `success` 钩子"
+msgstr "Status `success`; original file is preserved without overwrite, one new item is uploaded with `verified=1`, and a `success` hook with `uploaded=1` is triggered"
 
 #. glossary-sig: b04b9b384ff59f63ee8a9c7b762ff29c1f2896bec78fb943af57a9bdc70f47c5
 msgid "状态发生变化（`processed` ↔ `forgotten`）：`rev = 当前最大 rev + 1`。"
@@ -10845,6 +11134,11 @@ msgstr "Status: Current (directional guidance, not a version commitment)"
 msgid "独立 `.venv`，不复制 Linux 环境"
 msgstr "Independent `.venv`, no replication of Linux environment"
 
+#. provider: human-smoke-update
+#, reviewed
+msgid "独立子进程持有本地操作锁"
+msgstr "Independent subprocess holds the local operation lock"
+
 msgid "环境代理"
 msgstr "Environment proxies"
 
@@ -10888,6 +11182,11 @@ msgstr "Lifecyle events `started` / `ejected` have been implemented; see Section
 #. glossary-sig: 76bd91ddd6156c40c6d16e287c380d6b1676861538ab470094bc7bd8f2ee0263
 msgid "生命周期事件（`started` / `ejected`）沿用上述完整字段集合，不另造第二套 schema：`event` 与 `status` 同为 `started` 或 `ejected`，`exit_code` 为 0，`dry_run` / `benign` 为 false，`uploaded` / `failed` / `verified` / `size_only` 为 0，`verification_mode` 为 `off`，`detail` 为空字符串，`mount_point` 为实际挂载点，`device` 在请求显式提供设备名时填该设备名、否则为 null，`host_id` 仍来自账本主机标识解析且只在配置了有效钩子时解析/生成。环境变量由同一字段集合自动生成。"
 msgstr "Lifecycle events (`started` / `ejected`) follow the above complete field set and do not create a second schema: `event` and `status` are both `started` or `ejected`; `exit_code` is 0; `dry_run` / `benign` are false; `uploaded` / `failed` / `verified` / `size_only` are 0; `verification_mode` is `off`; `detail` is an empty string; `mount_point` is the actual mount point; `device` is the device name provided explicitly in the request, otherwise null; `host_id` still comes from ledger host identifier resolution and is resolved/generated only when valid hooks are configured. Environment variables are automatically generated from the same field set."
+
+#. provider: human-smoke-update
+#, reviewed
+msgid "生成 `client-sftp` / `client-webdav` / `nas-docker` 模板"
+msgstr "Generate `client-sftp` / `client-webdav` / `nas-docker` templates"
 
 #. glossary-sig: 76bd91ddd6156c40c6d16e287c380d6b1676861538ab470094bc7bd8f2ee0263
 msgid "生成 adopted 事件与账本段"
@@ -10990,6 +11289,11 @@ msgstr "Purpose"
 
 msgid "由 Windows 测试计划、`run-win-smoke.ps1` 与现有 pytest 覆盖；功能冒烟只覆盖共享 CLI/文件系统路径"
 msgstr "Covered by Windows test plans, `run-win-smoke.ps1`, and existing pytest coverage; functional smoke tests cover only shared CLI/file system paths"
+
+#. provider: human-smoke-update
+#, reviewed
+msgid "由 Windows 测试计划的 R-04/R-05/R-25～R-31 等手工项验证；功能冒烟自动覆盖含空格/中文路径、盘符绝对路径形式、`.cmd --help` 与非法配置编码"
+msgstr "Verified by manual items such as R-04/R-05/R-25–R-31 in the Windows test plan; functional smoke automatically covers paths with spaces/Chinese, absolute drive-letter path form, `.cmd --help`, and invalid config encoding"
 
 msgid "由 `destination.webdav.case_sensitive` 配置，默认 True"
 msgstr "Configured by `destination.webdav.case_sensitive`, default True"
@@ -11136,6 +11440,12 @@ msgstr "Album integration boundaries"
 msgid "相机卡"
 msgstr "Camera card"
 
+#. provider: human-smoke-update
+#. glossary-sig: 11ca59eacd7d723ab751223f4b5ad560a7cf5814d341cb4135d7519812e2e1ab
+#, reviewed
+msgid "相机卡 balanced/manual 为真、媒体 3；空卡 manual 为真且 balanced 为 `empty_dcf_card`；U 盘退出 1、原因 `no_dcim`；路径带尾分隔符"
+msgstr "Camera card balanced/manual true with 3 media; empty card manual true and balanced reason `empty_dcf_card`; USB drive exits 1 with reason `no_dcim`; path includes a trailing separator"
+
 #. glossary-sig: edeb9a5d602678bf72203b0279f79e37b6446cb131b8df5658c9d58665ff2e8e
 msgid "相机卡会反复插入不同电脑，照片和视频会重复出现。常见工具能完成“复制”，但下面这些问题通常没有答案：同一张照片已经上传过，再次插卡时如何不重复上传？在 NAS 相册里删掉废片后，下次插卡为什么不会又传回来？本地 SQLite 损坏、删除或换一台电脑后，如何知道哪些内容已经处理过？多台电脑都往同一个 NAS 同步时，如何共享“已处理”状态？NAS 上不想安装 Python、Docker、agent，只有 SSH、WebDAV 或一个挂载目录，能否工作？相机卡在同步过程中被拔出、文件变化或目标文件重名时，如何不丢数据、不覆盖？"
 msgstr "Camera cards are repeatedly inserted into different computers, causing duplicate photos and videos. Common tools can perform \"copying,\" but they often fail to address these questions: If the same photo has already been uploaded, how can we avoid re-uploading it upon reinsertion? After deleting unwanted files in the NAS photo album, why don't they reappear upon subsequent insertions? How can we determine which content has already been processed after local SQLite corruption, deletion, or switching to another computer? When multiple computers synchronize to the same NAS, how can the \"processed\" status be shared? Can it operate without installing Python, Docker, or agents on the NAS—relying only on SSH, WebDAV, or a mounted directory? How can data loss or overwriting be prevented if the camera card is removed during synchronization, files change, or target filenames conflict?"
@@ -11184,6 +11494,11 @@ msgstr "Real RAW-only Card"
 #. glossary-sig: 3a3ebafd05e4c16aa414b5d38516e0cc25166446e9bb45e264301267449e2f1c
 msgid "真实 SD 卡 + NAS 隔离目录上的上传安全冒烟已覆盖 SFTP/local/WebDAV 全量同步、快速跳过、校验、篡改检测、不可信缓存降级与中断恢复；详细实机步骤与结果见 [`../test-plans/`](../test-plans/README.md)，安全基线见 [`../security-hardening.md`](../security-hardening.md)。"
 msgstr "Real SD card + NAS isolated directory upload security smoke tests have covered full-sync SFTP/local/WebDAV, fast skip, verification, tampering detection, untrusted cache degradation and interruption recovery; detailed real-device steps and results see [`../test-plans/`](../test-plans/README.md), security baseline see [`../security-hardening.md`](../security-hardening.md)."
+
+#. provider: human-smoke-update
+#, reviewed
+msgid "真实 SD 卡上传与卸载"
+msgstr "Real SD card upload and unmount"
 
 #. glossary-sig: 76bd91ddd6156c40c6d16e287c380d6b1676861538ab470094bc7bd8f2ee0263
 msgid "真实 SD 卡与 NAS 隔离目录上的账本上传、删除后不重传、恢复、忽略、审计、导入/导出、重建与锁行为已验证；详细实机步骤与结果见 [`../test-plans/`](../test-plans/README.md) 和对应设计文档。尚未完成的硬件/环境缺口见 [`../roadmap.md`](../roadmap.md)。"
@@ -11417,6 +11732,11 @@ msgstr "Both the waiting phase and the synchronization phase catch `KeyboardInte
 msgid "策略"
 msgstr "Strategy"
 
+#. provider: human-smoke-update
+#, reviewed
+msgid "篡改本地 NAS 文件内容"
+msgstr "Tamper with a local NAS file's content"
+
 msgid "类别"
 msgstr "Category"
 
@@ -11445,7 +11765,6 @@ msgid "约定：只按扩展名和 DCF 目录判定，不按文件名前缀判�
 msgstr "Convention: Determination is based solely on extensions and DCF directories, not on filename prefixes; `.tif`, `.tiff`, `.png`, `.avif` are not scanned; professional video directories are not scanned; the extension set is fixed in code without user configuration; future format additions require modifying only one constant and supplementing tests."
 
 #. provider: human:reviewed
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 #, reviewed
 msgid "约定：官方 GHCR 发布默认基础镜像与 `-timezone` 变体（`docker.yml`），不发布官方 `-webdav` tag；本地补丁镜像使用 `-local` / `-local-webdav` / `-local-timezone` 后缀（同时启用两个 extra 可用 `-local-webdav-timezone`），不覆盖发布 tag；默认镜像不含 WebDAV extra 与 timezone extra；基础镜像固定 `tag@sha256:`，升级时核实并同步更新 `Dockerfile` 与测试；构建需要网络，运行期不联网；修改 Dockerfile、compose 或权限模型后重跑 NAS Docker 验收。"
 msgstr "Convention: Official GHCR publishes the default base image and the `-timezone` variant (`docker.yml`), without publishing an official `-webdav` tag; local patch images use `-local` / `-local-webdav` / `-local-timezone` suffixes (use `-local-webdav-timezone` when both extras are enabled) and do not overwrite release tags; the default image contains neither WebDAV nor timezone extras; base images fix `tag@sha256:`; verify and synchronously update `Dockerfile` and tests when upgrading; builds require network access but run without it; rerun NAS Docker acceptance after modifying Dockerfile, compose, or permission model."
@@ -11699,6 +12018,11 @@ msgstr "Automatic triggers should be avoided unless absolutely necessary to prev
 msgid "自动触发用 `strict`，`watch` 用 `balanced`"
 msgstr "Automatic triggering uses `strict`; `watch` uses `balanced`."
 
+#. provider: human-smoke-update
+#, reviewed
+msgid "自动负向审计/恢复只在本地后端执行；真实 SFTP/WebDAV 仅执行非破坏性流程，破坏性场景由专项测试覆盖"
+msgstr "Automated negative audit/recovery runs only on the local backend; real SFTP/WebDAV runs non-destructive flows only, and destructive scenarios are covered by specialized tests"
+
 msgid "自托管相册"
 msgstr "Self-hosted photo albums"
 
@@ -11787,6 +12111,11 @@ msgstr "Explicit `PATH` required"
 
 msgid "要求照片根目录语义一致"
 msgstr "Requires consistent semantics for the root photo directory"
+
+#. provider: human-smoke-update
+#, reviewed
+msgid "覆盖模板 profile、拒绝覆盖/`--force`、迁移、非 TTY 交互与非法编码端到端入口"
+msgstr "Cover end-to-end entry points for template profiles, overwrite refusal/`--force`, migration, non-TTY interaction, and invalid encoding"
 
 msgid "覆盖率不足时优先补真实分支用例；未覆盖分支要么补用例，要么在设计中说明原因；"
 msgstr "When coverage is insufficient, prioritize adding real branch test cases; uncovered branches must either have test cases added or have their reasons documented in the design;"
@@ -12210,6 +12539,12 @@ msgstr "Ledger, delete/restore, audit, multi-machine merge"
 msgid "账本、审计、核验、重建、对账"
 msgstr "Ledger, auditing, verification, reconstruction, reconciliation"
 
+#. provider: human-smoke-update
+#. glossary-sig: 76bd91ddd6156c40c6d16e287c380d6b1676861538ab470094bc7bd8f2ee0263
+#, reviewed
+msgid "账本、审计、核验、重建、对账、恢复"
+msgstr "Ledger, audit, verification, rebuild, reconcile, and recovery"
+
 #. glossary-sig: 0c030d94f43e143cac0b0f0eae36b9174bc3a3395cbe3398c11d3663889e0a15
 msgid "账本、快速跳过、相机卡识别、核验、钩子等原理：看对应 `design/*-design.md`。"
 msgstr "Ledger, fast skip, camera card recognition, verification, hooks, and other principles: see the corresponding `design/*-design.md`."
@@ -12365,6 +12700,12 @@ msgstr "Cross-host target lock, multi-card queue"
 msgid "跨平台功能冒烟脚本（Linux / Windows）：三后端同步/账本/去重/冲突与真实卡只读检查"
 msgstr "Cross-platform feature smoke script (Linux / Windows): three-backend sync/ledger/deduplication/conflict and real-card read-only checks"
 
+#. provider: human-smoke-update
+#. glossary-sig: 76bd91ddd6156c40c6d16e287c380d6b1676861538ab470094bc7bd8f2ee0263
+#, reviewed
+msgid "跨平台功能冒烟脚本（Linux / Windows）：三后端同步/账本/审计负向/恢复/冲突、混合媒体、错误路径与平台专项"
+msgstr "Cross-platform feature smoke script (Linux / Windows): three-backend sync/ledger/negative audit/recovery/conflict, mixed media, error paths, and platform-specific checks"
+
 #. glossary-sig: 76bd91ddd6156c40c6d16e287c380d6b1676861538ab470094bc7bd8f2ee0263
 msgid "跨平台功能冒烟（同步、去重、账本、钩子等）"
 msgstr "Cross-platform feature smoke testing (synchronization, deduplication, ledger, hooks, etc.)"
@@ -12503,6 +12844,11 @@ msgstr "Process Exit Code"
 msgid "远低于常见故障率"
 msgstr "Far below typical failure rate"
 
+#. provider: human-smoke-update
+#, reviewed
+msgid "远程后端的破坏性负向场景（删除/篡改/新增 NAS 文件）"
+msgstr "Destructive negative scenarios on remote backends (deleting/tampering/adding NAS files)"
+
 msgid "远程后端：`destination.photos_root` / `destination.ledger_root` 是 NAS 内逻辑绝对路径。"
 msgstr "Remote backends: `destination.photos_root` / `destination.ledger_root` are logical absolute paths within the NAS."
 
@@ -12540,6 +12886,11 @@ msgstr "Remote/headless scenarios access push services via independent external 
 msgid "退出 0 / 1"
 msgstr "Exit 0 / 1"
 
+#. provider: human-smoke-update
+#, reviewed
+msgid "退出 0、权限 `0600`；后端与 `nas-docker` 容器路径/循环配置正确"
+msgstr "Exit 0, mode `0600`; backend and `nas-docker` container paths/loop settings are correct"
+
 #. glossary-sig: 76bd91ddd6156c40c6d16e287c380d6b1676861538ab470094bc7bd8f2ee0263
 msgid "退出 0；NAS 文件与账本位置均为 3，缺失/变化/未登记均为 0"
 msgstr "Exit 0; NAS file and ledger locations are both 3, missing/changed/unregistered are all 0"
@@ -12558,12 +12909,23 @@ msgstr "Exit 0; `uploaded=0`, `failed=0`"
 msgid "退出 0；`uploaded=0`、`failed=0`（快速跳过）"
 msgstr "Exit 0; `uploaded=0`, `failed=0` (fast skip)"
 
+#. provider: human-smoke-update
+#. glossary-sig: cb9b0e191a7592432154af0022f6e1c2f688d8463f9155e5827ca4c5413f7d53
+#, reviewed
+msgid "退出 0；`uploaded=0`、`failed=0`；前后对比本地状态/缓存业务行与远程目录树无业务写入"
+msgstr "Exit 0; `uploaded=0`, `failed=0`; before/after comparison of local state/cache business rows and remote directory tree shows no business writes"
+
 msgid "退出 0；`uploaded=3`、`verified=3`、`failed=0`"
 msgstr "Exit 0; `uploaded=3`, `verified=3`, `failed=0`"
 
 #. glossary-sig: 11ca59eacd7d723ab751223f4b5ad560a7cf5814d341cb4135d7519812e2e1ab
 msgid "退出 0；balanced/manual 均为相机卡，媒体数为 3"
 msgstr "Exits with 0; both balanced/manual are camera cards, media count is 3"
+
+#. provider: human-smoke-update
+#, reviewed
+msgid "退出 0；dry-run 不改文件；写回生成 `0600` 备份、迁移字段正确且重复执行幂等"
+msgstr "Exit 0; dry-run does not modify the file; write-back creates a `0600` backup, migrates fields correctly, and is idempotent when repeated"
 
 #. glossary-sig: 11ca59eacd7d723ab751223f4b5ad560a7cf5814d341cb4135d7519812e2e1ab
 msgid "退出 0；manual 识别为相机卡，balanced 原因为 `empty_dcf_card`"
@@ -12574,6 +12936,11 @@ msgstr "Exits with 0; schema version matches `check_only`"
 
 msgid "退出 0；发现 3 个文件，`present=3`、`missing=0`"
 msgstr "Exit 0; 3 files found, `present=3`, `missing=0`"
+
+#. provider: human-smoke-update
+#, reviewed
+msgid "退出 0；导出文件权限 `0600`（Windows 跳过）；每行是合法 JSONL 且至少 3 条 `uploaded`"
+msgstr "Exit 0; exported file mode `0600` (skipped on Windows); every line is valid JSONL with at least 3 `uploaded` entries"
 
 msgid "退出 0；导出文件非空；POSIX 下权限 `0600`（Windows 跳过）"
 msgstr "Exit 0; exported file is not empty; POSIX permissions `0600` (skipped on Windows)"
@@ -12588,12 +12955,47 @@ msgstr "Exit 0; existing card has no new uploads in a single sync, do not unmoun
 msgid "退出 0；总数/候选均为 3，且不创建 SQLite 缓存"
 msgstr "Exits with 0; total/candidates are both 3, and no SQLite cache is created"
 
+#. provider: human-smoke-update
+#. glossary-sig: b9d74e21035f8fa52656d7aab99f52f3c386981eabda56a0503a8cb4cff3716f
+#, reviewed
+msgid "退出 0；总数/候选数正确；不创建 SQLite 缓存"
+msgstr "Exit 0; total/candidate counts are correct; no SQLite cache is created"
+
 msgid "退出 0；文件生成；POSIX 下权限 `0600`（Windows 跳过权限位检查）"
 msgstr "Exits with 0; files generated; permissions under POSIX `0600` (Windows skips permission bit check)"
+
+#. provider: human-smoke-update
+#, reviewed
+msgid "退出 0；新增钩子含 `started`/`no_photos`、`uploaded=0` 且无 `success`"
+msgstr "Exit 0; new hooks contain `started`/`no_photos`, `uploaded=0`, and no `success`"
+
+#. provider: human-smoke-update
+#. glossary-sig: b04b9b384ff59f63ee8a9c7b762ff29c1f2896bec78fb943af57a9bdc70f47c5
+#, reviewed
+msgid "退出 0；状态 `no_photos`；新增钩子含 `started`/`no_photos`、无 `success`"
+msgstr "Exit 0; status `no_photos`; new hooks contain `started`/`no_photos` and no `success`"
 
 #. glossary-sig: b04b9b384ff59f63ee8a9c7b762ff29c1f2896bec78fb943af57a9bdc70f47c5
 msgid "退出 0；状态 `ok`；后端名称正确"
 msgstr "Exit 0; Status `ok`; backend name correct"
+
+#. provider: human-smoke-update
+#. glossary-sig: b04b9b384ff59f63ee8a9c7b762ff29c1f2896bec78fb943af57a9bdc70f47c5
+#, reviewed
+msgid "退出 0；状态 `success`、`uploaded=0`、`failed=0`"
+msgstr "Exit 0; status `success`, `uploaded=0`, `failed=0`"
+
+#. provider: human-smoke-update
+#. glossary-sig: b04b9b384ff59f63ee8a9c7b762ff29c1f2896bec78fb943af57a9bdc70f47c5
+#, reviewed
+msgid "退出 0；状态 `success`、不重新上传"
+msgstr "Exit 0; status `success` and no re-upload"
+
+#. provider: human-smoke-update
+#. glossary-sig: b04b9b384ff59f63ee8a9c7b762ff29c1f2896bec78fb943af57a9bdc70f47c5
+#, reviewed
+msgid "退出 0；状态 `success`、相同内容不重复上传"
+msgstr "Exit 0; status `success` and identical content is not uploaded again"
 
 msgid "退出 0；相同内容不重复上传"
 msgstr "Exit 0; identical content is not uploaded repeatedly"
@@ -12610,15 +13012,55 @@ msgstr "Exit code 130 without sending a notification"
 msgid "退出 1，失败音 + critical 通知含原因"
 msgstr "Exit 1, failure sound + critical notification including reason"
 
+#. provider: human-smoke-update
+#, reviewed
+msgid "退出 1；`status=error`，`required_fields` 明确报告必填字段缺失"
+msgstr "Exit 1; `status=error`, and `required_fields` explicitly reports missing required fields"
+
 msgid "退出 1；`status=error`，明确报告必填字段缺失"
 msgstr "Exits with 1; `status=error`, explicitly reports missing required fields"
+
+#. provider: human-smoke-update
+#, reviewed
+msgid "退出 1；`status=mount_not_found`、`uploaded=0`、`failed=0`"
+msgstr "Exit 1; `status=mount_not_found`, `uploaded=0`, `failed=0`"
 
 msgid "退出 1；`status=not_camera_card`、`uploaded=0`、不触发钩子"
 msgstr "Exit 1; `status=not_camera_card`, `uploaded=0`, hooks not triggered"
 
+#. provider: human-smoke-update
+#, reviewed
+msgid "退出 1；`status=not_safe`、`not_uploaded=1`、`backed_up=3` 且问题列表包含该文件"
+msgstr "Exit 1; `status=not_safe`, `not_uploaded=1`, `backed_up=3`, and the issue list contains that file"
+
+#. provider: human-smoke-update
+#, reviewed
+msgid "退出 1；`status=target_unwritable`、`uploaded=0`，不触发成功/无照片钩子"
+msgstr "Exit 1; `status=target_unwritable`, `uploaded=0`, and no success/no_photos hooks are triggered"
+
 #. glossary-sig: 11ca59eacd7d723ab751223f4b5ad560a7cf5814d341cb4135d7519812e2e1ab
 msgid "退出 1；不是相机卡，原因 `no_dcim`"
 msgstr "Exits with 1; not a camera card, reason `no_dcim`"
+
+#. provider: human-smoke-update
+#, reviewed
+msgid "退出 1；结论 `likely_safe`；`remote_checked=false` 且 `offline=true`"
+msgstr "Exit 1; verdict `likely_safe`; `remote_checked=false` and `offline=true`"
+
+#. provider: human-smoke-update
+#, reviewed
+msgid "退出 1；结论只允许 `likely_safe`/`incomplete`，禁止 `safe`；清单已使用"
+msgstr "Exit 1; verdict may only be `likely_safe`/`incomplete`, never `safe`; manifest was used"
+
+#. provider: human-smoke-update
+#, reviewed
+msgid "退出 2，不创建配置文件"
+msgstr "Exit 2 without creating a config file"
+
+#. provider: human-smoke-update
+#, reviewed
+msgid "退出 2；输出 UTF-8 提示且无 Traceback；非法配置字节不变"
+msgstr "Exit 2; prints a UTF-8 hint without Traceback; invalid config bytes remain unchanged"
 
 msgid "退出 3"
 msgstr "Exit with code 3"
@@ -12628,6 +13070,11 @@ msgstr "Exit code 3 upon receiving a wait timeout notification"
 
 msgid "退出 3；不触发同步、不上传、不产生钩子"
 msgstr "Exit 3; no sync triggered, no upload, no hook generated"
+
+#. provider: human-smoke-update
+#, reviewed
+msgid "退出 3；不触发钩子、不产生本地业务写入"
+msgstr "Exit 3; no hooks are triggered and no local business writes occur"
 
 msgid "退出码"
 msgstr "Exit Code"
@@ -12782,6 +13229,12 @@ msgstr "Download target files via streaming GET and compute SHA-256 locally, pre
 msgid "通过真实 CLI 子进程和隔离文件系统串联首次同步、二次快速跳过、超时与钩子落盘"
 msgstr "Chain first sync, second fast skip, timeout, and hook-to-disk operations through real CLI subprocesses and an isolated file system"
 
+#. provider: human-smoke-update
+#. glossary-sig: 15452e385a3db521018c29f5b882fc0be26ef0074395519efcac91fe37b0820b
+#, reviewed
+msgid "通过真实 CLI 子进程和隔离文件系统串联首次同步、快速跳过、超时、`started`/`success`/`no_photos` 钩子、锁冲突与信号"
+msgstr "Chain first sync, fast skip, timeout, `started`/`success`/`no_photos` hooks, lock conflicts, and signals through real CLI subprocesses and an isolated file system"
+
 msgid "通过（2026-12-22 使用真实 SFTP/WebDAV 隔离目录复验中文/空格路径与非法编码配置）"
 msgstr "Pass (Re-test Chinese/space paths and invalid encoding configurations on 2026-12-22 using real SFTP/WebDAV isolated directories)"
 
@@ -12922,6 +13375,11 @@ msgstr "Rerun the workflow; if the filename already exists, PyPI will reject it,
 msgid "重点"
 msgstr "Focus"
 
+#. provider: human-smoke-update
+#, reviewed
+msgid "钩子与锁辅助进程使用独立 Python 助手，不依赖 `/bin/sh`，两端一致；"
+msgstr "Hooks and the lock helper process use independent Python helpers without relying on `/bin/sh`, consistent on both platforms;"
+
 msgid "钩子使用独立 Python 助手捕获 stdin 字节，不依赖 `/bin/sh`，两端一致；"
 msgstr "Hooks use an independent Python helper to capture stdin bytes, without relying on `/bin/sh`, ensuring consistency between both ends;"
 
@@ -13040,6 +13498,11 @@ msgstr "Requires root and actual system units; manual acceptance according to th
 msgid "需要 root、块设备与 systemd，按无头安装文档和卡片检测设计验证"
 msgstr "Requires root, block devices, and systemd; headless installation documentation and card detection design verification as per procedure"
 
+#. provider: human-smoke-update
+#, reviewed
+msgid "需要 root、真实块设备与 systemd；脚本仅验证 `system ... --dry-run`，按安装文档和 `scripts/diagnose-udev.sh` 手工验收"
+msgstr "Requires root, real block devices, and systemd; the script only verifies `system ... --dry-run`, and manual acceptance follows the installation docs and `scripts/diagnose-udev.sh`"
+
 msgid "需要串行化时使用 `@_locked(blocking=True/False)` 或显式 `operation_lock`。"
 msgstr "Use `@_locked(blocking=True/False)` or explicit `operation_lock` when serialization is required."
 
@@ -13055,7 +13518,6 @@ msgid "需要同步后自动触发扫描/上传时，使用通用 `hooks.command
 msgstr "When automatic triggering of scanning/upload after synchronization is required, use the generic `hooks.commands` instead of built-in photo app adapters. Hooks execute only after event subscription completes, passing structured results via stdin JSON and environment variables; default execution bypasses shell, includes timeouts, and logs failures without altering synchronization results or exit codes; sensitive values like API keys are managed by the user script. See [`command-hooks-design.md`](command-hooks-design.md) for event and payload contracts."
 
 #. provider: human:reviewed
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 #, reviewed
 msgid "需要基于 GPS 坐标查询时区的用户可直接从 GHCR 拉取；默认镜像仍保持基础安装精简"
 msgstr "Users who need GPS-coordinate-based time zone lookup can pull it directly from GHCR; the default image remains lean with a base installation"
@@ -13095,11 +13557,21 @@ msgstr "Non-PROPFIND response bodies"
 msgid "非 SSH 后端的过期临时清理使用目录 mtime，而不是远端 find。"
 msgstr "Expired temporary cleanup for non-SSH backends uses directory mtime instead of remote find."
 
+#. provider: human-smoke-update
+#, reviewed
+msgid "非 TTY 执行 `config init --interactive`"
+msgstr "Run `config init --interactive` without a TTY"
+
 msgid "非 root 用户"
 msgstr "Non-root user"
 
 msgid "非对称签名"
 msgstr "Asymmetric signatures"
+
+#. provider: human-smoke-update
+#, reviewed
+msgid "非法 UTF-16 配置与非法 CLI 参数"
+msgstr "Invalid UTF-16 configuration and invalid CLI arguments"
 
 #. glossary-sig: 76bd91ddd6156c40c6d16e287c380d6b1676861538ab470094bc7bd8f2ee0263
 msgid "非法 XML、超限响应、DTD/实体声明与超限下载均安全失败并记录英文 ERROR；`list_files` 不把空/截断结果当作空目录，避免账本误判。HEAD 请求没有响应体，其 Content-Length 表示目标文件大小，不套用非 HEAD 默认响应体上限。合法超大视频可使用 SFTP/local 或按需调整代码常量；当前单连接串行上传，不承诺并行吞吐。"
@@ -13158,7 +13630,6 @@ msgid "非目标：容器内挂载/卸载卡片（由 NAS 宿主负责）；多�
 msgstr "Non-goals: Mounting/unmounting cards inside the container (handled by the NAS host); concurrent multi-card queues; cross-host destination locks; official release of independent image tags with native WebDAV or Timezone extensions (the default image maintains a basic installation and provides only `WITH_WEBDAV=1` / `WITH_TIMEZONE=1` local build parameters, which can be used independently or together); multi-architecture releases (CI currently produces only linux/amd64)."
 
 #. provider: human:reviewed
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 #, reviewed
 msgid "非目标：容器内挂载/卸载卡片（由 NAS 宿主负责）；多卡并发队列；跨主机目标锁；官方发布带原生 WebDAV 的独立镜像 tag（默认镜像保持基础安装；Timezone extra 作为独立官方镜像变体发布，WebDAV 仅提供 `WITH_WEBDAV=1` 本地构建参数，两个构建参数可独立或组合使用）；多架构发布（CI 暂只产出 linux/amd64）。"
 msgstr "Non-goals: Mounting/unmounting cards inside the container (handled by the NAS host); concurrent multi-card queues; cross-host destination locks; official release of independent image tags with native WebDAV (the default image maintains a basic installation; the Timezone extra is released as an independent official image variant, while WebDAV only provides the `WITH_WEBDAV=1` local build parameter, and the two build parameters can be used independently or together); multi-architecture releases (CI currently produces only linux/amd64)."
@@ -13265,13 +13736,11 @@ msgid "飞牛 fnOS（Debian 12）"
 msgstr "Feiniu fnOS (Debian 12)"
 
 #. provider: human:reviewed
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 #, reviewed
 msgid "首个 PyPI 版本定为 0.5.1（Python 3.12 支持、打包完善、`system` 命令，足以区别于仅源码可用的 0.4.0），其后版本沿用同一流程发布，当前版本 0.10.0（2026-12-24 已发布）。"
 msgstr "The initial PyPI release is version 0.5.1 (Python 3.12 support, improved packaging, `system` commands, sufficient to distinguish it from the source-only 0.4.0); subsequent releases follow the same process, with the current version being 0.10.0 (released on 2026-12-24)."
 
 #. provider: human:reviewed
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 #, reviewed
 msgid "首个 PyPI 版本定为 0.5.1（Python 3.12 支持、打包完善、`system` 命令，足以区别于仅源码可用的 0.4.0），其后版本沿用同一流程发布，当前版本 0.10.0（发布准备中）。"
 msgstr "The initial PyPI release is version 0.5.1 (Python 3.12 support, improved packaging, `system` commands, sufficient to distinguish it from the source-only 0.4.0); subsequent releases follow the same process, with the current version being 0.10.0 (release preparation in progress)."
@@ -13317,6 +13786,17 @@ msgstr "Acceptance Status and Gaps"
 msgid "验收结论统一记录在对应设计文档的边界说明和 `test-plans/`；尚未完成的实机验收与优先级见 [`roadmap.md`](roadmap.md) 第 4 节。新增或变更验收结果时写回权威测试计划/设计文档，并更新 [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md)（GitHub 仓库文件）状态表；其他文档只链接，不复制验收日志。"
 msgstr "Acceptance conclusions are uniformly recorded in the boundary description of the corresponding design document and `test-plans/`; pending real-device acceptance items and their priorities are listed in Section 4 of [`roadmap.md`](roadmap.md). When new or changed acceptance results are obtained, they shall be written back to the authoritative test plan/design document, and the status table of [`docs/README.md`](https://github.com/muziing/nas-photosync/blob/master/docs/README.md) (GitHub repository file) shall be updated; other documents shall only be linked, without duplicating acceptance logs."
 
+#. provider: human-smoke-update
+#, reviewed
+msgid "验证包装脚本参数透传、编码与冒烟脚本自身清理/安全边界"
+msgstr "Verify wrapper argument forwarding, encoding, and the smoke script's own cleanup/safety boundaries"
+
+#. provider: human-smoke-update
+#. glossary-sig: 11ca59eacd7d723ab751223f4b5ad560a7cf5814d341cb4135d7519812e2e1ab
+#, reviewed
+msgid "验证合成相机卡、空卡、普通 U 盘、混合媒体与视频开关的真实目录行为"
+msgstr "Verify actual directory behavior for synthetic camera cards, empty cards, regular USB drives, mixed media, and the video switch"
+
 #. glossary-sig: 11ca59eacd7d723ab751223f4b5ad560a7cf5814d341cb4135d7519812e2e1ab
 msgid "验证合成相机卡、空卡与普通 U 盘的真实目录行为"
 msgstr "Verify actual directory behavior for synthetic camera cards, empty cards, and ordinary USB flash drives"
@@ -13324,6 +13804,12 @@ msgstr "Verify actual directory behavior for synthetic camera cards, empty cards
 #. glossary-sig: b04b9b384ff59f63ee8a9c7b762ff29c1f2896bec78fb943af57a9bdc70f47c5
 msgid "验证多个真实命令之间的状态衔接"
 msgstr "Verify state transitions between multiple real commands"
+
+#. provider: human-smoke-update
+#. glossary-sig: b04b9b384ff59f63ee8a9c7b762ff29c1f2896bec78fb943af57a9bdc70f47c5
+#, reviewed
+msgid "验证多个真实命令之间的状态衔接、负向检测与恢复流程"
+msgstr "Verify state transitions between multiple real commands, negative detection, and recovery flows"
 
 msgid "验证拷卡/卸载"
 msgstr "Verification copy/unmount"
@@ -13347,7 +13833,6 @@ msgid "高：常见桌面音频工具可用，声音即时"
 msgstr "High: Common desktop audio tools are available, providing instant sound"
 
 #. provider: human:reviewed
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 #, reviewed
 msgid "默认 Docker 镜像保持基础安装，不自动增加镜像体积，也不预装 `timezone` extra（使用内置后备偏移来源）；官方同时发布带 `[timezone]` extra 的 Timezone 镜像变体（`WITH_TIMEZONE=1` 构建，tag 追加 `-timezone`；会引入 `timezonefinder`、`numpy` 等依赖，镜像体积更大）；容器内原生 WebDAV 通过 `WITH_WEBDAV=1` 自行构建，不发布官方 `-webdav` 镜像 tag，两者可组合本地构建。"
 msgstr "The default Docker image maintains the base installation without automatically increasing image size and does not preinstall the `timezone` extra (it uses the built-in fallback offset sources); an official Timezone image variant with the `[timezone]` extra is also published (built with `WITH_TIMEZONE=1`, tags suffixed with `-timezone`; it pulls in `timezonefinder`, `numpy`, and other dependencies, making the image larger); native WebDAV in the container is built independently via `WITH_WEBDAV=1`, no official `-webdav` image tag is published, and the two can be combined for local builds."
@@ -13423,6 +13908,11 @@ msgstr "Default allow; `--strict-ignored` when `not_safe`"
 msgid "默认是（offline 可本地）"
 msgstr "Default is yes (offline can be local)"
 
+#. provider: human-smoke-update
+#, reviewed
+msgid "默认核验放行 `ignored=1` 且 `safe`；严格模式退出 1、`not_safe`；后续同步不上传 ignored 文件"
+msgstr "Default verification allows `ignored=1` and is `safe`; strict mode exits 1 with `not_safe`; subsequent sync does not upload the ignored file"
+
 msgid "默认父目录不可穿越；读卡器挂载名不稳定"
 msgstr "Default parent directory is non-traversable; card reader mount names are unstable"
 
@@ -13446,7 +13936,6 @@ msgid "默认镜像不含 timezonefinder；WITH_TIMEZONE=1 镜像可导入 timez
 msgstr "Default image does not include timezonefinder; WITH_TIMEZONE=1 image can import timezonefinder and timezonefinder_available() is true, and does not include httpx; official -timezone tag is not published; CI smoke builds the Timezone variant"
 
 #. provider: human:reviewed
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 #, reviewed
 msgid "默认镜像不含 timezonefinder；WITH_TIMEZONE=1 镜像可导入 timezonefinder 且 timezonefinder_available() 为真、不含 httpx；官方发布 `<version>-timezone` / `<major>.<minor>-timezone` / `:latest-timezone` 变体（预发布只发 `<version>-timezone`）；CI 冒烟构建 Timezone 变体"
 msgstr "Default image does not include timezonefinder; WITH_TIMEZONE=1 image can import timezonefinder and timezonefinder_available() is true, and does not include httpx; officially publishes `<version>-timezone` / `<major>.<minor>-timezone` / `:latest-timezone` variants (pre-releases only publish `<version>-timezone`); CI smoke builds the Timezone variant"
@@ -13457,7 +13946,6 @@ msgid "默认镜像保持基础安装精简；WebDAV 是边缘路径，timezonef
 msgstr "The default image stays lean with a base installation; WebDAV is an edge path, and timezonefinder pulls in dependencies such as numpy that noticeably increase image size, so the official image release matrix is not expanded"
 
 #. provider: human:reviewed
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 #, reviewed
 msgid "默认镜像保持精简；基于 GPS 坐标的时区查询是正式能力，单独发布 `-timezone` 变体便于直接拉取；WebDAV 容器只是边缘补充，仅保留本地构建"
 msgstr "The default image stays lean; GPS-coordinate-based time zone lookup is a first-class capability, and publishing a separate `-timezone` variant makes it directly pullable; WebDAV containers serve only as edge cases and remain local-build only"
