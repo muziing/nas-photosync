@@ -1221,7 +1221,8 @@ def run_backend_flow(
         and verify_not_safe["counts"]["backed_up"] == 3
         and any(
             issue.get("state") == "not_uploaded"
-            and "DSC_0004.JPG" in str(issue.get("path"))
+            # Windows 下账本/核验相对路径统一小写，这里大小写不敏感比较
+            and "dsc_0004.jpg" in str(issue.get("path", "")).lower()
             for issue in verify_not_safe.get("issues", [])
         ),
         f"{backend}: 未上传新照片核验异常: {verify_not_safe}",
