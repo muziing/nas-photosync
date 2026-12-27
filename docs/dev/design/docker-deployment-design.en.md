@@ -2,7 +2,7 @@
 
 > Document type: Design Specification
 > Status: Current
-> Last updated: 2026-12-24
+> Last updated: 2026-12-27
 > Audience: Developers maintaining container images, adjusting deployment methods, or troubleshooting NAS container issues
 >
 > Related documentation:
@@ -117,7 +117,7 @@ Fast skip relies on stable card identification. On Linux, identifiers come from 
 
 | Channel | Implementation | Applicable |
 |---|---|---|
-| GHCR Pre-built (Default) | Only pushes of `v*` tags trigger publishing; PRs/manual triggers run only credential-free smoke tests (covering default, WebDAV, and Timezone variants) | NAS can access ghcr.io or a mirror site. |
+| GHCR Pre-built (Default) | Only pushes of `v*` tags trigger publishing; PRs touching Docker-related files and manual triggers run credential-free smoke tests (covering default, WebDAV, and Timezone variants) | NAS can access ghcr.io or a mirror site. |
 | GHCR Timezone Variant | The publish job builds simultaneously with `WITH_TIMEZONE=1`; tags append `-timezone` to the default tags (stable versions include `<major>.<minor>-timezone` and `:latest-timezone`) | Users who need to resolve the local time zone from GPS coordinates alone |
 | Offline Import | `scripts/export-image.sh` export compressed package, target machine `docker load` | NAS is offline, deployed on an internal network. |
 | Local Build | `docker build`, use build-arg and host network when network access is restricted; local patches can use tags such as `-local-timezone` | Development verification, custom images (such as WebDAV+Timezone) |

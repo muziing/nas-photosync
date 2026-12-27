@@ -12,6 +12,7 @@ from typing import Any
 
 from .models import (
     HOOK_HELPER_NAME,
+    LOCK_HELPER_NAME,
     MARKER_NAME,
     BackendEnv,
     SftpSettings,
@@ -25,6 +26,12 @@ JPEG_TEMPLATE = (
     b"NAS PhotoSync smoke JPEG: "
 )
 NEF_TEMPLATE = b"II*\x00\x08\x00\x00\x00NAS PhotoSync smoke NEF: "
+HEIF_TEMPLATE = (
+    b"\x00\x00\x00\x18ftypheic\x00\x00\x00\x00mif1heicNAS PhotoSync smoke HEIF: "
+)
+MP4_TEMPLATE = (
+    b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isomNAS PhotoSync smoke MP4: "
+)
 
 _HOOK_HELPER_SOURCE = '''"""捕获 NAS PhotoSync 外部钩子标准输入的测试助手。"""
 
@@ -43,6 +50,35 @@ def main() -> int:
         data += b"\\n"
     with Path(sys.argv[1]).open("ab") as handle:
         handle.write(data)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+'''
+
+_LOCK_HELPER_SOURCE = '''"""持有 NAS PhotoSync 本地操作锁的测试助手。"""
+
+from __future__ import annotations
+
+import os
+import sys
+import time
+from pathlib import Path
+
+from nas_photosync.platforms.locking import operation_lock
+
+
+def main() -> int:
+    """持有指定锁文件直到停止文件出现或超过等待上限。"""
+    if len(sys.argv) != 4:
+        return 2
+    lock_path, ready_path, stop_path = (Path(item) for item in sys.argv[1:4])
+    with operation_lock(lock_path, blocking=False):
+        ready_path.write_text(str(os.getpid()), encoding="utf-8")
+        deadline = time.monotonic() + 30.0
+        while not stop_path.exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
     return 0
 
 
@@ -97,9 +133,13 @@ def prepare_test_root(value: str | None) -> Path:
     marker = root / MARKER_NAME
     marker.write_text("nas-photosync-smoke\n", encoding="utf-8")
     set_private_mode(marker, 0o600)
-    helper = root / HOOK_HELPER_NAME
-    helper.write_text(_HOOK_HELPER_SOURCE, encoding="utf-8", newline="\n")
-    set_private_mode(helper, 0o600)
+    for helper_name, helper_source in (
+        (HOOK_HELPER_NAME, _HOOK_HELPER_SOURCE),
+        (LOCK_HELPER_NAME, _LOCK_HELPER_SOURCE),
+    ):
+        helper = root / helper_name
+        helper.write_text(helper_source, encoding="utf-8", newline="\n")
+        set_private_mode(helper, 0o600)
     return root
 
 
@@ -150,11 +190,47 @@ def prepare_cards(cards_dir: Path) -> dict[str, Path]:
         JPEG_TEMPLATE + b"DSC_0001\n\xff\xd9",
         base_ts + 300,
     )
+
+    # 混合媒体卡：同时覆盖 JPG、HEIF、视频与侧车文件，供媒体格式与视频开关检查。
+    rich = cards_dir / "rich"
+    rich_dcf = rich / "DCIM" / "100NZ502"
+    _write_fixture_file(
+        rich_dcf / "IMG_0001.JPG",
+        JPEG_TEMPLATE + b"IMG_0001\n\xff\xd9",
+        base_ts + 600,
+    )
+    _write_fixture_file(
+        rich_dcf / "IMG_0002.HEIC",
+        HEIF_TEMPLATE + b"IMG_0002\n",
+        base_ts + 660,
+    )
+    _write_fixture_file(
+        rich_dcf / "CLIP_0001.MP4",
+        MP4_TEMPLATE + b"CLIP_0001\n",
+        base_ts + 720,
+    )
+    (rich_dcf / "IMG_0002.XMP").write_bytes(b"<x:xmpmeta>smoke sidecar</x:xmpmeta>\n")
+
+    # DCIM 外仍有受支持视频，verify-card 必须报告 out_of_scope 而不是静默安全。
+    outside = cards_dir / "outside"
+    outside_dcf = outside / "DCIM" / "100NZ502"
+    _write_fixture_file(
+        outside_dcf / "DSC_1001.JPG",
+        JPEG_TEMPLATE + b"DSC_1001\n\xff\xd9",
+        base_ts + 900,
+    )
+    _write_fixture_file(
+        outside / "PRIVATE" / "M4ROOT" / "CLIP" / "CLIP_0002.MP4",
+        MP4_TEMPLATE + b"CLIP_0002\n",
+        base_ts + 960,
+    )
     return {
         "camera": camera,
         "empty": empty,
         "usb": usb,
         "duplicate": duplicate,
+        "rich": rich,
+        "outside": outside,
     }
 
 
@@ -171,6 +247,7 @@ def write_backend_config(
     sftp_remote_root: str | None,
     webdav: WebDavSettings | None,
     webdav_remote_root: str | None,
+    include_videos: bool = True,
 ) -> None:
     """生成完全隔离的 v2 测试配置（POSIX 下权限 0600）。"""
     try:
@@ -246,7 +323,7 @@ def write_backend_config(
         },
         "destination": destination,
         "photos": {"layout": "monthly"},
-        "media": {"include_videos": True},
+        "media": {"include_videos": include_videos},
         "ledger": {
             "host_id": host_id,
             "verify_segments": True,
@@ -314,6 +391,7 @@ def prepare_backend_env(
     sftp_remote_root: str | None,
     webdav: WebDavSettings | None,
     webdav_remote_root: str | None,
+    include_videos: bool = True,
 ) -> BackendEnv:
     """创建单个后端的隔离目录、配置与卡片夹具。"""
     base_dir = root / name
@@ -340,6 +418,7 @@ def prepare_backend_env(
         sftp_remote_root=sftp_remote_root,
         webdav=webdav,
         webdav_remote_root=webdav_remote_root,
+        include_videos=include_videos,
     )
     remote_root = {
         "sftp": sftp_remote_root,
@@ -364,3 +443,67 @@ def mutate_conflict_photo(camera_dir: Path) -> None:
     content = target.read_bytes() + b"conflict-content-v2\n"
     target.write_bytes(content)
     os.utime(target, ns=(info.st_atime_ns, info.st_mtime_ns))
+
+
+def add_card_photo(
+    camera_dir: Path,
+    filename: str = "DSC_0004.JPG",
+    payload: bytes = b"DSC_0004\n",
+) -> Path:
+    """向模拟相机卡新增一张待上传照片并返回其路径。"""
+    target = camera_dir / "DCIM" / "100NZ502" / filename
+    if target.exists():
+        raise SmokeError(f"模拟卡照片已存在，拒绝覆盖: {target}")
+    base_ts = float(calendar.timegm((2025, 1, 2, 4, 4, 5)))
+    _write_fixture_file(target, JPEG_TEMPLATE + payload + b"\xff\xd9", base_ts)
+    return target
+
+
+def write_config_variant(
+    source_config: Path,
+    dest_config: Path,
+    *,
+    include_videos: bool | None = None,
+    photos_dir: str | None = None,
+) -> None:
+    """
+    基于已有隔离配置生成变体配置。
+
+    Args:
+        source_config: 原始隔离配置路径
+        dest_config: 变体配置输出路径
+        include_videos: 非空时覆盖 media.include_videos
+        photos_dir: 非空时覆盖 destination.local.photos_dir
+    """
+    try:
+        import yaml
+    except ImportError as exc:  # pragma: no cover - 正常通过 uv 运行不会发生
+        raise SmokeError("生成变体配置需要 PyYAML，请通过 uv run 执行脚本") from exc
+    data = yaml.safe_load(source_config.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise SmokeError(f"隔离配置不是映射: {source_config}")
+    if include_videos is not None:
+        media = data.setdefault("media", {})
+        if not isinstance(media, dict):
+            raise SmokeError(f"隔离配置 media 段不是映射: {source_config}")
+        media["include_videos"] = include_videos
+    if photos_dir is not None:
+        destination = data.setdefault("destination", {})
+        if not isinstance(destination, dict):
+            raise SmokeError(f"隔离配置 destination 段不是映射: {source_config}")
+        local = destination.setdefault("local", {})
+        if not isinstance(local, dict):
+            raise SmokeError(f"隔离配置 destination.local 段不是映射: {source_config}")
+        local["photos_dir"] = photos_dir
+    ensure_private_dir(dest_config.parent)
+    text = yaml.safe_dump(
+        data,
+        allow_unicode=True,
+        sort_keys=False,
+        default_flow_style=False,
+        width=10000,
+    )
+    if not text.endswith("\n"):
+        text += "\n"
+    dest_config.write_text(text, encoding="utf-8", newline="\n")
+    set_private_mode(dest_config, 0o600)

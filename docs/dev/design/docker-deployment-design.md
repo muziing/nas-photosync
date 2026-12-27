@@ -2,7 +2,7 @@
 
 > 文档类型：设计说明
 > 状态：当前
-> 最后更新：2026-12-24
+> 最后更新：2026-12-27
 > 读者：维护容器镜像、调整部署方式或排查 NAS 容器问题的开发者
 >
 > 相关文档：
@@ -117,7 +117,7 @@ NAS 把卡挂到厂商决定的目录，挂载名不稳定，同一张卡可能�
 
 | 渠道 | 实现 | 适用 |
 |---|---|---|
-| GHCR 预构建（默认） | 仅推送 `v*` 标签触发发布；PR/手动触发只运行无凭据冒烟（覆盖默认、WebDAV、Timezone 三个变体） | NAS 可访问 ghcr.io 或镜像站 |
+| GHCR 预构建（默认） | 仅推送 `v*` 标签触发发布；PR（修改 Docker 相关文件）/手动触发运行无凭据冒烟（覆盖默认、WebDAV、Timezone 三个变体） | NAS 可访问 ghcr.io 或镜像站 |
 | GHCR Timezone 变体 | publish job 以 `WITH_TIMEZONE=1` 同时构建；tag 在默认标签后追加 `-timezone`（稳定版本含 `<major>.<minor>-timezone` 与 `:latest-timezone`） | 需要仅凭 GPS 坐标查询所在地时区的用户 |
 | 离线导入 | `scripts/export-image.sh` 导出压缩包，目标机 `docker load` | NAS 不联网、内网部署 |
 | 本地构建 | `docker build`，网络受限时配合 build-arg 与 host 网络；本地补丁可使用 `-local-timezone` 等 tag | 开发验证、定制镜像（如 WebDAV+Timezone） |
