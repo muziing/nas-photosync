@@ -3,7 +3,7 @@
 > 文档类型：发布操作手册
 > 状态：当前
 > 适用平台：Linux / Windows（发布机）
-> 最后更新：2026-12-24
+> 最后更新：2026-12-27
 > 读者：维护者、发布负责人
 >
 > 相关文档：
@@ -179,7 +179,7 @@ nasphotosync watch --timeout 1
    如本机未配置签名密钥，可临时使用 `git tag -a`，但应尽快补齐签名策略并在发布记录中注明；tag 保护规则与 environment 审批仍必须生效。
 
 3. `release.yml` 仅在 `push` `v*` tag 事件触发正式 PyPI 发布，`workflow_dispatch`（`target=testpypi`）只用于演练；构建前校验 tag 提交位于 `master` 历史且与版本一致，构建 → `twine check` → 冒烟后生成 `SHA256SUMS`，经 `pypi` environment 人工审批、发布前 `sha256sum -c` 复核后发布 PyPI；
-4. `docker.yml` 的 smoke job 在 PR 与手动触发时构建并校验默认、WebDAV、Timezone 三个变体镜像；publish job 校验 tag 属于 `origin/master` 历史且版本一致后登录 GHCR 并同时构建默认镜像与 Timezone 变体：稳定版本默认镜像发布 `<version>`、`<major>.<minor>`、`:latest`，Timezone 变体发布 `<version>-timezone`、`<major>.<minor>-timezone`、`:latest-timezone`，两者都附带 provenance（`mode=max`）与 SBOM attestation；预发布版本（如 `v0.10.0rc1`）只发布明确的 `:<version>` 与 `:<version>-timezone` 预发布 tag，不移动 `:latest`、`:<major>.<minor>` 及其 `-timezone` tag；不发布官方 `-webdav` tag，WebDAV extra 仅通过本地 `WITH_WEBDAV=1` 构建启用；
+4. `docker.yml` 的 smoke job 在修改 Docker 相关文件的 PR、手动触发与推送 `v*` tag 时构建并校验默认、WebDAV、Timezone 三个变体镜像；其他 PR 仅快速报告成功以满足分支保护必需检查；publish job 校验 tag 属于 `origin/master` 历史且版本一致后登录 GHCR 并同时构建默认镜像与 Timezone 变体：稳定版本默认镜像发布 `<version>`、`<major>.<minor>`、`:latest`，Timezone 变体发布 `<version>-timezone`、`<major>.<minor>-timezone`、`:latest-timezone`，两者都附带 provenance（`mode=max`）与 SBOM attestation；预发布版本（如 `v0.10.0rc1`）只发布明确的 `:<version>` 与 `:<version>-timezone` 预发布 tag，不移动 `:latest`、`:<major>.<minor>` 及其 `-timezone` tag；不发布官方 `-webdav` tag，WebDAV extra 仅通过本地 `WITH_WEBDAV=1` 构建启用；
 5. 在 GitHub Releases 中根据 `CHANGELOG.md` 写发布说明；确认发布前后的 `SHA256SUMS` 与 PyPI JSON API 中的 `digests.sha256` 一致；
 6. 发布后验证：
 

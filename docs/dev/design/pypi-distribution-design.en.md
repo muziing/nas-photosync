@@ -3,7 +3,7 @@
 > Document type: Distribution design
 > Status: Published (0.10.0, 2026-12-24; includes the ledger V2 capture-time offset model, optional timezone extra, Timezone Docker image variant, and image slimming)
 > Platforms: Linux / Windows
-> Last updated: 2026-12-24
+> Last updated: 2026-12-27
 > Audience: Maintainers, release managers
 >
 > Related documentation:
@@ -55,7 +55,7 @@ Rationale:
 
 - 3.12 is a stable version still widely used; systems like Ubuntu 24.04 and Debian 12/13 can directly use their system interpreters;
 - Runtime dependencies (exifread, PyYAML, tzdata) all support 3.12; `timezonefinder` and `httpx` are optional `[timezone]` and `[webdav]` extras and are not part of the base installation;
-- Linux CI covers 3.12/3.13/3.14, Windows CI covers 3.12/3.14, and Windows 3.13 has undergone additional real-machine verification;
+- Both Linux CI and Windows CI cover 3.12/3.13/3.14;
 - Continue using 3.14 as the primary development interpreter, balancing new features with user-facing considerations.
 
 Prerequisites: The code is compatible with Python 3.12 syntax and does not use PEP 758–exclusive syntax such as bracketless multiple exceptions, nor 3.13/3.14–exclusive syntax; `ruff target-version = "py312"` and `mypy python_version = "3.12"`; classifiers declare support for 3.12–3.14.

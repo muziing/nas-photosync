@@ -259,6 +259,40 @@ def test_docker_workflow_publishes_timezone_variant_without_webdav() -> None:
     assert "--variant timezone" in smoke_text
 
 
+def test_docker_workflow_pr_check_always_reports_and_filters_builds() -> None:
+    """Docker smoke 在所有 PR 上报告必需检查，仅相关变更实际构建镜像"""
+    data = yaml.safe_load(DOCKER_WORKFLOW.read_text(encoding="utf-8"))
+    triggers = data.get("on", data.get(True))
+    assert isinstance(triggers, dict)
+    pull_request = triggers["pull_request"]
+    assert not isinstance(pull_request, dict) or "paths" not in pull_request
+
+    smoke_steps = data["jobs"]["smoke"]["steps"]
+    checkout = next(
+        step
+        for step in smoke_steps
+        if str(step.get("uses", "")).startswith("actions/checkout@")
+    )
+    assert checkout["with"]["fetch-depth"] == 0
+    steps_by_name = {str(step.get("name")): step for step in smoke_steps}
+    detect_run = str(steps_by_name["Detect Docker-related changes"]["run"])
+    assert "git diff --name-only" in detect_run
+    assert "Dockerfile" in detect_run and "uv.lock" in detect_run
+    assert "relevant=true" in detect_run
+
+    build_and_check_names = [
+        "Set up Docker Buildx",
+        "Build default image",
+        "Check default image contents",
+        "Build WebDAV variant image",
+        "Check WebDAV variant image contents",
+        "Build Timezone variant image",
+        "Check Timezone variant image contents",
+    ]
+    for name in build_and_check_names:
+        assert steps_by_name[name]["if"] == "steps.changes.outputs.relevant == 'true'"
+
+
 def test_docker_workflow_restricts_latest_and_publishes_attestations() -> None:
     """latest 仅稳定版本移动，预发布使用明确 tag；发布 job 附带 provenance/SBOM"""
     data = yaml.safe_load(DOCKER_WORKFLOW.read_text(encoding="utf-8"))
