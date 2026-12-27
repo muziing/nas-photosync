@@ -3,7 +3,7 @@
 > Document type: Release Operations Manual / One-time Configuration
 > Status: Current
 > Platforms: Linux / Windows (release machine and GitHub repository setup)
-> Last updated: 2026-12-23
+> Last updated: 2026-12-27
 > Audience: Maintainers performing initial releases, migrating release environments, or rebuilding release configurations
 >
 > Related documentation:
@@ -56,7 +56,7 @@ In the repository Settings → Environments, create two environments and enable 
 
 Repository protection (Settings → Branches / Rules / Tags):
 
-- `master` Enable branch protection/ruleset: prohibit force push and deletion; require PRs and approval from at least one maintainer; require CI status checks to pass before merging;
+- `master` Enable branch protection/ruleset: prohibit force push and deletion; require PRs and approval from at least one maintainer; require CI status checks to pass before merging; required checks cover quality, platform tests, build artifacts, Linux functional smoke, and `Smoke test image variants (no credentials)` from `docker.yml`; `docker.yml` runs on every PR and reports success quickly for unrelated changes so required checks always report;
 - Add tag protection rule `v*` (or ruleset): only maintainers can create/update/delete release tags, and moving or deleting released tags is prohibited; release tags and release commits should prioritize GPG/SSH signatures (`git tag -s vX.Y.Z`), and verify locally using `git tag -v vX.Y.Z`;
 - The release workflow will check in the `build` job that the tag commit is an ancestor of `origin/master`, and verify that the tag matches the `pyproject.toml` / `core/version.py` versions; this does not replace repository-level branch protection and tag protection and both must be configured together;
 - GitHub Actions and uv dependencies are checked weekly by Dependabot, and all auto-updated PRs must be manually reviewed for diffs before merging; pre-commit hooks `rev` and `additional_dependencies` are outside the scope of Dependabot and require regular manual inspection. The supply chain baseline is detailed in [`security-hardening.md`](security-hardening.en.md) SEC-04.

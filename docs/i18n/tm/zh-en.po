@@ -2192,6 +2192,17 @@ msgstr "C3. On the server side, `MOVE Overwrite: F` returns 412 if the target ex
 msgid "C4. 最终目录无 `.temp` 残留；临时文件名包含主机/运行标识前缀且不跟随月度子目录。"
 msgstr "C4. No `.temp` residue remains in the final directory; temporary filenames include a host/run identifier prefix and do not follow monthly subdirectories."
 
+#. provider: human-ci-update
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "CI 在 Ubuntu Python 3.14 上除 pytest 外还执行默认 `local` 后端的 `devtools/smoke/functional_smoke.py` 功能冒烟，三后端与真实卡检查仍按需手动执行。"
+msgstr "In addition to pytest, CI runs the default `local` backend functional smoke test `devtools/smoke/functional_smoke.py` on Ubuntu Python 3.14; three-backend and real-card checks are still run manually as needed."
+
+#. provider: human-ci-update
+#, reviewed
+msgid "CI 的 `Functional smoke (Linux local)` job 在 push `master` 与 pull request 时自动执行默认 `local` 后端冒烟；三后端与真实卡检查仍由维护者按需执行。"
+msgstr "The CI job `Functional smoke (Linux local)` automatically runs the default `local` backend smoke test on pushes to `master` and on pull requests; three-backend and real-card checks are still run manually by maintainers as needed."
+
 msgid "CI/发布供应链固定与最小权限"
 msgstr "CI/release supply chain hardening and least privilege"
 
@@ -2566,6 +2577,12 @@ msgstr "L4 Negative Signal: System disk, network disk, loop, non-camera director
 msgid "Linux / Windows、Python 3.12–3.14 的安装与基本命令可验证。"
 msgstr "Installation and basic commands for Linux / Windows and Python 3.12–3.14 have been verified."
 
+#. provider: human-ci-update
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "Linux CI 与 Windows CI 均覆盖 3.12/3.13/3.14；"
+msgstr "Both Linux CI and Windows CI cover 3.12/3.13/3.14;"
+
 msgid "Linux CI 覆盖 3.12/3.13/3.14，Windows CI 覆盖 3.12/3.14，Windows 3.13 已实机补充验证；"
 msgstr "Linux CI covers 3.12/3.13/3.14, Windows CI covers 3.12/3.14, and Windows 3.13 has undergone additional real-machine verification;"
 
@@ -2884,6 +2901,12 @@ msgstr "PyPI Account: Register at <https://pypi.org/account/register/> or log in
 
 msgid "PyPI 项目名"
 msgstr "PyPI Project Name"
+
+#. provider: human-ci-update
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "Python 3.12+（`requires-python = \">=3.12\"`）；本地开发推荐 3.14。CI：Linux 与 Windows 均覆盖 3.12/3.13/3.14。"
+msgstr "Python 3.12+ (`requires-python = \">=3.12\"`); 3.14 is recommended for local development. CI: both Linux and Windows cover 3.12/3.13/3.14."
 
 msgid "Python 3.12+（`requires-python = \">=3.12\"`）；本地开发推荐 3.14。CI：Linux 覆盖 3.12/3.13/3.14，Windows 覆盖 3.12/3.14；Windows 3.13 已实机补充验证。"
 msgstr "Python 3.12+ (`requires-python = \">=3.12\"`); 3.14 is recommended for local development. CI: Linux covers 3.12/3.13/3.14, Windows covers 3.12/3.14; 3.13 on Windows has been additionally verified on real devices."
@@ -4364,6 +4387,14 @@ msgstr "The smoke job of `docker.yml` builds and checks the default, WebDAV, and
 msgid "`docker.yml` 的 smoke job 在 PR 与手动触发时构建并校验默认、WebDAV、Timezone 三个变体镜像；publish job 校验 tag 属于 `origin/master` 历史且版本一致后登录 GHCR 并同时构建默认镜像与 Timezone 变体：稳定版本默认镜像发布 `<version>`、`<major>.<minor>`、`:latest`，Timezone 变体发布 `<version>-timezone`、`<major>.<minor>-timezone`、`:latest-timezone`，两者都附带 provenance（`mode=max`）与 SBOM attestation；预发布版本（如 `v0.9.1rc1`）只发布明确的 `:<version>` 与 `:<version>-timezone` 预发布 tag，不移动 `:latest`、`:<major>.<minor>` 及其 `-timezone` tag；不发布官方 `-webdav` tag，WebDAV extra 仅通过本地 `WITH_WEBDAV=1` 构建启用；"
 msgstr "The smoke job of `docker.yml` builds and checks the default, WebDAV, and Timezone image variants on PRs and manual triggers; the publish job verifies that the tag belongs to the `origin/master` history and matches the version, then logs into GHCR and builds both the default image and the Timezone variant: stable versions publish the default image as `<version>`, `<major>.<minor>`, and `:latest`, and the Timezone variant as `<version>-timezone`, `<major>.<minor>-timezone`, and `:latest-timezone`, both accompanied by provenance (`mode=max`) and SBOM attestation; pre-release versions (e.g., `v0.9.1rc1`) only publish explicit `:<version>` and `:<version>-timezone` pre-release tags and do not move `:latest`, `:<major>.<minor>`, or their `-timezone` tags; no official `-webdav` tag is published, and the WebDAV extra is enabled only through local `WITH_WEBDAV=1` builds;"
 
+#. provider: human-ci-update
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "`docker.yml` 的 smoke job 在修改 Docker 相关文件的 PR、手动触发与推送 `v*` tag 时构建并校验默认、WebDAV、Timezone 三个变体镜像；其他 PR 仅快速报告成功以满足分支保护必需检查；publish job 校验 tag 属于 `origin/master` 历史且版本一致后登录 GHCR 并同时构建默认镜像与 Timezone 变体：稳定版本默认镜像发布 `<version>`、`<major>.<minor>`、`:latest`，Timezone 变体发布 `<version>-timezone`、`<major>.<minor>-timezone`、`:latest-timezone`，两者都附带 provenance（`mode=max`）与 SBOM attestation；预发布版本（如 `v0.10.0rc1`）只发布明确的 `:<version>` 与 `:<version>-timezone` 预发布 tag，不移动 `:latest`、`:<major>.<minor>` 及其 `-timezone` tag；不发布官方 `-webdav` tag，WebDAV extra 仅通过本地 `WITH_WEBDAV=1` 构建启用；"
+msgstr ""
+"The smoke job of `docker.yml` builds and checks the default, WebDAV, and Timezone image variants on PRs touching Docker-related files, manual triggers, and pushed `v*` tags; other PRs only report success quickly to satisfy the required branch protection check; the publish job verifies that the tag belongs to the `origin/master` history and matches the version, then logs into GHCR and builds both the default image and the Timezone variant: stable versions publish the default image as `<version>`, `<major>.<minor>`, and `:latest`, and the Timezone variant as `<version>-timezone`, `<major>.<minor>-timezone`, and `:latest-timezone`, both accompanied by provenance (`mode=max`) and SBOM attestation; pre-release versions (e.g., `v0.10.0rc1`) only publish explicit `:<version>` and `:<version>-timezone` pre-release tags and do not move `:latest`, `:<major>.<minor>`, or their `-timezone` tags; no official `-webdav` tag is published, and the WebDAV extra is enabled only through local "
+"`WITH_WEBDAV=1` builds;"
+
 msgid "`docker.yml` 顶层仅 `contents: read`，publish 单独 `packages: write`，smoke 无凭据；`Dockerfile` 固定 python/uv 多架构 index digest，`uv sync --locked --no-dev --no-editable`，`/app` root 不可写；`.dockerignore` 对齐 `.gitignore`。"
 msgstr "`docker.yml` Top-level only `contents: read`, publish separately `packages: write`, smoke without credentials; `Dockerfile` fixed python/uv multi-architecture index digest, `uv sync --locked --no-dev --no-editable`, `/app` root is unwritable; `.dockerignore` aligns with `.gitignore`."
 
@@ -4525,6 +4556,12 @@ msgstr "`manifest_path` defaults to `state.database` under the same directory as
 #. glossary-sig: b04b9b384ff59f63ee8a9c7b762ff29c1f2896bec78fb943af57a9bdc70f47c5
 msgid "`master` 启用分支保护/规则集：禁止 force push 与删除；要求 PR 与至少一名维护者审批；要求 CI 状态检查通过后才能合并；"
 msgstr "`master` Enable branch protection/ruleset: prohibit force push and deletion; require PRs and approval from at least one maintainer; require CI status checks to pass before merging;"
+
+#. provider: human-ci-update
+#. glossary-sig: b04b9b384ff59f63ee8a9c7b762ff29c1f2896bec78fb943af57a9bdc70f47c5
+#, reviewed
+msgid "`master` 启用分支保护/规则集：禁止 force push 与删除；要求 PR 与至少一名维护者审批；要求 CI 状态检查通过后才能合并；必需检查覆盖质量、各平台测试、构建产物、Linux 功能冒烟以及 `docker.yml` 的 `Smoke test image variants (no credentials)`；`docker.yml` 对所有 PR 触发并在无关变更时快速报告成功，确保必需检查始终有结果；"
+msgstr "`master` Enable branch protection/ruleset: prohibit force push and deletion; require PRs and approval from at least one maintainer; require CI status checks to pass before merging; required checks cover quality, platform tests, build artifacts, Linux functional smoke, and `Smoke test image variants (no credentials)` from `docker.yml`; `docker.yml` runs on every PR and reports success quickly for unrelated changes so required checks always report;"
 
 msgid "`media.include_videos: false` 且有视频"
 msgstr "`media.include_videos: false` and contains videos"
@@ -6430,10 +6467,15 @@ msgstr "Only pushes of `v*` tags trigger publishing of the default image; PRs/ma
 msgid "仅推送 `v*` 标签触发发布；PR/手动触发只运行无凭据冒烟"
 msgstr "Only pushes with `v*` tags trigger a release; PRs/manual triggers run only smoke tests without credentials."
 
-#. provider: human:reviewed
+#. provider: human-ci-update
 #, reviewed
 msgid "仅推送 `v*` 标签触发发布；PR/手动触发只运行无凭据冒烟（覆盖默认、WebDAV、Timezone 三个变体）"
 msgstr "Only pushes of `v*` tags trigger publishing; PRs/manual triggers run only credential-free smoke tests (covering default, WebDAV, and Timezone variants)"
+
+#. provider: human-ci-update
+#, reviewed
+msgid "仅推送 `v*` 标签触发发布；PR（修改 Docker 相关文件）/手动触发运行无凭据冒烟（覆盖默认、WebDAV、Timezone 三个变体）"
+msgstr "Only pushes of `v*` tags trigger publishing; PRs touching Docker-related files and manual triggers run credential-free smoke tests (covering default, WebDAV, and Timezone variants)"
 
 msgid "仅警告"
 msgstr "Warning only"
@@ -7188,7 +7230,6 @@ msgid "功能冒烟与已有自动化测试存在少量用户行为重合，但�
 msgstr "Functional smoke tests and existing automated tests share some user behaviors but serve different purposes:"
 
 #. provider: human-smoke-update
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 #, reviewed
 msgid "功能冒烟在 Windows 上自动覆盖含空格/中文路径、盘符绝对路径形式、`scripts\\nas-photosync-watch.cmd --help` 参数透传与非法配置编码；真实盘符自动枚举、固定盘读卡器、Toast/气泡与通知显示仍按本计划手工验证。"
 msgstr "Functional smoke on Windows automatically covers paths with spaces/Chinese, absolute drive-letter path form, `scripts\\nas-photosync-watch.cmd --help` argument forwarding, and invalid configuration encoding; real drive-letter auto-enumeration, fixed-disk readers, Toast/balloon notifications, and notification display still require manual verification according to this plan."
@@ -9188,8 +9229,12 @@ msgstr "Current progress, candidates, and pending items: see [`roadmap.md`](road
 msgid "当前配置位于 `feedback.sound` 与 `feedback.notifications`。完整字段、默认值、取值、校验回退和用户示例以 [`../../user/configuration.md`](../../user/configuration.md) 为准；用户可见通知文案、触发结果和开关行为以 [`../../user/notifications.md`](../../user/notifications.md) 为准。设计需要记住的语义："
 msgstr "The current configuration is located at `feedback.sound` and `feedback.notifications`. The complete fields, default values, allowed values, validation fallbacks, and user examples follow [`../../user/configuration.md`](../../user/configuration.md); the user-visible notification text, trigger results, and toggle behaviors follow [`../../user/notifications.md`](../../user/notifications.md). Design semantics to remember:"
 
-#. provider: human-smoke-update
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#. provider: human-ci-update
+#, reviewed
+msgid "当前（CI 自动执行 Linux local 功能冒烟；三后端按需复跑）"
+msgstr "Current (CI automatically runs Linux local functional smoke; rerun three backends as needed)"
+
+#. provider: human-ci-update
 #, reviewed
 msgid "当前（Linux local 自动化冒烟已执行；三后端按需复跑）"
 msgstr "Current (Linux local automated smoke executed; rerun three backends as needed)"
@@ -9846,6 +9891,12 @@ msgstr "First write of a new hash: `rev = 1`."
 msgid "新增/修改 `devtools/` 脚本时同步更新 [`devtools/README.md`](https://github.com/muziing/nas-photosync/blob/master/devtools/README.md)（GitHub 仓库文件）并在 `tests/integration/test_scripts.py` 增加契约检查。"
 msgstr "When adding/modifying `devtools/` scripts, simultaneously update [`devtools/README.md`](https://github.com/muziing/nas-photosync/blob/master/devtools/README.md) (GitHub repository file) and add contract checks in `tests/integration/test_scripts.py`."
 
+#. provider: human-ci-update
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "新增/修改 `devtools/` 脚本时同步更新 [`devtools/README.md`](https://github.com/muziing/nas-photosync/blob/master/devtools/README.md)（GitHub 仓库文件）并在 `tests/integration/test_scripts.py` 增加契约检查；"
+msgstr "When adding or modifying scripts in `devtools/`, update [`devtools/README.md`](https://github.com/muziing/nas-photosync/blob/master/devtools/README.md) (GitHub repository file) and add contract checks in `tests/integration/test_scripts.py`;"
+
 msgid "新增分支要有对应测试；异常路径和平台分支不能只靠手工验证。"
 msgstr "New branches must have corresponding tests; exception paths and platform branches cannot rely solely on manual verification."
 
@@ -10212,6 +10263,12 @@ msgstr "Last updated: 2026-12-24"
 #, reviewed
 msgid "最后更新：2026-12-25"
 msgstr "Last updated: 2026-12-25"
+
+#. provider: human-ci-update
+#. glossary-sig: cd0f58284e7d0859440bda506a279820f078bb411c0e8aaf92b9905b610db199
+#, reviewed
+msgid "最后更新：2026-12-27"
+msgstr "Last updated: 2026-12-27"
 
 msgid "最快"
 msgstr "Fastest"
