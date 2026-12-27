@@ -4182,7 +4182,6 @@ msgid "`[build-system]` 精确固定 `uv_build==0.13.16`，dev 组同步固定�
 msgstr "`[build-system]` exact pinning `uv_build==0.13.16`, dev group synchronization is pinned and hashes are recorded by `uv.lock`: first `uv sync --locked` then `uv build --no-build-isolation` (PEP 517 isolates builds from reading `uv.lock`); CI `setup-uv` pins `version: \"0.13.14\"`;"
 
 #. provider: human-ci-update
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 #, reviewed
 msgid "`[build-system]` 精确固定 `uv_build==0.14.0`，dev 组同步固定并由 `uv.lock` 记录哈希：先 `uv sync --locked` 再 `uv build --no-build-isolation`（PEP 517 隔离构建不读取 `uv.lock`）；CI `setup-uv` 固定 `version: \"0.13.14\"`；"
 msgstr "`[build-system]` exact pinning `uv_build==0.14.0`, dev group synchronization is pinned and hashes are recorded by `uv.lock`: first `uv sync --locked` then `uv build --no-build-isolation` (PEP 517 isolates builds from reading `uv.lock`); CI `setup-uv` pins `version: \"0.13.14\"`;"
@@ -4972,7 +4971,6 @@ msgid "`uv sync --locked` 后执行 `uv build --no-build-isolation`：`[build-sy
 msgstr "`uv sync --locked` after executing `uv build --no-build-isolation`: `[build-system]` precisely fixes `uv_build==0.13.16`; dev group synchronizes fixation and records hash via `uv.lock`; PEP 517 isolates builds from reading `uv.lock`, while non-isolated builds reuse backend installed from lockfile to avoid re-parsing by version range;"
 
 #. provider: human-ci-update
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 #, reviewed
 msgid "`uv sync --locked` 后执行 `uv build --no-build-isolation`：`[build-system]` 精确固定 `uv_build==0.14.0`，dev 组同步固定并由 `uv.lock` 记录哈希；PEP 517 隔离构建不读取 `uv.lock`，非隔离构建复用锁文件安装的后端，避免按版本范围重新解析；"
 msgstr "`uv sync --locked` after executing `uv build --no-build-isolation`: `[build-system]` precisely fixes `uv_build==0.14.0`; dev group synchronizes fixation and records hash via `uv.lock`; PEP 517 isolates builds from reading `uv.lock`, while non-isolated builds reuse backend installed from lockfile to avoid re-parsing by version range;"
@@ -7270,6 +7268,12 @@ msgstr "Includes `nas_photosync/**`, `locales/**`, `systemd/**` (including autom
 
 msgid "包含 `pyproject.toml`、`uv.lock`、`README.md`、`README.en.md`、`LICENSE`、`CHANGELOG.md`、`SECURITY.md`、`CONTRIBUTING.md`；"
 msgstr "Includes `pyproject.toml`, `uv.lock`, `README.md`, `README.en.md`, `LICENSE`, `CHANGELOG.md`, `SECURITY.md`, `CONTRIBUTING.md`;"
+
+#. provider: human-ci-update
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "包含 `pyproject.toml`、`uv.lock`、`README.md`、`README.en.md`、`LICENSE`、`CHANGELOG.md`、`SECURITY.md`、`SECURITY.en.md`、`CONTRIBUTING.md`、`CONTRIBUTING.en.md`；"
+msgstr "Includes `pyproject.toml`, `uv.lock`, `README.md`, `README.en.md`, `LICENSE`, `CHANGELOG.md`, `SECURITY.md`, `SECURITY.en.md`, `CONTRIBUTING.md`, `CONTRIBUTING.en.md`;"
 
 msgid "包含 `src/**`、`tests/**`、面向用户的 `scripts/**`、`docker/**`、`docs/**`、`hooks/**`、`overrides/**`、`mkdocs.yml`；"
 msgstr "Includes `src/**`, `tests/**`, user-facing `scripts/**`, `docker/**`, `docs/**`, `hooks/**`, `overrides/**`, `mkdocs.yml`;"

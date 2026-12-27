@@ -85,7 +85,7 @@
 
 ### 5.2 sdist
 
-- 包含 `pyproject.toml`、`uv.lock`、`README.md`、`README.en.md`、`LICENSE`、`CHANGELOG.md`、`SECURITY.md`、`CONTRIBUTING.md`；
+- 包含 `pyproject.toml`、`uv.lock`、`README.md`、`README.en.md`、`LICENSE`、`CHANGELOG.md`、`SECURITY.md`、`SECURITY.en.md`、`CONTRIBUTING.md`、`CONTRIBUTING.en.md`；
 - 包含 `src/**`、`tests/**`、面向用户的 `scripts/**`、`docker/**`、`docs/**`、`hooks/**`、`overrides/**`、`mkdocs.yml`；
 - 排除项目根目录 `devtools/**`（开发/CI/发布校验脚本，不对外分发）、缓存、构建产物、个人笔记与过程文档（`docs/dev/archive/**`、`docs/dev/progress.md`）、覆盖率与数据库；
 - 实现方式为 `[tool.uv.build-backend] source-include` + `source-exclude` + 默认排除，完整清单以 `pyproject.toml` 与 `devtools/release/check-sdist.py` 为准；`devtools/release/check-wheel.py` 与 `devtools/release/check-sdist.py` 在 CI 与发布前校验必需内容与禁止内容；从 sdist 构建的 wheel 必须与直接构建的 wheel 文件集合一致。

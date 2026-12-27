@@ -23,7 +23,9 @@ MARKDOWN_ROOTS = (
     REPO_ROOT / "README.en.md",
     REPO_ROOT / "AGENTS.md",
     REPO_ROOT / "CONTRIBUTING.md",
+    REPO_ROOT / "CONTRIBUTING.en.md",
     REPO_ROOT / "SECURITY.md",
+    REPO_ROOT / "SECURITY.en.md",
     REPO_ROOT / "docs",
 )
 
@@ -121,7 +123,13 @@ def _chinese_translated_docs() -> list[Path]:
         if not path.name.endswith(EN_DOCS_SUFFIX)
         and "archive" not in path.relative_to(DEV_DOCS_DIR).parts
     ]
-    return [REPO_ROOT / "README.md", *user_docs, *dev_docs]
+    return [
+        REPO_ROOT / "README.md",
+        REPO_ROOT / "CONTRIBUTING.md",
+        REPO_ROOT / "SECURITY.md",
+        *user_docs,
+        *dev_docs,
+    ]
 
 
 def _english_counterpart(path: Path) -> Path:
@@ -202,6 +210,15 @@ def test_english_docs_mirror_chinese_sources() -> None:
     stale = sorted(PENDING_EN_TRANSLATIONS - chinese.keys())
 
     english_files = [
+        *(
+            path
+            for path in (
+                REPO_ROOT / "README.en.md",
+                REPO_ROOT / "CONTRIBUTING.en.md",
+                REPO_ROOT / "SECURITY.en.md",
+            )
+            if path.is_file()
+        ),
         *sorted(USER_DOCS_DIR.glob(f"*{EN_DOCS_SUFFIX}")),
         *(
             path

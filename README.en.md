@@ -194,9 +194,11 @@ in the [roadmap](https://github.com/muziing/nas-photosync/blob/master/docs/dev/r
 ## Contributing
 
 - Development setup, quality gates, code style, and commit conventions:
-  [`CONTRIBUTING.md`](https://github.com/muziing/nas-photosync/blob/master/CONTRIBUTING.md) (Chinese only for now);
-- Security issues and vulnerability disclosure: [`SECURITY.md`](https://github.com/muziing/nas-photosync/blob/master/SECURITY.md)
-  (Chinese only for now);
+  [`CONTRIBUTING.en.md`](https://github.com/muziing/nas-photosync/blob/master/CONTRIBUTING.en.md)
+  (also available in [简体中文](https://github.com/muziing/nas-photosync/blob/master/CONTRIBUTING.md));
+- Security issues and vulnerability disclosure:
+  [`SECURITY.en.md`](https://github.com/muziing/nas-photosync/blob/master/SECURITY.en.md)
+  (also available in [简体中文](https://github.com/muziing/nas-photosync/blob/master/SECURITY.md));
 - Before committing, make sure no real NAS addresses, private keys,
   `known_hosts` entries, photos, or ledger data end up in the repository.
 
