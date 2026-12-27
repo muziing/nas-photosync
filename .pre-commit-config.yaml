@@ -23,7 +23,7 @@ repos:
 
   # Ruff 代码格式化和检查
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: 9026c9127e153371d7a78dfcb0c45ae2046a3d10  # v0.17.6
+    rev: 580f4ecf88124e8226fb96231fe92f115d14b339  # v0.17.8
     hooks:
       # 运行 ruff 检查
       - id: ruff
