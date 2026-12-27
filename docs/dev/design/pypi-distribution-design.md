@@ -3,7 +3,7 @@
 > 文档类型：分发设计
 > 状态：已发布（0.10.0，2026-12-24；含账本 V2 拍摄时间偏移模型、可选 timezone 扩展、Timezone Docker 镜像变体与镜像瘦身）
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-24
+> 最后更新：2026-12-27
 > 读者：维护者、发布负责人
 >
 > 相关文档：
@@ -55,7 +55,7 @@
 
 - 3.12 是仍被广泛使用的稳定版本，Ubuntu 24.04、Debian 12/13 等可直接使用系统解释器；
 - 运行时依赖（exifread、PyYAML、tzdata）均支持 3.12；`timezonefinder` 与 `httpx` 分别是 `[timezone]`、`[webdav]` 可选扩展，不进入基础安装；
-- Linux CI 覆盖 3.12/3.13/3.14，Windows CI 覆盖 3.12/3.14，Windows 3.13 已实机补充验证；
+- Linux CI 与 Windows CI 均覆盖 3.12/3.13/3.14；
 - 继续以 3.14 作为主要开发解释器，兼顾新特性与用户面。
 
 配套约束：代码兼容 Python 3.12 语法，不使用 PEP 758 不括号多异常等 3.13/3.14 专属语法；`ruff target-version = "py312"`、`mypy python_version = "3.12"`；classifiers 声明 3.12–3.14。

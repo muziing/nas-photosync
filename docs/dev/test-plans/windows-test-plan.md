@@ -122,6 +122,8 @@ powershell -ExecutionPolicy Bypass -File devtools\smoke\windows\run-win-function
 
 流程、隔离约束、与 pytest 的分工及覆盖边界统一见 [`functional-smoke-test-plan.md`](functional-smoke-test-plan.md)。本计划的 R-04/R-05/R-24～R-31 等真实读卡器、声音与通知项仍需手工或本计划专项验证。
 
+功能冒烟在 Windows 上自动覆盖含空格/中文路径、盘符绝对路径形式、`scripts\nas-photosync-watch.cmd --help` 参数透传与非法配置编码；真实盘符自动枚举、固定盘读卡器、Toast/气泡与通知显示仍按本计划手工验证。
+
 ```powershell
 $log = Get-ChildItem "$TestRoot\logs\smoke-*.log" | Sort-Object LastWriteTime | Select-Object -Last 1
 Get-Content -LiteralPath $log.FullName -Encoding UTF8 -TotalCount 20

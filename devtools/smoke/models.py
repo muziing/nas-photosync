@@ -10,6 +10,7 @@ from typing import Any
 MARKER_NAME = ".nas-photosync-smoke-marker"
 REMOTE_ROOT_TOKEN = "smoke"
 HOOK_HELPER_NAME = "hook_capture.py"
+LOCK_HELPER_NAME = "lock_holder.py"
 
 
 class SmokeError(RuntimeError):
