@@ -75,7 +75,7 @@ gh --version                  # 可选，用于查看 workflow 运行
 
 - GitHub Actions 的 `uses:` 全部固定完整 40 位 commit SHA（注释保留版本号），不得出现浮动的 `@vN` / `@release/...` 引用；Dependabot 更新 PR 必须人工审核；
 - `twine` 位于 `dev` 依赖组并由 `uv.lock` 锁定，使用 `uv run --locked twine check dist/*`，禁止 `uvx twine` 临时解析；
-- `[build-system]` 精确固定 `uv_build==0.13.16`，dev 组同步固定并由 `uv.lock` 记录哈希：先 `uv sync --locked` 再 `uv build --no-build-isolation`（PEP 517 隔离构建不读取 `uv.lock`）；CI `setup-uv` 固定 `version: "0.13.14"`；
+- `[build-system]` 精确固定 `uv_build==0.14.0`，dev 组同步固定并由 `uv.lock` 记录哈希：先 `uv sync --locked` 再 `uv build --no-build-isolation`（PEP 517 隔离构建不读取 `uv.lock`）；CI `setup-uv` 固定 `version: "0.13.14"`；
 - 运行时依赖声明兼容上界并由 `uv.lock` 锁定已测试版本；pre-commit hook `rev` 固定 SHA，`additional_dependencies` 精确版本与 `uv.lock` 一致；
 - release `build` job 生成 `SHA256SUMS` 制品，`publish-*` job 发布前用 `sha256sum -c` 复核；校验和不放入 `dist/`，避免被 PyPI 发布 action 误上传；
 - Dockerfile 基础镜像固定 `tag@sha256:` digest（保留 tag 便于识别版本）；升级时先用 `docker buildx imagetools inspect <image:tag>` 核实上游 index digest，再同步更新 `Dockerfile` 与 `tests/integration/test_docker_assets.py`；镜像站覆盖 build-arg 时也必须保留 `@sha256:`；
