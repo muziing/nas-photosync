@@ -2,7 +2,7 @@
 
 > Document type: Real-device Acceptance Test Plan / Semi-Automatic Smoke Testing Guide
 > Status: Current
-> Last updated: 2026-12-25
+> Last updated: 2026-12-27
 > Audience: Maintainers who need to quickly verify user behavior after modifying code on Linux or Windows
 >
 > Related documentation:
@@ -95,6 +95,8 @@ uv run python devtools/smoke/functional_smoke.py
 # Compatible with existing entry points
 uv run python devtools/smoke/linux_smoke.py
 ```
+
+The CI job `Functional smoke (Linux local)` automatically runs the default `local` backend smoke test on pushes to `master` and on pull requests; three-backend and real-card checks are still run manually by maintainers as needed.
 
 ### 3.2 Linux Three Backends + Physical Card Read-Only Check
 

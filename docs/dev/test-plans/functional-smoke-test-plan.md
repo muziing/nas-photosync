@@ -2,7 +2,7 @@
 
 > 文档类型：实机验收测试计划 / 半自动化冒烟指南
 > 状态：当前
-> 最后更新：2026-12-25
+> 最后更新：2026-12-27
 > 读者：在 Linux 或 Windows 上修改代码后需要快速回归用户行为的维护者
 >
 > 相关文档：
@@ -114,6 +114,8 @@ uv run python devtools/smoke/functional_smoke.py
 # 兼容原有入口
 uv run python devtools/smoke/linux_smoke.py
 ```
+
+CI 的 `Functional smoke (Linux local)` job 在 push `master` 与 pull request 时自动执行默认 `local` 后端冒烟；三后端与真实卡检查仍由维护者按需执行。
 
 ### 3.2 Linux 三后端 + 真实卡只读检查
 

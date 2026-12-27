@@ -2,7 +2,7 @@
 
 > 文档类型：开发文档 / 测试手册
 > 状态：当前
-> 最后更新：2026-12-24
+> 最后更新：2026-12-27
 > 读者：编写自动化测试、执行回归或实机验收的维护者与贡献者
 >
 > 相关文档：
@@ -55,7 +55,8 @@
 - 行覆盖率与分支覆盖率均不得低于 99%，由 `devtools/checks/check-coverage.py` 与 pre-commit 检查；
 - 覆盖率不足时优先补真实分支用例；未覆盖分支要么补用例，要么在设计中说明原因；
 - 修改测试或平台相关代码后运行 `devtools/checks/check-windows-compat.py`，并遵守 [`windows-compat.md`](windows-compat.md) 的 Windows 实现与测试约定；
-- 新增/修改 `devtools/` 脚本时同步更新 [`devtools/README.md`](https://github.com/muziing/nas-photosync/blob/master/devtools/README.md)（GitHub 仓库文件）并在 `tests/integration/test_scripts.py` 增加契约检查。
+- 新增/修改 `devtools/` 脚本时同步更新 [`devtools/README.md`](https://github.com/muziing/nas-photosync/blob/master/devtools/README.md)（GitHub 仓库文件）并在 `tests/integration/test_scripts.py` 增加契约检查；
+- CI 在 Ubuntu Python 3.14 上除 pytest 外还执行默认 `local` 后端的 `devtools/smoke/functional_smoke.py` 功能冒烟，三后端与真实卡检查仍按需手动执行。
 
 ---
 
