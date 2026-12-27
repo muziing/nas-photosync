@@ -311,6 +311,76 @@ def _webdav_client(settings: WebDavSettings) -> Any:
     )
 
 
+def snapshot_sftp_tree(settings: SftpSettings, remote_root: str) -> list[str]:
+    """
+    返回 SFTP 隔离根下的目录与文件快照，用于验证零写入。
+
+    Args:
+        settings: SFTP 连接参数
+        remote_root: 隔离根目录
+
+    Returns:
+        按名称排序的 ``类型|相对路径|大小`` 行列表
+
+    Raises:
+        SmokeError: SSH 命令失败或超时
+    """
+    base = _sftp_ssh_base(settings)
+    root_q = shlex.quote(remote_root)
+    command = (
+        f"if [ ! -d {root_q} ]; then exit 5; fi; "
+        f"find {root_q} -printf '%y|%P|%s\\n' | LC_ALL=C sort"
+    )
+    try:
+        result = _run_process(
+            [*base, command],
+            timeout=DEFAULT_COMMAND_TIMEOUT,
+            env=os.environ.copy(),
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise SmokeError(f"无法读取 SFTP 快照 {remote_root}: {exc}") from exc
+    if result.returncode != 0:
+        raise SmokeError(
+            f"无法读取 SFTP 快照 {remote_root}: "
+            f"{result.stderr.strip() or result.returncode}"
+        )
+    return [line for line in result.stdout.splitlines() if line.strip()]
+
+
+def snapshot_webdav_tree(settings: WebDavSettings, remote_root: str) -> list[str]:
+    """
+    递归读取 WebDAV 隔离根目录快照，用于验证零写入。
+
+    Args:
+        settings: WebDAV 连接参数
+        remote_root: WebDAV 逻辑根目录
+
+    Returns:
+        按名称排序的 ``d:路径`` / ``f:路径`` 列表
+
+    Raises:
+        SmokeError: PROPFIND 或 XML 解析失败
+    """
+    probe = load_webdav_probe()
+    try:
+        client = _webdav_client(settings)
+    except probe.ProbeError as exc:
+        raise SmokeError(f"WebDAV 参数/密码文件错误: {exc}") from exc
+    entries: list[str] = [f"d:{remote_root}"]
+
+    def walk(path: str) -> None:
+        """递归收集目录下的子集合与文件路径。"""
+        for child, is_collection in _webdav_propfind_children(client, probe, path):
+            if is_collection:
+                entries.append(f"d:{child}")
+                walk(child)
+            else:
+                entries.append(f"f:{child}")
+
+    walk(remote_root)
+    return sorted(entries)
+
+
 def _webdav_propfind_children(
     client: Any,
     probe: Any,

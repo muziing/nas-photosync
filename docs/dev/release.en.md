@@ -3,7 +3,7 @@
 > Document type: Release Operations Manual
 > Status: Current
 > Platforms: Linux / Windows (release machine)
-> Last updated: 2026-12-24
+> Last updated: 2026-12-27
 > Audience: Maintainers, release managers
 >
 > Related documentation:
@@ -179,7 +179,7 @@ nasphotosync watch --timeout 1
    If no signing key is configured locally, `git tag -a` can be used temporarily, but a signing policy should be established as soon as possible and noted in the release record; tag protection rules and environment approval must still be enforced.
 
 3. `release.yml` triggers official PyPI releases only on `push` `v*` tag events, while `workflow_dispatch` (`target=testpypi`) is used solely for dry runs; before building, verify that the tag commit belongs to the `master` history and matches the version, then proceed with build → `twine check` → smoke test to generate `SHA256SUMS`, followed by manual approval in the `pypi` environment and a final review via `sha256sum -c` before publishing to PyPI;
-4. The smoke job of `docker.yml` builds and checks the default, WebDAV, and Timezone image variants on PRs and manual triggers; the publish job verifies that the tag belongs to the `origin/master` history and matches the version, then logs into GHCR and builds both the default image and the Timezone variant: stable versions publish the default image as `<version>`, `<major>.<minor>`, and `:latest`, and the Timezone variant as `<version>-timezone`, `<major>.<minor>-timezone`, and `:latest-timezone`, both accompanied by provenance (`mode=max`) and SBOM attestation; pre-release versions (e.g., `v0.10.0rc1`) only publish explicit `:<version>` and `:<version>-timezone` pre-release tags and do not move `:latest`, `:<major>.<minor>`, or their `-timezone` tags; no official `-webdav` tag is published, and the WebDAV extra is enabled only through local `WITH_WEBDAV=1` builds;
+4. The smoke job of `docker.yml` builds and checks the default, WebDAV, and Timezone image variants on PRs touching Docker-related files, manual triggers, and pushed `v*` tags; other PRs only report success quickly to satisfy the required branch protection check; the publish job verifies that the tag belongs to the `origin/master` history and matches the version, then logs into GHCR and builds both the default image and the Timezone variant: stable versions publish the default image as `<version>`, `<major>.<minor>`, and `:latest`, and the Timezone variant as `<version>-timezone`, `<major>.<minor>-timezone`, and `:latest-timezone`, both accompanied by provenance (`mode=max`) and SBOM attestation; pre-release versions (e.g., `v0.10.0rc1`) only publish explicit `:<version>` and `:<version>-timezone` pre-release tags and do not move `:latest`, `:<major>.<minor>`, or their `-timezone` tags; no official `-webdav` tag is published, and the WebDAV extra is enabled only through local `WITH_WEBDAV=1` builds;
 5. Write release notes in GitHub Releases based on `CHANGELOG.md`; confirm that the `SHA256SUMS` before and after release matches the `digests.sha256` in the PyPI JSON API;
 6. Post-release verification:
 

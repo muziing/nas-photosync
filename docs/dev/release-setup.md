@@ -3,7 +3,7 @@
 > 文档类型：发布操作手册 / 一次性配置
 > 状态：当前
 > 适用平台：Linux / Windows（发布机与 GitHub 仓库设置）
-> 最后更新：2026-12-23
+> 最后更新：2026-12-27
 > 读者：首次发布、迁移发布环境或重建发布配置的维护者
 >
 > 相关文档：
@@ -56,7 +56,7 @@ Workflow name 必须是 `.github/workflows/release.yml` 中的 `release.yml`，�
 
 仓库保护（Settings → Branches / Rules / Tags）：
 
-- `master` 启用分支保护/规则集：禁止 force push 与删除；要求 PR 与至少一名维护者审批；要求 CI 状态检查通过后才能合并；
+- `master` 启用分支保护/规则集：禁止 force push 与删除；要求 PR 与至少一名维护者审批；要求 CI 状态检查通过后才能合并；必需检查覆盖质量、各平台测试、构建产物、Linux 功能冒烟以及 `docker.yml` 的 `Smoke test image variants (no credentials)`；`docker.yml` 对所有 PR 触发并在无关变更时快速报告成功，确保必需检查始终有结果；
 - 添加 tag 保护规则 `v*`（或 ruleset）：只有维护者可创建/更新/删除发布 tag，禁止移动或删除已发布 tag；发布 tag 与发布提交优先使用 GPG/SSH 签名（`git tag -s vX.Y.Z`），并在本地用 `git tag -v vX.Y.Z` 验证；
 - 发布 workflow 会在 `build` job 中校验 tag 提交是 `origin/master` 的祖先，并校验 tag 与 `pyproject.toml` / `core/version.py` 版本一致；这不能替代仓库级分支保护与 tag 保护，必须把两者一起配置；
 - GitHub Actions 与 uv 依赖由 Dependabot 每周检查，所有自动更新 PR 必须人工审核 diff 后再合并；pre-commit hook `rev` 与 `additional_dependencies` 不在 Dependabot 范围内，需人工定期检查。供应链基线见 [`security-hardening.md`](security-hardening.md) SEC-04。

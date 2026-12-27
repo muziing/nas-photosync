@@ -157,6 +157,103 @@ class Runner:
             parse_json=parse_json,
         )
 
+    def run_cli_with_signal(
+        self,
+        name: str,
+        config_path: Path,
+        *args: str,
+        sig: int,
+        expect: tuple[int, ...] = (0,),
+        delay: float = 1.5,
+        timeout: float = 15.0,
+    ) -> CommandResult:
+        """
+        启动 CLI 子进程并在延迟后发送信号，验证退出码与日志。
+
+        Args:
+            name: 步骤名称
+            config_path: 配置文件路径
+            *args: 传给 nasphotosync 的参数
+            sig: 要发送的信号编号
+            expect: 允许的退出码
+            delay: 启动后等待信号处理的秒数
+            timeout: 等待子进程退出的秒数
+
+        Returns:
+            进程执行结果
+
+        Raises:
+            SmokeError: 进程提前退出、超时或退出码不符合预期
+        """
+        self.step_index += 1
+        safe_name = re.sub(r"[^A-Za-z0-9_.-]+", "_", name).strip("_")
+        prefix = self.results_dir / f"{self.step_index:02d}-{safe_name}"
+        command = self.cli(config_path, *args)
+        self.log(f"==> {name}")
+        if self.verbose:
+            self.log("    $ " + shlex.join(command))
+        started = time.monotonic()
+        proc = subprocess.Popen(
+            command,
+            cwd=str(Path(__file__).resolve().parents[2]),
+            env=self.env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        try:
+            time.sleep(delay)
+            if proc.poll() is not None:
+                stdout, stderr = proc.communicate()
+                _write_text(prefix.with_suffix(".out"), stdout)
+                _write_text(prefix.with_suffix(".err"), stderr)
+                self.failures.append(name)
+                self.log(f"    FAIL: 子进程在发送信号前已退出 ({proc.returncode})")
+                self._print_failure_output(stdout, stderr)
+                raise SmokeError(f"{name} 在发送信号前已退出")
+            proc.send_signal(sig)
+            try:
+                stdout, stderr = proc.communicate(timeout=timeout)
+            except subprocess.TimeoutExpired as exc:
+                proc.kill()
+                stdout, stderr = proc.communicate()
+                _write_text(prefix.with_suffix(".out"), stdout)
+                _write_text(prefix.with_suffix(".err"), stderr)
+                self.failures.append(name)
+                self.log(f"    FAIL: 收到信号后 {timeout:g}s 未退出")
+                self._print_failure_output(stdout, stderr)
+                raise SmokeError(f"{name} 收到信号后未退出") from exc
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.communicate()
+        elapsed = time.monotonic() - started
+        _write_text(prefix.with_suffix(".out"), stdout)
+        _write_text(prefix.with_suffix(".err"), stderr)
+        self.log(f"    exit={proc.returncode} ({elapsed:.2f}s)")
+        if self.verbose and stdout.strip():
+            for line in stdout.rstrip().splitlines():
+                self.log("    | " + line)
+        if self.verbose and stderr.strip():
+            for line in stderr.rstrip().splitlines():
+                self.log("    ! " + line)
+        if proc.returncode not in expect:
+            self.failures.append(name)
+            self.log(f"    FAIL: 期望退出码 {expect}，实际 {proc.returncode}")
+            self._print_failure_output(stdout, stderr)
+            raise SmokeError(f"{name} 退出码异常: {proc.returncode}")
+        self.passed += 1
+        self.log(f"    PASS: {name}")
+        return CommandResult(
+            name=name,
+            returncode=proc.returncode,
+            stdout=stdout,
+            stderr=stderr,
+            data=None,
+        )
+
     def expect(self, condition: bool, message: str) -> None:
         """断言条件成立，否则记录失败并抛出 SmokeError。"""
         if not condition:
