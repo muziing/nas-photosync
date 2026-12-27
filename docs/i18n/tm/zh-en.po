@@ -2193,7 +2193,6 @@ msgid "C4. 最终目录无 `.temp` 残留；临时文件名包含主机/运行�
 msgstr "C4. No `.temp` residue remains in the final directory; temporary filenames include a host/run identifier prefix and do not follow monthly subdirectories."
 
 #. provider: human-ci-update
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 #, reviewed
 msgid "CI 在 Ubuntu Python 3.14 上除 pytest 外还执行默认 `local` 后端的 `devtools/smoke/functional_smoke.py` 功能冒烟，三后端与真实卡检查仍按需手动执行。"
 msgstr "In addition to pytest, CI runs the default `local` backend functional smoke test `devtools/smoke/functional_smoke.py` on Ubuntu Python 3.14; three-backend and real-card checks are still run manually as needed."
@@ -2578,7 +2577,6 @@ msgid "Linux / Windows、Python 3.12–3.14 的安装与基本命令可验证。
 msgstr "Installation and basic commands for Linux / Windows and Python 3.12–3.14 have been verified."
 
 #. provider: human-ci-update
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 #, reviewed
 msgid "Linux CI 与 Windows CI 均覆盖 3.12/3.13/3.14；"
 msgstr "Both Linux CI and Windows CI cover 3.12/3.13/3.14;"
@@ -2903,7 +2901,6 @@ msgid "PyPI 项目名"
 msgstr "PyPI Project Name"
 
 #. provider: human-ci-update
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 #, reviewed
 msgid "Python 3.12+（`requires-python = \">=3.12\"`）；本地开发推荐 3.14。CI：Linux 与 Windows 均覆盖 3.12/3.13/3.14。"
 msgstr "Python 3.12+ (`requires-python = \">=3.12\"`); 3.14 is recommended for local development. CI: both Linux and Windows cover 3.12/3.13/3.14."
@@ -4184,6 +4181,12 @@ msgstr "`WebDAVConfig` / `WebDAVClient` / `WebDAVBackend`: Isolation of `httpx`,
 msgid "`[build-system]` 精确固定 `uv_build==0.13.16`，dev 组同步固定并由 `uv.lock` 记录哈希：先 `uv sync --locked` 再 `uv build --no-build-isolation`（PEP 517 隔离构建不读取 `uv.lock`）；CI `setup-uv` 固定 `version: \"0.13.14\"`；"
 msgstr "`[build-system]` exact pinning `uv_build==0.13.16`, dev group synchronization is pinned and hashes are recorded by `uv.lock`: first `uv sync --locked` then `uv build --no-build-isolation` (PEP 517 isolates builds from reading `uv.lock`); CI `setup-uv` pins `version: \"0.13.14\"`;"
 
+#. provider: human-ci-update
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "`[build-system]` 精确固定 `uv_build==0.14.0`，dev 组同步固定并由 `uv.lock` 记录哈希：先 `uv sync --locked` 再 `uv build --no-build-isolation`（PEP 517 隔离构建不读取 `uv.lock`）；CI `setup-uv` 固定 `version: \"0.13.14\"`；"
+msgstr "`[build-system]` exact pinning `uv_build==0.14.0`, dev group synchronization is pinned and hashes are recorded by `uv.lock`: first `uv sync --locked` then `uv build --no-build-isolation` (PEP 517 isolates builds from reading `uv.lock`); CI `setup-uv` pins `version: \"0.13.14\"`;"
+
 msgid "`app/config.py` 的 `Config`：默认路径 `~/.config/nas-photosync/config.yaml`，也可 `--config` 指定；文件不存在时写入完整默认配置（默认值在 `app/config_defaults.py::default_config()`）；文件存在时与默认配置深度合并，缺少的新字段自动补齐；非字典 YAML 按空配置处理；检测到旧版顶层键时在内存中迁移为 v2 并记录告警，`config migrate` 可写回备份后的 v2 文件。字段完整示例、默认值、迁移映射和用户说明以 [`../user/configuration.md`](../user/configuration.md) 为准，本文不复制第二份配置清单。"
 msgstr "`app/config.py`'s `Config`: default path `~/.config/nas-photosync/config.yaml`; can also be specified with `--config`; if the file does not exist, write a complete default configuration (default values are in `app/config_defaults.py::default_config()`); if the file exists, deeply merge it with the default configuration, automatically filling in any missing new fields; non-dictionary YAML is treated as an empty configuration; when an old-version top-level key is detected, migrate it to v2 in memory and log a warning; `config migrate` can write back to the backed-up v2 file. For complete field examples, default values, migration mappings, and user instructions, refer to [`../user/configuration.md`](../user/configuration.md); this document does not duplicate the second configuration list."
 
@@ -4388,7 +4391,6 @@ msgid "`docker.yml` 的 smoke job 在 PR 与手动触发时构建并校验默认
 msgstr "The smoke job of `docker.yml` builds and checks the default, WebDAV, and Timezone image variants on PRs and manual triggers; the publish job verifies that the tag belongs to the `origin/master` history and matches the version, then logs into GHCR and builds both the default image and the Timezone variant: stable versions publish the default image as `<version>`, `<major>.<minor>`, and `:latest`, and the Timezone variant as `<version>-timezone`, `<major>.<minor>-timezone`, and `:latest-timezone`, both accompanied by provenance (`mode=max`) and SBOM attestation; pre-release versions (e.g., `v0.9.1rc1`) only publish explicit `:<version>` and `:<version>-timezone` pre-release tags and do not move `:latest`, `:<major>.<minor>`, or their `-timezone` tags; no official `-webdav` tag is published, and the WebDAV extra is enabled only through local `WITH_WEBDAV=1` builds;"
 
 #. provider: human-ci-update
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 #, reviewed
 msgid "`docker.yml` 的 smoke job 在修改 Docker 相关文件的 PR、手动触发与推送 `v*` tag 时构建并校验默认、WebDAV、Timezone 三个变体镜像；其他 PR 仅快速报告成功以满足分支保护必需检查；publish job 校验 tag 属于 `origin/master` 历史且版本一致后登录 GHCR 并同时构建默认镜像与 Timezone 变体：稳定版本默认镜像发布 `<version>`、`<major>.<minor>`、`:latest`，Timezone 变体发布 `<version>-timezone`、`<major>.<minor>-timezone`、`:latest-timezone`，两者都附带 provenance（`mode=max`）与 SBOM attestation；预发布版本（如 `v0.10.0rc1`）只发布明确的 `:<version>` 与 `:<version>-timezone` 预发布 tag，不移动 `:latest`、`:<major>.<minor>` 及其 `-timezone` tag；不发布官方 `-webdav` tag，WebDAV extra 仅通过本地 `WITH_WEBDAV=1` 构建启用；"
 msgstr ""
@@ -4968,6 +4970,12 @@ msgstr "`uv run --locked twine check dist/*`: `twine` resides in locked `dev` de
 
 msgid "`uv sync --locked` 后执行 `uv build --no-build-isolation`：`[build-system]` 精确固定 `uv_build==0.13.16`，dev 组同步固定并由 `uv.lock` 记录哈希；PEP 517 隔离构建不读取 `uv.lock`，非隔离构建复用锁文件安装的后端，避免按版本范围重新解析；"
 msgstr "`uv sync --locked` after executing `uv build --no-build-isolation`: `[build-system]` precisely fixes `uv_build==0.13.16`; dev group synchronizes fixation and records hash via `uv.lock`; PEP 517 isolates builds from reading `uv.lock`, while non-isolated builds reuse backend installed from lockfile to avoid re-parsing by version range;"
+
+#. provider: human-ci-update
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "`uv sync --locked` 后执行 `uv build --no-build-isolation`：`[build-system]` 精确固定 `uv_build==0.14.0`，dev 组同步固定并由 `uv.lock` 记录哈希；PEP 517 隔离构建不读取 `uv.lock`，非隔离构建复用锁文件安装的后端，避免按版本范围重新解析；"
+msgstr "`uv sync --locked` after executing `uv build --no-build-isolation`: `[build-system]` precisely fixes `uv_build==0.14.0`; dev group synchronizes fixation and records hash via `uv.lock`; PEP 517 isolates builds from reading `uv.lock`, while non-isolated builds reuse backend installed from lockfile to avoid re-parsing by version range;"
 
 msgid "`uv sync` / `uv sync --locked` 默认只装 `dev` 组，不装 `docs` 组；运行 `mkdocs serve` / `mkdocs build --strict` 前先执行 `uv sync --locked --group docs`，否则可能报 `Unrecognised theme name: 'material'`。"
 msgstr "`uv sync` / `uv sync --locked` by default installs only the `dev` group and not the `docs` group; before running `mkdocs serve` / `mkdocs build --strict` execute `uv sync --locked --group docs` first, otherwise `Unrecognised theme name: 'material'` may be reported."
@@ -9892,7 +9900,6 @@ msgid "新增/修改 `devtools/` 脚本时同步更新 [`devtools/README.md`](ht
 msgstr "When adding/modifying `devtools/` scripts, simultaneously update [`devtools/README.md`](https://github.com/muziing/nas-photosync/blob/master/devtools/README.md) (GitHub repository file) and add contract checks in `tests/integration/test_scripts.py`."
 
 #. provider: human-ci-update
-#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
 #, reviewed
 msgid "新增/修改 `devtools/` 脚本时同步更新 [`devtools/README.md`](https://github.com/muziing/nas-photosync/blob/master/devtools/README.md)（GitHub 仓库文件）并在 `tests/integration/test_scripts.py` 增加契约检查；"
 msgstr "When adding or modifying scripts in `devtools/`, update [`devtools/README.md`](https://github.com/muziing/nas-photosync/blob/master/devtools/README.md) (GitHub repository file) and add contract checks in `tests/integration/test_scripts.py`;"

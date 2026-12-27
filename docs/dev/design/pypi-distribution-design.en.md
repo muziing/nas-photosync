@@ -132,7 +132,7 @@ Design Highlights:
 The release workflow completes the following guards before upload (see [`../release.md`](../release.en.md) §3 for executable commands):
 
 1. Tag commit must be an ancestor of protected branch `master`, and tag must match `pyproject.toml` / `core/version.py` versions;
-2. `uv sync --locked` after executing `uv build --no-build-isolation`: `[build-system]` precisely fixes `uv_build==0.13.16`; dev group synchronizes fixation and records hash via `uv.lock`; PEP 517 isolates builds from reading `uv.lock`, while non-isolated builds reuse backend installed from lockfile to avoid re-parsing by version range;
+2. `uv sync --locked` after executing `uv build --no-build-isolation`: `[build-system]` precisely fixes `uv_build==0.14.0`; dev group synchronizes fixation and records hash via `uv.lock`; PEP 517 isolates builds from reading `uv.lock`, while non-isolated builds reuse backend installed from lockfile to avoid re-parsing by version range;
 3. `uv run --locked twine check dist/*`: `twine` resides in locked `dev` dependency group, no need for `uvx` temporary resolution of release tools;
 4. Install wheel in a clean virtual environment, smoke test `--version`, `--help`, `config init --profile client-local` fill in temporary writable directory then pass `doctor --offline` (default template required fields are empty, if unfilled `doctor --offline` reports errors as expected); check wheel required data (language files, `py.typed`, system templates) and verify sdist can build same wheel;
 5. Generate independent `SHA256SUMS` artifacts for `dist/*.whl` and `dist/*.tar.gz`, review with `sha256sum -c SHA256SUMS` before release job upload; do not include checksums in `dist/` to avoid accidental upload by release action.
