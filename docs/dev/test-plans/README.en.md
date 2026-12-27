@@ -12,7 +12,7 @@ This directory is the sole authoritative source for real-device acceptance steps
 | [`windows-test-plan.md`](windows-test-plan.en.md) | Windows `watch` regression: drive letter recognition, lifecycle, ledger, sound, and notifications | Executed (R-06 fixed-drive card reader BLOCKED) |
 | [`nas-docker-test-plan.md`](nas-docker-test-plan.en.md) | NAS Docker deployment: images, permissions, deduplication, resident loop, and hot-swapping | Executed (fnOS) |
 | [`fnos-webdav-test-plan.md`](fnos-webdav-test-plan.en.md) | fnOS native WebDAV: upload, verification, no-overwrite, ledger, audit, and security failures | Executed (a few conditional uncovered items automatically covered by fake automation) |
-| [`functional-smoke-test-plan.md`](functional-smoke-test-plan.en.md) | Cross-platform feature smoke script (Linux / Windows): three-backend sync/ledger/deduplication/conflict and real-card read-only checks | Current (Linux three-backend automated smoke executed) |
+| [`functional-smoke-test-plan.md`](functional-smoke-test-plan.en.md) | Cross-platform feature smoke script (Linux / Windows): three-backend sync/ledger/negative audit/recovery/conflict, mixed media, error paths, and platform-specific checks | Current (Linux local automated smoke executed; rerun three backends as needed) |
 
 ---
 
