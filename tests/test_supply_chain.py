@@ -243,6 +243,29 @@ def test_precommit_local_hooks_are_cross_platform() -> None:
         assert ".venv/" not in entry and ".venv\\" not in entry, entry
 
 
+def test_ci_covers_windows_313_and_runs_functional_smoke() -> None:
+    """Windows CI 覆盖全部受支持 Python 版本，并运行 Linux local 功能冒烟"""
+    data = _workflow_data("ci.yml")
+    jobs = data["jobs"]
+    assert jobs["test-windows"]["strategy"]["matrix"]["python"] == [
+        "3.12",
+        "3.13",
+        "3.14",
+    ]
+    smoke = jobs["functional-smoke"]
+    assert "functional-smoke" in jobs["build"]["needs"]
+    steps = smoke["steps"]
+    run_steps = [str(step.get("run", "")) for step in steps]
+    assert "uv run --locked python devtools/smoke/functional_smoke.py" in run_steps
+    setup_uv_steps = [
+        step
+        for step in steps
+        if str(step.get("uses", "")).startswith("astral-sh/setup-uv@")
+    ]
+    assert len(setup_uv_steps) == 1
+    assert str(setup_uv_steps[0]["with"]["version"]) == "0.13.14"
+
+
 def test_windows_ci_runs_without_pythonutf8_and_ensures_openssl() -> None:
     """Windows 测试作业整体在 PYTHONUTF8=0 下运行，并确保 openssl 可用"""
     data = _workflow_data("ci.yml")

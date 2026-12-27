@@ -31,6 +31,12 @@ from .remotes import (
     validate_remote_root,
 )
 from .runner import Runner
+from .scenarios import (
+    run_local_negative_checks,
+    run_lock_busy_checks,
+    run_media_checks,
+    run_platform_checks,
+)
 
 
 def detect_cli_command() -> list[str]:
@@ -226,7 +232,7 @@ def main(
         runner.log(f"后端: {', '.join(args.backends)}")
 
         aux = prepare_backend_env(
-            name="aux-local",
+            name="aux local 中文 空格",
             root=root,
             host_id="smoke-aux-local",
             backend="local",
@@ -236,6 +242,43 @@ def main(
             webdav_remote_root=None,
         )
         run_local_checks(runner, aux)
+        run_lock_busy_checks(runner, aux)
+        run_platform_checks(runner, aux)
+
+        media_env = prepare_backend_env(
+            name="media 媒体 空格",
+            root=root,
+            host_id="smoke-media-local",
+            backend="local",
+            sftp=None,
+            sftp_remote_root=None,
+            webdav=None,
+            webdav_remote_root=None,
+        )
+        novideo_env = prepare_backend_env(
+            name="media no-video 中文",
+            root=root,
+            host_id="smoke-media-novideo",
+            backend="local",
+            sftp=None,
+            sftp_remote_root=None,
+            webdav=None,
+            webdav_remote_root=None,
+            include_videos=False,
+        )
+        run_media_checks(runner, media_env, novideo_env)
+
+        negative_env = prepare_backend_env(
+            name="negative local 中文",
+            root=root,
+            host_id="smoke-negative-local",
+            backend="local",
+            sftp=None,
+            sftp_remote_root=None,
+            webdav=None,
+            webdav_remote_root=None,
+        )
+        run_local_negative_checks(runner, negative_env)
 
         for backend in args.backends:
             env = prepare_backend_env(

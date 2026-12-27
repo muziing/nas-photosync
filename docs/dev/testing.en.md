@@ -2,7 +2,7 @@
 
 > Document type: Development Documentation / Testing Guide
 > Status: Current
-> Last updated: 2026-12-24
+> Last updated: 2026-12-27
 > Audience: Maintainers and contributors who write automated tests, perform regressions, or conduct real-device acceptance
 >
 > Related documentation:
@@ -55,7 +55,8 @@ The command list for the quality gate, test tiering commands, document checks, a
 - Both line coverage and branch coverage must be no less than 99%, as checked by `devtools/checks/check-coverage.py` and pre-commit;
 - When coverage is insufficient, prioritize adding real branch test cases; uncovered branches must either have test cases added or have their reasons documented in the design;
 - After modifying test- or platform-related code, run `devtools/checks/check-windows-compat.py`, and comply with the Windows implementation and testing conventions of [`windows-compat.md`](windows-compat.en.md).
-- When adding/modifying `devtools/` scripts, simultaneously update [`devtools/README.md`](https://github.com/muziing/nas-photosync/blob/master/devtools/README.md) (GitHub repository file) and add contract checks in `tests/integration/test_scripts.py`.
+- When adding or modifying scripts in `devtools/`, update [`devtools/README.md`](https://github.com/muziing/nas-photosync/blob/master/devtools/README.md) (GitHub repository file) and add contract checks in `tests/integration/test_scripts.py`;
+- In addition to pytest, CI runs the default `local` backend functional smoke test `devtools/smoke/functional_smoke.py` on Ubuntu Python 3.14; three-backend and real-card checks are still run manually as needed.
 
 ---
 

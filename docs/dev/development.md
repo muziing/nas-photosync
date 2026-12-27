@@ -3,7 +3,7 @@
 > 文档类型：开发文档 / 技术手册
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-24
+> 最后更新：2026-12-27
 > 读者：维护者、贡献者、需要在本地调试或扩展 NAS PhotoSync 的开发者
 >
 > 相关文档：
@@ -38,7 +38,7 @@
 
 ### 2.1 环境要求
 
-- Python 3.12+（`requires-python = ">=3.12"`）；本地开发推荐 3.14。CI：Linux 覆盖 3.12/3.13/3.14，Windows 覆盖 3.12/3.14；Windows 3.13 已实机补充验证。
+- Python 3.12+（`requires-python = ">=3.12"`）；本地开发推荐 3.14。CI：Linux 与 Windows 均覆盖 3.12/3.13/3.14。
 - 使用 [uv](https://docs.astral.sh/uv/) 管理虚拟环境和依赖。
 - Linux 开发 udev 自动触发需要 systemd；只开发 `watch` 不需要 root。
 - Windows 开发 SFTP 后端需要系统 OpenSSH Client（`ssh`、`sftp`、`ssh-keygen`）；`local` 不需要 SSH；`webdav` 需要可选依赖 `httpx`（dev 组已包含，也可 `uv sync --extra webdav`）；`[timezone]` 可选扩展提供 `timezonefinder`（dev 组已包含，也可 `uv sync --extra timezone`），未安装时使用内置后备偏移来源。

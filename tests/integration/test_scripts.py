@@ -905,15 +905,121 @@ def test_smoke_remote_settings_parse(
 
 @requires_dev_scripts
 def test_windows_functional_smoke_wrapper() -> None:
-    """Windows 功能冒烟包装只设置编码并调用共享 Python 入口"""
+    """Windows 功能冒烟包装只设置编码并完整转发共享入口参数"""
     assert WINDOWS_FUNCTIONAL_SMOKE_SCRIPT.is_file()
     data = WINDOWS_FUNCTIONAL_SMOKE_SCRIPT.read_bytes()
     assert data.startswith(b"\xef\xbb\xbf")
     text = data.decode("utf-8-sig")
-    assert "devtools/smoke/functional_smoke.py" in text
-    assert "[Console]::OutputEncoding =" in text
+    assert "$Utf8NoBom = New-Object System.Text.UTF8Encoding($false)" in text
+    assert "[Console]::OutputEncoding = $Utf8NoBom" in text
+    assert "[Console]::InputEncoding = $Utf8NoBom" in text
+    assert "$OutputEncoding = $Utf8NoBom" in text
     assert "$env:PYTHONUTF8 = '1'" in text
+    assert "devtools/smoke/functional_smoke.py" in text
     assert "ValueFromRemainingArguments" in text
+    assert (
+        "@('run', 'python', 'devtools/smoke/functional_smoke.py', "
+        "'--backends', $Backends)"
+    ) in text
+    for parameter, flag in (
+        ("TestRoot", "--test-root"),
+        ("RealCard", "--real-card"),
+        ("SftpConfig", "--sftp-config"),
+        ("SftpRemoteRoot", "--sftp-remote-root"),
+        ("WebdavConfig", "--webdav-config"),
+        ("WebdavRemoteRoot", "--webdav-remote-root"),
+        ("Keep", "--keep"),
+        ("VerboseOutput", "--verbose"),
+    ):
+        assert f"${parameter}" in text
+        assert flag in text
+    assert "--command-timeout" in text and "$CommandTimeout" in text
+    assert "$Arguments += $ExtraArgs" in text
+    assert "if ($null -eq $Code)" in text
+    assert "exit $Code" in text
+
+
+@requires_dev_scripts
+def test_smoke_cleanup_keep_and_marker_protection(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """冒烟脚本失败时清理、--keep 保留与标记缺失拒绝删除均符合约定"""
+    monkeypatch.syspath_prepend(str(DEV_SCRIPTS_DIR))
+    from smoke import cli as smoke_cli
+    from smoke.models import MARKER_NAME, SmokeError
+
+    monkeypatch.setattr(
+        smoke_cli,
+        "detect_cli_command",
+        lambda: [sys.executable, "-m", "nas_photosync"],
+    )
+
+    def fail_local(runner, _aux) -> None:
+        """模拟本地检查失败。"""
+        raise SmokeError("模拟失败")
+
+    monkeypatch.setattr(smoke_cli, "run_local_checks", fail_local)
+
+    failure_root = tmp_path / "failure-root"
+    assert smoke_cli.main(["--test-root", str(failure_root)]) == 1
+    assert not failure_root.exists()
+
+    keep_root = tmp_path / "keep-root"
+    assert smoke_cli.main(["--test-root", str(keep_root), "--keep"]) == 1
+    assert (keep_root / MARKER_NAME).is_file()
+    shutil.rmtree(keep_root)
+
+    marker_root = tmp_path / "marker-root"
+
+    def remove_marker_and_fail(runner, _aux) -> None:
+        """移除标记文件后模拟失败，清理必须拒绝删除目录。"""
+        (runner.root / MARKER_NAME).unlink()
+        raise SmokeError("模拟标记缺失")
+
+    monkeypatch.setattr(smoke_cli, "run_local_checks", remove_marker_and_fail)
+    assert smoke_cli.main(["--test-root", str(marker_root)]) == 1
+    captured = capsys.readouterr()
+    output = captured.out + captured.err
+    assert marker_root.exists()
+    assert "拒绝删除" in output
+    shutil.rmtree(marker_root)
+
+
+@requires_dev_scripts
+def test_smoke_cli_rejects_invalid_args_and_unsafe_test_root(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """冒烟入口对非法后端、非空测试根与危险远程根返回参数错误"""
+    monkeypatch.syspath_prepend(str(DEV_SCRIPTS_DIR))
+    from smoke import cli as smoke_cli
+    from smoke.models import SmokeError
+    from smoke.remotes import validate_remote_root
+
+    assert smoke_cli.main(["--backends", "local,bogus"]) == 2
+    assert smoke_cli.main(["--command-timeout", "0"]) == 2
+
+    non_empty = tmp_path / "non-empty-root"
+    non_empty.mkdir()
+    (non_empty / "keep.txt").write_text("user file\n", encoding="utf-8")
+    assert smoke_cli.main(["--test-root", str(non_empty)]) == 2
+    assert (non_empty / "keep.txt").read_text(encoding="utf-8") == "user file\n"
+
+    for unsafe in (
+        "/",
+        "relative/smoke",
+        "/tmp/../smoke",
+        "/volume1/Photos/example",
+        "/tmp/smoke\x00bad",
+    ):
+        with pytest.raises(SmokeError):
+            validate_remote_root(unsafe, "root")
+    assert (
+        validate_remote_root("/volume1/.Nas-PhotoSync-SMOKE-20261225/", "root")
+        == "/volume1/.Nas-PhotoSync-SMOKE-20261225"
+    )
 
 
 @requires_dev_scripts
@@ -931,7 +1037,7 @@ def test_linux_smoke_script_local_flow(tmp_path: Path) -> None:
             str(test_root),
         ],
         cwd=PROJECT_ROOT,
-        timeout=180,
+        timeout=300,
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert "全部步骤通过" in result.stdout
