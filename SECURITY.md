@@ -1,5 +1,7 @@
 # 安全策略
 
+[English](SECURITY.en.md) | **简体中文**
+
 NAS PhotoSync 会处理 SSH 私钥、`known_hosts`、NAS 路径和本地照片缓存。请勿在公开 issue 中粘贴真实 NAS 地址、端口、用户名、私钥、照片、账本或完整日志。
 
 ## 支持范围

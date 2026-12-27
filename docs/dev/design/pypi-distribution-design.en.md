@@ -85,7 +85,7 @@ No support is provided for version 3.11 and earlier: Version 3.11 is nearing end
 
 ### 5.2 sdist
 
-- Includes `pyproject.toml`, `uv.lock`, `README.md`, `README.en.md`, `LICENSE`, `CHANGELOG.md`, `SECURITY.md`, `CONTRIBUTING.md`;
+- Includes `pyproject.toml`, `uv.lock`, `README.md`, `README.en.md`, `LICENSE`, `CHANGELOG.md`, `SECURITY.md`, `SECURITY.en.md`, `CONTRIBUTING.md`, `CONTRIBUTING.en.md`;
 - Includes `src/**`, `tests/**`, user-facing `scripts/**`, `docker/**`, `docs/**`, `hooks/**`, `overrides/**`, `mkdocs.yml`;
 - Exclude the project root `devtools/**` (development/CI/release validation scripts, not for external distribution), cache, build artifacts, personal notes and process documentation (`docs/dev/archive/**`, `docs/dev/progress.md`), coverage data, and databases;
 - The exclusion method is `[tool.uv.build-backend] source-include` + `source-exclude` + default exclusions; the complete list is subject to `pyproject.toml` and `devtools/release/check-sdist.py`; `devtools/release/check-wheel.py` and `devtools/release/check-sdist.py` verify required and prohibited content in CI and before release; wheels built from sdist must be consistent with the set of wheel files built directly.

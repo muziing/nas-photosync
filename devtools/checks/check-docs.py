@@ -31,7 +31,9 @@ ROOT_MARKDOWN_FILES = (
     "README.en.md",
     "AGENTS.md",
     "CONTRIBUTING.md",
+    "CONTRIBUTING.en.md",
     "SECURITY.md",
+    "SECURITY.en.md",
 )
 
 # 这些路径属于本地生成物、过程文档或外部路径，不要求仓库中存在
@@ -318,7 +320,15 @@ def _check_root(root: Path) -> tuple[int, list[str]]:
         for problem in _code_fence_problems(path):
             failures.append(f"{relative}: {problem}")
     user_docs_root = docs_root / "user"
-    mirror_sources: list[Path] = []
+    mirror_sources: list[Path] = [
+        path
+        for path in (
+            root / "README.md",
+            root / "CONTRIBUTING.md",
+            root / "SECURITY.md",
+        )
+        if path.is_file()
+    ]
     if user_docs_root.is_dir():
         mirror_sources.extend(
             path

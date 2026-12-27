@@ -62,6 +62,21 @@ class TestProjectMetadata:
         assert "docs/dev/archive/**" in excluded
         assert "docs/dev/progress.md" in excluded
 
+    def test_root_bilingual_docs_are_included_in_sdist(self):
+        """根贡献与安全文档的中英版本都要进入 sdist"""
+        build = _pyproject()["tool"]
+        assert isinstance(build, dict)
+        uv_build = build["uv"]["build-backend"]
+        assert isinstance(uv_build, dict)
+        included = uv_build["source-include"]
+        for name in (
+            "CONTRIBUTING.md",
+            "CONTRIBUTING.en.md",
+            "SECURITY.md",
+            "SECURITY.en.md",
+        ):
+            assert name in included
+
 
 class TestPackagedData:
     """wheel 中必须存在的数据文件"""

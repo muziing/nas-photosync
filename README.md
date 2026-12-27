@@ -113,8 +113,8 @@ nasphotosync watch                      # 等待一张卡，同步一次后退�
 
 ## 参与贡献
 
-- 开发环境、测试门禁、代码风格和提交规范见 [`CONTRIBUTING.md`](https://github.com/muziing/nas-photosync/blob/master/CONTRIBUTING.md)（目前仅中文）；
-- 安全问题和漏洞披露方式见 [`SECURITY.md`](https://github.com/muziing/nas-photosync/blob/master/SECURITY.md)（目前仅中文）；
+- 开发环境、测试门禁、代码风格和提交规范见 [`CONTRIBUTING.md`](https://github.com/muziing/nas-photosync/blob/master/CONTRIBUTING.md)（[English](https://github.com/muziing/nas-photosync/blob/master/CONTRIBUTING.en.md)）；
+- 安全问题和漏洞披露方式见 [`SECURITY.md`](https://github.com/muziing/nas-photosync/blob/master/SECURITY.md)（[English](https://github.com/muziing/nas-photosync/blob/master/SECURITY.en.md)）；
 - 提交前请确保没有把真实 NAS 地址、私钥、`known_hosts`、照片或账本数据带入仓库。
 
 ---

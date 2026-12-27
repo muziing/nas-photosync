@@ -62,9 +62,11 @@ build-backend = "uv_build"
 # devtools/ 是本地开发/验证工具，不进入对外分发的 sdist。
 source-include = [
     "CHANGELOG.md",
+    "CONTRIBUTING.en.md",
     "CONTRIBUTING.md",
     "README.en.md",
     "mkdocs.yml",
+    "SECURITY.en.md",
     "SECURITY.md",
     "docker/**",
     "docs/**",
