@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import hashlib
 import logging
-from datetime import datetime
+import os
+from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -40,14 +41,21 @@ from nas_photosync.sync.preview import (
     build_preview,
 )
 
+# 固定 mtime，避免目标路径随运行日期变化；Asia/Shanghai 下为 2026-12-01 17:12:30
+_FIXED_MTIME_SECONDS = datetime(2026, 12, 1, 9, 12, 30, tzinfo=UTC).timestamp()
+
 
 def make_card_root(tmp_path: Path, count: int = 1) -> Path:
-    """创建带媒体的临时相机卡目录"""
+    """创建带媒体的临时相机卡目录，并固定各照片 mtime 使目标路径可重复"""
     card = tmp_path / "card"
     dcf = card / "DCIM" / "100TEST"
     dcf.mkdir(parents=True)
     for index in range(count):
-        (dcf / f"IMG_{index:04d}.JPG").write_bytes(b"photo-" + bytes([index]))
+        photo = dcf / f"IMG_{index:04d}.JPG"
+        photo.write_bytes(b"photo-" + bytes([index]))
+        # 每张照片错开 1 秒，保持 mtime 互异，避免触发快速跳过健康降级
+        mtime = _FIXED_MTIME_SECONDS + index
+        os.utime(photo, (mtime, mtime))
     return card
 
 
@@ -116,7 +124,10 @@ def test_preview_success_with_missing_local_state(tmp_path):
     assert result.candidate_count == 1
     assert result.classification_reasons == (("manifest_unavailable", 1),)
     assert len(result.candidates) == 1
-    assert result.candidates[0].target.startswith("/photos/2026")
+    assert (
+        result.candidates[0].target
+        == "/photos/2026-12/20261201_171230_000_IMG_0000.JPG"
+    )
     assert set(result.warnings) == {
         PREVIEW_WARNING_CACHE_MISSING,
         PREVIEW_WARNING_MANIFEST_MISSING,
