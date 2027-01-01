@@ -14347,3 +14347,43 @@ msgstr "`sync` / `preview` with `source.mount_point` configured"
 #, reviewed
 msgid "镜像内置健康检查：`doctor --offline --json`，失败会让 Docker 标记 unhealthy。配置 `logging.file: \"\"` 时不写日志文件，日志只写 stderr，由 Docker 收集。compose 必须配置 json-file 轮转，否则常驻容器日志会无限增长。轮询日志已降噪：等待下一张卡时不再每秒输出检出日志，只在状态变化时记录 INFO。"
 msgstr "The image has built-in health checks: `doctor --offline --json`, failures cause Docker to mark it unhealthy. When configuring `logging.file: \"\"`, no log file is written and logs go only to stderr, collected by Docker. compose must configure json-file log rotation, otherwise resident container logs will grow indefinitely. Log polling has been noise-reduced: while waiting for the next card, it no longer outputs detection logs every second, recording INFO only on state changes."
+
+#. provider: human:reviewed
+#, reviewed
+msgid "0.10.0 已发布；0.11.0 发布准备中"
+msgstr "Version 0.10.0 has been released; version 0.11.0 release preparation is in progress."
+
+#. provider: human:reviewed
+#, reviewed
+msgid "状态：已发布（0.10.0，2026-12-24；含账本 V2 拍摄时间偏移模型、可选 timezone 扩展、Timezone Docker 镜像变体与镜像瘦身；0.11.0 发布准备中）"
+msgstr "Status: Published (0.10.0, 2026-12-24; includes the ledger V2 capture-time offset model, optional timezone extra, Timezone Docker image variant, and image slimming; 0.11.0 release preparation in progress)"
+
+#. provider: human:reviewed
+#, reviewed
+msgid "首个 PyPI 版本定为 0.5.1（Python 3.12 支持、打包完善、`system` 命令，足以区别于仅源码可用的 0.4.0），其后版本沿用同一流程发布，当前版本 0.11.0（发布准备中）。"
+msgstr "The initial PyPI release is version 0.5.1 (Python 3.12 support, improved packaging, `system` commands, sufficient to distinguish it from the source-only 0.4.0); subsequent releases follow the same process, with the current version being 0.11.0 (release preparation in progress)."
+
+#. provider: human:reviewed
+#, reviewed
+msgid "本文只描述每次发布的操作步骤。包名、Python 下限、产物内容、Trusted Publishing 与供应链的设计理由见 [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md) 与 [`security-hardening.md`](security-hardening.md)；开发环境初始化与完整质量门禁命令见 [`development.md`](development.md) §2.3；当前发布状态与版本验收记录见 [`roadmap.md`](roadmap.md) 与 `CHANGELOG.md`。示例命令中的 `0.11.0` 是版本示例，实际执行时替换为本次发布版本。"
+msgstr "This document describes only the operational steps for each release. The package name, minimum Python version, product contents, and design rationale for Trusted Publishing and the supply chain can be found in [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md) and [`security-hardening.md`](security-hardening.md); initialization of the development environment and complete quality gate commands are in [`development.md`](development.md) §2.3; current release Status and version acceptance records are in [`roadmap.md`](roadmap.md) and `CHANGELOG.md`. In the example commands, `0.11.0` is a version placeholder and should be replaced with the version for this release during actual execution."
+
+#. provider: human:reviewed
+#, reviewed
+msgid "例如 0.10.0 -> 0.11.0；按实际变更选择，自动更新 pyproject.toml 与 uv.lock"
+msgstr "For example, 0.10.0 -> 0.11.0; select based on actual changes, and automatically update pyproject.toml and uv.lock"
+
+#. provider: human:reviewed
+#, reviewed
+msgid "发现元数据问题先修代码，重新 bump 一个预发布版本（如 `0.11.0rc2`），不要覆盖已上传文件。"
+msgstr "If metadata issues are found, revise the code first and bump a pre-release version again (e.g., `0.11.0rc2`), without overwriting uploaded files."
+
+#. provider: human:reviewed
+#, reviewed
+msgid "`docker.yml` 的 smoke job 在修改 Docker 相关文件的 PR、手动触发与推送 `v*` tag 时构建并校验默认、WebDAV、Timezone 三个变体镜像；其他 PR 仅快速报告成功以满足分支保护必需检查；publish job 校验 tag 属于 `origin/master` 历史且版本一致后登录 GHCR 并同时构建默认镜像与 Timezone 变体：稳定版本默认镜像发布 `<version>`、`<major>.<minor>`、`:latest`，Timezone 变体发布 `<version>-timezone`、`<major>.<minor>-timezone`、`:latest-timezone`，两者都附带 provenance（`mode=max`）与 SBOM attestation；预发布版本（如 `v0.11.0rc1`）只发布明确的 `:<version>` 与 `:<version>-timezone` 预发布 tag，不移动 `:latest`、`:<major>.<minor>` 及其 `-timezone` tag；不发布官方 `-webdav` tag，WebDAV extra 仅通过本地 `WITH_WEBDAV=1` 构建启用；"
+msgstr "The smoke job of `docker.yml` builds and checks the default, WebDAV, and Timezone image variants on PRs touching Docker-related files, manual triggers, and pushed `v*` tags; other PRs only report success quickly to satisfy the required branch protection check; the publish job verifies that the tag belongs to the `origin/master` history and matches the version, then logs into GHCR and builds both the default image and the Timezone variant: stable versions publish the default image as `<version>`, `<major>.<minor>`, and `:latest`, and the Timezone variant as `<version>-timezone`, `<major>.<minor>-timezone`, and `:latest-timezone`, both accompanied by provenance (`mode=max`) and SBOM attestation; pre-release versions (e.g., `v0.11.0rc1`) only publish explicit `:<version>` and `:<version>-timezone` pre-release tags and do not move `:latest`, `:<major>.<minor>`, or their `-timezone` tags; no official `-webdav` tag is published, and the WebDAV extra is enabled only through local `WITH_WEBDAV=1` builds;"
+
+#. provider: human:reviewed
+#, reviewed
+msgid "当前版本为 **0.11.0**（发布准备中）；上一版本 **0.10.0** 已于 2026-12-24 发布到 PyPI。推荐安装方式是 `uv tool install nas-photosync` 或 `pipx install nas-photosync`，源码运行和 Docker 镜像继续保留。0.10.0 已完成 TestPyPI 演练、SSH 签名 tag `v0.10.0`、GitHub Release 与 GHCR 镜像（默认镜像 `0.10.0` / `0.10` / `latest` 与 Timezone 变体 `0.10.0-timezone` / `0.10-timezone` / `latest-timezone`，digest 一致且包含 attestation manifest）发布，`uv tool` 与 `pipx` 从正式 PyPI 安装、元数据与版本确认通过。"
+msgstr "The current version is **0.11.0** (release preparation in progress); the previous version, **0.10.0**, was released to PyPI on 2026-12-24. The recommended installation methods are `uv tool install nas-photosync` or `pipx install nas-photosync`; source code execution and Docker images remain available. Version 0.10.0 has completed TestPyPI testing, SSH-signed tag `v0.10.0` releases, GitHub Release and GHCR images (default images `0.10.0` / `0.10` / `latest` and Timezone variants `0.10.0-timezone` / `0.10-timezone` / `latest-timezone`, with consistent digests and attestation manifests), and `uv tool` and `pipx` installations from official PyPI, with metadata and version verification successfully confirmed."
