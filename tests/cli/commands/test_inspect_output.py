@@ -70,7 +70,7 @@ def test_print_inspect_volume_verbose(capsys) -> None:
         verbose=True,
     )
     text = capsys.readouterr().out
-    assert "卷: /media/card" in text
+    assert f"卷: {info.mount_point}" in text
     assert "卷标: CARD" in text
     assert "卡片标识: card-1" in text
     assert "strict=接受 balanced=接受 manual=拒绝" in text
