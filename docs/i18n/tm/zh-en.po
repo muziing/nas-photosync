@@ -14387,3 +14387,33 @@ msgstr "The smoke job of `docker.yml` builds and checks the default, WebDAV, and
 #, reviewed
 msgid "当前版本为 **0.11.0**（发布准备中）；上一版本 **0.10.0** 已于 2026-12-24 发布到 PyPI。推荐安装方式是 `uv tool install nas-photosync` 或 `pipx install nas-photosync`，源码运行和 Docker 镜像继续保留。0.10.0 已完成 TestPyPI 演练、SSH 签名 tag `v0.10.0`、GitHub Release 与 GHCR 镜像（默认镜像 `0.10.0` / `0.10` / `latest` 与 Timezone 变体 `0.10.0-timezone` / `0.10-timezone` / `latest-timezone`，digest 一致且包含 attestation manifest）发布，`uv tool` 与 `pipx` 从正式 PyPI 安装、元数据与版本确认通过。"
 msgstr "The current version is **0.11.0** (release preparation in progress); the previous version, **0.10.0**, was released to PyPI on 2026-12-24. The recommended installation methods are `uv tool install nas-photosync` or `pipx install nas-photosync`; source code execution and Docker images remain available. Version 0.10.0 has completed TestPyPI testing, SSH-signed tag `v0.10.0` releases, GitHub Release and GHCR images (default images `0.10.0` / `0.10` / `latest` and Timezone variants `0.10.0-timezone` / `0.10-timezone` / `latest-timezone`, with consistent digests and attestation manifests), and `uv tool` and `pipx` installations from official PyPI, with metadata and version verification successfully confirmed."
+
+#. provider: human:reviewed
+#, reviewed
+msgid "当前版本为 **0.11.0**，已于 2027-01-01 发布到 PyPI；上一版本 **0.10.0** 已于 2026-12-24 发布。推荐安装方式是 `uv tool install nas-photosync` 或 `pipx install nas-photosync`，源码运行和 Docker 镜像继续保留。0.11.0 已完成 TestPyPI 演练、SSH 签名 tag `v0.11.0`、GitHub Release 与 GHCR 镜像（默认镜像 `0.11.0` / `0.11` / `latest` 与 Timezone 变体 `0.11.0-timezone` / `0.11-timezone` / `latest-timezone`，digest 一致且包含 attestation manifest）发布，`uv tool` 与 `pipx` 从正式 PyPI 安装、元数据与版本确认通过。"
+msgstr "The current version is **0.11.0**, released to PyPI on 2027-01-01; the previous version, **0.10.0**, was released on 2026-12-24. The recommended installation methods are `uv tool install nas-photosync` or `pipx install nas-photosync`; source code execution and Docker images remain available. Version 0.11.0 has completed TestPyPI testing, SSH-signed tag `v0.11.0` releases, GitHub Release and GHCR images (default images `0.11.0` / `0.11` / `latest` and Timezone variants `0.11.0-timezone` / `0.11-timezone` / `latest-timezone`, with consistent digests and attestation manifests), and `uv tool` and `pipx` installations from official PyPI, with metadata and version verification successfully confirmed."
+
+#. provider: human:reviewed
+#, reviewed
+msgid "0.11.0 已发布到 PyPI（2027-01-01）；发布后验收已完成"
+msgstr "Version 0.11.0 has been released to PyPI (2027-01-01); post-release acceptance has been completed."
+
+#. provider: human:reviewed
+#, reviewed
+msgid "状态：已发布（0.11.0，2027-01-01；含 CLI 帮助与诊断本地化、`--license` 入口、帮助页脚信息与文档校对）"
+msgstr "Status: Published (0.11.0, 2027-01-01; includes CLI help and diagnostics localization, the `--license` entry point, help footer information, and documentation proofreading)"
+
+#. provider: human:reviewed
+#, reviewed
+msgid "首个 PyPI 版本定为 0.5.1（Python 3.12 支持、打包完善、`system` 命令，足以区别于仅源码可用的 0.4.0），其后版本沿用同一流程发布，当前版本 0.11.0（2027-01-01 已发布）。"
+msgstr "The initial PyPI release is version 0.5.1 (Python 3.12 support, improved packaging, `system` commands, sufficient to distinguish it from the source-only 0.4.0); subsequent releases follow the same process, with the current version being 0.11.0 (released on 2027-01-01)."
+
+#. provider: human:reviewed
+#, reviewed
+msgid "状态：已完成（SEC-01～SEC-14，S0/S1/S2 全部完成，发布链已随 0.8.0 / 0.9.0 / 0.9.1 / 0.10.0 / 0.11.0 完成线上验证）"
+msgstr "Status: Completed (SEC-01–SEC-14 fully addressed; all S0/S1/S2 issues resolved; online validation completed with releases 0.8.0, 0.9.0, 0.9.1, 0.10.0, and 0.11.0)"
+
+#. provider: human:reviewed
+#, reviewed
+msgid "environment 审批、分支/tag 保护与签名属于仓库外部设置，操作要求见 [`release-setup.md`](release-setup.md) §3，设计理由见 [`design/pypi-distribution-design.md`](design/pypi-distribution-design.md) §6；发布 workflow 已随 0.8.0（2026-12-20）、0.9.0（2026-12-21）、0.9.1（2026-12-22）、0.10.0（2026-12-24）与 0.11.0（2027-01-01）的 TestPyPI 演练、正式 PyPI/GHCR 发布与 SSH 签名 tag 完成线上验证。"
+msgstr "Environment approvals, branch/tag protection, and signing are external repository settings; operational requirements are detailed in [`release-setup.md`](release-setup.en.md) §3, and design rationale in [`design/pypi-distribution-design.md`](design/pypi-distribution-design.en.md) §6; release workflows have been validated online through TestPyPI drills and official PyPI/GHCR/SSH-signed tag releases for versions 0.8.0 (2026-12-20), 0.9.0 (2026-12-21), 0.9.1 (2026-12-22), 0.10.0 (2026-12-24), and 0.11.0 (2027-01-01)."
