@@ -51,7 +51,7 @@ uv sync
 pre-commit install
 ```
 
-`uv sync` Run `uv.lock` to install runtime and development dependencies. The project exclusively uses official PyPI; see the root directory `uv.toml` for configuration. When a mirror or proxy is required, environment variables such as `UV_DEFAULT_INDEX`, `HTTPS_PROXY` / `ALL_PROXY` can be used to override.
+`uv sync` installs runtime and development dependencies according to `uv.lock`. The project uses official PyPI exclusively; see `uv.toml` in the repository root for configuration; when a mirror or proxy is needed, environment variables such as `UV_DEFAULT_INDEX`, `HTTPS_PROXY` / `ALL_PROXY` can override it.
 
 > `uv sync` / `uv sync --locked` by default installs only the `dev` group and not the `docs` group; before running `mkdocs serve` / `mkdocs build --strict` execute `uv sync --locked --group docs` first, otherwise `Unrecognised theme name: 'material'` may be reported.
 
@@ -169,8 +169,8 @@ The invocation entry point, runtime assembly, synchronization phases, and key de
 
 Derivation rules developers need to know:
 
-- `manifest_path` defaults to `state.database` under the same directory as `manifest.db`; `state.database` defaults to `state.dir/cache.db`.
-- `ledger_local_dir` / `ledger_outbox_dir` defaults to `state.dir` under `ledger/` and `outbox/`; `journal_dir` defaults to `state.dir/journal/`; `lock_path` defaults to `state.dir/nas-photosync.lock`; all can be overridden with `state.*`.
+- `state.database` defaults to `state.dir/cache.db`; `manifest_path` defaults to `manifest.db` in the same directory as `state.database`.
+- `state.ledger_dir` / `state.outbox_dir` default to `ledger/` and `outbox/` under `state.dir`; `journal_dir` and `lock_path` default to the parent directory of `state.ledger_dir` (`journal/` and `nas-photosync.lock`); all can be overridden with `state.*`.
 - `photo_root` / `ledger_root`: When `backend: local` occurs, prioritize `destination.local.photos_dir` / `ledger_dir`; otherwise, use `destination.photos_root` / `ledger_root`.
 - Value and enumeration parsing is centralized in `app/config_parsers.py` / `config_models.py`: illegal values usually trigger warnings and revert to default values; illegal numbers in `watch_settings()` will cause `watch` to return 2; `source.eject` only accepts `auto`/`always`/`never`; `destination.backend` only supports `sftp`/`local`/`webdav`; `transfer.verify.mode: auto` has been deprecated, triggering warnings and reverting `size`.
 - Historical placeholders for `source.policy`, `audit.hash_mode`, `destination.smb` / `destination.ftp` have been deprecated: warned and ignored during loading; `config migrate` can clean them up.
@@ -187,7 +187,7 @@ Derivation rules developers need to know:
 
 ## 6. CLI and Extensions
 
-Complete parameters, outputs, and exit codes are subject to [`../user/commands.md`](../user/commands.en.md). Command domains from a development perspective: `sync`/`watch`/`inspect` in `cli/commands/sync.py`, `preview` in `preview.py`, ledger commands in `ledger.py`, maintenance commands in `maintenance.py`, `verify-card` in `verify.py`, configuration in `config.py`, preflight in `doctor.py`, and system integration in `system.py`. `inspect` human-readable output lives in `cli/commands/inspect_output.py`, `audit` input parsing and filtering lives in `cli/commands/audit_filters.py`, and output construction/rendering for each command domain lives in the corresponding `cli/commands/*_output.py`.
+Complete parameters, outputs, and exit codes are subject to [`../user/commands.md`](../user/commands.en.md). Command domains from a development perspective: `sync`/`watch`/`inspect` in `cli/commands/sync.py`, `preview` in `preview.py`, ledger commands in `ledger.py`, maintenance commands in `maintenance.py`, `verify-card` in `verify.py`, configuration in `config.py`, preflight in `doctor.py`, and system integration in `system.py`. `inspect` human-readable output lives in `cli/commands/inspect_output.py`, `audit` input parsing and filtering lives in `cli/commands/audit_filters.py`, and output construction/rendering for some command domains is split into the corresponding `cli/commands/*_output.py`, with the rest remaining in their command modules.
 
 Code responsibilities:
 
@@ -195,7 +195,7 @@ Code responsibilities:
 - `cli/parsers/` registers subcommands and parameters by business domain; shared parameter validation and the help footer live in `cli/parser_common.py`, while help and error message localization lives in `cli/argparse_localization.py`.
 - `cli/commands/` implements commands according to business domains; do not pile business logic in `cli/__init__.py`.
 - `cli/context.py` caches `Config` by parameter and re-merges interface languages after configuration loading.
-- `cli/output.py` provides JSON/status helpers shared across commands; command-specific JSON and human-readable output live in the corresponding `cli/commands/*_output.py`.
+- `cli/output.py` provides JSON/status helpers shared across commands; command-specific JSON and human-readable output is split into the corresponding `cli/commands/*_output.py` as needed, with unsplit output remaining in the command module.
 - `cli/decorators.py` provides blocking lock decorators for maintenance commands; `cmd_sync` manages non-blocking locks itself, as udev lock conflicts should be gracefully skipped with a return code of 0.
 
 New subcommands:
@@ -268,8 +268,8 @@ The sole source for system integration templates is the `src/nas_photosync/udev/
 
 | Placeholder | `nasphotosync system` | Source-Based Installation Script |
 |---|---|---|
-| `@CLI_COMMAND@` | Absolute Path of Post-Installation `nasphotosync` | `< Project >/.venv/bin/python -m nas_photosync` |
-| `@CLI_BIN_DIR@` | Directory Containing Executables | `< Project >/.venv/bin` |
+| `@CLI_COMMAND@` | Absolute Path of Post-Installation `nasphotosync` | `<project>/.venv/bin/python -m nas_photosync` |
+| `@CLI_BIN_DIR@` | Directory Containing Executables | `<project>/.venv/bin` |
 | `@RUN_USER@` / `@RUN_GROUP@` | Run User/Primary Group | User/Primary Group of `SUDO_USER` |
 | `@RUN_HOME@` | Running user home directory | `SUDO_USER` home directory |
 | `@UDEV_HELPER@` | `/usr/libexec/nas-photosync/nas-photosync-udev-helper` | Same as left |

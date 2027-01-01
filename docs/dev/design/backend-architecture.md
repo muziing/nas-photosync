@@ -2,7 +2,7 @@
 
 > 文档类型：设计说明
 > 状态：当前（local / SFTP / WebDAV）
-> 最后更新：2026-12-23
+> 最后更新：2027-01-01
 > 读者：需要新增目标后端、调整上传流程或理解后端能力差异的开发者
 >
 > 相关文档：
@@ -33,7 +33,7 @@
 
 | 模块 | 职责 |
 |---|---|
-| `contracts.py` | `RemoteFile`、`TargetCapabilities`、异常、协议中立的 `RemoteBackend` / `UploadBackend` 契约与 `download_file` 契约 |
+| `contracts.py` | `RemoteFile`、`TargetCapabilities`、异常、协议中立的 `RemoteBackend` / `UploadBackend` 契约、二者组合的 `TargetBackend` 协议与 `download_file` 契约 |
 | `uploader.py` | `UploadEngine`：冲突候选、临时文件、校验、journal 回调、超时与改名重试；只依赖 `target.contracts`，不导入任何具体后端 |
 | `local.py` | `LocalBackend`：复制、fsync、硬链接不覆盖、哈希、临时清理 |
 | `sftp.py` | `SSHConfig` / `SSHBackend`：OpenSSH 命令、SFTP 批量、远端校验 |

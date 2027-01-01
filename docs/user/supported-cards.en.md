@@ -3,7 +3,7 @@
 > Document type: Usage guide
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-23
+> Last updated: 2027-01-01
 
 NAS PhotoSync does not depend on a card reader model; it decides whether a card
 is a camera card from its content. This page describes the detection rules, the
@@ -37,10 +37,16 @@ NAS.
 |---|---|---|
 | `strict` | udev auto-trigger; automatic enumeration in `sync`/`preview` without a device | DCF media plus complete camera EXIF, or a valid HEIF/video header; RAW may downgrade |
 | `balanced` | `watch` automatic enumeration; explicit `DEVICE` in `sync`/`preview` | DCF media is enough; empty camera cards with only DCF directories are allowed |
-| `manual` | Explicit `--mount-point` | `DCIM` alone is enough |
+| `manual` | Explicit `--mount-point`; `watch` / `watch --loop` when `source.mount_point` is configured | `DCIM` alone is enough (including an empty `DCIM` with no DCF directories) |
+
+When `source.mount_point` is configured, automatic discovery is skipped:
+`sync` / `preview` validate with their default `strict` policy, while `watch` /
+`watch --loop` use `manual`.
 
 `inspect` reports the result of all three strategies, which makes it easy to see
-why a card was not recognized.
+why a card was not recognized; its exit code is based on `balanced` (0 when at
+least one volume is recognized by `balanced`, 1 when not), so `manual` may be
+true while the command still exits 1.
 
 ---
 
@@ -75,7 +81,7 @@ warn about them.
 ## 4. Devices that are not recognized
 
 - ordinary USB drives (no `DCIM`, or no DCF directory under `DCIM`);
-- ordinary USB drives with an empty `DCIM` only;
+- ordinary USB drives with an empty `DCIM` only (no DCF directories): `strict` / `balanced` reject them, while an explicit `--mount-point` under `manual` accepts them;
 - drives whose DCF directory holds only non-media files such as `notes.txt`;
 - external hard disks, network drives and system disks;
 - non-DCF directories such as the `DCIM/Camera` folder of a phone;
@@ -96,6 +102,8 @@ after rejecting it.
 
 - a card with DCF subdirectories but no photos at all: `balanced` / `manual`
   treat it as a camera card, enter the sync flow and report "no photos";
+- an empty `DCIM` with no DCF subdirectories: only `manual` treats it as a camera
+  card; `strict` / `balanced` reject it;
 - a DCF directory holding only camera auxiliary files (`.dat`, ...): also
   accepted;
 - a DCF directory containing unknown files (for example `notes.txt`): `balanced`
@@ -126,14 +134,18 @@ after rejecting it.
 
 Use the read-only `nasphotosync inspect` command to diagnose detection without
 contacting the NAS; see sections 4 and 12 of
-[`commands.en.md`](commands.en.md) for options, output fields and exit codes. Add
-`--verbose` to see more detailed rejection reasons and card identity as well as
-the label, volume ID, read-only state, system-disk status and discovery source
-(device, transport and filesystem are shown by default too); when automatic
-enumeration misses a card (including readers reported as fixed disks), passing
-the mount point or drive letter explicitly checks it with the `manual` strategy.
-If volume metadata lookup fails, it only shows `-` and does not affect detection
-results or exit codes.
+[`commands.en.md`](commands.en.md) for options, output fields and exit codes.
+Human-readable output shows the `strict` / `balanced` / `manual` verdicts and
+the `balanced` rejection reason; `--verbose` additionally shows the card
+identity, label, volume ID, read-only state, system-disk status, and discovery
+source (device, transport, and filesystem are shown by default) but does not
+expand the `strict` / `manual` reasons; use `--json` for the complete rejection
+reasons of all three strategies. When automatic enumeration misses a card
+(including readers reported as fixed disks), passing the mount point or drive
+letter explicitly checks it with the `manual` strategy; the exit code still
+follows `balanced`, so it returns 1 when `manual` is true but `balanced` is
+false. If volume metadata lookup fails, it only shows `-` and does not affect
+detection results or exit codes.
 
 ---
 

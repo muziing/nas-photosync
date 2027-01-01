@@ -3,7 +3,7 @@
 > 文档类型：排障指南
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-24
+> 最后更新：2027-01-01
 
 本页按症状组织。先做下面的快速诊断，再跳到对应章节；NAS Docker 容器部署见第 17 节。
 
@@ -113,7 +113,7 @@ nasphotosync watch --mount-point /media/user/SD_CARD
 
 ## 4. 相机卡没有被识别
 
-先运行 `nasphotosync inspect --verbose` 查看拒绝原因和卡片标识。哪些设备会被识别、哪些会被拒绝以及三种识别策略的要求见 [`supported-cards.md`](supported-cards.md) 第 3–4 节。自动枚举不到（包括被识别为固定盘的读卡器）时，显式传入挂载点或盘符会按 `manual` 策略检查。
+先运行 `nasphotosync inspect --verbose` 查看三种判定、`balanced` 的拒绝原因和卡片标识；完整三种策略的拒绝原因用 `--json` 查看。哪些设备会被识别、哪些会被拒绝以及三种识别策略的要求见 [`supported-cards.md`](supported-cards.md) 第 3–4 节。自动枚举不到（包括被识别为固定盘的读卡器）时，显式传入挂载点或盘符会按 `manual` 策略检查，但退出码仍按 `balanced` 判定。
 
 ---
 
@@ -139,7 +139,7 @@ sudo "$(command -v nasphotosync)" system status
 sudo journalctl -u 'nas-photosync-trigger@*' -n 100 --no-pager
 ```
 
-查看 journal 中的英文挂载错误，确认文件系统是 exfat/vfat/ntfs 且设备属于USB/mmc 可移动候选卷；必要时用 `system status` 检查自动挂载服务是否完整。若使用手工挂载（未启用 automount），检查：
+查看 journal 中的英文挂载错误，确认文件系统是 exfat/vfat/ntfs 且设备属于 USB/mmc 可移动候选卷；必要时用 `system status` 检查自动挂载服务是否完整。若使用手工挂载（未启用 automount），检查：
 
 ```bash
 # 按 /etc/fstab 挂载所有条目；确认没有语法错误
@@ -256,8 +256,8 @@ chmod 600 ~/.ssh/authorized_keys
 
 如果怀疑 NAS 照片目录里还有上次中断留下的临时文件：
 
-- 下次进入上传阶段时会立即清理 journal 记录的未完成 `.temp`；没有 journal记录的陈旧 `.temp` 按 `transfer.temp.max_age_hours` 清理；
-- 本地 journal 位于状态目录下的 `journal/`，成功批次不会保留，失败批次约14 天后自动删除；
+- 下次进入上传阶段时会立即清理 journal 记录的未完成 `.temp`；没有 journal 记录的陈旧 `.temp` 按 `transfer.temp.max_age_hours` 清理；
+- 本地 journal 位于状态目录下的 `journal/`，成功批次不会保留，失败批次约 14 天后自动删除；
 - 不要在同步进行中手工删除 `.temp`，先确认没有正在运行的任务。
 
 如果提示“无法写入 NAS 目标目录”：
@@ -274,7 +274,7 @@ chmod 600 ~/.ssh/authorized_keys
 
 如果日志提示不支持的扩展名或侧车文件（例如 `.TXT`、`.AVI`、`.xml`）：
 
-- 当前版本同步 JPG/JPEG/JPE、常见 RAW、HEIF/HEIC/HIF，以及 `DCIM` 内的MP4/MOV/M4V/MTS/M2TS；`DCIM` 外的视频、侧车文件和其他格式不会上传；
+- 当前版本同步 JPG/JPEG/JPE、常见 RAW、HEIF/HEIC/HIF，以及 `DCIM` 内的 MP4/MOV/M4V/MTS/M2TS；`DCIM` 外的视频、侧车文件和其他格式不会上传；
 - 告警只用于提醒卡里还有未处理的内容，不会中断同步。
 
 NAS PhotoSync 对源卡只读：不会写入、删除、重命名或格式化卡片。同步后的自动卸载是操作系统卸载，不是擦除。如果怀疑程序改动了卡，请先检查其他软件或相机，并保留日志。
@@ -343,7 +343,7 @@ nasphotosync audit --hash
 
 写入 NAS 前，原始文件名会按统一规则做跨平台安全规范化：
 
-- 包含控制字符（换行、回车、NUL、ESC 等）、非法 UTF-8 字节（文件系统解码为surrogateescape 代理项）或路径分隔符（`/`、`\`）的文件会在扫描时跳过并记录告警，不会被上传；
+- 包含控制字符（换行、回车、NUL、ESC 等）、非法 UTF-8 字节（文件系统解码为 surrogateescape 代理项）或路径分隔符（`/`、`\`）的文件会在扫描时跳过并记录告警，不会被上传；
 - Windows 不允许的可打印字符（`: < > " | ? *`）以及方括号（`[`、`]`）替换为 `_`，尾随空格和点会被去掉；Windows 保留设备名（如 `CON`、`NUL`、`COM1`）前会加 `_`；
 - 超过 255 字节的文件名按 UTF-8 字节截断，保留扩展名并追加摘要后缀以尽量保持可区分；
 - 源卡上的文件不会被重命名或修改，这些规则只影响 NAS 目标文件名；含特殊字符的原始文件名仍以扫描到的安全名称写入账本 `src`。
@@ -382,7 +382,7 @@ GPS 只在内存中使用，不写入账本和日志。V1 账本不会被新版�
 
 ## 12. 同步后卡片没有卸载
 
-各策略的跨平台卸载行为见 [`daily-use.md`](daily-use.md) 第 5 节，字段取值见 [`configuration.md`](configuration.md) 第 5 节。常见原因：Linux `auto` 依赖udisks2，缺失时失败；`always` 回退 `sudo umount` 需要权限；Windows 不自动卸载。
+各策略的跨平台卸载行为见 [`daily-use.md`](daily-use.md) 第 5 节，字段取值见 [`configuration.md`](configuration.md) 第 5 节。常见原因：Linux `auto` 依赖 udisks2，缺失时失败；`always` 回退 `sudo umount` 需要权限；Windows 不自动卸载。
 
 使用 `system install-udev --automount` 时，服务创建的挂载由 systemd 在退出时自动卸载，建议设置 `source.eject: "never"`，并查看 `journalctl -u 'nas-photosync-trigger@*'` 中的卸载日志；具体安装方式见 [`install-linux-headless.md`](install-linux-headless.md)。也可手动检查：
 
@@ -449,7 +449,7 @@ findmnt /media/user/SD_CARD
 
 ## 16. 安装、升级与 PATH
 
-安装、升级与卸载步骤见 [`quickstart.md`](quickstart.md)；使用 SSH/SFTP 的 NAS侧准备见 [`install-nas.md`](install-nas.md)，各平台准备与配置见 [`install-linux-desktop.md`](install-linux-desktop.md)、[`install-linux-headless.md`](install-linux-headless.md)、[`install-windows.md`](install-windows.md) 和 [`install-nas-docker.md`](install-nas-docker.md)。
+安装、升级与卸载步骤见 [`quickstart.md`](quickstart.md)；使用 SSH/SFTP 的 NAS 侧准备见 [`install-nas.md`](install-nas.md)，各平台准备与配置见 [`install-linux-desktop.md`](install-linux-desktop.md)、[`install-linux-headless.md`](install-linux-headless.md)、[`install-windows.md`](install-windows.md) 和 [`install-nas-docker.md`](install-nas-docker.md)。
 
 ### 16.1 提示 `nasphotosync: command not found`
 

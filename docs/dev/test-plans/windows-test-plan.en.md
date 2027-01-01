@@ -2,7 +2,7 @@
 
 > Document type: Real-device acceptance guide
 > Status: Executed (2026-12-11 full regression; 2026-12-15 supplemented Python 3.12/3.13/3.14; 2026-12-22 coding-specific automated regression and R-09/R-30 isolated real-device retests passed; R-06 hardware blockage)
-> Last updated: 2026-12-23
+> Last updated: 2027-01-01
 > Audience: Maintainers performing Windows real-device regression
 >
 > Related documentation:
@@ -120,7 +120,7 @@ powershell -ExecutionPolicy Bypass -File devtools\smoke\windows\run-win-function
     -Backends local,sftp,webdav -RealCard E:\
 ```
 
-See [`functional-smoke-test-plan.md`](functional-smoke-test-plan.en.md) for unified workflows, isolation constraints, pytest division of labor, and coverage boundaries. Real card readers, sound, and notification items in this plan's R-04/R-05/R-24–R-31 still require manual or dedicated validation.
+See [`functional-smoke-test-plan.md`](functional-smoke-test-plan.en.md) for unified workflows, isolation constraints, pytest division of labor, and coverage boundaries. Real card reader, sound, and notification items in this plan's R-04/R-05/R-24–R-31 are not included in the automated functional smoke test and still require manual re-verification according to this plan after changes.
 
 Functional smoke on Windows automatically covers paths with spaces/Chinese, absolute drive-letter path form, `scripts\nas-photosync-watch.cmd --help` argument forwarding, and invalid configuration encoding; real drive-letter auto-enumeration, fixed-disk readers, Toast/balloon notifications, and notification display still require manual verification according to this plan.
 

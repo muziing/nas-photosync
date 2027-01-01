@@ -16,14 +16,14 @@ NAS PhotoSync 是一个面向有 NAS 的摄影爱好者的命令行同步工具�
 
 ## 为什么用它
 
-- **插卡即同步**：Linux 可装成 udev 自动触发，也可手动 `watch`；无头主机可加`--automount` 自动只读挂载并在同步后卸载；读卡器插在 NAS 上时可用 Docker容器常驻监听。内置 SD 卡槽和任意 USB 读卡器都支持；
+- **插卡即同步**：Linux 可装成 udev 自动触发，也可手动 `watch`；无头主机可加 `--automount` 自动只读挂载并在同步后卸载；读卡器插在 NAS 上时可用 Docker 容器常驻监听。内置 SD 卡槽和任意 USB 读卡器都支持；
 - **永不重复上传**：按文件内容（SHA-256）识别身份，已处理过的内容直接跳过，重复插同一张卡不必重新读取整张卡；
 - **删片不重传**：NAS 账本记住「哪些内容处理过」。在相册里删掉废片，下次插卡不会又传回来；想找回时显式执行 `restore`；
-- **换机不丢状态**：账本保存在 NAS 上，本地缓存随时可重建；多台电脑往同一个NAS 同步时共享「已处理」状态；
-- **安全可靠**：源卡始终只读，不删不改不格式化；上传走临时文件 + 上传后校验 +不覆盖，中断后可安全重试；`verify-card` 逐文件核验是否已备份，回答「这张卡能不能格式化」；
+- **换机不丢状态**：账本保存在 NAS 上，本地缓存随时可重建；多台电脑往同一个 NAS 同步时共享「已处理」状态；
+- **安全可靠**：源卡始终只读，不删不改不格式化；上传走临时文件 + 上传后校验 + 不覆盖，中断后可安全重试；`verify-card` 逐文件核验是否已备份，回答「这张卡能不能格式化」；
 - **反馈省心**：完成后播放提示音、发送桌面通知，无头环境可用命令钩子接入手机推送；界面中英双语，按系统语言自动选择。
 
-支持 JPG、常见 RAW、HEIF/HEIC/HIF，以及 `DCIM` 内的MP4/MOV/M4V/MTS/M2TS 视频。普通 U 盘会被静默跳过，不会误触发同步。
+支持 JPG、常见 RAW、HEIF/HEIC/HIF，以及 `DCIM` 内的 MP4/MOV/M4V/MTS/M2TS 视频。普通 U 盘会被静默跳过，不会误触发同步。
 
 ---
 
@@ -33,13 +33,13 @@ NAS PhotoSync 是一个面向有 NAS 的摄影爱好者的命令行同步工具�
 - 愿意照文档复制命令、修改简单配置，**不需要会写代码**；
 - 照片上传后交给 Immich、PhotoPrism 或 NAS 自带相册扫描管理——本工具只负责把原始文件可靠地送到 NAS 目录。
 
-**它不做**：相册浏览/AI 搜索、图形界面、相机或手机直连（PTP/MTP）、格式化或删除卡内容、通用文件备份。完整边界见[项目定位](https://github.com/muziing/nas-photosync/blob/master/docs/dev/design/project-positioning.md)。
+**它不做**：相册浏览/AI 搜索、图形界面、相机或手机直连（PTP/MTP）、格式化或删除卡内容、通用文件备份。完整边界见 [项目定位](https://github.com/muziing/nas-photosync/blob/master/docs/dev/design/project-positioning.md)。
 
 ---
 
 ## 快速开始
 
-需要 Python 3.12+ 和 [uv](https://docs.astral.sh/uv/) 或[pipx](https://pipx.pypa.io/)：
+需要 Python 3.12+ 和 [uv](https://docs.astral.sh/uv/) 或 [pipx](https://pipx.pypa.io/)：
 
 ```bash
 uv tool install nas-photosync        # 或 pipx install nas-photosync
@@ -48,9 +48,9 @@ nasphotosync doctor                     # 预检配置与 NAS 连接
 nasphotosync watch                      # 等待一张卡，同步一次后退出
 ```
 
-`config init --interactive` 会按所选后端（SSH/SFTP、本地目录或 WebDAV）只问必填项，并做只读连通性检查；已有配置可原地编辑。NAS Docker 的 `/config` 只读，请在宿主机用 `--profile nas-docker` 生成模板；非交互环境也可用`--profile client-local`、`--profile client-webdav`（WebDAV 需安装`nas-photosync[webdav]`）等模板后手工填写。第一次同步前可先用`nasphotosync inspect` 和 `nasphotosync preview` 只读预览，完全本地、不访问 NAS、不写清单/账本/缓存等业务状态（`preview` 仅可能创建或更新本地操作锁与日志）。
+`config init --interactive` 会按所选后端（SSH/SFTP、本地目录或 WebDAV）只问必填项，并做只读连通性检查；已有配置可原地编辑。NAS Docker 的 `/config` 只读，请在宿主机用 `--profile nas-docker` 生成模板；非交互环境也可用 `--profile client-local`、`--profile client-webdav`（WebDAV 需安装 `nas-photosync[webdav]`）等模板后手工填写。第一次同步前可先用 `nasphotosync inspect` 和 `nasphotosync preview` 预览，完全本地且不访问 NAS；`preview` 不修改清单/账本/outbox 等业务状态（缺失配置时可能生成默认配置骨架，并可能创建或更新本地操作锁、日志与缓存权限异常标记）。
 
-完整的逐步安装、配置和首次同步流程见[快速上手](https://github.com/muziing/nas-photosync/blob/master/docs/user/quickstart.md)；逐步安装命令请看下方场景表对应的安装文档，全部配置字段见[配置参考](https://github.com/muziing/nas-photosync/blob/master/docs/user/configuration.md)。
+完整的逐步安装、配置和首次同步流程见 [快速上手](https://github.com/muziing/nas-photosync/blob/master/docs/user/quickstart.md)；逐步安装命令请看下方场景表对应的安装文档，全部配置字段见 [配置参考](https://github.com/muziing/nas-photosync/blob/master/docs/user/configuration.md)。
 
 ---
 
@@ -80,7 +80,7 @@ nasphotosync watch                      # 等待一张卡，同步一次后退�
 - WebDAV 为可选 extra，无服务端哈希/fsync；哈希校验、账本导入与采纳由客户端流式下载完成（详见配置参考）；
 - 拍摄时间偏移默认使用 EXIF `OffsetTime*`、GPS UTC 时钟差、同相机会话与配置默认时区；可安装可选 `nas-photosync[timezone]` 扩展启用基于 GPS 坐标的时区查询（未安装时仍可正常同步）；Docker 默认镜像保持基础安装，需要时可直接使用 GHCR 的 `-timezone` 变体（如 `:latest-timezone`）或用 `--build-arg WITH_TIMEZONE=1` 自行构建。
 
-各项能力的实机验收记录与后续方向见[路线图](https://github.com/muziing/nas-photosync/blob/master/docs/dev/roadmap.md)。
+各项能力的实机验收记录与后续方向见 [路线图](https://github.com/muziing/nas-photosync/blob/master/docs/dev/roadmap.md)。
 
 ---
 
@@ -88,7 +88,7 @@ nasphotosync watch                      # 等待一张卡，同步一次后退�
 
 完整文档已部署为在线站点：<https://nas-photosync.muzing.top/>（中文；英文入口 <https://nas-photosync.muzing.top/en/>）。仓库内文档仍是事实来源和 GitHub 浏览入口。
 
-中文是事实来源；用户文档与开发文档的英文镜像与中文同目录、以 `.en.md` 结尾，本页英文版为[README.en.md](https://github.com/muziing/nas-photosync/blob/master/README.en.md)。
+中文是事实来源；用户文档与开发文档的英文镜像与中文同目录、以 `.en.md` 结尾，本页英文版为 [README.en.md](https://github.com/muziing/nas-photosync/blob/master/README.en.md)。
 
 ### 📖 用户文档
 
@@ -107,7 +107,7 @@ nasphotosync watch                      # 等待一张卡，同步一次后退�
 
 ### 🛠️ 开发文档（中英双语）
 
-从 [开发入口](https://github.com/muziing/nas-photosync/blob/master/docs/dev/README.md)开始（英文：[Developer Documentation](https://github.com/muziing/nas-photosync/blob/master/docs/dev/README.en.md)）：[开发手册](https://github.com/muziing/nas-photosync/blob/master/docs/dev/development.md)覆盖环境搭建、代码结构与测试门禁（从源码运行：`git clone` 后 `uv sync`，再`uv run nasphotosync …`）；[架构](https://github.com/muziing/nas-photosync/blob/master/docs/dev/architecture.md)说明包结构与依赖方向；[设计文档](https://github.com/muziing/nas-photosync/blob/master/docs/dev/design/)解释账本、快速跳过、后端等「为什么」；进度见[路线图](https://github.com/muziing/nas-photosync/blob/master/docs/dev/roadmap.md)。
+从 [开发入口](https://github.com/muziing/nas-photosync/blob/master/docs/dev/README.md) 开始（英文：[Developer Documentation](https://github.com/muziing/nas-photosync/blob/master/docs/dev/README.en.md)）：[开发手册](https://github.com/muziing/nas-photosync/blob/master/docs/dev/development.md) 覆盖环境搭建、代码结构与测试门禁（从源码运行：`git clone` 后 `uv sync`，再 `uv run nasphotosync …`）；[架构](https://github.com/muziing/nas-photosync/blob/master/docs/dev/architecture.md) 说明包结构与依赖方向；[设计文档](https://github.com/muziing/nas-photosync/blob/master/docs/dev/design/) 解释账本、快速跳过、后端等「为什么」；进度见 [路线图](https://github.com/muziing/nas-photosync/blob/master/docs/dev/roadmap.md)。
 
 ---
 
@@ -123,4 +123,4 @@ nasphotosync watch                      # 等待一张卡，同步一次后退�
 
 [![GPLv3 Logo](https://www.gnu.org/graphics/gplv3-127x51.png)](https://www.gnu.org/licenses/gpl-3.0.html)
 
-本项目采用 **GNU General Public License v3.0 或更高版本**（GPL-3.0-or-later）发布。完整条款见[`LICENSE`](https://github.com/muziing/nas-photosync/blob/master/LICENSE)，许可证说明见 <https://www.gnu.org/licenses/gpl-3.0.html>。
+本项目采用 **GNU General Public License v3.0 或更高版本**（GPL-3.0-or-later）发布。完整条款见 [`LICENSE`](https://github.com/muziing/nas-photosync/blob/master/LICENSE)，许可证说明见 <https://www.gnu.org/licenses/gpl-3.0.html>。

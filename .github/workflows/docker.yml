@@ -77,7 +77,7 @@ jobs:
           relevant=false
           while IFS= read -r changed_path; do
             case "${changed_path}" in
-              Dockerfile|.dockerignore|pyproject.toml|uv.lock|devtools/release/check-docker-image.py|.github/workflows/docker.yml)
+              Dockerfile|.dockerignore|pyproject.toml|uv.lock|docker/*|scripts/export-image.sh|devtools/release/check-docker-image.py|.github/workflows/docker.yml)
                 relevant=true
                 break
                 ;;

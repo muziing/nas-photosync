@@ -2,7 +2,7 @@
 
 > Document type: Functional design
 > Status: Current
-> Last updated: 2026-12-23
+> Last updated: 2027-01-01
 > Platforms: Linux desktop, headless Linux, Windows (sound and watch notifications)
 > Audience: Maintainers, contributors, developers who need to understand feedback degradation chains and failure isolation
 >
@@ -154,9 +154,9 @@ Linux desktop and udev login state, and Windows sounds and notifications have co
 
 ---
 
-## 8. Pending Issues and Future Extensions
+## 8. Implemented Boundaries and Future Extensions
 
 - Notification dwell time can only be approximately controlled on both Linux and Windows.
 - Windows Toast is silently discarded by the system if AUMID is not registered, so check registration status before sending and fall back to bubbles; fallback bubbles appear in the system with a PowerShell name and lack the NAS PhotoSync icon. Do not register AUMID (requires creating a Start Menu shortcut with an app ID); the notification title itself already carries a project prefix sufficient to identify the source.
-- Implemented local feedback diagnostic command `nasphotosync feedback-test` (state model, exit codes, JSON schema, and `--check-only` semantics are described in Section 4.4; user usage is detailed in [`../../user/commands.md`](../../user/commands.en.md) and [`../../user/notifications.md`](../../user/notifications.en.md)). Diagnostic results only indicate that testing has been handed over to the selected backend or that the backend is available; they cannot guarantee that users will actually see or hear prompts, especially Windows Toast/Notification Center; on-site troubleshooting must still rely on screen/appearance and logs. If more channels are added or backends audited in the future, JSON fields should remain append-only, and status values should stay stable without translation.
+- Implemented capability boundary: the local feedback diagnostic command `nasphotosync feedback-test` (state model, exit codes, JSON schema, and `--check-only` semantics are described in Section 4.4; user usage is detailed in [`../../user/commands.md`](../../user/commands.en.md) and [`../../user/notifications.md`](../../user/notifications.en.md)). Diagnostic results only indicate that testing has been handed over to the selected backend or that the backend is available; they cannot guarantee that users will actually see or hear prompts, especially Windows Toast/Notification Center; on-site troubleshooting must still rely on screen/sound and logs. If more channels are added or backends audited in the future, JSON fields should remain append-only, and status values should stay stable without translation.
 - Remote/headless scenarios access push services via independent external command hooks `hooks.commands`; see [`command-hooks-design.md`](command-hooks-design.en.md); no built-in service adapters are provided, nor is configuration shared with desktop notification switches.

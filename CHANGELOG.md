@@ -17,7 +17,8 @@
 ### 修复
 
 - 修复中文界面下 argparse 自动生成的帮助标题、`-h/--help` 说明与参数错误仍显示英文的问题；
-- 修复 `doctor` 人类可读输出与 `config init` / `config migrate` 用户可见提示未按界面语言本地化的问题；`doctor --json` 稳定字段与日志保持英文。
+- 修复 `doctor` 人类可读输出与 `config init` / `config migrate` 用户可见提示未按界面语言本地化的问题；`doctor --json` 稳定字段与日志保持英文；
+- 修复 `fast_skip.known` 写成未加引号的 YAML `off`（被解析为布尔 `false`）时告警并回退 `auto` 的问题，现在与 `source.card_id` 等字段一致按 `off` 处理。
 
 ## [0.10.0] - 2026-12-24
 

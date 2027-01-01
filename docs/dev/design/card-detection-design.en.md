@@ -73,7 +73,7 @@ This design shifts recognition from "reader" to "camera card content": using DCF
 | No. | Decision | Description |
 |---|---|---|
 | D-01 | The target of identification is "card content," not the "card reader." | Card reader model and USB/built-in interfaces are not part of the final determination. |
-| D-02 | DCF structure serves as a strict threshold. | `DCIM/<3 digit><5 character>/< media file>` |
+| D-02 | DCF structure serves as a strict threshold. | `DCIM/<3 digit><5 character>/<media file>` |
 | D-03 | Removed brand file path rules. | No maintenance of brand directories, filename prefixes, or root tag whitelists. |
 | D-04 | Removed capacity and filename pattern configurations. | Capacity is used only for card identification/cloning detection and is not a recognition criterion. |
 | D-05 | Automatic triggering uses `strict`; `watch` uses `balanced`. | Automatic triggers should be avoided unless absolutely necessary to prevent false positives; `watch` prioritizes avoiding missed notifications. |
@@ -171,7 +171,7 @@ Explicitly remove brand root directory whitelist, brand root marker file whiteli
 |---|---|---|
 | `strict` | Linux udev auto-trigger, no parameters `sync`/`preview` automatic enumeration | L1 + L2 pass, and the volume has complete EXIF or valid HEIF/video file headers; L4 negative signals have been excluded during candidate volume enumeration |
 | `balanced` | `watch` automatic polling, explicit device name | L1 + L2 pass; allows "empty cards" only if a DCF subdirectory exists under `DCIM`; missing L3 is logged but not rejected |
-| `manual` | `--mount-point` / `source.mount_point` | User-specified path; requires only L1; used for troubleshooting and special cards |
+| `manual` | `--mount-point`; `watch` / `watch --loop` with `source.mount_point` configured | User-specified path; requires only L1; used for troubleshooting and special cards |
 
 `strict` prioritizes ensuring "no false positives"; `balanced` prioritizes ensuring "no missed detections", but does not accept volumes with "only one empty `DCIM` and no DCF subdirectories"; `manual` only skips volume enumeration while still requiring `DCIM` and not bypassing basic structural checks. None of the three strategies use brand whitelists.
 
@@ -182,8 +182,9 @@ Entry Strategy Mapping:
 | No parameters `nasphotosync sync` / `preview` | `strict` |
 | `sync sda1` / `preview sda1` / Explicit device | `balanced` |
 | `sync --mount-point PATH` / `preview --mount-point PATH` | `manual` |
+| `sync` / `preview` with `source.mount_point` configured | `strict` (skips automatic enumeration) |
 | `watch` automatic enumeration | `balanced` |
-| `watch --mount-point PATH` | `manual` |
+| `watch --mount-point PATH` or configured `source.mount_point` | `manual` |
 | `verify-card` (specified path or automatic enumeration) | `balanced` (videos always participate in recognition; non-camera cards are rejected) |
 | udev `sync --udev %i` | `strict` |
 
@@ -214,7 +215,7 @@ If the phone card uses DCF structure and contains EXIF, this design will not mai
 `watch` Polls once per second to avoid scanning the entire card every second. The current implementation is located at `source/cardcheck.py`:
 
 - Each call first checks the mount point directory and the root directory `DCIM`; if neither exists `DCIM`, it immediately rejects.
-- Caches `CardVerdict` using the `( mount point string , policy, include_videos, DCIM mtime_ns, DCIM inode)` as the key, with a TTL of 2 seconds and a maximum of 64 entries; clears the entire cache when the limit is exceeded.
+- Caches `CardVerdict` using the `(mount point string, policy, include_videos, DCIM mtime_ns, DCIM inode)` as the key, with a TTL of 2 seconds and a maximum of 64 entries; clears the entire cache when the limit is exceeded.
 - When the cache is hit, it directly returns the last result; only when the cache expires or DCIM changes does it re-enumerate DCF/media and read file headers/EXIF for up to 3 samples per type.
 - The cache is a short-term optimization and is not persisted across processes.
 
@@ -224,7 +225,7 @@ Performance goal: For empty cards/regular USB drives, each poll performs only a 
 
 ## 5. Configuration and Command Entry Point
 
-Identification-related fields are `source.mount_point`, `source.scan_roots`, `source.discovery`, `source.card_id`, `source.eject`, `source.watch.*` and `media.include_videos`; see [`../../user/configuration.md`](../../user/configuration.en.md) for complete fields, default values, and examples. No configuration is needed for camera card capacity, filename patterns, or fixed mount points; explicit mount points can be specified using `source.mount_point` or `--mount-point`.
+Identification-related fields are `source.mount_point`, `source.scan_roots`, `source.discovery`, `source.card_id`, `source.eject`, `source.watch.*` and `media.include_videos`; see [`../../user/configuration.md`](../../user/configuration.en.md) for complete fields, default values, and examples. No configuration is needed for camera card capacity, filename patterns, or fixed mount points; explicit mount points can be specified using `source.mount_point` or `--mount-point`. When `source.mount_point` is configured, automatic enumeration is skipped: `sync` / `preview` still validate with their default `strict` policy, while `watch` / `watch --loop` use the `manual` policy. Automatic enumeration in `inspect` and `verify-card` always uses system candidate volumes/mount points and does not read `source.scan_roots` / `source.discovery` / `source.mount_point`.
 
 Command parameters, exit codes, and JSON output are described in [`../../user/commands.md`](../../user/commands.en.md). When `sync` is called without parameters, it enumerates candidate volumes and uses `strict` for identification: 0 volumes logs and returns a non-zero code; 1 volume synchronizes that card; multiple volumes process the first valid camera card in path order, logging WARNINGS for other camera cards before ignoring them, while regular USB drives are skipped during the identification phase. `watch` behaves similarly when multiple valid camera cards are enumerated. `watch --mount-point` and `sync --mount-point` use the `manual` strategy and only process specified paths.
 

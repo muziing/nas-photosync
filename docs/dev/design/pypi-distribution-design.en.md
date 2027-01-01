@@ -3,7 +3,7 @@
 > Document type: Distribution design
 > Status: Published (0.10.0, 2026-12-24; includes the ledger V2 capture-time offset model, optional timezone extra, Timezone Docker image variant, and image slimming)
 > Platforms: Linux / Windows
-> Last updated: 2026-12-27
+> Last updated: 2027-01-01
 > Audience: Maintainers, release managers
 >
 > Related documentation:
@@ -67,7 +67,7 @@ No support is provided for version 3.11 and earlier: Version 3.11 is nearing end
 ## 4. Versioning Strategy
 
 - With `MAJOR.MINOR.PATCH`, MINOR releases in the 0.x series may include behavioral changes;
-- The version number is synchronously maintained in `pyproject.toml` at both `version` and `src/nas_photosync/core/version.py::__version__`; inconsistencies are intercepted by testing and `devtools/checks/check-version.py`; `__init__.py` only performs re-export;
+- The version number is synchronously maintained in `pyproject.toml` at both `version` and `src/nas_photosync/core/version.py::__version__`; inconsistencies are intercepted by tests and `devtools/checks/check-version.py`; `__init__.py` re-exports `__version__` and provides the `console_scripts` entry point `main()` (lazily importing the CLI);
 - The Git tag is fixed as `v<version>`; the release workflow verifies that the tag matches the version and that the tag commit lies within the `master` history.
 - Without introducing `hatch-vcs` or dynamic versions: `uv_build` does not support `dynamic = ["version"]`; to keep the backend simple, we will continue using static versions with consistency checks and refrain from implementing fully automated version number inference.
 - The initial PyPI release is version 0.5.1 (Python 3.12 support, improved packaging, `system` commands, sufficient to distinguish it from the source-only 0.4.0); subsequent releases follow the same process, with the current version being 0.10.0 (released on 2026-12-24).
@@ -103,7 +103,7 @@ webdav = ["httpx>=0.29,<1"]
 - The base installation does not include `httpx`, `timezonefinder`, or their transitive dependencies; the related feature source code is still distributed with the base wheel, without separate release packages;
 - `media/timezone.py` imports `timezonefinder` lazily only when a GPS-coordinate time zone lookup is needed; when absent, synchronization continues with built-in sources such as EXIF offset, GPS clock difference, same-camera sessions, and the default time zone, and `doctor --offline` reports the `timezone_extra` status;
 - `target/webdav.py` does not import httpx at the top level; it imports it lazily only when constructing the backend. If it is missing, an error with `pip install 'nas-photosync[webdav]'` instructions is thrown. `doctor --offline` reports missing optional dependencies at `backend: webdav`; the `--help`, `config init` and `sftp`/`local` processes are unaffected.
-- `devtools/release/check-wheel.py` checks `Provides-Extra: webdav` / `timezone`, `Requires-Dist` with the matching `extra == ...` marker, and confirms that base dependencies do not include `httpx` or `timezonefinder`; CI and release separately validate the base installation, `[webdav]`, and `[timezone]` installations;
+- `devtools/release/check-wheel.py` checks `Provides-Extra: webdav` / `timezone`, `Requires-Dist` entries with the corresponding `extra == ...` markers, and confirms that base dependencies exclude `httpx` and `timezonefinder`; CI and the release workflow only smoke-test the base installation, while clean-environment installation verification for `[webdav]` and `[timezone]` is performed manually by maintainers according to the pre-release steps in [`../release.md`](../release.en.md);
 - The default Docker image maintains the base installation without automatically increasing image size and does not preinstall the `timezone` extra (it uses the built-in fallback offset sources); an official Timezone image variant with the `[timezone]` extra is also published (built with `WITH_TIMEZONE=1`, tags suffixed with `-timezone`; it pulls in `timezonefinder`, `numpy`, and other dependencies, making the image larger); native WebDAV in the container is built independently via `WITH_WEBDAV=1`, no official `-webdav` image tag is published, and the two can be combined for local builds.
 
 Protocol semantics, configuration, and real-device acceptance are detailed in [`webdav-backend-design.md`](webdav-backend-design.en.md) and [`../test-plans/fnos-webdav-test-plan.md`](../test-plans/fnos-webdav-test-plan.en.md).
@@ -132,7 +132,7 @@ Design Highlights:
 The release workflow completes the following guards before upload (see [`../release.md`](../release.en.md) §3 for executable commands):
 
 1. Tag commit must be an ancestor of protected branch `master`, and tag must match `pyproject.toml` / `core/version.py` versions;
-2. `uv sync --locked` after executing `uv build --no-build-isolation`: `[build-system]` precisely fixes `uv_build==0.14.0`; dev group synchronizes fixation and records hash via `uv.lock`; PEP 517 isolates builds from reading `uv.lock`, while non-isolated builds reuse backend installed from lockfile to avoid re-parsing by version range;
+2. After `uv sync --locked`, execute `uv build --no-build-isolation`: `[build-system]` precisely fixes `uv_build==0.14.0`; dev group synchronizes fixation and records hash via `uv.lock`; PEP 517 isolates builds from reading `uv.lock`, while non-isolated builds reuse backend installed from lockfile to avoid re-parsing by version range;
 3. `uv run --locked twine check dist/*`: `twine` resides in locked `dev` dependency group, no need for `uvx` temporary resolution of release tools;
 4. Install wheel in a clean virtual environment, smoke test `--version`, `--help`, `config init --profile client-local` fill in temporary writable directory then pass `doctor --offline` (default template required fields are empty, if unfilled `doctor --offline` reports errors as expected); check wheel required data (language files, `py.typed`, system templates) and verify sdist can build same wheel;
 5. Generate independent `SHA256SUMS` artifacts for `dist/*.whl` and `dist/*.tar.gz`, review with `sha256sum -c SHA256SUMS` before release job upload; do not include checksums in `dist/` to avoid accidental upload by release action.
@@ -157,7 +157,7 @@ PyPI users do not have a repository directory; the source script `scripts/instal
 
 Key constraints:
 
-- Linux only; other platforms return 2 and indicate unsupported; requires root; non-root prompts `sudo`, `--dry-run` allows non-root previews.
+- Linux only; other platforms return 2 and explain that they are unsupported; write operations require root, and non-root users are prompted to use `sudo`; `system status` and `--dry-run` do not require root;
 - Resolve running user via `SUDO_USER`; if undetermined, require explicit `--user`; prioritize executables via `--executable`, then `shutil.which("nasphotosync")`, finally `sys.argv[0]`; rendered units use absolute executable paths, prohibit writing relative paths, and no longer depend on repository `.venv`.
 - Before installation, if target files exist and differ in content, back them up as `.bak.<timestamp>` first; uninstallation only deletes fixed paths managed by this tool, leaving configurations, ledgers, and photos untouched; all write operations support `--dry-run`.
 - Command failures return 1, parameter/platform/permission errors return 2; user-visible text follows `tr()` while logs remain in English.

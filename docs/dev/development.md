@@ -169,8 +169,8 @@ sudo journalctl -u nas-photosync-trigger@* -f
 
 开发时需要知道的派生规则：
 
-- `manifest_path` 缺省为 `state.database` 同目录下的 `manifest.db`；`state.database` 缺省为 `state.dir/cache.db`。
-- `ledger_local_dir` / `ledger_outbox_dir` 缺省为 `state.dir` 下的 `ledger/` 与 `outbox/`；`journal_dir` 缺省为 `state.dir/journal/`；`lock_path` 缺省为 `state.dir/nas-photosync.lock`，均可用 `state.*` 覆盖。
+- `state.database` 缺省为 `state.dir/cache.db`；`manifest_path` 缺省为 `state.database` 同目录下的 `manifest.db`。
+- `state.ledger_dir` / `state.outbox_dir` 缺省为 `state.dir` 下的 `ledger/` 与 `outbox/`；`journal_dir` 与 `lock_path` 缺省跟随 `state.ledger_dir` 的上级目录（`journal/` 与 `nas-photosync.lock`），均可用 `state.*` 覆盖。
 - `photo_root` / `ledger_root`：`backend: local` 时优先取 `destination.local.photos_dir` / `ledger_dir`，否则取 `destination.photos_root` / `ledger_root`。
 - 数值与枚举解析集中在 `app/config_parsers.py` / `config_models.py`：非法值通常告警并回退默认值；`watch_settings()` 的非法数值会使 `watch` 返回 2；`source.eject` 只接受 `auto`/`always`/`never`；`destination.backend` 只支持 `sftp`/`local`/`webdav`；`transfer.verify.mode: auto` 已废弃，会告警并回退 `size`。
 - 历史 `source.policy`、`audit.hash_mode`、`destination.smb` / `destination.ftp` 占位已废弃：加载时告警并忽略，`config migrate` 可清理。
@@ -187,7 +187,7 @@ sudo journalctl -u nas-photosync-trigger@* -f
 
 ## 6. CLI 与扩展
 
-完整参数、输出与退出码以 [`../user/commands.md`](../user/commands.md) 为准。开发视角的命令域：`sync`/`watch`/`inspect` 在 `cli/commands/sync.py`，`preview` 在 `preview.py`，账本命令在 `ledger.py`，维护命令在 `maintenance.py`，`verify-card` 在 `verify.py`，配置在 `config.py`，预检在 `doctor.py`，系统集成在 `system.py`。`inspect` 人类输出在 `cli/commands/inspect_output.py`，`audit` 输入解析与过滤在 `cli/commands/audit_filters.py`，各命令域的输出构造与渲染位于对应的 `cli/commands/*_output.py`。
+完整参数、输出与退出码以 [`../user/commands.md`](../user/commands.md) 为准。开发视角的命令域：`sync`/`watch`/`inspect` 在 `cli/commands/sync.py`，`preview` 在 `preview.py`，账本命令在 `ledger.py`，维护命令在 `maintenance.py`，`verify-card` 在 `verify.py`，配置在 `config.py`，预检在 `doctor.py`，系统集成在 `system.py`。`inspect` 人类输出在 `cli/commands/inspect_output.py`，`audit` 输入解析与过滤在 `cli/commands/audit_filters.py`，部分命令域的输出构造与渲染拆分为对应的 `cli/commands/*_output.py`，其余仍在各命令模块中。
 
 代码分工：
 
@@ -195,7 +195,7 @@ sudo journalctl -u nas-photosync-trigger@* -f
 - `cli/parsers/` 按业务域注册子命令和参数；共享参数校验与帮助页脚在 `cli/parser_common.py`，帮助与错误文案本地化在 `cli/argparse_localization.py`。
 - `cli/commands/` 按业务域实现命令；不要在 `cli/__init__.py` 堆业务逻辑。
 - `cli/context.py` 按参数缓存 `Config`，并在配置加载后重新归并界面语言。
-- `cli/output.py` 提供跨命令共享的 JSON/状态辅助；命令专属 JSON 与人类输出放在对应的 `cli/commands/*_output.py`。
+- `cli/output.py` 提供跨命令共享的 JSON/状态辅助；命令专属 JSON 与人类输出按需拆分到对应的 `cli/commands/*_output.py`，未拆分的留在命令模块。
 - `cli/decorators.py` 提供维护命令的阻塞锁装饰器；`cmd_sync` 自己管理非阻塞锁，因为 udev 锁冲突要按良性跳过返回 0。
 
 新增子命令：

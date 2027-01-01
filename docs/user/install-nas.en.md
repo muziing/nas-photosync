@@ -3,7 +3,7 @@
 > Document type: Installation prerequisites
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-23
+> Last updated: 2027-01-01
 
 This page covers NAS-side preparation for `backend: sftp` (SSH/SFTP). NAS PhotoSync
 installs no Python or agent on the NAS. `backend: local` writes directly to
@@ -33,8 +33,8 @@ the SFTP backend relies on standard NAS commands:
 
 - normal SFTP sync needs basic commands such as `ssh`, `sftp`, `find`, `mkdir`,
   `cat`, and `mv`;
-- SFTP `reconcile` / `audit --hash` need GNU `find` and `sha256sum` (optional
-  `nice`, `ionice`);
+- SFTP `reconcile` needs GNU `find` for directory/file listing; `audit --hash`
+  additionally needs `sha256sum` (both optionally use `nice` and `ionice`);
 - SFTP `ledger import --from-nas` / `audit --hash --adopt` additionally need
   `exiftool`.
 

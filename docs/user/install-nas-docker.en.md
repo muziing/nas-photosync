@@ -3,7 +3,7 @@
 > Document type: installation guide
 > Status: current (verified on fnOS, 2026-12-14)
 > Platforms: Docker-capable NAS (fnOS / Synology / QNAP, etc.)
-> Last updated: 2026-12-24
+> Last updated: 2027-01-01
 
 This page covers a USB card reader attached to the NAS and NAS PhotoSync
 running in a container. The container reads the card and writes to NAS-local
@@ -148,7 +148,7 @@ cache:
   dir: /cache                 # Staging cache directory; must be writable and backed by persistent storage
 
 logging:
-  file: ""                    # Empty string logs to stdout/stderr only, for docker logs
+  file: ""                    # Empty string means no log file, stderr only (collected by docker logs)
 
 feedback:
   sound:
@@ -157,10 +157,12 @@ feedback:
     mode: "off"               # Desktop notifications are off by default in container/headless environments
 ```
 
-`discovery: fs` avoids relying on `lsblk` inside the container. `eject: never`
-prevents any unmount attempt. `logging.file: ""` logs to stdout/stderr only.
-`feedback` turns off sound and notifications (no desktop environment; see
-[`notifications.en.md`](notifications.en.md) for full behavior).
+Notes:
+
+- `discovery: fs` scans only `scan_roots` and does not rely on `lsblk` inside the container;
+- `eject: never` prevents any unmount attempt on host cards;
+- `logging.file: ""` disables the log file and logs to stderr only (collected by docker logs);
+- `feedback` turns off sound and notifications (no desktop environment; see [`notifications.en.md`](notifications.en.md) for full behavior).
 
 ---
 
@@ -498,7 +500,7 @@ device. Do not use `--privileged` just for hot-plug.
 ## 7. Health and logs
 
 ```bash
-# Follow container stdout logs (with an empty logging.file, all logs appear here)
+# Follow container logs (with an empty logging.file, logs go to stderr and are collected here)
 docker logs -f nas-photosync
 # Run the offline config/directory check inside the container; all checks should be ok with exit code 0
 docker exec nas-photosync nasphotosync --config /config/config.yaml doctor --offline --json
@@ -545,7 +547,7 @@ connection/TLS issues, empty required fields, upgrades, and PATH problems, see
 - Commands, exit codes, and system integration: [`commands.en.md`](commands.en.md)
 - Sound and notifications: [`notifications.en.md`](notifications.en.md)
 - Ledger semantics and scheduled maintenance: [`ledger-and-recovery.en.md`](ledger-and-recovery.en.md)
-- Read-only diagnostics inside the container: `nasphotosync inspect`
+- Read-only diagnostics inside the container: pass an explicit mount path, for example `nasphotosync inspect /cards/<card-mount-dir>`; automatic enumeration in `inspect` and `verify-card` does not read `source.scan_roots` / `source.discovery`, so a path is required in the container;
 - Full troubleshooting: [`troubleshooting.en.md`](troubleshooting.en.md)
 
 ---

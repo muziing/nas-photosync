@@ -2,7 +2,7 @@
 
 > Document type: Design Specification
 > Status: Current
-> Last updated: 2026-12-27
+> Last updated: 2027-01-01
 > Audience: Developers maintaining container images, adjusting deployment methods, or troubleshooting NAS container issues
 >
 > Related documentation:
@@ -29,7 +29,7 @@ Non-goals: Mounting/unmounting cards inside the container (handled by the NAS ho
 
 ## 2. Image Structure
 
-`Dockerfile` employs a three-stage build: the uv stage provides only uv/uvx; the builder stage is based on a fixed-digest Python slim image, copies uv, project metadata, and source code, and installs locked dependencies into `/app/.venv` with caching and bytecode compilation disabled; the runtime stage is likewise based on a fixed-digest Python slim image, installs minimal system packages required for operation (ca-certificates, exiftool, openssh-client, tzdata), creates a non-root running user and persistent directories, and copies only `.venv` and `LICENSE` from the builder, leaving uv/uvx, uv cache, source code, lock files, and `.pyc` files out of the final image. Program directories remain owned by root and unwritable, the entrypoint is `nasphotosync`, and the default command is `watch --loop --config /config/config.yaml`.
+`Dockerfile` employs a three-stage build: the uv stage provides only uv/uvx; the builder stage is based on a fixed-digest Python slim image, copies uv, project metadata, and source code, and installs locked dependencies into `/app/.venv` with caching and bytecode compilation disabled; the runtime stage is likewise based on a fixed-digest Python slim image, installs the minimal system packages required for operation (ca-certificates, libimage-exiftool-perl providing exiftool, openssh-client, tzdata), creates a non-root running user and persistent directories, and copies only `.venv` and `LICENSE` from the builder, leaving uv/uvx, uv cache, source code, lock files, and `.pyc` files out of the final image. Program directories remain owned by root and unwritable, the entrypoint is `nasphotosync`, and the default command is `watch --loop --config /config/config.yaml`.
 
 Design Highlights:
 
@@ -37,7 +37,7 @@ Design Highlights:
 |---|---|
 | The base image uses a global ARG and pins `tag@sha256:` | By default, it keeps upstream addresses and immutable content; in network-restricted environments, use build-arg to point to a mirror, but still retain the digest when overwriting |
 | Separate builder and runtime stages, copying only `.venv` and `LICENSE` | uv/uvx, source code, lock files, and project metadata are not needed at runtime, preventing build tools and build leftovers from entering the final image |
-| `uv sync --locked --no-editable --no-cache` | Verify lock file consistency; do not retain uv download/extraction cache; dependencies are installed into the image venv, so the source directory or network access is not needed at runtime |
+| `uv sync --locked --no-dev --no-editable --no-cache` | Do not install dev dependencies; verify lock file consistency; do not retain uv download/extraction cache; dependencies are installed into the image venv, so the source directory or network access is not needed at runtime; append the corresponding `--extra` according to `WITH_WEBDAV` / `WITH_TIMEZONE` |
 | `UV_COMPILE_BYTECODE=0` | Do not generate `.pyc` files during installation, reducing image size; `PYTHONDONTWRITEBYTECODE=1` remains set at runtime, and first-import compilation overhead in a long-running container is negligible |
 | The program directory remains owned by root | The running user has no write permissions on the program or venv, preventing container processes from modifying code |
 | APT packages are not pinned to exact Debian versions | Debian repositories remove old versions replaced by security updates; the base image is already fixed by digest, APT sources use signed metadata, and only the minimal package set is installed |
@@ -45,7 +45,7 @@ Design Highlights:
 | Retain openssh-client | The SFTP backend can still be used in containers; the local backend is unnecessary but retained for compatibility |
 | Non-root user | Run with the host UID/GID to prevent photos from being owned by root |
 | `WITH_WEBDAV` / `WITH_TIMEZONE` accept only 0/1 | Base installation by default (no WebDAV or timezone extra); explicitly setting each to 1 installs the corresponding extra; both can be enabled together; timezonefinder pulls in dependencies such as numpy and noticeably increases image size; invalid values fail the build |
-| Publish an official Timezone variant; do not publish an official `-webdav` tag | The default image stays lean; GPS-coordinate-based time zone lookup is a first-class capability, and publishing a separate `-timezone` variant makes it directly pullable; WebDAV containers serve only as edge cases and remain local-build only | The official release matrix adds a larger image variant, increasing GHCR storage and build time |
+| Publish an official Timezone variant; do not publish an official `-webdav` tag | The default image stays lean; GPS-coordinate-based time zone lookup is a first-class capability, and publishing a separate `-timezone` variant makes it directly pullable; WebDAV containers serve only as edge cases and remain local-build only; the official release matrix therefore adds a larger image variant, increasing GHCR storage and build time |
 
 The specific value of the base image digest and the upgrade command shall follow `Dockerfile`, asset testing, and [`../release.md`](../release.en.md); during upgrades, both the tag and digest must be updated simultaneously, along with corresponding test updates. Image building requires network access (for base images + PyPI), but runtime does not.
 
@@ -106,7 +106,7 @@ Fast skip relies on stable card identification. On Linux, identifiers come from 
 
 | Mounted at /run/udev | Card ID | Behavior |
 |---|---|---|
-| Mounted (recommended) | linux-uuid:<UUID>, reliable | fast-skip hit, repeated card insertion completes in seconds |
+| Mounted (recommended) | `linux-uuid:<UUID>`, reliable | fast-skip hit, repeated card insertion completes in seconds |
 | Not mounted | unknown | Performs a full hash each time and writes equivalent-sized temporary data into the cache |
 
 `source.card_id: "off"` is only used in environments where the UUID cannot be read at all; it means actively foregoing fast skip and is not the default recommendation for containers. See [`../test-plans/nas-docker-test-plan.md`](../test-plans/nas-docker-test-plan.en.md) for measured performance levels.
@@ -131,7 +131,7 @@ In compose, specify images via variables; defaults follow stable latest. Need to
 
 ## 7. Health Checks and Logs
 
-The image has built-in health checks: `doctor --offline --json`, failures cause Docker to mark it unhealthy. When configuring `logging.file: ""`, logs are written only to stdout/stderr and collected by Docker. compose must configure json-file log rotation, otherwise resident container logs will grow indefinitely. Log polling has been noise-reduced: while waiting for the next card, it no longer outputs detection logs every second, recording INFO only on state changes.
+The image has built-in health checks: `doctor --offline --json`, failures cause Docker to mark it unhealthy. When configuring `logging.file: ""`, no log file is written and logs go only to stderr, collected by Docker. compose must configure json-file log rotation, otherwise resident container logs will grow indefinitely. Log polling has been noise-reduced: while waiting for the next card, it no longer outputs detection logs every second, recording INFO only on state changes.
 
 ---
 
@@ -145,7 +145,7 @@ Upgrades replace only the image and containers; the Status, photo library, and l
 
 The main Docker deployment pipeline on fnOS has passed acceptance testing: image build/import/export, offline doctor/status, real-card recognition and synchronization, fast-skip secondary sync, auditing and import, daemon loop and stop signals, health checks, hot-plugging, and compose lifecycle. Content checks for default, WebDAV, and Timezone variant images, SEC-09 image pinning and runtime hardening, and SEC-14 release tags and Compose process count limits have all been verified via local/static contracts. Detailed steps, environment, and results can be found at [`../test-plans/nas-docker-test-plan.md`](../test-plans/nas-docker-test-plan.en.md).
 
-Uncovered or partially verified items: Full retesting of native WebDAV within NAS's local Docker (already partially verified on development machine Docker); full long-running retest of compose on a real NAS after SEC-09 hardening; GHCR online attestation review records; other NAS vendors and different UID mappings; ARM64; large files/videos, long runs (>24h), and full recovery after container recreation; GUI-only management workflows; concurrent multi-card operations and cross-host target locks. Priority of gaps can be found at [`../roadmap.md`](../roadmap.en.md).
+Uncovered or partially verified items: full retesting of native WebDAV within NAS local Docker (partially verified on a development machine Docker); full long-running retest of compose on a real NAS after SEC-09 hardening; GHCR online attestation was reviewed with the 0.10.0 release (default and Timezone tag digests match and include attestation manifests, 2026-12-24), but failure and rollback flows were not exercised; other NAS vendors and different UID mappings; ARM64; large files/videos, long runs (>24h), and full recovery after container recreation; GUI-only management workflows; concurrent multi-card operations and cross-host target locks. Priority of gaps can be found at [`../roadmap.md`](../roadmap.en.md).
 
 ---
 

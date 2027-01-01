@@ -3,7 +3,7 @@
 > 文档类型：平台安装指南
 > 状态：当前
 > 适用平台：Linux 桌面（systemd、udisks2）
-> 最后更新：2026-12-23
+> 最后更新：2027-01-01
 
 本文说明 Linux 桌面上的两种运行方式：
 
@@ -65,7 +65,7 @@ nasphotosync system install-udev --dry-run --user "$USER" \
 | `--executable PATH` | 指定 `nasphotosync` 路径；默认自动查找 |
 | `--dry-run` | 只显示将要创建或更新的文件与命令 |
 
-重复安装是幂等的；目标内容变化时会先保留 `.bak.<时间戳>` 备份。源码目录也可使用 `sudo scripts/install-udev.sh`，与 `system install-udev` 写入的内容一致。卸载：
+重复安装是幂等的；目标内容变化时会先保留 `.bak.<时间戳>` 备份。源码目录也可使用 `sudo scripts/install-udev.sh`：它与 `system install-udev` 使用相同模板和占位符约定，但 `ExecStart` 指向项目 `.venv`，备份/幂等实现也可能不同；优先使用 `system install-udev`。卸载：
 
 ```bash
 sudo "$(command -v nasphotosync)" system uninstall-udev

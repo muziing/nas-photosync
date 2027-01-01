@@ -4,7 +4,7 @@
 
 感谢你关注 NAS PhotoSync。本文说明如何搭建开发环境、修改代码、运行测试和提交变更。
 
-> 在开始修改前，请先阅读 [`AGENTS.md`](AGENTS.md)、[`docs/dev/development.md`](docs/dev/development.md) 和[`docs/dev/architecture.md`](docs/dev/architecture.md)。项目使用中文文档和中文注释；代码风格统一由 Ruff 处理，不使用 black、flake8 或 isort 独立命令。
+> 在开始修改前，请先阅读 [`AGENTS.md`](AGENTS.md)、[`docs/dev/development.md`](docs/dev/development.md) 和 [`docs/dev/architecture.md`](docs/dev/architecture.md)。项目使用中文文档和中文注释；代码风格统一由 Ruff 处理，不使用 black、flake8 或 isort 独立命令。
 
 ---
 

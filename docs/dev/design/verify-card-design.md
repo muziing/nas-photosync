@@ -127,7 +127,7 @@ quick 使用的清单由 `sync` 写入；`verify-card` 本身不更新清单，�
 
 ### 4.3 offline 模式
 
-`--offline` 不拉取 NAS 账本、不列 NAS 目录，只使用本地账本缓存：`present=1` 视为已知存在，但只能给 `likely_safe`；`present=0` 为 `missing_on_nas`，`not_safe`；`present=NULL` 为 `presence_unknown`，`incomplete`。无法校验远端大小，报告会提示未做大小核验。本地缓存为空或过旧时，结论最多是 `incomplete`。
+`--offline` 不拉取 NAS 账本、不列 NAS 目录，只使用本地账本缓存：`present=1` 视为已知存在，但只能给 `likely_safe`；`present=0` 为 `missing_on_nas`，`not_safe`；`present=NULL` 为 `presence_unknown`，`incomplete`。无法校验远端大小，报告会提示未做大小核验。本地缓存为空或过旧时，结论最多是 `incomplete`。离线模式仍会装配目标后端并校验其配置（如 WebDAV extra、密码文件），配置非法时返回退出码 2，但不发起网络请求。
 
 ---
 
@@ -229,7 +229,7 @@ quick 使用的清单由 `sync` 写入；`verify-card` 本身不更新清单，�
 | 卡片中途拔出 | `incomplete` / `source_changed` | 重新插入后重试 |
 | NAS 不可达 | `incomplete` / `nas_unreachable` | 检查网络/主机密钥，或用 `--offline` |
 | 账本段拉取不完整 | `incomplete` / `ledger_incomplete` | 不猜测；修复后重试 |
-| NAS 账本根丢失但本地镜像有段 | `incomplete` / `ledger_missing_on_nas` | 账本是真相；先恢复/重建账本 |
+| NAS 账本根丢失但本地镜像有段 | `incomplete` / `ledger_incomplete` | `detail` 指明远端账本根缺失；账本是真相，先恢复/重建账本 |
 | 被攻陷的 NAS 伪造账本、边车与同大小文件 | 可能误报 `safe` | 不提供可信备份证明 |
 | outbox 有未推送事件 | `incomplete` / `outbox_pending` | 先运行 `status` 推送 outbox |
 | 侧车文件存在 | 警告 | 不阻止 `safe`，但明确不覆盖 |

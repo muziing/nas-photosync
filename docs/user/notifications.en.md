@@ -3,7 +3,7 @@
 > Document type: Usage guide
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-23
+> Last updated: 2027-01-01
 
 NAS PhotoSync reports sync results through sound and desktop notifications. Both
 are auxiliary feedback: even when the audio service or notification daemon is
@@ -386,6 +386,8 @@ kernel modules, log out/in or reboot, then insert a card and test once.
 | Sync failed | `NAS PhotoSync: sync failed` | Uses `critical` urgency, carries the reason and log path |
 | Card ejected automatically | `NAS PhotoSync: SD card ejected` | Only after the program actually ejects via `source.eject`, controlled by `notify_ejected`; headless `--automount` cleans up after the process exits and does not send this notification |
 | `watch` preflight failed | `NAS PhotoSync: watch preflight failed` | OpenSSH missing or environment incomplete |
+| `watch` configuration error | `NAS PhotoSync: watch configuration error` | `config.watch_settings()` validation failed (for example invalid seconds); uses `critical` urgency and is controlled by `feedback.notifications.mode` |
+| `watch` argument error | `NAS PhotoSync: watch argument error` | Invalid CLI arguments (for example `--timeout` / `--interval` / `--no-eject` combinations); uses `critical` urgency and is controlled by `feedback.notifications.mode` |
 | `watch` wait timed out | `NAS PhotoSync: wait timed out` | `--timeout` expired |
 | `dry-run` finished | `NAS PhotoSync: [dry-run] scan complete` | `sync/watch --dry-run` online read-only rehearsal finished; `preview` sends no notification and plays no sound |
 

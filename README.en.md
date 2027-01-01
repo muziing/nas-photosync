@@ -98,10 +98,11 @@ check; an existing configuration can be edited in place. NAS Docker mounts
 `--profile nas-docker`; non-interactive setups can also generate a template with
 `--profile client-local` or `--profile client-webdav` (WebDAV needs
 `nas-photosync[webdav]`) and fill it in manually. Before the first sync you can
-preview read-only with `nasphotosync inspect` and `nasphotosync preview`, which
-stay fully local, never contact the NAS, and write no manifest/ledger/cache
-business state (`preview` may only create or update the local operation lock and
-log file).
+preview with `nasphotosync inspect` and `nasphotosync preview`, which stay fully
+local and never contact the NAS; `preview` does not modify manifest/ledger/outbox
+business state (a missing configuration may still create a default config
+skeleton, and local operation locks, logs, and cache-permission anomaly markers
+may be created or updated).
 
 For the complete step-by-step install, configuration, and first-sync flow, see
 the [Quick Start](https://github.com/muziing/nas-photosync/blob/master/docs/user/quickstart.en.md);

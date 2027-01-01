@@ -171,7 +171,7 @@ RAW 降级规则必须同时满足：DCF 结构有效；媒体文件为 JPG/RAW�
 |---|---|---|
 | `strict` | Linux udev 自动触发、无参数 `sync`/`preview` 自动枚举 | L1 + L2 通过，且具备完整 EXIF 或有效 HEIF/视频文件头；候选卷枚举阶段已排除 L4 负信号 |
 | `balanced` | `watch` 自动轮询、显式设备名 | L1 + L2 通过；允许“空卡”仅限 `DCIM` 下存在 DCF 子目录；L3 缺失只记录，不拒绝 |
-| `manual` | `--mount-point` / `source.mount_point` | 用户显式指定路径；仅要求 L1；用于排障和特殊卡 |
+| `manual` | `--mount-point`；配置了 `source.mount_point` 的 `watch` / `watch --loop` | 用户显式指定路径；仅要求 L1；用于排障和特殊卡 |
 
 `strict` 优先保证“不误报”；`balanced` 优先保证“不漏报”，但不接受“只有一个空 `DCIM`、没有任何 DCF 子目录”的卷；`manual` 只跳过卷枚举，仍要求 `DCIM`，不绕过基本结构检查。三种策略都不使用品牌白名单。
 
@@ -182,8 +182,9 @@ RAW 降级规则必须同时满足：DCF 结构有效；媒体文件为 JPG/RAW�
 | 无参数 `nasphotosync sync` / `preview` | `strict` |
 | `sync sda1` / `preview sda1` / 显式设备 | `balanced` |
 | `sync --mount-point PATH` / `preview --mount-point PATH` | `manual` |
+| 配置 `source.mount_point` 的 `sync` / `preview` | `strict`（跳过自动枚举） |
 | `watch` 自动枚举 | `balanced` |
-| `watch --mount-point PATH` | `manual` |
+| `watch --mount-point PATH` 或配置 `source.mount_point` | `manual` |
 | `verify-card`（指定路径或自动枚举） | `balanced`（视频始终参与识别；非相机卡拒绝） |
 | udev `sync --udev %i` | `strict` |
 
@@ -224,7 +225,7 @@ RAW 降级规则必须同时满足：DCF 结构有效；媒体文件为 JPG/RAW�
 
 ## 5. 配置与命令入口
 
-识别相关字段为 `source.mount_point`、`source.scan_roots`、`source.discovery`、`source.card_id`、`source.eject`、`source.watch.*` 与 `media.include_videos`；完整字段、默认值与示例见 [`../../user/configuration.md`](../../user/configuration.md)。不需要配置相机卡容量、文件名模式或固定挂载点；显式挂载点可用 `source.mount_point` 或 `--mount-point`。
+识别相关字段为 `source.mount_point`、`source.scan_roots`、`source.discovery`、`source.card_id`、`source.eject`、`source.watch.*` 与 `media.include_videos`；完整字段、默认值与示例见 [`../../user/configuration.md`](../../user/configuration.md)。不需要配置相机卡容量、文件名模式或固定挂载点；显式挂载点可用 `source.mount_point` 或 `--mount-point`。配置 `source.mount_point` 时跳过自动枚举：`sync` / `preview` 继续按其默认 `strict` 策略校验，`watch` / `watch --loop` 使用 `manual` 策略。`inspect` 与 `verify-card` 的自动枚举固定使用系统候选卷/挂载点，不读取 `source.scan_roots` / `source.discovery` / `source.mount_point`。
 
 命令参数、退出码和 JSON 输出见 [`../../user/commands.md`](../../user/commands.md)。`sync` 无参数时枚举候选卷并用 `strict` 识别：0 张记录日志并返回非零；1 张同步该卡；多张按路径顺序处理第一张有效相机卡，其余相机卡记录 WARNING 后忽略，普通 U 盘在识别阶段跳过。`watch` 枚举到多张有效相机卡时行为相同。`watch --mount-point` 和 `sync --mount-point` 使用 `manual` 策略，只处理指定路径。
 

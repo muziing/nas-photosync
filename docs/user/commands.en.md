@@ -11,7 +11,7 @@ virtual environment first. Use this page after installation to look up commands,
 options, output, and exit codes; for first-time setup follow
 [`quickstart.en.md`](quickstart.en.md) first.
 
-### Find a command by task
+## Find a command by task
 
 | I want to... | Start with | Details |
 |---|---|---|
@@ -88,6 +88,8 @@ nasphotosync --version
 nasphotosync --license
 ```
 
+Commands with `--json` emit exactly one JSON object on stdout when they produce a result (logs still go to stderr and the log file); if argument parsing, configuration loading, or blocking lock acquisition fails before output, the error goes only to stderr and stdout may be empty. `sync --json` lock contention is the exception and still emits JSON with `status: lock_busy`.
+
 ---
 
 ## 2. `sync`: sync once
@@ -142,7 +144,7 @@ nasphotosync sync --json
 nasphotosync sync --mount-point /media/user/SD_CARD --json
 ```
 
-stdout contains exactly one JSON object; logs still go to stderr and the log
+When the command returns a result normally, stdout contains exactly one JSON object; logs still go to stderr and the log
 file. `--json` does not change the exit code or ledger behavior:
 
 ```json
@@ -249,11 +251,11 @@ rejected by argument parsing with exit code 2.
 nasphotosync inspect --help
 ```
 
-No NAS access, no uploads, no database writes.
+No NAS access, no uploads, no database writes. When `PATH` is omitted it enumerates system candidate volumes and does not read `source.scan_roots` / `source.discovery` / `source.mount_point` from configuration; pass an explicit path in containers or custom scan-root setups.
 
 | Option | Description |
 |---|---|
-| `PATH` | Mount point or drive letter; enumerates candidate volumes when omitted |
+| `PATH` | Mount point or drive letter; enumerates system candidate volumes when omitted |
 | `--json` | Emit machine-readable JSON |
 | `--verbose` | Emit more diagnostics, such as the card identity, label, volume ID, read-only state, system-disk status and discovery source |
 
@@ -271,18 +273,21 @@ nasphotosync inspect /media/user/SD_CARD --json --verbose
 ```
 
 An `inspect` exit code of 1 means "no camera card detected", not a crash; exit
-code 2 indicates a path or configuration error.
+code 2 indicates a path or configuration error. The exit code is based on
+`balanced`: even when `manual` is true, it still returns 1 if `balanced` is false.
 
-The output reports the strict / balanced / manual verdicts, rejection reasons,
-and jpg / raw / heif / video / sidecar counts. When
+The output reports the strict / balanced / manual verdicts, the `balanced`
+rejection reason, and jpg / raw / heif / video / sidecar counts. When
 `media.include_videos: false`, it also shows that videos are disabled. After
 `Volume:`, a brief metadata line shows the device, transport and filesystem by
-default; `--verbose` additionally shows the label, volume ID, read-only state,
-system-disk status and discovery source. This metadata is read-only and
-best-effort (using `lsblk` on Linux and read-only system APIs on Windows);
-unavailable fields are shown as `-`, query failures never fail the command, and
-no NAS access is performed. See [`supported-cards.en.md`](supported-cards.en.md)
-for detection rules and supported devices.
+default; `--verbose` additionally shows the card identity, label, volume ID,
+read-only state, system-disk status and discovery source, but does not expand
+the `strict` / `manual` reasons; use `--json` for the complete reasons of all
+three strategies. This metadata is read-only and best-effort (using `lsblk` on
+Linux and read-only system APIs on Windows); unavailable fields are shown as
+`-`, query failures never fail the command, and no NAS access is performed. See
+[`supported-cards.en.md`](supported-cards.en.md) for detection rules and
+supported devices.
 
 `--json` prints a single object `{"volumes": [...]}` on stdout; each volume
 contains `mount_point`, a top-level `volume` object, and the three verdict
@@ -345,7 +350,7 @@ also be present in `known_hosts`.
 nasphotosync status --json
 ```
 
-stdout contains exactly one JSON object:
+When the command returns a result normally, stdout contains exactly one JSON object:
 
 ```json
 {
@@ -353,7 +358,7 @@ stdout contains exactly one JSON object:
   "counts": {
     "total": 10,
     "processed": 8,
-    "forgotten": 0,
+    "forgotten": 2,
     "present": 7,
     "missing": 1,
     "unknown_presence": 2
@@ -424,7 +429,8 @@ nasphotosync ledger export --out FILE
 ```
 
 Merges every `.jsonl` segment of the local ledger mirror into one file, for
-backup or analysis. The output file is mode `0600`, written safely, and any
+backup or analysis; this command only reads the local mirror and does not take
+the operation lock. The output file is mode `0600`, written safely, and any
 existing output file is kept if writing fails. To bound corrupted or amplified
 local mirrors, limits are 16 MiB per segment, 64 MiB total, 1,000,000 lines, and
 1 MiB per line; exceeding a limit exits with code 1 and removes the temporary
@@ -557,7 +563,7 @@ Ignored content is never uploaded again.
 
 | Exit code | Meaning |
 |---|---|
-| 0 | At least one volume was detected as a camera card |
+| 0 | At least one volume was detected as a camera card by `balanced` |
 | 1 | No camera card detected |
 | 2 | The path does not exist or the configuration failed to load |
 
@@ -567,7 +573,7 @@ Ignored content is never uploaded again.
 |---|---|
 | 0 | Preview succeeded, including an empty camera card |
 | 1 | Not a camera card, mount point not found, or local read error |
-| 2 | Argument conflict (`DEVICE` and `--mount-point` given together) |
+| 2 | Argument conflict (`DEVICE` and `--mount-point` given together) or configuration load failure |
 
 ### `feedback-test`
 
@@ -596,6 +602,7 @@ usually return:
   returns 0 when another job is running, while a manual run returns 1;
 - `watch` only takes the lock while actually syncing;
 - maintenance commands use a blocking lock and wait for a running sync to finish;
+  the read-only `ledger export` does not take the operation lock;
 - the lock file is mode `0600`; a symlinked or unusable lock path fails safely
   with a readable non-zero error and no traceback;
 - the current version has no multi-card concurrency or queue.
@@ -604,7 +611,11 @@ usually return:
 
 ## 14. Logs
 
-- `watch` and manual `sync` write to `logging.file`;
+- most run commands that need configuration (such as `sync`, `watch`,
+  `preview`, `verify-card`, `doctor`, and ledger/maintenance commands) write to
+  `logging.file` when it is non-empty; when it is empty, console logs go only to
+  stderr while stdout remains reserved for command output or JSON (commands
+  such as `--help`, `--version`, and `--license` do not initialize logging);
 - log files are always UTF-8 (no BOM, LF line endings) and log messages are
   mainly in English for cross-language search; this also applies to Task
   Scheduler and service environments without a console;
@@ -614,8 +625,8 @@ usually return:
   lines;
 - logs never record GPS coordinates or sensitive EXIF fields such as serial
   numbers, owner, artist, and copyright;
-- `--json` output is always valid JSON; field names, status values and warning
-  codes are never translated;
+- `--json` output is valid JSON when it is produced successfully; field names,
+  status values and warning codes are never translated;
 - If capturing Chinese output in Windows PowerShell 5.1 produces garbled text,
   see section 5.1 of [`install-windows.en.md`](install-windows.en.md); prefer
   `--json` when consuming output programmatically.
@@ -639,7 +650,7 @@ Get-Content -Encoding UTF8 -Tail 100 -Wait "$env:USERPROFILE\.local\share\nas-ph
 ```bash
 # Interactive setup or edit (recommended); requires a TTY
 nasphotosync config init --interactive
-# Non-interactive templates: choose a profile for the target; required fields stay empty
+# Non-interactive templates: choose a profile; non-container templates leave required fields empty, nas-docker prefills container paths
 nasphotosync config init --profile client-sftp
 nasphotosync config init --profile client-local
 nasphotosync config init --profile client-webdav
@@ -659,15 +670,17 @@ fields not covered by the profile are preserved rather than reset to a blank
 template; back up and remove the config file first if you want a completely
 fresh template.
 
-Templates only fix the backend and a few fields: `client-local` only sets
-`backend` to `local`, and `client-webdav` only sets `backend` to `webdav`;
-neither prefills required fields such as directories, the URL, user name or
-password file. See section 1.1 of
-[`configuration.en.md`](configuration.en.md) for the shared rules: required
-fields are left empty in the default config and all templates, legacy
-placeholders (`YOUR_NAS_HOST`, `YOUR_NAS_USER`, `https://YOUR_NAS_HOST:5006`)
-are treated as unconfigured, and fields with real recommended defaults keep them
-(port `22`, `key_path`, `known_hosts`, `verify_tls: true`). If required fields
+Templates only fix the backend and a few fields: `client-sftp` uses the default
+SFTP backend, `client-local` only sets `backend` to `local`, and
+`client-webdav` only sets `backend` to `webdav`; none of these non-container
+templates prefills required fields such as directories, the URL, user name or
+password file. `nas-docker` is a container-specific prefilled template (see
+below). See section 1.1 of [`configuration.en.md`](configuration.en.md) for the
+shared rules for non-container templates and the default config: required fields
+are left empty, legacy placeholders (`YOUR_NAS_HOST`, `YOUR_NAS_USER`,
+`https://YOUR_NAS_HOST:5006`) are treated as unconfigured, and fields with real
+recommended defaults keep them (port `22`, `key_path`, `known_hosts`,
+`verify_tls: true`). If required fields
 are left empty, `doctor`, `watch`, and `sync` report an unconfigured error and
 suggest `nasphotosync config init --interactive`.
 
@@ -728,14 +741,18 @@ nasphotosync doctor --json
 nasphotosync doctor --offline
 ```
 
-`doctor` checks the config version, target backend, photo/ledger directories,
-state/cache directories, source paths, host id, and `hooks.commands`. On POSIX
-it also checks configuration, state/cache directories and database/manifest file
-permissions, ownership and symlinks, reporting warnings for anomalies. With
-`backend: webdav`, it additionally checks WebDAV configuration, the password
-file, TLS settings, the optional extra and safety switches; online mode then
-reports a sanitized reachability or authentication reason. `--offline` avoids
-contacting the target and is suitable for container health checks. Human-readable
+`doctor` checks the config version, target backend fields and capabilities,
+photo/ledger directories for `backend: local`, state/cache directories, source
+paths, host id, and `hooks.commands`. For `backend: local` it checks that photo
+and ledger directories exist and are writable; SFTP/WebDAV online mode only
+tests connectivity and authentication, not whether remote directories exist or
+are writable. On POSIX it also checks configuration, state/cache directories and
+database/manifest file permissions, ownership and symlinks, reporting warnings
+for anomalies. With `backend: webdav`, it additionally checks WebDAV
+configuration, the password file, TLS settings, the optional extra and safety
+switches; online mode then reports a sanitized reachability or authentication
+reason. `--offline` avoids contacting the target and is suitable for container
+health checks. Human-readable
 output displays statuses and check explanations in the interface language, while
 check names, JSON fields, and JSON status values remain stable English identifiers.
 
@@ -751,16 +768,21 @@ present.
 nasphotosync verify-card --help
 ```
 
-Without a path, candidate volumes are enumerated; the command continues only
-when exactly one camera card is found and asks for an explicit path when
-there are several. It only reads the card and ledger: it never writes,
-deletes, formats, uploads, or ejects.
+Without a path, system candidate volumes/mount points are enumerated (it does
+not read `source.scan_roots` / `source.discovery` / `source.mount_point` from
+configuration; pass an explicit path in containers or custom root setups); the
+command continues only when exactly one camera card is found and asks for an
+explicit path when there are several. It does not modify the card, does not
+modify the NAS ledger, and never uploads, deletes, formats, or ejects; local
+logs, operation locks, SQLite caches, cache-permission anomaly markers (and a
+default config skeleton when configuration is missing) may be created or
+updated.
 
 | Option | Description |
 |---|---|
 | `PATH` | Mount point or drive letter; omit to detect the only camera card |
 | `--quick` | Use only fully verified, unchanged manifest entries; at most `likely_safe` |
-| `--offline` | Do not contact the NAS; use the local ledger cache; at most `likely_safe` |
+| `--offline` | Do not contact the NAS; use the local ledger cache; at most `likely_safe`. Still loads and validates target backend configuration (e.g. WebDAV extra, password file); invalid configuration returns exit code 2 without making network requests |
 | `--strict-ignored` | Treat explicitly ignored files as not backed up; default allows them |
 | `--json` | Emit machine-readable JSON on stdout |
 | `--verbose` | List every issue in human-readable output; default is 20 per state |
@@ -804,9 +826,9 @@ The human-readable report shows:
 | — | — | 2 | Usage/configuration error: path, arguments, ambiguous multiple cards, or invalid target backend configuration |
 
 Only JSON `status: safe` (human verdict "可以格式化" / `SAFE TO FORMAT`) returns
-0. `--quick` and `--offline` return 1 even when they find no problems, because
-their result is limited and never `safe`. Treat `safe` as the only automatic
-"safe to format" verdict.
+exit code 0. `--quick` and `--offline` return 1 even when they find no problems,
+because their result is limited and never `safe`. Treat `safe` as the only
+automatic "safe to format" verdict.
 
 Scope:
 
@@ -847,7 +869,7 @@ Scope:
 nasphotosync verify-card --json
 ```
 
-stdout contains one JSON object; key fields:
+When the command returns a result normally, stdout contains one JSON object; key fields:
 
 ```json
 {
@@ -896,9 +918,9 @@ sudo "$(command -v nasphotosync)" system install-udev
 
 | Subcommand | Purpose |
 |---|---|
-| `system status` | Show whether managed rules, trigger service and automount configuration are installed, and where the executable is |
-| `system install-udev` | Install the udev rule and trigger service; `--automount` also enables read-only automount and post-sync unmount |
-| `system uninstall-udev` | Remove the udev rule, trigger service and automount configuration |
+| `system status` | Show whether the managed udev rule, trigger service, automount drop-in, protected helper and timer files are installed, and where the executable is |
+| `system install-udev` | Install the udev rule and trigger service; `--automount` also enables read-only automount/unmount and installs the protected helper |
+| `system uninstall-udev` | Remove the udev rule, trigger service, automount drop-in and protected helper (does not delete timers; use `system uninstall-timers`) |
 | `system install-timers` | Install and enable the daily reconcile and weekly audit timers |
 | `system uninstall-timers` | Stop, disable and remove the timers |
 
@@ -937,10 +959,12 @@ nasphotosync preview --help
 
 A fully offline local preview: it never contacts the NAS, does not build a target
 backend, and does not need OpenSSH, the WebDAV extra, a password file, or host
-keys. It does not hash, upload, write manifest/ledger/outbox/cache content, eject
-the card, play sounds, send desktop notifications, or run external hooks. It
-holds the local blocking operation lock and runs serially with sync or
-maintenance tasks.
+keys. It does not hash, upload, or modify manifest/ledger/outbox business state,
+eject the card, play sounds, send desktop notifications, or run external hooks;
+a missing configuration may still create a default config skeleton, and local
+operation locks, logs, and cache-permission anomaly markers may be created or
+updated. It holds the local blocking operation lock and runs serially with sync
+or maintenance tasks.
 
 | Option | Description |
 |---|---|
@@ -993,12 +1017,12 @@ they contact the NAS and read the latest ledger.
 
 | Command | NAS access | Description |
 |---|---|---|
-| `preview` | No | Fully local and read-only; use when offline or the NAS is unreachable |
+| `preview` | No | Fully local, no remote reads; changes are limited to local locks, logs, config skeleton, or cache-permission anomaly markers; use when offline or the NAS is unreachable |
 | `sync --dry-run` / `watch --dry-run` | Yes (read-only) | Online read-only rehearsal: reads the latest ledger and checks target writability; does not write to the NAS, hash, upload, or write the manifest |
 
 ### 19.1 Machine-readable output (`preview --json`)
 
-stdout contains exactly one JSON object:
+When the command returns a result normally, stdout contains exactly one JSON object:
 
 ```json
 {
@@ -1073,7 +1097,7 @@ Exit codes: `0` when no selected channel is `unavailable`/`failed` (`ok`, `disab
 
 ### 20.1 Machine-readable output (`feedback-test --json`)
 
-stdout contains exactly one JSON object with a fixed schema:
+When the command returns a result normally, stdout contains exactly one JSON object with a fixed schema:
 
 ```json
 {

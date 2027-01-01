@@ -2,7 +2,7 @@
 
 > Document type: Platform support / Deployment strategy
 > Status: Current
-> Last updated: 2026-12-20
+> Last updated: 2027-01-01
 > Audience: Maintainers, contributors, developers needing multi-platform deployment
 >
 > Related documentation:
@@ -92,7 +92,7 @@ The core scanning, hashing, ledger, SSH/local backend components of `sync --moun
 
 ### 4.3 Portability Agreement
 
-1. Platform differences are confined to `platforms/` and `source/`; the core layer does not directly invoke Linux-specific commands.
+1. Platform differences belong primarily in `platforms/` and `source/`; platform branches in other layers are limited to the whitelist in Section 3 of [`architecture.md`](../architecture.en.md), and no new platform checks or Linux-specific command invocations are added at the business layer.
 2. Lock differences exist only in `platforms/locking.py`; `fcntl`/`msvcrt` are not imported at the business layer.
 3. Paths use `pathlib`; the ledger `name` uses POSIX relative paths.
 4. Optional external commands are detected using `shutil.which`; degradation occurs on absence, but no crash.

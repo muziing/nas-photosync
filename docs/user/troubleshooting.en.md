@@ -3,7 +3,7 @@
 > Document type: Troubleshooting guide
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-24
+> Last updated: 2027-01-01
 
 This page is organized by symptom. Run the quick diagnostics below first, then
 jump to the matching section; for NAS Docker container deployments see section
@@ -123,13 +123,14 @@ the waiting logic.
 
 ## 4. The camera card is not recognized
 
-First run `nasphotosync inspect --verbose` to see rejection reasons and card
-identity. See sections 3–4 of
+First run `nasphotosync inspect --verbose` to see the three verdicts, the
+`balanced` rejection reason, and the card identity; use `--json` for the complete
+rejection reasons of all three strategies. See sections 3–4 of
 [`supported-cards.en.md`](supported-cards.en.md) for which devices are accepted
 or rejected and the requirements of the three detection strategies. When
 automatic enumeration misses a card (including readers reported as fixed disks),
 passing the mount point or drive letter explicitly checks it with the `manual`
-strategy.
+strategy, but the exit code still follows `balanced`.
 
 ---
 
@@ -215,8 +216,9 @@ an explicit `false` is rejected by `doctor` and `watch` preflight.
 ### Empty required fields, legacy template placeholders, or interactive configuration errors
 
 See section 1.1 of [`configuration.en.md`](configuration.en.md) for required
-fields and legacy placeholders, and section 1.2 for wizard interaction,
-validation and exit codes.
+fields and legacy placeholders, and section 1.2 of
+[`configuration.en.md`](configuration.en.md) for wizard interaction, validation
+and exit codes.
 
 | Symptom | Check / fix |
 |---|---|
@@ -288,7 +290,7 @@ If the log reports an upload or verification timeout (for example `上传超时�
 - temporary files are removed best-effort after a timeout; just run the sync
   again and do not stitch `.temp` files together manually.
 
-If the log reports `Remote rename not completed`:
+If the log reports `Remote rename not completed` or `远端改名未完成`:
 
 - final placement/rename uses `transfer.rename.timeout_sec`, `retries`, and
   `retry_backoff_sec`; after a timeout or disconnect it probes the final and
@@ -538,8 +540,9 @@ NAS, the local `outbox`, the private key, or `known_hosts`.
 ## 15. Logs and exit codes
 
 See section 14 of [`commands.en.md`](commands.en.md) for log locations, logging
-rules and journal commands, and section 12 and the per-command sections for exit
-codes and semantics. For Windows garbled text and encoding issues see section
+rules and journal commands, and section 12 of
+[`commands.en.md`](commands.en.md) and the per-command sections for exit codes
+and semantics. For Windows garbled text and encoding issues see section
 15.1.
 
 ### 15.1 Windows garbled text and encoding

@@ -2,7 +2,7 @@
 
 > Document type: Design Specification
 > Status: Current (local / SFTP / WebDAV)
-> Last updated: 2026-12-23
+> Last updated: 2027-01-01
 > Audience: Developers who need to add new destination backends, adjust upload workflows, or understand differences in backend capabilities
 >
 > Related documentation:
@@ -33,7 +33,7 @@ Non-objectives: Do not install an agent on the NAS; do not implement native `smb
 
 | Module | Responsibility |
 |---|---|
-| `contracts.py` | `RemoteFile`, `TargetCapabilities`, exceptions, protocol-neutral `RemoteBackend` / `UploadBackend` contracts, and `download_file` contract |
+| `contracts.py` | `RemoteFile`, `TargetCapabilities`, exceptions, protocol-neutral `RemoteBackend` / `UploadBackend` contracts, the combined `TargetBackend` protocol, and the `download_file` contract |
 | `uploader.py` | `UploadEngine`: Conflict candidate, temporary file, verification, journal callback, timeout, and rename retry; relies solely on `target.contracts`, does not import any specific backend |
 | `local.py` | `LocalBackend`: Copy, fsync, hard link non-overwrite, hash, temporary cleanup |
 | `sftp.py` | `SSHConfig` / `SSHBackend`: OpenSSH command, SFTP batch, remote verification |

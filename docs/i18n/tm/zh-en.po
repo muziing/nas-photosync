@@ -1611,7 +1611,7 @@ msgid "5. 相机卡与热插拔"
 msgstr "5. Camera Cards and Hot Swapping"
 
 msgid "5. 覆盖边界与手工补充项"
-msgstr "5. Overriding boundaries and manual supplements"
+msgstr "5. Coverage Boundaries and Manual Supplements"
 
 #. glossary-sig: 76bd91ddd6156c40c6d16e287c380d6b1676861538ab470094bc7bd8f2ee0263
 msgid "5. 账本数据模型"
@@ -4067,13 +4067,13 @@ msgid "`--verbose` 打印子命令完整输出；`--keep` 保留现场；`--comm
 msgstr "`--verbose` prints the full output of subcommands; `--keep` preserves the current state; `--command-timeout 秒` adjusts the timeout for individual commands (default 300 seconds)."
 
 msgid "`<项目>/.venv/bin/python -m nas_photosync`"
-msgstr "`< Project >/.venv/bin/python -m nas_photosync`"
+msgstr "`<project>/.venv/bin/python -m nas_photosync`"
 
 msgid "`<项目>/.venv/bin`"
-msgstr "`< Project >/.venv/bin`"
+msgstr "`<project>/.venv/bin`"
 
 msgid "`DCIM/<3位数字><5位字符>/<媒体文件>`"
-msgstr "`DCIM/<3 digit><5 character>/< media file>`"
+msgstr "`DCIM/<3 digit><5 character>/<media file>`"
 
 msgid "`DCIM` 下存在 DCF 目录，且目录内有 JPG/RAW/HEIF/视频"
 msgstr "DCF directory exists under `DCIM`, containing JPG/RAW/HEIF/video"
@@ -4978,13 +4978,13 @@ msgstr "`uv sync --locked` after executing `uv build --no-build-isolation`: `[bu
 #. provider: human-ci-update
 #, reviewed
 msgid "`uv sync --locked` 后执行 `uv build --no-build-isolation`：`[build-system]` 精确固定 `uv_build==0.14.0`，dev 组同步固定并由 `uv.lock` 记录哈希；PEP 517 隔离构建不读取 `uv.lock`，非隔离构建复用锁文件安装的后端，避免按版本范围重新解析；"
-msgstr "`uv sync --locked` after executing `uv build --no-build-isolation`: `[build-system]` precisely fixes `uv_build==0.14.0`; dev group synchronizes fixation and records hash via `uv.lock`; PEP 517 isolates builds from reading `uv.lock`, while non-isolated builds reuse backend installed from lockfile to avoid re-parsing by version range;"
+msgstr "After `uv sync --locked`, execute `uv build --no-build-isolation`: `[build-system]` precisely fixes `uv_build==0.14.0`; dev group synchronizes fixation and records hash via `uv.lock`; PEP 517 isolates builds from reading `uv.lock`, while non-isolated builds reuse backend installed from lockfile to avoid re-parsing by version range;"
 
 msgid "`uv sync` / `uv sync --locked` 默认只装 `dev` 组，不装 `docs` 组；运行 `mkdocs serve` / `mkdocs build --strict` 前先执行 `uv sync --locked --group docs`，否则可能报 `Unrecognised theme name: 'material'`。"
 msgstr "`uv sync` / `uv sync --locked` by default installs only the `dev` group and not the `docs` group; before running `mkdocs serve` / `mkdocs build --strict` execute `uv sync --locked --group docs` first, otherwise `Unrecognised theme name: 'material'` may be reported."
 
 msgid "`uv sync` 按 `uv.lock` 安装运行与开发依赖。项目固定使用官方 PyPI，配置见根目录 `uv.toml`；需要镜像或代理时可用 `UV_DEFAULT_INDEX`、`HTTPS_PROXY` / `ALL_PROXY` 等环境变量覆盖。"
-msgstr "`uv sync` Run `uv.lock` to install runtime and development dependencies. The project exclusively uses official PyPI; see the root directory `uv.toml` for configuration. When a mirror or proxy is required, environment variables such as `UV_DEFAULT_INDEX`, `HTTPS_PROXY` / `ALL_PROXY` can be used to override."
+msgstr "`uv sync` installs runtime and development dependencies according to `uv.lock`. The project uses official PyPI exclusively; see `uv.toml` in the repository root for configuration; when a mirror or proxy is needed, environment variables such as `UV_DEFAULT_INDEX`, `HTTPS_PROXY` / `ALL_PROXY` can override it."
 
 msgid "`uv tool install nas-photosync`、`pipx install nas-photosync`、`uvx` 可用；"
 msgstr "`uv tool install nas-photosync`, `pipx install nas-photosync`, `uvx` are available;"
@@ -6543,7 +6543,7 @@ msgstr "Representative"
 
 #. glossary-sig: b9d74e21035f8fa52656d7aab99f52f3c386981eabda56a0503a8cb4cff3716f
 msgid "以 `(挂载点字符串, policy, include_videos, DCIM mtime_ns, DCIM inode)` 为键缓存 `CardVerdict`，TTL 2 秒，最多 64 项，超限时整体清空。"
-msgstr "Caches `CardVerdict` using the `( mount point string , policy, include_videos, DCIM mtime_ns, DCIM inode)` as the key, with a TTL of 2 seconds and a maximum of 64 entries; clears the entire cache when the limit is exceeded."
+msgstr "Caches `CardVerdict` using the `(mount point string, policy, include_videos, DCIM mtime_ns, DCIM inode)` as the key, with a TTL of 2 seconds and a maximum of 64 entries; clears the entire cache when the limit is exceeded."
 
 msgid "以下事项不阻塞当前版本日常使用，但应在条件具备时收尾，并把结果写回对应设计文档或测试计划。"
 msgstr "The following items do not block daily use of the current version, but should be finalized when conditions permit, with results documented back in the corresponding design document or test plan."
@@ -9801,7 +9801,7 @@ msgstr "Text Responses"
 
 #. glossary-sig: 76bd91ddd6156c40c6d16e287c380d6b1676861538ab470094bc7bd8f2ee0263
 msgid "文本读取流式累计并严格 UTF-8 解码，账本段与边车有大小上限。`download_file` 通过 GET 流式写入本地文件，逐块处理不整文件入内存，返回实际写入字节数；实际累计字节受硬上限约束，不依赖服务端自报大小或 HTTP Range；本地写入失败抛出 OSError，部分文件由调用方清理。账本段写入使用同目录临时文件 PUT + MOVE 替换，失败尽力删除临时文件；不额外回读校验，严格拉取时仍会校验内容。删除操作 2xx 与 404 视为成功，其余抛出。"
-msgstr "Text reading accumulates streams and strictly decodes UTF-8; ledger segments and sidecars have size limits. `download_file` writes local files via GET streaming, processing chunks to avoid loading incomplete files into memory, returning actual bytes written. Actual accumulated bytes are constrained by a hard limit, independent of server-reported sizes or HTTP Range headers. Local write failures raise OSError; partial files are cleaned up by the caller. Ledger-segment writing replaces it with PUT + MOVE using temporary files in the same directory, attempting to delete temp files on failure. No extra read-back verification occurs; content is still verified during strict pull operations. Deletion operations returning 2xx or 404 are considered successful; others raise exceptions."
+msgstr "Text reading accumulates streams and strictly decodes UTF-8; ledger segments and sidecars have size limits. `download_file` writes local files via GET streaming, processing chunks without loading whole files into memory, returning actual bytes written. Actual accumulated bytes are constrained by a hard limit, independent of server-reported sizes or HTTP Range headers. Local write failures raise OSError; partial files are cleaned up by the caller. Ledger-segment writing replaces it with PUT + MOVE using temporary files in the same directory, attempting to delete temp files on failure. No extra read-back verification occurs; content is still verified during strict pull operations. Deletion operations returning 2xx or 404 are considered successful; others raise exceptions."
 
 msgid "文档在线站点为 <https://nas-photosync.muzing.top/>（中文根路径，英文 `/en/`），PyPI 的 `Documentation` 链接指向该站点，仓库内文档仍是事实来源；"
 msgstr "The online documentation site is <https://nas-photosync.muzing.top/> (Chinese root path, English `/en/`); the PyPI `Documentation` link points to this site, and the repository remains the factual source of the documentation;"
@@ -14105,3 +14105,245 @@ msgstr "Use [uv](https://docs.astral.sh/uv/) to manage virtual environments and 
 #, reviewed
 msgid "测试目录逐层镜像源码包：`tests/app/`、`tests/cli/`（含 `tests/cli/commands/`、`tests/cli/parsers/`）、`tests/core/`、`tests/integration/`、`tests/ledger/`、`tests/media/`、`tests/platforms/`、`tests/source/`、`tests/storage/`、`tests/sync/`、`tests/target/`，另有跨模块测试如 `test_architecture.py`、`test_docs_links.py`、`test_docs_site.py`、`test_packaging.py`、`test_supply_chain.py`。"
 msgstr "Test directories mirror the source code package layer by layer: `tests/app/`, `tests/cli/` (including `tests/cli/commands/` and `tests/cli/parsers/`), `tests/core/`, `tests/integration/`, `tests/ledger/`, `tests/media/`, `tests/platforms/`, `tests/source/`, `tests/storage/`, `tests/sync/`, `tests/target/`, plus cross-module tests such as `test_architecture.py`, `test_docs_links.py`, `test_docs_site.py`, `test_packaging.py`, `test_supply_chain.py`."
+
+#. provider: manual
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "`linux-uuid:<UUID>`，可靠"
+msgstr "`linux-uuid:<UUID>`, reliable"
+
+#. provider: manual
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "默认镜像保持精简；基于 GPS 坐标的时区查询是正式能力，单独发布 `-timezone` 变体便于直接拉取；WebDAV 容器只是边缘补充，仅保留本地构建；官方发布矩阵因此增加一个体积更大的镜像变体，GHCR 存储与构建时间增加"
+msgstr "The default image stays lean; GPS-coordinate-based time zone lookup is a first-class capability, and publishing a separate `-timezone` variant makes it directly pullable; WebDAV containers serve only as edge cases and remain local-build only; the official release matrix therefore adds a larger image variant, increasing GHCR storage and build time"
+
+#. provider: manual
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "**Windows 脚本与日志编码**：`devtools/smoke/windows/*.ps1` 必须 UTF-8 带 BOM；冒烟日志统一用单一 UTF-8 无 BOM、LF 行尾写入函数（`[System.IO.File]::AppendAllText` + `UTF8Encoding($false)`），不要混用 `Add-Content` 与 `Tee-Object -Append`；`scripts/*.cmd` 优先保持纯 ASCII 且不执行 `chcp` 改变调用者代码页；如包含非 ASCII 输出，必须在前置行执行 `chcp 65001`；`devtools/` 下各独立 Python 脚本入口做标准流 `reconfigure(errors=\"replace\")`；"
+msgstr "**Windows script and log encoding**: `devtools/smoke/windows/*.ps1` must be UTF-8 with BOM; smoke test logs uniformly use a single UTF-8 no-BOM, LF-line ending write function (`[System.IO.File]::AppendAllText` + `UTF8Encoding($false)`), avoiding mixing `Add-Content` and `Tee-Object -Append`; `scripts/*.cmd` should preferably remain pure ASCII and avoid `chcp` changes to the caller's code page; if non-ASCII output is included, `chcp 65001` must be executed on a preceding line; each independent Python script entry under `devtools/` performs standard stream `reconfigure(errors=\"replace\")`;"
+
+#. provider: manual
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "**标准流保护**：`cli/__init__.py` 与 `devtools/` 下各独立 Python 脚本入口对 stdout/stderr 做 `reconfigure(errors=\"replace\")`，不强制修改真实终端编码；`scripts/*.cmd` 优先保持纯 ASCII 且不执行 `chcp`，避免改变调用者会话代码页；确需非 ASCII 输出时，必须在首条非 ASCII 行之前执行 `chcp 65001`（检查脚本与测试会校验）。"
+msgstr "**Standard stream protection**: `cli/__init__.py` and each independent Python script entry under `devtools/` perform `reconfigure(errors=\"replace\")` on stdout/stderr without forcibly modifying the actual terminal encoding; `scripts/*.cmd` should preferably remain pure ASCII and not execute `chcp`, avoiding changes to the caller's session code page; when non-ASCII output is truly required, `chcp 65001` must be executed before the first non-ASCII line (checked by the checker and tests)."
+
+#. provider: manual
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "2026-12-24 0.10.0 发布后已复核默认与 Timezone 标签 digest 一致且包含 attestation manifest；其他版本与异常/回滚场景未逐一演练"
+msgstr "After the 0.10.0 release on 2026-12-24, default and Timezone tags were verified to have matching digests and include attestation manifests; other versions and failure/rollback scenarios were not individually exercised"
+
+#. provider: manual
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "8. 已实现边界与后续扩展"
+msgstr "8. Implemented Boundaries and Future Extensions"
+
+#. provider: manual
+#. glossary-sig: b9d74e21035f8fa52656d7aab99f52f3c386981eabda56a0503a8cb4cff3716f
+#, reviewed
+msgid "`Dockerfile` 采用三阶段构建：uv 镜像阶段只提供 uv/uvx；builder 阶段基于固定 digest 的 Python slim 镜像，复制 uv、项目元数据与源码，以关闭缓存和字节码编译的方式将锁定依赖安装到 `/app/.venv`；runtime 阶段同样基于固定 digest 的 Python slim 镜像，安装运行所需最小系统包（ca-certificates、libimage-exiftool-perl（提供 exiftool）、openssh-client、tzdata），创建非 root 运行用户与持久化目录，只从 builder 复制 `.venv` 与 `LICENSE`，不把 uv/uvx、uv 缓存、源码、锁文件或 `.pyc` 带入最终镜像。程序目录保持 root 所有且不可写，入口为 `nasphotosync`，默认命令为 `watch --loop --config /config/config.yaml`。"
+msgstr "`Dockerfile` employs a three-stage build: the uv stage provides only uv/uvx; the builder stage is based on a fixed-digest Python slim image, copies uv, project metadata, and source code, and installs locked dependencies into `/app/.venv` with caching and bytecode compilation disabled; the runtime stage is likewise based on a fixed-digest Python slim image, installs the minimal system packages required for operation (ca-certificates, libimage-exiftool-perl providing exiftool, openssh-client, tzdata), creates a non-root running user and persistent directories, and copies only `.venv` and `LICENSE` from the builder, leaving uv/uvx, uv cache, source code, lock files, and `.pyc` files out of the final image. Program directories remain owned by root and unwritable, the entrypoint is `nasphotosync`, and the default command is `watch --loop --config /config/config.yaml`."
+
+#. provider: manual
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "`RemoteFile`、`TargetCapabilities`、异常、协议中立的 `RemoteBackend` / `UploadBackend` 契约、二者组合的 `TargetBackend` 协议与 `download_file` 契约"
+msgstr "`RemoteFile`, `TargetCapabilities`, exceptions, protocol-neutral `RemoteBackend` / `UploadBackend` contracts, the combined `TargetBackend` protocol, and the `download_file` contract"
+
+#. provider: manual
+#. glossary-sig: b04b9b384ff59f63ee8a9c7b762ff29c1f2896bec78fb943af57a9bdc70f47c5
+#, reviewed
+msgid "`cli/__init__.py` 提供 `main()` 入口、反馈诊断参数错误 JSON 兜底、未指定子命令时的默认 `sync`/帮助处理与配置/目标异常到退出码的统一映射；`cli/parser.py` 只负责顶层解析器组装与命令函数注入，`cli/argparse_localization.py` 集中处理帮助与错误文案本地化，`cli/parser_common.py` 提供共享参数校验、用户帮助页脚（在线文档、源码地址与许可证标识）和子命令注册辅助，`cli/program_info.py` 维护 `--version`/`--license` 的版权、SPDX 标识与 GNU 风格法律声明，具体子命令定义按业务域位于 `cli/parsers/`。命令实现位于 `cli/commands/`，识别、预览、核验、同步、doctor 等命令域的输出按需拆分到 `cli/commands/*_output.py`，其余仍留在对应命令模块；跨命令共享的 JSON/状态辅助保留在 `cli/output.py`。新增子命令的步骤见 [`development.md`](development.md) 第 6 节；用户命令、参数和退出码以 [`../user/commands.md`](../user/commands.md) 为准。"
+msgstr ""
+"`cli/__init__.py` provides the `main()` entry point, the JSON fallback for feedback-diagnostic argument errors, default `sync`/help handling when no subcommand is specified, and unified mapping of configuration/target exceptions to exit codes; `cli/parser.py` only assembles the top-level parser and injects command functions, `cli/argparse_localization.py` centralizes help and error message localization, `cli/parser_common.py` provides shared parameter validation, the user help footer (online documentation, source code addresses, and license identifier), and subcommand registration helpers, `cli/program_info.py` maintains the copyright, SPDX identifier, and GNU-style legal notice for `--version`/`--license`, while concrete subcommand definitions live in `cli/parsers/` by business domain. Command implementations reside in `cli/commands/`; output for command domains such as inspection, preview, verification, sync, and doctor is split into `cli/commands/*_output.py` as needed, with the "
+"rest remaining in the corresponding command modules; JSON/status helpers shared across commands remain in `cli/output.py`. See [`development.md`](development.md) Section 6 for steps to add subcommands; user commands, parameters, and exit codes follow [`../user/commands.md`](../user/commands.md)."
+
+#. provider: manual
+#. glossary-sig: b04b9b384ff59f63ee8a9c7b762ff29c1f2896bec78fb943af57a9bdc70f47c5
+#, reviewed
+msgid "`cli/output.py` 提供跨命令共享的 JSON/状态辅助；命令专属 JSON 与人类输出按需拆分到对应的 `cli/commands/*_output.py`，未拆分的留在命令模块。"
+msgstr "`cli/output.py` provides JSON/status helpers shared across commands; command-specific JSON and human-readable output is split into the corresponding `cli/commands/*_output.py` as needed, with unsplit output remaining in the command module."
+
+#. provider: manual
+#. glossary-sig: 76bd91ddd6156c40c6d16e287c380d6b1676861538ab470094bc7bd8f2ee0263
+#, reviewed
+msgid "`detail` 指明远端账本根缺失；账本是真相，先恢复/重建账本"
+msgstr "`detail` indicates the remote ledger root is missing; the ledger is the truth, so restore/rebuild it first"
+
+#. provider: manual
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "`devtools/release/check-wheel.py` 检查 `Provides-Extra: webdav` / `timezone`、带对应 `extra == ...` marker 的 `Requires-Dist`，并确认基础依赖不含 `httpx` 与 `timezonefinder`；CI 与发布 workflow 只冒烟基础安装，`[webdav]` 与 `[timezone]` 的干净环境安装验证按 [`../release.md`](../release.md) 发布前步骤由维护者手工执行；"
+msgstr "`devtools/release/check-wheel.py` checks `Provides-Extra: webdav` / `timezone`, `Requires-Dist` entries with the corresponding `extra == ...` markers, and confirms that base dependencies exclude `httpx` and `timezonefinder`; CI and the release workflow only smoke-test the base installation, while clean-environment installation verification for `[webdav]` and `[timezone]` is performed manually by maintainers according to the pre-release steps in [`../release.md`](../release.md);"
+
+#. provider: manual
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "v2 配置加载、默认值、解析回退、设置模型、字段校验与交互式向导"
+msgstr "v2 configuration loading, defaults, parse fallbacks, settings models, field validation, and interactive wizard"
+
+#. provider: manual
+#. glossary-sig: b9d74e21035f8fa52656d7aab99f52f3c386981eabda56a0503a8cb4cff3716f
+#, reviewed
+msgid "不安装 dev 依赖；校验锁文件一致；不保留 uv 下载/解压缓存；依赖装进镜像 venv，运行期不需要源码目录或联网；按 `WITH_WEBDAV` / `WITH_TIMEZONE` 追加对应 `--extra`"
+msgstr "Do not install dev dependencies; verify lock file consistency; do not retain uv download/extraction cache; dependencies are installed into the image venv, so the source directory or network access is not needed at runtime; append the corresponding `--extra` according to `WITH_WEBDAV` / `WITH_TIMEZONE`"
+
+#. provider: manual
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "仅 Linux；其他平台返回 2 并说明不支持；写操作需要 root，非 root 提示 `sudo`；`system status` 与 `--dry-run` 不需要 root；"
+msgstr "Linux only; other platforms return 2 and explain that they are unsupported; write operations require root, and non-root users are prompted to use `sudo`; `system status` and `--dry-run` do not require root;"
+
+#. provider: manual
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "参数注册与本地化、版本与许可证声明、命令实现、配置上下文、按域拆分输出辅助、操作锁装饰器"
+msgstr "parameter registration and localization, version and license notices, command implementation, configuration context, per-domain output helpers, and operation lock decorators"
+
+#. provider: manual
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "同步编排、计划共享与阶段实现、批次统计、清单同步与结果汇总"
+msgstr "sync orchestration, plan sharing and stage implementations, batch statistics, manifest sync, and result aggregation"
+
+#. provider: manual
+#. glossary-sig: d336a8543b1383264c5af2f58d05720f6d2104faaa3a5712af5775b026566a98
+#, reviewed
+msgid "完整参数、输出与退出码以 [`../user/commands.md`](../user/commands.md) 为准。开发视角的命令域：`sync`/`watch`/`inspect` 在 `cli/commands/sync.py`，`preview` 在 `preview.py`，账本命令在 `ledger.py`，维护命令在 `maintenance.py`，`verify-card` 在 `verify.py`，配置在 `config.py`，预检在 `doctor.py`，系统集成在 `system.py`。`inspect` 人类输出在 `cli/commands/inspect_output.py`，`audit` 输入解析与过滤在 `cli/commands/audit_filters.py`，部分命令域的输出构造与渲染拆分为对应的 `cli/commands/*_output.py`，其余仍在各命令模块中。"
+msgstr "Complete parameters, outputs, and exit codes are subject to [`../user/commands.md`](../user/commands.md). Command domains from a development perspective: `sync`/`watch`/`inspect` in `cli/commands/sync.py`, `preview` in `preview.py`, ledger commands in `ledger.py`, maintenance commands in `maintenance.py`, `verify-card` in `verify.py`, configuration in `config.py`, preflight in `doctor.py`, and system integration in `system.py`. `inspect` human-readable output lives in `cli/commands/inspect_output.py`, `audit` input parsing and filtering lives in `cli/commands/audit_filters.py`, and output construction/rendering for some command domains is split into the corresponding `cli/commands/*_output.py`, with the rest remaining in their command modules."
+
+#. provider: manual
+#. glossary-sig: b04b9b384ff59f63ee8a9c7b762ff29c1f2896bec78fb943af57a9bdc70f47c5
+#, reviewed
+msgid "已实现能力边界：本地反馈诊断命令 `nasphotosync feedback-test`（状态模型、退出码、JSON schema 与 `--check-only` 语义见第 4.4 节，用户用法见 [`../../user/commands.md`](../../user/commands.md) 与 [`../../user/notifications.md`](../../user/notifications.md)）。诊断结果只表示测试已交给所选后端或后端可用，不能保证用户实际看到/听到提示，尤其是 Windows Toast/通知中心；现场排查仍需以屏幕/听感与日志为准。后续如扩展更多通道或审计后端，应保持 JSON 字段只追加、状态值稳定不翻译。"
+msgstr "Implemented capability boundary: the local feedback diagnostic command `nasphotosync feedback-test` (state model, exit codes, JSON schema, and `--check-only` semantics are described in Section 4.4; user usage is detailed in [`../../user/commands.md`](../../user/commands.md) and [`../../user/notifications.md`](../../user/notifications.md)). Diagnostic results only indicate that testing has been handed over to the selected backend or that the backend is available; they cannot guarantee that users will actually see or hear prompts, especially Windows Toast/Notification Center; on-site troubleshooting must still rely on screen/sound and logs. If more channels are added or backends audited in the future, JSON fields should remain append-only, and status values should stay stable without translation."
+
+#. provider: manual
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "平台差异与反馈/挂载/系统命令、本地时区探测"
+msgstr "platform differences and feedback/mount/system commands, local time zone detection"
+
+#. provider: manual
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "平台差异优先放在 `platforms/`、`source/`；其他层的平台分支仅限 [`architecture.md`](../architecture.md) 第 3 节白名单，不在业务层新增平台判断或 Linux 专属命令调用。"
+msgstr "Platform differences belong primarily in `platforms/` and `source/`; platform branches in other layers are limited to the whitelist in Section 3 of [`architecture.md`](../architecture.md), and no new platform checks or Linux-specific command invocations are added at the business layer."
+
+#. provider: manual
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "扫描、安全哈希、元数据、BMFF 解析、命名、时区、路径查找"
+msgstr "scanning, secure hashing, metadata, BMFF parsing, naming, time zones, and path lookup"
+
+#. provider: manual
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "未覆盖或部分验证：NAS 本机 Docker 内原生 WebDAV 完整复测（开发机 Docker 已部分验证）；SEC-09 加固后 compose 在真实 NAS 上的完整长跑复测；GHCR 线上 attestation 已随 0.10.0 发布复核（默认与 Timezone 标签 digest 一致且包含 attestation manifest，2026-12-24），但异常与回滚流程未演练；其他 NAS 厂商与不同 UID 映射；ARM64；大文件/视频、长时间运行（>24h）、容器重建后的完整恢复；仅图形界面管理流程；多卡并发与跨主机目标锁。缺口优先级见 [`../roadmap.md`](../roadmap.md)。"
+msgstr "Uncovered or partially verified items: full retesting of native WebDAV within NAS local Docker (partially verified on a development machine Docker); full long-running retest of compose on a real NAS after SEC-09 hardening; GHCR online attestation was reviewed with the 0.10.0 release (default and Timezone tag digests match and include attestation manifests, 2026-12-24), but failure and rollback flows were not exercised; other NAS vendors and different UID mappings; ARM64; large files/videos, long runs (>24h), and full recovery after container recreation; GUI-only management workflows; concurrent multi-card operations and cross-host target locks. Priority of gaps can be found at [`../roadmap.md`](../roadmap.md)."
+
+#. provider: manual
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "本地静态契约与 compose 配置验证通过；2026-12-24 0.10.0 发布后已复核 GHCR 默认与 Timezone 两组标签 digest 一致且包含 attestation manifest"
+msgstr "Local static contract and compose configuration verification passed; after the 0.10.0 release on 2026-12-24, GHCR default and Timezone tag groups were verified to have matching digests and include attestation manifests"
+
+#. provider: manual
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "流程、隔离约束、与 pytest 的分工及覆盖边界统一见 [`functional-smoke-test-plan.md`](functional-smoke-test-plan.md)。本计划的 R-04/R-05/R-24～R-31 等真实读卡器、声音与通知项未纳入自动功能冒烟，变更后仍需按本计划手工复验。"
+msgstr "See [`functional-smoke-test-plan.md`](functional-smoke-test-plan.md) for unified workflows, isolation constraints, pytest division of labor, and coverage boundaries. Real card reader, sound, and notification items in this plan's R-04/R-05/R-24–R-31 are not included in the automated functional smoke test and still require manual re-verification according to this plan after changes."
+
+#. provider: manual
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "测试目录逐层镜像源码包：`tests/app/`、`tests/cli/`（含 `tests/cli/commands/`、`tests/cli/parsers/`）、`tests/core/`、`tests/integration/`、`tests/ledger/`、`tests/media/`、`tests/platforms/`、`tests/source/`、`tests/storage/`、`tests/sync/`、`tests/target/`，另有跨模块测试如 `test_architecture.py`、`test_docs_links.py`、`test_docs_site.py`、`test_entrypoint.py`、`test_i18n_catalog.py`、`test_log_language.py`、`test_packaging.py`、`test_supply_chain.py`。"
+msgstr "Test directories mirror the source code package layer by layer: `tests/app/`, `tests/cli/` (including `tests/cli/commands/` and `tests/cli/parsers/`), `tests/core/`, `tests/integration/`, `tests/ledger/`, `tests/media/`, `tests/platforms/`, `tests/source/`, `tests/storage/`, `tests/sync/`, `tests/target/`, plus cross-module tests such as `test_architecture.py`, `test_docs_links.py`, `test_docs_site.py`, `test_entrypoint.py`, `test_i18n_catalog.py`, `test_log_language.py`, `test_packaging.py`, `test_supply_chain.py`."
+
+#. provider: manual
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "版本号在 `pyproject.toml` 的 `version` 与 `src/nas_photosync/core/version.py::__version__` 双处同步维护，不一致由测试和 `devtools/checks/check-version.py` 拦截；`__init__.py` 重新导出 `__version__` 并提供 `console_scripts` 入口 `main()`（延迟导入 CLI）；"
+msgstr "The version number is synchronously maintained in `pyproject.toml` at both `version` and `src/nas_photosync/core/version.py::__version__`; inconsistencies are intercepted by tests and `devtools/checks/check-version.py`; `__init__.py` re-exports `__version__` and provides the `console_scripts` entry point `main()` (lazily importing the CLI);"
+
+#. provider: manual
+#. glossary-sig: b04b9b384ff59f63ee8a9c7b762ff29c1f2896bec78fb943af57a9bdc70f47c5
+#, reviewed
+msgid "状态：已执行（2026-12-14 fnOS 首轮；2026-12-18 可选 WebDAV 镜像内容检查；2026-12-19 SEC-09 镜像固定与隔离冒烟；2026-12-20 SEC-14 Compose 进程数限制与发布标签契约；2026-12-24 可选 Timezone 镜像内容检查、官方 Timezone 变体发布契约与 0.10.0 发布后 GHCR attestation 复核）"
+msgstr "Status: Executed (2026-12-14 initial fnOS round; 2026-12-18 optional WebDAV image content check; 2026-12-19 SEC-09 image pinning and isolation smoke test; 2026-12-20 SEC-14 Compose process limit and release tag contract; 2026-12-24 optional Timezone image content check, official Timezone variant release contract, and post-release GHCR attestation review for 0.10.0)"
+
+#. provider: manual
+#. glossary-sig: 76bd91ddd6156c40c6d16e287c380d6b1676861538ab470094bc7bd8f2ee0263
+#, reviewed
+msgid "结果、账本事件、共享媒体模型、扩展名、文件名安全、文件安全原语、预览/核验/拍摄时间/反馈模型、界面文案查表、版本号"
+msgstr "results, ledger events, shared media models, extensions, filename safety, file security primitives, preview/verification/capture-time/feedback models, UI text lookup, and version number"
+
+#. provider: manual
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "远端改名超时/断连/5xx 后，根据最终文件与临时文件是否存在判断结果并按配置安全重试，见第 3.7 节。"
+msgstr "After a remote rename timeout/disconnect/5xx, determine the result from whether the final file and temporary file exist and retry safely according to configuration; see Section 3.7."
+
+#. provider: manual
+#. glossary-sig: 610f6b53fbfe17079830bb208548a13a7256035101c6b65d0a2999306d917205
+#, reviewed
+msgid "预检诊断与文案、界面语言协商、日志安全格式化"
+msgstr "preflight diagnostics and messages, interface language negotiation, and safe log formatting"
+
+#. provider: manual
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "`--mount-point`；配置了 `source.mount_point` 的 `watch` / `watch --loop`"
+msgstr "`--mount-point`; `watch` / `watch --loop` with `source.mount_point` configured"
+
+#. provider: manual
+#. glossary-sig: 0eb02fd518db9b419a945f549ae7790f2ef0bd1b07f09a16e9e3e86637bf7f88
+#, reviewed
+msgid "`--offline` 不拉取 NAS 账本、不列 NAS 目录，只使用本地账本缓存：`present=1` 视为已知存在，但只能给 `likely_safe`；`present=0` 为 `missing_on_nas`，`not_safe`；`present=NULL` 为 `presence_unknown`，`incomplete`。无法校验远端大小，报告会提示未做大小核验。本地缓存为空或过旧时，结论最多是 `incomplete`。离线模式仍会装配目标后端并校验其配置（如 WebDAV extra、密码文件），配置非法时返回退出码 2，但不发起网络请求。"
+msgstr "`--offline` does not pull the NAS ledger or list NAS directories and uses only the local ledger cache: `present=1` is treated as known to exist but can only yield `likely_safe`; `present=0` is `missing_on_nas` (`not_safe`); `present=NULL` is `presence_unknown` (`incomplete`). Remote sizes cannot be verified and the report notes that size verification was not performed. When the local cache is empty or stale, the conclusion is at best `incomplete`. Offline mode still assembles the destination backend and validates its configuration (such as the WebDAV extra or password file); invalid configuration returns exit code 2 without making network requests."
+
+#. provider: manual
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "`state.database` 缺省为 `state.dir/cache.db`；`manifest_path` 缺省为 `state.database` 同目录下的 `manifest.db`。"
+msgstr "`state.database` defaults to `state.dir/cache.db`; `manifest_path` defaults to `manifest.db` in the same directory as `state.database`."
+
+#. provider: manual
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "`state.ledger_dir` / `state.outbox_dir` 缺省为 `state.dir` 下的 `ledger/` 与 `outbox/`；`journal_dir` 与 `lock_path` 缺省跟随 `state.ledger_dir` 的上级目录（`journal/` 与 `nas-photosync.lock`），均可用 `state.*` 覆盖。"
+msgstr "`state.ledger_dir` / `state.outbox_dir` default to `ledger/` and `outbox/` under `state.dir`; `journal_dir` and `lock_path` default to the parent directory of `state.ledger_dir` (`journal/` and `nas-photosync.lock`); all can be overridden with `state.*`."
+
+#. provider: manual
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "`strict`（跳过自动枚举）"
+msgstr "`strict` (skips automatic enumeration)"
+
+#. provider: manual
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "`watch --mount-point PATH` 或配置 `source.mount_point`"
+msgstr "`watch --mount-point PATH` or configured `source.mount_point`"
+
+#. provider: manual
+#. glossary-sig: 11ca59eacd7d723ab751223f4b5ad560a7cf5814d341cb4135d7519812e2e1ab
+#, reviewed
+msgid "识别相关字段为 `source.mount_point`、`source.scan_roots`、`source.discovery`、`source.card_id`、`source.eject`、`source.watch.*` 与 `media.include_videos`；完整字段、默认值与示例见 [`../../user/configuration.md`](../../user/configuration.md)。不需要配置相机卡容量、文件名模式或固定挂载点；显式挂载点可用 `source.mount_point` 或 `--mount-point`。配置 `source.mount_point` 时跳过自动枚举：`sync` / `preview` 继续按其默认 `strict` 策略校验，`watch` / `watch --loop` 使用 `manual` 策略。`inspect` 与 `verify-card` 的自动枚举固定使用系统候选卷/挂载点，不读取 `source.scan_roots` / `source.discovery` / `source.mount_point`。"
+msgstr "Identification-related fields are `source.mount_point`, `source.scan_roots`, `source.discovery`, `source.card_id`, `source.eject`, `source.watch.*` and `media.include_videos`; see [`../../user/configuration.md`](../../user/configuration.md) for complete fields, default values, and examples. No configuration is needed for camera card capacity, filename patterns, or fixed mount points; explicit mount points can be specified using `source.mount_point` or `--mount-point`. When `source.mount_point` is configured, automatic enumeration is skipped: `sync` / `preview` still validate with their default `strict` policy, while `watch` / `watch --loop` use the `manual` policy. Automatic enumeration in `inspect` and `verify-card` always uses system candidate volumes/mount points and does not read `source.scan_roots` / `source.discovery` / `source.mount_point`."
+
+#. provider: manual
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "配置 `source.mount_point` 的 `sync` / `preview`"
+msgstr "`sync` / `preview` with `source.mount_point` configured"
+
+#. provider: manual
+#. glossary-sig: b04b9b384ff59f63ee8a9c7b762ff29c1f2896bec78fb943af57a9bdc70f47c5
+#, reviewed
+msgid "镜像内置健康检查：`doctor --offline --json`，失败会让 Docker 标记 unhealthy。配置 `logging.file: \"\"` 时不写日志文件，日志只写 stderr，由 Docker 收集。compose 必须配置 json-file 轮转，否则常驻容器日志会无限增长。轮询日志已降噪：等待下一张卡时不再每秒输出检出日志，只在状态变化时记录 INFO。"
+msgstr "The image has built-in health checks: `doctor --offline --json`, failures cause Docker to mark it unhealthy. When configuring `logging.file: \"\"`, no log file is written and logs go only to stderr, collected by Docker. compose must configure json-file log rotation, otherwise resident container logs will grow indefinitely. Log polling has been noise-reduced: while waiting for the next card, it no longer outputs detection logs every second, recording INFO only on state changes."

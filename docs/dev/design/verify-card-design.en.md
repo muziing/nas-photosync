@@ -127,7 +127,7 @@ The manifest used by quick is written by `sync`; `verify-card` itself does not u
 
 ### 4.3 offline mode
 
-`--offline` does not fetch the NAS ledger or list NAS directories, relying solely on the local cache ledger: `present=1` is considered known to exist but can only be given `likely_safe`; `present=0` is `missing_on_nas`, `not_safe`; `present=NULL` is `presence_unknown`, `incomplete`. Remote size cannot be verified, and the report will indicate that size verification was not performed. When the local cache is empty or outdated, the maximum conclusion is `incomplete`.
+`--offline` does not pull the NAS ledger or list NAS directories and uses only the local ledger cache: `present=1` is treated as known to exist but can only yield `likely_safe`; `present=0` is `missing_on_nas` (`not_safe`); `present=NULL` is `presence_unknown` (`incomplete`). Remote sizes cannot be verified and the report notes that size verification was not performed. When the local cache is empty or stale, the conclusion is at best `incomplete`. Offline mode still assembles the destination backend and validates its configuration (such as the WebDAV extra or password file); invalid configuration returns exit code 2 without making network requests.
 
 ---
 
@@ -229,7 +229,7 @@ Key step boundaries:
 | Card removed mid-operation | `incomplete` / `source_changed` | Retry after reinserting |
 | NAS unreachable | `incomplete` / `nas_unreachable` | Check network/host keys, or use `--offline` |
 | Incomplete ledger segment fetch | `incomplete` / `ledger_incomplete` | Do not guess; retry after fixing |
-| NAS ledger root missing but local mirror has segments | `incomplete` / `ledger_missing_on_nas` | The ledger is the truth; restore/rebuild the ledger first |
+| NAS ledger root missing but local mirror has segments | `incomplete` / `ledger_incomplete` | `detail` indicates the remote ledger root is missing; the ledger is the truth, so restore/rebuild it first |
 | Compromised NAS forges ledgers, sidecars, and files of the same size | Possible false positive `safe` | No trusted backup proof provided |
 | Outbox has unpushed events | `incomplete` / `outbox_pending` | Run `status` to push outbox first |
 | Sidecar file exists | Warning | Do not block `safe` but explicitly do not overwrite |

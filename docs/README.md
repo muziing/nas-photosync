@@ -2,7 +2,7 @@
 
 > 文档类型：文档总索引
 > 状态：当前
-> 最后更新：2026-12-24
+> 最后更新：2027-01-01
 
 本文是 NAS PhotoSync 的文档地图，按读者角色和任务分流。用户文档和开发文档已经分到两套目录，避免把设计文档当用户手册，也避免在多个文档中寻找同一个事实。
 
@@ -83,7 +83,7 @@ docs/
 | [`user/supported-cards.md`](user/supported-cards.md) | 会识别/会拒绝的设备、识别策略、RAW 现状 |
 | [`user/troubleshooting.md`](user/troubleshooting.md) | 按症状排障 |
 
-以上用户文档都有英文镜像，与中文文件同目录、采用 `.en.md` 后缀（例如[`user/README.en.md`](user/README.en.md)）；英文读者从[`../README.en.md`](../README.en.md) 或文档站点英文入口进入。
+以上用户文档都有英文镜像，与中文文件同目录、采用 `.en.md` 后缀（例如 [`user/README.en.md`](user/README.en.md)）；英文读者从 [`../README.en.md`](../README.en.md) 或文档站点英文入口进入。
 
 ---
 
@@ -107,7 +107,7 @@ docs/
 | [`dev/design/ledger-design.md`](dev/design/ledger-design.md) | 账本数据模型与恢复语义 |
 | [`dev/design/fast-skip-design.md`](dev/design/fast-skip-design.md) | 快速跳过算法与边界 |
 | [`dev/design/verify-card-design.md`](dev/design/verify-card-design.md) | `verify-card` 只读备份核验、判定模型、输出与验收 |
-| [`dev/design/preview-design.md`](dev/design/preview-design.md) | 本地 `preview` 只读预览、离线 dry-run 语义与文档同步清单 |
+| [`dev/design/preview-design.md`](dev/design/preview-design.md) | 本地 `preview` 只读预览与离线 dry-run 语义 |
 | [`dev/design/card-detection-design.md`](dev/design/card-detection-design.md) | 相机卡识别、udev、`--automount` 自动挂载/卸载、卷枚举、`inspect` |
 | [`dev/design/watch-mode-design.md`](dev/design/watch-mode-design.md) | `watch` 生命周期、锁、卸载、平台差异 |
 | [`dev/design/audio-notification-design.md`](dev/design/audio-notification-design.md) | 声音与通知后端、降级链、文案 |
@@ -153,7 +153,7 @@ docs/
 | 账本事件、状态、审计内部语义 | [`dev/design/ledger-design.md`](dev/design/ledger-design.md) |
 | 快速跳过判定与校验策略 | [`dev/design/fast-skip-design.md`](dev/design/fast-skip-design.md) |
 | `verify-card` 判定、输出与验收 | [`dev/design/verify-card-design.md`](dev/design/verify-card-design.md) |
-| `preview` 本地预览、离线 dry-run 与相关文档同步要求 | [`dev/design/preview-design.md`](dev/design/preview-design.md) |
+| `preview` 本地预览与离线 dry-run 语义 | [`dev/design/preview-design.md`](dev/design/preview-design.md) |
 | 相机卡识别规则、udev、自动挂载/卸载、卷枚举 | [`dev/design/card-detection-design.md`](dev/design/card-detection-design.md) |
 | `watch` 等待、锁、卸载、平台差异 | [`dev/design/watch-mode-design.md`](dev/design/watch-mode-design.md) |
 | 声音/通知后端选择、降级链与文案 | [`dev/design/audio-notification-design.md`](dev/design/audio-notification-design.md) |

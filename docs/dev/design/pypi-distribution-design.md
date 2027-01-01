@@ -3,7 +3,7 @@
 > 文档类型：分发设计
 > 状态：已发布（0.10.0，2026-12-24；含账本 V2 拍摄时间偏移模型、可选 timezone 扩展、Timezone Docker 镜像变体与镜像瘦身）
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-27
+> 最后更新：2027-01-01
 > 读者：维护者、发布负责人
 >
 > 相关文档：
@@ -67,7 +67,7 @@
 ## 4. 版本号策略
 
 - 采用 `MAJOR.MINOR.PATCH`，0.x 阶段 MINOR 允许包含行为变化；
-- 版本号在 `pyproject.toml` 的 `version` 与 `src/nas_photosync/core/version.py::__version__` 双处同步维护，不一致由测试和 `devtools/checks/check-version.py` 拦截；`__init__.py` 只做 re-export；
+- 版本号在 `pyproject.toml` 的 `version` 与 `src/nas_photosync/core/version.py::__version__` 双处同步维护，不一致由测试和 `devtools/checks/check-version.py` 拦截；`__init__.py` 重新导出 `__version__` 并提供 `console_scripts` 入口 `main()`（延迟导入 CLI）；
 - Git tag 固定为 `v<version>`，发布 workflow 校验 tag 与版本一致，且 tag 提交位于 `master` 历史；
 - 不引入 `hatch-vcs` 或动态版本：`uv_build` 不支持 `dynamic = ["version"]`，为保持后端简单，继续使用静态版本 + 一致性检查，不做全自动版本号推导；
 - 首个 PyPI 版本定为 0.5.1（Python 3.12 支持、打包完善、`system` 命令，足以区别于仅源码可用的 0.4.0），其后版本沿用同一流程发布，当前版本 0.10.0（2026-12-24 已发布）。
@@ -103,7 +103,7 @@ webdav = ["httpx>=0.29,<1"]
 - 基础安装不安装 `httpx` 与 `timezonefinder` 及其传递依赖；相关功能源码仍随基础 wheel 分发，不拆独立发行包；
 - `media/timezone.py` 只在需要按 GPS 坐标查询时区时延迟导入 `timezonefinder`；未安装时按 EXIF 偏移、GPS 时钟差、同相机会话和默认时区等内置来源继续工作，`doctor --offline` 报告 `timezone_extra` 状态；
 - `target/webdav.py` 顶层不导入 httpx，只在构造后端时延迟导入；缺失时抛出带 `pip install 'nas-photosync[webdav]'` 提示的错误；`doctor --offline` 在 `backend: webdav` 时报告可选依赖缺失，`--help`、`config init` 与 `sftp`/`local` 流程不受影响；
-- `devtools/release/check-wheel.py` 检查 `Provides-Extra: webdav` / `timezone`、带对应 `extra == ...` marker 的 `Requires-Dist`，并确认基础依赖不含 `httpx` 与 `timezonefinder`；CI/发布分别验证基础安装、`[webdav]` 与 `[timezone]` 安装；
+- `devtools/release/check-wheel.py` 检查 `Provides-Extra: webdav` / `timezone`、带对应 `extra == ...` marker 的 `Requires-Dist`，并确认基础依赖不含 `httpx` 与 `timezonefinder`；CI 与发布 workflow 只冒烟基础安装，`[webdav]` 与 `[timezone]` 的干净环境安装验证按 [`../release.md`](../release.md) 发布前步骤由维护者手工执行；
 - 默认 Docker 镜像保持基础安装，不自动增加镜像体积，也不预装 `timezone` extra（使用内置后备偏移来源）；官方同时发布带 `[timezone]` extra 的 Timezone 镜像变体（`WITH_TIMEZONE=1` 构建，tag 追加 `-timezone`；会引入 `timezonefinder`、`numpy` 等依赖，镜像体积更大）；容器内原生 WebDAV 通过 `WITH_WEBDAV=1` 自行构建，不发布官方 `-webdav` 镜像 tag，两者可组合本地构建。
 
 协议语义、配置与实机验收见 [`webdav-backend-design.md`](webdav-backend-design.md) 与 [`../test-plans/fnos-webdav-test-plan.md`](../test-plans/fnos-webdav-test-plan.md)。
@@ -157,7 +157,7 @@ PyPI 用户没有仓库目录，源码脚本 `scripts/install-udev.sh` 依赖项
 
 关键约束：
 
-- 仅 Linux；其他平台返回 2 并说明不支持；需要 root，非 root 提示 `sudo`，`--dry-run` 允许非 root 预览；
+- 仅 Linux；其他平台返回 2 并说明不支持；写操作需要 root，非 root 提示 `sudo`；`system status` 与 `--dry-run` 不需要 root；
 - 通过 `SUDO_USER` 解析运行用户，无法确定时要求显式 `--user`；可执行文件优先 `--executable`，其次 `shutil.which("nasphotosync")`，最后 `sys.argv[0]`；渲染后的 unit 使用绝对可执行文件路径，禁止写入相对路径，不再依赖仓库 `.venv`；
 - 安装前目标文件存在且内容不同时先备份为 `.bak.<时间戳>`；卸载只删除本工具管理的固定路径，不删除配置、账本、照片；所有写操作支持 `--dry-run`；
 - 命令失败返回 1，参数/平台/权限错误返回 2；用户可见文案走 `tr()`，日志保持英文。

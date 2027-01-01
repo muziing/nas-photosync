@@ -2,7 +2,7 @@
 
 > 文档类型：功能设计
 > 状态：当前
-> 最后更新：2026-12-23
+> 最后更新：2027-01-01
 > 适用平台：Linux 桌面、无头 Linux、Windows（声音与 watch 通知）
 > 读者：维护者、贡献者、需要理解反馈降级链与失败隔离的开发者
 >
@@ -154,9 +154,9 @@ Linux 桌面与 udev 登录态、Windows 声音与通知已完成实机验证；
 
 ---
 
-## 8. 待决问题与后续扩展
+## 8. 已实现边界与后续扩展
 
 - 通知停留时间在 Linux 与 Windows 上都只能近似控制。
 - Windows Toast 在未注册 AUMID 时会被系统静默丢弃，因此发送前检查注册状态并回退气泡；回退气泡在系统中显示为 PowerShell 名称，不带 NAS PhotoSync 图标。不做 AUMID 注册（需要创建带应用 ID 的开始菜单快捷方式）；通知标题本身已带项目前缀，足以识别来源。
-- 已实现本地反馈诊断命令 `nasphotosync feedback-test`（状态模型、退出码、JSON schema 与 `--check-only` 语义见第 4.4 节，用户用法见 [`../../user/commands.md`](../../user/commands.md) 与 [`../../user/notifications.md`](../../user/notifications.md)）。诊断结果只表示测试已交给所选后端或后端可用，不能保证用户实际看到/听到提示，尤其是 Windows Toast/通知中心；现场排查仍需以屏幕/听感与日志为准。后续如扩展更多通道或审计后端，应保持 JSON 字段只追加、状态值稳定不翻译。
+- 已实现能力边界：本地反馈诊断命令 `nasphotosync feedback-test`（状态模型、退出码、JSON schema 与 `--check-only` 语义见第 4.4 节，用户用法见 [`../../user/commands.md`](../../user/commands.md) 与 [`../../user/notifications.md`](../../user/notifications.md)）。诊断结果只表示测试已交给所选后端或后端可用，不能保证用户实际看到/听到提示，尤其是 Windows Toast/通知中心；现场排查仍需以屏幕/听感与日志为准。后续如扩展更多通道或审计后端，应保持 JSON 字段只追加、状态值稳定不翻译。
 - 远距离/无头场景通过独立的 `hooks.commands` 外部命令钩子接入推送服务，见 [`command-hooks-design.md`](command-hooks-design.md)；不内置服务适配器，也不与桌面通知开关共用配置。
