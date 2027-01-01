@@ -1,5 +1,7 @@
 site_name: NAS PhotoSync
 site_description: 相机 SD 卡照片/视频自动同步到 NAS 的工具的文档
+extra:
+  site_description_en: Documentation for the tool that automatically syncs photos and videos from camera SD cards to a NAS
 # 文档站点域名，用于生成正确的 canonical / sitemap
 site_url: https://nas-photosync.muzing.top/
 repo_url: https://github.com/muziing/nas-photosync
@@ -17,6 +19,7 @@ extra_css:
 # 仓库内部文档与本地归档不发布到文档站点
 exclude_docs: |
   /README.md
+  /i18n/**
   /dev/archive/**
 
 theme:
@@ -85,8 +88,8 @@ plugins:
             账本、缓存与恢复: Ledger, Cache, and Recovery
             故障排查: Troubleshooting
             开发者文档: Developer Documentation
-            开发入门: Getting Started
-            开发文档入口: Developer Documentation
+            开发入门: Developer Setup
+            开发文档入口: Developer Docs Home
             开发手册: Development Handbook
             架构: Architecture
             测试手册: Testing Handbook
@@ -120,6 +123,7 @@ plugins:
             Windows 回归测试计划: Windows Regression Test Plan
             NAS Docker 验收计划: NAS Docker Test Plan
             fnOS WebDAV 验收计划: fnOS WebDAV Test Plan
+            功能冒烟测试计划: Functional Smoke Test Plan
 
 nav:
   - 首页: index.md

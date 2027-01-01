@@ -3,7 +3,7 @@
 > Document type: Platform installation guide
 > Status: Current
 > Platforms: Linux desktop (systemd, udisks2)
-> Last updated: 2026-12-23
+> Last updated: 2027-01-01
 
 This page covers the two Linux desktop modes:
 
@@ -88,7 +88,10 @@ Common options:
 
 Repeated installation is idempotent; changed files are backed up as
 `.bak.<timestamp>`. Source checkouts can still use
-`sudo scripts/install-udev.sh`, which installs the same content. Uninstall:
+`sudo scripts/install-udev.sh`: it uses the same templates and placeholder contract
+as `system install-udev`, but `ExecStart` points to the project `.venv` and the
+backup/idempotency implementation may differ; prefer `system install-udev`.
+Uninstall:
 
 ```bash
 sudo "$(command -v nasphotosync)" system uninstall-udev

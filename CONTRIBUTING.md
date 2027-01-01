@@ -4,7 +4,7 @@
 
 感谢你关注 NAS PhotoSync。本文说明如何搭建开发环境、修改代码、运行测试和提交变更。
 
-> 在开始修改前，请先阅读 [`AGENTS.md`](AGENTS.md)、[`docs/dev/development.md`](docs/dev/development.md) 和[`docs/dev/architecture.md`](docs/dev/architecture.md)。项目使用中文文档和中文注释；代码风格统一由 Ruff 处理，不使用 black、flake8 或 isort 独立命令。
+> 在开始修改前，请先阅读 [`AGENTS.md`](AGENTS.md)、[`docs/dev/development.md`](docs/dev/development.md) 和 [`docs/dev/architecture.md`](docs/dev/architecture.md)。项目使用中文文档和中文注释；代码风格统一由 Ruff 处理，不使用 black、flake8 或 isort 独立命令。
 
 ---
 
@@ -12,6 +12,7 @@
 
 - Python 3.12+（本地开发推荐 3.14）
 - [uv](https://docs.astral.sh/uv/)
+- `shellcheck`（Linux/macOS，用于 shell 脚本静态检查；不在 `uv` 依赖中，需单独安装，未安装时相关检查会提示跳过，安装方式见 [`docs/dev/development.md`](docs/dev/development.md) §2.1）
 - OpenSSH Client（`ssh`、`sftp`、`ssh-keygen`；仅 `backend: sftp` / SFTP 相关测试需要）
 - Linux 开发 udev 功能时需要 systemd；只开发 `watch` 模式不需要 root
 - Windows 开发 `watch` 模式需要系统 OpenSSH Client

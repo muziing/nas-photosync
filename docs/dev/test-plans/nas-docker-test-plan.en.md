@@ -1,8 +1,8 @@
 # NAS Docker Real-Device Acceptance Guide
 
 > Document type: Real-device acceptance guide
-> Status: Executed (2026-12-14 fnOS first round; 2026-12-18 optional WebDAV image content check; 2026-12-19 SEC-09 image pinning and isolation smoke; 2026-12-20 SEC-14 Compose process count limit and release tag contract; 2026-12-24 optional Timezone image content check and official Timezone variant release contract)
-> Last updated: 2026-12-24
+> Status: Executed (2026-12-14 initial fnOS round; 2026-12-18 optional WebDAV image content check; 2026-12-19 SEC-09 image pinning and isolation smoke test; 2026-12-20 SEC-14 Compose process limit and release tag contract; 2026-12-24 optional Timezone image content check, official Timezone variant release contract, and post-release GHCR attestation review for 0.10.0)
+> Last updated: 2027-01-01
 > Audience: Maintainers, developers who need to reproduce NAS container deployments
 >
 > Related documentation:
@@ -52,7 +52,7 @@ Do not write to the production ledger: Use a production ledger copy for real-car
 | D-05 | doctor --offline --json | All tests passed; exit code 0 | Pass |
 | D-05b | Optional WebDAV image content | Default image does not include httpx; WITH_WEBDAV=1 image can import httpx; official -webdav tag is not published | Local validation passed; CI smoke test integrated |
 | D-05c | SEC-09 image fixed and isolated for smoke testing | Base image has fixed digest, locked installation, and program directory non-writable by runtime user; isolation mode image passes inspection; compose enforces read-only root filesystem/drops capability/tmpfs/no-new-privileges, and container internal doctor check passes | Development machine local validation passed (not retested long-term on actual NAS) |
-| D-05d | SEC-14 Compose process count limit and release tag contract | compose example limits process count and config passes; release workflow uses PEP 440 tags with latest=auto, publishes only v* tags, publish validates tag ancestry matches version, and enables provenance/SBOM | Local static contract and compose configuration verification passed (no actual GHCR publishing or online attestation verification triggered). |
+| D-05d | SEC-14 Compose process count limit and release tag contract | compose example limits process count and config passes; release workflow uses PEP 440 tags with latest=auto, publishes only v* tags, publish validates tag ancestry matches version, and enables provenance/SBOM | Local static contract and compose configuration verification passed; after the 0.10.0 release on 2026-12-24, GHCR default and Timezone tag groups were verified to have matching digests and include attestation manifests |
 | D-05e | Optional Timezone image content and release | Default image does not include timezonefinder; WITH_TIMEZONE=1 image can import timezonefinder and timezonefinder_available() is true, and does not include httpx; officially publishes `<version>-timezone` / `<major>.<minor>-timezone` / `:latest-timezone` variants (pre-releases only publish `<version>-timezone`); CI smoke builds the Timezone variant | Local validation passed; CI smoke and release contract integrated |
 
 Reproducing key commands (build machine performs building, NAS executes the remaining steps):
@@ -120,7 +120,7 @@ Hot-plug observation: After the same card is reinserted, the mount name may chan
 | ARM64 image | Not built |
 | Large file/video uploads and long-running operations | Unverified |
 | Complete Status Recovery After Container Rebuild | Partially verified (host_id remains unchanged) |
-| GHCR release tag/attestation online behavior | Local verification workflow: static contract and compose configuration; online attestation review records to be supplemented |
+| GHCR release tag/attestation online behavior | After the 0.10.0 release on 2026-12-24, default and Timezone tags were verified to have matching digests and include attestation manifests; other versions and failure/rollback scenarios were not individually exercised |
 | GUI operations only | Not accepted according to GUI process |
 | Native SMB/FTP backend | Clearly not done; use WebDAV or OS mount + local |
 | Cross-host target lock, multi-card queue | Not implemented |

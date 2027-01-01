@@ -3,7 +3,7 @@
 > 文档类型：用户文档入口
 > 状态：当前
 > 读者：使用 NAS PhotoSync 同步相机照片的用户
-> 最后更新：2026-12-24
+> 最后更新：2027-01-01
 
 > **在线文档站点**：<https://nas-photosync.muzing.top/>（中文；英文入口 <https://nas-photosync.muzing.top/en/>）。
 
@@ -63,7 +63,7 @@
 
 - 只有一台常用电脑：Linux 选桌面安装，Windows 选 Windows 安装；
 - 想让 NAS 自己读卡：读卡器能插在 NAS 上且支持 Docker，选 NAS Docker；否则在常用电脑上运行；
-- 不想配置 SSH：优先按 `configuration.md` 第 4.3 节使用 `backend: webdav`；如果系统已经挂载 NAS 目录，也可以使用 `backend: local`。原生 SMB/FTP 后端不提供。
+- 不想配置 SSH：优先按 [`configuration.md`](configuration.md) 第 4.3 节使用 `backend: webdav`；如果系统已经挂载 NAS 目录，也可以使用 `backend: local`。原生 SMB/FTP 后端不提供。
 
 > 无论哪种方式，如果使用 SSH/SFTP，都需要先准备 NAS 账号、目录和 SSH 密钥，见 [`install-nas.md`](install-nas.md)。使用本地目录（`backend: local`）可跳过 SSH，但仍需要可写的照片目录和账本目录。
 
@@ -141,8 +141,8 @@
 | `watch` | “等待相机卡”的命令：启动后等一张卡出现，同步完成后退出（加 `--loop` 则继续等待下一张卡） |
 | udev / systemd | Linux 的系统服务机制，用来实现插卡自动触发和定时维护；按文档安装即可 |
 | Docker | 容器运行方式；适合在 NAS 上长期运行，不需要在 NAS 上直接安装 Python |
-| `verify-card` | 只读核验命令：逐文件确认卡片内容是否已安全备份 |
-| `preview` | 完全离线的本地预览命令：扫描、分类并预览目标路径，不访问 NAS、不写业务状态（仅可能创建或更新本地操作锁与日志） |
+| `verify-card` | 只读核验命令：不修改卡和 NAS 账本，逐文件确认卡片内容是否已安全备份（本地缓存/日志可能更新） |
+| `preview` | 完全离线的本地预览命令：扫描、分类并预览目标路径，不访问 NAS，不修改清单/账本/outbox 等业务状态（缺失配置时可能生成配置骨架，并可能创建或更新本地操作锁、日志与缓存权限异常标记） |
 
 ---
 

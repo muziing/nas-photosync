@@ -3,7 +3,7 @@
 > Document type: Development Document / Technical Manual
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-27
+> Last updated: 2027-01-01
 > Audience: Maintainers, contributors, and developers who need to debug locally or extend NAS PhotoSync
 >
 > Related documentation:
@@ -39,7 +39,8 @@ Recommended reading order: Root README → this document → `architecture.md` �
 ### 2.1 Environmental Requirements
 
 - Python 3.12+ (`requires-python = ">=3.12"`); 3.14 is recommended for local development. CI: both Linux and Windows cover 3.12/3.13/3.14.
-- Use [uv](https://docs.astral.sh/uv/) to manage virtual environments and dependencies.
+- Use [uv](https://docs.astral.sh/uv/) to manage virtual environments and dependencies; 0.13.14 is recommended (matching the version pinned by CI/setup-uv), as older versions may be incompatible with the pinned `uv_build` and fail the `uv build --no-build-isolation` sdist build.
+- `shellcheck` is used for static analysis of shell scripts in pre-commit and `tests/integration/test_scripts.py`; it is not part of the Python dependencies managed by `uv` and must be installed separately through the system package manager (for example, Debian/Ubuntu: `sudo apt install shellcheck`, Fedora/RHEL: `sudo dnf install shellcheck`, Arch: `sudo pacman -S shellcheck`, macOS: `brew install shellcheck`). When it is not installed, the related hook and tests print a skip notice and continue (Windows also skips); install it first if you need the full local quality gate.
 - Linux development with udev auto-trigger requires systemd; developing only `watch` does not require root.
 - Windows development with an SFTP backend requires the system OpenSSH Client (`ssh`, `sftp`, `ssh-keygen`); `local` does not require SSH; `webdav` requires the optional dependency `httpx` (already included in the dev group, or can use `uv sync --extra webdav`); the optional `[timezone]` extra provides `timezonefinder` (already included in the dev group, or can use `uv sync --extra timezone`) and falls back to built-in offset sources when absent.
 
@@ -50,7 +51,7 @@ uv sync
 pre-commit install
 ```
 
-`uv sync` Run `uv.lock` to install runtime and development dependencies. The project exclusively uses official PyPI; see the root directory `uv.toml` for configuration. When a mirror or proxy is required, environment variables such as `UV_DEFAULT_INDEX`, `HTTPS_PROXY` / `ALL_PROXY` can be used to override.
+`uv sync` installs runtime and development dependencies according to `uv.lock`. The project uses official PyPI exclusively; see `uv.toml` in the repository root for configuration; when a mirror or proxy is needed, environment variables such as `UV_DEFAULT_INDEX`, `HTTPS_PROXY` / `ALL_PROXY` can override it.
 
 > `uv sync` / `uv sync --locked` by default installs only the `dev` group and not the `docs` group; before running `mkdocs serve` / `mkdocs build --strict` execute `uv sync --locked --group docs` first, otherwise `Unrecognised theme name: 'material'` may be reported.
 
@@ -94,7 +95,7 @@ Quality gates:
 - `mypy` uses `strict = true`; test code is relaxed via overrides.
 - `devtools/checks/check-docstrings.py` requires 100% coverage of Chinese docstrings for modules, classes, and functions (including dunder and nested functions).
 - `devtools/checks/check-version.py` verifies that `pyproject.toml` and `core/version.py` versions match.
-- Local pre-commit hooks uniformly invoke the project environment via `uv run --locked` to ensure compatibility across Linux and Windows; `pytest` is invoked by `devtools/checks/run-precommit-pytest.py` (utilizing `-n auto --dist loadfile` multi-core parallelism, with `PYTHONUTF8=1` configured, and on Windows following CI policies to use `--no-cov` while bypassing coverage gates), and `shellcheck` prompts a skip on Windows or when not installed, as indicated by `devtools/checks/run-shellcheck.py`.
+- Local pre-commit hooks uniformly invoke the project environment via `uv run --locked` to ensure compatibility across Linux and Windows; `pytest` is invoked by `devtools/checks/run-precommit-pytest.py` (utilizing `-n auto --dist loadfile` multi-core parallelism, with `PYTHONUTF8=1` configured, and on Windows following CI policies to use `--no-cov` while bypassing coverage gates), and `shellcheck` prompts a skip on Windows or when not installed, as indicated by `devtools/checks/run-shellcheck.py` (see §2.1 for installation).
 - Ruff handles import sorting, checking, and formatting, with a line width of 88 and double quotes; this project does not use independent black/flake8/isort commands.
 - Documentation links, site navigation, and architectural constraints are checked by `tests/test_docs_links.py`, `tests/test_docs_site.py`, `tests/test_architecture.py`.
 - `translate_docs.py --check --all` does not access the network; it verifies that the English mirror corresponding to the Chinese document in `docs/dev/` exists and matches the rendering result of `docs/i18n/tm/zh-en.po`; this command, along with `check-docs.py` and link checking, is integrated into pre-commit and CI.
@@ -135,7 +136,7 @@ The complete package structure, module responsibilities, and dependency directio
 | Synchronization Phases and Results Summary | `sync/pipeline.py`, `sync/planning.py`, and `sync/` phase modules |
 | Configuration Loading, Defaults, and Validation | `app/config.py`, `config_defaults.py`, `config_parsers.py`, `config_models.py` |
 | Runtime Assembly and CLI Facade | `app/runtime.py`, `app/runner.py`, `app/services.py`, `app/hooks.py` |
-| Parameter Parsing and Command Implementation | `cli/parser.py`, `cli/commands/*.py`, `cli/context.py`, `cli/decorators.py` |
+| Parameter Parsing and Command Implementation | `cli/parser.py`, `cli/parser_common.py`, `cli/argparse_localization.py`, `cli/program_info.py`, `cli/parsers/*.py`, `cli/commands/*.py`, `cli/context.py`, `cli/decorators.py` |
 | Camera Card Recognition, Mounting, and Unmounting | `source/cardcheck.py`, `detector.py`, `cardid.py`, `mounts.py`, `lifecycle.py` |
 | udev automount/umount helper | `platforms/mounting.py`, `app/udev_mount.py`, `app/system.py`, drop-in within package `systemd/` |
 | Media Format, Metadata, Naming, and Timezone | `media/` (extension constants in `core/media.py`, secure hash primitives in `media/hashing.py`) |
@@ -168,8 +169,8 @@ The invocation entry point, runtime assembly, synchronization phases, and key de
 
 Derivation rules developers need to know:
 
-- `manifest_path` defaults to `state.database` under the same directory as `manifest.db`; `state.database` defaults to `state.dir/cache.db`.
-- `ledger_local_dir` / `ledger_outbox_dir` defaults to `state.dir` under `ledger/` and `outbox/`; `journal_dir` defaults to `state.dir/journal/`; `lock_path` defaults to `state.dir/nas-photosync.lock`; all can be overridden with `state.*`.
+- `state.database` defaults to `state.dir/cache.db`; `manifest_path` defaults to `manifest.db` in the same directory as `state.database`.
+- `state.ledger_dir` / `state.outbox_dir` default to `ledger/` and `outbox/` under `state.dir`; `journal_dir` and `lock_path` default to the parent directory of `state.ledger_dir` (`journal/` and `nas-photosync.lock`); all can be overridden with `state.*`.
 - `photo_root` / `ledger_root`: When `backend: local` occurs, prioritize `destination.local.photos_dir` / `ledger_dir`; otherwise, use `destination.photos_root` / `ledger_root`.
 - Value and enumeration parsing is centralized in `app/config_parsers.py` / `config_models.py`: illegal values usually trigger warnings and revert to default values; illegal numbers in `watch_settings()` will cause `watch` to return 2; `source.eject` only accepts `auto`/`always`/`never`; `destination.backend` only supports `sftp`/`local`/`webdav`; `transfer.verify.mode: auto` has been deprecated, triggering warnings and reverting `size`.
 - Historical placeholders for `source.policy`, `audit.hash_mode`, `destination.smb` / `destination.ftp` have been deprecated: warned and ignored during loading; `config migrate` can clean them up.
@@ -186,19 +187,20 @@ Derivation rules developers need to know:
 
 ## 6. CLI and Extensions
 
-Complete parameters, outputs, and exit codes are subject to [`../user/commands.md`](../user/commands.en.md). Command domains from a development perspective: `sync`/`watch`/`inspect` in `cli/commands/sync.py`, `preview` in `preview.py`, ledger commands in `ledger.py`, maintenance commands in `maintenance.py`, `verify-card` in `verify.py`, configuration in `config.py`, preflight in `doctor.py`, and system integration in `system.py`.
+Complete parameters, outputs, and exit codes are subject to [`../user/commands.md`](../user/commands.en.md). Command domains from a development perspective: `sync`/`watch`/`inspect` in `cli/commands/sync.py`, `preview` in `preview.py`, ledger commands in `ledger.py`, maintenance commands in `maintenance.py`, `verify-card` in `verify.py`, configuration in `config.py`, preflight in `doctor.py`, and system integration in `system.py`. `inspect` human-readable output lives in `cli/commands/inspect_output.py`, `audit` input parsing and filtering lives in `cli/commands/audit_filters.py`, and output construction/rendering for some command domains is split into the corresponding `cli/commands/*_output.py`, with the rest remaining in their command modules.
 
 Code responsibilities:
 
-- `cli/parser.py` defines only subcommands and parameters, without handling I/O.
+- `cli/parser.py` only assembles the top-level parser and injects command functions, without handling I/O.
+- `cli/parsers/` registers subcommands and parameters by business domain; shared parameter validation and the help footer live in `cli/parser_common.py`, while help and error message localization lives in `cli/argparse_localization.py`.
 - `cli/commands/` implements commands according to business domains; do not pile business logic in `cli/__init__.py`.
 - `cli/context.py` caches `Config` by parameter and re-merges interface languages after configuration loading.
-- `cli/output.py` provides assistance for constructing JSON/human-readable outputs; some command domain modules also directly construct outputs.
+- `cli/output.py` provides JSON/status helpers shared across commands; command-specific JSON and human-readable output is split into the corresponding `cli/commands/*_output.py` as needed, with unsplit output remaining in the command module.
 - `cli/decorators.py` provides blocking lock decorators for maintenance commands; `cmd_sync` manages non-blocking locks itself, as udev lock conflicts should be gracefully skipped with a return code of 0.
 
 New subcommands:
 
-1. Register subcommands and parameters in `cli/parser.py`, setting `func`.
+1. Register subcommands and parameters in the corresponding business-domain module under `cli/parsers/`, set `func`, and inject the command function in `cli/parser.py`.
 2. Implement `cmd_xxx(args)` in the corresponding domain module in `cli/commands/`, returning an integer exit code.
 3. Use `@_locked(blocking=True/False)` or explicit `operation_lock` when serialization is required.
 4. Obtain configurations via `cli.context.get_config(args)` before calling construction functions in `app.runtime` or facades in `app/services.py`; do not manually assemble SSH/ledger objects within commands.
@@ -266,8 +268,8 @@ The sole source for system integration templates is the `src/nas_photosync/udev/
 
 | Placeholder | `nasphotosync system` | Source-Based Installation Script |
 |---|---|---|
-| `@CLI_COMMAND@` | Absolute Path of Post-Installation `nasphotosync` | `< Project >/.venv/bin/python -m nas_photosync` |
-| `@CLI_BIN_DIR@` | Directory Containing Executables | `< Project >/.venv/bin` |
+| `@CLI_COMMAND@` | Absolute Path of Post-Installation `nasphotosync` | `<project>/.venv/bin/python -m nas_photosync` |
+| `@CLI_BIN_DIR@` | Directory Containing Executables | `<project>/.venv/bin` |
 | `@RUN_USER@` / `@RUN_GROUP@` | Run User/Primary Group | User/Primary Group of `SUDO_USER` |
 | `@RUN_HOME@` | Running user home directory | `SUDO_USER` home directory |
 | `@UDEV_HELPER@` | `/usr/libexec/nas-photosync/nas-photosync-udev-helper` | Same as left |

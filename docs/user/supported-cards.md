@@ -3,7 +3,7 @@
 > 文档类型：使用指南
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-23
+> 最后更新：2027-01-01
 
 NAS PhotoSync 不依赖读卡器型号，而是根据卡内内容判断是否为相机卡。本页说明识别规则、会接受和会拒绝的设备，以及如何用 `inspect` 排查。
 
@@ -30,9 +30,11 @@ NAS PhotoSync 不依赖读卡器型号，而是根据卡内内容判断是否为
 |---|---|---|
 | `strict` | udev 自动触发；`sync`/`preview` 无设备自动枚举 | DCF 媒体 + 完整相机 EXIF，或有效 HEIF/视频文件头；RAW 可降级 |
 | `balanced` | `watch` 自动枚举；`sync`/`preview` 显式指定 `DEVICE` | DCF 媒体即可；允许只有 DCF 目录的空相机卡 |
-| `manual` | 显式 `--mount-point` | 只要存在 `DCIM` 即可 |
+| `manual` | 显式 `--mount-point`；配置了 `source.mount_point` 的 `watch` / `watch --loop` | 只要存在 `DCIM` 即可（包括没有 DCF 子目录的空 `DCIM`） |
 
-`inspect` 会同时给出三种策略的结果，方便判断「为什么没有被识别」。
+配置 `source.mount_point` 时跳过自动发现：`sync` / `preview` 按各自默认策略 `strict` 校验，`watch` / `watch --loop` 使用 `manual` 策略。
+
+`inspect` 会同时给出三种策略的结果，方便判断「为什么没有被识别」；其退出码按 `balanced` 判定（0 表示至少一个卷被 `balanced` 识别为相机卡，1 表示未识别），即使 `manual` 为真也可能返回 1。
 
 ---
 
@@ -61,7 +63,7 @@ NAS PhotoSync 不依赖读卡器型号，而是根据卡内内容判断是否为
 ## 4. 不会识别的设备
 
 - 普通 U 盘（没有 `DCIM`，或 `DCIM` 下没有 DCF 目录）；
-- 只有空 `DCIM` 的普通 U 盘；
+- 只有空 `DCIM`（没有 DCF 子目录）的普通 U 盘：`strict` / `balanced` 不识别；显式 `--mount-point` 的 `manual` 策略会接受；
 - DCF 目录中只有 `notes.txt` 等非媒体文件的 U 盘；
 - 移动硬盘、网络盘、系统盘；
 - 手机 `DCIM/Camera` 等非 DCF 结构目录；
@@ -76,6 +78,7 @@ NAS PhotoSync 不依赖读卡器型号，而是根据卡内内容判断是否为
 ## 5. 空卡与只有辅助文件的卡
 
 - 有 DCF 子目录、但完全没有照片：`balanced` / `manual` 视为相机卡，进入同步流程并报告「无照片」；
+- 只有空 `DCIM` 而没有 DCF 子目录：仅 `manual` 视为相机卡，`strict` / `balanced` 不识别；
 - DCF 目录中只有相机辅助文件（`.dat` 等）：同样允许；
 - DCF 目录中存在未知文件（例如 `notes.txt`）：`balanced` 不再把空目录视为相机卡，避免普通 U 盘误判。
 
@@ -89,13 +92,13 @@ NAS PhotoSync 不依赖读卡器型号，而是根据卡内内容判断是否为
 - HEIF/HEIC/HIF 已支持传输级同步，不做解码或格式转换；
 - `DCIM` 内 MP4/MOV/M4V/MTS/M2TS 已支持；MTS/M2TS 时间暂按文件 mtime；
 - 混合 JPG/视频/HEIF 卡已在 Nikon Z50 II 实机通过；纯 HEIF-only 或纯视频卡仍待实机验收；
-- RAW/视频与其他受支持媒体共用 L0/L1 快速跳过；首次出现或新文件仍走完整SHA-256。
+- RAW/视频与其他受支持媒体共用 L0/L1 快速跳过；首次出现或新文件仍走完整 SHA-256。
 
 ---
 
 ## 7. 用 `inspect` 排查
 
-用只读的 `nasphotosync inspect` 诊断识别结果，不访问 NAS；命令参数、输出字段与退出码见 [`commands.md`](commands.md) 第 4 节和第 12 节。排查时加 `--verbose` 查看更详细的拒绝原因、卡片标识以及卷标、卷标识、只读状态、系统盘判断与发现来源（设备、传输类型和文件系统默认也会显示）；自动枚举不到（包括被识别为固定盘的读卡器）时，显式传入挂载点或盘符会按 `manual` 策略检查。卷信息查询失败只显示 `-`，不会影响识别结果或退出码。
+用只读的 `nasphotosync inspect` 诊断识别结果，不访问 NAS；命令参数、输出字段与退出码见 [`commands.md`](commands.md) 第 4 节和第 12 节。人类可读输出会显示 strict / balanced / manual 三种判定和 `balanced` 的拒绝原因；加 `--verbose` 额外显示卡片标识以及卷标、卷标识、只读状态、系统盘判断与发现来源（设备、传输类型和文件系统默认也会显示），但不会展开另外两种策略的 reason；完整三种策略的拒绝原因请用 `--json` 查看。自动枚举不到（包括被识别为固定盘的读卡器）时，显式传入挂载点或盘符会按 `manual` 策略检查；此时退出码仍按 `balanced` 判定，`manual` 为真但 `balanced` 为假时仍返回 1。卷信息查询失败只显示 `-`，不会影响识别结果或退出码。
 
 ---
 

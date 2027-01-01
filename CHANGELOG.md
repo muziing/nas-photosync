@@ -2,6 +2,24 @@
 
 本文件记录用户可见的变化。格式参考[Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循`MAJOR.MINOR.PATCH`；0.x 阶段的 MINOR 版本可能包含行为调整。只记录软件行为与分发变化；文档同步随对应功能交付，不单列条目。
 
+## [Unreleased]
+
+### 新增
+
+- 新增全局 `--license` 选项：输出 `GPL-3.0-or-later` 标识、版权声明、GPL 简短声明与完整许可证链接后直接退出，不读取配置、不访问 NAS、不触发默认 `sync`；
+- 各级 `--help` 末尾新增在线文档、源码仓库与许可证标识，并根据界面语言选择中文根路径或英文 `/en/` 文档地址。
+
+### 变更
+
+- `--version` 在保持首行 `nasphotosync X.Y.Z` 稳定的前提下，追加版权、许可证标识、自由软件声明与无担保提示；
+- 为所有子命令补充用途描述，并在 `ledger`、`config`、`system` 等命令组未指定子命令时输出当前层级帮助（退出码 2）；`ledger import` 未指定 `--from-nas` 时改为在参数解析阶段直接报错。
+
+### 修复
+
+- 修复中文界面下 argparse 自动生成的帮助标题、`-h/--help` 说明与参数错误仍显示英文的问题；
+- 修复 `doctor` 人类可读输出与 `config init` / `config migrate` 用户可见提示未按界面语言本地化的问题；`doctor --json` 稳定字段与日志保持英文；
+- 修复 `fast_skip.known` 写成未加引号的 YAML `off`（被解析为布尔 `false`）时告警并回退 `auto` 的问题，现在与 `source.card_id` 等字段一致按 `off` 处理。
+
 ## [0.10.0] - 2026-12-24
 
 ### 变更
@@ -219,6 +237,7 @@
 
 <!-- 版本对比链接；0.5.0 未打 tag，使用其发布提交 df88e63 作为边界 -->
 
+[Unreleased]: https://github.com/muziing/nas-photosync/compare/v0.10.0...master
 [0.10.0]: https://github.com/muziing/nas-photosync/compare/v0.9.1...v0.10.0
 [0.9.1]: https://github.com/muziing/nas-photosync/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/muziing/nas-photosync/compare/v0.8.0...v0.9.0

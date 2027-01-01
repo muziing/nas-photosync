@@ -3,7 +3,7 @@
 > 本文件面向在本仓库工作的 AI agent 和贡献者，说明项目背景、代码地图、
 > 必须遵守的规则和常见坑。
 >
-> 最后更新：2026-12-24
+> 最后更新：2027-01-01
 >
 > 如果本文件与全局 `~/.config/opencode/AGENTS.md` 冲突，以本文件为准。
 > 特别注意：**本项目使用 Ruff，不使用 black / flake8 / isort 独立命令。**
@@ -42,7 +42,7 @@ NAS PhotoSync 把相机 SD 卡中的照片和视频同步到 NAS：
 | 开发环境、常用命令、代码结构、扩展步骤 | `docs/dev/development.md`（命令与质量门禁唯一权威：§2.3） |
 | 测试分层、替身、实机验收入口 | `docs/dev/testing.md` |
 | Windows 编码实现与测试/CI 兼容规则 | `docs/dev/windows-compat.md` |
-| 安全加固完成基线、阶段与安全边界 | `docs/dev/security-hardening.md`、`docs/dev/roadmap.md` §4.4 |
+| 安全加固完成基线、阶段与安全边界 | `docs/dev/security-hardening.md`、`docs/dev/roadmap.md` §4.3 |
 | 包结构、依赖方向、运行时装配 | `docs/dev/architecture.md` |
 | 账本数据模型、删除/恢复、对账/审计 | `docs/dev/design/ledger-design.md` |
 | 快速跳过 L0/L1/L2、漏传边界 | `docs/dev/design/fast-skip-design.md` |
@@ -121,7 +121,7 @@ cli       → app, core
 - `cli/` 只依赖 `app/` 和 `core/`，不直接依赖 `source/`、`ledger/`、`platforms/`、`sync/`；
 - `media/` 不导入 `source/`；
 - `target/`、`ledger/` 不导入 `media/`；WebDAV 通过可选 extra
-  `nas-photosync[webdav]` 延迟加载 `httpx`，测试使用 `tests/target/webdav_fake.py`内存 fake 服务端，不访问真实 NAS；
+  `nas-photosync[webdav]` 延迟加载 `httpx`，测试使用 `tests/target/webdav_fake.py` 内存 fake 服务端，不访问真实 NAS；
 - 只有 `app/runtime.py` 可以同时依赖所有组件并装配真实实现；
 - `sync/pipeline.py` 不创建配置、不初始化日志、不装配真实组件；
 - 包级不得有循环依赖。`tests/test_architecture.py` 会检查依赖方向和无环。
@@ -204,7 +204,7 @@ cli       → app, core
 
 ### 7.2 新增/修改 CLI 命令或参数
 
-1. `src/nas_photosync/cli/parser.py` 注册子命令和参数；
+1. 在 `src/nas_photosync/cli/parsers/` 对应业务域模块注册子命令和参数，并在 `src/nas_photosync/cli/parser.py` 注入命令函数；共享参数辅助放 `cli/parser_common.py`；
 2. 在 `cli/commands/` 对应域模块实现 `cmd_xxx(args)`；
 3. 需要串行化时使用 `@_locked` 或 `operation_lock`；
 4. 更新 `docs/user/commands.md`；
@@ -212,7 +212,7 @@ cli       → app, core
 
 ### 7.3 修改平台行为
 
-- Linux udev / systemd / 挂载：同时检查包内 `src/nas_photosync/udev/`、`src/nas_photosync/systemd/`（含 `nas-photosync-trigger@.service.d/50-automount.conf`）、`app/system.py`、`app/udev_mount.py`、`platforms/mounting.py`、`scripts/` 安装脚本（读取包内模板并共用占位符契约）、`source/mounts.py`、`source/` 和`docs/user/install-linux-*.md`；
+- Linux udev / systemd / 挂载：同时检查包内 `src/nas_photosync/udev/`、`src/nas_photosync/systemd/`（含 `nas-photosync-trigger@.service.d/50-automount.conf`）、`app/system.py`、`app/udev_mount.py`、`platforms/mounting.py`、`scripts/` 安装脚本（读取包内模板并共用占位符契约）、`source/mounts.py`、`source/` 和 `docs/user/install-linux-*.md`；
 - Windows 行为：检查 `platforms/` 分支、`docs/user/install-windows.md` 和`docs/dev/test-plans/windows-test-plan.md`；
 - 修改部署脚本后运行 `tests/integration/test_scripts.py`，确保 shellcheck、systemd/udev 语法和安装/卸载冒烟通过。
 
@@ -229,16 +229,16 @@ cli       → app, core
 - 用户可见文档放 `docs/user/`；
 - 开发/设计文档放 `docs/dev/`；
 - 设计放 `docs/dev/design/`，实机验收放 `docs/dev/test-plans/`；
-- 实施跟踪、会话日志、临时进度快照等过程文档不纳入版本控制；本地归档统一放`docs/dev/archive/`（已被 `.gitignore` 与 sdist 排除），不得作为当前实现依据；
+- 实施跟踪、会话日志、临时进度快照等过程文档不纳入版本控制；本地归档统一放 `docs/dev/archive/`（已被 `.gitignore` 与 sdist 排除），不得作为当前实现依据；
 - 新文档必须加入 `docs/README.md` 对应地图，并在 `docs/user/README.md` 或`docs/dev/README.md` 中建立入口；
 - `docs/` 下中文文档标题下保留元数据：文档类型、状态、最后更新（根门面文件与归档例外见 `docs/dev/README.md`）；
-- 站点内互相链接使用相对链接；引用不进入文档站点的仓库文件（如`docs/README.md`、`scripts/README.md`、`.github/workflows/*`）时使用 GitHub仓库绝对 URL，规则见 `docs/README.md` 第 8 节；
+- 站点内互相链接使用相对链接；引用不进入文档站点的仓库文件（如`docs/README.md`、`scripts/README.md`、`.github/workflows/*`）时使用 GitHub 仓库绝对 URL，规则见 `docs/README.md` 第 8 节；
 - **用户文档与开发文档必须中英双语**：中文是事实来源，英文镜像与中文同目录、以 `.en.md` 结尾（如 `docs/user/install-nas.en.md`、`docs/dev/development.en.md`），根入口英文为 `README.en.md`；开发文档英文镜像使用 `devtools/i18n/translate_docs.py --all` 结合 `docs/i18n/glossary.zh-en.yaml` 与标准 PO 翻译记忆 `docs/i18n/tm/zh-en.po` 增量维护，人工审核条目在 PO 中加 `reviewed` 标记；翻译完成后从 `tests/test_docs_links.py` 的 `PENDING_EN_TRANSLATIONS` 中删除对应条目；
 - 修改文档后按 `docs/dev/development.md` §2.3 运行链接检查、`devtools/checks/check-docs.py`、`devtools/i18n/translate_docs.py --check --all` 与 `mkdocs build --strict`。
 
 ### 7.6 修改打包或发布
 
-- 先读 [`docs/dev/design/pypi-distribution-design.md`](docs/dev/design/pypi-distribution-design.md)与 [`docs/dev/release.md`](docs/dev/release.md)；
+- 先读 [`docs/dev/design/pypi-distribution-design.md`](docs/dev/design/pypi-distribution-design.md) 与 [`docs/dev/release.md`](docs/dev/release.md)；
 - 版本号同时改 `pyproject.toml` 与 `src/nas_photosync/core/version.py`（推荐 `uv version --bump ...` 自动更新 `pyproject.toml` 与 `uv.lock`，再同步`version.py`；手动改 `pyproject.toml` 后必须运行 `uv lock`），然后运行`uv run python devtools/checks/check-version.py`；
 - 修改 wheel 内容、模板或 metadata 后运行 `uv sync --locked` 与`uv build --no-build-isolation`、`uv run python devtools/release/check-wheel.py dist/*.whl`、`uv run python devtools/release/check-sdist.py dist/*.tar.gz` 和`uv run --locked twine check dist/*`；
 - 发布、打 tag、push 都需要用户当次明确授权；默认只提交到本地分支。
@@ -311,8 +311,8 @@ refactor: 收敛配置解析与运行时装配
 ## 11. 常见坑
 
 - 全局指南提到 black/flake8，但本项目统一用 Ruff；不要运行或新增 black/flake8 配置；
-- `source.policy`、`audit.hash_mode` 与 `destination.smb` / `destination.ftp`占位已废弃；加载时会告警并忽略，`config migrate` 可清理；`transfer.verify.mode: auto` 已废弃，会告警并回退 `size`（不再按 `off`）；
-- 原生 SMB/FTP 后端已明确不做：NAS 不开 SSH 时用 `backend: webdav`，SMB/NFS用操作系统挂载 + `backend: local`；不要在文档中把它们写成待实现功能；
+- `source.policy`、`audit.hash_mode` 与 `destination.smb` / `destination.ftp` 占位已废弃；加载时会告警并忽略，`config migrate` 可清理；`transfer.verify.mode: auto` 已废弃，会告警并回退 `size`（不再按 `off`）；
+- 原生 SMB/FTP 后端已明确不做：NAS 不开 SSH 时用 `backend: webdav`，SMB/NFS 用操作系统挂载 + `backend: local`；不要在文档中把它们写成待实现功能；
 - `state.database`、`state.manifest` 是缓存，不是真相来源；`state.outbox_dir` 不能随意删；
 - `nasphotosync` 无子命令时等价于 `sync`，不是 `watch`；
 - 默认 `watch` 是单次模式；udev 模式需要卡已挂载；常驻用 `watch --loop`（主要面向 Linux/NAS 容器，Windows 不作为推荐目标）；

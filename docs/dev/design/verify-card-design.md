@@ -2,7 +2,7 @@
 
 > 文档类型：功能设计
 > 状态：已实现
-> 最后更新：2026-12-24
+> 最后更新：2027-01-01
 > 读者：维护者、贡献者、需要理解“格式化前是否安全”判定模型的开发者
 >
 > 相关文档：
@@ -127,7 +127,7 @@ quick 使用的清单由 `sync` 写入；`verify-card` 本身不更新清单，�
 
 ### 4.3 offline 模式
 
-`--offline` 不拉取 NAS 账本、不列 NAS 目录，只使用本地账本缓存：`present=1` 视为已知存在，但只能给 `likely_safe`；`present=0` 为 `missing_on_nas`，`not_safe`；`present=NULL` 为 `presence_unknown`，`incomplete`。无法校验远端大小，报告会提示未做大小核验。本地缓存为空或过旧时，结论最多是 `incomplete`。
+`--offline` 不拉取 NAS 账本、不列 NAS 目录，只使用本地账本缓存：`present=1` 视为已知存在，但只能给 `likely_safe`；`present=0` 为 `missing_on_nas`，`not_safe`；`present=NULL` 为 `presence_unknown`，`incomplete`。无法校验远端大小，报告会提示未做大小核验。本地缓存为空或过旧时，结论最多是 `incomplete`。离线模式仍会装配目标后端并校验其配置（如 WebDAV extra、密码文件），配置非法时返回退出码 2，但不发起网络请求。
 
 ---
 
@@ -229,7 +229,7 @@ quick 使用的清单由 `sync` 写入；`verify-card` 本身不更新清单，�
 | 卡片中途拔出 | `incomplete` / `source_changed` | 重新插入后重试 |
 | NAS 不可达 | `incomplete` / `nas_unreachable` | 检查网络/主机密钥，或用 `--offline` |
 | 账本段拉取不完整 | `incomplete` / `ledger_incomplete` | 不猜测；修复后重试 |
-| NAS 账本根丢失但本地镜像有段 | `incomplete` / `ledger_missing_on_nas` | 账本是真相；先恢复/重建账本 |
+| NAS 账本根丢失但本地镜像有段 | `incomplete` / `ledger_incomplete` | `detail` 指明远端账本根缺失；账本是真相，先恢复/重建账本 |
 | 被攻陷的 NAS 伪造账本、边车与同大小文件 | 可能误报 `safe` | 不提供可信备份证明 |
 | outbox 有未推送事件 | `incomplete` / `outbox_pending` | 先运行 `status` 推送 outbox |
 | 侧车文件存在 | 警告 | 不阻止 `safe`，但明确不覆盖 |
@@ -273,7 +273,7 @@ full 模式哈希使用独立安全打开与快照复核路径，而不是复用
 
 ## 10. 架构落点与实现入口
 
-`verify-card` 是只读编排，放在 `sync/` 层：它需要 media、source、storage、target、ledger，但不创建配置、不初始化日志、不装配真实组件。注意 `sync/verify.py` 负责同步过程中的滚动校验，与本功能无关；核验流程位于 `sync/card_verify.py`。纯模型在 `core/verify.py`，全卡扫描在 `media/scanner.py`，严格拉取在 `ledger/client.py`，装配在 `app/runtime.py`，CLI 门面在 `app/services.py`，命令与输出在 `cli/commands/verify.py` / `cli/output.py`。完整包结构与依赖方向见 [`../architecture.md`](../architecture.md)；具体函数签名以代码为准。
+`verify-card` 是只读编排，放在 `sync/` 层：它需要 media、source、storage、target、ledger，但不创建配置、不初始化日志、不装配真实组件。注意 `sync/verify.py` 负责同步过程中的滚动校验，与本功能无关；核验流程位于 `sync/card_verify.py`。纯模型在 `core/verify.py`，全卡扫描在 `media/scanner.py`，严格拉取在 `ledger/client.py`，装配在 `app/runtime.py`，CLI 门面在 `app/services.py`，命令与输出在 `cli/commands/verify.py` / `cli/commands/verify_output.py`。完整包结构与依赖方向见 [`../architecture.md`](../architecture.md)；具体函数签名以代码为准。
 
 ---
 

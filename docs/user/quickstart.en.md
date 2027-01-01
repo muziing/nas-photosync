@@ -3,7 +3,7 @@
 > Document type: Quick start guide
 > Status: Current
 > Platforms: Linux / Windows / NAS Docker
-> Last updated: 2026-12-24
+> Last updated: 2027-01-01
 
 This page is for first-time NAS PhotoSync users: install, configure, run preflight,
 and complete your first sync in order. Before starting, prepare the NAS account,

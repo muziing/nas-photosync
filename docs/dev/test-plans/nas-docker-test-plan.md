@@ -1,8 +1,8 @@
 # NAS Docker 实机验收指南
 
 > 文档类型：实机验收指南
-> 状态：已执行（2026-12-14 fnOS 首轮；2026-12-18 可选 WebDAV 镜像内容检查；2026-12-19 SEC-09 镜像固定与隔离冒烟；2026-12-20 SEC-14 Compose 进程数限制与发布标签契约；2026-12-24 可选 Timezone 镜像内容检查与官方 Timezone 变体发布契约）
-> 最后更新：2026-12-24
+> 状态：已执行（2026-12-14 fnOS 首轮；2026-12-18 可选 WebDAV 镜像内容检查；2026-12-19 SEC-09 镜像固定与隔离冒烟；2026-12-20 SEC-14 Compose 进程数限制与发布标签契约；2026-12-24 可选 Timezone 镜像内容检查、官方 Timezone 变体发布契约与 0.10.0 发布后 GHCR attestation 复核）
+> 最后更新：2027-01-01
 > 读者：维护者、需要复现 NAS 容器部署的开发者
 >
 > 相关文档：
@@ -52,7 +52,7 @@
 | D-05 | doctor --offline --json | 全部 ok，退出码 0 | 通过 |
 | D-05b | 可选 WebDAV 镜像内容 | 默认镜像不含 httpx；WITH_WEBDAV=1 镜像可导入 httpx；不发布官方 -webdav tag | 本地验证通过，CI 冒烟已接入 |
 | D-05c | SEC-09 镜像固定与隔离冒烟 | 基础镜像固定 digest、锁定安装、程序目录非运行用户可写；隔离模式镜像检查通过；compose 只读根文件系统/丢弃 capability/tmpfs/no-new-privileges，只读容器内 doctor 通过 | 开发机本地验证通过（未在真实 NAS 长跑复测） |
-| D-05d | SEC-14 Compose 进程数限制与发布标签契约 | compose 示例限制进程数且 config 通过；发布 workflow 使用 PEP 440 标签与 latest=auto，仅 v* tag 发布，publish 校验 tag 祖先与版本一致，启用 provenance/SBOM | 本地静态契约与 compose 配置验证通过（未触发真实 GHCR 发布或线上 attestation 校验） |
+| D-05d | SEC-14 Compose 进程数限制与发布标签契约 | compose 示例限制进程数且 config 通过；发布 workflow 使用 PEP 440 标签与 latest=auto，仅 v* tag 发布，publish 校验 tag 祖先与版本一致，启用 provenance/SBOM | 本地静态契约与 compose 配置验证通过；2026-12-24 0.10.0 发布后已复核 GHCR 默认与 Timezone 两组标签 digest 一致且包含 attestation manifest |
 | D-05e | 可选 Timezone 镜像内容与发布 | 默认镜像不含 timezonefinder；WITH_TIMEZONE=1 镜像可导入 timezonefinder 且 timezonefinder_available() 为真、不含 httpx；官方发布 `<version>-timezone` / `<major>.<minor>-timezone` / `:latest-timezone` 变体（预发布只发 `<version>-timezone`）；CI 冒烟构建 Timezone 变体 | 本地验证通过，CI 冒烟与发布契约已接入 |
 
 复现关键命令（构建机执行构建，NAS 执行其余步骤）：
@@ -120,7 +120,7 @@ docker compose run --rm nas-photosync --config /config/config.yaml doctor --offl
 | ARM64 镜像 | 未构建 |
 | 大文件/视频上传、长时间运行 | 未验证 |
 | 容器重建后的完整状态恢复 | 部分验证（host_id 保持） |
-| GHCR 发布标签/attestation 线上行为 | 本地验证 workflow 静态契约与 compose 配置；线上 attestation 复核记录待补 |
+| GHCR 发布标签/attestation 线上行为 | 2026-12-24 0.10.0 发布后已复核默认与 Timezone 标签 digest 一致且包含 attestation manifest；其他版本与异常/回滚场景未逐一演练 |
 | 仅图形界面操作 | 未按 GUI 流程验收 |
 | 原生 SMB/FTP 后端 | 明确不做；使用 WebDAV 或 OS 挂载 + local |
 | 跨主机目标锁、多卡队列 | 未实现 |

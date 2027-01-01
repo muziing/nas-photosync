@@ -3,7 +3,7 @@
 > Document type: Usage guide
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-24
+> Last updated: 2027-01-01
 
 This page explains how NAS PhotoSync decides whether a photo "has already been
 processed", and how to delete, restore, reconcile, audit and schedule
@@ -40,8 +40,11 @@ maintenance commands.
 The ledger identifies photos/videos by content hash and records the local
 capture time, UTC offset, and absolute UTC instant; GPS coordinates are used in
 memory only and never written to the ledger or logs. Ledger locations are paths
-relative to `destination.photos_root`; with `photos.layout: monthly` they include
-a `YYYY-MM/` prefix, while old flat paths remain valid.
+relative to the current destination backend photo root: `destination.photos_root`
+for remote backends, and `destination.local.photos_dir` for `local` (falling
+back to `destination.photos_root` when empty and that key is configured); with
+`photos.layout: monthly` they include a `YYYY-MM/` prefix, while old flat paths
+remain valid.
 
 ---
 
@@ -62,10 +65,12 @@ The ledger is append-only: restoring does not delete the old event but appends a
 
 ### 3.1 Verification, corruption and outbox safety
 
-- Every ledger segment has a `.sha256` checksum file. Normal pulls report and
+- Every ledger segment has a `.sha256` checksum file by default (newly pushed
+  segments omit it when `ledger.verify_segments: false`). Normal pulls report and
   skip segments with missing, malformed or mismatched checksums; strict pulls
-  such as `verify-card` always verify and ignore
-  `ledger.verify_segments: false`;
+  such as `verify-card` always require and verify sidecars, ignore
+  `ledger.verify_segments: false`, and fail with `incomplete` when sidecars are
+  missing;
 - The local ledger mirror verifies checksums before replay; mismatched segments
   are not applied, `ledger pull` tries to re-download them, and `rebuild` skips
   and reports them. Legacy mirror segments without checksum data are replayed
@@ -237,7 +242,7 @@ sudo "$(command -v nasphotosync)" system uninstall-timers
 Scheduled jobs and insert-triggered syncs share the same local operation lock:
 
 - a sync fails fast while a maintenance job is running;
-- a maintenance job waits for a running sync to finish;
+- a maintenance job waits for a running sync to finish (the read-only `ledger export` does not take the operation lock);
 - when the machine was off at the scheduled time, `Persistent=true` catches up
   after the next boot.
 
@@ -264,7 +269,8 @@ Result:
 
 - already uploaded photos are not uploaded again;
 - the next card insert hashes everything once because the manifest is empty;
-- `present` states are only refreshed by another `reconcile`.
+- `present` states can be refreshed by `reconcile`; when the remote is reachable,
+  `rebuild` also pulls the remote directory and refreshes `present`.
 
 Do not delete `outbox_dir` unless you are sure it holds no unpushed ledger
 events.

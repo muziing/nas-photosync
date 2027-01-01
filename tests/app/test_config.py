@@ -487,6 +487,13 @@ class TestConfig:
         assert config.full_hash_interval_days == 0
         assert config.verified_ttl_days == 0
 
+    def test_fast_skip_known_accepts_yaml_false_as_off(self, tmp_path):
+        """fast_skip.known 的 YAML 布尔 false 应等同于 off"""
+        path = tmp_path / "config.yaml"
+        path.write_text("fast_skip:\n  known: off\n", encoding="utf-8")
+        config = Config(config_path=str(path))
+        assert config.fast_skip_known == "off"
+
     def test_fast_skip_verified_ttl_days_reads_value(self, tmp_path):
         """verified_ttl_days 接受非负整数"""
         config = Config(config_path=str(tmp_path / "config.yaml"))

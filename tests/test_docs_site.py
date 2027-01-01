@@ -72,3 +72,89 @@ def test_merges_blockquote_and_list_continuations() -> None:
     result = hook.merge_cjk_soft_linebreaks(source)
     assert "> 引用第一行中文引用第二行中文" in result
     assert "- 列表第一行中文列表续行中文" in result
+
+
+def test_merges_bold_continuation_and_list_context() -> None:
+    """列表项内的 4 空格续行与粗体续行应合并，不误判为缩进代码块或新列表"""
+    hook = _load_hook()
+    source = (
+        "  - 列表第一行。**粗体续行**只询问并校验文件\n"
+        "    **出于隐私设计**，只校验文件\n"
+        "    路径；默认值为 `/Photos` 和\n"
+        "    `/.nas-photosync/ledger`；\n"
+    )
+    result = hook.merge_cjk_soft_linebreaks(source)
+    assert "只询问并校验文件**出于隐私设计**，只校验文件路径；" in result
+    assert "和\n    `/.nas-photosync/ledger`；" in result
+
+
+def test_preserves_space_at_cjk_ascii_boundary() -> None:
+    """中文与英文/行内代码之间的折行保留为空格，不能直接粘连"""
+    hook = _load_hook()
+    source = (
+        "- 配置：Windows\n"
+        "  跳过权限位检查；透传参数到\n"
+        "  `devtools/smoke/functional_smoke.py`。\n"
+    )
+    result = hook.merge_cjk_soft_linebreaks(source)
+    assert "Windows\n  跳过" in result
+    assert "透传参数到\n  `devtools/smoke/functional_smoke.py`" in result
+    assert "Windows跳过" not in result
+    assert "到`devtools" not in result
+
+
+def test_joins_at_chinese_punctuation_boundary() -> None:
+    """中文标点处的折行仍应无空格拼接"""
+    hook = _load_hook()
+    source = "中文句子。\nEnglish sentence。\n"
+    result = hook.merge_cjk_soft_linebreaks(source)
+    assert "中文句子。English sentence。" in result
+
+
+def test_nested_list_item_is_not_merged_into_previous_line() -> None:
+    """嵌套列表项是新列表项，不能并入上一行"""
+    hook = _load_hook()
+    source = "- 外层项目\n  - 嵌套项目\n"
+    result = hook.merge_cjk_soft_linebreaks(source)
+    assert result == source
+
+
+def test_metadata_block_ends_at_blank_line() -> None:
+    """元信息引用块后的空行之后，普通引用块仍应合并中文折行"""
+    hook = _load_hook()
+    source = (
+        "# 标题\n\n"
+        "> 文档类型：使用指南\n"
+        "> 状态：当前\n\n"
+        "> 引用第一行中文\n"
+        "> 引用第二行中文\n"
+    )
+    result = hook.merge_cjk_soft_linebreaks(source)
+    assert "> 文档类型：使用指南\n> 状态：当前\n" in result
+    assert "> 引用第一行中文引用第二行中文" in result
+
+
+def test_page_context_sets_english_description() -> None:
+    """英文页面在缺少页面描述时使用英文站点描述，中文页面保持不变"""
+    hook = _load_hook()
+
+    class _File:
+        locale = "en"
+
+    class _Page:
+        file = _File()
+        meta: dict[str, str] = {}
+
+    class _Config:
+        extra = {"site_description_en": "English description"}
+
+    page = _Page()
+    context = {"i18n_page_locale": "en"}
+    assert hook.on_page_context(context, page=page, config=_Config()) is context
+    assert page.meta == {"description": "English description"}
+
+    page_zh = _Page()
+    page_zh.file.locale = "zh"
+    page_zh.meta = {}
+    hook.on_page_context({}, page=page_zh, config=_Config())
+    assert page_zh.meta == {}

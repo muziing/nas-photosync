@@ -2,7 +2,7 @@
 
 > 文档类型：文档总索引
 > 状态：当前
-> 最后更新：2026-12-24
+> 最后更新：2027-01-01
 
 本文是 NAS PhotoSync 的文档地图，按读者角色和任务分流。用户文档和开发文档已经分到两套目录，避免把设计文档当用户手册，也避免在多个文档中寻找同一个事实。
 
@@ -83,7 +83,7 @@ docs/
 | [`user/supported-cards.md`](user/supported-cards.md) | 会识别/会拒绝的设备、识别策略、RAW 现状 |
 | [`user/troubleshooting.md`](user/troubleshooting.md) | 按症状排障 |
 
-以上用户文档都有英文镜像，与中文文件同目录、采用 `.en.md` 后缀（例如[`user/README.en.md`](user/README.en.md)）；英文读者从[`../README.en.md`](../README.en.md) 或文档站点英文入口进入。
+以上用户文档都有英文镜像，与中文文件同目录、采用 `.en.md` 后缀（例如 [`user/README.en.md`](user/README.en.md)）；英文读者从 [`../README.en.md`](../README.en.md) 或文档站点英文入口进入。
 
 ---
 
@@ -107,7 +107,7 @@ docs/
 | [`dev/design/ledger-design.md`](dev/design/ledger-design.md) | 账本数据模型与恢复语义 |
 | [`dev/design/fast-skip-design.md`](dev/design/fast-skip-design.md) | 快速跳过算法与边界 |
 | [`dev/design/verify-card-design.md`](dev/design/verify-card-design.md) | `verify-card` 只读备份核验、判定模型、输出与验收 |
-| [`dev/design/preview-design.md`](dev/design/preview-design.md) | 本地 `preview` 只读预览、离线 dry-run 语义与文档同步清单 |
+| [`dev/design/preview-design.md`](dev/design/preview-design.md) | 本地 `preview` 只读预览与离线 dry-run 语义 |
 | [`dev/design/card-detection-design.md`](dev/design/card-detection-design.md) | 相机卡识别、udev、`--automount` 自动挂载/卸载、卷枚举、`inspect` |
 | [`dev/design/watch-mode-design.md`](dev/design/watch-mode-design.md) | `watch` 生命周期、锁、卸载、平台差异 |
 | [`dev/design/audio-notification-design.md`](dev/design/audio-notification-design.md) | 声音与通知后端、降级链、文案 |
@@ -153,7 +153,7 @@ docs/
 | 账本事件、状态、审计内部语义 | [`dev/design/ledger-design.md`](dev/design/ledger-design.md) |
 | 快速跳过判定与校验策略 | [`dev/design/fast-skip-design.md`](dev/design/fast-skip-design.md) |
 | `verify-card` 判定、输出与验收 | [`dev/design/verify-card-design.md`](dev/design/verify-card-design.md) |
-| `preview` 本地预览、离线 dry-run 与相关文档同步要求 | [`dev/design/preview-design.md`](dev/design/preview-design.md) |
+| `preview` 本地预览与离线 dry-run 语义 | [`dev/design/preview-design.md`](dev/design/preview-design.md) |
 | 相机卡识别规则、udev、自动挂载/卸载、卷枚举 | [`dev/design/card-detection-design.md`](dev/design/card-detection-design.md) |
 | `watch` 等待、锁、卸载、平台差异 | [`dev/design/watch-mode-design.md`](dev/design/watch-mode-design.md) |
 | 声音/通知后端选择、降级链与文案 | [`dev/design/audio-notification-design.md`](dev/design/audio-notification-design.md) |
@@ -230,7 +230,7 @@ docs/
 
 - 用户文档和开发文档分开维护：用户可见行为写 `user/`，实现细节和设计写 `dev/`；
 - 新增配置字段时同时更新 `config_defaults.py` 和 `user/configuration.md`；
-- 新增命令或参数时同时更新 `cli/parser.py` 和 `user/commands.md`；
+- 新增命令或参数时同时更新 `cli/parsers/`、`cli/parser.py` 和 `user/commands.md`；
 - 修改或新增用户文档与开发文档时同步维护英文镜像（同目录 `.en.md`），规则见第 9 节；开发文档英文镜像通过 `devtools/i18n/translate_docs.py --all` 增量生成或更新；
 - 文档链接由 `tests/test_docs_links.py` 检查，文档元数据（文档类型/状态/最后更新）、围栏代码块语言标记、用户文档与开发文档中英文镜像代码块语言一致性以及行内代码引用的仓库路径由 `devtools/checks/check-docs.py` 检查；开发文档英文镜像与翻译记忆的一致性由 `devtools/i18n/translate_docs.py --check --all` 检查（不联网）；站点内互相链接使用相对链接，但引用不进入文档站点的仓库文件（如本文件、`AGENTS.md`、`scripts/README.md`、`.github/workflows/*`）时使用 GitHub 仓库绝对 URL 并在文字中标注“GitHub 仓库文件”，避免 MkDocs 把未发布文件视为断链；
 - 文档站点配置在 `mkdocs.yml`，公开部署地址为 <https://nas-photosync.muzing.top/>（中文根路径，英文 `/en/`；`site_url` 已设为该域名），本地预览用 `uv run mkdocs serve`，构建校验用`uv run mkdocs build --strict`（先 `uv sync --locked --group docs` 安装文档依赖）；`docs/README.md` 与 `docs/dev/archive/**` 不进入站点；

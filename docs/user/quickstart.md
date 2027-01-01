@@ -3,7 +3,7 @@
 > 文档类型：快速上手指南
 > 状态：当前
 > 适用平台：Linux / Windows / NAS Docker
-> 最后更新：2026-12-24
+> 最后更新：2027-01-01
 
 本页给第一次使用 NAS PhotoSync 的你：按顺序完成安装、配置、预检和第一次同步。开始前，使用 SSH/SFTP 请先按 [`install-nas.md`](install-nas.md) 准备 NAS 账号、目录、SSH 密钥与 `known_hosts`；其他平台的准备工作见 [`install-linux-desktop.md`](install-linux-desktop.md)、[`install-linux-headless.md`](install-linux-headless.md)、[`install-windows.md`](install-windows.md) 和 [`install-nas-docker.md`](install-nas-docker.md)。
 

@@ -2,7 +2,7 @@
 
 > Document type: Development Document / Platform Compatibility Convention
 > Status: Current
-> Last updated: 2026-12-23
+> Last updated: 2027-01-01
 > Audience: Maintainers and contributors modifying platform-related code, tests, or scripts
 >
 > Related documentation:
@@ -21,7 +21,7 @@
 
 The encoding implementation conventions under the Chinese Windows environment (CP936 by default for console/pipes) are summarized here:
 
-- **Standard stream protection**: Under `cli/__init__.py` and `devtools/`, each independent Python script entry performs `reconfigure(errors="replace")` on stdout/stderr without forcibly modifying the actual terminal encoding; `scripts/*.cmd` remains pure ASCII and does not execute `chcp`, thus avoiding changes to the caller's session code page.
+- **Standard stream protection**: `cli/__init__.py` and each independent Python script entry under `devtools/` perform `reconfigure(errors="replace")` on stdout/stderr without forcibly modifying the actual terminal encoding; `scripts/*.cmd` should preferably remain pure ASCII and not execute `chcp`, avoiding changes to the caller's session code page; when non-ASCII output is truly required, `chcp 65001` must be executed before the first non-ASCII line (checked by the checker and tests).
 - **Configuration files**: `read_config_file()` consistently uses `encoding="utf-8-sig"` (BOM-compatible), without guessing ANSI/GBK/UTF-16; decoding, YAML, and IO error wrapping are handled via `ConfigLoadError`, with the CLI uniformly outputting localized errors and returning exit code 2.
 - **External hooks**: stdin JSON uses `ensure_ascii=True` + LF line breaks to ensure a pure ASCII byte stream, compatible with Windows PowerShell 5.1 reading pipes according to OEM code page; `run_hook_command()` writes to stdin in UTF-8 bytes and decodes captured output (`errors="replace"`), preventing Windows text mode from converting LF to CRLF. The complete contract is detailed in [`design/command-hooks-design.md`](design/command-hooks-design.en.md).
 - **Windows notifications**: PowerShell scripts are transmitted via `-EncodedCommand` (UTF-16LE + base64), with Toast/bubble titles and bodies embedded as UTF-8 base64; `_sanitize_text()` removes XML 1.0 illegal C0 control characters (retaining `\t`/`\n`/`\r`), DEL/C1 controls, replaces isolated surrogate pairs with U+FFFD, and converts U+2028/U+2029 to line breaks; `_xml_text()` escapes `\r`/`\n`/`\t`, with final encoding backed up by `errors="replace"`. Details can be found in [`design/audio-notification-design.md`](design/audio-notification-design.en.md).
@@ -44,7 +44,7 @@ A Linux development machine passing tests does not imply that Windows CI will pa
 - **Encoding and output**: CI sets `PYTHONUTF8=1` but tests must not rely on it: explicitly specify `encoding="utf-8"` / `newline=""` for child processes and file reads/writes; keep JSON/machine output ASCII-safe or explicitly escape to avoid cp1252/terminal encoding causing `UnicodeEncodeError`; do not directly output raw surrogates/control characters in logs and assertions;
 - **PowerShell subprocess testing**: Do not directly `subprocess.run([powershell/pwsh/cmd...])` in tests; uniformly use `tests/integration/test_scripts.py`'s `_run_powershell()` with `[Console]::OutputEncoding` / `[Console]::InputEncoding` / `$OutputEncoding = New-Object System.Text.UTF8Encoding($false)` injected before `-Command`, covering both Windows PowerShell 5.1 and pwsh 7 based on availability; setting only `PYTHONUTF8` does not affect PowerShell output decoding;
 - **Python subprocess testing**: Child processes launched by `sys.executable` and reading output must uniformly add `"-X", "utf8"` (or an explicit UTF-8 environment), without relying on parent process `PYTHONUTF8`; clear `PYTHONUTF8`/`PYTHONIOENCODING` during local validation; Windows test jobs in CI run the full test suite under `PYTHONUTF8=0` to ensure `openssl` availability;
-- **Windows script and log encoding**: `devtools/smoke/windows/*.ps1` must be UTF-8 with BOM; smoke test logs uniformly use a single UTF-8 no-BOM, LF-line ending write function (`[System.IO.File]::AppendAllText` + `UTF8Encoding($false)`), avoiding mixing `Add-Content` and `Tee-Object -Append`; `scripts/*.cmd` remains pure ASCII and does not execute `chcp` changes to the caller's code page; each independent Python script entry under `devtools/` performs standard stream `reconfigure(errors="replace")`;
+- **Windows script and log encoding**: `devtools/smoke/windows/*.ps1` must be UTF-8 with BOM; smoke test logs uniformly use a single UTF-8 no-BOM, LF-line ending write function (`[System.IO.File]::AppendAllText` + `UTF8Encoding($false)`), avoiding mixing `Add-Content` and `Tee-Object -Append`; `scripts/*.cmd` should preferably remain pure ASCII and avoid `chcp` changes to the caller's code page; if non-ASCII output is included, `chcp 65001` must be executed on a preceding line; each independent Python script entry under `devtools/` performs standard stream `reconfigure(errors="replace")`;
 - **Testing conventions**: PowerShell subprocesses uniformly follow `tests/integration/test_scripts.py::_run_powershell()` with `UTF8Encoding($false)` injection to set console/pipeline encoding, covering available PowerShell 5.1 and pwsh 7; credentials and actual host information must not be written into test configurations.
 
 ---

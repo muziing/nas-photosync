@@ -3,7 +3,7 @@
 > Document type: User documentation entry
 > Status: Current
 > Audience: Users syncing camera photos to a NAS with NAS PhotoSync
-> Last updated: 2026-12-24
+> Last updated: 2027-01-01
 
 > **Online documentation site**: <https://nas-photosync.muzing.top/> (Chinese; English entry at <https://nas-photosync.muzing.top/en/>).
 
@@ -179,8 +179,8 @@ imply future support:
 | `watch` | Command that waits for a camera card: starts, syncs one card, then exits (or keeps looping with `--loop`) |
 | udev / systemd | Linux system service mechanisms for auto-triggering on insert and scheduled maintenance; the guide configures them for you |
 | Docker | Container runtime; useful for long-running operation on a NAS without installing Python on the NAS itself |
-| `verify-card` | Read-only verification command: checks file by file whether the card is safely backed up |
-| `preview` | Fully offline local preview: scans, classifies, and previews target paths without NAS access or business-state writes (may only create or update the local lock and log) |
+| `verify-card` | Read-only verification command: does not modify the card or NAS ledger and checks file by file whether the card is safely backed up (local caches/logs may be updated) |
+| `preview` | Fully offline local preview: scans, classifies, and previews target paths without NAS access and without modifying manifest/ledger/outbox business state (a missing configuration may create a config skeleton, and local locks, logs, and cache-permission anomaly markers may be created or updated) |
 
 ---
 

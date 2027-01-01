@@ -219,7 +219,7 @@ The actual card check only scans and reads metadata; it does not upload, write i
 
 ---
 
-## 5. Overriding boundaries and manual supplements
+## 5. Coverage Boundaries and Manual Supplements
 
 The script deliberately focuses on user behavior and isolates smoke tests, avoiding duplication of all branches in automated unit tests and excluding items requiring system privileges or hardware observation:
 

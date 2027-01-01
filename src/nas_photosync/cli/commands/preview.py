@@ -14,13 +14,13 @@ from pathlib import Path
 
 from nas_photosync.app.logging import setup_logging
 from nas_photosync.app.services import preview_card
-from nas_photosync.cli.context import get_config
-from nas_photosync.cli.decorators import _locked
-from nas_photosync.cli.output import (
+from nas_photosync.cli.commands.preview_output import (
     _preview_payload,
-    _print_json,
     _print_preview_human,
 )
+from nas_photosync.cli.context import get_config
+from nas_photosync.cli.decorators import _locked
+from nas_photosync.cli.output import _print_json
 from nas_photosync.core.filenames import escape_control_characters
 from nas_photosync.core.i18n import tr
 from nas_photosync.core.preview import (

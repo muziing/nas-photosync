@@ -2,7 +2,7 @@
 
 > 文档类型：设计说明
 > 状态：当前
-> 最后更新：2026-12-27
+> 最后更新：2027-01-01
 > 读者：维护容器镜像、调整部署方式或排查 NAS 容器问题的开发者
 >
 > 相关文档：
@@ -29,7 +29,7 @@
 
 ## 2. 镜像结构
 
-`Dockerfile` 采用三阶段构建：uv 镜像阶段只提供 uv/uvx；builder 阶段基于固定 digest 的 Python slim 镜像，复制 uv、项目元数据与源码，以关闭缓存和字节码编译的方式将锁定依赖安装到 `/app/.venv`；runtime 阶段同样基于固定 digest 的 Python slim 镜像，安装运行所需最小系统包（ca-certificates、exiftool、openssh-client、tzdata），创建非 root 运行用户与持久化目录，只从 builder 复制 `.venv` 与 `LICENSE`，不把 uv/uvx、uv 缓存、源码、锁文件或 `.pyc` 带入最终镜像。程序目录保持 root 所有且不可写，入口为 `nasphotosync`，默认命令为 `watch --loop --config /config/config.yaml`。
+`Dockerfile` 采用三阶段构建：uv 镜像阶段只提供 uv/uvx；builder 阶段基于固定 digest 的 Python slim 镜像，复制 uv、项目元数据与源码，以关闭缓存和字节码编译的方式将锁定依赖安装到 `/app/.venv`；runtime 阶段同样基于固定 digest 的 Python slim 镜像，安装运行所需最小系统包（ca-certificates、libimage-exiftool-perl（提供 exiftool）、openssh-client、tzdata），创建非 root 运行用户与持久化目录，只从 builder 复制 `.venv` 与 `LICENSE`，不把 uv/uvx、uv 缓存、源码、锁文件或 `.pyc` 带入最终镜像。程序目录保持 root 所有且不可写，入口为 `nasphotosync`，默认命令为 `watch --loop --config /config/config.yaml`。
 
 设计要点：
 
@@ -37,7 +37,7 @@
 |---|---|
 | 基础镜像用全局 ARG 并固定 `tag@sha256:` | 默认保持上游地址与不可变内容；网络受限环境用 build-arg 指向镜像站，覆盖时仍保留 digest |
 | builder 与 runtime 分离，只复制 `.venv` 与 `LICENSE` | 运行期不需要 uv/uvx、源码、锁文件或项目元数据，避免构建工具与构建残留进入最终镜像 |
-| `uv sync --locked --no-editable --no-cache` | 校验锁文件一致；不保留 uv 下载/解压缓存；依赖装进镜像 venv，运行期不需要源码目录或联网 |
+| `uv sync --locked --no-dev --no-editable --no-cache` | 不安装 dev 依赖；校验锁文件一致；不保留 uv 下载/解压缓存；依赖装进镜像 venv，运行期不需要源码目录或联网；按 `WITH_WEBDAV` / `WITH_TIMEZONE` 追加对应 `--extra` |
 | `UV_COMPILE_BYTECODE=0` | 安装阶段不生成 `.pyc`，减少镜像体积；运行期仍设置 `PYTHONDONTWRITEBYTECODE=1`，常驻容器首次导入的编译开销可忽略 |
 | 程序目录保持 root 所有 | 运行用户对程序与 venv 不可写，容器内进程无法改写代码 |
 | apt 包不固定到 Debian 精确版本 | Debian 仓库会移除被安全更新替代的旧版本；基础镜像已由 digest 固定，apt 源使用签名元数据，只安装最小包集合 |
@@ -45,7 +45,7 @@
 | 保留 openssh-client | SFTP 后端仍可在容器中使用；local 后端不需要，但保留兼容 |
 | 非 root 用户 | 以宿主 UID/GID 运行，避免照片变成 root 所有 |
 | `WITH_WEBDAV` / `WITH_TIMEZONE` 只接受 0/1 | 默认基础安装（不含 WebDAV 与 timezone extra）；分别显式设为 1 才安装对应 extra，可同时启用；timezonefinder 会引入 numpy 等依赖使镜像明显变大；非法值构建失败 |
-| 官方发布 Timezone 变体，不发布官方 `-webdav` tag | 默认镜像保持精简；基于 GPS 坐标的时区查询是正式能力，单独发布 `-timezone` 变体便于直接拉取；WebDAV 容器只是边缘补充，仅保留本地构建 | 官方发布矩阵增加一个体积更大的镜像变体，GHCR 存储与构建时间增加 |
+| 官方发布 Timezone 变体，不发布官方 `-webdav` tag | 默认镜像保持精简；基于 GPS 坐标的时区查询是正式能力，单独发布 `-timezone` 变体便于直接拉取；WebDAV 容器只是边缘补充，仅保留本地构建；官方发布矩阵因此增加一个体积更大的镜像变体，GHCR 存储与构建时间增加 |
 
 基础镜像 digest 的具体值与升级命令以 `Dockerfile`、资产测试和 [`../release.md`](../release.md) 为准；升级时需同时更新 tag 与 digest，并同步更新测试。镜像构建需要网络（基础镜像 + PyPI），运行期不需要。
 
@@ -106,7 +106,7 @@ NAS 把卡挂到厂商决定的目录，挂载名不稳定，同一张卡可能�
 
 | 是否挂载 /run/udev | 卡片标识 | 行为 |
 |---|---|---|
-| 挂载（推荐） | linux-uuid:<UUID>，可靠 | fast-skip 命中，重复插卡数秒完成 |
+| 挂载（推荐） | `linux-uuid:<UUID>`，可靠 | fast-skip 命中，重复插卡数秒完成 |
 | 未挂载 | unknown | 每次全量哈希，并把同等大小的临时数据写进缓存 |
 
 `source.card_id: "off"` 只用于完全读不到 UUID 的环境，它意味着主动放弃快速跳过，不是容器默认建议。实测性能量级见 [`../test-plans/nas-docker-test-plan.md`](../test-plans/nas-docker-test-plan.md)。
@@ -131,7 +131,7 @@ compose 用镜像变量指定镜像，默认跟随稳定 latest；需要可复�
 
 ## 7. 健康检查与日志
 
-镜像内置健康检查：`doctor --offline --json`，失败会让 Docker 标记 unhealthy。配置 `logging.file: ""` 时日志只写 stdout/stderr，由 Docker 收集。compose 必须配置 json-file 轮转，否则常驻容器日志会无限增长。轮询日志已降噪：等待下一张卡时不再每秒输出检出日志，只在状态变化时记录 INFO。
+镜像内置健康检查：`doctor --offline --json`，失败会让 Docker 标记 unhealthy。配置 `logging.file: ""` 时不写日志文件，日志只写 stderr，由 Docker 收集。compose 必须配置 json-file 轮转，否则常驻容器日志会无限增长。轮询日志已降噪：等待下一张卡时不再每秒输出检出日志，只在状态变化时记录 INFO。
 
 ---
 
@@ -145,7 +145,7 @@ compose 用镜像变量指定镜像，默认跟随稳定 latest；需要可复�
 
 已在 fnOS 上完成 Docker 部署主链路验收：镜像构建/导入导出、离线 doctor/status、真实卡识别与同步、二次同步 fast-skip、审计与导入、常驻循环与停止信号、健康检查、热插拔、compose 生命周期。默认、WebDAV 与 Timezone 变体镜像内容检查、SEC-09 镜像固定与运行期加固、SEC-14 发布标签与 Compose 进程数限制已通过本地/静态契约验证。详细步骤、环境与结果见 [`../test-plans/nas-docker-test-plan.md`](../test-plans/nas-docker-test-plan.md)。
 
-未覆盖或部分验证：NAS 本机 Docker 内原生 WebDAV 完整复测（开发机 Docker 已部分验证）；SEC-09 加固后 compose 在真实 NAS 上的完整长跑复测；GHCR 线上 attestation 复核记录；其他 NAS 厂商与不同 UID 映射；ARM64；大文件/视频、长时间运行（>24h）、容器重建后的完整恢复；仅图形界面管理流程；多卡并发与跨主机目标锁。缺口优先级见 [`../roadmap.md`](../roadmap.md)。
+未覆盖或部分验证：NAS 本机 Docker 内原生 WebDAV 完整复测（开发机 Docker 已部分验证）；SEC-09 加固后 compose 在真实 NAS 上的完整长跑复测；GHCR 线上 attestation 已随 0.10.0 发布复核（默认与 Timezone 标签 digest 一致且包含 attestation manifest，2026-12-24），但异常与回滚流程未演练；其他 NAS 厂商与不同 UID 映射；ARM64；大文件/视频、长时间运行（>24h）、容器重建后的完整恢复；仅图形界面管理流程；多卡并发与跨主机目标锁。缺口优先级见 [`../roadmap.md`](../roadmap.md)。
 
 ---
 

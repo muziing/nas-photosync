@@ -6,6 +6,7 @@ import argparse
 import json
 from pathlib import Path
 
+from nas_photosync.app import i18n as app_i18n
 from nas_photosync.app.config import Config
 from nas_photosync.cli.commands.config import (
     PROFILE_NAS_DOCKER,
@@ -15,8 +16,10 @@ from nas_photosync.cli.commands.doctor import cmd_doctor
 
 
 def _args(path: Path, **kwargs: object) -> argparse.Namespace:
-    """构造命令参数"""
-    return argparse.Namespace(config=str(path), lang="en", **kwargs)
+    """构造命令参数并切换当前语言"""
+    lang = str(kwargs.pop("lang", "en"))
+    app_i18n.activate(lang)
+    return argparse.Namespace(config=str(path), lang=lang, **kwargs)
 
 
 class TestDoctor:
@@ -67,6 +70,50 @@ class TestDoctorBranches:
         assert "Doctor:" in output or "诊断：" in output
         assert "Backend:" in output or "后端：" in output
         assert "destination_backend" in output
+
+    def test_chinese_human_output_and_stable_json(self, tmp_path, capsys):
+        """中文人类输出本地化，但 JSON 字段和状态保持英文稳定值"""
+        path = tmp_path / "config.yaml"
+        config = Config(str(path))
+        (tmp_path / "photos").mkdir()
+        (tmp_path / "ledger").mkdir()
+        (tmp_path / "state").mkdir()
+        (tmp_path / "cache").mkdir()
+        config._config["destination"].update(
+            {
+                "backend": "local",
+                "local": {
+                    "photos_dir": str(tmp_path / "photos"),
+                    "ledger_dir": str(tmp_path / "ledger"),
+                },
+            }
+        )
+        config._config["state"]["dir"] = str(tmp_path / "state")
+        config._config["cache"]["dir"] = str(tmp_path / "cache")
+        config._config["source"]["scan_roots"] = [str(tmp_path)]
+        config.save()
+        capsys.readouterr()
+
+        args = _args(path, json=False, offline=True, lang="zh-Hans")
+        assert cmd_doctor(args) == 0
+        output = capsys.readouterr().out
+        assert "诊断：" in output
+        assert "[正常]" in output
+        assert "未配置 hook 命令" in output
+
+        args = _args(path, json=True, offline=True, lang="zh-Hans")
+        assert cmd_doctor(args) == 0
+        payload = json.loads(capsys.readouterr().out)
+        assert payload["status"] in {"ok", "warning"}
+        assert payload["checks"]
+        assert all(
+            set(check) == {"name", "status", "detail"} for check in payload["checks"]
+        )
+        assert {check["status"] for check in payload["checks"]} <= {
+            "ok",
+            "warning",
+            "error",
+        }
 
     def test_mount_point_and_online_error(self, tmp_path, capsys, monkeypatch):
         """显式挂载点分支与在线连接失败分支"""

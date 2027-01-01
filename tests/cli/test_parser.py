@@ -44,14 +44,40 @@ class TestCLI:
         assert args.device == "sda1"
 
     def test_version_flag_prints_package_version(self, capsys):
-        """--version 输出包版本并以 0 退出"""
+        """--version 输出稳定版本首行、版权与许可证声明并以 0 退出"""
         import nas_photosync
 
         with pytest.raises(SystemExit) as exc_info:
             build_parser().parse_args(["--version"])
 
         assert exc_info.value.code == 0
-        assert nas_photosync.__version__ in capsys.readouterr().out
+        text = capsys.readouterr().out
+        assert text.startswith(f"nasphotosync {nas_photosync.__version__}\n")
+        assert "Copyright" in text
+        assert "License: GPL-3.0-or-later" in text
+        assert "NO WARRANTY" in text
+
+    def test_license_flag_prints_license_notice(self, capsys):
+        """--license 输出 GPL 简短声明与完整许可证链接并以 0 退出"""
+        with pytest.raises(SystemExit) as exc_info:
+            build_parser().parse_args(["--license"])
+
+        assert exc_info.value.code == 0
+        text = capsys.readouterr().out
+        assert "License: GPL-3.0-or-later" in text
+        assert "GNU General Public License" in text
+        assert "Full license text:" in text
+        assert "https://github.com/muziing/nas-photosync/blob/master/LICENSE" in text
+
+    def test_license_flag_exits_before_config_load(self, capsys):
+        """--license 不加载配置、不触发默认 sync"""
+        with patch("nas_photosync.cli.context.Config") as config_mock:
+            with pytest.raises(SystemExit) as exc_info:
+                main(["--license"])
+
+        assert exc_info.value.code == 0
+        config_mock.assert_not_called()
+        assert "GPL-3.0-or-later" in capsys.readouterr().out
 
     def test_default_sync_with_config_before_command(self):
         """--config 在子命令之前"""
@@ -68,9 +94,22 @@ class TestCLI:
             assert parsed.device is None
             assert parsed.config == "/tmp/test.yaml"
 
-    def test_ledger_requires_subcommand(self):
-        """ledger 没有子命令时返回错误码"""
-        assert main(["ledger"]) == 2
+    @pytest.mark.parametrize(
+        ("command", "expected"),
+        [
+            ("ledger", "维护本地账本镜像"),
+            ("config", "创建或迁移配置文件"),
+            ("system", "管理 Linux udev 规则"),
+        ],
+    )
+    def test_group_commands_without_subcommand_show_group_help(
+        self, command, expected, capsys
+    ):
+        """带子命令的中间层级缺少子命令时返回 2 并显示该层级帮助"""
+        assert main([command]) == 2
+        err = capsys.readouterr().err
+        assert expected in err
+        assert f"用法: nasphotosync {command}" in err
 
     def test_invalid_host_id_prints_error_and_returns_2(self, capsys):
         """非法 host_id 配置作为用户错误返回 2，不输出 traceback"""
@@ -498,10 +537,36 @@ class TestCLI:
         ):
             assert main(["--config", str(config.config_path), "ledger", "pull"]) == 1
 
-    def test_ledger_import_requires_from_nas(self, tmp_path):
-        """ledger import 未指定 --from-nas 时返回 2"""
+    def test_ledger_import_requires_from_nas(self, tmp_path, capsys):
+        """ledger import 未指定 --from-nas 时由参数解析报错并返回 2"""
         config = self._make_config(tmp_path)
-        assert main(["--config", str(config.config_path), "ledger", "import"]) == 2
+        with pytest.raises(SystemExit) as exc_info:
+            main(["--config", str(config.config_path), "ledger", "import"])
+        assert exc_info.value.code == 2
+        err = capsys.readouterr().err
+        assert "用法: nasphotosync ledger import" in err
+        assert "缺少必需的参数: --from-nas" in err
+
+    def test_audit_adopt_requires_hash(self, tmp_path, capsys):
+        """audit --adopt 未配合 --hash 时直接返回 2"""
+        config = self._make_config(tmp_path)
+        with patch(
+            "nas_photosync.cli.commands.maintenance.build_runtime"
+        ) as build_mock:
+            assert (
+                main(
+                    [
+                        "--config",
+                        str(config.config_path),
+                        "audit",
+                        "--adopt",
+                    ]
+                )
+                == 2
+            )
+        build_mock.assert_not_called()
+        err = capsys.readouterr().err
+        assert "--adopt 需要与 --hash 一起使用" in err
 
     def test_restore_requires_hash_or_missing(self, tmp_path):
         """restore 未提供 hash 或 --missing 时返回 2"""

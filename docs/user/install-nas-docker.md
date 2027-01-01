@@ -3,7 +3,7 @@
 > 文档类型：安装指南
 > 状态：当前（2026-12-14 已在 fnOS 实机验收）
 > 适用平台：支持 Docker 的 NAS（fnOS / Synology / QNAP 等）
-> 最后更新：2026-12-24
+> 最后更新：2027-01-01
 
 本页说明如何把 USB 读卡器插在 NAS 上，并让 NAS PhotoSync 在容器中直接读取卡、写入 NAS 本地照片目录与账本目录。该场景使用 `backend: local`，不需要 SSH。
 
@@ -98,7 +98,7 @@ cache:
   dir: /cache                 # 暂存缓存目录，需可写并挂载持久卷
 
 logging:
-  file: ""                    # 空字符串表示日志只写 stdout/stderr，交给 docker logs
+  file: ""                    # 空字符串表示不写日志文件，只写 stderr（由 docker logs 收集）
 
 feedback:
   sound:
@@ -111,14 +111,14 @@ feedback:
 
 - `discovery: fs` 只扫描 `scan_roots`，不依赖容器内 `lsblk`；
 - `eject: never` 保证容器不会尝试卸载宿主卡；
-- `logging.file: ""` 让日志只写 stdout/stderr；
+- `logging.file: ""` 让日志不写文件，只写 stderr（由 docker logs 收集）；
 - `feedback` 关闭声音与通知（无桌面环境；完整行为见 [`notifications.md`](notifications.md)）。
 
 ---
 
 ## 4. 获取镜像并启动容器
 
-镜像只需要构建一次：NAS 上既不需要构建，运行期也不需要联网（Python、venv和依赖都已打进镜像）。拿到镜像有三种方式。
+镜像只需要构建一次：NAS 上既不需要构建，运行期也不需要联网（Python、venv 和依赖都已打进镜像）。拿到镜像有三种方式。
 
 ### 4.1 从 GHCR 拉取（推荐）
 
@@ -215,7 +215,7 @@ NAS_PHOTOSYNC_IMAGE=nas-photosync:local-webdav \
   ```
 
   `webdav_extra`、`webdav_config` 等检查应为 ok；
-- WebDAV 无远端 shell，`ledger import --from-nas` 与 `audit --hash --adopt` 会由客户端流式下载文件计算哈希与元数据，可能产生较大下载流量，并需要 `/tmp`（或系统临时目录）足以容纳最大单文件；compose 示例默认 `/tmp` 为64 MB tmpfs，按上节说明调大；
+- WebDAV 无远端 shell，`ledger import --from-nas` 与 `audit --hash --adopt` 会由客户端流式下载文件计算哈希与元数据，可能产生较大下载流量，并需要 `/tmp`（或系统临时目录）足以容纳最大单文件；compose 示例默认 `/tmp` 为 64 MB tmpfs，按上节说明调大；
 - 离线分发同样可执行 `scripts/export-image.sh -t nas-photosync:local-webdav`，默认生成 `nas-photosync-local-webdav.tar.gz`。
 
 ### 4.4 离线导入镜像（NAS 不联网）
@@ -304,7 +304,7 @@ ghcr.io/astral-sh/uv:0.13.14@sha256:c27ad011934a5ce853963fef628d402706dac38f6621
 
 并且不依赖 BuildKit 的 `docker/dockerfile` frontend 镜像。如果 NAS 或本机无法直连 Docker Hub / ghcr.io，有两种处理方式：
 
-1. **给 Docker daemon 配置代理**（推荐，同时覆盖 `docker.io`、`ghcr.io` 和Compose 构建）：
+1. **给 Docker daemon 配置代理**（推荐，同时覆盖 `docker.io`、`ghcr.io` 和 Compose 构建）：
 
    ```bash
    # 为 Docker daemon 创建 systemd drop-in 目录
@@ -377,7 +377,7 @@ Docker bind mount 默认不会把宿主后续发生的挂载事件传入容器�
 ## 7. 健康检查与日志
 
 ```bash
-# 实时查看容器标准输出日志（日志文件为空时全部在这里）
+# 实时查看容器日志（日志文件为空时日志只写 stderr，由 docker logs 收集）
 docker logs -f nas-photosync
 # 在容器内做离线配置/目录自检；所有检查项应输出 ok，退出码 0
 docker exec nas-photosync nasphotosync --config /config/config.yaml doctor --offline --json
@@ -410,7 +410,7 @@ docker exec nas-photosync nasphotosync status --json
 | 容器内无法运行 `config init --interactive`，或提示 profile 不支持 | 容器 `/config` 只读，向导不适用于容器；在 NAS 宿主机用 `config init --profile nas-docker` 生成模板并编辑宿主机 `config/config.yaml` |
 | WebDAV 下 `ledger import --from-nas` / `audit --hash --adopt` 很慢或临时空间不足 | WebDAV 无远端 shell，需逐个流式下载文件；检查网络带宽与容器 `/tmp` tmpfs 空间，或改用 `local` / SSH |
 
-容器相关问题见本页第 8 节；WebDAV 连接/证书问题、必填项为空、升级与 PATH等通用问题见 [`troubleshooting.md`](troubleshooting.md)。
+容器相关问题见本页第 8 节；WebDAV 连接/证书问题、必填项为空、升级与 PATH 等通用问题见 [`troubleshooting.md`](troubleshooting.md)。
 
 ---
 
@@ -421,7 +421,7 @@ docker exec nas-photosync nasphotosync status --json
 - 命令、退出码与系统集成见 [`commands.md`](commands.md)；
 - 声音与通知见 [`notifications.md`](notifications.md)；
 - 账本语义与定时维护见 [`ledger-and-recovery.md`](ledger-and-recovery.md)；
-- 容器内只读诊断：`nasphotosync inspect`；
+- 容器内只读诊断：显式指定挂载路径，例如 `nasphotosync inspect /cards/<卡挂载目录>`；`inspect` 与 `verify-card` 的自动枚举不读取 `source.scan_roots` / `source.discovery`，容器内必须显式传入路径；
 - 完整排障见 [`troubleshooting.md`](troubleshooting.md)。
 
 ---

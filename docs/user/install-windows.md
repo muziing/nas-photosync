@@ -3,7 +3,7 @@
 > 文档类型：平台安装指南
 > 状态：当前
 > 适用平台：Windows 10/11
-> 最后更新：2026-12-23
+> 最后更新：2027-01-01
 
 Windows 上使用本地 `watch` 模式：运行一次命令，等待一张卡并同步一次后退出（单次模式）。Windows 不提供内置的自动触发、自动卸载和开机自启；需要长期无人值守时，可用 Windows 任务计划在登录时或按设定周期重复运行单次 `nasphotosync watch`（每次只处理一张卡），不建议依赖常驻循环 `--loop`。
 
@@ -27,7 +27,7 @@ ssh -V
 
 ## 2. 安装与配置
 
-安装、升级与卸载命令见 [`quickstart.md`](quickstart.md) 第 1 节（WebDAV extra见同一节）；在 PowerShell 中运行交互式配置向导、预检与第一次同步见同一页第 2、3节，字段说明见 [`configuration.md`](configuration.md) 第 1.2 节。
+安装、升级与卸载命令见 [`quickstart.md`](quickstart.md) 第 1 节（WebDAV extra 见同一节）；在 PowerShell 中运行交互式配置向导、预检与第一次同步见同一页第 2、3 节，字段说明见 [`configuration.md`](configuration.md) 第 1.2 节。
 
 如果提示 `nasphotosync: command not found` 或安装失败，见 [`troubleshooting.md`](troubleshooting.md) 第 16 节。
 

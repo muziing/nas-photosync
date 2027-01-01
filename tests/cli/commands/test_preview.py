@@ -8,8 +8,9 @@
 from __future__ import annotations
 
 import json
+import os
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -53,12 +54,18 @@ PREVIEW_KEYS = {
 }
 
 
+# 固定 mtime，避免目标路径随运行日期变化；Asia/Shanghai 下为 2026-12-01 17:12:30
+FIXED_PHOTO_MTIME = datetime(2026, 12, 1, 9, 12, 30, tzinfo=UTC).timestamp()
+
+
 def make_card(root: Path) -> Path:
-    """创建最小相机卡目录"""
+    """创建最小相机卡目录，并固定照片 mtime 使目标路径可重复"""
     card = root / "card"
     dcf = card / "DCIM" / "100TEST"
     dcf.mkdir(parents=True)
-    (dcf / "DSC_0001.JPG").write_bytes(b"\xff\xd8\xff\xe0" + b"photo" * 20)
+    photo = dcf / "DSC_0001.JPG"
+    photo.write_bytes(b"\xff\xd8\xff\xe0" + b"photo" * 20)
+    os.utime(photo, (FIXED_PHOTO_MTIME, FIXED_PHOTO_MTIME))
     return card
 
 
@@ -167,7 +174,10 @@ def test_preview_offline_success_human_and_json(tmp_path, capsys):
         "manifest_initialized": False,
     }
     assert payload["candidates"][0]["source"].endswith("DSC_0001.JPG")
-    assert payload["candidates"][0]["target"].startswith("/photos/2026-")
+    assert (
+        payload["candidates"][0]["target"]
+        == "/photos/2026-12/20261201_171230_000_DSC_0001.JPG"
+    )
     assert "local_cache_missing" in payload["warnings"]
     assert "manifest_missing" in payload["warnings"]
     assert payload["detail"] == ""
@@ -639,8 +649,10 @@ def test_preview_output_uses_photo_time_for_monthly(tmp_path, capsys):
     config = make_config(tmp_path)
     card = make_card(tmp_path)
     photo_path = card / "DCIM" / "100TEST" / "DSC_0001.JPG"
-    # 写入可解析 EXIF 的简单 JPG 并不现实，这里验证 mtime 回退路径即可
-    assert datetime.fromtimestamp(photo_path.stat().st_mtime).year >= 2020
+    # 写入可解析 EXIF 的简单 JPG 并不现实，这里验证固定 mtime 的命名回退路径
+    assert datetime.fromtimestamp(photo_path.stat().st_mtime, tz=UTC) == datetime(
+        2026, 12, 1, 9, 12, 30, tzinfo=UTC
+    )
     code = main(
         [
             "--config",
@@ -651,4 +663,6 @@ def test_preview_output_uses_photo_time_for_monthly(tmp_path, capsys):
         ]
     )
     assert code == 0
-    assert "2026-" in capsys.readouterr().out or "/photos/20" in ""
+    out = capsys.readouterr().out
+    assert "-> /photos/2026-12/20261201_171230_000_DSC_0001.JPG" in out
+    assert "目标目录: 2026-12: 1" in out

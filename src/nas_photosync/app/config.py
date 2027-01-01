@@ -109,6 +109,9 @@ SOURCE_DISCOVERY_MODES = frozenset({"auto", "lsblk", "fs"})
 # 卡片标识读取方式
 CARD_ID_MODES = frozenset({"auto", "off"})
 
+# 已知照片快速跳过策略
+FAST_SKIP_KNOWN_MODES = frozenset({"auto", "off"})
+
 # 旧版配置中需要迁移的顶层键
 LEGACY_CONFIG_KEYS = frozenset(
     {
@@ -1378,15 +1381,12 @@ class Config:
     @property
     def fast_skip_known(self) -> str:
         """已知照片快速跳过策略"""
-        raw = self.fast_skip.get("known", "auto")
-        value = str(raw).strip().lower()
-        if value not in {"auto", "off"}:
-            logger.warning(
-                "Invalid fast_skip.known value: %r; falling back to auto",
-                raw,
-            )
-            return "auto"
-        return value
+        return _parse_choice(
+            self.fast_skip.get("known", "auto"),
+            "fast_skip.known",
+            FAST_SKIP_KNOWN_MODES,
+            "auto",
+        )
 
     @property
     def verify_sample(self) -> int:

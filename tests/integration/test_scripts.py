@@ -1619,7 +1619,8 @@ def test_watch_launcher_help() -> None:
         timeout=180,
     )
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "usage: nasphotosync watch" in result.stdout.lower()
+    assert "nasphotosync watch" in result.stdout
+    assert "--timeout" in result.stdout
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="mount namespace 仅适用于 Linux")

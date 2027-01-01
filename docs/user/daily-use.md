@@ -3,7 +3,7 @@
 > 文档类型：使用指南
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-23
+> 最后更新：2027-01-01
 
 本文说明安装完成后的日常操作：同步流程、快速跳过、缓存、状态与日志、卸载和并发限制。首次安装、配置与首次同步见 [`quickstart.md`](quickstart.md)；命令参数见 [`commands.md`](commands.md)，配置字段见 [`configuration.md`](configuration.md)，声音与通知见 [`notifications.md`](notifications.md)。
 
@@ -26,7 +26,7 @@
 - 普通 U 盘：良性跳过，不上传、不响铃、不通知；
 - 失败：播放失败音，发送带原因和日志路径的通知。
 
-第一次使用、换电脑或删除本地清单后，第一次同步会对所有照片计算完整SHA-256 并建立卡片清单；之后同一张卡重复插入会走快速跳过。
+第一次使用、换电脑或删除本地清单后，第一次同步会对所有照片计算完整 SHA-256 并建立卡片清单；之后同一张卡重复插入会走快速跳过。
 
 `photos.layout` 的目录布局与修改建议见 [`configuration.md`](configuration.md) 第 8.1 节。`nasphotosync preview` 是完全离线的本地预览；它与 `sync --dry-run` / `watch --dry-run` 在线只读预演的区别见 [`commands.md`](commands.md) 第 19 节和第 3 节。
 
@@ -58,7 +58,7 @@ nasphotosync sync --verify-sample 200
 
 - 快速跳过适用于**单用户可信本机 + 正常相机写入的 SD 卡**。新照片和歧义路径仍走完整 SHA-256；只有带有效完整哈希确认记录的清单条目才会被信任，过期时间窗口可通过 `fast_skip.verified_ttl_days` 限制；
 - 若同路径、同大小、同 mtime 的文件被替换成不同内容，快速跳过可能误判为旧照片。正常相机不会这样写卡；滚动校验会发现不一致并回退全量哈希；
-- 本地清单与账本缓存由当前用户独占，权限或属主异常时程序会拒绝信任、从NAS 严格账本重建并禁用本次快速跳过；`doctor` 和 `verify-card --quick` 会给出对应警告；
+- 本地清单与账本缓存由当前用户独占，权限或属主异常时程序会拒绝信任、从 NAS 严格账本重建并禁用本次快速跳过；`doctor` 和 `verify-card --quick` 会给出对应警告；
 - 同一用户账户被攻陷、或被攻陷的 NAS 伪造账本与文件时，本地快速跳过和 `verify-card` 都不能提供独立的可信备份证明。
 
 建议：

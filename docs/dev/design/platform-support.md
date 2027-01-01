@@ -2,7 +2,7 @@
 
 > 文档类型：平台支持 / 部署策略
 > 状态：当前
-> 最后更新：2026-12-20
+> 最后更新：2027-01-01
 > 读者：维护者、贡献者、需要在多平台部署的开发者
 >
 > 相关文档：
@@ -92,7 +92,7 @@ SSH backend、原生 WebDAV、NAS 本机 `backend: local` 与 Docker bind mount 
 
 ### 4.3 可移植性约定
 
-1. 平台差异只放在 `platforms/`、`source/`；核心层不直接调用 Linux 专属命令。
+1. 平台差异优先放在 `platforms/`、`source/`；其他层的平台分支仅限 [`architecture.md`](../architecture.md) 第 3 节白名单，不在业务层新增平台判断或 Linux 专属命令调用。
 2. 锁差异只在 `platforms/locking.py`；不在业务层导入 `fcntl`/`msvcrt`。
 3. 路径使用 `pathlib`；账本 `name` 使用 POSIX 相对路径。
 4. 可选外部命令用 `shutil.which` 探测；缺失时降级，不崩溃。

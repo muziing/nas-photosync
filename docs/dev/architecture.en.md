@@ -3,7 +3,7 @@
 > Document type: Architecture volume
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-23
+> Last updated: 2027-01-01
 > Audience: Developers who need to understand package structure, dependency directions, or runtime assembly
 >
 > Related documentation:
@@ -45,18 +45,19 @@ Key module entry points:
 
 | Package | Key Module | Responsibility |
 |---|---|---|
-| `app` | `config.py` / `config_defaults.py` / `config_parsers.py` / `config_models.py` | v2 configuration loading, defaults, parsing fallback, settings model |
+| `app` | `config.py` / `config_defaults.py` / `config_parsers.py` / `config_models.py` / `config_validation.py` / `config_wizard.py` | v2 configuration loading, defaults, parse fallbacks, settings models, field validation, and interactive wizard |
 | `app` | `runtime.py` / `runner.py` / `services.py` | Single assembly point, run facade, CLI service facade |
 | `app` | `watch.py` / `watch_loop.py` / `hooks.py` / `system.py` / `udev_mount.py` | watch one-time/permanent, external hooks, system integration, automount-compatible entry |
-| `cli` | `parser.py` / `commands/` / `output.py` / `decorators.py` | Parameters, command implementation, output helpers, operation lock decorator |
-| `core` | `results.py` / `events.py` / `photo.py` / `media.py` / `filenames.py` / `fsutil.py` / `preview.py` / `verify.py` | Results, ledger events, shared media model, file extensions, filename safety, file safety primitives, preview/verification model |
-| `platforms` | `locking.py` / `feedback.py` / `sound.py` / `notify.py` / `session.py` / `mounting.py` / `systemd.py` / `disk.py` / `command.py` / `fs.py` | Platform differences and feedback/mounting/system commands |
+| `app` | `doctor.py` / `doctor_messages.py` / `i18n.py` / `logging.py` | preflight diagnostics and messages, interface language negotiation, and safe log formatting |
+| `cli` | `parser.py` / `parser_common.py` / `argparse_localization.py` / `program_info.py` / `parsers/` / `commands/` / `context.py` / `output.py` / `decorators.py` | parameter registration and localization, version and license notices, command implementation, configuration context, per-domain output helpers, and operation lock decorators |
+| `core` | `results.py` / `events.py` / `photo.py` / `media.py` / `filenames.py` / `fsutil.py` / `preview.py` / `verify.py` / `capture.py` / `feedback.py` / `i18n.py` / `version.py` | results, ledger events, shared media models, extensions, filename safety, file security primitives, preview/verification/capture-time/feedback models, UI text lookup, and version number |
+| `platforms` | `locking.py` / `feedback.py` / `sound.py` / `notify.py` / `session.py` / `mounting.py` / `systemd.py` / `disk.py` / `command.py` / `fs.py` / `timezone.py` | platform differences and feedback/mount/system commands, local time zone detection |
 | `source` | `cardcheck.py` / `detector.py` / `mounts.py` / `cardid.py` / `lifecycle.py` | Identification, mount/unmount, volume enumeration, card identification, lifecycle |
-| `media` | `scanner.py` / `hashing.py` / `exif.py` / `heif.py` / `video_meta.py` / `metadata.py` / `renamer.py` / `timezone.py` / `paths.py` | Scanning, secure hashing, metadata, naming, time zones, path lookup |
+| `media` | `scanner.py` / `hashing.py` / `exif.py` / `heif.py` / `bmff.py` / `video_meta.py` / `metadata.py` / `renamer.py` / `timezone.py` / `paths.py` | scanning, secure hashing, metadata, BMFF parsing, naming, time zones, and path lookup |
 | `storage` | `sqlite.py` / `ledger_format.py` / `ledger_store.py` / `manifest.py` / `journal.py` | Unified SQLite, ledger format and integrity, ledger cache, card manifest, journal |
 | `ledger` | `client.py` | Segment pull/push, outbox, local mirror |
 | `target` | `contracts.py` / `local.py` / `sftp.py` / `webdav.py` / `uploader.py` | Backend contracts, three backends, upload engine |
-| `sync` | `pipeline.py` / `planning.py` / `discovery.py` / `verify.py` / `staging.py` / `hashing.py` / `upload.py` / `fastskip*.py` / `cache.py` / `preview.py` / `card_verify.py` / `import_nas.py` / `remote_scan.py` | Synchronization orchestration, plan sharing, and phase implementation |
+| `sync` | `pipeline.py` / `planning.py` / `discovery.py` / `verify.py` / `staging.py` / `hashing.py` / `upload.py` / `fastskip*.py` / `cache.py` / `preview.py` / `card_verify.py` / `import_nas.py` / `remote_scan.py` / `batch.py` / `manifest_sync.py` / `outcome.py` | sync orchestration, plan sharing and stage implementations, batch statistics, manifest sync, and result aggregation |
 
 The complete file-level manifest is authoritative; update test image paths synchronously when adding new modules. See [`development.md`](development.en.md) Section 3 for common development task entry points.
 
@@ -132,7 +133,7 @@ Configuration → app/runtime.py → SyncDeps → SyncPipeline
 
 ### 4.3 CLI
 
-`cli/__init__.py` retains only `main()` and command dispatch; parameters, output, lock decorators, and command implementations reside in separate modules, with commands grouped by business domain. See [`development.md`](development.en.md) Section 6 for steps to add subcommands; user commands, parameters, and exit codes follow [`../user/commands.md`](../user/commands.en.md).
+`cli/__init__.py` provides the `main()` entry point, the JSON fallback for feedback-diagnostic argument errors, default `sync`/help handling when no subcommand is specified, and unified mapping of configuration/target exceptions to exit codes; `cli/parser.py` only assembles the top-level parser and injects command functions, `cli/argparse_localization.py` centralizes help and error message localization, `cli/parser_common.py` provides shared parameter validation, the user help footer (online documentation, source code addresses, and license identifier), and subcommand registration helpers, `cli/program_info.py` maintains the copyright, SPDX identifier, and GNU-style legal notice for `--version`/`--license`, while concrete subcommand definitions live in `cli/parsers/` by business domain. Command implementations reside in `cli/commands/`; output for command domains such as inspection, preview, verification, sync, and doctor is split into `cli/commands/*_output.py` as needed, with the rest remaining in the corresponding command modules; JSON/status helpers shared across commands remain in `cli/output.py`. See [`development.md`](development.en.md) Section 6 for steps to add subcommands; user commands, parameters, and exit codes follow [`../user/commands.md`](../user/commands.en.md).
 
 ### 4.4 Deduplication and Convergence
 

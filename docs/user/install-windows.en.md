@@ -3,7 +3,7 @@
 > Document type: Platform installation guide
 > Status: Current
 > Platforms: Windows 10/11
-> Last updated: 2026-12-23
+> Last updated: 2027-01-01
 
 Windows uses local `watch` mode: one run waits for one card, syncs once, then
 exits (single-shot). Windows has no built-in auto-trigger, automatic eject, or

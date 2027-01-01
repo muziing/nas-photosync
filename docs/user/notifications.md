@@ -3,7 +3,7 @@
 > 文档类型：使用指南
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-23
+> 最后更新：2027-01-01
 
 NAS PhotoSync 通过声音和桌面通知告诉你同步结果。它们都是辅助反馈：即使音频服务或通知守护不可用，同步也会正常完成，只在日志中记录降级原因。本页适合配置或排查声音、桌面通知和外部命令钩子时查阅；只想快速完成首次同步可先跳过声音与通知设置。
 
@@ -293,6 +293,8 @@ nasphotosync feedback-test --sound --json
 | 同步失败 | `NAS PhotoSync：同步失败` | 使用 `critical` 紧急度，带原因和日志路径 |
 | 自动卸载卡片 | `NAS PhotoSync：SD 卡已自动卸载` | 仅程序按 `source.eject` 实际卸载后发送，由 `notify_ejected` 控制；无头 `--automount` 由服务在进程退出后清理挂载，不触发此通知 |
 | `watch` 预检失败 | `NAS PhotoSync：watch 启动预检失败` | 缺少 OpenSSH 或环境不完整 |
+| `watch` 配置错误 | `NAS PhotoSync：watch 配置错误` | `config.watch_settings()` 校验失败（如非法秒数）；使用 `critical` 紧急度，由 `feedback.notifications.mode` 控制是否发送 |
+| `watch` 参数错误 | `NAS PhotoSync：watch 参数错误` | 命令行参数非法（如 `--timeout` / `--interval` / `--no-eject` 组合）；使用 `critical` 紧急度，由 `feedback.notifications.mode` 控制是否发送 |
 | `watch` 等待超时 | `NAS PhotoSync：等待超时` | `--timeout` 到期 |
 | `dry-run` 完成 | `NAS PhotoSync：[dry-run] 扫描完成` | `sync/watch --dry-run` 在线只读预演完成；`preview` 不发送通知也不播放声音 |
 
@@ -322,7 +324,7 @@ nasphotosync feedback-test --sound --json
 
 - 通过 PowerShell 发送 WinRT Toast，优先使用 Windows PowerShell 5.1，找不到时尝试 `pwsh`；PowerShell 7 下 WinRT Toast 类型可能不可用，会自动回退气泡通知；
 - 标题/正文支持中文、多行文本与 emoji，不依赖控制台代码页；异常控制字符会被安全清理，不会导致通知丢失；终端乱码不代表通知文字损坏；
-- 如果 NAS PhotoSync 的 AUMID 未注册（例如没有开始菜单快捷方式），Windows 11会静默丢弃 Toast，程序自动回退为气泡通知，系统里可能显示为「Windows PowerShell 5.1」；
+- 如果 NAS PhotoSync 的 AUMID 未注册（例如没有开始菜单快捷方式），Windows 11 会静默丢弃 Toast，程序自动回退为气泡通知，系统里可能显示为「Windows PowerShell 5.1」；
 - 不依赖 D-Bus；
 - Windows 不自动卸载卡片，因此不会出现卸载通知；
 - Linux 无头的 `--automount` 由 systemd 服务在程序退出后卸载挂载，程序已退出，不会发送卸载通知。
@@ -371,7 +373,7 @@ sudo chown "$USER:$(id -gn)" /usr/local/bin/nas-photosync-notify
 chmod 700 /usr/local/bin/nas-photosync-notify
 ```
 
-在交互终端测试时可直接 `export NTFY_TOPIC='替换为随机长主题'`；但如果要在udev 触发服务里使用，systemd 不会继承 shell 配置，需要把环境变量写入受保护的环境文件并在 drop-in 中引用，例如：
+在交互终端测试时可直接 `export NTFY_TOPIC='替换为随机长主题'`；但如果要在 udev 触发服务里使用，systemd 不会继承 shell 配置，需要把环境变量写入受保护的环境文件并在 drop-in 中引用，例如：
 
 ```ini
 # /etc/systemd/system/nas-photosync-trigger@.service.d/10-notify-env.conf

@@ -3,11 +3,11 @@
 > 文档类型：命令参考
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-23
+> 最后更新：2027-01-01
 
 NAS PhotoSync 的命令入口是 `nasphotosync`。从 PyPI 安装后可以直接运行；在源码目录中则使用 `uv run nasphotosync ...` 或先激活虚拟环境。本页适合在已安装后查询命令、参数、输出与退出码；第一次使用请先按 [`quickstart.md`](quickstart.md) 走一遍安装、配置和预检。
 
-### 按任务找命令
+## 按任务找命令
 
 | 我想…… | 先用这个 | 详见 |
 |---|---|---|
@@ -28,6 +28,10 @@ NAS PhotoSync 的命令入口是 `nasphotosync`。从 PyPI 安装后可以直接
 nasphotosync --help
 ```
 
+查看具体子命令的帮助时，请将 `--help` 放在子命令后面，例如 `nasphotosync sync --help` 或 `nasphotosync ledger pull --help`；`nasphotosync --help sync` 只会显示顶层帮助，后面的 `sync` 不会被解析。
+
+各级帮助末尾都会显示项目在线文档、开源地址与许可证标识：中文界面指向 <https://nas-photosync.muzing.top/>，英文界面指向 <https://nas-photosync.muzing.top/en/>，开源地址为 <https://github.com/muziing/nas-photosync>，许可证标识为 `GPL-3.0-or-later`。
+
 没有子命令时等价于 `sync`：
 
 ```bash
@@ -41,7 +45,8 @@ nasphotosync          # 等价于 nasphotosync sync
 
 | 参数 | 说明 |
 |---|---|
-| `--version` | 显示程序版本并退出 |
+| `--version` | 显示程序版本、版权、许可证标识与免责声明并退出；第一行固定为 `nasphotosync X.Y.Z` |
+| `--license` | 显示许可证摘要、版权声明、GPL 简短声明与完整许可证链接并退出 |
 | `--config PATH` | 指定配置文件；默认 `~/.config/nas-photosync/config.yaml` |
 | `--lang LANG` | 界面语言：`auto` 跟随环境/系统，`en` 英文，`zh-Hans` 简体中文 |
 
@@ -61,6 +66,17 @@ nasphotosync watch --config ~/nas-photosync.yaml
 # --lang 必须放在子命令之前；不读取配置文件也能切换帮助语言
 nasphotosync --lang en --help
 ```
+
+`--version` 与 `--license` 在参数解析阶段直接输出并退出，与 `--lang` 一样必须放在子命令之前；二者不读取配置文件、不访问 NAS、不触发默认 `sync`；`--license` 输出的许可证法律声明保持英文规范措辞，完整条款以仓库 `LICENSE` 与 <https://www.gnu.org/licenses/gpl-3.0.html> 为准。
+
+```bash
+# 查看版本、版权与免责声明
+nasphotosync --version
+# 查看 GPL 简短声明与完整许可证链接
+nasphotosync --license
+```
+
+使用 `--json` 的命令在正常输出结果时，stdout 只包含一个 JSON 对象（日志仍写 stderr 与日志文件）；若参数解析失败、配置加载失败或阻塞锁获取失败等发生在命令输出之前，错误只写 stderr，stdout 可能为空。`sync --json` 的锁冲突是例外，会输出 `status: lock_busy` 的 JSON。
 
 ---
 
@@ -115,7 +131,7 @@ nasphotosync sync --json
 nasphotosync sync --mount-point /media/user/SD_CARD --json
 ```
 
-stdout 只输出一个 JSON 对象，日志仍写 stderr 和日志文件；`--json` 不改变退出码和账本行为：
+命令正常返回结果时，stdout 只输出一个 JSON 对象，日志仍写 stderr 和日志文件；`--json` 不改变退出码和账本行为：
 
 ```json
 {
@@ -206,11 +222,11 @@ nasphotosync watch --loop --mount-point /cards
 nasphotosync inspect --help
 ```
 
-不访问 NAS、不上传、不写数据库。
+不访问 NAS、不上传、不写数据库。不指定 `PATH` 时枚举系统候选卷，不读取配置中的 `source.scan_roots` / `source.discovery` / `source.mount_point`；容器或自定义扫描根目录场景请显式传入路径。
 
 | 参数 | 说明 |
 |---|---|
-| `PATH` | 挂载点或盘符；不指定则枚举候选卷 |
+| `PATH` | 挂载点或盘符；不指定则枚举系统候选卷 |
 | `--json` | 输出机器可读 JSON |
 | `--verbose` | 输出更多诊断信息，如卡片标识、卷标、卷标识、只读状态、系统盘判断与发现来源 |
 
@@ -227,9 +243,9 @@ nasphotosync inspect --json
 nasphotosync inspect /media/user/SD_CARD --json --verbose
 ```
 
-`inspect` 退出码 1 表示“没有识别到相机卡”，不是程序崩溃；退出码 2 才表示路径或配置错误。
+`inspect` 退出码 1 表示“没有识别到相机卡”，不是程序崩溃；退出码 2 才表示路径或配置错误。退出码按 `balanced` 判定：即使 `manual` 为真，只要 `balanced` 为否也返回 1。
 
-输出会给出 strict / balanced / manual 三种识别结果和拒绝原因，并统计jpg / raw / heif / video / 侧车文件数量；`media.include_videos: false` 时会显示视频已被配置关闭。`Volume:` 后默认显示设备、传输类型与文件系统等简要卷信息，`--verbose` 额外显示卷标、卷标识、只读状态、系统盘判断与发现来源；这些元数据以只读、best-effort 方式读取（Linux 使用 `lsblk`，Windows 使用系统只读 API），无法获取的字段显示 `-`，查询失败不会让命令失败，也不会访问 NAS。识别规则与设备范围见 [`supported-cards.md`](supported-cards.md)。
+输出会给出 strict / balanced / manual 三种识别判定、`balanced` 的拒绝原因，并统计 jpg / raw / heif / video / 侧车文件数量；`media.include_videos: false` 时会显示视频已被配置关闭。`Volume:` 后默认显示设备、传输类型与文件系统等简要卷信息，`--verbose` 额外显示卡片标识与卷标、卷标识、只读状态、系统盘判断与发现来源，但不会展开 strict / manual 各自的 reason；完整三种策略的拒绝原因请用 `--json`。这些元数据以只读、best-effort 方式读取（Linux 使用 `lsblk`，Windows 使用系统只读 API），无法获取的字段显示 `-`，查询失败不会让命令失败，也不会访问 NAS。识别规则与设备范围见 [`supported-cards.md`](supported-cards.md)。
 
 `--json` 在 stdout 输出单个对象 `{"volumes": [...]}`；每个卷包含 `mount_point`、顶层 `volume` 对象与 `strict` / `balanced` / `manual` 三个判定对象。`volume` 对象固定包含 `discovery`（`lsblk` / `fs` / `windows` / `manual`）、`device`、`transport`、`filesystem`、`label`、`volume_id`、`volume_id_kind`（`uuid` / `serial` / `null`）、`read_only` 与 `system_disk`，字段缺失统一输出 `null` 且不省略 key。判定对象包含 `policy`、`is_camera`、`reason`、`has_dcim`、`dcf_dirs`、`media_total`、`jpg_count`、`raw_count`、`heif_count`、`video_count`、`sidecar_count`、`videos_enabled`、`raw_fallback`、`exif`（`make` / `model` / `datetime_original` 或 `null`）、`card_id`、`card_id_source`、`card_id_reliable`、`total_bytes` 和 `free_bytes`；JSON 字段名与状态值永不翻译。
 
@@ -280,7 +296,7 @@ nasphotosync status
 nasphotosync status --json
 ```
 
-stdout 只输出一个 JSON 对象：
+命令正常返回结果时，stdout 只输出一个 JSON 对象：
 
 ```json
 {
@@ -288,7 +304,7 @@ stdout 只输出一个 JSON 对象：
   "counts": {
     "total": 10,
     "processed": 8,
-    "forgotten": 0,
+    "forgotten": 2,
     "present": 7,
     "missing": 1,
     "unknown_presence": 2
@@ -335,7 +351,7 @@ nasphotosync ledger pull --force
 nasphotosync ledger import --from-nas
 ```
 
-扫描 NAS 上已有照片，生成 `adopted` 事件，把现有照片纳入账本。适合首次接管已有照片目录。`local` 与 SFTP 在目标端计算哈希和元数据（SFTP 需要 GNU `find`、`sha256sum` 与 `exiftool`；`local` 需要本机 `exiftool`）；`backend: webdav` 无远端 shell，会逐个流式下载到本地临时文件后计算，需要额外下载流量和容纳最大单文件的临时磁盘空间。照片根目录必须是绝对路径，不能以 `-` 开头或包含控制字符。
+扫描 NAS 上已有照片，生成 `adopted` 事件，把现有照片纳入账本；当前必须指定 `--from-nas`。适合首次接管已有照片目录。`local` 与 SFTP 在目标端计算哈希和元数据（SFTP 需要 GNU `find`、`sha256sum` 与 `exiftool`；`local` 需要本机 `exiftool`）；`backend: webdav` 无远端 shell，会逐个流式下载到本地临时文件后计算，需要额外下载流量和容纳最大单文件的临时磁盘空间。照片根目录必须是绝对路径，不能以 `-` 开头或包含控制字符。
 
 ### `ledger export`
 
@@ -344,7 +360,7 @@ nasphotosync ledger import --from-nas
 nasphotosync ledger export --out FILE
 ```
 
-把本地账本镜像的所有 `.jsonl` 段合并导出到一个文件，便于备份或分析。输出文件权限为 `0600`，采用安全写入，失败时保留原目标文件。为防止损坏或被放大的本地镜像，单段上限 16 MiB、总量 64 MiB、总行数 1,000,000、单行 1 MiB；超限时返回退出码 1 并清理临时输出。符号链接段会被跳过。
+把本地账本镜像的所有 `.jsonl` 段合并导出到一个文件，便于备份或分析；该命令只读取本地镜像，不获取操作锁。输出文件权限为 `0600`，采用安全写入，失败时保留原目标文件。为防止损坏或被放大的本地镜像，单段上限 16 MiB、总量 64 MiB、总行数 1,000,000、单行 1 MiB；超限时返回退出码 1 并清理临时输出。符号链接段会被跳过。
 
 ---
 
@@ -381,7 +397,7 @@ nasphotosync audit --help
 |---|---|
 | 无参数 | 列出账本段和状态 |
 | `--hash` | 校验远端照片 SHA-256，检查缺失、内容变化和未登记文件；支持远端 shell 的后端在目标端计算，WebDAV 流式下载到客户端计算 |
-| `--adopt` | 采纳通过过滤的未登记文件；必须与 `--hash` 同时使用，单独指定不生效 |
+| `--adopt` | 采纳通过过滤的未登记文件；必须与 `--hash` 同时使用，单独指定会报错并返回退出码 2 |
 | `--media` | `all`（默认）/ `photos` / `videos`；`photos` 包含 JPG/RAW/HEIF |
 | `--since` | 只审计满足时间条件的文件（已登记位置按拍摄时间/文件名时间/事件时间，未登记远端文件按 mtime；支持 `YYYY-MM-DD` 或 ISO8601，无时区按 UTC），例如 `2026-12-01` |
 | `--max-size` | 跳过大于该大小的文件，例如 `4G`、`512M` |
@@ -457,7 +473,7 @@ nasphotosync ignore --path FILE
 
 | 退出码 | 含义 |
 |---|---|
-| 0 | 至少有一个卷被识别为相机卡 |
+| 0 | 至少有一个卷被 `balanced` 识别为相机卡 |
 | 1 | 没有识别到相机卡 |
 | 2 | 路径不存在或配置加载失败 |
 
@@ -467,7 +483,7 @@ nasphotosync ignore --path FILE
 |---|---|
 | 0 | 预览成功，包括空相机卡 |
 | 1 | 非相机卡、找不到挂载点或本地读取错误 |
-| 2 | 参数冲突（`DEVICE` 与 `--mount-point` 同时指定） |
+| 2 | 参数冲突（`DEVICE` 与 `--mount-point` 同时指定）或配置加载失败 |
 
 ### `feedback-test`
 
@@ -493,7 +509,7 @@ nasphotosync ignore --path FILE
 
 - `sync` 使用非阻塞锁：udev 触发遇到其他任务会良性跳过并返回 0；手动运行返回 1；
 - `watch` 只在真正同步时加锁；
-- 维护命令使用阻塞锁，会等待当前同步结束后执行；
+- 维护命令使用阻塞锁，会等待当前同步结束后执行；只读的 `ledger export` 不获取操作锁；
 - 锁文件权限为 `0600`；符号链接或不可用锁路径会安全失败并返回可读错误，不会输出堆栈；
 - 当前版本不支持多卡并发或队列。
 
@@ -501,12 +517,12 @@ nasphotosync ignore --path FILE
 
 ## 14. 日志
 
-- `watch` 和手动 `sync` 写入 `logging.file`；
+- 大多数需要配置的运行命令（如 `sync`、`watch`、`preview`、`verify-card`、`doctor` 与账本/维护命令）在 `logging.file` 非空时写入该日志文件；`logging.file` 为空时控制台日志只写 stderr，stdout 保留给命令输出或 JSON（`--help`、`--version`、`--license` 等不初始化日志的命令除外）；
 - 日志文件固定为 UTF-8（无 BOM、LF 行尾），日志主体使用英文，便于跨语言检索；无控制台的任务计划/服务环境同样如此；
 - udev 和 systemd timer 同时写入 journal；
 - 输出与日志中的控制字符（ESC、换行、制表符、NUL 等）会转义为可见序列，避免污染终端或伪造日志行；
 - 日志不会记录 GPS 坐标以及序列号、所有者、作者、版权等敏感 EXIF 字段；
-- `--json` 输出始终是合法 JSON；字段名、状态值和 warning code 不翻译；
+- `--json` 成功输出时为合法 JSON；字段名、状态值和 warning code 不翻译；
 - Windows PowerShell 5.1 捕获中文输出若出现乱码，见 [`install-windows.md`](install-windows.md) 第 5.1 节；供程序读取时优先使用 `--json`。
 
 ```bash
@@ -528,7 +544,7 @@ Get-Content -Encoding UTF8 -Tail 100 -Wait "$env:USERPROFILE\.local\share\nas-ph
 ```bash
 # 交互式配置或编辑（推荐）；需要 TTY
 nasphotosync config init --interactive
-# 非交互生成模板：按目标环境选择 profile，模板中必填项留空，需自行编辑
+# 非交互生成模板：按目标环境选择 profile；非容器模板必填项留空，nas-docker 预填容器路径，均需按需编辑
 nasphotosync config init --profile client-sftp
 nasphotosync config init --profile client-local
 nasphotosync config init --profile client-webdav
@@ -543,9 +559,9 @@ nasphotosync config migrate
 
 `config init`（不带 `--interactive`）生成 v2 模板；已有文件默认不写入并返回 2，加 `--force` 才允许写入。`--force` 会在现有配置基础上应用所选 profile 的字段，未被 profile 覆盖的旧字段会保留，不会把配置完全重置为空白模板；需要彻底重置时请先备份并删除配置文件再执行 `config init`。
 
-模板只决定后端与少数字段：`client-local` 只把后端设为 `local`，`client-webdav` 只把后端设为 `webdav`，都不预填目录、URL、用户名、密码文件等必填项。所有模板与默认配置的必填项留空规则、旧占位符（`YOUR_NAS_HOST`、`YOUR_NAS_USER`、`https://YOUR_NAS_HOST:5006`）视为未配置、以及保留的真实默认值（端口 `22`、`key_path`、`known_hosts`、`verify_tls: true`）统一见 [`configuration.md`](configuration.md) 第 1.1 节。必填项未填写时，`doctor`、`watch` 和 `sync` 会报未配置错误并提示运行 `nasphotosync config init --interactive`。
+模板只决定后端与少数字段：`client-sftp` 使用默认 SFTP 后端，`client-local` 只把后端设为 `local`，`client-webdav` 只把后端设为 `webdav`，这些非容器模板都不预填目录、URL、用户名、密码文件等必填项；`nas-docker` 是容器专用预填模板（见下文）。非容器模板与默认配置的必填项留空规则、旧占位符（`YOUR_NAS_HOST`、`YOUR_NAS_USER`、`https://YOUR_NAS_HOST:5006`）视为未配置、以及保留的真实默认值（端口 `22`、`key_path`、`known_hosts`、`verify_tls: true`）统一见 [`configuration.md`](configuration.md) 第 1.1 节。必填项未填写时，`doctor`、`watch` 和 `sync` 会报未配置错误并提示运行 `nasphotosync config init --interactive`。
 
-`--profile nas-docker` 是容器专用模板：固定使用 `backend: local` 和容器路径 `/photos`、`/ledger`、`/state`、`/cache`、`/cards`，并启用 `watch.loop`、关闭eject 与桌面反馈。容器内 `/config` 是只读挂载，不能在容器内使用交互式向导；请在 NAS 宿主机上执行 `config init --profile nas-docker` 生成模板后编辑，再放到 `config/config.yaml`。
+`--profile nas-docker` 是容器专用模板：固定使用 `backend: local` 和容器路径 `/photos`、`/ledger`、`/state`、`/cache`、`/cards`，并启用 `watch.loop`、关闭 eject 与桌面反馈。容器内 `/config` 是只读挂载，不能在容器内使用交互式向导；请在 NAS 宿主机上执行 `config init --profile nas-docker` 生成模板后编辑，再放到 `config/config.yaml`。
 
 配置以原子方式保存，POSIX 下配置文件为 `0600`、配置目录为 `0700`；保存失败时保留原配置。`config migrate` 默认写回迁移后的 v2 配置（`--write` 是显式等价写法），并清理已废弃字段，同时保留 `0600` 的 `config.yaml.bak`；加 `--dry-run` 只检查是否需要迁移，不修改文件。配置文件不是合法 UTF-8（例如保存为 GBK/ANSI 或 UTF-16）时，`config init --force` 与 `config migrate` 会报告编码错误并返回退出码 2、不覆盖原文件；请先另存为 UTF-8（可带 BOM，推荐无 BOM）或备份后删除旧文件。v1 → v2 迁移表与加载规则见 [`configuration.md`](configuration.md) 第 3 节。
 
@@ -578,7 +594,7 @@ nasphotosync doctor --json
 nasphotosync doctor --offline
 ```
 
-`doctor` 检查配置版本、目标后端、照片/账本目录、状态与缓存目录、源设备路径、主机标识和 `hooks.commands` 配置。POSIX 下还会检查配置、状态/缓存目录与数据库/清单文件的权限、属主和符号链接，异常报告 warning。`backend: webdav` 还会检查 WebDAV 配置、密码文件、TLS 组合、可选依赖与安全开关；在线模式再报告脱敏后的可达性或认证原因。`--offline` 不连接目标端，适合容器健康检查。
+`doctor` 检查配置版本、目标后端字段与能力、本地（`backend: local`）照片/账本目录、状态与缓存目录、源设备路径、主机标识和 `hooks.commands` 配置。`backend: local` 会检查照片/账本目录是否存在与可写；SFTP/WebDAV 在线模式只检查连接与认证，不验证远端目录是否存在或可写。POSIX 下还会检查配置、状态/缓存目录与数据库/清单文件的权限、属主和符号链接，异常报告 warning。`backend: webdav` 还会检查 WebDAV 配置、密码文件、TLS 组合、可选依赖与安全开关；在线模式再报告脱敏后的可达性或认证原因。`--offline` 不连接目标端，适合容器健康检查。人类可读输出按界面语言显示状态与检查说明；检查项名称、JSON 字段与 JSON 状态值保持英文稳定标识。
 
 退出码：`0` 表示无 error（允许 warning），`1` 表示存在 error。
 
@@ -591,13 +607,13 @@ nasphotosync doctor --offline
 nasphotosync verify-card --help
 ```
 
-不指定路径时自动枚举候选卷；只有恰好一张相机卡时才继续，多张卡会要求显式指定。命令只读取卡和账本，不写入、不删除、不格式化、不上传、不卸载。
+不指定路径时自动枚举系统候选卷/挂载点（不读取配置中的 `source.scan_roots` / `source.discovery` / `source.mount_point`；容器或自定义根目录场景请显式传入路径）；只有恰好一张相机卡时才继续，多张卡会要求显式指定。命令不修改卡片、不修改 NAS 账本、不上传、不删除、不格式化、不卸载；本地日志、操作锁、SQLite 缓存及缓存权限异常标记（以及缺失配置时生成的配置骨架）可能被创建或更新。
 
 | 参数 | 说明 |
 |---|---|
 | `PATH` | 挂载点或盘符；省略时自动识别唯一一张相机卡 |
 | `--quick` | 只使用本地清单中曾完整校验且元数据未变的条目；最高只给 `likely_safe` |
-| `--offline` | 不访问 NAS，只使用本地账本缓存；最高只给 `likely_safe` |
+| `--offline` | 不访问 NAS，只使用本地账本缓存；最高只给 `likely_safe`。仍会加载并校验目标后端配置（如 WebDAV extra、密码文件），配置非法返回退出码 2，但不发起网络连接 |
 | `--strict-ignored` | 把显式 `ignore` 的文件也视为未备份；默认放行 |
 | `--json` | stdout 输出机器可读 JSON |
 | `--verbose` | 人类可读输出列出全部问题条目；默认每类最多 20 条 |
@@ -645,7 +661,7 @@ nasphotosync verify-card --strict-ignored
 - `DCIM` 外的受支持媒体会报 `out_of_scope` 并阻止 `safe`；
 - 侧车文件只统计和警告，不阻止 `safe`；
 - `ignored` 文件默认视为用户已决定不备份，不阻止 `safe`；需要严格时加 `--strict-ignored`；
-- **确认强度区分**：默认模式现场对卡上内容计算完整 SHA-256；在线核验对 NAS端只做“远端大小确认”（位置存在且大小匹配），不重新计算 NAS 端内容哈希（即不做“内容哈希确认”），在线结果会带 `remote_content_not_hashed` 警告，JSON 中 `remote.content_hashed` 为 `false`；`--quick` 与在线模式都不会下载全部 NAS 内容做内容哈希校验。需要内容一致性检查时可运行 `nasphotosync audit --hash`（同样需可信 NAS 前提，且不能防御被攻陷 NAS）；
+- **确认强度区分**：默认模式现场对卡上内容计算完整 SHA-256；在线核验对 NAS 端只做“远端大小确认”（位置存在且大小匹配），不重新计算 NAS 端内容哈希（即不做“内容哈希确认”），在线结果会带 `remote_content_not_hashed` 警告，JSON 中 `remote.content_hashed` 为 `false`；`--quick` 与在线模式都不会下载全部 NAS 内容做内容哈希校验。需要内容一致性检查时可运行 `nasphotosync audit --hash`（同样需可信 NAS 前提，且不能防御被攻陷 NAS）；
 - `--quick` 只使用本地清单中 `verified_ts` 有效（且未超过 `fast_skip.verified_ttl_days`）的条目；同大小同 mtime 的内容替换可能骗过 `--quick`，最终确认请运行默认 full 模式；
 - `safe` 只表示“与当前 NAS 账本及目录状态一致”，**被攻陷的 NAS 可以同时伪造账本、`.sha256` 边车和同大小文件**，因此不提供独立于 NAS 的可信备份证明；
 - `--quick` 时若本地清单或账本缓存权限/属主异常，会拒绝信任并分别给出 `manifest_permissions_untrusted` / `ledger_cache_permissions_untrusted` 警告，相关文件回退为 `unverified`，整体为 `incomplete`；
@@ -658,7 +674,7 @@ nasphotosync verify-card --strict-ignored
 nasphotosync verify-card --json
 ```
 
-stdout 只输出一个 JSON 对象，关键字段：
+命令正常返回结果时，stdout 只输出一个 JSON 对象，关键字段：
 
 ```json
 {
@@ -682,7 +698,7 @@ stdout 只输出一个 JSON 对象，关键字段：
 
 ## 18. `system`：Linux 系统集成
 
-在没有仓库目录的 PyPI 安装环境中安装/卸载 udev 规则与 systemd 单元。仅支持Linux；写操作需要 root，`--dry-run` 允许普通用户预览。完整的安装、升级与卸载流程见 [`install-linux-desktop.md`](install-linux-desktop.md) 和 [`install-linux-headless.md`](install-linux-headless.md)；定时维护 timer 的使用见 [`ledger-and-recovery.md`](ledger-and-recovery.md)。
+在没有仓库目录的 PyPI 安装环境中安装/卸载 udev 规则与 systemd 单元。仅支持 Linux；写操作需要 root，`--dry-run` 允许普通用户预览。完整的安装、升级与卸载流程见 [`install-linux-desktop.md`](install-linux-desktop.md) 和 [`install-linux-headless.md`](install-linux-headless.md)；定时维护 timer 的使用见 [`ledger-and-recovery.md`](ledger-and-recovery.md)。
 
 由于 `sudo` 可能重置 `PATH`，建议显式传入当前用户的命令路径：
 
@@ -693,9 +709,9 @@ sudo "$(command -v nasphotosync)" system install-udev
 
 | 子命令 | 作用 |
 |---|---|
-| `system status` | 显示受管规则、触发服务与自动挂载配置是否已安装，以及可执行文件路径 |
-| `system install-udev` | 安装 udev 规则与触发服务；`--automount` 同时启用只读自动挂载和同步后自动卸载 |
-| `system uninstall-udev` | 移除 udev 规则、触发服务与自动挂载配置 |
+| `system status` | 显示受管 udev 规则、触发服务、automount drop-in、受保护 helper 与 timer 文件是否已安装，以及可执行文件路径 |
+| `system install-udev` | 安装 udev 规则与触发服务；`--automount` 同时启用只读自动挂载/卸载并安装受保护 helper |
+| `system uninstall-udev` | 移除 udev 规则、触发服务、automount drop-in 与受保护 helper（不删除 timer；timer 由 `system uninstall-timers` 管理） |
 | `system install-timers` | 安装并启用每日对账、每周审计 timer |
 | `system uninstall-timers` | 停止、禁用并移除 timer |
 
@@ -711,7 +727,7 @@ sudo "$(command -v nasphotosync)" system install-udev
 行为：
 
 - 重复安装是幂等的，内容相同的文件不会重写；内容变化时先保存 `<文件名>.bak.<时间戳>` 备份；
-- `install-udev --automount` 会在同步前只读挂载候选卡到 `/run/nas-photosync/mnt/<设备名>`，服务退出时自动卸载；换卡不需要修改fstab。具体行为与升级迁移见 [`install-linux-headless.md`](install-linux-headless.md)；
+- `install-udev --automount` 会在同步前只读挂载候选卡到 `/run/nas-photosync/mnt/<设备名>`，服务退出时自动卸载；换卡不需要修改 fstab。具体行为与升级迁移见 [`install-linux-headless.md`](install-linux-headless.md)；
 - 旧版本安装的受管自动挂载配置会在重装或升级时自动迁移并保留备份，安全的自定义配置保持不变；
 - automount 模式下建议配置 `source.eject: never`，卸载由服务生命周期负责；
 - 卸载只删除本工具管理的路径，不删除配置、账本或照片；
@@ -726,7 +742,7 @@ sudo "$(command -v nasphotosync)" system install-udev
 nasphotosync preview --help
 ```
 
-完全离线的本地预览：不访问 NAS、不构建目标后端、不要求 OpenSSH 或 WebDAV extra/密码文件/host key；不哈希、不上传、不写清单、账本、outbox 或缓存业务数据，不卸载卡片，也不播放声音、发送通知或触发外部钩子；运行时持有本地阻塞操作锁，与同步或维护任务串行。
+完全离线的本地预览：不访问 NAS、不构建目标后端、不要求 OpenSSH 或 WebDAV extra/密码文件/host key；不哈希、不上传、不修改清单/账本/outbox 等业务状态，不卸载卡片，也不播放声音、发送通知或触发外部钩子；缺失配置时可能生成默认配置骨架，本地操作锁、日志与缓存权限异常标记可能被创建或更新；运行时持有本地阻塞操作锁，与同步或维护任务串行。
 
 | 参数 | 说明 |
 |---|---|
@@ -762,12 +778,12 @@ nasphotosync preview --json
 
 | 命令 | 访问 NAS | 说明 |
 |---|---|---|
-| `preview` | 否 | 完全本地、只读；离线或 NAS 不可达时使用 |
+| `preview` | 否 | 完全本地，不读取远端；修改面仅限本地锁、日志、配置骨架或缓存权限异常标记；离线或 NAS 不可达时使用 |
 | `sync --dry-run` / `watch --dry-run` | 是（只读） | 在线只读预演：读取最新账本并检查目标可写；不向 NAS 写入，不哈希/上传/写清单 |
 
 ### 19.1 机器可读输出（`preview --json`）
 
-stdout 只输出一个 JSON 对象：
+命令正常返回结果时，stdout 只输出一个 JSON 对象：
 
 ```json
 {
@@ -828,7 +844,7 @@ nasphotosync feedback-test --help
 
 ### 20.1 机器可读输出（`feedback-test --json`）
 
-stdout 只输出一个 JSON 对象，使用固定 schema：
+命令正常返回结果时，stdout 只输出一个 JSON 对象，使用固定 schema：
 
 ```json
 {

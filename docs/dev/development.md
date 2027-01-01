@@ -3,7 +3,7 @@
 > 文档类型：开发文档 / 技术手册
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-27
+> 最后更新：2027-01-01
 > 读者：维护者、贡献者、需要在本地调试或扩展 NAS PhotoSync 的开发者
 >
 > 相关文档：
@@ -39,7 +39,8 @@
 ### 2.1 环境要求
 
 - Python 3.12+（`requires-python = ">=3.12"`）；本地开发推荐 3.14。CI：Linux 与 Windows 均覆盖 3.12/3.13/3.14。
-- 使用 [uv](https://docs.astral.sh/uv/) 管理虚拟环境和依赖。
+- 使用 [uv](https://docs.astral.sh/uv/) 管理虚拟环境和依赖；推荐 0.13.14（与 CI/setup-uv 固定版本一致），过旧版本可能与锁定的 `uv_build` 不兼容并导致 `uv build --no-build-isolation` 构建 sdist 失败。
+- `shellcheck` 用于 pre-commit 与 `tests/integration/test_scripts.py` 的 shell 脚本静态检查；它不在 `uv` 管理的 Python 依赖中，需要单独通过系统包管理器安装（如 Debian/Ubuntu：`sudo apt install shellcheck`，Fedora/RHEL：`sudo dnf install shellcheck`，Arch：`sudo pacman -S shellcheck`，macOS：`brew install shellcheck`）。未安装时相关 hook 与测试会提示并跳过（Windows 同样跳过）；如需完整本地质量门禁，请先安装。
 - Linux 开发 udev 自动触发需要 systemd；只开发 `watch` 不需要 root。
 - Windows 开发 SFTP 后端需要系统 OpenSSH Client（`ssh`、`sftp`、`ssh-keygen`）；`local` 不需要 SSH；`webdav` 需要可选依赖 `httpx`（dev 组已包含，也可 `uv sync --extra webdav`）；`[timezone]` 可选扩展提供 `timezonefinder`（dev 组已包含，也可 `uv sync --extra timezone`），未安装时使用内置后备偏移来源。
 
@@ -94,7 +95,7 @@ uv build --no-build-isolation
 - `mypy` 使用 `strict = true`；测试代码通过 overrides 放宽。
 - `devtools/checks/check-docstrings.py` 要求模块、类、函数（含 dunder 与嵌套函数）中文 docstring 覆盖 100%。
 - `devtools/checks/check-version.py` 校验 `pyproject.toml` 与 `core/version.py` 版本一致。
-- 本地 pre-commit hooks 统一通过 `uv run --locked` 调用项目环境，兼容 Linux 与 Windows；`pytest` 由 `devtools/checks/run-precommit-pytest.py` 调用（使用 `-n auto --dist loadfile` 多核并行，设置 `PYTHONUTF8=1`，Windows 按 CI 策略使用 `--no-cov` 并跳过覆盖率门禁），`shellcheck` 在 Windows 或未安装时由 `devtools/checks/run-shellcheck.py` 提示跳过。
+- 本地 pre-commit hooks 统一通过 `uv run --locked` 调用项目环境，兼容 Linux 与 Windows；`pytest` 由 `devtools/checks/run-precommit-pytest.py` 调用（使用 `-n auto --dist loadfile` 多核并行，设置 `PYTHONUTF8=1`，Windows 按 CI 策略使用 `--no-cov` 并跳过覆盖率门禁），`shellcheck` 在 Windows 或未安装时由 `devtools/checks/run-shellcheck.py` 提示跳过（安装方式见 §2.1）。
 - Ruff 负责 import 排序、检查与格式化，行宽 88、双引号；本项目不使用 black/flake8/isort 独立命令。
 - 文档链接、站点导航和架构约束由 `tests/test_docs_links.py`、`tests/test_docs_site.py`、`tests/test_architecture.py` 检查。
 - `translate_docs.py --check --all` 不访问网络，校验 `docs/dev/` 中文文档对应英文镜像存在且与 `docs/i18n/tm/zh-en.po` 渲染结果一致；该命令与 `check-docs.py`、链接检查共同接入 pre-commit 与 CI。
@@ -135,7 +136,7 @@ sudo journalctl -u nas-photosync-trigger@* -f
 | 同步阶段与结果汇总 | `sync/pipeline.py`、`sync/planning.py` 及 `sync/` 阶段模块 |
 | 配置加载、默认值、校验 | `app/config.py`、`config_defaults.py`、`config_parsers.py`、`config_models.py` |
 | 运行时装配与 CLI 门面 | `app/runtime.py`、`app/runner.py`、`app/services.py`、`app/hooks.py` |
-| 参数解析与命令实现 | `cli/parser.py`、`cli/commands/*.py`、`cli/context.py`、`cli/decorators.py` |
+| 参数解析与命令实现 | `cli/parser.py`、`cli/parser_common.py`、`cli/argparse_localization.py`、`cli/program_info.py`、`cli/parsers/*.py`、`cli/commands/*.py`、`cli/context.py`、`cli/decorators.py` |
 | 相机卡识别、挂载与卸载 | `source/cardcheck.py`、`detector.py`、`cardid.py`、`mounts.py`、`lifecycle.py` |
 | udev 自动挂载/卸载 helper | `platforms/mounting.py`、`app/udev_mount.py`、`app/system.py`、包内 `systemd/` drop-in |
 | 媒体格式、元数据、命名与时区 | `media/`（扩展名常量在 `core/media.py`，安全哈希原语在 `media/hashing.py`） |
@@ -168,8 +169,8 @@ sudo journalctl -u nas-photosync-trigger@* -f
 
 开发时需要知道的派生规则：
 
-- `manifest_path` 缺省为 `state.database` 同目录下的 `manifest.db`；`state.database` 缺省为 `state.dir/cache.db`。
-- `ledger_local_dir` / `ledger_outbox_dir` 缺省为 `state.dir` 下的 `ledger/` 与 `outbox/`；`journal_dir` 缺省为 `state.dir/journal/`；`lock_path` 缺省为 `state.dir/nas-photosync.lock`，均可用 `state.*` 覆盖。
+- `state.database` 缺省为 `state.dir/cache.db`；`manifest_path` 缺省为 `state.database` 同目录下的 `manifest.db`。
+- `state.ledger_dir` / `state.outbox_dir` 缺省为 `state.dir` 下的 `ledger/` 与 `outbox/`；`journal_dir` 与 `lock_path` 缺省跟随 `state.ledger_dir` 的上级目录（`journal/` 与 `nas-photosync.lock`），均可用 `state.*` 覆盖。
 - `photo_root` / `ledger_root`：`backend: local` 时优先取 `destination.local.photos_dir` / `ledger_dir`，否则取 `destination.photos_root` / `ledger_root`。
 - 数值与枚举解析集中在 `app/config_parsers.py` / `config_models.py`：非法值通常告警并回退默认值；`watch_settings()` 的非法数值会使 `watch` 返回 2；`source.eject` 只接受 `auto`/`always`/`never`；`destination.backend` 只支持 `sftp`/`local`/`webdav`；`transfer.verify.mode: auto` 已废弃，会告警并回退 `size`。
 - 历史 `source.policy`、`audit.hash_mode`、`destination.smb` / `destination.ftp` 占位已废弃：加载时告警并忽略，`config migrate` 可清理。
@@ -186,19 +187,20 @@ sudo journalctl -u nas-photosync-trigger@* -f
 
 ## 6. CLI 与扩展
 
-完整参数、输出与退出码以 [`../user/commands.md`](../user/commands.md) 为准。开发视角的命令域：`sync`/`watch`/`inspect` 在 `cli/commands/sync.py`，`preview` 在 `preview.py`，账本命令在 `ledger.py`，维护命令在 `maintenance.py`，`verify-card` 在 `verify.py`，配置在 `config.py`，预检在 `doctor.py`，系统集成在 `system.py`。
+完整参数、输出与退出码以 [`../user/commands.md`](../user/commands.md) 为准。开发视角的命令域：`sync`/`watch`/`inspect` 在 `cli/commands/sync.py`，`preview` 在 `preview.py`，账本命令在 `ledger.py`，维护命令在 `maintenance.py`，`verify-card` 在 `verify.py`，配置在 `config.py`，预检在 `doctor.py`，系统集成在 `system.py`。`inspect` 人类输出在 `cli/commands/inspect_output.py`，`audit` 输入解析与过滤在 `cli/commands/audit_filters.py`，部分命令域的输出构造与渲染拆分为对应的 `cli/commands/*_output.py`，其余仍在各命令模块中。
 
 代码分工：
 
-- `cli/parser.py` 只定义子命令和参数，不做 I/O。
+- `cli/parser.py` 只组装顶层解析器并注入命令函数，不做 I/O。
+- `cli/parsers/` 按业务域注册子命令和参数；共享参数校验与帮助页脚在 `cli/parser_common.py`，帮助与错误文案本地化在 `cli/argparse_localization.py`。
 - `cli/commands/` 按业务域实现命令；不要在 `cli/__init__.py` 堆业务逻辑。
 - `cli/context.py` 按参数缓存 `Config`，并在配置加载后重新归并界面语言。
-- `cli/output.py` 提供 JSON/人类输出构造辅助；部分命令域模块也直接构造输出。
+- `cli/output.py` 提供跨命令共享的 JSON/状态辅助；命令专属 JSON 与人类输出按需拆分到对应的 `cli/commands/*_output.py`，未拆分的留在命令模块。
 - `cli/decorators.py` 提供维护命令的阻塞锁装饰器；`cmd_sync` 自己管理非阻塞锁，因为 udev 锁冲突要按良性跳过返回 0。
 
 新增子命令：
 
-1. 在 `cli/parser.py` 注册子命令和参数，设置 `func`。
+1. 在 `cli/parsers/` 对应业务域模块注册子命令和参数，设置 `func`，并在 `cli/parser.py` 注入命令函数。
 2. 在 `cli/commands/` 对应域模块实现 `cmd_xxx(args)`，返回整数退出码。
 3. 需要串行化时使用 `@_locked(blocking=True/False)` 或显式 `operation_lock`。
 4. 需要配置时通过 `cli.context.get_config(args)` 获取，再调用 `app.runtime` 构建函数或 `app/services.py` 门面；不要在命令里手工拼装 SSH/账本对象。

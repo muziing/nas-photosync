@@ -17,7 +17,12 @@ import pytest
 
 from nas_photosync.app import watch
 from nas_photosync.app.config import Config
-from nas_photosync.app.doctor import DOCTOR_ERROR, DOCTOR_OK, run_doctor
+from nas_photosync.app.doctor import (
+    DOCTOR_ERROR,
+    DOCTOR_OK,
+    _check_timezone_extra,
+    run_doctor,
+)
 from nas_photosync.app.runtime import build_ssh_config
 
 
@@ -327,6 +332,44 @@ class TestDoctorAndWatchPreflight:
         assert checks["sftp_config"]["status"] == DOCTOR_OK
         assert checks["destination_connection"]["status"] == DOCTOR_OK
         assert caplog.text.count("strict_host_key_checking must be a boolean") == 1
+
+    def test_doctor_online_unreachable_without_reason(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """在线连接失败且无原因时回退通用不可达说明"""
+
+        class _UnreachableBackend:
+            """不提供 last_connection_error 的不可达后端"""
+
+            def test_connection(self) -> bool:
+                """返回不可达"""
+                return False
+
+        config = _make_sftp_config(tmp_path)
+        monkeypatch.setattr(
+            "nas_photosync.app.runtime.build_backend",
+            lambda *args, **kwargs: _UnreachableBackend(),
+        )
+        report = run_doctor(config, online=True)
+        checks = {check["name"]: check for check in report["checks"]}
+        check = checks["destination_connection"]
+        assert check["detail"] == "unreachable"
+        assert check["human_detail"] == "不可达"
+
+    def test_timezone_extra_human_messages(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """timezonefinder 可用与缺失分支都生成本地化说明"""
+        from nas_photosync.media import timezone as tz_module
+
+        monkeypatch.setattr(tz_module, "timezonefinder_available", lambda: True)
+        available = _check_timezone_extra()
+        assert available.human_detail == "timezonefinder 可用于基于 GPS 的偏移查询"
+
+        monkeypatch.setattr(tz_module, "timezonefinder_available", lambda: False)
+        missing = _check_timezone_extra()
+        assert missing.human_detail is not None
+        assert "未安装 timezonefinder" in missing.human_detail
 
     def test_watch_preflight_accepts_valid_sftp_config(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

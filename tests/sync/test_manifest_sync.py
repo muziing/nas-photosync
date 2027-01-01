@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -57,9 +58,12 @@ class TestManifestHelpers:
 
     def test_full_hash_overdue(self):
         """全量哈希提醒间隔判断"""
+        recent = (
+            (datetime.now(UTC) - timedelta(days=1)).isoformat().replace("+00:00", "Z")
+        )
         assert _is_full_hash_overdue(None, 0) is False
         assert _is_full_hash_overdue(None, 30) is True
-        assert _is_full_hash_overdue("2026-12-08T00:00:00Z", 30) is False
+        assert _is_full_hash_overdue(recent, 30) is False
         assert _is_full_hash_overdue("2020-01-01T00:00:00Z", 30) is True
 
     def test_full_hash_overdue_invalid_timestamp(self):

@@ -3,11 +3,11 @@
 > 文档类型：配置字段参考
 > 状态：当前（v2）
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-24
+> 最后更新：2027-01-01
 
 本页是 NAS PhotoSync **v2** 配置文件的权威说明。v2 按 `source` / `destination` / `transfer` / `state` / `cache` / `feedback` / `hooks` 分组；旧版配置会在内存中迁移，并建议执行 `nasphotosync config migrate` 写回（默认写回；`--write` 为显式写法，`--dry-run` 只预览）。本页适合查字段、默认值和常见改法；第一次配置建议先用 [`quickstart.md`](quickstart.md) 的交互式向导。
 
-### 按任务找配置
+## 按任务找配置
 
 | 我想…… | 看这里 |
 |---|---|
@@ -45,7 +45,7 @@ nasphotosync watch --config ~/nas-photosync.yaml
 
 ### 1.1 必填项与推荐默认值
 
-> **重要**：默认配置和 `nasphotosync config init --profile ...` 生成的模板会把所有**必须由你提供**的字段留为空字符串 `""`，不会写入虚构的主机名、用户名或 `/volume1/...` 路径。必填项仍为空，或仍保留旧模板占位符（`YOUR_NAS_HOST`、`YOUR_NAS_USER`、`https://YOUR_NAS_HOST:5006`）时，程序会视为未配置：`doctor`、`watch` 与 `sync` 会明确报错并提示运行 `nasphotosync config init --interactive`。
+> **重要**：默认配置和 `client-sftp` / `client-local` / `client-webdav` 等非容器模板会把所有**必须由你提供**的字段留为空字符串 `""`，不会写入虚构的主机名、用户名或 `/volume1/...` 路径；`nas-docker` 是容器专用预填模板（见第 2 节），会固定填入容器路径。必填项仍为空，或仍保留旧模板占位符（`YOUR_NAS_HOST`、`YOUR_NAS_USER`、`https://YOUR_NAS_HOST:5006`）时，程序会视为未配置：`doctor`、`watch` 与 `sync` 会明确报错并提示运行 `nasphotosync config init --interactive`。
 
 各后端必须由你配置的字段：
 
@@ -58,9 +58,9 @@ nasphotosync watch --config ~/nas-photosync.yaml
 以下字段为空表示**自动或派生**，不是未配置，也不会触发错误：
 
 - `source.mount_point`：空表示自动发现相机卡；
-- `state.database`、`state.manifest`、`state.ledger_dir`、`state.outbox_dir`、`state.journal_dir`、`state.lock_path`：空表示从 `state.dir` 派生；
+- `state.database`、`state.manifest`、`state.ledger_dir`、`state.outbox_dir`、`state.journal_dir`、`state.lock_path`：空表示自动派生。`state.database`、`state.ledger_dir` 与 `state.outbox_dir` 从 `state.dir` 派生；`state.manifest` 默认跟随 `state.database` 同目录下的 `manifest.db`；`state.journal_dir` 与 `state.lock_path` 默认跟随 `state.ledger_dir` 的上级目录（分别为 `journal/` 与 `nas-photosync.lock`）；
 - `ledger.host_id`：空表示自动生成；
-- `logging.file`：空表示只写 stdout/stderr；
+- `logging.file`：空表示只写 stderr（不写日志文件）；
 - `destination.webdav.ca_file`、`destination.webdav.tls_server_name`：空表示不使用额外 CA 或主机名覆盖。
 
 其他设置都有真实的推荐默认值（例如 `destination.sftp.port: 22`、`destination.sftp.key_path: ~/.ssh/id_ed25519`、`destination.sftp.known_hosts: ~/.ssh/known_hosts`、`destination.webdav.verify_tls: true`），通常不需要修改。
@@ -75,7 +75,7 @@ nasphotosync config init --interactive
 ```
 
 - 需要标准输入和标准输出都是交互式终端（TTY）；非交互环境会报错并提示改用 `nasphotosync config init --profile <name>`（退出码 2）；
-- 只询问所选后端的必填字段和时区；可通过 `--profile` 预选后端。`--profile nas-docker` 会被拒绝：容器内的 `/config` 是只读挂载，请在 NAS宿主机上用 `nasphotosync config init --profile nas-docker` 生成模板后编辑；
+- 只询问所选后端的必填字段和时区；可通过 `--profile` 预选后端。`--profile nas-docker` 会被拒绝：容器内的 `/config` 是只读挂载，请在 NAS 宿主机上用 `nasphotosync config init --profile nas-docker` 生成模板后编辑；
 - 新配置：后端通过菜单选择 `sftp` / `local` / `webdav`；必填项不会预填虚构值，每项校验失败会重新询问，输入完成后还会做一次最终离线校验；
 - 已有配置：原地编辑，当前值作为默认值（回车保留），只修改向导负责的字段，其他设置保持不变；旧版占位符视为未配置；已有非法值必须重新输入；
 - 字段校验：
@@ -89,7 +89,7 @@ nasphotosync config init --interactive
 - 输入完成后执行**只读**连通性探测：SFTP 做 SSH echo 测试，WebDAV 发送 `PROPFIND Depth: 0`；不创建目录、不上传、不写入。探测失败时只打印警告，**仍会保存配置**，并提示运行 `nasphotosync doctor` 排障；
 - 保存前显示变更摘要；编辑已有配置时询问 `Y/n` 确认保存。没有任何变化时提示配置未变且不重写文件；`Ctrl+C` 或输入结束（EOF）会取消且不写入配置。编辑旧版 v1 或含已废弃字段的配置时，保存前会创建 `config.yaml.bak` 备份；
 - 保存完整默认配置并写入输入值，采用原子替换，POSIX 下配置文件为 `0600`；保存后打印下一步提示：`doctor`、`inspect`、`watch`；
-- 退出码：`0` 已保存或无需修改；`1` 用户取消或拒绝保存；`2` 错误或不支持的profile。命令标志与退出码总览见 [`commands.md`](commands.md) 第 15 节。
+- 退出码：`0` 已保存或无需修改；`1` 用户取消或拒绝保存；`2` 错误或不支持的 profile。命令标志与退出码总览见 [`commands.md`](commands.md) 第 15 节。
 
 ### 1.3 生成模板与迁移旧配置
 
@@ -154,8 +154,8 @@ photos:
 - 加载时与内置 v2 默认值深度合并，缺少字段自动补齐；
 - 检测到旧版顶层键（`nas`、`photos`、`ledger`、`storage`、`database`、`performance`、`upload` 等）时，会在内存中迁移并记录 warning；
 - 迁移只发生在内存；需要写回时执行 `nasphotosync config migrate`（默认写回，`--write` 为显式等价写法）；
-- 多数非法值会回退默认值并记录 warning；`watch` 参数非法会报错退出，`hooks.commands` 中任意字段非法的条目会被整条禁用并记录 warning；
-- 数值字段拒绝 `NaN`/`Infinity`、转换溢出和明显超大值：`watch` 相关秒数配置直接报错退出（退出码 2），其他浮点/秒数/音量配置回退默认值并记录 warning；整数配置上限为 `2147483647`，浮点秒数上限为 10 年（`315360000` 秒）；
+- 多数字段由统一解析器校验：非法值回退默认值并记录 warning。并非所有字段都在加载时强制校验：`logging.level` 非法值静默回退 `INFO`；`logging.max_size_mb` / `backup_count`、`ledger.segment_max_events` 与部分 `cache.*` 字段在运行期直接解析，非法值可能导致运行期错误或回退；`watch` 配置/参数非法会报错退出，`hooks.commands` 中任意字段非法的条目会被整条禁用并记录 warning；
+- 由统一解析器处理的数值字段拒绝 `NaN`/`Infinity`、转换溢出和明显超大值：`watch` 相关秒数配置直接报错退出（退出码 2），其他浮点/秒数/音量配置回退默认值并记录 warning；通过统一解析器处理的整数配置上限为 `2147483647`，浮点秒数上限为 10 年（`315360000` 秒）；
 - 修改配置后下一次运行即生效，不需要重新安装。
 
 ### 3.1 v1 → v2 迁移表
@@ -218,7 +218,7 @@ POSIX 下 SSH 连接复用使用当前用户私有目录；Windows 不使用 SSH
 
 ### 4.3 `destination.webdav`
 
-原生 WebDAV 后端通过 HTTP/HTTPS 直接上传照片并同步账本，适合只开放 WebDAV而不开放 SSH/SFTP 的 NAS。需要安装可选依赖 `nas-photosync[webdav]`：
+原生 WebDAV 后端通过 HTTP/HTTPS 直接上传照片并同步账本，适合只开放 WebDAV 而不开放 SSH/SFTP 的 NAS。需要安装可选依赖 `nas-photosync[webdav]`：
 
 ```bash
 # 安装 WebDAV 可选依赖；以下三选一（uv / pipx / 已有虚拟环境中的 pip）
@@ -229,7 +229,7 @@ pip install 'nas-photosync[webdav]'
 
 升级时请继续使用带 `[webdav]` 的安装命令（或 `--force` 重新安装），避免可选依赖被移除。容器内使用该后端需用 `--build-arg WITH_WEBDAV=1` 自行构建镜像，见 [`install-nas-docker.md`](install-nas-docker.md) 第 4.3 节。基础安装不包含 `httpx`，仍可正常使用 `sftp` / `local`、`--help`、`config init` 与 `doctor --offline`；缺失 extra 时 WebDAV 命令会给出安装提示并退出。
 
-最小配置示例（推荐用 `config init --interactive` 选择 WebDAV 逐步生成，或先用 `config init --profile client-webdav` 生成模板再填写；示例中的 URL、用户名、密码文件路径和 `/Photos`、`/.nas-photosync/ledger` 都是示例值，不是默认生成的配置值）：
+最小配置示例（推荐用 `config init --interactive` 选择 WebDAV 逐步生成，或先用 `config init --profile client-webdav` 生成模板再填写；示例中的 URL、用户名和密码文件路径需按环境替换，`/Photos` 与 `/.nas-photosync/ledger` 是交互式向导提示的默认路径，也是非交互模板的示例值，如 NAS 实际暴露路径不同请修改）：
 
 ```yaml
 destination:
@@ -282,7 +282,7 @@ destination:
   ```
 
   Windows 不检查 POSIX 权限位：可用记事本或编辑器新建 UTF-8 文件 `C:\Users\<用户名>\.config\nas-photosync\webdav.pass`，内容只有一行密码即可；注意不要保存为 UTF-16，也不要在文件末尾追加额外空行。
-- 推荐保持 `verify_tls: true`。自签证书可导出 PEM 填到 `ca_file`。如果证书SAN 只包含 NAS 主机名（例如 `nas-host`），而 `url` 使用 IP（例如 `https://192.168.1.10:5006`），同时设置 `tls_server_name: "nas-host"`：TCP 仍连接 IP，证书校验与 SNI 使用该主机名，不需要修改系统 `hosts`。证书续期后请更新 `ca_file`。
+- 推荐保持 `verify_tls: true`。自签证书可导出 PEM 填到 `ca_file`。如果证书 SAN 只包含 NAS 主机名（例如 `nas-host`），而 `url` 使用 IP（例如 `https://192.168.1.10:5006`），同时设置 `tls_server_name: "nas-host"`：TCP 仍连接 IP，证书校验与 SNI 使用该主机名，不需要修改系统 `hosts`。证书续期后请更新 `ca_file`。
 - `verify_tls: false` 会跳过证书校验并在运行时告警，仅作为显式降级；明文 `http://`（例如 `http://192.168.1.10:5005`）默认拒绝，必须显式设置 `allow_insecure_http: true`，密码会明文传输，不推荐。
 - `use_env_proxy` 默认为 `false`，避免局域网 NAS 请求误走系统或 Clash 代理；只有确实需要 HTTP 代理时才开启。
 - `url` 可包含路径前缀，`photos_root` / `ledger_root` 是相对该 URL 根的逻辑绝对路径；路径按段进行 UTF-8 URL 编码，包含 `.` / `..` 的路径会被拒绝。
@@ -318,9 +318,9 @@ NAS PhotoSync 不提供原生 SMB/FTP 后端，也不再保留配置占位；`de
 - `lsblk`：只使用 Linux 块设备枚举；
 - `fs`：只扫描 `scan_roots` 与平台默认目录，适合容器/NAS；Windows 上使用 `fs` 时必须配置 `scan_roots`，否则返回空候选而不会回退 Linux 默认目录。
 
-`source.scan_roots` 与 `source.discovery` 用于容器/NAS 场景；`source.watch.loop` 启用后，`watch` 会在每次同步后等待卡片移除并继续等待下一张卡。
+`source.scan_roots` 与 `source.discovery` 用于容器/NAS 场景的 `sync` / `watch` / `preview` 自动发现；`inspect` 与 `verify-card` 的自动枚举固定使用系统候选卷/挂载点，不读取 `source.scan_roots`、`source.discovery` 或 `source.mount_point`，需要时请显式传入路径或盘符。`source.watch.loop` 启用后，`watch` 会在每次同步后等待卡片移除并继续等待下一张卡。
 
-> 识别策略由命令入口决定：udev 使用 `strict`，`watch` 自动枚举使用 `balanced`，显式 `--mount-point` 使用 `manual`，`sync` 无设备时使用 `strict`、显式设备使用 `balanced`。历史配置中的 `source.policy` 已废弃并会被忽略，加载时记录告警，可用 `nasphotosync config migrate` 清理。详见 [`supported-cards.md`](supported-cards.md)。
+> 识别策略由命令入口决定：udev 使用 `strict`，`watch` 自动枚举使用 `balanced`（配置或传入显式挂载点时使用 `manual`），显式 `--mount-point` 使用 `manual`，`sync` 无设备时使用 `strict`、显式设备使用 `balanced`。配置 `source.mount_point` 时跳过自动发现：`sync` / `preview` 按各自默认策略 `strict` 校验，`watch` / `watch --loop` 使用 `manual` 策略；CLI 的 `DEVICE` / `--mount-point` 优先于配置。历史配置中的 `source.policy` 已废弃并会被忽略，加载时记录告警，可用 `nasphotosync config migrate` 清理。详见 [`supported-cards.md`](supported-cards.md)。
 
 `source.eject`：容器、NAS 本机和网络共享场景建议设为 `never`。无头服务器使用 `system install-udev --automount` 时也建议设为 `never`，因为挂载和卸载由 systemd 服务生命周期负责；即使 `source.eject` 为 `never`，服务仍会在退出时卸载服务自己创建的挂载。程序不访问 NAS 的非相机卡和空卡同样会由服务清理自动挂载。
 
@@ -392,12 +392,12 @@ NAS PhotoSync 不提供原生 SMB/FTP 后端，也不再保留配置占位；`de
 | 字段 | 默认值 | 说明 |
 |---|---|---|
 | `ledger.host_id` | `""` | 主机标识；空则自动生成；非空必须匹配 `[A-Za-z0-9._-]{1,64}` 且不能为 `.`/`..` |
-| `ledger.verify_segments` | `true` | 普通拉取时校验 `.sha256`；严格拉取（如 `verify-card`）始终强制校验并忽略 `false` |
-| `ledger.segment_max_events` | `500` | 单段最大事件数（段即账本按批拆分的 `.jsonl` 文件，每段带 `.sha256` 校验） |
+| `ledger.verify_segments` | `true` | 普通拉取时校验 `.sha256`；`false` 时新推送的段不写 `.sha256`，且严格拉取（如 `verify-card`）仍强制要求并校验边车 |
+| `ledger.segment_max_events` | `500` | 单段最大事件数（段即账本按批拆分的 `.jsonl` 文件；默认每段带 `.sha256` 校验，`verify_segments: false` 时新段不写边车） |
 
 `ledger.host_id` 只接受 1–64 位字母、数字、`.`、`_`、`-`，不能是 `.` 或 `..`；非法配置会报错，YAML `null` 或空值表示自动生成。已有本地 `host_id` 非法时会告警并重新生成，旧标识对应的本地镜像、outbox 和 journal 目录不会自动迁移，需要按告警人工处理。
 
-NAS 账本根目录由 `destination.ledger_root`（远程）或 `destination.local.ledger_dir`（本地）决定。`ledger.verify_segments: false` 只影响普通拉取并会记录告警；`verify-card` 等严格拉取始终校验段摘要。账本完整性、损坏处理和 outbox 语义见 [`ledger-and-recovery.md`](ledger-and-recovery.md)。
+NAS 账本根目录由 `destination.ledger_root`（远程）或 `destination.local.ledger_dir`（本地）决定。`ledger.verify_segments: false` 会同时影响推送和普通拉取：新推送的段不写 `.sha256`，普通拉取跳过边车校验并记录告警；`verify-card` 等严格拉取始终要求并校验段摘要，遇到缺失边车会失败并判定 `incomplete`。若需要完整校验链，请保持默认 `true`。账本完整性、损坏处理和 outbox 语义见 [`ledger-and-recovery.md`](ledger-and-recovery.md)。
 
 ### 7.2 `state`
 
@@ -411,7 +411,7 @@ NAS 账本根目录由 `destination.ledger_root`（远程）或 `destination.loc
 | `state.journal_dir` | `""` | 上传/改名批次 journal 目录覆盖路径，用于失败恢复与 `.temp` 清理 |
 | `state.lock_path` | `""` | 操作锁覆盖路径 |
 
-为空时从 `state.dir` 派生；`outbox` 保存尚未推送的账本事件，**不要随意删除**。修改 `state.dir` 只影响状态相关路径，不会自动改变 `logging.file` 和 `cache.dir` 的默认值（它们各自有独立默认路径）。POSIX 下状态目录及本地镜像/outbox/journal 目录为 `0700`，敏感文件为 `0600`；`doctor` 会检查权限、属主和符号链接异常（Windows 跳过权限位检查）。
+为空时的派生关系：`state.database` 默认是 `state.dir/cache.db`；`state.manifest` 默认与 `state.database` 同目录的 `manifest.db`；`state.ledger_dir` 默认是 `state.dir/ledger`；`state.outbox_dir` 默认是 `state.dir/outbox`；`state.journal_dir` 与 `state.lock_path` 默认跟随 `state.ledger_dir` 的上级目录（`journal/` 与 `nas-photosync.lock`）。因此覆盖 `state.database` 会联动 `state.manifest` 的默认位置，覆盖 `state.ledger_dir` 会联动 `state.journal_dir` 与 `state.lock_path` 的默认位置。`outbox` 保存尚未推送的账本事件，**不要随意删除**。修改 `state.dir` 只影响状态相关路径，不会自动改变 `logging.file` 和 `cache.dir` 的默认值（它们各自有独立默认路径）。POSIX 下状态目录及本地镜像/outbox/journal 目录为 `0700`，敏感文件为 `0600`；`doctor` 会检查权限、属主和符号链接异常（Windows 跳过权限位检查）。
 
 ### 7.3 `cache`
 
@@ -441,7 +441,7 @@ min(max_size_gb, 可用空间 - min_free_gb)
 |---|---|---|---|
 | `photos.layout` | `flat` | `flat` / `monthly` | 目标目录布局 |
 
-`flat` 直接放在照片根目录；`monthly` 使用拍摄月份生成 `YYYY-MM` 子目录（例如 `2026-12/`）。`monthly` 按拍摄时间分月：EXIF 优先，缺失时使用文件mtime。`photos.layout` 只影响以后上传：切换不会移动已有文件，也不提供存量布局迁移或重排能力；`flat` 与 `monthly` 可以长期混存且不影响同步、对账、审计和恢复。建议首次使用时确定布局，避免频繁切换；不要手工移动 NAS 文件来模拟迁移。
+`flat` 直接放在照片根目录；`monthly` 使用拍摄月份生成 `YYYY-MM` 子目录（例如 `2026-12/`）。`monthly` 按拍摄时间分月：EXIF 优先，缺失时使用文件 mtime。`photos.layout` 只影响以后上传：切换不会移动已有文件，也不提供存量布局迁移或重排能力；`flat` 与 `monthly` 可以长期混存且不影响同步、对账、审计和恢复。建议首次使用时确定布局，避免频繁切换；不要手工移动 NAS 文件来模拟迁移。
 
 ### 8.2 `media`
 
@@ -449,7 +449,7 @@ min(max_size_gb, 可用空间 - min_free_gb)
 |---|---|---|---|
 | `media.include_videos` | `true` | `true` / `false` | 是否扫描和识别 `DCIM` 内视频 |
 
-关闭后视频既不扫描，也不作为相机卡识别证据；纯视频 DCF 目录会按空卡处理。HEIF/HEIC/HIF 始终作为照片处理，不受该开关影响。视频专用目录（`PRIVATE/M4ROOT`、AVCHD、`MP_ROOT`）当前不支持。
+关闭后，`sync` / `watch` / `preview` 既不扫描视频，也不把视频作为相机卡识别证据；纯视频 DCF 目录会按空卡处理。`verify-card` 是例外：它始终扫描视频用于核验整张卡，并通过 `videos_disabled_by_config` 警告提示这些视频不会被同步。HEIF/HEIC/HIF 始终作为照片处理，不受该开关影响。视频专用目录（`PRIVATE/M4ROOT`、AVCHD、`MP_ROOT`）当前不支持。
 
 ### 8.3 `fast_skip`
 
@@ -482,7 +482,7 @@ min(max_size_gb, 可用空间 - min_free_gb)
 | 字段 | 默认值 | 说明 |
 |---|---|---|
 | `logging.level` | `INFO` | 日志级别 |
-| `logging.file` | `~/.local/share/nas-photosync/logs/nasphotosync.log` | 日志文件；空字符串表示只写 stdout/stderr |
+| `logging.file` | `~/.local/share/nas-photosync/logs/nasphotosync.log` | 日志文件；空字符串表示不写日志文件，只写 stderr |
 | `logging.max_size_mb` | `10` | 单个日志文件上限 |
 | `logging.backup_count` | `5` | 历史日志数量 |
 
@@ -554,7 +554,7 @@ hooks:
 - 无头推送示例（ntfy）见 [`notifications.md`](notifications.md)；
 - 完整事件载荷与契约见 [`../dev/design/command-hooks-design.md`](../dev/design/command-hooks-design.md)。
 
-命令继承进程原有环境变量；`NASPHOTOSYNC_*` 环境变量与 stdin JSON 字段一一对应（布尔为小写字符串、数值为十进制字符串）：
+命令继承进程原有环境变量；`NASPHOTOSYNC_*` 环境变量映射 stdin JSON 的常用字段（布尔为小写字符串、数值为十进制字符串）：
 
 ```text
 NASPHOTOSYNC_EVENT        NASPHOTOSYNC_STATUS       NASPHOTOSYNC_EXIT_CODE
@@ -563,7 +563,7 @@ NASPHOTOSYNC_FAILED       NASPHOTOSYNC_MOUNT_POINT  NASPHOTOSYNC_HOST_ID
 NASPHOTOSYNC_VERSION
 ```
 
-stdin JSON 另含 `verified`、`size_only`、`verification_mode`、`device`、`detail`、`time` 等字段；`mount_point` / `device` 可能为 `null`，无挂载点时 `NASPHOTOSYNC_MOUNT_POINT` 为空字符串。载荷不含逐文件路径、文件名或 GPS。
+stdin JSON 另含 `verified`、`size_only`、`verification_mode`、`device`、`detail`、`time` 等字段，这些字段不提供对应环境变量；`mount_point` / `device` 可能为 `null`，无挂载点时 `NASPHOTOSYNC_MOUNT_POINT` 为空字符串。载荷不含逐文件路径、文件名或 GPS。
 
 ### 9.4 语言与时区
 

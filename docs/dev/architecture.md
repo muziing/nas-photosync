@@ -3,7 +3,7 @@
 > 文档类型：架构分册
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-23
+> 最后更新：2027-01-01
 > 读者：需要理解包结构、依赖方向或运行时装配的开发者
 >
 > 相关文档：
@@ -45,18 +45,19 @@ src/nas_photosync/
 
 | 包 | 关键模块 | 职责 |
 |---|---|---|
-| `app` | `config.py` / `config_defaults.py` / `config_parsers.py` / `config_models.py` | v2 配置加载、默认值、解析回退、设置模型 |
+| `app` | `config.py` / `config_defaults.py` / `config_parsers.py` / `config_models.py` / `config_validation.py` / `config_wizard.py` | v2 配置加载、默认值、解析回退、设置模型、字段校验与交互式向导 |
 | `app` | `runtime.py` / `runner.py` / `services.py` | 唯一装配点、run 门面、CLI 服务门面 |
 | `app` | `watch.py` / `watch_loop.py` / `hooks.py` / `system.py` / `udev_mount.py` | watch 单次/常驻、外部钩子、系统集成、automount 兼容入口 |
-| `cli` | `parser.py` / `commands/` / `output.py` / `decorators.py` | 参数、命令实现、输出辅助、操作锁装饰器 |
-| `core` | `results.py` / `events.py` / `photo.py` / `media.py` / `filenames.py` / `fsutil.py` / `preview.py` / `verify.py` | 结果、账本事件、共享媒体模型、扩展名、文件名安全、文件安全原语、预览/核验模型 |
-| `platforms` | `locking.py` / `feedback.py` / `sound.py` / `notify.py` / `session.py` / `mounting.py` / `systemd.py` / `disk.py` / `command.py` / `fs.py` | 平台差异与反馈/挂载/系统命令 |
+| `app` | `doctor.py` / `doctor_messages.py` / `i18n.py` / `logging.py` | 预检诊断与文案、界面语言协商、日志安全格式化 |
+| `cli` | `parser.py` / `parser_common.py` / `argparse_localization.py` / `program_info.py` / `parsers/` / `commands/` / `context.py` / `output.py` / `decorators.py` | 参数注册与本地化、版本与许可证声明、命令实现、配置上下文、按域拆分输出辅助、操作锁装饰器 |
+| `core` | `results.py` / `events.py` / `photo.py` / `media.py` / `filenames.py` / `fsutil.py` / `preview.py` / `verify.py` / `capture.py` / `feedback.py` / `i18n.py` / `version.py` | 结果、账本事件、共享媒体模型、扩展名、文件名安全、文件安全原语、预览/核验/拍摄时间/反馈模型、界面文案查表、版本号 |
+| `platforms` | `locking.py` / `feedback.py` / `sound.py` / `notify.py` / `session.py` / `mounting.py` / `systemd.py` / `disk.py` / `command.py` / `fs.py` / `timezone.py` | 平台差异与反馈/挂载/系统命令、本地时区探测 |
 | `source` | `cardcheck.py` / `detector.py` / `mounts.py` / `cardid.py` / `lifecycle.py` | 识别、挂载/卸载、卷枚举、卡片标识、生命周期 |
-| `media` | `scanner.py` / `hashing.py` / `exif.py` / `heif.py` / `video_meta.py` / `metadata.py` / `renamer.py` / `timezone.py` / `paths.py` | 扫描、安全哈希、元数据、命名、时区、路径查找 |
+| `media` | `scanner.py` / `hashing.py` / `exif.py` / `heif.py` / `bmff.py` / `video_meta.py` / `metadata.py` / `renamer.py` / `timezone.py` / `paths.py` | 扫描、安全哈希、元数据、BMFF 解析、命名、时区、路径查找 |
 | `storage` | `sqlite.py` / `ledger_format.py` / `ledger_store.py` / `manifest.py` / `journal.py` | 统一 SQLite、账本格式与完整性、账本缓存、卡片清单、journal |
 | `ledger` | `client.py` | 段拉取/推送、outbox、本地镜像 |
 | `target` | `contracts.py` / `local.py` / `sftp.py` / `webdav.py` / `uploader.py` | 后端契约、三个后端、上传引擎 |
-| `sync` | `pipeline.py` / `planning.py` / `discovery.py` / `verify.py` / `staging.py` / `hashing.py` / `upload.py` / `fastskip*.py` / `cache.py` / `preview.py` / `card_verify.py` / `import_nas.py` / `remote_scan.py` | 同步编排、计划共享与阶段实现 |
+| `sync` | `pipeline.py` / `planning.py` / `discovery.py` / `verify.py` / `staging.py` / `hashing.py` / `upload.py` / `fastskip*.py` / `cache.py` / `preview.py` / `card_verify.py` / `import_nas.py` / `remote_scan.py` / `batch.py` / `manifest_sync.py` / `outcome.py` | 同步编排、计划共享与阶段实现、批次统计、清单同步与结果汇总 |
 
 完整文件级清单以源码为准；新增模块时同步更新测试镜像路径。常见开发任务入口见 [`development.md`](development.md) 第 3 节。
 
@@ -132,7 +133,7 @@ _direct_upload       # transfer.strategy=direct 或单个超大文件回退直�
 
 ### 4.3 CLI
 
-`cli/__init__.py` 只保留 `main()` 和命令分发；参数、输出、锁装饰器和命令实现分别位于独立模块，命令按业务域分组。新增子命令的步骤见 [`development.md`](development.md) 第 6 节；用户命令、参数和退出码以 [`../user/commands.md`](../user/commands.md) 为准。
+`cli/__init__.py` 提供 `main()` 入口、反馈诊断参数错误 JSON 兜底、未指定子命令时的默认 `sync`/帮助处理与配置/目标异常到退出码的统一映射；`cli/parser.py` 只负责顶层解析器组装与命令函数注入，`cli/argparse_localization.py` 集中处理帮助与错误文案本地化，`cli/parser_common.py` 提供共享参数校验、用户帮助页脚（在线文档、源码地址与许可证标识）和子命令注册辅助，`cli/program_info.py` 维护 `--version`/`--license` 的版权、SPDX 标识与 GNU 风格法律声明，具体子命令定义按业务域位于 `cli/parsers/`。命令实现位于 `cli/commands/`，识别、预览、核验、同步、doctor 等命令域的输出按需拆分到 `cli/commands/*_output.py`，其余仍留在对应命令模块；跨命令共享的 JSON/状态辅助保留在 `cli/output.py`。新增子命令的步骤见 [`development.md`](development.md) 第 6 节；用户命令、参数和退出码以 [`../user/commands.md`](../user/commands.md) 为准。
 
 ### 4.4 去重与收敛
 
