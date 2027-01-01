@@ -2,7 +2,7 @@
 
 > Document type: Development Documentation / Testing Guide
 > Status: Current
-> Last updated: 2026-12-27
+> Last updated: 2027-01-01
 > Audience: Maintainers and contributors who write automated tests, perform regressions, or conduct real-device acceptance
 >
 > Related documentation:
@@ -17,7 +17,7 @@
 
 ## 1. Test Layering and Directory
 
-Test directories mirror the source code package layer by layer: `tests/app/`, `tests/cli/` (including `tests/cli/commands/`), `tests/core/`, `tests/integration/`, `tests/ledger/`, `tests/media/`, `tests/platforms/`, `tests/source/`, `tests/storage/`, `tests/sync/`, `tests/target/`, plus cross-module tests such as `test_architecture.py`, `test_docs_links.py`, `test_docs_site.py`, `test_packaging.py`, `test_supply_chain.py`.
+Test directories mirror the source code package layer by layer: `tests/app/`, `tests/cli/` (including `tests/cli/commands/` and `tests/cli/parsers/`), `tests/core/`, `tests/integration/`, `tests/ledger/`, `tests/media/`, `tests/platforms/`, `tests/source/`, `tests/storage/`, `tests/sync/`, `tests/target/`, plus cross-module tests such as `test_architecture.py`, `test_docs_links.py`, `test_docs_site.py`, `test_packaging.py`, `test_supply_chain.py`.
 
 | Layer | Location | Focus |
 |---|---|---|

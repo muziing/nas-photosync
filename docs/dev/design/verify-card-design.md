@@ -2,7 +2,7 @@
 
 > 文档类型：功能设计
 > 状态：已实现
-> 最后更新：2026-12-24
+> 最后更新：2027-01-01
 > 读者：维护者、贡献者、需要理解“格式化前是否安全”判定模型的开发者
 >
 > 相关文档：
@@ -273,7 +273,7 @@ full 模式哈希使用独立安全打开与快照复核路径，而不是复用
 
 ## 10. 架构落点与实现入口
 
-`verify-card` 是只读编排，放在 `sync/` 层：它需要 media、source、storage、target、ledger，但不创建配置、不初始化日志、不装配真实组件。注意 `sync/verify.py` 负责同步过程中的滚动校验，与本功能无关；核验流程位于 `sync/card_verify.py`。纯模型在 `core/verify.py`，全卡扫描在 `media/scanner.py`，严格拉取在 `ledger/client.py`，装配在 `app/runtime.py`，CLI 门面在 `app/services.py`，命令与输出在 `cli/commands/verify.py` / `cli/output.py`。完整包结构与依赖方向见 [`../architecture.md`](../architecture.md)；具体函数签名以代码为准。
+`verify-card` 是只读编排，放在 `sync/` 层：它需要 media、source、storage、target、ledger，但不创建配置、不初始化日志、不装配真实组件。注意 `sync/verify.py` 负责同步过程中的滚动校验，与本功能无关；核验流程位于 `sync/card_verify.py`。纯模型在 `core/verify.py`，全卡扫描在 `media/scanner.py`，严格拉取在 `ledger/client.py`，装配在 `app/runtime.py`，CLI 门面在 `app/services.py`，命令与输出在 `cli/commands/verify.py` / `cli/commands/verify_output.py`。完整包结构与依赖方向见 [`../architecture.md`](../architecture.md)；具体函数签名以代码为准。
 
 ---
 

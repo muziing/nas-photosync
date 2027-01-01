@@ -39,7 +39,7 @@
 ### 2.1 环境要求
 
 - Python 3.12+（`requires-python = ">=3.12"`）；本地开发推荐 3.14。CI：Linux 与 Windows 均覆盖 3.12/3.13/3.14。
-- 使用 [uv](https://docs.astral.sh/uv/) 管理虚拟环境和依赖。
+- 使用 [uv](https://docs.astral.sh/uv/) 管理虚拟环境和依赖；推荐 0.13.14（与 CI/setup-uv 固定版本一致），过旧版本可能与锁定的 `uv_build` 不兼容并导致 `uv build --no-build-isolation` 构建 sdist 失败。
 - `shellcheck` 用于 pre-commit 与 `tests/integration/test_scripts.py` 的 shell 脚本静态检查；它不在 `uv` 管理的 Python 依赖中，需要单独通过系统包管理器安装（如 Debian/Ubuntu：`sudo apt install shellcheck`，Fedora/RHEL：`sudo dnf install shellcheck`，Arch：`sudo pacman -S shellcheck`，macOS：`brew install shellcheck`）。未安装时相关 hook 与测试会提示并跳过（Windows 同样跳过）；如需完整本地质量门禁，请先安装。
 - Linux 开发 udev 自动触发需要 systemd；只开发 `watch` 不需要 root。
 - Windows 开发 SFTP 后端需要系统 OpenSSH Client（`ssh`、`sftp`、`ssh-keygen`）；`local` 不需要 SSH；`webdav` 需要可选依赖 `httpx`（dev 组已包含，也可 `uv sync --extra webdav`）；`[timezone]` 可选扩展提供 `timezonefinder`（dev 组已包含，也可 `uv sync --extra timezone`），未安装时使用内置后备偏移来源。
@@ -136,7 +136,7 @@ sudo journalctl -u nas-photosync-trigger@* -f
 | 同步阶段与结果汇总 | `sync/pipeline.py`、`sync/planning.py` 及 `sync/` 阶段模块 |
 | 配置加载、默认值、校验 | `app/config.py`、`config_defaults.py`、`config_parsers.py`、`config_models.py` |
 | 运行时装配与 CLI 门面 | `app/runtime.py`、`app/runner.py`、`app/services.py`、`app/hooks.py` |
-| 参数解析与命令实现 | `cli/parser.py`、`cli/commands/*.py`、`cli/context.py`、`cli/decorators.py` |
+| 参数解析与命令实现 | `cli/parser.py`、`cli/parser_common.py`、`cli/argparse_localization.py`、`cli/program_info.py`、`cli/parsers/*.py`、`cli/commands/*.py`、`cli/context.py`、`cli/decorators.py` |
 | 相机卡识别、挂载与卸载 | `source/cardcheck.py`、`detector.py`、`cardid.py`、`mounts.py`、`lifecycle.py` |
 | udev 自动挂载/卸载 helper | `platforms/mounting.py`、`app/udev_mount.py`、`app/system.py`、包内 `systemd/` drop-in |
 | 媒体格式、元数据、命名与时区 | `media/`（扩展名常量在 `core/media.py`，安全哈希原语在 `media/hashing.py`） |

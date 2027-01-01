@@ -2,7 +2,7 @@
 
 > 文档类型：安全加固记录 / 已完成基线
 > 状态：已完成（SEC-01～SEC-14，S0/S1/S2 全部完成，发布链已随 0.8.0 / 0.9.0 / 0.9.1 / 0.10.0 完成线上验证）
-> 最后更新：2026-12-24
+> 最后更新：2027-01-01
 > 读者：维护者、贡献者、评估安全边界与发布门禁的开发者
 >
 > 相关文档：
@@ -47,7 +47,7 @@
 | SEC-10 | S1 | 媒体/网络不可信输入资源上限 | `media/exif.py`、`media/heif.py`、`target/webdav.py`、`storage/journal.py` |
 | SEC-11 | S1 | 文件名跨平台清洗与终端/日志控制字符转义 | `core/filenames.py`、`cli/`、`app/logging.py`、`platforms/` |
 | SEC-12 | S1 | 快速跳过与 `verify-card` 信任边界 | `sync/fastskip*.py`、`storage/sqlite.py`、`storage/manifest.py`、`sync/card_verify.py` |
-| SEC-13 | S2 | 数值解析、watch 信号与 Windows 脚本健壮性 | `app/config_parsers.py`、`app/watch*.py`、`cli/parser.py`、`devtools/smoke/windows/` |
+| SEC-13 | S2 | 数值解析、watch 信号与 Windows 脚本健壮性 | `app/config_parsers.py`、`app/watch*.py`、`cli/parser_common.py`、`devtools/smoke/windows/` |
 | SEC-14 | S2 | Docker Compose、发布标签与文档/验收收尾 | `.github/workflows/`、`docker/compose.example.yaml`、`docs/` |
 
 ---

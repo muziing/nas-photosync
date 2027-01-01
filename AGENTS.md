@@ -3,7 +3,7 @@
 > 本文件面向在本仓库工作的 AI agent 和贡献者，说明项目背景、代码地图、
 > 必须遵守的规则和常见坑。
 >
-> 最后更新：2026-12-24
+> 最后更新：2027-01-01
 >
 > 如果本文件与全局 `~/.config/opencode/AGENTS.md` 冲突，以本文件为准。
 > 特别注意：**本项目使用 Ruff，不使用 black / flake8 / isort 独立命令。**
@@ -204,7 +204,7 @@ cli       → app, core
 
 ### 7.2 新增/修改 CLI 命令或参数
 
-1. `src/nas_photosync/cli/parser.py` 注册子命令和参数；
+1. 在 `src/nas_photosync/cli/parsers/` 对应业务域模块注册子命令和参数，并在 `src/nas_photosync/cli/parser.py` 注入命令函数；共享参数辅助放 `cli/parser_common.py`；
 2. 在 `cli/commands/` 对应域模块实现 `cmd_xxx(args)`；
 3. 需要串行化时使用 `@_locked` 或 `operation_lock`；
 4. 更新 `docs/user/commands.md`；

@@ -2,7 +2,7 @@
 
 > Document type: Safety Hardening Record / Completed Baseline
 > Status: Completed (SEC-01–SEC-14 fully addressed; all S0/S1/S2 issues resolved; online validation completed with releases 0.8.0, 0.9.0, 0.9.1, and 0.10.0)
-> Last updated: 2026-12-24
+> Last updated: 2027-01-01
 > Audience: Maintainers, contributors, and developers evaluating security boundaries and release access controls
 >
 > Related documentation:
@@ -47,7 +47,7 @@ All items have been completed; the "main landing points" indicate code locations
 | SEC-10 | S1 | Media/network untrusted input resource limits | `media/exif.py`, `media/heif.py`, `target/webdav.py`, `storage/journal.py` |
 | SEC-11 | S1 | Filename cross-platform sanitization and terminal/log control character escaping | `core/filenames.py`, `cli/`, `app/logging.py`, `platforms/` |
 | SEC-12 | S1 | Fast Skip and `verify-card` Trust Boundaries | `sync/fastskip*.py`, `storage/sqlite.py`, `storage/manifest.py`, `sync/card_verify.py` |
-| SEC-13 | S2 | Numerical Parsing, Watch Signals, and Windows Script Robustness | `app/config_parsers.py`, `app/watch*.py`, `cli/parser.py`, `devtools/smoke/windows/` |
+| SEC-13 | S2 | Numerical Parsing, Watch Signals, and Windows Script Robustness | `app/config_parsers.py`, `app/watch*.py`, `cli/parser_common.py`, `devtools/smoke/windows/` |
 | SEC-14 | S2 | Docker Compose, Release Tags, and Documentation/Acceptance Finalization | `.github/workflows/`, `docker/compose.example.yaml`, `docs/` |
 
 ---

@@ -76,10 +76,10 @@ nasphotosync --lang en --help
 ```
 
 `--version` and `--license` print their output and exit during argument parsing;
-they do not read the configuration file, access the NAS, or run the default
-`sync`. The legal wording in `--license` remains in canonical English; the full
-terms are in the repository `LICENSE` and at
-<https://www.gnu.org/licenses/gpl-3.0.html>.
+like `--lang`, they must come before the subcommand. They do not read the
+configuration file, access the NAS, or run the default `sync`. The legal wording
+in `--license` remains in canonical English; the full terms are in the repository
+`LICENSE` and at <https://www.gnu.org/licenses/gpl-3.0.html>.
 
 ```bash
 # Show version, copyright, and warranty notice

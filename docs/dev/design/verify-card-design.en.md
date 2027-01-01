@@ -2,7 +2,7 @@
 
 > Document type: Functional design
 > Status: Implemented
-> Last updated: 2026-12-24
+> Last updated: 2027-01-01
 > Audience: Maintainers, contributors, and developers who need to understand the "Is it safe before formatting?" decision model
 >
 > Related documentation:
@@ -273,7 +273,7 @@ Known residual risks: Full-mode hashing captures the content "at the time of rea
 
 ## 10. Architectural Design and Implementation Entry Points
 
-`verify-card` is a read-only orchestrator, placed in the `sync/` layer: it requires media, source, storage, target, and ledger, but does not create configuration, initialize logs, or assemble real components. Note that `sync/verify.py` handles rolling verification during synchronization, which is unrelated to this functionality; the verification process resides in `sync/card_verify.py`. The pure model is in `core/verify.py`, full card scanning is in `media/scanner.py`, strict pull is in `ledger/client.py`, assembly is in `app/runtime.py`, the CLI facade is in `app/services.py`, and commands and output are in `cli/commands/verify.py` / `cli/output.py`. See [`../architecture.md`](../architecture.en.md) for the complete package structure and dependency directions; specific function signatures are subject to the code.
+`verify-card` is a read-only orchestrator, placed in the `sync/` layer: it requires media, source, storage, target, and ledger, but does not create configuration, initialize logs, or assemble real components. Note that `sync/verify.py` handles rolling verification during synchronization, which is unrelated to this functionality; the verification process resides in `sync/card_verify.py`. The pure model is in `core/verify.py`, full card scanning is in `media/scanner.py`, strict pull is in `ledger/client.py`, assembly is in `app/runtime.py`, the CLI facade is in `app/services.py`, and commands and output are in `cli/commands/verify.py` / `cli/commands/verify_output.py`. See [`../architecture.md`](../architecture.en.md) for the complete package structure and dependency directions; specific function signatures are subject to the code.
 
 ---
 

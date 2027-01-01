@@ -3,7 +3,7 @@
 > Document type: Architecture volume
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-23
+> Last updated: 2027-01-01
 > Audience: Developers who need to understand package structure, dependency directions, or runtime assembly
 >
 > Related documentation:

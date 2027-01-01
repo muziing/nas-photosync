@@ -14087,3 +14087,21 @@ msgstr "`cli/__init__.py` retains only `main()` and command dispatch; `cli/parse
 #, reviewed
 msgid "参数注册与本地化、版本与许可证声明、命令实现、按域拆分输出辅助、操作锁装饰器"
 msgstr "Parameter registration and localization, version and license notices, command implementation, per-domain output helpers, and operation lock decorators"
+
+#. provider: manual
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "`verify-card` 是只读编排，放在 `sync/` 层：它需要 media、source、storage、target、ledger，但不创建配置、不初始化日志、不装配真实组件。注意 `sync/verify.py` 负责同步过程中的滚动校验，与本功能无关；核验流程位于 `sync/card_verify.py`。纯模型在 `core/verify.py`，全卡扫描在 `media/scanner.py`，严格拉取在 `ledger/client.py`，装配在 `app/runtime.py`，CLI 门面在 `app/services.py`，命令与输出在 `cli/commands/verify.py` / `cli/commands/verify_output.py`。完整包结构与依赖方向见 [`../architecture.md`](../architecture.md)；具体函数签名以代码为准。"
+msgstr "`verify-card` is a read-only orchestrator, placed in the `sync/` layer: it requires media, source, storage, target, and ledger, but does not create configuration, initialize logs, or assemble real components. Note that `sync/verify.py` handles rolling verification during synchronization, which is unrelated to this functionality; the verification process resides in `sync/card_verify.py`. The pure model is in `core/verify.py`, full card scanning is in `media/scanner.py`, strict pull is in `ledger/client.py`, assembly is in `app/runtime.py`, the CLI facade is in `app/services.py`, and commands and output are in `cli/commands/verify.py` / `cli/commands/verify_output.py`. See [`../architecture.md`](../architecture.md) for the complete package structure and dependency directions; specific function signatures are subject to the code."
+
+#. provider: manual
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "使用 [uv](https://docs.astral.sh/uv/) 管理虚拟环境和依赖；推荐 0.13.14（与 CI/setup-uv 固定版本一致），过旧版本可能与锁定的 `uv_build` 不兼容并导致 `uv build --no-build-isolation` 构建 sdist 失败。"
+msgstr "Use [uv](https://docs.astral.sh/uv/) to manage virtual environments and dependencies; 0.13.14 is recommended (matching the version pinned by CI/setup-uv), as older versions may be incompatible with the pinned `uv_build` and fail the `uv build --no-build-isolation` sdist build."
+
+#. provider: manual
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "测试目录逐层镜像源码包：`tests/app/`、`tests/cli/`（含 `tests/cli/commands/`、`tests/cli/parsers/`）、`tests/core/`、`tests/integration/`、`tests/ledger/`、`tests/media/`、`tests/platforms/`、`tests/source/`、`tests/storage/`、`tests/sync/`、`tests/target/`，另有跨模块测试如 `test_architecture.py`、`test_docs_links.py`、`test_docs_site.py`、`test_packaging.py`、`test_supply_chain.py`。"
+msgstr "Test directories mirror the source code package layer by layer: `tests/app/`, `tests/cli/` (including `tests/cli/commands/` and `tests/cli/parsers/`), `tests/core/`, `tests/integration/`, `tests/ledger/`, `tests/media/`, `tests/platforms/`, `tests/source/`, `tests/storage/`, `tests/sync/`, `tests/target/`, plus cross-module tests such as `test_architecture.py`, `test_docs_links.py`, `test_docs_site.py`, `test_packaging.py`, `test_supply_chain.py`."

@@ -67,7 +67,7 @@ nasphotosync watch --config ~/nas-photosync.yaml
 nasphotosync --lang en --help
 ```
 
-`--version` 与 `--license` 在参数解析阶段直接输出并退出，不读取配置文件、不访问 NAS、不触发默认 `sync`；`--license` 输出的许可证法律声明保持英文规范措辞，完整条款以仓库 `LICENSE` 与 <https://www.gnu.org/licenses/gpl-3.0.html> 为准。
+`--version` 与 `--license` 在参数解析阶段直接输出并退出，与 `--lang` 一样必须放在子命令之前；二者不读取配置文件、不访问 NAS、不触发默认 `sync`；`--license` 输出的许可证法律声明保持英文规范措辞，完整条款以仓库 `LICENSE` 与 <https://www.gnu.org/licenses/gpl-3.0.html> 为准。
 
 ```bash
 # 查看版本、版权与免责声明

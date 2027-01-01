@@ -39,7 +39,7 @@ Recommended reading order: Root README → this document → `architecture.md` �
 ### 2.1 Environmental Requirements
 
 - Python 3.12+ (`requires-python = ">=3.12"`); 3.14 is recommended for local development. CI: both Linux and Windows cover 3.12/3.13/3.14.
-- Use [uv](https://docs.astral.sh/uv/) to manage virtual environments and dependencies.
+- Use [uv](https://docs.astral.sh/uv/) to manage virtual environments and dependencies; 0.13.14 is recommended (matching the version pinned by CI/setup-uv), as older versions may be incompatible with the pinned `uv_build` and fail the `uv build --no-build-isolation` sdist build.
 - `shellcheck` is used for static analysis of shell scripts in pre-commit and `tests/integration/test_scripts.py`; it is not part of the Python dependencies managed by `uv` and must be installed separately through the system package manager (for example, Debian/Ubuntu: `sudo apt install shellcheck`, Fedora/RHEL: `sudo dnf install shellcheck`, Arch: `sudo pacman -S shellcheck`, macOS: `brew install shellcheck`). When it is not installed, the related hook and tests print a skip notice and continue (Windows also skips); install it first if you need the full local quality gate.
 - Linux development with udev auto-trigger requires systemd; developing only `watch` does not require root.
 - Windows development with an SFTP backend requires the system OpenSSH Client (`ssh`, `sftp`, `ssh-keygen`); `local` does not require SSH; `webdav` requires the optional dependency `httpx` (already included in the dev group, or can use `uv sync --extra webdav`); the optional `[timezone]` extra provides `timezonefinder` (already included in the dev group, or can use `uv sync --extra timezone`) and falls back to built-in offset sources when absent.
@@ -136,7 +136,7 @@ The complete package structure, module responsibilities, and dependency directio
 | Synchronization Phases and Results Summary | `sync/pipeline.py`, `sync/planning.py`, and `sync/` phase modules |
 | Configuration Loading, Defaults, and Validation | `app/config.py`, `config_defaults.py`, `config_parsers.py`, `config_models.py` |
 | Runtime Assembly and CLI Facade | `app/runtime.py`, `app/runner.py`, `app/services.py`, `app/hooks.py` |
-| Parameter Parsing and Command Implementation | `cli/parser.py`, `cli/commands/*.py`, `cli/context.py`, `cli/decorators.py` |
+| Parameter Parsing and Command Implementation | `cli/parser.py`, `cli/parser_common.py`, `cli/argparse_localization.py`, `cli/program_info.py`, `cli/parsers/*.py`, `cli/commands/*.py`, `cli/context.py`, `cli/decorators.py` |
 | Camera Card Recognition, Mounting, and Unmounting | `source/cardcheck.py`, `detector.py`, `cardid.py`, `mounts.py`, `lifecycle.py` |
 | udev automount/umount helper | `platforms/mounting.py`, `app/udev_mount.py`, `app/system.py`, drop-in within package `systemd/` |
 | Media Format, Metadata, Naming, and Timezone | `media/` (extension constants in `core/media.py`, secure hash primitives in `media/hashing.py`) |

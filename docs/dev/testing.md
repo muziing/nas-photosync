@@ -2,7 +2,7 @@
 
 > 文档类型：开发文档 / 测试手册
 > 状态：当前
-> 最后更新：2026-12-27
+> 最后更新：2027-01-01
 > 读者：编写自动化测试、执行回归或实机验收的维护者与贡献者
 >
 > 相关文档：
@@ -17,7 +17,7 @@
 
 ## 1. 测试分层与目录
 
-测试目录逐层镜像源码包：`tests/app/`、`tests/cli/`（含 `tests/cli/commands/`）、`tests/core/`、`tests/integration/`、`tests/ledger/`、`tests/media/`、`tests/platforms/`、`tests/source/`、`tests/storage/`、`tests/sync/`、`tests/target/`，另有跨模块测试如 `test_architecture.py`、`test_docs_links.py`、`test_docs_site.py`、`test_packaging.py`、`test_supply_chain.py`。
+测试目录逐层镜像源码包：`tests/app/`、`tests/cli/`（含 `tests/cli/commands/`、`tests/cli/parsers/`）、`tests/core/`、`tests/integration/`、`tests/ledger/`、`tests/media/`、`tests/platforms/`、`tests/source/`、`tests/storage/`、`tests/sync/`、`tests/target/`，另有跨模块测试如 `test_architecture.py`、`test_docs_links.py`、`test_docs_site.py`、`test_packaging.py`、`test_supply_chain.py`。
 
 | 层级 | 位置 | 重点 |
 |---|---|---|
