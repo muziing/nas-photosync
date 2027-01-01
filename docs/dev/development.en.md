@@ -187,19 +187,20 @@ Derivation rules developers need to know:
 
 ## 6. CLI and Extensions
 
-Complete parameters, outputs, and exit codes are subject to [`../user/commands.md`](../user/commands.en.md). Command domains from a development perspective: `sync`/`watch`/`inspect` in `cli/commands/sync.py`, `preview` in `preview.py`, ledger commands in `ledger.py`, maintenance commands in `maintenance.py`, `verify-card` in `verify.py`, configuration in `config.py`, preflight in `doctor.py`, and system integration in `system.py`.
+Complete parameters, outputs, and exit codes are subject to [`../user/commands.md`](../user/commands.en.md). Command domains from a development perspective: `sync`/`watch`/`inspect` in `cli/commands/sync.py`, `preview` in `preview.py`, ledger commands in `ledger.py`, maintenance commands in `maintenance.py`, `verify-card` in `verify.py`, configuration in `config.py`, preflight in `doctor.py`, and system integration in `system.py`. `inspect` human-readable output lives in `cli/commands/inspect_output.py`, `audit` input parsing and filtering lives in `cli/commands/audit_filters.py`, and output construction/rendering for each command domain lives in the corresponding `cli/commands/*_output.py`.
 
 Code responsibilities:
 
-- `cli/parser.py` defines only subcommands and parameters, without handling I/O.
+- `cli/parser.py` only assembles the top-level parser and injects command functions, without handling I/O.
+- `cli/parsers/` registers subcommands and parameters by business domain; shared parameter validation and the help footer live in `cli/parser_common.py`, while help and error message localization lives in `cli/argparse_localization.py`.
 - `cli/commands/` implements commands according to business domains; do not pile business logic in `cli/__init__.py`.
 - `cli/context.py` caches `Config` by parameter and re-merges interface languages after configuration loading.
-- `cli/output.py` provides assistance for constructing JSON/human-readable outputs; some command domain modules also directly construct outputs.
+- `cli/output.py` provides JSON/status helpers shared across commands; command-specific JSON and human-readable output live in the corresponding `cli/commands/*_output.py`.
 - `cli/decorators.py` provides blocking lock decorators for maintenance commands; `cmd_sync` manages non-blocking locks itself, as udev lock conflicts should be gracefully skipped with a return code of 0.
 
 New subcommands:
 
-1. Register subcommands and parameters in `cli/parser.py`, setting `func`.
+1. Register subcommands and parameters in the corresponding business-domain module under `cli/parsers/`, set `func`, and inject the command function in `cli/parser.py`.
 2. Implement `cmd_xxx(args)` in the corresponding domain module in `cli/commands/`, returning an integer exit code.
 3. Use `@_locked(blocking=True/False)` or explicit `operation_lock` when serialization is required.
 4. Obtain configurations via `cli.context.get_config(args)` before calling construction functions in `app.runtime` or facades in `app/services.py`; do not manually assemble SSH/ledger objects within commands.

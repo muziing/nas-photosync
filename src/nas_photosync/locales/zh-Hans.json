@@ -445,5 +445,7 @@
   "unreachable: %(reason)s": "不可达: %(reason)s",
   "url, username, password_file and TLS settings are valid": "URL、用户名、密码文件与 TLS 设置有效",
   "verify_tls is false; server certificate is not verified": "verify_tls 为 false；未校验服务器证书",
+  "Documentation: %(url)s": "在线文档：%(url)s",
+  "Source code: %(url)s": "开源地址：%(url)s",
   "warning": "警告"
 }

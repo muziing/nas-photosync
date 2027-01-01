@@ -30,6 +30,8 @@ nasphotosync --help
 
 查看具体子命令的帮助时，请将 `--help` 放在子命令后面，例如 `nasphotosync sync --help` 或 `nasphotosync ledger pull --help`；`nasphotosync --help sync` 只会显示顶层帮助，后面的 `sync` 不会被解析。
 
+各级帮助末尾都会显示项目在线文档与开源地址：中文界面指向 <https://nas-photosync.muzing.top/>，英文界面指向 <https://nas-photosync.muzing.top/en/>，开源地址为 <https://github.com/muziing/nas-photosync>。
+
 没有子命令时等价于 `sync`：
 
 ```bash

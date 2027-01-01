@@ -187,19 +187,20 @@ sudo journalctl -u nas-photosync-trigger@* -f
 
 ## 6. CLI 与扩展
 
-完整参数、输出与退出码以 [`../user/commands.md`](../user/commands.md) 为准。开发视角的命令域：`sync`/`watch`/`inspect` 在 `cli/commands/sync.py`，`preview` 在 `preview.py`，账本命令在 `ledger.py`，维护命令在 `maintenance.py`，`verify-card` 在 `verify.py`，配置在 `config.py`，预检在 `doctor.py`，系统集成在 `system.py`。
+完整参数、输出与退出码以 [`../user/commands.md`](../user/commands.md) 为准。开发视角的命令域：`sync`/`watch`/`inspect` 在 `cli/commands/sync.py`，`preview` 在 `preview.py`，账本命令在 `ledger.py`，维护命令在 `maintenance.py`，`verify-card` 在 `verify.py`，配置在 `config.py`，预检在 `doctor.py`，系统集成在 `system.py`。`inspect` 人类输出在 `cli/commands/inspect_output.py`，`audit` 输入解析与过滤在 `cli/commands/audit_filters.py`，各命令域的输出构造与渲染位于对应的 `cli/commands/*_output.py`。
 
 代码分工：
 
-- `cli/parser.py` 只定义子命令和参数，不做 I/O。
+- `cli/parser.py` 只组装顶层解析器并注入命令函数，不做 I/O。
+- `cli/parsers/` 按业务域注册子命令和参数；共享参数校验与帮助页脚在 `cli/parser_common.py`，帮助与错误文案本地化在 `cli/argparse_localization.py`。
 - `cli/commands/` 按业务域实现命令；不要在 `cli/__init__.py` 堆业务逻辑。
 - `cli/context.py` 按参数缓存 `Config`，并在配置加载后重新归并界面语言。
-- `cli/output.py` 提供 JSON/人类输出构造辅助；部分命令域模块也直接构造输出。
+- `cli/output.py` 提供跨命令共享的 JSON/状态辅助；命令专属 JSON 与人类输出放在对应的 `cli/commands/*_output.py`。
 - `cli/decorators.py` 提供维护命令的阻塞锁装饰器；`cmd_sync` 自己管理非阻塞锁，因为 udev 锁冲突要按良性跳过返回 0。
 
 新增子命令：
 
-1. 在 `cli/parser.py` 注册子命令和参数，设置 `func`。
+1. 在 `cli/parsers/` 对应业务域模块注册子命令和参数，设置 `func`，并在 `cli/parser.py` 注入命令函数。
 2. 在 `cli/commands/` 对应域模块实现 `cmd_xxx(args)`，返回整数退出码。
 3. 需要串行化时使用 `@_locked(blocking=True/False)` 或显式 `operation_lock`。
 4. 需要配置时通过 `cli.context.get_config(args)` 获取，再调用 `app.runtime` 构建函数或 `app/services.py` 门面；不要在命令里手工拼装 SSH/账本对象。

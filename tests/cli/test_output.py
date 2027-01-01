@@ -522,6 +522,8 @@ class TestHelpLanguage:
         assert "查看具体子命令的帮助时" in text
         assert "放在子命令后面" in text
         assert "例如：nasphotosync sync --help" in text
+        assert "在线文档：https://nas-photosync.muzing.top/" in text
+        assert "开源地址：https://github.com/muziing/nas-photosync" in text
         assert "show this help message and exit" not in text
         assert "positional arguments" not in text
 
@@ -550,6 +552,22 @@ class TestHelpLanguage:
         )
         assert "put --help after the subcommand" in text
         assert "nasphotosync sync --help" in text
+        assert "Documentation: https://nas-photosync.muzing.top/en/" in text
+        assert "Source code: https://github.com/muziing/nas-photosync" in text
+
+    def test_all_subcommand_help_show_project_links(self) -> None:
+        """所有层级子命令帮助都展示在线文档与源码仓库地址"""
+        app_i18n.activate("zh-Hans")
+        for path, subparser in _iter_subcommands(build_parser()):
+            text = subparser.format_help()
+            assert "在线文档：https://nas-photosync.muzing.top/" in text, path
+            assert "开源地址：https://github.com/muziing/nas-photosync" in text, path
+
+        app_i18n.activate("en")
+        for path, subparser in _iter_subcommands(build_parser()):
+            text = subparser.format_help()
+            assert "Documentation: https://nas-photosync.muzing.top/en/" in text, path
+            assert "Source code: https://github.com/muziing/nas-photosync" in text, path
 
     def test_all_subcommand_help_have_descriptions(self) -> None:
         """每个子命令均提供当前语言的帮助描述"""

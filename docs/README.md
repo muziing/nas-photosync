@@ -230,7 +230,7 @@ docs/
 
 - 用户文档和开发文档分开维护：用户可见行为写 `user/`，实现细节和设计写 `dev/`；
 - 新增配置字段时同时更新 `config_defaults.py` 和 `user/configuration.md`；
-- 新增命令或参数时同时更新 `cli/parser.py` 和 `user/commands.md`；
+- 新增命令或参数时同时更新 `cli/parsers/`、`cli/parser.py` 和 `user/commands.md`；
 - 修改或新增用户文档与开发文档时同步维护英文镜像（同目录 `.en.md`），规则见第 9 节；开发文档英文镜像通过 `devtools/i18n/translate_docs.py --all` 增量生成或更新；
 - 文档链接由 `tests/test_docs_links.py` 检查，文档元数据（文档类型/状态/最后更新）、围栏代码块语言标记、用户文档与开发文档中英文镜像代码块语言一致性以及行内代码引用的仓库路径由 `devtools/checks/check-docs.py` 检查；开发文档英文镜像与翻译记忆的一致性由 `devtools/i18n/translate_docs.py --check --all` 检查（不联网）；站点内互相链接使用相对链接，但引用不进入文档站点的仓库文件（如本文件、`AGENTS.md`、`scripts/README.md`、`.github/workflows/*`）时使用 GitHub 仓库绝对 URL 并在文字中标注“GitHub 仓库文件”，避免 MkDocs 把未发布文件视为断链；
 - 文档站点配置在 `mkdocs.yml`，公开部署地址为 <https://nas-photosync.muzing.top/>（中文根路径，英文 `/en/`；`site_url` 已设为该域名），本地预览用 `uv run mkdocs serve`，构建校验用`uv run mkdocs build --strict`（先 `uv sync --locked --group docs` 安装文档依赖）；`docs/README.md` 与 `docs/dev/archive/**` 不进入站点；

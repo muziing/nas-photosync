@@ -48,7 +48,7 @@ src/nas_photosync/
 | `app` | `config.py` / `config_defaults.py` / `config_parsers.py` / `config_models.py` | v2 配置加载、默认值、解析回退、设置模型 |
 | `app` | `runtime.py` / `runner.py` / `services.py` | 唯一装配点、run 门面、CLI 服务门面 |
 | `app` | `watch.py` / `watch_loop.py` / `hooks.py` / `system.py` / `udev_mount.py` | watch 单次/常驻、外部钩子、系统集成、automount 兼容入口 |
-| `cli` | `parser.py` / `commands/` / `output.py` / `decorators.py` | 参数、命令实现、输出辅助、操作锁装饰器 |
+| `cli` | `parser.py` / `parser_common.py` / `argparse_localization.py` / `parsers/` / `commands/` / `output.py` / `decorators.py` | 参数注册与本地化、命令实现、按域拆分输出辅助、操作锁装饰器 |
 | `core` | `results.py` / `events.py` / `photo.py` / `media.py` / `filenames.py` / `fsutil.py` / `preview.py` / `verify.py` | 结果、账本事件、共享媒体模型、扩展名、文件名安全、文件安全原语、预览/核验模型 |
 | `platforms` | `locking.py` / `feedback.py` / `sound.py` / `notify.py` / `session.py` / `mounting.py` / `systemd.py` / `disk.py` / `command.py` / `fs.py` | 平台差异与反馈/挂载/系统命令 |
 | `source` | `cardcheck.py` / `detector.py` / `mounts.py` / `cardid.py` / `lifecycle.py` | 识别、挂载/卸载、卷枚举、卡片标识、生命周期 |
@@ -132,7 +132,7 @@ _direct_upload       # transfer.strategy=direct 或单个超大文件回退直�
 
 ### 4.3 CLI
 
-`cli/__init__.py` 只保留 `main()` 和命令分发；参数、输出、锁装饰器和命令实现分别位于独立模块，命令按业务域分组。新增子命令的步骤见 [`development.md`](development.md) 第 6 节；用户命令、参数和退出码以 [`../user/commands.md`](../user/commands.md) 为准。
+`cli/__init__.py` 只保留 `main()` 和命令分发；`cli/parser.py` 只负责顶层解析器组装与命令函数注入，`cli/argparse_localization.py` 集中处理帮助与错误文案本地化，`cli/parser_common.py` 提供共享参数校验、用户帮助页脚（在线文档与源码地址）和子命令注册辅助，具体子命令定义按业务域位于 `cli/parsers/`。命令实现位于 `cli/commands/`，输出按命令域拆分到 `cli/commands/*_output.py`，跨命令共享的 JSON/状态辅助保留在 `cli/output.py`。新增子命令的步骤见 [`development.md`](development.md) 第 6 节；用户命令、参数和退出码以 [`../user/commands.md`](../user/commands.md) 为准。
 
 ### 4.4 去重与收敛
 

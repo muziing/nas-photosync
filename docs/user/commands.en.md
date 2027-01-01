@@ -34,6 +34,8 @@ nasphotosync --help
 
 To view help for a specific subcommand, put `--help` after the subcommand, for example `nasphotosync sync --help` or `nasphotosync ledger pull --help`; `nasphotosync --help sync` only shows top-level help and does not parse the trailing `sync`.
 
+Help at every level ends with the project's online documentation and source code links: the Chinese UI points to <https://nas-photosync.muzing.top/>, the English UI points to <https://nas-photosync.muzing.top/en/>, and the source code is at <https://github.com/muziing/nas-photosync>.
+
 With no subcommand it is equivalent to `sync`:
 
 ```bash
