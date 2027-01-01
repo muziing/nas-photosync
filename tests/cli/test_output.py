@@ -499,11 +499,27 @@ class TestHelpLanguage:
     """帮助文本"""
 
     def test_chinese_help(self) -> None:
-        """中文帮助包含中文描述"""
+        """中文帮助包含中文描述与 argparse 内置文案"""
         app_i18n.activate("zh-Hans")
         text = build_parser().format_help()
         assert "相机 SD 卡照片自动同步到 NAS" in text
         assert "同步 SD 卡照片" in text
+        assert "用法: " in text
+        assert "位置参数:" in text
+        assert "选项:" in text
+        assert "显示此帮助信息并退出" in text
+        assert "show this help message and exit" not in text
+        assert "positional arguments" not in text
+
+    def test_chinese_subcommand_help(self, capsys) -> None:
+        """中文子命令帮助同样翻译 argparse 内置文案"""
+        app_i18n.activate("zh-Hans")
+        with pytest.raises(SystemExit) as exc_info:
+            build_parser().parse_args(["sync", "--help"])
+        assert exc_info.value.code == 0
+        text = capsys.readouterr().out
+        assert "用法: nasphotosync sync" in text
+        assert "显示此帮助信息并退出" in text
 
     def test_english_help(self) -> None:
         """英文帮助包含英文描述"""
@@ -511,6 +527,10 @@ class TestHelpLanguage:
         text = build_parser().format_help()
         assert "Automatically sync photos from camera SD cards to a NAS" in text
         assert "Sync photos from an SD card" in text
+        assert "usage: " in text
+        assert "positional arguments:" in text
+        assert "options:" in text
+        assert "show this help message and exit" in text
 
 
 class TestStatusOutput:

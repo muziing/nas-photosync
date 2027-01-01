@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import argparse
 import math
+from collections.abc import Iterable
+from typing import Any
 
 from nas_photosync.app.config_parsers import MAX_CONFIG_INT, MAX_DURATION_SECONDS
 from nas_photosync.app.i18n import available_languages
@@ -39,6 +41,61 @@ from nas_photosync.cli.commands.verify import cmd_verify_card
 from nas_photosync.core.i18n import tr
 from nas_photosync.core.preview import PREVIEW_DEFAULT_LIMIT
 from nas_photosync.core.version import __version__
+
+
+class _LocalizedHelpFormatter(argparse.HelpFormatter):
+    """将 argparse 自动生成的用法前缀替换为当前语言的帮助格式器。"""
+
+    def _format_usage(
+        self,
+        usage: str | None,
+        actions: Iterable[Any],
+        groups: Iterable[Any],
+        prefix: str | None,
+    ) -> str:
+        """
+        格式化用法行并翻译默认前缀
+
+        Args:
+            usage: 显式传入的用法文本
+            actions: 解析器中的动作列表
+            groups: 互斥参数组列表
+            prefix: 用法前缀；为 ``None`` 时使用翻译后的默认值
+
+        Returns:
+            格式化后的用法文本
+        """
+        if prefix is None:
+            prefix = tr("usage: ")
+        return super()._format_usage(usage, actions, groups, prefix)
+
+
+class _LocalizedArgumentParser(argparse.ArgumentParser):
+    """翻译 argparse 自动生成的帮助项与分组标题的解析器。"""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        """
+        构造解析器并接管默认帮助参数
+
+        Args:
+            *args: 传给 ``argparse.ArgumentParser`` 的位置参数
+            **kwargs: 传给 ``argparse.ArgumentParser`` 的关键字参数
+        """
+        add_help = bool(kwargs.pop("add_help", True))
+        kwargs.setdefault("formatter_class", _LocalizedHelpFormatter)
+        kwargs["add_help"] = False
+        super().__init__(*args, **kwargs)
+        self.add_help = add_help
+        if add_help:
+            self.add_argument(
+                "-h",
+                "--help",
+                action="help",
+                default=argparse.SUPPRESS,
+                help=tr("show this help message and exit"),
+            )
+        self._positionals.title = tr("positional arguments")
+        self._optionals.title = tr("options")
 
 
 def _parse_finite_float_argument(
@@ -173,7 +230,7 @@ def _add_system_install_options(parser: argparse.ArgumentParser) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     """构建命令行解析器"""
-    parser = argparse.ArgumentParser(
+    parser = _LocalizedArgumentParser(
         prog="nasphotosync",
         description=tr("Automatically sync photos from camera SD cards to a NAS"),
     )
