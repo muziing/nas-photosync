@@ -495,6 +495,16 @@ def _card_root(tmp_path: Path) -> Path:
     return tmp_path
 
 
+def _iter_subcommands(parser: argparse.ArgumentParser, prefix: str = ""):
+    """递归遍历解析器的所有子命令及其路径"""
+    for action in parser._actions:
+        if isinstance(action, argparse._SubParsersAction):
+            for name, subparser in action.choices.items():
+                path = f"{prefix} {name}".strip()
+                yield path, subparser
+                yield from _iter_subcommands(subparser, path)
+
+
 class TestHelpLanguage:
     """帮助文本"""
 
@@ -508,7 +518,9 @@ class TestHelpLanguage:
         assert "位置参数:" in text
         assert "选项:" in text
         assert "显示此帮助信息并退出" in text
-        assert "查看具体子命令的帮助时，请将 --help 放在子命令后面" in text
+        assert "不带子命令运行 nasphotosync 等价于运行 nasphotosync sync。" in text
+        assert "查看具体子命令的帮助时" in text
+        assert "放在子命令后面" in text
         assert "例如：nasphotosync sync --help" in text
         assert "show this help message and exit" not in text
         assert "positional arguments" not in text
@@ -533,8 +545,164 @@ class TestHelpLanguage:
         assert "positional arguments:" in text
         assert "options:" in text
         assert "show this help message and exit" in text
-        assert "To see help for a specific subcommand" in text
+        assert (
+            "Running without a subcommand is equivalent to nasphotosync sync." in text
+        )
+        assert "put --help after the subcommand" in text
         assert "nasphotosync sync --help" in text
+
+    def test_all_subcommand_help_have_descriptions(self) -> None:
+        """每个子命令均提供当前语言的帮助描述"""
+        app_i18n.activate("zh-Hans")
+        commands = list(_iter_subcommands(build_parser()))
+        assert len(commands) == 28
+        for path, subparser in commands:
+            description = subparser.description or ""
+            assert description, path
+            assert any("\u4e00" <= char <= "\u9fff" for char in description), path
+
+        app_i18n.activate("en")
+        for path, subparser in _iter_subcommands(build_parser()):
+            description = subparser.description or ""
+            assert description, path
+            assert not any("\u4e00" <= char <= "\u9fff" for char in description), path
+
+    def test_nested_subcommand_help_hints(self) -> None:
+        """带子命令的中间层级提示如何查看下一层帮助"""
+        app_i18n.activate("zh-Hans")
+        commands = dict(_iter_subcommands(build_parser()))
+        assert "nasphotosync ledger pull --help" in commands["ledger"].format_help()
+        assert "nasphotosync config init --help" in commands["config"].format_help()
+        assert "nasphotosync system status --help" in commands["system"].format_help()
+
+    def test_system_help_hides_internal_subcommands(self) -> None:
+        """内部 udev helper 不出现在 system 帮助与用法中"""
+        app_i18n.activate("zh-Hans")
+        commands = dict(_iter_subcommands(build_parser()))
+        text = commands["system"].format_help()
+        assert "udev-mount" not in text
+        assert "udev-unmount" not in text
+        assert "==SUPPRESS==" not in text
+
+    def test_subcommand_errors_use_nearest_parser(self, capsys) -> None:
+        """子命令参数错误显示对应子命令用法"""
+        app_i18n.activate("zh-Hans")
+        with pytest.raises(SystemExit) as exc_info:
+            main(["--lang", "zh-Hans", "sync", "--bad"])
+        assert exc_info.value.code == 2
+        err = capsys.readouterr().err
+        assert "用法: nasphotosync sync" in err
+        assert "无法识别的参数: --bad" in err
+
+        with pytest.raises(SystemExit) as exc_info:
+            main(["--lang", "zh-Hans", "ledger", "pull", "--out", "x"])
+        assert exc_info.value.code == 2
+        err = capsys.readouterr().err
+        assert "用法: nasphotosync ledger pull" in err
+
+
+class TestArgumentErrorLanguage:
+    """参数错误信息本地化"""
+
+    @pytest.mark.parametrize(
+        ("argv", "expected"),
+        [
+            (["--lang", "zh-Hans", "--bad"], "无法识别的参数: --bad"),
+            (
+                ["--lang", "zh-Hans", "--config"],
+                "参数 --config: 需要一个参数值",
+            ),
+            (
+                ["--lang", "zh-Hans", "--lang", "xx"],
+                "无效选项: 'xx'",
+            ),
+            (
+                ["--lang", "zh-Hans", "ledger", "export"],
+                "缺少必需的参数: --out",
+            ),
+            (
+                ["--lang", "zh-Hans", "watch", "--timeout", "abc"],
+                "参数 --timeout: --timeout 必须是数字: 'abc'",
+            ),
+            (
+                ["--lang", "zh-Hans", "watch", "--timeout", "inf"],
+                "有限数值",
+            ),
+            (
+                ["--lang", "zh-Hans", "watch", "--interval", "0"],
+                "必须 > 0",
+            ),
+            (
+                ["--lang", "zh-Hans", "preview", "--limit", "abc"],
+                "需要非负整数",
+            ),
+            (
+                ["--lang", "zh-Hans", "preview", "--limit", "-1"],
+                "需要范围内的非负整数",
+            ),
+        ],
+    )
+    def test_chinese_parse_errors(self, argv, expected, capsys) -> None:
+        """中文模式下参数错误使用中文提示"""
+        with pytest.raises(SystemExit) as exc_info:
+            main(argv)
+        assert exc_info.value.code == 2
+        assert expected in capsys.readouterr().err
+
+    def test_english_parse_error(self, capsys) -> None:
+        """英文模式下保持英文错误提示"""
+        with pytest.raises(SystemExit) as exc_info:
+            main(["--lang", "en", "--bad"])
+        assert exc_info.value.code == 2
+        assert "unrecognized arguments: --bad" in capsys.readouterr().err
+
+    @pytest.mark.parametrize(
+        ("message", "expected"),
+        [
+            ("expected one argument", "需要一个参数值"),
+            ("expected at most one argument", "最多需要一个参数值"),
+            ("expected at least one argument", "至少需要一个参数值"),
+            ("expected 1 argument", "需要 1 个参数值"),
+            ("expected 2 arguments", "需要 2 个参数值"),
+            (
+                "one of the arguments --foo --bar is required",
+                "必须提供以下参数之一: --foo --bar",
+            ),
+            ("not allowed with argument --foo", "不能与参数 --foo 一起使用"),
+            (
+                "ambiguous option: --foo could match --foobar, --foo2",
+                "选项不明确: --foo 可能匹配 --foobar, --foo2",
+            ),
+            ("ignored explicit argument --foo=bar", "忽略了显式参数 --foo=bar"),
+            ("unexpected option string: --x", "意外的选项字符串: --x"),
+            (
+                "unknown parser 'x' (choices: a, b)",
+                "未知子命令 'x'（可选: a, b）",
+            ),
+            ("conflicting option string: --x", "冲突的选项字符串: --x"),
+            ("conflicting option strings: --x, --y", "冲突的选项字符串: --x, --y"),
+            ("command 'old' is deprecated", "子命令 'old' 已弃用"),
+            ("option '--old' is deprecated", "选项 '--old' 已弃用"),
+            ("argument '--old' is deprecated", "参数 '--old' 已弃用"),
+            (
+                "invalid choice: 'x', maybe you meant 'y'? (choose from x, y)",
+                "无效选项: 'x'，是否想输入 'y'？（可选值: x, y）",
+            ),
+            ("invalid int value: 'abc'", "int 值无效: 'abc'"),
+            ("argument \"-\" with mode 'r'", "参数 \"-\" 的模式为 'r'"),
+            (
+                "can't open 'missing.yaml': not found",
+                "无法打开 'missing.yaml': not found",
+            ),
+            ("some unknown argparse message", "some unknown argparse message"),
+        ],
+    )
+    def test_localize_argument_error_patterns(self, message, expected) -> None:
+        """覆盖 argparse 错误模板与未匹配回退"""
+        from nas_photosync.cli.parser import _localize_argument_error
+
+        app_i18n.activate("zh-Hans")
+        assert _localize_argument_error(message) == expected
 
 
 class TestStatusOutput:
@@ -1411,6 +1579,7 @@ class TestConfigAndLedgerOutputEscaping:
     @posix_only
     def test_config_messages_escape_control_paths(self, tmp_path, capsys) -> None:
         """config init/migrate 输出路径转义"""
+        app_i18n.activate("en")
         path = tmp_path / "config\x1b\n.yaml"
         assert (
             config_command.cmd_config_init(

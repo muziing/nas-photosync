@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from nas_photosync.app import i18n as app_i18n
 from nas_photosync.app.config import Config, ConfigLoadError
 from nas_photosync.cli import main
 from nas_photosync.cli.commands.config import (
@@ -20,8 +21,10 @@ from nas_photosync.cli.commands.config import (
 
 
 def _args(path: Path, **kwargs: object) -> argparse.Namespace:
-    """构造命令参数"""
-    return argparse.Namespace(config=str(path), lang="en", **kwargs)
+    """构造命令参数并切换当前语言"""
+    lang = str(kwargs.pop("lang", "en"))
+    app_i18n.activate(lang)
+    return argparse.Namespace(config=str(path), lang=lang, **kwargs)
 
 
 class TestConfigInit:
@@ -103,6 +106,24 @@ class TestConfigInitProfiles:
         path.write_text("config_version: 2\n", encoding="utf-8")
         assert cmd_config_init(_args(path, profile="client-sftp", force=True)) == 0
         assert "source" in yaml.safe_load(path.read_text(encoding="utf-8"))
+
+    def test_chinese_output(self, tmp_path, capsys):
+        """中文模式下配置命令输出中文提示"""
+        path = tmp_path / "config.yaml"
+        assert (
+            cmd_config_init(
+                _args(path, profile="client-sftp", force=False, lang="zh-Hans")
+            )
+            == 0
+        )
+        assert "已创建配置" in capsys.readouterr().out
+        assert (
+            cmd_config_init(
+                _args(path, profile="client-sftp", force=False, lang="zh-Hans")
+            )
+            == 2
+        )
+        assert "配置已存在" in capsys.readouterr().out
 
 
 class TestConfigMigrateBranches:

@@ -115,7 +115,12 @@ def cmd_config_init(args: argparse.Namespace) -> int:
             return 2
         return run_config_wizard(path, profile=getattr(args, "profile", None))
     if path.exists() and not args.force:
-        print(f"Config already exists: {display_path}; use --force to overwrite")
+        print(
+            tr(
+                "Config already exists: %(path)s; use --force to overwrite",
+                path=display_path,
+            )
+        )
         return 2
 
     # 不预先删除旧配置：Config.save 先写同目录临时文件并 fsync，成功后再
@@ -127,7 +132,13 @@ def cmd_config_init(args: argparse.Namespace) -> int:
     _apply_profile(config, args.profile)
     config.save()
     profile = escape_control_characters(str(args.profile))
-    print(f"Created config: {display_path} (profile: {profile})")
+    print(
+        tr(
+            "Created config: %(path)s (profile: %(profile)s)",
+            path=display_path,
+            profile=profile,
+        )
+    )
     return 0
 
 
@@ -136,7 +147,7 @@ def cmd_config_migrate(args: argparse.Namespace) -> int:
     path = Path(args.config or _default_config_path()).expanduser()
     display_path = escape_control_characters(str(path))
     if not path.exists():
-        print(f"Config not found: {display_path}")
+        print(tr("Config not found: %(path)s", path=display_path))
         return 2
 
     try:
@@ -144,7 +155,7 @@ def cmd_config_migrate(args: argparse.Namespace) -> int:
     except ConfigLoadError as exc:
         return _report_config_error(exc)
     if not isinstance(loaded, dict):
-        print(f"Config is not a mapping: {display_path}")
+        print(tr("Config is not a mapping: %(path)s", path=display_path))
         return 2
 
     legacy = (
@@ -153,11 +164,11 @@ def cmd_config_migrate(args: argparse.Namespace) -> int:
         or bool(deprecated_config_keys(loaded))
     )
     if not legacy:
-        print(f"Config is already v2: {display_path}")
+        print(tr("Config is already v2: %(path)s", path=display_path))
         return 0
 
     if args.dry_run:
-        print(f"Would migrate config: {display_path}")
+        print(tr("Would migrate config: %(path)s", path=display_path))
         return 0
 
     backup = path.with_suffix(path.suffix + ".bak")
@@ -169,7 +180,10 @@ def cmd_config_migrate(args: argparse.Namespace) -> int:
         return _report_config_error(exc)
     config.save()
     print(
-        f"Migrated config: {display_path} "
-        f"(backup: {escape_control_characters(str(backup))})"
+        tr(
+            "Migrated config: %(path)s (backup: %(backup)s)",
+            path=display_path,
+            backup=escape_control_characters(str(backup)),
+        )
     )
     return 0

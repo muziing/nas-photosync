@@ -12,6 +12,7 @@ import logging
 import math
 import posixpath
 import re
+import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -266,7 +267,12 @@ def cmd_reconcile(args: argparse.Namespace) -> int:
         missing = runtime.store.get_missing()
         for row in missing[:20]:
             label = str(row["name"] or row["src_name"] or row["hash"])
-            print(f"  missing: {escape_control_characters(label)}")
+            print(
+                tr(
+                    "  missing: %(label)s",
+                    label=escape_control_characters(label),
+                )
+            )
         if len(missing) > 20:
             print(tr("  ... and %(n)d more", n=len(missing) - 20))
     return 0
@@ -275,6 +281,12 @@ def cmd_reconcile(args: argparse.Namespace) -> int:
 @_locked(blocking=True)
 def cmd_audit(args: argparse.Namespace) -> int:
     """审计账本和照片内容"""
+    if args.adopt and not args.hash:
+        print(
+            tr("Error: --adopt requires --hash"),
+            file=sys.stderr,
+        )
+        return 2
     config = get_config(args)
     setup_logging(config)
 
@@ -397,13 +409,28 @@ def cmd_audit(args: argparse.Namespace) -> int:
             print(tr("Filtered ledger locations: %(n)d", n=filtered_locations))
         print(tr("Missing: %(n)d", n=len(missing)))
         for name in missing[:20]:
-            print(f"  missing: {escape_control_characters(name)}")
+            print(
+                tr(
+                    "  missing: %(label)s",
+                    label=escape_control_characters(name),
+                )
+            )
         print(tr("Changed content: %(n)d", n=len(changed)))
         for name in changed[:20]:
-            print(f"  changed: {escape_control_characters(name)}")
+            print(
+                tr(
+                    "  changed: %(label)s",
+                    label=escape_control_characters(name),
+                )
+            )
         print(tr("Unregistered: %(n)d", n=len(unknown)))
         for name in unknown[:20]:
-            print(f"  unknown: {escape_control_characters(name)}")
+            print(
+                tr(
+                    "  unknown: %(label)s",
+                    label=escape_control_characters(name),
+                )
+            )
 
         if args.adopt and unknown:
             print(tr("Adopting unregistered files..."))

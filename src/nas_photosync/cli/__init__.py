@@ -19,7 +19,7 @@ from nas_photosync.app.runtime import (
 )
 from nas_photosync.app.services import TargetError
 from nas_photosync.cli.commands.feedback import emit_feedback_argument_error
-from nas_photosync.cli.parser import build_parser
+from nas_photosync.cli.parser import build_parser, subparser_for_namespace
 from nas_photosync.core.filenames import InvalidHostIdError, escape_control_characters
 from nas_photosync.core.i18n import tr
 
@@ -93,7 +93,7 @@ def main(argv: list[str] | None = None) -> int:
             # 没有子命令时默认 sync；把全局选项保留在 sync 之前
             args = parser.parse_args([*args_list, "sync"])
         else:
-            parser.print_help()
+            subparser_for_namespace(parser, args).print_help(file=sys.stderr)
             return 2
 
     # 配置加载后会在 get_config 中按配置重新归并语言

@@ -3,7 +3,7 @@
 > 文档类型：命令参考
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-23
+> 最后更新：2027-01-01
 
 NAS PhotoSync 的命令入口是 `nasphotosync`。从 PyPI 安装后可以直接运行；在源码目录中则使用 `uv run nasphotosync ...` 或先激活虚拟环境。本页适合在已安装后查询命令、参数、输出与退出码；第一次使用请先按 [`quickstart.md`](quickstart.md) 走一遍安装、配置和预检。
 
@@ -27,6 +27,8 @@ NAS PhotoSync 的命令入口是 `nasphotosync`。从 PyPI 安装后可以直接
 # 查看顶层命令与全局参数；加上 --lang en 可切换帮助语言
 nasphotosync --help
 ```
+
+查看具体子命令的帮助时，请将 `--help` 放在子命令后面，例如 `nasphotosync sync --help` 或 `nasphotosync ledger pull --help`；`nasphotosync --help sync` 只会显示顶层帮助，后面的 `sync` 不会被解析。
 
 没有子命令时等价于 `sync`：
 
@@ -335,7 +337,7 @@ nasphotosync ledger pull --force
 nasphotosync ledger import --from-nas
 ```
 
-扫描 NAS 上已有照片，生成 `adopted` 事件，把现有照片纳入账本。适合首次接管已有照片目录。`local` 与 SFTP 在目标端计算哈希和元数据（SFTP 需要 GNU `find`、`sha256sum` 与 `exiftool`；`local` 需要本机 `exiftool`）；`backend: webdav` 无远端 shell，会逐个流式下载到本地临时文件后计算，需要额外下载流量和容纳最大单文件的临时磁盘空间。照片根目录必须是绝对路径，不能以 `-` 开头或包含控制字符。
+扫描 NAS 上已有照片，生成 `adopted` 事件，把现有照片纳入账本；当前必须指定 `--from-nas`。适合首次接管已有照片目录。`local` 与 SFTP 在目标端计算哈希和元数据（SFTP 需要 GNU `find`、`sha256sum` 与 `exiftool`；`local` 需要本机 `exiftool`）；`backend: webdav` 无远端 shell，会逐个流式下载到本地临时文件后计算，需要额外下载流量和容纳最大单文件的临时磁盘空间。照片根目录必须是绝对路径，不能以 `-` 开头或包含控制字符。
 
 ### `ledger export`
 
@@ -381,7 +383,7 @@ nasphotosync audit --help
 |---|---|
 | 无参数 | 列出账本段和状态 |
 | `--hash` | 校验远端照片 SHA-256，检查缺失、内容变化和未登记文件；支持远端 shell 的后端在目标端计算，WebDAV 流式下载到客户端计算 |
-| `--adopt` | 采纳通过过滤的未登记文件；必须与 `--hash` 同时使用，单独指定不生效 |
+| `--adopt` | 采纳通过过滤的未登记文件；必须与 `--hash` 同时使用，单独指定会报错并返回退出码 2 |
 | `--media` | `all`（默认）/ `photos` / `videos`；`photos` 包含 JPG/RAW/HEIF |
 | `--since` | 只审计满足时间条件的文件（已登记位置按拍摄时间/文件名时间/事件时间，未登记远端文件按 mtime；支持 `YYYY-MM-DD` 或 ISO8601，无时区按 UTC），例如 `2026-12-01` |
 | `--max-size` | 跳过大于该大小的文件，例如 `4G`、`512M` |

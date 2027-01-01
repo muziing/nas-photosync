@@ -3,7 +3,7 @@
 > Document type: Command reference
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-23
+> Last updated: 2027-01-01
 
 The command entry point is `nasphotosync`. After installing from PyPI you can run
 it directly; in a source checkout use `uv run nasphotosync ...` or activate the
@@ -31,6 +31,8 @@ options, output, and exit codes; for first-time setup follow
 # Show top-level commands and global options; add --lang en to switch the help language
 nasphotosync --help
 ```
+
+To view help for a specific subcommand, put `--help` after the subcommand, for example `nasphotosync sync --help` or `nasphotosync ledger pull --help`; `nasphotosync --help sync` only shows top-level help and does not parse the trailing `sync`.
 
 With no subcommand it is equivalent to `sync`:
 
@@ -389,7 +391,7 @@ nasphotosync ledger import --from-nas
 ```
 
 Scans existing photos on the NAS, emits `adopted` events and brings those photos
-into the ledger. This is the right tool when taking over an existing photo
+into the ledger; `--from-nas` is currently required. This is the right tool when taking over an existing photo
 directory for the first time. `local` and SFTP compute hashes and metadata on the
 target (SFTP needs GNU `find`, `sha256sum`, and `exiftool` on the NAS side; `local`
 needs `exiftool` locally); `backend: webdav` has no remote shell, so it streams
@@ -452,7 +454,7 @@ nasphotosync audit --help
 |---|---|
 | none | List ledger segments and their state |
 | `--hash` | Verify remote photo SHA-256 and check missing files, changed content, and unregistered files; backends with a remote shell compute it on the target side, while WebDAV streams files to the client |
-| `--adopt` | Adopt unregistered files that pass the filters; only takes effect together with `--hash` |
+| `--adopt` | Adopt unregistered files that pass the filters; requires `--hash`, and using it alone returns exit code 2 |
 | `--media` | `all` (default), `photos` or `videos`; `photos` includes JPG/RAW/HEIF |
 | `--since` | Only audit files meeting the time condition (registered locations use taken time / filename time / event time; unregistered remote files use mtime; accepts `YYYY-MM-DD` or ISO8601, naive values are UTC), for example `2026-12-01` |
 | `--max-size` | Skip files larger than this size, for example `4G` or `512M` |
