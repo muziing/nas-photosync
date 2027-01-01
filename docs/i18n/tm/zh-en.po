@@ -14075,3 +14075,15 @@ msgstr "Register subcommands and parameters in the corresponding business-domain
 #, reviewed
 msgid "完整参数、输出与退出码以 [`../user/commands.md`](../user/commands.md) 为准。开发视角的命令域：`sync`/`watch`/`inspect` 在 `cli/commands/sync.py`，`preview` 在 `preview.py`，账本命令在 `ledger.py`，维护命令在 `maintenance.py`，`verify-card` 在 `verify.py`，配置在 `config.py`，预检在 `doctor.py`，系统集成在 `system.py`。`inspect` 人类输出在 `cli/commands/inspect_output.py`，`audit` 输入解析与过滤在 `cli/commands/audit_filters.py`，各命令域的输出构造与渲染位于对应的 `cli/commands/*_output.py`。"
 msgstr "Complete parameters, outputs, and exit codes are subject to [`../user/commands.md`](../user/commands.md). Command domains from a development perspective: `sync`/`watch`/`inspect` in `cli/commands/sync.py`, `preview` in `preview.py`, ledger commands in `ledger.py`, maintenance commands in `maintenance.py`, `verify-card` in `verify.py`, configuration in `config.py`, preflight in `doctor.py`, and system integration in `system.py`. `inspect` human-readable output lives in `cli/commands/inspect_output.py`, `audit` input parsing and filtering lives in `cli/commands/audit_filters.py`, and output construction/rendering for each command domain lives in the corresponding `cli/commands/*_output.py`."
+
+#. provider: manual
+#. glossary-sig: b04b9b384ff59f63ee8a9c7b762ff29c1f2896bec78fb943af57a9bdc70f47c5
+#, reviewed
+msgid "`cli/__init__.py` 只保留 `main()` 和命令分发；`cli/parser.py` 只负责顶层解析器组装与命令函数注入，`cli/argparse_localization.py` 集中处理帮助与错误文案本地化，`cli/parser_common.py` 提供共享参数校验、用户帮助页脚（在线文档、源码地址与许可证标识）和子命令注册辅助，`cli/program_info.py` 维护 `--version`/`--license` 的版权、SPDX 标识与 GNU 风格法律声明，具体子命令定义按业务域位于 `cli/parsers/`。命令实现位于 `cli/commands/`，输出按命令域拆分到 `cli/commands/*_output.py`，跨命令共享的 JSON/状态辅助保留在 `cli/output.py`。新增子命令的步骤见 [`development.md`](development.md) 第 6 节；用户命令、参数和退出码以 [`../user/commands.md`](../user/commands.md) 为准。"
+msgstr "`cli/__init__.py` retains only `main()` and command dispatch; `cli/parser.py` only assembles the top-level parser and injects command functions, `cli/argparse_localization.py` centralizes help and error message localization, `cli/parser_common.py` provides shared parameter validation, the user help footer (online documentation, source code addresses, and license identifier), and subcommand registration helpers, `cli/program_info.py` maintains the copyright, SPDX identifier, and GNU-style legal notice for `--version`/`--license`, while concrete subcommand definitions live in `cli/parsers/` by business domain. Command implementations reside in `cli/commands/`, output is split into `cli/commands/*_output.py` by command domain, and JSON/status helpers shared across commands remain in `cli/output.py`. See [`development.md`](development.md) Section 6 for steps to add subcommands; user commands, parameters, and exit codes follow [`../user/commands.md`](../user/commands.md)."
+
+#. provider: manual
+#. glossary-sig: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+#, reviewed
+msgid "参数注册与本地化、版本与许可证声明、命令实现、按域拆分输出辅助、操作锁装饰器"
+msgstr "Parameter registration and localization, version and license notices, command implementation, per-domain output helpers, and operation lock decorators"

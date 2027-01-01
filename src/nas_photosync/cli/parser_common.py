@@ -1,8 +1,8 @@
 """
 命令行解析器公共辅助
 
-提供共享的参数类型校验、通用选项、帮助页脚（在线文档与开源地址）和子命令
-解析器注册辅助；不放具体业务子命令定义，也不执行 I/O。
+提供共享的参数类型校验、通用选项、帮助页脚（在线文档、开源地址与许可证
+标识）和子命令解析器注册辅助；不放具体业务子命令定义，也不执行 I/O。
 """
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ import math
 from typing import Any, cast
 
 from nas_photosync.app.config_parsers import MAX_CONFIG_INT, MAX_DURATION_SECONDS
+from nas_photosync.cli.program_info import LICENSE_ID
 from nas_photosync.core.i18n import current_language, tr
 
 # 项目公开文档站点与源码仓库；帮助页脚统一展示，避免各子命令重复维护
@@ -37,11 +38,12 @@ def help_footer() -> str:
     构造统一帮助页脚
 
     Returns:
-        包含在线文档与源码仓库地址的本地化文本
+        包含在线文档、源码仓库地址与许可证标识的本地化文本
     """
     documentation = tr("Documentation: %(url)s", url=docs_url())
     source = tr("Source code: %(url)s", url=SOURCE_URL)
-    return f"{documentation}\n{source}"
+    license_line = tr("License: %(license)s", license=LICENSE_ID)
+    return f"{documentation}\n{source}\n{license_line}"
 
 
 def subcommand_help_epilog(example: str) -> str:

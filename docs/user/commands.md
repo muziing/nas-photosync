@@ -30,7 +30,7 @@ nasphotosync --help
 
 查看具体子命令的帮助时，请将 `--help` 放在子命令后面，例如 `nasphotosync sync --help` 或 `nasphotosync ledger pull --help`；`nasphotosync --help sync` 只会显示顶层帮助，后面的 `sync` 不会被解析。
 
-各级帮助末尾都会显示项目在线文档与开源地址：中文界面指向 <https://nas-photosync.muzing.top/>，英文界面指向 <https://nas-photosync.muzing.top/en/>，开源地址为 <https://github.com/muziing/nas-photosync>。
+各级帮助末尾都会显示项目在线文档、开源地址与许可证标识：中文界面指向 <https://nas-photosync.muzing.top/>，英文界面指向 <https://nas-photosync.muzing.top/en/>，开源地址为 <https://github.com/muziing/nas-photosync>，许可证标识为 `GPL-3.0-or-later`。
 
 没有子命令时等价于 `sync`：
 
@@ -45,7 +45,8 @@ nasphotosync          # 等价于 nasphotosync sync
 
 | 参数 | 说明 |
 |---|---|
-| `--version` | 显示程序版本并退出 |
+| `--version` | 显示程序版本、版权、许可证标识与免责声明并退出；第一行固定为 `nasphotosync X.Y.Z` |
+| `--license` | 显示许可证摘要、版权声明、GPL 简短声明与完整许可证链接并退出 |
 | `--config PATH` | 指定配置文件；默认 `~/.config/nas-photosync/config.yaml` |
 | `--lang LANG` | 界面语言：`auto` 跟随环境/系统，`en` 英文，`zh-Hans` 简体中文 |
 
@@ -64,6 +65,15 @@ nasphotosync watch --config ~/nas-photosync.yaml
 ```bash
 # --lang 必须放在子命令之前；不读取配置文件也能切换帮助语言
 nasphotosync --lang en --help
+```
+
+`--version` 与 `--license` 在参数解析阶段直接输出并退出，不读取配置文件、不访问 NAS、不触发默认 `sync`；`--license` 输出的许可证法律声明保持英文规范措辞，完整条款以仓库 `LICENSE` 与 <https://www.gnu.org/licenses/gpl-3.0.html> 为准。
+
+```bash
+# 查看版本、版权与免责声明
+nasphotosync --version
+# 查看 GPL 简短声明与完整许可证链接
+nasphotosync --license
 ```
 
 ---

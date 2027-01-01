@@ -34,7 +34,7 @@ nasphotosync --help
 
 To view help for a specific subcommand, put `--help` after the subcommand, for example `nasphotosync sync --help` or `nasphotosync ledger pull --help`; `nasphotosync --help sync` only shows top-level help and does not parse the trailing `sync`.
 
-Help at every level ends with the project's online documentation and source code links: the Chinese UI points to <https://nas-photosync.muzing.top/>, the English UI points to <https://nas-photosync.muzing.top/en/>, and the source code is at <https://github.com/muziing/nas-photosync>.
+Help at every level ends with the project's online documentation, source code, and license identifier: the Chinese UI points to <https://nas-photosync.muzing.top/>, the English UI points to <https://nas-photosync.muzing.top/en/>, the source code is at <https://github.com/muziing/nas-photosync>, and the license identifier is `GPL-3.0-or-later`.
 
 With no subcommand it is equivalent to `sync`:
 
@@ -49,7 +49,8 @@ nasphotosync          # same as nasphotosync sync
 
 | Option | Description |
 |---|---|
-| `--version` | Show the program version and exit |
+| `--version` | Show the version, copyright, license identifier, and warranty notice and exit; the first line stays `nasphotosync X.Y.Z` |
+| `--license` | Show the license summary, copyright notice, short GPL notice, and full license link and exit |
 | `--config PATH` | Configuration file; defaults to `~/.config/nas-photosync/config.yaml` |
 | `--lang LANG` | Interface language: `auto` follows the environment/system, `en` English, `zh-Hans` Simplified Chinese |
 
@@ -72,6 +73,19 @@ system language > English. `--help` never reads the configuration file, so use
 ```bash
 # --lang must come before the subcommand; --help never reads the config file
 nasphotosync --lang en --help
+```
+
+`--version` and `--license` print their output and exit during argument parsing;
+they do not read the configuration file, access the NAS, or run the default
+`sync`. The legal wording in `--license` remains in canonical English; the full
+terms are in the repository `LICENSE` and at
+<https://www.gnu.org/licenses/gpl-3.0.html>.
+
+```bash
+# Show version, copyright, and warranty notice
+nasphotosync --version
+# Show the short GPL notice and full license link
+nasphotosync --license
 ```
 
 ---

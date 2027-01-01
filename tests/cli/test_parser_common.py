@@ -33,12 +33,13 @@ def test_docs_url_depends_on_language() -> None:
     assert docs_url() == DOCS_URL_EN
 
 
-def test_help_footer_contains_docs_and_source() -> None:
-    """帮助页脚包含在线文档与源码仓库地址"""
+def test_help_footer_contains_docs_source_and_license() -> None:
+    """帮助页脚包含在线文档、源码仓库地址与许可证标识"""
     app_i18n.activate("en")
     footer = help_footer()
     assert DOCS_URL_EN in footer
     assert SOURCE_URL in footer
+    assert "License: GPL-3.0-or-later" in footer
 
 
 def test_subcommand_help_epilog_formats_example() -> None:

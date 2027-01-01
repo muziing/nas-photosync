@@ -70,8 +70,8 @@ from nas_photosync.cli.parsers.config import add_config_parsers
 from nas_photosync.cli.parsers.ledger import add_ignore_parser, add_ledger_parsers
 from nas_photosync.cli.parsers.sync import add_sync_parsers
 from nas_photosync.cli.parsers.system import add_system_parsers
+from nas_photosync.cli.program_info import license_notice, version_notice
 from nas_photosync.core.i18n import tr
-from nas_photosync.core.version import __version__
 
 __all__ = [
     "_LocalizedArgumentParser",
@@ -115,8 +115,14 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--version",
         action="version",
-        version=f"%(prog)s {__version__}",
+        version=version_notice(),
         help=tr("Show the program version and exit"),
+    )
+    parser.add_argument(
+        "--license",
+        action="version",
+        version=license_notice(),
+        help=tr("Show license and copyright information and exit"),
     )
     parser.add_argument(
         "--config",

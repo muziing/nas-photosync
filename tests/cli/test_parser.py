@@ -44,14 +44,40 @@ class TestCLI:
         assert args.device == "sda1"
 
     def test_version_flag_prints_package_version(self, capsys):
-        """--version 输出包版本并以 0 退出"""
+        """--version 输出稳定版本首行、版权与许可证声明并以 0 退出"""
         import nas_photosync
 
         with pytest.raises(SystemExit) as exc_info:
             build_parser().parse_args(["--version"])
 
         assert exc_info.value.code == 0
-        assert nas_photosync.__version__ in capsys.readouterr().out
+        text = capsys.readouterr().out
+        assert text.startswith(f"nasphotosync {nas_photosync.__version__}\n")
+        assert "Copyright" in text
+        assert "License: GPL-3.0-or-later" in text
+        assert "NO WARRANTY" in text
+
+    def test_license_flag_prints_license_notice(self, capsys):
+        """--license 输出 GPL 简短声明与完整许可证链接并以 0 退出"""
+        with pytest.raises(SystemExit) as exc_info:
+            build_parser().parse_args(["--license"])
+
+        assert exc_info.value.code == 0
+        text = capsys.readouterr().out
+        assert "License: GPL-3.0-or-later" in text
+        assert "GNU General Public License" in text
+        assert "Full license text:" in text
+        assert "https://github.com/muziing/nas-photosync/blob/master/LICENSE" in text
+
+    def test_license_flag_exits_before_config_load(self, capsys):
+        """--license 不加载配置、不触发默认 sync"""
+        with patch("nas_photosync.cli.context.Config") as config_mock:
+            with pytest.raises(SystemExit) as exc_info:
+                main(["--license"])
+
+        assert exc_info.value.code == 0
+        config_mock.assert_not_called()
+        assert "GPL-3.0-or-later" in capsys.readouterr().out
 
     def test_default_sync_with_config_before_command(self):
         """--config 在子命令之前"""
