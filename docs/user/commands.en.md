@@ -719,7 +719,9 @@ permissions, ownership and symlinks, reporting warnings for anomalies. With
 `backend: webdav`, it additionally checks WebDAV configuration, the password
 file, TLS settings, the optional extra and safety switches; online mode then
 reports a sanitized reachability or authentication reason. `--offline` avoids
-contacting the target and is suitable for container health checks.
+contacting the target and is suitable for container health checks. Human-readable
+output displays statuses and check explanations in the interface language, while
+check names, JSON fields, and JSON status values remain stable English identifiers.
 
 Exit code: `0` when there is no error (warnings allowed), `1` when an error is
 present.

@@ -580,7 +580,7 @@ nasphotosync doctor --json
 nasphotosync doctor --offline
 ```
 
-`doctor` 检查配置版本、目标后端、照片/账本目录、状态与缓存目录、源设备路径、主机标识和 `hooks.commands` 配置。POSIX 下还会检查配置、状态/缓存目录与数据库/清单文件的权限、属主和符号链接，异常报告 warning。`backend: webdav` 还会检查 WebDAV 配置、密码文件、TLS 组合、可选依赖与安全开关；在线模式再报告脱敏后的可达性或认证原因。`--offline` 不连接目标端，适合容器健康检查。
+`doctor` 检查配置版本、目标后端、照片/账本目录、状态与缓存目录、源设备路径、主机标识和 `hooks.commands` 配置。POSIX 下还会检查配置、状态/缓存目录与数据库/清单文件的权限、属主和符号链接，异常报告 warning。`backend: webdav` 还会检查 WebDAV 配置、密码文件、TLS 组合、可选依赖与安全开关；在线模式再报告脱敏后的可达性或认证原因。`--offline` 不连接目标端，适合容器健康检查。人类可读输出按界面语言显示状态与检查说明；检查项名称、JSON 字段与 JSON 状态值保持英文稳定标识。
 
 退出码：`0` 表示无 error（允许 warning），`1` 表示存在 error。
 

@@ -203,28 +203,26 @@ def _localize_argument_error(message: str) -> str:
     invalid_value_prefix = "invalid "
     invalid_value_marker = " value: "
     if message.startswith(invalid_value_prefix) and invalid_value_marker in message:
-        type_name, separator, value = message.removeprefix(
+        type_name, _separator, value = message.removeprefix(
             invalid_value_prefix
         ).partition(invalid_value_marker)
-        if separator:
-            return tr(
-                "invalid %(type)s value: %(value)s",
-                type=type_name,
-                value=value,
-            )
+        return tr(
+            "invalid %(type)s value: %(value)s",
+            type=type_name,
+            value=value,
+        )
     if message.startswith('argument "-" with mode '):
         mode = message.removeprefix('argument "-" with mode ')
         return tr('argument "-" with mode %(mode)s', mode=mode)
     if message.startswith("can't open '") and "': " in message:
-        filename, separator, error = message.removeprefix("can't open '").partition(
+        filename, _separator, error = message.removeprefix("can't open '").partition(
             "': "
         )
-        if separator:
-            return tr(
-                "can't open '%(filename)s': %(error)s",
-                filename=filename,
-                error=error,
-            )
+        return tr(
+            "can't open '%(filename)s': %(error)s",
+            filename=filename,
+            error=error,
+        )
     return message
 
 

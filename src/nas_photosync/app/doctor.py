@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from nas_photosync.app import doctor_messages
 from nas_photosync.app.config import Config
 from nas_photosync.app.config_models import HookCommandSettings
 from nas_photosync.app.config_validation import missing_required_fields
@@ -37,6 +38,7 @@ class DoctorCheck:
     name: str
     status: str
     detail: str
+    human_detail: str | None = None
 
 
 def _check_private_path(
@@ -62,34 +64,57 @@ def _check_private_path(
     """
     if os.name == "nt":
         return DoctorCheck(
-            name, DOCTOR_OK, "permission check not applicable on Windows"
+            name,
+            DOCTOR_OK,
+            "permission check not applicable on Windows",
+            doctor_messages.permission_check_not_applicable(),
         )
     try:
         info = path.lstat()
     except FileNotFoundError:
-        return DoctorCheck(name, DOCTOR_OK, f"{path} does not exist yet")
+        return DoctorCheck(
+            name,
+            DOCTOR_OK,
+            f"{path} does not exist yet",
+            doctor_messages.path_does_not_exist_yet(str(path)),
+        )
     except OSError as exc:
         return DoctorCheck(name, DOCTOR_ERROR, str(exc))
 
     problems: list[str] = []
+    human_problems: list[str] = []
     if stat.S_ISLNK(info.st_mode):
         problems.append("path is a symlink")
+        human_problems.append(doctor_messages.path_is_symlink())
     elif directory and not stat.S_ISDIR(info.st_mode):
         problems.append("path is not a directory")
+        human_problems.append(doctor_messages.path_is_not_directory())
     elif not directory and not stat.S_ISREG(info.st_mode):
         problems.append("path is not a regular file")
+        human_problems.append(doctor_messages.path_is_not_regular_file())
     if not stat.S_ISLNK(info.st_mode):
         mode = stat.S_IMODE(info.st_mode)
         if mode & 0o077:
             limit = "0700" if directory else "0600"
             problems.append(f"permissions {mode:04o} are broader than {limit}")
+            human_problems.append(
+                doctor_messages.permissions_too_broad(f"{mode:04o}", limit)
+            )
     expected_uid = int(os.geteuid())
     if int(info.st_uid) != expected_uid:
         problems.append(
             f"owner uid {info.st_uid} does not match current user uid {expected_uid}"
         )
+        human_problems.append(
+            doctor_messages.owner_mismatch(str(info.st_uid), str(expected_uid))
+        )
     if problems:
-        return DoctorCheck(name, DOCTOR_WARNING, f"{path}: " + "; ".join(problems))
+        return DoctorCheck(
+            name,
+            DOCTOR_WARNING,
+            f"{path}: " + "; ".join(problems),
+            doctor_messages.private_path_problems(str(path), human_problems),
+        )
     return DoctorCheck(name, DOCTOR_OK, str(path))
 
 
@@ -99,13 +124,23 @@ def _check_writable_directory(path: Path, name: str) -> DoctorCheck:
     while not probe.exists() and probe != probe.parent:
         probe = probe.parent
     if not probe.exists():
-        return DoctorCheck(name, DOCTOR_ERROR, f"path does not exist: {probe}")
+        return DoctorCheck(
+            name,
+            DOCTOR_ERROR,
+            f"path does not exist: {probe}",
+            doctor_messages.path_does_not_exist(str(probe)),
+        )
     try:
         writable = os.access(probe, os.W_OK)
     except OSError as exc:
         return DoctorCheck(name, DOCTOR_ERROR, str(exc))
     if not writable:
-        return DoctorCheck(name, DOCTOR_ERROR, f"directory is not writable: {probe}")
+        return DoctorCheck(
+            name,
+            DOCTOR_ERROR,
+            f"directory is not writable: {probe}",
+            doctor_messages.directory_not_writable(str(probe)),
+        )
     return DoctorCheck(name, DOCTOR_OK, str(path))
 
 
@@ -124,19 +159,35 @@ def _check_hook_commands(
         单条预检结果；非法条目与缺失命令均为告警
     """
     if not isinstance(raw_commands, list):
-        return DoctorCheck("hooks", DOCTOR_WARNING, "hooks.commands must be a list")
+        return DoctorCheck(
+            "hooks",
+            DOCTOR_WARNING,
+            "hooks.commands must be a list",
+            doctor_messages.hooks_must_be_list(),
+        )
     if not settings:
         if raw_commands:
             return DoctorCheck(
-                "hooks", DOCTOR_WARNING, "all hook commands are invalid or disabled"
+                "hooks",
+                DOCTOR_WARNING,
+                "all hook commands are invalid or disabled",
+                doctor_messages.hooks_all_invalid(),
             )
-        return DoctorCheck("hooks", DOCTOR_OK, "no hook commands configured")
+        return DoctorCheck(
+            "hooks",
+            DOCTOR_OK,
+            "no hook commands configured",
+            doctor_messages.hooks_none_configured(),
+        )
     missing = [
         hook.command[0] for hook in settings if shutil.which(hook.command[0]) is None
     ]
     if missing:
         return DoctorCheck(
-            "hooks", DOCTOR_WARNING, "command not found: " + ", ".join(missing)
+            "hooks",
+            DOCTOR_WARNING,
+            "command not found: " + ", ".join(missing),
+            doctor_messages.hooks_command_not_found(", ".join(missing)),
         )
     if len(settings) != len(raw_commands):
         invalid = len(raw_commands) - len(settings)
@@ -144,9 +195,13 @@ def _check_hook_commands(
             "hooks",
             DOCTOR_WARNING,
             f"{invalid} hook command(s) invalid and disabled",
+            doctor_messages.hooks_invalid_disabled(invalid),
         )
     return DoctorCheck(
-        "hooks", DOCTOR_OK, f"{len(settings)} hook command(s) configured"
+        "hooks",
+        DOCTOR_OK,
+        f"{len(settings)} hook command(s) configured",
+        doctor_messages.hooks_configured(len(settings)),
     )
 
 
@@ -176,6 +231,7 @@ def _check_sftp_config(config: Config) -> tuple[DoctorCheck, SSHConfig | None]:
             "sftp_config",
             DOCTOR_OK,
             "host, username and SSH security settings are valid",
+            doctor_messages.sftp_config_valid(),
         ),
         ssh_config,
     )
@@ -209,10 +265,18 @@ def _check_webdav_config(
                 "webdav_config",
                 DOCTOR_OK,
                 "url, username, password_file and TLS settings are valid",
+                doctor_messages.webdav_config_valid(),
             )
         )
     if httpx_available():
-        checks.append(DoctorCheck("webdav_extra", DOCTOR_OK, "httpx available"))
+        checks.append(
+            DoctorCheck(
+                "webdav_extra",
+                DOCTOR_OK,
+                "httpx available",
+                doctor_messages.webdav_httpx_available(),
+            )
+        )
     else:
         checks.append(
             DoctorCheck(
@@ -220,6 +284,7 @@ def _check_webdav_config(
                 DOCTOR_ERROR,
                 "WebDAV backend requires the optional dependency httpx; "
                 f"install with: {WEBDAV_EXTRA_INSTALL_HINT}",
+                doctor_messages.webdav_httpx_missing(WEBDAV_EXTRA_INSTALL_HINT),
             )
         )
     url = (
@@ -241,6 +306,7 @@ def _check_webdav_config(
                 "webdav_tls",
                 DOCTOR_WARNING,
                 "verify_tls is false; server certificate is not verified",
+                doctor_messages.webdav_tls_not_verified(),
             )
         )
     elif url.startswith("http://") and allow_insecure_http:
@@ -250,10 +316,18 @@ def _check_webdav_config(
                 DOCTOR_WARNING,
                 "allow_insecure_http is enabled; credentials are sent over "
                 "plaintext HTTP",
+                doctor_messages.webdav_insecure_http(),
             )
         )
     else:
-        checks.append(DoctorCheck("webdav_tls", DOCTOR_OK, "TLS verification enabled"))
+        checks.append(
+            DoctorCheck(
+                "webdav_tls",
+                DOCTOR_OK,
+                "TLS verification enabled",
+                doctor_messages.webdav_tls_enabled(),
+            )
+        )
     return checks, webdav_config
 
 
@@ -274,6 +348,7 @@ def _check_timezone_extra() -> DoctorCheck:
             "timezone_extra",
             DOCTOR_OK,
             "timezonefinder available for GPS-based offset lookup",
+            doctor_messages.timezone_extra_available(),
         )
     return DoctorCheck(
         "timezone_extra",
@@ -281,6 +356,7 @@ def _check_timezone_extra() -> DoctorCheck:
         "timezonefinder not installed; using EXIF offset, GPS clock, "
         f"session and default timezone fallbacks (install with: "
         f"{TIMEZONE_EXTRA_INSTALL_HINT})",
+        doctor_messages.timezone_extra_missing(TIMEZONE_EXTRA_INSTALL_HINT),
     )
 
 
@@ -319,6 +395,7 @@ def run_doctor(config: Config, *, online: bool = False) -> dict[str, Any]:
                 "config_dir_permissions",
                 DOCTOR_OK,
                 "current working directory not checked for --config in cwd",
+                doctor_messages.cwd_config_not_checked(),
             )
         )
     else:
@@ -345,32 +422,38 @@ def run_doctor(config: Config, *, online: bool = False) -> dict[str, Any]:
                 DOCTOR_ERROR,
                 f"{backend} is not supported; use webdav or local with an "
                 "operating-system mount",
+                doctor_messages.backend_unsupported(backend),
             )
         )
 
     missing_fields = missing_required_fields(config)
     if missing_fields:
+        missing_keys = "; ".join(item.key for item in missing_fields)
         checks.append(
             DoctorCheck(
                 "required_fields",
                 DOCTOR_ERROR,
-                "; ".join(item.key for item in missing_fields)
-                + "; run `nasphotosync config init --interactive`",
+                missing_keys + "; run `nasphotosync config init --interactive`",
+                doctor_messages.required_fields_missing(missing_keys),
             )
         )
 
     sftp_config: SSHConfig | None = None
     webdav_config: WebDAVConfig | None = None
     backend_config_error: str | None = None
+    backend_config_human_error: str | None = None
     if missing_fields:
-        backend_config_error = "missing required configuration: " + ", ".join(
-            item.key for item in missing_fields
+        missing_field_keys = ", ".join(item.key for item in missing_fields)
+        backend_config_error = "missing required configuration: " + missing_field_keys
+        backend_config_human_error = doctor_messages.missing_required_configuration(
+            missing_field_keys
         )
     elif backend == "sftp":
         sftp_check, sftp_config = _check_sftp_config(config)
         checks.append(sftp_check)
         if sftp_check.status == DOCTOR_ERROR:
             backend_config_error = sftp_check.detail
+            backend_config_human_error = sftp_check.human_detail
 
     if not missing_fields and backend == "webdav":
         webdav_checks, webdav_config = _check_webdav_config(config)
@@ -378,6 +461,7 @@ def run_doctor(config: Config, *, online: bool = False) -> dict[str, Any]:
         for check in webdav_checks:
             if check.name == "webdav_config" and check.status == DOCTOR_ERROR:
                 backend_config_error = check.detail
+                backend_config_human_error = check.human_detail
                 break
 
     checks.append(_check_timezone_extra())
@@ -441,6 +525,7 @@ def run_doctor(config: Config, *, online: bool = False) -> dict[str, Any]:
                     "source_scan_root",
                     DOCTOR_WARNING,
                     "no explicit mount point or scan roots; using platform defaults",
+                    doctor_messages.source_no_scan_roots(),
                 )
             )
 
@@ -456,6 +541,7 @@ def run_doctor(config: Config, *, online: bool = False) -> dict[str, Any]:
                 "host_id",
                 DOCTOR_OK,
                 host_id or "auto (persisted under state.dir)",
+                None if host_id else doctor_messages.host_id_auto(),
             )
         )
 
@@ -473,6 +559,7 @@ def run_doctor(config: Config, *, online: bool = False) -> dict[str, Any]:
                         "destination_connection",
                         DOCTOR_ERROR,
                         backend_config_error,
+                        backend_config_human_error,
                     )
                 )
             else:
@@ -488,18 +575,21 @@ def run_doctor(config: Config, *, online: bool = False) -> dict[str, Any]:
                 reachable = backend_obj.test_connection()
                 if reachable:
                     detail = "reachable"
+                    human_detail = doctor_messages.destination_reachable()
                 else:
                     reason = getattr(backend_obj, "last_connection_error", None)
-                    detail = (
-                        f"unreachable: {reason}"
-                        if isinstance(reason, str) and reason
-                        else "unreachable"
-                    )
+                    if isinstance(reason, str) and reason:
+                        detail = f"unreachable: {reason}"
+                        human_detail = doctor_messages.destination_unreachable(reason)
+                    else:
+                        detail = "unreachable"
+                        human_detail = doctor_messages.destination_unreachable_generic()
                 checks.append(
                     DoctorCheck(
                         "destination_connection",
                         DOCTOR_OK if reachable else DOCTOR_ERROR,
                         detail,
+                        human_detail,
                     )
                 )
         except Exception as exc:  # noqa: BLE001 - 预检不能抛出
@@ -531,7 +621,12 @@ def run_doctor(config: Config, *, online: bool = False) -> dict[str, Any]:
         "photos_root": config.photo_root,
         "ledger_root": config.ledger_root,
         "checks": [
-            {"name": check.name, "status": check.status, "detail": check.detail}
+            {
+                "name": check.name,
+                "status": check.status,
+                "detail": check.detail,
+                "human_detail": check.human_detail,
+            }
             for check in checks
         ],
     }

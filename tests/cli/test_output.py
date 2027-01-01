@@ -575,6 +575,18 @@ class TestHelpLanguage:
         assert "nasphotosync config init --help" in commands["config"].format_help()
         assert "nasphotosync system status --help" in commands["system"].format_help()
 
+    def test_parser_without_default_help(self) -> None:
+        """关闭 add_help 时仍保留本地化分组标题"""
+        from nas_photosync.cli.parser import _LocalizedArgumentParser
+
+        app_i18n.activate("zh-Hans")
+        parser = _LocalizedArgumentParser(prog="demo", add_help=False)
+        text = parser.format_help()
+        assert "用法: demo" in text
+        assert parser._positionals.title == "位置参数"
+        assert parser._optionals.title == "选项"
+        assert "-h, --help" not in text
+
     def test_system_help_hides_internal_subcommands(self) -> None:
         """内部 udev helper 不出现在 system 帮助与用法中"""
         app_i18n.activate("zh-Hans")
@@ -673,11 +685,17 @@ class TestArgumentErrorLanguage:
                 "ambiguous option: --foo could match --foobar, --foo2",
                 "选项不明确: --foo 可能匹配 --foobar, --foo2",
             ),
+            ("ambiguous option: --foo", "ambiguous option: --foo"),
             ("ignored explicit argument --foo=bar", "忽略了显式参数 --foo=bar"),
             ("unexpected option string: --x", "意外的选项字符串: --x"),
             (
                 "unknown parser 'x' (choices: a, b)",
                 "未知子命令 'x'（可选: a, b）",
+            ),
+            ("unknown parser 'x'", "unknown parser 'x'"),
+            (
+                "unknown parser 'x' (choices: a",
+                "unknown parser 'x' (choices: a",
             ),
             ("conflicting option string: --x", "冲突的选项字符串: --x"),
             ("conflicting option strings: --x, --y", "冲突的选项字符串: --x, --y"),
@@ -688,12 +706,17 @@ class TestArgumentErrorLanguage:
                 "invalid choice: 'x', maybe you meant 'y'? (choose from x, y)",
                 "无效选项: 'x'，是否想输入 'y'？（可选值: x, y）",
             ),
+            (
+                "invalid choice: x (weird)",
+                "invalid choice: x (weird)",
+            ),
             ("invalid int value: 'abc'", "int 值无效: 'abc'"),
             ("argument \"-\" with mode 'r'", "参数 \"-\" 的模式为 'r'"),
             (
                 "can't open 'missing.yaml': not found",
                 "无法打开 'missing.yaml': not found",
             ),
+            ("can't open 'unterminated", "can't open 'unterminated"),
             ("some unknown argparse message", "some unknown argparse message"),
         ],
     )
