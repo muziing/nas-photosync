@@ -3,7 +3,7 @@
 > 文档类型：开发文档 / 技术手册
 > 状态：当前
 > 适用平台：Linux / Windows
-> 最后更新：2026-12-27
+> 最后更新：2027-01-01
 > 读者：维护者、贡献者、需要在本地调试或扩展 NAS PhotoSync 的开发者
 >
 > 相关文档：
@@ -40,6 +40,7 @@
 
 - Python 3.12+（`requires-python = ">=3.12"`）；本地开发推荐 3.14。CI：Linux 与 Windows 均覆盖 3.12/3.13/3.14。
 - 使用 [uv](https://docs.astral.sh/uv/) 管理虚拟环境和依赖。
+- `shellcheck` 用于 pre-commit 与 `tests/integration/test_scripts.py` 的 shell 脚本静态检查；它不在 `uv` 管理的 Python 依赖中，需要单独通过系统包管理器安装（如 Debian/Ubuntu：`sudo apt install shellcheck`，Fedora/RHEL：`sudo dnf install shellcheck`，Arch：`sudo pacman -S shellcheck`，macOS：`brew install shellcheck`）。未安装时相关 hook 与测试会提示并跳过（Windows 同样跳过）；如需完整本地质量门禁，请先安装。
 - Linux 开发 udev 自动触发需要 systemd；只开发 `watch` 不需要 root。
 - Windows 开发 SFTP 后端需要系统 OpenSSH Client（`ssh`、`sftp`、`ssh-keygen`）；`local` 不需要 SSH；`webdav` 需要可选依赖 `httpx`（dev 组已包含，也可 `uv sync --extra webdav`）；`[timezone]` 可选扩展提供 `timezonefinder`（dev 组已包含，也可 `uv sync --extra timezone`），未安装时使用内置后备偏移来源。
 
@@ -94,7 +95,7 @@ uv build --no-build-isolation
 - `mypy` 使用 `strict = true`；测试代码通过 overrides 放宽。
 - `devtools/checks/check-docstrings.py` 要求模块、类、函数（含 dunder 与嵌套函数）中文 docstring 覆盖 100%。
 - `devtools/checks/check-version.py` 校验 `pyproject.toml` 与 `core/version.py` 版本一致。
-- 本地 pre-commit hooks 统一通过 `uv run --locked` 调用项目环境，兼容 Linux 与 Windows；`pytest` 由 `devtools/checks/run-precommit-pytest.py` 调用（使用 `-n auto --dist loadfile` 多核并行，设置 `PYTHONUTF8=1`，Windows 按 CI 策略使用 `--no-cov` 并跳过覆盖率门禁），`shellcheck` 在 Windows 或未安装时由 `devtools/checks/run-shellcheck.py` 提示跳过。
+- 本地 pre-commit hooks 统一通过 `uv run --locked` 调用项目环境，兼容 Linux 与 Windows；`pytest` 由 `devtools/checks/run-precommit-pytest.py` 调用（使用 `-n auto --dist loadfile` 多核并行，设置 `PYTHONUTF8=1`，Windows 按 CI 策略使用 `--no-cov` 并跳过覆盖率门禁），`shellcheck` 在 Windows 或未安装时由 `devtools/checks/run-shellcheck.py` 提示跳过（安装方式见 §2.1）。
 - Ruff 负责 import 排序、检查与格式化，行宽 88、双引号；本项目不使用 black/flake8/isort 独立命令。
 - 文档链接、站点导航和架构约束由 `tests/test_docs_links.py`、`tests/test_docs_site.py`、`tests/test_architecture.py` 检查。
 - `translate_docs.py --check --all` 不访问网络，校验 `docs/dev/` 中文文档对应英文镜像存在且与 `docs/i18n/tm/zh-en.po` 渲染结果一致；该命令与 `check-docs.py`、链接检查共同接入 pre-commit 与 CI。

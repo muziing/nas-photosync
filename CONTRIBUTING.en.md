@@ -12,6 +12,7 @@ Thank you for your interest in NAS PhotoSync. This document explains how to set 
 
 - Python 3.12+ (3.14 recommended for local development)
 - [uv](https://docs.astral.sh/uv/)
+- `shellcheck` (Linux/macOS, used for static shell script checks; not included in `uv` dependencies and must be installed separately; related checks print a skip notice when absent; see [`docs/dev/development.md`](docs/dev/development.en.md) §2.1 for installation)
 - OpenSSH Client (`ssh`, `sftp`, `ssh-keygen`; required only for `backend: sftp` / SFTP-related tests)
 - systemd is required when developing udev features on Linux; developing only `watch` mode does not require root
 - Windows `watch` mode development requires the system OpenSSH Client

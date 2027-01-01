@@ -4924,6 +4924,11 @@ msgstr "`test_probe_tls_server_name_overrides_certificate_hostname`: Actually ex
 msgid "`testpypi`：允许 `master` 分支或手动触发，建议同样配置 required reviewers；"
 msgstr "`testpypi`: Allow the `master` branch or manual triggering; it is recommended to configure required reviewers as well;"
 
+#. provider: human:reviewed
+#, reviewed
+msgid "`shellcheck` 用于 pre-commit 与 `tests/integration/test_scripts.py` 的 shell 脚本静态检查；它不在 `uv` 管理的 Python 依赖中，需要单独通过系统包管理器安装（如 Debian/Ubuntu：`sudo apt install shellcheck`，Fedora/RHEL：`sudo dnf install shellcheck`，Arch：`sudo pacman -S shellcheck`，macOS：`brew install shellcheck`）。未安装时相关 hook 与测试会提示并跳过（Windows 同样跳过）；如需完整本地质量门禁，请先安装。"
+msgstr "`shellcheck` is used for static analysis of shell scripts in pre-commit and `tests/integration/test_scripts.py`; it is not part of the Python dependencies managed by `uv` and must be installed separately through the system package manager (for example, Debian/Ubuntu: `sudo apt install shellcheck`, Fedora/RHEL: `sudo dnf install shellcheck`, Arch: `sudo pacman -S shellcheck`, macOS: `brew install shellcheck`). When it is not installed, the related hook and tests print a skip notice and continue (Windows also skips); install it first if you need the full local quality gate."
+
 msgid "`tests/integration/test_scripts.py` 会自动在 Windows PowerShell 5.1 与 pwsh 7（如已安装）之间覆盖 PowerShell 中文输出与脚本运行时校验；`test_webdav_probe.py` 的中文断言也不依赖 `PYTHONUTF8`。本文不记录具体 passed/skipped 数量，避免随测试套件变化漂移。"
 msgstr "`tests/integration/test_scripts.py` automatically overrides Chinese output in PowerShell and script runtime validation between Windows PowerShell 5.1 and pwsh 7 (if installed); `test_webdav_probe.py`'s Chinese assertions also do not depend on `PYTHONUTF8`. This document does not record specific passed/skipped counts to avoid drift with changing test suites."
 
@@ -10281,6 +10286,11 @@ msgstr "Last updated: 2026-12-25"
 msgid "最后更新：2026-12-27"
 msgstr "Last updated: 2026-12-27"
 
+#. provider: human:reviewed
+#, reviewed
+msgid "最后更新：2027-01-01"
+msgstr "Last updated: 2027-01-01"
+
 msgid "最快"
 msgstr "Fastest"
 
@@ -10418,8 +10428,8 @@ msgstr "The local SQLite is merely a cache to accelerate queries. It may become 
 msgid "本地 SQLite、清单与 journal"
 msgstr "Local SQLite, Manifest, and Journal"
 
-msgid "本地 pre-commit hooks 统一通过 `uv run --locked` 调用项目环境，兼容 Linux 与 Windows；`pytest` 由 `devtools/checks/run-precommit-pytest.py` 调用（使用 `-n auto --dist loadfile` 多核并行，设置 `PYTHONUTF8=1`，Windows 按 CI 策略使用 `--no-cov` 并跳过覆盖率门禁），`shellcheck` 在 Windows 或未安装时由 `devtools/checks/run-shellcheck.py` 提示跳过。"
-msgstr "Local pre-commit hooks uniformly invoke the project environment via `uv run --locked` to ensure compatibility across Linux and Windows; `pytest` is invoked by `devtools/checks/run-precommit-pytest.py` (utilizing `-n auto --dist loadfile` multi-core parallelism, with `PYTHONUTF8=1` configured, and on Windows following CI policies to use `--no-cov` while bypassing coverage gates), and `shellcheck` prompts a skip on Windows or when not installed, as indicated by `devtools/checks/run-shellcheck.py`."
+msgid "本地 pre-commit hooks 统一通过 `uv run --locked` 调用项目环境，兼容 Linux 与 Windows；`pytest` 由 `devtools/checks/run-precommit-pytest.py` 调用（使用 `-n auto --dist loadfile` 多核并行，设置 `PYTHONUTF8=1`，Windows 按 CI 策略使用 `--no-cov` 并跳过覆盖率门禁），`shellcheck` 在 Windows 或未安装时由 `devtools/checks/run-shellcheck.py` 提示跳过（安装方式见 §2.1）。"
+msgstr "Local pre-commit hooks uniformly invoke the project environment via `uv run --locked` to ensure compatibility across Linux and Windows; `pytest` is invoked by `devtools/checks/run-precommit-pytest.py` (utilizing `-n auto --dist loadfile` multi-core parallelism, with `PYTHONUTF8=1` configured, and on Windows following CI policies to use `--no-cov` while bypassing coverage gates), and `shellcheck` prompts a skip on Windows or when not installed, as indicated by `devtools/checks/run-shellcheck.py` (see §2.1 for installation)."
 
 msgid "本地 strict 识别"
 msgstr "Local strict recognition"

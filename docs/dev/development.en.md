@@ -3,7 +3,7 @@
 > Document type: Development Document / Technical Manual
 > Status: Current
 > Platforms: Linux / Windows
-> Last updated: 2026-12-27
+> Last updated: 2027-01-01
 > Audience: Maintainers, contributors, and developers who need to debug locally or extend NAS PhotoSync
 >
 > Related documentation:
@@ -40,6 +40,7 @@ Recommended reading order: Root README → this document → `architecture.md` �
 
 - Python 3.12+ (`requires-python = ">=3.12"`); 3.14 is recommended for local development. CI: both Linux and Windows cover 3.12/3.13/3.14.
 - Use [uv](https://docs.astral.sh/uv/) to manage virtual environments and dependencies.
+- `shellcheck` is used for static analysis of shell scripts in pre-commit and `tests/integration/test_scripts.py`; it is not part of the Python dependencies managed by `uv` and must be installed separately through the system package manager (for example, Debian/Ubuntu: `sudo apt install shellcheck`, Fedora/RHEL: `sudo dnf install shellcheck`, Arch: `sudo pacman -S shellcheck`, macOS: `brew install shellcheck`). When it is not installed, the related hook and tests print a skip notice and continue (Windows also skips); install it first if you need the full local quality gate.
 - Linux development with udev auto-trigger requires systemd; developing only `watch` does not require root.
 - Windows development with an SFTP backend requires the system OpenSSH Client (`ssh`, `sftp`, `ssh-keygen`); `local` does not require SSH; `webdav` requires the optional dependency `httpx` (already included in the dev group, or can use `uv sync --extra webdav`); the optional `[timezone]` extra provides `timezonefinder` (already included in the dev group, or can use `uv sync --extra timezone`) and falls back to built-in offset sources when absent.
 
@@ -94,7 +95,7 @@ Quality gates:
 - `mypy` uses `strict = true`; test code is relaxed via overrides.
 - `devtools/checks/check-docstrings.py` requires 100% coverage of Chinese docstrings for modules, classes, and functions (including dunder and nested functions).
 - `devtools/checks/check-version.py` verifies that `pyproject.toml` and `core/version.py` versions match.
-- Local pre-commit hooks uniformly invoke the project environment via `uv run --locked` to ensure compatibility across Linux and Windows; `pytest` is invoked by `devtools/checks/run-precommit-pytest.py` (utilizing `-n auto --dist loadfile` multi-core parallelism, with `PYTHONUTF8=1` configured, and on Windows following CI policies to use `--no-cov` while bypassing coverage gates), and `shellcheck` prompts a skip on Windows or when not installed, as indicated by `devtools/checks/run-shellcheck.py`.
+- Local pre-commit hooks uniformly invoke the project environment via `uv run --locked` to ensure compatibility across Linux and Windows; `pytest` is invoked by `devtools/checks/run-precommit-pytest.py` (utilizing `-n auto --dist loadfile` multi-core parallelism, with `PYTHONUTF8=1` configured, and on Windows following CI policies to use `--no-cov` while bypassing coverage gates), and `shellcheck` prompts a skip on Windows or when not installed, as indicated by `devtools/checks/run-shellcheck.py` (see §2.1 for installation).
 - Ruff handles import sorting, checking, and formatting, with a line width of 88 and double quotes; this project does not use independent black/flake8/isort commands.
 - Documentation links, site navigation, and architectural constraints are checked by `tests/test_docs_links.py`, `tests/test_docs_site.py`, `tests/test_architecture.py`.
 - `translate_docs.py --check --all` does not access the network; it verifies that the English mirror corresponding to the Chinese document in `docs/dev/` exists and matches the rendering result of `docs/i18n/tm/zh-en.po`; this command, along with `check-docs.py` and link checking, is integrated into pre-commit and CI.
