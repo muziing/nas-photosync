@@ -335,5 +335,6 @@
   "options": "选项",
   "positional arguments": "位置参数",
   "show this help message and exit": "显示此帮助信息并退出",
+  "To see help for a specific subcommand, put --help after the subcommand, for example: nasphotosync sync --help": "查看具体子命令的帮助时，请将 --help 放在子命令后面，例如：nasphotosync sync --help",
   "usage: ": "用法: "
 }

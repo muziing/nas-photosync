@@ -508,6 +508,8 @@ class TestHelpLanguage:
         assert "位置参数:" in text
         assert "选项:" in text
         assert "显示此帮助信息并退出" in text
+        assert "查看具体子命令的帮助时，请将 --help 放在子命令后面" in text
+        assert "例如：nasphotosync sync --help" in text
         assert "show this help message and exit" not in text
         assert "positional arguments" not in text
 
@@ -531,6 +533,8 @@ class TestHelpLanguage:
         assert "positional arguments:" in text
         assert "options:" in text
         assert "show this help message and exit" in text
+        assert "To see help for a specific subcommand" in text
+        assert "nasphotosync sync --help" in text
 
 
 class TestStatusOutput:

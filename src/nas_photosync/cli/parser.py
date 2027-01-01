@@ -233,6 +233,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser = _LocalizedArgumentParser(
         prog="nasphotosync",
         description=tr("Automatically sync photos from camera SD cards to a NAS"),
+        epilog=tr(
+            "To see help for a specific subcommand, put --help after the "
+            "subcommand, for example: nasphotosync sync --help"
+        ),
     )
     parser.add_argument(
         "--version",
